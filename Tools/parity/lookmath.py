@@ -333,7 +333,7 @@ def raw_base_match(rules):
 
 def raw_weight(ev, rules):
     """How much of the sensor-data form an Exposure below 0 takes: 0 at 0, all of it from −rawBlendEv."""
-    if ev >= 0 or raw_knots(rules, "lr") is None:
+    if ev >= 0 or raw_knots(rules, "lr") is None or "profile" in rules["stages"]:   # hot/dev: see LookMath.RawExposure
         return 0.0
     return min(1.0, -ev / max(1e-6, k(rules, "exposure", "rawBlendEv", 0.5)))
 
