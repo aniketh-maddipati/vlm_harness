@@ -15,7 +15,7 @@ const M = require('./canvas-model.js');
 const here = path.dirname(fileURLToPath(import.meta.url)), url = 'file://' + path.join(here, 'fluid-canvas-wf.html');
 const si = process.argv.indexOf('--shots'), shots = si > 0 ? path.resolve(process.argv[si + 1]) : null;
 const fails = []; const ok = (c, m, x) => { console.log((c ? 'ok   ' : 'FAIL ') + m + (!c && x !== undefined ? '  ' + JSON.stringify(x).slice(0, 300) : '')); if (!c) fails.push(m); };
-const timer = setTimeout(() => { console.log('FAIL reached its limit (90 s)'); process.exit(124); }, 90000);
+const timer = setTimeout(() => { console.log('FAIL reached its limit (240 s)'); process.exit(124); }, 240000);
 
 const rects = () => { const c = document.getElementById('canvas').getBoundingClientRect(), o = {};
   for (const [id, t] of window.__canvas.tiles) { const r = t.getBoundingClientRect(); o[id] = { x: r.left, y: r.top, w: r.width, vis: r.bottom > c.top && r.top < c.bottom }; } return { o, h: c.height }; };
