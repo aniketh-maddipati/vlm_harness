@@ -1,0 +1,89 @@
+// node lumina-ask.test.mjs
+import {createRequire} from 'node:module';
+const A=createRequire(import.meta.url)('./lumina-ask.js');
+let bad=0; const eq=(n,a,b)=>{ const ok=JSON.stringify(a)===JSON.stringify(b); console.log(ok?'ok  ':'FAIL',n); if(!ok){ bad++; console.log(' got ',JSON.stringify(a),'\n want',JSON.stringify(b)); } };
+
+// A made-up shoot: 3 days × 6 photos, local times so the test holds in any time zone.
+// id 0–5 day 1, 6–11 day 2, 12–17 day 3. Two cameras, two lenses, a stack on day 2, one clip, one phone photo.
+const HOURS=[7,9,12,16,19,22];
+const mk=(over)=>{ const L=[]; for(let d=0;d<3;d++) for(let i=0;i<6;i++){ const id=d*6+i;
+  L.push({id,date:new Date(2026,2,14+d,HOURS[i],5).getTime(),kind:id===17?'video':'raw',body:id===16?'iPhone 15':d===2?'ILCE-7SM3':'ILCE-7M4',lens:i<3?'FE 24-70':'FE 85',
+    src:d<2?'CARD A':'CARD B',state:'new',copy:id===3?'bad':'ok',kept:id===0||id===7,row:d,stack:id===8||id===9?'s1':null,sky:i%2===0,people:i===1,sharp:(id*37%100)/100,retake:id===9}); }
+  return over?L.map(over):L; };
+const P=mk(), C=A.context(P);
+const st=t=>A.parse(t,C).st, ids=t=>A.resolve(st(t),P,C).ids, pl=(t,x)=>A.plan(st(t),P,x?Object.assign({},C,x):C);
+
+eq('context: days, cameras, lenses, sources',[C.days,C.bodies,C.lenses,C.sources],[3,['ILCE-7M4','ILCE-7SM3','iPhone 15'],['FE 24-70','FE 85'],['CARD A','CARD B']]);
+
+// phrase → statement
+eq('day 2 sky warmer',st('day 2 sky warmer'),{scope:[{k:'day',v:2,not:false},{k:'has',v:'sky',not:false}],verb:{k:'look',key:'temp',dir:1,amount:null},unknown:[]});
+eq('word order does not matter',st('warmer sky day 2'),{scope:[{k:'has',v:'sky',not:false},{k:'day',v:2,not:false}],verb:{k:'look',key:'temp',dir:1,amount:null},unknown:[]});
+eq('scope alone means show',st('day 1').verb,{k:'show'});
+eq('filler words are skipped',st('show me only the photos from day 3'),{scope:[{k:'kind',v:'photo',not:false},{k:'day',v:3,not:false}],verb:{k:'show'},unknown:[]});
+eq('show never replaces a real verb',st('show day 2 keep').verb,{k:'keep'});
+eq('best takes a count',st('best 5 day 1').verb,{k:'best',n:5});
+eq('look takes an amount',st('kept brighter 0.5').verb,{k:'look',key:'ev',dir:1,amount:0.5});
+eq('not negates the next word',st('day 2 not kept').scope,[{k:'day',v:2,not:false},{k:'keep',v:true,not:true}]);
+eq('two-word phrases',st('this row already here').scope,[{k:'where',v:'row',not:false},{k:'state',v:'here',not:false}]);
+eq('day2 and commas',st('day2, day3').scope,[{k:'day',v:2,not:false},{k:'day',v:3,not:false}]);
+eq('cameras, lenses and sources by name',st('7m4 85 card b').scope,[{k:'body',v:'ILCE-7M4',not:false},{k:'lens',v:'FE 85',not:false},{k:'src',v:'CARD B',not:false}]);
+eq('group by',st('day 2 by lens').verb,{k:'group',by:'lens'});
+eq('unknown word is kept as unknown',st('day 3 moody ').unknown,['moody']);
+eq('a bare number is unknown',st('day 1 7 ').unknown,['7']);
+eq('same chip twice is one chip',st('sky sky').scope.length,1);
+
+// statement → photos
+eq('day 2',ids('day 2'),[6,7,8,9,10,11]);
+eq('day 2 sky',ids('day 2 sky'),[6,8,10]);
+eq('same kind is or',ids('day 1 day 3 people'),[1,13]);
+eq('not removes',ids('day 2 not sky'),[7,9,11]);
+eq('kept',ids('kept'),[0,7]);
+eq('morning',ids('morning day 1'),[0,1]);
+eq('night wraps midnight',ids('night'),[5,11,17]);
+eq('clips / phone / not copied',[ids('clips'),ids('phone'),ids('not copied')],[[17],[16],[3]]);
+eq('this row needs the cursor',[ids('this row'),A.resolve(st('this row'),P,Object.assign({},C,{cursor:{row:1}})).ids],[[],[6,7,8,9,10,11]]);
+eq('selected',A.resolve(st('selected'),P,Object.assign({},C,{selection:new Set([2,4])})).ids,[2,4]);
+eq('running counts per crumb',A.resolve(st('day 2 sky sharp'),P,C).steps.map(s=>[s.text,s.n]),[['day 2',6],['with sky',3],['sharp',2]]);
+eq('best 3: most detail, one per stack',ids('best 3 day 2'),[8,10,7]); // sharp: 6 .22 · 7 .59 · 8 .96 · 9 .33 (same stack as 8) · 10 .70 · 11 .07
+eq('a measured word nobody measured is reported, not matched',A.resolve(st('sky'),mk(p=>({...p,sky:undefined})),C).missing,['sky']);
+
+// statement → ordinary edits
+eq('show is a view',pl('day 2 sky'),{ok:true,why:'',ops:[{op:'view',ids:[6,8,10]}],undo:[{op:'view',restore:true}],n:3,report:'show day 2, with sky · 3 photos'});
+eq('keep touches only what is not kept',pl('day 2 keep').ops,[{op:'keep',ids:[6,8,9,10,11]}]);
+eq('keep undoes exactly',pl('day 2 keep').undo,[{op:'unkeep',ids:[6,8,9,10,11]}]);
+eq('drop',[pl('day 2 drop').ops,pl('day 2 drop').report],[[{op:'unkeep',ids:[7]}],'day 2 · un-keep · 1 photo']);
+eq('best keeps',pl('best 3 day 2').ops,[{op:'keep',ids:[8,10]}]);
+eq('look: the middle amount by default',pl('day 2 sky warmer'),{ok:true,why:'',ops:[{op:'look',ids:[6,8,10],key:'temp',by:400}],undo:[{op:'look',ids:[6,8,10],key:'temp',by:-400}],n:3,candidates:[200,400,800],report:'day 2, with sky · warmer +400 K · 3 photos'});
+eq('look: ↑↓ picks another candidate',pl('day 2 sky cooler',{step:2}).ops[0].by,-800);
+eq('look: a typed amount wins',pl('kept darker 0.2').ops,[{op:'look',ids:[0,7],key:'ev',by:-0.2}]);
+eq('group, with and without a scope',[pl('by camera').ops,pl('day 2 by lens').ops],[[{op:'group',by:'body'}],[{op:'view',ids:[6,7,8,9,10,11]},{op:'group',by:'lens'}]]);
+eq('an unknown word changes nothing',pl('keep camel '),{ok:false,why:'"camel" is not a word it knows',ops:[],undo:[],n:0,report:''});
+eq('nothing to do is said',[pl('kept keep').why,pl('day 3 kept drop').why,pl('best day 1').why,pl('by').why,pl('').why],['already kept','no photos match','best how many?','by what? day, camera, lens, source','']);
+eq('unmeasured word refuses',A.plan(st('sky keep'),mk(p=>({...p,sky:undefined})),C).why,'sky has not been measured for this shoot yet');
+
+// how it read you
+eq('glimpse',A.glimpse(st('day 2 sky warmer'),P,C),'day 2 is 15 Mar · sky found by its mask · warmer moves white balance, solved per photo');
+eq('glimpse: best',A.glimpse(st('best 5 day 1'),P,C),'day 1 is 14 Mar · best = most detail, one per stack');
+
+// the statement back as words, and round again
+for(const t of ['day 2 sky warmer','day 2 not kept keep','best 5 day 1','kept brighter 0.5','day 3 by lens','clips','by camera','card b 7sm3 drop'])
+  eq('round trip · '+t,st(A.phrase(st(t))),st(t));
+eq('phrase is the canonical wording',A.phrase(st('show me the pictures from day2, lighter')),'photos day 2 brighter');
+
+// autocomplete
+const co=t=>A.complete(t,C);
+eq('empty line starts with who',[co('').list,co('').ghost],[['day 1','day 2','day 3','photos','clips','raw'],'day 1']);
+eq('ghost finishes the word',[co('day 2 sk').ghost,co('day 2 sk').tail],['y','sk']);
+eq('a half-typed word is not an unknown',A.parse('day 2 sk',C).st,{scope:[{k:'day',v:2,not:false}],verb:{k:'show'},unknown:[]});
+eq('after who comes what',co('day 2 ').list.slice(0,3),['show','keep','drop']);
+eq('one verb is enough',co('day 2 keep ').list.some(w=>['drop','warmer','best','show'].includes(w)),false);
+eq('used words are not offered again',co('day 2 ').list.includes('day 2'),false);
+eq('synonyms complete as typed',co('pic').list,['pictures','picks']);
+eq('a part of a name that fits two is not guessed',st('card ').unknown,['card']);
+eq('names from the shoot complete',co('ilce-7s').ghost,'m3');
+eq('after by: what to group by',co('by ').list,['day','camera','body','lens','source','card']);
+eq('by c',co('by c').list,['camera','card']);
+eq('no ghost for a word it cannot finish',co('day 2 zz').ghost,'');
+eq('multi-word completes',co('alr').ghost,'eady here');
+
+console.log(bad?'\n'+bad+' FAILED':'\nall ok'); process.exit(bad?1:0);
