@@ -39,6 +39,14 @@ That value is home: the page exactly as it is today. Eight fields, plain JSON, c
 - **Slots.** `slots(solved, box)` gives each photo and row header a resting place: `x y w h z o role`. The layer carries each element there with a transform from its own place in the page (move + scale), plus depth and opacity. Elements never change parent and are never restyled. At home there is no transform at all, so going back lands exactly.
 - **From the ask line.** `applyOps(history, ops, label)` takes what `lumina-ask.js` `plan()` returns: `{op:'view', ids}` becomes `scope.ids`, `{op:'group', by}` becomes `group`. Its undo ops (`restore:true`) are one step back.
 
+- **Live.** While a phrase is typed, the words so far are one step that keeps being replaced (`apply` from the layout before typing began), so the canvas moves word by word. ⏎ keeps the step, esc drops it.
+
+## Not in the model yet (owner asks, 2026-11-17)
+
+Every criterion in four roles (filter, group by, order by, size / pin), and a ranked "meaning" order with a soft cut line.
+Today: filter = day, lens, kept, sky, people, retakes, an id list; group = time, day, lens, camera, source, stack, none; order = time, sharpness.
+Next: one criteria table (facts, measures, meaning, relations) that all three roles read, `rank: {by, q | id, cut}` in the layout, and a cut-line slot.
+
 ## Examples (fields changed from home)
 
 | Phrase | Layout change |

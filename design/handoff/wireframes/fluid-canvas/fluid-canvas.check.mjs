@@ -62,6 +62,17 @@ for (const [w, h] of [[1280, 900], [400, 800]]) {
   const sj = Object.keys(sc.a.o).filter(id => sc.a.o[id].vis && (Math.abs(sc.a.o[id].x - sc.b.o[id].x) > 1.5 || Math.abs(sc.a.o[id].y - sc.b.o[id].y) > 1.5));
   ok(sc.top > 50 && sj.length === 0, w + ' px · a phrase while scrolled down ' + sc.top + ' px: no photo jumps', sj.slice(0, 4).map(id => [sc.a.o[id], sc.b.o[id]]));
   await page.waitForTimeout(400); await page.keyboard.press('Escape'); await page.waitForTimeout(400);
+  // live: the canvas moves as the line is typed, as one step; ⏎ keeps it, esc on a typed line drops it
+  await page.click('#q'); await page.keyboard.type('day 2', { delay: 20 }); await page.waitForTimeout(350);
+  const t1 = await page.evaluate(() => [window.__canvas.history().at, window.__canvas.home()]);
+  await page.keyboard.type(' by lens', { delay: 20 }); await page.waitForTimeout(350);
+  const t2 = await page.evaluate(() => [window.__canvas.history().at, window.__canvas.history().steps.length]);
+  ok(t1[0] === 1 && t1[1] === false && t2[0] === 1 && t2[1] === 2, w + ' px · typing moves the canvas live, as one step', [t1, t2]);
+  await page.keyboard.press('Escape'); await page.waitForTimeout(400);
+  ok(await page.evaluate(() => window.__canvas.history().at === 0 && window.__canvas.home()), w + ' px · esc on a typed line drops the step: home again');
+  await page.keyboard.type('kept', { delay: 20 }); await page.keyboard.press('Enter'); await page.waitForTimeout(400);
+  ok(await page.evaluate(() => window.__canvas.history().at === 1 && document.getElementById('q').value === ''), w + ' px · ⏎ keeps the typed step');
+  await page.evaluate(() => document.getElementById('q').blur()); await page.keyboard.press('Escape'); await page.waitForTimeout(400);
   await page.fill('#q', 'moody'); await page.press('#q', 'Enter'); await page.waitForTimeout(100);
   ok((await page.evaluate(() => window.__canvas.history().at)) === 0 && /moody/.test(await page.textContent('#say')), w + ' px · a word it does not know changes nothing and says so');
   ok(errors.length === 0 && offsite === 0, w + ' px · no errors, nothing fetched from anywhere', { errors, offsite });
