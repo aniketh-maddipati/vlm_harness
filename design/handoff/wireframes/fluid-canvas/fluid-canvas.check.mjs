@@ -25,6 +25,7 @@ for (const [w, h] of [[1280, 900], [400, 800]]) {
   const page = await ctx.newPage(), errors = []; page.on('pageerror', e => errors.push(String(e))); page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   let offsite = 0; page.on('request', r => { if (!r.url().startsWith('file:')) offsite++; });
   await page.goto(url); await page.waitForTimeout(200);
+  ok(await page.evaluate(() => window.__canvas.home()), w + ' px · at home the canvas layer sets nothing on any element');
   await page.evaluate(() => { window.__same = [...window.__canvas.tiles.values()]; });
   if (shots) await page.screenshot({ path: path.join(shots, w + '-0-home.png') });
   const steps = [...M.EXAMPLES.slice(0, 5).map(p => ['ask', p]), ['ask', 'sharpest first'], ['esc'], ['ask', 'people, larger'], ['esc'], ['esc'], ['esc'], ['esc'], ['esc'], ['esc']];
@@ -52,6 +53,9 @@ for (const [w, h] of [[1280, 900], [400, 800]]) {
   await page.keyboard.press('Shift+Escape'); await page.waitForTimeout(450);
   const back = await page.evaluate(rects), off = Object.keys(home.o).filter(id => Math.abs(home.o[id].x - back.o[id].x) > 0.5 || Math.abs(home.o[id].y - back.o[id].y) > 0.5);
   ok(off.length === 0 && (await page.evaluate(() => window.__canvas.history().at)) === 0, w + ' px · ⇧esc from three steps, started mid-flight: back where it was', off.slice(0, 5));
+  ok(await page.evaluate(() => window.__canvas.home()), w + ' px · back home the layer has let go of every element');
+  await page.evaluate(() => window.__canvas.ops([{ op: 'view', ids: [13, 14, 15, 16, 17, 18, 19, 20] }, { op: 'group', by: 'body' }], 'ask ops')); await page.waitForTimeout(420);
+  ok((await page.evaluate(() => window.__canvas.history().at)) === 1, w + ' px · the ask grammar\'s view + group ops arrange the canvas'); await page.keyboard.press('Escape'); await page.waitForTimeout(420);
   // a phrase applied while scrolled down: the canvas returns to its top, and still nothing jumps
   await page.evaluate(() => { document.getElementById('canvas').scrollTop = 140; }); await page.waitForTimeout(60);
   const sc = await page.evaluate(fn => { const R = new Function('return (' + fn + ')()'), a = R(), top = document.getElementById('canvas').scrollTop; window.__canvas.ask('by lens'); return { a, b: R(), top }; }, rects.toString());

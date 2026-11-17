@@ -15,7 +15,7 @@ if (process.argv.includes('--examples')) { for (const ph of M.EXAMPLES) console.
 const html = new URL('fluid-canvas-wf.html', here), A = '/*<canvas-model>*/', B = '/*</canvas-model>*/', src = readFileSync(new URL('canvas-model.js', here), 'utf8');
 if (process.argv.includes('--sync')) { const h = readFileSync(html, 'utf8'), i = h.indexOf(A), j = h.indexOf(B); assert(i > 0 && j > i, 'markers'); writeFileSync(html, h.slice(0, i + A.length) + '\n' + src + h.slice(j)); console.log('synced'); process.exit(0); }
 
-ok('the shoot: 40 photos, 3 days, 5 stacks', () => { assert.equal(P.length, 40); assert.deepEqual([...new Set(P.map(p => p.day))], [1, 2, 3]); assert.equal(new Set(P.map(p => p.stack).filter(Boolean)).size, 5); });
+ok('the shoot: 40 photos, 3 days, 6 rows, 5 stacks, no stack across rows', () => { assert.equal(P.length, 40); assert.equal(new Set(P.map(p => p.row)).size, 6); for (const st of 'abcde') assert.equal(new Set(P.filter(p => p.stack === st).map(p => p.row)).size, 1, st); assert.deepEqual([...new Set(P.map(p => p.day))], [1, 2, 3]); assert.equal(new Set(P.map(p => p.stack).filter(Boolean)).size, 5); });
 
 const WANT = {
   'day 2 by lens': { scope: { day: 2 }, group: 'lens', panels: { axis: false, tray: true } },
@@ -26,7 +26,7 @@ const WANT = {
   'people, larger': { scope: { people: true }, size: 'l' },
   'day 3 kept': { scope: { day: 3, kept: true } },
   'by lens': { group: 'lens', panels: { axis: false, tray: true } },
-  'everything by day, smaller': { size: 's' },
+  'everything by day, smaller': { group: 'day', size: 's' },
   'day 1 open stacks, hide tray': { scope: { day: 1 }, stacks: 'open', panels: { axis: true, tray: false } },
 };
 ok('ten example phrases', () => assert.deepEqual(Object.keys(WANT), M.EXAMPLES));
@@ -55,6 +55,11 @@ ok('slots: every photo has one, inside the canvas, none on top of another, at 90
     for (const [jd, b] of T) if (jd > id && b.role !== 'under' && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h) assert.fail(ph + ' @' + w + ': ' + id + ' overlaps ' + jd); }
   assert.deepEqual(JSON.parse(JSON.stringify(X)), X); } });
 ok('slots: going back gives the same slots to the pixel', () => { const box = { w: 700, h: 420, left: 14 }, a = M.slots(M.solve(M.HOME, P), box); let h = M.apply(M.start(), 'retakes together').history; h = M.back(h); assert.deepEqual(M.slots(M.solve(M.now(h), P), box), a); });
+ok('home is the page as it is: its own rows, in time order, stacks folded, axis and tray', () => { const S = M.solve(M.HOME, P); assert.equal(S.groups.length, 6); assert(S.groups.every(g => g.key.startsWith('row:'))); assert.equal(S.rest.length, 0); });
+ok('the ask grammar\'s ops: view + group write a step, their undo ops pop it', () => { const h0 = M.start(), ids = P.filter(p => p.day === 2).map(p => p.id);
+  const r = M.applyOps(h0, [{ op: 'view', ids }, { op: 'group', by: 'lens' }], 'day 2 by lens'); assert(r.changed); assert.deepEqual(M.now(r.history), { ...M.HOME, scope: { ids }, group: 'lens', panels: { axis: false, tray: true } });
+  assert.equal(M.solve(M.now(r.history), P).n, 15); const u = M.applyOps(r.history, [{ op: 'group', restore: true }, { op: 'view', restore: true }]); assert.deepEqual(M.now(u.history), M.HOME);
+  assert.equal(M.applyOps(h0, [{ op: 'keep', ids: [1] }]).changed, false); assert.equal(M.solve(M.now(M.applyOps(h0, [{ op: 'group', by: 'body' }], 'by camera').history), P).groups.length, 2); });
 if (existsSync(html)) ok('the prototype embeds canvas-model.js word for word', () => { const h = readFileSync(html, 'utf8'), i = h.indexOf(A), j = h.indexOf(B); assert(i > 0 && j > i, 'markers missing'); assert.equal(h.slice(i + A.length, j).trim(), src.trim(), 'run: node canvas-model.test.mjs --sync'); });
 
 console.log(fails.length ? '\nFAIL ' + fails.length : '\nPASS'); process.exit(fails.length ? 1 : 0);

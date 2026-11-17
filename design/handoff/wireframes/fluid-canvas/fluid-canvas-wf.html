@@ -36,23 +36,30 @@ button{font:inherit;color:inherit}
 .main.axis-on .axis{opacity:1}
 .axis span{writing-mode:vertical-rl;transform:rotate(180deg);letter-spacing:.06em}
 
-/* the canvas is a layer of slots: every photo and row header is laid at 0,0 and carried to its slot by a transform */
-.layer{position:relative}
-.head{position:absolute;left:0;top:0;font:500 11px var(--text);color:var(--ink3);letter-spacing:.05em;text-transform:uppercase;margin:0;height:16px;white-space:nowrap;
-  background:none;border:0;padding:0;transition:transform var(--d) var(--ease),color .16s}
-button.head{cursor:pointer}button.head:hover{color:var(--ink)}
-/* the photo tile: one element per photo for the life of the page, never re-parented */
-.t{position:absolute;left:0;top:0;border-radius:3px;will-change:transform;
-  transition:transform var(--d) var(--ease),width var(--d) var(--ease),height var(--d) var(--ease),opacity var(--d) var(--ease),filter var(--d) var(--ease)}
-.layer.still .t,.layer.still .head{transition:none}
+/* HOME: the page as it is. Rows in normal flow, tiles inside them. Nothing here knows about the canvas. */
+@property --k{syntax:'<number>';inherits:true;initial-value:1}
+.layer{position:relative;overflow:clip;margin-top:-12px;padding-top:12px}
+#home{padding:0 14px 0 var(--left,14px)}
+.grp{margin-bottom:14px}
+.head{font:500 11px var(--text);color:var(--ink3);letter-spacing:.05em;text-transform:uppercase;margin:0 0 9px;height:16px;white-space:nowrap;width:max-content;
+  transform-origin:0 0;transition:transform var(--d) var(--ease),opacity var(--d) var(--ease),color .16s}
+.line{display:flex;flex-wrap:wrap;gap:8px;align-content:flex-start}
+.t{flex:none;width:var(--tw);aspect-ratio:3/2;position:relative;z-index:2;border-radius:calc(3px*var(--k));transform-origin:0 0;
+  transition:transform var(--d) var(--ease),opacity var(--d) var(--ease),filter var(--d) var(--ease),--k var(--d) var(--ease)}
+.t.under{margin-left:calc(-1*(var(--tw) + 8px));z-index:1}
+.t.u1{left:4px;top:-3px}.t.u2{left:8px;top:-6px;z-index:0}.t.u3{left:12px;top:-9px;z-index:0}
 .t i{position:absolute;left:50%;bottom:14%;width:14%;aspect-ratio:1/2.2;border-radius:40% 40% 10% 10%;background:rgba(20,18,16,.8);transform:translateX(-50%)}
-.t u{position:absolute;left:0;right:0;bottom:0;height:3px;max-height:22%;background:var(--keep);border-radius:0 0 3px 3px;transition:opacity .16s var(--ease)}
-.t b,.t em{position:absolute;font:500 10px/1 var(--mono);font-style:normal;color:var(--ink);background:rgba(22,21,20,.72);border-radius:3px;padding:3px 4px;opacity:0;transition:opacity .16s var(--ease)}
-.t b{right:4px;top:4px}.t em{left:4px;bottom:7px;font-variant-numeric:tabular-nums}
+.t u{position:absolute;left:0;right:0;bottom:0;height:calc(3px*var(--k));background:var(--keep);border-radius:0 0 3px 3px;transition:opacity .16s var(--ease)}
+.t b,.t em{position:absolute;font:500 10px/1 var(--mono);font-style:normal;color:var(--ink);background:rgba(22,21,20,.72);border-radius:3px;padding:3px 4px;opacity:0;transform:scale(var(--k));transition:opacity .16s var(--ease)}
+.t b{right:4px;top:4px;transform-origin:100% 0}.t em{left:4px;bottom:7px;transform-origin:0 100%;font-variant-numeric:tabular-nums}
 .t.cover b,.t.num em{opacity:1}
-.t.cover{box-shadow:0 0 0 1px var(--panel)}
-.t.under{filter:brightness(.7)}
-.t.under u,.t.rest u,.t.rest i{opacity:0}
+.t.cover{box-shadow:0 0 0 calc(1px*var(--k)) var(--panel)}
+.t.dim{filter:brightness(.7)}
+.t.dim u,.t.rest u,.t.rest i{opacity:0}
+/* ADDED: the canvas layer. It only ever sets a transform, a depth and an opacity on the elements above, and adds headers for rows the page does not have. */
+.layer.still .t,.layer.still .head{transition:none}
+#over .head{position:absolute;left:0;top:0;margin:0;background:none;border:0;padding:0}
+#over button.head{cursor:pointer}#over button.head:hover{color:var(--ink)}
 
 /* picks tray */
 .tray{height:44px;flex:none;border-top:1px solid var(--hair);display:flex;align-items:center;gap:5px;padding:0 14px;overflow:hidden;font-size:11px;color:var(--ink3);
@@ -118,8 +125,8 @@ button.head{cursor:pointer}button.head:hover{color:var(--ink)}
 
 <div class="wrap">
   <div>
-    <h1>The fluid canvas: a phrase rearranges the photos, esc puts them back</h1>
-    <p>Wireframe, working. Every photo below is one element for the life of the page. A phrase writes a small layout (who, in what rows, what order, what size); each photo travels to its new place; what is out of scope folds to a line at the bottom instead of vanishing. <kbd>esc</kbd> walks back one step, <kbd>⇧ esc</kbd> goes back to where you were. The shoot is made up.</p>
+    <h1>The fluid canvas: a layer over the page as it is</h1>
+    <p>Wireframe, working. It starts as today's Pick page: rows by time, tiles, stacks, axis, tray. Nothing in that design changes. The canvas is one added layer: a phrase gives every photo and row header a slot, and each is carried there from its own place by a transform (move, size, depth, opacity). Photos outside the phrase fold to a line. <kbd>esc</kbd> walks back a step; at home the layer sets nothing at all. <kbd>⇧ esc</kbd> goes straight home. The shoot is made up.</p>
   </div>
 
   <div class="win" id="win" data-order="time">
@@ -128,7 +135,7 @@ button.head{cursor:pointer}button.head:hover{color:var(--ink)}
       <div class="main axis-on tray-on" id="main">
         <div class="axis" aria-hidden="true"><span>14 MAR</span><span>15 MAR</span><span>16 MAR</span></div>
         <div class="canvas" id="canvas">
-          <div class="layer" id="layer"></div>
+          <div class="layer" id="layer"><div id="home"></div><div id="over"></div></div>
         </div>
         <div class="tray" id="tray" aria-label="Picks tray"></div>
       </div>
@@ -149,14 +156,15 @@ button.head{cursor:pointer}button.head:hover{color:var(--ink)}
 
   <section>
     <h2>Flow</h2>
-    <div class="flow"><span>phrase</span><a>→</a><span>words it knows</span><a>→</a><span class="k">layout (plain data)</span><a>→</a><span>push the one before</span><a>→</a><span>solve a slot for every photo</span><a>→</a><span>each glides to its slot</span><a>→</a><span>esc pops · same motion back</span></div>
+    <div class="flow"><span>phrase</span><a>→</a><span>words it knows</span><a>→</a><span class="k">layout (plain data)</span><a>→</a><span>push the one before</span><a>→</a><span>solve a slot for every photo</span><a>→</a><span>each is carried from its place in the page to its slot</span><a>→</a><span>esc pops · at home the layer sets nothing</span></div>
   </section>
 
   <section>
     <h2>What is on show</h2>
     <div class="parts">
+      <div><b>Added, not redesigned</b><span>Home is the page's own layout in ordinary flow. The layer never moves an element to another parent or restyles it; it sets a transform, a depth and an opacity, and removes them at home.</span></div>
       <div><b>Only parts the page has</b><span>Tile, stack with its badge, row and row header, time axis, picks tray, large view with a strip, the folded line a finished row already becomes, footer line, key bar.</span></div>
-      <div><b>Identity</b><span>A photo is keyed by its id, a row header by what it groups (day, lens, stack). Each is one element that never changes parent; a layout only gives it a new slot (place, size, depth, opacity).</span></div>
+      <div><b>Identity</b><span>A photo is keyed by its id, a row header by its row. Each stays where the page put it in the document; a layout only gives it a slot to be carried to.</span></div>
       <div><b>Nothing pops</b><span>Photos travel and resize together. Row headers that stay slide; ones that are new fade in, ones that leave fade out. Axis and tray crossfade.</span></div>
       <div><b>Nothing is removed</b><span>Photos outside the phrase fold into one thin line at the bottom, still there, still counted. Click the line or press esc and they come back.</span></div>
       <div><b>History</b><span>The crumbs are the steps. esc is one step back; a dimmed crumb ahead is its inverse; ⇧ esc is where you started. A new phrase after going back replaces what was ahead.</span></div>
@@ -168,13 +176,15 @@ button.head{cursor:pointer}button.head:hover{color:var(--ink)}
 <script>
 /*<canvas-model>*/
 // Canvas model: the smallest layout description a statement can write.
+// It is an added layer, not a redesign: HOME is the page exactly as it is today, and at HOME this file does nothing.
+// A phrase picks another arrangement of the same elements; esc returns to HOME.
 // Plain data in, plain data out. No DOM, no clock, no randomness. The prototype embeds this file
 // word for word (canvas-model.test.mjs checks it); the test runs it in Node.
 const CanvasModel = (() => {
   // ——— the layout. Every field is a word the page already has a move for (see PRIMITIVES.md).
   const HOME = Object.freeze({
-    scope: {},            // which photos: facts ANDed together. {} = the whole shoot. Keys: day, lens, kept, sky, people, stacked
-    group: 'day',         // rows: 'day' | 'lens' | 'stack' | 'none'
+    scope: {},            // which photos: facts ANDed together. {} = the whole shoot. Keys: day, lens, kept, sky, people, stacked, ids (an explicit list)
+    group: 'time',        // rows: 'time' (the page's own rows: time breaks and your splits) | 'day' | 'lens' | 'body' | 'src' | 'stack' | 'none'
     order: 'time',        // inside a row: 'time' | 'sharp'
     size: 'm',            // tile size: 's' | 'm' | 'l'
     cols: 0,              // photos per row; 0 = as many as the size fits
@@ -193,7 +203,7 @@ const CanvasModel = (() => {
     [/^(one|two|three|four|five|six|[1-6]) per row\b/, 'cols', m => (NUM[m[1]] || +m[1]) + ' per row', (p, m) => { p.cols = NUM[m[1]] || +m[1]; }],
     [/^sharp(est)?( first)?\b/, 'order', 'sharpest first', p => { p.order = 'sharp'; }],
     [/^time order\b/, 'order', 'time order', p => { p.order = 'time'; }],
-    [/^by (day|lens|stack)\b/, 'group', m => 'by ' + m[1], (p, m) => { p.group = m[1]; }],
+    [/^by (time|day|lens|stack|camera|body|source|card)\b/, 'group', m => 'by ' + m[1], (p, m) => { p.group = { camera: 'body', source: 'src', card: 'src' }[m[1]] || m[1]; }],
     [/^together\b/, 'group', 'together', p => { p.group = 'stack'; p.stacks = 'open'; }],
     [/^(open|fold) stacks\b/, 'stacks', m => m[1] + ' stacks', (p, m) => { p.stacks = m[1] === 'open' ? 'open' : 'folded'; }],
     [/^(hide|show) (tray|axis)\b/, 'panel', m => m[1] + ' ' + m[2], (p, m) => { (p.panels = p.panels || {})[m[2]] = m[1] === 'show'; }],
@@ -238,7 +248,7 @@ const CanvasModel = (() => {
     if (!has('view') && (has('group') || has('cols') || has('size')) && L.view !== 'grid') L.view = 'grid';
     if (L.view !== 'grid') { L.cols = has('cols') ? L.cols : 0; if (!has('group')) L.group = 'none'; }
     if (L.view === 'grid' && !has('cols') && has('view')) L.cols = 0;
-    if (has('view') || has('group') || has('scope')) L.panels = { axis: L.view === 'grid' && L.group === 'day', tray: L.view === 'grid' };
+    if (has('view') || has('group') || has('scope')) L.panels = { axis: L.view === 'grid' && (L.group === 'time' || L.group === 'day'), tray: L.view === 'grid' };
     Object.assign(L.panels, patch.panels || {});
     return L;
   }
@@ -253,8 +263,22 @@ const CanvasModel = (() => {
     if (same(next, now(h))) return { history: h, parsed, changed: false };
     return { history: { steps: [...h.steps.slice(0, h.at + 1), { phrase: parsed.words.map(w => w.label).join(' · '), layout: next }], at: h.at + 1 }, parsed, changed: true };
   }
+  // the ask grammar's ops (lumina-ask.js plan()): {op:'view', ids} shows only those photos, {op:'group', by} sets the rows.
+  // Its undo ops ({restore:true}) are one step back here: the history holds what was there.
+  function applyOps(h, ops, label) {
+    const mine = (ops || []).filter(o => o.op === 'view' || o.op === 'group');
+    if (!mine.length) return { history: h, changed: false };
+    if (mine.every(o => o.restore)) return { history: back(h), changed: h.at > 0 };
+    const L = clone(now(h));
+    for (const o of mine) { if (o.restore) continue;
+      if (o.op === 'view') L.scope = { ids: o.ids.slice() };
+      else { L.group = o.by; L.view = 'grid'; L.cols = 0; } }
+    L.panels = { axis: L.view === 'grid' && (L.group === 'time' || L.group === 'day'), tray: L.view === 'grid' };
+    if (same(L, now(h))) return { history: h, changed: false };
+    return { history: { steps: [...h.steps.slice(0, h.at + 1), { phrase: label || 'ask', layout: L }], at: h.at + 1 }, changed: true };
+  }
   const go = (h, i) => ({ steps: h.steps, at: Math.max(0, Math.min(h.steps.length - 1, i)) });
-  const back = h => go(h, h.at - 1);        // esc
+  function back(h) { return go(h, h.at - 1); }   // esc
   const forward = h => go(h, h.at + 1);     // esc's inverse
   const home = h => go(h, 0);               // "back to where I was": one key from any depth
 
@@ -269,9 +293,9 @@ const CanvasModel = (() => {
   }
 
   // ——— solve: layout + photos → where every photo goes. Every photo appears exactly once: in a row, under a cover, or in the rest line.
-  const inScope = (p, sc) => (sc.day == null || p.day === sc.day) && (!sc.lens || p.lens === sc.lens) && (!sc.kept || p.kept) && (!sc.sky || p.sky) && (!sc.people || p.people) && (!sc.stacked || !!p.stack);
+  const inScope = (p, sc) => (sc.day == null || p.day === sc.day) && (!sc.lens || p.lens === sc.lens) && (!sc.kept || p.kept) && (!sc.sky || p.sky) && (!sc.people || p.people) && (!sc.stacked || !!p.stack) && (!sc.ids || sc.ids.includes(p.id));
   function scopeLabel(sc) {
-    const w = []; if (sc.day != null) w.push('day ' + sc.day); if (sc.lens) w.push(sc.lens.replace('mm', ' mm')); if (sc.kept) w.push('kept'); if (sc.sky) w.push('sky'); if (sc.people) w.push('people'); if (sc.stacked) w.push('retakes');
+    const w = []; if (sc.day != null) w.push('day ' + sc.day); if (sc.lens) w.push(sc.lens.replace('mm', ' mm')); if (sc.kept) w.push('kept'); if (sc.sky) w.push('sky'); if (sc.people) w.push('people'); if (sc.stacked) w.push('retakes'); if (sc.ids) w.push(sc.ids.length + ' chosen');
     return w.join(' · ') || 'everything';
   }
   function solve(L, photos) {
@@ -284,13 +308,13 @@ const CanvasModel = (() => {
       else units.push({ frames: [p] });
     }
     for (const u of units) { const f = u.frames; u.cover = f.find(x => x.kept) || f.slice().sort(bySharp)[0]; u.under = f.filter(x => x !== u.cover).map(x => x.id); }
-    const key = { day: u => 'day:' + u.cover.day, lens: u => 'lens:' + u.cover.lens, stack: u => u.cover.stack ? 'stack:' + u.cover.stack : 'singles', none: () => 'all' }[L.group];
+    const key = { time: u => 'row:' + u.cover.row, stack: u => u.cover.stack ? 'stack:' + u.cover.stack : 'singles', none: () => 'all' }[L.group] || (u => L.group + ':' + u.cover[L.group]);
     const groups = [], at = new Map();
     for (const u of units) { const k = key(u); if (!at.has(k)) { at.set(k, { key: k, units: [] }); groups.push(at.get(k)); } at.get(k).units.push(u); }
     if (L.group === 'lens') groups.sort((a, b) => parseInt(a.key.slice(5)) - parseInt(b.key.slice(5)));
     if (L.group === 'stack') groups.sort((a, b) => (a.key === 'singles') - (b.key === 'singles'));
     const label = g => { const c = g.units[0].cover, n = g.units.reduce((a, u) => a + u.frames.length, 0), N = ' · ' + n;
-      return g.key === 'all' ? scopeLabel(L.scope) + N : g.key === 'singles' ? 'singles' + N : L.group === 'day' ? c.date + ' · day ' + c.day + N : L.group === 'lens' ? c.lens.replace('mm', ' mm') + N : 'retakes · ' + c.clock + N; };
+      return g.key === 'all' ? scopeLabel(L.scope) + N : g.key === 'singles' ? 'singles' + N : L.group === 'time' ? c.date + ' · ' + photos.find(p => p.row === c.row).clock + N : L.group === 'day' ? c.date + ' · day ' + c.day + N : L.group === 'lens' ? c.lens.replace('mm', ' mm') + N : L.group === 'stack' ? 'retakes · ' + c.clock + N : String(c[L.group]) + N; };
     const out = groups.map(g => { const us = g.units.slice().sort((a, b) => (L.order === 'sharp' ? bySharp : byTime)(a.cover, b.cover));
       return { key: g.key, label: label(g), ids: us.map(u => u.cover.id), under: Object.fromEntries(us.filter(u => u.under.length).map(u => [u.cover.id, u.under])) }; });
     const lead = L.view === 'large' && out.length ? out[0].ids[0] : null;
@@ -302,11 +326,11 @@ const CanvasModel = (() => {
   // Elements never change parent; they glide from the slot they are in to the next one, so any slot can overlap, shrink or sit under another.
   const TARGET = { s: 76, m: 118, l: 186 }, GAP = 8, HEAD = 25;
   function slots(S, box) {
-    const W = box.w, left = box.left || 0, tiles = {}, heads = [];
+    const W = box.w, left = box.left || 0, top = box.top || 0, tiles = {}, heads = [];
     const most = Math.max(1, ...S.groups.map(g => g.ids.length)), strip = S.view === 'large';
     const cols = strip ? 0 : S.cols || (S.view === 'side' ? Math.min(most, W >= 640 ? 4 : W >= 420 ? 3 : 2) : Math.max(1, Math.floor((W + GAP) / (TARGET[S.size] + GAP))));
     const tw = strip ? (W < 420 ? 46 : 60) : Math.floor((W - GAP * (cols - 1)) / cols), th = Math.round(tw / 1.5), per = strip ? Math.max(1, Math.floor((W + GAP) / (tw + GAP))) : cols;
-    let y = 0;
+    let y = top;
     if (S.lead != null) { const lw = Math.floor(Math.min(W, box.h * 0.56 * 1.5)), lh = Math.round(lw / 1.5); tiles[S.lead] = { x: left + Math.round((W - lw) / 2), y, w: lw, h: lh, z: 5, o: 1, role: 'lead', n: 0 }; y += lh + 12; }
     for (const g of S.groups) {
       heads.push({ key: g.key, label: g.label, x: left, y }); y += HEAD;
@@ -327,14 +351,14 @@ const CanvasModel = (() => {
     return { tiles, heads, height: y, cols, tw };
   }
 
-  // ——— a made-up shoot: 40 photos, 3 days, 5 stacks of retakes. Fixed numbers, no randomness.
+  // ——— a made-up shoot: 40 photos, 3 days, 6 rows (a morning and an afternoon each day), 5 stacks of retakes. Fixed numbers, no randomness.
   function sampleShoot() {
     const DATES = ['14 Mar', '15 Mar', '16 Mar'], LENS = ['24mm', '35mm', '85mm'], HUE = [32, 205, 18];
     const PER = [13, 15, 12], STACKS = { 3: 'a', 4: 'a', 5: 'a', 9: 'b', 10: 'b', 15: 'c', 16: 'c', 17: 'c', 18: 'c', 23: 'd', 24: 'd', 31: 'e', 32: 'e', 33: 'e' };
     const KEPT = new Set([1, 4, 7, 12, 16, 20, 25, 29, 32, 36, 38]), P = []; let n = 0;
     for (let d = 0; d < 3; d++) for (let i = 0; i < PER[d]; i++, n++) {
-      const st = STACKS[n] || null, seed = st ? st.charCodeAt(0) * 7 : n, min = 9 * 60 + 20 + i * 23 + (seed % 5);
-      P.push({ id: n, day: d + 1, date: DATES[d], t: d * 1440 + min, clock: String(Math.floor(min / 60)).padStart(2, '0') + ':' + String(min % 60).padStart(2, '0'),
+      const st = STACKS[n] || null, seed = st ? st.charCodeAt(0) * 7 : n, min = 9 * 60 + 20 + i * 23 + (i >= Math.ceil(PER[d] / 2) ? 150 : 0) + (seed % 5);
+      P.push({ id: n, day: d + 1, row: (d + 1) + (i < Math.ceil(PER[d] / 2) ? 'a' : 'b'), body: seed % 4 === 2 ? 'A7C' : 'A7 IV', src: d === 2 ? 'card 2' : 'card 1', date: DATES[d], t: d * 1440 + min, clock: String(Math.floor(min / 60)).padStart(2, '0') + ':' + String(min % 60).padStart(2, '0'),
         lens: LENS[(seed * 5 + d) % 3], sharp: 18 + (n * 37) % 80, sky: seed % 3 !== 0, people: seed % 4 === 1, kept: KEPT.has(n), stack: st, hue: HUE[d] + (seed * 11) % 24 });
     }
     return P;
@@ -343,7 +367,7 @@ const CanvasModel = (() => {
   const EXAMPLES = ['day 2 by lens', 'compare the kept side by side', 'sharpest first, large', 'retakes together', 'just the sky ones, two per row',
     'people, larger', 'day 3 kept', 'by lens', 'everything by day, smaller', 'day 1 open stacks, hide tray'];
 
-  return { HOME, LEX, EXAMPLES, parse, write, start, now, apply, go, back, forward, home, diff, solve, slots, scopeLabel, sampleShoot, clone, same };
+  return { HOME, LEX, EXAMPLES, parse, write, start, now, apply, applyOps, go, back, forward, home, diff, solve, slots, scopeLabel, sampleShoot, clone, same };
 })();
 if (typeof module !== 'undefined') module.exports = CanvasModel;
 /*</canvas-model>*/
@@ -352,48 +376,61 @@ if (typeof module !== 'undefined') module.exports = CanvasModel;
 (()=>{
 const M=CanvasModel, P=M.sampleShoot(), B=new Map(P.map(p=>[p.id,p]));
 const $=id=>document.getElementById(id), el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
-const win=$('win'), main=$('main'), canvas=$('canvas'), layer=$('layer'), q=$('q');
-const still=matchMedia('(prefers-reduced-motion:reduce)'), D=280, FADE=140;
+const win=$('win'), main=$('main'), canvas=$('canvas'), layer=$('layer'), home=$('home'), over=$('over'), q=$('q');
+const still=matchMedia('(prefers-reduced-motion:reduce)'), D=280, FADE=140, TOP=12;
 let H=M.start(), prev=null, hT=0;
 
-// one element per photo, made once, never moved in the DOM again
-const T=new Map(), HEADS=new Map();
+// ——— HOME: the page as it is today, built once in ordinary flow. One element per photo, in its row, for good.
+const T=new Map(), HH=new Map(), OH=new Map(), S0=M.solve(M.HOME,P);
 for(const p of P){const t=el('div','t');t.dataset.tile=p.id;
   const top=p.sky?'hsl(208 42% 62%)':'hsl('+p.hue+' 18% 34%)';
   t.style.background='linear-gradient('+top+' 0 '+(p.sky?46:20)+'%,hsl('+p.hue+' 30% '+(26+p.sharp%18)+'%) '+(p.sky?54:60)+'%,hsl('+p.hue+' 26% 16%))';
   if(p.people)t.appendChild(el('i'));if(p.kept)t.appendChild(el('u'));t.appendChild(el('b'));t.appendChild(el('em',null,p.sharp));
-  t.title=p.date+' '+p.clock+' · '+p.lens+' · detail '+p.sharp+(p.kept?' · kept':'');T.set(p.id,t);layer.appendChild(t)}
+  t.title=p.date+' '+p.clock+' · '+p.lens+' · detail '+p.sharp+(p.kept?' · kept':'');T.set(p.id,t)}
+for(const g of S0.groups){const n=el('div','grp'),h=el('h3','head',g.label),line=el('div','line');h.dataset.home=g.label;HH.set(g.key,h);n.appendChild(h);n.appendChild(line);home.appendChild(n);
+  for(const id of g.ids){const t=T.get(id);t.dataset.base='t';line.appendChild(t);(g.under[id]||[]).forEach((uid,k)=>{const x=T.get(uid);x.dataset.base='t under u'+Math.min(3,k+1);x.className=x.dataset.base;line.appendChild(x)})}}
 {const tr=$('tray'),K=P.filter(p=>p.kept);tr.appendChild(el('span',null,K.length+' picks'));for(const p of K){const s=el('s');s.style.background=T.get(p.id).style.background;tr.appendChild(s)}}
 
-// ——— show: solve the slots, hand each element its slot. The motion is the element gliding from the slot it is in
-// (or from wherever it has got to, if it was still moving) to the new one: transform, size, opacity, 280 ms ease-out.
+// where the page itself puts everything (offsets ignore transforms, so this can be read at any time)
+let HR=new Map(), X0=null;
+function measureHome(){const narrow=canvas.clientWidth<420, left=narrow?34:50;home.style.setProperty('--left',left+'px');
+  X0=M.slots(S0,{w:canvas.clientWidth-left-14,h:300,left});canvas.style.setProperty('--tw',X0.tw+'px');
+  HR=new Map();for(const n of [...T.values(),...HH.values()])HR.set(n,{x:n.offsetLeft,y:n.offsetTop,w:n.offsetWidth})}
+
+// ——— show. At home the canvas layer sets nothing: the page is untouched. Otherwise the model solves a slot for every
+// photo and header, and each element is carried from its own place in the page to that slot by a transform (move + scale),
+// with a depth and an opacity. The motion is the transform easing from wherever it is now: 280 ms, no bounce.
 function show(animate){
-  const L=M.now(H), S=M.solve(L,P), move=animate&&!still.matches;
+  const L=M.now(H), S=M.solve(L,P), atHome=M.same(L,M.HOME), move=animate&&!still.matches;
   win.dataset.view=S.view;main.classList.toggle('axis-on',S.panels.axis);main.classList.toggle('tray-on',S.panels.tray);
   const narrow=canvas.clientWidth<420, left=S.panels.axis?(narrow?34:50):14;
-  const X=M.slots(S,{w:canvas.clientWidth-left-14,h:main.clientHeight-(S.panels.tray?44:0),left});
+  const X=atHome?null:M.slots(S,{w:canvas.clientWidth-left-14,h:main.clientHeight-(S.panels.tray?44:0),left,top:TOP});
   layer.classList.toggle('still',!move);
   // the canvas goes back to its top. So nothing jumps, everything is first held where it is on screen, then let go.
   const s0=canvas.scrollTop;
-  if(s0){if(move){const hold=[...T.values(),...HEADS.values()].map(n=>{const c=getComputedStyle(n),m=new DOMMatrix(c.transform);return[n,m.e,m.f-s0,c.width,c.height]});
-      for(const[n,x,y,w,h]of hold){n.style.transition='none';n.style.transform='translate('+x+'px,'+y+'px)';if(n.classList.contains('t')){n.style.width=w;n.style.height=h}}
+  if(s0){if(move){const hold=[...T.values(),...HH.values(),...OH.values()].map(n=>[n,new DOMMatrix(getComputedStyle(n).transform)]);
+      for(const[n,m]of hold){n.style.transition='none';n.style.transform='matrix('+m.a+',0,0,'+m.d+','+m.e+','+(m.f-s0)+')'}
       canvas.scrollTop=0;layer.offsetHeight;for(const[n]of hold)n.style.transition=''}
     else canvas.scrollTop=0}
-  for(const[id,t]of T){const a=X.tiles[id];
-    t.className='t'+(a.role==='under'?' under':'')+(a.role==='rest'?' rest':'')+(a.n?' cover':'')+(S.order==='sharp'&&(a.role==='tile'||a.role==='lead')?' num':'');
-    t.style.transform='translate('+a.x+'px,'+a.y+'px)';t.style.width=a.w+'px';t.style.height=a.h+'px';t.style.zIndex=a.z;t.style.opacity=a.o;
+  for(const[id,t]of T){const a=(X||X0).tiles[id], hr=HR.get(t), k=X?a.w/hr.w:1;
+    t.className=t.dataset.base+(a.role==='under'?' dim':'')+(a.role==='rest'?' rest':'')+(a.n?' cover':'')+(S.order==='sharp'&&(a.role==='tile'||a.role==='lead')?' num':'');
+    t.style.transform=X?'translate('+(a.x-hr.x)+'px,'+(a.y-hr.y)+'px) scale('+k+')':'';t.style.zIndex=X?a.z:'';t.style.opacity=X?a.o:'';t.style.setProperty('--k',Math.min(4,1/k));
     if(a.n)t.querySelector('b').textContent=a.n}
-  // row headers: the same key keeps its element and slides; a new one fades in, one that leaves fades out
-  const keep=new Set();
-  for(const h of X.heads){keep.add(h.key);let n=HEADS.get(h.key);const tf='translate('+h.x+'px,'+h.y+'px)';
-    if(!n){n=el(h.key==='rest'?'button':'h3','head',h.label);if(h.key==='rest'){n.type='button';n.onclick=()=>walk(H.at-1)}n.style.transform=tf;HEADS.set(h.key,n);layer.appendChild(n);
+  // headers: a row the page has keeps its own header and slides; a row the page does not have (lens, retakes, the rest line) gets an added one that fades in
+  const want=new Map((X?X.heads:[]).map(h=>[h.key,h]));
+  for(const[k,n]of HH){const h=want.get(k), hr=HR.get(n);want.delete(k);
+    n.style.transform=h?'translate('+(h.x-hr.x)+'px,'+(h.y-hr.y)+'px)':X?n.style.transform:'';n.style.opacity=X&&!h?0:'';
+    const text=h?h.label:X?n.textContent:n.dataset.home;if(n.textContent!==text)n.textContent=text}
+  for(const[k,n]of OH)if(!want.has(k)){OH.delete(k);if(!move)n.remove();else{n.style.pointerEvents='none';n.animate([{opacity:1},{opacity:0}],{duration:FADE,easing:'ease-out',fill:'forwards'}).onfinish=()=>n.remove()}}
+  for(const[k,h]of want){let n=OH.get(k);const tf='translate('+h.x+'px,'+h.y+'px)';
+    if(!n){n=el(k==='rest'?'button':'h3','head',h.label);if(k==='rest'){n.type='button';n.onclick=()=>walk(H.at-1)}n.style.transform=tf;OH.set(k,n);over.appendChild(n);
       if(move)n.animate([{opacity:0},{opacity:0,offset:.45},{opacity:1}],{duration:D,easing:'ease-out'});continue}
     n.style.transform=tf;if(n.textContent!==h.label){n.textContent=h.label;if(move)n.animate([{opacity:.3},{opacity:1}],{duration:FADE,easing:'ease-out'})}}
-  for(const[k,n]of HEADS)if(!keep.has(k)){HEADS.delete(k);if(!move)n.remove();else{n.style.pointerEvents='none';n.animate([{opacity:1},{opacity:0}],{duration:FADE,easing:'ease-out',fill:'forwards'}).onfinish=()=>n.remove()}}
-  // the layer is as tall as the taller of the two layouts until the motion ends
-  clearTimeout(hT);const hNow=parseFloat(layer.style.height)||0;
-  if(move&&hNow>X.height){hT=setTimeout(()=>{layer.style.height=X.height+'px'},D+20)}else layer.style.height=X.height+'px';
+  // the layer is as tall as the taller of the two arrangements until the motion ends; at home it is the page's own height
+  clearTimeout(hT);const to=X?X.height+'px':'', cur=layer.offsetHeight-TOP, next=X?X.height-TOP:home.offsetHeight;
+  if(move&&cur>next){layer.style.height=cur+'px';hT=setTimeout(()=>{layer.style.height=X?X.height-TOP+'px':''},D+20)}else layer.style.height=X?X.height-TOP+'px':'';
   chrome(L,S)}
+function ops(list,label){const r=M.applyOps(H,list,label);if(!r.changed)return say('already there');H=r.history;show(true);say(sum()+' · esc goes back')}
 
 // ——— chrome: crumbs, the layout as data, the footer line
 const val=v=>typeof v==='object'?(Object.keys(v).length?Object.entries(v).map(([k,x])=>x===true?k:x===false?'no '+k:k+' '+x).join(', '):'everything'):String(v);
@@ -421,15 +458,16 @@ function walk(i){const to=M.go(H,i);if(to.at===H.at)return say(H.at?'':'home · 
   const back=to.at<H.at;H=to;show(true);say((H.at?(back?'back to ':'forward to ')+H.steps[H.at].phrase:'back where you were')+' · '+sum())}
 
 for(const ph of M.EXAMPLES.slice(0,7)){const b=el('button','chip',ph);b.type='button';b.onclick=()=>ask(ph);$('ask').appendChild(b)}
-for(const ph of ['by lens','by day','sharpest first','time order','larger','smaller','open stacks','fold stacks','large','side by side','three per row']){const b=el('button','chip',ph);b.type='button';b.onclick=()=>ask(ph);$('refine').appendChild(b)}
+for(const ph of ['by lens','by day','sharpest first','by time','time order','larger','smaller','open stacks','fold stacks','large','side by side','three per row']){const b=el('button','chip',ph);b.type='button';b.onclick=()=>ask(ph);$('refine').appendChild(b)}
 q.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();ask(q.value)}});
 document.addEventListener('keydown',e=>{
   if(e.key==='/'&&document.activeElement!==q){e.preventDefault();q.focus()}
   else if(e.key==='Escape'){e.preventDefault();if(document.activeElement===q&&q.value){q.value='';return}
     if(e.shiftKey)walk(0);else walk(H.at-1)}});
 $('bBack').onclick=()=>walk(H.at-1);$('bHome').onclick=()=>walk(0);
-let rz;addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>show(false),60)});
-window.__canvas={ask,walk,history:()=>H,tiles:T};
-show(false);say('40 photos · 3 days · 5 stacks · press / or pick a phrase');
+{const b=el('button','chip','ops: view day 2 + group by camera');b.type='button';b.title='what lumina-ask.js plan() returns for “day 2 by camera”';b.onclick=()=>ops([{op:'view',ids:P.filter(p=>p.day===2).map(p=>p.id)},{op:'group',by:'body'}],'day 2 · by camera');$('refine').appendChild(b)}
+let rz;addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>{measureHome();show(false)},60)});
+window.__canvas={ask,ops,walk,history:()=>H,tiles:T,home:()=>[...T.values(),...HH.values()].every(n=>!n.style.transform&&!n.style.opacity&&!n.style.zIndex)&&!over.children.length&&!layer.style.height};
+measureHome();show(false);say('the page as it is · 40 photos · 6 rows · press / or pick a phrase');
 })();
 </script>

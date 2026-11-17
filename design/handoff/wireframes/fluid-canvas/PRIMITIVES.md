@@ -47,8 +47,11 @@ flowchart LR
 
 ## What this means for a fluid canvas
 
-- **The keyed-move engine exists.** `flipTake` / `flipPlay` (S:1376–1388) already slide every on-screen tile (`t:<id>`) and row (`r:<id>`) from where they were, fade new ones in and old ones out as copies. A regroup is the same call with a bigger change.
-- **Tiles do not keep their element across rows.** A tile lives inside row → tile-lines → tile-line (S:205–211); a regroup re-parents it, so the framework makes a new element and FLIP hides that. It works for position; it loses anything mid-flight on the old element.
-- **Rows are keyed by their first photo**, so a regroup by lens gives every row a new key. Headers must crossfade unless the key becomes what the row groups.
-- **No single layout value.** The arrangement is spread over `cuts`, `td`, `tsz`, `ord`, `done`, `open`, `pass`, `trim`, `large`. Undo covers some (`ord`, `done`, `pass`), esc others (`large`, `open`). A statement needs one value to write and one to put back: `canvas-model.js`.
-- **Out of scope has no home yet** except `pass:2` (hidden) and a finished row's 22 px line. The prototype reuses the line idea: the rest folds to a thin strip, nothing is removed.
+**The canvas is an added layer; the design above does not change.** Home is today's page, and at home the layer does nothing.
+
+- **The grid is already slots.** `layout()` gives every cell a row, a line, a column, and a size (S:818). The layer reads those as each element's home slot and, for a phrase, gives it another: position, size, depth, opacity. The element stays where the page put it and is carried by a transform. No element is restyled or re-parented.
+- **The keyed-move engine exists.** `flipTake` / `flipPlay` (S:1376–1388) already slide every on-screen tile (`t:<id>`) and row (`r:<id>`) by transform, 120 ms. The layer is the same idea held instead of played once: the transform stays until esc.
+- **Row headers:** a row the page has (time rows) keeps its header, which slides. Rows it does not have (lens, camera, retakes, the rest line) get an added header that fades in and out.
+- **No single layout value today.** The arrangement is spread over `cuts`, `td`, `tsz`, `ord`, `done`, `open`, `pass`, `trim`, `large`. The layer adds one value on top (`canvas-model.js`) and leaves those alone.
+- **Out of scope has no home yet** except `pass:2` (hidden) and a finished row's 22 px line. The layer reuses the line idea: the rest shrinks to a thin strip, nothing is removed.
+- **Folded stack frames are not in the document** (only the cover, S:211). To fan "retakes together" out of a cover the page must draw them, as it does when a stack opens (S:874).
