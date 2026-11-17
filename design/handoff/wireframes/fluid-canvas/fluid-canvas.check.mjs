@@ -73,6 +73,18 @@ for (const [w, h] of [[1280, 900], [400, 800]]) {
   await page.keyboard.type('kept', { delay: 20 }); await page.keyboard.press('Enter'); await page.waitForTimeout(400);
   ok(await page.evaluate(() => window.__canvas.history().at === 1 && document.getElementById('q').value === ''), w + ' px · ⏎ keeps the typed step');
   await page.evaluate(() => document.getElementById('q').blur()); await page.keyboard.press('Escape'); await page.waitForTimeout(400);
+  // a ranked order with a cut line: every photo stays, the ones below the line dim, more moves the line, esc returns
+  await page.evaluate(() => window.__canvas.ask('like golden light')); await page.waitForTimeout(450);
+  const rk = await page.evaluate(() => { const hs = [...document.querySelectorAll('#over .head')].map(n => n.textContent), dim = [...window.__canvas.tiles.values()].filter(t => t.style.opacity === '0.45').length; return { hs, dim, n: +(/· (\d+)$/.exec(hs[0]) || [])[1] }; });
+  ok(rk.hs.length === 2 && /^like/.test(rk.hs[0]) && /below the line/.test(rk.hs[1]) && rk.dim > 0 && rk.n + rk.dim === 40, w + ' px · like golden light: a ranked run with a line, all 40 still there', rk);
+  await page.evaluate(() => window.__canvas.ask('more')); await page.waitForTimeout(450);
+  ok((await page.evaluate(() => [...window.__canvas.tiles.values()].filter(t => t.style.opacity === '0.45').length)) === rk.dim - 3, w + ' px · more moves the line down by three');
+  await page.evaluate(() => { window.__canvas.tiles.get(16).click(); window.__canvas.walk(0); }); await page.waitForTimeout(450);
+  await page.evaluate(() => window.__canvas.ask('like this')); await page.waitForTimeout(450);
+  ok(await page.evaluate(() => /like this photo/.test(document.querySelector('#over .head').textContent) && window.__canvas.history().at === 1), w + ' px · like this: ranked against the photo under the cursor');
+  if (shots && w > 400) await page.screenshot({ path: path.join(shots, 'ranked-like-this.png') });
+  await page.keyboard.press('Shift+Escape'); await page.waitForTimeout(450);
+  ok(await page.evaluate(() => window.__canvas.home()), w + ' px · and home again');
   await page.fill('#q', 'moody'); await page.press('#q', 'Enter'); await page.waitForTimeout(100);
   ok((await page.evaluate(() => window.__canvas.history().at)) === 0 && /moody/.test(await page.textContent('#say')), w + ' px · a word it does not know changes nothing and says so');
   ok(errors.length === 0 && offsite === 0, w + ' px · no errors, nothing fetched from anywhere', { errors, offsite });
