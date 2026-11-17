@@ -278,6 +278,127 @@ await L(() => __l().setState({ glance: false }));
 await page.keyboard.down('CapsLock'); await page.keyboard.up('CapsLock');
 ok(await L(() => __l().adv()), 'Caps Lock does not stop auto-advance');
 
+
+// ——— Selecting (Finder's grammar), in the grid and in the picks tray: every move has its inverse.
+//   drag = a dotted box that selects what it touches (growing adds, shrinking releases); ⏎ keeps the selection, R un-keeps it,
+//   one ⌘Z each; ⌘A selects the row and keeps nothing; ⇧-click a range, ⌘-click one; Esc clears; a header click folds the row;
+//   the tray mirrors it: select picks, R takes them out, ⌘Z brings them back; ⌥-drag moves between the two.
+const SHOTS = process.env.LUMINA_SHOTS || '';
+await L(() => { const l = __l(); l.setView('cull'); l.setState({ marks: {}, flags: {}, done: {}, undo: [], redo: [], sel: {}, tsel: {}, selIn: null, pass: 1, passN: 1, depth: {}, trim: false, undec: false, trayHide: false, large: false, zoom: false, open: null, shown: null, tour: null, glance: false, prefsOn: false, armed: null }); l.zoomReset(); }); await wait(500);
+await L(() => { window.__ds = 0; window.addEventListener('dragstart', () => { window.__ds++; }, true); });
+const pick = () => L(() => { const l = __l(), s = l.state; return { sel: Object.keys(s.sel || {}).sort(), tsel: Object.keys(s.tsel || {}).sort(), kept: l.kept().slice().sort(), undo: s.undo.length, cur: s.cur, done: Object.keys(s.done || {}), box: !!s.box, lead: (document.querySelector('[data-lumina="bar-lead"]') || {}).textContent || '', ds: window.__ds }; });
+// three single photos side by side in one line, on screen
+const trio = await L(() => { const l = __l(), C = l.layout().cells; for (let i = 0; i + 2 < C.length; i++) { const a = C[i], b = C[i + 1], c = C[i + 2]; if ([a, b, c].every(x => x.t === 'single' && x.ri === a.ri && x.ln === a.ln) && a.ri > 0) return [a.id, b.id, c.id]; } return null; });
+ok(!!trio, 'the sample shoot has three single photos side by side', trio);
+await L(id => { const l = __l(); l.setState({ cur: id, sel: {} }, () => l.follow(true)); }, trio[0]); await wait(500);
+const mid = id => L(id => { const n = document.querySelector('[data-screen-label="1 Cull"] [data-tile="' + id + '"]'), r = n.firstElementChild.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, id);
+const [pa, pb, pc] = [await mid(trio[0]), await mid(trio[1]), await mid(trio[2])];
+const cur0 = (await pick()).cur;
+await page.mouse.move(pa.x, pa.y); await page.mouse.down(); await page.mouse.move(pb.x, pb.y, { steps: 6 }); await page.mouse.move(pc.x, pc.y, { steps: 6 }); await wait(120);
+s = await pick();
+const boxCss = await L(() => { const b = document.querySelector('[data-lumina="select-box"]'); return b ? getComputedStyle(b).borderTopStyle + ' ' + Math.round(b.getBoundingClientRect().width) : 'none'; });
+ok(JSON.stringify(s.sel) === JSON.stringify(trio.slice().sort()) && s.box && /^dotted /.test(boxCss), 'a drag that starts on a photo draws a dotted box and selects the three photos it touches, live', { s, boxCss });
+ok(/^3 selected/.test(s.lead), 'the key bar says "3 selected" while the box is drawn', s.lead);
+if (SHOTS) await page.screenshot({ path: SHOTS + '/pick-drag-select.png' });
+await page.mouse.move(pb.x, pb.y, { steps: 6 }); await wait(120); s = await pick();
+const boxCss2 = await L(() => { const b = document.querySelector('[data-lumina="select-box"]'); return b ? Math.round(b.getBoundingClientRect().width) : 0; });
+ok(JSON.stringify(s.sel) === JSON.stringify([trio[0], trio[1]].sort()) && boxCss2 < +boxCss.split(' ')[1], 'shrinking the box releases the photo it no longer touches', { s, boxCss, boxCss2 });
+await page.mouse.move(pc.x, pc.y, { steps: 6 }); await page.mouse.up(); await wait(200); s = await pick();
+ok(JSON.stringify(s.sel) === JSON.stringify(trio.slice().sort()) && !s.box && s.ds === 0 && s.cur === cur0 && !s.kept.length, 'on release the three stay selected: no system drag started, the cursor did not move, nothing was kept', s);
+const u0 = s.undo;
+await key('Enter', 250); s = await pick();
+ok(JSON.stringify(s.kept) === JSON.stringify(trio.slice().sort()) && s.undo === u0 + 1 && s.sel.length === 3 && s.cur === cur0, '⏎ keeps exactly the selected photos as one step; the selection and the cursor stay', s);
+if (SHOTS) await page.screenshot({ path: SHOTS + '/pick-selection-kept.png' });
+await key('KeyR', 250); s = await pick();
+ok(!s.kept.length && s.undo === u0 + 2 && s.sel.length === 3, 'R un-keeps the same three as one step', s);
+await key('Enter', 250); await key('Meta+KeyZ', 250); s = await pick();
+ok(!s.kept.length, 'one ⌘Z un-keeps the three ⏎ kept', s);
+// ⌘A: the row, then every photo shown; it keeps nothing; Esc clears
+await L(id => __l().setState({ cur: id, sel: {} }), trio[0]); await wait(150);
+const rowIds = await L(() => { const l = __l(), c = l.curCell(); return { row: l.rowCells(c.ri).map(x => x.id).sort(), all: l.layout().cells.length }; });
+await key('Meta+KeyA', 200); s = await pick();
+ok(JSON.stringify(s.sel) === JSON.stringify(rowIds.row) && !s.kept.length, '⌘A selects the cursor\'s row and keeps nothing', { n: s.sel.length, row: rowIds.row.length, kept: s.kept.length });
+await key('Meta+KeyA', 200); s = await pick();
+ok(s.sel.length === rowIds.all && !s.kept.length, '⌘A again selects every photo shown', { n: s.sel.length, all: rowIds.all });
+await key('Escape', 200); s = await pick();
+ok(!s.sel.length && s.cur === trio[0], 'Esc clears the selection and nothing else', s);
+// ⇧-click a range, ⌘-click one out and in again
+await page.mouse.click(pa.x, pa.y); await wait(150);
+await page.keyboard.down('Shift'); await page.mouse.click(pc.x, pc.y); await page.keyboard.up('Shift'); await wait(150); s = await pick();
+ok(JSON.stringify(s.sel) === JSON.stringify(trio.slice().sort()) && s.cur === trio[2], '⇧-click selects from the photo clicked before to this one', s);
+await page.keyboard.down('Meta'); await page.mouse.click(pb.x, pb.y); await wait(120); s = await pick(); const less = s.sel.slice();
+await page.mouse.click(pb.x, pb.y); await page.keyboard.up('Meta'); await wait(120); s = await pick();
+ok(JSON.stringify(less) === JSON.stringify([trio[0], trio[2]].sort()) && s.sel.length === 3, '⌘-click takes one photo out of the selection, ⌘-click again puts it back', { less, s });
+await page.mouse.click(pa.x, pa.y); await wait(150); s = await pick();
+ok(!s.sel.length && s.cur === trio[0], 'a plain click goes back to one photo: the cursor, no selection', s);
+// a row's header folds it; ⌘Z, or a click on the folded line, opens it
+const head = () => L(id => { const l = __l(), c = l.layout().cells[l.layout().at[id]], r = l.data.R[c.ri], n = document.querySelector('[data-row="' + r.id + '"] [data-head]'), q = n.getBoundingClientRect(); return { x: q.left + 60, y: q.top + q.height / 2, key: r.ids[0], rid: r.id }; }, trio[0]);
+let hd = await head(); const u1 = (await pick()).undo;
+await page.mouse.click(hd.x, hd.y); await wait(500); s = await pick();
+ok(s.done.includes(hd.key) && s.undo === u1 + 1, 'a click on a row\'s header folds the row, one step', s);
+await key('Meta+KeyZ', 400); s = await pick();
+ok(!s.done.length, '⌘Z opens the folded row again', s);
+hd = await head(); await page.mouse.click(hd.x, hd.y); await wait(600);
+const line = await L(rid => { const n = document.querySelector('[data-lumina="row"][data-id="' + rid + '"]'), q = n && n.getBoundingClientRect(); return q ? { x: q.left + 80, y: q.top + q.height / 2, h: Math.round(q.height) } : null; }, hd.rid);
+ok(line && line.h <= 24, 'the folded row is one line', line);
+await page.mouse.click(line.x, line.y); await wait(500); s = await pick();
+ok(!s.done.length, 'a click on the folded line opens the row', s);
+// ⌥-click: every other row folds; again on the only open row: all open; each is one ⌘Z
+await L(id => { const l = __l(); l.setState({ cur: id }, () => l.follow(true)); }, trio[0]); await wait(400);
+hd = await head(); const nRows = await L(() => __l().data.R.length);
+await page.keyboard.down('Alt'); await page.mouse.click(hd.x, hd.y); await page.keyboard.up('Alt'); await wait(600); s = await pick();
+ok(s.done.length === nRows - 1 && !s.done.includes(hd.key), '⌥-click on a header folds every other row', { done: s.done.length, nRows });
+if (SHOTS) await page.screenshot({ path: SHOTS + '/pick-rows-folded.png' });
+hd = await head(); await page.keyboard.down('Alt'); await page.mouse.click(hd.x, hd.y); await page.keyboard.up('Alt'); await wait(600); s = await pick();
+ok(!s.done.length, '⌥-click on the only open row opens them all', s);
+await key('Meta+KeyZ', 400); s = await pick(); const backFolded = s.done.length;
+await key('Meta+KeyZ', 400); s = await pick();
+ok(backFolded === nRows - 1 && !s.done.length, 'each ⌥-click is one ⌘Z', { backFolded, now: s.done.length });
+// the tray mirrors the grid: ⏎ from a grid selection puts photos in, R from a tray selection takes them out
+await L(id => { const l = __l(); l.setState({ cur: id }, () => l.follow(true)); }, trio[0]); await wait(400);
+const [qa, qc] = [await mid(trio[0]), await mid(trio[2])];
+await page.mouse.move(qa.x, qa.y); await page.mouse.down(); await page.mouse.move(qc.x, qc.y, { steps: 8 }); await page.mouse.up(); await wait(200);
+await key('Enter', 400); s = await pick();
+const tray = () => L(() => [...document.querySelectorAll('[data-tray]')].map(n => { const r = n.getBoundingClientRect(); return { id: n.dataset.tray, x: r.left + r.width / 2, y: r.top + r.height / 2, sel: n.getAttribute('aria-selected') }; }));
+let T = await tray();
+ok(s.kept.length === 3 && T.length === 3, 'grid → tray: ⏎ on the selection lands the three in the picks tray', { kept: s.kept.length, tray: T.length });
+await page.mouse.click(T[0].x, T[0].y); await wait(200);
+await page.keyboard.down('Meta'); await page.mouse.click(T[1].x, T[1].y); await page.keyboard.up('Meta'); await wait(1400); /* the toast from ⏎ has gone */ s = await pick(); T = await tray();
+ok(s.tsel.length === 2 && !s.sel.length && T.filter(t => t.sel === 'true').length === 2 && /^2 picks selected/.test(s.lead), 'tray: click one pick, ⌘-click another: two selected there, none in the grid', s);
+if (SHOTS) await page.screenshot({ path: SHOTS + '/pick-tray-selection.png' });
+const u2 = s.undo, gone = s.tsel.slice();
+await key('Enter', 200); s = await pick();
+ok(s.kept.length === 3 && s.undo === u2 && s.tsel.length === 2, 'tray: ⏎ on selected picks changes nothing (they are kept already)', s);
+await key('KeyR', 400); s = await pick();
+ok(s.kept.length === 1 && s.undo === u2 + 1 && !s.tsel.length && gone.every(id => !s.kept.includes(id)) && s.sel.length === 2, 'tray → grid: R takes the two selected picks out as one step; they are now the grid\'s selection', s);
+await key('Meta+KeyZ', 400); s = await pick();
+ok(s.kept.length === 3, 'one ⌘Z brings the two back into the tray', s);
+// and the pair the other way round: R from the tray, ⏎ from the grid puts them back
+T = await tray(); await page.mouse.click(T[0].x, T[0].y); await page.keyboard.down('Shift'); await page.mouse.click(T[2].x, T[2].y); await page.keyboard.up('Shift'); await wait(200); s = await pick();
+ok(s.tsel.length === 3, 'tray: ⇧-click selects the range of picks', s);
+await key('Escape', 200); s = await pick();
+ok(!s.tsel.length && s.kept.length === 3, 'tray: Esc clears the selection, the picks stay', s);
+T = await tray(); await page.mouse.move(T[0].x - 4, T[0].y); await page.mouse.down(); await page.mouse.move(T[1].x, T[1].y, { steps: 6 }); await wait(120);
+const tbox = await L(() => { const b = document.querySelector('[data-lumina="select-box"]'); return b ? getComputedStyle(b).borderTopStyle : 'none'; });
+await page.mouse.up(); await wait(200); s = await pick();
+ok(tbox === 'dotted' && s.tsel.length === 2 && s.ds === 0, 'tray: a drag over the thumbnails draws the same dotted box and selects them', { tbox, s });
+await key('Meta+KeyA', 200); s = await pick();
+ok(s.tsel.length === 3 && !s.sel.length, 'tray: ⌘A selects every pick', s);
+await key('Backspace', 400); s = await pick();
+ok(!s.kept.length && s.sel.length === 3, 'tray: ⌫ takes the selected picks out, as R does', s);
+await key('Enter', 400); s = await pick();
+ok(s.kept.length === 3, 'grid: ⏎ on what R took out of the tray keeps them again', s);
+await key('Escape', 200);
+// ⌥-drag moves a photo between the two: a pick out of the tray onto the grid un-keeps it, a photo onto the tray keeps it
+T = await tray(); const out1 = T[0].id, gm = await mid(trio[1]); let u3 = (await pick()).undo;
+await page.keyboard.down('Alt'); await page.mouse.move(T[0].x, T[0].y); await page.mouse.down(); await page.mouse.move(T[0].x + 6, T[0].y - 30, { steps: 4 }); await page.mouse.move(gm.x, gm.y - 200, { steps: 10 }); await page.mouse.up(); await page.keyboard.up('Alt'); await wait(500); s = await pick();
+ok(s.kept.length === 2 && !s.kept.includes(out1) && s.undo === u3 + 1 && s.ds === 1, '⌥-drag a pick from the tray onto the grid un-keeps it, one step', s);
+const gp = await mid(out1), strip = await L(() => { const r = document.querySelector('[data-lumina="keepers-tray"]').getBoundingClientRect(); return { x: r.left + r.width * 0.7, y: r.top + r.height / 2 }; });
+await page.keyboard.down('Alt'); await page.mouse.move(gp.x, gp.y); await page.mouse.down(); await page.mouse.move(gp.x + 8, gp.y + 20, { steps: 4 }); await page.mouse.move(strip.x, strip.y, { steps: 10 }); await page.mouse.up(); await page.keyboard.up('Alt'); await wait(500); s = await pick();
+ok(s.kept.length === 3 && s.kept.includes(out1) && s.undo === u3 + 2 && s.ds === 2, '⌥-drag the photo from the grid onto the tray keeps it again, one step', s);
+await key('Meta+KeyZ', 300); await key('Meta+KeyZ', 300); s = await pick();
+ok(s.kept.length === 3 && s.undo === u3, 'each ⌥-drag is one ⌘Z', s);
+
 ok(!errors.length, 'no page errors', errors);
 await ctx.close(); await browser.close();
 console.log(fails.length ? fails.length + ' failed' : 'all ok');

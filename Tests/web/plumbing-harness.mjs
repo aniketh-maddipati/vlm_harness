@@ -125,6 +125,23 @@ const loaded = page => page.waitForFunction(() => { const l = __lumina.logic(); 
   ok(askedMask && askedMask.p === masks.a && askedMask.o > 0 && askedMask.l > 0 && askedMask.ori >= 1, 'masks: the Mac gets the preview\'s path, byte range and orientation', askedMask);
   ok(masks.unknown === null && (bridge.maskAsks || []).length === 1, 'masks: a path that was not read resolves to null without asking the Mac', { masks, asked: (bridge.maskAsks || []).length });
 
+  // Pick's selection (2026-11-17): a real mouse drag across three photos selects them (a dotted box) and starts no
+  // system drag; ⌘A through the menu selects the row and keeps nothing; Esc clears. Nothing is decided by any of it.
+  { const tour = await page.evaluate(() => { const l = __lumina.logic(), t = l.state.tour; l.setState({ tour: null }); window.__ds = 0; window.addEventListener('dragstart', () => { window.__ds++; }, true); return t; }); await page.waitForTimeout(200);
+    const tl = await page.evaluate(() => { for (const l of document.querySelectorAll('[data-screen-label="1 Cull"] [data-lumina=tile-line]')) { const c = [...l.children].filter(n => n.dataset && n.dataset.tile); if (c.length >= 3) return c.slice(0, 3).map(n => { const r = n.firstElementChild.getBoundingClientRect(); return { id: n.dataset.tile, x: r.left + r.width / 2, y: r.top + r.height / 2 }; }); } return null; });
+    const cur0 = (await S(page)).cur;
+    await page.mouse.move(tl[0].x, tl[0].y); await page.mouse.down(); await page.mouse.move(tl[1].x, tl[1].y, { steps: 5 }); await page.mouse.move(tl[2].x, tl[2].y, { steps: 5 }); await page.waitForTimeout(100);
+    const mid = await page.evaluate(() => { const b = document.querySelector('[data-lumina="select-box"]'); return { box: b ? getComputedStyle(b).borderTopStyle : 'none', sel: Object.keys(__lumina.logic().state.sel).sort() }; });
+    await page.mouse.up(); await page.waitForTimeout(200);
+    const dr = await page.evaluate(() => { const l = __lumina.logic(), st = l.state; return { sel: Object.keys(st.sel).sort(), ds: window.__ds, marks: Object.keys(st.marks).length, cur: st.cur, box: !!st.box }; });
+    ok(mid.box === 'dotted' && JSON.stringify(mid.sel) === JSON.stringify(tl.map(t => t.id).sort()) && JSON.stringify(dr.sel) === JSON.stringify(mid.sel) && dr.ds === 0 && dr.marks === 0 && dr.cur === cur0 && !dr.box, 'pick: a mouse drag across three photos selects them with a dotted box; no dragstart, nothing kept, the cursor stays', { mid, dr });
+    await key(page, 'Escape'); await page.waitForTimeout(100);
+    await page.evaluate(() => __lumina.command('keepRow')); await page.waitForTimeout(700);
+    const ca = await page.evaluate(() => { const l = __lumina.logic(), st = l.state, c = l.curCell(); return { sel: Object.keys(st.sel).length, row: l.rowCells(c.ri).length, marks: Object.keys(st.marks).length, pend: !!st.pend }; });
+    ok(ca.sel === ca.row && ca.row >= 1 && ca.marks === 0 && !ca.pend, 'pick: ⌘A (the menu\'s keepRow command) selects the cursor\'s row and keeps nothing', ca);
+    await key(page, 'Escape'); await page.waitForTimeout(100);
+    ok(await page.evaluate(() => Object.keys(__lumina.logic().state.sel).length === 0), 'pick: Esc clears the selection');
+    await page.evaluate(t => __lumina.logic().setState({ tour: t }), tour); await page.waitForTimeout(100); }
   // Decisions + autosave
   // A decision is saved on the next tick, not the next 2 s loop: the page's process can stop at any
   // moment. Two keeps 500 ms apart: one tick of a 2 s loop could save one of them in time, never both.
