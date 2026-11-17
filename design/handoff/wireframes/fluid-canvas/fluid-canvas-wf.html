@@ -167,6 +167,7 @@ button{font:inherit;color:inherit}
       <div><b>Identity</b><span>A photo is keyed by its id, a row header by its row. Each stays where the page put it in the document; a layout only gives it a slot to be carried to.</span></div>
       <div><b>Nothing pops</b><span>Photos travel and resize together. Row headers that stay slide; ones that are new fade in, ones that leave fade out. Axis and tray crossfade.</span></div>
       <div><b>Nothing is removed</b><span>Photos outside the phrase fold into one thin line at the bottom, still there, still counted. Click the line or press esc and they come back.</span></div>
+      <div><b>Live</b><span>The canvas follows the line as you type: each word you finish moves the photos at once, as one step that keeps being replaced. ⏎ keeps it, esc drops it. There is no before screen and after screen.</span></div>
       <div><b>History</b><span>The crumbs are the steps. esc is one step back; a dimmed crumb ahead is its inverse; ⇧ esc is where you started. A new phrase after going back replaces what was ahead.</span></div>
       <div><b>New question or refine</b><span>A phrase that names photos (day 2, kept, sky) starts from the home layout. One that doesn't (by lens, larger, sharpest first) changes what is on screen.</span></div>
     </div>
@@ -449,20 +450,27 @@ function say(t,unk){const s=$('say');s.textContent=t;s.classList.toggle('unk',!!
 function sum(){const S=M.solve(M.now(H),P), r=S.groups.length;
   return S.n+' photo'+(S.n===1?'':'s')+(S.view==='large'?' · one large, the rest in a strip':S.view==='side'?' · side by side':' · '+r+' row'+(r===1?'':'s'))+(S.rest.length?' · '+S.rest.length+' folded below':'')}
 
-function ask(phrase){
+function ask(phrase){typing=null;
   const r=M.apply(H,phrase), unk=r.parsed.unknown;
   if(!r.changed)return say(unk.length?'"'+unk[0]+'" isn\'t a word it knows · nothing changed':r.parsed.words.length?'already there':'',unk.length);
   H=r.history;show(true);q.value='';
   say((unk.length?'"'+unk[0]+'" skipped · ':'')+sum()+' · esc goes back',false)}
-function walk(i){const to=M.go(H,i);if(to.at===H.at)return say(H.at?'':'home · nothing to go back to');
+function walk(i){typing=null;const to=M.go(H,i);if(to.at===H.at)return say(H.at?'':'home · nothing to go back to');
   const back=to.at<H.at;H=to;show(true);say((H.at?(back?'back to ':'forward to ')+H.steps[H.at].phrase:'back where you were')+' · '+sum())}
 
 for(const ph of M.EXAMPLES.slice(0,7)){const b=el('button','chip',ph);b.type='button';b.onclick=()=>ask(ph);$('ask').appendChild(b)}
 for(const ph of ['by lens','by day','sharpest first','by time','time order','larger','smaller','open stacks','fold stacks','large','side by side','three per row']){const b=el('button','chip',ph);b.type='button';b.onclick=()=>ask(ph);$('refine').appendChild(b)}
-q.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();ask(q.value)}});
+// live: the canvas follows the line as it is typed. The words so far are one step that keeps being replaced; ⏎ keeps it, esc drops it.
+let typing=null;
+q.addEventListener('input',()=>{const base=typing||H, r=M.apply(base,q.value), unk=r.parsed.unknown;
+  if(r.changed){typing=base;H=r.history;show(true);say((unk.length?'"'+unk[unk.length-1]+'" … · ':'')+sum()+' · ⏎ keeps it · esc drops it')}
+  else if(typing){H=typing;typing=null;show(true);say(q.value.trim()?'"'+(unk[0]||q.value.trim())+'" isn\'t a word it knows yet':'')}
+  else say(unk.length&&/\s$/.test(q.value)?'"'+unk[0]+'" isn\'t a word it knows · nothing changed':'',unk.length)});
+q.addEventListener('keydown',e=>{if(e.key!=='Enter')return;e.preventDefault();
+  if(typing){typing=null;q.value='';return say(sum()+' · esc goes back')}ask(q.value)});
 document.addEventListener('keydown',e=>{
   if(e.key==='/'&&document.activeElement!==q){e.preventDefault();q.focus()}
-  else if(e.key==='Escape'){e.preventDefault();if(document.activeElement===q&&q.value){q.value='';return}
+  else if(e.key==='Escape'){e.preventDefault();if(document.activeElement===q&&q.value){q.value='';if(typing){H=typing;typing=null;show(true);say('dropped · '+sum())}return}
     if(e.shiftKey)walk(0);else walk(H.at-1)}});
 $('bBack').onclick=()=>walk(H.at-1);$('bHome').onclick=()=>walk(0);
 {const b=el('button','chip','ops: view day 2 + group by camera');b.type='button';b.title='what lumina-ask.js plan() returns for “day 2 by camera”';b.onclick=()=>ops([{op:'view',ids:P.filter(p=>p.day===2).map(p=>p.id)},{op:'group',by:'body'}],'day 2 · by camera');$('refine').appendChild(b)}

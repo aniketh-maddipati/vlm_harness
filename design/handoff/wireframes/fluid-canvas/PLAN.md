@@ -4,6 +4,11 @@ Page = `design/handoff/lumina-cull/Lumina Sets v12.dc.html` (S). The existing de
 layer sets nothing, so the page renders byte for byte as now. Each step is one PR, edited in the handoff folder,
 copied with `Scripts/sets_sync_ui.sh`, `python3 Scripts/page_bytes.py` all equal. No native code.
 
+**Landed (minimum, 2026-11-17):** `window.luminaCanvas` in the page: `apply(ops, label, {replace})` for the ask line's `view` and `group`
+ops, `back / forward / home / state / items`. It uses the page's own rows (`cvRows` re-rows the same stacks; `layout()` leaves
+out-of-scope photos out) and `flipTake / flipPlay` at 260 ms. esc steps back, ⇧esc home. `node Tests/web/canvas-ops.mjs`.
+Still wireframe-only: order, size, side by side, large + strip, ranked order with a cut line, the rest line, crumbs.
+
 **What already does keyed moves:** `flipTake` / `flipPlay` (S:1376–1388: row order, row done, trim), stack
 `takeFold` / `fold` / `unfurl` (S:781–786). Both find elements by `data-tile` and `data-lumina="row"`; so will the layer.
 
