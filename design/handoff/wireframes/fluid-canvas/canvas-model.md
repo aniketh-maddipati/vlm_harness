@@ -41,11 +41,28 @@ That value is home: the page exactly as it is today. Eight fields, plain JSON, c
 
 - **Live.** While a phrase is typed, the words so far are one step that keeps being replaced (`apply` from the layout before typing began), so the canvas moves word by word. ⏎ keeps the step, esc drops it.
 
-## Not in the model yet (owner asks, 2026-11-17)
+## Any criterion, three jobs
 
-Every criterion in four roles (filter, group by, order by, size / pin), and a ranked "meaning" order with a soft cut line.
-Today: filter = day, lens, kept, sky, people, retakes, an id list; group = time, day, lens, camera, source, stack, none; order = time, sharpness.
-Next: one criteria table (facts, measures, meaning, relations) that all three roles read, `rank: {by, q | id, cut}` in the layout, and a cut-line slot.
+One table, `CRIT`, read by every role. `scope: {key: value | true | false | {min, max}}` filters, `group: key` makes the rows
+(numbers split at fixed cuts: ISO up to 400, 400 to 1600, over), `order: key` or `-key` orders inside a row.
+"Group by X, order by Y, within filter Z" is one layout: `{scope: {day: 2, sky: true}, group: 'iso', order: '-sharp'}`.
+
+| Kind | Criteria in the table |
+|---|---|
+| Facts | time, day, row, body, lens, focal, iso, shutter, aperture, orient, src |
+| Measures | sharp, exposure, clip, eyes, sky, people, kept, pass |
+| Relations | stacked (has retakes), stack (same stack), person (same person), and `rank.by: 'near'` (like this photo) |
+| Meaning | not a column: `rank: {by: 'like', q: words}` |
+
+## Ranked order with a cut line
+
+`rank` turns the canvas into one run: every photo in scope, best match first, and a line where the match drops under a half.
+Above the line is a row; below it is a second row, dimmed. Nothing leaves. `more` / `fewer` shift the line by three (`rank.more`).
+The model holds only the question; `solve(layout, photos, {rank})` is handed the scores. In the wireframe they are made up.
+In the app, `near` can be the feature-print distance it already measures (`lumina.near`); `like` needs a text-and-image
+measure the app does not have (open: which one, on the Mac, judged on a phrase set first).
+
+Not in the model: size by a criterion, pinning named photos.
 
 ## Examples (fields changed from home)
 

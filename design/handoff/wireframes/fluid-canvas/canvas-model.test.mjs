@@ -60,6 +60,27 @@ ok('the ask grammar\'s ops: view + group write a step, their undo ops pop it', (
   const r = M.applyOps(h0, [{ op: 'view', ids }, { op: 'group', by: 'lens' }], 'day 2 by lens'); assert(r.changed); assert.deepEqual(M.now(r.history), { ...M.HOME, scope: { ids }, group: 'lens', panels: { axis: false, tray: true } });
   assert.equal(M.solve(M.now(r.history), P).n, 15); const u = M.applyOps(r.history, [{ op: 'group', restore: true }, { op: 'view', restore: true }]); assert.deepEqual(M.now(u.history), M.HOME);
   assert.equal(M.applyOps(h0, [{ op: 'keep', ids: [1] }]).changed, false); assert.equal(M.solve(M.now(M.applyOps(h0, [{ op: 'group', by: 'body' }], 'by camera').history), P).groups.length, 2); });
+ok('every criterion works as a filter, as rows and as an order; every photo is still placed once', () => { const all = P.map(p => p.id).join();
+  for (const k of Object.keys(M.CRIT)) { const v = M.CRIT[k].get(P.find(p => M.CRIT[k].get(p) != null) || P[0]);
+    for (const L of [{ ...M.HOME, scope: { [k]: typeof v === 'boolean' ? true : typeof v === 'number' ? { min: v } : v } }, { ...M.HOME, group: k }, { ...M.HOME, group: 'none', order: k }, { ...M.HOME, group: 'none', order: '-' + k }]) {
+      const S = M.solve(L, P), ids = [...S.rest]; for (const g of S.groups) { ids.push(...g.ids); for (const u of Object.values(g.under)) ids.push(...u); }
+      assert.equal(ids.sort((a, b) => a - b).join(), all, k + ' ' + JSON.stringify(L.scope) + L.group + L.order); assert(S.n > 0, k); assert(S.groups.every(g => g.label), k); M.slots(S, { w: 700, h: 400 }); } } });
+ok('group by X, order by Y, within filter Z: one layout', () => { const L = { ...M.HOME, scope: { day: 2, sky: true }, group: 'iso', order: '-sharp' }, S = M.solve(L, P);
+  assert(S.groups.length >= 2 && S.groups.every(g => /ISO/.test(g.label))); assert.equal(S.n, P.filter(p => p.day === 2 && p.sky).length);
+  for (const g of S.groups) { const sh = g.ids.map(id => P[id].sharp); assert.deepEqual(sh, sh.slice().sort((a, b) => a - b), 'least detail first under -sharp'); } });
+ok('order turns round with -', () => { const a = M.solve({ ...M.HOME, group: 'none', stacks: 'open', order: 'iso' }, P).groups[0].ids, b = M.solve({ ...M.HOME, group: 'none', stacks: 'open', order: '-iso' }, P).groups[0].ids; assert(P[a[0]].iso >= P[a[39]].iso && P[b[0]].iso <= P[b[39]].iso); });
+ok('a ranked order is a list with a line, not a set: every photo in scope is there, best match first', () => { const r = M.apply(M.start(), 'like golden light'), L = M.now(r.history), S = M.solve(L, P, { rank: M.sampleRank }), sc = M.sampleRank(L.rank, P);
+  assert.deepEqual(L.rank, { by: 'like', q: 'golden light', more: 0 }); assert.equal(L.group, 'none'); assert.deepEqual(S.groups.map(g => g.key), ['rank', 'below']); assert.equal(S.groups[0].ids.length + S.groups[1].ids.length, 40); assert.equal(S.rest.length, 0);
+  const run = [...S.groups[0].ids, ...S.groups[1].ids].map(id => sc[id]); assert.deepEqual(run, run.slice().sort((a, b) => b - a)); assert(S.cut > 2 && S.cut < 38 && S.groups[1].dim); assert(S.groups[0].ids.every(id => sc[id] >= 0.5));
+  const X = M.slots(S, { w: 700, h: 400 }); assert.equal(X.tiles[S.groups[1].ids[0]].o, 0.45); assert.equal(X.tiles[S.groups[0].ids[0]].o, 1); });
+ok('more / fewer move the line; another arranging word ends the ranked order; esc returns', () => { let h = M.apply(M.start(), 'like golden light').history; const c0 = M.solve(M.now(h), P, { rank: M.sampleRank }).cut;
+  h = M.apply(h, 'more').history; assert.equal(M.solve(M.now(h), P, { rank: M.sampleRank }).cut, c0 + 3); h = M.apply(h, 'fewer').history; h = M.apply(h, 'fewer').history; assert.equal(M.solve(M.now(h), P, { rank: M.sampleRank }).cut, c0 - 3);
+  const g = M.apply(h, 'by lens').history; assert.equal(M.now(g).rank, null); assert.deepEqual(M.now(M.home(g)), M.HOME); });
+ok('like this photo: a relation, ranked from the photo under the cursor, its retakes first', () => { const none = M.apply(M.start(), 'like this'); assert.equal(none.changed, false);
+  const r = M.apply(M.start(), 'like this', { cursor: 16 }), S = M.solve(M.now(r.history), P, { rank: M.sampleRank }); assert.deepEqual(M.now(r.history).rank, { by: 'near', id: 16, more: 0 }); assert.equal(S.groups[0].ids[0], 16); assert.deepEqual(S.groups[0].ids.slice(1, 4).sort(), [15, 17, 18]); });
+ok('a ranked order within a filter', () => { const S = M.solve(M.now(M.apply(M.start(), 'day 2 like blue water').history), P, { rank: M.sampleRank }); assert.equal(S.n, 15); assert.equal(S.rest.length, 25); });
+ok('words for facts and measures', () => { for (const [ph, want] of [['high iso by lens', { scope: { iso: { min: 1600 } }, group: 'lens' }], ['upright', { scope: { orient: 'upright' } }], ['eyes open', { scope: { eyes: true } }], ['by iso', { group: 'iso' }], ['kept highest iso first', { scope: { kept: true }, order: 'iso' }], ['sharp by camera', { scope: { sharp: { min: 70 } }, group: 'body' }]]) {
+  const L = lay(ph); for (const k of Object.keys(want)) assert.deepEqual(L[k], want[k], ph + ' ' + k); assert(M.solve(L, P).n > 0, ph); } });
 if (existsSync(html)) ok('the prototype embeds canvas-model.js word for word', () => { const h = readFileSync(html, 'utf8'), i = h.indexOf(A), j = h.indexOf(B); assert(i > 0 && j > i, 'markers missing'); assert.equal(h.slice(i + A.length, j).trim(), src.trim(), 'run: node canvas-model.test.mjs --sync'); });
 
 console.log(fails.length ? '\nFAIL ' + fails.length : '\nPASS'); process.exit(fails.length ? 1 : 0);
