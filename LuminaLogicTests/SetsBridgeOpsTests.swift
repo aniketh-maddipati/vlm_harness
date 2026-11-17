@@ -98,6 +98,7 @@ final class SetsBridgeOpsTests: XCTestCase {
         b.reveal = { [unowned self] in revealed.append($0) }
         b.revealAll = { _ in }
         b.openInApp = { _, _ in false }
+        b.sideBySide = { _ in .init(side: "none", note: nil) }
         // The image path (no host view): the controller and its schedule, without a window.
         if canvas { b.attachCanvas(host: nil) }
         if opened {

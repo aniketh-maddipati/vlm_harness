@@ -138,8 +138,12 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     var haptic: () -> Void = { NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now) }
     /// Handoff's Show in Finder and Delete in Finder…: Finder, with these selected (swapped out by the probe and the tests too).
     var revealAll: ([URL]) -> Void = { NSWorkspace.shared.activateFileViewerSelecting($0) }
-    /// Handoff's Open in Lightroom: hands folders or files to Lightroom Classic (swapped out by the tests).
+    /// Handoff's Open in Lightroom: hands folders or files to Lightroom or Lightroom Classic (swapped out by the tests).
     var openInApp: ([URL], URL) async -> Bool = { urls, app in (try? await NSWorkspace.shared.open(urls, withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())) != nil }
+
+    /// After Lightroom has opened them: Lumina's window to the left half of its screen, Lightroom's to the right
+    /// (`SetsSideBySide`; swapped out by the probe and the tests, which move no window).
+    var sideBySide: ([String]) async -> SetsSideBySide.Outcome = { await SetsSideBySide.place(bundleIDs: $0) }
 
     init(chooser: SetsChooser, supportDir: URL, access: SetsAccess? = nil) {
         self.chooser = chooser
@@ -1665,7 +1669,8 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
 extension SetsBridge {
     private var pickSaveTo: PickFiles.SaveToStore { .init(file: supportDir.appendingPathComponent("pick", isDirectory: true).appendingPathComponent("saveto.json")) }
     private var pickWritten: PickFiles.Written { .init(file: supportDir.appendingPathComponent("pick", isDirectory: true).appendingPathComponent("written.json")) }
-    static let lightroomIDs = ["com.adobe.LightroomClassicCC7", "com.adobe.LightroomClassic"]
+    /// Lightroom (the Creative Cloud app: Mac App Store build, then Adobe's own) before Lightroom Classic.
+    static let lightroomIDs = ["com.adobe.mas.lightroomCC", "com.adobe.lightroomCC", "com.adobe.LightroomClassicCC7", "com.adobe.LightroomClassic"]
     static let maxFilesItems = 5000
 
     /// Save to's folder, resolved once per bookmark and opened for this run; nil for next to each RAW or ask each time.
@@ -1881,15 +1886,19 @@ extension SetsBridge {
             }
             return n > 0 ? ["ok": true, "n": n] : ["ok": false, "why": why.isEmpty ? "Nothing to put back." : why]
         case "filesOpenInLightroom":
-            // Open in Lightroom: a folder or the files Handoff saved, handed to Lightroom Classic after the user's click or the
-            // Then option he turned on. Lightroom asks how to import them.
+            // Open in Lightroom: a folder or the files Handoff saved, handed to Lightroom (or Lightroom Classic) after the
+            // user's click or the Then option he turned on. Lightroom asks how to add them. Then the two windows sit side by
+            // side: Lumina's on the left half of its screen, Lightroom's on the right when macOS lets Lumina place it.
             guard let paths = pickStrings(body["paths"]), !paths.isEmpty else { return ["ok": false, "why": "Nothing to open."] }
             let roots = pickRoots(), written = pickWritten.all()
             let urls = paths.filter { SkimArrange.plain($0) && (written.contains($0) || pickGranted($0, roots: roots)) && SkimArrange.exists($0) }.map { URL(fileURLWithPath: $0) }
             guard !urls.isEmpty else { return ["ok": false, "why": "Lumina has no access to that place."] }
-            guard let app = Self.lightroomIDs.lazy.compactMap({ NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }).first else { return ["ok": false, "why": "Lightroom Classic is not on this Mac."] }
-            let ok = await openInApp(urls, app)
-            return ok ? ["ok": true, "app": app.deletingPathExtension().lastPathComponent] : ["ok": false, "why": "Lightroom did not open them."]
+            guard let app = Self.lightroomIDs.lazy.compactMap({ NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }).first else { return ["ok": false, "why": "Lightroom is not on this Mac."] }
+            guard await openInApp(urls, app) else { return ["ok": false, "why": "Lightroom did not open them."] }
+            let placed = await sideBySide(Self.lightroomIDs)
+            var out: [String: Any] = ["ok": true, "app": app.deletingPathExtension().lastPathComponent, "side": placed.side]
+            if let note = placed.note { out["note"] = note }
+            return out
         default:
             return NSNull()
         }
