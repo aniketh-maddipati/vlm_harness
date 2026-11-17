@@ -273,6 +273,8 @@ export class Bridge {
       case 'notices': return 'React 18.3.1 · MIT\n';
       // Esc on "Opening <name>…": the app stops the listing (SetsBridge openCancel).
       case 'openCancel': this.cancels = (this.cancels || 0) + 1; return true;
+      // Save's Open in Lightroom (SetsBridge filesOpenInLightroom): the paths asked for, answered as the Mac does when both windows were placed.
+      case 'filesOpenInLightroom': (this.lightroom = this.lightroom || []).push(msg.paths); return this.lightroomAnswer || { ok: true, app: 'Adobe Lightroom', side: 'both' };
       default: return null;
     }
   }

@@ -85,7 +85,7 @@ struct LuminaCommands: Commands {
         }
         CommandMenu("Pick") {
             Button("Keep  P") { send("keep") }
-            Button("Keep Row") { send("keepRow") }.keyboardShortcut("a", modifiers: .command)
+            Button("Select Row") { send("keepRow") }.keyboardShortcut("a", modifiers: .command)
             Button("Show Picks Only  ⇧P") { send("pass") }
             Divider()
             Button("Open Stack  ⏎") { send("openStack") }
