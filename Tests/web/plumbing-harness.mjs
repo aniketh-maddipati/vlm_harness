@@ -563,6 +563,33 @@ const loaded = page => page.waitForFunction(() => { const l = __lumina.logic(); 
   await page.waitForFunction(() => { const r = __lumina.logic().state.ex; return r && r.result; }, null, { timeout: 5000 }).catch(() => {});
   const res = await page.evaluate(() => __lumina.logic().state.ex.result);
   ok(res && res.t.startsWith(keptN + ' saved · ' + keptN + ' JPEGs') && !res.bad, 'save: the finished JPEGs are written unless switched off: "N saved · N JPEGs"', res);
+  // Save has no file browser (removed 2026-11-16): after a save the result offers Finder and Lightroom, and the
+  // saved files sit right under it, above Save to, the rating files open as a review: one row per photo, its stars.
+  await page.waitForTimeout(400);
+  const svRev = await page.evaluate(() => {
+    const l = __lumina.logic(), q = s => document.querySelector(s), sv = q('[data-lumina="handoff-saved"]'), st = q('[data-lumina="handoff-settings"]'), rs = q('[data-lumina="handoff-result"]');
+    const x = q('[data-lumina="saved-row"][data-kind="xmp"]'), first = q('[data-lumina="saved-row"]');
+    return { tree: !!q('[data-lumina="ho-tree"]') || !!q('[data-lumina="handoff-files"]') || !!q('[data-lumina="ho-find"]'),
+      order: !!(rs && sv && st) && !!(rs.compareDocumentPosition(sv) & 4) && !!(sv.compareDocumentPosition(st) & 4),
+      newestOpen: !!first && first.querySelector('[data-lumina="saved-fold"]').getAttribute('aria-expanded') === 'true',
+      xOpen: !!x && x.querySelector('[data-lumina="saved-fold"]').getAttribute('aria-expanded') === 'true', xmpText: !!q('[data-lumina="saved-xmp"]'),
+      rows: x ? [...x.querySelectorAll('[data-lumina="review-row"]')].map(r => [r.querySelector('[data-lumina="review-stars"]').textContent, r.querySelector('[data-lumina="review-file"]').textContent]) : [],
+      want: l.state.ex.result.ids.map(id => ['★'.repeat(l.hoRate(id).r), l.data.byId[id].file.replace(/\.[^.]+$/, '') + '.xmp']),
+      btns: [...document.querySelectorAll('[data-lumina="result-actions"] [role=button]')].map(b => b.getAttribute('data-lumina')) };
+  });
+  ok(!svRev.tree && svRev.order, 'save: no file browser; the saved files sit under the result and above Save to', svRev);
+  ok(svRev.newestOpen && svRev.xOpen && !svRev.xmpText && svRev.rows.length === keptN && JSON.stringify(svRev.rows) === JSON.stringify(svRev.want), 'save: the entries just saved are open; the rating files show one review row per photo with its stars and sidecar name, the XMP text folded', svRev);
+  ok(JSON.stringify(svRev.btns) === JSON.stringify(['result-finder', 'result-lr']), 'save: the result offers Show in Finder, then Open in Lightroom', svRev.btns);
+  await page.evaluate(() => document.querySelector('[data-lumina="result-lr"]').click());
+  await page.waitForTimeout(300);
+  ok(bridge.lightroom && bridge.lightroom.length === 1 && JSON.stringify(bridge.lightroom[0]) === JSON.stringify([shoot]), 'save: Open in Lightroom hands the Mac the folder the rating files are in (filesOpenInLightroom)', bridge.lightroom);
+  const revealedN = bridge.revealed.length; await page.evaluate(() => document.querySelector('[data-lumina="result-finder"]').click()); await page.waitForTimeout(200);
+  ok(bridge.revealed.length === revealedN + 1 && bridge.revealed[revealedN] === shoot, 'save: Show in Finder reveals where the save went', bridge.revealed.slice(revealedN));
+  bridge.revealed.length = revealedN;   // the ⌘R check below counts from here
+  bridge.lightroomAnswer = { ok: true, app: 'Adobe Lightroom', side: 'lumina', note: 'Lightroom is open. To place it beside Lumina, allow Lumina in Accessibility.' };
+  await page.evaluate(() => __lumina.logic().hoOpenLr(['/x'])); await page.waitForTimeout(200); bridge.lightroomAnswer = null;
+  ok(await page.evaluate(() => { const e = document.querySelector('[data-lumina="ho-say"]'); return !!e && /allow Lumina in Accessibility/.test(e.textContent); }), 'save: a note from the Mac about placing Lightroom is shown on the page');
+  ok(!bridge.calls.some(c => /^files(DirList|DirSearch|DirMake|DirRename|CopyInto|PlaceAdd|PlaceRemove)$/.test(c)), 'save: the page asks the Mac for no folder listing, search, new folder, rename or copy', bridge.calls.filter(c => /^files/.test(c)));
   // The sidecar checks below are about the rating files: finished JPEGs off for them (the choice is remembered).
   await page.evaluate(() => __lumina.logic().hoPref({ jpg: false }));
   const xmps = fs.readdirSync(shoot).filter(f => /\.xmp$/.test(f));
@@ -791,7 +818,8 @@ const loaded = page => page.waitForFunction(() => { const l = __lumina.logic(); 
     && bridge.last.writeSidecars.dir === saveTo && !('base' in bridge.last.writeSidecars.files[0]), 'save to: a folder → written there as the page merged them, nothing read back first', { wTo, msg: bridge.last.writeSidecars });
   const wAsk = await page.evaluate(() => __lumina.logic().writeInto([{ name: 'DSC01001.xmp', data: '<x:xmpmeta/>' }], 'xmp', null));
   ok(wAsk && wAsk.aborted === true && bridge.last.writeSidecars.ask === true, 'save to: ask each time → the folder panel; Cancel answers aborted', wAsk);
-  // Handoff's file view: every call the page makes reaches the Mac under its op, with its arguments.
+  // window.lumina.files, called directly: each call reaches the Mac under its op, with its arguments. (Save's page no
+  // longer has a file browser; it uses places, saveTo*, savedCheck, savedText, reveal, trash, putBack and openInLightroom.)
   const fCalls = await page.evaluate(async () => {
     const f = window.lumina.files;
     await f.dirSearch('Wed', { roots: ['/Volumes/T7'], after: null, limit: 5 }); await f.copyInto([{ from: '/a/DSC1.ARW', to: '/b' }]); await f.dirRename('/b/c', 'd');
