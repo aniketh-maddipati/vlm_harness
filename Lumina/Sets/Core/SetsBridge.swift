@@ -1641,7 +1641,13 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
         let activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleSystemSleepDisabled], reason: "Lumina export")
         // Look renders run at .utility (RAW 9 §4); copies and sidecars stay .userInitiated.
         let hasLooks = items.contains { if case .look = $0 { return true } else { return false } }
-        let result = await Task.detached(priority: hasLooks ? .utility : .userInitiated) { [sources] in job.run(journal: journal, sources: sources) }.value
+        // Each file the job finishes is told to the page (`luminaNotice('exportProgress', {done, total, label})`),
+        // so Save shows a photo when its file exists, not on a timer.
+        let labelJS = (try? JSONSerialization.data(withJSONObject: [label])).flatMap { String(data: $0, encoding: .utf8) } ?? "[\"\"]"
+        let told: @Sendable (Int, Int) -> Void = { [weak self] done, total in
+            Task { @MainActor in self?.push("__lumina.exportProgress(\(done), \(total), \(labelJS)[0])") }
+        }
+        let result = await Task.detached(priority: hasLooks ? .utility : .userInitiated) { [sources] in job.run(journal: journal, sources: sources, progress: told) }.value
         ProcessInfo.processInfo.endActivity(activity)
         onEvent?("export \(label) → \(dest!.path): \(result.n) written, \(result.bak) bak, \(result.failed.count) failed\(result.failed.first.map { " — " + $0 } ?? "")\(result.decoders.isEmpty ? "" : " · " + result.decoderSummary)")
         if let first = result.failed.first {
