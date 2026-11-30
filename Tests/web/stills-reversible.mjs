@@ -44,8 +44,8 @@ await key('Escape', 400); s = await st();
 ok(!s.large && !s.open && s.cur === sb.cur && s.t === 'stack', 'Esc closes the large view and the stack it opened, cursor back on the stack', [s, sb.cur]);
 
 // a stack folds shut the way it unfolded
-await key('ArrowDown', 400); s = await st();
-ok(s.open === gid, '↓ opens the stack', s);
+await key('Shift+ArrowRight', 400); s = await st();   // ↓ no longer opens a stack (it finishes the row, 2026-11-30); ⇧→ does
+ok(s.open === gid, '⇧→ opens the stack', s);
 const ghosts = await page.evaluate(async () => { const seen = []; const mo = new MutationObserver(r => r.forEach(m => m.addedNodes.forEach(n => { if (n.nodeType === 1 && n.getAttribute('aria-hidden') === 'true' && n.style.position === 'fixed') seen.push(n.childElementCount); }))); mo.observe(document.body, { childList: true }); window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', code: 'ArrowUp', bubbles: true })); await new Promise(r => setTimeout(r, 300)); mo.disconnect(); return { seen, left: document.querySelectorAll('body > div[aria-hidden="true"]').length }; });
 s = await st();
 ok(!s.open, '↑ closes it', s);
@@ -398,6 +398,32 @@ await page.keyboard.down('Alt'); await page.mouse.move(gp.x, gp.y); await page.m
 ok(s.kept.length === 3 && s.kept.includes(out1) && s.undo === u3 + 2 && s.ds === 2, '⌥-drag the photo from the grid onto the tray keeps it again, one step', s);
 await key('Meta+KeyZ', 300); await key('Meta+KeyZ', 300); s = await pick();
 ok(s.kept.length === 3 && s.undo === u3, 'each ⌥-drag is one ⌘Z', s);
+
+// ↓ finishes the row and ↑ takes it back: fold, cursor, seen and scroll as they were; ⇧↓ / ⇧↑ move and fold nothing
+{
+await key('Escape', 200);
+await L(() => { const l = __l(); l.setState({ done: {}, sel: {}, tsel: {}, open: null, cur: l.data.order[0] }); l.scrollRef.current.scrollTop = 0; }); await wait(400);
+const rs = () => L(() => { const l = __l(), s = l.state, c = l.curCell(), el = l.scrollRef.current; return { cur: s.cur, ri: c && c.ri, done: Object.keys(s.done || {}).sort().join(','), seen: Object.keys(s.seen || {}).sort().join(','), marks: JSON.stringify(s.marks), top: Math.round(el.scrollTop), undo: s.undo.length, bars: document.querySelectorAll('[data-lumina="row"]:not([data-row])').length }; });
+const same = (a, b, k = ['cur', 'ri', 'done', 'seen', 'marks', 'top', 'bars']) => k.every(x => a[x] === b[x]);
+for (let i = 0; i < 3; i++) await key('Shift+ArrowDown', 700);
+const r0 = await rs();
+ok(r0.ri === 3 && r0.done === '' && r0.top > 0, '⇧↓ ×3 moves three rows down, folds nothing, and the shoot scrolls under the cursor', r0);
+await key('ArrowDown', 600); const r1 = await rs();
+ok(r1.ri === r0.ri + 1 && r1.done.split(',').filter(Boolean).length === 1 && r1.bars === r0.bars + 1 && r1.undo === r0.undo + 1, '↓ marks the row done, folds it to its line and lands in the next row, one undo step', [r0, r1]);
+await key('ArrowUp', 600); const r2 = await rs();
+ok(same(r0, r2) && r2.undo === r1.undo + 1, '↑ is ↓\'s inverse: fold, cursor, seen marks and scroll are as before', [r0, r2]);
+await key('ArrowDown', 600); const r3 = await rs();
+await key('Meta+KeyZ', 600); const r4 = await rs();
+ok(same(r1, r3) && same(r0, r4), '⌘Z after ↓ restores the cursor, the fold and the scroll', [r0, r4]);
+await key('Shift+ArrowDown', 700); const r5 = await rs();
+await key('Shift+ArrowUp', 700); const r6 = await rs();
+ok(r5.ri === r0.ri + 1 && r5.done === r0.done && r5.bars === r0.bars && same(r0, r6, ['ri', 'done', 'marks', 'top', 'bars']), '⇧↓ then ⇧↑: a row down and back, nothing folded, the scroll where it was', [r0, r5, r6]);
+// a row folded some other way (D) opens on its last photo with ↑
+await key('KeyD', 600); const r7 = await rs(); await L(() => { __l()._downs = {}; });
+await key('ArrowUp', 600); const r8 = await L(() => { const l = __l(), c = l.curCell(), rc = l.rowCells(c.ri); return { ri: c.ri, last: rc[rc.length - 1].id === c.id, done: Object.keys(l.state.done || {}).length }; });
+ok(r7.ri === r0.ri + 1 && r8.ri === r0.ri && r8.last && r8.done === 0, '↑ onto a row folded some other way opens it and lands on its last photo', [r7, r8]);
+if (SHOTS) await page.screenshot({ path: SHOTS + '/pick-rail.png' });
+}
 
 ok(!errors.length, 'no page errors', errors);
 await ctx.close(); await browser.close();
