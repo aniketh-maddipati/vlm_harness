@@ -76,6 +76,7 @@ eq('empty line starts with who',[co('').list,co('').ghost],[['day 1','day 2','da
 eq('ghost finishes the word',[co('day 2 sk').ghost,co('day 2 sk').tail],['y','sk']);
 eq('a half-typed word is not an unknown',A.parse('day 2 sk',C).st,{scope:[{k:'day',v:2,not:false}],verb:{k:'show'},unknown:[]});
 eq('after who comes what',co('day 2 ').list.slice(0,3),['show','keep','drop']);
+eq('after who, a half-typed word finishes as the verb first',[co('day 2 ke').ghost,co('ke').ghost],['ep','pt']);
 eq('one verb is enough',co('day 2 keep ').list.some(w=>['drop','warmer','best','show'].includes(w)),false);
 eq('used words are not offered again',co('day 2 ').list.includes('day 2'),false);
 eq('synonyms complete as typed',co('pic').list,['pictures','picks']);
