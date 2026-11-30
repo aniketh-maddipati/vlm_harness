@@ -1350,6 +1350,8 @@
     drift: () => drift(current || findLogic()),
     readHash: () => readHash(current || findLogic()),
     shootId: () => shootId,
+    // An export's files as they are written: the Mac calls this once per finished file.
+    exportProgress(done, total, label) { notice('exportProgress', { done: +done || 0, total: +total || 0, label: String(label || '') }); },
     card(present, info) {
       if (cfg.parity) return;              // test-only: keep the sample card for pixel parity
       // A card not readable yet (sandbox, first insert) has no count and no Sony flag. As `card` the

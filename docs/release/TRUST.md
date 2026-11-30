@@ -195,7 +195,7 @@ so the Lumina app's page has no way to reach them.
 | `filesDirRename` | — | renames one folder in place after the user's typing, inside a folder Lumina has access to; never a photo, a drive, a folder Lumina was let into, a folder on a camera card or one holding the open shoot; never over a folder |
 | `filesTrash` | — | moves files Handoff wrote (noted in `pick/written.json`: its sidecars, JPEGs and copies, a copy's sidecar with it) to the system Trash after the user's click; nothing else; never empties the Trash |
 | `filesPutBack` | — | moves files this run of Handoff moved to the Trash back to where they were, while their old place is free |
-| `filesOpenInLightroom` | — | — (hands a folder or files Lumina has access to or saved to Lightroom Classic, which asks how to import them, after the user's click or the Then option he turned on) |
+| `filesOpenInLightroom` | — | — (hands a folder or files Lumina has access to or saved to Lightroom or Lightroom Classic, which asks how to add them, after the user's click or the Then option he turned on; then moves Lumina's own window to the left half of its screen and, only if the user has allowed Lumina under Accessibility, sets the position and size of Lightroom's first window to the right half: `SetsSideBySide`, which reads nothing from Lightroom and sends it no keys or clicks) |
 | `openSettings` | — | — (opens System Settings ▸ Privacy & Security ▸ Files and Folders) |
 | `checkAccess` | whether a refused folder is readable now | — |
 | `reopenDenied` | the refused folder, again | — |

@@ -43,6 +43,8 @@ final class ProbeHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate, W
             bridge = SetsBridge(chooser: chooserHolder, supportDir: supportDir)
             bridge?.haptic = {}             // no trackpad tick during a run
             bridge?.reveal = { _ in }       // logged by the bridge; Finder never comes forward during a run
+            bridge?.openInApp = { _, _ in false }   // a run never opens Lightroom on the desktop of whoever is using the Mac
+            bridge?.sideBySide = { _ in .init(side: "none", note: nil) }   // and never moves a window
         }
         let (wv, scheme) = try await SetsWebView.make(pageRoot: pageRoot, vendorRoot: vendorRoot, plumbing: plumbingJS, bridge: bridge,
                                                       standInPhotos: true, config: appConfig, extraScripts: ["window.__probeConfig=\(cfgJSON);", probeJS],
