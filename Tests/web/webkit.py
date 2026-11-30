@@ -289,7 +289,7 @@ const ins = __lumina.inspect(); t('read: previews by URL, thumbs as blobs', !ins
 const p7 = Object.values(L().data.byId).find(p => (p.file || p.name) === 'DSC01007.ARW');
 t('read: orientation 6 is portrait in WebKit', p7 && p7.portrait === true, p7 && p7.portrait);
 t('read: measures from the WebKit canvas', L().real.every(p => p.nopv || (p.focus > 0 && p.lum > 0 && p.dhash)), L().real.map(p => [p.focus, p.lum, p.dhash]).slice(0, 3));
-K('p'); await W(120); K('ArrowDown'); await W(150); K('p'); await W(150);
+K('p'); await W(120); K('ArrowDown', { shift: true }); await W(150); K('p'); await W(150);   // ⇧↓: the row below, nothing folds (↓ finishes the row, 2026-11-30)
 const kept = L().kept().length; t('cull: P keeps (2)', kept === 2, { view: L().state.view, marks: L().state.marks, focus: document.activeElement && document.activeElement.tagName });
 await W(2300);
 let st = await C('state'); const sid = __lumina.shootId(), saved = st.sessions[sid] && JSON.parse(st.sessions[sid]);
@@ -318,7 +318,7 @@ await until(() => L().real && L().real.length && !L().state.realLoad && L().kept
 t('reopen: 2 keepers restored, nothing unsaved', L().kept().length === 2 && __lumina.unsaved() === 0, [L().kept().length, __lumina.unsaved()]);
 // The folder reopens on the step it was left in (Save); the third keep is made in Pick.
 __lumina.command('stepCull'); await until(() => L().state.view === 'cull', 4000); await W(200);
-K('ArrowDown'); await W(150); K('ArrowDown'); await W(150); K('p'); await W(150);
+K('ArrowDown', { shift: true }); await W(150); K('ArrowDown', { shift: true }); await W(150); K('p'); await W(150);
 __lumina.command('stepSave'); await W(950); __lumina.command('save'); await W(150); if (L().state.armed === 'save') __lumina.command('save');
 await until(() => L().state.ex && L().state.ex.result, 8000);
 const ls2 = await C('ls', { path: shoot });

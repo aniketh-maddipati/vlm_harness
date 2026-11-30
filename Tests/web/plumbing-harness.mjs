@@ -820,6 +820,45 @@ const loaded = page => page.waitForFunction(() => { const l = __lumina.logic(); 
   });
   ok(order.queued > 0 && order.firstKept && order.kept === 1, 'keys: menu Undo runs after the keys still queued (undoes the last keep)', order);
 
+  // The keyboard rail (2026-11-30). ↓ finishes the cursor's row and the next one comes to the cursor's place: the
+  // cursor's row rests a quarter down the grid, whatever folds above it. The time axis is a rail of one width, a
+  // tick per row (folded rows too), aligned with its row.
+  const rail = await page.evaluate(async () => {
+    const l = __lumina.logic(), el = l.scrollRef.current, W = ms => new Promise(r => setTimeout(r, ms));
+    l.setState({ marks: {}, undo: [], redo: [], done: {}, cur: l.data.order[0], open: null, sel: {} }); el.scrollTop = 0; await W(500);
+    const d = (key, o) => { dispatchEvent(new KeyboardEvent('keydown', { key, code: key, bubbles: true, ...(o || {}) })); dispatchEvent(new KeyboardEvent('keyup', { key, code: key, bubbles: true })); };
+    const rowEl = id => el.querySelector('[data-lumina="row"][data-id="' + id + '"]');
+    const at = () => { const L = l.layout(), c = l.curCell(), er = el.getBoundingClientRect(), row = rowEl(L.rows[c.ri].r.id); return { ri: c.ri, top: Math.round((row.getBoundingClientRect().top - er.top) * 100) / 100, A: l.railA(el), done: Object.keys(l.state.done || {}).length, st: el.scrollTop, max: el.scrollHeight - el.clientHeight, lay: L.rows[c.ri].y - 18 - el.scrollTop /* where the row is laid out, whatever move is still playing */ }; };
+    // every tick against its row: 5 px under the top of an open row, 1 px under a folded row's line
+    const ticks = () => { let n = 0, off = 0, folded = 0; document.querySelectorAll('[data-lumina="rail-tick"]').forEach(t => { const row = rowEl(t.dataset.rid); if (!row) return; n++; const dn = !row.hasAttribute('data-row'); if (dn) folded++; off = Math.max(off, Math.abs(t.getBoundingClientRect().top - row.getBoundingClientRect().top - (dn ? 1 : 5))); }); return { n, off: Math.round(off * 100) / 100, folded }; };
+    const axW = () => { const a = document.querySelector('[data-lumina="time-axis"]'); return a ? a.getBoundingClientRect().width : 0; };
+    for (let i = 0; i < 6 && l.layout().rows.length < 10; i++) { l.tdStep(1); await W(300); }   // finer time breaks until the shoot has 10+ rows
+    el.scrollTop = 0; l.setState({ cur: l.data.order[0] }); await W(300);
+    const out = { rows: l.layout().rows.length, steps: [], w: {} };
+    out.cells = l.layout().rows.filter(r => r.cells.length).length;
+    d('ArrowDown', { shiftKey: true }); await W(900); d('ArrowDown', { shiftKey: true }); await W(900);
+    out.start = at(); out.w.open = axW(); out.ticks0 = ticks();
+    // a row folded with the mouse above the cursor (a header click), then opened again: the cursor's row does not move on screen
+    { const c = l.curCell(), b = at(), F2 = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); l._keyT = 0; l.headClick(c.ri - 1, { detail: 1 }); await F2(); const m0 = at(); await W(400); const m = at(); l.undo(); await F2(); const u0 = at(); await W(400); const u = at(); out.mouse = { before: b.top, folded: [m0.lay, m.top], done: m.done - b.done, opened: [u0.lay, u.top], back: u.done - b.done, ri: [b.ri, m.ri, u.ri], st: [b.st, m.st, u.st] }; }
+    for (const k of ['ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowUp']) { d(k); await W(600); out.steps.push(at()); }
+    out.ticks1 = ticks();
+    for (let i = 0; i < 3; i++) { d('ArrowDown'); await W(600); }
+    out.five = at(); out.w.folded5 = axW(); out.ticks2 = ticks();
+    const t0 = l.state.tsz; out.w.zoom = [];
+    for (let i = 0; i < 3; i++) { l.size(1); await W(500); out.w.zoom.push([l.state.tsz, axW()]); }
+    while (l.state.tsz > t0) { l.size(-1); await W(300); }
+    out.w.back = axW(); out.foot = (() => { const f = document.querySelector('[data-lumina="time-detail"]').getBoundingClientRect(), t = document.querySelector('[data-lumina="rail-ticks"]').getBoundingClientRect(); return Math.round((f.top - t.bottom) * 100) / 100; })();
+    l.tdSet(0); await W(300); l.setState({ done: {}, undo: [], redo: [], cur: l.data.order[0] }); el.scrollTop = 0; await W(400);
+    return out;
+  });
+  ok(rail.rows >= 10 && rail.start.st > 0 && rail.start.st < rail.start.max - 400 && Math.abs(rail.start.top - rail.start.A) <= 1, 'rail: a shoot of 10+ rows; after ⇧↓ ⇧↓ the cursor\'s row rests at the anchor, a quarter down the grid', [rail.rows, rail.cells, rail.start]);
+  ok(rail.steps.length === 4 && rail.steps.every(x => Math.abs(x.top - x.A) <= 1 && x.st > 0 && x.st < x.max) && JSON.stringify(rail.steps.map(x => x.ri - rail.start.ri)) === '[1,2,3,2]' && JSON.stringify(rail.steps.map(x => x.done)) === '[1,2,3,2]',
+    'rail: over ↓ ↓ ↓ ↑ the cursor\'s row stays within 1 px of the anchor while rows fold and open above it', rail.steps);
+  ok(rail.w.open === 136 && rail.w.folded5 === 136 && rail.w.zoom.length === 3 && new Set(rail.w.zoom.map(z => z[0])).size === 3 && rail.w.zoom.every(z => z[1] === 136) && rail.w.back === 136, 'rail: one width (136 px) at 3 zoom steps and before / after folding 5 rows', rail.w);
+  ok(rail.ticks0.n > 0 && rail.ticks0.off <= 1 && rail.ticks1.off <= 1 && rail.ticks2.off <= 1 && rail.ticks2.folded >= 5 && rail.five.done === 5, 'rail: every tick sits on its row, folded rows\' single lines included', [rail.ticks0, rail.ticks1, rail.ticks2]);
+  ok(rail.mouse.done === 1 && rail.mouse.back === 0 && rail.mouse.st[1] > 0 && rail.mouse.folded.concat(rail.mouse.opened).every(v => Math.abs(v - rail.mouse.before) < 1) && rail.mouse.ri.every(x => x === rail.mouse.ri[0]), 'rail: a row folded with the mouse above the cursor, then opened again, leaves the cursor\'s row where it is in the same frame (under 1 px)', rail.mouse);
+  ok(rail.foot >= 0, 'rail: the time-breaks control sits in its own foot under the ticks, over none of them', rail.foot);
+
   // T4: a sidecar another app rewrote between open and Save. Save merges the rating onto the text on
   // disk NOW (the page's own xmpFor, on text re-read by the Mac), never onto the text from the open.
   const lr = path.join(tmp, '2026-09-03');
