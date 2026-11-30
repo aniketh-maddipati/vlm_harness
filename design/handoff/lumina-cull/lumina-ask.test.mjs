@@ -87,4 +87,22 @@ eq('by c',co('by c').list,['camera','card']);
 eq('no ghost for a word it cannot finish',co('day 2 zz').ghost,'');
 eq('multi-word completes',co('alr').ghost,'eady here');
 
+
+// what Vision saw: labels, faces, words read in the photo
+{ const T=mk(p=>({...p,tags:p.id%3===0?['dog','outdoor']:p.id%3===1?['food','street sign']:['outdoor'],text:p.id===4?['exit','gate 12']:[]})), CT=A.context(T);
+  const st2=t=>A.parse(t,CT).st, ids2=t=>A.resolve(st2(t),T,CT).ids;
+  eq('context: tags from the shoot',CT.tags,['dog','food','outdoor','street sign']);
+  eq('a label finds its photos',ids2('day 1 dog'),[0,3]);
+  eq('plural finds the label',st2('dogs').scope,[{k:'tag',v:'dog',not:false}]);
+  eq('two-word label',ids2('day 1 street sign'),[1,4]);
+  eq('not a label',ids2('day 1 not outdoor'),[1,4]);
+  eq('labels of one kind are or',ids2('day 1 dog food'),[0,1,3,4]);
+  eq('says finds text in the photo',[ids2('says exit'),ids2('says gate')],[[4],[4]]);
+  eq('tag crumb and glimpse',[A.resolve(st2('dog'),T,CT).steps[0].text,A.glimpse(st2('dog says exit'),T,CT)],['dog','dog seen in the photo · “exit” read in the photo · a view, nothing is changed']);
+  eq('round trip with tags and text',st2(A.phrase(st2('street sign not dog says exit keep'))),st2('street sign not dog says exit keep'));
+  eq('labels autocomplete',[A.complete('stre',CT).ghost,A.complete('day 1 do',CT).list],['et sign',['dog']]);
+  eq('without tags a label is an unknown word',[st('dog ').unknown,pl('dog keep').why],[['dog'],'"dog" is not a word it knows']);
+  eq('untagged shoot: text refuses',A.plan(st('says exit keep'),P,C).why,'text in the photos has not been measured for this shoot yet');
+  eq('partly tagged: untagged photos do not match',A.resolve(st2('dog'),T.map(p=>p.id<3?{...p,tags:undefined}:p),CT).ids.includes(0),false); }
+
 console.log(bad?'\n'+bad+' FAILED':'\nall ok'); process.exit(bad?1:0);
