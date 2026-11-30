@@ -223,7 +223,7 @@ function complete(text,ctx){
     if(!acts) for(const e of WORDS.verb){ if(e.k==='show'&&anyVerb) continue; const w=first(e); if(w) pool.push({w,say:e.w[0],t:'verb'}); }
     pool=pool.filter(p=>!used.has(p.say));
     if(!tail&&!known.length) pool=pool.filter(p=>p.t==='scope');          // an empty line starts with who
-    if(!tail&&anyScope&&!anyVerb) pool.sort((a,b)=>(a.t==='verb'?0:1)-(b.t==='verb'?0:1)); // then what
+    if(anyScope&&!anyVerb) pool.sort((a,b)=>(a.t==='verb'?0:1)-(b.t==='verb'?0:1)); // then what: "day 2 ke" finishes as keep, not kept
   }
   const seen=new Set(), list=pool.filter(p=>p.w.startsWith(tail)&&p.w!==tail&&!seen.has(p.say)&&seen.add(p.say)).slice(0,6).map(p=>p.w);
   const ready=!raw||/\s$/.test(raw)||!!tail;
