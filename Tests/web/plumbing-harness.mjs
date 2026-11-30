@@ -574,28 +574,82 @@ const loaded = page => page.waitForFunction(() => { const l = __lumina.logic(); 
   await page.evaluate(() => __lumina.command('stepSave')); await page.waitForTimeout(300);
   ok((await S(page)).view === 'export', 'save: ⌘4 via luminaCommand');
   await page.waitForTimeout(900);            // the page ignores ⌘⏎ for 800 ms after a step change
+  // Before a save (minimal Save, 2026-11-30): the count, one line with where the files go, the Save button and the word
+  // Options. Save to · Photos · Then, the preview, the passes and Storage are inside Options; History shows only once
+  // there is a save.
+  const saveLook = () => page.evaluate(() => {
+    const q = s => document.querySelector(s), vis = s => { const e = q(s); return !!e && e.getBoundingClientRect().height > 0; }, tx = s => { const e = q(s); return e ? e.textContent.trim() : null; };
+    const box = s => { const e = q(s); if (!e) return null; const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(v => Math.round(v * 100) / 100); };
+    const tiles = [...document.querySelectorAll('[data-lumina="strip-tile"]')];
+    return { head: vis('[data-lumina="handoff-bar"]'), dest: tx('[data-lumina="save-dest"]'), primary: tx('[data-lumina="handoff-primary"]'), options: tx('[data-lumina="options-fold"]'), history: tx('[data-lumina="history-fold"]'),
+      settings: vis('[data-lumina="handoff-settings"]'), scope: vis('[data-lumina="ho-scope-picks"]'), sw: vis('[data-lumina="ho-jpg"]'), preview: vis('[data-lumina="handoff-preview"]'), passes: vis('[data-lumina="passes"]'), storage: vis('[data-lumina="handoff-storage"]'),
+      saved: vis('[data-lumina="handoff-saved"]'), what: !!q('[data-lumina="save-what"]'), secondary: !!q('[data-lumina="handoff-secondary"]'), strip: box('[data-lumina="save-strip"]'), result: box('[data-lumina="handoff-result"]'), actions: (e => e ? [e.offsetLeft, e.offsetTop, e.offsetWidth, e.offsetHeight] : null)(q('[data-lumina="result-actions"]')),   /* its place in the layout: it settles in with a 6 px transform, which moves nothing else */
+      tiles: tiles.map(t => t.getAttribute('data-landed')), shown: tiles.map(t => +getComputedStyle(t.firstElementChild.firstElementChild).opacity), stars: tiles.map(t => t.querySelector('[data-lumina="strip-stars"]').textContent),
+      line: tx('[data-lumina="result-line"]'), btnsOn: (q('[data-lumina="result-actions"]') || { getAttribute: () => null }).getAttribute('data-on'), btnsOp: q('[data-lumina="result-actions"]') ? +getComputedStyle(q('[data-lumina="result-actions"]')).opacity : null,
+      amber: [...document.querySelectorAll('[data-screen-label="2 Handoff"] [role=button]')].filter(b => getComputedStyle(b).backgroundColor === 'rgb(255, 210, 122)' && b.getBoundingClientRect().height > 0 && +getComputedStyle(b.parentElement).opacity > 0).map(b => b.getAttribute('data-lumina')) };
+  });
+  const sv0 = await saveLook();
+  ok(sv0.head && /^→ .*\/JPEG$/.test(sv0.dest || '') && sv0.primary === '⌘⏎Save ' + keptN + ' finished photos' && sv0.options === 'Options' && sv0.history === null && !sv0.settings && !sv0.scope && !sv0.sw && !sv0.preview && !sv0.passes && !sv0.storage && !sv0.saved && !sv0.what && !sv0.secondary && !sv0.strip && JSON.stringify(sv0.amber) === '["handoff-primary"]',
+    'save: before a save only the count, where the files go, the amber Save button and the word Options show (no History with no saves)', sv0);
+  await page.click('[data-lumina="options-fold"]'); await page.waitForTimeout(500);
+  const sv1 = await saveLook();
+  ok(sv1.settings && sv1.scope && sv1.sw && sv1.preview && sv1.passes && sv1.storage && !!(await page.$('[data-lumina="dest-choose"]')), 'save: Options opens Save to, Photos, Then, the preview, the passes and Storage', sv1);
+  await page.click('[data-lumina="ho-scope-all"]'); await page.waitForTimeout(150);
+  const scAll = await page.evaluate(() => __lumina.logic().hoOpt('scope', 'picks'));
+  await page.click('[data-lumina="ho-scope-picks"]'); await page.waitForTimeout(150);
+  ok(scAll === 'all' && await page.evaluate(() => __lumina.logic().hoOpt('scope', 'picks') === 'picks'), 'save: inside Options the Photos choice still sets which photos are saved', scAll);
+  await page.click('[data-lumina="options-fold"]'); await page.waitForTimeout(300);
+  ok(!(await saveLook()).settings, 'save: Options folds away again');
+  // The save materializes: the strip is there at once at its final size, one tile per photo; a photo shows when the Mac
+  // reports its JPEG written (exportProgress, item by item, in order). The stand-in stops after item 1 of N.
+  let goOn; bridge.exportStep = i => i === 1 ? new Promise(r => { goOn = r; }) : Promise.resolve();
   await page.evaluate(() => __lumina.command('save'));
   // v8's Save guard: rows not looked at this pass arm ⌘⏎ once; the second ⌘⏎ saves.
   if (await page.evaluate(() => __lumina.logic().state.armed === 'save')) await page.evaluate(() => __lumina.command('save'));
+  await page.waitForFunction(() => !!document.querySelector('[data-lumina="save-strip"]'), null, { timeout: 5000 }).catch(() => {});
+  const svA = await saveLook();
+  await page.waitForFunction(() => { const r = __lumina.logic().state.ex.run; return r && r.got === 1; }, null, { timeout: 5000 }).catch(() => {});
+  await page.waitForTimeout(400);
+  const svB = await saveLook();
+  ok(keptN >= 2 && svA.tiles.length === keptN && svB.tiles.length === keptN && JSON.stringify(svB.tiles) === JSON.stringify(['1'].concat(Array(keptN - 1).fill('0'))) && svB.shown[0] === 1 && svB.shown.slice(1).every(v => v === 0) && svB.line === '1 of ' + keptN && svB.btnsOn === '0' && svB.btnsOp === 0,
+    'save: with item 1 of N reported, exactly the first photo shows; the rest are placeholders, the line counts "1 of N", the buttons wait', svB);
+  bridge.exportStep = null; if (goOn) goOn();
   await page.waitForFunction(() => { const r = __lumina.logic().state.ex; return r && r.result; }, null, { timeout: 5000 }).catch(() => {});
   const res = await page.evaluate(() => __lumina.logic().state.ex.result);
   ok(res && res.t.startsWith(keptN + ' saved · ' + keptN + ' JPEGs') && !res.bad, 'save: the finished JPEGs are written unless switched off: "N saved · N JPEGs"', res);
-  // Save has no file browser (removed 2026-11-16): after a save the result offers Finder and Lightroom, and the
-  // saved files sit right under it, above Save to, the rating files open as a review: one row per photo, its stars.
-  await page.waitForTimeout(400);
+  await page.waitForTimeout(700);
+  const svC = await saveLook();
+  ok(svC.tiles.length === keptN && svC.tiles.every(v => v === '1') && svC.shown.every(v => v === 1) && svC.stars.every(v => v === '★'.repeat(3)) && new RegExp('^' + keptN + ' saved · .*/JPEG$').test(svC.line || '') && svC.btnsOn === '1' && svC.btnsOp === 1,
+    'save: done, every photo shows with its stars; the line says "N saved · <folder>/JPEG" and the two buttons are in', svC);
+  ok(svA.strip && JSON.stringify(svA.strip) === JSON.stringify(svB.strip) && JSON.stringify(svB.strip) === JSON.stringify(svC.strip) && JSON.stringify(svA.actions) === JSON.stringify(svC.actions) && JSON.stringify(svA.result) === JSON.stringify(svC.result),
+    'save: the strip, the buttons\' place and the whole result keep one bounding box from the first frame to done', [svA.strip, svB.strip, svC.strip, svA.actions, svC.actions, svA.result, svC.result]);
+  ok(JSON.stringify(svC.amber) === '["result-lr"]' && svC.primary === '⌘⏎Save again', 'save: after a save the one amber thing is Open in Lightroom; the header button says "Save again", quiet', [svC.amber, svC.primary]);
+  // One result, not a list: the saved entries (JPEG and Sidecars) sit under the word History, closed; inside it the
+  // entries just saved are open, the rating files as a review: one row per photo, its stars.
+  ok(svC.history === 'History' && !svC.saved && !svC.settings, 'save: History appears with the first save, closed; the options stay folded', svC);
+  await page.click('[data-lumina="history-fold"]'); await page.waitForTimeout(500);
   const svRev = await page.evaluate(() => {
-    const l = __lumina.logic(), q = s => document.querySelector(s), sv = q('[data-lumina="handoff-saved"]'), st = q('[data-lumina="handoff-settings"]'), rs = q('[data-lumina="handoff-result"]');
+    const l = __lumina.logic(), q = s => document.querySelector(s), sv = q('[data-lumina="handoff-saved"]'), op = q('[data-lumina="options-fold"]'), rs = q('[data-lumina="handoff-result"]');
     const x = q('[data-lumina="saved-row"][data-kind="xmp"]'), first = q('[data-lumina="saved-row"]');
     return { tree: !!q('[data-lumina="ho-tree"]') || !!q('[data-lumina="handoff-files"]') || !!q('[data-lumina="ho-find"]'),
-      order: !!(rs && sv && st) && !!(rs.compareDocumentPosition(sv) & 4) && !!(sv.compareDocumentPosition(st) & 4),
+      order: !!(rs && sv && op) && !!(op.compareDocumentPosition(rs) & 4) && !!(rs.compareDocumentPosition(sv) & 4),
+      kinds: [...document.querySelectorAll('[data-lumina="saved-row"]')].map(r => r.getAttribute('data-kind')), step: (q('[data-lumina="saved-step"]') || {}).textContent || '',
+      entryBtns: first ? [...first.querySelectorAll('[role=button][data-lumina^="sv-"]')].map(b => b.getAttribute('data-lumina')) : [],
       newestOpen: !!first && first.querySelector('[data-lumina="saved-fold"]').getAttribute('aria-expanded') === 'true',
       xOpen: !!x && x.querySelector('[data-lumina="saved-fold"]').getAttribute('aria-expanded') === 'true', xmpText: !!q('[data-lumina="saved-xmp"]'),
       rows: x ? [...x.querySelectorAll('[data-lumina="review-row"]')].map(r => [r.querySelector('[data-lumina="review-stars"]').textContent, r.querySelector('[data-lumina="review-file"]').textContent]) : [],
       want: l.state.ex.result.ids.map(id => ['★'.repeat(l.hoRate(id).r), l.data.byId[id].file.replace(/\.[^.]+$/, '') + '.xmp']),
       btns: [...document.querySelectorAll('[data-lumina="result-actions"] [role=button]')].map(b => b.getAttribute('data-lumina')) };
   });
-  ok(!svRev.tree && svRev.order, 'save: no file browser; the saved files sit under the result and above Save to', svRev);
+  ok(!svRev.tree && svRev.order && JSON.stringify(svRev.kinds) === '["jpeg","xmp"]' && /Lightroom Classic/.test(svRev.step) && JSON.stringify(svRev.entryBtns) === JSON.stringify(['sv-finder', 'sv-lr', 'sv-trash', 'sv-forget']),
+    'save: no file browser; History, under the result, holds the JPEG and the Sidecars entries with their buttons and Lightroom\'s steps', svRev);
   ok(svRev.newestOpen && svRev.xOpen && !svRev.xmpText && svRev.rows.length === keptN && JSON.stringify(svRev.rows) === JSON.stringify(svRev.want), 'save: the entries just saved are open; the rating files show one review row per photo with its stars and sidecar name, the XMP text folded', svRev);
+  { const rv0 = bridge.revealed.length, lr0 = (bridge.lightroom || []).length, fr0 = bridge.calls.filter(c => c === 'filesReveal').length;
+    await page.evaluate(() => document.querySelector('[data-lumina="saved-row"][data-kind="xmp"] [data-lumina="sv-finder"]').click()); await page.waitForTimeout(200);
+    await page.evaluate(() => document.querySelector('[data-lumina="saved-row"][data-kind="xmp"] [data-lumina="sv-lr"]').click()); await page.waitForTimeout(200);
+    ok(bridge.calls.filter(c => c === 'filesReveal').length === fr0 + 1 && (bridge.lightroom || []).length === lr0 + 1 && JSON.stringify(bridge.lightroom[lr0]) === JSON.stringify([shoot]), 'save: inside History an entry\'s Show in Finder and Open in Lightroom still call the Mac (filesReveal, filesOpenInLightroom)', [bridge.calls.filter(c => /^files/.test(c)).slice(-4), bridge.lightroom]);
+    bridge.revealed.length = rv0; bridge.lightroom.length = lr0; }
+  await page.click('[data-lumina="history-fold"]'); await page.waitForTimeout(300);
   ok(JSON.stringify(svRev.btns) === JSON.stringify(['result-finder', 'result-lr']), 'save: the result offers Show in Finder, then Open in Lightroom', svRev.btns);
   await page.evaluate(() => document.querySelector('[data-lumina="result-lr"]').click());
   await page.waitForTimeout(300);
