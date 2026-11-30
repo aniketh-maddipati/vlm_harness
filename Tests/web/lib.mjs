@@ -213,6 +213,15 @@ export class Bridge {
         const okP = q => q && q.p && +q.o > 0 && +q.l > 0 && this.resolve(q.p) && !this.gone.has(q.p.split('/')[0]);
         return okP(msg.a) && okP(msg.b) ? (msg.a.p === msg.b.p ? 0 : 0.25) : null;
       }
+      // SetsTags (Debug builds): what Vision says is in each preview named. Here: from the table a test
+      // sets (bridge.tags = {rel: {labels, faces, text}}), null for a photo it does not name.
+      case 'tags': {
+        const rels = msg.rels || [], out = {};
+        (this.tagAsks = this.tagAsks || []).push(rels);
+        if (this.tagsDelayMs) await new Promise(r => setTimeout(r, this.tagsDelayMs));
+        for (const q of rels) if (q && q.p) out[q.p] = (this.tags && this.tags[q.p]) || null;
+        return out;
+      }
       // SetsMasks: the selections found in a photo's preview, null when it can't be read. Here: a
       // subject and the background for any readable preview.
       case 'masks': {

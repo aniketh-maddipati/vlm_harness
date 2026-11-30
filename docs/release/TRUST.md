@@ -99,6 +99,7 @@ so the Lumina app's page has no way to reach them.
 | `prefetch` | previews in the opened folders, into memory | — |
 | `near` | two previews in the opened folders (Vision, on the Mac) | — |
 | `masks` | one preview in the opened folders: the subject, people, objects and background (Vision, on the Mac) | — |
+| `tags` | previews in the opened folders, at most 64 a call: the scene's labels, the count of faces and the words of text in each (Vision, on the Mac; nobody is recognised, nothing leaves the Mac; Debug builds only, for the ask line: Release has no such op) | — |
 | `dust` | previews in the opened folders, as stored (sensor dust, on the Mac) | — |
 | `ingestStats` | read counters | — |
 | `shootOpened` | — | the shoot in `shoots/index.json` (name, path, volume, counts, bookmark) |
