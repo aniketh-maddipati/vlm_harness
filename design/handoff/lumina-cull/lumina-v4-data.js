@@ -23,7 +23,8 @@ R             not kept, next · closed stack: un-keeps every frame
 ⇧R            back one, and un-keep it
 ⇧⏎            the shoot card: add photos (again closes it)
 K R           in an open stack or large view: the frame shown
-⌘A            keep every photo in this row · 600 ms preview · esc cancels · one undo
+⌘A            select row · again: every photo shown · in the picks tray: every pick · keeps nothing
+⏎ / R         with 2 or more selected: keep all / un-keep all · one undo · the selection stays · esc clears it
 ⇧K            stack (open or closed): keep every frame
 Q / ⌘Z        undo · ⇧Q / ⇧⌘Z redo · the key bar shows how many steps each way
 ⌥⌘⌫          start over · press twice · clears every keep for this shoot · one undo step
@@ -36,6 +37,7 @@ a row is marked seen when the cursor leaves it
               later ⇧P just shows this pass's photos or all photos · Save lists every pass: All → Pass 1 → Pass 2 …
 ⇧P again      all photos, picks tray hidden · ⇧P once more shows the tray · esc: all photos with the tray
 picks tray  along the bottom · every pick in time order · click one to jump
+              ⇧-click a range · ⌘-click one more or fewer · drag: select · R or ⌫ un-keeps the selected picks · one undo
 
 VIEW
 Space         hold: large view while held · tap: toggle · a stack opens at its first frame · ←→ within the stack, else the row
@@ -49,17 +51,22 @@ Tab           move between buttons · ⏎ or Space presses the focused one · es
 
 CLICK
 click                         focus · the Keep button on the focused photo keeps / un-keeps
-click row header              focus the row
+⇧-click                       select from the last photo clicked to this one
+⌘-click                       add this photo to the selection, or take it out
+click row header              fold row · click the folded line (or ⌘Z, ⇧D) to open it
+⌥-click row header            fold every other row · again on the only open row: open all
+⌘-click row header            select the row's photos
 double-click photo or stack   large view · double-click again closes
 double-click stack badge      open the stack
-double-click row header       focus the row · ⌘A keeps every photo in it
 
 DRAG
+drag                  select: a dotted box, also from a photo · growing adds, shrinking releases · ⇧ adds · ⌘ toggles
+⌥-drag                move: photos to a row, a stack, the picks tray (keep) or outside · picks out of the tray (un-keep)
 hold P or R + drag    paint keep across tiles · esc cancels · one step
 row header ↑↓         move the boundary a group at a time · onto the previous header merges
 stack edge → / ←      open / close the stack
 
-DROP
+DROP (⌥-drag)
 tiles → row header    move those photos to that row · onto a stack merges · between rows splits
 tiles → outside       drags the RAW files (copies) to Finder, Lightroom, Capture One, Mail
 

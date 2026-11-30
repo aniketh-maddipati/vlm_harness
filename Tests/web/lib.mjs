@@ -273,6 +273,8 @@ export class Bridge {
       case 'notices': return 'React 18.3.1 · MIT\n';
       // Esc on "Opening <name>…": the app stops the listing (SetsBridge openCancel).
       case 'openCancel': this.cancels = (this.cancels || 0) + 1; return true;
+      // Save's Open in Lightroom (SetsBridge filesOpenInLightroom): the paths asked for, answered as the Mac does when both windows were placed.
+      case 'filesOpenInLightroom': (this.lightroom = this.lightroom || []).push(msg.paths); return this.lightroomAnswer || { ok: true, app: 'Adobe Lightroom', side: 'both' };
       default: return null;
     }
   }
@@ -287,7 +289,7 @@ export const strictQuery = u => Object.fromEntries(u.search.slice(1).split('&').
 
 // app: plumbing.js + the stand-in bridge (as the app); false: the prototype as designed.
 // clockBase: fixed wall clock, as the probe's (ms since epoch). parity: plumbing's test-only sample mode.
-export async function open(browser, bridge, { prefs, app = true, size = [1440, 900], scale = 1, clockBase, query = '', parity = false, ready = true } = {}) {
+export async function open(browser, bridge, { prefs, app = true, size = [1440, 900], scale = 1, clockBase, query = '', parity = false, ready = true, ask = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: scale, reducedMotion: 'no-preference' });
   const page = await ctx.newPage();
   if (bridge) bridge.page = page;
@@ -323,6 +325,8 @@ export async function open(browser, bridge, { prefs, app = true, size = [1440, 9
   if (clockBase) await page.addInitScript(`(() => { const R = Date, t0 = R.now(), b = ${clockBase}; const now = () => b + (R.now() - t0);
     class D extends R { constructor(...a) { if (a.length === 0) super(now()); else super(...a); } static now() { return now(); } } window.Date = D; })();`);
   await page.addInitScript(`window.__resources=Object.assign(window.__resources||{},${JSON.stringify(VENDOR)});`);
+  // Pick's ask line: what SetsPage.askScript sets in a Debug build. The page then loads lumina-ask.js itself.
+  if (ask) await page.addInitScript('window.luminaAsk = true;');
   if (app) {
     await page.exposeFunction('__nativeCall', msg => bridge.handle(msg));
     await page.addInitScript(`window.__luminaConfig=${JSON.stringify({ debug: false, prefs: prefs || null, parity, nearLimit: 0.35 })};`);

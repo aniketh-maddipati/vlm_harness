@@ -80,7 +80,7 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
             do {
                 let (wv, _) = try await SetsWebView.make(pageRoot: res, vendorRoot: res, plumbing: plumbing, bridge: bridge,
                                                          standInPhotos: true, config: ["debug": Self.isDebug, "prefs": SetsBridge.prefs.map { $0 as Any } ?? NSNull(), "cutShort": cut],
-                                                         extraScripts: (both ? [SetsPage.skimHostScript, SetsPage.switchScript, Self.skimBuildScript] : page == .skim ? [SetsPage.skimHostScript, Self.skimBuildScript] : []) + [SetsPage.errorWatchScript],
+                                                         extraScripts: (both ? [SetsPage.skimHostScript, SetsPage.switchScript, SetsPage.askScript, Self.skimBuildScript] : page == .skim ? [SetsPage.skimHostScript, Self.skimBuildScript] : []) + [SetsPage.errorWatchScript],
                                                          frame: host.bounds)
                 wv.autoresizingMask = [.width, .height]
                 wv.uiDelegate = self
@@ -923,6 +923,8 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
                     completionHandler(bridge.ingestRoots.filter { seen.insert($0.standardizedFileURL.path).inserted && FileManager.default.fileExists(atPath: $0.path) })
                     return
                 }
+                // A card or usual folder opened from the page's own list (`ingestOpen`): already resolved, no panel.
+                if let urls = bridge.ingestHost.takeOpening() { bridge.ingestRoots += urls; completionHandler(urls); return }
                 let panel = NSOpenPanel()
                 panel.canChooseDirectories = true
                 panel.canChooseFiles = true

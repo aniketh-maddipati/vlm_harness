@@ -6,4 +6,7 @@ PAGE="Lumina Sets v12.dc.html"
 EDIT_PAGE="Lumina Edit v23.dc.html"
 CORE="lumina-core-v4.js"
 CORE_TEST="lumina-core-v4.test.mjs"
+# Loaded by the page in Debug builds only (window.luminaAsk): copied and held byte for byte like the rest, but
+# not part of a handoff zip, the web preview or what Release serves.
+DEBUG_PAGE_FILES=(lumina-ask.js)
 PAGE_FILES=("$PAGE" "$EDIT_PAGE" support.js "$CORE" lumina-v4-data.js lumina-measure.js lumina-selftest.js)

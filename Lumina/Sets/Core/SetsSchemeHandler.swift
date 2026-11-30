@@ -35,15 +35,17 @@ nonisolated final class SetsSchemeHandler: NSObject, WKURLSchemeHandler {
     /// "Lumina Ingest" app (`LUMINA_PAGE=ingest`) shows it on Skim's side, so no plumbing and no Edit canvas.
     static let ingestPageFile = "Lumina Ingest v1.html"
     /// Its camera clock alignment (design/handoff/lumina-ingest/lumina-ingest-clocks.js), loaded by the page.
-    static let ingestFiles = [ingestPageFile, "lumina-ingest-clocks.js"]
+    static let ingestFiles = [ingestPageFile, "lumina-ingest-clocks.js", "lumina-ingest-shoots.js"]
     /// What `lumina://app/<file>` serves. Debug builds and the probe: the same list as
     /// Scripts/page_files.sh, with the design's self-test, which the page asks for only with
     /// `?selftest` (`probe.sh selftest`). The app's Release build does not serve the self-test
     /// (S4): the file stays in the bundle, because the page files ship byte for byte, but the
     /// binary has no name for it, so `?selftest` gets "not served" and the page runs as usual.
     /// The Lumina Skim app's Release build serves Skim's page and support.js, nothing of Pick's.
+    /// lumina-ask.js (Pick's ask line) is served to Debug builds and the probe only: the page asks for it when the
+    /// host sets `window.luminaAsk` (`SetsPage.askScript`), which Release never does.
     #if DEBUG || LUMINA_TOOLS
-    static let pageFiles = [pageFile, editPageFile, "support.js", "lumina-core-v4.js", "lumina-v4-data.js", "lumina-measure.js", "lumina-selftest.js"] + skimFiles + ingestFiles
+    static let pageFiles = [pageFile, editPageFile, "support.js", "lumina-core-v4.js", "lumina-v4-data.js", "lumina-measure.js", "lumina-selftest.js", "lumina-ask.js"] + skimFiles + ingestFiles
     #elseif LUMINA_SKIM_APP
     static let pageFiles = skimFiles + ["support.js"]
     #else
@@ -344,6 +346,16 @@ nonisolated enum SetsPage: String, Sendable {
       };
     })();
     """#
+
+    /// Pick's ask line (Debug builds): the page asks for lumina-ask.js only when this flag is there, so Release
+    /// loads no such script and shows no line.
+    static var askScript: String {
+        #if DEBUG
+        return "window.luminaAsk = true;"
+        #else
+        return ""
+        #endif
+    }
 
     /// The ingest prototype's dev app (Scripts/dev-ingest.sh): Skim's side, its own page, the plain open panel.
     static var isIngest: Bool {
