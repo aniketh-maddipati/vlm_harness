@@ -187,8 +187,12 @@
       }
       const lr = i.lastRead, info = i.realInfo;
       if (!i.reading && lr && info && info.name === lr.name && lr.read) {
-        if (info.n !== lr.read) v.push('page says ' + info.n + ' photos, the read kept ' + lr.read);
-        if (info.n + info.bad !== lr.total) v.push(info.n + ' read + ' + info.bad + ' unreadable ≠ ' + lr.total + ' listed');
+        // Since v0.05 a file that can't be read stays in the shoot as a grey tile (CHANGES-v0.05 B1): the page
+        // counts it in n, the read counts it in unreadable. info.bad also counts sidecars, so it is not used.
+        const tiles = ((P.host().logic.real) || []).filter(p => p.unread).length;
+        if (info.n - tiles !== lr.read) v.push('page says ' + info.n + ' photos (' + tiles + ' unread tiles), the read kept ' + lr.read);
+        if (lr.read + lr.unreadable !== lr.total) v.push(lr.read + ' read + ' + lr.unreadable + ' unreadable ≠ ' + lr.total + ' listed');
+        if (info.n > lr.total) v.push('page says ' + info.n + ' photos, only ' + lr.total + ' were listed');
         if (lr.stopped && !lr.read) v.push('stopped read left photos behind');
       }
       if (lr && window.lumina.read && window.lumina.read.total !== lr.total) v.push('lumina.read disagrees with the last read');

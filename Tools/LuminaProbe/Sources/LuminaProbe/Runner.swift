@@ -239,7 +239,14 @@ final class Runner {
             // In the browser the page first shows its "macOS will ask for access" sheet; its own
             // "don't show again" flag skips it (the app never shows it: plumbing opens the folder itself).
             _ = try await host.js("try { localStorage.setItem('lumina-v4-pre-ok', '1') } catch (_) {} window.__probeOpened = __probe.logic().state.realInfo || null")
-            if (s["via"] as? String ?? "key") == "key" { try host.key("o", cmd: true) } else { _ = try await host.js("__probe.logic().openFolder()") }
+            let ask = { [host] in
+                if (s["via"] as? String ?? "key") == "key" { try host.key("o", cmd: true) } else { _ = try await host.js("__probe.logic().openFolder()") }
+            }
+            try await ask()
+            // With picks not saved yet (the prototype's sample shoot has them) the page arms first:
+            // "⌘O again opens anyway". The second ask, within its 5 s, opens.
+            try await settle(120)
+            if truthy(try? await host.js("return __probe.logic().state.armed === 'open'", timeout: 5)) { try await ask() }
             // In the browser v5 first shows its "before you open" sheet (state.pre) and opens the folder
             // input only once that is confirmed. Enter confirms it, and being a real key event it also
             // gives the page the user activation a file input needs. The app never shows the sheet.
