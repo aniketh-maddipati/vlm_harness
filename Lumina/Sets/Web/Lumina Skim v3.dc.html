@@ -146,6 +146,14 @@ a{color:#EFECE6}a:hover{color:#B8B3AB}
   [data-lumina=memory]{transform-origin:top right;animation:lmDrop 170ms cubic-bezier(0.2,0.8,0.2,1) backwards}
   [data-lumina=storage-rows]{transform-origin:bottom right;animation:lmRise 170ms cubic-bezier(0.2,0.8,0.2,1) backwards}
   [data-lumina=progress]{animation:lmSlide 200ms cubic-bezier(0.2,0.8,0.2,1) backwards}
+  [data-lumina=session]{animation:fade 180ms ease-out backwards;transition:background-color 120ms ease-out}
+  [data-lumina=session][data-level="2"] [data-lumina=session-dot]{animation:breathe 1.2s ease-in-out infinite;will-change:opacity}
+  [data-lumina=session-dot]{transition:background-color 200ms ease-out}
+  [data-lumina=session-fill],[data-lumina=session-bar]{transition:width 320ms cubic-bezier(0.2,0.8,0.2,1),background-color 200ms ease-out}
+  [data-lumina=session-free]{transition:background-color 120ms ease-out,color 200ms ease-out}
+  [data-held]{animation:fade 200ms ease-out backwards}
+  [data-lumina=session-fig]{transition:color 200ms ease-out}
+  [data-lumina=session-said]:not(:empty){animation:fade 200ms ease-out}
   [data-rot]{transition:transform 180ms cubic-bezier(0.2,0.8,0.2,1)!important}
 }
 [data-lumina=nav-back]:active,[data-well]:active{transform:scale(0.95)}
@@ -302,6 +310,7 @@ html:not([data-full]) [data-lumina=steps] [role=tab][aria-selected=true] { text-
       <sc-if value="{{ busyBarOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="busy" role="status" aria-live="polite" aria-busy="true" style="margin-left:16px;min-width:0;display:flex;align-items:center;gap:8px;color:#EFECE6;white-space:nowrap;overflow:hidden"><span style="flex:none;width:7px;height:7px;border-radius:50%;background:#FFD27A;animation:breathe 1.2s ease-in-out infinite;will-change:opacity"></span><span style="overflow:hidden;text-overflow:ellipsis">{{ impMsg }}</span></div></sc-if>
       <sc-if value="{{ recNoteOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="marks-back" role="status" style="margin-left:16px;flex:none;color:#A9D18E;white-space:nowrap;animation:fade 160ms ease-out">{{ recNote }}</div></sc-if>
       <sc-if value="{{ loadOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="load-status" role="status" aria-live="polite" onClick="{{ progToggle }}" title="P" style="margin-left:16px;min-width:0;display:flex;align-items:center;gap:8px;color:#EFECE6;cursor:pointer;white-space:nowrap;overflow:hidden"><span style="flex:none;width:7px;height:7px;border-radius:50%;background:{{ loadDot }};animation:{{ loadAnim }}"></span><span style="overflow:hidden;text-overflow:ellipsis">{{ loadLine }}</span><span data-lumina="fill-note" style="flex:none;color:#9A958D">{{ fillNote }}</span></div></sc-if>
+      <div data-lumina="session-live" role="status" aria-live="polite" style="min-width:0;display:flex"><sc-if value="{{ sesOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="session" data-level="{{ sesLv }}" aria-expanded="{{ sesOpen }}" onClick="{{ progToggle }}" title="What Lumina holds and how hard it is working · P" style="box-sizing:content-box;padding:0;background:transparent;text-align:left;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;margin-left:12px;min-width:0;height:32px;padding:0 12px;border-radius:6px;display:flex;align-items:center;gap:8px;background:rgba(239,236,230,0.06);color:#EFECE6;cursor:pointer;white-space:nowrap;overflow:hidden" style-hover="background:rgba(239,236,230,0.12)" style-focus="outline:2px solid #FFD27A;outline-offset:2px"><span data-lumina="session-dot" aria-hidden="true" style="flex:none;width:7px;height:7px;border-radius:50%;background:{{ sesC }}"></span><span style="min-width:0;overflow:hidden;text-overflow:ellipsis">{{ sesLine }}</span></button></sc-if></div>
       <sc-if value="{{ pauseOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="read-pause" aria-pressed="{{ pauseA }}" onClick="{{ pauseGo }}" style="text-align:left;box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;margin-left:12px;flex:none;height:32px;padding:0 14px;border-radius:6px;display:flex;align-items:center;background:{{ pauseBg }};color:{{ pauseFg }};font-weight:{{ pauseFw }};cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">{{ pauseT }}</button></sc-if>
       <sc-if value="{{ stopOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="read-stop" onClick="{{ readStop }}" title="{{ stopTip }}" style="text-align:left;box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;margin-left:12px;flex:none;height:32px;padding:0 14px;border-radius:6px;display:flex;align-items:center;background:rgba(239,236,230,0.08);color:#EFECE6;cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Stop here</button></sc-if>
       <sc-if value="{{ cancelOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="read-cancel" onClick="{{ readCancel }}" title="Throw this upload away and go back to Open" style="text-align:left;box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;margin-left:12px;flex:none;height:32px;padding:0 14px;border-radius:6px;display:flex;align-items:center;background:rgba(239,236,230,0.08);color:#FF8A7A;cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Cancel</button></sc-if>
@@ -320,6 +329,12 @@ html:not([data-full]) [data-lumina=steps] [role=tab][aria-selected=true] { text-
           <div style="display:flex;align-items:baseline;gap:8px"><span style="font-size:13px;font-weight:600;color:#EFECE6">{{ progH }}</span><span style="flex:1"></span><button type="button" onClick="{{ progToggle }}" style="text-align:left;box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;min-width:28px;height:28px;padding:0 6px;border-radius:5px;background:rgba(239,236,230,0.12);display:grid;place-items:center;font-weight:700;color:#EFECE6;cursor:pointer" style-focus="outline:2px solid #FFD27A;outline-offset:1px">P</button></div>
           <span style="color:#B8B3AB">{{ progSum }}</span>
           <sc-if value="{{ paceOn }}" hint-placeholder-val="{{ false }}"><span data-lumina="pace" style="color:#FFD27A">{{ paceLine }}</span></sc-if>
+          <div data-lumina="session-mac" style="display:grid;grid-template-columns:repeat({{ sesCols }},minmax(0,1fr));gap:6px;margin-top:6px"><sc-for list="{{ sesMeters }}" as="sm" hint-placeholder-count="3"><div role="meter" aria-label="{{ sm.k }}" aria-valuemin="0" aria-valuemax="{{ sm.max }}" aria-valuenow="{{ sm.now }}" aria-valuetext="{{ sm.v }}" style="min-width:0;padding:7px 9px;border-radius:7px;background:rgba(239,236,230,0.05);display:flex;flex-direction:column;gap:2px"><span style="font-size:12px;color:#9A958D;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ sm.k }}</span><span style="color:#EFECE6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ sm.v }}</span><span style="display:block;height:3px;margin-top:3px;border-radius:2px;background:rgba(239,236,230,0.1);overflow:hidden"><span data-lumina="session-fill" style="display:block;height:100%;width:{{ sm.w }};border-radius:2px;background:{{ sm.c }}"></span></span></div></sc-for></div>
+          <div data-lumina="session-held" style="display:flex;flex-direction:column;gap:6px;margin-top:8px">
+            <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><span style="color:#EFECE6;font-weight:600">Frames held · first to go on top</span><span data-lumina="session-total" style="color:#9A958D;white-space:nowrap">{{ sesHeld }}</span></div>
+            <div role="list" style="display:flex;flex-direction:column;gap:7px"><sc-for list="{{ sesRows }}" as="sr" hint-placeholder-count="4"><div role="listitem" data-held="{{ sr.k }}" style="display:flex;flex-direction:column;gap:4px"><span style="display:flex;align-items:baseline;gap:8px;white-space:nowrap"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;color:#B8B3AB">{{ sr.t }}</span><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:12px;color:#8A857D">{{ sr.when }}</span><span data-lumina="session-fig" style="flex:none;color:{{ sr.figC }}">{{ sr.fig }}</span></span><span aria-hidden="true" style="display:block;height:3px;border-radius:2px;background:rgba(239,236,230,0.08);overflow:hidden"><span data-lumina="session-bar" style="display:block;height:100%;width:{{ sr.w }};border-radius:2px;background:{{ sr.barC }}"></span></span></div></sc-for></div>
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:2px"><button type="button" data-lumina="session-free" onClick="{{ sesFree }}" title="Cut and undecided clips far from here go down to their preview. Selected clips and the clips around you keep their frames. Marks stay." style="box-sizing:content-box;padding:0;background:transparent;text-align:left;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;min-height:28px;padding:4px 10px;border-radius:6px;background:rgba(239,236,230,0.08);color:{{ sesFreeC }};cursor:pointer;white-space:nowrap" style-hover="background:rgba(239,236,230,0.16)" style-focus="outline:2px solid #FFD27A;outline-offset:1px">{{ sesFreeT }}</button><span data-lumina="session-said" role="status" aria-live="polite" style="flex:1 1 140px;min-width:0;color:#A9D18E;line-height:1.4">{{ sesSaid }}</span><span style="flex:none;font-size:12px;color:#8A857D;white-space:nowrap">{{ sesMarks }}</span></div>
+          </div>
         </div>
         <div style="flex:1;min-height:0;overflow-y:auto;padding:6px 6px 10px">
           <sc-for list="{{ progRows }}" as="pr" hint-placeholder-count="6">
@@ -1171,10 +1186,10 @@ class Component extends DCLogic {
   // What Drop frames gives back: what enforce() does at a limit of zero. Every clip more than 12 from the one you are on
   // keeps one frame, its cover (or the frame nearest it); the 24 around you are not touched. Only frames this tab made
   // (blob: URLs) are dropped, since only those can be made again. Marks are not part of it.
-  static farFrames(clips, at, cover) {
+  static farFrames(clips, at, cover, skip, near) {
     const frames = []; let bytes = 0, n = 0;
     for (const c of clips || []) {
-      if (Math.abs(c._i - at) <= 12 || !c.frames) continue;
+      if (Math.abs(c._i - at) <= (near == null ? 12 : near) || !c.frames || (skip && skip(c))) continue;
       const have = c.frames.map((u, i) => u ? i : -1).filter(i => i >= 0); if (have.length < 2) continue;
       const keep = have.includes(cover) ? cover : have.reduce((a, b) => Math.abs(b - cover) < Math.abs(a - cover) ? b : a); let any = false;
       for (const i of have) if (i !== keep && c.frames[i].indexOf('blob:') === 0) { frames.push([c, i]); bytes += (c.frameSz && c.frameSz[i]) || 0; any = true; }
@@ -1182,9 +1197,35 @@ class Component extends DCLogic {
     }
     return {frames, bytes, n};
   }
-  farPlan(at0) { if (!this.d) return {frames:[], bytes:0, n:0, dec:0}; const at = at0 != null ? at0 : this.byId && this.byId[this.state.cur] ? this.byId[this.state.cur]._i : 0, p = Component.farFrames(this.d.clips, at, this.firstIdx()); p.dec = p.frames.reduce((s, [c, i]) => s + this.thumbs.bytesOf(c.id, i), 0); return p; }
+  // The order frames are let go in (the session sheet shows it): cut clips far from the one you are on, then undecided
+  // and maybe, then selected; the clips around you after those; the clip on screen never. A tier is its place here.
+  static TIERS = ['cut', 'open', 'keep', 'near', 'cur'];
+  static tierOf(c, at, marks, near) { const d = Math.abs(c._i - at); if (d === 0) return 4; if (d <= (near == null ? 12 : near)) return 3; const m = marks && marks[c.id]; return m === 'cut' ? 0 : m === 'keep' ? 2 : 1; }
+  // Per tier: clips holding more than their preview (n), those frames' bytes (b), clips already down to a preview (thin).
+  static heldBy(clips, at, marks) {
+    const T = Component.TIERS.map(() => ({n:0, b:0, thin:0}));
+    for (const c of clips || []) { if (!c.frames) continue; let k = 0, b = 0; c.frames.forEach((u, i) => { if (u) { k++; b += (c.frameSz && c.frameSz[i]) || 0; } });
+      const t = T[Component.tierOf(c, at, marks)]; if (k > 1) { t.n++; t.b += b; } else if (c.thin) t.thin++; }
+    return T;
+  }
+  // The session chip's words: memory first (it is what frees frames), then heat and pace. '' when nothing strains.
+  static sesSay(h, running) {
+    const pr = (h && h.pressure) || 0, lv = (h && h.level) || 0; if (pr >= 2) return 'Memory is short · only this clip keeps its frames'; if (pr === 1) return 'Memory is tight · far clips show a preview';
+    if (!lv || h.reason === 'set by you') return ''; return (h.reason ? h.reason.charAt(0).toUpperCase() + h.reason.slice(1) : 'Mac is busy') + (running ? ' · reading ' + ['', 'eased', 'slowed', 'paused'][lv] : '');
+  }
+  farPlan(at0, skip, near) { if (!this.d) return {frames:[], bytes:0, n:0, dec:0}; const at = at0 != null ? at0 : this.byId && this.byId[this.state.cur] ? this.byId[this.state.cur]._i : 0, p = Component.farFrames(this.d.clips, at, this.firstIdx(), skip, near); p.dec = p.frames.reduce((s, [c, i]) => s + this.thumbs.bytesOf(c.id, i), 0); return p; }
   // Drop frames: the plan above, at once. The clips come back thin, so refill() makes their frames again when you get near.
-  dropFar = () => this.dropPlan(this.farPlan());
+  // Free frames never takes a selected clip's: those go only when memory is short (shed).
+  freePlan() { return this.farPlan(null, c => this.state.marks[c.id] === 'keep'); }
+  dropFar = () => this.dropPlan(this.freePlan());
+  sesFree = () => { const p = this.freePlan(); this.sesSaid = p.n ? 'Freed ' + this.fmtB(p.bytes + p.dec) + ' from ' + this.plural(p.n, 'clip') + '. Selected clips kept theirs.' : 'Nothing to free. Selected clips and the clips around you keep their frames.';
+    if (p.n) this.dropPlan(p); else this.setState(s => ({tick:(s.tick || 0) + 1})); };
+  // Memory pressure from the Mac (0 fine, 1 tight, 2 short), every health tick while it lasts. Tight: what Free frames
+  // frees. Short: every clip but the one on screen down to its preview, selected ones too; the Mac comes first.
+  // Marks and previews are never part of it, and frames come back for the clips you go to.
+  shed(pr) { if (!pr || !this.d) { this.shedSum = null; return; } const p = pr >= 2 ? this.farPlan(null, null, 0) : this.freePlan(); if (!p.n) return;
+    const a = this.shedSum && this.shedSum.pr === pr ? this.shedSum : (this.shedSum = {pr, b:0, n:0}); a.b += p.bytes + p.dec; a.n += p.n;   // one figure for the whole spell, not one per tick
+    this.sesSaid = 'Memory is ' + (pr >= 2 ? 'short' : 'tight') + ': freed ' + this.fmtB(a.b) + ' from ' + this.plural(a.n, 'clip') + (pr >= 2 ? ', selected ones too. Marks and previews stay.' : '. Selected clips kept theirs.'); this.dropPlan(p); }
   // Clear working memory (Export ▸ After saving): every clip down to its cover, the one you are on included.
   dropAll() { return this.dropPlan(this.farPlan(-1e9)); }
   dropPlan(p) {
@@ -1316,14 +1357,15 @@ class Component extends DCLogic {
   frameIdx() { const n = this.mp.per || 8; return n >= 8 ? [0, 1, 2, 3, 4, 5, 6, 7] : Array.from({length:n}, (_, k) => Math.floor((k + 0.5) * 8 / n)); }
   setFrame(c, i, blob) { c.frameSz = c.frameSz || []; const old = c.frames[i]; if (old && old.indexOf('blob:') === 0) URL.revokeObjectURL(old); c.frames[i] = blob ? URL.createObjectURL(blob) : null; c.frameSz[i] = blob ? blob.size : 0; c.thin = false; this.lastProg = Date.now();
     this.thumbs.forget(c.id, i); if (blob && i === this.firstIdx()) this.thumbs.ensure(c.id, i, 'g', blob, true); }
-  // Over the budget: the clips farthest from the one you are on give up their frames, all but one first, then that one.
+  // Over the budget: clips far from the one you are on give up their frames, cut ones first and selected ones last
+  // (tierOf), the farthest first within each; all but one frame first, then that one.
   // The 24 clips around you are never touched. Their measures stay; frames come back when you get near them.
   enforce() {
     const B = this.mp.budget; if (!B || B === 'all' || !this.d) return; const cap = B * 1048576, C = this.d.clips;
     let tot = 0; C.forEach(c => (c.frameSz || []).forEach((b, i) => { if (c.frames[i]) tot += b || 0; }));
     if (tot <= cap) return;
     const at = this.byId && this.byId[this.state.cur] ? this.byId[this.state.cur]._i : 0, goal = cap * 0.9;
-    const far = C.filter(c => Math.abs(c._i - at) > 12 && c.frames && c.frames.some(Boolean)).sort((a, b) => Math.abs(b._i - at) - Math.abs(a._i - at));
+    const M = this.state.marks, far = C.filter(c => Math.abs(c._i - at) > 12 && c.frames && c.frames.some(Boolean)).sort((a, b) => Component.tierOf(a, at, M) - Component.tierOf(b, at, M) || Math.abs(b._i - at) - Math.abs(a._i - at));
     for (const pass of [1, 0]) for (const c of far) {
       if (tot <= goal) break;
       const have = c.frames.map((u, i) => u ? i : -1).filter(i => i >= 0); if (have.length <= pass) continue;
@@ -1345,8 +1387,10 @@ class Component extends DCLogic {
     const want = {auto:0, eased:1, slow:2, paused:3}[this.mp.pace] || 0, sim = this.simHeat || 0;
     let level = h.level || 0, reason = h.reason || '';
     if (sim > level) { level = sim; reason = 'test: Mac ' + ['', 'warm', 'hot', 'very hot'][sim]; }
+    const simM = this.simMem || 0, pressure = Math.max(h.pressure || 0, simM);
+    if (simM && [0, 2, 3][simM] > level) { level = [0, 2, 3][simM]; reason = 'test: memory ' + ['', 'tight', 'short'][simM]; }
     if (want > level) { level = want; reason = 'set by you'; }
-    return {...h, level, duty:D[level], reason, thermal:sim > (h.thermal || 0) ? sim : h.thermal};
+    return {...h, level, duty:D[level], reason, pressure, thermal:sim > (h.thermal || 0) ? sim : h.thermal};
   }
   scRef = el => { this.sc = el; };
   scrubRef = el => { this.scrubEl = el; };
@@ -1383,8 +1427,8 @@ class Component extends DCLogic {
     window.luminaSkimReport = {text:() => Component.reportText(this.reportInfo()), save:() => this.reportSave()};
     window.luminaSkimAirdrop = {arrived:n => this.adArrived(n), changed:r => { this.ad = {...(this.ad || {}), on:!!(r && r.on), folder:(r && r.folder) || null, busy:false}; this.setState(s => ({tick:(s.tick || 0) + 1})); }, state:() => ({...(this.ad || {})})}; this.adRead();
     window.luminaSkimKeep = {take:() => this.keepTake(), reopen:kept => this.keepReopen(kept), offer:kept => this.keepOffer(kept), state:() => this.keepAt || 'idle'};
-    // luminaSkimDebug() reports; luminaSkimDebug('panel') also opens the Working memory panel, luminaSkimDebug('off') hides it again, luminaSkimDebug('colour') saves the colour check frames.
-    window.luminaSkimDebug = what => { if (what === 'panel') this.setState({dbg:true, memOn:true}); else if (what === 'off') this.setState({dbg:false, memOn:false}); else if (what === 'colour') this.colourCheck(); return {thumbs:this.thumbs.stats(), clips:this.d ? this.d.clips.length : 0, withCover:this.d ? this.d.clips.filter(c => c.frames && c.frames[this.firstIdx()]).length : 0}; };
+    // luminaSkimDebug() reports; luminaSkimDebug('panel') also opens the Working memory panel, luminaSkimDebug('off') hides it again, luminaSkimDebug('colour') saves the colour check frames, luminaSkimDebug('heat', 0…3) and luminaSkimDebug('memory', 0…2) pretend the Mac is warm or short of memory.
+    window.luminaSkimDebug = (what, n) => { if (what === 'panel') this.setState({dbg:true, memOn:true}); else if (what === 'off') this.setState({dbg:false, memOn:false}); else if (what === 'colour') this.colourCheck(); else if (what === 'heat') { this.simHeat = Math.max(0, Math.min(3, n | 0)); this.setState(s => ({tick:(s.tick || 0) + 1})); } else if (what === 'memory') { this.simMem = Math.max(0, Math.min(2, n | 0)); this.shed(this.simMem); this.setState(s => ({tick:(s.tick || 0) + 1})); } return {thumbs:this.thumbs.stats(), clips:this.d ? this.d.clips.length : 0, withCover:this.d ? this.d.clips.filter(c => c.frames && c.frames[this.firstIdx()]).length : 0}; };
     this._rs = () => { clearTimeout(this.rsT); this.rsT = setTimeout(() => this.setState({vw:this.vwNow(this.state.phone), vh:window.innerHeight}), 80); }; window.addEventListener('resize', this._rs);
     if (this.phoneSaved()) this.setPhone(true, false);
     // S-Log3 / S-Gamut3.Cine → Rec.709: the curve per channel, then the gamut, fitted to the full transform in display space.
@@ -3603,7 +3647,7 @@ class Component extends DCLogic {
     vals.freeTxt = ''; vals.freeOn = !!vals.freeTxt;   // the card line is not shown on the one grid (freeTxt stays empty)
     // storage: the line and its rows (step 1: frames in memory)
     { const ms = this.memStats(), ts = this.thumbs.stats(), B = this.mp.budget, held = ms.frB + ts.bytes, of = B === 'all' || !B ? null : B * 1048576 + this.thumbs.budget, fb = b => this.fmtB(b);
-      const far = st.storeOn ? this.farPlan() : null, busy = this.realReading(), said = this.storeSaid;
+      const far = st.storeOn ? this.freePlan() : null, busy = this.realReading(), said = this.storeSaid;
       vals.storeOn = !!st.storeOn; vals.storeToggle = () => { if (this.state.storeOn) return this.storeShut(); this.setState({storeOn:true}); }; vals.storeArrow = st.storeOn ? '▾' : '▴';
       const cs = this.covSt, curK = this.storeKey(d), others = cs ? cs.shoots.filter(s => s.k !== curK) : [], othB = others.reduce((a, s) => a + s.bytes, 0), host = !!this.hostStore();
       const dr = this.drv, low = Component.lowSay(dr, fb);
@@ -3611,7 +3655,7 @@ class Component extends DCLogic {
       const btn = (id, t, tip, on, go) => ({id, t, tip, off:!on, op:on ? 1 : 0.45, cur:on ? 'pointer' : 'default', go:on ? go : () => {}});
       vals.storeRows = st.storeOn ? [{k:'frames', t:'Frames in memory', fig:fb(held) + (of ? ' of ' + fb(of) : ''), figC:of && held > of ? '#FFD27A' : '#B8B3AB',
         sub:'Frames Skim keeps so you can scrub. When memory runs short, clips far from the one you are on let theirs go first; they come back when you go to those clips.',
-        btns:[btn('storage-drop', Component.dumpSay('frames', far.bytes + far.dec, far.n, fb), 'Keeps one preview per clip, and every frame of the 24 clips around this one. Marks stay.', far.n > 0, this.dropFar),
+        btns:[btn('storage-drop', Component.dumpSay('frames', far.bytes + far.dec, far.n, fb), 'Keeps one preview per clip, and every frame of selected clips and the 24 around this one. Marks stay.', far.n > 0, this.dropFar),
           btn('storage-remake', 'Make frames again', busy ? 'After reading finishes.' : 'Reads ' + this.plural(C.filter(c => c._file).length, 'clip') + ' again. Marks stay.', !busy && C.some(c => c._file), this.storeRemake)],
         saidOn:!!(said && said.k === 'frames'), said:said ? said.t : ''}].concat(cs && cs.ok ? [{k:'saved', t:'Saved previews', fig:fb(cs.bytes) + ' · ' + this.plural(cs.shoots.length, 'shoot'), figC:'#B8B3AB',
         sub:(this.covers.full ? 'Storage here is full, so previews are not being saved now. Everything else works. ' : '') + (this.covHits && this.covHits.n ? this.covHits.n + ' of ' + this.plural(this.covHits.of, 'clip') + ' opened from saved previews. ' : '') + 'Opening these clips again shows their previews and checks at once. Up to ' + fb(this.covers.cap) + '; the shoot opened longest ago goes first.' + (host && !this.covers.host ? ' Kept until Lumina quits.' : ''),
@@ -3783,8 +3827,8 @@ class Component extends DCLogic {
     Object.assign(vals, this.extraVals(markN, markB, und));
     Object.assign(vals, this.dockVals(vals));
     vals.hints = (vals.hints || []).map(h => ({...h, bg:Component.kbLit(h.k, st.kbLit) ? 'rgba(239,236,230,0.34)' : 'rgba(239,236,230,0.12)'}));
-    vals.skimBusy = vals.loadOn || vals.unsupOn || vals.busyBarOn || vals.recNoteOn || vals.pauseOn || vals.haltOn || vals.cancelAsk ? 'true' : 'false';
-    vals.skimBarD = st.lv >= 2 && !vals.loadOn && !vals.unsupOn && !vals.recNoteOn && !vals.pauseOn && !vals.haltOn && !vals.cancelAsk && !vals.lvTabsOn ? 'none' : 'flex';
+    vals.skimBusy = vals.loadOn || vals.unsupOn || vals.busyBarOn || vals.recNoteOn || vals.pauseOn || vals.haltOn || vals.cancelAsk || vals.sesOn ? 'true' : 'false';
+    vals.skimBarD = st.lv >= 2 && !vals.loadOn && !vals.unsupOn && !vals.recNoteOn && !vals.pauseOn && !vals.haltOn && !vals.cancelAsk && !vals.sesOn && !vals.lvTabsOn ? 'none' : 'flex';
     return vals;
   }
   // A stored entry that holds marks: a shoot's entry ('lumina-skim:<shoot>'), not the read clock or the folder locations.
@@ -4094,7 +4138,7 @@ class Component extends DCLogic {
   // The dropdowns close the way they opened: Working memory folds up, Storage drops back down, Clips added slides out.
   memShut() { this.foldShut('[data-lumina="memory"]', () => this.setState({memOn:false}), 'lmDropOut', 120); }
   storeShut() { this.foldShut('[data-lumina="storage-rows"]', () => { this.storeSaid = null; this.setState({storeOn:false}); }, 'lmRiseOut', 120); }
-  progShut() { this.foldShut('[data-lumina="progress"]', () => this.setState({progOn:false}), 'lmSlideOut', 140); }
+  progShut() { this.foldShut('[data-lumina="progress"]', () => { this.sesSaid = null; this.setState({progOn:false}); }, 'lmSlideOut', 140); }
   // Export's choices for the open shoot: the kept preferences, the event named after the shoot, its clips' folder.
   exFor(ex) { const nm = this.d ? this.d.shoot.name : ''; return {...ex, ...(this.exPrefsIn ? {} : this.exPrefs()), event:ex.event || nm, trash:ex.rootFor === nm ? ex.trash : false, ...(ex.rootFor === nm ? {} : {root:this.rootSaved(nm), rootFor:nm})}; }
   // ---- Export, made ready before it opens (LOCAL-CHANGES 267). A moment after the marks last changed in Skim, when the page is
@@ -5623,7 +5667,7 @@ class Component extends DCLogic {
       if (asked > p.level) p.level = asked; else if (asked < p.level && now - p.worse > 25000) { p.level--; p.worse = now; }
       h = {level:p.level, duty:[1, 0.6, 0.25, 0][p.level], reason:p.level ? (asked ? 'decoding has slowed' : 'cooling down') : '', slowdown:sd, web:true};
     }
-    const prev = this.health; this.health = h;
+    const prev = this.health; this.health = h; this.shed(this.effHealth().pressure);
     if ((this.state.imp && this.state.imp.done < this.state.imp.n) || !prev || prev.level !== h.level || prev.thermal !== h.thermal || prev.pressure !== h.pressure || (this.state.memOn && Math.round(prev.footprintMB || 0) !== Math.round(h.footprintMB || 0))) this.setState(s => ({tick:(s.tick || 0) + 1}));
     this.hT = setTimeout(() => this.healthTick(), 2000);
   }
@@ -5655,12 +5699,27 @@ class Component extends DCLogic {
     });
     const n = C.length, sum = [ready + ' ready', RS.size ? RS.size + ' reading' : '', wait ? wait + (running ? ' waiting' : ' not read') : '', bad ? bad + ' can’t read' : '', gone ? gone + ' to open again' : ''].filter(Boolean).join(' · ');
     const paceOn = !!(h && h.level > 0 && running);
+    // Session (LOCAL-CHANGES 327): a chip in the bar while the Mac strains, and in Clips added the Mac's state and
+    // what is held, in the order it is let go. Nothing here is a control but Free frames.
+    const pr = h.pressure || 0, sesLine = n > 0 ? Component.sesSay(h, running) : '', hard = pr >= 2 || h.level >= 3, ses = {sesMeters:[], sesRows:[], sesCols:1, sesHeld:'', sesMarks:'', sesFreeT:'', sesFreeC:'#EFECE6'};
+    if (st.progOn && n > 0) {
+      const fb = b => this.fmtB(b), at = this.byId && this.byId[st.cur] ? this.byId[st.cur]._i : 0, T = Component.heldBy(C, at, st.marks), mx = Math.max(1, ...T.map(t => t.b)), fp = this.freePlan();
+      const lvC = l => ['#8A857D', '#FFD27A', '#FF8A7A'][Math.min(2, l)], F0 = this.fill && this.fill.tok === this.qTok ? this.fill : null, work = running || !!(F0 && F0.idle), duty = work ? Math.round((h.duty == null ? 1 : h.duty) * 100) : 0, th = Math.min(3, h.thermal || 0);
+      if (!h.web || this.simHeat) ses.sesMeters.push({k:'Heat', v:this.heatWord(th) + (h.lowPower ? ' · Low Power' : ''), now:th, max:3, w:[25, 50, 75, 100][th] + '%', c:lvC(th)});
+      ses.sesMeters.push({k:'Lumina’s work', v:!work ? 'idle' : ['full speed', 'eased · 60%', 'slowed · 25%', 'paused'][h.level] || 'full speed', now:duty, max:100, w:duty + '%', c:!work ? '#8A857D' : lvC(h.level >= 3 ? 2 : h.level ? 1 : 0)});
+      if (!h.web || this.simMem) ses.sesMeters.push({k:'Memory', v:['fine', 'tight', 'short'][pr] || 'fine', now:pr, max:2, w:[33, 66, 100][Math.min(2, pr)] + '%', c:lvC(pr)});
+      ses.sesCols = ses.sesMeters.length;
+      ses.sesRows = [['Cut, far from here', ''], ['Undecided, far from here', ''], ['Selected, far from here', 'only if memory is short'], ['The clips around you', 'last'], ['This clip', 'never']].map(([t, when], i) => ({k:Component.TIERS[i], t, when, on:T[i].n + T[i].thin > 0,
+        fig:T[i].n ? (i === 4 ? '' : T[i].n + ' · ') + fb(T[i].b) : 'preview only', figC:T[i].n ? '#B8B3AB' : '#A9D18E', w:Math.round(T[i].b / mx * 100) + '%', barC:i === 2 ? Component.MK.keep : '#8A857D'})).filter(r => r.on);
+      const mk = Object.keys(st.marks).length; ses.sesHeld = fb(T.reduce((a, t) => a + t.b, 0)); ses.sesMarks = mk ? this.plural(mk, 'mark') + ' · never let go' : '';
+      ses.sesFreeT = fp.n ? 'Free ' + fb(fp.bytes + fp.dec) : 'Nothing to free'; ses.sesFreeC = fp.n ? '#EFECE6' : '#9A958D';
+    }
     let loadLine = '';
     if (running) {
       const imp = st.imp, el = (Date.now() - (this.passT0 || Date.now())) / 1000, rate = imp.done / Math.max(1, el), left = imp.done >= 3 && rate > 0 ? (imp.n - imp.done) / rate : null;
       const stuck = Date.now() - (this.lastProg || Date.now()) > 6000, R0 = reading && this.byId ? this.byId[reading] : null;
       loadLine = this.halt ? 'Stopped · 3 clips in a row didn\u2019t read. Is the card still in?' : (imp.pass === 2 ? 'All ' + n + ' in · measuring ' : imp.pass === 1.5 ? 'Trying again ' : 'Reading ') + imp.done + ' of ' + imp.n + (left != null ? ' · ' + this.fmtLeft(left) : '') +
-        (h && h.level >= 3 ? ' · paused, ' + (h.reason || 'cooling') : h && h.level ? ' · slowed, ' + (h.reason || '') : '') + (stuck && R0 ? ' · on ' + R0.name.replace(/\.\w+$/, '') + ', ' + this.fmtB(R0.bytes) : '');
+        (sesLine ? '' : h && h.level >= 3 ? ' · paused, ' + (h.reason || 'cooling') : h && h.level ? ' · slowed, ' + (h.reason || '') : '') + (stuck && R0 ? ' · on ' + R0.name.replace(/\.\w+$/, '') + ', ' + this.fmtB(R0.bytes) : '');
       if (this.halt) loadLine = 'Stopped · 3 clips in a row didn\u2019t read. Is the card still in?';
     }
     // Reading is done when every clip has its cover and its first measures. The other frames fill in behind, quietly.
@@ -5676,6 +5735,7 @@ class Component extends DCLogic {
         cancelOn:held && !st.cancelAsk, readCancel:this.readCancel, cancelAsk:running && n > 0 && !!st.cancelAsk, cancelQ:'Throw away this upload and go back to Open?', cancelYes:this.cancelYes, cancelNo:this.cancelNo}))(running && n > 0 && (this.mp.pace === 'paused' || !!this.halt), running ? Component.readKept(C).length : 0),
       pauseOn:running && n > 0 && !this.halt, pauseGo:this.pauseToggle, pauseA:this.mp.pace === 'paused', pauseT:this.mp.pace === 'paused' ? 'Proceed' : 'Pause', pauseBg:this.mp.pace === 'paused' ? '#FFD27A' : 'rgba(239,236,230,0.08)', pauseFg:this.mp.pace === 'paused' ? '#1E1D1B' : '#EFECE6', pauseFw:this.mp.pace === 'paused' ? 800 : 400,
       paceOn, paceLine:paceOn ? 'Reading ' + this.paceWord(h) : '',
+      ...ses, sesOn:!!sesLine, sesLine, sesLv:hard ? '2' : '1', sesC:hard ? '#FF8A7A' : '#FFD27A', sesOpen:!!(st.progOn && n > 0), sesFree:this.sesFree, sesSaid:this.sesSaid || '',
       progPill:running ? (st.imp.pass === 2 ? 'measuring ' : 'reading ') + st.imp.done + ' of ' + st.imp.n : this.plural(n, 'clip') + (bad ? ' · ' + bad + ' can\u2019t read' : ''), loadOn:(running || readyOn) && n > 0, loadLine, fillNote, loadDot:running ? '#FFD27A' : '#A9D18E', loadAnim:running ? 'breathe 1.2s ease-in-out infinite' : 'none',
       progPillC:running ? '#EFECE6' : '#B8B3AB', progPillBg:st.progOn ? 'rgba(239,236,230,0.1)' : 'transparent',
       progDot:running ? (h && h.level >= 2 ? '#FFD27A' : '#B8B3AB') : bad ? '#FF8A7A' : '#A9D18E', progAnim:running ? 'breathe 1.4s ease-in-out infinite' : 'none',
@@ -7065,7 +7125,7 @@ void main() {
     const r = {at:Component.stamp(now, ':') + ' (' + now.toISOString() + ')', build:window.luminaBuild || '', where:host ? 'the Lumina Skim app' : window.luminaPreview ? 'the web preview' : 'a browser',
       agent:navigator.userAgent, window:window.innerWidth + ' \u00d7 ' + window.innerHeight + ' at ' + (window.devicePixelRatio || 1) + '\u00d7', loads:loads.slice(0, 10), errors:(this.errLog || []).slice(), shoot:null};
     const h = this.health;
-    if (h && !h.web) r.mac = ['heat ' + (['normal', 'warm', 'hot', 'critical'][h.thermal] || '?'), h.lowPower ? 'Low Power Mode' : '', h.pressure && h.pressure !== 'none' ? 'memory ' + h.pressure : '',
+    if (h && !h.web) r.mac = ['heat ' + (['normal', 'warm', 'hot', 'critical'][h.thermal] || '?'), h.lowPower ? 'Low Power Mode' : '', h.pressure ? 'memory ' + (['', 'tight', 'short'][h.pressure] || h.pressure) : '',
       h.footprintMB ? 'Lumina ' + Math.round(h.footprintMB) + ' MB' : '', h.memGB ? Math.round(h.memGB) + ' GB memory' : ''].filter(Boolean).join(' · ');
     if (this.hasShoot()) {
       const C = d.clips, m = st.marks || {}, f = this.firstIdx(), n = k => C.filter(c => m[c.id] === k).length;
@@ -7167,7 +7227,8 @@ void main() {
         return 'Frames ' + this.fmtB(used) + (B === 'all' ? '' : ' of ' + B + ' MB') + (thin ? ' · ' + this.plural(thin, 'clip') + ' let go of frames, far from where you are' : '') + '. Size and frames per clip apply to frames made from now on.'; })(),
       memTest:[
         {k:'clips', opts:[...(this.parked && d && d.__mock ? [{t:'back to ' + this.parked.d.shoot.name, tip:'its frames are still in memory', on:false, bg:'#FFD27A', fg:'#1E1D1B', go:this.unpark}] : []), ...Component.LOADS.map(L => { const busy = this.realReading(), on = !!(d && d.__mock && d.clips.length === L[2]); return {t:L[2].toLocaleString(), tip:busy ? 'after ' + d.shoot.name + ' is read' : L[8], on, bg:on ? '#EFECE6' : 'rgba(239,236,230,0.08)', fg:on ? '#1E1D1B' : busy ? '#6E6A64' : '#EFECE6', go:() => this.openTest(L[0])}; })]},
-        {k:'heat', opts:[0, 1, 2, 3].map(l => ({t:['real', 'warm', 'hot', 'very hot'][l], tip:l ? 'pretend the Mac is ' + ['', 'warm', 'hot', 'very hot'][l] : 'what the Mac reports', on:(this.simHeat || 0) === l, bg:(this.simHeat || 0) === l ? '#EFECE6' : 'rgba(239,236,230,0.08)', fg:(this.simHeat || 0) === l ? '#1E1D1B' : '#EFECE6', go:() => { this.simHeat = l; this.setState(s => ({tick:(s.tick || 0) + 1})); }}))}],
+        {k:'heat', opts:[0, 1, 2, 3].map(l => ({t:['real', 'warm', 'hot', 'very hot'][l], tip:l ? 'pretend the Mac is ' + ['', 'warm', 'hot', 'very hot'][l] : 'what the Mac reports', on:(this.simHeat || 0) === l, bg:(this.simHeat || 0) === l ? '#EFECE6' : 'rgba(239,236,230,0.08)', fg:(this.simHeat || 0) === l ? '#1E1D1B' : '#EFECE6', go:() => { this.simHeat = l; this.setState(s => ({tick:(s.tick || 0) + 1})); }}))},
+        {k:'memory', opts:[0, 1, 2].map(l => ({t:['real', 'tight', 'short'][l], tip:l ? 'pretend memory is ' + ['', 'tight', 'short'][l] : 'what the Mac reports', on:(this.simMem || 0) === l, bg:(this.simMem || 0) === l ? '#EFECE6' : 'rgba(239,236,230,0.08)', fg:(this.simMem || 0) === l ? '#1E1D1B' : '#EFECE6', go:() => { this.simMem = l; this.shed(l); this.setState(s => ({tick:(s.tick || 0) + 1})); }}))}],
       memBtns:[
         {t:'Make frames again', sub:this.realReading() ? 'After reading finishes. Now it would start the card over.' : 'Reads the card again' + (this.lastClock && this.lastClock.done ? ', about ' + this.fmtSec(this.lastClock.done) : '') + '. Marks stay.', subC:'#B8B3AB', go:this.clearFrames, op:this.realReading() || !ms.fr ? 0.45 : 1, bg:'rgba(239,236,230,0.08)', fg:'#EFECE6'},
         ...(Component.KEEP_MARKS ? [{t:st.memConfirm ? 'Forget ' + this.plural(Object.keys(st.marks).length, 'mark') + '? Click again to forget' : 'Forget ' + this.plural(Object.keys(st.marks).length, 'mark'), sub:'Deletes this shoot\u2019s marks for good. Clips are not touched.', subC:st.memConfirm ? '#FF8A7A' : '#B8B3AB', go:this.forgetMarks, op:has ? 1 : 0.45, bg:st.memConfirm ? 'rgba(255,138,122,0.22)' : 'rgba(239,236,230,0.08)', fg:st.memConfirm ? '#FF8A7A' : '#EFECE6'}] : []),
