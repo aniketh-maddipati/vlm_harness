@@ -190,7 +190,7 @@ The native menu bar calls `window.luminaCommand(name)` (Sets). When Edit is the 
 
 **Pick** (enabled on the Pick step):
 - Keep · P (`keep`)
-- Keep Row · ⌘A (`keepRow`)
+- Select Row · ⌘A (`keepRow`: selects the row; ⏎ then keeps the selection)
 - Show Picks Only · ⇧P (`pass`). This is the second-pass toggle, a checkmark item; with nothing kept it says "keep something first".
 - Open Stack · ⏎ (`openStack`) · Close Stack · esc (`closeStack`)
 - Next Unseen · ⇧U (`unseen`)
