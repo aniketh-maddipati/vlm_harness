@@ -105,7 +105,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   // keep, then the kept set, each one undo step of the page's own
   await key('Slash', 250); await type('day 2 keep'); s = await st();
   ok(same(s.ring, days(0, 4)) && /^4 photos · ⏎$/.test(s.say), '"day 2 keep" previews the four photos of day 2', s);
-  const u1 = s.undo;
+  let u1 = s.undo;
   await key('Enter', 300); s = await st();
   ok(s.kept === 4 && s.undo === u1 + 1 && same(s.cells, days(5, 4)), '⏎ keeps them: one undo step, the grid whole', s);
   ok(await L(() => { const l = __lumina.logic(); return l.kept().every(id => l.data.byId[id].date10 === '2026-09-02' && l.state.marks[id] === 'keep'); }), 'kept the way ⏎ keeps (marks = keep)');
@@ -124,8 +124,9 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   await key('Slash', 250); await type('day 1 warmer'); await key('Enter', 250); s = await st();
   ok(/looks arrive with the Edit step/.test(s.glimpse) && s.undo === u1 && s.ring.length === 0, 'a look word answers "looks arrive with the Edit step"', s);
   await key('Escape', 200); await type('by day'); await key('Enter', 250); s = await st();
-  ok(/not here yet/.test(s.glimpse) && s.undo === u1, 'by day answers "not here yet"', s.glimpse);
-  await key('Escape', 200);
+  // rows by something else are the canvas layer's (window.luminaCanvas, in every build that has the ask line)
+  ok(await L(() => { const c = window.luminaCanvas && window.luminaCanvas.current(); return !!c && c.groupBy === 'day'; }) && !/not here yet/.test(s.glimpse), 'by day: the canvas layer rows the photos by day', s.glimpse);
+  await key('Escape', 300); ok(await L(() => window.luminaCanvas.current() === null), 'and esc puts the page\'s own rows back'); u1 = (await st()).undo;
 
   // the canvas layer, when a build has one, draws views and groups; the line's own filter stays out of it
   await L(() => { window.__cv = []; window.luminaCanvas = { arrange: a => { __cv.push(['arrange', a]); return true; }, reset: () => { __cv.push(['reset']); }, current: () => null }; });
