@@ -235,6 +235,16 @@ export class Bridge {
         return [{ id: 'subject', kind: 'subject', score: 0.9, box: [0.25, 0.25, 0.5, 0.5], area: 0.25, outline: [sq] },
                 { id: 'background', kind: 'background', score: 0.9, box: [0, 0, 1, 1], area: 0.75, outline: [[[0, 0], [1, 0], [1, 1], [0, 1]], sq.slice().reverse()] }];
       }
+      // SetsSignals: what a photo measures, null when its preview can't be read. Here: a frame and
+      // a sharp subject for any readable preview.
+      case 'signals': {
+        (this.signalAsks = this.signalAsks || []).push(msg.preview);
+        const q = msg.preview;
+        if (!(q && q.p && +q.o > 0 && +q.l > 0 && this.resolve(q.p) && !this.gone.has(q.p.split('/')[0]))) return null;
+        const m = { sharp: 0.82, peak: 1, detail: 0.06, exposure: -0.4, headroom: 0.2, high: 0, hot: 0.02, low: 0.01, streak: 0.1, angle: 0, area: 1 };
+        return { v: 1, size: [1536, 1024], frame: m, grid: { columns: 2, rows: 1, sharp: [0.8, null] }, focusOn: 'person-1',
+                 things: [{ ...m, lead: 0.4, id: 'person-1', kind: 'person', box: [0.25, 0.25, 0.5, 0.5], area: 0.25, centre: [0.5, 0.5], offCentre: 0, edges: [], cut: 0 }] };
+      }
       case 'ingestStats': return { workers: 4, inFlight: 0, maxInFlight: 4, heads: 0, previews: 0, largestRead: 0, opensAfterGone: 0, failures: 0, gone: [...this.gone] };
       case 'setPrefs': this.prefs = msg.prefs; return true;
       case 'reveal': this.revealed.push(msg.path); return true;

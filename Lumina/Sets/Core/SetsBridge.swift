@@ -45,6 +45,11 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     #endif
     /// The selections found in a photo's preview, for Edit's automatic masks (`lumina.masks`).
     private(set) lazy var masks = SetsMasks(ingest: ingest)
+    #if DEBUG
+    /// What each photo measures (sharpness, focus, exposure, per thing found), for ranking and filters
+    /// (`lumina.signals`). Debug builds only, like the ask line that will read it.
+    private(set) lazy var signals = SetsSignals(ingest: ingest, masks: masks)
+    #endif
     /// Sensor dust across the frames the page names (`lumina.dust`).
     private(set) lazy var dust = SetsDust(ingest: ingest)
     /// Lumina Ingest's copy and library (Debug, `LUMINA_PAGE=ingest` only; `IngestHost`).
@@ -631,6 +636,13 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             // Mac; null for one that can't be read. Nothing is written.
             let previews = (body["rels"] as? [Any] ?? []).compactMap(Self.ingestPreview)
             return (await tags.answer(previews), nil)
+        case "signals":
+            // What one photo measures, for ranking and fuzzy filters (Debug builds only; Release has
+            // no such op): sharpness, where the sharp part is, exposure and clipping, for the frame
+            // and inside each thing found in it (the masks above, animals by name, faces). Null
+            // when the preview can't be read. Nothing is written.
+            guard let p = Self.ingestPreview(body["preview"]), let found = await signals.signals(p) else { return (NSNull(), nil) }
+            return (found.dictionary, nil)
         #endif
         case "dust":
             // Sensor dust across a shoot: the spots in each group of frames (by stored size) and,

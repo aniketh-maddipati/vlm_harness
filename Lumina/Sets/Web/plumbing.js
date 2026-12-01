@@ -290,6 +290,26 @@
       if (!P) return Promise.resolve(null);
       return native('masks', { preview: P }).then(m => (Array.isArray(m) ? m : null), () => null);
     },
+    // What a photo measures, for ranking and fuzzy filters, on its embedded preview (never a RAW
+    // decode). Debug builds: the op exists only there, so a Release app answers null. Takes a photo path; resolves to { v, size: [w, h], frame, grid: { columns, rows, sharp },
+    // things: [...], focusOn }. `frame` and each thing carry { sharp, lead, peak, detail, exposure,
+    // headroom, high, hot, low, streak, angle, area }: sharp is how crisp its edges are, 0 … 1 (edge width, so skin
+    // and embroidery read on one scale); lead how much sharper it is than the rest of the photo, in
+    // doublings (about 0: both as sharp); peak its share of the photo's crisp detail; detail how
+    // much there was to read; exposure stops from mid-grey and headroom the stops between its
+    // brightest part and white (1.5 or more: exposed that far under); high the share blown to white
+    // in the camera's JPEG, hot the share with a colour at its limit (not lost), low the share
+    // clipped dark; streak (0 … 1) and angle how one-directional the detail is. A thing also has
+    // { id, kind, box, label ('dog' | 'cat'), centre, offCentre, edges, cut } and a face { of,
+    // quality, eyes }; its ids are lumina.masks' ('subject', 'person-1', …) plus 'animal-n' and
+    // 'face-n'. focusOn names the thing holding most of the crisp detail. A number the Mac can't
+    // measure is absent (a grid cell: null), never 0. Null when the photo wasn't read here or its
+    // preview can't be read.
+    signals: rel => {
+      const P = previewAt.get(String(rel));
+      if (!P) return Promise.resolve(null);
+      return native('signals', { preview: P }).then(s => (s && typeof s === 'object' && !Array.isArray(s) ? s : null), () => null);
+    },
     // Sensor dust across a shoot, found by the Mac on the embedded previews (never a RAW decode).
     // Takes photo paths (best: one per stack, different scenes, stopped down); resolves to
     // { frames, unread, groups: [{ size: [w, h], frames, spots }], photos: { path: spots }, stored: { path: spots } },
