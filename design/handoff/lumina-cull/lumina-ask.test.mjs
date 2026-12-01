@@ -154,12 +154,26 @@ eq('multi-word completes',co('alr').ghost,'eady here');
   const N=Array.from({length:10},(_,i)=>({id:i,date:new Date(2026,10,29,9+(i>6?1:0),i*5).getTime(),kind:'raw',lum:i<8?0.05:0.4})), CN=A.context(N);
   eq('dark and bright read how bright a photo is',[A.resolve(A.parse('dark',CN).st,N,CN).ids.length,A.resolve(A.parse('bright',CN).st,N,CN).ids.length],[8,2]);
   eq('the clock looks off',A.clockOff(N),'09:00–11:00');
-  eq('night with an off clock says so',A.plan(A.parse('night',CN).st,N,CN).why,'no night photos by the camera’s clock; most dark photos are at 09:00–11:00, so the clock may be off: try dark');
+  eq('night with an off clock finds the dark photos',[A.resolve(A.parse('night',CN).st,N,CN).ids.length,A.glimpse(A.parse('night',CN).st,N,CN)],[8,'night = dark photos or a night sky: the camera’s clock reads 09:00–11:00 on dark photos, so it is off · a view, nothing is changed']);
   eq('…and the glimpse too',A.glimpse(A.parse('morning',CN).st,N,CN),'morning = 05:00–11:00 by the camera’s clock · most dark photos are at 09:00–11:00: the clock may be off, try dark · a view, nothing is changed');
   eq('dark is a crumb by name',A.resolve(A.parse('dark',CN).st,N,CN).steps[0].text,'dark');
-  eq('a grouping of nothing says why',A.plan(A.parse('night by similar',CN).st,N,CN).ok,false);
+  eq('a grouping of nothing says why',A.plan(A.parse('evening by similar',CN).st,N,CN).ok,false);
   eq('a clock that agrees says nothing',A.clockOff(N.map(p=>({...p,date:p.date+12*36e5}))),null);
   eq('no brightness measured: no guess',A.clockOff(P),null); }
+
+// the SD card's second run (2026-12-01): tiebreak by time, toss, scene words, bursts the canvas found
+{ const T=[{id:0,tags:['cityscape','night sky','skyscraper']},{id:1,tags:['storefront','sign','people']},{id:2,tags:['street sign','road']},{id:3,tags:['building']}].map(p=>({...p,date:new Date(2026,10,29,21).getTime(),kind:'raw',sharp:0.2+p.id/10})), CT=A.context(T);
+  const s2=t=>A.parse(t,CT).st, i2=t=>A.resolve(s2(t),T,CT).ids;
+  eq('tiebreak by time leaves nothing unknown',[st('rank by focus, tiebreak by time').unknown,st('rank by focus, tiebreak by time').arr],[[],{orderBy:'sharp',tie:true}]);
+  eq('toss reads as not',st('people sharpest first, toss the soft ones').scope,[{k:'has',v:'people',not:false},{k:'is',v:'soft',not:true}]);
+  eq('…toss the rest is still pick one',st('pick one and toss the rest').arr,{mode:'pickOne'});
+  eq('skyline means the cityscape labels the shoot has',[s2('skyline').unknown,i2('skyline')],[[],[0]]);
+  eq('city at night',[s2('city at night').unknown,i2('city')],[[],[0,3]]);
+  eq('signs: sign, street sign, storefront',i2('signs'),[1,2]);
+  eq('…as or chips that toss together',i2('toss the signs'),[0,3]);
+  eq('a scene word with no label in the shoot is unknown',s2('mountains ').unknown,['mountains']);
+  const B=[{id:0,sharp:.3,alike:'a'},{id:1,sharp:.8,alike:'a'},{id:2,sharp:.5,alike:'b'},{id:3,sharp:.4,alike:'b',stack:'s'},{id:4,sharp:.9}].map(p=>({...p,kind:'raw'})), CB=A.context(B);
+  eq('each burst follows the canvas rows that look alike',A.resolve(A.parse('best of each burst',CB).st,B,CB).ids,[1,2]); }
 
 // more words from the SD card (2026-11-30): but, it, except, read, sharpest, each burst
 { eq('but, it, except',[st('people but not blurry').scope,st('day 1 except kept').scope],[[{k:'has',v:'people',not:false},{k:'is',v:'soft',not:true}],[{k:'day',v:1,not:false},{k:'keep',v:true,not:true}]]);
