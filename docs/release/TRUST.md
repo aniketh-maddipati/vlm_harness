@@ -93,7 +93,7 @@ so the Lumina app's page has no way to reach them.
 |---|---|---|
 | `ready` | — | — (closes any open shoot) |
 | `cullCard` | the inserted card, after a folder panel | — |
-| `openFolder` | a folder the user picks: its listing; or, after the user's click on a tether or one of its survey's folders on Open, that folder (`at`), only inside folders Lumina has access to, refused otherwise and never the panel | — |
+| `openFolder` | a folder the user picks: its listing; or, after the user's click on a tether or one of its survey's folders on Open, that folder (`at`), only inside folders Lumina has access to, refused otherwise and never the panel; with `add`, that folder's listing joins the shoot already open (its files are read as the shoot's own are, its sidecars are saved next to its RAWs, never onto a card), for this run | — |
 | `openCancel` | — | — (stops a listing) |
 | `notices` | the bundled licence texts | — |
 | `prefetch` | previews in the opened folders, into memory | — |

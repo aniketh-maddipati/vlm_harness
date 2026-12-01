@@ -80,6 +80,8 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     /// again then, the same card would be another shoot and the decisions made while it was out
     /// would be filed under that one. `bookmark` is made then too, while the grant is fresh; nil
     /// for a reopen (the index keeps the one it came through).
+    /// Sources added to the open shoot (`addSource`): each held readable until another shoot opens.
+    private var mountHolds: [Int] = []
     /// The shoot open in this run, nil before any folder was opened (the hot build's reload returns to it).
     var openShootID: String? { lastOpenedKey?.id }
     private var lastOpenedKey: (id: String, volume: String?, place: String, bookmark: Data?)?
@@ -312,6 +314,9 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
         openOnly = reopening == nil ? only : nil
         // The open shoot is this folder now. A reopen already started its access (scoped); a
         // panel's pick needs none, and the shoot open before is let go either way.
+        if let old = lastOpened { ingest.unmount(under: old.lastPathComponent) }
+        for token in mountHolds { access.release(token) }
+        mountHolds = []
         access.openShoot(url, scoped: false)
         ingest.register(url)
         lastOpened = url
@@ -529,6 +534,10 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
                 guard pickGranted(at), FileManager.default.fileExists(atPath: at, isDirectory: &isDir), isDir.boolValue else {
                     onEvent?("open at refused")
                     return (["refused": true], nil)
+                }
+                // `add`: into the shoot that is open, which stays open (its folder, its session); else it opens alone.
+                if body["add"] as? Bool == true, let shoot = lastOpened {
+                    return (await addSource(URL(fileURLWithPath: at, isDirectory: true), to: shoot), nil)
                 }
                 pendingSource = URL(fileURLWithPath: at, isDirectory: true)
                 pendingShoot = nil
@@ -1524,6 +1533,42 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
         return true
     }
 
+    // MARK: Sources added to the open shoot
+
+    /// A second source read into the open shoot (Open's tiles, ruled 2026-11-30). The shoot stays the folder opened
+    /// first: its name, its session, its place among the recents. This folder is listed as any opened folder is and
+    /// its files answer under "<shoot>/+<name>/…" (`SetsIngest.mount`), held readable until another shoot opens.
+    /// For this run only: the shoot reopened later reads its own folder, and decisions made on the added photos stay
+    /// in its session for when the source is added again.
+    private func addSource(_ url: URL, to shoot: URL) async -> Any {
+        let root = shoot.lastPathComponent
+        if url.standardizedFileURL.path == shoot.standardizedFileURL.path { return ["refused": true, "why": "that folder is this shoot already"] as [String: Any] }
+        let (denied, listing) = await Task.detached(priority: .userInitiated) { () -> (Bool, SetsIngest.Listing) in
+            if SetsIngest.accessDenied(url) { return (true, SetsIngest.Listing(name: url.lastPathComponent)) }
+            return (false, SetsIngest.list(url))
+        }.value
+        if denied { return ["refused": true, "why": "Lumina can't read that folder"] as [String: Any] }
+        if listing.stopped != nil { return ["refused": true, "why": "that folder is too big to add whole · add a folder inside it"] as [String: Any] }
+        mountHolds.append(access.hold(url, scoped: false))
+        let name = ingest.mount(url, under: root)
+        let cut = listing.name.count + 1
+        let under = { (rel: String) in root + "/" + name + "/" + String(rel.dropFirst(cut)) }
+        var out = SetsIngest.Listing(name: root)
+        out.files = listing.files.map { (rel: under($0.rel), size: $0.size) }
+        out.xmp = listing.xmp.map { (rel: under($0.rel), text: $0.text) }
+        out.others = listing.others.map(under)
+        out.skippedXmp = listing.skippedXmp.map(under)
+        out.unreadableXmp = listing.unreadableXmp.map(under)
+        out.onCard = listing.onCard
+        var d = out.dictionary
+        d["add"] = true
+        d["source"] = url.lastPathComponent
+        d["mount"] = name
+        d["workers"] = ingest.workers
+        onEvent?("added a source: \(listing.files.count) RAW under \(name)")
+        return d
+    }
+
     // MARK: Save (SAFETY.md 1)
 
     /// The sidecars Save is about to merge into, as they are on disk now: `{ name, text, base }`
@@ -1535,9 +1580,11 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             onEvent?("readSidecars: \(name) is not an opened folder")
             return nil
         }
+        let ingest = self.ingest
         return await Task.detached(priority: .userInitiated) { () -> [[String: Any]] in
             files.map { rel in
-                guard let s = try? SetsFileOps.readSidecar(rel: rel, root: root) else { return ["name": rel] }
+                let at = ingest.mounted(root: name, rel: rel)
+                guard let s = try? SetsFileOps.readSidecar(rel: at?.rel ?? rel, root: at?.url ?? root) else { return ["name": rel] }
                 return ["name": rel, "text": s.text ?? NSNull(), "base": s.base]
             }
         }.value
@@ -1575,6 +1622,7 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
         onEvent?("writeSidecars \(files.count) → \((away ?? root).path)")
         let items: [(String, Data?, String?)] = files.map { ($0["name"] as? String ?? "", ($0["b64"] as? String).flatMap { Data(base64Encoded: $0) }, $0["base"] as? String) }
         let activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleSystemSleepDisabled], reason: "Lumina save")
+        let ingest = self.ingest
         let (n, bak, errors, wrote) = await Task.detached(priority: .userInitiated) { [away] () -> (Int, Int, [[String: String]], [String]) in
             var n = 0, bak = 0, errors: [[String: String]] = [], wrote: [String] = []
             let onCard = SetsFileOps.isCard(away ?? root)
@@ -1586,6 +1634,11 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
                     if let away {
                         if try PickFiles.writeSidecar(data, rel: rel, into: away).backedUp { bak += 1 }
                         wrote.append(away.appendingPathComponent(rel).standardizedFileURL.path)
+                    } else if let at = ingest.mounted(root: name, rel: rel) {
+                        // A photo of an added source: its sidecar goes next to it, in that source; never onto a card.
+                        if SetsFileOps.isCard(at.url) { errors.append(["name": stem, "reason": "on the card"]); continue }
+                        if try SetsFileOps.writeSidecar(data, rel: at.rel, root: at.url, base: base).backedUp { bak += 1 }
+                        wrote.append(at.url.appendingPathComponent(at.rel).standardizedFileURL.path)
                     } else {
                         if try SetsFileOps.writeSidecar(data, rel: rel, root: root, base: base).backedUp { bak += 1 }
                         wrote.append(root.appendingPathComponent(rel).standardizedFileURL.path)

@@ -1,0 +1,76 @@
+// Open's sources add up (the Mac app): the first tile's folder opens the shoot and Open stays up; the next folder
+// joins that shoot (its photos under "<shoot>/+<name>/…", read by the Mac from their own folder); what was kept
+// stays kept; Pick is asked for with its button. Two folders holding the same file names stay apart.
+//   node Tests/web/sources.mjs            (SOURCES_SHOTS=<dir> also saves a screenshot)
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { pw, Bridge, open, deadline, list, makeJpegs, makeShoot } from './lib.mjs';
+deadline('sources', +process.env.LUMINA_WEB_LIMIT || 180);
+let failed = 0;
+const ok = (c, name, extra) => { console.log(`${c ? 'ok  ' : 'FAIL'} ${name}${c || extra === undefined ? '' : ' · ' + JSON.stringify(extra)}`); if (!c) failed++; };
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lumina-sources-')), A = path.join(tmp, 'T7', 'tripA'), B = path.join(tmp, 'T7', 'tripB');
+const now = Math.floor(Date.now() / 1000);
+// SetsBridge's `openFolder { at, add }` and SetsIngest's mounts: an added folder is listed under the open shoot's name.
+class Sources extends Bridge {
+  constructor() { super(); this.mounts = {}; this.adds = []; this.panels = 0; }
+  async handle(msg) {
+    switch (msg.op) {
+      case 'filesPlaces': return { drives: [{ name: 'T7', path: path.join(tmp, 'T7'), card: false, ejectable: true, readOnly: false, granted: true }], places: [], saveTo: null, ask: false, home: '/Users/me' };
+      case 'filesRawSurvey': return { folders: [{ path: A, rel: 'tripA', n: 12, last: now - 3600 }, { path: B, rel: 'tripB', n: 12, last: now - 90000 }], more: 0, done: true, volume: 'T' };
+      case 'openFolder':
+        if (!msg.at) { this.panels++; return null; }
+        if (msg.add && this.current) {
+          const L = list(msg.at), root = path.basename(this.current), name = '+' + path.basename(msg.at), cut = L.name.length + 1, under = r => root + '/' + name + '/' + r.slice(cut);
+          this.mounts[root + '/' + name] = msg.at; this.adds.push(msg.at); this.calls.push('openFolder'); (this.last = this.last || {}).openFolder = msg;
+          return Object.assign({}, L, { name: root, files: L.files.map(f => ({ rel: under(f.rel), size: f.size })), xmp: L.xmp.map(x => ({ rel: under(x.rel), text: x.text })), others: L.others.map(under), add: true, source: path.basename(msg.at), mount: name });
+        }
+        this.pending = msg.at; return super.handle(msg);
+      default: return super.handle(msg);
+    }
+  }
+  resolve(rel) {
+    const g = rel.split('/'), m = g.length > 2 && this.mounts[g[0] + '/' + g[1]];
+    if (m) { const p = path.resolve(m, g.slice(2).join('/')); return p.startsWith(m + path.sep) ? p : null; }
+    return super.resolve(rel);
+  }
+}
+const browser = await pw.chromium.launch();
+try {
+  const jpegs = await makeJpegs(browser, 12);
+  makeShoot(A, jpegs); makeShoot(B, jpegs);
+  const bridge = new Sources();
+  const { ctx, page, errors } = await open(browser, bridge, { size: [1280, 860], scale: 2 });
+  const L = f => page.evaluate(f), text = sel => page.$$eval(sel, a => a.map(e => e.innerText.replace(/\s+/g, ' ').trim()));
+  const read = n => page.waitForFunction(n => { const l = __lumina.logic(); return l.real && l.real.length === n && !l.state.realLoad && !l._reading; }, n, { timeout: 60000 });
+  await L(() => { const l = __lumina.logic(); if (l.tourEnd) l.tourEnd(); });
+  await page.waitForFunction(() => { const t = document.querySelector('[data-lumina="tether"]'); return t && /tripA/.test(t.innerText); }, null, { timeout: 20000 });
+  await page.click('[data-lumina="tether"]'); await read(12); await page.waitForTimeout(300);
+  ok(await L(() => __lumina.logic().state.view) === 'import', 'the first source opens the shoot and Open stays up');
+  ok(/^12 photos in this shoot$/.test((await text('[data-lumina="open-shoot-line"]'))[0] || ''), 'Open says what the shoot holds', await text('[data-lumina="open-shoot-line"]'));
+  ok(/in this shoot/.test((await text('[data-lumina="tether"]'))[0] || ''), 'the drive\'s tile says it is in the shoot', await text('[data-lumina="tether"]'));
+  // Keep one photo in Pick, then come back to Open for the next source.
+  await page.click('[data-lumina="open-shoot-pick"]'); await page.waitForTimeout(400);
+  ok(await L(() => __lumina.logic().state.view) === 'cull', 'Pick is asked for with its button');
+  await page.keyboard.press('Enter'); await page.waitForTimeout(400);
+  const kept1 = await L(() => { const l = __lumina.logic(); return l.kept().map(id => l.data.byId[id].path).sort(); });
+  ok(kept1.length === 1 && /^tripA\/DSC0/.test(kept1[0]), 'a photo of the first source is kept', kept1);
+  await L(() => __lumina.logic().setView('import')); await page.waitForTimeout(400);
+  await page.click('[data-lumina="tether-more"]'); await page.waitForSelector('[data-lumina="tether-folder"]');
+  await page.click('[data-lumina="tether-folder"] >> nth=1'); await read(24); await page.waitForTimeout(500);
+  const st = await L(() => { const l = __lumina.logic(); return { view: l.state.view, paths: l.real.map(p => p.path), kept: l.kept().map(id => l.data.byId[id].path).sort() }; });
+  ok(bridge.adds.length === 1 && bridge.adds[0] === B && bridge.last.openFolder.add === true, 'the second folder is asked for as an addition', bridge.adds);
+  ok(st.view === 'import', 'adding a source leaves Open up', st.view);
+  ok(st.paths.filter(p => /^tripA\/\+tripB\//.test(p)).length === 12 && st.paths.filter(p => !/\/\+/.test(p)).length === 12 && new Set(st.paths).size === 24, 'both folders are in one shoot; the same file names stay apart', st.paths.slice(0, 3));
+  ok(JSON.stringify(st.kept) === JSON.stringify(kept1), 'what was kept before the addition is still kept', st.kept);
+  ok(/^tripA 12 \+ tripB 12 · 24 photos in one shoot$/.test((await text('[data-lumina="open-shoot-line"]'))[0] || ''), 'Open counts each source', await text('[data-lumina="open-shoot-line"]'));
+  const pv = await L(async () => { const l = __lumina.logic(), p = l.real.find(q => /\/\+tripB\//.test(q.path)); return { src: !!(p && p.src), unread: !!(p && p.unread) }; });
+  ok(pv.src && !pv.unread, 'an added photo was read from its own folder (it has its picture)', pv);
+  await page.click('[data-lumina="tether-folder"] >> nth=1'); await page.waitForTimeout(1500); await read(24);
+  ok(await L(() => __lumina.logic().real.length) === 24 && bridge.adds.length === 2, 'the same folder added again adds nothing twice');
+  if (process.env.SOURCES_SHOTS) { await page.waitForTimeout(500); await page.screenshot({ path: path.join(process.env.SOURCES_SHOTS, 'sources-open.png') }); }
+  ok(!bridge.panels, 'no click here asked for the folder panel', bridge.panels);
+  ok(!errors.length, 'no page errors', errors);
+  await ctx.close();
+} finally { await browser.close(); fs.rmSync(tmp, { recursive: true, force: true }); }
+console.log(failed ? `FAIL ${failed}` : 'all ok'); process.exit(failed ? 1 : 0);
