@@ -246,7 +246,10 @@ def contract():
     p.close()
 
 
-V8_KEEP = "const wait = ms => new Promise(r => setTimeout(r, ms)), S = () => window.luminaState(); const tap = async (key, code) => { window.dispatchEvent(new KeyboardEvent('keydown', { key, code, bubbles: true })); await wait(60); window.dispatchEvent(new KeyboardEvent('keyup', { key, code, bubbles: true })); await wait(40); }; document.querySelector('[data-lumina=tile]').click(); await wait(120); const id = S().cur; if (S().marks[id] !== 'keep') await tap('p', 'KeyP'); else await tap('ArrowRight', 'ArrowRight'); await tap('ArrowLeft', 'ArrowLeft'); const back = S().cur; await tap('p', 'KeyP'); return back === id && S().marks[id] === 'keep' && S().cur !== id;"
+# P on a photo that is already kept keeps it and moves on (v8). Going back is a click on the tile, not ←:
+# P goes on in the direction of the last move, so ← after it lands wherever that move went, which
+# depends on what the selftest left. Every step waits for the state it needs rather than a fixed time.
+V8_KEEP = r"""const wait = ms => new Promise(r => setTimeout(r, ms)), S = () => window.luminaState(); const until = async (f, ms = 3000) => { const t0 = Date.now(); while (!f()) { if (Date.now() - t0 > ms) return false; await wait(20); } return true; }; const tap = async (key, code) => { window.dispatchEvent(new KeyboardEvent('keydown', { key, code, bubbles: true })); await wait(60); window.dispatchEvent(new KeyboardEvent('keyup', { key, code, bubbles: true })); await wait(40); }; const pre = { view: S().view, cur: S().cur }; const tile = document.querySelector('[data-lumina=tile]'), id = tile && tile.dataset.id; const go = async () => { const el = document.querySelector('[data-lumina=tile][data-id="' + id + '"]'); if (!el) return false; el.click(); return until(() => S().cur === id); }; if (!id || !(await go())) return { pre, ok: false, why: 'no tile to click', id }; if (S().marks[id] !== 'keep') { await tap('p', 'KeyP'); if (!(await until(() => S().marks[id] === 'keep'))) return { pre, ok: false, why: 'P did not keep', id }; await wait(450); if (!(await go())) return { pre, ok: false, why: 'could not go back', id }; } await tap('p', 'KeyP'); const moved = await until(() => S().cur !== id); return { pre, id, moved, markAfter: S().marks[id], curAfter: S().cur, ok: moved && S().marks[id] === 'keep' };"""
 
 
 def selftest():
@@ -261,7 +264,8 @@ def selftest():
     bad = [r['n'] for r in rows if not r['ok'] and not r['n'].startswith('perf')]
     beh = [r for r in rows if not r['n'].startswith('perf')]
     ok(len(rows) >= 25 and not bad, 'selftest: %d / %d behaviour checks pass in WebKit' % (len(beh) - len(bad), len(beh)), bad)
-    ok(p.js(V8_KEEP) is True, 'selftest: v8: P on a kept photo keeps it and moves on')
+    v8 = p.js(V8_KEEP) or {}
+    ok(v8.get('ok') is True, 'selftest: v8: P on a kept photo keeps it and moves on', v8)
     p.close()
 
 
