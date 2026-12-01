@@ -13,7 +13,7 @@
 # What a build changed decides what happens to the running app:
 #   only the page files or plumbing.js (Lumina/Sets/Web)  the page reloads in place (SetsHotReload, LUMINA_HOT=1)
 #   anything else (Swift, rules-v1.json, the project)     the app is relaunched
-# Either way the most recent shoot is opened again.
+# A page reload returns to the shoot that was open; a relaunch starts on Open.
 #
 # The dev app has its own bundle id (com.lumina.app.dev), so its sandbox container, sessions and
 # folder grants are its own: it never reads or writes the real app's sessions. It is a Debug build:
