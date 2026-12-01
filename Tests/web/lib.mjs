@@ -202,6 +202,9 @@ export class Bridge {
         // The Edit step's JPEGs (label 'jpeg'): what SetsBridge.writeInto answers after SetsExportJob ran the look items.
         if (msg.label !== 'jpeg') return null;
         this.jpegItems = msg.files;
+        // SetsBridge tells the page each file as SetsExportJob finishes it (__lumina.exportProgress(done, total, label)).
+        // Off unless a test sets exportStep(i, n): awaited before item i is reported, so a test can stop the job part-way.
+        if (this.exportStep) for (let i = 0; i < msg.files.length; i++) { await this.exportStep(i, msg.files.length); await this.page.evaluate(([d, t]) => __lumina.exportProgress(d, t, 'jpeg'), [i + 1, msg.files.length]); }
         return { n: msg.files.length, bak: 0, folder: '/tmp/export', decoder: 'RAW 8', decoders: msg.files.map(() => 'raw 8'), fallbacks: [], renderMs: msg.files.map(() => 120) };
       }
       case 'saveSession': { this.sessions[msg.id] = msg.json; const s = this.index.find(x => x.id === msg.id); if (s) Object.assign(s, msg.summary || {}); this.saves = (this.saves || 0) + 1; return true; }
