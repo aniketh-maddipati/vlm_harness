@@ -62,6 +62,45 @@ nonisolated enum PickFiles {
         roots.map { ["name": FileManager.default.displayName(atPath: $0.path), "path": $0.path, "dirs": true] }
     }
 
+    // MARK: Survey
+
+    /// A tether's survey (`rawSurvey`): where the RAWs are on a drive or in a folder, folder by folder, newest first.
+    /// For each folder that holds ARW or DNG files directly: how many and the date of the newest. Breadth first under
+    /// `root`, names and dates only, nothing opened; hidden folders, packages and links are not entered. It stops at
+    /// `budget` seconds or `maxFolders` (`done` false), and answers at most `limit` folders (`more`: how many it left out).
+    struct Surveyed: Equatable, Sendable {
+        var path: String; var rel: String; var n: Int; var last: Double
+        var json: [String: Any] { ["path": path, "rel": rel, "n": n, "last": last] }
+    }
+    static let rawExtensions: Set<String> = ["arw", "dng"]
+    static func survey(_ root: URL, limit: Int = 12, budget: TimeInterval = 6, maxDepth: Int = 8, maxFolders: Int = 20_000,
+                       cancelled: () -> Bool = { false }) -> (folders: [Surveyed], more: Int, done: Bool) {
+        let keys: [URLResourceKey] = [.isDirectoryKey, .isPackageKey, .isSymbolicLinkKey, .contentModificationDateKey]
+        let base = root.standardizedFileURL, end = Date().addingTimeInterval(budget)
+        var queue: [(URL, Int)] = [(base, 0)], head = 0, found: [Surveyed] = []
+        while head < queue.count, head < maxFolders, Date() < end, !cancelled() {
+            let (dir, depth) = queue[head]; head += 1
+            guard let names = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles]) else { continue }
+            var n = 0, last = 0.0
+            for u in names {
+                let v = try? u.resourceValues(forKeys: Set(keys))
+                if v?.isSymbolicLink == true { continue }
+                if v?.isDirectory == true {
+                    if v?.isPackage != true, !SkimPlaces.packageExtensions.contains(u.pathExtension.lowercased()), depth + 1 <= maxDepth { queue.append((u.standardizedFileURL, depth + 1)) }
+                } else if rawExtensions.contains(u.pathExtension.lowercased()) {
+                    n += 1; last = max(last, v?.contentModificationDate?.timeIntervalSince1970 ?? 0)
+                }
+            }
+            if n > 0 {
+                let rel = dir.path == base.path ? "" : String(dir.path.dropFirst(base.path.count)).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+                found.append(Surveyed(path: dir.path, rel: rel, n: n, last: last))
+            }
+        }
+        found.sort { $0.last != $1.last ? $0.last > $1.last : $0.rel.localizedStandardCompare($1.rel) == .orderedAscending }
+        let top = Array(found.prefix(max(0, limit)))
+        return (top, found.count - top.count, head >= queue.count)
+    }
+
     // MARK: Search
 
     /// The file view's search (`dirSearch`): folders whose name holds the query (any case, accents ignored), under the

@@ -324,6 +324,11 @@
     reveal: (paths) => native('filesReveal', { paths: (paths || []).map(String) }),
     savedCheck: (list) => native('filesSavedCheck', { list: (list || []).map(e => ({ id: String(e && e.id), at: Number(e && e.at) || 0, paths: ((e && e.paths) || []).map(String) })) }),
     savedText: (path) => native('filesSavedText', { path: String(path || '') }),
+    // Open's tethers: where the RAWs are on a drive Lumina may look in (folders, counts, newest dates), and one of
+    // those folders opened in Pick.
+    rawSurvey: (path) => native('filesRawSurvey', { path: String(path || '') }),
+    // true: the open started; 'busy': a folder is still being read; false: no page yet.
+    openAt: (path) => { const l = window.__lumina && window.__lumina.logic(); if (!l || !path) return Promise.resolve(false); if (reading) return Promise.resolve('busy'); l.openFolder(true, String(path)); return Promise.resolve(true); },
     dirSearch: (q, o) => native('filesDirSearch', { q: String(q || ''), opts: { roots: ((o && o.roots) || []).map(String), after: o && o.after != null ? String(o.after) : null, limit: Number(o && o.limit) || 50 } }),
     copyInto: (items) => native('filesCopyInto', { items: (items || []).map(m => ({ from: String(m && m.from), to: String(m && m.to) })) }),
     dirRename: (path, name) => native('filesDirRename', { path: String(path || ''), name: String(name || '') }),
@@ -354,7 +359,7 @@
     // and the browser's own storage in the prototype. Measure it the prototype's way so the twins compare.
     // Handoff's file view does the same: the sample shoot's drives come from the page's own stand-in
     // (hoHost), and the view is built as the prototype builds it.
-    if (cfg.parity) for (const k of ['cacheParts', 'cacheView', 'hoHost', 'handoffView']) {
+    if (cfg.parity) for (const k of ['cacheParts', 'cacheView', 'hoHost', 'handoffView', 'teHost']) {
       if (typeof logic[k] !== 'function') continue;
       const f = logic[k].bind(logic), C = logic.constructor;
       logic[k] = () => { const app = C.app; C.app = () => false; try { return f(); } finally { C.app = app; } };
@@ -407,7 +412,7 @@
     // Opening a folder reads it natively. The steps and wording are the page's own onDir; only
     // where the bytes come from differs.
     const openFolder0 = logic.openFolder.bind(logic);
-    logic.openFolder = async force => {
+    logic.openFolder = async (force, at) => {
       if (!force && window.lumina.willPromptAccess) {
         let skip = false; try { skip = localStorage.getItem('lumina-v4-pre-ok') === '1'; } catch (_) {}
         if (!skip) return openFolder0(false);                // the page's own sheet; it calls back with force
@@ -419,8 +424,10 @@
       saveNow();
       // The Mac shows "Opening <name>…" (window.luminaOpening) once the folder is picked and clears it
       // here, whatever the listing's outcome.
-      const L = await native('openFolder', {});
+      // `at`: a tether's folder (Open), opened without the panel; the Mac refuses one it may not look in.
+      const L = await native('openFolder', at ? { at: String(at) } : {});
       if (typeof window.luminaOpening === 'function') window.luminaOpening(null);
+      if (L && L.refused) { logic.say('that folder could not be opened'); return; }
       if (!L) return;                                        // cancelled (or Esc while it was listed)
       if (L.denied != null) { window.luminaAccess(true, L.denied); return; }
       window.luminaAccess(false);

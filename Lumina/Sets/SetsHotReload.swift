@@ -8,7 +8,7 @@ import WebKit
 ///
 /// A build that changed only the page files or plumbing.js copies them into the running app's
 /// bundle. This sees them change, swaps the plumbing user script, reloads the page, and opens the
-/// most recent shoot again when the page says it is ready (on launch too, so a relaunch after a
+/// shoot that was open again when the page says it is ready (a launch stays on Open, so a relaunch after a
 /// Swift change lands in the same shoot). A build that changed Swift relaunches the app: dev.sh.
 ///
 /// The files are compared by content, not by date: Scripts/dev-skim.sh copies a page edit straight

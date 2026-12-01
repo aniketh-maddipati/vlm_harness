@@ -80,6 +80,8 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     /// again then, the same card would be another shoot and the decisions made while it was out
     /// would be filed under that one. `bookmark` is made then too, while the grant is fresh; nil
     /// for a reopen (the index keeps the one it came through).
+    /// The shoot open in this run, nil before any folder was opened (the hot build's reload returns to it).
+    var openShootID: String? { lastOpenedKey?.id }
     private var lastOpenedKey: (id: String, volume: String?, place: String, bookmark: Data?)?
     /// Security-scoped access: the only caller of start / stop (T9).
     let access: SetsAccess
@@ -520,6 +522,18 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             return (await cullCard(), nil)
         case "openFolder":
             // Native ingest: pick (or take the pending folder), then list it before reading anything.
+            // A tether's folder (`at`, Open): named in this same call after the user's click on it, taken only when it is
+            // a folder Lumina may already look in. A folder it may not is refused; it never falls through to the panel.
+            if let at = body["at"] as? String {
+                var isDir: ObjCBool = false
+                guard pickGranted(at), FileManager.default.fileExists(atPath: at, isDirectory: &isDir), isDir.boolValue else {
+                    onEvent?("open at refused")
+                    return (["refused": true], nil)
+                }
+                pendingSource = URL(fileURLWithPath: at, isDirectory: true)
+                pendingShoot = nil
+                pendingOnly = nil
+            }
             guard let url = await openPanel(allowsDirectories: true)?.first else { return (NSNull(), nil) }
             // "Opening <name>…" (CHANGES-v0.04 A1): the page shows it after 400 ms while the folder is
             // listed, and plumbing clears it when this call answers. Esc there sends openCancel (below).
@@ -1181,6 +1195,7 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
         case "filesSavedCheck": fallthrough
         case "filesSavedText": fallthrough
         case "filesDirSearch": fallthrough
+        case "filesRawSurvey": fallthrough
         case "filesCopyInto": fallthrough
         case "filesDirRename": fallthrough
         case "filesTrash": fallthrough
@@ -1353,6 +1368,9 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     private var pickSearch: (key: String, search: PickFiles.Search)?
     private var pickFindGen = 0
     private let pickFindCancel = SkimFindGeneration()
+    /// A tether's survey (`filesRawSurvey`): the newest stops the one before it.
+    private var pickSurveyGen = 0
+    private let pickSurveyCancel = SkimFindGeneration()
     /// Handoff's Save to folder, resolved once per bookmark.
     private var pickSaveToResolved: (bookmark: Data, url: URL)?
     /// The files Handoff moved to the Trash in this run, by where they went: the only ones Put Back takes.
@@ -1848,6 +1866,16 @@ extension SetsBridge {
             let r = await Task.detached(priority: .userInitiated) { search.next(limit: limit, budget: 6, cancelled: { box.current != gen }) }.value
             let next: Any = r.done ? NSNull() : key
             return ["hits": r.hits, "next": next, "where": r.at]
+        case "filesRawSurvey":
+            // A tether's survey (Open): the folders that hold RAWs on a drive or in a folder Lumina may look in, newest
+            // first, with a count and the newest date each. Names and dates only; a new survey stops the older one.
+            guard let path = body["path"] as? String, pickGranted(path) else { return NSNull() }
+            let dir = URL(fileURLWithPath: path, isDirectory: true)
+            pickSurveyGen += 1
+            let gen = pickSurveyGen, box = pickSurveyCancel
+            box.set(gen)
+            let r = await Task.detached(priority: .userInitiated) { PickFiles.survey(dir, cancelled: { box.current != gen }) }.value
+            return ["folders": r.folders.map(\.json), "more": r.more, "done": r.done, "volume": SetsFileOps.volumeID(dir) ?? ""]
         case "filesCopyInto":
             // Copies (never moves): each photo's RAW with its sidecar into a folder Lumina may look in, each read back and
             // compared; never over a file, never onto a card. What was made is noted, so Undo can send only that to the Trash.

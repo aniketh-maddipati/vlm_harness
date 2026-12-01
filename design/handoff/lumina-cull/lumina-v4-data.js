@@ -8,7 +8,9 @@ Unit = a photo, or a closed stack (burst/bracket). Two states: kept or not. Noth
 MOVE
 ←→            next / previous photo · on a stack: through its frames, then on · hold repeats
 ⇧←→           same, and stops at the ends of a stack
-↑↓            row above / below, same column · on a stack: ↓ opens, ↑ closes
+↓             row done: it folds to one line and the next row comes to the cursor's place, on its first undecided photo
+↑             back: the row above, opened again if it is folded · in an open stack: closes it
+⇧↑↓           row above / below, same column · nothing folds
 ⌥←→           skip a whole stack or run of singles
 ⌘←→           previous / next row
 ⌥↑↓           previous / next group in a row not yet seen
@@ -149,7 +151,7 @@ function facts(data,failed){ const P=data.order.map(id=>data.byId[id]); if(!P.le
   out.push(['dates',t[0]+' → '+t[t.length-1]]);
   out.push(['per row','min '+rows[0]+' · median '+rows[Math.floor(rows.length/2)]+' · max '+rows[rows.length-1]]);
   out.push(['largest stack',String(big)]);
-  const ns=P.filter(p=>p.seq==null).length, np=P.filter(p=>p.nopv).length, nf=(failed||[]).length; if(np) out.push(['no preview',String(np)]); if(nf) out.push(['unreadable',String(nf)]); (failed||[]).slice(0,12).forEach(f=>out.push(['',f.name+' · '+f.reason]));
+  const ns=P.filter(p=>p.seq==null).length, np=P.filter(p=>p.nopv).length, nf=(failed||[]).length; if(np) out.push(['no preview',String(np)]); if(nf) out.push(['unreadable',String(nf)]); (failed||[]).slice(0,12).forEach(f=>out.push(['',f.name+' · '+f.reason])); if(nf>12) out.push(['','and '+(nf-12)+' more']);
   return out; }
 
 // Sample shoot images ship with the app (no network).

@@ -80,6 +80,8 @@ node Tests/web/plumbing-harness.mjs          # contract, native read, sessions, 
 node Tests/web/grid-zoom.mjs                 # Cull grid zoom: finer steps up to one photo per row, a pinch past it opens the photo, 0 / Reset zoom
 node Tests/web/canvas-ops.mjs               # Stills: window.luminaCanvas (the ask line's view / group ops on Pick's own rows): inert at home, slides, esc steps back, ⇧esc home, home is the page as it was
 node Tests/web/stills-reversible.mjs        # Stills: every move has an inverse (= / −, Space / Esc, stack open / fold, ⇧P / ⌘Z) and Esc backs out of Open and Edit
+node Tests/web/ingest-sources.mjs            # Lumina Ingest (Debug): cards and usual folders under Drop, the C key, other kinds of file still copied, a lost library said; a stand-in for IngestHost
+node Tests/web/ingest-shoots.mjs             # Lumina Ingest (Debug): shoots proposed from gaps, split here / merge with next and undo, a shoot named, the folder pattern, the folders listed before the copy and copied as listed
 python3 Scripts/trust_check.py               # docs/release/TRUST.md's inventory against the code (CI: design handoff)
 node Tests/web/parity.mjs                    # screens-* in prototype vs app parity mode, every snapshot diffed
 node Tests/web/stills-preview.mjs             # the Stills web preview (Scripts/build-stills-preview.sh → lumina-still.pages.dev) built and opened: draws, Edit mounts, no other host, its content policy refuses nothing; main deploys it (.github/workflows/previews.yml)
@@ -156,7 +158,7 @@ Trying a change or a branch: `bash Scripts/dev.sh [--watch] [branch | path]` kee
 (bundle id `com.lumina.app.dev`: its own container, sessions and folder grants) built incrementally in
 `~/Library/Caches/com.lumina.dev` (Debug, 1 to 4 s). A build that changed only `Lumina/Sets/Web` reloads the page
 in the running app (`SetsHotReload`, `LUMINA_HOT=1`, compiled into Debug builds only); anything else relaunches
-it; either way the most recent shoot opens again. A branch is built from its worktree when it has one, uncommitted
+it; a page reload returns to the open shoot, a relaunch starts on Open. A branch is built from its worktree when it has one, uncommitted
 work included; one `dev.sh` at a time (a second is refused, exit 75). It is not what ships: Edit latency, the
 sandbox and the release settings are judged on the Release app or the probe.
 
