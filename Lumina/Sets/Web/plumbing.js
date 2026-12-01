@@ -471,7 +471,7 @@
       // With no `at` (the Folder tile, ⌘O) and a shoot open, the folder picked in the panel joins it too; the Mac
       // answers a plain listing instead when it opened the folder itself (a recent, the card, a relaunch).
       const add = !!((at ? opt && opt.add : !cfg.parity) && lastL && logic.real && logic.real.length);
-      const L = await native('openFolder', at ? (add ? { at: String(at), add: true } : { at: String(at) }) : (add ? { add: true } : {}));
+      const L = await native('openFolder', at ? (add ? { at: String(at), add: true } : { at: String(at) }) : Object.assign(add ? { add: true } : {}, opt && opt.drop ? { drop: true } : {}));
       if (typeof window.luminaOpening === 'function') window.luminaOpening(null);
       if (L && L.refused) { logic.say(L.why || 'that folder could not be opened'); return; }
       if (L && L.add) { if (!(L.files || []).length) logic.say('no ARW or DNG in ' + (L.source || 'that folder')); else await joinSource(L); return; }
@@ -482,7 +482,7 @@
       if (L.tooBig) { notice(L.tooBig.why === 'tooDeep' ? 'tooDeep' : 'tooBig', { folder: L.tooBig.name }); return; }
       window.luminaCardGone(false);
       window.lumina.readingCard = !!L.onCard;
-      lastL = L; cardIn = !!L.onCard; stayOpen = !!(at && opt && opt.stay);
+      lastL = L; cardIn = !!L.onCard; stayOpen = !!(opt && opt.stay && (at || opt.drop));
       try { await ingest(L); await afterRead(); } finally { stayOpen = false; }
     };
 
@@ -1566,6 +1566,14 @@
       return window.lumina.removeWorkingFiles().then(ok => { if (ok && l) { l.forget(); loadRecents(l); } return ok; });
     },
     recents() { const l = window.__lumina.logic(); if (l) loadRecents(l); },
+    // SetsBridge.dropped: `n` folders were dropped on the window. Each is asked for in turn: it joins the shoot that
+    // is open, or opens one, and the step stays where it is.
+    async dropped(n) {
+      const l = window.__lumina.logic(); if (!l || cfg.parity) return;
+      if (l.state.dropOn) l.setState({ dropOn: false });
+      if (reading) return l.say('Still reading · drop it again in a moment');
+      for (let i = 0; i < Math.min(16, +n || 0); i++) await l.openFolder(true, null, { drop: true, stay: true });
+    },
     // Read-only state surface for the probe's invariant checker: what the page holds and what the
     // Mac is doing. JSON-safe.
     inspect() {

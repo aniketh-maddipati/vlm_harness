@@ -13,7 +13,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lumina-sources-')), A = path.
 const now = Math.floor(Date.now() / 1000);
 // SetsBridge's `openFolder { at, add }` and SetsIngest's mounts: an added folder is listed under the open shoot's name.
 class Sources extends Bridge {
-  constructor() { super(); this.mounts = {}; this.adds = []; this.panels = 0; this.cardAsks = []; this.panelAdds = []; this.pick = null; }
+  constructor() { super(); this.mounts = {}; this.adds = []; this.panels = 0; this.cardAsks = []; this.panelAdds = []; this.pick = null; this.drops = []; this.dropAsks = []; }
   async handle(msg) {
     switch (msg.op) {
       case 'filesPlaces': return { drives: [{ name: 'T7', path: path.join(tmp, 'T7'), card: false, ejectable: true, readOnly: false, granted: true }], places: [], saveTo: null, ask: false, home: '/Users/me' };
@@ -27,6 +27,13 @@ class Sources extends Bridge {
         return Object.assign({}, L, { name: root, files: L.files.map(f => ({ rel: under(f.rel), size: f.size })), xmp: [], others: L.others.map(under), onCard: true, add: true, source: path.basename(C), mount: name });
       }
       case 'openFolder':
+        if (!msg.at && msg.drop) {      // SetsBridge: the next folder dropped on the window, in place of the panel
+          const at = this.drops.shift(); this.dropAsks.push(!!msg.add); if (!at) return null;
+          if (!msg.add || !this.current) { this.pending = at; return super.handle(msg); }
+          const L = list(at), root = path.basename(this.current), name = '+' + path.basename(at), cut = L.name.length + 1, under = r => root + '/' + name + '/' + r.slice(cut);
+          this.mounts[root + '/' + name] = at;
+          return Object.assign({}, L, { name: root, files: L.files.map(f => ({ rel: under(f.rel), size: f.size })), xmp: [], others: L.others.map(under), add: true, source: path.basename(at), mount: name });
+        }
         if (!msg.at) {
           this.panels++; this.panelAdds.push(!!msg.add);
           // The panel (SetsBridge: `add` with no `at`): the folder picked joins the open shoot; Cancel answers null.
@@ -120,6 +127,19 @@ try {
   const adds0 = bridge.adds.length;
   const ns = await L(() => { const l = __lumina.logic(); return { paths: l.real.map(p => p.path), kept: l.kept().length, view: l.state.view }; });
   ok(ns.paths.every(p => /^tripB\/(?!\+)/.test(p)) && bridge.adds.length === adds0 && ns.view === 'import', 'the next source opens alone, as a new shoot', ns);
+  // Folders dropped on the window (the Mac tells the page how many): with a shoot open each joins it; with none
+  // the first opens a shoot and the rest join. Open stays up, and the panel is never asked for.
+  const panels0 = bridge.panels;
+  bridge.drops = [D]; await L(() => __lumina.dropped(1)); await read(24); await page.waitForTimeout(400);
+  let dr = await L(() => { const l = __lumina.logic(); return { view: l.state.view, d: l.real.filter(p => /^tripB\/\+tripD\//.test(p.path)).length }; });
+  ok(bridge.dropAsks.length === 1 && bridge.dropAsks[0] === true && dr.d === 12 && dr.view === 'import', 'a folder dropped with a shoot open joins it; Open stays up', { asks: bridge.dropAsks, dr });
+  await page.click('[data-lumina="open-shoot-new"]'); await page.waitForTimeout(300);
+  if (await L(() => !!(__lumina.logic().real || []).length)) { await page.click('[data-lumina="open-shoot-new"]'); await page.waitForTimeout(300); }
+  await page.waitForFunction(() => !(__lumina.logic().real || []).length, null, { timeout: 5000 });
+  bridge.drops = [A, D]; await L(() => __lumina.dropped(2)); await read(24); await page.waitForTimeout(400);
+  dr = await L(() => { const l = __lumina.logic(); return { view: l.state.view, a: l.real.filter(p => /^tripA\/(?!\+)/.test(p.path)).length, d: l.real.filter(p => /^tripA\/\+tripD\//.test(p.path)).length }; });
+  ok(dr.a === 12 && dr.d === 12 && dr.view === 'import' && JSON.stringify(bridge.dropAsks.slice(1)) === '[false,true]', 'two folders dropped with no shoot open: the first opens it, the second joins, Open stays up', { asks: bridge.dropAsks, dr });
+  ok(bridge.panels === panels0, 'a drop never asks for the folder panel');
   ok(!errors.length, 'no page errors', errors);
   await ctx.close();
 } finally { await browser.close(); fs.rmSync(tmp, { recursive: true, force: true }); }

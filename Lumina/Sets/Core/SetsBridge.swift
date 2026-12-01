@@ -65,6 +65,8 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     private var pendingShoot: String?
     /// The part of `pendingSource` to read (Lumina Ingest's Open in Pick, Debug only); nil: all of it.
     private var pendingOnly: Set<String>?
+    /// Folders dropped on the window (`dropped`), each waiting for the page's `openFolder { drop }`.
+    private var pendingDrops: [URL] = []
     /// The part of the open folder the page reads (from `pendingOnly`): the listing is cut to it, and the shoot has
     /// an id of its own and no recent (`IngestHandoff`). Nil for every folder the user opened in Pick itself.
     private var openOnly: Set<String>?
@@ -347,6 +349,14 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
         webView?.evaluateJavaScript("window.__lumina && __lumina.openFolder()", completionHandler: nil)
     }
 
+    /// Folders dropped on Pick's window (`SetsDropWebView`): the page asks for each in turn (`openFolder { drop }`),
+    /// and each joins the shoot that is open, or opens one. Read in place, as a folder picked in the panel is.
+    func dropped(_ folders: [URL]) {
+        pendingDrops = Array(folders.prefix(16))
+        onEvent?("dropped \(pendingDrops.count) folder(s)")
+        webView?.evaluateJavaScript("window.__lumina && __lumina.dropped(\(pendingDrops.count))", completionHandler: nil)
+    }
+
     /// Lumina Ingest's Open in Pick (`ingestToPick`, Debug only): the folder Pick opens for the page's files, or why
     /// not (`["refused": line]`). The window then goes to Pick and opens it (`onIngestToPick`).
     func ingestToPick(_ paths: [String], whole: Bool, keys: [String] = []) async -> Any {
@@ -562,6 +572,15 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             // `add` with no `at` (Open's Folder tile, ⌘O, with a shoot open): the folder picked in the panel joins that
             // shoot. A folder the Mac itself opens (`open`: a recent, the card, a relaunch) is never added; a file
             // picked, not a folder, opens as before.
+            // `drop`: the next folder dropped on the window, in place of the panel (none waiting answers as a cancel).
+            if body["drop"] as? Bool == true, body["at"] == nil {
+                guard !pendingDrops.isEmpty else { return (NSNull(), nil) }
+                let url = pendingDrops.removeFirst()
+                if body["add"] as? Bool == true, let shoot = lastOpened, ingest.root(named: shoot.lastPathComponent) != nil {
+                    return (await addSource(url, to: shoot), nil)
+                }
+                pendingSource = url; pendingShoot = nil; pendingOnly = nil
+            }
             if body["add"] as? Bool == true, body["at"] == nil, pendingSource == nil, let shoot = lastOpened, ingest.root(named: shoot.lastPathComponent) != nil {
                 guard let picked = await chooser.chooseSource(allowsDirectories: true) else { return (NSNull(), nil) }
                 var dir: ObjCBool = false
@@ -2269,12 +2288,40 @@ enum SetsWebView {
         ucc.add(list)
         #if DEBUG
         // Lumina Ingest: drops are read by the page, which sees names only; the window keeps where they are.
-        let wv: WKWebView = SetsPage.isIngest ? IngestDropWebView(frame: frame, configuration: conf, bridge: bridge) : WKWebView(frame: frame, configuration: conf)
+        let wv: WKWebView = SetsPage.isIngest ? IngestDropWebView(frame: frame, configuration: conf, bridge: bridge) : SetsDropWebView(frame: frame, configuration: conf, bridge: bridge)
         #else
-        let wv = WKWebView(frame: frame, configuration: conf)
+        let wv = SetsDropWebView(frame: frame, configuration: conf, bridge: bridge)
         #endif
         bridge?.webView = wv
         return (wv, scheme)
+    }
+}
+
+/// Pick's web view: folders dropped on the window are opened by the Mac where they are (`SetsBridge.dropped`), so
+/// they join the open shoot as any other source does and their sidecars can be saved next to the RAWs. Anything else
+/// dropped (single files), and every drop on Skim's page, is WebKit's and the page's, unchanged.
+final class SetsDropWebView: WKWebView {
+    private weak var bridge: SetsBridge?
+
+    init(frame: CGRect, configuration: WKWebViewConfiguration, bridge: SetsBridge?) {
+        self.bridge = bridge
+        super.init(frame: frame, configuration: configuration)
+    }
+
+    required init?(coder: NSCoder) { fatalError("not from a nib") }
+
+    /// The drop when it is folders only (at least one); nil otherwise.
+    static func folders(_ urls: [URL]) -> [URL]? {
+        guard !urls.isEmpty, urls.allSatisfy({ (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }) else { return nil }
+        return urls
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        let urls = sender.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        guard SetsPage.current == .pick, let bridge, let folders = Self.folders(urls) else { return super.performDragOperation(sender) }
+        super.draggingExited(sender)        // the page sees the drag leave: its drop ring goes
+        bridge.dropped(folders)
+        return true
     }
 }
 

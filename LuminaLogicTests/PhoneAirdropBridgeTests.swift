@@ -200,6 +200,21 @@ final class PhoneAirdropBridgeTests: XCTestCase {
         let (none, _) = await b.userContentController(WKUserContentController(), didReceive: Message(["op": "openFolder", "add": true]))
         XCTAssertTrue(none is NSNull)
         XCTAssertNotNil(b.ingest.mounted(root: "trip", rel: "+more/DSC1.ARW"), "the shoot and its sources are as they were")
+        // A folder dropped on the window joins too, with no panel; with none waiting the answer is a cancel.
+        let dropFolder = root.appendingPathComponent("dropped", isDirectory: true)
+        try fm.createDirectory(at: dropFolder, withIntermediateDirectories: true)
+        try Data("c".utf8).write(to: dropFolder.appendingPathComponent("DSC9.ARW"))
+        let asks = chooser.sourceAsks
+        b.dropped([dropFolder])
+        let dropped = await call(b, ["op": "openFolder", "add": true, "drop": true])
+        XCTAssertEqual(dropped["add"] as? Bool, true)
+        XCTAssertEqual(files(dropped), ["trip/+dropped/DSC9.ARW"])
+        let (empty, _) = await b.userContentController(WKUserContentController(), didReceive: Message(["op": "openFolder", "add": true, "drop": true]))
+        XCTAssertTrue(empty is NSNull)
+        XCTAssertEqual(chooser.sourceAsks, asks, "a drop never asks for the panel")
+        XCTAssertEqual(SetsDropWebView.folders([dropFolder])?.count, 1)
+        XCTAssertNil(SetsDropWebView.folders([dropFolder, dropFolder.appendingPathComponent("DSC9.ARW")]), "files in the drop: the page reads it, as before")
+        XCTAssertNil(SetsDropWebView.folders([]))
         // A folder the Mac opens itself is not added.
         b.open(more)
         let alone = await call(b, ["op": "openFolder", "add": true])
