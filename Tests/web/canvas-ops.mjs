@@ -4,7 +4,7 @@
 // node Tests/web/canvas-ops.mjs [--shots <dir>]
 import path from 'path';
 import { pw, open, LOGIC, deadline } from './lib.mjs';
-deadline('canvas-ops', 180);
+deadline('canvas-ops', 240);
 const si = process.argv.indexOf('--shots'), shots = si > 0 ? path.resolve(process.argv[si + 1]) : null;
 const fails = [];
 const ok = (c, m, extra) => { console.log((c ? 'ok   ' : 'FAIL ') + m + (extra !== undefined && !c ? '  ' + JSON.stringify(extra).slice(0, 400) : '')); if (!c) fails.push(m); };
@@ -97,6 +97,53 @@ const cells = await L(() => { const d = [...document.querySelectorAll('[data-row
 ok(fm.grids === fm.tiles && cells && cells.n >= 16 && cells.right === 0, 'every tile shows where its picture is sharp: the left half here, nothing on the flat half', [fm.grids, fm.tiles, cells]);
 ok((await L(() => window.luminaCanvas.arrange({ groupBy: 'similar', mark: null }))) === true, 'mark: null'); await wait(400);
 ok((await L(() => document.querySelectorAll('[data-row] [data-lumina="tile-chips"]').length)) === 0 && (await L(() => window.luminaCanvas.current().mark)) === null, 'mark: null clears the words and the grid');
+// what the Mac measures in each photo (lumina.signals): the words and the rank are judged on the subject
+await L(() => window.luminaCanvas.reset()); await wait(300);
+await L(() => window.luminaCanvas.arrange({ groupBy: 'similar' })); await wait(2400);
+const sg = await L(() => { const l = __l(), La = l.layout(), al = La.rows.find(r => r.r.m.cvKind === 'alike' && r.cells.length > 1), own = La.cells.map(c => c.id).filter(id => !al.r.ids.includes(id));
+  const fr = (sharp, x) => ({ sharp, exposure: 0, high: 0, hot: 0, low: 0, headroom: 0.2, streak: 0.1, angle: 0, detail: 0.05, area: 1, ...x }), th = (id, kind, sharp, x) => ({ ...fr(sharp, { area: 0.2, lead: 0.5, cut: 0, edges: [] }), id, kind, box: [0.3, 0.3, 0.4, 0.4], ...x }), sig = (frame, things) => ({ v: 1, size: [1536, 1024], frame, grid: { columns: 1, rows: 1, sharp: [frame.sharp ?? null] }, things: things || [] });
+  const ids = { best: al.cells[0].id, softFace: al.cells[1].id, land: own[0], tiny: own[1], none: own[2], flat: own[3], missed: own[4], eyes: own[5] };
+  const T = { [ids.best]: sig(fr(0.6), [th('person-1', 'person', 0.75), th('face-1', 'face', 0.8, { area: 0.03, of: 'person-1', eyes: 0.3 })]),
+    // a sharp wall behind a soft face, the person cut by the frame's edge, 1.5 stops under the other photo in its row
+    [ids.softFace]: sig(fr(0.9), [th('person-1', 'person', 0.7, { cut: 0.3, edges: ['bottom', 'left'] }), th('face-1', 'face', 0.3, { area: 0.03, of: 'person-1', eyes: 0.3, exposure: -1.5 })]),
+    // a landscape: nothing but sky and ground; the sky is blown, the frame is not
+    [ids.land]: sig(fr(0.7, { high: 0.05 }), [th('sky', 'sky', 0.1, { high: 0.9, area: 0.4 }), th('background', 'background', 0.7, { area: 0.6 })]),
+    // a soft thing too small to be the subject
+    [ids.tiny]: sig(fr(0.8), [th('object-1', 'object', 0.2, { area: 0.005 })]),
+    [ids.none]: null,
+    // nothing with an edge to read
+    [ids.flat]: sig(fr(undefined)),
+    // the subject is sharp enough, the background much sharper
+    [ids.missed]: sig(fr(0.9), [th('subject', 'subject', 0.55, { lead: -1.2 })]),
+    [ids.eyes]: sig(fr(0.6), [th('person-1', 'person', 0.8, { high: 0.4 }), th('face-1', 'face', 0.8, { area: 0.03, of: 'person-1', eyes: 0.1, high: 0.4 })]) };
+  const st = window.__sig = { n: 0, live: 0, max: 0, asked: {} }, key = f => (f.fileObj && f.fileObj.webkitRelativePath) || f.path || f.file || f.id, by = {}; l.data.order.forEach(id => { by[key(l.data.byId[id])] = id; });
+  window.lumina.signals = p => new Promise(res => { const id = by[p]; st.n++; st.live++; st.max = Math.max(st.max, st.live); st.asked[id] = (st.asked[id] || 0) + 1; setTimeout(() => { st.live--; res(id in T ? T[id] : sig(fr(0.6))); }, 25); });
+  return { ids, n: l.data.order.length, page: Object.fromEntries(Object.values(ids).map(id => [id, l.data.byId[id].sharp])) }; });
+const jud = () => L(() => { const l = __l(), La = l.layout(), out = { words: {}, j: {}, rows: [] }; La.rows.forEach(rw => { if (rw.hide) return; out.rows.push(rw.cells.map(c => { const j = window.luminaCanvas.judged(c.id); return j === undefined ? 'u' : j && j.s != null ? j.s : null; })); rw.cells.forEach(c => { out.words[c.id] = l.cvWords(l.data.byId[c.id], rw.r).map(w => w.t).join(' · '); out.j[c.id] = window.luminaCanvas.judged(c.id); }); }); return out; });
+const ord0 = await L(() => __l().layout().cells.map(c => c.id).join());
+ok((await L(() => window.luminaCanvas.arrange({ groupBy: 'similar', orderBy: 'sharp', mark: 'focus' }))) === true, 'rank by sharpness with the focus mark, the Mac measuring'); await wait(160);
+const part = await jud(), ordP = await L(() => __l().layout().cells.map(c => c.id).join());
+ok(Object.values(part.j).some(j => j === undefined) && (await L(() => window.__sig.max)) === 1, 'partly measured: one photo at a time', await L(() => window.__sig));
+const pageWord = id => (sg.page[id] == null ? '' : sg.page[id] / 100 >= 0.55 ? 'sharp' : 'soft');
+{ const un = Object.keys(part.j).find(id => part.j[id] === undefined && sg.page[id] !== undefined) || Object.keys(part.j).find(id => part.j[id] === undefined);
+  ok(part.words[un] === 'sharp' || part.words[un] === 'soft' || part.words[un] === '', 'a photo not measured yet keeps the page\'s own sharp / soft', [un, part.words[un]]); }
+await wait(sg.n * 40 + 1200); await shot('real-11-reasons');
+const full = await jud(), sgs = await L(() => window.__sig);
+ok(sgs.n > 0 && sgs.n <= sg.n && sgs.max === 1 && Object.values(sgs.asked).every(n => n === 1) && Object.values(full.j).every(j => j !== undefined), 'every photo in scope measured once, never two at a time', { n: sgs.n, of: sg.n, max: sgs.max });
+ok(full.words[sg.ids.best] === 'sharpest', 'in a row of alike photos the best one says sharpest', full.words[sg.ids.best]);
+ok(full.words[sg.ids.softFace] === 'face soft · cut off · darker' && full.j[sg.ids.softFace].s === 0.3, 'a soft face in front of a sharp wall is judged on the face; cut off and darker against its row', [full.words[sg.ids.softFace], full.j[sg.ids.softFace]]);
+ok(/^sharp(est)?$/.test(full.words[sg.ids.land]) && full.j[sg.ids.land].what === '' && full.j[sg.ids.land].s === 0.7, 'a landscape with no subject is judged on the frame; a blown sky alone says nothing', [full.words[sg.ids.land], full.j[sg.ids.land]]);
+ok(/^sharp(est)?$/.test(full.words[sg.ids.tiny]) && full.j[sg.ids.tiny].s === 0.8, 'a thing under 2 % of the frame is not the subject', [full.words[sg.ids.tiny], full.j[sg.ids.tiny]]);
+ok(full.j[sg.ids.none] === null && full.words[sg.ids.none] === pageWord(sg.ids.none), 'a photo the Mac can\'t measure keeps the page\'s word', [full.words[sg.ids.none], sg.page[sg.ids.none]]);
+ok(full.j[sg.ids.flat] && full.j[sg.ids.flat].s === null && full.words[sg.ids.flat] === pageWord(sg.ids.flat), 'a photo with no edge to read keeps the page\'s word', [full.words[sg.ids.flat], full.j[sg.ids.flat]]);
+ok(full.words[sg.ids.missed] === 'focus missed', 'a subject the rest of the photo out-sharpens says focus missed', full.words[sg.ids.missed]);
+ok(/^sharp(est)? · eyes shut · blown$/.test(full.words[sg.ids.eyes]), 'eyes shut and a blown subject are said', full.words[sg.ids.eyes]);
+ok(full.rows.every(r => r.every((v, k) => k === 0 || (r[k - 1] != null && (v == null || r[k - 1] >= v)) || (r[k - 1] == null && v == null))) && full.rows.some(r => r.length > 2), 'once all are measured each row runs sharpest subject first, unmeasurable last', full.rows.slice(0, 4));
+{ const dom = await L(() => { const l = __l(), La = l.layout(); const out = []; La.rows.forEach(rw => rw.cells.forEach(c => { const n = document.querySelector('[data-row] [data-tile="' + c.id + '"] [data-lumina="tile-chips"]'); if (n) out.push([[...n.children].map(x => x.textContent).join(' · '), l.cvWords(l.data.byId[c.id], rw.r).map(w => w.t).join(' · ')]); })); return out; });
+  ok(dom.length > 0 && dom.every(d => d[0] === d[1]), 'the tiles on screen carry those words', dom.filter(d => d[0] !== d[1]).slice(0, 3)); }
+await L(() => window.luminaCanvas.arrange({ groupBy: 'similar', orderBy: 'sharp', mark: null })); await wait(300); await L(() => window.luminaCanvas.arrange({ groupBy: 'similar', orderBy: 'sharp', mark: 'focus' })); await wait(500);
+ok((await L(() => window.__sig.n)) === sgs.n, 'coming back to the mark measures nothing again');
+await L(() => { delete window.lumina.signals; });
 // pick one
 await L(() => window.luminaCanvas.reset()); await wait(300);
 ok((await L(() => window.luminaCanvas.mode('pickOne'))) === false, 'mode(pickOne) is refused outside rows of alike photos');
