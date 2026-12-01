@@ -117,7 +117,11 @@ try {
   // New shoot: the open one is saved and closed, Open is empty again, and the next source starts a shoot alone.
   const saves0 = bridge.calls.filter(c => c === 'saveSession').length;
   await page.click('[data-lumina="open-shoot-new"]'); await page.waitForTimeout(300);
-  if (await L(() => !!(__lumina.logic().real || []).length)) { await page.click('[data-lumina="open-shoot-new"]'); await page.waitForTimeout(300); }   // picks not saved: asked twice
+  if (await L(() => !!(__lumina.logic().real || []).length)) {   // picks not saved: said beside the button, asked twice
+    const w = (await text('[data-lumina="open-shoot-warn"]'))[0] || '', bt = (await text('[data-lumina="open-shoot-new"]'))[0] || '';
+    ok(/\d+ picks? (is|are) not saved yet/.test(w) && /Close anyway/.test(bt), 'picks not saved: Open says so beside the button, which now reads Close anyway', { w, bt });
+    await page.click('[data-lumina="open-shoot-new"]'); await page.waitForTimeout(300);
+  }
   await page.waitForFunction(() => !(__lumina.logic().real || []).length, null, { timeout: 5000 });
   ok(bridge.calls.includes('closeShoot') && bridge.calls.filter(c => c === 'saveSession').length >= saves0 && !(await page.$('[data-lumina="open-shoot"]')) && await L(() => __lumina.logic().state.view) === 'import', 'New shoot closes the shoot and leaves Open empty');
   ok(/or drop anywhere/.test((await text('[data-lumina="open-folder-sub"]'))[0] || '') && !/in this shoot/.test((await text('[data-lumina="tether"]'))[0] || ''), 'the tiles no longer say they are in a shoot', await text('[data-lumina="tether"]'));
