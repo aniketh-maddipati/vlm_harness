@@ -71,6 +71,9 @@
   // Stands in for the File the page keeps per photo: the same name and relative path, no bytes.
   const fileRef = rel => ({ name: rel.split('/').pop(), webkitRelativePath: rel, __luminaRel: rel });
   let reading = null, lastRead = null;
+  // Open's tiles (ruled 2026-11-30): `lastL` is what the open shoot was listed as (a source added to it is read
+  // as one listing with it); `stayOpen` keeps the step where it is while a tile's folder is read.
+  let lastL = null, stayOpen = false;
   // realInfo arrives when the read ends. Until then the folder name is on the read itself, so a
   // photo opened in Edit mid-read still has a path the canvas can find.
   const shootName = l => (l && l.state.realInfo && l.state.realInfo.name) || (reading && reading.name) || '';
@@ -314,7 +317,8 @@
     // those folders opened in Pick.
     rawSurvey: (path) => native('filesRawSurvey', { path: String(path || '') }),
     // true: the open started; 'busy': a folder is still being read; false: no page yet.
-    openAt: (path) => { const l = window.__lumina && window.__lumina.logic(); if (!l || !path) return Promise.resolve(false); if (reading) return Promise.resolve('busy'); l.openFolder(true, String(path)); return Promise.resolve(true); },
+    // `opt.add`: into the shoot that is open; `opt.stay`: the step stays where it is (Open).
+    openAt: (path, opt) => { const l = window.__lumina && window.__lumina.logic(); if (!l || !path) return Promise.resolve(false); if (reading) return Promise.resolve('busy'); l.openFolder(true, String(path), opt || null); return Promise.resolve(true); },
     dirSearch: (q, o) => native('filesDirSearch', { q: String(q || ''), opts: { roots: ((o && o.roots) || []).map(String), after: o && o.after != null ? String(o.after) : null, limit: Number(o && o.limit) || 50 } }),
     copyInto: (items) => native('filesCopyInto', { items: (items || []).map(m => ({ from: String(m && m.from), to: String(m && m.to) })) }),
     dirRename: (path, name) => native('filesDirRename', { path: String(path || ''), name: String(name || '') }),
@@ -398,7 +402,7 @@
     // Opening a folder reads it natively. The steps and wording are the page's own onDir; only
     // where the bytes come from differs.
     const openFolder0 = logic.openFolder.bind(logic);
-    logic.openFolder = async (force, at) => {
+    logic.openFolder = async (force, at, opt) => {
       if (!force && window.lumina.willPromptAccess) {
         let skip = false; try { skip = localStorage.getItem('lumina-v4-pre-ok') === '1'; } catch (_) {}
         if (!skip) return openFolder0(false);                // the page's own sheet; it calls back with force
@@ -411,9 +415,23 @@
       // The Mac shows "Opening <name>…" (window.luminaOpening) once the folder is picked and clears it
       // here, whatever the listing's outcome.
       // `at`: a tether's folder (Open), opened without the panel; the Mac refuses one it may not look in.
-      const L = await native('openFolder', at ? { at: String(at) } : {});
+      // `add`: the folder joins the shoot that is open. The Mac lists it under the shoot's own name
+      // ("<shoot>/+<name>/…"), and the two listings are read as one: decisions come back from the
+      // session written just above, as they do when the same folder is opened again.
+      const add = !!(at && opt && opt.add && lastL && logic.real && logic.real.length);
+      const L = await native('openFolder', at ? (add ? { at: String(at), add: true } : { at: String(at) }) : {});
       if (typeof window.luminaOpening === 'function') window.luminaOpening(null);
-      if (L && L.refused) { logic.say('that folder could not be opened'); return; }
+      if (L && L.refused) { logic.say(L.why || 'that folder could not be opened'); return; }
+      if (L && L.add) {
+        if (!(L.files || []).length) { logic.say('no ARW or DNG in ' + (L.source || 'that folder')); return; }
+        const had = logic.real.length, join = k => { const seen = new Set((L[k] || []).map(x => (x && x.rel) || x)); return (lastL[k] || []).filter(x => !seen.has((x && x.rel) || x)).concat(L[k] || []); };
+        const U = Object.assign({}, lastL, { files: join('files'), xmp: join('xmp'), others: join('others'), skippedXmp: join('skippedXmp'), unreadableXmp: join('unreadableXmp') });
+        lastL = U; stayOpen = true;
+        try { await ingest(U); await afterRead(); } finally { stayOpen = false; }
+        const n = (logic.real || []).length - had;
+        logic.say(n > 0 ? 'added ' + n + ' photo' + (n === 1 ? '' : 's') + ' from ' + (L.source || 'that folder') : 'nothing new · those photos are in this shoot');
+        return;
+      }
       if (!L) return;                                        // cancelled (or Esc while it was listed)
       if (L.denied != null) { window.luminaAccess(true, L.denied); return; }
       window.luminaAccess(false);
@@ -421,8 +439,8 @@
       if (L.tooBig) { notice(L.tooBig.why === 'tooDeep' ? 'tooDeep' : 'tooBig', { folder: L.tooBig.name }); return; }
       window.luminaCardGone(false);
       window.lumina.readingCard = !!L.onCard;
-      await ingest(L);
-      await afterRead();
+      lastL = L; stayOpen = !!(at && opt && opt.stay);
+      try { await ingest(L); await afterRead(); } finally { stayOpen = false; }
     };
 
     // One ARW or DNG, as the page's readOne reads it, from the Mac's reader.
@@ -600,7 +618,7 @@
           logic.setState({ cur: logic.data.order[0] });
           // Already in Edit or Save: the first rows must not send you back to Pick.
           if (intoEdit) logic.setView('edit', true);
-          else if (logic.state.view !== 'edit' && logic.state.view !== 'export') logic.setView('cull', true);
+          else if (!stayOpen && logic.state.view !== 'edit' && logic.state.view !== 'export') logic.setView('cull', true);
         } else logic.forceUpdate();
       };
       // A file that can't be read stays, as a grey tile (CHANGES-v0.05 B1): the page's own record.
@@ -649,7 +667,7 @@
       // `early`: rows were on screen while the folder was still read. The screen the reader is on then is the
       // screen they are on when the read ends (owner, 2026-11-13): the remembered step applies only to a read
       // that showed nothing before it finished.
-      logic._postLoad = away ? null : { remembered, moved, early: shown };
+      logic._postLoad = away || stayOpen ? null : { remembered, moved, early: shown };
       if (run.gone) logic.say('Card removed · ' + ok.length + ' of ' + files.length + ' read · re-insert to keep going');
     };
 

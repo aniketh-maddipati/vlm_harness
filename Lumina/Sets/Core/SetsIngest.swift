@@ -114,6 +114,59 @@ nonisolated final class SetsIngest: @unchecked Sendable {
 
     var rootURLs: [URL] { lock.withLock { Array(roots.values) } }
 
+    // MARK: Sources added to the open shoot
+
+    /// A second source read into the open shoot (Open's tiles, ruled 2026-11-30): the shoot stays the folder opened
+    /// first, and this folder answers under it as "<root>/+<name>/<path>". So the page's paths, keys and saved
+    /// decisions keep one root, and every read that resolves a page path reaches the added folder. Kept under a
+    /// private key no page path can spell (it has no "/"-free name of its own).
+    private var mounts: [String: [String: String]] = [:]
+
+    /// Mounts `url` under the opened folder named `root`; answers its name there ("+RAWS", "+RAWS 2" when taken).
+    /// The same folder mounted again answers the name it has.
+    func mount(_ url: URL, under root: String) -> String {
+        let paths = RootPath(url)
+        return lock.withLock {
+            var table = mounts[root] ?? [:]
+            if let had = table.first(where: { roots[$0.value]?.standardizedFileURL.path == url.standardizedFileURL.path }) { return had.key }
+            var name = "+" + url.lastPathComponent, n = 2
+            while table[name] != nil { name = "+" + url.lastPathComponent + " \(n)"; n += 1 }
+            let key = root + "\u{1F}" + name
+            roots[key] = url
+            rootPaths[key] = paths
+            gone.remove(key)
+            table[name] = key
+            mounts[root] = table
+            headCache.removeAllObjects()
+            return name
+        }
+    }
+
+    /// Lets go of every source added under `root` (another shoot opens).
+    func unmount(under root: String) {
+        lock.withLock {
+            for key in (mounts[root] ?? [:]).values { roots[key] = nil; rootPaths[key] = nil; gone.remove(key) }
+            mounts[root] = nil
+        }
+    }
+
+    /// For a path inside the opened folder `root` ("+RAWS/DSC1.xmp"): the added source it is in and the path
+    /// inside that source; nil for a path of the folder itself.
+    func mounted(root: String, rel: String) -> (url: URL, rel: String)? {
+        guard rel.hasPrefix("+") else { return nil }
+        let sub = rel.split(separator: "/", maxSplits: 1).map(String.init)
+        guard sub.count == 2, let url = lock.withLock({ mounts[root]?[sub[0]].flatMap { roots[$0] } }) else { return nil }
+        return (url, sub[1])
+    }
+
+    /// "<root>/+<name>/<path>" as ["<private key>", "<path>"] when `+<name>` is a source added under `root`.
+    private func mountParts(_ p: [String]) -> [String] {
+        guard p.count == 2, p[1].hasPrefix("+") else { return p }
+        let sub = p[1].split(separator: "/", maxSplits: 1).map(String.init)
+        guard sub.count == 2, let key = lock.withLock({ mounts[p[0]]?[sub[0]] }) else { return p }
+        return [key, sub[1]]
+    }
+
     func root(named name: String) -> URL? { lock.withLock { roots[name] } }
 
     /// `<root name>/<path inside it>` → file URL, refusing anything that climbs out of the root.
@@ -144,7 +197,7 @@ nonisolated final class SetsIngest: @unchecked Sendable {
 
     /// `resolve`, plus the same file below the root's real path (what `read` opens).
     private func locate(_ rel: String) -> (url: URL, real: String)? {
-        let parts = rel.split(separator: "/", maxSplits: 1).map(String.init)
+        let parts = mountParts(rel.split(separator: "/", maxSplits: 1).map(String.init))
         guard parts.count == 2, let (root, known) = lock.withLock({ () -> (URL, RootPath)? in
             guard let r = roots[parts[0]], let k = rootPaths[parts[0]] else { return nil }
             return (r, k)
