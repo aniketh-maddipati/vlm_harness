@@ -99,5 +99,10 @@ eq('drop onto a stack merges',kinds(LC.buildShoot(fx.stacks.input,fx.stackMerge.
   const d=LC.buildShoot([b(0,{}),b(1,{}),b(2,{date:'',unread:true,nopv:true,focus:0}),b(3,{}),b(4,{date:'2026:09:26 18:00:00'})],{});
   eq('no capture time → after the nearest lower file number, same row, never 00:00',d.M.map(m=>[m.time,m.fr.map(f=>f.file)]),[['15:10',['DSC10000.ARW','DSC10001.ARW','DSC10002.ARW','DSC10003.ARW']],['18:00',['DSC10004.ARW']]]);
   eq('unreadable photo is always a single',Object.values(d.G).filter(g=>g.frames.some(f=>f.unread)).map(g=>g.kind),['single']); }
+// auto look (Edit's A, Pick's "with auto"): a dark grey frame is lifted, a well exposed one is left, lookCss is none at rest
+{ const px=(v,n=400)=>{ const d=new Uint8ClampedArray(n*4); for(let i=0;i<n;i++){ d[i*4]=d[i*4+1]=d[i*4+2]=v; d[i*4+3]=255; } return d; };
+  const dark=LC.autoLook(LC.autoStatsOf(px(40))), mid=LC.autoLook(LC.autoStatsOf(px(118)));
+  eq('auto: dark frame brightened',dark.ev>=0.3,true); eq('auto: mid grey untouched',[mid.ev,mid.hl,mid.sh,mid.tint],[0,0,0,0]);
+  eq('auto: lookCss at rest',LC.lookCss({ev:0,wb:5500},5500),'none'); eq('auto: lookCss brightens',/^brightness\(1\.\d+\)/.test(LC.lookCss(dark,5500)),true); }
 // §9 end
 process.exit(bad?1:0);
