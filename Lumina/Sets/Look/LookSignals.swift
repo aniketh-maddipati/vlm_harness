@@ -31,6 +31,9 @@ nonisolated enum LookSignals {
     static let lowClip: Float = 5.0 / 255.0
     /// A region with fewer pixels than this is not measured (nothing stable to read).
     static let minPixels = 64
+    /// The RAW is read for a photo whose frame is blown to white on at least this share (`high`):
+    /// under it there is nothing to split, and a shoot's signals stay a read of the previews.
+    static let sensorFrom = 0.002
     /// Scene mid-grey, linear: `exposure` is in stops from it.
     static let midGrey = 0.18
 
@@ -75,6 +78,9 @@ nonisolated enum LookSignals {
         var angle: Double
         /// The share of the photo the region covers.
         var area: Double
+        /// What the sensor holds where the region is blown to white (`high`), when the RAW was
+        /// read for it; nil when it wasn't (little or nothing blown, or not a file `LookSensor` reads).
+        var blown: Blown?
 
         var dictionary: [String: Any] {
             var d: [String: Any] = ["detail": round4(detail), "exposure": round2(exposure), "headroom": round2(headroom), "high": round4(high), "hot": round4(hot), "low": round4(low),
@@ -82,8 +88,45 @@ nonisolated enum LookSignals {
             if let sharp { d["sharp"] = round4(sharp) }
             if let lead { d["lead"] = round2(lead) }
             if let peak { d["peak"] = round4(peak) }
+            if let blown { d["blown"] = blown.dictionary }
             return d
         }
+    }
+
+    /// A region's blown white, split by what the sensor recorded there: shares of the region's
+    /// pixels, which add up to its `high`.
+    struct Blown: Equatable, Sendable {
+        /// Every colour under the sensor's limit: the camera's JPEG clipped it, the RAW did not.
+        var there: Double
+        /// One or two colours at the limit: the detail is recorded, its colour has to be rebuilt.
+        var rebuild: Double
+        /// All three at the limit: nothing was recorded.
+        var gone: Double
+
+        var dictionary: [String: Any] { ["there": round4(there), "rebuild": round4(rebuild), "gone": round4(gone)] }
+    }
+
+    /// The preview's white (every channel at or over `highClip`) laid over the sensor's clipping
+    /// map, inside `mask` (the whole frame without one). `orientation` is how the camera was held
+    /// (EXIF), since the preview is upright and the sensor is not. Nil for a region under
+    /// `minPixels` or a mask of another size. The preview shows the sensor's whole picture to
+    /// within half a percent, so the two are laid corner to corner.
+    static func blown(_ f: Field, inside mask: Plane?, sensor: LookSensor.Clip, orientation: Int, threshold: Float = 0.5) -> Blown? {
+        if let mask, mask.width != f.width || mask.height != f.height { return nil }
+        var count = 0, there = 0.0, rebuild = 0.0, gone = 0.0
+        for y in 0..<f.height {
+            let v = (Double(y) + 0.5) / Double(f.height)
+            for x in 0..<f.width {
+                let i = y * f.width + x
+                if let mask, mask.values[i] < threshold { continue }
+                count += 1
+                guard f.bottom.values[i] >= highClip else { continue }
+                let s = sensor.at((Double(x) + 0.5) / Double(f.width), v, orientation: orientation)
+                there += Double(1 - s.some); rebuild += Double(s.some - s.gone); gone += Double(s.gone)
+            }
+        }
+        guard count >= minPixels else { return nil }
+        return Blown(there: there / Double(count), rebuild: rebuild / Double(count), gone: gone / Double(count))
     }
 
     /// Where a region sits in the frame.
@@ -388,12 +431,15 @@ nonisolated enum LookSignals {
         /// The thing holding most of the frame's crisp detail (people, objects, animals, the sky
         /// or the background; never `subject`, which repeats one of them, or a face).
         var focusOn: String?
+        /// The shares of the sensor with red, green and blue clipped, when the RAW was read.
+        var sensor: [Double]?
 
         var dictionary: [String: Any] {
             var d: [String: Any] = ["v": Self.version, "size": size, "frame": frame.dictionary,
                                     "grid": ["columns": columns, "rows": rows, "sharp": grid.map { $0.map { $0 as Any } ?? NSNull() }],
                                     "things": things.map(\.dictionary)]
             if let focusOn { d["focusOn"] = focusOn }
+            if let sensor, sensor.count == 3 { d["sensor"] = ["red": round4(sensor[0]), "green": round4(sensor[1]), "blue": round4(sensor[2])] }
             return d
         }
     }

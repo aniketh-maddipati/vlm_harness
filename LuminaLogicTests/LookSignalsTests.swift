@@ -110,6 +110,28 @@ final class LookSignalsTests: XCTestCase {
         XCTAssertEqual(left.area, 0.5, accuracy: 0.001)
     }
 
+    /// White in the preview is split by what the sensor holds there, per region, and the three
+    /// shares add up to the region's `high`.
+    func testBlownIsSplitByWhatTheSensorHolds() throws {
+        let w = 64, h = 32
+        // the left half is white; the sensor lost its first quarter and clipped a colour in its second eighth
+        let p = plane(w, h) { x, _ in x < 32 ? 1 : 0.5 }
+        let f = try field(p)
+        var some = [UInt8](repeating: 0, count: 8), gone = some
+        for c in 0..<3 { some[c] = 255 }
+        for c in 0..<2 { gone[c] = 255 }
+        let sensor = LookSensor.Clip(red: 0, green: 0, blue: 0, one: 0, two: 0, all: 0, columns: 8, rows: 1, some: some, gone: gone)
+        let all = try XCTUnwrap(S.blown(f, inside: nil, sensor: sensor, orientation: 1))
+        XCTAssertEqual(all.gone, 0.25, accuracy: 1e-6); XCTAssertEqual(all.rebuild, 0.125, accuracy: 1e-6); XCTAssertEqual(all.there, 0.125, accuracy: 1e-6)
+        XCTAssertEqual(all.gone + all.rebuild + all.there, try XCTUnwrap(S.frame(f)).high, accuracy: 1e-6)
+        let right = try XCTUnwrap(S.blown(f, inside: half(w, h, left: false), sensor: sensor, orientation: 1))
+        XCTAssertEqual(right, S.Blown(there: 0, rebuild: 0, gone: 0), "no white there, whatever the sensor says")
+        let upsideDown = try XCTUnwrap(S.blown(f, inside: nil, sensor: sensor, orientation: 3))
+        XCTAssertEqual(upsideDown, S.Blown(there: 0.5, rebuild: 0, gone: 0), "the lost part is on the other side of the picture")
+        XCTAssertNil(S.blown(f, inside: Plane(width: 8, height: 8, fill: 1), sensor: sensor, orientation: 1))
+        XCTAssertEqual(all.dictionary.keys.sorted(), ["gone", "rebuild", "there"])
+    }
+
     /// Underexposure is room under white, not a dark subject: a black cup on a bright table has
     /// no headroom, a whole frame a stop under does.
     func testHeadroomIsRoomUnderWhiteNotHowDarkTheSubjectIs() throws {

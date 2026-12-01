@@ -270,7 +270,7 @@
       return native('masks', { preview: P }).then(m => (Array.isArray(m) ? m : null), () => null);
     },
     // What a photo measures, for ranking and fuzzy filters, on its embedded preview (never a RAW
-    // decode). Debug builds: the op exists only there, so a Release app answers null. Takes a photo path; resolves to { v, size: [w, h], frame, grid: { columns, rows, sharp },
+    // decode; for a photo with white in it the RAW's photosites are also read, as stored). Debug builds: the op exists only there, so a Release app answers null. Takes a photo path; resolves to { v, size: [w, h], frame, grid: { columns, rows, sharp },
     // things: [...], focusOn }. `frame` and each thing carry { sharp, lead, peak, detail, exposure,
     // headroom, high, hot, low, streak, angle, area }: sharp is how crisp its edges are, 0 … 1 (edge width, so skin
     // and embroidery read on one scale); lead how much sharper it is than the rest of the photo, in
@@ -278,7 +278,11 @@
     // much there was to read; exposure stops from mid-grey and headroom the stops between its
     // brightest part and white (1.5 or more: exposed that far under); high the share blown to white
     // in the camera's JPEG, hot the share with a colour at its limit (not lost), low the share
-    // clipped dark; streak (0 … 1) and angle how one-directional the detail is. A thing also has
+    // clipped dark; streak (0 … 1) and angle how one-directional the detail is. Where the frame has
+    // white and the file is a compressed Sony ARW, each also has blown: { there, rebuild, gone },
+    // its `high` split by what the sensor recorded (every colour still there, one or two clipped,
+    // all three clipped), and the answer has sensor: { red, green, blue }, the share of the sensor
+    // clipped per colour. A thing also has
     // { id, kind, box, label ('dog' | 'cat'), centre, offCentre, edges, cut } and a face { of,
     // quality, eyes }; its ids are lumina.masks' ('subject', 'person-1', …) plus 'animal-n' and
     // 'face-n'. focusOn names the thing holding most of the crisp detail. A number the Mac can't

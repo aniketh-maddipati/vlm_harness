@@ -73,6 +73,26 @@ final class SetsSignalsTests: XCTestCase {
         XCTAssertNotNil(s.frame.sharp); XCTAssertEqual(s.columns, 12)
     }
 
+    /// The RAW is read only for a photo with white in it, once, and every region gets its split.
+    func testTheSensorIsAskedOnlyWhenThereIsWhite() throws {
+        let gone = LookSensor.Clip(red: 1, green: 1, blue: 1, one: 0, two: 0, all: 1, columns: 1, rows: 1, some: [255], gone: [255])
+        var asked = 0
+        let p = picture()
+        let plain = try XCTUnwrap(SetsSignals.signals(red: p, green: p, blue: p, masks: [found("subject", .subject, left)], animals: [], faces: []) { asked += 1; return gone })
+        XCTAssertEqual(asked, 0, "nothing blown: the previews are all that is read")
+        XCTAssertNil(plain.frame.blown); XCTAssertNil(plain.sensor); XCTAssertNil(plain.frame.dictionary["blown"])
+        var white = p
+        for y in 0..<h { for x in 0..<(w / 4) { white[x, y] = 1 } }
+        let s = try XCTUnwrap(SetsSignals.signals(red: white, green: white, blue: white, masks: [found("subject", .subject, left), found("object-1", .object, right)], animals: [], faces: []) { asked += 1; return gone })
+        XCTAssertEqual(asked, 1)
+        XCTAssertEqual(try XCTUnwrap(s.frame.blown).gone, s.frame.high, accuracy: 1e-6); XCTAssertEqual(s.frame.high, 0.25, accuracy: 0.01)
+        XCTAssertGreaterThan(try XCTUnwrap(s.things[0].measure.blown).gone, 0.4, "the subject holds the white")
+        XCTAssertEqual(try XCTUnwrap(s.things[1].measure.blown), LookSignals.Blown(there: 0, rebuild: 0, gone: 0))
+        XCTAssertEqual(s.sensor, [1, 1, 1]); XCTAssertNotNil(s.dictionary["sensor"]); XCTAssertTrue(JSONSerialization.isValidJSONObject(s.dictionary))
+        let unread = try XCTUnwrap(SetsSignals.signals(red: white, green: white, blue: white, masks: [], animals: [], faces: []) { nil })
+        XCTAssertNil(unread.frame.blown, "a file the reader does not know has no split, not a zero")
+    }
+
     func testVisionsBoxesAreTurnedToTheTopLeft() {
         let b = SetsSignals.box(CGRect(x: 0.1, y: 0.2, width: 0.3, height: 0.4))
         XCTAssertEqual(b.x, 0.1, accuracy: 1e-9); XCTAssertEqual(b.y, 0.4, accuracy: 1e-9)
