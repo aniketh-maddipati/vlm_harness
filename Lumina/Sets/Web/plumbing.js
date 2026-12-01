@@ -293,6 +293,23 @@
       if (!P) return Promise.resolve(null);
       return native('signals', { preview: P }).then(s => (s && typeof s === 'object' && !Array.isArray(s) ? s : null), () => null);
     },
+    // A question asked of the shoot's signals (Debug builds; a Release app answers null): which
+    // photos, in what order. q = { of, where: [{ key, min, max, is }], rank, limit }: `of` is what
+    // is judged in each photo ('subject', the default, which is the frame when there is no subject
+    // of size; 'frame'; or a kind: 'person', 'face', 'object', 'animal', 'sky', 'background');
+    // a where's key is one of lumina.signals' numbers on that thing ('sharp', 'blown.gone', …,
+    // 'frame.high' for the frame's) with min / max, or a verdict with is: focus 'on' | 'behind',
+    // highlights 'none' | 'there' | 'rebuild' | 'gone'; rank is a key or a list, '-' in front for
+    // largest first. `paths` defaults to every photo read. Resolves to { rows: [{ path, of,
+    // values, focus, highlights }], passed, failed, without, unknown, measured, total }: unknown
+    // counts photos a needed number could not be measured for (never passed, never failed), and
+    // measured of total says how much of the shoot the answer covers so far; the Mac measures the
+    // rest in the background, so ask again. Null for a question it can't read.
+    query: (q, paths) => {
+      const items = (Array.isArray(paths) ? paths.map(String) : [...previewAt.keys()]).map(p => previewAt.get(p)).filter(Boolean);
+      if (!items.length || !q || typeof q !== 'object') return Promise.resolve(null);
+      return native('signalsQuery', { query: q, items }).then(r => (r && typeof r === 'object' && Array.isArray(r.rows) ? r : null), () => null);
+    },
     // Sensor dust across a shoot, found by the Mac on the embedded previews (never a RAW decode).
     // Takes photo paths (best: one per stack, different scenes, stopped down); resolves to
     // { frames, unread, groups: [{ size: [w, h], frames, spots }], photos: { path: spots }, stored: { path: spots } },

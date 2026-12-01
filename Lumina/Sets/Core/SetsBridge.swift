@@ -605,6 +605,25 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             // when the preview can't be read. Nothing is written.
             guard let p = Self.ingestPreview(body["preview"]), let found = await signals.signals(p) else { return (NSNull(), nil) }
             return (found.dictionary, nil)
+        case "signalsQuery":
+            // A question asked of the shoot's signals (`LookSignalQuery`; Debug builds only): which of
+            // `items` pass, ranked. Answered at once from what has been measured, with how many
+            // that is; the rest are measured in the background (previews, and the RAW's photosites
+            // where a frame has white), so the same question asked again covers more. What is
+            // measured is kept with the shoot (`signals.json`) and read back when it is opened.
+            // Null for a question it can't read.
+            guard let query = (body["query"] as? [String: Any]).flatMap(LookSignalQuery.parse) else { return (NSNull(), nil) }
+            let items = (body["items"] as? [[String: Any]] ?? []).compactMap(Self.ingestPreview)
+            if let id = shootId {
+                let shoots = shoots
+                signals.fill(items) { rows in
+                    if let json = try? JSONEncoder().encode(SetsSignals.kept(rows)) { try? shoots.saveSignals(id, json) }
+                }
+            }
+            let held = signals.held(items)
+            var answer = LookSignalQuery.run(query, held.map { ($0.0.rel, $0.1) }).dictionary
+            answer["measured"] = held.count; answer["total"] = items.count
+            return (answer, nil)
         #endif
         case "dust":
             // Sensor dust across a shoot: the spots in each group of frames (by stored size) and,
@@ -636,6 +655,9 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             let session = shoots.session(id).flatMap { String(data: $0, encoding: .utf8) }
             // The shoot header: the decoder map per body (measured once, at .utility) and the pin.
             shootId = id
+            #if DEBUG
+            if let kept = shoots.signals(id).flatMap(SetsSignals.Kept.decode) { signals.seed(kept) }
+            #endif
             header = shoots.header(id)
             canvas?.leave()
             // A body is keyed by its EXIF model ("ILCE-7RM5") and kept in the shoot's header: a name

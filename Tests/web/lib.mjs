@@ -236,6 +236,14 @@ export class Bridge {
         return { v: 1, size: [1536, 1024], frame: m, grid: { columns: 2, rows: 1, sharp: [0.8, null] }, focusOn: 'person-1',
                  things: [{ ...m, lead: 0.4, id: 'person-1', kind: 'person', box: [0.25, 0.25, 0.5, 0.5], area: 0.25, centre: [0.5, 0.5], offCentre: 0, edges: [], cut: 0 }] };
       }
+      // SetsBridge's signalsQuery: every readable item passes, in order, half of them measured so far.
+      case 'signalsQuery': {
+        (this.queryAsks = this.queryAsks || []).push(msg);
+        if (!(msg.query && typeof msg.query === 'object') || (msg.query.of && msg.query.of === 'nonsense')) return null;
+        const items = (msg.items || []).filter(q => q && q.p && this.resolve(q.p));
+        const rows = items.slice(0, Math.ceil(items.length / 2)).map(q => ({ path: q.p, of: 'subject', values: { sharp: 0.82 }, focus: 'on', highlights: 'none' }));
+        return { rows, passed: rows.length, failed: 0, without: 0, unknown: 0, measured: rows.length, total: items.length };
+      }
       case 'ingestStats': return { workers: 4, inFlight: 0, maxInFlight: 4, heads: 0, previews: 0, largestRead: 0, opensAfterGone: 0, failures: 0, gone: [...this.gone] };
       case 'setPrefs': this.prefs = msg.prefs; return true;
       case 'reveal': this.revealed.push(msg.path); return true;

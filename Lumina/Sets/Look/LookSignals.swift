@@ -46,7 +46,7 @@ nonisolated enum LookSignals {
     static let crisp: Float = 0.6
 
     /// The numbers for the frame or for one region of it.
-    struct Measure: Equatable, Sendable {
+    struct Measure: Equatable, Sendable, Codable {
         /// How crisp the region's edges are (the mean of the crisper half), 0 (soft) … 1 (every
         /// one a perfect step). Nil without `minEdges` edges to read.
         var sharp: Double?
@@ -95,7 +95,7 @@ nonisolated enum LookSignals {
 
     /// A region's blown white, split by what the sensor recorded there: shares of the region's
     /// pixels, which add up to its `high`.
-    struct Blown: Equatable, Sendable {
+    struct Blown: Equatable, Sendable, Codable {
         /// Every colour under the sensor's limit: the camera's JPEG clipped it, the RAW did not.
         var there: Double
         /// One or two colours at the limit: the detail is recorded, its colour has to be rebuilt.
@@ -130,7 +130,7 @@ nonisolated enum LookSignals {
     }
 
     /// Where a region sits in the frame.
-    struct Placement: Equatable, Sendable {
+    struct Placement: Equatable, Sendable, Codable {
         /// Its centre of mass, fractions from the top left.
         var centre: LookMasks.Point
         /// How far that is from the photo's centre: 0 at the centre, 1 at a corner.
@@ -390,7 +390,7 @@ nonisolated enum LookSignals {
     // MARK: The answer
 
     /// One thing in the photo with its numbers: a mask Vision found, an animal or a face.
-    struct Thing: Equatable, Sendable {
+    struct Thing: Equatable, Sendable, Codable {
         /// The mask's id (`subject`, `person-1`, `object-2`, `sky`, `background`), `animal-1` for
         /// an animal no mask matched, `face-1` for a face.
         var id: String
@@ -421,7 +421,7 @@ nonisolated enum LookSignals {
     }
 
     /// Everything measured in one photo (`lumina.signals`).
-    struct Signals: Equatable, Sendable {
+    struct Signals: Equatable, Sendable, Codable {
         /// Bumped when a number's meaning changes, so stored signals are not compared across it.
         static let version = 1
         var size: [Int]

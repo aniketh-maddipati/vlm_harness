@@ -50,6 +50,63 @@ nonisolated final class SetsSignals: @unchecked Sendable {
 
     var count: Int { lock.withLock { found.count } }
 
+    // MARK: A whole shoot
+
+    /// Signals as they are kept between launches: each photo by its preview's place in its file,
+    /// so a file that changed is measured again, under the version that measured them.
+    struct Kept: Codable {
+        struct Photo: Codable { var p: String, o: Int, l: Int, r: Int; var s: LookSignals.Signals }
+        var v = LookSignals.Signals.version
+        var photos: [Photo]
+
+        /// Nil for another version's numbers or anything that does not decode.
+        static func decode(_ data: Data) -> Kept? {
+            guard let k = try? JSONDecoder().decode(Kept.self, from: data), k.v == LookSignals.Signals.version else { return nil }
+            return k
+        }
+    }
+
+    /// Signals measured earlier, taken as found; a photo already measured here keeps its own.
+    func seed(_ kept: Kept) {
+        lock.withLock {
+            for k in kept.photos {
+                let p = SetsIngest.Preview(rel: k.p, offset: k.o, length: k.l, orientation: k.r)
+                if found[p] == nil { store(p, k.s) }
+            }
+        }
+    }
+
+    /// What is held of `items`, in their order.
+    func held(_ items: [SetsIngest.Preview]) -> [(SetsIngest.Preview, LookSignals.Signals)] {
+        lock.withLock { items.compactMap { p in found[p].map { (p, $0) } } }
+    }
+
+    static func kept(_ rows: [(SetsIngest.Preview, LookSignals.Signals)]) -> Kept {
+        Kept(photos: rows.map { Kept.Photo(p: $0.0.rel, o: $0.0.offset, l: $0.0.length, r: $0.0.orientation, s: $0.1) })
+    }
+
+    private var filling = 0
+
+    /// Measures every photo of `items` not yet held, one after another in the background, and
+    /// hands what is held of them to `save` every `every` photos and at the end. One fill at a
+    /// time: a new call takes over from the last, and a fill with nothing to measure saves nothing.
+    func fill(_ items: [SetsIngest.Preview], every: Int = 100, save: @escaping @Sendable ([(SetsIngest.Preview, LookSignals.Signals)]) -> Void) {
+        let (todo, turn): ([SetsIngest.Preview], Int) = lock.withLock {
+            filling += 1
+            return (items.filter { found[$0] == nil }, filling)
+        }
+        guard !todo.isEmpty else { return }
+        Task.detached(priority: .utility) { [weak self] in
+            var since = 0
+            for p in todo {
+                guard let self, self.lock.withLock({ self.filling == turn }), !self.ingest.isGone(p.rel) else { break }
+                if await self.signals(p) != nil { since += 1 }
+                if since >= every { since = 0; save(self.held(items)) }
+            }
+            if since > 0, let self { save(self.held(items)) }
+        }
+    }
+
     /// A photo's signals, nil when it can't be read (no preview, the card is out).
     func signals(_ p: SetsIngest.Preview) async -> LookSignals.Signals? {
         await withCheckedContinuation { (c: CheckedContinuation<LookSignals.Signals?, Never>) in
