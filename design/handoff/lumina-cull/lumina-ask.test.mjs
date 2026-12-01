@@ -58,7 +58,7 @@ eq('look: ↑↓ picks another candidate',pl('day 2 sky cooler',{step:2}).ops[0]
 eq('look: a typed amount wins',pl('kept darker 0.2').ops,[{op:'look',ids:[0,7],key:'ev',by:-0.2}]);
 eq('group, with and without a scope',[pl('by camera').ops,pl('day 2 by lens').ops],[[{op:'group',by:'body'}],[{op:'view',ids:[6,7,8,9,10,11]},{op:'group',by:'lens'}]]);
 eq('an unknown word changes nothing',pl('keep camel '),{ok:false,why:'"camel" is not a word it knows',ops:[],undo:[],n:0,report:''});
-eq('nothing to do is said',[pl('kept keep').why,pl('day 3 kept drop').why,pl('best day 1').why,pl('by').why,pl('').why],['already kept','no photos match','best how many?','by what? day, camera, lens, source','']);
+eq('nothing to do is said',[pl('kept keep').why,pl('day 3 kept drop').why,pl('best day 1').why,pl('by').why,pl('').why],['already kept','no photos match','best how many?','by what? day, camera, lens, source, similar','']);
 eq('unmeasured word refuses',A.plan(st('sky keep'),mk(p=>({...p,sky:undefined})),C).why,'sky has not been measured for this shoot yet');
 
 // how it read you
@@ -118,5 +118,25 @@ eq('multi-word completes',co('alr').ghost,'eady here');
   eq('a day past the end says so',A.plan(st2('day 9'),T,CT).why,'the shoot has 4 days');
   eq('empty days are not offered',A.complete('day',CT).list.filter(w=>/^day \d/.test(w)),['day 1','day 3','day 4']);
   eq('morning and night say their hours',A.glimpse(st2('night people'),T,CT),'night = 21:00–05:00 by the camera’s clock · people = a face or a person seen · a view, nothing is changed'); }
+
+// arranging the result on the canvas: rank, focus marks, similar rows, pick one, lock (the owner's own sentence first)
+{ const OWN="just give me rank by focus and if its show me whats in or out for each and you can tiebreak, then group the ones with similar subjects so i can just pick one and toss the rest. lock rows";
+  const so=st(OWN);
+  eq('the owner\'s sentence reads whole',[so.unknown,so.verb,so.arr],[[],{k:'group',by:'similar'},{orderBy:'sharp',tie:true,mark:'focus',mode:'pickOne',lock:true}]);
+  eq('…and plans as ordinary canvas ops',pl(OWN).ops,[{op:'group',by:'similar'},{op:'order',by:'sharp',dir:'desc'},{op:'mark',what:'focus'},{op:'mode',v:'pickOne'},{op:'lock',v:true}]);
+  eq('…undone in one step, canvas first',pl(OWN).undo,[{op:'order',restore:true},{op:'mark',what:null},{op:'mode',v:null},{op:'lock',v:false},{op:'group',restore:true}]);
+  eq('…reported',pl(OWN).report,'by similar · ranked by focus, ties by time · focus marks · pick one per row · decided rows locked');
+  eq('…in its canonical wording, and round again',[A.phrase(so),st(A.phrase(so))],['by similar rank by focus tiebreak in or out pick one lock rows',so]);
+  eq('rank alone asks what by',pl('rank').why,'rank by what? focus, time');
+  eq('sharpest first',st('day 2 sharpest first').arr,{orderBy:'sharp'});
+  eq('a scope with a rank is a view plus the order',pl('day 2 rank by focus').ops,[{op:'view',ids:[6,7,8,9,10,11]},{op:'order',by:'sharp',dir:'desc'}]);
+  eq('canvas words alone, no scope: no view op',pl('in or out').ops,[{op:'mark',what:'focus'}]);
+  eq('similar alone groups',st('similar').verb,{k:'group',by:'similar'});
+  eq('keep with a lock',pl('day 2 keep lock').ops,[{op:'keep',ids:[6,8,9,10,11]},{op:'lock',v:true}]);
+  eq('unlock',pl('unlock').ops,[{op:'lock',v:false}]);
+  eq('after rank by: focus or time',co('rank by ').list,['focus','time']);
+  eq('canvas words complete after who',co('day 2 pi').list.includes('pick one'),true);
+  eq('glimpse names each step',A.glimpse(so,P,C),'similar = rows of photos that look alike · a view, nothing is changed · rank = most detail first, a tie goes to the earlier frame · in or out = where each photo is sharp · pick one: ⏎ keeps the photo and sets the rest of its row aside · lock: rows with every photo decided stop taking keys');
+  eq('old statements carry no arr',Object.keys(st('day 2 sky warmer')),['scope','verb','unknown']); }
 
 console.log(bad?'\n'+bad+' FAILED':'\nall ok'); process.exit(bad?1:0);
