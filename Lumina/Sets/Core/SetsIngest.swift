@@ -413,6 +413,13 @@ nonisolated final class SetsIngest: @unchecked Sendable {
         return data
     }
 
+    /// A byte range of a file as stored (the RAW's photosites, for `LookSensor`): read like every
+    /// other read here (read-only, no link followed, stopped when the card goes), never cached.
+    func bytes(_ rel: String, offset: Int, length: Int) throws -> Data {
+        guard offset >= 0, length > 0 else { throw Failure(.bad, "nothing to read") }
+        return try read(rel, offset: offset, length: length, allowShort: false)
+    }
+
     /// The embedded preview, upright: as stored, or turned and saved again as a 0.92 JPEG when the
     /// camera was turned (what the page's own canvas step made). The page reads it once to make
     /// its grid thumbnail and measure it, then only ever holds its URL for the large view.

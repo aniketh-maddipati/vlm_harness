@@ -101,7 +101,8 @@ so the Lumina app's page has no way to reach them.
 | `near` | two previews in the opened folders (Vision, on the Mac) | — |
 | `masks` | one preview in the opened folders: the subject, people, objects and background (Vision, on the Mac) | — |
 | `tags` | previews in the opened folders, at most 64 a call: the scene's labels, the count of faces and the words of text in each (Vision, on the Mac; nobody is recognised, nothing leaves the Mac; Debug builds only, for the ask line: Release has no such op) | — |
-| `signals` | one preview in the opened folders: sharpness, focus, exposure and clipping for the frame and each thing found in it (the masks, dogs and cats by name, faces; Vision, on the Mac; nobody is recognised, nothing leaves the Mac; Debug builds only: Release has no such op) | — |
+| `signals` | one preview in the opened folders: sharpness, focus, exposure and clipping for the frame and each thing found in it (the masks, dogs and cats by name, faces; Vision, on the Mac; for a photo with white in it the same file's RAW photosites are read too, as stored, to tell clipped from recoverable; nobody is recognised, nothing leaves the Mac; Debug builds only: Release has no such op) | — |
+| `signalsQuery` | the previews the page names in the opened folders, measured as `signals` does (in the background, one at a time), and a question about them: which pass, ranked (Debug builds only: Release has no such op) | `shoots/<id>/signals.json`: the measured numbers, no pixels |
 | `dust` | previews in the opened folders, as stored (sensor dust, on the Mac) | — |
 | `ingestStats` | read counters | — |
 | `shootOpened` | — | the shoot in `shoots/index.json` (name, path, volume, counts, bookmark) |
@@ -281,6 +282,7 @@ Not checked by the script; keep it current by hand.
 |---|---|---|
 | Container `shoots/index.json` | recent shoots: name, path, volume UUID, counts, first capture time, last photo's name, bookmark | Remove Working Files (per shoot) |
 | Container `shoots/<id>/session.json`, `Lumina.json` | decisions and looks; decoder facts | Remove Working Files |
+| Container `shoots/<id>/signals.json` (Debug builds only) | what each photo measures (sharpness, exposure, clipping, where things are in the frame): numbers and the labels `dog` / `cat`, no pixels, no faces' identity | Remove Working Files |
 | Container `skim/store.json` (Skim only) | Skim's marks per shoot, with the folder's name, clip count, size and days | Forget marks in Skim's Working memory |
 | Container `skim/covers/` (Skim only) | Skim's covers (the page's JPEGs of the clips' first frame) and first measures per shoot, capped at 200 MB | Clear for shoots not open, Re-measure this shoot, and the cap |
 | Container `skim/export.json` (Skim only) | the bookmark of the folder Skim's Export saves into | Export ▸ Save to ▸ Ask each time |
