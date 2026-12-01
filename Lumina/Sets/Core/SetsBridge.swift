@@ -520,6 +520,18 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             return (await cullCard(), nil)
         case "openFolder":
             // Native ingest: pick (or take the pending folder), then list it before reading anything.
+            // A tether's folder (`at`, Open): named in this same call after the user's click on it, taken only when it is
+            // a folder Lumina may already look in. A folder it may not is refused; it never falls through to the panel.
+            if let at = body["at"] as? String {
+                var isDir: ObjCBool = false
+                guard pickGranted(at), FileManager.default.fileExists(atPath: at, isDirectory: &isDir), isDir.boolValue else {
+                    onEvent?("open at refused")
+                    return (["refused": true], nil)
+                }
+                pendingSource = URL(fileURLWithPath: at, isDirectory: true)
+                pendingShoot = nil
+                pendingOnly = nil
+            }
             guard let url = await openPanel(allowsDirectories: true)?.first else { return (NSNull(), nil) }
             // "Opening <name>…" (CHANGES-v0.04 A1): the page shows it after 400 ms while the folder is
             // listed, and plumbing clears it when this call answers. Esc there sends openCancel (below).
@@ -1182,7 +1194,6 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
         case "filesSavedText": fallthrough
         case "filesDirSearch": fallthrough
         case "filesRawSurvey": fallthrough
-        case "filesOpenAt": fallthrough
         case "filesCopyInto": fallthrough
         case "filesDirRename": fallthrough
         case "filesTrash": fallthrough
@@ -1863,14 +1874,6 @@ extension SetsBridge {
             box.set(gen)
             let r = await Task.detached(priority: .userInitiated) { PickFiles.survey(dir, cancelled: { box.current != gen }) }.value
             return ["folders": r.folders.map(\.json), "more": r.more, "done": r.done, "volume": SetsFileOps.volumeID(dir) ?? ""]
-        case "filesOpenAt":
-            // A tether's folder opened in Pick, after the user's click on it: only a folder Lumina may look in, read as
-            // any opened folder is (listed, then read; nothing written).
-            guard let path = body["path"] as? String, pickGranted(path) else { return false }
-            var isDir: ObjCBool = false
-            guard FileManager.default.fileExists(atPath: path, isDirectory: &isDir), isDir.boolValue else { return false }
-            open(URL(fileURLWithPath: path, isDirectory: true))
-            return true
         case "filesCopyInto":
             // Copies (never moves): each photo's RAW with its sidecar into a folder Lumina may look in, each read back and
             // compared; never over a file, never onto a card. What was made is noted, so Undo can send only that to the Trash.

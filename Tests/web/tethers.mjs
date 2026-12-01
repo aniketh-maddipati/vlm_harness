@@ -26,7 +26,7 @@ class Drives extends Bridge {
           ? { folders: [{ path: '/Volumes/Untitled/DCIM/100MSDCF', rel: 'DCIM/100MSDCF', n: 58, last: now - day }], more: 0, done: true, volume: 'A' }
           : { folders: [{ path: '/Volumes/T7/Asia/day3', rel: 'Asia/day3', n: 412, last: now - 2 * day }, { path: '/Volumes/T7/Asia/day2', rel: 'Asia/day2', n: 380, last: now - 3 * day },
               { path: '/Volumes/T7/Lumina/fixtures', rel: 'Lumina/fixtures', n: 2000, last: now - 40 * day }], more: 7, done: true, volume: 'B' };
-      case 'filesOpenAt': this.opened.push(msg.path); return true;
+      case 'openFolder': if (msg.at) { this.opened.push(msg.at); return null; } this.panels = (this.panels || 0) + 1; return null;
       default: return super.handle(msg);
     }
   }
@@ -61,6 +61,7 @@ try {
   await page.click('[data-lumina="tether-more"]'); await page.waitForSelector('[data-lumina="tether-folder"]');
   await page.click('[data-lumina="tether-folder"] >> nth=1'); await page.waitForTimeout(200);
   ok(bridge.opened[1] === '/Volumes/T7/Asia/day2', 'a click on a folder of the survey opens that one', bridge.opened);
+  ok(!bridge.panels, 'no tether click asked for the folder panel', bridge.panels);
   ok(!errors.length, 'no page errors', errors);
   await ctx.close();
   const twin = await open(browser, new Drives(), { size: [1280, 860], parity: true });
