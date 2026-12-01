@@ -553,6 +553,15 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
                 pendingShoot = nil
                 pendingOnly = nil
             }
+            // `add` with no `at` (Open's Folder tile, ⌘O, with a shoot open): the folder picked in the panel joins that
+            // shoot. A folder the Mac itself opens (`open`: a recent, the card, a relaunch) is never added; a file
+            // picked, not a folder, opens as before.
+            if body["add"] as? Bool == true, body["at"] == nil, pendingSource == nil, let shoot = lastOpened, ingest.root(named: shoot.lastPathComponent) != nil {
+                guard let picked = await chooser.chooseSource(allowsDirectories: true) else { return (NSNull(), nil) }
+                var dir: ObjCBool = false
+                if FileManager.default.fileExists(atPath: picked.path, isDirectory: &dir), dir.boolValue { return (await addSource(picked, to: shoot), nil) }
+                pendingSource = picked; pendingShoot = nil; pendingOnly = nil
+            }
             guard let url = await openPanel(allowsDirectories: true)?.first else { return (NSNull(), nil) }
             // "Opening <name>…" (CHANGES-v0.04 A1): the page shows it after 400 ms while the folder is
             // listed, and plumbing clears it when this call answers. Esc there sends openCancel (below).

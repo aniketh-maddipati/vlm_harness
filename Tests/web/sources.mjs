@@ -9,11 +9,11 @@ import { pw, Bridge, open, deadline, list, makeJpegs, makeShoot } from './lib.mj
 deadline('sources', +process.env.LUMINA_WEB_LIMIT || 180);
 let failed = 0;
 const ok = (c, name, extra) => { console.log(`${c ? 'ok  ' : 'FAIL'} ${name}${c || extra === undefined ? '' : ' · ' + JSON.stringify(extra)}`); if (!c) failed++; };
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lumina-sources-')), A = path.join(tmp, 'T7', 'tripA'), B = path.join(tmp, 'T7', 'tripB'), C = path.join(tmp, 'card', 'DCIM');
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lumina-sources-')), A = path.join(tmp, 'T7', 'tripA'), B = path.join(tmp, 'T7', 'tripB'), C = path.join(tmp, 'card', 'DCIM'), D = path.join(tmp, 'disk', 'tripD');
 const now = Math.floor(Date.now() / 1000);
 // SetsBridge's `openFolder { at, add }` and SetsIngest's mounts: an added folder is listed under the open shoot's name.
 class Sources extends Bridge {
-  constructor() { super(); this.mounts = {}; this.adds = []; this.panels = 0; this.cardAsks = []; }
+  constructor() { super(); this.mounts = {}; this.adds = []; this.panels = 0; this.cardAsks = []; this.panelAdds = []; this.pick = null; }
   async handle(msg) {
     switch (msg.op) {
       case 'filesPlaces': return { drives: [{ name: 'T7', path: path.join(tmp, 'T7'), card: false, ejectable: true, readOnly: false, granted: true }], places: [], saveTo: null, ask: false, home: '/Users/me' };
@@ -26,7 +26,14 @@ class Sources extends Bridge {
         return Object.assign({}, L, { name: root, files: L.files.map(f => ({ rel: under(f.rel), size: f.size })), xmp: [], others: L.others.map(under), onCard: true, add: true, source: path.basename(C), mount: name });
       }
       case 'openFolder':
-        if (!msg.at) { this.panels++; return null; }
+        if (!msg.at) {
+          this.panels++; this.panelAdds.push(!!msg.add);
+          // The panel (SetsBridge: `add` with no `at`): the folder picked joins the open shoot; Cancel answers null.
+          const at = this.pick; this.pick = null; if (!at || !msg.add || !this.current) return null;
+          const L = list(at), root = path.basename(this.current), name = '+' + path.basename(at), cut = L.name.length + 1, under = r => root + '/' + name + '/' + r.slice(cut);
+          this.mounts[root + '/' + name] = at;
+          return Object.assign({}, L, { name: root, files: L.files.map(f => ({ rel: under(f.rel), size: f.size })), xmp: [], others: L.others.map(under), add: true, source: path.basename(at), mount: name });
+        }
         if (msg.add && this.current) {
           const L = list(msg.at), root = path.basename(this.current), name = '+' + path.basename(msg.at), cut = L.name.length + 1, under = r => root + '/' + name + '/' + r.slice(cut);
           this.mounts[root + '/' + name] = msg.at; this.adds.push(msg.at); this.calls.push('openFolder'); (this.last = this.last || {}).openFolder = msg;
@@ -45,7 +52,7 @@ class Sources extends Bridge {
 const browser = await pw.chromium.launch();
 try {
   const jpegs = await makeJpegs(browser, 12);
-  makeShoot(A, jpegs); makeShoot(B, jpegs); makeShoot(C, jpegs);
+  makeShoot(A, jpegs); makeShoot(B, jpegs); makeShoot(C, jpegs); makeShoot(D, jpegs);
   const bridge = new Sources();
   const { ctx, page, errors } = await open(browser, bridge, { size: [1280, 860], scale: 2 });
   const L = f => page.evaluate(f), text = sel => page.$$eval(sel, a => a.map(e => e.innerText.replace(/\s+/g, ' ').trim()));
@@ -90,6 +97,15 @@ try {
   await page.click('[data-lumina="card"] [role="button"]'); await page.waitForTimeout(400);
   ok(await L(() => __lumina.logic().state.view) === 'cull' && bridge.cardAsks.length === 1 && await L(() => __lumina.logic().real.length) === 36, 'its button now goes to Pick; the card is not read again');
   ok(!bridge.panels, 'no click here asked for the folder panel', bridge.panels);
+  // The Folder tile and ⌘O, with a shoot open: the folder picked in the panel joins it; Cancel changes nothing.
+  await L(() => __lumina.logic().setView('import')); await page.waitForTimeout(300);
+  ok(/adds to this shoot/.test((await text('[data-lumina="open-folder-sub"]'))[0] || ''), 'the Folder tile says it adds to this shoot', await text('[data-lumina="open-folder-sub"]'));
+  bridge.pick = D; await page.click('[data-lumina="open-folder"]'); await read(48); await page.waitForTimeout(500);
+  const fs2 = await L(() => { const l = __lumina.logic(); return { view: l.state.view, d: l.real.filter(p => /^tripA\/\+tripD\//.test(p.path)).length, kept: l.kept().map(id => l.data.byId[id].path).sort() }; });
+  ok(bridge.panelAdds.length === 1 && bridge.panelAdds[0] === true && fs2.d === 12 && fs2.view === 'import', 'the Folder tile\'s pick joins the shoot and Open stays up', { adds: bridge.panelAdds, fs2 });
+  ok(JSON.stringify(fs2.kept) === JSON.stringify(kept1), 'what was kept is still kept', fs2.kept);
+  await L(() => __lumina.logic().openFolder(true)); await page.waitForTimeout(600);       // ⌘O, the panel cancelled
+  ok(bridge.panelAdds.length === 2 && bridge.panelAdds[1] === true && await L(() => __lumina.logic().real.length) === 48 && await L(() => __lumina.logic().state.view) === 'import', '⌘O asks to add too; cancelled, nothing changes');
   ok(!errors.length, 'no page errors', errors);
   await ctx.close();
 } finally { await browser.close(); fs.rmSync(tmp, { recursive: true, force: true }); }

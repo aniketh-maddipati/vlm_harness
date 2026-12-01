@@ -174,6 +174,39 @@ final class PhoneAirdropBridgeTests: XCTestCase {
         XCTAssertEqual(files(more), ["trip/+Downloads/IMG_2.DNG"])
     }
 
+    /// Open's Folder tile and ⌘O with a shoot open: the folder picked in the panel joins it. A folder the Mac itself
+    /// opens (a recent, the card, a relaunch) still opens alone.
+    func testAFolderPickedWithAShootOpenJoinsIt() async throws {
+        let chooser = Chooser()
+        let b = bridge(chooser)
+        let trip = root.appendingPathComponent("trip", isDirectory: true), more = root.appendingPathComponent("more", isDirectory: true)
+        for d in [trip, more] { try fm.createDirectory(at: d, withIntermediateDirectories: true) }
+        try Data("a".utf8).write(to: trip.appendingPathComponent("DSC1.ARW"))
+        try Data("b".utf8).write(to: more.appendingPathComponent("DSC1.ARW"))
+        // No shoot open: `add` opens the pick alone.
+        chooser.source = trip
+        let first = await call(b, ["op": "openFolder", "add": true])
+        XCTAssertNil(first["add"])
+        XCTAssertEqual(files(first), ["trip/DSC1.ARW"])
+        // A shoot open: the pick joins it.
+        chooser.source = more
+        let added = await call(b, ["op": "openFolder", "add": true])
+        XCTAssertEqual(added["add"] as? Bool, true)
+        XCTAssertEqual(added["name"] as? String, "trip")
+        XCTAssertEqual(files(added), ["trip/+more/DSC1.ARW"], "the same file name stays apart")
+        XCTAssertEqual(b.ingest.root(named: "trip")?.path, trip.path)
+        // The panel cancelled: nothing.
+        chooser.source = nil
+        let (none, _) = await b.userContentController(WKUserContentController(), didReceive: Message(["op": "openFolder", "add": true]))
+        XCTAssertTrue(none is NSNull)
+        XCTAssertNotNil(b.ingest.mounted(root: "trip", rel: "+more/DSC1.ARW"), "the shoot and its sources are as they were")
+        // A folder the Mac opens itself is not added.
+        b.open(more)
+        let alone = await call(b, ["op": "openFolder", "add": true])
+        XCTAssertNil(alone["add"])
+        XCTAssertEqual(files(alone), ["more/DSC1.ARW"])
+    }
+
     func testWhatWaitedIsOfferedAgainAfterARelaunch() async throws {
         let chooser = Chooser()
         chooser.dest = downloads

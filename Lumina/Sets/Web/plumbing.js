@@ -466,8 +466,10 @@
       // `add`: the folder joins the shoot that is open. The Mac lists it under the shoot's own name
       // ("<shoot>/+<name>/…"), and the two listings are read as one: decisions come back from the
       // session written just above, as they do when the same folder is opened again.
-      const add = !!(at && opt && opt.add && lastL && logic.real && logic.real.length);
-      const L = await native('openFolder', at ? (add ? { at: String(at), add: true } : { at: String(at) }) : {});
+      // With no `at` (the Folder tile, ⌘O) and a shoot open, the folder picked in the panel joins it too; the Mac
+      // answers a plain listing instead when it opened the folder itself (a recent, the card, a relaunch).
+      const add = !!((at ? opt && opt.add : !cfg.parity) && lastL && logic.real && logic.real.length);
+      const L = await native('openFolder', at ? (add ? { at: String(at), add: true } : { at: String(at) }) : (add ? { add: true } : {}));
       if (typeof window.luminaOpening === 'function') window.luminaOpening(null);
       if (L && L.refused) { logic.say(L.why || 'that folder could not be opened'); return; }
       if (L && L.add) { if (!(L.files || []).length) logic.say('no ARW or DNG in ' + (L.source || 'that folder')); else await joinSource(L); return; }
