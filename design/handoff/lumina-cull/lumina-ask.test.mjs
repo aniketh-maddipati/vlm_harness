@@ -161,4 +161,14 @@ eq('multi-word completes',co('alr').ghost,'eady here');
   eq('a clock that agrees says nothing',A.clockOff(N.map(p=>({...p,date:p.date+12*36e5}))),null);
   eq('no brightness measured: no guess',A.clockOff(P),null); }
 
+// more words from the SD card (2026-11-30): but, it, except, read, sharpest, each burst
+{ eq('but, it, except',[st('people but not blurry').scope,st('day 1 except kept').scope],[[{k:'has',v:'people',not:false},{k:'is',v:'soft',not:true}],[{k:'day',v:1,not:false},{k:'keep',v:true,not:true}]]);
+  eq('sharpest of each burst keeps one per stack',[st('keep the sharpest of each burst').unknown,ids('keep the sharpest of each burst')],[[],[8]]); // stack s1 = 8 (.96) and 9 (.33)
+  eq('…plans a keep',pl('keep the sharpest of each burst').ops,[{op:'keep',ids:[8]}]);
+  eq('…round trip',st(A.phrase(st('sharpest of each burst'))),st('sharpest of each burst'));
+  eq('sharpest alone still asks how many',pl('sharpest').why,'best how many?');
+  const T=mk(p=>({...p,tags:[],text:p.id===4?['exit']:[]})), CT=A.context(T);
+  eq('read = photos with words in them',A.resolve(A.parse('signs i can read',CT).st,T,CT).ids,[4]);
+  eq('read on an untagged shoot says so',pl('read').why,'text in the photos has not been measured for this shoot yet'); }
+
 console.log(bad?'\n'+bad+' FAILED':'\nall ok'); process.exit(bad?1:0);
