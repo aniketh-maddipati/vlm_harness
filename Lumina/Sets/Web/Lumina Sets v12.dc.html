@@ -2040,7 +2040,7 @@ class Component extends DCLogic {
   askCalc(){ const s=this.state, A=window.LuminaAsk, q=(s.ask||{}).q||'', items=this.askItems(), K=this._acK; if(K&&K[0]===items&&K[1]===q&&K[2]===s.cur&&K[3]===s.sel) return this._ac;
     const cp=this.data.byId[s.cur], sel=this.selIds(), ctx=A.context(items,{cursor:cp?{row:cp.mi,stack:this.grpOf(s.cur)}:null,selection:sel.length?sel:null}), P=A.parse(q,ctx), st=P.st, R=A.resolve(st,items,ctx), plan=A.plan(st,items,ctx), comp=A.complete(q,ctx), v=st.verb;
     const live=P.toks.some(t=>t.t==='unknown'&&t.live), setU=P.toks.filter(t=>t.t==='unknown'&&!t.live).map(t=>t.w), cv=window.luminaCanvas;
-    const note=!plan.ok?'':v.k==='look'?'looks arrive with the Edit step':v.k==='group'&&!(cv&&cv.arrange)?'rows '+A.phrase({scope:[],verb:v,unknown:[]})+' are not here yet':'', can=plan.ok&&!note, op=plan.ops.find(o=>o.ids), touch=q.trim()&&can&&op?op.ids:[], T={}; touch.forEach(id=>{ T[id]=true; });
+    const has=k=>plan.ops.some(o=>o.op===k), note=!plan.ok?'':v.k==='look'?'looks arrive with the Edit step':(has('order')||has('mark'))&&!(cv&&cv.arrange)?(has('order')?'ranking is':'focus marks are')+' not here yet':has('mode')&&!(cv&&cv.mode)?'pick one is not here yet':has('lock')&&!(cv&&cv.lock)?'locking rows is not here yet':v.k==='group'&&!(cv&&cv.arrange)?'rows '+A.phrase({scope:[],verb:v,unknown:[]})+' are not here yet':'', can=plan.ok&&!note, op=plan.ops.find(o=>o.ids), touch=q.trim()&&can&&op?op.ids:[], T={}; touch.forEach(id=>{ T[id]=true; });
     const cr=R.steps.map(x=>({kind:'who',t:x.text,n:x.n})); if(v&&!st.scope.length) cr.push({kind:'who',t:'everything',n:items.length}); setU.forEach(w=>cr.push({kind:'unk',t:w+' ?'})); if(v){ cr.push({kind:'verb',t:v.k==='show'?'show only these':v.k==='drop'?'un-keep':A.phrase({scope:[],verb:v,unknown:[]}),n:can&&v.k!=='show'&&v.k!=='group'?plan.n:null}); if(can) cr.push({kind:'state',t:'preview'}); }
     const why=setU.length?'"'+setU[0]+'" is not a word it knows':!plan.ok&&!live?plan.why:'';
     const tn=st.scope.some(c=>c.k==='tag'||c.k==='text'||(c.k==='has'&&(c.v==='sky'||c.v==='people')))?this.askTagN():null, tgS=tn&&tn[0]<tn[1]?'tagged '+tn[0]+' of '+tn[1]:'', g0=why||note||A.glimpse(st,items,ctx);
@@ -2060,14 +2060,20 @@ class Component extends DCLogic {
     if((e.metaKey||e.ctrlKey)&&(k==='z'||k==='Z')&&!q){ e.preventDefault(); return e.shiftKey?this.redo():this.undo(); } }
   // ⏎: the statement's ops through the page's own edits. keep / un-keep = commit (what ⏎ and R write); a view = the canvas layer's arrange when it is there, else askView; one undo entry either way
   askGo(){ const s=this.state, a=s.ask; if(!a||!a.q.trim()) return; const c=this.askCalc(); if(!c.can) return this.setState({ask:{...a,why:c.whyAll||'nothing to apply'}});
-    const ops=c.plan.ops, lab='ask · '+c.plan.report, view=ops.find(o=>o.op==='view'), grp=ops.find(o=>o.op==='group'), mark=ops.find(o=>o.op==='keep'||o.op==='unkeep'), cv=window.luminaCanvas; let ids=[];
-    if(view||grp){ let drew=false; const arg={ids:view?view.ids.slice():this.data.order.slice()}; if(grp) arg.groupBy=grp.by; if(cv&&cv.arrange){ try{ drew=cv.arrange(arg)===true; }catch(_){} }
-      if(drew){ const n=(s.askCv||0)+1; (this._acvA=this._acvA||{})[n]=arg; this._acvN=n; this.apply({},lab,false,{askCv:n},{askCv:s.askCv||0}); }
-      else if(grp) return this.setState({ask:{...a,why:'rows '+window.LuminaAsk.phrase({scope:[],verb:{k:'group',by:grp.by},unknown:[]})+' are not here yet'}});
+    const ops=c.plan.ops, lab='ask · '+c.plan.report, op=k=>ops.find(o=>o.op===k), view=op('view'), grp=op('group'), ord=op('order'), mk=op('mark'), md=op('mode'), lk=op('lock'), mark=ops.find(o=>o.op==='keep'||o.op==='unkeep'), cv=window.luminaCanvas; let ids=[], did=false;
+    const no=why=>this.setState({ask:{...a,why}});
+    if(mark){ const patch={}; mark.ids.forEach(id=>{ patch[id]=mark.op==='keep'?'keep':null; }); this.commit(patch,lab,false); ids=mark.ids; did=true; }
+    if(view||grp||ord||mk){ let drew=false; const was=cv&&cv.current?cv.current():null, arg={ids:view?view.ids.slice():was&&was.ids?was.ids.slice():this.data.order.slice()};
+      if(grp) arg.groupBy=grp.by; else if(was&&was.groupBy&&!view) arg.groupBy=was.groupBy; if(ord){ arg.orderBy=ord.by; arg.dir=ord.dir; } if(mk) arg.mark=mk.what; if(md) arg._mode=md.v;
+      if(cv&&cv.arrange){ try{ drew=cv.arrange(arg)===true; }catch(_){} }
+      if(drew){ const n=(s.askCv||0)+1; (this._acvA=this._acvA||{})[n]=arg; this._acvN=n; if(!did) this.apply({},lab,false,{askCv:n},{askCv:s.askCv||0}); }
+      else if(grp||ord||mk) return no((grp?'rows '+window.LuminaAsk.phrase({scope:[],verb:{k:'group',by:grp.by},unknown:[]})+' are':ord?'ranking is':'focus marks are')+' not here yet');
       else { const set={}; view.ids.forEach(id=>{ set[id]=true; }); this.apply({},lab,false,{askView:set,open:null},{askView:s.askView||null}); }
-      ids=view?view.ids:[]; }
-    else if(mark){ const patch={}; mark.ids.forEach(id=>{ patch[id]=mark.op==='keep'?'keep':null; }); this.commit(patch,lab,false); ids=mark.ids; }
-    else return this.setState({ask:{...a,why:'nothing to apply'}});
+      if(!ids.length) ids=view?view.ids:[]; did=true; }
+    // a way of working (pick one per row) and locks belong to the canvas; it keeps their state and its own undo
+    if(md){ let ok=false; try{ ok=!!(cv&&cv.mode&&cv.mode(md.v)===true); }catch(_){} if(!ok) return no('pick one is not here yet'); did=true; }
+    if(lk){ let ok=false; try{ ok=!!(cv&&cv.lock&&cv.lock(lk.v)===true); }catch(_){} if(!ok) return no('locking rows is not here yet'); did=true; }
+    if(!did) return no('nothing to apply');
     this._askLast=a.q.trim(); const n=c.plan.n;
     this.setState({ask:{q:'',done:{crumbs:c.crumbs.filter(x=>x.kind!=='state'),k:0,n,fin:false,report:c.plan.report,u:Math.min(100,s.undo.length+1)}}},()=>{ const C=this.layout().cells; if(C.length&&this.layout().at[this.state.cur]==null) this.setState({cur:C[0].id}); this.askWork(ids,n); }); }
   // the working state: the touched tiles glow one after another (90 ms apart, the whole run 1.5 s at most) while the last crumb counts
@@ -2076,7 +2082,7 @@ class Component extends DCLogic {
     if(el) ids.forEach((id,i)=>{ const c=L.cells[L.at[id]]; if(!c||seen[c.id]) return; seen[c.id]=true; const t=el.querySelector('[data-tile="'+c.id+'"]'), b=t&&t.firstElementChild; try{ if(b&&b.animate) b.animate([{opacity:1,boxShadow:off},{opacity:1,boxShadow:glow,offset:0.35},{opacity:1,boxShadow:off}],{duration:750,delay:i*gap,easing:'cubic-bezier(0.2,0.7,0.2,1)',pseudoElement:'::after'}); }catch(_){} });
     this._awT=setInterval(()=>{ if(this._dead) return clearInterval(this._awT); const k=Math.min(n,Math.floor((Date.now()-t0)/gap)+1); if(k>=n) clearInterval(this._awT); fin(k); },Math.max(60,gap)); }
   // after every update: an undo or redo of a view the canvas layer drew goes back through that layer
-  askTick(){ this.askTag(); const n=this.state.askCv||0, was=this._acvN||0; if(n===was) return; this._acvN=n; const cv=window.luminaCanvas; if(!cv) return; try{ if(n===0) cv.reset(); else if(this._acvA&&this._acvA[n]) cv.arrange(this._acvA[n]); }catch(_){} }
+  askTick(){ this.askTag(); const n=this.state.askCv||0, was=this._acvN||0; if(n===was) return; this._acvN=n; const cv=window.luminaCanvas; if(!cv) return; try{ if(n===0) cv.reset(); else if(this._acvA&&this._acvA[n]) cv.arrange(this._acvA[n]); if(cv.mode) cv.mode(n&&this._acvA&&this._acvA[n]?this._acvA[n]._mode||null:null); }catch(_){} }
   askVals(out){ const s=this.state, a=s.ask; if(this.askHas()&&out.gcols){ const sc=out.gcols.flatMap(g=>g.secs).find(x=>/^VIEW\b/.test(x.h||'')); if(sc) sc.lines=sc.lines.concat([{k:'/',t:'the ask line · type who and what · ⏎ applies · esc leaves',go:null}]); }
     if(!a||!this.askHas()||s.view!=='cull'||s.large||!this.data.order.length) return {on:false};
     const c=this.askCalc(), q=a.q, has=!!q.trim(), done=a.done&&!has&&s.undo.length>=a.done.u?a.done:null, foc=document.activeElement===this.askRef.current, IN='askIn 260ms cubic-bezier(0.2,0.7,0.2,1) both';
