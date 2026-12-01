@@ -324,6 +324,10 @@
     reveal: (paths) => native('filesReveal', { paths: (paths || []).map(String) }),
     savedCheck: (list) => native('filesSavedCheck', { list: (list || []).map(e => ({ id: String(e && e.id), at: Number(e && e.at) || 0, paths: ((e && e.paths) || []).map(String) })) }),
     savedText: (path) => native('filesSavedText', { path: String(path || '') }),
+    // Open's tethers: where the RAWs are on a drive Lumina may look in (folders, counts, newest dates), and one of
+    // those folders opened in Pick.
+    rawSurvey: (path) => native('filesRawSurvey', { path: String(path || '') }),
+    openAt: (path) => native('filesOpenAt', { path: String(path || '') }),
     dirSearch: (q, o) => native('filesDirSearch', { q: String(q || ''), opts: { roots: ((o && o.roots) || []).map(String), after: o && o.after != null ? String(o.after) : null, limit: Number(o && o.limit) || 50 } }),
     copyInto: (items) => native('filesCopyInto', { items: (items || []).map(m => ({ from: String(m && m.from), to: String(m && m.to) })) }),
     dirRename: (path, name) => native('filesDirRename', { path: String(path || ''), name: String(name || '') }),
@@ -354,7 +358,7 @@
     // and the browser's own storage in the prototype. Measure it the prototype's way so the twins compare.
     // Handoff's file view does the same: the sample shoot's drives come from the page's own stand-in
     // (hoHost), and the view is built as the prototype builds it.
-    if (cfg.parity) for (const k of ['cacheParts', 'cacheView', 'hoHost', 'handoffView']) {
+    if (cfg.parity) for (const k of ['cacheParts', 'cacheView', 'hoHost', 'handoffView', 'teHost']) {
       if (typeof logic[k] !== 'function') continue;
       const f = logic[k].bind(logic), C = logic.constructor;
       logic[k] = () => { const app = C.app; C.app = () => false; try { return f(); } finally { C.app = app; } };
