@@ -76,7 +76,7 @@
   let lastL = null, stayOpen = false;
   // AirDrop into Photos: the Mac names RAWs that arrived (set in patch, below; __lumina.phoneAirdrop calls it),
   // and the id of the shoot of arrivals, while it is the open one (lumina.airdropShoot).
-  let phoneAirdropTell = null, phoneAirdropShoot = null;
+  let phoneAirdropTell = null, phoneAirdropShoot = null, phoneAirdropSay = null;
   // realInfo arrives when the read ends. Until then the folder name is on the read itself, so a
   // photo opened in Edit mid-read still has a path the canvas can find.
   const shootName = l => (l && l.state.realInfo && l.state.realInfo.name) || (reading && reading.name) || '';
@@ -714,8 +714,10 @@
       }, () => {});
       const adArrived = b => {
         const have = new Set(adMine().map(f => f.name)), raws = ((b && b.raws) || []).filter(a => a && a.name && !have.has(a.name));
-        const lossy = Math.max(0, +(b && b.lossy) || 0);
-        if (!raws.length && !lossy) return;
+        // HEIC and JPEG arrivals by name (a count from an older Mac half still counts): each is shown once, not added.
+        const told = new Set((logic.state.adNew || {}).lossyN || []);
+        const lossy = Array.isArray(b && b.lossy) ? [...new Set(b.lossy.map(String))].filter(n => !told.has(n)) : Math.max(0, +(b && b.lossy) || 0);
+        if (!raws.length && !(Array.isArray(lossy) ? lossy.length : lossy)) return;
         // A name that arrives again is another file: its old picture goes.
         for (const a of raws) if (logic._adTh) delete logic._adTh[a.name];
         logic.phoneArrived(raws.map(a => ({ name: a.name, size: +a.size || 0, lastModified: Date.now(), webkitRelativePath: 'AirDrop/' + a.name, __luminaAirdrop: true })), lossy);
@@ -724,10 +726,14 @@
       const adState = st => {
         if (!st) return st;
         if (!!logic.state.adOn !== !!st.on) logic.setState({ adOn: !!st.on });
+        // Not on, with a reason (the folder gone, access taken away): the page's own line says it, and arrivals the
+        // Mac can no longer open are taken off the page.
+        if (!st.on && st.why) { const a = logic.state.adNew, rest = a ? a.files.filter(f => !(f && f.__luminaAirdrop)) : []; logic.setState({ adMsg: String(st.why), adNew: a && (rest.length || a.lossy) ? Object.assign({}, a, { files: rest }) : null }); }
+        else if (st.on && logic.state.adMsg) logic.setState({ adMsg: '' });
         if (st.on && (st.waiting || []).length) adArrived({ raws: st.waiting, lossy: 0 });
         return st;
       };
-      phoneAirdropTell = adArrived;
+      phoneAirdropTell = adArrived; phoneAirdropSay = adState;
       window.lumina.watchAirdrop = on => native('phoneAirdrop', { on: !!on }).then(adState);
       // The open shoot is one of arrivals: more of them join it. Any other shoot is closed (and saved) for theirs.
       Object.defineProperty(window.lumina, 'airdropShoot', { configurable: true, get: () => !!shootId && shootId === phoneAirdropShoot });
@@ -740,6 +746,7 @@
         const left = rest.length || a.lossy ? Object.assign({}, a, { files: rest }) : null;
         if (!L || !Array.isArray(L.files) || !L.files.length) { logic.setState({ adNew: left }); return logic.say((L && L.why) || 'Those photos can’t be opened'); }
         logic.setState({ adNew: rest.length ? left : null, phonePage: false });
+        for (const f of mine) if (logic._adTh) delete logic._adTh[f.name];       // their tiles are gone: so are the pictures
         window.luminaAccess(false); window.luminaCardGone(false);
         window.lumina.readingCard = !!L.onCard;
         await ingest(L);
@@ -1537,6 +1544,8 @@
     say(t) { const l = window.__lumina.logic(); if (l) l.say(t); },
     // SetsBridge.phoneAirdropArrived: { raws: [{name, size}], lossy } settled in the watched folder.
     phoneAirdrop(b) { if (phoneAirdropTell) phoneAirdropTell(b); },
+    // SetsBridge.phoneAirdropWentAway: the watch stopped by itself ({on: false, why}).
+    phoneAirdropState(st) { if (phoneAirdropSay) phoneAirdropSay(st); },
     openFolder() { const l = window.__lumina.logic(); if (l) l.openFolder(true); },
     undo() {
       const a = document.activeElement;

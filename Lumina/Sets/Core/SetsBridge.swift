@@ -1344,7 +1344,15 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     /// The watched folder, held through `access` while it is watched.
     private var phoneAirdropFolder: URL?
     private var phoneAirdropHold: Int?
-    private var phoneAirdrop = PhoneAirdrop()
+    /// What waits is kept in `pick/airdrop-waiting.json` (names and sizes), so a relaunch offers it again.
+    private var phoneAirdrop = PhoneAirdrop() { didSet { if phoneAirdrop.waiting != oldValue.waiting { phoneAirdropKeep() } } }
+    private var phoneAirdropWaitingFile: URL { supportDir.appendingPathComponent("pick", isDirectory: true).appendingPathComponent("airdrop-waiting.json") }
+
+    private func phoneAirdropKeep() {
+        guard phoneAirdropFolder != nil else { return }
+        try? FileManager.default.createDirectory(at: phoneAirdropWaitingFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? JSONEncoder().encode(phoneAirdrop.waiting).write(to: phoneAirdropWaitingFile, options: .atomic)
+    }
 
     /// What the page is told: whether the folder is watched now, its name, the RAWs that arrived and wait, and, when
     /// turning it on did not work, why (the page shows the line).
@@ -1368,10 +1376,11 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             access.release(hold)
         }
         guard ask else {
-            // Left on, and the folder can't be read any more: the switch goes off rather than ask without a click.
+            // Left on, and the folder can't be read any more: the switch goes off rather than ask without a click,
+            // and the page says so.
             if var off = phoneAirdropStore.read(), off.on { off.on = false; phoneAirdropStore.write(off) }
             LuminaLog.app.error("phone airdrop: the watched folder can't be read; the switch is off")
-            return nil
+            return Self.phoneAirdropLost
         }
         let downloads = SkimDrive.realHome().appendingPathComponent("Downloads", isDirectory: true)
         guard let picked = await chooser.chooseDestination(label: "phone-airdrop", suggested: downloads, refusal: nil) else { return nil }
@@ -1387,10 +1396,30 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     private func phoneAirdropStart(_ folder: URL) -> Bool {
         guard (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) != nil else { return false }
         phoneAirdropFolder = folder
-        phoneAirdrop = PhoneAirdrop()
-        // What is in the folder now is the watcher's baseline: never an arrival.
-        phoneAirdropWatch.start(folder: folder, onBatch: Self.phoneAirdropBatch(SkimAirdropOwner(self), folder))
+        // What is in the folder now is the watcher's baseline, never an arrival; what waited at the last quit and
+        // is still there as it was waits again.
+        let saved = (try? Data(contentsOf: phoneAirdropWaitingFile)).flatMap { try? JSONDecoder().decode([String: Int64].self, from: $0) } ?? [:]
+        phoneAirdrop = PhoneAirdrop(restoring: saved) { name in
+            ((try? folder.appendingPathComponent(name).resourceValues(forKeys: [.fileSizeKey]))?.fileSize).map(Int64.init)
+        }
+        let me = SkimAirdropOwner(self)
+        phoneAirdropWatch.start(folder: folder, onBatch: Self.phoneAirdropBatch(me, folder), onGone: Self.phoneAirdropGone(me, folder))
         return true
+    }
+
+    static let phoneAirdropLost = "Lumina can’t read the folder it was watching any more. Choose Watch Downloads again."
+
+    private nonisolated static func phoneAirdropGone(_ me: SkimAirdropOwner, _ folder: URL) -> () -> Void {
+        { Task { @MainActor in me.bridge?.phoneAirdropWentAway(folder) } }
+    }
+
+    /// The watched folder can no longer be listed (moved, deleted, its drive out, access taken away): the switch
+    /// goes off and the page is told why.
+    private func phoneAirdropWentAway(_ folder: URL) {
+        guard phoneAirdropFolder == folder else { return }
+        LuminaLog.app.error("phone airdrop: the watched folder went away; the switch is off")
+        phoneAirdropOff()
+        push("__lumina.phoneAirdropState && __lumina.phoneAirdropState(\(Self.json(phoneAirdropState(why: Self.phoneAirdropLost))))")
     }
 
     /// The watcher's callback (it runs on the watcher's queue, so it is made outside the main actor).
@@ -1403,7 +1432,7 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
         guard phoneAirdropFolder == folder else { return }
         phoneAirdrop.arrived(batch.raws)
         LuminaLog.app.notice("phone airdrop: \(batch.raws.count, privacy: .public) RAW, \(batch.lossy, privacy: .public) HEIC or JPEG arrived")
-        let told: [String: Any] = ["raws": batch.raws.map { ["name": $0.name, "size": $0.size] as [String: Any] }, "lossy": batch.lossy]
+        let told: [String: Any] = ["raws": batch.raws.map { ["name": $0.name, "size": $0.size] as [String: Any] }, "lossy": batch.lossyNames]
         push("__lumina.phoneAirdrop && __lumina.phoneAirdrop(\(Self.json(told)))")
     }
 
@@ -1414,6 +1443,7 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
         phoneAirdropHold = nil
         phoneAirdropFolder = nil
         phoneAirdrop = PhoneAirdrop()
+        try? FileManager.default.removeItem(at: phoneAirdropWaitingFile)
         if var saved = phoneAirdropStore.read(), saved.on { saved.on = false; phoneAirdropStore.write(saved) }
     }
 

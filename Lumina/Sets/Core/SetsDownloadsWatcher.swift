@@ -18,6 +18,8 @@ nonisolated final class SetsDownloadsWatcher: @unchecked Sendable {
     struct Batch: Equatable, Sendable {
         let raws: [Arrival]
         let lossy: Int
+        /// The HEIC and JPEG arrivals `lossy` counts, by name (the page shows each as not added).
+        var lossyNames: [String] = []
 
         var isEmpty: Bool { raws.isEmpty && lossy == 0 }
     }
@@ -57,6 +59,7 @@ nonisolated final class SetsDownloadsWatcher: @unchecked Sendable {
 
             var raws: [Arrival] = []
             var lossy = 0
+            var lossyNames: [String] = []
             for entry in candidates {
                 let kind = Self.kind(of: entry.name)!
                 var observation = observations[entry.name]
@@ -78,11 +81,12 @@ nonisolated final class SetsDownloadsWatcher: @unchecked Sendable {
                         raws.append(Arrival(name: entry.name, size: entry.size))
                     case .lossy:
                         lossy += 1
+                        lossyNames.append(entry.name)
                     }
                 }
                 observations[entry.name] = observation
             }
-            return Batch(raws: raws, lossy: lossy)
+            return Batch(raws: raws, lossy: lossy, lossyNames: lossyNames)
         }
 
         private enum Kind { case raw, lossy }
@@ -111,6 +115,10 @@ nonisolated final class SetsDownloadsWatcher: @unchecked Sendable {
     private var folder: URL?
     private var core: Core?
     private var onBatch: ((Batch) -> Void)?
+    private var onGone: (() -> Void)?
+    /// Listings that failed in a row. One can be a passing error; `goneAfter` of them is a folder that went away.
+    private var failed = 0
+    static let goneAfter = 3
     private var generation: UInt64 = 0
 
     init(stabilityInterval: TimeInterval = 1.0) {
@@ -120,14 +128,18 @@ nonisolated final class SetsDownloadsWatcher: @unchecked Sendable {
     }
 
     /// Starts with an immediate baseline scan, then polls at `every`. Re-starting replaces the
-    /// previous watch. Batches are serialized on the watcher's utility queue.
-    func start(folder: URL, every: TimeInterval = 1.5, onBatch: @escaping (Batch) -> Void) {
+    /// previous watch. Batches are serialized on the watcher's utility queue. `onGone` is called there once, when
+    /// the folder could not be listed `goneAfter` looks in a row (moved, deleted, its drive out, access taken away);
+    /// the watch has stopped by then.
+    func start(folder: URL, every: TimeInterval = 1.5, onBatch: @escaping (Batch) -> Void, onGone: (() -> Void)? = nil) {
         onQueue {
             cancelTimer()
             generation &+= 1
             self.folder = folder
             core = Core(stabilityInterval: stabilityInterval)
             self.onBatch = onBatch
+            self.onGone = onGone
+            failed = 0
 
             let token = generation
             let source = DispatchSource.makeTimerSource(queue: queue)
@@ -150,6 +162,7 @@ nonisolated final class SetsDownloadsWatcher: @unchecked Sendable {
             folder = nil
             core = nil
             onBatch = nil
+            onGone = nil
         }
     }
 
@@ -159,7 +172,17 @@ nonisolated final class SetsDownloadsWatcher: @unchecked Sendable {
     }
 
     private func scan() {
-        guard let folder, var core, let entries = Self.list(folder) else { return }
+        guard let folder, var core else { return }
+        guard let entries = Self.list(folder) else {
+            failed += 1
+            if failed >= Self.goneAfter {
+                let gone = onGone
+                stop()
+                gone?()
+            }
+            return
+        }
+        failed = 0
         let batch = core.scan(entries: entries, now: ProcessInfo.processInfo.systemUptime)
         self.core = core
         if !batch.isEmpty { onBatch?(batch) }

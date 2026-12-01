@@ -3,9 +3,9 @@
 // the Mac answers; the watcher and the listing themselves are PhoneAirdropTests and SetsDownloadsWatcherTests).
 //   node Tests/web/phone-airdrop.mjs
 import fs from 'fs'; import os from 'os'; import path from 'path';
-import { pw, makeJpegs, makeShoot, Bridge, list, open, deadline } from './lib.mjs';
+import { pw, makeJpegs, makeShoot, Bridge, open, deadline, tiff } from './lib.mjs';
 
-deadline('phone-airdrop.mjs', 240);
+deadline('phone-airdrop.mjs', 300);
 let fails = 0;
 const ok = (c, m, extra) => { console.log((c ? 'ok   ' : 'FAIL ') + m + (c || extra === undefined ? '' : '  ' + JSON.stringify(extra))); if (!c) fails++; };
 
@@ -13,8 +13,8 @@ const ok = (c, m, extra) => { console.log((c ? 'ok   ' : 'FAIL ') + m + (c || ex
 class AirBridge extends Bridge {
   constructor(folder) { super(); this.folder = folder; this.ad = { on: false, saved: false, cancel: false, waiting: [], taken: new Set(), opens: [], thumbs: [] }; }
   state(why) { return { on: this.ad.on, folder: this.ad.on ? path.basename(this.folder) : null, waiting: this.ad.on ? this.ad.waiting : [], why: why || null }; }
-  arrive(names, lossy = 0) {
-    const raws = names.map(name => ({ name, size: fs.statSync(path.join(this.folder, name)).size }));
+  arrive(names, lossy = []) {
+    const raws = names.map(name => ({ name, size: fs.existsSync(path.join(this.folder, name)) ? fs.statSync(path.join(this.folder, name)).size : 1 }));
     this.ad.waiting.push(...raws);
     return this.page.evaluate(b => __lumina.phoneAirdrop(b), { raws, lossy });
   }
@@ -24,11 +24,12 @@ class AirBridge extends Bridge {
         this.calls.push(msg.op); (this.ad.asks = this.ad.asks || []).push(msg.on);
         if (msg.on === false) { this.ad.on = false; this.ad.saved = false; this.ad.waiting = []; }
         else if (!this.ad.on && msg.on === true) { if (this.ad.cancel) return this.state(); this.ad.on = true; this.ad.saved = true; }   // the folder panel
+        else if (!this.ad.on && this.ad.saved && this.ad.lost) { this.ad.saved = false; return this.state(this.ad.lost); }           // left on, the folder gone
         else if (!this.ad.on && this.ad.saved) this.ad.on = true;                                                                  // left on: no panel
         return this.state();
       case 'phoneAirdropThumb':
         this.calls.push(msg.op); this.ad.thumbs.push(msg.name);
-        return this.ad.waiting.some(w => w.name === msg.name) ? 'data:image/jpeg;base64,/9j/2Q==' : null;
+        return this.ad.waiting.some(w => w.name === msg.name) && !/FAKE/.test(msg.name) ? 'data:image/jpeg;base64,/9j/2Q==' : null;
       case 'phoneAirdropOpen': {
         this.calls.push(msg.op); this.ad.opens.push(msg.names);
         if (!this.ad.on) return { why: 'Lumina isn’t watching for AirDrop any more.' };
@@ -39,10 +40,11 @@ class AirBridge extends Bridge {
         names.forEach(n => this.ad.taken.add(n));
         this.ad.waiting = this.ad.waiting.filter(w => !names.includes(w.name));
         this.roots[path.basename(this.folder)] = this.folder; this.current = this.folder;
-        const L = list(this.folder), base = path.basename(this.folder) + '/';
-        L.files = L.files.filter(f => this.ad.taken.has(f.rel.slice(base.length)));
-        L.xmp = []; L.others = [];
-        return L;
+        // PhoneAirdrop.listing: the files named that are still there, at the top of the folder.
+        const base = path.basename(this.folder);
+        const files = [...this.ad.taken].sort().filter(n => fs.existsSync(path.join(this.folder, n))).map(n => ({ rel: base + '/' + n, size: fs.statSync(path.join(this.folder, n)).size }));
+        if (!files.length) return { why: 'Those photos aren’t in Downloads any more.' };
+        return { name: base, files, xmp: [], others: [], workers: 4, onCard: false, skippedXmp: [], unreadableXmp: [] };
       }
       default: return super.handle(msg);
     }
@@ -90,7 +92,7 @@ const loaded = (page, n) => page.waitForFunction(n => { const l = __lumina.logic
   ok(/listening for AirDrop/.test(await text(page, '[data-lumina="open-phone"]')), 'Open: the Phone tile says listening for AirDrop');
 
   // Three RAWs and a HEIC arrive while the page is on Open
-  await bridge.arrive(['DSC01001.ARW', 'DSC01002.ARW', 'DSC01003.ARW'], 1); await page.waitForTimeout(300);
+  await bridge.arrive(['DSC01001.ARW', 'DSC01002.ARW', 'DSC01003.ARW'], ['IMG_0001.HEIC']); await page.waitForTimeout(300);
   let s = await S(page);
   ok(s.files.length === 3 && s.lossy === 1, 'arrivals reach the page: 3 RAW, 1 HEIC or JPEG counted', s);
   ok(/3 RAWs arrived/.test(await text(page, '[data-lumina="open-phone"]')), 'Open: the Phone tile says 3 RAWs arrived', await text(page, '[data-lumina="open-phone"]'));
@@ -161,6 +163,133 @@ const loaded = (page, n) => page.waitForFunction(n => { const l = __lumina.logic
   ok(/1 RAW arrived/.test(await text(page, '[data-lumina="open-phone"]')), 'Open: the Phone tile says 1 RAW arrived', await text(page, '[data-lumina="open-phone"]'));
   ok(errors.length === 0, 'no page errors after the relaunch', errors);
   await ctx.close();
+
+  // ——— Scenarios (owner's list, 2026-11-30). Arrivals are simulated: the stand-in names files as the Mac would.
+  {
+    const dl = path.join(tmp, 'Scen', 'Downloads'); fs.mkdirSync(dl, { recursive: true });
+    const jp = await makeJpegs(browser, 6);
+    const raw = (name, model, i = 0) => fs.writeFileSync(path.join(dl, name), tiff({ date: '2026:11:29 12:34:5' + i, jpeg: jp[i], model }));
+    raw('IMG_0001.DNG', 'iPhone 16 Pro', 0); raw('IMG_0001 2.DNG', 'iPhone 16 Pro', 1);
+    const PIXEL = 'PXL_20261129_123456789.RAW-01.COVER.dng', PIXEL_JPG = 'PXL_20261129_123456789.RAW-02.ORIGINAL.jpg', SAMSUNG = '20261129_123456.dng', GENERIC = 'IMG_20261129_123456.dng';
+    raw(PIXEL, 'Pixel 9 Pro', 2); raw(SAMSUNG, 'SM-S928B', 3); raw(GENERIC, 'moto g power', 4);
+    fs.writeFileSync(path.join(dl, 'FAKE.DNG'), 'this is a text file with a RAW name');
+    const b = new AirBridge(dl);
+    const o = await open(browser, b, { prefs: { rating: 4, adv: true, tsz: 1, enter: true } });
+    const pg = o.page;
+    await pg.evaluate(() => { __lumina.logic().tourEnd(); try { localStorage.removeItem('lumina-phone-kind'); } catch (_) {} });
+    const clear = async () => { b.ad.waiting = []; await pg.evaluate(() => __lumina.logic().setState({ adNew: null, phonePage: false })); await pg.waitForTimeout(80); };
+    const strips = () => pg.evaluate(() => document.querySelectorAll('[data-lumina="phone-arrived"]').length);
+    await pg.evaluate(() => window.lumina.watchAirdrop(true)); await pg.waitForTimeout(150);
+
+    // 1. One DNG arrives while Lumina is on Open
+    await b.arrive(['IMG_0001.DNG']); await pg.waitForTimeout(250);
+    let t = await text(pg, '[data-lumina="open-phone"]');
+    await pg.evaluate(() => __lumina.logic().setState({ phonePage: true })); await pg.waitForTimeout(150);
+    let pt = await phonePage(pg);
+    ok(/1 RAW arrived/.test(t) && /IMG_0001\.DNG/.test(pt) && /Open 1 in Pick/.test(pt), 'scenario 1: one DNG on Open shows on the Phone tile (1 RAW arrived) and the Phone photos page', { t, pt });
+    await clear();
+
+    // 2. Twenty over a few seconds, in four batches as the watcher would report them
+    const twenty = Array.from({ length: 20 }, (_, i) => 'B' + String(i + 1).padStart(2, '0') + '.DNG');
+    for (let k = 0; k < 4; k++) { await b.arrive(twenty.slice(k * 5, k * 5 + 5)); await pg.waitForTimeout(350); }
+    await pg.evaluate(n => __lumina.phoneAirdrop({ raws: n.map(name => ({ name, size: 1 })), lossy: [] }), twenty.slice(0, 5));   // a batch told again
+    await pg.waitForTimeout(200);
+    let st = await S(pg), strip = await text(pg, '[data-lumina="phone-arrived"]');
+    ok(st.files.length === 20 && new Set(st.files).size === 20 && (await strips()) === 1 && /20 RAWs from phone/.test(strip), 'scenario 2: 20 in four batches are one notice with the full count, no name twice', { n: st.files.length, strip });
+    ok(/20 RAWs arrived/.test(await text(pg, '[data-lumina="open-phone"]')), 'scenario 2: the Phone tile says 20 RAWs arrived');
+    await clear();
+
+    // 4, 5. Mixed: a RAW, a HEIC, a JPEG (clips and documents are never named by the Mac: PhoneAirdropScenarioTests)
+    await b.arrive(['IMG_0001.DNG'], ['IMG_0002.HEIC', 'IMG_0003.jpg']); await pg.waitForTimeout(200);
+    await pg.evaluate(() => __lumina.phoneAirdrop({ raws: [], lossy: ['IMG_0002.HEIC'] })); await pg.waitForTimeout(150);         // told again
+    st = await S(pg); strip = await text(pg, '[data-lumina="phone-arrived"]');
+    ok(st.files.join() === 'IMG_0001.DNG' && st.lossy === 2 && /1 RAW from phone/.test(strip) && /2 came as HEIC\/JPEG/.test(strip), 'scenario 5: a mixed batch takes the RAW and counts the HEIC and JPEG once each', { st: st.lossy, strip });
+    await pg.evaluate(() => __lumina.logic().setState({ phonePage: true })); await pg.waitForTimeout(150);
+    pt = await phonePage(pg);
+    ok(/IMG_0002\.HEIC/.test(pt) && /IMG_0003\.jpg/.test(pt) && /2 HEIC\/JPG not added/.test(pt) && /Open 1 in Pick/.test(pt), 'scenario 4: HEIC and JPEG are shown by name as not added', pt);
+    await clear();
+    await pg.evaluate(() => __lumina.phoneAirdrop({ raws: [], lossy: ['only.HEIC'] })); await pg.waitForTimeout(150);
+    strip = await text(pg, '[data-lumina="phone-arrived"]');
+    ok(/Nothing RAW arrived/.test(strip) && /All Photos Data/.test(strip), 'scenario 4: only a HEIC arrives: "Nothing RAW arrived", with the iPhone tip', strip);
+    await clear();
+
+    // 6. The same name twice, and the copy macOS renames
+    await b.arrive(['IMG_0001.DNG']); await b.arrive(['IMG_0001 2.DNG']); await b.arrive(['IMG_0001.DNG']); await pg.waitForTimeout(250);
+    st = await S(pg);
+    ok(st.files.slice().sort().join('|') === 'IMG_0001 2.DNG|IMG_0001.DNG', 'scenario 6: "IMG_0001.DNG" and "IMG_0001 2.DNG" are two photos; the same name told again is one', st.files);
+
+    // 15. Switching iPhone / Android with arrivals waiting
+    await pg.evaluate(() => __lumina.logic().setState({ phonePage: true })); await pg.waitForTimeout(150);
+    const tab = async name => { await pg.evaluate(name => [...document.querySelectorAll('[data-screen-label="Phone upload"] [role="tab"]')].find(e => e.textContent.trim() === name).click(), name); await pg.waitForTimeout(120); };
+    await tab('Android'); await b.arrive([SAMSUNG]); await pg.waitForTimeout(200); await tab('iPhone'); await tab('Android');
+    st = await S(pg);
+    ok(st.files.length === 3 && st.adOn, 'scenario 15: switching iPhone / Android while files arrive loses nothing and keeps listening', st.files);
+
+    // 14. The Android tab never mentions AirDrop, watching or not, and offers the watch
+    pt = await phonePage(pg);
+    ok(!/AirDrop/i.test(pt) && /by cable/.test(pt) && /Watching Downloads/.test(pt) && /RAWs that land there/.test(pt), 'scenario 14: Android tab while watching: no AirDrop in its words', pt);
+    await clear();
+    await pg.evaluate(() => window.lumina.watchAirdrop(false)); await pg.waitForTimeout(120);
+    await pg.evaluate(() => __lumina.logic().setState({ phonePage: true, ppSteps: true })); await pg.waitForTimeout(150);
+    pt = await phonePage(pg);
+    ok(!/AirDrop/i.test(pt) && /Watch Downloads/.test(pt) && /copy them into Downloads/.test(pt) && /OpenMTP/.test(pt), 'scenario 14: Android tab not watching: cable steps, "or copy them into Downloads", Watch Downloads offered, no AirDrop', pt);
+    await pg.evaluate(() => window.lumina.watchAirdrop(true)); await pg.waitForTimeout(150);
+
+    // 13. Android names: taken, the JPEG twin left out with Android's own words, the body named by the page
+    await b.arrive([PIXEL, SAMSUNG, GENERIC], [PIXEL_JPG]); await pg.waitForTimeout(250);
+    await pg.evaluate(() => __lumina.logic().setState({ phonePage: false })); await pg.waitForTimeout(120);
+    strip = await text(pg, '[data-lumina="phone-arrived"]');
+    ok(/3 RAWs from phone/.test(strip) && /1 JPEG or HEIC not added/.test(strip) && !/All Photos Data/.test(strip), 'scenario 13: Pixel, Samsung and generic .dng names are taken; the JPEG beside them is not, without the iPhone tip', strip);
+    await clickText(pg, '[data-lumina="phone-arrived"]', 'Open in Pick'); await loaded(pg, 3); await pg.waitForTimeout(300);
+    const bodies = await pg.evaluate(() => Object.values(__lumina.logic().data.byId).map(p => p.model).sort());
+    const named = await pg.evaluate(() => [['Google', 'Pixel 9 Pro'], ['samsung', 'SM-S928B'], ['motorola', 'moto g power'], ['Apple', 'iPhone 16 Pro']].map(([make, model]) => (LuminaCore.phoneOf({ make, model }) || {}).short || null));
+    ok(JSON.stringify(b.ad.opens[b.ad.opens.length - 1].slice().sort()) === JSON.stringify([PIXEL, SAMSUNG, GENERIC].sort()) && bodies.includes('Pixel 9 Pro'), 'scenario 13: they open in Pick by their own names; the Pixel is named Pixel 9 Pro', bodies);
+    ok(JSON.stringify(named) === JSON.stringify(['Pixel 9 Pro', 'Samsung SM-S928B', 'Motorola moto g power', 'iPhone 16 Pro']), 'scenario 13: the page\'s phoneOf names the bodies from make and model', named);
+    await pg.evaluate(() => { try { localStorage.removeItem('lumina-phone-kind'); } catch (_) {} });
+
+    // 7. An arrival while another folder is being read: the read is not disturbed, nothing is lost
+    const card = path.join(tmp, 'Scen', 'Card'); makeShoot(card, await makeJpegs(browser, 12));
+    b.delayMs = 250; b.pending = card; pg.evaluate(() => __lumina.openFolder()); await pg.waitForTimeout(250);
+    const mid = await pg.evaluate(() => !!__lumina.inspect().reading);
+    await b.arrive(['IMG_0001.DNG']); await pg.waitForTimeout(150);
+    const opens0 = b.ad.opens.length;
+    await pg.evaluate(() => __lumina.logic().addArrived()); await pg.waitForTimeout(150);          // ⇧⏎ during the read
+    await loaded(pg, 12); await pg.waitForTimeout(300); b.delayMs = 0;
+    st = await S(pg);
+    ok(mid && st.n === 12 && st.files.join() === 'IMG_0001.DNG' && b.ad.opens.length === opens0, 'scenario 7: an arrival during a read waits; the read finishes whole (12 photos) and a click during it opens nothing', { mid, n: st.n, files: st.files });
+    strip = await text(pg, '[data-lumina="phone-arrived"]');
+    ok(/1 RAW from phone/.test(strip) && /Open in Pick/.test(strip), 'scenario 7: with a shoot open the arrival is offered in the strip', strip);
+
+    // 10. A file that is a RAW only by its name, opened with a real one
+    await b.arrive(['FAKE.DNG']); await pg.waitForTimeout(250);
+    st = await S(pg);
+    ok(st.files.length === 2 && st.thumbs.includes('IMG_0001.DNG') && !st.thumbs.includes('FAKE.DNG'), 'scenario 10: a text file named .DNG is listed as an arrival, with no picture', st);
+    await clickText(pg, '[data-lumina="phone-arrived"]', 'Open in Pick'); await loaded(pg, 2); await pg.waitForTimeout(300);
+    const read = await pg.evaluate(() => window.lumina.read);
+    ok(read && read.total === 2 && read.read === 1 && read.unreadable === 1, 'scenario 10: opened, the real RAW is read and the other is an unreadable tile, not a crash', read);
+
+    // 9. The watched folder goes away while listening: the page stops listening and says why
+    await b.arrive(['IMG_0001 2.DNG']); await pg.waitForTimeout(200);
+    b.ad.on = false;
+    await pg.evaluate(() => __lumina.phoneAirdropState({ on: false, folder: null, waiting: [], why: 'Lumina can’t read the folder it was watching any more. Choose Watch Downloads again.' }));
+    await pg.waitForTimeout(150);
+    st = await S(pg);
+    await pg.evaluate(() => __lumina.logic().setState({ phonePage: true })); await pg.waitForTimeout(150);
+    pt = await phonePage(pg);
+    ok(!st.adOn && !st.files.length && /can’t read the folder it was watching/.test(pt) && /Watch Downloads/.test(pt), 'scenario 9: the folder gone: not listening, arrivals it can no longer open are off the page, and the page says why', pt);
+    ok(o.errors.length === 0, 'scenarios: no page errors', o.errors);
+    await o.ctx.close();
+
+    // 9. Left on, and at the next launch the folder can't be read: said on the Phone photos page, no panel
+    const lost = new AirBridge(dl); lost.ad.saved = true; lost.ad.lost = 'Lumina can’t read the folder it was watching any more. Choose Watch Downloads again.';
+    const o2 = await open(browser, lost);
+    await o2.page.waitForFunction(() => !!__lumina.logic().state.adMsg, null, { timeout: 5000 }).catch(() => {});
+    await o2.page.evaluate(() => __lumina.logic().setState({ phonePage: true })); await o2.page.waitForTimeout(150);
+    pt = await phonePage(o2.page);
+    ok(!(await S(o2.page)).adOn && /can’t read the folder it was watching/.test(pt), 'scenario 9: access gone at launch: a plain line on the Phone photos page, not listening', pt);
+    ok(o2.errors.length === 0, 'scenario 9: no page errors', o2.errors);
+    await o2.ctx.close();
+  }
 
   // Parity mode (the pixel twins): no watcher, so the app twin's Phone page matches the prototype's
   const twin = await open(browser, new AirBridge(folder), { parity: true });

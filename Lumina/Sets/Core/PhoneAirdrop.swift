@@ -12,6 +12,15 @@ nonisolated struct PhoneAirdrop: Sendable {
     /// RAWs that arrived and were opened in Pick since the watch began.
     private(set) var opened: Set<String> = []
 
+    init() {}
+
+    /// The arrivals that waited when the app was last open (`pick/airdrop-waiting.json`): those still in the folder
+    /// at the size they arrived with wait again. The watcher itself starts from what is in the folder, so without
+    /// this an arrival not opened before a quit would never be offered again.
+    init(restoring saved: [String: Int64], size: (String) -> Int64?) {
+        for (name, was) in saved where Self.isName(name) && size(name) == was { waiting[name] = was }
+    }
+
     /// A file name the watcher can report: a DNG or ARW, no folder in it, not hidden.
     static func isName(_ name: String) -> Bool {
         guard !name.isEmpty, !name.hasPrefix("."), !name.contains("/"), name != "..", name.utf8.count <= 255 else { return false }

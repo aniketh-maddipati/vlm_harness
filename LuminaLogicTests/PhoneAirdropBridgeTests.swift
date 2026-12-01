@@ -137,6 +137,47 @@ final class PhoneAirdropBridgeTests: XCTestCase {
         XCTAssertNotNil(late["why"] as? String)
     }
 
+    /// An arrival not opened before a quit is offered again at the next launch; one opened, or changed since, is not.
+    func testWhatWaitedIsOfferedAgainAfterARelaunch() async throws {
+        let chooser = Chooser()
+        chooser.dest = downloads
+        let b = bridge(chooser)
+        _ = await call(b, ["op": "phoneAirdrop", "on": true])
+        try await Task.sleep(nanoseconds: 300_000_000)
+        for name in ["IMG_1.DNG", "IMG_2.DNG", "IMG_3.DNG"] { try Data(name.utf8).write(to: downloads.appendingPathComponent(name)) }
+        let all = try await waitFor("IMG_3.DNG", b)
+        XCTAssertEqual(all, ["IMG_1.DNG", "IMG_2.DNG", "IMG_3.DNG"])
+        _ = await call(b, ["op": "phoneAirdropOpen", "names": ["IMG_1.DNG"]])                 // opened: no longer waiting
+        let kept = try JSONDecoder().decode([String: Int64].self, from: Data(contentsOf: support.appendingPathComponent("pick/airdrop-waiting.json")))
+        XCTAssertEqual(kept.keys.sorted(), ["IMG_2.DNG", "IMG_3.DNG"])
+        try Data("replaced by something longer".utf8).write(to: downloads.appendingPathComponent("IMG_3.DNG"))   // changed while the app was closed
+
+        // The app quit without turning the watch off: a new bridge on the same container.
+        let again = Chooser()
+        let st = await call(bridge(again), ["op": "phoneAirdrop"])
+        XCTAssertEqual(st["on"] as? Bool, true)
+        XCTAssertEqual(waiting(st), ["IMG_2.DNG"])
+        XCTAssertEqual(again.destinationAsks, 0)
+    }
+
+    /// The watched folder goes away while the app is open: the watch turns itself off, with the bookmark's switch.
+    func testTheWatchedFolderGoingAwayTurnsTheWatchOff() async throws {
+        let chooser = Chooser()
+        chooser.dest = downloads
+        let b = bridge(chooser)
+        var st = await call(b, ["op": "phoneAirdrop", "on": true])
+        XCTAssertEqual(st["on"] as? Bool, true)
+        try fm.removeItem(at: downloads)
+        for _ in 0 ..< 60 {                                     // three failed looks, 1.5 s apart
+            st = await call(b, ["op": "phoneAirdrop"])
+            if st["on"] as? Bool == false { break }
+            try await Task.sleep(nanoseconds: 200_000_000)
+        }
+        XCTAssertEqual(st["on"] as? Bool, false)
+        XCTAssertEqual(SkimAirdropStore(file: support.appendingPathComponent("pick/airdrop.json")).read()?.on, false)
+        XCTAssertEqual(chooser.destinationAsks, 1, "it never asks again by itself")
+    }
+
     func testLeftOnTheWatchComesBackFromTheBookmarkWithNoPanel() async throws {
         let chooser = Chooser()
         chooser.dest = downloads
@@ -167,6 +208,7 @@ final class PhoneAirdropBridgeTests: XCTestCase {
         let gone = Chooser()
         st = await call(bridge(gone), ["op": "phoneAirdrop"])
         XCTAssertEqual(st["on"] as? Bool, false)
+        XCTAssertEqual(st["why"] as? String, SetsBridge.phoneAirdropLost, "the page is told why it is not listening")
         XCTAssertEqual(gone.destinationAsks, 0)
         XCTAssertEqual(store.read()?.on, false)
     }
