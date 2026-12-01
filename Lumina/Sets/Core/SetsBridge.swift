@@ -2122,7 +2122,7 @@ extension SetsBridge {
             while true {
                 guard let p = await chooser.chooseDestination(label: "pick-saveto", suggested: pickSaveToFolder() ?? lastOpened?.deletingLastPathComponent(), refusal: refusal) else { break }
                 if SetsFileOps.isCard(p) { refusal = Self.skimCardRefusal; continue }
-                if let shoot = lastOpened, SkimPlaces.inside(p.path, root: shoot), SkimPlaces.inside(shoot.path, root: p) { pickSaveTo.set(.init()); break }
+                if let shoot = lastOpened, SkimPlaces.inside(p.path, root: shoot), SkimPlaces.inside(shoot.path, root: p) { pickSaveTo.set(.init(ask: false)); break }
                 if let bm = try? p.bookmarkData(options: [.withSecurityScope], includingResourceValuesForKeys: nil, relativeTo: nil) { pickSaveTo.set(.init(ask: false, bookmark: bm, path: p.path)) }
                 break
             }
@@ -2132,10 +2132,10 @@ extension SetsBridge {
             pickSaveTo.set(.init(ask: true)); pickSaveToResolved = nil
             return await pickPlacesJSON()
         case "filesSaveToSet":
-            // Save to a folder of the tree; the shoot's own folder means next to each RAW.
+            // Save to a folder of the tree; the shoot's own folder means next to each RAW (said explicitly: no choice yet asks).
             guard let path = body["path"] as? String, SkimArrange.plain(path) else { return await pickPlacesJSON() }
             if let shoot = lastOpened, SkimPlaces.inside(path, root: shoot), SkimPlaces.inside(shoot.path, root: URL(fileURLWithPath: path)) {
-                pickSaveTo.set(.init()); pickSaveToResolved = nil
+                pickSaveTo.set(.init(ask: false)); pickSaveToResolved = nil
             } else if pickGranted(path), !SetsFileOps.isCard(URL(fileURLWithPath: path)),
                       let bm = try? URL(fileURLWithPath: path, isDirectory: true).bookmarkData(options: [.withSecurityScope], includingResourceValuesForKeys: nil, relativeTo: nil) {
                 pickSaveTo.set(.init(ask: false, bookmark: bm, path: path))

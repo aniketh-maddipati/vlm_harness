@@ -309,9 +309,9 @@ nonisolated enum PickFiles {
         }
     }
 
-    /// Save to, kept in the container: next to each RAW (the default), a folder (a security-scoped bookmark), or ask each time.
+    /// Save to, kept in the container: ask each time (the default, nothing chosen yet), next to each RAW, or a folder (a security-scoped bookmark).
     struct SaveTo: Codable, Equatable, Sendable {
-        var ask: Bool = false
+        var ask: Bool = true
         var bookmark: Data?
         var path: String?
     }
