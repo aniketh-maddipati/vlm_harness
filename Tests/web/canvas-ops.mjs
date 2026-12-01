@@ -75,6 +75,7 @@ ok((await L(() => window.luminaCanvas.current())) === null && (await snap()).row
 // rows of photos that look alike: the page's own stacks until the Mac has measured neighbours, then the rows grow, sliding
 const heads = () => L(() => [...document.querySelectorAll('[data-head]')].map(n => n.textContent.trim()));
 const allIds = home.order.split(',').sort().join();
+ok((await L(() => __l().askItems().filter(i => 'alike' in i).length)) === 0, 'askItems(): no alike before the Mac has measured');
 ok((await L(() => window.luminaCanvas.arrange({ groupBy: 'similar' }))) === true, 'arrange({groupBy: similar}) draws with nothing measured'); await wait(450); await shot('real-6-similar-stacks');
 const sim0 = await L(() => { const l = __l(); return { rows: l.data.R.map(r => [r.m.cvKind, r.ids.length]), order: l.data.order.slice().sort().join(), stacks: Object.values(l.data.G).filter(g => g.frames.length > 1).length }; });
 ok(sim0.order === allIds && sim0.rows.filter(r => r[0] === 'alike').length === sim0.stacks && sim0.rows.filter(r => r[0] === 'alike').every(r => r[1] > 1) && (await heads()).some(h => /alike/.test(h)), 'unmeasured: one row per stack of the page, the rest wait on their own, every photo there', sim0.rows.slice(0, 6));
@@ -86,6 +87,8 @@ const sim1 = await L(() => { const l = __l(); return { rows: l.data.R.map(r => [
 ok(sim1.near.max === 1 && sim1.near.n === sim1.units - 1, 'only neighbours are measured, one at a time', sim1.near);
 ok(sim1.order === allIds && sim1.rows.length < sim0.rows.length + 0 || sim1.rows.filter(r => r[0] === 'alike').reduce((n, r) => n + r[1], 0) > sim0.rows.filter(r => r[0] === 'alike').reduce((n, r) => n + r[1], 0), 'measured at 0.5 (limit 0.35 × 1.5): neighbours join rows, every photo still there', [mid, sim1.rows.slice(0, 6)]);
 ok((await L(() => __l()._flipLast)) != null, 'the rows refine with the page\'s own slide');
+{ const al = await L(() => { const l = __l(), it = l.askItems(), by = {}; it.forEach(i => { if (i.alike) (by[i.alike] = by[i.alike] || []).push(i.id); }); return { runs: Object.values(by).map(a => a.slice().sort().join()).sort(), rows: l.data.R.filter(r => r.m.cvKind === 'alike').map(r => r.ids.slice().sort().join()).sort(), own: l.data.R.filter(r => r.m.cvKind === 'own').flatMap(r => r.ids).filter(id => it.find(i => i.id === id).alike).length }; });
+  ok(al.runs.length > 0 && al.runs.join('|') === al.rows.join('|') && al.own === 0, 'askItems(): each photo in an alike row carries that row as alike, the others carry none', [al.runs.length, al.rows.length, al.own]); }
 // mark: focus
 // the sample shoot's pictures are not in this harness: serve one that is sharp on its left half only
 { const u = await L(() => { const c = document.createElement('canvas'); c.width = 360; c.height = 240; const x = c.getContext('2d'); x.fillStyle = '#777'; x.fillRect(0, 0, 360, 240); for (let y = 0; y < 240; y += 4) for (let q = 0; q < 180; q += 4) { x.fillStyle = (q + y) % 8 ? '#fff' : '#000'; x.fillRect(q, y, 4, 4); } return c.toDataURL('image/png'); });

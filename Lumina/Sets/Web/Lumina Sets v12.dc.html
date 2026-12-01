@@ -763,6 +763,9 @@ class Component extends DCLogic {
   // similar: the Mac's likeness measure (lumina.near, 0 = one picture), read at 1.5 × its retake limit. Only neighbours in time are measured, one at a time; rows are redrawn at most every 600 ms, sliding.
   cvLim(){ const L=window.lumina; return L&&typeof L.near==='function'&&typeof L.nearLimit==='number'?L.nearLimit*1.5:null; }
   cvCache(){ const k=this.real||this._sample||null; if(!this._cvC||this._cvC.k!==k) this._cvC={k,D:new Map(),F:new Map(),q:[],S:new Map()}; return this._cvC; }
+  // For the ask line: the alike run each photo falls in (a key per run of more than one photo), over the whole shoot in time order, by the same rule as the rows above. Null until the Mac has measured a pair.
+  cvAlike(){ const C=this.cvCache(), D=C.D, lim=this.cvLim(), b=this._cvB0; if(!b||lim==null||!D.size) return null; if(C.al&&C.al.n===D.size&&C.al.b===b) return C.al.m; const U=[], m=new Map(); b.R.forEach(r=>r.m.subs.forEach(sb=>{ if(sb.kind==='singles') sb.frames.forEach(f=>U.push([f])); else U.push(sb.frames); }));
+    let run=[]; const flush=()=>{ if(run.length>1){ const k='a'+run[0].id; run.forEach(f=>m.set(f.id,k)); } run=[]; }; U.forEach((fr,i)=>{ if(i){ const a=U[i-1], v=D.get(a[a.length-1].id+'|'+fr[0].id); if(!(v!=null&&v<=lim)) flush(); } run.push(...fr); }); flush(); C.al={n:D.size,b,m}; return m; }
   cvMeasure(){ const st=this.cvNow(), lim=this.cvLim(); if(!st||st.by!=='similar'||lim==null||this._cvMs===st) return; this._cvMs=st; const C=this.cvCache(), D=C.D, U=this._cvU||[], pth=f=>(f.fileObj&&f.fileObj.webkitRelativePath)||f.path||f.file||f.id; let i=1, n=0, dirty=false;
     const stop=()=>this._dead||this.cvNow()!==st||this.cvCache()!==C, flush=()=>{ this._cvRt=0; if(!dirty||stop()) return; dirty=false; this.cvSet(this.state.cv,true,true); };
     const step=()=>{ if(stop()){ if(this._cvMs===st) this._cvMs=null; return; } let a,b,k; for(;i<U.length;i++){ a=U[i-1].frames[U[i-1].frames.length-1]; b=U[i].frames[0]; k=a.id+'|'+b.id; if(!D.has(k)) break; } if(i>=U.length) return; i++;
@@ -1997,11 +2000,11 @@ class Component extends DCLogic {
   askHas(){ return typeof window!=='undefined'&&!!window.LuminaAsk; }
   askLoad(){ try{ if(!window.luminaAsk||window.LuminaAsk) return; const sc=document.createElement('script'); sc.src='./lumina-ask.js'; document.body.appendChild(sc); }catch(_){} }
   // the shoot as the ask grammar reads it: one plain record per photo, from what the page already holds (a field the page has not measured is left out)
-  askItems(){ const s=this.state, d=this.data, K=this._aiK, TG=this._tg||null, tv=this._tgV||0; if(K&&K[0]===d&&K[1]===s.marks&&K[2]===s.flags&&K[3]===tv) return this._ai;
+  askItems(){ const s=this.state, d=this.data, K=this._aiK, TG=this._tg||null, tv=this._tgV||0, AL=this.cvAlike(), an=AL?this.cvCache().D.size:0; if(K&&K[0]===d&&K[1]===s.marks&&K[2]===s.flags&&K[3]===tv&&K[4]===an) return this._ai;
     const S=this._sources||[]; this._ai=d.order.map(id=>{ const p=d.byId[id], m=/^(\d+)-(\d+)-(\d+)$/.exec(p.date10||''), t=/^(\d+):(\d+):(\d+)$/.exec(p.sec||''), g=this.grpOf(id), sid=this.srcOfP(p), so=sid&&S.find(x=>x.id===sid), o={id,kind:p.jpg?'jpeg':'raw',kept:s.marks[id]==='keep'&&!s.flags[id],row:p.mi};
-      if(m&&t&&!p.notime) o.date=new Date(+m[1],+m[2]-1,+m[3],+t[1],+t[2],+t[3]).getTime(); if(p.model) o.body=p.model; if(p.lens) o.lens=p.lens; if(g) o.stack=g; if(so&&so.label) o.src=so.label; if(!p.nopv&&!p.unread&&p.focus!=null&&p.sharp!=null) o.sharp=p.sharp/100; if(!p.nopv&&!p.unread&&p.h!=null) o.lum=p.h;
+      if(m&&t&&!p.notime) o.date=new Date(+m[1],+m[2]-1,+m[3],+t[1],+t[2],+t[3]).getTime(); if(p.model) o.body=p.model; if(p.lens) o.lens=p.lens; if(g) o.stack=g; if(AL&&AL.has(id)) o.alike=AL.get(id); if(so&&so.label) o.src=so.label; if(!p.nopv&&!p.unread&&p.focus!=null&&p.sharp!=null) o.sharp=p.sharp/100; if(!p.nopv&&!p.unread&&p.h!=null) o.lum=p.h;
       const tg=TG&&p.path?TG[p.path]:null; if(tg){ o.tags=tg.labels; o.faces=tg.faces; o.people=tg.faces>0||tg.labels.some(x=>x==='people'||x==='person'||x==='adult'); o.sky=tg.labels.includes('sky'); o.text=tg.text; } return o; });
-    this._aiK=[d,s.marks,s.flags,tv]; return this._ai; }
+    this._aiK=[d,s.marks,s.flags,tv,an]; return this._ai; }
   // what the Mac's Vision says is in each photo (lumina.tags, Debug builds), asked for from the moment a shoot opens, so the line answers at once: 16 photos at a time, one batch in flight, after the read; kept by path in this._tg (false = asked, no answer) and dropped when the shoot changes
   askTag(){ if(this._tgBusy||this.state.realLoad||!this.askHas()) return; const L=window.lumina, d=this.data, o=d.order; if(!L||!L.tags||!o.length) return;
     const key=String(d.byId[o[0]].path||'').split('/')[0]; if(key!==this._tgKey){ this._tgKey=key; this._tg={}; this._tgV=(this._tgV||0)+1; this._tgRun=(this._tgRun||0)+1; this._tgD=null; }
