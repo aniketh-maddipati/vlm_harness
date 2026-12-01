@@ -85,7 +85,10 @@ a{color:#EFECE6}a:hover{color:#B8B3AB}
           <div data-lumina="tethers" style="display:flex;flex-direction:column;gap:8px">
             <div style="display:flex;flex-wrap:wrap;gap:8px">
               <sc-for list="{{ tethers }}" as="t" hint-placeholder-count="2">
-                <div data-lumina="tether" role="button" sc-camel-tab-index="0" aria-label="{{ t.aria }}" title="{{ t.tip }}" sc-camel-on-click="{{ t.tap }}" style="display:flex;align-items:baseline;gap:8px;padding:7px 14px;border-radius:999px;background:{{ t.bg }};box-shadow:{{ t.ring }};cursor:pointer;transition:background 180ms ease-out, box-shadow 180ms ease-out, transform 90ms ease-out" style-active="transform:scale(0.97)" style-hover="background:#2A2927" style-focus="outline:2px solid #FFD27A;outline-offset:2px"><span style="color:#EFECE6;font-weight:600;font-size:13px">{{ t.name }}</span><span style="color:{{ t.subFg }};font-size:12px;font-variant-numeric:tabular-nums">{{ t.sub }}</span></div>
+                <div style="display:flex;align-items:stretch;border-radius:999px;background:{{ t.bg }};box-shadow:{{ t.ring }};transition:background 180ms ease-out, box-shadow 180ms ease-out">
+                  <div data-lumina="tether" role="button" sc-camel-tab-index="0" aria-label="{{ t.aria }}" title="{{ t.tip }}" sc-camel-on-click="{{ t.tap }}" style="display:flex;align-items:baseline;gap:8px;padding:7px 14px;border-radius:999px;cursor:pointer;transition:background 180ms ease-out, transform 90ms ease-out" style-active="transform:scale(0.97)" style-hover="background:rgba(239,236,230,0.06)" style-focus="outline:2px solid #FFD27A;outline-offset:2px"><span style="color:#EFECE6;font-weight:600;font-size:13px">{{ t.name }}</span><span style="color:{{ t.subFg }};font-size:12px;font-variant-numeric:tabular-nums">{{ t.sub }}</span></div>
+                  <sc-if value="{{ t.many }}" hint-placeholder-val="{{ true }}"><div data-lumina="tether-more" role="button" sc-camel-tab-index="0" aria-label="{{ t.moreAria }}" title="{{ t.moreAria }}" sc-camel-on-click="{{ t.more }}" style="display:grid;place-items:center;width:30px;border-radius:999px;color:#9A958D;cursor:pointer;transition:background 180ms ease-out" style-hover="background:rgba(239,236,230,0.06);color:#EFECE6" style-focus="outline:2px solid #FFD27A;outline-offset:2px"><span style="display:block;font-size:10px;transform:{{ t.turn }};transition:transform 240ms cubic-bezier(0.2,0.8,0.2,1)">▾</span></div></sc-if>
+                </div>
               </sc-for>
             </div>
             <sc-if value="{{ teOpenOn }}" hint-placeholder-val="{{ false }}">
@@ -100,21 +103,6 @@ a{color:#EFECE6}a:hover{color:#B8B3AB}
         </sc-if>
         <div data-lumina="where" style="display:flex;flex-direction:column;gap:6px;font-size:13px;color:#9A958D"><span style="font-size:12px;color:#7D7971">RAW only: ARW and DNG. JPEG and HEIC aren’t supported yet. Files stay where they are.</span></div>
         <sc-if value="{{ liveLine }}" hint-placeholder-val="{{ false }}"><span data-lumina="live" style="color:#B8B3AB">{{ liveLine }}</span></sc-if><sc-if value="{{ openAgainOn }}" hint-placeholder-val="{{ false }}"><span data-lumina="open-again" role="button" style-active="transform:translateY(1px) scale(0.98);box-shadow:inset 0 2px 4px rgba(0,0,0,0.5);filter:brightness(0.92)" sc-camel-tab-index="0" sc-camel-on-click="{{ openFolder }}" style="transition:transform 80ms ease-out, box-shadow 80ms ease-out, filter 80ms ease-out, background 120ms ease-out;align-self:flex-start;padding:3px 10px;border-radius:7px;background:rgba(255,210,122,0.16);color:#FFD27A;cursor:pointer;font-weight:700;font-size:12px" style-hover="background:rgba(255,210,122,0.26)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Open another folder</span></sc-if><sc-if value="{{ openSlow }}" hint-placeholder-val="{{ false }}"><span data-lumina="opening-slow" style="font-size:12px;color:#9A958D">the disk is waking up</span></sc-if><sc-if value="{{ cutNoteOn }}" hint-placeholder-val="{{ false }}"><span data-lumina="cut-short" style="font-size:12px;color:#9A958D">{{ cutNote }}</span></sc-if>
-        <sc-if value="{{ hasShoots }}" hint-placeholder-val="{{ true }}">
-          <div style="display:flex;flex-direction:column;gap:12px">
-            <span style="color:#9A958D;font-size:12px;font-weight:600">Recent</span>
-            <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:12px">
-              <sc-for list="{{ shoots }}" as="sh" hint-placeholder-count="3">
-                <div data-lumina="shoot" role="button" sc-camel-tab-index="0" aria-label="{{ sh.d }} {{ sh.l1 }}" sc-camel-on-click="{{ sh.open }}" sc-camel-on-mouse-enter="{{ sh.hover }}" style="display:flex;flex-direction:column;gap:10px;padding:16px 18px;border-radius:14px;background:#262523;box-shadow:{{ sh.ring }};cursor:pointer;transition:box-shadow 140ms ease-out, background 140ms ease-out" style-hover="background:#2A2927" style-focus="outline:2px solid #FFD27A;outline-offset:2px">
-                  <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px"><span style="font-family:'Iowan Old Style','Palatino',Georgia,serif;font-weight:400;font-size:21px;color:#EFECE6">{{ sh.d }}</span><span style="color:#FFD27A">{{ sh.go }}</span></div>
-                  <div style="height:4px;border-radius:2px;background:rgba(239,236,230,0.1);overflow:hidden"><div style="height:100%;width:{{ sh.pct }};background:#B8B3AB;border-radius:2px"></div></div>
-                  <div style="display:flex;flex-direction:column;gap:3px"><span style="color:#EFECE6">{{ sh.l1 }}</span><span style="color:#9A958D">{{ sh.l3 }}</span></div>
-                  <span style="color:#9A958D;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ sh.l2 }}</span>
-                </div>
-              </sc-for>
-            </div>
-          </div>
-        </sc-if>
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding-top:8px;font-size:13px;color:#B8B3AB"><span role="button" style-active="transform:translateY(1px) scale(0.98);box-shadow:inset 0 2px 4px rgba(0,0,0,0.5);filter:brightness(0.92)" sc-camel-tab-index="0" sc-camel-on-click="{{ faqOpen }}" style="transition:transform 80ms ease-out, box-shadow 80ms ease-out, filter 80ms ease-out, background 120ms ease-out;padding:8px 14px;border-radius:9px;background:rgba(239,236,230,0.08);color:#EFECE6;font-weight:600;cursor:pointer" style-hover="background:rgba(239,236,230,0.14)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">FAQ</span><span style="color:#7D7971">·</span><span>Questions or bugs:</span><a href="https://x.com/aniketh745" target="_blank" rel="noopener" style="padding:8px 14px;border-radius:9px;background:rgba(239,236,230,0.08);color:#EFECE6;font-weight:600;text-decoration:none;transition:background 120ms ease-out" style-hover="background:rgba(239,236,230,0.14)">DM @aniketh745 on X</a></div>
         <sc-if value="{{ dbgOn }}" hint-placeholder-val="{{ false }}">
           <div style="display:flex;gap:14px"><span sc-camel-on-click="{{ openUploads }}" style="color:#B8B3AB;cursor:pointer;text-decoration:underline">open uploads</span><span sc-camel-on-click="{{ saveGolden }}" style="color:#B8B3AB;cursor:pointer;text-decoration:underline">save test data</span></div>
@@ -1415,7 +1403,7 @@ class Component extends DCLogic {
     if(!this.state.imp.card||this.real) return null; const d=this.data, P=d.order.map(id=>d.byId[id]); if(!P.length) return null; const t=P.map(p=>p.date10+' '+p.sec.slice(0,5)).sort();
     return {name:'SONY-A7M4',photos:P.length,bytes:P.reduce((a,p)=>a+(p.bytes||0),0),sony:true,path:'/Volumes/Untitled',model:[...new Set(P.map(p=>p.model).filter(Boolean))].join(' + '),range:t[0]+' → '+t[t.length-1].slice(11)}; }
   recents(){ let L=this._noStills?[]:(Component.SHOOTS||[]).slice(); if(!Component.app()){ try{ L=JSON.parse(localStorage.getItem('lumina-v4-recents')||'[]').concat(L); }catch(_){} } return L; }
-  openItems(){ const c=this.cardInfo(); return [...(c&&c.sony&&c.photos?['card']:[]),...this.recents()]; }
+  openItems(){ const c=this.cardInfo(); return c&&c.sony&&c.photos?['card']:[]; }
   libOpen(x){ if(x&&x.key) return this.say('⌘O '+(x.where||'that folder')+' to reopen'); if(!this.data.order.length) return this.say('not available · '+(x.where||'')); this.say('opened · '+this.data.order.length+' photos'); this.setView('cull'); this.land(); }
   openFolder(force){ if(!force&&this.data.order.length&&this.unsaved()>0&&!(this._opArm&&Date.now()-this._opArm<5000)){ this._opArm=Date.now(); this.setState({armed:'open'}); this.say(this.unsaved()+' picks not saved yet · ⌘O again opens anyway · ⌘4 saves first'); return; } this._opArm=0; if(this.state.armed==='open') this.setState({armed:null}); if(!force&&(!Component.app()||(window.lumina&&window.lumina.willPromptAccess))){ let skip=false; try{ skip=localStorage.getItem('lumina-v4-pre-ok')==='1'; }catch(_){} if(!skip) return this.setState({pre:{skip:false}}); }
     let el=this.dirRef.current; if(!el||!el.isConnected){ el=this._dirEl; if(!el){ el=document.createElement('input'); el.type='file'; el.style.display='none'; document.body.appendChild(el); el.addEventListener('change',e=>this.onDir(e)); this._dirEl=el; } }
@@ -1578,13 +1566,15 @@ class Component extends DCLogic {
   hoPut(t,v){ const k=this.hoKey(t); (this._hoLs=this._hoLs||{})[t]={k,v}; try{ localStorage.setItem(k,JSON.stringify(v)); }catch(_){} this.forceUpdate(); }
 
   // The host: window.lumina.files in the app (every call answers a promise), the stand-in in the browser.
-  // Tethers (Open, the Mac app only): the cards and drives plugged in, one click each. A tether shows the date of its newest
-  // RAW beside its name, so two cards both called "Untitled" read apart, and opens a survey: the folders that hold RAWs,
-  // newest first, each with a count and a date; a click on a folder opens it in Pick. A drive Lumina has not been let
-  // into yet asks once (macOS's folder panel, opened at the drive) and is one click from then on.
+  // Tethers (Open, the Mac app only): the drives plugged in, one click each, so a drive used every day opens straight
+  // into Pick. A tether names the newest folder of RAWs on its drive and that folder's date; a click opens that folder.
+  // The mark at its end unfolds the survey: the folders that hold RAWs, newest first, each with a count and a date, and a
+  // click on one opens it. A drive Lumina has not been let into yet asks once (macOS's folder panel, opened at the
+  // drive) and is one click from then on. A camera card has its own tile above (it is known by its volume, not its name).
+  // Open lists input sources only (ruled 2026-11-30): shoots opened before are no longer listed there.
   teHost(){ if(!Component.app()) return null; const f=window.lumina&&window.lumina.files; return f&&typeof f.rawSurvey==='function'&&typeof f.places==='function'?f:null; }
   teSet(p){ this.setState({te:{...(this.state.te||{}),...p}}); }
-  teDrives(pl){ return ((pl&&pl.drives)||[]).filter(d=>d.card||d.ejectable); }
+  teDrives(pl){ return ((pl&&pl.drives)||[]).filter(d=>!d.card&&(d.ejectable||/^\/Volumes\//.test(d.path||''))); }
   teLoad(){ const h=this.teHost(); if(!h||this._teQ||this.state.view!=='import') return; this._teQ=Promise.resolve().then(()=>h.places()).catch(()=>null).then(pl=>{ this._teQ=null; if(!pl||!pl.drives||this._dead) return;
       const dr=this.teDrives(pl), te=this.state.te||{}, sv={}; dr.forEach(d=>{ if((te.sv||{})[d.path]) sv[d.path]=te.sv[d.path]; });
       const same=JSON.stringify(dr.map(d=>[d.path,d.name,d.granted]))===JSON.stringify((te.dr||[]).map(d=>[d.path,d.name,d.granted]));
@@ -1597,14 +1587,16 @@ class Component extends DCLogic {
     if(d.granted!==true) return Promise.resolve().then(()=>h.placeAdd(d.path)).catch(()=>null).then(pl=>{ if(!pl||!pl.drives) return; const dr=this.teDrives(pl), now=dr.find(x=>x.path===d.path), ok=!!now&&now.granted===true;
       this.teSet({dr,on:ok?d.path:(this.state.te||{}).on}); if(ok) this.teSurvey(d.path); });
     this.teSet({on:te.on===d.path?null:d.path}); if(te.on!==d.path&&!(te.sv||{})[d.path]&&!(te.busy||{})[d.path]) this.teSurvey(d.path); }
+  teGo(d){ const te=this.state.te||{}, sv=(te.sv||{})[d.path], f0=sv&&sv.folders&&sv.folders[0]; if(d.granted!==true||!f0) return this.teTap(d); this.teOpen(f0.path); }
   teOpen(path){ const h=this.teHost(); if(h) Promise.resolve().then(()=>h.openAt(path)).catch(()=>false).then(ok=>{ if(!ok) this.say('that folder could not be opened'); }); }
   teDay(sec){ if(!sec) return ''; const d=new Date(sec*1000), o={month:'short',day:'numeric'}; if(d.getFullYear()!==new Date().getFullYear()) o.year='numeric'; return d.toLocaleDateString('en-US',o); }
   teView(v){ const te=this.state.te||{}, dr=v==='import'&&this.teHost()?(te.dr||[]):[], on=dr.find(d=>d.path===te.on), sv=on&&(te.sv||{})[on.path], busy=on&&(te.busy||{})[on.path], anim=(this._teN||0)%2?'teB':'teA';
     const rows=((sv&&sv.folders)||[]).map((f,i)=>({rel:f.rel||on.name,n:f.n+' RAW',day:this.teDay(f.last),aria:'Open '+(f.rel||on.name)+', '+f.n+' RAW, '+this.teDay(f.last),anim,delay:Math.min(i,10)*32+'ms',open:()=>this.teOpen(f.path)}));
     const note=!on?'':busy&&!sv?'Reading…':!sv?'':sv.why?sv.why:!rows.length?(sv.done?'No ARW or DNG on this drive.':'No ARW or DNG found yet. This drive is large; open a folder with ⌘O.'):sv.more>0?'and '+sv.more+' older folder'+(sv.more===1?'':'s'):!sv.done?'Newest found so far. This drive is large.':'';
     return {hasTethers:dr.length>0,teOpenOn:!!on,teRows:rows,teNote:note,teNoteAnim:anim,tethers:dr.map(d=>{ const s1=(te.sv||{})[d.path], f0=s1&&s1.folders&&s1.folders[0], sel=!!on&&on.path===d.path, ok=d.granted===true;
-      const sub=!ok?'Allow':(te.busy||{})[d.path]&&!s1?'Reading…':f0?this.teDay(f0.last):s1?'No RAW':'';
-      return {name:d.name,sub,subFg:ok?'#9A958D':'#FFD27A',aria:d.name+(sub?', '+sub:''),tip:ok?'Show where the RAWs are on '+d.name:'Let Lumina look inside '+d.name,tap:()=>this.teTap(d),
+      const leaf=f0?(f0.rel?f0.rel.split('/').pop():''):'', sub=!ok?'Allow':(te.busy||{})[d.path]&&!s1?'Reading…':f0?[leaf,this.teDay(f0.last)].filter(Boolean).join(' · '):s1?'No RAW':'', many=ok&&!!s1&&(s1.folders.length>1||s1.more>0);
+      return {name:d.name,sub,subFg:ok?'#9A958D':'#FFD27A',aria:ok&&f0?'Open '+(f0.rel||d.name)+' on '+d.name:d.name+(sub?', '+sub:''),tip:ok?(f0?'Open '+(f0.rel||d.name)+' in Pick':'Show where the RAWs are on '+d.name):'Let Lumina look inside '+d.name,tap:()=>this.teGo(d),
+        many,more:()=>this.teTap(d),moreAria:(sel?'Hide':'Show')+' the other folders on '+d.name,turn:sel?'rotate(180deg)':'none',
         bg:sel?'#2A2927':'#232220',ring:sel?'inset 0 0 0 1.5px rgba(255,210,122,0.6)':'inset 0 0 0 1px rgba(239,236,230,0.10)'}; })}; }
   hoHost(){ if(Component.app()){ const f=window.lumina&&window.lumina.files; return f&&typeof f.places==='function'?f:null; } return this._hoDemo||(this._hoDemo=this.hoDemo()); }
   // Reads give up after 8 s with {late:true} (a drive spinning up, a network share), so nothing waits on "Reading…" for ever.
@@ -2064,8 +2056,7 @@ class Component extends DCLogic {
     const ci=this.cardInfo(), items=this.openItems(), sel=Math.min(s.imp.sel,Math.max(0,items.length-1)), arw=ci&&ci.sony&&ci.photos>0;
     out.card={on:!!ci,off:!ci,l1:ci?(arw?[ci.name,ci.photos+' RAW',F.gb(ci.bytes),ci.path].filter(Boolean).join(' · '):'no ARW or DNG found · 0 photos'):'',l2:arw?[ci.model,ci.range].filter(Boolean).join(' · '):'',go:arw?()=>this.impStart():null,priT:'Pick',secT:'Edit',l3:'Pick the ones you want, or edit everything and set some aside.',go2:arw?()=>this.impStart('edit'):null,ring:items[sel]==='card'&&v==='import'?'0 0 0 1px rgba(255,210,122,0.5)':'none'};
     if(ci&&ci.pending) out.card={...out.card,l1:ci.name+' · not opened yet',l2:'The Mac asks once per card. After that it opens at once.',l3:'',go:()=>this.impStart(),priT:'Allow & open…',go2:null};
-    out.shoots=this.recents().map(x=>{ const on=items[sel]===x&&v==='import'; return {d:x.nm||x.d||'folder',pct:(x.n?Math.round(100*(x.dec||0)/x.n):0)+'%',l1:[x.n!=null?x.n+' photos':'',x.kp!=null?x.kp+' picks':''].filter(Boolean).join(' · '),l3:[x.nm&&x.d?x.d:'',x.dec!=null?x.dec+' / '+x.n+' seen':'',x.last?'last '+x.last:''].filter(Boolean).join(' · '),l2:x.where||'',ring:on?'0 0 0 1.5px rgba(255,210,122,0.6)':'inset 0 0 0 1px rgba(239,236,230,0.06)',go:on?'⏎':'',open:()=>this.libOpen(x),hover:()=>this.impSet({sel:items.indexOf(x)})}; });
-    out.hasShoots=out.shoots.length>0; const rl=s.realLoad, ri=s.realInfo, rate=rl?this.readRate(rl):0;
+    out.shoots=[]; out.hasShoots=false; const rl=s.realLoad, ri=s.realInfo, rate=rl?this.readRate(rl):0;
     const opMs=s.opening?Date.now()-s.opening.t0:0; out.openSlow=!rl&&!!s.opening&&opMs>=3000; out.cutNoteOn=v==='import'&&!!s.cutNote; out.cutNote=s.cutNote||'';
     out.openAgainOn=!rl&&!s.opening&&!!s.openNote;
     out.liveLine=!rl&&s.opening?(opMs>=400?'Opening '+s.opening.name+'…':''):s.openNote&&!rl?s.openNote:rl?'reading '+rl.done+' / '+rl.total+(rate>=1?' · '+Math.round(rate)+' photos/s · '+this.readLeft((rl.total-rl.done)/rate)+' left':''):ri&&ri.nopic?ri.nopic+' of '+ri.n+' photos without a picture':'';
