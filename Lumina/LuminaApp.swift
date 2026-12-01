@@ -115,6 +115,10 @@ struct LuminaCommands: Commands {
             Button("Show Key Bar  H") { send("keyBar") }
             Divider()
         }
+        CommandGroup(before: .windowArrangement) {
+            // Lumina's own window into the free space beside Finder's, for a drag from Finder.
+            Button("Fit Beside Finder") { SetsMenuModel.fitBesideFinder() }.keyboardShortcut("f", modifiers: [.control, .command])
+        }
         CommandGroup(replacing: .help) {
             if SetsPage.current == .skim {
                 // A file of what the page saw (build, timings, clips that didn't read, errors), for the tester to send.
@@ -151,6 +155,7 @@ final class SetsMenuModel: ObservableObject {
     static func removeWorkingFiles() { shared.controller?.confirmRemoveWorkingFiles() }
     /// Z is a hold key in the page (100% while held): the menu toggles it on and off instead.
     static func zoom() { shared.controller?.toggleZoom() }
+    static func fitBesideFinder() { shared.controller?.fitBesideFinder() }
 
     /// The menu's links go through the same allowlist as the page's (docs/release/TRUST.md I5).
     static func openLink(_ s: String) {

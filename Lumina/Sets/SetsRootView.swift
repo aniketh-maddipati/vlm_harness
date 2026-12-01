@@ -608,6 +608,24 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
 
     func toggleZoom() { webView?.evaluateJavaScript("window.__lumina && __lumina.zoom()", completionHandler: nil) }
 
+    /// Window ▸ Fit Beside Finder (⌃⌘F): this window moves into the free space beside Finder's front window and
+    /// Finder comes forward, so a drag from Finder has Lumina next to it. Lumina moves only its own window: it reads
+    /// where Finder's window is (`SetsBesideFinder`) and cannot move it. With no Finder window on this desktop, or
+    /// one that leaves no room, it takes the left of the screen.
+    func fitBesideFinder() {
+        guard let window = webView?.window, let screen = window.screen ?? NSScreen.main else { return }
+        if window.styleMask.contains(.fullScreen) {
+            // Out of full screen first; the window is arranged once it is a window again.
+            window.toggleFullScreen(nil)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in MainActor.assumeIsolated { self?.fitBesideFinder() } }
+            return
+        }
+        let visible = screen.visibleFrame
+        let frame = SetsBesideFinder.frame(visible: visible, finder: SetsBesideFinder.finderWindow(on: screen))
+        window.setFrame(frame, display: true, animate: true)
+        NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first?.activate()
+    }
+
     func reopen(_ id: String) {
         guard !bridge.reopen(id: id) else { return }
         // A recent brought over from before the sandbox has no bookmark until its folder is opened once (R1e).
