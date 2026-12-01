@@ -1954,13 +1954,13 @@ class Component extends DCLogic {
       if(m&&t&&!p.notime) o.date=new Date(+m[1],+m[2]-1,+m[3],+t[1],+t[2],+t[3]).getTime(); if(p.model) o.body=p.model; if(p.lens) o.lens=p.lens; if(g) o.stack=g; if(so&&so.label) o.src=so.label; if(!p.nopv&&!p.unread&&p.focus!=null&&p.sharp!=null) o.sharp=p.sharp/100;
       const tg=TG&&p.path?TG[p.path]:null; if(tg){ o.tags=tg.labels; o.faces=tg.faces; o.people=tg.faces>0||tg.labels.some(x=>x==='people'||x==='person'||x==='adult'); o.sky=tg.labels.includes('sky'); o.text=tg.text; } return o; });
     this._aiK=[d,s.marks,s.flags,tv]; return this._ai; }
-  // what the Mac's Vision says is in each photo (lumina.tags, Debug builds), asked for while the line is open: 16 photos at a time, one batch in flight, after the read; kept by path in this._tg (false = asked, no answer) and dropped when the shoot changes
-  askTag(){ if(!this.state.ask||this._tgBusy||this.state.realLoad||!this.askHas()) return; const L=window.lumina, d=this.data, o=d.order; if(!L||!L.tags||!o.length) return;
+  // what the Mac's Vision says is in each photo (lumina.tags, Debug builds), asked for from the moment a shoot opens, so the line answers at once: 16 photos at a time, one batch in flight, after the read; kept by path in this._tg (false = asked, no answer) and dropped when the shoot changes
+  askTag(){ if(this._tgBusy||this.state.realLoad||!this.askHas()) return; const L=window.lumina, d=this.data, o=d.order; if(!L||!L.tags||!o.length) return;
     const key=String(d.byId[o[0]].path||'').split('/')[0]; if(key!==this._tgKey){ this._tgKey=key; this._tg={}; this._tgV=(this._tgV||0)+1; this._tgRun=(this._tgRun||0)+1; this._tgD=null; }
     if(this._tgD===d) return; const T=this._tg, rels=[], run=this._tgRun; for(const id of o){ const pa=d.byId[id].path; if(pa&&!(pa in T)){ rels.push(pa); if(rels.length===16) break; } }
     if(!rels.length){ this._tgD=d; return; } this._tgBusy=true; const ok=t=>t&&Array.isArray(t.labels)&&Array.isArray(t.text)?{labels:t.labels,faces:+t.faces||0,text:t.text}:false;
     let pr; try{ pr=Promise.resolve(L.tags(rels)); }catch(_){ pr=Promise.resolve(null); }
-    pr.then(m=>m||{},()=>({})).then(m=>{ this._tgBusy=false; if(this._dead) return; if(run===this._tgRun){ rels.forEach(r=>{ T[r]=ok(m[r]); }); this._tgV++; } if(this.state.ask) this.forceUpdate(); }); }
+    pr.then(m=>m||{},()=>({})).then(m=>{ this._tgBusy=false; if(this._dead) return; if(run===this._tgRun){ rels.forEach(r=>{ T[r]=ok(m[r]); }); this._tgV++; } if(this.state.ask) this.forceUpdate(); else setTimeout(()=>{ if(!this._dead) this.askTag(); },0); }); }
   // how far the tagging is: [answered, photos that can be tagged], or null when nothing can be
   askTagN(){ const L=window.lumina, d=this.data, T=this._tg||{}; if(!L||!L.tags) return null; let k=0, n=0; for(const id of d.order){ const pa=d.byId[id].path; if(pa){ n++; if(pa in T) k++; } } return n?[k,n]:null; }
   askCalc(){ const s=this.state, A=window.LuminaAsk, q=(s.ask||{}).q||'', items=this.askItems(), K=this._acK; if(K&&K[0]===items&&K[1]===q&&K[2]===s.cur&&K[3]===s.sel) return this._ac;

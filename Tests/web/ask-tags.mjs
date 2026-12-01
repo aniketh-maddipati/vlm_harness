@@ -1,5 +1,5 @@
 // Vision tags for Pick's ask line (Debug builds): lumina.tags(paths) → what the Mac's Vision says is in each photo.
-//   The page asks only with lumina-ask.js loaded and the line open, 16 photos at a time, and the items it hands the
+//   The page asks only with lumina-ask.js loaded, from the moment the shoot is read (line open or not), 16 photos at a time, and the items it hands the
 //   grammar then carry tags / faces / people / sky / text; a photo not tagged yet carries none of them, and a phrase
 //   that needs them says "tagged k of n" until all are in. Without the script no tags op is ever sent.
 //   node Tests/web/ask-tags.mjs
@@ -27,9 +27,9 @@ TABLE[rel(3)] = { labels: ['structure'], faces: 0, text: ['exit', 'café'] };
 TABLE[rel(4)] = { labels: ['sky', 'blue sky'], faces: 0, text: [] };
 delete TABLE[rel(5)];
 
-const start = async ask => {
+const start = async (ask, delay = 0) => {
   const bridge = new Bridge(), o = await open(browser, bridge, { ask }), page = o.page;
-  bridge.tags = TABLE;
+  bridge.tags = TABLE; bridge.tagsDelayMs = delay;
   bridge.pending = dir; await page.evaluate(() => __lumina.openFolder());
   await page.waitForFunction(n => { const l = __lumina.logic(); return l.real && l.real.length === n && !l.state.realLoad; }, N, { timeout: 60000 });
   await page.evaluate(() => { const l = __lumina.logic(); l.setView('cull'); l.setState({ tour: null }); }); await page.waitForTimeout(600);
@@ -56,15 +56,12 @@ const asks = b => (b.tagAsks || []).length;
 
 // ——— with the script
 {
-  const { ctx, page, bridge, errors, key, glimpse, say, items } = await start(true);
+  // the Mac is slow: 2.5 s a batch, so the line is seen part-way
+  const { ctx, page, bridge, errors, key, glimpse, say, items } = await start(true, 2500);
   ok(await page.evaluate(() => !!window.LuminaAsk && typeof lumina.tags === 'function'), 'the ask script is loaded and lumina.tags is there');
-  await page.waitForTimeout(600);
-  ok(asks(bridge) === 0 && await page.evaluate(() => __lumina.logic()._tg === undefined), 'the line closed: no tags op, no tags kept', bridge.tagAsks);
+  ok(asks(bridge) === 1 && !(await page.evaluate(() => __lumina.logic().state.ask)), 'the shoot opened, line closed: the first batch is already asked for', bridge.tagAsks);
   let it = await items();
   ok(Object.keys(it).length === N && Object.values(it).every(o => o.tags === undefined && o.faces === undefined && o.people === undefined && o.sky === undefined && o.text === undefined), 'before any tags: no item has tags, faces, people, sky or text', it[names[0]]);
-
-  // the Mac is slow: 2.5 s a batch, so the line is seen part-way
-  bridge.tagsDelayMs = 2500;
   await key('Slash', 300); await page.keyboard.type('people', { delay: 25 }); await page.waitForTimeout(300);
   let g = await glimpse();
   ok(/· tagged 0 of 20$/.test(g) || g === 'tagged 0 of 20', 'a people phrase before any tags ends with "tagged 0 of 20"', g);
@@ -102,19 +99,14 @@ const asks = b => (b.tagAsks || []).length;
   await ctx.close();
 }
 
-// ——— the line closed while the Mac is working: the batch in flight lands, the next waits for the line
+// ——— the line never opened: the whole shoot is tagged anyway, every photo once, so the first phrase answers at once
 {
-  const { ctx, page, bridge, errors, key, items } = await start(true);
-  bridge.tagsDelayMs = 1200;
-  await key('Slash', 300); await key('Escape', 200);
-  ok(asks(bridge) === 1 && await page.evaluate(() => __lumina.logic().state.ask === null), 'one batch asked, the line closed');
-  await page.waitForTimeout(2600);
-  ok(asks(bridge) === 1, 'closed: no further batch is asked', asks(bridge));
+  const { ctx, page, bridge, errors, items } = await start(true, 300);
+  await page.waitForFunction(() => { const l = __lumina.logic(), n = l.askTagN(); return n && n[0] === n[1]; }, null, { timeout: 15000 }).catch(() => {});
+  ok(!(await page.evaluate(() => __lumina.logic().state.ask)), 'the line stayed closed');
+  ok(asks(bridge) === 2, 'never opened: both batches asked, each photo once', asks(bridge));
   const it = await items();
-  ok(it[names[0]].tags && it[names[16]].tags === undefined, 'the batch in flight landed; the rest is untagged');
-  bridge.tagsDelayMs = 0;
-  await key('Slash', 300); await page.waitForTimeout(600);
-  ok(asks(bridge) === 2 && (await items())[names[19]].tags, 'opened again: the rest is asked for', asks(bridge));
+  ok(it[names[0]].tags && it[names[19]].tags, 'never opened: first and last photo carry tags', [it[names[0]], it[names[19]]]);
   ok(errors.length === 0, 'no page errors', errors);
   await ctx.close();
 }
