@@ -76,7 +76,7 @@ final class SetsBridgeFilesTests: XCTestCase {
         let places = try XCTUnwrap(pl["places"] as? [[String: Any]])
         XCTAssertTrue(places.contains { $0["kind"] as? String == "shoot" && $0["path"] as? String == shoot.path }, "\(places)")
         XCTAssertTrue(pl["saveTo"] is NSNull)
-        XCTAssertEqual(pl["ask"] as? Bool, false)
+        XCTAssertEqual(pl["ask"] as? Bool, true, "nothing chosen yet: each save asks where")
         if let disk = (pl["drives"] as? [[String: Any]])?.first(where: { $0["path"] as? String == "/" }) {
             XCTAssertEqual(disk["granted"] as? String, "some", "the startup disk with the shoot's folder let in")
             let some = await call(b, ["op": "filesDirList", "path": "/"]) as? [[String: Any]]
