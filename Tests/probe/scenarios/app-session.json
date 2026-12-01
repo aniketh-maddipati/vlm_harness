@@ -39,14 +39,16 @@
    "settleMs": 200
   },
   {
-   "do": "key",
-   "k": "f",
-   "settleMs": 200
+   "do": "js",
+   "src": "const l=__probe.logic(); l.setState({flags:{...l.state.flags,[l.state.cur]:true}}); return l.data.byId[l.state.cur].file",
+   "why": "no key flags a photo since F became the focus view; the flag is set as a saved session would carry it, to check it survives a relaunch"
   },
   {
    "do": "key",
    "k": "ArrowDown",
-   "settleMs": 200
+   "settleMs": 200,
+   "shift": true,
+   "why": "⇧↓ moves to the row below in the same column (↓ finishes the row)"
   },
   {
    "do": "key",
@@ -200,6 +202,17 @@
    "src": "window.__lastSave = __probe.logic().state.ex.result || null; return true"
   },
   {
+   "do": "mkdir",
+   "path": "${OUT}/saved"
+  },
+  {
+   "do": "destinations",
+   "paths": [
+    "${OUT}/saved"
+   ],
+   "why": "JPEGs go to a folder the user picks, never the shoot folder (TRUST I3): the folder panel's answer"
+  },
+  {
    "do": "key",
    "k": "Enter",
    "settleMs": 200,
@@ -221,8 +234,9 @@
   },
   {
    "do": "expect",
-   "js": "return __probe.logic().state.ex.result.t",
-   "equals": "2 saved \u00b7 2 JPEGs \u00b7 JPEG/"
+   "js": "return __probe.logic().state.ex.result.t.replace(/ · rendered with .*$/, '')",
+   "equals": "2 saved · 2 JPEGs · JPEG/",
+   "why": "the decoder named after it depends on the Mac (RAW 9 or not)"
   },
   {
    "do": "fs",
