@@ -2012,7 +2012,7 @@ class Component extends DCLogic {
     const no=why=>this.setState({ask:{...a,why}});
     if(mark){ const patch={}; mark.ids.forEach(id=>{ patch[id]=mark.op==='keep'?'keep':null; }); this.commit(patch,lab,false); ids=mark.ids; did=true; }
     if(view||grp||ord||mk){ let drew=false; const was=cv&&cv.current?cv.current():null, arg={ids:view?view.ids.slice():was&&was.ids?was.ids.slice():this.data.order.slice()};
-      if(grp) arg.groupBy=grp.by; else if(was&&was.groupBy&&!view) arg.groupBy=was.groupBy; if(ord){ arg.orderBy=ord.by; arg.dir=ord.dir; } if(mk) arg.mark=mk.what; if(md) arg._mode=md.v;
+      if(grp) arg.groupBy=grp.by; else if(was&&was.groupBy&&!view) arg.groupBy=was.groupBy; if(ord){ arg.orderBy=ord.by; arg.dir=ord.dir; /* the canvas keeps the order of the ids it is given: rank them here, most detail first, a tie to the earlier frame */ const B=this.data.byId, at={}; this.data.order.forEach((id,k)=>{ at[id]=k; }); arg.ids.sort((x,y)=>ord.by==='sharp'?((B[y].sharp||0)-(B[x].sharp||0))*(ord.dir==='asc'?-1:1)||at[x]-at[y]:(at[x]-at[y])*(ord.dir==='desc'?-1:1)); } if(mk) arg.mark=mk.what; if(md) arg._mode=md.v;
       if(cv&&cv.arrange){ try{ drew=cv.arrange(arg)===true; }catch(_){} }
       if(drew){ const n=(s.askCv||0)+1; (this._acvA=this._acvA||{})[n]=arg; this._acvN=n; if(!did) this.apply({},lab,false,{askCv:n},{askCv:s.askCv||0}); }
       else if(grp||ord||mk) return no((grp?'rows '+window.LuminaAsk.phrase({scope:[],verb:{k:'group',by:grp.by},unknown:[]})+' are':ord?'ranking is':'focus marks are')+' not here yet');

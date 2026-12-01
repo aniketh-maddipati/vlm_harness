@@ -148,6 +148,8 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   await key('Enter', 300); cv = await L(() => __cv);
   const ar = cv.find(x => x[0] === 'arrange');
   ok(ar && ar[1].groupBy === 'similar' && ar[1].orderBy === 'sharp' && ar[1].dir === 'desc' && ar[1].mark === 'focus' && ar[1].ids.length === 9, 'one arrange: rows by similar, ranked by focus, focus marks, all photos', cv);
+  const rk = await L(ids => ids.map(id => __lumina.logic().data.byId[id].sharp || 0), ar ? ar[1].ids : []);
+  ok(rk.length === 9 && rk.every((v, i) => i === 0 || rk[i - 1] >= v), 'the ids reach the canvas ranked, most detail first', rk);
   ok(same(cv.filter(x => x[0] !== 'arrange'), [['mode', 'pickOne'], ['lock', true]]), 'then pick one and lock through the canvas', cv);
   s = await st();
   ok(!s.line && await L(() => document.activeElement === document.body || !document.activeElement || document.activeElement.tagName !== 'INPUT'), 'pick one closes the line: the grid has the keys', s);
