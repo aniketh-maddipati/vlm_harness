@@ -217,6 +217,10 @@ so the Lumina app's page has no way to reach them.
 | `vendor` | React and Babel from the bundle |
 | `photo` | flat stand-in images for the design's sample shoot |
 
+### Other apps' windows
+
+Window ▸ Fit Beside Finder (`SetsBesideFinder`) reads, from the system's window list, where Finder's front window is on this screen: its bounds and that Finder owns it. No titles, no contents, no screen recording, no other app. Lumina then moves its own window beside it and brings Finder forward; it cannot move Finder's window.
+
 ### Places the app sends the user
 
 Every `NSWorkspace.shared.open` call site. Each hands a URL to another app, after a click.
