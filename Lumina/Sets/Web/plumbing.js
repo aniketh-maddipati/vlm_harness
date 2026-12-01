@@ -74,6 +74,9 @@
   // Open's tiles (ruled 2026-11-30): `lastL` is what the open shoot was listed as (a source added to it is read
   // as one listing with it); `stayOpen` keeps the step where it is while a tile's folder is read.
   let lastL = null, stayOpen = false;
+  // AirDrop into Photos: the Mac names RAWs that arrived (set in patch, below; __lumina.phoneAirdrop calls it),
+  // and the id of the shoot of arrivals, while it is the open one (lumina.airdropShoot).
+  let phoneAirdropTell = null, phoneAirdropShoot = null;
   // realInfo arrives when the read ends. Until then the folder name is on the read itself, so a
   // photo opened in Edit mid-read still has a path the canvas can find.
   const shootName = l => (l && l.state.realInfo && l.state.realInfo.name) || (reading && reading.name) || '';
@@ -695,6 +698,60 @@
       if (cardPulledWhileReading) logic.say('Card removed · re-insert to keep going');
       await afterRead();
     };
+
+    // AirDrop into Photos (BRIDGE.md "Phone upload"; the Mac's half is SetsBridge `phoneAirdrop*` and PhoneAirdrop).
+    // The Phone photos page's Watch Downloads asks the Mac to watch the folder AirDrop saves to (the folder panel
+    // once, then a bookmark). RAWs that settle there are named here and go to the page's own phoneArrived as
+    // stand-ins for Files (a name and a size, no bytes); their tiles' pictures are made by the Mac. The page's
+    // Start / Add for them (phoneStart, addArrived) opens them where they are through the native read, as a folder
+    // opened from the panel is read: no Finder, no panel. Files dropped or chosen on that page stay the page's own.
+    // Off in parity mode: the prototype twin has no watcher.
+    if (!cfg.parity && typeof logic.phoneArrived === 'function' && typeof logic.phoneStart === 'function' && typeof logic.addArrived === 'function') {
+      const adMine = () => ((logic.state.adNew || {}).files || []).filter(f => f && f.__luminaAirdrop);
+      const adThumb = name => native('phoneAirdropThumb', { name }).then(u => {
+        if (typeof u !== 'string' || !adMine().some(f => f.name === name)) return;
+        logic._adTh = logic._adTh || {}; logic._adTh[name] = { u, o: 1, dev: '', z: '' }; logic.forceUpdate();
+      }, () => {});
+      const adArrived = b => {
+        const have = new Set(adMine().map(f => f.name)), raws = ((b && b.raws) || []).filter(a => a && a.name && !have.has(a.name));
+        const lossy = Math.max(0, +(b && b.lossy) || 0);
+        if (!raws.length && !lossy) return;
+        // A name that arrives again is another file: its old picture goes.
+        for (const a of raws) if (logic._adTh) delete logic._adTh[a.name];
+        logic.phoneArrived(raws.map(a => ({ name: a.name, size: +a.size || 0, lastModified: Date.now(), webkitRelativePath: 'AirDrop/' + a.name, __luminaAirdrop: true })), lossy);
+        raws.forEach(a => adThumb(a.name));
+      };
+      const adState = st => {
+        if (!st) return st;
+        if (!!logic.state.adOn !== !!st.on) logic.setState({ adOn: !!st.on });
+        if (st.on && (st.waiting || []).length) adArrived({ raws: st.waiting, lossy: 0 });
+        return st;
+      };
+      phoneAirdropTell = adArrived;
+      window.lumina.watchAirdrop = on => native('phoneAirdrop', { on: !!on }).then(adState);
+      // The open shoot is one of arrivals: more of them join it. Any other shoot is closed (and saved) for theirs.
+      Object.defineProperty(window.lumina, 'airdropShoot', { configurable: true, get: () => !!shootId && shootId === phoneAirdropShoot });
+      const adOpen = async () => {
+        if (reading) return logic.say('Still reading · try again in a moment');
+        const a = logic.state.adNew, mine = adMine(), rest = a.files.filter(f => !(f && f.__luminaAirdrop));
+        // The open shoot's decisions, written now: when it is a shoot of arrivals, the Mac carries them to the larger one.
+        saveNow(true);
+        const L = await native('phoneAirdropOpen', { names: mine.map(f => f.name) });
+        const left = rest.length || a.lossy ? Object.assign({}, a, { files: rest }) : null;
+        if (!L || !Array.isArray(L.files) || !L.files.length) { logic.setState({ adNew: left }); return logic.say((L && L.why) || 'Those photos can’t be opened'); }
+        logic.setState({ adNew: rest.length ? left : null, phonePage: false });
+        window.luminaAccess(false); window.luminaCardGone(false);
+        window.lumina.readingCard = !!L.onCard;
+        await ingest(L);
+        await afterRead();
+        phoneAirdropShoot = shootId || null;
+      };
+      const phoneStart0 = logic.phoneStart.bind(logic), addArrived0 = logic.addArrived.bind(logic);
+      logic.phoneStart = addTo => (adMine().length ? adOpen() : phoneStart0(addTo));
+      logic.addArrived = () => (adMine().length ? adOpen() : addArrived0());
+      // Left on before the app was quit, or the page reloaded: the Mac watches again (no panel) and says what waits.
+      native('phoneAirdrop', { on: null }).then(adState, () => {});
+    }
 
     // Sidecars (SAFETY.md 1): written by the Mac INTO the shoot folder, next to each RAW. Atomic,
     // .lumina-bak first, read back and compared; refused on a card. Per-file errors come back as
@@ -1478,6 +1535,8 @@
     // The page's bridge events (BRIDGE-v0.03 §3), newest last: what the probe checks flow, moves and reads by.
     events: () => events.slice(),
     say(t) { const l = window.__lumina.logic(); if (l) l.say(t); },
+    // SetsBridge.phoneAirdropArrived: { raws: [{name, size}], lossy } settled in the watched folder.
+    phoneAirdrop(b) { if (phoneAirdropTell) phoneAirdropTell(b); },
     openFolder() { const l = window.__lumina.logic(); if (l) l.openFolder(true); },
     undo() {
       const a = document.activeElement;

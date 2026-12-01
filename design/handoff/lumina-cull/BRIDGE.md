@@ -135,6 +135,7 @@ guard p.runModal() == .OK else { return }
 ## Phone upload — v0.0.1 scope
 Ships as the manual **Phone photos** page: AirDrop, Photos-app export or Android+OpenMTP, then drop / Choose files / Watch Downloads.
 - **Native, needed for v0.0.1:** `lumina.watchAirdrop(on)` (FSEvents on Downloads) and `window.luminaPhoneArrived(files, lossyNames)`.
+  - **Built 2026-11-30 (Mac app):** `lumina.watchAirdrop(on)` answers `{on, folder, waiting, why}` (the folder panel once, at Downloads, then a bookmark; a look every 1.5 s, not FSEvents). Arrivals reach the page's own `phoneArrived(files, lossyCount)` through plumbing as stand-ins for Files (`__luminaAirdrop`, a name and a size); Start / Add opens them where they are (the native read, no panel) as a shoot of their own, and later arrivals join it (`lumina.airdropShoot`). Adding them to another open shoot waits on several sources in one shoot. Clips are not watched here: Skim's live AirDrop takes them.
 - Everything below marked cable or Photos library is **v0.1**. The page currently hides those cards.
 
 ## Phone in the moment (reference, v0.1)

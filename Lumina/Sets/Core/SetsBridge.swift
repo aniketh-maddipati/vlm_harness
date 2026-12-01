@@ -1005,6 +1005,25 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
                 skimPlaces.add(.init(bookmark: bm, path: picked.path))
             }
             return (await skimPlacesJSON(), nil)
+        case "phoneAirdrop":
+            // AirDrop into Photos (the Phone photos page's Watch Downloads): on (the folder panel the first time,
+            // opened at Downloads, after the user's click; the folder picked is kept as a security-scoped bookmark in
+            // `pick/airdrop.json`), off (the bookmark stays), or, with `on: null`, the state, which also brings the
+            // watch back after a relaunch when it was left on. RAWs that arrive are named to the page, never opened.
+            guard SetsPage.current != .skim else { return (nil, "not served") }
+            let want = body["on"] as? Bool
+            var why: String?
+            if want == false { phoneAirdropOff() }
+            else if phoneAirdropFolder == nil, want == true || phoneAirdropStore.read()?.on == true { why = await phoneAirdropOn(ask: want == true) }
+            return (phoneAirdropState(why: why), nil)
+        case "phoneAirdropThumb":
+            // One arrival's embedded preview, small and upright, for its tile on the Phone photos page.
+            guard SetsPage.current != .skim, let name = body["name"] as? String else { return (NSNull(), nil) }
+            return (await phoneAirdropThumb(name) ?? NSNull(), nil)
+        case "phoneAirdropOpen":
+            // The page's Open in Pick for arrivals: the listing Pick reads (those files, where they are), or why not.
+            guard SetsPage.current != .skim else { return (nil, "not served") }
+            return (await phoneAirdropOpen((body["names"] as? [String] ?? []).prefix(5000).map { $0 }), nil)
         case "skimAirdrop":
             // Live AirDrop: on (the folder panel the first time, opened at Downloads, after the user's click; the folder
             // picked is kept as a security-scoped bookmark in `skim/airdrop.json`), off (the bookmark stays), or, with
@@ -1314,6 +1333,128 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
         }
         skimAirdropWatch = watch
         return true
+    }
+
+    // MARK: AirDrop into Photos (PhoneAirdrop, the Phone photos page)
+
+    /// Photos' own switch and folder (`pick/airdrop.json`). With none yet, the folder Skim's live AirDrop was given
+    /// in this container (`skim/airdrop.json`, a Debug build with both pages) is used, so the panel is not shown twice.
+    private var phoneAirdropStore: SkimAirdropStore { SkimAirdropStore(file: supportDir.appendingPathComponent("pick", isDirectory: true).appendingPathComponent("airdrop.json")) }
+    private let phoneAirdropWatch = SetsDownloadsWatcher()
+    /// The watched folder, held through `access` while it is watched.
+    private var phoneAirdropFolder: URL?
+    private var phoneAirdropHold: Int?
+    private var phoneAirdrop = PhoneAirdrop()
+
+    /// What the page is told: whether the folder is watched now, its name, the RAWs that arrived and wait, and, when
+    /// turning it on did not work, why (the page shows the line).
+    private func phoneAirdropState(why: String? = nil) -> [String: Any] {
+        let folder = phoneAirdropFolder
+        let waiting = folder.map { f in phoneAirdrop.waitingList { FileManager.default.fileExists(atPath: f.appendingPathComponent($0).path) } } ?? []
+        return ["on": folder != nil, "folder": folder?.lastPathComponent ?? NSNull(), "waiting": waiting, "why": why ?? NSNull()]
+    }
+
+    /// Starts the watch: through the kept bookmark, else (only after the user's click, `ask`) the folder panel at the
+    /// real Downloads folder. Answers nil when it is on or the panel was cancelled, else the line for the page.
+    private func phoneAirdropOn(ask: Bool) async -> String? {
+        // The kept bookmark, resolved without a dialog or a mount (`SetsAccess.peek`), its access started by `access`.
+        if let saved = phoneAirdropStore.read() ?? skimAirdropStore.read(), let url = access.peek(saved.bookmark) {
+            let hold = access.hold(url, scoped: true)
+            if phoneAirdropStart(url) {
+                phoneAirdropHold = hold
+                phoneAirdropStore.write(.init(bookmark: access.makeBookmark(url) ?? saved.bookmark, path: url.path, on: true))
+                return nil
+            }
+            access.release(hold)
+        }
+        guard ask else {
+            // Left on, and the folder can't be read any more: the switch goes off rather than ask without a click.
+            if var off = phoneAirdropStore.read(), off.on { off.on = false; phoneAirdropStore.write(off) }
+            LuminaLog.app.error("phone airdrop: the watched folder can't be read; the switch is off")
+            return nil
+        }
+        let downloads = SkimDrive.realHome().appendingPathComponent("Downloads", isDirectory: true)
+        guard let picked = await chooser.chooseDestination(label: "phone-airdrop", suggested: downloads, refusal: nil) else { return nil }
+        guard let bookmark = access.makeBookmark(picked) else { return "Lumina can’t keep access to that folder." }
+        // The panel's URL is open for this run already; the bookmark is what brings it back after a relaunch.
+        let hold = access.hold(picked, scoped: false)
+        guard phoneAirdropStart(picked) else { access.release(hold); return "Lumina can’t read that folder." }
+        phoneAirdropHold = hold
+        phoneAirdropStore.write(.init(bookmark: bookmark, path: picked.path, on: true))
+        return nil
+    }
+
+    private func phoneAirdropStart(_ folder: URL) -> Bool {
+        guard (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) != nil else { return false }
+        phoneAirdropFolder = folder
+        phoneAirdrop = PhoneAirdrop()
+        // What is in the folder now is the watcher's baseline: never an arrival.
+        phoneAirdropWatch.start(folder: folder, onBatch: Self.phoneAirdropBatch(SkimAirdropOwner(self), folder))
+        return true
+    }
+
+    /// The watcher's callback (it runs on the watcher's queue, so it is made outside the main actor).
+    private nonisolated static func phoneAirdropBatch(_ me: SkimAirdropOwner, _ folder: URL) -> (SetsDownloadsWatcher.Batch) -> Void {
+        { batch in Task { @MainActor in me.bridge?.phoneAirdropArrived(batch, in: folder) } }
+    }
+
+    /// RAWs settled in the watched folder: noted (only these can be opened) and named to the page.
+    private func phoneAirdropArrived(_ batch: SetsDownloadsWatcher.Batch, in folder: URL) {
+        guard phoneAirdropFolder == folder else { return }
+        phoneAirdrop.arrived(batch.raws)
+        LuminaLog.app.notice("phone airdrop: \(batch.raws.count, privacy: .public) RAW, \(batch.lossy, privacy: .public) HEIC or JPEG arrived")
+        let told: [String: Any] = ["raws": batch.raws.map { ["name": $0.name, "size": $0.size] as [String: Any] }, "lossy": batch.lossy]
+        push("__lumina.phoneAirdrop && __lumina.phoneAirdrop(\(Self.json(told)))")
+    }
+
+    /// Stops watching. The bookmark stays, with the switch off. A shoot opened from the folder keeps its own access.
+    private func phoneAirdropOff() {
+        phoneAirdropWatch.stop()
+        if let hold = phoneAirdropHold { access.release(hold) }
+        phoneAirdropHold = nil
+        phoneAirdropFolder = nil
+        phoneAirdrop = PhoneAirdrop()
+        if var saved = phoneAirdropStore.read(), saved.on { saved.on = false; phoneAirdropStore.write(saved) }
+    }
+
+    /// A data URL of the embedded preview of one RAW that arrived (never a RAW decode: no preview, no picture).
+    private func phoneAirdropThumb(_ name: String) async -> String? {
+        guard let folder = phoneAirdropFolder, PhoneAirdrop.isName(name), phoneAirdrop.waiting[name] != nil else { return nil }
+        let url = folder.appendingPathComponent(name)
+        return await Task.detached(priority: .utility) { () -> String? in
+            let opts: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageIfAbsent: false, kCGImageSourceCreateThumbnailFromImageAlways: false,
+                                         kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: 360]
+            guard let src = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
+                  let image = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary),
+                  let jpeg = NSBitmapImageRep(cgImage: image).representation(using: .jpeg, properties: [.compressionFactor: 0.8]) else { return nil }
+            return "data:image/jpeg;base64," + jpeg.base64EncodedString()
+        }.value
+    }
+
+    /// Opens arrivals in Pick where they are: the watched folder becomes the open shoot's folder for these files
+    /// only (a shoot id of its own, no recent, as Lumina Ingest's part of a folder). When the open shoot is already
+    /// one of arrivals, the new ones join it and its decisions come along. Answers the listing, or `why`.
+    private func phoneAirdropOpen(_ names: [String]) async -> Any {
+        guard let folder = phoneAirdropFolder else { return ["why": "Lumina isn’t watching for AirDrop any more."] }
+        let there = { (n: String) in FileManager.default.fileExists(atPath: folder.appendingPathComponent(n).path) }
+        var only = phoneAirdrop.take(names, exists: there)
+        guard !only.isEmpty else { return ["why": "Those photos aren’t in \(folder.lastPathComponent) any more."] }
+        var from: String?
+        if lastOpened == folder, let open = openOnly, let key = lastOpenedKey {
+            only.formUnion(open.filter(there))
+            from = key.id
+        }
+        pendingSource = folder; pendingShoot = nil; pendingOnly = only
+        guard await openPanel(allowsDirectories: true) != nil else { return ["why": "Lumina can’t open \(folder.lastPathComponent)."] }
+        if let from, let to = lastOpenedKey?.id, to != from, shoots.session(to) == nil, let session = shoots.session(from) {
+            try? shoots.saveSession(to, session)
+        }
+        let sidecarBytes = SetsIngest.Limits().sidecarBytes
+        let listing = await Task.detached(priority: .userInitiated) { PhoneAirdrop.listing(folder: folder, only: only, sidecarBytes: sidecarBytes) }.value
+        onEvent?("phone airdrop: \(listing.files.count) RAW opened from \(folder.path)")
+        var d = listing.dictionary
+        d["workers"] = ingest.workers
+        return d
     }
 
     /// The workshop's kept folders (`skim/places.json`, SkimPlaces).

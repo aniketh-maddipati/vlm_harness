@@ -732,6 +732,10 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
             panel.prompt = "Watch This Folder"
             panel.message = "Choose the folder AirDrop saves to (Downloads). Clips that arrive there while AirDrop is on join Skim. Lumina only reads them."
         }
+        if label == "phone-airdrop" {
+            panel.prompt = "Watch This Folder"
+            panel.message = "Choose the folder AirDrop saves to (Downloads). RAW photos that arrive there while Lumina is listening show up on the Phone photos page. They stay where they are."
+        }
         panel.directoryURL = suggested
         return await run(panel)
     }

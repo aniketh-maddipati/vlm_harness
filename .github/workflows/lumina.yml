@@ -170,6 +170,8 @@ jobs:
         run: NODE_PATH="$(npm root -g)" node Tests/web/grid-zoom.mjs
       - name: Stills moves have an inverse and no step is final
         run: NODE_PATH="$(npm root -g)" node Tests/web/stills-reversible.mjs
+      - name: AirDrop into Photos (the Phone photos page, arrivals named by the Mac)
+        run: NODE_PATH="$(npm root -g)" node Tests/web/phone-airdrop.mjs
       - name: the Stills web preview, built and opened (what lumina-still.pages.dev serves)
         run: NODE_PATH="$(npm root -g)" node Tests/web/stills-preview.mjs
 
