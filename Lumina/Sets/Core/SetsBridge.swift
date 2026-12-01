@@ -453,7 +453,11 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     /// for a card, the panel opens on it first; the pick is held while the card is in and kept as a
     /// bookmark by volume UUID, so the next time needs no panel. True when the page should not
     /// fall back to its own action (opened, or the user cancelled the panel).
-    func cullCard() async -> Bool {
+    func cullCard() async -> Bool { await cullCard(add: false) as? Bool ?? true }
+
+    /// `add` (Open's sources add up): with another shoot open, the card's folder joins it as an added source does
+    /// (`addSource`: read in place, nothing written to the card) and the answer is that listing.
+    func cullCard(add: Bool) async -> Any {
         guard let card = cards.current else { return false }
         if !card.known {
             let dcim = card.volume.appendingPathComponent("DCIM")
@@ -474,6 +478,7 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             }
         }
         guard let now = cards.current, now.known, let dcim = now.folders.first?.deletingLastPathComponent() else { return false }
+        if add, let shoot = lastOpened, ingest.root(named: shoot.lastPathComponent) != nil { return await addSource(dcim, to: shoot) }
         open(dcim)
         return true
     }
@@ -524,7 +529,7 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             onPageError?(text?.isEmpty == false ? text : nil)
             return (true, nil)
         case "cullCard":
-            return (await cullCard(), nil)
+            return (await cullCard(add: body["add"] as? Bool == true), nil)
         case "openFolder":
             // Native ingest: pick (or take the pending folder), then list it before reading anything.
             // A tether's folder (`at`, Open): named in this same call after the user's click on it, taken only when it is

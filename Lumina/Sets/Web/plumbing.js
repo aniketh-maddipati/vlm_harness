@@ -73,7 +73,8 @@
   let reading = null, lastRead = null;
   // Open's tiles (ruled 2026-11-30): `lastL` is what the open shoot was listed as (a source added to it is read
   // as one listing with it); `stayOpen` keeps the step where it is while a tile's folder is read.
-  let lastL = null, stayOpen = false, joinSource = null;
+  // `cardIn`: the card is one of the open shoot's sources (lumina.cardInShoot, for Open's Card tile).
+  let lastL = null, stayOpen = false, joinSource = null, cardIn = false;
   // AirDrop into Photos: the Mac names RAWs that arrived (set in patch, below; __lumina.phoneAirdrop calls it),
   // and the id of the shoot of arrivals, while it is the open one (lumina.airdropShoot).
   let phoneAirdropTell = null, phoneAirdropShoot = null, phoneAirdropSay = null;
@@ -457,7 +458,7 @@
       if (L.tooBig) { notice(L.tooBig.why === 'tooDeep' ? 'tooDeep' : 'tooBig', { folder: L.tooBig.name }); return; }
       window.luminaCardGone(false);
       window.lumina.readingCard = !!L.onCard;
-      lastL = L; stayOpen = !!(at && opt && opt.stay);
+      lastL = L; cardIn = !!L.onCard; stayOpen = !!(at && opt && opt.stay);
       try { await ingest(L); await afterRead(); } finally { stayOpen = false; }
     };
 
@@ -753,7 +754,7 @@
         if (L.add) return joinSource(L);
         window.luminaAccess(false); window.luminaCardGone(false);
         window.lumina.readingCard = !!L.onCard;
-        lastL = L;
+        lastL = L; cardIn = false;
         await ingest(L);
         await afterRead();
         phoneAirdropShoot = shootId || null;
@@ -815,7 +816,21 @@
 
     // "Cull This Card": the card's DCIM folder, read in place.
     const impStart = logic.impStart.bind(logic);
+    Object.defineProperty(window.lumina, 'cardInShoot', { configurable: true, get: () => !!(cardIn && lastL && logic.real && logic.real.length) });
     logic.impStart = v => {
+      // Another shoot is open (Open's sources add up): the card joins it, as a tether's folder does, and Open stays up.
+      if (v !== 'edit' && !cfg.parity && lastL && logic.real && logic.real.length && cardIn) return logic.setView('cull');   // the card is this shoot already
+      if (v !== 'edit' && !cfg.parity && lastL && logic.real && logic.real.length && !cardIn) {
+        if (reading) return logic.say('Still reading · try again in a moment');
+        saveNow(true);
+        return native('cullCard', { add: true }).then(L => {
+          if (L && L.refused) return logic.say(L.why || 'the card could not be added');
+          if (!L || !L.add) return;                // the card's panel cancelled, or the card went
+          if (!(L.files || []).length) return logic.say('no ARW or DNG on the card');
+          cardIn = true;
+          return joinSource(Object.assign({}, L, { source: 'the card' }));
+        });
+      }
       openInto = v === 'edit' ? 'edit' : 'cull';
       return native('cullCard', {}).then(opened => {
         if (opened) return;                       // the read lands on openInto

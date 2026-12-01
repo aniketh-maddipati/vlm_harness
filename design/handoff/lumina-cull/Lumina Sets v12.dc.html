@@ -2058,6 +2058,8 @@ class Component extends DCLogic {
     const ci=this.cardInfo(), items=this.openItems(), sel=Math.min(s.imp.sel,Math.max(0,items.length-1)), arw=ci&&ci.sony&&ci.photos>0;
     out.card={on:!!ci,off:!ci,l1:ci?(arw?[ci.name,ci.photos+' RAW',F.gb(ci.bytes),ci.path].filter(Boolean).join(' · '):'no ARW or DNG found · 0 photos'):'',l2:arw?[ci.model,ci.range].filter(Boolean).join(' · '):'',go:arw?()=>this.impStart():null,priT:'Pick',secT:'Edit',l3:'Pick the ones you want, or edit everything and set some aside.',go2:arw?()=>this.impStart('edit'):null,ring:items[sel]==='card'&&v==='import'?'0 0 0 1px rgba(255,210,122,0.5)':'none'};
     if(ci&&ci.pending) out.card={...out.card,l1:ci.name+' · not opened yet',l2:'The Mac asks once per card. After that it opens at once.',l3:'',go:()=>this.impStart(),priT:'Allow & open…',go2:null};
+    // Sources add up: with a shoot open the card joins it (the app decides that in impStart); once in, its button goes to Pick.
+    if(arw&&v==='import'&&this.teHost()&&(this.real||[]).length){ const inS=!!(window.lumina&&window.lumina.cardInShoot), pend=!!(ci&&ci.pending); out.card={...out.card,go2:null,...(inS?{l2:'in this shoot',priT:'Pick',go:()=>this.setView('cull')}:{priT:pend?'Allow & add…':'Add to shoot'})}; }
     out.shoots=[]; out.hasShoots=false; const rl=s.realLoad, ri=s.realInfo, rate=rl?this.readRate(rl):0;
     const opMs=s.opening?Date.now()-s.opening.t0:0; out.openSlow=!rl&&!!s.opening&&opMs>=3000; out.cutNoteOn=v==='import'&&!!s.cutNote; out.cutNote=s.cutNote||'';
     out.openAgainOn=!rl&&!s.opening&&!!s.openNote;

@@ -9,15 +9,22 @@ import { pw, Bridge, open, deadline, list, makeJpegs, makeShoot } from './lib.mj
 deadline('sources', +process.env.LUMINA_WEB_LIMIT || 180);
 let failed = 0;
 const ok = (c, name, extra) => { console.log(`${c ? 'ok  ' : 'FAIL'} ${name}${c || extra === undefined ? '' : ' · ' + JSON.stringify(extra)}`); if (!c) failed++; };
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lumina-sources-')), A = path.join(tmp, 'T7', 'tripA'), B = path.join(tmp, 'T7', 'tripB');
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lumina-sources-')), A = path.join(tmp, 'T7', 'tripA'), B = path.join(tmp, 'T7', 'tripB'), C = path.join(tmp, 'card', 'DCIM');
 const now = Math.floor(Date.now() / 1000);
 // SetsBridge's `openFolder { at, add }` and SetsIngest's mounts: an added folder is listed under the open shoot's name.
 class Sources extends Bridge {
-  constructor() { super(); this.mounts = {}; this.adds = []; this.panels = 0; }
+  constructor() { super(); this.mounts = {}; this.adds = []; this.panels = 0; this.cardAsks = []; }
   async handle(msg) {
     switch (msg.op) {
       case 'filesPlaces': return { drives: [{ name: 'T7', path: path.join(tmp, 'T7'), card: false, ejectable: true, readOnly: false, granted: true }], places: [], saveTo: null, ask: false, home: '/Users/me' };
       case 'filesRawSurvey': return { folders: [{ path: A, rel: 'tripA', n: 12, last: now - 3600 }, { path: B, rel: 'tripB', n: 12, last: now - 90000 }], more: 0, done: true, volume: 'T' };
+      case 'cullCard': {
+        this.calls.push('cullCard'); this.cardAsks.push(!!msg.add);
+        if (!msg.add || !this.current) return false;
+        const L = list(C), root = path.basename(this.current), name = '+' + path.basename(C), cut = L.name.length + 1, under = r => root + '/' + name + '/' + r.slice(cut);
+        this.mounts[root + '/' + name] = C;
+        return Object.assign({}, L, { name: root, files: L.files.map(f => ({ rel: under(f.rel), size: f.size })), xmp: [], others: L.others.map(under), onCard: true, add: true, source: path.basename(C), mount: name });
+      }
       case 'openFolder':
         if (!msg.at) { this.panels++; return null; }
         if (msg.add && this.current) {
@@ -38,7 +45,7 @@ class Sources extends Bridge {
 const browser = await pw.chromium.launch();
 try {
   const jpegs = await makeJpegs(browser, 12);
-  makeShoot(A, jpegs); makeShoot(B, jpegs);
+  makeShoot(A, jpegs); makeShoot(B, jpegs); makeShoot(C, jpegs);
   const bridge = new Sources();
   const { ctx, page, errors } = await open(browser, bridge, { size: [1280, 860], scale: 2 });
   const L = f => page.evaluate(f), text = sel => page.$$eval(sel, a => a.map(e => e.innerText.replace(/\s+/g, ' ').trim()));
@@ -69,6 +76,19 @@ try {
   await page.click('[data-lumina="tether-folder"] >> nth=1'); await page.waitForTimeout(1500); await read(24);
   ok(await L(() => __lumina.logic().real.length) === 24 && bridge.adds.length === 2, 'the same folder added again adds nothing twice');
   if (process.env.SOURCES_SHOTS) { await page.waitForTimeout(500); await page.screenshot({ path: path.join(process.env.SOURCES_SHOTS, 'sources-open.png') }); }
+  // The card joins the shoot that is open: its tile says Add to shoot, Open stays up, then the tile goes to Pick.
+  await L(() => __lumina.card(true, { name: 'Untitled', photos: 12, bytes: 1e6, sony: true, path: '/Volumes/Untitled', model: 'ILCE-7M4', range: '' })); await page.waitForTimeout(300);
+  const cardBtn = () => text('[data-lumina="card"] [role="button"]');
+  ok(JSON.stringify(await cardBtn()) === JSON.stringify(['⏎ Add to shoot']), 'with a shoot open the Card tile offers Add to shoot (no Edit)', await cardBtn());
+  await page.click('[data-lumina="card"] [role="button"]'); await read(36); await page.waitForTimeout(500);
+  const cs = await L(() => { const l = __lumina.logic(); return { view: l.state.view, card: l.real.filter(p => /^tripA\/\+DCIM\//.test(p.path)).length, pic: l.real.filter(p => /\/\+DCIM\//.test(p.path)).every(p => p.src && !p.unread), kept: l.kept().map(id => l.data.byId[id].path).sort(), inS: window.lumina.cardInShoot }; });
+  ok(bridge.cardAsks.length === 1 && bridge.cardAsks[0] === true && cs.card === 12, 'the card is asked for as an addition and its 12 photos join', { asks: bridge.cardAsks, cs });
+  ok(cs.view === 'import' && cs.pic && cs.inS, 'Open stays up; the card\'s photos have their pictures', cs);
+  ok(JSON.stringify(cs.kept) === JSON.stringify(kept1), 'what was kept is still kept', cs.kept);
+  ok(/\+ DCIM 12 .*· 36 photos in one shoot$/.test((await text('[data-lumina="open-shoot-line"]'))[0] || ''), 'Open counts the card', await text('[data-lumina="open-shoot-line"]'));
+  ok(JSON.stringify(await cardBtn()) === JSON.stringify(['⏎ Pick']) && /in this shoot/.test((await text('[data-lumina="card"]'))[0]), 'the Card tile says it is in this shoot', await text('[data-lumina="card"]'));
+  await page.click('[data-lumina="card"] [role="button"]'); await page.waitForTimeout(400);
+  ok(await L(() => __lumina.logic().state.view) === 'cull' && bridge.cardAsks.length === 1 && await L(() => __lumina.logic().real.length) === 36, 'its button now goes to Pick; the card is not read again');
   ok(!bridge.panels, 'no click here asked for the folder panel', bridge.panels);
   ok(!errors.length, 'no page errors', errors);
   await ctx.close();
