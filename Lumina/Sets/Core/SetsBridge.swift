@@ -80,6 +80,8 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     /// again then, the same card would be another shoot and the decisions made while it was out
     /// would be filed under that one. `bookmark` is made then too, while the grant is fresh; nil
     /// for a reopen (the index keeps the one it came through).
+    /// The shoot open in this run, nil before any folder was opened (the hot build's reload returns to it).
+    var openShootID: String? { lastOpenedKey?.id }
     private var lastOpenedKey: (id: String, volume: String?, place: String, bookmark: Data?)?
     /// Security-scoped access: the only caller of start / stop (T9).
     let access: SetsAccess

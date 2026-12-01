@@ -127,9 +127,11 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
                     hotReload = SetsHotReload(root: res, webView: wv, bridge: bridge, plumbing: page == .pick || both ? plumbing : nil) { [weak self] in
                         guard let self else { return }
                         if self.takeIngestHandoff() { return }
-                        guard let last = self.bridge.shoots.index().first else { return }
+                        // A launch stays on Open (ruled 2026-11-30). A page reload returns to the shoot that was
+                        // open when it reloaded, so a build landing mid-cull does not drop the user out of it.
+                        guard let open = self.bridge.openShootID else { return }
                         self.pickReturn = nil
-                        self.reopen(last.id)
+                        self.reopen(open)
                     }
                     // Skim reloads in place: the open shoot comes back after the page does. Pick reloads plainly.
                     if page == .skim || both {
