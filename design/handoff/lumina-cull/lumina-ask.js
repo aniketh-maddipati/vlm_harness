@@ -65,7 +65,8 @@ const DAY=864e5, dayStart=ms=>{ const d=new Date(ms); d.setHours(0,0,0,0); retur
 function context(items,extra){
   let first=Infinity,last=-Infinity; for(const it of items) if(it.date){ if(it.date<first) first=it.date; if(it.date>last) last=it.date; }
   const uniq=k=>[...new Set(items.map(i=>i[k]).filter(Boolean))], day0=first===Infinity?null:dayStart(first);
-  return Object.assign({day0,days:day0==null?0:Math.round((dayStart(last)-day0)/DAY)+1,bodies:uniq('body'),lenses:uniq('lens'),sources:uniq('src'),tags:[...new Set(items.flatMap(i=>i.tags||[]))].sort(),
+  const dayHas=day0==null?[]:[...new Set(items.filter(i=>i.date).map(i=>Math.round((dayStart(i.date)-day0)/DAY)+1))].sort((a,b)=>a-b);
+  return Object.assign({day0,dayHas,days:day0==null?0:Math.round((dayStart(last)-day0)/DAY)+1,bodies:uniq('body'),lenses:uniq('lens'),sources:uniq('src'),tags:[...new Set(items.flatMap(i=>i.tags||[]))].sort(),
     sharpAt:0.55,step:1,cursor:null,selection:null},extra||{});
 }
 const dayOf=(it,ctx)=>it.date&&ctx.day0!=null?Math.round((dayStart(it.date)-ctx.day0)/DAY)+1:0;
@@ -73,13 +74,13 @@ const dayOf=(it,ctx)=>it.date&&ctx.day0!=null?Math.round((dayStart(it.date)-ctx.
 // ---- phrase → tokens → statement -----------------------------------------------------------------
 function vocab(ctx,afterBy){
   if(afterBy) return Object.keys(WORDS.group);
-  const v=[...TABLE.keys()]; for(let d=1;d<=(ctx.days||0);d++) v.push('day '+d);
+  const v=[...TABLE.keys()]; for(let d=1;d<=(ctx.days||0);d++) if(!ctx.dayHas||ctx.dayHas.includes(d)) v.push('day '+d);
   for(const k of ['bodies','lenses','sources','tags']) for(const x of ctx[k]||[]) v.push(String(x).toLowerCase());
   return v;
 }
 function parse(text,ctx){
   ctx=ctx||{}; const raw=String(text||''), open=raw.length>0&&!/\s$/.test(raw);
-  const words=raw.toLowerCase().replace(/[,;]+/g,' ').split(/\s+/).filter(Boolean), toks=[]; let tail='', not=false;
+  const words=raw.toLowerCase().replace(/[,;]+/g,' ').split(/\s+/).filter(Boolean), toks=[]; let tail='', not=false, or=false;
   // a camera, lens or source by its name: the whole name (up to three words), or a part that fits only one
   const NAMES=[['bodies','body'],['lenses','lens'],['sources','src']].flatMap(([list,k])=>(ctx[list]||[]).map(x=>({k,v:x,n:norm(x)})));
   const tokOf=x=>({t:'scope',k:x.k,v:x.v,say:String(x.v).toLowerCase()});
@@ -87,7 +88,7 @@ function parse(text,ctx){
     const n=norm(words[i]), part=n.length>=2?NAMES.filter(x=>x.n.includes(n)):[]; return part.length===1?{tok:tokOf(part[0]),len:1,exact:false}:null; };
   // something seen in the photos (a Vision label, up to three words; "dogs" finds "dog"), or a word read in one ("says exit")
   const TAGS=ctx.tags||[], tagAt=i=>{ for(const L of [3,2,1]){ if(i+L>words.length) continue; const p=words.slice(i,i+L).join(' '), t=TAGS.includes(p)?p:(/s$/.test(p)&&TAGS.includes(p.slice(0,-1))?p.slice(0,-1):/es$/.test(p)&&TAGS.includes(p.slice(0,-2))?p.slice(0,-2):null); if(t) return {tok:{t:'scope',k:'tag',v:t,say:t},len:L}; } return null; };
-  const scope=t=>{ toks.push(Object.assign({},t,{not})); not=false; };
+  const scope=t=>{ toks.push(Object.assign({},t,{not},or&&toks.length&&toks[toks.length-1].t==='scope'?{or:true}:{})); not=false; or=false; };
   for(let i=0;i<words.length;){
     const w=words[i], prev=toks[toks.length-1], wantsBy=!!(prev&&prev.t==='verb'&&prev.k==='group'&&prev.by==null);
     if(/^[+-]?\d+(\.\d+)?$/.test(w)){ // a number belongs to the verb before it: best 5, warmer 300
@@ -104,6 +105,7 @@ function parse(text,ctx){
     if(open&&vocab(ctx,wantsBy).some(v=>v.startsWith(rest)&&v!==rest)){ tail=rest; break; } // still being typed
     if(nm){ scope(nm.tok); i++; continue; }
     if(WORDS.not.includes(w)&&i+1<words.length){ not=true; i++; continue; }
+    if(w==='or'&&prev&&prev.t==='scope'&&i+1<words.length){ or=true; i++; continue; } // people or food: either one, whatever their kinds
     if(WORDS.stop.includes(w)){ i++; continue; }
     const last=i===words.length-1; toks.push({t:'unknown',w,live:open&&last}); if(open&&last) tail=w; i++;
   }
@@ -112,7 +114,7 @@ function parse(text,ctx){
 function statement(toks){
   const scope=[],unknown=[]; let verb=null;
   for(const t of toks){
-    if(t.t==='scope'){ if(!scope.some(s=>s.k===t.k&&s.v===t.v&&s.not===!!t.not)) scope.push({k:t.k,v:t.v,not:!!t.not}); }
+    if(t.t==='scope'){ if(!scope.some(s=>s.k===t.k&&s.v===t.v&&s.not===!!t.not)) scope.push(t.or?{k:t.k,v:t.v,not:!!t.not,or:true}:{k:t.k,v:t.v,not:!!t.not}); }
     else if(t.t==='verb'){ const v={k:t.k};
       if(t.k==='best') v.n=t.n==null?null:t.n; if(t.k==='group') v.by=t.by||null;
       if(t.k==='look'){ v.key=t.key; v.dir=t.dir; v.amount=t.n==null?null:t.n; }
@@ -125,6 +127,8 @@ function statement(toks){
 
 // ---- statement → photos --------------------------------------------------------------------------
 const hour=it=>new Date(it.date).getHours();
+const PART={morning:'05:00–11:00',midday:'11:00–15:00',afternoon:'15:00–18:00',evening:'18:00–21:00',night:'21:00–05:00'};
+const dateOf=(ctx,n)=>{ const d=new Date(ctx.day0+(n-1)*DAY+DAY/2); return d.getDate()+' '+WORDS.months[d.getMonth()]; };
 const TEST={
   kind:(it,v)=>v==='photo'?it.kind!=='video':v==='phone'?/iphone|pixel|galaxy|phone/i.test(it.body||''):it.kind===v,
   state:(it,v)=>it.state===v,
@@ -139,15 +143,15 @@ const TEST={
   text:(it,v)=>Array.isArray(it.text)&&it.text.some(w=>w.includes(v)),
   is:(it,v,ctx)=>v==='retake'?it.retake===true:it.sharp==null?false:v==='sharp'?it.sharp>=ctx.sharpAt:it.sharp<ctx.sharpAt
 };
-// chips of one kind are "or", different kinds are "and", a "not" chip removes (the Ingest ask bar's rule)
+// chips of one kind are "or", different kinds are "and", a "not" chip removes (the Ingest ask bar's rule); a chip said with "or" joins the one before it
 function matches(it,scope,ctx){
-  const by={}; for(const c of scope) (by[c.k+(c.not?'!':'')] ||= []).push(c);
+  const by={}; let key=''; for(const c of scope){ if(!c.or) key=c.k+(c.not?'!':''); (by[key] ||= []).push(c); }
   for(const k in by){ const neg=k.endsWith('!'), any=by[k].some(c=>TEST[c.k](it,c.v,ctx)); if(neg?any:!any) return false; }
   return true;
 }
 const SAY={kind:{photo:'photos',video:'clips',raw:'RAW',jpeg:'JPEG',phone:'phone'},state:{new:'new',here:'already here',unread:'unreadable'},copy:{ok:'copied',bad:'not copied'},
   keep:{true:'kept',false:'not kept'},where:{row:'this row',stack:'this stack',selection:'selected',all:'everything'},has:{sky:'with sky',people:'with people'},is:{sharp:'sharp',soft:'soft',retake:'retakes'}};
-function chipText(c){ const s=c.k==='day'?'day '+c.v:c.k==='text'?'says “'+c.v+'”':SAY[c.k]?SAY[c.k][String(c.v)]:String(c.v); return (c.not?'not ':'')+s; }
+function chipText(c){ const s=c.k==='day'?'day '+c.v:c.k==='text'?'says “'+c.v+'”':SAY[c.k]?SAY[c.k][String(c.v)]:String(c.v); return (c.or?'or ':'')+(c.not?'not ':'')+s; }
 function resolve(st,items,ctx){
   ctx=ctx||context(items);
   const steps=st.scope.map((c,i)=>({k:c.k,v:c.v,not:c.not,text:chipText(c),n:items.filter(it=>matches(it,st.scope.slice(0,i+1),ctx)).length}));
@@ -175,7 +179,8 @@ function plan(st,items,ctx){
   if(v.k==='group'){ const ops=[{op:'group',by:v.by}], undo=[{op:'group',restore:true}];
     if(st.scope.length){ ops.unshift({op:'view',ids:r.ids}); undo.push({op:'view',restore:true}); }
     return {ok:true,why:'',ops,undo,n,report:(st.scope.length?who+' · ':'')+'by '+(v.by==='none'?'nothing':v.by==='body'?'camera':v.by==='src'?'source':v.by)}; }
-  if(!n) return no('no photos match');
+  if(!n){ const d=st.scope.find(c=>c.k==='day'&&!c.not&&!items.some(it=>dayOf(it,ctx)===c.v));
+    return no(d?(ctx.day0==null?'no photo has a date':d.v<1||d.v>ctx.days?'the shoot has '+ctx.days+' day'+(ctx.days===1?'':'s'):'day '+d.v+' is '+dateOf(ctx,d.v)+': no photos that day'):'no photos match'); }
   if(v.k==='show') return {ok:true,why:'',ops:[{op:'view',ids:r.ids}],undo:[{op:'view',restore:true}],n,report:'show '+who+' · '+photos(n)};
   if(v.k==='keep'||v.k==='best'||v.k==='drop'){ const want=v.k!=='drop', ids=r.set.filter(it=>!!it.kept!==want).map(it=>it.id);
     if(!ids.length) return no(want?'already kept':'none of these are kept');
@@ -191,8 +196,9 @@ function plan(st,items,ctx){
 function glimpse(st,items,ctx){
   ctx=ctx||context(items); const out=[];
   for(const c of st.scope){
-    if(c.k==='day'&&ctx.day0!=null){ const d=new Date(ctx.day0+(c.v-1)*DAY+DAY/2); out.push('day '+c.v+' is '+d.getDate()+' '+WORDS.months[d.getMonth()]); }
-    else if(c.k==='has') out.push(c.v+' found by its mask');
+    if(c.k==='day'&&ctx.day0!=null) out.push('day '+c.v+' is '+dateOf(ctx,c.v));
+    else if(c.k==='has') out.push(c.v==='people'?'people = a face or a person seen':'sky seen in the photo');
+    else if(c.k==='part') out.push(c.v+' = '+PART[c.v]+' by the camera’s clock');
     else if(c.k==='tag') out.push(c.v+' seen in the photo');
     else if(c.k==='text') out.push('“'+c.v+'” read in the photo');
     else if(c.k==='is'&&c.v!=='retake') out.push(c.v+' = detail '+(c.v==='sharp'?ctx.sharpAt+' or more':'under '+ctx.sharpAt));
@@ -209,7 +215,7 @@ function glimpse(st,items,ctx){
 // ---- the same statement back as words (hand and phrase write one thing) --------------------------
 function phrase(st){
   const word=c=>{ if(c.k==='day') return 'day '+c.v; if(c.k==='text') return 'says '+c.v; const e=WORDS.scope.find(e=>e.k===c.k&&e.v===c.v); return e?e.w[0]:String(c.v).toLowerCase(); };
-  const out=st.scope.map(c=>(c.not?'not ':'')+word(c)), v=st.verb;
+  const out=st.scope.map(c=>(c.or?'or ':'')+(c.not?'not ':'')+word(c)), v=st.verb;
   if(v){ if(v.k==='best') out.push('best'+(v.n?' '+v.n:''));
     else if(v.k==='group') out.push('by'+(v.by?' '+Object.keys(WORDS.group).find(w=>WORDS.group[w]===v.by):''));
     else if(v.k==='look') out.push(lookOf(v.key,v.dir).w[0]+(v.amount!=null?' '+v.amount:''));
@@ -225,7 +231,7 @@ function complete(text,ctx){
   let pool=[];
   if(last&&last.t==='verb'&&last.k==='group'&&last.by==null) pool=Object.keys(WORDS.group).map(w=>({w,say:w,t:'by'}));
   else {
-    for(let d=1;d<=(ctx.days||0);d++) pool.push({w:'day '+d,say:'day '+d,t:'scope'});
+    for(let d=1;d<=(ctx.days||0);d++) if(!ctx.dayHas||ctx.dayHas.includes(d)) pool.push({w:'day '+d,say:'day '+d,t:'scope'});
     const first=e=>e.w.find(w=>w.startsWith(tail));
     for(const e of WORDS.scope){ const w=first(e); if(w) pool.push({w,say:e.w[0],t:'scope'}); }
     for(const k of ['bodies','lenses','sources','tags']) for(const x of ctx[k]||[]) pool.push({w:String(x).toLowerCase(),say:String(x).toLowerCase(),t:'scope'});

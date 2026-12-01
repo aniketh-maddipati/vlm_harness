@@ -62,7 +62,7 @@ eq('nothing to do is said',[pl('kept keep').why,pl('day 3 kept drop').why,pl('be
 eq('unmeasured word refuses',A.plan(st('sky keep'),mk(p=>({...p,sky:undefined})),C).why,'sky has not been measured for this shoot yet');
 
 // how it read you
-eq('glimpse',A.glimpse(st('day 2 sky warmer'),P,C),'day 2 is 15 Mar · sky found by its mask · warmer moves white balance, solved per photo');
+eq('glimpse',A.glimpse(st('day 2 sky warmer'),P,C),'day 2 is 15 Mar · sky seen in the photo · warmer moves white balance, solved per photo');
 eq('glimpse: best',A.glimpse(st('best 5 day 1'),P,C),'day 1 is 14 Mar · best = most detail, one per stack');
 
 // the statement back as words, and round again
@@ -104,5 +104,19 @@ eq('multi-word completes',co('alr').ghost,'eady here');
   eq('without tags a label is an unknown word',[st('dog ').unknown,pl('dog keep').why],[['dog'],'"dog" is not a word it knows']);
   eq('untagged shoot: text refuses',A.plan(st('says exit keep'),P,C).why,'text in the photos has not been measured for this shoot yet');
   eq('partly tagged: untagged photos do not match',A.resolve(st2('dog'),T.map(p=>p.id<3?{...p,tags:undefined}:p),CT).ids.includes(0),false); }
+
+// what the fresh-shoot run found (2026-11-30): or across kinds, an empty day, the clock behind morning / night
+{ const T=mk(p=>({...p,tags:p.id===2?['food']:[],date:p.id>=6&&p.id<12?p.date+2*864e5:p.date})), CT=A.context(T); // day 2 empty: the middle six moved two days on
+  const st2=t=>A.parse(t,CT).st, ids2=t=>A.resolve(st2(t),T,CT).ids;
+  eq('or joins two kinds',ids2('people or food'),[1,2,7,13]);
+  eq('or with a scope before it',ids2('day 1 people or food'),[1,2]);
+  eq('without or, two kinds are and',ids2('people food'),[]);
+  eq('or is written back',[A.phrase(st2('people or food')),A.resolve(st2('people or food'),T,CT).steps.map(s=>s.text)],['people or food',['with people','or food']]);
+  eq('or round trip',st2(A.phrase(st2('day 1 people or not kept'))),st2('day 1 people or not kept'));
+  eq('a dangling or is skipped',st2('people or').scope,[{k:'has',v:'people',not:false}]);
+  eq('an empty day says so',A.plan(st2('day 2 people'),T,CT).why,'day 2 is 15 Mar: no photos that day');
+  eq('a day past the end says so',A.plan(st2('day 9'),T,CT).why,'the shoot has 4 days');
+  eq('empty days are not offered',A.complete('day',CT).list.filter(w=>/^day \d/.test(w)),['day 1','day 3','day 4']);
+  eq('morning and night say their hours',A.glimpse(st2('night people'),T,CT),'night = 21:00–05:00 by the camera’s clock · people = a face or a person seen · a view, nothing is changed'); }
 
 console.log(bad?'\n'+bad+' FAILED':'\nall ok'); process.exit(bad?1:0);
