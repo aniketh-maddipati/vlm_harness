@@ -144,6 +144,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   await type('just give me rank by focus and if its show me whats in or out for each and you can tiebreak, then group the ones with similar subjects so i can just pick one and toss the rest. lock rows');
   await page.waitForTimeout(200); s = await st();
   ok(!/not a word/.test(s.glimpse) && /rank = most detail first/.test(s.glimpse), 'the whole sentence reads: no unknown word, the glimpse names the steps', s.glimpse);
+  ok(same(s.crumbs.map(t => t.replace(/^›/, '').replace(/\d+$/, '')), ['everything', 'by similar', 'rank by focus', 'ties by time', 'in or out', 'pick one', 'lock rows', 'preview']), 'a crumb for every step, in order', s.crumbs);
   await key('Enter', 300); cv = await L(() => __cv);
   const ar = cv.find(x => x[0] === 'arrange');
   ok(ar && ar[1].groupBy === 'similar' && ar[1].orderBy === 'sharp' && ar[1].dir === 'desc' && ar[1].mark === 'focus' && ar[1].ids.length === 9, 'one arrange: rows by similar, ranked by focus, focus marks, all photos', cv);

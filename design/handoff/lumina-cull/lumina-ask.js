@@ -281,6 +281,12 @@ function complete(text,ctx){
   return {tail,list,ghost:ready&&list.length?list[0].slice(tail.length):''};
 }
 
-const LuminaAsk={WORDS,context,parse,statement,matches,resolve,plan,glimpse,phrase,complete,chipText};
+// the canvas steps of a statement as crumbs, in the order they run: rank, marks, a way of working, locks
+function arrSteps(st){ const A=st&&st.arr||{}, out=[];
+  if('orderBy' in A) out.push(A.orderBy==='time'?'time order':A.orderBy?'rank by focus':'rank by ?'); if(A.tie) out.push('ties by time');
+  if(A.mark) out.push('in or out'); if(A.mode) out.push('pick one'); if(A.lock!=null) out.push(A.lock?'lock rows':'unlock');
+  return out; }
+
+const LuminaAsk={WORDS,context,parse,statement,matches,resolve,plan,glimpse,phrase,complete,chipText,arrSteps};
 g.LuminaAsk=LuminaAsk; if(typeof module!=='undefined'&&module.exports) module.exports=LuminaAsk;
 })(typeof window!=='undefined'?window:globalThis);
