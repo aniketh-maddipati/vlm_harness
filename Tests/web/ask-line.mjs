@@ -138,8 +138,28 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   ok(cv.length === 3 && cv[2][1].groupBy === 'lens' && cv[2][1].ids.length === 5, 'a group goes through arrange({ids, groupBy})', cv);
   await key('Meta+KeyZ', 300); cv = await L(() => __cv);
   ok(cv.length === 4 && cv[3][0] === 'reset', '⌘Z of it calls reset()', cv);
+  // the owner's sentence: one arrange with rows by similar, ranked by focus, focus marks; then pick one and lock through the canvas
+  await L(() => { window.__cv = []; window.luminaCanvas = { arrange: a => { __cv.push(['arrange', a]); return true; }, reset: () => { __cv.push(['reset']); return true; }, current: () => null, mode: m => { __cv.push(['mode', m]); return true; }, lock: v => { __cv.push(['lock', v]); return true; } }; });
+  await type('just give me rank by focus and if its show me whats in or out for each and you can tiebreak, then group the ones with similar subjects so i can just pick one and toss the rest. lock rows');
+  await page.waitForTimeout(200); s = await st();
+  ok(!/not a word/.test(s.glimpse) && /rank = most detail first/.test(s.glimpse), 'the whole sentence reads: no unknown word, the glimpse names the steps', s.glimpse);
+  await key('Enter', 300); cv = await L(() => __cv);
+  const ar = cv.find(x => x[0] === 'arrange');
+  ok(ar && ar[1].groupBy === 'similar' && ar[1].orderBy === 'sharp' && ar[1].dir === 'desc' && ar[1].mark === 'focus' && ar[1].ids.length === 9, 'one arrange: rows by similar, ranked by focus, focus marks, all photos', cv);
+  ok(same(cv.filter(x => x[0] !== 'arrange'), [['mode', 'pickOne'], ['lock', true]]), 'then pick one and lock through the canvas', cv);
+  await key('Meta+KeyZ', 300); cv = await L(() => __cv);
+  ok(same(cv.slice(-2), [['reset'], ['mode', null]]), '⌘Z puts the grid back and leaves pick one', cv.slice(-2));
+  // a canvas without these says so and changes nothing
+  await L(() => { window.__cv = []; window.luminaCanvas = { arrange: a => { __cv.push(['arrange', a]); return true; }, reset: () => true, current: () => null }; });
+  s = await st(); const u2 = s.undo;
+  if (!s.line) await key('Slash', 250);
+  await type('day 1 pick one'); await key('Enter', 250); s = await st();
+  ok(/pick one is not here yet/.test(s.glimpse) && s.undo === u2, 'a canvas with no mode(): "pick one is not here yet"', s.glimpse);
+  await key('Escape', 200);
   await L(() => { delete window.luminaCanvas; });
-  await key('Escape', 300);
+  await type('rank by focus'); await key('Enter', 250); s = await st();
+  ok(/ranking is not here yet/.test(s.glimpse) && s.undo === u2, 'no canvas: "ranking is not here yet"', s.glimpse);
+  await key('Escape', 200); await key('Escape', 300);
 
   // ? is still the keys sheet, and with the script it names the line
   s = await st();
