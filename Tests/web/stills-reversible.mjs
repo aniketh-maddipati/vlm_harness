@@ -266,8 +266,9 @@ await L(() => __l().setState({ aim: 0, done: {}, ord: {}, tsz: 5 })); await wait
 
 // taken out
 await L(() => { const l = __l(); l.setState({ cur: l.data.order[0] }); }); await key('Enter', 300);
-const foot = await L(() => (document.querySelector('[data-lumina="live"]') || {}).textContent || '');
-ok(foot && !/automatic|picks only/.test(foot), 'footer count has no "0 automatic" or "⇧P picks only"', foot);
+// the kept count is shown once: in the picks tray while it shows, in the footer when it doesn't (2026-11-30)
+const foot = await L(() => ['[data-lumina="tray-count"]', '[data-lumina="bar-lead"]', '[data-lumina="live"]'].map(q => (document.querySelector(q) || {}).textContent || '').filter(Boolean).join(' | '));
+ok(/\d/.test(foot) && !/automatic|picks only/.test(foot), 'the kept count (tray or footer) has no "0 automatic" or "⇧P picks only"', foot);
 await L(() => __l().setState({ prefsOn: true })); await wait(300);
 const prefs = await L(() => (document.querySelector('[data-lumina="settings"]') || document.body).textContent);
 ok(!/Tile size/.test(prefs), 'Settings has no tile size', prefs.slice(0, 200));
