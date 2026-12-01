@@ -73,7 +73,7 @@ ok((await L(() => window.luminaCanvas.arrange({ groupBy: 'colour' }))) === false
 ok((await L(() => window.luminaCanvas.reset())) === true, 'reset()'); await wait(450);
 ok((await L(() => window.luminaCanvas.current())) === null && (await snap()).rows === home.rows && (await snap()).tiles === home.tiles, 'after reset the page is exactly as it was');
 // rows of photos that look alike: the page's own stacks until the Mac has measured neighbours, then the rows grow, sliding
-const heads = () => L(() => [...document.querySelectorAll('[data-head] span:first-child')].map(n => n.textContent.trim()));
+const heads = () => L(() => [...document.querySelectorAll('[data-head]')].map(n => n.textContent.trim()));
 const allIds = home.order.split(',').sort().join();
 ok((await L(() => window.luminaCanvas.arrange({ groupBy: 'similar' }))) === true, 'arrange({groupBy: similar}) draws with nothing measured'); await wait(450); await shot('real-6-similar-stacks');
 const sim0 = await L(() => { const l = __l(); return { rows: l.data.R.map(r => [r.m.cvKind, r.ids.length]), order: l.data.order.slice().sort().join(), stacks: Object.values(l.data.G).filter(g => g.frames.length > 1).length }; });
