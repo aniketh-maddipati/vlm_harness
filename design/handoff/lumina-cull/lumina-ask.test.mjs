@@ -156,6 +156,8 @@ eq('multi-word completes',co('alr').ghost,'eady here');
   eq('the clock looks off',A.clockOff(N),'09:00–11:00');
   eq('night with an off clock says so',A.plan(A.parse('night',CN).st,N,CN).why,'no night photos by the camera’s clock; most dark photos are at 09:00–11:00, so the clock may be off: try dark');
   eq('…and the glimpse too',A.glimpse(A.parse('morning',CN).st,N,CN),'morning = 05:00–11:00 by the camera’s clock · most dark photos are at 09:00–11:00: the clock may be off, try dark · a view, nothing is changed');
+  eq('dark is a crumb by name',A.resolve(A.parse('dark',CN).st,N,CN).steps[0].text,'dark');
+  eq('a grouping of nothing says why',A.plan(A.parse('night by similar',CN).st,N,CN).ok,false);
   eq('a clock that agrees says nothing',A.clockOff(N.map(p=>({...p,date:p.date+12*36e5}))),null);
   eq('no brightness measured: no guess',A.clockOff(P),null); }
 
