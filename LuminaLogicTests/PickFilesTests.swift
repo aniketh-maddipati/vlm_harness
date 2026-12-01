@@ -48,6 +48,28 @@ final class PickFilesTests: XCTestCase {
         XCTAssertNil(PickFiles.list(tmp.appendingPathComponent("nope")))
     }
 
+    func testSurveyListsTheFoldersThatHoldRawsNewestFirst() throws {
+        let old = try file("card/DCIM/100MSDCF/DSC0001.ARW"), _ = try file("card/DCIM/100MSDCF/DSC0002.arw")
+        let new = try file("card/DCIM/101MSDCF/DSC0003.ARW"), dng = try file("card/phone/IMG_1.DNG")
+        _ = try file("card/DCIM/101MSDCF/DSC0003.JPG"); _ = try file("card/PRIVATE/M4ROOT/CLIP/C0001.MP4")
+        _ = try file("card/.hidden/DSC9.ARW"); _ = try file("card/Lib.photoslibrary/DSC8.ARW")
+        let day = 86_400.0, now = Date()
+        for (u, back) in [(old, 3 * day), (new, 1 * day), (dng, 2 * day)] {
+            try fm.setAttributes([.modificationDate: now.addingTimeInterval(-back)], ofItemAtPath: u.path)
+        }
+        try fm.setAttributes([.modificationDate: now.addingTimeInterval(-5 * day)], ofItemAtPath: tmp.appendingPathComponent("card/DCIM/100MSDCF/DSC0002.arw").path)
+        let root = tmp.appendingPathComponent("card", isDirectory: true)
+        let r = PickFiles.survey(root)
+        XCTAssertEqual(r.folders.map(\.rel), ["DCIM/101MSDCF", "phone", "DCIM/100MSDCF"], "newest first; no JPEG, clip, hidden or package folder")
+        XCTAssertEqual(r.folders.map(\.n), [1, 1, 2])
+        XCTAssertEqual(r.folders[2].last, now.addingTimeInterval(-3 * day).timeIntervalSince1970, accuracy: 2, "a folder's date is its newest RAW's")
+        XCTAssertTrue(r.done); XCTAssertEqual(r.more, 0)
+        let top = PickFiles.survey(root, limit: 1)
+        XCTAssertEqual(top.folders.map(\.rel), ["DCIM/101MSDCF"]); XCTAssertEqual(top.more, 2)
+        XCTAssertFalse(PickFiles.survey(root, maxFolders: 1).done, "stopped early says so")
+        XCTAssertEqual(PickFiles.survey(root.appendingPathComponent("DCIM/100MSDCF", isDirectory: true)).folders.map(\.rel), [""], "RAWs at the top")
+    }
+
     func testSearchAnswersAPageAtATimeShallowFirst() throws {
         let root = try dir("root")
         for i in 0..<5 { _ = try dir("root/Wedding \(i)") }

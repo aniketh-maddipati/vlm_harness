@@ -1165,6 +1165,8 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
         case "filesSavedCheck": fallthrough
         case "filesSavedText": fallthrough
         case "filesDirSearch": fallthrough
+        case "filesRawSurvey": fallthrough
+        case "filesOpenAt": fallthrough
         case "filesCopyInto": fallthrough
         case "filesDirRename": fallthrough
         case "filesTrash": fallthrough
@@ -1337,6 +1339,9 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     private var pickSearch: (key: String, search: PickFiles.Search)?
     private var pickFindGen = 0
     private let pickFindCancel = SkimFindGeneration()
+    /// A tether's survey (`filesRawSurvey`): the newest stops the one before it.
+    private var pickSurveyGen = 0
+    private let pickSurveyCancel = SkimFindGeneration()
     /// Handoff's Save to folder, resolved once per bookmark.
     private var pickSaveToResolved: (bookmark: Data, url: URL)?
     /// The files Handoff moved to the Trash in this run, by where they went: the only ones Put Back takes.
@@ -1825,6 +1830,24 @@ extension SetsBridge {
             let r = await Task.detached(priority: .userInitiated) { search.next(limit: limit, budget: 6, cancelled: { box.current != gen }) }.value
             let next: Any = r.done ? NSNull() : key
             return ["hits": r.hits, "next": next, "where": r.at]
+        case "filesRawSurvey":
+            // A tether's survey (Open): the folders that hold RAWs on a drive or in a folder Lumina may look in, newest
+            // first, with a count and the newest date each. Names and dates only; a new survey stops the older one.
+            guard let path = body["path"] as? String, pickGranted(path) else { return NSNull() }
+            let dir = URL(fileURLWithPath: path, isDirectory: true)
+            pickSurveyGen += 1
+            let gen = pickSurveyGen, box = pickSurveyCancel
+            box.set(gen)
+            let r = await Task.detached(priority: .userInitiated) { PickFiles.survey(dir, cancelled: { box.current != gen }) }.value
+            return ["folders": r.folders.map(\.json), "more": r.more, "done": r.done, "volume": SetsFileOps.volumeID(dir) ?? ""]
+        case "filesOpenAt":
+            // A tether's folder opened in Pick, after the user's click on it: only a folder Lumina may look in, read as
+            // any opened folder is (listed, then read; nothing written).
+            guard let path = body["path"] as? String, pickGranted(path) else { return false }
+            var isDir: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: path, isDirectory: &isDir), isDir.boolValue else { return false }
+            open(URL(fileURLWithPath: path, isDirectory: true))
+            return true
         case "filesCopyInto":
             // Copies (never moves): each photo's RAW with its sidecar into a folder Lumina may look in, each read back and
             // compared; never over a file, never onto a card. What was made is noted, so Undo can send only that to the Trash.
