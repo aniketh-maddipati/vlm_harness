@@ -146,6 +146,17 @@ ok(full.rows.every(r => r.every((v, k) => k === 0 || (r[k - 1] != null && (v == 
   ok(dom.length > 0 && dom.every(d => d[0] === d[1]), 'the tiles on screen carry those words', dom.filter(d => d[0] !== d[1]).slice(0, 3)); }
 await L(() => window.luminaCanvas.arrange({ groupBy: 'similar', orderBy: 'sharp', mark: null })); await wait(300); await L(() => window.luminaCanvas.arrange({ groupBy: 'similar', orderBy: 'sharp', mark: 'focus' })); await wait(500);
 ok((await L(() => window.__sig.n)) === sgs.n, 'coming back to the mark measures nothing again');
+// the time rail beside arranged rows
+{ const rl = () => L(() => ({ lines: [...document.querySelectorAll('[data-lumina="rail-ticks"] [data-k="rail-line"], [data-lumina="rail-ticks"] > *')].length, lt: [...document.querySelectorAll('[data-lumina="rail-time"]')].map(n => n.textContent.trim()), own: __l().data.R.filter(r => r.m.cvKind === 'own' && r.ids.length > 1).map(r => [r.m.time, r.ids.map(id => String(__l().data.byId[id].sec || '').slice(0, 5)).sort()]), lineT: __l().axisVals().axTicks.filter(t => t.k === 'rail-line').map(t => t.t), rowT: __l().axisVals().axTicks.filter(t => t.k === 'rail-tick').map(t => t.t) }));
+  await L(() => window.luminaCanvas.arrange({ groupBy: 'none', orderBy: 'sharp' })); await wait(500);
+  const ranked = await rl(); await shot('real-12-rail-ranked');
+  ok(ranked.lineT.length > 0 && ranked.lineT.every(t => t === ''), 'ranked: a row\'s further lines keep their rail mark and drop the time', ranked.lineT.slice(0, 6));
+  await L(() => { __l()._cvC = null; window.__near0 = window.lumina.near; window.lumina.near = () => Promise.resolve(0.9); }); await L(() => window.luminaCanvas.arrange({ groupBy: 'similar' })); await wait(1500);
+  const own = await rl(); await shot('real-13-rail-own');
+  ok(own.own.length > 0 && own.own.every(([t, ts]) => t === (ts[0] === ts[ts.length - 1] ? ts[0] : ts[0] + '–' + (ts[ts.length - 1].slice(0, 2) === ts[0].slice(0, 2) ? ts[ts.length - 1].slice(3) : ts[ts.length - 1]))) && own.own.some(([t]) => /–/.test(t) && own.rowT.includes(t)), 'a row of photos on their own says first–last time (09:25–29), on the rail too', [own.own.slice(0, 3), own.rowT.slice(0, 4)]);
+  await L(() => window.luminaCanvas.arrange({ groupBy: 'day' })); await wait(500); const byDay = await rl();
+  ok(byDay.lineT.length > 0 && byDay.lineT.every(t => /^\d\d:\d\d$/.test(t)), 'rows by day stay in time order: their lines keep the time', byDay.lineT.slice(0, 6));
+  await L(() => window.luminaCanvas.reset()); await wait(400); await L(() => { __l()._cvC = null; window.lumina.near = window.__near0; }); }
 await L(() => { delete window.lumina.signals; });
 // pick one
 await L(() => window.luminaCanvas.reset()); await wait(300);
