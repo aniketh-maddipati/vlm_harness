@@ -18,6 +18,7 @@ class Sources extends Bridge {
     switch (msg.op) {
       case 'filesPlaces': return { drives: [{ name: 'T7', path: path.join(tmp, 'T7'), card: false, ejectable: true, readOnly: false, granted: true }], places: [], saveTo: null, ask: false, home: '/Users/me' };
       case 'filesRawSurvey': return { folders: [{ path: A, rel: 'tripA', n: 12, last: now - 3600 }, { path: B, rel: 'tripB', n: 12, last: now - 90000 }], more: 0, done: true, volume: 'T' };
+      case 'closeShoot': this.calls.push('closeShoot'); this.current = null; this.mounts = {}; return true;
       case 'cullCard': {
         this.calls.push('cullCard'); this.cardAsks.push(!!msg.add);
         if (!msg.add || !this.current) return false;
@@ -106,6 +107,19 @@ try {
   ok(JSON.stringify(fs2.kept) === JSON.stringify(kept1), 'what was kept is still kept', fs2.kept);
   await L(() => __lumina.logic().openFolder(true)); await page.waitForTimeout(600);       // ⌘O, the panel cancelled
   ok(bridge.panelAdds.length === 2 && bridge.panelAdds[1] === true && await L(() => __lumina.logic().real.length) === 48 && await L(() => __lumina.logic().state.view) === 'import', '⌘O asks to add too; cancelled, nothing changes');
+  // New shoot: the open one is saved and closed, Open is empty again, and the next source starts a shoot alone.
+  const saves0 = bridge.calls.filter(c => c === 'saveSession').length;
+  await page.click('[data-lumina="open-shoot-new"]'); await page.waitForTimeout(300);
+  if (await L(() => !!(__lumina.logic().real || []).length)) { await page.click('[data-lumina="open-shoot-new"]'); await page.waitForTimeout(300); }   // picks not saved: asked twice
+  await page.waitForFunction(() => !(__lumina.logic().real || []).length, null, { timeout: 5000 });
+  ok(bridge.calls.includes('closeShoot') && bridge.calls.filter(c => c === 'saveSession').length >= saves0 && !(await page.$('[data-lumina="open-shoot"]')) && await L(() => __lumina.logic().state.view) === 'import', 'New shoot closes the shoot and leaves Open empty');
+  ok(/or drop anywhere/.test((await text('[data-lumina="open-folder-sub"]'))[0] || '') && !/in this shoot/.test((await text('[data-lumina="tether"]'))[0] || ''), 'the tiles no longer say they are in a shoot', await text('[data-lumina="tether"]'));
+  if (!(await page.$('[data-lumina="tether-folder"]'))) await page.click('[data-lumina="tether-more"]');
+  await page.waitForSelector('[data-lumina="tether-folder"]');
+  await page.click('[data-lumina="tether-folder"] >> nth=1'); await read(12); await page.waitForTimeout(400);
+  const adds0 = bridge.adds.length;
+  const ns = await L(() => { const l = __lumina.logic(); return { paths: l.real.map(p => p.path), kept: l.kept().length, view: l.state.view }; });
+  ok(ns.paths.every(p => /^tripB\/(?!\+)/.test(p)) && bridge.adds.length === adds0 && ns.view === 'import', 'the next source opens alone, as a new shoot', ns);
   ok(!errors.length, 'no page errors', errors);
   await ctx.close();
 } finally { await browser.close(); fs.rmSync(tmp, { recursive: true, force: true }); }

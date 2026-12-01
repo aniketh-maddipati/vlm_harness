@@ -95,6 +95,7 @@ so the Lumina app's page has no way to reach them.
 | `cullCard` | the inserted card, after a folder panel; with `add` and another shoot open, the card's folder joins that shoot as `openFolder`'s `add` does (read in place, for this run, nothing written to the card) | — |
 | `openFolder` | a folder the user picks: its listing; or, after the user's click on a tether or one of its survey's folders on Open, that folder (`at`), only inside folders Lumina has access to, refused otherwise and never the panel; with `add`, that folder's listing (or, with no `at`, the folder picked in the panel) joins the shoot already open (its files are read as the shoot's own are, its sidecars are saved next to its RAWs, never onto a card), for this run | — |
 | `openCancel` | — | — (stops a listing) |
+| `closeShoot` | — | — (Open's New shoot: stops the access to the open shoot's folder and to the sources added to it, as File ▸ Close Shoot does) |
 | `notices` | the bundled licence texts | — |
 | `prefetch` | previews in the opened folders, into memory | — |
 | `near` | two previews in the opened folders (Vision, on the Mac) | — |

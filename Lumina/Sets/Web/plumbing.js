@@ -355,6 +355,8 @@
     // those folders opened in Pick.
     rawSurvey: (path) => native('filesRawSurvey', { path: String(path || '') }),
     // true: the open started; 'busy': a folder is still being read; false: no page yet.
+    // Open's New shoot: the open shoot is saved and closed (File ▸ Close Shoot), so the next source starts one.
+    newShoot: () => { if (reading) return Promise.resolve('busy'); window.__lumina.closeShoot(); return native('closeShoot', {}).then(() => true, () => true); },
     // `opt.add`: into the shoot that is open; `opt.stay`: the step stays where it is (Open).
     openAt: (path, opt) => { const l = window.__lumina && window.__lumina.logic(); if (!l || !path) return Promise.resolve(false); if (reading) return Promise.resolve('busy'); l.openFolder(true, String(path), opt || null); return Promise.resolve(true); },
     dirSearch: (q, o) => native('filesDirSearch', { q: String(q || ''), opts: { roots: ((o && o.roots) || []).map(String), after: o && o.after != null ? String(o.after) : null, limit: Number(o && o.limit) || 50 } }),
@@ -1553,7 +1555,7 @@
     closeShoot() {
       const l = window.__lumina.logic(); if (!l) return;
       saveNow();
-      shootId = null; lastSaved = ''; base = null; savedKeepers = null; lastRead = null;
+      shootId = null; lastSaved = ''; base = null; savedKeepers = null; lastRead = null; lastL = null; cardIn = false; phoneAirdropShoot = null;
       window.lumina.readingCard = false; window.lumina.read = null;
       window.luminaCardGone(false);
       l.forget();

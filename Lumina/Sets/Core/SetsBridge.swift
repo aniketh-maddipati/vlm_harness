@@ -375,7 +375,13 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
 
     /// No shoot is open any more (File ▸ Close Shoot, or the page started over): its folder's
     /// access is stopped.
-    func closeShoot() { access.closeShoot(); openOnly = nil }
+    func closeShoot() {
+        access.closeShoot(); openOnly = nil
+        // The sources added to it go with it.
+        if let old = lastOpened { ingest.unmount(under: old.lastPathComponent) }
+        for token in mountHolds { access.release(token) }
+        mountHolds = []
+    }
 
     /// The window is about to load the other page (the Photos / Video switch): Pick's page is no longer there to
     /// be told about cards, and the Edit canvas leaves the screen with it.
@@ -613,6 +619,12 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             var d = listing.dictionary
             d["workers"] = ingest.workers
             return (d, nil)
+        case "closeShoot":
+            // Open's New shoot: the page has saved and forgotten the shoot (as File ▸ Close Shoot does); its folder's
+            // access, and that of the sources added to it, is let go.
+            closeShoot()
+            onEvent?("shoot closed from the page")
+            return (true, nil)
         case "openCancel":
             // Esc on the page's opening line: stop the listing, so its late answer can't open the folder.
             listing?.cancel()
