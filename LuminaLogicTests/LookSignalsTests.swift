@@ -217,4 +217,35 @@ final class LookSignalsTests: XCTestCase {
         XCTAssertNil(out[2]["sharp"]); XCTAssertNotNil(out[2]["exposure"])
         XCTAssertEqual(out[3]["of"] as? String, "object-1"); XCTAssertEqual(out[3]["eyes"] as? Double, 0.31)
     }
+
+    // MARK: Colour
+
+    func testColourIsWarmthAmountHueAndSkyBlue() throws {
+        func flat(_ r: Float, _ g: Float, _ b: Float) throws -> S.Measure {
+            try XCTUnwrap(S.frame(try XCTUnwrap(S.field(red: Plane(width: 32, height: 32, fill: r), green: Plane(width: 32, height: 32, fill: g), blue: Plane(width: 32, height: 32, fill: b)))))
+        }
+        let grey = try flat(0.5, 0.5, 0.5)
+        XCTAssertEqual(grey.warmth, 0, accuracy: 0.005); XCTAssertEqual(grey.colour, 0, accuracy: 0.005)
+        XCTAssertNil(grey.hue, "a neutral region has no hue"); XCTAssertEqual(grey.blue, 0)
+        let sky = try flat(135 / 255, 206 / 255, 235 / 255)                  // CIELAB about (79, −15, −21)
+        XCTAssertEqual(sky.blue, 1); XCTAssertLessThan(sky.warmth, -0.2)
+        XCTAssertEqual(try XCTUnwrap(sky.hue), 235, accuracy: 6); XCTAssertEqual(sky.colour, 0.26, accuracy: 0.03)
+        let lamp = try flat(1, 160 / 255, 60 / 255)                           // orange
+        XCTAssertEqual(lamp.blue, 0); XCTAssertGreaterThan(lamp.warmth, 0.5)
+        XCTAssertEqual(try XCTUnwrap(lamp.hue), 65, accuracy: 10)
+        let leaf = try flat(0.2, 0.6, 0.2)
+        XCTAssertEqual(leaf.blue, 0, "green is not sky blue"); XCTAssertEqual(try XCTUnwrap(leaf.hue), 136, accuracy: 8)
+    }
+
+    func testColourIsReadPerRegion() throws {
+        let w = 64, h = 32                                                    // left: sky blue, right: grey
+        let f = try XCTUnwrap(S.field(red: plane(w, h) { x, _ in x < w / 2 ? 135 / 255 : 0.5 }, green: plane(w, h) { x, _ in x < w / 2 ? 206 / 255 : 0.5 },
+                                      blue: plane(w, h) { x, _ in x < w / 2 ? 235 / 255 : 0.5 }))
+        XCTAssertEqual(try XCTUnwrap(S.frame(f)).blue, 0.5, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(S.measure(f, inside: half(w, h, left: true))).blue, 1)
+        let right = try XCTUnwrap(S.measure(f, inside: half(w, h, left: false)))
+        XCTAssertEqual(right.blue, 0); XCTAssertNil(right.hue)
+        let d = try XCTUnwrap(S.frame(f)).dictionary
+        XCTAssertNotNil(d["warmth"]); XCTAssertNotNil(d["colour"]); XCTAssertNotNil(d["blue"]); XCTAssertNotNil(d["hue"])
+    }
 }

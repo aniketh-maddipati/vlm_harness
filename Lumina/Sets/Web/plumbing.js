@@ -278,7 +278,9 @@
     // much there was to read; exposure stops from mid-grey and headroom the stops between its
     // brightest part and white (1.5 or more: exposed that far under); high the share blown to white
     // in the camera's JPEG, hot the share with a colour at its limit (not lost), low the share
-    // clipped dark; streak (0 … 1) and angle how one-directional the detail is. Where the frame has
+    // clipped dark; streak (0 … 1) and angle how one-directional the detail is; warmth its mean
+    // colour from blue (negative) to orange, colour how much colour there is, hue (CIELAB degrees,
+    // absent when neutral) and blue the share that is sky blue. Where the frame has
     // white and the file is a compressed Sony ARW, each also has blown: { there, rebuild, gone },
     // its `high` split by what the sensor recorded (every colour still there, one or two clipped,
     // all three clipped), and the answer has sensor: { red, green, blue }, the share of the sensor
@@ -299,9 +301,10 @@
     // of size; 'frame'; or a kind: 'person', 'face', 'object', 'animal', 'sky', 'background');
     // a where's key is one of lumina.signals' numbers on that thing ('sharp', 'blown.gone', …,
     // 'frame.high' for the frame's) with min / max, or a verdict with is: focus 'on' | 'behind',
-    // highlights 'none' | 'there' | 'rebuild' | 'gone'; rank is a key or a list, '-' in front for
+    // highlights 'none' | 'there' | 'rebuild' | 'gone', sky 'none' | 'white' | 'dark' | 'blue' |
+    // 'warm' | 'grey'; rank is a key or a list, '-' in front for
     // largest first. `paths` defaults to every photo read. Resolves to { rows: [{ path, of,
-    // values, focus, highlights }], passed, failed, without, unknown, measured, total }: unknown
+    // values, focus, highlights, sky }], passed, failed, without, unknown, measured, total }: unknown
     // counts photos a needed number could not be measured for (never passed, never failed), and
     // measured of total says how much of the shoot the answer covers so far; the Mac measures the
     // rest in the background, so ask again. Null for a question it can't read.

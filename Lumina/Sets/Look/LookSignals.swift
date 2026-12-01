@@ -45,6 +45,14 @@ nonisolated enum LookSignals {
     /// An edge is crisp at or over this: its step happens within about three pixels of the preview.
     static let crisp: Float = 0.6
 
+    /// Colour is read in CIELAB (D65). Warm against cool is the axis from orange (hue 70°: lamp
+    /// light, a low sun) to its opposite (250°: open shade, a clear sky); a pixel is sky blue
+    /// within `blueWithin` degrees of 250° with a chroma of at least `blueChroma`; and a region
+    /// whose mean colour has less chroma than `hueFrom` is neutral and has no hue.
+    static let warmHue = 70.0, blueWithin = 40.0
+    static let blueChroma: Float = 8
+    static let hueFrom = 4.0
+
     /// The numbers for the frame or for one region of it.
     struct Measure: Equatable, Sendable, Codable {
         /// How crisp the region's edges are (the mean of the crisper half), 0 (soft) … 1 (every
@@ -81,10 +89,22 @@ nonisolated enum LookSignals {
         /// What the sensor holds where the region is blown to white (`high`), when the RAW was
         /// read for it; nil when it wasn't (little or nothing blown, or not a file `LookSensor` reads).
         var blown: Blown?
+        /// Warm against cool: the region's mean colour along the orange to blue axis, in CIELAB
+        /// units over 100. 0 is neutral; lamp-lit rooms sit near +0.3, a clear sky near −0.3.
+        var warmth = 0.0
+        /// How much colour there is: the mean chroma, CIELAB units over 100 (0 grey, 0.6 vivid).
+        var colour = 0.0
+        /// The hue of the region's mean colour, CIELAB degrees (about 40 red, 70 orange, 100
+        /// yellow, 140 green, 250 sky blue, 330 magenta). Nil when that mean is neutral.
+        var hue: Double?
+        /// The share of the region that is sky blue, 0 … 1.
+        var blue = 0.0
 
         var dictionary: [String: Any] {
             var d: [String: Any] = ["detail": round4(detail), "exposure": round2(exposure), "headroom": round2(headroom), "high": round4(high), "hot": round4(hot), "low": round4(low),
-                                    "streak": round4(streak), "angle": angle.rounded(), "area": round4(area)]
+                                    "streak": round4(streak), "angle": angle.rounded(), "area": round4(area),
+                                    "warmth": round4(warmth), "colour": round4(colour), "blue": round4(blue)]
+            if let hue { d["hue"] = hue.rounded() }
             if let sharp { d["sharp"] = round4(sharp) }
             if let lead { d["lead"] = round2(lead) }
             if let peak { d["peak"] = round4(peak) }
@@ -154,6 +174,8 @@ nonisolated enum LookSignals {
         let edge: Plane
         /// Luminance gradients (central differences).
         let gx: Plane, gy: Plane
+        /// Colour: CIELAB a* (green to red), b* (blue to yellow) and chroma.
+        let a: Plane, b: Plane, chroma: Plane
         /// The frame's crisp edge pixels.
         let crispCount: Int
     }
@@ -192,12 +214,20 @@ nonisolated enum LookSignals {
     static func field(red: Plane, green: Plane, blue: Plane) -> Field? {
         let w = red.width, h = red.height
         guard w >= 8, h >= 8, green.width == w, green.height == h, blue.width == w, blue.height == h else { return nil }
-        var luma = Plane(width: w, height: h), top = luma, bottom = luma
+        var luma = Plane(width: w, height: h), top = luma, bottom = luma, labA = luma, labB = luma, chroma = luma
+        let linear = Self.linear
+        func lin(_ v: Float) -> Float { linear[min(4095, max(0, Int(v * 4095 + 0.5)))] }
+        func f(_ t: Float) -> Float { t > 0.008856 ? cbrt(t) : 7.787 * t + 16.0 / 116.0 }
         for i in 0..<(w * h) {
             let r = red.values[i], g = green.values[i], b = blue.values[i]
             luma.values[i] = 0.2126 * r + 0.7152 * g + 0.0722 * b
             top.values[i] = max(r, max(g, b))
             bottom.values[i] = min(r, min(g, b))
+            let lr = lin(r), lg = lin(g), lb = lin(b)
+            let fx = f((0.4124 * lr + 0.3576 * lg + 0.1805 * lb) / 0.95047), fy = f(0.2126 * lr + 0.7152 * lg + 0.0722 * lb)
+            let fz = f((0.0193 * lr + 0.1192 * lg + 0.9505 * lb) / 1.08883)
+            let a = 500 * (fx - fy), bb = 200 * (fy - fz)
+            labA.values[i] = a; labB.values[i] = bb; chroma.values[i] = (a * a + bb * bb).squareRoot()
         }
         // Read on the luminance averaged over 3 × 3: one noisy pixel is a perfect step otherwise, and
         // a hazy skyline full of grain outscored every focused photo of a real shoot.
@@ -220,7 +250,13 @@ nonisolated enum LookSignals {
                 if s >= crisp { crispCount += 1 }
             }
         }
-        return Field(width: w, height: h, luma: luma, top: top, bottom: bottom, edge: edge, gx: gx, gy: gy, crispCount: crispCount)
+        return Field(width: w, height: h, luma: luma, top: top, bottom: bottom, edge: edge, gx: gx, gy: gy, a: labA, b: labB, chroma: chroma, crispCount: crispCount)
+    }
+
+    /// sRGB encoded (4096 steps of 0 … 1) to linear.
+    private static let linear: [Float] = (0..<4096).map { i in
+        let c = Double(i) / 4095
+        return Float(c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4))
     }
 
     // MARK: Measures
@@ -235,6 +271,8 @@ nonisolated enum LookSignals {
         let n = f.width * f.height
         var count = 0, high = 0, hot = 0, low = 0, crispHere = 0
         var jxx = 0.0, jyy = 0.0, jxy = 0.0
+        var sumA = 0.0, sumB = 0.0, sumChroma = 0.0, blue = 0
+        let warmA = Float(cos(warmHue * .pi / 180)), warmB = Float(sin(warmHue * .pi / 180)), within = Float(cos(blueWithin * .pi / 180))
         // Edge sharpness inside and outside, as histograms (the values are 0 … 1).
         let bins = 256
         var inHist = [Int](repeating: 0, count: bins), outHist = inHist, inEdges = 0, outEdges = 0
@@ -253,6 +291,10 @@ nonisolated enum LookSignals {
             if t >= highClip { if f.bottom.values[i] >= highClip { high += 1 } else { hot += 1 } } else if t <= lowClip { low += 1 }
             let x = Double(f.gx.values[i]), y = Double(f.gy.values[i])
             jxx += x * x; jyy += y * y; jxy += x * y
+            let a = f.a.values[i], b = f.b.values[i], c = f.chroma.values[i]
+            sumA += Double(a); sumB += Double(b); sumChroma += Double(c)
+            // Sky blue: enough colour, and it points within `blueWithin` of the cool end of the axis.
+            if c >= blueChroma, -(a * warmA + b * warmB) >= within * c { blue += 1 }
         }
         guard count >= minPixels else { return nil }
         // The mean of the crisper half of the edges: one number for "how sharp are its sharp
@@ -280,11 +322,19 @@ nonisolated enum LookSignals {
         var angle = (0.5 * atan2(2 * jxy, jxx - jyy) * 180 / .pi + 90).truncatingRemainder(dividingBy: 180)
         if angle < 0 { angle += 180 }
         if streak < 1e-6 || angle >= 179.5 { angle = 0 }
+        let meanA = sumA / Double(count), meanB = sumB / Double(count)
+        var hue: Double?
+        if (meanA * meanA + meanB * meanB).squareRoot() >= hueFrom {
+            let h = atan2(meanB, meanA) * 180 / .pi
+            hue = h < 0 ? h + 360 : h
+        }
         return Measure(sharp: sharp, lead: lead, peak: f.crispCount > 0 ? Double(crispHere) / Double(f.crispCount) : nil,
                        detail: Double(inEdges) / Double(count), exposure: stops(encoded: median),
                        high: Double(high) / Double(count), hot: Double(hot) / Double(count), low: Double(low) / Double(count),
                        headroom: max(0, -stops(encoded: Double(light[1])) + stops(encoded: 1)),
-                       streak: min(1, streak), angle: angle, area: Double(count) / Double(n))
+                       streak: min(1, streak), angle: angle, area: Double(count) / Double(n),
+                       warmth: (meanA * Double(warmA) + meanB * Double(warmB)) / 100, colour: sumChroma / Double(count) / 100,
+                       hue: hue, blue: Double(blue) / Double(count))
     }
 
     /// Where `mask` sits in a frame its size; nil for an empty mask.
@@ -423,7 +473,7 @@ nonisolated enum LookSignals {
     /// Everything measured in one photo (`lumina.signals`).
     struct Signals: Equatable, Sendable, Codable {
         /// Bumped when a number's meaning changes, so stored signals are not compared across it.
-        static let version = 1
+        static let version = 2
         var size: [Int]
         var frame: Measure
         var grid: [Double?], columns: Int, rows: Int

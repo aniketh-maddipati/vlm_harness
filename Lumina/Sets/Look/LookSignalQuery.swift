@@ -2,7 +2,7 @@ import Foundation
 
 /// A question asked of a shoot's signals (`lumina.query`): which photos, in what order. Each photo
 /// is judged on one thing in it (its subject by default), filtered by ranges on that thing's
-/// numbers and on two verdicts, then ranked. A photo whose number can't be measured is neither
+/// numbers and on three verdicts, then ranked. A photo whose number can't be measured is neither
 /// passed nor failed: it is counted as `unknown`, so "can't tell" is never read as "fine".
 ///
 /// The verdicts are the only places a cut point lives:
@@ -11,6 +11,8 @@ import Foundation
 ///   0.91 leave-one-out, against 0.50 / 0.18 for the earlier guess on `lead`.
 /// - `highlights`: `none`, `there`, `rebuild` or `gone`, from the frame's white and what the
 ///   sensor holds there (`LookSensor`). The shares that decide it are first guesses, not fitted.
+/// - `sky`: `none` (no sky of size), `white`, `dark`, `blue`, `warm` or `grey`, from the sky's
+///   own numbers. First guesses too, set by eye on one shoot's contact sheets (2026-12-01).
 /// There is no "soft" verdict: no cut on `sharp` separated the owner's soft photos (best 0.50 /
 /// 0.45), so sharpness is a number to rank by, not a judgement.
 ///
@@ -26,13 +28,18 @@ nonisolated enum LookSignalQuery {
     static let goneFrame = 0.02, goneOfWhite = 0.5
     /// Highlights: there when this share of the white is fully recorded.
     static let thereOfWhite = 0.6
+    /// Sky: one under `skyFrom` of the frame is not judged; `white` when this share of it is
+    /// blown, `dark` under this exposure (night), `blue` when this share of it is sky blue,
+    /// `warm` at or over this warmth with this much colour (a low sun); otherwise `grey`.
+    static let skyFrom = 0.03, skyWhite = 0.5, skyDark = -3.0, skyBlue = 0.4, skyWarm = 0.08, skyColour = 0.1
     /// The most rows answered when the question names no limit, and at all.
     static let limit = 200, maxLimit = 5000
 
     /// One condition. `key` is a number of the judged thing (`sharp`, `lead`, `peak`, `detail`,
     /// `exposure`, `headroom`, `high`, `hot`, `low`, `streak`, `area`, `offCentre`, `cut`,
-    /// `quality`, `eyes`, `blown.there`, `blown.rebuild`, `blown.gone`), the same of the frame with
-    /// `frame.` in front, or a verdict (`focus`, `highlights`) with `equals`.
+    /// `quality`, `eyes`, `warmth`, `colour`, `hue`, `blue`, `blown.there`, `blown.rebuild`,
+    /// `blown.gone`), the same of the frame with `frame.` in front, or a verdict (`focus`,
+    /// `highlights`, `sky`) with `equals`.
     struct Condition: Equatable, Sendable {
         var key: String
         var min: Double?, max: Double?
@@ -59,9 +66,11 @@ nonisolated enum LookSignalQuery {
         var values: [String: Double]
         var focus: String?
         var highlights: String?
+        var sky: String?
 
         var dictionary: [String: Any] {
             var d: [String: Any] = ["path": rel, "of": judged, "values": values]
+            if let sky { d["sky"] = sky }
             if let focus { d["focus"] = focus }
             if let highlights { d["highlights"] = highlights }
             return d
@@ -109,9 +118,9 @@ nonisolated enum LookSignalQuery {
     }
 
     static let kinds: Set<String> = ["subject", "frame", "person", "face", "object", "animal", "sky", "background"]
-    static let verdicts: Set<String> = ["focus", "highlights"]
+    static let verdicts: Set<String> = ["focus", "highlights", "sky"]
     static let numbers: Set<String> = ["sharp", "lead", "peak", "detail", "exposure", "headroom", "high", "hot", "low", "streak", "area",
-                                       "offCentre", "cut", "quality", "eyes", "blown.there", "blown.rebuild", "blown.gone"]
+                                       "offCentre", "cut", "quality", "eyes", "warmth", "colour", "hue", "blue", "blown.there", "blown.rebuild", "blown.gone"]
 
     static func known(_ key: String) -> Bool {
         verdicts.contains(key) || numbers.contains(key.hasPrefix("frame.") ? String(key.dropFirst(6)) : key)
@@ -141,6 +150,17 @@ nonisolated enum LookSignalQuery {
         return b.there >= thereOfWhite * white ? "there" : "rebuild"
     }
 
+    /// What the photo's sky is: `none` without one of size; `white` blown, `dark` at night,
+    /// `blue`, `warm` (a low sun) or `grey` (overcast, haze, or washed out).
+    static func sky(_ s: LookSignals.Signals) -> String {
+        guard let m = s.things.filter({ $0.kind == "sky" }).map(\.measure).max(by: { $0.area < $1.area }), m.area >= skyFrom else { return "none" }
+        if m.high >= skyWhite { return "white" }
+        if m.exposure < skyDark { return "dark" }
+        if m.blue >= skyBlue { return "blue" }
+        if m.warmth >= skyWarm, m.colour >= skyColour { return "warm" }
+        return "grey"
+    }
+
     static func subject(_ s: LookSignals.Signals) -> LookSignals.Thing? {
         s.things.first { $0.id == "subject" && $0.measure.area >= subjectFrom && $0.measure.sharp != nil }
     }
@@ -163,6 +183,10 @@ nonisolated enum LookSignalQuery {
         case "low": return m.low
         case "streak": return m.streak
         case "area": return m.area
+        case "warmth": return m.warmth
+        case "colour": return m.colour
+        case "hue": return m.hue
+        case "blue": return m.blue
         case "blown.there": return m.blown?.there
         case "blown.rebuild": return m.blown?.rebuild
         case "blown.gone": return m.blown?.gone
@@ -187,11 +211,11 @@ nonisolated enum LookSignalQuery {
                 guard let t = s.things.filter({ $0.kind == q.of }).max(by: { $0.measure.area < $1.measure.area }) else { without += 1; continue photo }
                 thing = t
             }
-            let focus = focus(s), highlights = highlights(s)
+            let focus = focus(s), highlights = highlights(s), sky = sky(s)
             var values: [String: Double] = [:], missing = false
             for c in q.conditions {
                 if verdicts.contains(c.key) {
-                    guard let verdict = c.key == "focus" ? focus : highlights else { missing = true; continue }
+                    guard let verdict = c.key == "focus" ? focus : c.key == "sky" ? sky : highlights else { missing = true; continue }
                     if !(c.equals ?? []).contains(verdict) { failed += 1; continue photo }
                 } else {
                     guard let v = value(c.key, thing, s) else { missing = true; continue }
@@ -206,7 +230,7 @@ nonisolated enum LookSignalQuery {
             }
             if missing { unknown += 1; continue }
             if values["sharp"] == nil, let v = value("sharp", thing, s) { values["sharp"] = v }
-            rows.append(Row(rel: rel, judged: thing?.id ?? "frame", values: values.mapValues { LookSignals.round4($0) }, focus: focus, highlights: highlights))
+            rows.append(Row(rel: rel, judged: thing?.id ?? "frame", values: values.mapValues { LookSignals.round4($0) }, focus: focus, highlights: highlights, sky: sky))
         }
         // A stable sort, so photos that tie stay in the shoot's order.
         let ordered = rows.enumerated().sorted { a, b in

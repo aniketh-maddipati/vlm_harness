@@ -111,4 +111,37 @@ final class LookSignalQueryTests: XCTestCase {
         XCTAssertEqual(row["path"] as? String, "a"); XCTAssertEqual(row["of"] as? String, "subject"); XCTAssertEqual(row["highlights"] as? String, "there"); XCTAssertEqual(row["focus"] as? String, "on")
         XCTAssertEqual(a.unknown, 0)
     }
+
+    // MARK: Colour
+
+    func testTheSkyVerdict() throws {
+        func sky(area: Double = 0.3, high: Double = 0, exposure: Double = 1, blue: Double = 0, warmth: Double = 0, colour: Double = 0.05) -> S.Signals {
+            var m = measure(sharp: nil, peak: nil, high: high, area: area)
+            m.exposure = exposure; m.blue = blue; m.warmth = warmth; m.colour = colour
+            return photo(nil, [thing("sky", "sky", m)])
+        }
+        XCTAssertEqual(Q.sky(photo()), "none")
+        XCTAssertEqual(Q.sky(sky(area: 0.01, blue: 1)), "none", "a sliver of sky is not judged")
+        XCTAssertEqual(Q.sky(sky(high: 0.6, blue: 0.4)), "white", "blown comes first")
+        XCTAssertEqual(Q.sky(sky(exposure: -4)), "dark")
+        XCTAssertEqual(Q.sky(sky(blue: 0.7, warmth: -0.2, colour: 0.2)), "blue")
+        XCTAssertEqual(Q.sky(sky(warmth: 0.2, colour: 0.25)), "warm")
+        XCTAssertEqual(Q.sky(sky(blue: 0.1, warmth: 0.02)), "grey")
+
+        let shoot = [("blue.ARW", sky(blue: 0.7)), ("grey.ARW", sky()), ("white.ARW", sky(high: 0.9)), ("room.ARW", photo())]
+        let a = try ask(["where": [["key": "sky", "is": ["grey", "white"]]]], shoot)
+        XCTAssertEqual(a.rows.map(\.rel), ["grey.ARW", "white.ARW"]); XCTAssertEqual(a.failed, 2); XCTAssertEqual(a.unknown, 0)
+        XCTAssertEqual(a.rows[0].sky, "grey"); XCTAssertEqual(a.rows[0].dictionary["sky"] as? String, "grey")
+    }
+
+    func testColourIsRankedAndFiltered() throws {
+        func lit(_ warmth: Double) -> S.Signals { var m = measure(); m.warmth = warmth; m.colour = abs(warmth); return photo(m) }
+        let shoot = [("shade.ARW", lit(-0.2)), ("lamp.ARW", lit(0.35)), ("noon.ARW", lit(0.02)), ("dusk.ARW", lit(0.15))]
+        let a = try ask(["of": "frame", "where": [["key": "warmth", "min": 0.1]], "rank": "-warmth"], shoot)
+        XCTAssertEqual(a.rows.map(\.rel), ["lamp.ARW", "dusk.ARW"])
+        XCTAssertEqual(a.rows[0].values["warmth"], 0.35)
+        let sky = try ask(["of": "sky", "rank": "blue"], shoot)
+        XCTAssertEqual(sky.without, 4, "no sky in any of them")
+        XCTAssertNil(Q.parse(["rank": "sky"]), "a verdict has no order")
+    }
 }
