@@ -148,6 +148,8 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const ar = cv.find(x => x[0] === 'arrange');
   ok(ar && ar[1].groupBy === 'similar' && ar[1].orderBy === 'sharp' && ar[1].dir === 'desc' && ar[1].mark === 'focus' && ar[1].ids.length === 9, 'one arrange: rows by similar, ranked by focus, focus marks, all photos', cv);
   ok(same(cv.filter(x => x[0] !== 'arrange'), [['mode', 'pickOne'], ['lock', true]]), 'then pick one and lock through the canvas', cv);
+  s = await st();
+  ok(!s.line && await L(() => document.activeElement === document.body || !document.activeElement || document.activeElement.tagName !== 'INPUT'), 'pick one closes the line: the grid has the keys', s);
   await key('Meta+KeyZ', 300); cv = await L(() => __cv);
   ok(same(cv.slice(-2), [['reset'], ['mode', null]]), '⌘Z puts the grid back and leaves pick one', cv.slice(-2));
   // a canvas without these says so and changes nothing
