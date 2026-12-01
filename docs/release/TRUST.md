@@ -68,13 +68,15 @@ exactly (add or remove rows with the code).
 
 ### Entitlements
 
-Keys in `Config/Lumina-Sets.entitlements` (what ships) and `Config/Lumina.entitlements`.
+Keys in `Config/Lumina-Sets.entitlements` (what ships), `Config/Lumina.entitlements` and `Config/Lumina-Dev.entitlements` (Debug builds only: Lumina Dev, the dev Skim app, the test host; nothing that ships is signed with it).
 
 | Key | Why | Reaches |
 |---|---|---|
 | `com.apple.security.app-sandbox` | The sandbox. | Limits everything else to the rows here. |
 | `com.apple.security.files.user-selected.read-write` | The folders the user picks: read RAWs, write sidecars and exports. | Only folders chosen in an Open or Save panel. |
 | `com.apple.security.files.bookmarks.app-scope` | Open Recent. | The same folders, after a relaunch. |
+| `com.apple.security.automation.apple-events` | Debug builds only (`Lumina-Dev.entitlements`, ruled 2026-12-01): Open's Folder tile opens a Finder window beside Lumina and closes it after the drop. | Apple events, with the next row limiting them to Finder; macOS asks the user once. |
+| `com.apple.security.temporary-exception.apple-events` | Debug builds only: the sandbox's list of apps the key above may reach, `com.apple.finder` alone. | Finder: Lumina makes one window, sets its bounds and folder, reads its id, and closes that window (`SetsBesideFinder`). It reads nothing else from Finder. |
 | `com.apple.security.network.client` | WebKit does not start in a sandboxed app without it (measured 2026-10-01). Only in `Lumina-Sets.entitlements`. | Outgoing connections. Lumina makes none; the page is held by I5. Decision D2. |
 
 ### Permission prompts
@@ -83,6 +85,7 @@ Keys in `Config/Lumina-Sets.entitlements` (what ships) and `Config/Lumina.entitl
 
 | Key | Why |
 |---|---|
+| `NSAppleEventsUsageDescription` | Debug builds only (the project's Debug configuration): the prompt macOS shows the first time the Folder tile tells Finder to open a window beside Lumina. |
 
 ### Bridge ops (`SetsBridge`, page → native)
 
@@ -129,6 +132,7 @@ so the Lumina app's page has no way to reach them.
 | `reveal` | — | — (shows a file in Finder, only inside the opened folders or the last export) |
 | `setPrefs` | — | the page's preferences in the app's defaults |
 | `pageError` | — | — (the page shows an error in place of its screen, or no longer does: the window offers Reload Page, a button over the page and ⌘R) |
+| `finderBeside` | — | Debug builds only (Release has no hook and answers `no`, and the page shows the folder panel): a new Finder window on the right half of the screen, Lumina's own window on the left; a second call, or a drop, closes that Finder window and puts Lumina's back. Finder is told by Apple events (the entitlements above); nothing is read from it but the new window's id |
 | `switchPage` | — | — (Debug builds only: the window loads the other page, Photos or Video; the open shoot is closed first, saved as always) |
 | `ingestToPick` | folders the user handed to the ingest prototype (its open panel or a drop), listed as Pick's Open does | — (Debug builds, `LUMINA_PAGE=ingest` only: the window goes to Pick and opens that folder, or only the files the page shows under a shoot id of its own that is no recent) |
 | `skimStore` | Skim's saved shoots, `skim/store.json` in the container (Skim only: the Lumina Skim app, or Debug with `LUMINA_PAGE=skim`) | — |

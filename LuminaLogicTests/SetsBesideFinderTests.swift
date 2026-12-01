@@ -35,4 +35,25 @@ final class SetsBesideFinderTests: XCTestCase {
         let f = SetsBesideFinder.frame(visible: second, finder: CGRect(x: 1800, y: 0, width: 700, height: 800))
         XCTAssertEqual(f, CGRect(x: 2508, y: -200, width: 1780, height: 1440))
     }
+
+    // Open's Folder tile in Debug builds: Lumina left, Finder right.
+    func testHalvesShareTheScreenWithAGap() {
+        let h = SetsBesideFinder.halves(visible: CGRect(x: 0, y: 0, width: 1728, height: 1084))
+        XCTAssertEqual(h.lumina, CGRect(x: 0, y: 0, width: 860, height: 1084))
+        XCTAssertEqual(h.finder, CGRect(x: 868, y: 0, width: 860, height: 1084))
+        XCTAssertFalse(h.lumina.intersects(h.finder))
+    }
+
+    func testFinderBoundsCountFromTheTopOfTheMainScreen() {
+        // The visible area starts under the 33 pt menu bar of a 1117 pt screen.
+        XCTAssertEqual(SetsBesideFinder.scriptBounds(CGRect(x: 868, y: 0, width: 860, height: 1084), mainTop: 1117), [868, 33, 1728, 1117])
+    }
+
+    func testTheScriptsNameOnlyTheWindowLuminaMade() {
+        let open = SetsBesideFinder.openScript(bounds: [868, 33, 1728, 1117], folder: "/Volumes/T7/a \"b\"")
+        XCTAssertTrue(open.contains("make new Finder window") && open.contains("{868, 33, 1728, 1117}") && open.contains("return id of w"))
+        XCTAssertTrue(open.contains("POSIX file \"/Volumes/T7/a \\\"b\\\"\""), "a quote in the folder's name cannot end the string")
+        XCTAssertFalse(SetsBesideFinder.openScript(bounds: [0, 0, 1, 1], folder: nil).contains("POSIX"))
+        XCTAssertEqual(SetsBesideFinder.closeScript(id: 412), "tell application \"Finder\" to close (every Finder window whose id is 412)")
+    }
 }

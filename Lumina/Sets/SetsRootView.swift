@@ -93,6 +93,9 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
                 if page == .pick || both { bridge.attachCanvas(host: host) }
                 bridge.onSwitchPage = { [weak self] in self?.switchPage(to: $0) }
                 #if DEBUG
+                bridge.onFinderBeside = { [weak self] on in await self?.finderBeside(on) ?? ["no": true] }
+                #endif
+                #if DEBUG
                 bridge.onIngestToPick = { [weak self] plan in
                     guard let self else { return }
                     self.ingestHandoff = plan
@@ -625,6 +628,36 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
         window.setFrame(frame, display: true, animate: true)
         NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first?.activate()
     }
+
+    #if DEBUG
+    /// The Finder window the Folder tile opened and where Lumina's own window was before (`SetsBesideFinder`).
+    private var besideFinder: (id: Int, frame: NSRect)?
+
+    /// Open's Folder tile (`finderBeside`, Debug only): `on` true opens Finder beside Lumina, false closes the window
+    /// Lumina opened and puts its own back, nil toggles. Answers `on`, and `why` when Finder could not be told.
+    func finderBeside(_ on: Bool?) async -> [String: Any] {
+        let want = on ?? (besideFinder == nil)
+        if !want {
+            guard let open = besideFinder else { return ["on": false] }
+            besideFinder = nil
+            let script = SetsBesideFinder.closeScript(id: open.id)
+            _ = await Task.detached { SetsBesideFinder.run(script) }.value
+            webView?.window?.setFrame(open.frame, display: true, animate: true)
+            webView?.evaluateJavaScript("window.__lumina && __lumina.finderBeside && __lumina.finderBeside(false)", completionHandler: nil)
+            return ["on": false]
+        }
+        if besideFinder != nil { return ["on": true] }
+        guard let window = webView?.window, let screen = window.screen ?? NSScreen.main, let top = NSScreen.screens.first?.frame.maxY,
+              !window.styleMask.contains(.fullScreen) else { return ["on": false, "why": "Leave full screen first"] }
+        let halves = SetsBesideFinder.halves(visible: screen.visibleFrame), was = window.frame
+        let script = SetsBesideFinder.openScript(bounds: SetsBesideFinder.scriptBounds(halves.finder, mainTop: top), folder: bridge.openFolderParent)
+        let made = await Task.detached { SetsBesideFinder.run(script) }.value
+        guard let id = made.id else { return ["on": false, "why": made.why ?? "Finder did not answer"] }
+        besideFinder = (id, was)
+        window.setFrame(halves.lumina, display: true, animate: true)
+        return ["on": true]
+    }
+    #endif
 
     func reopen(_ id: String) {
         guard !bridge.reopen(id: id) else { return }

@@ -957,7 +957,7 @@ const loaded = page => page.waitForFunction(() => { const l = __lumina.logic(); 
     await f.savedCheck([{ id: 'x1', at: 5, paths: ['/b/DSC1.xmp'] }]); await f.reveal(['/b']); await f.trash(['/b/DSC1.ARW']); await f.putBack([{ path: '/b/DSC1.ARW', trashed: '/t/DSC1.ARW' }]);
     return Object.keys(f).sort();
   });
-  ok(JSON.stringify(fCalls) === JSON.stringify(['copyInto', 'dirList', 'dirMake', 'dirRename', 'dirSearch', 'newShoot', 'openAt', 'openInLightroom', 'placeAdd', 'placeRemove', 'places', 'putBack', 'rawSurvey', 'reveal', 'saveToAsk', 'saveToChoose', 'saveToSet', 'savedCheck', 'savedText', 'trash']), 'files: every call Handoff makes', fCalls);
+  ok(JSON.stringify(fCalls) === JSON.stringify(['copyInto', 'dirList', 'dirMake', 'dirRename', 'dirSearch', 'finderBeside', 'newShoot', 'openAt', 'openInLightroom', 'placeAdd', 'placeRemove', 'places', 'putBack', 'rawSurvey', 'reveal', 'saveToAsk', 'saveToChoose', 'saveToSet', 'savedCheck', 'savedText', 'trash']), 'files: every call Handoff makes', fCalls);
   const L = bridge.last;
   ok(L.filesDirSearch.q === 'Wed' && L.filesDirSearch.opts.limit === 5 && L.filesDirSearch.opts.after === null && L.filesDirSearch.opts.roots[0] === '/Volumes/T7' && L.filesCopyInto.items[0].to === '/b'
     && L.filesDirRename.name === 'd' && L.filesSavedCheck.list[0].at === 5 && L.filesReveal.paths[0] === '/b' && L.filesTrash.paths[0] === '/b/DSC1.ARW' && L.filesPutBack.items[0].trashed === '/t/DSC1.ARW', 'files: each call carries its arguments to the Mac');
