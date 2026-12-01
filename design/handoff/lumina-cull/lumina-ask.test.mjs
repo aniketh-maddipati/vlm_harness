@@ -1,0 +1,174 @@
+// node lumina-ask.test.mjs
+import {createRequire} from 'node:module';
+const A=createRequire(import.meta.url)('./lumina-ask.js');
+let bad=0; const eq=(n,a,b)=>{ const ok=JSON.stringify(a)===JSON.stringify(b); console.log(ok?'ok  ':'FAIL',n); if(!ok){ bad++; console.log(' got ',JSON.stringify(a),'\n want',JSON.stringify(b)); } };
+
+// A made-up shoot: 3 days × 6 photos, local times so the test holds in any time zone.
+// id 0–5 day 1, 6–11 day 2, 12–17 day 3. Two cameras, two lenses, a stack on day 2, one clip, one phone photo.
+const HOURS=[7,9,12,16,19,22];
+const mk=(over)=>{ const L=[]; for(let d=0;d<3;d++) for(let i=0;i<6;i++){ const id=d*6+i;
+  L.push({id,date:new Date(2026,2,14+d,HOURS[i],5).getTime(),kind:id===17?'video':'raw',body:id===16?'iPhone 15':d===2?'ILCE-7SM3':'ILCE-7M4',lens:i<3?'FE 24-70':'FE 85',
+    src:d<2?'CARD A':'CARD B',state:'new',copy:id===3?'bad':'ok',kept:id===0||id===7,row:d,stack:id===8||id===9?'s1':null,sky:i%2===0,people:i===1,sharp:(id*37%100)/100,retake:id===9}); }
+  return over?L.map(over):L; };
+const P=mk(), C=A.context(P);
+const st=t=>A.parse(t,C).st, ids=t=>A.resolve(st(t),P,C).ids, pl=(t,x)=>A.plan(st(t),P,x?Object.assign({},C,x):C);
+
+eq('context: days, cameras, lenses, sources',[C.days,C.bodies,C.lenses,C.sources],[3,['ILCE-7M4','ILCE-7SM3','iPhone 15'],['FE 24-70','FE 85'],['CARD A','CARD B']]);
+
+// phrase → statement
+eq('day 2 sky warmer',st('day 2 sky warmer'),{scope:[{k:'day',v:2,not:false},{k:'has',v:'sky',not:false}],verb:{k:'look',key:'temp',dir:1,amount:null},unknown:[]});
+eq('word order does not matter',st('warmer sky day 2'),{scope:[{k:'has',v:'sky',not:false},{k:'day',v:2,not:false}],verb:{k:'look',key:'temp',dir:1,amount:null},unknown:[]});
+eq('scope alone means show',st('day 1').verb,{k:'show'});
+eq('filler words are skipped',st('show me only the photos from day 3'),{scope:[{k:'kind',v:'photo',not:false},{k:'day',v:3,not:false}],verb:{k:'show'},unknown:[]});
+eq('show never replaces a real verb',st('show day 2 keep').verb,{k:'keep'});
+eq('best takes a count',st('best 5 day 1').verb,{k:'best',n:5});
+eq('look takes an amount',st('kept brighter 0.5').verb,{k:'look',key:'ev',dir:1,amount:0.5});
+eq('not negates the next word',st('day 2 not kept').scope,[{k:'day',v:2,not:false},{k:'keep',v:true,not:true}]);
+eq('two-word phrases',st('this row already here').scope,[{k:'where',v:'row',not:false},{k:'state',v:'here',not:false}]);
+eq('day2 and commas',st('day2, day3').scope,[{k:'day',v:2,not:false},{k:'day',v:3,not:false}]);
+eq('cameras, lenses and sources by name',st('7m4 85 card b').scope,[{k:'body',v:'ILCE-7M4',not:false},{k:'lens',v:'FE 85',not:false},{k:'src',v:'CARD B',not:false}]);
+eq('group by',st('day 2 by lens').verb,{k:'group',by:'lens'});
+eq('unknown word is kept as unknown',st('day 3 moody ').unknown,['moody']);
+eq('a bare number is unknown',st('day 1 7 ').unknown,['7']);
+eq('same chip twice is one chip',st('sky sky').scope.length,1);
+
+// statement → photos
+eq('day 2',ids('day 2'),[6,7,8,9,10,11]);
+eq('day 2 sky',ids('day 2 sky'),[6,8,10]);
+eq('same kind is or',ids('day 1 day 3 people'),[1,13]);
+eq('not removes',ids('day 2 not sky'),[7,9,11]);
+eq('kept',ids('kept'),[0,7]);
+eq('morning',ids('morning day 1'),[0,1]);
+eq('night wraps midnight',ids('night'),[5,11,17]);
+eq('clips / phone / not copied',[ids('clips'),ids('phone'),ids('not copied')],[[17],[16],[3]]);
+eq('this row needs the cursor',[ids('this row'),A.resolve(st('this row'),P,Object.assign({},C,{cursor:{row:1}})).ids],[[],[6,7,8,9,10,11]]);
+eq('selected',A.resolve(st('selected'),P,Object.assign({},C,{selection:new Set([2,4])})).ids,[2,4]);
+eq('running counts per crumb',A.resolve(st('day 2 sky sharp'),P,C).steps.map(s=>[s.text,s.n]),[['day 2',6],['with sky',3],['sharp',2]]);
+eq('best 3: most detail, one per stack',ids('best 3 day 2'),[8,10,7]); // sharp: 6 .22 · 7 .59 · 8 .96 · 9 .33 (same stack as 8) · 10 .70 · 11 .07
+eq('a measured word nobody measured is reported, not matched',A.resolve(st('sky'),mk(p=>({...p,sky:undefined})),C).missing,['sky']);
+
+// statement → ordinary edits
+eq('show is a view',pl('day 2 sky'),{ok:true,why:'',ops:[{op:'view',ids:[6,8,10]}],undo:[{op:'view',restore:true}],n:3,report:'show day 2, with sky · 3 photos'});
+eq('keep touches only what is not kept',pl('day 2 keep').ops,[{op:'keep',ids:[6,8,9,10,11]}]);
+eq('keep undoes exactly',pl('day 2 keep').undo,[{op:'unkeep',ids:[6,8,9,10,11]}]);
+eq('drop',[pl('day 2 drop').ops,pl('day 2 drop').report],[[{op:'unkeep',ids:[7]}],'day 2 · un-keep · 1 photo']);
+eq('best keeps',pl('best 3 day 2').ops,[{op:'keep',ids:[8,10]}]);
+eq('look: the middle amount by default',pl('day 2 sky warmer'),{ok:true,why:'',ops:[{op:'look',ids:[6,8,10],key:'temp',by:400}],undo:[{op:'look',ids:[6,8,10],key:'temp',by:-400}],n:3,candidates:[200,400,800],report:'day 2, with sky · warmer +400 K · 3 photos'});
+eq('look: ↑↓ picks another candidate',pl('day 2 sky cooler',{step:2}).ops[0].by,-800);
+eq('look: a typed amount wins',pl('kept darker 0.2').ops,[{op:'look',ids:[0,7],key:'ev',by:-0.2}]);
+eq('group, with and without a scope',[pl('by camera').ops,pl('day 2 by lens').ops],[[{op:'group',by:'body'}],[{op:'view',ids:[6,7,8,9,10,11]},{op:'group',by:'lens'}]]);
+eq('an unknown word changes nothing',pl('keep camel '),{ok:false,why:'"camel" is not a word it knows',ops:[],undo:[],n:0,report:''});
+eq('nothing to do is said',[pl('kept keep').why,pl('day 3 kept drop').why,pl('best day 1').why,pl('by').why,pl('').why],['already kept','no photos match','best how many?','by what? day, camera, lens, source, similar','']);
+eq('unmeasured word refuses',A.plan(st('sky keep'),mk(p=>({...p,sky:undefined})),C).why,'sky has not been measured for this shoot yet');
+
+// how it read you
+eq('glimpse',A.glimpse(st('day 2 sky warmer'),P,C),'day 2 is 15 Mar · sky seen in the photo · warmer moves white balance, solved per photo');
+eq('glimpse: best',A.glimpse(st('best 5 day 1'),P,C),'day 1 is 14 Mar · best = most detail, one per stack');
+
+// the statement back as words, and round again
+for(const t of ['day 2 sky warmer','day 2 not kept keep','best 5 day 1','kept brighter 0.5','day 3 by lens','clips','by camera','card b 7sm3 drop'])
+  eq('round trip · '+t,st(A.phrase(st(t))),st(t));
+eq('phrase is the canonical wording',A.phrase(st('show me the pictures from day2, lighter')),'photos day 2 brighter');
+
+// autocomplete
+const co=t=>A.complete(t,C);
+eq('empty line starts with who',[co('').list,co('').ghost],[['day 1','day 2','day 3','photos','clips','raw'],'day 1']);
+eq('ghost finishes the word',[co('day 2 sk').ghost,co('day 2 sk').tail],['y','sk']);
+eq('a half-typed word is not an unknown',A.parse('day 2 sk',C).st,{scope:[{k:'day',v:2,not:false}],verb:{k:'show'},unknown:[]});
+eq('after who comes what',co('day 2 ').list.slice(0,3),['show','keep','drop']);
+eq('after who, a half-typed word finishes as the verb first',[co('day 2 ke').ghost,co('ke').ghost],['ep','pt']);
+eq('one verb is enough',co('day 2 keep ').list.some(w=>['drop','warmer','best','show'].includes(w)),false);
+eq('used words are not offered again',co('day 2 ').list.includes('day 2'),false);
+eq('synonyms complete as typed',co('pic').list,['pictures','picks']);
+eq('a part of a name that fits two is not guessed',st('card ').unknown,['card']);
+eq('names from the shoot complete',co('ilce-7s').ghost,'m3');
+eq('after by: what to group by',co('by ').list,['day','camera','body','lens','source','card']);
+eq('by c',co('by c').list,['camera','card']);
+eq('no ghost for a word it cannot finish',co('day 2 zz').ghost,'');
+eq('multi-word completes',co('alr').ghost,'eady here');
+
+
+// what Vision saw: labels, faces, words read in the photo
+{ const T=mk(p=>({...p,tags:p.id%3===0?['dog','outdoor']:p.id%3===1?['food','street sign']:['outdoor'],text:p.id===4?['exit','gate 12']:[]})), CT=A.context(T);
+  const st2=t=>A.parse(t,CT).st, ids2=t=>A.resolve(st2(t),T,CT).ids;
+  eq('context: tags from the shoot',CT.tags,['dog','food','outdoor','street sign']);
+  eq('a label finds its photos',ids2('day 1 dog'),[0,3]);
+  eq('plural finds the label',st2('dogs').scope,[{k:'tag',v:'dog',not:false}]);
+  eq('two-word label',ids2('day 1 street sign'),[1,4]);
+  eq('not a label',ids2('day 1 not outdoor'),[1,4]);
+  eq('labels of one kind are or',ids2('day 1 dog food'),[0,1,3,4]);
+  eq('says finds text in the photo',[ids2('says exit'),ids2('says gate')],[[4],[4]]);
+  eq('tag crumb and glimpse',[A.resolve(st2('dog'),T,CT).steps[0].text,A.glimpse(st2('dog says exit'),T,CT)],['dog','dog seen in the photo · “exit” read in the photo · a view, nothing is changed']);
+  eq('round trip with tags and text',st2(A.phrase(st2('street sign not dog says exit keep'))),st2('street sign not dog says exit keep'));
+  eq('labels autocomplete',[A.complete('stre',CT).ghost,A.complete('day 1 do',CT).list],['et sign',['dog']]);
+  eq('without tags a label is an unknown word',[st('dog ').unknown,pl('dog keep').why],[['dog'],'"dog" is not a word it knows']);
+  eq('untagged shoot: text refuses',A.plan(st('says exit keep'),P,C).why,'text in the photos has not been measured for this shoot yet');
+  eq('partly tagged: untagged photos do not match',A.resolve(st2('dog'),T.map(p=>p.id<3?{...p,tags:undefined}:p),CT).ids.includes(0),false); }
+
+// what the fresh-shoot run found (2026-11-30): or across kinds, an empty day, the clock behind morning / night
+{ const T=mk(p=>({...p,tags:p.id===2?['food']:[],date:p.id>=6&&p.id<12?p.date+2*864e5:p.date})), CT=A.context(T); // day 2 empty: the middle six moved two days on
+  const st2=t=>A.parse(t,CT).st, ids2=t=>A.resolve(st2(t),T,CT).ids;
+  eq('or joins two kinds',ids2('people or food'),[1,2,7,13]);
+  eq('or with a scope before it',ids2('day 1 people or food'),[1,2]);
+  eq('without or, two kinds are and',ids2('people food'),[]);
+  eq('or is written back',[A.phrase(st2('people or food')),A.resolve(st2('people or food'),T,CT).steps.map(s=>s.text)],['people or food',['with people','or food']]);
+  eq('or round trip',st2(A.phrase(st2('day 1 people or not kept'))),st2('day 1 people or not kept'));
+  eq('a dangling or is skipped',st2('people or').scope,[{k:'has',v:'people',not:false}]);
+  eq('an empty day says so',A.plan(st2('day 2 people'),T,CT).why,'day 2 is 15 Mar: no photos that day');
+  eq('a day past the end says so',A.plan(st2('day 9'),T,CT).why,'the shoot has 4 days');
+  eq('empty days are not offered',A.complete('day',CT).list.filter(w=>/^day \d/.test(w)),['day 1','day 3','day 4']);
+  eq('morning and night say their hours',A.glimpse(st2('night people'),T,CT),'night = 21:00–05:00 by the camera’s clock · people = a face or a person seen · a view, nothing is changed'); }
+
+// arranging the result on the canvas: rank, focus marks, similar rows, pick one, lock (the owner's own sentence first)
+{ const OWN="just give me rank by focus and if its show me whats in or out for each and you can tiebreak, then group the ones with similar subjects so i can just pick one and toss the rest. lock rows";
+  const so=st(OWN);
+  eq('the owner\'s sentence reads whole',[so.unknown,so.verb,so.arr],[[],{k:'group',by:'similar'},{orderBy:'sharp',tie:true,mark:'focus',mode:'pickOne',lock:true}]);
+  eq('…and plans as ordinary canvas ops',pl(OWN).ops,[{op:'group',by:'similar'},{op:'order',by:'sharp',dir:'desc'},{op:'mark',what:'focus'},{op:'mode',v:'pickOne'},{op:'lock',v:true}]);
+  eq('…undone in one step, canvas first',pl(OWN).undo,[{op:'order',restore:true},{op:'mark',what:null},{op:'mode',v:null},{op:'lock',v:false},{op:'group',restore:true}]);
+  eq('…reported',pl(OWN).report,'by similar · ranked by focus, ties by time · focus marks · pick one per row · decided rows locked');
+  eq('…in its canonical wording, and round again',[A.phrase(so),st(A.phrase(so))],['by similar rank by focus tiebreak in or out pick one lock rows',so]);
+  eq('rank alone asks what by',pl('rank').why,'rank by what? focus, time');
+  eq('sharpest first',st('day 2 sharpest first').arr,{orderBy:'sharp'});
+  eq('a scope with a rank is a view plus the order',pl('day 2 rank by focus').ops,[{op:'view',ids:[6,7,8,9,10,11]},{op:'order',by:'sharp',dir:'desc'}]);
+  eq('canvas words alone, no scope: no view op',pl('in or out').ops,[{op:'mark',what:'focus'}]);
+  eq('similar alone groups',st('similar').verb,{k:'group',by:'similar'});
+  eq('keep with a lock',pl('day 2 keep lock').ops,[{op:'keep',ids:[6,8,9,10,11]},{op:'lock',v:true}]);
+  eq('unlock',pl('unlock').ops,[{op:'lock',v:false}]);
+  eq('after rank by: focus or time',co('rank by ').list,['focus','time']);
+  eq('canvas words complete after who',co('day 2 pi').list.includes('pick one'),true);
+  eq('glimpse names each step',A.glimpse(so,P,C),'similar = rows of photos that look alike · a view, nothing is changed · rank = most detail first, a tie goes to the earlier frame · in or out = where each photo is sharp · pick one: ⏎ keeps the photo and sets the rest of its row aside · lock: rows with every photo decided stop taking keys');
+  eq('every canvas step is a crumb, in order',A.arrSteps(so),['rank by focus','ties by time','in or out','pick one','lock rows']);
+  eq('no canvas steps, no crumbs',A.arrSteps(st('day 2 keep')),[]);
+  eq('old statements carry no arr',Object.keys(st('day 2 sky warmer')),['scope','verb','unknown']); }
+
+// what the SD card run found (2026-11-30): filler, best beside alike rows, row by row, the clock
+{ eq('filler is skipped, shots are photos',[st('night shots, grouped').unknown,st('walk me through row by row and hide anything blurry').scope],[[],[{k:'is',v:'soft',not:true}]]);
+  eq('row by row is not this row',st('row by row').scope,[]);
+  eq('best 10 keeps its verb beside alike rows',[st('best 10 no two alike').verb,st('best 10 no two alike').arr],[{k:'best',n:10},{groupBy:'similar'}]);
+  eq('…either order',[st('by similar best 3').verb,st('by similar best 3').arr],[{k:'best',n:3},{groupBy:'similar'}]);
+  eq('…plans keep, then the rows',pl('best 3 day 2 no two alike').ops,[{op:'keep',ids:[8,10]},{op:'group',by:'similar'}]);
+  eq('…crumbs and words',[A.arrSteps(st('best 3 no two alike')),A.phrase(st('best 3 no two alike'))],[['by similar'],'best 3 by similar']);
+  eq('no two alike alone groups',st('no two alike').verb,{k:'group',by:'similar'});
+  eq('a lone group stays the verb',st('day 2 by lens').verb,{k:'group',by:'lens'});
+  // a night shoot whose clock reads morning: dark photos at 09:00–10:00
+  const N=Array.from({length:10},(_,i)=>({id:i,date:new Date(2026,10,29,9+(i>6?1:0),i*5).getTime(),kind:'raw',lum:i<8?0.05:0.4})), CN=A.context(N);
+  eq('dark and bright read how bright a photo is',[A.resolve(A.parse('dark',CN).st,N,CN).ids.length,A.resolve(A.parse('bright',CN).st,N,CN).ids.length],[8,2]);
+  eq('the clock looks off',A.clockOff(N),'09:00–11:00');
+  eq('night with an off clock says so',A.plan(A.parse('night',CN).st,N,CN).why,'no night photos by the camera’s clock; most dark photos are at 09:00–11:00, so the clock may be off: try dark');
+  eq('…and the glimpse too',A.glimpse(A.parse('morning',CN).st,N,CN),'morning = 05:00–11:00 by the camera’s clock · most dark photos are at 09:00–11:00: the clock may be off, try dark · a view, nothing is changed');
+  eq('dark is a crumb by name',A.resolve(A.parse('dark',CN).st,N,CN).steps[0].text,'dark');
+  eq('a grouping of nothing says why',A.plan(A.parse('night by similar',CN).st,N,CN).ok,false);
+  eq('a clock that agrees says nothing',A.clockOff(N.map(p=>({...p,date:p.date+12*36e5}))),null);
+  eq('no brightness measured: no guess',A.clockOff(P),null); }
+
+// more words from the SD card (2026-11-30): but, it, except, read, sharpest, each burst
+{ eq('but, it, except',[st('people but not blurry').scope,st('day 1 except kept').scope],[[{k:'has',v:'people',not:false},{k:'is',v:'soft',not:true}],[{k:'day',v:1,not:false},{k:'keep',v:true,not:true}]]);
+  eq('sharpest of each burst keeps one per stack',[st('keep the sharpest of each burst').unknown,ids('keep the sharpest of each burst')],[[],[8]]); // stack s1 = 8 (.96) and 9 (.33)
+  eq('…plans a keep',pl('keep the sharpest of each burst').ops,[{op:'keep',ids:[8]}]);
+  eq('…round trip',st(A.phrase(st('sharpest of each burst'))),st('sharpest of each burst'));
+  eq('sharpest alone still asks how many',pl('sharpest').why,'best how many?');
+  const T=mk(p=>({...p,tags:[],text:p.id===4?['exit']:[]})), CT=A.context(T);
+  eq('read = photos with words in them',A.resolve(A.parse('signs i can read',CT).st,T,CT).ids,[4]);
+  eq('read on an untagged shoot says so',pl('read').why,'text in the photos has not been measured for this shoot yet'); }
+
+console.log(bad?'\n'+bad+' FAILED':'\nall ok'); process.exit(bad?1:0);

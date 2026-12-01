@@ -257,6 +257,20 @@
       return native('near', { a: A, b: B }).then(d => (typeof d === 'number' && isFinite(d) ? d : null), () => null);
     },
     nearLimit: typeof cfg.nearLimit === 'number' ? cfg.nearLimit : null,
+    // What the Mac's Vision says is in each photo, for the ask line (Debug builds: the op exists only
+    // there, and nothing is asked unless the host set window.luminaAsk), on the embedded previews
+    // (never a RAW decode), on the Mac. Takes photo paths; resolves to {path: {labels: [word, …],
+    // faces: count, text: [word, …]} | null}: null for a photo that wasn't read here or can't be tagged.
+    tags: rels => {
+      const out = {}, ask = [];
+      for (const r of (Array.isArray(rels) ? rels : [])) { const P = window.luminaAsk ? previewAt.get(String(r)) : null; if (P && !(P.p in out)) ask.push(P); out[P ? P.p : String(r)] = null; }
+      if (!ask.length) return Promise.resolve(out);
+      const words = a => (Array.isArray(a) ? a.filter(w => typeof w === 'string') : []);
+      return native('tags', { rels: ask }).then(m => {
+        for (const P of ask) { const t = m && m[P.p]; if (t && typeof t === 'object') out[P.p] = { labels: words(t.labels), faces: Math.max(0, Math.floor(+t.faces) || 0), text: words(t.text) }; }
+        return out;
+      }, () => out);
+    },
     // The selections the Mac finds in a photo by itself, for Edit's automatic masks (DESIGN-ASKS
     // Prompt 28), on its embedded preview (never a RAW decode). Takes a photo path; resolves to a
     // list, subject first: [{id, kind ('subject' | 'person' | 'object' | 'sky' | 'background'), score,
