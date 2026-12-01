@@ -41,7 +41,7 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     private(set) lazy var near = SetsNear(ingest: ingest)
     /// The selections found in a photo's preview, for Edit's automatic masks (`lumina.masks`).
     private(set) lazy var masks = SetsMasks(ingest: ingest)
-    #if DEBUG
+    #if DEBUG || LUMINA_TOOLS
     /// What each photo measures (sharpness, focus, exposure, per thing found), for ranking and filters
     /// (`lumina.signals`). Debug builds only, like the ask line that will read it.
     private(set) lazy var signals = SetsSignals(ingest: ingest, masks: masks)
@@ -597,7 +597,7 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             // the preview can't be read; an empty list when there is nothing to select.
             guard let p = Self.ingestPreview(body["preview"]), let found = await masks.masks(p) else { return (NSNull(), nil) }
             return (found.map(\.dictionary), nil)
-        #if DEBUG
+        #if DEBUG || LUMINA_TOOLS
         case "signals":
             // What one photo measures, for ranking and fuzzy filters (Debug builds only; Release has
             // no such op): sharpness, where the sharp part is, exposure and clipping, for the frame
@@ -655,7 +655,7 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             let session = shoots.session(id).flatMap { String(data: $0, encoding: .utf8) }
             // The shoot header: the decoder map per body (measured once, at .utility) and the pin.
             shootId = id
-            #if DEBUG
+            #if DEBUG || LUMINA_TOOLS
             if let kept = shoots.signals(id).flatMap(SetsSignals.Kept.decode) { signals.seed(kept) }
             #endif
             header = shoots.header(id)

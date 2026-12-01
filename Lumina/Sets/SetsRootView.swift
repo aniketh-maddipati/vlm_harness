@@ -80,7 +80,7 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
             do {
                 let (wv, _) = try await SetsWebView.make(pageRoot: res, vendorRoot: res, plumbing: plumbing, bridge: bridge,
                                                          standInPhotos: true, config: ["debug": Self.isDebug, "prefs": SetsBridge.prefs.map { $0 as Any } ?? NSNull(), "cutShort": cut],
-                                                         extraScripts: (both ? [SetsPage.skimHostScript, SetsPage.switchScript, Self.skimBuildScript] : page == .skim ? [SetsPage.skimHostScript, Self.skimBuildScript] : []) + [SetsPage.errorWatchScript],
+                                                         extraScripts: (both ? [SetsPage.skimHostScript, SetsPage.switchScript, Self.skimBuildScript] : page == .skim ? [SetsPage.skimHostScript, Self.skimBuildScript] : []) + [SetsPage.errorWatchScript] + Self.debugScripts,
                                                          frame: host.bounds)
                 wv.autoresizingMask = [.width, .height]
                 wv.uiDelegate = self
@@ -289,7 +289,20 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
             if let js = SetsPage.skimKeyScript(for: name) { webView?.evaluateJavaScript(js, completionHandler: nil) }
             return
         }
+        #if DEBUG
+        // View ▸ Signals List (the dev app only): the developer's list of what lumina.query answers.
+        if name == "signalsList" { webView?.evaluateJavaScript("window.luminaQueryList && luminaQueryList.toggle()", completionHandler: nil); return }
+        #endif
         webView?.evaluateJavaScript("window.__lumina && __lumina.command('\(name)')", completionHandler: nil)
+    }
+
+    /// Scripts only a Debug build adds to the page: the developer's signals list (`SetsQueryList`).
+    private static var debugScripts: [String] {
+        #if DEBUG
+        return [SetsQueryList.script]
+        #else
+        return []
+        #endif
     }
 
     /// ⌘R on Skim: reloads the page now, keeping the open shoot (`reloadSkimKeeping`). A Debug build also leaves a
