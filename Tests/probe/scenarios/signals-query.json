@@ -1,0 +1,71 @@
+{
+ "mode": "app",
+ "page": "Lumina Sets v12.dc.html",
+ "size": [
+  1440,
+  900
+ ],
+ "clock": "2026-09-08T14:30:00",
+ "stopOnFailure": false,
+ "deadline": 240,
+ "checklist": "lumina.query through the real bridge on real ARWs: the first 40 photos of LUMINA_EDIT_DIR are measured in the background (Vision, the sensor read), kept in the shoot's signals.json, and asked questions. Answers are dumped, not judged: the numbers are for a person to read. Checks only that the path works: measured reaches total, rows carry verdicts, a question it can't read is null.",
+ "steps": [
+  {
+   "do": "openFolder",
+   "path": "${LUMINA_EDIT_DIR}",
+   "via": "js",
+   "timeoutMs": 600000
+  },
+  {
+   "do": "expect",
+   "js": "window.__paths=__probe.logic().real.map(p=>p.path).slice(0,40);return window.__paths.length>=8"
+  },
+  {
+   "do": "expect",
+   "js": "return lumina.query({rank:'-sharp'},window.__paths).then(a=>!!a&&a.total===window.__paths.length&&a.measured<=a.total)"
+  },
+  {
+   "do": "waitFor",
+   "js": "return lumina.query({},window.__paths).then(a=>!!a&&a.measured===a.total)",
+   "timeoutMs": 150000,
+   "what": "every photo asked about is measured"
+  },
+  {
+   "do": "dump",
+   "name": "q1-sharpest-subjects",
+   "js": "return lumina.query({\"where\": [{\"key\": \"focus\", \"is\": \"on\"}], \"rank\": \"-sharp\", \"limit\": 12},window.__paths)"
+  },
+  {
+   "do": "dump",
+   "name": "q2-focus-behind",
+   "js": "return lumina.query({\"where\": [{\"key\": \"focus\", \"is\": \"behind\"}], \"rank\": \"peak\"},window.__paths)"
+  },
+  {
+   "do": "dump",
+   "name": "q3-highlights-lost",
+   "js": "return lumina.query({\"of\": \"frame\", \"where\": [{\"key\": \"highlights\", \"is\": [\"rebuild\", \"gone\"]}], \"rank\": \"-high\"},window.__paths)"
+  },
+  {
+   "do": "dump",
+   "name": "q4-sky-not-blue",
+   "js": "return lumina.query({\"of\": \"sky\", \"where\": [{\"key\": \"sky\", \"is\": [\"grey\", \"white\"]}], \"rank\": \"-area\"},window.__paths)"
+  },
+  {
+   "do": "dump",
+   "name": "q5-warmest",
+   "js": "return lumina.query({\"of\": \"frame\", \"rank\": \"-warmth\", \"limit\": 12},window.__paths)"
+  },
+  {
+   "do": "expect",
+   "js": "return lumina.query({of:'frame',rank:'-warmth'},window.__paths).then(a=>a.passed+a.failed+a.without+a.unknown===a.total&&a.rows.length>0&&a.rows.every(r=>typeof r.path==='string'&&typeof r.sky==='string'&&typeof r.highlights==='string'&&typeof r.values.warmth==='number'))"
+  },
+  {
+   "do": "expect",
+   "js": "return lumina.query({of:'nonsense'},window.__paths).then(a=>a===null)"
+  },
+  {
+   "do": "expect",
+   "js": "return lumina.signals(window.__paths[0]).then(s=>!!s&&s.v===2&&typeof s.frame.warmth==='number')"
+  }
+ ]
+}

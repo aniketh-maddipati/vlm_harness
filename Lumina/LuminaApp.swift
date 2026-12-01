@@ -64,6 +64,10 @@ struct LuminaCommands: Commands {
             if menu.page != .skim && !menu.pageError {
                 Button("Reload Page") { SetsMenuModel.reloadPage() }.keyboardShortcut("r", modifiers: [.command, .shift])
             }
+            // The dev app only: what lumina.query answers about the open shoot (SetsQueryList), over the page's right edge.
+            if menu.page != .skim && !menu.pageError {
+                Button("Signals List") { send("signalsList") }.keyboardShortcut("l", modifiers: [.command, .control])
+            }
             #endif
             // ⌥⌘R: Handoff's file view shows the row selected there in Finder (Prompt 27); on the other steps, the same as ⌘R.
             if menu.page != .skim {
