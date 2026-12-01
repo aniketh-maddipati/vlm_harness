@@ -137,6 +137,8 @@ eq('multi-word completes',co('alr').ghost,'eady here');
   eq('after rank by: focus or time',co('rank by ').list,['focus','time']);
   eq('canvas words complete after who',co('day 2 pi').list.includes('pick one'),true);
   eq('glimpse names each step',A.glimpse(so,P,C),'similar = rows of photos that look alike · a view, nothing is changed · rank = most detail first, a tie goes to the earlier frame · in or out = where each photo is sharp · pick one: ⏎ keeps the photo and sets the rest of its row aside · lock: rows with every photo decided stop taking keys');
+  eq('every canvas step is a crumb, in order',A.arrSteps(so),['rank by focus','ties by time','in or out','pick one','lock rows']);
+  eq('no canvas steps, no crumbs',A.arrSteps(st('day 2 keep')),[]);
   eq('old statements carry no arr',Object.keys(st('day 2 sky warmer')),['scope','verb','unknown']); }
 
 console.log(bad?'\n'+bad+' FAILED':'\nall ok'); process.exit(bad?1:0);
