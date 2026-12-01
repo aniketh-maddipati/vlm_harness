@@ -16,9 +16,10 @@ final class PhoneAirdropBridgeTests: XCTestCase {
 
     @MainActor final class Chooser: SetsChooser {
         var dest: URL?
+        var source: URL?
         var sourceAsks = 0, destinationAsks = 0
         var labels: [String] = []
-        func chooseSource(allowsDirectories: Bool) async -> URL? { sourceAsks += 1; return nil }
+        func chooseSource(allowsDirectories: Bool) async -> URL? { sourceAsks += 1; return source }
         func chooseDestination(label: String, suggested: URL?, refusal: String?) async -> URL? { destinationAsks += 1; labels.append(label); return dest }
         func chooseCard(name: String, at: URL, refusal: String?) async -> URL? { nil }
     }
@@ -138,6 +139,41 @@ final class PhoneAirdropBridgeTests: XCTestCase {
     }
 
     /// An arrival not opened before a quit is offered again at the next launch; one opened, or changed since, is not.
+    /// Open's sources add up: with a folder's shoot open, `add` lists the arrivals under that shoot and the Mac
+    /// reads them from the watched folder; the shoot that is open stays the open one.
+    func testAnArrivalAddedJoinsTheShootThatIsOpen() async throws {
+        let chooser = Chooser()
+        let b = bridge(chooser)
+        let trip = root.appendingPathComponent("trip", isDirectory: true)
+        try fm.createDirectory(at: trip, withIntermediateDirectories: true)
+        try Data("a".utf8).write(to: trip.appendingPathComponent("DSC1.ARW"))
+        chooser.source = trip
+        let opened = await call(b, ["op": "openFolder"])
+        XCTAssertEqual(files(opened), ["trip/DSC1.ARW"])
+        chooser.dest = downloads
+        _ = await call(b, ["op": "phoneAirdrop", "on": true])
+        try await Task.sleep(nanoseconds: 300_000_000)
+        try Data("first".utf8).write(to: downloads.appendingPathComponent("IMG_1.DNG"))
+        _ = try await waitFor("IMG_1.DNG", b)
+
+        let added = await call(b, ["op": "phoneAirdropOpen", "names": ["IMG_1.DNG", "before.DNG"], "add": true])
+        XCTAssertEqual(added["add"] as? Bool, true)
+        XCTAssertEqual(added["name"] as? String, "trip")
+        XCTAssertEqual(added["source"] as? String, "AirDrop")
+        XCTAssertEqual(files(added), ["trip/+Downloads/IMG_1.DNG"], "only what arrived, named under the open shoot")
+        XCTAssertEqual(chooser.sourceAsks, 1, "no panel for the arrivals")
+        let at = b.ingest.mounted(root: "trip", rel: "+Downloads/IMG_1.DNG")
+        XCTAssertEqual(at?.url.path, downloads.path)
+        XCTAssertEqual(at?.rel, "IMG_1.DNG")
+        XCTAssertEqual(b.ingest.root(named: "trip")?.path, trip.path, "the open shoot is still the trip folder")
+
+        // A second arrival joins the same source, not a "+Downloads 2".
+        try Data("second".utf8).write(to: downloads.appendingPathComponent("IMG_2.DNG"))
+        _ = try await waitFor("IMG_2.DNG", b)
+        let more = await call(b, ["op": "phoneAirdropOpen", "names": ["IMG_2.DNG"], "add": true])
+        XCTAssertEqual(files(more), ["trip/+Downloads/IMG_2.DNG"])
+    }
+
     func testWhatWaitedIsOfferedAgainAfterARelaunch() async throws {
         let chooser = Chooser()
         chooser.dest = downloads

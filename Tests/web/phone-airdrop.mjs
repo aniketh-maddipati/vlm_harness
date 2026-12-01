@@ -35,6 +35,15 @@ class AirBridge extends Bridge {
         if (!this.ad.on) return { why: 'Lumina isn’t watching for AirDrop any more.' };
         const names = msg.names.filter(n => this.ad.waiting.some(w => w.name === n) || this.ad.taken.has(n));
         if (!names.length) return { why: 'Those photos aren’t in Downloads any more.' };
+        // Another shoot is open and the page asks to add: the arrivals are listed under it ("<shoot>/+<folder>/…").
+        if (msg.add && this.current && this.current !== this.folder) {
+            const root = path.basename(this.current), mount = '+' + path.basename(this.folder);
+            names.forEach(n => this.ad.taken.add(n));
+            this.ad.waiting = this.ad.waiting.filter(w => !names.includes(w.name));
+            this.mounts = this.mounts || {}; this.mounts[root + '/' + mount] = this.folder;
+            const files = names.filter(n => fs.existsSync(path.join(this.folder, n))).map(n => ({ rel: root + '/' + mount + '/' + n, size: fs.statSync(path.join(this.folder, n)).size }));
+            return { name: root, files, xmp: [], others: [], workers: 4, onCard: false, skippedXmp: [], unreadableXmp: [], add: true, source: 'AirDrop', mount };
+        }
         // The open shoot is one of arrivals: the new ones join it (SetsBridge.phoneAirdropOpen).
         if (this.current !== this.folder) this.ad.taken = new Set();
         names.forEach(n => this.ad.taken.add(n));
@@ -46,8 +55,14 @@ class AirBridge extends Bridge {
         if (!files.length) return { why: 'Those photos aren’t in Downloads any more.' };
         return { name: base, files, xmp: [], others: [], workers: 4, onCard: false, skippedXmp: [], unreadableXmp: [] };
       }
+      case 'openFolder': if (msg.at) this.pending = msg.at; return super.handle(msg);   // a tether's folder: no panel
       default: return super.handle(msg);
     }
+  }
+  resolve(rel) {
+    const g = rel.split('/'), m = g.length > 2 && this.mounts && this.mounts[g[0] + '/' + g[1]];
+    if (m) { const q = path.resolve(m, g.slice(2).join('/')); return q.startsWith(m + path.sep) ? q : null; }
+    return super.resolve(rel);
   }
 }
 
@@ -139,12 +154,12 @@ const loaded = (page, n) => page.waitForFunction(n => { const l = __lumina.logic
   s = await S(page);
   ok(s.n === 5 && !s.files.length, 'arrivals that are gone are refused, the open shoot untouched', s);
 
-  // Another folder opened: arrivals no longer join, they open as their own shoot
+  // Another folder opened: arrivals are offered to it (Open's sources add up; the join itself is tested below)
   const other = path.join(tmp, 'Card'); makeShoot(other, await makeJpegs(browser, 4));
   bridge.pending = other; await page.evaluate(() => __lumina.openFolder()); await loaded(page, 4); await page.waitForTimeout(300);
   await bridge.arrive(['DSC01006.ARW']); await page.waitForTimeout(300);
   strip = await text(page, '[data-lumina="phone-arrived"]');
-  ok(!(await S(page)).same && /Open in Pick/.test(strip), 'with another shoot open the strip says Open in Pick, not Add to shoot', strip);
+  ok(!(await S(page)).same && /Add to shoot/.test(strip), 'with another shoot open the strip says Add to shoot', strip);
   await page.evaluate(() => __lumina.logic().setState({ adNew: null }));
 
   // Stop listening
@@ -258,15 +273,15 @@ const loaded = (page, n) => page.waitForFunction(n => { const l = __lumina.logic
     st = await S(pg);
     ok(mid && st.n === 12 && st.files.join() === 'IMG_0001.DNG' && b.ad.opens.length === opens0, 'scenario 7: an arrival during a read waits; the read finishes whole (12 photos) and a click during it opens nothing', { mid, n: st.n, files: st.files });
     strip = await text(pg, '[data-lumina="phone-arrived"]');
-    ok(/1 RAW from phone/.test(strip) && /Open in Pick/.test(strip), 'scenario 7: with a shoot open the arrival is offered in the strip', strip);
+    ok(/1 RAW from phone/.test(strip) && /Add to shoot/.test(strip), 'scenario 7: with a shoot open the arrival is offered in the strip', strip);
 
     // 10. A file that is a RAW only by its name, opened with a real one
     await b.arrive(['FAKE.DNG']); await pg.waitForTimeout(250);
     st = await S(pg);
     ok(st.files.length === 2 && st.thumbs.includes('IMG_0001.DNG') && !st.thumbs.includes('FAKE.DNG'), 'scenario 10: a text file named .DNG is listed as an arrival, with no picture', st);
-    await clickText(pg, '[data-lumina="phone-arrived"]', 'Open in Pick'); await loaded(pg, 2); await pg.waitForTimeout(300);
+    await clickText(pg, '[data-lumina="phone-arrived"]', 'Add to shoot'); await loaded(pg, 14); await pg.waitForTimeout(300);
     const read = await pg.evaluate(() => window.lumina.read);
-    ok(read && read.total === 2 && read.read === 1 && read.unreadable === 1, 'scenario 10: opened, the real RAW is read and the other is an unreadable tile, not a crash', read);
+    ok(read && read.total === 14 && read.read === 13 && read.unreadable === 1, 'scenario 10: added to the open shoot, the real RAW is read and the other is an unreadable tile, not a crash', read);
 
     // 9. The watched folder goes away while listening: the page stops listening and says why
     await b.arrive(['IMG_0001 2.DNG']); await pg.waitForTimeout(200);
@@ -289,6 +304,41 @@ const loaded = (page, n) => page.waitForFunction(n => { const l = __lumina.logic
     ok(!(await S(o2.page)).adOn && /can’t read the folder it was watching/.test(pt), 'scenario 9: access gone at launch: a plain line on the Phone photos page, not listening', pt);
     ok(o2.errors.length === 0, 'scenario 9: no page errors', o2.errors);
     await o2.ctx.close();
+  }
+
+  // Open's sources add up: with a folder's shoot open, arrivals join it (under "<shoot>/+Downloads/"), Open stays up,
+  // what was kept stays kept, and a second batch joins the same way.
+  {
+    const trip = path.join(tmp, 'trip'), dl = path.join(tmp, 'add', 'Downloads');
+    const jp = await makeJpegs(browser, 12); makeShoot(trip, jp); makeShoot(dl, jp);
+    const b = new AirBridge(dl); b.ad.saved = true;
+    const o = await open(browser, b, { prefs: { rating: 4, adv: true, tsz: 1, enter: true } });
+    await o.page.evaluate(() => { const l = __lumina.logic(); if (l.tourEnd) l.tourEnd(); l.setState({ glance: false, prefsOn: false, faq: false }); });
+    await o.page.evaluate(at => window.lumina.files.openAt(at, { stay: true }), trip);
+    const n0 = await o.page.evaluate(() => new Promise(r => { const t = setInterval(() => { const l = __lumina.logic(); if (l.real && l.real.length && !l.state.realLoad && l.state.realInfo) { clearInterval(t); r(l.real.length); } }, 100); }));
+    await o.page.evaluate(() => { const l = __lumina.logic(); l.setView('cull'); }); await o.page.waitForTimeout(300);
+    await o.page.evaluate(() => { for (const t of ['keydown', 'keyup']) dispatchEvent(new KeyboardEvent(t, { key: 'p', code: 'KeyP', bubbles: true })); }); await o.page.waitForTimeout(300);
+    const kept = (await S(o.page)).marks;
+    await o.page.evaluate(() => __lumina.logic().setView('import')); await o.page.waitForTimeout(200);
+    await b.arrive(['DSC01001.ARW', 'DSC01002.ARW']); await o.page.waitForTimeout(300);
+    let strip = await text(o.page, '[data-lumina="phone-arrived"]');
+    ok(/2 RAWs from phone/.test(strip) && /Add to shoot/.test(strip) && !/Open in Pick/.test(strip), 'a shoot is open: the arrival strip offers Add to shoot', strip);
+    await clickText(o.page, '[data-lumina="phone-arrived"]', 'Add to shoot');
+    await loaded(o.page, n0 + 2); await o.page.waitForTimeout(400);
+    let st = await o.page.evaluate(() => { const l = __lumina.logic(); return { view: l.state.view, paths: l.real.map(q => q.path), pic: l.real.filter(q => /\/\+Downloads\//.test(q.path)).every(q => q.src && !q.unread) }; });
+    ok(b.last && b.ad.opens.length === 1 && st.paths.filter(q => /^trip\/\+Downloads\/DSC0100[12]\.ARW$/.test(q)).length === 2 && st.paths.filter(q => !/\/\+/.test(q)).length === n0, 'the arrivals join the open shoot under +Downloads; its own photos stay', st.paths.slice(-3));
+    ok(st.view === 'import', 'Open stays up', st.view);
+    ok(st.pic, 'the added arrivals were read from the watched folder (they have their pictures)');
+    ok(kept > 0 && (await S(o.page)).marks === kept, 'what was kept before they arrived is still kept', { kept, now: (await S(o.page)).marks });
+    ok(!(await S(o.page)).files.length, 'the strip is cleared');
+    await b.arrive(['DSC01003.ARW']); await o.page.waitForTimeout(300);
+    await clickText(o.page, '[data-lumina="phone-arrived"]', 'Add to shoot');
+    await loaded(o.page, n0 + 3); await o.page.waitForTimeout(300);
+    st = await o.page.evaluate(() => { const l = __lumina.logic(); return { view: l.state.view, n: l.real.filter(q => /^trip\/\+Downloads\//.test(q.path)).length }; });
+    ok(st.n === 3 && st.view === 'import', 'a second batch joins the same shoot', st);
+    ok(/Downloads 3/.test(await text(o.page, '[data-lumina="open-shoot-line"]') || ''), 'Open counts the AirDrop source', await text(o.page, '[data-lumina="open-shoot-line"]'));
+    ok(o.errors.length === 0, 'add to the open shoot: no page errors', o.errors);
+    await o.ctx.close();
   }
 
   // Parity mode (the pixel twins): no watcher, so the app twin's Phone page matches the prototype's

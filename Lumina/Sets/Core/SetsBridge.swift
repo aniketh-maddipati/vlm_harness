@@ -1023,7 +1023,7 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
         case "phoneAirdropOpen":
             // The page's Open in Pick for arrivals: the listing Pick reads (those files, where they are), or why not.
             guard SetsPage.current != .skim else { return (nil, "not served") }
-            return (await phoneAirdropOpen((body["names"] as? [String] ?? []).prefix(5000).map { $0 }), nil)
+            return (await phoneAirdropOpen((body["names"] as? [String] ?? []).prefix(5000).map { $0 }, add: body["add"] as? Bool == true), nil)
         case "skimAirdrop":
             // Live AirDrop: on (the folder panel the first time, opened at Downloads, after the user's click; the folder
             // picked is kept as a security-scoped bookmark in `skim/airdrop.json`), off (the bookmark stays), or, with
@@ -1464,11 +1464,25 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     /// Opens arrivals in Pick where they are: the watched folder becomes the open shoot's folder for these files
     /// only (a shoot id of its own, no recent, as Lumina Ingest's part of a folder). When the open shoot is already
     /// one of arrivals, the new ones join it and its decisions come along. Answers the listing, or `why`.
-    private func phoneAirdropOpen(_ names: [String]) async -> Any {
+    /// `add` (Open's sources add up): with another shoot open, the arrivals join it as an added source does
+    /// (`addSource`): the watched folder answers under "<shoot>/+<folder>/" and only the files named are listed.
+    private func phoneAirdropOpen(_ names: [String], add: Bool = false) async -> Any {
         guard let folder = phoneAirdropFolder else { return ["why": "Lumina isn’t watching for AirDrop any more."] }
         let there = { (n: String) in FileManager.default.fileExists(atPath: folder.appendingPathComponent(n).path) }
         var only = phoneAirdrop.take(names, exists: there)
         guard !only.isEmpty else { return ["why": "Those photos aren’t in \(folder.lastPathComponent) any more."] }
+        if add, let shoot = lastOpened, shoot != folder, ingest.root(named: shoot.lastPathComponent) != nil {
+            let root = shoot.lastPathComponent, sidecarBytes = SetsIngest.Limits().sidecarBytes
+            let listing = await Task.detached(priority: .userInitiated) { PhoneAirdrop.listing(folder: folder, only: only, sidecarBytes: sidecarBytes) }.value
+            let name = ingest.mount(folder, under: root)
+            var d = Self.listing(listing, under: root, as: name).dictionary
+            d["add"] = true
+            d["source"] = "AirDrop"
+            d["mount"] = name
+            d["workers"] = ingest.workers
+            onEvent?("phone airdrop: \(listing.files.count) RAW added under \(name)")
+            return d
+        }
         var from: String?
         if lastOpened == folder, let open = openOnly, let key = lastOpenedKey {
             only.formUnion(open.filter(there))
@@ -1722,6 +1736,17 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
         if listing.stopped != nil { return ["refused": true, "why": "that folder is too big to add whole · add a folder inside it"] as [String: Any] }
         mountHolds.append(access.hold(url, scoped: false))
         let name = ingest.mount(url, under: root)
+        var d = Self.listing(listing, under: root, as: name).dictionary
+        d["add"] = true
+        d["source"] = url.lastPathComponent
+        d["mount"] = name
+        d["workers"] = ingest.workers
+        onEvent?("added a source: \(listing.files.count) RAW under \(name)")
+        return d
+    }
+
+    /// A source's listing as the open shoot `root` names it: every path under "<root>/<name>/" (`name` from `SetsIngest.mount`).
+    private static func listing(_ listing: SetsIngest.Listing, under root: String, as name: String) -> SetsIngest.Listing {
         let cut = listing.name.count + 1
         let under = { (rel: String) in root + "/" + name + "/" + String(rel.dropFirst(cut)) }
         var out = SetsIngest.Listing(name: root)
@@ -1731,13 +1756,7 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
         out.skippedXmp = listing.skippedXmp.map(under)
         out.unreadableXmp = listing.unreadableXmp.map(under)
         out.onCard = listing.onCard
-        var d = out.dictionary
-        d["add"] = true
-        d["source"] = url.lastPathComponent
-        d["mount"] = name
-        d["workers"] = ingest.workers
-        onEvent?("added a source: \(listing.files.count) RAW under \(name)")
-        return d
+        return out
     }
 
     // MARK: Save (SAFETY.md 1)

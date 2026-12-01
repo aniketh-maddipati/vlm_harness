@@ -73,7 +73,7 @@
   let reading = null, lastRead = null;
   // Open's tiles (ruled 2026-11-30): `lastL` is what the open shoot was listed as (a source added to it is read
   // as one listing with it); `stayOpen` keeps the step where it is while a tile's folder is read.
-  let lastL = null, stayOpen = false;
+  let lastL = null, stayOpen = false, joinSource = null;
   // AirDrop into Photos: the Mac names RAWs that arrived (set in patch, below; __lumina.phoneAirdrop calls it),
   // and the id of the shoot of arrivals, while it is the open one (lumina.airdropShoot).
   let phoneAirdropTell = null, phoneAirdropShoot = null, phoneAirdropSay = null;
@@ -419,6 +419,16 @@
     // Opening a folder reads it natively. The steps and wording are the page's own onDir; only
     // where the bytes come from differs.
     const openFolder0 = logic.openFolder.bind(logic);
+    // A source added to the open shoot (a folder, or AirDrop's arrivals): its listing and the shoot's are read as
+    // one, and the step stays where it is.
+    joinSource = async L => {
+      const had = logic.real.length, join = k => { const seen = new Set((L[k] || []).map(x => (x && x.rel) || x)); return (lastL[k] || []).filter(x => !seen.has((x && x.rel) || x)).concat(L[k] || []); };
+      const U = Object.assign({}, lastL, { files: join('files'), xmp: join('xmp'), others: join('others'), skippedXmp: join('skippedXmp'), unreadableXmp: join('unreadableXmp') });
+      lastL = U; stayOpen = true;
+      try { await ingest(U); await afterRead(); } finally { stayOpen = false; }
+      const n = (logic.real || []).length - had;
+      logic.say(n > 0 ? 'added ' + n + ' photo' + (n === 1 ? '' : 's') + ' from ' + (L.source || 'that folder') : 'nothing new · those photos are in this shoot');
+    };
     logic.openFolder = async (force, at, opt) => {
       if (!force && window.lumina.willPromptAccess) {
         let skip = false; try { skip = localStorage.getItem('lumina-v4-pre-ok') === '1'; } catch (_) {}
@@ -439,16 +449,7 @@
       const L = await native('openFolder', at ? (add ? { at: String(at), add: true } : { at: String(at) }) : {});
       if (typeof window.luminaOpening === 'function') window.luminaOpening(null);
       if (L && L.refused) { logic.say(L.why || 'that folder could not be opened'); return; }
-      if (L && L.add) {
-        if (!(L.files || []).length) { logic.say('no ARW or DNG in ' + (L.source || 'that folder')); return; }
-        const had = logic.real.length, join = k => { const seen = new Set((L[k] || []).map(x => (x && x.rel) || x)); return (lastL[k] || []).filter(x => !seen.has((x && x.rel) || x)).concat(L[k] || []); };
-        const U = Object.assign({}, lastL, { files: join('files'), xmp: join('xmp'), others: join('others'), skippedXmp: join('skippedXmp'), unreadableXmp: join('unreadableXmp') });
-        lastL = U; stayOpen = true;
-        try { await ingest(U); await afterRead(); } finally { stayOpen = false; }
-        const n = (logic.real || []).length - had;
-        logic.say(n > 0 ? 'added ' + n + ' photo' + (n === 1 ? '' : 's') + ' from ' + (L.source || 'that folder') : 'nothing new · those photos are in this shoot');
-        return;
-      }
+      if (L && L.add) { if (!(L.files || []).length) logic.say('no ARW or DNG in ' + (L.source || 'that folder')); else await joinSource(L); return; }
       if (!L) return;                                        // cancelled (or Esc while it was listed)
       if (L.denied != null) { window.luminaAccess(true, L.denied); return; }
       window.luminaAccess(false);
@@ -742,13 +743,17 @@
         const a = logic.state.adNew, mine = adMine(), rest = a.files.filter(f => !(f && f.__luminaAirdrop));
         // The open shoot's decisions, written now: when it is a shoot of arrivals, the Mac carries them to the larger one.
         saveNow(true);
-        const L = await native('phoneAirdropOpen', { names: mine.map(f => f.name) });
+        // Another shoot is open (Open's sources add up): the arrivals join it, as a tether's folder does.
+        const add = !!(lastL && logic.real && logic.real.length && !window.lumina.airdropShoot);
+        const L = await native('phoneAirdropOpen', add ? { names: mine.map(f => f.name), add: true } : { names: mine.map(f => f.name) });
         const left = rest.length || a.lossy ? Object.assign({}, a, { files: rest }) : null;
         if (!L || !Array.isArray(L.files) || !L.files.length) { logic.setState({ adNew: left }); return logic.say((L && L.why) || 'Those photos can’t be opened'); }
         logic.setState({ adNew: rest.length ? left : null, phonePage: false });
         for (const f of mine) if (logic._adTh) delete logic._adTh[f.name];       // their tiles are gone: so are the pictures
+        if (L.add) return joinSource(L);
         window.luminaAccess(false); window.luminaCardGone(false);
         window.lumina.readingCard = !!L.onCard;
+        lastL = L;
         await ingest(L);
         await afterRead();
         phoneAirdropShoot = shootId || null;
