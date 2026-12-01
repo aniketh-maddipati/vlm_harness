@@ -141,4 +141,22 @@ eq('multi-word completes',co('alr').ghost,'eady here');
   eq('no canvas steps, no crumbs',A.arrSteps(st('day 2 keep')),[]);
   eq('old statements carry no arr',Object.keys(st('day 2 sky warmer')),['scope','verb','unknown']); }
 
+// what the SD card run found (2026-11-30): filler, best beside alike rows, row by row, the clock
+{ eq('filler is skipped, shots are photos',[st('night shots, grouped').unknown,st('walk me through row by row and hide anything blurry').scope],[[],[{k:'is',v:'soft',not:true}]]);
+  eq('row by row is not this row',st('row by row').scope,[]);
+  eq('best 10 keeps its verb beside alike rows',[st('best 10 no two alike').verb,st('best 10 no two alike').arr],[{k:'best',n:10},{groupBy:'similar'}]);
+  eq('…either order',[st('by similar best 3').verb,st('by similar best 3').arr],[{k:'best',n:3},{groupBy:'similar'}]);
+  eq('…plans keep, then the rows',pl('best 3 day 2 no two alike').ops,[{op:'keep',ids:[8,10]},{op:'group',by:'similar'}]);
+  eq('…crumbs and words',[A.arrSteps(st('best 3 no two alike')),A.phrase(st('best 3 no two alike'))],[['by similar'],'best 3 by similar']);
+  eq('no two alike alone groups',st('no two alike').verb,{k:'group',by:'similar'});
+  eq('a lone group stays the verb',st('day 2 by lens').verb,{k:'group',by:'lens'});
+  // a night shoot whose clock reads morning: dark photos at 09:00–10:00
+  const N=Array.from({length:10},(_,i)=>({id:i,date:new Date(2026,10,29,9+(i>6?1:0),i*5).getTime(),kind:'raw',lum:i<8?0.05:0.4})), CN=A.context(N);
+  eq('dark and bright read how bright a photo is',[A.resolve(A.parse('dark',CN).st,N,CN).ids.length,A.resolve(A.parse('bright',CN).st,N,CN).ids.length],[8,2]);
+  eq('the clock looks off',A.clockOff(N),'09:00–11:00');
+  eq('night with an off clock says so',A.plan(A.parse('night',CN).st,N,CN).why,'no night photos by the camera’s clock; most dark photos are at 09:00–11:00, so the clock may be off: try dark');
+  eq('…and the glimpse too',A.glimpse(A.parse('morning',CN).st,N,CN),'morning = 05:00–11:00 by the camera’s clock · most dark photos are at 09:00–11:00: the clock may be off, try dark · a view, nothing is changed');
+  eq('a clock that agrees says nothing',A.clockOff(N.map(p=>({...p,date:p.date+12*36e5}))),null);
+  eq('no brightness measured: no guess',A.clockOff(P),null); }
+
 console.log(bad?'\n'+bad+' FAILED':'\nall ok'); process.exit(bad?1:0);
