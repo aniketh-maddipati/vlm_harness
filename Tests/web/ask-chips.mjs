@@ -57,7 +57,7 @@ const gl0 = await L(() => (document.querySelector('[data-lumina=ask-glimpse]') |
 ok(/1 can’t tell \(a faint likeness/.test(gl0), "…and the glimpse counts the photo night can't tell about", gl0);
 await key('Enter', 1500); s = await st(); u = await vm();
 const full = await asks(nq0 + 3);
-ok(full.length >= 3 && full.every(m => !('check' in m)), '⏎ runs the full match, with the found check', full.map(m => [m.content, m.check]));
+ok(full.length >= 1 && full.every(m => !('check' in m)) && full.some(m => m.content === 'night'), '⏎ runs the full match, with the found check (words already matched in full are remembered, so only night is asked)', full.map(m => [m.content, m.check]));
 ok(JSON.stringify(s.files) === '["DSC01004.ARW"]' && u.some(t => /and “night”3/.test(t)), '"only night": the ask showing, and night', { u, s });
 ok(u.some(t => /^and “night”3 · 1 can’t tell/.test(t)), "can't tell: the automobile photo night can't tell about is counted on night's chip, not shown", u);
 await reopen(); await type('also bund'); await key('Enter', 1500); s = await st(); u = await vm();
@@ -87,6 +87,13 @@ await reset(); await reset();
 await key('Slash', 300); await type('show automobile, or bund'); await key('Enter', 1500);
 await reopen(); await type('not the tower'); await key('Enter', 1500); s = await st(); u = await vm();
 ok(JSON.stringify(s.files) === '["DSC01001.ARW","DSC01004.ARW"]' && u.some(t => /not “tower”2/.test(t)), 'a follow-up "not the tower" on chips: by image and by tag both go', { u, s });
+await reset(); await reset();
+// the grammar's other not-words work as follow-ups too, and a follow-up asks the matcher only for its new word
+await key('Slash', 300); await type('show automobile, or bund'); await key('Enter', 1500);
+const nd = (await asks(0)).length; await reopen(); await type('ditch the tower'); await key('Enter', 1500); s = await st(); u = await vm();
+ok(JSON.stringify(s.files) === '["DSC01001.ARW","DSC01004.ARW"]' && u.some(t => /not “tower”2/.test(t)) && u.some(t => /automobile/.test(t)), '"ditch the tower" as a follow-up keeps its base and takes the tower out', { u, s });
+const since = (await asks(nd)).filter(m => !('check' in m));
+ok(since.every(m => /^tower$/i.test(m.content)), 'the follow-up asks the matcher for its new word only (or none, when it was asked before); the earlier words are remembered', since.map(m => m.content));
 await reset(); await reset();
 
 ok(!errors.length, 'no page errors', errors);
