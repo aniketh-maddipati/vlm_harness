@@ -318,6 +318,37 @@
       if (!P) return Promise.resolve(null);
       return native('signals', { preview: P }).then(s => (s && typeof s === 'object' && !Array.isArray(s) ? s : null), () => null);
     },
+    // Where a thing the ask line named is in each photo, and how sharp it is there (Debug builds: the op exists
+    // only there, and nothing is asked unless the host set window.luminaAsk): "clock tower sharpest first" ranks by
+    // the tower, not by a passer-by in front of it. A vision model on the Mac (SetsAskModel.locate, LM Studio on the
+    // loopback) says seen / box / main subject on the embedded preview; the sharpness is the Mac's own grid
+    // (lumina.signals) inside that box, its crispest cell, never the model's word. Two photos in flight; each(rel, r)
+    // as each lands. Resolves to {path: {seen: 'yes' | 'no' | "can't tell", subject, box: [x, y, w, h] | null,
+    // sharp: 0 … 1 | null} | null}: null where no model answered or the photo wasn't read here.
+    locate: (rels, thing, each) => {
+      const out = {}, list = [];
+      for (const r of (Array.isArray(rels) ? rels : [])) { const P = window.luminaAsk ? previewAt.get(String(r)) : null; out[String(r)] = null; if (P) list.push([String(r), P]); }
+      const name = String(thing || '').trim().toLowerCase();
+      if (!list.length || !name) return Promise.resolve(out);
+      const inBox = (g, b) => { // the crispest grid cell whose centre is in the box; else the crispest one it touches
+        if (!g || !Array.isArray(g.sharp) || !g.columns || !g.rows) return null;
+        let mid = null, any = null;
+        for (let i = 0; i < g.sharp.length; i++) { const v = g.sharp[i]; if (typeof v !== 'number') continue;
+          const c = i % g.columns, rw = Math.floor(i / g.columns), x0 = c / g.columns, y0 = rw / g.rows, x1 = x0 + 1 / g.columns, y1 = y0 + 1 / g.rows;
+          if (x1 <= b[0] || x0 >= b[0] + b[2] || y1 <= b[1] || y0 >= b[1] + b[3]) continue;
+          any = any == null ? v : Math.max(any, v);
+          const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2; if (cx >= b[0] && cx <= b[0] + b[2] && cy >= b[1] && cy <= b[1] + b[3]) mid = mid == null ? v : Math.max(mid, v); }
+        return mid != null ? mid : any; };
+      const one = ([rel, P]) => native('askLocate', { preview: P, thing: name }).then(r => {
+        if (!r || typeof r !== 'object' || !['yes', 'no', "can't tell"].includes(r.seen)) return null;
+        const box = Array.isArray(r.box) && r.box.length === 4 && r.box.every(v => typeof v === 'number' && isFinite(v)) ? r.box : null;
+        const o = { seen: r.seen, subject: !!r.subject && !!box, box, sharp: null };
+        if (!box) return o;
+        return Promise.resolve(window.lumina.signals(rel)).then(s => { const v = inBox(s && s.grid, box); o.sharp = typeof v === 'number' ? v : null; return o; }, () => o);
+      }, () => null).then(o => { out[rel] = o; if (typeof each === 'function') { try { each(rel, o); } catch (_) {} } });
+      let at = 0; const lane = () => at < list.length ? one(list[at++]).then(lane) : null;
+      return Promise.all([lane(), lane()]).then(() => out);
+    },
     // The ask line's rewrite of a phrase it can't read (Debug builds: the op exists only there, and
     // nothing is asked unless the host set window.luminaAsk). The prompt is the line's own words for
     // this shoot (days, cameras, lenses, cards, what Vision saw, words read); the model runs on the
