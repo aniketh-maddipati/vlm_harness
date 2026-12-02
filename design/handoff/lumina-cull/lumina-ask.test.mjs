@@ -211,4 +211,17 @@ eq('multi-word completes',co('alr').ghost,'eady here');
   eq('…and an unmeasured shape says so',A.plan(A.parse('vertical',CT).st,T,CT).why,'tall has not been measured for this shoot yet');
   eq('four-word phrases: pick one per row',[s2('pick one per row').unknown,s2('pick one per row').arr],[[],{mode:'pickOne'}]); }
 
+// times, first and last, keep N, everything but (2026-12-01)
+{ const T=[...Array(10)].map((_,i)=>({id:i,date:new Date(2026,10,29,9,i*5).getTime(),kind:'raw',tags:i<4?['cityscape']:['lamppost']})), CT=A.context(T);
+  const s2=t=>A.parse(t,CT).st, i2=t=>A.resolve(s2(t),T,CT).ids;
+  eq('before, after, between, from … to: by the clock: before and after leave the minute out, between keeps both ends',[i2('before 9:10'),i2('after 9:40'),i2('between 9:20 and 9:30'),i2('from 9:20 to 9:30'),i2('after 9pm')],[[0,1],[9],[4,5,6],[4,5,6],[]]);
+  eq('…and read back as said',['after 9:40','between 9:20 and 9:30','before 9:10'].map(t=>A.phrase(s2(t))),['after 9:40','between 9:20 and 9:30','before 9:10']);
+  eq('a time on a photo with no date says so',A.plan(s2('after 9:40'),[{id:0,kind:'raw'}],A.context([{id:0,kind:'raw'}])).why,'date has not been measured for this shoot yet');
+  eq('the first, the first 3, the last few',[i2('the first photo'),i2('the first 3'),i2('the last few')],[[0],[0,1,2],[7,8,9]]);
+  eq('…a bare first is a view',A.plan(s2('the last 2'),T,CT).ops,[{op:'view',ids:[8,9]}]);
+  eq('…and sharpest first is still a ranking',[s2('sharpest first').arr,s2('sharpest first').unknown],[{orderBy:'sharp'},[]]);
+  eq('keep 2 of the skyline is the best 2',s2('keep 2 of the skyline').verb,{k:'best',n:2});
+  eq('everything but the skyline',i2('everything but the skyline'),[4,5,6,7,8,9]);
+  eq('lamp post, street lights',[s2('lamp post').unknown,i2('lamp posts'),i2('street lights')],[[],[4,5,6,7,8,9],[4,5,6,7,8,9]]); }
+
 console.log(bad?'\n'+bad+' FAILED':'\nall ok'); process.exit(bad?1:0);
