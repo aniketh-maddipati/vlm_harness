@@ -2974,6 +2974,7 @@ class Component extends DCLogic {
     const q = a.q.trim(); if (!q) return; const ch = q0 != null ? E.run(q + ' ') : this.askCalc(); if (!ch) return;
     const p = ch.plan, fail = why => q0 != null ? this.flash(why, 3200) : this.setState({ask:{...a, sim:false, why}});
     if (!p.ok) return fail(p.why || 'nothing to do');
+    if (p.ops.some(o => o.op === 'range')) return fail('read, not marked: this page marks whole clips so far · ' + p.report);   // a part of a clip (the range op) has nowhere to be kept yet; nothing is applied, so nothing is half done
     const M = p.ops.filter(o => o.op === 'markAs'), L = p.ops.filter(o => o.op === 'lookBy'), S = p.ops.find(o => o.op === 'select'), N = p.ops.find(o => o.op === 'narrow');
     const parts = [], patch = {sel:[], box:null, ask:null}; let lk = null;
     if (M.length) { const prev = {}, next = {}, ids = []; M.forEach(o => o.ids.forEach(id => { prev[id] = st.marks[id] || null; next[id] = o.v || null; ids.push(id); }));
