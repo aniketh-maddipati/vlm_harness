@@ -156,7 +156,8 @@ final class LookSignalQueryTests: XCTestCase {
     func testTheExposureVerdict() {
         XCTAssertEqual(Q.exposure(lit(exposure: 0, headroom: 0, iso: nil)), "ok", "nothing to lift needs no ISO")
         XCTAssertEqual(Q.exposure(lit(exposure: -2, headroom: 1.5, iso: 400)), "lift", "1.15 stops at ISO 400: about ISO 890")
-        XCTAssertEqual(Q.exposure(lit(exposure: -2, headroom: 1.5, iso: 3200)), "tooDark", "1.15 stops at ISO 3200: about ISO 7100")
+        XCTAssertEqual(Q.exposure(lit(exposure: -2, headroom: 1.5, iso: 1000)), "lift", "1.15 stops at ISO 1000: about ISO 2200")
+        XCTAssertEqual(Q.exposure(lit(exposure: -2, headroom: 1.5, iso: 3200)), "grain", "1.15 stops at ISO 3200: about ISO 7100")
         XCTAssertNil(Q.exposure(lit(exposure: -2, headroom: 1.5, iso: nil)), "a lift is wanted and how clean it is can't be told")
         XCTAssertEqual(Q.exposure(lit(exposure: -2.5, headroom: 0, iso: 12800)), "ok", "dark around a light: lift 0.45, under the edge")
     }
@@ -170,6 +171,8 @@ final class LookSignalQueryTests: XCTestCase {
         XCTAssertEqual(a.rows[1].exposure, "lift"); XCTAssertEqual(a.rows[1].lift, 1.15); XCTAssertEqual(a.rows[1].values["lift"], 1.15)
         let d = a.dictionary["rows"] as? [[String: Any]]
         XCTAssertEqual(d?[1]["exposure"] as? String, "lift"); XCTAssertEqual(d?[1]["lift"] as? Double, 1.15)
+        let grain = try ask(["where": [["key": "exposure", "is": "grain"]]], photos)
+        XCTAssertEqual(grain.rows.map(\.rel), ["night"])
         let clean = try ask(["where": [["key": "liftIso", "max": 6400], ["key": "lift", "min": 0.5]]], photos)
         XCTAssertEqual(clean.rows.map(\.rel), ["dark", "darker"])
         XCTAssertNotNil(Q.parse(["where": [["key": "iso", "min": 3200]], "rank": "liftIso"]))

@@ -9,12 +9,12 @@ import json, os, sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-LIFT_FROM, CLEAN_ISO = 0.5, 6400.0   # LookSignalQuery.liftFrom, .cleanIso
+LIFT_FROM, CLEAN_ISO = 0.5, 3200.0   # LookSignalQuery.liftFrom, .cleanIso
 
 def verdict(lift, iso):
     if lift < LIFT_FROM: return "ok"
     if iso is None: return None
-    return "lift" if iso * 2 ** max(0, lift) <= CLEAN_ISO else "tooDark"
+    return "lift" if iso * 2 ** max(0, lift) <= CLEAN_ISO else "grain"
 
 def held_out(lab):
     """The catalog holds the mehendi shoot too: those frames are left out of it, so mehendi stays unseen."""
@@ -74,7 +74,7 @@ def main(d):
     print(json.dumps(rep, indent=1))
     by = lambda v: sorted([r for r in rows if r["verdict"] == v], key=lambda r: -r["lift"])
     sheet(d, by("lift")[:24], "sheet-lift.jpg", "exposure: lift (clean) — largest lifts first")
-    sheet(d, by("tooDark")[:24], "sheet-tooDark.jpg", "exposure: tooDark — the lift would look like ISO > 6400")
+    sheet(d, by("grain")[:24], "sheet-grain.jpg", "exposure: grain — the lift will look like ISO > 3200")
     sheet(d, sorted([r for r in rows if r["lift"] >= LIFT_FROM and r["owner"] < 0.2], key=lambda r: r["owner"])[:16],
           "sheet-false-alarms.jpg", "flagged for a lift the owner didn't make (owner < +0.2)")
     sheet(d, sorted([r for r in rows if r["lift"] < LIFT_FROM and r["owner"] >= 1.0], key=lambda r: -r["owner"])[:16],
