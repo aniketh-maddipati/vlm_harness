@@ -764,6 +764,11 @@ ${GLOSS}`;
     cutShort: Array.isArray(cfg.cutShort) ? cfg.cutShort : [],
     // Help ▸ Acknowledgements (Prompt 7): the bundled THIRD-PARTY-NOTICES.txt.
     notices: () => native('notices', {}),
+    // Settings ▸ Failure report (roadmap P4): this launch's local report (crashes, hangs, slow steps, files
+    // that couldn't be read, model fallbacks), as text after the user's click; the page copies it. Reveal
+    // shows the file in Finder. The page never reads the file itself, and nothing is sent anywhere.
+    report: () => native('report', { what: 'text' }),
+    revealReport: () => native('report', { what: 'reveal' }),
     // Warm-ahead lists from Sets and Edit (BRIDGE-v0.03 §6).
     prefetch: list => prefetch(list),
     // The page's events (BRIDGE-v0.03 §3): flow, moved, stayed, readEnd, leadReady, shifted, openCancel.
@@ -809,7 +814,7 @@ ${GLOSS}`;
   const events = [];
   // Parity mode (test only): the storage meter is measured the prototype's way (see patch), so the page
   // must not ask the Mac for its working files either; it asks on mount, before patch runs.
-  if (cfg.parity) delete window.lumina.workingFiles;
+  if (cfg.parity) { delete window.lumina.workingFiles; delete window.lumina.report; delete window.lumina.revealReport; }
 
   const loadRecents = async logic => {
     const list = await native('recents', {});
@@ -1112,10 +1117,15 @@ ${GLOSS}`;
           lrEd: LuminaCore.hasDevelop(xo && xo.tx), portrait: false, lum: null, focus: 0, clip: 0, dhash: null, src: '', lg: '', exp: null, fl: null, ev: null, iso: null };
       };
       const one = async (f, k) => {
+        const t1 = performance.now();
         try { res[k] = await readOne(f, xmpMap); }
         catch (err) {
           if (err instanceof Gone) { run.gone = true; res[k] = { err: true }; logic._failed.push({ name: f.rel.split('/').pop(), reason: 'card removed' }); }
-          else { res[k] = unread(f); logic._failed.push({ name: f.rel.split('/').pop(), reason: 'unreadable' }); }
+          else {
+            res[k] = unread(f); logic._failed.push({ name: f.rel.split('/').pop(), reason: 'unreadable' });
+            // One line in the failure report (SetsFailureReport): the file's name and size, the error, the attempt's time. No path.
+            if (!cfg.parity) native('reportNote', { kind: 'unreadable', name: f.rel.split('/').pop(), bytes: f.size, reason: String((err && err.message) || err || 'unreadable').slice(0, 200), ms: Math.round(performance.now() - t1) }).catch(() => {});
+          }
         }
         done++; run.done = done;
         if (done % 8 === 0 || done === files.length) logic.setState({ realLoad: { done, total: files.length, t0 } });
