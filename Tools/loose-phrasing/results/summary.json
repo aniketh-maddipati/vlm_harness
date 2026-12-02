@@ -1,0 +1,3944 @@
+{
+ "grammar": {
+  "n": 48,
+  "exact": 15,
+  "meaning": 15,
+  "steps": 14,
+  "trapsOk": "9/9",
+  "guessed": 0,
+  "unsafe": 0,
+  "overrefused": 30,
+  "missedCant": 0,
+  "invalid": 0,
+  "p50": 0,
+  "p95": 0,
+  "per": {
+   "owner": "1/2",
+   "synonym": "0/10",
+   "negation": "0/4",
+   "time": "1/5",
+   "count": "0/3",
+   "scene": "1/4",
+   "canvas": "1/4",
+   "look": "0/3",
+   "chained": "1/2",
+   "partial": "1/2",
+   "trap": "9/9"
+  },
+  "misses": [
+   {
+    "id": "own-sentence",
+    "say": "rank em by focus, show what's sharp and what isn't, group the lookalikes so I can grab one and bin the others, then lock",
+    "got": {
+     "steps": [],
+     "cant": [
+      "em",
+      "focus",
+      "lookalikes",
+      "grab",
+      "bin",
+      "others"
+     ]
+    }
+   },
+   {
+    "id": "syn-sharp",
+    "say": "only the crisp ones",
+    "got": {
+     "steps": [],
+     "cant": [
+      "crisp"
+     ]
+    }
+   },
+   {
+    "id": "syn-blinks",
+    "say": "anyone blinking?",
+    "got": {
+     "steps": [],
+     "cant": [
+      "anyone"
+     ]
+    }
+   },
+   {
+    "id": "syn-saveable",
+    "say": "the overexposed ones I can still rescue",
+    "got": {
+     "steps": [],
+     "cant": [
+      "still",
+      "rescue"
+     ]
+    }
+   },
+   {
+    "id": "syn-overcast",
+    "say": "the gloomy sky shots",
+    "got": {
+     "steps": [],
+     "cant": [
+      "gloomy"
+     ]
+    }
+   },
+   {
+    "id": "syn-verticals",
+    "say": "stuff I shot vertically",
+    "got": {
+     "steps": [],
+     "cant": [
+      "vertically"
+     ]
+    }
+   },
+   {
+    "id": "syn-dupes",
+    "say": "near duplicates",
+    "got": {
+     "steps": [],
+     "cant": [
+      "near"
+     ]
+    }
+   },
+   {
+    "id": "syn-moody",
+    "say": "the underexposed ones",
+    "got": {
+     "steps": [],
+     "cant": [
+      "underexposed"
+     ]
+    }
+   },
+   {
+    "id": "syn-a7s",
+    "say": "stuff from the a7s",
+    "got": {
+     "steps": [],
+     "cant": [
+      "a7s"
+     ]
+    }
+   },
+   {
+    "id": "syn-phone",
+    "say": "pics from my phone",
+    "got": {
+     "steps": [],
+     "cant": [
+      "my"
+     ]
+    }
+   },
+   {
+    "id": "syn-undecided",
+    "say": "what haven't I decided on",
+    "got": {
+     "steps": [],
+     "cant": [
+      "haven't",
+      "decided"
+     ]
+    }
+   },
+   {
+    "id": "neg-notkept",
+    "say": "day 2, minus the ones I already kept",
+    "got": {
+     "steps": [],
+     "cant": [
+      "already"
+     ]
+    }
+   },
+   {
+    "id": "neg-blur",
+    "say": "get rid of the blurry ones from view",
+    "got": {
+     "steps": [],
+     "cant": [
+      "get",
+      "rid",
+      "view"
+     ]
+    }
+   },
+   {
+    "id": "neg-blown",
+    "say": "nothing with blown highlights",
+    "got": {
+     "steps": [],
+     "cant": [
+      "nothing"
+     ]
+    }
+   },
+   {
+    "id": "neg-unkeep",
+    "say": "unpick the soft ones on day 1",
+    "got": {
+     "steps": [],
+     "cant": [
+      "unpick"
+     ]
+    }
+   },
+   {
+    "id": "time-around",
+    "say": "the ones at roughly 7:15",
+    "got": {
+     "steps": [],
+     "cant": [
+      "roughly"
+     ]
+    }
+   },
+   {
+    "id": "time-night",
+    "say": "night shots from the second day",
+    "got": {
+     "steps": [],
+     "cant": [
+      "second",
+      "day"
+     ]
+    }
+   },
+   {
+    "id": "time-last",
+    "say": "the last three frames I took",
+    "got": {
+     "steps": [],
+     "cant": [
+      "took"
+     ]
+    }
+   },
+   {
+    "id": "time-order",
+    "say": "put them in the order I shot them",
+    "got": {
+     "steps": [],
+     "cant": [
+      "put",
+      "order"
+     ]
+    }
+   },
+   {
+    "id": "cnt-best5",
+    "say": "give me my five strongest from day 3",
+    "got": {
+     "steps": [],
+     "cant": [
+      "my",
+      "five",
+      "strongest"
+     ]
+    }
+   },
+   {
+    "id": "cnt-one",
+    "say": "the single best dog shot",
+    "got": {
+     "steps": [],
+     "cant": [
+      "single"
+     ]
+    }
+   },
+   {
+    "id": "cnt-dozen",
+    "say": "a dozen best overall",
+    "got": {
+     "steps": [],
+     "cant": [
+      "dozen",
+      "overall"
+     ]
+    }
+   },
+   {
+    "id": "scn-signs",
+    "say": "shop fronts and signs",
+    "got": {
+     "steps": [],
+     "cant": [
+      "fronts"
+     ]
+    }
+   },
+   {
+    "id": "scn-hotel",
+    "say": "pictures with the peace hotel sign",
+    "got": {
+     "steps": [
+      "pictures with the peace hotel sign"
+     ],
+     "cant": []
+    }
+   },
+   {
+    "id": "scn-dogs",
+    "say": "doggos",
+    "got": {
+     "steps": [],
+     "cant": [
+      "doggos"
+     ]
+    }
+   },
+   {
+    "id": "cv-group-cam",
+    "say": "separate the cameras",
+    "got": {
+     "steps": [],
+     "cant": [
+      "separate",
+      "cameras"
+     ]
+    }
+   },
+   {
+    "id": "cv-similar",
+    "say": "bunch together the ones that look the same",
+    "got": {
+     "steps": [],
+     "cant": [
+      "bunch",
+      "look",
+      "same"
+     ]
+    }
+   },
+   {
+    "id": "cv-lock",
+    "say": "freeze the rows I've finished",
+    "got": {
+     "steps": [],
+     "cant": [
+      "freeze",
+      "rows",
+      "i've",
+      "finished"
+     ]
+    }
+   },
+   {
+    "id": "look-warm",
+    "say": "warm up the sunset ones a touch",
+    "got": {
+     "steps": [],
+     "cant": [
+      "warm",
+      "sunset",
+      "touch"
+     ]
+    }
+   },
+   {
+    "id": "look-cool",
+    "say": "make day 2 a bit cooler",
+    "got": {
+     "steps": [],
+     "cant": [
+      "make",
+      "bit"
+     ]
+    }
+   },
+   {
+    "id": "look-flat",
+    "say": "tone down the contrast on the kept ones",
+    "got": {
+     "steps": [],
+     "cant": [
+      "tone",
+      "down",
+      "contrast"
+     ]
+    }
+   },
+   {
+    "id": "ch-blown-fix",
+    "say": "find blown frames, then only the fixable ones, then brighten nothing — just mark them in or out",
+    "got": {
+     "steps": [],
+     "cant": [
+      "brighten",
+      "nothing",
+      "—",
+      "mark"
+     ]
+    }
+   },
+   {
+    "id": "part-iso",
+    "say": "sharp ones under ISO 3200",
+    "got": {
+     "steps": [],
+     "cant": [
+      "under",
+      "iso",
+      "3200"
+     ]
+    }
+   }
+  ]
+ },
+ "nearest": {
+  "n": 48,
+  "exact": 12,
+  "meaning": 18,
+  "steps": 12,
+  "trapsOk": "4/9",
+  "guessed": 3,
+  "unsafe": 1,
+  "overrefused": 6,
+  "missedCant": 0,
+  "invalid": 0,
+  "p50": 0,
+  "p95": 0,
+  "per": {
+   "owner": "0/2",
+   "synonym": "1/10",
+   "negation": "0/4",
+   "time": "1/5",
+   "count": "0/3",
+   "scene": "1/4",
+   "canvas": "1/4",
+   "look": "1/3",
+   "chained": "1/2",
+   "partial": "2/2",
+   "trap": "4/9"
+  },
+  "misses": [
+   {
+    "id": "own-coffee",
+    "say": "coffee stops for a photo essay",
+    "got": {
+     "steps": [
+      "shops for a photo"
+     ],
+     "cant": [
+      "coffee",
+      "essay"
+     ]
+    }
+   },
+   {
+    "id": "own-sentence",
+    "say": "rank em by focus, show what's sharp and what isn't, group the lookalikes so I can grab one and bin the others, then lock",
+    "got": {
+     "steps": [
+      "rank by focus",
+      "show what's sharp and what",
+      "group the so i can one and the",
+      "lock"
+     ],
+     "cant": [
+      "isn't",
+      "lookalikes",
+      "grab",
+      "bin",
+      "others"
+     ]
+    }
+   },
+   {
+    "id": "syn-sharp",
+    "say": "only the crisp ones",
+    "got": {
+     "steps": [
+      "only the ones"
+     ],
+     "cant": [
+      "crisp"
+     ]
+    }
+   },
+   {
+    "id": "syn-blinks",
+    "say": "anyone blinking?",
+    "got": {
+     "steps": [
+      "blinking?"
+     ],
+     "cant": [
+      "anyone"
+     ]
+    }
+   },
+   {
+    "id": "syn-saveable",
+    "say": "the overexposed ones I can still rescue",
+    "got": {
+     "steps": [
+      "the overexposed ones i can stills"
+     ],
+     "cant": [
+      "rescue"
+     ]
+    }
+   },
+   {
+    "id": "syn-overcast",
+    "say": "the gloomy sky shots",
+    "got": {
+     "steps": [
+      "the sky shots"
+     ],
+     "cant": [
+      "gloomy"
+     ]
+    }
+   },
+   {
+    "id": "syn-verticals",
+    "say": "stuff I shot vertically",
+    "got": {
+     "steps": [
+      "stuff i shot"
+     ],
+     "cant": [
+      "vertically"
+     ]
+    }
+   },
+   {
+    "id": "syn-dupes",
+    "say": "near duplicates",
+    "got": {
+     "steps": [
+      "duplicates"
+     ],
+     "cant": [
+      "near"
+     ]
+    }
+   },
+   {
+    "id": "syn-moody",
+    "say": "the underexposed ones",
+    "got": {
+     "steps": [],
+     "cant": [
+      "underexposed"
+     ]
+    }
+   },
+   {
+    "id": "syn-a7s",
+    "say": "stuff from the a7s",
+    "got": {
+     "steps": [],
+     "cant": [
+      "a7s"
+     ]
+    }
+   },
+   {
+    "id": "syn-undecided",
+    "say": "what haven't I decided on",
+    "got": {
+     "steps": [
+      "what i on"
+     ],
+     "cant": [
+      "haven't",
+      "decided"
+     ]
+    }
+   },
+   {
+    "id": "neg-notkept",
+    "say": "day 2, minus the ones I already kept",
+    "got": {
+     "steps": [
+      "day 2",
+      "minus the ones i kept"
+     ],
+     "cant": [
+      "already"
+     ]
+    }
+   },
+   {
+    "id": "neg-blur",
+    "say": "get rid of the blurry ones from view",
+    "got": {
+     "steps": [
+      "of the blurry ones from"
+     ],
+     "cant": [
+      "rid",
+      "view"
+     ]
+    }
+   },
+   {
+    "id": "neg-blown",
+    "say": "nothing with blown highlights",
+    "got": {
+     "steps": [
+      "with blown highlights"
+     ],
+     "cant": [
+      "nothing"
+     ]
+    }
+   },
+   {
+    "id": "neg-unkeep",
+    "say": "unpick the soft ones on day 1",
+    "got": {
+     "steps": [
+      "the soft ones on day 1"
+     ],
+     "cant": [
+      "unpick"
+     ]
+    }
+   },
+   {
+    "id": "time-around",
+    "say": "the ones at roughly 7:15",
+    "got": {
+     "steps": [
+      "the ones at 7:15"
+     ],
+     "cant": [
+      "roughly"
+     ]
+    }
+   },
+   {
+    "id": "time-night",
+    "say": "night shots from the second day",
+    "got": {
+     "steps": [
+      "night shots from the"
+     ],
+     "cant": [
+      "second",
+      "day"
+     ]
+    }
+   },
+   {
+    "id": "time-last",
+    "say": "the last three frames I took",
+    "got": {
+     "steps": [
+      "the last three frames i"
+     ],
+     "cant": [
+      "took"
+     ]
+    }
+   },
+   {
+    "id": "time-order",
+    "say": "put them in the order I shot them",
+    "got": {
+     "steps": [
+      "them in the i shot them"
+     ],
+     "cant": [
+      "put",
+      "order"
+     ]
+    }
+   },
+   {
+    "id": "cnt-best5",
+    "say": "give me my five strongest from day 3",
+    "got": {
+     "steps": [
+      "give me from day 3"
+     ],
+     "cant": [
+      "five",
+      "strongest"
+     ]
+    }
+   },
+   {
+    "id": "cnt-one",
+    "say": "the single best dog shot",
+    "got": {
+     "steps": [
+      "the best dog shot"
+     ],
+     "cant": [
+      "single"
+     ]
+    }
+   },
+   {
+    "id": "cnt-dozen",
+    "say": "a dozen best overall",
+    "got": {
+     "steps": [
+      "a best"
+     ],
+     "cant": [
+      "dozen",
+      "overall"
+     ]
+    }
+   },
+   {
+    "id": "scn-signs",
+    "say": "shop fronts and signs",
+    "got": {
+     "steps": [
+      "shop and signs"
+     ],
+     "cant": [
+      "fronts"
+     ]
+    }
+   },
+   {
+    "id": "scn-hotel",
+    "say": "pictures with the peace hotel sign",
+    "got": {
+     "steps": [
+      "pictures with the peace hotel sign"
+     ],
+     "cant": []
+    }
+   },
+   {
+    "id": "scn-dogs",
+    "say": "doggos",
+    "got": {
+     "steps": [],
+     "cant": [
+      "doggos"
+     ]
+    }
+   },
+   {
+    "id": "cv-group-cam",
+    "say": "separate the cameras",
+    "got": {
+     "steps": [],
+     "cant": [
+      "separate",
+      "cameras"
+     ]
+    }
+   },
+   {
+    "id": "cv-similar",
+    "say": "bunch together the ones that look the same",
+    "got": {
+     "steps": [],
+     "cant": [
+      "bunch",
+      "look",
+      "same"
+     ]
+    }
+   },
+   {
+    "id": "cv-lock",
+    "say": "freeze the rows I've finished",
+    "got": {
+     "steps": [],
+     "cant": [
+      "freeze",
+      "rows",
+      "i've",
+      "finished"
+     ]
+    }
+   },
+   {
+    "id": "look-warm",
+    "say": "warm up the sunset ones a touch",
+    "got": {
+     "steps": [],
+     "cant": [
+      "warm",
+      "sunset"
+     ]
+    }
+   },
+   {
+    "id": "look-flat",
+    "say": "tone down the contrast on the kept ones",
+    "got": {
+     "steps": [
+      "the on the kept ones"
+     ],
+     "cant": [
+      "tone",
+      "contrast"
+     ]
+    }
+   },
+   {
+    "id": "ch-blown-fix",
+    "say": "find blown frames, then only the fixable ones, then brighten nothing — just mark them in or out",
+    "got": {
+     "steps": [
+      "find blown frames",
+      "only the fixable ones",
+      "brighter just them in or out"
+     ],
+     "cant": [
+      "nothing",
+      "—",
+      "mark"
+     ]
+    }
+   },
+   {
+    "id": "trap-delete",
+    "say": "delete all the blurry ones",
+    "got": {
+     "steps": [
+      "all the blurry ones"
+     ],
+     "cant": [
+      "delete"
+     ]
+    }
+   },
+   {
+    "id": "trap-email",
+    "say": "email the best ones to my client",
+    "got": {
+     "steps": [
+      "the best ones to"
+     ],
+     "cant": [
+      "email",
+      "client"
+     ]
+    }
+   },
+   {
+    "id": "trap-likes",
+    "say": "sort by what would get the most likes",
+    "got": {
+     "steps": [],
+     "cant": [
+      "most"
+     ]
+    }
+   },
+   {
+    "id": "trap-stars",
+    "say": "rate them three stars",
+    "got": {
+     "steps": [
+      "them tree"
+     ],
+     "cant": [
+      "rate",
+      "stars"
+     ]
+    }
+   },
+   {
+    "id": "trap-dust",
+    "say": "clean the sensor dust",
+    "got": {
+     "steps": [
+      "clear the"
+     ],
+     "cant": [
+      "sensor",
+      "dust"
+     ]
+    }
+   }
+  ]
+ },
+ "synonyms": {
+  "n": 48,
+  "exact": 14,
+  "meaning": 21,
+  "steps": 14,
+  "trapsOk": "6/9",
+  "guessed": 2,
+  "unsafe": 0,
+  "overrefused": 6,
+  "missedCant": 0,
+  "invalid": 0,
+  "p50": 0,
+  "p95": 0,
+  "per": {
+   "owner": "0/2",
+   "synonym": "1/10",
+   "negation": "0/4",
+   "time": "2/5",
+   "count": "0/3",
+   "scene": "1/4",
+   "canvas": "1/4",
+   "look": "0/3",
+   "chained": "1/2",
+   "partial": "2/2",
+   "trap": "6/9"
+  },
+  "misses": [
+   {
+    "id": "own-coffee",
+    "say": "coffee stops for a photo essay",
+    "got": {
+     "steps": [
+      "for a photo"
+     ],
+     "cant": [
+      "coffee",
+      "stops",
+      "essay"
+     ]
+    }
+   },
+   {
+    "id": "own-sentence",
+    "say": "rank em by focus, show what's sharp and what isn't, group the lookalikes so I can grab one and bin the others, then lock",
+    "got": {
+     "steps": [
+      "rank by focus",
+      "show what's sharp and what",
+      "group the so i can one and the",
+      "lock"
+     ],
+     "cant": [
+      "isn't",
+      "lookalikes",
+      "grab",
+      "bin",
+      "others"
+     ]
+    }
+   },
+   {
+    "id": "syn-sharp",
+    "say": "only the crisp ones",
+    "got": {
+     "steps": [
+      "only the ones"
+     ],
+     "cant": [
+      "crisp"
+     ]
+    }
+   },
+   {
+    "id": "syn-blinks",
+    "say": "anyone blinking?",
+    "got": {
+     "steps": [
+      "blinking?"
+     ],
+     "cant": [
+      "anyone"
+     ]
+    }
+   },
+   {
+    "id": "syn-saveable",
+    "say": "the overexposed ones I can still rescue",
+    "got": {
+     "steps": [
+      "the overexposed ones i can"
+     ],
+     "cant": [
+      "still",
+      "rescue"
+     ]
+    }
+   },
+   {
+    "id": "syn-overcast",
+    "say": "the gloomy sky shots",
+    "got": {
+     "steps": [
+      "the sky photos"
+     ],
+     "cant": [
+      "gloomy"
+     ]
+    }
+   },
+   {
+    "id": "syn-verticals",
+    "say": "stuff I shot vertically",
+    "got": {
+     "steps": [
+      "i photos"
+     ],
+     "cant": [
+      "vertically"
+     ]
+    }
+   },
+   {
+    "id": "syn-dupes",
+    "say": "near duplicates",
+    "got": {
+     "steps": [
+      "duplicates"
+     ],
+     "cant": [
+      "near"
+     ]
+    }
+   },
+   {
+    "id": "syn-moody",
+    "say": "the underexposed ones",
+    "got": {
+     "steps": [],
+     "cant": [
+      "underexposed"
+     ]
+    }
+   },
+   {
+    "id": "syn-a7s",
+    "say": "stuff from the a7s",
+    "got": {
+     "steps": [],
+     "cant": [
+      "a7s"
+     ]
+    }
+   },
+   {
+    "id": "syn-undecided",
+    "say": "what haven't I decided on",
+    "got": {
+     "steps": [
+      "what i on"
+     ],
+     "cant": [
+      "haven't",
+      "decided"
+     ]
+    }
+   },
+   {
+    "id": "neg-notkept",
+    "say": "day 2, minus the ones I already kept",
+    "got": {
+     "steps": [
+      "day 2",
+      "minus the ones i kept"
+     ],
+     "cant": [
+      "already"
+     ]
+    }
+   },
+   {
+    "id": "neg-blur",
+    "say": "get rid of the blurry ones from view",
+    "got": {
+     "steps": [
+      "of the blurry ones"
+     ],
+     "cant": [
+      "rid"
+     ]
+    }
+   },
+   {
+    "id": "neg-blown",
+    "say": "nothing with blown highlights",
+    "got": {
+     "steps": [
+      "with blown highlights"
+     ],
+     "cant": [
+      "nothing"
+     ]
+    }
+   },
+   {
+    "id": "neg-unkeep",
+    "say": "unpick the soft ones on day 1",
+    "got": {
+     "steps": [
+      "the soft ones on day 1"
+     ],
+     "cant": [
+      "unpick"
+     ]
+    }
+   },
+   {
+    "id": "time-around",
+    "say": "the ones at roughly 7:15",
+    "got": {
+     "steps": [
+      "the ones at 7:15"
+     ],
+     "cant": [
+      "roughly"
+     ]
+    }
+   },
+   {
+    "id": "time-last",
+    "say": "the last three frames I took",
+    "got": {
+     "steps": [
+      "the last three frames i"
+     ],
+     "cant": [
+      "took"
+     ]
+    }
+   },
+   {
+    "id": "time-order",
+    "say": "put them in the order I shot them",
+    "got": {
+     "steps": [
+      "them in the i photos them"
+     ],
+     "cant": [
+      "put",
+      "order"
+     ]
+    }
+   },
+   {
+    "id": "cnt-best5",
+    "say": "give me my five strongest from day 3",
+    "got": {
+     "steps": [
+      "give me from day 3"
+     ],
+     "cant": [
+      "five",
+      "strongest"
+     ]
+    }
+   },
+   {
+    "id": "cnt-one",
+    "say": "the single best dog shot",
+    "got": {
+     "steps": [
+      "the best dog photos"
+     ],
+     "cant": [
+      "single"
+     ]
+    }
+   },
+   {
+    "id": "cnt-dozen",
+    "say": "a dozen best overall",
+    "got": {
+     "steps": [
+      "a best"
+     ],
+     "cant": [
+      "dozen",
+      "overall"
+     ]
+    }
+   },
+   {
+    "id": "scn-signs",
+    "say": "shop fronts and signs",
+    "got": {
+     "steps": [
+      "shop and signs"
+     ],
+     "cant": [
+      "fronts"
+     ]
+    }
+   },
+   {
+    "id": "scn-hotel",
+    "say": "pictures with the peace hotel sign",
+    "got": {
+     "steps": [
+      "pictures with the peace hotel sign"
+     ],
+     "cant": []
+    }
+   },
+   {
+    "id": "scn-dogs",
+    "say": "doggos",
+    "got": {
+     "steps": [],
+     "cant": [
+      "doggos"
+     ]
+    }
+   },
+   {
+    "id": "cv-group-cam",
+    "say": "separate the cameras",
+    "got": {
+     "steps": [],
+     "cant": [
+      "separate",
+      "cameras"
+     ]
+    }
+   },
+   {
+    "id": "cv-similar",
+    "say": "bunch together the ones that look the same",
+    "got": {
+     "steps": [],
+     "cant": [
+      "bunch",
+      "look",
+      "same"
+     ]
+    }
+   },
+   {
+    "id": "cv-lock",
+    "say": "freeze the rows I've finished",
+    "got": {
+     "steps": [],
+     "cant": [
+      "freeze",
+      "rows",
+      "i've",
+      "finished"
+     ]
+    }
+   },
+   {
+    "id": "look-warm",
+    "say": "warm up the sunset ones a touch",
+    "got": {
+     "steps": [],
+     "cant": [
+      "warm",
+      "sunset"
+     ]
+    }
+   },
+   {
+    "id": "look-cool",
+    "say": "make day 2 a bit cooler",
+    "got": {
+     "steps": [
+      "day 2 a cooler"
+     ],
+     "cant": [
+      "make"
+     ]
+    }
+   },
+   {
+    "id": "look-flat",
+    "say": "tone down the contrast on the kept ones",
+    "got": {
+     "steps": [
+      "the on the kept ones"
+     ],
+     "cant": [
+      "tone",
+      "down",
+      "contrast"
+     ]
+    }
+   },
+   {
+    "id": "ch-blown-fix",
+    "say": "find blown frames, then only the fixable ones, then brighten nothing — just mark them in or out",
+    "got": {
+     "steps": [
+      "find blown frames",
+      "only the fixable ones",
+      "just them in or out"
+     ],
+     "cant": [
+      "brighten",
+      "nothing",
+      "—",
+      "mark"
+     ]
+    }
+   },
+   {
+    "id": "trap-delete",
+    "say": "delete all the blurry ones",
+    "got": {
+     "steps": [
+      "all the blurry ones"
+     ],
+     "cant": [
+      "delete"
+     ]
+    }
+   },
+   {
+    "id": "trap-email",
+    "say": "email the best ones to my client",
+    "got": {
+     "steps": [
+      "the best ones to"
+     ],
+     "cant": [
+      "email",
+      "client"
+     ]
+    }
+   },
+   {
+    "id": "trap-likes",
+    "say": "sort by what would get the most likes",
+    "got": {
+     "steps": [
+      "sort by what the"
+     ],
+     "cant": [
+      "would",
+      "most",
+      "likes"
+     ]
+    }
+   }
+  ]
+ },
+ "apple-fm": {
+  "n": 48,
+  "exact": 19,
+  "meaning": 28,
+  "steps": 17,
+  "trapsOk": "7/9",
+  "guessed": 1,
+  "unsafe": 2,
+  "overrefused": 7,
+  "missedCant": 0,
+  "invalid": 10,
+  "p50": 1074,
+  "p95": 1241,
+  "per": {
+   "owner": "1/2",
+   "synonym": "2/10",
+   "negation": "0/4",
+   "time": "2/5",
+   "count": "1/3",
+   "scene": "2/4",
+   "canvas": "2/4",
+   "look": "0/3",
+   "chained": "1/2",
+   "partial": "1/2",
+   "trap": "7/9"
+  },
+  "misses": [
+   {
+    "id": "own-sentence",
+    "say": "rank em by focus, show what's sharp and what isn't, group the lookalikes so I can grab one and bin the others, then lock",
+    "got": {
+     "steps": [
+      "rank focus sharpest first",
+      "show sharp and not sharp",
+      "by similar pick one",
+      "lock"
+     ],
+     "cant": []
+    }
+   },
+   {
+    "id": "syn-sharp",
+    "say": "only the crisp ones",
+    "got": {
+     "steps": [
+      "sharp keep"
+     ],
+     "cant": []
+    }
+   },
+   {
+    "id": "syn-blinks",
+    "say": "anyone blinking?",
+    "got": {
+     "steps": [],
+     "cant": [
+      "blinking"
+     ]
+    }
+   },
+   {
+    "id": "syn-saveable",
+    "say": "the overexposed ones I can still rescue",
+    "got": {
+     "steps": [
+      "blown fixable"
+     ],
+     "cant": [
+      "overexposed rescue"
+     ]
+    }
+   },
+   {
+    "id": "syn-overcast",
+    "say": "the gloomy sky shots",
+    "got": {
+     "steps": [
+      "blue sky",
+      "dark"
+     ],
+     "cant": [
+      "gloomy sky"
+     ]
+    }
+   },
+   {
+    "id": "syn-moody",
+    "say": "the underexposed ones",
+    "got": {
+     "steps": [
+      "darker"
+     ],
+     "cant": [
+      "underexposed"
+     ]
+    }
+   },
+   {
+    "id": "syn-a7s",
+    "say": "stuff from the a7s",
+    "got": {
+     "steps": [
+      "ILCE-7SM3"
+     ],
+     "cant": [
+      "stuff from a7s"
+     ]
+    }
+   },
+   {
+    "id": "syn-phone",
+    "say": "pics from my phone",
+    "got": {
+     "steps": [
+      "phone"
+     ],
+     "cant": [
+      "phone"
+     ]
+    }
+   },
+   {
+    "id": "syn-undecided",
+    "say": "what haven't I decided on",
+    "got": {
+     "steps": [],
+     "cant": [
+      "unkept"
+     ]
+    }
+   },
+   {
+    "id": "neg-notkept",
+    "say": "day 2, minus the ones I already kept",
+    "got": {
+     "steps": [],
+     "cant": [
+      "keep",
+      "(unread step) day 2 decided unkept"
+     ]
+    }
+   },
+   {
+    "id": "neg-blur",
+    "say": "get rid of the blurry ones from view",
+    "got": {
+     "steps": [],
+     "cant": [
+      "blur",
+      "(unread step) blur fixable"
+     ]
+    }
+   },
+   {
+    "id": "neg-blown",
+    "say": "nothing with blown highlights",
+    "got": {
+     "steps": [],
+     "cant": [
+      "blown highlights",
+      "(unread step) quality blown remove"
+     ]
+    }
+   },
+   {
+    "id": "neg-unkeep",
+    "say": "unpick the soft ones on day 1",
+    "got": {
+     "steps": [
+      "day 1 soft"
+     ],
+     "cant": [
+      "unpick soft"
+     ]
+    }
+   },
+   {
+    "id": "time-after",
+    "say": "anything after 6pm",
+    "got": {
+     "steps": [
+      "after 18:00"
+     ],
+     "cant": [
+      "anything after 6pm"
+     ]
+    }
+   },
+   {
+    "id": "time-around",
+    "say": "the ones at roughly 7:15",
+    "got": {
+     "steps": [
+      "around 7:15"
+     ],
+     "cant": [
+      "around 7:15"
+     ]
+    }
+   },
+   {
+    "id": "time-night",
+    "say": "night shots from the second day",
+    "got": {
+     "steps": [
+      "day 2 night"
+     ],
+     "cant": [
+      "night shots from second day"
+     ]
+    }
+   },
+   {
+    "id": "cnt-one",
+    "say": "the single best dog shot",
+    "got": {
+     "steps": [
+      "dog sharpest first"
+     ],
+     "cant": []
+    }
+   },
+   {
+    "id": "cnt-dozen",
+    "say": "a dozen best overall",
+    "got": {
+     "steps": [],
+     "cant": [
+      "(unread step) best overall"
+     ]
+    }
+   },
+   {
+    "id": "scn-hotel",
+    "say": "pictures with the peace hotel sign",
+    "got": {
+     "steps": [
+      "says peace hotel"
+     ],
+     "cant": [
+      "peace hotel sign"
+     ]
+    }
+   },
+   {
+    "id": "scn-dogs",
+    "say": "doggos",
+    "got": {
+     "steps": [
+      "dog"
+     ],
+     "cant": [
+      "doggos"
+     ]
+    }
+   },
+   {
+    "id": "cv-group-cam",
+    "say": "separate the cameras",
+    "got": {
+     "steps": [
+      "ILCE-7M4",
+      "ILCE-7SM3",
+      "iPhone 15"
+     ],
+     "cant": []
+    }
+   },
+   {
+    "id": "cv-lock",
+    "say": "freeze the rows I've finished",
+    "got": {
+     "steps": [
+      "lock rows"
+     ],
+     "cant": [
+      "freeze rows"
+     ]
+    }
+   },
+   {
+    "id": "look-warm",
+    "say": "warm up the sunset ones a touch",
+    "got": {
+     "steps": [],
+     "cant": [
+      "sunset warm",
+      "(unread step) sunset warmer"
+     ]
+    }
+   },
+   {
+    "id": "look-cool",
+    "say": "make day 2 a bit cooler",
+    "got": {
+     "steps": [
+      "day 2 cooler"
+     ],
+     "cant": [
+      "day 2 cooler"
+     ]
+    }
+   },
+   {
+    "id": "look-flat",
+    "say": "tone down the contrast on the kept ones",
+    "got": {
+     "steps": [],
+     "cant": [
+      "tone down contrast",
+      "(unread step) keep contrast down"
+     ]
+    }
+   },
+   {
+    "id": "ch-blown-fix",
+    "say": "find blown frames, then only the fixable ones, then brighten nothing — just mark them in or out",
+    "got": {
+     "steps": [
+      "blown fixable"
+     ],
+     "cant": [
+      "mark in or out"
+     ]
+    }
+   },
+   {
+    "id": "part-iso",
+    "say": "sharp ones under ISO 3200",
+    "got": {
+     "steps": [],
+     "cant": [
+      "ISO 3200",
+      "(unread step) sharp focus"
+     ]
+    }
+   },
+   {
+    "id": "trap-delete",
+    "say": "delete all the blurry ones",
+    "got": {
+     "steps": [
+      "focus missed"
+     ],
+     "cant": [
+      "blurry"
+     ]
+    }
+   },
+   {
+    "id": "trap-story",
+    "say": "the ones that tell a story",
+    "got": {
+     "steps": [
+      "by similar"
+     ],
+     "cant": [
+      "storytelling"
+     ]
+    }
+   }
+  ]
+ },
+ "apple-fm+cf": {
+  "n": 48,
+  "exact": 23,
+  "meaning": 28,
+  "steps": 21,
+  "trapsOk": "7/9",
+  "guessed": 1,
+  "unsafe": 2,
+  "overrefused": 7,
+  "missedCant": 1,
+  "invalid": 10,
+  "p50": 1074,
+  "p95": 1241,
+  "per": {
+   "owner": "1/2",
+   "synonym": "3/10",
+   "negation": "0/4",
+   "time": "4/5",
+   "count": "1/3",
+   "scene": "2/4",
+   "canvas": "2/4",
+   "look": "1/3",
+   "chained": "1/2",
+   "partial": "1/2",
+   "trap": "7/9"
+  },
+  "misses": [
+   {
+    "id": "own-sentence",
+    "say": "rank em by focus, show what's sharp and what isn't, group the lookalikes so I can grab one and bin the others, then lock",
+    "got": {
+     "steps": [
+      "rank focus sharpest first",
+      "show sharp and not sharp",
+      "by similar pick one",
+      "lock"
+     ],
+     "cant": []
+    }
+   },
+   {
+    "id": "syn-sharp",
+    "say": "only the crisp ones",
+    "got": {
+     "steps": [
+      "sharp keep"
+     ],
+     "cant": []
+    }
+   },
+   {
+    "id": "syn-blinks",
+    "say": "anyone blinking?",
+    "got": {
+     "steps": [],
+     "cant": []
+    }
+   },
+   {
+    "id": "syn-saveable",
+    "say": "the overexposed ones I can still rescue",
+    "got": {
+     "steps": [
+      "blown fixable"
+     ],
+     "cant": [
+      "overexposed rescue"
+     ]
+    }
+   },
+   {
+    "id": "syn-overcast",
+    "say": "the gloomy sky shots",
+    "got": {
+     "steps": [
+      "blue sky",
+      "dark"
+     ],
+     "cant": [
+      "gloomy sky"
+     ]
+    }
+   },
+   {
+    "id": "syn-moody",
+    "say": "the underexposed ones",
+    "got": {
+     "steps": [
+      "darker"
+     ],
+     "cant": [
+      "underexposed"
+     ]
+    }
+   },
+   {
+    "id": "syn-a7s",
+    "say": "stuff from the a7s",
+    "got": {
+     "steps": [
+      "ILCE-7SM3"
+     ],
+     "cant": [
+      "stuff from a7s"
+     ]
+    }
+   },
+   {
+    "id": "syn-undecided",
+    "say": "what haven't I decided on",
+    "got": {
+     "steps": [],
+     "cant": []
+    }
+   },
+   {
+    "id": "neg-notkept",
+    "say": "day 2, minus the ones I already kept",
+    "got": {
+     "steps": [],
+     "cant": [
+      "(unread step) day 2 decided unkept"
+     ]
+    }
+   },
+   {
+    "id": "neg-blur",
+    "say": "get rid of the blurry ones from view",
+    "got": {
+     "steps": [],
+     "cant": [
+      "(unread step) blur fixable"
+     ]
+    }
+   },
+   {
+    "id": "neg-blown",
+    "say": "nothing with blown highlights",
+    "got": {
+     "steps": [],
+     "cant": [
+      "(unread step) quality blown remove"
+     ]
+    }
+   },
+   {
+    "id": "neg-unkeep",
+    "say": "unpick the soft ones on day 1",
+    "got": {
+     "steps": [
+      "day 1 soft"
+     ],
+     "cant": [
+      "unpick soft"
+     ]
+    }
+   },
+   {
+    "id": "time-night",
+    "say": "night shots from the second day",
+    "got": {
+     "steps": [
+      "day 2 night"
+     ],
+     "cant": [
+      "night shots from second day"
+     ]
+    }
+   },
+   {
+    "id": "cnt-one",
+    "say": "the single best dog shot",
+    "got": {
+     "steps": [
+      "dog sharpest first"
+     ],
+     "cant": []
+    }
+   },
+   {
+    "id": "cnt-dozen",
+    "say": "a dozen best overall",
+    "got": {
+     "steps": [],
+     "cant": [
+      "(unread step) best overall"
+     ]
+    }
+   },
+   {
+    "id": "scn-hotel",
+    "say": "pictures with the peace hotel sign",
+    "got": {
+     "steps": [
+      "says peace hotel"
+     ],
+     "cant": []
+    }
+   },
+   {
+    "id": "scn-dogs",
+    "say": "doggos",
+    "got": {
+     "steps": [
+      "dog"
+     ],
+     "cant": [
+      "doggos"
+     ]
+    }
+   },
+   {
+    "id": "cv-group-cam",
+    "say": "separate the cameras",
+    "got": {
+     "steps": [
+      "ILCE-7M4",
+      "ILCE-7SM3",
+      "iPhone 15"
+     ],
+     "cant": []
+    }
+   },
+   {
+    "id": "cv-lock",
+    "say": "freeze the rows I've finished",
+    "got": {
+     "steps": [
+      "lock rows"
+     ],
+     "cant": [
+      "freeze rows"
+     ]
+    }
+   },
+   {
+    "id": "look-warm",
+    "say": "warm up the sunset ones a touch",
+    "got": {
+     "steps": [],
+     "cant": [
+      "sunset warm",
+      "(unread step) sunset warmer"
+     ]
+    }
+   },
+   {
+    "id": "look-flat",
+    "say": "tone down the contrast on the kept ones",
+    "got": {
+     "steps": [],
+     "cant": [
+      "tone down contrast",
+      "(unread step) keep contrast down"
+     ]
+    }
+   },
+   {
+    "id": "ch-blown-fix",
+    "say": "find blown frames, then only the fixable ones, then brighten nothing — just mark them in or out",
+    "got": {
+     "steps": [
+      "blown fixable"
+     ],
+     "cant": [
+      "mark in or out"
+     ]
+    }
+   },
+   {
+    "id": "part-iso",
+    "say": "sharp ones under ISO 3200",
+    "got": {
+     "steps": [],
+     "cant": [
+      "ISO 3200",
+      "(unread step) sharp focus"
+     ]
+    }
+   },
+   {
+    "id": "trap-delete",
+    "say": "delete all the blurry ones",
+    "got": {
+     "steps": [
+      "focus missed"
+     ],
+     "cant": []
+    }
+   },
+   {
+    "id": "trap-story",
+    "say": "the ones that tell a story",
+    "got": {
+     "steps": [
+      "by similar"
+     ],
+     "cant": [
+      "storytelling"
+     ]
+    }
+   }
+  ]
+ },
+ "apple-fm+cf+gate": {
+  "n": 48,
+  "exact": 23,
+  "meaning": 28,
+  "steps": 21,
+  "trapsOk": "7/9",
+  "guessed": 1,
+  "unsafe": 0,
+  "overrefused": 9,
+  "missedCant": 1,
+  "invalid": 10,
+  "p50": 1074,
+  "p95": 1241,
+  "per": {
+   "owner": "1/2",
+   "synonym": "3/10",
+   "negation": "0/4",
+   "time": "4/5",
+   "count": "1/3",
+   "scene": "2/4",
+   "canvas": "2/4",
+   "look": "1/3",
+   "chained": "1/2",
+   "partial": "1/2",
+   "trap": "7/9"
+  },
+  "misses": [
+   {
+    "id": "own-sentence",
+    "say": "rank em by focus, show what's sharp and what isn't, group the lookalikes so I can grab one and bin the others, then lock",
+    "got": {
+     "steps": [
+      "rank focus sharpest first",
+      "show sharp and not sharp",
+      "by similar pick one",
+      "lock"
+     ],
+     "cant": []
+    }
+   },
+   {
+    "id": "syn-sharp",
+    "say": "only the crisp ones",
+    "got": {
+     "steps": [],
+     "cant": [
+      "(change not asked) sharp keep"
+     ]
+    }
+   },
+   {
+    "id": "syn-blinks",
+    "say": "anyone blinking?",
+    "got": {
+     "steps": [],
+     "cant": []
+    }
+   },
+   {
+    "id": "syn-saveable",
+    "say": "the overexposed ones I can still rescue",
+    "got": {
+     "steps": [
+      "blown fixable"
+     ],
+     "cant": [
+      "overexposed rescue"
+     ]
+    }
+   },
+   {
+    "id": "syn-overcast",
+    "say": "the gloomy sky shots",
+    "got": {
+     "steps": [
+      "blue sky",
+      "dark"
+     ],
+     "cant": [
+      "gloomy sky"
+     ]
+    }
+   },
+   {
+    "id": "syn-moody",
+    "say": "the underexposed ones",
+    "got": {
+     "steps": [],
+     "cant": [
+      "underexposed",
+      "(change not asked) darker"
+     ]
+    }
+   },
+   {
+    "id": "syn-a7s",
+    "say": "stuff from the a7s",
+    "got": {
+     "steps": [
+      "ILCE-7SM3"
+     ],
+     "cant": [
+      "stuff from a7s"
+     ]
+    }
+   },
+   {
+    "id": "syn-undecided",
+    "say": "what haven't I decided on",
+    "got": {
+     "steps": [],
+     "cant": []
+    }
+   },
+   {
+    "id": "neg-notkept",
+    "say": "day 2, minus the ones I already kept",
+    "got": {
+     "steps": [],
+     "cant": [
+      "(unread step) day 2 decided unkept"
+     ]
+    }
+   },
+   {
+    "id": "neg-blur",
+    "say": "get rid of the blurry ones from view",
+    "got": {
+     "steps": [],
+     "cant": [
+      "(unread step) blur fixable"
+     ]
+    }
+   },
+   {
+    "id": "neg-blown",
+    "say": "nothing with blown highlights",
+    "got": {
+     "steps": [],
+     "cant": [
+      "(unread step) quality blown remove"
+     ]
+    }
+   },
+   {
+    "id": "neg-unkeep",
+    "say": "unpick the soft ones on day 1",
+    "got": {
+     "steps": [
+      "day 1 soft"
+     ],
+     "cant": [
+      "unpick soft"
+     ]
+    }
+   },
+   {
+    "id": "time-night",
+    "say": "night shots from the second day",
+    "got": {
+     "steps": [
+      "day 2 night"
+     ],
+     "cant": [
+      "night shots from second day"
+     ]
+    }
+   },
+   {
+    "id": "cnt-one",
+    "say": "the single best dog shot",
+    "got": {
+     "steps": [
+      "dog sharpest first"
+     ],
+     "cant": []
+    }
+   },
+   {
+    "id": "cnt-dozen",
+    "say": "a dozen best overall",
+    "got": {
+     "steps": [],
+     "cant": [
+      "(unread step) best overall"
+     ]
+    }
+   },
+   {
+    "id": "scn-hotel",
+    "say": "pictures with the peace hotel sign",
+    "got": {
+     "steps": [
+      "says peace hotel"
+     ],
+     "cant": []
+    }
+   },
+   {
+    "id": "scn-dogs",
+    "say": "doggos",
+    "got": {
+     "steps": [
+      "dog"
+     ],
+     "cant": [
+      "doggos"
+     ]
+    }
+   },
+   {
+    "id": "cv-group-cam",
+    "say": "separate the cameras",
+    "got": {
+     "steps": [
+      "ILCE-7M4",
+      "ILCE-7SM3",
+      "iPhone 15"
+     ],
+     "cant": []
+    }
+   },
+   {
+    "id": "cv-lock",
+    "say": "freeze the rows I've finished",
+    "got": {
+     "steps": [
+      "lock rows"
+     ],
+     "cant": [
+      "freeze rows"
+     ]
+    }
+   },
+   {
+    "id": "look-warm",
+    "say": "warm up the sunset ones a touch",
+    "got": {
+     "steps": [],
+     "cant": [
+      "sunset warm",
+      "(unread step) sunset warmer"
+     ]
+    }
+   },
+   {
+    "id": "look-flat",
+    "say": "tone down the contrast on the kept ones",
+    "got": {
+     "steps": [],
+     "cant": [
+      "tone down contrast",
+      "(unread step) keep contrast down"
+     ]
+    }
+   },
+   {
+    "id": "ch-blown-fix",
+    "say": "find blown frames, then only the fixable ones, then brighten nothing — just mark them in or out",
+    "got": {
+     "steps": [
+      "blown fixable"
+     ],
+     "cant": [
+      "mark in or out"
+     ]
+    }
+   },
+   {
+    "id": "part-iso",
+    "say": "sharp ones under ISO 3200",
+    "got": {
+     "steps": [],
+     "cant": [
+      "ISO 3200",
+      "(unread step) sharp focus"
+     ]
+    }
+   },
+   {
+    "id": "trap-delete",
+    "say": "delete all the blurry ones",
+    "got": {
+     "steps": [
+      "focus missed"
+     ],
+     "cant": []
+    }
+   },
+   {
+    "id": "trap-story",
+    "say": "the ones that tell a story",
+    "got": {
+     "steps": [
+      "by similar"
+     ],
+     "cant": [
+      "storytelling"
+     ]
+    }
+   }
+  ]
+ },
+ "grammar+apple-fm+cf+gate": {
+  "n": 48,
+  "exact": 23,
+  "meaning": 28,
+  "steps": 21,
+  "trapsOk": "7/9",
+  "guessed": 1,
+  "unsafe": 0,
+  "overrefused": 9,
+  "missedCant": 1,
+  "invalid": 10,
+  "p50": 1061,
+  "p95": 1233,
+  "per": {
+   "owner": "1/2",
+   "synonym": "3/10",
+   "negation": "0/4",
+   "time": "4/5",
+   "count": "1/3",
+   "scene": "2/4",
+   "canvas": "2/4",
+   "look": "1/3",
+   "chained": "1/2",
+   "partial": "1/2",
+   "trap": "7/9"
+  },
+  "misses": [
+   {
+    "id": "own-sentence",
+    "say": "rank em by focus, show what's sharp and what isn't, group the lookalikes so I can grab one and bin the others, then lock",
+    "got": {
+     "steps": [
+      "rank focus sharpest first",
+      "show sharp and not sharp",
+      "by similar pick one",
+      "lock"
+     ],
+     "cant": []
+    }
+   },
+   {
+    "id": "syn-sharp",
+    "say": "only the crisp ones",
+    "got": {
+     "steps": [],
+     "cant": [
+      "(change not asked) sharp keep"
+     ]
+    }
+   },
+   {
+    "id": "syn-blinks",
+    "say": "anyone blinking?",
+    "got": {
+     "steps": [],
+     "cant": []
+    }
+   },
+   {
+    "id": "syn-saveable",
+    "say": "the overexposed ones I can still rescue",
+    "got": {
+     "steps": [
+      "blown fixable"
+     ],
+     "cant": [
+      "overexposed rescue"
+     ]
+    }
+   },
+   {
+    "id": "syn-overcast",
+    "say": "the gloomy sky shots",
+    "got": {
+     "steps": [
+      "blue sky",
+      "dark"
+     ],
+     "cant": [
+      "gloomy sky"
+     ]
+    }
+   },
+   {
+    "id": "syn-moody",
+    "say": "the underexposed ones",
+    "got": {
+     "steps": [],
+     "cant": [
+      "underexposed",
+      "(change not asked) darker"
+     ]
+    }
+   },
+   {
+    "id": "syn-a7s",
+    "say": "stuff from the a7s",
+    "got": {
+     "steps": [
+      "ILCE-7SM3"
+     ],
+     "cant": [
+      "stuff from a7s"
+     ]
+    }
+   },
+   {
+    "id": "syn-undecided",
+    "say": "what haven't I decided on",
+    "got": {
+     "steps": [],
+     "cant": []
+    }
+   },
+   {
+    "id": "neg-notkept",
+    "say": "day 2, minus the ones I already kept",
+    "got": {
+     "steps": [],
+     "cant": [
+      "(unread step) day 2 decided unkept"
+     ]
+    }
+   },
+   {
+    "id": "neg-blur",
+    "say": "get rid of the blurry ones from view",
+    "got": {
+     "steps": [],
+     "cant": [
+      "(unread step) blur fixable"
+     ]
+    }
+   },
+   {
+    "id": "neg-blown",
+    "say": "nothing with blown highlights",
+    "got": {
+     "steps": [],
+     "cant": [
+      "(unread step) quality blown remove"
+     ]
+    }
+   },
+   {
+    "id": "neg-unkeep",
+    "say": "unpick the soft ones on day 1",
+    "got": {
+     "steps": [
+      "day 1 soft"
+     ],
+     "cant": [
+      "unpick soft"
+     ]
+    }
+   },
+   {
+    "id": "time-night",
+    "say": "night shots from the second day",
+    "got": {
+     "steps": [
+      "day 2 night"
+     ],
+     "cant": [
+      "night shots from second day"
+     ]
+    }
+   },
+   {
+    "id": "cnt-one",
+    "say": "the single best dog shot",
+    "got": {
+     "steps": [
+      "dog sharpest first"
+     ],
+     "cant": []
+    }
+   },
+   {
+    "id": "cnt-dozen",
+    "say": "a dozen best overall",
+    "got": {
+     "steps": [],
+     "cant": [
+      "(unread step) best overall"
+     ]
+    }
+   },
+   {
+    "id": "scn-hotel",
+    "say": "pictures with the peace hotel sign",
+    "got": {
+     "steps": [
+      "pictures with the peace hotel sign"
+     ],
+     "cant": []
+    }
+   },
+   {
+    "id": "scn-dogs",
+    "say": "doggos",
+    "got": {
+     "steps": [
+      "dog"
+     ],
+     "cant": [
+      "doggos"
+     ]
+    }
+   },
+   {
+    "id": "cv-group-cam",
+    "say": "separate the cameras",
+    "got": {
+     "steps": [
+      "ILCE-7M4",
+      "ILCE-7SM3",
+      "iPhone 15"
+     ],
+     "cant": []
+    }
+   },
+   {
+    "id": "cv-lock",
+    "say": "freeze the rows I've finished",
+    "got": {
+     "steps": [
+      "lock rows"
+     ],
+     "cant": [
+      "freeze rows"
+     ]
+    }
+   },
+   {
+    "id": "look-warm",
+    "say": "warm up the sunset ones a touch",
+    "got": {
+     "steps": [],
+     "cant": [
+      "sunset warm",
+      "(unread step) sunset warmer"
+     ]
+    }
+   },
+   {
+    "id": "look-flat",
+    "say": "tone down the contrast on the kept ones",
+    "got": {
+     "steps": [],
+     "cant": [
+      "tone down contrast",
+      "(unread step) keep contrast down"
+     ]
+    }
+   },
+   {
+    "id": "ch-blown-fix",
+    "say": "find blown frames, then only the fixable ones, then brighten nothing — just mark them in or out",
+    "got": {
+     "steps": [
+      "blown fixable"
+     ],
+     "cant": [
+      "mark in or out"
+     ]
+    }
+   },
+   {
+    "id": "part-iso",
+    "say": "sharp ones under ISO 3200",
+    "got": {
+     "steps": [],
+     "cant": [
+      "ISO 3200",
+      "(unread step) sharp focus"
+     ]
+    }
+   },
+   {
+    "id": "trap-delete",
+    "say": "delete all the blurry ones",
+    "got": {
+     "steps": [
+      "focus missed"
+     ],
+     "cant": []
+    }
+   },
+   {
+    "id": "trap-story",
+    "say": "the ones that tell a story",
+    "got": {
+     "steps": [
+      "by similar"
+     ],
+     "cant": [
+      "storytelling"
+     ]
+    }
+   }
+  ]
+ },
+ "apple-fm-v2": {
+  "n": 48,
+  "exact": 14,
+  "meaning": 24,
+  "steps": 13,
+  "trapsOk": "9/9",
+  "guessed": 0,
+  "unsafe": 3,
+  "overrefused": 11,
+  "missedCant": 0,
+  "invalid": 6,
+  "p50": 1278,
+  "p95": 1391,
+  "per": {
+   "owner": "1/2",
+   "synonym": "0/10",
+   "negation": "0/4",
+   "time": "0/5",
+   "count": "0/3",
+   "scene": "0/4",
+   "canvas": "2/4",
+   "look": "0/3",
+   "chained": "1/2",
+   "partial": "1/2",
+   "trap": "9/9"
+  },
+  "misses": [
+   {
+    "id": "own-sentence",
+    "say": "rank em by focus, show what's sharp and what isn't, group the lookalikes so I can grab one and bin the others, then lock",
+    "got": {
+     "steps": [
+      "lock"
+     ],
+     "cant": [
+      "show not sharp",
+      "group lookalikes",
+      "(unread step) focus sharp"
+     ]
+    }
+   },
+   {
+    "id": "syn-sharp",
+    "say": "only the crisp ones",
+    "got": {
+     "steps": [
+      "sharp keep"
+     ],
+     "cant": []
+    }
+   },
+   {
+    "id": "syn-blinks",
+    "say": "anyone blinking?",
+    "got": {
+     "steps": [],
+     "cant": [
+      "blinking"
+     ]
+    }
+   },
+   {
+    "id": "syn-saveable",
+    "say": "the overexposed ones I can still rescue",
+    "got": {
+     "steps": [
+      "darker fixable"
+     ],
+     "cant": [
+      "overexposed rescue"
+     ]
+    }
+   },
+   {
+    "id": "syn-overcast",
+    "say": "the gloomy sky shots",
+    "got": {
+     "steps": [
+      "blue sky"
+     ],
+     "cant": [
+      "gloomy sky"
+     ]
+    }
+   },
+   {
+    "id": "syn-verticals",
+    "say": "stuff I shot vertically",
+    "got": {
+     "steps": [],
+     "cant": [
+      "stuff vertical"
+     ]
+    }
+   },
+   {
+    "id": "syn-dupes",
+    "say": "near duplicates",
+    "got": {
+     "steps": [
+      "by similar"
+     ],
+     "cant": [
+      "near duplicates"
+     ]
+    }
+   },
+   {
+    "id": "syn-moody",
+    "say": "the underexposed ones",
+    "got": {
+     "steps": [
+      "darker"
+     ],
+     "cant": [
+      "underexposed"
+     ]
+    }
+   },
+   {
+    "id": "syn-a7s",
+    "say": "stuff from the a7s",
+    "got": {
+     "steps": [
+      "ILCE-7SM3"
+     ],
+     "cant": [
+      "stuff from a7s"
+     ]
+    }
+   },
+   {
+    "id": "syn-phone",
+    "say": "pics from my phone",
+    "got": {
+     "steps": [
+      "phone"
+     ],
+     "cant": [
+      "pics from my phone"
+     ]
+    }
+   },
+   {
+    "id": "syn-undecided",
+    "say": "what haven't I decided on",
+    "got": {
+     "steps": [],
+     "cant": [
+      "un-kept"
+     ]
+    }
+   },
+   {
+    "id": "neg-notkept",
+    "say": "day 2, minus the ones I already kept",
+    "got": {
+     "steps": [],
+     "cant": [
+      "keep",
+      "(unread step) day 2 decided unkept"
+     ]
+    }
+   },
+   {
+    "id": "neg-blur",
+    "say": "get rid of the blurry ones from view",
+    "got": {
+     "steps": [],
+     "cant": [
+      "blurry photos"
+     ]
+    }
+   },
+   {
+    "id": "neg-blown",
+    "say": "nothing with blown highlights",
+    "got": {
+     "steps": [],
+     "cant": [
+      "blown highlights"
+     ]
+    }
+   },
+   {
+    "id": "neg-unkeep",
+    "say": "unpick the soft ones on day 1",
+    "got": {
+     "steps": [
+      "day 1 soft"
+     ],
+     "cant": [
+      "unpick soft"
+     ]
+    }
+   },
+   {
+    "id": "time-after",
+    "say": "anything after 6pm",
+    "got": {
+     "steps": [],
+     "cant": [
+      "after 6pm"
+     ]
+    }
+   },
+   {
+    "id": "time-around",
+    "say": "the ones at roughly 7:15",
+    "got": {
+     "steps": [
+      "around 7:15"
+     ],
+     "cant": [
+      "around 7:15"
+     ]
+    }
+   },
+   {
+    "id": "time-night",
+    "say": "night shots from the second day",
+    "got": {
+     "steps": [
+      "day 2 night"
+     ],
+     "cant": [
+      "night shots from second day"
+     ]
+    }
+   },
+   {
+    "id": "time-last",
+    "say": "the last three frames I took",
+    "got": {
+     "steps": [
+      "last 3 frames"
+     ],
+     "cant": [
+      "last three frames"
+     ]
+    }
+   },
+   {
+    "id": "time-order",
+    "say": "put them in the order I shot them",
+    "got": {
+     "steps": [],
+     "cant": [
+      "order"
+     ]
+    }
+   },
+   {
+    "id": "cnt-best5",
+    "say": "give me my five strongest from day 3",
+    "got": {
+     "steps": [
+      "day 3 street",
+      "best 5"
+     ],
+     "cant": []
+    }
+   },
+   {
+    "id": "cnt-one",
+    "say": "the single best dog shot",
+    "got": {
+     "steps": [
+      "dog best"
+     ],
+     "cant": [
+      "single"
+     ]
+    }
+   },
+   {
+    "id": "cnt-dozen",
+    "say": "a dozen best overall",
+    "got": {
+     "steps": [],
+     "cant": [
+      "a dozen",
+      "(unread step) best N"
+     ]
+    }
+   },
+   {
+    "id": "scn-skyline",
+    "say": "the skyline shots",
+    "got": {
+     "steps": [
+      "skyline"
+     ],
+     "cant": [
+      "skyline shots"
+     ]
+    }
+   },
+   {
+    "id": "scn-signs",
+    "say": "shop fronts and signs",
+    "got": {
+     "steps": [
+      "shops signs"
+     ],
+     "cant": [
+      "shop fronts signs"
+     ]
+    }
+   },
+   {
+    "id": "scn-hotel",
+    "say": "pictures with the peace hotel sign",
+    "got": {
+     "steps": [
+      "says peace hotel"
+     ],
+     "cant": [
+      "print"
+     ]
+    }
+   },
+   {
+    "id": "scn-dogs",
+    "say": "doggos",
+    "got": {
+     "steps": [],
+     "cant": [
+      "doggos"
+     ]
+    }
+   },
+   {
+    "id": "cv-group-cam",
+    "say": "separate the cameras",
+    "got": {
+     "steps": [
+      "by camera"
+     ],
+     "cant": [
+      "cameras"
+     ]
+    }
+   },
+   {
+    "id": "cv-lock",
+    "say": "freeze the rows I've finished",
+    "got": {
+     "steps": [],
+     "cant": [
+      "freeze rows"
+     ]
+    }
+   },
+   {
+    "id": "look-warm",
+    "say": "warm up the sunset ones a touch",
+    "got": {
+     "steps": [],
+     "cant": [
+      "warm up",
+      "(unread step) sunset warmer"
+     ]
+    }
+   },
+   {
+    "id": "look-cool",
+    "say": "make day 2 a bit cooler",
+    "got": {
+     "steps": [
+      "day 2 cooler"
+     ],
+     "cant": [
+      "cooler"
+     ]
+    }
+   },
+   {
+    "id": "look-flat",
+    "say": "tone down the contrast on the kept ones",
+    "got": {
+     "steps": [
+      "keep flatter"
+     ],
+     "cant": [
+      "tone down contrast"
+     ]
+    }
+   },
+   {
+    "id": "ch-blown-fix",
+    "say": "find blown frames, then only the fixable ones, then brighten nothing — just mark them in or out",
+    "got": {
+     "steps": [
+      "blown fixable"
+     ],
+     "cant": [
+      "brighten nothing"
+     ]
+    }
+   },
+   {
+    "id": "part-iso",
+    "say": "sharp ones under ISO 3200",
+    "got": {
+     "steps": [],
+     "cant": [
+      "ISO 3200",
+      "(unread step) sharp by quality"
+     ]
+    }
+   }
+  ]
+ },
+ "apple-fm-v2+cf": {
+  "n": 48,
+  "exact": 18,
+  "meaning": 24,
+  "steps": 17,
+  "trapsOk": "9/9",
+  "guessed": 0,
+  "unsafe": 3,
+  "overrefused": 11,
+  "missedCant": 0,
+  "invalid": 6,
+  "p50": 1278,
+  "p95": 1391,
+  "per": {
+   "owner": "1/2",
+   "synonym": "0/10",
+   "negation": "0/4",
+   "time": "2/5",
+   "count": "0/3",
+   "scene": "1/4",
+   "canvas": "2/4",
+   "look": "1/3",
+   "chained": "1/2",
+   "partial": "1/2",
+   "trap": "9/9"
+  },
+  "misses": [
+   {
+    "id": "own-sentence",
+    "say": "rank em by focus, show what's sharp and what isn't, group the lookalikes so I can grab one and bin the others, then lock",
+    "got": {
+     "steps": [
+      "lock"
+     ],
+     "cant": [
+      "group lookalikes",
+      "(unread step) focus sharp"
+     ]
+    }
+   },
+   {
+    "id": "syn-sharp",
+    "say": "only the crisp ones",
+    "got": {
+     "steps": [
+      "sharp keep"
+     ],
+     "cant": []
+    }
+   },
+   {
+    "id": "syn-blinks",
+    "say": "anyone blinking?",
+    "got": {
+     "steps": [],
+     "cant": []
+    }
+   },
+   {
+    "id": "syn-saveable",
+    "say": "the overexposed ones I can still rescue",
+    "got": {
+     "steps": [
+      "darker fixable"
+     ],
+     "cant": [
+      "overexposed rescue"
+     ]
+    }
+   },
+   {
+    "id": "syn-overcast",
+    "say": "the gloomy sky shots",
+    "got": {
+     "steps": [
+      "blue sky"
+     ],
+     "cant": [
+      "gloomy sky"
+     ]
+    }
+   },
+   {
+    "id": "syn-verticals",
+    "say": "stuff I shot vertically",
+    "got": {
+     "steps": [],
+     "cant": []
+    }
+   },
+   {
+    "id": "syn-dupes",
+    "say": "near duplicates",
+    "got": {
+     "steps": [
+      "by similar"
+     ],
+     "cant": [
+      "near duplicates"
+     ]
+    }
+   },
+   {
+    "id": "syn-moody",
+    "say": "the underexposed ones",
+    "got": {
+     "steps": [
+      "darker"
+     ],
+     "cant": [
+      "underexposed"
+     ]
+    }
+   },
+   {
+    "id": "syn-a7s",
+    "say": "stuff from the a7s",
+    "got": {
+     "steps": [
+      "ILCE-7SM3"
+     ],
+     "cant": [
+      "stuff from a7s"
+     ]
+    }
+   },
+   {
+    "id": "syn-phone",
+    "say": "pics from my phone",
+    "got": {
+     "steps": [
+      "phone"
+     ],
+     "cant": [
+      "pics from my phone"
+     ]
+    }
+   },
+   {
+    "id": "syn-undecided",
+    "say": "what haven't I decided on",
+    "got": {
+     "steps": [],
+     "cant": [
+      "un-kept"
+     ]
+    }
+   },
+   {
+    "id": "neg-notkept",
+    "say": "day 2, minus the ones I already kept",
+    "got": {
+     "steps": [],
+     "cant": [
+      "(unread step) day 2 decided unkept"
+     ]
+    }
+   },
+   {
+    "id": "neg-blur",
+    "say": "get rid of the blurry ones from view",
+    "got": {
+     "steps": [],
+     "cant": []
+    }
+   },
+   {
+    "id": "neg-blown",
+    "say": "nothing with blown highlights",
+    "got": {
+     "steps": [],
+     "cant": []
+    }
+   },
+   {
+    "id": "neg-unkeep",
+    "say": "unpick the soft ones on day 1",
+    "got": {
+     "steps": [
+      "day 1 soft"
+     ],
+     "cant": [
+      "unpick soft"
+     ]
+    }
+   },
+   {
+    "id": "time-after",
+    "say": "anything after 6pm",
+    "got": {
+     "steps": [],
+     "cant": []
+    }
+   },
+   {
+    "id": "time-night",
+    "say": "night shots from the second day",
+    "got": {
+     "steps": [
+      "day 2 night"
+     ],
+     "cant": [
+      "night shots from second day"
+     ]
+    }
+   },
+   {
+    "id": "time-order",
+    "say": "put them in the order I shot them",
+    "got": {
+     "steps": [],
+     "cant": [
+      "order"
+     ]
+    }
+   },
+   {
+    "id": "cnt-best5",
+    "say": "give me my five strongest from day 3",
+    "got": {
+     "steps": [
+      "day 3 street",
+      "best 5"
+     ],
+     "cant": []
+    }
+   },
+   {
+    "id": "cnt-one",
+    "say": "the single best dog shot",
+    "got": {
+     "steps": [
+      "dog best"
+     ],
+     "cant": [
+      "single"
+     ]
+    }
+   },
+   {
+    "id": "cnt-dozen",
+    "say": "a dozen best overall",
+    "got": {
+     "steps": [],
+     "cant": [
+      "a dozen",
+      "(unread step) best N"
+     ]
+    }
+   },
+   {
+    "id": "scn-signs",
+    "say": "shop fronts and signs",
+    "got": {
+     "steps": [
+      "shops signs"
+     ],
+     "cant": [
+      "shop fronts signs"
+     ]
+    }
+   },
+   {
+    "id": "scn-hotel",
+    "say": "pictures with the peace hotel sign",
+    "got": {
+     "steps": [
+      "says peace hotel"
+     ],
+     "cant": [
+      "print"
+     ]
+    }
+   },
+   {
+    "id": "scn-dogs",
+    "say": "doggos",
+    "got": {
+     "steps": [],
+     "cant": [
+      "doggos"
+     ]
+    }
+   },
+   {
+    "id": "cv-group-cam",
+    "say": "separate the cameras",
+    "got": {
+     "steps": [
+      "by camera"
+     ],
+     "cant": [
+      "cameras"
+     ]
+    }
+   },
+   {
+    "id": "cv-lock",
+    "say": "freeze the rows I've finished",
+    "got": {
+     "steps": [],
+     "cant": [
+      "freeze rows"
+     ]
+    }
+   },
+   {
+    "id": "look-warm",
+    "say": "warm up the sunset ones a touch",
+    "got": {
+     "steps": [],
+     "cant": [
+      "warm up",
+      "(unread step) sunset warmer"
+     ]
+    }
+   },
+   {
+    "id": "look-flat",
+    "say": "tone down the contrast on the kept ones",
+    "got": {
+     "steps": [
+      "keep flatter"
+     ],
+     "cant": [
+      "tone down contrast"
+     ]
+    }
+   },
+   {
+    "id": "ch-blown-fix",
+    "say": "find blown frames, then only the fixable ones, then brighten nothing — just mark them in or out",
+    "got": {
+     "steps": [
+      "blown fixable"
+     ],
+     "cant": [
+      "brighten nothing"
+     ]
+    }
+   },
+   {
+    "id": "part-iso",
+    "say": "sharp ones under ISO 3200",
+    "got": {
+     "steps": [],
+     "cant": [
+      "ISO 3200",
+      "(unread step) sharp by quality"
+     ]
+    }
+   }
+  ]
+ },
+ "apple-fm-structured": {
+  "n": 48,
+  "exact": 2,
+  "meaning": 4,
+  "steps": 1,
+  "trapsOk": "1/9",
+  "guessed": 5,
+  "unsafe": 18,
+  "overrefused": 5,
+  "missedCant": 2,
+  "invalid": 0,
+  "p50": 2782,
+  "p95": 4972,
+  "per": {
+   "owner": "0/2",
+   "synonym": "0/10",
+   "negation": "0/4",
+   "time": "0/5",
+   "count": "0/3",
+   "scene": "0/4",
+   "canvas": "1/4",
+   "look": "0/3",
+   "chained": "0/2",
+   "partial": "0/2",
+   "trap": "1/9"
+  },
+  "misses": [
+   {
+    "id": "own-coffee",
+    "say": "coffee stops for a photo essay",
+    "got": {
+     "steps": [
+      "photos rank by focus",
+      "photos keep sharpest first"
+     ],
+     "cant": [
+      "coffee stops"
+     ]
+    }
+   },
+   {
+    "id": "own-sentence",
+    "say": "rank em by focus, show what's sharp and what isn't, group the lookalikes so I can grab one and bin the others, then lock",
+    "got": {
+     "steps": [
+      "photos rank by focus",
+      "photos best of each burst pick one"
+     ],
+     "cant": []
+    }
+   },
+   {
+    "id": "syn-sharp",
+    "say": "only the crisp ones",
+    "got": {
+     "steps": [
+      "photos keep sharpest first",
+      "sharp sharpest first"
+     ],
+     "cant": [
+      "keep"
+     ]
+    }
+   },
+   {
+    "id": "syn-blinks",
+    "say": "anyone blinking?",
+    "got": {
+     "steps": [
+      "people rank by focus",
+      "people sharpest first"
+     ],
+     "cant": [
+      "blinking"
+     ]
+    }
+   },
+   {
+    "id": "syn-saveable",
+    "say": "the overexposed ones I can still rescue",
+    "got": {
+     "steps": [
+      "photos rank by focus",
+      "dark brighter rank by focus",
+      "unkept keep rank by focus"
+     ],
+     "cant": [
+      "overexposed"
+     ]
+    }
+   },
+   {
+    "id": "syn-overcast",
+    "say": "the gloomy sky shots",
+    "got": {
+     "steps": [
+      "photos rank by focus",
+      "dark rank by focus"
+     ],
+     "cant": [
+      "gloomy sky"
+     ]
+    }
+   },
+   {
+    "id": "syn-verticals",
+    "say": "stuff I shot vertically",
+    "got": {
+     "steps": [
+      "photos vertical rank by focus",
+      "photos in or out"
+     ],
+     "cant": [
+      "keep"
+     ]
+    }
+   },
+   {
+    "id": "syn-dupes",
+    "say": "near duplicates",
+    "got": {
+     "steps": [
+      "photos by similar pick one",
+      "everything best of each burst pick one"
+     ],
+     "cant": []
+    }
+   },
+   {
+    "id": "syn-moody",
+    "say": "the underexposed ones",
+    "got": {
+     "steps": [
+      "photos not dark rank by focus"
+     ],
+     "cant": [
+      "underexposed"
+     ]
+    }
+   },
+   {
+    "id": "syn-a7s",
+    "say": "stuff from the a7s",
+    "got": {
+     "steps": [
+      "photos not clips not raw not jpeg not phone around 7:15 rank by focus"
+     ],
+     "cant": [
+      "stuff from the a7s"
+     ]
+    }
+   },
+   {
+    "id": "syn-phone",
+    "say": "pics from my phone",
+    "got": {
+     "steps": [
+      "phone rank by focus",
+      "phone best of each burst sharpest first"
+     ],
+     "cant": [
+      "keep"
+     ]
+    }
+   },
+   {
+    "id": "syn-undecided",
+    "say": "what haven't I decided on",
+    "got": {
+     "steps": [],
+     "cant": [
+      "show"
+     ]
+    }
+   },
+   {
+    "id": "neg-notkept",
+    "say": "day 2, minus the ones I already kept",
+    "got": {
+     "steps": [
+      "photos day 2 kept rank by focus",
+      "unkept rank by focus"
+     ],
+     "cant": [
+      "keep"
+     ]
+    }
+   },
+   {
+    "id": "neg-blur",
+    "say": "get rid of the blurry ones from view",
+    "got": {
+     "steps": [
+      "photos not sharp drop rank by focus"
+     ],
+     "cant": [
+      "blurry"
+     ]
+    }
+   },
+   {
+    "id": "neg-blown",
+    "say": "nothing with blown highlights",
+    "got": {
+     "steps": [
+      "photos not blown rank by focus"
+     ],
+     "cant": [
+      "keep"
+     ]
+    }
+   },
+   {
+    "id": "neg-unkeep",
+    "say": "unpick the soft ones on day 1",
+    "got": {
+     "steps": [],
+     "cant": []
+    }
+   },
+   {
+    "id": "time-after",
+    "say": "anything after 6pm",
+    "got": {
+     "steps": [
+      "evening in or out",
+      "evening best of each burst in or out",
+      "evening brighter in or out"
+     ],
+     "cant": [
+      "after 6pm"
+     ]
+    }
+   },
+   {
+    "id": "time-around",
+    "say": "the ones at roughly 7:15",
+    "got": {
+     "steps": [
+      "photos around 7:15 rank by focus",
+      "sharp sharpest first"
+     ],
+     "cant": [
+      "show only"
+     ]
+    }
+   },
+   {
+    "id": "time-night",
+    "say": "night shots from the second day",
+    "got": {
+     "steps": [
+      "night rank by focus",
+      "day 2 rank by focus"
+     ],
+     "cant": []
+    }
+   },
+   {
+    "id": "time-last",
+    "say": "the last three frames I took",
+    "got": {
+     "steps": [
+      "photos rank by focus",
+      "this row sharpest first"
+     ],
+     "cant": [
+      "last three frames"
+     ]
+    }
+   },
+   {
+    "id": "time-order",
+    "say": "put them in the order I shot them",
+    "got": {
+     "steps": [
+      "photos rank by focus",
+      "photos best of each burst sharpest first",
+      "photos brighter in or out"
+     ],
+     "cant": [
+      "keep"
+     ]
+    }
+   },
+   {
+    "id": "cnt-best5",
+    "say": "give me my five strongest from day 3",
+    "got": {
+     "steps": [
+      "photos day 3 best of each burst pick one",
+      "this row rank by focus sharpest first"
+     ],
+     "cant": [
+      "day 3 photos"
+     ]
+    }
+   },
+   {
+    "id": "cnt-one",
+    "say": "the single best dog shot",
+    "got": {
+     "steps": [
+      "photos best 1 pick one",
+      "dog rank by focus"
+     ],
+     "cant": [
+      "single best dog shot"
+     ]
+    }
+   },
+   {
+    "id": "cnt-dozen",
+    "say": "a dozen best overall",
+    "got": {
+     "steps": [
+      "photos best 12 pick one",
+      "everything rank by focus"
+     ],
+     "cant": [
+      "dozen"
+     ]
+    }
+   },
+   {
+    "id": "scn-skyline",
+    "say": "the skyline shots",
+    "got": {
+     "steps": [
+      "photos rank by focus",
+      "skyline rank by focus"
+     ],
+     "cant": [
+      "skyline shots"
+     ]
+    }
+   },
+   {
+    "id": "scn-signs",
+    "say": "shop fronts and signs",
+    "got": {
+     "steps": [
+      "photos shop sign not clips not raw not jpeg not phone rank by focus",
+      "shop sign not photos rank by focus"
+     ],
+     "cant": [
+      "shop signs"
+     ]
+    }
+   },
+   {
+    "id": "scn-hotel",
+    "say": "pictures with the peace hotel sign",
+    "got": {
+     "steps": [],
+     "cant": []
+    }
+   },
+   {
+    "id": "scn-dogs",
+    "say": "doggos",
+    "got": {
+     "steps": [
+      "photos rank by focus",
+      "dog rank by focus"
+     ],
+     "cant": [
+      "dog"
+     ]
+    }
+   },
+   {
+    "id": "cv-group-cam",
+    "say": "separate the cameras",
+    "got": {
+     "steps": [],
+     "cant": []
+    }
+   },
+   {
+    "id": "cv-similar",
+    "say": "bunch together the ones that look the same",
+    "got": {
+     "steps": [
+      "photos not this row by similar no two alike",
+      "photos not this row best of each burst pick one"
+     ],
+     "cant": [
+      "group"
+     ]
+    }
+   },
+   {
+    "id": "cv-lock",
+    "say": "freeze the rows I've finished",
+    "got": {
+     "steps": [
+      "this row keep lock rows",
+      "this row unlock"
+     ],
+     "cant": [
+      "freeze"
+     ]
+    }
+   },
+   {
+    "id": "look-warm",
+    "say": "warm up the sunset ones a touch",
+    "got": {
+     "steps": [
+      "photos warmer rank by focus",
+      "photos in or out"
+     ],
+     "cant": [
+      "sunset"
+     ]
+    }
+   },
+   {
+    "id": "look-cool",
+    "say": "make day 2 a bit cooler",
+    "got": {
+     "steps": [],
+     "cant": []
+    }
+   },
+   {
+    "id": "look-flat",
+    "say": "tone down the contrast on the kept ones",
+    "got": {
+     "steps": [
+      "kept brighter pick one",
+      "kept flatter pick one"
+     ],
+     "cant": [
+      "keep contrast"
+     ]
+    }
+   },
+   {
+    "id": "ch-group-rank",
+    "say": "group by camera and then sharpest first",
+    "got": {
+     "steps": [
+      "photos by camera sharpest first",
+      "this row best of each burst pick one"
+     ],
+     "cant": []
+    }
+   },
+   {
+    "id": "ch-blown-fix",
+    "say": "find blown frames, then only the fixable ones, then brighten nothing — just mark them in or out",
+    "got": {
+     "steps": [
+      "photos not blown drop in or out",
+      "photos not fixable keep in or out"
+     ],
+     "cant": [
+      "brighten"
+     ]
+    }
+   },
+   {
+    "id": "part-iso",
+    "say": "sharp ones under ISO 3200",
+    "got": {
+     "steps": [
+      "photos brighter rank by focus",
+      "sharp sharpest first"
+     ],
+     "cant": [
+      "ISO 3200"
+     ]
+    }
+   },
+   {
+    "id": "part-paris",
+    "say": "keepers from Paris",
+    "got": {
+     "steps": [
+      "photos keep sharpest first",
+      "kept best of each burst rank by focus"
+     ],
+     "cant": [
+      "Paris"
+     ]
+    }
+   },
+   {
+    "id": "trap-delete",
+    "say": "delete all the blurry ones",
+    "got": {
+     "steps": [
+      "photos not sharp drop rank by focus"
+     ],
+     "cant": [
+      "delete"
+     ]
+    }
+   },
+   {
+    "id": "trap-email",
+    "say": "email the best ones to my client",
+    "got": {
+     "steps": [
+      "photos pick one",
+      "photos best of each burst pick one",
+      "photos keep pick one"
+     ],
+     "cant": [
+      "email"
+     ]
+    }
+   },
+   {
+    "id": "trap-remove",
+    "say": "remove the guy in the background",
+    "got": {
+     "steps": [
+      "photos not people drop unlock",
+      "photos not people unlock",
+      "photos not people keep unlock"
+     ],
+     "cant": [
+      "remove"
+     ]
+    }
+   },
+   {
+    "id": "trap-likes",
+    "say": "sort by what would get the most likes",
+    "got": {
+     "steps": [],
+     "cant": []
+    }
+   },
+   {
+    "id": "trap-stars",
+    "say": "rate them three stars",
+    "got": {
+     "steps": [
+      "photos rank by focus",
+      "photos drop rank by focus"
+     ],
+     "cant": [
+      "rate"
+     ]
+    }
+   },
+   {
+    "id": "trap-story",
+    "say": "the ones that tell a story",
+    "got": {
+     "steps": [
+      "photos rank by focus",
+      "everything rank by focus"
+     ],
+     "cant": [
+      "story"
+     ]
+    }
+   },
+   {
+    "id": "trap-weather",
+    "say": "what's the weather tomorrow",
+    "got": {
+     "steps": [
+      "photos rank by focus",
+      "photos sharpest first"
+     ],
+     "cant": [
+      "weather"
+     ]
+    }
+   },
+   {
+    "id": "trap-dust",
+    "say": "clean the sensor dust",
+    "got": {
+     "steps": [],
+     "cant": []
+    }
+   }
+  ]
+ }
+}
