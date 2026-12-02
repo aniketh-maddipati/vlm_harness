@@ -86,11 +86,13 @@ const { ok, start, days, same, shoot, finish, path } = await askSetup('ask-bar.m
   const { ctx, page, errors, key, st, type, wait, L } = await start(true, { askUses: 0 });
   const look = () => L(() => { const q = x => document.querySelector('[data-lumina="' + x + '"]'); return { rest: q('ask-rest-t') ? q('ask-rest-t').textContent : null, keys: q('ask-rest-keys') ? q('ask-rest-keys').textContent : null, sug: document.querySelectorAll('[data-lumina="ask-sug-i"]').length, up: q('ask-up') ? q('ask-up').dataset.open : null, crumbs: document.querySelectorAll('[data-lumina="ask-crumb"]').length, glimpse: q('ask-glimpse') ? q('ask-glimpse').textContent : '', say: q('ask-say') ? q('ask-say').textContent : '' }; });
   let v = await look();
+  if (process.env.ASK_SHOTS) { await wait(400); await page.screenshot({ path: path.join(process.env.ASK_SHOTS, 'new-1-rest.png') }); }
   ok(/^Ask for photos · try “sharpest of day 1”/.test(v.rest) && v.keys === '/ or ⌘K', 'new: the bar asks plainly, with an example, and says which key opens it', v);
   await key('Slash', 300); v = await look();
   ok(v.sug > 0 && v.sug <= 3, 'new: the empty line offers at most three starters', v);
   await type('day 1'); v = await look();
   ok(v.up === '0' && v.crumbs === 0 && v.glimpse === '' && /^5 photos · ⏎$/.test(v.say), 'new: a phrase it reads shows only the count, no crumbs or reading notes', v);
+  if (process.env.ASK_SHOTS) { await wait(400); await page.screenshot({ path: path.join(process.env.ASK_SHOTS, 'new-2-open.png') }); }
   await type(' zorp '); v = await look();
   ok(v.up === '1' && v.crumbs > 0 && /zorp/.test(v.glimpse), 'new: a word it can\'t read is still said', v);
   for (let i = 0; i < 3; i++) { await page.keyboard.press('Meta+KeyA'); await type(i % 2 ? 'day 2' : 'day 1'); await key('Enter', 250); await wait(3600); await key('Slash', 300); }
