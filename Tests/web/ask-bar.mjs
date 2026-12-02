@@ -1,5 +1,5 @@
 // Pick's ask line at rest: the bar under the photo grid (Debug builds, window.luminaAsk). Always there in Cull, the grid's
-//   edges, 64 px; / ⌘K or a click grows it into the card (also the grid's edges); × or ⇧⌘K hides it until the next / or ⌘K,
+//   edges, 88 px (the open card's line); / ⌘K or a click grows it into the card (also the grid's edges); × or ⇧⌘K hides it until the next / or ⌘K,
 //   or another shoot; Space has none. ASK_SHOTS=<dir> saves screenshots.
 //   node Tests/web/ask-bar.mjs
 import { askSetup } from './ask-lib.mjs';
@@ -12,9 +12,9 @@ const { ok, start, days, same, shoot, finish, path } = await askSetup('ask-bar.m
   const pill = () => L(() => { const e = document.querySelector('[data-lumina="ask-rest"]'), a = document.querySelector('[data-lumina="ask-rest-act"]'), t = document.querySelector('[data-lumina="ask-rest-t"]'), r = e && e.getBoundingClientRect(), hit = q => { const n = document.querySelector(q), b = n && n.getBoundingClientRect(); return !!b && b.height > 0 && b.right > r.left && b.left < r.right && b.bottom > r.top && b.top < r.bottom; };
     return e ? { state: e.dataset.state, t: t.textContent, act: a ? a.textContent : '', w: Math.round(r.width), h: Math.round(r.height), left: Math.round(r.left), right: Math.round(innerWidth - r.right), want: Math.min(940, innerWidth - 40), grid: (() => { const g = document.querySelector('[data-screen-label="1 Cull"]'), q = g.getBoundingClientRect(), pad = Math.max(16, Math.min(40, innerWidth * 0.022)), t = [...document.querySelectorAll('[data-tile]')].map(x => x.getBoundingClientRect().left); return { l: Math.round(q.left + pad), r: Math.round(innerWidth - (q.left + g.clientWidth - pad)), tile: t.length ? Math.round(Math.min(...t)) : null }; })(), hide: !!document.querySelector('[data-lumina="ask-hide"]'), bar: hit('[data-lumina="keybar"]'), tray: hit('[data-lumina="keepers-tray"]') } : null; });
   let p = await pill(), s = await st();
-  ok(p && p.state === 'rest' && /^Find or change photos/.test(p.t) && !p.act && p.h === 64 && Math.abs(p.left - p.grid.l) <= 1 && Math.abs(p.right - p.grid.r) <= 1 && Math.abs(p.left - p.grid.tile) <= 2 && p.hide && s.ask === null && !s.line, 'closed, the line rests as a slim bar: the photo grid\'s left and right edges, 64 px, the placeholder and a hide button', p);
+  ok(p && p.state === 'rest' && /^Find or change photos/.test(p.t) && !p.act && p.h === 88 && Math.abs(p.left - p.grid.l) <= 1 && Math.abs(p.right - p.grid.r) <= 1 && Math.abs(p.left - p.grid.tile) <= 2 && p.hide && s.ask === null && !s.line, 'closed, the line rests as a slim bar: the photo grid\'s left and right edges, 88 px like the card\'s line, the placeholder and a hide button', p);
   ok(!p.bar && !p.tray, '…clear of the key bar and the tray', p);
-  { const o = await L(() => { const e = document.querySelector('[data-lumina="ask-rest"]'), t = document.querySelector('[data-lumina="ask-rest-t"]'); return [getComputedStyle(e).opacity, getComputedStyle(t).color, getComputedStyle(t).fontSize]; }); ok(o[0] === '1' && o[1] === 'rgb(154, 149, 141)' && o[2] === '20px', '…at full strength, not dimmed: opacity 1, the placeholder in #9A958D at 20 px', o); }
+  { const o = await L(() => { const e = document.querySelector('[data-lumina="ask-rest"]'), t = document.querySelector('[data-lumina="ask-rest-t"]'); return [getComputedStyle(e).opacity, getComputedStyle(t).color, getComputedStyle(t).fontSize]; }); ok(o[0] === '1' && o[1] === 'rgb(154, 149, 141)' && o[2] === '26px', '…at full strength, not dimmed: opacity 1, the placeholder in #9A958D at 26 px', o); }
   const grid = () => L(() => { const g = document.querySelector('[data-screen-label="1 Cull"]').getBoundingClientRect(), b = document.querySelector('[data-lumina="ask-rest"]'); return { bottom: Math.round(g.bottom), h: Math.round(g.height), bar: b ? Math.round(b.getBoundingClientRect().top) : null }; });
   { const g = await grid(); ok(g.bottom <= g.bar, 'the grid ends above the bar: no row is ever drawn under it', g); }
   ok(s.tagged === 0 && !s.focus, 'the resting bar takes no keys and rings no tile', s);
@@ -81,4 +81,32 @@ const { ok, start, days, same, shoot, finish, path } = await askSetup('ask-bar.m
   await ctx.close();
 }
 
+// ——— it grows with use: a newcomer's line is the line, three suggestions and the count; the crumbs come after 3 steps, the rest after 10
+{
+  const { ctx, page, errors, key, st, type, wait, L } = await start(true, { askUses: 0 });
+  const look = () => L(() => { const q = x => document.querySelector('[data-lumina="' + x + '"]'); return { rest: q('ask-rest-t') ? q('ask-rest-t').textContent : null, keys: q('ask-rest-keys') ? q('ask-rest-keys').textContent : null, sug: document.querySelectorAll('[data-lumina="ask-sug-i"]').length, up: q('ask-up') ? q('ask-up').dataset.open : null, crumbs: document.querySelectorAll('[data-lumina="ask-crumb"]').length, glimpse: q('ask-glimpse') ? q('ask-glimpse').textContent : '', say: q('ask-say') ? q('ask-say').textContent : '' }; });
+  let v = await look();
+  ok(/^Ask for photos · try “sharpest of day 1”/.test(v.rest) && v.keys === '/ or ⌘K', 'new: the bar asks plainly, with an example, and says which key opens it', v);
+  await key('Slash', 300); v = await look();
+  ok(v.sug > 0 && v.sug <= 3, 'new: the empty line offers at most three starters', v);
+  await type('day 1'); v = await look();
+  ok(v.up === '0' && v.crumbs === 0 && v.glimpse === '' && /^5 photos · ⏎$/.test(v.say), 'new: a phrase it reads shows only the count, no crumbs or reading notes', v);
+  await type(' zorp '); v = await look();
+  ok(v.up === '1' && v.crumbs > 0 && /zorp/.test(v.glimpse), 'new: a word it can\'t read is still said', v);
+  for (let i = 0; i < 3; i++) { await page.keyboard.press('Meta+KeyA'); await type(i % 2 ? 'day 2' : 'day 1'); await key('Enter', 250); await wait(3600); await key('Slash', 300); }
+  await page.keyboard.press('Meta+KeyA'); await type('day 1'); v = await look();
+  ok(v.up === '1' && v.crumbs > 0 && v.glimpse === '', 'after three steps: the crumbs show; the reading notes wait', v);
+  ok(errors.length === 0, 'grows with use: no page errors', errors);
+  await ctx.close();
+}
+{
+  const { ctx, errors, key, type, L } = await start(true, { askUses: 10 });
+  const r = await L(() => document.querySelector('[data-lumina="ask-rest-keys"]').textContent);
+  ok(r === '', 'after ten steps the bar drops its key hint', r);
+  await key('Slash', 300); await type('day 1');
+  const g = await L(() => document.querySelector('[data-lumina="ask-glimpse"]').textContent);
+  ok(/day 1 is 1 Sep/.test(g), '…and the line shows how it read the phrase', g);
+  ok(errors.length === 0, 'ten steps: no page errors', errors);
+  await ctx.close();
+}
 await finish();
