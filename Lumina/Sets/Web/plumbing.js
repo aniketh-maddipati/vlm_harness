@@ -363,6 +363,9 @@ WHO (filters; several of different kinds = and; "X or Y" = either; "not X" remov
 - camera: ${L(ctx.bodies) || 'none named'} · lens: ${L(ctx.lenses) || 'none named'} · card: ${L(ctx.sources) || 'none named'}
 - things seen in this shoot: ${L((ctx.tags || []).slice(0, 120)) || 'not tagged yet'}, and the words ${L(Object.keys(A.WORDS.scene || {}))}
 - words read on signs in this shoot: ${L((ctx.read || []).slice(0, 60)) || 'none'}, said as "says WORD"
+- a place or landmark by name (a street, a waterfront, a building, a square) is what it looks like: the things seen above
+  that show it, joined with "or" (a waterfront skyline → cityscape or skyscraper or water), plus "says NAME" if its name
+  is among the words read. Only seen words listed above; a place you don't know, or one nothing above shows, goes in "cant"
 WHAT (one per step; none = just show):
 - keep, drop (un-keep), best N (the N with most detail), best of each burst
 - by day, by camera, by lens, by source, by similar (rows of alike photos)
