@@ -6,7 +6,7 @@
     "night"
    ],
    "tk": "the Bund",
-   "ms": 1220.274833,
+   "ms": 1242.1520829999997,
    "onReq": 0,
    "offReq": 1,
    "on": {
@@ -14,8 +14,8 @@
     "steps": [
      {
       "line": "night",
-      "content": "the Bund at night",
-      "look": "tall steel towers reflect in river, lit up, sky bright, lights ripple on water.",
+      "content": "Bund at night",
+      "look": "Skyscrapers reflect in river, neon lights glow, city skyline pulses with liquid silver and crimson.",
       "without": null,
       "order": null
      }
@@ -37,33 +37,40 @@
     "source": "line"
    },
    "match": {
-    "content": "the Bund at night",
-    "look": "tall steel towers reflect in river, lit up, sky bright, lights ripple on water.",
-    "best": 0.1402,
-    "cut": 0.035,
+    "content": "Bund at night",
+    "look": "Skyscrapers reflect in river, neon lights glow, city skyline pulses with liquid silver and crimson.",
+    "best": 0.9924,
+    "cut": 0.2481,
     "found": true,
     "unknown": [],
-    "kept": 16,
+    "kept": 23,
     "sure": [
+     "card-DSC01648.jpg",
+     "card-DSC01649.jpg",
+     "card-DSC01650.jpg",
      "card-DSC01652.jpg",
+     "card-DSC01653.jpg",
+     "card-DSC01654.jpg",
+     "card-DSC01655.jpg",
      "card-DSC01656.jpg",
      "card-DSC01657.jpg",
      "card-DSC01658.jpg",
+     "card-DSC01660.jpg",
+     "card-DSC01661.jpg",
+     "card-DSC01662.jpg",
      "card-DSC01663.jpg",
-     "card-DSC01664.jpg",
-     "card-DSC01665.jpg",
-     "card-DSC01666.jpg",
-     "card-DSC01667.jpg",
+     "card-DSC01668.jpg",
      "card-DSC01669.jpg",
+     "card-DSC01671.jpg",
      "card-DSC01672.jpg",
      "card-DSC01673.jpg",
-     "card-DSC01678.jpg",
-     "card-DSC01679.jpg",
-     "card-DSC01681.jpg",
-     "card-DSC01683.jpg"
+     "card-DSC01674.jpg",
+     "card-DSC01675.jpg",
+     "card-DSC01676.jpg",
+     "card-DSC01677.jpg"
     ],
     "model": "google/siglip2-base-patch16-224",
-    "ms": 25.9
+    "ms": 17.4
    }
   },
   {
@@ -72,7 +79,7 @@
     "night"
    ],
    "tk": "the Bund",
-   "ms": 985.4858749999999,
+   "ms": 986.4087079999999,
    "onReq": 2,
    "offReq": 3,
    "on": {
@@ -127,7 +134,7 @@
      "card-DSC01677.jpg"
     ],
     "model": "google/siglip2-base-patch16-224",
-    "ms": 9.4
+    "ms": 9.2
    }
   },
   {
@@ -137,7 +144,7 @@
     "night rank by focus"
    ],
    "tk": "the Bund",
-   "ms": 1487.1587080000004,
+   "ms": 1464.424375,
    "onReq": 4,
    "offReq": 5,
    "on": {
@@ -145,8 +152,8 @@
     "steps": [
      {
       "line": "night sharpest first",
-      "content": "night shots of the Bund",
-      "look": "towering steel and glass spires reflect in river, lit softly by neon and sky lights",
+      "content": "night of the Bund",
+      "look": "towering skyscrapers reflect in river, lit up, with golden lights and city glow",
       "without": null,
       "order": null
      }
@@ -168,27 +175,28 @@
     "source": "line"
    },
    "match": {
-    "content": "night shots of the Bund",
-    "look": "towering steel and glass spires reflect in river, lit softly by neon and sky lights",
-    "best": 0.7006,
-    "cut": 0.1751,
+    "content": "night of the Bund",
+    "look": "towering skyscrapers reflect in river, lit up, with golden lights and city glow",
+    "best": 0.6858,
+    "cut": 0.1715,
     "found": true,
     "unknown": [],
-    "kept": 10,
+    "kept": 11,
     "sure": [
      "card-DSC01648.jpg",
      "card-DSC01649.jpg",
      "card-DSC01650.jpg",
-     "card-DSC01651.jpg",
+     "card-DSC01652.jpg",
+     "card-DSC01653.jpg",
+     "card-DSC01654.jpg",
      "card-DSC01655.jpg",
      "card-DSC01656.jpg",
      "card-DSC01668.jpg",
-     "card-DSC01674.jpg",
-     "card-DSC01675.jpg",
-     "card-DSC01676.jpg"
+     "card-DSC01676.jpg",
+     "card-DSC01677.jpg"
     ],
     "model": "google/siglip2-base-patch16-224",
-    "ms": 16.6
+    "ms": 16.5
    }
   },
   {
@@ -197,7 +205,7 @@
     "night"
    ],
    "tk": "the Bund",
-   "ms": 1027.637334,
+   "ms": 976.5755829999998,
    "onReq": 6,
    "offReq": 7,
    "on": {
@@ -257,7 +265,7 @@
      "card-DSC01677.jpg"
     ],
     "model": "google/siglip2-base-patch16-224",
-    "ms": 6.9
+    "ms": 8.7
    }
   },
   {
@@ -266,7 +274,7 @@
     "night"
    ],
    "tk": "the Bund",
-   "ms": 672.7817920000007,
+   "ms": 671.6918750000004,
    "onReq": 8,
    "offReq": 9,
    "on": {
@@ -274,7 +282,7 @@
     "steps": [
      {
       "line": "night",
-      "content": "the towers across the river at night",
+      "content": "towers across the river at night",
       "look": null,
       "without": null,
       "order": null
@@ -297,13 +305,13 @@
     "source": "line"
    },
    "match": {
-    "content": "the towers across the river at night",
+    "content": "towers across the river at night",
     "look": null,
-    "best": 0.7479,
-    "cut": 0.187,
+    "best": 0.6321,
+    "cut": 0.158,
     "found": true,
     "unknown": [],
-    "kept": 26,
+    "kept": 24,
     "sure": [
      "card-DSC01648.jpg",
      "card-DSC01649.jpg",
@@ -320,8 +328,6 @@
      "card-DSC01661.jpg",
      "card-DSC01662.jpg",
      "card-DSC01663.jpg",
-     "card-DSC01665.jpg",
-     "card-DSC01667.jpg",
      "card-DSC01668.jpg",
      "card-DSC01669.jpg",
      "card-DSC01671.jpg",
@@ -333,7 +339,7 @@
      "card-DSC01677.jpg"
     ],
     "model": "google/siglip2-base-patch16-224",
-    "ms": 6.8
+    "ms": 8.9
    }
   },
   {
@@ -342,7 +348,7 @@
     "sharp"
    ],
    "tk": "the Bund",
-   "ms": 1279.4613330000002,
+   "ms": 1162.4069579999996,
    "onReq": 10,
    "offReq": 11,
    "on": {
@@ -350,8 +356,8 @@
     "steps": [
      {
       "line": "sharp",
-      "content": "the Bund",
-      "look": "tall steel-and-glass towers reflect in river, lit up, sky bright, lights ripple on water.",
+      "content": "Bund",
+      "look": "a sleek glass tower beside river, glowing lights reflect on water at night",
       "without": null,
       "order": null
      }
@@ -373,16 +379,16 @@
     "source": "line"
    },
    "match": {
-    "content": "the Bund",
-    "look": "tall steel-and-glass towers reflect in river, lit up, sky bright, lights ripple on water.",
-    "best": 0.0083,
-    "cut": 0.003,
-    "found": false,
+    "content": "Bund",
+    "look": "a sleek glass tower beside river, glowing lights reflect on water at night",
+    "best": 0.7514,
+    "cut": 0.1879,
+    "found": true,
     "unknown": [],
-    "kept": 10,
+    "kept": 18,
     "sure": [],
     "model": "google/siglip2-base-patch16-224",
-    "ms": 13.2
+    "ms": 19.1
    }
   },
   {
@@ -391,7 +397,7 @@
     ""
    ],
    "tk": "the Bund",
-   "ms": 1455.8162499999999,
+   "ms": 1328.4972079999989,
    "onReq": 12,
    "offReq": 13,
    "on": {
@@ -399,8 +405,8 @@
     "steps": [
      {
       "line": "",
-      "content": "the Bund",
-      "look": "tall steel-and-glass towers reflect in river, lit up, sky bright, lights ripple on water.",
+      "content": "Bund",
+      "look": "a sleek glass tower beside river, glowing lights reflect on water at night",
       "without": null,
       "order": null
      }
@@ -422,16 +428,16 @@
     "source": "line"
    },
    "match": {
-    "content": "the Bund",
-    "look": "tall steel-and-glass towers reflect in river, lit up, sky bright, lights ripple on water.",
-    "best": 0.0083,
-    "cut": 0.003,
-    "found": false,
+    "content": "Bund",
+    "look": "a sleek glass tower beside river, glowing lights reflect on water at night",
+    "best": 0.7514,
+    "cut": 0.1879,
+    "found": true,
     "unknown": [],
-    "kept": 10,
+    "kept": 18,
     "sure": [],
     "model": "google/siglip2-base-patch16-224",
-    "ms": 14.1
+    "ms": 19.7
    }
   },
   {
@@ -440,7 +446,7 @@
     "night best 3"
    ],
    "tk": "the Bund",
-   "ms": 1925.7408329999998,
+   "ms": 1901.231167,
    "onReq": 14,
    "offReq": 15,
    "on": {
@@ -448,8 +454,8 @@
     "steps": [
      {
       "line": "night best 3",
-      "content": "the Bund at night",
-      "look": "tall steel towers reflect in river, lit up, sky bright, lights ripple on water.",
+      "content": "Bund at night",
+      "look": "Skyscrapers reflect in river, neon lights glow, city skyline pulses with liquid silver and crimson.",
       "without": null,
       "order": null
      }
@@ -471,33 +477,40 @@
     "source": "line"
    },
    "match": {
-    "content": "the Bund at night",
-    "look": "tall steel towers reflect in river, lit up, sky bright, lights ripple on water.",
-    "best": 0.1402,
-    "cut": 0.035,
+    "content": "Bund at night",
+    "look": "Skyscrapers reflect in river, neon lights glow, city skyline pulses with liquid silver and crimson.",
+    "best": 0.9924,
+    "cut": 0.2481,
     "found": true,
     "unknown": [],
-    "kept": 16,
+    "kept": 23,
     "sure": [
+     "card-DSC01648.jpg",
+     "card-DSC01649.jpg",
+     "card-DSC01650.jpg",
      "card-DSC01652.jpg",
+     "card-DSC01653.jpg",
+     "card-DSC01654.jpg",
+     "card-DSC01655.jpg",
      "card-DSC01656.jpg",
      "card-DSC01657.jpg",
      "card-DSC01658.jpg",
+     "card-DSC01660.jpg",
+     "card-DSC01661.jpg",
+     "card-DSC01662.jpg",
      "card-DSC01663.jpg",
-     "card-DSC01664.jpg",
-     "card-DSC01665.jpg",
-     "card-DSC01666.jpg",
-     "card-DSC01667.jpg",
+     "card-DSC01668.jpg",
      "card-DSC01669.jpg",
+     "card-DSC01671.jpg",
      "card-DSC01672.jpg",
      "card-DSC01673.jpg",
-     "card-DSC01678.jpg",
-     "card-DSC01679.jpg",
-     "card-DSC01681.jpg",
-     "card-DSC01683.jpg"
+     "card-DSC01674.jpg",
+     "card-DSC01675.jpg",
+     "card-DSC01676.jpg",
+     "card-DSC01677.jpg"
     ],
     "model": "google/siglip2-base-patch16-224",
-    "ms": 13.3
+    "ms": 20.4
    }
   },
   {
@@ -506,7 +519,7 @@
     "night not soft"
    ],
    "tk": "the Bund",
-   "ms": 1770.939042,
+   "ms": 1838.2418750000015,
    "onReq": 16,
    "offReq": 17,
    "on": {
@@ -514,8 +527,8 @@
     "steps": [
      {
       "line": "night soft not soft",
-      "content": "the Bund at night",
-      "look": "tall steel towers reflect in river, lit up, sky bright, lights ripple on water.",
+      "content": "Bund at night",
+      "look": "Skyscrapers reflect in river, neon lights glow, city skyline pulses with liquid silver and crimson.",
       "without": null,
       "order": null
      }
@@ -537,33 +550,40 @@
     "source": "line"
    },
    "match": {
-    "content": "the Bund at night",
-    "look": "tall steel towers reflect in river, lit up, sky bright, lights ripple on water.",
-    "best": 0.1402,
-    "cut": 0.035,
+    "content": "Bund at night",
+    "look": "Skyscrapers reflect in river, neon lights glow, city skyline pulses with liquid silver and crimson.",
+    "best": 0.9924,
+    "cut": 0.2481,
     "found": true,
     "unknown": [],
-    "kept": 16,
+    "kept": 23,
     "sure": [
+     "card-DSC01648.jpg",
+     "card-DSC01649.jpg",
+     "card-DSC01650.jpg",
      "card-DSC01652.jpg",
+     "card-DSC01653.jpg",
+     "card-DSC01654.jpg",
+     "card-DSC01655.jpg",
      "card-DSC01656.jpg",
      "card-DSC01657.jpg",
      "card-DSC01658.jpg",
+     "card-DSC01660.jpg",
+     "card-DSC01661.jpg",
+     "card-DSC01662.jpg",
      "card-DSC01663.jpg",
-     "card-DSC01664.jpg",
-     "card-DSC01665.jpg",
-     "card-DSC01666.jpg",
-     "card-DSC01667.jpg",
+     "card-DSC01668.jpg",
      "card-DSC01669.jpg",
+     "card-DSC01671.jpg",
      "card-DSC01672.jpg",
      "card-DSC01673.jpg",
-     "card-DSC01678.jpg",
-     "card-DSC01679.jpg",
-     "card-DSC01681.jpg",
-     "card-DSC01683.jpg"
+     "card-DSC01674.jpg",
+     "card-DSC01675.jpg",
+     "card-DSC01676.jpg",
+     "card-DSC01677.jpg"
     ],
     "model": "google/siglip2-base-patch16-224",
-    "ms": 13.4
+    "ms": 17.1
    }
   },
   {
@@ -572,7 +592,7 @@
     "sharp keep"
    ],
    "tk": "the Bund",
-   "ms": 1695.236832999999,
+   "ms": 1672.8099579999998,
    "onReq": 18,
    "offReq": 19,
    "on": {
@@ -580,8 +600,8 @@
     "steps": [
      {
       "line": "sharp keep",
-      "content": "Bund shots",
-      "look": "a sleek skyscraper reflects in river under night lights, with flowing water and city glow",
+      "content": "Bund",
+      "look": "a sleek glass tower beside river, glowing lights reflect on water at night",
       "without": null,
       "order": null
      }
@@ -603,16 +623,16 @@
     "source": "line"
    },
    "match": {
-    "content": "Bund shots",
-    "look": "a sleek skyscraper reflects in river under night lights, with flowing water and city glow",
-    "best": 0.8752,
-    "cut": 0.2188,
+    "content": "Bund",
+    "look": "a sleek glass tower beside river, glowing lights reflect on water at night",
+    "best": 0.7514,
+    "cut": 0.1879,
     "found": true,
     "unknown": [],
-    "kept": 16,
+    "kept": 18,
     "sure": [],
     "model": "google/siglip2-base-patch16-224",
-    "ms": 13.4
+    "ms": 14.5
    }
   },
   {
@@ -622,7 +642,7 @@
     "night rank by focus"
    ],
    "tk": "clock tower",
-   "ms": 1196.2536249999994,
+   "ms": 1201.8269579999996,
    "onReq": 20,
    "offReq": null,
    "on": {
@@ -673,7 +693,7 @@
      "card-DSC01689.jpg"
     ],
     "model": "google/siglip2-base-patch16-224",
-    "ms": 6.8
+    "ms": 7.7
    }
   },
   {
@@ -682,7 +702,7 @@
     "night"
    ],
    "tk": "clock tower",
-   "ms": 627.5435409999991,
+   "ms": 644.1715829999994,
    "onReq": 21,
    "offReq": 22,
    "on": {
@@ -733,7 +753,7 @@
      "card-DSC01689.jpg"
     ],
     "model": "google/siglip2-base-patch16-224",
-    "ms": 6.3
+    "ms": 7.3
    }
   },
   {
@@ -742,7 +762,7 @@
     ""
    ],
    "tk": "clock tower",
-   "ms": 1111.5699590000004,
+   "ms": 1120.5765419999989,
    "onReq": 23,
    "offReq": 24,
    "on": {
@@ -750,8 +770,8 @@
     "steps": [
      {
       "line": "",
-      "content": "the old clock tower on the Bund",
-      "look": "a slender stone tower with golden lights, reflecting in river, night sky, city glow",
+      "content": "old clock tower on the Bund",
+      "look": "a tall stone clock tower stands by river, reflecting in dark water under soft city lights",
       "without": null,
       "order": null
      }
@@ -773,25 +793,22 @@
     "source": "line"
    },
    "match": {
-    "content": "the old clock tower on the Bund",
-    "look": "a slender stone tower with golden lights, reflecting in river, night sky, city glow",
-    "best": 0.276,
-    "cut": 0.069,
+    "content": "old clock tower on the Bund",
+    "look": "a tall stone clock tower stands by river, reflecting in dark water under soft city lights",
+    "best": 0.8966,
+    "cut": 0.2241,
     "found": true,
     "unknown": [],
-    "kept": 14,
+    "kept": 11,
     "sure": [
-     "card-DSC01657.jpg",
-     "card-DSC01665.jpg",
-     "card-DSC01666.jpg",
-     "card-DSC01667.jpg",
-     "card-DSC01674.jpg",
+     "card-DSC01663.jpg",
      "card-DSC01680.jpg",
      "card-DSC01681.jpg",
+     "card-DSC01682.jpg",
      "card-DSC01683.jpg",
-     "card-DSC01684.jpg",
-     "card-DSC01685.jpg",
      "card-DSC01686.jpg",
+     "card-DSC01687.jpg",
+     "card-DSC01688.jpg",
      "card-DSC01689.jpg"
     ],
     "model": "google/siglip2-base-patch16-224",
@@ -804,7 +821,7 @@
     "night"
    ],
    "tk": "scooter or motorbike",
-   "ms": 984.0048749999987,
+   "ms": 971.3852499999994,
    "onReq": 25,
    "offReq": 26,
    "on": {
@@ -847,7 +864,7 @@
      "card-DSC01693.jpg"
     ],
     "model": "google/siglip2-base-patch16-224",
-    "ms": 6.7
+    "ms": 7.2
    }
   },
   {
@@ -856,7 +873,7 @@
     "night"
    ],
    "tk": null,
-   "ms": 765.4071249999979,
+   "ms": 678.318041999999,
    "onReq": 27,
    "offReq": 28,
    "on": {
@@ -911,7 +928,7 @@
      "card-DSC01691.jpg"
     ],
     "model": "google/siglip2-base-patch16-224",
-    "ms": 13.5
+    "ms": 13
    }
   },
   {
@@ -920,7 +937,7 @@
     ""
    ],
    "tk": null,
-   "ms": 1299.7251250000008,
+   "ms": 1245.104374999999,
    "onReq": 29,
    "offReq": 30,
    "on": {
@@ -928,8 +945,8 @@
     "steps": [
      {
       "line": "night",
-      "content": "the Pearl Tower lit up",
-      "look": "a sleek silver tower rises over river, glowing blue and gold against night sky with water reflection.",
+      "content": "Pearl Tower lit up",
+      "look": "A sleek silver tower rises over river, glowing with soft blue lights, reflecting in dark water.",
       "without": null,
       "order": null
      }
@@ -951,27 +968,27 @@
     "source": "line"
    },
    "match": {
-    "content": "the Pearl Tower lit up",
-    "look": "a sleek silver tower rises over river, glowing blue and gold against night sky with water reflection.",
-    "best": 0.1521,
-    "cut": 0.038,
+    "content": "Pearl Tower lit up",
+    "look": "A sleek silver tower rises over river, glowing with soft blue lights, reflecting in dark water.",
+    "best": 0.4062,
+    "cut": 0.1015,
     "found": true,
     "unknown": [],
-    "kept": 8,
+    "kept": 18,
     "sure": [
      "card-DSC01651.jpg",
      "card-DSC01657.jpg",
      "card-DSC01674.jpg"
     ],
     "model": "google/siglip2-base-patch16-224",
-    "ms": 14.7
+    "ms": 13.5
    }
   }
  ],
  "reqs": [
   {
-   "content": "the Bund at night",
-   "look": "tall steel towers reflect in river, lit up, sky bright, lights ripple on water."
+   "content": "Bund at night",
+   "look": "Skyscrapers reflect in river, neon lights glow, city skyline pulses with liquid silver and crimson."
   },
   {
    "content": "the Bund at night"
@@ -983,8 +1000,8 @@
    "content": "Bund skyline after dark"
   },
   {
-   "content": "night shots of the Bund",
-   "look": "towering steel and glass spires reflect in river, lit softly by neon and sky lights"
+   "content": "night of the Bund",
+   "look": "towering skyscrapers reflect in river, lit up, with golden lights and city glow"
   },
   {
    "content": "night shots of the Bund, sharpest first"
@@ -996,42 +1013,42 @@
    "content": "the waterfront skyline lit up at night"
   },
   {
-   "content": "the towers across the river at night"
+   "content": "towers across the river at night"
   },
   {
    "content": "the towers across the river at night"
   },
   {
-   "content": "the Bund",
-   "look": "tall steel-and-glass towers reflect in river, lit up, sky bright, lights ripple on water."
+   "content": "Bund",
+   "look": "a sleek glass tower beside river, glowing lights reflect on water at night"
   },
   {
    "content": "the Bund but only the sharp ones"
   },
   {
-   "content": "the Bund",
-   "look": "tall steel-and-glass towers reflect in river, lit up, sky bright, lights ripple on water."
+   "content": "Bund",
+   "look": "a sleek glass tower beside river, glowing lights reflect on water at night"
   },
   {
    "content": "show me the Bund"
   },
   {
-   "content": "the Bund at night",
-   "look": "tall steel towers reflect in river, lit up, sky bright, lights ripple on water."
+   "content": "Bund at night",
+   "look": "Skyscrapers reflect in river, neon lights glow, city skyline pulses with liquid silver and crimson."
   },
   {
    "content": "best 3 of the Bund at night"
   },
   {
-   "content": "the Bund at night",
-   "look": "tall steel towers reflect in river, lit up, sky bright, lights ripple on water."
+   "content": "Bund at night",
+   "look": "Skyscrapers reflect in river, neon lights glow, city skyline pulses with liquid silver and crimson."
   },
   {
    "content": "the Bund at night but not the blurry ones"
   },
   {
-   "content": "Bund shots",
-   "look": "a sleek skyscraper reflects in river under night lights, with flowing water and city glow"
+   "content": "Bund",
+   "look": "a sleek glass tower beside river, glowing lights reflect on water at night"
   },
   {
    "content": "keep the sharp Bund shots"
@@ -1046,8 +1063,8 @@
    "content": "the clock tower after dark"
   },
   {
-   "content": "the old clock tower on the Bund",
-   "look": "a slender stone tower with golden lights, reflecting in river, night sky, city glow"
+   "content": "old clock tower on the Bund",
+   "look": "a tall stone clock tower stands by river, reflecting in dark water under soft city lights"
   },
   {
    "content": "the old clock tower on the Bund"
@@ -1066,8 +1083,8 @@
    "content": "night street scenes, no Bund"
   },
   {
-   "content": "the Pearl Tower lit up",
-   "look": "a sleek silver tower rises over river, glowing blue and gold against night sky with water reflection."
+   "content": "Pearl Tower lit up",
+   "look": "A sleek silver tower rises over river, glowing with soft blue lights, reflecting in dark water."
   },
   {
    "content": "the Pearl Tower lit up"

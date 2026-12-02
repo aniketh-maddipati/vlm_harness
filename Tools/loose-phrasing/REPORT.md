@@ -298,3 +298,10 @@ vision-router's hand look ("the Shanghai skyline at night seen across the river"
 **Moves on any result** (`move()` in plan.mjs, read from the words, model or not): broaden (broaden, widen, show more,
 more of these, "more"), narrow (fewer, narrow it down, tighter, "less"), also (also / and / plus X: add X to the view),
 except (not these, except X, minus X), like (more like this). "more pop…", "add some warmth", "less contrast" stay looks.
+
+### Looks and content after vision-router's measure (0d6db585)
+A wrong look costs more than none (Kyoto Tower, the 4B's look: 3 kept, 0 right, found). So: a look only for a name fewer
+than 5 photos are tagged with (`needsLook`); content cut to the visible thing (`visible`: generic words, day numbers,
+counts and measured words go, the time of day stays), since their 4B check says no to "coffee stops essay", "day 1
+people". Bund/night test: matcher's cut P 1.00 R 0.54 (was 0.96 / 0.46), 0.1 · best 0.98 / 0.63, 0.02 · best 0.89 / 0.77;
+found 14 of 14 (was 12). The eval's reading is unchanged (41 alone; combined 39 right / 6 wrong of 45 shown).

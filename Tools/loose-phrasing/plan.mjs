@@ -4,7 +4,7 @@
 // so the line is no narrower than what the photos show. Format: side-session-notes ask-plan-format.md.
 //   node plan.mjs [name]      → results/plan-<name>.jsonl over the 96 eval phrasings (Qwen3-4B, LM Studio)
 //   node plan.mjs off         → the model-off plan (the grammar's own read; seen and unread words become content)
-import {A, CTX, EVAL} from './lib.mjs';
+import {A, CTX, EVAL, ITEMS} from './lib.mjs';
 import {GLOSS} from './prompt.mjs';
 import {writeFileSync} from 'node:fs';
 const HERE = new URL('.', import.meta.url).pathname;
@@ -120,6 +120,7 @@ export function compile(form, V, say = '') {
     const ord = one('order'), a = one('action');
     if (ord && ord !== 'best match first') w.push(ord);
     if (a === 'best') w.push('best' + (n ? ' ' + n : '')); else if (a && a !== 'show') w.push(a);
+    content = visible(content); without = visible(without);
     if (!w.length && !content && !without) continue;
     // the time of day stays in the content as written ("buildings lit up at night"): it helps the image match
     // (vision-router: best 0.52 → 0.70) and the part-of-day filter has already run
@@ -149,6 +150,25 @@ export function offline(say, ctx = CTX) {
 }
 // A look for a name (vision-router: "Kyoto Tower" alone 9 right of 107 kept; with a look 18 of 21): one narrow question,
 // asked only when the content has a capitalised word past the request's first, so the plan's own prompt stays as it was.
+// vision-router (0d6db585): a wrong look costs more than none; a name the index already knows (a tag or subject) is matched
+// on its tags, so a look goes only to names the shoot's index lacks
+export const needsLook = (content, say, items = ITEMS) => { if (!named(content, say)) return false;
+  const name = content.toLowerCase().replace(/^the\s+/, '').replace(/\s+at\s+(?:night|morning|evening|dusk|dawn)$/, '').trim();
+  return items.filter(it => (it.tags || []).some(t => String(t).toLowerCase() === name)).length < 5; };
+// content as the visible thing alone (vision-router: its 4B check says no to "coffee stops essay", "day 1 people"):
+// generic and filler words, day numbers, counts and words the line measures itself (sharp, kept, blown) go; what a
+// photo shows stays, the time of day included ("at night")
+export function visible(content, ctx = CTX) {
+  const ws = String(content || '').split(/\s+/).filter(Boolean), out = [];
+  for (let i = 0; i < ws.length; i++) { const w = ws[i], lw = w.toLowerCase().replace(/[^\p{L}\p{N}'-]/gu, '');
+    if (!lw || GENERIC.has(lw) && !['the', 'of', 'in', 'with', 'and', 'or', 'a', 'an'].includes(lw) || /^\d+$/.test(lw)) continue;
+    if (lw === 'day' && /^\d+$/.test(ws[i + 1] || '')) { i++; continue; }
+    let st = null; try { st = A.parse(lw + ' ', ctx).st; } catch (_) {}
+    if (st && !st.unknown.length && st.scope.length && st.scope.every(c => !CONTENT_KINDS.has(c.k) && !['part', 'has'].includes(c.k))) continue;
+    if (st && !st.unknown.length && !st.scope.length && st.verb && st.verb.k !== 'show') continue;
+    out.push(w); }
+  return out.join(' ').replace(/\s+(?:for|from|to)\s+(?:a|an|the)?\s*$/i, '').replace(/^(?:(?:the|of|in|with|and|or|a|an)\s+)+|(?:\s+(?:the|of|in|with|and|or|a|an))+$/gi, '').trim();
+}
 export const named = (content, say) => (say.match(/[\p{L}][\p{L}'’-]*/gu) || []).some((w, i) => i > 0 && /^\p{Lu}/u.test(w) && w !== 'I' && content.includes(w));
 export async function askLook(content, shoot = '') {
   const sys = `You describe how a named place, landmark, building, shop or sign looks in a photo, in plain visual words (8-15 words):
@@ -190,7 +210,7 @@ if (process.argv[1] && process.argv[1].endsWith('plan.mjs')) {
     const {readFileSync} = await import('node:fs');
     for (const l of readFileSync(HERE + 'results/plan-qwen.jsonl', 'utf8').trim().split('\n')) { const r = JSON.parse(l), say = (EVAL.find(i => i.id === r.id) || {}).say || '';
       const plan = compile(r.raw, V, say); let ms = 0;
-      for (const s of plan.steps) if (s.content && named(s.content, say)) { const t = performance.now(); s.look = await askLook(s.content) || null; ms += performance.now() - t; }
+      for (const s of plan.steps) if (s.content && needsLook(s.content, say)) { const t = performance.now(); s.look = await askLook(s.content) || null; ms += performance.now() - t; }
       rows.push({...r, plan, lookMs: ms}); }
   } else if (name === 'off') { for (const it of EVAL) rows.push({id: it.id, plan: offline(it.say), ms: 0}); }
   else {

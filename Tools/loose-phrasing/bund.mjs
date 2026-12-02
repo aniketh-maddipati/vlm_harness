@@ -5,7 +5,7 @@
 // are judged as a reading only: the clock on this card is off, the page's own filter is not what is tested here.
 //   VR_MATCH=<siglip_match.py> node bund.mjs        → results/bund.json + a table
 import {A, CTX, ITEMS} from './lib.mjs';
-import {vocab, askPlan, compile, offline, named, askLook, move, CONTENT_KINDS} from './plan.mjs';
+import {vocab, askPlan, compile, offline, needsLook, askLook, move, CONTENT_KINDS} from './plan.mjs';
 import {spawnSync} from 'node:child_process';
 import {readFileSync, writeFileSync} from 'node:fs';
 import {homedir} from 'node:os';
@@ -35,7 +35,7 @@ const SHOOTW = (() => { const n = {}; for (const it of ITEMS) for (const t of it
 await askPlan('hide the clips', V);
 for (const [say, lines, tk] of CASES) {
   const t = performance.now(), raw = await askPlan(say, V), on = compile(raw, V, say);
-  for (const s of on.steps) if (s.content && named(s.content, say)) s.look = await askLook(s.content, process.env.NOSHOOT ? '' : SHOOTW) || null;
+  for (const s of on.steps) if (s.content && needsLook(s.content, say)) s.look = await askLook(s.content, process.env.NOSHOOT ? '' : SHOOTW) || null;
   rows.push({say, lines, tk, on, off: offline(say), ms: performance.now() - t});
 }
 // one matcher call for every content phrase (model load ~5 s, then ~10 ms a phrase)
