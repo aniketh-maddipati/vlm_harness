@@ -95,7 +95,7 @@ final class SkimShakeTests: XCTestCase {
         let flat = [Float](repeating: 0.5, count: 32 * 18)
         let f = SkimShake.look(luma: flat, width: 32, height: 18, t: 1)
         XCTAssertEqual(f?.sharp ?? 1, 0, accuracy: 1e-9); XCTAssertEqual(f?.luma ?? 0, 0.5, accuracy: 1e-9)
-        let board = (0..<(32 * 18)).map { Float(($0 / 32 + $0 % 32) % 2) }
+        let board: [Float] = (0..<(32 * 18)).map { (i: Int) -> Float in Float((i / 32 + i % 32) % 2) }
         XCTAssertEqual(SkimShake.look(luma: board, width: 32, height: 18, t: 1)?.sharp ?? 0, 1, accuracy: 1e-9)
         XCTAssertNil(SkimShake.look(luma: flat, width: 2, height: 2, t: 0))
     }
