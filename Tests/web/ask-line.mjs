@@ -240,15 +240,17 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   let p = await pill(), s = await st();
   ok(p && p.state === 'rest' && /^Find or change photos/.test(p.t) && !p.act && p.h === 44 && Math.abs(p.w - p.want) <= 1 && Math.abs(p.left - p.right) <= 1 && p.hide && s.ask === null && !s.line, 'closed, the line rests as a slim bar where the card opens: the card\'s width, 44 px, the placeholder and a hide button', p);
   ok(!p.bar && !p.tray, '…clear of the key bar and the tray', p);
-  { const c = await L(async () => { const el = document.querySelector('[data-screen-label="1 Cull"]'); el.scrollTop = el.scrollHeight; await new Promise(r => setTimeout(r, 300)); const b = document.querySelector('[data-lumina="ask-rest"]').getBoundingClientRect(), T = [...document.querySelectorAll('[data-tile]')].map(x => x.getBoundingClientRect().bottom); const top = Math.max(...T); el.scrollTop = 0; return [Math.round(top), Math.round(b.top)]; });
-    ok(c[0] <= c[1], 'scrolled to the end, the last row sits above the bar', c); await wait(200); }
+  const grid = () => L(() => { const g = document.querySelector('[data-screen-label="1 Cull"]').getBoundingClientRect(), b = document.querySelector('[data-lumina="ask-rest"]'); return { bottom: Math.round(g.bottom), h: Math.round(g.height), bar: b ? Math.round(b.getBoundingClientRect().top) : null }; });
+  { const g = await grid(); ok(g.bottom <= g.bar, 'the grid ends above the bar: no row is ever drawn under it', g); }
   ok(s.tagged === 0 && !s.focus, 'the resting bar takes no keys and rings no tile', s);
   await shot('pill-1-rest');
   await key('Enter', 250); s = await st();
   ok(s.kept === 1, 'with the bar resting the keys are Pick\'s (⏎ keeps)', s.kept);
   await key('Meta+KeyZ', 250);
+  const g0 = await grid();
   await key('Meta+KeyK', 300); s = await st(); p = await pill();
   ok(s.line && s.focus && !p, '⌘K opens the card and the bar gives way to it', [s.line, s.focus, p]);
+  { const g1 = await grid(); ok(g1.h === g0.h, '…and the grid keeps its height (no jump as the card opens)', [g0, g1]); }
   await key('Escape', 350); s = await st(); p = await pill();
   ok(!s.line && p && p.state === 'rest', 'esc on the empty line puts it back to the bar', [s.line, p]);
   await page.click('[data-lumina="ask-rest"]'); await wait(300); s = await st();
