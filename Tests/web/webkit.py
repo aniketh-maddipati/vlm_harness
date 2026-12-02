@@ -123,6 +123,8 @@ class Page:
         if clock:
             base = int(time.mktime(time.strptime(clock, '%Y-%m-%dT%H:%M:%S')) * 1000)
             add('(() => { const R = Date, t0 = R.now(), b = %d; const now = () => b + (R.now() - t0); class D extends R { constructor(...a) { if (a.length === 0) super(now()); else super(...a); } static now() { return now(); } } window.Date = D; })();' % base)
+        # The landing before import is the app's first screen; these suites start past it (the probe does the same).
+        add("try { localStorage.setItem('lumina-land-off', '1'); } catch (_) {}")
         if not storage_writes:
             add("Storage.prototype.setItem = function () { throw new DOMException('storage writes off', 'QuotaExceededError'); };")
         if probe:   # the Mac probe's own page helpers (tile meter, frame pacing); its message posts no-op here
