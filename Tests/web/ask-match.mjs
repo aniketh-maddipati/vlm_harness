@@ -16,7 +16,7 @@ const names = Array.from({ length: N }, (_, i) => 'DSC0' + (2001 + i) + '.ARW'),
 (await makeJpegs(browser, N)).forEach((j, i) => fs.writeFileSync(path.join(dir, names[i]), tiff({ date: '2026:11:01 20:' + String(10 + i) + ':00', jpeg: j })));
 
 const bridge = new Bridge();
-bridge.tags = {}; for (let i = 0; i < N; i++) bridge.tags[rel(i)] = { labels: ['automobile', 'street'], faces: 0, text: [] };   // Vision calls every street an automobile
+bridge.tags = {}; for (let i = 0; i < N; i++) bridge.tags[rel(i)] = { labels: ['automobile', 'street', 'motorcycle', 'scooter'], faces: 0, text: [] };   // Vision calls every street an automobile
 const { ctx, page, errors } = await open(browser, bridge, { ask: true, query: 'debug' });
 bridge.pending = dir; await page.evaluate(() => __lumina.openFolder());
 await page.waitForFunction(n => { const l = __lumina.logic(); return l.real && l.real.length === n && !l.state.realLoad; }, N, { timeout: 60000 });
@@ -70,6 +70,28 @@ ok(/“automobile”/.test(rest || '') && !/everything/.test(rest || ''), 'the b
 await page.waitForTimeout(400); const pill = await L(() => document.body.innerText);
 ok(/“automobile”/.test(pill), 'the bar keeps naming “automobile” while its photos are shown', pill.slice(-300));
 ok(shown === 1, 'only the photo that looks like an automobile is shown, not every photo Vision labelled', shown);
+// several words: each matched on its own; a word nothing looks like counts 0 and lets nobody in; each tile names the word that let it in
+for (let i = 0; i < 4; i++) { bridge.siglip[rel(i)].motorcycle = 0.002; bridge.siglip[rel(i)].scooter = i === 1 ? 0.4 : 0.001; }
+await L(() => { const l = __lumina.logic(); l.setState({ askView: null, askCv: 0 }); }); await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+await page.keyboard.press('Slash'); await page.waitForTimeout(300);
+await page.keyboard.press('Meta+A'); await page.keyboard.press('Backspace');
+await page.keyboard.type('show automobile, or motorcycle, or scooter', { delay: 10 }); await page.waitForTimeout(400); await page.keyboard.press('Enter'); await page.waitForTimeout(1200);
+const words = (bridge.matchAsks || []).slice(-3).map(x => x.content).sort().join(',');
+ok(words === 'automobile,motorcycle,scooter', 'each word is asked of the match on its own', words);
+await page.keyboard.type('show automobile, or motorcycle, or scooter', { delay: 10 }); await page.waitForTimeout(500);
+const cr3 = await L(() => __lumina.logic().askCalc().crumbs.map(x => x.t + (x.n != null ? ' ' + x.n : '')));
+ok(cr3[0] === '“automobile” 1' && cr3[1] === 'or “motorcycle” 0' && cr3[2] === 'or “scooter” 1', 'one crumb per word with its own count; the word nothing looks like says 0', cr3);
+await page.keyboard.press('Enter'); await page.waitForTimeout(900);
+const shown3 = await L(() => { const c = window.luminaCanvas, v = c && c.state ? c.state() : null; return v ? v.shown : null; });
+ok(shown3 === 2, 'automobile or scooter: 2 photos, motorcycle lets nobody in', shown3);
+const whyM = await L(() => __lumina.logic().askWhyMap());
+ok(whyM && Object.values(whyM).map(w => w.join()).sort().join('|') === 'automobile|scooter', 'each photo is named by the word that let it in', whyM);
+const chip = await L(() => document.body.innerText.includes('scooter'));
+ok(chip, 'the tile wears its word');
+bridge.locate = { [rel(1)]: { seen: 'yes', box: [0.2, 0.3, 0.4, 0.3], subject: true } };
+await L(r => { const l = __lumina.logic(), id = l.data.order.find(i => l.data.byId[i].path === r); l.setState({ cur: id, large: true }); }, rel(1)); await page.waitForTimeout(800);
+const box = await L(() => [...document.querySelectorAll('div')].filter(d => d.style.border === '2px solid rgb(255, 210, 122)' && d.textContent === 'scooter').map(d => [d.style.left, d.style.top, d.style.width])[0] || null);
+ok(box && box[0] === '20%' && box[1] === '30%' && box[2] === '40%', 'Space: the scooter outlined where the vision model finds it, named', box);
 ok(errors.length === 0, 'no page errors', errors);
 await ctx.close(); await browser.close();
 console.log(fails.length ? fails.length + ' FAIL' : 'all ok'); process.exit(fails.length ? 1 : 0);
