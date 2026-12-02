@@ -233,6 +233,32 @@ const say = async (p, q) => { await p.keyboard.press('/'); await p.waitForTimeou
     ok(done && (Object.keys(R).length > 0 || /no clips match/.test(w || '')), '…then the phrase is applied, or says nothing matches (' + JSON.stringify(R) + ' · ' + w + ')');
     await shut(p); if (Object.keys(await rg()).length) { await p.keyboard.press('Meta+z'); await p.waitForTimeout(400); } }
   ok(await p.evaluate(() => [...document.querySelectorAll('[data-lumina="ask-bar"] button')].every(b => b.getBoundingClientRect().height >= 28)), 'every button in the bar is 28 px tall or more');
+  // a part by hand, in the Viewer: I where it starts, I where it ends, K keeps the stretch
+  { const rg = () => p.evaluate(() => JSON.parse(JSON.stringify(window.luminaSkimDebug('ranges')))), pic = () => p.evaluate(() => !!document.querySelector('[data-pic]'));
+    const strip = () => p.evaluate(() => [...document.querySelectorAll('[data-lumina="parts-strip"] [data-part]')].map(e => e.getAttribute('data-part')));
+    for (let k = 0; k < 3 && !(await pic()); k++) { await p.keyboard.press('Enter'); await p.waitForTimeout(500); }
+    ok(await pic(), 'the Viewer is open');
+    const d0 = await decided(p), n0 = Object.keys(await rg()).length;
+    for (let k = 0; k < 8; k++) { await p.keyboard.press('Shift+ArrowLeft'); await p.waitForTimeout(60); }
+    await p.keyboard.press('i'); await p.waitForTimeout(250);
+    ok((await strip()).includes('from'), 'I: where the part starts shows on the strip (' + JSON.stringify(await strip()) + ')');
+    for (let k = 0; k < 3; k++) { await p.keyboard.press('Shift+ArrowRight'); await p.waitForTimeout(120); }
+    await p.keyboard.press('i'); await p.waitForTimeout(250);
+    { const line = await p.evaluate(() => document.body.innerText.split('\n').find(l => /K keeps it, C cuts it/.test(l)) || '');
+      ok((await strip()).includes('pending') && /^.*part \d\d:\d\d\.\d to \d\d:\d\d\.\d · K keeps it, C cuts it · esc drops it/.test(line), 'I again: the stretch shows, and the line under the bar says what K and C will do (' + line.slice(0, 120) + ')'); }
+    if (process.env.LUMINA_SHOT) await p.screenshot({path:process.env.LUMINA_SHOT.replace(/\.png$/, '-viewer.png')});
+    await p.keyboard.press('m'); await p.waitForTimeout(250);
+    ok(Object.keys(await rg()).length === n0 && await decided(p) === d0, 'M with a stretch up marks nothing: a part is kept or cut');
+    await p.keyboard.press('k'); await p.waitForTimeout(400);
+    let R = await rg(), L = Object.values(R).find(x => x.length === 1 && x[0][2] === 'keep');
+    ok(Object.keys(R).length === n0 + 1 && !!L && L[0][1] > L[0][0], 'K keeps the stretch as a part (' + JSON.stringify(R) + ')');
+    ok(await decided(p) === d0 && !(await strip()).includes('pending') && (await strip()).includes('keep'), '…the clip’s own mark is as it was, and the strip shows the part');
+    await p.keyboard.press('Meta+z'); await p.waitForTimeout(400);
+    ok(Object.keys(await rg()).length === n0, '⌘Z takes the part back');
+    await p.keyboard.press('i'); await p.waitForTimeout(200); await p.keyboard.press('Escape'); await p.waitForTimeout(250);
+    ok(!(await strip()).includes('from') && await pic(), 'esc drops a stretch that was started, and stays in the Viewer');
+    await p.keyboard.press('k'); await p.waitForTimeout(700);
+    { const d1 = await decided(p); ok(Object.keys(await rg()).length === n0 && Math.abs(d1 - d0) <= 1, 'with no stretch, K makes no part: it is the clip’s mark again (decided ' + d0 + ' → ' + d1 + ')'); } await p.keyboard.press('Meta+z'); await p.waitForTimeout(300); }
   ok(!errs.length, 'no page errors' + (errs.length ? ': ' + errs.join(' | ') : ''));
   await p.context().close(); }
 await b.close(); fs.rmSync(T, {recursive:true, force:true});

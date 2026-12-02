@@ -246,7 +246,7 @@ export class Bridge {
         const best = Math.max(...Object.values(scores)), rel = typeof msg.rel === 'number' ? msg.rel : 0.1, cut = Math.max(0.003, rel * best);
         const kept = Object.keys(scores).filter(k => scores[k] >= cut);
         const out = { scores, cut, best, found: best >= 0.1, check: 'words', sure: [], kept: kept.length, looks: qs.slice(1), rel, model: 'stub-siglip', ms: 1 };
-        const also = (this.siglipAlso || {})[msg.content]; if (also) { out.keep = [...new Set((out.found ? kept : []).concat(also))]; out.found = out.keep.length > 0; }   // SetsBridge: + Vision's sure labels and the 4B tags
+        const also = (this.siglipAlso || {})[msg.content]; if (also) { out.keep = [...new Set((out.found ? kept : []).concat(also))]; out.found = out.keep.length > 0; out.by = Object.fromEntries(out.keep.map(r => [r, also.includes(r) && !(kept.includes(r) && best >= 0.1) ? 'label' : 'image'])); }   // SetsBridge: + Vision's sure labels and the 4B tags
         if (!out.found) out.nearest = this.siglipNearest || []; return out; }
       case 'masks': {
         (this.maskAsks = this.maskAsks || []).push(msg.preview);
