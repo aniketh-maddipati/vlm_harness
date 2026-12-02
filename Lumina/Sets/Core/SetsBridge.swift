@@ -737,7 +737,8 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             // index are done here. The found test asks the 4B (127.0.0.1:1234) whether each of the
             // three best photos shows the phrase: two yeses find it; without a vision model, a photo
             // the 4B index tags with a word of the phrase, or a best probability of 0.1, does. Null
-            // while nothing named is indexed. Nothing is written. Contract: ask-plan-format.md.
+            // while nothing named is indexed. When nothing is found, `nearest` names up to three things the
+            // 4B index says the closest photos show instead. Nothing is written. Contract: ask-plan-format.md.
             let items = (body["items"] as? [[String: Any]] ?? []).compactMap(Self.ingestPreview)
             let content = String((body["content"] as? String ?? "").prefix(200)).trimmingCharacters(in: .whitespacesAndNewlines)
             guard !content.isEmpty, askSiglip.indexed(items) > 0 else { return (NSNull(), nil) }
@@ -777,6 +778,7 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
                                       "found": found, "check": check, "sure": sure, "kept": kept.count, "looks": looks, "rel": rel,
                                       "model": askSiglip.modelName, "ms": Int(Date().timeIntervalSince(t0) * 1000)]
             if let c = withoutCut { out["without"] = dropped; out["without_cut"] = (c * 1e4).rounded() / 1e4 }
+            if !found || kept.isEmpty { out["nearest"] = SetsAskSiglip.nearest(ranked.map { ($0.key, $0.value) }, entries, total: items.count) }
             return (out, nil)
         #endif
         #if DEBUG || LUMINA_TOOLS

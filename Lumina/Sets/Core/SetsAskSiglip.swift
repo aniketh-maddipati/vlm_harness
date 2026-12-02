@@ -194,6 +194,31 @@ nonisolated final class SetsAskSiglip: @unchecked Sendable {
         return out
     }
 
+    /// What is here instead, when nothing looks like the content: phrases the 4B index used for the
+    /// closest photos (their subjects first, then tags), each on at least two of the five closest and on
+    /// at most 15 % of the photos named (so not "daytime"), with how many photos carry it; at most three.
+    /// On loose-phrasing's 96 phrasings (2026-12-02): 10 of 14 declined real or absent asks get one
+    /// (river → stream, canal; "we ate" → food; indoor → shop; gloomy → dusk), 17 of 53 declined junk asks too.
+    static func nearest(_ ranked: [(SetsIngest.Preview, Double)], _ entries: [(SetsIngest.Preview, SetsAskIndex.Entry)], total: Int) -> [[String: Any]] {
+        let phrases = { (e: SetsAskIndex.Entry) -> [String] in
+            var o: [String] = []
+            for x in [e.subject] + e.tags { let t = x.lowercased().trimmingCharacters(in: .whitespaces); if t.count > 2, t != "none", !o.contains(t) { o.append(t) } }
+            return o
+        }
+        var of: [SetsIngest.Preview: [String]] = [:], count: [String: Int] = [:]
+        for (p, e) in entries { let ph = phrases(e); of[p] = ph; for x in ph { count[x, default: 0] += 1 } }
+        var weight: [String: Double] = [:], hits: [String: Int] = [:]
+        for (p, v) in ranked.prefix(5) { for x in of[p] ?? [] { weight[x, default: 0] += v; hits[x, default: 0] += 1 } }
+        let most = max(2, Int(0.15 * Double(max(total, 1))))
+        var out: [String] = []
+        for (x, _) in weight.sorted(by: { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }) {
+            guard hits[x, default: 0] >= 2, let n = count[x], n >= 2, n <= most, !out.contains(where: { $0.contains(x) || x.contains($0) }) else { continue }
+            out.append(x)
+            if out.count == 3 { break }
+        }
+        return out.map { ["phrase": $0, "n": count[$0] ?? 0] }
+    }
+
     /// `look: 'index'`: for the content's capitalised words ("the Bund", "Kyoto Tower"), the 4B index's
     /// subject and tags of photos that name them all, subject matches first, at most six.
     static func indexLooks(_ content: String, _ entries: [(SetsIngest.Preview, SetsAskIndex.Entry)]) -> [String] {

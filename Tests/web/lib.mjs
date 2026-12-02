@@ -245,7 +245,8 @@ export class Bridge {
         for (const q of items) scores[q.p] = Math.max(0, ...qs.map(t => this.siglip[q.p][t] || 0));
         const best = Math.max(...Object.values(scores)), rel = typeof msg.rel === 'number' ? msg.rel : 0.1, cut = Math.max(0.003, rel * best);
         const kept = Object.keys(scores).filter(k => scores[k] >= cut);
-        return { scores, cut, best, found: best >= 0.1, check: 'words', sure: [], kept: kept.length, looks: qs.slice(1), rel, model: 'stub-siglip', ms: 1 }; }
+        const out = { scores, cut, best, found: best >= 0.1, check: 'words', sure: [], kept: kept.length, looks: qs.slice(1), rel, model: 'stub-siglip', ms: 1 };
+        if (!out.found) out.nearest = this.siglipNearest || []; return out; }
       case 'masks': {
         (this.maskAsks = this.maskAsks || []).push(msg.preview);
         const q = msg.preview;
