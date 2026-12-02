@@ -109,6 +109,41 @@ const PICK={
   months:['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
 };
 
+// ---- spans: a part of a clip, in seconds from its start ------------------------------------------------
+// Video's "who" can be a part of a clip ("the steady part", "5 s after the bump", "the first 10 s"), not only the clip.
+// A span is [in, out) in seconds; a list of spans is sorted and never overlaps. Pure maths: no clip, no page, no model.
+// A clip is measured at a few moments (samples: [{t, …}], t in seconds, in order). A sample speaks for the time around it,
+// up to halfway to its neighbours and to the clip's ends, so a run of samples that pass is a span.
+const SPAN={
+  // sorted, clamped to [0, dur], touching or overlapping spans joined, empty ones dropped
+  norm(spans,dur){ const L=(spans||[]).map(([a,b])=>[Math.max(0,a),dur==null?b:Math.min(dur,b)]).filter(([a,b])=>b>a).sort((x,y)=>x[0]-y[0]||x[1]-y[1]), out=[];
+    for(const s of L){ const p=out[out.length-1]; if(p&&s[0]<=p[1]) p[1]=Math.max(p[1],s[1]); else out.push([s[0],s[1]]); } return out; },
+  // the time each sample speaks for: [from, to) per sample
+  cells(samples,dur){ return samples.map((s,i)=>[i?(samples[i-1].t+s.t)/2:0,i<samples.length-1?(s.t+samples[i+1].t)/2:dur]); },
+  // runs of samples that pass. o.gap: spans closer than this are one (a single bad sample in a good run does not split it when its
+  // cell is shorter); o.min: a span shorter than this is dropped; o.pad: seconds taken off each end that touches a failing sample
+  // (the edge of a run is where it was measured to fail, so the true edge is somewhere inside the neighbouring cell). A sample for
+  // which ok() says null (not measured) never passes.
+  runs(samples,ok,dur,o){ o=o||{}; if(!samples||!samples.length||!(dur>0)) return []; const C=SPAN.cells(samples,dur); let out=[];
+    samples.forEach((s,i)=>{ if(ok(s,i)===true) out.push(C[i].slice()); }); out=SPAN.norm(out,dur);
+    if(o.gap>0){ const J=[]; for(const s of out){ const p=J[J.length-1]; if(p&&s[0]-p[1]<o.gap) p[1]=s[1]; else J.push(s); } out=J; }
+    if(o.pad>0) out=out.map(([a,b])=>[a>0?a+o.pad:a,b<dur?b-o.pad:b]).filter(([a,b])=>b>a);
+    return o.min>0?out.filter(([a,b])=>b-a>=o.min-1e-9):out; },
+  and(A,B){ const out=[]; let i=0,j=0; while(i<A.length&&j<B.length){ const a=Math.max(A[i][0],B[j][0]), b=Math.min(A[i][1],B[j][1]); if(b>a) out.push([a,b]); if(A[i][1]<B[j][1]) i++; else j++; } return out; },
+  or(A,B){ return SPAN.norm((A||[]).concat(B||[])); },
+  not(A,dur){ const out=[]; let at=0; for(const [a,b] of SPAN.norm(A,dur)){ if(a>at) out.push([at,a]); at=b; } if(dur>at) out.push([at,dur]); return out; },
+  head(dur,n){ return dur>0&&n>0?[[0,Math.min(n,dur)]]:[]; },
+  tail(dur,n){ return dur>0&&n>0?[[Math.max(0,dur-n),dur]]:[]; },
+  mid(dur,n){ return dur>0&&n>0?[[Math.max(0,(dur-n)/2),Math.min(dur,(dur+n)/2)]]:[]; },
+  // around a moment: `before` seconds up to it and `after` seconds from it ("5 s after the bump": around(t, 0, 5, dur))
+  around(t,before,after,dur){ return SPAN.norm([[t-(before||0),t+(after||0)]],dur); },
+  len(A){ return (A||[]).reduce((s,[a,b])=>s+(b-a),0); },
+  // the longest span, for "the best part": one take out of a clip
+  longest(A){ return (A||[]).reduce((m,s)=>!m||s[1]-s[0]>m[1]-m[0]?s:m,null); },
+  // on the clip's frames: in rounds down, out rounds up, as whole frame counts {in, out} (the export writes frames, never seconds)
+  frames(A,fps,nf){ return (A||[]).map(([a,b])=>({in:Math.max(0,Math.floor(a*fps+1e-6)),out:nf==null?Math.ceil(b*fps-1e-6):Math.min(nf,Math.ceil(b*fps-1e-6))})).filter(x=>x.out>x.in); }
+};
+
 // ---- Skim (video): the same line over clips ---------------------------------------------------------
 // A surface is its own words (who and what), its own tests for them, and its own plan: ops the Skim page applies as one undo step.
 // A clip record: {id, date, mark:'keep'|'maybe'|'cut'|null, dur (s), fps, w, h, tall, gamma ('S-Log3'|'S-Log2'|'HLG'|'none'|null),
@@ -722,6 +757,7 @@ return {judge,judgeWords,pickScore,propose,JUDGE,unknowns,WORDS,context,parse,pa
 }
 // LuminaAsk is Pick's line, as before; LuminaAsk.surface('skim') is the same engine over clips (built once, when first asked for)
 const SURFACES={skim:SKIM}, BUILT={}, LuminaAsk=build(null);
+LuminaAsk.span=SPAN;
 LuminaAsk.surface=name=>SURFACES[name]?(BUILT[name]||(BUILT[name]=build(SURFACES[name]))):null;
 g.LuminaAsk=LuminaAsk; if(typeof module!=='undefined'&&module.exports) module.exports=LuminaAsk;
 })(typeof window!=='undefined'?window:globalThis);
