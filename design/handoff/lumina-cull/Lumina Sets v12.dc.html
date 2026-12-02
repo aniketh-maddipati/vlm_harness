@@ -1255,7 +1255,7 @@ class Component extends DCLogic {
     const lim=cf.fl?2/cf.fl:null; out.push({k:'shutter vs focal',key:'hold M',v:cf.exp&&cf.fl?(cf.exp<lim?(lim/cf.exp).toFixed(1)+'× faster':(cf.exp/lim).toFixed(1)+'× slower')+' than 2/'+cf.fl:'no shutter data',c:fg,sub:cf.exp&&cf.fl?F.exp(cf.exp)+' at '+cf.fl+' mm':''});
     const A=(this._lm||{})[cf.id], ok=A&&!A.err, hi=ok?A.hi:(cf.clip||0);
     const hiSub=ok&&hi>=0.2?(A.hiAll<0.2*hi?'one or two channels · likely recoverable in RAW':'all channels · white in RAW too'):''; out.push({k:'highlights',key:'hold E',v:hi<0.2?'nothing clipped':hi<2?'small areas clipped':'clipped · '+Math.round(hi)+'% of frame',c:fg,sub:[hiSub,ok&&A.lo>2?'shadows blocked '+Math.round(A.lo)+'%':''].filter(Boolean).join(' · ')});
-    if(ok) out[1].sub=(out[1].sub?out[1].sub+' · ':'')+'streak '+Math.round(A.aniso*100)+'% '+(A.motionDir==='v'?'vertical':'horizontal');
+    const ed=out.find(x=>x.k==='edge detail'); if(ok&&ed) ed.sub=(ed.sub?ed.sub+' · ':'')+'streak '+Math.round(A.aniso*100)+'% '+(A.motionDir==='v'?'vertical':'horizontal');
     out.push({k:'focus point',key:'hold B',v:cf.subj?Math.round(cf.subj.x*100+cf.subj.w*50)+'% across · '+Math.round(cf.subj.y*100+cf.subj.h*50)+'% down':'not in file',c:fg,sub:cf.subj?this.afDetail(cf.subj,A):'B shows measured detail'});
     return out; }
   afDetail(sj,A){ if(!A||A.err||!A.grid) return ''; const G=A.G||8, gx0=Math.max(0,Math.floor(sj.x*G)), gx1=Math.min(G-1,Math.floor((sj.x+sj.w)*G-1e-6)), gy0=Math.max(0,Math.floor(sj.y*G)), gy1=Math.min(G-1,Math.floor((sj.y+sj.h)*G-1e-6)); let t=0,n=0; for(let y=gy0;y<=gy1;y++) for(let x=gx0;x<=gx1;x++){ t+=A.grid[y*G+x]; n++; } const r=n?t/n:0;
