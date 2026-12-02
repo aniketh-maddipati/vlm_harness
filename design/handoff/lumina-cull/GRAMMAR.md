@@ -13,6 +13,7 @@ MOVE
 ↑↓            row above / below, same column · on a stack: ↓ opens, ↑ closes
 ⌥←→           skip a whole stack or run of singles
 ⌘←→           previous / next row
+J L           previous / next time gap on the rail · ⇧J ⇧L previous / next lens change
 ⌥↑↓           previous / next group in a row not yet seen
 ⏎             photo: keep, next · closed stack: open · open frame: keep, next frame · after the last frame the stack closes
 ⏎ hold        keep and move on, repeating · a closed stack keeps its best frame · Space opens the large view
@@ -28,7 +29,7 @@ K R           in an open stack or large view: the frame shown
 ⇧K            stack (open or closed): keep every frame
 Q / ⌘Z        undo · ⇧Q / ⇧⌘Z redo · the key bar shows how many steps each way
 ⌥⌘⌫          start over · press twice · clears every keep for this shoot · one undo step
-U L G Y 1–5   not used · the footer names the right key
+U G Y 1–5     not used · the footer names the right key
 
 SEEN · PASSES
 a row is marked seen when the cursor leaves it

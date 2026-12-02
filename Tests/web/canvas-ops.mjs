@@ -282,7 +282,7 @@ ok((await L(() => window.luminaCanvas.current())) && (await L(() => window.lumin
 await page.keyboard.press('Meta+z'); await wait(300);
 ok((await L(() => window.luminaCanvas.current().lock)) === false, '⌘Z undoes the lock');
 ok((await L(() => window.luminaCanvas.lock(true))) === true && (await L(() => window.luminaCanvas.lock(false))) === true && (await L(() => window.luminaCanvas.current().lock)) === false, 'lock(false) unlocks');
-await L(() => { while (__l().state.undo.length) __l().undo(); delete window.lumina; window.luminaCanvas.reset(); }); await wait(500);
+await L(() => { while (__l().state.undo.length) __l().undo(); __l().setState({ marks: {} }); /* the keep set straight into state for pick one was never an undo step; with it gone the picks tray goes too (it comes with the first pick) */ delete window.lumina; window.luminaCanvas.reset(); }); await wait(500);
 ok((await L(() => window.luminaCanvas.current())) === null && (await snap()).rows === home.rows, 'home again: the page as it was');
 ok(!(await L(() => window.luminaCanvas.apply([{ op: 'keep', ids: ['f0'] }]))).ok, 'ops it does not own (keep, look) are left to the page');
 ok(errors.length === 0, 'no page errors', errors.slice(0, 3));
