@@ -21,8 +21,17 @@ nonisolated enum SkimSignals {
         let upright = size.applying(transform)
         let px = scaled(width: abs(upright.width), height: abs(upright.height))
         try readPicture(asset: asset, track: video, width: px.width, height: px.height, into: &b)
-        if let audio = try await asset.loadTracks(withMediaType: .audio).first { try? readSound(asset: asset, track: audio, into: &b) }
+        if let audio = try await asset.loadTracks(withMediaType: .audio).first { try? readSound(asset: asset, track: audio) { b.sound($0) } }
         return b.finish()
+    }
+
+    /// The clip's sound as onsets for sound sync (`SkimSync.Envelope`). Throws when the clip has no sound.
+    static func onsets(_ url: URL) async throws -> [Float] {
+        let asset = AVURLAsset(url: url)
+        guard let audio = try await asset.loadTracks(withMediaType: .audio).first else { throw Failed(why: "the clip has no sound") }
+        var e = SkimSync.Envelope(audioRate: SkimTracks.audioRate)
+        try readSound(asset: asset, track: audio) { e.feed($0) }
+        return e.onsets
     }
 
     /// The picture's size at `SkimTracks.edge` on its long side, even numbers (the decoder's 4:2:0 wants them).
@@ -59,7 +68,7 @@ nonisolated enum SkimSignals {
         if reader.status == .failed { throw Failed(why: "the clip couldn’t be decoded") }
     }
 
-    private static func readSound(asset: AVAsset, track: AVAssetTrack, into b: inout SkimTracks.Builder) throws {
+    private static func readSound(asset: AVAsset, track: AVAssetTrack, _ take: (UnsafeBufferPointer<Float>) -> Void) throws {
         let reader = try AVAssetReader(asset: asset)
         let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
             AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: SkimTracks.audioRate, AVNumberOfChannelsKey: 1,
@@ -74,7 +83,7 @@ nonisolated enum SkimSignals {
             var len = 0, ptr: UnsafeMutablePointer<Int8>?
             guard CMBlockBufferGetDataPointer(block, atOffset: 0, lengthAtOffsetOut: nil, totalLengthOut: &len, dataPointerOut: &ptr) == kCMBlockBufferNoErr,
                   let ptr, CMBlockBufferIsRangeContiguous(block, atOffset: 0, length: len) else { continue }
-            ptr.withMemoryRebound(to: Float.self, capacity: len / 4) { b.sound(UnsafeBufferPointer(start: $0, count: len / 4)) }
+            ptr.withMemoryRebound(to: Float.self, capacity: len / 4) { take(UnsafeBufferPointer(start: $0, count: len / 4)) }
         }
     }
 
