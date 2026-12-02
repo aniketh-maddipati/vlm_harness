@@ -106,7 +106,7 @@ compare('Bundled third-party code', table('Bundled third-party code'), vendor, '
 NET = r'\b(URLSession|NSURLConnection|NSURLDownload|NWConnection|NWListener|NWBrowser|CFSocket\w*|CFStreamCreatePairWithSocket\w*|getaddrinfo|gethostbyname)\b|\bsocket\(|WKWebsiteDataStore\.default\(\)'
 # Debug-only reach, named here one file at a time: the whole file must sit inside #if DEBUG (Release compiles
 # none of it) and may name only the Mac's loopback. TRUST.md lists each under "Debug builds only".
-DEBUG_NET = {'Lumina/Sets/Core/SetsAskModel.swift'}
+DEBUG_NET = {'Lumina/Sets/Core/SetsAskModel.swift', 'Lumina/Sets/Core/SetsAskSiglip.swift'}
 def debug_only(f, t):
     code = [l.strip() for l in t.split('\n') if l.strip()]
     hosts = set(re.findall(r'(?:https?|wss?|ftp)://([A-Za-z0-9.-]+)', t))

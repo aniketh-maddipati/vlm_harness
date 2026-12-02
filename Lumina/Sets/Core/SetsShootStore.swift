@@ -193,6 +193,15 @@ nonisolated struct SetsShootStore {
         try SetsFileOps.replaceOwn(json, at: try dir(id).appendingPathComponent("askindex.json"))
     }
 
+    /// Wide search's SigLIP 2 index of the shoot (`siglip.json`, Debug builds: `SetsAskSiglip.Kept`).
+    func askSiglip(_ id: String) -> Data? {
+        try? Data(contentsOf: dir(id).appendingPathComponent("siglip.json"))
+    }
+
+    func saveAskSiglip(_ id: String, _ json: Data) throws {
+        try SetsFileOps.replaceOwn(json, at: try dir(id).appendingPathComponent("siglip.json"))
+    }
+
     /// The numbers the Open screen shows for a shoot. Written only when they change.
     func saveSummary(_ id: String, photos: Int?, seen: Int?, keepers: Int?, last: String?) throws {
         _ = try dir(id)
