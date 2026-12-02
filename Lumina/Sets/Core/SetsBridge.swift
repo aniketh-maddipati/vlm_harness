@@ -80,6 +80,8 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     /// "<folder>/<file>" names are on disk.
     var ingestRoots: [URL] = []
     private var lastOpened: URL?
+    /// When the open shoot was opened in this run: a `.lumina-bak` from before it is an earlier session's (`SetsCleanup`).
+    private var openedAt = Date()
     /// The folder the user picked for the last export in this run: with the opened folders, the
     /// only places Show in Finder opens (`revealURL`).
     private var lastExport: URL?
@@ -351,6 +353,7 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
         access.openShoot(url, scoped: false)
         ingest.register(url)
         lastOpened = url
+        openedAt = Date()
         let place = SetsShootStore.id(for: url), volume = SetsFileOps.volumeID(url)
         // A recent's own id; else the shoot that is at this place; else a recent renamed or moved
         // here since (its bookmark follows it); else a new shoot.
@@ -1080,6 +1083,14 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             try? shoots.remove(id)
             onShootsChanged?()
             return (true, nil)
+        case "workingFilesScan":
+            guard let id = body["id"] as? String, SetsShootStore.isID(id) else { return (NSNull(), nil) }
+            return (SetsCleanup.scan(shootDir: shoots.folder(id), roots: cleanupRoots(), openedAt: openedAt, isCard: SetsFileOps.isCard).json, nil)
+        case "workingFilesFree":
+            guard let id = body["id"] as? String, SetsShootStore.isID(id) else { return (NSNull(), nil) }
+            let r = SetsCleanup.free(shootDir: shoots.folder(id), roots: cleanupRoots(), openedAt: openedAt, isCard: SetsFileOps.isCard)
+            onShootsChanged?()
+            return (["freed": r.freed, "failed": r.failed], nil)
         case "writeInto":
             return (await writeInto(label: body["label"] as? String ?? "", files: body["files"] as? [[String: Any]] ?? [], dir: body["dir"] as? String), nil)
         case "readSidecars":
@@ -2291,6 +2302,8 @@ extension SetsBridge {
 
     /// Every folder Handoff may look inside: the kept ones, Save to, the open shoot's folder.
     private func pickRoots() -> [URL] { skimPlaceRoots() + [pickSaveToFolder(), lastOpened].compactMap { $0 } }
+    /// Where Lumina left `.lumina-bak` files: the opened folders and Handoff's Save to. Never a kept place it only reads.
+    private func cleanupRoots() -> [URL] { ingest.rootURLs + [lastOpened, pickSaveToFolder()].compactMap { $0 } }
 
     private func pickGranted(_ path: String, roots: [URL]? = nil) -> Bool {
         SkimArrange.plain(path) && (roots ?? pickRoots()).contains { SkimPlaces.inside(path, root: $0) }

@@ -195,7 +195,7 @@ export class Bridge {
       case 'openFolder': {
         const url = this.pending; this.pending = null; if (!url) return null;
         if (this.denied === url) return { denied: path.basename(url) };
-        this.roots[path.basename(url)] = url; this.current = url; return list(url);
+        this.roots[path.basename(url)] = url; this.current = url; this.openedAt = Date.now(); return list(url);
       }
       case 'shootOpened': {
         const id = 'id-' + path.basename(this.current);
@@ -302,6 +302,17 @@ export class Bridge {
       case 'reveal': this.revealed.push(msg.path); return true;
       case 'cullCard': return false;
       case 'workingFiles': return 1234;
+      // SetsCleanup: the shoot's container caches (a number a test sets) and the `.lumina-bak` files in the opened folders
+      // older than this open; free deletes them (the Mac trashes). A root a test marks as a card (`this.cards`) is skipped.
+      case 'workingFilesScan': case 'workingFilesFree': {
+        const roots = Object.values(this.roots).filter(r => !(this.cards || new Set()).has(r)), baks = [];
+        for (const r of roots) for (const n of fs.readdirSync(r)) { const p = path.join(r, n), st = fs.lstatSync(p); if (st.isFile() && n.endsWith('.lumina-bak') && st.mtimeMs < (this.openedAt || 0)) baks.push({ path: p, bytes: st.size }); }
+        const caches = +this.cacheBytes || 0, bytes = caches + baks.reduce((a, b) => a + b.bytes, 0);
+        if (msg.op === 'workingFilesScan') return { bytes, caches, baks: bytes - caches, n: baks.length, names: baks.map(b => path.basename(b.path)).slice(0, 12) };
+        let freed = caches; this.cacheBytes = 0; (this.freed = this.freed || []).push(...baks.map(b => b.path));
+        for (const b of baks) { fs.rmSync(b.path); freed += b.bytes; }
+        return { freed, failed: 0 };
+      }
       case 'removeShoot': delete this.sessions[msg.id]; this.index = this.index.filter(s => s.id !== msg.id); return true;
       case 'reopen': { const s = this.index.find(x => x.id === msg.id); if (!s) return false; this.pending = s.path; this.kick(); return true; }
       case 'reopenCurrent': this.pending = this.current; this.kick(); return true;

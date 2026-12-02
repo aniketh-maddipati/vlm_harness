@@ -2,8 +2,8 @@
 // newest RAW; a click opens the survey (folders that hold RAWs, newest first); a click on a folder opens it in Pick;
 // a drive Lumina has not been let into asks once. The prototype's twin in parity mode shows none.
 //   node Tests/web/tethers.mjs            (TETHERS_SHOTS=<dir> also saves a screenshot)
-import path from 'path';
-import { pw, Bridge, open, deadline } from './lib.mjs';
+import fs from 'fs'; import os from 'os'; import path from 'path';
+import { pw, Bridge, open, deadline, makeJpegs, tiff } from './lib.mjs';
 deadline('tethers', +process.env.LUMINA_WEB_LIMIT || 120);
 let failed = 0;
 const ok = (c, name, extra) => { console.log(`${c ? 'ok  ' : 'FAIL'} ${name}${c || extra === undefined ? '' : ' · ' + JSON.stringify(extra)}`); if (!c) failed++; };
@@ -71,5 +71,60 @@ try {
   await twin.page.waitForTimeout(1500);
   ok((await twin.page.$$('[data-lumina="tether"]')).length === 0, 'parity twin: no tethers, as the prototype');
   await twin.ctx.close();
+
+  // ——— Save's dock (2026-12-02): the shoot as a source, the destinations cached (kept folders, drives let in whole, beside the
+  // RAWs), a click tethers one (the keeps flow there: the same native Save to call as before), ⌘Z puts it back, × untethers,
+  // and a reopen finds the destination cached and the tether kept.
+  const FINALS = '/Users/me/Pictures/Finals';
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lumina-dock-')), shoot = path.join(tmp, 'Shoot'); fs.mkdirSync(shoot);
+  (await makeJpegs(browser, 3)).forEach((j, i) => fs.writeFileSync(path.join(shoot, 'DSC0' + (1001 + i) + '.ARW'), tiff({ date: '2026:09:0' + (1 + i) + ' 10:00:00', jpeg: j })));
+  class Dock extends Drives {
+    constructor() { super(); this.let['/Volumes/T7'] = true; this.F = { saveTo: null, ask: true, sets: [], asks: 0 }; this.revealedDock = []; }
+    places() { const p = super.places(); p.drives = p.drives.map(d => Object.assign({}, d, d.path === '/Volumes/T7' ? { free: 1e11, total: 1e12 } : {}));
+      p.places = [{ name: 'Shoot', path: shoot, kind: 'shoot' }, { name: 'Finals', path: FINALS, kind: 'kept', free: 2e11, total: 5e11 }].concat(this.F.saveTo && this.F.saveTo !== FINALS ? [{ name: path.basename(this.F.saveTo), path: this.F.saveTo, kind: 'saveTo' }] : []);
+      p.saveTo = this.F.saveTo; p.ask = this.F.ask; return p; }
+    async handle(msg) {
+      if (msg.op === 'openFolder') return Bridge.prototype.handle.call(this, msg);   // Drives swallows it (Open's tiles); here the shoot opens
+      if (msg.op === 'filesSaveToAsk') { this.calls.push(msg.op); this.F.asks++; this.F.saveTo = null; this.F.ask = true; return this.places(); }
+      if (msg.op === 'filesSaveToSet') { this.calls.push(msg.op); this.F.sets.push(msg.path); if (msg.path === shoot) { this.F.saveTo = null; this.F.ask = false; } else if (msg.path === FINALS || msg.path === '/Volumes/T7') { this.F.saveTo = msg.path; this.F.ask = false; } return this.places(); }
+      if (msg.op === 'filesReveal') { this.calls.push(msg.op); this.revealedDock.push(msg.paths); return true; }
+      return super.handle(msg);
+    }
+  }
+  const dock = new Dock(), o2 = await open(browser, dock, { size: [1280, 860] }), p2 = o2.page;
+  dock.pending = shoot; await p2.evaluate(() => __lumina.openFolder());
+  await p2.waitForFunction(() => { const l = __lumina.logic(); return l.real && l.real.length === 3 && !l.state.realLoad; }, null, { timeout: 60000 });
+  await p2.evaluate(() => { const l = __lumina.logic(); l.setView('cull'); l.setState({ tour: null }); }); await p2.waitForTimeout(400);
+  for (let i = 0; i < 2; i++) { await p2.keyboard.press('Enter'); await p2.waitForTimeout(200); }
+  await p2.evaluate(() => __lumina.command('stepSave')); await p2.waitForTimeout(1000);
+  const look = () => p2.evaluate(() => { const q = s => document.querySelector(s), tx = s => { const e = q(s); return e ? e.textContent.replace(/\s+/g, ' ').trim() : null; }, all = s => [...document.querySelectorAll(s)];
+    return { line: tx('[data-lumina="export-line"]'), srcs: all('[data-lumina="source-tile"]').map(e => [e.dataset.src, e.dataset.on]), to: tx('[data-lumina="tether-to"]'), un: !!q('[data-lumina="untether"]'),
+      dests: all('[data-lumina="dest-tile"]').map(e => [e.dataset.path, e.dataset.on, (e.querySelector('[data-lumina="dest-free"]') || {}).textContent || '', (e.querySelector('[data-lumina="dest-path"]') || {}).textContent || '']), finder: all('[data-lumina="dest-finder"]').length,
+      tethers: localStorage.getItem('lumina-v4-tethers'), sum: tx('[data-lumina="dock-sum"]') }; });
+  let d = await look();
+  ok(/^2 keeps · ~[\d.]+ [KMG]?B · to asks where$/.test(d.line || '') && JSON.stringify(d.srcs) === '[["Shoot","0"]]' && d.to === 'asks where' && !d.un, 'dock: the shoot is the one source, not tethered: the line says "2 keeps · size · to asks where"', d);
+  ok(JSON.stringify(d.dests.map(x => x[0])) === JSON.stringify(['', FINALS, '/Volumes/T7']) && d.dests.every(x => x[1] === 'false') && d.dests[1][2] === '200 GB free of 500 GB' && d.dests[2][2] === '100 GB free of 1 TB' && d.dests[1][3] === '~/Pictures/Finals' && d.finder === 3 && /click a destination to tether it/.test(d.sum || ''),
+    'dock: beside the RAWs, the kept folder and the drive let in whole are the destinations cached, each with its free space, its path and Finder; the card and the Mac\'s own disk are not', d);
+  await p2.click('[data-lumina="dest-tile"] >> nth=1 >> [data-lumina="dest-finder"]'); await p2.waitForTimeout(200);
+  ok(JSON.stringify(dock.revealedDock) === JSON.stringify([[FINALS]]) && (await look()).to === 'asks where', 'dock: Finder on a destination shows that folder and tethers nothing', [dock.revealedDock, (await look()).to]);
+  await p2.click('[data-lumina="dest-tile"] >> nth=1'); await p2.waitForTimeout(400); d = await look();
+  ok(d.to === 'Finals' && d.un && /· to Finals$/.test(d.line || '') && d.dests[1][1] === 'true' && JSON.stringify(dock.F.sets) === JSON.stringify([FINALS]) && JSON.parse(d.tethers).Shoot.to === FINALS, 'dock: a click tethers the shoot to Finals: the line says so, the Mac\'s Save to is set by the same call, the tether is kept on the page', [d, dock.F]);
+  await p2.evaluate(() => __lumina.command('undo')); await p2.waitForTimeout(400); d = await look();
+  ok(d.to === 'asks where' && !d.un && dock.F.asks === 1 && /to asks where$/.test(d.line || ''), 'dock: ⌘Z puts the tether back (asks where again, through the Mac\'s own call)', [d, dock.F]);
+  await p2.click('[data-lumina="dest-tile"] >> nth=2'); await p2.waitForTimeout(400); d = await look();
+  ok(d.to === 'T7' && d.dests[2][1] === 'true' && dock.F.saveTo === '/Volumes/T7', 'dock: the drive tethers too', [d, dock.F]);
+  await p2.click('[data-lumina="untether"]'); await p2.waitForTimeout(400); d = await look();
+  ok(d.to === 'asks where' && dock.F.asks === 2 && dock.F.ask, 'dock: × untethers', [d, dock.F]);
+  await p2.click('[data-lumina="dest-tile"] >> nth=2'); await p2.waitForTimeout(400);
+  const dests0 = (await look()).dests.map(x => x[0]);
+  // reopen: the destinations are still there (cached on the Mac), the tether still holds
+  await p2.evaluate(() => __lumina.closeShoot()); await p2.waitForTimeout(300);
+  dock.pending = shoot; await p2.evaluate(() => __lumina.openFolder());
+  await p2.waitForFunction(() => { const l = __lumina.logic(); return l.real && l.real.length === 3 && !l.state.realLoad; }, null, { timeout: 60000 });
+  await p2.evaluate(() => __lumina.command('stepSave')); await p2.waitForTimeout(1000); d = await look();
+  ok(JSON.stringify(d.dests.map(x => x[0])) === JSON.stringify(dests0) && d.to === 'T7' && /· to T7$/.test(d.line || ''), 'dock: on reopen the destinations are the ones cached and the tether still holds', [d, dests0]);
+  ok(!dock.calls.some(c => /^files(DirList|DirSearch|DirMake|DirRename|CopyInto|Trash|PutBack)$/.test(c)), 'dock: nothing was listed, searched, made, renamed, copied or trashed', dock.calls.filter(c => /^files/.test(c)));
+  ok(!o2.errors.length, 'dock: no page errors', o2.errors);
+  await o2.ctx.close(); fs.rmSync(tmp, { recursive: true, force: true });
 } finally { await browser.close(); }
 console.log(failed ? `FAIL ${failed}` : 'all ok'); process.exit(failed ? 1 : 0);

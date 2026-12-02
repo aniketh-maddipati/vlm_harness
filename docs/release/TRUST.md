@@ -128,6 +128,8 @@ so the Lumina app's page has no way to reach them.
 | `reopen` | a recent shoot through its bookmark | — |
 | `workingFiles` | sizes in the container | — |
 | `removeShoot` | — | deletes `shoots/<id>/` in the container (id checked) |
+| `workingFilesScan` | `shoots/<id>/` in the container (sizes; id checked) and, for `.lumina-bak` files older than this open, the names in the opened folders and Handoff's Save to folder; never a card | — |
+| `workingFilesFree` | the same scan, made again (the page's list is never taken as the list to delete) | deletes `shoots/<id>/`'s files except `session.json` and `Lumina.json`; moves the `.lumina-bak` files found to the Trash (never a photo, a sidecar, the session, a file written since this open, anything through a symlink, anything on a card) |
 | `writeInto` | RAWs in the opened folders (and, for a look with `mask:` tokens, the photo's preview, as `masks` does) | an export: `.xmp` bytes or rendered `.jpg` `.tif` `.png`, in a folder the user picks (not the card, not the source), or Handoff's Save to folder when it is one Lumina has access to and neither; the files written are noted in `pick/written.json` |
 | `readSidecars` | `.xmp` files in the opened folder | — |
 | `writeSidecars` | — | `.xmp` beside its RAW in the opened folder, `.lumina-bak` first; with Handoff's Save to, into that folder instead (one Lumina has access to, or one the folder panel names that is not the opened folder or a card), `.lumina-bak` first, read back; the files written are noted in `pick/written.json` in the container |

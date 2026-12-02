@@ -256,6 +256,11 @@
     // Lumina's own files for the open shoot (never RAWs or .xmp): size in bytes, and remove.
     workingFiles: () => shootId ? native('workingFiles', { id: shootId }) : Promise.resolve(0),
     removeWorkingFiles: () => shootId ? native('removeShoot', { id: shootId }).then(ok => { shootId = null; lastSaved = ''; base = null; return ok; }) : Promise.resolve(false),
+    // The Save step's "free N GB of working files": the shoot's container files except its session and header, and the
+    // `.lumina-bak` files Lumina left in the opened folders and Save to before this open. Scan says what; free removes
+    // it (backups to the Trash). Never photos, sidecars, the session or the card: the Mac judges every file itself.
+    workingFilesScan: () => shootId ? native('workingFilesScan', { id: shootId }) : Promise.resolve(null),
+    workingFilesFree: () => shootId ? native('workingFilesFree', { id: shootId }) : Promise.resolve(null),
     setPrefs: prefs => native('setPrefs', { prefs: prefsForMac(prefs) }),
     // Permissions (SAFETY.md 5).
     openSettings: what => native('openSettings', { what: what || 'files' }),
@@ -814,7 +819,8 @@ ${GLOSS}`;
   const events = [];
   // Parity mode (test only): the storage meter is measured the prototype's way (see patch), so the page
   // must not ask the Mac for its working files either; it asks on mount, before patch runs.
-  if (cfg.parity) { delete window.lumina.workingFiles; delete window.lumina.report; delete window.lumina.revealReport; }
+  // The Save-to dock, too: with no `files`, the page shows the prototype's demo destinations in both twins.
+  if (cfg.parity) { delete window.lumina.workingFiles; delete window.lumina.workingFilesScan; delete window.lumina.workingFilesFree; delete window.lumina.report; delete window.lumina.revealReport; delete window.lumina.files; }
 
   const loadRecents = async logic => {
     const list = await native('recents', {});
