@@ -156,7 +156,17 @@ ok((await L(() => window.__sig.n)) === sgs.n, 'coming back to the mark measures 
   ok(own.own.length > 0 && own.own.every(([t, ts]) => t === (ts[0] === ts[ts.length - 1] ? ts[0] : ts[0] + '–' + (ts[ts.length - 1].slice(0, 2) === ts[0].slice(0, 2) ? ts[ts.length - 1].slice(3) : ts[ts.length - 1]))) && own.own.some(([t]) => /–/.test(t) && own.rowT.includes(t)), 'a row of photos on their own says first–last time (09:25–29), on the rail too', [own.own.slice(0, 3), own.rowT.slice(0, 4)]);
   await L(() => window.luminaCanvas.arrange({ groupBy: 'day' })); await wait(500); const byDay = await rl();
   ok(byDay.lineT.length > 0 && byDay.lineT.every(t => /^\d\d:\d\d$/.test(t)), 'rows by day stay in time order: their lines keep the time', byDay.lineT.slice(0, 6));
-  await L(() => window.luminaCanvas.reset()); await wait(400); await L(() => { __l()._cvC = null; window.lumina.near = window.__near0; }); }
+  await L(() => window.luminaCanvas.reset()); await wait(400); await L(() => { __l()._cvC = null; window.lumina.near = window.__near0; }); 
+  // counts on the rail are whole whatever the row is called
+  const cut = () => L(() => [...document.querySelectorAll('[data-lumina="rail-tick"]')].map(n => { const t = n.querySelector('[data-lumina="rail-time"]'), c = n.querySelector('[data-lumina="rail-count"]'); return [t.textContent, c.textContent, c.clientWidth, c.scrollWidth]; }).filter(x => x[3] > x[2]));
+  for (const by of ['none', 'day', 'lens', 'body']) { await L(by => window.luminaCanvas.arrange({ groupBy: by }), by); await wait(500); const c = await cut(); ok(c.length === 0, 'rail, rows by ' + by + ': the count beside the name is whole', c); if (by === 'none') await shot('real-14-rail-all-photos'); }
+  await L(() => window.luminaCanvas.reset()); await wait(400); ok((await cut()).length === 0, 'rail at home: counts whole');
+  // the page's own S (sharpest first) on a row: its further lines drop the time too, and get it back
+  const sT = () => L(() => { const l = __l(), c = l.curCell(), rid = l.data.R[c.ri].id; return l.axisVals().axTicks.filter(t => t.k === 'rail-line' && t.rid === rid).map(t => t.t); });
+  await L(() => { const l = __l(), R = l.layout().rows.find(r => r.cells.some(c => c.ln > 0)); l.go(R.cells[0].id); }); await wait(200);
+  const s0 = await sT(); await L(() => __l().orderStep(1)); await wait(400); const s1 = await sT(); await shot('real-15-rail-s-key');
+  await L(() => __l().orderStep(-1)); await wait(400); const s2 = await sT();
+  ok(s0.length > 0 && s0.every(t => /^\d\d:\d\d$/.test(t)) && s1.length > 0 && s1.every(t => t === '') && JSON.stringify(s2) === JSON.stringify(s0), 'S on a row: its further lines keep the mark and drop the time; back in time order they return', [s0, s1, s2]); }
 await L(() => { delete window.lumina.signals; });
 // pick one
 await L(() => window.luminaCanvas.reset()); await wait(300);
