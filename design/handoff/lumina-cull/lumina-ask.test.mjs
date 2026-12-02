@@ -75,6 +75,7 @@ const pk=t=>A.paint(t,C).filter(x=>x.k!=='space').map(x=>x.s+':'+x.k);
 eq('paint: who, what, a joining word',pk('show me the day 2 keep'),A.paint('show me the day 2 keep',C).filter(x=>x.k!=='space').map(x=>x.s+':'+x.k));
 eq('paint: day and its number are one who',pk('day 2 keep').slice(0,3),['day:scope','2:scope','keep:verb']);
 eq('paint: a finished unknown word, and one still being typed',[pk('zzq ').pop(),pk('day 2 zzq').pop()],['zzq:unknown','zzq:live']);
+eq('parse: each word knows the part it went into',(()=>{ const P=A.parse('show the day 2 not kept best 3 ',C); return P.words.map((w,i)=>w+':'+(P.own[i]<0?'-':P.toks[P.own[i]].t+(P.toks[P.own[i]].k||''))).join(' '); })(),'show:verbshow the:- day:scopeday 2:scopeday not:- kept:scopekeep best:verbbest 3:verbbest');
 eq('paint: the pieces are the text, spaces kept',A.paint('  day 2,  keep ',C).map(x=>x.s).join(''),'  day 2,  keep ');
 eq('paint: punctuation on a word keeps its kind',pk('day 2, keep')[1],'2,:scope');
 

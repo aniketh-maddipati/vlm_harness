@@ -161,8 +161,8 @@ function parse(text,ctx){
   const sceneAt=i=>{ const w=words[i], L=WORDS.scene[w]||WORDS.scene[w.replace(/s$/,'')]; if(!L) return null; const hit=L.filter(t=>TAGS.includes(t)); return hit.length?hit.map(t=>({t:'scope',k:'tag',v:t,say:t})):null; };
   const scope=t=>{ const orw=t.orw, n=not; if(orw) delete (t=Object.assign({},t)).orw; toks.push(Object.assign({},t,{not:orw?toks[toks.length-1].not:n},(orw||or)&&toks.length&&toks[toks.length-1].t==='scope'?{or:true}:{})); if(!orw){ not=false; or=false; } };
   // how each word was read, for the line to paint as it is typed: scope / verb / arr, 'fill' (a word that only joins), 'unknown', 'live' (still being typed)
-  const kinds=words.map(()=>'fill'); let i0=0, n0=0, sig0='';
-  const mark=i=>{ const L=toks[toks.length-1], sig=L?JSON.stringify(L):''; let k='fill'; if(toks.length>n0) k=L.t==='unknown'?(L.live?'live':'unknown'):L.t; else if(L&&toks.length===n0&&sig!==sig0) k=L.t; /* a number or a "by" word taken into the word before */ for(let j=i0;j<i;j++) kinds[j]=k; i0=i; n0=toks.length; sig0=sig; };
+  const kinds=words.map(()=>'fill'), own=words.map(()=>-1); let i0=0, n0=0, sig0=''; // own: which of toks each word went into (-1: none), so a part of the phrase can be taken out again
+  const mark=i=>{ const L=toks[toks.length-1], sig=L?JSON.stringify(L):''; let k='fill'; if(toks.length>n0) k=L.t==='unknown'?(L.live?'live':'unknown'):L.t; else if(L&&toks.length===n0&&sig!==sig0) k=L.t; /* a number or a "by" word taken into the word before */ for(let j=i0;j<i;j++){ kinds[j]=k; own[j]=k==='fill'?-1:toks.length-1; } i0=i; n0=toks.length; sig0=sig; };
   for(let i=0;i<words.length;mark(i)){
     const w=words[i], prev=toks[toks.length-1], wantsBy=!!(prev&&prev.t==='verb'&&prev.k==='group'&&prev.by==null);
     if(/^[+-]?\d+(\.\d+)?$/.test(w)){ // a number belongs to the verb before it: best 5, warmer 300
@@ -201,7 +201,7 @@ function parse(text,ctx){
     const last=i===words.length-1; toks.push({t:'unknown',w,live:open&&last}); if(open&&last) tail=w; i++;
   }
   for(let j=i0;j<words.length;j++) kinds[j]='live'; // the loop stopped at a word still being typed
-  return {toks,tail,st:statement(toks),words,kinds};
+  return {toks,tail,st:statement(toks),words,kinds,own};
 }
 // the text as typed, cut at its spaces, each word with its kind (parse's kinds); 'plain' when the words do not line up one to one
 function paint(text,ctx){ const raw=String(text||''), P=parse(raw,ctx), parts=raw.split(/(\s+)/).filter(s=>s!==''), ws=parts.filter(s=>/\S/.test(s)), clean=ws.map(s=>s.toLowerCase().replace(/[,;.!?]+$/,''));

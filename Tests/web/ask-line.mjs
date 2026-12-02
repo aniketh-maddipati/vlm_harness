@@ -6,7 +6,7 @@
 import fs from 'fs'; import os from 'os'; import path from 'path';
 import { pw, open, deadline, makeJpegs, tiff, Bridge } from './lib.mjs';
 
-deadline('ask-line.mjs', 420);
+deadline('ask-line.mjs', 480);
 const fails = [];
 const ok = (c, m, extra) => { console.log((c ? 'ok   ' : 'FAIL ') + m + (extra !== undefined && !c ? '  ' + JSON.stringify(extra) : '')); if (!c) fails.push(m); };
 
@@ -261,7 +261,9 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   await page.click('[data-lumina="ask-pill-act"]'); await wait(400); s = await st(); p = await pill();
   ok(same(s.cells, days(5, 4)) && s.undo === 0 && !s.line && p && p.state === 'rest' && s.ask === null, 'undo on the pill takes the step back and the pill rests', [s.cells.length, s.undo, p]);
   await key('Slash', 250); await type('day 2'); await key('Enter', 250); await wait(3600); await wait(6300); s = await st(); p = await pill();
-  ok(p && p.state === 'view' && p.t === 'showing 4 photos' && p.act === 'all' && same(s.cells, days(0, 4)), 'six seconds on, a view stays named in the pill with a way back', p);
+  ok(p && p.state === 'done' && /show day 2 · 4 photos/.test(p.t) && p.act === 'undo' && same(s.cells, days(0, 4)), 'the applied chip stays, with its undo, while that step is the last thing done', p);
+  await key('Enter', 300); s = await st(); p = await pill();
+  ok(s.kept === 1 && p && p.state === 'view' && p.t === 'showing 4 photos' && p.act === 'all' && same(s.cells, days(0, 4)), 'after the next edit the pill names the view that is still on, with a way back', [s.kept, p]);
   await shot('pill-4-view');
   await page.click('[data-lumina="ask-pill-act"]'); await wait(400); s = await st(); p = await pill();
   ok(same(s.cells, days(5, 4)) && p && p.state === 'rest' && s.ask === null, 'all on the pill shows every photo again', [s.cells.length, p]);
@@ -345,6 +347,31 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   await page.reload(); await page.waitForFunction(() => window.__lumina && __lumina.logic && __lumina.logic(), null, { timeout: 30000 }).catch(() => {});
   ok(same(Object.values(await L(() => JSON.parse(localStorage.getItem('lumina-ask-history') || '{}'))), [['day 1', 'day 2', 'day 1 keep']]), 'and are still there after the page loads again');
   ok(errors.length === 0, 'history: no page errors', errors);
+  await ctx.close();
+}
+
+// ——— crumbs that can be taken out again
+{
+  const { ctx, page, errors, key, st, type, wait, L } = await start(true);
+  const shots = process.env.ASK_SHOTS, shot = async n => { if (shots) { await wait(400); await page.screenshot({ path: path.join(shots, n + '.png') }); } };
+  const cr = () => L(() => [...document.querySelectorAll('[data-lumina="ask-crumb"]')].map(e => e.dataset.kind + ':' + e.dataset.cut + ':' + e.textContent.replace(/^›/, '')));
+  const click = async t => { await L(t => { const e = [...document.querySelectorAll('[data-lumina="ask-crumb"]')].find(e => e.textContent.replace(/^›/, '').startsWith(t)); e.click(); }, t); await wait(300); };
+  await key('Slash', 300); await type('show the day 2 not kept keep '); let c = await cr(), s = await st();
+  ok(c.filter(x => /:1:/.test(x)).length === 3 && c.some(x => /^state:0:/.test(x)), 'each part of the phrase is a crumb that can be taken out; the preview crumb cannot', c);
+  await shot('crumb-1');
+  await click('not kept'); s = await st(); c = await cr();
+  ok(s.ask === 'show the day 2 keep ' && s.focus && !c.some(x => /not kept/.test(x)), 'a click on a crumb takes that part out of the phrase, its "not" with it, and the keys stay in the line', [s.ask, c]);
+  ok(same(s.ring, days(0, 4)), 'and the preview follows', s.ring);
+  await click('keep'); s = await st();
+  ok(s.ask === 'show the day 2 ' && s.marks === 0 && s.undo === 0, 'taking out what leaves who; nothing was applied', [s.ask, s.marks, s.undo]);
+  await key('Escape', 250); await type('day 1 zzq keep '); c = await cr();
+  ok(c.some(x => /^unk:1:zzq/.test(x)), 'a word it does not know is a crumb too', c);
+  await click('zzq'); s = await st();
+  ok(s.ask === 'day 1 keep ' && /^5 photos · ⏎$/.test(s.say), 'taking it out mends the phrase', [s.ask, s.say]);
+  await key('Enter', 300); await wait(900); c = await cr();
+  ok(c.length > 0 && c.every(x => /:0:/.test(x)), 'once applied the crumbs are a record, not buttons', c);
+  await key('Escape', 300); await key('Escape', 400);
+  ok(errors.length === 0, 'crumbs: no page errors', errors);
   await ctx.close();
 }
 
