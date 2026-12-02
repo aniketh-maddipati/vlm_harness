@@ -318,6 +318,37 @@
       if (!P) return Promise.resolve(null);
       return native('signals', { preview: P }).then(s => (s && typeof s === 'object' && !Array.isArray(s) ? s : null), () => null);
     },
+    // Where a thing the ask line named is in each photo, and how sharp it is there (Debug builds: the op exists
+    // only there, and nothing is asked unless the host set window.luminaAsk): "clock tower sharpest first" ranks by
+    // the tower, not by a passer-by in front of it. A vision model on the Mac (SetsAskModel.locate, LM Studio on the
+    // loopback) says seen / box / main subject on the embedded preview; the sharpness is the Mac's own grid
+    // (lumina.signals) inside that box, its crispest cell, never the model's word. Two photos in flight; each(rel, r)
+    // as each lands. Resolves to {path: {seen: 'yes' | 'no' | "can't tell", subject, box: [x, y, w, h] | null,
+    // sharp: 0 … 1 | null} | null}: null where no model answered or the photo wasn't read here.
+    locate: (rels, thing, each) => {
+      const out = {}, list = [];
+      for (const r of (Array.isArray(rels) ? rels : [])) { const P = window.luminaAsk ? previewAt.get(String(r)) : null; out[String(r)] = null; if (P) list.push([String(r), P]); }
+      const name = String(thing || '').trim().toLowerCase();
+      if (!list.length || !name) return Promise.resolve(out);
+      const inBox = (g, b) => { // the crispest grid cell whose centre is in the box; else the crispest one it touches
+        if (!g || !Array.isArray(g.sharp) || !g.columns || !g.rows) return null;
+        let mid = null, any = null;
+        for (let i = 0; i < g.sharp.length; i++) { const v = g.sharp[i]; if (typeof v !== 'number') continue;
+          const c = i % g.columns, rw = Math.floor(i / g.columns), x0 = c / g.columns, y0 = rw / g.rows, x1 = x0 + 1 / g.columns, y1 = y0 + 1 / g.rows;
+          if (x1 <= b[0] || x0 >= b[0] + b[2] || y1 <= b[1] || y0 >= b[1] + b[3]) continue;
+          any = any == null ? v : Math.max(any, v);
+          const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2; if (cx >= b[0] && cx <= b[0] + b[2] && cy >= b[1] && cy <= b[1] + b[3]) mid = mid == null ? v : Math.max(mid, v); }
+        return mid != null ? mid : any; };
+      const one = ([rel, P]) => native('askLocate', { preview: P, thing: name }).then(r => {
+        if (!r || typeof r !== 'object' || !['yes', 'no', "can't tell"].includes(r.seen)) return null;
+        const box = Array.isArray(r.box) && r.box.length === 4 && r.box.every(v => typeof v === 'number' && isFinite(v)) ? r.box : null;
+        const o = { seen: r.seen, subject: !!r.subject && !!box, box, sharp: null };
+        if (!box) return o;
+        return Promise.resolve(window.lumina.signals(rel)).then(s => { const v = inBox(s && s.grid, box); o.sharp = typeof v === 'number' ? v : null; return o; }, () => o);
+      }, () => null).then(o => { out[rel] = o; if (typeof each === 'function') { try { each(rel, o); } catch (_) {} } });
+      let at = 0; const lane = () => at < list.length ? one(list[at++]).then(lane) : null;
+      return Promise.all([lane(), lane()]).then(() => out);
+    },
     // The ask line's rewrite of a phrase it can't read (Debug builds: the op exists only there, and
     // nothing is asked unless the host set window.luminaAsk). The prompt is the line's own words for
     // this shoot (days, cameras, lenses, cards, what Vision saw, words read); the model runs on the
@@ -419,7 +450,7 @@ ${EX.map(([s, steps, cant]) => s + ' → ' + JSON.stringify({ steps, cant })).jo
           return [...(wn.length > nums ? wn : []), ...(wa.length > names ? wa : [])].map(x => x.w);
         } catch (_) { return []; }
       };
-      return native('askModel', { system, user: q }).then(r => {
+      const general = q => native('askModel', { system, user: q }).then(r => {
         if (!r || typeof r !== 'object' || !Array.isArray(r.steps)) return null;
         const steps = [], cant = [];
         for (const s0 of r.steps) { const s1 = String(s0).trim(); if (!s1) continue;
@@ -445,6 +476,39 @@ ${EX.map(([s, steps, cant]) => s + ' → ' + JSON.stringify({ steps, cant })).jo
         for (const c of (Array.isArray(r.cant) ? r.cant : [])) { const w = String(c).toLowerCase().split(/\s+/).filter(x => x && !FILL.has(x)); if (w.length && !ok(c) && !w.every(x => have.has(x))) cant.push(String(c)); }
         return { q: steps.join(', then '), cant: [...new Set([...narrowLost(q, steps, cant, handled), ...cant])].slice(0, 3), ms: +r.ms || 0, model: String(r.model || '') };
       }, () => null);
+      // A place by name (the Bund, Nanjing Road): a word typed with a capital the line can't read, with the capitalised
+      // words beside it. It means what a photo of it shows, so the model gets one narrow question: which of THIS shoot's
+      // seen words would show it. Only words on that list survive; they replace the name in the phrase, joined with or
+      // ("the Bund at night" → "the cityscape or skyscraper at night"), and the note says so. A name the shoot read on a
+      // sign is "says NAME", no model. A place it doesn't know stays a can't.
+      const places = q => {
+        let st0; try { st0 = A.parse(q + ' ', ctx).st; } catch (_) { return Promise.resolve(null); }
+        const unk = new Set((st0.unknown || []).map(w => String(w).toLowerCase())), spans = []; let cur = null;
+        for (const m of q.matchAll(/[\p{L}][\p{L}'’-]*/gu)) { const w = m[0], cap = /^\p{Lu}/u.test(w) && w !== 'I';
+          if (cap && cur && /^\s+$/.test(q.slice(cur.end, m.index))) { cur.end = m.index + w.length; cur.unk = cur.unk || unk.has(w.toLowerCase()); continue; }
+          if (cur && cur.unk) spans.push(cur); cur = cap ? { start: m.index, end: m.index + w.length, unk: unk.has(w.toLowerCase()) } : null; }
+        if (cur && cur.unk) spans.push(cur);
+        if (!spans.length) return Promise.resolve(null);
+        const tags = (ctx.tags || []).slice(0, 200), T = new Set(tags.map(t => String(t).toLowerCase())), R = new Set((ctx.read || []).map(t => String(t).toLowerCase()));
+        const key = n => n.toLowerCase().replace(/^the\s+/, '').trim(), names = spans.map(x => q.slice(x.start, x.end)), asked = names.filter(n => !R.has(key(n)));
+        const sys = `You place named places in a photo shoot's own words. For each place named, list 1 to 4 things from this list that a photo of it would most likely show, the most telling first: ${tags.join(', ')}.
+Write each as "PLACE: thing, thing" in steps, PLACE as written. A place you don't know, or one nothing in the list would show, goes in cant, as written. Only words from the list.`;
+        const go = asked.length && tags.length ? native('askModel', { system: sys, user: asked.join('; ') }) : Promise.resolve({ steps: [], cant: [], ms: 0 });
+        return go.then(r => {
+          const map = {}, st = (r && Array.isArray(r.steps)) ? r.steps : [];
+          st.forEach(x => { const m = /^(.*?):\s*(.*)$/.exec(String(x)); const ws = (m ? m[2] : String(x)).split(/\s*(?:,|\bor\b)\s*/).map(w => w.toLowerCase().trim()).filter(w => T.has(w));
+            const k = m ? key(m[1]) : (asked.length === 1 ? key(asked[0]) : ''); if (ws.length && !map[k]) map[k] = [...new Set(ws)].slice(0, 4); });  // the first answer per place
+          let out = q; const cant = [], note = [];
+          for (const x of [...spans].reverse()) { const n = q.slice(x.start, x.end), k = key(n), to = R.has(k) ? 'says ' + k : map[k] ? map[k].join(' or ') : null;
+            if (to) { out = out.slice(0, x.start) + to + out.slice(x.end); note.unshift(n + ' = ' + to); } else cant.unshift(n); }
+          return note.length ? { q: out, cant, note: 'read as ' + note.join('; '), ms: +(r && r.ms) || 0, model: String((r && r.model) || '') } : null;
+        }, () => null);
+      };
+      return places(q).then(p => {
+        if (!p) return general(q);
+        if (ok(p.q)) return { q: p.q, cant: p.cant.slice(0, 3), note: p.note, ms: p.ms, model: p.model };
+        return general(p.q).then(r => r && { ...r, note: p.note, cant: [...new Set([...p.cant, ...(r.cant || [])])].slice(0, 3), ms: (+r.ms || 0) + p.ms });
+      });
     },
     // A question asked of the shoot's signals (Debug builds; a Release app answers null): which
     // photos, in what order. q = { of, where: [{ key, min, max, is }], rank, limit }: `of` is what

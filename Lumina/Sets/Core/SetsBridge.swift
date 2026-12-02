@@ -693,6 +693,13 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             // (127.0.0.1:1234, LM Studio); its steps come back as words for the page to validate and
             // show. Null when no model answers. Nothing is applied and nothing leaves the Mac.
             return (await askModel.ask(system: body["system"] as? String ?? "", user: body["user"] as? String ?? "") ?? NSNull(), nil)
+        case "askLocate":
+            // Where a thing the ask line named is in one photo (Debug builds only; Release has no such
+            // op): the photo's embedded preview at 768 px goes to a vision model on the Mac's loopback
+            // (127.0.0.1:1234, LM Studio), which answers seen / box / main subject. Null when the
+            // preview can't be read or no model answers. Nothing is written and nothing leaves the Mac.
+            guard let p = Self.ingestPreview(body["preview"]), !ingest.isGone(p.rel), let jpeg = try? ingest.preview(p) else { return (NSNull(), nil) }
+            return (await askModel.locate(jpeg: jpeg, thing: body["thing"] as? String ?? "") ?? NSNull(), nil)
         #endif
         #if DEBUG || LUMINA_TOOLS
         case "signals":
