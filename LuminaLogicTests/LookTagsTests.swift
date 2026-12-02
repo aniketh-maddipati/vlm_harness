@@ -45,11 +45,17 @@ final class LookTagsTests: XCTestCase {
         XCTAssertEqual(got.last, "worded")
     }
 
+    func testSureLabelsAreTheConfidentOnes() {
+        let found = [(identifier: "automobile", confidence: 0.31), (identifier: "clock_tower", confidence: 0.82), (identifier: "street", confidence: 0.6)]
+        XCTAssertEqual(LookTags.labels(found), ["clock tower", "street", "automobile"])
+        XCTAssertEqual(LookTags.labels(found, from: LookTags.sureConfidence), ["clock tower", "street"])
+    }
+
     func testTheAnswerShape() {
         let t = LookTags.Tags(labels: ["dog"], faces: LookTags.faces(-3), text: ["exit"])
         XCTAssertEqual(t.faces, 0)
         let d = t.dictionary
-        XCTAssertEqual(Set(d.keys), ["labels", "faces", "text"])
+        XCTAssertEqual(Set(d.keys), ["labels", "faces", "text", "sure"])
         XCTAssertEqual(d["labels"] as? [String], ["dog"])
         XCTAssertEqual(d["faces"] as? Int, 0)
         XCTAssertEqual(d["text"] as? [String], ["exit"])

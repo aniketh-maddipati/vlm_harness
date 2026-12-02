@@ -70,7 +70,7 @@ final class SetsTagsTests: XCTestCase {
         let p = try put("DSC1.ARW", picture())
         let out = await tags.answer([p, p])
         let one = try XCTUnwrap(out["shoot/DSC1.ARW"] as? [String: Any])
-        XCTAssertEqual(Set(one.keys), ["labels", "faces", "text"])
+        XCTAssertEqual(Set(one.keys), ["labels", "faces", "text", "sure"])
         let labels = try XCTUnwrap(one["labels"] as? [String]), words = try XCTUnwrap(one["text"] as? [String]), faces = try XCTUnwrap(one["faces"] as? Int)
         XCTAssertLessThanOrEqual(labels.count, LookTags.maxLabels)
         XCTAssertLessThanOrEqual(words.count, LookTags.maxWords)
