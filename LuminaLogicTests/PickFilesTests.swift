@@ -137,6 +137,8 @@ final class PickFilesTests: XCTestCase {
         XCTAssertEqual(w.all(), ["/a", "/b"])
         let s = PickFiles.SaveToStore(file: tmp.appendingPathComponent("pick/saveto.json"))
         XCTAssertEqual(s.get(), PickFiles.SaveTo())
+        XCTAssertTrue(s.get().ask, "nothing chosen yet: each save asks where")
+        s.set(.init(ask: false)); XCTAssertFalse(s.get().ask, "next to each RAW is said explicitly")
         s.set(.init(ask: true)); XCTAssertTrue(s.get().ask)
         s.set(.init(ask: false, bookmark: Data([1]), path: "/x")); XCTAssertEqual(s.get().path, "/x")
     }

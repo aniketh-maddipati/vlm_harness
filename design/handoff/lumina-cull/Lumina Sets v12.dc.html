@@ -274,6 +274,11 @@ a{color:#EFECE6}a:hover{color:#B8B3AB}
         @keyframes hoIn{from{opacity:0;transform:translateY(-8px) scale(0.985)}to{opacity:1;transform:none}}
         @keyframes hoWait{from{opacity:0}to{opacity:1}}
         @keyframes hoPop{from{opacity:0;transform:translateY(-8px) scale(0.95)}to{opacity:1;transform:none}}
+        @keyframes hoRise{from{opacity:0;transform:translateY(14px) scale(0.97)}to{opacity:1;transform:none}}
+        [data-lumina="handoff-settings"]>section{animation:hoRise 560ms var(--ho-spring) both}
+        [data-lumina="handoff-settings"]>section:nth-child(2){animation-delay:50ms}
+        [data-lumina="handoff-settings"]>section:nth-child(3){animation-delay:100ms}
+        [data-lumina="handoff-preview"]{animation:hoRise 560ms 150ms var(--ho-spring) both}
         @media (prefers-reduced-motion:reduce){[data-screen-label="2 Handoff"] *{animation-duration:1ms!important;animation-iteration-count:1!important;transition-duration:1ms!important}}
       </style>
       <div style="max-width:min(1360px,100%);box-sizing:border-box;margin:0 auto;padding:0 clamp(16px,3vw,48px) 40px;display:flex;flex-direction:column;gap:18px;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Helvetica Neue',sans-serif;font-variant-numeric:tabular-nums;font-size:14px">
@@ -285,7 +290,7 @@ a{color:#EFECE6}a:hover{color:#B8B3AB}
         </sc-if>
         <div role="button" sc-camel-tab-index="0" data-lumina="options-fold" aria-expanded="{{ ho.optA }}" sc-camel-on-click="{{ ho.optGo }}" style="align-self:flex-start;padding:4px 8px;margin:-4px -8px;border-radius:6px;color:{{ ho.optC }};font-size:13.5px;cursor:pointer" style-hover="color:#EFECE6" style-focus="outline:2px solid #FFD27A;outline-offset:1px">Options</div>
         <sc-if value="{{ ho.optOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="handoff-options" style="display:flex;flex-direction:column;gap:18px;animation:hoIn 420ms var(--ho-spring)">
-        <div data-lumina="handoff-settings" style="display:flex;flex-direction:column;gap:24px;max-width:860px">
+        <div data-lumina="handoff-settings" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));align-items:start;gap:24px 32px">
           <section data-lumina="handoff-dest" style="display:flex;flex-direction:column;gap:8px">
             <span style="font-size:14px;font-weight:600;color:#B8B3AB">Save to</span>
             <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:14px 16px;border-radius:14px;background:#262523;box-shadow:inset 0 0 0 1px rgba(239,236,230,0.07)">
@@ -314,7 +319,7 @@ a{color:#EFECE6}a:hover{color:#B8B3AB}
           </section>
         </div>
 
-        <div data-lumina="handoff-preview" style="display:flex;flex-direction:column;max-width:760px;margin-top:-6px">
+        <div data-lumina="handoff-preview" style="display:flex;flex-direction:column;margin-top:-6px">
           <div role="button" sc-camel-tab-index="0" data-lumina="handoff-preview-fold" aria-expanded="{{ ho.pvA }}" sc-camel-on-click="{{ ho.pvGo }}" style="display:flex;align-items:center;gap:10px;padding:8px 10px;margin:0 -10px;border-radius:8px;cursor:pointer;color:#B8B3AB;transition:background 120ms ease-out" style-hover="background:#262523" style-focus="outline:2px solid #FFD27A;outline-offset:2px"><span style="flex:none;display:inline-block;color:#9A958D;transform:rotate({{ ho.pvRot }});transition:transform 480ms var(--ho-spring)">▸</span><span style="color:#EFECE6">Preview the sidecars</span><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#9A958D">{{ ho.pvT }}</span></div>
           <div style="display:grid;grid-template-rows:{{ ho.pvRows }};opacity:{{ ho.pvOp }};transition:grid-template-rows 420ms var(--ho-snap), opacity 220ms ease-out"><div style="min-height:0;overflow:hidden">
             <div style="display:flex;flex-direction:column;gap:10px;padding:8px 0 4px">
@@ -344,13 +349,13 @@ a{color:#EFECE6}a:hover{color:#B8B3AB}
         </div></sc-if>
         <sc-if value="{{ ho.stripOn }}" hint-placeholder-val="{{ false }}">
           <div data-lumina="handoff-result" role="status" style="display:flex;flex-direction:column;gap:10px;animation:hoWait 160ms ease-out">
-            <div data-lumina="save-strip" data-busy="{{ ho.busy }}" style="display:flex;flex-wrap:wrap;align-content:flex-start;gap:8px;max-height:270px;overflow-y:auto;overscroll-behavior:contain"><sc-for list="{{ ho.strip }}" as="tl" hint-placeholder-count="5"><div data-lumina="strip-tile" data-id="{{ tl.id }}" data-landed="{{ tl.on }}" title="{{ tl.name }}" style="flex:none;width:96px;display:flex;flex-direction:column;gap:4px"><span style="display:block;width:96px;height:64px;border-radius:3px;background:#3C3836;overflow:hidden"><span style="display:block;width:100%;height:100%;background:url({{ tl.src }}) center/cover no-repeat;opacity:{{ tl.op }};transition:opacity 220ms ease-out"></span></span><span data-lumina="strip-stars" style="height:12px;font-size:10px;line-height:12px;letter-spacing:1px;color:#FFD27A;opacity:{{ tl.op }};transition:opacity 220ms ease-out">{{ tl.stars }}</span></div></sc-for></div>
+            <div data-lumina="save-strip" data-busy="{{ ho.busy }}" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));align-content:start;gap:10px;max-height:min(64vh,720px);overflow-y:auto;overscroll-behavior:contain"><sc-for list="{{ ho.strip }}" as="tl" hint-placeholder-count="5"><div data-lumina="strip-tile" data-id="{{ tl.id }}" data-landed="{{ tl.on }}" title="{{ tl.name }}" style="min-width:0;display:flex;flex-direction:column;gap:4px"><span style="display:block;width:100%;aspect-ratio:3/2;border-radius:4px;background:#3C3836;overflow:hidden"><span style="display:block;width:100%;height:100%;background:url({{ tl.src }}) center/cover no-repeat;opacity:{{ tl.op }};transform:scale({{ tl.sc }});transition:opacity 220ms ease-out, transform 520ms var(--ho-spring)"></span></span><span data-lumina="strip-stars" style="height:12px;font-size:10px;line-height:12px;letter-spacing:1px;color:#FFD27A;opacity:{{ tl.op }};transition:opacity 220ms ease-out">{{ tl.stars }}</span></div></sc-for></div>
             <div data-lumina="result-line" style="min-height:20px;line-height:20px;color:{{ ho.resC }};overflow-wrap:anywhere">{{ ho.result }}</div>
             <sc-if value="{{ ho.resBtnsOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="result-actions" data-on="{{ ho.rbOn }}" style="display:flex;gap:8px;flex-wrap:wrap;opacity:{{ ho.rbOp }};transform:{{ ho.rbTf }};pointer-events:{{ ho.rbPe }};transition:opacity 220ms ease-out, transform 420ms var(--ho-spring)"><sc-for list="{{ ho.resBtns }}" as="rb" hint-placeholder-count="2"><div role="button" sc-camel-tab-index="0" data-lumina="{{ rb.id }}" title="{{ rb.tip }}" sc-camel-on-click="{{ rb.go }}" style="padding:9px 15px;border-radius:10px;background:{{ rb.bg }};color:{{ rb.fg }};font-size:14px;font-weight:{{ rb.fw }};cursor:pointer;white-space:nowrap" style-hover="filter:brightness(1.08)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">{{ rb.t }}</div></sc-for></div></sc-if>
             <sc-for list="{{ ho.errs }}" as="er" hint-placeholder-count="0"><div style="color:#FFB4A2">{{ er.t }}</div></sc-for>
           </div>
         </sc-if>
-        <sc-if value="{{ ho.sayOn }}" hint-placeholder-val="{{ false }}"><span data-lumina="ho-say" role="status" style="max-width:860px;color:{{ ho.sayC }};line-height:1.45;overflow-wrap:anywhere;animation:hoWait 160ms ease-out">{{ ho.say }}</span></sc-if>
+        <sc-if value="{{ ho.sayOn }}" hint-placeholder-val="{{ false }}"><span data-lumina="ho-say" role="status" style="color:{{ ho.sayC }};line-height:1.45;overflow-wrap:anywhere;animation:hoWait 160ms ease-out">{{ ho.say }}</span></sc-if>
         <sc-if value="{{ ho.histOn }}" hint-placeholder-val="{{ false }}">
         <div role="button" sc-camel-tab-index="0" data-lumina="history-fold" aria-expanded="{{ ho.histA }}" sc-camel-on-click="{{ ho.histGo }}" style="align-self:flex-start;padding:4px 8px;margin:-4px -8px;border-radius:6px;color:{{ ho.histC }};font-size:13.5px;cursor:pointer" style-hover="color:#EFECE6" style-focus="outline:2px solid #FFD27A;outline-offset:1px">History</div>
         </sc-if>
@@ -1678,7 +1683,7 @@ class Component extends DCLogic {
   // ——— the stand-in host for the browser prototype: the shoot's folder on a drive, the Mac's disk, a drive with no
   // access yet; Save to and the Trash live in memory. Same calls, same answers as window.lumina.files.
 
-  hoDemo(){ const me=this, gone={}, backup=false; let saveTo=null, ask=false, kept=['/Users/you/Pictures'];
+  hoDemo(){ const me=this, gone={}, backup=false; let saveTo=null, ask=true, kept=['/Users/you/Pictures'];
     const sd=()=>{ const d=me.destRoot(); return d.startsWith('/')?d.replace(/\/+$/,''):'/Users/you/Pictures/'+d; };
     const vol=()=>{ const m=/^\/Volumes\/[^\/]+/.exec(sd()); return m?m[0]:''; };
     const places=()=>{ const v=vol(), drives=[{name:'Macintosh HD',path:'/',granted:'some',free:212e9,total:494e9}].concat(v?[{name:Component.hoBase(v),path:v,granted:true,card:me.onCard(),free:150e9,total:1e12}]:[],[{name:'Backup',path:'/Volumes/Backup',granted:backup,free:1.62e12,total:2e12}]);
@@ -1702,7 +1707,7 @@ class Component extends DCLogic {
   // ——— the page's values for the Handoff block
   handoffView(){ const s=this.state, v=s.view, B=this.data.byId, n=this.data.order.length, K=this.kept(), F=LuminaV4.fmt, w=this.hoW()||Component.HO0(), host=this.hoHost(), app=Component.app(), oc=this.onCard(), res=s.ex.result, MK=Component.HO_MK, HW=Component.HO_W;
     const btn=(id,t,tip,on,go,extra)=>({id,t,tip:tip||'',off:on?'false':'true',op:on?1:0.45,cur:on?'pointer':'default',go:on?go:()=>{},...(extra||{})});
-    const sc=this.hoOpt('scope','picks'), jpg=!!this.hoOpt('jpg',true), lr=!!this.hoOpt('lr',false), clr=!!this.hoOpt('clr',false), jpx=this.hoJpx();
+    const sc=this.hoOpt('scope','picks'), jpg=!!this.hoOpt('jpg',true), jpx=this.hoJpx();
     const plan=this.hoPlan(), N=plan.n, mp=(s.passN||1)>1, noun=sc==='picks'?(N===1?'pick':'picks'):(N===1?'photo':'photos');
     const dX=this.hoDest('xmp'), dJ=this.hoDest('jpeg'), sd=this.hoShootDir(), cnt={keep:0,maybe:0,out:0,'':0}; plan.ids.forEach(id=>{ cnt[this.hoMark(id)]++; });
     const o={}, run=s.ex.run&&s.ex.run.busy?s.ex.run:null, saved=!run&&!!res&&!res.bad, lrOn=app&&saved&&!!res.where, quiet=lrOn&&res.sig===this.hoSig(plan.ids);   // after a save the amber thing is Open in Lightroom; Save is amber again once the picks, ratings or looks change
@@ -1718,7 +1723,7 @@ class Component extends DCLogic {
     o.onCard=oc; o.errs=!run&&res&&res.errs?res.errs.map(x=>({t:x.name+' · '+(Component.REASON[x.reason]||x.reason)})):[];
     // the result: one strip, a tile per photo from the first frame (so nothing moves), each photo shown when its file is written
     const sIds=run?run.ids:(res&&res.ids)||[], okS=!run&&res?new Set(res.ok||res.ids||[]):null; o.stripOn=!!run||!!res; o.busy=run?'1':'0';
-    o.strip=o.stripOn?sIds.map((id,i)=>{ const ph=B[id]||{}, on=run?i<run.got:okS.has(id), r=this.hoRate(id).r; return {id,name:ph.file||'',src:ph.src||'',on:on?'1':'0',op:on?1:0,stars:r>0?'★'.repeat(r):''}; }):[];
+    o.strip=o.stripOn?sIds.map((id,i)=>{ const ph=B[id]||{}, on=run?i<run.got:okS.has(id), r=this.hoRate(id).r; return {id,name:ph.file||'',src:ph.src||'',on:on?'1':'0',op:on?1:0,sc:on?1:0.9,stars:r>0?'★'.repeat(r):''}; }):[];
     o.result=run?run.got+' of '+run.ids.length:res?res.line||res.t:''; o.resC=run?'#9A958D':res&&res.bad?'#FFB4A2':'#B8B3AB';
     // Show in Finder, then Lightroom (the Mac app only): their place is held while the photos land, they fade in after the last
     const rE=res&&res.sid?this.hoGet('saves').find(x=>x.id===res.sid):null, rLr=rE?(rE.kind==='xmp'?[rE.dir||Component.hoDir((rE.f[0]||{}).p||'')]:rE.f.map(x=>x.p).filter(Boolean)):res&&res.where?[res.where]:[], rbOn=!run&&!!res&&!!res.where;
@@ -1732,12 +1737,12 @@ class Component extends DCLogic {
     o.dstLine=dX==null?'Asks each time':dX===''?this.hoTilde(sd||this.destRoot())+' · next to each RAW':this.hoTilde(dX);
     const ov=s.ex.dst||{}, ovT=[ov.xmp?'sidecars → '+this.hoTilde(ov.xmp):'',ov.jpeg?'JPEGs → '+this.hoTilde(ov.jpeg):''].filter(Boolean).join(' · ');
     o.dstSub=ovT?'This save only: '+ovT+'.':dX==null?'Each save opens the folder panel.':dX===''?'Where Lightroom and Capture One look for them. JPEGs go in a JPEG folder beside the photos.':'The shoot\'s folders are kept inside it. Lightroom reads a sidecar only beside its RAW.';
-    o.dstBtns=[btn('dest-choose','Change…','Pick the folder Lumina saves into',!!host,()=>this.hoSaveToSet('choose'))].concat(dX!=null&&!ovT?[btn('dest-ask','Ask each time','Open the folder panel at each save',!!host,()=>this.hoSaveToSet('ask'))]:[],ovT?[btn('dest-reset','Use Save to','Drop this save\'s own folders',true,()=>{ this.exSet({dst:{}}); this._hoPlan=null; })]:[]);
+    o.dstBtns=[btn('dest-choose','Change…','Pick the folder Lumina saves into',!!host,()=>this.hoSaveToSet('choose'))].concat(dX!==''&&!ovT&&(sd||this.destRoot())?[btn('dest-raw','Next to each RAW','Where Lightroom and Capture One look for sidecars',!!host,()=>this.hoSaveToSet('set',sd||this.destRoot()))]:[],dX!=null&&!ovT?[btn('dest-ask','Ask each time','Open the folder panel at each save',!!host,()=>this.hoSaveToSet('ask'))]:[],ovT?[btn('dest-reset','Use Save to','Drop this save\'s own folders',true,()=>{ this.exSet({dst:{}}); this._hoPlan=null; })]:[]);
     const scD={picks:mp?'The photos that made the last pass':'Only the photos you kept',maybes:'Kept, plus the ones marked maybe (1★)',all:'Every photo · rejected ones are marked Rejected'};
     o.scope=[['picks','Picks'],['maybes','Picks + maybes'],['all','Everything']].map(([k,t])=>{ const on=sc===k; return {id:'ho-scope-'+k,t,d:scD[k],n:String(this.saveIds(k).length),on:on?'true':'false',bg:on?'rgba(255,210,122,0.1)':'#262523',ring:on?'inset 0 0 0 1.5px #FFD27A':'inset 0 0 0 1px rgba(239,236,230,0.07)',fg:on?'#EFECE6':'#D8D4CD',nc:on?'#FFD27A':'#9A958D',rc:on?'#FFD27A':'rgba(239,236,230,0.3)',dotS:on?'1':'0',go:()=>{ this._hoPlan=null; this.hoPref({scope:k}); }}; });
     const r0=(s.prefs&&s.prefs.rating)||3, gt=x=>x===1?' gets ':' get '; o.scopeSub=[cnt.keep?this.hoPl(cnt.keep,mp?'photo':'pick')+(mp?gt(cnt.keep)+'the pass it made':gt(cnt.keep)+r0+'★'):'0 picks',cnt.maybe?cnt.maybe+' maybe'+(cnt.maybe===1?'':'s')+gt(cnt.maybe)+'1★ and “Lumina maybe”':'',cnt.out?cnt.out+' rejected'+gt(cnt.out)+'Rejected':'',cnt['']?cnt['']+' not decided'+gt(cnt[''])+'no rating':''].filter(Boolean).join(' · ')+(sc==='all'?'. Photos not decided that already have a sidecar are left as they are.':'.');
     const sw=(id,t,on,go,sub)=>({id,t,sub,on:on?'true':'false',mk:on?'✓':'',tr:on?'#FFD27A':'rgba(239,236,230,0.16)',kx:on?'16px':'0px',bg:on?'rgba(255,210,122,0.16)':'rgba(239,236,230,0.06)',fg:on?'#FFD27A':'#B8B3AB',go});
-    o.then=[sw('ho-jpg','Finished JPEGs with your edits',jpg,()=>this.hoPref({jpg:!jpg}),'Renders each photo with its Edit look into a JPEG folder. Off: rating files only.'),sw('ho-lr','Open in Lightroom',lr,()=>this.hoPref({lr:!lr}),'After saving, opens the folder in Lightroom, side by side with Lumina.'),sw('ho-clr','Clear working files',clr,()=>this.hoPref({clr:!clr}),'After saving, removes Lumina\'s previews for this shoot. Your RAWs and sidecars stay.')];
+    o.then=[sw('ho-jpg','Finished JPEGs with your edits',jpg,()=>this.hoPref({jpg:!jpg}),'Renders each photo with its Edit look into a JPEG folder. Off: rating files only.')];
     o.jpgRows=jpg?'1fr':'0fr'; o.jpgOp=jpg?1:0; o.jpgSizes=Component.HO_JPX.map(v=>[v,v==null?'Full size':v+' px']).map(([val,t])=>({t,on:val===jpx?'true':'false',bg:val===jpx?'#5B5854':'transparent',fg:val===jpx?'#EFECE6':'#9A958D',go:()=>this.hoPref({jpgPx:val})}));
     o.jpgWhere='JPEGs → '+(dJ==null?'asks where':this.hoTilde(this.hoWhere(dJ))+'/JPEG');
     // Preview the sidecars
@@ -1754,7 +1759,7 @@ class Component extends DCLogic {
         st.k!=='missing'&&st.k!=='trash'?[btn('sv-finder','Show in Finder','',true,()=>this.hoReveal(paths.slice(0,200)))]:[],
         (st.k==='cur'||st.k==='old'||st.k==='edited')?[btn('sv-lr','Open in Lightroom','',true,()=>this.hoOpenLr(isX?[dir]:paths))]:[],
         (st.k==='cur'||st.k==='replaced')&&ck!=='edited'?[btn('sv-trash','Move to Trash','Only files nothing changed since they were saved',true,()=>this.hoTrash(e))]:[],
-        st.k==='trash'?[btn('sv-putback','Put back','',true,()=>this.hoPutBack(e))]:[],[btn('sv-forget','Forget','Takes it off this list. The file stays where it is.',true,()=>this.hoForgetSave(e))]);
+        st.k==='trash'?[btn('sv-putback','Put back','',true,()=>this.hoPutBack(e))]:[]);
       const tx=isX?((this._hoTx||{})[e.id]||e.x0||''):'', RV=op&&isX?e.f.slice(0,200):[];
       const rev=RV.map(x=>{ const ph=B[x.id]||{}, xn=x.p?Component.hoBase(x.p):F.base(ph.file||'')+'.xmp'; return {src:ph.src||'',name:ph.file||xn.replace(/\.xmp$/i,''),stars:x.r>0?'★'.repeat(x.r):x.r<0?'rejected':'no rating',sc:x.r>0?'#FFD27A':x.r<0?'#FF8A7A':'#9A958D',tag:[x.l,x.k].filter(Boolean).join(' · '),x:xn}; });
       return {id:e.id,kind:e.kind,dot:st.c,name:e.name,dir:this.hoTilde(dir),when:(today?'today ':at.toLocaleDateString('en-GB',{day:'numeric',month:'short'})+' ')+at.toTimeString().slice(0,5)+(e.dec?' · rendered with '+e.dec:''),state:st.t,stC:st.k==='cur'?'#9ED7B0':st.k==='old'?'#FFD27A':'#9A958D',btns:B2,
@@ -1804,12 +1809,10 @@ class Component extends DCLogic {
           if(jn>0){ const bad=new Set(je.map(x=>String(x&&(x.name||x.file)||''))), jOk=ids.filter(id=>!bad.has(LuminaV4.fmt.base(B[id].file)+'.jpg')&&!bad.has(fo+'/'+LuminaV4.fmt.base(B[id].file)+'.jpg'));
             jDone=jOk; const jid='j'+Date.now().toString(36); if(!sid) sid=jid; this.hoRecord({id:jid,kind:'jpeg',name:fo+' · '+this.hoPl(jOk.length,'photo'),dir:jw+'/'+fo,at:Date.now(),...(jr&&jr.decoder?{dec:jr.decoder}:{}),f:jOk.map(id=>({id,p:jw+'/'+fo+'/'+LuminaV4.fmt.base(B[id].file)+'.jpg',lk:this.lookFor(id,st),d:Component.hoDir(this.hoAbs(id))}))},opt.kind==='jpeg'?opt.replace:null); } }
         catch(_){ jpgLine=jLine='JPEGs not written'; jDone=[]; } } else jpgLine='JPEG export needs the app'; }
-    const tm=new Date().toTimeString().slice(0,5), bad=errs.length>0; let then=[];
-    if(!bad&&(written>0||jpgLine)&&!opt.kind){ if(this.hoOpt('lr',false)&&Component.app()){ const r=await this.hoOpenLr([where]); then.push(r&&r.ok!==false?'opened in Lightroom'+(r.side==='both'?' · side by side':''):'Lightroom did not open'); }
-      if(this.hoOpt('clr',false)){ this.cacheRemove('all'); then.push('working files cleared'); } }
+    const tm=new Date().toTimeString().slice(0,5), bad=errs.length>0; const then=[];
     this.setState({lastEx:{t:tm,n:ids.length,where}}); /* what the page shows: the photos saved, how many failed, where they are (the finished photos' folder when one was written) */ const nS=doX?written:(jDone||[]).length, nF=errs.length||(doX?Math.max(0,ids.length-written):0), okSet=jDone?new Set(jDone):null, ok=(doX?okIds:ids).filter(id=>!okSet||okSet.has(id));
     const line=[nS+' saved',nF?nF+' failed':'',jLine!=null?jLine:this.hoTilde(where),jLine==null&&jpgLine?jpgLine:''].concat(then).filter(Boolean).join(' · ');
-    this.exSet({run:null,result:{ids,ok,line,sig:this.hoSig(ids),t:(doX?written+' saved':'')+(doX&&(errs.length||Math.max(0,ids.length-written))?' · '+(errs.length||ids.length-written)+' failed':'')+(jpgLine?(doX?' · ':'')+jpgLine:'')+(then.length?' · '+then.join(' · '):''),bad,errs,where,tg,sid},cleaned:false,...(this.hoOpt('clr',false)&&!opt.kind?{}:{wf:null}),dst:{}});
+    this.exSet({run:null,result:{ids,ok,line,sig:this.hoSig(ids),t:(doX?written+' saved':'')+(doX&&(errs.length||Math.max(0,ids.length-written))?' · '+(errs.length||ids.length-written)+' failed':'')+(jpgLine?(doX?' · ':'')+jpgLine:'')+(then.length?' · '+then.join(' · '):''),bad,errs,where,tg,sid},cleaned:false,wf:null,dst:{}});
     if(doX) this.setState(st=>{ const X={...(st.xsaved||{})}; okIds.forEach(id=>{ X[id]=1; }); return {xsaved:X}; });
     this._hoPlan=null; this._hoChk={}; setTimeout(()=>this.hoCheck(),300);
     this.fetchWf(); this.say(opt.kind?'saved a new copy · '+(doX?written+' sidecars':jpgLine):'saved '+(doX?written+' photos':jpgLine)); }
