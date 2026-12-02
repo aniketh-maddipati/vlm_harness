@@ -53,7 +53,7 @@ eq('this chapter needs the cursor',[ids('this chapter'),A.resolve(st('this chapt
 eq('selected',A.resolve(st('selected'),C0,Object.assign({},X,{selection:new Set([2,3])})).ids,[2,3]);
 
 // what
-eq('scope alone selects',pl('soft day 2'),{ok:true,why:'',ops:[{op:'select',ids:[6,9]}],undo:[{op:'select',restore:true}],n:2,report:'soft, day 2 · 2 clips · 0:48'});
+eq('scope alone narrows the grid',pl('soft day 2'),{ok:true,why:'',ops:[{op:'narrow',ids:[6,9]}],undo:[{op:'narrow',restore:true}],n:2,report:'soft, day 2 · 2 clips · 0:48'});
 eq('cut the soft ones',pl('cut the soft ones'),{ok:true,why:'',ops:[{op:'markAs',ids:[0,3,6,9],v:'cut'}],undo:[{op:'markAs',ids:[0],v:'keep'},{op:'markAs',ids:[3,6,9],v:null}],n:4,report:'soft · cut · 4 clips · 1:36'});
 eq('mark shaky as maybe',pl('mark shaky as maybe').ops,[{op:'markAs',ids:[1,7],v:'maybe'}]);
 eq('a clip that has the mark is left alone',pl('cut shaky').ops,[{op:'markAs',ids:[1],v:'cut'}]);
@@ -85,7 +85,33 @@ eq('phrase round trip',st(A.phrase(st('mark 120fps clips longer than 10 s as kee
 eq('complete: an empty line starts with who',A.complete('',X).list.every(w=>!['cut','keep','maybe','show'].includes(w)),true);
 eq('complete: shak → shaky',A.complete('shak',X).ghost,'y');
 eq('complete: after who, what comes first',A.complete('soft ',X).list.slice(0,3).some(w=>w==='cut'||w==='keep'||w==='maybe'||w==='show'),true);
-eq('glimpse names its measures',A.glimpse(st('soft slow motion'),C0,X),'soft = sharpness under 0.35, the lowest of the frames read · slow motion = 1.9 × the shoot’s 23.976 fps or more · a selection, nothing is marked: K M C mark it · 1 not measured yet');
+eq('glimpse names its measures',A.glimpse(st('soft slow motion'),C0,X),'soft = sharpness under 0.35, the lowest of the frames read · slow motion = 1.9 × the shoot’s 23.976 fps or more · the grid shows these, nothing is marked: keep, maybe or cut then marks what is shown · 1 not measured yet');
 eq('suggest: a near word',A.suggest('shakey',X),{q:'shaky',word:'shakey',to:'shaky'});
 eq('paint: every word of a read phrase has a kind',A.paint('cut the soft ones',X).filter(p=>p.k!=='space').map(p=>p.k),['verb','fill','scope','fill']);
+// show narrows the grid, select selects; everything is the whole grid again
+eq('select … is a selection',pl('select soft day 2').ops,[{op:'select',ids:[6,9]}]);
+eq('glimpse: a selection says so',/a selection, nothing is marked: K M C mark it/.test(A.glimpse(st('select soft'),C0,X)),true);
+eq('everything names every clip',pl('everything').ops[0].ids.length,C0.length);
+eq('who, then a mark: one step, no view left behind',ch('soft day 2, then cut').ops,[{op:'markAs',ids:[6,9],v:'cut'}]);
+eq('a mark with no one named is for the grid as narrowed',pl('keep',{view:new Set([6,9])}).ops,[{op:'markAs',ids:[6,9],v:'keep'}]);
+// looks: the page's own values, a step when no number is said
+eq('brighter',pl('day 2 soft brighter'),{ok:true,why:'',ops:[{op:'lookBy',ids:[6,9],key:'ev',by:0.3}],undo:[{op:'lookBy',ids:[6,9],key:'ev',by:-0.3}],n:2,report:'day 2, soft · exposure +0.3 stops · 2 clips'});
+eq('darker by a number',pl('soft day 2 darker 0.5').ops,[{op:'lookBy',ids:[6,9],key:'ev',by:-0.5}]);
+eq('warmer, cooler, punchier, flatter, muted',['warmer','cooler','punchier','flatter','muted'].map(w=>{ const o=pl('soft day 2 '+w).ops[0]; return o.key+' '+o.by; }),['temp 10','temp -10','con 12','con -12','sat -10']);
+eq('a look with no one named asks who',pl('warmer').why,'which clips? say who first: soft, shaky, day 2, selected');
+eq('who, then a look',ch('soft day 2, then brighter').ops,[{op:'lookBy',ids:[6,9],key:'ev',by:0.3}]);
+eq('a look after a mark rides through the chain',ch('soft day 2 cut, then darker').ops,[{op:'markAs',ids:[6,9],v:'cut'},{op:'lookBy',ids:[6,9],key:'ev',by:-0.3}]);
+eq('a look and a mark in one phrase',ch('soft day 2 warmer, then keep').ops.map(o=>o.op).sort(),['lookBy','markAs']);
+eq('a look beside a word it can’t read does nothing',pl('wobbly brighter').ok,false);
+eq('glimpse: a look names its value',/^brighter = exposure \+0\.3 stops on each clip’s look/.test(A.glimpse(st('selected brighter'),C0,X)),true);
+eq('phrase: a look',A.phrase(st('make the soft ones brighter')),'soft brighter');
+// what may follow
+{ const nx=t=>{ const c=A.chain(t,C0,X); return A.next(c.st,C0,X,{},c.plan); };
+  eq('next: after a view, a mark for what it shows',nx('soft'),['keep','maybe','cut']);
+  eq('next: after a selection',nx('select soft'),['keep selected','maybe selected','cut selected']);
+  eq('next: after a cut',nx('soft day 2 cut'),['undecided','keep undecided','cuts']);
+  eq('next: after a keep',nx('soft day 2 keep'),['undecided','cut undecided','kept']);
+  eq('next: after a look, nothing',nx('soft day 2 brighter'),[]);
+  for(const w of ['keep','maybe','cut','keep selected','cut selected','undecided','keep undecided','cut undecided','kept','cuts','maybes']) eq('next: "'+w+'" is read',A.parse(w+' ',X).st.unknown,[]); }
+eq('suggest: a near word in a phrase',A.suggest('cut the sofy ones',X),{q:'cut the soft ones',word:'sofy',to:'soft'});
 console.log(bad?'\n'+bad+' failed':'\nall ok'); process.exit(bad?1:0);

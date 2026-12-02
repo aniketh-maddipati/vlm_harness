@@ -14,7 +14,7 @@ import { PAGE, extractMethod } from './skim-export.mjs';
 
 const PAGE_PATH = typeof PAGE === 'string' ? PAGE : fileURLToPath(PAGE), src = fs.readFileSync(PAGE_PATH, 'utf8'), DIR = path.dirname(PAGE_PATH);
 const C = {};
-for (const [name, args] of [['askItems', 'clips, marks, gOf'], ['marksStep', 'marks, step, back']]) {
+for (const [name, args] of [['askItems', 'clips, marks, gOf'], ['marksStep', 'marks, step, back'], ['askStarts', 'ctx, items']]) {
   const body = extractMethod(src, name, 'static ' + name + '(' + args + ') {').replace(/^static /, 'function ');
   C[name] = new Function('Component', 'return ' + body)(C);
 }
@@ -58,6 +58,36 @@ test('a phrase’s marks are one step, undone to what each clip had', () => {
   // the plan's own undo says the same
   const back = {...after}; p.undo.filter(o => o.op === 'markAs').forEach(o => o.ids.forEach(id => { if (o.v) back[id] = o.v; else delete back[id]; }));
   assert.deepEqual(back, marks);
+});
+
+test('where an empty line may start: words the line reads, from what the shoot holds', () => {
+  const items = C.askItems(clips, {[clips[0].id]:'keep'}, {}), X = A.context(items, {rate:V.shoot.rate}), L = C.askStarts(X, items);
+  assert.ok(L.includes('undecided') && L.includes('kept'), 'marks in the shoot: undecided and kept are starts');
+  assert.ok(!C.askStarts(X, C.askItems(clips, {}, {})).includes('kept'), 'no marks: no kept');
+  for (const w of L) { const st = A.parse(w + ' ', X).st; assert.deepEqual(st.unknown, [], w); assert.ok(st.scope.length > 0, w + ' names clips'); }
+  assert.equal(X.days > 1, L.includes('day 1'), 'days only when the shoot has more than one');
+});
+
+test('motion is not measured on this page: the line is told, and no start offers it', () => {
+  assert.match(src, /noMotion:true/);
+  const items = C.askItems(clips, {}, {}), X = A.context(items, {rate:V.shoot.rate, noMotion:true});
+  assert.ok(!C.askStarts(X, items).some(w => /shak|pan|stead/.test(w)));
+  for (const w of ['shaky', 'pans', 'steady']) { const p = A.chain(w, items, X).plan; assert.equal(p.ok, false, w); assert.match(p.why, /^motion is not measured yet/); }
+});
+
+test('a narrowed grid is the Sort step’s alone; a phrase with marks and looks is one undo step', () => {
+  assert.match(src, /V = st\.step === 'skim' && st\.askView && st\.askView\.length \? new Set\(st\.askView\) : null/, 'Export and the other steps read the whole shoot');
+  assert.match(src, /if \(step\.k === 'ask'\) \{ \(back \? step\.parts\.slice\(\)\.reverse\(\) : step\.parts\)\.forEach\(x => this\.apply\(x, back\)\)/);
+  assert.match(src, /askView:null, askDone:null, hv:null, ready:true/, 'a shoot opens with the whole grid');
+  const bar = src.indexOf('data-lumina="ask-bar"'), kb = src.indexOf('<div data-lumina="keybar"'), lc = src.indexOf('<div data-lumina="look-controls"');
+  assert.ok(bar > lc && bar < kb, 'the pill rests in the header, not in the key bar the minimal page hides');
+});
+
+test('copy: what the line says of itself names measures, none of the banned words', () => {
+  const a = src.indexOf('// ——— The ask line (Debug only)'), b = src.indexOf('// marks + undo'), t0 = src.indexOf('<sc-if value="{{ askOn }}"'), t1 = src.indexOf('</sc-if>\n\n', t0);
+  const text = src.slice(a, b) + src.slice(t0, t1) + fs.readFileSync(path.join(DIR, '../lumina-cull/lumina-ask.js'), 'utf8').split('const SKIM={')[1].split('// ---- one engine per surface')[0];
+  for (const w of ['AI', 'smart', 'intelligent', 'detects', 'understands', 'suggests', 'recommended', 'magic', 'learns', 'confidence', 'score']) assert.ok(!new RegExp('\\b' + w + '\\b').test(text), w);
+  assert.ok(!/\bauto\b/i.test(text.replace(/autocomplete="off"|flex:[^;"]*auto|\bauto;|:auto\b|-webkit-appearance|overflow[^;"]*auto/g, '')), 'auto');
 });
 
 test('the line is Debug only: the page loads the script only when the host says so', () => {
