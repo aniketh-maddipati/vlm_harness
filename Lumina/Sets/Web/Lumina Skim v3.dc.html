@@ -883,7 +883,7 @@ html:not([data-full]) [data-lumina=steps] [role=tab][aria-selected=true] { text-
                   <sc-if value="{{ it.markOn }}" hint-placeholder-val="{{ false }}"><div style="position:absolute;right:8px;top:8px;padding:2px 9px;border-radius:5px;background:#161514;color:{{ it.markC }};font-weight:700;font-size:13px">{{ it.mark }}</div></sc-if>
                   <sc-if value="{{ it.ghost }}" hint-placeholder-val="{{ false }}"><div style="position:absolute;right:8px;top:8px;padding:2px 9px;border-radius:5px;background:rgba(22,21,20,0.82);color:{{ it.ghostC }};font-weight:700;font-size:13px;opacity:0.7">{{ it.ghostT }}</div></sc-if>
                 </div>
-                <div style="position:relative;height:14px;visibility:{{ it.barVis }}">
+                <div data-lumina="viewer-bar" title="Drag along the bar for a part of the clip · a click goes there" onMouseDown="{{ barDown }}" style="position:relative;height:14px;visibility:{{ it.barVis }};cursor:crosshair">
                   <sc-if value="{{ it.fgOn }}" hint-placeholder-val="{{ false }}"><canvas ref="{{ fgCvRef }}" data-lumina="follow-graph" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"></canvas><button type="button" tabindex="-1" aria-label="{{ it.fgSay }} · click to go there" title="{{ it.fgSay }} · the line is the mask's size, red a jump · click to go there" onClick="{{ fgClick }}" style="box-sizing:border-box;padding:0;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;position:absolute;inset:0;background:transparent;cursor:pointer"></button></sc-if>
                   <div style="position:absolute;left:0;right:0;top:6px;height:2px;border-radius:1px;background:rgba(239,236,230,0.14);pointer-events:none"></div>
                   <sc-for list="{{ ticks }}" as="tk" hint-placeholder-count="8"><div style="position:absolute;top:3px;left:{{ tk.l }};width:1px;height:8px;background:rgba(239,236,230,0.3)"></div></sc-for>
@@ -3852,7 +3852,7 @@ class Component extends DCLogic {
       scRef:this.scRef, scScroll:this.scScroll, scrubRef:this.scrubRef, panRef:this.panRef, gridDown:this.gridDown,
       tEnter:this.tEnter, tClick:this.tClick, tDbl:this.tDbl, gEnter:this.gEnter, gClick:this.gClick, gDbl:this.gDbl, sClick:this.sClick, tsGo:this.tsGo, tsBack:false, tsFwd:false, backClick:this.backClick, tPos:'', tPosW:0, nbOn:false, nbrs:[], skimBarD:'flex', infoPos:'static', lv2Rows:'auto', topCol:'1', picRow:'2', infoCol:'1', infoRow:'3',
       wClick:this.wClick, gdCvRef:this.gdCvRef, lk:{on:false, secs:[], hues:[], rows:[], tgts:[]}, lkSec:this.lkSec, lkHue:this.lkHue, lkTgt:this.lkTgt, lkHubRef:this.lkHubRef, lkHubDown:this.lkHubDown, lkHubDbl:this.lkHubDbl, lkStripDown:this.lkStripDown, lkStripDbl:this.lkStripDbl, lkMoreGo:this.lkMoreGo, lkDown:this.lkDown, lkDbl:this.lkDbl, lkWheelDown:this.lkWheelDown, lkWheelDbl:this.lkWheelDbl, lkCopy:this.lkCopy, lkPaste:this.lkPaste, lkReset:this.lkReset,
-      scrubMove:this.scrubMove, viewTap:this.viewTap, viewDbl:this.viewDbl, gridDbl:this.gridDbl, picMove:this.picMove, picDown:this.picDown, picLeave:this.picLeave, picClick:this.picClick, vidRef:this.vidRef, fgCvRef:this.fgCvRef, fgClick:this.fgClick, playGo:this.playGo, pvCvRef:this.pvCvRef, olCvRef:this.olCvRef, olChip:this.olChip, olClick:this.olClick, folGo:this.folGo, folStop:this.folStop, folMatte:this.folMatte, folDrop:this.folDrop, folFix:this.folFix, folSeg:this.folSeg, folRemove:this.folRemove,
+      scrubMove:this.scrubMove, barDown:this.barDown, viewTap:this.viewTap, viewDbl:this.viewDbl, gridDbl:this.gridDbl, picMove:this.picMove, picDown:this.picDown, picLeave:this.picLeave, picClick:this.picClick, vidRef:this.vidRef, fgCvRef:this.fgCvRef, fgClick:this.fgClick, playGo:this.playGo, pvCvRef:this.pvCvRef, olCvRef:this.olCvRef, olChip:this.olChip, olClick:this.olClick, folGo:this.folGo, folStop:this.folStop, folMatte:this.folMatte, folDrop:this.folDrop, folFix:this.folFix, folSeg:this.folSeg, folRemove:this.folRemove,
       grid42:true,
       boxOn:!!st.box && (st.box.w + st.box.h > 6), box:st.box || base.box,
       undoN:st.undo.length, redoN:st.redo.length, undoC:st.undo.length ? '#EFECE6' : '#6E6A64', redoC:st.redo.length ? '#EFECE6' : '#6E6A64',
@@ -6484,6 +6484,16 @@ void main() {
   rangesPut(m) { this.ranges(); this.rngM = m; clearTimeout(this.rngT); const k = this.rngKey(); this.rngT = setTimeout(() => this.persist(k, Object.keys(this.rngM).length ? JSON.stringify(this.rngM) : null), 300); this.setState(s => ({rgTick:(s.rgTick || 0) + 1})); }
   // where the Viewer is in a clip, in seconds: the video's own time when it has one, else the frame the bar shows
   pinNow(c) { const t = this.playing && this.vidNow != null ? this.vidNow : this.vidFor === c.id && this.vidWant != null ? this.vidWant : this.skimF(c) * c.dur; return Math.round(Math.max(0, Math.min(c.dur, t)) * 100) / 100; }
+  // The same stretch with the pointer: a drag along the Viewer's bar, the picture following its far end. Let go and it is the
+  // stretch I, I makes (K keeps it, C cuts it, esc drops it). A press that does not move goes to that moment.
+  barDown = e => {
+    if (e.button) return; const st = this.state, c = this.byId && this.byId[st.cur]; if (!c || !(c.dur > 0) || st.lv < 2) return;
+    const r = e.currentTarget.getBoundingClientRect(); if (!(r.width > 0)) return; e.preventDefault(); if (this.playing) this.vidPause();
+    const at = x => Math.round(Math.max(0, Math.min(1, (x - r.left) / r.width)) * c.dur * 100) / 100, a = at(e.clientX), x0 = e.clientX; let moved = false;
+    const mv = ev => { if (!moved && Math.abs(ev.clientX - x0) < 4) return; moved = true; const b = at(ev.clientX); this.setState({pin:{id:c.id, a:Math.min(a, b), b:Math.max(a, b)}}); this.folSeek(b); };
+    const up = () => { window.removeEventListener('mousemove', mv); window.removeEventListener('mouseup', up); if (!moved) return this.folSeek(a); const p = this.state.pin; if (p && p.id === c.id && p.b - p.a < 0.04) this.setState({pin:null}); };
+    window.addEventListener('mousemove', mv); window.addEventListener('mouseup', up);
+  };
   pinKey() {
     const st = this.state, c = this.byId && this.byId[st.cur]; if (!c || !(c.dur > 0)) return; const t = this.pinNow(c), p = st.pin && st.pin.id === c.id ? st.pin : null;
     if (!p || p.b != null) { this.setState({pin:{id:c.id, a:t, b:null}}); return this.flash('part from ' + this.tc(t) + ' · go to where it ends, then I', 4000); }
