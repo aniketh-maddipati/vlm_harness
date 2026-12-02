@@ -3,37 +3,9 @@
 //   photos it would touch and counts them, ⏎ applies it through the page's own edits as one undo step, esc gives the
 //   full shoot and then the keys back, and typing never reaches Pick's keys. Closed or put away it rests as a slim bar where the card opens (⇧⌘K or × hides it until the next /).
 //   node Tests/web/ask-line.mjs
-import fs from 'fs'; import os from 'os'; import path from 'path';
-import { pw, open, deadline, makeJpegs, tiff, Bridge } from './lib.mjs';
-
-deadline('ask-line.mjs', 480);
-const fails = [];
-const ok = (c, m, extra) => { console.log((c ? 'ok   ' : 'FAIL ') + m + (extra !== undefined && !c ? '  ' + JSON.stringify(extra) : '')); if (!c) fails.push(m); };
-
-const browser = await pw.chromium.launch();
-// 9 photos on two days: five on day 1, four on day 2 (three of them one burst)
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lumina-ask-')), dir = path.join(tmp, 'Shoot');
-fs.mkdirSync(dir, { recursive: true });
-const times = ['2026:09:01 10:00:00', '2026:09:01 10:05:00', '2026:09:01 10:10:00', '2026:09:01 10:40:00', '2026:09:01 10:45:00', '2026:09:02 09:00:00', '2026:09:02 09:00:01', '2026:09:02 09:00:02', '2026:09:02 09:30:00'];
-(await makeJpegs(browser, times.length)).forEach((j, i) => fs.writeFileSync(path.join(dir, 'DSC0' + (1001 + i) + '.ARW'), tiff({ date: times[i], jpeg: j })));
-
-const start = async ask => {
-  const bridge = new Bridge(), o = await open(browser, bridge, { ask }), page = o.page;
-  bridge.pending = dir; await page.evaluate(() => __lumina.openFolder());
-  await page.waitForFunction(() => { const l = __lumina.logic(); return l.real && l.real.length === 9 && !l.state.realLoad; }, null, { timeout: 60000 });
-  await page.evaluate(() => { const l = __lumina.logic(); l.setView('cull'); l.setState({ tour: null }); }); await page.waitForTimeout(500);
-  const L = (f, a) => page.evaluate(f, a), wait = ms => page.waitForTimeout(ms), key = async (k, ms = 150) => { await page.keyboard.press(k); await wait(ms); };
-  const st = () => L(() => { const l = __lumina.logic(), s = l.state, q = x => document.querySelector('[data-lumina="' + x + '"]'), day = id => l.data.byId[id].date10;
-    return { ask: s.ask ? s.ask.q : null, line: !!q('ask-line'), focus: !!document.activeElement && document.activeElement.dataset.lumina === 'ask', footer: !!q('footer'), up: q('ask-up') ? q('ask-up').dataset.open : null,
-      crumbs: [...document.querySelectorAll('[data-lumina="ask-crumb"]')].map(e => e.textContent), glimpse: q('ask-glimpse') ? q('ask-glimpse').textContent : '', chips: [...document.querySelectorAll('[data-lumina="ask-chip"]')].map(e => e.textContent), say: q('ask-say') ? q('ask-say').textContent : '', ghost: q('ask-ghost') ? q('ask-ghost').textContent : '',
-      ring: [...document.querySelectorAll('[data-ask="1"]')].map(e => day(e.dataset.tile)).sort(), tagged: document.querySelectorAll('[data-ask]').length, dim: [...document.querySelectorAll('[data-tile]')].filter(e => getComputedStyle(e.firstElementChild).opacity !== '1' || getComputedStyle(e.firstElementChild).filter !== 'none').length,
-      cells: l.layout().cells.map(c => day(c.id)), kept: l.kept().length, marks: Object.keys(s.marks).length, undo: s.undo.length, cur: s.cur, view: s.view, large: !!s.large, glance: !!s.glance, pass: s.pass || 1, has: !!window.LuminaAsk }; });
-  const asked = await L(() => performance.getEntriesByType('resource').map(e => e.name).filter(n => /lumina-ask\.js/.test(n)));
-  const type = async t => { await page.keyboard.type(t, { delay: 25 }); await wait(250); };
-  return { ...o, page, bridge, asked, L, wait, key, st, type };
-};
-const D1 = '2026-09-01', D2 = '2026-09-02', days = (a, b) => Array(a).fill(D1).concat(Array(b).fill(D2));
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+//   The resting bar's checks are ask-bar.mjs.
+import { askSetup } from './ask-lib.mjs';
+const { ok, start, D1, D2, days, same, finish, path } = await askSetup('ask-line.mjs', 480);
 
 // ——— without the script: no line, / does nothing, ? is as it was
 {
@@ -231,73 +203,6 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   await ctx.close();
 }
 
-// ——— the resting bar: always there, the card's width, opens with /, ⌘K or a click, and holds what the line held when it is put away
-{
-  const { ctx, page, errors, key, st, type, wait, L } = await start(true);
-  const shots = process.env.ASK_SHOTS, shot = async n => { if (shots) { await wait(400); await page.screenshot({ path: path.join(shots, n + '.png') }); } };
-  const pill = () => L(() => { const e = document.querySelector('[data-lumina="ask-rest"]'), a = document.querySelector('[data-lumina="ask-rest-act"]'), t = document.querySelector('[data-lumina="ask-rest-t"]'), r = e && e.getBoundingClientRect(), hit = q => { const n = document.querySelector(q), b = n && n.getBoundingClientRect(); return !!b && b.height > 0 && b.right > r.left && b.left < r.right && b.bottom > r.top && b.top < r.bottom; };
-    return e ? { state: e.dataset.state, t: t.textContent, act: a ? a.textContent : '', w: Math.round(r.width), h: Math.round(r.height), left: Math.round(r.left), right: Math.round(innerWidth - r.right), want: Math.min(940, innerWidth - 40), grid: (() => { const g = document.querySelector('[data-screen-label="1 Cull"]'), q = g.getBoundingClientRect(), pad = Math.max(16, Math.min(40, innerWidth * 0.022)), t = [...document.querySelectorAll('[data-tile]')].map(x => x.getBoundingClientRect().left); return { l: Math.round(q.left + pad), r: Math.round(innerWidth - (q.left + g.clientWidth - pad)), tile: t.length ? Math.round(Math.min(...t)) : null }; })(), hide: !!document.querySelector('[data-lumina="ask-hide"]'), bar: hit('[data-lumina="keybar"]'), tray: hit('[data-lumina="keepers-tray"]') } : null; });
-  let p = await pill(), s = await st();
-  ok(p && p.state === 'rest' && /^Find or change photos/.test(p.t) && !p.act && p.h === 64 && Math.abs(p.left - p.grid.l) <= 1 && Math.abs(p.right - p.grid.r) <= 1 && Math.abs(p.left - p.grid.tile) <= 2 && p.hide && s.ask === null && !s.line, 'closed, the line rests as a slim bar: the photo grid\'s left and right edges, 64 px, the placeholder and a hide button', p);
-  ok(!p.bar && !p.tray, '…clear of the key bar and the tray', p);
-  { const o = await L(() => { const e = document.querySelector('[data-lumina="ask-rest"]'), t = document.querySelector('[data-lumina="ask-rest-t"]'); return [getComputedStyle(e).opacity, getComputedStyle(t).color, getComputedStyle(t).fontSize]; }); ok(o[0] === '1' && o[1] === 'rgb(154, 149, 141)' && o[2] === '20px', '…at full strength, not dimmed: opacity 1, the placeholder in #9A958D at 20 px', o); }
-  const grid = () => L(() => { const g = document.querySelector('[data-screen-label="1 Cull"]').getBoundingClientRect(), b = document.querySelector('[data-lumina="ask-rest"]'); return { bottom: Math.round(g.bottom), h: Math.round(g.height), bar: b ? Math.round(b.getBoundingClientRect().top) : null }; });
-  { const g = await grid(); ok(g.bottom <= g.bar, 'the grid ends above the bar: no row is ever drawn under it', g); }
-  ok(s.tagged === 0 && !s.focus, 'the resting bar takes no keys and rings no tile', s);
-  await shot('pill-1-rest');
-  await key('Enter', 250); s = await st();
-  ok(s.kept === 1, 'with the bar resting the keys are Pick\'s (⏎ keeps)', s.kept);
-  await key('Meta+KeyZ', 250);
-  const g0 = await grid();
-  await key('Meta+KeyK', 300); s = await st(); p = await pill();
-  ok(s.line && s.focus && !p, '⌘K opens the card and the bar gives way to it', [s.line, s.focus, p]);
-  { const g1 = await grid(); ok(g1.h === g0.h, '…and the grid keeps its height (no jump as the card opens)', [g0, g1]); }
-  await key('Escape', 350); s = await st(); p = await pill();
-  ok(!s.line && p && p.state === 'rest', 'esc on the empty line puts it back to the bar', [s.line, p]);
-  await page.click('[data-lumina="ask-rest"]'); await wait(300); s = await st();
-  ok(s.line && s.focus, 'a click on the bar opens the card', s);
-  await type('day 1');
-  await page.mouse.click(1200, 300); await wait(400); s = await st(); p = await pill();
-  ok(!s.line && s.ask === 'day 1' && p && p.state === 'text' && p.t === 'day 1' && s.ring.length === 0, 'a click on the grid puts a half-typed phrase away in the bar, with no preview left on the tiles', [s.ask, p, s.ring]);
-  await shot('pill-2-text');
-  await key('Slash', 300); s = await st();
-  ok(s.line && s.focus && s.ask === 'day 1' && s.ring.length === 5, '/ brings the phrase back as it was', s);
-  await key('Enter', 250); await wait(3600); s = await st(); p = await pill();
-  ok(!s.line && p && p.state === 'done' && /show day 1 · 5 photos/.test(p.t) && p.act === 'undo' && same(s.cells, days(5, 0)), 'after a step the card puts itself away: the bar says what was done and offers undo', [s.line, p]);
-  await shot('pill-3-done');
-  await page.click('[data-lumina="ask-rest-act"]'); await wait(400); s = await st(); p = await pill();
-  ok(same(s.cells, days(5, 4)) && s.undo === 0 && !s.line && p && p.state === 'rest' && s.ask === null, 'undo on the bar takes the step back and the bar rests', [s.cells.length, s.undo, p]);
-  await key('Slash', 250); await type('day 2'); await key('Enter', 250); await wait(3600); await wait(6300); s = await st(); p = await pill();
-  ok(p && p.state === 'done' && /show day 2 · 4 photos/.test(p.t) && p.act === 'undo' && same(s.cells, days(0, 4)), 'the applied chip stays, with its undo, while that step is the last thing done', p);
-  await key('Enter', 300); s = await st(); p = await pill();
-  ok(s.kept === 1 && p && p.state === 'view' && p.t === 'showing 4 photos' && p.act === 'all' && same(s.cells, days(0, 4)), 'after the next edit the bar names the view that is still on, with a way back', [s.kept, p]);
-  await shot('pill-4-view');
-  await page.click('[data-lumina="ask-rest-act"]'); await wait(400); s = await st(); p = await pill();
-  ok(same(s.cells, days(5, 4)) && p && p.state === 'rest' && s.ask === null, 'all on the bar shows every photo again', [s.cells.length, p]);
-  await key('Space', 400); p = await pill(); s = await st();
-  ok(s.large && !p, 'the large view (Space) has no bar', [s.large, p]);
-  await key('Escape', 400);
-  await page.click('[data-lumina="ask-hide"]'); await wait(300); p = await pill(); s = await st();
-  ok(!p && !s.line && !s.focus, 'the bar\'s × hides it', p);
-  await key('Enter', 250); s = await st();
-  ok(s.kept === 1 && !(await pill()), '…the keys stay Pick\'s and it stays hidden', s.kept); await key('Meta+KeyZ', 250);
-  await key('Slash', 300); s = await st();
-  ok(s.line && s.focus, '…until the next /, which opens the card', s);
-  await key('Escape', 350); p = await pill();
-  ok(p && p.state === 'rest', '…and closed, the bar is back', p);
-  await key('Shift+Meta+KeyK', 300); p = await pill(); s = await st();
-  ok(!p && !s.line, '⇧⌘K hides it too', p);
-  await key('Meta+KeyK', 300); s = await st();
-  ok(s.line && s.focus, '⌘K brings it back open', s);
-  await key('Shift+Meta+KeyK', 300); p = await pill(); s = await st();
-  ok(!p && !s.line && !s.focus, '⇧⌘K in the open line puts it away hidden', [p, s.line]);
-  await key('Slash', 300); await key('Escape', 300);
-  await shot('pill-1b-bar');
-  await key('Slash', 300); await type('day 1 ke'); await key('Tab', 250); await shot('pill-5-open');
-  ok(errors.length === 0, 'the bar: no page errors', errors);
-  await ctx.close();
-}
-
 // ——— the suggestion row and the painted words
 {
   const { ctx, page, errors, key, st, type, wait, L } = await start(true);
@@ -412,7 +317,4 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   await ctx.close();
 }
 
-fs.rmSync(tmp, { recursive: true, force: true });
-await browser.close();
-console.log(fails.length ? `\n${fails.length} FAILED` : '\nall ok');
-process.exit(fails.length ? 1 : 0);
+await finish();
