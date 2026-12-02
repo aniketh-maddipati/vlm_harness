@@ -125,9 +125,9 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     var onReady: (() -> Void)?
     /// The page's Photos / Video switch (`window.luminaSwitch.go`, Debug builds): the window loads the other page.
     var onSwitchPage: ((SetsPage) -> Void)?
-    /// Open's Folder tile in Debug builds: Finder beside Lumina (true), closed again (false), or toggled (nil).
-    var onFinderBeside: ((Bool?) async -> [String: Any])?
-    /// The folder the open shoot's folder is in: where the Finder window beside Lumina starts.
+    /// Open's Folder tile: Lumina's folder panel beside its window (true), closed again (false), or toggled (nil).
+    var onFolderBeside: ((Bool?) async -> [String: Any])?
+    /// The folder the open shoot's folder is in: where the folder panel beside Lumina starts.
     var openFolderParent: String? { lastOpened?.deletingLastPathComponent().path }
     /// Lumina Ingest's Open in Pick (Debug only): the window goes to Pick and opens this folder, or part of it.
     var onIngestToPick: ((IngestHandoff.Plan) -> Void)?
@@ -359,7 +359,7 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
         pendingDrops = Array(folders.prefix(16))
         onEvent?("dropped \(pendingDrops.count) folder(s)")
         webView?.evaluateJavaScript("window.__lumina && __lumina.dropped(\(pendingDrops.count))", completionHandler: nil)
-        if let done = onFinderBeside { Task { @MainActor in _ = await done(false) } }   // the drop is in: Finder's window goes
+        if let done = onFolderBeside { Task { @MainActor in _ = await done(false) } }   // the drop is in: the panel beside Lumina goes
     }
 
     /// Lumina Ingest's Open in Pick (`ingestToPick`, Debug only): the folder Pick opens for the page's files, or why
@@ -543,9 +543,9 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             let paths = (body["paths"] as? [String] ?? []).prefix(100_000).filter { $0.utf8.count <= Self.maxRelBytes }
             let keys = (body["keys"] as? [String] ?? []).prefix(100_000).map { String($0.prefix(64)) }
             return (await ingestToPick(Array(paths), whole: body["whole"] as? Bool ?? false, keys: Array(keys)), nil)
-        case "finderBeside":
-            // Debug builds only (no hook otherwise): the page falls back to the folder panel on `no`.
-            guard SetsPage.current == .pick, let hook = onFinderBeside else { return (["no": true], nil) }
+        case "folderBeside":
+            // `no` (Skim, full screen, no window): the page falls back to the folder sheet.
+            guard SetsPage.current == .pick, let hook = onFolderBeside else { return (["no": true], nil) }
             return (await hook(body["on"] as? Bool), nil)
         case "switchPage":
             guard SetsPage.switchable, let side = body["to"] as? String, let page = SetsPage(side: side) else { return (false, nil) }

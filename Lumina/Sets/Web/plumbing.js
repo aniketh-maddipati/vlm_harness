@@ -380,8 +380,8 @@
     rawSurvey: (path) => native('filesRawSurvey', { path: String(path || '') }),
     // true: the open started; 'busy': a folder is still being read; false: no page yet.
     // Open's New shoot: the open shoot is saved and closed (File ▸ Close Shoot), so the next source starts one.
-    // Open's Folder tile: a Finder window beside Lumina, toggled (Debug builds; { no: true } where the Mac can't, and the page shows the panel).
-    finderBeside: () => cfg.parity ? Promise.resolve({ no: true }) : native('finderBeside', {}).then(r => r || { no: true }, () => ({ no: true })),
+    // Open's Folder tile: Lumina's folder panel beside its window, toggled ({ no: true } where the Mac can't, and the page shows the sheet).
+    folderBeside: () => cfg.parity ? Promise.resolve({ no: true }) : native('folderBeside', {}).then(r => r || { no: true }, () => ({ no: true })),
     newShoot: () => { if (reading) return Promise.resolve('busy'); window.__lumina.closeShoot(); return native('closeShoot', {}).then(() => true, () => true); },
     // `opt.add`: into the shoot that is open; `opt.stay`: the step stays where it is (Open).
     openAt: (path, opt) => { const l = window.__lumina && window.__lumina.logic(); if (!l || !path) return Promise.resolve(false); if (reading) return Promise.resolve('busy'); l.openFolder(true, String(path), opt || null); return Promise.resolve(true); },
@@ -1594,8 +1594,8 @@
     recents() { const l = window.__lumina.logic(); if (l) loadRecents(l); },
     // SetsBridge.dropped: `n` folders were dropped on the window. Each is asked for in turn: it joins the shoot that
     // is open, or opens one, and the step stays where it is.
-    // SetsWindowController.finderBeside closed the Finder window it opened (after a drop).
-    finderBeside(on) { const l = window.__lumina.logic(); if (l && l.teSet) l.teSet({ finder: !!on }); },
+    // SetsWindowController.folderBeside: the panel beside Lumina closed (folders chosen, cancelled, or a drop).
+    folderBeside(on) { const l = window.__lumina.logic(); if (l && l.teSet) l.teSet({ finder: !!on }); },
     async dropped(n) {
       const l = window.__lumina.logic(); if (!l || cfg.parity) return;
       if (l.state.dropOn) l.setState({ dropOn: false });

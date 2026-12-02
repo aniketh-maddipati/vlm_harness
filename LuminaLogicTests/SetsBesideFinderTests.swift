@@ -36,29 +36,23 @@ final class SetsBesideFinderTests: XCTestCase {
         XCTAssertEqual(f, CGRect(x: 2508, y: -200, width: 1780, height: 1440))
     }
 
-    // Open's Folder tile in Debug builds: Lumina left, Finder right.
+    // Open's Folder tile: Lumina left, its folder panel right.
     func testHalvesShareTheScreenWithAGap() {
         let h = SetsBesideFinder.halves(visible: CGRect(x: 0, y: 0, width: 1728, height: 1084))
         XCTAssertEqual(h.lumina, CGRect(x: 0, y: 0, width: 860, height: 1084))
-        XCTAssertEqual(h.finder, CGRect(x: 868, y: 0, width: 860, height: 1084))
-        XCTAssertFalse(h.lumina.intersects(h.finder))
+        XCTAssertEqual(h.panel, CGRect(x: 868, y: 0, width: 860, height: 1084))
+        XCTAssertFalse(h.lumina.intersects(h.panel))
     }
 
-    func testFinderBoundsCountFromTheTopOfTheMainScreen() {
-        // The visible area starts under the 33 pt menu bar of a 1117 pt screen.
-        XCTAssertEqual(SetsBesideFinder.scriptBounds(CGRect(x: 868, y: 0, width: 860, height: 1084), mainTop: 1117), [868, 33, 1728, 1117])
-    }
-
-    func testTheScriptsNameOnlyTheWindowLuminaMade() {
-        let open = SetsBesideFinder.openScript(bounds: [868, 33, 1728, 1117], folder: "/Volumes/T7/a \"b\"")
-        XCTAssertTrue(open.contains("make new Finder window") && open.contains("{868, 33, 1728, 1117}") && open.contains("return id of w"))
-        XCTAssertTrue(open.contains("POSIX file \"/Volumes/T7/a \\\"b\\\"\""), "a quote in the folder's name cannot end the string")
-        XCTAssertFalse(SetsBesideFinder.openScript(bounds: [0, 0, 1, 1], folder: nil).contains("POSIX"))
-        XCTAssertEqual(SetsBesideFinder.closeScript(id: 412), "tell application \"Finder\"\n  try\n    close Finder window id 412\n  end try\nend tell")
-        // Lumina keeps its minimum width (the page is cut off below it); Finder takes the rest.
+    func testLuminaKeepsItsMinimumWidthAndThePanelItsOwn() {
+        // The page is cut off below Lumina's minimum; the panel takes the rest.
         let n = SetsBesideFinder.halves(visible: CGRect(x: 0, y: 0, width: 1728, height: 1084), least: 1024)
         XCTAssertEqual(n.lumina.width, 1024)
-        XCTAssertEqual(n.finder.minX, 1024 + SetsBesideFinder.gap)
-        XCTAssertEqual(n.finder.maxX, 1728)
+        XCTAssertEqual(n.panel.minX, 1024 + SetsBesideFinder.gap)
+        XCTAssertEqual(n.panel.maxX, 1728)
+        // A small screen: the panel still gets 320 pt.
+        let s = SetsBesideFinder.halves(visible: CGRect(x: 0, y: 0, width: 1280, height: 800), least: 1024)
+        XCTAssertEqual(s.panel.width, 320)
+        XCTAssertEqual(s.lumina.maxX + SetsBesideFinder.gap, s.panel.minX)
     }
 }

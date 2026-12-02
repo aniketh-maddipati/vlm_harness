@@ -18,7 +18,7 @@ class Sources extends Bridge {
     switch (msg.op) {
       case 'filesPlaces': return { drives: [{ name: 'T7', path: path.join(tmp, 'T7'), card: false, ejectable: true, readOnly: false, granted: true }], places: [], saveTo: null, ask: false, home: '/Users/me' };
       case 'filesRawSurvey': return { folders: [{ path: A, rel: 'tripA', n: 12, last: now - 3600 }, { path: B, rel: 'tripB', n: 12, last: now - 90000 }], more: 0, done: true, volume: 'T' };
-      case 'finderBeside': if (!this.finderCan) return { no: true }; this.finderOn = !this.finderOn; return { on: this.finderOn };
+      case 'folderBeside': if (!this.finderCan) return { no: true }; this.finderOn = !this.finderOn; return { on: this.finderOn };
       case 'closeShoot': this.calls.push('closeShoot'); this.current = null; this.mounts = {}; return true;
       case 'cullCard': {
         this.calls.push('cullCard'); this.cardAsks.push(!!msg.add);
@@ -146,17 +146,17 @@ try {
   ok(dr.a === 12 && dr.d === 12 && dr.view === 'import' && JSON.stringify(bridge.dropAsks.slice(1)) === '[false,true]', 'two folders dropped with no shoot open: the first opens it, the second joins, Open stays up', { asks: bridge.dropAsks, dr });
   ok(bridge.panels === panels0, 'a drop never asks for the folder panel');
   ok(!errors.length, 'no page errors', errors);
-  // The Folder tile where the Mac can place Finder (Debug builds): no panel; a Finder window beside Lumina, said on the
+  // The Folder tile where the Mac can place its folder panel beside Lumina: no sheet asked of the page; said on the
   // tile, closed by a second click or by the Mac after a drop.
   {
     const panels0 = bridge.panels; bridge.finderCan = true;
     await page.click('[data-lumina="open-folder"]'); await page.waitForTimeout(300);
-    ok(bridge.finderOn === true && bridge.panels === panels0 && /close Finder/.test((await text('[data-lumina="open-folder-sub"]'))[0] || ''), 'Folder tile: Finder opens beside Lumina, no panel, the tile says how to close it', await text('[data-lumina="open-folder-sub"]'));
+    ok(bridge.finderOn === true && bridge.panels === panels0 && /click to close/.test((await text('[data-lumina="open-folder-sub"]'))[0] || ''), 'Folder tile: the panel opens beside Lumina, no sheet, the tile says how to close it', await text('[data-lumina="open-folder-sub"]'));
     await page.click('[data-lumina="open-folder"]'); await page.waitForTimeout(300);
-    ok(bridge.finderOn === false && !/close Finder/.test((await text('[data-lumina="open-folder-sub"]'))[0] || ''), 'a second click closes it');
+    ok(bridge.finderOn === false && !/click to close/.test((await text('[data-lumina="open-folder-sub"]'))[0] || ''), 'a second click closes it');
     await page.click('[data-lumina="open-folder"]'); await page.waitForTimeout(300);
-    await L(() => __lumina.finderBeside(false)); await page.waitForTimeout(200);
-    ok(!/close Finder/.test((await text('[data-lumina="open-folder-sub"]'))[0] || ''), 'the Mac closing it after a drop clears the tile');
+    await L(() => __lumina.folderBeside(false)); await page.waitForTimeout(200);
+    ok(!/click to close/.test((await text('[data-lumina="open-folder-sub"]'))[0] || ''), 'the Mac closing it after a drop clears the tile');
     bridge.finderCan = false;
   }
   await ctx.close();

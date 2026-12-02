@@ -92,9 +92,7 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
                 // The Edit canvas: the one native view over the page (AGENTS.md), above the web view.
                 if page == .pick || both { bridge.attachCanvas(host: host) }
                 bridge.onSwitchPage = { [weak self] in self?.switchPage(to: $0) }
-                #if DEBUG
-                bridge.onFinderBeside = { [weak self] on in await self?.finderBeside(on) ?? ["no": true] }
-                #endif
+                bridge.onFolderBeside = { [weak self] on in await self?.folderBeside(on) ?? ["no": true] }
                 #if DEBUG
                 bridge.onIngestToPick = { [weak self] plan in
                     guard let self else { return }
@@ -642,35 +640,42 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
         NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first?.activate()
     }
 
-    #if DEBUG
-    /// The Finder window the Folder tile opened and where Lumina's own window was before (`SetsBesideFinder`).
-    private var besideFinder: (id: Int, frame: NSRect)?
+    /// The folder panel the Folder tile opened beside Lumina, and where Lumina's own window was before.
+    private var besidePanel: (panel: NSOpenPanel, frame: NSRect)?
 
-    /// Open's Folder tile (`finderBeside`, Debug only): `on` true opens Finder beside Lumina, false closes the window
-    /// Lumina opened and puts its own back, nil toggles. Answers `on`, and `why` when Finder could not be told.
-    func finderBeside(_ on: Bool?) async -> [String: Any] {
-        let want = on ?? (besideFinder == nil)
+    /// Open's Folder tile (`folderBeside`): `on` true puts Lumina on the left of the screen and its folder panel on
+    /// the right, false closes that panel and puts the window back, nil toggles. The folders chosen go the way
+    /// dropped ones do (`SetsBridge.dropped`): each joins the open shoot, or opens one. Answers `on`.
+    func folderBeside(_ on: Bool?) async -> [String: Any] {
+        let want = on ?? (besidePanel == nil)
         if !want {
-            guard let open = besideFinder else { return ["on": false] }
-            besideFinder = nil
-            let script = SetsBesideFinder.closeScript(id: open.id)
-            _ = await Task.detached { SetsBesideFinder.run(script) }.value
-            webView?.window?.setFrame(open.frame, display: true, animate: true)
-            webView?.evaluateJavaScript("window.__lumina && __lumina.finderBeside && __lumina.finderBeside(false)", completionHandler: nil)
+            besidePanel?.panel.cancel(nil)          // its completion puts the window back
             return ["on": false]
         }
-        if besideFinder != nil { return ["on": true] }
-        guard let window = webView?.window, let screen = window.screen ?? NSScreen.main, let top = NSScreen.screens.first?.frame.maxY,
-              !window.styleMask.contains(.fullScreen) else { return ["on": false, "why": "Leave full screen first"] }
-        let halves = SetsBesideFinder.halves(visible: screen.visibleFrame, least: max(window.minSize.width, window.contentMinSize.width, SetsWindowSize.minimum(for: .current).width)), was = window.frame
-        let script = SetsBesideFinder.openScript(bounds: SetsBesideFinder.scriptBounds(halves.finder, mainTop: top), folder: bridge.openFolderParent)
-        let made = await Task.detached { SetsBesideFinder.run(script) }.value
-        guard let id = made.id else { return ["on": false, "why": made.why ?? "Finder did not answer"] }
-        besideFinder = (id, was)
+        if besidePanel != nil { return ["on": true] }
+        guard let window = webView?.window, let screen = window.screen ?? NSScreen.main else { return ["no": true] }
+        guard !window.styleMask.contains(.fullScreen) else { return ["no": true] }      // full screen: the sheet, as before
+        let least = max(window.minSize.width, window.contentMinSize.width, SetsWindowSize.minimum(for: .current).width)
+        let halves = SetsBesideFinder.halves(visible: screen.visibleFrame, least: least), was = window.frame
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = true
+        panel.prompt = "Add"
+        panel.message = "Choose folders of ARWs. Lumina only reads them."
+        panel.directoryURL = bridge.openFolderParent.map { URL(fileURLWithPath: $0) }
+        besidePanel = (panel, was)
         window.setFrame(halves.lumina, display: true, animate: true)
+        panel.begin { [weak self] answer in
+            guard let self, let open = self.besidePanel, open.panel === panel else { return }
+            self.besidePanel = nil
+            self.webView?.window?.setFrame(open.frame, display: true, animate: true)
+            self.webView?.evaluateJavaScript("window.__lumina && __lumina.folderBeside && __lumina.folderBeside(false)", completionHandler: nil)
+            if answer == .OK, !panel.urls.isEmpty { self.bridge.dropped(panel.urls) }
+        }
+        panel.setFrame(halves.panel, display: true)
         return ["on": true]
     }
-    #endif
 
     func reopen(_ id: String) {
         guard !bridge.reopen(id: id) else { return }
