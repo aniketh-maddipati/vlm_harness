@@ -273,6 +273,44 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   await ctx.close();
 }
 
+// ——— the suggestion row and the painted words
+{
+  const { ctx, page, errors, key, st, type, wait, L } = await start(true);
+  const shots = process.env.ASK_SHOTS, shot = async n => { if (shots) { await wait(400); await page.screenshot({ path: path.join(shots, n + '.png') }); } };
+  const sug = () => L(() => { const r = document.querySelector('[data-lumina="ask-sug"]'); return { open: r ? r.dataset.open : null, list: [...document.querySelectorAll('[data-lumina="ask-sug-i"]')].map(e => e.querySelector('[data-lumina="ask-sug-w"]').textContent + (e.dataset.on === '1' ? '*' : '')), n: [...document.querySelectorAll('[data-lumina="ask-sug-i"]')].map(e => e.textContent.replace(/tab$/, '')) }; });
+  const paint = () => L(() => [...document.querySelectorAll('[data-lumina="ask-ghost"] [data-k]')].filter(e => e.dataset.k !== 'space').map(e => e.textContent + ':' + e.dataset.k + ':' + getComputedStyle(e).color));
+  const fit = () => L(() => { const i = document.querySelector('[data-lumina="ask"]'), g = document.querySelector('[data-lumina="ask-ghost"]'), cs = getComputedStyle(i), one = document.createElement('span'); one.style.cssText = 'position:absolute;visibility:hidden;white-space:pre'; one.textContent = i.value; g.parentNode.appendChild(one); const whole = one.getBoundingClientRect().width; one.remove();
+    const typed = [...g.querySelectorAll('[data-k]')].reduce((w, e) => w + e.getBoundingClientRect().width, 0); return { typed: Math.round(typed * 10) / 10, input: Math.round(whole * 10) / 10, color: cs.color, left: Math.round((g.getBoundingClientRect().left - i.getBoundingClientRect().left) * 10) / 10 }; });
+  await key('Slash', 300);
+  let g = await sug();
+  ok(g.open === '1' && g.list[0] === 'day 1*' && g.list.includes('day 2') && g.list.length <= 5 && g.n[0] === 'day 15', 'an empty line offers where to start, the first one chosen, each with its count', g);
+  await shot('sug-1-empty');
+  await key('ArrowDown', 200); g = await sug();
+  ok(g.list[1] === 'day 2*' && g.list[0] === 'day 1', '↓ moves the choice along', g.list);
+  await key('Enter', 250); let s = await st();
+  ok(s.ask === 'day 2 ' && s.undo === 0, '⏎ on a word chosen with ↓ takes the word, and applies nothing', [s.ask, s.undo]);
+  ok(same(s.ring, days(0, 4)), 'the taken word previews at once', s.ring);
+  await type('ke'); g = await sug(); s = await st();
+  ok(g.list[0] === 'keep*' && s.ghost === 'day 2 keep', 'typing narrows the row; the ghost is the chosen word', [g.list, s.ghost]);
+  await page.click('[data-lumina="ask-sug-i"]'); await wait(250); s = await st();
+  ok(s.ask === 'day 2 keep ' && s.focus, 'a click on a word takes it and the keys stay in the line', [s.ask, s.focus]);
+  let p = await paint();
+  ok(p.length === 3 && /^day:scope:rgb\(239, 236, 230\)$/.test(p[0]) && /^2:scope:/.test(p[1]) && /^keep:verb:rgb\(255, 210, 122\)$/.test(p[2]), 'who is painted white and what gold, as typed', p);
+  let f = await fit();
+  ok(Math.abs(f.typed - f.input) < 0.3 && f.left === 0 && /rgba\(0, 0, 0, 0\)/.test(f.color), 'the painted words sit exactly under the see-through input', f);
+  await shot('sug-2-painted');
+  await type('the zzq'); p = await paint();
+  ok(p.some(x => /^the:fill:rgb\(154, 149, 141\)$/.test(x)) && p.some(x => /^zzq:live:/.test(x)), 'a joining word is dimmed; a word still being typed is not marked', p);
+  await type(' now'); p = await paint();
+  ok(p.some(x => /^zzq:unknown:rgb\(255, 138, 122\)$/.test(x)) && await L(() => /wavy/.test(getComputedStyle(document.querySelector('[data-lumina="ask-ghost"] [data-k="unknown"]')).textDecoration)), 'a word it does not know turns red with a wavy line once it is finished', p);
+  await shot('sug-3-unknown');
+  s = await st();
+  ok(s.marks === 0 && s.undo === 0, 'none of this changed a photo', [s.marks, s.undo]);
+  await key('Escape', 250); await key('Escape', 350);
+  ok(errors.length === 0, 'suggestions: no page errors', errors);
+  await ctx.close();
+}
+
 fs.rmSync(tmp, { recursive: true, force: true });
 await browser.close();
 console.log(fails.length ? `\n${fails.length} FAILED` : '\nall ok');

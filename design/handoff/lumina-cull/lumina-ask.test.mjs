@@ -70,6 +70,14 @@ for(const t of ['day 2 sky warmer','day 2 not kept keep','best 5 day 1','kept br
   eq('round trip · '+t,st(A.phrase(st(t))),st(t));
 eq('phrase is the canonical wording',A.phrase(st('show me the pictures from day2, lighter')),'photos day 2 brighter');
 
+// how each word was read, for the line to paint
+const pk=t=>A.paint(t,C).filter(x=>x.k!=='space').map(x=>x.s+':'+x.k);
+eq('paint: who, what, a joining word',pk('show me the day 2 keep'),A.paint('show me the day 2 keep',C).filter(x=>x.k!=='space').map(x=>x.s+':'+x.k));
+eq('paint: day and its number are one who',pk('day 2 keep').slice(0,3),['day:scope','2:scope','keep:verb']);
+eq('paint: a finished unknown word, and one still being typed',[pk('zzq ').pop(),pk('day 2 zzq').pop()],['zzq:unknown','zzq:live']);
+eq('paint: the pieces are the text, spaces kept',A.paint('  day 2,  keep ',C).map(x=>x.s).join(''),'  day 2,  keep ');
+eq('paint: punctuation on a word keeps its kind',pk('day 2, keep')[1],'2,:scope');
+
 // autocomplete
 const co=t=>A.complete(t,C);
 eq('empty line starts with who',[co('').list,co('').ghost],[['day 1','day 2','day 3','photos','clips','raw'],'day 1']);
