@@ -734,10 +734,12 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
         case "askMatch":
             // A free-text content phrase matched to the photos named (Debug builds only): the phrase
             // (and its looks) go to SigLIP 2 on the loopback as text; the dot products with the kept
-            // index are done here. The found test asks the 4B (127.0.0.1:1234) whether each of the
-            // three best photos shows the phrase: two yeses find it (one when only one is kept); without a vision model, a photo
-            // the 4B index tags with a word of the phrase, or a best probability of 0.1, does. Null
-            // while nothing named is indexed. When nothing is found, `nearest` names up to three things the
+            // index are done here. The found test asks the 4B (127.0.0.1:1234) whether each of the ten
+            // best photos shows the phrase (`checkLanes` at a time, the answers in by `checkWait` count): one
+            // yes finds it, and of the ten only the yeses are kept (a no or a can't tell drops the photo,
+            // one that didn't answer in time stays SigLIP's); without a vision model, a photo the 4B
+            // index tags with a word of the phrase, or a best probability of 0.1, does. Null while
+            // nothing named is indexed. When nothing is found, `nearest` names up to three things the
             // 4B index says the closest photos show instead. Nothing is written. Contract: ask-plan-format.md.
             let items = (body["items"] as? [[String: Any]] ?? []).compactMap(Self.ingestPreview)
             let content = String((body["content"] as? String ?? "").prefix(200)).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -759,32 +761,24 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             }
             let ranked = sc.sorted { $0.value > $1.value }
             let kept = ranked.filter { $0.value >= cut && dropped[$0.key.rel] == nil }
-            let want = SetsAskSiglip.words(content)
+            let want = SetsAskSiglip.words(content), also = SetsAskSiglip.alsoCalled(want), wantAny = Set(also.values.joined())
+            // `covers`: every word of the phrase, or what the index may call it instead (`alsoCalled`), is among the words
+            let covers = { (tw: Set<String>) in also.values.allSatisfy { !$0.isDisjoint(with: tw) } }
             var tagWords: [SetsIngest.Preview: Set<String>] = [:]
             for (p, e) in entries { tagWords[p] = SetsAskSiglip.words(e.subject + " " + e.tags.joined(separator: " ")) }
             // The caption's words too, for the 4B's own source only (`sure` stays on tags): a tower behind a ship is in the caption,
             // not the tags. Beyond what the tags hold, 28 of 31 judged photos right (thing-word eval, 2026-12-02).
             var indexWords = tagWords
             for (p, e) in entries { if let c = e.caption { indexWords[p, default: []].formUnion(SetsAskSiglip.words(c)) } }
-            let sure = kept.filter { !(tagWords[$0.key] ?? []).isDisjoint(with: want) }.map(\.key.rel)
-            var found = !sure.isEmpty || best >= SetsAskSiglip.strong, check = "words", yes = Set<String>()
+            let sure = kept.filter { !(tagWords[$0.key] ?? []).isDisjoint(with: wantAny) }.map(\.key.rel)
+            var found = !sure.isEmpty || best >= SetsAskSiglip.strong, check = "words"
+            // The 4B's answer per photo of the checked window (the `checkTop` best): what answered by `checkWait`.
+            var seen: [String: String] = [:]
             if body["check"] as? Bool ?? true, SetsAskModel.thingName(content) != nil {
-                let top = Array(kept.prefix(3).map(\.key)), model = askModel, ing = ingest
-                // At most SetsAskSiglip.checkWait: a vision model busy with something else (an index fill, another app) must not
-                // hold the ask; past it the word gate decides, as with no model.
-                let seen: [(String, String?)] = await withCheckedContinuation { (c: CheckedContinuation<[(String, String?)], Never>) in
-                    let once = SetsAskSiglip.Once()
-                    Task {
-                        let o = await withTaskGroup(of: (String, String?).self) { g in
-                            for p in top { g.addTask { guard let j = try? ing.preview(p) else { return (p.rel, nil) }; return (p.rel, await model.locate(jpeg: j, thing: content)?["seen"] as? String) } }
-                            var o: [(String, String?)] = []; for await x in g { o.append(x) }; return o
-                        }
-                        if once.take() { c.resume(returning: o) }
-                    }
-                    Task { try? await Task.sleep(nanoseconds: SetsAskSiglip.checkWait); if once.take() { c.resume(returning: []) } }
-                }
-                if seen.contains(where: { $0.1 != nil }) { yes = Set(seen.filter { $0.1 == "yes" }.map(\.0)); found = yes.count >= min(2, top.count); check = "4b" }   // one kept photo: its own yes
+                seen = await SetsAskSiglip.check(Array(kept.prefix(SetsAskSiglip.checkTop).map(\.key)), content, model: askModel, ingest: ingest)
+                if !seen.isEmpty { found = seen.values.contains("yes"); check = "4b" }
             }
+            let yes = Set(seen.filter { $0.value == "yes" }.map(\.key))
             var scores: [String: Double] = [:]
             for (p, v) in ranked where v >= SetsAskSiglip.floor { scores[p.rel] = (v * 1e4).rounded() / 1e4 }
             if best < SetsAskSiglip.found { found = false }   // the word's floor
@@ -793,29 +787,34 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             // eval, 2026-12-02). `keep` is what the page shows: SigLIP's kept when it was found and seconded, these, less the without.
             // "Can't tell" is a counted state, as it is for the quality words: `unsure` names the photos whose evidence stands alone.
             // A photo the image match keeps is shown only when a second voice agrees (a Vision label the word may mean, at any
-            // confidence; a word of the phrase in the 4B index; the 4B's own yes on it; or a strong score): kept on SigLIP alone,
-            // 18 of 42 were right on the thing-word truth against 141 of 144 with a voice (2026-12-02). Kept when the word was
-            // not found, or known only from a label under 0.6 (70 of 101 right), it is unsure too. Shown precision 0.848 → 0.879,
-            // recall 0.731 → 0.706; the band itself 60 % right. The page counts them ("2 · 5 can't tell"), never shows them,
-            // and a "not" never drops them. Caption words stay a match (15 of 17 right); SigLIP under the cut alone is not counted (11 of 40).
-            let labels = SetsAskSiglip.labels(for: content)
+            // confidence; a word of the phrase, or what the index may call it, in the 4B index; the 4B's own yes on it; or a strong
+            // score): kept on SigLIP alone, 18 of 42 were right on the thing-word truth against 141 of 144 with a voice (2026-12-02).
+            // Kept when the word was not found, or known only from a label under 0.6 (70 of 101 right), it is unsure too. Shown
+            // precision 0.848 → 0.879, recall 0.731 → 0.706; the band itself 60 % right. The page counts them ("2 · 5 can't tell"),
+            // never shows them, and a "not" never drops them. Caption words stay a match (15 of 17 right); SigLIP under the cut alone
+            // is not counted (11 of 40). Of the checked window, a photo the 4B said no to is out, one it couldn't tell is unsure
+            // (thing-word eval with the check on ten, Tools/vision-router/ask_recall.mjs: P 0.87 → 0.88 at the same recall).
+            var labels = SetsAskSiglip.labels(for: content)
+            if want.count == 1, let w = want.first { for s in SetsAskSiglip.alsoCalled[w] ?? [] { labels.formUnion(SetsAskSiglip.labels(for: s)) } }
             var by: [String: String] = [:], unsure = Set<String>()
             for (p, v) in kept {
-                let voice = (tags.held(p).map { !Set($0.labels).isDisjoint(with: labels) } ?? false) || !(indexWords[p] ?? []).isDisjoint(with: want)
-                if found, yes.contains(p.rel) || voice || v >= SetsAskSiglip.strong { by[p.rel] = "image" }
+                let voice = (tags.held(p).map { !Set($0.labels).isDisjoint(with: labels) } ?? false) || !(indexWords[p] ?? []).isDisjoint(with: wantAny)
+                if seen[p.rel] == "no" { continue }
+                if found, seen[p.rel] != "can't tell", yes.contains(p.rel) || voice || v >= SetsAskSiglip.strong { by[p.rel] = "image" }
                 else if best >= SetsAskSiglip.found { unsure.insert(p.rel) }
             }
             if !want.isEmpty, want.count <= 3 {
                 for p in items where by[p.rel] == nil && dropped[p.rel] == nil {
                     if let t = tags.held(p), !Set(t.sure).isDisjoint(with: labels) { by[p.rel] = "label" }
-                    else if let tw = indexWords[p], want.isSubset(of: tw) { by[p.rel] = "tags" }
+                    else if let tw = indexWords[p], covers(tw) { by[p.rel] = "tags" }
                     else if let t = tags.held(p), !Set(t.labels).isDisjoint(with: labels) { unsure.insert(p.rel) }
                 }
             }
             unsure.subtract(by.keys)
             found = !by.isEmpty
             var out: [String: Any] = ["scores": scores, "cut": (cut * 1e4).rounded() / 1e4, "best": (best * 1e4).rounded() / 1e4,
-                                      "found": found, "check": check, "sure": sure, "kept": kept.count, "keep": by.keys.sorted(), "by": by, "unsure": unsure.sorted(),
+                                      "found": found, "check": check, "sure": sure, "kept": kept.count, "checked": seen.count, "yes": yes.count,
+                                      "keep": by.keys.sorted(), "by": by, "unsure": unsure.sorted(),
                                       "looks": looks, "rel": rel, "model": askSiglip.modelName, "ms": Int(Date().timeIntervalSince(t0) * 1000)]
             if let c = withoutCut { out["without"] = dropped; out["without_cut"] = (c * 1e4).rounded() / 1e4 }
             if !found || kept.isEmpty { out["nearest"] = SetsAskSiglip.nearest(ranked.map { ($0.key, $0.value) }, entries, total: items.count) }
