@@ -95,12 +95,22 @@ native_hash() {
 }
 web_hash() { (cd "$SRC/Lumina/Sets/Web" && find . -type f -not -name '.*' -print0 | sort -z | xargs -0 shasum | shasum | cut -d' ' -f1); }
 
+# Signed with the Mac's Apple Development certificate when it has one, so macOS sees the same app after every build
+# and a permission it granted (Finder for the Folder tile) stays. Ad hoc otherwise, or with LUMINA_DEV_SIGN=0.
+SIGN=()
+if [[ "${LUMINA_DEV_SIGN:-1}" != 0 ]]; then
+  TEAM="$(security find-certificate -c 'Apple Development' -p 2>/dev/null | openssl x509 -noout -subject -nameopt multiline 2>/dev/null | sed -n 's/^ *organizationalUnitName *= *//p' | head -1)"
+  if [[ -n "$TEAM" ]] && security find-identity -v -p codesigning 2>/dev/null | grep -q '"Apple Development'; then
+    SIGN=(CODE_SIGN_STYLE=Manual "CODE_SIGN_IDENTITY=Apple Development" "DEVELOPMENT_TEAM=$TEAM" PROVISIONING_PROFILE_SPECIFIER=)
+  fi
+fi
+
 build() {
   touch "$STAMP"
   local t0=$SECONDS
   xcodebuild -project "$SRC/Lumina.xcodeproj" -scheme Lumina -configuration Debug -derivedDataPath "$DD" \
     -destination 'platform=macOS,arch=arm64' PRODUCT_BUNDLE_IDENTIFIER="$ID" INFOPLIST_KEY_CFBundleDisplayName="$NAME" \
-    build -quiet > "$CACHE/build.log" 2>&1 \
+    ${SIGN[@]+"${SIGN[@]}"} build -quiet > "$CACHE/build.log" 2>&1 \
     || { grep -E '(error|failed)\b' "$CACHE/build.log" | sort -u | head -30; echo "  full log: $CACHE/build.log"; return 1; }
   local native web; native="$(native_hash)"; web="$(web_hash)"
   local name; name="$(git -C "$SRC" rev-parse --abbrev-ref HEAD)"; [[ "$name" == HEAD && -n "$WHAT" ]] && name="$WHAT"
