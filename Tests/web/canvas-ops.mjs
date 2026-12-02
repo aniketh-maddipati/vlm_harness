@@ -192,6 +192,22 @@ await L(() => { delete window.lumina.signals; });
   await L(() => { __l()._cvC = null; delete window.lumina.signals; delete window.LuminaAsk; __l().forceUpdate(); }); await wait(200);
   const { ctx: c1, page: p1 } = await open(browser, null, { app: false, size: [1440, 900] }); await p1.evaluate(`window.__l = ${LOGIC}`); await p1.evaluate(() => { __l().setView('cull'); __l().setState({ tour: null, glance: false, faq: false, prefsOn: false }); }); await p1.waitForTimeout(500);
   ok(await p1.evaluate(() => document.querySelectorAll('[data-lumina="rail-tick"]').length > 0 && document.querySelectorAll('[data-lumina="rail-status"]').length === 0), 'without debug the rail has no status line'); await c1.close(); }
+// first pass mode: ⏎ keeps the cursor's photo and passes the rest of its row, ↓ passes the row, ↑ brings it back, esc leaves
+{ await L(() => window.luminaCanvas.reset()); await wait(300); await L(() => { const l = __l(); l.go(l.layout().rows.find(r => !r.bar && r.cells.length > 2).cells[0].id); }); await wait(200);
+  const fp = () => L(() => { const l = __l(), s = l.state, c = l.curCell(), r = l.data.R[c.ri]; return { cur: s.cur, ri: c.ri, key: r.ids[0], ids: r.ids, marks: { ...s.marks }, done: Object.keys(s.done || {}), prop: window.luminaCanvas.proposed(), mode: (window.luminaCanvas.current() || {}).mode || null, cell: c.id, foot: document.body.innerText.includes('First pass'), flip: l._flipLast, undo: s.undo.length }; });
+  const a0 = await fp(); ok(await L(() => window.luminaCanvas.mode('first')), 'mode(first) is taken at home'); await wait(200);
+  const a1 = await fp(); ok(a1.mode === 'first' && a1.foot && a1.ri === a0.ri && a1.ids.includes(a1.prop) && a1.cell === await L(id => __l().cellIdOf(id), a1.prop), 'first pass: the cursor rests on the row\'s proposed pick, the footer says the keys', [a1.prop, a1.cell]);
+  await L(id => window.luminaCanvas.propose([id]), a1.ids[a1.ids.length - 1]); ok((await fp()).prop === a1.ids[a1.ids.length - 1], 'propose(ids): the host names the pick'); await L(() => window.luminaCanvas.propose(null));
+  await page.keyboard.press('Enter'); await wait(500); const a2 = await fp(); await shot('real-18-first-pass');
+  const kept = Object.keys(a2.marks).filter(k => a2.marks[k] === 'keep' && a0.marks[k] !== 'keep');
+  ok(kept.length === 1 && a1.ids.includes(kept[0]) && a2.done.includes(a1.key) && !a1.ids.includes(a2.cur) && a2.ri !== a1.ri && a2.cell === await L(id => __l().cellIdOf(id), a2.prop) && a2.undo === a1.undo + 1, '⏎: one photo of the row kept, the row folded, the cursor on the next row\'s pick, one undo step', [kept, a2.done, a2.prop]);
+  ok(Object.keys(a0.marks).every(k => a2.marks[k] === a0.marks[k]) && a2.flip && a2.flip.dealt > 0, 'passed is not un-keep: no mark taken away; the passed photos are dealt off one after another', a2.flip);
+  await page.keyboard.press('ArrowDown'); await wait(500); const a3 = await fp();
+  ok(a3.done.includes(a2.key) && JSON.stringify(a3.marks) === JSON.stringify(a2.marks) && a3.ri !== a2.ri, '↓: the row is passed whole, nothing kept');
+  await page.keyboard.press('ArrowUp'); await wait(500); const a4 = await fp(); ok(!a4.done.includes(a2.key) && a4.key === a2.key, '↑: the row above comes back');
+  await L(() => { __l().undo(); __l().undo(); __l().undo(); }); await wait(500); const a5 = await fp();
+  ok(JSON.stringify(a5.marks) === JSON.stringify(a0.marks) && a5.done.length === a0.done.length, '⌘Z three times: the marks and the rows as before first pass');
+  await page.keyboard.press('Escape'); await wait(200); ok((await fp()).mode === null, 'esc leaves first pass'); }
 // pick one
 await L(() => window.luminaCanvas.reset()); await wait(300);
 ok((await L(() => window.luminaCanvas.mode('pickOne'))) === false, 'mode(pickOne) is refused outside rows of alike photos');
