@@ -380,7 +380,7 @@ by day ← per day, split by day, each day separately · by lens ← by glass, p
 in or out ← focus map, where it is sharp · pick one ← choose one per group, one per row, clear the rest
 best of each burst ← one per burst, one keeper per burst, the pick of every burst · best N ← top N, N best
 brighter ← lift, brighten, more light · darker ← darken, less light · punchier ← more pop, more contrast · flatter ← less contrast
-newest first ← latest first, latest on top · first 1 ← the very first shot · everything ← all of them, go back to all, reset
+newest first ← latest first, latest on top · sharpest first ← order by sharpness, sorted by sharpness, sharpest on top (an order, not a filter: it keeps every photo) · first 1 ← the very first shot · everything ← all of them, go back to all, reset
 half nine = 9:30
 "cant" names only the part you could not turn into steps (2-4 words), never the whole request.
 
@@ -389,6 +389,7 @@ ${EX.map(([s, steps, cant]) => s + ' → ' + JSON.stringify({ steps, cant })).jo
       const CHANGE = /\b(keep|keeper|pick|choose|select|best|top|strongest|winners?|drop|reject|unpick|un-keep|unkeep|toss|bin|ditch|cull|brighten|brighter|lighter|darken|darker|lift|warm|warmer|cool|cooler|pop|punch|punchier|contrast|flatter|tone)\b/i;
       const FILL = new Set(['the', 'a', 'an', 'of', 'on', 'in', 'with', 'and', 'ones', 'stuff', 'shots', 'only', 'just', 'me', 'my', 'photos', 'show', 'from', 'to']);
       const exIn = new Set(EX.map(e => e[0]));
+      const ORDER = /\b(?:order(?:ed)?|sort(?:ed)?|rank(?:ed)?|arrange(?:d)?)\b/i, SHARPQ = /\b(?:sharp(?:ness|est|er)?|focus(?:ed)?|crisp(?:ness|est)?|detail)\b/i;
       // The words that narrow a set (a number, an ordinal, a weekday or month, a name: a capital past the first
       // word) that the line can't read must end in the rewrite or in a can't; a model that drops one ("the second
       // afternoon" → "afternoon") would widen the set without a word. Covered: the word itself in a step or a can't,
@@ -425,6 +426,12 @@ ${EX.map(([s, steps, cant]) => s + ' → ' + JSON.stringify({ steps, cant })).jo
           if (exIn.has(s1) || !ok(s1)) { cant.push(s1); continue; }
           const v = A.parse(s1 + ' ', ctx).st.verb; if (v && ['keep', 'drop', 'best', 'look'].includes(v.k) && !CHANGE.test(q)) { cant.push(s1); continue; }
           steps.push(s1); }
+        // an order asked for ("order based on sharpness", "sort by focus") that came back as a filter ("sharp") keeps
+        // the photos it should only rank: the sharp word becomes "sharpest first"; an order still missing is said
+        if (ORDER.test(q) && steps.length) { const arr = () => { try { return A.parse(steps.join(' , ') + ' ', ctx).st.arr || {}; } catch (_) { return {}; } };
+          if (!arr().orderBy && SHARPQ.test(q)) { const i = steps.findIndex(x => /\bsharp\b/i.test(x) && !/\bsharpest\b/i.test(x));
+            if (i >= 0) { const t = steps[i].replace(/\bsharp\b/i, 'sharpest first'); if (ok(t)) steps[i] = t; } }
+          if (!arr().orderBy && !arr().groupBy) cant.push(((q.match(ORDER) || ['order'])[0] + ' ' + ((q.match(/\b(?:by|on|based on)\s+(\w+)/i) || [])[1] || '')).trim()); }
         const have = new Set(steps.join(' ').toLowerCase().split(/\s+/));
         for (const c of (Array.isArray(r.cant) ? r.cant : [])) { const w = String(c).toLowerCase().split(/\s+/).filter(x => x && !FILL.has(x)); if (w.length && !ok(c) && !w.every(x => have.has(x))) cant.push(String(c)); }
         return { q: steps.join(', then '), cant: [...new Set([...narrowLost(q, steps, cant), ...cant])].slice(0, 3), ms: +r.ms || 0, model: String(r.model || '') };
