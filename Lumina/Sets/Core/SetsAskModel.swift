@@ -9,6 +9,13 @@ import Foundation
 import ImageIO
 
 final class SetsAskModel: @unchecked Sendable {
+    /// How many of the ask line's own questions (a found check's or `askLocate`'s `locate`) the vision model is
+    /// answering now. They share LM Studio with the 4B index's fill, which starts no request while one runs.
+    private let holdLock = NSLock()
+    private var holds = 0
+    nonisolated var held: Bool { holdLock.withLock { holds > 0 } }
+    nonisolated func hold() { holdLock.withLock { holds += 1 } }
+    nonisolated func release() { holdLock.withLock { holds -= 1 } }
     /// LM Studio's OpenAI-compatible endpoint on the loopback. Never another host.
     static let endpoint = URL(string: "http://127.0.0.1:1234/v1/chat/completions")!
     /// The model LM Studio has loaded; `LUMINA_ASK_MODEL` names another.
@@ -136,6 +143,7 @@ extension SetsAskModel {
     /// (no vision model loaded, a timeout, an answer that isn't the shape asked for).
     nonisolated func locate(jpeg: Data, thing: String) async -> [String: Any]? {
         guard let name = Self.thingName(thing), let img = Self.small(jpeg: jpeg) else { return nil }
+        hold(); defer { release() }   // the index fill waits while this runs
         let props: [String: Any] = [
             "seen": ["type": "string", "enum": ["yes", "no", "can't tell"]],
             "subject": ["type": "boolean"],
@@ -178,11 +186,19 @@ extension SetsAskModel {
     }
 }
 // The 4B's index of a shoot, for the ask line's words (Debug builds): what a vision model on the loopback
-// says each photo shows (up to 12 short tags and the main subject), so "torii gates", "heron", "train
-// station" are words the line reads. Measured on the November shoot: find-by-meaning precision 0.76 /
-// recall 0.86 against Vision's 0.23 / 0.12 (Tools/vision-router/REPORT.md). One photo per request, two
-// in flight, in the background; what is found is kept with the shoot (`askindex.json`) and read back
-// when it opens. The words are a guess: the page never keeps or un-keeps on them alone.
+// says each photo shows (up to 12 short tags, the main subject and a one-sentence caption), so "torii gates",
+// "heron", "train station" are words the line reads. Measured on the November shoot: find-by-meaning precision
+// 0.76 / recall 0.86 against Vision's 0.23 / 0.12 (Tools/vision-router/REPORT.md). One photo per request, in
+// the background; what is found is kept with the shoot (`askindex.json`) and read back when it opens. The
+// words are a guess: the page never keeps or un-keeps on them alone.
+//
+// The order and the budget (2026-12-02, "a 300-photo shoot usable in under a minute"): the page starts the
+// fill only once SigLIP's index and every photo's signals are done (the first pass reads those, never this),
+// and names `first`, the photos to index before the rest: the rows on screen, the next ones, then the photos
+// an ask's match kept. Two lanes while any of those is left, one lane for the rest in idle time, never more;
+// and no request starts while the ask line's own question to the model (a found check, `askLocate`) runs,
+// since they share LM Studio. A new call re-orders the queue; a lane picks from the new order after the
+// request it has in flight.
 nonisolated final class SetsAskIndex: @unchecked Sendable {
     /// `caption`: one sentence, landmarks by name ("…the Oriental Pearl Tower…"): the words a tag list leaves out. An entry
     /// kept before captions has none and is asked again in the background, its tags still used until then.
@@ -192,16 +208,30 @@ nonisolated final class SetsAskIndex: @unchecked Sendable {
         var model: String
         var photos: [Photo]
     }
+    /// The most requests in flight; one once nothing named `first` is left.
     static let lanes = 2
+    /// How long a lane waits between looks while the model is held by an ask.
+    static let holdPoll: UInt64 = 100_000_000
     private let ingest: SetsIngest
     private let lock = NSLock()
     private var found: [SetsIngest.Preview: Entry] = [:]
-    private var filling = 0
-    private(set) var running = 0
+    /// What is left to index, next first; `prio` is the part of it the page named `first`.
+    private var queue: [SetsIngest.Preview] = []
+    private var prio: Set<SetsIngest.Preview> = []
+    /// The photos a lane has taken and not answered yet: a re-order never queues them again.
+    private var inFlight: Set<SetsIngest.Preview> = []
+    /// The lanes alive, in the order they started: the newest leaves when fewer are wanted.
+    private var live: [Int] = []
+    private var nextLane = 0
+    private var save: (@Sendable () -> Void)?
     /// The model answered nothing on the last try (none loaded): the fill stops until asked again.
     private(set) var noModel = false
 
     init(ingest: SetsIngest) { self.ingest = ingest }
+
+    var running: Int { lock.withLock { live.count } }
+    /// How many photos the page named `first` are still waiting.
+    var ahead: Int { lock.withLock { prio.count } }
 
     func seed(_ data: Data) {
         guard let k = try? JSONDecoder().decode(Kept.self, from: data), k.model == SetsAskModel.visionModel else { return }
@@ -214,35 +244,63 @@ nonisolated final class SetsAskIndex: @unchecked Sendable {
         try? JSONEncoder().encode(Kept(model: SetsAskModel.visionModel, photos: held(items).map { Kept.Photo(p: $0.0.rel, o: $0.0.offset, l: $0.0.length, r: $0.0.orientation, e: $0.1) }))
     }
 
-    /// Indexes every photo of `items` not held yet, `lanes` at a time; `save` every 20 photos and at
-    /// the end. One fill at a time: a new call takes over from the last.
-    func fill(_ items: [SetsIngest.Preview], model: SetsAskModel, save: @escaping @Sendable () -> Void) {
-        let (todo, turn): ([SetsIngest.Preview], Int) = lock.withLock { filling += 1; noModel = false; return (items.filter { found[$0]?.caption == nil }, filling) }
-        guard !todo.isEmpty else { return }
-        let next = Cursor(todo)
-        for _ in 0..<Self.lanes {
+    /// Indexes every photo of `items` not held yet (or held without a caption), those in `first` before the
+    /// rest and in that order; `save` every 10 photos per lane and at the end. Each call sets the order anew
+    /// and starts the lanes wanted (`lanes` while `first` has photos left, else one); lanes already running
+    /// keep going on the new order. `index` stands in for the model in tests.
+    func fill(_ items: [SetsIngest.Preview], first: [SetsIngest.Preview] = [], model: SetsAskModel, save: @escaping @Sendable () -> Void,
+              index: (@Sendable (Data) async -> Entry?)? = nil) {
+        let ask: @Sendable (Data) async -> Entry? = index ?? { await model.index(jpeg: $0) }
+        let spawn: [Int] = lock.withLock {
+            noModel = false; self.save = save
+            let set = Set(items)
+            var seen = Set<SetsIngest.Preview>(), order: [SetsIngest.Preview] = []
+            for p in first where set.contains(p) && found[p]?.caption == nil && !inFlight.contains(p) && seen.insert(p).inserted { order.append(p) }
+            prio = seen
+            for p in items where found[p]?.caption == nil && !inFlight.contains(p) && seen.insert(p).inserted { order.append(p) }
+            queue = order
+            guard !queue.isEmpty else { return [] }
+            var ids: [Int] = []
+            while live.count < wanted() { let id = nextLane; nextLane += 1; live.append(id); ids.append(id) }
+            return ids
+        }
+        for id in spawn {
             Task.detached(priority: .utility) { [weak self] in
                 guard let self else { return }
-                self.lock.withLock { self.running += 1 }
-                defer { self.lock.withLock { self.running -= 1 } }
                 var since = 0
-                while let p = next.take() {
-                    guard self.lock.withLock({ self.filling == turn && !self.noModel }), !self.ingest.isGone(p.rel) else { break }
-                    guard let jpeg = try? self.ingest.preview(p) else { continue }
-                    guard let e = await model.index(jpeg: jpeg) else { self.lock.withLock { self.noModel = true }; break }
-                    self.lock.withLock { self.found[p] = e }
-                    since += 1
-                    if since >= 10 { since = 0; save() }
+                defer {
+                    let s = self.lock.withLock { self.live.removeAll { $0 == id }; return self.save }
+                    if since > 0 { s?() }
                 }
-                if since > 0 { save() }
+                while true {
+                    // The budget: nothing starts while an ask's own question to the model runs.
+                    while model.held { try? await Task.sleep(nanoseconds: Self.holdPoll); if self.lock.withLock({ self.noModel }) { return } }
+                    guard let p = self.take(lane: id) else { return }
+                    guard !self.ingest.isGone(p.rel), let jpeg = try? self.ingest.preview(p) else { self.lock.withLock { _ = self.inFlight.remove(p) }; continue }
+                    let e = await ask(jpeg)
+                    let s = self.lock.withLock { () -> (@Sendable () -> Void)? in
+                        self.inFlight.remove(p)
+                        if let e { self.found[p] = e } else { self.noModel = true }
+                        return self.save
+                    }
+                    guard e != nil else { return }
+                    since += 1
+                    if since >= 10 { since = 0; s?() }
+                }
             }
         }
     }
 
-    private nonisolated final class Cursor: @unchecked Sendable {
-        private var list: [SetsIngest.Preview]; private var at = 0; private let lock = NSLock()
-        init(_ l: [SetsIngest.Preview]) { list = l }
-        func take() -> SetsIngest.Preview? { lock.withLock { guard at < list.count else { return nil }; at += 1; return list[at - 1] } }
+    /// Lanes wanted now: `lanes` while a photo named `first` is left, else one.
+    private func wanted() -> Int { prio.isEmpty ? 1 : Self.lanes }
+
+    /// The next photo for lane `id`, nil when it should stop: nothing left, no model, or more lanes alive
+    /// than wanted (the newest go).
+    private func take(lane id: Int) -> SetsIngest.Preview? {
+        lock.withLock {
+            guard !noModel, !queue.isEmpty, let k = live.firstIndex(of: id), k < wanted() else { return nil }
+            let p = queue.removeFirst(); prio.remove(p); inFlight.insert(p); return p
+        }
     }
 }
 

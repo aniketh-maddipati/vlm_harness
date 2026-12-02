@@ -2207,17 +2207,30 @@ class Component extends DCLogic {
     let pr; try{ pr=Promise.resolve(L.tags(rels)); }catch(_){ pr=Promise.resolve(null); }
     pr.then(m=>m||{},()=>({})).then(m=>{ this._tgBusy=false; if(this._dead) return; if(run===this._tgRun){ rels.forEach(r=>{ T[r]=ok(m[r]); }); this._tgV++; } if(this.state.ask) this.forceUpdate(); else setTimeout(()=>{ if(!this._dead) this.askTag(); },0); }); }
   // what the 4B on the Mac says each photo shows (lumina.askIndex, Debug builds): its tags and subject become words the line reads ("torii gates", "heron"), next to
-  // Vision's. The Mac indexes the shoot in the background (two photos at a time, kept with the shoot); the page asks how far it is every few seconds while it runs.
+  // Vision's. What the shoot already holds is read at once; the Mac indexes the rest in the background (kept with the shoot) only once SigLIP's index and every photo's
+  // signals are done (askIxGate: the first pass reads those, never this), the rows on screen first, then the next ones, then the photos an ask kept (askIxFirst), two
+  // at a time while any of those is left and one after; the page asks how far it is every few seconds while it runs and names the rows on screen again each time.
   // A word on more than 30 % of a shoot of 20 or more says nothing about which photos and is left out. A guess, like every tag: a keep on one shows its photos first, as every keep does
   askIx(){ const L=window.lumina, d=this.data, o=d.order; if(this._ixBusy||this._ixT||this.state.realLoad||!this.askHas()||!L||typeof L.askIndex!=='function'||!o.length) return;
-    const key=String(d.byId[o[0]].path||'').split('/')[0]+':'+o.length; if(key!==this._ixKey){ this._ixKey=key; this._ix={}; this._ixW={}; this._ixN=null; this._ixV=(this._ixV||0)+1; }
+    const key=String(d.byId[o[0]].path||'').split('/')[0]+':'+o.length; if(key!==this._ixKey){ this._ixKey=key; this._ix={}; this._ixW={}; this._ixN=null; this._ixSg=null; /* another shoot: its own SigLIP index first */ this._ixV=(this._ixV||0)+1; }
     if(this._ixN&&this._ixN[0]>=this._ixN[1]) return; const rels=o.map(id=>d.byId[id].path).filter(Boolean); if(!rels.length) return; this._ixBusy=true;
     const later=ms=>{ this._ixT=setTimeout(()=>{ this._ixT=0; if(!this._dead) this.askIx(); },ms); };
-    let pr; try{ pr=Promise.resolve(L.askIndex(rels)); }catch(_){ pr=Promise.resolve(null); }
+    const wait=this.askIxGate(), first=wait?[]:this.askIxFirst();
+    let pr; try{ pr=Promise.resolve(L.askIndex(rels,{fill:!wait,first})); }catch(_){ pr=Promise.resolve(null); }
     pr.then(r=>r,()=>null).then(r=>{ this._ixBusy=false; if(this._dead||this._ixKey!==key) return; if(!r||!r.photos){ this._ixN=null; return later(60000); }
       let ch=false; for(const pth in r.photos){ if(!this._ix[pth]){ this._ix[pth]=r.photos[pth]; ch=true; } } this._ixN=[+r.indexed||0,+r.total||rels.length,!!r.running];
       if(ch){ const n=rels.length, df={}; for(const pth in this._ix) this._ix[pth].forEach(w=>{ df[w]=(df[w]||0)+1; }); const W={}; for(const pth in this._ix) W[pth]=this._ix[pth].filter(w=>n<20||df[w]<=0.3*n); this._ixW=W; this._ixV++; if(this.state.ask) this.forceUpdate(); }
-      if(this._ixN[0]<this._ixN[1]) later(r.model===false?60000:r.running?4000:15000); }); }
+      if(this._ixN[0]<this._ixN[1]) later(wait?wait:r.model===false?60000:r.running?4000:15000); }); }
+  // the order on open: SigLIP's index (seconds, started here if it isn't), then every photo's signals (askSig, from open), then the 4B. 0 when the 4B may fill, else the ms to wait
+  askIxGate(){ const L=window.lumina; if(typeof L.matchIndex==='function'){ const R=this._ixSg; if(!R||(!R.done&&!R.busy&&Date.now()-R.t>900)){ const r=this._ixSg={done:!!(R&&R.done),busy:true,t:Date.now()}; Promise.resolve(L.matchIndex()).then(ix=>{ r.done=!ix||ix.model===false||ix.indexed>=ix.total; },()=>{ r.done=true; }).then(()=>{ r.busy=false; r.t=Date.now(); }); } if(!this._ixSg.done) return 1000; }
+    if(typeof L.signals==='function'&&this.askFill()){ const sn=this.askSigN(); if(sn[0]<sn[1]){ if(!this._sgBusy) this.askSig(); return 1000; } } return 0; }
+  // the photos to index before the rest: the rows on screen, the next ones (the layout's span around the viewport, then as many rows again below it), what the canvas shows, then the photos the ask's match kept
+  askIxFirst(){ const d=this.data, B=d.byId, out=[], seen=new Set(), add=id=>{ const f=B[id], p=f&&f.path; if(p&&!f.unread&&!seen.has(p)){ seen.add(p); out.push(p); } };
+    try{ const L=this.layout(), R=L.rows, vw=this._vw, vr=this.state.vr||[0,0]; let on=R.filter(r=>!r.hide&&(!vw||(r.y+r.h>vw[0]&&r.y<vw[1]))); if(!on.length) on=R.filter(r=>!r.hide).slice(0,4); on.forEach(r=>r.r.ids.forEach(add));
+      const a=Math.max(0,Math.min(vr[0],R.length-1)), b=Math.max(a,Math.min(vr[1],R.length-1)); for(let i=a;i<=b;i++) if(!R[i].hide) R[i].r.ids.forEach(add); for(let i=b+1,k=0;i<R.length&&k<Math.max(on.length,2);i++){ if(R[i].hide) continue; R[i].r.ids.forEach(add); k++; } }catch(_){}
+    try{ const v=this.askOnScreen(); if(v) v.forEach(add); }catch(_){}
+    try{ const a=this.state.ask, Q=a&&a.q?this.askQ(this.askEff(a.q),this.askItems()):null, M=Q&&(this.askMatchOf(Q)||this.askMatchOf(Q,true)); if(M&&M.ids) M.ids.forEach(add); }catch(_){}
+    return out.slice(0,240); }
   // how far the tagging is: [answered, photos that can be tagged], or null when nothing can be
   askTagN(){ const L=window.lumina, d=this.data, T=this._tg||{}; if(!L||!L.tags) return null; let k=0, n=0; for(const id of d.order){ const pa=d.byId[id].path; if(pa){ n++; if(pa in T) k++; } } return n?[k,n]:null; }
   askCalc(){ const s=this.state, A=window.LuminaAsk, raw=(s.ask||{}).q||'', bq=this.askBaseOn(), q0=raw.trim()?this.askEff(raw):bq?bq+' ':'', fu=q0!==raw, items0=this.askItems(), K=this._acK, hv=this._askHV||0, mv=this._amV||0; if(K&&K[0]===items0&&K[1]===raw&&K[2]===s.cur&&K[3]===s.sel&&K[4]===hv&&K[5]===mv&&K[6]===bq) return this._ac; /* with an ask showing, an empty line reads it (its chips), and a follow-up ("also …", "not …", "only …") edits it */

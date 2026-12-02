@@ -330,14 +330,19 @@
       return native('signals', { preview: P }).then(s => (s && typeof s === 'object' && !Array.isArray(s) ? s : null), () => null);
     },
     // What the 4B on the Mac says each photo shows, as words the ask line reads (Debug builds: the op exists only
-    // there, and nothing is asked unless the host set window.luminaAsk). The Mac answers with what it has indexed and
-    // indexes the rest in the background (SetsAskIndex: a vision model on the loopback, kept with the shoot). Its tags and
-    // subject become phrases of one to three words, singular ("torii gate", "heron", "train station"), never one the
-    // line already reads as a word of its own (night, sharp, photos). Resolves to { photos: {path: [word, …]}, indexed,
-    // total, running, model } or null (no such op, nothing to ask).
-    askIndex: rels => {
-      const A = window.LuminaAsk, list = [];
+    // there, and nothing is asked unless the host set window.luminaAsk). The Mac answers with what it has indexed and,
+    // when `opt.fill` is not false, indexes the rest in the background (SetsAskIndex: a vision model on the loopback,
+    // kept with the shoot), the paths of `opt.first` before the others and in that order (the page names the rows on
+    // screen, the next ones, then an ask's candidates), two in flight while any of those is left, one after, none
+    // while the line's own question to the model runs. The page sends fill only once SigLIP's index and the signals
+    // are done, so the first pass never waits on this. Its tags and subject become phrases of one to three words,
+    // singular ("torii gate", "heron", "train station"), never one the line already reads as a word of its own (night,
+    // sharp, photos). Resolves to { photos: {path: [word, …]}, indexed, total, running, ahead, model } or null (no such
+    // op, nothing to ask).
+    askIndex: (rels, opt) => {
+      const A = window.LuminaAsk, list = [], first = [], o = opt && typeof opt === 'object' ? opt : {};
       for (const r of (Array.isArray(rels) ? rels : [])) { const P = window.luminaAsk ? previewAt.get(String(r)) : null; if (P) list.push(P); }
+      for (const r of (Array.isArray(o.first) ? o.first : [])) { const P = window.luminaAsk ? previewAt.get(String(r)) : null; if (P) first.push(P); }
       if (!list.length || !A) return Promise.resolve(null);
       const STOP = new Set(['the', 'a', 'an', 'of', 'and', 'with', 'in', 'on', 'at', 'to', 'for', 'from', 'by', 'its', 'is', 'are', 'some', 'very', 'none']);
       const sing = w => (w.length > 3 && /s$/.test(w) && !/(ss|us|is)$/.test(w) ? w.replace(/(ches|shes|xes)$/, m => m.slice(0, -2)).replace(/s$/, '') : w);
@@ -345,13 +350,14 @@
       const known = g => { if (!seen.has(g)) { let k = false; try { k = A.parse(g + ' ', base).st.unknown.length === 0; } catch (_) {} seen.set(g, k); } return seen.get(g); };
       const grams = t => { const w = String(t).toLowerCase().replace(/[^a-z0-9' -]/g, ' ').split(/\s+/).filter(Boolean), o = [];
         for (let n = 1; n <= 3; n++) for (let i = 0; i + n <= w.length; i++) { const g = w.slice(i, i + n); if (STOP.has(g[0]) || STOP.has(g[n - 1])) continue; o.push(g.map(sing).join(' ')); } return o; };
-      return native('askIndex', { items: list }).then(r => {
+      const body = { items: list, fill: o.fill !== false }; if (first.length) body.first = first;
+      return native('askIndex', body).then(r => {
         if (!r || typeof r !== 'object' || !r.photos || typeof r.photos !== 'object') return null;
         const photos = {};
         for (const P of list) { const e = r.photos[P.p]; if (!e || typeof e !== 'object') continue;
           const ws = new Set(); for (const t of [...(Array.isArray(e.tags) ? e.tags : []), typeof e.subject === 'string' ? e.subject : '']) for (const g of grams(t)) if (g.length > 2 && !known(g)) ws.add(g);
           photos[P.p] = [...ws]; }
-        return { photos, indexed: +r.indexed || 0, total: +r.total || list.length, running: !!r.running, model: r.model !== false };
+        return { photos, indexed: +r.indexed || 0, total: +r.total || list.length, running: !!r.running, ahead: +r.ahead || 0, model: r.model !== false };
       }, () => null);
     },
     // Where a thing the ask line named is in each photo, and how sharp it is there (Debug builds: the op exists
