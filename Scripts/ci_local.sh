@@ -112,7 +112,7 @@ PY"
 # ——— design handoff (every PR)
 step "design: lumina-core fixtures" 120 -- \
   'source Scripts/page_files.sh && cd design/handoff/lumina-cull && out="$(node "$CORE_TEST")"; rc=$?; echo "$out"; [ $rc = 0 ] && ! grep -q "^FAIL" <<<"$out"'
-step "design: ask grammar" 60 -- 'cd design/handoff/lumina-cull && node lumina-ask.test.mjs && node lumina-ask-skim.test.mjs'
+step "design: ask grammar" 60 -- 'cd design/handoff/lumina-cull && node lumina-ask.test.mjs && node lumina-ask-skim.test.mjs && node lumina-ask-export.test.mjs'
 step "design: culleval scoring + readOne guard" 120 -- 'node --test Tools/culleval/tests/culleval.test.mjs'
 step "design: page byte for byte" 60 -- '
   set -e; source Scripts/page_files.sh

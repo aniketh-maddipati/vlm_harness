@@ -233,6 +233,120 @@ const SKIM={
     return out.join(' · '); }
 };
 
+// ---- Export (stills' Save, Skim's Export): the same line over a step that writes files ---------------------------------
+// The phrase says which items, where, and how; the plan sets the step's own controls and nothing else. It never starts a write
+// (the step's own button does), never names a place the step does not already list as one it may save into, and never moves,
+// deletes or clears anything: words for those are read and refused. One surface for both steps; what a step has comes in ctx:
+//   at ('Save'), unit ('photo' | 'clip'), go ('⌘⏎'), scope ('picks' | 'maybes' | 'all': what is set now),
+//   scopes [{v, t, n}] (the step's own choices, its label and its own count for each),
+//   dest ({to:'ask' | 'raw' | 'default'} or {path, name}: where it saves now), can {ask, raw, def} (which of those the step has),
+//   places [{name, path}] (folders the step lists and may save into), denied [{name, why}] (listed, but not to save into),
+//   opts [{key, t, v, vals?, needs?, off?, fixed?}] (each control the step shows now; off / fixed: why it can't be changed).
+// ops: scope (v), dest (to | path, name), option (key, v). undo: the same ops with what was set before. Nothing else is ever planned.
+const EX_OPT={jpg:'JPEGs',jpgPx:'JPEG size',rate:'Ratings',scenes:'Scenes as keywords',sorted:'Sorted timeline',lut:'Camera LUT',looks:'Looks',openFc:'Open in Final Cut',kw:'Maybe keyword'};
+const exNorm=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+const exVal=v=>v===true?'on':v===false?'off':v==='full'?'full size':typeof v==='number'?v+' px':v===''?'none':'“'+v+'”';
+const exDest=d=>!d?'not set':d.to==='ask'?'asks where each time':d.to==='raw'?'next to each RAW':d.to==='default'?'the Save to folder':'→ '+d.name;
+const EXPORT={
+  one:true, // every word is a setting of one step: "picks, then jpeg" is one statement, never steps
+  words:{
+    stop:PICK.stop.concat(['save','saved','export','exported','write','written','send','as','into','onto','also','plus','include','including','included','add','turn','switch','set','make','want','use','go','goes',
+      'photos','photo','pictures','pics','shots','images','frames','stills','clips','clip','videos','video','footage','file','folder','drive','my','this','then','after','just','only','too','sidecars','sidecar','xmp','be','should','get','gets','their','every','them','it','now','there','here','ones','both']),
+    not:['not','no','without','except','minus','but','isn\'t','isnt','aren\'t','arent','never','skip'],
+    scope:[
+      {k:'set',v:'picks',w:['picks','pick','kept','keeps','keepers','keeper','keep','selected','selects']},
+      {k:'set',v:'maybes',w:['maybes','maybe']},
+      {k:'set',v:'all',w:['everything','all','every photo','every clip','whole shoot','the lot']},
+      {k:'dest',v:'raw',w:['next to each raw','next to the raws','next to the raw','next to raws','beside each raw','beside the raws','with the raws']},
+      {k:'dest',v:'ask',w:['ask each time','ask every time','ask where','ask me where','ask me','ask']},
+      {k:'dest',v:'default',w:['the save to folder','save to folder','default folder','usual folder','usual place']},
+      {k:'opt',v:'jpg',w:['jpeg','jpegs','jpg','jpgs','finished jpegs','finished photos','finished','rendered','with edits','edits']},
+      {k:'optOff',v:'jpg',w:['ratings only','sidecars only','xmp only','rating files only','just ratings','just sidecars']},
+      {k:'px',v:'full',w:['full size','full res','full resolution','fullsize','original size']},
+      {k:'opt',v:'rate',w:['ratings','rating','rating files','favorites','favourites','rated']},
+      {k:'opt',v:'scenes',w:['scenes','scene keywords','scenes as keywords','scene']},
+      {k:'opt',v:'sorted',w:['sorted timeline','timeline','project','sorted']},
+      {k:'opt',v:'lut',w:['lut','camera lut','luts']},
+      {k:'opt',v:'looks',w:['looks','look','grades','grade']},
+      {k:'opt',v:'openFc',w:['open in final cut','open final cut','final cut','open in fcp','fcp']},
+      {k:'kw',v:'',w:['no keyword','without a keyword','no tag','untagged']},
+      // read, and refused: the line fills the step in and does nothing else
+      {k:'never',v:'move',w:['trash','to trash','to the trash','move','moving','delete','deleting','remove','erase','empty','clear','clear working memory','working memory','clear memory','close','close the shoot','put back']},
+      // which items, finer than the step's own choices: read so the line can say the step does not narrow
+      {k:'only',v:'cuts',w:['cuts','cut','rejected','rejects','undecided','unmarked']}
+    ].concat(PICK.scope.filter(e=>['is','focus','hi','sky','expo','eyes','has','part'].includes(e.k)),
+      SKIM.words.scope.filter(e=>['motion','crush','bump','res','gamma','rate'].includes(e.k))),
+    verb:[], says:[], scene:{}, group:{}, arr:[], orderBy:{},
+    noop:PICK.noop.filter(w=>w!=='stuff')
+  },
+  qk:[],
+  say:{set:{picks:'picks',maybes:'picks + maybes',all:'everything'},opt:EX_OPT,only:{cuts:'cuts'},never:{move:'move / delete'}},
+  chip:c=>c.k==='optOff'?EX_OPT[c.v]+' off':c.k==='px'?exVal(c.v):c.k==='kw'?(c.v?'tagged “'+c.v+'”':'no keyword'):c.k==='dest'?(['ask','raw','default'].includes(c.v)?exDest({to:c.v}):'→ '+c.v):c.k==='nodest'?'to '+c.v:c.k==='flip'?'off':
+    ['set','opt','only','never'].includes(c.k)?null:(()=>{ const e=EXPORT.words.scope.find(e=>e.k===c.k&&e.v===c.v); return e?e.w[0]:null; })(),
+  word:c=>c.k==='px'&&typeof c.v==='number'?c.v+' px':c.k==='kw'&&c.v?'tagged '+c.v:c.k==='dest'&&!['ask','raw','default'].includes(c.v)?'to '+String(c.v).toLowerCase():c.k==='nodest'?'to '+c.v:c.k==='flip'?'off':null,
+  // a place the step lists (to the T7, into Finals, or its whole name alone), a JPEG size (3000 px), a keyword (tagged alt), a switch said after its name (lut off)
+  read(words,i,ctx){ const w=words[i], P=(ctx&&ctx.places)||[], D=(ctx&&ctx.denied)||[], own=x=>EXPORT._own.has(x)||EXPORT.words.stop.includes(x)||/^\d/.test(x)||/^day\d*$/.test(x);
+    const strong=w==='to'||w==='into'||w==='onto', prep=strong||w==='in'||w==='on'||w==='at'; let k=prep?i+1:i;
+    if(prep) for(let j=0;j<2&&['the','my','a','our','folder','drive','disk'].includes(words[k]);j++) k++;
+    const whole=L=>{ for(const n of [4,3,2,1]){ if(k+n>words.length) continue; const s=exNorm(words.slice(k,k+n).join('')), x=s&&L.find(p=>exNorm(p.name)===s); if(x) return {x,n:n+(['folder','drive','disk'].includes(words[k+n])?1:0)}; } return null; };
+    if(k<words.length&&(prep||!own(words[k]))){ const a=whole(P); if(a) return {tok:{t:'scope',k:'dest',v:a.x.name,say:'to '+a.x.name.toLowerCase()},len:k-i+a.n};
+      const d=whole(D); if(d) return {tok:{t:'scope',k:'nodest',v:d.x.name,say:'to '+d.x.name.toLowerCase()},len:k-i+d.n}; }
+    if(strong&&k<words.length&&!own(words[k])){ const s=exNorm(words[k]), part=L=>s.length>=2?L.filter(p=>exNorm(p.name).includes(s)):[], a=part(P), d=part(D);
+      if(a.length===1) return {tok:{t:'scope',k:'dest',v:a[0].name,say:'to '+a[0].name.toLowerCase()},len:k-i+1};
+      return {tok:{t:'scope',k:'nodest',v:!a.length&&d.length===1?d[0].name:words[k],say:'to '+words[k]},len:k-i+1}; }
+    const m=/^(\d{3,5})(px)?$/.exec(w); if(m&&(m[2]||+m[1]>=500)) return {tok:{t:'scope',k:'px',v:+m[1],say:m[1]+' px'},len:!m[2]&&/^(px|pixels?)$/.test(words[i+1]||'')?2:1};
+    if((w==='tagged'||w==='keyword'||w==='keyworded'||w==='tag')&&i+1<words.length&&!own(words[i+1])) return {tok:{t:'scope',k:'kw',v:words[i+1],say:'tagged '+words[i+1]},len:2};
+    if(w==='off') return {tok:{t:'scope',k:'flip',v:'off@'+i,say:'off'},len:1};
+    return null; },
+  plan(st,items,ctx,H){
+    const no=(why,done)=>Object.assign({ok:false,why,ops:[],undo:[],n:0,report:''},done?{done:true}:{}), at=ctx.at||'Export', unit=ctx.unit||'item', many=k=>k+' '+unit+(k===1?'':'s');
+    const SC=ctx.scopes||[], O=ctx.opts||[], can=ctx.can||{}, P=ctx.places||[], takes=SC.map(s=>s.t).join(' or ')||'what it shows', bare=c=>H.chipText(Object.assign({},c,{not:false,or:false}));
+    if(st.unknown.length) return no('"'+st.unknown[0]+'" is not a word it knows');
+    if(st.verb&&st.verb.k!=='show') return no('that picks '+unit+'s, and '+at+' only writes what is picked: say '+takes+', a place, an option');
+    const A=st.arr||{}; if(Object.keys(A).length) return no(at+' takes '+takes+', nothing between'+(A.edge?': not the '+A.edge.end+' '+A.edge.n:''));
+    if(!st.scope.length) return no('');
+    const pos=[],neg=[],want={}; let dest=null,last=null,pend=false,prevNot=false;
+    for(const c of st.scope){ const not=c.or?prevNot:!!c.not; prevNot=not;
+      if(c.k==='never') return no('the line only fills '+at+' in: it never moves, deletes or clears anything. That is yours to press');
+      if(c.k==='nodest'){ const d=(ctx.denied||[]).find(x=>exNorm(x.name)===exNorm(c.v));
+        return no((d?(d.why||at+' can’t save into '+d.name):'“'+c.v+'” is not a place '+at+' lists'+(P.length?' ('+P.map(p=>p.name).join(', ')+')':''))+'. The line never picks a new place: '+at+'’s own button does'); }
+      if(c.k==='set'){ (not?neg:pos).push(c.v); last=null; }
+      else if(c.k==='dest'){ if(not) return no('say where it goes, not where it does not'); dest=c.v; last=null; }
+      else if(c.k==='flip'){ if(last&&!last.flip){ want[last.key]=false; last.flip=true; } else pend=true; }
+      else if(c.k==='opt'||c.k==='optOff'){ let on=(c.k==='opt')!==not; if(pend){ on=false; pend=false; } want[c.v]=on; last={key:c.v,flip:!on}; }
+      else if(c.k==='px'||c.k==='kw'){ if(not) return no('say the '+(c.k==='px'?'size':'keyword')+' it should have'); want[c.k==='px'?'jpgPx':'kw']=c.v; last=null; }
+      else return no('“'+bare(c)+'” narrows which '+unit+'s, and '+at+' takes '+takes+', nothing between'); }
+    if(pend) return no('off what? say the option first: '+((O.find(o=>typeof o.v==='boolean'&&!o.fixed)||{t:'the option'}).t.toLowerCase())+' off');
+    // which items: the widest said, of the step's own choices
+    let sc=null; if(neg.includes('picks')) return no(at+' always takes the picks');
+    if(pos.includes('all')){ if(neg.length) return no('Everything is every '+unit+': '+at+' can’t leave some out'); sc='all'; } else if(pos.includes('maybes')&&!neg.includes('maybes')) sc='maybes'; else if(pos.length||neg.length) sc='picks';
+    if(sc&&!SC.some(s=>s.v===sc)) return no(at+' takes '+takes+(sc==='maybes'&&SC.some(s=>s.v==='all')?': the maybes go with '+SC.find(s=>s.v==='all').t:''));
+    // where: one of the step's own ways, or a place it lists by name
+    let D=null; if(dest!=null){ if(dest==='ask'||dest==='raw'||dest==='default'){ if(!can[dest==='default'?'def':dest]) return no(at+' has no “'+exDest({to:dest})+'”'); D={to:dest}; }
+      else { const M=P.filter(p=>exNorm(p.name)===exNorm(dest)); if(!M.length) return no('“'+dest+'” is not a place '+at+' lists. The line never picks a new place: '+at+'’s own button does');
+        if(M.length>1) return no('two places are called '+M[0].name+': '+M.map(p=>p.path).join(' and ')+'. Pick it with '+at+'’s own button'); D={path:M[0].path,name:M[0].name}; } }
+    // how: each option against the control the step shows now
+    for(const key of Object.keys(want)){ const o=O.find(x=>x.key===key), v=want[key], t=o?o.t:EX_OPT[key]||key;
+      if(!o) return no(t+' is not an option on '+at+(ctx.absent&&ctx.absent[key]?': '+ctx.absent[key]:''));
+      if(o.off) return no(o.off); if(o.fixed&&v!==o.v) return no(o.fixed);
+      if(typeof o.v==='boolean'&&typeof v!=='boolean') return no(t+' is on or off');
+      if(o.vals&&!o.vals.includes(v)) return no(t+' is '+o.vals.map(exVal).join(', ').replace(/, ([^,]+)$/,' or $1'));
+      if(o.needs&&v!==false){ const q=O.find(x=>x.key===o.needs); if(want[o.needs]===false) return no(t+' needs '+(q?q.t:o.needs)+' on'); if(q&&q.v===false&&want[o.needs]==null){ if(q.off) return no(q.off); want[o.needs]=true; } } }
+    const ops=[],undo=[],rep=[];
+    if(sc){ const s=SC.find(x=>x.v===sc); rep.push(s.t+' · '+many(s.n)); if(sc!==ctx.scope){ ops.push({op:'scope',v:sc}); undo.push({op:'scope',v:ctx.scope}); } }
+    if(D){ rep.push(exDest(D)); const d0=ctx.dest||null; if(!d0||(D.to?d0.to!==D.to:d0.path!==D.path)){ ops.push(Object.assign({op:'dest'},D)); if(d0) undo.push(Object.assign({op:'dest'},d0)); } }
+    for(const o of O) if(o.key in want){ const v=want[o.key]; rep.push(o.t+' '+exVal(v)); if(v!==o.v&&!o.fixed){ ops.push({op:'option',key:o.key,v}); undo.push({op:'option',key:o.key,v:o.v}); } }
+    const now=SC.find(x=>x.v===(sc||ctx.scope)), n=now?now.n:0;
+    if(!ops.length) return no('already set: '+rep.join(' · '),true);
+    return {ok:true,why:'',ops,undo,n,report:rep.join(' · ')}; },
+  // what would change, each as from → to, and that nothing is written
+  glimpse(st,items,ctx,H){ const p=EXPORT.plan(st,items,ctx,H), at=ctx.at||'Export'; if(!p.ok) return p.done?p.why:'';
+    const T=v=>((ctx.scopes||[]).find(s=>s.v===v)||{t:v}).t, was=o=>p.undo.find(u=>u.op===o.op&&u.key===o.key);
+    return p.ops.map(o=>{ const u=was(o); return o.op==='scope'?T(u.v)+' → '+T(o.v):o.op==='dest'?'Save to: '+exDest(u)+' becomes '+exDest(o):((ctx.opts||[]).find(x=>x.key===o.key)||{t:o.key}).t+': '+exVal(u.v)+' → '+exVal(o.v); })
+      .concat(['fills '+at+' in and writes nothing: '+(ctx.go||at+'’s own button')+' saves']).join(' · '); }
+};
+EXPORT._own=new Set(EXPORT.words.scope.flatMap(e=>e.w.map(w=>w.split(' ')[0])).concat(EXPORT.words.not));
+
 // ---- one engine per surface: build(null) is Pick's, build(SKIM) reads the same way over clips --------------------
 function build(S){
 const WORDS=S?Object.assign({},PICK,S.words):PICK;
@@ -634,7 +748,7 @@ function arrSteps(st){ const A=st&&st.arr||{}, out=[];
 const STARTS=['then','and then','after that','keep','drop','unkeep','un-keep','reject','clear','show','put','only'];
 const STEP=/(?:\s*[;]\s*|[.?!]+\s+(?=\S)|\s*,?\s+(?:and\s+then|then|after\s+that),?\s+|\s*,\s+(?=(?:keep|drop|unkeep|un-keep|reject|clear|show|put|only)\b))/gi;
 const STEP_S=S&&S.starts?new RegExp(STEP.source.replace('keep|drop|unkeep|un-keep|reject|clear|show|put|only',S.starts.join('|')),'gi'):null; // a comma before one of the surface's own verbs starts a step too
-function clauses(text){ const raw=String(text||''), out=[]; let at=0;
+function clauses(text){ const raw=String(text||''), out=[]; let at=0; if(S&&S.one){ const r=[raw]; try{ Object.defineProperty(r,'soft',{value:[false],enumerable:false}); }catch(_){} return r; } /* a surface whose phrase is one statement (Export): no steps */
   const re=STEP_S||STEP; re.lastIndex=0; let m;
   const soft=[]; let sf=false; /* soft: the clause began after a sentence's end (. ? !), not after then / ; / a comma before a verb */
   while((m=re.exec(raw))){ if(m.index>at||out.length){ out.push(raw.slice(at,m.index)); soft.push(sf); } sf=/^[.?!]/.test(m[0]); at=m.index+m[0].length; }
@@ -721,7 +835,7 @@ function suggest(text,ctx){ ctx=ctx||{}; const P=parse(String(text||'').replace(
 return {judge,judgeWords,pickScore,propose,JUDGE,unknowns,WORDS,context,parse,paint,statement,matches,resolve,plan,glimpse,phrase,complete,chipText,arrSteps,clockOff,clauses,chain,unread,next,suggest};
 }
 // LuminaAsk is Pick's line, as before; LuminaAsk.surface('skim') is the same engine over clips (built once, when first asked for)
-const SURFACES={skim:SKIM}, BUILT={}, LuminaAsk=build(null);
+const SURFACES={skim:SKIM,export:EXPORT}, BUILT={}, LuminaAsk=build(null);
 LuminaAsk.surface=name=>SURFACES[name]?(BUILT[name]||(BUILT[name]=build(SURFACES[name]))):null;
 g.LuminaAsk=LuminaAsk; if(typeof module!=='undefined'&&module.exports) module.exports=LuminaAsk;
 })(typeof window!=='undefined'?window:globalThis);
