@@ -384,6 +384,35 @@ ${EX.map(([s, steps, cant]) => s + ' → ' + JSON.stringify({ steps, cant })).jo
       const CHANGE = /\b(keep|keeper|pick|choose|select|best|top|strongest|winners?|drop|reject|unpick|un-keep|unkeep|toss|bin|ditch|cull|brighten|brighter|lighter|darken|darker|lift|warm|warmer|cool|cooler|pop|punch|punchier|contrast|flatter|tone)\b/i;
       const FILL = new Set(['the', 'a', 'an', 'of', 'on', 'in', 'with', 'and', 'ones', 'stuff', 'shots', 'only', 'just', 'me', 'my', 'photos', 'show', 'from', 'to']);
       const exIn = new Set(EX.map(e => e[0]));
+      // The words that narrow a set (a number, an ordinal, a weekday or month, a name: a capital past the first
+      // word) that the line can't read must end in the rewrite or in a can't; a model that drops one ("the second
+      // afternoon" → "afternoon") would widen the set without a word. Covered: the word itself in a step or a can't,
+      // or a chip the phrase's own reading lacks that holds a number (one per number; "half nine" is one) or a name.
+      // Measured on the eval's saved answers (Tools/loose-phrasing): no right rewrite flagged.
+      const NUM = /^(?:\d[\d:.,]*(?:st|nd|rd|th|am|pm|h)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|dozen|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|last|final|half|quarter|noon|midnight|monday|tuesday|wednesday|thursday|friday|saturday|sunday|yesterday|today|tonight|january|february|march|april|may|june|july|august|september|october|november|december)$/;
+      const WORD = /[\p{L}\p{N}][\p{L}\p{N}'’.:-]*/gu, NAMED = ['tag', 'read', 'body', 'lens', 'source', 'scene'];
+      const narrowLost = (q, steps, cant) => {
+        try {
+          const st0 = A.parse(q + ' ', ctx).st, unk = new Set((st0.unknown || []).map(w => String(w).toLowerCase()));
+          const said = new Set((steps.join(' ') + ' ' + cant.join(' ')).toLowerCase().match(WORD) || []), want = [];
+          (q.match(WORD) || []).forEach((w0, i) => {
+            const w = w0.toLowerCase().replace(/[.:,'’-]+$/, ''), name = i > 0 && /^\p{Lu}/u.test(w0) && !/^I('|’|$)/.test(w0);
+            if (!unk.has(w) || said.has(w) || !(NUM.test(w) || name)) return;
+            const p = want[want.length - 1];
+            if (p && p.i === i - 1 && p.num && NUM.test(w)) { p.w += ' ' + w; p.i = i; } else want.push({ w, i, num: NUM.test(w) });
+          });
+          if (!want.length || !steps.length) return want.map(x => x.w);
+          const inert = c => !c.not && ((c.k === 'where' && c.v === 'all') || (c.k === 'kind' && c.v === 'photo'));
+          const key = st => new Set(st.scope.filter(c => !inert(c)).map(c => JSON.stringify(c)));
+          const st1 = A.parse(steps.join(' , ') + ' ', ctx).st, k0 = key(st0);
+          const fresh = [...key(st1)].filter(c => !k0.has(c)).map(c => JSON.parse(c));
+          if (st1.verb && JSON.stringify(st1.verb) !== JSON.stringify(st0.verb)) fresh.push(st1.verb);
+          if (JSON.stringify(st1.arr || {}) !== JSON.stringify(st0.arr || {})) fresh.push(st1.arr || {});
+          const nums = fresh.filter(c => /\d/.test(JSON.stringify(c))).length, names = fresh.filter(c => NAMED.includes(c.k)).length;
+          const wn = want.filter(x => x.num), wa = want.filter(x => !x.num);
+          return [...(wn.length > nums ? wn : []), ...(wa.length > names ? wa : [])].map(x => x.w);
+        } catch (_) { return []; }
+      };
       return native('askModel', { system, user: q }).then(r => {
         if (!r || typeof r !== 'object' || !Array.isArray(r.steps)) return null;
         const steps = [], cant = [];
@@ -393,7 +422,7 @@ ${EX.map(([s, steps, cant]) => s + ' → ' + JSON.stringify({ steps, cant })).jo
           steps.push(s1); }
         const have = new Set(steps.join(' ').toLowerCase().split(/\s+/));
         for (const c of (Array.isArray(r.cant) ? r.cant : [])) { const w = String(c).toLowerCase().split(/\s+/).filter(x => x && !FILL.has(x)); if (w.length && !ok(c) && !w.every(x => have.has(x))) cant.push(String(c)); }
-        return { q: steps.join(', then '), cant: [...new Set(cant)].slice(0, 3), ms: +r.ms || 0, model: String(r.model || '') };
+        return { q: steps.join(', then '), cant: [...new Set([...narrowLost(q, steps, cant), ...cant])].slice(0, 3), ms: +r.ms || 0, model: String(r.model || '') };
       }, () => null);
     },
     // A question asked of the shoot's signals (Debug builds; a Release app answers null): which
