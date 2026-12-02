@@ -359,9 +359,18 @@
     // only there, and nothing is asked unless the host set window.luminaAsk): "clock tower sharpest first" ranks by
     // the tower, not by a passer-by in front of it. A vision model on the Mac (SetsAskModel.locate, LM Studio on the
     // loopback) says seen / box / main subject on the embedded preview; the sharpness is the Mac's own grid
-    // (lumina.signals) inside that box, its crispest cell, never the model's word. Two photos in flight; each(rel, r)
-    // as each lands. Resolves to {path: {seen: 'yes' | 'no' | "can't tell", subject, box: [x, y, w, h] | null,
-    // sharp: 0 … 1 | null} | null}: null where no model answered or the photo wasn't read here.
+    // (lumina.signals) inside that box, its crispest cell, never the model's word. The same box is judged for more
+    // than sharpness, each from the Mac's own measures, never the model's word: eyes (the less open eye of the least
+    // open Vision face whose centre is in the box; null without a face there: can't tell, never shut), white (the
+    // box's own share blown to white and hot, split as the frame's is when the RAW was read: there / rebuild / gone;
+    // null when the box wasn't measured) and cut (the frame edges the box runs into, 'left' / 'top' / 'right', never
+    // the bottom: a tower stands on it and a half-length portrait is a crop; null when the box wasn't measured).
+    // Measured 2026-12-02 (Tools/vision-router thing-judge): on the owner's 150 labels the box judges no quality word
+    // better than the subject mask does, so the frame's and the subject's verdicts stay where they are; the box judges
+    // only the thing the line named. Two photos in flight; each(rel, r) as each lands. Resolves to
+    // {path: {seen: 'yes' | 'no' | "can't tell", subject, box: [x, y, w, h] | null, sharp: 0 … 1 | null,
+    // eyes: 0 … 1 | null, white: {high, hot, there?, rebuild?, gone?} | null, cut: [edge] | null} | null}: null
+    // where no model answered or the photo wasn't read here.
     locate: (rels, thing, each) => {
       const out = {}, list = [];
       for (const r of (Array.isArray(rels) ? rels : [])) { const P = window.luminaAsk ? previewAt.get(String(r)) : null; out[String(r)] = null; if (P) list.push([String(r), P]); }
@@ -379,9 +388,21 @@
       const one = ([rel, P]) => native('askLocate', { preview: P, thing: name }).then(r => {
         if (!r || typeof r !== 'object' || !['yes', 'no', "can't tell"].includes(r.seen)) return null;
         const box = Array.isArray(r.box) && r.box.length === 4 && r.box.every(v => typeof v === 'number' && isFinite(v)) ? r.box : null;
-        const o = { seen: r.seen, subject: !!r.subject && !!box, box, sharp: null };
+        const o = { seen: r.seen, subject: !!r.subject && !!box, box, sharp: null, eyes: null, white: null, cut: null };
         if (!box) return o;
-        return Promise.resolve(window.lumina.signals(rel)).then(s => { const v = inBox(s && s.grid, box); o.sharp = typeof v === 'number' ? v : null; return o; }, () => o);
+        const S = Promise.resolve(window.lumina.signals(rel)).catch(() => null);
+        const M = native('signals', { preview: P, box }).then(m => (m && typeof m === 'object' && !Array.isArray(m) ? m : null), () => null);
+        return Promise.all([S, M]).then(([s, m]) => {
+          const v = inBox(s && s.grid, box); o.sharp = typeof v === 'number' ? v : null;
+          const inside = b => { const cx = b[0] + b[2] / 2, cy = b[1] + b[3] / 2; return cx >= box[0] && cx <= box[0] + box[2] && cy >= box[1] && cy <= box[1] + box[3]; };
+          const E = (s && Array.isArray(s.things) ? s.things : []).filter(t => t && t.kind === 'face' && Array.isArray(t.box) && t.box.length === 4 && typeof t.eyes === 'number' && inside(t.box)).map(t => t.eyes);
+          o.eyes = E.length ? Math.min(...E) : null;
+          if (m && typeof m.high === 'number') {
+            o.white = { high: m.high, hot: typeof m.hot === 'number' ? m.hot : 0 };
+            const b = m.blown; if (b && typeof b === 'object' && typeof b.gone === 'number') { o.white.there = +b.there || 0; o.white.rebuild = +b.rebuild || 0; o.white.gone = b.gone; }
+          }
+          o.cut = m ? (Array.isArray(m.edges) ? m.edges.map(String).filter(e => e === 'left' || e === 'top' || e === 'right') : []) : null;
+          return o; }, () => o);
       }, () => null).then(o => { out[rel] = o; if (typeof each === 'function') { try { each(rel, o); } catch (_) {} } });
       let at = 0; const lane = () => at < list.length ? one(list[at++]).then(lane) : null;
       return Promise.all([lane(), lane()]).then(() => out);
@@ -749,6 +770,11 @@ ${GLOSS}`;
     cutShort: Array.isArray(cfg.cutShort) ? cfg.cutShort : [],
     // Help ▸ Acknowledgements (Prompt 7): the bundled THIRD-PARTY-NOTICES.txt.
     notices: () => native('notices', {}),
+    // Settings ▸ Failure report (roadmap P4): this launch's local report (crashes, hangs, slow steps, files
+    // that couldn't be read, model fallbacks), as text after the user's click; the page copies it. Reveal
+    // shows the file in Finder. The page never reads the file itself, and nothing is sent anywhere.
+    report: () => native('report', { what: 'text' }),
+    revealReport: () => native('report', { what: 'reveal' }),
     // Warm-ahead lists from Sets and Edit (BRIDGE-v0.03 §6).
     prefetch: list => prefetch(list),
     // The page's events (BRIDGE-v0.03 §3): flow, moved, stayed, readEnd, leadReady, shifted, openCancel.
@@ -794,7 +820,7 @@ ${GLOSS}`;
   const events = [];
   // Parity mode (test only): the storage meter is measured the prototype's way (see patch), so the page
   // must not ask the Mac for its working files either; it asks on mount, before patch runs.
-  if (cfg.parity) delete window.lumina.workingFiles;
+  if (cfg.parity) { delete window.lumina.workingFiles; delete window.lumina.report; delete window.lumina.revealReport; }
 
   const loadRecents = async logic => {
     const list = await native('recents', {});
@@ -1097,10 +1123,15 @@ ${GLOSS}`;
           lrEd: LuminaCore.hasDevelop(xo && xo.tx), portrait: false, lum: null, focus: 0, clip: 0, dhash: null, src: '', lg: '', exp: null, fl: null, ev: null, iso: null };
       };
       const one = async (f, k) => {
+        const t1 = performance.now();
         try { res[k] = await readOne(f, xmpMap); }
         catch (err) {
           if (err instanceof Gone) { run.gone = true; res[k] = { err: true }; logic._failed.push({ name: f.rel.split('/').pop(), reason: 'card removed' }); }
-          else { res[k] = unread(f); logic._failed.push({ name: f.rel.split('/').pop(), reason: 'unreadable' }); }
+          else {
+            res[k] = unread(f); logic._failed.push({ name: f.rel.split('/').pop(), reason: 'unreadable' });
+            // One line in the failure report (SetsFailureReport): the file's name and size, the error, the attempt's time. No path.
+            if (!cfg.parity) native('reportNote', { kind: 'unreadable', name: f.rel.split('/').pop(), bytes: f.size, reason: String((err && err.message) || err || 'unreadable').slice(0, 200), ms: Math.round(performance.now() - t1) }).catch(() => {});
+          }
         }
         done++; run.done = done;
         if (done % 8 === 0 || done === files.length) logic.setState({ realLoad: { done, total: files.length, t0 } });

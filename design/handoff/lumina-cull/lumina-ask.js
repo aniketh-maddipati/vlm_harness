@@ -51,6 +51,7 @@ const PICK={
     {k:'expo',v:'ok',w:['well exposed','exposure ok','exposed well','exposed right','good exposure']},
     {k:'eyes',v:'shut',w:['eyes shut','eyes closed','closed eyes','blinking','blinks','blink']},
     {k:'eyes',v:'open',w:['eyes open','open eyes']},
+    {k:'cut',v:'off',w:['cut off','cut-off','cropped off','chopped off','runs off the edge','off the edge','clipped by the edge']},
     {k:'is',v:'soft',w:['soft','blurry','blurred']},
     {k:'is',v:'retake',w:['retakes','retake']},
     {k:'is',v:'dark',w:['dark','low light','lowlight']},
@@ -152,11 +153,11 @@ const SPAN={
 // ---- Skim (video): the same line over clips ---------------------------------------------------------
 // A surface is its own words (who and what), its own tests for them, and its own plan: ops the Skim page applies as one undo step.
 // A clip record: {id, date, mark:'keep'|'maybe'|'cut'|null, dur (s), fps, w, h, tall, gamma ('S-Log3'|'S-Log2'|'HLG'|'none'|null),
-// measured (true once the clip's facts are ready, else null), sharp, ev, crush, motion ('shake'|'pan'|null), bump (bool), chapter}.
+// measured (true once the clip's facts are ready, else null), sharp, ev, crush, shake (the Mac's measure, null until measured), pan, motion ('shake'|null), bump (bool), chapter}.
 // ops: narrow (ids: the clips the grid shows; every clip = the whole grid again), select (ids: the clips the page selects, for K M C),
 // markAs (ids, v: 'keep'|'maybe'|'cut'|null), lookBy (ids, key: a look value of the page's, by: how far), range (v: 'keep'|'cut'|null,
 // parts: [{id, spans: [[in, out] s]}]: parts of clips). Every number said back is a measure.
-const SKIM_AT={soft:0.35,stop:1,crush:5,short:5,long:60,slow:1.9,still:0.02,partGap:1,partMin:1,bump:0.03,bumpTimes:4,bumpGap:1,bumpNear:1};
+const SKIM_AT={soft:0.35,stop:1,crush:5,short:5,long:60,slow:1.9,still:0.02,shake:1,pan:60,partGap:1,partMin:1,bump:0.03,bumpTimes:4,bumpGap:1,bumpNear:1};
 const secs=n=>n<60?n+' s':n%60?Math.floor(n/60)+':'+String(Math.round(n%60)).padStart(2,'0'):n/60+' min';
 const durSay=v=>v[0]<0?'under '+secs(v[1]):v[1]>=1e9?'over '+secs(v[0]):secs(v[0])+' to '+secs(v[1]);
 const UNIT=/^(s|sec|secs|seconds?|m|min|mins|minutes?)$/;
@@ -235,7 +236,9 @@ const SKIM={
     decided:(it,v)=>!!it.mark===v,
     where:(it,v,ctx)=>v==='all'?true:v==='chapter'?!!ctx.cursor&&ctx.cursor.chapter!=null&&it.chapter===ctx.cursor.chapter:!!ctx.selection&&[...ctx.selection].includes(it.id),
     is:(it,v,ctx)=>v==='tall'?it.tall===true:v==='wide'?it.tall===false:v==='dark'?it.ev!=null&&it.ev<=-SKIM_AT.stop:v==='bright'?it.ev!=null&&it.ev>=SKIM_AT.stop:it.sharp==null?false:v==='sharp'?it.sharp>=SKIM_AT.soft:it.sharp<SKIM_AT.soft,
-    motion:(it,v)=>!it.measured?false:v==='none'?!it.motion:it.motion===v,
+    // shake: the Mac's camera-shake measure (median calm second, % of the frame width a frame; shaky at SKIM_AT.shake, the Mac's own line; null for a clip
+    // that whips from end to end), pan: its fastest second (% of the width a second; a number on every clip the Mac measured)
+    motion:(it,v)=>it.pan==null?false:v==='pan'?it.pan>=SKIM_AT.pan:v==='none'?it.shake!=null&&!it.motion&&it.pan<SKIM_AT.pan:it.motion===v,
     crush:it=>it.crush!=null&&it.crush>=SKIM_AT.crush,
     bump:it=>it.bump===true,
     dur:(it,v)=>it.dur!=null&&it.dur>v[0]&&it.dur<v[1],
@@ -250,7 +253,7 @@ const SKIM={
     rate:{high:'slow motion',other:'other rate'},res:{2160:'4K',1080:'HD',720:'under HD'},gamma:{'S-Log3':'S-Log3','S-Log2':'S-Log2',HLG:'HLG',log:'log',none:'Rec.709',unknown:'no profile'}},
   chip:c=>c.k==='dur'?durSay(c.v):c.k==='fps'?c.v+' fps':c.k==='span'?partSay(c.v):null,
   word:c=>c.k==='dur'?(c.v[0]<0?'under '+c.v[1]+'s':c.v[1]>=1e9?'over '+c.v[0]+'s':null):c.k==='fps'?c.v+'fps':c.k==='span'?(c.v.how==='bump'?(c.v.n!=null?c.v.n+'s ':'')+c.v.side+' the '+(c.v.which?c.v.which+' ':'')+(c.v.what||'bump'):c.v.how==='where'?(c.v.one?'longest ':'')+c.v.m+' part':({head:'first ',tail:'last ',mid:'middle '})[c.v.how]+c.v.n+'s'):null,
-  field:c=>c.k==='span'?(c.v.how==='where'?'series':null):c.k==='is'?(c.v==='sharp'||c.v==='soft'?'sharp':c.v==='dark'||c.v==='bright'?'ev':null):c.k==='motion'||c.k==='crush'||c.k==='bump'?'measured':c.k==='time'||c.k==='part'?'date':null,
+  field:c=>c.k==='span'?(c.v.how==='where'?'series':null):c.k==='is'?(c.v==='sharp'||c.v==='soft'?'sharp':c.v==='dark'||c.v==='bright'?'ev':null):c.k==='motion'?'shake':c.k==='crush'||c.k==='bump'?'measured':c.k==='time'||c.k==='part'?'date':null,
   // a length (over 10s, under 2 min, longer than 1:30) or a frame rate (120fps, 60p, 24 fps)
   read(words,i){ const w=words[i];
     const dur=k=>{ const a=words[k]||'', b=words[k+1]||''; let m=/^(\d+(?:\.\d+)?)(s|sec|secs|seconds?|m|min|mins|minutes?)$/.exec(a); if(m) return {n:+m[1]*(/^m/.test(m[2])?60:1),len:1};
@@ -293,7 +296,7 @@ const SKIM={
     if(!v) return no('');
     if('orderBy' in A||(v.k==='best'&&!v.n)) return no('best how many? clips stay in the order they were shot');
     if(ch&&v.k!=='best'&&!st.scope.length&&!ctx.view&&!A.edge) return no('which clips? say who first: soft, shaky, day 2, selected');
-    const r=H.resolve(st,items,ctx); if(r.missing.length) return no(({sharp:'sharpness',ev:'exposure',measured:'motion, crushed blacks and bumps',date:'the time',series:'the picture along the clip'}[r.missing[0]]||r.missing[0])+' has not been measured for these clips yet');
+    const r=H.resolve(st,items,ctx); if(r.missing.length) return no(({sharp:'sharpness',ev:'exposure',shake:'camera shake',measured:'crushed blacks and bumps',date:'the time',series:'the picture along the clip'}[r.missing[0]]||r.missing[0])+' has not been measured for these clips yet');
     const who=st.scope.length?st.scope.map(H.chipText).join(', '):ctx.view?'these':'everything', n=r.ids.length, clips=k=>k+' clip'+(k===1?'':'s'), len=L=>{ const s=Math.round(L.reduce((a,it)=>a+(it.dur||0),0)); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); };
     { const b=st.scope.find(c=>c.k==='span'&&c.v.how==='bump'&&!c.not); if(!n&&b) return no(b.v.what!=='jump'?'no bump on the frames read in these clips':items.some(it=>it.series&&it.series.length)?'no jump in these clips':'the picture along the clip has not been measured for these clips yet'); }
     if(!n){ const d=st.scope.find(c=>c.k==='day'&&!c.not&&!items.some(it=>H.dayOf(it,ctx)===c.v));
@@ -316,7 +319,7 @@ const SKIM={
     K('day').forEach(c=>{ if(ctx.day0!=null) out.push('day '+c.v+' is '+H.dateOf(ctx,c.v)); });
     if(is('soft')||is('sharp')) out.push('soft = sharpness under '+SKIM_AT.soft+', the lowest of the frames read');
     if(is('dark')||is('bright')) out.push('dark, bright = a stop or more from the middle');
-    K('motion').forEach(c=>out.push(c.v==='none'?'steady = no shake or pan measured':(c.v==='shake'?'shaky':'pans')+' = motion measured across the frames read'));
+    K('motion').forEach(c=>out.push(c.v==='none'?'steady = shake under '+SKIM_AT.shake+' % and no pan over '+SKIM_AT.pan+' % a second':c.v==='shake'?'shaky = the picture jitters '+SKIM_AT.shake+' % of the frame or more a frame once the pan is taken out, in the clip’s median second':'pans = the camera moves '+SKIM_AT.pan+' % of the frame a second or more in some second'));
     if(K('crush').length) out.push('crushed = '+SKIM_AT.crush+' % of the frame or more at black');
     K('rate').forEach(c=>out.push(!ctx.rate?'the shoot has no common rate yet':c.v==='high'?'slow motion = '+SKIM_AT.slow+' × the shoot’s '+ctx.rate+' fps or more':'other rate = not the shoot’s '+ctx.rate+' fps'));
     K('gamma').forEach(c=>{ if(c.v==='unknown') out.push('no profile = neither the file nor a sidecar names one'); });
@@ -734,7 +737,7 @@ function readAs(w,v){ if(w.includes(v)) return true; const n=v.length; if(n<5||M
 // what the sensor holds (LookSensor): there, rebuild (one or two colours clipped) or gone. Sky: first guesses, not fitted. Eyes
 // shut under 0.15. Soft is not solved (0.50 / 0.45 on the labels): s is kept for ranking and the old soft word, hedged.
 // A verdict is null when the photo can't tell: no subject of size, no face, white with no RAW read, nothing measured.
-const JUDGE={liftFrom:0.5,cleanIso:3200,subjectFrom:0.03,behindPeak:0.02,whiteFrom:0.01,goneFrame:0.02,goneOfWhite:0.5,thereOfWhite:0.6,skyFrom:0.03,skyWhite:0.5,skyDark:-3,skyBlue:0.4,skyWarm:0.08,skyColour:0.1,shut:0.15,soft:0.5};
+const JUDGE={liftFrom:0.5,cleanIso:3200,subjectFrom:0.03,behindPeak:0.02,whiteFrom:0.01,goneFrame:0.02,goneOfWhite:0.5,thereOfWhite:0.6,skyFrom:0.03,skyWhite:0.5,skyDark:-3,skyBlue:0.4,skyWarm:0.08,skyColour:0.1,shut:0.15,soft:0.5,cutFrom:0.1};
 function judge(g){
   if(!g||typeof g!=='object'||!g.frame||typeof g.frame!=='object') return null;
   const num=v=>typeof v==='number'&&isFinite(v), T=(Array.isArray(g.things)?g.things:[]).filter(t=>t&&typeof t==='object'), F=g.frame, has=t=>num(t.sharp);
@@ -747,12 +750,14 @@ function judge(g){
   const sk=T.filter(t=>t.kind==='sky'&&num(t.area)).sort((a,b)=>b.area-a.area)[0]||null;
   const sky=!('blue' in F)?null:!sk||sk.area<JUDGE.skyFrom?'none':(sk.high||0)>=JUDGE.skyWhite?'white':(sk.exposure||0)<JUDGE.skyDark?'dark':(sk.blue||0)>=JUDGE.skyBlue?'blue':((sk.warmth||0)>=JUDGE.skyWarm&&(sk.colour||0)>=JUDGE.skyColour)?'warm':'grey';
   const eyes=face&&num(face.eyes)?face.eyes:null;
+  // cut off is a body's word (a person or an animal) on the frame's side or top; a subject mask on the bottom edge alone is standing on it, not cut (a tower was called cut off, 2026-12-02)
+  const cut=body&&(body.kind==='person'||body.kind==='animal')&&num(body.cut)&&Array.isArray(body.edges)&&body.edges.some(e=>e==='left'||e==='top'||e==='right')?body.cut:null;
   // exposure (signals v3, exposure-lift 2026-12-02: wants a lift P 0.77 / R 0.59 held out; lift ±0.4 stops): ok under half a stop; lift when the RAW lifts it
   // at ISO × 2^lift ≤ 3200 cleanly; grain past it: the grain shows but you keep it (your 30 labels: P 0.84 / R 0.80; you kept lifts past ISO 90 000,
   // so grain is a note, never a fault); null without the ISO or the measure
   const lift=num(g.lift)?g.lift:null, liftIso=num(g.liftIso)?g.liftIso:null;
   const expo=lift==null?null:lift<JUDGE.liftFrom?'ok':liftIso==null?null:liftIso<=JUDGE.cleanIso?'lift':'grain';
-  return {lift,liftIso,expo,s:has(m)?m.sharp:null,what:face?'face':body?(body.kind==='animal'&&body.label?String(body.label):'subject'):'',lead:at&&num(at.lead)?at.lead:null,exp:num(m.exposure)?m.exposure:null,high:num(m.high)?m.high:0,cut:body&&num(body.cut)?body.cut:null,eyes,
+  return {lift,liftIso,expo,s:has(m)?m.sharp:null,what:face?'face':body?(body.kind==='animal'&&body.label?String(body.label):'subject'):'',lead:at&&num(at.lead)?at.lead:null,exp:num(m.exposure)?m.exposure:null,high:num(m.high)?m.high:0,cut,cutOff:cut==null?(body?false:null):cut>=JUDGE.cutFrom,eyes,
     focus,hi,sky,shut:eyes==null?null:eyes<JUDGE.shut};
 }
 // the words a tile shows for a judged photo (the canvas's focus mark) and the words the line finds by: one list, one source
@@ -791,6 +796,7 @@ const TEST={
   hi:(it,v)=>Q3(it.hi,h=>v==='blown'?h!=='none':v==='fixable'?h==='there'||h==='rebuild':h===v),
   sky:(it,v)=>Q3(it.skyV,k=>k==='none'?null:k===v), // a photo with no sky of size can't say what its sky is
   eyes:(it,v)=>Q3(it.shut,x=>v==='shut'?x:!x),
+  cut:(it,v)=>Q3(it.cutOff,x=>v==='off'?x:!x), // a person or animal running into the frame's side or top (the judged body; a tower is never cut off by its own ground)
   expo:(it,v)=>Q3(it.expo,x=>v==='lift'?x==='lift'||x==='grain':v==='clean'?x==='lift':x===v), // needs a lift: every frame that wants one, grain or not; clean lift: without grain
   time:(it,v)=>{ if(!it.date) return false; const d=new Date(it.date), m=d.getHours()*60+d.getMinutes(); return m>=v[0]&&m<v[1]; },
   text:(it,v,ctx)=>{ if(!Array.isArray(it.text)) return false; const R=readSet(ctx,v); return R?it.text.some(w=>R.has(fold(w))):it.text.some(w=>readAs(fold(w),v)); },
@@ -805,11 +811,11 @@ function matches(it,scope,ctx){
 }
 const SAY={kind:{photo:'photos',video:'clips',raw:'RAW',jpeg:'JPEG',phone:'phone'},state:{new:'new',here:'already here',unread:'unreadable'},copy:{ok:'copied',bad:'not copied'},
   keep:{true:'kept',false:'not kept'},rest:{true:'the rest'},where:{row:'this row',stack:'this stack',selection:'selected',all:'everything'},has:{sky:'with sky',people:'with people',words:'with words'},is:{sharp:'sharp',soft:'soft',retake:'retakes',dark:'dark',bright:'bright',tall:'vertical',wide:'horizontal'},
-  focus:{on:'in focus',behind:'focus missed'},hi:{blown:'blown',fixable:'blown, fixable',gone:'blown, gone'},sky:{blue:'blue sky',grey:'grey sky',white:'white sky',warm:'warm sky',dark:'dark sky'},eyes:{shut:'eyes shut',open:'eyes open'},expo:{lift:'needs a lift',clean:'clean lift',grain:'lift with grain',ok:'well exposed'}};
+  focus:{on:'in focus',behind:'focus missed'},hi:{blown:'blown',fixable:'blown, fixable',gone:'blown, gone'},sky:{blue:'blue sky',grey:'grey sky',white:'white sky',warm:'warm sky',dark:'dark sky'},eyes:{shut:'eyes shut',open:'eyes open'},cut:{off:'cut off'},expo:{lift:'needs a lift',clean:'clean lift',grain:'lift with grain',ok:'well exposed'}};
 if(S&&S.say) Object.assign(SAY,S.say);
 // how many photos can't say for a quality chip (null), so "none in focus" is never read as "all out of focus"
 function cantTell(it,scope,ctx){ return scope.some(c=>QK.includes(c.k)&&TEST[c.k](it,c.v,ctx)===null); }
-const QK=S&&S.qk||['focus','hi','sky','eyes','expo'], WHY={focus:'no subject of size',hi:'white, but the RAW was not read',sky:'no sky of size',eyes:'no face',expo:'no ISO in the file'};
+const QK=S&&S.qk||['focus','hi','sky','eyes','expo','cut'], WHY={focus:'no subject of size',hi:'white, but the RAW was not read',sky:'no sky of size',eyes:'no face',expo:'no ISO in the file',cut:'no person or animal of size'};
 // of the photos the rest of the scope finds, how many each quality chip can't judge: [[chip, n], …]
 function unknowns(st,items,ctx){ const rest=st.scope.filter(c=>!QK.includes(c.k)), base=items.filter(it=>matches(it,rest,ctx)), out=[];
   for(const c of st.scope) if(QK.includes(c.k)){ const u=base.filter(it=>TEST[c.k](it,c.v,ctx)===null), wait=u.filter(it=>!it.sig).length; if(u.length) out.push([c,u.length-wait,wait]); }
@@ -908,7 +914,7 @@ function glimpse(st,items,ctx){
     if(v.k!=='group'&&st.arr&&st.arr.groupBy==='similar') out.push('rows of photos that look alike'+(v.k==='best'?'; best keeps one per stack':''));
     if(v.k==='show'||v.k==='group') out.push('a view, nothing is changed');
   }
-  const QG={focus:'in focus = the subject holds the crisp detail (judged on photos with a subject of 3 % or more)',hi:'blown = white in the preview; fixable = the RAW still holds it (all there, or one or two colours to rebuild); gone = all three lost',sky:'sky colour: a first guess, not yet checked against your eye',eyes:'eyes shut = the less open eye under 0.15',expo:'needs a lift = half a stop or more brighter, right about 3 times in 4 on your own edits; grain = the lift goes past ISO 3200, grain will show (fitted on your 30 labelled frames)'};
+  const QG={focus:'in focus = the subject holds the crisp detail (judged on photos with a subject of 3 % or more)',hi:'blown = white in the preview; fixable = the RAW still holds it (all there, or one or two colours to rebuild); gone = all three lost',sky:'sky colour: a first guess, not yet checked against your eye',eyes:'eyes shut = the less open eye under 0.15',cut:'cut off = a person or animal runs into the frame’s side or top (the thing the line names: its own box, by the vision model)',expo:'needs a lift = half a stop or more brighter, right about 3 times in 4 on your own edits; grain = the lift goes past ISO 3200, grain will show (fitted on your 30 labelled frames)'};
   [...new Set(st.scope.filter(c=>QK.includes(c.k)).map(c=>c.k))].forEach(k=>out.push(QG[k]));
   if(st.scope.some(c=>c.k==='is'&&c.v==='soft')&&items.some(it=>it.subSharp!=null)) out.push('soft is a guess: right about half the time on your labels');
   const U=cantSay(unknowns(st,items,ctx)); if(U&&resolve(st,items,ctx).ids.length) out.push(U);

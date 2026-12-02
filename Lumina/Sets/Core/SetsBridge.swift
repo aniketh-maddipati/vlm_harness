@@ -160,6 +160,15 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     /// ⌘R: Finder, with the file selected. The probe swaps this out so a fuzz run never brings
     /// Finder forward on the desktop of whoever is using the Mac.
     var reveal: (URL) -> Void = { NSWorkspace.shared.activateFileViewerSelecting([$0]) }
+    /// The local failure report (roadmap P4, `SetsFailureReport`): one text file per launch under the
+    /// container's `reports/`, read by the page's `report` op after a click, never sent anywhere.
+    let report: SetsFailureReport
+    /// The ops in flight, for the hang watchdog (which asks from its own thread while the main
+    /// thread is stuck, so this is a lock, not the actor) and for the `slow` lines.
+    nonisolated private let flightLock = NSLock()
+    nonisolated(unsafe) private var inflight: [Int: (op: String, since: Date)] = [:]
+    nonisolated(unsafe) private var flightSeq = 0
+    private var watchdog: SetsHangWatchdog?
     /// The hand kit's detent tick (Edit's soft stops): a Force Touch trackpad's alignment haptic. The probe and
     /// the tests swap it out; a Mac without a Force Touch trackpad simply feels nothing.
     var haptic: () -> Void = { NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now) }
@@ -177,6 +186,8 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
         self.supportDir = supportDir
         self.shoots = SetsShootStore(supportDir: supportDir)
         self.access = access ?? SetsAccess()
+        self.report = SetsFailureReport(directory: supportDir.appendingPathComponent("reports", isDirectory: true))
+        self.report.includePaths = Self.prefs?["reportPaths"] as? Bool == true
         super.init()
         SetsAccess.removeLegacyBookmarks(supportDir: supportDir)
         self.access.onLog = { [weak self] in self?.onEvent?("access: \($0)") }
@@ -213,7 +224,10 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             c.onFacts = { [weak self] facts in self?.push("__lumina.editFacts(\(Self.json(facts)))") }
             c.onStats = { [weak self] stats in self?.push("__lumina.editStats(\(Self.json(stats)))") }
             c.onPresented = { [weak self] seq in self?.push("__lumina.editPresented(\(seq))") }
-            c.onDecoderFallback = { [weak self] rel, from, to in self?.onEvent?("raw \(from) failed for \(rel): using raw \(to)") }
+            c.onDecoderFallback = { [weak self] rel, from, to in
+                self?.onEvent?("raw \(from) failed for \(rel): using raw \(to)")
+                self?.report.fallback(what: "Edit canvas · \((rel as NSString).lastPathComponent)", from: "raw \(from)", to: "raw \(to)", reason: nil, duration: nil)
+            }
             // A look's `mask:` tokens and `showMask` draw the photo's masks: the page's own finding
             // (`lumina.masks`, cached), else found on the embedded preview the canvas was given.
             c.findMasks = { [weak self] rel, pv, done in
@@ -521,6 +535,38 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
 
     func userContentController(_ ucc: WKUserContentController, didReceive message: WKScriptMessage) async -> (Any?, String?) {
         guard let body = message.body as? [String: Any], let op = body["op"] as? String else { return (nil, "bad message") }
+        // Every op is timed for the failure report: over `SetsFailureReport.slowAfter` is a `slow` line,
+        // and while it runs the hang watchdog can name it.
+        let t0 = Date()
+        let id = flightLock.withLock { flightSeq += 1; inflight[flightSeq] = (op, t0); return flightSeq }
+        defer {
+            flightLock.withLock { _ = inflight.removeValue(forKey: id) }
+            report.slow(op: op, duration: Date().timeIntervalSince(t0), files: Self.fileCount(body))
+        }
+        return await serve(op: op, body: body)
+    }
+
+    /// The bridge ops the hang watchdog found in flight, oldest first. Called from its thread.
+    nonisolated func busy() -> [String] {
+        flightLock.withLock { inflight.values.sorted { $0.since < $1.since }.map(\.op) }
+    }
+
+    /// How many files an op named, for its `slow` line: the arrays the ops carry files in.
+    nonisolated static func fileCount(_ body: [String: Any]) -> Int? {
+        for k in ["files", "items", "paths", "rels", "list", "frames"] { if let a = body[k] as? [Any] { return a.count } }
+        return nil
+    }
+
+    /// Starts the main-thread watchdog (`SetsHangWatchdog`): the app does, once its window is up;
+    /// the tests and the probe's bridges don't.
+    func startWatchdog() {
+        guard watchdog == nil else { return }
+        let w = SetsHangWatchdog(report: report) { [weak self] in self?.busy() ?? [] }
+        watchdog = w
+        w.start()
+    }
+
+    private func serve(op: String, body: [String: Any]) async -> (Any?, String?) {
         // Skim's ops answer the Skim page only (the Lumina Skim app, or a Debug build run with LUMINA_PAGE=skim):
         // the Lumina app's page never calls them, so it has no way to reach them (docs/release/TRUST.md).
         if op.hasPrefix("skim"), SetsPage.current != .skim { return (nil, "not served") }
@@ -698,7 +744,10 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             // op): plumbing's prompt and the phrase go to a model on the Mac's loopback
             // (127.0.0.1:1234, LM Studio); its steps come back as words for the page to validate and
             // show. Null when no model answers. Nothing is applied and nothing leaves the Mac.
-            return (await askModel.ask(system: body["system"] as? String ?? "", user: body["user"] as? String ?? "", plan: body["plan"] as? Bool ?? false) ?? NSNull(), nil)
+            let askT0 = Date()
+            let answer = await askModel.ask(system: body["system"] as? String ?? "", user: body["user"] as? String ?? "", plan: body["plan"] as? Bool ?? false)
+            if answer == nil { report.fallback(what: "ask line · askModel", from: "model on the loopback", to: "no answer", reason: "timeout, no model, or an answer of the wrong shape", duration: Date().timeIntervalSince(askT0)) }
+            return (answer ?? NSNull(), nil)
         case "askLocate":
             // Where a thing the ask line named is in one photo (Debug builds only; Release has no such
             // op): the photo's embedded preview at 768 px goes to a vision model on the Mac's loopback
@@ -740,10 +789,12 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
         case "askMatch":
             // A free-text content phrase matched to the photos named (Debug builds only): the phrase
             // (and its looks) go to SigLIP 2 on the loopback as text; the dot products with the kept
-            // index are done here. The found test asks the 4B (127.0.0.1:1234) whether each of the
-            // three best photos shows the phrase: two yeses find it (one when only one is kept); without a vision model, a photo
-            // the 4B index tags with a word of the phrase, or a best probability of 0.1, does. Null
-            // while nothing named is indexed. When nothing is found, `nearest` names up to three things the
+            // index are done here. The found test asks the 4B (127.0.0.1:1234) whether each of the ten
+            // best photos shows the phrase (`checkLanes` at a time, the answers in by `checkWait` count): one
+            // yes finds it, and of the ten only the yeses are kept (a no or a can't tell drops the photo,
+            // one that didn't answer in time stays SigLIP's); without a vision model, a photo the 4B
+            // index tags with a word of the phrase, or a best probability of 0.1, does. Null while
+            // nothing named is indexed. When nothing is found, `nearest` names up to three things the
             // 4B index says the closest photos show instead. Nothing is written. Contract: ask-plan-format.md.
             let items = (body["items"] as? [[String: Any]] ?? []).compactMap(Self.ingestPreview)
             let content = String((body["content"] as? String ?? "").prefix(200)).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -754,7 +805,10 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             if let l = body["look"] as? String { looks = l == "index" ? SetsAskSiglip.indexLooks(content, entries) : [l] }
             else if let l = body["look"] as? [String] { looks = l }
             looks = looks.map { String($0.prefix(200)) }.filter { !$0.isEmpty }.prefix(6).map { $0 }
-            guard let sc = await askSiglip.scores([content] + looks, items) else { return (NSNull(), nil) }
+            guard let sc = await askSiglip.scores([content] + looks, items) else {
+                report.fallback(what: "ask line · askMatch", from: "SigLIP on the loopback", to: "no answer", reason: "timeout or no server", duration: Date().timeIntervalSince(t0))
+                return (NSNull(), nil)
+            }
             let rel = SetsNumber.double(body["rel"], in: 0.001...1, clamp: true) ?? SetsAskSiglip.rel
             let best = sc.values.max() ?? 0, cut = max(SetsAskSiglip.floor, rel * best)
             var dropped: [String: Double] = [:], withoutCut: Double? = nil
@@ -765,32 +819,24 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             }
             let ranked = sc.sorted { $0.value > $1.value }
             let kept = ranked.filter { $0.value >= cut && dropped[$0.key.rel] == nil }
-            let want = SetsAskSiglip.words(content)
+            let want = SetsAskSiglip.words(content), also = SetsAskSiglip.alsoCalled(want), wantAny = Set(also.values.joined())
+            // `covers`: every word of the phrase, or what the index may call it instead (`alsoCalled`), is among the words
+            let covers = { (tw: Set<String>) in also.values.allSatisfy { !$0.isDisjoint(with: tw) } }
             var tagWords: [SetsIngest.Preview: Set<String>] = [:]
             for (p, e) in entries { tagWords[p] = SetsAskSiglip.words(e.subject + " " + e.tags.joined(separator: " ")) }
             // The caption's words too, for the 4B's own source only (`sure` stays on tags): a tower behind a ship is in the caption,
             // not the tags. Beyond what the tags hold, 28 of 31 judged photos right (thing-word eval, 2026-12-02).
             var indexWords = tagWords
             for (p, e) in entries { if let c = e.caption { indexWords[p, default: []].formUnion(SetsAskSiglip.words(c)) } }
-            let sure = kept.filter { !(tagWords[$0.key] ?? []).isDisjoint(with: want) }.map(\.key.rel)
-            var found = !sure.isEmpty || best >= SetsAskSiglip.strong, check = "words", yes = Set<String>()
+            let sure = kept.filter { !(tagWords[$0.key] ?? []).isDisjoint(with: wantAny) }.map(\.key.rel)
+            var found = !sure.isEmpty || best >= SetsAskSiglip.strong, check = "words"
+            // The 4B's answer per photo of the checked window (the `checkTop` best): what answered by `checkWait`.
+            var seen: [String: String] = [:]
             if body["check"] as? Bool ?? true, SetsAskModel.thingName(content) != nil {
-                let top = Array(kept.prefix(3).map(\.key)), model = askModel, ing = ingest
-                // At most SetsAskSiglip.checkWait: a vision model busy with something else (an index fill, another app) must not
-                // hold the ask; past it the word gate decides, as with no model.
-                let seen: [(String, String?)] = await withCheckedContinuation { (c: CheckedContinuation<[(String, String?)], Never>) in
-                    let once = SetsAskSiglip.Once()
-                    Task {
-                        let o = await withTaskGroup(of: (String, String?).self) { g in
-                            for p in top { g.addTask { guard let j = try? ing.preview(p) else { return (p.rel, nil) }; return (p.rel, await model.locate(jpeg: j, thing: content)?["seen"] as? String) } }
-                            var o: [(String, String?)] = []; for await x in g { o.append(x) }; return o
-                        }
-                        if once.take() { c.resume(returning: o) }
-                    }
-                    Task { try? await Task.sleep(nanoseconds: SetsAskSiglip.checkWait); if once.take() { c.resume(returning: []) } }
-                }
-                if seen.contains(where: { $0.1 != nil }) { yes = Set(seen.filter { $0.1 == "yes" }.map(\.0)); found = yes.count >= min(2, top.count); check = "4b" }   // one kept photo: its own yes
+                seen = await SetsAskSiglip.check(Array(kept.prefix(SetsAskSiglip.checkTop).map(\.key)), content, model: askModel, ingest: ingest)
+                if !seen.isEmpty { found = seen.values.contains("yes"); check = "4b" }
             }
+            let yes = Set(seen.filter { $0.value == "yes" }.map(\.key))
             var scores: [String: Double] = [:]
             for (p, v) in ranked where v >= SetsAskSiglip.floor { scores[p.rel] = (v * 1e4).rounded() / 1e4 }
             if best < SetsAskSiglip.found { found = false }   // the word's floor
@@ -799,29 +845,34 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             // eval, 2026-12-02). `keep` is what the page shows: SigLIP's kept when it was found and seconded, these, less the without.
             // "Can't tell" is a counted state, as it is for the quality words: `unsure` names the photos whose evidence stands alone.
             // A photo the image match keeps is shown only when a second voice agrees (a Vision label the word may mean, at any
-            // confidence; a word of the phrase in the 4B index; the 4B's own yes on it; or a strong score): kept on SigLIP alone,
-            // 18 of 42 were right on the thing-word truth against 141 of 144 with a voice (2026-12-02). Kept when the word was
-            // not found, or known only from a label under 0.6 (70 of 101 right), it is unsure too. Shown precision 0.848 → 0.879,
-            // recall 0.731 → 0.706; the band itself 60 % right. The page counts them ("2 · 5 can't tell"), never shows them,
-            // and a "not" never drops them. Caption words stay a match (15 of 17 right); SigLIP under the cut alone is not counted (11 of 40).
-            let labels = SetsAskSiglip.labels(for: content)
+            // confidence; a word of the phrase, or what the index may call it, in the 4B index; the 4B's own yes on it; or a strong
+            // score): kept on SigLIP alone, 18 of 42 were right on the thing-word truth against 141 of 144 with a voice (2026-12-02).
+            // Kept when the word was not found, or known only from a label under 0.6 (70 of 101 right), it is unsure too. Shown
+            // precision 0.848 → 0.879, recall 0.731 → 0.706; the band itself 60 % right. The page counts them ("2 · 5 can't tell"),
+            // never shows them, and a "not" never drops them. Caption words stay a match (15 of 17 right); SigLIP under the cut alone
+            // is not counted (11 of 40). Of the checked window, a photo the 4B said no to is out, one it couldn't tell is unsure
+            // (thing-word eval with the check on ten, Tools/vision-router/ask_recall.mjs: P 0.87 → 0.88 at the same recall).
+            var labels = SetsAskSiglip.labels(for: content)
+            if want.count == 1, let w = want.first { for s in SetsAskSiglip.alsoCalled[w] ?? [] { labels.formUnion(SetsAskSiglip.labels(for: s)) } }
             var by: [String: String] = [:], unsure = Set<String>()
             for (p, v) in kept {
-                let voice = (tags.held(p).map { !Set($0.labels).isDisjoint(with: labels) } ?? false) || !(indexWords[p] ?? []).isDisjoint(with: want)
-                if found, yes.contains(p.rel) || voice || v >= SetsAskSiglip.strong { by[p.rel] = "image" }
+                let voice = (tags.held(p).map { !Set($0.labels).isDisjoint(with: labels) } ?? false) || !(indexWords[p] ?? []).isDisjoint(with: wantAny)
+                if seen[p.rel] == "no" { continue }
+                if found, seen[p.rel] != "can't tell", yes.contains(p.rel) || voice || v >= SetsAskSiglip.strong { by[p.rel] = "image" }
                 else if best >= SetsAskSiglip.found { unsure.insert(p.rel) }
             }
             if !want.isEmpty, want.count <= 3 {
                 for p in items where by[p.rel] == nil && dropped[p.rel] == nil {
                     if let t = tags.held(p), !Set(t.sure).isDisjoint(with: labels) { by[p.rel] = "label" }
-                    else if let tw = indexWords[p], want.isSubset(of: tw) { by[p.rel] = "tags" }
+                    else if let tw = indexWords[p], covers(tw) { by[p.rel] = "tags" }
                     else if let t = tags.held(p), !Set(t.labels).isDisjoint(with: labels) { unsure.insert(p.rel) }
                 }
             }
             unsure.subtract(by.keys)
             found = !by.isEmpty
             var out: [String: Any] = ["scores": scores, "cut": (cut * 1e4).rounded() / 1e4, "best": (best * 1e4).rounded() / 1e4,
-                                      "found": found, "check": check, "sure": sure, "kept": kept.count, "keep": by.keys.sorted(), "by": by, "unsure": unsure.sorted(),
+                                      "found": found, "check": check, "sure": sure, "kept": kept.count, "checked": seen.count, "yes": yes.count,
+                                      "keep": by.keys.sorted(), "by": by, "unsure": unsure.sorted(),
                                       "looks": looks, "rel": rel, "model": askSiglip.modelName, "ms": Int(Date().timeIntervalSince(t0) * 1000)]
             if let c = withoutCut { out["without"] = dropped; out["without_cut"] = (c * 1e4).rounded() / 1e4 }
             if !found || kept.isEmpty { out["nearest"] = SetsAskSiglip.nearest(ranked.map { ($0.key, $0.value) }, entries, total: items.count) }
@@ -833,7 +884,15 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             // no such op): sharpness, where the sharp part is, exposure and clipping, for the frame
             // and inside each thing found in it (the masks above, animals by name, faces). Null
             // when the preview can't be read. Nothing is written.
-            guard let p = Self.ingestPreview(body["preview"]), let found = await signals.signals(p) else { return (NSNull(), nil) }
+            // With `box` ([x, y, w, h], fractions of the photo: where a vision model found a thing
+            // the ask line named), the same numbers inside that box alone, and the frame edges it
+            // runs into (`lumina.locate`: "the tower's lights blown", "cut off").
+            guard let p = Self.ingestPreview(body["preview"]) else { return (NSNull(), nil) }
+            if let b = (body["box"] as? [Any])?.compactMap({ ($0 as? NSNumber)?.doubleValue }), b.count == 4, b[2] > 0, b[3] > 0 {
+                let box = LookMasks.Box(x: max(0, min(1, b[0])), y: max(0, min(1, b[1])), w: min(1, b[2]), h: min(1, b[3]))
+                return (await signals.inside(p, box: box) ?? NSNull(), nil)
+            }
+            guard let found = await signals.signals(p) else { return (NSNull(), nil) }
             return (found.dictionary, nil)
         case "signalsQuery":
             // A question asked of the shoot's signals (`LookSignalQuery`; Debug builds only): which of
@@ -1089,6 +1148,14 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             guard let shoot = body["shoot"] as? String else { return ([], nil) }
             let log = skimTrashLog
             return (await Task.detached(priority: .utility) { SkimTrash(log: log).listed(shoot: shoot) }.value.map(\.json), nil)
+        case "skimShake":
+            // Camera shake (SkimShakeReader): a clip in the opened folder read by the Mac at a 320 px proxy, each frame lined up
+            // with the one before by Vision, in the background, one clip at a time; the measure is kept in memory for the session.
+            guard let root = lastOpened, let rel = body["path"] as? String, rel.utf8.count <= 4096, let url = SkimTrash.resolve(root: root, rel: rel) else {
+                return (["why": "the clip is not in the opened folder"], nil)
+            }
+            do { return (try await SkimShakeReader.shared.measure(url: url).json, nil) }
+            catch { return (["why": (error as? SkimShakeReader.Failed)?.why ?? "the clip couldn’t be read"], nil) }
         case "skimHealth":
             // Skim's pacing: heat, Low Power Mode, memory pressure, this app's footprint (SkimHealth).
             return (SkimHealth.shared.read(slowdown: (body["slowdown"] as? NSNumber)?.doubleValue ?? 1), nil)
@@ -1481,6 +1548,30 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             // The card with the open shoot came back after a read it cut short: read it again.
             guard let url = lastOpened, FileManager.default.fileExists(atPath: url.path) else { return (false, nil) }
             open(url, only: openOnly)
+            return (true, nil)
+        case "report":
+            // Settings ▸ Failure report (roadmap P4), after the user's click: `text` answers this launch's
+            // report (led by the previous launch's when it did not exit cleanly) for the page to copy;
+            // `reveal` shows the file in Finder through the same closure ⌘R uses. Nothing is sent.
+            switch body["what"] as? String {
+            case "reveal":
+                guard FileManager.default.fileExists(atPath: report.url.path) else { return (false, nil) }
+                reveal(report.url)
+                onEvent?("reveal report")
+                return (true, nil)
+            case "text":
+                return (report.text(), nil)
+            default:
+                return (NSNull(), nil)
+            }
+        case "reportNote":
+            // The page's reader could not read a file (its grey `unread` tile): one line in the failure
+            // report with the file's name, size, the error text and how long the attempt took. Only
+            // `unreadable` is taken from the page; a path in `name` or `reason` is cut to its last part.
+            guard body["kind"] as? String == "unreadable", let name = body["name"] as? String, !name.isEmpty else { return (false, nil) }
+            let ms = SetsNumber.double(body["ms"], in: 0...1e9)
+            report.unreadable(name: String(name.prefix(255)), bytes: SetsNumber.int(body["bytes"], in: 0...Int(Int64.max >> 1)),
+                              reason: String((body["reason"] as? String ?? "").prefix(SetsFailureReport.detailCap)), duration: ms.map { $0 / 1000 })
             return (true, nil)
         default:
             return (nil, "unknown op \(op)")
@@ -2158,6 +2249,11 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
         let result = await Task.detached(priority: hasLooks ? .utility : .userInitiated) { [sources] in job.run(journal: journal, sources: sources, progress: told) }.value
         ProcessInfo.processInfo.endActivity(activity)
         onEvent?("export \(label) → \(dest!.path): \(result.n) written, \(result.bak) bak, \(result.failed.count) failed\(result.failed.first.map { " — " + $0 } ?? "")\(result.decoders.isEmpty ? "" : " · " + result.decoderSummary)")
+        // RAW 9 → 8 per file (§2): each one is a `fallback` line in the failure report, with the render's time.
+        let fell = zip(result.decoders, result.renderMs).filter { $0.0.contains("failed") }
+        for (name, (label, ms)) in zip(result.fallbacks, fell) {
+            report.fallback(what: "export · \(name)", from: label.contains("raw 9") ? "raw 9" : "raw", to: label.split(separator: " ").prefix(2).joined(separator: " "), reason: label, duration: ms / 1000)
+        }
         if let first = result.failed.first {
             return ["aborted": true, "say": result.n > 0 ? "export stopped after \(result.n) · \(first)" : first]
         }

@@ -450,6 +450,7 @@ nonisolated enum SetsPage: String, Sendable {
         exportReveal: (path) => post('skimExportReveal', { path: String(path) }),
         exportCheck: (text) => post('skimExportCheck', { text: String(text) }),
         openInFinalCut: (path) => post('skimOpenInFinalCut', { path: String(path) }),
+        shake: (path) => post('skimShake', { path: String(path) }),
         masks: (frame) => post('skimMasks', { frame: typeof frame === 'string' ? frame : '' }),
         promptReady: () => post('skimPromptReady'),
         prompt: (key, frame, points, stroke) => post('skimPrompt', { key: String(key), frame: typeof frame === 'string' ? frame : '', points: (points || []).map(p => ({ x: Number(p.x), y: Number(p.y), in: !!p.in })), ...(Array.isArray(stroke) ? { stroke: stroke.map(p => ({ x: Number(p.x), y: Number(p.y) })) } : {}) }),

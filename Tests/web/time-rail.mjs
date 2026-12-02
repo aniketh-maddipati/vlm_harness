@@ -47,10 +47,23 @@ const rail = p => p.evaluate(() => [...document.querySelectorAll('[data-lumina="
   ok(after.tray && after.n === '1 / 20', 'the picks tray comes with the first ⏎', after);
   await page.keyboard.press('Meta+z'); await page.waitForTimeout(300);
   ok(!(await page.evaluate(() => !!document.querySelector('[data-lumina="keepers-tray"]'))), '…and goes with ⌘Z', null);
+  // the row's bar: its proposed pick's score, coloured by what is wrong with it; a row whose pick can't be told sinks
+  { const q = await page.evaluate(() => { const l = __l(), S = l.cvCache().S, R = l.data.R, pk = r => l.cvProp(r); l._dead = true; /* stops askSig's refill for the moment */ const all = (r, j) => r.ids.forEach(id => j ? S.set(id, { ...j }) : S.delete(id)); /* the pick is the row's best, so every photo of the row is set */ all(R[0], null); all(R[1], { s: 0.8, focus: 'on' }); all(R[2], { s: 0.3, focus: 'behind' }); all(R[3], { s: 0.6, focus: 'on', hi: 'there' }); l.forceUpdate();
+      return new Promise(res => setTimeout(() => res([...document.querySelectorAll('[data-lumina="rail-tick"]')].map(n => { const st = n.querySelector('[data-lumina="rail-status"]'); return { sink: st.dataset.sink, tip: st.title, fg: getComputedStyle(n.querySelector('[data-lumina="rail-time"]')).color, q: [...st.querySelectorAll('[data-q]')].map(x => +parseFloat(getComputedStyle(x).flexGrow).toFixed(2)) }; })), 150)); });
+    await shot('rail-4-pick-bar');
+    ok(q[0].sink === '1' && q[0].q.join() === '0,0,0,1' && q[0].fg === 'rgb(239, 236, 230)' && /can't be told/.test(q[0].tip), 'a row whose pick is not measured sinks: no fill, the tooltip says (the cursor sits on it, so its time stays bright)', q[0]);
+    ok(q[1].sink === '0' && q[1].q.join() === '0.8,0,0,0.2' && /focus 80/.test(q[1].tip), 'the pick in focus: green, filled to its score', q[1]);
+    ok(q[2].q.join() === '0,0,0.08,0.92' && /focus missed/.test(q[2].tip), 'the pick a dud: a short red stub', q[2]);
+    ok(q[3].q.join() === '0,0.6,0,0.4' && /white the RAW still holds/.test(q[3].tip), 'the pick blown but fixable: amber to its score', q[3]);
+    await page.evaluate(() => { const l = __l(); l._dead = false; l.cvCache().S.clear(); l.forceUpdate(); }); await page.waitForTimeout(150); }
   // J / L: the previous / next gap on the rail; ⇧J ⇧L the previous / next lens change; the rail follows the cursor
   const at = () => page.evaluate(() => { const l = __l(), c = l.curCell(); return { ri: c.ri, say: l.state.toast || '', lit: [...document.querySelectorAll('[data-lumina="rail-tick"]')].findIndex(n => n.dataset.on === '1') }; });
   await page.keyboard.press('l'); await page.waitForTimeout(400); let j = await at(); await shot('rail-3-L');
   ok(j.ri === 1 && j.lit === 1 && /^10:37 · 32 min gap/.test(j.say), 'L: the next row that starts on a gap, the rail lit there, the footer says where', j);
+  // a burst is the rail's own tick: with the cursor away from it, the 10:00 row's mark is a comb (three 1 px lines, 7 px tall), its tooltip says the burst's size; a row of singles keeps the 1 px mark
+  { const mk = await page.evaluate(() => [...document.querySelectorAll('[data-lumina="rail-tick"]')].map(n => { const m = n.firstElementChild.firstElementChild, cs = getComputedStyle(m); return { h: m.getBoundingClientRect().height, comb: /repeating-linear-gradient/.test(cs.backgroundImage), tip: n.title }; }));
+    ok(mk[0].comb && Math.round(mk[0].h) === 7 && /a burst of 5/.test(mk[0].tip), 'the burst row: a comb mark, 7 px, "a burst of 5" in the tooltip', mk[0]);
+    ok(!mk[2].comb && Math.round(mk[2].h) === 6 && !/burst/.test(mk[2].tip) && !mk[3].comb && Math.round(mk[3].h) === 1, 'the other rows keep their marks: the lens square, the 1 px line', [mk[2], mk[3]]); }
   await page.keyboard.press('l'); await page.waitForTimeout(400); j = await at();
   ok(j.ri === 3 && j.lit === 3 && /^11:25 · 34 min gap/.test(j.say), 'L again: the lens-change row is skipped, the next gap', j);
   await page.keyboard.press('l'); await page.waitForTimeout(300); j = await at();
@@ -61,6 +74,27 @@ const rail = p => p.evaluate(() => [...document.querySelectorAll('[data-lumina="
   ok(j.ri === 2 && j.lit === 2 && /^10:50 · 50 → 24 mm/.test(j.say), '⇧L: the next lens change', j);
   await page.keyboard.press('Shift+J'); await page.waitForTimeout(300); j = await at();
   ok(j.ri === 2 && /no lens change before/i.test(j.say), '⇧J with none before: stays, says so', j);
+  // the ask line's time words light the rail while they are typed: "after 10:30" lights 10:37, 10:50 and 11:25 in amber and dims 10:00; esc puts it back
+  { const lit = () => page.evaluate(() => [...document.querySelectorAll('[data-lumina="rail-tick"]')].map(n => n.dataset.span + ':' + getComputedStyle(n.querySelector('[data-lumina="rail-time"]')).color));
+    await page.keyboard.press('/'); await page.waitForTimeout(300); await page.keyboard.type('after 10:30'); await page.waitForTimeout(500); const on = await lit(); await shot('rail-6-ask-span');
+    ok(on.join('|') === '0:rgb(110, 106, 100)|1:rgb(255, 210, 122)|1:rgb(255, 210, 122)|1:rgb(255, 210, 122)', '"after 10:30" typed: the three rows after it lit amber on the rail, the one before dimmed', on);
+    await page.keyboard.press('Escape'); await page.waitForTimeout(300); const off = await lit();
+    ok(off.every(x => x.startsWith('0:')) && !off.some(x => /255, 210, 122/.test(x)), 'esc: the rail as it was', off); }
+  // the zoom keys go on into the axis: − past the smallest tiles merges rows toward the whole day (20 min, then 1 h gaps); = brings them back by scene, then grows the tiles; 0 resets both
+  { const z = () => page.evaluate(() => ({ tsz: __l().state.tsz, td: __l().td(), rows: __l().data.R.length, ticks: document.querySelectorAll('[data-lumina="rail-tick"]').length, say: __l().state.toast || '' }));
+    await page.keyboard.press('Escape'); await page.waitForTimeout(300);   /* the first esc cleared the words; this one puts the line away */
+    let s = await z(); const home = s.tsz; for (let i = 0; i < home; i++) { await page.keyboard.press('Minus'); await page.waitForTimeout(120); } s = await z();
+    ok(s.tsz === 0 && s.td === 0 && s.rows === 4, '− down to the smallest tiles: the rows as they were', s);
+    await page.keyboard.press('Minus'); await page.waitForTimeout(400); s = await z(); await shot('rail-7-axis-zoom');
+    ok(s.tsz === 0 && s.td === -1 && s.rows === 3 && s.ticks === 3 && /rows at 20 min gaps · 3 rows/i.test(s.say), '− again: rows at 20 min gaps, the 13 min lens-change row folds into 10:37', s);
+    await page.keyboard.press('Minus'); await page.waitForTimeout(400); s = await z();
+    ok(s.td === -2 && s.rows === 1 && s.ticks === 1, '− again: 1 h gaps, the whole morning is one row', s);
+    await page.keyboard.press('Equal'); await page.waitForTimeout(400); await page.keyboard.press('Equal'); await page.waitForTimeout(400); s = await z();
+    ok(s.tsz === 0 && s.td === 0 && s.rows === 4, '= twice: back by scene, the tiles still smallest', s);
+    await page.keyboard.press('Equal'); await page.waitForTimeout(300); s = await z();
+    ok(s.tsz === 1 && s.td === 0, '= again: the tiles grow', s);
+    await page.keyboard.press('Minus'); await page.waitForTimeout(300); await page.keyboard.press('Minus'); await page.waitForTimeout(400); await page.keyboard.press('Digit0'); await page.waitForTimeout(400); s = await z();
+    ok(s.tsz === home && s.td === 0 && s.rows === 4, '0: the tiles home and the rows by scene', s); }
   ok(errors.length === 0, 'no page errors', errors.slice(0, 3));
   await page.context().close(); }
 

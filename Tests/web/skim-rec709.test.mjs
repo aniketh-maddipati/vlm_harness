@@ -221,8 +221,8 @@ test('colour check: reached from the developer panel and from luminaSkimDebug(\'
 });
 
 test('exposure is noted from a full stop either way, not from 0.7', () => {
-  const C = new Function('return class {\n' + extractMethod(src, 'chips', 'chips(c) {') + '\n' + extractMethod(src, 'prof', 'prof(c) {') + '\n}')();
-  const p = Object.assign(new C(), { d:{shoot:{rate:24}}, state:{dis:{}}, pct:v => v + '%' });
+  const C = new Function('Component', 'return class {\n' + extractMethod(src, 'chips', 'chips(c) {') + '\n' + extractMethod(src, 'prof', 'prof(c) {') + '\n}')({accidental:() => null, usableCut:() => null});
+  const p = Object.assign(new C(), { d:{shoot:{rate:24}}, state:{dis:{}}, pct:v => v + '%', takesNow:() => ({groups:[], by:{}}) });
   const keys = ev => p.chips({ id:'a', fps:24, profile:{gamma:'S-Log3', primaries:'S-Gamut3.Cine', source:'sidecar'}, facts:{state:'ready', ev, clip:0, crush:0, sharp:1, motion:null, bump:null} }).list.map(k => k.key);
   for (const ev of [0, 0.5, 0.7, 0.8, 0.9, -0.7, -0.9]) assert.ok(!keys(ev).includes('ev'), ev + ' stops is not noted');
   for (const ev of [1, 1.4, 2.3, -1, -2.3, -3.7]) assert.ok(keys(ev).includes('ev'), ev + ' stops is noted');
@@ -353,7 +353,10 @@ test('a profile from metadata, or one set by hand, is never changed by a picture
   assert.equal(m.profile.gamma, 'none'); assert.equal(y.profile.gamma, 'HLG');
 });
 
-test('the Viewer does not call a clip steady: shake is not measured, so the motion row says — until it is', () => {
-  assert.doesNotMatch(src, /'steady'/);
-  assert.match(src, /facts\.push\(\{k:'motion', v:\(f\.motion \|\| '—'\)/);
+test('the Viewer does not call a clip steady before the Mac has measured it: the motion row says — (a browser) or being measured (the app)', () => {
+  assert.match(src, /facts\.push\(\{k:'motion', v:Component\.shakeSay\(f, !!this\.shakeApi\(\)\)/);
+  const shakeSay = new Function('return ' + extractMethod(src, 'shakeSay', 'static shakeSay(f, measuring) {').replace(/^static /, 'function '))();
+  assert.equal(shakeSay({state:'ready', sharp:0.5}, false), '—');
+  assert.equal(shakeSay({state:'ready', sharp:0.5}, true), 'being measured');
+  assert.match(shakeSay({state:'ready', motion:null, shake:{clip:0.1, worst:0.1, pan:3}}, true), /^steady · 0\.10 %/);
 });

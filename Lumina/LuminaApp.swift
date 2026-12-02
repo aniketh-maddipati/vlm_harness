@@ -204,4 +204,9 @@ final class LuminaAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+
+    /// A quit on purpose: the failure report's launch marker goes, so the next launch writes no crash line.
+    func applicationWillTerminate(_ notification: Notification) {
+        SetsMenuModel.shared.controller?.bridge?.report.cleanExit()
+    }
 }
