@@ -168,6 +168,30 @@ ok((await L(() => window.__sig.n)) === sgs.n, 'coming back to the mark measures 
   await L(() => __l().orderStep(-1)); await wait(400); const s2 = await sT();
   ok(s0.length > 0 && s0.every(t => /^\d\d:\d\d$/.test(t)) && s1.length > 0 && s1.every(t => t === '') && JSON.stringify(s2) === JSON.stringify(s0), 'S on a row: its further lines keep the mark and drop the time; back in time order they return', [s0, s1, s2]); }
 await L(() => { delete window.lumina.signals; });
+// first pass: newest first, rows by a verdict, and a status + quality bar per row on the rail
+{ await L(() => window.luminaCanvas.reset()); await wait(400); const h0 = await snap();
+  ok(await L(() => window.luminaCanvas.arrange({ newest: true })), 'arrange({newest}) is taken'); await wait(500); const nw = await snap();
+  const ids = t => t.tiles.split(' ').map(x => x.split('@')[0]);
+  ok(nw.nrows === h0.nrows && nw.order.split(',').sort().join() === h0.order.split(',').sort().join() && nw.order.split(',')[0] === h0.order.split(',').slice(-1)[0] && nw.heads.length === h0.heads.length, 'newest first: the same rows and photos, last row first, its last photo leading', [nw.order.split(',').slice(0, 3), h0.order.split(',').slice(-3)]);
+  ok((await L(() => window.luminaCanvas.current())).newest === true, 'current() says newest');
+  await L(() => window.luminaCanvas.reset()); await wait(400); const h1 = await snap(); ok(h1.rows === h0.rows && h1.tiles === h0.tiles, 'reset from newest first: home as it was');
+  // rows by focus: stacks and photos wait in "not measured yet", then move to in focus / focus missed / can't tell as verdicts land
+  const order = h0.order.split(',');
+  await page.addScriptTag({ path: path.resolve('design/handoff/lumina-cull/lumina-ask.js') });   // the verdicts are LuminaAsk.judge's (the host loads it in Debug builds)
+  await L(order => { __l()._cvC = null; const l = __l(), by = {}; l.data.order.forEach(id => { const f = l.data.byId[id]; by[(f.fileObj && f.fileObj.webkitRelativePath) || f.path || f.file || f.id] = id; });
+    window.__sig0 = window.lumina.signals; window.lumina.signals = p => new Promise(res => setTimeout(() => { const k = order.indexOf(by[p]) % 3; res({ v: 1, frame: { sharp: 0.6, high: k === 1 ? 0.2 : 0, blown: { gone: 0, there: 0.2 } }, things: k === 2 ? [] : [{ id: 'subject', kind: 'subject', area: 0.2, sharp: 0.7, peak: k === 0 ? 0.5 : 0.001 }] }); }, 4)); }, order);
+  ok(await L(() => window.luminaCanvas.arrange({ groupBy: 'focus' })), 'arrange({groupBy: focus}) is taken'); await wait(60);
+  const q0 = await L(() => __l().data.R.map(r => r.m.time)); await wait(2500);
+  const q1 = await L(() => ({ rows: __l().data.R.map(r => [r.m.time, r.ids.length]), n: __l().data.order.length, rail: [...document.querySelectorAll('[data-lumina="rail-status"]')].map(n => [n.dataset.status, [...n.querySelectorAll('[data-q]')].map(x => parseFloat(getComputedStyle(x).flexGrow))]) })); await shot('real-16-rows-by-focus');
+  ok(q0.includes('not measured yet') && q1.rows.map(r => r[0]).join('|') === "in focus|focus missed|can't tell" && q1.rows.reduce((a, r) => a + r[1], 0) === order.length, 'rows by focus: every photo lands in in focus / focus missed / can\'t tell once measured', [q0, q1.rows]);
+  ok(q1.rail.length === 3 && q1.rail[0][1][0] > q1.rail[0][1][2] && q1.rail[1][1][2] > q1.rail[1][1][0] && q1.rail.every(r => ['done', 'to do', 'all duds'].includes(r[0])), 'rail: a status and a quality bar per row (mostly green beside in focus, mostly red beside focus missed)', q1.rail);
+  await L(() => window.luminaCanvas.arrange({ groupBy: 'hi' })); await wait(700);
+  const q2 = await L(() => __l().data.R.map(r => r.m.time)); ok(q2.slice(0, 2).join('|') === 'not blown|blown, fixable' && !q2.includes('not measured yet'), 'rows by highlights: not blown / blown, fixable from the same verdicts (an unreadable photo can\'t tell)', q2);
+  await L(() => window.luminaCanvas.reset()); await wait(400); const dy = t => { const y = t.rows.split(' ').map(x => +x.split('@')[1]); return y.map(v => v - y[0]).join(); }, h2 = await snap(); ok((dy(h2).startsWith(dy(h0)) || dy(h0).startsWith(dy(h2))) && h2.nrows === h0.nrows && h2.order === h0.order && h2.state === h0.state, 'reset from rows by quality: the same rows, photos and state as home (the scroll stays with the cursor)', [dy(h2).slice(0, 80), dy(h0).slice(0, 80)]);
+  const st = await L(() => [...document.querySelectorAll('[data-lumina="rail-status"]')].map(n => n.dataset.status)); ok(st.length > 0 && st.every(x => ['done', 'to do', 'all duds'].includes(x)), 'rail at home (Debug): each row says done / to do / all duds', st.slice(0, 5)); await shot('real-17-rail-status');
+  await L(() => { __l()._cvC = null; delete window.lumina.signals; delete window.LuminaAsk; __l().forceUpdate(); }); await wait(200);
+  const { ctx: c1, page: p1 } = await open(browser, null, { app: false, size: [1440, 900] }); await p1.evaluate(`window.__l = ${LOGIC}`); await p1.evaluate(() => { __l().setView('cull'); __l().setState({ tour: null, glance: false, faq: false, prefsOn: false }); }); await p1.waitForTimeout(500);
+  ok(await p1.evaluate(() => document.querySelectorAll('[data-lumina="rail-tick"]').length > 0 && document.querySelectorAll('[data-lumina="rail-status"]').length === 0), 'without debug the rail has no status line'); await c1.close(); }
 // pick one
 await L(() => window.luminaCanvas.reset()); await wait(300);
 ok((await L(() => window.luminaCanvas.mode('pickOne'))) === false, 'mode(pickOne) is refused outside rows of alike photos');
