@@ -1455,7 +1455,7 @@ class Component extends DCLogic {
     window.luminaSkimAirdrop = {arrived:n => this.adArrived(n), changed:r => { this.ad = {...(this.ad || {}), on:!!(r && r.on), folder:(r && r.folder) || null, busy:false}; this.setState(s => ({tick:(s.tick || 0) + 1})); }, state:() => ({...(this.ad || {})})}; this.adRead();
     window.luminaSkimKeep = {take:() => this.keepTake(), reopen:kept => this.keepReopen(kept), offer:kept => this.keepOffer(kept), state:() => this.keepAt || 'idle'};
     // luminaSkimDebug() reports; luminaSkimDebug('panel') also opens the Working memory panel, luminaSkimDebug('off') hides it again, luminaSkimDebug('colour') saves the colour check frames, luminaSkimDebug('heat', 0…3) and luminaSkimDebug('memory', 0…2) pretend the Mac is warm or short of memory.
-    window.luminaSkimDebug = (what, n) => { if (what === 'ranges') return this.ranges(); if (what === 'marks') return {...this.state.marks}; if (what === 'takes') return {...this.takesNow(), accidental:this.accidentalIds().map(id => ({id, name:(this.byId[id] || {}).name, why:Component.accidental(this.byId[id])}))}; if (what === 'facts') return this.d && this.d.clips ? this.d.clips.map(c => ({id:c.id, name:c.name, t:c.t, dur:c.dur, fps:c.fps, w:c.w, h:c.h, bytes:c.bytes, col:c.col || null, facts:c.facts || null, px:c._px || null, gap:this.gapBy ? this.gapBy[c.id] : null})) : null; if (what === 'shake') return this.d && this.d.clips ? this.d.clips.map(c => ({name:c.name, motion:(c.facts || {}).motion || null, shake:(c.facts || {}).shake || null})) : null; if (what === 'series') return this.readSeries(this.d && this.d.clips ? this.d.clips[n | 0] : null).then(S => S && S.state === 'ready' ? {...S, samples:Component.serSamples(S)} : S); if (what === 'panel') this.setState({dbg:true, memOn:true}); else if (what === 'off') this.setState({dbg:false, memOn:false}); else if (what === 'colour') this.colourCheck(); else if (what === 'heat') { this.simHeat = Math.max(0, Math.min(3, n | 0)); this.setState(s => ({tick:(s.tick || 0) + 1})); } else if (what === 'memory') { this.simMem = Math.max(0, Math.min(2, n | 0)); this.shed(this.simMem); this.setState(s => ({tick:(s.tick || 0) + 1})); } return {thumbs:this.thumbs.stats(), clips:this.d ? this.d.clips.length : 0, withCover:this.d ? this.d.clips.filter(c => c.frames && c.frames[this.firstIdx()]).length : 0}; };
+    window.luminaSkimDebug = (what, n) => { if (what === 'ranges') return this.ranges(); if (what === 'usable') return this.d && this.d.clips ? this.d.clips.map(c => ({id:c.id, name:c.name, dur:c.dur, ...(Component.usable(c) || {in:null, out:null, why:'not measured', kind:null})})) : null; if (what === 'marks') return {...this.state.marks}; if (what === 'takes') return {...this.takesNow(), accidental:this.accidentalIds().map(id => ({id, name:(this.byId[id] || {}).name, why:Component.accidental(this.byId[id])}))}; if (what === 'facts') return this.d && this.d.clips ? this.d.clips.map(c => ({id:c.id, name:c.name, t:c.t, dur:c.dur, fps:c.fps, w:c.w, h:c.h, bytes:c.bytes, col:c.col || null, facts:c.facts || null, px:c._px || null, gap:this.gapBy ? this.gapBy[c.id] : null})) : null; if (what === 'shake') return this.d && this.d.clips ? this.d.clips.map(c => ({name:c.name, motion:(c.facts || {}).motion || null, shake:(c.facts || {}).shake || null})) : null; if (what === 'series') return this.readSeries(this.d && this.d.clips ? this.d.clips[n | 0] : null).then(S => S && S.state === 'ready' ? {...S, samples:Component.serSamples(S)} : S); if (what === 'panel') this.setState({dbg:true, memOn:true}); else if (what === 'off') this.setState({dbg:false, memOn:false}); else if (what === 'colour') this.colourCheck(); else if (what === 'heat') { this.simHeat = Math.max(0, Math.min(3, n | 0)); this.setState(s => ({tick:(s.tick || 0) + 1})); } else if (what === 'memory') { this.simMem = Math.max(0, Math.min(2, n | 0)); this.shed(this.simMem); this.setState(s => ({tick:(s.tick || 0) + 1})); } return {thumbs:this.thumbs.stats(), clips:this.d ? this.d.clips.length : 0, withCover:this.d ? this.d.clips.filter(c => c.frames && c.frames[this.firstIdx()]).length : 0}; };
     this._rs = () => { clearTimeout(this.rsT); this.rsT = setTimeout(() => this.setState({vw:this.vwNow(this.state.phone), vh:window.innerHeight}), 80); }; window.addEventListener('resize', this._rs);
     if (this.phoneSaved()) this.setPhone(true, false);
     // S-Log3 / S-Gamut3.Cine → Rec.709: the curve per channel, then the gamut, fitted to the full transform in display space.
@@ -2380,6 +2380,7 @@ class Component extends DCLogic {
     pv = 0;
     const acc = Component.accidental(c); add('accidental', acc ? acc + ' · probably accidental' : '', 95, !!acc);
     const T = this.takesNow().by[c.id]; add('take', T ? 'take ' + T.k + ' of ' + T.n + (T.best ? ' · best' : '') : '', 45, !!T);
+    const UC = Component.usableCut(c); add('usable', UC ? 'use ' + (Math.round(UC.in * 10) / 10).toFixed(1) + '–' + (Math.round(UC.out * 10) / 10).toFixed(1) + ' s' : '', 42, !!UC);
     add('rate', c.fps + 'p', 40, !!c.fps && c.fps !== sh.rate);
     add('sidecar', 'no .XML file', 35, !c.profile || c.profile.source !== 'sidecar');
     add('profile', 'profile unknown', 30, !this.prof(c));
@@ -2906,10 +2907,11 @@ class Component extends DCLogic {
   askLoad() { try { if (!window.luminaAsk || window.LuminaAsk || this._askL) return; this._askL = true; const sc = document.createElement('script'); sc.src = './lumina-ask.js'; sc.onload = () => this.setState(x => ({tick:(x.tick || 0) + 1})); document.body.appendChild(sc); } catch (e) {} }
   askApi() { const L = typeof window !== 'undefined' && window.LuminaAsk; return L && L.surface ? L.surface('skim') : null; }
   // askItems: the page's clips as the records the line reads (Tests/web/skim-ask.test.mjs reads this and marksStep out of the page).
-  // A measure is null until the clip's facts are ready, so a word about one never matches a clip not measured yet.
-  static askItems(clips, marks, gOf) {
-    return clips.map(c => { const f = c.facts || {}, ok = f.state === 'ready', p = c.profile || {}, t = Date.parse(c.t);
-      return {id:c.id, date:isFinite(t) ? t : null, mark:(marks && marks[c.id]) || null, dur:c.dur == null ? null : c.dur, fps:c.fps || null, w:c.w || null, h:c.h || null, tall:c.w && c.h ? c.h > c.w : null,
+  // A measure is null until the clip's facts are ready, so a word about one never matches a clip not measured yet. by: takeBy's
+  // map (the clip's place in its take group, GROUPING.md 4; false on its own); accidental: the bin's word, false once measured and not.
+  static askItems(clips, marks, gOf, by) {
+    return clips.map(c => { const f = c.facts || {}, ok = f.state === 'ready', p = c.profile || {}, t = Date.parse(c.t), acc = Component.accidental(c), T = by && by[c.id];
+      return {id:c.id, accidental:acc != null ? acc : ok ? false : null, take:T ? {k:T.k, n:T.n, best:!!T.best} : false, date:isFinite(t) ? t : null, mark:(marks && marks[c.id]) || null, dur:c.dur == null ? null : c.dur, fps:c.fps || null, w:c.w || null, h:c.h || null, tall:c.w && c.h ? c.h > c.w : null,
         gamma:p.gamma == null ? null : p.gamma, measured:ok ? true : null, sharp:ok && f.sharp != null ? f.sharp : null, ev:ok && f.ev != null ? f.ev : null, crush:ok && f.crush != null ? f.crush : null,
         motion:ok && f.shake ? (f.motion ? 'shake' : null) : null, shake:ok && f.shake ? f.shake.clip : null, pan:ok && f.shake ? f.shake.pan : null, bump:ok && f.bump != null, bumpAt:ok && f.bump != null && f.idx && f.idx[f.bump] != null && c.fps ? Math.round(f.idx[f.bump] / c.fps * 100) / 100 : null, series:c.series && c.series.state === 'ready' ? Component.serSamples(c.series) : null, chapter:gOf && gOf[c.id] != null ? gOf[c.id] : null}; });
   }
@@ -2934,15 +2936,15 @@ class Component extends DCLogic {
   askHist() { const L = this.askHAll()[this.askHKey()]; return Array.isArray(L) ? L.filter(x => typeof x === 'string') : []; }
   askHAdd(q) { if (!q) return; const A = this.askHAll(), k = this.askHKey(), L = this.askHist().filter(x => x !== q); L.push(q); delete A[k]; A[k] = L.slice(-30); const ks = Object.keys(A); if (ks.length > 40) delete A[ks[0]]; this._askHV = (this._askHV || 0) + 1; try { localStorage.setItem('lumina-ask-history:skim', JSON.stringify(A)); } catch (e) {} }
   // askStarts: where an empty line may start, from what a shoot holds (the page offers those that name some clips, not all).
-  static askStarts(ctx, items) { const out = []; if (ctx.days > 1) (ctx.dayHas || []).slice(0, 3).forEach(d => out.push('day ' + d)); if (items.some(it => it.mark)) out.push('undecided', 'kept'); return out.concat(['soft', 'dark', 'crushed', 'slow motion', 'vertical', 'long takes', 'short']); }
+  static askStarts(ctx, items) { const out = []; if (ctx.days > 1) (ctx.dayHas || []).slice(0, 3).forEach(d => out.push('day ' + d)); if (items.some(it => it.mark)) out.push('undecided', 'kept'); return out.concat(['accidental', 'best take', 'soft', 'dark', 'crushed', 'slow motion', 'vertical', 'long takes', 'short']); }
   // What the line reads over: the clips as plain records, what the shoot offers, and run(phrase), the reading.
   // A narrowed grid is where a phrase looks ("everything" is the whole shoot again); a mark or a look with no one named is for
   // the clips selected, else for the clips the grid shows. Motion is not measured on this page, so the line says so (noMotion).
   askEnv() {
     const A = this.askApi(), st = this.state, d = this.d; if (!A || !d || !d.clips) return null;
-    const key = [st.cur, st.sel.join(','), d.clips.length, d.clips.reduce((n, c) => n + (c.facts && c.facts.state === 'ready' ? 1 : 0), 0), this._serTick || 0].join('\n'), E0 = this._askE;
+    const TK = this.takesNow(), key = [st.cur, st.sel.join(','), d.clips.length, d.clips.reduce((n, c) => n + (c.facts && c.facts.state === 'ready' ? 1 : 0), 0), this._serTick || 0, TK.key || ''].join('\n'), E0 = this._askE;
     if (E0 && E0.key === key && E0.marks === st.marks && E0.view === st.askView && E0.d === d) return E0;
-    const gOf = this.gOfAll || {}, items = Component.askItems(d.clips, st.marks, gOf), V = st.askView && st.askView.length ? new Set(st.askView) : null, pool = V ? items.filter(it => V.has(it.id)) : items;
+    const gOf = this.gOfAll || {}, items = Component.askItems(d.clips, st.marks, gOf, TK.by), V = st.askView && st.askView.length ? new Set(st.askView) : null, pool = V ? items.filter(it => V.has(it.id)) : items;
     const ctx = A.context(items, {rate:(d.shoot && d.shoot.rate) || null, cursor:{chapter:st.cur != null && gOf[st.cur] != null ? gOf[st.cur] : null}, selection:new Set(st.sel), noMotion:!items.some(it => it.pan != null)});
     const ctxSel = st.sel.length ? {...ctx, view:new Set(st.sel)} : null, ctxView = V ? {...ctx, view:V} : null;
     const all = c => c.Ps.some(P => P.st.scope.some(x => x.k === 'where' && x.v === 'all' && !x.not));
@@ -3997,7 +3999,8 @@ class Component extends DCLogic {
       }
       { const acc = Component.accidental(c), T = this.takesNow().by[c.id];   // GROUPING.md 2 and 4: a line each, nothing marked
         if (acc) facts.push({k:'shot', v:'probably accidental · ' + acc + ' · ⌥C cuts every clip like it', c:'#FFB0A0'});
-        if (T) facts.push({k:'take', v:T.k + ' of ' + T.n + (T.best ? ' · the best of them (' + T.why + ')' : T.bestId ? ' · the best is ' + ((this.byId[T.bestId] || {}).name || T.bestId) + ' (' + T.why + ') · ⌥K keeps it' : '')}); }
+        if (T) facts.push({k:'take', v:T.k + ' of ' + T.n + (T.best ? ' · the best of them (' + T.why + ')' : T.bestId ? ' · the best is ' + ((this.byId[T.bestId] || {}).name || T.bestId) + ' (' + T.why + ') · ⌥K keeps it' : '')});
+        const US = Component.usableSay(c); if (US) facts.push({k:'usable', v:US.v, c:US.c || null, tip:Component.USE_TIP}); }
       // inside the followed shape (Follow): the same measures on its pixels only, across the clip
       { const fr = this.folOf(c), I = fr && fr.state === 'done' ? fr.inside : null; if (fr && fr.state === 'done') facts.push({k:'shape', v:I && I.ev == null ? fr.shape.name + ' · in ' + I.seen + '% of the clip' + (I.shaky ? ' · ' + I.shaky + '% worth a look' : ' · every frame sure') : I ? fr.shape.name + ' · ' + (I.ev > 0 ? '+' : I.ev < 0 ? '−' : '') + Math.abs(I.ev).toFixed(1) + ' stops · ' + (I.sharp < 0.35 ? 'soft' : 'sharp') + ' ' + I.sharp.toFixed(2) + ' lowest · clipped ' + this.pct(I.clip) + ' · crushed ' + this.pct(I.crush) + ' · in ' + I.seen + '% of the clip' : fr.shape.name + ' · not in the clip'}); }
       facts.push({k:'rate', v:(c.fps ? c.fps + 'p' : 'unknown') + dsx('rate')});
@@ -4010,7 +4013,7 @@ class Component extends DCLogic {
       facts.push({k:'mark', v:m ? this.W(m) : 'undecided', c:m ? MK[m] : '#9A958D'});
       facts.forEach(x => { if (!x.c) x.c = '#EFECE6'; if (!x.tip) x.tip = ''; x.ff = x.k === 'path' ? 'ui-monospace,Menlo,monospace' : 'inherit'; x.fs = x.k === 'path' ? '12px' : '14px'; });
       // the info in cards, one per kind of fact, each its own colour and texture so the eye finds it: what the clip looks like, the file, where it is
-      const GK = {look:['exposure', 'crushed', 'sharpness', 'motion', 'bump', 'shot', 'take', 'shape', 'measured', 'measuring', 'measures'], file:['rate', 'duration', 'size', 'format', 'profile'], where:['recorded', 'path']};
+      const GK = {look:['exposure', 'crushed', 'sharpness', 'motion', 'bump', 'shot', 'take', 'usable', 'shape', 'measured', 'measuring', 'measures'], file:['rate', 'duration', 'size', 'format', 'profile'], where:['recorded', 'path']};
       const groups = [['look', 'Picture', '#9DB8FF', 'repeating-linear-gradient(135deg,rgba(157,184,255,0.07) 0 2px,transparent 2px 8px),rgba(157,184,255,0.08)', 1, 'auto'],
         ['file', 'File', '#E0C49A', 'radial-gradient(rgba(224,196,154,0.18) 1px,transparent 1.4px) 0 0/9px 9px,rgba(224,196,154,0.08)', 2, 'auto'],
         ['where', 'Where', '#8FD3C7', 'repeating-linear-gradient(0deg,rgba(143,211,199,0.07) 0 1px,transparent 1px 7px),rgba(143,211,199,0.07)', 4, 'auto']]
@@ -5981,6 +5984,7 @@ class Component extends DCLogic {
   // the answer goes into the clip's facts (shake: the numbers; motion: 'shaky' only when the Mac calls the clip shaky) and is
   // saved with its cover. A tile's chip and the ask line's "shaky" rest on the flag; the facts line always says the number.
   // In a browser nothing measures it, and the facts line says so. Tests/web/skim-shake.test.mjs reads the plain functions.
+  static USE_TIP = 'Usable: the longest stretch of the clip that is not shaky, not a whip, not soft and not dark, from what the Mac measured per second (or the 8 frames in a browser); the first 7 s of it when it is longer. The Final Cut file cuts the clip on the sorted timeline to it; the event keeps the whole clip. A part you mark wins over it.';
   static SHAKE_TIP = 'Shake: how far the picture jitters from one frame to the next once the camera’s own movement (its half-second average) is taken out, as a share of the frame width, RMS per second; the clip’s number is its median second among the calm ones (a pan under 150 % of the frame a second), the worst beside it. Shaky from ' + '1.00' + ' %.';
   static SHAKE_SEC = 300;
   shakeApi() { const v = typeof window !== 'undefined' && window.lumina && window.lumina.video; return v && v.shake ? v : null; }
@@ -6087,6 +6091,60 @@ class Component extends DCLogic {
     const G = this.takesNow().groups, ids = G.map(g => g.best).filter(id => id && this.state.marks[id] !== 'keep');
     if (!ids.length) return this.flash(G.length ? 'the best take of each group is kept already' : 'no takes: no two clips in a row show the same view');
     this.doMark(ids, 'keep'); this.flash('kept the best take of ' + this.plural(ids.length, 'group') + ' · the other takes are as they were · ⌘Z puts it back');
+  }
+  // ——— The usable range (GROUPING.md 5, roadmap P7.3): the part of a clip worth cutting in, [in, out] in seconds, from what
+  // the Mac measured per second (shake, pan, sharpness, brightness: SkimShake) when the clip has it, else from the 8 frames
+  // (sharpness per frame, the bump). A second is usable when it is not shaky (1.5 % of the frame a frame: above the clip
+  // line of 1.0, which is a median; one second is skipped only when it is clearly worse), not panning fast (60 % of the
+  // frame a second, the ask line's "pans": a second that moves that fast is blurred on a 4K frame, well short of a whip), not
+  // soft (under half the clip's own sharpest second: the absolute soft line reads a wide view at the proxy size as soft
+  // all through, SKIM-USABLE.md) and not dark. The range is the longest usable run, and the first USE.target seconds of
+  // it when the run is longer, so a clip that holds still for 20 s gives its first 7. Written into the Final Cut file as
+  // the clip's in and out on the sorted timeline (the event keeps the whole clip, so the rest stays reachable); a part the
+  // user marked wins over it.
+  static USE = {target:7, min:1, pad:0.5, shake:1.5, pan:60, soft:0.5, dark:0.08};
+  // runs of samples that pass ok (null: not measured, never passes); each sample speaks for [from, to); runs closer than `gap` are one
+  static useRuns(samples, ok, dur, gap) {
+    const out = []; let cur = null;
+    samples.forEach(s => { if (ok(s) === true) { if (cur && s.from - cur[1] <= gap + 1e-9) cur[1] = s.to; else { cur = [s.from, s.to]; out.push(cur); } } else cur = null; });
+    return out.map(([a, b]) => [Math.max(0, a), Math.min(dur, b)]).filter(([a, b]) => b > a);
+  }
+  // the samples a clip has: per second from the Mac (t, shake, pan, sharp, luma) or per frame slot from the 8 frames (t, sharp, bump)
+  static useSamples(c) {
+    const f = c && c.facts, d = c && c.dur; if (!f || f.state !== 'ready' || !(d > 0)) return null;
+    const S = f.shake && f.shake.sec; if (S && Array.isArray(S.shake) && S.shake.length) {
+      const n = S.shake.length, out = []; for (let i = 0; i < n; i++) out.push({from:i, to:Math.min(d, i + 1), shake:S.shake[i], pan:S.pan ? S.pan[i] : null, sharp:S.sharp ? S.sharp[i] : null, luma:S.luma ? S.luma[i] : null});
+      if (f.shake.more && d > n) out.push({from:n, to:d, shake:null});   // the seconds the cover did not keep: not measured
+      return {kind:'seconds', list:out};
+    }
+    if (!Array.isArray(f.sharpF) || !f.sharpF.length) return null;
+    const idx = Array.isArray(f.idx) && f.idx.length === f.sharpF.length ? f.idx : f.sharpF.map((_, i) => i), of = f.of || 8;
+    // a frame speaks for its slot up to the next frame measured (the first pass has 3 of the 8), so the clip is covered
+    return {kind:'frames', list:f.sharpF.map((sh, j) => ({from:idx[j] / of * d, to:(j + 1 < idx.length ? idx[j + 1] : of) / of * d, sharp:sh, bump:f.bump === j}))};
+  }
+  // the range as the Final Cut file will carry it: null when the whole clip (nothing to trim) or no range
+  static usableCut(c) { const U = Component.usable(c); return U && U.in != null && (U.in > 0.01 || U.out < (c.dur || 0) - 0.05) ? U : null; }
+  static usableSay(c) {
+    const U = Component.usable(c); if (!U) return null; const r1 = v => (Math.round(v * 10) / 10).toFixed(1);
+    if (U.in == null) return {v:U.why + ' · the whole clip goes to Final Cut', c:'#9A958D'};
+    const cut = Component.usableCut(c);
+    return {v:(cut ? r1(U.in) + ' to ' + r1(U.out) + ' s · ' + U.why + ' · Final Cut\u2019s timeline clip is cut to it, the whole clip stays in the event' : 'the whole clip' + (U.why === 'the whole clip' ? '' : ' · ' + U.why)) + (U.kind === 'frames' ? ' · from 8 frames' : '')};
+  }
+  static usable(c) {
+    const S = Component.useSamples(c); if (!S) return null;
+    const U = Component.USE, d = c.dur;
+    const ref = Math.max(0, ...S.list.map(s => s.sharp == null ? 0 : s.sharp)), softAt = U.soft * ref;   // soft is relative to the clip's sharpest moment
+    const ok = S.kind === 'seconds'
+      ? s => s.shake == null ? null : !(s.shake >= U.shake) && !(s.pan != null && s.pan >= U.pan) && !(s.sharp != null && s.sharp < softAt) && !(s.luma != null && s.luma < U.dark)
+      : s => s.sharp == null ? null : s.sharp >= softAt && !s.bump;
+    const R = Component.useRuns(S.list, ok, d, 0.001), edge = 0.05;
+    if (!R.length) return {in:null, out:null, why:'no usable stretch: ' + (S.kind === 'seconds' ? 'every second shakes, whips, is soft or dark' : 'every frame is soft'), kind:S.kind};
+    const L = R.reduce((m, r) => !m || r[1] - r[0] > m[1] - m[0] ? r : m, null), atStart = L[0] <= edge, atEnd = L[1] >= d - edge, whole = R.length === 1 && atStart && atEnd;
+    let a = atStart ? 0 : L[0] + U.pad, b = atEnd ? d : L[1] - U.pad;   // the edge of a run is where it was measured to fail, so the true edge is inside; half a second, because a whip that starts mid-second leaves that second's mean under the line (C0027, C0029)
+    if (b - a < U.min) return {in:null, out:null, why:'the usable stretch is under ' + U.min + ' s', kind:S.kind};
+    const cut = b - a > U.target; if (cut) b = a + U.target;
+    const r2 = v => Math.round(v * 100) / 100, r1 = v => Math.round(v * 10) / 10, why = whole && !cut ? 'the whole clip' : [atStart ? '' : 'the first ' + r1(a) + ' s skipped', R.length > 1 ? 'the longest of ' + R.length + ' stretches' : '', cut ? 'the first ' + U.target + ' s of a ' + r1(L[1] - L[0]) + ' s stretch' : atEnd ? '' : 'the last ' + r1(d - b) + ' s skipped'].filter(Boolean).join(' · ') || 'the whole clip';
+    return {in:r2(a), out:r2(b), why, kind:S.kind};
   }
   // ——— Measures along a clip (the series). The 8 filmstrip frames say what a clip is like; a part of a clip ("the sharp
   // part", "where the camera holds still") needs measures along it. A series is numbers only, no pictures: every half
@@ -6633,7 +6691,8 @@ void main() {
   rgVals(c) { const pin = this.state.pin && this.state.pin.id === c.id && c.dur ? this.state.pin : null;
     if (pin) { const L = this.ranges()[c.id] || [], pct = n => (Math.max(0, Math.min(c.dur, n)) / c.dur * 100).toFixed(2) + '%';
       return {rgOn:true, rgB:'3px', rg:Component.rngStrip(L, c.dur).concat([pin.b == null ? {l:pct(pin.a), w:'2px', bg:'#EFECE6', v:'from'} : {l:pct(pin.a), w:pct(pin.b - pin.a), bg:'rgba(239,236,230,0.78)', v:'pending'}]), rgTip:pin.b == null ? 'part from ' + this.tc(pin.a) : 'part ' + this.tc(pin.a) + ' to ' + this.tc(pin.b) + ' · K keeps it, C cuts it'}; }
-    const L = this.ranges()[c.id]; if (!L || !L.length || !c.dur) return {rgOn:false}; const n = k => L.filter(r => r[2] === k).length, len = k => this.fmtDur(L.filter(r => r[2] === k).reduce((a, r) => a + r[1] - r[0], 0));
+    const L = this.ranges()[c.id]; if ((!L || !L.length) && c.dur) { const UC = Component.usableCut(c); if (UC) return {rgOn:true, rgB:'3px', rg:[{l:(UC.in / c.dur * 100).toFixed(2) + '%', w:((UC.out - UC.in) / c.dur * 100).toFixed(2) + '%', bg:'rgba(239,236,230,0.3)', v:'usable'}], rgTip:'usable ' + this.tc(UC.in) + ' to ' + this.tc(UC.out) + ' of ' + this.fmtDur(c.dur) + ' · what Final Cut\u2019s timeline gets'}; }
+    if (!L || !L.length || !c.dur) return {rgOn:false}; const n = k => L.filter(r => r[2] === k).length, len = k => this.fmtDur(L.filter(r => r[2] === k).reduce((a, r) => a + r[1] - r[0], 0));
     return {rgOn:true, rgB:'3px', rg:Component.rngStrip(L, c.dur), rgTip:[n('keep') ? this.W('keep') + ' ' + len('keep') : '', n('cut') ? this.W('cut') + ' ' + len('cut') : ''].filter(Boolean).join(' · ') + ' of ' + this.fmtDur(c.dur)}; }
   // Looks are kept per shoot, like the mattes, in this browser (and on the Mac in the app).
   lookKey(d) { return 'lumina-skim:looks:' + this.storeKey(d || this.d).replace(/^lumina-skim:/, ''); }
@@ -7251,11 +7310,16 @@ void main() {
       order.forEach(x => { n[x.p] = (n[x.p] || 0) + 1; });
       let at = 0, last = -1;
       order.forEach(x => {
-        const k = Math.max(1, Math.floor(x.nf * x.f.n * S.dd / (x.f.dd * S.n))), du = k * S.n + '/' + S.dd + 's';
+        // the usable range (P7.3): a clip the user cut no part of, not a cut one, is cut on the timeline to its usable stretch in
+        // whole frames of its own rate (start = the stretch's first frame, duration its frames); the event's clip stays whole
+        const UC = ex.usable !== false && x.m !== 'cut' && x.c.facts && x.c.facts.state === 'ready' && !(RG[x.c.id] || []).length ? Component.usableCut(x.c) : null;
+        const k0 = UC ? Math.min(x.nf - 1, Math.floor(UC.in * x.f.dd / x.f.n + 1e-6)) : 0, kc = UC ? Math.max(1, Math.min(x.nf - k0, Math.round((UC.out - UC.in) * x.f.dd / x.f.n))) : x.nf;
+        const st = k0 ? (k0 * x.f.n + (x.s0 === '0s' ? 0 : +x.s0.split('/')[0])) + '/' + x.f.dd + 's' : x.s0;
+        const k = Math.max(1, Math.floor(kc * x.f.n * S.dd / (x.f.dd * S.n))), du = k * S.n + '/' + S.dd + 's';
         const open = x.p !== last || !!x.pt || !!LT[x.c.id] || !!EVF(x.c);
-        pj.push('            <asset-clip ref="a' + (x.i + 1) + '" offset="' + (at ? at * S.n + '/' + S.dd + 's' : '0s') + '" name="' + x.nm + '"' + (x.s0 !== '0s' ? ' start="' + x.s0 + '"' : '') + ' duration="' + du + '" format="' + x.f.id + '" tcFormat="NDF"' + (open ? '>' : '/>'));
-        if (x.pt) pj.push('              <asset-clip ref="' + x.pt + '" lane="1" offset="' + x.s0 + '" name="' + x.nm + ' patch" duration="' + du + '" format="' + x.f.id + '" tcFormat="NDF"/>');
-        if (x.p !== last) { const mk = x.m || 'und'; pj.push('              <marker start="' + x.s0 + '" duration="' + x.f.n + '/' + x.f.dd + 's" value="' + xe(NM[mk] + ' · ' + n[x.p] + (n[x.p] === 1 ? ' clip' : ' clips')) + '"/>'); last = x.p; }
+        pj.push('            <asset-clip ref="a' + (x.i + 1) + '" offset="' + (at ? at * S.n + '/' + S.dd + 's' : '0s') + '" name="' + x.nm + '"' + (st !== '0s' ? ' start="' + st + '"' : '') + ' duration="' + du + '" format="' + x.f.id + '" tcFormat="NDF"' + (open ? '>' : '/>'));
+        if (x.pt) pj.push('              <asset-clip ref="' + x.pt + '" lane="1" offset="' + st + '" name="' + x.nm + ' patch" duration="' + du + '" format="' + x.f.id + '" tcFormat="NDF"/>');
+        if (x.p !== last) { const mk = x.m || 'und'; pj.push('              <marker start="' + st + '" duration="' + x.f.n + '/' + x.f.dd + 's" value="' + xe(NM[mk] + ' · ' + n[x.p] + (n[x.p] === 1 ? ' clip' : ' clips')) + '"/>'); last = x.p; }
         pj.push(...lkF(x.c, '              '), ...caF(x.c, '              '));
         if (open) pj.push('            </asset-clip>');
         at += k;
@@ -7724,7 +7788,8 @@ void main() {
         sw('ex-maybes', 'Include maybes', kwM ? 'Tagged \u201c' + kwM + '\u201d in Final Cut.' : 'With no keyword.', ex.all || ex.maybes, 'maybes', ex.all)];
       v.exOpts2 = [sw('ex-rate', 'Ratings', ex.rate !== false ? 'Selected clips are Favorites' + (ex.all ? ', cut clips marked as not wanted.' : '.') : 'Every clip arrives unrated.', ex.rate !== false, 'rate'),
         sw('ex-scenes', 'Scenes as keywords', 'Each clip carries its scene, so the browser has a keyword collection per scene.', !!ex.scenes, 'scenes'),
-        sw('ex-sorted', 'Sorted timeline', ex.sorted !== false ? 'A project with ' + Component.wsCap(this.W('keep')).toLowerCase() + ' clips first, then maybes, then unmarked, cut last, a marker at the start of each part.' : 'Only the event; no project.', ex.sorted !== false, 'sorted')]
+        sw('ex-sorted', 'Sorted timeline', ex.sorted !== false ? 'A project with ' + Component.wsCap(this.W('keep')).toLowerCase() + ' clips first, then maybes, then unmarked, cut last, a marker at the start of each part.' : 'Only the event; no project.', ex.sorted !== false, 'sorted'),
+        sw('ex-usable', 'Usable ranges', ex.usable !== false ? 'On the sorted timeline each clip is cut to its usable stretch (not shaky, not a whip, not soft or dark; 7 s at most); the event keeps every whole clip. A part you marked wins.' : 'Timeline clips run their whole length.', ex.usable !== false, 'usable', ex.sorted === false)]
         .concat(slogN ? [sw('ex-lut', 'Camera LUT', this.plural(slogN, 'S-Log3 clip') + (ex.lut !== false ? ' arrive with Sony S-Log3/S-Gamut3.Cine applied, as here.' : ' arrive as log; set the Camera LUT in Final Cut.') + (lookN && ex.looks !== false ? ' A clip with a look beyond Exposure has its own LUT instead.' : ''), ex.lut !== false, 'lut')] : [])
         .concat(lookN ? [sw('ex-looks', 'Looks', ex.looks !== false ? this.plural(lookN, 'clip') + ' with a look \u00b7 the colour as a .cube beside the .fcpxml (Final Cut\u2019s Custom LUT effect), the Exposure on Final Cut\u2019s own Exposure slider, \u00b12 stops at most.' : this.plural(lookN, 'clip') + ' with a look arrive without it; the looks stay in Skim.', ex.looks !== false, 'looks')] : [])
         .concat(host ? [sw('ex-openfc', 'Open in Final Cut', fcOk ? 'After saving, Final Cut Pro opens the file and asks which library.' : 'Final Cut Pro is not on this Mac.', !!ex.openFc && fcOk, 'openFc', !fcOk)] : []);

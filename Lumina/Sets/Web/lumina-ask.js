@@ -169,7 +169,7 @@ const partTok=v=>({t:'scope',k:'span',v,say:partSay(v)});
 const mmss=s=>{ s=Math.round(s); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); };
 const SKIM={
   words:{
-    stop:PICK.stop.concat(['clips','clip','videos','video','footage','shots','shot','mark','as','than','long']),
+    stop:PICK.stop.filter(w=>w!=='takes').concat(['clips','clip','videos','video','footage','shots','shot','mark','as','than','long']),
     not:['not','no','without','except','minus','isn\'t','isnt','aren\'t','arent','never'],
     scope:[
       {k:'mark',v:'keep',w:['kept','keeps','keepers','keeper','marked keep']},
@@ -193,6 +193,12 @@ const SKIM={
       {k:'motion',v:'none',w:['steady','still','stable','locked off']},
       {k:'crush',v:true,w:['crushed','crushed blacks','blocked up']},
       {k:'bump',v:true,w:['bump','bumps','bumped','knocked']},
+      // the page's own bins (GROUPING.md 2 and 4, SKIM-TAKES.md): what looks accidental (under 2 s, dark or blurred throughout), and takes, clips
+      // in a row that show the same view: the best of each group (the sharpest, then the steadiest), the others, or every clip in a group
+      {k:'acc',v:true,w:['accidental','probably accidental','accidents','accident','pocket shots','pocket shot','junk','mistakes']},
+      {k:'take',v:'best',w:['best take','best takes','the best take','best take of each','best of each take','best take of each group']},
+      {k:'take',v:'other',w:['other takes','the other takes','retakes','duplicates','duplicate','dupes','repeats','worse takes']},
+      {k:'take',v:'any',w:['takes','take groups','repeated shots','same view','same shot']},
       {k:'dur',v:[-1,SKIM_AT.short],w:['short']},
       {k:'dur',v:[SKIM_AT.long,1e9],w:['long takes','long ones','long clips']},
       {k:'rate',v:'high',w:['slow motion','slowmo','slow-mo','slo-mo','slomo','high frame rate']},
@@ -229,7 +235,7 @@ const SKIM={
     noop:PICK.noop.filter(w=>w!=='stuff')
   },
   restWhy:'the rest of what? say it after a step: soft, then cut the rest',
-  starts:['keep','maybe','cut','reject','toss','ditch','unmark','un-mark','undecide','clear','show','select','only','brighter','lighter','darker','warmer','cooler','colder','punchier','flatter','muted'],
+  starts:['keep','maybe','cut','reject','toss','ditch','unmark','un-mark','undecide','clear','show','select','only','accidental','best take','brighter','lighter','darker','warmer','cooler','colder','punchier','flatter','muted'],
   qk:[],
   test:{
     mark:(it,v)=>(it.mark||null)===v,
@@ -241,6 +247,10 @@ const SKIM={
     motion:(it,v)=>it.pan==null?false:v==='pan'?it.pan>=SKIM_AT.pan:v==='none'?it.shake!=null&&!it.motion&&it.pan<SKIM_AT.pan:it.motion===v,
     crush:it=>it.crush!=null&&it.crush>=SKIM_AT.crush,
     bump:it=>it.bump===true,
+    // accidental: the page's word for the clip ('under 2 s', 'dark', 'blurred', 'dark and blurred'), false once measured and not, null before
+    acc:it=>typeof it.accidental==='string',
+    // take: the clip's place in its group {k, n, best}, false for a clip on its own
+    take:(it,v)=>!!it.take&&(v==='any'||(v==='best'?it.take.best===true:it.take.best===false)),
     dur:(it,v)=>it.dur!=null&&it.dur>v[0]&&it.dur<v[1],
     fps:(it,v)=>it.fps!=null&&Math.abs(it.fps-v)<0.6, // 24 finds 23.976, 60 finds 59.94
     rate:(it,v,ctx)=>it.fps==null||!ctx.rate?false:v==='high'?it.fps>=ctx.rate*SKIM_AT.slow:Math.abs(it.fps-ctx.rate)>0.6,
@@ -249,11 +259,11 @@ const SKIM={
     span:(it,v)=>SKIM.parts(v,it).length>0 // a clip that has such a part
   },
   say:{mark:{keep:'kept',maybe:'maybes',cut:'cuts'},decided:{true:'decided',false:'undecided'},where:{all:'everything',selection:'selected',chapter:'this chapter'},rest:{true:'the rest'},
-    is:{sharp:'sharp',soft:'soft',dark:'dark',bright:'bright',tall:'vertical',wide:'horizontal'},motion:{shake:'shaky',pan:'pans',none:'steady'},crush:{true:'crushed'},bump:{true:'bump'},
+    is:{sharp:'sharp',soft:'soft',dark:'dark',bright:'bright',tall:'vertical',wide:'horizontal'},motion:{shake:'shaky',pan:'pans',none:'steady'},crush:{true:'crushed'},bump:{true:'bump'},acc:{true:'accidental'},take:{best:'best take',other:'other takes',any:'takes'},
     rate:{high:'slow motion',other:'other rate'},res:{2160:'4K',1080:'HD',720:'under HD'},gamma:{'S-Log3':'S-Log3','S-Log2':'S-Log2',HLG:'HLG',log:'log',none:'Rec.709',unknown:'no profile'}},
   chip:c=>c.k==='dur'?durSay(c.v):c.k==='fps'?c.v+' fps':c.k==='span'?partSay(c.v):null,
   word:c=>c.k==='dur'?(c.v[0]<0?'under '+c.v[1]+'s':c.v[1]>=1e9?'over '+c.v[0]+'s':null):c.k==='fps'?c.v+'fps':c.k==='span'?(c.v.how==='bump'?(c.v.n!=null?c.v.n+'s ':'')+c.v.side+' the '+(c.v.which?c.v.which+' ':'')+(c.v.what||'bump'):c.v.how==='where'?(c.v.one?'longest ':'')+c.v.m+' part':({head:'first ',tail:'last ',mid:'middle '})[c.v.how]+c.v.n+'s'):null,
-  field:c=>c.k==='span'?(c.v.how==='where'?'series':null):c.k==='is'?(c.v==='sharp'||c.v==='soft'?'sharp':c.v==='dark'||c.v==='bright'?'ev':null):c.k==='motion'?'shake':c.k==='crush'||c.k==='bump'?'measured':c.k==='time'||c.k==='part'?'date':null,
+  field:c=>c.k==='span'?(c.v.how==='where'?'series':null):c.k==='is'?(c.v==='sharp'||c.v==='soft'?'sharp':c.v==='dark'||c.v==='bright'?'ev':null):c.k==='motion'?'shake':c.k==='crush'||c.k==='bump'?'measured':c.k==='acc'?'accidental':c.k==='time'||c.k==='part'?'date':null,
   // a length (over 10s, under 2 min, longer than 1:30) or a frame rate (120fps, 60p, 24 fps)
   read(words,i){ const w=words[i];
     const dur=k=>{ const a=words[k]||'', b=words[k+1]||''; let m=/^(\d+(?:\.\d+)?)(s|sec|secs|seconds?|m|min|mins|minutes?)$/.exec(a); if(m) return {n:+m[1]*(/^m/.test(m[2])?60:1),len:1};
@@ -296,10 +306,12 @@ const SKIM={
     if(!v) return no('');
     if('orderBy' in A||(v.k==='best'&&!v.n)) return no('best how many? clips stay in the order they were shot');
     if(ch&&v.k!=='best'&&!st.scope.length&&!ctx.view&&!A.edge) return no('which clips? say who first: soft, shaky, day 2, selected');
-    const r=H.resolve(st,items,ctx); if(r.missing.length) return no(({sharp:'sharpness',ev:'exposure',shake:'camera shake',measured:'crushed blacks and bumps',date:'the time',series:'the picture along the clip'}[r.missing[0]]||r.missing[0])+' has not been measured for these clips yet');
+    const r=H.resolve(st,items,ctx); if(r.missing.length) return no(({sharp:'sharpness',ev:'exposure',shake:'camera shake',measured:'crushed blacks and bumps',accidental:'brightness and sharpness',date:'the time',series:'the picture along the clip'}[r.missing[0]]||r.missing[0])+' has not been measured for these clips yet');
     const who=st.scope.length?st.scope.map(H.chipText).join(', '):ctx.view?'these':'everything', n=r.ids.length, clips=k=>k+' clip'+(k===1?'':'s'), len=L=>{ const s=Math.round(L.reduce((a,it)=>a+(it.dur||0),0)); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); };
     { const b=st.scope.find(c=>c.k==='span'&&c.v.how==='bump'&&!c.not); if(!n&&b) return no(b.v.what!=='jump'?'no bump on the frames read in these clips':items.some(it=>it.series&&it.series.length)?'no jump in these clips':'the picture along the clip has not been measured for these clips yet'); }
     if(!n){ const d=st.scope.find(c=>c.k==='day'&&!c.not&&!items.some(it=>H.dayOf(it,ctx)===c.v));
+      if(st.scope.some(c=>c.k==='take'&&!c.not)&&!items.some(it=>it.take)) return no('no takes: no two clips in a row show the same view');
+      if(st.scope.some(c=>c.k==='acc'&&!c.not)&&!items.some(it=>typeof it.accidental==='string')) return no('no clip looks accidental: none under 2 s, dark or blurred throughout');
       return no(d?(ctx.day0==null?'no clip has a date':d.v<1||d.v>ctx.days?'the shoot has '+ctx.days+' day'+(ctx.days===1?'':'s'):'day '+d.v+' is '+H.dateOf(ctx,d.v)+': no clips that day'):'no clips match'); }
     const sop=v.v==='select'?'select':'narrow';
     if(sp){ const parts=r.set.map(it=>({id:it.id,spans:SKIM.partsOf(st,it)})).filter(p=>p.spans.length), k=parts.reduce((s,p)=>s+p.spans.length,0), ids=parts.map(p=>p.id);
@@ -321,6 +333,8 @@ const SKIM={
     if(is('dark')||is('bright')) out.push('dark, bright = a stop or more from the middle');
     K('motion').forEach(c=>out.push(c.v==='none'?'steady = shake under '+SKIM_AT.shake+' % and no pan over '+SKIM_AT.pan+' % a second':c.v==='shake'?'shaky = the picture jitters '+SKIM_AT.shake+' % of the frame or more a frame once the pan is taken out, in the clip’s median second':'pans = the camera moves '+SKIM_AT.pan+' % of the frame a second or more in some second'));
     if(K('crush').length) out.push('crushed = '+SKIM_AT.crush+' % of the frame or more at black');
+    if(K('acc').length) out.push('accidental = under 2 s, dark (3 stops under or half the frame at black) or blurred on every frame read: ⌥C cuts them too');
+    K('take').forEach(c=>out.push(c.v==='best'?'best take = the sharpest of clips in a row that show the same view, then the steadiest: ⌥K keeps them too':c.v==='other'?'other takes = the clips in a group that are not its best':'takes = clips in a row that show the same view'));
     K('rate').forEach(c=>out.push(!ctx.rate?'the shoot has no common rate yet':c.v==='high'?'slow motion = '+SKIM_AT.slow+' × the shoot’s '+ctx.rate+' fps or more':'other rate = not the shoot’s '+ctx.rate+' fps'));
     K('gamma').forEach(c=>{ if(c.v==='unknown') out.push('no profile = neither the file nor a sidecar names one'); });
     if(K('span').some(c=>c.v.how==='bump'&&c.v.what!=='jump')) out.push('bump = the brightness jumps on one of the frames read');

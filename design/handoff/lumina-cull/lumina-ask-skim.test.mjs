@@ -9,7 +9,9 @@ const HOURS=[7,9,12,16,19,22];
 const mk=()=>{ const L=[]; for(let d=0;d<2;d++) for(let i=0;i<6;i++){ const id=d*6+i;
   L.push({id,date:new Date(2026,2,14+d,HOURS[i],5).getTime(),mark:id===0?'keep':id===7?'cut':id===8?'maybe':null,dur:[3,8,20,45,90,200][i],fps:id===4?119.88:id===10?59.94:23.976,
     w:id===5?2160:id===3?1920:3840,h:id===5?3840:id===3?1080:2160,tall:id===5,gamma:d===0?'S-Log3':id===11?null:'none',measured:id===11?null:true,
-    sharp:id===11?null:[0.2,0.5,0.8,0.3,0.6,0.9][i],ev:id===11?null:[-1.5,0,0.4,1.2,0,-0.2][i],crush:id===11?null:i===0?12:1,shake:id===11?null:i===1?0.6:0.1,pan:id===11?null:i===2?150:10,motion:i===1?'shake':null,bump:id===9,chapter:Math.floor(id/3)}); }
+    sharp:id===11?null:[0.2,0.5,0.8,0.3,0.6,0.9][i],ev:id===11?null:[-1.5,0,0.4,1.2,0,-0.2][i],crush:id===11?null:i===0?12:1,shake:id===11?null:i===1?0.6:0.1,pan:id===11?null:i===2?150:10,motion:i===1?'shake':null,bump:id===9,chapter:Math.floor(id/3),
+    // the page's bins (GROUPING.md 2 and 4): clip 0 is dark and crushed, clip 6 dark; clips 1+2 and 7+8 are takes of one view, 2 and 7 the best
+    accidental:id===11?null:id===0?'dark':id===6?'dark':false,take:id===1||id===2?{k:id,n:2,best:id===2}:id===7||id===8?{k:id-6,n:2,best:id===7}:false}); }
   return L; };
 const C0=mk(), X=A.context(C0,{rate:23.976,sharpAt:0.35});
 const st=t=>A.parse(t,X).st, ids=t=>A.resolve(st(t),C0,X).ids, pl=(t,x)=>A.plan(st(t),C0,x?Object.assign({},X,x):X), ch=(t,x)=>A.chain(t,C0,x?Object.assign({},X,x):X).plan;
@@ -114,4 +116,28 @@ eq('phrase: a look',A.phrase(st('make the soft ones brighter')),'soft brighter')
   eq('next: after a look, nothing',nx('soft day 2 brighter'),[]);
   for(const w of ['keep','maybe','cut','keep selected','cut selected','undecided','keep undecided','cut undecided','kept','cuts','maybes']) eq('next: "'+w+'" is read',A.parse(w+' ',X).st.unknown,[]); }
 eq('suggest: a near word in a phrase',A.suggest('cut the sofy ones',X),{q:'cut the soft ones',word:'sofy',to:'soft'});
+// the video words (P7.4): the page's bins as scopes, each a step or a one-line decline
+eq('accidental',ids('accidental'),[0,6]);
+eq('junk, pocket shots are the same word',[ids('junk'),ids('pocket shots')],[[0,6],[0,6]]);
+eq('takes, best take, other takes',[ids('takes'),ids('best take'),ids('other takes')],[[1,2,7,8],[2,7],[1,8]]);
+eq('cut the accidental ones: one step, the kept one goes back to keep',pl('cut the accidental ones'),{ok:true,why:'',ops:[{op:'markAs',ids:[0,6],v:'cut'}],undo:[{op:'markAs',ids:[0],v:'keep'},{op:'markAs',ids:[6],v:null}],n:2,report:'accidental · cut · 2 clips · 0:06'});
+eq('keep the best take of each: 7 is cut, so it is the one kept',pl('keep the best take of each'),{ok:true,why:'',ops:[{op:'markAs',ids:[2,7],v:'keep'}],undo:[{op:'markAs',ids:[2],v:null},{op:'markAs',ids:[7],v:'cut'}],n:2,report:'best take · keep · 2 clips · 0:28'});
+eq('cut the other takes',pl('cut the other takes').ops,[{op:'markAs',ids:[1,8],v:'cut'}]);
+eq('best takes of day 2',ids('best takes day 2'),[7]);
+eq('cut everything under 2 seconds: nothing that short',pl('cut everything under 2 seconds').why,'no clips match');
+eq('slow-mo only',pl('slow-mo only').ops,[{op:'narrow',ids:[4,10]}]);
+eq('dark clips from the afternoon: the 16:05 clips are bright, so none',[st('dark clips from the afternoon').scope,pl('dark clips from the afternoon').why],[[{k:'is',v:'dark',not:false},{k:'part',v:'afternoon',not:false}],'no clips match']);
+eq('dark clips from the morning',ids('dark clips from the morning'),[0,6]);
+eq('shaky ones',pl('shaky ones').ops,[{op:'narrow',ids:[1,7]}]);
+eq('shaky ones with motion not measured declines in one line',pl('shaky ones',{noMotion:true}).why,'motion is not measured yet: shaky, pans and steady name no clips');
+{ const L=C0.map(it=>Object.assign({},it,{take:false})), XL=A.context(L,{rate:23.976});
+  eq('no takes: the page’s own words',A.plan(A.parse('keep the best take of each',XL).st,L,XL).why,'no takes: no two clips in a row show the same view'); }
+{ const L=C0.map(it=>Object.assign({},it,{accidental:it.measured?false:null})), XL=A.context(L,{rate:23.976});
+  eq('nothing accidental says so',A.plan(A.parse('cut the accidental ones',XL).st,L,XL).why,'no clip looks accidental: none under 2 s, dark or blurred throughout'); }
+{ const L=C0.map(it=>Object.assign({},it,{accidental:null})), XL=A.context(L,{rate:23.976});
+  eq('accidental before any clip is measured',A.plan(A.parse('cut the accidental ones',XL).st,L,XL).why,'brightness and sharpness has not been measured for these clips yet'); }
+eq('glimpse: accidental and best take name their rules',[/^accidental = under 2 s/.test(A.glimpse(st('accidental'),C0,X)),/^best take = the sharpest of clips in a row/.test(A.glimpse(st('keep the best take of each'),C0,X))],[true,true]);
+eq('long takes is still a length',st('long takes').scope,[{k:'dur',v:[60,1e9],not:false}]);
+eq('paint: the bins are scope words',A.paint('cut the accidental ones',X).filter(p=>p.k!=='space').map(p=>p.k),['verb','fill','scope','fill']);
+eq('next after keeping the best takes',(()=>{ const c=A.chain('keep the best take of each',C0,X); return A.next(c.st,C0,X,{},c.plan); })(),['undecided','cut undecided','kept']);
 console.log(bad?'\n'+bad+' failed':'\nall ok'); process.exit(bad?1:0);
