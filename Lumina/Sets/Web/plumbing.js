@@ -529,10 +529,139 @@ Write each as "PLACE: thing, thing" in steps, PLACE as written. A place you don'
           return note.length ? { q: out, cant, note: 'read as ' + note.join('; '), ms: +(r && r.ms) || 0, model: String((r && r.model) || '') } : null;
         }, () => null);
       };
-      return places(q).then(p => {
+      // The plan reading (wide search, Debug; Tools/loose-phrasing/plan.mjs, REPORT.md "the plan reader"): beside the
+      // rewrite, the model fills a plan: what kind of request it is, chips for what Lumina measures, and a free-text
+      // CONTENT phrase, what the photos show, as written, for the image match (lumina.match, SigLIP 2). Only asked when
+      // the host has the matcher. The rewrite referees: a request it read in full that names nothing seen stays its own.
+      const today = () => places(q).then(p => {
         if (!p) return general(q);
         if (ok(p.q)) return { q: p.q, cant: p.cant.slice(0, 3), note: p.note, ms: p.ms, model: p.model };
         return general(p.q).then(r => r && { ...r, note: p.note, cant: [...new Set([...p.cant, ...(r.cant || [])])].slice(0, 3), ms: (+r.ms || 0) + p.ms });
+      });
+      if (typeof window.lumina.match !== 'function') return today();
+      const reads = w => { try { return A.parse(w + ' ', ctx).st.unknown.length === 0; } catch (_) { return false; } };
+      const SEEN = new Set(['tag', 'scene']);
+      const dayW = (ctx.dayHas && ctx.dayHas.length ? ctx.dayHas : Array.from({ length: ctx.days || 0 }, (_, i) => i + 1)).map(d => ({ w: 'day ' + d, label: 'day ' + d + dated(d) }));
+      const V = { days: dayW, parts: ['morning', 'midday', 'afternoon', 'evening', 'night'], bodies: ctx.bodies || [], lenses: ctx.lenses || [], cards: ctx.sources || [], read: (ctx.read || []).slice(0, 60),
+        quality: ['sharp', 'soft', 'in focus', 'focus missed', 'blown', 'fixable', 'gone', 'blue sky', 'grey sky', 'white sky', 'warm sky', 'eyes shut', 'eyes open', 'retakes', 'dark', 'bright', 'vertical', 'horizontal', 'legible', 'people', 'sky', 'read'].filter(reads),
+        orders: ['sharpest first', 'rank by focus', 'in time order', 'newest first', 'best match first'], groups: ['by day', 'by camera', 'by lens', 'by source', 'by similar'],
+        actions: ['show', 'keep', 'drop', 'best', 'best of each burst', 'pick one', 'brighter', 'darker', 'warmer', 'cooler', 'punchier', 'flatter', 'in or out', 'lock rows'] };
+      const S = (content, chips = [], without = '') => ({ content, without, chips: chips.map(([slot, value]) => ({ slot, value })) });
+      const PEX = [
+        ['hide the clips', { request: 'do', steps: [S('', [['kind', 'clips']])], cant: [] }],
+        ['cars, sharpest first', { request: 'do', steps: [S('cars', [['order', 'sharpest first']])], cant: [] }],
+        ['buildings lit up at night', { request: 'do', steps: [S('buildings lit up', [['part', 'night']])], cant: [] }],
+        ['the 2 best evening shots of people', { request: 'do', steps: [S('', [['part', 'evening'], ['quality', 'people'], ['action', 'best'], ['count', '2']])], cant: [] }],
+        ['harbour views but no boats, between noon and 1', { request: 'do', steps: [S('harbour views', [['after', '12:00'], ['before', '13:00']], 'boats')], cant: [] }],
+        ['group the near-identical shots and let me take one from each', { request: 'do', steps: [S('', [['group', 'by similar']]), S('', [['action', 'pick one']])], cant: [] }],
+        ['give the evening ones a bit more light', { request: 'do', steps: [S('', [['part', 'evening'], ['action', 'brighter']])], cant: [] }],
+        ['the misty mountain ones that came out soft', { request: 'do', steps: [S('misty mountains', [['quality', 'soft']])], cant: [] }],
+        ['frames shot by my friend Tom', { request: 'do', steps: [], cant: ['shot by Tom'] }],
+        ['Tom laughing', { request: 'do', steps: [S('Tom laughing')], cant: [] }],
+        ['what shutter speed should I use', { request: 'question', steps: [], cant: ['a question'] }],
+        ['print the good ones', { request: 'do', steps: [], cant: ['print'] }],
+        ['tell me a story about this trip', { request: 'chat', steps: [], cant: ['not about photos'] }],
+        ['which shots came out too dark?', { request: 'do', steps: [S('', [['quality', 'dark']])], cant: [] }],
+        ['anything before 8 on the first day', { request: 'do', steps: [S('', [['day', 'day 1'], ['before', '08:00']])], cant: [] }],
+        ['the last 5 frames, newest first', { request: 'do', steps: [S('', [['last', '5'], ['order', 'newest first']])], cant: [] }],
+        ['keep the sharp ones of the red car', { request: 'do', steps: [S('the red car', [['quality', 'sharp'], ['action', 'keep']])], cant: [] }],
+        ['who is that in the red coat', { request: 'question', steps: [], cant: ['a question'] }]];
+      const GLOSS = system.slice(system.indexOf('Everyday words'), system.indexOf('\nExamples:')).replace(/the words above/g, 'the chips\' words');
+      const psys = `You read a photographer's request in Lumina, a photo culling app, and fill a plan. You never answer in words.
+request: "do" when it asks to find, sort, group, mark or adjust photos — including asking WHICH photos ("which ones are…?", "any … ?",
+"the ones where…"): that is a find; "question" when it asks for a fact, a name, a count or advice (who is, why, how many, what should I…);
+"chat" for anything not about these photos (a joke, a caption, the weather, posting); "unclear" when you cannot tell. Only "do" has steps.
+steps: one per thing to do in turn ("then"); each acts on what the one before left. A step has:
+- content: what the photos SHOW (things, places, people by name, scenes, moods), copied from the request in its own words, short.
+  Leave out words you put in chips. Empty when the request names nothing seen. Never translate it into other words.
+- without: what the photos must NOT show, in the request's words, or empty.
+- chips: what Lumina measures itself, {slot, value}, the value exactly one of the slot's words:
+  - says (a word read on a sign in the photo): ${V.read.join(', ') || 'none'}
+  - day: ${V.days.map(d => d.label).join(', ') || 'none'} (a weekday or date is the day it fell on; one not here → cant) · part: ${V.parts.join(', ')}
+  - after (later than), before (earlier than), around (near that time): HH:MM 24 h · first: N earliest · last: N latest
+  - camera: ${V.bodies.join(', ') || 'none'} · lens: ${V.lenses.join(', ') || 'none'} · card: ${V.cards.join(', ') || 'none'}
+  - quality / not quality: ${V.quality.join(', ')}
+  - decided: kept, unkept · kind: photos, clips, raw, jpeg, phone · where: this row, this stack, selected
+  - order (sorts, keeps every photo): ${V.orders.join(', ')} · group (rows): ${V.groups.join(', ')}
+  - action: ${V.actions.join(', ')} — keep / drop / best / a look only when the request asks to keep, reject, choose or change the look;
+    count: N for best ("best 5", "top 10", "the single best" = 1)
+cant: each part that is neither something seen nor a chip (an action Lumina can't do, who took a photo), 1-4 words.
+Examples:
+${PEX.map(([s, f]) => s + ' → ' + JSON.stringify(f)).join('\n')}
+
+${GLOSS}`;
+      // everyday word → the line's word (the glossary): content that only says what a chip measures is that chip
+      const EVERYDAY = new Map();
+      for (const seg of GLOSS.split('\n').slice(1).join(' · ').split(/\s+·\s+/)) { const [to, from] = seg.split(/\s*←\s*/); if (!from) continue;
+        for (const f of from.replace(/\([^)]*\)/g, '').split(/\s*,\s*/)) if (f.trim()) EVERYDAY.set(f.trim().toLowerCase(), to.trim()); }
+      const GENERIC = new Set(['shots', 'shot', 'stuff', 'ones', 'one', 'photos', 'photo', 'pics', 'pictures', 'frames', 'images', 'the', 'a', 'an', 'or', 'and', 'with', 'of', 'in', 'from', 'that', 'are', 'were', 'very', 'really', 'all', 'any', 'already', 'i', 'my', 'skies', 'sky', 'highlights']);
+      const lc = xs => new Map(xs.map(x => [String(x).toLowerCase(), x]));
+      const LW = { says: lc(V.read), day: lc(V.days.map(d => d.w)), part: lc(V.parts), camera: lc(V.bodies), lens: lc(V.lenses), card: lc(V.cards), quality: lc(V.quality),
+        decided: lc(['kept', 'unkept']), kind: lc(['photos', 'clips', 'raw', 'jpeg', 'phone']), where: lc(['this row', 'this stack', 'selected']), order: lc(V.orders), group: lc(V.groups), action: lc(V.actions) };
+      LW['not quality'] = LW.quality;
+      const lineWords = phrase => { let rest = ' ' + phrase.toLowerCase().replace(/[^\p{L}\p{N}:' -]+/gu, ' ') + ' '; const got = [];
+        const known = [...EVERYDAY.keys(), ...LW.quality.keys(), 'kept', 'unkept', 'keepers', ...V.parts].sort((a, b) => b.length - a.length);
+        for (const k of known) { const re = new RegExp(' ' + k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ' ', 'g'); if (re.test(rest)) { got.push(EVERYDAY.get(k) || LW.quality.get(k) || k); rest = rest.replace(re, ' '); } }
+        return rest.split(/\s+/).filter(w => w && !GENERIC.has(w)).length ? null : got; };
+      // content as the visible thing alone: generic words, day numbers, counts and what the line measures go
+      const visible = content => { const ws = String(content || '').split(/\s+/).filter(Boolean), out = [];
+        for (let i = 0; i < ws.length; i++) { const w = ws[i], lw = w.toLowerCase().replace(/[^\p{L}\p{N}'-]/gu, '');
+          if (!lw || GENERIC.has(lw) && !['the', 'of', 'in', 'with', 'and', 'or', 'a', 'an'].includes(lw) || /^\d+$/.test(lw)) continue;
+          if (lw === 'day' && /^\d+$/.test(ws[i + 1] || '')) { i++; continue; }
+          let st = null; try { st = A.parse(lw + ' ', ctx).st; } catch (_) {}
+          if (st && !st.unknown.length && st.scope.length && st.scope.every(c => !SEEN.has(c.k) && !['part', 'has'].includes(c.k))) continue;
+          if (st && !st.unknown.length && !st.scope.length && st.verb && st.verb.k !== 'show') continue;
+          out.push(w); }
+        return out.join(' ').replace(/[“”"]/g, '').replace(/\s+(?:for|from|to)\s+(?:a|an|the)?\s*$/i, '').replace(/^(?:(?:the|of|in|with|and|or|a|an)\s+)+|(?:\s+(?:the|of|in|with|and|or|a|an))+$/gi, '').trim(); };
+      const compile = form => {
+        if (!form || form.request !== 'do') return { request: form ? form.request : 'unclear', steps: [], left: (form && form.cant) || [] };
+        const steps = [], left = (form.cant || []).map(String);
+        for (const s of form.plan || []) {
+          const by = {}; let n = null, fl = null;
+          for (const c of s.chips || []) { const v = String(c.value || '').trim(), k = c.slot;
+            if (k === 'after' || k === 'before' || k === 'around') { const m = /^(\d{1,2})(?::(\d{2}))?$/.exec(v); if (m) (by[k] = by[k] || []).push(m[1] + ':' + (m[2] || '00')); else if (v) left.push(v); continue; }
+            if (k === 'count') { if (/^\d+$/.test(v)) n = +v; continue; }
+            if (k === 'first' || k === 'last') { fl = k + ' ' + (/^\d+$/.test(v) ? v : '1'); continue; }
+            const hit = LW[k] && LW[k].get(v.toLowerCase()); if (hit) (by[k] = by[k] || []).push(hit); else if (v) left.push(v); }
+          const w = [], one = k => (by[k] || [])[0], or = k => (by[k] || []).join(' or ');
+          for (const k of ['kind', 'where', 'decided']) if (one(k)) w.push(one(k));
+          for (const k of ['day', 'part', 'camera', 'lens', 'card']) if (or(k)) w.push(or(k));
+          for (const k of ['after', 'before', 'around']) if (one(k)) w.push(k + ' ' + one(k));
+          for (const t of by.says || []) w.push('says ' + t);
+          for (const t of by.quality || []) w.push(t); for (const t of by['not quality'] || []) w.push('not ' + t);
+          let content = String(s.content || '').trim(), without = String(s.without || '').trim();
+          const line0 = w.join(' ').toLowerCase();
+          if (content) { const lw = lineWords(content); if (lw && lw.every(reads)) { for (const x of lw) if (!line0.includes(x.toLowerCase())) w.push(x); content = ''; } }
+          if (without) { const lw = lineWords(without); if (lw && lw.every(x => reads('not ' + x))) { for (const x of lw) w.push(x === 'kept' || x === 'keepers' ? 'unkept' : 'not ' + x); without = ''; } }
+          if (fl) w.push(fl); if (one('group')) w.push(one('group'));
+          const ord = one('order'), a = one('action');
+          if (ord && ord !== 'best match first') w.push(ord);
+          if (a === 'best') w.push('best' + (n ? ' ' + n : '')); else if (a && a !== 'show') w.push(a);
+          content = visible(content); without = visible(without);
+          if (!w.length && !content && !without) continue;
+          // the time of day stays in the content as written ("at night"): it helps the image match; the filter ran first
+          if (content && by.part) { const m = q.match(new RegExp('\\b(?:at|in the|by|during the)\\s+(?:' + by.part.join('|') + ')\\b', 'i')); if (m && !content.toLowerCase().includes(m[0].toLowerCase())) content += ' ' + m[0]; }
+          steps.push({ line: w.join(' '), content: content || null, without: without || null });
+        }
+        // a thing the line itself reads as seen here that the model left out is put back: a dropped thing widens the set
+        if (steps.length) { let st0 = null; try { st0 = A.parse(q + ' ', ctx).st; } catch (_) {}
+          const all = steps.map(x => (x.content || '') + ' ' + (x.without || '') + ' ' + x.line).join(' ').toLowerCase();
+          for (const c of (st0 ? st0.scope : []).filter(c => SEEN.has(c.k) && !c.or)) { const v = String(c.v).toLowerCase();
+            if (!all.includes(v) && q.toLowerCase().includes(v)) { const t = steps.find(x => x.content) || steps[0]; t.content = t.content ? t.content + ' with ' + c.v : String(c.v); } } }
+        return { request: 'do', steps, left: [...new Set(left)] };
+      };
+      const planned = native('askModel', { system: psys, user: q, plan: true }).then(r => (r && typeof r === 'object' && Array.isArray(r.plan) ? { ...compile(r), ms: +r.ms || 0, model: String(r.model || '') } : null), () => null);
+      const SAY = { question: 'a question, not a search', chat: 'not about these photos' };
+      return Promise.all([today(), planned]).then(([r, p]) => {
+        if (!p) return r;
+        if (p.request !== 'do') return r && r.q ? r : { q: '', cant: [], say: SAY[p.request] || 'not sure what to look for', ms: p.ms, model: p.model };
+        let st0 = null; try { st0 = r && r.q ? A.parse(r.q.split(/,\s*then\s+/).join(' , ') + ' ', ctx).st : null; } catch (_) {}
+        if (r && r.q && !r.cant.length && !r.note && !(st0 && st0.scope.some(c => SEEN.has(c.k)))) return r;   // read in full, nothing seen: the line's own
+        const i = p.steps.findIndex(s => s.content || s.without);
+        if (i < 0) return r || (p.steps.length ? { q: p.steps.map(s => s.line).filter(Boolean).join(', then '), cant: p.left.slice(0, 3), ms: p.ms, model: p.model } : { q: '', cant: p.left.slice(0, 3), ms: p.ms, model: p.model });
+        const s = p.steps[i], lines = p.steps.map(x => x.line).filter(Boolean).filter(ok);
+        const quote = '“' + (s.content || '') + '”' + (s.without ? ' without “' + s.without + '”' : '');
+        return { q: (quote + ' ' + lines.join(', then ')).trim(), content: s.content, without: s.without, cant: p.left.slice(0, 3), ms: p.ms, model: p.model, plan: p };
       });
     },
     // A question asked of the shoot's signals (Debug builds; a Release app answers null): which
