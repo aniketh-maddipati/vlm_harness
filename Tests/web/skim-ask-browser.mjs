@@ -208,6 +208,26 @@ const say = async (p, q) => { await p.keyboard.press('/'); await p.waitForTimeou
   await say(p, 'shaky'); await p.keyboard.press('Enter'); await p.waitForTimeout(250);
   ok(/^motion is not measured yet/.test(await text(p, '[data-lumina="ask-why"]') || ''), 'shaky: motion is not measured, and the line says so');
   await shut(p);
+  // parts of a clip: kept per clip, one undo, and a measured part measures the clips first
+  { const rg = () => p.evaluate(() => JSON.parse(JSON.stringify(window.luminaSkimDebug('ranges')))), d0 = await decided(p);
+    await say(p, 'keep the first 1s of the under 5s'); await p.keyboard.press('Enter'); await p.waitForTimeout(600);
+    let R = await rg(); ok(Object.keys(R).length === 2 && Object.values(R).every(L => JSON.stringify(L) === '[[0,1,"keep"]]'), 'keep the first 1s of the under 5s: two clips each hold that part (' + JSON.stringify(R) + ')');
+    ok(await decided(p) === d0, '…and no clip’s own mark moved');
+    await say(p, 'cut the last 0.5s of the under 5s'); await p.keyboard.press('Enter'); await p.waitForTimeout(600);
+    R = await rg(); ok(Object.values(R).every(L => L.length === 2 && L[1][2] === 'cut'), 'a second part sits beside the first (' + JSON.stringify(Object.values(R)[0]) + ')');
+    await p.keyboard.press('Meta+z'); await p.waitForTimeout(400);
+    R = await rg(); ok(Object.values(R).every(L => JSON.stringify(L) === '[[0,1,"keep"]]'), '⌘Z takes the last part back');
+    await p.keyboard.press('Meta+z'); await p.waitForTimeout(400);
+    ok(Object.keys(await rg()).length === 0, '⌘Z again: no parts');
+    await p.keyboard.press('Meta+Shift+z'); await p.waitForTimeout(400);
+    ok(Object.keys(await rg()).length === 2, '⇧⌘Z puts them back');
+    await p.keyboard.press('Meta+z'); await p.waitForTimeout(400);
+    await say(p, 'keep the moving parts of the under 5s'); await p.keyboard.press('Enter'); await p.waitForTimeout(300);
+    const w0 = await text(p, '[data-lumina="ask-why"]') || ''; let w = w0, done = false;
+    for (let k = 0; k < 120 && !done; k++) { await p.waitForTimeout(500); w = await text(p, '[data-lumina="ask-why"]'); done = w == null || !/^measuring along/.test(w); }
+    R = await rg(); ok(/^measuring along 2 clips/.test(w0), 'a measured part measures the clips first, and says how far it is (' + w0 + ')');
+    ok(done && (Object.keys(R).length > 0 || /no clips match/.test(w || '')), '…then the phrase is applied, or says nothing matches (' + JSON.stringify(R) + ' · ' + w + ')');
+    await shut(p); if (Object.keys(await rg()).length) { await p.keyboard.press('Meta+z'); await p.waitForTimeout(400); } }
   ok(await p.evaluate(() => [...document.querySelectorAll('[data-lumina="ask-bar"] button')].every(b => b.getBoundingClientRect().height >= 28)), 'every button in the bar is 28 px tall or more');
   ok(!errs.length, 'no page errors' + (errs.length ? ': ' + errs.join(' | ') : ''));
   await p.context().close(); }
