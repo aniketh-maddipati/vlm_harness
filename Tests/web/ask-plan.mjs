@@ -66,13 +66,11 @@ const u1 = (await st()).undo; await key('Tab', 300); s = await st();
 ok(s.q.trim() === '“clock tower”' && s.undo === u1, 'tab puts the closest in the line, nothing applied', s);
 await reset();
 
-// a bare tag word: it stays in the line as typed, and every photo tagged with it is kept with what the match found
+// a bare tag word: it stays in the line as typed (what it keeps is ask-match.mjs's)
 await L(() => { window.__found = true; });
 await key('Slash', 300); await type('only automobile'); await wait(600);
 let ac = await L(() => { const c = __lumina.logic().askCalc(); return { line: (c.paint || []).map(x => x.s).join(''), crumbs: c.crumbs.map(x => x.t) }; });
 ok(ac.line.replace(/\s+/g, ' ').trim() === 'only automobile' && ac.crumbs.some(t => /automobile/.test(t)), 'a bare tag word stays in the line as typed', ac);
-await key('Enter', 900); s = await st();
-ok(['DSC01002.ARW', 'DSC01003.ARW', 'DSC01004.ARW', 'DSC01005.ARW'].every(f => s.files.includes(f)), 'both tagged photos are kept beside the matched ones', s);
 await reset();
 
 // a question: declined in one line
