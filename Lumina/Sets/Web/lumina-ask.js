@@ -160,7 +160,10 @@ function parse(text,ctx){
   const TAGS=ctx.tags||[], tagAt=i=>{ for(const L of [3,2,1]){ if(i+L>words.length) continue; const p=words.slice(i,i+L).join(' '), t=TAGS.includes(p)?p:(/s$/.test(p)&&TAGS.includes(p.slice(0,-1))?p.slice(0,-1):/es$/.test(p)&&TAGS.includes(p.slice(0,-2))?p.slice(0,-2):null); if(t) return {tok:{t:'scope',k:'tag',v:t,say:t},len:L}; } return null; };
   const sceneAt=i=>{ const w=words[i], L=WORDS.scene[w]||WORDS.scene[w.replace(/s$/,'')]; if(!L) return null; const hit=L.filter(t=>TAGS.includes(t)); return hit.length?hit.map(t=>({t:'scope',k:'tag',v:t,say:t})):null; };
   const scope=t=>{ const orw=t.orw, n=not; if(orw) delete (t=Object.assign({},t)).orw; toks.push(Object.assign({},t,{not:orw?toks[toks.length-1].not:n},(orw||or)&&toks.length&&toks[toks.length-1].t==='scope'?{or:true}:{})); if(!orw){ not=false; or=false; } };
-  for(let i=0;i<words.length;){
+  // how each word was read, for the line to paint as it is typed: scope / verb / arr, 'fill' (a word that only joins), 'unknown', 'live' (still being typed)
+  const kinds=words.map(()=>'fill'); let i0=0, n0=0, sig0='';
+  const mark=i=>{ const L=toks[toks.length-1], sig=L?JSON.stringify(L):''; let k='fill'; if(toks.length>n0) k=L.t==='unknown'?(L.live?'live':'unknown'):L.t; else if(L&&toks.length===n0&&sig!==sig0) k=L.t; /* a number or a "by" word taken into the word before */ for(let j=i0;j<i;j++) kinds[j]=k; i0=i; n0=toks.length; sig0=sig; };
+  for(let i=0;i<words.length;mark(i)){
     const w=words[i], prev=toks[toks.length-1], wantsBy=!!(prev&&prev.t==='verb'&&prev.k==='group'&&prev.by==null);
     if(/^[+-]?\d+(\.\d+)?$/.test(w)){ // a number belongs to the verb before it: best 5, warmer 300
       if(prev&&prev.t==='verb'&&(prev.k==='best'||prev.k==='look')&&prev.n==null){ prev.n=Math.abs(+w); i++; continue; } }
@@ -197,8 +200,12 @@ function parse(text,ctx){
     if(/[a-z]/.test(w)&&w.length>=3&&(ctx.read||[]).some(x=>readAs(fold(x),w))){ scope({t:'scope',k:'text',v:w,say:'says '+w}); i++; continue; } // goodfellas: a name on a sign, read in the photo
     const last=i===words.length-1; toks.push({t:'unknown',w,live:open&&last}); if(open&&last) tail=w; i++;
   }
-  return {toks,tail,st:statement(toks)};
+  for(let j=i0;j<words.length;j++) kinds[j]='live'; // the loop stopped at a word still being typed
+  return {toks,tail,st:statement(toks),words,kinds};
 }
+// the text as typed, cut at its spaces, each word with its kind (parse's kinds); 'plain' when the words do not line up one to one
+function paint(text,ctx){ const raw=String(text||''), P=parse(raw,ctx), parts=raw.split(/(\s+)/).filter(s=>s!==''), ws=parts.filter(s=>/\S/.test(s)), clean=ws.map(s=>s.toLowerCase().replace(/[,;.!?]+$/,''));
+  const ok=clean.length===P.words.length&&clean.every((w,i)=>w===P.words[i]); let n=0; return parts.map(s=>/\S/.test(s)?{s,k:ok?P.kinds[n++]:'plain'}:{s,k:'space'}); }
 function statement(toks){
   const scope=[],unknown=[],arr={}; let verb=null;
   for(const t of toks){
@@ -559,6 +566,6 @@ function suggest(text,ctx){ ctx=ctx||{}; const P=parse(String(text||'').replace(
   q=q.replace(/\s{2,}/g,' ').trim(); const ok=q&&q!==String(text||'').trim()&&(known||Object.values(fix).some(Boolean));
   return ok?{q,word:U[0].w,to:fix[U[0].w]||null}:null; }
 
-const LuminaAsk={judge,judgeWords,pickScore,propose,JUDGE,unknowns,WORDS,context,parse,statement,matches,resolve,plan,glimpse,phrase,complete,chipText,arrSteps,clockOff,clauses,chain,next,suggest};
+const LuminaAsk={judge,judgeWords,pickScore,propose,JUDGE,unknowns,WORDS,context,parse,paint,statement,matches,resolve,plan,glimpse,phrase,complete,chipText,arrSteps,clockOff,clauses,chain,next,suggest};
 g.LuminaAsk=LuminaAsk; if(typeof module!=='undefined'&&module.exports) module.exports=LuminaAsk;
 })(typeof window!=='undefined'?window:globalThis);
