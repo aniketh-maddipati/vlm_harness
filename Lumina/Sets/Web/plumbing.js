@@ -503,7 +503,7 @@ ${EX.map(([s, steps, cant]) => s + ' → ' + JSON.stringify({ steps, cant })).jo
           return [...(wn.length > nums ? wn : []), ...(wa.length > names ? wa : [])].map(x => x.w);
         } catch (_) { return []; }
       };
-      const general = q => native('askModel', { system, user: q }).then(r => {
+      const general = (q, user) => native('askModel', { system, user: user || q }).then(r => {
         if (!r || typeof r !== 'object' || !Array.isArray(r.steps)) return null;
         const steps = [], cant = [];
         for (const s0 of r.steps) { const s1 = String(s0).trim(); if (!s1) continue;
@@ -567,6 +567,9 @@ Write each as "PLACE: thing, thing" in steps, PLACE as written. A place you don'
         return general(p.q).then(r => r && { ...r, note: p.note, cant: [...new Set([...p.cant, ...(r.cant || [])])].slice(0, 3), ms: (+r.ms || 0) + p.ms });
       });
       // only while a matcher answers and has photos indexed (matchIndex), so with the server off the line is as it was
+      // a follow-up to the ask showing ("what about bikes", "drop the blurry ones"): rewritten into the whole ask, edited
+      // (as Ask Photos does with a follow-up), offered in the line like any reading; nothing applied
+      if (ctx.showing) return general(q, 'Showing now: ' + String(ctx.showing).slice(0, 300) + '\nFollow-up: ' + q + '\nIf the follow-up changes what is showing, answer with the steps for the whole ask: what is showing, with the follow-up\'s change. Otherwise answer for the follow-up alone.');
       if (typeof window.lumina.match !== 'function' || typeof window.lumina.matchIndex !== 'function') return today();
       const rewrite = today();
       return Promise.resolve(window.lumina.matchIndex()).catch(() => null).then(ix => ix && ix.model !== false && ix.indexed > 0 ? withPlan(rewrite) : rewrite);

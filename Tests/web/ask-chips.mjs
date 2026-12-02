@@ -1,0 +1,67 @@
+// Stacked asks (2026-12-02, the owner: "show automobile, or motorcycle, or scooter" let the tower in, and every follow-up
+//   started over): the ask showing stays in the line as chips, one per part with its own count (or inside a group, and
+//   between groups); a chip clicked is taken out and the rest runs; a follow-up edits the chips ("also …" adds to the group,
+//   "only …" / "and …" adds a filter, "not …" takes out) instead of starting over; one the line can't read goes to the model
+//   with the ask showing; esc ends it.
+//   node Tests/web/ask-chips.mjs
+import fs from 'fs'; import os from 'os'; import path from 'path';
+import { pw, open, deadline, makeJpegs, tiff, Bridge } from './lib.mjs';
+
+deadline('ask-chips.mjs', 180);
+const fails = [];
+const ok = (c, m, extra) => { console.log((c ? 'ok   ' : 'FAIL ') + m + (extra !== undefined && !c ? '  ' + JSON.stringify(extra) : '')); if (!c) fails.push(m); };
+const browser = await pw.chromium.launch();
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lumina-askc-')), dir = path.join(tmp, 'Shoot');
+fs.mkdirSync(dir, { recursive: true });
+const times = ['2026:09:01 09:00:00', '2026:09:01 09:05:00', '2026:09:01 09:10:00', '2026:09:01 09:20:00', '2026:09:01 10:30:00'];
+(await makeJpegs(browser, times.length)).forEach((j, i) => fs.writeFileSync(path.join(dir, 'DSC0' + (1001 + i) + '.ARW'), tiff({ date: times[i], jpeg: j })));
+
+const bridge = new Bridge(), { page, errors } = await open(browser, bridge, { ask: true });
+bridge.tags = { 'Shoot/DSC01002.ARW': { labels: ['cityscape'], faces: 0, text: ['BUND'] }, 'Shoot/DSC01001.ARW': { labels: ['automobile'], faces: 0, text: [] }, 'Shoot/DSC01004.ARW': { labels: ['scooter'], faces: 0, text: [] }, 'Shoot/DSC01003.ARW': { labels: ['cityscape'], faces: 0, text: ['the bund 1921'] } };
+bridge.askModel = m => ({ steps: [], cant: [m.user] });
+bridge.pending = dir; await page.evaluate(() => __lumina.openFolder());
+await page.waitForFunction(() => { const l = __lumina.logic(); return l.real && l.real.length === 5 && !l.state.realLoad; }, null, { timeout: 60000 });
+await page.evaluate(() => { const l = __lumina.logic(); l.setView('cull'); l.setState({ tour: null }); });
+await page.waitForFunction(() => __lumina.logic().askItems().some(it => (it.text || []).length), null, { timeout: 30000 }); await page.waitForTimeout(300);
+const L = (f, a) => page.evaluate(f, a), wait = ms => page.waitForTimeout(ms), key = async (k, ms = 200) => { await page.keyboard.press(k); await wait(ms); };
+const type = async t => { await page.keyboard.type(t, { delay: 10 }); await wait(250); };
+const st = () => L(() => { const l = __lumina.logic(), s = l.state, v = s.askView ? Object.keys(s.askView) : null, c = window.luminaCanvas && window.luminaCanvas.current && window.luminaCanvas.current();
+  const ids = v && v.length ? v : c && c.ids ? c.ids : [];
+  return { q: s.ask ? s.ask.q : null, why: s.ask ? s.ask.why || '' : '', files: ids.map(id => String(l.data.byId[id].path).split('/').pop()).sort() }; });
+const calc = () => L(() => { const c = __lumina.logic().askCalc(); return { line: (c.paint || []).map(x => x.s).join(''), crumbs: c.crumbs.map(x => x.t) }; });
+const reset = async () => { await key('Escape'); await key('Escape'); await key('Escape', 300); };
+const vm = () => L(() => [...document.querySelectorAll('[data-lumina=ask-crumb]')].map(e => e.textContent.replace(/^›/, '') + (e.dataset.cut === '1' ? ' ✕' : '')));
+await L(() => { const S = { bund: ['DSC01002', 'DSC01003', 'DSC01004'], night: ['DSC01003', 'DSC01004', 'DSC01005'], automobile: ['DSC01001', 'DSC01002'], scooter: ['DSC01004'] };
+  window.lumina.match = o => { const f = S[o.content.toLowerCase()] || []; return Promise.resolve({ scores: Object.fromEntries(f.map(x => ['Shoot/' + x + '.ARW', 0.5])), cut: 0.05, best: 0.5, found: f.length > 0, sure: [], kept: f.length }); };
+  window.lumina.matchIndex = () => Promise.resolve({ indexed: 5, total: 5, running: false, model: 'stub' }); });
+const reopen = async () => { await L(() => __lumina.logic().askOpen()); await wait(300); };
+await key('Slash', 300); await type('x'); await key('Backspace', 1200); await reset();   // matchIndex read once
+
+await key('Slash', 300); await type('show automobile, or scooter'); await key('Enter', 1500);
+let u = await vm(), s = await st();
+ok(u[0] === '“automobile”2 ✕' && u[1] === 'or “scooter”1 ✕' && JSON.stringify(s.files) === '["DSC01001.ARW","DSC01002.ARW","DSC01004.ARW"]', 'applied: one chip per part with its own count, each can be taken out', { u, s });
+await reopen(); u = await vm();
+ok(u[0] === '“automobile”2 ✕', 'reopened on an empty line: the chips of the ask showing', u);
+await type('only night'); await wait(400); u = await vm();
+ok(u.some(t => /automobile/.test(t) && /night/.test(t)) && (await st()).q === 'only night', 'a follow-up reads as the ask showing with it (the line shows what was typed; the parts are counted on ⏎)', u);
+await key('Enter', 1500); s = await st(); u = await vm();
+ok(JSON.stringify(s.files) === '["DSC01004.ARW"]' && u.some(t => /and “night”3/.test(t)), '"only night": the ask showing, and night', { u, s });
+await reopen(); await type('also bund'); await key('Enter', 1500); s = await st(); u = await vm();
+ok(JSON.stringify(s.files) === '["DSC01003.ARW","DSC01004.ARW"]' && u.some(t => /or “bund”3/.test(t)), '"also bund" joins the group', { u, s });
+await page.click('[data-lumina=ask-crumb][data-cut="1"]'); await wait(1500); s = await st(); u = await vm();
+ok(!u.some(t => /automobile/.test(t)) && JSON.stringify(s.files) === '["DSC01003.ARW","DSC01004.ARW"]', 'a chip clicked is taken out and the rest runs', { u, s });
+
+// a follow-up the line can't read goes to the model with the ask showing
+const n0 = (bridge.asked || []).length;
+await reopen(); await type('what about the blurry ones'); await key('Enter', 900);
+const asked = (bridge.asked || []).slice(n0).find(m => /Showing now: show scooter/.test(m.user || ''));
+ok(!!asked && /Follow-up: what about the blurry ones/.test(asked.user), 'the model is asked with the ask showing', (bridge.asked || []).slice(n0).map(m => m.user));
+await reset(); await reset(); s = await st();
+ok(!(await L(() => __lumina.logic().askBaseOn())), 'esc ends the ask showing', s);
+await key('Slash', 300); await type('only night'); await wait(400); u = await vm();
+ok(!u.some(t => /scooter/.test(t)), 'after esc a line starts over', u);
+await reset();
+
+ok(!errors.length, 'no page errors', errors);
+await browser.close(); fs.rmSync(tmp, { recursive: true, force: true });
+console.log(fails.length ? '\n' + fails.length + ' failed' : '\nall ok'); process.exit(fails.length ? 1 : 0);
