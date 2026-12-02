@@ -68,7 +68,7 @@ jobs:
           source Scripts/page_files.sh
           cd design/handoff/lumina-cull && node "$CORE_TEST" | tee /tmp/fixtures.txt && ! grep -q '^FAIL' /tmp/fixtures.txt
       - name: ask grammar (phrase to statement to edits)
-        run: cd design/handoff/lumina-cull && node lumina-ask.test.mjs && node lumina-ask-skim.test.mjs && node lumina-ask-span.test.mjs && node lumina-ask-range.test.mjs
+        run: cd design/handoff/lumina-cull && node lumina-ask.test.mjs && node lumina-ask-skim.test.mjs && node lumina-ask-span.test.mjs && node lumina-ask-range.test.mjs && node lumina-ask-edit.test.mjs
       - name: culling eval scoring (synthetic data) + the readOne guard
         run: node --test Tools/culleval/tests/culleval.test.mjs
       - name: app ships the design byte for byte
@@ -168,6 +168,8 @@ jobs:
         run: NODE_PATH="$(npm root -g)" node Tests/web/plumbing-harness.mjs
       - name: grid zoom steps up to one photo per row, then the photo opens
         run: NODE_PATH="$(npm root -g)" node Tests/web/grid-zoom.mjs
+      - name: Edit's ask line (Debug only) opens, says back, applies as one undo step
+        run: NODE_PATH="$(npm root -g)" node Tests/web/ask-edit.mjs
       - name: Stills moves have an inverse and no step is final
         run: NODE_PATH="$(npm root -g)" node Tests/web/stills-reversible.mjs
       - name: AirDrop into Photos (the Phone photos page, arrivals named by the Mac)

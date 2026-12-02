@@ -309,6 +309,7 @@ a{color:#EFECE6}a:hover{color:#B8B3AB}
   </div>
   </sc-if>
 
+  <sc-if value="{{ askOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="edit-ask" style="position:absolute;left:0;right:0;bottom:0;height:{{ ask.h }}px;z-index:15;box-sizing:border-box;display:flex;align-items:center;gap:10px;padding:0 20px;background:#262523;border-top:1px solid rgba(239,236,230,0.06);font-size:12px;white-space:nowrap;overflow:hidden"><span aria-hidden="true" style="flex:none;color:#FFD27A;font-weight:600">/</span><input data-lumina="edit-ask-in" value="{{ ask.q }}" onChange="{{ ask.type }}" onKeyDown="{{ ask.key }}" onPointerDown="{{ stop }}" autoFocus="{{ true }}" aria-label="Ask line" placeholder="{{ ask.ph }}" spellCheck="{{ false }}" autoComplete="off" style="flex:1;min-width:120px;height:100%;padding:0;margin:0;border:0;outline:none;background:transparent;color:#EFECE6;font:inherit;caret-color:#FFD27A"><span data-lumina="edit-ask-ghost" aria-hidden="true" style="flex:none;color:#6B6760">{{ ask.ghost }}</span><span data-lumina="edit-ask-say" role="status" aria-live="polite" style="flex:none;max-width:62%;overflow:hidden;text-overflow:ellipsis;color:{{ ask.sayC }}">{{ ask.say }}</span></div></sc-if>
   <sc-if value="{{ puckOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="puck" style="position:absolute;left:{{ pk.x }}px;top:{{ pk.y }}px;width:0;height:0;z-index:40;pointer-events:none">
     <div style="position:absolute;left:-14px;top:-14px;width:28px;height:28px;box-sizing:border-box;border-radius:50%;border:1px solid rgba(239,236,230,0.9);box-shadow:0 0 0 1px rgba(22,21,20,0.3)"></div>
     <div style="position:absolute;left:22px;top:-10px;height:20px;padding:0 7px;border-radius:6px;display:flex;align-items:center;gap:6px;white-space:nowrap;font-size:12px;font-variant-numeric:tabular-nums;background:rgba(22,21,20,0.78)"><span style="color:#B8B3AB">{{ pk.label }}</span><span style="color:#FFD27A">{{ pk.value }}</span><sc-if value="{{ pk.nOn }}" hint-placeholder-val="{{ false }}"><span data-lumina="carry-n" style="color:#EFECE6">× {{ pk.n }}</span></sc-if></div>
@@ -418,7 +419,7 @@ class Component extends DCLogic {
   componentDidMount(){ let want=false; try{ want=/^unsplash/.test(new URLSearchParams(location.search).get('shoot')||''); }catch(_){} if(want&&!window.luminaShoot){ const sc=document.createElement('script'); sc.src='data/lumina-shoot-unsplash.js'; sc.onload=sc.onerror=()=>{ if(this._dead) return; this.data=this.build(); this.mount0(); }; document.head.appendChild(sc); return; } this.mount0(); }
   startId(){ const id=this.props.startId; return id&&this.data.byId[id]?id:null; }
   firstId(){ if(this.data.byId['DSC03311']) return 'DSC03311'; const O=this.order(); return (O[0]||this.data.P[0]||{}).id||null; }
-  mount0(){ this.handKit(); try{ this._rm=window.matchMedia('(prefers-reduced-motion: reduce)').matches; }catch(_){} let saved=null; try{ saved=JSON.parse(localStorage.getItem((this.props.storeKey||Component.SK))||'null'); }catch(_){} this._loaded=true; if(saved&&saved.looks){ this.setState({looks:saved.looks||{},tags:saved.tags||{},keep:saved.keep||{},done:saved.done||{},vers:saved.vers||{},online:navigator.onLine},()=>this.goId(this.startId()||(saved.cur&&this.data.byId[saved.cur]?saved.cur:this.firstId()),true)); } else { this.setState({online:navigator.onLine}); this.goId(this.startId()||this.firstId(),true); }
+  mount0(){ setTimeout(()=>this.askLoad(),0); this.handKit(); try{ this._rm=window.matchMedia('(prefers-reduced-motion: reduce)').matches; }catch(_){} let saved=null; try{ saved=JSON.parse(localStorage.getItem((this.props.storeKey||Component.SK))||'null'); }catch(_){} this._loaded=true; if(saved&&saved.looks){ this.setState({looks:saved.looks||{},tags:saved.tags||{},keep:saved.keep||{},done:saved.done||{},vers:saved.vers||{},online:navigator.onLine},()=>this.goId(this.startId()||(saved.cur&&this.data.byId[saved.cur]?saved.cur:this.firstId()),true)); } else { this.setState({online:navigator.onLine}); this.goId(this.startId()||this.firstId(),true); }
     requestAnimationFrame(()=>{ this.measure(); this.syncSize(); }); setTimeout(()=>{ this.measure(); this.syncSize(); },250); setTimeout(()=>this.syncSize(),1000);
     this._k=e=>this.onKey(e); this._ku=e=>this.onKeyUp(e); window.addEventListener('keydown',this._k); window.addEventListener('keyup',this._ku);
     this._wh=e=>this.onWheelAll(e); window.addEventListener('wheel',this._wh,{passive:false});
@@ -513,6 +514,41 @@ class Component extends DCLogic {
   clean(p,next){ const c={}; Object.entries(next).forEach(([k,v])=>{ if(v!=null&&v!==this.def(k,p)) c[k]=v; }); return c; }
   setLook(p,next,{merge,tag,noLast}={}){ const s=this.state, c=this.clean(p,next), key=this.key(p), L={...s.looks}, T={...s.tags}; if(Object.keys(c).length) L[key]=c; else delete L[key]; if(tag) T[key]=tag; else delete T[key];
     this.setState({looks:L,tags:T,...(this.state.before?{before:false}:{}),...(merge?{}:this.push())}); if(Object.keys(c).length&&!noLast) this._last=c; this.markSaved(); }
+  // several photos' looks in one step (the ask line): what setLook does for one, for each, under one undo entry
+  setLooks(list,{tag}={}){ const s=this.state, L={...s.looks}, T={...s.tags}, cur=this.p(), ck=cur?this.key(cur):null; list.forEach(([p,next])=>{ if(!p) return; const c=this.clean(p,next), key=this.key(p); if(Object.keys(c).length) L[key]=c; else delete L[key]; if(tag) T[key]=tag; else delete T[key]; if(key===ck&&Object.keys(c).length) this._last=c; });
+    this._auto=null; this.setState({looks:L,tags:T,...(s.before?{before:false}:{}),...this.push()}); this.markSaved(); }
+  // ——— the ask line (an added element, Debug builds: the host sets window.luminaAsk and the page loads lumina-ask.js; without it none of this shows or runs).
+  // / opens one line over the footer: a phrase → the looks the photos end with (LuminaAsk.surface('edit')), said back as it is typed, written with ⏎ by setLooks as one undo step.
+  askHas(){ try{ return !!window.luminaAsk&&!!window.LuminaAsk&&!!window.LuminaAsk.surface&&!!window.LuminaAsk.surface('edit'); }catch(_){ return false; } }
+  askLoad(){ try{ if(this._dead||!window.luminaAsk||window.LuminaAsk||document.querySelector('script[src="./lumina-ask.js"]')) return; const sc=document.createElement('script'); sc.src='./lumina-ask.js'; sc.onload=()=>{ if(!this._dead) this.forceUpdate(); }; document.body.appendChild(sc); }catch(_){} }
+  // the photos of Edit's set as the grammar reads them: where each look is kept (lk: kept frames of one burst share one), the look, and what a relative move needs
+  askItems(){ const A=this._askA||{}; return this.order().map(p=>{ const o={id:p.id,lk:this.key(p),look:this.look(p),wb0:p.wbShot||5500,tint0:p.tintShot||0,ar:this.ar(p),kept:this.isKept(p),row:p.ri}; if(p.gid) o.stack=p.gid; if(p.date) o.date=p.date; if(p.body) o.body=p.body; if(p.lens) o.lens=p.lens; if(A[p.id]) o.auto=A[p.id]; return o; }); }
+  askCalc(){ const s=this.state, q=(s.ask||{}).q||'', K=this._acK, v=this._askV||0, mf=this._mf; if(K&&K[0]===q&&K[1]===s.looks&&K[2]===s.cur&&K[3]===s.sel&&K[4]===s.keep&&K[5]===v&&K[6]===s.set&&K[7]===this._clip) return this._ac;
+    const A=window.LuminaAsk.surface('edit'), items=this.askItems(), p=this.p(), sel=Object.keys(s.sel||{}).filter(id=>s.sel[id]);
+    const ctx=A.context(items,{cursor:p?{id:p.id,row:p.ri,stack:p.gid||null}:null,selection:sel.length?sel:null,clip:this._clip||null,masks:p&&this.mState(p)==='found'?this.mFound(p).map(m=>m.id):null});
+    const CH=A.chain(q,items,ctx), done=A.chain(q.replace(/\s*$/,' '),items,ctx), comp=A.complete(CH.parts[CH.parts.length-1],ctx);
+    this._acK=[q,s.looks,s.cur,s.sel,s.keep,v,s.set,this._clip]; return this._ac={CH,done,comp}; }
+  // Auto for the photos a phrase is likely to mean (the one open, the selected, its burst and scene), found the way A finds it and kept for the line
+  askAuto(){ if(this._askAB) return; const A=this._askA=this._askA||{}, p=this.p(), s=this.state; if(!p) return; const L=this.order().filter(q=>!(q.id in A)&&(q.id===p.id||(s.sel||{})[q.id]||(p.gid&&q.gid===p.gid)||q.ri===p.ri)).slice(0,24); if(!L.length) return; this._askAB=true;
+    (async()=>{ for(const q of L){ let a=null; try{ const rec=await this.autoRecipe(q); if(rec) a=rec.look; else { const st=await this.stats(q); if(st) a=this.autoOf(q,st); } }catch(_){} if(this._dead) return; A[q.id]=a||null; } this._askV=(this._askV||0)+1; this._askAB=false; if(this.state.ask) this.forceUpdate(); })(); }
+  askOpen(){ if(!this.state.ask) this.setState({ask:{q:''}}); setTimeout(()=>{ const el=document.querySelector('[data-lumina="edit-ask-in"]'); if(el) el.focus(); },0); }
+  askClose(){ const el=document.querySelector('[data-lumina="edit-ask-in"]'); if(el) el.blur(); this.setState({ask:null}); }
+  askGo(){ const s=this.state, a=s.ask; if(!a||!a.q.trim()||!this.askHas()) return; const P=this.askCalc().done.plan;
+    if(!P.ok) return this.setState({ask:{q:a.q,why:P.why||'nothing to do'}});
+    if(s.crop) return this.setState({ask:{q:a.q,why:'finish the crop first: ⏎ on the photo applies it'}});
+    let wrote=false; P.ops.forEach(o=>{ if(o.op==='looks'){ this.anim(); this.setLooks(o.set.map(x=>[this.data.byId[x.id],x.look])); wrote=true; } else if(o.op==='lookCopy') this._clip=o.look; });
+    this._askH=a.q.trim(); this.setState({ask:{q:'',said:P.report}}); this.say('ask · '+P.report+(wrote?' · ⌘Z undoes it':'')); }
+  askKey(e){ const a=this.state.ask||{q:''}, k=e.key; e.stopPropagation();
+    if(k==='Enter'){ e.preventDefault(); return this.askGo(); }
+    if(k==='Escape'){ e.preventDefault(); return a.q?this.setState({ask:{q:''}}):this.askClose(); }
+    if(k==='Tab'){ e.preventDefault(); const g=this.askHas()&&!/\s$/.test(a.q)?this.askCalc().comp.ghost:''; if(g) this.setState({ask:{q:a.q+g+' '}}); return; }
+    if(k==='ArrowUp'&&!a.q&&this._askH){ e.preventDefault(); return this.setState({ask:{q:this._askH}}); }
+    if((e.metaKey||e.ctrlKey)&&(k==='z'||k==='Z')&&!a.q&&!Component.app()){ e.preventDefault(); return e.shiftKey?this.redo():this.undo(); } }
+  askVals(){ const s=this.state, a=s.ask, h=Math.max(28,s.h<760?26:34), off={h,q:'',ph:'',ghost:'',say:'',sayC:'#9A958D',type:()=>{},key:()=>{}}; if(!a||!this.askHas()) return off;
+    const c=this.askCalc(), P=c.CH.plan, q=a.q, on=!!q.trim(); if(/\bauto\b/i.test(q)) this.askAuto();
+    return {h,q,ph:'a bit warmer · shadows up · contrast to 20 · sky darker, then same on the burst',ghost:on&&!/\s$/.test(q)&&c.comp.ghost?'tab · '+c.comp.tail+c.comp.ghost:'',
+      say:a.why?a.why:!on?(a.said?a.said+' · done':'⏎ applies · esc closes'):P.ok?P.report+' · ⏎':P.why, sayC:a.why?'#FF8A7A':on&&P.ok?'#EFECE6':'#9A958D',
+      type:e=>this.setState({ask:{q:e.target.value}}), key:e=>this.askKey(e)}; }
   // The profile the look starts from: Camera (the camera's own look for the photo's Creative Style, the default, no key) or Adobe Color (prof:adobe).
   setProf(v){ const p=this.p(); if(!p) return; if((this.state.img||{})[p.id]==='err') return this.say('This photo didn’t load. Retry first.'); const L={...this.look(p)}; if(v==='adobe') L.prof='adobe'; else delete L.prof; this._auto=null; this.setLook(p,L,{}); }
   setVal(k,v,merge){ const p=this.p(); if(!p) return; if((this.state.img||{})[p.id]==='err') return this.say('This photo didn’t load. Retry first.'); this._auto=null; if(this.mKey(k)) return this.mPatch(this.state.mLift,{[k==='mAmt'?'amt':k]:v},merge); if(/^c(Dark|Mid|Light)$/.test(k)){ const o=this.look(p); if(o.curve){ const ax={cDark:0.25,cMid:0.5,cLight:0.75}[k], ny=Math.max(0,Math.min(1,ax+v/200)), P=o.curve.map(q=>q.slice()), j=P.findIndex(q=>q[0]>0&&q[0]<1&&Math.abs(q[0]-ax)<0.08); if(j>=0) P[j]=[ax,ny]; else { P.push([ax,ny]); P.sort((a,b)=>a[0]-b[0]); } return this.setCurve(P,merge); } } this.setLook(p,{...this.look(p),[k]:v},{merge}); }
@@ -910,6 +946,7 @@ class Component extends DCLogic {
     const ar=p?this.arrival(p,s.looks,s.tags):null; if(ar){ st.looks={...s.looks,[this.key(p)]:ar.look}; st.tags={...s.tags,[this.key(p)]:ar.tag}; st.arr={...s.arr,[this.key(p)]:true}; }
     this.setState(st); if(!first) this.say(''); }
   onKey(e){ const s=this.state, k=e.key, c=e.code, cmd=e.metaKey||e.ctrlKey, sh=e.shiftKey, ae=document.activeElement; this._alt=e.altKey; if(ae&&(ae.tagName==='INPUT'||ae.tagName==='TEXTAREA')) return;
+    if(k==='/'&&!cmd&&!e.altKey&&!s.intro&&!s.help&&!s.verOpen&&this.askHas()){ e.preventDefault(); return this.askOpen(); }
     if(s.intro){ if(k==='Escape'||k==='Enter'){ e.preventDefault(); this.closeIntro(); } return; }
     if(k==='Alt'&&s.sec==='colour'&&this.p()&&!this.p().bw&&!s.alt){ this.setState({alt:true}); this.ensureSample(); if(this._mp) this.colourHoverAt(this._mp.cx,this._mp.cy); return; }
     if(s.verOpen){ if(k==='Escape'||c==='KeyV'){ e.preventDefault(); return this.setState({verOpen:false}); } if(/^Digit[1-4]$/.test(c)){ e.preventDefault(); return this.switchVer(+c.slice(5)-1); } if(c==='KeyN'){ e.preventDefault(); return this.addVer(); } if(k!=='Tab') e.preventDefault(); return; }
@@ -1085,7 +1122,7 @@ class Component extends DCLogic {
       doUndo:()=>this.undo(), doRedo:()=>this.redo(), unDis:(s.crop?(s.cropU||[]).length:s.undo.length)?'false':'true', reDis:(s.crop?(s.cropR||[]).length:s.redo.length)?'false':'true', unC:(s.crop?(s.cropU||[]).length:s.undo.length)?'#EFECE6':'#9A958D', reC:(s.crop?(s.cropR||[]).length:s.redo.length)?'#EFECE6':'#9A958D', unH:this.hov(s.crop?'Undo crop step · ⌘Z':'Undo · ⌘Z'), reH:this.hov(s.crop?'Redo crop step · ⇧⌘Z':'Redo · ⇧⌘Z'),
       moreOn:!!s.moreMenu, moreExp:s.moreMenu?'true':'false', moreBg:s.moreMenu?'rgba(239,236,230,0.16)':'rgba(239,236,230,0.07)', moreGo:()=>this.setState({moreMenu:!this.state.moreMenu}), moreH:this.hov('Copy, paste and reset'),
       moreItems:[['Copy settings','⌘C',edited,()=>this.copyLook()],['Paste settings','⌘V',!!this._clip,()=>this.paste()],['Same as last photo','=',!!this._last,()=>this.same()],['Reset all to as shot','⇧0',edited,()=>this.resetAll()]].map(([t,k,on,go])=>({t,k:this.kl(k),dis:on?'false':'true',fg:on?'#EFECE6':'#9A958D',cur:on?'pointer':'default',hb:on?'rgba(239,236,230,0.1)':'transparent',go:()=>{ this.setState({moreMenu:false}); if(on) go(); }})),
-      barOn:!s.large, footer:s.footer||(!s.dragging&&s.hint)||'', footC:s.footer?'#EFECE6':'#B8B3AB',
+      barOn:!s.large, askOn:!!s.ask&&this.askHas(), ask:this.askVals(), footer:s.footer||(!s.dragging&&s.hint)||'', footC:s.footer?'#EFECE6':'#B8B3AB',
       ctxOn:!!s.ctx&&!!this.ctxView(), ctx:this.ctxView()||{x:0,y:0,w:260,file:'',sub:'',st:'',stC:'',stBg:'',items:[]}, ctxClose:e=>{ if(e){ e.preventDefault(); e.stopPropagation(); } this.setState({ctx:null}); },
       ...this.mView(p,L,s), helpOn:s.help, helpClose:()=>this.setState({help:false}), help:Component.HELP.map(h=>({h:h.h,l:h.l.map(([k,t])=>({k:this.kl(k),t:this.kl(t)}))})) };
   }
