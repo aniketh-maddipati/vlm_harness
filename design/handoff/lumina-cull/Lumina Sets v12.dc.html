@@ -2019,7 +2019,11 @@ class Component extends DCLogic {
   // after every update: an undo or redo of a view the canvas layer drew goes back through that layer
   // what each photo measures (lumina.signals, Debug builds), asked for only once the line names a quality (in focus, blown, fixable, a sky's colour, eyes, soft):
   // one photo at a time, into the canvas's own cache, so the tile words and the line read the same verdicts; "measured k of n" until all are in
-  askSigWant(){ const a=this.state.ask, A=window.LuminaAsk; if(!a||!a.q||!A) return false; try{ const st=A.parse(a.q,A.context(this.askItems())).st; return st.scope.some(c=>['focus','hi','sky','eyes'].includes(c.k)||(c.k==='is'&&(c.v==='soft'||c.v==='sharp'))); }catch(_){ return false; } }
+  // in the background from the moment a shoot is read (Debug): one lumina.query starts the Mac's fill (SetsSignals.fill: every photo, one at a time, kept in the shoot's
+  // signals.json and read back when it opens again), and the page takes each photo's verdicts into the shared cache as they land, so a quality word answers at once
+  askFill(){ const L=window.lumina, d=this.data; if(!L||typeof L.query!=='function'||this.state.realLoad||!d.order.length) return false; const C=this.cvCache();
+    if(this._sfC!==C||this._sfN!==d.order.length){ this._sfC=C; this._sfN=d.order.length; /* a new shoot (the cache follows it), or more of it read */ try{ Promise.resolve(L.query({limit:1})).catch(()=>null); }catch(_){} } return true; }
+  askSigWant(){ if(this.askFill()) return true; const a=this.state.ask, A=window.LuminaAsk; if(!a||!a.q||!A) return false; try{ const st=A.parse(a.q,A.context(this.askItems())).st; return st.scope.some(c=>['focus','hi','sky','eyes'].includes(c.k)||(c.k==='is'&&(c.v==='soft'||c.v==='sharp'))); }catch(_){ return false; } }
   askSig(){ if(this._sgBusy||this.state.realLoad||!this.askSigWant()) return; const L=window.lumina; if(!L||typeof L.signals!=='function') return; const C=this.cvCache(), B=this.data.byId, id=this.data.order.find(x=>B[x]&&!C.S.has(x)); if(id==null) return;
     const f=B[id], pth=(f.fileObj&&f.fileObj.webkitRelativePath)||f.path||f.file||f.id; this._sgBusy=true;
     Promise.resolve().then(()=>(f.nopv||f.unread)?null:L.signals(pth)).then(v=>v,()=>null).then(g=>{ this._sgBusy=false; if(this._dead||this.cvCache()!==C) return; C.S.set(id,this.cvSubj(g)); this._sgV=(this._sgV||0)+1; if(!this._sgT) this._sgT=setTimeout(()=>{ this._sgT=0; if(!this._dead) this.forceUpdate(); },250); setTimeout(()=>{ if(!this._dead) this.askSig(); },0); }); }
