@@ -284,7 +284,7 @@
       return native('masks', { preview: P }).then(m => (Array.isArray(m) ? m : null), () => null);
     },
     // What a photo measures, for ranking and fuzzy filters, on its embedded preview (never a RAW
-    // decode). Debug builds: the op exists only there, so a Release app answers null. Takes a photo path; resolves to { v, size: [w, h], frame, grid: { columns, rows, sharp },
+    // decode; for a photo with white in it the RAW's photosites are also read, as stored). Debug builds: the op exists only there, so a Release app answers null. Takes a photo path; resolves to { v, size: [w, h], frame, grid: { columns, rows, sharp },
     // things: [...], focusOn }. `frame` and each thing carry { sharp, lead, peak, detail, exposure,
     // headroom, high, hot, low, streak, angle, area }: sharp is how crisp its edges are, 0 … 1 (edge width, so skin
     // and embroidery read on one scale); lead how much sharper it is than the rest of the photo, in
@@ -292,7 +292,13 @@
     // much there was to read; exposure stops from mid-grey and headroom the stops between its
     // brightest part and white (1.5 or more: exposed that far under); high the share blown to white
     // in the camera's JPEG, hot the share with a colour at its limit (not lost), low the share
-    // clipped dark; streak (0 … 1) and angle how one-directional the detail is. A thing also has
+    // clipped dark; streak (0 … 1) and angle how one-directional the detail is; warmth its mean
+    // colour from blue (negative) to orange, colour how much colour there is, hue (CIELAB degrees,
+    // absent when neutral) and blue the share that is sky blue. Where the frame has
+    // white and the file is a compressed Sony ARW, each also has blown: { there, rebuild, gone },
+    // its `high` split by what the sensor recorded (every colour still there, one or two clipped,
+    // all three clipped), and the answer has sensor: { red, green, blue }, the share of the sensor
+    // clipped per colour. A thing also has
     // { id, kind, box, label ('dog' | 'cat'), centre, offCentre, edges, cut } and a face { of,
     // quality, eyes }; its ids are lumina.masks' ('subject', 'person-1', …) plus 'animal-n' and
     // 'face-n'. focusOn names the thing holding most of the crisp detail. A number the Mac can't
@@ -302,6 +308,24 @@
       const P = previewAt.get(String(rel));
       if (!P) return Promise.resolve(null);
       return native('signals', { preview: P }).then(s => (s && typeof s === 'object' && !Array.isArray(s) ? s : null), () => null);
+    },
+    // A question asked of the shoot's signals (Debug builds; a Release app answers null): which
+    // photos, in what order. q = { of, where: [{ key, min, max, is }], rank, limit }: `of` is what
+    // is judged in each photo ('subject', the default, which is the frame when there is no subject
+    // of size; 'frame'; or a kind: 'person', 'face', 'object', 'animal', 'sky', 'background');
+    // a where's key is one of lumina.signals' numbers on that thing ('sharp', 'blown.gone', …,
+    // 'frame.high' for the frame's) with min / max, or a verdict with is: focus 'on' | 'behind',
+    // highlights 'none' | 'there' | 'rebuild' | 'gone', sky 'none' | 'white' | 'dark' | 'blue' |
+    // 'warm' | 'grey'; rank is a key or a list, '-' in front for
+    // largest first. `paths` defaults to every photo read. Resolves to { rows: [{ path, of,
+    // values, focus, highlights, sky }], passed, failed, without, unknown, measured, total }: unknown
+    // counts photos a needed number could not be measured for (never passed, never failed), and
+    // measured of total says how much of the shoot the answer covers so far; the Mac measures the
+    // rest in the background, so ask again. Null for a question it can't read.
+    query: (q, paths) => {
+      const items = (Array.isArray(paths) ? paths.map(String) : [...previewAt.keys()]).map(p => previewAt.get(p)).filter(Boolean);
+      if (!items.length || !q || typeof q !== 'object') return Promise.resolve(null);
+      return native('signalsQuery', { query: q, items }).then(r => (r && typeof r === 'object' && Array.isArray(r.rows) ? r : null), () => null);
     },
     // Sensor dust across a shoot, found by the Mac on the embedded previews (never a RAW decode).
     // Takes photo paths (best: one per stack, different scenes, stopped down); resolves to

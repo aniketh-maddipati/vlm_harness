@@ -72,13 +72,17 @@ nonisolated final class SetsIngest: @unchecked Sendable {
     private var rootPaths: [String: RootPath] = [:]
     private var gone: Set<String> = []
     private var stats = Stats()
-    private let previewCache = NSCache<NSString, NSData>()
+    private let previewCache: HeldCache
     /// Heads just read, by `rel`: the page asks for a file's preview right after its head.
-    private let headCache = NSCache<NSString, NSData>()
+    private let headCache: HeldCache
     private let readQueue = OperationQueue()
     private let prefetchQueue = OperationQueue()
 
-    init(workers: Int? = nil) {
+    /// `held`: the caches also keep every entry in a table of their own, so what they answer does not
+    /// depend on what the system evicted. For tests that count bytes read; the app never passes it.
+    init(workers: Int? = nil, held: Bool = false) {
+        previewCache = HeldCache(limit: 96 << 20, held: held)   // ~100 previews: the cursor window, and what was read before a pull
+        headCache = HeldCache(limit: 24 << 20, held: held)      // ~90 heads: far more than are between head and preview at once
         // A switch for the probe and Debug builds only (S4): the app's Release build has no such
         // read, so it always takes the default below.
         #if DEBUG || LUMINA_TOOLS
@@ -94,8 +98,6 @@ nonisolated final class SetsIngest: @unchecked Sendable {
         prefetchQueue.name = "lumina.ingest.prefetch"
         prefetchQueue.maxConcurrentOperationCount = 2
         prefetchQueue.qualityOfService = .utility
-        previewCache.totalCostLimit = 96 << 20           // ~100 previews: the cursor window, and what was read before a pull
-        headCache.totalCostLimit = 24 << 20              // ~90 heads: far more than are between head and preview at once
     }
 
     // MARK: Roots
@@ -360,6 +362,13 @@ nonisolated final class SetsIngest: @unchecked Sendable {
         return data
     }
 
+    /// A byte range of a file as stored (the RAW's photosites, for `LookSensor`): read like every
+    /// other read here (read-only, no link followed, stopped when the card goes), never cached.
+    func bytes(_ rel: String, offset: Int, length: Int) throws -> Data {
+        guard offset >= 0, length > 0 else { throw Failure(.bad, "nothing to read") }
+        return try read(rel, offset: offset, length: length, allowShort: false)
+    }
+
     /// The embedded preview, upright: as stored, or turned and saved again as a 0.92 JPEG when the
     /// camera was turned (what the page's own canvas step made). The page reads it once to make
     /// its grid thumbnail and measure it, then only ever holds its URL for the large view.
@@ -541,5 +550,26 @@ nonisolated final class SetsIngest: @unchecked Sendable {
         ctx.rotate(by: angle)
         ctx.draw(image, in: CGRect(x: -CGFloat(image.width) / 2, y: -CGFloat(image.height) / 2, width: CGFloat(image.width), height: CGFloat(image.height)))
         return ctx.makeImage()
+    }
+}
+
+/// The reader's byte cache: an NSCache, which the system may empty whenever it likes (it did, mid-test,
+/// 2026-12-02), and when `held` a table beside it that keeps every entry until `removeAllObjects`.
+private final class HeldCache {
+    private let cache = NSCache<NSString, NSData>()
+    private let lock = NSLock()
+    private var table: [NSString: NSData]?
+    init(limit: Int, held: Bool) { cache.totalCostLimit = limit; table = held ? [:] : nil }
+    func object(forKey key: NSString) -> NSData? {
+        if let hit = cache.object(forKey: key) { return hit }
+        lock.lock(); defer { lock.unlock() }; return table?[key]
+    }
+    func setObject(_ data: NSData, forKey key: NSString, cost: Int) {
+        cache.setObject(data, forKey: key, cost: cost)
+        lock.lock(); defer { lock.unlock() }; if table != nil { table?[key] = data }
+    }
+    func removeAllObjects() {
+        cache.removeAllObjects()
+        lock.lock(); defer { lock.unlock() }; if table != nil { table = [:] }
     }
 }

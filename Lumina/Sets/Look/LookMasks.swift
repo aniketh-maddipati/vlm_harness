@@ -42,12 +42,12 @@ nonisolated enum LookMasks {
     }
 
     /// A box in fractions of the photo (0 … 1, from the top left).
-    struct Box: Equatable, Sendable {
+    struct Box: Equatable, Sendable, Codable {
         var x: Double, y: Double, w: Double, h: Double
     }
 
     /// A point in fractions of the photo (0 … 1, from the top left).
-    struct Point: Equatable, Sendable {
+    struct Point: Equatable, Sendable, Codable {
         var x: Double, y: Double
     }
 

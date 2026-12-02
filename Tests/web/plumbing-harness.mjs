@@ -126,14 +126,30 @@ const loaded = page => page.waitForFunction(() => { const l = __lumina.logic(); 
   ok(masks.unknown === null && (bridge.maskAsks || []).length === 1, 'masks: a path that was not read resolves to null without asking the Mac', { masks, asked: (bridge.maskAsks || []).length });
   // Signals: lumina.signals(path) is the Mac's measures of one photo (sharpness, focus, exposure, per
   // thing found in it), for ranking and filters; plumbing sends where the preview is, as for masks.
+  // the page measures every photo in the background once a shoot is read (Debug: askFill / askSig); wait for that to settle, then count only this test's asks
+  await page.waitForFunction(() => { const l = __lumina.logic(); return !l._sgBusy && l.askSigN && l.askSigN()[0] === l.data.order.length; }, null, { timeout: 20000 }).catch(() => {});
+  const s0 = (bridge.signalAsks || []).length, q0 = (bridge.queryAsks || []).length;
+  const bg = await page.evaluate(() => { const l = __lumina.logic(); return { n: l.data.order.length, measured: l.askSigN()[0], ask: !!l.state.ask }; });
+  ok(q0 >= 1 && bridge.queryAsks[0].items.length === bg.n && bg.measured === bg.n && !bg.ask, 'signals: once a shoot is read the Mac is asked to measure all of it in the background, and every photo\'s verdicts land without a quality word typed', { q0, ...bg });
   const signals = await page.evaluate(async () => {
     const P = __lumina.logic().real, a = P[0].path;
     return { a, found: await lumina.signals(a), unknown: await lumina.signals('nowhere/DSC0.ARW') };
   });
   ok(signals.found && signals.found.v === 1 && signals.found.frame.sharp === 0.82 && signals.found.things[0].lead === 0.4 && signals.found.things[0].id === signals.found.focusOn, 'signals: lumina.signals(path) resolves to the Mac\'s measures', signals.found);
-  const askedSignal = (bridge.signalAsks || [])[0];
+  const askedSignal = (bridge.signalAsks || [])[s0];
   ok(askedSignal && askedSignal.p === signals.a && askedSignal.o > 0 && askedSignal.l > 0 && askedSignal.ori >= 1, 'signals: the Mac gets the preview\'s path, byte range and orientation', askedSignal);
-  ok(signals.unknown === null && (bridge.signalAsks || []).length === 1, 'signals: a path that was not read resolves to null without asking the Mac', { signals, asked: (bridge.signalAsks || []).length });
+  ok(signals.unknown === null && (bridge.signalAsks || []).length - s0 === 1, 'signals: a path that was not read resolves to null without asking the Mac', { signals, asked: (bridge.signalAsks || []).length - s0 });
+  // Query: lumina.query(q, paths?) asks the Mac a question about the shoot's signals; every photo read by default.
+  const asked = await page.evaluate(async () => {
+    const all = __lumina.logic().real.map(p => p.path);
+    const q = { of: 'subject', where: [{ key: 'sharp', min: 0.5 }, { key: 'highlights', is: ['none', 'there'] }], rank: '-sharp', limit: 20 };
+    return { n: all.length, whole: await lumina.query(q), two: await lumina.query(q, all.slice(0, 2).concat('nowhere/DSC0.ARW')), bad: await lumina.query({ of: 'nonsense' }), none: await lumina.query(q, ['nowhere/DSC0.ARW']), empty: await lumina.query(null) };
+  });
+  const firstAsk = (bridge.queryAsks || [])[q0];
+  ok(asked.whole && asked.whole.total > 2 && asked.whole.total <= asked.n && asked.whole.rows.length === asked.whole.measured && asked.whole.rows[0].values.sharp === 0.82 && firstAsk && firstAsk.query.rank === '-sharp' && firstAsk.items.length === asked.whole.total && firstAsk.items[0].o > 0,
+     'query: lumina.query(q) asks about every photo read, by preview, and resolves to the rows and how much was measured', { whole: asked.whole && { ...asked.whole, rows: asked.whole.rows.length }, n: asked.n });
+  ok(asked.two && asked.two.total === 2 && asked.bad === null && asked.none === null && asked.empty === null && (bridge.queryAsks || []).length - q0 === 3,
+     'query: paths narrow it to the ones read; an unreadable question is null; nothing to ask about does not reach the Mac', { two: asked.two, bad: asked.bad, none: asked.none, asks: (bridge.queryAsks || []).length - q0 });
 
   // Pick's selection (2026-11-17): a real mouse drag across three photos selects them (a dotted box) and starts no
   // system drag; ⌘A through the menu selects the row and keeps nothing; Esc clears. Nothing is decided by any of it.

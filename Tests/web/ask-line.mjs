@@ -25,7 +25,7 @@ const start = async ask => {
   const L = (f, a) => page.evaluate(f, a), wait = ms => page.waitForTimeout(ms), key = async (k, ms = 150) => { await page.keyboard.press(k); await wait(ms); };
   const st = () => L(() => { const l = __lumina.logic(), s = l.state, q = x => document.querySelector('[data-lumina="' + x + '"]'), day = id => l.data.byId[id].date10;
     return { ask: s.ask ? s.ask.q : null, line: !!q('ask-line'), focus: !!document.activeElement && document.activeElement.dataset.lumina === 'ask', footer: !!q('footer'), up: q('ask-up') ? q('ask-up').dataset.open : null,
-      crumbs: [...document.querySelectorAll('[data-lumina="ask-crumb"]')].map(e => e.textContent), glimpse: q('ask-glimpse') ? q('ask-glimpse').textContent : '', say: q('ask-say') ? q('ask-say').textContent : '', ghost: q('ask-ghost') ? q('ask-ghost').textContent : '',
+      crumbs: [...document.querySelectorAll('[data-lumina="ask-crumb"]')].map(e => e.textContent), glimpse: q('ask-glimpse') ? q('ask-glimpse').textContent : '', chips: [...document.querySelectorAll('[data-lumina="ask-chip"]')].map(e => e.textContent), say: q('ask-say') ? q('ask-say').textContent : '', ghost: q('ask-ghost') ? q('ask-ghost').textContent : '',
       ring: [...document.querySelectorAll('[data-ask="1"]')].map(e => day(e.dataset.tile)).sort(), tagged: document.querySelectorAll('[data-ask]').length, dim: [...document.querySelectorAll('[data-tile]')].filter(e => getComputedStyle(e.firstElementChild).opacity !== '1' || getComputedStyle(e.firstElementChild).filter !== 'none').length,
       cells: l.layout().cells.map(c => day(c.id)), kept: l.kept().length, marks: Object.keys(s.marks).length, undo: s.undo.length, cur: s.cur, view: s.view, large: !!s.large, glance: !!s.glance, pass: s.pass || 1, has: !!window.LuminaAsk }; });
   const asked = await L(() => performance.getEntriesByType('resource').map(e => e.name).filter(n => /lumina-ask\.js/.test(n)));
@@ -144,7 +144,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   await type('just give me rank by focus and if its show me whats in or out for each and you can tiebreak, then group the ones with similar subjects so i can just pick one and toss the rest. lock rows');
   await page.waitForTimeout(200); s = await st();
   ok(!/not a word/.test(s.glimpse) && /rank = most detail first/.test(s.glimpse), 'the whole sentence reads: no unknown word, the glimpse names the steps', s.glimpse);
-  ok(same(s.crumbs.map(t => t.replace(/^›/, '').replace(/\d+$/, '')), ['everything', 'by similar', 'rank by focus', 'ties by time', 'in or out', 'pick one', 'lock rows', 'preview']), 'a crumb for every step, in order', s.crumbs);
+  ok(same(s.crumbs.map(t => t.replace(/^›/, '').replace(/\d+$/, '')), ['rank by focus · ties by time · in or out', 'by similar · pick one · lock rows', 'preview']), 'a chip for each step said (", then" splits them), in order', s.crumbs);
   await key('Enter', 300); cv = await L(() => __cv);
   const ar = cv.find(x => x[0] === 'arrange');
   ok(ar && ar[1].groupBy === 'similar' && ar[1].orderBy === 'sharp' && ar[1].dir === 'desc' && ar[1].mark === 'focus' && ar[1].ids.length === 9, 'one arrange: rows by similar, ranked by focus, focus marks, all photos', cv);
@@ -166,6 +166,59 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   await type('rank by focus'); await key('Enter', 250); s = await st();
   ok(/ranking is not here yet/.test(s.glimpse) && s.undo === u2, 'no canvas: "ranking is not here yet"', s.glimpse);
   await key('Escape', 200); await key('Escape', 300);
+
+  // steps in a row: one chip per step, one arrange, one undo step; then chips for what next; a word it doesn't know offers the nearest
+  {
+    await L(() => { window.__cv = []; let cur = null; window.luminaCanvas = { arrange: a => { __cv.push(['arrange', a]); cur = { ids: a.ids, groupBy: a.groupBy || null, orderBy: a.orderBy || null, dir: a.dir || null, mark: a.mark || null }; return true; }, reset: () => { cur = null; __cv.push(['reset']); return true; }, current: () => cur, mode: m => { __cv.push(['mode', m]); return true; }, propose: ids => { __cv.push(['propose', ids]); return true; }, lock: v => true }; });
+    if (!(await st()).line) await key('Slash', 250);
+    const k0 = (await st()).kept, u0 = (await st()).undo;
+    await type('day 1 in a row, then sharpest first, then clear the rest'); let s = await st();
+    ok(same(s.crumbs.map(t => t.replace(/^›/, '').replace(/\d+$/, '')), ['day 1 · one row', 'rank by focus', 'the rest · un-keep', 'preview']), 'a chain: one chip per step', s.crumbs);
+    await key('Enter', 400); let cv = await L(() => __cv); s = await st();
+    const ar = cv.filter(x => x[0] === 'arrange').pop();
+    ok(ar && ar[1].groupBy === 'none' && ar[1].orderBy === 'sharp' && same(await L(ids => ids.map(id => __lumina.logic().data.byId[id].date10), ar[1].ids), days(5, 0)), 'one arrange: day 1, one row, ranked', ar);
+    ok(s.undo === u0 + 1, 'the chain is one undo step', [u0, s.undo]);
+    await wait(1700); s = await st();
+    ok(s.chips.length >= 2 && s.chips.includes('keep these') && s.chips.includes('sharpest first') === false, 'after a view: chips for what next, none already in place', s.chips);
+    const before = (await L(() => __cv.length));
+    await L(() => [...document.querySelectorAll('[data-lumina="ask-chip"]')].find(e => e.textContent === 'keep these').click()); await wait(300); s = await st();
+    ok(s.ask === 'keep these' && s.undo === u0 + 1 && s.kept === k0 && (await L(() => __cv.length)) === before, 'a change chip fills the line and waits for ⏎', s);
+    ok(s.crumbs.some(t => /^›?these5$/.test(t)), '…on the photos on screen: these 5', s.crumbs);
+    await key('Enter', 400); s = await st();
+    ok(s.kept === k0 + 5 - (await L(() => __lumina.logic().kept().filter(id => __lumina.logic().data.byId[id].date10 !== '2026-09-01').length)) || s.kept >= 5, 'keep these keeps the 5 on screen', s.kept);
+    ok(s.undo === u0 + 2, '…as one more undo step', s.undo);
+    await key('Meta+KeyZ', 300); s = await st();
+    ok(s.kept === k0, '⌘Z takes the keep back', [k0, s.kept]);
+    await key('Escape', 200); if (!(await st()).line) await key('Slash', 250);
+    await type('day 1'); await key('Enter', 300); await wait(1700);
+    const n0 = (await L(() => __cv.length)); s = await st();
+    await L(() => { const c = [...document.querySelectorAll('[data-lumina="ask-chip"]')].find(e => e.textContent === 'sharpest first'); if (c) c.click(); }); await wait(400); s = await st();
+    const last = (await L(() => __cv)).slice(n0).filter(x => x[0] === 'arrange').pop();
+    ok(last && last[1].orderBy === 'sharp' && last[1].ids.length === 5, 'a view chip runs at once on the photos on screen', last);
+    await key('Escape', 200); await key('Escape', 200); if (!(await st()).line) await key('Slash', 250);
+    await type('by focus'); await key('Enter', 300);
+    ok((await L(() => __cv)).filter(x => x[0] === 'arrange').pop()[1].groupBy === 'focus', 'by focus: rows by focus through the canvas');
+    await key('Escape', 200); if (!(await st()).line) await key('Slash', 250);
+    const u4 = (await st()).undo; await type('newest first'); await key('Enter', 300); s = await st();
+    ok(/newest first is not here yet/.test(s.glimpse) && s.undo === u4, 'newest first on a canvas without it: says so, no undo step', [s.glimpse, s.undo, u4]);
+    await key('Escape', 200); await key('Escape', 200); if (!(await st()).line) await key('Slash', 250);
+    await type('keeprs day 1'); s = await st();
+    ok(/try “keepers day 1”/.test(s.glimpse) && s.chips.includes('try “keepers day 1”'), 'a word it doesn\'t know: the nearest one, offered', [s.glimpse, s.chips]);
+    const u3 = s.undo; await key('Enter', 250); s = await st();
+    ok(s.undo === u3 && s.ask === 'keeprs day 1', '…never applied on a guess', s);
+    await L(() => [...document.querySelectorAll('[data-lumina="ask-chip"]')][0].click()); await wait(250); s = await st();
+    ok(s.ask === 'keepers day 1' && s.undo === u3, '…the chip puts it in the line', s.ask);
+    await key('Escape', 200); await key('Escape', 200); if (!(await st()).line) await key('Slash', 250);
+    const n5 = await L(() => __cv.length), u5 = (await st()).undo, k5 = (await st()).kept;
+    await type('clear the deck'); await key('Enter', 400); s = await st(); const fp = (await L(() => __cv)).slice(n5);
+    const pr = fp.find(x => x[0] === 'propose');
+    ok(pr && pr[1].length >= 1 && fp.some(x => x[0] === 'mode' && x[1] === 'first') && !s.line && s.kept === k5 && s.undo === u5, 'clear the deck: picks proposed to the canvas, its first-pass keys on, the line closed, nothing kept', [fp, s.line, s.kept]);
+    await L(() => { delete window.luminaCanvas.propose; }); await key('Slash', 250);
+    await type('first pass'); await key('Enter', 400); s = await st();
+    ok(s.line && s.undo === u5 + 1, 'without propose: the picks as a view, as before', s);
+    await key('Escape', 200); await key('Escape', 200); await key('Escape', 300);
+    await L(() => { delete window.luminaCanvas; });
+  }
 
   // ? is still the keys sheet, and with the script it names the line
   s = await st();
