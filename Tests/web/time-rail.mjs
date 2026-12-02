@@ -47,6 +47,15 @@ const rail = p => p.evaluate(() => [...document.querySelectorAll('[data-lumina="
   ok(after.tray && after.n === '1 / 20', 'the picks tray comes with the first ⏎', after);
   await page.keyboard.press('Meta+z'); await page.waitForTimeout(300);
   ok(!(await page.evaluate(() => !!document.querySelector('[data-lumina="keepers-tray"]'))), '…and goes with ⌘Z', null);
+  // the row's bar: its proposed pick's score, coloured by what is wrong with it; a row whose pick can't be told sinks
+  { const q = await page.evaluate(() => { const l = __l(), S = l.cvCache().S, R = l.data.R, pk = r => l.cvProp(r); l._dead = true; /* stops askSig's refill for the moment */ const all = (r, j) => r.ids.forEach(id => j ? S.set(id, { ...j }) : S.delete(id)); /* the pick is the row's best, so every photo of the row is set */ all(R[0], null); all(R[1], { s: 0.8, focus: 'on' }); all(R[2], { s: 0.3, focus: 'behind' }); all(R[3], { s: 0.6, focus: 'on', hi: 'there' }); l.forceUpdate();
+      return new Promise(res => setTimeout(() => res([...document.querySelectorAll('[data-lumina="rail-tick"]')].map(n => { const st = n.querySelector('[data-lumina="rail-status"]'); return { sink: st.dataset.sink, tip: st.title, fg: getComputedStyle(n.querySelector('[data-lumina="rail-time"]')).color, q: [...st.querySelectorAll('[data-q]')].map(x => +parseFloat(getComputedStyle(x).flexGrow).toFixed(2)) }; })), 150)); });
+    await shot('rail-4-pick-bar');
+    ok(q[0].sink === '1' && q[0].q.join() === '0,0,0,1' && q[0].fg === 'rgb(239, 236, 230)' && /can't be told/.test(q[0].tip), 'a row whose pick is not measured sinks: no fill, the tooltip says (the cursor sits on it, so its time stays bright)', q[0]);
+    ok(q[1].sink === '0' && q[1].q.join() === '0.8,0,0,0.2' && /focus 80/.test(q[1].tip), 'the pick in focus: green, filled to its score', q[1]);
+    ok(q[2].q.join() === '0,0,0.08,0.92' && /focus missed/.test(q[2].tip), 'the pick a dud: a short red stub', q[2]);
+    ok(q[3].q.join() === '0,0.6,0,0.4' && /white the RAW still holds/.test(q[3].tip), 'the pick blown but fixable: amber to its score', q[3]);
+    await page.evaluate(() => { const l = __l(); l._dead = false; l.cvCache().S.clear(); l.forceUpdate(); }); await page.waitForTimeout(150); }
   // J / L: the previous / next gap on the rail; ⇧J ⇧L the previous / next lens change; the rail follows the cursor
   const at = () => page.evaluate(() => { const l = __l(), c = l.curCell(); return { ri: c.ri, say: l.state.toast || '', lit: [...document.querySelectorAll('[data-lumina="rail-tick"]')].findIndex(n => n.dataset.on === '1') }; });
   await page.keyboard.press('l'); await page.waitForTimeout(400); let j = await at(); await shot('rail-3-L');
