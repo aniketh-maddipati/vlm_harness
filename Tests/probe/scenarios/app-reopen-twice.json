@@ -30,14 +30,16 @@
    "settleMs": 200
   },
   {
-   "do": "key",
-   "k": "f",
-   "settleMs": 200
+   "do": "js",
+   "src": "const l=__probe.logic(); l.setState({flags:{...l.state.flags,[l.state.cur]:true}}); return l.data.byId[l.state.cur].file",
+   "why": "no key flags a photo since F became the focus view; the flag is set as a saved session would carry it, to check it survives a relaunch"
   },
   {
    "do": "key",
    "k": "ArrowDown",
-   "settleMs": 200
+   "settleMs": 200,
+   "shift": true,
+   "why": "⇧↓ moves to the row below in the same column (↓ finishes the row)"
   },
   {
    "do": "key",
