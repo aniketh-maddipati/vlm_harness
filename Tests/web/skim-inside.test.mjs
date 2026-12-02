@@ -87,3 +87,16 @@ test('the page draws the inside pass through the mask and keeps the layer with t
   const to = extractMethod(src, 'lkTo', 'lkTo(c) {');
   assert.match(to, /this\.lkLocOn\(c\) \? 'in' : 'clip'/, 'the inside tab falls back to the clip when it has no shape');
 });
+
+test('healing: a shot whose clip has a Remove patch carries it by its path; the page says where the patch goes', () => {
+  const S = [{id:'a', a:0, len:2}, {id:'b', a:1, len:1}];
+  const info = {a:{path:'A.MP4', L:{}, mode:0, loc:null, track:null, patch:'/Save/A patch.mov'}, b:{path:'B.MP4', L:{}, mode:0, loc:{ev:1}, track:null, patch:'/Save/B patch.mov'}};
+  const j = C.reelShots(S, s => info[s.id]);
+  assert.deepEqual(j.shots[0], {path:'A.MP4', a:0, len:2, patch:'/Save/A patch.mov'}, 'no look: the clip and its patch');
+  assert.deepEqual(j.shots[1], {path:'B.MP4', a:1, len:1, patch:'/Save/B patch.mov'}, 'an inside layer with no track on the Mac is left out, the patch stays');
+  assert.equal(j.cubes.length, 0);
+  assert.match(src, /over its clip in the next \.fcpxml and the Reel’s render/, 'the follow line says the patch is in the render too');
+  assert.match(src, /still camera only\), as a layer for Final Cut next to the \.fcpxml, and in the Reel’s render/, 'the Remove button says so, and that it is still camera only');
+  const trust = fs.readFileSync(new URL('../../docs/release/TRUST.md', import.meta.url), 'utf8');
+  assert.match(trust, /\| `skimRender` \|[^\n]*the Remove patches `skimRemove` wrote, named by their paths, read only and only inside the Save to folder or a folder Skim was let into/, 'the TRUST row');
+});
