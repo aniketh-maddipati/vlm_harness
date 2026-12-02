@@ -11,8 +11,11 @@ import Vision
 ///
 /// Requests, each pinned to one revision so the same photo gives the same tags until this file
 /// says otherwise: `VNClassifyImageRequest` (Apple's fixed taxonomy), `VNDetectFaceRectanglesRequest`
-/// (a count only, no landmarks, nobody recognised) and `VNRecognizeTextRequest` at the fast level
-/// with no language correction. What is kept of their answers is `LookTags`.
+/// (a count only, no landmarks, nobody recognised) and `VNRecognizeTextRequest` at the accurate level
+/// with no language correction. The fast level misread lit and stylised signs (an SD card's
+/// "GOODFELLAS" came back "dftllas" on one frame and nothing on the next; accurate read
+/// "ooddfellas" on both, and a shop's "cold beer"), for about 55 ms more per photo on an M-series
+/// Mac (58 card photos 5.0 s → 8.1 s with the reads). What is kept of their answers is `LookTags`.
 ///
 /// Thread-safe. One photo at a time at `.utility`, one finding per photo however many ask.
 nonisolated final class SetsTags: @unchecked Sendable {
@@ -106,7 +109,7 @@ nonisolated final class SetsTags: @unchecked Sendable {
         faces.revision = facesRevision
         let text = VNRecognizeTextRequest()
         text.revision = textRevision
-        text.recognitionLevel = .fast
+        text.recognitionLevel = .accurate
         text.usesLanguageCorrection = false
         // Each on its own: one request failing (or unsupported on this Mac) leaves the others.
         let sceneRan = (try? handler.perform([scene])) != nil

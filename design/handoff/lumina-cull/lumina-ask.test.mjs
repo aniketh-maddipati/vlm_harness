@@ -58,7 +58,7 @@ eq('look: ↑↓ picks another candidate',pl('day 2 sky cooler',{step:2}).ops[0]
 eq('look: a typed amount wins',pl('kept darker 0.2').ops,[{op:'look',ids:[0,7],key:'ev',by:-0.2}]);
 eq('group, with and without a scope',[pl('by camera').ops,pl('day 2 by lens').ops],[[{op:'group',by:'body'}],[{op:'view',ids:[6,7,8,9,10,11]},{op:'group',by:'lens'}]]);
 eq('an unknown word changes nothing',pl('keep camel '),{ok:false,why:'"camel" is not a word it knows',ops:[],undo:[],n:0,report:''});
-eq('nothing to do is said',[pl('kept keep').why,pl('day 3 kept drop').why,pl('best day 1').why,pl('by').why,pl('').why],['already kept','no photos match','best how many?','by what? day, camera, lens, source, similar','']);
+eq('nothing to do is said',[pl('kept keep').why,pl('day 3 kept drop').why,pl('best day 1').why,pl('by').why,pl('').why],['already kept','day 3 6 and kept 2 — no photo is both','best how many?','by what? day, camera, lens, source, similar','']);
 eq('unmeasured word refuses',A.plan(st('sky keep'),mk(p=>({...p,sky:undefined})),C).why,'sky has not been measured for this shoot yet');
 
 // how it read you
@@ -154,12 +154,30 @@ eq('multi-word completes',co('alr').ghost,'eady here');
   const N=Array.from({length:10},(_,i)=>({id:i,date:new Date(2026,10,29,9+(i>6?1:0),i*5).getTime(),kind:'raw',lum:i<8?0.05:0.4})), CN=A.context(N);
   eq('dark and bright read how bright a photo is',[A.resolve(A.parse('dark',CN).st,N,CN).ids.length,A.resolve(A.parse('bright',CN).st,N,CN).ids.length],[8,2]);
   eq('the clock looks off',A.clockOff(N),'09:00–11:00');
-  eq('night with an off clock says so',A.plan(A.parse('night',CN).st,N,CN).why,'no night photos by the camera’s clock; most dark photos are at 09:00–11:00, so the clock may be off: try dark');
+  eq('night with an off clock finds the dark photos',[A.resolve(A.parse('night',CN).st,N,CN).ids.length,A.glimpse(A.parse('night',CN).st,N,CN)],[8,'night = dark photos or a night sky: the camera’s clock reads 09:00–11:00 on dark photos, so it is off · a view, nothing is changed']);
   eq('…and the glimpse too',A.glimpse(A.parse('morning',CN).st,N,CN),'morning = 05:00–11:00 by the camera’s clock · most dark photos are at 09:00–11:00: the clock may be off, try dark · a view, nothing is changed');
   eq('dark is a crumb by name',A.resolve(A.parse('dark',CN).st,N,CN).steps[0].text,'dark');
-  eq('a grouping of nothing says why',A.plan(A.parse('night by similar',CN).st,N,CN).ok,false);
+  eq('a grouping of nothing says why',A.plan(A.parse('evening by similar',CN).st,N,CN).ok,false);
   eq('a clock that agrees says nothing',A.clockOff(N.map(p=>({...p,date:p.date+12*36e5}))),null);
   eq('no brightness measured: no guess',A.clockOff(P),null); }
+
+// the SD card's second run (2026-12-01): tiebreak by time, toss, scene words, bursts the canvas found
+{ const T=[{id:0,tags:['cityscape','night sky','skyscraper']},{id:1,tags:['storefront','sign','people']},{id:2,tags:['street sign','road']},{id:3,tags:['building']}].map(p=>({...p,date:new Date(2026,10,29,21).getTime(),kind:'raw',sharp:0.2+p.id/10})), CT=A.context(T);
+  const s2=t=>A.parse(t,CT).st, i2=t=>A.resolve(s2(t),T,CT).ids;
+  eq('tiebreak by time leaves nothing unknown',[st('rank by focus, tiebreak by time').unknown,st('rank by focus, tiebreak by time').arr],[[],{orderBy:'sharp',tie:true}]);
+  eq('toss reads as not',st('people sharpest first, toss the soft ones').scope,[{k:'has',v:'people',not:false},{k:'is',v:'soft',not:true}]);
+  eq('…toss the rest is still pick one',st('pick one and toss the rest').arr,{mode:'pickOne'});
+  eq('skyline means the cityscape labels the shoot has',[s2('skyline').unknown,i2('skyline')],[[],[0]]);
+  eq('city at night',[s2('city at night').unknown,i2('city')],[[],[0,3]]);
+  eq('signs: sign, street sign, storefront',i2('signs'),[1,2]);
+  eq('…as or chips that toss together',i2('toss the signs'),[0,3]);
+  eq('a scene word with no label in the shoot is unknown',s2('mountains ').unknown,['mountains']);
+  const B=[{id:0,sharp:.3,alike:'a'},{id:1,sharp:.8,alike:'a'},{id:2,sharp:.5,alike:'b'},{id:3,sharp:.4,alike:'b',stack:'s'},{id:4,sharp:.9}].map(p=>({...p,kind:'raw'})), CB=A.context(B);
+  eq('each burst follows the canvas rows that look alike',A.resolve(A.parse('best of each burst',CB).st,B,CB).ids,[1,2]);
+  eq('signs and storefronts is a list: either one',i2('signs and storefronts'),[1,2]);
+  eq('…and toss covers the whole list',i2('toss the signs and storefronts'),[0,3]);
+  eq('…but people and sky still means both',s2('people and cityscape').scope.map(c=>!!c.or),[false,false,true]);
+  eq('bursts missing from what the scope found say so',A.plan(s2('signs, best of each burst'),T,CT).why,'none of these 2 photos is in a burst'); }
 
 // more words from the SD card (2026-11-30): but, it, except, read, sharpest, each burst
 { eq('but, it, except',[st('people but not blurry').scope,st('day 1 except kept').scope],[[{k:'has',v:'people',not:false},{k:'is',v:'soft',not:true}],[{k:'day',v:1,not:false},{k:'keep',v:true,not:true}]]);
@@ -170,5 +188,27 @@ eq('multi-word completes',co('alr').ghost,'eady here');
   const T=mk(p=>({...p,tags:[],text:p.id===4?['exit']:[]})), CT=A.context(T);
   eq('read = photos with words in them',A.resolve(A.parse('signs i can read',CT).st,T,CT).ids,[4]);
   eq('read on an untagged shoot says so',pl('read').why,'text in the photos has not been measured for this shoot yet'); }
+
+// names read on signs (2026-12-01): Vision's accurate text on the SD card read "goodfellas" as "ooddfellas" and "ooddielas"
+{ const T=[{id:0,text:['ooddfellas','italian','restaurant']},{id:1,text:['ooddielas','italian','restaurant']},{id:2,text:['the','westin','bund','center','shanghai']},{id:3,text:['shanghai','the','bun']},{id:4,text:['dftllas']},{id:5,text:[]}].map(p=>({...p,kind:'raw',sharp:p.id/10})), CT=A.context(T);
+  const s2=t=>A.parse(t,CT).st, i2=t=>A.resolve(s2(t),T,CT).ids;
+  eq('a name on a sign is a word read in the photo',[s2('goodfellas').scope,i2('goodfellas')],[[{k:'text',v:'goodfellas',not:false}],[0,1]]);
+  eq('…exact words too, and a word inside a longer one',[i2('westin'),i2('italian restaurant')],[[2],[0,1]]);
+  eq('…a near word is not a different one (bund is not bun)',i2('bund'),[2]);
+  eq('…a word read nowhere is still unknown',s2('sushi ').unknown,['sushi']);
+  eq('…and toss works on it',i2('toss goodfellas'),[2,3,4,5]);
+  const W=[{id:0,text:['goddfellas']},{id:1,text:['coddíelas']},{id:2,text:['cold','beer']},{id:3,text:['goldfish']}].map(p=>({...p,kind:'raw'})), CW=A.context(W);
+  eq('…one sign read two ways in two frames (what the app read): both, accents folded',A.resolve(A.parse('goodfellas',CW).st,W,CW).ids,[0,1]);
+  eq('…the second way alone is not close enough',A.resolve({scope:[{k:'text',v:'goodfellas',not:false}],verb:{k:'show'},unknown:[]},W.slice(1),A.context(W.slice(1))).ids,[]);
+  eq('the sharpest westin is one; the best ones is not',[s2('keep the sharpest westin').verb,s2('keep the best ones').verb,s2('keep the best 3').verb,s2('keep the sharpest goodfellas').verb,s2('keep the best shots').verb],[{k:'best',n:1},{k:'best',n:null},{k:'best',n:3},{k:'best',n:1},{k:'best',n:null}]);
+  { const U=[{id:0,people:true,text:[]},{id:1,people:false,text:['the','bund']},{id:2,people:true,text:[]}].map(p=>({...p,kind:'raw'})), CU=A.context(U);
+    eq('no photo is both says what each part finds',A.plan(A.parse('people on the bund',CU).st,U,CU).why,'with people 2 and says “bund” 1 — no photo is both'); }
+  eq('a list of things seen is either, a word of its own is not',s2('signs and people').scope.map(c=>!!c.or),[false]);
+  eq('best one is best 1',s2('goodfellas, keep the best one').verb,{k:'best',n:1});
+  eq('…but the best one of each burst is one per burst',[s2('keep the best one of each burst').verb,s2('keep the best one of each burst').arr],[{k:'best',n:null},{each:true}]);
+  const O=[{id:0,tall:true},{id:1,tall:false},{id:2}].map(p=>({...p,kind:'raw'})), CO=A.context(O);
+  eq('vertical, portrait, horizontal, landscape',['vertical','portrait shots','horizontal','landscape'].map(t=>A.resolve(A.parse(t,CO).st,O,CO).ids),[[0],[0],[1],[1]]);
+  eq('…and an unmeasured shape says so',A.plan(A.parse('vertical',CT).st,T,CT).why,'tall has not been measured for this shoot yet');
+  eq('four-word phrases: pick one per row',[s2('pick one per row').unknown,s2('pick one per row').arr],[[],{mode:'pickOne'}]); }
 
 console.log(bad?'\n'+bad+' FAILED':'\nall ok'); process.exit(bad?1:0);
