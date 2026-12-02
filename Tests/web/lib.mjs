@@ -247,6 +247,7 @@ export class Bridge {
         const kept = Object.keys(scores).filter(k => scores[k] >= cut);
         const out = { scores, cut, best, found: best >= 0.1, check: 'words', sure: [], kept: kept.length, looks: qs.slice(1), rel, model: 'stub-siglip', ms: 1 };
         const also = (this.siglipAlso || {})[msg.content]; if (also) { out.keep = [...new Set((out.found ? kept : []).concat(also))]; out.found = out.keep.length > 0; out.by = Object.fromEntries(out.keep.map(r => [r, also.includes(r) && !(kept.includes(r) && best >= 0.1) ? 'label' : 'image'])); }   // SetsBridge: + Vision's sure labels and the 4B tags
+        const unsure = (this.siglipUnsure || {})[msg.content]; out.unsure = unsure ? unsure.filter(r => !(out.keep || kept).includes(r)) : [];   // SetsBridge: the can't-tell band (kept on SigLIP alone, a label under 0.6), counted and never shown
         if (!out.found) out.nearest = this.siglipNearest || []; return out; }
       case 'masks': {
         (this.maskAsks = this.maskAsks || []).push(msg.preview);
@@ -263,8 +264,11 @@ export class Bridge {
         const q = msg.preview;
         if (!(q && q.p && +q.o > 0 && +q.l > 0 && this.resolve(q.p) && !this.gone.has(q.p.split('/')[0]))) return null;
         const m = { sharp: 0.82, peak: 1, detail: 0.06, exposure: -0.4, headroom: 0.2, high: 0, hot: 0.02, low: 0.01, streak: 0.1, angle: 0, area: 1 };
+        // with a box: the numbers inside it (SetsSignals.inside): bridge.boxes = {rel: {sharp, high, hot, blown?, edges, cut}}
+        if (msg.box) { (this.boxAsks = this.boxAsks || []).push({ p: q.p, box: msg.box }); return (this.boxes && this.boxes[q.p]) || { ...m, lead: -0.1, area: msg.box[2] * msg.box[3], centre: [0.5, 0.5], offCentre: 0, edges: [], cut: 0 }; }
         return { v: 1, size: [1536, 1024], frame: m, grid: (this.grids && this.grids[q.p]) || { columns: 2, rows: 1, sharp: [0.8, null] }, focusOn: 'person-1',
-                 things: [{ ...m, lead: 0.4, id: 'person-1', kind: 'person', box: [0.25, 0.25, 0.5, 0.5], area: 0.25, centre: [0.5, 0.5], offCentre: 0, edges: [], cut: 0 }] };
+                 things: [{ ...m, lead: 0.4, id: 'person-1', kind: 'person', box: [0.25, 0.25, 0.5, 0.5], area: 0.25, centre: [0.5, 0.5], offCentre: 0, edges: [], cut: 0 }]
+                   .concat((this.faces && this.faces[q.p]) || []) }; // bridge.faces = {rel: [{id: 'face-1', kind: 'face', box, eyes, ...}]}
       }
       // SetsBridge's signalsQuery: every readable item passes, in order, half of them measured so far.
       case 'signalsQuery': {

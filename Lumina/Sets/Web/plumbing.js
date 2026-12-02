@@ -353,9 +353,18 @@
     // only there, and nothing is asked unless the host set window.luminaAsk): "clock tower sharpest first" ranks by
     // the tower, not by a passer-by in front of it. A vision model on the Mac (SetsAskModel.locate, LM Studio on the
     // loopback) says seen / box / main subject on the embedded preview; the sharpness is the Mac's own grid
-    // (lumina.signals) inside that box, its crispest cell, never the model's word. Two photos in flight; each(rel, r)
-    // as each lands. Resolves to {path: {seen: 'yes' | 'no' | "can't tell", subject, box: [x, y, w, h] | null,
-    // sharp: 0 … 1 | null} | null}: null where no model answered or the photo wasn't read here.
+    // (lumina.signals) inside that box, its crispest cell, never the model's word. The same box is judged for more
+    // than sharpness, each from the Mac's own measures, never the model's word: eyes (the less open eye of the least
+    // open Vision face whose centre is in the box; null without a face there: can't tell, never shut), white (the
+    // box's own share blown to white and hot, split as the frame's is when the RAW was read: there / rebuild / gone;
+    // null when the box wasn't measured) and cut (the frame edges the box runs into, 'left' / 'top' / 'right', never
+    // the bottom: a tower stands on it and a half-length portrait is a crop; null when the box wasn't measured).
+    // Measured 2026-12-02 (Tools/vision-router thing-judge): on the owner's 150 labels the box judges no quality word
+    // better than the subject mask does, so the frame's and the subject's verdicts stay where they are; the box judges
+    // only the thing the line named. Two photos in flight; each(rel, r) as each lands. Resolves to
+    // {path: {seen: 'yes' | 'no' | "can't tell", subject, box: [x, y, w, h] | null, sharp: 0 … 1 | null,
+    // eyes: 0 … 1 | null, white: {high, hot, there?, rebuild?, gone?} | null, cut: [edge] | null} | null}: null
+    // where no model answered or the photo wasn't read here.
     locate: (rels, thing, each) => {
       const out = {}, list = [];
       for (const r of (Array.isArray(rels) ? rels : [])) { const P = window.luminaAsk ? previewAt.get(String(r)) : null; out[String(r)] = null; if (P) list.push([String(r), P]); }
@@ -373,9 +382,21 @@
       const one = ([rel, P]) => native('askLocate', { preview: P, thing: name }).then(r => {
         if (!r || typeof r !== 'object' || !['yes', 'no', "can't tell"].includes(r.seen)) return null;
         const box = Array.isArray(r.box) && r.box.length === 4 && r.box.every(v => typeof v === 'number' && isFinite(v)) ? r.box : null;
-        const o = { seen: r.seen, subject: !!r.subject && !!box, box, sharp: null };
+        const o = { seen: r.seen, subject: !!r.subject && !!box, box, sharp: null, eyes: null, white: null, cut: null };
         if (!box) return o;
-        return Promise.resolve(window.lumina.signals(rel)).then(s => { const v = inBox(s && s.grid, box); o.sharp = typeof v === 'number' ? v : null; return o; }, () => o);
+        const S = Promise.resolve(window.lumina.signals(rel)).catch(() => null);
+        const M = native('signals', { preview: P, box }).then(m => (m && typeof m === 'object' && !Array.isArray(m) ? m : null), () => null);
+        return Promise.all([S, M]).then(([s, m]) => {
+          const v = inBox(s && s.grid, box); o.sharp = typeof v === 'number' ? v : null;
+          const inside = b => { const cx = b[0] + b[2] / 2, cy = b[1] + b[3] / 2; return cx >= box[0] && cx <= box[0] + box[2] && cy >= box[1] && cy <= box[1] + box[3]; };
+          const E = (s && Array.isArray(s.things) ? s.things : []).filter(t => t && t.kind === 'face' && Array.isArray(t.box) && t.box.length === 4 && typeof t.eyes === 'number' && inside(t.box)).map(t => t.eyes);
+          o.eyes = E.length ? Math.min(...E) : null;
+          if (m && typeof m.high === 'number') {
+            o.white = { high: m.high, hot: typeof m.hot === 'number' ? m.hot : 0 };
+            const b = m.blown; if (b && typeof b === 'object' && typeof b.gone === 'number') { o.white.there = +b.there || 0; o.white.rebuild = +b.rebuild || 0; o.white.gone = b.gone; }
+          }
+          o.cut = m ? (Array.isArray(m.edges) ? m.edges.map(String).filter(e => e === 'left' || e === 'top' || e === 'right') : []) : null;
+          return o; }, () => o);
       }, () => null).then(o => { out[rel] = o; if (typeof each === 'function') { try { each(rel, o); } catch (_) {} } });
       let at = 0; const lane = () => at < list.length ? one(list[at++]).then(lane) : null;
       return Promise.all([lane(), lane()]).then(() => out);
@@ -385,9 +406,12 @@
     // the Mac's loopback, Tools/vision-router/siglip_server.py). The Mac builds the index in the background once a
     // shoot is read and keeps it with the shoot. matchIndex() → { indexed, total, running, model } (model false: no
     // server answered). match({ content, look?, without?, rel?, ids? }) → null while nothing named is indexed, else
-    // { scores: {path: 0 … 1}, cut, best, found, check, sure: [path], kept, without?, without_cut?, nearest?, looks, rel,
-    // model, ms }: a photo is kept when its score ≥ cut (rel × best; rel 0.1 unless asked), and not when its without-score
-    // is at or above without_cut. found false = "nothing here looks like <content>": the 4B looks at the three best
+    // { scores: {path: 0 … 1}, cut, best, found, check, sure: [path], kept, keep: [path], by: {path: image|label|tags},
+    // unsure: [path], without?, without_cut?, nearest?, looks, rel, model, ms }: a photo is kept when its score ≥ cut (rel × best;
+    // rel 0.1 unless asked), and not when its without-score is at or above without_cut; keep is what the page shows (the image
+    // match seconded by a label, an index word or the 4B; Vision's sure labels; the 4B index's words); unsure is the can't-tell
+    // band (kept on SigLIP alone, a label under 0.6): the page counts it, never shows it, and a "not" never drops it.
+    // found false = "nothing here looks like <content>": the 4B looks at the three best
     // (two yeses find it; check '4b'), or, without it, the words of the 4B index (check 'words'). look: a string,
     // a list, or 'index' (looks from the 4B index's subject and tags for the content's capitalised words). nearest,
     // when nothing is found: [{phrase, n}], up to three things the closest photos show instead ("closest: stream (5)"). ids:
