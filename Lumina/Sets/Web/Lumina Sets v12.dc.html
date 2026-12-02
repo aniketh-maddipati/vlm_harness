@@ -2209,7 +2209,7 @@ class Component extends DCLogic {
     L.askModel(q,c.ctx).then(r=>{ if(this._amQ===q) this._amQ=null; this._amAsked=q; const a=this.state.ask; if(this._dead||!a||a.q!==q) return; const cant=r&&r.cant&&r.cant.length?'can’t do '+r.cant.join(', ')+' yet':'';
       if(c.can&&(!r||!r.q&&!cant)) return this.askGo(); /* the model had nothing to add: run what the line read */
       if(!r) return this.setState({ask:{...a,why:c.whyAll||'nothing to apply'}}); if(!r.q) return this.setState({ask:{...a,why:cant||c.whyAll||'nothing to apply'}});
-      this.setState({ask:{...a,mq:r.q,why:'⇥ “'+r.q+'”'+(cant?' · '+cant:'')}}); },()=>{ if(this._amQ===q) this._amQ=null; this._amAsked=q; }); return true; }
+      this.setState({ask:{...a,mq:r.q,why:'⇥ “'+r.q+'”'+(r.note?' · '+r.note:'')+(cant?' · '+cant:'')}}); },()=>{ if(this._amQ===q) this._amQ=null; this._amAsked=q; }); return true; }
   // a named thing ranked by its own detail ("clock tower sharpest first", "is it the subject?"; Debug, lumina.locate): before the ranking runs, the Mac's vision model
   // finds the thing in each photo of the view; the ranking takes the detail inside its box (the Mac's sharpness grid), photos where it isn't found go after by their own
   // detail, and the report says in how many it is the main subject. Asked once per phrase and view; ⏎ while finding does nothing new; esc or a new phrase drops the answer
@@ -2223,7 +2223,9 @@ class Component extends DCLogic {
   askThingSh(id){ const S=this._atS, o=S&&S.done&&S.r[id], p=this.data.byId[id]||{}; return o&&o.seen==='yes'&&o.sharp!=null?1000+o.sharp*100:(p.sharp||0); }
   askThingSay(q){ const S=this._atS; if(!S||!S.done||S.q!==String(q||'').trim()) return ''; const R=Object.values(S.r), seen=R.filter(o=>o.seen==='yes').length, sub=R.filter(o=>o.subject).length;
     if(!R.length) return ' · no vision model: ranked by the whole frame'; return ' · '+S.thing+' the subject in '+sub+' of '+S.n+(seen>sub?', in the picture in '+(seen-sub)+' more':'')+' · ranked by the '+S.thing+'’s own detail'; }
-  askGo(){ const s=this.state, a=s.ask; if(!a||!a.q.trim()) return; if(a.mq) return this.askType(a.mq); const c=this.askCalc(); if(c.can&&c.loose.length&&this._amAsked!==a.q&&this.askModelGo(a.q,c)) return; /* a word standing unread (from saturday): the model is asked once first; ⏎ again runs what the line read */ if(!c.can){ if(this.askModelGo(a.q,c)) return; return this.setState({ask:{...a,why:c.whyAll||'nothing to apply'}}); }
+  // a word typed with a capital that the line skipped is a name (Bund, Nanjing, Eiffel): it changes what is meant, so it is never just dropped
+  askNamed(q,c){ const u=new Set(((c.st&&c.st.unknown)||[]).map(w=>String(w).toLowerCase())); return u.size>0&&(String(q).match(/[\p{L}][\p{L}'’-]*/gu)||[]).some(w=>/^\p{Lu}/u.test(w)&&w!=='I'&&u.has(w.toLowerCase())); }
+  askGo(){ const s=this.state, a=s.ask; if(!a||!a.q.trim()) return; if(a.mq) return this.askType(a.mq); const c=this.askCalc(); if(c.can&&(c.loose.length||this.askNamed(a.q,c))&&this._amAsked!==a.q&&this.askModelGo(a.q,c)) return; /* a word standing unread (from saturday): the model is asked once first; ⏎ again runs what the line read */ if(!c.can){ if(this.askModelGo(a.q,c)) return; return this.setState({ask:{...a,why:c.whyAll||'nothing to apply'}}); }
     const ops=c.plan.ops, lab='ask · '+c.plan.report+this.askThingSay(a.q), op=k=>ops.find(o=>o.op===k), view=op('view'), grp=op('group'), ord=op('order'), mk=op('mark'), md=op('mode'), lk=op('lock'), marks=ops.filter(o=>o.op==='keep'||o.op==='unkeep'), cv=window.luminaCanvas; let ids=[], did=false, patch=null;
     const no=why=>this.setState({ask:{...a,why}});
     if(ord&&ord.by==='sharp'&&view&&!marks.length&&this.askThingGo(a,c,view.ids)) return; /* a named thing ranked by its own detail: found first (Debug) */
