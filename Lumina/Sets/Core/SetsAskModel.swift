@@ -184,7 +184,9 @@ extension SetsAskModel {
 // in flight, in the background; what is found is kept with the shoot (`askindex.json`) and read back
 // when it opens. The words are a guess: the page never keeps or un-keeps on them alone.
 nonisolated final class SetsAskIndex: @unchecked Sendable {
-    struct Entry: Codable, Equatable { var tags: [String]; var subject: String }
+    /// `caption`: one sentence, landmarks by name ("…the Oriental Pearl Tower…"): the words a tag list leaves out. An entry
+    /// kept before captions has none and is asked again in the background, its tags still used until then.
+    struct Entry: Codable, Equatable { var tags: [String]; var subject: String; var caption: String? = nil }
     struct Kept: Codable {
         struct Photo: Codable { var p: String, o: Int, l: Int, r: Int; var e: Entry }
         var model: String
@@ -215,7 +217,7 @@ nonisolated final class SetsAskIndex: @unchecked Sendable {
     /// Indexes every photo of `items` not held yet, `lanes` at a time; `save` every 20 photos and at
     /// the end. One fill at a time: a new call takes over from the last.
     func fill(_ items: [SetsIngest.Preview], model: SetsAskModel, save: @escaping @Sendable () -> Void) {
-        let (todo, turn): ([SetsIngest.Preview], Int) = lock.withLock { filling += 1; noModel = false; return (items.filter { found[$0] == nil }, filling) }
+        let (todo, turn): ([SetsIngest.Preview], Int) = lock.withLock { filling += 1; noModel = false; return (items.filter { found[$0]?.caption == nil }, filling) }
         guard !todo.isEmpty else { return }
         let next = Cursor(todo)
         for _ in 0..<Self.lanes {
@@ -248,15 +250,15 @@ extension SetsAskModel {
     /// One photo's index entry from the vision model, nil when none answers.
     nonisolated func index(jpeg: Data) async -> SetsAskIndex.Entry? {
         guard let img = Self.small(jpeg: jpeg) else { return nil }
-        let props: [String: Any] = ["tags": ["type": "array", "items": ["type": "string"], "maxItems": 12], "subject": ["type": "string"]]
-        let schema: [String: Any] = ["type": "object", "additionalProperties": false, "required": ["tags", "subject"], "properties": props]
-        let text = "You index a photographer's travel photos so they can find them later. tags = up to 12 short lowercase tags (objects, place, activity, food, vehicles, signs, weather, time of day); subject = the main subject in two to four words, or none."
+        let props: [String: Any] = ["tags": ["type": "array", "items": ["type": "string"], "maxItems": 12], "subject": ["type": "string"], "caption": ["type": "string"]]
+        let schema: [String: Any] = ["type": "object", "additionalProperties": false, "required": ["tags", "subject", "caption"], "properties": props]
+        let text = "You index a photographer's travel photos so they can find them later. tags = up to 12 short lowercase tags (objects, place, activity, food, vehicles, signs, weather, time of day); subject = the main subject in two to four words, or none; caption = one sentence saying what the photo shows, naming any landmark."
         let content: [[String: Any]] = [
             ["type": "image_url", "image_url": ["url": "data:image/jpeg;base64," + img.base64EncodedString()]],
             ["type": "text", "text": text],
         ]
         let body: [String: Any] = [
-            "model": Self.visionModel, "temperature": 0, "max_tokens": 160,
+            "model": Self.visionModel, "temperature": 0, "max_tokens": 260,
             "messages": [["role": "user", "content": content]],
             "response_format": ["type": "json_schema", "json_schema": ["name": "index", "strict": true, "schema": schema]],
         ]
@@ -274,7 +276,8 @@ extension SetsAskModel {
                   let o = try JSONSerialization.jsonObject(with: od) as? [String: Any] else { return nil }
             let word = { (x: String) in String(x.lowercased().trimmingCharacters(in: .whitespacesAndNewlines).prefix(40)) }
             let tags = ((o["tags"] as? [Any]) ?? []).compactMap { $0 as? String }.map(word).filter { !$0.isEmpty }.prefix(12)
-            return SetsAskIndex.Entry(tags: Array(tags), subject: word((o["subject"] as? String) ?? ""))
+            let caption = String(((o["caption"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines).prefix(300))
+            return SetsAskIndex.Entry(tags: Array(tags), subject: word((o["subject"] as? String) ?? ""), caption: caption)
         } catch {
             LuminaLog.app.info("ask index: no answer (\(error.localizedDescription, privacy: .private))")
             return nil

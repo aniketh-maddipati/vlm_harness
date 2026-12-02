@@ -762,6 +762,10 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             let want = SetsAskSiglip.words(content)
             var tagWords: [SetsIngest.Preview: Set<String>] = [:]
             for (p, e) in entries { tagWords[p] = SetsAskSiglip.words(e.subject + " " + e.tags.joined(separator: " ")) }
+            // The caption's words too, for the 4B's own source only (`sure` stays on tags): a tower behind a ship is in the caption,
+            // not the tags. Beyond what the tags hold, 28 of 31 judged photos right (thing-word eval, 2026-12-02).
+            var indexWords = tagWords
+            for (p, e) in entries { if let c = e.caption { indexWords[p, default: []].formUnion(SetsAskSiglip.words(c)) } }
             let sure = kept.filter { !(tagWords[$0.key] ?? []).isDisjoint(with: want) }.map(\.key.rel)
             var found = !sure.isEmpty || best >= SetsAskSiglip.strong, check = "words"
             if body["check"] as? Bool ?? true, SetsAskModel.thingName(content) != nil {
@@ -793,7 +797,7 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
                 let labels = SetsAskSiglip.labels(for: content)
                 for p in items where by[p.rel] == nil && dropped[p.rel] == nil {
                     if let t = tags.held(p), !Set(t.sure).isDisjoint(with: labels) { by[p.rel] = "label" }
-                    else if let tw = tagWords[p], want.isSubset(of: tw) { by[p.rel] = "tags" }
+                    else if let tw = indexWords[p], want.isSubset(of: tw) { by[p.rel] = "tags" }
                 }
             }
             if by.values.contains(where: { $0 != "image" }) { found = true }
