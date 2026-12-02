@@ -1083,6 +1083,29 @@ const loaded = page => page.waitForFunction(() => { const l = __lumina.logic(); 
   bridge.pending = grey; await page.evaluate(() => __lumina.openFolder()); await loaded(page); await page.waitForTimeout(300);
   ok(await page.evaluate(() => JSON.stringify(luminaState().shifts.map(x => x.sec)) === '[3600]'), 'shift: back on reopen', await page.evaluate(() => luminaState().shifts));
   ok(await page.evaluate(async () => (await lumina.notices()) === 'React 18.3.1 · MIT\n'), 'acknowledgements: lumina.notices() is the app\'s text');
+
+  // The failure report (roadmap P4). The unreadable ARW above is one line: its name, size, the error and how long
+  // the attempt took; a bridge op the stand-in holds for 2.1 s (the forced hang) is a `slow` line with its length;
+  // no folder is named. Settings shows one line, Copy report puts the text on the clipboard, Reveal report goes
+  // the way ⌘R's reveal goes.
+  bridge.slowOps = { workingFiles: 2100 }; await page.evaluate(() => lumina.workingFiles()); bridge.slowOps = {};
+  const rep = await page.evaluate(() => lumina.report()), repLines = rep.split('\n').filter(Boolean);
+  const unreadLine = repLines.find(l => /  unreadable  /.test(l)), slowLine = repLines.find(l => /  slow  /.test(l));
+  ok(!!unreadLine && /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3}  unreadable  \d+ ms\s+DSC01003\.ARW · 14 B · unreadable$/.test(unreadLine), 'report: the unreadable ARW is one line with its size, the error and the attempt\'s time', unreadLine);
+  ok(!!slowLine && /  slow        2\.[0-9] s\s+bridge op workingFiles$/.test(slowLine), 'report: a bridge op held 2.1 s is a slow line with its length', slowLine);
+  ok(!/Grey\//.test(rep) && /  launch  /.test(repLines[0]), 'report: file names only, no folder; the launch line first', repLines.slice(0, 2));
+  // http://lumina.test is no secure context, so Chromium has no navigator.clipboard here: a stand-in records what the page writes.
+  await page.evaluate(() => { Object.defineProperty(navigator, 'clipboard', { value: { writeText: t => { window.__clip = t; return Promise.resolve(); } }, configurable: true }); });
+  await page.evaluate(() => __lumina.logic().setState({ prefsOn: true })); await page.waitForTimeout(250);
+  ok(await page.evaluate(() => !!document.querySelector('[data-lumina="report-copy"]') && !!document.querySelector('[data-lumina="report-reveal"]')), 'settings: the Failure report line (Copy report · Reveal report) shows in the app');
+  const repCalls0 = bridge.calls.filter(c => c === 'report').length;
+  await page.evaluate(() => document.querySelector('[data-lumina="report-copy"]').click()); await page.waitForTimeout(400);
+  const clip = await page.evaluate(() => window.__clip || ''), said = await page.evaluate(() => document.querySelector('[data-lumina="report-said"]').textContent);
+  ok(bridge.calls.filter(c => c === 'report').length === repCalls0 + 1 && clip.includes(unreadLine) && clip.includes(slowLine) && /^\d+ lines copied$/.test(said), 'settings: Copy report asks the Mac once and puts the text on the clipboard', { said, head: clip.slice(0, 80) });
+  const rv1 = bridge.revealed.length;
+  await page.evaluate(() => document.querySelector('[data-lumina="report-reveal"]').click()); await page.waitForTimeout(200);
+  ok(bridge.revealed.length === rv1 + 1 && bridge.revealed[rv1] === '<report>', 'settings: Reveal report goes the way ⌘R goes', bridge.revealed.slice(rv1));
+  await page.evaluate(() => __lumina.logic().setState({ prefsOn: false })); bridge.revealed.length = 0;
   await page.evaluate(() => lumina.emit('openCancel', {})); await page.waitForTimeout(100);
   ok(bridge.cancels === 1, 'opening: Esc (openCancel) stops the listing', bridge.cancels);
 
