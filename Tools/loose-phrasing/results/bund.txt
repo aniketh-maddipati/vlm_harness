@@ -1,0 +1,24 @@
+phrase	reading (model on)	reading (off)	content · look	found	n/P/R @cut	n/P/R @0.1	n/P/R @0.05	n/P/R @0.02	off n/P/R
+the Bund at night	ok night	ok the at night	Bund at night · Skyscrapers reflect in river, neon lights glow, city skyline pulses with liquid silver and crimson.	true	23/1.00/0.53	25/1.00/0.58	27/1.00/0.63	37/0.95/0.81	15/1.00/0.35
+Bund skyline after dark	ok night	NO skyline dark	Bund skyline	true	18/1.00/0.42	24/1.00/0.56	30/1.00/0.70	33/1.00/0.77	23/1.00/0.53
+night shots of the Bund, sharpest first	ok night sharpest first	ok night shots of the sharpest first	night of the Bund · towering skyscrapers reflect in river, lit up, with golden lights and city glow	true	11/1.00/0.26	15/1.00/0.35	21/1.00/0.49	25/1.00/0.58	36/0.97/0.81
+the waterfront skyline lit up at night	ok night	ok the skyline up at night	waterfront skyline at night	true	19/1.00/0.44	25/1.00/0.58	27/1.00/0.63	28/1.00/0.65	21/1.00/0.49
+the towers across the river at night	ok night	ok the towers the at night	towers across the river at night	true	24/1.00/0.56	28/1.00/0.65	31/1.00/0.72	31/1.00/0.72	26/1.00/0.60
+the Bund but only the sharp ones	ok sharp	ok the but only the sharp ones	Bund · a sleek glass tower beside river, glowing lights reflect on water at night	true	18/1.00/0.42	22/1.00/0.51	24/1.00/0.56	28/1.00/0.65	0/0.00/0.00
+show me the Bund	ok ·	ok ·	Bund · a sleek glass tower beside river, glowing lights reflect on water at night	true	18/1.00/0.42	22/1.00/0.51	24/1.00/0.56	28/1.00/0.65	0/0.00/0.00
+best 3 of the Bund at night	ok night best 3	ok best 3 of the at night	Bund at night · Skyscrapers reflect in river, neon lights glow, city skyline pulses with liquid silver and crimson.	true	23/1.00/0.53	25/1.00/0.58	27/1.00/0.63	37/0.95/0.81	27/0.85/0.53
+the Bund at night but not the blurry ones	NO night soft not soft	ok the at night but not the blurry ones	Bund at night · Skyscrapers reflect in river, neon lights glow, city skyline pulses with liquid silver and crimson.	true	23/1.00/0.53	25/1.00/0.58	27/1.00/0.63	37/0.95/0.81	29/0.93/0.63
+keep the sharp Bund shots	ok sharp keep	ok keep the sharp shots	Bund · a sleek glass tower beside river, glowing lights reflect on water at night	true	18/1.00/0.42	22/1.00/0.51	24/1.00/0.56	28/1.00/0.65	1/0.00/0.00
+night photos with the clock tower, order by sharpness	ok night sharpest first	ok night photos with the clock tower order by sharpness	clock tower	true	10/1.00/0.67	11/1.00/0.73	11/1.00/0.73	16/0.81/0.87	0/0.00/0.00
+the clock tower after dark	ok night	NO the clock tower dark	clock tower	true	10/1.00/0.67	11/1.00/0.73	11/1.00/0.73	16/0.81/0.87	13/0.85/0.73
+the old clock tower on the Bund	ok ·	ok ·	old clock tower on the Bund · a tall stone clock tower stands by river, reflecting in dark water under soft city lights	true	11/1.00/0.73	21/0.71/1.00	27/0.56/1.00	31/0.48/1.00	9/1.00/0.60
+scooters at night	ok night	ok at night	scooters at night	true	2/1.00/1.00	2/1.00/1.00	3/0.67/1.00	4/0.50/1.00	2/1.00/1.00
+night street scenes, no Bund	ok night	NO ·	night street scenes / not Bund	true	12/·/·	17/·/·	25/·/·	44/·/·	—
+the Pearl Tower lit up	NO night	ok ·	Pearl Tower lit up · A sleek silver tower rises over river, glowing with soft blue lights, reflecting in dark water.	true	18/·/·	23/·/·	28/·/·	42/·/·	—
+
+reading right: model on 14/16, model off 13/16 · phrases with truth 14, found 14
+  cut matcher's (0.25 · best): mean kept 16.29 · P 1.00 · R 0.54
+  cut 0.1 · best: mean kept 19.86 · P 0.98 · R 0.63
+  cut 0.05 · best: mean kept 22.43 · P 0.94 · R 0.68
+  cut 0.02 · best: mean kept 27.07 · P 0.89 · R 0.77
+  model off (whole phrase, matcher's cut): P 0.87 R 0.45 · truth: the Bund 43, clock tower 15, scooter or motorbike 2 of 58
