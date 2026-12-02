@@ -189,4 +189,16 @@ eq('multi-word completes',co('alr').ghost,'eady here');
   eq('read = photos with words in them',A.resolve(A.parse('signs i can read',CT).st,T,CT).ids,[4]);
   eq('read on an untagged shoot says so',pl('read').why,'text in the photos has not been measured for this shoot yet'); }
 
+// names read on signs (2026-12-01): Vision's accurate text on the SD card read "goodfellas" as "ooddfellas" and "ooddielas"
+{ const T=[{id:0,text:['ooddfellas','italian','restaurant']},{id:1,text:['ooddielas','italian','restaurant']},{id:2,text:['the','westin','bund','center','shanghai']},{id:3,text:['shanghai','the','bun']},{id:4,text:['dftllas']},{id:5,text:[]}].map(p=>({...p,kind:'raw',sharp:p.id/10})), CT=A.context(T);
+  const s2=t=>A.parse(t,CT).st, i2=t=>A.resolve(s2(t),T,CT).ids;
+  eq('a name on a sign is a word read in the photo',[s2('goodfellas').scope,i2('goodfellas')],[[{k:'text',v:'goodfellas',not:false}],[0,1]]);
+  eq('…exact words too, and a word inside a longer one',[i2('westin'),i2('italian restaurant')],[[2],[0,1]]);
+  eq('…a near word is not a different one (bund is not bun)',i2('bund'),[2]);
+  eq('…a word read nowhere is still unknown',s2('sushi ').unknown,['sushi']);
+  eq('…and toss works on it',i2('toss goodfellas'),[2,3,4,5]);
+  eq('best one is best 1',s2('goodfellas, keep the best one').verb,{k:'best',n:1});
+  eq('…but the best one of each burst is one per burst',[s2('keep the best one of each burst').verb,s2('keep the best one of each burst').arr],[{k:'best',n:null},{each:true}]);
+  eq('four-word phrases: pick one per row',[s2('pick one per row').unknown,s2('pick one per row').arr],[[],{mode:'pickOne'}]); }
+
 console.log(bad?'\n'+bad+' FAILED':'\nall ok'); process.exit(bad?1:0);
