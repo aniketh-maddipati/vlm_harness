@@ -104,9 +104,19 @@ compare('Bundled third-party code', table('Bundled third-party code'), vendor, '
 
 # Checked rules
 NET = r'\b(URLSession|NSURLConnection|NSURLDownload|NWConnection|NWListener|NWBrowser|CFSocket\w*|CFStreamCreatePairWithSocket\w*|getaddrinfo|gethostbyname)\b|\bsocket\(|WKWebsiteDataStore\.default\(\)'
+# Debug-only reach, named here one file at a time: the whole file must sit inside #if DEBUG (Release compiles
+# none of it) and may name only the Mac's loopback. TRUST.md lists each under "Debug builds only".
+DEBUG_NET = {'Lumina/Sets/Core/SetsAskModel.swift'}
+def debug_only(f, t):
+    code = [l.strip() for l in t.split('\n') if l.strip()]
+    hosts = set(re.findall(r'(?:https?|wss?|ftp)://([A-Za-z0-9.-]+)', t))
+    return f in DEBUG_NET and code[:1] == ['#if DEBUG'] and code[-1:] == ['#endif'] and not code[1:-1].count('#endif') > code[1:-1].count('#if') and hosts <= {'127.0.0.1'}
+for f in sorted(DEBUG_NET):
+    if f in SWIFT and not debug_only(f, SWIFT[f]):
+        FAILS.append('%s: Debug-only networking must be the whole file inside #if DEBUG and name only 127.0.0.1 (TRUST.md I5)' % f)
 for f, t in SWIFT.items():
     for n, line in enumerate(t.split('\n'), 1):
-        if re.search(NET, line):
+        if re.search(NET, line) and not debug_only(f, t):
             FAILS.append('%s: a networking API (%s): Lumina makes no network request (TRUST.md I5)' % (f, re.search(NET, line).group(0)))
         if re.search(r'\bNSLog\(|(?<![\w.])print\(|debugPrint\(', line):
             FAILS.append('%s: NSLog or print: log through LuminaLog, names and paths private (TRUST.md I8): %s' % (f, line.strip()[:100]))

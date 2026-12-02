@@ -2133,10 +2133,16 @@ class Component extends DCLogic {
     if(k==='ArrowDown'&&sg.length>1){ e.preventDefault(); return this.setState({ask:{...a,si:(si+1)%sg.length,sim:true}}); }
     if(k==='ArrowUp'&&si>0){ e.preventDefault(); return this.setState({ask:{...a,si:si-1,sim:true}}); }
     if(k==='ArrowUp'&&!q){ e.preventDefault(); if(this._askLast) this.askType(this._askLast); return; }
+    if(k==='Tab'&&a.mq){ e.preventDefault(); return this.askType(a.mq); }
     if(k==='Tab'||(k==='ArrowRight'&&q&&el.selectionStart===q.length&&el.selectionEnd===q.length)){ const g=k==='Tab'?!!sg[si]:!!(q&&this.askCalc().comp.ghost&&sg[si]); if(k==='Tab'||g) e.preventDefault(); if(g) this.askType(sg[si].to); return; }
     if((e.metaKey||e.ctrlKey)&&(k==='z'||k==='Z')&&!q){ e.preventDefault(); return e.shiftKey?this.redo():this.undo(); } }
   // ⏎: the statement's ops through the page's own edits. keep / un-keep = commit (what ⏎ and R write); a view = the canvas layer's arrange when it is there, else askView; one undo entry either way
-  askGo(){ const s=this.state, a=s.ask; if(!a||!a.q.trim()) return; const c=this.askCalc(); if(!c.can) return this.setState({ask:{...a,why:c.whyAll||'nothing to apply'}});
+  // a phrase the line can't read (a word it doesn't know): the Mac's model (Debug, lumina.askModel) rewrites it in the line's own words, checked against the grammar; shown as ⇥ "…", taken with tab, run with ⏎ like any phrase. Never applied by itself
+  askModelGo(q,c){ const L=window.lumina; if(!L||typeof L.askModel!=='function'||!c.crumbs.some(x=>x.kind==='unk')) return false; if(this._amQ===q) return true; this._amQ=q; const a0=this.state.ask; this.setState({ask:{...a0,why:'reading…'}});
+    L.askModel(q,c.ctx).then(r=>{ if(this._amQ===q) this._amQ=null; const a=this.state.ask; if(this._dead||!a||a.q!==q) return; const cant=r&&r.cant&&r.cant.length?'can’t do '+r.cant.join(', ')+' yet':'';
+      if(!r) return this.setState({ask:{...a,why:c.whyAll||'nothing to apply'}}); if(!r.q) return this.setState({ask:{...a,why:cant||c.whyAll||'nothing to apply'}});
+      this.setState({ask:{...a,mq:r.q,why:'⇥ “'+r.q+'”'+(cant?' · '+cant:'')}}); },()=>{ if(this._amQ===q) this._amQ=null; }); return true; }
+  askGo(){ const s=this.state, a=s.ask; if(!a||!a.q.trim()) return; if(a.mq) return this.askType(a.mq); const c=this.askCalc(); if(!c.can){ if(this.askModelGo(a.q,c)) return; return this.setState({ask:{...a,why:c.whyAll||'nothing to apply'}}); }
     const ops=c.plan.ops, lab='ask · '+c.plan.report, op=k=>ops.find(o=>o.op===k), view=op('view'), grp=op('group'), ord=op('order'), mk=op('mark'), md=op('mode'), lk=op('lock'), marks=ops.filter(o=>o.op==='keep'||o.op==='unkeep'), cv=window.luminaCanvas; let ids=[], did=false, patch=null;
     const no=why=>this.setState({ask:{...a,why}});
     // the first pass (clear the deck): with a canvas that has it, the proposed picks go to the canvas and its keys take over (⏎ keeps, ↓ passes the row); the line closes, as for pick one

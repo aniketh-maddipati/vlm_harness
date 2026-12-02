@@ -318,6 +318,84 @@
       if (!P) return Promise.resolve(null);
       return native('signals', { preview: P }).then(s => (s && typeof s === 'object' && !Array.isArray(s) ? s : null), () => null);
     },
+    // The ask line's rewrite of a phrase it can't read (Debug builds: the op exists only there, and
+    // nothing is asked unless the host set window.luminaAsk). The prompt is the line's own words for
+    // this shoot (days, cameras, lenses, cards, what Vision saw, words read); the model runs on the
+    // Mac (SetsAskModel, LM Studio on the loopback). Its answer is checked here before the page sees
+    // it: a step the grammar can't read in full is dropped and named; a keep, un-keep, best or look
+    // stays only if the person's own words ask for a change; a "can't" the grammar reads is no can't.
+    // Resolves to { q: the phrase in the line's words ('' if no step survived), cant: [what it can't
+    // do], ms, model } or null (no model answered). Nothing is applied. Tools/loose-phrasing/REPORT.md.
+    askModel: (text, ctx) => {
+      const A = window.LuminaAsk, q = String(text || '').trim().slice(0, 400);
+      if (!window.luminaAsk || !A || !q) return Promise.resolve(null);
+      ctx = ctx || A.context([]);
+      const ok = st => { try { const r = A.parse(String(st) + ' ', ctx).st; return !!r.verb && !r.unknown.length; } catch (_) { return false; } };
+      const EX = [
+        ['hide the clips', ['not clips'], []], ['cars, sharpest first', ['car', 'sharpest first'], []],
+        ['group the near-identical shots and let me take one from each', ['by similar', 'pick one'], []],
+        ['print the good ones', [], ['print']], ['photos where you can read exit', ['says exit'], []],
+        ['between noon and 1', ['between 12:00 and 13:00'], []], ['what shutter speed should I use', [], ['shutter speed advice']],
+        ['clear blue skies I have not kept', ['blue sky not kept'], []], ['the 2 best evening shots of people', ['evening people best 2'], []],
+        ['frames shot by my friend Tom', [], ['Tom']], ['bunch the alike frames, best first, then I take one per row', ['by similar', 'sharpest first', 'pick one'], []],
+        ['give the evening ones a bit more light', ['evening brighter'], []], ['split by card', ['by source'], []],
+        ['latest frames first', ['newest first'], []], ['street shots and make them moodier like film noir', ['street'], ['film noir look']]
+      ].filter(e => e[1].every(ok));
+      const L = a => (a || []).map(x => String(x)).join(', ');
+      const days = (ctx.dayHas && ctx.dayHas.length ? ctx.dayHas : Array.from({ length: ctx.days || 0 }, (_, i) => i + 1)).map(d => 'day ' + d).join(', ');
+      const system = `You turn a photographer's request into steps for Lumina's ask line, a one-line search in a photo culling app.
+Each step is a short phrase written ONLY with the words below. Steps run in order; each acts on what the one before left.
+Anything asked for that no word below covers goes in "cant", named in 1-4 words. Never guess a nearby word for it, never invent words.
+If nothing fits, steps is empty. Never add a step that was not asked for.
+
+WHO (filters; several of different kinds = and; "X or Y" = either; "not X" removes):
+- kind: photos, clips, raw, jpeg, phone
+- day: ${days || 'day 1'} · part of day: morning, midday, afternoon, evening, night
+- clock: before 9:30, after 18:00, between 14:00 and 16:00, around 7:15 · first N, last N (by time)
+- decided: kept, unkept · where: this row, this stack, selected, everything
+- quality: sharp, soft, in focus, focus missed, blown, fixable, gone, blue sky, grey sky, white sky, warm sky, eyes shut, eyes open, retakes, dark, bright, vertical, horizontal
+- seen: sky, people, read (has text)
+- camera: ${L(ctx.bodies) || 'none named'} · lens: ${L(ctx.lenses) || 'none named'} · card: ${L(ctx.sources) || 'none named'}
+- things seen in this shoot: ${L((ctx.tags || []).slice(0, 120)) || 'not tagged yet'}, and the words ${L(Object.keys(A.WORDS.scene || {}))}
+- words read on signs in this shoot: ${L((ctx.read || []).slice(0, 60)) || 'none'}, said as "says WORD"
+WHAT (one per step; none = just show):
+- keep, drop (un-keep), best N (the N with most detail), best of each burst
+- by day, by camera, by lens, by source, by similar (rows of alike photos)
+- brighter, darker, warmer, cooler, punchier, flatter (optionally an amount)
+HOW (the canvas): rank by focus, sharpest first, in time order, newest first, in or out (a map of where each photo is sharp), pick one (one per row, the rest set aside), lock rows, unlock, tiebreak, no two alike
+
+Everyday words → the words above (use the word on the right; never the everyday word itself):
+soft ← blurry, blurred, mushy, smeared, out of focus, not sharp · sharp ← tack sharp, in focus
+blown ← clipped, burnt, torched, hot highlights · fixable ← recoverable, can be pulled back · gone ← beyond saving, unrecoverable
+eyes shut ← closed eyes, mid-blink · people ← humans, faces, someone, folks · clips ← video, footage, movies
+kept ← keepers, picks, selects, favourites · unkept ← undecided, not decided yet · retakes ← repeats, dupes
+warm sky ← golden hour · grey sky ← overcast, dull · dark ← too dark, murky · bright ← well lit
+vertical ← portrait orientation, upright · horizontal ← landscape orientation, wide
+by day ← per day, split by day, each day separately · by lens ← by glass, per lens · by camera ← per body · by similar ← in a row, alike together
+in or out ← focus map, where it is sharp · pick one ← choose one per group, one per row, clear the rest
+best of each burst ← one per burst, one keeper per burst, the pick of every burst · best N ← top N, N best
+brighter ← lift, brighten, more light · darker ← darken, less light · punchier ← more pop, more contrast · flatter ← less contrast
+newest first ← latest first, latest on top · first 1 ← the very first shot · everything ← all of them, go back to all, reset
+half nine = 9:30
+"cant" names only the part you could not turn into steps (2-4 words), never the whole request.
+
+Examples:
+${EX.map(([s, steps, cant]) => s + ' → ' + JSON.stringify({ steps, cant })).join('\n')}`;
+      const CHANGE = /\b(keep|keeper|pick|choose|select|best|top|strongest|winners?|drop|reject|unpick|un-keep|unkeep|toss|bin|ditch|cull|brighten|brighter|lighter|darken|darker|lift|warm|warmer|cool|cooler|pop|punch|punchier|contrast|flatter|tone)\b/i;
+      const FILL = new Set(['the', 'a', 'an', 'of', 'on', 'in', 'with', 'and', 'ones', 'stuff', 'shots', 'only', 'just', 'me', 'my', 'photos', 'show', 'from', 'to']);
+      const exIn = new Set(EX.map(e => e[0]));
+      return native('askModel', { system, user: q }).then(r => {
+        if (!r || typeof r !== 'object' || !Array.isArray(r.steps)) return null;
+        const steps = [], cant = [];
+        for (const s0 of r.steps) { const s1 = String(s0).trim(); if (!s1) continue;
+          if (exIn.has(s1) || !ok(s1)) { cant.push(s1); continue; }
+          const v = A.parse(s1 + ' ', ctx).st.verb; if (v && ['keep', 'drop', 'best', 'look'].includes(v.k) && !CHANGE.test(q)) { cant.push(s1); continue; }
+          steps.push(s1); }
+        const have = new Set(steps.join(' ').toLowerCase().split(/\s+/));
+        for (const c of (Array.isArray(r.cant) ? r.cant : [])) { const w = String(c).toLowerCase().split(/\s+/).filter(x => x && !FILL.has(x)); if (w.length && !ok(c) && !w.every(x => have.has(x))) cant.push(String(c)); }
+        return { q: steps.join(', then '), cant: [...new Set(cant)].slice(0, 3), ms: +r.ms || 0, model: String(r.model || '') };
+      }, () => null);
+    },
     // A question asked of the shoot's signals (Debug builds; a Release app answers null): which
     // photos, in what order. q = { of, where: [{ key, min, max, is }], rank, limit }: `of` is what
     // is judged in each photo ('subject', the default, which is the frame when there is no subject
