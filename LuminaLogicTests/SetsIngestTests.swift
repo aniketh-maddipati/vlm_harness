@@ -62,7 +62,7 @@ final class SetsIngestTests: XCTestCase {
         let big = Data((0..<400_000).map { UInt8($0 % 251) })
         try put("100MSDCF/BIG.ARW", big)
         try put("100MSDCF/SMALL.ARW", Data([1, 2, 3]))
-        let ingest = SetsIngest(workers: 2)
+        let ingest = SetsIngest(workers: 2, held: true)
         ingest.register(root)
         XCTAssertEqual(try ingest.head("shoot/100MSDCF/BIG.ARW"), big.prefix(SetsIngest.headBytes))
         XCTAssertEqual(try ingest.head("shoot/100MSDCF/SMALL.ARW"), Data([1, 2, 3]))
@@ -73,7 +73,7 @@ final class SetsIngestTests: XCTestCase {
         let jpg = jpeg(64, 32)
         var raw = Data(count: 1000); raw.append(jpg); raw.append(Data(count: 5000))
         try put("100MSDCF/DSC00001.ARW", raw)
-        let ingest = SetsIngest(workers: 2)
+        let ingest = SetsIngest(workers: 2, held: true)
         ingest.register(root)
         let as1 = try ingest.preview(.init(rel: "shoot/100MSDCF/DSC00001.ARW", offset: 1000, length: jpg.count, orientation: 1))
         XCTAssertEqual(as1, jpg, "orientation 1: the embedded bytes as stored")
@@ -90,7 +90,7 @@ final class SetsIngestTests: XCTestCase {
         let raw = Data((0..<600_000).map { UInt8(($0 &* 31 &+ $0 / 7) % 251) })
         try put("100MSDCF/DSC00001.ARW", raw)
         let rel = "shoot/100MSDCF/DSC00001.ARW", head = SetsIngest.headBytes
-        let ingest = SetsIngest(workers: 2)
+        let ingest = SetsIngest(workers: 2, held: true)
         ingest.register(root)
         _ = try ingest.head(rel)
         let pv = try ingest.preview(.init(rel: rel, offset: 130_000, length: 400_000, orientation: 1))
@@ -110,7 +110,7 @@ final class SetsIngestTests: XCTestCase {
     func testAPreviewInsideTheHeadOfAPulledCardIsRefused() throws {
         try put("100MSDCF/DSC00001.ARW", Data(count: 300_000))
         let rel = "shoot/100MSDCF/DSC00001.ARW"
-        let ingest = SetsIngest(workers: 1)
+        let ingest = SetsIngest(workers: 1, held: true)
         ingest.register(root)
         _ = try ingest.head(rel)
         XCTAssertFalse(ingest.markGone(volume: dir).isEmpty)
@@ -121,7 +121,7 @@ final class SetsIngestTests: XCTestCase {
         let big = jpeg(1616, 1080), small = jpeg(640, 427)
         var raw = Data(count: 1000); raw.append(big); raw.append(small); raw.append(Data(count: 5000))
         try put("100MSDCF/DSC00001.ARW", raw)
-        let ingest = SetsIngest(workers: 2)
+        let ingest = SetsIngest(workers: 2, held: true)
         ingest.register(root)
         let rel = "shoot/100MSDCF/DSC00001.ARW"
         // The page reads the preview as stored first; the thumbnail then comes from the cache.
@@ -139,14 +139,14 @@ final class SetsIngestTests: XCTestCase {
 
     func testAPreviewPastTheEndOfTheFileIsRefused() throws {
         try put("100MSDCF/CUT.ARW", Data(count: 4096))
-        let ingest = SetsIngest(workers: 1)
+        let ingest = SetsIngest(workers: 1, held: true)
         ingest.register(root)
         XCTAssertThrowsError(try ingest.preview(.init(rel: "shoot/100MSDCF/CUT.ARW", offset: 3000, length: 5000, orientation: 1)))
     }
 
     func testPathsOutsideAnOpenedFolderAreRefused() throws {
         try Data("secret".utf8).write(to: dir.appendingPathComponent("outside.ARW"))
-        let ingest = SetsIngest(workers: 1)
+        let ingest = SetsIngest(workers: 1, held: true)
         ingest.register(root)
         XCTAssertNil(ingest.resolve("shoot/../outside.ARW"))
         XCTAssertNil(ingest.resolve("other/DSC00001.ARW"))
@@ -156,7 +156,7 @@ final class SetsIngestTests: XCTestCase {
     /// A file that was renamed or deleted still resolves (so an export can say what happened),
     /// even under /private/tmp where its existing folder's path loses the /private prefix.
     func testAMissingFileStillResolvesInsideItsFolder() throws {
-        let ingest = SetsIngest(workers: 1)
+        let ingest = SetsIngest(workers: 1, held: true)
         ingest.register(root)
         XCTAssertNotNil(ingest.resolve("shoot/100MSDCF/GONE.ARW"))
         XCTAssertNil(ingest.resolve("shoot/100MSDCF/../../GONE.ARW"))
@@ -164,7 +164,7 @@ final class SetsIngestTests: XCTestCase {
 
     func testAPulledCardStopsEveryReadWithoutOpeningFiles() throws {
         try put("100MSDCF/DSC00001.ARW", Data(count: 1000))
-        let ingest = SetsIngest(workers: 1)
+        let ingest = SetsIngest(workers: 1, held: true)
         ingest.register(root)
         XCTAssertEqual(ingest.markGone(volume: dir), ["shoot"])
         XCTAssertThrowsError(try ingest.head("shoot/100MSDCF/DSC00001.ARW")) { e in
@@ -179,7 +179,7 @@ final class SetsIngestTests: XCTestCase {
 
     func testAFolderThatVanishesMidReadIsReportedGone() throws {
         try put("100MSDCF/DSC00001.ARW", Data(count: 1000))
-        let ingest = SetsIngest(workers: 1)
+        let ingest = SetsIngest(workers: 1, held: true)
         ingest.register(root)
         try FileManager.default.removeItem(at: root)
         XCTAssertThrowsError(try ingest.head("shoot/100MSDCF/DSC00001.ARW")) { e in
