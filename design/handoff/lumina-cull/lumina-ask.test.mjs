@@ -290,6 +290,12 @@ eq('multi-word completes',co('alr').ghost,'eady here');
   eq('a later step that names some narrows: goodfellas, then camera B is none',ch('goodfellas then b').plan.ok,false);
   eq('…unless it says everything',ch('goodfellas then everything by camera').plan.ops,[{op:'view',ids:[0,1,2,3,4,5,6,7,8,9]},{op:'group',by:'body'}]);
   eq('keep these keeps the step before, never everything',ch('tower then keep these').plan.ops,[{op:'keep',ids:[7,8]}]);
+  { const Q='show me the the photos with the towerand order based on sharpness. is it the subject in any of them?', c0=ch(Q);
+    eq('the owner\'s phrase: found, ordered, and the question set aside',[c0.plan.ok,c0.plan.ops.map(o=>o.op).sort(),c0.skipped],[true,['order','view'],['is it the subject in any of them?']]);
+    eq('a word it can\'t read never stops a view',[ch('tower wibble ').plan.ok,ch('tower sorted by sharpness wibble ').plan.ops.some(o=>o.op==='order')],[true,true]);
+    eq('but it stops a change to the picks, and no sentence is set aside beside one',[ch('keep tower wibble ').plan.why,ch('wibble wobble. keep tower ').plan.ok],['"wibble" is not a word it knows',false]);
+    eq('a word run into "and" reads as two',A.parse('towerand ',A.context(G)).words,['tower','and']);
+    eq('order / sort / rank, by / based on',['order based on sharpness ','sorted by focus ','rank by sharpest '].map(q=>ch('tower '+q).plan.ops.some(o=>o.op==='order'&&o.by==='sharp')),[true,true,true]); }
   eq('a step that fails says which',ch('tower then moody').plan.why,'step 2: "moody" is not a word it knows');
   eq('the rest with nothing before asks',ch('clear the rest').plan.why,'the rest of what? say it after a step: day 2, then keep the rest');
   eq('clear the rest when nothing is left out: a step with nothing to do, the rest of the chain runs',ch('everything in a row, then clear the rest').plan.ops,[{op:'view',ids:[0,1,2,3,4,5,6,7,8,9]},{op:'group',by:'none'}]);

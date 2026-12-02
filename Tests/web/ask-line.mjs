@@ -203,11 +203,12 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     ok(/newest first is not here yet/.test(s.glimpse) && s.undo === u4, 'newest first on a canvas without it: says so, no undo step', [s.glimpse, s.undo, u4]);
     await key('Escape', 200); await key('Escape', 200); if (!(await st()).line) await key('Slash', 250);
     await type('keeprs day 1'); s = await st();
-    ok(/try “keepers day 1”/.test(s.glimpse) && s.chips.includes('try “keepers day 1”'), 'a word it doesn\'t know: the nearest one, offered', [s.glimpse, s.chips]);
+    ok(/not used: keeprs/.test(s.glimpse) && !/try “/.test(s.glimpse) && !s.chips.some(x => /^try/.test(x)) && /photos · ⏎$/.test(s.say), 'a word it can\'t read beside a view: named as not used, no other word offered, and the view can run', [s.glimpse, s.chips, s.say]);
     const u3 = s.undo; await key('Enter', 250); s = await st();
-    ok(s.undo === u3 && s.ask === 'keeprs day 1', '…never applied on a guess', s);
-    await L(() => [...document.querySelectorAll('[data-lumina="ask-chip"]')][0].click()); await wait(250); s = await st();
-    ok(s.ask === 'keepers day 1' && s.undo === u3, '…the chip puts it in the line', s.ask);
+    ok(s.undo === u3 + 1 && s.kept === (await st()).kept, '…⏎ shows day 1; the word is left out', [s.undo, u3]);
+    await key('Meta+KeyZ', 300); await key('Escape', 200); await key('Escape', 200); if (!(await st()).line) await key('Slash', 250);
+    await type('day 1 keeprs keep'); s = await st(); const u3b = s.undo; await key('Enter', 250); s = await st();
+    ok(s.undo === u3b && /not a word it knows/.test(s.glimpse) && !/try “/.test(s.glimpse), '…but beside a change to the picks it stops the phrase, and says which word', [s.undo, s.glimpse]);
     await key('Escape', 200); await key('Escape', 200); if (!(await st()).line) await key('Slash', 250);
     const n5 = await L(() => __cv.length), u5 = (await st()).undo, k5 = (await st()).kept;
     await type('clear the deck'); await key('Enter', 400); s = await st(); const fp = (await L(() => __cv)).slice(n5);
@@ -372,6 +373,20 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   ok(c.length > 0 && c.every(x => /:0:/.test(x)), 'once applied the crumbs are a record, not buttons', c);
   await key('Escape', 300); await key('Escape', 400);
   ok(errors.length === 0, 'crumbs: no page errors', errors);
+  await ctx.close();
+}
+
+// ——— a loose sentence: the owner's own (2026-12-02)
+{
+  const { ctx, page, errors, key, st, type, wait, L } = await start(true);
+  const shots = process.env.ASK_SHOTS, shot = async n => { if (shots) { await wait(400); await page.screenshot({ path: path.join(shots, n + '.png') }); } };
+  await key('Slash', 300);
+  await type('show me the the photos from day 2and order based on sharpness. is it the subject in any of them?'); let s = await st();
+  ok(/4 photos · ⏎$/.test(s.say) && /not read: “is it the subject in any of them\?”/.test(s.glimpse) && same(s.ring, days(0, 4)), 'a run-on word, "order based on sharpness" and a question after it: day 2 is found, the question is named as not read', [s.say, s.glimpse, s.ring]);
+  await shot('loose-1');
+  const p = await L(() => [...document.querySelectorAll('[data-lumina="ask-ghost"] [data-k="unknown"]')].map(e => getComputedStyle(e).color));
+  ok(!p.some(c => /255, 138, 122/.test(c)), 'no word is marked in red when the phrase can run', p);
+  ok(errors.length === 0, 'loose sentence: no page errors', errors);
   await ctx.close();
 }
 

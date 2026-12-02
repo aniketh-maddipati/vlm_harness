@@ -87,7 +87,7 @@ const WORDS={
   group:{day:'day',camera:'body',body:'body',lens:'lens',source:'src',card:'src',similar:'similar',subject:'similar',subjects:'similar',nothing:'none',focus:'focus',sharpness:'focus',highlights:'hi',blowouts:'hi',blown:'hi',clipping:'hi'},
   // how the canvas lays out and works the result (the fluid canvas: window.luminaCanvas); any number of these ride along with the verb
   arr:[
-    {k:'order',w:['rank by','order by','sort by','rank']},
+    {k:'order',w:['rank by','order by','sort by','ranked by','ordered by','sorted by','rank based on','order based on','sort based on','ranked based on','ordered based on','sorted based on','rank','order','sort']},
     {k:'order',v:'sharp',w:['sharpest first','most detail first']},
     {k:'order',v:'time',w:['in order','in time order','time order','oldest first','earliest first','chronological','chronologically']},
     {k:'order',v:'newest',w:['newest first','latest first','most recent first','reverse order','backwards']},
@@ -104,7 +104,7 @@ const WORDS={
   // ways of saying how to go through the photos that Pick already does: read, and skipped
   noop:['if none','if there are none','say so','let me know','tell me','if not','how many','which ones','what','which','do i have','have i got',
     'row by row','one by one','walk me through','walk through','go through','grouped together','grouped','together','anything','something','stuff'],
-  orderBy:{focus:'sharp',sharpness:'sharp',sharp:'sharp',detail:'sharp',time:'time',newest:'newest',latest:'newest',oldest:'time'},
+  orderBy:{focus:'sharp',sharpness:'sharp',sharp:'sharp',sharpest:'sharp',detail:'sharp',time:'time',newest:'newest',latest:'newest',oldest:'time'},
   months:['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
 };
 
@@ -128,6 +128,8 @@ function context(items,extra){
 const dayOf=(it,ctx)=>it.date&&ctx.day0!=null?Math.round((dayStart(it.date)-ctx.day0)/DAY)+1:0;
 
 // ---- phrase → tokens → statement -----------------------------------------------------------------
+// every single word the line could read here (its own, and this shoot's labels and names), kept per context
+const KNOWN=ctx=>{ if(ctx&&ctx._known) return ctx._known; const S=new Set(WORDS.stop); for(const p of vocab(ctx||{},false)) for(const w of String(p).split(/\s+/)) S.add(w); if(ctx) try{ Object.defineProperty(ctx,'_known',{value:S,enumerable:false}); }catch(_){} return S; };
 function vocab(ctx,afterBy){
   if(afterBy) return Object.keys(WORDS.group);
   const v=[...TABLE.keys()]; for(let d=1;d<=(ctx.days||0);d++) if(!ctx.dayHas||ctx.dayHas.includes(d)) v.push('day '+d);
@@ -141,7 +143,7 @@ const hm=n=>Math.floor(n/60)+':'+String(n%60).padStart(2,'0');
 function timeSay(v){ if(v[0]>0&&v[1]<1440&&v[1]-v[0]===21) return 'around '+hm(v[0]+10); return v[0]===0?'before '+hm(v[1]):v[1]===1440?'after '+hm(v[0]-1):'between '+hm(v[0])+' and '+hm(v[1]-1); } // after and between hold the minute said
 function parse(text,ctx){
   ctx=ctx||{}; const raw=String(text||''), open=raw.length>0&&!/\s$/.test(raw);
-  const words=raw.toLowerCase().replace(/[,;.!?]+(?=\s|$)/g,' ').replace(/[,;]+/g,' ').replace(/\b(lamp|street) (posts?|lights?)\b/g,(m,a,b)=>a==='lamp'?'lamppost':'streetlights').split(/\s+/).filter(Boolean), toks=[]; let tail='', not=false, or=false;
+  const words=raw.toLowerCase().replace(/[,;.!?]+(?=\s|$)/g,' ').replace(/[,;]+/g,' ').replace(/\b(lamp|street) (posts?|lights?)\b/g,(m,a,b)=>a==='lamp'?'lamppost':'streetlights').split(/\s+/).filter(Boolean).flatMap(w=>{ const m=/^([a-z]{3,})(and|then)$/.exec(w); return m&&!KNOWN(ctx).has(w)&&KNOWN(ctx).has(m[1])?[m[1],m[2]]:[w]; }), toks=[]; let tail='', not=false, or=false;
   // a camera, lens or source by its name: the whole name (up to three words), or a part that fits only one
   const NAMES=[['bodies','body'],['lenses','lens'],['sources','src']].flatMap(([list,k])=>(ctx[list]||[]).map(x=>({k,v:x,n:norm(x)})));
   const tokOf=x=>({t:'scope',k:x.k,v:x.v,say:String(x.v).toLowerCase()});
@@ -361,7 +363,7 @@ function resolve(st,items,ctx){
 const sg=(n,unit)=>(n>0?'+':'−')+Math.abs(n)+(unit||'');
 function plan(st,items,ctx){
   ctx=ctx||context(items); if(ctx.view&&!st.scope.length) items=items.filter(it=>ctx.view.has(it.id)); /* nobody said who: the photos on screen */ const no=why=>({ok:false,why,ops:[],undo:[],n:0,report:''}), v=st.verb;
-  if(st.unknown.length) return no('"'+st.unknown[0]+'" is not a word it knows');
+  if(st.unknown.length&&(!v||v.k==='keep'||v.k==='drop'||v.k==='best'||v.k==='look')) return no('"'+st.unknown[0]+'" is not a word it knows');
   if(st.scope.some(c=>c.k==='rest')&&!ctx.rest) return no('the rest of what? say it after a step: day 2, then keep the rest');
   if(!v) return no('');
   if(v.k==='best'&&!v.n&&!(st.arr&&st.arr.each)) return no('best how many?');
@@ -496,7 +498,7 @@ function arrSteps(st){ const A=st&&st.arr||{}, out=[];
 // The steps fold into one plan: one view (the last one shown), the last word on each arrangement, the net keep / un-keep: one undo step.
 const STARTS=['then','and then','after that','keep','drop','unkeep','un-keep','reject','clear','show','put','only'];
 function clauses(text){ const raw=String(text||''), out=[]; let at=0;
-  const re=/(?:\s*[;]\s*|\s*,?\s+(?:and\s+then|then|after\s+that),?\s+|\s*,\s+(?=(?:keep|drop|unkeep|un-keep|reject|clear|show|put|only)\b))/gi; let m;
+  const re=/(?:\s*[;]\s*|[.?!]+\s+(?=\S)|\s*,?\s+(?:and\s+then|then|after\s+that),?\s+|\s*,\s+(?=(?:keep|drop|unkeep|un-keep|reject|clear|show|put|only)\b))/gi; let m;
   while((m=re.exec(raw))){ if(m.index>at||out.length) out.push(raw.slice(at,m.index)); at=m.index+m[0].length; }
   out.push(raw.slice(at)); return out.filter((c,i)=>c.trim()||i===out.length-1); }
 const CHANGE=v=>!!v&&(v.k==='keep'||v.k==='drop'||v.k==='best'||v.k==='look');
@@ -504,10 +506,12 @@ function clauseSay(st,inherit){ const v=st.verb, w=st.scope.map(chipText); if(in
   if(v&&v.k!=='show') w.push(v.k==='drop'?'un-keep':v.k==='group'?(v.by==='none'?'one row':phrase({scope:[],verb:v,unknown:[]})):phrase({scope:[],verb:v,unknown:[]}));
   arrSteps(st).forEach(t=>w.push(t)); return w.join(' · ')||'…'; }
 function chain(text,items,ctx){
-  ctx=ctx||context(items); const parts=clauses(text), Ps=parts.map((q,i)=>parse(i<parts.length-1?q+' ':q,ctx));
-  const one={parts,Ps,steps:[],segs:[]};
+  ctx=ctx||context(items); let parts=clauses(text), Ps=parts.map((q,i)=>parse(i<parts.length-1||/[.?!]$/.test(q.trim())?q+' ':q,ctx)); const skipped=[]; /* a sentence that ends in . ? ! is finished, not still being typed */
+  // a sentence that says nothing the line can do (a question, an aside) is left out and named, when another one does
+  { const says=P=>!!P.st.verb||P.st.scope.length>0||Object.keys(P.st.arr||{}).length>0, live=P=>P.toks.some(t=>t.t==='unknown'&&t.live); if(parts.length>1&&Ps.some(says)&&!Ps.some(P=>CHANGE(P.st.verb))){ /* never beside a step that changes the picks: there every word must be read */ const keep=Ps.map((P,i)=>says(P)||(i===Ps.length-1&&live(P))); parts.forEach((q,i)=>{ if(!keep[i]&&q.trim()) skipped.push(q.trim()); }); parts=parts.filter((_,i)=>keep[i]); Ps=Ps.filter((_,i)=>keep[i]); } }
+  const one={parts,Ps,steps:[],segs:[],skipped};
   if(parts.length===1&&!Ps[0].st.scope.some(c=>c.k==='rest')){ const st=Ps[0].st, p=plan(st,items,ctx); one.st=st; one.plan=p; one.steps=[{q:parts[0],st,say:clauseSay(st,!!ctx.view),n:p.ok?p.n:null}]; one.segs=[{st,plan:p}]; return one; }
-  { const u=Ps.findIndex(P=>P.st.unknown.length); if(u>=0){ one.st=Ps[u].st; one.plan={ok:false,why:(parts.length>1?'step '+(u+1)+': ':'')+'"'+Ps[u].st.unknown[0]+'" is not a word it knows',ops:[],undo:[],n:0,report:''}; one.steps=parts.map((q,i)=>({q,st:Ps[i].st,say:clauseSay(Ps[i].st,i>0)})); return one; } }
+  { const u=Ps.findIndex(P=>P.st.unknown.length&&(!P.st.verb||CHANGE(P.st.verb))); if(u>=0){ one.st=Ps[u].st; one.plan={ok:false,why:(parts.length>1?'step '+(u+1)+': ':'')+'"'+Ps[u].st.unknown[0]+'" is not a word it knows',ops:[],undo:[],n:0,report:''}; one.steps=parts.map((q,i)=>({q,st:Ps[i].st,say:clauseSay(Ps[i].st,i>0)})); return one; } }
   one.st=Ps[Ps.length-1].st; one.steps=parts.map((q,i)=>({q,st:Ps[i].st,say:clauseSay(Ps[i].st,i>0||!!ctx.view),n:null}));
   // fold clauses into segments: a clause that names no one and changes nothing new rides with the one before
   const segs=[]; Ps.forEach((P,i)=>{ const st=P.st, S=segs[segs.length-1], named=st.scope.length>0, ch=CHANGE(st.verb);
@@ -520,7 +524,7 @@ function chain(text,items,ctx){
     if(S.rest){ let h=null; for(let j=hist.length-1;j>=0&&!h;j--){ const H=hist[j]; for(const [from,out] of [[H.found,H.set],[H.base||new Set(work.map(it=>it.id)),H.found]]){ const r=[...from].filter(id=>!out.has(id)); if(r.length){ h=new Set(r); break; } } } // the rest of what the step found (best 2 of these: the others), else of what it looked at
       if(!h&&cur) h=new Set(work.filter(it=>!cur.has(it.id)).map(it=>it.id)); if(!h) return fail(k,'the rest of what? say it after a step: day 2, then keep the rest'); c2.rest=h; }
     else if(cur&&!all){ if(st.scope.length) base=work.filter(it=>cur.has(it.id)); else c2.view=cur; }
-    if(st.unknown.length) return fail(k,'"'+st.unknown[0]+'" is not a word it knows');
+    if(st.unknown.length&&(!st.verb||CHANGE(st.verb))) return fail(k,'"'+st.unknown[0]+'" is not a word it knows');
     let p=plan(st,base,c2);
     if(!p.ok&&(p.why==='already kept'||p.why==='none of these are kept'||(S.rest&&!c2.rest.size&&CHANGE(st.verb)))) p={ok:true,why:'',ops:[],undo:[],n:0,report:S.rest&&!c2.rest.size?'':p.why}; // nothing to change there: the step is done
     if(!p.ok) return fail(k,p.why||'nothing to do');
