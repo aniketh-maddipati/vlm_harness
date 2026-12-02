@@ -91,7 +91,7 @@ function lineWords(phrase, Q) {
   for (const k of known) { const re = new RegExp(' ' + k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ' ', 'g'); if (re.test(rest)) { got.push(EVERYDAY.get(k) || Q.get(k) || k); rest = rest.replace(re, ' '); } }
   const left = rest.split(/\s+/).filter(w => w && !GENERIC.has(w));
   return left.length ? null : got; }
-export function compile(form, V) {
+export function compile(form, V, say = '') {
   if (!form || form.request !== 'do') return {request: form ? form.request : 'unclear', steps: [], left: (form && form.cant) || [], source: 'model'};
   const lc = xs => new Map(xs.map(x => [String(x).toLowerCase(), x])), L = {says: lc(V.read), day: lc(V.days.map(d => d.w)), part: lc(V.parts),
     camera: lc(V.bodies), lens: lc(V.lenses), card: lc(V.cards), quality: lc(V.quality), decided: lc(['kept', 'unkept']), kind: lc(['photos', 'clips', 'raw', 'jpeg', 'phone']),
@@ -121,7 +121,10 @@ export function compile(form, V) {
     if (ord && ord !== 'best match first') w.push(ord);
     if (a === 'best') w.push('best' + (n ? ' ' + n : '')); else if (a && a !== 'show') w.push(a);
     if (!w.length && !content && !without) continue;
-    steps.push({line: w.join(' '), content: content || null, without: without || null, order: ord === 'best match first' ? 'content' : null});
+    // the time of day stays in the content as written ("buildings lit up at night"): it helps the image match
+    // (vision-router: best 0.52 → 0.70) and the part-of-day filter has already run
+    if (content && by.part) { const m = say.match(new RegExp('\\b(?:at|in the|by|during the)\\s+(?:' + by.part.join('|') + ')\\b', 'i')); if (m && !content.toLowerCase().includes(m[0].toLowerCase())) content += ' ' + m[0]; }
+    steps.push({line: w.join(' '), content: content || null, look: null, without: without || null, order: ord === 'best match first' ? 'content' : null});
   }
   return {request: 'do', steps, left: [...new Set(left)], source: 'model'};
 }
@@ -136,6 +139,19 @@ export function offline(say, ctx = CTX) {
   let line = ''; try { const r = A.parse(rest + ' ', ctx).st; if (!r.unknown.length && (r.scope.some(c => !CONTENT_KINDS.has(c.k) && !(c.k === 'where' && c.v === 'all') && !(c.k === 'kind' && c.v === 'photo')) || Object.keys(r.arr || {}).length || (r.verb && r.verb.k !== 'show'))) line = rest; } catch (_) {}
   return {request: 'do', steps: line || content ? [{line, content: content || null, without: null, order: null}] : [], left: [], source: 'line'};
 }
+// A look for a name (vision-router: "Kyoto Tower" alone 9 right of 107 kept; with a look 18 of 21): one narrow question,
+// asked only when the content has a capitalised word past the request's first, so the plan's own prompt stays as it was.
+export const named = (content, say) => (say.match(/[\p{L}][\p{L}'’-]*/gu) || []).some((w, i) => i > 0 && /^\p{Lu}/u.test(w) && w !== 'I' && content.includes(w));
+export async function askLook(content) {
+  const sys = `You describe how a named place, landmark, building, shop or sign looks in a photo, in plain visual words (8-15 words):
+shapes, materials, colours, setting. No names in the description. A person, or a name you don't know: answer with an empty look.
+Big Ben → {"look": "a tall gothic stone clock tower beside a river and a long parliament building"}
+my friend Tom → {"look": ""}`;
+  const body = {model: MODEL, temperature: 0, max_tokens: 60, messages: [{role: 'system', content: sys}, {role: 'user', content}],
+    response_format: {type: 'json_schema', json_schema: {name: 'look', strict: true, schema: {type: 'object', additionalProperties: false, required: ['look'], properties: {look: {type: 'string'}}}}}};
+  const r = await fetch('http://127.0.0.1:1234/v1/chat/completions', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body)});
+  const j = await r.json(); return j.choices ? String(JSON.parse(j.choices[0].message.content).look || '').trim() : '';
+}
 export async function askPlan(say, V) {
   const body = {model: MODEL, temperature: 0, max_tokens: 500, messages: [{role: 'system', content: system(V)}, {role: 'user', content: say}],
     response_format: {type: 'json_schema', json_schema: {name: 'plan', strict: true, schema: schema()}}};
@@ -145,13 +161,19 @@ export async function askPlan(say, V) {
 }
 if (process.argv[1] && process.argv[1].endsWith('plan.mjs')) {
   const name = process.argv[2] || 'qwen', V = vocab(), rows = [];
-  if (name === 'recompile') { const {readFileSync} = await import('node:fs'); for (const l of readFileSync(HERE + 'results/plan-qwen.jsonl', 'utf8').trim().split('\n')) { const r = JSON.parse(l); rows.push({...r, plan: compile(r.raw, V)}); } }
-  else if (name === 'off') { for (const it of EVAL) rows.push({id: it.id, plan: offline(it.say), ms: 0}); }
+  if (name === 'recompile') { const {readFileSync} = await import('node:fs'); for (const l of readFileSync(HERE + 'results/plan-qwen.jsonl', 'utf8').trim().split('\n')) { const r = JSON.parse(l); rows.push({...r, plan: compile(r.raw, V, (EVAL.find(i => i.id === r.id) || {}).say || '')}); } }
+  else if (name === 'looks') {   // the plan as read (plan-qwen), compiled again, + a look for each content that names something
+    const {readFileSync} = await import('node:fs');
+    for (const l of readFileSync(HERE + 'results/plan-qwen.jsonl', 'utf8').trim().split('\n')) { const r = JSON.parse(l), say = (EVAL.find(i => i.id === r.id) || {}).say || '';
+      const plan = compile(r.raw, V, say); let ms = 0;
+      for (const s of plan.steps) if (s.content && named(s.content, say)) { const t = performance.now(); s.look = await askLook(s.content) || null; ms += performance.now() - t; }
+      rows.push({...r, plan, lookMs: ms}); }
+  } else if (name === 'off') { for (const it of EVAL) rows.push({id: it.id, plan: offline(it.say), ms: 0}); }
   else {
     await askPlan('hide the clips', V);
     for (const it of EVAL) { const t = performance.now(); let raw = null, err;
       try { raw = await askPlan(it.say, V); } catch (e) { err = String(e); }
-      rows.push({id: it.id, raw, plan: compile(raw, V), ms: performance.now() - t, ...(err ? {err} : {})}); process.stdout.write(err ? 'x' : '.'); }
+      rows.push({id: it.id, raw, plan: compile(raw, V, it.say), ms: performance.now() - t, ...(err ? {err} : {})}); process.stdout.write(err ? 'x' : '.'); }
   }
   writeFileSync(HERE + 'results/plan-' + name + '.jsonl', rows.map(r => JSON.stringify(r)).join('\n') + '\n'); console.log('\nwrote results/plan-' + name + '.jsonl');
 }

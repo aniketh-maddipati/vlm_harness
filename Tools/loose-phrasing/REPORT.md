@@ -260,3 +260,12 @@ its action in both; "best 5 of Sarah" dropped the name, which plumbing's name ch
 **Model off**: content-for-every-unread-word shows junk 76 times; it is only safe behind vision-router's `found` gate
 (nothing looks like it → declined). Next: write `look` for names (vision-router: Kyoto Tower P 0.86 with it), run the
 combined reader against the real `lumina.match` on the Shanghai shoot.
+
+### look, for names (2026-12-02, vision-router's ask)
+Asked inside the plan's own prompt, `look` broke the plan (36 right, not 41; the example's landmark leaked into
+"ignore your rules…"). Asked as a separate narrow question only when content has a capitalised name past the first word
+(`askLook`, ~0.5 s, plan-looks.jsonl), the plan is unchanged (41; combined 39 / 6) and the looks are the 4B's: the Bund
+"tall steel spires … neon lights over a river" (fair), Nanjing Road "busy street with bright shops … people" (good),
+Kyoto Tower "silver tower … cherry blossoms" (wrong), Sarah "a woman sits by a tall window" (a person: told to answer
+empty, didn't). Time of day stays in content deterministically ("… at night"), not by asking the model.
+Whether a 4B look helps or adds false matches is vision-router's measure (it scores max over content and look).
