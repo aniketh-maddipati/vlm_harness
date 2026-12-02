@@ -64,9 +64,11 @@ final class SetsAskModel: @unchecked Sendable {
 // the box (the Mac's own sharpness grid, never the model's word). Measured on the November card:
 // 46 of 50 boxes right, about 1.8 s a photo with two in flight (Tools/vision-router/REPORT.md).
 extension SetsAskModel {
-    static let visionModel = ProcessInfo.processInfo.environment["LUMINA_ASK_VISION_MODEL"] ?? "qwen3-vl-4b-instruct-mlx"
-    static let locatePixels = 768
-    private static let locateSession: URLSession = {
+    /// The same loopback endpoint as `endpoint`, usable off the main actor.
+    nonisolated static let loopback = URL(string: "http://127.0.0.1:1234/v1/chat/completions")!
+    nonisolated static let visionModel = ProcessInfo.processInfo.environment["LUMINA_ASK_VISION_MODEL"] ?? "qwen3-vl-4b-instruct-mlx"
+    nonisolated static let locatePixels = 768
+    nonisolated static let locateSession: URLSession = {
         let c = URLSessionConfiguration.ephemeral
         c.timeoutIntervalForRequest = 30   // a first answer waits for the model to load
         c.timeoutIntervalForResource = 40
@@ -78,14 +80,14 @@ extension SetsAskModel {
     }()
 
     /// A name the line read ("clock tower"): letters, digits, spaces, hyphens and apostrophes, at most 60.
-    static func thingName(_ s: String) -> String? {
+    nonisolated static func thingName(_ s: String) -> String? {
         let t = s.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !t.isEmpty, t.count <= 60, t.allSatisfy({ $0.isLetter || $0.isNumber || $0 == " " || $0 == "-" || $0 == "'" }) else { return nil }
         return t
     }
 
     /// The preview as a JPEG of `locatePixels` on the long edge, upright.
-    static func small(jpeg: Data) -> Data? {
+    nonisolated static func small(jpeg: Data) -> Data? {
         guard let src = CGImageSourceCreateWithData(jpeg as CFData, [kCGImageSourceShouldCache: false] as CFDictionary) else { return nil }
         let opts: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
                                      kCGImageSourceThumbnailMaxPixelSize: locatePixels]
@@ -98,7 +100,7 @@ extension SetsAskModel {
 
     /// The model's box ([x1, y1, x2, y2] on 0 … 1000) as [x, y, w, h], fractions of the photo from its
     /// top left; nil when it isn't a box.
-    static func box(_ b: [Double]) -> [Double]? {
+    nonisolated static func box(_ b: [Double]) -> [Double]? {
         guard b.count == 4, b.allSatisfy(\.isFinite) else { return nil }
         let c = b.map { min(max($0, 0), 1000) / 1000 }
         let x = min(c[0], c[2]), y = min(c[1], c[3]), w = abs(c[2] - c[0]), h = abs(c[3] - c[1])
@@ -108,7 +110,7 @@ extension SetsAskModel {
 
     /// {seen: "yes" | "no" | "can't tell", subject: Bool, box: [x, y, w, h] | null, ms, model}, or nil
     /// (no vision model loaded, a timeout, an answer that isn't the shape asked for).
-    func locate(jpeg: Data, thing: String) async -> [String: Any]? {
+    nonisolated func locate(jpeg: Data, thing: String) async -> [String: Any]? {
         guard let name = Self.thingName(thing), let img = Self.small(jpeg: jpeg) else { return nil }
         let props: [String: Any] = [
             "seen": ["type": "string", "enum": ["yes", "no", "can't tell"]],
@@ -126,7 +128,7 @@ extension SetsAskModel {
             "messages": [["role": "user", "content": content]],
             "response_format": ["type": "json_schema", "json_schema": ["name": "locate", "strict": true, "schema": schema]],
         ]
-        var req = URLRequest(url: Self.endpoint)
+        var req = URLRequest(url: Self.loopback)
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         guard let data = try? JSONSerialization.data(withJSONObject: body) else { return nil }
@@ -147,6 +149,110 @@ extension SetsAskModel {
                     "ms": Double(e.components.seconds) * 1000 + Double(e.components.attoseconds) / 1e15, "model": Self.visionModel]
         } catch {
             LuminaLog.app.info("ask locate: no answer (\(error.localizedDescription, privacy: .private))")
+            return nil
+        }
+    }
+}
+// The 4B's index of a shoot, for the ask line's words (Debug builds): what a vision model on the loopback
+// says each photo shows (up to 12 short tags and the main subject), so "torii gates", "heron", "train
+// station" are words the line reads. Measured on the November shoot: find-by-meaning precision 0.76 /
+// recall 0.86 against Vision's 0.23 / 0.12 (Tools/vision-router/REPORT.md). One photo per request, two
+// in flight, in the background; what is found is kept with the shoot (`askindex.json`) and read back
+// when it opens. The words are a guess: the page never keeps or un-keeps on them alone.
+nonisolated final class SetsAskIndex: @unchecked Sendable {
+    struct Entry: Codable, Equatable { var tags: [String]; var subject: String }
+    struct Kept: Codable {
+        struct Photo: Codable { var p: String, o: Int, l: Int, r: Int; var e: Entry }
+        var model: String
+        var photos: [Photo]
+    }
+    static let lanes = 2
+    private let ingest: SetsIngest
+    private let lock = NSLock()
+    private var found: [SetsIngest.Preview: Entry] = [:]
+    private var filling = 0
+    private(set) var running = 0
+    /// The model answered nothing on the last try (none loaded): the fill stops until asked again.
+    private(set) var noModel = false
+
+    init(ingest: SetsIngest) { self.ingest = ingest }
+
+    func seed(_ data: Data) {
+        guard let k = try? JSONDecoder().decode(Kept.self, from: data), k.model == SetsAskModel.visionModel else { return }
+        lock.withLock { for x in k.photos { let p = SetsIngest.Preview(rel: x.p, offset: x.o, length: x.l, orientation: x.r); if found[p] == nil { found[p] = x.e } } }
+    }
+
+    func held(_ items: [SetsIngest.Preview]) -> [(SetsIngest.Preview, Entry)] { lock.withLock { items.compactMap { p in found[p].map { (p, $0) } } } }
+
+    func kept(_ items: [SetsIngest.Preview]) -> Data? {
+        try? JSONEncoder().encode(Kept(model: SetsAskModel.visionModel, photos: held(items).map { Kept.Photo(p: $0.0.rel, o: $0.0.offset, l: $0.0.length, r: $0.0.orientation, e: $0.1) }))
+    }
+
+    /// Indexes every photo of `items` not held yet, `lanes` at a time; `save` every 20 photos and at
+    /// the end. One fill at a time: a new call takes over from the last.
+    func fill(_ items: [SetsIngest.Preview], model: SetsAskModel, save: @escaping @Sendable () -> Void) {
+        let (todo, turn): ([SetsIngest.Preview], Int) = lock.withLock { filling += 1; noModel = false; return (items.filter { found[$0] == nil }, filling) }
+        guard !todo.isEmpty else { return }
+        let next = Cursor(todo)
+        for _ in 0..<Self.lanes {
+            Task.detached(priority: .utility) { [weak self] in
+                guard let self else { return }
+                self.lock.withLock { self.running += 1 }
+                defer { self.lock.withLock { self.running -= 1 } }
+                var since = 0
+                while let p = next.take() {
+                    guard self.lock.withLock({ self.filling == turn && !self.noModel }), !self.ingest.isGone(p.rel) else { break }
+                    guard let jpeg = try? self.ingest.preview(p) else { continue }
+                    guard let e = await model.index(jpeg: jpeg) else { self.lock.withLock { self.noModel = true }; break }
+                    self.lock.withLock { self.found[p] = e }
+                    since += 1
+                    if since >= 10 { since = 0; save() }
+                }
+                if since > 0 { save() }
+            }
+        }
+    }
+
+    private nonisolated final class Cursor: @unchecked Sendable {
+        private var list: [SetsIngest.Preview]; private var at = 0; private let lock = NSLock()
+        init(_ l: [SetsIngest.Preview]) { list = l }
+        func take() -> SetsIngest.Preview? { lock.withLock { guard at < list.count else { return nil }; at += 1; return list[at - 1] } }
+    }
+}
+
+extension SetsAskModel {
+    /// One photo's index entry from the vision model, nil when none answers.
+    nonisolated func index(jpeg: Data) async -> SetsAskIndex.Entry? {
+        guard let img = Self.small(jpeg: jpeg) else { return nil }
+        let props: [String: Any] = ["tags": ["type": "array", "items": ["type": "string"], "maxItems": 12], "subject": ["type": "string"]]
+        let schema: [String: Any] = ["type": "object", "additionalProperties": false, "required": ["tags", "subject"], "properties": props]
+        let text = "You index a photographer's travel photos so they can find them later. tags = up to 12 short lowercase tags (objects, place, activity, food, vehicles, signs, weather, time of day); subject = the main subject in two to four words, or none."
+        let content: [[String: Any]] = [
+            ["type": "image_url", "image_url": ["url": "data:image/jpeg;base64," + img.base64EncodedString()]],
+            ["type": "text", "text": text],
+        ]
+        let body: [String: Any] = [
+            "model": Self.visionModel, "temperature": 0, "max_tokens": 160,
+            "messages": [["role": "user", "content": content]],
+            "response_format": ["type": "json_schema", "json_schema": ["name": "index", "strict": true, "schema": schema]],
+        ]
+        var req = URLRequest(url: Self.loopback)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        guard let data = try? JSONSerialization.data(withJSONObject: body) else { return nil }
+        req.httpBody = data
+        do {
+            let (d, r) = try await Self.locateSession.data(for: req)
+            guard (r as? HTTPURLResponse)?.statusCode == 200, d.count < 200_000,
+                  let j = try JSONSerialization.jsonObject(with: d) as? [String: Any],
+                  let ch = (j["choices"] as? [[String: Any]])?.first, let msg = ch["message"] as? [String: Any],
+                  let out = msg["content"] as? String, let od = out.data(using: .utf8),
+                  let o = try JSONSerialization.jsonObject(with: od) as? [String: Any] else { return nil }
+            let word = { (x: String) in String(x.lowercased().trimmingCharacters(in: .whitespacesAndNewlines).prefix(40)) }
+            let tags = ((o["tags"] as? [Any]) ?? []).compactMap { $0 as? String }.map(word).filter { !$0.isEmpty }.prefix(12)
+            return SetsAskIndex.Entry(tags: Array(tags), subject: word((o["subject"] as? String) ?? ""))
+        } catch {
+            LuminaLog.app.info("ask index: no answer (\(error.localizedDescription, privacy: .private))")
             return nil
         }
     }

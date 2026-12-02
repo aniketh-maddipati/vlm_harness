@@ -183,6 +183,16 @@ nonisolated struct SetsShootStore {
         try SetsFileOps.replaceOwn(json, at: try dir(id).appendingPathComponent("signals.json"))
     }
 
+    /// The ask line's 4B index of the shoot (`askindex.json`, Debug builds: `SetsAskIndex.Kept`), nil
+    /// when none was kept. Working data like the signals: found again by indexing, removed with the shoot.
+    func askIndex(_ id: String) -> Data? {
+        try? Data(contentsOf: dir(id).appendingPathComponent("askindex.json"))
+    }
+
+    func saveAskIndex(_ id: String, _ json: Data) throws {
+        try SetsFileOps.replaceOwn(json, at: try dir(id).appendingPathComponent("askindex.json"))
+    }
+
     /// The numbers the Open screen shows for a shoot. Written only when they change.
     func saveSummary(_ id: String, photos: Int?, seen: Int?, keepers: Int?, last: String?) throws {
         _ = try dir(id)
