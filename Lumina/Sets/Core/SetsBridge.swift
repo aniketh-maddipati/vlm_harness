@@ -774,6 +774,7 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             }
             var scores: [String: Double] = [:]
             for (p, v) in ranked where v >= SetsAskSiglip.floor { scores[p.rel] = (v * 1e4).rounded() / 1e4 }
+            if best < SetsAskSiglip.found { found = false }   // the word's floor
             var out: [String: Any] = ["scores": scores, "cut": (cut * 1e4).rounded() / 1e4, "best": (best * 1e4).rounded() / 1e4,
                                       "found": found, "check": check, "sure": sure, "kept": kept.count, "looks": looks, "rel": rel,
                                       "model": askSiglip.modelName, "ms": Int(Date().timeIntervalSince(t0) * 1000)]
