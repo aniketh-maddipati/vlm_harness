@@ -240,6 +240,7 @@ test('the Skim folder holds only what the file can fill', () => {
 
 // round 2, fcpxml item 4: Skim's flags as markers at their moment (LOCAL-CHANGES 296)
 test('soft frames and a brightness jump become markers at the frame Skim measured', () => {
+  globalThis.Component = Object.assign(globalThis.Component || {}, {usableCut: () => null});   // a clip with facts reaches the usable range (P7.3); none here
   const c = ctxFromFixture(fx, { all: true }), k = c.d.clips[0];
   k.facts = { state: 'ready', idx: [0, 2, 5], sharpF: [0.8, 0.21, 0.9], bump: 2 };
   const t = loadBuildX().fn.call(c).text, ev = t.slice(t.indexOf('<event'), t.indexOf('<project'));
