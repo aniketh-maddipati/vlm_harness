@@ -692,7 +692,8 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             // op): plumbing's prompt and the phrase go to a model on the Mac's loopback
             // (127.0.0.1:1234, LM Studio); its steps come back as words for the page to validate and
             // show. Null when no model answers. Nothing is applied and nothing leaves the Mac.
-            return (await askModel.ask(system: body["system"] as? String ?? "", user: body["user"] as? String ?? "") ?? NSNull(), nil)
+            // `form: true` is the second reading, a form of chips the page compares with the first.
+            return (await askModel.ask(system: body["system"] as? String ?? "", user: body["user"] as? String ?? "", form: body["form"] as? Bool ?? false) ?? NSNull(), nil)
         case "askLocate":
             // Where a thing the ask line named is in one photo (Debug builds only; Release has no such
             // op): the photo's embedded preview at 768 px goes to a vision model on the Mac's loopback
