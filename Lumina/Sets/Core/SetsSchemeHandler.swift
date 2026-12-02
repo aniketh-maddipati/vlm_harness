@@ -460,6 +460,9 @@ nonisolated enum SetsPage: String, Sendable {
         trackPoll: (id, from) => post('skimTrackPoll', { id: String(id), from: Number(from) || 0 }),
         signals: (path, median) => post('skimSignals', { path: String(path), median: median && typeof median === 'object' ? median : {} }),
         sync: (a, b, reach) => post('skimSync', { a: String(a), b: String(b), reach: +reach || 300 }),
+        render: (job) => post('skimRender', job && typeof job === 'object' ? job : {}),
+        renderPoll: (id) => post('skimRenderPoll', { id: String(id) }),
+        renderStop: (id) => post('skimRenderStop', { id: String(id) }),
         trackEnd: (id) => post('skimTrack', { id: String(id), end: true }),
         remove: (m) => post('skimRemove', m && typeof m === 'object' ? { name: String(m.name), path: String(m.path), frames: Number(m.frames), fd: m.fd, track: String(m.track), dir: m.dir ? String(m.dir) : '', grow: Number(m.grow) || 0, soft: Number(m.soft) || 0 } : {}),
         mark() {}, preview() {}, handoff() {}

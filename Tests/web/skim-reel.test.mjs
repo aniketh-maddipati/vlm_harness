@@ -9,7 +9,7 @@ import { PAGE, extractMethod } from './skim-export.mjs';
 
 const src = fs.readFileSync(PAGE, 'utf8');
 const S = name => extractMethod(src, name, 'static ' + name + '(');
-const C = new Function('return class Component {\n static RL = {near:0.6};\n' + ['reelOrder', 'reelSnap', 'beatsOf'].map(S).join('\n') + '\n}')();
+const C = new Function('return class Component {\n static RL = {near:0.6, duck:0.28, music:0.9};\n' + ['reelOrder', 'reelSnap', 'beatsOf', 'reelGains'].map(S).join('\n') + '\n}')();
 
 test('shots follow the wall clock across clips and cameras, ranges inside a clip in order', () => {
   const L = [
@@ -46,4 +46,14 @@ test('the beat of a click track, its tempo and where the clicks are', () => {
   const inner = b.beats.filter(t => t > 2 && t < secs - 2), err = inner.map(t => Math.min(...clicks.map(c => Math.abs(c - t))));
   assert.ok(inner.length > 30); assert.ok(Math.max(...err) < 0.03, 'off by ' + Math.max(...err));
   assert.deepEqual(C.beatsOf(new Float32Array(rate), rate), {bpm:0, beats:[]}, 'under four seconds: nothing');
+});
+
+test('the mix: music dips under speech, the clip sound under the music elsewhere, the music fades in and out', () => {
+  const S = [{id:'a', a:0, at:0, len:4}, {id:'b', a:10, at:4, len:6}];
+  const voice = (s, t) => s.id === 'b' && t >= 12 && t < 14;   // reel 6 to 8
+  const g = C.reelGains(S, voice, true), at = (K, t) => { let v = K[0].v; for (let i = 0; i < K.length; i++) { const k = K[i], n = K[i + 1]; if (t >= k.t) v = n && t < n.t ? k.v + (n.v - k.v) * (t - k.t) / (n.t - k.t) : k.v; } return v; };
+  assert.equal(at(g.music, 0), 0); assert.ok(Math.abs(at(g.music, 3) - 0.9) < 1e-9); assert.ok(Math.abs(at(g.music, 7) - 0.28) < 1e-9); assert.equal(at(g.music, 10), 0);
+  assert.equal(at(g.clip, 3), 0.55); assert.equal(at(g.clip, 7), 1); assert.equal(at(g.clip, 9), 0.55);
+  assert.ok(g.music.every((k, i, A) => !i || k.t >= A[i - 1].t), 'keys in time order');
+  const none = C.reelGains(S, voice, false); assert.deepEqual(none.music, []); assert.ok(none.clip.every(k => k.v === 1), 'no music: the clips as they are');
 });

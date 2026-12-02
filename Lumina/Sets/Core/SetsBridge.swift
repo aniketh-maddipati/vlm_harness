@@ -912,6 +912,32 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
                 return SkimSync.match(a, b, reach: reach)
             }).value
             return (SkimSync.json(m), nil)
+        case "skimRender":
+            // Render: the Reel as one movie (SkimRender): the clips in the opened folder the page names, read only, each shot
+            // through the colour cube the page made of its look, the clips' sound and the music mixed by the page's volumes,
+            // written as a new HEVC file into the Save to folder, never over one and never on a card. The music comes from the
+            // page (a file the user chose there) and is kept in the app's own temporary folder until the render ends.
+            guard let id = SkimFollow.trackID(body["id"]) else { return (["ok": false, "why": "Nothing to render."], nil) }
+            guard let plan = SkimRenderPlan.plan(body) else { return (["ok": false, "why": "Nothing to render."], nil) }
+            guard let root = lastOpened else { return (["ok": false, "why": "Open the shoot again first."], nil) }
+            var urls = [URL]()
+            for s in plan.shots { guard let u = SkimTrash.resolve(root: root, rel: s.path) else { return (["ok": false, "why": "A clip in the reel is not in the opened folder."], nil) }; urls.append(u) }
+            guard let dir = skimExportFolder() else { return (["ok": false, "why": "Choose a Save to folder in Export first: the reel goes there."], nil) }
+            let scoped = dir.startAccessingSecurityScopedResource()
+            if SetsFileOps.isCard(dir) { if scoped { dir.stopAccessingSecurityScopedResource() }; return (["ok": false, "why": Self.skimCardRefusal], nil) }
+            var music: URL?
+            if let m = body["music"] as? [String: Any], let b64 = m["b64"] as? String, b64.utf8.count <= 96 << 20, let data = Data(base64Encoded: b64) {
+                let ext = ((m["name"] as? String ?? "") as NSString).pathExtension.lowercased()
+                let u = FileManager.default.temporaryDirectory.appendingPathComponent("lumina-reel-\(UUID().uuidString).\(["mp3", "m4a", "wav", "aif", "aiff", "aac", "caf"].contains(ext) ? ext : "m4a")")
+                do { try data.write(to: u, options: .atomic); music = u } catch { if scoped { dir.stopAccessingSecurityScopedResource() }; return (["ok": false, "why": "The music couldn’t be read."], nil) }
+            }
+            return (SkimRenders.shared.start(id: id, plan: plan, urls: urls, music: music, into: dir, scoped: scoped) { [weak self] path in self?.skimSaved.insert(path); self?.onEvent?("skim reel saved \(path)") }, nil)
+        case "skimRenderPoll":
+            guard let id = SkimFollow.trackID(body["id"]) else { return (NSNull(), nil) }
+            return (SkimRenders.shared.poll(id) ?? NSNull(), nil)
+        case "skimRenderStop":
+            if let id = SkimFollow.trackID(body["id"]) { SkimRenders.shared.stop(id) }
+            return (true, nil)
         case "skimTrackPoll":
             // How a track is going, and its followed frames from `from` (SkimTracker.poll).
             guard let id = SkimFollow.trackID(body["id"]) else { return (NSNull(), nil) }

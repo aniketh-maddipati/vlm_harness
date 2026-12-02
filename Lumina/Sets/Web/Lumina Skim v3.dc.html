@@ -489,8 +489,10 @@ html:not([data-full]) [data-lumina=steps] [role=tab][aria-selected=true] { text-
           <span data-lumina="reel-music" style="color:#9A958D;white-space:nowrap">{{ rlMuSay }}</span>
           <sc-if value="{{ rlSnapOn }}" hint-placeholder-val="{{ false }}"><button type="button" role="switch" data-lumina="reel-snap" aria-checked="{{ rlSnapA }}" title="Each shot ends on the beat nearest its out point · B" onClick="{{ rlSnapGo }}" style="display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;border-radius:6px;border:0;margin:0;font:inherit;font-size:13px;cursor:pointer;-webkit-appearance:none;appearance:none;background:{{ rlSnapBg }};color:{{ rlSnapFg }}">On the beat</button></sc-if>
           <button type="button" data-lumina="reel-music-pick" onClick="{{ rlMuGo }}" style="display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;border-radius:6px;border:0;margin:0;font:inherit;font-size:13px;cursor:pointer;-webkit-appearance:none;appearance:none;background:rgba(239,236,230,0.06);color:#B8B3AB">{{ rlMuT }}</button>
+          <sc-if value="{{ rlRenderOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="reel-render" title="{{ rlRenderTip }}" onClick="{{ rlRenderGo }}" style="display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;border-radius:6px;border:0;margin:0;font:inherit;font-size:13px;cursor:pointer;-webkit-appearance:none;appearance:none;background:#FFD27A;color:#1E1D1B;font-weight:700">{{ rlRenderT }}</button></sc-if>
           <sc-if value="{{ rlSyncOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="reel-sync" title="Each camera's clock set from the sound it shares with the phone" onClick="{{ rlSyncGo }}" style="display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;border-radius:6px;border:0;margin:0;font:inherit;font-size:13px;cursor:pointer;-webkit-appearance:none;appearance:none;background:rgba(239,236,230,0.06);color:#B8B3AB">{{ rlSyncT }}</button></sc-if>
         </div>
+        <sc-if value="{{ rlJobOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="reel-render-said" role="status" style="flex:none;display:flex;align-items:center;gap:10px;font-size:12px;color:{{ rlJobC }}"><sc-if value="{{ rlJobBar }}" hint-placeholder-val="{{ false }}"><span style="flex:none;width:160px;height:4px;border-radius:2px;background:rgba(239,236,230,0.1);overflow:hidden"><span style="display:block;height:100%;width:{{ rlJobW }};background:#FFD27A"></span></span></sc-if><span>{{ rlJobSay }}</span><sc-if value="{{ rlRevealOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="reel-reveal" onClick="{{ rlRevealGo }}" style="display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;border-radius:6px;border:0;margin:0;font:inherit;font-size:13px;cursor:pointer;-webkit-appearance:none;appearance:none;background:rgba(239,236,230,0.06);color:#B8B3AB">Show in Finder</button></sc-if></div></sc-if>
         <sc-if value="{{ rlSaidOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="reel-sync-said" role="status" style="flex:none;color:#9A958D;font-size:12px">{{ rlSaid }}</div></sc-if>
         <div data-lumina="reel-strip" role="slider" tabindex="-1" aria-label="Position in the reel" onPointerDown="{{ rlDown }}" onPointerMove="{{ rlMove }}" onPointerUp="{{ rlUp }}" onPointerCancel="{{ rlUp }}" style="flex:none;position:relative;height:{{ rlH }}px;touch-action:none;user-select:none;-webkit-user-select:none;outline:none;cursor:pointer">
           <canvas ref="{{ rlCvRef }}" data-lumina="reel-band" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"></canvas>
@@ -2443,10 +2445,10 @@ class Component extends DCLogic {
   rlShots() {
     const d = this.d, st = this.state; if (!d) return [];
     const C = d.clips.filter(c => c.dur && st.marks[c.id] !== 'cut' && this.rngOf(c).length);
-    const mu = this.mu, beats = mu && mu.beats && this.rlSnapOn() ? mu.beats.map(b => b - (mu.off || 0)).filter(b => b > 0) : null;
+    const mu = this.rlMu, beats = mu && mu.beats && this.rlSnapOn() ? mu.beats.map(b => b - (mu.off || 0)).filter(b => b > 0) : null;
     return Component.reelSnap(Component.reelOrder(C.map(c => ({id:c.id, at:this.rlAt(c), i:c._i, dur:c.dur, R:this.rngOf(c).map(r => [r.a, r.b])}))), beats, Component.SB.minLen);
   }
-  rlSnapOn() { return this.rlSnap !== false && !!(this.mu && this.mu.beats && this.mu.beats.length); }
+  rlSnapOn() { return this.rlSnap !== false && !!(this.rlMu && this.rlMu.beats && this.rlMu.beats.length); }
   rlLen(S) { const l = S[S.length - 1]; return l ? l.at + l.len : 0; }
   rlIdx(S, t) { for (let i = S.length - 1; i >= 0; i--) if (t >= S[i].at - 1e-6) return i; return 0; }
   rlUrl(c) { const m = this.rlUrls || (this.rlUrls = new Map()); if (!m.has(c.id) && c._file) m.set(c.id, URL.createObjectURL(c._file)); return m.get(c.id) || null; }
@@ -2459,7 +2461,7 @@ class Component extends DCLogic {
   rlGlRef = el => { this.rlGlCv = el || null; if (el) this.rlDraw(); };
   rlDraw() { const cv = this.rlGlCv, v = this.rlOn, s = v && v.rlShot, c = s && this.byId && this.byId[s.id]; if (!cv || !v || !c || v.readyState < 2 || !(v.videoWidth > 0)) return; const g = this.glOn(cv, 'rlGl'); this.rlGlOk = !!g && this.gradeRun(g, c, this.lookFull(c) || {}, v, 1); cv.style.opacity = this.rlGlOk ? '1' : '0'; this.rlFront(v); }
   rlLook() { if (this.state.step === 'reel') this.rlDraw(); }
-  rlAuRef = el => { this.rlAu = el || null; if (el && this.mu) el.src = this.mu.url; };
+  rlAuRef = el => { this.rlAu = el || null; if (el && this.rlMu) el.src = this.rlMu.url; };
   rlMuRef = el => { this.rlMuEl = el || null; };
   rlCvRef = el => { this.rlCv = el || null; this.rlKey = null; if (el) { this.rlPaint(); if (typeof ResizeObserver !== 'undefined') { if (this.rlRO) this.rlRO.disconnect(); this.rlRO = new ResizeObserver(() => this.rlPaint()); this.rlRO.observe(el); } } };
   rlPhRef = el => { this.rlPh = el || null; };
@@ -2477,13 +2479,13 @@ class Component extends DCLogic {
     const t = Math.max(0, Math.min(this.rlLen(S) - 0.001, this.rlT || 0)), i = this.rlIdx(S, t), v = this.rlOn || this.rlVa, o = v === this.rlVa ? this.rlVb : this.rlVa;
     this.rlLoad(v, S[i], t); this.rlFront(v); if (S[i + 1]) this.rlLoad(o, S[i + 1], S[i + 1].at); this.rlHead();
   }
-  rlSeek(t) { const was = this.rlPlaying; if (was) this.rlStop(); this.rlT = Math.max(0, t); this.rlShow(); if (this.rlAu && this.mu) this.rlAu.currentTime = this.rlT + (this.mu.off || 0); this.rlUi(); if (was) this.rlPlay(); }
+  rlSeek(t) { const was = this.rlPlaying; if (was) this.rlStop(); this.rlT = Math.max(0, t); this.rlShow(); if (this.rlAu && this.rlMu) this.rlAu.currentTime = this.rlT + (this.rlMu.off || 0); this.rlUi(); if (was) this.rlPlay(); }
   rlStep(d) { const S = this.rlS || []; if (!S.length) return; const i = this.rlIdx(S, (this.rlT || 0) + 0.05), j = Math.max(0, Math.min(S.length - 1, d < 0 && (this.rlT || 0) - S[i].at > 0.4 ? i : i + d)); this.rlSeek(S[j].at); }
   rlVoice(s, ct) { const c = this.byId && this.byId[s.id], r = this.sgOf(c), D = r && r.data; return !!D && (D.spans || []).some(x => x.kind === 'voice' && ct >= x.from && ct < x.to); }
   rlPlay() {
     const S = this.rlS || (this.rlS = this.rlShots()); if (!S.length || !this.rlVa || !this.rlVb) return;
     if ((this.rlT || 0) >= this.rlLen(S) - 0.05) this.rlT = 0;
-    this.rlShow(); const au = this.rlAu, mu = this.mu; this.rlPlaying = true; this.rlVol = this.rlVol || {m:Component.RL.music, c:1};
+    this.rlShow(); const au = this.rlAu, mu = this.rlMu; this.rlPlaying = true; this.rlVol = this.rlVol || {m:Component.RL.music, c:1};
     const start = v => { v.muted = false; return Promise.resolve(v.play()).catch(() => {}); };
     start(this.rlOn); if (au && mu) { au.currentTime = (this.rlT || 0) + (mu.off || 0); au.volume = this.rlVol.m; Promise.resolve(au.play()).catch(() => {}); }
     const tick = () => {
@@ -2507,15 +2509,15 @@ class Component extends DCLogic {
   rlUi() { this.setState(x => ({tick:(x.tick || 0) + 1})); }
   rlSnapGo = () => { this.rlSnap = !this.rlSnapOn(); this.rlS = null; this.rlKey = null; this.rlSeek(this.rlT || 0); this.rlPaint(); };
   // Music: a file read here (decoded by the page's own audio, never sent anywhere), its beats found once.
-  rlMuPick = () => { if (this.mu) { this.rlStop(); URL.revokeObjectURL(this.mu.url); this.mu = null; if (this.rlAu) this.rlAu.removeAttribute('src'); this.rlS = null; this.rlKey = null; this.rlPaint(); return this.rlUi(); } if (this.rlMuEl) { this.rlMuEl.value = ''; this.rlMuEl.click(); } };
+  rlMuPick = () => { if (this.rlMu) { this.rlStop(); URL.revokeObjectURL(this.rlMu.url); this.rlMu = null; if (this.rlAu) this.rlAu.removeAttribute('src'); this.rlS = null; this.rlKey = null; this.rlPaint(); return this.rlUi(); } if (this.rlMuEl) { this.rlMuEl.value = ''; this.rlMuEl.click(); } };
   rlMuIn = async e => {
     const f = e.target.files && e.target.files[0]; if (!f) return; const AC = window.AudioContext || window.webkitAudioContext;
-    const mu = {name:f.name.replace(/\.\w+$/, ''), url:URL.createObjectURL(f), state:'beats', beats:null, bpm:0, off:0}; if (this.mu) URL.revokeObjectURL(this.mu.url); this.mu = mu; if (this.rlAu) this.rlAu.src = mu.url; this.rlUi();
+    const mu = {name:f.name.replace(/\.\w+$/, ''), file:f, url:URL.createObjectURL(f), state:'beats', beats:null, bpm:0, off:0}; if (this.rlMu) URL.revokeObjectURL(this.rlMu.url); this.rlMu = mu; if (this.rlAu) this.rlAu.src = mu.url; this.rlUi();
     try {
       if (!AC) throw new Error('no audio'); const ac = new AC(); let ab; try { ab = await ac.decodeAudioData(await f.arrayBuffer()); } finally { try { ac.close(); } catch (x) {} }
       const n = ab.length, x = new Float32Array(n); for (let ch = 0; ch < ab.numberOfChannels; ch++) { const d = ab.getChannelData(ch); for (let i = 0; i < n; i++) x[i] += d[i] / ab.numberOfChannels; }
-      const b = Component.beatsOf(x, ab.sampleRate); if (this.mu !== mu) return; mu.beats = b.beats; mu.bpm = b.bpm; mu.dur = ab.duration; mu.state = 'done';
-    } catch (x) { if (this.mu === mu) mu.state = 'none'; }
+      const b = Component.beatsOf(x, ab.sampleRate); if (this.rlMu !== mu) return; mu.beats = b.beats; mu.bpm = b.bpm; mu.dur = ab.duration; mu.state = 'done';
+    } catch (x) { if (this.rlMu === mu) mu.state = 'none'; }
     this.rlS = null; this.rlKey = null; this.rlPaint(); this.rlSeek(this.rlT || 0);
   };
   // Sound sync: each camera's clock against the phone's (or the camera with the most clips), from the clips the two
@@ -2544,7 +2546,7 @@ class Component extends DCLogic {
   rlPaint() {
     const cv = this.rlCv, S = this.rlS || (this.rlS = this.rlShots()); if (!cv) return;
     const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1, W = cv.clientWidth || 0, H = cv.clientHeight || 0; if (W < 2 || H < 2) return;
-    const mu = this.mu, key = [W, H, dpr, S.length, this.rlLen(S).toFixed(3), mu ? mu.state + mu.name : '-', this.rlSnapOn()].join('|'); if (key === this.rlKey) return; this.rlKey = key;
+    const mu = this.rlMu, key = [W, H, dpr, S.length, this.rlLen(S).toFixed(3), mu ? mu.state + mu.name : '-', this.rlSnapOn()].join('|'); if (key === this.rlKey) return; this.rlKey = key;
     cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); const g = cv.getContext('2d'); if (!g) return; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
     const L = Math.max(0.001, this.rlLen(S)), X = t => t / L * W, R = Component.RL;
     S.forEach((s, i) => {
@@ -2566,12 +2568,75 @@ class Component extends DCLogic {
     if (k === ' ') { e.preventDefault(); if (!e.repeat) this.rlToggle(); return true; }
     if (k === 'ArrowLeft' || k === 'ArrowRight') { e.preventDefault(); this.rlStep(k === 'ArrowRight' ? 1 : -1); return true; }
     if (k === 'Home') { e.preventDefault(); this.rlSeek(0); return true; }
-    if (e.code === 'KeyB' && !e.altKey && !e.shiftKey && !e.repeat) { e.preventDefault(); if (this.mu && this.mu.beats) this.rlSnapGo(); return true; }
+    if (e.code === 'KeyB' && !e.altKey && !e.shiftKey && !e.repeat) { e.preventDefault(); if (this.rlMu && this.rlMu.beats) this.rlSnapGo(); return true; }
     if (k === 'Escape') { e.preventDefault(); this.setStep('skim'); return true; }
     return false;
   }
+  // Render (2026-12-02): the Reel as one movie, made by the Mac (lumina.video.render, SkimRender): each shot through the
+  // cube of what the page shows it as (lkCubeData: the log preview, the camera base, the film, the clip's own look), the
+  // clips' sound and the music mixed by reelGains, into the Save to folder. Polled until it is done.
+  static lkCubeData(L, mode, n) {
+    const out = new Array(n * n * n * 3); let i = 0;
+    for (let b = 0; b < n; b++) for (let g = 0; g < n; g++) for (let r = 0; r < n; r++) { const v = Component.lkPreview([r / (n - 1), g / (n - 1), b / (n - 1)], L, mode); out[i++] = Math.round(v[0] * 1e4) / 1e4; out[i++] = Math.round(v[1] * 1e4) / 1e4; out[i++] = Math.round(v[2] * 1e4) / 1e4; }
+    return out;
+  }
+  // The clips' sound and the music over the reel, as volume keys: the music dips under speech and the clip sound under
+  // the music elsewhere (a quarter second each way), the music fades in over a second and out over the last two.
+  // voice(s, t): whether shot s speaks at its clip's time t.
+  static reelGains(S, voice, music) {
+    const R = Component.RL, end = S.length ? S[S.length - 1].at + S[S.length - 1].len : 0, clip = [], mus = [], ramp = 0.25;
+    const at = t => { let s = S[0]; for (const x of S) if (t >= x.at) s = x; return s; };
+    let pc = null, pm = null;
+    for (let t = 0; t < end; t = Math.round((t + 0.1) * 1000) / 1000) {
+      const s = at(t), v = !!s && voice(s, s.a + (t - s.at)), c = music ? (v ? 1 : 0.55) : 1, m = v ? R.duck : R.music;
+      if (c !== pc) { if (pc != null) clip.push({t, v:pc}); clip.push({t:pc == null ? t : Math.min(end, t + ramp), v:c}); pc = c; }
+      if (music && m !== pm) { if (pm != null) mus.push({t, v:pm}); mus.push({t:pm == null ? t : Math.min(end, t + ramp), v:m}); pm = m; }
+    }
+    if (music && end > 0) {
+      const fi = Math.min(1, end / 3), fo = Math.min(2, end / 3), lvl = t => { let v = R.music; for (const k of mus) if (k.t <= t) v = k.v; return v; };
+      const mid = mus.filter(k => k.t > fi && k.t < end - fo), vi = lvl(fi), vo = lvl(end - fo);
+      mus.length = 0; mus.push({t:0, v:0}, {t:fi, v:vi}, ...mid, {t:end - fo, v:vo}, {t:end, v:0});
+    }
+    return {clip, music:mus};
+  }
+  rlRenderApi() { const v = typeof window !== 'undefined' && window.lumina && window.lumina.video; return v && v.render && v.renderPoll ? v : null; }
+  rlMode(c) { const pv = this.pvOn(c), flt = pv ? this.pvFlt(c) : 'none'; return !pv ? 0 : flt.indexOf('url(') === 0 ? 1 : 2; }
+  rlRenderGo = async () => {
+    const api = this.rlRenderApi(), S = this.rlS || (this.rlS = this.rlShots()), d = this.d; if (!api || !S.length || !d) return;
+    const j = this.rlJob; if (j && j.state === 'run') { if (api.renderStop) api.renderStop(j.id); return; }
+    this.rlStop(); this.rlJob = {state:'prep', progress:0}; this.rlUi();
+    await new Promise(r => setTimeout(r, 30));
+    const cubes = [], at = new Map();
+    const shots = S.map(s => {
+      const c = this.byId[s.id], L = this.lookFull(c) || {}, mode = this.rlMode(c), o = {path:c.path, a:Math.round(s.a * 1000) / 1000, len:Math.round(s.len * 1000) / 1000};
+      if (mode || !Component.lkFlat(L)) { const k = mode + '|' + JSON.stringify(Object.keys(L).sort().map(p => [p, L[p]])); if (!at.has(k)) { at.set(k, cubes.length); cubes.push({n:33, d:Component.lkCubeData(L, mode, 33)}); } o.cube = at.get(k); }
+      return o;
+    });
+    const mu = this.rlMu, g = Component.reelGains(S, (s, ct) => this.rlVoice(s, ct), !!(mu && mu.file));
+    let music = null;
+    if (mu && mu.file) { try { const u = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = no; r.readAsDataURL(mu.file); }); music = {name:mu.file.name, b64:u.slice(u.indexOf(',') + 1)}; } catch (x) { this.rlJob = {state:'failed', why:'The music couldn’t be read.'}; return this.rlUi(); } }
+    const id = 'reel-' + Date.now().toString(36), job = {id, name:d.shoot.name, shots, cubes, clipGain:g.clip, musicGain:g.music, musicFrom:mu ? mu.off || 0 : 0, ...(music ? {music} : {})};
+    let r = null; try { r = await api.render(job); } catch (x) {}
+    if (!r || !r.ok) { this.rlJob = {state:'failed', why:(r && r.why) || 'The reel couldn’t be rendered.'}; return this.rlUi(); }
+    this.rlJob = {id, state:'run', progress:0, name:r.name}; this.rlUi();
+    const poll = async () => {
+      if (!this.rlJob || this.rlJob.id !== id) return; let p = null; try { p = await api.renderPoll(id); } catch (x) {}
+      if (p) this.rlJob = {...this.rlJob, ...p}; this.rlUi();
+      if (!p || p.state === 'run') setTimeout(poll, 500); else if (p.state === 'done') this.flash('Rendered · ' + (p.name || 'the reel'), 3000);
+    };
+    setTimeout(poll, 400);
+  };
+  rlRevealGo = () => { const j = this.rlJob; if (j && j.path) this.exReveal(j.path); };
+  rlRenderVals() {
+    const api = this.rlRenderApi(), j = this.rlJob, S = this.rlS || [];
+    if (!api) return {rlRenderOn:false, rlJobOn:false};
+    const run = !!j && (j.state === 'run' || j.state === 'prep');
+    const say = !j ? '' : j.state === 'prep' ? 'Getting the reel ready…' : j.state === 'run' ? 'Rendering ' + (j.name || 'the reel') + ' · ' + Math.round((j.progress || 0) * 100) + ' %' : j.state === 'done' ? 'Saved ' + j.name + ' in ' + String(j.folder || '').split('/').pop() : j.state === 'stopped' ? 'Render stopped · nothing saved' : j.why || 'The reel couldn’t be rendered.';
+    return {rlRenderOn:S.length > 0, rlRenderT:run ? 'Stop' : 'Render', rlRenderGo:this.rlRenderGo, rlRenderTip:'The reel as one movie in the Save to folder: the looks, the sound and the music mixed',
+      rlJobOn:!!j, rlJobSay:say, rlJobC:j && j.state === 'failed' ? '#FF8A7A' : '#9A958D', rlRevealOn:!!j && j.state === 'done' && !!j.path, rlRevealGo:this.rlRevealGo, rlJobW:(Math.round((j && j.progress || 0) * 1000) / 10) + '%', rlJobBar:run};
+  }
   rlVals() {
-    const S = this.rlS || (this.rlS = this.rlShots()), L = this.rlLen(S), mu = this.mu, api = this.rlApi(), t = Math.min(L, this.rlT || 0), i = this.rlIdx(S, t), s = S[i], c = s && this.byId[s.id];
+    const S = this.rlS || (this.rlS = this.rlShots()), L = this.rlLen(S), mu = this.rlMu, api = this.rlApi(), t = Math.min(L, this.rlT || 0), i = this.rlIdx(S, t), s = S[i], c = s && this.byId[s.id];
     const tc = x => Component.tcF(x, 30), n = S.filter(x => x.on).length;
     return {rlEmpty:!S.length, rlHas:S.length > 0, rlPlayT:this.rlPlaying ? '❚❚' : '▶', rlPlayL:this.rlPlaying ? 'Pause' : 'Play', rlGo:this.rlToggle,
       rlLine:S.length ? tc(t) + ' / ' + tc(L) + ' · shot ' + (i + 1) + ' of ' + S.length + (c ? ' · ' + c.name.replace(/\.\w+$/, '') + ' ' + Component.tcF(s.a + (t - s.at), this.fpsOf(c)) : '') : '',
@@ -2579,7 +2644,7 @@ class Component extends DCLogic {
       rlSnapOn:!!(mu && mu.beats && mu.beats.length), rlSnapA:this.rlSnapOn() ? 'true' : 'false', rlSnapGo:this.rlSnapGo, rlSnapFg:this.rlSnapOn() ? '#1E1D1B' : '#B8B3AB', rlSnapBg:this.rlSnapOn() ? '#FFD27A' : 'rgba(239,236,230,0.06)',
       rlSyncOn:!!api, rlSyncGo:this.rlSyncGo, rlSyncT:this.rlSyncing ? 'Syncing sound…' : 'Sync sound', rlSaid:this.rlSaid || '', rlSaidOn:!!this.rlSaid,
       rlVaRef:this.rlVaRef, rlVbRef:this.rlVbRef, rlGlRef:this.rlGlRef, rlAuRef:this.rlAuRef, rlMuRef:this.rlMuRef, rlMuIn:this.rlMuIn, rlCvRef:this.rlCvRef, rlPhRef:this.rlPhRef, rlDown:this.rlDown, rlMove:this.rlMove, rlUp:this.rlUp, rlH:Component.RL.h,
-      rlBack:() => this.setStep('skim')};
+      rlBack:() => this.setStep('skim'), ...this.rlRenderVals()};
   }
   // the start of the next (d 1) or last (d −1) stretch worth a look from the frame on show; false when there is none
   folJump(d) {
