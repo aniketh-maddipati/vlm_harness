@@ -143,7 +143,7 @@ const hm=n=>Math.floor(n/60)+':'+String(n%60).padStart(2,'0');
 function timeSay(v){ if(v[0]>0&&v[1]<1440&&v[1]-v[0]===21) return 'around '+hm(v[0]+10); return v[0]===0?'before '+hm(v[1]):v[1]===1440?'after '+hm(v[0]-1):'between '+hm(v[0])+' and '+hm(v[1]-1); } // after and between hold the minute said
 function parse(text,ctx){
   ctx=ctx||{}; const raw=String(text||''), open=raw.length>0&&!/\s$/.test(raw);
-  const words=raw.toLowerCase().replace(/[,;.!?]+(?=\s|$)/g,' ').replace(/[,;]+/g,' ').replace(/\b(lamp|street) (posts?|lights?)\b/g,(m,a,b)=>a==='lamp'?'lamppost':'streetlights').split(/\s+/).filter(Boolean).flatMap(w=>{ const m=/^([a-z]{3,})(and|then)$/.exec(w); return m&&!KNOWN(ctx).has(w)&&KNOWN(ctx).has(m[1])?[m[1],m[2]]:[w]; }), toks=[]; let tail='', not=false, or=false;
+  const words=raw.toLowerCase().replace(/[,;.!?]+(?=\s|$)/g,' ').replace(/[,;]+/g,' ').replace(/\b(lamp|street) (posts?|lights?)\b/g,(m,a,b)=>a==='lamp'?'lamppost':'streetlights').split(/\s+/).filter(Boolean).flatMap(w=>{ const m=/^(\d+|[a-z]{2,})(and|then)$/.exec(w); return m&&!KNOWN(ctx).has(w)&&(/^\d/.test(m[1])||KNOWN(ctx).has(m[1]))?[m[1],m[2]]:[w]; }) /* a word run into the next: towerand, 2and, itand */, toks=[]; let tail='', not=false, or=false;
   // a camera, lens or source by its name: the whole name (up to three words), or a part that fits only one
   const NAMES=[['bodies','body'],['lenses','lens'],['sources','src']].flatMap(([list,k])=>(ctx[list]||[]).map(x=>({k,v:x,n:norm(x)})));
   const tokOf=x=>({t:'scope',k:x.k,v:x.v,say:String(x.v).toLowerCase()});
@@ -499,16 +499,20 @@ function arrSteps(st){ const A=st&&st.arr||{}, out=[];
 const STARTS=['then','and then','after that','keep','drop','unkeep','un-keep','reject','clear','show','put','only'];
 function clauses(text){ const raw=String(text||''), out=[]; let at=0;
   const re=/(?:\s*[;]\s*|[.?!]+\s+(?=\S)|\s*,?\s+(?:and\s+then|then|after\s+that),?\s+|\s*,\s+(?=(?:keep|drop|unkeep|un-keep|reject|clear|show|put|only)\b))/gi; let m;
-  while((m=re.exec(raw))){ if(m.index>at||out.length) out.push(raw.slice(at,m.index)); at=m.index+m[0].length; }
-  out.push(raw.slice(at)); return out.filter((c,i)=>c.trim()||i===out.length-1); }
+  const soft=[]; let sf=false; /* soft: the clause began after a sentence's end (. ? !), not after then / ; / a comma before a verb */
+  while((m=re.exec(raw))){ if(m.index>at||out.length){ out.push(raw.slice(at,m.index)); soft.push(sf); } sf=/^[.?!]/.test(m[0]); at=m.index+m[0].length; }
+  out.push(raw.slice(at)); soft.push(sf); const keep=out.map((c,i)=>!!c.trim()||i===out.length-1), r=out.filter((_,i)=>keep[i]);
+  try{ Object.defineProperty(r,'soft',{value:soft.filter((_,i)=>keep[i]),enumerable:false}); }catch(_){} return r; }
 const CHANGE=v=>!!v&&(v.k==='keep'||v.k==='drop'||v.k==='best'||v.k==='look');
 function clauseSay(st,inherit){ const v=st.verb, w=st.scope.map(chipText); if(inherit&&!w.length&&CHANGE(v)) w.push('these');
   if(v&&v.k!=='show') w.push(v.k==='drop'?'un-keep':v.k==='group'?(v.by==='none'?'one row':phrase({scope:[],verb:v,unknown:[]})):phrase({scope:[],verb:v,unknown:[]}));
   arrSteps(st).forEach(t=>w.push(t)); return w.join(' · ')||'…'; }
 function chain(text,items,ctx){
-  ctx=ctx||context(items); let parts=clauses(text), Ps=parts.map((q,i)=>parse(i<parts.length-1||/[.?!]$/.test(q.trim())?q+' ':q,ctx)); const skipped=[]; /* a sentence that ends in . ? ! is finished, not still being typed */
+  ctx=ctx||context(items); let parts=clauses(text), soft=parts.soft||parts.map(()=>false); const rd=(q,i,L)=>parse(i<L.length-1||/[.?!]$/.test(q.trim())?q+' ':q,ctx); let Ps=parts.map(rd); const skipped=[]; /* a sentence that ends in . ? ! is finished, not still being typed */
   // a sentence that says nothing the line can do (a question, an aside) is left out and named, when another one does
-  { const says=P=>!!P.st.verb||P.st.scope.length>0||Object.keys(P.st.arr||{}).length>0, live=P=>P.toks.some(t=>t.t==='unknown'&&t.live); if(parts.length>1&&Ps.some(says)&&!Ps.some(P=>CHANGE(P.st.verb))){ /* never beside a step that changes the picks: there every word must be read */ const keep=Ps.map((P,i)=>says(P)||(i===Ps.length-1&&live(P))); parts.forEach((q,i)=>{ if(!keep[i]&&q.trim()) skipped.push(q.trim()); }); parts=parts.filter((_,i)=>keep[i]); Ps=Ps.filter((_,i)=>keep[i]); } }
+  { const says=P=>!!P.st.verb||P.st.scope.length>0||Object.keys(P.st.arr||{}).length>0, live=P=>P.toks.some(t=>t.t==='unknown'&&t.live); if(parts.length>1&&Ps.some(says)&&!Ps.some(P=>CHANGE(P.st.verb))){ /* never beside a step that changes the picks: there every word must be read */ const yn=q=>/^\s*(?:is|are|was|were|do|does|did|can|could|will|would|should|has|have|am)\b[^?]*\?\s*$/i.test(q), /* a yes / no question: asked of the photos, not a step */ keep=Ps.map((P,i)=>(says(P)&&!yn(parts[i]))||(i===Ps.length-1&&live(P)&&!yn(parts[i]))); parts.forEach((q,i)=>{ if(!keep[i]&&q.trim()) skipped.push(q.trim()); }); parts=parts.filter((_,i)=>keep[i]); Ps=Ps.filter((_,i)=>keep[i]); soft=soft.filter((_,i)=>keep[i]); } }
+  // sentences kept are one statement again, as before the split: only "then", ";" and a comma before a verb make steps
+  { const P2=[]; parts.forEach((q,i)=>{ if(i>0&&soft[i]&&P2.length) P2[P2.length-1]+=' '+q; else P2.push(q); }); if(P2.length<parts.length){ parts=P2; Ps=parts.map(rd); } }
   const one={parts,Ps,steps:[],segs:[],skipped};
   if(parts.length===1&&!Ps[0].st.scope.some(c=>c.k==='rest')){ const st=Ps[0].st, p=plan(st,items,ctx); one.st=st; one.plan=p; one.steps=[{q:parts[0],st,say:clauseSay(st,!!ctx.view),n:p.ok?p.n:null}]; one.segs=[{st,plan:p}]; return one; }
   { const u=Ps.findIndex(P=>P.st.unknown.length&&(!P.st.verb||CHANGE(P.st.verb))); if(u>=0){ one.st=Ps[u].st; one.plan={ok:false,why:(parts.length>1?'step '+(u+1)+': ':'')+'"'+Ps[u].st.unknown[0]+'" is not a word it knows',ops:[],undo:[],n:0,report:''}; one.steps=parts.map((q,i)=>({q,st:Ps[i].st,say:clauseSay(Ps[i].st,i>0)})); return one; } }

@@ -1,7 +1,7 @@
 // Pick's ask line (an added element, Debug builds): lumina-ask.js loaded by the page when the host sets window.luminaAsk.
 //   Without it the page shows no line and / does nothing. With it: / opens the line in the key bar, a phrase rings the
 //   photos it would touch and counts them, ⏎ applies it through the page's own edits as one undo step, esc gives the
-//   full shoot and then the keys back, and typing never reaches Pick's keys. Closed or put away it rests as a pill in the corner.
+//   full shoot and then the keys back, and typing never reaches Pick's keys. Closed or put away it rests as a slim bar where the card opens (⇧⌘K or × hides it until the next /).
 //   node Tests/web/ask-line.mjs
 import fs from 'fs'; import os from 'os'; import path from 'path';
 import { pw, open, deadline, makeJpegs, tiff, Bridge } from './lib.mjs';
@@ -231,48 +231,67 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   await ctx.close();
 }
 
-// ——— the resting pill: always in the corner, opens with /, ⌘K or a click, and holds what the line held when it is put away
+// ——— the resting bar: always there, the card's width, opens with /, ⌘K or a click, and holds what the line held when it is put away
 {
   const { ctx, page, errors, key, st, type, wait, L } = await start(true);
   const shots = process.env.ASK_SHOTS, shot = async n => { if (shots) { await wait(400); await page.screenshot({ path: path.join(shots, n + '.png') }); } };
-  const pill = () => L(() => { const e = document.querySelector('[data-lumina="ask-pill"]'), a = document.querySelector('[data-lumina="ask-pill-act"]'), t = document.querySelector('[data-lumina="ask-pill-t"]'), r = e && e.getBoundingClientRect();
-    return e ? { state: e.dataset.state, t: t.textContent, act: a ? a.textContent : '', w: Math.round(r.width), h: Math.round(r.height), right: Math.round(innerWidth - r.right), covers: [...document.querySelectorAll('[data-tile]')].filter(x => { const b = x.getBoundingClientRect(); return b.right > r.left && b.left < r.right && b.bottom > r.top && b.top < r.bottom; }).length } : null; });
+  const pill = () => L(() => { const e = document.querySelector('[data-lumina="ask-rest"]'), a = document.querySelector('[data-lumina="ask-rest-act"]'), t = document.querySelector('[data-lumina="ask-rest-t"]'), r = e && e.getBoundingClientRect(), hit = q => { const n = document.querySelector(q), b = n && n.getBoundingClientRect(); return !!b && b.height > 0 && b.right > r.left && b.left < r.right && b.bottom > r.top && b.top < r.bottom; };
+    return e ? { state: e.dataset.state, t: t.textContent, act: a ? a.textContent : '', w: Math.round(r.width), h: Math.round(r.height), left: Math.round(r.left), right: Math.round(innerWidth - r.right), want: Math.min(940, innerWidth - 40), hide: !!document.querySelector('[data-lumina="ask-hide"]'), bar: hit('[data-lumina="keybar"]'), tray: hit('[data-lumina="keepers-tray"]') } : null; });
   let p = await pill(), s = await st();
-  ok(p && p.state === 'rest' && p.t === 'Ask' && !p.act && p.h === 36 && p.w < 90 && p.right === 20 && s.ask === null && !s.line, 'closed, the line rests as a small pill in the corner', p);
-  ok(s.tagged === 0 && !s.focus, 'the resting pill takes no keys and rings no tile', s);
+  ok(p && p.state === 'rest' && /^Find or change photos/.test(p.t) && !p.act && p.h === 44 && Math.abs(p.w - p.want) <= 1 && Math.abs(p.left - p.right) <= 1 && p.hide && s.ask === null && !s.line, 'closed, the line rests as a slim bar where the card opens: the card\'s width, 44 px, the placeholder and a hide button', p);
+  ok(!p.bar && !p.tray, '…clear of the key bar and the tray', p);
+  { const c = await L(async () => { const el = document.querySelector('[data-screen-label="1 Cull"]'); el.scrollTop = el.scrollHeight; await new Promise(r => setTimeout(r, 300)); const b = document.querySelector('[data-lumina="ask-rest"]').getBoundingClientRect(), T = [...document.querySelectorAll('[data-tile]')].map(x => x.getBoundingClientRect().bottom); const top = Math.max(...T); el.scrollTop = 0; return [Math.round(top), Math.round(b.top)]; });
+    ok(c[0] <= c[1], 'scrolled to the end, the last row sits above the bar', c); await wait(200); }
+  ok(s.tagged === 0 && !s.focus, 'the resting bar takes no keys and rings no tile', s);
   await shot('pill-1-rest');
   await key('Enter', 250); s = await st();
-  ok(s.kept === 1, 'with the pill resting the keys are Pick\'s (⏎ keeps)', s.kept);
+  ok(s.kept === 1, 'with the bar resting the keys are Pick\'s (⏎ keeps)', s.kept);
   await key('Meta+KeyZ', 250);
   await key('Meta+KeyK', 300); s = await st(); p = await pill();
-  ok(s.line && s.focus && !p, '⌘K opens the card and the pill gives way', [s.line, s.focus, p]);
+  ok(s.line && s.focus && !p, '⌘K opens the card and the bar gives way to it', [s.line, s.focus, p]);
   await key('Escape', 350); s = await st(); p = await pill();
-  ok(!s.line && p && p.state === 'rest', 'esc on the empty line puts it back to the pill', [s.line, p]);
-  await page.click('[data-lumina="ask-pill"]'); await wait(300); s = await st();
-  ok(s.line && s.focus, 'a click on the pill opens the card', s);
+  ok(!s.line && p && p.state === 'rest', 'esc on the empty line puts it back to the bar', [s.line, p]);
+  await page.click('[data-lumina="ask-rest"]'); await wait(300); s = await st();
+  ok(s.line && s.focus, 'a click on the bar opens the card', s);
   await type('day 1');
   await page.mouse.click(1200, 300); await wait(400); s = await st(); p = await pill();
-  ok(!s.line && s.ask === 'day 1' && p && p.state === 'text' && p.t === 'day 1' && s.ring.length === 0, 'a click on the grid puts a half-typed phrase away in the pill, with no preview left on the tiles', [s.ask, p, s.ring]);
+  ok(!s.line && s.ask === 'day 1' && p && p.state === 'text' && p.t === 'day 1' && s.ring.length === 0, 'a click on the grid puts a half-typed phrase away in the bar, with no preview left on the tiles', [s.ask, p, s.ring]);
   await shot('pill-2-text');
   await key('Slash', 300); s = await st();
   ok(s.line && s.focus && s.ask === 'day 1' && s.ring.length === 5, '/ brings the phrase back as it was', s);
   await key('Enter', 250); await wait(3600); s = await st(); p = await pill();
-  ok(!s.line && p && p.state === 'done' && /show day 1 · 5 photos/.test(p.t) && p.act === 'undo' && same(s.cells, days(5, 0)), 'after a step the card puts itself away: the pill says what was done and offers undo', [s.line, p]);
+  ok(!s.line && p && p.state === 'done' && /show day 1 · 5 photos/.test(p.t) && p.act === 'undo' && same(s.cells, days(5, 0)), 'after a step the card puts itself away: the bar says what was done and offers undo', [s.line, p]);
   await shot('pill-3-done');
-  await page.click('[data-lumina="ask-pill-act"]'); await wait(400); s = await st(); p = await pill();
-  ok(same(s.cells, days(5, 4)) && s.undo === 0 && !s.line && p && p.state === 'rest' && s.ask === null, 'undo on the pill takes the step back and the pill rests', [s.cells.length, s.undo, p]);
+  await page.click('[data-lumina="ask-rest-act"]'); await wait(400); s = await st(); p = await pill();
+  ok(same(s.cells, days(5, 4)) && s.undo === 0 && !s.line && p && p.state === 'rest' && s.ask === null, 'undo on the bar takes the step back and the bar rests', [s.cells.length, s.undo, p]);
   await key('Slash', 250); await type('day 2'); await key('Enter', 250); await wait(3600); await wait(6300); s = await st(); p = await pill();
   ok(p && p.state === 'done' && /show day 2 · 4 photos/.test(p.t) && p.act === 'undo' && same(s.cells, days(0, 4)), 'the applied chip stays, with its undo, while that step is the last thing done', p);
   await key('Enter', 300); s = await st(); p = await pill();
-  ok(s.kept === 1 && p && p.state === 'view' && p.t === 'showing 4 photos' && p.act === 'all' && same(s.cells, days(0, 4)), 'after the next edit the pill names the view that is still on, with a way back', [s.kept, p]);
+  ok(s.kept === 1 && p && p.state === 'view' && p.t === 'showing 4 photos' && p.act === 'all' && same(s.cells, days(0, 4)), 'after the next edit the bar names the view that is still on, with a way back', [s.kept, p]);
   await shot('pill-4-view');
-  await page.click('[data-lumina="ask-pill-act"]'); await wait(400); s = await st(); p = await pill();
-  ok(same(s.cells, days(5, 4)) && p && p.state === 'rest' && s.ask === null, 'all on the pill shows every photo again', [s.cells.length, p]);
+  await page.click('[data-lumina="ask-rest-act"]'); await wait(400); s = await st(); p = await pill();
+  ok(same(s.cells, days(5, 4)) && p && p.state === 'rest' && s.ask === null, 'all on the bar shows every photo again', [s.cells.length, p]);
   await key('Space', 400); p = await pill(); s = await st();
-  ok(s.large && !p, 'the large view has no pill', [s.large, p]);
+  ok(s.large && !p, 'the large view (Space) has no bar', [s.large, p]);
   await key('Escape', 400);
+  await page.click('[data-lumina="ask-hide"]'); await wait(300); p = await pill(); s = await st();
+  ok(!p && !s.line && !s.focus, 'the bar\'s × hides it', p);
+  await key('Enter', 250); s = await st();
+  ok(s.kept === 1 && !(await pill()), '…the keys stay Pick\'s and it stays hidden', s.kept); await key('Meta+KeyZ', 250);
+  await key('Slash', 300); s = await st();
+  ok(s.line && s.focus, '…until the next /, which opens the card', s);
+  await key('Escape', 350); p = await pill();
+  ok(p && p.state === 'rest', '…and closed, the bar is back', p);
+  await key('Shift+Meta+KeyK', 300); p = await pill(); s = await st();
+  ok(!p && !s.line, '⇧⌘K hides it too', p);
+  await key('Meta+KeyK', 300); s = await st();
+  ok(s.line && s.focus, '⌘K brings it back open', s);
+  await key('Shift+Meta+KeyK', 300); p = await pill(); s = await st();
+  ok(!p && !s.line && !s.focus, '⇧⌘K in the open line puts it away hidden', [p, s.line]);
+  await key('Slash', 300); await key('Escape', 300);
+  await shot('pill-1b-bar');
   await key('Slash', 300); await type('day 1 ke'); await key('Tab', 250); await shot('pill-5-open');
-  ok(errors.length === 0, 'the pill: no page errors', errors);
+  ok(errors.length === 0, 'the bar: no page errors', errors);
   await ctx.close();
 }
 

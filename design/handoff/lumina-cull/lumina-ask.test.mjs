@@ -295,6 +295,9 @@ eq('multi-word completes',co('alr').ghost,'eady here');
     eq('a word it can\'t read never stops a view',[ch('tower wibble ').plan.ok,ch('tower sorted by sharpness wibble ').plan.ops.some(o=>o.op==='order')],[true,true]);
     eq('but it stops a change to the picks, and no sentence is set aside beside one',[ch('keep tower wibble ').plan.why,ch('wibble wobble. keep tower ').plan.ok],['"wibble" is not a word it knows',false]);
     eq('a word run into "and" reads as two',A.parse('towerand ',A.context(G)).words,['tower','and']);
+    { const c1=ch('show me the the night photos with the clock towerand order based on sharpness. is it a subject any of them?'); eq('the owner\'s own sentence (2026-12-02): ordered by sharpness, no word stops it, the question named',[c1.parts.length,c1.st.arr&&c1.st.arr.orderBy,/not a word/.test(c1.plan.why),c1.skipped],[1,'sharp',false,['is it a subject any of them?']]); }
+    eq('…after a number or a short word too, never a word it knows',[A.parse('day 2and ',A.context(G)).words,A.parse('band ',A.context(G)).words],[['day','2','and'],['band']]);
+    eq('a sentence that reads stays with the one before (only then / ; / a comma before a verb make steps)',ch('tower ranked by focus. lock rows ').parts,['tower ranked by focus lock rows ']);
     eq('order / sort / rank, by / based on',['order based on sharpness ','sorted by focus ','rank by sharpest '].map(q=>ch('tower '+q).plan.ops.some(o=>o.op==='order'&&o.by==='sharp')),[true,true,true]); }
   eq('a step that fails says which',ch('tower then moody').plan.why,'step 2: "moody" is not a word it knows');
   eq('the rest with nothing before asks',ch('clear the rest').plan.why,'the rest of what? say it after a step: day 2, then keep the rest');
