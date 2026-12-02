@@ -24,3 +24,22 @@ $P -I Tools/lifteval/report.py $D        # the app's lift vs the labels, report.
   stale against the final export (DSC08406: catalog −0.4, export +1.5), so the catalog labels are noisy.
 - **No labels for "cleanly".** `cleanIso` (6400) is a first guess: the shadows of a frame lifted by L stops look
   like ISO × 2^L. Nothing here checks it against noise anyone judged.
+
+## Night (2026-12-02)
+
+On an unedited night shoot the lift flags nearly every frame, and at ISO 3200–4000 most read "noisy". `night.py`
+tried switching off the darkness term where the lights sit at white. It cost half the daytime recall and agreed with
+the owner's own 12 night edits no better (7 of 12; he lifts his night frames by a median of +1 stop), so the form
+stayed. What still reads wrong at night is the unlabelled `cleanIso` cut.
+
+## Setting `cleanIso` (labels asked 2026-12-02)
+
+```bash
+xcrun swiftc -O -o ~/Library/Caches/com.lumina.dev/lifteval/lifted Tools/lifteval/lifted.swift
+~/Library/Caches/com.lumina.dev/lifteval/lifted $D/noise/pick.json $D/noise    # 30 lifted frames, whole + 100 % crop
+open $D/noise/label.html                                                        # owner answers clean / ok / noisy, saves labels.json
+python3 -I Tools/lifteval/noise_cut.py $D/noise ~/Downloads/labels.json         # the cut on ISO × 2^lift, precision / recall
+```
+The 30 frames are spread over liftIso 500 … 90 000 (about four per stop) from the catalog, mehendi and the Goodfellas
+shoot, shown blind (no ISO, no lift). The renders are Apple's RAW decode with its default noise reduction, not
+Lumina's Edit pipeline.
