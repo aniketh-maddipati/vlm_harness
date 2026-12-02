@@ -6,7 +6,7 @@
 import fs from 'fs'; import os from 'os'; import path from 'path';
 import { pw, open, deadline, makeJpegs, tiff, Bridge } from './lib.mjs';
 
-deadline('ask-line.mjs', 300);
+deadline('ask-line.mjs', 420);
 const fails = [];
 const ok = (c, m, extra) => { console.log((c ? 'ok   ' : 'FAIL ') + m + (extra !== undefined && !c ? '  ' + JSON.stringify(extra) : '')); if (!c) fails.push(m); };
 
@@ -308,6 +308,43 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   ok(s.marks === 0 && s.undo === 0, 'none of this changed a photo', [s.marks, s.undo]);
   await key('Escape', 250); await key('Escape', 350);
   ok(errors.length === 0, 'suggestions: no page errors', errors);
+  await ctx.close();
+}
+
+// ——— history (↑ ↓ through what was asked in this shoot) and the empty line's starters
+{
+  const { ctx, page, errors, key, st, type, wait, L } = await start(true);
+  const shots = process.env.ASK_SHOTS, shot = async n => { if (shots) { await wait(400); await page.screenshot({ path: path.join(shots, n + '.png') }); } };
+  const row = () => L(() => [...document.querySelectorAll('[data-lumina="ask-sug-i"]')].map(e => e.dataset.kind + ':' + e.querySelector('[data-lumina="ask-sug-w"]').textContent + (e.dataset.on === '1' ? '*' : '')));
+  const ask = async t => { await key('Slash', 250); await type(t); await key('Enter', 300); await key('Escape', 300); await key('Escape', 400); };
+  await key('Slash', 300); let r = await row();
+  ok(r[0] === 'start:day 1*' && r[1] === 'start:day 2' && !r.some(x => /^recent/.test(x)) && !r.some(x => /:(photos|raw)\*?$/.test(x)), 'a new shoot: the empty line starts from its days, nothing asked before, and no word that names every photo', r);
+  await key('ArrowUp', 200); let s = await st();
+  ok(s.ask === '', '↑ with nothing asked before does nothing', s.ask);
+  await key('Escape', 350);
+  await ask('day 1'); await ask('day 2'); await ask('day 1 keep');
+  s = await st();
+  ok(s.kept === 5 && !s.line, 'three phrases applied', [s.kept, s.line]);
+  await key('Slash', 300); r = await row();
+  ok(r[0] === 'recent:day 2*' && r[1] === 'recent:day 1' && r.some(x => x === 'start:kept') && r.some(x => x === 'start:undecided') && !r.some(x => /day 1 keep/.test(x)), 'the empty line now leads with what was asked, newest first; a phrase with nothing left to do is not offered; kept and undecided join the starters', r);
+  await shot('hist-1-empty');
+  await key('ArrowUp', 200); s = await st();
+  ok(s.ask === 'day 1 keep', '↑ is the last phrase asked', s.ask);
+  await key('ArrowUp', 200); s = await st(); const a2 = s.ask;
+  await key('ArrowUp', 200); s = await st(); const a3 = s.ask;
+  await key('ArrowUp', 200); s = await st();
+  ok(a2 === 'day 2' && a3 === 'day 1' && s.ask === 'day 1', '↑ again walks back to the first and stops there', [a2, a3, s.ask]);
+  await key('ArrowDown', 200); s = await st(); const d1 = s.ask;
+  await key('ArrowDown', 200); await key('ArrowDown', 200); s = await st();
+  ok(d1 === 'day 2' && s.ask === '', '↓ comes forward and past the newest the line is empty again', [d1, s.ask]);
+  await key('Tab', 250); s = await st();
+  ok(s.ask === 'day 2 ' && same(s.ring, days(0, 4)), 'tab takes the phrase asked before, previewed', [s.ask, s.ring]);
+  await key('Escape', 250); await key('Escape', 400);
+  const stored = await L(() => JSON.parse(localStorage.getItem('lumina-ask-history') || '{}'));
+  ok(same(Object.values(stored), [['day 1', 'day 2', 'day 1 keep']]) && Object.keys(stored)[0] === 'Shoot', 'the phrases are kept by the shoot\'s folder name, oldest first', stored);
+  await page.reload(); await page.waitForFunction(() => window.__lumina && __lumina.logic && __lumina.logic(), null, { timeout: 30000 }).catch(() => {});
+  ok(same(Object.values(await L(() => JSON.parse(localStorage.getItem('lumina-ask-history') || '{}'))), [['day 1', 'day 2', 'day 1 keep']]), 'and are still there after the page loads again');
+  ok(errors.length === 0, 'history: no page errors', errors);
   await ctx.close();
 }
 
