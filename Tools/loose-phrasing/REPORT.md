@@ -221,3 +221,42 @@ dish, humans → cats, doggos not in its vocabulary; every distance near 1.0, no
 a 4B model; agreement between two readings does: it turns most wrong guesses into a choice of two or a quiet
 decline, and keeps the right ones. Next: build "agree, or offer both" into the line (Debug), and keep the form's
 request kind as the junk gate (chat / question → one line).
+
+## The plan reader: measured filters + free-text content (2026-12-02, owner's split)
+Owner split the wider search: this side reads any ask into a **plan** (filters on what Lumina measures, order, count,
+action, and a free-text **content** phrase as written); vision-router's SigLIP 2 index matches the content. Format and
+vision-router's score answer: side-session-notes `ask-plan-format.md`. Content is never checked against the shoot's
+words, so the line is no narrower than what the photos show. `plan.mjs` (reader), `planscore.mjs`, `planagree.mjs`.
+
+Scored on the 96 phrasings, hot/dev's grammar; only the reading is judged (matching is vision-router's). Four items the
+old line could only refuse are now searches (coffee, Paris, sunset, moody/cinematic: `VISUAL` in planscore.mjs);
+people by name, styles, actions and metadata stay refusals.
+
+| all 96 (held 48) | right | declined clean | wrong shown | silent | p50 |
+|---|---|---|---|---|---|
+| today's rewrite | 55 (25) | 15 (7) | 15 (10) | 11 (6) | 267 ms |
+| plan reader alone | 41 (18) | 11 (6) | 39 (21) | 5 (3) | 629 ms |
+| model off (grammar; unread words → content) | 18 | 1 | 76 | 1 | 0 |
+
+The plan alone loses on the measured part (actions, times: "one keeper per burst" → keep, "before half nine" → after).
+Two fixes in compile: content or without that only says what a chip measures ("gloomy sky", "no people") becomes the
+chip, via the line's glossary (+6 right).
+
+**Combined** (`planagree.mjs`): filters from the rewrite, content and the question/chat decline from the plan; the
+rewrite referees content (a request it read in full, naming nothing seen, leaves nothing for vision to search).
+Shown when both readings mean the same filters:
+
+| all 96 (held 48) | count |
+|---|---|
+| agree → shown | 45 (21): 39 right (17), 6 wrong (4) |
+| differ → both offered | 29 (16): right one among them 21 (12) |
+| one only → maybe | 7 (2): 2 right |
+| neither → declined | 11 clean (6), 4 silent (3) |
+
+Confident wrong 15 → 6, unsafe 0; of the 6, two are the eval's labels (shop fronts, peace hotel sign), two are
+content junk vision-router's `found` should decline ("shots at f/1.8", "tell a story"), two are real ("unpick" lost
+its action in both; "best 5 of Sarah" dropped the name, which plumbing's name check says in the app).
+20 of 96 phrasings carry content; latency is the plan's (~0.63 s p50, 1.3 s p95, both in parallel).
+**Model off**: content-for-every-unread-word shows junk 76 times; it is only safe behind vision-router's `found` gate
+(nothing looks like it → declined). Next: write `look` for names (vision-router: Kyoto Tower P 0.86 with it), run the
+combined reader against the real `lumina.match` on the Shanghai shoot.
