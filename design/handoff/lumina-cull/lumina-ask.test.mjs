@@ -234,6 +234,8 @@ eq('multi-word completes',co('alr').ghost,'eady here');
   eq('per burst is each burst',s2('the sharpest per burst').arr,{each:true});
   eq('around 9:30, 9:30ish, at 9:30: ten minutes either side',[i2('around 9:30'),i2('9:30ish'),i2('at 9:30'),A.phrase(s2('9:30ish'))],[[4,5,6,7,8],[4,5,6,7,8],[4,5,6,7,8],'around 9:30']);
   eq('the 9:20 row is the time, not this row',[s2('the 9:20 row').scope.map(c=>c.k),i2('the 9:20 row')],[['time'],[2,3,4,5,6]]);
-  eq('a bare number is not a time',s2('best 3').verb,{k:'best',n:3}); }
+  eq('a bare number is not a time',s2('best 3').verb,{k:'best',n:3});
+  eq('newest first is its own chip',A.arrSteps(s2('newest first')),['newest first']);
+  { const U=T.map(p=>({...p,kept:false})), CU=A.context(U); eq('what did i keep, with nothing kept',A.plan(A.parse('what did i keep',CU).st,U,CU).why,'nothing kept yet'); } }
 
 console.log(bad?'\n'+bad+' FAILED':'\nall ok'); process.exit(bad?1:0);
