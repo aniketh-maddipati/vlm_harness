@@ -173,6 +173,16 @@ nonisolated struct SetsShootStore {
         try SetsFileOps.replaceOwn(try header.encoded(), at: try dir(id).appendingPathComponent(LookShootHeader.fileName))
     }
 
+    /// The shoot's measured signals (`signals.json`: `SetsSignals.Kept`), nil when none were kept.
+    /// Working data like the session: found again by measuring, removed with the shoot.
+    func signals(_ id: String) -> Data? {
+        try? Data(contentsOf: dir(id).appendingPathComponent("signals.json"))
+    }
+
+    func saveSignals(_ id: String, _ json: Data) throws {
+        try SetsFileOps.replaceOwn(json, at: try dir(id).appendingPathComponent("signals.json"))
+    }
+
     /// The numbers the Open screen shows for a shoot. Written only when they change.
     func saveSummary(_ id: String, photos: Int?, seen: Int?, keepers: Int?, last: String?) throws {
         _ = try dir(id)

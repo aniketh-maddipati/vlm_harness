@@ -73,6 +73,52 @@ final class SetsSignalsTests: XCTestCase {
         XCTAssertNotNil(s.frame.sharp); XCTAssertEqual(s.columns, 12)
     }
 
+    /// The RAW is read only for a photo with white in it, once, and every region gets its split.
+    func testTheSensorIsAskedOnlyWhenThereIsWhite() throws {
+        let gone = LookSensor.Clip(red: 1, green: 1, blue: 1, one: 0, two: 0, all: 1, columns: 1, rows: 1, some: [255], gone: [255])
+        var asked = 0
+        let p = picture()
+        let plain = try XCTUnwrap(SetsSignals.signals(red: p, green: p, blue: p, masks: [found("subject", .subject, left)], animals: [], faces: []) { asked += 1; return gone })
+        XCTAssertEqual(asked, 0, "nothing blown: the previews are all that is read")
+        XCTAssertNil(plain.frame.blown); XCTAssertNil(plain.sensor); XCTAssertNil(plain.frame.dictionary["blown"])
+        var white = p
+        for y in 0..<h { for x in 0..<(w / 4) { white[x, y] = 1 } }
+        let s = try XCTUnwrap(SetsSignals.signals(red: white, green: white, blue: white, masks: [found("subject", .subject, left), found("object-1", .object, right)], animals: [], faces: []) { asked += 1; return gone })
+        XCTAssertEqual(asked, 1)
+        XCTAssertEqual(try XCTUnwrap(s.frame.blown).gone, s.frame.high, accuracy: 1e-6); XCTAssertEqual(s.frame.high, 0.25, accuracy: 0.01)
+        XCTAssertGreaterThan(try XCTUnwrap(s.things[0].measure.blown).gone, 0.4, "the subject holds the white")
+        XCTAssertEqual(try XCTUnwrap(s.things[1].measure.blown), LookSignals.Blown(there: 0, rebuild: 0, gone: 0))
+        XCTAssertEqual(s.sensor, [1, 1, 1]); XCTAssertNotNil(s.dictionary["sensor"]); XCTAssertTrue(JSONSerialization.isValidJSONObject(s.dictionary))
+        let unread = try XCTUnwrap(SetsSignals.signals(red: white, green: white, blue: white, masks: [], animals: [], faces: []) { nil })
+        XCTAssertNil(unread.frame.blown, "a file the reader does not know has no split, not a zero")
+    }
+
+    /// What was measured is kept as JSON by the preview's place in its file and read back equal;
+    /// another version's numbers are not taken.
+    func testSignalsAreKeptAndReadBack() throws {
+        let s = try signals(masks: [found("subject", .subject, left), found("person-1", .person, left)], faces: [.init(box: .init(x: 0.2, y: 0.3, w: 0.1, h: 0.2), quality: 0.6, eyes: 0.3)])
+        let p = SetsIngest.Preview(rel: "shoot/DSC1.ARW", offset: 4096, length: 900_000, orientation: 8)
+        let json = try JSONEncoder().encode(SetsSignals.kept([(p, s)]))
+        let back = try XCTUnwrap(SetsSignals.Kept.decode(json))
+        XCTAssertEqual(back.photos.count, 1); XCTAssertEqual(back.photos[0].s, s)
+        XCTAssertEqual([back.photos[0].p, "\(back.photos[0].o)", "\(back.photos[0].l)", "\(back.photos[0].r)"], ["shoot/DSC1.ARW", "4096", "900000", "8"])
+        var older = try XCTUnwrap(JSONSerialization.jsonObject(with: json) as? [String: Any]); older["v"] = LookSignals.Signals.version + 1
+        XCTAssertNil(SetsSignals.Kept.decode(try JSONSerialization.data(withJSONObject: older)), "numbers that mean something else")
+        XCTAssertNil(SetsSignals.Kept.decode(Data("{".utf8)))
+
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("signals-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let shoots = SetsShootStore(supportDir: dir), id = SetsShootStore.id(for: dir.appendingPathComponent("shoot"))
+        XCTAssertNil(shoots.signals(id), "nothing kept yet")
+        try shoots.saveSignals(id, json)
+        XCTAssertEqual(shoots.signals(id), json, "kept beside the shoot's session")
+        let ingest = SetsIngest(), store = SetsSignals(ingest: ingest, masks: SetsMasks(ingest: ingest))
+        store.seed(back)
+        let other = SetsIngest.Preview(rel: "shoot/DSC1.ARW", offset: 8192, length: 900_000, orientation: 8)
+        XCTAssertEqual(store.held([other, p]).map(\.0), [p], "the same file at another place is another preview: measured again")
+        XCTAssertEqual(store.held([p]).first?.1, s); XCTAssertEqual(store.count, 1)
+    }
+
     func testVisionsBoxesAreTurnedToTheTopLeft() {
         let b = SetsSignals.box(CGRect(x: 0.1, y: 0.2, width: 0.3, height: 0.4))
         XCTAssertEqual(b.x, 0.1, accuracy: 1e-9); XCTAssertEqual(b.y, 0.4, accuracy: 1e-9)

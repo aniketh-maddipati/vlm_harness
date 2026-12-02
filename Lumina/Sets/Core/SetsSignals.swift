@@ -11,6 +11,10 @@ import Vision
 /// never a RAW decode, through `SetsIngest`, so a pulled card stops this as it stops every read.
 /// The maths is `LookSignals`.
 ///
+/// One thing more is read for a photo with white in it (`LookSignals.sensorFrom`): the RAW's own
+/// photosites, as stored (`LookSensor`: no decode, no demosaic), so each blown area is told apart
+/// as still there, to be rebuilt or gone. That is the file's sensor data, about 24 MB, read once.
+///
 /// Finders added here (all on the Mac): `VNRecognizeAnimalsRequest` (dogs and cats; the label goes
 /// on the mask it overlaps, so "where my dog is in focus" is that mask's `focus`),
 /// `VNDetectFaceCaptureQualityRequest` and `VNDetectFaceLandmarksRequest` (each face's quality
@@ -45,6 +49,63 @@ nonisolated final class SetsSignals: @unchecked Sendable {
     }
 
     var count: Int { lock.withLock { found.count } }
+
+    // MARK: A whole shoot
+
+    /// Signals as they are kept between launches: each photo by its preview's place in its file,
+    /// so a file that changed is measured again, under the version that measured them.
+    struct Kept: Codable {
+        struct Photo: Codable { var p: String, o: Int, l: Int, r: Int; var s: LookSignals.Signals }
+        var v = LookSignals.Signals.version
+        var photos: [Photo]
+
+        /// Nil for another version's numbers or anything that does not decode.
+        static func decode(_ data: Data) -> Kept? {
+            guard let k = try? JSONDecoder().decode(Kept.self, from: data), k.v == LookSignals.Signals.version else { return nil }
+            return k
+        }
+    }
+
+    /// Signals measured earlier, taken as found; a photo already measured here keeps its own.
+    func seed(_ kept: Kept) {
+        lock.withLock {
+            for k in kept.photos {
+                let p = SetsIngest.Preview(rel: k.p, offset: k.o, length: k.l, orientation: k.r)
+                if found[p] == nil { store(p, k.s) }
+            }
+        }
+    }
+
+    /// What is held of `items`, in their order.
+    func held(_ items: [SetsIngest.Preview]) -> [(SetsIngest.Preview, LookSignals.Signals)] {
+        lock.withLock { items.compactMap { p in found[p].map { (p, $0) } } }
+    }
+
+    static func kept(_ rows: [(SetsIngest.Preview, LookSignals.Signals)]) -> Kept {
+        Kept(photos: rows.map { Kept.Photo(p: $0.0.rel, o: $0.0.offset, l: $0.0.length, r: $0.0.orientation, s: $0.1) })
+    }
+
+    private var filling = 0
+
+    /// Measures every photo of `items` not yet held, one after another in the background, and
+    /// hands what is held of them to `save` every `every` photos and at the end. One fill at a
+    /// time: a new call takes over from the last, and a fill with nothing to measure saves nothing.
+    func fill(_ items: [SetsIngest.Preview], every: Int = 100, save: @escaping @Sendable ([(SetsIngest.Preview, LookSignals.Signals)]) -> Void) {
+        let (todo, turn): ([SetsIngest.Preview], Int) = lock.withLock {
+            filling += 1
+            return (items.filter { found[$0] == nil }, filling)
+        }
+        guard !todo.isEmpty else { return }
+        Task.detached(priority: .utility) { [weak self] in
+            var since = 0
+            for p in todo {
+                guard let self, self.lock.withLock({ self.filling == turn }), !self.ingest.isGone(p.rel) else { break }
+                if await self.signals(p) != nil { since += 1 }
+                if since >= every { since = 0; save(self.held(items)) }
+            }
+            if since > 0, let self { save(self.held(items)) }
+        }
+    }
 
     /// A photo's signals, nil when it can't be read (no preview, the card is out).
     func signals(_ p: SetsIngest.Preview) async -> LookSignals.Signals? {
@@ -81,7 +142,12 @@ nonisolated final class SetsSignals: @unchecked Sendable {
 
     private func measure(_ p: SetsIngest.Preview, masks: [LookMasks.Found]) -> LookSignals.Signals? {
         guard !ingest.isGone(p.rel), let jpeg = try? ingest.preview(p), let image = Self.image(jpeg: jpeg) else { return nil }
-        return Self.signals(image, masks: masks)
+        // The preview handed over is already upright, so the sensor's map is turned to meet it.
+        return Self.signals(image, masks: masks, orientation: p.orientation) { [ingest] in
+            guard let head = try? ingest.head(p.rel), let header = LookSensor.header(head),
+                  let sites = try? ingest.bytes(p.rel, offset: header.offset, length: header.length) else { return nil }
+            return LookSensor.clip(sites, header)
+        }
     }
 
     /// An upright JPEG as a picture at most `pixels` on the long edge.
@@ -98,23 +164,31 @@ nonisolated final class SetsSignals: @unchecked Sendable {
 
     /// A picture's signals, with `masks` as `SetsMasks` found them (outlines in fractions of the
     /// photo, so the two may be measured at different sizes). Nil when the picture can't be drawn.
-    static func signals(_ image: CGImage, masks: [LookMasks.Found]) -> LookSignals.Signals? {
+    /// `sensor` reads the RAW's clipping; it is asked only for a photo with white in it.
+    static func signals(_ image: CGImage, masks: [LookMasks.Found], orientation: Int = 1, sensor: (() -> LookSensor.Clip?)? = nil) -> LookSignals.Signals? {
         guard let c = SetsMasks.rgb(image) else { return nil }
         let seen = tags(image)
-        return signals(red: c.red, green: c.green, blue: c.blue, masks: masks, animals: seen.animals, faces: seen.faces)
+        return signals(red: c.red, green: c.green, blue: c.blue, masks: masks, animals: seen.animals, faces: seen.faces, orientation: orientation, sensor: sensor)
     }
 
     /// The join, without Vision: the frame, each mask, each animal (its label on the mask it
     /// overlaps, a thing of its own when it overlaps none) and each face (with the person or
     /// animal it sits in). A thing too small to measure is left out.
     static func signals(red: LookMasks.Plane, green: LookMasks.Plane, blue: LookMasks.Plane, masks: [LookMasks.Found],
-                        animals: [Animal], faces: [Face]) -> LookSignals.Signals? {
-        guard let field = LookSignals.field(red: red, green: green, blue: blue), let frame = LookSignals.frame(field) else { return nil }
+                        animals: [Animal], faces: [Face], orientation: Int = 1, sensor: (() -> LookSensor.Clip?)? = nil) -> LookSignals.Signals? {
+        guard let field = LookSignals.field(red: red, green: green, blue: blue), var frame = LookSignals.frame(field) else { return nil }
         let w = field.width, h = field.height
         var things: [LookSignals.Thing] = []
+        // The RAW is read only when the frame has white to split; each region then gets its own split.
+        let clip = frame.high >= LookSignals.sensorFrom ? sensor?() : nil
+        func blown(_ plane: LookMasks.Plane?) -> LookSignals.Blown? {
+            clip.flatMap { LookSignals.blown(field, inside: plane, sensor: $0, orientation: orientation) }
+        }
+        frame.blown = blown(nil)
         for m in masks {
             let plane = LookMasks.raster(m.outline, width: w, height: h, samples: 2)
-            guard let measure = LookSignals.measure(field, inside: plane) else { continue }
+            guard var measure = LookSignals.measure(field, inside: plane) else { continue }
+            measure.blown = blown(plane)
             things.append(LookSignals.Thing(id: m.id, kind: m.kind.rawValue, box: m.box, measure: measure,
                                             placement: m.kind == .background ? nil : LookSignals.placement(plane)))
         }
@@ -126,7 +200,8 @@ nonisolated final class SetsSignals: @unchecked Sendable {
                 && LookSignals.iou(things[$0].box, a.box) >= sameBox }
             if hits.isEmpty {
                 let plane = LookSignals.plane(a.box, width: w, height: h)
-                guard let measure = LookSignals.measure(field, inside: plane) else { continue }
+                guard var measure = LookSignals.measure(field, inside: plane) else { continue }
+                measure.blown = blown(plane)
                 loose += 1
                 things.append(LookSignals.Thing(id: "animal-\(loose)", kind: "animal", label: a.label, box: a.box, measure: measure,
                                                 placement: LookSignals.placement(plane)))
@@ -139,7 +214,8 @@ nonisolated final class SetsSignals: @unchecked Sendable {
         let owners = things.filter { $0.kind == "person" || $0.kind == "animal" || ($0.kind == "object" && $0.label != nil) }
         for (i, f) in faces.sorted(by: { $0.box.w * $0.box.h > $1.box.w * $1.box.h }).enumerated() {
             let plane = LookSignals.plane(f.box, width: w, height: h)
-            guard let measure = LookSignals.measure(field, inside: plane) else { continue }
+            guard var measure = LookSignals.measure(field, inside: plane) else { continue }
+            measure.blown = blown(plane)
             let cx = f.box.x + f.box.w / 2, cy = f.box.y + f.box.h / 2
             let owner = owners.filter { cx >= $0.box.x && cx <= $0.box.x + $0.box.w && cy >= $0.box.y && cy <= $0.box.y + $0.box.h }
                 .min { $0.box.w * $0.box.h < $1.box.w * $1.box.h }
@@ -148,7 +224,8 @@ nonisolated final class SetsSignals: @unchecked Sendable {
         }
         let grid = LookSignals.grid(field)
         return LookSignals.Signals(size: [w, h], frame: frame, grid: grid.values, columns: grid.columns, rows: grid.rows,
-                                   things: things, focusOn: LookSignals.focusOn(things))
+                                   things: things, focusOn: LookSignals.focusOn(things),
+                                   sensor: clip.map { [$0.red, $0.green, $0.blue] })
     }
 
     // MARK: Vision

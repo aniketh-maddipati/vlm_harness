@@ -110,6 +110,28 @@ final class LookSignalsTests: XCTestCase {
         XCTAssertEqual(left.area, 0.5, accuracy: 0.001)
     }
 
+    /// White in the preview is split by what the sensor holds there, per region, and the three
+    /// shares add up to the region's `high`.
+    func testBlownIsSplitByWhatTheSensorHolds() throws {
+        let w = 64, h = 32
+        // the left half is white; the sensor lost its first quarter and clipped a colour in its second eighth
+        let p = plane(w, h) { x, _ in x < 32 ? 1 : 0.5 }
+        let f = try field(p)
+        var some = [UInt8](repeating: 0, count: 8), gone = some
+        for c in 0..<3 { some[c] = 255 }
+        for c in 0..<2 { gone[c] = 255 }
+        let sensor = LookSensor.Clip(red: 0, green: 0, blue: 0, one: 0, two: 0, all: 0, columns: 8, rows: 1, some: some, gone: gone)
+        let all = try XCTUnwrap(S.blown(f, inside: nil, sensor: sensor, orientation: 1))
+        XCTAssertEqual(all.gone, 0.25, accuracy: 1e-6); XCTAssertEqual(all.rebuild, 0.125, accuracy: 1e-6); XCTAssertEqual(all.there, 0.125, accuracy: 1e-6)
+        XCTAssertEqual(all.gone + all.rebuild + all.there, try XCTUnwrap(S.frame(f)).high, accuracy: 1e-6)
+        let right = try XCTUnwrap(S.blown(f, inside: half(w, h, left: false), sensor: sensor, orientation: 1))
+        XCTAssertEqual(right, S.Blown(there: 0, rebuild: 0, gone: 0), "no white there, whatever the sensor says")
+        let upsideDown = try XCTUnwrap(S.blown(f, inside: nil, sensor: sensor, orientation: 3))
+        XCTAssertEqual(upsideDown, S.Blown(there: 0.5, rebuild: 0, gone: 0), "the lost part is on the other side of the picture")
+        XCTAssertNil(S.blown(f, inside: Plane(width: 8, height: 8, fill: 1), sensor: sensor, orientation: 1))
+        XCTAssertEqual(all.dictionary.keys.sorted(), ["gone", "rebuild", "there"])
+    }
+
     /// Underexposure is room under white, not a dark subject: a black cup on a bright table has
     /// no headroom, a whole frame a stop under does.
     func testHeadroomIsRoomUnderWhiteNotHowDarkTheSubjectIs() throws {
@@ -194,5 +216,36 @@ final class LookSignalsTests: XCTestCase {
         XCTAssertEqual(out[1]["label"] as? String, "dog"); XCTAssertNil(out[0]["label"])
         XCTAssertNil(out[2]["sharp"]); XCTAssertNotNil(out[2]["exposure"])
         XCTAssertEqual(out[3]["of"] as? String, "object-1"); XCTAssertEqual(out[3]["eyes"] as? Double, 0.31)
+    }
+
+    // MARK: Colour
+
+    func testColourIsWarmthAmountHueAndSkyBlue() throws {
+        func flat(_ r: Float, _ g: Float, _ b: Float) throws -> S.Measure {
+            try XCTUnwrap(S.frame(try XCTUnwrap(S.field(red: Plane(width: 32, height: 32, fill: r), green: Plane(width: 32, height: 32, fill: g), blue: Plane(width: 32, height: 32, fill: b)))))
+        }
+        let grey = try flat(0.5, 0.5, 0.5)
+        XCTAssertEqual(grey.warmth, 0, accuracy: 0.005); XCTAssertEqual(grey.colour, 0, accuracy: 0.005)
+        XCTAssertNil(grey.hue, "a neutral region has no hue"); XCTAssertEqual(grey.blue, 0)
+        let sky = try flat(135 / 255, 206 / 255, 235 / 255)                  // CIELAB about (79, −15, −21)
+        XCTAssertEqual(sky.blue, 1); XCTAssertLessThan(sky.warmth, -0.2)
+        XCTAssertEqual(try XCTUnwrap(sky.hue), 235, accuracy: 6); XCTAssertEqual(sky.colour, 0.26, accuracy: 0.03)
+        let lamp = try flat(1, 160 / 255, 60 / 255)                           // orange
+        XCTAssertEqual(lamp.blue, 0); XCTAssertGreaterThan(lamp.warmth, 0.5)
+        XCTAssertEqual(try XCTUnwrap(lamp.hue), 65, accuracy: 10)
+        let leaf = try flat(0.2, 0.6, 0.2)
+        XCTAssertEqual(leaf.blue, 0, "green is not sky blue"); XCTAssertEqual(try XCTUnwrap(leaf.hue), 136, accuracy: 8)
+    }
+
+    func testColourIsReadPerRegion() throws {
+        let w = 64, h = 32                                                    // left: sky blue, right: grey
+        let f = try XCTUnwrap(S.field(red: plane(w, h) { x, _ in x < w / 2 ? 135 / 255 : 0.5 }, green: plane(w, h) { x, _ in x < w / 2 ? 206 / 255 : 0.5 },
+                                      blue: plane(w, h) { x, _ in x < w / 2 ? 235 / 255 : 0.5 }))
+        XCTAssertEqual(try XCTUnwrap(S.frame(f)).blue, 0.5, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(S.measure(f, inside: half(w, h, left: true))).blue, 1)
+        let right = try XCTUnwrap(S.measure(f, inside: half(w, h, left: false)))
+        XCTAssertEqual(right.blue, 0); XCTAssertNil(right.hue)
+        let d = try XCTUnwrap(S.frame(f)).dictionary
+        XCTAssertNotNil(d["warmth"]); XCTAssertNotNil(d["colour"]); XCTAssertNotNil(d["blue"]); XCTAssertNotNil(d["hue"])
     }
 }
