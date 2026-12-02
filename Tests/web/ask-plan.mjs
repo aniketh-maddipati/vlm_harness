@@ -17,7 +17,7 @@ const times = ['2026:09:01 10:00:00', '2026:09:01 10:05:00', '2026:09:01 21:10:0
 (await makeJpegs(browser, times.length)).forEach((j, i) => fs.writeFileSync(path.join(dir, 'DSC0' + (1001 + i) + '.ARW'), tiff({ date: times[i], jpeg: j })));
 
 const bridge = new Bridge(), { page, errors } = await open(browser, bridge, { ask: true });
-bridge.tags = { 'Shoot/DSC01004.ARW': { labels: ['cityscape'], faces: 0, text: [] }, 'Shoot/DSC01005.ARW': { labels: ['cityscape'], faces: 0, text: [] } };
+bridge.tags = { 'Shoot/DSC01002.ARW': { labels: ['automobile'], faces: 0, text: [] }, 'Shoot/DSC01003.ARW': { labels: ['automobile'], faces: 0, text: [] }, 'Shoot/DSC01004.ARW': { labels: ['cityscape'], faces: 0, text: [] }, 'Shoot/DSC01005.ARW': { labels: ['cityscape'], faces: 0, text: [] } };
 bridge.pending = dir; await page.evaluate(() => __lumina.openFolder());
 await page.waitForFunction(() => { const l = __lumina.logic(); return l.real && l.real.length === 5 && !l.state.realLoad; }, null, { timeout: 60000 });
 await page.evaluate(() => { const l = __lumina.logic(); l.setView('cull'); l.setState({ tour: null }); });
@@ -64,6 +64,15 @@ await key('Slash', 300); await type('the Pearl Tower lit up'); await key('Enter'
 ok(/nothing here looks like “Pearl Tower” · ⇥ closest: “clock tower” \(3\), “river” \(2\)/.test(s.why) && s.mq.trim() === '“clock tower”', 'found false: "nothing here looks like …", the closest things offered, the first for tab', s);
 const u1 = (await st()).undo; await key('Tab', 300); s = await st();
 ok(s.q.trim() === '“clock tower”' && s.undo === u1, 'tab puts the closest in the line, nothing applied', s);
+await reset();
+
+// a bare tag word: it stays in the line as typed, and every photo tagged with it is kept with what the match found
+await L(() => { window.__found = true; });
+await key('Slash', 300); await type('only automobile'); await wait(600);
+let ac = await L(() => { const c = __lumina.logic().askCalc(); return { line: (c.paint || []).map(x => x.s).join(''), crumbs: c.crumbs.map(x => x.t) }; });
+ok(ac.line.replace(/\s+/g, ' ').trim() === 'only automobile' && ac.crumbs.some(t => /automobile/.test(t)), 'a bare tag word stays in the line as typed', ac);
+await key('Enter', 900); s = await st();
+ok(['DSC01002.ARW', 'DSC01003.ARW', 'DSC01004.ARW', 'DSC01005.ARW'].every(f => s.files.includes(f)), 'both tagged photos are kept beside the matched ones', s);
 await reset();
 
 // a question: declined in one line
