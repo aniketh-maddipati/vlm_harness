@@ -146,7 +146,7 @@ function parse(text,ctx){
     if(w==='or'&&prev&&prev.t==='scope'&&i+1<words.length){ or=true; i++; continue; } // people or food: either one, whatever their kinds
     if(w==='and'&&prev&&prev.t==='scope'&&prev.k==='tag'&&i+1<words.length&&(tagAt(i+1)||sceneAt(i+1))){ or=true; not=!!prev.not; i++; continue; } // signs and storefronts: a list of things seen means either, and a "toss" before it covers the list
     if(WORDS.stop.includes(w)){ i++; continue; }
-    if(/[a-z]/.test(w)&&w.length>=3&&(ctx.read||[]).some(x=>readAs(x,w))){ scope({t:'scope',k:'text',v:w,say:'says '+w}); i++; continue; } // goodfellas: a name on a sign, read in the photo
+    if(/[a-z]/.test(w)&&w.length>=3&&(ctx.read||[]).some(x=>readAs(fold(x),w))){ scope({t:'scope',k:'text',v:w,say:'says '+w}); i++; continue; } // goodfellas: a name on a sign, read in the photo
     const last=i===words.length-1; toks.push({t:'unknown',w,live:open&&last}); if(open&&last) tail=w; i++;
   }
   return {toks,tail,st:statement(toks)};
@@ -185,6 +185,13 @@ const dateOf=(ctx,n)=>{ const d=new Date(ctx.day0+(n-1)*DAY+DAY/2); return d.get
 // a word read in a photo (Vision's text, lower case) as the word said: in it, or close enough for a sign read badly.
 // Lit and stylised signs come back with letters lost or swapped ("goodfellas" read "ooddfellas", "ooddielas"):
 // a word of 5+ letters may be off by a quarter of its letters, and one of 6+ may keep 7 in 10 of its letters in order
+const fold=w=>String(w).normalize('NFD').replace(/[\u0300-\u036f]/g,''); // "coddíelas" is read as "coddielas"
+// every word read in the shoot that stands for the word said: the ones close to it, and (6+ letters) the ones close to those,
+// since one sign read in two frames comes back two ways ("goddfellas", "coddíelas") and only one of them may be close enough
+function readSet(ctx,v){ if(!ctx||!ctx.read) return null; const C=ctx._read||(ctx._read=new Map()); if(C.has(v)) return C.get(v);
+  const all=ctx.read.map(fold), near=new Set(all.filter(w=>readAs(w,v)));
+  if(v.length>=6) for(const x of [...near]) if(x.length>=6&&!x.includes(v)) for(const w of all) if(!near.has(w)&&readAs(w,x)) near.add(w);
+  C.set(v,near); return near; }
 function readAs(w,v){ if(w.includes(v)) return true; const n=v.length; if(n<5||Math.abs(w.length-n)>n/2) return false;
   let p=[...Array(w.length+1).keys()]; for(let i=1;i<=n;i++){ const c=[i]; for(let j=1;j<=w.length;j++) c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(v[i-1]===w[j-1]?0:1)); p=c; } if(p[w.length]<=Math.floor(n/4)) return true;
   if(n<6) return false; let q=new Array(w.length+1).fill(0); for(let i=1;i<=n;i++){ const c=[0]; for(let j=1;j<=w.length;j++) c[j]=v[i-1]===w[j-1]?q[j-1]+1:Math.max(q[j],c[j-1]); q=c; }
@@ -201,7 +208,7 @@ const TEST={
   where:(it,v,ctx)=>{ const c=ctx.cursor||{}; return v==='all'?true:v==='row'?c.row!=null&&it.row===c.row:v==='stack'?c.stack!=null&&it.stack===c.stack:!!ctx.selection&&[...ctx.selection].includes(it.id); },
   has:(it,v)=>v==='words'?Array.isArray(it.text)&&it.text.length>0:it[v]===true,
   tag:(it,v)=>Array.isArray(it.tags)&&it.tags.includes(v),
-  text:(it,v)=>Array.isArray(it.text)&&it.text.some(w=>readAs(w,v)),
+  text:(it,v,ctx)=>{ if(!Array.isArray(it.text)) return false; const R=readSet(ctx,v); return R?it.text.some(w=>R.has(fold(w))):it.text.some(w=>readAs(fold(w),v)); },
   is:(it,v,ctx)=>v==='dark'?it.lum!=null&&it.lum<DARK:v==='bright'?it.lum!=null&&it.lum>=0.35:v==='retake'?it.retake===true:it.sharp==null?false:v==='sharp'?it.sharp>=ctx.sharpAt:it.sharp<ctx.sharpAt
 };
 // chips of one kind are "or", different kinds are "and", a "not" chip removes (the Ingest ask bar's rule); a chip said with "or" joins the one before it
