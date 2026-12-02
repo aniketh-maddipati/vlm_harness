@@ -7,7 +7,7 @@
 # GRAMMAR=0 turns the schema grammar off (plain JSON asked for in words, as mlx_plan.py).
 import json, os, sys, time, resource
 from llama_cpp import Llama
-path = os.path.expanduser(sys.argv[1]); grammar = os.environ.get('GRAMMAR', '1') == '1'
+path = os.path.expanduser(sys.argv[1]); grammar = os.environ.get('GRAMMAR', '1') == '1'; no_think = os.environ.get('NO_THINK', '0') == '1'
 import io, contextlib
 t0 = time.perf_counter()
 with contextlib.redirect_stderr(io.StringIO()):
@@ -20,9 +20,10 @@ for line in sys.stdin:
     o = json.loads(line)
     kw = {}
     if grammar and o.get('schema'): kw['response_format'] = {'type': 'json_object', 'schema': o['schema']}
+    user = (o['user'] + ' /no_think') if no_think else o['user']
     t = time.perf_counter()
     with contextlib.redirect_stderr(io.StringIO()):
-        r = llm.create_chat_completion(messages=[{'role': 'system', 'content': o['system']}, {'role': 'user', 'content': o['user']}],
+        r = llm.create_chat_completion(messages=[{'role': 'system', 'content': o['system']}, {'role': 'user', 'content': user}],
                                        temperature=0.0, max_tokens=int(o.get('max_tokens', 500)), **kw)
     ms = (time.perf_counter() - t) * 1000
     u = r.get('usage') or {}
