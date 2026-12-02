@@ -33,8 +33,9 @@ const reset = async () => { await key('Escape'); await key('Escape'); await key(
 const vm = () => L(() => [...document.querySelectorAll('[data-lumina=ask-crumb]')].map(e => e.textContent.replace(/^›/, '') + (e.dataset.cut === '1' ? ' ✕' : '')));
 await L(() => { const S = { bund: ['DSC01002', 'DSC01003', 'DSC01004'], night: ['DSC01003', 'DSC01004', 'DSC01005'], automobile: ['DSC01001', 'DSC01002'], scooter: ['DSC01004'], tower: ['DSC01003'] };
   const T = { tower: ['DSC01002'] };   // what the Mac keeps from Vision's sure labels and the 4B tags, not the image match
+  const U = { night: ['DSC01001'], tower: ['DSC01004'] };   // the Mac's can't-tell band: counted on the chip, never shown, never taken by a "not"
   window.lumina.match = o => { (window.__matchAsks = window.__matchAsks || []).push(o); const f = S[o.content.toLowerCase()] || [], t = T[o.content.toLowerCase()] || [], keep = [...new Set(f.concat(t))].map(x => 'Shoot/' + x + '.ARW');
-    return Promise.resolve({ scores: Object.fromEntries(f.map(x => ['Shoot/' + x + '.ARW', 0.5])), cut: 0.05, best: 0.5, found: keep.length > 0, sure: [], kept: f.length, keep }); };
+    return Promise.resolve({ scores: Object.fromEntries(f.map(x => ['Shoot/' + x + '.ARW', 0.5])), cut: 0.05, best: 0.5, found: keep.length > 0, sure: [], kept: f.length, keep, unsure: (U[o.content.toLowerCase()] || []).map(x => 'Shoot/' + x + '.ARW') }); };
   window.lumina.matchIndex = () => Promise.resolve({ indexed: 5, total: 5, running: false, model: 'stub' }); });
 const reopen = async () => { await L(() => __lumina.logic().askOpen()); await wait(300); };
 await key('Slash', 300); await type('x'); await key('Backspace', 1200); await reset();   // matchIndex read once
@@ -52,15 +53,19 @@ let quick = await asks(nq0);
 ok(u[0] === '“automobile”2 ✕' && u.some(t => /and “night”3/.test(t)) && quick.length === 3 && quick.every(m => m.check === false), 'the parts count while typing, each asked with check false (no vision model)', { u, quick });
 const say0 = await L(() => (document.querySelector('[data-lumina=ask-say]') || {}).textContent);
 ok(/^1 photo · ⏎$/.test(say0 || ''), '…and the line counts the photos the whole ask would show', say0);
+const gl0 = await L(() => (document.querySelector('[data-lumina=ask-glimpse]') || {}).textContent || '');
+ok(/1 can’t tell \(a faint likeness/.test(gl0), "…and the glimpse counts the photo night can't tell about", gl0);
 await key('Enter', 1500); s = await st(); u = await vm();
 const full = await asks(nq0 + 3);
 ok(full.length >= 3 && full.every(m => !('check' in m)), '⏎ runs the full match, with the found check', full.map(m => [m.content, m.check]));
 ok(JSON.stringify(s.files) === '["DSC01004.ARW"]' && u.some(t => /and “night”3/.test(t)), '"only night": the ask showing, and night', { u, s });
+ok(u.some(t => /^and “night”3 · 1 can’t tell/.test(t)), "can't tell: the automobile photo night can't tell about is counted on night's chip, not shown", u);
 await reopen(); await type('also bund'); await key('Enter', 1500); s = await st(); u = await vm();
 ok(JSON.stringify(s.files) === '["DSC01003.ARW","DSC01004.ARW"]' && u.some(t => /or “bund”3/.test(t)), '"also bund" joins the group', { u, s });
 // "not the tower": taken out by what the photos show
 await reopen(); await type('not the tower'); await key('Enter', 1500); s = await st(); u = await vm();
 ok(!s.files.includes('DSC01003.ARW') && s.files.includes('DSC01004.ARW') && u.some(t => /tower/.test(t) && / ✕$/.test(t)), '"not the tower" takes out what looks like the tower, as a chip of its own', { u, s });
+ok(u.some(t => /^not “tower”\d · 1 can’t tell/.test(t)), "…and the scooter photo it can't tell about stays, counted on the not chip, never dropped silently", u);
 await page.click('[data-lumina=ask-crumb][data-cut="1"]'); await wait(1500); s = await st(); u = await vm();
 ok(!u.some(t => /automobile/.test(t)) && u.some(t => /bund/.test(t)), 'a chip clicked is taken out and the rest runs', { u, s });
 
@@ -77,7 +82,7 @@ await reset();
 
 // "not": what the Mac keeps for the without word (its tags and labels too) is taken out, in one ask and in a follow-up
 await key('Slash', 300); await type('bund not the tower'); await key('Enter', 1500); s = await st(); u = await vm();
-ok(JSON.stringify(s.files) === '["DSC01004.ARW"]' && u.some(t => /without “tower”1/.test(t)), '"bund not the tower": the tower by image and by tag both go', { u, s });
+ok(JSON.stringify(s.files) === '["DSC01004.ARW"]' && u.some(t => /^“bund”1/.test(t)) && u.some(t => /^not “tower”2 · 1 can’t tell/.test(t)), '"bund not the tower": the tower by image and by tag both go, on a chip of its own; the one it can\'t tell about stays, counted', { u, s });
 await reset(); await reset();
 await key('Slash', 300); await type('show automobile, or bund'); await key('Enter', 1500);
 await reopen(); await type('not the tower'); await key('Enter', 1500); s = await st(); u = await vm();

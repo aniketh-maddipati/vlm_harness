@@ -784,26 +784,38 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             if best < SetsAskSiglip.found { found = false }   // the word's floor
             // What else says the photo shows it: Vision's sure labels (0.6+) and the 4B index's tags. SigLIP alone finds a
             // quarter of the photos with a car or a tree in the background; with these, 0.70 at the same precision (thing-word
-            // eval, 2026-12-02). `keep` is what the page shows: SigLIP's kept when it was found, these, less the without.
-            var by: [String: String] = [:]
-            if found {
-                // The checked window keeps the yeses and what didn't answer in time (SigLIP's own call); past it, SigLIP's kept.
-                // Thing-word eval (2026-12-02): see the askMatch note in Tools/vision-router/ask_recall.mjs.
-                for (i, (p, _)) in kept.enumerated() where i >= SetsAskSiglip.checkTop || seen[p.rel] == nil || yes.contains(p.rel) { by[p.rel] = "image" }
+            // eval, 2026-12-02). `keep` is what the page shows: SigLIP's kept when it was found and seconded, these, less the without.
+            // "Can't tell" is a counted state, as it is for the quality words: `unsure` names the photos whose evidence stands alone.
+            // A photo the image match keeps is shown only when a second voice agrees (a Vision label the word may mean, at any
+            // confidence; a word of the phrase, or what the index may call it, in the 4B index; the 4B's own yes on it; or a strong
+            // score): kept on SigLIP alone, 18 of 42 were right on the thing-word truth against 141 of 144 with a voice (2026-12-02).
+            // Kept when the word was not found, or known only from a label under 0.6 (70 of 101 right), it is unsure too. Shown
+            // precision 0.848 → 0.879, recall 0.731 → 0.706; the band itself 60 % right. The page counts them ("2 · 5 can't tell"),
+            // never shows them, and a "not" never drops them. Caption words stay a match (15 of 17 right); SigLIP under the cut alone
+            // is not counted (11 of 40). Of the checked window, a photo the 4B said no to is out, one it couldn't tell is unsure
+            // (thing-word eval with the check on ten, Tools/vision-router/ask_recall.mjs: P 0.87 → 0.88 at the same recall).
+            var labels = SetsAskSiglip.labels(for: content)
+            if want.count == 1, let w = want.first { for s in SetsAskSiglip.alsoCalled[w] ?? [] { labels.formUnion(SetsAskSiglip.labels(for: s)) } }
+            var by: [String: String] = [:], unsure = Set<String>()
+            for (p, v) in kept {
+                let voice = (tags.held(p).map { !Set($0.labels).isDisjoint(with: labels) } ?? false) || !(indexWords[p] ?? []).isDisjoint(with: wantAny)
+                if seen[p.rel] == "no" { continue }
+                if found, seen[p.rel] != "can't tell", yes.contains(p.rel) || voice || v >= SetsAskSiglip.strong { by[p.rel] = "image" }
+                else if best >= SetsAskSiglip.found { unsure.insert(p.rel) }
             }
             if !want.isEmpty, want.count <= 3 {
-                var labels = SetsAskSiglip.labels(for: content)
-                if want.count == 1, let w = want.first { for s in SetsAskSiglip.alsoCalled[w] ?? [] { labels.formUnion(SetsAskSiglip.labels(for: s)) } }
                 for p in items where by[p.rel] == nil && dropped[p.rel] == nil {
                     if let t = tags.held(p), !Set(t.sure).isDisjoint(with: labels) { by[p.rel] = "label" }
                     else if let tw = indexWords[p], covers(tw) { by[p.rel] = "tags" }
+                    else if let t = tags.held(p), !Set(t.labels).isDisjoint(with: labels) { unsure.insert(p.rel) }
                 }
             }
-            if by.values.contains(where: { $0 != "image" }) { found = true }
+            unsure.subtract(by.keys)
+            found = !by.isEmpty
             var out: [String: Any] = ["scores": scores, "cut": (cut * 1e4).rounded() / 1e4, "best": (best * 1e4).rounded() / 1e4,
                                       "found": found, "check": check, "sure": sure, "kept": kept.count, "checked": seen.count, "yes": yes.count,
-                                      "keep": by.keys.sorted(), "by": by, "looks": looks, "rel": rel,
-                                      "model": askSiglip.modelName, "ms": Int(Date().timeIntervalSince(t0) * 1000)]
+                                      "keep": by.keys.sorted(), "by": by, "unsure": unsure.sorted(),
+                                      "looks": looks, "rel": rel, "model": askSiglip.modelName, "ms": Int(Date().timeIntervalSince(t0) * 1000)]
             if let c = withoutCut { out["without"] = dropped; out["without_cut"] = (c * 1e4).rounded() / 1e4 }
             if !found || kept.isEmpty { out["nearest"] = SetsAskSiglip.nearest(ranked.map { ($0.key, $0.value) }, entries, total: items.count) }
             return (out, nil)
