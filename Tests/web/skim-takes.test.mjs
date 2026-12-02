@@ -8,11 +8,11 @@ import fs from 'node:fs';
 import { PAGE, extractMethod } from './skim-export.mjs';
 
 const src = fs.readFileSync(PAGE, 'utf8');
-const C = {TAKE:{gap:120, col:0.07, move:0.08, ev:1.0}, ACC:{short:2, dark:-3, crush:50, blur:0.15}};
+const C = {TAKE:{gap:120, col:0.11, move:0.10, ev:1.0}, ACC:{short:2, dark:-3, crush:50, blur:0.15}};
 for (const [name, args] of [['colDist', 'a, b'], ['serMove', 'a, b'], ['takeMove', 'a, b'], ['takeLike', 'a, b, gap'], ['accidental', 'c'], ['takeBest', 'clips'], ['takes', 'clips, gapBy'], ['takeBy', 'groups']]) {
   C[name] = new Function('Component', 'return ' + extractMethod(src, name, 'static ' + name + '(' + args + ') {').replace(/^static /, 'function '))(C);
 }
-assert.match(src, /static TAKE = \{gap:120, col:0\.07, move:0\.08, ev:1\.0\};/); assert.match(src, /static ACC = \{short:2, dark:-3, crush:50, blur:0\.15\};/);
+assert.match(src, /static TAKE = \{gap:120, col:0\.11, move:0\.10, ev:1\.0\};/); assert.match(src, /static ACC = \{short:2, dark:-3, crush:50, blur:0\.15\};/);
 // a view: a 16 × 9 brightness grid (the series' thumb); the same view a little brighter still matches, another view does not
 const view = (k, b = 0) => Array.from({length:144}, (_, i) => b + (k === 'road' ? (i % 16) / 32 + (i > 72 ? 0.3 : 0) : k === 'lake' ? (Math.floor(i / 16) / 18) : 0.5));
 const ready = (id, o) => ({id, name:id + '.MP4', dur:8, fps:24, w:3840, h:2160, col:[0.4, 0.5, 0.3], _px:{0:{th:view('road')}, 3:{th:view('road', 0.1)}}, facts:{state:'ready', ev:0.2, crush:0, sharp:0.8, sharpF:[0.8, 0.9, 0.85], motion:null}, ...o});
@@ -24,7 +24,8 @@ test('a take: the next clip of the same view, rate and size within two minutes',
   assert.ok(!C.takeLike(a, ready('b', {fps:60}), 5), 'another rate'); assert.ok(!C.takeLike(a, ready('b', {w:1920, h:1080}), 5), 'another size');
   assert.ok(!C.takeLike(a, ready('b', {col:[0.6, 0.3, 0.3]}), 5), 'another colour'); assert.ok(!C.takeLike(a, ready('b', {col:null}), 5), 'no first frame yet');
   assert.ok(!C.takeLike(a, ready('b', {_px:{0:{th:view('lake')}}}), 5), 'the same colours on another view'); assert.ok(C.takeLike(a, ready('b', {_px:{0:{th:view('road', 0.2)}}}), 5), 'the same view, brighter');
-  assert.ok(C.takeLike(a, ready('b', {_px:{0:{th:view('lake')}, 5:{th:view('road')}}}), 5), 'a pan that lands on the view: the nearest frames count'); assert.ok(!C.takeLike(a, ready('b', {_px:null, th:null}), 5), 'no frame yet');
+  assert.ok(!C.takeLike(a, ready('b', {_px:{0:{th:view('lake')}, 5:{th:view('road')}}}), 5), 'a pan that passes the view is not a retake: the first frames, or the same slots, are compared');
+  assert.ok(C.takeLike(ready('a', {_px:{0:{th:view('lake')}, 3:{th:view('road')}, 5:{th:view('road')}}}), ready('b', {_px:{0:{th:view('lake')}, 3:{th:view('road')}, 5:{th:view('road')}}}), 5), 'the same pan twice'); assert.ok(!C.takeLike(a, ready('b', {_px:null, th:null}), 5), 'no frame yet');
   assert.equal(C.takeMove(a, ready('b', {_px:{0:{th:view('road')}}})), 0); assert.equal(C.takeMove(a, {}), null);
   assert.ok(!C.takeLike(a, ready('b', {facts:{state:'ready', ev:1.5}}), 5), 'over a stop apart'); assert.ok(C.takeLike(a, ready('b', {facts:{state:'pending'}}), 5), 'unmeasured: judged on the frame alone');
   assert.ok(Math.abs(C.colDist([0, 0, 0], [1, 1, 1]) - 1) < 1e-3); assert.equal(C.colDist(null, [1, 1, 1]), Infinity);

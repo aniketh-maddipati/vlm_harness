@@ -37,7 +37,7 @@ saved cover. `Tools/skimlab/run-shake.sh` measures a folder of clips to a TSV an
 - Speed: 30,060 frames in 558 s on this Mac, 54 frames a second at `.utility` (the a7 III clips 70 to 80 a second, the
   600 Mb/s All-I 4K 60p ones 30). A 12 s clip answers in about 4 s after the first pass.
 
-## The 57 T7 clips (a7m3-day1 C0001 to C0050; the a7S III clips by their number)
+## The 56 T7 clips (a7m3-day1 C0001 to C0050; the six a7S III clips by their number)
 
 | clip | s | fps | calm s | shake | worst | pan %/s | shaky |
 |---|---|---|---|---|---|---|---|

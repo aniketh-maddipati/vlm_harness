@@ -6017,7 +6017,7 @@ class Component extends DCLogic {
   // accidental when it is under ACC.short seconds, dark (ACC.dark stops under the middle, or ACC.crush % crushed: a lens
   // cap, a pocket) or blurred in every frame (ACC.blur). Nothing here marks a clip: the tiles get a chip, the Viewer a
   // line, the footer a count; ⌥C cuts the accidental ones and ⌥K keeps the best take of each group, each one undo step.
-  static TAKE = {gap:120, col:0.07, move:0.08, ev:1.0};
+  static TAKE = {gap:120, col:0.11, move:0.10, ev:1.0};
   static ACC = {short:2, dark:-3, crush:50, blur:0.15};
   static colDist(a, b) { return Array.isArray(a) && Array.isArray(b) && a.length >= 3 && b.length >= 3 ? Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) / 1.732 : Infinity; }
   static takeLike(a, b, gap) {
@@ -6032,10 +6032,15 @@ class Component extends DCLogic {
   // 16 × 9 brightness grids, each with its own mean taken off), so a pan that ends where the other starts still matches.
   // Null when either has no frame yet.
   static takeMove(a, b) {
-    const th = c => { const L = c && c._px ? Object.values(c._px).map(p => p && p.th).filter(Boolean) : []; return L.length ? L : c && c.th ? [c.th] : []; };
-    const A = th(a), B = th(b); if (!A.length || !B.length) return null; let best = null;
-    for (const x of A) for (const y of B) { const m = Component.serMove(x, y); if (m != null && (best == null || m < best)) best = m; }
-    return best;
+    // the view distance between two clips: how far apart their first frames are, or the median over the same frame slots
+    // when that is closer (a retake that pans the same way), whichever is less. Not the closest pair of frames across the
+    // two: a pan passes through framings another clip holds (measured on the T7 clips, SKIM-TAKES.md: C0021 / C0022).
+    const th = c => { const P = c && c._px ? Object.keys(c._px).map(Number).sort((x, y) => x - y).map(k => c._px[k] && c._px[k].th).filter(Boolean) : []; return P.length ? P : c && c.th ? [c.th] : []; };
+    const A = th(a), B = th(b); if (!A.length || !B.length) return null;
+    const first = Component.serMove(A[0], B[0]), n = Math.min(A.length, B.length), S = [];
+    for (let k = 0; k < n; k++) { const m = Component.serMove(A[k], B[k]); if (m != null) S.push(m); }
+    S.sort((x, y) => x - y); const med = S.length ? S[S.length >> 1] : null;
+    return first == null ? med : med == null ? first : Math.min(first, med);
   }
   static accidental(c) {
     if (!c) return null;

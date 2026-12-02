@@ -221,7 +221,7 @@ test('colour check: reached from the developer panel and from luminaSkimDebug(\'
 });
 
 test('exposure is noted from a full stop either way, not from 0.7', () => {
-  const C = new Function('Component', 'return class {\n' + extractMethod(src, 'chips', 'chips(c) {') + '\n' + extractMethod(src, 'prof', 'prof(c) {') + '\n}')({accidental:() => null});
+  const C = new Function('Component', 'return class {\n' + extractMethod(src, 'chips', 'chips(c) {') + '\n' + extractMethod(src, 'prof', 'prof(c) {') + '\n}')({accidental:() => null, usableCut:() => null});
   const p = Object.assign(new C(), { d:{shoot:{rate:24}}, state:{dis:{}}, pct:v => v + '%', takesNow:() => ({groups:[], by:{}}) });
   const keys = ev => p.chips({ id:'a', fps:24, profile:{gamma:'S-Log3', primaries:'S-Gamut3.Cine', source:'sidecar'}, facts:{state:'ready', ev, clip:0, crush:0, sharp:1, motion:null, bump:null} }).list.map(k => k.key);
   for (const ev of [0, 0.5, 0.7, 0.8, 0.9, -0.7, -0.9]) assert.ok(!keys(ev).includes('ev'), ev + ' stops is not noted');
