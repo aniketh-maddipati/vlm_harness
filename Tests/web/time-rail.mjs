@@ -74,6 +74,12 @@ const rail = p => p.evaluate(() => [...document.querySelectorAll('[data-lumina="
   ok(j.ri === 2 && j.lit === 2 && /^10:50 · 50 → 24 mm/.test(j.say), '⇧L: the next lens change', j);
   await page.keyboard.press('Shift+J'); await page.waitForTimeout(300); j = await at();
   ok(j.ri === 2 && /no lens change before/i.test(j.say), '⇧J with none before: stays, says so', j);
+  // the ask line's time words light the rail while they are typed: "after 10:30" lights 10:37, 10:50 and 11:25 in amber and dims 10:00; esc puts it back
+  { const lit = () => page.evaluate(() => [...document.querySelectorAll('[data-lumina="rail-tick"]')].map(n => n.dataset.ask + ':' + getComputedStyle(n.querySelector('[data-lumina="rail-time"]')).color));
+    await page.keyboard.press('/'); await page.waitForTimeout(300); await page.keyboard.type('after 10:30'); await page.waitForTimeout(500); const on = await lit(); await shot('rail-6-ask-span');
+    ok(on.join('|') === '0:rgb(110, 106, 100)|1:rgb(255, 210, 122)|1:rgb(255, 210, 122)|1:rgb(255, 210, 122)', '"after 10:30" typed: the three rows after it lit amber on the rail, the one before dimmed', on);
+    await page.keyboard.press('Escape'); await page.waitForTimeout(300); const off = await lit();
+    ok(off.every(x => x.startsWith('0:')) && !off.some(x => /255, 210, 122/.test(x)), 'esc: the rail as it was', off); }
   ok(errors.length === 0, 'no page errors', errors.slice(0, 3));
   await page.context().close(); }
 
