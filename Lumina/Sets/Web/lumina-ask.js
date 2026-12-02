@@ -292,10 +292,11 @@ function judgeWords(j){ if(!j) return []; const W=[];
   if(j.hi==='gone') W.push({t:'blown'}); else if(j.hi==='there'||j.hi==='rebuild') W.push({t:'blown, fixable'});
   return W; }
 // the first pass's pick: in each row the photo with the best score, never one with a flaw that can't be fixed (focus missed, highlights gone, eyes shut);
-// a row with nothing but those gets no pick ("all duds"). A photo not measured yet scores on the page's own sharpness
+// a row with nothing but those gets no pick ("all duds"). A photo not measured yet scores on the page's own sharpness.
+// Focus first (owner, 2026-12-02): the pick is the highest focus number the tiles show (round(sharp × 100)); fixable flaws only break a tie
 function pickScore(it){ if(!it) return null; if(it.focus==='behind'||it.hi==='gone'||it.shut===true) return null;
   const s=it.subSharp!=null?it.subSharp:it.sharp!=null?it.sharp:0.3;
-  return s+(it.focus==='on'?0.5:0)-(it.hi==='rebuild'?0.15:it.hi==='there'?0.05:0)-(it.expo==='lift'||it.expo==='grain'?0.05:0); } /* grain is a note, not a fault */
+  return Math.round(s*100)+(it.focus==='on'?0.004:0)-(it.hi==='rebuild'?0.003:it.hi==='there'?0.001:0)-(it.expo==='lift'||it.expo==='grain'?0.002:0); } /* grain is a note, not a fault */
 function propose(items,by){ const key=by==='alike'?(it=>it.alike!=null?it.alike:it.stack!=null?it.stack:'r'+it.row):(it=>it.row), best=new Map(), dud=new Set(), seen=new Set();
   for(const it of items){ const k=key(it); seen.add(k); const v=pickScore(it); if(v==null) continue; const b=best.get(k); if(!b||v>b.v) best.set(k,{id:it.id,v}); }
   for(const k of seen) if(!best.has(k)) dud.add(k);
