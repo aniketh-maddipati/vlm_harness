@@ -175,6 +175,14 @@ await L(() => { delete window.lumina.signals; });
   ok(nw.nrows === h0.nrows && nw.order.split(',').sort().join() === h0.order.split(',').sort().join() && nw.order.split(',')[0] === h0.order.split(',').slice(-1)[0] && nw.heads.length === h0.heads.length, 'newest first: the same rows and photos, last row first, its last photo leading', [nw.order.split(',').slice(0, 3), h0.order.split(',').slice(-3)]);
   ok((await L(() => window.luminaCanvas.current())).newest === true, 'current() says newest');
   await L(() => window.luminaCanvas.reset()); await wait(400); const h1 = await snap(); ok(h1.rows === h0.rows && h1.tiles === h0.tiles, 'reset from newest first: home as it was');
+  // alike: inside each time row, neighbours that look alike fold into one stack, the proposed pick on top; the rows and the rail's times stay
+  { const view = () => L(() => { const l = __l(), d = l.data; return { times: d.R.map(r => r.m.time).join('|'), ids: d.order.slice().sort().join(), cells: l.layout().cells.length, folds: Object.values(d.G).filter(g => g.alike).map(g => ({ gid: g.gid, n: g.frames.length, top: g.ranked[0].id, last: g.frames[g.frames.length - 1].id, row: new Set(g.frames.map(f => f.mi)).size })), dirty: d.order.filter(id => d.byId[id]._g0).length, cur: l.state.cur, seen: Object.keys(l.state.seen || {}).join() }; });
+    await L(() => { __l()._cvC = null; }); const v0 = await view(), hA = await snap(); ok(await L(() => window.luminaCanvas.arrange({ alike: true })), 'arrange({alike}) is taken'); await wait(2500); const v1 = await view(); await shot('real-20-alike-stacks');
+    ok(v1.times === v0.times && v1.ids === v0.ids && v1.folds.length > 0 && v1.cells < v0.cells && v1.folds.every(g => g.n > 1 && g.row === 1), 'alike: the same time rows and photos; alike neighbours fold into stacks, each inside one row', [v0.cells, v1.cells, v1.folds.slice(0, 3)]);
+    ok((await L(() => window.luminaCanvas.current())).alike === true, 'current() says alike');
+    const g0 = v1.folds.find(g => g.top !== g.last) || v1.folds[0]; await L(g => { const l = __l(), S = l.cvCache().S, G = l.data.G[g.gid]; G.frames.forEach(f => S.set(f.id, { s: 0.3, focus: 'on', hi: 'none', shut: null })); S.set(g.last, { s: 0.95, focus: 'on', hi: 'none', shut: null }); S.set(G.frames[0].id, { s: 0.99, focus: 'behind', hi: 'none', shut: null }); l.cvSet(l.state.cv, true, true); }, g0); await wait(400);
+    const v2 = await view(), g2 = v2.folds.find(g => g.gid === g0.gid); ok(g2 && g2.top === g0.last, 'the proposed pick is on top of its stack (the sharpest without a flaw that can\'t be fixed; focus missed goes under)', [g0, g2]);
+    await L(() => window.luminaCanvas.reset()); await wait(400); const v3 = await view(), h9 = await snap(); ok(v3.folds.length === 0 && v3.dirty === 0 && v3.cells === v0.cells && v3.cur === v0.cur && h9.tiles === hA.tiles && h9.rows === hA.rows && h9.state === hA.state, 'reset from alike: every photo back in its own group, the cursor where it was, home as it was', [v3.cells, v0.cells, v3.dirty, v3.cur]); await L(() => { __l()._cvC = null; }); }
   // rows by focus: stacks and photos wait in "not measured yet", then move to in focus / focus missed / can't tell as verdicts land
   const order = h0.order.split(',');
   await page.addScriptTag({ path: path.resolve('design/handoff/lumina-cull/lumina-ask.js') });   // the verdicts are LuminaAsk.judge's (the host loads it in Debug builds)
@@ -226,7 +234,9 @@ await L(() => { delete window.lumina.signals; });
   await page.keyboard.press('ArrowUp'); await wait(500); const a4 = await fp(); ok(!a4.done.includes(a2.key) && a4.key === a2.key, '↑: the row above comes back');
   await L(() => { __l().undo(); __l().undo(); __l().undo(); }); await wait(500); const a5 = await fp();
   ok(JSON.stringify(a5.marks) === JSON.stringify(a0.marks) && a5.done.length === a0.done.length, '⌘Z three times: the marks and the rows as before first pass');
-  await page.keyboard.press('Escape'); await wait(200); ok((await fp()).mode === null, 'esc leaves first pass'); }
+  const al = await L(() => ({ alike: (window.luminaCanvas.current() || {}).alike === true, folds: Object.values(__l().data.G).filter(g => g.alike).length }));
+  await page.keyboard.press('Escape'); await wait(500); const al2 = await L(() => ({ cur: window.luminaCanvas.current(), folds: Object.values(__l().data.G).filter(g => g.alike).length }));
+  ok((await fp()).mode === null && al.alike && al.folds > 0 && al2.cur === null && al2.folds === 0, 'first pass at home folds alike neighbours into stacks; esc leaves first pass and the fold goes with it', [al, al2]); }
 // pick one
 await L(() => window.luminaCanvas.reset()); await wait(300);
 ok((await L(() => window.luminaCanvas.mode('pickOne'))) === false, 'mode(pickOne) is refused outside rows of alike photos');
