@@ -1,20 +1,26 @@
 # Shipping the ask line: what the Release route takes, measured (2026-12-02)
 
+One download, approved by the owner on 2026-12-02 ("all three do it", relayed by the parent session): `unsloth/Qwen3-4B-Instruct-2507-GGUF`
+`Qwen3-4B-Instruct-2507-Q4_K_M.gguf`, 2 497 281 120 bytes (2.33 GiB), SHA-256 `3605803b…c67e597` (matches the hub's), Apache-2.0, into
+`~/LuminaEvidence/models/qwen3-4b-gguf/`. Nothing else was fetched but pip packages (coremltools, mlx-lm, llama-cpp-python 0.3.38).
+
 Today the ask line runs in Debug builds only, over the Mac's loopback: Qwen3-4B (plan) and Qwen3-VL-4B (tags, found
 check) in LM Studio on `127.0.0.1:1234`, SigLIP 2 base as a Python server on `127.0.0.1:1236`. Release compiles none of
 it (`SetsAskModel.swift`, `SetsAskSiglip.swift` are whole-file `#if DEBUG`), and the landing plan's PR 3 gate keeps it
 so. This report measures the three things a Release route needs, on this Mac (M4 Pro, 24 GB, macOS 27.0.1, Xcode 27.2),
 before any code lands. Scripts: `Tools/vision-router/shipping/`. Models, vectors and model outputs:
-`~/LuminaEvidence/vision-router/coreml/` and `…/shipping/` (never the repo). Nothing was downloaded: the SigLIP weights
-are the server's own Hugging Face cache, the Qwen weights LM Studio's.
+`~/LuminaEvidence/vision-router/coreml/` and `…/shipping/` (never the repo). The SigLIP weights are the server's own Hugging Face
+cache, the MLX Qwen weights LM Studio's; the GGUF above is the one download.
 
 **Short answer.** SigLIP 2 base ships as two Core ML models (image 185 MB, text 565 MB at fp16; the text tower is
 mostly its 256 k-token embedding table) and runs on the Neural Engine at ~5 ms a photo and ~2 ms a query from Swift,
 with no server and no network; its vectors agree with the server's to cosine 0.999 but not to 1e-3 per element on
 the ANE (fp16 accumulation), so the index must be rebuilt once by the shipped model, not carried over from the Debug
-server's `siglip.json`. The text model is the open decision: Apple's Foundation Models framework needs no download
-and no bundled weights but reads fewer asks right and runs 4× slower than the 4B; a bundled Qwen3-4B is 2.3 GB on disk
-and 3 GB in memory and has no Swift engine the project may use without vendoring one (I9: no Swift packages). Numbers
+server's `siglip.json`. The text model: **ship Qwen3-4B-Instruct-2507 Q4_K_M through llama.cpp, bundled in the app** (decision below, from the numbers in
+§2). It reads 38 of 96 phrasings right (18 of 48 held out), the same as LM Studio's route, at 0.55 s an ask, 2.5 GB on disk and 3.3 GB resident while
+loaded; the engine is ~300 k lines of MIT C/C++/Metal that compiles into the target (no Swift package) and 11 MB of binary. Apple's Foundation
+Models framework costs nothing but reads one ask in seven right, takes 2.3–3 s, and its service failed for stretches of 15–25 asks: not the reader.
+Numbers
 below.
 
 ## 1. SigLIP 2 base as Core ML
@@ -111,6 +117,8 @@ LM Studio's grammar). Rows: `~/LuminaEvidence/vision-router/shipping/plan-*.json
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | **LM Studio, Qwen3-4B-Instruct-2507 MLX 4-bit (baseline, the Debug route)** | **41** | 11 | 39 | 5 | 3 | 1 | **18** | 6 | 1 | 655 / 1368 | 15 s (model + prompt cache, `lms load`) | 2.3 GB + LM Studio | ~4 GB (LM Studio worker) | Apache-2.0 (Qwen3); LM Studio is a third-party app, not shippable |
 | Qwen3-4B, same weights, embedded through MLX (`mlx-lm`, prefix cache, no grammar) | 37 | 11 | 40 | 8 | 4 | 1 (bad JSON) | 16 | 7 | 2 | 510 / 948 | load 1.8 s; first ask 5.0 s (1 876-token prompt, no cache) | 2.3 GB (the same files) | 2.3 GB weights, 3.3 GB peak | Apache-2.0 (Qwen3); MLX MIT |
+| **Qwen3-4B Q4_K_M GGUF through llama.cpp (Metal), plain JSON, prefix cache** | **38** | 12 | 40 | 6 | 2 | 0 | **18** | 7 | 2 | 551 / 939 | load 4.8 s; first ask 3.5 s (1 810-token prompt); then the prefix stays | 2.5 GB | 3.25 GB peak RSS | Apache-2.0 (Qwen3); llama.cpp MIT |
+| Qwen3-4B GGUF through llama.cpp, the plan schema as a GBNF grammar | 36 | 11 | 45 | 4 | 4 | 0 | 15 | 6 | 2 | 887 / 1519 | same | same | same | same |
 | Apple Foundation Models, full plan prompt (run 2, one retry) | 11 | 12 | 54 | 19 | 1 | 17 (15 service faults, 2 truncated) | 2 | 6 | 1 | 2775 / 3867 | 2.4 s (prewarm + first ask) | 0 (the OS's model) | 0 in the app (~1.4 GB in the OS's inference service) | Apple's; macOS 26+, Apple Intelligence on |
 | Apple Foundation Models, prompt without the glossary | 14 | 8 | 64 | 10 | 1 | 4 (truncated) | 3 | 4 | 0 | 2276 / 5334 | 5.0 s | 0 | 0 | same |
 | Apple Foundation Models, full prompt, run 1 | 13 | 18 | 53 | 12 | 1 | 26 (25 service faults) | 2 | 9 | 1 | 3003 / 4169 | 10.1 s | 0 | 0 | same |
@@ -136,14 +144,44 @@ LM Studio's grammar). Rows: `~/LuminaEvidence/vision-router/shipping/plan-*.json
   (`SensitiveContentAnalysisML error 15`, 23 ms each, 25 asks in a row then 15 after the restart: a service fault
   that the content did not cause — the same asks passed on the next run). A shipping route must treat an FM error
   as "no model" and fall back to the grammar within the frame.
-- **What an embedded 4B would take to ship.** No Swift package may be added (TRUST I9), so `mlx-swift` is out unless
-  vendored (MLX C++ + Metal kernels, large); `llama.cpp` is plain C/C++ and Metal that compiles into the target, but it
-  wants a GGUF (Qwen3-4B-Instruct-2507 Q4_K_M, about 2.5 GB, a download the owner has not approved; not measured here)
-  and the app would grow from 7 MB to 2.5 GB, or fetch the weights on first use, which breaks "nothing is downloaded by
-  Lumina" unless it is the owner's explicit, once-per-Mac, in-app choice. Either engine needs a JSON grammar
-  (llama.cpp has one; `mlx-lm` does not) to reach the LM Studio numbers.
-- **Not measured:** llama.cpp speed (needs the GGUF); Qwen3-1.7B or 0.6B as a smaller embedded reader (needs a
-  download); FM with a flat steps schema on the plan scorer.
+- **llama.cpp reads as well as LM Studio and needs no grammar.** The Q4_K_M GGUF through llama.cpp with plain JSON asked
+  for in words: 38 right (18 held out), 0 bad-JSON rows, 551 ms p50 with the system prompt's KV cache kept between asks
+  (llama.cpp reuses the longest shared prefix by itself). The JSON-schema grammar (what LM Studio applies) made it
+  slower (887 ms) and no better (36 / 15): the grammar forces tokens the model would not have chosen. So the embedded
+  engine's reading equals the Debug route's; the two unsafe rows (vs LM Studio's one) are the same kind of keep on a
+  phrase that only names a thing, caught by the validator.
+- **What the embedded 4B costs.** Weights 2.5 GB on disk (the app is 2.7 MB today); 3.25 GB resident while loaded,
+  4.8 s to load and 3.5 s for the first ask (the 1 810-token system prompt), 0.55 s after. Engine: llama.cpp is plain
+  C/C++ and Metal that compiles into the target with no package (TRUST I9 holds): ggml core ~20 k lines, ggml-cpu
+  97 k, ggml-metal 35 k (the shaders embedded in the dylib), llama 123 k, the JSON-schema grammar and sampling 4 k,
+  the vendored nlohmann/minja headers 28 k: about 300 k lines, MIT, 11 MB of compiled code (ggml-base, ggml-cpu,
+  ggml-metal, llama). `mlx-swift` is faster (510 ms through `mlx-lm`) but is a Swift package, so it is out unless the
+  owner changes I9. Qwen3-1.7B / 0.6B were not measured (another download); the 4B is the class the owner set as the
+  laptop ceiling and the one the Debug route was tuned on.
+
+### Decision (from these numbers)
+
+**Qwen3-4B-Instruct-2507 Q4_K_M through llama.cpp, bundled inside the app.** Why, in order:
+
+1. Reading: 38 / 96 and 18 / 48 held out, equal to the LM Studio route the ask line was built on; Foundation Models
+   reads 11–14 / 96 (2–3 / 48 held out), below the grammar alone on the held-out half (8), and showed wrong readings on
+   54–64 of 96. A reader that is wrong six times in seven is worse than no reader: the line shows its chips.
+2. Reliability: 0 errors in 192 llama.cpp asks; Foundation Models' inference service refused 25 then 15 asks in a row
+   (`SensitiveContentAnalysisML error 15`, a fault, not the content) and returned a truncated plan on 4–17 asks per run.
+3. Trust: the weights ship inside the bundle, so Lumina still makes no network request and downloads nothing (I5, I9);
+   the engine is source compiled into the target, no Swift package. A download by the app, even once and on request,
+   would be a new promise in TRUST.md; it is not needed.
+4. Cost, to be plain about it: the app grows from 2.7 MB to about 3.3 GB (2.5 GB weights + 750 MB SigLIP at fp16, or
+   470 MB with the text table at int8); 3.3 GB of memory while the model is loaded, so the model loads on the first
+   ⏎ with an unread word and is dropped after a few minutes idle; 4.8 s + 3.5 s before the first answer on a cold start,
+   0.55 s after. The 8 GB M1 was not measured (`probe_remote.sh` once there is something to run); on it the model's
+   3.3 GB is the budget question, not the speed.
+5. Speed: 0.55 s p50 / 0.94 s p95 beats the Debug route's 0.66 / 1.37 and is under the line's own 450 ms rest plus a
+   frame or two. MLX would be 0.51 s: not worth a package rule.
+
+What this does **not** decide: whether the ask line ships at all, or with the grammar + SigLIP alone (wide search works
+without the 4B: the matcher's found check and the index's tags are the only 4B parts, and both stay Debug for now).
+That is the owner's call; the costs are above.
 
 ## 3. What a Release build would need in TRUST.md and trust_check.py
 
@@ -157,7 +195,7 @@ Bridge ops (`SetsBridge`), replacing the Debug-only wording of today's rows:
 |---|---|---|
 | `askSiglip` | the shoot's embedded previews at 224 px, through the bundled SigLIP 2 image model (Core ML, on the Mac, in the background, one at a time); one 768-number vector per photo, kept in the app's own shoot folder (`siglip.json`, never beside the photos) | `shoots/<id>/siglip.json`: the vectors, no pixels |
 | `askMatch` | a content phrase the ask line read, through the bundled SigLIP 2 text model (Core ML, on the Mac); the dot products with the kept index are done in the app; scores come back for the page to filter, nothing is written | — |
-| `askModel` | a phrase the ask line can't read and the words it may use, read into a plan by the text model on the Mac (Apple's Foundation Models framework, macOS 26+ with Apple Intelligence on; or the bundled model, see 2); its answer comes back as steps for the page to validate and show, never applied by itself; the phrase and the shoot's words leave the process only to the system's own model service, never the Mac | — |
+| `askModel` | a phrase the ask line can't read and the words it may use, read into a plan by the bundled text model (Qwen3-4B-Instruct-2507 Q4_K_M through llama.cpp, in-process, on the Mac; loaded on the first such phrase, dropped after idle); its answer comes back as steps for the page to validate and show, never applied by itself; nothing leaves the process | — |
 | `tags` | as today, minus "Debug builds only" | — |
 
 Dropped from Release (stay Debug): `askLocate`, `askIndex` (the 4B vision model has no shipping form; the found check and the index's tags are Debug research until one does), `signals` / `signalsQuery` unless the signals PR ships them.
@@ -167,7 +205,7 @@ Other tables:
 | Table | Row |
 |---|---|
 | URLs in the app's code | the `127.0.0.1` row goes (no host is named once the server route is gone); the rule that no Swift file names a host stays |
-| Bundled third-party code | new table `Bundled models (Lumina/Resources)`: `SiglipImage.mlmodelc` and `SiglipText.mlmodelc` (google/siglip2-base-patch16-224, Apache-2.0, converted by `Tools/vision-router/shipping/siglip_coreml.py`, pinned by SHA-256 in `Scripts/page_files.sh`'s sibling list), `siglip-tokenizer.json` (the Gemma tokenizer's vocabulary and merges, Apache-2.0); `THIRD-PARTY-NOTICES.txt` gains PART 3 SigLIP 2 (Apache-2.0, Google) |
+| Bundled third-party code | new table `Bundled models (Lumina/Resources)`: `SiglipImage.mlmodelc` and `SiglipText.mlmodelc` (google/siglip2-base-patch16-224, Apache-2.0, converted by `Tools/vision-router/shipping/siglip_coreml.py`), `siglip-tokenizer.json` (the Gemma tokenizer's vocabulary and merges, Apache-2.0), `Qwen3-4B-Instruct-2507-Q4_K_M.gguf` (Apache-2.0, SHA-256 `3605803b…`), each pinned by SHA-256 in a `models.sha256` checked like the page bytes; the vendored llama.cpp sources (MIT) as a row of the code table; `THIRD-PARTY-NOTICES.txt` gains SigLIP 2 (Apache-2.0, Google), Qwen3 (Apache-2.0, Alibaba) and llama.cpp / ggml (MIT) |
 | Files Lumina writes | `Container shoots/<id>/siglip.json`: one 768-number vector per photo (1.5 KB each), no pixels · Remove Working Files |
 | Permission prompts | none new: Foundation Models asks nothing of the user; it is simply unavailable when Apple Intelligence is off (the line falls back to the grammar) |
 | Privacy manifest | no new required-reason API |
@@ -177,8 +215,8 @@ Other tables:
 
 - `DEBUG_NET` shrinks to `{}` once `SetsAskModel.swift` and `SetsAskSiglip.swift` lose their `URLSession`; the NET regex then fails any network API anywhere, as before the ask line. Until then the two files stay whole-file `#if DEBUG`.
 - New: a `Bundled models` table compared with `glob(Lumina/Resources/*.mlmodelc|*.mlpackage)`, and a hash file (`Lumina/Resources/models.sha256`) checked like the page bytes: a model is a code import (I9), re-converted only on purpose.
-- New: `import FoundationModels` allowed only in one named file (`SetsAskPlan.swift`), behind `#available(macOS 26, *)`; the deployment target stays 15 (D5), so the framework is weak-linked and the file compiles on the 26 SDK only.
-- New: no `MLModel(contentsOf:)` on a URL outside the bundle (`Bundle.main`), so a model can never be loaded from a download or a user folder.
+- New: the vendored llama.cpp sources live under one folder (`Lumina/Vendor/llama.cpp`) listed in TRUST.md with the commit they came from; `trust_check.py` fails on any networking symbol in them too (the NET regex already covers Swift; add `.c/.cpp/.m` under that folder: `socket(`, `getaddrinfo`, `curl_`, `httplib`), so the server and download parts of llama.cpp are never imported (the build here used `-DLLAMA_BUILD_SERVER=OFF -DLLAMA_CURL=OFF -DLLAMA_HTTPLIB=OFF`).
+- New: no `MLModel(contentsOf:)` and no `llama_model_load_from_file` on a path outside `Bundle.main`, so a model can never be loaded from a download or a user folder.
 - Keep: the `strings` gate below in `release_preflight.sh`, with the list reduced to what Release must still not name: `127.0.0.1`, `:1234`, `:1236`, `v1/chat/completions`, `lmstudio`, `askLocate`, `askIndex`.
 
 ### The Release `strings` gate (LANDING-PLAN.md PR 3)
