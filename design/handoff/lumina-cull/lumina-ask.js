@@ -25,12 +25,12 @@ const WORDS={
     {k:'part',v:'afternoon',w:['afternoon']},
     {k:'part',v:'evening',w:['evening']},
     {k:'part',v:'night',w:['night']},
-    {k:'keep',v:true,w:['kept','keepers','picks']},
+    {k:'keep',v:true,w:['kept','keepers','picks','did i keep','have i kept','i kept','i have kept','i\'ve kept','ive kept','did i pick','i picked','my picks']},
     {k:'keep',v:false,w:['unkept','undecided']},
     {k:'where',v:'row',w:['this row','row']},
     {k:'where',v:'stack',w:['this stack','stack']},
     {k:'where',v:'selection',w:['selected','selection']},
-    {k:'where',v:'all',w:['everything','all','whole shoot']},
+    {k:'where',v:'all',w:['everything','all','whole shoot','reset','clear','start over','all photos','show all']},
     {k:'has',v:'sky',w:['sky','skies']},
     {k:'has',v:'people',w:['people','person','faces']},
     {k:'has',v:'words',w:['read','readable','legible','lettering','writing']},
@@ -74,17 +74,20 @@ const WORDS={
   arr:[
     {k:'order',w:['rank by','order by','sort by','rank']},
     {k:'order',v:'sharp',w:['sharpest first','most detail first']},
+    {k:'order',v:'time',w:['in order','in time order','time order','oldest first','earliest first','chronological','chronologically']},
+    {k:'order',v:'newest',w:['newest first','latest first','most recent first','reverse order','backwards']},
     {k:'mark',v:'focus',w:['in or out','in focus or out','focus map','show focus','where sharp']},
     {k:'mode',v:'pickOne',w:['pick one','pick one per row','one per row','toss the rest']},
     {k:'lock',v:true,w:['lock rows','lock done rows','lock']},
     {k:'lock',v:false,w:['unlock','unlock rows']},
     {k:'tie',v:true,w:['tiebreak','tie break','break ties']},
     {k:'group',v:'similar',w:['no two alike','none alike','all different']},
-    {k:'each',v:true,w:['burst','bursts','each burst','every burst']}
+    {k:'each',v:true,w:['burst','bursts','each burst','every burst','per burst','per stack','each stack','every stack']}
   ],
   // ways of saying how to go through the photos that Pick already does: read, and skipped
-  noop:['row by row','one by one','walk me through','walk through','go through','grouped together','grouped','together','anything','something','stuff'],
-  orderBy:{focus:'sharp',sharpness:'sharp',sharp:'sharp',detail:'sharp',time:'time'},
+  noop:['how many','which ones','what','which','do i have','have i got',
+    'row by row','one by one','walk me through','walk through','go through','grouped together','grouped','together','anything','something','stuff'],
+  orderBy:{focus:'sharp',sharpness:'sharp',sharp:'sharp',detail:'sharp',time:'time',newest:'newest',latest:'newest',oldest:'time'},
   months:['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
 };
 
@@ -118,7 +121,7 @@ const NUMW=['one','two','three','four','five','six','seven','eight','nine','ten'
 // a clock time as minutes into the day: 9:30, 930? no; 9, 9am, 9pm, 21:30, 9.30
 const clockOf=w=>{ const m=/^(\d{1,2})(?:[:.](\d{2}))?(am|pm)?$/.exec(w||''); if(!m) return null; let h=+m[1]; const mi=+(m[2]||0); if(h>23||mi>59||(!m[2]&&!m[3]&&h>12)) return null; if(m[3]==='pm'&&h<12) h+=12; if(m[3]==='am'&&h===12) h=0; return h*60+mi; };
 const hm=n=>Math.floor(n/60)+':'+String(n%60).padStart(2,'0');
-function timeSay(v){ return v[0]===0?'before '+hm(v[1]):v[1]===1440?'after '+hm(v[0]-1):'between '+hm(v[0])+' and '+hm(v[1]-1); } // after and between hold the minute said
+function timeSay(v){ if(v[0]>0&&v[1]<1440&&v[1]-v[0]===21) return 'around '+hm(v[0]+10); return v[0]===0?'before '+hm(v[1]):v[1]===1440?'after '+hm(v[0]-1):'between '+hm(v[0])+' and '+hm(v[1]-1); } // after and between hold the minute said
 function parse(text,ctx){
   ctx=ctx||{}; const raw=String(text||''), open=raw.length>0&&!/\s$/.test(raw);
   const words=raw.toLowerCase().replace(/[,;.!?]+(?=\s|$)/g,' ').replace(/[,;]+/g,' ').replace(/\b(lamp|street) (posts?|lights?)\b/g,(m,a,b)=>a==='lamp'?'lamppost':'streetlights').split(/\s+/).filter(Boolean), toks=[]; let tail='', not=false, or=false;
@@ -128,7 +131,11 @@ function parse(text,ctx){
   const named=i=>{ for(const L of [3,2,1]){ if(i+L>words.length) continue; const n=norm(words.slice(i,i+L).join('')), x=n&&NAMES.find(x=>x.n===n); if(x) return {tok:tokOf(x),len:L,exact:true}; }
     const n=norm(words[i]), part=n.length>=2?NAMES.filter(x=>x.n.includes(n)):[]; return part.length===1?{tok:tokOf(part[0]),len:1,exact:false}:null; };
   // something seen in the photos (a Vision label, up to three words; "dogs" finds "dog"), or a word read in one ("says exit")
+  const near=t=>({v:[Math.max(0,t-10),Math.min(1440,t+11)]}); // around 9:30: ten minutes either side
   const timeAt=i=>{ const w=words[i], a=clockOf(words[i+1]);
+    if((w==='around'||w==='about'||w==='approx'||w==='approximately'||w==='circa'||w==='at')&&a!=null) return {...near(a),len:2};
+    const ish=/^(.+?)-?ish$/.exec(w); if(ish&&clockOf(ish[1])!=null) return {...near(clockOf(ish[1])),len:1};
+    if(/[:.]\d\d$|[ap]m$/.test(w)&&clockOf(w)!=null) return {...near(clockOf(w)),len:1}; // the 9:19 row
     if((w==='before'||w==='until'||w==='till')&&a!=null) return {v:[0,a],len:2};
     if((w==='after'||w==='since')&&a!=null) return {v:[a+1,1440],len:2};
     if((w==='between'||w==='from')&&a!=null&&(words[i+2]==='and'||words[i+2]==='to'||words[i+2]==='till')){ const b=clockOf(words[i+3]); if(b!=null&&b>a) return {v:[a,b+1],len:4}; }
@@ -140,6 +147,7 @@ function parse(text,ctx){
     const w=words[i], prev=toks[toks.length-1], wantsBy=!!(prev&&prev.t==='verb'&&prev.k==='group'&&prev.by==null);
     if(/^[+-]?\d+(\.\d+)?$/.test(w)){ // a number belongs to the verb before it: best 5, warmer 300
       if(prev&&prev.t==='verb'&&(prev.k==='best'||prev.k==='look')&&prev.n==null){ prev.n=Math.abs(+w); i++; continue; } }
+    if((w==='row'||w==='rows')&&prev&&prev.t==='scope'&&prev.k==='time'){ i++; continue; } // the 9:19 row is the time itself
     const tm=timeAt(i); if(tm){ scope({t:'scope',k:'time',v:tm.v,say:timeSay(tm.v)}); i+=tm.len; continue; } // before 9:30, after 9:40, between 9:20 and 9:30
     if(EDGE[w]){ const nx=words[i+1]||'', k=/^\d+$/.test(nx)?+nx:NUMW.indexOf(nx)+1||(nx==='few'||nx==='couple'?(nx==='few'?3:2):0); toks.push({t:'arr',k:'edge',v:{end:EDGE[w],n:k||1}}); i+=k?2:1; continue; } // the first photo, the last few
     if(w==='keep'&&/^\d+$/.test(words[i+1]||'')){ toks.push({t:'verb',k:'best',n:+words[i+1],say:'best'}); not=false; i+=2; continue; } // keep 2 of the westin: the best 2
@@ -270,7 +278,7 @@ function plan(st,items,ctx){
   const A=st.arr||{}; if('orderBy' in A&&!A.orderBy) return no('rank by what? focus, time');
   const xo=[],xu=[],xs=[]; // what the canvas does with the result: order, marks, a way of working, locks
   if(A.groupBy){ xo.push({op:'group',by:A.groupBy}); xu.push({op:'group',restore:true}); xs.push('by '+(A.groupBy==='body'?'camera':A.groupBy==='src'?'source':A.groupBy)); }
-  if(A.orderBy){ xo.push({op:'order',by:A.orderBy,dir:A.orderBy==='time'?'asc':'desc'}); xu.push({op:'order',restore:true}); xs.push(A.orderBy==='time'?'in time order':'ranked by focus'+(A.tie?', ties by time':'')); }
+  if(A.orderBy){ xo.push({op:'order',by:A.orderBy==='newest'?'time':A.orderBy,dir:A.orderBy==='sharp'||A.orderBy==='newest'?'desc':'asc'}); xu.push({op:'order',restore:true}); xs.push(A.orderBy==='time'?'in time order':A.orderBy==='newest'?'newest first':'ranked by focus'+(A.tie?', ties by time':'')); }
   if(A.mark){ xo.push({op:'mark',what:A.mark}); xu.push({op:'mark',what:null}); xs.push('focus marks'); }
   if(A.mode){ xo.push({op:'mode',v:A.mode}); xu.push({op:'mode',v:null}); xs.push('pick one per row'); }
   if(A.lock!=null){ xo.push({op:'lock',v:A.lock}); xu.push({op:'lock',v:!A.lock}); xs.push(A.lock?'decided rows locked':'rows unlocked'); }
@@ -284,6 +292,7 @@ function plan(st,items,ctx){
   if(!n){ const d=st.scope.find(c=>c.k==='day'&&!c.not&&!items.some(it=>dayOf(it,ctx)===c.v));
     const pt=st.scope.find(c=>c.k==='part'&&!c.not), off=pt&&clockOff(items);
     if(!d&&off) return no('no '+pt.v+' photos by the camera’s clock; most dark photos are at '+off+', so the clock may be off: try dark');
+    if(st.scope.length===1&&st.scope[0].k==='keep'&&st.scope[0].v===true&&!st.scope[0].not) return no('nothing kept yet');
     const grp=[]; for(const c of st.scope){ if(c.or&&grp.length) grp[grp.length-1].push(c); else grp.push([c]); } // people on the bund: what each part finds alone
     if(!d&&grp.length>1){ const each=grp.map(g=>chipText(Object.assign({},g[0],{or:false}))+(g.length>1?' …':'')+' '+items.filter(it=>matches(it,g,ctx)).length); return no(each.join(' and ')+' — no photo is '+(grp.length===2?'both':'all of these')); }
     return no(d?(ctx.day0==null?'no photo has a date':d.v<1||d.v>ctx.days?'the shoot has '+ctx.days+' day'+(ctx.days===1?'':'s'):'day '+d.v+' is '+dateOf(ctx,d.v)+': no photos that day'):'no photos match'); }
@@ -373,7 +382,7 @@ function complete(text,ctx){
 // the canvas steps of a statement as crumbs, in the order they run: rank, marks, a way of working, locks
 function arrSteps(st){ const A=st&&st.arr||{}, out=[];
   if(A.groupBy) out.push('by '+(A.groupBy==='body'?'camera':A.groupBy==='src'?'source':A.groupBy));
-  if('orderBy' in A) out.push(A.orderBy==='time'?'time order':A.orderBy?'rank by focus':'rank by ?'); if(A.tie) out.push('ties by time');
+  if('orderBy' in A) out.push(A.orderBy==='time'?'time order':A.orderBy==='newest'?'newest first':A.orderBy?'rank by focus':'rank by ?'); if(A.tie) out.push('ties by time');
   if(A.mark) out.push('in or out'); if(A.mode) out.push('pick one'); if(A.lock!=null) out.push(A.lock?'lock rows':'unlock');
   return out; }
 

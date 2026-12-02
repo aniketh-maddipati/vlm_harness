@@ -224,4 +224,18 @@ eq('multi-word completes',co('alr').ghost,'eady here');
   eq('everything but the skyline',i2('everything but the skyline'),[4,5,6,7,8,9]);
   eq('lamp post, street lights',[s2('lamp post').unknown,i2('lamp posts'),i2('street lights')],[[],[4,5,6,7,8,9],[4,5,6,7,8,9]]); }
 
+// newest first, questions, reset, per burst, around a time (2026-12-01)
+{ const T=[...Array(12)].map((_,i)=>({id:i,date:new Date(2026,10,29,9,i*5).getTime(),kind:'raw',kept:i<3,sharp:i/12,stack:i<4?'a':null})), CT=A.context(T);
+  const s2=t=>A.parse(t,CT).st, i2=t=>A.resolve(s2(t),T,CT).ids, p2=t=>A.plan(s2(t),T,CT);
+  eq('newest first ranks by time, latest first',[p2('newest first').ops,p2('oldest first').ops,A.phrase(s2('newest first'))],[[{op:'order',by:'time',dir:'desc'}],[{op:'order',by:'time',dir:'asc'}],'rank by newest']);
+  eq('a question about keeps shows them, it never keeps',['what did i keep','which ones did i keep','how many did i keep','what have i kept'].map(t=>[s2(t).verb,i2(t)]),[[{k:'show'},[0,1,2]],[{k:'show'},[0,1,2]],[{k:'show'},[0,1,2]],[{k:'show'},[0,1,2]]]);
+  eq('how many are sharp is a view',[s2('how many are sharp').verb,i2('how many are sharp')],[{k:'show'},[7,8,9,10,11]]);
+  eq('reset, clear and show all are everything',['reset','clear','show all'].map(t=>i2(t).length),[12,12,12]);
+  eq('per burst is each burst',s2('the sharpest per burst').arr,{each:true});
+  eq('around 9:30, 9:30ish, at 9:30: ten minutes either side',[i2('around 9:30'),i2('9:30ish'),i2('at 9:30'),A.phrase(s2('9:30ish'))],[[4,5,6,7,8],[4,5,6,7,8],[4,5,6,7,8],'around 9:30']);
+  eq('the 9:20 row is the time, not this row',[s2('the 9:20 row').scope.map(c=>c.k),i2('the 9:20 row')],[['time'],[2,3,4,5,6]]);
+  eq('a bare number is not a time',s2('best 3').verb,{k:'best',n:3});
+  eq('newest first is its own chip',A.arrSteps(s2('newest first')),['newest first']);
+  { const U=T.map(p=>({...p,kept:false})), CU=A.context(U); eq('what did i keep, with nothing kept',A.plan(A.parse('what did i keep',CU).st,U,CU).why,'nothing kept yet'); } }
+
 console.log(bad?'\n'+bad+' FAILED':'\nall ok'); process.exit(bad?1:0);
