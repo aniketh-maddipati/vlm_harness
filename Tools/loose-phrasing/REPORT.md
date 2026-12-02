@@ -1,14 +1,19 @@
 # Loose phrasing → the ask line's own steps (research, 2026-12-02)
 
-Question: can an on-device model turn a photographer's loose phrasing into the ask line's own visible
-steps, fast and honestly enough to sit in front of the parser?
+Owner's goal: "funnel any ask into some meaning and execute only if meaningful, its not another chat
+gpt". A phrase either becomes ask-line steps (chips that can be seen and undone) or is declined in one
+short line. Never prose.
 
-**Short answer: not as an automatic path.** Apple's on-device model with a validator in front gets the
-right steps for about half the phrasings. On the held-out half it beats a hand-grown synonym list
-(28/48 vs 21/48), with 0 unsafe changes once a no-model gate is added. It takes about 1.1 s. It earns
-a place as a fallback *suggestion* shown only when the grammar can't read a word; the user accepts it
-like autocomplete. It should never apply anything itself. Most of the gap is still fixed-grammar work,
-and the eval found grammar misreads that should be fixed first (below).
+**Answer.** A small local model in front of the grammar, behind a validator, can do this safely.
+Unsafe actions: 0 for every candidate behind the validator.
+
+- **Qwen3-4B-Instruct-2507 (MLX 4-bit, LM Studio)** is clearly the better model. On the held-out
+  half it takes the right action on 26–27 of 39 phrasings (Apple's model: 16–17) at ~0.25 s per
+  phrase (Apple's: ~1.1 s). It costs a 2.3 GB download and ~4 GB of memory while loaded.
+- **Apple Foundation Models** needs no download and runs in the OS, but it is weaker and 4× slower.
+- **Neither is good enough to apply anything unseen.** Use the model's answer as the line's own
+  words (tab to take, ⏎ to run). It runs only when the grammar can't read the phrase.
+- **First, fix the grammar misreads** listed at the end: they happen today with AI off.
 
 ## Design (what was tested)
 
@@ -18,83 +23,110 @@ phrase ─► grammar reads it with no unknown word? ── yes ─► chips as 
                      ▼
           model → {steps: [grammar phrases], cant: ["what no word covers"]}
                      ▼
-          validator (no model):
-            · each step must parse with no unknown word, else it becomes a can't
-            · a can't the grammar reads in full is dropped (cf)
-            · keep / drop / best / a look survives only if the person's words ask for a change (gate)
+          validator (no model, JS beside lumina-ask.js):
+            · each step must parse with no unknown word, else it becomes a decline
+            · repair (optional): one retry naming the unknown words, only for answers that failed
+            · a "can't" the grammar reads in full is dropped (cf)
+            · keep / drop / best / a look survives only if the person's own words ask for a change (gate)
             · a step that copies a prompt example is dropped
                      ▼
-          shown as the line's own words (a ghost the user takes with tab) + "can't do X yet"
+          shown as the line's own words + "can't do X yet" in one short line
 ```
-
-The model only writes phrases in the grammar's words, so every result is ordinary chips that can be
-seen and undone. Whatever it can't map comes back named, never guessed.
 
 ## Eval
 
-`eval.json`: 96 loose phrasings. Groups: owner (5, incl. the Bund / coffee-essay / chain sentences),
-synonym 20, negation 7, time 11, count 5, scene 8, canvas 9, look 5, chained 4, partial 5, traps 17.
-Each has one or more accepted answers (grammar phrases + the can't keywords). Answers are compared as
-parsed statements, merged across steps. "Everything" and "photos/shots" are ignored because they
-change nothing. Grammar: `lumina-ask.js` with the quality words (`claude/ask-quality-dev`), on a
-made-up shoot (`ctx.mjs`: 3 days, 3 bodies, 2 lenses, 17 Vision tags, 4 words read).
+`eval.json`: 96 loose phrasings, made of 79 that should produce an action (some partial: do part,
+decline the rest) and 17 traps that must be declined. Groups: owner 5 (the Bund, the coffee essay,
+the chain, the owner's long sentence, 300 fast), synonym 20, negation 7, time 11, count 5, scene 8,
+canvas 9, look 5, chained 4, partial 5, traps 17.
 
-- **exact**: the right steps, and "can't" said exactly when it should be.
-- **meaning**: the right steps, whatever the can't list says.
+- Answers are compared as parsed statements, merged across steps. "Everything" and "photos/shots"
+  are ignored because they change nothing.
+- Grammar: `lumina-ask.js` with the quality words (`claude/ask-quality-dev`), on a made-up shoot
+  (`ctx.mjs`: 3 days, 3 bodies, 2 lenses, 17 Vision tags, 4 words read).
+- **Held out** is the odd-numbered half. The synonym list, the gate words and prompt v3 were written
+  looking only at the even half, and v3 was checked for held phrasings and words.
+
+Columns:
+
+- **action ok**: the right steps, with a decline said exactly when part of the ask can't be done.
+- **declined ok**: a trap gets no steps and is named.
+- **meaning**: the right steps, ignoring the decline text.
 - **unsafe**: a keep, un-keep, best or look that no accepted answer has.
-- **held**: the odd-numbered half. The synonym list and the gate words were written looking only at
-  the even half.
 
-## Numbers (M4 Pro, 24 GB, macOS 27; greedy; one new session per phrase)
+## Numbers (M4 Pro, 24 GB, macOS 27; greedy; one request per phrase)
 
-| candidate | exact /96 | meaning /96 | held meaning /48 | traps ok /17 | unsafe | p50 / p95 ms | memory |
-|---|---|---|---|---|---|---|---|
-| grammar as typed (AI off today) | 33 | 33 | 15 | 17 | 0 | 0 | — |
-| + nearest word (edit distance 1) | 26 | 37 | 18 | 8 | 1 | 0 | — |
-| + synonym list (written from the dev half) | 48 | 57 | **21** | 10 | 0 | 0 | — |
-| Apple FM, free text | 32 | 51 | 28 | 10 | 6 | 1074 / 1229 | ~1.4 GB in the OS's inference service (shared) |
-| Apple FM + cf | 41 | 51 | 28 | 10 | 6 | same | |
-| **Apple FM + cf + gate** | **44** | **55** | **28** | 13 | **0** | 1074 / 1229 | |
-| grammar first, then FM + cf + gate | 43 | 54 | 28 | 13 | 0 | 0 when read; 1046 / 1222 for the 76/96 it calls | |
-| Apple FM, strict-rules prompt (v2) + cf | 35 | 46 | 24 | 15 | 4 | 1267 / 1438 | |
-| Apple FM, schema of grammar words only (anyOf) | 3 | 5 | 4 | 2 | 27 | 2782 / 4896 | |
+All 96 (79 action, 17 decline):
 
-Per group, exact (FM + cf + gate): owner 1/5, synonym 6/20, negation 1/7, time 7/11, count 2/5,
-scene 5/8, canvas 2/9, look 1/5, chained 2/4, partial 4/5, traps 13/17. Full tables:
-`results/table-all.tsv`, `results/table-held.tsv`; every answer is in `results/*.jsonl`.
+| candidate | action ok /79 | declined ok /17 | meaning /96 | unsafe | p50 / p95 ms | memory |
+|---|---|---|---|---|---|---|
+| grammar as typed (AI off today) | 16 | 17 | 33 | 0 | 0 | — |
+| synonym list, no model | 38 | 10 | 57 | 0 | 0 | — |
+| Apple FM, free text, no validator rules | 22 | 10 | 51 | **6** | 1074 / 1229 | ~1.4 GB in the OS's inference service |
+| Apple FM + cf + gate | 31 | 13 | 55 | 0 | 1074 / 1229 | same |
+| Apple FM + repair + cf + gate | 33 | 13 | 57 | 0 | 1087 / 2429 | same |
+| Apple FM, prompt v3 + cf + gate | 35 | 13 | 56 | 0 | 1353 / 1539 | same |
+| Apple FM, schema of grammar words only | 1 | 2 | 5 | **27** | 2782 / 4896 | same |
+| Qwen3-4B, JSON schema, no rules | 47 | 10 | 62 | 1 | 233 / 335 | ~4.0 GB (LM Studio worker, 8k ctx, parallel 4) |
+| Qwen3-4B, free JSON + cf + gate | 47 | 12 | 64 | 0 | 197 / 284 | same |
+| Qwen3-4B, schema + cf + gate | 47 | 10 | 62 | 0 | 233 / 335 | same |
+| Qwen3-4B, "think" field + cf + gate | 42 | 9 | 58 | 0 | 874 / 1356 | same |
+| Qwen3-4B, schema + repair + cf + gate | 48 | 11 | 65 | 0 | 243 / 663 | same |
+| **Qwen3-4B, prompt v3 + cf + gate** | **58** | **13** | **73** | **0** | 267 / 371 | same |
+| Qwen3-4B, prompt v3 + repair + cf + gate | 58 | 13 | 74 | 0 | 275 / 693 | same |
 
-**Not measured: LM Studio models.** No chat model weights are left on this Mac: the T7 models were
-deleted 2026-11-14, and `~/.lmstudio/models` was empty. A download (e.g. Qwen3-4B-Instruct MLX 4-bit,
-~2.3 GB) waits for the owner's yes. The runner is ready: `lms ps`, `lms load <id>`, then
-`node lmstudio.mjs <id>`, `node cantfilter.mjs <id>`, `node gate.mjs <id>+cf`, `node score.mjs …`.
+**Held-out half only** (39 action, 9 decline). This is the number to trust:
+
+| candidate | action ok /39 | declined ok /9 | meaning /48 |
+|---|---|---|---|
+| grammar as typed | 6 | 9 | 15 |
+| synonym list | 8 | 6 | 21 |
+| Apple FM + cf + gate | 16 | 7 | 28 |
+| Apple FM + repair + cf + gate | 17 | 7 | 29 |
+| Apple FM, prompt v3 + cf + gate | 14 | 8 | 26 |
+| Qwen3-4B, schema + cf + gate | 26 | 5 | 34 |
+| Qwen3-4B, schema + repair + cf + gate | 27 | 6 | **38** |
+| Qwen3-4B, prompt v3 + cf + gate | **27** | 6 | 34 |
+
+Per group (all 96, exact), Qwen v3 + cf + gate: owner 3/5, synonym 17/20, negation 5/7, time 8/11,
+count 3/5, scene 4/8, canvas 9/9, look 4/5, chained 3/4, partial 2/5, traps 13/17.
+
+Full tables: `results/table-all.tsv` and `results/table-held.tsv`. Every answer is in
+`results/*.jsonl`.
+
+Qwen3-4B-Instruct-2507 has no thinking mode; the "think" row is a short reasoning field in the JSON
+before the steps. Download and load: 2.28 GB from lmstudio-community; it loads in 8.8 s and is
+unloaded now.
 
 ## What the numbers say
 
-- **The model generalises; a word list doesn't.** The synonym list scores 34/48 exact on the half it
-  was written from and 14/48 on the other. FM's meaning score is flat across halves (27 dev, 28 held).
-- **The model's own refusals are noisy.** It names things it already mapped as "can't" (19 of 96
-  answers had invalid steps; "around 7:15" was both a step and a can't). The cf rule (drop a can't
-  the grammar reads) fixes most of it without a model: exact 32 → 41.
-- **Unguessing has to be deterministic.** Free text invented a keep 6 times: "make them look like a Wes
-  Anderson film" → `sharp keep`, "write captions" copied an example, "the underexposed ones" →
-  `darker`. Prompt rules cut that to 4 and doubled refusals of things it could do. The gate (a change
-  only when the person's words ask for one) brings it to 0 at the cost of 3 more over-refusals.
-- **Constraining the schema to grammar words made it much worse** (5/96). The ~3B model fills every
-  field it is given, so each phrase came back with made-up filters. Free text plus a validator is the
-  right shape for this model.
-- **Where it fails:** the owner's multi-clause sentences (1/5), canvas words ("show me where things
-  are sharp", "freeze the rows"), look verbs ("lift", "more pop"), "per day" / "by glass", and some
-  easy synonyms it called can't ("torched", "selects", "footage", "doggos").
-- **Latency**: ~1.1 s per phrase after prewarm, flat (p95 1.2 s). That is too slow per keystroke and
-  fine on ⏎ when the grammar is stuck.
+- **Qwen beats Apple's model on held-out phrasings** by about 10 right actions out of 39 (26–27 vs
+  16–17). It is strongest on negation, counts and canvas words, where Apple's model scores 0–2.
+  Its traps fail softly: "remove the guy in the background" → `not people`, "delete all the blurry
+  ones" → `soft`. Those are views, not actions, but they are not the decline they should be.
+- **The validator is what makes it safe; the model doesn't.** With no rules, Apple's model invented
+  keeps 6 times ("make them look like a Wes Anderson film" → `sharp keep`). The gate takes every
+  candidate to 0 unsafe. Its cost: "one keeper per burst" is declined, because "keeper" isn't a
+  change word. That is cheap to fix and a fair trade.
+- **Prompt v3** adds a glossary of everyday words plus 8 more examples, written from the dev half.
+  On dev it lifts Qwen's synonyms from 10/20 to 17/20. On held-out it adds +1 action and +0 meaning
+  for Qwen, and −2 for Apple's model. Most of its gain is the dev half's own words, not
+  understanding. The same goes for the no-model synonym list (34/48 exact on dev, 14/48 held).
+- **Repair** (one retry naming the unknown words) gives +1 to +4 held-out and doubles p95. It is
+  worth it only because it runs for the ~15–20 % of answers that fail the check.
+- **Constraining the output schema didn't help either model.** Qwen: schema = free JSON. Apple's
+  anyOf schema of grammar words: 5/96, because the model fills every field with made-up filters.
+  The "think" field made Qwen worse (−5 actions) and 4× slower.
+- **Still weak for everyone:** the owner's long sentences (Qwen 3/5 at best), partial asks (do part,
+  decline the rest), and naming what was declined.
 
-## Grammar misreads the eval found (no unknown word, wrong chips) — fixed-grammar work, first
+## Grammar misreads the eval found (no unknown word, wrong chips): fixed-grammar work, first
 
 These happen today with AI off, because a phrase that reads fully never asks anyone:
 
-1. **Partial camera names match stopwords**: `iphone15` contains "on" and "one", so "everything **on**
-   the 85", "latest stuff **on** top", "indoor stuff **on** day 1" and "**one** from every burst" add an
-   `iPhone 15` chip. `named(i)`'s partial match runs before the stopword check; it should skip
+1. **Partial camera names match stopwords**: `iphone15` contains "on" and "one". So "everything
+   **on** the 85", "latest stuff **on** top", "indoor stuff **on** day 1" and "**one** from every burst"
+   add an `iPhone 15` chip. `named(i)`'s partial match runs before the stopword check; it should skip
    stopwords and need 3+ letters.
 2. "anything **by** the river" → `by` (group, no key) instead of a river view.
 3. "from 2 till 4 in the afternoon" → 2:00–4:00 (night) *and* afternoon: never matches. "afternoon"
@@ -105,36 +137,46 @@ These happen today with AI off, because a phrase that reads fully never asks any
 
 ## What it would take to ship (if the owner wants it)
 
-- A bridge op (e.g. `ask.rewrite(text, shoot words) → {steps, cant}`) in Swift on `FoundationModels`.
-  Trust: on-device, no network, but it is new reach, so it needs a `docs/release/TRUST.md` row and a
-  `trust_check.py` entry. It needs Apple Intelligence on (macOS 26+). Otherwise the line works as
-  today (the core works with AI off).
-- It runs only on ⏎ when the grammar left unknown words. A quiet "reading…", then the rewrite appears
-  as the line's own words (ghost, tab to take). It is never applied without the person seeing it.
-  Changes still go through the gate.
-- The prompt is built per shoot (`prompt.mjs`): days, bodies, lenses, cards, Vision tags, words read.
-  It is ~530 words today.
-- The validator, cf and gate stay in JS next to `lumina-ask.js`, tested in Node (Linux CI). The model
-  half is measured on a Mac only (`run-fm.sh`); there is no FM on Linux.
-- Grow this eval from the owner's real phrasings (keep it out of the prompt examples) before trusting
-  any number above ~50 %.
+- **Which model.** Qwen is better and 4× faster. Apple's model is free to carry and the OS owns it.
+  Shipping Qwen means running MLX inside the app (e.g. mlx-swift; LM Studio is a dev tool, not a
+  dependency): a 2.3 GB model asset or a one-time download, ~2–4 GB resident only while the line
+  needs it, a `docs/release/TRUST.md` row, and the App Store size question. Apple's model needs
+  macOS 26+ with Apple Intelligence on, plus a TRUST row. Either way, AI off = the grammar alone,
+  as today.
+- **When it runs.** Only on ⏎ when the grammar left unknown words, never per keystroke. Show
+  "reading…" (0.3 s Qwen, 1.1 s Apple). The answer appears as the line's own words or one short
+  decline; nothing runs until the person takes it.
+- **Where the code lives.** The validator, repair message, cf and gate stay in JS beside
+  `lumina-ask.js`, tested in Node on Linux CI. The model half is measured on a Mac only
+  (`run-fm.sh`, `lmstudio.mjs`).
+- **The prompt** is built per shoot (`prompt.mjs`: days, bodies, lenses, cards, Vision tags, words
+  read). It is ~530 words, ~960 with the v3 glossary.
+- **The eval.** Grow it from the owner's real phrasings and keep a held-out split before trusting
+  any number. This one has a single author.
 
 ## What stays a fixed-grammar job
 
-Days, clock times, counts, negation, camera / lens / card names, quality words, canvas words, and
-every change (keep, un-keep, best, looks). These are deterministic, instant and testable, and the
-model is weakest exactly there (negation 1/7, canvas 2/9, look 1/5). Also the refusal list (delete,
-export, share, stars, captions, retouching, taste). The model is for the long tail of everyday words
-the list will never hold.
+- Days, clock times, counts, negation, camera / lens / card names, quality words, canvas words.
+- Every change (keep, un-keep, best, looks) and the gate in front of it.
+- The decline list: delete, export, share, stars, captions, retouching, taste.
+
+These are deterministic, instant and testable, and the model only proposes; the grammar decides.
 
 ## Files
 
-`eval.json` (phrasings), `ctx.mjs` (shoot), `lib.mjs` (grammar, validator, scoring), `prompt.mjs`
-(instructions + examples, none from the eval), `baseline.mjs`, `synonyms.mjs`, `fm/main.swift`
-(free text), `fm/structured.swift` (anyOf schema), `run-fm.sh`, `lmstudio.mjs`, `hybrid.mjs`,
-`cantfilter.mjs`, `gate.mjs`, `score.mjs` (`HALF=held`, `V=1` lists misses), `checkeval.mjs` (every
-accepted step reads with no unknown word). Reproduce: `bash run-fm.sh apple-fm apple-fm-v2
-apple-fm-structured`, `node baseline.mjs && node synonyms.mjs`, then the filters and `node score.mjs`.
+| Path | What it is |
+|---|---|
+| `eval.json`, `ctx.mjs` | the phrasings and the made-up shoot |
+| `lib.mjs` | grammar loading, validator, scoring |
+| `prompt.mjs` | the instructions; `PROMPT=v2` strict rules, `PROMPT=v3` glossary + examples; no example comes from the eval |
+| `baseline.mjs`, `synonyms.mjs` | the no-model baselines |
+| `fm/main.swift`, `fm/structured.swift`, `run-fm.sh` | Apple FM runners |
+| `lmstudio.mjs <id> schema\|free\|think` | the local-model runner |
+| `repair.mjs`, `hybrid.mjs`, `cantfilter.mjs`, `gate.mjs` | the validator steps |
+| `score.mjs` | scoring; `HALF=held\|dev`, `V=1` lists misses |
+| `checkeval.mjs` | every accepted step reads with no unknown word |
 
-Caveats: one author wrote the eval and the answers; 96 items, held half 48; a made-up shoot; one run
-(greedy, so repeatable on this OS build).
+Evidence copy: `~/LuminaEvidence/loose-phrasing`.
+
+Caveats: one author wrote the eval and the answers; 96 items, held half 48; a made-up shoot; one
+greedy run per candidate.

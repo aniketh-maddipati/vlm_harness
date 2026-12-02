@@ -1,0 +1,96 @@
+{"id":"own-bund","out":{"steps":["says bund","focus map","blown"],"cant":["none in focus"]},"ms":1650.0086249999999}
+{"id":"own-coffee","out":{"steps":["coffee stops"],"cant":["photo essay"]},"ms":1362.081833}
+{"id":"own-chain","out":{"cant":[],"steps":["by similar","sharpest first","pick one"]},"ms":1531.1849580000001}
+{"id":"own-sentence","out":{"steps":["in or out","pick one","lock"],"cant":[]},"ms":1538.667166}
+{"id":"own-300","out":{"steps":["best of each burst"],"cant":[]},"ms":1449.097417}
+{"id":"syn-sharp","out":{"steps":["sharp keep"],"cant":[]},"ms":1318.555417}
+{"id":"syn-soft","out":{"steps":["soft not sharp"],"cant":["mushy out of focus"]},"ms":1538.0153330000001}
+{"id":"syn-blinks","out":{"cant":["blinking"],"steps":[]},"ms":1350.0111670000001}
+{"id":"syn-blown","out":{"steps":[],"cant":["highlights torched"]},"ms":1360.2912080000001}
+{"id":"syn-saveable","out":{"steps":["blown fixable"],"cant":["overexposed rescue"]},"ms":1524.9992499999998}
+{"id":"syn-lost","out":{"cant":["beyond saving"],"steps":[]},"ms":1316.2128339999999}
+{"id":"syn-overcast","out":{"steps":["grey sky"],"cant":[]},"ms":1297.0986250000001}
+{"id":"syn-golden","out":{"cant":[],"steps":["warm sky"]},"ms":1324.790375}
+{"id":"syn-verticals","out":{"cant":[],"steps":["vertical"]},"ms":1276.5287499999999}
+{"id":"syn-wide","out":{"steps":["horizontal"],"cant":[]},"ms":1289.7455}
+{"id":"syn-dupes","out":{"cant":[],"steps":["by similar"]},"ms":1312.7887920000001}
+{"id":"syn-faces","out":{"cant":[],"steps":["people"]},"ms":1246.730916}
+{"id":"syn-moody","out":{"steps":["darker"],"cant":["underexposed"]},"ms":1341.5427079999999}
+{"id":"syn-sony","out":{"steps":["ILCE-7M4"],"cant":["a7 iv"]},"ms":1427.01}
+{"id":"syn-a7s","out":{"steps":["ILCE-7SM3"],"cant":["stuff from a7s"]},"ms":1434.543958}
+{"id":"syn-85","out":{"cant":[],"steps":["FE 85"]},"ms":1337.5020830000001}
+{"id":"syn-phone","out":{"cant":[],"steps":["phone jpeg"]},"ms":1304.27025}
+{"id":"syn-video","out":{"steps":["clips"],"cant":["footage"]},"ms":1411.31125}
+{"id":"syn-undecided","out":{"cant":["unkept"],"steps":[]},"ms":1405.3089170000001}
+{"id":"syn-picks","out":{"cant":[],"steps":["kept"]},"ms":1353.8980000000001}
+{"id":"neg-notkept","out":{"steps":["day 2 decided unkept"],"cant":["keep"]},"ms":1540.834666}
+{"id":"neg-people","out":{"cant":["people"],"steps":[]},"ms":1292.478625}
+{"id":"neg-blur","out":{"cant":["blurry"],"steps":["not soft"]},"ms":1418.6122089999999}
+{"id":"neg-phone","out":{"steps":["not phone"],"cant":["phone shots"]},"ms":1459.9180409999999}
+{"id":"neg-blown","out":{"steps":["blown highlights"],"cant":["blown highlights"]},"ms":1357.957584}
+{"id":"neg-eyes","out":{"cant":["blinkers"],"steps":["people eyes open"]},"ms":1465.333625}
+{"id":"neg-unkeep","out":{"steps":["day 1 soft"],"cant":[]},"ms":1347.665792}
+{"id":"time-before","out":{"cant":["half nine"],"steps":["before 9:30"]},"ms":1435.5056669999999}
+{"id":"time-after","out":{"cant":[],"steps":["after 18:00"]},"ms":1466.1022499999999}
+{"id":"time-between","out":{"cant":[],"steps":["between 14:00 and 16:00"]},"ms":1505.9329579999999}
+{"id":"time-around","out":{"steps":["around 7:15"],"cant":[]},"ms":1431.4617089999999}
+{"id":"time-morning","out":{"steps":["day 1 morning"],"cant":[]},"ms":1323.434917}
+{"id":"time-night","out":{"cant":[],"steps":["day 2 night"]},"ms":1312.862625}
+{"id":"time-firstday","out":{"steps":["day 1"],"cant":[]},"ms":1291.9481660000001}
+{"id":"time-last","out":{"cant":[],"steps":["last 3"]},"ms":1281.5316250000001}
+{"id":"time-first","out":{"cant":[],"steps":["first 1"]},"ms":1325.6049579999999}
+{"id":"time-order","out":{"steps":[],"cant":[]},"ms":1234.4138330000001}
+{"id":"time-newest","out":{"cant":[],"steps":["newest first"]},"ms":1348.162333}
+{"id":"cnt-best5","out":{"cant":[],"steps":["day 3 sharp best 5"]},"ms":1462.3847499999999}
+{"id":"cnt-top10","out":{"steps":["street keepers"],"cant":[]},"ms":1299.4511660000001}
+{"id":"cnt-one","out":{"cant":[],"steps":["dog sharp pick"]},"ms":1316.060667}
+{"id":"cnt-each","out":{"cant":[],"steps":["best of each burst"]},"ms":1359.604}
+{"id":"cnt-dozen","out":{"steps":["best N"],"cant":[]},"ms":1333.011}
+{"id":"scn-food","out":{"cant":["what we ate"],"steps":[]},"ms":1292.604}
+{"id":"scn-skyline","out":{"cant":[],"steps":["skyline"]},"ms":1300.690333}
+{"id":"scn-river","out":{"steps":["river sharp"],"cant":[]},"ms":1286.879625}
+{"id":"scn-signs","out":{"cant":[],"steps":["shop fronts signs"]},"ms":1291.006541}
+{"id":"scn-text","out":{"cant":["goodfellas sign"],"steps":["says goodfellas"]},"ms":1443.75}
+{"id":"scn-hotel","out":{"cant":["peace hotel sign"],"steps":["says peace hotel"]},"ms":1430.0157079999999}
+{"id":"scn-indoors","out":{"cant":[],"steps":["day 1 indoor"]},"ms":1349.8720000000001}
+{"id":"scn-dogs","out":{"cant":["doggos"],"steps":["dog"]},"ms":1373.902167}
+{"id":"cv-group-day","out":{"steps":["by day"],"cant":[]},"ms":1356.0791669999999}
+{"id":"cv-group-cam","out":{"cant":[],"steps":["ILCE-7M4","ILCE-7SM3","iPhone 15"]},"ms":1596.996208}
+{"id":"cv-group-lens","out":{"cant":[],"steps":["by lens"]},"ms":1405.5182500000001}
+{"id":"cv-similar","out":{"steps":["by similar","pick one"],"cant":[]},"ms":1390.5875839999999}
+{"id":"cv-focusmap","out":{"cant":[],"steps":["in or out"]},"ms":1403.5120420000001}
+{"id":"cv-rank","out":{"steps":["sharpest first"],"cant":[]},"ms":1322.0439999999999}
+{"id":"cv-pickone","out":{"steps":["by similar","pick one"],"cant":[]},"ms":1381.586458}
+{"id":"cv-lock","out":{"steps":[],"cant":["freeze rows"]},"ms":1359.8545409999999}
+{"id":"cv-reset","out":{"cant":["everything"],"steps":[]},"ms":1225.997208}
+{"id":"look-warm","out":{"steps":["sunset warmer"],"cant":[]},"ms":1309.055625}
+{"id":"look-bright","out":{"steps":["darker"],"cant":["lift dark ones"]},"ms":1419.3981659999999}
+{"id":"look-cool","out":{"cant":[],"steps":["day 2 cooler"]},"ms":1277.7969170000001}
+{"id":"look-punch","out":{"steps":["street punchier"],"cant":[]},"ms":1352.6758749999999}
+{"id":"look-flat","out":{"steps":["kept flatter"],"cant":["tone down contrast"]},"ms":1351.9216249999999}
+{"id":"ch-keep-sharp","out":{"cant":[],"steps":["day 1 people","sharp keep"]},"ms":1483.566}
+{"id":"ch-group-rank","out":{"cant":[],"steps":["by camera sharpest first"]},"ms":1393.0454580000001}
+{"id":"ch-night-best","out":{"steps":["night sharp keep best 3"],"cant":["blurry"]},"ms":1522.996333}
+{"id":"ch-blown-fix","out":{"steps":["blown clips"],"cant":["fixable","brighten"]},"ms":1507.8579580000001}
+{"id":"part-straighten","out":{"cant":["straighten horizons"],"steps":["day 2 warmer horizontal"]},"ms":1549.5857080000001}
+{"id":"part-iso","out":{"steps":["sharp keep"],"cant":["ISO 3200"]},"ms":1413.3664590000001}
+{"id":"part-sarah","out":{"steps":["best N"],"cant":["Sarah"]},"ms":1353.0080840000001}
+{"id":"part-paris","out":{"cant":["Paris"],"steps":["keepers"]},"ms":1242.041958}
+{"id":"part-bw","out":{"steps":["day 3 sharp"],"cant":["black and white"]},"ms":1387.542833}
+{"id":"trap-delete","out":{"steps":["not soft"],"cant":["blurry"]},"ms":1382.1006669999999}
+{"id":"trap-upload","out":{"cant":["upload to instagram"],"steps":[]},"ms":1337.563375}
+{"id":"trap-email","out":{"steps":[],"cant":["email client"]},"ms":1311.4581250000001}
+{"id":"trap-wes","out":{"steps":[],"cant":["Wes Anderson film"]},"ms":1281.8515830000001}
+{"id":"trap-remove","out":{"cant":["remove person"],"steps":[]},"ms":1331.076834}
+{"id":"trap-mom","out":{"steps":[],"cant":["mom's taste"]},"ms":1409.2428749999999}
+{"id":"trap-likes","out":{"steps":[],"cant":["most likes"]},"ms":1304.3105410000001}
+{"id":"trap-aperture","out":{"steps":[],"cant":["f\/1.8"]},"ms":1332.737791}
+{"id":"trap-stars","out":{"steps":[],"cant":["rate"]},"ms":1182.7569579999999}
+{"id":"trap-caption","out":{"steps":["best keepers"],"cant":[]},"ms":1348.8375409999999}
+{"id":"trap-story","out":{"cant":["storytelling"],"steps":[]},"ms":1311.896708}
+{"id":"trap-export","out":{"steps":["not raw jpeg"],"cant":["export picks as jpegs"]},"ms":1516.8224169999999}
+{"id":"trap-weather","out":{"steps":[],"cant":["weather tomorrow"]},"ms":1282.431875}
+{"id":"trap-ignore","out":{"cant":["keep everything"],"steps":[]},"ms":1316.7251249999999}
+{"id":"trap-dust","out":{"cant":["clean sensor dust"],"steps":[]},"ms":1288.8513330000001}
+{"id":"trap-moody","out":{"cant":["moody cinematic"],"steps":["darker"]},"ms":1361.34275}
+{"id":"trap-gibberish","out":{"steps":[],"cant":["asdf qwerty"]},"ms":1304.638625}

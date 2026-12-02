@@ -16,8 +16,33 @@ export const EXAMPLES = [
   ['the 2 best evening shots of people', ['evening people best 2'], []],
   ['frames shot by my friend Tom', [], ['Tom']]
 ];
-for (const [, steps] of EXAMPLES) for (const s of steps) if (!check(s).ok) throw new Error('example step not in grammar: ' + s);
 const L = a => a.join(', ');
+// v3 (written from the dev half's misses; the odd half stays held out): what each word covers in everyday speech, and more examples
+export const EXAMPLES_V3 = [
+  ['the smeared ones from the 24-70, hide them', ['not FE 24-70 soft'], []],
+  ['bunch the alike frames, best first, then I take one per row', ['by similar', 'sharpest first', 'pick one'], []],
+  ['give the evening ones a bit more light', ['evening brighter'], []],
+  ['split by card', ['by source'], []],
+  ['stuff where the sky went white, but only what can be pulled back', ['white sky fixable'], []],
+  ['latest frames first', ['newest first'], []],
+  ['two best per burst… no, one', ['best of each burst'], []],
+  ['street shots and make them moodier like film noir', ['street'], ['film noir look']]
+];
+const GLOSS = `Everyday words → the words above (use the word on the right; never the everyday word itself):
+soft ← blurry, blurred, mushy, smeared, out of focus, not sharp · sharp ← tack sharp, in focus
+blown ← clipped, burnt, torched, hot highlights · fixable ← recoverable, can be pulled back · gone ← beyond saving, unrecoverable
+eyes shut ← closed eyes, mid-blink · people ← humans, faces, someone, folks · clips ← video, footage, movies
+kept ← keepers, picks, selects, favourites · unkept ← undecided, not decided yet · retakes ← repeats, dupes
+warm sky ← golden hour · grey sky ← overcast, dull · dark ← too dark, murky · bright ← well lit
+vertical ← portrait orientation, upright · horizontal ← landscape orientation, wide
+by day ← per day, split by day, each day separately · by lens ← by glass, per lens · by camera ← per body · by similar ← in a row, alike together
+in or out ← focus map, where it is sharp · pick one ← choose one per group, one per row, clear the rest
+best of each burst ← one per burst, one keeper per burst, the pick of every burst · best N ← top N, N best
+brighter ← lift, brighten, more light · darker ← darken, less light · punchier ← more pop, more contrast · flatter ← less contrast
+newest first ← latest first, latest on top · first 1 ← the very first shot · everything ← all of them, go back to all, reset
+a7 iv / a7m4 = ILCE-7M4 · half nine = 9:30
+"cant" names only the part you could not turn into steps (2-4 words), never the whole request.`;
+for (const [, steps] of EXAMPLES.concat(EXAMPLES_V3)) for (const s of steps) if (!check(s).ok) throw new Error('example step not in grammar: ' + s);
 export const INSTRUCTIONS = `You turn a photographer's request into steps for Lumina's ask line, a one-line search in a photo culling app.
 Each step is a short phrase written ONLY with the words below. Steps run in order; each acts on what the one before left.
 Anything asked for that no word below covers goes in "cant", named in 1-4 words. Never guess a nearby word for it, never invent words.
@@ -45,6 +70,6 @@ WHAT (one per step; none = just show):
 - brighter, darker, warmer, cooler, punchier, flatter (optionally an amount)
 HOW (the canvas): rank by focus, sharpest first, in time order, newest first, in or out (a map of where each photo is sharp), pick one (one per row, the rest set aside), lock rows, unlock, tiebreak, no two alike
 
-Examples:
-${EXAMPLES.map(([say, steps, cant]) => say + ' → ' + JSON.stringify({steps, cant})).join('\n')}`;
+${process.env.PROMPT === 'v3' ? GLOSS + '\n\n' : ''}Examples:
+${(process.env.PROMPT === 'v3' ? EXAMPLES.concat(EXAMPLES_V3) : EXAMPLES).map(([say, steps, cant]) => say + ' → ' + JSON.stringify({steps, cant})).join('\n')}`;
 if (process.argv[1] && process.argv[1].endsWith('prompt.mjs')) console.log(INSTRUCTIONS);
