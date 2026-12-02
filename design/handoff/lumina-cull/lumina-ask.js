@@ -46,7 +46,7 @@ const WORDS={
     {k:'sky',v:'white',w:['white sky','white skies','washed out sky','blown sky','blown skies']},
     {k:'sky',v:'warm',w:['warm sky','warm skies','golden sky','sunset sky']},
     {k:'expo',v:'lift',w:['needs a lift','need a lift','underexposed','under exposed','liftable','can be lifted','dark but fixable','lift']},
-    {k:'expo',v:'tooDark',w:['too dark','too dark to lift','too dark to fix','noisy if lifted','too noisy']},
+    {k:'expo',v:'grain',w:['grain','grainy','with grain','noisy','noisy if lifted','too dark','too dark to lift','lift with grain']},
     {k:'expo',v:'ok',w:['well exposed','exposure ok','exposed well','exposed right','good exposure']},
     {k:'eyes',v:'shut',w:['eyes shut','eyes closed','closed eyes','blinking','blinks','blink']},
     {k:'eyes',v:'open',w:['eyes open','open eyes']},
@@ -253,7 +253,7 @@ function readAs(w,v){ if(w.includes(v)) return true; const n=v.length; if(n<5||M
 // what the sensor holds (LookSensor): there, rebuild (one or two colours clipped) or gone. Sky: first guesses, not fitted. Eyes
 // shut under 0.15. Soft is not solved (0.50 / 0.45 on the labels): s is kept for ranking and the old soft word, hedged.
 // A verdict is null when the photo can't tell: no subject of size, no face, white with no RAW read, nothing measured.
-const JUDGE={liftFrom:0.5,cleanIso:6400,subjectFrom:0.03,behindPeak:0.02,whiteFrom:0.01,goneFrame:0.02,goneOfWhite:0.5,thereOfWhite:0.6,skyFrom:0.03,skyWhite:0.5,skyDark:-3,skyBlue:0.4,skyWarm:0.08,skyColour:0.1,shut:0.15,soft:0.5};
+const JUDGE={liftFrom:0.5,cleanIso:3200,subjectFrom:0.03,behindPeak:0.02,whiteFrom:0.01,goneFrame:0.02,goneOfWhite:0.5,thereOfWhite:0.6,skyFrom:0.03,skyWhite:0.5,skyDark:-3,skyBlue:0.4,skyWarm:0.08,skyColour:0.1,shut:0.15,soft:0.5};
 function judge(g){
   if(!g||typeof g!=='object'||!g.frame||typeof g.frame!=='object') return null;
   const num=v=>typeof v==='number'&&isFinite(v), T=(Array.isArray(g.things)?g.things:[]).filter(t=>t&&typeof t==='object'), F=g.frame, has=t=>num(t.sharp);
@@ -267,9 +267,10 @@ function judge(g){
   const sky=!('blue' in F)?null:!sk||sk.area<JUDGE.skyFrom?'none':(sk.high||0)>=JUDGE.skyWhite?'white':(sk.exposure||0)<JUDGE.skyDark?'dark':(sk.blue||0)>=JUDGE.skyBlue?'blue':((sk.warmth||0)>=JUDGE.skyWarm&&(sk.colour||0)>=JUDGE.skyColour)?'warm':'grey';
   const eyes=face&&num(face.eyes)?face.eyes:null;
   // exposure (signals v3, exposure-lift 2026-12-02: wants a lift P 0.77 / R 0.59 held out; lift ±0.4 stops): ok under half a stop; lift when the RAW lifts it
-  // at ISO × 2^lift ≤ 6400 (a first guess: no labels for clean); tooDark past it; null without the ISO or the measure
+  // at ISO × 2^lift ≤ 3200 cleanly; grain past it: the grain shows but you keep it (your 30 labels: P 0.84 / R 0.80; you kept lifts past ISO 90 000,
+  // so grain is a note, never a fault); null without the ISO or the measure
   const lift=num(g.lift)?g.lift:null, liftIso=num(g.liftIso)?g.liftIso:null;
-  const expo=lift==null?null:lift<JUDGE.liftFrom?'ok':liftIso==null?null:liftIso<=JUDGE.cleanIso?'lift':'tooDark';
+  const expo=lift==null?null:lift<JUDGE.liftFrom?'ok':liftIso==null?null:liftIso<=JUDGE.cleanIso?'lift':'grain';
   return {lift,expo,s:has(m)?m.sharp:null,what:face?'face':body?(body.kind==='animal'&&body.label?String(body.label):'subject'):'',lead:at&&num(at.lead)?at.lead:null,exp:num(m.exposure)?m.exposure:null,high:num(m.high)?m.high:0,cut:body&&num(body.cut)?body.cut:null,eyes,
     focus,hi,sky,shut:eyes==null?null:eyes<JUDGE.shut};
 }
@@ -277,14 +278,14 @@ function judge(g){
 function judgeWords(j){ if(!j) return []; const W=[];
   if(j.focus==='behind') W.push({t:'focus missed'}); else if(j.s!=null&&j.s<JUDGE.soft) W.push({t:(j.what?j.what+' ':'')+'soft'}); else if(j.s!=null) W.push({t:j.focus==='on'?'in focus':'sharp',on:true});
   if(j.shut) W.push({t:'eyes shut'});
-  if(j.expo==='lift') W.push({t:'lift '+j.lift.toFixed(1)}); else if(j.expo==='tooDark') W.push({t:'lift '+j.lift.toFixed(1)+', noisy'});
+  if(j.expo==='lift') W.push({t:'lift '+j.lift.toFixed(1)}); else if(j.expo==='grain') W.push({t:'lift '+j.lift.toFixed(1)+', grain'});
   if(j.hi==='gone') W.push({t:'blown'}); else if(j.hi==='there'||j.hi==='rebuild') W.push({t:'blown, fixable'});
   return W; }
 // the first pass's pick: in each row the photo with the best score, never one with a flaw that can't be fixed (focus missed, highlights gone, eyes shut);
 // a row with nothing but those gets no pick ("all duds"). A photo not measured yet scores on the page's own sharpness
 function pickScore(it){ if(!it) return null; if(it.focus==='behind'||it.hi==='gone'||it.shut===true) return null;
   const s=it.subSharp!=null?it.subSharp:it.sharp!=null?it.sharp:0.3;
-  return s+(it.focus==='on'?0.5:0)-(it.hi==='rebuild'?0.15:it.hi==='there'?0.05:0)-(it.expo==='tooDark'?0.2:it.expo==='lift'?0.05:0); }
+  return s+(it.focus==='on'?0.5:0)-(it.hi==='rebuild'?0.15:it.hi==='there'?0.05:0)-(it.expo==='lift'||it.expo==='grain'?0.05:0); } /* grain is a note, not a fault */
 function propose(items,by){ const key=by==='alike'?(it=>it.alike!=null?it.alike:it.stack!=null?it.stack:'r'+it.row):(it=>it.row), best=new Map(), dud=new Set(), seen=new Set();
   for(const it of items){ const k=key(it); seen.add(k); const v=pickScore(it); if(v==null) continue; const b=best.get(k); if(!b||v>b.v) best.set(k,{id:it.id,v}); }
   for(const k of seen) if(!best.has(k)) dud.add(k);
@@ -321,7 +322,7 @@ function matches(it,scope,ctx){
 }
 const SAY={kind:{photo:'photos',video:'clips',raw:'RAW',jpeg:'JPEG',phone:'phone'},state:{new:'new',here:'already here',unread:'unreadable'},copy:{ok:'copied',bad:'not copied'},
   keep:{true:'kept',false:'not kept'},rest:{true:'the rest'},where:{row:'this row',stack:'this stack',selection:'selected',all:'everything'},has:{sky:'with sky',people:'with people',words:'with words'},is:{sharp:'sharp',soft:'soft',retake:'retakes',dark:'dark',bright:'bright',tall:'vertical',wide:'horizontal'},
-  focus:{on:'in focus',behind:'focus missed'},hi:{blown:'blown',fixable:'blown, fixable',gone:'blown, gone'},sky:{blue:'blue sky',grey:'grey sky',white:'white sky',warm:'warm sky',dark:'dark sky'},eyes:{shut:'eyes shut',open:'eyes open'},expo:{lift:'needs a lift',tooDark:'too dark to lift',ok:'well exposed'}};
+  focus:{on:'in focus',behind:'focus missed'},hi:{blown:'blown',fixable:'blown, fixable',gone:'blown, gone'},sky:{blue:'blue sky',grey:'grey sky',white:'white sky',warm:'warm sky',dark:'dark sky'},eyes:{shut:'eyes shut',open:'eyes open'},expo:{lift:'needs a lift',grain:'lift with grain',ok:'well exposed'}};
 // how many photos can't say for a quality chip (null), so "none in focus" is never read as "all out of focus"
 function cantTell(it,scope,ctx){ return scope.some(c=>QK.includes(c.k)&&TEST[c.k](it,c.v,ctx)===null); }
 const QK=['focus','hi','sky','eyes','expo'], WHY={focus:'no subject of size',hi:'white, but the RAW was not read',sky:'no sky of size',eyes:'no face',expo:'no ISO in the file'};
@@ -421,7 +422,7 @@ function glimpse(st,items,ctx){
     if(v.k!=='group'&&st.arr&&st.arr.groupBy==='similar') out.push('rows of photos that look alike'+(v.k==='best'?'; best keeps one per stack':''));
     if(v.k==='show'||v.k==='group') out.push('a view, nothing is changed');
   }
-  const QG={focus:'in focus = the subject holds the crisp detail (judged on photos with a subject of 3 % or more)',hi:'blown = white in the preview; fixable = the RAW still holds it (all there, or one or two colours to rebuild); gone = all three lost',sky:'sky colour: a first guess, not yet checked against your eye',eyes:'eyes shut = the less open eye under 0.15',expo:'needs a lift = half a stop or more brighter, right about 3 times in 4 on your own edits; too dark = the lift would push it past ISO 6400 (a guess: clean is not yet checked)'};
+  const QG={focus:'in focus = the subject holds the crisp detail (judged on photos with a subject of 3 % or more)',hi:'blown = white in the preview; fixable = the RAW still holds it (all there, or one or two colours to rebuild); gone = all three lost',sky:'sky colour: a first guess, not yet checked against your eye',eyes:'eyes shut = the less open eye under 0.15',expo:'needs a lift = half a stop or more brighter, right about 3 times in 4 on your own edits; grain = the lift goes past ISO 3200, grain will show (fitted on your 30 labelled frames)'};
   [...new Set(st.scope.filter(c=>QK.includes(c.k)).map(c=>c.k))].forEach(k=>out.push(QG[k]));
   if(st.scope.some(c=>c.k==='is'&&c.v==='soft')&&items.some(it=>it.subSharp!=null)) out.push('soft is a guess: right about half the time on your labels');
   const U=cantSay(unknowns(st,items,ctx)); if(U&&resolve(st,items,ctx).ids.length) out.push(U);
