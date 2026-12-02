@@ -504,6 +504,9 @@ function clauses(text){ const raw=String(text||''), out=[]; let at=0;
   out.push(raw.slice(at)); soft.push(sf); const keep=out.map((c,i)=>!!c.trim()||i===out.length-1), r=out.filter((_,i)=>keep[i]);
   try{ Object.defineProperty(r,'soft',{value:soft.filter((_,i)=>keep[i]),enumerable:false}); }catch(_){} return r; }
 const CHANGE=v=>!!v&&(v.k==='keep'||v.k==='drop'||v.k==='best'||v.k==='look');
+// the words a phrase leaves unread that carry meaning of their own: not one that only qualifies the next word it does read
+// ("clock" in "clock tower"), but one standing alone; done: the phrase is finished (⏎), so the last word counts too ("from saturday", "arranged by crispness"). These go to the model first (Debug)
+function unread(P,done){ const T=(P&&P.toks||[]).filter(t=>t.t!=='space'&&t.t!=='fill'&&t.t!=='plain'); return T.filter((t,i)=>t.t==='unknown'&&(done||!t.live)&&!(T[i+1]&&T[i+1].t==='scope')).map(t=>t.w); }
 function clauseSay(st,inherit){ const v=st.verb, w=st.scope.map(chipText); if(inherit&&!w.length&&CHANGE(v)) w.push('these');
   if(v&&v.k!=='show') w.push(v.k==='drop'?'un-keep':v.k==='group'?(v.by==='none'?'one row':phrase({scope:[],verb:v,unknown:[]})):phrase({scope:[],verb:v,unknown:[]}));
   arrSteps(st).forEach(t=>w.push(t)); return w.join(' · ')||'…'; }
@@ -575,6 +578,6 @@ function suggest(text,ctx){ ctx=ctx||{}; const P=parse(String(text||'').replace(
   q=q.replace(/\s{2,}/g,' ').trim(); const ok=q&&q!==String(text||'').trim()&&(known||Object.values(fix).some(Boolean));
   return ok?{q,word:U[0].w,to:fix[U[0].w]||null}:null; }
 
-const LuminaAsk={judge,judgeWords,pickScore,propose,JUDGE,unknowns,WORDS,context,parse,paint,statement,matches,resolve,plan,glimpse,phrase,complete,chipText,arrSteps,clockOff,clauses,chain,next,suggest};
+const LuminaAsk={judge,judgeWords,pickScore,propose,JUDGE,unknowns,WORDS,context,parse,paint,statement,matches,resolve,plan,glimpse,phrase,complete,chipText,arrSteps,clockOff,clauses,chain,unread,next,suggest};
 g.LuminaAsk=LuminaAsk; if(typeof module!=='undefined'&&module.exports) module.exports=LuminaAsk;
 })(typeof window!=='undefined'?window:globalThis);

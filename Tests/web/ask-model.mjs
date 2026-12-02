@@ -74,7 +74,7 @@ s = await tryIt('stuff before half nine ish', { steps: ['before 9:30'], cant: []
 ok(s.mq === 'before 9:30' && !/can’t/.test(s.why), '"half nine" is one number, met by one time', s.why);
 
 // an order asked for that came back as a filter becomes the order
-s = await tryIt('the night ones ordered based on sharpness', { steps: ['night', 'sharp'], cant: [] });
+s = await tryIt('the night ones arranged by crispness', { steps: ['night', 'sharp'], cant: [] });
 ok(s.mq === 'night, then sharpest first' && !/can’t/.test(s.why), 'an order asked for comes back as "sharpest first", not a sharp filter', s);
 s = await tryIt('the night ones ordered by vibes', { steps: ['night'], cant: [] });
 ok(s.mq === 'night' && /can’t do ordered vibes/.test(s.why), 'an order with nothing to order by is said', s.why);

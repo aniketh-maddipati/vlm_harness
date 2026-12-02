@@ -2150,7 +2150,7 @@ class Component extends DCLogic {
         else if(x.kind==='unk') cut=cutW(tk=>tk.t==='unknown'&&tk.w+' ?'===x.t);
         else if(x.kind==='verb'){ const ak=arrT.includes(x.t)?AK(x.t):null; cut=ak?cutW(tk=>(tk.t==='arr'&&tk.k===ak)||(ak==='group'&&tk.t==='verb'&&tk.k==='group')):st.verb?cutW(tk=>tk.t==='verb'&&tk.k===st.verb.k):null; }
         if(cut!=null&&cut.trim()!==q.trim()) x.cut=cut; }); }catch(_){}
-    this._acK=[items,q,s.cur,s.sel,hv]; return this._ac={nx,paint,plan,comp,note,can,touch,T,crumbs:cr,soft:plan.ok,gl:[nu,tgS?(g0?g0+' · ':'')+tgS:g0].filter(Boolean).join(' · '),whyAll:plan.ok?note:plan.why,st,sug,ctx,items}; }
+    this._acK=[items,q,s.cur,s.sel,hv]; return this._ac={nx,paint,plan,comp,note,can,touch,T,crumbs:cr,soft:plan.ok,loose:A.unread?(CH?CH.Ps:[P]).flatMap(p=>A.unread(p,true)):[],gl:[nu,tgS?(g0?g0+' · ':'')+tgS:g0].filter(Boolean).join(' · '),whyAll:plan.ok?note:plan.why,st,sug,ctx,items}; }
   // the photos on screen when a view is on (the canvas's ids, else the line's own view), as a Set: a step that names no one works on these
   askOnScreen(){ let ids=null; try{ const c=window.luminaCanvas&&window.luminaCanvas.current&&window.luminaCanvas.current(); if(c&&c.ids) ids=c.ids; }catch(_){} if(!ids){ const v=this.askV(); if(v) ids=Object.keys(v); } return ids&&ids.length?new Set(ids.map(String)):null; }
   // what to do next, as chips: after a step is applied, a few that follow from it (a view runs at once, a change waits for ⏎); a word it doesn't know offers the nearest one, never applied
@@ -2204,10 +2204,11 @@ class Component extends DCLogic {
   // ⏎: the statement's ops through the page's own edits. keep / un-keep = commit (what ⏎ and R write); a view = the canvas layer's arrange when it is there, else askView; one undo entry either way
   // a phrase the line can't read (a word it doesn't know): the Mac's model (Debug, lumina.askModel) rewrites it in the line's own words, checked against the grammar; shown as ⇥ "…", taken with tab, run with ⏎ like any phrase. Never applied by itself
   askModelGo(q,c){ const L=window.lumina; if(!L||typeof L.askModel!=='function'||!(c.crumbs.some(x=>x.kind==='unk')||(c.st&&c.st.unknown&&c.st.unknown.length))) return false; if(this._amQ===q) return true; this._amQ=q; const a0=this.state.ask; this.setState({ask:{...a0,why:'reading…'}});
-    L.askModel(q,c.ctx).then(r=>{ if(this._amQ===q) this._amQ=null; const a=this.state.ask; if(this._dead||!a||a.q!==q) return; const cant=r&&r.cant&&r.cant.length?'can’t do '+r.cant.join(', ')+' yet':'';
+    L.askModel(q,c.ctx).then(r=>{ if(this._amQ===q) this._amQ=null; this._amAsked=q; const a=this.state.ask; if(this._dead||!a||a.q!==q) return; const cant=r&&r.cant&&r.cant.length?'can’t do '+r.cant.join(', ')+' yet':'';
+      if(c.can&&(!r||!r.q&&!cant)) return this.askGo(); /* the model had nothing to add: run what the line read */
       if(!r) return this.setState({ask:{...a,why:c.whyAll||'nothing to apply'}}); if(!r.q) return this.setState({ask:{...a,why:cant||c.whyAll||'nothing to apply'}});
-      this.setState({ask:{...a,mq:r.q,why:'⇥ “'+r.q+'”'+(cant?' · '+cant:'')}}); },()=>{ if(this._amQ===q) this._amQ=null; }); return true; }
-  askGo(){ const s=this.state, a=s.ask; if(!a||!a.q.trim()) return; if(a.mq) return this.askType(a.mq); const c=this.askCalc(); if(!c.can){ if(this.askModelGo(a.q,c)) return; return this.setState({ask:{...a,why:c.whyAll||'nothing to apply'}}); }
+      this.setState({ask:{...a,mq:r.q,why:'⇥ “'+r.q+'”'+(cant?' · '+cant:'')}}); },()=>{ if(this._amQ===q) this._amQ=null; this._amAsked=q; }); return true; }
+  askGo(){ const s=this.state, a=s.ask; if(!a||!a.q.trim()) return; if(a.mq) return this.askType(a.mq); const c=this.askCalc(); if(c.can&&c.loose.length&&this._amAsked!==a.q&&this.askModelGo(a.q,c)) return; /* a word standing unread (from saturday): the model is asked once first; ⏎ again runs what the line read */ if(!c.can){ if(this.askModelGo(a.q,c)) return; return this.setState({ask:{...a,why:c.whyAll||'nothing to apply'}}); }
     const ops=c.plan.ops, lab='ask · '+c.plan.report, op=k=>ops.find(o=>o.op===k), view=op('view'), grp=op('group'), ord=op('order'), mk=op('mark'), md=op('mode'), lk=op('lock'), marks=ops.filter(o=>o.op==='keep'||o.op==='unkeep'), cv=window.luminaCanvas; let ids=[], did=false, patch=null;
     const no=why=>this.setState({ask:{...a,why}});
     // the first pass (clear the deck): with a canvas that has it, the proposed picks go to the canvas and its keys take over (⏎ keeps, ↓ passes the row); the line closes, as for pick one
