@@ -327,6 +327,8 @@ eq('multi-word completes',co('alr').ghost,'eady here');
   eq('tile words: lift 1.3, and grain past ISO 3200',J.slice(0,3).map(j=>A.judgeWords(j).map(w=>w.t).filter(t=>/lift/.test(t))),[[],['lift 1.3'],['lift 1.9, grain']]);
   const it=o=>({kind:'raw',sig:true,...o}), T=[it({id:0,expo:'ok'}),it({id:1,expo:'lift',lift:1.3}),it({id:2,expo:'grain',lift:1.9}),it({id:3,expo:null})], CT=A.context(T), i2=t=>A.resolve(A.parse(t,CT).st,T,CT).ids;
   eq('needs a lift, underexposed, too dark, well exposed',['needs a lift','underexposed','grain','well exposed','not grainy','clean lift'].map(i2),[[1,2],[1,2],[2],[0],[0,1],[1]]);
-  eq('grain is a note, not a fault: it costs a pick no more than a clean lift',[A.pickScore(it({sharp:.5,expo:'ok'}))>A.pickScore(it({sharp:.5,expo:'lift'})),A.pickScore(it({sharp:.5,expo:'grain'}))===A.pickScore(it({sharp:.5,expo:'lift'}))],[true,true]); }
+  eq('grain is a note, not a fault: it costs a pick no more than a clean lift',[A.pickScore(it({sharp:.5,expo:'ok'}))>A.pickScore(it({sharp:.5,expo:'lift'})),A.pickScore(it({sharp:.5,expo:'grain'}))===A.pickScore(it({sharp:.5,expo:'lift'}))],[true,true]);
+  eq('focus first: a sharper frame that needs a lift or has fixable highlights beats a softer clean one; a flaw only breaks a tie',
+    [A.pickScore(it({subSharp:.81,expo:'grain',hi:'rebuild'}))>A.pickScore(it({subSharp:.80,expo:'ok',focus:'on'})),A.pickScore(it({subSharp:.80,expo:'ok'}))>A.pickScore(it({subSharp:.801,expo:'lift'}))],[true,true]); }
 
 console.log(bad?'\n'+bad+' FAILED':'\nall ok'); process.exit(bad?1:0);
