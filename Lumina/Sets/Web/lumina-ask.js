@@ -138,6 +138,11 @@ const SPAN={
   // around a moment: `before` seconds up to it and `after` seconds from it ("5 s after the bump": around(t, 0, 5, dur))
   around(t,before,after,dur){ return SPAN.norm([[t-(before||0),t+(after||0)]],dur); },
   len(A){ return (A||[]).reduce((s,[a,b])=>s+(b-a),0); },
+  // moments where a measure stands out: at or over o.floor, at or over o.times × the clip's median, and no lower than the moments either
+  // side. Peaks closer than o.gap seconds are one, the highest. Returns their times. ("the bump": a moment the picture moved far more than usual)
+  peaks(samples,get,o){ o=o||{}; const V=(samples||[]).map(get), M=V.filter(v=>v!=null).sort((a,b)=>a-b); if(M.length<3) return []; const med=M[Math.floor((M.length-1)/2)], at=Math.max(o.floor||0,(o.times||0)*med), out=[];
+    V.forEach((v,i)=>{ if(v==null||v<at||v<=0) return; const a=V[i-1], b=V[i+1]; if((a!=null&&a>v)||(b!=null&&b>v)) return; const p=out[out.length-1]; if(p&&samples[i].t-p.t<(o.gap||0)){ if(v>p.v){ p.t=samples[i].t; p.v=v; } } else out.push({t:samples[i].t,v}); });
+    return out.map(p=>p.t); },
   // the longest span, for "the best part": one take out of a clip
   longest(A){ return (A||[]).reduce((m,s)=>!m||s[1]-s[0]>m[1]-m[0]?s:m,null); },
   // on the clip's frames: in rounds down, out rounds up, as whole frame counts {in, out} (the export writes frames, never seconds)
@@ -149,13 +154,14 @@ const SPAN={
 // A clip record: {id, date, mark:'keep'|'maybe'|'cut'|null, dur (s), fps, w, h, tall, gamma ('S-Log3'|'S-Log2'|'HLG'|'none'|null),
 // measured (true once the clip's facts are ready, else null), sharp, ev, crush, motion ('shake'|'pan'|null), bump (bool), chapter}.
 // ops: select (ids: the clips the page selects, for K M C), markAs (ids, v: 'keep'|'maybe'|'cut'|null), range (v: 'keep'|'cut'|null, parts: [{id, spans: [[in, out] s]}]: parts of clips). Every number said back is a measure.
-const SKIM_AT={soft:0.35,stop:1,crush:5,short:5,long:60,slow:1.9,still:0.02,partGap:1,partMin:1};
+const SKIM_AT={soft:0.35,stop:1,crush:5,short:5,long:60,slow:1.9,still:0.02,partGap:1,partMin:1,bump:0.03,bumpTimes:4,bumpGap:1,bumpNear:1};
 const secs=n=>n<60?n+' s':n%60?Math.floor(n/60)+':'+String(Math.round(n%60)).padStart(2,'0'):n/60+' min';
 const durSay=v=>v[0]<0?'under '+secs(v[1]):v[1]>=1e9?'over '+secs(v[0]):secs(v[0])+' to '+secs(v[1]);
 const UNIT=/^(s|sec|secs|seconds?|m|min|mins|minutes?)$/;
 // a part of a clip: an end of it (first / last / middle n seconds) or where a measure along it passes (the clip's series: [{t, sharp, ev, move}])
 const PARTW={sharp:'sharp',soft:'soft',blurry:'soft',blurred:'soft',steady:'steady',still:'steady',stable:'steady',moving:'moving',dark:'dark',bright:'bright'}, PARTN=/^(parts?|bits?|stretch|stretches|sections?|moments?)$/, PARTE={first:'head',opening:'head',last:'tail',closing:'tail',final:'tail',middle:'mid'};
-const partSay=v=>v.how==='where'?(v.one?'longest ':'')+v.m+(v.one?' part':' parts'):({head:'first ',tail:'last ',mid:'middle '})[v.how]+secs(v.n);
+const BUMPW=/^(bumps?|knocks?|jolts?)$/, BUMPS={after:'after',from:'after',since:'after',past:'after',before:'before',until:'before',till:'before',around:'around',near:'around',at:'around'};
+const partSay=v=>v.how==='bump'?(v.n!=null?secs(v.n)+' ':'')+v.side+' the '+(v.which?v.which+' ':'')+'bump':v.how==='where'?(v.one?'longest ':'')+v.m+(v.one?' part':' parts'):({head:'first ',tail:'last ',mid:'middle '})[v.how]+secs(v.n);
 const partTok=v=>({t:'scope',k:'span',v,say:partSay(v)});
 const mmss=s=>{ s=Math.round(s); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); };
 const SKIM={
@@ -219,7 +225,7 @@ const SKIM={
     is:(it,v,ctx)=>v==='tall'?it.tall===true:v==='wide'?it.tall===false:v==='dark'?it.ev!=null&&it.ev<=-SKIM_AT.stop:v==='bright'?it.ev!=null&&it.ev>=SKIM_AT.stop:it.sharp==null?false:v==='sharp'?it.sharp>=SKIM_AT.soft:it.sharp<SKIM_AT.soft,
     motion:(it,v)=>!it.measured?false:v==='none'?!it.motion:it.motion===v,
     crush:it=>it.crush!=null&&it.crush>=SKIM_AT.crush,
-    bump:it=>it.bump===true,
+    bump:it=>it.bump===true||SKIM.bumps(it).length>0,
     dur:(it,v)=>it.dur!=null&&it.dur>v[0]&&it.dur<v[1],
     fps:(it,v)=>it.fps!=null&&Math.abs(it.fps-v)<0.6, // 24 finds 23.976, 60 finds 59.94
     rate:(it,v,ctx)=>it.fps==null||!ctx.rate?false:v==='high'?it.fps>=ctx.rate*SKIM_AT.slow:Math.abs(it.fps-ctx.rate)>0.6,
@@ -231,7 +237,7 @@ const SKIM={
     is:{sharp:'sharp',soft:'soft',dark:'dark',bright:'bright',tall:'vertical',wide:'horizontal'},motion:{shake:'shaky',pan:'pans',none:'steady'},crush:{true:'crushed'},bump:{true:'bump'},
     rate:{high:'slow motion',other:'other rate'},res:{2160:'4K',1080:'HD',720:'under HD'},gamma:{'S-Log3':'S-Log3','S-Log2':'S-Log2',HLG:'HLG',log:'log',none:'Rec.709',unknown:'no profile'}},
   chip:c=>c.k==='dur'?durSay(c.v):c.k==='fps'?c.v+' fps':c.k==='span'?partSay(c.v):null,
-  word:c=>c.k==='dur'?(c.v[0]<0?'under '+c.v[1]+'s':c.v[1]>=1e9?'over '+c.v[0]+'s':null):c.k==='fps'?c.v+'fps':c.k==='span'?(c.v.how==='where'?(c.v.one?'longest ':'')+c.v.m+' part':({head:'first ',tail:'last ',mid:'middle '})[c.v.how]+c.v.n+'s'):null,
+  word:c=>c.k==='dur'?(c.v[0]<0?'under '+c.v[1]+'s':c.v[1]>=1e9?'over '+c.v[0]+'s':null):c.k==='fps'?c.v+'fps':c.k==='span'?(c.v.how==='bump'?(c.v.n!=null?c.v.n+'s ':'')+c.v.side+' the '+(c.v.which?c.v.which+' ':'')+'bump':c.v.how==='where'?(c.v.one?'longest ':'')+c.v.m+' part':({head:'first ',tail:'last ',mid:'middle '})[c.v.how]+c.v.n+'s'):null,
   field:c=>c.k==='span'?(c.v.how==='where'?'series':null):c.k==='is'?(c.v==='sharp'||c.v==='soft'?'sharp':c.v==='dark'||c.v==='bright'?'ev':null):c.k==='motion'||c.k==='crush'||c.k==='bump'?'measured':c.k==='time'||c.k==='part'?'date':null,
   // a length (over 10s, under 2 min, longer than 1:30) or a frame rate (120fps, 60p, 24 fps)
   read(words,i){ const w=words[i];
@@ -239,6 +245,9 @@ const SKIM={
       m=/^(\d+):(\d\d)$/.exec(a); if(m) return {n:+m[1]*60+ +m[2],len:1}; return /^\d+(\.\d+)?$/.test(a)&&UNIT.test(b)?{n:+a*(/^m/.test(b)?60:1),len:2}:null; };
     { const one=(w==='longest'||w==='best')&&PARTW[words[i+1]]?1:0, m=PARTW[words[i+one]]; if(m&&PARTN.test(words[i+one+1]||'')) return {tok:partTok({how:'where',m,one:!!one}),len:one+2}; } // the sharp part, the longest steady part
     if(w==='where'||w==='while'){ let k=i+1; while(/^(it|its|it's|it’s|is|the|picture)$/.test(words[k]||'')) k++; if(PARTW[words[k]]) return {tok:partTok({how:'where',m:PARTW[words[k]],one:false}),len:k-i+1}; } // where it is steady
+    { let which=null; const bw=k=>{ let j=k; which=null; while(/^(the|a|each|every|any|first|last)$/.test(words[j]||'')){ if(words[j]==='first'||words[j]==='last') which=words[j]; j++; } return BUMPW.test(words[j]||'')?j+1:0; }; // 5s after the bump, before the bump, up to the bump, 2s around the bump
+      const d=dur(i), k=d?i+d.len:i, side=BUMPS[words[k]]||(words[k]==='up'&&words[k+1]==='to'?'before':null), e=side?bw(k+(words[k]==='up'?2:1)):0;
+      if(e) return {tok:partTok(Object.assign({how:'bump',side,n:d?d.n:null},which?{which}:{})),len:e-i}; }
     if(PARTE[w]){ const d=dur(i+1); if(d) return {tok:partTok({how:PARTE[w],n:d.n}),len:1+d.len}; } // the first 10 s (the first 10 is ten clips)
     const cmp={longer:1,over:1,above:1,more:1,shorter:-1,under:-1,below:-1,less:-1}[w];
     if(cmp){ const k=words[i+1]==='than'?i+2:i+1, d=dur(k); if(d){ const v=cmp>0?[d.n,1e9]:[-1,d.n]; return {tok:{t:'scope',k:'dur',v,say:durSay(v)},len:k-i+d.len}; } }
@@ -246,7 +255,13 @@ const SKIM={
     if(/^\d+(\.\d+)?$/.test(w)&&words[i+1]==='fps') return {tok:{t:'scope',k:'fps',v:+w,say:w+'fps'},len:2};
     return null; },
   // the parts of one clip a part word names, as spans in seconds. Measured words need the clip's series; a moment not measured never passes.
-  parts(v,it){ const d=it.dur; if(!(d>0)) return []; if(v.how!=='where') return SPAN[v.how](d,v.n); const L=it.series; if(!L||!L.length) return [];
+  // when a clip was bumped, in seconds: moments the picture moved far more than the clip usually does (its series), and the frame whose
+  // brightness jumps (bumpAt, from the frames the chips read). Two that are a second apart or less are one.
+  bumps(it){ const A=SKIM_AT, T=SPAN.peaks(it.series,(s,i)=>s.move!=null?s.move:null,{floor:A.bump,times:A.bumpTimes,gap:A.bumpGap}); if(it.bumpAt!=null&&!T.some(t=>Math.abs(t-it.bumpAt)<=A.bumpGap)) T.push(it.bumpAt); return T.sort((a,b)=>a-b); },
+  parts(v,it){ const d=it.dur; if(!(d>0)) return [];
+    if(v.how==='bump'){ let T=SKIM.bumps(it); if(!T.length) return []; if(v.which) T=[v.which==='first'?T[0]:T[T.length-1]]; const n=v.n; // no length said: before the first one, after the last one, a second each side
+      return v.side==='around'?SPAN.norm(T.map(t=>n!=null?[t-n/2,t+n/2]:[t-SKIM_AT.bumpNear,t+SKIM_AT.bumpNear]),d):v.side==='after'?(n!=null?SPAN.norm(T.map(t=>[t,t+n]),d):SPAN.norm([[T[T.length-1],d]],d)):(n!=null?SPAN.norm(T.map(t=>[t-n,t]),d):SPAN.norm([[0,T[0]]],d)); }
+    if(v.how!=='where') return SPAN[v.how](d,v.n); const L=it.series; if(!L||!L.length) return [];
     const mv=(s,i)=>s.move!=null?s.move:i===0&&L[1]?L[1].move:null, A=SKIM_AT; // the first moment has nothing before it: it moves as the next one does
     const ok={sharp:s=>s.sharp==null?null:s.sharp>=A.soft,soft:s=>s.sharp==null?null:s.sharp<A.soft,dark:s=>s.ev==null?null:s.ev<=-A.stop,bright:s=>s.ev==null?null:s.ev>=A.stop,
       steady:(s,i)=>mv(s,i)==null?null:mv(s,i)<A.still,moving:(s,i)=>mv(s,i)==null?null:mv(s,i)>=A.still}[v.m];
@@ -265,6 +280,7 @@ const SKIM={
     if(ch&&v.k!=='best'&&!st.scope.length&&!ctx.view&&!A.edge) return no('which clips? say who first: soft, shaky, day 2, selected');
     const r=H.resolve(st,items,ctx); if(r.missing.length) return no(({sharp:'sharpness',ev:'exposure',measured:'motion, crushed blacks and bumps',date:'the time',series:'the picture along the clip'}[r.missing[0]]||r.missing[0])+' has not been measured for these clips yet');
     const who=st.scope.length?st.scope.map(H.chipText).join(', '):ctx.view?'these':'everything', n=r.ids.length, clips=k=>k+' clip'+(k===1?'':'s'), len=L=>{ const s=Math.round(L.reduce((a,it)=>a+(it.dur||0),0)); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); };
+    if(!n&&st.scope.some(c=>c.k==='span'&&c.v.how==='bump'&&!c.not)) return no(items.some(it=>it.series&&it.series.length)?'no bump in these clips':'no bump on the frames read: the picture along the clip has not been measured yet');
     if(!n){ const d=st.scope.find(c=>c.k==='day'&&!c.not&&!items.some(it=>H.dayOf(it,ctx)===c.v));
       return no(d?(ctx.day0==null?'no clip has a date':d.v<1||d.v>ctx.days?'the shoot has '+ctx.days+' day'+(ctx.days===1?'':'s'):'day '+d.v+' is '+H.dateOf(ctx,d.v)+': no clips that day'):'no clips match'); }
     if(sp){ const parts=r.set.map(it=>({id:it.id,spans:SKIM.partsOf(st,it)})).filter(p=>p.spans.length), k=parts.reduce((s,p)=>s+p.spans.length,0), ids=parts.map(p=>p.id);
@@ -286,6 +302,7 @@ const SKIM={
     if(K('crush').length) out.push('crushed = '+SKIM_AT.crush+' % of the frame or more at black');
     K('rate').forEach(c=>out.push(!ctx.rate?'the shoot has no common rate yet':c.v==='high'?'slow motion = '+SKIM_AT.slow+' × the shoot’s '+ctx.rate+' fps or more':'other rate = not the shoot’s '+ctx.rate+' fps'));
     K('gamma').forEach(c=>{ if(c.v==='unknown') out.push('no profile = neither the file nor a sidecar names one'); });
+    if(K('span').some(c=>c.v.how==='bump')) out.push('bump = the picture moves '+SKIM_AT.bumpTimes+' × what the clip usually does between two moments, or the brightness jumps on one frame');
     K('span').forEach(c=>{ const m=c.v.m; if(c.v.how!=='where') return; out.push(m==='steady'||m==='moving'?m+' parts = the picture changed '+(m==='steady'?'under ':'by ')+SKIM_AT.still+(m==='steady'?'':' or more')+' between moments half a second apart':m==='sharp'||m==='soft'?m+' parts = sharpness '+(m==='sharp'?'at or over ':'under ')+SKIM_AT.soft+', measured every half second':m+' parts = a stop or more from the middle, measured every half second'); });
     const v=st.verb; if(v&&v.k==='best') out.push('best = highest sharpness');
     if(v&&v.k==='show') out.push('a selection, nothing is marked: K M C mark it'); else if(v) out.push(K('span').length?'parts of clips, not the clips: one step, ⌘Z puts them back':'one step: ⌘Z puts every mark back');

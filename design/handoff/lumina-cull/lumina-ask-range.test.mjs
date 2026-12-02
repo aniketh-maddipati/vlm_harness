@@ -54,6 +54,35 @@ eq('no part anywhere',pl('keep the bright parts').why,'no clips match');
   eq('an end of a clip needs no measure',A.plan(st('keep the first 2s'),D,XD).ok,true); }
 eq('glimpse names the measure',/sharp parts = sharpness at or over 0\.35, measured every half second/.test(A.glimpse(st('keep the sharp parts'),C,X)),true);
 
+// bumps: a moment the picture moved far more than the clip usually does, or the frame whose brightness jumps
+{ const S=createRequire(import.meta.url)('./lumina-ask.js').span, L=ser(10,t=>({move:t===4.25?0.2:t===4.75?0.12:t===8.25?0.15:0.01}));
+  eq('peaks: the moments that stand out, two close ones are one',S.peaks(L,s=>s.move,{floor:0.03,times:4,gap:1}),[4.25,8.25]);
+  eq('peaks: a clip that moves all through has none',S.peaks(ser(10,()=>({move:0.2})).map((s,i)=>Object.assign(s,{move:0.2+(i%2)*0.01})),s=>s.move,{floor:0.03,times:4,gap:1}),[]);
+  eq('peaks: under the floor is none',S.peaks(ser(10,t=>({move:t===4.25?0.02:0.001})),s=>s.move,{floor:0.03,times:4,gap:1}),[]);
+  eq('peaks: too few moments',S.peaks([{t:0,move:1}],s=>s.move,{}),[]); }
+{ const B=[ // 0: knocked at 4.25 s and 8.25 s. 1: nothing. 2: no series, the chips found a jump at 2 s. 3: series and a jump at the same moment.
+    {id:0,date:1,mark:null,dur:10,fps:24,measured:true,series:ser(10,t=>({sharp:0.8,ev:0,move:t===4.25?0.2:t===8.25?0.15:0.01}))},
+    {id:1,date:2,mark:null,dur:10,fps:24,measured:true,series:ser(10,()=>({sharp:0.8,ev:0,move:0.01}))},
+    {id:2,date:3,mark:null,dur:6,fps:24,measured:true,bump:true,bumpAt:2,series:null},
+    {id:3,date:4,mark:null,dur:6,fps:24,measured:true,bump:true,bumpAt:3,series:ser(6,t=>({sharp:0.8,ev:0,move:t===3.25?0.3:0.01}))}];
+  const XB=A.context(B,{rate:24}), pb=t=>A.plan(A.parse(t,XB).st,B,XB), sp=t=>pb(t).parts;
+  eq('read: 5s after the bump',A.parse('5s after the bump',XB).st.scope[0].v,{how:'bump',side:'after',n:5});
+  eq('read: up to the first bump',A.parse('up to the first bump',XB).st.scope[0].v,{how:'bump',side:'before',n:null,which:'first'});
+  eq('read: after 9:30 is still a time',A.parse('after 9:30',XB).st.scope[0].k,'time');
+  eq('said back',['3 s before the bump','after the last bump','2s around the bump'].map(t=>A.chipText(A.parse(t,XB).st.scope[0])),['3 s before the bump','after the last bump','2 s around the bump']);
+  eq('bumped clips: a jump the chips found or a knock in the series',A.resolve(A.parse('bumped',XB).st,B,XB).ids,[0,2,3]);
+  eq('2s after the bump: after each one; a series bump and the chips’ jump a second apart are one',sp('show 2s after the bump'),[{id:0,spans:[[4.25,6.25],[8.25,10]]},{id:2,spans:[[2,4]]},{id:3,spans:[[3.25,5.25]]}]);
+  eq('3s before the bump',sp('show 3s before the bump')[0],{id:0,spans:[[1.25,4.25],[5.25,8.25]]});
+  eq('before the bump: up to the first',sp('show before the bump').map(p=>p.spans),[[[0,4.25]],[[0,2]],[[0,3.25]]]);
+  eq('after the bump: from the last',sp('show after the bump').map(p=>p.spans),[[[8.25,10]],[[2,6]],[[3.25,6]]]);
+  eq('after the first bump',sp('show after the first bump')[0].spans,[[4.25,10]]);
+  eq('around the bump: a second each side',sp('show around the bump')[0].spans,[[3.25,5.25],[7.25,9.25]]);
+  eq('1s around the bump: half each side',sp('show 1s around the bump')[1].spans,[[1.5,2.5]]);
+  eq('cut 1s around the bump',pb('cut 1s around the bump').ops[0],{op:'range',v:'cut',parts:[{id:0,spans:[[3.75,4.75],[7.75,8.75]]},{id:2,spans:[[1.5,2.5]]},{id:3,spans:[[2.75,3.75]]}]});
+  eq('with another part: the steady parts after the bump (half a second of movement does not split a steady part)',sp('show the steady parts after the bump')[0].spans,[[8.25,10]]);
+  { const N=[B[1]], XN=A.context(N); eq('no bump says so',A.plan(A.parse('cut 1s around the bump',XN).st,N,XN).why,'no bump in these clips'); }
+  { const N=[Object.assign({},B[1],{series:null})], XN=A.context(N); eq('not measured along says so',A.plan(A.parse('cut 1s around the bump',XN).st,N,XN).why,'no bump on the frames read: the picture along the clip has not been measured yet'); } }
+
 // steps
 { const p=ch('kept, then keep the first 10s'); eq('a who, then a part',[p.ok,p.ops],[true,[{op:'select',ids:[2]},{op:'range',v:'keep',parts:[{id:2,spans:[[0,10]]}]}]]); }
 { const p=ch('keep the sharp parts, then cut the soft parts'); eq('two part steps: both ranges, in order, one plan (the second step looks inside what the first found)',[p.ok,p.ops.map(o=>[o.op,o.v,o.parts.map(x=>x.id)]),p.undo.length,p.n],[true,[['range','keep',[0,3]],['range','cut',[0]]],2,6]); }

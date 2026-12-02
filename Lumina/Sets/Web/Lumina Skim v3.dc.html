@@ -2894,7 +2894,7 @@ class Component extends DCLogic {
     return clips.map(c => { const f = c.facts || {}, ok = f.state === 'ready', p = c.profile || {}, t = Date.parse(c.t);
       return {id:c.id, date:isFinite(t) ? t : null, mark:(marks && marks[c.id]) || null, dur:c.dur == null ? null : c.dur, fps:c.fps || null, w:c.w || null, h:c.h || null, tall:c.w && c.h ? c.h > c.w : null,
         gamma:p.gamma == null ? null : p.gamma, measured:ok ? true : null, sharp:ok && f.sharp != null ? f.sharp : null, ev:ok && f.ev != null ? f.ev : null, crush:ok && f.crush != null ? f.crush : null,
-        motion:ok ? f.motion || null : null, bump:ok && f.bump != null, chapter:gOf && gOf[c.id] != null ? gOf[c.id] : null}; });
+        motion:ok ? f.motion || null : null, bump:ok && f.bump != null, bumpAt:ok && f.bump != null && f.idx && f.idx[f.bump] != null && c.fps ? Math.round(f.idx[f.bump] / c.fps * 100) / 100 : null, series:c.series && c.series.state === 'ready' ? Component.serSamples(c.series) : null, chapter:gOf && gOf[c.id] != null ? gOf[c.id] : null}; });
   }
   // marksStep: the marks after a step over clips that end on different marks is redone (back false) or undone (back true).
   static marksStep(marks, step, back) { const out = {...marks}, to = back ? step.prev : step.next; step.ids.forEach(id => { const v = to[id]; if (v) out[id] = v; else delete out[id]; }); return out; }
