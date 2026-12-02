@@ -17,7 +17,7 @@ const times = ['2026:09:01 10:00:00', '2026:09:01 10:05:00', '2026:09:01 21:10:0
 (await makeJpegs(browser, times.length)).forEach((j, i) => fs.writeFileSync(path.join(dir, 'DSC0' + (1001 + i) + '.ARW'), tiff({ date: times[i], jpeg: j })));
 
 const bridge = new Bridge(), { page, errors } = await open(browser, bridge, { ask: true });
-bridge.tags = { 'Shoot/DSC01004.ARW': { labels: ['cityscape'], faces: 0, text: [] }, 'Shoot/DSC01005.ARW': { labels: ['cityscape'], faces: 0, text: [] } };
+bridge.tags = { 'Shoot/DSC01002.ARW': { labels: ['automobile'], faces: 0, text: [] }, 'Shoot/DSC01003.ARW': { labels: ['automobile'], faces: 0, text: [] }, 'Shoot/DSC01004.ARW': { labels: ['cityscape'], faces: 0, text: [] }, 'Shoot/DSC01005.ARW': { labels: ['cityscape'], faces: 0, text: [] } };
 bridge.pending = dir; await page.evaluate(() => __lumina.openFolder());
 await page.waitForFunction(() => { const l = __lumina.logic(); return l.real && l.real.length === 5 && !l.state.realLoad; }, null, { timeout: 60000 });
 await page.evaluate(() => { const l = __lumina.logic(); l.setView('cull'); l.setState({ tour: null }); });
@@ -34,7 +34,7 @@ let plan = null;
 bridge.askModel = m => m.plan ? plan : /place named places/.test(m.system) ? { steps: [], cant: [m.user] } : { steps: ['night'], cant: ['the Bund'] };
 // the stub matcher: two photos look like the Bund
 await L(() => { window.__matched = []; window.__found = true;
-  window.lumina.match = o => { window.__matched.push(o); return Promise.resolve({ scores: { 'Shoot/DSC01004.ARW': 0.6, 'Shoot/DSC01005.ARW': 0.4, 'Shoot/DSC01002.ARW': 0.001 }, cut: 0.06, best: 0.6, found: window.__found, sure: [], kept: 2 }); };
+  window.lumina.match = o => { window.__matched.push(o); return Promise.resolve({ scores: { 'Shoot/DSC01004.ARW': 0.6, 'Shoot/DSC01005.ARW': 0.4, 'Shoot/DSC01002.ARW': 0.001 }, cut: 0.06, best: 0.6, found: window.__found, sure: [], kept: 2, ...(window.__found ? {} : { nearest: [{ phrase: 'clock tower', n: 3 }, { phrase: 'river', n: 2 }] }) }); };
   window.lumina.matchIndex = () => Promise.resolve({ indexed: 5, total: 5, running: false, model: 'stub' }); });
 const matched = () => L(() => window.__matched);
 
@@ -61,7 +61,16 @@ await L(() => { window.__found = false; });
 plan = { request: 'do', plan: [{ content: 'the Pearl Tower', without: '', chips: [] }], cant: [] };
 bridge.askModel = m => m.plan ? plan : /place named places/.test(m.system) ? { steps: [], cant: [m.user] } : { steps: [], cant: ['the Pearl Tower'] };
 await key('Slash', 300); await type('the Pearl Tower lit up'); await key('Enter', 900); s = await st();
-ok(!s.mq && /nothing here looks like “Pearl Tower”/.test(s.why), 'found false: "nothing here looks like …", no suggestion', s);
+ok(/nothing here looks like “Pearl Tower” · ⇥ closest: “clock tower” \(3\), “river” \(2\)/.test(s.why) && s.mq.trim() === '“clock tower”', 'found false: "nothing here looks like …", the closest things offered, the first for tab', s);
+const u1 = (await st()).undo; await key('Tab', 300); s = await st();
+ok(s.q.trim() === '“clock tower”' && s.undo === u1, 'tab puts the closest in the line, nothing applied', s);
+await reset();
+
+// a bare tag word: it stays in the line as typed (what it keeps is ask-match.mjs's)
+await L(() => { window.__found = true; });
+await key('Slash', 300); await type('only automobile'); await wait(600);
+let ac = await L(() => { const c = __lumina.logic().askCalc(); return { line: (c.paint || []).map(x => x.s).join(''), crumbs: c.crumbs.map(x => x.t) }; });
+ok(ac.line.replace(/\s+/g, ' ').trim() === 'only automobile' && ac.crumbs.some(t => /automobile/.test(t)), 'a bare tag word stays in the line as typed', ac);
 await reset();
 
 // a question: declined in one line

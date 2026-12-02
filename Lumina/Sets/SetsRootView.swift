@@ -80,7 +80,7 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
             do {
                 let (wv, _) = try await SetsWebView.make(pageRoot: res, vendorRoot: res, plumbing: plumbing, bridge: bridge,
                                                          standInPhotos: true, config: ["debug": Self.isDebug, "prefs": SetsBridge.prefs.map { $0 as Any } ?? NSNull(), "cutShort": cut],
-                                                         extraScripts: (both ? [SetsPage.skimHostScript, SetsPage.switchScript, SetsPage.askScript, Self.skimBuildScript] : page == .skim ? [SetsPage.skimHostScript, Self.skimBuildScript] : []) + [SetsPage.errorWatchScript] + Self.debugScripts,
+                                                         extraScripts: (both ? [SetsPage.skimHostScript, SetsPage.switchScript, SetsPage.askScript, Self.skimBuildScript] : page == .skim ? [SetsPage.skimHostScript, SetsPage.askScript, Self.skimBuildScript] : []) + [SetsPage.errorWatchScript] + Self.debugScripts,
                                                          frame: host.bounds)
                 wv.autoresizingMask = [.width, .height]
                 wv.uiDelegate = self

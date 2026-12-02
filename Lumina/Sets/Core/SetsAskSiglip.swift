@@ -19,6 +19,10 @@ nonisolated final class SetsAskSiglip: @unchecked Sendable {
     /// Defaults agreed with loose-phrasing (shared notes ask-plan-format.md): the cut is rel × the best
     /// photo's probability, never under `floor`; 0.1 is the owner's "show more, I'll remove some".
     static let rel = 0.1, floor = 0.003, strong = 0.1
+    /// A word is found only when its best photo scores at least this, whatever the 4B says: the word's floor. On the 96
+    /// phrasings (2026-12-02) it lets 4 of 61 junk phrasings through instead of 7, 0 of 6 absent things instead of 1,
+    /// and every real one the 4B found (18 of 27); "motorcycle" on a card with none says 0 instead of its nearest photos.
+    static let found = 0.008
 
     struct Kept: Codable {
         struct Photo: Codable { var p: String, o: Int, l: Int, r: Int; var v: String }   // v: base64 Float16 × dim

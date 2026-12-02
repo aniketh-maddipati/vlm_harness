@@ -735,7 +735,7 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             // A free-text content phrase matched to the photos named (Debug builds only): the phrase
             // (and its looks) go to SigLIP 2 on the loopback as text; the dot products with the kept
             // index are done here. The found test asks the 4B (127.0.0.1:1234) whether each of the
-            // three best photos shows the phrase: two yeses find it; without a vision model, a photo
+            // three best photos shows the phrase: two yeses find it (one when only one is kept); without a vision model, a photo
             // the 4B index tags with a word of the phrase, or a best probability of 0.1, does. Null
             // while nothing named is indexed. When nothing is found, `nearest` names up to three things the
             // 4B index says the closest photos show instead. Nothing is written. Contract: ask-plan-format.md.
@@ -770,10 +770,11 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
                     for p in top { g.addTask { guard let j = try? ing.preview(p) else { return nil }; return await model.locate(jpeg: j, thing: content)?["seen"] as? String } }
                     var o: [String?] = []; for await x in g { o.append(x) }; return o
                 }
-                if seen.contains(where: { $0 != nil }) { found = seen.filter { $0 == "yes" }.count >= 2; check = "4b" }
+                if seen.contains(where: { $0 != nil }) { found = seen.filter { $0 == "yes" }.count >= min(2, top.count); check = "4b" }   // one kept photo: its own yes
             }
             var scores: [String: Double] = [:]
             for (p, v) in ranked where v >= SetsAskSiglip.floor { scores[p.rel] = (v * 1e4).rounded() / 1e4 }
+            if best < SetsAskSiglip.found { found = false }   // the word's floor
             var out: [String: Any] = ["scores": scores, "cut": (cut * 1e4).rounded() / 1e4, "best": (best * 1e4).rounded() / 1e4,
                                       "found": found, "check": check, "sure": sure, "kept": kept.count, "looks": looks, "rel": rel,
                                       "model": askSiglip.modelName, "ms": Int(Date().timeIntervalSince(t0) * 1000)]
