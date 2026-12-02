@@ -1,12 +1,12 @@
 // Pick's ask line (an added element, Debug builds): lumina-ask.js loaded by the page when the host sets window.luminaAsk.
 //   Without it the page shows no line and / does nothing. With it: / opens the line in the key bar, a phrase rings the
 //   photos it would touch and counts them, ⏎ applies it through the page's own edits as one undo step, esc gives the
-//   full shoot and then the keys back, and typing never reaches Pick's keys.
+//   full shoot and then the keys back, and typing never reaches Pick's keys. Closed or put away it rests as a pill in the corner.
 //   node Tests/web/ask-line.mjs
 import fs from 'fs'; import os from 'os'; import path from 'path';
 import { pw, open, deadline, makeJpegs, tiff, Bridge } from './lib.mjs';
 
-deadline('ask-line.mjs', 240);
+deadline('ask-line.mjs', 300);
 const fails = [];
 const ok = (c, m, extra) => { console.log((c ? 'ok   ' : 'FAIL ') + m + (extra !== undefined && !c ? '  ' + JSON.stringify(extra) : '')); if (!c) fails.push(m); };
 
@@ -227,6 +227,49 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   ok(s.glance && await page.evaluate(() => document.body.innerText.includes('the ask line')), '? still opens the keys sheet, which now lists /');
   await key('Escape', 300);
   ok(errors.length === 0, 'no page errors', errors);
+  await ctx.close();
+}
+
+// ——— the resting pill: always in the corner, opens with /, ⌘K or a click, and holds what the line held when it is put away
+{
+  const { ctx, page, errors, key, st, type, wait, L } = await start(true);
+  const shots = process.env.ASK_SHOTS, shot = async n => { if (shots) { await wait(400); await page.screenshot({ path: path.join(shots, n + '.png') }); } };
+  const pill = () => L(() => { const e = document.querySelector('[data-lumina="ask-pill"]'), a = document.querySelector('[data-lumina="ask-pill-act"]'), t = document.querySelector('[data-lumina="ask-pill-t"]'), r = e && e.getBoundingClientRect();
+    return e ? { state: e.dataset.state, t: t.textContent, act: a ? a.textContent : '', w: Math.round(r.width), h: Math.round(r.height), right: Math.round(innerWidth - r.right), covers: [...document.querySelectorAll('[data-tile]')].filter(x => { const b = x.getBoundingClientRect(); return b.right > r.left && b.left < r.right && b.bottom > r.top && b.top < r.bottom; }).length } : null; });
+  let p = await pill(), s = await st();
+  ok(p && p.state === 'rest' && p.t === 'Ask' && !p.act && p.h === 36 && p.w < 90 && p.right === 20 && s.ask === null && !s.line, 'closed, the line rests as a small pill in the corner', p);
+  ok(s.tagged === 0 && !s.focus, 'the resting pill takes no keys and rings no tile', s);
+  await shot('pill-1-rest');
+  await key('Enter', 250); s = await st();
+  ok(s.kept === 1, 'with the pill resting the keys are Pick\'s (⏎ keeps)', s.kept);
+  await key('Meta+KeyZ', 250);
+  await key('Meta+KeyK', 300); s = await st(); p = await pill();
+  ok(s.line && s.focus && !p, '⌘K opens the card and the pill gives way', [s.line, s.focus, p]);
+  await key('Escape', 350); s = await st(); p = await pill();
+  ok(!s.line && p && p.state === 'rest', 'esc on the empty line puts it back to the pill', [s.line, p]);
+  await page.click('[data-lumina="ask-pill"]'); await wait(300); s = await st();
+  ok(s.line && s.focus, 'a click on the pill opens the card', s);
+  await type('day 1');
+  await page.mouse.click(1200, 300); await wait(400); s = await st(); p = await pill();
+  ok(!s.line && s.ask === 'day 1' && p && p.state === 'text' && p.t === 'day 1' && s.ring.length === 0, 'a click on the grid puts a half-typed phrase away in the pill, with no preview left on the tiles', [s.ask, p, s.ring]);
+  await shot('pill-2-text');
+  await key('Slash', 300); s = await st();
+  ok(s.line && s.focus && s.ask === 'day 1' && s.ring.length === 5, '/ brings the phrase back as it was', s);
+  await key('Enter', 250); await wait(3600); s = await st(); p = await pill();
+  ok(!s.line && p && p.state === 'done' && /show day 1 · 5 photos/.test(p.t) && p.act === 'undo' && same(s.cells, days(5, 0)), 'after a step the card puts itself away: the pill says what was done and offers undo', [s.line, p]);
+  await shot('pill-3-done');
+  await page.click('[data-lumina="ask-pill-act"]'); await wait(400); s = await st(); p = await pill();
+  ok(same(s.cells, days(5, 4)) && s.undo === 0 && !s.line && p && p.state === 'rest' && s.ask === null, 'undo on the pill takes the step back and the pill rests', [s.cells.length, s.undo, p]);
+  await key('Slash', 250); await type('day 2'); await key('Enter', 250); await wait(3600); await wait(6300); s = await st(); p = await pill();
+  ok(p && p.state === 'view' && p.t === 'showing 4 photos' && p.act === 'all' && same(s.cells, days(0, 4)), 'six seconds on, a view stays named in the pill with a way back', p);
+  await shot('pill-4-view');
+  await page.click('[data-lumina="ask-pill-act"]'); await wait(400); s = await st(); p = await pill();
+  ok(same(s.cells, days(5, 4)) && p && p.state === 'rest' && s.ask === null, 'all on the pill shows every photo again', [s.cells.length, p]);
+  await key('Space', 400); p = await pill(); s = await st();
+  ok(s.large && !p, 'the large view has no pill', [s.large, p]);
+  await key('Escape', 400);
+  await key('Slash', 300); await type('day 1 ke'); await key('Tab', 250); await shot('pill-5-open');
+  ok(errors.length === 0, 'the pill: no page errors', errors);
   await ctx.close();
 }
 
