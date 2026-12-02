@@ -1,0 +1,84 @@
+// Wide search on the ask line (Debug builds): a phrase the line can't read is also read as a plan (lumina.askModel
+//   with plan: true); what the photos show comes back in quotes at the front ("“the Bund at night” night") and the
+//   image match (lumina.match, SigLIP 2 on the Mac; a stub here) keeps the photos that look like it before the rest of
+//   the line runs on them. Nothing found is said, never offered; a question is declined in a line; "wider" / "fewer"
+//   step how loose the match is; without lumina.match the line reads as before.
+//   node Tests/web/ask-plan.mjs
+import fs from 'fs'; import os from 'os'; import path from 'path';
+import { pw, open, deadline, makeJpegs, tiff, Bridge } from './lib.mjs';
+
+deadline('ask-plan.mjs', 180);
+const fails = [];
+const ok = (c, m, extra) => { console.log((c ? 'ok   ' : 'FAIL ') + m + (extra !== undefined && !c ? '  ' + JSON.stringify(extra) : '')); if (!c) fails.push(m); };
+const browser = await pw.chromium.launch();
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lumina-askp-')), dir = path.join(tmp, 'Shoot');
+fs.mkdirSync(dir, { recursive: true });
+const times = ['2026:09:01 10:00:00', '2026:09:01 10:05:00', '2026:09:01 21:10:00', '2026:09:01 21:20:00', '2026:09:01 21:30:00'];
+(await makeJpegs(browser, times.length)).forEach((j, i) => fs.writeFileSync(path.join(dir, 'DSC0' + (1001 + i) + '.ARW'), tiff({ date: times[i], jpeg: j })));
+
+const bridge = new Bridge(), { page, errors } = await open(browser, bridge, { ask: true });
+bridge.tags = { 'Shoot/DSC01004.ARW': { labels: ['cityscape'], faces: 0, text: [] }, 'Shoot/DSC01005.ARW': { labels: ['cityscape'], faces: 0, text: [] } };
+bridge.pending = dir; await page.evaluate(() => __lumina.openFolder());
+await page.waitForFunction(() => { const l = __lumina.logic(); return l.real && l.real.length === 5 && !l.state.realLoad; }, null, { timeout: 60000 });
+await page.evaluate(() => { const l = __lumina.logic(); l.setView('cull'); l.setState({ tour: null }); });
+await page.waitForFunction(() => __lumina.logic().askItems().some(it => (it.tags || []).includes('cityscape')), null, { timeout: 30000 }); await page.waitForTimeout(300);
+const L = (f, a) => page.evaluate(f, a), wait = ms => page.waitForTimeout(ms), key = async (k, ms = 200) => { await page.keyboard.press(k); await wait(ms); };
+const type = async t => { await page.keyboard.type(t, { delay: 10 }); await wait(250); };
+const st = () => L(() => { const l = __lumina.logic(), s = l.state, v = s.askView ? Object.keys(s.askView) : null, c = window.luminaCanvas && window.luminaCanvas.current && window.luminaCanvas.current();
+  const ids = v && v.length ? v : c && c.ids ? c.ids : [];
+  return { q: s.ask ? s.ask.q : null, mq: s.ask ? s.ask.mq || null : null, why: s.ask ? s.ask.why || '' : '', undo: s.undo.length, kept: l.kept().length, files: ids.map(id => String(l.data.byId[id].path).split('/').pop()).sort() }; });
+const reset = async () => { await key('Escape'); await key('Escape'); await key('Escape', 300); };
+
+// the stub model: the plan reading, the place question, and the rewrite
+let plan = null;
+bridge.askModel = m => m.plan ? plan : /place named places/.test(m.system) ? { steps: [], cant: [m.user] } : { steps: ['night'], cant: ['the Bund'] };
+// the stub matcher: two photos look like the Bund
+await L(() => { window.__matched = []; window.__found = true;
+  window.lumina.match = o => { window.__matched.push(o); return Promise.resolve({ scores: { 'Shoot/DSC01004.ARW': 0.6, 'Shoot/DSC01005.ARW': 0.4, 'Shoot/DSC01002.ARW': 0.001 }, cut: 0.06, best: 0.6, found: window.__found, sure: [], kept: 2 }); };
+  window.lumina.matchIndex = () => Promise.resolve({ indexed: 5, total: 5, running: false, model: 'stub' }); });
+const matched = () => L(() => window.__matched);
+
+plan = { request: 'do', plan: [{ content: 'the Bund', without: '', chips: [{ slot: 'part', value: 'night' }] }], cant: [] };
+await key('Slash', 300); const u0 = (await st()).undo;
+await type('the Bund at night'); await key('Enter', 900); let s = await st();
+const pm = (bridge.asked || []).find(m => m.plan) || {};
+ok(pm.user === 'the Bund at night' && /content: what the photos SHOW/.test(pm.system), 'an unread phrase is also read as a plan', pm.user);
+let mt = await matched();
+ok(mt.length === 1 && mt[0].content === 'Bund at night' && mt[0].look === 'index' && mt[0].rel === 0.1, 'its content goes to the image match as written, the time of day kept, a name looked up in the index, the broad cut', mt);
+ok(s.mq === '“Bund at night” night' && /⇥ “Bund at night” night · 2 photos/.test(s.why) && s.undo === u0, 'offered as “content” + filters with the match\'s count; nothing applied', s);
+await key('Tab', 300); await key('Enter', 700); s = await st();
+ok(s.undo === u0 + 1 && s.files.length === 2 && s.files.every(f => f === 'DSC01004.ARW' || f === 'DSC01005.ARW'), '⏎ shows the matched photos the filters leave, one undo step', s);
+ok((await matched()).length === 1, 'the match is asked once per phrase', await matched());
+
+// wider: the same phrase, matched looser
+await key('Slash', 300); await reset(); await key('Slash', 300); await type('wider'); await key('Enter', 900); s = await st();
+mt = await matched();
+ok(mt.length === 2 && mt[1].rel === 0.05, '"wider" matches the last phrase again, looser', mt.map(x => x.rel));
+await reset();
+
+// nothing here looks like it: said, never offered
+await L(() => { window.__found = false; });
+plan = { request: 'do', plan: [{ content: 'the Pearl Tower', without: '', chips: [] }], cant: [] };
+bridge.askModel = m => m.plan ? plan : /place named places/.test(m.system) ? { steps: [], cant: [m.user] } : { steps: [], cant: ['the Pearl Tower'] };
+await key('Slash', 300); await type('the Pearl Tower lit up'); await key('Enter', 900); s = await st();
+ok(!s.mq && /nothing here looks like “Pearl Tower”/.test(s.why), 'found false: "nothing here looks like …", no suggestion', s);
+await reset();
+
+// a question: declined in one line
+plan = { request: 'question', plan: [], cant: ['a question'] };
+bridge.askModel = m => m.plan ? plan : { steps: [], cant: [] };
+await key('Slash', 300); await type('why are these blurry Bund ones'); await key('Enter', 900); s = await st();
+ok(!s.mq && /a question, not a search/.test(s.why), 'a question is declined in a line', s);
+await reset();
+
+// no matcher: the line as before (the plan is not asked)
+await L(() => { delete window.lumina.match; delete window.lumina.matchIndex; });
+const n0 = (bridge.asked || []).filter(m => m.plan).length;
+bridge.askModel = m => m.plan ? plan : /place named places/.test(m.system) ? { steps: [], cant: [m.user] } : { steps: ['night'], cant: ['the Bund'] };
+await key('Slash', 300); await type('the Bund after dark'); await key('Enter', 900); s = await st();
+ok((bridge.asked || []).filter(m => m.plan).length === n0 && s.mq === 'night', 'without lumina.match no plan is asked and the rewrite stands', s);
+await reset();
+
+ok(!errors.length, 'no page errors', errors);
+await browser.close(); fs.rmSync(tmp, { recursive: true, force: true });
+console.log(fails.length ? '\n' + fails.length + ' failed' : '\nall ok'); process.exit(fails.length ? 1 : 0);
