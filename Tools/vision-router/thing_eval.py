@@ -3,6 +3,8 @@
 #   4b      : the 4B index's own tags / subject contain the word
 #   siglip  : SigLIP 2 base, cut max(0.003, 0.1 · best), no found test
 #   union   : vision ∪ app
+#   all3    : vision ∪ 4b ∪ app
+#   vote    : in at least two of vision, 4b, siglip; or app
 #   app     : what Lumina Dev does now: siglip, and the word counts only if the 4B says yes on 2 of the top 3 and best ≥ 0.008 (else 0)
 # Truth: Qwen3-VL-8B (LM Studio, 127.0.0.1:1234) answers yes / no per photo. Every photo of the card shoot (58) is judged for
 # every word; on the November shoot (906) the pool is every photo any method keeps plus SigLIP's top 40, capped at 100.
@@ -85,6 +87,8 @@ for w in WORDS:
         M = {'vision': {f for f in fs if vis.get(f, set()) & vlabs}, '4b': {f for f in fs if sw in tag4.get(f, set())},
              'siglip': set(kept), 'app': set(kept) if found else set()}
         M['union'] = M['vision'] | M['app']
+        M['all3'] = M['vision'] | M['4b'] | M['app']
+        M['vote'] = {f for f in fs if (f in M['vision']) + (f in M['4b']) + (f in M['siglip']) >= 2} | M['app']
         pool = fs if sh == 'card' else list(dict.fromkeys([f for m in M.values() for f in m] + [fs[i] for i in order[:40]]))[:100]
         with ThreadPoolExecutor(4) as ex: J = dict(zip(pool, ex.map(lambda f: ask(J8, f, w, cache), pool)))
         save()
@@ -99,7 +103,7 @@ json.dump(rows, open(os.path.join(OUT, 'rows.json'), 'w'), indent=1)
 for sh in ['card', 'nov', 'all']:
     R = [r for r in rows if sh == 'all' or r['shoot'] == sh]
     print(f'\n== {sh}: {len(R)} word·shoot')
-    for k in ['vision', '4b', 'siglip', 'app', 'union']:
+    for k in ['vision', '4b', 'siglip', 'app', 'union', 'all3', 'vote']:
         pres = [r for r in R if r['truth'] > 0]; absn = [r for r in R if r['truth'] == 0]
         P = [r[k]['P'] for r in pres if r[k]['P'] is not None]; Rr = [r[k]['R'] for r in pres]
         tp = sum(r[k]['tp'] for r in pres); n = sum(r[k]['n'] for r in pres); t = sum(r['truth'] for r in pres)
