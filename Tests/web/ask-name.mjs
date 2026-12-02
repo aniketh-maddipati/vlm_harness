@@ -39,7 +39,7 @@ await key('Slash', 300); await type('x'); await key('Backspace', 1200); await re
 
 await key('Slash', 300); await type('the Bund at night'); await wait(600);
 let c = await calc();
-ok(c.line.replace(/\s+/g, ' ').trim() === 'the Bund at night' && c.crumbs.some(t => /Bund/.test(t) && /night/.test(t)) && !c.crumbs.some(t => /says/.test(t)), 'a name on a sign is what the photos show, not sign text; night joins it while the clock can\'t say it; the line stays as typed', c);
+ok(c.line.replace(/\s+/g, ' ').trim() === 'the Bund at night' && c.crumbs.some(t => /Bund/.test(t)) && c.crumbs.some(t => /night/.test(t)) && !c.crumbs.some(t => /says/.test(t)), 'a name on a sign is what the photos show, not sign text; night joins it while the clock can\'t say it (its own chip once the line has rested); the line stays as typed', c);
 await key('Enter', 900); let s = await st(); let m = await matched();
 ok(m.some(x => x.content === 'Bund' && x.look === 'index') && m.some(x => x.content === 'night'), 'the Bund (looked up in the index) and night each go to the image match', m);
 ok(JSON.stringify(s.files) === JSON.stringify(['DSC01003.ARW', 'DSC01004.ARW']), 'the Bund ∩ night: the photos both keep', s);
