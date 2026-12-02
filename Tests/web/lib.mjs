@@ -231,10 +231,11 @@ export class Bridge {
       case 'askModel': { (this.asked = this.asked || []).push(msg); const a = typeof this.askModel === 'function' ? this.askModel(msg) : this.askModel; return a ? Object.assign({ ms: 12, model: 'stub' }, a) : null; }
       // where a named thing is in one photo (Debug: SetsAskModel.locate on the loopback): bridge.locate = {rel: {seen, subject, box}} | (msg => answer); null for a photo it does not name
       case 'askLocate': { (this.located = this.located || []).push(msg); if (this.locateDelayMs) await new Promise(r => setTimeout(r, this.locateDelayMs)); const q = msg.preview, a = typeof this.locate === 'function' ? this.locate(msg) : this.locate && q && this.locate[q.p]; return a ? Object.assign({ ms: 12, model: 'stub' }, a) : null; }
-      // the 4B's index (Debug: SetsAskIndex on the loopback): bridge.index = {rel: {tags, subject}}; bridge.indexHeld = how many it has done so far (all when unset)
+      // the 4B's index (Debug: SetsAskIndex on the loopback): bridge.index4b = {rel: {tags, subject}}; bridge.indexHeld = how many it has done so far (all when
+      // unset). msg.fill false reads only; msg.first names the photos to index before the rest (the page's rows on screen, then an ask's candidates).
       case 'askIndex': { (this.indexAsks = this.indexAsks || []).push(msg); if (!this.index4b) return null; const items = (msg.items || []).filter(q => q && q.p), photos = {}; let n = 0;
         for (const q of items) { const e = this.index4b[q.p]; if (e && (this.indexHeld == null || n < this.indexHeld)) { photos[q.p] = e; n++; } }
-        return { photos, indexed: n, total: items.length, running: this.indexHeld != null && n < items.length, model: true }; }
+        return { photos, indexed: n, total: items.length, running: msg.fill !== false && this.indexHeld != null && n < items.length, ahead: 0, model: true }; }
       // wide search (Debug: SetsAskSiglip, SigLIP 2 on the loopback): bridge.siglip = {rel: {phrase: p}}; no bridge.siglip = no server
       case 'askSiglip': { (this.siglipAsks = this.siglipAsks || []).push(msg); const items = (msg.items || []).filter(q => q && q.p);
         if (!this.siglip) return { indexed: 0, total: items.length, running: false, model: false };
