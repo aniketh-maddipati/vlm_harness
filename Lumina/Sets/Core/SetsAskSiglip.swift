@@ -1,0 +1,212 @@
+#if DEBUG
+import Foundation
+import ImageIO
+
+// Wide search for the ask line (Debug builds only; Release has no such ops and no networking code).
+// Any wording of what the photos show ("buildings lit up at night", "the Bund") is matched against one
+// embedding per photo from SigLIP 2 base (Apache-2.0), served on the Mac's loopback by
+// Tools/vision-router/siglip_server.py (127.0.0.1:1236, the model from the local Hugging Face cache),
+// the way the 4B runs in LM Studio. The index is built in the background per shoot and kept with it
+// (`siglip.json`, never beside the photos); a match is the dot products here, the model's own
+// probability sigmoid(scale · cos + bias), with a cut relative to the best photo. Measured in
+// Tools/vision-router/REPORT.md (SigLIP 2 sections): 13 ms a photo, 1.5 KB a photo, 7 ms a phrase.
+nonisolated final class SetsAskSiglip: @unchecked Sendable {
+    static let base = URL(string: "http://127.0.0.1:1236")!
+    /// The preview edge sent to the model. It reads 224 px, but its own resize from 384 px changes the
+    /// embedding (median cosine 0.95 to the research index, Kyoto Tower lost); 768 px gives 0.998.
+    static let pixels = 768
+    static let batch = 16
+    /// Defaults agreed with loose-phrasing (shared notes ask-plan-format.md): the cut is rel × the best
+    /// photo's probability, never under `floor`; 0.1 is the owner's "show more, I'll remove some".
+    static let rel = 0.1, floor = 0.003, strong = 0.1
+
+    struct Kept: Codable {
+        struct Photo: Codable { var p: String, o: Int, l: Int, r: Int; var v: String }   // v: base64 Float16 × dim
+        var model: String
+        var dim: Int
+        var photos: [Photo]
+    }
+
+    static let session: URLSession = {
+        let c = URLSessionConfiguration.ephemeral
+        c.timeoutIntervalForRequest = 30
+        c.timeoutIntervalForResource = 60
+        c.waitsForConnectivity = false
+        c.urlCache = nil
+        c.httpCookieStorage = nil
+        c.connectionProxyDictionary = [:]
+        return URLSession(configuration: c)
+    }()
+
+    private let ingest: SetsIngest
+    private let lock = NSLock()
+    private var vecs: [SetsIngest.Preview: [Float]] = [:]
+    private var model = ""
+    private var dim = 0
+    private var filling = 0
+    private(set) var running = 0
+    /// The server answered nothing on the last try (not started): the fill stops until asked again.
+    private(set) var noModel = false
+
+    init(ingest: SetsIngest) { self.ingest = ingest }
+
+    func seed(_ data: Data) {
+        guard let k = try? JSONDecoder().decode(Kept.self, from: data), k.dim > 0 else { return }
+        lock.withLock {
+            guard model.isEmpty || model == k.model else { return }
+            model = k.model; dim = k.dim
+            for x in k.photos {
+                guard let d = Data(base64Encoded: x.v), d.count == k.dim * 2 else { continue }
+                let p = SetsIngest.Preview(rel: x.p, offset: x.o, length: x.l, orientation: x.r)
+                if vecs[p] == nil { vecs[p] = Self.floats(d) }
+            }
+        }
+    }
+
+    func indexed(_ items: [SetsIngest.Preview]) -> Int { lock.withLock { items.filter { vecs[$0] != nil }.count } }
+    var modelName: String { lock.withLock { model } }
+
+    func kept(_ items: [SetsIngest.Preview]) -> Data? {
+        let (m, d, list): (String, Int, [Kept.Photo]) = lock.withLock {
+            (model, dim, items.compactMap { p in vecs[p].map { Kept.Photo(p: p.rel, o: p.offset, l: p.length, r: p.orientation, v: Self.halves($0).base64EncodedString()) } })
+        }
+        return m.isEmpty ? nil : try? JSONEncoder().encode(Kept(model: m, dim: d, photos: list))
+    }
+
+    /// Embeds every photo of `items` not held yet, `batch` at a time, one request in flight; `save`
+    /// every 64 photos and at the end. One fill at a time: a new call takes over from the last.
+    func fill(_ items: [SetsIngest.Preview], save: @escaping @Sendable () -> Void) {
+        let (todo, turn): ([SetsIngest.Preview], Int) = lock.withLock { filling += 1; noModel = false; return (items.filter { vecs[$0] == nil }, filling) }
+        guard !todo.isEmpty else { return }
+        Task.detached(priority: .utility) { [weak self] in
+            guard let self else { return }
+            self.lock.withLock { self.running += 1 }
+            defer { self.lock.withLock { self.running -= 1 } }
+            guard let h = await Self.health() else { self.lock.withLock { self.noModel = true }; return }
+            let fresh = self.lock.withLock { () -> Bool in
+                if self.model != h.model { self.vecs = [:]; self.model = h.model; self.dim = h.dim; return true }
+                return false
+            }
+            let list = fresh ? items : todo
+            var since = 0, at = 0
+            while at < list.count {
+                guard self.lock.withLock({ self.filling == turn }) else { break }
+                let chunk = list[at..<min(at + Self.batch, list.count)]; at += chunk.count
+                var ps: [SetsIngest.Preview] = [], imgs: [String] = []
+                for p in chunk where !self.ingest.isGone(p.rel) {
+                    guard let j = try? self.ingest.preview(p), let s = Self.small(jpeg: j) else { continue }
+                    ps.append(p); imgs.append(s.base64EncodedString())
+                }
+                guard !imgs.isEmpty else { continue }
+                guard let e = await Self.post("image", ["images": imgs]), let emb = e["emb"] as? [[Double]], emb.count == ps.count else {
+                    self.lock.withLock { self.noModel = true }; break
+                }
+                self.lock.withLock { for (p, v) in zip(ps, emb) where v.count == self.dim { self.vecs[p] = v.map(Float.init) } }
+                since += ps.count
+                if since >= 64 { since = 0; save() }
+            }
+            if since > 0 { save() }
+        }
+    }
+
+    /// The probability per photo that it shows `texts` (the max over them); nil when the server
+    /// doesn't answer or nothing of `items` is indexed.
+    func scores(_ texts: [String], _ items: [SetsIngest.Preview]) async -> [SetsIngest.Preview: Double]? {
+        let qs = texts.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty && $0.count <= 400 }
+        guard !qs.isEmpty, let r = await Self.post("text", ["texts": Array(qs.prefix(8))]), let emb = r["emb"] as? [[Double]],
+              let scale = r["scale"] as? Double, let bias = r["bias"] as? Double else { return nil }
+        let held: [(SetsIngest.Preview, [Float])] = lock.withLock { items.compactMap { p in vecs[p].map { (p, $0) } } }
+        guard !held.isEmpty else { return nil }
+        let ts = emb.map { $0.map(Float.init) }
+        var out: [SetsIngest.Preview: Double] = [:]
+        for (p, v) in held {
+            var best = -Double.infinity
+            for t in ts where t.count == v.count {
+                var dot: Float = 0
+                for i in 0..<v.count { dot += v[i] * t[i] }
+                best = max(best, 1 / (1 + exp(-(scale * Double(dot) + bias))))
+            }
+            if best.isFinite { out[p] = best }
+        }
+        return out
+    }
+
+    // MARK: - Loopback
+
+    struct Health { let model: String; let dim: Int }
+
+    static func health() async -> Health? {
+        var req = URLRequest(url: base.appendingPathComponent("health"))
+        req.timeoutInterval = 3
+        guard let (d, r) = try? await session.data(for: req), (r as? HTTPURLResponse)?.statusCode == 200,
+              let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+              let m = j["model"] as? String, let dim = j["dim"] as? Int, dim > 0, dim <= 4096 else { return nil }
+        return Health(model: m, dim: dim)
+    }
+
+    static func post(_ path: String, _ body: [String: Any]) async -> [String: Any]? {
+        var req = URLRequest(url: base.appendingPathComponent(path))
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        guard let data = try? JSONSerialization.data(withJSONObject: body) else { return nil }
+        req.httpBody = data
+        do {
+            let (d, r) = try await session.data(for: req)
+            guard (r as? HTTPURLResponse)?.statusCode == 200, d.count < 8_000_000 else { return nil }
+            return try JSONSerialization.jsonObject(with: d) as? [String: Any]
+        } catch {
+            LuminaLog.app.info("ask match: no answer (\(error.localizedDescription, privacy: .private))")
+            return nil
+        }
+    }
+
+    // MARK: - Helpers
+
+    static func small(jpeg: Data) -> Data? {
+        guard let src = CGImageSourceCreateWithData(jpeg as CFData, [kCGImageSourceShouldCache: false] as CFDictionary) else { return nil }
+        let opts: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+                                     kCGImageSourceThumbnailMaxPixelSize: pixels]
+        guard let img = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary) else { return nil }
+        let out = NSMutableData()
+        guard let dst = CGImageDestinationCreateWithData(out, "public.jpeg" as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(dst, img, [kCGImageDestinationLossyCompressionQuality: 0.85] as CFDictionary)
+        return CGImageDestinationFinalize(dst) ? out as Data : nil
+    }
+
+    static func halves(_ v: [Float]) -> Data {
+        var h = v.map { Float16($0).bitPattern }
+        return Data(bytes: &h, count: h.count * 2)
+    }
+
+    static func floats(_ d: Data) -> [Float] {
+        d.withUnsafeBytes { raw in (0..<(d.count / 2)).map { Float(Float16(bitPattern: raw.loadUnaligned(fromByteOffset: $0 * 2, as: UInt16.self))) } }
+    }
+
+    /// Lowercase words of three letters or more, singular, for the sure band and index looks.
+    static func words(_ s: String) -> Set<String> {
+        let stop: Set<String> = ["the", "and", "with", "photo", "photos", "show", "some", "shot", "shots", "stuff", "ones", "from"]
+        var out = Set<String>()
+        for w in s.lowercased().split(whereSeparator: { !$0.isLetter }) where w.count > 2 {
+            var x = String(w)
+            if x.count > 3, x.hasSuffix("s"), !x.hasSuffix("ss") { x.removeLast() }
+            if !stop.contains(x) { out.insert(x) }
+        }
+        return out
+    }
+
+    /// `look: 'index'`: for the content's capitalised words ("the Bund", "Kyoto Tower"), the 4B index's
+    /// subject and tags of photos that name them all, subject matches first, at most six.
+    static func indexLooks(_ content: String, _ entries: [(SetsIngest.Preview, SetsAskIndex.Entry)]) -> [String] {
+        let name = content.split(whereSeparator: { !$0.isLetter }).filter { $0.first?.isUppercase == true }.map { $0.lowercased() }
+        guard !name.isEmpty else { return [] }
+        var hit: [(Bool, String)] = []
+        for (_, e) in entries {
+            let all = (e.subject + " " + e.tags.joined(separator: " ")).lowercased()
+            guard name.allSatisfy({ all.contains($0) }) else { continue }
+            let text = e.subject.isEmpty ? e.tags.joined(separator: ", ") : e.subject + ": " + e.tags.joined(separator: ", ")
+            if !hit.contains(where: { $0.1 == text }) { hit.append((name.allSatisfy { e.subject.lowercased().contains($0) }, text)) }
+        }
+        return hit.sorted { $0.0 && !$1.0 }.prefix(6).map(\.1)
+    }
+}
+#endif
