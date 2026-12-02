@@ -46,6 +46,7 @@ const WORDS={
     {k:'sky',v:'white',w:['white sky','white skies','washed out sky','blown sky','blown skies']},
     {k:'sky',v:'warm',w:['warm sky','warm skies','golden sky','sunset sky']},
     {k:'expo',v:'lift',w:['needs a lift','need a lift','underexposed','under exposed','liftable','can be lifted','dark but fixable','lift']},
+    {k:'expo',v:'clean',w:['clean lift','lifts cleanly','lift cleanly','clean','no grain']},
     {k:'expo',v:'grain',w:['grain','grainy','with grain','noisy','noisy if lifted','too dark','too dark to lift','lift with grain']},
     {k:'expo',v:'ok',w:['well exposed','exposure ok','exposed well','exposed right','good exposure']},
     {k:'eyes',v:'shut',w:['eyes shut','eyes closed','closed eyes','blinking','blinks','blink']},
@@ -309,7 +310,7 @@ const TEST={
   hi:(it,v)=>Q3(it.hi,h=>v==='blown'?h!=='none':v==='fixable'?h==='there'||h==='rebuild':h===v),
   sky:(it,v)=>Q3(it.skyV,k=>k==='none'?null:k===v), // a photo with no sky of size can't say what its sky is
   eyes:(it,v)=>Q3(it.shut,x=>v==='shut'?x:!x),
-  expo:(it,v)=>Q3(it.expo,x=>x===v),
+  expo:(it,v)=>Q3(it.expo,x=>v==='lift'?x==='lift'||x==='grain':v==='clean'?x==='lift':x===v), // needs a lift: every frame that wants one, grain or not; clean lift: without grain
   time:(it,v)=>{ if(!it.date) return false; const d=new Date(it.date), m=d.getHours()*60+d.getMinutes(); return m>=v[0]&&m<v[1]; },
   text:(it,v,ctx)=>{ if(!Array.isArray(it.text)) return false; const R=readSet(ctx,v); return R?it.text.some(w=>R.has(fold(w))):it.text.some(w=>readAs(fold(w),v)); },
   is:(it,v,ctx)=>v==='dark'?it.lum!=null&&it.lum<DARK:v==='bright'?it.lum!=null&&it.lum>=0.35:v==='retake'?it.retake===true:v==='tall'?it.tall===true:v==='wide'?it.tall===false:it.subSharp!=null?(v==='sharp'?it.subSharp>=JUDGE.soft:it.subSharp<JUDGE.soft):it.sharp==null?false:v==='sharp'?it.sharp>=ctx.sharpAt:it.sharp<ctx.sharpAt
@@ -322,7 +323,7 @@ function matches(it,scope,ctx){
 }
 const SAY={kind:{photo:'photos',video:'clips',raw:'RAW',jpeg:'JPEG',phone:'phone'},state:{new:'new',here:'already here',unread:'unreadable'},copy:{ok:'copied',bad:'not copied'},
   keep:{true:'kept',false:'not kept'},rest:{true:'the rest'},where:{row:'this row',stack:'this stack',selection:'selected',all:'everything'},has:{sky:'with sky',people:'with people',words:'with words'},is:{sharp:'sharp',soft:'soft',retake:'retakes',dark:'dark',bright:'bright',tall:'vertical',wide:'horizontal'},
-  focus:{on:'in focus',behind:'focus missed'},hi:{blown:'blown',fixable:'blown, fixable',gone:'blown, gone'},sky:{blue:'blue sky',grey:'grey sky',white:'white sky',warm:'warm sky',dark:'dark sky'},eyes:{shut:'eyes shut',open:'eyes open'},expo:{lift:'needs a lift',grain:'lift with grain',ok:'well exposed'}};
+  focus:{on:'in focus',behind:'focus missed'},hi:{blown:'blown',fixable:'blown, fixable',gone:'blown, gone'},sky:{blue:'blue sky',grey:'grey sky',white:'white sky',warm:'warm sky',dark:'dark sky'},eyes:{shut:'eyes shut',open:'eyes open'},expo:{lift:'needs a lift',clean:'clean lift',grain:'lift with grain',ok:'well exposed'}};
 // how many photos can't say for a quality chip (null), so "none in focus" is never read as "all out of focus"
 function cantTell(it,scope,ctx){ return scope.some(c=>QK.includes(c.k)&&TEST[c.k](it,c.v,ctx)===null); }
 const QK=['focus','hi','sky','eyes','expo'], WHY={focus:'no subject of size',hi:'white, but the RAW was not read',sky:'no sky of size',eyes:'no face',expo:'no ISO in the file'};
