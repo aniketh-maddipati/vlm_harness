@@ -467,12 +467,20 @@ html:not([data-full]) [data-lumina=steps] [role=tab][aria-selected=true] { text-
     <!-- Add clips (LOCAL-CHANGES 282): after Open's own inputs, so Open's folder input stays the page's first file input -->
     <input ref="{{ addRef }}" type="file" data-lumina="add-input" accept="video/*,.mp4,.mov,.m4v,.mxf,.3gp" multiple="" onChange="{{ addIn }}" style="display:none"></input>
     <input ref="{{ addDirRef }}" type="file" data-lumina="add-folder-input" webkitdirectory="" multiple="" onChange="{{ addIn }}" style="display:none"></input>
+    <sc-if value="{{ cmpOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="compare" role="dialog" aria-label="Compare films" style="position:fixed;inset:0;z-index:70;background:rgba(20,19,18,0.97);display:flex;flex-direction:column;gap:12px;padding:20px clamp(16px,3vw,40px);box-sizing:border-box">
+      <div style="flex:none;display:flex;align-items:center;gap:12px;font-size:13px"><span style="color:#EFECE6">{{ cmpHead }}</span><span style="margin-left:auto;color:#9A958D">click or 1–4 to use · esc keeps the film</span><button type="button" onClick="{{ cmpShut }}" style="box-sizing:border-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;height:28px;padding:0 12px;border-radius:6px;background:rgba(239,236,230,0.08);color:#EFECE6">Done</button></div>
+      <sc-if value="{{ cmpWait }}" hint-placeholder-val="{{ false }}"><div style="color:#B8B3AB;font-size:13px">The clip’s frame isn’t ready yet. Close and try again in a moment.</div></sc-if>
+      <div style="flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:10px">
+        <sc-for list="{{ cmps }}" as="cm" hint-placeholder-count="4"><button type="button" role="radio" aria-checked="{{ cm.on }}" data-film="{{ cm.i }}" data-lumina="compare-cell" onClick="{{ cmpPick }}" style="box-sizing:border-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;position:relative;min-width:0;min-height:0;border-radius:8px;overflow:hidden;background:#000;box-shadow:{{ cm.ring }};cursor:pointer"><canvas ref="{{ cm.ref }}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain"></canvas><span style="position:absolute;left:10px;bottom:8px;display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:5px 8px;border-radius:6px;background:rgba(20,19,18,0.72);font-size:12px;text-align:left"><span style="color:#EFECE6;font-weight:700">{{ cm.t }}</span><span style="color:#9A958D">{{ cm.say }}</span></span></button></sc-for>
+      </div>
+    </div></sc-if>
     <!-- The Reel (2026-12-02): the ranges picked in the Viewer as one cut, in shot order, with music and sound sync -->
     <sc-if value="{{ isReel }}" hint-placeholder-val="{{ false }}">
       <div data-screen-label="Reel" data-lumina="reel" style="flex:1;min-height:0;display:flex;flex-direction:column;gap:12px;padding:16px clamp(16px,3vw,40px) 12px;box-sizing:border-box;overflow:hidden">
         <div data-lumina="reel-picture" style="flex:1 1 auto;min-height:120px;position:relative;background:#000;border-radius:8px;overflow:hidden">
           <video ref="{{ rlVaRef }}" data-lumina="reel-a" style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0"></video>
           <video ref="{{ rlVbRef }}" data-lumina="reel-b" style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0"></video>
+          <canvas ref="{{ rlGlRef }}" data-lumina="reel-look" style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0;pointer-events:none"></canvas>
           <sc-if value="{{ rlEmpty }}" hint-placeholder-val="{{ false }}"><div data-lumina="reel-empty" style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:#B8B3AB;font-size:14px;text-align:center;padding:24px"><span>No ranges yet. In the Viewer, I and O pick a range, or double-click a run on the band.</span><button type="button" onClick="{{ rlBack }}" style="display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;border-radius:6px;border:0;margin:0;font:inherit;font-size:13px;cursor:pointer;-webkit-appearance:none;appearance:none;background:rgba(239,236,230,0.08);color:#EFECE6">Back to Skim</button></div></sc-if>
         </div>
         <div data-lumina="reel-bar" style="flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;font-size:13px">
@@ -934,6 +942,8 @@ html:not([data-full]) [data-lumina=steps] [role=tab][aria-selected=true] { text-
                 <sc-if value="{{ lk.pasteOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="look-paste" title="{{ lk.pasteTip }}" onClick="{{ lkPaste }}" style="box-sizing:border-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;height:28px;padding:0 9px;border-radius:6px;background:rgba(239,236,230,0.08);color:#EFECE6">Paste</button></sc-if>
                 <sc-if value="{{ lk.resetOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="look-reset" title="Back to the clip as shot · ⌘Z puts it back" onClick="{{ lkReset }}" style="box-sizing:border-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;height:28px;padding:0 9px;border-radius:6px;color:#9A958D">Reset all</button></sc-if>
               </span></div>
+            <div data-lumina="look-layer" role="tablist" aria-label="What the look changes" title="{{ lk.toTip }}" style="display:flex;padding:2px;border-radius:7px;background:rgba(239,236,230,0.06);font-size:12px"><sc-for list="{{ lk.tos }}" as="lo" hint-placeholder-count="3"><button type="button" role="tab" aria-selected="{{ lo.on }}" data-lkto="{{ lo.k }}" onClick="{{ lkToGo }}" style="box-sizing:border-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;flex:1 1 0;min-width:0;height:28px;border-radius:5px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:{{ lo.bg }};color:{{ lo.fg }}">{{ lo.t }}</button></sc-for></div>
+            <sc-if value="{{ lk.filmsOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="look-films" role="radiogroup" aria-label="Film" style="display:flex;flex-wrap:wrap;gap:4px;align-items:center;font-size:12px"><sc-for list="{{ lk.films }}" as="fm" hint-placeholder-count="4"><button type="button" role="radio" aria-checked="{{ fm.on }}" data-film="{{ fm.i }}" title="{{ fm.tip }}" onClick="{{ filmGo }}" style="box-sizing:border-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;height:28px;padding:0 10px;border-radius:14px;background:{{ fm.bg }};color:{{ fm.fg }}">{{ fm.t }}</button></sc-for><button type="button" data-lumina="look-compare" title="The frame through each film, side by side · G" onClick="{{ lk.cmpGo }}" style="box-sizing:border-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;margin-left:auto;height:28px;padding:0 10px;border-radius:6px;background:rgba(239,236,230,0.08);color:#EFECE6">Compare · G</button></div></sc-if>
             <div data-lumina="look-tgts" role="tablist" aria-label="Color · 1 to 5" style="display:flex;gap:2px"><sc-for list="{{ lk.tgts }}" as="lt" hint-placeholder-count="5"><button type="button" role="tab" aria-selected="{{ lt.on }}" data-lkt="{{ lt.k }}" title="{{ lt.tip }}" onClick="{{ lkTgt }}" style="box-sizing:border-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;gap:5px;padding:7px 0 6px;border-radius:8px;background:{{ lt.bg }};color:{{ lt.fg }}"><span style="position:relative;flex:none;width:24px;height:24px;border-radius:{{ lt.rad }};background:{{ lt.mbg }};box-shadow:inset 0 0 0 1px rgba(239,236,230,0.2)"><span style="position:absolute;left:{{ lt.x }};top:{{ lt.y }};width:7px;height:7px;margin:-3.5px;border-radius:50%;background:{{ lt.dot }};box-shadow:0 0 0 1.5px #161514"></span></span><span style="font-size:12px;font-weight:700;white-space:nowrap">{{ lt.t }}</span></button></sc-for></div>
             <div data-lumina="look-hub-row" style="display:flex;justify-content:center;align-items:stretch;gap:12px;padding:4px 4px 0">
               <div data-lumina="look-hub" data-hub="{{ lk.hubT }}" ref="{{ lkHubRef }}" tabIndex="0" role="group" aria-roledescription="color pad" aria-label="{{ lk.hubAria }}" title="{{ lk.hubTip }}" onPointerDown="{{ lkHubDown }}" onDoubleClick="{{ lkHubDbl }}" style="position:relative;flex:1 1 auto;min-width:220px;max-width:300px;aspect-ratio:1 / 1;border-radius:{{ lk.hubRad }};background:{{ lk.hubBg }};box-shadow:inset 0 0 0 1px rgba(239,236,230,0.16);cursor:crosshair;touch-action:none"><div style="position:absolute;left:50%;top:6%;bottom:6%;width:1px;background:rgba(239,236,230,0.14);opacity:{{ lk.hubLine }}"></div><div style="position:absolute;top:50%;left:6%;right:6%;height:1px;background:rgba(239,236,230,0.14);opacity:{{ lk.hubLine }}"></div><div style="position:absolute;left:50%;top:50%;width:5px;height:5px;margin:-2.5px;border-radius:50%;background:rgba(239,236,230,0.45)"></div><span style="position:absolute;font-size:11px;font-weight:600;color:rgba(239,236,230,0.5);pointer-events:none;white-space:nowrap;left:50%;top:7px;transform:translateX(-50%)">{{ lk.axT }}</span><span style="position:absolute;font-size:11px;font-weight:600;color:rgba(239,236,230,0.5);pointer-events:none;white-space:nowrap;left:50%;bottom:7px;transform:translateX(-50%)">{{ lk.axB }}</span><span style="position:absolute;font-size:11px;font-weight:600;color:rgba(239,236,230,0.5);pointer-events:none;white-space:nowrap;left:8px;top:50%;transform:translateY(-130%)">{{ lk.axL }}</span><span style="position:absolute;font-size:11px;font-weight:600;color:rgba(239,236,230,0.5);pointer-events:none;white-space:nowrap;right:8px;top:50%;transform:translateY(-130%)">{{ lk.axR }}</span><span role="slider" aria-label="{{ lk.a1n }}" aria-valuemin="{{ lk.a1lo }}" aria-valuemax="{{ lk.a1hi }}" aria-valuenow="{{ lk.a1v }}" aria-valuetext="{{ lk.a1t }}" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap">{{ lk.a1n }} {{ lk.a1t }}</span><span role="slider" aria-label="{{ lk.a2n }}" aria-valuemin="{{ lk.a2lo }}" aria-valuemax="{{ lk.a2hi }}" aria-valuenow="{{ lk.a2v }}" aria-valuetext="{{ lk.a2t }}" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap">{{ lk.a2n }} {{ lk.a2t }}</span><div data-lumina="look-hub-dot" style="position:absolute;left:{{ lk.hubX }};top:{{ lk.hubY }};width:20px;height:20px;margin:-10px;border-radius:50%;background:#EFECE6;box-shadow:0 0 0 2.5px #161514,0 2px 6px rgba(0,0,0,0.55);pointer-events:none"></div><sc-if value="{{ lk.hubLive }}" hint-placeholder-val="{{ false }}"><div data-lumina="look-hub-vals" style="position:absolute;left:{{ lk.hubX }};top:{{ lk.hubY }};transform:{{ lk.hlTr }};display:flex;flex-direction:column;gap:1px;padding:4px 7px;border-radius:6px;background:rgba(22,21,20,0.88);box-shadow:0 0 0 1px rgba(255,210,122,0.45);color:#FFD27A;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;pointer-events:none"><span>{{ lk.hl1 }}</span><span>{{ lk.hl2 }}</span></div></sc-if></div>
@@ -1633,7 +1643,7 @@ class Component extends DCLogic {
   evLinger(ids) { clearTimeout(this.evT); this.setState({evHot:ids}); this.evT = setTimeout(() => this.setState({evHot:null}), 1000); }
   evMeasure(ids) { setTimeout(() => this.remeasure(ids.map(id => this.byId && this.byId[id]).filter(c => c && c.facts && c.facts.state === 'ready')), 0); }
   // a look step changed these clips (prev / next: id → look or null): when Exposure moved, the pill and the measures follow
-  evMoved(ids, prev, next) { const mv = ids.filter(id => Component.lkGet(prev[id], 'ev') !== Component.lkGet(next[id], 'ev')); if (mv.length) { this.evLinger(mv); this.evMeasure(mv); } }
+  evMoved(ids, prev, next) { const mv = ids.filter(id => this.byId && this.byId[id] && Component.lkGet(prev[id], 'ev') !== Component.lkGet(next[id], 'ev')); if (mv.length) { this.evLinger(mv); this.evMeasure(mv); } }
   // the look Exposure of these clips set to val (id → stops), one look step
   evSetAll(ids, val, say) {
     this.lkBegin(ids); const m = {...this.looks()};
@@ -2378,6 +2388,7 @@ class Component extends DCLogic {
     if (code === 'KeyI') { e.preventDefault(); this.rngIn(c, this.rngT(c)); return true; }
     if (code === 'KeyO') { e.preventDefault(); this.rngOut(c, this.rngT(c)); return true; }
     if (code === 'KeyJ') { e.preventDefault(); this.jl(-1); return true; }
+    if (code === 'KeyG') { e.preventDefault(); this.cmpOpen(); return true; }
     if (code === 'KeyL') { e.preventDefault(); this.jl(1); return true; }
     return false;
   }
@@ -2440,8 +2451,14 @@ class Component extends DCLogic {
   rlIdx(S, t) { for (let i = S.length - 1; i >= 0; i--) if (t >= S[i].at - 1e-6) return i; return 0; }
   rlUrl(c) { const m = this.rlUrls || (this.rlUrls = new Map()); if (!m.has(c.id) && c._file) m.set(c.id, URL.createObjectURL(c._file)); return m.get(c.id) || null; }
   rlDrop() { this.rlStop(); for (const u of (this.rlUrls || new Map()).values()) URL.revokeObjectURL(u); this.rlUrls = null; for (const v of [this.rlVa, this.rlVb]) if (v) { v.removeAttribute('src'); try { v.load(); } catch (x) {} v.rlFor = null; } }
-  rlVaRef = el => { this.rlVa = el || null; if (el) { el.playsInline = true; el.preload = 'auto'; this.rlShow(); } };
-  rlVbRef = el => { this.rlVb = el || null; if (el) { el.playsInline = true; el.preload = 'auto'; } };
+  rlVid(el) { el.playsInline = true; el.preload = 'auto'; ['seeked', 'loadeddata'].forEach(k => el.addEventListener(k, () => { if (el === this.rlOn) this.rlDraw(); })); }
+  rlVaRef = el => { this.rlVa = el || null; if (el) { this.rlVid(el); this.rlShow(); } };
+  rlVbRef = el => { this.rlVb = el || null; if (el) this.rlVid(el); };
+  // The Reel's picture goes through the same looks as the Viewer (camera base, film, the clip's own, and the log preview):
+  // the shot on show is drawn on one WebGL canvas every frame; without WebGL the videos show as they are.
+  rlGlRef = el => { this.rlGlCv = el || null; if (el) this.rlDraw(); };
+  rlDraw() { const cv = this.rlGlCv, v = this.rlOn, s = v && v.rlShot, c = s && this.byId && this.byId[s.id]; if (!cv || !v || !c || v.readyState < 2 || !(v.videoWidth > 0)) return; const g = this.glOn(cv, 'rlGl'); this.rlGlOk = !!g && this.gradeRun(g, c, this.lookFull(c) || {}, v, 1); cv.style.opacity = this.rlGlOk ? '1' : '0'; this.rlFront(v); }
+  rlLook() { if (this.state.step === 'reel') this.rlDraw(); }
   rlAuRef = el => { this.rlAu = el || null; if (el && this.mu) el.src = this.mu.url; };
   rlMuRef = el => { this.rlMuEl = el || null; };
   rlCvRef = el => { this.rlCv = el || null; this.rlKey = null; if (el) { this.rlPaint(); if (typeof ResizeObserver !== 'undefined') { if (this.rlRO) this.rlRO.disconnect(); this.rlRO = new ResizeObserver(() => this.rlPaint()); this.rlRO.observe(el); } } };
@@ -2454,7 +2471,7 @@ class Component extends DCLogic {
     if (Math.abs(v.currentTime - ct) > 0.03) { if (v.readyState >= 1) v.currentTime = ct; else v.addEventListener('loadedmetadata', () => { if (v.rlShot === s) v.currentTime = ct; }, {once:true}); }
     return true;
   }
-  rlFront(v) { this.rlOn = v; for (const x of [this.rlVa, this.rlVb]) if (x) x.style.opacity = x === v ? '1' : '0'; }
+  rlFront(v) { this.rlOn = v; for (const x of [this.rlVa, this.rlVb]) if (x) x.style.opacity = x === v && !this.rlGlOk ? '1' : '0'; }
   rlShow() {
     const S = this.rlS || (this.rlS = this.rlShots()); if (!S.length || !this.rlVa) return;
     const t = Math.max(0, Math.min(this.rlLen(S) - 0.001, this.rlT || 0)), i = this.rlIdx(S, t), v = this.rlOn || this.rlVa, o = v === this.rlVa ? this.rlVb : this.rlVa;
@@ -2480,7 +2497,7 @@ class Component extends DCLogic {
       const ct = (this.rlOn.rlShot || s).a + Math.max(0, t - (this.rlOn.rlShot || s).at), voice = this.rlVoice(this.rlOn.rlShot || s, ct), vol = this.rlVol;
       const want = {m:mu ? (voice ? Component.RL.duck : Component.RL.music) : 0, c:mu ? (voice ? 1 : 0.55) : 1};
       vol.m += (want.m - vol.m) * 0.12; vol.c += (want.c - vol.c) * 0.12; if (au && mu) { au.volume = Math.max(0, Math.min(1, vol.m)); if (Math.abs(au.currentTime - (t + (mu.off || 0))) > 0.15) au.currentTime = t + (mu.off || 0); } this.rlOn.volume = Math.max(0, Math.min(1, vol.c));
-      this.rlHead(); const ms = performance.now(); if (ms - (this.rlUiAt || 0) > 200) { this.rlUiAt = ms; this.rlUi(); }
+      this.rlDraw(); this.rlHead(); const ms = performance.now(); if (ms - (this.rlUiAt || 0) > 200) { this.rlUiAt = ms; this.rlUi(); }
       this.rlRaf = requestAnimationFrame(tick);
     };
     cancelAnimationFrame(this.rlRaf); this.rlRaf = requestAnimationFrame(tick); this.rlUi();
@@ -2561,7 +2578,7 @@ class Component extends DCLogic {
       rlMuT:mu ? 'Remove ' + mu.name : 'Music…', rlMuGo:this.rlMuPick, rlMuSay:!mu ? 'No music' : mu.state === 'beats' ? '♪ ' + mu.name + ' · finding the beat…' : mu.state === 'none' ? '♪ ' + mu.name + ' · no beat found' : '♪ ' + mu.name + ' · ' + Math.round(mu.bpm) + ' bpm' + (this.rlSnapOn() ? ' · ' + n + ' of ' + this.plural(S.length, 'cut') + ' on the beat' : ''),
       rlSnapOn:!!(mu && mu.beats && mu.beats.length), rlSnapA:this.rlSnapOn() ? 'true' : 'false', rlSnapGo:this.rlSnapGo, rlSnapFg:this.rlSnapOn() ? '#1E1D1B' : '#B8B3AB', rlSnapBg:this.rlSnapOn() ? '#FFD27A' : 'rgba(239,236,230,0.06)',
       rlSyncOn:!!api, rlSyncGo:this.rlSyncGo, rlSyncT:this.rlSyncing ? 'Syncing sound…' : 'Sync sound', rlSaid:this.rlSaid || '', rlSaidOn:!!this.rlSaid,
-      rlVaRef:this.rlVaRef, rlVbRef:this.rlVbRef, rlAuRef:this.rlAuRef, rlMuRef:this.rlMuRef, rlMuIn:this.rlMuIn, rlCvRef:this.rlCvRef, rlPhRef:this.rlPhRef, rlDown:this.rlDown, rlMove:this.rlMove, rlUp:this.rlUp, rlH:Component.RL.h,
+      rlVaRef:this.rlVaRef, rlVbRef:this.rlVbRef, rlGlRef:this.rlGlRef, rlAuRef:this.rlAuRef, rlMuRef:this.rlMuRef, rlMuIn:this.rlMuIn, rlCvRef:this.rlCvRef, rlPhRef:this.rlPhRef, rlDown:this.rlDown, rlMove:this.rlMove, rlUp:this.rlUp, rlH:Component.RL.h,
       rlBack:() => this.setStep('skim')};
   }
   // the start of the next (d 1) or last (d −1) stretch worth a look from the frame on show; false when there is none
@@ -3485,6 +3502,7 @@ class Component extends DCLogic {
     if (st.storeOn && k === 'Escape') return this.storeShut();
     if (st.cacheOpen && k === 'Escape') return this.cacheShut();
     if (kl === 'r' && e.shiftKey && !meta && !e.altKey && !(t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA'))) { e.preventDefault(); return this.pvToggle(); }
+    if (this.cmpKeys(e)) return;
     if (this.rlKeys(e)) return;
     if (st.step !== 'skim') {
       if (st.step === 'export') { if (meta && k === 'Enter') { e.preventDefault(); return this.wsPlanN() ? this.wsApply() : this.download(); } if (this.wsKey(e)) return; if (k === 'Escape' && !(t && t.tagName === 'INPUT')) { e.preventDefault(); return this.setStep('skim'); } }
@@ -3994,7 +4012,7 @@ class Component extends DCLogic {
       lv0:sk && !empty && !st.cv && st.lv === 0, lv1:sk && !empty && !st.cv && st.lv === 1, lv2:sk && !empty && st.lv === 2 && !!curC,
       scRef:this.scRef, scScroll:this.scScroll, scrubRef:this.scrubRef, panRef:this.panRef, gridDown:this.gridDown,
       tEnter:this.tEnter, tClick:this.tClick, tDbl:this.tDbl, gEnter:this.gEnter, gClick:this.gClick, gDbl:this.gDbl, sClick:this.sClick, tsGo:this.tsGo, tsBack:false, tsFwd:false, backClick:this.backClick, tPos:'', tPosW:0, nbOn:false, nbrs:[], skimBarD:'flex', infoPos:'static', lv2Rows:'auto', topCol:'1', picRow:'2', infoCol:'1', infoRow:'3',
-      wClick:this.wClick, gdCvRef:this.gdCvRef, lk:{on:false, secs:[], hues:[], rows:[], tgts:[]}, lkSec:this.lkSec, lkHue:this.lkHue, lkTgt:this.lkTgt, lkHubRef:this.lkHubRef, lkHubDown:this.lkHubDown, lkHubDbl:this.lkHubDbl, lkStripDown:this.lkStripDown, lkStripDbl:this.lkStripDbl, lkMoreGo:this.lkMoreGo, lkDown:this.lkDown, lkDbl:this.lkDbl, lkWheelDown:this.lkWheelDown, lkWheelDbl:this.lkWheelDbl, lkCopy:this.lkCopy, lkPaste:this.lkPaste, lkReset:this.lkReset,
+      wClick:this.wClick, gdCvRef:this.gdCvRef, lk:{on:false, secs:[], hues:[], rows:[], tgts:[], tos:[], films:[]}, lkToGo:this.lkToGo, filmGo:this.filmGo, cmpPick:this.cmpPick, lkSec:this.lkSec, lkHue:this.lkHue, lkTgt:this.lkTgt, lkHubRef:this.lkHubRef, lkHubDown:this.lkHubDown, lkHubDbl:this.lkHubDbl, lkStripDown:this.lkStripDown, lkStripDbl:this.lkStripDbl, lkMoreGo:this.lkMoreGo, lkDown:this.lkDown, lkDbl:this.lkDbl, lkWheelDown:this.lkWheelDown, lkWheelDbl:this.lkWheelDbl, lkCopy:this.lkCopy, lkPaste:this.lkPaste, lkReset:this.lkReset,
       scrubMove:this.scrubMove, viewTap:this.viewTap, viewDbl:this.viewDbl, gridDbl:this.gridDbl, picMove:this.picMove, picDown:this.picDown, picLeave:this.picLeave, picClick:this.picClick, vidRef:this.vidRef, fgCvRef:this.fgCvRef, fgClick:this.fgClick, sbCvRef:this.sbCvRef, sbSkRef:this.sbSkRef, sbLbRef:this.sbLbRef, sbPhRef:this.sbPhRef, sbDown:this.sbDown, sbMove:this.sbMove, sbUp:this.sbUp, sbLeave:this.sbLeave, sbDbl:this.sbDbl, playGo:this.playGo, pvCvRef:this.pvCvRef, olCvRef:this.olCvRef, olChip:this.olChip, olClick:this.olClick, folGo:this.folGo, folStop:this.folStop, folMatte:this.folMatte, folDrop:this.folDrop, folFix:this.folFix, folSeg:this.folSeg, folRemove:this.folRemove,
       grid42:true,
       boxOn:!!st.box && (st.box.w + st.box.h > 6), box:st.box || base.box,
@@ -6547,7 +6565,40 @@ void main() {
     this.lookT = setTimeout(() => this.persist(k, Object.keys(this.lookM).length ? JSON.stringify(this.lookM) : null), 300);
     this.setState(s => ({lkTick:(s.lkTick || 0) + 1})); this.gradeDraw();
   }
-  lookOf(id) { return this.looks()[id] || null; }
+  lookOf(id) { const m = this.looks(); return m[id] || (String(id).indexOf('@film:') === 0 ? Component.filmPre(id) : null); }
+  // Layers (2026-12-02): every clip is drawn through its camera's base look (one per camera: the phone matched to the Sony,
+  // say), then the shoot's film look (one of four, Neutral at first), then its own. The Color panel edits one layer at a
+  // time (lkTo: this clip · all of the camera's clips · the film). Stacked, the moves add up; a zone's tint adds as a
+  // vector (hue the angle, strength the length). Kept with the clips' looks: '@cam:<camera>', '@film:0…3', '@filmOn'.
+  static FILMS = [['Neutral', {}],
+    ['Warm', {temp:18, tint:4, con:8, hl:-12, sh:10, vib:8, 'grade.sh.h':30, 'grade.sh.s':12, 'grade.hi.h':45, 'grade.hi.s':14}],
+    ['Golden', {temp:28, tint:6, con:12, hl:-20, sh:6, sat:-6, 'mix.orange.s':12, 'mix.blue.s':-25, 'mix.green.h':-20, 'mix.green.s':-15, 'grade.hi.h':48, 'grade.hi.s':22, 'grade.sh.h':200, 'grade.sh.s':8}],
+    ['Soft', {temp:14, con:-14, bl:18, hl:-18, sat:-12, vib:6, 'grade.mid.h':35, 'grade.mid.s':10, 'grade.all.l':4}]];
+  static filmPre(id) { const f = Component.FILMS[+String(id).slice(6)]; return f ? {...f[1]} : null; }
+  static lkStack(...Ls) {
+    const out = {}, P = new Set(), D = Component.lkDef; Ls.forEach(L => L && Object.keys(L).forEach(p => P.add(p)));
+    for (const p of P) { if (/^grade\.\w+\.[hs]$/.test(p)) continue; let v = D(p); for (const L of Ls) if (L) v += Component.lkGet(L, p) - D(p); v = Component.lkClean(p, v); if (v !== D(p)) out[p] = v; }
+    for (const z of ['sh', 'mid', 'hi', 'all']) {
+      let x = 0, y = 0; for (const L of Ls) { if (!L) continue; const s = Component.lkGet(L, 'grade.' + z + '.s'), h = Component.lkGet(L, 'grade.' + z + '.h') * Math.PI / 180; x += s * Math.sin(h); y += s * Math.cos(h); }
+      const s = Component.lkClean('grade.' + z + '.s', Math.hypot(x, y)); if (s >= 0.5) { out['grade.' + z + '.s'] = s; out['grade.' + z + '.h'] = Component.lkClean('grade.' + z + '.h', Math.atan2(x, y) * 180 / Math.PI); }
+    }
+    return Component.lkFlat(out) ? null : out;
+  }
+  // The camera a clip came from: the Mac's reading when there is one (signals), else the names the cameras give files.
+  static camOf(c, kind) {
+    const n = String(c && c.name || ''), ext = (n.match(/\.(\w+)$/) || ['', ''])[1].toUpperCase();
+    const k = kind === 'sony' || kind === 'phone' ? kind : (c && c.profile && c.profile.source === 'sidecar') || /^C\d{4}/i.test(n) ? 'sony' : /^IMG_\d+/i.test(n) || ext === 'MOV' ? 'phone' : 'other';
+    return {key:k, name:k === 'sony' ? 'Sony' : k === 'phone' ? 'phone' : 'other camera'};
+  }
+  camOf(c) { const r = this.sgOf ? this.sgOf(c) : null, k = r && r.data && r.data.camera ? r.data.camera.kind : null; return Component.camOf(c, k); }
+  filmOn() { const f = this.looks()['@filmOn']; return f && f.i >= 1 && f.i < Component.FILMS.length ? f.i : 0; }
+  lookFull(c) { const m = this.looks(); return c ? Component.lkStack(m['@cam:' + this.camOf(c).key], this.lookOf('@film:' + this.filmOn()), m[c.id]) : null; }
+  lkTo() { const t = this.state.lkTo; return t === 'cam' || t === 'film' ? t : 'clip'; }
+  lkId(c) { const t = this.lkTo(); return t === 'cam' ? '@cam:' + this.camOf(c).key : t === 'film' ? '@film:' + this.filmOn() : c.id; }
+  lkWho(c) { const t = this.lkTo(); return t === 'cam' ? 'all ' + this.camOf(c).name + ' clips' : t === 'film' ? 'the ' + Component.FILMS[this.filmOn()][0] + ' film' : c.name; }
+  lkToGo = e => { const t = e.currentTarget.getAttribute('data-lkto'); this.lkBurstEnd && this.lkBurstEnd(); this.setState({lkTo:t}); };
+  filmGo = e => { const i = +e.currentTarget.getAttribute('data-film'); this.filmPick(i); };
+  filmPick(i) { if (!(i >= 0 && i < Component.FILMS.length) || i === this.filmOn()) return; const m = {...this.looks()}; if (i) m['@filmOn'] = {i}; else delete m['@filmOn']; this.looksPut(m); this.flash('Film: ' + Component.FILMS[i][0] + ' · every clip', 1600); this.rlLook && this.rlLook(); }
   // Export: the .cube for each clip with a look (Final Cut's Custom LUT effect). The clip goes to Final Cut with Camera LUT
   // None and the cube carries what the preview shows it through (lkIn: the S-Log3 conversion for S-Log3 clips, the filter
   // for S-Log2 and HLG, nothing for Rec.709), then the look. Final Cut reads a custom LUT only from its own Custom LUTs folder,
@@ -6559,7 +6610,7 @@ void main() {
     const safe = t => String(t || '').replace(/[\/:\\\u0000-\u001f]/g, ' ').replace(/^[.\s]+/, '').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Skim';
     const ev = safe(event);
     (clips || []).forEach(c => {
-      const L = Component.lkNoEv(M[c.id]); if (Component.lkFlat(L)) return;
+      const L = Component.lkNoEv(this.lookFull ? this.lookFull(c) : M[c.id]); if (Component.lkFlat(L)) return;
       const g = c.profile && c.profile.gamma, mode = g === 'S-Log3' ? 1 : g === 'S-Log2' || g === 'HLG' ? 2 : 0, stem = safe(String(c.name || '').replace(/\.\w+$/, ''));
       const k = mode + '|' + JSON.stringify(Object.keys(L).sort().map(p => [p, L[p]]));
       let e = memo.get(k);
@@ -6570,7 +6621,7 @@ void main() {
     return out;
   }
   // Export: each clip's look Exposure as Final Cut's Exposure slider value (lkFcpEv), only those that move it.
-  lkEvs(clips) { const M = this.looks ? this.looks() : {}, out = {}; (clips || []).forEach(c => { const v = Component.lkFcpEv(M[c.id]); if (v) out[c.id] = v; }); return out; }
+  lkEvs(clips) { const M = this.looks ? this.looks() : {}, out = {}; (clips || []).forEach(c => { const v = Component.lkFcpEv(this.lookFull ? this.lookFull(c) : M[c.id]); if (v) out[c.id] = v; }); return out; }
   // One undo step per gesture: the look before the drag and after it.
   lkBegin(ids) { const m = this.looks(); this.lkPrev = {ids, prev:Object.fromEntries(ids.map(id => [id, m[id] ? {...m[id]} : null]))}; }
   lkEnd(say) {
@@ -6579,9 +6630,9 @@ void main() {
     this.pushStep({k:'look', ids:b.ids, prev:b.prev, next, say}); this.evMoved(b.ids, b.prev, next);
   }
   lkSet(id, p, v) {
-    const m = {...this.looks()}, L = {...(m[id] || {})}; v = Component.lkClean(p, v);
+    const m = {...this.looks()}, L = {...(this.lookOf(id) || {})}; v = Component.lkClean(p, v);
     if (v === Component.lkDef(p)) delete L[p]; else L[p] = v;
-    if (Component.lkFlat(L)) delete m[id]; else m[id] = L;
+    if (Component.lkFlat(L) && String(id).indexOf('@film:') !== 0) delete m[id]; else m[id] = L;
     this.looksPut(m);
   }
   // The hub (LOCAL-CHANGES 326): one large control, five targets. Light and Color are pads (two sliders at once),
@@ -6606,7 +6657,7 @@ void main() {
   lkHubT() { const t = this.state.lkT; return Component.LK_TGTS.some(x => x[0] === t) ? t : 'light'; }
   lkHubPut(id, t, u, v) { const o = Component.lkHubVals(t, u, v); Object.keys(o).forEach(p => this.lkSet(id, p, o[p])); }
   lkVals(c) {
-    const st = this.state, L = this.lookOf(c.id) || {}, G = p => Component.lkGet(L, p), hue = st.lkHue || 'blue', t = this.lkHubT(), wheel = Component.lkHubWheel(t);
+    const st = this.state, L = this.lookOf(this.lkId(c)) || {}, G = p => Component.lkGet(L, p), hue = st.lkHue || 'blue', t = this.lkHubT(), wheel = Component.lkHubWheel(t);
     const sec = Component.LK_MORE.some(x => x[0] === st.lkSec) ? st.lkSec : 'tone', more = !!st.lkMore;
     const row = (p, l) => { const [a, b] = Component.lkRange(p), v = G(p), d = Component.lkDef(p), f = (v - a) / (b - a), f0 = (d - a) / (b - a), set = v !== d;
       return {p, l, v:Component.lkFmt(p, v), vc:set ? '#EFECE6' : '#9A958D', bg:st.lkOn === p ? 'rgba(239,236,230,0.06)' : 'transparent', d:(f0 * 100).toFixed(2) + '%', fl:(Math.min(f, f0) * 100).toFixed(2) + '%', fw:(Math.abs(f - f0) * 100).toFixed(2) + '%', kx:(f * 100).toFixed(2) + '%'}; };
@@ -6637,6 +6688,9 @@ void main() {
     const hubPs = new Set(['ev', 'con', 'temp', 'tint', ...['sh', 'mid', 'hi'].flatMap(z => ['h', 's', 'l'].map(k => 'grade.' + z + '.' + k))]);
     const nMore = Object.keys(L).filter(p => !hubPs.has(p) && !/^grade\.\w+\.h$/.test(p) && G(p) !== Component.lkDef(p)).length;
     return {on:true, colorOn:!olOn, colorBg:tc.bg, colorFg:tc.fg, colorGo:() => { if (this.state.ol) this.olClick(); }, olTab:olA, olOn, olBg:to.bg, olFg:to.fg, olGo:() => { if (!this.state.ol) this.olClick(); }, say:Component.lkWords(L), resetOn:!Component.lkFlat(L), pasteOn:!!this.lkClip, pasteTip:this.lkClip ? 'Paste ' + this.lkClip.from + "'s look · ⌘V · " + Component.lkWords(this.lkClip.L) : '',
+      tos:[['clip', 'This clip'], ['cam', 'All ' + this.camOf(c).name + ' clips'], ['film', 'Film']].map(([k, n]) => { const on = k === this.lkTo(); return {k, t:n, on:on ? 'true' : 'false', bg:on ? '#5B5854' : 'transparent', fg:on ? '#EFECE6' : '#9A958D'}; }),
+      filmsOn:this.lkTo() === 'film', films:Component.FILMS.map(([n], i) => { const on = i === this.filmOn(); return {i, t:n, on:on ? 'true' : 'false', bg:on ? '#FFD27A' : 'rgba(239,236,230,0.06)', fg:on ? '#1E1D1B' : '#B8B3AB', tip:n + ' on every clip'}; }),
+      cmpGo:this.cmpOpen, toTip:'What the sliders change: this clip, every clip from its camera, or the film on every clip',
       tgts, hubT:t, hubRad:wheel ? '50%' : '10px', hubBg:wheel ? BG.wheel : BG[t], hubX:(50 + hu * 50).toFixed(2) + '%', hubY:(50 - hv * 50).toFixed(2) + '%', hubLine:wheel ? '0' : '1',
       hubAria:tName + ' · ' + a1.n + ' ' + a1.t + ' · ' + a2.n + ' ' + a2.t + (wheel ? ' · luminance ' + F('grade.' + t + '.l', zl) : ''), hubTip:tName + ' · drag or scroll · arrows step, ⇧ fine · 2×click or ⌥-click resets · 1–5 switch',
       a1n:a1.n, a1v:a1.v, a1t:a1.t, a1lo:a1.lo, a1hi:a1.hi, a2n:a2.n, a2v:a2.v, a2t:a2.t, a2lo:a2.lo, a2hi:a2.hi,
@@ -6668,45 +6722,45 @@ void main() {
       if (rel) { const k = ev.shiftKey ? 0.25 : 1; cur = [cur[0] + (ev.clientX - last[0]) / r.width * 2 * k, cur[1] - (ev.clientY - last[1]) / r.height * 2 * k]; }
       else { cur = abs; if (wheel) { if (Math.hypot(cur[0], cur[1]) < 0.02) cur = [0, 0]; } else cur = cur.map(x => Math.abs(x) < 0.02 ? 0 : x); }
       if (wheel) { const m = Math.hypot(cur[0], cur[1]); if (m > 1) cur = [cur[0] / m, cur[1] / m]; } else cur = cur.map(x => Math.max(-1, Math.min(1, x)));
-      last = [ev.clientX, ev.clientY]; this.lkHubPut(c.id, t, cur[0], cur[1]); };
-    this.lkBegin([c.id]); this.setState({lkOn:'hub'}); mv(e);
-    const up = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); this.setState({lkOn:null}); this.lkClickEnd(c, 'hub' + t, this.lkHubName(t) + ' on ' + c.name, far < 4, x0, y0); };
+      last = [ev.clientX, ev.clientY]; this.lkHubPut(this.lkId(c), t, cur[0], cur[1]); };
+    this.lkBegin([this.lkId(c)]); this.setState({lkOn:'hub'}); mv(e);
+    const up = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); this.setState({lkOn:null}); this.lkClickEnd(c, 'hub' + t, this.lkHubName(t) + ' on ' + this.lkWho(c), far < 4, x0, y0); };
     window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
   };
   lkHubDbl = () => { const c = this.byId && this.byId[this.state.cur], t = this.lkHubT(); if (!c) return; this.lkClickBack(c, 'hub' + t); this.lkHubReset(c, t); };
   // A double-click's first press already moved the dot: its step is taken back, so ⌘Z after the reset brings the look from before it.
-  lkClickEnd(c, kind, say, still, x, y) { const b = this.lkPrev, pv = b && b.prev[c.id], moved = !!b && JSON.stringify(pv || null) !== JSON.stringify(this.lookOf(c.id)); this.lkEnd(say); this.lkClick = still ? {id:c.id, kind, say, pv, moved, x, y, at:Date.now()} : null; }
+  lkClickEnd(c, kind, say, still, x, y) { const b = this.lkPrev, pv = b && b.prev[this.lkId(c)], moved = !!b && JSON.stringify(pv || null) !== JSON.stringify(this.lookOf(this.lkId(c))); this.lkEnd(say); this.lkClick = still ? {id:this.lkId(c), kind, say, pv, moved, x, y, at:Date.now()} : null; }
   // the second press of a double-click (on the spot of a still click just before) moves nothing: the double-click resets
   lkTwice(e, kind) { const h = this.lkClick; return e.detail >= 2 || !!h && h.kind === kind && Date.now() - h.at < 500 && Math.hypot(e.clientX - h.x, e.clientY - h.y) < 6; }
-  lkClickBack(c, kind) { const h = this.lkClick; this.lkClick = null; if (!h || !h.moved || h.id !== c.id || h.kind !== kind || Date.now() - h.at > 800) return;
-    const m = {...this.looks()}; if (h.pv) m[c.id] = h.pv; else delete m[c.id]; this.looksPut(m); this.setState(s => { const u = s.undo[s.undo.length - 1]; return u && u.k === 'look' && u.say === h.say ? {undo:s.undo.slice(0, -1)} : null; }); }
-  lkHubReset(c, t) { this.lkBurstEnd(); if (this.lkPrev) return; this.lkBegin([c.id]); Component.lkHubPs(t).forEach(p => this.lkSet(c.id, p, Component.lkDef(p))); this.lkEnd(this.lkHubName(t) + ' reset on ' + c.name); }
+  lkClickBack(c, kind) { const h = this.lkClick; this.lkClick = null; if (!h || !h.moved || h.id !== this.lkId(c) || h.kind !== kind || Date.now() - h.at > 800) return;
+    const m = {...this.looks()}; if (h.pv) m[this.lkId(c)] = h.pv; else delete m[this.lkId(c)]; this.looksPut(m); this.setState(s => { const u = s.undo[s.undo.length - 1]; return u && u.k === 'look' && u.say === h.say ? {undo:s.undo.slice(0, -1)} : null; }); }
+  lkHubReset(c, t) { this.lkBurstEnd(); if (this.lkPrev) return; this.lkBegin([this.lkId(c)]); Component.lkHubPs(t).forEach(p => this.lkSet(this.lkId(c), p, Component.lkDef(p))); this.lkEnd(this.lkHubName(t) + ' reset on ' + this.lkWho(c)); }
   // The luminance strip beside a wheel: up is lighter. A press jumps there and follows; ⇧ a quarter as far.
   lkStripDown = e => {
     if (e.button !== 0) return; const c = this.byId && this.byId[this.state.cur], el = e.currentTarget, t = this.lkHubT(); if (!c || !Component.lkHubWheel(t)) return; e.preventDefault(); if (this.lkTwice(e, 'l' + t)) return;
-    this.lkBurstEnd(); const p = 'grade.' + t + '.l'; if (e.altKey) { this.lkBegin([c.id]); this.lkSet(c.id, p, 0); return this.lkEnd(Component.lkName(p) + ' reset on ' + c.name); } if (this.lkPrev) return;
+    this.lkBurstEnd(); const p = 'grade.' + t + '.l'; if (e.altKey) { this.lkBegin([this.lkId(c)]); this.lkSet(this.lkId(c), p, 0); return this.lkEnd(Component.lkName(p) + ' reset on ' + this.lkWho(c)); } if (this.lkPrev) return;
     const r = el.getBoundingClientRect(), y0 = e.clientY; let cur = null, last = null, rel = false, far = 0;
     const mv = ev => { far = Math.max(far, Math.abs(ev.clientY - y0)); if (ev.shiftKey && cur != null) rel = true; cur = rel ? cur - (ev.clientY - last) / r.height * 200 * (ev.shiftKey ? 0.25 : 1) : (1 - (ev.clientY - r.top) / r.height * 2) * 100;
-      cur = Math.max(-100, Math.min(100, cur)); if (!rel && Math.abs(cur) < 2) cur = 0; last = ev.clientY; this.lkSet(c.id, p, cur); };
-    this.lkBegin([c.id]); this.setState({lkOn:'hub'}); mv(e);
-    const up = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); this.setState({lkOn:null}); this.lkClickEnd(c, 'l' + t, Component.lkName(p) + ' on ' + c.name, far < 4, e.clientX, y0); };
+      cur = Math.max(-100, Math.min(100, cur)); if (!rel && Math.abs(cur) < 2) cur = 0; last = ev.clientY; this.lkSet(this.lkId(c), p, cur); };
+    this.lkBegin([this.lkId(c)]); this.setState({lkOn:'hub'}); mv(e);
+    const up = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); this.setState({lkOn:null}); this.lkClickEnd(c, 'l' + t, Component.lkName(p) + ' on ' + this.lkWho(c), far < 4, e.clientX, y0); };
     window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
   };
-  lkStripDbl = () => { const c = this.byId && this.byId[this.state.cur], t = this.lkHubT(); if (!c || !Component.lkHubWheel(t)) return; this.lkClickBack(c, 'l' + t); this.lkBurstEnd(); if (this.lkPrev) return; const p = 'grade.' + t + '.l'; this.lkBegin([c.id]); this.lkSet(c.id, p, 0); this.lkEnd(Component.lkName(p) + ' reset on ' + c.name); };
+  lkStripDbl = () => { const c = this.byId && this.byId[this.state.cur], t = this.lkHubT(); if (!c || !Component.lkHubWheel(t)) return; this.lkClickBack(c, 'l' + t); this.lkBurstEnd(); if (this.lkPrev) return; const p = 'grade.' + t + '.l'; this.lkBegin([this.lkId(c)]); this.lkSet(this.lkId(c), p, 0); this.lkEnd(Component.lkName(p) + ' reset on ' + this.lkWho(c)); };
   // Arrows and two-finger scrolls come in bursts: a burst is one undo step, closed after 450 ms of quiet (or by ⌘Z, E, a press).
   lkBurst(c, t, kind) {
-    const key = c.id + '|' + t + '|' + kind; if (this.lkBu && this.lkBu.key !== key) this.lkBurstEnd();
-    if (!this.lkBu) { if (this.lkPrev) return null; const L = this.lookOf(c.id), [u, v] = Component.lkHubGet(L, t); this.lkBegin([c.id]);
-      this.lkBu = {key, u, v, l:Component.lkGet(L, 'grade.' + t + '.l'), say:(kind === 'l' ? Component.lkName('grade.' + t + '.l') : this.lkHubName(t)) + ' on ' + c.name}; this.setState({lkOn:'hub'}); }
+    const key = this.lkId(c) + '|' + t + '|' + kind; if (this.lkBu && this.lkBu.key !== key) this.lkBurstEnd();
+    if (!this.lkBu) { if (this.lkPrev) return null; const L = this.lookOf(this.lkId(c)), [u, v] = Component.lkHubGet(L, t); this.lkBegin([this.lkId(c)]);
+      this.lkBu = {key, u, v, l:Component.lkGet(L, 'grade.' + t + '.l'), say:(kind === 'l' ? Component.lkName('grade.' + t + '.l') : this.lkHubName(t)) + ' on ' + this.lkWho(c)}; this.setState({lkOn:'hub'}); }
     clearTimeout(this.lkBuT); this.lkBuT = setTimeout(() => this.lkBurstEnd(), 450); return this.lkBu;
   }
   lkBurstEnd() { clearTimeout(this.lkBuT); const b = this.lkBu; if (!b) return false; this.lkBu = null; this.setState({lkOn:null}); this.lkEnd(b.say); return true; }
   lkHubBy(c, t, du, dv) {
     const b = this.lkBurst(c, t, 'hub'); if (!b) return; b.u += du; b.v += dv;
     if (Component.lkHubWheel(t)) { const m = Math.hypot(b.u, b.v); if (m > 1) { b.u /= m; b.v /= m; } } else { b.u = Math.max(-1, Math.min(1, b.u)); b.v = Math.max(-1, Math.min(1, b.v)); }
-    this.lkHubPut(c.id, t, b.u, b.v);
+    this.lkHubPut(this.lkId(c), t, b.u, b.v);
   }
-  lkLBy(c, t, d) { if (!Component.lkHubWheel(t)) return; const b = this.lkBurst(c, t, 'l'); if (!b) return; b.l = Math.max(-100, Math.min(100, b.l + d)); this.lkSet(c.id, 'grade.' + t + '.l', b.l); }
+  lkLBy(c, t, d) { if (!Component.lkHubWheel(t)) return; const b = this.lkBurst(c, t, 'l'); if (!b) return; b.l = Math.max(-100, Math.min(100, b.l + d)); this.lkSet(this.lkId(c), 'grade.' + t + '.l', b.l); }
   // two fingers move the dot the way they move (macOS's natural scrolling, as E's scroll): 250 px is half the hub
   lkHubWheelBy(e, strip) {
     const c = this.byId && this.byId[this.state.cur]; if (!c) return; const u = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1, dx = -e.deltaX * u, dy = e.deltaY * u, t = this.lkHubT();
@@ -6732,32 +6786,32 @@ void main() {
   // A row: drag anywhere on it (Exposure a stop per 120 px, the others a step per 2 px; ⌥ a quarter of that).
   lkDown = e => {
     if (e.button !== 0) return; const c = this.byId && this.byId[this.state.cur], el = e.currentTarget, p = el.getAttribute('data-lkp'); if (!c || !p) return;
-    e.preventDefault(); const x0 = e.clientX, v0 = Component.lkGet(this.lookOf(c.id), p); let on = false;
-    const mv = ev => { const dx = ev.clientX - x0; if (!on) { if (Math.abs(dx) < 3) return; on = true; this.lkBegin([c.id]); this.setState({lkOn:p}); }
-      const sp = ev.altKey ? 0.25 : 1; this.lkSet(c.id, p, v0 + (p === 'ev' ? dx / 120 : dx / 2) * sp); };
-    const up = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); if (on) { this.setState({lkOn:null}); this.lkEnd(Component.lkName(p) + ' on ' + c.name); } };
+    e.preventDefault(); const x0 = e.clientX, v0 = Component.lkGet(this.lookOf(this.lkId(c)), p); let on = false;
+    const mv = ev => { const dx = ev.clientX - x0; if (!on) { if (Math.abs(dx) < 3) return; on = true; this.lkBegin([this.lkId(c)]); this.setState({lkOn:p}); }
+      const sp = ev.altKey ? 0.25 : 1; this.lkSet(this.lkId(c), p, v0 + (p === 'ev' ? dx / 120 : dx / 2) * sp); };
+    const up = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); if (on) { this.setState({lkOn:null}); this.lkEnd(Component.lkName(p) + ' on ' + this.lkWho(c)); } };
     window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
   };
-  lkDbl = e => { const c = this.byId && this.byId[this.state.cur], p = e.currentTarget.getAttribute('data-lkp'); if (!c || !p) return; this.lkBegin([c.id]); this.lkSet(c.id, p, Component.lkDef(p)); this.lkEnd(Component.lkName(p) + ' reset on ' + c.name); };
+  lkDbl = e => { const c = this.byId && this.byId[this.state.cur], p = e.currentTarget.getAttribute('data-lkp'); if (!c || !p) return; this.lkBegin([this.lkId(c)]); this.lkSet(this.lkId(c), p, Component.lkDef(p)); this.lkEnd(Component.lkName(p) + ' reset on ' + this.lkWho(c)); };
   // The wheel: the angle is the hue, the distance from the middle the strength. ⌥ moves a quarter as far.
   lkWheelDown = e => {
     if (e.button !== 0) return; const c = this.byId && this.byId[this.state.cur], el = e.currentTarget; if (!c) return; e.preventDefault();
     const zone = el.getAttribute('data-zone') || 'all', r = el.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, R = r.width / 2;
-    const L0 = this.lookOf(c.id), h0 = Component.lkGet(L0, 'grade.' + zone + '.h'), s0 = Component.lkGet(L0, 'grade.' + zone + '.s');
+    const L0 = this.lookOf(this.lkId(c)), h0 = Component.lkGet(L0, 'grade.' + zone + '.h'), s0 = Component.lkGet(L0, 'grade.' + zone + '.s');
     const p0 = [Math.sin(h0 * Math.PI / 180) * s0 / 100 * R, -Math.cos(h0 * Math.PI / 180) * s0 / 100 * R], start = [e.clientX, e.clientY];
     const at = ev => { const fine = ev.altKey ? 0.25 : 1, x = fine < 1 ? p0[0] + (ev.clientX - start[0]) * fine : ev.clientX - cx, y = fine < 1 ? p0[1] + (ev.clientY - start[1]) * fine : ev.clientY - cy;
       const s = Math.min(100, Math.hypot(x, y) / R * 100), h = (Math.atan2(x, -y) * 180 / Math.PI + 360) % 360;
-      this.lkSet(c.id, 'grade.' + zone + '.h', h); this.lkSet(c.id, 'grade.' + zone + '.s', s < 2 ? 0 : s); };
-    this.lkBurstEnd(); if (this.lkPrev) return; this.lkBegin([c.id]); if (!e.altKey) at(e);
-    const up = () => { window.removeEventListener('pointermove', at); window.removeEventListener('pointerup', up); this.lkEnd(zone === 'all' ? 'global tint on ' + c.name : Component.lkName('grade.' + zone + '.s') + ' on ' + c.name); };
+      this.lkSet(this.lkId(c), 'grade.' + zone + '.h', h); this.lkSet(this.lkId(c), 'grade.' + zone + '.s', s < 2 ? 0 : s); };
+    this.lkBurstEnd(); if (this.lkPrev) return; this.lkBegin([this.lkId(c)]); if (!e.altKey) at(e);
+    const up = () => { window.removeEventListener('pointermove', at); window.removeEventListener('pointerup', up); this.lkEnd(zone === 'all' ? 'global tint on ' + this.lkWho(c) : Component.lkName('grade.' + zone + '.s') + ' on ' + this.lkWho(c)); };
     window.addEventListener('pointermove', at); window.addEventListener('pointerup', up);
   };
-  lkWheelDbl = e => { const c = this.byId && this.byId[this.state.cur], zone = e.currentTarget.getAttribute('data-zone') || 'all'; if (!c) return; this.lkBegin([c.id]); this.lkSet(c.id, 'grade.' + zone + '.s', 0); this.lkSet(c.id, 'grade.' + zone + '.h', 0); this.lkEnd('tint reset on ' + c.name); };
-  lkReset = () => { const c = this.byId && this.byId[this.state.cur]; if (!c) return; this.lkBegin([c.id]); const m = {...this.looks()}; delete m[c.id]; this.looksPut(m); this.lkEnd('look reset on ' + c.name); };
+  lkWheelDbl = e => { const c = this.byId && this.byId[this.state.cur], zone = e.currentTarget.getAttribute('data-zone') || 'all'; if (!c) return; this.lkBegin([this.lkId(c)]); this.lkSet(this.lkId(c), 'grade.' + zone + '.s', 0); this.lkSet(this.lkId(c), 'grade.' + zone + '.h', 0); this.lkEnd('tint reset on ' + this.lkWho(c)); };
+  lkReset = () => { const c = this.byId && this.byId[this.state.cur]; if (!c) return; this.lkBegin([this.lkId(c)]); const m = {...this.looks()}; delete m[this.lkId(c)]; this.looksPut(m); this.lkEnd('look reset on ' + this.lkWho(c)); };
   // Copy a clip's look and paste it on others, shot to shot: in the Viewer onto the clip on show, in the grid onto the selection.
   lkCopy = () => {
     const st = this.state, c = this.byId && this.byId[st.cur]; if (!c) return;
-    const L = this.lookOf(c.id); this.lkClip = {from:c.name.replace(/\.\w+$/, ''), L:L ? {...L} : {}};
+    const L = this.lookOf(this.lkId(c)); this.lkClip = {from:c.name.replace(/\.\w+$/, ''), L:L ? {...L} : {}};
     this.flash('look copied · ' + Component.lkWords(this.lkClip.L)); this.setState(s => ({lkTick:(s.lkTick || 0) + 1}));
   };
   lkPaste = () => {
@@ -6767,10 +6821,41 @@ void main() {
     const say = lc.from + "'s look on " + (ids.length > 1 ? this.plural(ids.length, 'clip') : this.byId[ids[0]].name);
     this.lkEnd(say); this.flash('pasted · ' + say);
   };
+  // Compare (G, 2026-12-02): the frame on show through each of the four films at once, over the clip's camera base and
+  // its own look, drawn by the same program as the Viewer. A click or 1–4 makes one the film of every clip; Esc keeps it.
+  cmpOpen = () => { const st = this.state, c = this.byId && this.byId[st.cur]; if (st.step !== 'skim' || st.lv < 2 || !c) return; if (this.playing) this.vidPause(); this.setState({cmp:true}, () => this.cmpPaint()); };
+  cmpShut() { this.setState({cmp:false}); }
+  cmpRefs = [0, 1, 2, 3].map(i => el => { (this.cmpCv || (this.cmpCv = []))[i] = el || null; if (el) { clearTimeout(this.cmpT); this.cmpT = setTimeout(() => this.cmpPaint(), 0); } });
+  cmpPaint() {
+    const st = this.state, c = this.byId && this.byId[st.cur], v = this.vidEl; if (!st.cmp || !c) return;
+    const ok = !!v && this.vidFor === c.id && v.readyState >= 2 && v.videoWidth > 0; this.cmpOk = ok; if (!ok) return;
+    const off = this.cmpGlCv || (this.cmpGlCv = document.createElement('canvas')), g = this.glOn(off, 'cmpGl'); if (!g) return;
+    const m = this.looks(), cam = m['@cam:' + this.camOf(c).key], own = m[c.id], dpr = window.devicePixelRatio || 1;
+    (this.cmpCv || []).forEach((cv, i) => {
+      if (!cv) return; const W = Math.max(64, Math.round(cv.clientWidth * dpr)), H = Math.round(W * v.videoHeight / v.videoWidth);
+      if (!this.gradeRun(g, c, Component.lkStack(cam, this.lookOf('@film:' + i), own) || {}, v, W / 320 / dpr)) return;
+      if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; } const x = cv.getContext('2d'); if (x) x.drawImage(off, 0, 0, W, H);
+    });
+  }
+  cmpPick = e => { const i = +e.currentTarget.getAttribute('data-film'); this.filmPick(i); this.cmpShut(); };
+  cmpKeys(e) {
+    if (!this.state.cmp) return false; const k = e.key;
+    if (/^[1-4]$/.test(k) && !e.metaKey) { e.preventDefault(); this.filmPick(+k - 1); this.cmpShut(); return true; }
+    if (k === 'Escape' || (e.code === 'KeyG' && !e.metaKey)) { e.preventDefault(); this.cmpShut(); return true; }
+    return !e.metaKey;   // the clip stays where it is while the films are compared
+  }
+  cmpVals() {
+    const st = this.state, c = this.byId && this.byId[st.cur]; if (!st.cmp || !c) return {cmpOn:false, cmps:[]};
+    const on = this.filmOn();
+    return {cmpOn:true, cmpShut:() => this.cmpShut(), cmpHead:'Films on ' + c.name.replace(/\.\w+$/, '') + ' · ' + this.camOf(c).name + ' base and the clip’s own look under each', cmpWait:this.cmpOk === false,
+      cmps:Component.FILMS.map(([n, L], i) => ({i, ref:this.cmpRefs[i], t:(i + 1) + '  ' + n, say:Component.lkWords(this.lookOf('@film:' + i) || {}) || 'as shot', ring:i === on ? '0 0 0 2px #FFD27A' : '0 0 0 1px rgba(239,236,230,0.12)', on:i === on ? 'true' : 'false'}))};
+  }
   // The grade on the picture: a WebGL canvas over the Viewer's video, only while the clip has a look.
   gdCvRef = el => { if (this.gdRv && this.gdV && this.gdV.cancelVideoFrameCallback) this.gdV.cancelVideoFrameCallback(this.gdRv); this.gdRv = 0; this.gdCv = el || null; this.gdGl = null; if (el) this.gradeDraw(); };
-  gradeGl() {
-    const cv = this.gdCv; if (this.gdGl && this.gdGl.cv === cv) return this.gdGl;
+  gradeGl() { return this.glOn(this.gdCv, 'gdGl'); }
+  // a WebGL program for the look on canvas cv, kept in this[slot] (the Viewer's, the Reel's, the compare's)
+  glOn(cv, slot) {
+    if (!cv) return null; if (this[slot] && this[slot].cv === cv) return this[slot];
     const gl = cv.getContext('webgl', {premultipliedAlpha:false, antialias:false, preserveDrawingBuffer:false}); if (!gl) return null;
     const sh = (t, src) => { const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
     const pr = gl.createProgram();
@@ -6782,19 +6867,27 @@ void main() {
     const tex = unit => { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T].forEach(k => gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE)); [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER].forEach(k => gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR)); return t; };
     const vid = tex(0), lut = tex(1), U = n => gl.getUniformLocation(pr, n);
     gl.uniform1i(U('uVid'), 0); gl.uniform1i(U('uLut'), 1);
-    this.gdGl = {cv, gl, vid, lut, U, lutFor:null}; return this.gdGl;
+    this[slot] = {cv, gl, vid, lut, U, lutFor:null}; return this[slot];
   }
   gradeDraw() {
     const cv = this.gdCv, v = this.vidEl, st = this.state; if (!cv) return;
-    const c = st.step === 'skim' && st.lv >= 2 && this.byId ? this.byId[st.cur] : null, L = c ? this.lookOf(c.id) : null;
+    const c = st.step === 'skim' && st.lv >= 2 && this.byId ? this.byId[st.cur] : null, L = c ? this.lookFull(c) : null;
     const on = !!c && !!v && this.vidFor === c.id && this.vidUp === v && !Component.lkFlat(L) && v.readyState >= 2 && v.videoWidth > 0;
     if (v && this.gdV !== v) { this.gdV = v; ['seeked', 'play', 'loadeddata'].forEach(k => v.addEventListener(k, () => this.gradeDraw())); }
     // Why the picture is (not) graded, on the canvas for tests: on · as shot · no video · no frame · no webgl.
     const why = !c ? 'no clip' : Component.lkFlat(L) ? 'as shot' : !v || this.vidFor !== c.id || this.vidUp !== v || v.readyState < 2 || !(v.videoWidth > 0) ? 'no video' : !this.vidHas(v) ? 'no frame' : 'on';
     if (why !== 'on') { cv.dataset.look = why; if (!on) cv.style.opacity = '0'; return; }
-    const g = this.gradeGl(); if (!g) { cv.dataset.look = 'no webgl' + (this.gdErr ? ': ' + this.gdErr : ''); cv.style.opacity = '0'; return; } const gl = g.gl, U = g.U;
+    const g = this.gradeGl(); if (!g) { cv.dataset.look = 'no webgl' + (this.gdErr ? ': ' + this.gdErr : ''); cv.style.opacity = '0'; return; }
+    if (!this.gradeRun(g, c, L, v, Math.max(1, st.zc || 1))) { cv.dataset.look = 'no upload'; cv.style.opacity = '0'; return; }
+    cv.style.opacity = '1'; cv.dataset.look = 'on';
+    // While it plays, every new frame of the video is graded as it arrives.
+    if (!v.paused && !this.gdRv) { const next = () => { this.gdRv = 0; this.gradeDraw(); }; this.gdRv = v.requestVideoFrameCallback ? v.requestVideoFrameCallback(next) : requestAnimationFrame(next); }
+  }
+  // One frame of video v drawn on g's canvas through clip c's preview mode and look L (gradeDraw, the Reel, the compare).
+  gradeRun(g, c, L, v, zoom) {
+    const gl = g.gl, U = g.U, cv = g.cv;
     const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
-    const w = Math.max(2, Math.min(v.videoWidth, Math.round((cv.clientWidth || 320) * dpr * Math.max(1, st.zc || 1)))), h = Math.max(2, Math.round(w * v.videoHeight / v.videoWidth));
+    const w = Math.max(2, Math.min(v.videoWidth, Math.round((cv.clientWidth || 320) * dpr * zoom))), h = Math.max(2, Math.round(w * v.videoHeight / v.videoWidth));
     if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
     gl.viewport(0, 0, w, h);
     const pv = this.pvOn(c), flt = pv ? this.pvFlt(c) : 'none', mode = !pv ? 0 : flt.indexOf('url(') === 0 ? 1 : 2;
@@ -6810,10 +6903,8 @@ void main() {
     const u = Component.lkU(L); if (sl) u.ev = 0; gl.uniform1f(U('uShift'), sl && mode === 0 ? ek / 100 * Component.EV_CODE : 0);
     [['uEv', 'ev'], ['uTemp', 'temp'], ['uTint', 'tint'], ['uCon', 'con'], ['uHl', 'hl'], ['uSh', 'sh'], ['uWh', 'wh'], ['uBl', 'bl'], ['uVib', 'vib'], ['uSat', 'sat'], ['uBlend', 'blend'], ['uBal', 'bal']].forEach(([n, k]) => gl.uniform1f(U(n), u[k]));
     [['uMixC', 'mixC'], ['uMixH', 'mixH'], ['uMixS', 'mixS'], ['uMixL', 'mixL'], ['uGH', 'gH'], ['uGS', 'gS'], ['uGL', 'gL']].forEach(([n, k]) => gl.uniform1fv(U(n + '[0]') || U(n), new Float32Array(u[k])));
-    try { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, g.vid); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, v); } catch (x) { cv.dataset.look = 'no upload'; cv.style.opacity = '0'; return; }
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); cv.style.opacity = '1'; cv.dataset.look = 'on';
-    // While it plays, every new frame of the video is graded as it arrives.
-    if (!v.paused && !this.gdRv) { const next = () => { this.gdRv = 0; this.gradeDraw(); }; this.gdRv = v.requestVideoFrameCallback ? v.requestVideoFrameCallback(next) : requestAnimationFrame(next); }
+    try { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, g.vid); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, v); } catch (x) { return false; }
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); return true;
   }
   // with the clip's exposure (x, stops; the colour check passes 0): the same table at the shifted code, or the gain
   toDisplay(img, c, x = this.evOf(c)) {
@@ -7534,7 +7625,7 @@ void main() {
     }
     const fi = Math.round(st.fx);
     if (st.lv === 2) {
-      add('← →', (prev || next) && 'clips'); add('K M C', 'mark on / off'); add('⇧← ⇧→', 'frame'); add('J L', 'slower · play / faster'); add('I O', 'in · out'); add('⌥X', 'clear range'); add('⇧O', 'outlines'); add('⇧C', 'cut clips'); add('⇧R', 'Rec.709 ' + (st.pv ? 'off' : 'on')); add('Z', st.zc > 1.01 ? 'fit' : 'zoom'); add('⏎ esc 2×click', 'back to the grid'); add('⌘⌫', 'not in this shoot');
+      add('← →', (prev || next) && 'clips'); add('K M C', 'mark on / off'); add('⇧← ⇧→', 'frame'); add('J L', 'slower · play / faster'); add('I O', 'in · out'); add('⌥X', 'clear range'); add('⇧O', 'outlines'); add('G', 'compare films'); add('⇧C', 'cut clips'); add('⇧R', 'Rec.709 ' + (st.pv ? 'off' : 'on')); add('Z', st.zc > 1.01 ? 'fit' : 'zoom'); add('⏎ esc 2×click', 'back to the grid'); add('⌘⌫', 'not in this shoot');
       return {lead:'Viewer · ' + nm(st.cur), list:out};
     }
     add('↑', 'Viewer · ' + nm(st.cur)); add('←', fi > 0 && 'frame ' + fi); add('→', fi < 7 && 'frame ' + (fi + 2)); add('⇧ arrows', 'pan'); add('K M C', 'mark ' + nm(st.cur)); add('L', this.playing ? 'pause' : 'play');
@@ -7607,6 +7698,7 @@ void main() {
     v.addHot = !!st.addHot; v.addHotT = 'Drop to add to “' + (d && d.shoot ? d.shoot.name : '') + '”';
     if (v.isSkim && has && st.evHeld) { v.hints = [{k:'← →', t:'a third of a stop'}, {k:'⇧← →', t:'a stop'}, {k:'scroll', t:'freely'}, {k:'let go', t:'done'}, {k:'⌥E', t:'back to 0'}]; v.hintLead = 'Exposure · ' + this.plural(this.evS ? this.evS.ids.length : 0, 'clip'); }
     else if (v.isSkim && has && !st.held) { const nh = this.cvGrid() ? this.cvHints() : this.navHints(); v.hints = nh.list; v.hintLead = nh.lead; }
+    Object.assign(v, this.cmpVals());
     if (v.isReel) { Object.assign(v, this.rlVals()); v.hints = [{k:'space', t:'play'}, {k:'← →', t:'shot'}, ...(v.rlSnapOn ? [{k:'B', t:'on the beat'}] : []), {k:'esc', t:'back to Skim'}]; v.hintLead = 'Reel'; }
     if (v.isExport) {
       const x = this.buildX(), ex = st.ex, G = this.G || [];
