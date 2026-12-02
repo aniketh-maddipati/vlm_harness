@@ -112,7 +112,7 @@ PY"
 # ——— design handoff (every PR)
 step "design: lumina-core fixtures" 120 -- \
   'source Scripts/page_files.sh && cd design/handoff/lumina-cull && out="$(node "$CORE_TEST")"; rc=$?; echo "$out"; [ $rc = 0 ] && ! grep -q "^FAIL" <<<"$out"'
-step "design: ask grammar" 60 -- 'cd design/handoff/lumina-cull && node lumina-ask.test.mjs'
+step "design: ask grammar" 60 -- 'cd design/handoff/lumina-cull && node lumina-ask.test.mjs && node lumina-ask-skim.test.mjs && node lumina-ask-span.test.mjs && node lumina-ask-range.test.mjs && node lumina-ask-edit.test.mjs && node lumina-ask-export.test.mjs'
 step "design: culleval scoring + readOne guard" 120 -- 'node --test Tools/culleval/tests/culleval.test.mjs'
 step "design: page byte for byte" 60 -- '
   set -e; source Scripts/page_files.sh
@@ -136,13 +136,20 @@ step "design: rules-v1.json order" 30 -- \
 # ——— the page (web)
 if [[ $A_web == true ]]; then
   skip "webkit: WebKitGTK sandbox" "Linux only (Tests/web/webkit.py under xvfb): CI runs it"
-  step "webkit: Skim export, report, look maths" 120 -- 'node --test Tests/web/skim-export.test.mjs Tests/web/skim-report.test.mjs Tests/web/skim-look.test.mjs'
+  step "webkit: Skim export, report, look maths" 120 -- 'node --test Tests/web/skim-export.test.mjs Tests/web/skim-report.test.mjs Tests/web/skim-look.test.mjs Tests/web/skim-ask.test.mjs Tests/web/skim-series.test.mjs'
   if have_playwright; then
     step "chromium: plumbing harness" 600 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/plumbing-harness.mjs"
     step "chromium: grid zoom" 300 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/grid-zoom.mjs"
+    step "chromium: Edit's ask line" 300 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/ask-edit.mjs"
     step "chromium: Stills reversible" 300 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/stills-reversible.mjs"
     step "chromium: AirDrop into Photos" 300 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/phone-airdrop.mjs"
     step "chromium: Stills web preview" 300 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/stills-preview.mjs"
+    step "chromium: ask line (Pick)" 540 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/ask-line.mjs"
+    step "chromium: ask line's canvas ops" 300 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/canvas-ops.mjs"
+    step "chromium: ask line (Save)" 360 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/ask-export.mjs"
+    step "chromium: ask line: tags" 300 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/ask-tags.mjs"
+    step "chromium: ask line: model" 240 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/ask-model.mjs"
+    step "chromium: ask line: locate" 240 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/ask-locate.mjs"
   else
     skip "chromium: harness, grid zoom, preview" "no playwright@1.56.1 + Chromium (npm i -g playwright@1.56.1 && npx playwright install chromium)"
   fi
