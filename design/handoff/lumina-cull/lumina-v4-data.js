@@ -46,7 +46,7 @@ VIEW
 Space         hold: large view while held · tap: toggle · a stack opens at its first frame · ←→ within the stack, else the row
 Z hold        100% · in a stack the same region on every frame · drag moves it
 time axis     large view and open stacks · capture time per frame · gold: most detail · ≈: estimated
-− +           tile size: small / medium / large, scaled to the window · = at one per row opens the photo
+− +           tile size: small / medium / large, scaled to the window · = at one per row opens the photo · − at the smallest tiles merges rows toward the whole day (20 min · 1 h · 3 h gaps), = brings them back by scene · 0 resets both
               large view: zoom in / out · − at Fit goes back to the grid
 B / ⇧B        split / merge here (row or stack)
 H             hide key bar · ?  all keys
