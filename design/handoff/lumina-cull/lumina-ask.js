@@ -96,7 +96,7 @@ const WORDS={
     {k:'group',v:'similar',w:['no two alike','none alike','all different']},
     {k:'group',v:'none',w:['in a row','in one row','into a row','into one row','in a single row','one row','all in a row']},
     {k:'each',v:true,w:['burst','bursts','each burst','every burst','per burst','per stack','each stack','every stack']},
-    {k:'each',v:'row',w:['first pass','proposed picks','proposed','each row','every row','per row','each scene','every scene','per scene']}
+    {k:'each',v:'row',w:['first pass','clear the deck','clear deck','proposed picks','proposed','each row','every row','per row','each scene','every scene','per scene']}
   ],
   // ways of saying how to go through the photos that Pick already does: read, and skipped
   noop:['if none','if there are none','say so','let me know','tell me','if not','how many','which ones','what','which','do i have','have i got',
@@ -507,7 +507,7 @@ function chain(text,items,ctx){
     let p=plan(st,base,c2);
     if(!p.ok&&(p.why==='already kept'||p.why==='none of these are kept'||(S.rest&&!c2.rest.size&&CHANGE(st.verb)))) p={ok:true,why:'',ops:[],undo:[],n:0,report:S.rest&&!c2.rest.size?'':p.why}; // nothing to change there: the step is done
     if(!p.ok) return fail(k,p.why||'nothing to do');
-    const pool=c2.view?base.filter(it=>c2.view.has(it.id)):base, set=new Set(st.scope.length||(st.arr&&st.arr.edge)||(st.verb&&st.verb.k==='best')?resolve(st,pool,c2).ids:pool.map(it=>it.id));
+    const pool=c2.view?base.filter(it=>c2.view.has(it.id)):base, set=new Set(st.scope.length||(st.arr&&(st.arr.edge||st.arr.each))||(st.verb&&st.verb.k==='best')?resolve(st,pool,c2).ids:pool.map(it=>it.id));
     for(const o of p.ops){ if(o.op==='view') view=o.ids.slice(); else if(o.op==='keep'||o.op==='unkeep'){ const want=o.op==='keep'; o.ids.forEach(id=>{ const it=work.find(x=>x.id===id); if(it) it.kept=want; }); } else if(AO.includes(o.op)) arr[o.op]=o; }
     const found=st.scope.length?new Set(pool.filter(it=>matches(it,st.scope,c2)).map(it=>it.id)):new Set(pool.map(it=>it.id));
     hist.push({base:cur&&!all?new Set(cur):null,found,set}); cur=set; n=p.n; if(p.report) reports.push(p.report);

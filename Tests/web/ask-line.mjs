@@ -169,7 +169,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
   // steps in a row: one chip per step, one arrange, one undo step; then chips for what next; a word it doesn't know offers the nearest
   {
-    await L(() => { window.__cv = []; let cur = null; window.luminaCanvas = { arrange: a => { __cv.push(['arrange', a]); cur = { ids: a.ids, groupBy: a.groupBy || null, orderBy: a.orderBy || null, dir: a.dir || null, mark: a.mark || null }; return true; }, reset: () => { cur = null; __cv.push(['reset']); return true; }, current: () => cur, mode: m => { __cv.push(['mode', m]); return true; }, lock: v => true }; });
+    await L(() => { window.__cv = []; let cur = null; window.luminaCanvas = { arrange: a => { __cv.push(['arrange', a]); cur = { ids: a.ids, groupBy: a.groupBy || null, orderBy: a.orderBy || null, dir: a.dir || null, mark: a.mark || null }; return true; }, reset: () => { cur = null; __cv.push(['reset']); return true; }, current: () => cur, mode: m => { __cv.push(['mode', m]); return true; }, propose: ids => { __cv.push(['propose', ids]); return true; }, lock: v => true }; });
     if (!(await st()).line) await key('Slash', 250);
     const k0 = (await st()).kept, u0 = (await st()).undo;
     await type('day 1 in a row, then sharpest first, then clear the rest'); let s = await st();
@@ -208,6 +208,14 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     ok(s.undo === u3 && s.ask === 'keeprs day 1', '…never applied on a guess', s);
     await L(() => [...document.querySelectorAll('[data-lumina="ask-chip"]')][0].click()); await wait(250); s = await st();
     ok(s.ask === 'keepers day 1' && s.undo === u3, '…the chip puts it in the line', s.ask);
+    await key('Escape', 200); await key('Escape', 200); if (!(await st()).line) await key('Slash', 250);
+    const n5 = await L(() => __cv.length), u5 = (await st()).undo, k5 = (await st()).kept;
+    await type('clear the deck'); await key('Enter', 400); s = await st(); const fp = (await L(() => __cv)).slice(n5);
+    const pr = fp.find(x => x[0] === 'propose');
+    ok(pr && pr[1].length >= 1 && fp.some(x => x[0] === 'mode' && x[1] === 'first') && !s.line && s.kept === k5 && s.undo === u5, 'clear the deck: picks proposed to the canvas, its first-pass keys on, the line closed, nothing kept', [fp, s.line, s.kept]);
+    await L(() => { delete window.luminaCanvas.propose; }); await key('Slash', 250);
+    await type('first pass'); await key('Enter', 400); s = await st();
+    ok(s.line && s.undo === u5 + 1, 'without propose: the picks as a view, as before', s);
     await key('Escape', 200); await key('Escape', 200); await key('Escape', 300);
     await L(() => { delete window.luminaCanvas; });
   }
