@@ -565,7 +565,11 @@ Write each as "PLACE: thing, thing" in steps, PLACE as written. A place you don'
         if (ok(p.q)) return { q: p.q, cant: p.cant.slice(0, 3), note: p.note, ms: p.ms, model: p.model };
         return general(p.q).then(r => r && { ...r, note: p.note, cant: [...new Set([...p.cant, ...(r.cant || [])])].slice(0, 3), ms: (+r.ms || 0) + p.ms });
       });
-      if (typeof window.lumina.match !== 'function') return today();
+      // only while a matcher answers and has photos indexed (matchIndex), so with the server off the line is as it was
+      if (typeof window.lumina.match !== 'function' || typeof window.lumina.matchIndex !== 'function') return today();
+      const rewrite = today();
+      return Promise.resolve(window.lumina.matchIndex()).catch(() => null).then(ix => ix && ix.model !== false && ix.indexed > 0 ? withPlan(rewrite) : rewrite);
+      function withPlan(rewrite) {
       const reads = w => { try { return A.parse(w + ' ', ctx).st.unknown.length === 0; } catch (_) { return false; } };
       const SEEN = new Set(['tag', 'scene']);
       const dayW = (ctx.dayHas && ctx.dayHas.length ? ctx.dayHas : Array.from({ length: ctx.days || 0 }, (_, i) => i + 1)).map(d => ({ w: 'day ' + d, label: 'day ' + d + dated(d) }));
@@ -679,7 +683,7 @@ ${GLOSS}`;
       };
       const planned = native('askModel', { system: psys, user: q, plan: true }).then(r => (r && typeof r === 'object' && Array.isArray(r.plan) ? { ...compile(r), ms: +r.ms || 0, model: String(r.model || '') } : null), () => null);
       const SAY = { question: 'a question, not a search', chat: 'not about these photos' };
-      return Promise.all([today(), planned]).then(([r, p]) => {
+      return Promise.all([rewrite, planned]).then(([r, p]) => {
         if (!p) return r;
         if (p.request !== 'do') return r && r.q ? r : { q: '', cant: [], say: SAY[p.request] || 'not sure what to look for', ms: p.ms, model: p.model };
         let st0 = null; try { st0 = r && r.q ? A.parse(r.q.split(/,\s*then\s+/).join(' , ') + ' ', ctx).st : null; } catch (_) {}
@@ -690,6 +694,7 @@ ${GLOSS}`;
         const quote = '“' + (s.content || '') + '”' + (s.without ? ' without “' + s.without + '”' : '');
         return { q: (quote + ' ' + lines.join(', then ')).trim(), content: s.content, without: s.without, cant: p.left.slice(0, 3), ms: p.ms, model: p.model, plan: p };
       });
+      }
     },
     // A question asked of the shoot's signals (Debug builds; a Release app answers null): which
     // photos, in what order. q = { of, where: [{ key, min, max, is }], rank, limit }: `of` is what
