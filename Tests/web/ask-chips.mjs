@@ -32,7 +32,9 @@ const calc = () => L(() => { const c = __lumina.logic().askCalc(); return { line
 const reset = async () => { await key('Escape'); await key('Escape'); await key('Escape', 300); };
 const vm = () => L(() => [...document.querySelectorAll('[data-lumina=ask-crumb]')].map(e => e.textContent.replace(/^›/, '') + (e.dataset.cut === '1' ? ' ✕' : '')));
 await L(() => { const S = { bund: ['DSC01002', 'DSC01003', 'DSC01004'], night: ['DSC01003', 'DSC01004', 'DSC01005'], automobile: ['DSC01001', 'DSC01002'], scooter: ['DSC01004'], tower: ['DSC01003'] };
-  window.lumina.match = o => { const f = S[o.content.toLowerCase()] || []; return Promise.resolve({ scores: Object.fromEntries(f.map(x => ['Shoot/' + x + '.ARW', 0.5])), cut: 0.05, best: 0.5, found: f.length > 0, sure: [], kept: f.length }); };
+  const T = { tower: ['DSC01002'] };   // what the Mac keeps from Vision's sure labels and the 4B tags, not the image match
+  window.lumina.match = o => { const f = S[o.content.toLowerCase()] || [], t = T[o.content.toLowerCase()] || [], keep = [...new Set(f.concat(t))].map(x => 'Shoot/' + x + '.ARW');
+    return Promise.resolve({ scores: Object.fromEntries(f.map(x => ['Shoot/' + x + '.ARW', 0.5])), cut: 0.05, best: 0.5, found: keep.length > 0, sure: [], kept: f.length, keep }); };
   window.lumina.matchIndex = () => Promise.resolve({ indexed: 5, total: 5, running: false, model: 'stub' }); });
 const reopen = async () => { await L(() => __lumina.logic().askOpen()); await wait(300); };
 await key('Slash', 300); await type('x'); await key('Backspace', 1200); await reset();   // matchIndex read once
@@ -64,6 +66,15 @@ ok(!(await L(() => __lumina.logic().askBaseOn())), 'esc ends the ask showing', s
 await key('Slash', 300); await type('only night'); await wait(400); u = await vm();
 ok(!u.some(t => /scooter/.test(t)), 'after esc a line starts over', u);
 await reset();
+
+// "not": what the Mac keeps for the without word (its tags and labels too) is taken out, in one ask and in a follow-up
+await key('Slash', 300); await type('bund not the tower'); await key('Enter', 1500); s = await st(); u = await vm();
+ok(JSON.stringify(s.files) === '["DSC01004.ARW"]' && u.some(t => /without “tower”1/.test(t)), '"bund not the tower": the tower by image and by tag both go', { u, s });
+await reset(); await reset();
+await key('Slash', 300); await type('show automobile, or bund'); await key('Enter', 1500);
+await reopen(); await type('not the tower'); await key('Enter', 1500); s = await st(); u = await vm();
+ok(JSON.stringify(s.files) === '["DSC01001.ARW","DSC01004.ARW"]' && u.some(t => /not “tower”2/.test(t)), 'a follow-up "not the tower" on chips: by image and by tag both go', { u, s });
+await reset(); await reset();
 
 ok(!errors.length, 'no page errors', errors);
 await browser.close(); fs.rmSync(tmp, { recursive: true, force: true });
