@@ -16,9 +16,11 @@ const times = ['2026:09:01 10:00:00', '2026:09:01 10:05:00', '2026:09:01 19:10:0
 (await makeJpegs(browser, times.length)).forEach((j, i) => fs.writeFileSync(path.join(dir, 'DSC0' + (1001 + i) + '.ARW'), tiff({ date: times[i], jpeg: j })));
 
 const bridge = new Bridge(), { ctx, page, errors } = await open(browser, bridge, { ask: true });
+bridge.tags = { 'Shoot/DSC01004.ARW': { labels: ['cityscape', 'skyscraper'], faces: 0, text: [] }, 'Shoot/DSC01005.ARW': { labels: ['cityscape'], faces: 0, text: [] } };
 bridge.pending = dir; await page.evaluate(() => __lumina.openFolder());
 await page.waitForFunction(() => { const l = __lumina.logic(); return l.real && l.real.length === 5 && !l.state.realLoad; }, null, { timeout: 60000 });
-await page.evaluate(() => { const l = __lumina.logic(); l.setView('cull'); l.setState({ tour: null }); }); await page.waitForTimeout(500);
+await page.evaluate(() => { const l = __lumina.logic(); l.setView('cull'); l.setState({ tour: null }); });
+await page.waitForFunction(() => __lumina.logic().askItems().some(it => (it.tags || []).includes('cityscape')), null, { timeout: 30000 }); await page.waitForTimeout(300);
 const L = (f, a) => page.evaluate(f, a), wait = ms => page.waitForTimeout(ms), key = async (k, ms = 200) => { await page.keyboard.press(k); await wait(ms); };
 const type = async t => { await page.keyboard.type(t, { delay: 15 }); await wait(250); };
 const st = () => L(() => { const l = __lumina.logic(), s = l.state, q = x => document.querySelector('[data-lumina="' + x + '"]');
@@ -63,7 +65,7 @@ ok(s.mq === 'evening keep', 'a keep the person asked for stays', s);
 await key('Escape'); await key('Escape', 300);
 
 // a word that narrows the set (a number, an ordinal, a name) the model dropped is said, not lost
-const tryIt = async (say, ans) => { bridge.askModel = ans; await key('Slash', 300); await type(say); await key('Enter', 600); const r = await st(); await key('Escape'); await key('Escape'); await key('Escape', 300); return r; };
+const tryIt = async (say, ans) => { if (ans !== undefined) bridge.askModel = ans; await key('Slash', 300); await type(say); await key('Enter', 600); const r = await st(); await key('Escape'); await key('Escape'); await key('Escape', 300); return r; };
 s = await tryIt('the crisp ones from the second afternoon', { steps: ['afternoon sharp'], cant: [] });
 ok(s.mq === 'afternoon sharp' && /can’t do second yet/.test(s.why), 'an ordinal the rewrite dropped ("second") is said as can\'t', s.why);
 s = await tryIt('the crisp ones from the second afternoon', { steps: ['day 2 afternoon sharp'], cant: [] });
@@ -105,6 +107,17 @@ ok(asked() === 1 && /can’t do nanjing yet/.test(s.why) && s.undo === u3, 'a ph
 await key('Enter', 600); s = await st();
 ok(asked() === 1 && s.undo === u3 + (can3 ? 1 : 0), '⏎ again: no second ask; the line\'s own reading runs when it has one', [asked(), can3, s.undo - u3]);
 await key('Escape'); await key('Escape'); await key('Escape', 300);
+
+// a name the line skips beside a word it reads ("the Nanjing evening ones" = evening) asks the model first
+bridge.askModel = { steps: ['evening'], cant: ['Nanjing'] }; bridge.asked = [];
+await key('Slash', 300); const u4 = (await st()).undo; await type('the Nanjing evening ones'); await key('Enter', 700); s = await st();
+ok(asked() >= 1 && /can’t do Nanjing yet/.test(s.why) && s.undo === u4, 'a skipped name asks the model before anything runs', s);
+await key('Escape'); await key('Escape'); await key('Escape', 300);
+
+// a place by name: one narrow question, only the shoot's own seen words kept, put in the phrase's place, said in the note
+bridge.askModel = m => /places/.test(m.system) ? { steps: ['Bund: cityscape, river, skyscraper', 'Bund: sky'], cant: [] } : { steps: [], cant: [] };
+s = await tryIt('the Bund in the evening', undefined);
+ok(/⇥ “the .*in the evening”/.test(s.why) && /read as Bund = /.test(s.why) && !/river|sky\b/.test(s.why), 'a place becomes the shoot\'s seen words (first answer, unknown words dropped), and says so', s.why);
 
 ok(errors.length === 0, 'no page errors', errors);
 await ctx.close(); fs.rmSync(tmp, { recursive: true, force: true }); await browser.close();
