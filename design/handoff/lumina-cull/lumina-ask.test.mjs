@@ -269,4 +269,17 @@ eq('multi-word completes',co('alr').ghost,'eady here');
   eq('a shoot not yet measured says so',A.plan(A.parse('in focus',A.context([{id:0,kind:'raw'}])).st,[{id:0,kind:'raw'}],A.context([{id:0,kind:'raw'}])).why,'focus and exposure has not been measured for this shoot yet');
   eq('soft is hedged once the Mac has measured',A.glimpse(s2('soft'),T,CT).includes('soft is a guess'),true); }
 
+// the first pass: one proposed pick per row, never a flaw you can't fix (2026-12-02)
+{ const it=o=>({kind:'raw',sig:true,...o});
+  const T=[it({id:0,row:0,focus:'on',hi:'none',subSharp:.7}),it({id:1,row:0,focus:'on',hi:'rebuild',subSharp:.9}),it({id:2,row:0,focus:'behind',subSharp:.95}),
+    it({id:3,row:1,focus:'behind',subSharp:.8}),it({id:4,row:1,hi:'gone',subSharp:.9}),it({id:5,row:2,sharp:.4}),it({id:6,row:2,focus:null,subSharp:.6}),it({id:7,row:3,shut:true,subSharp:.9})], CT=A.context(T);
+  const s2=t=>A.parse(t,CT).st, i2=t=>A.resolve(s2(t),T,CT).ids, p2=t=>A.plan(s2(t),T,CT);
+  eq('pickScore: focus missed, gone and eyes shut never pick',[T[2],T[3],T[4],T[7]].map(A.pickScore),[null,null,null,null]);
+  eq('propose: one per row, the sharpest that can be used; a row of only flaws is all duds',A.propose(T),{ids:[1,6],rows:4,duds:2});
+  eq('first pass, best of each row, proposed picks, per scene',['first pass','best of each row','the proposed picks','one per scene'].map(t=>[s2(t).unknown,i2(t)]).slice(0,3),[[[],[1,6]],[[],[1,6]],[[],[1,6]]]);
+  eq('…a view at once, read back as said',[p2('first pass').ops,A.phrase(s2('first pass'))],[[{op:'view',ids:[1,6]}],'first pass']);
+  eq('…keep the first pass keeps them (a change: preview, then ⏎)',p2('keep the first pass').ops,[{op:'keep',ids:[1,6]}]);
+  eq('…the first 3 is still the first by time, and sharpest first still ranks',[s2('the first 3').arr,s2('sharpest first').arr],[{edge:{end:'first',n:3}},{orderBy:'sharp'}]);
+  eq('…all duds says so',A.plan(A.parse('first pass',A.context([T[2],T[3]])).st,[T[2],T[3]],A.context([T[2],T[3]])).why,'every row is all duds: focus missed, blown and gone, or eyes shut'); }
+
 console.log(bad?'\n'+bad+' FAILED':'\nall ok'); process.exit(bad?1:0);
