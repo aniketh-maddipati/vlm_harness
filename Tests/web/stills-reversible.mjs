@@ -105,7 +105,7 @@ const a0 = await sel();
 const rowOf = () => L(() => { const l = __l(), Lo = l.layout(), c = l.curCell(); return { ids: Lo.rows[c.ri].cells.map(x => x.id).join(','), by: Lo.rows[c.ri].by || null, focus: Lo.rows[c.ri].cells.map(x => l.data.byId[x.id].focus), clip: Lo.rows[c.ri].cells.map(x => l.clipOf(l.data.byId[x.id])), chips: [...document.querySelectorAll('[data-lumina="tile-chips"]')].map(n => n.textContent), bars: document.querySelectorAll('[data-lumina="tile-measure"]').length }; });
 await L(() => { const l = __l(), Lo = l.layout(), s = l.state; const row = Lo.rows.filter(r => r.cells.length >= 3 && !r.r.ids.some(id => s.marks[id])).sort((x, y) => y.cells.filter(c => c.t === 'single').length - x.cells.filter(c => c.t === 'single').length)[0]; l.setState({ cur: row.cells[0].id, open: null }); }); await wait(300);
 const r0 = await rowOf(), c0 = (await sel()).cur;
-ok(r0.by === null && r0.bars > 0 && r0.chips.length === 0, 'as shot, the cursor\'s row carries the thin measure strip and no words', r0);
+ok(r0.by === null && r0.bars === 0 && r0.chips.length === 0, 'as shot, the cursor\'s row carries no words and no strip: the rail beside it holds the row\'s one bar (2026-12-02)', r0);
 await page.keyboard.press('KeyS'); const sAn = await anims(); await wait(250); let r1 = await rowOf(); s = await sel();
 ok(r1.by === 'sharp' && r1.ids.split(',').sort().join() === r0.ids.split(',').sort().join() && r1.focus.every((v, i) => !i || v <= r1.focus[i - 1]), 'S: the row sharpest first, same photos', r1.focus);
 ok(s.ord === 1 && s.marks === a0.marks && s.cur === c0 && s.undo === a0.undo, 'only that row, nothing decided, cursor on its photo', s.ord);
