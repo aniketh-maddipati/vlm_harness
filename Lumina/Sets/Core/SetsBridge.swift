@@ -766,9 +766,18 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             var found = !sure.isEmpty || best >= SetsAskSiglip.strong, check = "words"
             if body["check"] as? Bool ?? true, SetsAskModel.thingName(content) != nil {
                 let top = Array(kept.prefix(3).map(\.key)), model = askModel, ing = ingest
-                let seen: [String?] = await withTaskGroup(of: String?.self) { g in
-                    for p in top { g.addTask { guard let j = try? ing.preview(p) else { return nil }; return await model.locate(jpeg: j, thing: content)?["seen"] as? String } }
-                    var o: [String?] = []; for await x in g { o.append(x) }; return o
+                // At most SetsAskSiglip.checkWait: a vision model busy with something else (an index fill, another app) must not
+                // hold the ask; past it the word gate decides, as with no model.
+                let seen: [String?] = await withCheckedContinuation { (c: CheckedContinuation<[String?], Never>) in
+                    let once = SetsAskSiglip.Once()
+                    Task {
+                        let o = await withTaskGroup(of: String?.self) { g in
+                            for p in top { g.addTask { guard let j = try? ing.preview(p) else { return nil }; return await model.locate(jpeg: j, thing: content)?["seen"] as? String } }
+                            var o: [String?] = []; for await x in g { o.append(x) }; return o
+                        }
+                        if once.take() { c.resume(returning: o) }
+                    }
+                    Task { try? await Task.sleep(nanoseconds: SetsAskSiglip.checkWait); if once.take() { c.resume(returning: []) } }
                 }
                 if seen.contains(where: { $0 != nil }) { found = seen.filter { $0 == "yes" }.count >= min(2, top.count); check = "4b" }   // one kept photo: its own yes
             }

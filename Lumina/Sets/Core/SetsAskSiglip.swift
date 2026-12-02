@@ -23,6 +23,13 @@ nonisolated final class SetsAskSiglip: @unchecked Sendable {
     /// phrasings (2026-12-02) it lets 4 of 61 junk phrasings through instead of 7, 0 of 6 absent things instead of 1,
     /// and every real one the 4B found (18 of 27); "motorcycle" on a card with none says 0 instead of its nearest photos.
     static let found = 0.008
+    /// How long the found test waits for the vision model before the word gate decides instead (8 s; three checks take 1–3 s).
+    static let checkWait: UInt64 = 8_000_000_000
+    /// True for the first caller only: the found test's answer or its timeout, whichever comes first.
+    final class Once: @unchecked Sendable {
+        private let lock = NSLock(); private var done = false
+        func take() -> Bool { lock.withLock { if done { return false }; done = true; return true } }
+    }
 
     struct Kept: Codable {
         struct Photo: Codable { var p: String, o: Int, l: Int, r: Int; var v: String }   // v: base64 Float16 × dim
