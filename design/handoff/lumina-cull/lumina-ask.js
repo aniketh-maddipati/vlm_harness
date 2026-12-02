@@ -281,7 +281,7 @@ function judge(g){
   // so grain is a note, never a fault); null without the ISO or the measure
   const lift=num(g.lift)?g.lift:null, liftIso=num(g.liftIso)?g.liftIso:null;
   const expo=lift==null?null:lift<JUDGE.liftFrom?'ok':liftIso==null?null:liftIso<=JUDGE.cleanIso?'lift':'grain';
-  return {lift,expo,s:has(m)?m.sharp:null,what:face?'face':body?(body.kind==='animal'&&body.label?String(body.label):'subject'):'',lead:at&&num(at.lead)?at.lead:null,exp:num(m.exposure)?m.exposure:null,high:num(m.high)?m.high:0,cut:body&&num(body.cut)?body.cut:null,eyes,
+  return {lift,liftIso,expo,s:has(m)?m.sharp:null,what:face?'face':body?(body.kind==='animal'&&body.label?String(body.label):'subject'):'',lead:at&&num(at.lead)?at.lead:null,exp:num(m.exposure)?m.exposure:null,high:num(m.high)?m.high:0,cut:body&&num(body.cut)?body.cut:null,eyes,
     focus,hi,sky,shut:eyes==null?null:eyes<JUDGE.shut};
 }
 // the words a tile shows for a judged photo (the canvas's focus mark) and the words the line finds by: one list, one source
