@@ -58,7 +58,7 @@ eq('look: ↑↓ picks another candidate',pl('day 2 sky cooler',{step:2}).ops[0]
 eq('look: a typed amount wins',pl('kept darker 0.2').ops,[{op:'look',ids:[0,7],key:'ev',by:-0.2}]);
 eq('group, with and without a scope',[pl('by camera').ops,pl('day 2 by lens').ops],[[{op:'group',by:'body'}],[{op:'view',ids:[6,7,8,9,10,11]},{op:'group',by:'lens'}]]);
 eq('an unknown word changes nothing',pl('keep camel '),{ok:false,why:'"camel" is not a word it knows',ops:[],undo:[],n:0,report:''});
-eq('nothing to do is said',[pl('kept keep').why,pl('day 3 kept drop').why,pl('best day 1').why,pl('by').why,pl('').why],['already kept','no photos match','best how many?','by what? day, camera, lens, source, similar','']);
+eq('nothing to do is said',[pl('kept keep').why,pl('day 3 kept drop').why,pl('best day 1').why,pl('by').why,pl('').why],['already kept','day 3 6 and kept 2 — no photo is both','best how many?','by what? day, camera, lens, source, similar','']);
 eq('unmeasured word refuses',A.plan(st('sky keep'),mk(p=>({...p,sky:undefined})),C).why,'sky has not been measured for this shoot yet');
 
 // how it read you
@@ -200,8 +200,15 @@ eq('multi-word completes',co('alr').ghost,'eady here');
   const W=[{id:0,text:['goddfellas']},{id:1,text:['coddíelas']},{id:2,text:['cold','beer']},{id:3,text:['goldfish']}].map(p=>({...p,kind:'raw'})), CW=A.context(W);
   eq('…one sign read two ways in two frames (what the app read): both, accents folded',A.resolve(A.parse('goodfellas',CW).st,W,CW).ids,[0,1]);
   eq('…the second way alone is not close enough',A.resolve({scope:[{k:'text',v:'goodfellas',not:false}],verb:{k:'show'},unknown:[]},W.slice(1),A.context(W.slice(1))).ids,[]);
+  eq('the sharpest westin is one; the best ones is not',[s2('keep the sharpest westin').verb,s2('keep the best ones').verb,s2('keep the best 3').verb],[{k:'best',n:1},{k:'best',n:null},{k:'best',n:3}]);
+  { const U=[{id:0,people:true,text:[]},{id:1,people:false,text:['the','bund']},{id:2,people:true,text:[]}].map(p=>({...p,kind:'raw'})), CU=A.context(U);
+    eq('no photo is both says what each part finds',A.plan(A.parse('people on the bund',CU).st,U,CU).why,'with people 2 and says “bund” 1 — no photo is both'); }
+  eq('a list of things seen is either, a word of its own is not',s2('signs and people').scope.map(c=>!!c.or),[false]);
   eq('best one is best 1',s2('goodfellas, keep the best one').verb,{k:'best',n:1});
   eq('…but the best one of each burst is one per burst',[s2('keep the best one of each burst').verb,s2('keep the best one of each burst').arr],[{k:'best',n:null},{each:true}]);
+  const O=[{id:0,tall:true},{id:1,tall:false},{id:2}].map(p=>({...p,kind:'raw'})), CO=A.context(O);
+  eq('vertical, portrait, horizontal, landscape',['vertical','portrait shots','horizontal','landscape'].map(t=>A.resolve(A.parse(t,CO).st,O,CO).ids),[[0],[0],[1],[1]]);
+  eq('…and an unmeasured shape says so',A.plan(A.parse('vertical',CT).st,T,CT).why,'tall has not been measured for this shoot yet');
   eq('four-word phrases: pick one per row',[s2('pick one per row').unknown,s2('pick one per row').arr],[[],{mode:'pickOne'}]); }
 
 console.log(bad?'\n'+bad+' FAILED':'\nall ok'); process.exit(bad?1:0);
