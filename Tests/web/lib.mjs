@@ -216,6 +216,15 @@ export class Bridge {
         const okP = q => q && q.p && +q.o > 0 && +q.l > 0 && this.resolve(q.p) && !this.gone.has(q.p.split('/')[0]);
         return okP(msg.a) && okP(msg.b) ? (msg.a.p === msg.b.p ? 0 : 0.25) : null;
       }
+      // SetsTags (Debug builds): what Vision says is in each preview named. Here: from the table a test
+      // sets (bridge.tags = {rel: {labels, faces, text}}), null for a photo it does not name.
+      case 'tags': {
+        const rels = msg.rels || [], out = {};
+        (this.tagAsks = this.tagAsks || []).push(rels);
+        if (this.tagsDelayMs) await new Promise(r => setTimeout(r, this.tagsDelayMs));
+        for (const q of rels) if (q && q.p) out[q.p] = (this.tags && this.tags[q.p]) || null;
+        return out;
+      }
       // SetsMasks: the selections found in a photo's preview, null when it can't be read. Here: a
       // subject and the background for any readable preview.
       case 'masks': {
@@ -302,7 +311,7 @@ export const strictQuery = u => Object.fromEntries(u.search.slice(1).split('&').
 
 // app: plumbing.js + the stand-in bridge (as the app); false: the prototype as designed.
 // clockBase: fixed wall clock, as the probe's (ms since epoch). parity: plumbing's test-only sample mode.
-export async function open(browser, bridge, { prefs, app = true, size = [1440, 900], scale = 1, clockBase, query = '', parity = false, ready = true } = {}) {
+export async function open(browser, bridge, { prefs, app = true, size = [1440, 900], scale = 1, clockBase, query = '', parity = false, ready = true, ask = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: scale, reducedMotion: 'no-preference' });
   const page = await ctx.newPage();
   if (bridge) bridge.page = page;
@@ -338,6 +347,8 @@ export async function open(browser, bridge, { prefs, app = true, size = [1440, 9
   if (clockBase) await page.addInitScript(`(() => { const R = Date, t0 = R.now(), b = ${clockBase}; const now = () => b + (R.now() - t0);
     class D extends R { constructor(...a) { if (a.length === 0) super(now()); else super(...a); } static now() { return now(); } } window.Date = D; })();`);
   await page.addInitScript(`window.__resources=Object.assign(window.__resources||{},${JSON.stringify(VENDOR)});`);
+  // Pick's ask line: what SetsPage.askScript sets in a Debug build. The page then loads lumina-ask.js itself.
+  if (ask) await page.addInitScript('window.luminaAsk = true;');
   if (app) {
     await page.exposeFunction('__nativeCall', msg => bridge.handle(msg));
     await page.addInitScript(`window.__luminaConfig=${JSON.stringify({ debug: false, prefs: prefs || null, parity, nearLimit: 0.35 })};`);
