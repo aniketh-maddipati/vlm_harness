@@ -111,6 +111,21 @@ bridge.locate = { [rel(1)]: { seen: 'yes', box: [0.2, 0.3, 0.4, 0.3], subject: t
 await L(r => { const l = __lumina.logic(), id = l.data.order.find(i => l.data.byId[i].path === r); l.setState({ cur: id, large: true }); }, rel(1)); await page.waitForTimeout(800);
 const box = await L(() => [...document.querySelectorAll('div')].filter(d => d.style.border === '2px solid rgb(255, 210, 122)' && d.textContent === 'scooter').map(d => [d.style.left, d.style.top, d.style.width])[0] || null);
 ok(box && box[0] === '20%' && box[1] === '30%' && box[2] === '40%', 'Space: the scooter outlined where the vision model finds it, named', box);
+// "can't tell" is counted, as it is for the quality words: the Mac's unsure band (kept on SigLIP alone, a label under 0.6) is
+//   on the chip after the count, never shown, and a "not" never takes it. "none in focus" is never "all out of focus": "street" 0 · 2 can't tell.
+bridge.siglipUnsure = { automobile: [rel(1)], street: [rel(0), rel(2)] }; for (let i = 0; i < 4; i++) bridge.siglip[rel(i)].street = 0.002;   // street: a label on every photo, a faint image match on each, found nowhere
+await page.keyboard.press('Escape'); await L(() => { const l = __lumina.logic(); l._amC = {}; l.setState({ askView: null, askCv: 0 }); }); await page.waitForTimeout(200);
+await page.keyboard.press('Slash'); await page.waitForTimeout(200); await page.keyboard.press('Meta+A'); await page.keyboard.press('Backspace');
+await page.keyboard.type('show street', { delay: 10 }); await page.waitForTimeout(300); await page.keyboard.press('Enter'); await page.waitForTimeout(900);
+const fx = await L(() => { const l = __lumina.logic(), a = l.state.ask; return { why: a && a.why || '', crumbs: [...document.querySelectorAll('[data-lumina=ask-crumb]')].map(e => e.textContent.replace(/^›/, '')) }; });
+ok(/nothing here looks like “street” · 2 can’t tell/.test(fx.why) && fx.crumbs[0] === '“street”0 · 2 can’t tell', 'nothing found: 0 shown, the can’t-tell count on the chip and in the line', fx);
+await page.keyboard.press('Meta+A'); await page.keyboard.press('Backspace'); await page.waitForTimeout(200);
+await page.keyboard.type('show automobile not street', { delay: 10 }); await page.waitForTimeout(800);
+const gl0 = await L(() => (document.querySelector('[data-lumina=ask-glimpse]') || {}).textContent || '');
+await page.keyboard.press('Enter'); await page.waitForTimeout(900);
+const nf = await L(() => { const c = window.luminaCanvas, v = c && c.state ? c.state() : null; return { shown: v ? v.shown : null, crumbs: [...document.querySelectorAll('[data-lumina=ask-crumb]')].map(e => e.textContent.replace(/^›/, '')) }; });
+ok(nf.shown === 1 && /^“automobile”1 · 1 can’t tell/.test(nf.crumbs[0]) && /^not “street”0 · 1 can’t tell/.test(nf.crumbs[1] || ''), '"not street": the shown photo street can’t tell about stays, counted on the not chip, never dropped silently', nf);
+ok(/1 can’t tell \(a faint likeness/.test(gl0), 'the glimpse line counts them while typing', gl0);
 ok(errors.length === 0, 'no page errors', errors);
 await ctx.close(); await browser.close();
 console.log(fails.length ? fails.length + ' FAIL' : 'all ok'); process.exit(fails.length ? 1 : 0);
