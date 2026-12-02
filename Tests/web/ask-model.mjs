@@ -77,7 +77,7 @@ ok(s.mq === 'before 9:30' && !/can’t/.test(s.why), '"half nine" is one number,
 s = await tryIt('the night ones ordered based on sharpness', { steps: ['night', 'sharp'], cant: [] });
 ok(s.mq === 'night, then sharpest first' && !/can’t/.test(s.why), 'an order asked for comes back as "sharpest first", not a sharp filter', s);
 s = await tryIt('the night ones ordered by vibes', { steps: ['night'], cant: [] });
-ok(s.mq === 'night' && /can’t do ordered vibes/.test(s.why), 'an order with nothing to order by is said', s.why);
+ok(s.mq === 'night' && /can’t do ordered by vibes/.test(s.why), 'an order with nothing to order by is said', s.why);
 
 // a phrase that applies with a word unread ("the ones from Saturday" = everything) asks the model once first
 bridge.askModel = { steps: [], cant: ['saturday'] }; bridge.asked = [];
@@ -88,6 +88,14 @@ bridge.askModel = { steps: ['evening'], cant: ['saturday'] }; bridge.asked = [];
 await key('Slash', 300); const u2 = (await st()).undo; await type('the evening ones from saturday'); await key('Enter', 700); s = await st();
 ok(asked() === 1 && s.mq === 'evening' && /can’t do saturday yet/.test(s.why) && s.undo === u2, 'a weekday not in the shoot: the rest suggested, the day said as can\'t, nothing applied', s);
 await key('Escape'); await key('Escape'); await key('Escape', 300);
+
+// weekdays are the shoot's own days (day 1 is Tue 1 Sept, day 2 Wed 2 Sept), never the model's guess
+s = await tryIt('the evening ones from wednesday', { steps: ['day 1 evening'], cant: [] });
+ok(s.mq === 'day 2 evening' && !/can’t/.test(s.why), 'a wrong day for a weekday is put right from the shoot\'s dates', s);
+s = await tryIt('the ones from saturday', { steps: ['day 2'], cant: [] });
+ok(!s.mq && /can’t do saturday yet/.test(s.why), 'a weekday not in the shoot: the guessed day dropped, the weekday said', s);
+s = await tryIt('the evening ones sorted by focus', { steps: ['evening', 'by focus'], cant: [] });
+ok(s.mq === 'evening, then rank by focus' && !/can’t/.test(s.why), '"sorted by focus" is a ranking, not rows', s);
 
 ok(errors.length === 0, 'no page errors', errors);
 await ctx.close(); fs.rmSync(tmp, { recursive: true, force: true }); await browser.close();
