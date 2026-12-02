@@ -23,22 +23,25 @@ WORDS = ['automobile', 'car', 'vehicle', 'motorcycle', 'scooter', 'bicycle', 'bu
 args = sys.argv[1:]
 if '--words' in args: WORDS = args[args.index('--words') + 1].split(',')
 LIMIT = float(args[args.index('--limit-s') + 1]) if '--limit-s' in args else 3600
-T0 = time.time()
+T0 = time.time(); CACHED_ONLY = '--cached-only' in args
 # lumina-ask's WORDS.scene, for the vision path (word → labels it may mean)
 SCENE = {'cars': ['automobile', 'car', 'vehicle'], 'car': ['automobile', 'car', 'vehicle'], 'motorbike': ['motorcycle', 'scooter', 'moped'],
          'bikes': ['bicycle', 'motorcycle', 'scooter'], 'trees': ['tree', 'foliage', 'plant'], 'river': ['river', 'water', 'liquid'],
          'food': ['food', 'dish', 'meal'], 'dogs': ['dog'], 'cats': ['cat'], 'flowers': ['flower', 'plant'], 'towers': ['tower', 'clock tower', 'skyscraper'],
          'tower': ['tower', 'clock tower', 'skyscraper']}
+# the tight map the app uses: a word means its own label, plus only labels that are the same thing
+TIGHT = {'car': ['automobile', 'car'], 'automobile': ['automobile', 'car'], 'vehicle': ['vehicle', 'automobile', 'car', 'bus', 'truck', 'motorcycle', 'bicycle', 'scooter', 'train'],
+         'motorcycle': ['motorcycle', 'moped'], 'scooter': ['scooter', 'moped'], 'tower': ['tower', 'clock tower'], 'flower': ['flower'], 'tree': ['tree'], 'river': ['river'], 'food': ['food', 'dish', 'meal']}
 L1 = [json.loads(l) for l in open(os.path.join(EV, 'tier1.jsonl'))]
 L4 = [json.loads(l) for l in open(os.path.join(EV, 'tier3-4b.jsonl'))]
 meta = json.load(open(os.path.join(EV, 'siglip/base.json'))); files = meta['files']
 E = torch.tensor(np.load(os.path.join(EV, 'siglip/base.npy')).astype(np.float32))
 def fname(r): return r.get('file') or r.get('name')
-vis = {}
+vis, visc = {}, {}
 for i, r in enumerate(L1):
     f = fname(r) or files[i]
     labs = sorted([(n.lower().replace('_', ' '), c) for n, c in r.get('labels', []) if c >= 0.25], key=lambda x: -x[1])[:12]
-    vis[f] = {n for n, _ in labs}
+    vis[f] = {n for n, _ in labs}; visc[f] = {n: c for n, c in labs}
 def sing(w): return w[:-1] if len(w) > 3 and w.endswith('s') and not w.endswith('ss') else w
 def words(s): return {sing(w) for w in re.findall(r'[a-z]+', (s or '').lower())}
 tag4 = {fname(r): words(' '.join(r.get('tags') or []) + ' ' + (r.get('subject') or '')) for r in L4}
@@ -57,6 +60,7 @@ def probs(q):
 def ask(mdl, f, word, cache):
     k = mdl + '|' + f + '|' + word
     if k in cache: return cache[k]
+    if CACHED_ONLY: return None   # --cached-only: an unjudged photo counts as not shown
     im = Image.open(os.path.join(EV, 'thumbs', f)).convert('RGB'); im.thumbnail((512, 512)); b = io.BytesIO(); im.save(b, 'JPEG', quality=85)
     art = 'an' if word[0] in 'aeiou' else 'a'
     body = {'model': mdl, 'temperature': 0, 'max_tokens': 4, 'messages': [{'role': 'user', 'content': [
@@ -87,6 +91,10 @@ for w in WORDS:
         M = {'vision': {f for f in fs if vis.get(f, set()) & vlabs}, '4b': {f for f in fs if sw in tag4.get(f, set())},
              'siglip': set(kept), 'app': set(kept) if found else set()}
         M['union'] = M['vision'] | M['app']
+        tl = set(TIGHT.get(w, [w, sw])); vt = {f for f in fs if vis.get(f, set()) & tl}; pf = {fs[i]: float(ps[i]) for i in range(len(fs))}
+        for X in (0.001, 0.002, 0.003): M[f'mix{X}'] = {f for f in vt if pf[f] >= X or f in M['4b']} | M['4b'] | M['app']
+        M['mixT'] = vt | M['4b'] | M['app']
+        for C in (0.4, 0.6): M[f'mixC{C}'] = {f for f in vt if visc.get(f, {}).get(next(iter(vis[f] & tl)), 0) >= C} | M['4b'] | M['app']
         M['all3'] = M['vision'] | M['4b'] | M['app']
         M['vote'] = {f for f in fs if (f in M['vision']) + (f in M['4b']) + (f in M['siglip']) >= 2} | M['app']
         pool = fs if sh == 'card' else list(dict.fromkeys([f for m in M.values() for f in m] + [fs[i] for i in order[:40]]))[:100]
@@ -103,7 +111,7 @@ json.dump(rows, open(os.path.join(OUT, 'rows.json'), 'w'), indent=1)
 for sh in ['card', 'nov', 'all']:
     R = [r for r in rows if sh == 'all' or r['shoot'] == sh]
     print(f'\n== {sh}: {len(R)} word·shoot')
-    for k in ['vision', '4b', 'siglip', 'app', 'union', 'all3', 'vote']:
+    for k in ['vision', '4b', 'siglip', 'app', 'union', 'all3', 'vote', 'mixT', 'mixC0.4', 'mixC0.6']:
         pres = [r for r in R if r['truth'] > 0]; absn = [r for r in R if r['truth'] == 0]
         P = [r[k]['P'] for r in pres if r[k]['P'] is not None]; Rr = [r[k]['R'] for r in pres]
         tp = sum(r[k]['tp'] for r in pres); n = sum(r[k]['n'] for r in pres); t = sum(r['truth'] for r in pres)

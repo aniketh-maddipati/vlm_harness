@@ -784,8 +784,21 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             var scores: [String: Double] = [:]
             for (p, v) in ranked where v >= SetsAskSiglip.floor { scores[p.rel] = (v * 1e4).rounded() / 1e4 }
             if best < SetsAskSiglip.found { found = false }   // the word's floor
+            // What else says the photo shows it: Vision's sure labels (0.6+) and the 4B index's tags. SigLIP alone finds a
+            // quarter of the photos with a car or a tree in the background; with these, 0.70 at the same precision (thing-word
+            // eval, 2026-12-02). `keep` is what the page shows: SigLIP's kept when it was found, these, less the without.
+            var by: [String: String] = [:]
+            if found { for (p, _) in kept { by[p.rel] = "image" } }
+            if !want.isEmpty, want.count <= 3 {
+                let labels = SetsAskSiglip.labels(for: content)
+                for p in items where by[p.rel] == nil && dropped[p.rel] == nil {
+                    if let t = tags.held(p), !Set(t.sure).isDisjoint(with: labels) { by[p.rel] = "label" }
+                    else if let tw = tagWords[p], want.isSubset(of: tw) { by[p.rel] = "tags" }
+                }
+            }
+            if by.values.contains(where: { $0 != "image" }) { found = true }
             var out: [String: Any] = ["scores": scores, "cut": (cut * 1e4).rounded() / 1e4, "best": (best * 1e4).rounded() / 1e4,
-                                      "found": found, "check": check, "sure": sure, "kept": kept.count, "looks": looks, "rel": rel,
+                                      "found": found, "check": check, "sure": sure, "kept": kept.count, "keep": by.keys.sorted(), "by": by, "looks": looks, "rel": rel,
                                       "model": askSiglip.modelName, "ms": Int(Date().timeIntervalSince(t0) * 1000)]
             if let c = withoutCut { out["without"] = dropped; out["without_cut"] = (c * 1e4).rounded() / 1e4 }
             if !found || kept.isEmpty { out["nearest"] = SetsAskSiglip.nearest(ranked.map { ($0.key, $0.value) }, entries, total: items.count) }

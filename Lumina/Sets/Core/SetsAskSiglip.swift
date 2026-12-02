@@ -23,6 +23,19 @@ nonisolated final class SetsAskSiglip: @unchecked Sendable {
     /// phrasings (2026-12-02) it lets 4 of 61 junk phrasings through instead of 7, 0 of 6 absent things instead of 1,
     /// and every real one the 4B found (18 of 27); "motorcycle" on a card with none says 0 instead of its nearest photos.
     static let found = 0.008
+    /// Vision labels a thing word may mean, kept narrow (a word alone means its own label): "river" is not any water,
+    /// "car" is not every vehicle. From the thing-word eval (Tools/vision-router/thing_eval.py, 2026-12-02).
+    static let labelsFor: [String: [String]] = [
+        "car": ["automobile", "car"], "automobile": ["automobile", "car"], "motorcycle": ["motorcycle", "moped"], "scooter": ["scooter", "moped"],
+        "vehicle": ["vehicle", "automobile", "car", "bus", "truck", "motorcycle", "bicycle", "scooter", "train"], "tower": ["tower", "clock tower"],
+        "food": ["food", "dish", "meal"], "bike": ["bicycle"], "motorbike": ["motorcycle", "moped", "scooter"]]
+    /// The labels a content phrase asks for: its own words (singular and as written) and what `labelsFor` adds.
+    static func labels(for content: String) -> Set<String> {
+        let c = content.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        let one = c.count > 3 && c.hasSuffix("s") && !c.hasSuffix("ss") ? String(c.dropLast()) : c
+        return Set([c, one] + (labelsFor[one] ?? labelsFor[c] ?? []))
+    }
+
     /// How long the found test waits for the vision model before the word gate decides instead (8 s; three checks take 1–3 s).
     static let checkWait: UInt64 = 8_000_000_000
     /// True for the first caller only: the found test's answer or its timeout, whichever comes first.

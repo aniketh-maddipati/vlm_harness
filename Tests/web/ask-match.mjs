@@ -102,6 +102,10 @@ await page.keyboard.press('Escape'); await L(() => { const l = __lumina.logic();
 await page.keyboard.press('Slash'); await page.waitForTimeout(200); await page.keyboard.press('Meta+A'); await page.keyboard.press('Backspace');
 await page.keyboard.type('show automobile, or motorcycle, or scooter', { delay: 10 }); await page.waitForTimeout(300); await page.keyboard.press('Enter'); await page.waitForTimeout(900);
 await page.keyboard.type('show automobile, or motorcycle, or scooter', { delay: 10 }); await page.waitForTimeout(300); await page.keyboard.press('Enter'); await page.waitForTimeout(900);
+// the Mac's keep (SigLIP + Vision's sure labels + the 4B tags): a photo only the labels name is shown, and a word SigLIP alone misses is found
+bridge.siglipAlso = { truck: [rel(2), rel(3)] }; for (let i = 0; i < 4; i++) bridge.siglip[rel(i)].truck = 0.001;
+const mt = await L(() => new Promise(res => { const l = __lumina.logic(), Q = { content: 'truck', without: null, rest: 'show', head: '', bare: true, groups: [['truck']] }; l.askMatchGo(Q, () => res(l.askMatchOf(Q))); }));
+ok(mt && mt.found && mt.n === 2, 'keep from the Mac: 2 photos the labels and tags name, though SigLIP alone found nothing', mt && { n: mt.n, found: mt.found });
 bridge.locate = { [rel(1)]: { seen: 'yes', box: [0.2, 0.3, 0.4, 0.3], subject: true } };
 await L(r => { const l = __lumina.logic(), id = l.data.order.find(i => l.data.byId[i].path === r); l.setState({ cur: id, large: true }); }, rel(1)); await page.waitForTimeout(800);
 const box = await L(() => [...document.querySelectorAll('div')].filter(d => d.style.border === '2px solid rgb(255, 210, 122)' && d.textContent === 'scooter').map(d => [d.style.left, d.style.top, d.style.width])[0] || null);
