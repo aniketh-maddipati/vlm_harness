@@ -2343,6 +2343,11 @@ final class SetsDropWebView: WKWebView {
 
     required init?(coder: NSCoder) { fatalError("not from a nib") }
 
+    /// While Lumina's folder panel is open beside the window (`folderBeside`), the panel has the keyboard and a
+    /// click on the page would only bring the window forward: the tile's "click to close" took two clicks.
+    var firstClickActs = false
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { firstClickActs || super.acceptsFirstMouse(for: event) }
+
     /// The drop when it is folders only (at least one); nil otherwise.
     static func folders(_ urls: [URL]) -> [URL]? {
         guard !urls.isEmpty, urls.allSatisfy({ (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }) else { return nil }

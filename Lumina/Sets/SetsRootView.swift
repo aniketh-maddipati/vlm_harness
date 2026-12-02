@@ -665,11 +665,14 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
         panel.message = "Choose folders of ARWs. Lumina only reads them."
         panel.directoryURL = bridge.openFolderParent.map { URL(fileURLWithPath: $0) }
         besidePanel = (panel, was)
+        (webView as? SetsDropWebView)?.firstClickActs = true
         window.setFrame(halves.lumina, display: true, animate: true)
         panel.begin { [weak self] answer in
             guard let self, let open = self.besidePanel, open.panel === panel else { return }
             self.besidePanel = nil
+            (self.webView as? SetsDropWebView)?.firstClickActs = false
             self.webView?.window?.setFrame(open.frame, display: true, animate: true)
+            self.webView?.window?.makeKeyAndOrderFront(nil)      // Lumina keeps the front when its panel goes
             self.webView?.evaluateJavaScript("window.__lumina && __lumina.folderBeside && __lumina.folderBeside(false)", completionHandler: nil)
             if answer == .OK, !panel.urls.isEmpty { self.bridge.dropped(panel.urls) }
         }

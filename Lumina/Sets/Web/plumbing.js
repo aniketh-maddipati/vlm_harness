@@ -27,18 +27,20 @@
   // object, under `editIntro`. It is not part of what the page reads: Sets keeps every key it stored
   // and would hand `editIntro` back as one of its own. A later setPrefs is the page's object only,
   // so the flag is merged on the way to the Mac or the next launch loses it.
-  const INTRO_KEY = 'lumina.edit.intro.v1', INTRO_PREF = 'editIntro';
-  let introSeen = !!(cfg.prefs && cfg.prefs[INTRO_PREF]);
-  const pagePrefs = p => { const o = Object.assign({}, p && typeof p === 'object' ? p : {}); delete o[INTRO_PREF]; return o; };
-  const prefsForMac = p => { const o = pagePrefs(p); if (introSeen) o[INTRO_PREF] = true; return o; };
+  // Open's tour is the same: its key ('lumina-v4-toured') died with the web view, so the tour returned on every
+  // launch. The Mac keeps it under `toured`.
+  const SEEN = { 'lumina.edit.intro.v1': 'editIntro', 'lumina-v4-toured': 'toured' };
+  const seen = {}; for (const k in SEEN) seen[SEEN[k]] = !!(cfg.prefs && cfg.prefs[SEEN[k]]);
+  const pagePrefs = p => { const o = Object.assign({}, p && typeof p === 'object' ? p : {}); for (const k in SEEN) delete o[SEEN[k]]; return o; };
+  const prefsForMac = p => { const o = pagePrefs(p); for (const f in seen) if (seen[f]) o[f] = true; return o; };
   const livePrefs = () => { try { const p = current && current.state && current.state.prefs; if (p && typeof p === 'object') return p; } catch (_) {} try { return JSON.parse(localStorage.getItem('lumina-prefs') || '{}'); } catch (_) { return {}; } };
-  const rememberIntro = () => { if (introSeen) return; introSeen = true; try { native('setPrefs', { prefs: prefsForMac(livePrefs()) }); } catch (_) {} };
+  const remember = f => { if (seen[f]) return; seen[f] = true; try { native('setPrefs', { prefs: prefsForMac(livePrefs()) }); } catch (_) {} };
   if (cfg.prefs && typeof cfg.prefs === 'object') { try { localStorage.setItem('lumina-prefs', JSON.stringify(pagePrefs(cfg.prefs))); } catch (_) {} }
   try {
     const rawSet = Storage.prototype.setItem;
-    Storage.prototype.setItem = function (k, v) { rawSet.call(this, k, v); if (this === localStorage && k === INTRO_KEY && v) rememberIntro(); };
+    Storage.prototype.setItem = function (k, v) { rawSet.call(this, k, v); if (this === localStorage && SEEN[k] && v) remember(SEEN[k]); };
   } catch (_) {}
-  if (introSeen) { try { localStorage.setItem(INTRO_KEY, '1'); } catch (_) {} }
+  for (const k in SEEN) if (seen[SEEN[k]]) { try { localStorage.setItem(k, '1'); } catch (_) {} }
 
   const b64 = u8 => {
     let s = '';

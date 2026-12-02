@@ -1164,6 +1164,17 @@ const loaded = page => page.waitForFunction(() => { const l = __lumina.logic(); 
     ok(bridge2.prefs && bridge2.prefs.editIntro === true && bridge2.prefs.rating === 1, 'edit intro: setPrefs on the later launch keeps the flag', bridge2.prefs);
     ok(p2.errors.length === 0, 'edit intro: no page errors on the later launch', p2.errors);
     await p2.ctx.close();
+    // Open's tour: its key dies with the web view too, so the Mac keeps `toured` and the next launch has no tour.
+    const bridge3 = new Bridge();
+    const p3 = await open(browser, bridge3, { prefs: { rating: 3 } });
+    ok(await p3.page.evaluate(() => __lumina.logic().state.tour === 0), 'tour: a first launch shows it');
+    await p3.page.evaluate(() => __lumina.logic().tourEnd());
+    ok(bridge3.prefs && bridge3.prefs.toured === true && bridge3.prefs.rating === 3, 'tour: ending it persists the seen flag in prefs', bridge3.prefs);
+    await p3.ctx.close();
+    const p4 = await open(browser, bridge3, { prefs: bridge3.prefs });
+    ok(await p4.page.evaluate(() => __lumina.logic().state.tour == null && !('toured' in __lumina.logic().state.prefs)), 'tour: the next launch has no tour, and the flag is not one of the page\'s prefs');
+    ok(p4.errors.length === 0, 'tour: no page errors', p4.errors);
+    await p4.ctx.close();
     // Edit's Masks (prompt 14) through the page, image path: the tab finds the photo's layers (lumina.masks), a
     // click on the subject picks it up (showMask 'lift'; the page draws it, the image path draws nothing), a drag
     // on it is its exposure in the look (mask:subject/ev=…), O shows the mask, esc puts it down, the rail takes it out.
