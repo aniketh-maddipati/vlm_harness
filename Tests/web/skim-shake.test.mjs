@@ -11,8 +11,8 @@ import { fileURLToPath } from 'node:url';
 import { PAGE, extractMethod } from './skim-export.mjs';
 
 const PAGE_PATH = typeof PAGE === 'string' ? PAGE : fileURLToPath(PAGE), src = fs.readFileSync(PAGE_PATH, 'utf8'), DIR = path.dirname(PAGE_PATH);
-const C = {SHAKE_SEC:300};
-for (const [name, args] of [['shakeFacts', 'm'], ['keepShake', 'prev, f'], ['shakeSay', 'f, measuring'], ['askItems', 'clips, marks, gOf']]) {
+const C = {SHAKE_SEC:300, ACC:{short:2, dark:-3, crush:50, blur:0.15}};
+for (const [name, args] of [['shakeFacts', 'm'], ['keepShake', 'prev, f'], ['shakeSay', 'f, measuring'], ['accidental', 'c'], ['askItems', 'clips, marks, gOf, by']]) {
   const body = extractMethod(src, name, 'static ' + name + '(' + args + ') {').replace(/^static /, 'function ');
   C[name] = new Function('Component', 'return ' + body)(C);
 }

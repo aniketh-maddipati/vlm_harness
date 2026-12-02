@@ -11,7 +11,32 @@ Reports go to `docs/argon/reports/REPORT-<id>.md`, one line per task in `docs/ar
 | A3 | Thing-word eval set: the misses (food, boats, hazy sunrise, scooters, fox) + 10 new phrasings + the 61 nonsense phrases; one proposed matcher change with held-out gain | Shanghai card, 8B judge | ready |
 | A4 | culleval per user: flag precision vs their keeps, overrule rate, stack agreement, timed first pass | November, the owner's keeps | ready |
 | A5 | A signal for panorama frames in stacks (phase correlation, horizon drift, ORB overlap) scored on the 4 pans vs 56 stacks | November previews, read-only | ready |
+| A6 | Model stall, the before number: a stand-in on 127.0.0.1:1234 / :1236 that accepts and never answers; time ⏎ → first footer text, ⏎ → result, and a key / Esc during the stall, in headless Chromium (`Tests/web/lib.mjs` `open` with `bridge.slowOps.askModel` / `.askMatch`) and in the Debug app from its own `reports/report-*.txt` (`slow`, `fallback`, `hang` lines). Also `lms unload` as its own case. Numbers only, no fix | Shanghai card · M4 Pro, then M1 | ready |
+| A7 | SigLIP server one request at a time (`Tools/vision-router/siglip_server.py:55` `HTTPServer`, batch 16): measure a live `/text` behind an `/image` batch; switch to `ThreadingHTTPServer` or two ports (live / fill), measure again. A tool change, not the app | Shanghai card, November | ready |
+| A8 | Smaller readers on the 96 phrasings through llama.cpp Q4_K_M, same grammar and validator as `Tools/loose-phrasing`: Qwen3-1.7B, Qwen3-0.6B, Qwen2.5-3B-Instruct; held-out 48 the number that counts; memory and p50 / p95 each. Downloads need the owner's yes first (name, source, size) | phrasings only | held: owner's yes on each download |
+| A9 | culleval over-split: of the 450 of 500 groups the page splits that the camera joined, what distinguishes them (gap in s, focus change, exposure change, count); one join rule proposed and scored before / after on `Tools/culleval` (grouping precision must stay 100 %) | the nine culleval shoots | ready |
+| A10 | EdgeTAM to Core ML: the conversion fails on an `int` op (`docs/masking/eval`); find the op, patch the trace or the converter, measure J&F / fps on DAVIS val against 0.755 / 9.0 (PyTorch) and the shipped 0.609 / 12.0 | DAVIS 2017 val in ~/LuminaEvidence, T7 clips | ready |
+| A11 | Nonsense asks that still return photos (7 of 61, `Tools/loose-phrasing/cantfilter.mjs`): grow the set to 150 phrases (gibberish, other-language, numbers, code), find a floor or a check rule with held-out gain, no loss on the 96 real asks | Shanghai card | ready |
 
 ## Waiting for the owner
+- A8: every model download (name, source, size) is asked for first; nothing is pulled on Argon's own.
+- A6 on the M1: the ssh host.
 - A2: Tinker (hosted LoRA) only with the owner's yes, phrasings only.
 - A1: the M1's ssh host if `LUMINA_REMOTE` is not set.
+
+## Landing into hot/dev (the protocol, 2026-12-02)
+
+- Argon commits on `cursor/argon` only, small commits, each report with its code. It never checks out, merges into or
+  pushes `hot/dev`, and never pushes to GitHub.
+- Argon may change: `docs/argon/**`, `Tools/vision-router/shipping/**`, `Tools/vision-router/siglip_server.py`,
+  `Tools/loose-phrasing/**` (new files; `REPORT.md` appended, never rewritten), `Tools/culleval/**`, `Tools/masklab/**`.
+  Never: the page (`design/handoff/**`, `Lumina/Sets/Web/**`), `plumbing.js`, anything under `Lumina/`,
+  `Tools/parity/rules-v1.json`, `criteria.json`, `golden.json`, `docs/release/**`, CI workflows.
+- Before starting a task: `git -C ~/lumina-cursor/argon merge hot/dev` (a conflict outside Argon's files is not
+  resolved by Argon: it stops and writes the file names in STATUS.md).
+- When a task is done: the STATUS.md line reads `A<n> · done on cursor/argon <sha> · ready to land`. A Claude
+  session (this one or the landing session) then runs `python3 Scripts/trust_check.py`, `python3 Scripts/page_bytes.py`,
+  `make parity-test culleval-test masklab-test` as the touched areas need, merges `cursor/argon` into `hot/dev`
+  (`git -C ~/Library/Caches/com.lumina.dev/hot merge cursor/argon`), merges `hot/dev` back into `cursor/argon`, sets
+  the queue row to `done`, and pushes `hot/dev` to GitHub as the branch `hot/dev` (a backup, never main).
+- A task that needs a change outside Argon's files ends with a Proposal in its report; a Claude session makes it.
