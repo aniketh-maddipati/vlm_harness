@@ -197,6 +197,9 @@ eq('multi-word completes',co('alr').ghost,'eady here');
   eq('…a near word is not a different one (bund is not bun)',i2('bund'),[2]);
   eq('…a word read nowhere is still unknown',s2('sushi ').unknown,['sushi']);
   eq('…and toss works on it',i2('toss goodfellas'),[2,3,4,5]);
+  const W=[{id:0,text:['goddfellas']},{id:1,text:['coddíelas']},{id:2,text:['cold','beer']},{id:3,text:['goldfish']}].map(p=>({...p,kind:'raw'})), CW=A.context(W);
+  eq('…one sign read two ways in two frames (what the app read): both, accents folded',A.resolve(A.parse('goodfellas',CW).st,W,CW).ids,[0,1]);
+  eq('…the second way alone is not close enough',A.resolve({scope:[{k:'text',v:'goodfellas',not:false}],verb:{k:'show'},unknown:[]},W.slice(1),A.context(W.slice(1))).ids,[]);
   eq('best one is best 1',s2('goodfellas, keep the best one').verb,{k:'best',n:1});
   eq('…but the best one of each burst is one per burst',[s2('keep the best one of each burst').verb,s2('keep the best one of each burst').arr],[{k:'best',n:null},{each:true}]);
   eq('four-word phrases: pick one per row',[s2('pick one per row').unknown,s2('pick one per row').arr],[[],{mode:'pickOne'}]); }
