@@ -1,0 +1,195 @@
+# Shipping the ask line: what the Release route takes, measured (2026-12-02)
+
+Today the ask line runs in Debug builds only, over the Mac's loopback: Qwen3-4B (plan) and Qwen3-VL-4B (tags, found
+check) in LM Studio on `127.0.0.1:1234`, SigLIP 2 base as a Python server on `127.0.0.1:1236`. Release compiles none of
+it (`SetsAskModel.swift`, `SetsAskSiglip.swift` are whole-file `#if DEBUG`), and the landing plan's PR 3 gate keeps it
+so. This report measures the three things a Release route needs, on this Mac (M4 Pro, 24 GB, macOS 27.0.1, Xcode 27.2),
+before any code lands. Scripts: `Tools/vision-router/shipping/`. Models, vectors and model outputs:
+`~/LuminaEvidence/vision-router/coreml/` and `…/shipping/` (never the repo). Nothing was downloaded: the SigLIP weights
+are the server's own Hugging Face cache, the Qwen weights LM Studio's.
+
+**Short answer.** SigLIP 2 base ships as two Core ML models (image 185 MB, text 565 MB at fp16; the text tower is
+mostly its 256 k-token embedding table) and runs on the Neural Engine at ~5 ms a photo and ~2 ms a query from Swift,
+with no server and no network; its vectors agree with the server's to cosine 0.999 but not to 1e-3 per element on
+the ANE (fp16 accumulation), so the index must be rebuilt once by the shipped model, not carried over from the Debug
+server's `siglip.json`. The text model is the open decision: Apple's Foundation Models framework needs no download
+and no bundled weights but reads fewer asks right and runs 4× slower than the 4B; a bundled Qwen3-4B is 2.3 GB on disk
+and 3 GB in memory and has no Swift engine the project may use without vendoring one (I9: no Swift packages). Numbers
+below.
+
+## 1. SigLIP 2 base as Core ML
+
+`siglip_coreml.py` converts `google/siglip2-base-patch16-224` (Apache-2.0) from the local cache with coremltools 9.0
+(torch 2.15): the image tower (embeddings → 12 encoder layers → MAP attention-pool head → L2 norm, 768-d) through
+`torch.export` + `run_decompositions` (the `torch.jit.trace` route fails on the head's `nn.MultiheadAttention`), the
+text tower (`input_ids` int32 [1, 64] → last position → head → L2 norm) through `torch.jit.trace` (export fails on an
+`alias` node). ML Program, fp16 weights and compute, deployment target macOS 15. Two image forms: `SiglipImage`
+(input: a 224 × 224 RGB image, scale 1/127.5, bias −1, the app's form) and `SiglipImageArray` (a [1, 3, 224, 224]
+tensor, for exact comparison with the processor's pixels). `siglip_bench.swift` times the compiled models from Swift
+(Core ML, the app's path, Python out of the loop) and checks its vectors against the Python conversion's.
+
+| | image tower | text tower |
+|---|---|---|
+| size, fp16 `.mlpackage` | 184.9 MB | 564.8 MB (embedding table 256 000 × 768 ≈ 393 MB of it) |
+| convert | 5 s | 16 s |
+| load + ANE compile, first time (Swift) | 1.8–2.3 s | 3.2–4.7 s |
+| ms per item, Neural Engine, Swift (median / p95; first run, cold ANE cache) | 4.6 / 4.8 | 1.9 / 2.1 (`cpu+ne`); 2.8 / 5.9 (`all`) |
+| ms per item, GPU, Swift (first run; 9.2 / 10.0 and 4.0 / 5.6 on the second, see below) | 37 / 53 | 22 / 36 |
+| ms per item, CPU, Swift | 13.5 / 16.9 | 6.6 / 10.0 |
+| ms per item, Python `predict`, ANE | 4.7 | 1.6–3.2 |
+| vs the server (fp16 MPS, `base.npy`), 58 card photos, ANE: max |Δ| / min cos / rows within 1e-3 | 0.0071 / 0.99901 / 0 of 58 | — |
+| vs torch fp32, ANE: max |Δ| / min cos / rows within 1e-3 | 0.0074 / 0.99910 / 0 of 58 | 0.0012 / 0.99997 / 13 of 15 |
+| vs torch fp32, GPU: max |Δ| / min cos / rows within 1e-3 | 0.0017 / 0.99996 / 45 of 58 | 0.0008 / 1.00000 / 15 of 15 |
+| the server itself vs torch fp32 (for scale) | 0.0011 / 0.99996 / 57 of 58 | — |
+| resident memory, Swift, both models loaded on all four unit settings (eight instances) | 484 MB (second run; the server: 2.3 GB RSS) | |
+
+- **1e-3 per element: no on the ANE, yes on the GPU.** The ANE's fp16 arithmetic moves single elements by up to
+  0.007 (cosine still 0.999); the GPU path is within 1e-3 on 45 of 58 photos and 15 of 15 queries but 8× slower.
+  What the ask line compares is the match probability sigmoid(112.7 · cos − 16.8): the scale of 112 turns a cosine
+  change of 0.001 into a probability change of up to 0.04 near the top (`buildings lit up at night`: best photo 0.67
+  on Core ML vs 0.71 on torch, same top 3). The kept-set comparison (`siglip_quant.py`, below) is the number that
+  matters: on 20 queries over the 58 card photos
+  (`kept = p ≥ max(0.003, 0.1 · best)`, `SetsAskSiglip`'s rule), the fp16 Core ML pair on the ANE keeps the same set as
+  the server on 19 of 20 (mean Jaccard 0.988; the one difference is a single photo at the cut, Jaccard 0.75; the best
+  probability moves by at most 0.036). Good enough to ship, not good enough to mix: a shoot's index must come from one
+  model, so the shipped app indexes again rather than reading a Debug build's `siglip.json` (the `model` field in
+  `Kept` already refuses a mismatch).
+- **The resize is part of the model.** The server resizes with PIL's bilinear (an antialiased triangle filter);
+  Core Graphics' `.high` interpolation gives other pixels and other vectors (cos 0.98 median, 0.93 min against the same
+  model on the same JPEG). `siglip_bench.swift` carries PIL's filter in 40 lines of Swift: with it, the Swift
+  path's vectors match the Python conversion's to cos 0.9992 min / 0.9998 median on all 58 photos (second run, table below;
+  the first run, with Core Graphics, is the 0.93 / 0.98 line). The naive Swift loops take 13 ms per photo for JPEG
+  decode + resize from the 1024 px preview, more than the model itself (4.5 ms); a vImage or Accelerate form of the same
+  triangle filter would bring that under the model's time. Core ML's own `ImageType` resize is not an option because the
+  input shape is fixed at 224.
+
+  Swift (second run, the ANE's compiled model already cached on disk; the first run's loads were 1.8–2.3 s and 3.2–4.7 s):
+
+  | compute units | image: load / median / p95 ms | text: load / median / p95 ms |
+  |---|---|---|
+  | all | 20 / 4.52 / 4.67 | 4053 / 2.41 / 3.35 |
+  | cpu + ne | 1770 / 4.56 / 4.66 | 2787 / 1.56 / 1.64 |
+  | cpu + gpu | 218 / 9.16 / 10.0 (first 1.9 s) | 772 / 3.95 / 5.60 |
+  | cpu | 219 / 13.2 / 14.5 | 306 / 5.36 / 5.74 |
+
+  Resident memory 484 MB with both models loaded on all four unit settings at once (eight instances); one pair is
+  about a quarter of that. Indexing a 1 000-photo shoot: ~18 s of model time on the ANE plus the previews' decode.
+- **Tokenizer.** The text tower needs the Gemma tokenizer in Swift: BPE with byte fallback, 256 000 tokens, 580 604
+  merges (`tokenizer.json` 32 MB; compact: 2.2 MB of vocabulary + 2.3 MB of merges), `Replace ' ' → ▁` and split on
+  spaces, `<eos>` (1) appended, right-padded with `<pad>` (0) to 64. The model pools the last position, so the padding
+  is part of the input and must match exactly. No Swift package may be added (I9), so this is ~200 lines of vendored
+  Swift plus the two tables as a resource; `tokenizers`' output on the 15 queries is the test oracle.
+- **Smaller weights.** `siglip_quant.py` quantises the fp16 models' weights with
+  `coremltools.optimize` (8-bit linear per channel; 4-bit k-means palettes, groups of 32) and repeats the kept-set
+  comparison on the ANE:
+
+  | image / text | on disk | ms image / text | min cos image / text vs server | kept sets same /20 | Jaccard mean / min | best p moves ≤ |
+  |---|---|---|---|---|---|---|
+  | fp16 / fp16 | 185 + 565 MB | 4.7 / 1.6 | 0.9989 / 0.99997 | 19 | 0.988 / 0.75 | 0.036 |
+  | fp16 / int8 | 185 + 283 MB | 4.7 / 1.2 | 0.9989 / 0.967 | 18 | 0.944 / 0.00 | 0.052 |
+  | fp16 / int4 | 185 + 142 MB | 4.7 / 1.2 | 0.9989 / 0.936 | 13 | 0.907 / 0.33 | 0.285 |
+  | int8 / fp16 | 93 + 565 MB | 4.5 / 1.6 | 0.897 / 0.99997 | 11 | 0.805 / 0.00 | 0.305 |
+  | int8 / int8 | 93 + 283 MB | 4.5 / 1.2 | 0.897 / 0.967 | 11 | 0.804 / 0.00 | 0.252 |
+  | int4 / fp16 | 47 + 565 MB | 4.8 / 1.6 | 0.776 / 0.99997 | 6 | 0.616 / 0.00 | 0.457 |
+  | int4 / int4 | 47 + 142 MB | 4.8 / 1.2 | 0.776 / 0.936 | 7 | 0.634 / 0.00 | 0.302 |
+
+  The image tower does not survive weight quantisation on the ANE (int8 already turns 11 of 20 answers); the text
+  tower's embedding table takes int8 with one query's set changing (a one-photo set at the cut; the matcher's
+  probabilities move by up to 0.05). Quantisation saves no time: the ANE runs fp16 either way. So the shipping size is
+  **750 MB at fp16, or 468 MB with the text table at int8** and a slightly different answer on small sets; the
+  4-bit forms are out. A per-tensor pass that keeps the embedding table fp16 and quantises only the encoder was not
+  tried (the encoder is ~170 MB of the text tower; the saving would be ~85 MB).
+
+## 2. The text model without LM Studio
+
+Each candidate reads the 96 phrasings of `Tools/loose-phrasing/eval.json` into loose-phrasing's plan (the same system
+prompt, schema and `compile` as `plan.mjs`; `plan_eval.mjs`), judged by `planscore.mjs` on all 96 and on the held-out
+half (odd items: 39 action, 9 decline). The LM Studio 4B is the baseline (the Debug app's route, JSON schema enforced by
+LM Studio's grammar). Rows: `~/LuminaEvidence/vision-router/shipping/plan-*.jsonl`.
+
+| candidate | right /96 | declined clean | wrong shown | silent | unsafe | errors | held-out right /48 | held decl. | held unsafe | p50 / p95 ms per ask | cold start | on disk | in memory | licence |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| **LM Studio, Qwen3-4B-Instruct-2507 MLX 4-bit (baseline, the Debug route)** | **41** | 11 | 39 | 5 | 3 | 1 | **18** | 6 | 1 | 655 / 1368 | 15 s (model + prompt cache, `lms load`) | 2.3 GB + LM Studio | ~4 GB (LM Studio worker) | Apache-2.0 (Qwen3); LM Studio is a third-party app, not shippable |
+| Qwen3-4B, same weights, embedded through MLX (`mlx-lm`, prefix cache, no grammar) | 37 | 11 | 40 | 8 | 4 | 1 (bad JSON) | 16 | 7 | 2 | 510 / 948 | load 1.8 s; first ask 5.0 s (1 876-token prompt, no cache) | 2.3 GB (the same files) | 2.3 GB weights, 3.3 GB peak | Apache-2.0 (Qwen3); MLX MIT |
+| Apple Foundation Models, full plan prompt (run 2, one retry) | 11 | 12 | 54 | 19 | 1 | 17 (15 service faults, 2 truncated) | 2 | 6 | 1 | 2775 / 3867 | 2.4 s (prewarm + first ask) | 0 (the OS's model) | 0 in the app (~1.4 GB in the OS's inference service) | Apple's; macOS 26+, Apple Intelligence on |
+| Apple Foundation Models, prompt without the glossary | 14 | 8 | 64 | 10 | 1 | 4 (truncated) | 3 | 4 | 0 | 2276 / 5334 | 5.0 s | 0 | 0 | same |
+| Apple Foundation Models, full prompt, run 1 | 13 | 18 | 53 | 12 | 1 | 26 (25 service faults) | 2 | 9 | 1 | 3003 / 4169 | 10.1 s | 0 | 0 | same |
+| grammar alone, AI off (`plan.mjs off`, for scale) | 20 | 1 | 74 | 1 | 1 | 0 | 8 | 0 | 0 | 0 | 0 | 0 | 0 | — |
+
+- **Right** = filters, order, action and the content phrase as an accepted answer has them; **declined clean** = nothing
+  shown where nothing fits; **wrong shown** = a reading that is not what was asked (the costly kind, since the line
+  shows it); **unsafe** = a keep / drop / best / look no accepted answer has (the validator in front of the line drops
+  these before anything is applied). The held-out half is the number to trust: the prompt and glossary were written on
+  the even half.
+- **The 4B is the 4B wherever it runs.** Embedded through MLX it reads 37 of 96 right (16 held out) to LM Studio's 41
+  (18): the same weights, the same greedy decode; the gap is LM Studio's grammar-constrained JSON (one bad-JSON row, a
+  missing quote, and a few chip values the schema would have forced). An embedded engine needs constrained decoding
+  or a repair pass to match. It is faster (510 ms vs 655: the prompt cache keeps the 1 867-token system prompt resident;
+  cold, the first ask costs 5 s) and costs 2.3 GB on disk and 3.3 GB of memory while loaded.
+- **Apple Foundation Models reads one ask in seven right** (11–14 of 96; 2–3 of 48 held out) at 2.3–3.0 s per ask, four
+  to five times slower than the 4B, and the plan's nested schema (steps → chips) comes back truncated or missing a
+  field on 4–17 asks per run even with guided generation. Its earlier steps-only form (loose-phrasing REPORT: 16–17 of
+  39 held-out actions) did better than this plan form, so a shipped FM route would use a flatter schema; it would
+  still be the weaker reader. It costs nothing on disk and nothing in the app's memory, needs no download and no
+  licence text, but exists only on macOS 26+ with Apple Intelligence on (deployment target is 15: `#available`
+  and a grammar-only fallback), and its inference service failed every ask for a stretch in two runs
+  (`SensitiveContentAnalysisML error 15`, 23 ms each, 25 asks in a row then 15 after the restart: a service fault
+  that the content did not cause — the same asks passed on the next run). A shipping route must treat an FM error
+  as "no model" and fall back to the grammar within the frame.
+- **What an embedded 4B would take to ship.** No Swift package may be added (TRUST I9), so `mlx-swift` is out unless
+  vendored (MLX C++ + Metal kernels, large); `llama.cpp` is plain C/C++ and Metal that compiles into the target, but it
+  wants a GGUF (Qwen3-4B-Instruct-2507 Q4_K_M, about 2.5 GB, a download the owner has not approved; not measured here)
+  and the app would grow from 7 MB to 2.5 GB, or fetch the weights on first use, which breaks "nothing is downloaded by
+  Lumina" unless it is the owner's explicit, once-per-Mac, in-app choice. Either engine needs a JSON grammar
+  (llama.cpp has one; `mlx-lm` does not) to reach the LM Studio numbers.
+- **Not measured:** llama.cpp speed (needs the GGUF); Qwen3-1.7B or 0.6B as a smaller embedded reader (needs a
+  download); FM with a flat steps schema on the plan scorer.
+
+## 3. What a Release build would need in TRUST.md and trust_check.py
+
+Today every ask-line reach is `Debug builds only` (TRUST.md rows `tags`, `askModel`, `askLocate`, `askIndex`, `askSiglip`, `askMatch`, `signals`, `signalsQuery`; host `127.0.0.1`; rule DEBUG_NET). Release compiles none of it, and the landing plan's PR 3 gate holds that line. Shipping the ask line changes the rows, not the promise: I5 (nothing leaves the Mac) stays true only if the models run in-process, with no loopback server and no download by Lumina.
+
+### Rows to add (first column is what `trust_check.py` compares with the code)
+
+Bridge ops (`SetsBridge`), replacing the Debug-only wording of today's rows:
+
+| Op | Reads | Writes |
+|---|---|---|
+| `askSiglip` | the shoot's embedded previews at 224 px, through the bundled SigLIP 2 image model (Core ML, on the Mac, in the background, one at a time); one 768-number vector per photo, kept in the app's own shoot folder (`siglip.json`, never beside the photos) | `shoots/<id>/siglip.json`: the vectors, no pixels |
+| `askMatch` | a content phrase the ask line read, through the bundled SigLIP 2 text model (Core ML, on the Mac); the dot products with the kept index are done in the app; scores come back for the page to filter, nothing is written | — |
+| `askModel` | a phrase the ask line can't read and the words it may use, read into a plan by the text model on the Mac (Apple's Foundation Models framework, macOS 26+ with Apple Intelligence on; or the bundled model, see 2); its answer comes back as steps for the page to validate and show, never applied by itself; the phrase and the shoot's words leave the process only to the system's own model service, never the Mac | — |
+| `tags` | as today, minus "Debug builds only" | — |
+
+Dropped from Release (stay Debug): `askLocate`, `askIndex` (the 4B vision model has no shipping form; the found check and the index's tags are Debug research until one does), `signals` / `signalsQuery` unless the signals PR ships them.
+
+Other tables:
+
+| Table | Row |
+|---|---|
+| URLs in the app's code | the `127.0.0.1` row goes (no host is named once the server route is gone); the rule that no Swift file names a host stays |
+| Bundled third-party code | new table `Bundled models (Lumina/Resources)`: `SiglipImage.mlmodelc` and `SiglipText.mlmodelc` (google/siglip2-base-patch16-224, Apache-2.0, converted by `Tools/vision-router/shipping/siglip_coreml.py`, pinned by SHA-256 in `Scripts/page_files.sh`'s sibling list), `siglip-tokenizer.json` (the Gemma tokenizer's vocabulary and merges, Apache-2.0); `THIRD-PARTY-NOTICES.txt` gains PART 3 SigLIP 2 (Apache-2.0, Google) |
+| Files Lumina writes | `Container shoots/<id>/siglip.json`: one 768-number vector per photo (1.5 KB each), no pixels · Remove Working Files |
+| Permission prompts | none new: Foundation Models asks nothing of the user; it is simply unavailable when Apple Intelligence is off (the line falls back to the grammar) |
+| Privacy manifest | no new required-reason API |
+| Entitlements | none new; the models load from the bundle, Core ML needs nothing |
+
+### trust_check.py rules
+
+- `DEBUG_NET` shrinks to `{}` once `SetsAskModel.swift` and `SetsAskSiglip.swift` lose their `URLSession`; the NET regex then fails any network API anywhere, as before the ask line. Until then the two files stay whole-file `#if DEBUG`.
+- New: a `Bundled models` table compared with `glob(Lumina/Resources/*.mlmodelc|*.mlpackage)`, and a hash file (`Lumina/Resources/models.sha256`) checked like the page bytes: a model is a code import (I9), re-converted only on purpose.
+- New: `import FoundationModels` allowed only in one named file (`SetsAskPlan.swift`), behind `#available(macOS 26, *)`; the deployment target stays 15 (D5), so the framework is weak-linked and the file compiles on the 26 SDK only.
+- New: no `MLModel(contentsOf:)` on a URL outside the bundle (`Bundle.main`), so a model can never be loaded from a download or a user folder.
+- Keep: the `strings` gate below in `release_preflight.sh`, with the list reduced to what Release must still not name: `127.0.0.1`, `:1234`, `:1236`, `v1/chat/completions`, `lmstudio`, `askLocate`, `askIndex`.
+
+### The Release `strings` gate (LANDING-PLAN.md PR 3)
+
+`Tools/vision-router/shipping/release_strings_gate.sh <Lumina.app>`: `strings` on the binary must not contain `127.0.0.1`, `:1234`, `:1236`, `askModel`, `askMatch` (+ `askSiglip`, `askIndex`, `askLocate`, `v1/chat/completions`, `lmstudio`, `siglip`), and no `ask(Model|Locate|Index|Siglip|Match)` op name at all. Exit 0 / 1; meant for the `binary` section of `Scripts/release_preflight.sh` once PR 3 lands (one line: `bash Tools/vision-router/shipping/release_strings_gate.sh "$APP" >/dev/null && ok "no ask-line route in the binary" || fail "the binary names the Debug ask route"`).
+
+Measured:
+
+| Binary | Result |
+|---|---|
+| `/Applications/Lumina.app` (Release, 2026-11-16 main) | all 11 strings absent, no op name · exit 0 |
+| Lumina Dev (`~/Library/Caches/com.lumina.dev/DD`, Debug, hot/dev) | `127.0.0.1` ×2, `:1234`, `:1236`, `askModel` ×260, `askSiglip` ×606, `askIndex` ×484 · exit 1 (as it should: Debug carries the route) |
+| Release from hot/dev | `bash Scripts/release.sh local` on hot/dev 50139ba9 (1.0.0-1767, preflight passed, 1 known WARN): all 11 strings absent, no op name · exit 0. Binary 2.7 MB. So the gate holds today without any change: the `#if DEBUG` files are enough |
+
