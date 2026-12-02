@@ -81,6 +81,7 @@ eq('paint: punctuation on a word keeps its kind',pk('day 2, keep')[1],'2,:scope'
 // autocomplete
 const co=t=>A.complete(t,C);
 eq('empty line starts with who',[co('').list,co('').ghost],[['day 1','day 2','day 3','photos','clips','raw'],'day 1']);
+eq('after who and what, no more who is offered unasked',[co('day 2 keep ').list.filter(w=>/^day \d|^raw$|^photos$/.test(w)),co('day 2 keep d').list.includes('day 1'),co('show ').list.includes('day 1')],[[],true,true]);
 eq('ghost finishes the word',[co('day 2 sk').ghost,co('day 2 sk').tail],['y','sk']);
 eq('a half-typed word is not an unknown',A.parse('day 2 sk',C).st,{scope:[{k:'day',v:2,not:false}],verb:{k:'show'},unknown:[]});
 eq('after who comes what',co('day 2 ').list.slice(0,3),['show','keep','drop']);
