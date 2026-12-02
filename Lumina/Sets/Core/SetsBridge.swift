@@ -44,6 +44,8 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     private(set) lazy var tags = SetsTags(ingest: ingest)
     /// The ask line's model on the Mac's loopback (`lumina.askModel`, SetsAskModel). Debug builds only.
     let askModel = SetsAskModel()
+    /// The 4B's index of the shoot for the ask line's words (`lumina.askIndex`). Debug builds only.
+    private(set) lazy var askIndex = SetsAskIndex(ingest: ingest)
     #endif
     /// The selections found in a photo's preview, for Edit's automatic masks (`lumina.masks`).
     private(set) lazy var masks = SetsMasks(ingest: ingest)
@@ -700,6 +702,21 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             // preview can't be read or no model answers. Nothing is written and nothing leaves the Mac.
             guard let p = Self.ingestPreview(body["preview"]), !ingest.isGone(p.rel), let jpeg = try? ingest.preview(p) else { return (NSNull(), nil) }
             return (await askModel.locate(jpeg: jpeg, thing: body["thing"] as? String ?? "") ?? NSNull(), nil)
+        case "askIndex":
+            // The 4B's index of the photos named, for the ask line's words (Debug builds only; Release
+            // has no such op): answered at once with what has been indexed ({path: {tags, subject}}),
+            // the rest indexed in the background by a vision model on the Mac's loopback
+            // (127.0.0.1:1234, LM Studio) and kept with the shoot (`askindex.json`). `indexed`,
+            // `total`, `running` and `model` (false when no model answered) say how far it is.
+            let items = (body["items"] as? [[String: Any]] ?? []).compactMap(Self.ingestPreview)
+            if let id = shootId, body["fill"] as? Bool ?? true, askIndex.running == 0 {
+                let shoots = shoots, ix = askIndex
+                askIndex.fill(items, model: askModel) { if let json = ix.kept(items) { try? shoots.saveAskIndex(id, json) } }
+            }
+            var out: [String: Any] = [:]
+            let held = askIndex.held(items)
+            for (p, e) in held { out[p.rel] = ["tags": e.tags, "subject": e.subject] }
+            return (["photos": out, "indexed": held.count, "total": items.count, "running": askIndex.running > 0, "model": !askIndex.noModel], nil)
         #endif
         #if DEBUG || LUMINA_TOOLS
         case "signals":
@@ -761,6 +778,9 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             shootId = id
             #if DEBUG || LUMINA_TOOLS
             if let kept = shoots.signals(id).flatMap(SetsSignals.Kept.decode) { signals.seed(kept) }
+            #endif
+            #if DEBUG
+            if let kept = shoots.askIndex(id) { askIndex.seed(kept) }
             #endif
             header = shoots.header(id)
             canvas?.leave()

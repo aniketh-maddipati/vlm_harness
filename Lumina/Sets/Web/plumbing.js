@@ -318,6 +318,31 @@
       if (!P) return Promise.resolve(null);
       return native('signals', { preview: P }).then(s => (s && typeof s === 'object' && !Array.isArray(s) ? s : null), () => null);
     },
+    // What the 4B on the Mac says each photo shows, as words the ask line reads (Debug builds: the op exists only
+    // there, and nothing is asked unless the host set window.luminaAsk). The Mac answers with what it has indexed and
+    // indexes the rest in the background (SetsAskIndex: a vision model on the loopback, kept with the shoot). Its tags and
+    // subject become phrases of one to three words, singular ("torii gate", "heron", "train station"), never one the
+    // line already reads as a word of its own (night, sharp, photos). Resolves to { photos: {path: [word, …]}, indexed,
+    // total, running, model } or null (no such op, nothing to ask).
+    askIndex: rels => {
+      const A = window.LuminaAsk, list = [];
+      for (const r of (Array.isArray(rels) ? rels : [])) { const P = window.luminaAsk ? previewAt.get(String(r)) : null; if (P) list.push(P); }
+      if (!list.length || !A) return Promise.resolve(null);
+      const STOP = new Set(['the', 'a', 'an', 'of', 'and', 'with', 'in', 'on', 'at', 'to', 'for', 'from', 'by', 'its', 'is', 'are', 'some', 'very', 'none']);
+      const sing = w => (w.length > 3 && /s$/.test(w) && !/(ss|us|is)$/.test(w) ? w.replace(/(ches|shes|xes)$/, m => m.slice(0, -2)).replace(/s$/, '') : w);
+      const base = A.context([{ id: 0, kind: 'photo', date: 1, tags: [], text: [] }]), seen = new Map();
+      const known = g => { if (!seen.has(g)) { let k = false; try { k = A.parse(g + ' ', base).st.unknown.length === 0; } catch (_) {} seen.set(g, k); } return seen.get(g); };
+      const grams = t => { const w = String(t).toLowerCase().replace(/[^a-z0-9' -]/g, ' ').split(/\s+/).filter(Boolean), o = [];
+        for (let n = 1; n <= 3; n++) for (let i = 0; i + n <= w.length; i++) { const g = w.slice(i, i + n); if (STOP.has(g[0]) || STOP.has(g[n - 1])) continue; o.push(g.map(sing).join(' ')); } return o; };
+      return native('askIndex', { items: list }).then(r => {
+        if (!r || typeof r !== 'object' || !r.photos || typeof r.photos !== 'object') return null;
+        const photos = {};
+        for (const P of list) { const e = r.photos[P.p]; if (!e || typeof e !== 'object') continue;
+          const ws = new Set(); for (const t of [...(Array.isArray(e.tags) ? e.tags : []), typeof e.subject === 'string' ? e.subject : '']) for (const g of grams(t)) if (g.length > 2 && !known(g)) ws.add(g);
+          photos[P.p] = [...ws]; }
+        return { photos, indexed: +r.indexed || 0, total: +r.total || list.length, running: !!r.running, model: r.model !== false };
+      }, () => null);
+    },
     // Where a thing the ask line named is in each photo, and how sharp it is there (Debug builds: the op exists
     // only there, and nothing is asked unless the host set window.luminaAsk): "clock tower sharpest first" ranks by
     // the tower, not by a passer-by in front of it. A vision model on the Mac (SetsAskModel.locate, LM Studio on the
