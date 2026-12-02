@@ -117,7 +117,7 @@ build() {
     -destination 'platform=macOS,arch=arm64' PRODUCT_BUNDLE_IDENTIFIER="$ID" INFOPLIST_KEY_CFBundleDisplayName="$NAME" \
     ${SIGN[@]+"${SIGN[@]}"} ${OPT[@]+"${OPT[@]}"} build -quiet > "$CACHE/build.log" 2>&1 \
     || { grep -E '(error|failed)\b' "$CACHE/build.log" | sort -u | head -30; echo "  full log: $CACHE/build.log"; return 1; }
-  local native web; native="$(native_hash)"; web="$(web_hash)"
+  local native web; native="$(native_hash) ${OPT[*]-}"; web="$(web_hash)"  # the build flags too: a flag change (LUMINA_DEV_OPT) relaunches like a source change
   local name; name="$(git -C "$SRC" rev-parse --abbrev-ref HEAD)"; [[ "$name" == HEAD && -n "$WHAT" ]] && name="$WHAT"
   local what="$name $(git -C "$SRC" rev-parse --short HEAD)"
   # A checkout from before SetsHotReload has nothing watching the page files: relaunch it every time.
