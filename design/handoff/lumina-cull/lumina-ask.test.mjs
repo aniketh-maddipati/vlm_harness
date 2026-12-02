@@ -58,7 +58,7 @@ eq('look: ↑↓ picks another candidate',pl('day 2 sky cooler',{step:2}).ops[0]
 eq('look: a typed amount wins',pl('kept darker 0.2').ops,[{op:'look',ids:[0,7],key:'ev',by:-0.2}]);
 eq('group, with and without a scope',[pl('by camera').ops,pl('day 2 by lens').ops],[[{op:'group',by:'body'}],[{op:'view',ids:[6,7,8,9,10,11]},{op:'group',by:'lens'}]]);
 eq('an unknown word changes nothing',pl('keep camel '),{ok:false,why:'"camel" is not a word it knows',ops:[],undo:[],n:0,report:''});
-eq('nothing to do is said',[pl('kept keep').why,pl('day 3 kept drop').why,pl('best day 1').report,pl('by').why,pl('').why],['already kept','day 3 6 and kept 2 — no photo is both','show day 1 · 6 photos · ranked by focus','by what? day, camera, lens, source, similar','']);
+eq('nothing to do is said',[pl('kept keep').why,pl('day 3 kept drop').why,pl('best day 1').report,pl('by').why,pl('').why],['already kept','day 3 6 and kept 2 — no photo is both','show day 1 · 6 photos · ranked by focus','by what? day, camera, lens, source, similar, focus, highlights','']);
 eq('unmeasured word refuses',A.plan(st('sky keep'),mk(p=>({...p,sky:undefined})),C).why,'sky has not been measured for this shoot yet');
 
 // how it read you
@@ -83,7 +83,7 @@ eq('synonyms complete as typed',co('pic').list,['pictures','picks']);
 eq('a part of a name that fits two is not guessed',st('card ').unknown,['card']);
 eq('names from the shoot complete',co('ilce-7s').ghost,'m3');
 eq('after by: what to group by',co('by ').list,['day','camera','body','lens','source','card']);
-eq('by c',co('by c').list,['camera','card']);
+eq('by c',co('by c').list,['camera','card','clipping']);
 eq('no ghost for a word it cannot finish',co('day 2 zz').ghost,'');
 eq('multi-word completes',co('alr').ghost,'eady here');
 
@@ -296,6 +296,8 @@ eq('multi-word completes',co('alr').ghost,'eady here');
   eq('next offers only what the canvas has',A.next(ch('goodfellas').st,G,CG,{}),['keep these']);
   eq('next: every chip it offers is a statement it reads',['sharpest first','no two alike','pick one','in or out','by camera','keep these','show kept','kept sharpest first'].map(t=>A.parse(t+' ',CG).st.unknown.length),[0,0,0,0,0,0,0,0]);
   eq('next after a chain reads what the whole chain put in place',A.next(E.st,G,CG,can,E.plan),['no two alike','in or out','keep these']);
+  eq('rows by focus, by highlights (the canvas\'s quality rows)',[A.plan(A.parse('rows by focus',CG).st,G,CG).ops,A.plan(A.parse('tower by highlights',CG).st,G,CG).ops,A.plan(A.parse('by blown',CG).st,G,CG).report],[[{op:'group',by:'focus'}],[{op:'view',ids:[7,8,9]},{op:'group',by:'hi'}],'by highlights']);
+  eq('…rank by focus is still a ranking',A.parse('rank by focus',CG).st.arr,{orderBy:'sharp'});
   eq('suggest: a typo → the label the shoot has',A.suggest('towr',CG),{q:'tower',word:'towr',to:'tower'});
   eq('suggest: a word beside a known one is dropped (pearl tower → tower)',A.suggest('pearl tower',CG),{q:'tower',word:'pearl',to:null});
   eq('suggest: a scene word only when the shoot has its labels',[A.suggest('fod',CG),A.suggest('stret',CG).q],[null,'street']);
