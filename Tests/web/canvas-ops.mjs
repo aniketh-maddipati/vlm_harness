@@ -191,7 +191,23 @@ await L(() => { delete window.lumina.signals; });
       const r = await L(() => { const l = __l(), d = l.data; return { parts: Object.values(d.G).filter(g => g.alike).map(g => new Set(g.frames.map(f => f._g0 && f._g0.gid)).size), cells: l.layout().cells.length, far: window.__far }; });
       await L(() => window.luminaCanvas.reset()); await wait(400); return r; };
     const pan = await chain(0.9), same = await chain(0.4); await L(() => { window.lumina.near = window.__near0; delete window.__near0; __l()._cvC = null; });
-    ok(pan.parts.length > 0 && Math.max(...pan.parts) === 2 && pan.far > 0 && Math.max(...same.parts) > 2 && same.cells < pan.cells, 'alike, no chains: a pan folds two at a time (each asked against its stack\'s first photo); photos that all look like the first fold into one', [pan.parts.slice(0, 8), pan.far, same.parts.slice(0, 8), pan.cells, same.cells]); }
+    ok(pan.parts.length > 0 && Math.max(...pan.parts) === 2 && pan.far > 0 && Math.max(...same.parts) > 2 && same.cells < pan.cells, 'alike, no chains: a pan folds two at a time (each asked against its stack\'s first photo); photos that all look like the first fold into one', [pan.parts.slice(0, 8), pan.far, same.parts.slice(0, 8), pan.cells, same.cells]);
+    // a blurred retake: a soft single looks only loosely like its sharp twin (0.35 < d ≤ 0.8), so it joins when it is within 12 s, the same way up, and under half as sharp; a sharp one at that distance, or a soft one further away, stays out
+    const twin = async (d, ratio, dt) => { const r = await L(([d, ratio, dt]) => { const l = __l(), o = l.data.order, B = l.data.byId, SM = l._sample || [], P = f => (f.fileObj && f.fileObj.webkitRelativePath) || f.path || f.file || f.id, tm = f => Date.parse(f.date10 + 'T' + f.sec + 'Z'); let a = null, b = null;
+        // the page rebuilds its frames from the sample on every arrange, so the twin is written into the sample (and put back after)
+        for (let i = 1; i < o.length; i++) { const x = B[o[i - 1]], y = B[o[i]], z = B[o[i + 1]]; if (x.mi === y.mi && x.gid !== y.gid && (l.data.G[x.gid] || {}).frames.length === 1 && (l.data.G[y.gid] || {}).frames.length === 1 && x.date10 && x.sec && y.sec && (!z || tm(z) - tm(x) > 60000)) { a = x; b = y; break; } }
+        if (!a) return null; const sa = SM.find(s => s.path === a.path), sb = SM.find(s => s.path === b.path); if (!sa || !sb) return null;
+        const K = window.__twinKeep = window.__twinKeep || {}; [sa, sb].forEach(s => { if (!K[s.path]) K[s.path] = { date: s.date, focus: s.focus, portrait: s.portrait }; });
+        const t = new Date(tm(a) + dt * 1000), p2 = n => String(n).padStart(2, '0'); sb.date = t.getUTCFullYear() + ':' + p2(t.getUTCMonth() + 1) + ':' + p2(t.getUTCDate()) + ' ' + p2(t.getUTCHours()) + ':' + p2(t.getUTCMinutes()) + ':' + p2(t.getUTCSeconds()); sa.focus = 1000; sb.focus = 1000 * ratio; sb.portrait = sa.portrait;
+        const ix = {}; o.forEach((id, i) => { ix[P(B[id])] = i; }); const ia = ix[P(a)];
+        window.__near0 = window.__near0 || window.lumina.near; window.lumina.near = (p, q) => Promise.resolve(Math.min(ix[p], ix[q]) === ia && Math.abs(ix[p] - ix[q]) === 1 ? d : 0.9); l._cvC = null; return [a.id, b.id]; }, [d, ratio, dt]);
+      if (!r) return null; await L(() => window.luminaCanvas.arrange({ alike: true })); await wait(2500);
+      const g = await L(([a, b]) => { const l = __l(), G = Object.values(l.data.G).find(g => g.alike && g.frames.some(f => f.id === a)); return { folded: !!G && G.frames.some(f => f.id === b), n: G ? G.frames.length : 0, top: G ? G.ranked[0].id : null, a, fa: l.data.byId[a].focus, fb: l.data.byId[b].focus, ta: l.data.byId[a].sec, tb: l.data.byId[b].sec }; }, r);
+      await L(() => window.luminaCanvas.reset()); await wait(400); return g; };
+    const tw1 = await twin(0.6, 0.3, 5), tw2 = await twin(0.6, 0.9, 5), tw3 = await twin(0.6, 0.3, 40), tw4 = await twin(0.85, 0.3, 5);
+    await L(() => { const l = __l(), K = window.__twinKeep || {}, SM = l._sample || []; Object.keys(K).forEach(p => { const s = SM.find(s => s.path === p); if (s) Object.assign(s, K[p]); }); window.lumina.near = window.__near0; delete window.__near0; delete window.__twinKeep; l._cvC = null; });
+    ok(tw1 && tw1.folded && tw1.n === 2 && tw1.top === tw1.a, 'a soft single (d 0.6, a third as sharp, 5 s) folds under its sharp twin', tw1);
+    ok(tw2 && !tw2.folded && tw3 && !tw3.folded && tw4 && !tw4.folded, 'a sharp one at d 0.6, a soft one 40 s away, or one at d 0.85 stays out', [tw2, tw3, tw4]); }
   // rows by focus: stacks and photos wait in "not measured yet", then move to in focus / focus missed / can't tell as verdicts land
   const order = h0.order.split(',');
   await page.addScriptTag({ path: path.resolve('design/handoff/lumina-cull/lumina-ask.js') });   // the verdicts are LuminaAsk.judge's (the host loads it in Debug builds)
