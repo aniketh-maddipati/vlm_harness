@@ -58,7 +58,7 @@ eq('look: ↑↓ picks another candidate',pl('day 2 sky cooler',{step:2}).ops[0]
 eq('look: a typed amount wins',pl('kept darker 0.2').ops,[{op:'look',ids:[0,7],key:'ev',by:-0.2}]);
 eq('group, with and without a scope',[pl('by camera').ops,pl('day 2 by lens').ops],[[{op:'group',by:'body'}],[{op:'view',ids:[6,7,8,9,10,11]},{op:'group',by:'lens'}]]);
 eq('an unknown word changes nothing',pl('keep camel '),{ok:false,why:'"camel" is not a word it knows',ops:[],undo:[],n:0,report:''});
-eq('nothing to do is said',[pl('kept keep').why,pl('day 3 kept drop').why,pl('best day 1').why,pl('by').why,pl('').why],['already kept','day 3 6 and kept 2 — no photo is both','best how many?','by what? day, camera, lens, source, similar','']);
+eq('nothing to do is said',[pl('kept keep').why,pl('day 3 kept drop').why,pl('best day 1').report,pl('by').why,pl('').why],['already kept','day 3 6 and kept 2 — no photo is both','show day 1 · 6 photos · ranked by focus','by what? day, camera, lens, source, similar','']);
 eq('unmeasured word refuses',A.plan(st('sky keep'),mk(p=>({...p,sky:undefined})),C).why,'sky has not been measured for this shoot yet');
 
 // how it read you
@@ -184,7 +184,7 @@ eq('multi-word completes',co('alr').ghost,'eady here');
   eq('sharpest of each burst keeps one per stack',[st('keep the sharpest of each burst').unknown,ids('keep the sharpest of each burst')],[[],[8]]); // stack s1 = 8 (.96) and 9 (.33)
   eq('…plans a keep',pl('keep the sharpest of each burst').ops,[{op:'keep',ids:[8]}]);
   eq('…round trip',st(A.phrase(st('sharpest of each burst'))),st('sharpest of each burst'));
-  eq('sharpest alone still asks how many',pl('sharpest').why,'best how many?');
+  eq('sharpest alone ranks everything, best first (it keeps nothing)',[st('sharpest').verb,st('sharpest').arr],[{k:'show'},{orderBy:'sharp'}]);
   const T=mk(p=>({...p,tags:[],text:p.id===4?['exit']:[]})), CT=A.context(T);
   eq('read = photos with words in them',A.resolve(A.parse('signs i can read',CT).st,T,CT).ids,[4]);
   eq('read on an untagged shoot says so',pl('read').why,'text in the photos has not been measured for this shoot yet'); }
@@ -200,7 +200,7 @@ eq('multi-word completes',co('alr').ghost,'eady here');
   const W=[{id:0,text:['goddfellas']},{id:1,text:['coddíelas']},{id:2,text:['cold','beer']},{id:3,text:['goldfish']}].map(p=>({...p,kind:'raw'})), CW=A.context(W);
   eq('…one sign read two ways in two frames (what the app read): both, accents folded',A.resolve(A.parse('goodfellas',CW).st,W,CW).ids,[0,1]);
   eq('…the second way alone is not close enough',A.resolve({scope:[{k:'text',v:'goodfellas',not:false}],verb:{k:'show'},unknown:[]},W.slice(1),A.context(W.slice(1))).ids,[]);
-  eq('the sharpest westin is one; the best ones is not',[s2('keep the sharpest westin').verb,s2('keep the best ones').verb,s2('keep the best 3').verb,s2('keep the sharpest goodfellas').verb,s2('keep the best shots').verb],[{k:'best',n:1},{k:'best',n:null},{k:'best',n:3},{k:'best',n:1},{k:'best',n:null}]);
+  eq('the sharpest westin is one; the best ones is not',[s2('keep the sharpest westin').verb,s2('keep the best ones').verb,s2('keep the best 3').verb,s2('keep the sharpest goodfellas').verb,s2('keep the best shots').verb],[{k:'best',n:1},{k:'show'},{k:'best',n:3},{k:'best',n:1},{k:'show'}]);
   { const U=[{id:0,people:true,text:[]},{id:1,people:false,text:['the','bund']},{id:2,people:true,text:[]}].map(p=>({...p,kind:'raw'})), CU=A.context(U);
     eq('no photo is both says what each part finds',A.plan(A.parse('people on the bund',CU).st,U,CU).why,'with people 2 and says “bund” 1 — no photo is both'); }
   eq('a list of things seen is either, a word of its own is not',s2('signs and people').scope.map(c=>!!c.or),[false]);
@@ -237,5 +237,36 @@ eq('multi-word completes',co('alr').ghost,'eady here');
   eq('a bare number is not a time',s2('best 3').verb,{k:'best',n:3});
   eq('newest first is its own chip',A.arrSteps(s2('newest first')),['newest first']);
   { const U=T.map(p=>({...p,kept:false})), CU=A.context(U); eq('what did i keep, with nothing kept',A.plan(A.parse('what did i keep',CU).st,U,CU).why,'nothing kept yet'); } }
+
+// quality words (2026-12-01): judge() is LookSignalQuery's verdicts in the page, the line and the canvas's tile words share it
+{ const F=(o)=>Object.assign({sharp:0.6,high:0,exposure:0,blue:0,warmth:0,colour:0},o), S=(o)=>Object.assign({kind:'subject',id:'subject',area:0.1,sharp:0.8,peak:0.3},o);
+  const G=[
+    {frame:F({high:0.005}),things:[S({}),{kind:'sky',id:'sky',area:0.2,sharp:0.2,blue:0.6,high:0,exposure:0}]},            // in focus, nothing blown, blue sky
+    {frame:F({high:0.05,blown:{there:0.01,rebuild:0.03,gone:0.01}}),things:[S({peak:0.01})]},                               // focus behind, rebuild
+    {frame:F({high:0.05}),things:[{kind:'face',id:'face-1',area:0.01,sharp:0.7,eyes:0.1}]},                                  // no subject, white but no RAW read, eyes shut
+    {frame:F({high:0.05,blown:{there:0.04,rebuild:0.01,gone:0}}),things:[S({area:0.02})]},                                   // subject too small, all there
+    {frame:F({high:0.05,blown:{there:0,rebuild:0.02,gone:0.03}}),things:[S({}),{kind:'sky',id:'sky',area:0.3,high:0.6,sharp:0.1}]}, // gone, white sky
+    {frame:{sharp:0.5,high:0}}];                                                                                            // an older measure: no colour
+  const J=G.map(A.judge);
+  eq('judge: focus on / behind / can\'t tell (no subject of size)',J.map(j=>j.focus),['on','behind',null,null,'on',null]);
+  eq('judge: highlights none / rebuild / no RAW read / there / gone',J.map(j=>j.hi),['none','rebuild',null,'there','gone','none']);
+  eq('judge: sky blue / none / white, and null on a measure without colour',J.map(j=>j.sky),['blue','none','none','none','white',null]);
+  eq('judge: eyes shut only with a face',J.map(j=>j.shut),[null,null,true,null,null,null]);
+  eq('judge: nothing to judge',[A.judge(null),A.judge({}),A.judge({frame:null})],[null,null,null]);
+  eq('tile words come from the same verdicts',J.map(j=>A.judgeWords(j).map(w=>w.t)),[['in focus'],['focus missed','blown, fixable'],['sharp','eyes shut'],['sharp','blown, fixable'],['in focus','blown'],['sharp']]);
+  const T=J.map((j,id)=>({id,kind:'raw',sig:true,focus:j.focus,hi:j.hi,skyV:j.sky,shut:j.shut,subSharp:j.s,sky:j.sky!=null&&j.sky!=='none',text:id<2?['bund']:[],sharp:0.5})), CT=A.context(T);
+  const s2=t=>A.parse(t,CT).st, i2=t=>A.resolve(s2(t),T,CT).ids, p2=t=>A.plan(s2(t),T,CT);
+  eq('in focus, focus missed: a photo that can\'t tell is neither',[i2('in focus'),i2('focus missed'),i2('not in focus')],[[0,4],[1],[1]]);
+  eq('blown, fixable, gone, not blown: white with no RAW read is none of them',[i2('blown'),i2('fixable'),i2('gone'),i2('not blown'),i2('blown but fixable')],[[1,3,4],[1,3],[4],[0,5],[1,3]]);
+  eq('blue sky, grey sky, skies that aren\'t blue: no sky can\'t say',[i2('blue sky'),i2('white sky'),i2('skies that aren\'t blue')],[[0],[4],[4]]);
+  eq('eyes shut',[i2('eyes shut'),i2('eyes open')],[[2],[]]);
+  eq('the words read back',['in focus','focus missed','blown','fixable','blue sky','eyes shut'].map(t=>A.phrase(s2(t))),['in focus','focus missed','blown','fixable','blue sky','eyes shut']);
+  eq('best bund, if none in focus say so: the bund, best first',[s2('best bund, if none in focus say so').unknown,p2('best bund, if none in focus say so').report],[[],'show says “bund”, in focus · 1 photo · ranked by focus']);
+  { const U=T.map(p=>p.id===0?{...p,focus:'behind'}:p), CU=A.context(U);
+    eq('…and when none is: it says so, with what can\'t tell, never a fallback',A.plan(A.parse('best bund, if none in focus say so',CU).st,U,CU),{ok:false,why:'none in focus of the 2 says “bund”',ops:[],undo:[],n:0,report:''});
+    eq('…none in focus at all, with the ones that can\'t tell counted',A.plan(A.parse('in focus',CU).st,U.filter(p=>p.focus!=='on'),A.context(U.filter(p=>p.focus!=='on'))).why,'none in focus · 3 can’t tell (no subject of size)'); }
+  eq('best 3 not blown',[s2('best 3 not blown').verb,i2('best 3 not blown')],[{k:'best',n:3},[0,5]]);
+  eq('a shoot not yet measured says so',A.plan(A.parse('in focus',A.context([{id:0,kind:'raw'}])).st,[{id:0,kind:'raw'}],A.context([{id:0,kind:'raw'}])).why,'focus and exposure has not been measured for this shoot yet');
+  eq('soft is hedged once the Mac has measured',A.glimpse(s2('soft'),T,CT).includes('soft is a guess'),true); }
 
 console.log(bad?'\n'+bad+' FAILED':'\nall ok'); process.exit(bad?1:0);
