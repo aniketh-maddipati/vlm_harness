@@ -143,7 +143,8 @@ ok(full.words[sg.ids.missed] === 'focus missed', 'a subject the rest of the phot
 ok(/^sharp(est)? · eyes shut · blown$/.test(full.words[sg.ids.eyes]), 'eyes shut and a blown subject are said', full.words[sg.ids.eyes]);
 ok(full.rows.every(r => r.every((v, k) => k === 0 || (r[k - 1] != null && (v == null || r[k - 1] >= v)) || (r[k - 1] == null && v == null))) && full.rows.some(r => r.length > 2), 'once all are measured each row runs sharpest subject first, unmeasurable last', full.rows.slice(0, 4));
 { const dom = await L(() => { const l = __l(), La = l.layout(); const out = []; La.rows.forEach(rw => rw.cells.forEach(c => { const n = document.querySelector('[data-row] [data-tile="' + c.id + '"] [data-lumina="tile-chips"]'); if (n) out.push([[...n.children].map(x => x.textContent).join(' · '), l.cvWords(l.data.byId[c.id], rw.r).map(w => w.t).join(' · ')]); })); return out; });
-  ok(dom.length > 0 && dom.every(d => d[0] === d[1]), 'the tiles on screen carry those words', dom.filter(d => d[0] !== d[1]).slice(0, 3)); }
+  // the words, then the photo's focus number (focusN: the Mac's subject sharpness, 0 … 100) once it is measured
+  ok(dom.length > 0 && dom.every(d => d[0] === d[1] || new RegExp('^' + d[1].replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ' · focus \\d{1,3}$').test(d[0])), 'the tiles on screen carry those words, then the focus number', dom.filter(d => d[0] !== d[1] && !/ · focus \d{1,3}$/.test(d[0])).slice(0, 3)); }
 await L(() => window.luminaCanvas.arrange({ groupBy: 'similar', orderBy: 'sharp', mark: null })); await wait(300); await L(() => window.luminaCanvas.arrange({ groupBy: 'similar', orderBy: 'sharp', mark: 'focus' })); await wait(500);
 ok((await L(() => window.__sig.n)) === sgs.n, 'coming back to the mark measures nothing again');
 // the time rail beside arranged rows
