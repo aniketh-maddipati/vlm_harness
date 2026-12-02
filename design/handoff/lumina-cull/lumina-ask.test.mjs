@@ -349,4 +349,6 @@ eq('multi-word completes',co('alr').ghost,'eady here');
   eq('needs a lift, underexposed, too dark, well exposed',['needs a lift','underexposed','grain','well exposed','not grainy','clean lift'].map(i2),[[1,2],[1,2],[2],[0],[0,1],[1]]);
   eq('grain is a note, not a fault: it costs a pick no more than a clean lift',[A.pickScore(it({sharp:.5,expo:'ok'}))>A.pickScore(it({sharp:.5,expo:'lift'})),A.pickScore(it({sharp:.5,expo:'grain'}))===A.pickScore(it({sharp:.5,expo:'lift'}))],[true,true]); }
 
+// the canvas's focus marks ride through steps in a row (its op is 'mark'; Skim's marks are 'markAs', a different op)
+{ const p=A.chain('day 2 in or out, then lock rows',P,C).plan; eq('chain: focus marks and a lock in two steps',[p.ok,p.ops.filter(o=>o.op==='mark'||o.op==='lock')],[true,[{op:'mark',what:'focus'},{op:'lock',v:true}]]); }
 console.log(bad?'\n'+bad+' FAILED':'\nall ok'); process.exit(bad?1:0);

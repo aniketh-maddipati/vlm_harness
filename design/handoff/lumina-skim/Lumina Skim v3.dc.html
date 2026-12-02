@@ -1036,6 +1036,20 @@ html:not([data-full]) [data-lumina=steps] [role=tab][aria-selected=true] { text-
   </sc-if>
 
 
+  <sc-if value="{{ askOn }}" hint-placeholder-val="{{ false }}">
+    <div data-lumina="ask" role="dialog" aria-label="Say which clips and what to do" style="position:fixed;left:50%;top:72px;transform:translateX(-50%);z-index:60;width:min(760px,calc(100vw - 48px));box-sizing:border-box;padding:12px 16px;border-radius:14px;background:#2A2927;box-shadow:0 0 0 1px rgba(239,236,230,0.12),0 16px 40px rgba(0,0,0,0.55);display:flex;flex-direction:column;gap:8px;white-space:normal;line-height:1.45">
+      <div style="display:flex;align-items:center;gap:10px">
+        <span aria-hidden="true" style="flex:none;color:#9A958D;font-size:18px;font-weight:600">/</span>
+        <input ref="{{ askRef }}" type="text" data-lumina="ask-q" aria-label="Which clips, and what to do with them" autocomplete="off" spellcheck="false" placeholder="{{ askHint }}" value="{{ askQ }}" onChange="{{ askType }}" style="flex:1 1 auto;min-width:0;height:34px;border:0;padding:0;background:transparent;color:#EFECE6;font:inherit;font-size:18px;outline:none;user-select:text;-webkit-user-select:text">
+        <span data-lumina="ask-n" role="status" style="flex:none;color:#9A958D;font-size:12px;white-space:nowrap">{{ askN }}</span>
+      </div>
+      <sc-if value="{{ askSayOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="ask-say" style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{ askSay }}" as="ac" hint-placeholder-count="2"><span style="padding:2px 8px;border-radius:6px;background:rgba(255,210,122,0.12);color:#FFD27A;font-size:12px;font-weight:600">{{ ac.t }}</span></sc-for></div></sc-if>
+      <sc-if value="{{ askWhyOn }}" hint-placeholder-val="{{ false }}"><span data-lumina="ask-why" role="status" style="color:#EFECE6;font-size:13px">{{ askWhy }}</span></sc-if>
+      <sc-if value="{{ askNoteOn }}" hint-placeholder-val="{{ false }}"><span data-lumina="ask-note" style="color:#9A958D;font-size:12px">{{ askNote }}</span></sc-if>
+      <sc-if value="{{ askNextOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="ask-next" style="display:flex;flex-wrap:wrap;align-items:center;gap:6px"><sc-for list="{{ askNext }}" as="aw" hint-placeholder-count="4"><button type="button" data-lumina="ask-word" onClick="{{ aw.go }}" style="box-sizing:content-box;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;height:28px;padding:0 9px;border-radius:6px;background:rgba(239,236,230,0.06);color:#B8B3AB;font-size:12px;cursor:pointer" style-hover="background:rgba(239,236,230,0.12)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">{{ aw.t }}</button></sc-for><span data-kbd="1" style="height:20px;padding:0 6px;border-radius:5px;background:rgba(239,236,230,0.12);display:grid;place-items:center;font-size:11px;font-weight:700;color:#B8B3AB">tab</span></div></sc-if>
+    </div>
+  </sc-if>
+
 </div>
 <template id="__bundler_thumbnail"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#1E1D1B"></rect><text x="50" y="64" text-anchor="middle" font-family="Georgia,serif" font-size="44" fill="#FFD27A">L</text></svg></template>
 </x-dc>
@@ -1398,11 +1412,11 @@ class Component extends DCLogic {
 
   componentDidMount() {
     if (/[?&]full=1\b/.test(location.search)) document.documentElement.setAttribute('data-full', '');
-    this.load();
+    this.load(); this.askLoad();
     this._kd = e => this.kd(e); this._ku = e => this.ku(e); this._mm = e => this.mm(e); this._mu = e => this.mu(e); this._wh = e => this.wheel(e); this._bl = () => { this.panS = null; this.evUp(); this.setState({held:null}); };
     window.addEventListener('keydown', this._kd); window.addEventListener('keyup', this._ku);
     window.addEventListener('mousemove', this._mm); window.addEventListener('mouseup', this._mu); this._ck = e => this.clickAway(e); window.addEventListener('click', this._ck);
-    this._md = e => { this.tabFocus = false; const st = this.state; if (!st.sel.length && !st.box) return; const t = e.target; if (this.sc && this.sc.contains(t)) return; if (t.closest && t.closest('[data-well],[data-lumina="memory"],[data-lumina="progress"]')) return; this.setState({sel:[], box:null}); }; window.addEventListener('mousedown', this._md);
+    this._md = e => { this.tabFocus = false; const st = this.state; if (!st.sel.length && !st.box) return; const t = e.target; if (this.sc && this.sc.contains(t)) return; if (t.closest && t.closest('[data-well],[data-lumina="memory"],[data-lumina="progress"],[data-lumina="ask"]')) return; this.setState({sel:[], box:null}); }; window.addEventListener('mousedown', this._md);
     this._vis = () => { if (!document.hidden) { const v = this.vidEl; if (v && this.vidWant != null && v.readyState >= 1) { try { v.currentTime = this.vidWant; } catch (x) {} this.vidAsk = 0; this.vidArm(); } this.bump(); } }; document.addEventListener('visibilitychange', this._vis);
     window.addEventListener('wheel', this._wh, {passive:false}); window.addEventListener('blur', this._bl);
     // back from Finder: Export reads its folders again (quietly: only what changed shows)
@@ -2855,6 +2869,7 @@ class Component extends DCLogic {
     add('K M C', one ? 'mark on / off' : 'mark ' + this.plural(g.clips.length, 'clip')); add('esc', 'unmark'); add('⌘E', 'export'); add('⌘⌫', 'not in this shoot');
     // last, so a narrow footer that wraps it away keeps the hints it had
     add('space', 'preview');
+    if (this.askApi()) add('/', 'say which clips');
     return {lead:(one ? nm : g.title), list:out};
   }
   index() {
@@ -2864,6 +2879,76 @@ class Component extends DCLogic {
     // the one grid: runs of clips that start in the same interval of capture time (state.ti on Component.TI)
     if (this.cvClips()) { const C = this.d.clips, ts = C.map(c => Component.tiSec(c.t)); this.SC = this.buildGroups(new Set(Component.tiCuts(ts, Component.TI[this.cvTi()][0]).map(i => C[i].id))); this.scOf = {}; this.SC.forEach(s => s.clips.forEach(c => this.scOf[c.id] = s.i)); }
     else { this.SC = null; this.scOf = null; }
+  }
+
+  // ——— The ask line (Debug only). A phrase says which clips and what to do: "soft, then cut", "shaky day 2 maybe", "over 30s".
+  // It is here only when the host sets window.luminaAsk and serves lumina-ask.js (Debug builds; Release and the web preview do
+  // neither, so they load no script and show no line). The reading is LuminaAsk.surface('skim'): this page gives it plain clip
+  // records and applies the plan it gets back. A phrase that names clips and no mark selects them (K M C then mark them);
+  // one with a mark is a single undo step over every clip it changed. Every word it says back is a measure.
+  askLoad() { try { if (!window.luminaAsk || window.LuminaAsk || this._askL) return; this._askL = true; const sc = document.createElement('script'); sc.src = './lumina-ask.js'; sc.onload = () => this.setState(x => ({tick:(x.tick || 0) + 1})); document.body.appendChild(sc); } catch (e) {} }
+  askApi() { const L = typeof window !== 'undefined' && window.LuminaAsk; return L && L.surface ? L.surface('skim') : null; }
+  // askItems: the page's clips as the records the line reads (Tests/web/skim-ask.test.mjs reads this and marksStep out of the page).
+  // A measure is null until the clip's facts are ready, so a word about one never matches a clip not measured yet.
+  static askItems(clips, marks, gOf) {
+    return clips.map(c => { const f = c.facts || {}, ok = f.state === 'ready', p = c.profile || {}, t = Date.parse(c.t);
+      return {id:c.id, date:isFinite(t) ? t : null, mark:(marks && marks[c.id]) || null, dur:c.dur == null ? null : c.dur, fps:c.fps || null, w:c.w || null, h:c.h || null, tall:c.w && c.h ? c.h > c.w : null,
+        gamma:p.gamma == null ? null : p.gamma, measured:ok ? true : null, sharp:ok && f.sharp != null ? f.sharp : null, ev:ok && f.ev != null ? f.ev : null, crush:ok && f.crush != null ? f.crush : null,
+        motion:ok ? f.motion || null : null, bump:ok && f.bump != null, chapter:gOf && gOf[c.id] != null ? gOf[c.id] : null}; });
+  }
+  // marksStep: the marks after a step over clips that end on different marks is redone (back false) or undone (back true).
+  static marksStep(marks, step, back) { const out = {...marks}, to = back ? step.prev : step.next; step.ids.forEach(id => { const v = to[id]; if (v) out[id] = v; else delete out[id]; }); return out; }
+  askRef = el => { this.askEl = el; };
+  askType = e => this.askSet(e.target.value);
+  askSet(q) { this.askHi = null; this.setState({ask:{q, why:''}}); }
+  askOpen() { this.setState({ask:{q:'', why:''}}); setTimeout(() => { try { if (this.askEl) this.askEl.focus(); } catch (e) {} }, 0); }
+  askShut() { this.askHi = null; this.setState({ask:null}); try { if (this.askEl) this.askEl.blur(); } catch (e) {} }
+  askPast() { try { const L = JSON.parse(localStorage.getItem('lumina-skim:ask') || '[]'); return Array.isArray(L) ? L.filter(x => typeof x === 'string') : []; } catch (e) { return []; } }
+  askPastAdd(q) { try { const L = this.askPast().filter(x => x !== q); L.push(q); localStorage.setItem('lumina-skim:ask', JSON.stringify(L.slice(-30))); } catch (e) {} }
+  askWalk(d) { const L = this.askPast(); if (!L.length) return; const i = Math.max(0, Math.min(L.length, (this.askHi == null ? L.length : this.askHi) + d)); this.askHi = i; this.setState({ask:{q:i < L.length ? L[i] : '', why:''}}); }
+  askCalc() {
+    const A = this.askApi(), st = this.state, a = st.ask, d = this.d; if (!A || !a || !d || !d.clips) return null;
+    const key = [a.q, st.cur, st.sel.join(','), d.clips.length, d.clips.reduce((n, c) => n + (c.facts && c.facts.state === 'ready' ? 1 : 0), 0)].join('\n');
+    if (this._askC && this._askC.key === key && this._askC.marks === st.marks) return this._askC.v;
+    const gOf = this.gOfAll || {}, items = Component.askItems(d.clips, st.marks, gOf), base = {rate:(d.shoot && d.shoot.rate) || null, cursor:{chapter:st.cur != null && gOf[st.cur] != null ? gOf[st.cur] : null}, selection:new Set(st.sel)};
+    const ctx = A.context(items, base); let c = A.chain(a.q, items, ctx);
+    // a mark with no one named is for the clips selected, when some are
+    if (!c.plan.ok && st.sel.length && /^which clips\?/.test(c.plan.why || '')) c = A.chain(a.q, items, A.context(items, {...base, view:new Set(st.sel)}));
+    const comp = A.complete(a.q, ctx), v = {plan:c.plan, say:(c.steps || []).map(x => x.say).filter(x => x && x !== '…'), note:a.q.trim() && c.st ? A.glimpse(c.st, items, ctx) : '', ghost:comp.ghost, tail:comp.tail, list:comp.list};
+    this._askC = {key, marks:st.marks, v}; return v;
+  }
+  askGo() {
+    const st = this.state, a = st.ask, c = this.askCalc(); if (!a || !c || !a.q.trim()) return;
+    const p = c.plan; if (!p.ok) return this.setState({ask:{...a, why:p.why || 'nothing to do'}});
+    const M = p.ops.filter(o => o.op === 'markAs'), S = p.ops.find(o => o.op === 'select');
+    if (M.length) {
+      const prev = {}, next = {}, ids = []; M.forEach(o => o.ids.forEach(id => { prev[id] = st.marks[id] || null; next[id] = o.v || null; ids.push(id); }));
+      const step = {k:'marks', ids, prev, next, say:p.report};
+      this.askPastAdd(a.q.trim()); this.askHi = null; this.kbAt = Date.now();
+      this.setState({marks:Component.marksStep(st.marks, step, false), undo:[...st.undo, step], redo:[], sel:[], box:null, ask:null});
+      M.forEach(o => this.api('mark', o.ids, o.v || null)); return this.flash(p.report, 3200);
+    }
+    if (S && S.ids.length) { this.askPastAdd(a.q.trim()); this.askHi = null; this.kbAt = Date.now(); this.goClip(S.ids[0]); this.setState({sel:S.ids.slice(), box:null, ask:null}); return this.flash(p.report + ' · selected', 3200); }
+    this.setState({ask:{...a, why:'nothing to do: say which clips, then keep, maybe or cut'}});
+  }
+  askKey(e) {
+    const st = this.state, k = e.key, t = e.target, meta = e.metaKey || e.ctrlKey, inText = !!(t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA'));
+    if (!st.ask) { if (k !== '/' || meta || e.altKey || inText || !this.askApi()) return false; e.preventDefault(); this.askOpen(); return true; }
+    if (k === 'Escape') { e.preventDefault(); this.askShut(); return true; }
+    if (!(t && t.getAttribute && t.getAttribute('data-lumina') === 'ask-q')) { if (k === '/' && !meta && !inText) { e.preventDefault(); try { this.askEl.focus(); } catch (x) {} return true; } return false; }   // other keys outside the line are the page's
+    if (k === 'Enter' && !meta) { e.preventDefault(); this.askGo(); return true; }
+    if (k === 'Tab' && !e.shiftKey) { e.preventDefault(); const c = this.askCalc(); if (c && c.ghost) this.askSet(st.ask.q + c.ghost + ' '); return true; }
+    if (k === 'ArrowUp' || k === 'ArrowDown') { e.preventDefault(); this.askWalk(k === 'ArrowUp' ? -1 : 1); return true; }
+    if (meta && (k === 'z' || k === 'Z') && !st.ask.q) return false;   // an empty line: ⌘Z is the page's undo
+    return true;
+  }
+  askVals() {
+    const st = this.state, a = st.ask, c = a && st.step === 'skim' ? this.askCalc() : null, q = a ? a.q : '', has = !!(c && q.trim()), p = c && c.plan;
+    const pick = w => () => { this.askSet(q.slice(0, q.length - (c.tail || '').length) + w + ' '); try { this.askEl.focus(); } catch (e) {} };
+    return {askOn:!!c, askQ:q, askRef:this.askRef, askType:this.askType, askHint:'soft, then cut  ·  shaky day 2 maybe  ·  over 30s  ·  keep the sharpest 3',
+      askN:has && p.ok && p.n ? this.plural(p.n, 'clip') + ' · ⏎' : '', askSayOn:has && c.say.length > 0, askSay:has ? c.say.map(t => ({t})) : [],
+      askWhyOn:!!(a && a.why), askWhy:a ? a.why || '' : '', askNoteOn:has && !!c.note, askNote:has ? c.note : '',
+      askNextOn:!!c && c.list.length > 0, askNext:c ? c.list.map(w => ({t:w, go:pick(w)})) : []};
   }
 
   // marks + undo
@@ -2910,6 +2995,7 @@ class Component extends DCLogic {
       else this.api('mark', step.ids, step.next);
       return (back ? 'undid · ' : 'redid · ') + this.verb(step.next) + ' ' + this.plural(step.ids.length, 'clip');
     }
+    if (step.k === 'marks') { const to = back ? step.prev : step.next, by = {}; this.setState({marks:Component.marksStep(st.marks, step, back)}); step.ids.forEach(id => { const v = to[id] || ''; (by[v] = by[v] || []).push(id); }); Object.keys(by).forEach(v => this.api('mark', by[v], v || null)); return (back ? 'undid · ' : 'redid · ') + step.say; }
     if (step.k === 'look') { const m = {...this.looks()}; step.ids.forEach(id => { const L = (back ? step.prev : step.next)[id]; if (L && !Component.lkFlat(L)) m[id] = L; else delete m[id]; }); this.looksPut(m); this.evMoved(step.ids, step.prev, step.next); this.goClip(step.ids[0]); return (back ? 'undid · ' : 'redid · ') + step.say; }
     if (step.k === 'remove') { this.clipsOut(step, back); return (back ? 'put back · ' : 'took out again · ') + this.plural(step.ids.length, 'clip'); }
   }
@@ -3127,6 +3213,7 @@ class Component extends DCLogic {
       else if (st.step === 'import' && k === 'Enter' && !meta && !e.shiftKey && !e.altKey && !e.repeat && !(t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA'))) { e.preventDefault(); return this.hasShoot() ? this.setStep('skim') : this.pickFolder(); }
       return;
     }
+    if (this.askKey(e)) return;   // the ask line (Debug): / opens it, and while it has the focus the keys are its own
     if (k === 'Escape' && t && t.closest && t.closest('[data-lumina="look-hub"],[data-lumina="look-hub-l"]')) { e.preventDefault(); this.lkBurstEnd(); return t.blur(); }   // the hub gives the keys back first (326)
     if (k === 'Escape') { e.preventDefault(); return this.esc(); }
     if (st.noKeep && k === 'Enter' && !meta) { e.preventDefault(); return this.noKeepBack(); }
@@ -3638,6 +3725,7 @@ class Component extends DCLogic {
     };
     // footer
     vals.propOn = !!st.prop; vals.prop = st.prop || '';
+    Object.assign(vals, this.askVals());
     vals.countsOn = !st.prop;
     vals.counts = st.flash || Component.countsLine(decided, und, st.vw);
     vals.handOffer = !st.prop && !empty && und === 0;
@@ -5105,7 +5193,7 @@ class Component extends DCLogic {
   clickAway(e) {
     const st = this.state; if (st.step !== 'skim' || !st.sel || !st.sel.length || e.shiftKey || e.metaKey || e.ctrlKey) return;
     if (performance.now() - (this.boxEndAt || -1e9) < 300) return;   // the click that ends a drag-select keeps it
-    const t = e.target; if (!t || !t.closest || t.closest('[data-clip],[data-gi],[data-strip],button,a,input,textarea,[role=slider],[role=tab],[data-lumina=dock],[data-lumina=look],[data-nobox]')) return;
+    const t = e.target; if (!t || !t.closest || t.closest('[data-clip],[data-gi],[data-strip],button,a,input,textarea,[role=slider],[role=tab],[data-lumina=dock],[data-lumina=look],[data-lumina=ask],[data-nobox]')) return;
     this.setState({sel:[]});
   }
   drvPoll(force) {
