@@ -42,6 +42,12 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     #if DEBUG
     /// What Vision says is in each photo's preview, for the ask line (`lumina.tags`). Debug builds only.
     private(set) lazy var tags = SetsTags(ingest: ingest)
+    /// The ask line's model on the Mac's loopback (`lumina.askModel`, SetsAskModel). Debug builds only.
+    let askModel = SetsAskModel()
+    /// The 4B's index of the shoot for the ask line's words (`lumina.askIndex`). Debug builds only.
+    private(set) lazy var askIndex = SetsAskIndex(ingest: ingest)
+    /// SigLIP 2's embedding of each photo, for wide search (`lumina.match`). Debug builds only.
+    private(set) lazy var askSiglip = SetsAskSiglip(ingest: ingest)
     #endif
     /// The selections found in a photo's preview, for Edit's automatic masks (`lumina.masks`).
     private(set) lazy var masks = SetsMasks(ingest: ingest)
@@ -608,6 +614,122 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             // Mac; null for one that can't be read. Nothing is written.
             let previews = (body["rels"] as? [Any] ?? []).compactMap(Self.ingestPreview)
             return (await tags.answer(previews), nil)
+        case "askModel":
+            // The ask line's rewrite of a phrase it can't read (Debug builds only; Release has no such
+            // op): plumbing's prompt and the phrase go to a model on the Mac's loopback
+            // (127.0.0.1:1234, LM Studio); its steps come back as words for the page to validate and
+            // show. Null when no model answers. Nothing is applied and nothing leaves the Mac.
+            return (await askModel.ask(system: body["system"] as? String ?? "", user: body["user"] as? String ?? "", plan: body["plan"] as? Bool ?? false) ?? NSNull(), nil)
+        case "askLocate":
+            // Where a thing the ask line named is in one photo (Debug builds only; Release has no such
+            // op): the photo's embedded preview at 768 px goes to a vision model on the Mac's loopback
+            // (127.0.0.1:1234, LM Studio), which answers seen / box / main subject. Null when the
+            // preview can't be read or no model answers. Nothing is written and nothing leaves the Mac.
+            guard let p = Self.ingestPreview(body["preview"]), !ingest.isGone(p.rel), let jpeg = try? ingest.preview(p) else { return (NSNull(), nil) }
+            return (await askModel.locate(jpeg: jpeg, thing: body["thing"] as? String ?? "") ?? NSNull(), nil)
+        case "askIndex":
+            // The 4B's index of the photos named, for the ask line's words (Debug builds only; Release
+            // has no such op): answered at once with what has been indexed ({path: {tags, subject}}),
+            // the rest indexed in the background by a vision model on the Mac's loopback
+            // (127.0.0.1:1234, LM Studio) and kept with the shoot (`askindex.json`). `indexed`,
+            // `total`, `running` and `model` (false when no model answered) say how far it is.
+            let items = (body["items"] as? [[String: Any]] ?? []).compactMap(Self.ingestPreview)
+            if let id = shootId, body["fill"] as? Bool ?? true, askIndex.running == 0 {
+                let shoots = shoots, ix = askIndex
+                askIndex.fill(items, model: askModel) { if let json = ix.kept(items) { try? shoots.saveAskIndex(id, json) } }
+            }
+            var out: [String: Any] = [:]
+            let held = askIndex.held(items)
+            for (p, e) in held { out[p.rel] = ["tags": e.tags, "subject": e.subject] }
+            return (["photos": out, "indexed": held.count, "total": items.count, "running": askIndex.running > 0, "model": !askIndex.noModel], nil)
+        case "askSiglip":
+            // Wide search's index of the photos named (Debug builds only; Release has no such op): each
+            // photo's embedded preview at 768 px goes to SigLIP 2 on the Mac's loopback (127.0.0.1:1236,
+            // Tools/vision-router/siglip_server.py), one embedding per photo, kept with the shoot
+            // (`siglip.json`, never beside the photos). Answers at once with how far it is.
+            let items = (body["items"] as? [[String: Any]] ?? []).compactMap(Self.ingestPreview)
+            if let id = shootId, body["fill"] as? Bool ?? true, askSiglip.running == 0 {
+                let shoots = shoots, ix = askSiglip
+                askSiglip.fill(items) { if let json = ix.kept(items) { try? shoots.saveAskSiglip(id, json) } }
+            }
+            return (["indexed": askSiglip.indexed(items), "total": items.count, "running": askSiglip.running > 0,
+                     "model": askSiglip.noModel ? false : askSiglip.modelName], nil)
+        case "askMatch":
+            // A free-text content phrase matched to the photos named (Debug builds only): the phrase
+            // (and its looks) go to SigLIP 2 on the loopback as text; the dot products with the kept
+            // index are done here. The found test asks the 4B (127.0.0.1:1234) whether each of the
+            // three best photos shows the phrase: two yeses find it (one when only one is kept); without a vision model, a photo
+            // the 4B index tags with a word of the phrase, or a best probability of 0.1, does. Null
+            // while nothing named is indexed. When nothing is found, `nearest` names up to three things the
+            // 4B index says the closest photos show instead. Nothing is written. Contract: ask-plan-format.md.
+            let items = (body["items"] as? [[String: Any]] ?? []).compactMap(Self.ingestPreview)
+            let content = String((body["content"] as? String ?? "").prefix(200)).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !content.isEmpty, askSiglip.indexed(items) > 0 else { return (NSNull(), nil) }
+            let t0 = Date()
+            let entries = askIndex.held(items)
+            var looks: [String] = []
+            if let l = body["look"] as? String { looks = l == "index" ? SetsAskSiglip.indexLooks(content, entries) : [l] }
+            else if let l = body["look"] as? [String] { looks = l }
+            looks = looks.map { String($0.prefix(200)) }.filter { !$0.isEmpty }.prefix(6).map { $0 }
+            guard let sc = await askSiglip.scores([content] + looks, items) else { return (NSNull(), nil) }
+            let rel = SetsNumber.double(body["rel"], in: 0.001...1, clamp: true) ?? SetsAskSiglip.rel
+            let best = sc.values.max() ?? 0, cut = max(SetsAskSiglip.floor, rel * best)
+            var dropped: [String: Double] = [:], withoutCut: Double? = nil
+            if let w = (body["without"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !w.isEmpty,
+               let ws = await askSiglip.scores([String(w.prefix(200))], items) {
+                let c = max(SetsAskSiglip.floor, rel * (ws.values.max() ?? 0)); withoutCut = c
+                for (p, v) in ws where v >= c { dropped[p.rel] = (v * 1e4).rounded() / 1e4 }
+            }
+            let ranked = sc.sorted { $0.value > $1.value }
+            let kept = ranked.filter { $0.value >= cut && dropped[$0.key.rel] == nil }
+            let want = SetsAskSiglip.words(content)
+            var tagWords: [SetsIngest.Preview: Set<String>] = [:]
+            for (p, e) in entries { tagWords[p] = SetsAskSiglip.words(e.subject + " " + e.tags.joined(separator: " ")) }
+            // The caption's words too, for the 4B's own source only (`sure` stays on tags): a tower behind a ship is in the caption,
+            // not the tags. Beyond what the tags hold, 28 of 31 judged photos right (thing-word eval, 2026-12-02).
+            var indexWords = tagWords
+            for (p, e) in entries { if let c = e.caption { indexWords[p, default: []].formUnion(SetsAskSiglip.words(c)) } }
+            let sure = kept.filter { !(tagWords[$0.key] ?? []).isDisjoint(with: want) }.map(\.key.rel)
+            var found = !sure.isEmpty || best >= SetsAskSiglip.strong, check = "words"
+            if body["check"] as? Bool ?? true, SetsAskModel.thingName(content) != nil {
+                let top = Array(kept.prefix(3).map(\.key)), model = askModel, ing = ingest
+                // At most SetsAskSiglip.checkWait: a vision model busy with something else (an index fill, another app) must not
+                // hold the ask; past it the word gate decides, as with no model.
+                let seen: [String?] = await withCheckedContinuation { (c: CheckedContinuation<[String?], Never>) in
+                    let once = SetsAskSiglip.Once()
+                    Task {
+                        let o = await withTaskGroup(of: String?.self) { g in
+                            for p in top { g.addTask { guard let j = try? ing.preview(p) else { return nil }; return await model.locate(jpeg: j, thing: content)?["seen"] as? String } }
+                            var o: [String?] = []; for await x in g { o.append(x) }; return o
+                        }
+                        if once.take() { c.resume(returning: o) }
+                    }
+                    Task { try? await Task.sleep(nanoseconds: SetsAskSiglip.checkWait); if once.take() { c.resume(returning: []) } }
+                }
+                if seen.contains(where: { $0 != nil }) { found = seen.filter { $0 == "yes" }.count >= min(2, top.count); check = "4b" }   // one kept photo: its own yes
+            }
+            var scores: [String: Double] = [:]
+            for (p, v) in ranked where v >= SetsAskSiglip.floor { scores[p.rel] = (v * 1e4).rounded() / 1e4 }
+            if best < SetsAskSiglip.found { found = false }   // the word's floor
+            // What else says the photo shows it: Vision's sure labels (0.6+) and the 4B index's tags. SigLIP alone finds a
+            // quarter of the photos with a car or a tree in the background; with these, 0.70 at the same precision (thing-word
+            // eval, 2026-12-02). `keep` is what the page shows: SigLIP's kept when it was found, these, less the without.
+            var by: [String: String] = [:]
+            if found { for (p, _) in kept { by[p.rel] = "image" } }
+            if !want.isEmpty, want.count <= 3 {
+                let labels = SetsAskSiglip.labels(for: content)
+                for p in items where by[p.rel] == nil && dropped[p.rel] == nil {
+                    if let t = tags.held(p), !Set(t.sure).isDisjoint(with: labels) { by[p.rel] = "label" }
+                    else if let tw = indexWords[p], want.isSubset(of: tw) { by[p.rel] = "tags" }
+                }
+            }
+            if by.values.contains(where: { $0 != "image" }) { found = true }
+            var out: [String: Any] = ["scores": scores, "cut": (cut * 1e4).rounded() / 1e4, "best": (best * 1e4).rounded() / 1e4,
+                                      "found": found, "check": check, "sure": sure, "kept": kept.count, "keep": by.keys.sorted(), "by": by, "looks": looks, "rel": rel,
+                                      "model": askSiglip.modelName, "ms": Int(Date().timeIntervalSince(t0) * 1000)]
+            if let c = withoutCut { out["without"] = dropped; out["without_cut"] = (c * 1e4).rounded() / 1e4 }
+            if !found || kept.isEmpty { out["nearest"] = SetsAskSiglip.nearest(ranked.map { ($0.key, $0.value) }, entries, total: items.count) }
+            return (out, nil)
         #endif
         #if DEBUG || LUMINA_TOOLS
         case "signals":
@@ -669,6 +791,10 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             shootId = id
             #if DEBUG || LUMINA_TOOLS
             if let kept = shoots.signals(id).flatMap(SetsSignals.Kept.decode) { signals.seed(kept) }
+            #endif
+            #if DEBUG
+            if let kept = shoots.askIndex(id) { askIndex.seed(kept) }
+            if let kept = shoots.askSiglip(id) { askSiglip.seed(kept) }
             #endif
             header = shoots.header(id)
             canvas?.leave()
