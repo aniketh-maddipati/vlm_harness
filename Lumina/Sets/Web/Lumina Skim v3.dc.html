@@ -861,11 +861,11 @@ html:not([data-full]) [data-lumina=steps] [role=tab][aria-selected=true] { text-
                   <sc-if value="{{ it.markOn }}" hint-placeholder-val="{{ false }}"><div style="position:absolute;right:8px;top:8px;padding:2px 9px;border-radius:5px;background:#161514;color:{{ it.markC }};font-weight:700;font-size:13px">{{ it.mark }}</div></sc-if>
                   <sc-if value="{{ it.ghost }}" hint-placeholder-val="{{ false }}"><div style="position:absolute;right:8px;top:8px;padding:2px 9px;border-radius:5px;background:rgba(22,21,20,0.82);color:{{ it.ghostC }};font-weight:700;font-size:13px;opacity:0.7">{{ it.ghostT }}</div></sc-if>
                 </div>
-                <div style="position:relative;height:14px;visibility:{{ it.barVis }}">
-                  <sc-if value="{{ it.fgOn }}" hint-placeholder-val="{{ false }}"><canvas ref="{{ fgCvRef }}" data-lumina="follow-graph" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"></canvas><button type="button" tabindex="-1" aria-label="{{ it.fgSay }} · click to go there" title="{{ it.fgSay }} · the line is the mask's size, red a jump · click to go there" onClick="{{ fgClick }}" style="box-sizing:border-box;padding:0;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;position:absolute;inset:0;background:transparent;cursor:pointer"></button></sc-if>
-                  <div style="position:absolute;left:0;right:0;top:6px;height:2px;border-radius:1px;background:rgba(239,236,230,0.14);pointer-events:none"></div>
-                  <sc-for list="{{ ticks }}" as="tk" hint-placeholder-count="8"><div style="position:absolute;top:3px;left:{{ tk.l }};width:1px;height:8px;background:rgba(239,236,230,0.3)"></div></sc-for>
-                  <div style="position:absolute;top:0;left:{{ it.ph }};width:2px;height:14px;margin-left:-1px;border-radius:1px;background:#EFECE6"></div>
+                <div data-lumina="scrub" role="slider" tabindex="-1" aria-label="Position in the clip" aria-valuemin="0" aria-valuemax="{{ it.sbMax }}" aria-valuenow="{{ it.sbNow }}" aria-valuetext="{{ it.sbVt }}" onPointerDown="{{ sbDown }}" onPointerMove="{{ sbMove }}" onPointerUp="{{ sbUp }}" onPointerCancel="{{ sbUp }}" onPointerLeave="{{ sbLeave }}" onDoubleClick="{{ sbDbl }}" style="position:relative;height:{{ it.sbH }}px;visibility:{{ it.barVis }};touch-action:none;user-select:none;-webkit-user-select:none;outline:none">
+                  <sc-if value="{{ it.sbOn }}" hint-placeholder-val="{{ false }}"><canvas ref="{{ sbCvRef }}" data-lumina="scrub-band" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"></canvas></sc-if>
+                  <div style="position:absolute;left:0;right:0;top:4px;height:14px"><sc-if value="{{ it.fgOn }}" hint-placeholder-val="{{ false }}"><canvas ref="{{ fgCvRef }}" data-lumina="follow-graph" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"></canvas><button type="button" tabindex="-1" aria-label="{{ it.fgSay }} · click to go there" title="{{ it.fgSay }} · the line is the mask's size, red a jump · click to go there" onClick="{{ fgClick }}" style="box-sizing:border-box;padding:0;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;position:absolute;inset:0;background:transparent;cursor:pointer"></button></sc-if></div>
+                  <div ref="{{ sbSkRef }}" data-lumina="scrub-skim" style="position:absolute;top:0;bottom:0;left:0;width:1px;background:rgba(239,236,230,0.6);pointer-events:none;opacity:0;transition:opacity 0.1s"><span ref="{{ sbLbRef }}" style="position:absolute;bottom:100%;margin-bottom:4px;left:4px;padding:1px 6px;border-radius:4px;background:#161514;color:#EFECE6;font-size:11px;line-height:16px;white-space:nowrap;font-variant-numeric:tabular-nums;box-shadow:0 0 0 1px rgba(239,236,230,0.12)"></span></div>
+                  <div ref="{{ sbPhRef }}" data-lumina="scrub-head" style="position:absolute;top:0;bottom:0;left:{{ it.ph }};width:2px;margin-left:-1px;background:#EFECE6;pointer-events:none"><div style="position:absolute;top:0;left:-4px;width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-top:6px solid #EFECE6"></div></div>
                 </div>
                 <sc-if value="{{ it.stripOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="follow-strip" title="{{ it.stripTip }}" style="position:relative;height:5px;margin-top:-4px;border-radius:2px;overflow:hidden;background:rgba(239,236,230,0.06)"><sc-for list="{{ it.strip }}" as="sg" hint-placeholder-count="3"><button type="button" tabindex="-1" data-sure="{{ sg.sure }}" data-t="{{ sg.t }}" aria-label="{{ sg.tip }}" onClick="{{ folSeg }}" style="box-sizing:border-box;padding:0;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;position:absolute;top:0;bottom:0;left:{{ sg.l }};width:{{ sg.w }};background:{{ sg.bg }};cursor:{{ sg.cur }}"></button></sc-for></div></sc-if>
                 <div style="display:flex;align-items:baseline;gap:8px;white-space:nowrap;overflow:hidden;color:#9A958D"><sc-if value="{{ it.playOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="viewer-play" title="Play / pause (L)" onClick="{{ playGo }}" style="box-sizing:border-box;padding:0 8px;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;line-height:inherit;border-radius:5px;background:rgba(239,236,230,0.1);color:#EFECE6;cursor:pointer;font-size:12px" style-focus="outline:2px solid #FFD27A;outline-offset:2px">{{ it.playL }}</button></sc-if><span style="color:{{ it.nameC }}">{{ it.name }}</span><span style="color:{{ it.subC }}">{{ it.sub }}</span></div>
@@ -1499,7 +1499,7 @@ class Component extends DCLogic {
     if (s0.step !== 'export' && this.plT) { clearInterval(this.plT); this.plT = null; }
     if (s0.step === 'import') { this.drvPoll(); if (!this.drvT) this.drvT = setInterval(() => { if (!document.hidden && this.state.step === 'import') this.drvPoll(true); }, 4000); }
     else if (this.drvT) { clearInterval(this.drvT); this.drvT = null; }
-    this.syncVid(); this.paintVid(); this.gradeDraw(); this.olPaint(); this.fgPaint();
+    this.syncVid(); this.paintVid(); this.gradeDraw(); this.olPaint(); this.fgPaint(); this.sbPaint(); this.sbHead();
   }
   load() {
     const S = window.LuminaVideoSamples, host = window.LuminaVideo && !window.LuminaVideo.__sample ? window.LuminaVideo : null;
@@ -2156,6 +2156,205 @@ class Component extends DCLogic {
   }
   folSeek(t) { if (this.playing) this.vidPause(); const c = this.byId && this.byId[this.state.cur]; if (!c || !c.dur) return; this.setState({fx:Math.max(0, Math.min(7, t / c.dur * 8 - 0.5))}); }
   folSeg = e => { const el = e.currentTarget; if (el.getAttribute('data-sure') === 'sure') return; e.stopPropagation(); this.folSeek(+el.getAttribute('data-t') + 0.001); };
+  // The scrub band (2026-12-02): a ruler on the clip's own frames, the runs the Mac measured (SkimTracks via
+  // lumina.video.signals: steady, pan, shake, soft, and voice under them), the ranges picked with I and O, a skimmer
+  // under the pointer and the playhead. The band is drawn when its data, ranges or size change; the playhead and the
+  // skimmer are elements moved directly, so playing redraws nothing. Ranges live with the clip in this tab, as marks do.
+  static SB = {h:40, bare:24, status:3, ruler:[5, 15], runs:[19, 29], voice:[32, 36], snapPx:8, dragPx:3, minLen:0.5};
+  static RUN_C = {steady:'rgba(169,209,142,0.55)', pan:'rgba(143,184,222,0.72)', shake:'#FFD27A', soft:'#FF8A7A'};
+  sgApi() { const v = typeof window !== 'undefined' && window.lumina && window.lumina.video; return v && v.signals ? v : null; }
+  sgOf(c) { return c && this.sg ? this.sg.get(c.id) || null : null; }
+  // soft is judged against each camera's median of per-clip medians (SkimTracks.medianSharp), from the clips read so far
+  static sgMedians(recs) {
+    const by = {}, med = v => v.slice().sort((a, b) => a - b)[v.length >> 1];
+    for (const r of recs) { const d = r && r.data; if (!d || !d.camera || !Array.isArray(d.sharp)) continue; const v = d.sharp.filter(x => typeof x === 'number'); if (v.length) (by[d.camera.key] || (by[d.camera.key] = [])).push(med(v)); }
+    const out = {}; for (const k in by) out[k] = med(by[k]); return out;
+  }
+  sgWant(c) {
+    const api = this.sgApi(); if (!api || !c || !c.path || !c.dur || this.sgOf(c)) return;
+    const rec = {state:'run', data:null}; (this.sg || (this.sg = new Map())).set(c.id, rec);
+    const med = Component.sgMedians([...this.sg.values()]);
+    Promise.resolve().then(() => api.signals(c.path, med)).then(r => { rec.data = r && Array.isArray(r.spans) ? r : null; rec.state = rec.data ? 'done' : 'none'; }, () => { rec.state = 'none'; })
+      .then(() => { this.sbPaint(); this.setState(x => ({tick:(x.tick || 0) + 1})); });
+  }
+  // Timecode on the clip's own frames: MM:SS:FF, with hours from an hour.
+  static tcF(t, fps) {
+    const f = Math.max(1, Math.round(fps || 30)), n = Math.max(0, Math.round((t || 0) * f)), s = Math.floor(n / f), p = x => String(x).padStart(2, '0');
+    return (s >= 3600 ? p(Math.floor(s / 3600)) + ':' : '') + p(Math.floor(s / 60) % 60) + ':' + p(s % 60) + ':' + p(n % f);
+  }
+  // The ruler's major step: the first at least `px` apart; each is split in quarters.
+  static sbStep(dur, w, px = 64) { for (const s of [0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800]) if (s / dur * w >= px) return s; return 3600; }
+  fpsOf(c) { return (c && c.fps) || (this.d && this.d.shoot && this.d.shoot.rate) || 30; }
+  curT(c) { if (!c || !c.dur) return 0; return this.playing && this.vidNow != null ? this.vidNow : Math.max(0, Math.min(c.dur, (this.state.fx + 0.5) / 8 * c.dur)); }
+  sbSeek(c, t) { if (!c || !c.dur) return; if (this.playing) this.vidPause(); t = Math.max(0, Math.min(c.dur, t)); this.setState({fx:Component.fxAt(t, c.dur), hv:null}, () => this.sbHead()); }
+  runAt(c, t) { const r = this.sgOf(c), d = r && r.data; return d ? (d.spans || []).find(s => t >= s.from && t < s.to) || null : null; }
+  // Ranges: [{a, b, s}] in seconds, at most one selected (s); kept sorted, inside the clip, overlaps joined.
+  rngOf(c) { return (c && c._rng) || []; }
+  static rngNorm(R, dur, min) {
+    const r = R.map(x => ({a:Math.max(0, Math.min(dur, Math.min(x.a, x.b))), b:Math.max(0, Math.min(dur, Math.max(x.a, x.b))), s:!!x.s})).filter(x => x.b - x.a >= min - 1e-6).sort((p, q) => p.a - q.a), out = [];
+    for (const x of r) { const l = out[out.length - 1]; if (l && x.a <= l.b + 1e-6) { l.b = Math.max(l.b, x.b); l.s = l.s || x.s; } else out.push(x); }
+    let seen = false; for (const x of out) { if (x.s && seen) x.s = false; if (x.s) seen = true; }
+    if (!seen && out.length) out[out.length - 1].s = true;
+    return out;
+  }
+  rngSet(c, R) { c._rng = Component.rngNorm(R, c.dur, Component.SB.minLen); this.rngV = (this.rngV || 0) + 1; this.sbPaint(); this.setState(x => ({tick:(x.tick || 0) + 1})); }
+  // I and O act where the pointer is on the band, else at the playhead. I moves the selected range's start (or starts a
+  // range that runs to the next one or the end); O moves its end (or ends one that starts after the previous one).
+  rngT(c) { const h = this.sbHv; return h && h.id === c.id ? h.t : this.curT(c); }
+  rngIn(c, t) {
+    const R = this.rngOf(c).map(x => ({...x})), s = R.find(x => x.s), m = Component.SB.minLen;
+    if (s && t <= s.b - m && !R.some(x => x !== s && t >= x.a && t <= x.b)) s.a = t;
+    else { R.forEach(x => { x.s = false; }); const nx = R.filter(x => x.a > t).map(x => x.a); R.push({a:t, b:nx.length ? Math.min(...nx) : c.dur, s:true}); }
+    this.rngSet(c, R);
+  }
+  rngOut(c, t) {
+    const R = this.rngOf(c).map(x => ({...x})), s = R.find(x => x.s), m = Component.SB.minLen;
+    if (s && t >= s.a + m && !R.some(x => x !== s && t >= x.a && t <= x.b)) s.b = t;
+    else { R.forEach(x => { x.s = false; }); const pv = R.filter(x => x.b < t).map(x => x.b); R.push({a:pv.length ? Math.max(...pv) : 0, b:t, s:true}); }
+    this.rngSet(c, R);
+  }
+  rngClear(c, what) {
+    const R = this.rngOf(c).map(x => ({...x})), s = R.find(x => x.s); if (!s) return;
+    if (what === 'in') s.a = Math.max(0, ...R.filter(x => x.b <= s.a).map(x => x.b)); else if (what === 'out') s.b = Math.min(c.dur, ...R.filter(x => x.a >= s.b).map(x => x.a));
+    else R.splice(R.indexOf(s), 1);
+    this.rngSet(c, R);
+  }
+  static rngSay(R, dur, fps) {
+    const s = R.find(x => x.s); if (!s) return '';
+    return 'in ' + Component.tcF(s.a, fps) + ' · ' + (s.b - s.a).toFixed(1) + ' s · out ' + Component.tcF(s.b, fps) + (R.length > 1 ? ' · ' + R.length + ' ranges' : '');
+  }
+  sbVals(c) {
+    if (!c || !c.dur) return {sbOn:false, sbH:Component.SB.bare};
+    this.sgWant(c);
+    const t = this.curT(c), fps = this.fpsOf(c), api = this.sgApi() && c.path;
+    return {sbOn:true, sbH:api ? Component.SB.h : Component.SB.bare, sbMax:c.dur.toFixed(2), sbNow:t.toFixed(2), sbVt:Component.tcF(t, fps) + ' of ' + Component.tcF(c.dur, fps)};
+  }
+  sbCvRef = el => { this.sbCv = el || null; this.sbKey = null; if (el) { this.sbPaint(); if (typeof ResizeObserver !== 'undefined') { if (this.sbRO) this.sbRO.disconnect(); this.sbRO = new ResizeObserver(() => this.sbPaint()); this.sbRO.observe(el); } } };
+  sbSkRef = el => { this.sbSk = el || null; };
+  sbLbRef = el => { this.sbLb = el || null; };
+  sbPhRef = el => { this.sbPh = el || null; };
+  sbPaint() {
+    const cv = this.sbCv, st = this.state, c = this.byId && this.byId[st.cur]; if (!cv || !c || !c.dur) return;
+    const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1, W = cv.clientWidth || 0, H = cv.clientHeight || 0; if (W < 2 || H < 2) return;
+    const rec = this.sgOf(c), R = this.rngOf(c), m = st.marks && st.marks[c.id];
+    const key = [c.id, W, H, dpr, rec ? rec.state : '-', this.rngV || 0, m || ''].join('|'); if (key === this.sbKey) return; this.sbKey = key;
+    const w = Math.round(W * dpr), h = Math.round(H * dpr); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+    const x = cv.getContext('2d'), S = Component.SB, X = t => Math.round(t / c.dur * w), y = v => Math.round(v * dpr), px = Math.max(1, Math.round(dpr));
+    x.clearRect(0, 0, w, h);
+    if (m && Component.MK[m]) { x.fillStyle = Component.MK[m]; x.fillRect(0, 0, w, y(S.status)); }
+    x.fillStyle = 'rgba(239,236,230,0.14)'; x.fillRect(0, y(S.ruler[1]) - px, w, px);
+    const q = Component.sbStep(c.dur, W) / 4;
+    for (let i = 0; i * q <= c.dur + 1e-6; i++) { const major = i % 4 === 0, top = y(major ? S.ruler[0] : (S.ruler[0] + S.ruler[1]) / 2 + 1); x.fillStyle = major ? 'rgba(239,236,230,0.42)' : 'rgba(239,236,230,0.2)'; x.fillRect(Math.min(w - px, X(i * q)), top, px, y(S.ruler[1]) - top); }
+    const d = rec && rec.state === 'done' ? rec.data : null;
+    if (d) {
+      for (const s of d.spans || []) { const a = X(s.from), b = X(s.to); x.fillStyle = Component.RUN_C[s.kind] || 'rgba(239,236,230,0.2)'; x.fillRect(a + px, y(S.runs[0]), Math.max(px, b - a - px), y(S.runs[1]) - y(S.runs[0])); }
+      x.fillStyle = 'rgba(239,236,230,0.45)';
+      for (const s of d.sound || []) { const a = X(s.from), b = X(s.to); x.fillRect(a + px, y(S.voice[0]), Math.max(px, b - a - px), y(S.voice[1]) - y(S.voice[0])); }
+    } else if (rec && rec.state === 'run' && h > y(S.runs[1])) { x.fillStyle = 'rgba(239,236,230,0.06)'; x.fillRect(0, y(S.runs[0]), w, y(S.runs[1]) - y(S.runs[0])); }
+    for (const r of R) {
+      const a = X(r.a), b = X(r.b), top = y(S.status + 1), bw = r.s ? 2 * px : px;
+      x.fillStyle = r.s ? 'rgba(255,210,122,0.16)' : 'rgba(239,236,230,0.07)'; x.fillRect(a, top, b - a, h - top);
+      x.fillStyle = r.s ? '#FFD27A' : 'rgba(239,236,230,0.5)'; x.fillRect(a, top, b - a, bw); x.fillRect(a, h - bw, b - a, bw); x.fillRect(a, top, bw, h - top); x.fillRect(b - bw, top, bw, h - top);
+    }
+  }
+  // The playhead moved directly while playing (the band itself is not drawn again); on whole device pixels.
+  sbHead() {
+    const el = this.sbPh, c = this.byId && this.byId[this.state.cur]; if (!el || !c || !c.dur || !el.parentNode) return;
+    const W = el.parentNode.clientWidth || 0, dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1, t = this.playing && this.vidNow != null ? this.vidNow : this.skimF(c) * c.dur;
+    el.style.left = (Math.round(t / c.dur * W * dpr) / dpr) + 'px';
+  }
+  sbPos(e) { const b = e.currentTarget.getBoundingClientRect(); return {x:Math.max(0, Math.min(b.width, e.clientX - b.left)), w:Math.max(1, b.width)}; }
+  // Snap targets: run edges, range edges and the playhead, within snapPx; nil when none is near.
+  sbSnap(c, t, w, skip) {
+    const lim = Component.SB.snapPx / w * c.dur, rec = this.sgOf(c), d = rec && rec.data, pts = [this.curT(c)];
+    if (d) for (const s of d.spans || []) pts.push(s.from, s.to);
+    for (const r of this.rngOf(c)) if (r !== skip) pts.push(r.a, r.b);
+    let best = null; for (const p of pts) if (Math.abs(p - t) <= lim && (best == null || Math.abs(p - t) < Math.abs(best - t))) best = p;
+    return best;
+  }
+  // A range edge under the pointer: the start's grab zone leans outward (left), the end's right; the selected range first.
+  sbGrab(c, x, w) {
+    const R = this.rngOf(c), X = t => t / c.dur * w, order = R.slice().sort((p, q) => (q.s ? 1 : 0) - (p.s ? 1 : 0));
+    for (const r of order) { if (x >= X(r.a) - 10 && x <= X(r.a) + 5) return {r, edge:'a'}; if (x >= X(r.b) - 5 && x <= X(r.b) + 10) return {r, edge:'b'}; }
+    return null;
+  }
+  sbSkim(c, x, w, t, say) {
+    const sk = this.sbSk, lb = this.sbLb; if (!sk) return;
+    sk.style.opacity = '1'; sk.style.transform = 'translateX(' + Math.round(x) + 'px)';
+    if (lb) { lb.textContent = say; const right = x > w - 120; lb.style.left = right ? 'auto' : '4px'; lb.style.right = right ? '4px' : 'auto'; }
+  }
+  sbDown = e => {
+    if (e.button || !e.isPrimary) return; const c = this.byId && this.byId[this.state.cur]; if (!c || !c.dur) return;
+    const p = this.sbPos(e), g = this.sbGrab(c, p.x, p.w);
+    if (g && !g.r.s) { const R = this.rngOf(c); R.forEach(r => { r.s = r === g.r; }); this.rngV = (this.rngV || 0) + 1; this.sbPaint(); }
+    this.sbDrag = {x0:e.clientX, moved:false, g};
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch (x) {}
+    e.preventDefault();
+  };
+  sbMove = e => {
+    const c = this.byId && this.byId[this.state.cur]; if (!c || !c.dur) return;
+    const p = this.sbPos(e), fps = this.fpsOf(c), D = this.sbDrag; let t = p.x / p.w * c.dur;
+    if (!D) {
+      this.sbHv = {id:c.id, t}; const run = this.runAt(c, t), g = this.sbGrab(c, p.x, p.w);
+      e.currentTarget.style.cursor = g ? 'ew-resize' : 'default';
+      return this.sbSkim(c, p.x, p.w, t, Component.tcF(t, fps) + (run ? ' · ' + run.kind + ' ' + (run.to - run.from).toFixed(1) + ' s' : ''));
+    }
+    if (!D.moved && Math.abs(e.clientX - D.x0) < Component.SB.dragPx) return; D.moved = true;
+    if (D.g) {
+      const r = D.g.r, m = Component.SB.minLen, s = this.sbSnap(c, t, p.w, r); if (s != null) t = s;
+      if (D.g.edge === 'a') r.a = Math.max(0, Math.min(t, r.b - m)); else r.b = Math.min(c.dur, Math.max(t, r.a + m));
+      this.rngV = (this.rngV || 0) + 1; this.sbPaint();
+      const at = D.g.edge === 'a' ? r.a : r.b;
+      this.sbSkim(c, at / c.dur * p.w, p.w, at, (D.g.edge === 'a' ? 'in ' : 'out ') + Component.tcF(at, fps) + ' · ' + (r.b - r.a).toFixed(1) + ' s' + (s != null ? ' · snapped' : ''));
+      return;
+    }
+    this.sbHv = {id:c.id, t}; this.sbSkim(c, p.x, p.w, t, Component.tcF(t, fps)); this.sbSeek(c, t);
+  };
+  sbUp = e => {
+    const D = this.sbDrag; this.sbDrag = null; try { e.currentTarget.releasePointerCapture(e.pointerId); } catch (x) {}
+    const c = this.byId && this.byId[this.state.cur]; if (!D || !c || !c.dur) return;
+    if (D.g) { if (D.moved) this.rngSet(c, this.rngOf(c)); return; }
+    if (!D.moved && e.type === 'pointerup') { const p = this.sbPos(e); this.sbSeek(c, p.x / p.w * c.dur); }
+  };
+  sbLeave = e => { if (this.sbDrag) return; this.sbHv = null; if (this.sbSk) this.sbSk.style.opacity = '0'; if (e && e.currentTarget) e.currentTarget.style.cursor = 'default'; };
+  // A double-click on a run makes it the range (the steady four seconds in one gesture); inside a range, selects it.
+  sbDbl = e => {
+    const c = this.byId && this.byId[this.state.cur]; if (!c || !c.dur) return;
+    const p = this.sbPos(e), t = p.x / p.w * c.dur, R = this.rngOf(c).map(x => ({...x})), hit = R.find(x => t >= x.a && t <= x.b);
+    if (hit) { R.forEach(x => { x.s = x === hit; }); return this.rngSet(c, R); }
+    const run = this.runAt(c, t); if (!run) return;
+    R.forEach(x => { x.s = false; }); R.push({a:run.from, b:run.to, s:true}); this.rngSet(c, R); this.sbSeek(c, run.from);
+  };
+  // J and L: L plays, and again plays faster (2×, 4×, 8×); J slows back down, then pauses, then steps back a second.
+  jl(d) {
+    const v = this.vidEl, c = this.byId && this.byId[this.state.cur]; if (!v || !c) return;
+    if (d > 0) { if (!this.playing) { this.jlR = 1; this.vidPlay(); } else this.jlR = Math.min(8, (this.jlR || 1) * 2); }
+    else if (this.playing && (this.jlR || 1) > 1) this.jlR = this.jlR / 2;
+    else if (this.playing) { this.vidPause(); this.jlR = 1; }
+    else this.sbSeek(c, this.curT(c) - 1);
+    try { v.playbackRate = this.jlR || 1; } catch (x) {}
+    this.setState(x => ({tick:(x.tick || 0) + 1}));
+  }
+  // The Viewer's own keys for time: ⇧← ⇧→ one frame, J L, I O (⌥I ⌥O clear a side, ⌥X the range). ⇧O is the outlines.
+  sbKeys(e) {
+    const st = this.state, c = this.byId && this.byId[st.cur], t = e.target;
+    if (st.lv !== 2 || st.step !== 'skim' || !c || !c.dur || st.held || (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable))) return false;
+    const code = e.code;
+    if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && e.shiftKey && !e.altKey) { e.preventDefault(); return this.sbSeek(c, this.curT(c) + (e.key === 'ArrowRight' ? 1 : -1) / this.fpsOf(c)), true; }
+    if (e.repeat) return false;
+    if (e.altKey && !e.shiftKey) {
+      if (code === 'KeyI') { e.preventDefault(); this.rngClear(c, 'in'); return true; }
+      if (code === 'KeyO') { e.preventDefault(); this.rngClear(c, 'out'); return true; }
+      if (code === 'KeyX') { e.preventDefault(); this.rngClear(c, 'all'); return true; }
+      return false;
+    }
+    if (e.shiftKey) return false;
+    if (code === 'KeyI') { e.preventDefault(); this.rngIn(c, this.rngT(c)); return true; }
+    if (code === 'KeyO') { e.preventDefault(); this.rngOut(c, this.rngT(c)); return true; }
+    if (code === 'KeyJ') { e.preventDefault(); this.jl(-1); return true; }
+    if (code === 'KeyL') { e.preventDefault(); this.jl(1); return true; }
+    return false;
+  }
   // the start of the next (d 1) or last (d −1) stretch worth a look from the frame on show; false when there is none
   folJump(d) {
     const c = this.byId && this.byId[this.state.cur], r = this.folOf(c); if (!r || !r.track || r.state !== 'done' || !c.dur) return false;
@@ -3121,6 +3320,7 @@ class Component extends DCLogic {
       if (k === 'Enter' && st.lv < 3) { e.preventDefault(); this.unfurl(); }
       return;
     }
+    if (this.sbKeys(e)) return;
     if (kl === 'p' && !e.altKey) { e.preventDefault(); return st.progOn ? this.progShut() : this.setState({progOn:true}); }
     if (!this.d.clips.length) return;
     switch (k) {
@@ -3139,7 +3339,7 @@ class Component extends DCLogic {
       case ']': if (this.cvGrid()) return; return this.chapJump(1);
       case 'v': case 'V': return this.pvToggle();
       // O, as in Edit's Masks (prompt 14): a tap turns the outlines on or off; held, they show while it is down.
-      case 'o': case 'O': if (e.altKey || e.repeat) return; e.preventDefault(); this.oDown = {t:Date.now(), was:!!this.state.ol}; if (!this.state.ol) this.olToggle(); return;
+      case 'o': case 'O': if (e.altKey || e.repeat || (st.lv === 2 && !e.shiftKey)) return; e.preventDefault(); this.oDown = {t:Date.now(), was:!!this.state.ol}; if (!this.state.ol) this.olToggle(); return;
       case 'l': case 'L': if (e.altKey || e.repeat || st.lv < 2 || st.step !== 'skim') return; e.preventDefault(); return this.vidToggle();
       case 'z': case 'Z': return this.zoomKey();
       case '-': case '_': if (this.cvGrid()) return this.cvZoom(-1); if (k === '_') return; return this.gapsSet(st.nCut - 1);
@@ -3338,7 +3538,7 @@ class Component extends DCLogic {
     const next = () => { if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(tick); else requestAnimationFrame(() => tick(0, null)); };
     const tick = (now, meta) => {
       if (!this.playing || v !== this.vidEl || this.state.cur !== id) return;
-      this.vidNow = meta && meta.mediaTime != null ? meta.mediaTime : v.currentTime; this.olPaint(); this.fgPaint();
+      this.vidNow = meta && meta.mediaTime != null ? meta.mediaTime : v.currentTime; this.olPaint(); this.fgPaint(); this.sbHead();
       const ms = performance.now(); if (ms - (this.playUi || 0) > 120) { this.playUi = ms; this.vidWant = this.vidNow; this.setState({fx:Component.fxAt(this.vidNow, c.dur), hv:null}); }
       if (v.ended || v.paused) return this.vidPause(); next();
     };
@@ -3346,7 +3546,7 @@ class Component extends DCLogic {
   }
   vidPause() {
     const v = this.vidEl, c = this.byId && this.byId[this.state.cur]; const was = this.playing; this.playing = false; if (!v) return;
-    try { v.pause(); } catch (x) {}
+    try { v.pause(); v.playbackRate = 1; } catch (x) {} this.jlR = 1;
     if (was && c && c.dur && this.vidFor === c.id) { this.vidWant = v.currentTime; this.vidNow = null; this.setState({fx:Component.fxAt(v.currentTime, c.dur), hv:null}, () => { this.olPainted = null; this.olPaint(); this.fgPaint(); }); }
   }
   playGo = () => this.vidToggle();
@@ -3585,7 +3785,7 @@ class Component extends DCLogic {
       scRef:this.scRef, scScroll:this.scScroll, scrubRef:this.scrubRef, panRef:this.panRef, gridDown:this.gridDown,
       tEnter:this.tEnter, tClick:this.tClick, tDbl:this.tDbl, gEnter:this.gEnter, gClick:this.gClick, gDbl:this.gDbl, sClick:this.sClick, tsGo:this.tsGo, tsBack:false, tsFwd:false, backClick:this.backClick, tPos:'', tPosW:0, nbOn:false, nbrs:[], skimBarD:'flex', infoPos:'static', lv2Rows:'auto', topCol:'1', picRow:'2', infoCol:'1', infoRow:'3',
       wClick:this.wClick, gdCvRef:this.gdCvRef, lk:{on:false, secs:[], hues:[], rows:[], tgts:[]}, lkSec:this.lkSec, lkHue:this.lkHue, lkTgt:this.lkTgt, lkHubRef:this.lkHubRef, lkHubDown:this.lkHubDown, lkHubDbl:this.lkHubDbl, lkStripDown:this.lkStripDown, lkStripDbl:this.lkStripDbl, lkMoreGo:this.lkMoreGo, lkDown:this.lkDown, lkDbl:this.lkDbl, lkWheelDown:this.lkWheelDown, lkWheelDbl:this.lkWheelDbl, lkCopy:this.lkCopy, lkPaste:this.lkPaste, lkReset:this.lkReset,
-      scrubMove:this.scrubMove, viewTap:this.viewTap, viewDbl:this.viewDbl, gridDbl:this.gridDbl, picMove:this.picMove, picDown:this.picDown, picLeave:this.picLeave, picClick:this.picClick, vidRef:this.vidRef, fgCvRef:this.fgCvRef, fgClick:this.fgClick, playGo:this.playGo, pvCvRef:this.pvCvRef, olCvRef:this.olCvRef, olChip:this.olChip, olClick:this.olClick, folGo:this.folGo, folStop:this.folStop, folMatte:this.folMatte, folDrop:this.folDrop, folFix:this.folFix, folSeg:this.folSeg, folRemove:this.folRemove,
+      scrubMove:this.scrubMove, viewTap:this.viewTap, viewDbl:this.viewDbl, gridDbl:this.gridDbl, picMove:this.picMove, picDown:this.picDown, picLeave:this.picLeave, picClick:this.picClick, vidRef:this.vidRef, fgCvRef:this.fgCvRef, fgClick:this.fgClick, sbCvRef:this.sbCvRef, sbSkRef:this.sbSkRef, sbLbRef:this.sbLbRef, sbPhRef:this.sbPhRef, sbDown:this.sbDown, sbMove:this.sbMove, sbUp:this.sbUp, sbLeave:this.sbLeave, sbDbl:this.sbDbl, playGo:this.playGo, pvCvRef:this.pvCvRef, olCvRef:this.olCvRef, olChip:this.olChip, olClick:this.olClick, folGo:this.folGo, folStop:this.folStop, folMatte:this.folMatte, folDrop:this.folDrop, folFix:this.folFix, folSeg:this.folSeg, folRemove:this.folRemove,
       grid42:true,
       boxOn:!!st.box && (st.box.w + st.box.h > 6), box:st.box || base.box,
       undoN:st.undo.length, redoN:st.redo.length, undoC:st.undo.length ? '#EFECE6' : '#6E6A64', redoC:st.redo.length ? '#EFECE6' : '#6E6A64',
@@ -3768,11 +3968,11 @@ class Component extends DCLogic {
         centers.push(x + w / 2); x += w + fit.gap;
         const zz = isC && st.zc > 1.01, say = Component.skimSay((cc.frames || []).filter(Boolean).length, isC, this.vidOff === cc.id);
         return {id:cc.id, w, op:isC || hvOn ? 1 : 0.82, bg:ti.bg, flt:ti.flt, vflt:this.shFlt(cc), ...this.evChip([cc]), anim:ti.anim, vid:isC && !!cc._file && !this.vidNew, drag:!zz && !(isC && this.olHold(cc.id) && this.prOk()) ? 'true' : 'false', hvOn:hvOn && !zz, hx:(ff * 100).toFixed(2) + '%', zt:zz ? 'scale(' + st.zc.toFixed(3) + ')' : 'none', zo:(st.zo.x * 100).toFixed(1) + '% ' + (st.zo.y * 100).toFixed(1) + '%', zOn:isC && Component.zoomHeld(st.zc), zT:'zoomed · Z to fit', cur:isC && Component.zoomHeld(st.zc) ? (this.panS ? 'grabbing' : 'grab') : 'ew-resize',
-          edge:g2 ? 'inset 0 0 0 3px ' + MK[g2] + '99' : mm ? 'inset 0 0 0 ' + (isC ? 3 : 2) + 'px ' + MK[mm] : 'none', markOn:!!mm && !g2, mark:this.W(mm), markC:mm ? MK[mm] : '', ghost:!!g2, ghostT:this.W(g2), ghostC:g2 ? MK[g2] : '',
+          edge:g2 ? 'inset 0 0 0 3px ' + MK[g2] + '99' : mm ? 'inset 0 0 0 ' + (isC ? 3 : 2) + 'px ' + MK[mm] : 'none', markOn:!!mm && !g2 && !isC, mark:this.W(mm), markC:mm ? MK[mm] : '', ghost:!!g2, ghostT:this.W(g2), ghostC:g2 ? MK[g2] : '',
           name:cc.name.replace(/\.\w+$/, ''), nameC:isC ? '#EFECE6' : '#B8B3AB', barVis:isC ? 'visible' : 'hidden', ph:(ff * 100).toFixed(2) + '%',
-          sub:isC ? this.tc(ff * cc.dur) + ' of ' + this.tc(cc.dur) + ' · frame ' + (Math.min(7, Math.floor(ff * 8)) + 1) + ' of 8' + (say ? ' · ' + say : '') : this.hm(cc.t) + ' · ' + (cc.dur ? this.fmtDur(cc.dur) : '—') + (say ? ' · ' + say : ''), subC:isC ? '#B8B3AB' : '#9A958D',
-          ...(isC ? this.olVals(cc) : {olOn:false}), ...(isC ? this.folStripVals(cc) : {stripOn:false}), ...(isC ? this.fgVals(cc) : {fgOn:false}),
-          playOn:isC && !!cc._file && !!cc.dur, playL:isC && this.playing ? '❚❚ Pause' : '▶ Play'};
+          sub:isC ? Component.tcF(this.playing && this.vidNow != null ? this.vidNow : ff * cc.dur, this.fpsOf(cc)) + ' / ' + Component.tcF(cc.dur, this.fpsOf(cc)) + (this.playing && (this.jlR || 1) > 1 ? ' · ' + this.jlR + '×' : '') + (this.rngOf(cc).length ? ' · ' + Component.rngSay(this.rngOf(cc), cc.dur, this.fpsOf(cc)) : '') + (say ? ' · ' + say : '') : this.hm(cc.t) + ' · ' + (cc.dur ? this.fmtDur(cc.dur) : '—') + (say ? ' · ' + say : ''), subC:isC ? '#B8B3AB' : '#9A958D',
+          ...(isC ? this.sbVals(cc) : {sbOn:false, sbH:Component.SB.bare}), ...(isC ? this.olVals(cc) : {olOn:false}), ...(isC ? this.folStripVals(cc) : {stripOn:false}), ...(isC ? this.fgVals(cc) : {fgOn:false}),
+          playOn:isC && !!cc._file && !!cc.dur, playL:isC && this.playing ? '❚❚' : '▶'};
       });
       const cw = Math.max(0, x - fit.gap), more = list.length - k, before = s0, after = list.length - s0 - k;
       const span = gq ? gq.title : '', extra = (before ? '‹ ' + before + ' more · ' : '') + (after ? after + ' more ›' : '');
@@ -7122,7 +7322,7 @@ void main() {
     }
     const fi = Math.round(st.fx);
     if (st.lv === 2) {
-      add('← →', (prev || next) && 'clips'); add('K M C', 'mark on / off'); add('⇧← ⇧→', 'scrub'); add('⇧C', 'cut clips'); add('⇧R', 'Rec.709 ' + (st.pv ? 'off' : 'on')); add('Z', st.zc > 1.01 ? 'fit' : 'zoom'); add('⏎ esc 2×click', 'back to the grid'); add('⌘⌫', 'not in this shoot');
+      add('← →', (prev || next) && 'clips'); add('K M C', 'mark on / off'); add('⇧← ⇧→', 'frame'); add('J L', 'slower · play / faster'); add('I O', 'in · out'); add('⌥X', 'clear range'); add('⇧O', 'outlines'); add('⇧C', 'cut clips'); add('⇧R', 'Rec.709 ' + (st.pv ? 'off' : 'on')); add('Z', st.zc > 1.01 ? 'fit' : 'zoom'); add('⏎ esc 2×click', 'back to the grid'); add('⌘⌫', 'not in this shoot');
       return {lead:'Viewer · ' + nm(st.cur), list:out};
     }
     add('↑', 'Viewer · ' + nm(st.cur)); add('←', fi > 0 && 'frame ' + fi); add('→', fi < 7 && 'frame ' + (fi + 2)); add('⇧ arrows', 'pan'); add('K M C', 'mark ' + nm(st.cur)); add('L', this.playing ? 'pause' : 'play');
