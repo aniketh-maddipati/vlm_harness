@@ -342,7 +342,11 @@
         ['latest frames first', ['newest first'], []], ['street shots and make them moodier like film noir', ['street'], ['film noir look']]
       ].filter(e => e[1].every(ok));
       const L = a => (a || []).map(x => String(x)).join(', ');
-      const days = (ctx.dayHas && ctx.dayHas.length ? ctx.dayHas : Array.from({ length: ctx.days || 0 }, (_, i) => i + 1)).map(d => 'day ' + d).join(', ');
+      // each day with its weekday and date ("day 1 (Tue 1 Sep)"), so "Tuesday" or "the 2nd" lands on the day it was,
+      // not on a guess; a day of the shoot counted from ctx.day0, the start of day 1 (local time)
+      const dated = d => { if (ctx.day0 == null) return ''; const t = new Date(ctx.day0); t.setDate(t.getDate() + d - 1);
+        return ' (' + t.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '') + ')'; };
+      const days = (ctx.dayHas && ctx.dayHas.length ? ctx.dayHas : Array.from({ length: ctx.days || 0 }, (_, i) => i + 1)).map(d => 'day ' + d + dated(d)).join(', ');
       const system = `You turn a photographer's request into steps for Lumina's ask line, a one-line search in a photo culling app.
 Each step is a short phrase written ONLY with the words below. Steps run in order; each acts on what the one before left.
 Anything asked for that no word below covers goes in "cant", named in 1-4 words. Never guess a nearby word for it, never invent words.
@@ -351,6 +355,7 @@ If nothing fits, steps is empty. Never add a step that was not asked for.
 WHO (filters; several of different kinds = and; "X or Y" = either; "not X" removes):
 - kind: photos, clips, raw, jpeg, phone
 - day: ${days || 'day 1'} · part of day: morning, midday, afternoon, evening, night
+  (write a day as "day N" only; a weekday or date is the day it fell on above; one that is not above goes in "cant")
 - clock: before 9:30, after 18:00, between 14:00 and 16:00, around 7:15 · first N, last N (by time)
 - decided: kept, unkept · where: this row, this stack, selected, everything
 - quality: sharp, soft, in focus, focus missed, blown, fixable, gone, blue sky, grey sky, white sky, warm sky, eyes shut, eyes open, retakes, dark, bright, vertical, horizontal
