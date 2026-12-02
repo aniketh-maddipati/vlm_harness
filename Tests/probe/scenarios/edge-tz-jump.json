@@ -36,7 +36,7 @@
   },
   {
    "do": "expect",
-   "js": "return typeof __probe.logic().shiftTime==='function'||/shift/i.test(document.body.innerText)"
+   "js": "return typeof __probe.logic().shiftOpen==='function'||/shift/i.test(document.body.innerText)"
   }
  ]
 }
