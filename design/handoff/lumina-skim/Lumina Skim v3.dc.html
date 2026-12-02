@@ -2907,10 +2907,11 @@ class Component extends DCLogic {
   askLoad() { try { if (!window.luminaAsk || window.LuminaAsk || this._askL) return; this._askL = true; const sc = document.createElement('script'); sc.src = './lumina-ask.js'; sc.onload = () => this.setState(x => ({tick:(x.tick || 0) + 1})); document.body.appendChild(sc); } catch (e) {} }
   askApi() { const L = typeof window !== 'undefined' && window.LuminaAsk; return L && L.surface ? L.surface('skim') : null; }
   // askItems: the page's clips as the records the line reads (Tests/web/skim-ask.test.mjs reads this and marksStep out of the page).
-  // A measure is null until the clip's facts are ready, so a word about one never matches a clip not measured yet.
-  static askItems(clips, marks, gOf) {
-    return clips.map(c => { const f = c.facts || {}, ok = f.state === 'ready', p = c.profile || {}, t = Date.parse(c.t);
-      return {id:c.id, date:isFinite(t) ? t : null, mark:(marks && marks[c.id]) || null, dur:c.dur == null ? null : c.dur, fps:c.fps || null, w:c.w || null, h:c.h || null, tall:c.w && c.h ? c.h > c.w : null,
+  // A measure is null until the clip's facts are ready, so a word about one never matches a clip not measured yet. by: takeBy's
+  // map (the clip's place in its take group, GROUPING.md 4; false on its own); accidental: the bin's word, false once measured and not.
+  static askItems(clips, marks, gOf, by) {
+    return clips.map(c => { const f = c.facts || {}, ok = f.state === 'ready', p = c.profile || {}, t = Date.parse(c.t), acc = Component.accidental(c), T = by && by[c.id];
+      return {id:c.id, accidental:acc != null ? acc : ok ? false : null, take:T ? {k:T.k, n:T.n, best:!!T.best} : false, date:isFinite(t) ? t : null, mark:(marks && marks[c.id]) || null, dur:c.dur == null ? null : c.dur, fps:c.fps || null, w:c.w || null, h:c.h || null, tall:c.w && c.h ? c.h > c.w : null,
         gamma:p.gamma == null ? null : p.gamma, measured:ok ? true : null, sharp:ok && f.sharp != null ? f.sharp : null, ev:ok && f.ev != null ? f.ev : null, crush:ok && f.crush != null ? f.crush : null,
         motion:ok && f.shake ? (f.motion ? 'shake' : null) : null, shake:ok && f.shake ? f.shake.clip : null, pan:ok && f.shake ? f.shake.pan : null, bump:ok && f.bump != null, bumpAt:ok && f.bump != null && f.idx && f.idx[f.bump] != null && c.fps ? Math.round(f.idx[f.bump] / c.fps * 100) / 100 : null, series:c.series && c.series.state === 'ready' ? Component.serSamples(c.series) : null, chapter:gOf && gOf[c.id] != null ? gOf[c.id] : null}; });
   }
@@ -2935,15 +2936,15 @@ class Component extends DCLogic {
   askHist() { const L = this.askHAll()[this.askHKey()]; return Array.isArray(L) ? L.filter(x => typeof x === 'string') : []; }
   askHAdd(q) { if (!q) return; const A = this.askHAll(), k = this.askHKey(), L = this.askHist().filter(x => x !== q); L.push(q); delete A[k]; A[k] = L.slice(-30); const ks = Object.keys(A); if (ks.length > 40) delete A[ks[0]]; this._askHV = (this._askHV || 0) + 1; try { localStorage.setItem('lumina-ask-history:skim', JSON.stringify(A)); } catch (e) {} }
   // askStarts: where an empty line may start, from what a shoot holds (the page offers those that name some clips, not all).
-  static askStarts(ctx, items) { const out = []; if (ctx.days > 1) (ctx.dayHas || []).slice(0, 3).forEach(d => out.push('day ' + d)); if (items.some(it => it.mark)) out.push('undecided', 'kept'); return out.concat(['soft', 'dark', 'crushed', 'slow motion', 'vertical', 'long takes', 'short']); }
+  static askStarts(ctx, items) { const out = []; if (ctx.days > 1) (ctx.dayHas || []).slice(0, 3).forEach(d => out.push('day ' + d)); if (items.some(it => it.mark)) out.push('undecided', 'kept'); return out.concat(['accidental', 'best take', 'soft', 'dark', 'crushed', 'slow motion', 'vertical', 'long takes', 'short']); }
   // What the line reads over: the clips as plain records, what the shoot offers, and run(phrase), the reading.
   // A narrowed grid is where a phrase looks ("everything" is the whole shoot again); a mark or a look with no one named is for
   // the clips selected, else for the clips the grid shows. Motion is not measured on this page, so the line says so (noMotion).
   askEnv() {
     const A = this.askApi(), st = this.state, d = this.d; if (!A || !d || !d.clips) return null;
-    const key = [st.cur, st.sel.join(','), d.clips.length, d.clips.reduce((n, c) => n + (c.facts && c.facts.state === 'ready' ? 1 : 0), 0), this._serTick || 0].join('\n'), E0 = this._askE;
+    const TK = this.takesNow(), key = [st.cur, st.sel.join(','), d.clips.length, d.clips.reduce((n, c) => n + (c.facts && c.facts.state === 'ready' ? 1 : 0), 0), this._serTick || 0, TK.key || ''].join('\n'), E0 = this._askE;
     if (E0 && E0.key === key && E0.marks === st.marks && E0.view === st.askView && E0.d === d) return E0;
-    const gOf = this.gOfAll || {}, items = Component.askItems(d.clips, st.marks, gOf), V = st.askView && st.askView.length ? new Set(st.askView) : null, pool = V ? items.filter(it => V.has(it.id)) : items;
+    const gOf = this.gOfAll || {}, items = Component.askItems(d.clips, st.marks, gOf, TK.by), V = st.askView && st.askView.length ? new Set(st.askView) : null, pool = V ? items.filter(it => V.has(it.id)) : items;
     const ctx = A.context(items, {rate:(d.shoot && d.shoot.rate) || null, cursor:{chapter:st.cur != null && gOf[st.cur] != null ? gOf[st.cur] : null}, selection:new Set(st.sel), noMotion:!items.some(it => it.pan != null)});
     const ctxSel = st.sel.length ? {...ctx, view:new Set(st.sel)} : null, ctxView = V ? {...ctx, view:V} : null;
     const all = c => c.Ps.some(P => P.st.scope.some(x => x.k === 'where' && x.v === 'all' && !x.not));
