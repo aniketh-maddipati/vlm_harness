@@ -73,6 +73,22 @@ ok(s.mq === 'night' && /can’t do priya yet/i.test(s.why), 'a name the rewrite 
 s = await tryIt('stuff before half nine ish', { steps: ['before 9:30'], cant: [] });
 ok(s.mq === 'before 9:30' && !/can’t/.test(s.why), '"half nine" is one number, met by one time', s.why);
 
+// an order asked for that came back as a filter becomes the order
+s = await tryIt('the night ones ordered based on sharpness', { steps: ['night', 'sharp'], cant: [] });
+ok(s.mq === 'night, then sharpest first' && !/can’t/.test(s.why), 'an order asked for comes back as "sharpest first", not a sharp filter', s);
+s = await tryIt('the night ones ordered by vibes', { steps: ['night'], cant: [] });
+ok(s.mq === 'night' && /can’t do ordered vibes/.test(s.why), 'an order with nothing to order by is said', s.why);
+
+// a phrase that applies with a word unread ("the ones from Saturday" = everything) asks the model once first
+bridge.askModel = { steps: [], cant: ['saturday'] }; bridge.asked = [];
+await key('Slash', 300); const u1 = (await st()).undo; await type('the ones from saturday'); await key('Enter', 700); s = await st();
+ok(asked() === 1 && /can’t do saturday yet/.test(s.why) && s.undo === u1, 'a phrase of nothing but an unread word still asks the model', s);
+await key('Escape'); await key('Escape'); await key('Escape', 300);
+bridge.askModel = { steps: ['evening'], cant: ['saturday'] }; bridge.asked = [];
+await key('Slash', 300); const u2 = (await st()).undo; await type('the evening ones from saturday'); await key('Enter', 700); s = await st();
+ok(asked() === 1 && s.mq === 'evening' && /can’t do saturday yet/.test(s.why) && s.undo === u2, 'a weekday not in the shoot: the rest suggested, the day said as can\'t, nothing applied', s);
+await key('Escape'); await key('Escape'); await key('Escape', 300);
+
 ok(errors.length === 0, 'no page errors', errors);
 await ctx.close(); fs.rmSync(tmp, { recursive: true, force: true }); await browser.close();
 console.log(fails.length ? `\n${fails.length} FAILED` : '\nall ok');
