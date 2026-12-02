@@ -672,7 +672,9 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
             self.besidePanel = nil
             (self.webView as? SetsDropWebView)?.firstClickActs = false
             self.webView?.window?.setFrame(open.frame, display: true, animate: true)
-            self.webView?.window?.makeKeyAndOrderFront(nil)      // Lumina keeps the front when its panel goes
+            // Lumina keeps the front when its panel goes (the app, not only the window: another app took it).
+            NSApp.activate(ignoringOtherApps: true)
+            self.webView?.window?.makeKeyAndOrderFront(nil)
             self.webView?.evaluateJavaScript("window.__lumina && __lumina.folderBeside && __lumina.folderBeside(false)", completionHandler: nil)
             if answer == .OK, !panel.urls.isEmpty { self.bridge.dropped(panel.urls) }
         }
