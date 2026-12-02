@@ -36,8 +36,35 @@ Unload is **not** a clean “never answers” stall when another instance or aut
 
 Copied under `~/LuminaEvidence/model-stall/app-reports/`. Six lines matched `slow|fallback|hang` across four files today: all **`hang` 3.8–5.6 s · main thread · no bridge op in flight**. **No `slow` / `fallback` ask-stall lines** in those reports (no ask was driven through the app window).
 
+### Stand-in that accepts and never answers
+
+| target | measured? | note |
+|---|---|---|
+| `:1234` (LM Studio) | **not started** | port in use — brief: start stand-in only when free |
+| `:1236` (SigLIP) | **not started** | port in use (owner’s server) |
+| `:1240` free-port stand-in + curl | **yes** | `a6-never-answer-curl.json` |
+
+`:1240` curl against a never-answer acceptor (Swift-like timeouts):
+
+| client timeout s | client_ms | error |
+|---:|---:|---|
+| 5 | 5 020 | `TimeoutError` |
+| 8 | 8 002 | `TimeoutError` |
+| 10 | 10 001 | `TimeoutError` |
+| 30 | 30 001 | `TimeoutError` |
+| 60 | 37 130 | `RemoteDisconnected` (stand-in ended mid-wait) |
+
+### Case (e) · SigLIP busy with a 16-image batch
+
+Same as A7 **before** (live `:1236`, single-threaded): `/text` during fill **p50 172 / p95 202 ms** (at rest **9.5 / 10.3**). Batch-16 `/image` alone **180 ms**. See `REPORT-A7.md`.
+
+### Repeat suite (Node-side poll, 2026-12-02T23:41Z)
+
+A second full headless pass (`a6-headless.json`) gave the same shape with tighter clocks: footer **3.2–6.5 ms**, result = stall ±25 ms, key **2.8–3.6 ms**. Conclusions unchanged.
+
 ## Not measured
-- Stand-in TCP acceptor that never responds on `:1234` / `:1236` against the **Mac app** (Swift timeouts 8/10 and 30/60 s) — headless Bridge only.
+- Stand-in never-answer on **`:1234` / `:1236` against the Mac app** (Swift timeouts) — ports occupied; free-port curl + headless Bridge only.
+- Ask-driven `slow` / `fallback` lines in **Lumina Dev** reports (Dev Application Support empty this session; Argon did not type into a window).
 - M1 / 8 GB (`LUMINA_REMOTE` unset).
 - Forcing a never-resolving `askModel` promise (explicitly invalid: `lib.mjs` swallows it).
 
@@ -48,3 +75,4 @@ Copied under `~/LuminaEvidence/model-stall/app-reports/`. Six lines matched `slo
 
 ## Question for Claude
 - Should the next stall measure drive Debug Lumina through the page harness (still no manual typing) so `slow` / `fallback` lines appear in `reports/report-*.txt`?
+- OK to briefly stop LM Studio / SigLIP on `:1234` / `:1236` for a true never-answer stand-in against Swift timeouts?
