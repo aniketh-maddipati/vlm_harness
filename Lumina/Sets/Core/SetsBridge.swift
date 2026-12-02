@@ -925,13 +925,28 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             guard let dir = skimExportFolder() else { return (["ok": false, "why": "Choose a Save to folder in Export first: the reel goes there."], nil) }
             let scoped = dir.startAccessingSecurityScopedResource()
             if SetsFileOps.isCard(dir) { if scoped { dir.stopAccessingSecurityScopedResource() }; return (["ok": false, "why": Self.skimCardRefusal], nil) }
+            // Inside the shape and healing (2026-12-02): a shot's inside look is mixed by the followed frames of the Mac's own
+            // track it names (held by skimTrack); its Remove patch is read only from the Save to folder or a folder Skim was let into.
+            var extras = [SkimRender.Extras]()
+            for s in plan.shots {
+                var x = SkimRender.Extras()
+                if let id = s.matte {
+                    guard let f = SkimTracker.shared.samples(id) else { if scoped { dir.stopAccessingSecurityScopedResource() }; return (["ok": false, "why": "The shape in \((s.path as NSString).lastPathComponent) isn’t followed any more. Open it in the Viewer, follow it again, then render."], nil) }
+                    x.matte = f
+                }
+                if let pp = s.patch {
+                    guard SkimPlaces.inside(pp, root: dir) || skimGranted(pp), FileManager.default.fileExists(atPath: pp) else { if scoped { dir.stopAccessingSecurityScopedResource() }; return (["ok": false, "why": "The patch for \((s.path as NSString).lastPathComponent) is not in the Save to folder any more."], nil) }
+                    x.patch = URL(fileURLWithPath: pp)
+                }
+                extras.append(x)
+            }
             var music: URL?
             if let m = body["music"] as? [String: Any], let b64 = m["b64"] as? String, b64.utf8.count <= 96 << 20, let data = Data(base64Encoded: b64) {
                 let ext = ((m["name"] as? String ?? "") as NSString).pathExtension.lowercased()
                 let u = FileManager.default.temporaryDirectory.appendingPathComponent("lumina-reel-\(UUID().uuidString).\(["mp3", "m4a", "wav", "aif", "aiff", "aac", "caf"].contains(ext) ? ext : "m4a")")
                 do { try data.write(to: u, options: .atomic); music = u } catch { if scoped { dir.stopAccessingSecurityScopedResource() }; return (["ok": false, "why": "The music couldn’t be read."], nil) }
             }
-            return (SkimRenders.shared.start(id: id, plan: plan, urls: urls, music: music, into: dir, scoped: scoped) { [weak self] path in self?.skimSaved.insert(path); self?.onEvent?("skim reel saved \(path)") }, nil)
+            return (SkimRenders.shared.start(id: id, plan: plan, urls: urls, extras: extras, music: music, into: dir, scoped: scoped) { [weak self] path in self?.skimSaved.insert(path); self?.onEvent?("skim reel saved \(path)") }, nil)
         case "skimRenderPoll":
             guard let id = SkimFollow.trackID(body["id"]) else { return (NSNull(), nil) }
             return (SkimRenders.shared.poll(id) ?? NSNull(), nil)

@@ -1,7 +1,8 @@
 import Foundation
 
 /// What the Reel asks to render (`lumina.video.render`, `SkimRender`): the shots in order (a clip in the opened folder,
-/// where it starts and how long it plays, the look it is drawn through as a colour cube), the clip sound's and the
+/// where it starts and how long it plays, the look it is drawn through as a colour cube, the look inside its followed
+/// shape as a second cube with the track that is the shape, and the Remove patch over it), the clip sound's and the
 /// music's volume over the reel, and where the music starts. Read and checked here, Foundation only (tested on Linux);
 /// the page has already worked out every number, so nothing here decides how the reel looks or sounds.
 nonisolated enum SkimRenderPlan {
@@ -18,6 +19,38 @@ nonisolated enum SkimRenderPlan {
         var length: Double
         /// Index into `cubes`, or nil: the clip as it is.
         var cube: Int?
+        /// Inside the shape (2026-12-02): the cube of the look inside the followed shape, and the Mac's track whose
+        /// outlines are the shape, frame by frame (`skimTrack`; the bridge turns the id into its samples). Both or neither.
+        var inside: Int?
+        var matte: String?
+        /// The shape's edge as the page set it (`SkimFollow.edge`): grown and softened, fractions of the long edge.
+        var grow = 0.0
+        var soft = 0.0
+        /// Healing: the Remove patch over this clip (`skimRemove`'s `<clip> patch.mov`, alpha), by its path; the bridge
+        /// takes only one inside a folder Skim may read.
+        var patch: String?
+    }
+
+    /// The feather of the inside look's edge, a fraction of the long edge (the page's LK_LOC.feather): wider than a
+    /// matte's, so a grade fades at the shape instead of cutting.
+    static let insideFeather = 0.012
+    /// The long edge the mask is rasterised at: a feathered edge needs no more, and it is scaled to the frame.
+    static let maskEdge = 960
+
+    /// The mask's size for a frame `width × height`: the frame's aspect, at most `maskEdge` on the long edge, even.
+    static func maskSize(width: Int, height: Int) -> (width: Int, height: Int) {
+        guard width > 0, height > 0 else { return (2, 2) }
+        let s = min(1, Double(maskEdge) / Double(max(width, height)))
+        func even(_ v: Double) -> Int { max(2, Int((v / 2).rounded()) * 2) }
+        return (even(Double(width) * s), even(Double(height) * s))
+    }
+
+    /// The followed frame a reel frame at clip time `t` takes its mask from: the nearest one (`SkimFollow.around`); nil
+    /// when there is none, or the shape is not in it (an empty outline), so that frame has no inside.
+    static func matteAt(_ t: Double, in s: [SkimFollow.Sample]) -> Int? {
+        guard let a = SkimFollow.around(t, in: s) else { return nil }
+        let i = a.before == a.after ? a.before : a.weight < 0.5 ? a.before : a.after
+        return s[i].outline.isEmpty ? nil : i
     }
 
     /// A colour cube: `size`³ RGB triples, red fastest, values 0…1 (the page's lkCube without its text).
@@ -83,7 +116,15 @@ nonisolated enum SkimRenderPlan {
                   let a = num(o["a"]), a >= 0, let len = num(o["len"]), len >= shortest else { return nil }
             var k: Int?
             if let c = num(o["cube"]) { let i = Int(c); guard i >= 0, i < cubes.count else { return nil }; k = i }
-            shots.append(Shot(path: path, from: a, length: len, cube: k))
+            var inside: Int?, matte: String?
+            if o["inside"] != nil || o["matte"] != nil {
+                guard let c = num(o["inside"]), let m = SkimFollow.trackID(o["matte"]) else { return nil }
+                let i = Int(c); guard i >= 0, i < cubes.count else { return nil }; inside = i; matte = m
+            }
+            let e = SkimFollow.edge(grow: o["grow"], soft: o["soft"])
+            var patch: String?
+            if o["patch"] != nil { guard let pp = o["patch"] as? String, !pp.isEmpty, pp.utf8.count <= 4096, pp.lowercased().hasSuffix(".mov") else { return nil }; patch = pp }
+            shots.append(Shot(path: path, from: a, length: len, cube: k, inside: inside, matte: matte, grow: e.grow, soft: e.soft, patch: patch))
         }
         let total = shots.reduce(0) { $0 + $1.length }
         guard total <= longest, let cg = keys(body["clipGain"], length: total), let mg = keys(body["musicGain"], length: total) else { return nil }

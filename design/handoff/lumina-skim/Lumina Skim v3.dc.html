@@ -2053,7 +2053,7 @@ class Component extends DCLogic {
     this.folRun(c, s, Math.max(0, Math.min(c.dur || 0, this.vidWant || 0)), api);
   };
   folStop = () => { const c = this.byId && this.byId[this.state.cur], r = this.folOf(c); if (r && r.state === 'run') r.tok.stop = true; };
-  folDrop = () => { const c = this.byId && this.byId[this.state.cur], r = this.folOf(c), api = this.folApi(); if (!r || r.state === 'run') return; if (r.track && api && api.trackEnd) { try { api.trackEnd(r.track); } catch (e) {} } this.fol.delete(c.id); this.olPainted = null; this.olPaint(); this.setState(s => ({tick:(s.tick || 0) + 1})); };
+  folDrop = () => { const c = this.byId && this.byId[this.state.cur], r = this.folOf(c), api = this.folApi(); if (!r || r.state === 'run') return; if (r.track && api && api.trackEnd) { try { api.trackEnd(r.track); } catch (e) {} } this.fol.delete(c.id); this.olPainted = null; this.olPaint(); this.setState(s => ({tick:(s.tick || 0) + 1})); this.gradeDraw(); };
   // the times followed from t0: forward to the end, then back from t0 to the start, `step` apart
   static folTimes(t0, dur, step) {
     const end = Math.max(0, (dur || 0) - 0.02), fwd = [], back = [], st = step > 0 ? step : 0.125; t0 = Math.max(0, Math.min(end, t0 || 0));
@@ -2085,13 +2085,13 @@ class Component extends DCLogic {
     return {mean:sum / n, hi:hi / n, lo:lo / n, lap:ln ? lap / ln : 0};
   }
   async folRun(c, s, t0, api) {
-    const tok = {}, rec = {tok, shape:{id:s.id, kind:s.kind, name:Component.olName(s)}, t0, state:'run', done:0, samples:[], inside:null, matte:null, why:''};
+    const tok = {}, rec = {tok, shape:{id:s.id, kind:s.kind, name:s.name || Component.olName(s), box:s.box || null}, t0, state:'run', done:0, samples:[], inside:null, matte:null, why:''};
     (this.fol || (this.fol = new Map())).set(c.id, rec); this.setState(x => ({tick:(x.tick || 0) + 1}));
     const url = URL.createObjectURL(c._file), v = document.createElement('video'), ids = [];
     v.muted = true; v.preload = 'auto'; v.playsInline = true;
     const wait = (ev, ms) => new Promise((res, rej) => { const to = setTimeout(() => { v.removeEventListener(ev, ok); rej('timeout'); }, ms); function ok() { clearTimeout(to); v.removeEventListener(ev, ok); res(); } v.addEventListener(ev, ok); });
     const b64 = cv => new Promise(r => cv.toBlob(r, 'image/jpeg', 0.85)).then(b => b ? new Promise((r, j) => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).replace(/^data:[^,]*,/, '')); fr.onerror = j; fr.readAsDataURL(b); }) : '');
-    let last = 0; const tell = () => { const now = Date.now(); if (now - last > 250) { last = now; this.setState(x => ({tick:(x.tick || 0) + 1})); } };
+    let last = 0; const tell = () => { const now = Date.now(); if (now - last > 250) { last = now; this.setState(x => ({tick:(x.tick || 0) + 1})); if (this.lkLocLook(c)) this.gradeDraw(); } };
     try {
       if (api.track && api.trackPoll && c.path) { URL.revokeObjectURL(url); await this.folTrack(c, s, t0, api, rec, tell); rec.state = 'done'; throw 'tracked'; }
       v.src = url; await wait('loadedmetadata', 10000);
@@ -2123,7 +2123,7 @@ class Component extends DCLogic {
     URL.revokeObjectURL(url); v.removeAttribute('src'); try { v.load(); } catch (x) {}
     if (rec.track && rec.state !== 'done') { try { api.trackEnd(rec.track); } catch (e) {} rec.track = null; }
     if (rec.state === 'stopped' && this.folOf(c) === rec) this.fol.delete(c.id);
-    this.olPainted = null; this.olPaint(); this.setState(x => ({tick:(x.tick || 0) + 1}));
+    this.olPainted = null; this.olPaint(); this.setState(x => ({tick:(x.tick || 0) + 1})); this.gradeDraw();
   }
   // The Mac's own track (lumina.video.track): the Mac reads the clip itself and follows the shape through every frame,
   // forward from t0 then back to the start, finding it again by its look when it was hidden (SkimTracker). The page
@@ -2694,17 +2694,44 @@ class Component extends DCLogic {
   }
   rlRenderApi() { const v = typeof window !== 'undefined' && window.lumina && window.lumina.video; return v && v.render && v.renderPoll ? v : null; }
   rlMode(c) { const pv = this.pvOn(c), flt = pv ? this.pvFlt(c) : 'none'; return !pv ? 0 : flt.indexOf('url(') === 0 ? 1 : 2; }
-  rlRenderGo = async () => {
-    const api = this.rlRenderApi(), S = this.rlS || (this.rlS = this.rlShots()), d = this.d; if (!api || !S.length || !d) return;
-    const j = this.rlJob; if (j && j.state === 'run') { if (api.renderStop) api.renderStop(j.id); return; }
-    this.rlStop(); this.rlJob = {state:'prep', progress:0}; this.rlUi();
-    await new Promise(r => setTimeout(r, 30));
-    const cubes = [], at = new Map();
+  // The shots of the job, with their cubes made once per distinct look: info(s) gives a shot's clip path, its full look L
+  // and preview mode, its inside layer `loc` with the Mac's track id and the shape's edge (the inside look is a second cube,
+  // `inside`, mixed by that track's outlines, `matte`), and `patch`, the Remove patch over it, when the clip has one.
+  static reelShots(S, info) {
+    const cubes = [], at = new Map(), cube = (L, mode) => { const k = mode + '|' + JSON.stringify(Object.keys(L).sort().map(p => [p, L[p]])); if (!at.has(k)) { at.set(k, cubes.length); cubes.push({n:33, d:Component.lkCubeData(L, mode, 33)}); } return at.get(k); };
     const shots = S.map(s => {
-      const c = this.byId[s.id], L = this.lookFull(c) || {}, mode = this.rlMode(c), o = {path:c.path, a:Math.round(s.a * 1000) / 1000, len:Math.round(s.len * 1000) / 1000};
-      if (mode || !Component.lkFlat(L)) { const k = mode + '|' + JSON.stringify(Object.keys(L).sort().map(p => [p, L[p]])); if (!at.has(k)) { at.set(k, cubes.length); cubes.push({n:33, d:Component.lkCubeData(L, mode, 33)}); } o.cube = at.get(k); }
+      const i = info(s) || {}, L = i.L || {}, mode = i.mode || 0, o = {path:i.path, a:Math.round(s.a * 1000) / 1000, len:Math.round(s.len * 1000) / 1000};
+      if (mode || !Component.lkFlat(L)) o.cube = cube(L, mode);
+      if (i.track && !Component.lkFlat(i.loc)) { o.inside = cube(Component.lkLocStack(L, i.loc) || {}, mode); o.matte = i.track; const e = i.edge || {}; if (e.grow) o.grow = e.grow; if (e.soft) o.soft = e.soft; }
+      if (i.patch) o.patch = i.patch;
       return o;
     });
+    return {shots, cubes};
+  }
+  // the clips whose inside layer has no finished track on the Mac yet: woken (lkLocWake) and waited for in rlRenderGo
+  rlLocPending(S) {
+    const out = []; for (const id of new Set(S.map(s => s.id))) { const c = this.byId[id], r = this.folOf(c); if (!c || Component.lkFlat(this.lkLocLook(c))) continue;
+      if (!r) this.lkLocWake(c); const q = this.folOf(c); if (!q || q.state === 'run' || (q.state === 'done' && !q.track)) out.push(c); }
+    return out;
+  }
+  rlRenderGo = async () => {
+    const api = this.rlRenderApi(), S = this.rlS || (this.rlS = this.rlShots()), d = this.d; if (!api || !S.length || !d) return;
+    const j = this.rlJob; if (j && j.state === 'run') { if (api.renderStop) api.renderStop(j.id); return; } if (j && j.state === 'prep') { j.cancel = true; return; }
+    this.rlStop(); const job0 = this.rlJob = {state:'prep', progress:0}; this.rlUi();
+    await new Promise(r => setTimeout(r, 30));
+    // the shapes graded inside are followed on the Mac first (after a reload); the Stop button gives up the wait
+    for (let k = 0; k < 4000; k++) {
+      const P = this.rlLocPending(S); if (!P.length) break;
+      if (job0.cancel || this.rlJob !== job0) { this.rlJob = {state:'stopped'}; return this.rlUi(); }
+      const stuck = P.filter(c => { const r = this.folOf(c); return !r || r.state !== 'run'; });
+      if (stuck.length) { const c = stuck[0]; this.rlJob = {state:'failed', why:'The shape in ' + c.name.replace(/\.\w+$/, '') + ' isn’t followed on the Mac. Open it in the Viewer, follow the shape again, then render.'}; return this.rlUi(); }
+      job0.say = 'Following ' + this.lkLocName(P[0]) + ' in ' + P[0].name.replace(/\.\w+$/, '') + ' first · ' + Math.round(((this.folOf(P[0]) || {}).done || 0) * 100) + ' %'; this.rlUi();
+      await new Promise(r => setTimeout(r, 300));
+    }
+    if (job0.cancel || this.rlJob !== job0) return;
+    const PT = this.patches ? this.patches() : {};
+    const {shots, cubes} = Component.reelShots(S, s => { const c = this.byId[s.id], r = this.folOf(c), p = PT[c.id];
+      return {path:c.path, L:this.lookFull(c) || {}, mode:this.rlMode(c), loc:this.lkLocLook(c), track:r && r.state === 'done' ? r.track : null, edge:this.olEdgeOf(c.id), patch:p && p.path ? p.path : null}; });
     const mu = this.rlMu, g = Component.reelGains(S, (s, ct) => this.rlVoice(s, ct), !!(mu && mu.file));
     let music = null;
     if (mu && mu.file) { try { const u = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = no; r.readAsDataURL(mu.file); }); music = {name:mu.file.name, b64:u.slice(u.indexOf(',') + 1)}; } catch (x) { this.rlJob = {state:'failed', why:'The music couldn’t be read.'}; return this.rlUi(); } }
@@ -2724,8 +2751,8 @@ class Component extends DCLogic {
     const api = this.rlRenderApi(), j = this.rlJob, S = this.rlS || [];
     if (!api) return {rlRenderOn:false, rlJobOn:false};
     const run = !!j && (j.state === 'run' || j.state === 'prep');
-    const say = !j ? '' : j.state === 'prep' ? 'Getting the reel ready…' : j.state === 'run' ? 'Rendering ' + (j.name || 'the reel') + ' · ' + Math.round((j.progress || 0) * 100) + ' %' : j.state === 'done' ? 'Saved ' + j.name + ' in ' + String(j.folder || '').split('/').pop() : j.state === 'stopped' ? 'Render stopped · nothing saved' : j.why || 'The reel couldn’t be rendered.';
-    return {rlRenderOn:S.length > 0, rlRenderT:run ? 'Stop' : 'Render', rlRenderGo:this.rlRenderGo, rlRenderTip:'The reel as one movie in the Save to folder: the looks, the sound and the music mixed',
+    const say = !j ? '' : j.state === 'prep' ? j.say || 'Getting the reel ready…' : j.state === 'run' ? 'Rendering ' + (j.name || 'the reel') + ' · ' + Math.round((j.progress || 0) * 100) + ' %' : j.state === 'done' ? 'Saved ' + j.name + ' in ' + String(j.folder || '').split('/').pop() : j.state === 'stopped' ? 'Render stopped · nothing saved' : j.why || 'The reel couldn’t be rendered.';
+    return {rlRenderOn:S.length > 0, rlRenderT:run ? 'Stop' : 'Render', rlRenderGo:this.rlRenderGo, rlRenderTip:'The reel as one movie in the Save to folder: the looks (inside the followed shapes too), the Remove patches, the sound and the music mixed',
       rlJobOn:!!j, rlJobSay:say, rlJobC:j && j.state === 'failed' ? '#FF8A7A' : '#9A958D', rlRevealOn:!!j && j.state === 'done' && !!j.path, rlRevealGo:this.rlRevealGo, rlJobW:(Math.round((j && j.progress || 0) * 1000) / 10) + '%', rlJobBar:run};
   }
   rlVals() {
@@ -6683,7 +6710,7 @@ class Component extends DCLogic {
   // The same steps on the GPU. mode 0: as shot; 1: S-Log3 → Rec.709 (the page's own table and matrix,
   // the ones toDisplay uses); 2: the other log profiles' filter, written out.
   static LK_FS = `precision highp float;
-varying vec2 vUv; uniform sampler2D uVid, uLut; uniform int uMode; uniform mat3 uM; uniform vec3 uO;
+varying vec2 vUv; uniform sampler2D uVid, uLut, uMask; uniform int uMode, uMaskOn; uniform mat3 uM; uniform vec3 uO;
 uniform float uShift, uEv, uTemp, uTint, uCon, uHl, uSh, uWh, uBl, uVib, uSat, uBlend, uBal;
 uniform float uMixC[8], uMixH[8], uMixS[8], uMixL[8]; uniform float uGH[4], uGS[4], uGL[4];
 float lut(float v) { return texture2D(uLut, vec2((v * 255.0 + 0.5) / 256.0, 0.5)).r; }
@@ -6722,7 +6749,8 @@ void main() {
     if (uGS[z] != 0.0) { vec3 t = rgb(vec3(uGH[z], 1.0, 1.0)); c += (t - dot(t, vec3(0.2126, 0.7152, 0.0722))) * uGS[z] * 0.15 * m[z]; }
     c += uGL[z] * 0.2 * m[z];
   }
-  gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
+  // the inside pass (lkLocal): the look inside a followed shape, blended over the outside pass by the shape's feathered mask
+  gl_FragColor = vec4(clamp(c, 0.0, 1.0), uMaskOn == 1 ? texture2D(uMask, vUv).r : 1.0);
 }`;
   // Looks are kept per shoot, like the mattes, in this browser (and on the Mac in the app).
   lookKey(d) { return 'lumina-skim:looks:' + this.storeKey(d || this.d).replace(/^lumina-skim:/, ''); }
@@ -6760,9 +6788,83 @@ void main() {
   camOf(c) { const r = this.sgOf ? this.sgOf(c) : null, k = r && r.data && r.data.camera ? r.data.camera.kind : null; return Component.camOf(c, k); }
   filmOn() { const f = this.looks()['@filmOn']; return f && f.i >= 1 && f.i < Component.FILMS.length ? f.i : 0; }
   lookFull(c) { const m = this.looks(); return c ? Component.lkStack(m['@cam:' + this.camOf(c).key], this.lookOf('@film:' + this.filmOn()), m[c.id]) : null; }
-  lkTo() { const t = this.state.lkTo; return t === 'cam' || t === 'film' ? t : 'clip'; }
-  lkId(c) { const t = this.lkTo(); return t === 'cam' ? '@cam:' + this.camOf(c).key : t === 'film' ? '@film:' + this.filmOn() : c.id; }
-  lkWho(c) { const t = this.lkTo(); return t === 'cam' ? 'all ' + this.camOf(c).name + ' clips' : t === 'film' ? 'the ' + Component.FILMS[this.filmOn()][0] + ' film' : c.name; }
+  lkTo(c) { const t = this.state.lkTo; if (t === 'in') return c && this.lkLocOn(c) ? 'in' : 'clip'; return t === 'cam' || t === 'film' ? t : 'clip'; }
+  lkId(c) { const t = this.lkTo(c); return t === 'cam' ? '@cam:' + this.camOf(c).key : t === 'film' ? '@film:' + this.filmOn() : t === 'in' ? '@in:' + c.id : c.id; }
+  lkWho(c) { const t = this.lkTo(c); return t === 'cam' ? 'all ' + this.camOf(c).name + ' clips' : t === 'film' ? 'the ' + Component.FILMS[this.filmOn()][0] + ' film' : t === 'in' ? 'inside the ' + this.lkLocName(c) + ' on ' + c.name : c.name; }
+  // Inside the shape (2026-12-02): a clip's look may carry one more layer, drawn only inside the shape followed in the
+  // Viewer (Follow, or the Mac's own track) and feathered at its edge: '@in:<clip>' holds that layer's moves, stacked over
+  // the clip's full look there (lkLocStack); '@shape:<clip>' the shape followed (its kind and box, where it was chosen), so
+  // that after a reload the Mac follows it again before the layer shows (lkLocWake). The followed outlines themselves last
+  // only until the page closes; the Reel's render takes the inside look as a second cube mixed by the Mac's track (reelShots).
+  static LK_LOC = {feather:0.012, edge:320};
+  lkLocLook(c) { return c ? this.looks()['@in:' + c.id] || null : null; }
+  lkLocShape(c) { return c ? this.looks()['@shape:' + c.id] || null : null; }
+  lkLocName(c) { const r = this.folOf(c), s = this.lkLocShape(c); return (r && r.shape && r.shape.name) || (s && s.name) || 'shape'; }
+  // whether the clip has a shape to grade inside: one followed now, or one saved with an inside layer
+  lkLocOn(c) { const r = this.folOf(c); return !!c && (!!(r && r.state === 'done' && r.samples && r.samples.length) || !!this.lkLocShape(c)); }
+  // the look inside the shape: the clip's full look (camera base, film, its own) with the inside layer on top
+  static lkLocStack(full, loc) { return Component.lkStack(full, loc); }
+  // a box mean over a plane (values 0…1, row 0 the top), as LookMasks.boxMean
+  static lkBoxMean(v, w, h, r) {
+    if (!(r > 0)) return v; const rows = new Float32Array(w * h), out = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) { let s = 0; const o = y * w; for (let x = -r; x <= r; x++) s += v[o + Math.max(0, Math.min(w - 1, x))];
+      for (let x = 0; x < w; x++) { rows[o + x] = s / (2 * r + 1); s += v[o + Math.max(0, Math.min(w - 1, x + r + 1))] - v[o + Math.max(0, Math.min(w - 1, x - r))]; } }
+    for (let x = 0; x < w; x++) { let s = 0; for (let y = -r; y <= r; y++) s += rows[Math.max(0, Math.min(h - 1, y)) * w + x];
+      for (let y = 0; y < h; y++) { out[y * w + x] = s / (2 * r + 1); s += rows[Math.max(0, Math.min(h - 1, y + r + 1)) * w + x] - rows[Math.max(0, Math.min(h - 1, y - r)) * w + x]; } }
+    return out;
+  }
+  // The mask of one frame: an outline (closed loops, fractions of the frame from its top left, filled even-odd) as a plane
+  // w × h, each pixel the share of it inside (exact along a row, four lines down each row, as LookMasks.raster); the edge
+  // grown or shrunk and softened as the shape's edge is set (edge.grow / edge.soft, fractions of the long edge, as
+  // SkimFollow.edged), then feathered (feather, a fraction of the long edge, two box passes). Bytes 0…255, row 0 the top.
+  static lkLocPlane(outline, w, h, edge, feather) {
+    const n = 4, share = 1 / n, v = new Float32Array(w * h), E = [], rows = Array.from({length:h}, () => []);
+    for (const loop of outline || []) { if (!loop || loop.length < 3) continue;
+      for (let i = 0; i < loop.length; i++) { const a = loop[i], b = loop[(i + 1) % loop.length]; if (!a || !b || !isFinite(a[0]) || !isFinite(a[1]) || !isFinite(b[0]) || !isFinite(b[1]) || a[1] === b[1]) continue;
+        const e = a[1] < b[1] ? [a[0] * w, a[1] * h, b[0] * w, b[1] * h] : [b[0] * w, b[1] * h, a[0] * w, a[1] * h]; if (e[3] <= 0 || e[1] >= h) continue;
+        const top = Math.max(0, Math.floor(e[1])), bot = Math.min(h - 1, Math.floor(e[3])); if (top > bot) continue;
+        for (let r = top; r <= bot; r++) rows[r].push(E.length); E.push(e); } }
+    const cover = new Float64Array(w), runs = new Float64Array(w + 1);
+    for (let r = 0; r < h; r++) { if (!rows[r].length) continue; cover.fill(0); runs.fill(0);
+      for (let s = 0; s < n; s++) { const ys = r + (s + 0.5) * share, xs = [];
+        for (const k of rows[r]) { const e = E[k]; if (e[1] <= ys && ys < e[3]) xs.push(e[0] + (ys - e[1]) * (e[2] - e[0]) / (e[3] - e[1])); }
+        xs.sort((p, q) => p - q);
+        for (let j = 0; j + 1 < xs.length; j += 2) { const a = Math.min(w, Math.max(0, xs[j])), b = Math.min(w, Math.max(0, xs[j + 1])); if (b <= a) continue;
+          const ia = Math.min(w - 1, Math.floor(a)), ib = Math.floor(b);
+          if (ib <= ia) { cover[ia] += (b - a) * share; continue; }
+          cover[ia] += (ia + 1 - a) * share; if (ib > ia + 1) { runs[ia + 1] += share; runs[ib] -= share; } if (ib < w) cover[ib] += (b - ib) * share; } }
+      let run = 0; for (let i = 0; i < w; i++) { run += runs[i]; v[r * w + i] = Math.min(1, Math.max(0, cover[i] + run)); } }
+    const long = Math.max(w, h), grow = Math.round(((edge && edge.grow) || 0) * long), soft = Math.round(((edge && edge.soft) || 0) * long);
+    let m = v;
+    if (grow) { const r = Math.max(1, Math.floor((Math.abs(grow) + 1) / 2)), b = Component.lkBoxMean(Component.lkBoxMean(v, w, h, r), w, h, r), cut = grow > 0 ? 0.04 : 0.96; m = new Float32Array(w * h); for (let i = 0; i < m.length; i++) m[i] = b[i] > cut ? 1 : 0; if (grow < 0) for (let i = 0; i < m.length; i++) if (v[i] < m[i]) m[i] = v[i]; }
+    if (soft > 0) { const r = Math.max(1, Math.floor((soft + 1) / 2)); m = Component.lkBoxMean(Component.lkBoxMean(m, w, h, r), w, h, r); }
+    const fr = Math.round(Math.max(0, feather || 0) * long / 4); if (fr > 0) m = Component.lkBoxMean(Component.lkBoxMean(m, w, h, fr), w, h, fr);
+    const out = new Uint8Array(w * h); for (let i = 0; i < out.length; i++) out[i] = Math.max(0, Math.min(255, Math.round(m[i] * 255)));
+    return {w, h, data:out};
+  }
+  // What gradeRun draws inside the shape at clip time t: the look there and the frame's mask; null when the clip has no
+  // inside layer, or the shape is not in this frame. The mask is kept for the frame it was made for.
+  lkLocal(c, t) {
+    const loc = this.lkLocLook(c); if (!c || Component.lkFlat(loc)) return null;
+    const r = this.folOf(c); if (!r || !r.samples || !r.samples.length) { if (!r) this.lkLocWake(c); return null; }
+    const s = Component.folAt(r.samples, t || 0); if (!s || !s.outline || !s.outline.length) return null;
+    const vw = c.w || 16, vh = c.h || 9, k = Component.LK_LOC.edge / Math.max(vw, vh), w = Math.max(2, Math.round(vw * k)), h = Math.max(2, Math.round(vh * k)), e = this.olEdgeOf(c.id);
+    const key = c.id + '|' + s.t + '|' + w + 'x' + h + '|' + e.grow + '|' + e.soft, mk = this.lkMk && this.lkMk.key === key ? this.lkMk.mask : null;
+    const mask = mk || Component.lkLocPlane(s.outline, w, h, e, Component.LK_LOC.feather); if (!mk) this.lkMk = {key, mask};
+    return {L:Component.lkLocStack(this.lookFull(c), loc) || {}, mask};
+  }
+  // After a reload: a clip with an inside layer but no follow has its saved shape followed again (the Mac's track where
+  // there is one), once; the layer shows as the followed frames come.
+  lkLocWake(c) {
+    const s = this.lkLocShape(c), api = this.folApi(), W = this.lkWoke || (this.lkWoke = new Set()); if (!c || !s || !s.box || !api || this.folOf(c) || W.has(c.id) || !(c.path || c._file)) return false;
+    W.add(c.id); this.folRun(c, {id:s.prompted ? 'pick' : 'saved', kind:s.kind, box:s.box, name:s.name}, s.t0 || 0, api); return true;
+  }
+  // the saved shape for an inside layer, kept with the looks: written when the layer gets its first move, gone with it
+  lkLocKeep(m, id) {
+    if (String(id).indexOf('@in:') !== 0) return; const cid = String(id).slice(4), r = this.fol && this.fol.get(cid);
+    if (m[id] && r && r.shape && r.shape.box) m['@shape:' + cid] = {kind:r.shape.kind, box:r.shape.box, t0:r.t0 || 0, name:r.shape.name, prompted:r.shape.id === 'pick'};
+    else if (!m[id]) delete m['@shape:' + cid];
+  }
   lkToGo = e => { const t = e.currentTarget.getAttribute('data-lkto'); this.lkBurstEnd && this.lkBurstEnd(); this.setState({lkTo:t}); };
   filmGo = e => { const i = +e.currentTarget.getAttribute('data-film'); this.filmPick(i); };
   filmPick(i) { if (!(i >= 0 && i < Component.FILMS.length) || i === this.filmOn()) return; const m = {...this.looks()}; if (i) m['@filmOn'] = {i}; else delete m['@filmOn']; this.looksPut(m); this.flash('Film: ' + Component.FILMS[i][0] + ' · every clip', 1600); this.rlLook && this.rlLook(); }
@@ -6800,7 +6902,7 @@ void main() {
     const m = {...this.looks()}, L = {...(this.lookOf(id) || {})}; v = Component.lkClean(p, v);
     if (v === Component.lkDef(p)) delete L[p]; else L[p] = v;
     if (Component.lkFlat(L) && String(id).indexOf('@film:') !== 0) delete m[id]; else m[id] = L;
-    this.looksPut(m);
+    this.lkLocKeep(m, id); this.looksPut(m);
   }
   // The hub (LOCAL-CHANGES 326): one large control, five targets. Light and Color are pads (two sliders at once),
   // Shadows · Mids · Highs a wheel each (the angle the hue, the distance the strength) with a strip for luminance.
@@ -6855,9 +6957,9 @@ void main() {
     const hubPs = new Set(['ev', 'con', 'temp', 'tint', ...['sh', 'mid', 'hi'].flatMap(z => ['h', 's', 'l'].map(k => 'grade.' + z + '.' + k))]);
     const nMore = Object.keys(L).filter(p => !hubPs.has(p) && !/^grade\.\w+\.h$/.test(p) && G(p) !== Component.lkDef(p)).length;
     return {on:true, colorOn:!olOn, colorBg:tc.bg, colorFg:tc.fg, colorGo:() => { if (this.state.ol) this.olClick(); }, olTab:olA, olOn, olBg:to.bg, olFg:to.fg, olGo:() => { if (!this.state.ol) this.olClick(); }, say:Component.lkWords(L), resetOn:!Component.lkFlat(L), pasteOn:!!this.lkClip, pasteTip:this.lkClip ? 'Paste ' + this.lkClip.from + "'s look · ⌘V · " + Component.lkWords(this.lkClip.L) : '',
-      tos:[['clip', 'This clip'], ['cam', 'All ' + this.camOf(c).name + ' clips'], ['film', 'Film']].map(([k, n]) => { const on = k === this.lkTo(); return {k, t:n, on:on ? 'true' : 'false', bg:on ? '#5B5854' : 'transparent', fg:on ? '#EFECE6' : '#9A958D'}; }),
-      filmsOn:this.lkTo() === 'film', films:Component.FILMS.map(([n], i) => { const on = i === this.filmOn(); return {i, t:n, on:on ? 'true' : 'false', bg:on ? '#FFD27A' : 'rgba(239,236,230,0.06)', fg:on ? '#1E1D1B' : '#B8B3AB', tip:n + ' on every clip'}; }),
-      cmpGo:this.cmpOpen, toTip:'What the sliders change: this clip, every clip from its camera, or the film on every clip',
+      tos:[['clip', 'This clip'], ...(this.lkLocOn(c) ? [['in', 'Inside']] : []), ['cam', 'All ' + this.camOf(c).name + ' clips'], ['film', 'Film']].map(([k, n]) => { const on = k === this.lkTo(c); return {k, t:n, on:on ? 'true' : 'false', bg:on ? '#5B5854' : 'transparent', fg:on ? '#EFECE6' : '#9A958D'}; }),
+      filmsOn:this.lkTo(c) === 'film', films:Component.FILMS.map(([n], i) => { const on = i === this.filmOn(); return {i, t:n, on:on ? 'true' : 'false', bg:on ? '#FFD27A' : 'rgba(239,236,230,0.06)', fg:on ? '#1E1D1B' : '#B8B3AB', tip:n + ' on every clip'}; }),
+      cmpGo:this.cmpOpen, toTip:'What the sliders change: this clip (outside and inside), only inside the shape followed in it, every clip from its camera, or the film on every clip',
       tgts, hubT:t, hubRad:wheel ? '50%' : '10px', hubBg:wheel ? BG.wheel : BG[t], hubX:(50 + hu * 50).toFixed(2) + '%', hubY:(50 - hv * 50).toFixed(2) + '%', hubLine:wheel ? '0' : '1',
       hubAria:tName + ' · ' + a1.n + ' ' + a1.t + ' · ' + a2.n + ' ' + a2.t + (wheel ? ' · luminance ' + F('grade.' + t + '.l', zl) : ''), hubTip:tName + ' · drag or scroll · arrows step, ⇧ fine · 2×click or ⌥-click resets · 1–5 switch',
       a1n:a1.n, a1v:a1.v, a1t:a1.t, a1lo:a1.lo, a1hi:a1.hi, a2n:a2.n, a2v:a2.v, a2t:a2.t, a2lo:a2.lo, a2hi:a2.hi,
@@ -6974,7 +7076,7 @@ void main() {
     window.addEventListener('pointermove', at); window.addEventListener('pointerup', up);
   };
   lkWheelDbl = e => { const c = this.byId && this.byId[this.state.cur], zone = e.currentTarget.getAttribute('data-zone') || 'all'; if (!c) return; this.lkBegin([this.lkId(c)]); this.lkSet(this.lkId(c), 'grade.' + zone + '.s', 0); this.lkSet(this.lkId(c), 'grade.' + zone + '.h', 0); this.lkEnd('tint reset on ' + this.lkWho(c)); };
-  lkReset = () => { const c = this.byId && this.byId[this.state.cur]; if (!c) return; this.lkBegin([this.lkId(c)]); const m = {...this.looks()}; delete m[this.lkId(c)]; this.looksPut(m); this.lkEnd('look reset on ' + this.lkWho(c)); };
+  lkReset = () => { const c = this.byId && this.byId[this.state.cur]; if (!c) return; this.lkBegin([this.lkId(c)]); const m = {...this.looks()}; delete m[this.lkId(c)]; this.lkLocKeep(m, this.lkId(c)); this.looksPut(m); this.lkEnd('look reset on ' + this.lkWho(c)); };
   // Copy a clip's look and paste it on others, shot to shot: in the Viewer onto the clip on show, in the grid onto the selection.
   lkCopy = () => {
     const st = this.state, c = this.byId && this.byId[st.cur]; if (!c) return;
@@ -6984,7 +7086,7 @@ void main() {
   lkPaste = () => {
     const st = this.state, lc = this.lkClip; if (!lc) { this.flash('copy a look first · ⌘C'); return; }
     const sel = st.lv < 2 && st.sel && st.sel.length ? st.sel : null, ids = (sel || [st.cur]).filter(id => this.byId && this.byId[id]); if (!ids.length) return;
-    this.lkBegin(ids); const m = {...this.looks()}; ids.forEach(id => { if (Component.lkFlat(lc.L)) delete m[id]; else m[id] = {...lc.L}; }); this.looksPut(m);
+    this.lkBegin(ids); const m = {...this.looks()}; ids.forEach(id => { if (Component.lkFlat(lc.L)) delete m[id]; else m[id] = {...lc.L}; this.lkLocKeep(m, id); }); this.looksPut(m);
     const say = lc.from + "'s look on " + (ids.length > 1 ? this.plural(ids.length, 'clip') : this.byId[ids[0]].name);
     this.lkEnd(say); this.flash('pasted · ' + say);
   };
@@ -7032,17 +7134,18 @@ void main() {
     gl.useProgram(pr); const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     const tex = unit => { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T].forEach(k => gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE)); [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER].forEach(k => gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR)); return t; };
-    const vid = tex(0), lut = tex(1), U = n => gl.getUniformLocation(pr, n);
-    gl.uniform1i(U('uVid'), 0); gl.uniform1i(U('uLut'), 1);
-    this[slot] = {cv, gl, vid, lut, U, lutFor:null}; return this[slot];
+    const vid = tex(0), lut = tex(1), mask = tex(2), U = n => gl.getUniformLocation(pr, n);
+    gl.uniform1i(U('uVid'), 0); gl.uniform1i(U('uLut'), 1); gl.uniform1i(U('uMask'), 2); gl.uniform1i(U('uMaskOn'), 0);
+    this[slot] = {cv, gl, vid, lut, mask, U, lutFor:null, maskFor:null}; return this[slot];
   }
   gradeDraw() {
     const cv = this.gdCv, v = this.vidEl, st = this.state; if (!cv) return;
     const c = st.step === 'skim' && st.lv >= 2 && this.byId ? this.byId[st.cur] : null, L = c ? this.lookFull(c) : null;
-    const on = !!c && !!v && this.vidFor === c.id && this.vidUp === v && !Component.lkFlat(L) && v.readyState >= 2 && v.videoWidth > 0;
+    const flat = Component.lkFlat(L) && Component.lkFlat(this.lkLocLook(c));
+    const on = !!c && !!v && this.vidFor === c.id && this.vidUp === v && !flat && v.readyState >= 2 && v.videoWidth > 0;
     if (v && this.gdV !== v) { this.gdV = v; ['seeked', 'play', 'loadeddata'].forEach(k => v.addEventListener(k, () => this.gradeDraw())); }
     // Why the picture is (not) graded, on the canvas for tests: on · as shot · no video · no frame · no webgl.
-    const why = !c ? 'no clip' : Component.lkFlat(L) ? 'as shot' : !v || this.vidFor !== c.id || this.vidUp !== v || v.readyState < 2 || !(v.videoWidth > 0) ? 'no video' : !this.vidHas(v) ? 'no frame' : 'on';
+    const why = !c ? 'no clip' : flat ? 'as shot' : !v || this.vidFor !== c.id || this.vidUp !== v || v.readyState < 2 || !(v.videoWidth > 0) ? 'no video' : !this.vidHas(v) ? 'no frame' : 'on';
     if (why !== 'on') { cv.dataset.look = why; if (!on) cv.style.opacity = '0'; return; }
     const g = this.gradeGl(); if (!g) { cv.dataset.look = 'no webgl' + (this.gdErr ? ': ' + this.gdErr : ''); cv.style.opacity = '0'; return; }
     if (!this.gradeRun(g, c, L, v, Math.max(1, st.zc || 1))) { cv.dataset.look = 'no upload'; cv.style.opacity = '0'; return; }
@@ -7067,11 +7170,22 @@ void main() {
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, g.lut); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, px); g.lutFor = this.sl3Lut;
     }
     const M = Component.SL3M; gl.uniformMatrix3fv(U('uM'), false, [M[0], M[4], M[8], M[1], M[5], M[9], M[2], M[6], M[10]]); gl.uniform3f(U('uO'), M[3], M[7], M[11]); gl.uniform1i(U('uMode'), mode);
-    const u = Component.lkU(L); if (sl) u.ev = 0; gl.uniform1f(U('uShift'), sl && mode === 0 ? ek / 100 * Component.EV_CODE : 0);
-    [['uEv', 'ev'], ['uTemp', 'temp'], ['uTint', 'tint'], ['uCon', 'con'], ['uHl', 'hl'], ['uSh', 'sh'], ['uWh', 'wh'], ['uBl', 'bl'], ['uVib', 'vib'], ['uSat', 'sat'], ['uBlend', 'blend'], ['uBal', 'bal']].forEach(([n, k]) => gl.uniform1f(U(n), u[k]));
-    [['uMixC', 'mixC'], ['uMixH', 'mixH'], ['uMixS', 'mixS'], ['uMixL', 'mixL'], ['uGH', 'gH'], ['uGS', 'gS'], ['uGL', 'gL']].forEach(([n, k]) => gl.uniform1fv(U(n + '[0]') || U(n), new Float32Array(u[k])));
+    const put = L => { const u = Component.lkU(L); if (sl) u.ev = 0;
+      [['uEv', 'ev'], ['uTemp', 'temp'], ['uTint', 'tint'], ['uCon', 'con'], ['uHl', 'hl'], ['uSh', 'sh'], ['uWh', 'wh'], ['uBl', 'bl'], ['uVib', 'vib'], ['uSat', 'sat'], ['uBlend', 'blend'], ['uBal', 'bal']].forEach(([n, k]) => gl.uniform1f(U(n), u[k]));
+      [['uMixC', 'mixC'], ['uMixH', 'mixH'], ['uMixS', 'mixS'], ['uMixL', 'mixL'], ['uGH', 'gH'], ['uGS', 'gS'], ['uGL', 'gL']].forEach(([n, k]) => gl.uniform1fv(U(n + '[0]') || U(n), new Float32Array(u[k]))); };
+    put(L); gl.uniform1f(U('uShift'), sl && mode === 0 ? ek / 100 * Component.EV_CODE : 0); gl.uniform1i(U('uMaskOn'), 0); gl.disable(gl.BLEND);
     try { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, g.vid); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, v); } catch (x) { return false; }
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); return true;
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    // Inside the shape (lkLocal): the frame drawn again through the clip's look with its inside layer on top, blended over
+    // the first pass by the followed outline at this time, feathered (lkLocPlane). The S-Log3 shift stays the clip's own.
+    const loc = this.lkLocal ? this.lkLocal(c, v.currentTime || 0) : null;
+    if (loc && loc.mask) {
+      const mk = loc.mask; gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, g.mask);
+      if (g.maskFor !== mk) { gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, mk.w, mk.h, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, mk.data); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); g.maskFor = mk; }
+      put(loc.L); gl.uniform1i(U('uMaskOn'), 1); gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.disable(gl.BLEND); gl.uniform1i(U('uMaskOn'), 0);
+    }
+    return true;
   }
   // with the clip's exposure (x, stops; the colour check passes 0): the same table at the shifted code, or the gain
   toDisplay(img, c, x = this.evOf(c)) {

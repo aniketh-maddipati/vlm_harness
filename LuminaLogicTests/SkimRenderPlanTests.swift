@@ -31,6 +31,32 @@ final class SkimRenderPlanTests: XCTestCase {
         XCTAssertNil(P.plan(["shots": [["path": "a.mp4", "a": 0, "len": 1]], "clipGain": "loud"]))
     }
 
+    func testAShotGradedInsideItsShapeAndAPatchOverIt() {
+        let o: [String: Any] = ["shots": [["path": "a.mp4", "a": 0, "len": 2, "cube": 0, "inside": 1, "matte": "trk|1", "grow": 0.01, "soft": 9, "patch": "/Save/a patch.mov"]], "cubes": [cube(2), cube(2)]]
+        let s = P.plan(o)!.shots[0]
+        XCTAssertEqual(s.cube, 0); XCTAssertEqual(s.inside, 1); XCTAssertEqual(s.matte, "trk|1"); XCTAssertEqual(s.patch, "/Save/a patch.mov")
+        XCTAssertEqual(s.grow, 0.01); XCTAssertEqual(s.soft, SkimFollow.maxSoft, "the edge is cut to its limits, as the matte's is")
+        let plain = P.plan(["shots": [["path": "a.mp4", "a": 0, "len": 2]]])!.shots[0]
+        XCTAssertNil(plain.inside); XCTAssertNil(plain.matte); XCTAssertNil(plain.patch); XCTAssertEqual(plain.grow, 0); XCTAssertEqual(plain.soft, 0)
+        // inside needs its track and the track its cube; a patch is a .mov by a path
+        XCTAssertNil(P.plan(["shots": [["path": "a.mp4", "a": 0, "len": 2, "inside": 0]], "cubes": [cube(2)]]), "an inside cube with no track")
+        XCTAssertNil(P.plan(["shots": [["path": "a.mp4", "a": 0, "len": 2, "matte": "t"]]]), "a track with no inside cube")
+        XCTAssertNil(P.plan(["shots": [["path": "a.mp4", "a": 0, "len": 2, "inside": 3, "matte": "t"]], "cubes": [cube(2)]]), "an inside cube that isn't there")
+        XCTAssertNil(P.plan(["shots": [["path": "a.mp4", "a": 0, "len": 2, "inside": 0, "matte": ""]], "cubes": [cube(2)]]), "an empty track id")
+        XCTAssertNil(P.plan(["shots": [["path": "a.mp4", "a": 0, "len": 2, "patch": "x.mp4"]]]), "a patch that is not a .mov")
+        XCTAssertNil(P.plan(["shots": [["path": "a.mp4", "a": 0, "len": 2, "patch": 7]]]))
+    }
+
+    func testTheMaskOfAFrameComesFromTheNearestFollowedFrameThatHasTheShape() {
+        let sq: [[LookMasks.Point]] = [[.init(x: 0.2, y: 0.2), .init(x: 0.6, y: 0.2), .init(x: 0.6, y: 0.6), .init(x: 0.2, y: 0.6)]]
+        let s = [SkimFollow.Sample(t: 0, outline: sq), .init(t: 1, outline: []), .init(t: 2, outline: sq)]
+        XCTAssertEqual(P.matteAt(0.2, in: s), 0); XCTAssertNil(P.matteAt(0.6, in: s), "nearest the frame where the shape is gone: no inside")
+        XCTAssertEqual(P.matteAt(1.7, in: s), 2); XCTAssertEqual(P.matteAt(9, in: s), 2); XCTAssertEqual(P.matteAt(-1, in: s), 0)
+        XCTAssertNil(P.matteAt(1, in: []))
+        XCTAssertTrue(P.maskSize(width: 3840, height: 2160) == (960, 540)); XCTAssertTrue(P.maskSize(width: 640, height: 360) == (640, 360), "never larger than the frame")
+        XCTAssertTrue(P.maskSize(width: 1080, height: 1917) == (540, 960), "even sides")
+    }
+
     func testTheFileNameIsSafe() {
         XCTAssertEqual(P.fileName("a/b:c"), "a b c reel.mov")
         XCTAssertEqual(P.fileName(""), "Lumina reel.mov")
