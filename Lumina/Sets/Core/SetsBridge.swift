@@ -601,13 +601,15 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             // the preview can't be read; an empty list when there is nothing to select.
             guard let p = Self.ingestPreview(body["preview"]), let found = await masks.masks(p) else { return (NSNull(), nil) }
             return (found.map(\.dictionary), nil)
-        #if DEBUG || LUMINA_TOOLS
+        #if DEBUG
         case "tags":
             // The ask line's Vision tags (Debug builds only; Release has no such op): for each preview
             // named, the scene's labels, the count of faces and the words read in it, found on the
             // Mac; null for one that can't be read. Nothing is written.
             let previews = (body["rels"] as? [Any] ?? []).compactMap(Self.ingestPreview)
             return (await tags.answer(previews), nil)
+        #endif
+        #if DEBUG || LUMINA_TOOLS
         case "signals":
             // What one photo measures, for ranking and fuzzy filters (Debug builds only; Release has
             // no such op): sharpness, where the sharp part is, exposure and clipping, for the frame
