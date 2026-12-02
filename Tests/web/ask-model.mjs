@@ -62,6 +62,17 @@ await type('keep the after dark ones'); await key('Enter', 600); s = await st();
 ok(s.mq === 'evening keep', 'a keep the person asked for stays', s);
 await key('Escape'); await key('Escape', 300);
 
+// a word that narrows the set (a number, an ordinal, a name) the model dropped is said, not lost
+const tryIt = async (say, ans) => { bridge.askModel = ans; await key('Slash', 300); await type(say); await key('Enter', 600); const r = await st(); await key('Escape'); await key('Escape'); await key('Escape', 300); return r; };
+s = await tryIt('the crisp ones from the second afternoon', { steps: ['afternoon sharp'], cant: [] });
+ok(s.mq === 'afternoon sharp' && /can’t do second yet/.test(s.why), 'an ordinal the rewrite dropped ("second") is said as can\'t', s.why);
+s = await tryIt('the crisp ones from the second afternoon', { steps: ['day 2 afternoon sharp'], cant: [] });
+ok(s.mq === 'day 2 afternoon sharp' && !/can’t/.test(s.why), 'kept as a day, nothing said', s.why);
+s = await tryIt('shots of Priya after dark', { steps: ['night'], cant: [] });
+ok(s.mq === 'night' && /can’t do priya yet/i.test(s.why), 'a name the rewrite dropped is said', s.why);
+s = await tryIt('stuff before half nine ish', { steps: ['before 9:30'], cant: [] });
+ok(s.mq === 'before 9:30' && !/can’t/.test(s.why), '"half nine" is one number, met by one time', s.why);
+
 ok(errors.length === 0, 'no page errors', errors);
 await ctx.close(); fs.rmSync(tmp, { recursive: true, force: true }); await browser.close();
 console.log(fails.length ? `\n${fails.length} FAILED` : '\nall ok');
