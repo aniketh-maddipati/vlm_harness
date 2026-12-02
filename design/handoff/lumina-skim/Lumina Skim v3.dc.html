@@ -886,6 +886,7 @@ html:not([data-full]) [data-lumina=steps] [role=tab][aria-selected=true] { text-
                   <sc-for list="{{ ticks }}" as="tk" hint-placeholder-count="8"><div style="position:absolute;top:3px;left:{{ tk.l }};width:1px;height:8px;background:rgba(239,236,230,0.3)"></div></sc-for>
                   <div style="position:absolute;top:0;left:{{ it.ph }};width:2px;height:14px;margin-left:-1px;border-radius:1px;background:#EFECE6"></div>
                 </div>
+                <sc-if value="{{ it.rgOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="parts-strip" title="{{ it.rgTip }}" style="position:relative;height:5px;margin-top:-4px;border-radius:2px;overflow:hidden;background:rgba(239,236,230,0.06)"><sc-for list="{{ it.rg }}" as="rp" hint-placeholder-count="2"><div data-part="{{ rp.v }}" style="position:absolute;top:0;bottom:0;left:{{ rp.l }};width:{{ rp.w }};background:{{ rp.bg }}"></div></sc-for></div></sc-if>
                 <sc-if value="{{ it.stripOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="follow-strip" title="{{ it.stripTip }}" style="position:relative;height:5px;margin-top:-4px;border-radius:2px;overflow:hidden;background:rgba(239,236,230,0.06)"><sc-for list="{{ it.strip }}" as="sg" hint-placeholder-count="3"><button type="button" tabindex="-1" data-sure="{{ sg.sure }}" data-t="{{ sg.t }}" aria-label="{{ sg.tip }}" onClick="{{ folSeg }}" style="box-sizing:border-box;padding:0;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;position:absolute;top:0;bottom:0;left:{{ sg.l }};width:{{ sg.w }};background:{{ sg.bg }};cursor:{{ sg.cur }}"></button></sc-for></div></sc-if>
                 <div style="display:flex;align-items:baseline;gap:8px;white-space:nowrap;overflow:hidden;color:#9A958D"><sc-if value="{{ it.playOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="viewer-play" title="Play / pause (L)" onClick="{{ playGo }}" style="box-sizing:border-box;padding:0 8px;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;line-height:inherit;border-radius:5px;background:rgba(239,236,230,0.1);color:#EFECE6;cursor:pointer;font-size:12px" style-focus="outline:2px solid #FFD27A;outline-offset:2px">{{ it.playL }}</button></sc-if><span style="color:{{ it.nameC }}">{{ it.name }}</span><span style="color:{{ it.subC }}">{{ it.sub }}</span></div>
                 <sc-if value="{{ it.olOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="viewer-selections" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-height:30px"><span style="color:#9A958D;margin-right:4px">{{ it.olSay }}</span><sc-for list="{{ it.olChips }}" as="oc" hint-placeholder-count="2"><button type="button" data-ol="{{ oc.id }}" aria-pressed="{{ oc.on }}" title="{{ oc.l }} · choose / let go" onClick="{{ olChip }}" style="box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;height:28px;box-sizing:border-box;padding:0 10px;border-radius:7px;white-space:nowrap;font-size:13px;background:{{ oc.bg }};color:{{ oc.fg }};box-shadow:inset 0 0 0 1px {{ oc.ring }};cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">{{ oc.l }}</button></sc-for><sc-if value="{{ it.folOn }}" hint-placeholder-val="{{ false }}"><span data-lumina="follow" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-left:6px"><sc-if value="{{ it.folGoOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="follow-go" title="Track this: follow the chosen shape through the whole clip, from this frame · ⏎" onClick="{{ folGo }}" style="box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;height:28px;box-sizing:border-box;padding:0 10px;border-radius:7px;white-space:nowrap;font-size:13px;background:rgba(255,210,122,0.16);color:#FFD27A;box-shadow:inset 0 0 0 1px rgba(255,210,122,0.5);cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Follow through the clip</button></sc-if><sc-if value="{{ it.folStopOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="follow-stop" title="Stop following" onClick="{{ folStop }}" style="box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;height:28px;box-sizing:border-box;padding:0 10px;border-radius:7px;white-space:nowrap;font-size:13px;background:transparent;color:#EFECE6;box-shadow:inset 0 0 0 1px rgba(239,236,230,0.3);cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Stop</button></sc-if><sc-if value="{{ it.folSaveOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="follow-matte" title="Save the followed shape as a black-and-white movie for Final Cut, next to the .fcpxml" onClick="{{ folMatte }}" style="box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;height:28px;box-sizing:border-box;padding:0 10px;border-radius:7px;white-space:nowrap;font-size:13px;background:rgba(255,210,122,0.16);color:#FFD27A;box-shadow:inset 0 0 0 1px rgba(255,210,122,0.5);cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Save matte</button></sc-if><sc-if value="{{ it.folFixOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="follow-fix" title="Follow the chosen shape again from this frame, through the stretch that is worth a look" onClick="{{ folFix }}" style="box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;height:28px;box-sizing:border-box;padding:0 10px;border-radius:7px;white-space:nowrap;font-size:13px;background:rgba(255,210,122,0.16);color:#FFD27A;box-shadow:inset 0 0 0 1px rgba(255,210,122,0.5);cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Fix this stretch</button></sc-if><sc-if value="{{ it.folRemoveOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="follow-remove" title="Take the shape out of the clip, filled with the scene from the clip's own frames where it isn't (still camera only), as a layer for Final Cut next to the .fcpxml" onClick="{{ folRemove }}" style="box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;height:28px;box-sizing:border-box;padding:0 10px;border-radius:7px;white-space:nowrap;font-size:13px;background:rgba(255,210,122,0.16);color:#FFD27A;box-shadow:inset 0 0 0 1px rgba(255,210,122,0.5);cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Remove from the clip</button></sc-if><sc-if value="{{ it.folDropOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="follow-drop" title="Let the followed shape go" onClick="{{ folDrop }}" style="box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;height:28px;box-sizing:border-box;padding:0 10px;border-radius:7px;white-space:nowrap;font-size:13px;background:transparent;color:#EFECE6;box-shadow:inset 0 0 0 1px rgba(239,236,230,0.3);cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Let go</button></sc-if><span data-lumina="follow-say" style="color:#9A958D">{{ it.folSay }}</span></span></sc-if></div></sc-if>
@@ -1451,7 +1452,7 @@ class Component extends DCLogic {
     window.luminaSkimAirdrop = {arrived:n => this.adArrived(n), changed:r => { this.ad = {...(this.ad || {}), on:!!(r && r.on), folder:(r && r.folder) || null, busy:false}; this.setState(s => ({tick:(s.tick || 0) + 1})); }, state:() => ({...(this.ad || {})})}; this.adRead();
     window.luminaSkimKeep = {take:() => this.keepTake(), reopen:kept => this.keepReopen(kept), offer:kept => this.keepOffer(kept), state:() => this.keepAt || 'idle'};
     // luminaSkimDebug() reports; luminaSkimDebug('panel') also opens the Working memory panel, luminaSkimDebug('off') hides it again, luminaSkimDebug('colour') saves the colour check frames, luminaSkimDebug('heat', 0…3) and luminaSkimDebug('memory', 0…2) pretend the Mac is warm or short of memory.
-    window.luminaSkimDebug = (what, n) => { if (what === 'series') return this.readSeries(this.d && this.d.clips ? this.d.clips[n | 0] : null).then(S => S && S.state === 'ready' ? {...S, samples:Component.serSamples(S)} : S); if (what === 'panel') this.setState({dbg:true, memOn:true}); else if (what === 'off') this.setState({dbg:false, memOn:false}); else if (what === 'colour') this.colourCheck(); else if (what === 'heat') { this.simHeat = Math.max(0, Math.min(3, n | 0)); this.setState(s => ({tick:(s.tick || 0) + 1})); } else if (what === 'memory') { this.simMem = Math.max(0, Math.min(2, n | 0)); this.shed(this.simMem); this.setState(s => ({tick:(s.tick || 0) + 1})); } return {thumbs:this.thumbs.stats(), clips:this.d ? this.d.clips.length : 0, withCover:this.d ? this.d.clips.filter(c => c.frames && c.frames[this.firstIdx()]).length : 0}; };
+    window.luminaSkimDebug = (what, n) => { if (what === 'ranges') return this.ranges(); if (what === 'series') return this.readSeries(this.d && this.d.clips ? this.d.clips[n | 0] : null).then(S => S && S.state === 'ready' ? {...S, samples:Component.serSamples(S)} : S); if (what === 'panel') this.setState({dbg:true, memOn:true}); else if (what === 'off') this.setState({dbg:false, memOn:false}); else if (what === 'colour') this.colourCheck(); else if (what === 'heat') { this.simHeat = Math.max(0, Math.min(3, n | 0)); this.setState(s => ({tick:(s.tick || 0) + 1})); } else if (what === 'memory') { this.simMem = Math.max(0, Math.min(2, n | 0)); this.shed(this.simMem); this.setState(s => ({tick:(s.tick || 0) + 1})); } return {thumbs:this.thumbs.stats(), clips:this.d ? this.d.clips.length : 0, withCover:this.d ? this.d.clips.filter(c => c.frames && c.frames[this.firstIdx()]).length : 0}; };
     this._rs = () => { clearTimeout(this.rsT); this.rsT = setTimeout(() => this.setState({vw:this.vwNow(this.state.phone), vh:window.innerHeight}), 80); }; window.addEventListener('resize', this._rs);
     if (this.phoneSaved()) this.setPhone(true, false);
     // S-Log3 / S-Gamut3.Cine → Rec.709: the curve per channel, then the gamut, fitted to the full transform in display space.
@@ -2917,7 +2918,7 @@ class Component extends DCLogic {
   // The line rests as a pill in the key bar (ask null, or ask.min: put away with its text kept). / , ⌘K or a click on the
   // pill opens the card; esc clears the text, esc on the empty line closes it; a click elsewhere puts it away.
   askOpen() { const a = this.state.ask; if (!a || a.min) this.setState({ask:{q:a ? a.q : '', why:''}}); this.askFocus(); }
-  askShut() { this.setState({ask:null}); try { if (this.askEl) this.askEl.blur(); } catch (e) {} }
+  askShut() { this._askM = null; this.setState({ask:null}); try { if (this.askEl) this.askEl.blur(); } catch (e) {} }
   askAway() { const a = this.state.ask; if (!a || a.min) return; if (!a.q.trim()) return this.askShut(); try { if (this.askEl) this.askEl.blur(); } catch (e) {} this.setState({ask:{q:a.q, why:'', min:true}}); }
   askDown(e) { const a = this.state.ask; if (!a || a.min) return; const t = e.target; if (t && t.closest && t.closest('[data-lumina="ask"],[data-lumina="ask-rest"]')) return; this.askAway(); }
   // What was asked in this shoot, oldest first: 30 phrases a shoot, 40 shoots, by the shoot's name, kept in this browser's
@@ -2933,7 +2934,7 @@ class Component extends DCLogic {
   // the clips selected, else for the clips the grid shows. Motion is not measured on this page, so the line says so (noMotion).
   askEnv() {
     const A = this.askApi(), st = this.state, d = this.d; if (!A || !d || !d.clips) return null;
-    const key = [st.cur, st.sel.join(','), d.clips.length, d.clips.reduce((n, c) => n + (c.facts && c.facts.state === 'ready' ? 1 : 0), 0)].join('\n'), E0 = this._askE;
+    const key = [st.cur, st.sel.join(','), d.clips.length, d.clips.reduce((n, c) => n + (c.facts && c.facts.state === 'ready' ? 1 : 0), 0), this._serTick || 0].join('\n'), E0 = this._askE;
     if (E0 && E0.key === key && E0.marks === st.marks && E0.view === st.askView && E0.d === d) return E0;
     const gOf = this.gOfAll || {}, items = Component.askItems(d.clips, st.marks, gOf), V = st.askView && st.askView.length ? new Set(st.askView) : null, pool = V ? items.filter(it => V.has(it.id)) : items;
     const ctx = A.context(items, {rate:(d.shoot && d.shoot.rate) || null, cursor:{chapter:st.cur != null && gOf[st.cur] != null ? gOf[st.cur] : null}, selection:new Set(st.sel), noMotion:true});
@@ -2969,14 +2970,41 @@ class Component extends DCLogic {
   }
   // ⏎ (or a next-step chip, which passes its own phrase): the plan's ops, applied. Marks and looks are one undo step; "show"
   // narrows the grid; "select" selects. What was applied stays as a chip in the bar while it is the last thing done.
+  // The clips a phrase asks a measured part of ("the sharp parts", "after the jump") that have not been measured along yet.
+  askNeed(ch, E) {
+    const sts = (ch.Ps || []).map(P => P.st).concat(ch.st ? [ch.st] : []), out = new Map(), meas = c => c.k === 'span' && !c.not && (c.v.how === 'where' || (c.v.how === 'bump' && c.v.what === 'jump'));
+    sts.forEach(st => { if (!st || !st.scope.some(meas)) return; const sc = st.scope.filter(c => c.k !== 'span' && c.k !== 'rest'); let ids;
+      try { ids = sc.length ? E.A.resolve({...st, scope:sc, verb:null, arr:{}}, E.items, E.ctx).ids : this.state.sel.length ? this.state.sel : E.pool.map(it => it.id); } catch (e) { ids = []; }
+      ids.forEach(id => { const c = this.byId && this.byId[id]; if (c && c._file && c.dur > 0 && !(c.series && (c.series.state === 'ready' || c.series.state === 'unreliable'))) out.set(id, c); }); });
+    return [...out.values()];
+  }
+  // Measure along those clips, one at a time, saying how far it is; then the phrase again. Over about two minutes of measuring it asks first.
+  askMeasure(need, q, q0, fail) {
+    if (this._askM) return; const mom = need.reduce((n, c) => n + Component.serTimes(c.dur).length, 0), min = Math.max(1, Math.round(mom * 0.25 / 60)), cl = this.plural(need.length, 'clip');
+    if (mom > 480 && this._askMok !== q) { this._askMok = q; return fail(cl + ' to measure along, about ' + min + ' min: say fewer (selected, kept, day 2), or ⏎ again to measure these'); }
+    const tok = this._askM = {}, say = why => q0 != null ? this.flash(why, 60000) : this.setState(s => s.ask ? {ask:{...s.ask, sim:false, why}} : null);
+    (async () => { let i = 0;
+      for (const c of need) { if (this._askM !== tok) return; say('measuring along ' + cl + ' · ' + (++i) + ' of ' + need.length + ' · esc stops'); try { await this.readSeries(c); } catch (e) {} }
+      if (this._askM !== tok) return; this._askM = null; this._askMok = null; this._serTick = (this._serTick || 0) + 1;
+      const left = this.d && this.d.clips ? need.filter(c => !(c.series && c.series.state === 'ready')).length : need.length;
+      if (left === need.length) return say('could not measure along ' + (left === 1 ? 'that clip' : 'those clips'));
+      if (q0 != null || (this.state.ask && this.state.ask.q.trim() === q)) this.askGo(q0);
+    })();
+  }
   askGo(q0) {
     const st = this.state, E = this.askEnv(), d = this.d; if (!E) return; const a = q0 != null ? {q:q0, why:''} : st.ask; if (!a) return;
     const q = a.q.trim(); if (!q) return; const ch = q0 != null ? E.run(q + ' ') : this.askCalc(); if (!ch) return;
     const p = ch.plan, fail = why => q0 != null ? this.flash(why, 3200) : this.setState({ask:{...a, sim:false, why}});
+    { const need = this.askNeed(ch, E); if (need.length) return this.askMeasure(need, q, q0, fail); }   // a part that is measured ("the sharp parts") is asked of clips not measured along yet: measure those first, then this again
     if (!p.ok) return fail(p.why || 'nothing to do');
-    if (p.ops.some(o => o.op === 'range')) return fail('read, not marked: this page marks whole clips so far · ' + p.report);   // a part of a clip (the range op) has nowhere to be kept yet; nothing is applied, so nothing is half done
     const M = p.ops.filter(o => o.op === 'markAs'), L = p.ops.filter(o => o.op === 'lookBy'), S = p.ops.find(o => o.op === 'select'), N = p.ops.find(o => o.op === 'narrow');
-    const parts = [], patch = {sel:[], box:null, ask:null}; let lk = null;
+    const parts = [], patch = {sel:[], box:null, ask:null}; let lk = null, rg = null;
+    const R = p.ops.filter(o => o.op === 'range');
+    if (R.length) { const m0 = this.ranges(), m = {...m0}, ids = [...new Set(R.flatMap(o => o.parts.map(x => x.id)))], prev = {}, next = {}; ids.forEach(id => { prev[id] = m0[id] || null; });
+      R.forEach(o => o.parts.forEach(x => { const now = Component.rngPut(m[x.id], x.spans, o.v); if (now.length) m[x.id] = now; else delete m[x.id]; }));
+      ids.forEach(id => { next[id] = m[id] || null; }); const moved = ids.filter(id => JSON.stringify(prev[id]) !== JSON.stringify(next[id]));
+      if (moved.length) { rg = {m, step:{k:'ranges', ids:moved, prev, next, say:p.report}}; parts.push(rg.step); }
+      else if (!p.ops.some(o => o.op === 'markAs' || o.op === 'lookBy')) return fail('nothing changes: those parts are already marked that way'); }
     if (M.length) { const prev = {}, next = {}, ids = []; M.forEach(o => o.ids.forEach(id => { prev[id] = st.marks[id] || null; next[id] = o.v || null; ids.push(id); }));
       const step = {k:'marks', ids, prev, next, say:p.report}; parts.push(step); patch.marks = Component.marksStep(st.marks, step, false); }
     if (L.length) { const m0 = this.looks(), m = {...m0}, ids = [...new Set(L.flatMap(o => o.ids))], snap = M0 => Object.fromEntries(ids.map(id => [id, M0[id] ? {...M0[id]} : null])), prev = snap(m0);
@@ -2994,6 +3022,7 @@ class Component extends DCLogic {
     patch.askDone = step || done.view || done.sel ? done : null;
     this.setState(patch); try { if (this.askEl) this.askEl.blur(); } catch (e) {}
     if (lk) { this.looksPut(lk.m); this.evMoved(lk.step.ids, lk.step.prev, lk.step.next); }
+    if (rg) { this.rangesPut(rg.m); if (!(N && N.ids.length) && !(S && S.ids.length)) this.goClip(rg.step.ids[0]); }
     M.forEach(o => this.api('mark', o.ids, o.v || null));
     return this.flash(p.report + (S && !step ? ' · selected' : N && !step ? (patch.askView ? ' · shown' : ' · every clip shown') : ''), 3200);
   }
@@ -3091,6 +3120,7 @@ class Component extends DCLogic {
       return (back ? 'undid · ' : 'redid · ') + this.verb(step.next) + ' ' + this.plural(step.ids.length, 'clip');
     }
     if (step.k === 'marks') { const to = back ? step.prev : step.next, by = {}; this.setState({marks:Component.marksStep(st.marks, step, back)}); step.ids.forEach(id => { const v = to[id] || ''; (by[v] = by[v] || []).push(id); }); Object.keys(by).forEach(v => this.api('mark', by[v], v || null)); return (back ? 'undid · ' : 'redid · ') + step.say; }
+    if (step.k === 'ranges') { const m = {...this.ranges()}, to = back ? step.prev : step.next; step.ids.forEach(id => { if (to[id] && to[id].length) m[id] = to[id]; else delete m[id]; }); this.rangesPut(m); this.goClip(step.ids[0]); return (back ? 'undid · ' : 'redid · ') + step.say; }
     if (step.k === 'ask') { (back ? step.parts.slice().reverse() : step.parts).forEach(x => this.apply(x, back)); return (back ? 'undid · ' : 'redid · ') + step.say; }   // a phrase that marked and moved looks: one step
     if (step.k === 'look') { const m = {...this.looks()}; step.ids.forEach(id => { const L = (back ? step.prev : step.next)[id]; if (L && !Component.lkFlat(L)) m[id] = L; else delete m[id]; }); this.looksPut(m); this.evMoved(step.ids, step.prev, step.next); this.goClip(step.ids[0]); return (back ? 'undid · ' : 'redid · ') + step.say; }
     if (step.k === 'remove') { this.clipsOut(step, back); return (back ? 'put back · ' : 'took out again · ') + this.plural(step.ids.length, 'clip'); }
@@ -4000,7 +4030,7 @@ class Component extends DCLogic {
           edge:g2 ? 'inset 0 0 0 3px ' + MK[g2] + '99' : mm ? 'inset 0 0 0 ' + (isC ? 3 : 2) + 'px ' + MK[mm] : 'none', markOn:!!mm && !g2, mark:this.W(mm), markC:mm ? MK[mm] : '', ghost:!!g2, ghostT:this.W(g2), ghostC:g2 ? MK[g2] : '',
           name:cc.name.replace(/\.\w+$/, ''), nameC:isC ? '#EFECE6' : '#B8B3AB', barVis:isC ? 'visible' : 'hidden', ph:(ff * 100).toFixed(2) + '%',
           sub:isC ? this.tc(ff * cc.dur) + ' of ' + this.tc(cc.dur) + ' · frame ' + (Math.min(7, Math.floor(ff * 8)) + 1) + ' of 8' + (say ? ' · ' + say : '') : this.hm(cc.t) + ' · ' + (cc.dur ? this.fmtDur(cc.dur) : '—') + (say ? ' · ' + say : ''), subC:isC ? '#B8B3AB' : '#9A958D',
-          ...(isC ? this.olVals(cc) : {olOn:false}), ...(isC ? this.folStripVals(cc) : {stripOn:false}), ...(isC ? this.fgVals(cc) : {fgOn:false}),
+          ...(isC ? this.olVals(cc) : {olOn:false}), ...(isC ? this.folStripVals(cc) : {stripOn:false}), ...this.rgVals(cc), ...(isC ? this.fgVals(cc) : {fgOn:false}),
           playOn:isC && !!cc._file && !!cc.dur, playL:isC && this.playing ? '❚❚ Pause' : '▶ Play'};
       });
       const cw = Math.max(0, x - fit.gap), more = list.length - k, before = s0, after = list.length - s0 - k;
@@ -6417,6 +6447,34 @@ void main() {
   }
   gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
 }`;
+  // ——— Parts of a clip (ranges, LOCAL-CHANGES 331): stretches of a clip kept or cut, [in, out, 'keep'|'cut'] in seconds, per clip.
+  // Kept per shoot like the looks. A clip's own mark is untouched: a part says more about a stretch of it.
+  // rngPut: the spans replace whatever they cover (v null only clears it); neighbours of one kind that touch are one.
+  static rngPut(list, spans, v) {
+    const E = 0.005, out = [];
+    (list || []).forEach(([a, b, w]) => { let P = [[a, b]]; (spans || []).forEach(([x, y]) => { P = P.flatMap(([q, r]) => y <= q || x >= r ? [[q, r]] : [[q, Math.min(r, x)], [Math.max(q, y), r]].filter(([m, n]) => n - m > E)); }); P.forEach(([q, r]) => out.push([q, r, w])); });
+    if (v === 'keep' || v === 'cut') (spans || []).forEach(([x, y]) => { if (y - x > E) out.push([x, y, v]); });
+    out.sort((q, r) => q[0] - r[0] || q[1] - r[1]); const J = [], R = n => Math.round(n * 100) / 100;
+    out.forEach(r => { const l = J[J.length - 1]; if (l && l[2] === r[2] && r[0] - l[1] <= E) l[1] = Math.max(l[1], R(r[1])); else J.push([R(r[0]), R(r[1]), r[2]]); });
+    return J;
+  }
+  // rngStrip: the parts as shares of the clip, for the strip under the Viewer's bar
+  static rngStrip(list, dur) { return !(dur > 0) ? [] : (list || []).map(([a, b, v]) => ({l:(Math.max(0, a) / dur * 100).toFixed(2) + '%', w:(Math.max(0, Math.min(dur, b) - Math.max(0, a)) / dur * 100).toFixed(2) + '%', bg:Component.MK[v] || '#B8B3AB', v})); }
+  // rateSegs: Final Cut's ratings for one clip, in whole frames, none overlapping: the clip's mark over all of it (keep → favorite,
+  // cut → reject), and each part over its own frames (in rounds down, out rounds up). Neighbours of one value are one.
+  static rateSegs(nf, fps, mark, list) {
+    const V = {keep:'favorite', cut:'reject'}; let S = [{in:0, out:nf, v:V[mark] || null}];
+    (list || []).forEach(([a, b, w]) => { const i = Math.max(0, Math.floor(a * fps + 1e-6)), o = Math.min(nf, Math.ceil(b * fps - 1e-6)); if (!(o > i) || !V[w]) return;
+      S = S.flatMap(g => o <= g.in || i >= g.out ? [g] : [{in:g.in, out:Math.min(g.out, i), v:g.v}, {in:Math.max(g.in, o), out:g.out, v:g.v}].filter(x => x.out > x.in)); S.push({in:i, out:o, v:V[w]}); });
+    S.sort((x, y) => x.in - y.in); const J = [];
+    S.forEach(g => { const l = J[J.length - 1]; if (l && l.v === g.v && l.out === g.in) l.out = g.out; else J.push({...g}); });
+    return J.filter(g => g.v);
+  }
+  rngKey(d) { return 'lumina-skim:ranges:' + this.storeKey(d || this.d).replace(/^lumina-skim:/, ''); }
+  ranges() { const d = this.d; if (!d) return {}; const k = this.rngKey(d); if (this.rngK !== k) { this.rngK = k; let m = null; try { m = JSON.parse(localStorage.getItem(k) || 'null'); } catch (x) {} this.rngM = m && typeof m === 'object' ? m : {}; } return this.rngM; }
+  rangesPut(m) { this.ranges(); this.rngM = m; clearTimeout(this.rngT); const k = this.rngKey(); this.rngT = setTimeout(() => this.persist(k, Object.keys(this.rngM).length ? JSON.stringify(this.rngM) : null), 300); this.setState(s => ({rgTick:(s.rgTick || 0) + 1})); }
+  rgVals(c) { const L = this.ranges()[c.id]; if (!L || !L.length || !c.dur) return {rgOn:false}; const n = k => L.filter(r => r[2] === k).length, len = k => this.fmtDur(L.filter(r => r[2] === k).reduce((a, r) => a + r[1] - r[0], 0));
+    return {rgOn:true, rg:Component.rngStrip(L, c.dur), rgTip:[n('keep') ? this.W('keep') + ' ' + len('keep') : '', n('cut') ? this.W('cut') + ' ' + len('cut') : ''].filter(Boolean).join(' · ') + ' of ' + this.fmtDur(c.dur)}; }
   // Looks are kept per shoot, like the mattes, in this browser (and on the Mac in the app).
   lookKey(d) { return 'lumina-skim:looks:' + this.storeKey(d || this.d).replace(/^lumina-skim:/, ''); }
   looks() { const d = this.d; if (!d) return {}; const k = this.lookKey(d); if (this.lookK !== k) { this.lookK = k; let m = null; try { m = JSON.parse(localStorage.getItem(k) || 'null'); } catch (x) {} this.lookM = m && typeof m === 'object' ? m : {}; } return this.lookM; }
@@ -6907,7 +6965,7 @@ void main() {
     if (!this.hasShoot()) return;
     if (!this.state.memConfirm) { clearTimeout(this.mcT); this.setState({memConfirm:true, closeConfirm:false}); this.mcT = setTimeout(() => this.setState({memConfirm:false}), 3500); return; }
     this.persist(this.storeKey(), null);
-    clearTimeout(this.mcT); this.setState({marks:{}, dis:{}, cuts:null,  undo:[], redo:[], memConfirm:false, sel:[], box:null}); this.flash('marks for this shoot forgotten');
+    clearTimeout(this.mcT); this.rangesPut({}); this.setState({marks:{}, dis:{}, cuts:null,  undo:[], redo:[], memConfirm:false, sel:[], box:null}); this.flash('marks for this shoot forgotten');
   };
   closeShoot = () => {
     if (!this.hasShoot()) return;
@@ -6929,7 +6987,8 @@ void main() {
     if (bm && bm.k.every((v, i) => v === bk[i])) return bm.x;
     const bx = (() => {
     const xe = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-    const inc = c => { const m = st.marks[c.id]; return ex.all || m === 'keep' || (ex.maybes && m === 'maybe'); };
+    const RG = (this.ranges && this.ranges()) || {}, kept = c => (RG[c.id] || []).some(r => r[2] === 'keep');   // a clip with a kept part goes with the selected ones
+    const inc = c => { const m = st.marks[c.id]; return ex.all || m === 'keep' || kept(c) || (ex.maybes && m === 'maybe'); };
     // keywords: the maybe keyword as typed (none when cleared), and with Scenes on the clip's scene, so Final Cut's browser has
     // a keyword collection per scene. Commas would split a keyword in two there, so they go.
     const kwT = t => String(t || '').replace(/[,\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim(), kwM = kwT(ex.kw == null ? 'maybe' : ex.kw), scOf = {}, kws = new Set();
@@ -6986,7 +7045,10 @@ void main() {
       // keyword and rating ranges are in the clip's time, so they start there too
       cl.push('      <asset-clip ref="a' + (i + 1) + '" name="' + nm + '"' + (s0 !== '0s' ? ' start="' + s0 + '"' : '') + ' duration="' + du + '" format="' + f.id + '" tcFormat="NDF">');
       if (kw.length) cl.push('        <keyword start="' + s0 + '" duration="' + du + '" value="' + xe(kw.join(', ')) + '"/>');
-      if (rate) cl.push('        <rating start="' + s0 + '" duration="' + du + '" value="' + rate + '"/>');
+      // parts of the clip (LOCAL-CHANGES 331): a rating per stretch, in whole frames, the clip's own rating over what is left of it
+      const nfc = c.nf || Math.max(1, Math.floor((c.dur || 1) * f.dd / f.n + 0.01)), segs = ex.rate === false || !RG[c.id] ? null : Component.rateSegs(nfc, f.dd / f.n, m, RG[c.id]);
+      if (segs) segs.forEach(g => cl.push(g.in === 0 && g.out === nfc ? '        <rating start="' + s0 + '" duration="' + du + '" value="' + g.v + '"/>' : '        <rating start="' + (g.in ? g.in * f.n + '/' + f.dd + 's' : '0s') + '" duration="' + (g.out - g.in) * f.n + '/' + f.dd + 's" value="' + g.v + '"/>'));
+      else if (rate) cl.push('        <rating start="' + s0 + '" duration="' + du + '" value="' + rate + '"/>');
       cl.push(...flagMk(c, f, s0));
       cl.push(...lkF(c, '        '), ...caF(c, '        '));
       cl.push('      </asset-clip>');
@@ -7011,9 +7073,9 @@ void main() {
     const Wd = m => { const w = this.W ? this.W(m) : m === 'keep' ? 'selected' : m; return w[0].toUpperCase() + w.slice(1); };
     const co = [], scK = [...new Set(sq.map(x => scOf[x.c.id]).filter(Boolean))];
     if (sq.length) {
-      if (ex.rate !== false && sq.some(x => x.m === 'keep')) co.push('        <smart-collection name="' + xe(Wd('keep')) + '" match="all">', '          <match-ratings value="favorites"/>', '        </smart-collection>');
+      if (ex.rate !== false && sq.some(x => x.m === 'keep' || kept(x.c))) co.push('        <smart-collection name="' + xe(Wd('keep')) + '" match="all">', '          <match-ratings value="favorites"/>', '        </smart-collection>');
       if (kwM && sq.some(x => x.m === 'maybe')) co.push('        <smart-collection name="Maybe" match="all">', '          <match-keywords rule="includesAny">', '            <keyword-name value="' + xe(kwM) + '"/>', '          </match-keywords>', '        </smart-collection>');
-      if (ex.rate !== false && sq.some(x => x.m === 'cut')) co.push('        <smart-collection name="' + xe(Wd('cut')) + '" match="all">', '          <match-ratings value="rejected"/>', '        </smart-collection>');
+      if (ex.rate !== false && sq.some(x => x.m === 'cut' || (RG[x.c.id] || []).some(r => r[2] === 'cut'))) co.push('        <smart-collection name="' + xe(Wd('cut')) + '" match="all">', '          <match-ratings value="rejected"/>', '        </smart-collection>');
       scK.forEach(k => co.push('        <keyword-collection name="' + xe(k) + '"/>'));
       if (mts) co.push('        <keyword-collection name="matte"/>');
       if (pts) co.push('        <keyword-collection name="patch"/>');
@@ -7181,18 +7243,20 @@ void main() {
       else if (f && (du[0] * f[1]) % (du[1] * f[0])) say(who + ' has a length that is not a whole number of frames.');
       else if (a && a.du && du[0] * a.du[1] > a.du[0] * du[1]) say(who + ' is longer than its media.');
       ['offset', 'start'].forEach(k => { const t = c.getAttribute(k); if (t != null && !time(t)) say(who + ' has a position that cannot be read.'); });
-      let nr = 0, nk = 0, nl = 0, nc = 0; const cs = c.getAttribute('start') || '0s';
+      let nr = 0, nk = 0, nl = 0, nc = 0; const cs = c.getAttribute('start') || '0s', RR = [];
       if (a && a.s && cs !== a.s) say(who + ' does not start where its media does.');
       kids(c).forEach(k => {
         const t = tag(k), val = k.getAttribute('value'), whole = k.getAttribute('start') === cs && k.getAttribute('duration') === c.getAttribute('duration') && !kids(k).length;
-        if (t === 'rating') { nr++; if (!whole || (val !== 'favorite' && val !== 'reject')) say(who + ' carries a rating this page does not write.'); }
+        if (t === 'rating') { nr++; const rs = time(k.getAttribute('start') || ''), rd = time(k.getAttribute('duration') || ''), c0 = time(cs), add = (x, y) => [x[0] * y[1] + y[0] * x[1], x[1] * y[1]], lt = (x, y) => x[0] * y[1] < y[0] * x[1]; RR.push({whole, a:rs, b:rs && rd ? add(rs, rd) : null, lt}); if ((val !== 'favorite' && val !== 'reject') || kids(k).length || (!whole && (!rs || !rd || !c0 || !du || lt(rs, c0) || lt(add(c0, du), add(rs, rd))))) say(who + ' carries a rating this page does not write.'); }   // a rating over part of a clip is a kept or cut part (331)
         else if (t === 'keyword') { nk++; if (!whole || !val || val.split(', ').some(w => (kws || ['maybe']).indexOf(w) < 0)) say(who + ' carries a keyword this page does not write.'); }
         else if (t === 'marker') { const ms = time(k.getAttribute('start')), c0 = time(cs), md = time(k.getAttribute('duration')); if (!val || !ms || !md || kids(k).length || (c0 && du && (ms[0] * c0[1] < c0[0] * ms[1] || ms[0] * c0[1] * du[1] >= (c0[0] * du[1] + du[0] * c0[1]) * ms[1]))) say(who + ' has a marker outside it or one this page does not write.'); }
         else if (t === 'filter-video' && lutOk(k)) nl++;
         else if (t === 'filter-video' && caOk(k)) nc++;
         else say(who + ' carries something this page does not write.');
       });
-      if (nr > 1 || nk > 1 || nl > 1 || nc > 1) say(who + ' is rated or tagged more than once.');
+      // several ratings are parts of the clip (331): never beside one over the whole clip, never two over the same frames
+      const over = nr > 1 && (RR.some(r => r.whole || !r.a || !r.b) || RR.some((x, i) => RR.some((y, j) => j > i && x.lt(x.a, y.b) && x.lt(y.a, x.b))));
+      if (over || nk > 1 || nl > 1 || nc > 1) say(who + ' is rated or tagged more than once.');
       if (!fxSeq(kids(c).filter(k => tag(k) === 'filter-video'))) say(who + ' carries something this page does not write.');
     });
     if (n != null && cl.length !== n) say('The file holds ' + cl.length + ' clip' + (cl.length === 1 ? '' : 's') + ' but the button says ' + n + '.');
@@ -7594,7 +7658,7 @@ void main() {
       { const rt = String(ex.root || '').trim(), ok = rt[0] === '/' || /^file:\/\//.test(rt);
         v.exPathLine = !d.shoot.real ? 'Paths point at the card as the camera wrote it.' : ok ? 'Final Cut will look for the clips in ' + rt.replace(/\/+$/, '') + '.' : 'Paths assume the card is mounted at /Volumes/' + (d.shoot.base || d.shoot.name) + '. Opened a folder instead? Say where it is under Details.'; }
       v.exDone = st.exDone || ''; v.exDoneOn = !!st.exDone;
-      { const inc = d.clips.filter(c => { const m = st.marks[c.id]; return ex.all || m === 'keep' || (ex.maybes && m === 'maybe'); }), rt = String(ex.root || (this.exHost && d.shoot.real && this.exHost.clips) || '').trim(), H = this.exHost, host = !!this.exHostApi();
+      { const RG = (this.ranges && this.ranges()) || {}, inc = d.clips.filter(c => { const m = st.marks[c.id]; return ex.all || m === 'keep' || (RG[c.id] || []).some(r => r[2] === 'keep') || (ex.maybes && m === 'maybe'); }), rt = String(ex.root || (this.exHost && d.shoot.real && this.exHost.clips) || '').trim(), H = this.exHost, host = !!this.exHostApi();
         const S = Component.exSummary({file:(ex.event || d.shoot.name || 'Lumina').replace(/[\/:]/g, '-') + '.fcpxml', bytes:new Blob([x.text]).size, check:chk, n:x.n, dur:inc.reduce((s, c) => s + (c.dur || 0), 0), inBytes:inc.reduce((s, c) => s + (c.bytes || 0), 0),
           total:d.clips.length, totalBytes:d.clips.reduce((s, c) => s + (c.bytes || 0), 0), markN, markB, all:ex.all, maybes:ex.maybes, event:ex.event || d.shoot.name, root:rt[0] === '/' || /^file:\/\//.test(rt) ? rt.replace(/\/+$/, '') : '', real:d.clips.length > 0 && d.clips.every(c => c.path && c.path[0] === '/'), sample:!d.shoot.real,
           slog:inc.filter(c => c.profile && c.profile.gamma === 'S-Log3' && c.profile.primaries === 'S-Gamut3.Cine').length, kw:ex.kw == null ? 'maybe' : String(ex.kw).trim(), rate:ex.rate, scenes:!!ex.scenes, lut:ex.lut,

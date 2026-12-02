@@ -136,7 +136,7 @@ step "design: rules-v1.json order" 30 -- \
 # ——— the page (web)
 if [[ $A_web == true ]]; then
   skip "webkit: WebKitGTK sandbox" "Linux only (Tests/web/webkit.py under xvfb): CI runs it"
-  step "webkit: Skim export, report, look maths" 120 -- 'node --test Tests/web/skim-export.test.mjs Tests/web/skim-report.test.mjs Tests/web/skim-look.test.mjs Tests/web/skim-ask.test.mjs Tests/web/skim-series.test.mjs'
+  step "webkit: Skim export, report, look maths" 120 -- 'node --test Tests/web/skim-export.test.mjs Tests/web/skim-report.test.mjs Tests/web/skim-look.test.mjs Tests/web/skim-ask.test.mjs Tests/web/skim-series.test.mjs Tests/web/skim-ranges.test.mjs'
   if have_playwright; then
     step "chromium: plumbing harness" 600 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/plumbing-harness.mjs"
     step "chromium: grid zoom" 300 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/grid-zoom.mjs"
