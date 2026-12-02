@@ -126,6 +126,12 @@ export function compile(form, V, say = '') {
     if (content && by.part) { const m = say.match(new RegExp('\\b(?:at|in the|by|during the)\\s+(?:' + by.part.join('|') + ')\\b', 'i')); if (m && !content.toLowerCase().includes(m[0].toLowerCase())) content += ' ' + m[0]; }
     steps.push({line: w.join(' '), content: content || null, look: null, without: without || null, order: ord === 'best match first' ? 'content' : null});
   }
+  // a thing the line itself reads as seen in this shoot ("clock tower" is a tag here) that the model left out of every
+  // step is put back into the content: a dropped thing would widen the set without a word
+  if (say && steps.length) { let st0 = null; try { st0 = A.parse(say + ' ', CTX).st; } catch (_) {}
+    const all = steps.map(x => (x.content || '') + ' ' + (x.without || '') + ' ' + x.line).join(' ').toLowerCase();
+    for (const c of (st0 ? st0.scope : []).filter(c => CONTENT_KINDS.has(c.k) && !c.or)) { const v = String(c.v).toLowerCase();
+      if (!all.includes(v) && say.toLowerCase().includes(v)) { const t = steps.find(x => x.content) || steps[0]; t.content = t.content ? t.content + ' with ' + c.v : String(c.v); } } }
   return {request: 'do', steps, left: [...new Set(left)], source: 'model'};
 }
 // Model off: the grammar's own read; what it reads as a seen thing, and every word it can't read, becomes content.
@@ -134,7 +140,9 @@ export function offline(say, ctx = CTX) {
   let st; try { st = A.parse(say + ' ', ctx).st; } catch (_) { return {request: 'unclear', steps: [], left: [], source: 'line'}; }
   const unk = new Set((st.unknown || []).map(w => String(w).toLowerCase())), seenV = st.scope.filter(c => CONTENT_KINDS.has(c.k)).map(c => String(c.v).toLowerCase());
   const ws = say.toLowerCase().replace(/[^\p{L}\p{N}:\s'-]+/gu, ' ').split(/\s+/).filter(Boolean);
-  const content = ws.filter(w => (unk.has(w) || seenV.includes(w)) && !FILL.has(w)).join(' ');
+  // the whole phrase goes to the image match, not the words left over (vision-router: fragments like "fronts", "hour"
+  // were declined where the whole phrase is found); only when something in it is unread or seen
+  const content = ws.some(w => (unk.has(w) || seenV.includes(w)) && !FILL.has(w)) ? say.trim() : '';
   const rest = ws.filter(w => !unk.has(w) && !seenV.includes(w)).join(' ');
   let line = ''; try { const r = A.parse(rest + ' ', ctx).st; if (!r.unknown.length && (r.scope.some(c => !CONTENT_KINDS.has(c.k) && !(c.k === 'where' && c.v === 'all') && !(c.k === 'kind' && c.v === 'photo')) || Object.keys(r.arr || {}).length || (r.verb && r.verb.k !== 'show'))) line = rest; } catch (_) {}
   return {request: 'do', steps: line || content ? [{line, content: content || null, without: null, order: null}] : [], left: [], source: 'line'};
@@ -142,15 +150,31 @@ export function offline(say, ctx = CTX) {
 // A look for a name (vision-router: "Kyoto Tower" alone 9 right of 107 kept; with a look 18 of 21): one narrow question,
 // asked only when the content has a capitalised word past the request's first, so the plan's own prompt stays as it was.
 export const named = (content, say) => (say.match(/[\p{L}][\p{L}'’-]*/gu) || []).some((w, i) => i > 0 && /^\p{Lu}/u.test(w) && w !== 'I' && content.includes(w));
-export async function askLook(content) {
+export async function askLook(content, shoot = '') {
   const sys = `You describe how a named place, landmark, building, shop or sign looks in a photo, in plain visual words (8-15 words):
-shapes, materials, colours, setting. No names in the description. A person, or a name you don't know: answer with an empty look.
+shapes, materials, colours, setting, as it would appear in THIS shoot. No names in the description. A person, or a name you don't know: answer with an empty look.${shoot ? `
+This shoot's photos show: ${shoot}. Describe it as these photos would show it (their place, time of day, light).` : ''}
 Big Ben → {"look": "a tall gothic stone clock tower beside a river and a long parliament building"}
 my friend Tom → {"look": ""}`;
   const body = {model: MODEL, temperature: 0, max_tokens: 60, messages: [{role: 'system', content: sys}, {role: 'user', content}],
     response_format: {type: 'json_schema', json_schema: {name: 'look', strict: true, schema: {type: 'object', additionalProperties: false, required: ['look'], properties: {look: {type: 'string'}}}}}};
   const r = await fetch('http://127.0.0.1:1234/v1/chat/completions', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body)});
   const j = await r.json(); return j.choices ? String(JSON.parse(j.choices[0].message.content).look || '').trim() : '';
+}
+// Moves on whatever is on screen (owner: "any result"): read from the words, model or not. broaden / narrow change how
+// loose the match is (and, with no content, drop / tighten the last filter); also adds what follows to the view; except
+// takes it out ("not these" = the selected photos); like = more like the selected photos. The rest of the phrase, if
+// any, is read as usual and is what the move adds or takes out.
+const MOVES = [
+  ['like', /^(?:show me |find |get )?(?:more|others?|ones?|some) like (?:this|these|that|those|it|them)\b/i],
+  ['broaden', /^(?:broaden|widen|loosen|go wider|wider|more of (?:these|them|those)|show more|a bit (?:wider|looser)|less strict|not so strict|relax(?: it)?|more$)\b/i],
+  ['narrow', /^(?:narrow(?: (?:it|that|these))?(?: down)?|fewer|tighter|stricter|tighten(?: it| that)?|only the (?:closest|best matches)|just the (?:closest|best matches)|be stricter|less$)\b/i],
+  ['also', /^(?:also|and also|plus|include|and|add the)\s+(?:the\s+)?/i],
+  ['except', /^(?:not (?:these|those|this|that|them)|except(?: for)?|minus|without|drop these|remove these|take out)\b/i]];
+export function move(say) {
+  const t = say.trim().replace(/[.!]+$/, '');
+  for (const [k, re] of MOVES) { const m = t.match(re); if (m) { const rest = t.slice(m[0].length).replace(/^[\s,:-]+/, '').trim(); return {move: k, rest}; } }
+  return null;
 }
 export async function askPlan(say, V) {
   const body = {model: MODEL, temperature: 0, max_tokens: 500, messages: [{role: 'system', content: system(V)}, {role: 'user', content: say}],

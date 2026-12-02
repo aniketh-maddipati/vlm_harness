@@ -269,3 +269,32 @@ Asked inside the plan's own prompt, `look` broke the plan (36 right, not 41; the
 Kyoto Tower "silver tower … cherry blossoms" (wrong), Sarah "a woman sits by a tall window" (a person: told to answer
 empty, didn't). Time of day stays in content deterministically ("… at night"), not by asking the model.
 Whether a 4B look helps or adds false matches is vision-router's measure (it scores max over content and look).
+
+## The owner's test: Bund and night, end to end (2026-12-02)
+Owner: "broad, any result, use bund and night phrases". `bund.mjs`: 16 Bund / night / clock tower phrasings on his
+Shanghai card (58 photos; context from its own dates, Vision labels and the 4B index's tags: `LP_SHOOT`), read into
+plans, content matched by vision-router's SigLIP 2 (`siglip_match.py`, 3f6e92f9), scored on vision-router's hand truth
+(the Bund 43, clock tower 15, scooters 2). Filters are judged as a reading only (this card's clock is off).
+
+Reading right: 14/16 with the model (misses: "not the blurry ones" → an invented "not soft" pair; "the Pearl Tower lit
+up" → a night filter), 13/16 without. How broad the match is, mean over the 14 phrases with truth:
+
+| cut | kept | P | R |
+|---|---|---|---|
+| matcher's (0.25 · best) | 14 | 0.96 | 0.46 |
+| 0.1 · best | 23 | 0.94 | 0.67 |
+| 0.05 · best | 26 | 0.91 | 0.72 |
+| 0.02 · best | 29 | 0.86 | 0.78 |
+| model off, whole phrase, matcher's cut | — | 0.87 | 0.45 |
+
+"Broad" as the owner asked is 0.05-0.1 · best: two thirds to three quarters found, still ~92 % right; broaden / fewer
+can then step along 0.25 → 0.1 → 0.05 → 0.02 (moves, below).
+What moved it: the time of day kept in content ("the Bund at night" R 0.98 at 0.02 · best, bare "the Bund" 0.23); a
+thing the line itself reads ("clock tower" is a tag on this shoot) put back when the 4B drops it (0 → 0.67); looks
+written in the shoot's own words (its 30 commonest tags in the look prompt: mean R at 0.1 · best 0.53 → 0.67).
+**Bare names need a better look than the 4B writes**: "the Bund" with the 4B's look R 0.23 (found false); with
+vision-router's hand look ("the Shanghai skyline at night seen across the river") 0.53 / 0.72 at P 1.00.
+
+**Moves on any result** (`move()` in plan.mjs, read from the words, model or not): broaden (broaden, widen, show more,
+more of these, "more"), narrow (fewer, narrow it down, tighter, "less"), also (also / and / plus X: add X to the view),
+except (not these, except X, minus X), like (more like this). "more pop…", "add some warmth", "less contrast" stay looks.

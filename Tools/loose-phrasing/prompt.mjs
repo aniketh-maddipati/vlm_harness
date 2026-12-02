@@ -42,7 +42,7 @@ brighter ← lift, brighten, more light · darker ← darken, less light · punc
 newest first ← latest first, latest on top · first 1 ← the very first shot · everything ← all of them, go back to all, reset
 a7 iv / a7m4 = ILCE-7M4 · half nine = 9:30
 "cant" names only the part you could not turn into steps (2-4 words), never the whole request.`;
-for (const [, steps] of EXAMPLES.concat(EXAMPLES_V3)) for (const s of steps) if (!check(s).ok) throw new Error('example step not in grammar: ' + s);
+if (!process.env.LP_SHOOT) for (const [, steps] of EXAMPLES.concat(EXAMPLES_V3)) for (const s of steps) if (!check(s).ok) throw new Error('example step not in grammar: ' + s);  // the examples name the eval shoot's cameras
 export const INSTRUCTIONS = `You turn a photographer's request into steps for Lumina's ask line, a one-line search in a photo culling app.
 Each step is a short phrase written ONLY with the words below. Steps run in order; each acts on what the one before left.
 Anything asked for that no word below covers goes in "cant", named in 1-4 words. Never guess a nearby word for it, never invent words.
