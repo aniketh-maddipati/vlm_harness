@@ -1,4 +1,4 @@
-# REPORT-A7 · SigLIP server throttle (live /text vs /image fill) · 2026-12-02 · (sha at commit)
+# REPORT-A7 · SigLIP server throttle (live /text vs /image fill) · 2026-12-02 · 62b4b991
 
 Hardware: Apple M4 Pro · 24 GB · macOS 27.0.1 · Shoot: November thumbs (`~/LuminaEvidence/vision-router/thumbs/nov-*.jpg`, batch 16) · Evidence: `~/LuminaEvidence/siglip-thread/` · Model: `google/siglip2-base-patch16-224` (local HF cache, `HF_HUB_OFFLINE=1`)
 
