@@ -257,6 +257,20 @@
       return native('near', { a: A, b: B }).then(d => (typeof d === 'number' && isFinite(d) ? d : null), () => null);
     },
     nearLimit: typeof cfg.nearLimit === 'number' ? cfg.nearLimit : null,
+    // What the Mac's Vision says is in each photo, for the ask line (Debug builds: the op exists only
+    // there, and nothing is asked unless the host set window.luminaAsk), on the embedded previews
+    // (never a RAW decode), on the Mac. Takes photo paths; resolves to {path: {labels: [word, …],
+    // faces: count, text: [word, …]} | null}: null for a photo that wasn't read here or can't be tagged.
+    tags: rels => {
+      const out = {}, ask = [];
+      for (const r of (Array.isArray(rels) ? rels : [])) { const P = window.luminaAsk ? previewAt.get(String(r)) : null; if (P && !(P.p in out)) ask.push(P); out[P ? P.p : String(r)] = null; }
+      if (!ask.length) return Promise.resolve(out);
+      const words = a => (Array.isArray(a) ? a.filter(w => typeof w === 'string') : []);
+      return native('tags', { rels: ask }).then(m => {
+        for (const P of ask) { const t = m && m[P.p]; if (t && typeof t === 'object') out[P.p] = { labels: words(t.labels), faces: Math.max(0, Math.floor(+t.faces) || 0), text: words(t.text) }; }
+        return out;
+      }, () => out);
+    },
     // The selections the Mac finds in a photo by itself, for Edit's automatic masks (DESIGN-ASKS
     // Prompt 28), on its embedded preview (never a RAW decode). Takes a photo path; resolves to a
     // list, subject first: [{id, kind ('subject' | 'person' | 'object' | 'sky' | 'background'), score,
@@ -268,6 +282,26 @@
       const P = previewAt.get(String(rel));
       if (!P) return Promise.resolve(null);
       return native('masks', { preview: P }).then(m => (Array.isArray(m) ? m : null), () => null);
+    },
+    // What a photo measures, for ranking and fuzzy filters, on its embedded preview (never a RAW
+    // decode). Debug builds: the op exists only there, so a Release app answers null. Takes a photo path; resolves to { v, size: [w, h], frame, grid: { columns, rows, sharp },
+    // things: [...], focusOn }. `frame` and each thing carry { sharp, lead, peak, detail, exposure,
+    // headroom, high, hot, low, streak, angle, area }: sharp is how crisp its edges are, 0 … 1 (edge width, so skin
+    // and embroidery read on one scale); lead how much sharper it is than the rest of the photo, in
+    // doublings (about 0: both as sharp); peak its share of the photo's crisp detail; detail how
+    // much there was to read; exposure stops from mid-grey and headroom the stops between its
+    // brightest part and white (1.5 or more: exposed that far under); high the share blown to white
+    // in the camera's JPEG, hot the share with a colour at its limit (not lost), low the share
+    // clipped dark; streak (0 … 1) and angle how one-directional the detail is. A thing also has
+    // { id, kind, box, label ('dog' | 'cat'), centre, offCentre, edges, cut } and a face { of,
+    // quality, eyes }; its ids are lumina.masks' ('subject', 'person-1', …) plus 'animal-n' and
+    // 'face-n'. focusOn names the thing holding most of the crisp detail. A number the Mac can't
+    // measure is absent (a grid cell: null), never 0. Null when the photo wasn't read here or its
+    // preview can't be read.
+    signals: rel => {
+      const P = previewAt.get(String(rel));
+      if (!P) return Promise.resolve(null);
+      return native('signals', { preview: P }).then(s => (s && typeof s === 'object' && !Array.isArray(s) ? s : null), () => null);
     },
     // Sensor dust across a shoot, found by the Mac on the embedded previews (never a RAW decode).
     // Takes photo paths (best: one per stack, different scenes, stopped down); resolves to

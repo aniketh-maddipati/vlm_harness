@@ -20,7 +20,7 @@ for f in "$DST"/*.dc.html "$DST"/lumina-*.js; do
   keep=0; for p in "${KEEP[@]}"; do [[ $(basename "$f") == "$p" ]] && keep=1; done
   [[ $keep == 1 ]] || { rm "$f"; echo "removed stale $(basename "$f")"; }
 done
-for f in "${PAGE_FILES[@]}"; do cp "$ROOT/design/handoff/lumina-cull/$f" "$DST/"; done
+for f in "${PAGE_FILES[@]}" "${DEBUG_PAGE_FILES[@]}"; do cp "$ROOT/design/handoff/lumina-cull/$f" "$DST/"; done
 # support.js fetches Babel (3 MB) only to compile an <x-import> of a .jsx/.tsx file. No page file has
 # one, so the app ships React alone. A handoff that adds one needs Babel back in the bundle, the
 # scheme handler's vendorFiles and SetsPageBytesTests: stop here rather than ship a page that can't load.

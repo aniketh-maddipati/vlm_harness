@@ -124,6 +124,16 @@ const loaded = page => page.waitForFunction(() => { const l = __lumina.logic(); 
   const askedMask = (bridge.maskAsks || [])[0];
   ok(askedMask && askedMask.p === masks.a && askedMask.o > 0 && askedMask.l > 0 && askedMask.ori >= 1, 'masks: the Mac gets the preview\'s path, byte range and orientation', askedMask);
   ok(masks.unknown === null && (bridge.maskAsks || []).length === 1, 'masks: a path that was not read resolves to null without asking the Mac', { masks, asked: (bridge.maskAsks || []).length });
+  // Signals: lumina.signals(path) is the Mac's measures of one photo (sharpness, focus, exposure, per
+  // thing found in it), for ranking and filters; plumbing sends where the preview is, as for masks.
+  const signals = await page.evaluate(async () => {
+    const P = __lumina.logic().real, a = P[0].path;
+    return { a, found: await lumina.signals(a), unknown: await lumina.signals('nowhere/DSC0.ARW') };
+  });
+  ok(signals.found && signals.found.v === 1 && signals.found.frame.sharp === 0.82 && signals.found.things[0].lead === 0.4 && signals.found.things[0].id === signals.found.focusOn, 'signals: lumina.signals(path) resolves to the Mac\'s measures', signals.found);
+  const askedSignal = (bridge.signalAsks || [])[0];
+  ok(askedSignal && askedSignal.p === signals.a && askedSignal.o > 0 && askedSignal.l > 0 && askedSignal.ori >= 1, 'signals: the Mac gets the preview\'s path, byte range and orientation', askedSignal);
+  ok(signals.unknown === null && (bridge.signalAsks || []).length === 1, 'signals: a path that was not read resolves to null without asking the Mac', { signals, asked: (bridge.signalAsks || []).length });
 
   // Pick's selection (2026-11-17): a real mouse drag across three photos selects them (a dotted box) and starts no
   // system drag; ⌘A through the menu selects the row and keeps nothing; Esc clears. Nothing is decided by any of it.
@@ -641,7 +651,7 @@ const loaded = page => page.waitForFunction(() => { const l = __lumina.logic(); 
       want: l.state.ex.result.ids.map(id => ['★'.repeat(l.hoRate(id).r), l.data.byId[id].file.replace(/\.[^.]+$/, '') + '.xmp']),
       btns: [...document.querySelectorAll('[data-lumina="result-actions"] [role=button]')].map(b => b.getAttribute('data-lumina')) };
   });
-  ok(!svRev.tree && svRev.order && JSON.stringify(svRev.kinds) === '["jpeg","xmp"]' && /Lightroom Classic/.test(svRev.step) && JSON.stringify(svRev.entryBtns) === JSON.stringify(['sv-finder', 'sv-lr', 'sv-trash', 'sv-forget']),
+  ok(!svRev.tree && svRev.order && JSON.stringify(svRev.kinds) === '["jpeg","xmp"]' && /Lightroom Classic/.test(svRev.step) && JSON.stringify(svRev.entryBtns) === JSON.stringify(['sv-finder', 'sv-lr', 'sv-trash']),
     'save: no file browser; History, under the result, holds the JPEG and the Sidecars entries with their buttons and Lightroom\'s steps', svRev);
   ok(svRev.newestOpen && svRev.xOpen && !svRev.xmpText && svRev.rows.length === keptN && JSON.stringify(svRev.rows) === JSON.stringify(svRev.want), 'save: the entries just saved are open; the rating files show one review row per photo with its stars and sidecar name, the XMP text folded', svRev);
   { const rv0 = bridge.revealed.length, lr0 = (bridge.lightroom || []).length, fr0 = bridge.calls.filter(c => c === 'filesReveal').length;

@@ -216,6 +216,15 @@ export class Bridge {
         const okP = q => q && q.p && +q.o > 0 && +q.l > 0 && this.resolve(q.p) && !this.gone.has(q.p.split('/')[0]);
         return okP(msg.a) && okP(msg.b) ? (msg.a.p === msg.b.p ? 0 : 0.25) : null;
       }
+      // SetsTags (Debug builds): what Vision says is in each preview named. Here: from the table a test
+      // sets (bridge.tags = {rel: {labels, faces, text}}), null for a photo it does not name.
+      case 'tags': {
+        const rels = msg.rels || [], out = {};
+        (this.tagAsks = this.tagAsks || []).push(rels);
+        if (this.tagsDelayMs) await new Promise(r => setTimeout(r, this.tagsDelayMs));
+        for (const q of rels) if (q && q.p) out[q.p] = (this.tags && this.tags[q.p]) || null;
+        return out;
+      }
       // SetsMasks: the selections found in a photo's preview, null when it can't be read. Here: a
       // subject and the background for any readable preview.
       case 'masks': {
@@ -225,6 +234,16 @@ export class Bridge {
         const sq = [[0.25, 0.25], [0.75, 0.25], [0.75, 0.75], [0.25, 0.75]];
         return [{ id: 'subject', kind: 'subject', score: 0.9, box: [0.25, 0.25, 0.5, 0.5], area: 0.25, outline: [sq] },
                 { id: 'background', kind: 'background', score: 0.9, box: [0, 0, 1, 1], area: 0.75, outline: [[[0, 0], [1, 0], [1, 1], [0, 1]], sq.slice().reverse()] }];
+      }
+      // SetsSignals: what a photo measures, null when its preview can't be read. Here: a frame and
+      // a sharp subject for any readable preview.
+      case 'signals': {
+        (this.signalAsks = this.signalAsks || []).push(msg.preview);
+        const q = msg.preview;
+        if (!(q && q.p && +q.o > 0 && +q.l > 0 && this.resolve(q.p) && !this.gone.has(q.p.split('/')[0]))) return null;
+        const m = { sharp: 0.82, peak: 1, detail: 0.06, exposure: -0.4, headroom: 0.2, high: 0, hot: 0.02, low: 0.01, streak: 0.1, angle: 0, area: 1 };
+        return { v: 1, size: [1536, 1024], frame: m, grid: { columns: 2, rows: 1, sharp: [0.8, null] }, focusOn: 'person-1',
+                 things: [{ ...m, lead: 0.4, id: 'person-1', kind: 'person', box: [0.25, 0.25, 0.5, 0.5], area: 0.25, centre: [0.5, 0.5], offCentre: 0, edges: [], cut: 0 }] };
       }
       case 'ingestStats': return { workers: 4, inFlight: 0, maxInFlight: 4, heads: 0, previews: 0, largestRead: 0, opensAfterGone: 0, failures: 0, gone: [...this.gone] };
       case 'setPrefs': this.prefs = msg.prefs; return true;
@@ -292,7 +311,7 @@ export const strictQuery = u => Object.fromEntries(u.search.slice(1).split('&').
 
 // app: plumbing.js + the stand-in bridge (as the app); false: the prototype as designed.
 // clockBase: fixed wall clock, as the probe's (ms since epoch). parity: plumbing's test-only sample mode.
-export async function open(browser, bridge, { prefs, app = true, size = [1440, 900], scale = 1, clockBase, query = '', parity = false, ready = true } = {}) {
+export async function open(browser, bridge, { prefs, app = true, size = [1440, 900], scale = 1, clockBase, query = '', parity = false, ready = true, ask = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: scale, reducedMotion: 'no-preference' });
   const page = await ctx.newPage();
   if (bridge) bridge.page = page;
@@ -328,6 +347,8 @@ export async function open(browser, bridge, { prefs, app = true, size = [1440, 9
   if (clockBase) await page.addInitScript(`(() => { const R = Date, t0 = R.now(), b = ${clockBase}; const now = () => b + (R.now() - t0);
     class D extends R { constructor(...a) { if (a.length === 0) super(now()); else super(...a); } static now() { return now(); } } window.Date = D; })();`);
   await page.addInitScript(`window.__resources=Object.assign(window.__resources||{},${JSON.stringify(VENDOR)});`);
+  // Pick's ask line: what SetsPage.askScript sets in a Debug build. The page then loads lumina-ask.js itself.
+  if (ask) await page.addInitScript('window.luminaAsk = true;');
   if (app) {
     await page.exposeFunction('__nativeCall', msg => bridge.handle(msg));
     await page.addInitScript(`window.__luminaConfig=${JSON.stringify({ debug: false, prefs: prefs || null, parity, nearLimit: 0.35 })};`);

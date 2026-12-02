@@ -1,0 +1,364 @@
+<title>Lumina Ask Line</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one working frame (the app window with the ask line in its footer), then the flow, then the build order. Single dark look: it is a wireframe of a dark app, in the page's own tokens. */
+:root{
+  color-scheme:dark;
+  --ground:#161514; --panel:#1E1D1B; --ink:#EFECE6; --ink2:#B8B3AB; --ink3:#8F8A82;
+  --hair:rgba(239,236,230,.12); --hair2:rgba(239,236,230,.22);
+  --gold:#FFD27A; --keep:#7BD88F; --amber:#E8A15A;
+  --text:'Inter',system-ui,-apple-system,sans-serif; --mono:'JetBrains Mono',ui-monospace,Menlo,monospace;
+  --ease:cubic-bezier(.2,.7,.2,1);
+}
+body{background:var(--ground);color:var(--ink);font:13px/1.5 var(--text);
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:28px 56px}
+.wrap{max-width:980px;margin:0 auto;display:flex;flex-direction:column;gap:36px}
+h1{font:600 20px/1.2 var(--text);margin:0;text-wrap:balance}
+h2{font:600 13px/1.3 var(--text);margin:0 0 10px;letter-spacing:.02em}
+p{margin:0;color:var(--ink2);max-width:66ch}
+.lede{display:flex;flex-direction:column;gap:8px}
+kbd{font:500 11px var(--mono);color:var(--ink);border:1px solid var(--hair2);border-radius:4px;padding:1px 5px}
+
+/* the app window */
+.win{border:1px solid var(--hair2);border-radius:10px;background:var(--panel);overflow:hidden;display:flex;flex-direction:column}
+.bar{display:flex;gap:14px;align-items:center;padding:9px 14px;border-bottom:1px solid var(--hair);color:var(--ink3);font-size:12px;flex-wrap:wrap}
+.bar b{color:var(--ink);font-weight:600}
+.bar .on{color:var(--ink)}
+.bar .sp{flex:1}
+.body{display:grid;grid-template-columns:minmax(0,1fr) 230px;transition:grid-template-columns .45s var(--ease)}
+.body.none{grid-template-columns:minmax(0,1fr) 0px}
+.body.none .ledger{padding-inline:0;opacity:0;border-left-color:transparent}
+.rows{padding:12px 14px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.row h3{font:500 11px var(--text);color:var(--ink3);margin:0 0 6px;letter-spacing:.04em}
+.tiles{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px}
+.t{aspect-ratio:3/2;border-radius:3px;position:relative;outline:1px solid transparent;outline-offset:1px;
+  transition:filter .32s var(--ease),opacity .32s var(--ease),outline-color .24s var(--ease)}
+.t.in{outline-color:var(--gold)}
+.t.out{opacity:.16}
+.t.wait{opacity:.07}
+.t,.t u{transition-delay:var(--d,0s)}
+.t.doing{animation:glow .75s var(--ease) var(--d,0s) both}
+@keyframes glow{0%,100%{box-shadow:0 0 0 0 rgba(255,210,122,0)}35%{box-shadow:0 0 0 1.5px var(--gold),0 0 20px 2px rgba(255,210,122,.4)}}
+.glimpse.shim{background:linear-gradient(90deg,var(--ink3) 40%,var(--ink) 50%,var(--ink3) 60%) 0/200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:shim 1.3s linear infinite}
+@keyframes shim{from{background-position:120% 0}to{background-position:-80% 0}}
+.bar span{transition:color .4s var(--ease)}
+.t i{position:absolute;left:50%;bottom:14%;width:14%;aspect-ratio:1/2.2;border-radius:40% 40% 10% 10%;background:rgba(20,18,16,.8);transform:translateX(-50%)}
+.t u{position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--keep);border-radius:0 0 3px 3px;opacity:0;transition:opacity .3s var(--ease)}
+.t.kept u{opacity:1}
+.ledger{border-left:1px solid var(--hair);padding:12px 14px;display:flex;flex-direction:column;gap:8px;min-width:0;overflow:hidden;transition:opacity .4s var(--ease),padding .45s var(--ease)}
+.ledger h3{font:500 11px var(--text);color:var(--ink3);margin:0;letter-spacing:.04em}
+.ledger .none{color:var(--ink3);font-size:12px}
+.st{display:flex;gap:8px;align-items:center;font-size:12px;color:var(--ink2);animation:in .28s var(--ease)}
+.st span{flex:1;min-width:0;overflow-wrap:anywhere}
+.st.off span{color:var(--ink3);text-decoration:line-through}
+.sw{flex:none;width:26px;height:14px;border-radius:7px;border:1px solid var(--hair2);background:none;position:relative;cursor:pointer;padding:0}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:8px;height:8px;border-radius:50%;background:var(--ink3);transition:transform .2s var(--ease),background .2s}
+.sw[aria-pressed=true]::after{transform:translateX(12px);background:var(--gold)}
+.once{flex:none;font:11px var(--mono);color:var(--ink3)}
+
+/* the ask line */
+.ask{border-top:1px solid var(--hair);padding:4px 14px;display:flex;flex-direction:column;background:var(--ground)}
+.up{display:grid;grid-template-rows:0fr;opacity:0;transition:grid-template-rows .34s var(--ease),opacity .34s var(--ease)}
+.up.open{grid-template-rows:1fr;opacity:1}
+.up>div{overflow:hidden;min-height:0}
+.up .crumbs{padding-top:6px}
+.crumbs{display:flex;flex-wrap:wrap;gap:4px 2px;align-items:center;min-height:24px;font-size:12px}
+.cr{display:inline-flex;align-items:center;gap:6px;color:var(--ink2);animation:in .26s var(--ease) both;transition:opacity .2s,color .2s}
+.cr::after{content:"›";color:var(--ink3);margin:0 6px}
+.cr:last-child::after{content:""}
+.cr em{font-style:normal;color:var(--ink3);font-variant-numeric:tabular-nums}
+.cr.verb{color:var(--ink)}
+.cr.state{color:var(--gold);animation:in .26s var(--ease) both,breathe 2.6s ease-in-out .5s infinite}
+.cr.done{color:var(--keep)}
+@keyframes breathe{50%{opacity:.5}}
+.aux{display:grid}.aux>*{grid-area:1/1}
+.cr.unk{color:var(--amber)}
+.cr.gone{opacity:0}
+.glimpse{min-height:18px;font-size:11.5px;color:var(--ink3);transition:opacity .16s var(--ease)}
+.glimpse.dim{opacity:0}
+.line{position:relative;display:flex;align-items:center;gap:12px}
+.line .say{flex:none;font-size:11.5px;color:var(--ink3);white-space:nowrap;transition:opacity .2s}
+.line input::placeholder{color:var(--ink3)}
+.line .ghost,.line input{font:400 13px/1 var(--mono);padding:8px 0 8px 16px;white-space:pre;letter-spacing:0}
+.line .ghost{position:absolute;inset:0;color:transparent;pointer-events:none;overflow:hidden;display:flex;align-items:center}
+.line .ghost b{font-weight:400;color:var(--ink3);opacity:.75}
+.line input{flex:1;min-width:0;box-sizing:border-box;background:none;border:0;outline:0;color:var(--ink);position:relative}
+.line::before{content:"/";position:absolute;left:0;top:50%;transform:translateY(-50%);font:500 13px var(--mono);color:var(--gold)}
+.sug{display:flex;flex-wrap:wrap;gap:6px;min-height:26px;align-items:center}
+.chip{font:400 11.5px var(--mono);color:var(--ink2);background:none;border:1px solid var(--hair);border-radius:12px;padding:3px 9px;cursor:pointer;
+  animation:in .2s var(--ease) both;transition:border-color .16s,color .16s}
+.chip:hover,.chip:focus-visible{border-color:var(--gold);color:var(--ink);outline:0}
+.chip.first{border-color:var(--hair2);color:var(--ink)}
+.cands{display:flex;gap:6px;align-items:center;min-height:26px;opacity:0;transition:opacity .22s var(--ease);font-size:11.5px;color:var(--ink3);flex-wrap:wrap}
+.cands{pointer-events:none}.cands.show{opacity:1;pointer-events:auto}
+.cand{font:400 11.5px var(--mono);border:1px solid var(--hair);border-radius:5px;background:none;color:var(--ink2);padding:3px 10px;cursor:pointer;transition:all .16s}
+.cand[aria-pressed=true]{border-color:var(--gold);color:var(--gold)}
+.foot{display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-size:11.5px;color:var(--ink3);min-height:20px}
+.foot .say{color:var(--ink2);transition:opacity .2s}
+.foot .sp{flex:1}
+.foot button{font:11.5px var(--text);color:var(--ink2);background:none;border:0;cursor:pointer;padding:0}
+.foot button:hover{color:var(--ink)}
+@keyframes in{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+.try{display:flex;flex-wrap:wrap;gap:6px;align-items:center;color:var(--ink3);font-size:12px}
+.parts{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px 24px}
+.parts div{border-top:1px solid var(--hair);padding-top:8px}
+.parts b{display:block;font-weight:600;font-size:12.5px;margin-bottom:2px}
+.parts span{color:var(--ink2);font-size:12.5px}
+.flow{overflow-x:auto;border:1px solid var(--hair);border-radius:8px;padding:12px;background:var(--panel)}
+ol.plan{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px;color:var(--ink2);max-width:76ch}
+ol.plan b{color:var(--ink);font-weight:600}
+@media (max-width:720px){
+  .body,.body.none{grid-template-columns:minmax(0,1fr)}
+  .body.none .ledger{display:none}
+  .ledger{border-left:0;border-top:1px solid var(--hair)}
+  .tiles{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+</style>
+
+<div class="wrap">
+  <div class="lede">
+    <h1>The ask line: a phrase becomes ordinary edits</h1>
+    <p>Wireframe, working. Press <kbd>/</kbd> anywhere in Pick or Edit and the footer line takes what you type; there is no box and no panel. Words turn into a statement (who · what · how much), the photos preview it as you type, <kbd>⏎</kbd> applies it as one undo step. Nothing here needs a model; the photos are a sample set (MIT-Adobe FiveK).</p>
+  </div>
+
+  <section>
+    <div class="win">
+      <div class="bar"><b>Lumina</b><span id="sIn">Ingest</span><span id="sPick" class="on">Pick</span><span>Edit</span><span>Save</span><span class="sp"></span><span id="count">24 photos · 0 kept</span></div>
+      <div class="body none">
+        <div class="rows" id="rows"></div>
+        <aside class="ledger">
+          <h3>STATEMENTS</h3>
+          <div id="ledger"></div>
+        </aside>
+      </div>
+      <div class="ask">
+        <div class="up" id="up"><div><div class="crumbs" id="crumbs" aria-live="polite"></div><div class="glimpse" id="glimpse"></div></div></div>
+        <div class="line"><div class="ghost" id="ghost"></div><input id="q" autocomplete="off" spellcheck="false" aria-label="Ask line" placeholder="ask" value="day 2 sky warmer"><span class="say" id="say"></span></div>
+        <div hidden><div id="sug"></div><div id="cands"></div><span id="hint"></span><button id="undo" type="button"></button></div>
+      </div>
+    </div>
+    <div class="try" style="margin-top:10px">Try
+      <button class="chip" type="button" data-try="best 5 day 1">best 5 day 1</button>
+      <button class="chip" type="button" data-try="people keep">people keep</button>
+      <button class="chip" type="button" data-try="show sharp sky">show sharp sky</button>
+      <button class="chip" type="button" data-try="kept brighter">kept brighter</button>
+      <button class="chip" type="button" data-try="day 3 moody">day 3 moody (a word it doesn't know)</button>
+      <button class="chip" type="button" id="reread">read the card again</button>
+    </div>
+  </section>
+
+
+  <section>
+    <h2>Flow</h2>
+    <div class="flow"><pre class="mermaid">
+flowchart LR
+  A[Phrase typed] --> B[Rules turn words into crumbs]
+  B --> C{Every word known?}
+  C -- yes --> D[Statement: who, what, how much]
+  C -- no --> E[Amber crumb, pick a completion]
+  E --> D
+  D --> F{Amount open?}
+  F -- yes --> G[Three candidates on your photos]
+  F -- no --> H[Live preview]
+  G --> H
+  H --> I{Enter or esc}
+  I -- enter --> J[Ordinary edits, one undo, one statement line]
+  I -- esc --> K[Nothing changed]
+    </pre></div>
+  </section>
+
+  <section>
+    <h2>Build order</h2>
+    <ol class="plan">
+      <li><b>Grammar and parser.</b> Its own file with a Node test: phrase → statement, statement → list of ordinary edits. Word list in data.</li>
+      <li><b>The line in Pick.</b> Show, keep, drop, best N, by day, time, lens, stack. Autocomplete, crumbs, glimpse. Preview, ⏎, one undo.</li>
+      <li><b>One line from Ingest to Pick.</b> Ingest's ask bar and Pick use the same grammar file; a phrase typed during the read, its crumbs and its statements carry into Pick, and re-solve as photos arrive.</li>
+      <li><b>The line in Edit.</b> Look words on a selection, a row or the kept set, written as look strings. Candidates rendered on the real photos.</li>
+      <li><b>Statements.</b> Saved with the shoot, on/off, hand edits win, re-run on a newly added card, ⌥⏎ as a what-if beside the original.</li>
+      <li><b>Measured words.</b> Sky, people, sharpest, retakes, from the masks and measures the app already makes.</li>
+      <li><b>Save and Skim.</b> Export words; the same line over clips.</li>
+      <li><b>Optional on-device reader</b> for amber words only. Its answer is always crumbs you can see and change. Judged on a phrase test set first.</li>
+    </ol>
+  </section>
+</div>
+
+<script src="photos.js"></script>
+<script>
+(()=>{
+const DATES=['14 Mar','15 Mar','16 Mar'];
+const P=[];for(let d=0;d<3;d++)for(let i=0;i<8;i++){const n=d*8+i;P.push({id:n,day:d+1,sky:(n*7)%3!==0,people:(n*5)%4===0,sharp:(n*37)%100,hue:[32,205,18][d]+((n*11)%24)})}
+if(window.PHOTOS)P.forEach((p,i)=>{p.sky=PHOTOS[i].sky;p.people=PHOTOS[i].people;p.src=PHOTOS[i].src});
+const S={kept:new Set(),stmts:[]},UNDO=[];
+const day=n=>({w:'day '+n,t:'scope',label:'day '+n,f:p=>p.day===n,say:'day '+n+' is '+DATES[n-1]});
+const best=n=>({w:'best '+n,t:'verb',kind:'best',n,label:'keep the best '+n,say:'best = most detail, one per stack'});
+const LEX=[day(1),day(2),day(3),
+ {w:'sky',t:'scope',label:'with sky',f:p=>p.sky,say:'sky found by its mask'},
+ {w:'people',t:'scope',label:'with people',f:p=>p.people,say:'people found by their mask'},
+ {w:'sharp',t:'scope',label:'sharp',f:p=>p.sharp>=55,say:'sharp = detail 55 or more'},
+ {w:'kept',t:'scope',label:'kept',f:p=>S.kept.has(p.id),say:'kept so far'},
+ {w:'everything',t:'scope',label:'everything',f:()=>true,say:'the whole shoot'},
+ {w:'show',t:'verb',kind:'show',label:'show only these',say:'a view, nothing is changed'},
+ {w:'keep',t:'verb',kind:'keep',label:'keep',say:'same as ⏎ on each'},
+ {w:'drop',t:'verb',kind:'drop',label:'un-keep',say:'same as R on each'},
+ best(3),best(5),best(8),
+ {w:'warmer',t:'verb',kind:'look',ax:'warm',dir:1,label:'warmer',say:'warmer moves white balance, solved per photo'},
+ {w:'cooler',t:'verb',kind:'look',ax:'warm',dir:-1,label:'cooler',say:'cooler moves white balance, solved per photo'},
+ {w:'brighter',t:'verb',kind:'look',ax:'bright',dir:1,label:'brighter',say:'brighter moves exposure, solved per photo'},
+ {w:'darker',t:'verb',kind:'look',ax:'bright',dir:-1,label:'darker',say:'darker moves exposure, solved per photo'}];
+const AMT=[4,8,12];let amt=1;
+const $=id=>document.getElementById(id);
+const q=$('q');
+
+// grid
+const rows=$('rows');
+for(let d=1;d<=3;d++){const r=document.createElement('div');r.className='row';r.innerHTML='<h3>'+DATES[d-1].toUpperCase()+' · DAY '+d+'</h3><div class="tiles"></div>';
+  for(const p of P.filter(p=>p.day===d)){const t=document.createElement('div');t.className='t';t.id='t'+p.id;
+    const top=p.sky?'hsl(208 42% 62%)':'hsl('+p.hue+' 18% 34%)';
+    t.style.background=p.src?'center/cover url('+p.src+')':'linear-gradient('+top+' 0 '+(p.sky?46:20)+'%,hsl('+p.hue+' 30% '+(26+p.sharp%18)+'%) '+(p.sky?54:60)+'%,hsl('+p.hue+' 26% 16%))';
+    t.innerHTML=(p.people&&!p.src?'<i></i>':'')+'<u></u>';r.lastChild.appendChild(t)}
+  rows.appendChild(r)}
+
+function parse(text){
+  const words=text.toLowerCase().split(/\s+/).filter(Boolean),toks=[];let tail='';
+  for(let i=0;i<words.length;){
+    const two=LEX.find(l=>l.w===words[i]+' '+words[i+1]);if(two){toks.push(two);i+=2;continue}
+    const one=LEX.find(l=>l.w===words[i]);if(one){toks.push(one);i++;continue}
+    const rest=words.slice(i).join(' ');
+    if(!/\s$/.test(text)&&LEX.some(l=>l.w.startsWith(rest))){tail=rest;break}
+    if(i===words.length-1&&!/\s$/.test(text)){tail=words[i];toks.push({w:words[i],t:'unknown',live:true});break}
+    toks.push({w:words[i],t:'unknown'});i++}
+  return{toks,tail}}
+function statement(toks){
+  const scopes=toks.filter(t=>t.t==='scope'),verbs=toks.filter(t=>t.t==='verb');
+  const verb=verbs[verbs.length-1]||(scopes.length?LEX.find(l=>l.w==='show'):null);
+  let set=P.filter(p=>p.read);const steps=[];
+  for(const s of scopes){set=set.filter(s.f);steps.push({k:s.w,text:s.label,n:set.length,cls:''})}
+  if(verb&&!scopes.length)steps.push({k:'all',text:'everything',n:set.length,cls:''});
+  if(verb&&verb.kind==='best')set=set.slice().sort((a,b)=>b.sharp-a.sharp).slice(0,verb.n);
+  return{scopes,verb,set,steps,unknown:toks.filter(t=>t.t==='unknown')}}
+function suggestions(toks,tail){
+  const used=new Set(toks.map(t=>t.w)),hasVerb=toks.some(t=>t.t==='verb'),hasScope=toks.some(t=>t.t==='scope');
+  let c=LEX.filter(l=>!used.has(l.w)&&l.w.startsWith(tail)&&!(hasVerb&&l.t==='verb'));
+  if(tail&&!c.length){const f=tail[0];c=LEX.filter(l=>!used.has(l.w)&&l.w[0]===f&&!(hasVerb&&l.t==='verb'));c.far=true}
+  if(!tail&&hasScope&&!hasVerb)c.sort((a,b)=>(a.t==='verb'?0:1)-(b.t==='verb'?0:1));
+  const out=c.slice(0,6);out.far=c.far;return out}
+
+function look(id,extra){let w=0,b=0;
+  for(const s of S.stmts)if(s.kind==='look'&&s.on&&s.ids.has(id)){if(s.ax==='warm')w+=s.v;else b+=s.v}
+  if(extra&&extra.ids.has(id)){if(extra.ax==='warm')w+=extra.v;else b+=extra.v}
+  return'sepia('+Math.max(0,w)*.04+') hue-rotate('+(w<0?-w*2.2:0)+'deg) saturate('+(1+Math.abs(w)*.02)+') brightness('+(1+b*.03)+')'}
+function paint(st,active){
+  const view=[...S.stmts].reverse().find(s=>s.kind==='show'&&s.on);
+  const ids=new Set(st.set.map(p=>p.id));
+  const extra=active&&st.verb&&st.verb.kind==='look'?{ids,ax:st.verb.ax,v:st.verb.dir*AMT[amt]}:null;
+  for(const p of P){const t=$('t'+p.id);
+    t.classList.toggle('in',active&&ids.has(p.id));
+    t.classList.toggle('out',!!view&&!view.ids.has(p.id));
+    t.classList.toggle('kept',S.kept.has(p.id));
+    t.classList.toggle('wait',!p.read);
+    t.style.filter=look(p.id,extra)}
+  const n=P.filter(p=>p.read).length,rd=n<P.length;
+  $('count').textContent=rd?'Reading the card · '+n+' of 24 copied and checked':'24 photos · '+S.kept.size+' kept';
+  $('sIn').className=rd?'on':'';$('sPick').className=rd?'':'on'}
+let rT;function read(from){clearInterval(rT);P.forEach(p=>p.read=p.id<from);update();
+  rT=setInterval(()=>{const p=P.find(p=>!p.read);if(!p)return clearInterval(rT);p.read=true;update()},340)}
+
+function crumbs(list){
+  const box=$('crumbs'),old=[...box.children].filter(e=>!e.classList.contains('gone'));let i=0;
+  while(i<old.length&&i<list.length&&old[i].dataset.k===list[i].k){ // same crumb: keep the element, update the count softly
+    const em=old[i].querySelector('em');if(em&&list[i].n!=null)em.textContent=list[i].n;old[i].className='cr '+list[i].cls;
+    if(!em)old[i].firstChild.textContent=list[i].text;i++}
+  for(const e of old.slice(i)){e.classList.add('gone');setTimeout(()=>e.remove(),200)}
+  list.slice(i).forEach((c,j)=>{const e=document.createElement('span');e.className='cr '+c.cls;e.dataset.k=c.k;e.style.animationDelay=(j*70+(old.length>i?180:0))+'ms';
+    e.innerHTML='<span></span>'+(c.n!=null?'<em>'+c.n+'</em>':'');e.firstChild.textContent=c.text;box.appendChild(e)})}
+let gT;function glimpse(text){const g=$('glimpse');if(g.dataset.t===text)return;g.dataset.t=text;g.classList.add('dim');clearTimeout(gT);
+  gT=setTimeout(()=>{g.textContent=text;g.classList.remove('dim')},150)}
+
+let cur=null,applied=null,last='';
+function update(){
+  const text=q.value,{toks,tail}=parse(text),st=statement(toks);cur=st;
+  const sug=suggestions(toks.filter(t=>!t.live),tail),first=sug[0];
+  // ghost
+  const g=$('ghost');g.textContent='';
+  if(first&&!sug.far&&text&&document.activeElement===q){g.append(text);const b=document.createElement('b');b.textContent=first.w.slice(tail.length);g.append(b)}
+  // suggestion chips
+  const chips=(!text.trim()||sug.far||toks.some(t=>t.t==='unknown'))?sug:[];const sb=$('sug'),key=chips.map(s=>s.w).join('|');
+  if(sb.dataset.k!==key){sb.dataset.k=key;sb.textContent='';
+    chips.forEach((s,i)=>{const b=document.createElement('button');b.type='button';b.className='chip'+(i===0&&!sug.far?' first':'');b.textContent=s.w;b.style.animationDelay=i*25+'ms';
+      b.onclick=()=>{take(s.w,tail);q.focus()};sb.appendChild(b)})}
+  // crumbs + glimpse
+  const active=!!text.trim()&&!!st.verb;
+  const list=st.steps.slice();
+  for(const u of st.unknown)if(!u.live)list.push({k:'?'+u.w,text:u.w+' ?',cls:'unk'});
+  if(st.verb){list.push({k:'v'+st.verb.w+(st.verb.kind==='look'?amt:''),text:st.verb.label+(st.verb.kind==='look'?' '+(st.verb.dir>0?'+':'−')+AMT[amt]:''),cls:'verb'});
+    list.push({k:'preview',text:'preview',cls:'state'})}
+  if(text.trim()||!applied){crumbs(list);applied=null}
+  const says=[...st.scopes.map(s=>s.say),st.verb&&st.verb.say].filter(Boolean);
+  const unk=st.unknown.filter(u=>!u.live);
+  if(unk.length)glimpse('"'+unk[0].w+'" isn\'t a word it knows · try '+sug.slice(0,4).map(s=>s.w).join(', '));
+  else if(says.length)glimpse(says.join(' · '));
+  else if(!applied)glimpse(text.trim()?'':'');
+  // candidates
+  const cb=$('cands'),isLook=active&&st.verb.kind==='look';cb.classList.toggle('show',isLook);
+  if(isLook){cb.textContent='amount ';AMT.forEach((a,i)=>{const b=document.createElement('button');b.type='button';b.className='cand';b.setAttribute('aria-pressed',i===amt);
+    b.textContent=(st.verb.dir>0?'+':'−')+a;b.onclick=()=>{amt=i;update();q.focus()};cb.appendChild(b)})}
+  $('say').textContent=active?st.set.length+' photo'+(st.set.length===1?'':'s')+' · '+(isLook?'↑↓ · ':'')+'⏎':$('say').dataset.last||'';$('up').classList.toggle('open',!!text.trim()||!!applied);
+  $('hint').textContent=active?(isLook?'↑↓ amount · ':'')+'⏎ apply':(g.textContent?'tab completes':'');$('undo').hidden=!UNDO.length;
+  paint(st,active)}
+function take(w,tail){const v=q.value;q.value=v.slice(0,v.length-tail.length)+w+' ';update()}
+function snapshot(){UNDO.push({kept:new Set(S.kept),stmts:S.stmts.map(s=>({...s}))})}
+function apply(){
+  const st=cur;if(!st||!st.verb||!q.value.trim()||!st.set.length)return;
+  snapshot();const ids=new Set(st.set.map(p=>p.id)),v=st.verb,who=st.scopes.map(s=>s.label).join(', ')||'everything';
+  let text;
+  if(v.kind==='keep'||v.kind==='best'){ids.forEach(i=>S.kept.add(i));text=who+' · '+v.label}
+  else if(v.kind==='drop'){ids.forEach(i=>S.kept.delete(i));text=who+' · un-keep'}
+  else if(v.kind==='show')text='show '+who;
+  else text=who+' · '+v.label+' '+(v.dir>0?'+':'−')+AMT[amt];
+  S.stmts.push({text,n:ids.size,kind:v.kind,on:true,ids,ax:v.ax,v:v.kind==='look'?v.dir*AMT[amt]:0});
+  const say=text+' · '+ids.size+' · ⌘Z';$('say').dataset.last=say;
+  applied=true;const c=[...$('crumbs').children].pop();if(c){c.dataset.k='applied';c.firstChild.textContent='working'}
+  last=q.value.trim();q.value='';work([...ids],c,v.label);
+  ledger();update();$('say').textContent=say}
+let wT;function work(order,c,what){
+  const g=$('glimpse');let k=0;clearInterval(wT);
+  order.forEach((id,i)=>{const t=$('t'+id);t.style.setProperty('--d',i*90+'ms');t.classList.remove('doing');void t.offsetWidth;t.classList.add('doing')});
+  g.classList.add('shim');glimpse(what+' · each photo in turn');
+  wT=setInterval(()=>{k++;const done=k>=order.length;
+    if(c&&c.isConnected)c.firstChild.textContent=done?'applied':'working '+k+' of '+order.length;
+    if(done){clearInterval(wT);if(c)c.className='cr done';g.classList.remove('shim');glimpse('ordinary edits · one undo step');
+      setTimeout(()=>order.forEach(id=>{const t=$('t'+id);t.style.removeProperty('--d');t.classList.remove('doing')}),900)}},90)}
+function undo(){const u=UNDO.pop();if(!u)return;S.kept=u.kept;S.stmts=u.stmts;$('say').dataset.last='undone';applied=null;ledger();update()}
+function ledger(){const box=$('ledger');
+  document.querySelector('.body').classList.toggle('none',!S.stmts.length);
+  if(!S.stmts.length){box.textContent='';return}
+  const have=box.querySelectorAll('.st').length;box.querySelectorAll('.none').forEach(e=>e.remove());
+  [...box.querySelectorAll('.st')].slice(S.stmts.length).forEach(e=>e.remove());
+  S.stmts.forEach((s,i)=>{let e=box.children[i];if(!e){e=document.createElement('div');box.appendChild(e)}
+    e.className='st'+(s.on?'':' off');if(i<have)e.style.animation='none';e.textContent='';
+    const sp=document.createElement('span');sp.textContent=s.text+' × '+s.n;e.appendChild(sp);
+    if(s.kind==='look'||s.kind==='show'){const b=document.createElement('button');b.type='button';b.className='sw';b.setAttribute('aria-pressed',s.on);b.setAttribute('aria-label','Switch '+s.text);
+      b.onclick=()=>{s.on=!s.on;ledger();update()};e.appendChild(b)}
+    else{const o=document.createElement('span');o.className='once';o.textContent='done';e.appendChild(o)}})}
+
+q.addEventListener('input',()=>{amt=1;update()});
+q.addEventListener('focus',update);q.addEventListener('blur',update);
+q.addEventListener('keydown',e=>{
+  const {toks,tail}=parse(q.value),sug=suggestions(toks.filter(t=>!t.live),tail);
+  if(e.key==='ArrowUp'&&!q.value&&last){e.preventDefault();q.value=last;update();return}
+  if(e.key==='Tab'&&sug[0]&&q.value){e.preventDefault();take(sug[0].w,tail)}
+  else if(e.key==='ArrowRight'&&q.selectionStart===q.value.length&&sug[0]&&!sug.far&&tail){e.preventDefault();take(sug[0].w,tail)}
+  else if(e.key==='Enter'){e.preventDefault();apply()}
+  else if(e.key==='Escape'){q.value='';applied=null;update()}
+  else if((e.key==='ArrowUp'||e.key==='ArrowDown')&&cur&&cur.verb&&cur.verb.kind==='look'){e.preventDefault();amt=Math.max(0,Math.min(2,amt+(e.key==='ArrowUp'?1:-1)));update()}
+  else if(e.key==='z'&&(e.metaKey||e.ctrlKey)&&!q.value){e.preventDefault();undo()}});
+document.addEventListener('keydown',e=>{if(e.key==='/'&&document.activeElement!==q){e.preventDefault();q.focus()}});
+$('undo').onclick=undo;
+document.querySelectorAll('[data-try]').forEach(b=>b.onclick=()=>{q.value=b.dataset.try;amt=1;q.focus();update()});
+$('reread').onclick=()=>read(0);
+read(13);
+})();
+</script>

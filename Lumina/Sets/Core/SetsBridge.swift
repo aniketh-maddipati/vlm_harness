@@ -39,8 +39,17 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     let ingest = SetsIngest()
     /// How alike two photos' previews are, for the page's retake stacks (`lumina.near`).
     private(set) lazy var near = SetsNear(ingest: ingest)
+    #if DEBUG
+    /// What Vision says is in each photo's preview, for the ask line (`lumina.tags`). Debug builds only.
+    private(set) lazy var tags = SetsTags(ingest: ingest)
+    #endif
     /// The selections found in a photo's preview, for Edit's automatic masks (`lumina.masks`).
     private(set) lazy var masks = SetsMasks(ingest: ingest)
+    #if DEBUG
+    /// What each photo measures (sharpness, focus, exposure, per thing found), for ranking and filters
+    /// (`lumina.signals`). Debug builds only, like the ask line that will read it.
+    private(set) lazy var signals = SetsSignals(ingest: ingest, masks: masks)
+    #endif
     /// Sensor dust across the frames the page names (`lumina.dust`).
     private(set) lazy var dust = SetsDust(ingest: ingest)
     /// Lumina Ingest's copy and library (Debug, `LUMINA_PAGE=ingest` only; `IngestHost`).
@@ -592,6 +601,21 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             // the preview can't be read; an empty list when there is nothing to select.
             guard let p = Self.ingestPreview(body["preview"]), let found = await masks.masks(p) else { return (NSNull(), nil) }
             return (found.map(\.dictionary), nil)
+        #if DEBUG
+        case "tags":
+            // The ask line's Vision tags (Debug builds only; Release has no such op): for each preview
+            // named, the scene's labels, the count of faces and the words read in it, found on the
+            // Mac; null for one that can't be read. Nothing is written.
+            let previews = (body["rels"] as? [Any] ?? []).compactMap(Self.ingestPreview)
+            return (await tags.answer(previews), nil)
+        case "signals":
+            // What one photo measures, for ranking and fuzzy filters (Debug builds only; Release has
+            // no such op): sharpness, where the sharp part is, exposure and clipping, for the frame
+            // and inside each thing found in it (the masks above, animals by name, faces). Null
+            // when the preview can't be read. Nothing is written.
+            guard let p = Self.ingestPreview(body["preview"]), let found = await signals.signals(p) else { return (NSNull(), nil) }
+            return (found.dictionary, nil)
+        #endif
         case "dust":
             // Sensor dust across a shoot: the spots in each group of frames (by stored size) and,
             // turned upright, on each photo. Previews only, never a RAW decode; nothing is written.
@@ -1759,7 +1783,7 @@ extension SetsBridge {
             while true {
                 guard let p = await chooser.chooseDestination(label: "pick-saveto", suggested: pickSaveToFolder() ?? lastOpened?.deletingLastPathComponent(), refusal: refusal) else { break }
                 if SetsFileOps.isCard(p) { refusal = Self.skimCardRefusal; continue }
-                if let shoot = lastOpened, SkimPlaces.inside(p.path, root: shoot), SkimPlaces.inside(shoot.path, root: p) { pickSaveTo.set(.init()); break }
+                if let shoot = lastOpened, SkimPlaces.inside(p.path, root: shoot), SkimPlaces.inside(shoot.path, root: p) { pickSaveTo.set(.init(ask: false)); break }
                 if let bm = try? p.bookmarkData(options: [.withSecurityScope], includingResourceValuesForKeys: nil, relativeTo: nil) { pickSaveTo.set(.init(ask: false, bookmark: bm, path: p.path)) }
                 break
             }
@@ -1769,10 +1793,10 @@ extension SetsBridge {
             pickSaveTo.set(.init(ask: true)); pickSaveToResolved = nil
             return await pickPlacesJSON()
         case "filesSaveToSet":
-            // Save to a folder of the tree; the shoot's own folder means next to each RAW.
+            // Save to a folder of the tree; the shoot's own folder means next to each RAW (said explicitly: no choice yet asks).
             guard let path = body["path"] as? String, SkimArrange.plain(path) else { return await pickPlacesJSON() }
             if let shoot = lastOpened, SkimPlaces.inside(path, root: shoot), SkimPlaces.inside(shoot.path, root: URL(fileURLWithPath: path)) {
-                pickSaveTo.set(.init()); pickSaveToResolved = nil
+                pickSaveTo.set(.init(ask: false)); pickSaveToResolved = nil
             } else if pickGranted(path), !SetsFileOps.isCard(URL(fileURLWithPath: path)),
                       let bm = try? URL(fileURLWithPath: path, isDirectory: true).bookmarkData(options: [.withSecurityScope], includingResourceValuesForKeys: nil, relativeTo: nil) {
                 pickSaveTo.set(.init(ask: false, bookmark: bm, path: path))
