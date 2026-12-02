@@ -79,6 +79,11 @@ bridge.askModel = m => m.plan ? plan : { steps: [], cant: [] };
 await key('Slash', 300); await type('why are these blurry Bund ones'); await key('Enter', 900); s = await st();
 ok(!s.mq && /a question, not a search/.test(s.why), 'a question is declined in a line', s);
 await reset();
+// a question built on a word the line knows is still a question: declined, nothing applied
+let s0 = await st(); const nq = (bridge.asked || []).filter(m => m.plan).length;
+await key('Slash', 300); await type('which of these have cityscape'); await key('Enter', 900); s = await st();
+ok((bridge.asked || []).filter(m => m.plan).length === nq + 1 && !s.mq && /a question, not a search/.test(s.why) && JSON.stringify(s.files) === JSON.stringify(s0.files) && s.undo === s0.undo, 'a question with a known word goes to the model and is declined; nothing applied', { s, s0 });
+await reset();
 
 // no matcher: the line as before (the plan is not asked)
 await L(() => { delete window.lumina.match; delete window.lumina.matchIndex; });

@@ -13,8 +13,8 @@ import { fileURLToPath } from 'node:url';
 import { PAGE, extractMethod } from './skim-export.mjs';
 
 const PAGE_PATH = typeof PAGE === 'string' ? PAGE : fileURLToPath(PAGE), src = fs.readFileSync(PAGE_PATH, 'utf8'), DIR = path.dirname(PAGE_PATH);
-const C = {};
-for (const [name, args] of [['askItems', 'clips, marks, gOf'], ['marksStep', 'marks, step, back'], ['askStarts', 'ctx, items']]) {
+const C = {ACC:{short:2, dark:-3, crush:50, blur:0.15}};
+for (const [name, args] of [['accidental', 'c'], ['askItems', 'clips, marks, gOf, by'], ['marksStep', 'marks, step, back'], ['askStarts', 'ctx, items']]) {
   const body = extractMethod(src, name, 'static ' + name + '(' + args + ') {').replace(/^static /, 'function ');
   C[name] = new Function('Component', 'return ' + body)(C);
 }
@@ -94,4 +94,41 @@ test('copy: what the line says of itself names measures, none of the banned word
 test('the line is Debug only: the page loads the script only when the host says so', () => {
   assert.match(src, /askLoad\(\) \{ try \{ if \(!window\.luminaAsk \|\| window\.LuminaAsk/);
   assert.ok(!/<script[^>]+lumina-ask\.js/.test(src), 'no script tag for lumina-ask.js in the page');
+});
+
+// P7.4: the video words. Each phrase is a visible, undoable step or a one-line decline; the bins come from the page's own rules.
+test('the video words: under 2 seconds, slow-mo, dark from the afternoon, shaky, accidental, best take', () => {
+  assert.match(src, /static ACC = \{short:2, dark:-3, crush:50, blur:0\.15\};/, 'the test mirrors the page\u2019s ACC');
+  const mk = (id, t, dur, fps, f, over) => ({id, t, dur, fps, w:3840, h:2160, profile:{gamma:'S-Log3'}, facts:{state:'ready', ev:0, crush:1, sharp:0.8, ...f}, ...(over || {})});
+  const clips = [mk('a', '2026-07-14T10:00:00', 1.5, 23.976, {}), mk('b', '2026-07-14T10:01:00', 9, 23.976, {}), mk('c', '2026-07-14T10:02:00', 6, 119.88, {}),
+    mk('d', '2026-07-14T16:10:00', 8, 23.976, {ev:-1.6}), mk('e', '2026-07-14T16:12:00', 8, 23.976, {ev:-3.4}), mk('f', '2026-07-14T16:14:00', 8, 23.976, {sharp:0.5, motion:'shaky', shake:{clip:1.3, worst:2, pan:20}}),
+    mk('g', '2026-07-14T16:20:00', 8, 23.976, {sharp:0.9}), mk('h', '2026-07-14T16:20:30', 8, 23.976, {sharp:0.6}), mk('i', '2026-07-14T17:00:00', 8, 23.976, {}, {facts:{state:'pending'}})];
+  const by = {g:{k:1, n:2, best:true, bestId:'g', why:'sharpest'}, h:{k:2, n:2, best:false, bestId:'g', why:'sharpest'}};
+  const items = C.askItems(clips, {}, {}, by);
+  assert.deepEqual(items.map(it => it.accidental), ['under 2 s', false, false, false, 'dark', false, false, false, null], 'the bin\u2019s word, false once measured, null before');
+  assert.deepEqual(items.map(it => it.take), [false, false, false, false, false, false, {k:1, n:2, best:true}, {k:2, n:2, best:false}, false]);
+  const X = A.context(items, {rate:23.976, noMotion:!items.some(it => it.pan != null)}), run = q => A.chain(q, items, X).plan;
+  const ops = q => { const p = run(q); assert.ok(p.ok, q + ': ' + p.why); return p.ops; };
+  assert.deepEqual(ops('cut everything under 2 seconds'), [{op:'markAs', ids:['a'], v:'cut'}]);
+  assert.deepEqual(ops('slow-mo only'), [{op:'narrow', ids:['c']}]);
+  assert.deepEqual(ops('dark clips from the afternoon'), [{op:'narrow', ids:['d', 'e']}], 'a stop under, after 15:00');
+  assert.deepEqual(ops('shaky ones'), [{op:'narrow', ids:['f']}]);
+  assert.deepEqual(ops('cut the accidental ones'), [{op:'markAs', ids:['a', 'e'], v:'cut'}]);
+  assert.deepEqual(ops('keep the best take of each'), [{op:'markAs', ids:['g'], v:'keep'}]);
+  assert.deepEqual(ops('cut the other takes'), [{op:'markAs', ids:['h'], v:'cut'}]);
+  assert.deepEqual(ops('takes'), [{op:'narrow', ids:['g', 'h']}]);
+  { const p = run('cut the accidental ones'); assert.deepEqual(p.undo, [{op:'markAs', ids:['a', 'e'], v:null}]); assert.equal(p.report, 'accidental \u00b7 cut \u00b7 2 clips \u00b7 0:10'); }
+  assert.match(A.glimpse(A.parse('accidental', X).st, items, X), /^accidental = under 2 s, dark .* or blurred on every frame read: \u2325C cuts them too/);
+  assert.match(A.glimpse(A.parse('best take', X).st, items, X), /^best take = the sharpest of clips in a row that show the same view/);
+  // the declines: no takes, nothing accidental, nothing measured yet
+  const lone = C.askItems(clips.slice(1, 4), {}, {}, {}), XL = A.context(lone, {rate:23.976});
+  assert.equal(A.chain('keep the best take of each', lone, XL).plan.why, 'no takes: no two clips in a row show the same view');
+  assert.equal(A.chain('cut the accidental ones', lone, XL).plan.why, 'no clip looks accidental: none under 2 s, dark or blurred throughout');
+  const raw = C.askItems([clips[8], {...clips[8], id:'j', t:'2026-07-14T17:01:00'}], {}, {}, {}), XR = A.context(raw, {rate:23.976});
+  assert.equal(A.chain('cut the accidental ones', raw, XR).plan.why, 'brightness and sharpness has not been measured for these clips yet');
+  assert.match(A.chain('shaky ones', raw, A.context(raw, {rate:23.976, noMotion:true})).plan.why, /^motion is not measured yet/);
+  // the starts offer the bins, and "takes" is a word again ("long takes" is still a length)
+  assert.ok(C.askStarts(X, items).includes('accidental') && C.askStarts(X, items).includes('best take'));
+  assert.deepEqual(A.parse('long takes', X).st.scope, [{k:'dur', v:[60, 1e9], not:false}]);
+  assert.deepEqual(A.parse('takes', X).st.unknown, []);
 });
