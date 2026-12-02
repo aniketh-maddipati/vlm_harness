@@ -827,7 +827,15 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             // no such op): sharpness, where the sharp part is, exposure and clipping, for the frame
             // and inside each thing found in it (the masks above, animals by name, faces). Null
             // when the preview can't be read. Nothing is written.
-            guard let p = Self.ingestPreview(body["preview"]), let found = await signals.signals(p) else { return (NSNull(), nil) }
+            // With `box` ([x, y, w, h], fractions of the photo: where a vision model found a thing
+            // the ask line named), the same numbers inside that box alone, and the frame edges it
+            // runs into (`lumina.locate`: "the tower's lights blown", "cut off").
+            guard let p = Self.ingestPreview(body["preview"]) else { return (NSNull(), nil) }
+            if let b = (body["box"] as? [Any])?.compactMap({ ($0 as? NSNumber)?.doubleValue }), b.count == 4, b[2] > 0, b[3] > 0 {
+                let box = LookMasks.Box(x: max(0, min(1, b[0])), y: max(0, min(1, b[1])), w: min(1, b[2]), h: min(1, b[3]))
+                return (await signals.inside(p, box: box) ?? NSNull(), nil)
+            }
+            guard let found = await signals.signals(p) else { return (NSNull(), nil) }
             return (found.dictionary, nil)
         case "signalsQuery":
             // A question asked of the shoot's signals (`LookSignalQuery`; Debug builds only): which of
