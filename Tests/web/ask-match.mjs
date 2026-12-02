@@ -60,13 +60,15 @@ await page.keyboard.press('Meta+A'); await page.keyboard.press('Backspace'); awa
 await page.keyboard.type('show automobile', { delay: 15 }); await page.waitForTimeout(400); await page.keyboard.press('Enter'); await page.waitForTimeout(900);
 await page.keyboard.type('show automobile', { delay: 15 }); await page.waitForTimeout(400);
 const cr = await L(() => { const l = __lumina.logic(); return { q: l.state.ask && l.state.ask.q, crumbs: l.askCalc().crumbs.map(x => x.t) }; });
-ok(cr.q === 'show automobile' && cr.crumbs[0] === '“automobile”' && !cr.crumbs.includes('everything'), 'the line keeps what was typed; the crumbs name “automobile”, no everything', cr);
+ok(cr.q === 'show automobile' && cr.crumbs[0] === '“automobile”' && !cr.crumbs.includes('everything') && !cr.crumbs.includes('show only these'), 'the line keeps what was typed; the crumbs name “automobile”, no everything', cr);
 await page.keyboard.press('Enter'); await page.waitForTimeout(900);
 const sentA = (bridge.matchAsks || []).filter(x => x.content === 'automobile');
 ok(sentA.length >= 1, 'a bare thing word is asked of the image match', (bridge.matchAsks || []).map(x => x.content));
 const shown = await L(() => { const c = window.luminaCanvas, v = c && c.state ? c.state() : null; return v ? v.shown : null; });
 const rest = await L(() => { const a = __lumina.logic().state.ask; return a && a.done ? a.done.report : null; });
 ok(/“automobile”/.test(rest || '') && !/everything/.test(rest || ''), 'the bar at rest names what the photos show', rest);
+await page.waitForTimeout(400); const pill = await L(() => document.body.innerText);
+ok(/“automobile”/.test(pill), 'the bar keeps naming “automobile” while its photos are shown', pill.slice(-300));
 ok(shown === 1, 'only the photo that looks like an automobile is shown, not every photo Vision labelled', shown);
 ok(errors.length === 0, 'no page errors', errors);
 await ctx.close(); await browser.close();
