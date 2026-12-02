@@ -54,6 +54,11 @@ final class SetsBesideFinderTests: XCTestCase {
         XCTAssertTrue(open.contains("make new Finder window") && open.contains("{868, 33, 1728, 1117}") && open.contains("return id of w"))
         XCTAssertTrue(open.contains("POSIX file \"/Volumes/T7/a \\\"b\\\"\""), "a quote in the folder's name cannot end the string")
         XCTAssertFalse(SetsBesideFinder.openScript(bounds: [0, 0, 1, 1], folder: nil).contains("POSIX"))
-        XCTAssertEqual(SetsBesideFinder.closeScript(id: 412), "tell application \"Finder\" to close (every Finder window whose id is 412)")
+        XCTAssertEqual(SetsBesideFinder.closeScript(id: 412), "tell application \"Finder\"\n  try\n    close Finder window id 412\n  end try\nend tell")
+        // Lumina keeps its minimum width (the page is cut off below it); Finder takes the rest.
+        let n = SetsBesideFinder.halves(visible: CGRect(x: 0, y: 0, width: 1728, height: 1084), least: 1024)
+        XCTAssertEqual(n.lumina.width, 1024)
+        XCTAssertEqual(n.finder.minX, 1024 + SetsBesideFinder.gap)
+        XCTAssertEqual(n.finder.maxX, 1728)
     }
 }

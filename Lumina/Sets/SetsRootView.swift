@@ -662,7 +662,7 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
         if besideFinder != nil { return ["on": true] }
         guard let window = webView?.window, let screen = window.screen ?? NSScreen.main, let top = NSScreen.screens.first?.frame.maxY,
               !window.styleMask.contains(.fullScreen) else { return ["on": false, "why": "Leave full screen first"] }
-        let halves = SetsBesideFinder.halves(visible: screen.visibleFrame), was = window.frame
+        let halves = SetsBesideFinder.halves(visible: screen.visibleFrame, least: max(window.minSize.width, window.contentMinSize.width, SetsWindowSize.minimum(for: .current).width)), was = window.frame
         let script = SetsBesideFinder.openScript(bounds: SetsBesideFinder.scriptBounds(halves.finder, mainTop: top), folder: bridge.openFolderParent)
         let made = await Task.detached { SetsBesideFinder.run(script) }.value
         guard let id = made.id else { return ["on": false, "why": made.why ?? "Finder did not answer"] }

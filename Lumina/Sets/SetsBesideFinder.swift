@@ -43,8 +43,10 @@ enum SetsBesideFinder {
 /// The geometry and the scripts are plain values, tested on their own.
 extension SetsBesideFinder {
     /// Lumina on the left, Finder on the right, the gap between them, full height.
-    static func halves(visible: CGRect) -> (lumina: CGRect, finder: CGRect) {
-        let w = ((visible.width - gap) / 2).rounded(.down)
+    /// Lumina is never narrower than `least` (its window's minimum: narrower, the page is cut off at both sides);
+    /// Finder takes what is left.
+    static func halves(visible: CGRect, least: CGFloat = 0) -> (lumina: CGRect, finder: CGRect) {
+        let w = min(max(((visible.width - gap) / 2).rounded(.down), least), visible.width - gap - 320)
         return (CGRect(x: visible.minX, y: visible.minY, width: w, height: visible.height),
                 CGRect(x: visible.minX + w + gap, y: visible.minY, width: visible.width - w - gap, height: visible.height))
     }
@@ -63,7 +65,7 @@ extension SetsBesideFinder {
 
     /// Closes the Finder window Lumina opened, and no other.
     static func closeScript(id: Int) -> String {
-        "tell application \"Finder\" to close (every Finder window whose id is \(id))"
+        "tell application \"Finder\"\n  try\n    close Finder window id \(id)\n  end try\nend tell"
     }
 
     #if DEBUG
