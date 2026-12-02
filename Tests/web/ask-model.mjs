@@ -24,7 +24,7 @@ await page.waitForFunction(() => __lumina.logic().askItems().some(it => (it.tags
 const L = (f, a) => page.evaluate(f, a), wait = ms => page.waitForTimeout(ms), key = async (k, ms = 200) => { await page.keyboard.press(k); await wait(ms); };
 const type = async t => { await page.keyboard.type(t, { delay: 15 }); await wait(250); };
 const st = () => L(() => { const l = __lumina.logic(), s = l.state, q = x => document.querySelector('[data-lumina="' + x + '"]');
-  return { q: s.ask ? s.ask.q : null, mq: s.ask ? s.ask.mq || null : null, why: s.ask ? s.ask.why || '' : '', glimpse: q('ask-glimpse') ? q('ask-glimpse').textContent : '', undo: s.undo.length, kept: l.kept().length, view: l.state.askView ? Object.keys(l.state.askView).length : 0 }; });
+  return { q: s.ask ? s.ask.q : null, mq: s.ask ? s.ask.mq || null : null, mq2: s.ask ? s.ask.mq2 || null : null, why: s.ask ? s.ask.why || '' : '', glimpse: q('ask-glimpse') ? q('ask-glimpse').textContent : '', undo: s.undo.length, kept: l.kept().length, view: l.state.askView ? Object.keys(l.state.askView).length : 0 }; });
 const asked = () => (bridge.asked || []).length;
 
 ok(await L(() => typeof window.lumina.askModel === 'function'), 'plumbing offers lumina.askModel');
@@ -118,6 +118,35 @@ await key('Escape'); await key('Escape'); await key('Escape', 300);
 bridge.askModel = m => /places/.test(m.system) ? { steps: ['Bund: cityscape, river, skyscraper', 'Bund: sky'], cant: [] } : { steps: [], cant: [] };
 s = await tryIt('the Bund in the evening', undefined);
 ok(/⇥ “the .*in the evening”/.test(s.why) && /read as Bund = /.test(s.why) && !/river|sky\b/.test(s.why), 'a place becomes the shoot\'s seen words (first answer, unknown words dropped), and says so', s.why);
+
+// two readings (the rewrite and a form of chips): shown when they mean the same, both offered when they differ,
+// a maybe when only one has steps, one line when the request isn't a search
+const F = (...steps) => ({ request: 'do', form: steps.map(st => st.map(([slot, value]) => ({ slot, value }))), cant: [] });
+bridge.askForm = F([['part', 'evening']]); bridge.formAsked = [];
+s = await tryIt('the after dark frames', { steps: ['evening'], cant: [] });
+const fm = (bridge.formAsked || [])[0] || {};
+ok(bridge.formAsked.length === 1 && fm.user === 'the after dark frames' && /fill a form/.test(fm.system) && /day 1 \(Tue 1 Sept?\)/.test(fm.system), 'the form is asked beside the rewrite, with the shoot\'s days', fm.user);
+ok(s.mq === 'evening' && !s.mq2 && /^⇥ “evening”$/.test(s.why), 'the two readings agree: shown as before', s);
+bridge.askForm = F([['part', 'night']]);
+s = await tryIt('the after dark frames', { steps: ['evening'], cant: [] });
+ok(s.mq === 'evening' && s.mq2 === 'night' && /⇥ “evening” · ⇧⇥ “night”/.test(s.why), 'two meanings: both offered, ⇥ and ⇧⇥', s);
+bridge.askModel = { steps: ['evening'], cant: [] }; await key('Slash', 300); await type('the after dark frames'); await key('Enter', 600);
+await page.keyboard.down('Shift'); await key('Tab', 300); await page.keyboard.up('Shift'); s = await st();
+ok(s.q === 'night' && !s.mq, '⇧⇥ takes the second reading into the line', s);
+await key('Escape'); await key('Escape'); await key('Escape', 300);
+bridge.askForm = F();
+s = await tryIt('the after dark frames', { steps: ['evening'], cant: [] });
+ok(s.mq === 'evening' && /^maybe ⇥ “evening”/.test(s.why), 'one reading alone: a maybe', s.why);
+bridge.askForm = F([['quality', 'sharp'], ['action', 'keep']]);
+s = await tryIt('the crisp ones', { steps: [], cant: ['crisp'] });
+ok(!s.mq && /can’t do .*sharp keep/.test(s.why), 'the form\'s reading is vetted like the rewrite: a keep nobody asked for is not suggested', s);
+bridge.askForm = { request: 'question', form: [], cant: ['a question'] };
+s = await tryIt('who is that in the red coat', { steps: [], cant: ['who'] });
+ok(!s.mq && s.why === 'a question, not a search', 'a question: one line, nothing suggested', s.why);
+bridge.askForm = { request: 'chat', form: [], cant: [] };
+s = await tryIt('tell me a joke', { steps: [], cant: ['a joke'] });
+ok(!s.mq && s.why === 'not about these photos', 'chat: one line', s.why);
+bridge.askForm = null;
 
 ok(errors.length === 0, 'no page errors', errors);
 await ctx.close(); fs.rmSync(tmp, { recursive: true, force: true }); await browser.close();

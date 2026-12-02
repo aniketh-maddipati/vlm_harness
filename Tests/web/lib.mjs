@@ -228,7 +228,9 @@ export class Bridge {
       // SetsMasks: the selections found in a photo's preview, null when it can't be read. Here: a
       // subject and the background for any readable preview.
       // the ask line's model (Debug: SetsAskModel on the loopback): bridge.askModel = {steps, cant} | (msg => answer) | null
-      case 'askModel': { (this.asked = this.asked || []).push(msg); const a = typeof this.askModel === 'function' ? this.askModel(msg) : this.askModel; return a ? Object.assign({ ms: 12, model: 'stub' }, a) : null; }
+      // msg.form: the second reading, bridge.askForm = {request, form: [[{slot, value}]], cant} | (msg => answer) | null (recorded in formAsked)
+      case 'askModel': { if (msg.form) { (this.formAsked = this.formAsked || []).push(msg); const f = typeof this.askForm === 'function' ? this.askForm(msg) : this.askForm; return f ? Object.assign({ ms: 14, model: 'stub' }, f) : null; }
+        (this.asked = this.asked || []).push(msg); const a = typeof this.askModel === 'function' ? this.askModel(msg) : this.askModel; return a ? Object.assign({ ms: 12, model: 'stub' }, a) : null; }
       // where a named thing is in one photo (Debug: SetsAskModel.locate on the loopback): bridge.locate = {rel: {seen, subject, box}} | (msg => answer); null for a photo it does not name
       case 'askLocate': { (this.located = this.located || []).push(msg); if (this.locateDelayMs) await new Promise(r => setTimeout(r, this.locateDelayMs)); const q = msg.preview, a = typeof this.locate === 'function' ? this.locate(msg) : this.locate && q && this.locate[q.p]; return a ? Object.assign({ ms: 12, model: 'stub' }, a) : null; }
       // the 4B's index (Debug: SetsAskIndex on the loopback): bridge.index = {rel: {tags, subject}}; bridge.indexHeld = how many it has done so far (all when unset)

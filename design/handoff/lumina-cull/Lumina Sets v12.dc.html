@@ -2213,16 +2213,18 @@ class Component extends DCLogic {
     if(k==='ArrowUp'&&(hi!=null||!q)){ e.preventDefault(); if(hi!=null){ if(hi>0) this.askType(H[hi-1],hi-1); } else if(H.length) this.askType(H[H.length-1],H.length-1); else if(this._askLast) this.askType(this._askLast); return; }
     if(k==='ArrowDown'&&hi!=null){ e.preventDefault(); return hi<H.length-1?this.askType(H[hi+1],hi+1):this.askType(''); }
     if(k==='ArrowDown'&&sg.length>1){ e.preventDefault(); return this.setState({ask:{...a,si:(si+1)%sg.length,sim:true}}); }
-    if(k==='Tab'&&a.mq){ e.preventDefault(); return this.askType(a.mq); }
+    if(k==='Tab'&&a.mq){ e.preventDefault(); return this.askType(e.shiftKey&&a.mq2?a.mq2:a.mq); }
     if(k==='Tab'||(k==='ArrowRight'&&q&&el.selectionStart===q.length&&el.selectionEnd===q.length)){ const g=k==='Tab'?!!sg[si]:!!(q&&this.askCalc().comp.ghost&&sg[si]); if(k==='Tab'||g) e.preventDefault(); if(g) this.askType(sg[si].to); return; }
     if((e.metaKey||e.ctrlKey)&&(k==='z'||k==='Z')&&!q){ e.preventDefault(); return e.shiftKey?this.redo():this.undo(); } }
   // ⏎: the statement's ops through the page's own edits. keep / un-keep = commit (what ⏎ and R write); a view = the canvas layer's arrange when it is there, else askView; one undo entry either way
-  // a phrase the line can't read (a word it doesn't know): the Mac's model (Debug, lumina.askModel) rewrites it in the line's own words, checked against the grammar; shown as ⇥ "…", taken with tab, run with ⏎ like any phrase. Never applied by itself
+  // a phrase the line can't read (a word it doesn't know): the Mac's model (Debug, lumina.askModel) rewrites it in the line's own words, checked against the grammar; shown as ⇥ "…", taken with tab, run with ⏎ like any phrase. Never applied by itself.
+  // It reads the phrase twice (rewritten, and as a form); two meanings are both offered, ⇥ the first and ⇧⇥ the second; a reading only one gave says maybe
   askModelGo(q,c){ const L=window.lumina; if(!L||typeof L.askModel!=='function'||!(c.crumbs.some(x=>x.kind==='unk')||(c.st&&c.st.unknown&&c.st.unknown.length))) return false; if(this._amQ===q) return true; this._amQ=q; const a0=this.state.ask; this.setState({ask:{...a0,why:'reading…'}});
     L.askModel(q,c.ctx).then(r=>{ if(this._amQ===q) this._amQ=null; this._amAsked=q; const a=this.state.ask; if(this._dead||!a||a.q!==q) return; const cant=r&&r.cant&&r.cant.length?'can’t do '+r.cant.join(', ')+' yet':'';
       if(c.can&&(!r||!r.q&&!cant)) return this.askGo(); /* the model had nothing to add: run what the line read */
-      if(!r) return this.setState({ask:{...a,why:c.whyAll||'nothing to apply'}}); if(!r.q) return this.setState({ask:{...a,why:cant||c.whyAll||'nothing to apply'}});
-      this.setState({ask:{...a,mq:r.q,why:'⇥ “'+r.q+'”'+(r.note?' · '+r.note:'')+(cant?' · '+cant:'')}}); },()=>{ if(this._amQ===q) this._amQ=null; this._amAsked=q; }); return true; }
+      if(!r) return this.setState({ask:{...a,why:c.whyAll||'nothing to apply'}}); if(!r.q) return this.setState({ask:{...a,why:r.say||cant||c.whyAll||'nothing to apply'}});
+      /* two readings: the same meaning is shown; two meanings side by side (⇥ / ⇧⇥); one reading alone is a maybe */
+      this.setState({ask:{...a,mq:r.q,mq2:r.alt||null,why:(r.maybe?'maybe ':'')+'⇥ “'+r.q+'”'+(r.alt?' · ⇧⇥ “'+r.alt+'”':'')+(r.note?' · '+r.note:'')+(cant?' · '+cant:'')}}); },()=>{ if(this._amQ===q) this._amQ=null; this._amAsked=q; }); return true; }
   // a named thing ranked by its own detail ("clock tower sharpest first", "is it the subject?"; Debug, lumina.locate): before the ranking runs, the Mac's vision model
   // finds the thing in each photo of the view; the ranking takes the detail inside its box (the Mac's sharpness grid), photos where it isn't found go after by their own
   // detail, and the report says in how many it is the main subject. Asked once per phrase and view; ⏎ while finding does nothing new; esc or a new phrase drops the answer
