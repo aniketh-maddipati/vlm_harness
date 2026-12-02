@@ -1,3 +1,3 @@
 # Argon status (one line per task, appended by Argon)
 
-A1 · done on cursor/argon PENDING · ready to land · M4 Pro measured; 4B ships, 1.7B/0.6B fail planner held-out; M1 8 GB not measured
+A1 · done on cursor/argon 61c54577 · ready to land · M4 Pro measured; 4B ships, 1.7B/0.6B fail planner held-out; M1 8 GB not measured

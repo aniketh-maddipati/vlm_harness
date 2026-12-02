@@ -1,4 +1,4 @@
-# REPORT-A1 · Ask-line memory budget (SigLIP Core ML + Qwen3 GGUF) · 2026-12-02 · (sha at commit)
+# REPORT-A1 · Ask-line memory budget (SigLIP Core ML + Qwen3 GGUF) · 2026-12-02 · 61c54577
 
 Hardware: Apple M4 Pro · 24 GB · macOS 27.0.1 · Shoot: Shanghai card (58 ARW previews at `~/LuminaEvidence/vision-router/thumbs`) · Evidence: `~/LuminaEvidence/vision-router/shipping/mem-budget-a1.json`, `plan-llama-qwen3-*.jsonl`
 
