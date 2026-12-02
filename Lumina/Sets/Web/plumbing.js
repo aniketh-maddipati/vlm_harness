@@ -380,7 +380,7 @@ by day ← per day, split by day, each day separately · by lens ← by glass, p
 in or out ← focus map, where it is sharp · pick one ← choose one per group, one per row, clear the rest
 best of each burst ← one per burst, one keeper per burst, the pick of every burst · best N ← top N, N best
 brighter ← lift, brighten, more light · darker ← darken, less light · punchier ← more pop, more contrast · flatter ← less contrast
-newest first ← latest first, latest on top · sharpest first ← order by sharpness, sorted by sharpness, sharpest on top (an order, not a filter: it keeps every photo) · first 1 ← the very first shot · everything ← all of them, go back to all, reset
+newest first ← latest first, latest on top · sharpest first ← order by sharpness, sorted by sharpness, sharpest on top (an order, not a filter: it keeps every photo) · rank by focus ← sorted by focus, ordered by focus · first 1 ← the very first shot · everything ← all of them, go back to all, reset
 half nine = 9:30
 "cant" names only the part you could not turn into steps (2-4 words), never the whole request.
 
@@ -389,7 +389,7 @@ ${EX.map(([s, steps, cant]) => s + ' → ' + JSON.stringify({ steps, cant })).jo
       const CHANGE = /\b(keep|keeper|pick|choose|select|best|top|strongest|winners?|drop|reject|unpick|un-keep|unkeep|toss|bin|ditch|cull|brighten|brighter|lighter|darken|darker|lift|warm|warmer|cool|cooler|pop|punch|punchier|contrast|flatter|tone)\b/i;
       const FILL = new Set(['the', 'a', 'an', 'of', 'on', 'in', 'with', 'and', 'ones', 'stuff', 'shots', 'only', 'just', 'me', 'my', 'photos', 'show', 'from', 'to']);
       const exIn = new Set(EX.map(e => e[0]));
-      const ORDER = /\b(?:order(?:ed)?|sort(?:ed)?|rank(?:ed)?|arrange(?:d)?)\b/i, SHARPQ = /\b(?:sharp(?:ness|est|er)?|focus(?:ed)?|crisp(?:ness|est)?|detail)\b/i;
+      const WEEKDAY = /\b(?:mon|tues|wednes|thurs|fri|satur|sun)days?\b/i, ORDER = /\b(?:order(?:ed)?|sort(?:ed)?|rank(?:ed)?|arrange(?:d)?)\b/i, SHARPQ = /\b(?:sharp(?:ness|est|er)?|focus(?:ed)?|crisp(?:ness|est)?|detail)\b/i;
       // The words that narrow a set (a number, an ordinal, a weekday or month, a name: a capital past the first
       // word) that the line can't read must end in the rewrite or in a can't; a model that drops one ("the second
       // afternoon" → "afternoon") would widen the set without a word. Covered: the word itself in a step or a can't,
@@ -397,13 +397,13 @@ ${EX.map(([s, steps, cant]) => s + ' → ' + JSON.stringify({ steps, cant })).jo
       // Measured on the eval's saved answers (Tools/loose-phrasing): no right rewrite flagged.
       const NUM = /^(?:\d[\d:.,]*(?:st|nd|rd|th|am|pm|h)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|dozen|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|last|final|half|quarter|noon|midnight|monday|tuesday|wednesday|thursday|friday|saturday|sunday|yesterday|today|tonight|january|february|march|april|may|june|july|august|september|october|november|december)$/;
       const WORD = /[\p{L}\p{N}][\p{L}\p{N}'’.:-]*/gu, NAMED = ['tag', 'read', 'body', 'lens', 'source', 'scene'];
-      const narrowLost = (q, steps, cant) => {
+      const narrowLost = (q, steps, cant, handled) => {
         try {
           const st0 = A.parse(q + ' ', ctx).st, unk = new Set((st0.unknown || []).map(w => String(w).toLowerCase()));
           const said = new Set((steps.join(' ') + ' ' + cant.join(' ')).toLowerCase().match(WORD) || []), want = [];
           (q.match(WORD) || []).forEach((w0, i) => {
             const w = w0.toLowerCase().replace(/[.:,'’-]+$/, ''), name = i > 0 && /^\p{Lu}/u.test(w0) && !/^I('|’|$)/.test(w0);
-            if (!unk.has(w) || said.has(w) || !(NUM.test(w) || name)) return;
+            if (!unk.has(w) || said.has(w) || (handled && handled.has(w)) || !(NUM.test(w) || name)) return;
             const p = want[want.length - 1];
             if (p && p.i === i - 1 && p.num && NUM.test(w)) { p.w += ' ' + w; p.i = i; } else want.push({ w, i, num: NUM.test(w) });
           });
@@ -426,15 +426,24 @@ ${EX.map(([s, steps, cant]) => s + ' → ' + JSON.stringify({ steps, cant })).jo
           if (exIn.has(s1) || !ok(s1)) { cant.push(s1); continue; }
           const v = A.parse(s1 + ' ', ctx).st.verb; if (v && ['keep', 'drop', 'best', 'look'].includes(v.k) && !CHANGE.test(q)) { cant.push(s1); continue; }
           steps.push(s1); }
-        // an order asked for ("order based on sharpness", "sort by focus") that came back as a filter ("sharp") keeps
-        // the photos it should only rank: the sharp word becomes "sharpest first"; an order still missing is said
+        // an order asked for ("order based on sharpness", "sorted by focus") that came back as a filter ("sharp") or a
+        // grouping ("by focus") keeps or splits photos it should only rank: it becomes "sharpest first" / "rank by focus";
+        // an order still missing is said
         if (ORDER.test(q) && steps.length) { const arr = () => { try { return A.parse(steps.join(' , ') + ' ', ctx).st.arr || {}; } catch (_) { return {}; } };
-          if (!arr().orderBy && SHARPQ.test(q)) { const i = steps.findIndex(x => /\bsharp\b/i.test(x) && !/\bsharpest\b/i.test(x));
-            if (i >= 0) { const t = steps[i].replace(/\bsharp\b/i, 'sharpest first'); if (ok(t)) steps[i] = t; } }
-          if (!arr().orderBy && !arr().groupBy) cant.push(((q.match(ORDER) || ['order'])[0] + ' ' + ((q.match(/\b(?:by|on|based on)\s+(\w+)/i) || [])[1] || '')).trim()); }
+          const swap = (re, to) => { if (arr().orderBy) return; const i = steps.findIndex(x => re.test(x)); if (i < 0) return; const t = steps[i].replace(re, to); if (ok(t)) steps[i] = t; };
+          if (SHARPQ.test(q)) { swap(/\b(?:rows )?by focus\b/i, 'rank by focus'); swap(/\bsharp\b(?! first)/i, 'sharpest first'); }
+          if (!arr().orderBy) cant.push((q.match(new RegExp(ORDER.source + '(?:\\s+(?:by|on|based on))?(?:\\s+\\w+)?', 'i')) || ['an order'])[0]); }
+        // a weekday or date is the shoot's own day, never the model's guess: plumbing knows each day's date
+        const handled = new Set();
+        { const named = q.match(WEEKDAY), dayOf = {}; (ctx.dayHas || []).forEach(d => { if (ctx.day0 == null) return; const t = new Date(ctx.day0); t.setDate(t.getDate() + d - 1); dayOf[t.toLocaleDateString('en-GB', { weekday: 'long' }).toLowerCase()] = (dayOf[t.toLocaleDateString('en-GB', { weekday: 'long' }).toLowerCase()] || []).concat(d); });
+          if (named && !/\bday \d/i.test(q)) { const w = named[0].toLowerCase().replace(/s$/, ''), want = dayOf[w] || [], all = (ctx.dayHas || []).length;
+            for (let i = steps.length - 1; i >= 0; i--) { const t = steps[i].replace(/\bday \d+\b/gi, m => want.includes(+m.slice(4)) ? m : '').replace(/\s+/g, ' ').trim(); if (t !== steps[i]) { if (t && ok(t)) steps[i] = t; else steps.splice(i, 1); } }
+            if (!want.length) cant.push(named[0]);
+            else if (want.length === 1 && all > 1 && !steps.some(x => new RegExp('\\bday ' + want[0] + '\\b', 'i').test(x))) { if (steps.length && ok('day ' + want[0] + ' ' + steps[0])) steps[0] = 'day ' + want[0] + ' ' + steps[0]; else steps.unshift('day ' + want[0]); }
+            handled.add(named[0].toLowerCase()); } }
         const have = new Set(steps.join(' ').toLowerCase().split(/\s+/));
         for (const c of (Array.isArray(r.cant) ? r.cant : [])) { const w = String(c).toLowerCase().split(/\s+/).filter(x => x && !FILL.has(x)); if (w.length && !ok(c) && !w.every(x => have.has(x))) cant.push(String(c)); }
-        return { q: steps.join(', then '), cant: [...new Set([...narrowLost(q, steps, cant), ...cant])].slice(0, 3), ms: +r.ms || 0, model: String(r.model || '') };
+        return { q: steps.join(', then '), cant: [...new Set([...narrowLost(q, steps, cant, handled), ...cant])].slice(0, 3), ms: +r.ms || 0, model: String(r.model || '') };
       }, () => null);
     },
     // A question asked of the shoot's signals (Debug builds; a Release app answers null): which
