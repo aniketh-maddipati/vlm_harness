@@ -36,7 +36,7 @@ bridge.askModel = { steps: ['evening', 'sharp keep', 'blurp zz'], cant: ['the vi
 await key('Slash', 300); const u0 = (await st()).undo, k0 = (await st()).kept;
 await type('the after dark frames with the vibe'); await key('Enter', 600); let s = await st();
 const m = (bridge.asked || [])[0] || {};
-ok(asked() === 1 && m.user === 'the after dark frames with the vibe' && /day 1, day 2/.test(m.system) && /WHO/.test(m.system), 'an unread phrase asks once, with the shoot\'s own words in the prompt', [asked(), m.user]);
+ok(asked() === 1 && m.user === 'the after dark frames with the vibe' && /day 1 \(Tue 1 Sept?\), day 2 \(Wed 2 Sept?\)/.test(m.system) && /weekday or date/.test(m.system) && /WHO/.test(m.system), 'an unread phrase asks once, with the shoot\'s own words in the prompt', [asked(), m.user]);
 ok(s.mq === 'evening' && /⇥ “evening”/.test(s.why), 'the model\'s step shown as ⇥ "…"', s);
 ok(/can’t do .*the vibe/.test(s.why) && /sharp keep/.test(s.why) && /blurp zz/.test(s.why) && !/can’t do[^·]*\bevening\b,/.test(s.why), 'what it can\'t do is said: the step the grammar can\'t read, the keep nobody asked for, the can\'t it named', s.why);
 ok(s.undo === u0 && s.kept === k0 && s.view === 0, 'nothing applied by the answer', s);
