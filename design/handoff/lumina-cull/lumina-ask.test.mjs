@@ -200,7 +200,7 @@ eq('multi-word completes',co('alr').ghost,'eady here');
   const W=[{id:0,text:['goddfellas']},{id:1,text:['coddíelas']},{id:2,text:['cold','beer']},{id:3,text:['goldfish']}].map(p=>({...p,kind:'raw'})), CW=A.context(W);
   eq('…one sign read two ways in two frames (what the app read): both, accents folded',A.resolve(A.parse('goodfellas',CW).st,W,CW).ids,[0,1]);
   eq('…the second way alone is not close enough',A.resolve({scope:[{k:'text',v:'goodfellas',not:false}],verb:{k:'show'},unknown:[]},W.slice(1),A.context(W.slice(1))).ids,[]);
-  eq('the sharpest westin is one; the best ones is not',[s2('keep the sharpest westin').verb,s2('keep the best ones').verb,s2('keep the best 3').verb],[{k:'best',n:1},{k:'best',n:null},{k:'best',n:3}]);
+  eq('the sharpest westin is one; the best ones is not',[s2('keep the sharpest westin').verb,s2('keep the best ones').verb,s2('keep the best 3').verb,s2('keep the sharpest goodfellas').verb,s2('keep the best shots').verb],[{k:'best',n:1},{k:'best',n:null},{k:'best',n:3},{k:'best',n:1},{k:'best',n:null}]);
   { const U=[{id:0,people:true,text:[]},{id:1,people:false,text:['the','bund']},{id:2,people:true,text:[]}].map(p=>({...p,kind:'raw'})), CU=A.context(U);
     eq('no photo is both says what each part finds',A.plan(A.parse('people on the bund',CU).st,U,CU).why,'with people 2 and says “bund” 1 — no photo is both'); }
   eq('a list of things seen is either, a word of its own is not',s2('signs and people').scope.map(c=>!!c.or),[false]);
