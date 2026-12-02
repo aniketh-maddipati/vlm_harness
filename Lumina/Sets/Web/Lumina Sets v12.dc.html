@@ -305,6 +305,7 @@ a{color:#EFECE6}a:hover{color:#B8B3AB}
         <div data-lumina="handoff-bar" style="position:sticky;top:0;z-index:5;margin:0 calc(-1 * clamp(16px,3vw,48px));padding:28px clamp(16px,3vw,48px) 16px;background:linear-gradient(#1E1D1B 82%,rgba(30,29,27,0));display:flex;align-items:center;gap:12px;flex-wrap:wrap"><div style="flex:1;min-width:0;font-family:'Iowan Old Style','Palatino',Georgia,serif;font-weight:400;font-size:28px;color:#EFECE6">{{ ho.l1 }}</div><div data-tip="{{ ho.priTip }}" data-lumina="handoff-primary" role="button" sc-camel-tab-index="0" aria-disabled="{{ ho.dis }}" sc-camel-on-click="{{ ho.priGo }}" style="flex:none;display:flex;align-items:center;gap:10px;padding:11px 20px;border-radius:12px;background:{{ ho.btnBg }};box-shadow:{{ ho.btnRing }};color:{{ ho.btnFg }};opacity:{{ ho.btnOp }};font-weight:800;font-size:15px;cursor:pointer;transition:background 200ms ease-out, color 200ms ease-out, opacity 200ms ease-out" style-hover="filter:brightness(1.05)" style-active="transform:translateY(1px) scale(0.98)" style-focus="outline:2px solid #FFD27A;outline-offset:2px"><sc-if value="{{ ho.priKOn }}" hint-placeholder-val="{{ true }}"><span style="padding:2px 6px;border-radius:5px;background:rgba(30,29,27,0.14);font-size:12px">{{ ho.priK }}</span></sc-if>{{ ho.priT }}</div></div>
         <sc-if value="{{ ho.l2 }}" hint-placeholder-val="{{ false }}"><div data-lumina="save-empty" style="margin-top:-10px;color:#B8B3AB;font-size:13px;line-height:1.55">{{ ho.l2 }}</div></sc-if>
         <sc-if value="{{ ho.dest }}" hint-placeholder-val="{{ true }}"><div data-lumina="save-dest" title="{{ ho.destTip }}" style="margin-top:-10px;color:#9A958D;font-size:13.5px;line-height:1.55;overflow-wrap:anywhere">{{ ho.dest }}</div></sc-if>
+        <sc-if value="{{ ho.xaOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="save-ask" style="display:flex;flex-direction:column;gap:6px;max-width:760px"><div style="display:flex;align-items:center;gap:10px;height:40px;padding:0 6px 0 14px;border-radius:12px;background:#262523;box-shadow:inset 0 0 0 1px rgba(239,236,230,0.07)"><span aria-hidden="true" style="flex:none;color:#FFD27A;font-weight:600">/</span><input data-lumina="save-ask-q" ref="{{ ho.xaRef }}" type="text" value="{{ ho.xaQ }}" sc-camel-on-change="{{ ho.xaType }}" sc-camel-on-key-down="{{ ho.xaKey }}" aria-label="Say which photos, where and how" placeholder="{{ ho.xaPh }}" sc-camel-spell-check="false" autocomplete="off" style="flex:1;min-width:0;height:100%;box-sizing:border-box;padding:0;margin:0;border:none;outline:none;background:transparent;color:#EFECE6;font:inherit;font-size:15px;caret-color:#FFD27A"><sc-if value="{{ ho.xaBackOn }}" hint-placeholder-val="{{ false }}"><div role="button" sc-camel-tab-index="0" data-lumina="save-ask-back" title="Sets Save back to what it was before the line changed it" sc-camel-on-click="{{ ho.xaBack }}" style="flex:none;padding:5px 10px;border-radius:8px;background:rgba(239,236,230,0.09);color:#EFECE6;font-size:13px;cursor:pointer;white-space:nowrap" style-hover="background:rgba(239,236,230,0.16)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Put back</div></sc-if></div><sc-if value="{{ ho.xaSay }}" hint-placeholder-val="{{ false }}"><span data-lumina="save-ask-say" role="status" style="color:{{ ho.xaSayC }};font-size:13px;line-height:1.45;overflow-wrap:anywhere">{{ ho.xaSay }}</span></sc-if></div></sc-if>
         <sc-if value="{{ ho.onCard }}" hint-placeholder-val="{{ false }}">
           <div data-lumina="handoff-card" role="alert" style="display:flex;align-items:flex-start;gap:12px;padding:14px 16px;border-radius:12px;background:#2A2927;box-shadow:0 0 0 1px rgba(239,236,230,0.12)"><span style="flex:none;width:22px;height:22px;border-radius:50%;background:#FFD27A;color:#1E1D1B;font-weight:800;display:grid;place-items:center">!</span><div style="display:flex;flex-direction:column;gap:4px;line-height:1.55"><span style="color:#EFECE6;font-weight:700">Files are on a memory card</span><span style="color:#B8B3AB">Sidecars can't be written to a card. Copy the folder to your Mac, then open it with ⌘O. Your decisions are kept.</span></div></div>
         </sc-if>
@@ -2040,6 +2041,7 @@ class Component extends DCLogic {
       {id:'st-rejected',dot:'#FF8A7A',t:rej.length?this.hoPl(rej.length,'rejected photo')+' · '+this.hoB(rejB)+' you can free':'No rejected photos',btns:rej.length?[btn('st-finder','Delete in Finder…','Opens Finder with these RAWs selected. Lumina deletes nothing.',!oc&&!!sd,()=>this.hoDeleteInFinder(rej))]:[]},
       {id:'st-drive',dot:dv?(low?'#FFD27A':'#9ED7B0'):'#6E6A64',t:dv?dv.name+' · '+this.hoB(dv.free)+' free of '+this.hoB(dv.total):pl?'The drive with this shoot did not say how much is free':'Reading the drive…',btns:[]}];
     o.storeNote=s.finderSel?s.finderSel:'';
+    Object.assign(o,this.xaView(!!run));
     return o; }
   // The JPEG folder the next save writes: "JPEG", or "JPEG 2"… when an earlier save of this shoot used the name.
   hoJpgFo(base){ const used=new Set(this.hoGet('saves').filter(e=>e.kind==='jpeg'&&e.st!=='trash'&&Component.hoDir(e.dir)===base).map(e=>Component.hoBase(e.dir))); let fo='JPEG'; for(let i=2;used.has(fo);i++) fo='JPEG '+i; return fo; }
@@ -2095,9 +2097,42 @@ class Component extends DCLogic {
     if(cmd&&k==='Enter'){ e.preventDefault(); if(e.repeat||Date.now()-(this._viewT||0)<800) return true; if(this.onCard()){ this.say('copy the folder to disk first · then ⌘O'); return true; } if(this.saveGuard()) this.runExport(); return true; }
     if(cmd&&code==='KeyZ'){ e.preventDefault(); if(!e.repeat){ if(e.shiftKey) this.redo(); else this.undo(); } return true; }
     if(cmd||e.altKey) return false;
+    if(k==='/'&&this.xaApi()){ e.preventDefault(); const el=this.xaRef.current; if(el) el.focus(); return true; }
     if(k==='Escape'){ e.preventDefault(); this.setView('cull'); return true; }
     if(k==='Enter'){ e.preventDefault(); this.say('⌘⏎ saves'); return true; }
     return false; }
+  // ——— Save's ask line (an added element, Debug only: it exists when lumina-ask.js is loaded, as Pick's does). A phrase says which
+  // photos, where and how ("everything as jpeg to the T7", "ratings only, next to each raw", "full size"); ⏎ sets Photos, Save to
+  // and Then exactly as their own controls do (hoPref, hoSaveToSet) and nothing else. It never saves: ⌘⏎ and the button do, and
+  // ⌘⏎ is not read while the caret is in the line. A place is one Save already lists and may save into (the folders let in, a
+  // drive let in whole; never a card), named; the line opens no folder panel. Put back sets what the line changed as it was.
+  xaRef = React.createRef();
+  xaApi(){ const L=typeof window!=='undefined'&&window.LuminaAsk; return L&&L.surface?L.surface('export'):null; }
+  // Save as the line reads it: its own choices, counts, switches and the places it lists, all from what the page already holds
+  xaCtx(){ const A=this.xaApi(), w=this.hoW()||Component.HO0(), pl=w.pl, host=this.hoHost(), sd=this.hoShootDir(), dX=this.hoDest('xmp'), jpx=this.hoJpx(), P=[], D=[], seen=new Set(), put=(L,o,k)=>{ if(!seen.has(k)){ seen.add(k); L.push(o); } };
+    if(pl&&host){ (pl.places||[]).forEach(p=>{ if(p.kind==='shoot'||!p.path) return; if(p.card) put(D,{name:p.name,why:'Sidecars can\'t be written to a card'},p.path); else put(P,{name:String(p.name),path:String(p.path)},p.path); });
+      (pl.drives||[]).forEach(d=>{ if(d.path==='/'||!d.path) return; if(d.granted===true&&!d.card) put(P,{name:String(d.name),path:String(d.path)},d.path); else put(D,{name:String(d.name),why:d.card?'Nothing is saved on a memory card':'Lumina has no access to '+d.name+' yet'},d.path); }); }
+    const dest=dX==null?{to:'ask'}:dX===''?{to:'raw'}:{path:dX,name:(P.find(p=>p.path===dX)||{name:Component.hoBase(dX)}).name};
+    return A.context([],{at:'Save',unit:'photo',go:'⌘⏎',scope:this.hoOpt('scope','picks'),scopes:[['picks','Picks'],['all','Everything']].map(([v,t])=>({v,t,n:this.saveIds(v).length})),dest,can:{ask:!!host,raw:!!host&&!!(sd||this.destRoot())},places:P,denied:D,
+      opts:[{key:'jpg',t:'Finished JPEGs',v:!!this.hoOpt('jpg',true)},{key:'jpgPx',t:'JPEG size',v:jpx==null?'full':jpx,vals:Component.HO_JPX.map(v=>v==null?'full':v),needs:'jpg'},{key:'rate',t:'Rating files',v:true,fixed:'Save always writes the rating files'}]}); }
+  xaCalc(){ const A=this.xaApi(), q=(this.state.xa||{}).q||''; if(!A||!q.trim()) return null; try{ const ctx=this.xaCtx(), c=A.chain(q,[],ctx); return {A,ctx,c,p:c.plan}; }catch(_){ return null; } }
+  // The plan's ops through the controls' own setters: scope and option are Save's prefs (one write), dest is Save to. Any other op,
+  // and a place Save does not list now, is dropped.
+  xaApply(ops,ctx){ const pf={}; let dest=null; (ops||[]).forEach(o=>{ if(!o) return; if(o.op==='scope'&&(o.v==='picks'||o.v==='all')) pf.scope=o.v; else if(o.op==='option'&&o.key==='jpg') pf.jpg=!!o.v; else if(o.op==='option'&&o.key==='jpgPx'&&Component.HO_JPX.includes(o.v==='full'?null:o.v)) pf.jpgPx=o.v==='full'?null:o.v; else if(o.op==='dest') dest=o; });
+    if(Object.keys(pf).length){ this._hoPlan=null; this.hoPref(pf); }
+    if(dest){ if(dest.to==='ask'){ if(ctx.can.ask) this.hoSaveToSet('ask'); } else if(dest.to==='raw'){ if(ctx.can.raw) this.hoSaveToSet('set',this.hoShootDir()||this.destRoot()); } else if(dest.path&&ctx.places.some(p=>p.path===dest.path)) this.hoSaveToSet('set',dest.path); } }
+  xaGo(){ const a=this.state.xa||{q:''}, r=this.xaCalc(); if(!r) return; const p=r.p; if(this.state.ex.run&&this.state.ex.run.busy) return this.setState({xa:{q:a.q,why:'A save is running',bad:true}});
+    if(!p.ok) return this.setState({xa:{q:a.q,why:p.why?p.why.charAt(0).toUpperCase()+p.why.slice(1):'Nothing to set: say Picks or Everything, a place, JPEGs',bad:!p.done}});
+    this._xaUndo={ops:p.undo,at:this._hoEnter,run:this._hoRun||0}; this.xaApply(p.ops,r.ctx); this.setState({xa:{q:'',why:p.report+' · ⌘⏎ saves',ok:true}}); }
+  xaBack(){ const U=this._xaUndo; if(!U) return; this._xaUndo=null; this.xaApply(U.ops,this.xaCtx()); this.setState({xa:{q:'',why:'Put back',ok:true}}); }
+  xaKey(e){ const k=e.key, q=(this.state.xa||{}).q||''; e.stopPropagation&&e.stopPropagation();
+    if(k==='Enter'){ e.preventDefault(); if(!e.metaKey&&!e.ctrlKey&&!e.repeat) this.xaGo(); return; }
+    if(k==='Escape'){ e.preventDefault(); if(q) this.setState({xa:{q:''}}); else if(e.target&&e.target.blur) e.target.blur(); return; }
+    if(k==='Tab'&&!e.shiftKey&&q){ const A=this.xaApi(); let g=''; try{ g=A.complete(q,this.xaCtx()).ghost; }catch(_){} if(g){ e.preventDefault(); this.setState({xa:{q:q+g+' '}}); } } }
+  xaView(busy){ const A=this.xaApi(); if(!A||busy||this.onCard()) return {xaOn:false}; const a=this.state.xa||{q:''}, r=a.q.trim()&&!a.why?this.xaCalc():null, U=this._xaUndo; let say=a.why||'', c=a.why?(a.bad?'#FFD27A':a.ok?'#9ED7B0':'#B8B3AB'):'#9A958D';
+    if(r){ try{ say=r.p.ok?r.A.glimpse(r.c.st,[],r.ctx):(r.p.why||''); }catch(_){ say=''; } }
+    return {xaOn:true,xaRef:this.xaRef,xaQ:a.q,xaPh:'Which photos, where, how: everything as jpeg, full size, next to each raw · ⏎ sets it · ⌘⏎ saves',xaType:e=>this.setState({xa:{q:String(e.target.value)}}),xaKey:e=>this.xaKey(e),xaSay:say,xaSayC:c,
+      xaBackOn:!!U&&U.at===this._hoEnter&&U.run===(this._hoRun||0),xaBack:()=>this.xaBack()}; }
   // A photo's mark is keep, maybe (Handoff's M) or out (Handoff's X); any other value is dropped when a session is read.
   static clean(m){ const o={}; Object.entries(m||{}).forEach(([k,v])=>{ if(v==='keep'||v==='maybe'||v==='out') o[k]=v; }); return o; }
   // ——— render

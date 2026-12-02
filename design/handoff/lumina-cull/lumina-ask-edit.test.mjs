@@ -17,7 +17,7 @@ const rd=t=>A.parse(t+' ',cx()).st.scope.filter(c=>c.k==='ed').map(c=>c.v);
 eq('pick: a look word is still pick’s verb',P0.parse('day 2 warmer',P0.context([])).st.verb,{k:'look',key:'temp',dir:1,amount:null});
 eq('pick: the look op is as it was',P0.plan(P0.parse('warmer',P0.context(I0)).st,I0).ops[0],{op:'look',ids:['p1','p2','p3','p4','p5','p6'],key:'temp',by:400});
 eq('pick: no edit words',P0.parse('shadows up',P0.context([])).st.unknown,['shadows']);
-eq('skim: no edit words',P0.surface('skim').parse('warmer ',P0.surface('skim').context([])).st.unknown,['warmer']);
+eq('skim: no edit words (warmer is Skim’s own now, over a clip’s look)',P0.surface('skim').parse('shadows ',P0.surface('skim').context([])).st.unknown,['shadows']);
 eq('built once',P0.surface('edit'),A);
 
 // reading: relative
