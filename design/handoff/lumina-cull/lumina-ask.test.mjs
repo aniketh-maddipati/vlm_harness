@@ -173,7 +173,11 @@ eq('multi-word completes',co('alr').ghost,'eady here');
   eq('…as or chips that toss together',i2('toss the signs'),[0,3]);
   eq('a scene word with no label in the shoot is unknown',s2('mountains ').unknown,['mountains']);
   const B=[{id:0,sharp:.3,alike:'a'},{id:1,sharp:.8,alike:'a'},{id:2,sharp:.5,alike:'b'},{id:3,sharp:.4,alike:'b',stack:'s'},{id:4,sharp:.9}].map(p=>({...p,kind:'raw'})), CB=A.context(B);
-  eq('each burst follows the canvas rows that look alike',A.resolve(A.parse('best of each burst',CB).st,B,CB).ids,[1,2]); }
+  eq('each burst follows the canvas rows that look alike',A.resolve(A.parse('best of each burst',CB).st,B,CB).ids,[1,2]);
+  eq('signs and storefronts is a list: either one',i2('signs and storefronts'),[1,2]);
+  eq('…and toss covers the whole list',i2('toss the signs and storefronts'),[0,3]);
+  eq('…but people and sky still means both',s2('people and cityscape').scope.map(c=>!!c.or),[false,false,true]);
+  eq('bursts missing from what the scope found say so',A.plan(s2('signs, best of each burst'),T,CT).why,'none of these 2 photos is in a burst'); }
 
 // more words from the SD card (2026-11-30): but, it, except, read, sharpest, each burst
 { eq('but, it, except',[st('people but not blurry').scope,st('day 1 except kept').scope],[[{k:'has',v:'people',not:false},{k:'is',v:'soft',not:true}],[{k:'day',v:1,not:false},{k:'keep',v:true,not:true}]]);
