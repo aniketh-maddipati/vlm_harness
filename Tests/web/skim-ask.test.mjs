@@ -24,7 +24,7 @@ const win = {}; vm.runInNewContext(fs.readFileSync(path.join(DIR, 'lumina-video-
 const V = win.LuminaVideo, clips = V.clips;
 
 test('a clip becomes a record with its measures, and none before its facts are ready', () => {
-  const c = {id:'a', t:'2026-07-14T16:20:00', dur:12, fps:59.94, w:3840, h:2160, profile:{gamma:'S-Log3'}, facts:{state:'ready', ev:-1.2, crush:7, sharp:0.2, motion:'shake', bump:3}};
+  const c = {id:'a', t:'2026-07-14T16:20:00', dur:12, fps:59.94, w:3840, h:2160, profile:{gamma:'S-Log3'}, facts:{state:'ready', ev:-1.2, crush:7, sharp:0.2, motion:'shaky', shake:{clip:0.8, worst:1.1, pan:12}, bump:3}};
   const p = {id:'b', t:'2026-07-14T16:21:00', dur:4, fps:23.976, w:1080, h:1920, profile:{gamma:null}, facts:{state:'pending', ev:0, crush:0, sharp:0}};
   const [a, b] = C.askItems([c, p], {a:'cut'}, {a:0, b:1});
   assert.deepEqual({mark:a.mark, measured:a.measured, sharp:a.sharp, ev:a.ev, crush:a.crush, motion:a.motion, bump:a.bump, tall:a.tall, gamma:a.gamma, chapter:a.chapter},
@@ -68,9 +68,10 @@ test('where an empty line may start: words the line reads, from what the shoot h
   assert.equal(X.days > 1, L.includes('day 1'), 'days only when the shoot has more than one');
 });
 
-test('motion is not measured on this page: the line is told, and no start offers it', () => {
-  assert.match(src, /noMotion:true/);
-  const items = C.askItems(clips, {}, {}), X = A.context(items, {rate:V.shoot.rate, noMotion:true});
+test('motion is not measured until the Mac answers: the line is told, and no start offers it', () => {
+  assert.match(src, /noMotion:!items\.some\(it => it\.pan != null\)/);
+  const items = C.askItems(clips, {}, {}), X = A.context(items, {rate:V.shoot.rate, noMotion:!items.some(it => it.pan != null)});
+  assert.ok(items.every(it => it.shake == null), 'the sample shoot has no shake measure');
   assert.ok(!C.askStarts(X, items).some(w => /shak|pan|stead/.test(w)));
   for (const w of ['shaky', 'pans', 'steady']) { const p = A.chain(w, items, X).plan; assert.equal(p.ok, false, w); assert.match(p.why, /^motion is not measured yet/); }
 });

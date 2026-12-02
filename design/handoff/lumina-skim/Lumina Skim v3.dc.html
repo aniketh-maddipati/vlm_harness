@@ -949,7 +949,7 @@ html:not([data-full]) [data-lumina=steps] [role=tab][aria-selected=true] { text-
 <button type="button" data-lumina="rail-keep" data-well="keep" aria-pressed="{{ cv.keepOn }}" title="K · on / off" onClick="{{ wClick }}" style="box-sizing:border-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;order:9;flex:none;margin-top:auto;height:46px;border-radius:10px;text-align:center;font-size:14px;font-weight:700;background:{{ cv.keepBg }};color:{{ cv.keepFg }};box-shadow:inset 0 0 0 1px {{ cv.keepRing }}">{{ cv.keepT }}</button>
           <sc-for list="{{ cv.groups }}" as="gr" hint-placeholder-count="3"><div data-facts="{{ gr.key }}" style="order:{{ gr.order }};grid-column:{{ gr.span }};align-self:start;display:flex;flex-direction:column;gap:3px;line-height:1.45;padding:10px 12px;border-radius:9px;background:{{ gr.bg }};box-shadow:inset 0 0 0 1px {{ gr.line }}">
             <span style="font-size:11px;letter-spacing:0.08em;text-transform:uppercase;font-weight:700;color:{{ gr.tc }}">{{ gr.t }}</span>
-            <sc-for list="{{ gr.rows }}" as="fl" hint-placeholder-count="5"><div style="display:grid;grid-template-columns:84px minmax(0,1fr);gap:10px"><span style="color:#9A958D">{{ fl.k }}</span><span style="color:{{ fl.c }};font-family:{{ fl.ff }};font-size:{{ fl.fs }};overflow-wrap:anywhere">{{ fl.v }}</span></div></sc-for>
+            <sc-for list="{{ gr.rows }}" as="fl" hint-placeholder-count="5"><div title="{{ fl.tip }}" style="display:grid;grid-template-columns:84px minmax(0,1fr);gap:10px"><span style="color:#9A958D">{{ fl.k }}</span><span style="color:{{ fl.c }};font-family:{{ fl.ff }};font-size:{{ fl.fs }};overflow-wrap:anywhere">{{ fl.v }}</span></div></sc-for>
           </div></sc-for>
         </div>
       </div>
@@ -1455,7 +1455,7 @@ class Component extends DCLogic {
     window.luminaSkimAirdrop = {arrived:n => this.adArrived(n), changed:r => { this.ad = {...(this.ad || {}), on:!!(r && r.on), folder:(r && r.folder) || null, busy:false}; this.setState(s => ({tick:(s.tick || 0) + 1})); }, state:() => ({...(this.ad || {})})}; this.adRead();
     window.luminaSkimKeep = {take:() => this.keepTake(), reopen:kept => this.keepReopen(kept), offer:kept => this.keepOffer(kept), state:() => this.keepAt || 'idle'};
     // luminaSkimDebug() reports; luminaSkimDebug('panel') also opens the Working memory panel, luminaSkimDebug('off') hides it again, luminaSkimDebug('colour') saves the colour check frames, luminaSkimDebug('heat', 0…3) and luminaSkimDebug('memory', 0…2) pretend the Mac is warm or short of memory.
-    window.luminaSkimDebug = (what, n) => { if (what === 'ranges') return this.ranges(); if (what === 'series') return this.readSeries(this.d && this.d.clips ? this.d.clips[n | 0] : null).then(S => S && S.state === 'ready' ? {...S, samples:Component.serSamples(S)} : S); if (what === 'panel') this.setState({dbg:true, memOn:true}); else if (what === 'off') this.setState({dbg:false, memOn:false}); else if (what === 'colour') this.colourCheck(); else if (what === 'heat') { this.simHeat = Math.max(0, Math.min(3, n | 0)); this.setState(s => ({tick:(s.tick || 0) + 1})); } else if (what === 'memory') { this.simMem = Math.max(0, Math.min(2, n | 0)); this.shed(this.simMem); this.setState(s => ({tick:(s.tick || 0) + 1})); } return {thumbs:this.thumbs.stats(), clips:this.d ? this.d.clips.length : 0, withCover:this.d ? this.d.clips.filter(c => c.frames && c.frames[this.firstIdx()]).length : 0}; };
+    window.luminaSkimDebug = (what, n) => { if (what === 'ranges') return this.ranges(); if (what === 'shake') return this.d && this.d.clips ? this.d.clips.map(c => ({name:c.name, motion:(c.facts || {}).motion || null, shake:(c.facts || {}).shake || null})) : null; if (what === 'series') return this.readSeries(this.d && this.d.clips ? this.d.clips[n | 0] : null).then(S => S && S.state === 'ready' ? {...S, samples:Component.serSamples(S)} : S); if (what === 'panel') this.setState({dbg:true, memOn:true}); else if (what === 'off') this.setState({dbg:false, memOn:false}); else if (what === 'colour') this.colourCheck(); else if (what === 'heat') { this.simHeat = Math.max(0, Math.min(3, n | 0)); this.setState(s => ({tick:(s.tick || 0) + 1})); } else if (what === 'memory') { this.simMem = Math.max(0, Math.min(2, n | 0)); this.shed(this.simMem); this.setState(s => ({tick:(s.tick || 0) + 1})); } return {thumbs:this.thumbs.stats(), clips:this.d ? this.d.clips.length : 0, withCover:this.d ? this.d.clips.filter(c => c.frames && c.frames[this.firstIdx()]).length : 0}; };
     this._rs = () => { clearTimeout(this.rsT); this.rsT = setTimeout(() => this.setState({vw:this.vwNow(this.state.phone), vh:window.innerHeight}), 80); }; window.addEventListener('resize', this._rs);
     if (this.phoneSaved()) this.setPhone(true, false);
     // S-Log3 / S-Gamut3.Cine → Rec.709: the curve per channel, then the gamut, fitted to the full transform in display space.
@@ -2816,10 +2816,10 @@ class Component extends DCLogic {
     const all = ids.every(id => st.sel.indexOf(id) >= 0) && st.sel.length === ids.length; this.kbAt = Date.now(); this.setState({sel:all ? [] : ids, cur:ids[0], box:null});
   };
   // What a tile says about the clips in it: the words of their notes, in a fixed order, image trouble first.
-  static NOTE = ['can’t read', 'dark', 'bright', 'soft', 'crushed', 'motion', 'bump', 'other rate', 'no profile', 'no .XML'];
+  static NOTE = ['can’t read', 'dark', 'bright', 'soft', 'crushed', 'shaky', 'bump', 'other rate', 'no profile', 'no .XML'];
   cvNotes(c) {
     const f = c.facts || {}, ch = this.chips(c); if (ch.pending) return {pending:true, notes:[]};
-    const W = {ev:f.ev > 0 ? 'bright' : 'dark', soft:'soft', motion:'motion', bump:'bump', crush:'crushed', rate:'other rate', profile:'no profile', sidecar:'no .XML'};
+    const W = {ev:f.ev > 0 ? 'bright' : 'dark', soft:'soft', motion:'shaky', bump:'bump', crush:'crushed', rate:'other rate', profile:'no profile', sidecar:'no .XML'};
     const notes = ch.list.filter(x => !x.dis).map(x => W[x.key] || x.t); if (f.state === 'unreliable') notes.unshift('can’t read');
     return {pending:false, notes};
   }
@@ -2909,7 +2909,7 @@ class Component extends DCLogic {
     return clips.map(c => { const f = c.facts || {}, ok = f.state === 'ready', p = c.profile || {}, t = Date.parse(c.t);
       return {id:c.id, date:isFinite(t) ? t : null, mark:(marks && marks[c.id]) || null, dur:c.dur == null ? null : c.dur, fps:c.fps || null, w:c.w || null, h:c.h || null, tall:c.w && c.h ? c.h > c.w : null,
         gamma:p.gamma == null ? null : p.gamma, measured:ok ? true : null, sharp:ok && f.sharp != null ? f.sharp : null, ev:ok && f.ev != null ? f.ev : null, crush:ok && f.crush != null ? f.crush : null,
-        motion:ok ? f.motion || null : null, bump:ok && f.bump != null, bumpAt:ok && f.bump != null && f.idx && f.idx[f.bump] != null && c.fps ? Math.round(f.idx[f.bump] / c.fps * 100) / 100 : null, series:c.series && c.series.state === 'ready' ? Component.serSamples(c.series) : null, chapter:gOf && gOf[c.id] != null ? gOf[c.id] : null}; });
+        motion:ok && f.shake ? (f.motion ? 'shake' : null) : null, shake:ok && f.shake ? f.shake.clip : null, pan:ok && f.shake ? f.shake.pan : null, bump:ok && f.bump != null, bumpAt:ok && f.bump != null && f.idx && f.idx[f.bump] != null && c.fps ? Math.round(f.idx[f.bump] / c.fps * 100) / 100 : null, series:c.series && c.series.state === 'ready' ? Component.serSamples(c.series) : null, chapter:gOf && gOf[c.id] != null ? gOf[c.id] : null}; });
   }
   // marksStep: the marks after a step over clips that end on different marks is redone (back false) or undone (back true).
   static marksStep(marks, step, back) { const out = {...marks}, to = back ? step.prev : step.next; step.ids.forEach(id => { const v = to[id]; if (v) out[id] = v; else delete out[id]; }); return out; }
@@ -2941,7 +2941,7 @@ class Component extends DCLogic {
     const key = [st.cur, st.sel.join(','), d.clips.length, d.clips.reduce((n, c) => n + (c.facts && c.facts.state === 'ready' ? 1 : 0), 0), this._serTick || 0].join('\n'), E0 = this._askE;
     if (E0 && E0.key === key && E0.marks === st.marks && E0.view === st.askView && E0.d === d) return E0;
     const gOf = this.gOfAll || {}, items = Component.askItems(d.clips, st.marks, gOf), V = st.askView && st.askView.length ? new Set(st.askView) : null, pool = V ? items.filter(it => V.has(it.id)) : items;
-    const ctx = A.context(items, {rate:(d.shoot && d.shoot.rate) || null, cursor:{chapter:st.cur != null && gOf[st.cur] != null ? gOf[st.cur] : null}, selection:new Set(st.sel), noMotion:true});
+    const ctx = A.context(items, {rate:(d.shoot && d.shoot.rate) || null, cursor:{chapter:st.cur != null && gOf[st.cur] != null ? gOf[st.cur] : null}, selection:new Set(st.sel), noMotion:!items.some(it => it.pan != null)});
     const ctxSel = st.sel.length ? {...ctx, view:new Set(st.sel)} : null, ctxView = V ? {...ctx, view:V} : null;
     const all = c => c.Ps.some(P => P.st.scope.some(x => x.k === 'where' && x.v === 'all' && !x.not));
     const run = t => { let c = A.chain(t, pool, ctx); if (V && all(c)) c = A.chain(t, items, ctx);
@@ -3986,7 +3986,7 @@ class Component extends DCLogic {
         facts.push({k:'exposure', v:(f.ev > 0 ? '+' : f.ev < 0 ? '−' : '') + Math.abs(f.ev).toFixed(1) + ' stops' + dsx('ev')});
         facts.push({k:'crushed', v:this.pct(f.crush) + dsx('crush')});
         facts.push({k:'sharpness', v:(f.sharp < 0.35 ? 'soft' : 'sharp') + ' · ' + f.sharp.toFixed(2) + (f.n ? f.n === 1 ? ' · one frame' : ' · lowest of ' + f.n + ' frames' : '') + dsx('soft')});
-        facts.push({k:'motion', v:(f.motion || '—') + dsx('motion')});   // camera shake is not measured yet: no answer is not "steady"
+        facts.push({k:'motion', v:Component.shakeSay(f, !!this.shakeApi()) + dsx('motion'), tip:Component.SHAKE_TIP, c:f.shake ? null : '#9A958D'});   // the Mac's measure (shakePump); in a browser no answer is not "steady"
         facts.push({k:'bump', v:(f.bump != null ? 'frame ' + ((f.idx ? f.idx[f.bump] : f.bump) + 1) : f.n && f.n < 3 ? '—' : 'none') + dsx('bump')});
         if (f.prov) facts.unshift({k:'measured', v:this.fromN(f.n || 1) + ' of ' + f.of + ' · more as you watch', c:'#9A958D'});
       }
@@ -4000,7 +4000,7 @@ class Component extends DCLogic {
       facts.push({k:'recorded', v:c.t.slice(0, 10) + ' · ' + c.t.slice(11, 19)});
       facts.push({k:'path', v:c.path, c:'#9A958D'});
       facts.push({k:'mark', v:m ? this.W(m) : 'undecided', c:m ? MK[m] : '#9A958D'});
-      facts.forEach(x => { if (!x.c) x.c = '#EFECE6'; x.ff = x.k === 'path' ? 'ui-monospace,Menlo,monospace' : 'inherit'; x.fs = x.k === 'path' ? '12px' : '14px'; });
+      facts.forEach(x => { if (!x.c) x.c = '#EFECE6'; if (!x.tip) x.tip = ''; x.ff = x.k === 'path' ? 'ui-monospace,Menlo,monospace' : 'inherit'; x.fs = x.k === 'path' ? '12px' : '14px'; });
       // the info in cards, one per kind of fact, each its own colour and texture so the eye finds it: what the clip looks like, the file, where it is
       const GK = {look:['exposure', 'crushed', 'sharpness', 'motion', 'bump', 'shape', 'measured', 'measuring', 'measures'], file:['rate', 'duration', 'size', 'format', 'profile'], where:['recorded', 'path']};
       const groups = [['look', 'Picture', '#9DB8FF', 'repeating-linear-gradient(135deg,rgba(157,184,255,0.07) 0 2px,transparent 2px 8px),rgba(157,184,255,0.08)', 1, 'auto'],
@@ -5893,7 +5893,7 @@ class Component extends DCLogic {
     }
     const prev = this.health; this.health = h; this.shed(this.effHealth().pressure);
     if ((this.state.imp && this.state.imp.done < this.state.imp.n) || !prev || prev.level !== h.level || prev.thermal !== h.thermal || prev.pressure !== h.pressure || (this.state.memOn && Math.round(prev.footprintMB || 0) !== Math.round(h.footprintMB || 0))) this.setState(s => ({tick:(s.tick || 0) + 1}));
-    this.hT = setTimeout(() => this.healthTick(), 2000);
+    this.hT = setTimeout(() => this.healthTick(), 2000); this.shakePump();
   }
   async paceWait(tok) {
     while (document.hidden && tok === this.qTok) { this.wasHidden = true; await new Promise(r => setTimeout(r, 500)); }
@@ -5966,6 +5966,42 @@ class Component extends DCLogic {
       tileMin:Math.round(272 * st.z1), tileGap:Math.round(20 * Math.min(1, st.z1 + 0.2)) + 'px ' + Math.round(18 * Math.min(1, st.z1 + 0.2)) + 'px',
       noKeepOn:!!st.noKeep && st.lv >= 2, noKeepBack:this.noKeepBack, noKeepStay:this.noKeepStay};
   }
+  // ——— Camera shake (roadmap P7.1). The Mac measures it from the clip's own frames (lumina.video.shake, the bridge's skimShake,
+  // SkimShakeReader: every frame lined up with the one before at a 320 px proxy, the camera's own movement averaged over half a
+  // second taken out, what is left as an RMS per second in % of the frame width a frame; the clip's number is its median second).
+  // Asked for after the shoot's first pass, one clip at a time, the clip on show first, never while the first pass still reads;
+  // the answer goes into the clip's facts (shake: the numbers; motion: 'shaky' only when the Mac calls the clip shaky) and is
+  // saved with its cover. A tile's chip and the ask line's "shaky" rest on the flag; the facts line always says the number.
+  // In a browser nothing measures it, and the facts line says so. Tests/web/skim-shake.test.mjs reads the plain functions.
+  static SHAKE_TIP = 'Shake: how far the picture jitters from one frame to the next once the camera’s own movement (its half-second average) is taken out, as a share of the frame width, RMS per second; the clip’s number is its median second among the calm ones (a pan under 150 % of the frame a second), the worst beside it. Shaky from ' + '1.00' + ' %.';
+  static SHAKE_SEC = 300;
+  shakeApi() { const v = typeof window !== 'undefined' && window.lumina && window.lumina.video; return v && v.shake ? v : null; }
+  // shakeFacts: the Mac's answer as the facts carry it: {motion, shake:{clip, worst, pan, fps, capped, more, sec:{pan, shake, sharp, luma}}},
+  // the seconds' arrays cut at SHAKE_SEC so a saved cover stays small (more: true when they were). Null for no measure.
+  static shakeFacts(m) {
+    if (!m || typeof m !== 'object' || !m.sec || m.pan == null) return null;   // a clip that whips from end to end has no shake number, only its pan
+    const N = Component.SHAKE_SEC, cut = a => Array.isArray(a) ? a.slice(0, N).map(v => v == null ? null : v) : [], secN = (m.sec.shake || []).length;
+    return {motion:m.shaky ? 'shaky' : null, shake:{clip:m.shake == null ? null : m.shake, worst:m.worst == null ? m.shake : m.worst, pan:m.pan || 0, fps:m.fps || null, capped:!!m.capped, more:secN > N, sec:{pan:cut(m.sec.pan), shake:cut(m.sec.shake), sharp:cut(m.sec.sharp), luma:cut(m.sec.luma)}}};
+  }
+  // keepShake: facts made again from the frames keep the shake the Mac measured
+  static keepShake(prev, f) { if (prev && prev.shake) { f.shake = prev.shake; f.motion = prev.motion || null; } return f; }
+  // shakeSay: the facts line's words. measuring: the Mac can measure it (the app), so no answer yet is "being measured".
+  static shakeSay(f, measuring) {
+    const S = f && f.shake; if (!S) return measuring ? 'being measured' : '—';
+    const p = v => (Math.round(v * 100) / 100).toFixed(2) + ' %';
+    const pan = S.pan >= 60 ? 'pans up to ' + Math.round(S.pan) + ' % a second' : '', tail = S.capped ? ' · the first 10 min' : '';
+    if (S.clip == null) return (pan || 'whips') + ' · no steady second to read' + tail;
+    return (f.motion ? 'shaky' : 'steady') + ' · ' + p(S.clip) + ' of the frame a frame' + (S.worst > S.clip + 0.005 ? ' · worst second ' + p(S.worst) : '') + (pan ? ' · ' + pan : '') + tail;
+  }
+  shakePump() {
+    const v = this.shakeApi(), d = this.d, st = this.state; if (!v || !d || d.__mock || d.__sample || !d.clips || this._shkBusy) return;
+    if (st.imp && st.imp.done < st.imp.n) return;   // never while the first pass reads: the user is waiting for those frames
+    const need = c => c && c._file && c.path && !c.trashed && c.facts && c.facts.state === 'ready' && !c.facts.shake && !c._shkNo;
+    const cur = st.cur != null && this.byId ? this.byId[st.cur] : null, c = need(cur) ? cur : d.clips.find(need); if (!c) return;
+    this._shkBusy = true;
+    Promise.resolve().then(() => v.shake(c.path)).then(m => { const f = Component.shakeFacts(m); if (f) { c.facts = {...c.facts, ...f}; c._saved = false; this.coverNote(c); this._shkTick = (this._shkTick || 0) + 1; } else c._shkNo = (m && m.why) || 'no answer'; })
+      .catch(() => { c._shkNo = 'error'; }).then(() => { this._shkBusy = false; this.bump(); setTimeout(() => this.shakePump(), 50); });
+  }
   // ——— Measures along a clip (the series). The 8 filmstrip frames say what a clip is like; a part of a clip ("the sharp
   // part", "where the camera holds still") needs measures along it. A series is numbers only, no pictures: every half
   // second (at most 240 moments, so a long clip is measured more widely apart), the same sharpness and exposure the
@@ -6012,7 +6048,7 @@ class Component extends DCLogic {
     return c._serP;
   }
   // Measures from every frame made so far, in frame order.
-  factsAll(c) { const P = c._px || {}, all = Object.keys(P).map(Number).sort((a, b) => a - b).map(k => P[k]); if (!all.length) throw 'no frames'; const f = this.provMark(this.factsOf(all), all.length); f.idx = Object.keys(P).map(Number).sort((a, b) => a - b); c.first = !!f.prov; return f; }
+  factsAll(c) { const P = c._px || {}, all = Object.keys(P).map(Number).sort((a, b) => a - b).map(k => P[k]); if (!all.length) throw 'no frames'; const f = Component.keepShake(c.facts, this.provMark(this.factsOf(all), all.length)); f.idx = Object.keys(P).map(Number).sort((a, b) => a - b); c.first = !!f.prov; return f; }
   // How many frames the measures are from (n) of how many the clip gets (of); fewer is provisional (prov).
   provMark(f, n) { const of = this.frameIdx().length; f.n = n; f.of = of; if (n < of) f.prov = true; return f; }
   firstIdx() { const f = this.frameIdx(); return f[Math.floor((f.length - 1) / 2)]; }
@@ -6098,7 +6134,7 @@ class Component extends DCLogic {
     if (this.clock) this.clock.allIn = Math.round(performance.now() - this.clock.t0);
     if (!this.state.cuts && !this.userCut) this.setState({nCut:this.fitCut(this.d.clips.length)});
     this.clockDone(); this.readyAt = Date.now(); setTimeout(() => this.bump(), 6200);
-    this.fillStart(list, tok);
+    this.fillStart(list, tok); this.shakePump();
   }
   // What can't be played is not kept (LOCAL-CHANGES 251): once every clip has been read once, a clip in a format this
   // browser can't play or a file with no video in it leaves the shoot, its frames and marks with it, and the line under
@@ -6229,7 +6265,7 @@ class Component extends DCLogic {
           this.bump();
         }
         if (px.length) this.noteSpeed((performance.now() - t0) / px.length); c.facts = this.factsAll(c); c.why = null; c.tries = 0;
-        this.senseNear(c);
+        this.senseNear(c); this.shakePump();
       } catch (x) { if (x !== 'stopped') { c.why = document.hidden || this.wasHidden ? 'hidden' : typeof x === 'string' ? x : 'error'; this.wasHidden = false; if (c.facts.state === 'pending') c.facts = {state:'unreliable'}; } }
       URL.revokeObjectURL(url); v.removeAttribute('src'); try { v.load(); } catch (x) {} this.vOpen--; this.reading.delete(c.id); this.readMs = performance.now() - t0;
       this.bump(); done(); if (this.prio && this.prio.length) setTimeout(() => this.drainPrio(), 0);
@@ -6915,7 +6951,7 @@ void main() {
     const cv = document.createElement('canvas'); cv.width = 320; cv.height = 180; const ctx = cv.getContext('2d', {willReadFrequently:true});
     for (const c of list) { if (!c.frames || !c.frames.some(Boolean)) continue; const px = [];
       for (let i = 0; i < c.frames.length; i++) { const u = c.frames[i]; if (!u) continue; try { const bm = await createImageBitmap(await (await fetch(u)).blob()); ctx.drawImage(bm, 0, 0, 320, 180); if (bm.close) bm.close(); const im = ctx.getImageData(0, 0, 320, 180), pp = this.pix(this.toDisplay(im, c)); pp.sl = this.sceneSl(im, c); px.push(pp); (c._px || (c._px = {}))[i] = pp; } catch (x) {} }
-      if (px.length) { c.facts = this.provMark(this.factsOf(px), px.length); this.setState(s => ({tick:(s.tick || 0) + 1})); } }
+      if (px.length) { c.facts = Component.keepShake(c.facts, this.provMark(this.factsOf(px), px.length)); this.setState(s => ({tick:(s.tick || 0) + 1})); } }
   }
   factsOf(px) {
         const avg = k => px.reduce((s, p) => s + p[k], 0) / px.length, mean = avg('mean');

@@ -353,7 +353,10 @@ test('a profile from metadata, or one set by hand, is never changed by a picture
   assert.equal(m.profile.gamma, 'none'); assert.equal(y.profile.gamma, 'HLG');
 });
 
-test('the Viewer does not call a clip steady: shake is not measured, so the motion row says — until it is', () => {
-  assert.doesNotMatch(src, /'steady'/);
-  assert.match(src, /facts\.push\(\{k:'motion', v:\(f\.motion \|\| '—'\)/);
+test('the Viewer does not call a clip steady before the Mac has measured it: the motion row says — (a browser) or being measured (the app)', () => {
+  assert.match(src, /facts\.push\(\{k:'motion', v:Component\.shakeSay\(f, !!this\.shakeApi\(\)\)/);
+  const shakeSay = new Function('return ' + extractMethod(src, 'shakeSay', 'static shakeSay(f, measuring) {').replace(/^static /, 'function '))();
+  assert.equal(shakeSay({state:'ready', sharp:0.5}, false), '—');
+  assert.equal(shakeSay({state:'ready', sharp:0.5}, true), 'being measured');
+  assert.match(shakeSay({state:'ready', motion:null, shake:{clip:0.1, worst:0.1, pan:3}}, true), /^steady · 0\.10 %/);
 });

@@ -1142,6 +1142,14 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             guard let shoot = body["shoot"] as? String else { return ([], nil) }
             let log = skimTrashLog
             return (await Task.detached(priority: .utility) { SkimTrash(log: log).listed(shoot: shoot) }.value.map(\.json), nil)
+        case "skimShake":
+            // Camera shake (SkimShakeReader): a clip in the opened folder read by the Mac at a 320 px proxy, each frame lined up
+            // with the one before by Vision, in the background, one clip at a time; the measure is kept in memory for the session.
+            guard let root = lastOpened, let rel = body["path"] as? String, rel.utf8.count <= 4096, let url = SkimTrash.resolve(root: root, rel: rel) else {
+                return (["why": "the clip is not in the opened folder"], nil)
+            }
+            do { return (try await SkimShakeReader.shared.measure(url: url).json, nil) }
+            catch { return (["why": (error as? SkimShakeReader.Failed)?.why ?? "the clip couldn’t be read"], nil) }
         case "skimHealth":
             // Skim's pacing: heat, Low Power Mode, memory pressure, this app's footprint (SkimHealth).
             return (SkimHealth.shared.read(slowdown: (body["slowdown"] as? NSNumber)?.doubleValue ?? 1), nil)
