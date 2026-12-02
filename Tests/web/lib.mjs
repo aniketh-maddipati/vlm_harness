@@ -150,6 +150,25 @@ export class Bridge {
     this.canvas = { path: 'image', entered: [], layouts: [], looks: [], drags: [], zooms: [], zoomRests: [], loupes: [], masks: [], statsCalls: 0, resets: 0, updates: 0 };
     this.header = { canvas: 'image', raw9: false, raw9Present: false, decoder: 8, newest: 8, offerUpdate: false, slowed: false, bodies: { 'ILCE-7M4': { supported: [7, 8], raw9: false, fastest: 8, developMs: { 7: 30, 8: 20 } } } };
     this.renders = []; this.renderDelayMs = 0; this.renderJpeg = null; this.renderSeq = {};
+    // The failure report (SetsFailureReport, roadmap P4), as the Mac writes it: one line per event with its time
+    // and duration. `slowOps[op] = ms` holds that op (the forced hang); over 2 s it is a `slow` line, as in the app.
+    this.report = []; this.slowOps = {};
+    this.reportLine('launch', null, 'Lumina stand-in (Node) · Debug');
+  }
+  reportLine(kind, ms, detail) {
+    const d = new Date(), p2 = n => String(n).padStart(2, '0');
+    const ts = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}.${String(d.getMilliseconds()).padStart(3, '0')}`;
+    const dur = ms == null ? '' : ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`;
+    this.report.push(`${ts}  ${kind.padEnd(10)}  ${dur.padEnd(8)}  ${detail}`);
+  }
+  async handle(msg) {
+    const t0 = Date.now(), op = msg.op;
+    if (this.slowOps[op]) await new Promise(r => setTimeout(r, this.slowOps[op]));
+    try { return await this.serve(msg); }
+    finally {
+      const ms = Date.now() - t0, files = ['files', 'items', 'paths', 'rels', 'list', 'frames'].map(k => msg[k]).find(Array.isArray);
+      if (ms >= 2000) this.reportLine('slow', ms, `bridge op ${op}` + (files ? ` · ${files.length} file${files.length === 1 ? '' : 's'}` : ''));
+    }
   }
   // lumina://render/<rel>?look=&px=&seq=&tier=: what SetsSchemeHandler + LookRenderer answer. 409 when a
   // newer seq for the same file was already asked for; else a JPEG (this.renderJpeg, any bytes will do).
@@ -168,7 +187,7 @@ export class Bridge {
     const [n, ...rest] = rel.split('/'); const r = this.roots[n]; if (!r || !rest.length) return null;
     const p = path.resolve(r, rest.join('/')); return p.startsWith(r + path.sep) ? p : null;
   }
-  async handle(msg) {
+  async serve(msg) {
     const { op } = msg; this.calls.push(op); (this.last = this.last || {})[op] = msg;
     switch (op) {
       case 'ready': this.readyMsg = msg; return !(msg.missing && msg.missing.length);
@@ -326,6 +345,13 @@ export class Bridge {
       }
       // Help ▸ Acknowledgements: the app answers with its bundled THIRD-PARTY-NOTICES.txt.
       case 'notices': return 'React 18.3.1 · MIT\n';
+      // Settings ▸ Failure report (SetsBridge report / reportNote): the text of this launch's report; Reveal goes the way ⌘R goes.
+      case 'report': if (msg.what === 'reveal') { this.revealed.push('<report>'); return true; } return msg.what === 'text' ? this.report.join('\n') + '\n' : null;
+      case 'reportNote': {
+        if (msg.kind !== 'unreadable' || !msg.name) return false;
+        const b = msg.bytes, size = b == null ? null : b < 1024 ? `${b} B` : b < 1048576 ? `${Math.round(b / 1024)} KB` : `${(b / 1048576).toFixed(1)} MB`;
+        this.reportLine('unreadable', msg.ms, [path.basename(String(msg.name)), size, msg.reason].filter(Boolean).join(' · ')); return true;
+      }
       // Esc on "Opening <name>…": the app stops the listing (SetsBridge openCancel).
       case 'openCancel': this.cancels = (this.cancels || 0) + 1; return true;
       // Save's Open in Lightroom (SetsBridge filesOpenInLightroom): the paths asked for, answered as the Mac does when both windows were placed.

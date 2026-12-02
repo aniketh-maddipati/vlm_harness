@@ -158,6 +158,15 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     /// ⌘R: Finder, with the file selected. The probe swaps this out so a fuzz run never brings
     /// Finder forward on the desktop of whoever is using the Mac.
     var reveal: (URL) -> Void = { NSWorkspace.shared.activateFileViewerSelecting([$0]) }
+    /// The local failure report (roadmap P4, `SetsFailureReport`): one text file per launch under the
+    /// container's `reports/`, read by the page's `report` op after a click, never sent anywhere.
+    let report: SetsFailureReport
+    /// The ops in flight, for the hang watchdog (which asks from its own thread while the main
+    /// thread is stuck, so this is a lock, not the actor) and for the `slow` lines.
+    nonisolated private let flightLock = NSLock()
+    nonisolated(unsafe) private var inflight: [Int: (op: String, since: Date)] = [:]
+    nonisolated(unsafe) private var flightSeq = 0
+    private var watchdog: SetsHangWatchdog?
     /// The hand kit's detent tick (Edit's soft stops): a Force Touch trackpad's alignment haptic. The probe and
     /// the tests swap it out; a Mac without a Force Touch trackpad simply feels nothing.
     var haptic: () -> Void = { NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now) }
@@ -175,6 +184,8 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
         self.supportDir = supportDir
         self.shoots = SetsShootStore(supportDir: supportDir)
         self.access = access ?? SetsAccess()
+        self.report = SetsFailureReport(directory: supportDir.appendingPathComponent("reports", isDirectory: true))
+        self.report.includePaths = Self.prefs?["reportPaths"] as? Bool == true
         super.init()
         SetsAccess.removeLegacyBookmarks(supportDir: supportDir)
         self.access.onLog = { [weak self] in self?.onEvent?("access: \($0)") }
@@ -211,7 +222,10 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             c.onFacts = { [weak self] facts in self?.push("__lumina.editFacts(\(Self.json(facts)))") }
             c.onStats = { [weak self] stats in self?.push("__lumina.editStats(\(Self.json(stats)))") }
             c.onPresented = { [weak self] seq in self?.push("__lumina.editPresented(\(seq))") }
-            c.onDecoderFallback = { [weak self] rel, from, to in self?.onEvent?("raw \(from) failed for \(rel): using raw \(to)") }
+            c.onDecoderFallback = { [weak self] rel, from, to in
+                self?.onEvent?("raw \(from) failed for \(rel): using raw \(to)")
+                self?.report.fallback(what: "Edit canvas · \((rel as NSString).lastPathComponent)", from: "raw \(from)", to: "raw \(to)", reason: nil, duration: nil)
+            }
             // A look's `mask:` tokens and `showMask` draw the photo's masks: the page's own finding
             // (`lumina.masks`, cached), else found on the embedded preview the canvas was given.
             c.findMasks = { [weak self] rel, pv, done in
@@ -519,6 +533,38 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
 
     func userContentController(_ ucc: WKUserContentController, didReceive message: WKScriptMessage) async -> (Any?, String?) {
         guard let body = message.body as? [String: Any], let op = body["op"] as? String else { return (nil, "bad message") }
+        // Every op is timed for the failure report: over `SetsFailureReport.slowAfter` is a `slow` line,
+        // and while it runs the hang watchdog can name it.
+        let t0 = Date()
+        let id = flightLock.withLock { flightSeq += 1; inflight[flightSeq] = (op, t0); return flightSeq }
+        defer {
+            flightLock.withLock { _ = inflight.removeValue(forKey: id) }
+            report.slow(op: op, duration: Date().timeIntervalSince(t0), files: Self.fileCount(body))
+        }
+        return await serve(op: op, body: body)
+    }
+
+    /// The bridge ops the hang watchdog found in flight, oldest first. Called from its thread.
+    nonisolated func busy() -> [String] {
+        flightLock.withLock { inflight.values.sorted { $0.since < $1.since }.map(\.op) }
+    }
+
+    /// How many files an op named, for its `slow` line: the arrays the ops carry files in.
+    nonisolated static func fileCount(_ body: [String: Any]) -> Int? {
+        for k in ["files", "items", "paths", "rels", "list", "frames"] { if let a = body[k] as? [Any] { return a.count } }
+        return nil
+    }
+
+    /// Starts the main-thread watchdog (`SetsHangWatchdog`): the app does, once its window is up;
+    /// the tests and the probe's bridges don't.
+    func startWatchdog() {
+        guard watchdog == nil else { return }
+        let w = SetsHangWatchdog(report: report) { [weak self] in self?.busy() ?? [] }
+        watchdog = w
+        w.start()
+    }
+
+    private func serve(op: String, body: [String: Any]) async -> (Any?, String?) {
         // Skim's ops answer the Skim page only (the Lumina Skim app, or a Debug build run with LUMINA_PAGE=skim):
         // the Lumina app's page never calls them, so it has no way to reach them (docs/release/TRUST.md).
         if op.hasPrefix("skim"), SetsPage.current != .skim { return (nil, "not served") }
@@ -696,7 +742,10 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             // op): plumbing's prompt and the phrase go to a model on the Mac's loopback
             // (127.0.0.1:1234, LM Studio); its steps come back as words for the page to validate and
             // show. Null when no model answers. Nothing is applied and nothing leaves the Mac.
-            return (await askModel.ask(system: body["system"] as? String ?? "", user: body["user"] as? String ?? "", plan: body["plan"] as? Bool ?? false) ?? NSNull(), nil)
+            let askT0 = Date()
+            let answer = await askModel.ask(system: body["system"] as? String ?? "", user: body["user"] as? String ?? "", plan: body["plan"] as? Bool ?? false)
+            if answer == nil { report.fallback(what: "ask line · askModel", from: "model on the loopback", to: "no answer", reason: "timeout, no model, or an answer of the wrong shape", duration: Date().timeIntervalSince(askT0)) }
+            return (answer ?? NSNull(), nil)
         case "askLocate":
             // Where a thing the ask line named is in one photo (Debug builds only; Release has no such
             // op): the photo's embedded preview at 768 px goes to a vision model on the Mac's loopback
@@ -750,7 +799,10 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             if let l = body["look"] as? String { looks = l == "index" ? SetsAskSiglip.indexLooks(content, entries) : [l] }
             else if let l = body["look"] as? [String] { looks = l }
             looks = looks.map { String($0.prefix(200)) }.filter { !$0.isEmpty }.prefix(6).map { $0 }
-            guard let sc = await askSiglip.scores([content] + looks, items) else { return (NSNull(), nil) }
+            guard let sc = await askSiglip.scores([content] + looks, items) else {
+                report.fallback(what: "ask line · askMatch", from: "SigLIP on the loopback", to: "no answer", reason: "timeout or no server", duration: Date().timeIntervalSince(t0))
+                return (NSNull(), nil)
+            }
             let rel = SetsNumber.double(body["rel"], in: 0.001...1, clamp: true) ?? SetsAskSiglip.rel
             let best = sc.values.max() ?? 0, cut = max(SetsAskSiglip.floor, rel * best)
             var dropped: [String: Double] = [:], withoutCut: Double? = nil
@@ -1483,6 +1535,30 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             guard let url = lastOpened, FileManager.default.fileExists(atPath: url.path) else { return (false, nil) }
             open(url, only: openOnly)
             return (true, nil)
+        case "report":
+            // Settings ▸ Failure report (roadmap P4), after the user's click: `text` answers this launch's
+            // report (led by the previous launch's when it did not exit cleanly) for the page to copy;
+            // `reveal` shows the file in Finder through the same closure ⌘R uses. Nothing is sent.
+            switch body["what"] as? String {
+            case "reveal":
+                guard FileManager.default.fileExists(atPath: report.url.path) else { return (false, nil) }
+                reveal(report.url)
+                onEvent?("reveal report")
+                return (true, nil)
+            case "text":
+                return (report.text(), nil)
+            default:
+                return (NSNull(), nil)
+            }
+        case "reportNote":
+            // The page's reader could not read a file (its grey `unread` tile): one line in the failure
+            // report with the file's name, size, the error text and how long the attempt took. Only
+            // `unreadable` is taken from the page; a path in `name` or `reason` is cut to its last part.
+            guard body["kind"] as? String == "unreadable", let name = body["name"] as? String, !name.isEmpty else { return (false, nil) }
+            let ms = SetsNumber.double(body["ms"], in: 0...1e9)
+            report.unreadable(name: String(name.prefix(255)), bytes: SetsNumber.int(body["bytes"], in: 0...Int(Int64.max >> 1)),
+                              reason: String((body["reason"] as? String ?? "").prefix(SetsFailureReport.detailCap)), duration: ms.map { $0 / 1000 })
+            return (true, nil)
         default:
             return (nil, "unknown op \(op)")
         }
@@ -2159,6 +2235,11 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
         let result = await Task.detached(priority: hasLooks ? .utility : .userInitiated) { [sources] in job.run(journal: journal, sources: sources, progress: told) }.value
         ProcessInfo.processInfo.endActivity(activity)
         onEvent?("export \(label) → \(dest!.path): \(result.n) written, \(result.bak) bak, \(result.failed.count) failed\(result.failed.first.map { " — " + $0 } ?? "")\(result.decoders.isEmpty ? "" : " · " + result.decoderSummary)")
+        // RAW 9 → 8 per file (§2): each one is a `fallback` line in the failure report, with the render's time.
+        let fell = zip(result.decoders, result.renderMs).filter { $0.0.contains("failed") }
+        for (name, (label, ms)) in zip(result.fallbacks, fell) {
+            report.fallback(what: "export · \(name)", from: label.contains("raw 9") ? "raw 9" : "raw", to: label.split(separator: " ").prefix(2).joined(separator: " "), reason: label, duration: ms / 1000)
+        }
         if let first = result.failed.first {
             return ["aborted": true, "say": result.n > 0 ? "export stopped after \(result.n) · \(first)" : first]
         }
