@@ -85,7 +85,7 @@ test('a narrowed grid is the Sort step’s alone; a phrase with marks and looks 
 
 test('copy: what the line says of itself names measures, none of the banned words', () => {
   const a = src.indexOf('// ——— The ask line (Debug only)'), b = src.indexOf('// marks + undo'), t0 = src.indexOf('<sc-if value="{{ askOn }}"'), t1 = src.indexOf('</sc-if>\n\n', t0);
-  const text = src.slice(a, b) + src.slice(t0, t1) + fs.readFileSync(path.join(DIR, '../lumina-cull/lumina-ask.js'), 'utf8').split('const SKIM={')[1].split('// ---- one engine per surface')[0];
+  const text = src.slice(a, b) + src.slice(t0, t1) + fs.readFileSync(path.join(DIR, '../lumina-cull/lumina-ask.js'), 'utf8').split('const SKIM={')[1].split(/\/\/ ---- (?:Edit|Export|one engine per surface)/)[0]; // Skim's table only: Edit has its own words (auto is Edit's verb)
   for (const w of ['AI', 'smart', 'intelligent', 'detects', 'understands', 'suggests', 'recommended', 'magic', 'learns', 'confidence', 'score']) assert.ok(!new RegExp('\\b' + w + '\\b').test(text), w);
   assert.ok(!/\bauto\b/i.test(text.replace(/autocomplete="off"|flex:[^;"]*auto|\bauto;|:auto\b|-webkit-appearance|overflow[^;"]*auto/g, '')), 'auto');
 });
