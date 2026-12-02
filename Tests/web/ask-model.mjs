@@ -97,6 +97,15 @@ ok(!s.mq && /can’t do saturday yet/.test(s.why), 'a weekday not in the shoot: 
 s = await tryIt('the evening ones arranged by focus', { steps: ['evening', 'by focus'], cant: [] });
 ok(s.mq === 'evening, then rank by focus' && !/can’t/.test(s.why), '"arranged by focus" is a ranking, not rows ("sorted by focus" the line reads itself)', s);
 
+// ⏎ asks the model once per phrase; ⏎ again runs the line's own reading if it has one (a skipped word), never asks again
+bridge.askModel = { steps: [], cant: ['nanjing'] }; bridge.asked = [];
+await key('Slash', 300); const u3 = (await st()).undo; await type('the evening nanjing ones'); const can3 = await L(() => __lumina.logic().askCalc().can);
+await key('Enter', 700); s = await st();
+ok(asked() === 1 && /can’t do nanjing yet/.test(s.why) && s.undo === u3, 'a phrase with a word the line skips asks the model first, nothing applied', s);
+await key('Enter', 600); s = await st();
+ok(asked() === 1 && s.undo === u3 + (can3 ? 1 : 0), '⏎ again: no second ask; the line\'s own reading runs when it has one', [asked(), can3, s.undo - u3]);
+await key('Escape'); await key('Escape'); await key('Escape', 300);
+
 ok(errors.length === 0, 'no page errors', errors);
 await ctx.close(); fs.rmSync(tmp, { recursive: true, force: true }); await browser.close();
 console.log(fails.length ? `\n${fails.length} FAILED` : '\nall ok');
