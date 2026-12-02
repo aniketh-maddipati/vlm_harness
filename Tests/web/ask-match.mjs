@@ -44,6 +44,15 @@ bridge.siglipNearest = [{ phrase: 'stream', n: 5 }, { phrase: 'canal', n: 6 }];
 m = await L(() => window.lumina.match({ content: 'boats' }));
 ok(m && m.found === false && JSON.stringify(m.nearest) === '[{"phrase":"stream","n":5},{"phrase":"canal","n":6}]', 'nothing found: nearest names what is here instead, as the Mac said', m);
 ok(await L(() => window.lumina.match({ content: '   ' })) === null && await L(() => window.lumina.match(null)) === null, 'no content: null, nothing asked');
+// on the page: a quoted phrase nothing looks like says so, names the closest, and ⏎ offers the first in the line
+await L(() => { const l = __lumina.logic(); l.setView('cull'); l.setState({ tour: null }); }); await page.waitForTimeout(500);
+await page.keyboard.press('Slash'); await page.waitForTimeout(300);
+await page.keyboard.type('“boats”', { delay: 15 }); await page.waitForTimeout(300); await page.keyboard.press('Enter'); await page.waitForTimeout(800);
+const why = () => L(() => { const a = __lumina.logic().state.ask; return { why: a ? a.why || '' : '', q: a ? a.q : '', mq: a ? a.mq || '' : '' }; });
+let w = await why();
+ok(/nothing here looks like “boats”/.test(w.why) && /closest: “stream” \(5\), “canal” \(6\)/.test(w.why), 'the line says nothing looks like it and names the closest', w);
+await page.keyboard.press('Enter'); await page.waitForTimeout(500); w = await why();
+ok(/^“stream”/.test(w.q), '⏎ puts the closest in the line, not run yet', w);
 ok(errors.length === 0, 'no page errors', errors);
 await ctx.close(); await browser.close();
 console.log(fails.length ? fails.length + ' FAIL' : 'all ok'); process.exit(fails.length ? 1 : 0);
