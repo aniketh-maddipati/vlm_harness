@@ -1,0 +1,200 @@
+// The canvas hook (window.luminaCanvas): the ask line's view / group ops on the real Pick page.
+//   inert at home; a view op shows only those photos; a group op re-rows the same photos; every step slides (flip);
+//   esc steps back, ⇧esc goes home, and home is the page exactly as it was (rows, tiles, luminaState).
+// node Tests/web/canvas-ops.mjs [--shots <dir>]
+import path from 'path';
+import { pw, open, LOGIC, deadline } from './lib.mjs';
+deadline('canvas-ops', 240);
+const si = process.argv.indexOf('--shots'), shots = si > 0 ? path.resolve(process.argv[si + 1]) : null;
+const fails = [];
+const ok = (c, m, extra) => { console.log((c ? 'ok   ' : 'FAIL ') + m + (extra !== undefined && !c ? '  ' + JSON.stringify(extra).slice(0, 400) : '')); if (!c) fails.push(m); };
+const browser = await pw.chromium.launch();
+{ const { ctx: c0, page: p0 } = await open(browser, null, { app: false, size: [1000, 700] });   // the hook is Debug only
+  ok(await p0.evaluate(() => window.luminaCanvas === undefined), 'without debug there is no luminaCanvas'); await c0.close(); }
+const { ctx, page, errors } = await open(browser, null, { app: false, size: [1440, 900], query: 'debug' });
+await page.evaluate(`window.__l = ${LOGIC}`);
+const L = (f, a) => page.evaluate(f, a), wait = ms => page.waitForTimeout(ms);
+await L(() => { __l().setView('cull'); __l().setState({ tour: null, glance: false, faq: false, prefsOn: false }); }); await wait(500);
+const snap = () => L(() => { const l = __l(), s = window.luminaState(); return { state: JSON.stringify(s), rows: [...document.querySelectorAll('[data-lumina="row"]')].map(n => n.dataset.key + '@' + Math.round(n.getBoundingClientRect().top)).join(' '),
+  tiles: [...document.querySelectorAll('[data-row] [data-tile]')].map(n => { const r = n.getBoundingClientRect(); return n.dataset.tile + '@' + Math.round(r.left) + ',' + Math.round(r.top); }).join(' '), heads: [...document.querySelectorAll('[data-head] span:first-child')].map(n => n.textContent.trim()), order: l.data.order.join(','), nrows: l.data.R.length }; });
+const shot = async n => { if (shots) await page.screenshot({ path: path.join(shots, n + '.png') }); };
+
+ok(await L(() => typeof window.luminaCanvas === 'object' && window.luminaCanvas.state().at === 0), 'luminaCanvas is there and at home');
+const home = await snap(); await shot('real-0-home');
+const items = await L(() => window.luminaCanvas.items());
+ok(items.length === home.order.split(',').length && items.every(i => i.id && 'kept' in i && 'body' in i && 'lens' in i && 'sharp' in i), 'items(): one plain record per photo for the ask grammar', items[0]);
+
+// group by camera: same photos, new rows, slid there
+let r = await L(() => window.luminaCanvas.apply([{ op: 'group', by: 'body' }], 'by camera'));
+const flip1 = await L(() => __l()._flipLast); await wait(120); await shot('real-1-by-camera-mid'); await wait(400);
+let s = await snap(); await shot('real-1-by-camera');
+ok(r.ok && r.at === 1 && s.nrows !== home.nrows && s.order.split(',').sort().join() === home.order.split(',').sort().join(), 'group by camera: every photo still there, rows by camera', [r, s.nrows, s.heads.slice(0, 4)]);
+ok(flip1 && flip1.tiles + flip1.rows + flip1.fresh > 0, 'the regroup slides (flip ran)', flip1);
+ok(JSON.stringify(JSON.parse(s.state).marks) === JSON.stringify(JSON.parse(home.state).marks) && JSON.stringify(JSON.parse(s.state).cuts) === JSON.stringify(JSON.parse(home.state).cuts), 'decisions and row splits untouched by a view change');
+
+// view some photos, then group them by lens, in one step each
+const some = items.filter((x, i) => i % 3 === 0).map(x => x.id);
+r = await L(ids => window.luminaCanvas.apply([{ op: 'view', ids }, { op: 'group', by: 'lens' }], 'every third · by lens'), some); await wait(120); await shot('real-2-view-mid'); await wait(400);
+s = await snap(); await shot('real-2-view-by-lens');
+const shown = await L(() => { const l = __l(), out = new Set(); l.layout().cells.forEach(c => { if (c.t === 'stack') l.data.G[c.gid].frames.forEach(f => out.add(f.id)); else out.add(c.id); }); return [...out]; });
+ok(r.ok && r.at === 2 && some.every(id => shown.includes(id)) && s.tiles.split(' ').every(t => shown.includes(t.split('@')[0])), 'view + group: only the asked photos (and their stacks) are on the canvas', [r, shown.length, some.length]);
+ok(await L(() => { const l = __l(); return l.layout().at[l.state.cur] != null; }), 'the cursor is on a photo that shows');
+// a preview that replaces the step being typed, not a new step
+r = await L(ids => window.luminaCanvas.apply([{ op: 'view', ids }], 'typing', { replace: true }), some.slice(0, 5)); await wait(400);
+ok(r.ok && r.at === 2 && (await L(() => window.luminaCanvas.state().steps.length)) === 3, 'replace: a live preview re-uses its step', r);
+// keys still work on what shows
+await page.keyboard.press('Enter'); await wait(250);
+ok((await L(() => Object.values(window.luminaState().marks).filter(v => v === 'keep').length)) === 1, '⏎ keeps the photo under the cursor while a canvas step is on');
+await page.keyboard.press('Meta+z'); await wait(250);
+ok((await L(() => window.luminaCanvas.state().at)) === 2 && (await L(() => Object.keys(window.luminaState().marks).filter(k => window.luminaState().marks[k]).length)) === 0, '⌘Z undoes the keep, not the canvas step');
+
+// esc walks back; the undo ops of the ask grammar are the same step back
+await page.keyboard.press('Escape'); await wait(450);
+ok((await L(() => window.luminaCanvas.state().at)) === 1, 'esc steps back one');
+r = await L(() => window.luminaCanvas.apply([{ op: 'group', restore: true }])); await wait(450);
+const back = await snap(); await shot('real-3-home-again');
+ok(r.ok && r.at === 0 && back.rows === home.rows && back.tiles === home.tiles && back.order === home.order && back.heads.join('|') === home.heads.join('|'), 'restore ops step back; home is the page exactly as it was (rows, tiles, order)', [back.heads.slice(0, 3), home.heads.slice(0, 3)]);
+ok(JSON.parse(back.state).cuts && JSON.stringify({ ...JSON.parse(back.state), cur: 0, lastMove: 0 }) === JSON.stringify({ ...JSON.parse(home.state), cur: 0, lastMove: 0 }), 'luminaState is what it was (cursor aside)');
+// ⇧esc from two deep; esc at home still does what it did
+await L(() => { window.luminaCanvas.apply([{ op: 'group', by: 'day' }], 'by day'); }); await wait(300); await L(() => { window.luminaCanvas.apply([{ op: 'group', by: 'none' }], 'by nothing'); }); await wait(300); await shot('real-4-one-row');
+await page.keyboard.press('Shift+Escape'); await wait(450);
+ok((await L(() => window.luminaCanvas.state().at)) === 0 && (await snap()).rows === home.rows, '⇧esc goes home from any depth');
+ok((await L(() => window.luminaCanvas.back())).ok === false, 'back at home changes nothing');
+// the ask line's seam: arrange / current / reset
+const sharp = items.filter(x => x.sharp != null && x.stack == null).sort((a, b) => b.sharp - a.sharp).slice(0, 12).map(x => x.id);
+ok((await L(() => window.luminaCanvas.current())) === null, 'current() is null at home');
+ok((await L(ids => window.luminaCanvas.arrange({ ids, groupBy: 'none', orderBy: 'sharp', dir: 'desc', label: 'sharpest 12' }), sharp)) === true, 'arrange({ids, groupBy, orderBy}) draws it'); await wait(450); await shot('real-5-arrange-sharpest');
+const drawn = await L(() => [...document.querySelectorAll('[data-row] [data-tile]')].map(n => n.dataset.tile));
+ok(drawn.join() === sharp.join(), 'one row, in the order the ids were given', [drawn, sharp]);
+const cur = await L(() => window.luminaCanvas.current());
+ok(cur && cur.groupBy === 'none' && cur.orderBy === 'sharp' && cur.ids.join() === sharp.join(), 'current() is the active arrangement', cur);
+ok((await L(() => window.luminaCanvas.arrange({ ids: null, groupBy: 'lens' }))) === true && (await L(() => window.luminaCanvas.state().at)) === 1, 'a second arrange replaces the first (one active arrangement)'); await wait(450);
+ok((await L(() => window.luminaCanvas.arrange({ groupBy: 'colour' }))) === false && (await L(() => window.luminaCanvas.arrange({ ids: ['nope'] }))) === false, 'arrange returns false for what it cannot draw');
+ok((await L(() => window.luminaCanvas.reset())) === true, 'reset()'); await wait(450);
+ok((await L(() => window.luminaCanvas.current())) === null && (await snap()).rows === home.rows && (await snap()).tiles === home.tiles, 'after reset the page is exactly as it was');
+// rows of photos that look alike: the page's own stacks until the Mac has measured neighbours, then the rows grow, sliding
+const heads = () => L(() => [...document.querySelectorAll('[data-head]')].map(n => n.textContent.trim()));
+const allIds = home.order.split(',').sort().join();
+ok((await L(() => __l().askItems().filter(i => 'alike' in i).length)) === 0, 'askItems(): no alike before the Mac has measured');
+ok((await L(() => window.luminaCanvas.arrange({ groupBy: 'similar' }))) === true, 'arrange({groupBy: similar}) draws with nothing measured'); await wait(450); await shot('real-6-similar-stacks');
+const sim0 = await L(() => { const l = __l(); return { rows: l.data.R.map(r => [r.m.cvKind, r.ids.length]), order: l.data.order.slice().sort().join(), stacks: Object.values(l.data.G).filter(g => g.frames.length > 1).length }; });
+ok(sim0.order === allIds && sim0.rows.filter(r => r[0] === 'alike').length === sim0.stacks && sim0.rows.filter(r => r[0] === 'alike').every(r => r[1] > 1) && (await heads()).some(h => /alike/.test(h)), 'unmeasured: one row per stack of the page, the rest wait on their own, every photo there', sim0.rows.slice(0, 6));
+await L(() => window.luminaCanvas.reset()); await wait(300);
+await L(() => { const st = window.__near = { n: 0, live: 0, max: 0 }; window.lumina = { nearLimit: 0.35, near: (a, b) => new Promise(res => { st.n++; st.live++; st.max = Math.max(st.max, st.live); setTimeout(() => { st.live--; res(st.n % 3 ? 0.5 : 0.9); }, 4); }) }; });
+ok((await L(() => window.luminaCanvas.arrange({ groupBy: 'similar' }))) === true, 'similar with the Mac measuring'); await wait(200);
+const mid = await L(() => __l().data.R.length); await wait(2200); await shot('real-7-similar-measured');
+const sim1 = await L(() => { const l = __l(); return { rows: l.data.R.map(r => [r.m.cvKind, r.ids.length]), order: l.data.order.slice().sort().join(), near: window.__near, units: l._cvU.length }; });
+ok(sim1.near.max === 1 && sim1.near.n === sim1.units - 1, 'only neighbours are measured, one at a time', sim1.near);
+ok(sim1.order === allIds && sim1.rows.length < sim0.rows.length + 0 || sim1.rows.filter(r => r[0] === 'alike').reduce((n, r) => n + r[1], 0) > sim0.rows.filter(r => r[0] === 'alike').reduce((n, r) => n + r[1], 0), 'measured at 0.5 (limit 0.35 × 1.5): neighbours join rows, every photo still there', [mid, sim1.rows.slice(0, 6)]);
+ok((await L(() => __l()._flipLast)) != null, 'the rows refine with the page\'s own slide');
+{ const al = await L(() => { const l = __l(), it = l.askItems(), by = {}; it.forEach(i => { if (i.alike) (by[i.alike] = by[i.alike] || []).push(i.id); }); return { runs: Object.values(by).map(a => a.slice().sort().join()).sort(), rows: l.data.R.filter(r => r.m.cvKind === 'alike').map(r => r.ids.slice().sort().join()).sort(), own: l.data.R.filter(r => r.m.cvKind === 'own').flatMap(r => r.ids).filter(id => it.find(i => i.id === id).alike).length }; });
+  ok(al.runs.length > 0 && al.runs.join('|') === al.rows.join('|') && al.own === 0, 'askItems(): each photo in an alike row carries that row as alike, the others carry none', [al.runs.length, al.rows.length, al.own]); }
+// mark: focus
+// the sample shoot's pictures are not in this harness: serve one that is sharp on its left half only
+{ const u = await L(() => { const c = document.createElement('canvas'); c.width = 360; c.height = 240; const x = c.getContext('2d'); x.fillStyle = '#777'; x.fillRect(0, 0, 360, 240); for (let y = 0; y < 240; y += 4) for (let q = 0; q < 180; q += 4) { x.fillStyle = (q + y) % 8 ? '#fff' : '#000'; x.fillRect(q, y, 4, 4); } return c.toDataURL('image/png'); });
+  const body = Buffer.from(u.split(',')[1], 'base64'); await page.route('**/uploads/**', r => r.fulfill({ status: 200, contentType: 'image/png', body })); }
+ok((await L(() => window.luminaCanvas.arrange({ groupBy: 'similar', mark: 'focus' }))) === true && (await L(() => window.luminaCanvas.arrange({ mark: 'colour' }))) === false, 'arrange({mark: focus}); an unknown mark is refused'); await wait(1500); await shot('real-8-focus-mark');
+const fm = await L(() => { const T = [...document.querySelectorAll('[data-row] [data-tile]')]; return { tiles: T.length, words: T.map(n => { const c = n.querySelector('[data-lumina="tile-chips"] span'); return c ? c.textContent : ''; }), grids: T.filter(n => [...n.querySelectorAll('div')].some(d => /svg/.test(d.style.backgroundImage))).length, withPic: T.filter(n => n.querySelector('img')).length, dim: T.filter(n => +getComputedStyle(n.firstElementChild).opacity < 1).length, cur: window.luminaCanvas.current() }; });
+ok(fm.words.length > 0 && fm.words.every(w => w === 'sharp' || w === 'soft') && fm.cur.mark === 'focus' && fm.dim === 0, 'each tile says sharp or soft, nothing is dimmed', fm);
+const cells = await L(() => { const d = [...document.querySelectorAll('[data-row] [data-tile] div')].find(d => /svg/.test(d.style.backgroundImage)); if (!d) return null; const xs = [...decodeURIComponent(d.style.backgroundImage).matchAll(/x="([\d.]+)%/g)].map(m => +m[1]); return { n: xs.length, right: xs.filter(v => v >= 50).length }; });
+ok(fm.grids === fm.tiles && cells && cells.n >= 16 && cells.right === 0, 'every tile shows where its picture is sharp: the left half here, nothing on the flat half', [fm.grids, fm.tiles, cells]);
+ok((await L(() => window.luminaCanvas.arrange({ groupBy: 'similar', mark: null }))) === true, 'mark: null'); await wait(400);
+ok((await L(() => document.querySelectorAll('[data-row] [data-lumina="tile-chips"]').length)) === 0 && (await L(() => window.luminaCanvas.current().mark)) === null, 'mark: null clears the words and the grid');
+// what the Mac measures in each photo (lumina.signals): the words and the rank are judged on the subject
+await L(() => window.luminaCanvas.reset()); await wait(300);
+await L(() => window.luminaCanvas.arrange({ groupBy: 'similar' })); await wait(2400);
+const sg = await L(() => { const l = __l(), La = l.layout(), al = La.rows.find(r => r.r.m.cvKind === 'alike' && r.cells.length > 1), own = La.cells.map(c => c.id).filter(id => !al.r.ids.includes(id));
+  const fr = (sharp, x) => ({ sharp, exposure: 0, high: 0, hot: 0, low: 0, headroom: 0.2, streak: 0.1, angle: 0, detail: 0.05, area: 1, ...x }), th = (id, kind, sharp, x) => ({ ...fr(sharp, { area: 0.2, lead: 0.5, cut: 0, edges: [] }), id, kind, box: [0.3, 0.3, 0.4, 0.4], ...x }), sig = (frame, things) => ({ v: 1, size: [1536, 1024], frame, grid: { columns: 1, rows: 1, sharp: [frame.sharp ?? null] }, things: things || [] });
+  const ids = { best: al.cells[0].id, softFace: al.cells[1].id, land: own[0], tiny: own[1], none: own[2], flat: own[3], missed: own[4], eyes: own[5] };
+  const T = { [ids.best]: sig(fr(0.6), [th('person-1', 'person', 0.75), th('face-1', 'face', 0.8, { area: 0.03, of: 'person-1', eyes: 0.3 })]),
+    // a sharp wall behind a soft face, the person cut by the frame's edge, 1.5 stops under the other photo in its row
+    [ids.softFace]: sig(fr(0.9), [th('person-1', 'person', 0.7, { cut: 0.3, edges: ['bottom', 'left'] }), th('face-1', 'face', 0.3, { area: 0.03, of: 'person-1', eyes: 0.3, exposure: -1.5 })]),
+    // a landscape: nothing but sky and ground; the sky is blown, the frame is not
+    [ids.land]: sig(fr(0.7, { high: 0.05 }), [th('sky', 'sky', 0.1, { high: 0.9, area: 0.4 }), th('background', 'background', 0.7, { area: 0.6 })]),
+    // a soft thing too small to be the subject
+    [ids.tiny]: sig(fr(0.8), [th('object-1', 'object', 0.2, { area: 0.005 })]),
+    [ids.none]: null,
+    // nothing with an edge to read
+    [ids.flat]: sig(fr(undefined)),
+    // the subject is sharp enough, the background much sharper
+    [ids.missed]: sig(fr(0.9), [th('subject', 'subject', 0.55, { lead: -1.2 })]),
+    [ids.eyes]: sig(fr(0.6), [th('person-1', 'person', 0.8, { high: 0.4 }), th('face-1', 'face', 0.8, { area: 0.03, of: 'person-1', eyes: 0.1, high: 0.4 })]) };
+  const st = window.__sig = { n: 0, live: 0, max: 0, asked: {} }, key = f => (f.fileObj && f.fileObj.webkitRelativePath) || f.path || f.file || f.id, by = {}; l.data.order.forEach(id => { by[key(l.data.byId[id])] = id; });
+  window.lumina.signals = p => new Promise(res => { const id = by[p]; st.n++; st.live++; st.max = Math.max(st.max, st.live); st.asked[id] = (st.asked[id] || 0) + 1; setTimeout(() => { st.live--; res(id in T ? T[id] : sig(fr(0.6))); }, 25); });
+  return { ids, n: l.data.order.length, page: Object.fromEntries(Object.values(ids).map(id => [id, l.data.byId[id].sharp])) }; });
+const jud = () => L(() => { const l = __l(), La = l.layout(), out = { words: {}, j: {}, rows: [] }; La.rows.forEach(rw => { if (rw.hide) return; out.rows.push(rw.cells.map(c => { const j = window.luminaCanvas.judged(c.id); return j === undefined ? 'u' : j && j.s != null ? j.s : null; })); rw.cells.forEach(c => { out.words[c.id] = l.cvWords(l.data.byId[c.id], rw.r).map(w => w.t).join(' · '); out.j[c.id] = window.luminaCanvas.judged(c.id); }); }); return out; });
+const ord0 = await L(() => __l().layout().cells.map(c => c.id).join());
+ok((await L(() => window.luminaCanvas.arrange({ groupBy: 'similar', orderBy: 'sharp', mark: 'focus' }))) === true, 'rank by sharpness with the focus mark, the Mac measuring'); await wait(160);
+const part = await jud(), ordP = await L(() => __l().layout().cells.map(c => c.id).join());
+ok(Object.values(part.j).some(j => j === undefined) && (await L(() => window.__sig.max)) === 1, 'partly measured: one photo at a time', await L(() => window.__sig));
+const pageWord = id => (sg.page[id] == null ? '' : sg.page[id] / 100 >= 0.55 ? 'sharp' : 'soft');
+{ const un = Object.keys(part.j).find(id => part.j[id] === undefined && sg.page[id] !== undefined) || Object.keys(part.j).find(id => part.j[id] === undefined);
+  ok(part.words[un] === 'sharp' || part.words[un] === 'soft' || part.words[un] === '', 'a photo not measured yet keeps the page\'s own sharp / soft', [un, part.words[un]]); }
+await wait(sg.n * 40 + 1200); await shot('real-11-reasons');
+const full = await jud(), sgs = await L(() => window.__sig);
+ok(sgs.n > 0 && sgs.n <= sg.n && sgs.max === 1 && Object.values(sgs.asked).every(n => n === 1) && Object.values(full.j).every(j => j !== undefined), 'every photo in scope measured once, never two at a time', { n: sgs.n, of: sg.n, max: sgs.max });
+ok(full.words[sg.ids.best] === 'sharpest', 'in a row of alike photos the best one says sharpest', full.words[sg.ids.best]);
+ok(full.words[sg.ids.softFace] === 'face soft · cut off · darker' && full.j[sg.ids.softFace].s === 0.3, 'a soft face in front of a sharp wall is judged on the face; cut off and darker against its row', [full.words[sg.ids.softFace], full.j[sg.ids.softFace]]);
+ok(/^sharp(est)?$/.test(full.words[sg.ids.land]) && full.j[sg.ids.land].what === '' && full.j[sg.ids.land].s === 0.7, 'a landscape with no subject is judged on the frame; a blown sky alone says nothing', [full.words[sg.ids.land], full.j[sg.ids.land]]);
+ok(/^sharp(est)?$/.test(full.words[sg.ids.tiny]) && full.j[sg.ids.tiny].s === 0.8, 'a thing under 2 % of the frame is not the subject', [full.words[sg.ids.tiny], full.j[sg.ids.tiny]]);
+ok(full.j[sg.ids.none] === null && full.words[sg.ids.none] === pageWord(sg.ids.none), 'a photo the Mac can\'t measure keeps the page\'s word', [full.words[sg.ids.none], sg.page[sg.ids.none]]);
+ok(full.j[sg.ids.flat] && full.j[sg.ids.flat].s === null && full.words[sg.ids.flat] === pageWord(sg.ids.flat), 'a photo with no edge to read keeps the page\'s word', [full.words[sg.ids.flat], full.j[sg.ids.flat]]);
+ok(full.words[sg.ids.missed] === 'focus missed', 'a subject the rest of the photo out-sharpens says focus missed', full.words[sg.ids.missed]);
+ok(/^sharp(est)? · eyes shut · blown$/.test(full.words[sg.ids.eyes]), 'eyes shut and a blown subject are said', full.words[sg.ids.eyes]);
+ok(full.rows.every(r => r.every((v, k) => k === 0 || (r[k - 1] != null && (v == null || r[k - 1] >= v)) || (r[k - 1] == null && v == null))) && full.rows.some(r => r.length > 2), 'once all are measured each row runs sharpest subject first, unmeasurable last', full.rows.slice(0, 4));
+{ const dom = await L(() => { const l = __l(), La = l.layout(); const out = []; La.rows.forEach(rw => rw.cells.forEach(c => { const n = document.querySelector('[data-row] [data-tile="' + c.id + '"] [data-lumina="tile-chips"]'); if (n) out.push([[...n.children].map(x => x.textContent).join(' · '), l.cvWords(l.data.byId[c.id], rw.r).map(w => w.t).join(' · ')]); })); return out; });
+  ok(dom.length > 0 && dom.every(d => d[0] === d[1]), 'the tiles on screen carry those words', dom.filter(d => d[0] !== d[1]).slice(0, 3)); }
+await L(() => window.luminaCanvas.arrange({ groupBy: 'similar', orderBy: 'sharp', mark: null })); await wait(300); await L(() => window.luminaCanvas.arrange({ groupBy: 'similar', orderBy: 'sharp', mark: 'focus' })); await wait(500);
+ok((await L(() => window.__sig.n)) === sgs.n, 'coming back to the mark measures nothing again');
+// the time rail beside arranged rows
+{ const rl = () => L(() => ({ lines: [...document.querySelectorAll('[data-lumina="rail-ticks"] [data-k="rail-line"], [data-lumina="rail-ticks"] > *')].length, lt: [...document.querySelectorAll('[data-lumina="rail-time"]')].map(n => n.textContent.trim()), own: __l().data.R.filter(r => r.m.cvKind === 'own' && r.ids.length > 1).map(r => [r.m.time, r.ids.map(id => String(__l().data.byId[id].sec || '').slice(0, 5)).sort()]), lineT: __l().axisVals().axTicks.filter(t => t.k === 'rail-line').map(t => t.t), rowT: __l().axisVals().axTicks.filter(t => t.k === 'rail-tick').map(t => t.t) }));
+  await L(() => window.luminaCanvas.arrange({ groupBy: 'none', orderBy: 'sharp' })); await wait(500);
+  const ranked = await rl(); await shot('real-12-rail-ranked');
+  ok(ranked.lineT.length > 0 && ranked.lineT.every(t => t === ''), 'ranked: a row\'s further lines keep their rail mark and drop the time', ranked.lineT.slice(0, 6));
+  await L(() => { __l()._cvC = null; window.__near0 = window.lumina.near; window.lumina.near = () => Promise.resolve(0.9); }); await L(() => window.luminaCanvas.arrange({ groupBy: 'similar' })); await wait(1500);
+  const own = await rl(); await shot('real-13-rail-own');
+  ok(own.own.length > 0 && own.own.every(([t, ts]) => t === (ts[0] === ts[ts.length - 1] ? ts[0] : ts[0] + '–' + (ts[ts.length - 1].slice(0, 2) === ts[0].slice(0, 2) ? ts[ts.length - 1].slice(3) : ts[ts.length - 1]))) && own.own.some(([t]) => /–/.test(t) && own.rowT.includes(t)), 'a row of photos on their own says first–last time (09:25–29), on the rail too', [own.own.slice(0, 3), own.rowT.slice(0, 4)]);
+  await L(() => window.luminaCanvas.arrange({ groupBy: 'day' })); await wait(500); const byDay = await rl();
+  ok(byDay.lineT.length > 0 && byDay.lineT.every(t => /^\d\d:\d\d$/.test(t)), 'rows by day stay in time order: their lines keep the time', byDay.lineT.slice(0, 6));
+  await L(() => window.luminaCanvas.reset()); await wait(400); await L(() => { __l()._cvC = null; window.lumina.near = window.__near0; }); 
+  // counts on the rail are whole whatever the row is called
+  const cut = () => L(() => [...document.querySelectorAll('[data-lumina="rail-tick"]')].map(n => { const t = n.querySelector('[data-lumina="rail-time"]'), c = n.querySelector('[data-lumina="rail-count"]'); return [t.textContent, c.textContent, c.clientWidth, c.scrollWidth]; }).filter(x => x[3] > x[2]));
+  for (const by of ['none', 'day', 'lens', 'body']) { await L(by => window.luminaCanvas.arrange({ groupBy: by }), by); await wait(500); const c = await cut(); ok(c.length === 0, 'rail, rows by ' + by + ': the count beside the name is whole', c); if (by === 'none') await shot('real-14-rail-all-photos'); }
+  await L(() => window.luminaCanvas.reset()); await wait(400); ok((await cut()).length === 0, 'rail at home: counts whole');
+  // the page's own S (sharpest first) on a row: its further lines drop the time too, and get it back
+  const sT = () => L(() => { const l = __l(), c = l.curCell(), rid = l.data.R[c.ri].id; return l.axisVals().axTicks.filter(t => t.k === 'rail-line' && t.rid === rid).map(t => t.t); });
+  await L(() => { const l = __l(), R = l.layout().rows.find(r => r.cells.some(c => c.ln > 0)); l.go(R.cells[0].id); }); await wait(200);
+  const s0 = await sT(); await L(() => __l().orderStep(1)); await wait(400); const s1 = await sT(); await shot('real-15-rail-s-key');
+  await L(() => __l().orderStep(-1)); await wait(400); const s2 = await sT();
+  ok(s0.length > 0 && s0.every(t => /^\d\d:\d\d$/.test(t)) && s1.length > 0 && s1.every(t => t === '') && JSON.stringify(s2) === JSON.stringify(s0), 'S on a row: its further lines keep the mark and drop the time; back in time order they return', [s0, s1, s2]); }
+await L(() => { delete window.lumina.signals; });
+// pick one
+await L(() => window.luminaCanvas.reset()); await wait(300);
+ok((await L(() => window.luminaCanvas.mode('pickOne'))) === false, 'mode(pickOne) is refused outside rows of alike photos');
+await L(() => window.luminaCanvas.arrange({ groupBy: 'similar' })); await wait(2400);
+ok((await L(() => window.luminaCanvas.mode('pickOne'))) === true && (await L(() => window.luminaCanvas.current().mode)) === 'pickOne', 'mode(pickOne) is on'); await wait(1400);
+ok(/Pick one/.test(await L(() => document.body.innerText)), 'the footer says the mode');
+const pk = await L(() => { const l = __l(), La = l.layout(), rw = La.rows.find(r => r.r.m.cvKind === 'alike' && r.cells.length > 1), a = rw.cells[0].id, b = rw.cells[1].id; l.setState({ cur: b, marks: { ...l.state.marks, [a]: 'keep' } }); return { a, b, ids: rw.r.ids, ri: rw.ri, undo: l.state.undo.length }; }); await wait(200);
+await page.keyboard.press('Enter'); await wait(300); await shot('real-9-pick-one');
+const pk1 = await L(p => { const l = __l(), s = l.state, c = l.curCell(); return { kept: p.ids.filter(id => s.marks[id] === 'keep'), ri: c.ri, undo: s.undo.length }; }, pk);
+ok(pk1.kept.join() === pk.b && pk1.ri > pk.ri && pk1.undo === pk.undo + 1, '⏎ keeps the photo under the cursor, un-keeps the rest of its row, moves to the next row: one undo step', [pk, pk1]);
+await page.keyboard.press('Meta+z'); await wait(300);
+ok((await L(p => p.ids.filter(id => __l().state.marks[id] === 'keep').join(), pk)) === pk.a, '⌘Z puts the row back as it was');
+await L(p => __l().setState({ cur: p.b }), pk); await wait(100); await page.keyboard.press('Enter'); await wait(300);
+// lock
+ok((await L(() => window.luminaCanvas.lock(true))) === true && (await L(() => window.luminaCanvas.current().lock)) === true, 'lock(true)'); await wait(300); await shot('real-10-locked');
+ok((await heads()).some(h => /locked/.test(h)), 'a decided row says locked on its label', await heads());
+await L(p => __l().setState({ cur: p.b }), pk); await wait(100);
+await L(() => __l().decide('out')); await wait(200); await page.keyboard.press('Enter'); await wait(300);
+ok((await L(p => p.ids.filter(id => __l().state.marks[id] === 'keep').join(), pk)) === pk.b && /locked/i.test(await L(() => __l().state.toast || '')), 'un-keep and ⏎ change nothing in a locked row, and the footer says why');
+await page.keyboard.press('Escape'); await wait(300);
+ok((await L(() => window.luminaCanvas.current())) && (await L(() => window.luminaCanvas.current().mode)) === null && (await L(() => window.luminaCanvas.current().groupBy)) === 'similar', 'esc leaves pick one first; the arrangement stays');
+await page.keyboard.press('Meta+z'); await wait(300);
+ok((await L(() => window.luminaCanvas.current().lock)) === false, '⌘Z undoes the lock');
+ok((await L(() => window.luminaCanvas.lock(true))) === true && (await L(() => window.luminaCanvas.lock(false))) === true && (await L(() => window.luminaCanvas.current().lock)) === false, 'lock(false) unlocks');
+await L(() => { while (__l().state.undo.length) __l().undo(); delete window.lumina; window.luminaCanvas.reset(); }); await wait(500);
+ok((await L(() => window.luminaCanvas.current())) === null && (await snap()).rows === home.rows, 'home again: the page as it was');
+ok(!(await L(() => window.luminaCanvas.apply([{ op: 'keep', ids: ['f0'] }]))).ok, 'ops it does not own (keep, look) are left to the page');
+ok(errors.length === 0, 'no page errors', errors.slice(0, 3));
+await ctx.close(); await browser.close();
+console.log(fails.length ? '\nFAIL ' + fails.length : '\nPASS'); process.exit(fails.length ? 1 : 0);
