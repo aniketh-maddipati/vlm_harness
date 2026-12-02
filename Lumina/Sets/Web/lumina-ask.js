@@ -148,11 +148,16 @@ const SPAN={
 // A surface is its own words (who and what), its own tests for them, and its own plan: ops the Skim page applies as one undo step.
 // A clip record: {id, date, mark:'keep'|'maybe'|'cut'|null, dur (s), fps, w, h, tall, gamma ('S-Log3'|'S-Log2'|'HLG'|'none'|null),
 // measured (true once the clip's facts are ready, else null), sharp, ev, crush, motion ('shake'|'pan'|null), bump (bool), chapter}.
-// ops: select (ids: the clips the page selects, for K M C), markAs (ids, v: 'keep'|'maybe'|'cut'|null). Every number said back is a measure.
-const SKIM_AT={soft:0.35,stop:1,crush:5,short:5,long:60,slow:1.9};
+// ops: select (ids: the clips the page selects, for K M C), markAs (ids, v: 'keep'|'maybe'|'cut'|null), range (v: 'keep'|'cut'|null, parts: [{id, spans: [[in, out] s]}]: parts of clips). Every number said back is a measure.
+const SKIM_AT={soft:0.35,stop:1,crush:5,short:5,long:60,slow:1.9,still:0.02,partGap:1,partMin:1};
 const secs=n=>n<60?n+' s':n%60?Math.floor(n/60)+':'+String(Math.round(n%60)).padStart(2,'0'):n/60+' min';
 const durSay=v=>v[0]<0?'under '+secs(v[1]):v[1]>=1e9?'over '+secs(v[0]):secs(v[0])+' to '+secs(v[1]);
 const UNIT=/^(s|sec|secs|seconds?|m|min|mins|minutes?)$/;
+// a part of a clip: an end of it (first / last / middle n seconds) or where a measure along it passes (the clip's series: [{t, sharp, ev, move}])
+const PARTW={sharp:'sharp',soft:'soft',blurry:'soft',blurred:'soft',steady:'steady',still:'steady',stable:'steady',moving:'moving',dark:'dark',bright:'bright'}, PARTN=/^(parts?|bits?|stretch|stretches|sections?|moments?)$/, PARTE={first:'head',opening:'head',last:'tail',closing:'tail',final:'tail',middle:'mid'};
+const partSay=v=>v.how==='where'?(v.one?'longest ':'')+v.m+(v.one?' part':' parts'):({head:'first ',tail:'last ',mid:'middle '})[v.how]+secs(v.n);
+const partTok=v=>({t:'scope',k:'span',v,say:partSay(v)});
+const mmss=s=>{ s=Math.round(s); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); };
 const SKIM={
   words:{
     stop:PICK.stop.concat(['clips','clip','videos','video','footage','shots','shot','mark','as','than','long']),
@@ -219,35 +224,54 @@ const SKIM={
     fps:(it,v)=>it.fps!=null&&Math.abs(it.fps-v)<0.6, // 24 finds 23.976, 60 finds 59.94
     rate:(it,v,ctx)=>it.fps==null||!ctx.rate?false:v==='high'?it.fps>=ctx.rate*SKIM_AT.slow:Math.abs(it.fps-ctx.rate)>0.6,
     res:(it,v)=>{ const s=Math.min(it.w||0,it.h||0); return v===2160?s>=2160:v===1080?s>=1080&&s<2160:s>0&&s<1080; },
-    gamma:(it,v)=>v==='log'?/^S-Log/.test(it.gamma||''):v==='unknown'?it.gamma==null:it.gamma===v
+    gamma:(it,v)=>v==='log'?/^S-Log/.test(it.gamma||''):v==='unknown'?it.gamma==null:it.gamma===v,
+    span:(it,v)=>SKIM.parts(v,it).length>0 // a clip that has such a part
   },
   say:{mark:{keep:'kept',maybe:'maybes',cut:'cuts'},decided:{true:'decided',false:'undecided'},where:{all:'everything',selection:'selected',chapter:'this chapter'},rest:{true:'the rest'},
     is:{sharp:'sharp',soft:'soft',dark:'dark',bright:'bright',tall:'vertical',wide:'horizontal'},motion:{shake:'shaky',pan:'pans',none:'steady'},crush:{true:'crushed'},bump:{true:'bump'},
     rate:{high:'slow motion',other:'other rate'},res:{2160:'4K',1080:'HD',720:'under HD'},gamma:{'S-Log3':'S-Log3','S-Log2':'S-Log2',HLG:'HLG',log:'log',none:'Rec.709',unknown:'no profile'}},
-  chip:c=>c.k==='dur'?durSay(c.v):c.k==='fps'?c.v+' fps':null,
-  word:c=>c.k==='dur'?(c.v[0]<0?'under '+c.v[1]+'s':c.v[1]>=1e9?'over '+c.v[0]+'s':null):c.k==='fps'?c.v+'fps':null,
-  field:c=>c.k==='is'?(c.v==='sharp'||c.v==='soft'?'sharp':c.v==='dark'||c.v==='bright'?'ev':null):c.k==='motion'||c.k==='crush'||c.k==='bump'?'measured':c.k==='time'||c.k==='part'?'date':null,
+  chip:c=>c.k==='dur'?durSay(c.v):c.k==='fps'?c.v+' fps':c.k==='span'?partSay(c.v):null,
+  word:c=>c.k==='dur'?(c.v[0]<0?'under '+c.v[1]+'s':c.v[1]>=1e9?'over '+c.v[0]+'s':null):c.k==='fps'?c.v+'fps':c.k==='span'?(c.v.how==='where'?(c.v.one?'longest ':'')+c.v.m+' part':({head:'first ',tail:'last ',mid:'middle '})[c.v.how]+c.v.n+'s'):null,
+  field:c=>c.k==='span'?(c.v.how==='where'?'series':null):c.k==='is'?(c.v==='sharp'||c.v==='soft'?'sharp':c.v==='dark'||c.v==='bright'?'ev':null):c.k==='motion'||c.k==='crush'||c.k==='bump'?'measured':c.k==='time'||c.k==='part'?'date':null,
   // a length (over 10s, under 2 min, longer than 1:30) or a frame rate (120fps, 60p, 24 fps)
   read(words,i){ const w=words[i];
     const dur=k=>{ const a=words[k]||'', b=words[k+1]||''; let m=/^(\d+(?:\.\d+)?)(s|sec|secs|seconds?|m|min|mins|minutes?)$/.exec(a); if(m) return {n:+m[1]*(/^m/.test(m[2])?60:1),len:1};
       m=/^(\d+):(\d\d)$/.exec(a); if(m) return {n:+m[1]*60+ +m[2],len:1}; return /^\d+(\.\d+)?$/.test(a)&&UNIT.test(b)?{n:+a*(/^m/.test(b)?60:1),len:2}:null; };
+    { const one=(w==='longest'||w==='best')&&PARTW[words[i+1]]?1:0, m=PARTW[words[i+one]]; if(m&&PARTN.test(words[i+one+1]||'')) return {tok:partTok({how:'where',m,one:!!one}),len:one+2}; } // the sharp part, the longest steady part
+    if(w==='where'||w==='while'){ let k=i+1; while(/^(it|its|it's|it’s|is|the|picture)$/.test(words[k]||'')) k++; if(PARTW[words[k]]) return {tok:partTok({how:'where',m:PARTW[words[k]],one:false}),len:k-i+1}; } // where it is steady
+    if(PARTE[w]){ const d=dur(i+1); if(d) return {tok:partTok({how:PARTE[w],n:d.n}),len:1+d.len}; } // the first 10 s (the first 10 is ten clips)
     const cmp={longer:1,over:1,above:1,more:1,shorter:-1,under:-1,below:-1,less:-1}[w];
     if(cmp){ const k=words[i+1]==='than'?i+2:i+1, d=dur(k); if(d){ const v=cmp>0?[d.n,1e9]:[-1,d.n]; return {tok:{t:'scope',k:'dur',v,say:durSay(v)},len:k-i+d.len}; } }
     const m=/^(\d+(?:\.\d+)?)(fps|p)$/.exec(w); if(m&&+m[1]<=1000&&!(m[2]==='p'&&+m[1]>=480)) return {tok:{t:'scope',k:'fps',v:+m[1],say:m[1]+'fps'},len:1};
     if(/^\d+(\.\d+)?$/.test(w)&&words[i+1]==='fps') return {tok:{t:'scope',k:'fps',v:+w,say:w+'fps'},len:2};
     return null; },
+  // the parts of one clip a part word names, as spans in seconds. Measured words need the clip's series; a moment not measured never passes.
+  parts(v,it){ const d=it.dur; if(!(d>0)) return []; if(v.how!=='where') return SPAN[v.how](d,v.n); const L=it.series; if(!L||!L.length) return [];
+    const mv=(s,i)=>s.move!=null?s.move:i===0&&L[1]?L[1].move:null, A=SKIM_AT; // the first moment has nothing before it: it moves as the next one does
+    const ok={sharp:s=>s.sharp==null?null:s.sharp>=A.soft,soft:s=>s.sharp==null?null:s.sharp<A.soft,dark:s=>s.ev==null?null:s.ev<=-A.stop,bright:s=>s.ev==null?null:s.ev>=A.stop,
+      steady:(s,i)=>mv(s,i)==null?null:mv(s,i)<A.still,moving:(s,i)=>mv(s,i)==null?null:mv(s,i)>=A.still}[v.m];
+    const R=SPAN.runs(L,ok,d,{gap:A.partGap,min:A.partMin}); if(!v.one) return R; const b=SPAN.longest(R); return b?[b]:[]; },
+  // every part word in the statement, together: the first 10 s of the sharp parts is where both hold
+  partsOf(st,it){ const C=st.scope.filter(c=>c.k==='span'); if(!C.length) return null; let R=null; for(const c of C){ const P=SKIM.parts(c.v,it); R=R?SPAN.and(R,P):P; } return R.map(([a,b])=>[Math.round(a*100)/100,Math.round(b*100)/100]); },
   plan(st,items,ctx,H){
     if(ctx.view&&!st.scope.length) items=items.filter(it=>ctx.view.has(it.id)); // nobody said who: the clips the step before found, or the ones selected
     const no=(why,done)=>Object.assign({ok:false,why,ops:[],undo:[],n:0,report:''},done?{done:true}:{}), v=st.verb, A=st.arr||{}, ch=!!v&&v.k!=='show';
     if(st.unknown.length&&(!v||ch)) return no('"'+st.unknown[0]+'" is not a word it knows');
     if(st.scope.some(c=>c.k==='rest')&&!ctx.rest) return no(SKIM.restWhy);
+    const sp=st.scope.some(c=>c.k==='span'); if(sp&&st.scope.some(c=>c.k==='span'&&(c.not||c.or))) return no('say the part itself: the soft parts, the last 5 s');
+    if(sp&&v&&(v.k==='best'||(v.k==='mark'&&v.v==='maybe'))) return no(v.k==='best'?'best is for whole clips: say the longest sharp part':'a part is kept or cut: maybe is for a whole clip');
     if(!v) return no('');
     if('orderBy' in A||(v.k==='best'&&!v.n)) return no('best how many? clips stay in the order they were shot');
     if(ch&&v.k!=='best'&&!st.scope.length&&!ctx.view&&!A.edge) return no('which clips? say who first: soft, shaky, day 2, selected');
-    const r=H.resolve(st,items,ctx); if(r.missing.length) return no(({sharp:'sharpness',ev:'exposure',measured:'motion, crushed blacks and bumps',date:'the time'}[r.missing[0]]||r.missing[0])+' has not been measured for these clips yet');
+    const r=H.resolve(st,items,ctx); if(r.missing.length) return no(({sharp:'sharpness',ev:'exposure',measured:'motion, crushed blacks and bumps',date:'the time',series:'the picture along the clip'}[r.missing[0]]||r.missing[0])+' has not been measured for these clips yet');
     const who=st.scope.length?st.scope.map(H.chipText).join(', '):ctx.view?'these':'everything', n=r.ids.length, clips=k=>k+' clip'+(k===1?'':'s'), len=L=>{ const s=Math.round(L.reduce((a,it)=>a+(it.dur||0),0)); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); };
     if(!n){ const d=st.scope.find(c=>c.k==='day'&&!c.not&&!items.some(it=>H.dayOf(it,ctx)===c.v));
       return no(d?(ctx.day0==null?'no clip has a date':d.v<1||d.v>ctx.days?'the shoot has '+ctx.days+' day'+(ctx.days===1?'':'s'):'day '+d.v+' is '+H.dateOf(ctx,d.v)+': no clips that day'):'no clips match'); }
+    if(sp){ const parts=r.set.map(it=>({id:it.id,spans:SKIM.partsOf(st,it)})).filter(p=>p.spans.length), k=parts.reduce((s,p)=>s+p.spans.length,0), ids=parts.map(p=>p.id);
+      const say=k+' part'+(k===1?'':'s')+' in '+clips(ids.length)+' · '+mmss(parts.reduce((s,p)=>s+SPAN.len(p.spans),0));
+      if(!k) return no('no clips match');
+      if(v.k==='show') return {ok:true,why:'',ops:[{op:'select',ids}],undo:[{op:'select',restore:true}],n:ids.length,parts,report:who+' · '+say};
+      return {ok:true,why:'',ops:[{op:'range',v:v.v,parts}],undo:[{op:'range',restore:true,ids}],n:k,parts,report:who+' · '+(v.v||'unmark')+' · '+say}; }
     if(v.k==='show') return st.scope.length||A.edge?{ok:true,why:'',ops:[{op:'select',ids:r.ids}],undo:[{op:'select',restore:true}],n,report:[st.scope.length?who:'',A.edge?A.edge.end+' '+A.edge.n:''].filter(Boolean).join(', ')+' · '+clips(n)+' · '+len(r.set)}:{ok:true,why:'',ops:[],undo:[],n,report:''};
     const want=v.k==='mark'?v.v:v.k==='best'?'keep':null, L=r.set.filter(it=>(it.mark||null)!==want), ids=L.map(it=>it.id); // drop (clear the rest) takes the mark off
     if(!ids.length) return no(want?'already '+({keep:'kept',maybe:'maybes',cut:'cut'})[want]:'none of these are marked',true);
@@ -262,8 +286,9 @@ const SKIM={
     if(K('crush').length) out.push('crushed = '+SKIM_AT.crush+' % of the frame or more at black');
     K('rate').forEach(c=>out.push(!ctx.rate?'the shoot has no common rate yet':c.v==='high'?'slow motion = '+SKIM_AT.slow+' × the shoot’s '+ctx.rate+' fps or more':'other rate = not the shoot’s '+ctx.rate+' fps'));
     K('gamma').forEach(c=>{ if(c.v==='unknown') out.push('no profile = neither the file nor a sidecar names one'); });
+    K('span').forEach(c=>{ const m=c.v.m; if(c.v.how!=='where') return; out.push(m==='steady'||m==='moving'?m+' parts = the picture changed '+(m==='steady'?'under ':'by ')+SKIM_AT.still+(m==='steady'?'':' or more')+' between moments half a second apart':m==='sharp'||m==='soft'?m+' parts = sharpness '+(m==='sharp'?'at or over ':'under ')+SKIM_AT.soft+', measured every half second':m+' parts = a stop or more from the middle, measured every half second'); });
     const v=st.verb; if(v&&v.k==='best') out.push('best = highest sharpness');
-    if(v&&v.k==='show') out.push('a selection, nothing is marked: K M C mark it'); else if(v) out.push('one step: ⌘Z puts every mark back');
+    if(v&&v.k==='show') out.push('a selection, nothing is marked: K M C mark it'); else if(v) out.push(K('span').length?'parts of clips, not the clips: one step, ⌘Z puts them back':'one step: ⌘Z puts every mark back');
     const wait=st.scope.some(c=>SKIM.field(c)==='sharp'||SKIM.field(c)==='ev'||SKIM.field(c)==='measured')?items.filter(it=>!it.measured).length:0; if(wait) out.push(wait+' not measured yet');
     return out.join(' · '); }
 };
@@ -697,7 +722,7 @@ function chain(text,items,ctx){
   const segs=[]; Ps.forEach((P,i)=>{ const st=P.st, S=segs[segs.length-1], named=st.scope.length>0, ch=CHANGE(st.verb);
     if(S&&!named&&!(ch&&S.toks.some(t=>t.t==='verb'&&CHANGE(t)))&&!S.rest){ S.toks=S.toks.concat(P.toks); S.idx.push(i); return; }
     segs.push({toks:P.toks.slice(),idx:[i],rest:st.scope.some(c=>c.k==='rest')}); });
-  let work=items.map(it=>Object.assign({},it)), cur=ctx.view||null; const hist=[], kept0=new Map(items.map(it=>[it.id,!!it.kept])), mark0=new Map(items.map(it=>[it.id,it.mark||null])), arr={}, AO=['group','order','mark','mode','lock'];
+  let work=items.map(it=>Object.assign({},it)), cur=ctx.view||null; const hist=[], kept0=new Map(items.map(it=>[it.id,!!it.kept])), mark0=new Map(items.map(it=>[it.id,it.mark||null])), arr={}, rng=[], AO=['group','order','mark','mode','lock'];
   let view=null, viewOp='view', n=0; const reports=[], fail=(k,why)=>{ one.plan={ok:false,why:(segs.length>1?'step '+(segs[k].idx[0]+1)+': ':'')+why,ops:[],undo:[],n:0,report:''}; return one; };
   for(let k=0;k<segs.length;k++){ const S=segs[k], st=statement(S.toks), all=st.scope.some(c=>c.k==='where'&&c.v==='all'&&!c.not);
     let base=work, c2=Object.assign({},ctx,{view:null,rest:null});
@@ -709,7 +734,7 @@ function chain(text,items,ctx){
     if(!p.ok&&(p.why==='already kept'||p.why==='none of these are kept'||p.done||(S.rest&&!c2.rest.size&&CHANGE(st.verb)))) p={ok:true,why:'',ops:[],undo:[],n:0,report:S.rest&&!c2.rest.size?'':p.why}; // nothing to change there: the step is done
     if(!p.ok) return fail(k,p.why||'nothing to do');
     const pool=c2.view?base.filter(it=>c2.view.has(it.id)):base, set=new Set(st.scope.length||(st.arr&&(st.arr.edge||st.arr.each))||(st.verb&&st.verb.k==='best')?resolve(st,pool,c2).ids:pool.map(it=>it.id));
-    for(const o of p.ops){ if(o.op==='view'||o.op==='select'){ view=o.ids.slice(); viewOp=o.op; } else if(o.op==='markAs') o.ids.forEach(id=>{ const it=work.find(x=>x.id===id); if(it) it.mark=o.v; }); else if(o.op==='keep'||o.op==='unkeep'){ const want=o.op==='keep'; o.ids.forEach(id=>{ const it=work.find(x=>x.id===id); if(it) it.kept=want; }); } else if(AO.includes(o.op)) arr[o.op]=o; }
+    for(const o of p.ops){ if(o.op==='view'||o.op==='select'){ view=o.ids.slice(); viewOp=o.op; } else if(o.op==='markAs') o.ids.forEach(id=>{ const it=work.find(x=>x.id===id); if(it) it.mark=o.v; }); else if(o.op==='keep'||o.op==='unkeep'){ const want=o.op==='keep'; o.ids.forEach(id=>{ const it=work.find(x=>x.id===id); if(it) it.kept=want; }); } else if(o.op==='range') rng.push(o); else if(AO.includes(o.op)) arr[o.op]=o; }
     const found=st.scope.length?new Set(pool.filter(it=>matches(it,st.scope,c2)).map(it=>it.id)):new Set(pool.map(it=>it.id));
     hist.push({base:cur&&!all?new Set(cur):null,found,set}); cur=set; n=p.n; if(p.report) reports.push(p.report);
     S.idx.forEach(i=>one.steps[i]={q:parts[i],st:Ps[i].st,say:clauseSay(Ps[i].st,i>0||!!ctx.view)}); one.steps[S.idx[S.idx.length-1]].n=p.n; one.segs.push({st,plan:p}); }
@@ -720,7 +745,8 @@ function chain(text,items,ctx){
   if(on.length){ ops.push({op:'keep',ids:on}); undo.push({op:'unkeep',ids:on}); } if(off.length){ ops.push({op:'unkeep',ids:off}); undo.push({op:'keep',ids:off}); }
   const mk=work.filter(it=>(it.mark||null)!==mark0.get(it.id)); // a surface with marks of several kinds (Skim): the net mark per clip, and what each had
   if(mk.length){ const to=new Map(), was=new Map(), put=(M,k,id)=>{ if(!M.has(k)) M.set(k,[]); M.get(k).push(id); }; mk.forEach(it=>{ put(to,it.mark||null,it.id); put(was,mark0.get(it.id),it.id); }); to.forEach((ids,v)=>ops.push({op:'markAs',ids,v})); was.forEach((ids,v)=>undo.push({op:'markAs',ids,v})); }
-  const ch=on.length+off.length+mk.length; one.st=one.segs[one.segs.length-1].st;
+  rng.forEach(o=>{ ops.push(o); undo.push({op:'range',restore:true,ids:o.parts.map(p=>p.id)}); }); // parts of clips (Skim): each step's ranges, in order
+  const ch=on.length+off.length+mk.length+rng.reduce((s,o)=>s+o.parts.reduce((a,p)=>a+p.spans.length,0),0); one.st=one.segs[one.segs.length-1].st;
   one.plan={ok:true,why:'',ops,undo,n:ch||(view?view.length:n),report:reports.join(' → ')+(on.length&&off.length?' · keep '+on.length+', un-keep '+off.length:'')};
   if(!ops.length) one.plan={ok:false,why:'nothing changes: '+(reports.join(' → ')||'no step does anything'),ops:[],undo:[],n:0,report:''};
   return one; }
