@@ -269,4 +269,37 @@ eq('multi-word completes',co('alr').ghost,'eady here');
   eq('a shoot not yet measured says so',A.plan(A.parse('in focus',A.context([{id:0,kind:'raw'}])).st,[{id:0,kind:'raw'}],A.context([{id:0,kind:'raw'}])).why,'focus and exposure has not been measured for this shoot yet');
   eq('soft is hedged once the Mac has measured',A.glimpse(s2('soft'),T,CT).includes('soft is a guess'),true); }
 
+// steps in a row (chain), what to do next (next), the nearest word (suggest)
+{ const G=[...Array(10).keys()].map(id=>({id,kind:'raw',date:new Date(2026,2,14,9,id).getTime(),sharp:id/10,kept:id===9||id===1,stack:null,text:id<4?['goodfellas']:[],tags:id>6?['tower','sky']:['street'],body:id<5?'A':'B'})), CG=A.context(G), ch=t=>A.chain(t,G,CG);
+  eq('clauses: then, and then, ; and a comma before a verb; a comma inside a statement stays',['a, then b','a and then b; c','goodfellas, keep the best 2, drop the rest','best bund, if none in focus say so'].map(A.clauses),[['a','b'],['a','b','c'],['goodfellas','keep the best 2','drop the rest'],['best bund, if none in focus say so']]);
+  const E=ch('put the goodfellas ones in a row, then sharpest first, then clear the rest');
+  eq('the owner\'s chain: one chip per step',E.steps.map(x=>x.say),['says “goodfellas” · one row','rank by focus','the rest · un-keep']);
+  eq('…one plan: the view, one row, ranked, the kept photo outside it un-kept',E.plan.ops,[{op:'view',ids:[0,1,2,3]},{op:'group',by:'none'},{op:'order',by:'sharp',dir:'desc'},{op:'unkeep',ids:[9]}]);
+  eq('…undone in one step',E.plan.undo,[{op:'order',restore:true},{op:'group',restore:true},{op:'view',restore:true},{op:'keep',ids:[9]}]);
+  eq('the rest of the best 2 is the other goodfellas, not the shoot',ch('goodfellas, keep the best 2, drop the rest').plan.ops,[{op:'keep',ids:[2,3]},{op:'unkeep',ids:[1]}]);
+  eq('a later step that names some narrows: goodfellas, then camera B is none',ch('goodfellas then b').plan.ok,false);
+  eq('…unless it says everything',ch('goodfellas then everything by camera').plan.ops,[{op:'view',ids:[0,1,2,3,4,5,6,7,8,9]},{op:'group',by:'body'}]);
+  eq('keep these keeps the step before, never everything',ch('tower then keep these').plan.ops,[{op:'keep',ids:[7,8]}]);
+  eq('a step that fails says which',ch('tower then moody').plan.why,'step 2: "moody" is not a word it knows');
+  eq('the rest with nothing before asks',ch('clear the rest').plan.why,'the rest of what? say it after a step: day 2, then keep the rest');
+  eq('a chain that changes nothing says so',ch('kept, then keep these').plan.ok,false);
+  eq('one clause is the plan as before',ch('day 1 tower').plan,A.plan(A.parse('day 1 tower',CG).st,G,CG));
+  eq('in a row is one row',A.parse('tower in a row',CG).st.verb,{k:'group',by:'none'});
+  eq('clear alone still goes home',A.parse('clear',CG).st.scope,[{k:'where',v:'all',not:false}]);
+  const V=Object.assign({},CG,{view:new Set([0,1,2])});
+  eq('with photos on screen, a step that names no one works on them',[A.chain('sharpest first',G,V).plan.n,A.chain('keep these',G,V).plan.ops],[3,[{op:'keep',ids:[0,2]}]]);
+  eq('…the rest is what is not on screen',A.chain('the rest',G,V).plan.ops,[{op:'view',ids:[3,4,5,6,7,8,9]}]);
+  const can={arrange:true,similar:true,mode:true};
+  eq('next after a view: rank, alike, keep',A.next(ch('goodfellas').st,G,CG,can),['sharpest first','no two alike','keep these']);
+  eq('next after ranked, alike rows: pick one, in or out',A.next(A.parse('no two alike sharpest first',CG).st,G,CG,can),['pick one','in or out','keep these']);
+  eq('next after a keep: look at them',A.next(A.parse('tower keep',CG).st,G,CG,can),['show kept','kept sharpest first']);
+  eq('next offers only what the canvas has',A.next(ch('goodfellas').st,G,CG,{}),['keep these']);
+  eq('next: every chip it offers is a statement it reads',['sharpest first','no two alike','pick one','in or out','by camera','keep these','show kept','kept sharpest first'].map(t=>A.parse(t+' ',CG).st.unknown.length),[0,0,0,0,0,0,0,0]);
+  eq('next after a chain reads what the whole chain put in place',A.next(E.st,G,CG,can,E.plan),['no two alike','in or out','keep these']);
+  eq('suggest: a typo → the label the shoot has',A.suggest('towr',CG),{q:'tower',word:'towr',to:'tower'});
+  eq('suggest: a word beside a known one is dropped (pearl tower → tower)',A.suggest('pearl tower',CG),{q:'tower',word:'pearl',to:null});
+  eq('suggest: a scene word only when the shoot has its labels',[A.suggest('fod',CG),A.suggest('stret',CG).q],[null,'street']);
+  eq('suggest: nothing when every word is known',A.suggest('tower keep',CG),null);
+  eq('suggest never changes the plan: the line still refuses',A.plan(A.parse('towr ',CG).st,G,CG).ok,false); }
+
 console.log(bad?'\n'+bad+' FAILED':'\nall ok'); process.exit(bad?1:0);
