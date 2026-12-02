@@ -101,7 +101,7 @@ function staticMethod(name){
   const body = extractMethod(SRC.replace(m[0], '\n  ' + name + '() {'), name);
   return new Function('return function ' + body.replace(name + '()', name + '(' + m[1] + ')'))();
 }
-const Component = { askIdx: staticMethod('askIdx'), lookAgain: staticMethod('lookAgain') };
+const Component = { askIdx: staticMethod('askIdx'), lookAgain: staticMethod('lookAgain'), keepShake: staticMethod('keepShake') };
 const fn = (name, extra = {}) => new Function('Component', 'return ' + method(name).toString())(Component);
 const meas = { pix: method('pix'), factsOf: method('factsOf'), provMark: method('provMark'), factsAll: fn('factsAll'), blank: method('blank'),
   fillOrder: method('fillOrder'), fromN: method('fromN'), mp: { per: 8 }, frameIdx(){ return [0, 1, 2, 3, 4, 5, 6, 7]; } };
