@@ -37,6 +37,16 @@ nonisolated enum LookSignals {
     /// Scene mid-grey, linear: `exposure` is in stops from it.
     static let midGrey = 0.18
 
+    /// `lift`: how many stops the frame wants brightened to look right, read from the camera
+    /// JPEG as `liftHead` × (`headroom` over `liftRoom`) + `liftDark` × (`liftMid` over `exposure`)
+    /// + `liftBase`. Fitted (Tools/lifteval, 2026-12-02) to how much brighter the owner's own
+    /// Lightroom edits are than the camera's JPEG: 453 catalog edits (fitted on half; the mehendi
+    /// shoot's frames left out), and the 94 mehendi exports measured only. It explains about a
+    /// quarter of the owner's choices (mean error 0.40 stops on the unseen half against 0.51 for
+    /// a constant): the owner lifts what has no bright part (headroom), and leaves a dark scene
+    /// with a light in it dark.
+    static let liftHead = 0.8, liftRoom = 0.5, liftDark = 0.2, liftMid = 0.5, liftBase = -0.15
+
     /// A pixel is an edge when its luminance gradient is at or over this (about 8 levels of 255
     /// per pixel): under it is noise and soft shading, which say nothing about focus.
     static let edgeFloor: Float = 0.03
@@ -433,6 +443,53 @@ nonisolated enum LookSignals {
         }
     }
 
+    /// The ISO a TIFF-based RAW (an ARW, a DNG) was shot at, read from its first bytes (`head`):
+    /// IFD0's Exif pointer, then PhotographicSensitivity, or the recommended exposure index when
+    /// that is saturated at 65535. Nil for anything else.
+    static func iso(head d: Data) -> Double? {
+        let b = [UInt8](d.prefix(1 << 20))
+        guard b.count >= 8 else { return nil }
+        let little: Bool
+        switch (b[0], b[1]) {
+        case (0x49, 0x49): little = true
+        case (0x4d, 0x4d): little = false
+        default: return nil
+        }
+        func u16(_ at: Int) -> Int? {
+            guard at >= 0, at + 2 <= b.count else { return nil }
+            return little ? Int(b[at]) | Int(b[at + 1]) << 8 : Int(b[at]) << 8 | Int(b[at + 1])
+        }
+        func u32(_ at: Int) -> Int? {
+            guard let lo = u16(little ? at : at + 2), let hi = u16(little ? at + 2 : at) else { return nil }
+            return hi << 16 | lo
+        }
+        guard u16(2) == 42, let ifd0 = u32(4) else { return nil }
+        /// Tag → (type, count, the value field's offset) for one IFD.
+        func entries(_ at: Int) -> [Int: (type: Int, count: Int, field: Int)] {
+            guard let n = u16(at), n < 1000 else { return [:] }
+            var out: [Int: (Int, Int, Int)] = [:]
+            for i in 0..<n {
+                let e = at + 2 + i * 12
+                guard let tag = u16(e), let type = u16(e + 2), let count = u32(e + 4) else { break }
+                out[tag] = (type, count, e + 8)
+            }
+            return out
+        }
+        func number(_ e: (type: Int, count: Int, field: Int)?) -> Int? {
+            guard let e, e.count >= 1 else { return nil }
+            switch e.type {
+            case 3: return u16(e.field)                                     // SHORT, in the field
+            case 4: return u32(e.field)                                     // LONG, in the field
+            default: return nil
+            }
+        }
+        guard let exifAt = number(entries(ifd0)[0x8769]) else { return nil }
+        let exif = entries(exifAt)
+        if let v = number(exif[0x8827]), v > 0, v < 65535 { return Double(v) }
+        if let v = number(exif[0x8832]) ?? number(exif[0x8833]), v > 0 { return Double(v) }
+        return number(exif[0x8827]).flatMap { $0 > 0 ? Double($0) : nil }
+    }
+
     static func round2(_ v: Double) -> Double { (v * 100).rounded() / 100 }
     static func round4(_ v: Double) -> Double { (v * 10_000).rounded() / 10_000 }
     private static func round2(_ v: Float) -> Double { round2(Double(v)) }
@@ -473,7 +530,7 @@ nonisolated enum LookSignals {
     /// Everything measured in one photo (`lumina.signals`).
     struct Signals: Equatable, Sendable, Codable {
         /// Bumped when a number's meaning changes, so stored signals are not compared across it.
-        static let version = 2
+        static let version = 3
         var size: [Int]
         var frame: Measure
         var grid: [Double?], columns: Int, rows: Int
@@ -483,6 +540,13 @@ nonisolated enum LookSignals {
         var focusOn: String?
         /// The shares of the sensor with red, green and blue clipped, when the RAW was read.
         var sensor: [Double]?
+        /// The ISO it was shot at (EXIF), when the file says.
+        var iso: Double?
+
+        /// Stops the frame wants brightened (negative: darkened), `LookSignals.lift`.
+        var lift: Double { LookSignals.lift(frame) }
+        /// The ISO the shadows will look like once lifted: `iso` × 2^lift, for a lift over 0.
+        var liftIso: Double? { iso.map { $0 * pow(2, max(0, lift)) } }
 
         var dictionary: [String: Any] {
             var d: [String: Any] = ["v": Self.version, "size": size, "frame": frame.dictionary,
@@ -490,8 +554,17 @@ nonisolated enum LookSignals {
                                     "things": things.map(\.dictionary)]
             if let focusOn { d["focusOn"] = focusOn }
             if let sensor, sensor.count == 3 { d["sensor"] = ["red": round4(sensor[0]), "green": round4(sensor[1]), "blue": round4(sensor[2])] }
+            d["lift"] = round2(lift)
+            if let iso { d["iso"] = iso.rounded() }
+            if let liftIso { d["liftIso"] = liftIso.rounded() }
             return d
         }
+    }
+
+    /// Stops a region wants brightened to look right (negative: darkened), from its `headroom`
+    /// and `exposure`: see `liftHead`.
+    static func lift(_ m: Measure) -> Double {
+        liftHead * max(0, m.headroom - liftRoom) + liftDark * max(0, liftMid - m.exposure) + liftBase
     }
 
     /// The thing most of the crisp detail is in: the largest `peak` among the things that divide

@@ -143,11 +143,14 @@ nonisolated final class SetsSignals: @unchecked Sendable {
     private func measure(_ p: SetsIngest.Preview, masks: [LookMasks.Found]) -> LookSignals.Signals? {
         guard !ingest.isGone(p.rel), let jpeg = try? ingest.preview(p), let image = Self.image(jpeg: jpeg) else { return nil }
         // The preview handed over is already upright, so the sensor's map is turned to meet it.
-        return Self.signals(image, masks: masks, orientation: p.orientation) { [ingest] in
+        var s = Self.signals(image, masks: masks, orientation: p.orientation) { [ingest] in
             guard let head = try? ingest.head(p.rel), let header = LookSensor.header(head),
                   let sites = try? ingest.bytes(p.rel, offset: header.offset, length: header.length) else { return nil }
             return LookSensor.clip(sites, header)
         }
+        // The ISO, for how clean a lift would be: from the head the reader already holds.
+        s?.iso = (try? ingest.head(p.rel)).flatMap(LookSignals.iso(head:))
+        return s
     }
 
     /// An upright JPEG as a picture at most `pixels` on the long edge.
