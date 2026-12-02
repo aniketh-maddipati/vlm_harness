@@ -23,3 +23,20 @@ Reports go to `docs/argon/reports/REPORT-<id>.md`, one line per task in `docs/ar
 - A6 on the M1: the ssh host.
 - A2: Tinker (hosted LoRA) only with the owner's yes, phrasings only.
 - A1: the M1's ssh host if `LUMINA_REMOTE` is not set.
+
+## Landing into hot/dev (the protocol, 2026-12-02)
+
+- Argon commits on `cursor/argon` only, small commits, each report with its code. It never checks out, merges into or
+  pushes `hot/dev`, and never pushes to GitHub.
+- Argon may change: `docs/argon/**`, `Tools/vision-router/shipping/**`, `Tools/vision-router/siglip_server.py`,
+  `Tools/loose-phrasing/**` (new files; `REPORT.md` appended, never rewritten), `Tools/culleval/**`, `Tools/masklab/**`.
+  Never: the page (`design/handoff/**`, `Lumina/Sets/Web/**`), `plumbing.js`, anything under `Lumina/`,
+  `Tools/parity/rules-v1.json`, `criteria.json`, `golden.json`, `docs/release/**`, CI workflows.
+- Before starting a task: `git -C ~/lumina-cursor/argon merge hot/dev` (a conflict outside Argon's files is not
+  resolved by Argon: it stops and writes the file names in STATUS.md).
+- When a task is done: the STATUS.md line reads `A<n> · done on cursor/argon <sha> · ready to land`. A Claude
+  session (this one or the landing session) then runs `python3 Scripts/trust_check.py`, `python3 Scripts/page_bytes.py`,
+  `make parity-test culleval-test masklab-test` as the touched areas need, merges `cursor/argon` into `hot/dev`
+  (`git -C ~/Library/Caches/com.lumina.dev/hot merge cursor/argon`), merges `hot/dev` back into `cursor/argon`, sets
+  the queue row to `done`, and pushes `hot/dev` to GitHub as the branch `hot/dev` (a backup, never main).
+- A task that needs a change outside Argon's files ends with a Proposal in its report; a Claude session makes it.
