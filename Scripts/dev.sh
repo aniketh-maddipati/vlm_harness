@@ -13,7 +13,7 @@
 # What a build changed decides what happens to the running app:
 #   only the page files or plumbing.js (Lumina/Sets/Web)  the page reloads in place (SetsHotReload, LUMINA_HOT=1)
 #   anything else (Swift, rules-v1.json, the project)     the app is relaunched
-# Either way the most recent shoot is opened again.
+# A page reload returns to the shoot that was open; a relaunch starts on Open.
 #
 # The dev app has its own bundle id (com.lumina.app.dev), so its sandbox container, sessions and
 # folder grants are its own: it never reads or writes the real app's sessions. It is a Debug build:
@@ -95,12 +95,27 @@ native_hash() {
 }
 web_hash() { (cd "$SRC/Lumina/Sets/Web" && find . -type f -not -name '.*' -print0 | sort -z | xargs -0 shasum | shasum | cut -d' ' -f1); }
 
+# Signed with the Mac's Apple Development certificate when it has one, so macOS sees the same app after every build
+# and a permission it granted (Finder for the Folder tile) stays. Ad hoc otherwise, or with LUMINA_DEV_SIGN=0.
+# Optimised Swift (-O), still a Debug build (DEBUG, hot reload, the Debug-only ops): the signals' pixel loops ran about 40× slower
+# at -Onone (14 s a photo on an SD card against 0.35 s), so a card took an hour to measure. LUMINA_DEV_OPT=0 builds -Onone, for lldb.
+OPT=(SWIFT_OPTIMIZATION_LEVEL=-O)
+[[ "${LUMINA_DEV_OPT:-1}" == 0 ]] && OPT=()
+
+SIGN=()
+if [[ "${LUMINA_DEV_SIGN:-1}" != 0 ]]; then
+  TEAM="$(security find-certificate -c 'Apple Development' -p 2>/dev/null | openssl x509 -noout -subject -nameopt multiline 2>/dev/null | sed -n 's/^ *organizationalUnitName *= *//p' | head -1)"
+  if [[ -n "$TEAM" ]] && security find-identity -v -p codesigning 2>/dev/null | grep -q '"Apple Development'; then
+    SIGN=(CODE_SIGN_STYLE=Manual "CODE_SIGN_IDENTITY=Apple Development" "DEVELOPMENT_TEAM=$TEAM" PROVISIONING_PROFILE_SPECIFIER=)
+  fi
+fi
+
 build() {
   touch "$STAMP"
   local t0=$SECONDS
   xcodebuild -project "$SRC/Lumina.xcodeproj" -scheme Lumina -configuration Debug -derivedDataPath "$DD" \
     -destination 'platform=macOS,arch=arm64' PRODUCT_BUNDLE_IDENTIFIER="$ID" INFOPLIST_KEY_CFBundleDisplayName="$NAME" \
-    build -quiet > "$CACHE/build.log" 2>&1 \
+    ${SIGN[@]+"${SIGN[@]}"} ${OPT[@]+"${OPT[@]}"} build -quiet > "$CACHE/build.log" 2>&1 \
     || { grep -E '(error|failed)\b' "$CACHE/build.log" | sort -u | head -30; echo "  full log: $CACHE/build.log"; return 1; }
   local native web; native="$(native_hash)"; web="$(web_hash)"
   local name; name="$(git -C "$SRC" rev-parse --abbrev-ref HEAD)"; [[ "$name" == HEAD && -n "$WHAT" ]] && name="$WHAT"
