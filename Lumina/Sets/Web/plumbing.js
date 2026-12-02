@@ -374,6 +374,33 @@
       let at = 0; const lane = () => at < list.length ? one(list[at++]).then(lane) : null;
       return Promise.all([lane(), lane()]).then(() => out);
     },
+    // Wide search (Debug builds: the ops exist only there, and nothing is asked unless the host set window.luminaAsk):
+    // what the photos show, in any wording, matched to one SigLIP 2 embedding per photo (SetsAskSiglip; the model on
+    // the Mac's loopback, Tools/vision-router/siglip_server.py). The Mac builds the index in the background once a
+    // shoot is read and keeps it with the shoot. matchIndex() → { indexed, total, running, model } (model false: no
+    // server answered). match({ content, look?, without?, rel?, ids? }) → null while nothing named is indexed, else
+    // { scores: {path: 0 … 1}, cut, best, found, check, sure: [path], kept, without?, without_cut?, looks, rel, model,
+    // ms }: a photo is kept when its score ≥ cut (rel × best; rel 0.1 unless asked), and not when its without-score
+    // is at or above without_cut. found false = "nothing here looks like <content>": the 4B looks at the three best
+    // (two yeses find it; check '4b'), or, without it, the words of the 4B index (check 'words'). look: a string,
+    // a list, or 'index' (looks from the 4B index's subject and tags for the content's capitalised words). ids:
+    // paths, default every photo read. Contract: side-session notes ask-plan-format.md; numbers: Tools/vision-router.
+    matchIndex: rels => {
+      const list = (Array.isArray(rels) ? rels.map(String) : [...previewAt.keys()]).map(r => previewAt.get(r)).filter(Boolean);
+      if (!window.luminaAsk || !list.length) return Promise.resolve(null);
+      return native('askSiglip', { items: list }).then(r => (r && typeof r === 'object' ? { indexed: +r.indexed || 0, total: +r.total || list.length, running: !!r.running, model: r.model || false } : null), () => null);
+    },
+    match: q => {
+      const o = q && typeof q === 'object' ? q : {}, content = String(o.content || '').trim();
+      const list = (Array.isArray(o.ids) ? o.ids.map(String) : [...previewAt.keys()]).map(r => previewAt.get(r)).filter(Boolean);
+      if (!window.luminaAsk || !content || !list.length) return Promise.resolve(null);
+      const body = { items: list, content };
+      if (typeof o.look === 'string' || Array.isArray(o.look)) body.look = Array.isArray(o.look) ? o.look.map(String) : o.look;
+      if (o.without) body.without = String(o.without);
+      if (typeof o.rel === 'number' && isFinite(o.rel)) body.rel = o.rel;
+      if (o.check === false) body.check = false;
+      return native('askMatch', body).then(r => (r && typeof r === 'object' && r.scores && typeof r.scores === 'object' ? r : null), () => null);
+    },
     // The ask line's rewrite of a phrase it can't read (Debug builds: the op exists only there, and
     // nothing is asked unless the host set window.luminaAsk). The prompt is the line's own words for
     // this shoot (days, cameras, lenses, cards, what Vision saw, words read); the model runs on the
@@ -940,6 +967,7 @@ Write each as "PLACE: thing, thing" in steps, PLACE as written. A place you don'
       const moved = !!(rd.moved || (rd.cur != null && s1.cur !== rd.cur) || Object.keys(s1.marks || {}).length || Object.keys(s1.flags || {}).length);
       logic._readEnd = { stay: moved, cur: s1.cur };
       if (typeof logic.bridgeEmit === 'function') logic.bridgeEmit('readEnd', { stay: moved, cur: s1.cur, photos: ok.length });
+      if (window.luminaAsk && previewAt.size) window.lumina.matchIndex();   // wide search's index, built in the background (Debug)
       if (!ok.length) { logic.real = null; logic.data = logic.build({}); logic.setState({ realLoad: null }); return logic.say(run.gone ? 'Card removed · re-insert to keep going' : '0 photos · ' + files.length + ' unreadable'); }
       const ancF = typeof logic.scrollAnchor === 'function' ? logic.scrollAnchor() : null;
       logic.real = ok; logic.data = logic.build(s1.cuts || {}); logic._lk = null; logic._anc = ancF;

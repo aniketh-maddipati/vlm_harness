@@ -235,6 +235,17 @@ export class Bridge {
       case 'askIndex': { (this.indexAsks = this.indexAsks || []).push(msg); if (!this.index4b) return null; const items = (msg.items || []).filter(q => q && q.p), photos = {}; let n = 0;
         for (const q of items) { const e = this.index4b[q.p]; if (e && (this.indexHeld == null || n < this.indexHeld)) { photos[q.p] = e; n++; } }
         return { photos, indexed: n, total: items.length, running: this.indexHeld != null && n < items.length, model: true }; }
+      // wide search (Debug: SetsAskSiglip, SigLIP 2 on the loopback): bridge.siglip = {rel: {phrase: p}}; no bridge.siglip = no server
+      case 'askSiglip': { (this.siglipAsks = this.siglipAsks || []).push(msg); const items = (msg.items || []).filter(q => q && q.p);
+        if (!this.siglip) return { indexed: 0, total: items.length, running: false, model: false };
+        return { indexed: items.filter(q => this.siglip[q.p]).length, total: items.length, running: false, model: 'stub-siglip' }; }
+      case 'askMatch': { (this.matchAsks = this.matchAsks || []).push(msg); if (!this.siglip) return null;
+        const items = (msg.items || []).filter(q => q && q.p && this.siglip[q.p]); if (!items.length) return null;
+        const qs = [msg.content, ...(Array.isArray(msg.look) ? msg.look : msg.look && msg.look !== 'index' ? [msg.look] : [])], scores = {};
+        for (const q of items) scores[q.p] = Math.max(0, ...qs.map(t => this.siglip[q.p][t] || 0));
+        const best = Math.max(...Object.values(scores)), rel = typeof msg.rel === 'number' ? msg.rel : 0.1, cut = Math.max(0.003, rel * best);
+        const kept = Object.keys(scores).filter(k => scores[k] >= cut);
+        return { scores, cut, best, found: best >= 0.1, check: 'words', sure: [], kept: kept.length, looks: qs.slice(1), rel, model: 'stub-siglip', ms: 1 }; }
       case 'masks': {
         (this.maskAsks = this.maskAsks || []).push(msg.preview);
         const q = msg.preview;
