@@ -22,15 +22,14 @@ $P -I Tools/lifteval/report.py $D        # the app's lift vs the labels, report.
 - The label is the difference in median luminance, so it holds the base render's difference too (Adobe Color
   against Sony's JPEG) and every slider that brightens (Exposure, Shadows, Whites, curves). Catalog renders can be
   stale against the final export (DSC08406: catalog −0.4, export +1.5), so the catalog labels are noisy.
-- **No labels for "cleanly".** `cleanIso` (6400) is a first guess: the shadows of a frame lifted by L stops look
-  like ISO × 2^L. Nothing here checks it against noise anyone judged.
+- **Clean or grain** (`cleanIso` 3200) is set from the owner's answers on 30 lifted frames (`noise/labels.json`, below).
 
 ## Night (2026-12-02)
 
 On an unedited night shoot the lift flags nearly every frame, and at ISO 3200–4000 most read "noisy". `night.py`
 tried switching off the darkness term where the lights sit at white. It cost half the daytime recall and agreed with
 the owner's own 12 night edits no better (7 of 12; he lifts his night frames by a median of +1 stop), so the form
-stayed. What still reads wrong at night is the unlabelled `cleanIso` cut.
+stayed. What read wrong at night was the unlabelled `cleanIso` cut (6400 then, "noisy"); the owner's labels replaced it.
 
 ## Setting `cleanIso` (labels asked 2026-12-02)
 
@@ -43,3 +42,7 @@ python3 -I Tools/lifteval/noise_cut.py $D/noise ~/Downloads/labels.json         
 The 30 frames are spread over liftIso 500 … 90 000 (about four per stop) from the catalog, mehendi and the Goodfellas
 shoot, shown blind (no ISO, no lift). The renders are Apple's RAW decode with its default noise reduction, not
 Lumina's Edit pipeline.
+
+Answers (2026-12-02): 10 clean, 19 grain shows / I'd keep it, 1 too noisy (ISO 12800 lifted 1.9 stops). Spearman 0.41
+between ISO × 2^lift and the answer. Clean vs grain at 3200: grain precision 0.84 / recall 0.80, clean 0.64 / 0.70, fitted
+on all 30. One "too noisy" in 30, and keeps past ISO 90 000, so there is no too-noisy verdict: `exposure` is ok | lift | grain.

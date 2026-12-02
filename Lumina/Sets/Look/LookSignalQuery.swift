@@ -13,13 +13,16 @@ import Foundation
 ///   sensor holds there (`LookSensor`). The shares that decide it are first guesses, not fitted.
 /// - `sky`: `none` (no sky of size), `white`, `dark`, `blue`, `warm` or `grey`, from the sky's
 ///   own numbers. First guesses too, set by eye on one shoot's contact sheets (2026-12-01).
-/// - `exposure`: `ok`, `lift` (wants `liftFrom` stops or more, and the RAW takes it cleanly) or
-///   `tooDark` (it doesn't), from `LookSignals.lift` and the ISO. "Wants a lift" is fitted to the
-///   owner's own Lightroom edits (2026-12-02, Tools/lifteval): precision 0.74, recall 0.51 on the
-///   unseen half of 453 catalog edits, 0.77 / 0.59 on the held-out mehendi shoot (94 exports). "Cleanly" is a
-///   first guess with no labels behind it: the shadows of a lifted frame look like a frame shot
-///   at ISO × 2^lift, and that is called clean up to `cleanIso`. Nil when a lift is wanted and
-///   the ISO is unknown.
+/// - `exposure`: `ok`, `lift` (wants `liftFrom` stops or more, and stays clean) or `grain`
+///   (wants it, and grain will show), from `LookSignals.lift` and the ISO. "Wants a lift" is
+///   fitted to the owner's own Lightroom edits (2026-12-02, Tools/lifteval): precision 0.74,
+///   recall 0.51 on the unseen half of 453 catalog edits, 0.77 / 0.59 on the held-out mehendi
+///   shoot (94 exports). Clean or grain is ISO × 2^lift against `cleanIso`, set from the owner's
+///   answers on 30 frames lifted by their `lift` (clean / grain shows, I'd keep it / too noisy):
+///   grain precision 0.84, recall 0.80, fitted on those 30 with none held out. He called only
+///   one of the 30 too noisy (ISO 12800 lifted 1.9 stops) and would keep frames lifted past ISO
+///   90 000, so there is no "too noisy" verdict: grain is a note, not a fault. Nil when a lift is
+///   wanted and the ISO is unknown.
 /// There is no "soft" verdict: no cut on `sharp` separated the owner's soft photos (best 0.50 /
 /// 0.45), so sharpness is a number to rank by, not a judgement.
 ///
@@ -40,7 +43,7 @@ nonisolated enum LookSignalQuery {
     /// `warm` at or over this warmth with this much colour (a low sun); otherwise `grey`.
     static let skyFrom = 0.03, skyWhite = 0.5, skyDark = -3.0, skyBlue = 0.4, skyWarm = 0.08, skyColour = 0.1
     /// Exposure: a lift is wanted from this many stops; clean while ISO × 2^lift stays at or under `cleanIso`.
-    static let liftFrom = 0.5, cleanIso = 6400.0
+    static let liftFrom = 0.5, cleanIso = 3200.0
     /// The most rows answered when the question names no limit, and at all.
     static let limit = 200, maxLimit = 5000
 
@@ -76,7 +79,7 @@ nonisolated enum LookSignalQuery {
         var focus: String?
         var highlights: String?
         var sky: String?
-        /// `ok`, `lift` or `tooDark`, and the stops behind it.
+        /// `ok`, `lift` or `grain`, and the stops behind it.
         var exposure: String?
         var lift: Double?
 
@@ -177,11 +180,11 @@ nonisolated enum LookSignalQuery {
     }
 
     /// `ok` under `liftFrom` stops of lift; otherwise `lift` when ISO × 2^lift is at or under
-    /// `cleanIso`, `tooDark` over it; nil when a lift is wanted and the ISO is unknown.
+    /// `cleanIso`, `grain` over it; nil when a lift is wanted and the ISO is unknown.
     static func exposure(_ s: LookSignals.Signals) -> String? {
         guard s.lift >= liftFrom else { return "ok" }
         guard let at = s.liftIso else { return nil }
-        return at <= cleanIso ? "lift" : "tooDark"
+        return at <= cleanIso ? "lift" : "grain"
     }
 
     static func subject(_ s: LookSignals.Signals) -> LookSignals.Thing? {
