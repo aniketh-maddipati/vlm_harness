@@ -3294,6 +3294,7 @@ class Component extends DCLogic {
   }
   esc() {
     const st = this.state;
+    if (st.pin && st.lv >= 2) return this.setState({pin:null});
     if (st.noKeep) return this.setState({noKeep:false});
     if (st.progOn) return this.progShut();
     if (st.lv >= 2 && st.ol && this.olSel().length) { const r = this.folOf(this.byId && this.byId[st.cur]); if (!(r && (r.state === 'run' || r.fixing))) return this.prUndo() || this.olDrop(); }
@@ -3369,6 +3370,10 @@ class Component extends DCLogic {
     if (st.evHeld && (k === 'ArrowLeft' || k === 'ArrowRight')) { e.preventDefault(); return this.evBy((k === 'ArrowRight' ? 1 : -1) * (e.shiftKey ? 1 : 1 / 3)); }
     if (!st.evHeld && !st.held && this.lkKey(e)) return;   // the Color hub (326): 1–5, arrows on the hub
     if (this.dockKey(e)) return;
+    // A part by hand (331), in the Viewer: I where it starts, I again where it ends, then K keeps that stretch or C cuts it
+    // (the same key again on a stretch already marked that way takes it off). Esc drops the stretch. No stretch: K M C are the clip's.
+    if (kl === 'i' && !e.altKey && !e.shiftKey && st.lv >= 2 && !(t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable))) { e.preventDefault(); if (!e.repeat) this.pinKey(); return; }
+    if (st.pin && st.pin.b != null && st.pin.id === st.cur && st.lv >= 2 && this.mk[kl] && !e.altKey) { e.preventDefault(); if (!e.repeat) this.pinMark(this.mk[kl]); return; }
     if (this.mk[kl] && !e.altKey) { e.preventDefault(); if (e.repeat) return; this.heldAt = e.timeStamp; this.heldTapped = false; return this.setState({held:this.mk[kl]}); }
     if (k === ' ' && !st.held && !(this.isCtl(t) && this.tabFocus)) { e.preventDefault(); if (!e.repeat) this.spaceDown(e); return; }
     if (k === 'Enter' && !st.held && !e.shiftKey && !e.altKey && !(this.isCtl(t) && this.tabFocus) && this.olDraft()) { e.preventDefault(); return this.folGo(); }
@@ -4033,7 +4038,7 @@ class Component extends DCLogic {
         return {id:cc.id, w, op:isC || hvOn ? 1 : 0.82, bg:ti.bg, flt:ti.flt, vflt:this.shFlt(cc), ...this.evChip([cc]), anim:ti.anim, vid:isC && !!cc._file && !this.vidNew, drag:!zz && !(isC && this.olHold(cc.id) && this.prOk()) ? 'true' : 'false', hvOn:hvOn && !zz, hx:(ff * 100).toFixed(2) + '%', zt:zz ? 'scale(' + st.zc.toFixed(3) + ')' : 'none', zo:(st.zo.x * 100).toFixed(1) + '% ' + (st.zo.y * 100).toFixed(1) + '%', zOn:isC && Component.zoomHeld(st.zc), zT:'zoomed · Z to fit', cur:isC && Component.zoomHeld(st.zc) ? (this.panS ? 'grabbing' : 'grab') : 'ew-resize',
           edge:g2 ? 'inset 0 0 0 3px ' + MK[g2] + '99' : mm ? 'inset 0 0 0 ' + (isC ? 3 : 2) + 'px ' + MK[mm] : 'none', markOn:!!mm && !g2, mark:this.W(mm), markC:mm ? MK[mm] : '', ghost:!!g2, ghostT:this.W(g2), ghostC:g2 ? MK[g2] : '',
           name:cc.name.replace(/\.\w+$/, ''), nameC:isC ? '#EFECE6' : '#B8B3AB', barVis:isC ? 'visible' : 'hidden', ph:(ff * 100).toFixed(2) + '%',
-          sub:isC ? this.tc(ff * cc.dur) + ' of ' + this.tc(cc.dur) + ' · frame ' + (Math.min(7, Math.floor(ff * 8)) + 1) + ' of 8' + (say ? ' · ' + say : '') : this.hm(cc.t) + ' · ' + (cc.dur ? this.fmtDur(cc.dur) : '—') + (say ? ' · ' + say : ''), subC:isC ? '#B8B3AB' : '#9A958D',
+          sub:isC && st.pin && st.pin.id === cc.id ? this.tc(ff * cc.dur) + ' · ' + (st.pin.b == null ? 'part from ' + this.tc(st.pin.a) + ' · go to where it ends, then I · esc drops it' : 'part ' + this.tc(st.pin.a) + ' to ' + this.tc(st.pin.b) + ' · K keeps it, C cuts it · esc drops it') : isC ? this.tc(ff * cc.dur) + ' of ' + this.tc(cc.dur) + ' · frame ' + (Math.min(7, Math.floor(ff * 8)) + 1) + ' of 8' + (say ? ' · ' + say : '') : this.hm(cc.t) + ' · ' + (cc.dur ? this.fmtDur(cc.dur) : '—') + (say ? ' · ' + say : ''), subC:isC ? '#B8B3AB' : '#9A958D',
           ...(isC ? this.olVals(cc) : {olOn:false}), ...(isC ? this.folStripVals(cc) : {stripOn:false}), ...this.rgVals(cc), ...(isC ? this.fgVals(cc) : {fgOn:false}),
           playOn:isC && !!cc._file && !!cc.dur, playL:isC && this.playing ? '❚❚ Pause' : '▶ Play'};
       });
@@ -6477,7 +6482,26 @@ void main() {
   rngKey(d) { return 'lumina-skim:ranges:' + this.storeKey(d || this.d).replace(/^lumina-skim:/, ''); }
   ranges() { const d = this.d; if (!d) return {}; const k = this.rngKey(d); if (this.rngK !== k) { this.rngK = k; let m = null; try { m = JSON.parse(localStorage.getItem(k) || 'null'); } catch (x) {} this.rngM = m && typeof m === 'object' ? m : {}; } return this.rngM; }
   rangesPut(m) { this.ranges(); this.rngM = m; clearTimeout(this.rngT); const k = this.rngKey(); this.rngT = setTimeout(() => this.persist(k, Object.keys(this.rngM).length ? JSON.stringify(this.rngM) : null), 300); this.setState(s => ({rgTick:(s.rgTick || 0) + 1})); }
-  rgVals(c) { const L = this.ranges()[c.id]; if (!L || !L.length || !c.dur) return {rgOn:false}; const n = k => L.filter(r => r[2] === k).length, len = k => this.fmtDur(L.filter(r => r[2] === k).reduce((a, r) => a + r[1] - r[0], 0));
+  // where the Viewer is in a clip, in seconds: the video's own time when it has one, else the frame the bar shows
+  pinNow(c) { const t = this.playing && this.vidNow != null ? this.vidNow : this.vidFor === c.id && this.vidWant != null ? this.vidWant : this.skimF(c) * c.dur; return Math.round(Math.max(0, Math.min(c.dur, t)) * 100) / 100; }
+  pinKey() {
+    const st = this.state, c = this.byId && this.byId[st.cur]; if (!c || !(c.dur > 0)) return; const t = this.pinNow(c), p = st.pin && st.pin.id === c.id ? st.pin : null;
+    if (!p || p.b != null) { this.setState({pin:{id:c.id, a:t, b:null}}); return this.flash('part from ' + this.tc(t) + ' · go to where it ends, then I', 4000); }
+    if (Math.abs(t - p.a) < 0.04) return this.flash('a part needs a length: go to where it ends, then I', 3200);
+    const a = Math.min(p.a, t), b = Math.max(p.a, t); this.setState({pin:{id:c.id, a, b}}); this.flash('part ' + this.tc(a) + ' to ' + this.tc(b) + ' · K keeps it, C cuts it · esc drops it', 6000);
+  }
+  pinMark(m) {
+    const st = this.state, p = st.pin, c = this.byId && this.byId[p.id]; if (!c) return;
+    if (m !== 'keep' && m !== 'cut') return this.flash('a part is kept or cut: ' + this.W(m) + ' is for the whole clip', 3200);
+    const all = this.ranges(), L0 = all[c.id] || null, on = Component.rngPut(L0, [[p.a, p.b]], m), same = JSON.stringify(on) === JSON.stringify(L0 || []), L1 = same ? Component.rngPut(L0, [[p.a, p.b]], null) : on;
+    const say = (same ? 'unmark' : this.W(m)) + ' · ' + this.tc(p.a) + ' to ' + this.tc(p.b) + ' of ' + c.name.replace(/\.\w+$/, ''), step = {k:'ranges', ids:[c.id], prev:{[c.id]:L0}, next:{[c.id]:L1.length ? L1 : null}, say};
+    const m2 = {...all}; if (L1.length) m2[c.id] = L1; else delete m2[c.id];
+    this.setState({pin:null, undo:[...st.undo, step], redo:[]}); this.rangesPut(m2); this.flash(say);
+  }
+  rgVals(c) { const pin = this.state.pin && this.state.pin.id === c.id && c.dur ? this.state.pin : null;
+    if (pin) { const L = this.ranges()[c.id] || [], pct = n => (Math.max(0, Math.min(c.dur, n)) / c.dur * 100).toFixed(2) + '%';
+      return {rgOn:true, rgB:'3px', rg:Component.rngStrip(L, c.dur).concat([pin.b == null ? {l:pct(pin.a), w:'2px', bg:'#EFECE6', v:'from'} : {l:pct(pin.a), w:pct(pin.b - pin.a), bg:'rgba(239,236,230,0.78)', v:'pending'}]), rgTip:pin.b == null ? 'part from ' + this.tc(pin.a) : 'part ' + this.tc(pin.a) + ' to ' + this.tc(pin.b) + ' · K keeps it, C cuts it'}; }
+    const L = this.ranges()[c.id]; if (!L || !L.length || !c.dur) return {rgOn:false}; const n = k => L.filter(r => r[2] === k).length, len = k => this.fmtDur(L.filter(r => r[2] === k).reduce((a, r) => a + r[1] - r[0], 0));
     return {rgOn:true, rgB:'3px', rg:Component.rngStrip(L, c.dur), rgTip:[n('keep') ? this.W('keep') + ' ' + len('keep') : '', n('cut') ? this.W('cut') + ' ' + len('cut') : ''].filter(Boolean).join(' · ') + ' of ' + this.fmtDur(c.dur)}; }
   // Looks are kept per shoot, like the mattes, in this browser (and on the Mac in the app).
   lookKey(d) { return 'lumina-skim:looks:' + this.storeKey(d || this.d).replace(/^lumina-skim:/, ''); }
@@ -7480,7 +7504,7 @@ void main() {
     }
     const fi = Math.round(st.fx);
     if (st.lv === 2) {
-      add('← →', (prev || next) && 'clips'); add('K M C', 'mark on / off'); add('⇧← ⇧→', 'scrub'); add('⇧C', 'cut clips'); add('⇧R', 'Rec.709 ' + (st.pv ? 'off' : 'on')); add('Z', st.zc > 1.01 ? 'fit' : 'zoom'); add('⏎ esc 2×click', 'back to the grid'); add('⌘⌫', 'not in this shoot');
+      add('← →', (prev || next) && 'clips'); add('K M C', st.pin && st.pin.b != null && st.pin.id === st.cur ? 'K C mark the part' : 'mark on / off'); add('I', st.pin && st.pin.id === st.cur && st.pin.b == null ? 'part ends here' : 'part starts here'); add('⇧← ⇧→', 'scrub'); add('⇧C', 'cut clips'); add('⇧R', 'Rec.709 ' + (st.pv ? 'off' : 'on')); add('Z', st.zc > 1.01 ? 'fit' : 'zoom'); add('⏎ esc 2×click', 'back to the grid'); add('⌘⌫', 'not in this shoot');
       return {lead:'Viewer · ' + nm(st.cur), list:out};
     }
     add('↑', 'Viewer · ' + nm(st.cur)); add('←', fi > 0 && 'frame ' + fi); add('→', fi < 7 && 'frame ' + (fi + 2)); add('⇧ arrows', 'pan'); add('K M C', 'mark ' + nm(st.cur)); add('L', this.playing ? 'pause' : 'play');
