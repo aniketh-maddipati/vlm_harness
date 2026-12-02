@@ -4,6 +4,7 @@
 //   node plan_eval.mjs lms [name]      LM Studio on 127.0.0.1:1234 (the Debug app's route today): the baseline
 //   node plan_eval.mjs mlx [name]      Qwen3-4B 4-bit through mlx-lm (mlx_plan.py), the weights LM Studio holds; CACHE=0 for no prefix cache
 //   node plan_eval.mjs fm  [name]      Apple Foundation Models (fm_plan, built from fm_plan.swift); FM_PROMPT=short drops the glossary
+//   node plan_eval.mjs llama [name]    Qwen3-4B Q4_K_M GGUF through llama.cpp (llama_plan.py), the schema as a grammar; GRAMMAR=0 for plain JSON
 //   node plan_eval.mjs score <name>…   score saved rows
 import {spawn} from 'node:child_process';
 import {readFileSync, writeFileSync, existsSync, mkdirSync} from 'node:fs';
@@ -15,6 +16,7 @@ mkdirSync(EV, {recursive: true});
 const V = vocab(), SYS = system(V), byId = Object.fromEntries(EVAL.map(i => [i.id, i]));
 const MODEL = process.env.MODEL || 'qwen3-4b-instruct-2507-mlx';
 const MLX_PATH = process.env.MLX_PATH || (process.env.HOME + '/.lmstudio/models/lmstudio-community/Qwen3-4B-Instruct-2507-MLX-4bit');
+const GGUF = process.env.GGUF || (process.env.HOME + '/LuminaEvidence/models/qwen3-4b-gguf/Qwen3-4B-Instruct-2507-Q4_K_M.gguf');
 const PY = process.env.PY || (process.env.HOME + '/LuminaEvidence/venv-coreml/bin/python');
 const parseJson = t => { const m = /\{[\s\S]*\}/.exec(t || ''); return JSON.parse(m ? m[0] : t); };
 
@@ -41,9 +43,11 @@ export async function run(kind, name) {
   const t0 = performance.now();
   if (kind === 'mlx') c = child(PY, [HERE + 'mlx_plan.py', MLX_PATH]);
   if (kind === 'fm') c = child(EV + 'fm_plan', []);
+  if (kind === 'llama') c = child(PY, [HERE + 'llama_plan.py', GGUF]);
   const ask = async say => {
     if (kind === 'lms') { const t = performance.now(); const r = await lms(say); return {raw: r.raw, ms: performance.now() - t, usage: r.usage}; }
     if (kind === 'mlx') { const r = await c.ask({id: 'x', system: MLX_SYS, user: say, max_tokens: 500}); if (r.load_s) first = r; let raw = null, err; try { raw = parseJson(r.text); } catch (e) { err = 'bad json: ' + String(r.text).slice(0, 120); } return {raw, ms: r.ms, err, tokens: {prompt: r.prompt_tokens, new: r.new_tokens, cached: r.cached_tokens}, mem: {active: r.active_mb, peak: r.peak_mb}}; }
+    if (kind === 'llama') { const r = await c.ask({id: 'x', system: process.env.GRAMMAR === '0' ? MLX_SYS : SYS, user: say, max_tokens: 500, schema: schema()}); if (r.load_s) first = r; let raw = null, err; try { raw = parseJson(r.text); } catch (e) { err = 'bad json: ' + String(r.text).slice(0, 120); } return {raw, ms: r.ms, err, tokens: {prompt: r.prompt_tokens, new: r.new_tokens}, mem: {peak_rss: r.peak_rss_mb}}; }
     if (kind === 'fm') { const r = await c.ask({id: 'x', system: FM_SYS, user: say}); return {raw: r.out && r.out.request ? r.out : null, ms: r.ms, err: r.err, retried: r.retried || 0}; }
   };
   const w = await ask('hide the clips'); const warm = performance.now() - t0;   // load + prompt cache
