@@ -28,7 +28,8 @@ nonisolated enum SkimShake {
     static let whipPan = 150.0
     /// A clip is called shaky from this much shake in its median calm second (RMS, % of the frame width a frame: at the
     /// 320 px proxy, three pixels a frame). Set on the 57 T7 clips (2026-12-02, SKIM-SHAKE.md): the a7 III day's handheld
-    /// clips spread 0.10 … 5.07 with 9 of 50 at or over this line (the walks and the one-handed shots), the six a7S III
+    /// clips spread 0.10 … 5.12 with 10 of 50 at or over this line (the walks and the one-handed shots), five whips from end to
+    /// end have no number, the six a7S III
     /// tripod clips sit at 0; the first line tried, 0.30, flagged 30 of 50 and told nothing apart.
     static let shaky = 1.0
     /// At most this long of a clip is measured (its start); a longer clip's measure says `capped`.
