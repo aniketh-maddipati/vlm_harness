@@ -282,6 +282,7 @@ eq('multi-word completes',co('alr').ghost,'eady here');
   eq('keep these keeps the step before, never everything',ch('tower then keep these').plan.ops,[{op:'keep',ids:[7,8]}]);
   eq('a step that fails says which',ch('tower then moody').plan.why,'step 2: "moody" is not a word it knows');
   eq('the rest with nothing before asks',ch('clear the rest').plan.why,'the rest of what? say it after a step: day 2, then keep the rest');
+  eq('clear the rest when nothing is left out: a step with nothing to do, the rest of the chain runs',ch('everything in a row, then clear the rest').plan.ops,[{op:'view',ids:[0,1,2,3,4,5,6,7,8,9]},{op:'group',by:'none'}]);
   eq('a chain that changes nothing says so',ch('kept, then keep these').plan.ok,false);
   eq('one clause is the plan as before',ch('day 1 tower').plan,A.plan(A.parse('day 1 tower',CG).st,G,CG));
   eq('in a row is one row',A.parse('tower in a row',CG).st.verb,{k:'group',by:'none'});
