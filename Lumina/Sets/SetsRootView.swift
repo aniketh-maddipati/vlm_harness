@@ -673,7 +673,17 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
             self.webView?.evaluateJavaScript("window.__lumina && __lumina.folderBeside && __lumina.folderBeside(false)", completionHandler: nil)
             if answer == .OK, !panel.urls.isEmpty { self.bridge.dropped(panel.urls) }
         }
-        panel.setFrame(halves.panel, display: true)
+        // The panel sizes itself as it opens (its last size, its own minimum): placed now and once it has, and where
+        // it will not be as narrow as its place, its right edge stays on the screen.
+        let place = { [weak self] in
+            guard let self, self.besidePanel?.panel === panel else { return }
+            panel.setFrame(halves.panel, display: true)
+            if panel.frame.width > halves.panel.width + 1 {
+                panel.setFrameOrigin(NSPoint(x: halves.panel.maxX - panel.frame.width, y: halves.panel.minY))
+            }
+        }
+        place()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { place() }
         return ["on": true]
     }
 
