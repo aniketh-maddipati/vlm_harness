@@ -144,4 +144,38 @@ final class LookSignalQueryTests: XCTestCase {
         XCTAssertEqual(sky.without, 4, "no sky in any of them")
         XCTAssertNil(Q.parse(["rank": "sky"]), "a verdict has no order")
     }
+
+    // MARK: Exposure
+
+    private func lit(exposure: Double, headroom: Double, iso: Double?) -> S.Signals {
+        var m = measure(); m.exposure = exposure; m.headroom = headroom
+        var p = photo(m); p.iso = iso
+        return p
+    }
+
+    func testTheExposureVerdict() {
+        XCTAssertEqual(Q.exposure(lit(exposure: 0, headroom: 0, iso: nil)), "ok", "nothing to lift needs no ISO")
+        XCTAssertEqual(Q.exposure(lit(exposure: -2, headroom: 1.5, iso: 400)), "lift", "1.15 stops at ISO 400: about ISO 890")
+        XCTAssertEqual(Q.exposure(lit(exposure: -2, headroom: 1.5, iso: 1000)), "lift", "1.15 stops at ISO 1000: about ISO 2200")
+        XCTAssertEqual(Q.exposure(lit(exposure: -2, headroom: 1.5, iso: 3200)), "grain", "1.15 stops at ISO 3200: about ISO 7100")
+        XCTAssertNil(Q.exposure(lit(exposure: -2, headroom: 1.5, iso: nil)), "a lift is wanted and how clean it is can't be told")
+        XCTAssertEqual(Q.exposure(lit(exposure: -2.5, headroom: 0, iso: 12800)), "ok", "dark around a light: lift 0.45, under the edge")
+    }
+
+    func testExposureIsFilteredAndLiftRanked() throws {
+        let photos = [("dark", lit(exposure: -2, headroom: 1.5, iso: 400)), ("fine", lit(exposure: 0, headroom: 0, iso: 400)),
+                      ("darker", lit(exposure: -3, headroom: 2, iso: 200)), ("night", lit(exposure: -2, headroom: 1.5, iso: 6400)),
+                      ("unknown", lit(exposure: -2, headroom: 1.5, iso: nil))]
+        let a = try ask(["where": [["key": "exposure", "is": "lift"]], "rank": "-lift"], photos)
+        XCTAssertEqual(a.rows.map(\.rel), ["darker", "dark"]); XCTAssertEqual(a.unknown, 1); XCTAssertEqual(a.failed, 2)
+        XCTAssertEqual(a.rows[1].exposure, "lift"); XCTAssertEqual(a.rows[1].lift, 1.15); XCTAssertEqual(a.rows[1].values["lift"], 1.15)
+        let d = a.dictionary["rows"] as? [[String: Any]]
+        XCTAssertEqual(d?[1]["exposure"] as? String, "lift"); XCTAssertEqual(d?[1]["lift"] as? Double, 1.15)
+        let grain = try ask(["where": [["key": "exposure", "is": "grain"]]], photos)
+        XCTAssertEqual(grain.rows.map(\.rel), ["night"])
+        let clean = try ask(["where": [["key": "liftIso", "max": 6400], ["key": "lift", "min": 0.5]]], photos)
+        XCTAssertEqual(clean.rows.map(\.rel), ["dark", "darker"])
+        XCTAssertNotNil(Q.parse(["where": [["key": "iso", "min": 3200]], "rank": "liftIso"]))
+        XCTAssertNil(Q.parse(["where": [["key": "exposure", "min": 1]]]), "a verdict is not a range")
+    }
 }
