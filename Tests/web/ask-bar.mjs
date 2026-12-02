@@ -111,4 +111,21 @@ const { ok, start, days, same, shoot, finish, path } = await askSetup('ask-bar.m
   ok(errors.length === 0, 'ten steps: no page errors', errors);
   await ctx.close();
 }
+// ——— the count outlives the app: the web view's storage dies with it, so the Mac keeps it in prefs (askUses) and the next launch reads it
+{
+  let saved;
+  { const { ctx, errors, key, type, wait, L, bridge } = await start(true, { askUses: null, prefs: { rating: 3 } });
+    ok(await L(() => /^Ask for photos/.test(document.querySelector('[data-lumina="ask-rest-t"]').textContent)), 'first launch: the newcomer\'s bar');
+    for (let i = 0; i < 3; i++) { await key('Slash', 300); await type(i % 2 ? 'day 2' : 'day 1'); await key('Enter', 250); await wait(3600); }
+    saved = bridge.prefs;
+    ok(saved && saved.askUses === 3 && saved.rating === 3, 'each step applied is kept by the Mac in prefs (askUses), with the other prefs', saved);
+    ok(await L(() => !('askUses' in __lumina.logic().state.prefs)), '…and is not one of the page\'s own prefs');
+    ok(errors.length === 0, 'count: no page errors', errors);
+    await ctx.close(); }
+  { const { ctx, errors, L } = await start(true, { askUses: null, prefs: saved });
+    const t = await L(() => [localStorage.getItem('lumina-ask-uses'), document.querySelector('[data-lumina="ask-rest-t"]').textContent]);
+    ok(t[0] === '3' && /^Find or change photos/.test(t[1]), 'the next launch starts from that count: past the newcomer\'s line', t);
+    ok(errors.length === 0, 'count, next launch: no page errors', errors);
+    await ctx.close(); }
+}
 await finish();

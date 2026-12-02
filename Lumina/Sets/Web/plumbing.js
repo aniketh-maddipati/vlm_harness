@@ -31,16 +31,22 @@
   // launch. The Mac keeps it under `toured`.
   const SEEN = { 'lumina.edit.intro.v1': 'editIntro', 'lumina-v4-toured': 'toured' };
   const seen = {}; for (const k in SEEN) seen[SEEN[k]] = !!(cfg.prefs && cfg.prefs[SEEN[k]]);
-  const pagePrefs = p => { const o = Object.assign({}, p && typeof p === 'object' ? p : {}); for (const k in SEEN) delete o[SEEN[k]]; return o; };
-  const prefsForMac = p => { const o = pagePrefs(p); for (const f in seen) if (seen[f]) o[f] = true; return o; };
+  // Counts the page keeps the same way: the ask line's steps applied ('lumina-ask-uses', which sets how much of the line
+  // it shows) went back to 0 on every launch. The Mac keeps it under `askUses`.
+  const COUNT = { 'lumina-ask-uses': 'askUses' };
+  const counts = {}; for (const k in COUNT) { const v = cfg.prefs && cfg.prefs[COUNT[k]]; if (typeof v === 'number' && isFinite(v) && v >= 0) counts[COUNT[k]] = Math.floor(v); }
+  const pagePrefs = p => { const o = Object.assign({}, p && typeof p === 'object' ? p : {}); for (const k in SEEN) delete o[SEEN[k]]; for (const k in COUNT) delete o[COUNT[k]]; return o; };
+  const prefsForMac = p => { const o = pagePrefs(p); for (const f in seen) if (seen[f]) o[f] = true; for (const f in counts) o[f] = counts[f]; return o; };
   const livePrefs = () => { try { const p = current && current.state && current.state.prefs; if (p && typeof p === 'object') return p; } catch (_) {} try { return JSON.parse(localStorage.getItem('lumina-prefs') || '{}'); } catch (_) { return {}; } };
   const remember = f => { if (seen[f]) return; seen[f] = true; try { native('setPrefs', { prefs: prefsForMac(livePrefs()) }); } catch (_) {} };
+  const count = (f, v) => { const n = Math.floor(+v); if (!isFinite(n) || n < 0 || counts[f] === n) return; counts[f] = n; try { native('setPrefs', { prefs: prefsForMac(livePrefs()) }); } catch (_) {} };
   if (cfg.prefs && typeof cfg.prefs === 'object') { try { localStorage.setItem('lumina-prefs', JSON.stringify(pagePrefs(cfg.prefs))); } catch (_) {} }
   try {
     const rawSet = Storage.prototype.setItem;
-    Storage.prototype.setItem = function (k, v) { rawSet.call(this, k, v); if (this === localStorage && SEEN[k] && v) remember(SEEN[k]); };
+    Storage.prototype.setItem = function (k, v) { rawSet.call(this, k, v); if (this === localStorage && SEEN[k] && v) remember(SEEN[k]); if (this === localStorage && COUNT[k]) count(COUNT[k], v); };
   } catch (_) {}
   for (const k in SEEN) if (seen[SEEN[k]]) { try { localStorage.setItem(k, '1'); } catch (_) {} }
+  for (const k in COUNT) if (COUNT[k] in counts) { try { localStorage.setItem(k, String(counts[COUNT[k]])); } catch (_) {} }
 
   const b64 = u8 => {
     let s = '';
