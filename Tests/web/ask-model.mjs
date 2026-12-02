@@ -94,8 +94,8 @@ s = await tryIt('the evening ones from wednesday', { steps: ['day 1 evening'], c
 ok(s.mq === 'day 2 evening' && !/can’t/.test(s.why), 'a wrong day for a weekday is put right from the shoot\'s dates', s);
 s = await tryIt('the ones from saturday', { steps: ['day 2'], cant: [] });
 ok(!s.mq && /can’t do saturday yet/.test(s.why), 'a weekday not in the shoot: the guessed day dropped, the weekday said', s);
-s = await tryIt('the evening ones sorted by focus', { steps: ['evening', 'by focus'], cant: [] });
-ok(s.mq === 'evening, then rank by focus' && !/can’t/.test(s.why), '"sorted by focus" is a ranking, not rows', s);
+s = await tryIt('the evening ones arranged by focus', { steps: ['evening', 'by focus'], cant: [] });
+ok(s.mq === 'evening, then rank by focus' && !/can’t/.test(s.why), '"arranged by focus" is a ranking, not rows ("sorted by focus" the line reads itself)', s);
 
 ok(errors.length === 0, 'no page errors', errors);
 await ctx.close(); fs.rmSync(tmp, { recursive: true, force: true }); await browser.close();
