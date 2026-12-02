@@ -60,6 +60,10 @@ const rail = p => p.evaluate(() => [...document.querySelectorAll('[data-lumina="
   const at = () => page.evaluate(() => { const l = __l(), c = l.curCell(); return { ri: c.ri, say: l.state.toast || '', lit: [...document.querySelectorAll('[data-lumina="rail-tick"]')].findIndex(n => n.dataset.on === '1') }; });
   await page.keyboard.press('l'); await page.waitForTimeout(400); let j = await at(); await shot('rail-3-L');
   ok(j.ri === 1 && j.lit === 1 && /^10:37 · 32 min gap/.test(j.say), 'L: the next row that starts on a gap, the rail lit there, the footer says where', j);
+  // a burst is the rail's own tick: with the cursor away from it, the 10:00 row's mark is a comb (three 1 px lines, 7 px tall), its tooltip says the burst's size; a row of singles keeps the 1 px mark
+  { const mk = await page.evaluate(() => [...document.querySelectorAll('[data-lumina="rail-tick"]')].map(n => { const m = n.firstElementChild.firstElementChild, cs = getComputedStyle(m); return { h: m.getBoundingClientRect().height, comb: /repeating-linear-gradient/.test(cs.backgroundImage), tip: n.title }; }));
+    ok(mk[0].comb && Math.round(mk[0].h) === 7 && /a burst of 5/.test(mk[0].tip), 'the burst row: a comb mark, 7 px, "a burst of 5" in the tooltip', mk[0]);
+    ok(!mk[2].comb && Math.round(mk[2].h) === 6 && !/burst/.test(mk[2].tip) && !mk[3].comb && Math.round(mk[3].h) === 1, 'the other rows keep their marks: the lens square, the 1 px line', [mk[2], mk[3]]); }
   await page.keyboard.press('l'); await page.waitForTimeout(400); j = await at();
   ok(j.ri === 3 && j.lit === 3 && /^11:25 · 34 min gap/.test(j.say), 'L again: the lens-change row is skipped, the next gap', j);
   await page.keyboard.press('l'); await page.waitForTimeout(300); j = await at();
