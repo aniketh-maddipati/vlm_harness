@@ -42,6 +42,8 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     #if DEBUG
     /// What Vision says is in each photo's preview, for the ask line (`lumina.tags`). Debug builds only.
     private(set) lazy var tags = SetsTags(ingest: ingest)
+    /// The ask line's model on the Mac's loopback (`lumina.askModel`, SetsAskModel). Debug builds only.
+    let askModel = SetsAskModel()
     #endif
     /// The selections found in a photo's preview, for Edit's automatic masks (`lumina.masks`).
     private(set) lazy var masks = SetsMasks(ingest: ingest)
@@ -685,6 +687,12 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             // Mac; null for one that can't be read. Nothing is written.
             let previews = (body["rels"] as? [Any] ?? []).compactMap(Self.ingestPreview)
             return (await tags.answer(previews), nil)
+        case "askModel":
+            // The ask line's rewrite of a phrase it can't read (Debug builds only; Release has no such
+            // op): plumbing's prompt and the phrase go to a model on the Mac's loopback
+            // (127.0.0.1:1234, LM Studio); its steps come back as words for the page to validate and
+            // show. Null when no model answers. Nothing is applied and nothing leaves the Mac.
+            return (await askModel.ask(system: body["system"] as? String ?? "", user: body["user"] as? String ?? "") ?? NSNull(), nil)
         #endif
         #if DEBUG || LUMINA_TOOLS
         case "signals":

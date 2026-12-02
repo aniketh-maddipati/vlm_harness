@@ -1,0 +1,68 @@
+// The ask line's model (Debug builds): a phrase the line can't read goes to lumina.askModel (SetsAskModel, a model on
+//   the Mac's loopback; here a stub in the Node bridge). Its steps are checked against the grammar in plumbing, shown as
+//   ⇥ "…" with what it can't do, taken with tab, and run with ⏎ like any phrase. Never applied by itself; a keep the
+//   person didn't ask for is dropped; a phrase the line reads never asks the model.
+//   node Tests/web/ask-model.mjs
+import fs from 'fs'; import os from 'os'; import path from 'path';
+import { pw, open, deadline, makeJpegs, tiff, Bridge } from './lib.mjs';
+
+deadline('ask-model.mjs', 180);
+const fails = [];
+const ok = (c, m, extra) => { console.log((c ? 'ok   ' : 'FAIL ') + m + (extra !== undefined && !c ? '  ' + JSON.stringify(extra) : '')); if (!c) fails.push(m); };
+const browser = await pw.chromium.launch();
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lumina-askm-')), dir = path.join(tmp, 'Shoot');
+fs.mkdirSync(dir, { recursive: true });
+const times = ['2026:09:01 10:00:00', '2026:09:01 10:05:00', '2026:09:01 19:10:00', '2026:09:02 09:00:00', '2026:09:02 20:30:00'];
+(await makeJpegs(browser, times.length)).forEach((j, i) => fs.writeFileSync(path.join(dir, 'DSC0' + (1001 + i) + '.ARW'), tiff({ date: times[i], jpeg: j })));
+
+const bridge = new Bridge(), { ctx, page, errors } = await open(browser, bridge, { ask: true });
+bridge.pending = dir; await page.evaluate(() => __lumina.openFolder());
+await page.waitForFunction(() => { const l = __lumina.logic(); return l.real && l.real.length === 5 && !l.state.realLoad; }, null, { timeout: 60000 });
+await page.evaluate(() => { const l = __lumina.logic(); l.setView('cull'); l.setState({ tour: null }); }); await page.waitForTimeout(500);
+const L = (f, a) => page.evaluate(f, a), wait = ms => page.waitForTimeout(ms), key = async (k, ms = 200) => { await page.keyboard.press(k); await wait(ms); };
+const type = async t => { await page.keyboard.type(t, { delay: 15 }); await wait(250); };
+const st = () => L(() => { const l = __lumina.logic(), s = l.state, q = x => document.querySelector('[data-lumina="' + x + '"]');
+  return { q: s.ask ? s.ask.q : null, mq: s.ask ? s.ask.mq || null : null, why: s.ask ? s.ask.why || '' : '', glimpse: q('ask-glimpse') ? q('ask-glimpse').textContent : '', undo: s.undo.length, kept: l.kept().length, view: l.state.askView ? Object.keys(l.state.askView).length : 0 }; });
+const asked = () => (bridge.asked || []).length;
+
+ok(await L(() => typeof window.lumina.askModel === 'function'), 'plumbing offers lumina.askModel');
+// a phrase the line reads: no model
+await key('Slash', 300); await type('day 1'); await key('Enter', 400);
+ok(asked() === 0, 'a phrase the line reads never asks the model', bridge.asked);
+await key('Escape'); await key('Escape'); await key('Escape', 300);
+
+// a phrase it can't read: the model's steps, checked, shown as ⇥ "…"; its unasked keep dropped, its can't said
+bridge.askModel = { steps: ['evening', 'sharp keep', 'blurp zz'], cant: ['the vibe', 'evening'] };
+await key('Slash', 300); const u0 = (await st()).undo, k0 = (await st()).kept;
+await type('the after dark frames with the vibe'); await key('Enter', 600); let s = await st();
+const m = (bridge.asked || [])[0] || {};
+ok(asked() === 1 && m.user === 'the after dark frames with the vibe' && /day 1, day 2/.test(m.system) && /WHO/.test(m.system), 'an unread phrase asks once, with the shoot\'s own words in the prompt', [asked(), m.user]);
+ok(s.mq === 'evening' && /⇥ “evening”/.test(s.why), 'the model\'s step shown as ⇥ "…"', s);
+ok(/can’t do .*the vibe/.test(s.why) && /sharp keep/.test(s.why) && /blurp zz/.test(s.why) && !/can’t do[^·]*\bevening\b,/.test(s.why), 'what it can\'t do is said: the step the grammar can\'t read, the keep nobody asked for, the can\'t it named', s.why);
+ok(s.undo === u0 && s.kept === k0 && s.view === 0, 'nothing applied by the answer', s);
+await key('Tab', 300); s = await st();
+ok(s.q === 'evening' && !s.mq && s.undo === u0, 'tab puts it in the line, still nothing applied', s);
+await key('Enter', 500); s = await st();
+ok(s.undo === u0 + 1, '⏎ then runs it like any phrase: one undo step', s);
+await key('Escape'); await key('Escape'); await key('Escape', 300);
+
+// ⏎ twice on a suggestion takes it too; no model answer → the line's own reason
+bridge.askModel = null; await key('Slash', 300);
+await type('the frobnicated ones'); await key('Enter', 600); s = await st();
+ok(!s.mq && /not a word it knows/.test(s.why) && s.undo === u0 + 1, 'no model answered: the line\'s own reason, nothing applied', s);
+await key('Escape', 200); await key('Escape', 200); await key('Escape', 300);
+bridge.askModel = { steps: ['day 2'], cant: [] }; await key('Slash', 300);
+await type('second outing'); await key('Enter', 600); await key('Enter', 300); s = await st();
+ok(s.q === 'day 2' && !s.mq, '⏎ on a suggestion takes it into the line', s);
+await key('Escape'); await key('Escape'); await key('Escape', 300);
+
+// a change the person asked for survives the check
+bridge.askModel = { steps: ['evening keep'], cant: [] }; await key('Slash', 300);
+await type('keep the after dark ones'); await key('Enter', 600); s = await st();
+ok(s.mq === 'evening keep', 'a keep the person asked for stays', s);
+await key('Escape'); await key('Escape', 300);
+
+ok(errors.length === 0, 'no page errors', errors);
+await ctx.close(); fs.rmSync(tmp, { recursive: true, force: true }); await browser.close();
+console.log(fails.length ? `\n${fails.length} FAILED` : '\nall ok');
+process.exit(fails.length ? 1 : 0);

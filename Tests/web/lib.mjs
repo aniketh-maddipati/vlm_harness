@@ -227,6 +227,8 @@ export class Bridge {
       }
       // SetsMasks: the selections found in a photo's preview, null when it can't be read. Here: a
       // subject and the background for any readable preview.
+      // the ask line's model (Debug: SetsAskModel on the loopback): bridge.askModel = {steps, cant} | (msg => answer) | null
+      case 'askModel': { (this.asked = this.asked || []).push(msg); const a = typeof this.askModel === 'function' ? this.askModel(msg) : this.askModel; return a ? Object.assign({ ms: 12, model: 'stub' }, a) : null; }
       case 'masks': {
         (this.maskAsks = this.maskAsks || []).push(msg.preview);
         const q = msg.preview;
