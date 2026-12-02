@@ -76,7 +76,8 @@ final class SetsAskIndexTests: XCTestCase {
     func testACallWhileRequestsAreInFlightAsksNoPhotoTwice() throws {
         let ps = try photos(5), ix = SetsAskIndex(ingest: ingest), model = SetsAskModel(), t = Trace()
         let index: @Sendable (Data) async -> SetsAskIndex.Entry? = { jpeg in
-            t.start(jpeg[2]); try? await Task.sleep(nanoseconds: 80_000_000); t.end(jpeg[2]); return SetsAskIndex.Entry(tags: [], subject: "", caption: "c")
+            // photo 1 takes longer, so the lane that answered 0 is alone when it takes the next one (the start is seen after the preview read)
+            t.start(jpeg[2]); try? await Task.sleep(nanoseconds: jpeg[2] == 1 ? 240_000_000 : 80_000_000); t.end(jpeg[2]); return SetsAskIndex.Entry(tags: [], subject: "", caption: "c")
         }
         ix.fill(ps, first: [ps[0], ps[1]], model: model, save: {}, index: index)
         wait(5) { t.lock.withLock { t.inFlight == 2 } }
