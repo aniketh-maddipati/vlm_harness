@@ -2287,7 +2287,7 @@ class Component extends DCLogic {
     if (e.button || !e.isPrimary) return; const c = this.byId && this.byId[this.state.cur]; if (!c || !c.dur) return;
     const p = this.sbPos(e), g = this.sbGrab(c, p.x, p.w);
     if (g && !g.r.s) { const R = this.rngOf(c); R.forEach(r => { r.s = r === g.r; }); this.rngV = (this.rngV || 0) + 1; this.sbPaint(); }
-    this.sbDrag = {x0:e.clientX, moved:false, g};
+    this.sbDrag = {x0:e.clientX, moved:false, g}; e.stopPropagation();
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch (x) {}
     e.preventDefault();
   };
@@ -2319,6 +2319,7 @@ class Component extends DCLogic {
   sbLeave = e => { if (this.sbDrag) return; this.sbHv = null; if (this.sbSk) this.sbSk.style.opacity = '0'; if (e && e.currentTarget) e.currentTarget.style.cursor = 'default'; };
   // A double-click on a run makes it the range (the steady four seconds in one gesture); inside a range, selects it.
   sbDbl = e => {
+    e.stopPropagation(); e.preventDefault();   // the Viewer's own double-click goes back to the grid; on the band it picks a run
     const c = this.byId && this.byId[this.state.cur]; if (!c || !c.dur) return;
     const p = this.sbPos(e), t = p.x / p.w * c.dur, R = this.rngOf(c).map(x => ({...x})), hit = R.find(x => t >= x.a && t <= x.b);
     if (hit) { R.forEach(x => { x.s = x === hit; }); return this.rngSet(c, R); }
