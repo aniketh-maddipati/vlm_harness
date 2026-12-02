@@ -889,6 +889,17 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             }
             SkimTracker.shared.start(id: id, url: url, kind: start.kind, box: start.box, t0: t0, fix: fix, prompted: (body["prompted"] as? Bool) == true)
             return (true, nil)
+        case "skimSignals":
+            // Signals: a clip in the opened folder read once at 256 px and as mono sound (SkimSignals), into its signal
+            // tracks (detail, levels, pan, shake, loudness, the speech band) and the runs made from them, with the camera
+            // it came from. `soft` is judged against the medians the page sends per camera (`median`: {key: value}).
+            // In the background; nothing written, no frame kept.
+            guard let root = lastOpened, let rel = body["path"] as? String, rel.utf8.count <= 4096,
+                  let url = SkimTrash.resolve(root: root, rel: rel) else { return (NSNull(), nil) }
+            let medians = (body["median"] as? [String: Any])?.compactMapValues { ($0 as? NSNumber).map { Float(truncating: $0) } } ?? [:]
+            guard let t = try? await Task.detached(priority: .utility, operation: { try await SkimSignals.read(url) }).value else { return (NSNull(), nil) }
+            let m = medians[t.camera.key] ?? SkimTracks.medianSharp([t])[t.camera.key]
+            return (SkimTracks.json(t, picture: SkimTracks.picture(t, medianSharp: m), sound: SkimTracks.sound(t)), nil)
         case "skimTrackPoll":
             // How a track is going, and its followed frames from `from` (SkimTracker.poll).
             guard let id = SkimFollow.trackID(body["id"]) else { return (NSNull(), nil) }
