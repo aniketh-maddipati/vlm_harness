@@ -7,7 +7,7 @@
 // w[0] is the word the line writes back (phrase, autocomplete); the rest are other ways to say it.
 const WORDS={
   stop:['me','the','from','on','of','and','or','with','in','that','are','were','is','ones','those','these','files','please','to','a',
-    'give','if','its','takes','pics','none','it\'s','whats','what\'s','for','each','you','can','then','so','i','let','lets','let\'s','subject','subjects','up','them','one','but','it','there','at','put','place','gather','pull','bring','line'],
+    'give','if','its','takes','pics','none','it\'s','whats','what\'s','for','each','you','can','then','so','i','let','lets','let\'s','subject','subjects','up','them','one','but','it','there','at','put','place','gather','pull','bring','line','rows'],
   not:['not','no','without','except','minus','isn\'t','isnt','aren\'t','arent','never','hide','exclude','skip','toss','ditch','lose','throw out','leave out','pass on'],
   scope:[
     {k:'kind',v:'photo',w:['photos','photo','stills','pictures','pics','shots','shot','images','frames']},
@@ -81,7 +81,7 @@ const WORDS={
     inside:['interior room','interior shop','indoor'],indoors:['interior room','interior shop','indoor'],indoor:['interior room','interior shop','indoor'],
     outside:['outdoor'],outdoors:['outdoor'],lamps:['lamppost','light'],lamp:['lamppost','light'],streetlights:['lamppost','light'],bridges:['bridge'],
     food:['food','dish','meal'],dogs:['dog'],cats:['cat'],flowers:['flower','plant'],mountains:['mountain','hill'],beach:['beach','sand','shore']},
-  group:{day:'day',camera:'body',body:'body',lens:'lens',source:'src',card:'src',similar:'similar',subject:'similar',subjects:'similar',nothing:'none'},
+  group:{day:'day',camera:'body',body:'body',lens:'lens',source:'src',card:'src',similar:'similar',subject:'similar',subjects:'similar',nothing:'none',focus:'focus',sharpness:'focus',highlights:'hi',blowouts:'hi',blown:'hi',clipping:'hi'},
   // how the canvas lays out and works the result (the fluid canvas: window.luminaCanvas); any number of these ride along with the verb
   arr:[
     {k:'order',w:['rank by','order by','sort by','rank']},
@@ -349,10 +349,10 @@ function plan(st,items,ctx){
   if(st.scope.some(c=>c.k==='rest')&&!ctx.rest) return no('the rest of what? say it after a step: day 2, then keep the rest');
   if(!v) return no('');
   if(v.k==='best'&&!v.n&&!(st.arr&&st.arr.each)) return no('best how many?');
-  if(v.k==='group'&&!v.by) return no('by what? day, camera, lens, source, similar');
+  if(v.k==='group'&&!v.by) return no('by what? day, camera, lens, source, similar, focus, highlights');
   const A=st.arr||{}; if('orderBy' in A&&!A.orderBy) return no('rank by what? focus, time');
   const xo=[],xu=[],xs=[]; // what the canvas does with the result: order, marks, a way of working, locks
-  if(A.groupBy){ xo.push({op:'group',by:A.groupBy}); xu.push({op:'group',restore:true}); xs.push(A.groupBy==='none'?'one row':'by '+(A.groupBy==='body'?'camera':A.groupBy==='src'?'source':A.groupBy)); }
+  if(A.groupBy){ xo.push({op:'group',by:A.groupBy}); xu.push({op:'group',restore:true}); xs.push(A.groupBy==='none'?'one row':'by '+(A.groupBy==='body'?'camera':A.groupBy==='src'?'source':A.groupBy==='hi'?'highlights':A.groupBy)); }
   if(A.orderBy){ xo.push({op:'order',by:A.orderBy==='newest'?'time':A.orderBy,dir:A.orderBy==='sharp'||A.orderBy==='newest'?'desc':'asc'}); xu.push({op:'order',restore:true}); xs.push(A.orderBy==='time'?'in time order':A.orderBy==='newest'?'newest first':'ranked by focus'+(A.tie?', ties by time':'')); }
   if(A.mark){ xo.push({op:'mark',what:A.mark}); xu.push({op:'mark',what:null}); xs.push('focus marks'); }
   if(A.mode){ xo.push({op:'mode',v:A.mode}); xu.push({op:'mode',v:null}); xs.push('pick one per row'); }
@@ -362,7 +362,7 @@ function plan(st,items,ctx){
   const who=st.scope.length?st.scope.map(chipText).join(', '):'everything', n=r.ids.length, photos=k=>k+' photo'+(k===1?'':'s');
   if(v.k==='group'&&!(st.scope.length&&!n)){ const ops=[{op:'group',by:v.by}], undo=[{op:'group',restore:true}];
     if(st.scope.length){ ops.unshift({op:'view',ids:r.ids}); undo.push({op:'view',restore:true}); }
-    return plus({ok:true,why:'',ops,undo,n,report:(st.scope.length?who+' · ':'')+(v.by==='none'?'one row':'by '+(v.by==='body'?'camera':v.by==='src'?'source':v.by))}); }
+    return plus({ok:true,why:'',ops,undo,n,report:(st.scope.length?who+' · ':'')+(v.by==='none'?'one row':'by '+(v.by==='body'?'camera':v.by==='src'?'source':v.by==='hi'?'highlights':v.by))}); }
   if(!n&&st.arr&&st.arr.each==='row') return no('every row is all duds: focus missed, blown and gone, or eyes shut');
   if(!n&&v.k==='best'&&st.arr&&st.arr.each===true){ const m=items.filter(it=>matches(it,st.scope,ctx)).length; if(m) return no(m===1?'that photo is not in a burst':'none of these '+m+' photos is in a burst'); } // the scope found photos; only the bursts are missing
   if(!n&&st.scope.some(c=>QK.includes(c.k))){ const q=st.scope.filter(c=>QK.includes(c.k)), rest=st.scope.filter(c=>!QK.includes(c.k)), m=items.filter(it=>matches(it,rest,ctx)).length, U=cantSay(unknowns(st,items,ctx));
@@ -407,6 +407,8 @@ function glimpse(st,items,ctx){
     if(v.k==='best'&&!(st.arr&&st.arr.each==='row')) out.push(st.arr&&st.arr.each&&!v.n?'each burst = a stack of near-identical frames; the sharpest is kept, photos on their own are left':'best = most detail, one per stack');
     else if(v.k==='look') out.push(lookOf(v.key,v.dir).w[0]+' moves '+({ev:'exposure',temp:'white balance',con:'contrast'})[v.key]+', solved per photo');
     else if(v.k==='group'&&v.by==='similar') out.push('similar = rows of photos that look alike');
+    else if(v.k==='group'&&v.by==='focus') out.push('rows: in focus, focus missed, can’t tell (the subject holds the crisp detail or not)');
+    else if(v.k==='group'&&v.by==='hi') out.push('rows: not blown, blown but fixable, blown and gone, can’t tell');
     if(v.k!=='group'&&st.arr&&st.arr.groupBy==='similar') out.push('rows of photos that look alike'+(v.k==='best'?'; best keeps one per stack':''));
     if(v.k==='show'||v.k==='group') out.push('a view, nothing is changed');
   }
@@ -465,7 +467,7 @@ function complete(text,ctx){
 
 // the canvas steps of a statement as crumbs, in the order they run: rank, marks, a way of working, locks
 function arrSteps(st){ const A=st&&st.arr||{}, out=[];
-  if(A.groupBy) out.push(A.groupBy==='none'?'one row':'by '+(A.groupBy==='body'?'camera':A.groupBy==='src'?'source':A.groupBy));
+  if(A.groupBy) out.push(A.groupBy==='none'?'one row':'by '+(A.groupBy==='body'?'camera':A.groupBy==='src'?'source':A.groupBy==='hi'?'highlights':A.groupBy));
   if('orderBy' in A) out.push(A.orderBy==='time'?'time order':A.orderBy==='newest'?'newest first':A.orderBy?'rank by focus':'rank by ?'); if(A.tie) out.push('ties by time');
   if(A.mark) out.push('in or out'); if(A.mode) out.push('pick one'); if(A.lock!=null) out.push(A.lock?'lock rows':'unlock');
   return out; }
