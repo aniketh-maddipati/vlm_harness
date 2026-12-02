@@ -180,3 +180,44 @@ Evidence copy: `~/LuminaEvidence/loose-phrasing`.
 
 Caveats: one author wrote the eval and the answers; 96 items, held half 48; a made-up shoot; one
 greedy run per candidate.
+
+## The form, two readings, embeddings (2026-12-02)
+
+The owner asked for the line to work by meaning, like Claude, and to stop showing junk. Three things were tried on the
+same 96 phrasings, scored with hot/dev's grammar (`LUMINA_ASK_JS`), Qwen3-4B on LM Studio. Held-out = the odd half.
+
+**1. A form instead of words (`form.mjs`).** The model reads the request and fills a form: what kind of request it is
+(do / question / chat / unclear), then per step a short list of chips `{slot, value}` (thing, either, without, says,
+day, part, after/before/around, camera, lens, card, quality, decided, kind, where, first/last, order, group, action,
+count). Every value is checked against its slot's list from this shoot, so nothing invented reaches the line.
+A first version with every field required got every field filled with junk (as Apple FM did before); chips fixed that.
+
+| | action ok | declined ok | wrong shown | p50 / p95 ms |
+|---|---|---|---|---|
+| today: phrase rewrite + checks (`qwen-schema-v3+cf+gate`) | 58/79 · held 27/39 | 13/17 · 6/9 | 15 · held 10 | 267 / 371 |
+| form v1 | 37/79 · 19/39 | 7/17 · 4/9 | — | 480 / 953 |
+| form v2 (questions that ask *which* photos are finds; time, count, keep spelled out) | 40/79 · 20/39 | 10/17 · 6/9 | 31 · held 14 | 452 / 942 |
+
+On a 4B model the form is worse than writing the line's own words, and slower. Its declines are clean in kind
+(chat, question) but the eval wants the refused word named, so it scores lower there than it reads.
+
+**2. Two readings, shown only when they agree (`agree.mjs`).** The two make different mistakes. When the phrase
+rewrite and the form mean the same thing, they are right 32 times in 34 (held 14 in 15):
+
+| all 96 (held 48) | count | line would |
+|---|---|---|
+| both agree | 34 (15): 32 right (14) | show the reading |
+| they disagree | 29 (16): right one among the two in 24 (13) | offer both: did you mean A or B? |
+| one empty | 17 (8): 9 right (5) | offer it as a maybe |
+| both empty | 16 (9): 13 correct declines (8) | one quiet line |
+
+Confident wrong suggestions: 15 → 2 (held 10 → 1). Unsafe stays 0. Cost: two calls in parallel (LM Studio serves 4),
+so about the form's latency, ~0.45 s p50.
+
+**3. Apple's on-device word embeddings (NaturalLanguage) for single unknown words**: no use. crisp → dish, mushy →
+dish, humans → cats, doggos not in its vocabulary; every distance near 1.0, nothing to cut on.
+
+**What this says.** The junk the owner sees is mostly confident wrong readings. A bigger form doesn't fix that on
+a 4B model; agreement between two readings does: it turns most wrong guesses into a choice of two or a quiet
+decline, and keeps the right ones. Next: build "agree, or offer both" into the line (Debug), and keep the form's
+request kind as the junk gate (chat / question → one line).

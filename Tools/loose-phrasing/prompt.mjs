@@ -28,7 +28,7 @@ export const EXAMPLES_V3 = [
   ['two best per burst… no, one', ['best of each burst'], []],
   ['street shots and make them moodier like film noir', ['street'], ['film noir look']]
 ];
-const GLOSS = `Everyday words → the words above (use the word on the right; never the everyday word itself):
+export const GLOSS = `Everyday words → the words above (use the word on the right; never the everyday word itself):
 soft ← blurry, blurred, mushy, smeared, out of focus, not sharp · sharp ← tack sharp, in focus
 blown ← clipped, burnt, torched, hot highlights · fixable ← recoverable, can be pulled back · gone ← beyond saving, unrecoverable
 eyes shut ← closed eyes, mid-blink · people ← humans, faces, someone, folks · clips ← video, footage, movies
