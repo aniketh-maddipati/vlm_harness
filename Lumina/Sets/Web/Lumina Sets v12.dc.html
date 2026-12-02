@@ -2176,7 +2176,7 @@ class Component extends DCLogic {
   // at a time while any of those is left and one after; the page asks how far it is every few seconds while it runs and names the rows on screen again each time.
   // A word on more than 30 % of a shoot of 20 or more says nothing about which photos and is left out. A guess, like every tag: a keep on one shows its photos first, as every keep does
   askIx(){ const L=window.lumina, d=this.data, o=d.order; if(this._ixBusy||this._ixT||this.state.realLoad||!this.askHas()||!L||typeof L.askIndex!=='function'||!o.length) return;
-    const key=String(d.byId[o[0]].path||'').split('/')[0]+':'+o.length; if(key!==this._ixKey){ this._ixKey=key; this._ix={}; this._ixW={}; this._ixN=null; this._ixV=(this._ixV||0)+1; }
+    const key=String(d.byId[o[0]].path||'').split('/')[0]+':'+o.length; if(key!==this._ixKey){ this._ixKey=key; this._ix={}; this._ixW={}; this._ixN=null; this._ixSg=null; /* another shoot: its own SigLIP index first */ this._ixV=(this._ixV||0)+1; }
     if(this._ixN&&this._ixN[0]>=this._ixN[1]) return; const rels=o.map(id=>d.byId[id].path).filter(Boolean); if(!rels.length) return; this._ixBusy=true;
     const later=ms=>{ this._ixT=setTimeout(()=>{ this._ixT=0; if(!this._dead) this.askIx(); },ms); };
     const wait=this.askIxGate(), first=wait?[]:this.askIxFirst();
