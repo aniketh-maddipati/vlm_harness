@@ -9,7 +9,7 @@ const HOURS=[7,9,12,16,19,22];
 const mk=()=>{ const L=[]; for(let d=0;d<2;d++) for(let i=0;i<6;i++){ const id=d*6+i;
   L.push({id,date:new Date(2026,2,14+d,HOURS[i],5).getTime(),mark:id===0?'keep':id===7?'cut':id===8?'maybe':null,dur:[3,8,20,45,90,200][i],fps:id===4?119.88:id===10?59.94:23.976,
     w:id===5?2160:id===3?1920:3840,h:id===5?3840:id===3?1080:2160,tall:id===5,gamma:d===0?'S-Log3':id===11?null:'none',measured:id===11?null:true,
-    sharp:id===11?null:[0.2,0.5,0.8,0.3,0.6,0.9][i],ev:id===11?null:[-1.5,0,0.4,1.2,0,-0.2][i],crush:id===11?null:i===0?12:1,motion:i===1?'shake':i===2?'pan':null,bump:id===9,chapter:Math.floor(id/3)}); }
+    sharp:id===11?null:[0.2,0.5,0.8,0.3,0.6,0.9][i],ev:id===11?null:[-1.5,0,0.4,1.2,0,-0.2][i],crush:id===11?null:i===0?12:1,shake:id===11?null:i===1?0.6:0.1,pan:id===11?null:i===2?150:10,motion:i===1?'shake':null,bump:id===9,chapter:Math.floor(id/3)}); }
   return L; };
 const C0=mk(), X=A.context(C0,{rate:23.976,sharpAt:0.35});
 const st=t=>A.parse(t,X).st, ids=t=>A.resolve(st(t),C0,X).ids, pl=(t,x)=>A.plan(st(t),C0,x?Object.assign({},X,x):X), ch=(t,x)=>A.chain(t,C0,x?Object.assign({},X,x):X).plan;

@@ -77,6 +77,10 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
                     return (URL(fileURLWithPath: e.destination).lastPathComponent, e.done.count, e.planned.count, e.recoveryRefused == nil)
                 }
             }.value.map { ["folder": $0.folder, "done": $0.done, "planned": $0.planned, "cleaned": $0.cleaned] as [String: Any] }
+            // The failure report (roadmap P4): an export the crash journal found cut short is a `crash` line;
+            // from here the main thread is watched for hangs.
+            for c in cut { bridge.report.note(.crash, "export cut short · \(c["done"] ?? 0) of \(c["planned"] ?? 0) written" + (c["cleaned"] as? Bool == true ? " · temp files removed" : " · temp files left")) }
+            bridge.startWatchdog()
             do {
                 let (wv, _) = try await SetsWebView.make(pageRoot: res, vendorRoot: res, plumbing: plumbing, bridge: bridge,
                                                          standInPhotos: true, config: ["debug": Self.isDebug, "prefs": SetsBridge.prefs.map { $0 as Any } ?? NSNull(), "cutShort": cut],

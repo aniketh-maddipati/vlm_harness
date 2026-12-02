@@ -949,7 +949,7 @@ html:not([data-full]) [data-lumina=steps] [role=tab][aria-selected=true] { text-
 <button type="button" data-lumina="rail-keep" data-well="keep" aria-pressed="{{ cv.keepOn }}" title="K · on / off" onClick="{{ wClick }}" style="box-sizing:border-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;order:9;flex:none;margin-top:auto;height:46px;border-radius:10px;text-align:center;font-size:14px;font-weight:700;background:{{ cv.keepBg }};color:{{ cv.keepFg }};box-shadow:inset 0 0 0 1px {{ cv.keepRing }}">{{ cv.keepT }}</button>
           <sc-for list="{{ cv.groups }}" as="gr" hint-placeholder-count="3"><div data-facts="{{ gr.key }}" style="order:{{ gr.order }};grid-column:{{ gr.span }};align-self:start;display:flex;flex-direction:column;gap:3px;line-height:1.45;padding:10px 12px;border-radius:9px;background:{{ gr.bg }};box-shadow:inset 0 0 0 1px {{ gr.line }}">
             <span style="font-size:11px;letter-spacing:0.08em;text-transform:uppercase;font-weight:700;color:{{ gr.tc }}">{{ gr.t }}</span>
-            <sc-for list="{{ gr.rows }}" as="fl" hint-placeholder-count="5"><div style="display:grid;grid-template-columns:84px minmax(0,1fr);gap:10px"><span style="color:#9A958D">{{ fl.k }}</span><span style="color:{{ fl.c }};font-family:{{ fl.ff }};font-size:{{ fl.fs }};overflow-wrap:anywhere">{{ fl.v }}</span></div></sc-for>
+            <sc-for list="{{ gr.rows }}" as="fl" hint-placeholder-count="5"><div title="{{ fl.tip }}" style="display:grid;grid-template-columns:84px minmax(0,1fr);gap:10px"><span style="color:#9A958D">{{ fl.k }}</span><span style="color:{{ fl.c }};font-family:{{ fl.ff }};font-size:{{ fl.fs }};overflow-wrap:anywhere">{{ fl.v }}</span></div></sc-for>
           </div></sc-for>
         </div>
       </div>
@@ -1455,7 +1455,7 @@ class Component extends DCLogic {
     window.luminaSkimAirdrop = {arrived:n => this.adArrived(n), changed:r => { this.ad = {...(this.ad || {}), on:!!(r && r.on), folder:(r && r.folder) || null, busy:false}; this.setState(s => ({tick:(s.tick || 0) + 1})); }, state:() => ({...(this.ad || {})})}; this.adRead();
     window.luminaSkimKeep = {take:() => this.keepTake(), reopen:kept => this.keepReopen(kept), offer:kept => this.keepOffer(kept), state:() => this.keepAt || 'idle'};
     // luminaSkimDebug() reports; luminaSkimDebug('panel') also opens the Working memory panel, luminaSkimDebug('off') hides it again, luminaSkimDebug('colour') saves the colour check frames, luminaSkimDebug('heat', 0…3) and luminaSkimDebug('memory', 0…2) pretend the Mac is warm or short of memory.
-    window.luminaSkimDebug = (what, n) => { if (what === 'ranges') return this.ranges(); if (what === 'series') return this.readSeries(this.d && this.d.clips ? this.d.clips[n | 0] : null).then(S => S && S.state === 'ready' ? {...S, samples:Component.serSamples(S)} : S); if (what === 'panel') this.setState({dbg:true, memOn:true}); else if (what === 'off') this.setState({dbg:false, memOn:false}); else if (what === 'colour') this.colourCheck(); else if (what === 'heat') { this.simHeat = Math.max(0, Math.min(3, n | 0)); this.setState(s => ({tick:(s.tick || 0) + 1})); } else if (what === 'memory') { this.simMem = Math.max(0, Math.min(2, n | 0)); this.shed(this.simMem); this.setState(s => ({tick:(s.tick || 0) + 1})); } return {thumbs:this.thumbs.stats(), clips:this.d ? this.d.clips.length : 0, withCover:this.d ? this.d.clips.filter(c => c.frames && c.frames[this.firstIdx()]).length : 0}; };
+    window.luminaSkimDebug = (what, n) => { if (what === 'ranges') return this.ranges(); if (what === 'marks') return {...this.state.marks}; if (what === 'takes') return {...this.takesNow(), accidental:this.accidentalIds().map(id => ({id, name:(this.byId[id] || {}).name, why:Component.accidental(this.byId[id])}))}; if (what === 'facts') return this.d && this.d.clips ? this.d.clips.map(c => ({id:c.id, name:c.name, t:c.t, dur:c.dur, fps:c.fps, w:c.w, h:c.h, bytes:c.bytes, col:c.col || null, facts:c.facts || null, px:c._px || null, gap:this.gapBy ? this.gapBy[c.id] : null})) : null; if (what === 'shake') return this.d && this.d.clips ? this.d.clips.map(c => ({name:c.name, motion:(c.facts || {}).motion || null, shake:(c.facts || {}).shake || null})) : null; if (what === 'series') return this.readSeries(this.d && this.d.clips ? this.d.clips[n | 0] : null).then(S => S && S.state === 'ready' ? {...S, samples:Component.serSamples(S)} : S); if (what === 'panel') this.setState({dbg:true, memOn:true}); else if (what === 'off') this.setState({dbg:false, memOn:false}); else if (what === 'colour') this.colourCheck(); else if (what === 'heat') { this.simHeat = Math.max(0, Math.min(3, n | 0)); this.setState(s => ({tick:(s.tick || 0) + 1})); } else if (what === 'memory') { this.simMem = Math.max(0, Math.min(2, n | 0)); this.shed(this.simMem); this.setState(s => ({tick:(s.tick || 0) + 1})); } return {thumbs:this.thumbs.stats(), clips:this.d ? this.d.clips.length : 0, withCover:this.d ? this.d.clips.filter(c => c.frames && c.frames[this.firstIdx()]).length : 0}; };
     this._rs = () => { clearTimeout(this.rsT); this.rsT = setTimeout(() => this.setState({vw:this.vwNow(this.state.phone), vh:window.innerHeight}), 80); }; window.addEventListener('resize', this._rs);
     if (this.phoneSaved()) this.setPhone(true, false);
     // S-Log3 / S-Gamut3.Cine → Rec.709: the curve per channel, then the gamut, fitted to the full transform in display space.
@@ -2378,6 +2378,8 @@ class Component extends DCLogic {
       add('crush', this.pct(f.crush) + ' crushed', 55 + f.crush / 2, f.crush >= 5);
     }
     pv = 0;
+    const acc = Component.accidental(c); add('accidental', acc ? acc + ' · probably accidental' : '', 95, !!acc);
+    const T = this.takesNow().by[c.id]; add('take', T ? 'take ' + T.k + ' of ' + T.n + (T.best ? ' · best' : '') : '', 45, !!T);
     add('rate', c.fps + 'p', 40, !!c.fps && c.fps !== sh.rate);
     add('sidecar', 'no .XML file', 35, !c.profile || c.profile.source !== 'sidecar');
     add('profile', 'profile unknown', 30, !this.prof(c));
@@ -2816,10 +2818,10 @@ class Component extends DCLogic {
     const all = ids.every(id => st.sel.indexOf(id) >= 0) && st.sel.length === ids.length; this.kbAt = Date.now(); this.setState({sel:all ? [] : ids, cur:ids[0], box:null});
   };
   // What a tile says about the clips in it: the words of their notes, in a fixed order, image trouble first.
-  static NOTE = ['can’t read', 'dark', 'bright', 'soft', 'crushed', 'motion', 'bump', 'other rate', 'no profile', 'no .XML'];
+  static NOTE = ['can’t read', 'dark', 'bright', 'soft', 'crushed', 'shaky', 'bump', 'other rate', 'no profile', 'no .XML'];
   cvNotes(c) {
     const f = c.facts || {}, ch = this.chips(c); if (ch.pending) return {pending:true, notes:[]};
-    const W = {ev:f.ev > 0 ? 'bright' : 'dark', soft:'soft', motion:'motion', bump:'bump', crush:'crushed', rate:'other rate', profile:'no profile', sidecar:'no .XML'};
+    const W = {ev:f.ev > 0 ? 'bright' : 'dark', soft:'soft', motion:'shaky', bump:'bump', crush:'crushed', rate:'other rate', profile:'no profile', sidecar:'no .XML'};
     const notes = ch.list.filter(x => !x.dis).map(x => W[x.key] || x.t); if (f.state === 'unreliable') notes.unshift('can’t read');
     return {pending:false, notes};
   }
@@ -2909,7 +2911,7 @@ class Component extends DCLogic {
     return clips.map(c => { const f = c.facts || {}, ok = f.state === 'ready', p = c.profile || {}, t = Date.parse(c.t);
       return {id:c.id, date:isFinite(t) ? t : null, mark:(marks && marks[c.id]) || null, dur:c.dur == null ? null : c.dur, fps:c.fps || null, w:c.w || null, h:c.h || null, tall:c.w && c.h ? c.h > c.w : null,
         gamma:p.gamma == null ? null : p.gamma, measured:ok ? true : null, sharp:ok && f.sharp != null ? f.sharp : null, ev:ok && f.ev != null ? f.ev : null, crush:ok && f.crush != null ? f.crush : null,
-        motion:ok ? f.motion || null : null, bump:ok && f.bump != null, bumpAt:ok && f.bump != null && f.idx && f.idx[f.bump] != null && c.fps ? Math.round(f.idx[f.bump] / c.fps * 100) / 100 : null, series:c.series && c.series.state === 'ready' ? Component.serSamples(c.series) : null, chapter:gOf && gOf[c.id] != null ? gOf[c.id] : null}; });
+        motion:ok && f.shake ? (f.motion ? 'shake' : null) : null, shake:ok && f.shake ? f.shake.clip : null, pan:ok && f.shake ? f.shake.pan : null, bump:ok && f.bump != null, bumpAt:ok && f.bump != null && f.idx && f.idx[f.bump] != null && c.fps ? Math.round(f.idx[f.bump] / c.fps * 100) / 100 : null, series:c.series && c.series.state === 'ready' ? Component.serSamples(c.series) : null, chapter:gOf && gOf[c.id] != null ? gOf[c.id] : null}; });
   }
   // marksStep: the marks after a step over clips that end on different marks is redone (back false) or undone (back true).
   static marksStep(marks, step, back) { const out = {...marks}, to = back ? step.prev : step.next; step.ids.forEach(id => { const v = to[id]; if (v) out[id] = v; else delete out[id]; }); return out; }
@@ -2941,7 +2943,7 @@ class Component extends DCLogic {
     const key = [st.cur, st.sel.join(','), d.clips.length, d.clips.reduce((n, c) => n + (c.facts && c.facts.state === 'ready' ? 1 : 0), 0), this._serTick || 0].join('\n'), E0 = this._askE;
     if (E0 && E0.key === key && E0.marks === st.marks && E0.view === st.askView && E0.d === d) return E0;
     const gOf = this.gOfAll || {}, items = Component.askItems(d.clips, st.marks, gOf), V = st.askView && st.askView.length ? new Set(st.askView) : null, pool = V ? items.filter(it => V.has(it.id)) : items;
-    const ctx = A.context(items, {rate:(d.shoot && d.shoot.rate) || null, cursor:{chapter:st.cur != null && gOf[st.cur] != null ? gOf[st.cur] : null}, selection:new Set(st.sel), noMotion:true});
+    const ctx = A.context(items, {rate:(d.shoot && d.shoot.rate) || null, cursor:{chapter:st.cur != null && gOf[st.cur] != null ? gOf[st.cur] : null}, selection:new Set(st.sel), noMotion:!items.some(it => it.pan != null)});
     const ctxSel = st.sel.length ? {...ctx, view:new Set(st.sel)} : null, ctxView = V ? {...ctx, view:V} : null;
     const all = c => c.Ps.some(P => P.st.scope.some(x => x.k === 'where' && x.v === 'all' && !x.not));
     const run = t => { let c = A.chain(t, pool, ctx); if (V && all(c)) c = A.chain(t, items, ctx);
@@ -3363,6 +3365,9 @@ class Component extends DCLogic {
     }
     // ⇧C unfurls the cut clips folded at the dock's right, right to left, and folds them back.
     if (kl === 'c' && e.shiftKey && !e.altKey) { e.preventDefault(); if (!e.repeat) this.cutsToggle(); return; }
+    // ⌥C / ⌥K (GROUPING.md 4 and 2): the accidental ones cut, the best take of each group kept; one undo step each
+    if (e.code === 'KeyC' && e.altKey && !meta && !e.shiftKey && !(t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA'))) { e.preventDefault(); if (!e.repeat) this.cutAccidental(); return; }
+    if (e.code === 'KeyK' && e.altKey && !meta && !e.shiftKey && !(t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA'))) { e.preventDefault(); if (!e.repeat) this.keepBestTakes(); return; }
     // E: exposure (LOCAL-CHANGES 322). Held, ← → step a third of a stop (⇧ a whole one) and a scroll moves it freely; letting
     // go is one undo step. It is the look's Exposure (Color ▸ Light). ⌥E puts it back to 0, ⇧E matches every clip to the shoot.
     // Without E the arrows are as ever.
@@ -3863,7 +3868,7 @@ class Component extends DCLogic {
     vals.propOn = !!st.prop; vals.prop = st.prop || '';
     Object.assign(vals, this.askVals());
     vals.countsOn = !st.prop;
-    vals.counts = st.flash || Component.countsLine(decided, und, st.vw);
+    vals.counts = st.flash || (Component.countsLine(decided, und, st.vw) + this.accWord());
     vals.handOffer = !st.prop && !empty && und === 0;
     vals.handOpen = () => this.setStep('export');
     vals.wells = ['keep', 'maybe', 'cut'].map(m => ({m, l:this.W(m), n:markN[m], c:MK[m], bg:st.bk === m ? MK[m] + '33' : 'rgba(239,236,230,0.05)', ring:st.bk === m ? MK[m] : 'rgba(239,236,230,0.1)'}));
@@ -3986,10 +3991,13 @@ class Component extends DCLogic {
         facts.push({k:'exposure', v:(f.ev > 0 ? '+' : f.ev < 0 ? '−' : '') + Math.abs(f.ev).toFixed(1) + ' stops' + dsx('ev')});
         facts.push({k:'crushed', v:this.pct(f.crush) + dsx('crush')});
         facts.push({k:'sharpness', v:(f.sharp < 0.35 ? 'soft' : 'sharp') + ' · ' + f.sharp.toFixed(2) + (f.n ? f.n === 1 ? ' · one frame' : ' · lowest of ' + f.n + ' frames' : '') + dsx('soft')});
-        facts.push({k:'motion', v:(f.motion || '—') + dsx('motion')});   // camera shake is not measured yet: no answer is not "steady"
+        facts.push({k:'motion', v:Component.shakeSay(f, !!this.shakeApi()) + dsx('motion'), tip:Component.SHAKE_TIP, c:f.shake ? null : '#9A958D'});   // the Mac's measure (shakePump); in a browser no answer is not "steady"
         facts.push({k:'bump', v:(f.bump != null ? 'frame ' + ((f.idx ? f.idx[f.bump] : f.bump) + 1) : f.n && f.n < 3 ? '—' : 'none') + dsx('bump')});
         if (f.prov) facts.unshift({k:'measured', v:this.fromN(f.n || 1) + ' of ' + f.of + ' · more as you watch', c:'#9A958D'});
       }
+      { const acc = Component.accidental(c), T = this.takesNow().by[c.id];   // GROUPING.md 2 and 4: a line each, nothing marked
+        if (acc) facts.push({k:'shot', v:'probably accidental · ' + acc + ' · ⌥C cuts every clip like it', c:'#FFB0A0'});
+        if (T) facts.push({k:'take', v:T.k + ' of ' + T.n + (T.best ? ' · the best of them (' + T.why + ')' : T.bestId ? ' · the best is ' + ((this.byId[T.bestId] || {}).name || T.bestId) + ' (' + T.why + ') · ⌥K keeps it' : '')}); }
       // inside the followed shape (Follow): the same measures on its pixels only, across the clip
       { const fr = this.folOf(c), I = fr && fr.state === 'done' ? fr.inside : null; if (fr && fr.state === 'done') facts.push({k:'shape', v:I && I.ev == null ? fr.shape.name + ' · in ' + I.seen + '% of the clip' + (I.shaky ? ' · ' + I.shaky + '% worth a look' : ' · every frame sure') : I ? fr.shape.name + ' · ' + (I.ev > 0 ? '+' : I.ev < 0 ? '−' : '') + Math.abs(I.ev).toFixed(1) + ' stops · ' + (I.sharp < 0.35 ? 'soft' : 'sharp') + ' ' + I.sharp.toFixed(2) + ' lowest · clipped ' + this.pct(I.clip) + ' · crushed ' + this.pct(I.crush) + ' · in ' + I.seen + '% of the clip' : fr.shape.name + ' · not in the clip'}); }
       facts.push({k:'rate', v:(c.fps ? c.fps + 'p' : 'unknown') + dsx('rate')});
@@ -4000,9 +4008,9 @@ class Component extends DCLogic {
       facts.push({k:'recorded', v:c.t.slice(0, 10) + ' · ' + c.t.slice(11, 19)});
       facts.push({k:'path', v:c.path, c:'#9A958D'});
       facts.push({k:'mark', v:m ? this.W(m) : 'undecided', c:m ? MK[m] : '#9A958D'});
-      facts.forEach(x => { if (!x.c) x.c = '#EFECE6'; x.ff = x.k === 'path' ? 'ui-monospace,Menlo,monospace' : 'inherit'; x.fs = x.k === 'path' ? '12px' : '14px'; });
+      facts.forEach(x => { if (!x.c) x.c = '#EFECE6'; if (!x.tip) x.tip = ''; x.ff = x.k === 'path' ? 'ui-monospace,Menlo,monospace' : 'inherit'; x.fs = x.k === 'path' ? '12px' : '14px'; });
       // the info in cards, one per kind of fact, each its own colour and texture so the eye finds it: what the clip looks like, the file, where it is
-      const GK = {look:['exposure', 'crushed', 'sharpness', 'motion', 'bump', 'shape', 'measured', 'measuring', 'measures'], file:['rate', 'duration', 'size', 'format', 'profile'], where:['recorded', 'path']};
+      const GK = {look:['exposure', 'crushed', 'sharpness', 'motion', 'bump', 'shot', 'take', 'shape', 'measured', 'measuring', 'measures'], file:['rate', 'duration', 'size', 'format', 'profile'], where:['recorded', 'path']};
       const groups = [['look', 'Picture', '#9DB8FF', 'repeating-linear-gradient(135deg,rgba(157,184,255,0.07) 0 2px,transparent 2px 8px),rgba(157,184,255,0.08)', 1, 'auto'],
         ['file', 'File', '#E0C49A', 'radial-gradient(rgba(224,196,154,0.18) 1px,transparent 1.4px) 0 0/9px 9px,rgba(224,196,154,0.08)', 2, 'auto'],
         ['where', 'Where', '#8FD3C7', 'repeating-linear-gradient(0deg,rgba(143,211,199,0.07) 0 1px,transparent 1px 7px),rgba(143,211,199,0.07)', 4, 'auto']]
@@ -5893,7 +5901,7 @@ class Component extends DCLogic {
     }
     const prev = this.health; this.health = h; this.shed(this.effHealth().pressure);
     if ((this.state.imp && this.state.imp.done < this.state.imp.n) || !prev || prev.level !== h.level || prev.thermal !== h.thermal || prev.pressure !== h.pressure || (this.state.memOn && Math.round(prev.footprintMB || 0) !== Math.round(h.footprintMB || 0))) this.setState(s => ({tick:(s.tick || 0) + 1}));
-    this.hT = setTimeout(() => this.healthTick(), 2000);
+    this.hT = setTimeout(() => this.healthTick(), 2000); this.shakePump();
   }
   async paceWait(tok) {
     while (document.hidden && tok === this.qTok) { this.wasHidden = true; await new Promise(r => setTimeout(r, 500)); }
@@ -5966,6 +5974,120 @@ class Component extends DCLogic {
       tileMin:Math.round(272 * st.z1), tileGap:Math.round(20 * Math.min(1, st.z1 + 0.2)) + 'px ' + Math.round(18 * Math.min(1, st.z1 + 0.2)) + 'px',
       noKeepOn:!!st.noKeep && st.lv >= 2, noKeepBack:this.noKeepBack, noKeepStay:this.noKeepStay};
   }
+  // ——— Camera shake (roadmap P7.1). The Mac measures it from the clip's own frames (lumina.video.shake, the bridge's skimShake,
+  // SkimShakeReader: every frame lined up with the one before at a 320 px proxy, the camera's own movement averaged over half a
+  // second taken out, what is left as an RMS per second in % of the frame width a frame; the clip's number is its median second).
+  // Asked for after the shoot's first pass, one clip at a time, the clip on show first, never while the first pass still reads;
+  // the answer goes into the clip's facts (shake: the numbers; motion: 'shaky' only when the Mac calls the clip shaky) and is
+  // saved with its cover. A tile's chip and the ask line's "shaky" rest on the flag; the facts line always says the number.
+  // In a browser nothing measures it, and the facts line says so. Tests/web/skim-shake.test.mjs reads the plain functions.
+  static SHAKE_TIP = 'Shake: how far the picture jitters from one frame to the next once the camera’s own movement (its half-second average) is taken out, as a share of the frame width, RMS per second; the clip’s number is its median second among the calm ones (a pan under 150 % of the frame a second), the worst beside it. Shaky from ' + '1.00' + ' %.';
+  static SHAKE_SEC = 300;
+  shakeApi() { const v = typeof window !== 'undefined' && window.lumina && window.lumina.video; return v && v.shake ? v : null; }
+  // shakeFacts: the Mac's answer as the facts carry it: {motion, shake:{clip, worst, pan, fps, capped, more, sec:{pan, shake, sharp, luma}}},
+  // the seconds' arrays cut at SHAKE_SEC so a saved cover stays small (more: true when they were). Null for no measure.
+  static shakeFacts(m) {
+    if (!m || typeof m !== 'object' || !m.sec || m.pan == null) return null;   // a clip that whips from end to end has no shake number, only its pan
+    const N = Component.SHAKE_SEC, cut = a => Array.isArray(a) ? a.slice(0, N).map(v => v == null ? null : v) : [], secN = (m.sec.shake || []).length;
+    return {motion:m.shaky ? 'shaky' : null, shake:{clip:m.shake == null ? null : m.shake, worst:m.worst == null ? m.shake : m.worst, pan:m.pan || 0, fps:m.fps || null, capped:!!m.capped, more:secN > N, sec:{pan:cut(m.sec.pan), shake:cut(m.sec.shake), sharp:cut(m.sec.sharp), luma:cut(m.sec.luma)}}};
+  }
+  // keepShake: facts made again from the frames keep the shake the Mac measured
+  static keepShake(prev, f) { if (prev && prev.shake) { f.shake = prev.shake; f.motion = prev.motion || null; } return f; }
+  // shakeSay: the facts line's words. measuring: the Mac can measure it (the app), so no answer yet is "being measured".
+  static shakeSay(f, measuring) {
+    const S = f && f.shake; if (!S) return measuring ? 'being measured' : '—';
+    const p = v => (Math.round(v * 100) / 100).toFixed(2) + ' %';
+    const pan = S.pan >= 60 ? 'pans up to ' + Math.round(S.pan) + ' % a second' : '', tail = S.capped ? ' · the first 10 min' : '';
+    if (S.clip == null) return (pan || 'whips') + ' · no steady second to read' + tail;
+    return (f.motion ? 'shaky' : 'steady') + ' · ' + p(S.clip) + ' of the frame a frame' + (S.worst > S.clip + 0.005 ? ' · worst second ' + p(S.worst) : '') + (pan ? ' · ' + pan : '') + tail;
+  }
+  shakePump() {
+    const v = this.shakeApi(), d = this.d, st = this.state; if (!v || !d || d.__mock || d.__sample || !d.clips || this._shkBusy) return;
+    if (st.imp && st.imp.done < st.imp.n) return;   // never while the first pass reads: the user is waiting for those frames
+    const need = c => c && c._file && c.path && !c.trashed && c.facts && c.facts.state === 'ready' && !c.facts.shake && !c._shkNo;
+    const cur = st.cur != null && this.byId ? this.byId[st.cur] : null, c = need(cur) ? cur : d.clips.find(need); if (!c) return;
+    this._shkBusy = true;
+    Promise.resolve().then(() => v.shake(c.path)).then(m => { const f = Component.shakeFacts(m); if (f) { c.facts = {...c.facts, ...f}; c._saved = false; this.coverNote(c); this._shkTick = (this._shkTick || 0) + 1; } else c._shkNo = (m && m.why) || 'no answer'; })
+      .catch(() => { c._shkNo = 'error'; }).then(() => { this._shkBusy = false; this.bump(); setTimeout(() => this.shakePump(), 50); });
+  }
+  // ——— Takes, the best take and the accidental bin (GROUPING.md 2 and 4; the numbers on the T7 clips in SKIM-TAKES.md).
+  // Plain functions, read out of the page by Tests/web/skim-takes.test.mjs. A take group is clips shot one after the other
+  // of the same view: the same rate and size, under TAKE.gap seconds between them, first frames alike in colour and within
+  // a stop of each other. The best take is the sharpest (then the steadiest, then the best exposed). A clip is probably
+  // accidental when it is under ACC.short seconds, dark (ACC.dark stops under the middle, or ACC.crush % crushed: a lens
+  // cap, a pocket) or blurred in every frame (ACC.blur). Nothing here marks a clip: the tiles get a chip, the Viewer a
+  // line, the footer a count; ⌥C cuts the accidental ones and ⌥K keeps the best take of each group, each one undo step.
+  static TAKE = {gap:120, col:0.11, move:0.10, ev:1.0};
+  static ACC = {short:2, dark:-3, crush:50, blur:0.15};
+  static colDist(a, b) { return Array.isArray(a) && Array.isArray(b) && a.length >= 3 && b.length >= 3 ? Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) / 1.732 : Infinity; }
+  static takeLike(a, b, gap) {
+    if (!a || !b || gap == null || !(gap <= Component.TAKE.gap)) return false;
+    if ((a.fps || 0) !== (b.fps || 0) || (a.w && b.w && (a.w !== b.w || a.h !== b.h))) return false;
+    if (Component.colDist(a.col, b.col) > Component.TAKE.col) return false;
+    const mv = Component.takeMove(a, b); if (mv == null || mv > Component.TAKE.move) return false;
+    const fa = a.facts || {}, fb = b.facts || {};
+    return !(fa.state === 'ready' && fb.state === 'ready' && fa.ev != null && fb.ev != null && Math.abs(fa.ev - fb.ev) > Component.TAKE.ev);
+  }
+  // takeMove: how far apart the two clips' pictures are, the smallest serMove between any frame of a and any of b (their
+  // 16 × 9 brightness grids, each with its own mean taken off), so a pan that ends where the other starts still matches.
+  // Null when either has no frame yet.
+  static takeMove(a, b) {
+    // the view distance between two clips: how far apart their first frames are, or the median over the same frame slots
+    // when that is closer (a retake that pans the same way), whichever is less. Not the closest pair of frames across the
+    // two: a pan passes through framings another clip holds (measured on the T7 clips, SKIM-TAKES.md: C0021 / C0022).
+    const th = c => { const P = c && c._px ? Object.keys(c._px).map(Number).sort((x, y) => x - y).map(k => c._px[k] && c._px[k].th).filter(Boolean) : []; return P.length ? P : c && c.th ? [c.th] : []; };
+    const A = th(a), B = th(b); if (!A.length || !B.length) return null;
+    const first = Component.serMove(A[0], B[0]), n = Math.min(A.length, B.length), S = [];
+    for (let k = 0; k < n; k++) { const m = Component.serMove(A[k], B[k]); if (m != null) S.push(m); }
+    S.sort((x, y) => x - y); const med = S.length ? S[S.length >> 1] : null;
+    return first == null ? med : med == null ? first : Math.min(first, med);
+  }
+  static accidental(c) {
+    if (!c) return null;
+    if (c.dur != null && c.dur > 0 && c.dur < Component.ACC.short) return 'under ' + Component.ACC.short + ' s';
+    const f = c.facts || {}; if (f.state !== 'ready') return null;
+    const dark = (f.ev != null && f.ev <= Component.ACC.dark) || (f.crush != null && f.crush >= Component.ACC.crush);
+    const blur = Array.isArray(f.sharpF) && f.sharpF.length >= 3 && Math.max(...f.sharpF) < Component.ACC.blur;
+    return dark && blur ? 'dark and blurred' : dark ? 'dark' : blur ? 'blurred' : null;
+  }
+  // takeBest: the best of a group's clips and why, from the clips measured and not accidental; null when none is.
+  static takeBest(clips) {
+    const C = clips.filter(c => c && c.facts && c.facts.state === 'ready' && c.facts.sharp != null && !Component.accidental(c)); if (!C.length) return null;
+    const sh = c => c.facts.shake && c.facts.shake.clip != null ? c.facts.shake.clip : c.facts.motion ? 9 : 0.5, ev = c => Math.abs(c.facts.ev || 0);
+    const S = C.slice().sort((a, b) => (b.facts.sharp - a.facts.sharp) || (sh(a) - sh(b)) || (ev(a) - ev(b)));
+    const w = S[0], n = S[1]; let why = 'first';
+    if (n) why = w.facts.sharp - n.facts.sharp >= 0.1 ? 'sharpest' : sh(w) < sh(n) ? 'steadiest' : ev(w) < ev(n) ? 'best exposed' : 'as good as the next';
+    return {id:w.id, why};
+  }
+  // takes: the groups in capture order, [{ids, best, why}], groups of two or more only. gapBy: seconds after each clip (regap).
+  static takes(clips, gapBy) {
+    const out = []; let run = [];
+    const close = () => { if (run.length >= 2) { const b = Component.takeBest(run); out.push({ids:run.map(c => c.id), best:b ? b.id : null, why:b ? b.why : null}); } run = []; };
+    for (const c of clips || []) { const p = run[run.length - 1]; if (p && Component.takeLike(p, c, gapBy ? gapBy[p.id] : null)) run.push(c); else { close(); run = [c]; } }
+    close(); return out;
+  }
+  // takeBy: per clip id, {k: its place in its group, n, best, bestId, why}.
+  static takeBy(groups) { const by = {}; (groups || []).forEach(g => g.ids.forEach((id, i) => { by[id] = {k:i + 1, n:g.ids.length, best:id === g.best, bestId:g.best, why:g.why}; })); return by; }
+  takesNow() {
+    const d = this.d; if (!d || !d.clips) return {groups:[], by:{}};
+    const key = d.clips.length + ':' + d.clips.reduce((s, c) => s + (c.trashed ? 2 : 0) + (c.facts && c.facts.state === 'ready' ? 1 : 0) + (c.facts && c.facts.shake ? 3 : 0) + (c.col ? 7 : 0), 0) + ':' + (d.gaps ? d.gaps.length : 0);
+    if (this._tk && this._tk.key === key) return this._tk;
+    const groups = Component.takes(d.clips.filter(c => !c.trashed), this.gapBy); return this._tk = {key, groups, by:Component.takeBy(groups)};
+  }
+  accidentalIds() { return this.d && this.d.clips ? this.d.clips.filter(c => !c.trashed && Component.accidental(c)).map(c => c.id) : []; }
+  accWord() { const n = this.accidentalIds().length; return n && !(this.state.vw && this.state.vw < 900) ? ' · ' + n + ' probably accidental · ⌥C cuts them' : ''; }
+  // ⌥C: every clip that looks accidental and is not cut yet, cut as one step (⌘Z puts them back). ⌥K: the best take of
+  // each group kept, the other takes left as they are. Both say what they did in the footer; nothing moves without the key.
+  cutAccidental() {
+    const ids = this.accidentalIds().filter(id => this.state.marks[id] !== 'cut');
+    if (!ids.length) return this.flash(this.accidentalIds().length ? 'the accidental ones are cut already' : 'no clip looks accidental: none under 2 s, dark or blurred throughout');
+    this.doMark(ids, 'cut'); this.flash('cut ' + this.plural(ids.length, 'clip') + ' that looked accidental · ⌘Z puts them back');
+  }
+  keepBestTakes() {
+    const G = this.takesNow().groups, ids = G.map(g => g.best).filter(id => id && this.state.marks[id] !== 'keep');
+    if (!ids.length) return this.flash(G.length ? 'the best take of each group is kept already' : 'no takes: no two clips in a row show the same view');
+    this.doMark(ids, 'keep'); this.flash('kept the best take of ' + this.plural(ids.length, 'group') + ' · the other takes are as they were · ⌘Z puts it back');
+  }
   // ——— Measures along a clip (the series). The 8 filmstrip frames say what a clip is like; a part of a clip ("the sharp
   // part", "where the camera holds still") needs measures along it. A series is numbers only, no pictures: every half
   // second (at most 240 moments, so a long clip is measured more widely apart), the same sharpness and exposure the
@@ -6012,7 +6134,7 @@ class Component extends DCLogic {
     return c._serP;
   }
   // Measures from every frame made so far, in frame order.
-  factsAll(c) { const P = c._px || {}, all = Object.keys(P).map(Number).sort((a, b) => a - b).map(k => P[k]); if (!all.length) throw 'no frames'; const f = this.provMark(this.factsOf(all), all.length); f.idx = Object.keys(P).map(Number).sort((a, b) => a - b); c.first = !!f.prov; return f; }
+  factsAll(c) { const P = c._px || {}, all = Object.keys(P).map(Number).sort((a, b) => a - b).map(k => P[k]); if (!all.length) throw 'no frames'; const f = Component.keepShake(c.facts, this.provMark(this.factsOf(all), all.length)); f.idx = Object.keys(P).map(Number).sort((a, b) => a - b); c.first = !!f.prov; return f; }
   // How many frames the measures are from (n) of how many the clip gets (of); fewer is provisional (prov).
   provMark(f, n) { const of = this.frameIdx().length; f.n = n; f.of = of; if (n < of) f.prov = true; return f; }
   firstIdx() { const f = this.frameIdx(); return f[Math.floor((f.length - 1) / 2)]; }
@@ -6098,7 +6220,7 @@ class Component extends DCLogic {
     if (this.clock) this.clock.allIn = Math.round(performance.now() - this.clock.t0);
     if (!this.state.cuts && !this.userCut) this.setState({nCut:this.fitCut(this.d.clips.length)});
     this.clockDone(); this.readyAt = Date.now(); setTimeout(() => this.bump(), 6200);
-    this.fillStart(list, tok);
+    this.fillStart(list, tok); this.shakePump();
   }
   // What can't be played is not kept (LOCAL-CHANGES 251): once every clip has been read once, a clip in a format this
   // browser can't play or a file with no video in it leaves the shoot, its frames and marks with it, and the line under
@@ -6225,11 +6347,11 @@ class Component extends DCLogic {
           let im = null; for (let k = 0; k < 3; k++) { ctx.drawImage(v, 0, 0, 320, 180); im = ctx.getImageData(0, 0, 320, 180); if (!Component.lookAgain(this.blank(im), c._dark ? 2 : k)) break; await new Promise(r => setTimeout(r, 120 + k * 160)); }
           if (this.blank(im)) c._dark = true;   // a clip known to hold dark frames is not looked at three times for each
           if (!this.prof(c) || c.profile.source === 'picture') (c._raw || (c._raw = {}))[i] = Component.rawSpread(im);
-          const fb = await this.frameBlob(cv); this.setFrame(c, i, fb); this.enforce(); { const pp = this.pix(this.toDisplay(im, c)); pp.sl = this.sceneSl(im, c); px.push(pp); (c._px || (c._px = {}))[i] = pp; if (!c.col || i === this.firstIdx()) c.col = pp.col; }
+          const fb = await this.frameBlob(cv); this.setFrame(c, i, fb); this.enforce(); { const pp = this.pix(this.toDisplay(im, c)); pp.sl = this.sceneSl(im, c); pp.th = Component.serThumb(im); px.push(pp); (c._px || (c._px = {}))[i] = pp; if (!c.col || i === this.firstIdx()) { c.col = pp.col; c.th = pp.th; } }
           this.bump();
         }
         if (px.length) this.noteSpeed((performance.now() - t0) / px.length); c.facts = this.factsAll(c); c.why = null; c.tries = 0;
-        this.senseNear(c);
+        this.senseNear(c); this.shakePump();
       } catch (x) { if (x !== 'stopped') { c.why = document.hidden || this.wasHidden ? 'hidden' : typeof x === 'string' ? x : 'error'; this.wasHidden = false; if (c.facts.state === 'pending') c.facts = {state:'unreliable'}; } }
       URL.revokeObjectURL(url); v.removeAttribute('src'); try { v.load(); } catch (x) {} this.vOpen--; this.reading.delete(c.id); this.readMs = performance.now() - t0;
       this.bump(); done(); if (this.prio && this.prio.length) setTimeout(() => this.drainPrio(), 0);
@@ -6901,7 +7023,7 @@ void main() {
           const im = ctx.getImageData(0, 0, 320, 180);
           await new Promise(r => setTimeout(r, 20 * (1 + (this.simHeat || 0) * 0.6)));
           const fb = await this.frameBlob(cv); if (tok !== this.qTok) throw 'stopped';
-          this.setFrame(c, i, fb); this.enforce(); { const pp = this.pix(this.toDisplay(im, c)); pp.sl = this.sceneSl(im, c); px.push(pp); (c._px || (c._px = {}))[i] = pp; if (!c.col || i === this.firstIdx()) c.col = pp.col; }
+          this.setFrame(c, i, fb); this.enforce(); { const pp = this.pix(this.toDisplay(im, c)); pp.sl = this.sceneSl(im, c); pp.th = Component.serThumb(im); px.push(pp); (c._px || (c._px = {}))[i] = pp; if (!c.col || i === this.firstIdx()) { c.col = pp.col; c.th = pp.th; } }
           this.bump();
         }
         if (px.length) this.noteSpeed((performance.now() - t0) / px.length); c.facts = this.factsAll(c); c.why = null; c.tries = 0;
@@ -6914,8 +7036,8 @@ void main() {
   async remeasure(list) {
     const cv = document.createElement('canvas'); cv.width = 320; cv.height = 180; const ctx = cv.getContext('2d', {willReadFrequently:true});
     for (const c of list) { if (!c.frames || !c.frames.some(Boolean)) continue; const px = [];
-      for (let i = 0; i < c.frames.length; i++) { const u = c.frames[i]; if (!u) continue; try { const bm = await createImageBitmap(await (await fetch(u)).blob()); ctx.drawImage(bm, 0, 0, 320, 180); if (bm.close) bm.close(); const im = ctx.getImageData(0, 0, 320, 180), pp = this.pix(this.toDisplay(im, c)); pp.sl = this.sceneSl(im, c); px.push(pp); (c._px || (c._px = {}))[i] = pp; } catch (x) {} }
-      if (px.length) { c.facts = this.provMark(this.factsOf(px), px.length); this.setState(s => ({tick:(s.tick || 0) + 1})); } }
+      for (let i = 0; i < c.frames.length; i++) { const u = c.frames[i]; if (!u) continue; try { const bm = await createImageBitmap(await (await fetch(u)).blob()); ctx.drawImage(bm, 0, 0, 320, 180); if (bm.close) bm.close(); const im = ctx.getImageData(0, 0, 320, 180), pp = this.pix(this.toDisplay(im, c)); pp.sl = this.sceneSl(im, c); pp.th = Component.serThumb(im); px.push(pp); (c._px || (c._px = {}))[i] = pp; } catch (x) {} }
+      if (px.length) { c.facts = Component.keepShake(c.facts, this.provMark(this.factsOf(px), px.length)); this.setState(s => ({tick:(s.tick || 0) + 1})); } }
   }
   factsOf(px) {
         const avg = k => px.reduce((s, p) => s + p[k], 0) / px.length, mean = avg('mean');
