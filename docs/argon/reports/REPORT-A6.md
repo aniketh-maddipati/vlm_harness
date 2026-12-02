@@ -1,4 +1,4 @@
-# REPORT-A6 · Model stall, before number · 2026-12-02 · (sha at commit)
+# REPORT-A6 · Model stall, before number · 2026-12-02 · aea42c69
 
 Hardware: Apple M4 Pro · 24 GB · macOS 27.0.1 · Mode: headless Chromium + `Tests/web/lib.mjs` `Bridge.slowOps` (page alone; Swift `URLSession` timeouts not in play) · Evidence: `~/LuminaEvidence/model-stall/` (`a6-headless.json`, `a6-lms-unload*.json`, `app-reports/`)
 
