@@ -385,9 +385,12 @@
     // the Mac's loopback, Tools/vision-router/siglip_server.py). The Mac builds the index in the background once a
     // shoot is read and keeps it with the shoot. matchIndex() → { indexed, total, running, model } (model false: no
     // server answered). match({ content, look?, without?, rel?, ids? }) → null while nothing named is indexed, else
-    // { scores: {path: 0 … 1}, cut, best, found, check, sure: [path], kept, without?, without_cut?, nearest?, looks, rel,
-    // model, ms }: a photo is kept when its score ≥ cut (rel × best; rel 0.1 unless asked), and not when its without-score
-    // is at or above without_cut. found false = "nothing here looks like <content>": the 4B looks at the three best
+    // { scores: {path: 0 … 1}, cut, best, found, check, sure: [path], kept, keep: [path], by: {path: image|label|tags},
+    // unsure: [path], without?, without_cut?, nearest?, looks, rel, model, ms }: a photo is kept when its score ≥ cut (rel × best;
+    // rel 0.1 unless asked), and not when its without-score is at or above without_cut; keep is what the page shows (the image
+    // match seconded by a label, an index word or the 4B; Vision's sure labels; the 4B index's words); unsure is the can't-tell
+    // band (kept on SigLIP alone, a label under 0.6): the page counts it, never shows it, and a "not" never drops it.
+    // found false = "nothing here looks like <content>": the 4B looks at the three best
     // (two yeses find it; check '4b'), or, without it, the words of the 4B index (check 'words'). look: a string,
     // a list, or 'index' (looks from the 4B index's subject and tags for the content's capitalised words). nearest,
     // when nothing is found: [{phrase, n}], up to three things the closest photos show instead ("closest: stream (5)"). ids:
