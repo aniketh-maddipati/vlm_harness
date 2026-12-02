@@ -16,6 +16,7 @@ const names = Array.from({ length: N }, (_, i) => 'DSC0' + (2001 + i) + '.ARW'),
 (await makeJpegs(browser, N)).forEach((j, i) => fs.writeFileSync(path.join(dir, names[i]), tiff({ date: '2026:11:01 20:' + String(10 + i) + ':00', jpeg: j })));
 
 const bridge = new Bridge();
+bridge.tags = {}; for (let i = 0; i < N; i++) bridge.tags[rel(i)] = { labels: ['automobile', 'street'], faces: 0, text: [] };   // Vision calls every street an automobile
 const { ctx, page, errors } = await open(browser, bridge, { ask: true, query: 'debug' });
 bridge.pending = dir; await page.evaluate(() => __lumina.openFolder());
 await page.waitForFunction(n => { const l = __lumina.logic(); return l.real && l.real.length === n && !l.state.realLoad; }, N, { timeout: 60000 });
@@ -53,6 +54,14 @@ let w = await why();
 ok(/nothing here looks like “boats”/.test(w.why) && /closest: “stream” \(5\), “canal” \(6\)/.test(w.why), 'the line says nothing looks like it and names the closest', w);
 await page.keyboard.press('Enter'); await page.waitForTimeout(500); w = await why();
 ok(/^“stream”/.test(w.q), '⏎ puts the closest in the line, not run yet', w);
+// a bare thing word ("show automobile"): with the match up it goes to the match, not Vision's label on every photo
+bridge.siglip[rel(0)].automobile = 0.3; for (const i of [1, 2, 3]) bridge.siglip[rel(i)].automobile = 0.001;
+await page.keyboard.press('Meta+A'); await page.keyboard.press('Backspace'); await page.keyboard.press('Control+A'); await page.keyboard.press('Backspace'); await page.waitForTimeout(300);
+await page.keyboard.type('show automobile', { delay: 15 }); await page.waitForTimeout(400); await page.keyboard.press('Enter'); await page.waitForTimeout(900);
+const sentA = (bridge.matchAsks || []).filter(x => x.content === 'automobile');
+ok(sentA.length >= 1, 'a bare thing word is asked of the image match', (bridge.matchAsks || []).map(x => x.content));
+const shown = await L(() => { const c = window.luminaCanvas, v = c && c.state ? c.state() : null; return v ? v.shown : null; });
+ok(shown === 1, 'only the photo that looks like an automobile is shown, not every photo Vision labelled', shown);
 ok(errors.length === 0, 'no page errors', errors);
 await ctx.close(); await browser.close();
 console.log(fails.length ? fails.length + ' FAIL' : 'all ok'); process.exit(fails.length ? 1 : 0);
