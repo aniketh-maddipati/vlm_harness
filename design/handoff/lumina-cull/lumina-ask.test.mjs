@@ -316,6 +316,9 @@ eq('multi-word completes',co('alr').ghost,'eady here');
   eq('…a view at once, read back as said',[p2('first pass').ops,A.phrase(s2('first pass'))],[[{op:'view',ids:[1,6]}],'first pass']);
   eq('…keep the first pass keeps them (a change: preview, then ⏎)',p2('keep the first pass').ops,[{op:'keep',ids:[1,6]}]);
   eq('…the first 3 is still the first by time, and sharpest first still ranks',[s2('the first 3').arr,s2('sharpest first').arr],[{edge:{end:'first',n:3}},{orderBy:'sharp'}]);
+  eq('clear the deck is the first pass',[s2('clear the deck').arr,i2('clear the deck')],[{each:'row'},[1,6]]);
+  eq('first pass, then keep these keeps the picks, not the pool',A.chain('first pass, then keep these',T,CT).plan.ops,[{op:'keep',ids:[1,6]}]);
+  eq('…a later step narrows the picks, not the pool (not blown is 0 and 5, neither a pick)',A.chain('first pass, then not blown',T,CT).plan.ok,false);
   eq('…all duds says so',A.plan(A.parse('first pass',A.context([T[2],T[3]])).st,[T[2],T[3]],A.context([T[2],T[3]])).why,'every row is all duds: focus missed, blown and gone, or eyes shut'); }
 
 // exposure (signals v3 from the exposure-lift session): ok / needs a lift / too dark, null without the ISO (2026-12-02)
