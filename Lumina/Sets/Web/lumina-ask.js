@@ -96,7 +96,7 @@ function context(items,extra){
   let first=Infinity,last=-Infinity; for(const it of items) if(it.date){ if(it.date<first) first=it.date; if(it.date>last) last=it.date; }
   const uniq=k=>[...new Set(items.map(i=>i[k]).filter(Boolean))], day0=first===Infinity?null:dayStart(first);
   const dayHas=day0==null?[]:[...new Set(items.filter(i=>i.date).map(i=>Math.round((dayStart(i.date)-day0)/DAY)+1))].sort((a,b)=>a-b);
-  return Object.assign({day0,dayHas,days:day0==null?0:Math.round((dayStart(last)-day0)/DAY)+1,bodies:uniq('body'),lenses:uniq('lens'),sources:uniq('src'),tags:[...new Set(items.flatMap(i=>i.tags||[]))].sort(),
+  return Object.assign({day0,dayHas,days:day0==null?0:Math.round((dayStart(last)-day0)/DAY)+1,bodies:uniq('body'),lenses:uniq('lens'),sources:uniq('src'),tags:[...new Set(items.flatMap(i=>i.tags||[]))].sort(),read:[...new Set(items.flatMap(i=>i.text||[]))],
     sharpAt:0.55,step:1,cursor:null,selection:null,nightDark:clockOff(items)!=null},extra||{});
 }
 const dayOf=(it,ctx)=>it.date&&ctx.day0!=null?Math.round((dayStart(it.date)-ctx.day0)/DAY)+1:0;
@@ -124,12 +124,14 @@ function parse(text,ctx){
     const w=words[i], prev=toks[toks.length-1], wantsBy=!!(prev&&prev.t==='verb'&&prev.k==='group'&&prev.by==null);
     if(/^[+-]?\d+(\.\d+)?$/.test(w)){ // a number belongs to the verb before it: best 5, warmer 300
       if(prev&&prev.t==='verb'&&(prev.k==='best'||prev.k==='look')&&prev.n==null){ prev.n=Math.abs(+w); i++; continue; } }
+    const nw=['one','two','three','four','five','six','seven','eight','nine','ten'].indexOf(w)+1; // best one, best three
+    if(nw&&prev&&prev.t==='verb'&&prev.k==='best'&&prev.n==null){ prev.n=nw; i++; continue; }
     if(wantsBy&&WORDS.group[w]){ prev.by=WORDS.group[w]; prev.byWord=w; i++; continue; }
     if(prev&&prev.t==='arr'&&prev.k==='order'&&prev.v==null&&WORDS.orderBy[w]){ prev.v=WORDS.orderBy[w]; i++; continue; }
     if(prev&&prev.t==='arr'&&prev.k==='tie'&&(w==='by'||w==='on'||w==='with'||w==='using')&&WORDS.orderBy[words[i+1]]){ i+=2; continue; } // tiebreak by time: ties already go to the earlier frame
     if(w==='day'&&/^\d+$/.test(words[i+1]||'')){ scope({t:'scope',k:'day',v:+words[i+1],say:'day '+(+words[i+1])}); i+=2; continue; }
     if(/^day\d+$/.test(w)){ scope({t:'scope',k:'day',v:+w.slice(3),say:'day '+(+w.slice(3))}); i++; continue; }
-    let hit=null,len=0; for(const L of [3,2,1]){ if(i+L>words.length) continue; const p=words.slice(i,i+L).join(' '); if(TABLE.has(p)){ hit=TABLE.get(p); len=L; break; } }
+    let hit=null,len=0; for(const L of [4,3,2,1]){ if(i+L>words.length) continue; const p=words.slice(i,i+L).join(' '); if(TABLE.has(p)){ hit=TABLE.get(p); len=L; break; } }
     if(hit&&hit.t==='noop'){ i+=len; continue; }
     if(hit){ if(hit.t==='scope') scope(hit); else { const t=Object.assign({},hit); if(t.by==null) delete t.by; toks.push(t); not=false; } i+=len; continue; }
     if(WORDS.says.includes(w)&&i+1<words.length){ scope({t:'scope',k:'text',v:words[i+1],say:'says '+words[i+1]}); i+=2; continue; }
@@ -144,6 +146,7 @@ function parse(text,ctx){
     if(w==='or'&&prev&&prev.t==='scope'&&i+1<words.length){ or=true; i++; continue; } // people or food: either one, whatever their kinds
     if(w==='and'&&prev&&prev.t==='scope'&&prev.k==='tag'&&i+1<words.length&&(tagAt(i+1)||sceneAt(i+1))){ or=true; not=!!prev.not; i++; continue; } // signs and storefronts: a list of things seen means either, and a "toss" before it covers the list
     if(WORDS.stop.includes(w)){ i++; continue; }
+    if(/[a-z]/.test(w)&&w.length>=3&&(ctx.read||[]).some(x=>readAs(x,w))){ scope({t:'scope',k:'text',v:w,say:'says '+w}); i++; continue; } // goodfellas: a name on a sign, read in the photo
     const last=i===words.length-1; toks.push({t:'unknown',w,live:open&&last}); if(open&&last) tail=w; i++;
   }
   return {toks,tail,st:statement(toks)};
@@ -163,6 +166,7 @@ function statement(toks){
     else unknown.push(t.w);
   }
   const A2={}; for(const k of ['each','groupBy','orderBy','tie','mark','mode','lock']) if(k in arr) A2[k]=arr[k]; // one key order, so a statement reads back equal
+  if(A2.each&&verb&&verb.k==='best'&&verb.n===1) verb.n=null; // the best one of each burst is one per burst, not one in all
   if((!verb||verb.k==='show')&&A2.groupBy){ verb={k:'group',by:A2.groupBy}; delete A2.groupBy; } // "no two alike" alone is the grouping itself
   const has=Object.keys(A2).length>0;
   if(!verb&&(scope.length||has)) verb={k:'show'};
@@ -178,6 +182,13 @@ function clockOff(items){ const L=items.filter(it=>it.date&&it.lum!=null), D=L.f
   const hs=D.map(hour).sort((a,b)=>a-b), late=hs.filter(h=>h>=18||h<6).length; if(late>=0.3*hs.length) return null;
   const q=f=>hs[Math.min(hs.length-1,Math.floor(f*hs.length))], p2=n=>String(n).padStart(2,'0'); return p2(q(0.1))+':00–'+p2(q(0.9)+1)+':00'; }
 const dateOf=(ctx,n)=>{ const d=new Date(ctx.day0+(n-1)*DAY+DAY/2); return d.getDate()+' '+WORDS.months[d.getMonth()]; };
+// a word read in a photo (Vision's text, lower case) as the word said: in it, or close enough for a sign read badly.
+// Lit and stylised signs come back with letters lost or swapped ("goodfellas" read "ooddfellas", "ooddielas"):
+// a word of 5+ letters may be off by a quarter of its letters, and one of 6+ may keep 7 in 10 of its letters in order
+function readAs(w,v){ if(w.includes(v)) return true; const n=v.length; if(n<5||Math.abs(w.length-n)>n/2) return false;
+  let p=[...Array(w.length+1).keys()]; for(let i=1;i<=n;i++){ const c=[i]; for(let j=1;j<=w.length;j++) c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(v[i-1]===w[j-1]?0:1)); p=c; } if(p[w.length]<=Math.floor(n/4)) return true;
+  if(n<6) return false; let q=new Array(w.length+1).fill(0); for(let i=1;i<=n;i++){ const c=[0]; for(let j=1;j<=w.length;j++) c[j]=v[i-1]===w[j-1]?q[j-1]+1:Math.max(q[j],c[j-1]); q=c; }
+  return q[w.length]/Math.max(n,w.length)>=0.7; }
 const TEST={
   kind:(it,v)=>v==='photo'?it.kind!=='video':v==='phone'?/iphone|pixel|galaxy|phone/i.test(it.body||''):it.kind===v,
   state:(it,v)=>it.state===v,
@@ -190,7 +201,7 @@ const TEST={
   where:(it,v,ctx)=>{ const c=ctx.cursor||{}; return v==='all'?true:v==='row'?c.row!=null&&it.row===c.row:v==='stack'?c.stack!=null&&it.stack===c.stack:!!ctx.selection&&[...ctx.selection].includes(it.id); },
   has:(it,v)=>v==='words'?Array.isArray(it.text)&&it.text.length>0:it[v]===true,
   tag:(it,v)=>Array.isArray(it.tags)&&it.tags.includes(v),
-  text:(it,v)=>Array.isArray(it.text)&&it.text.some(w=>w.includes(v)),
+  text:(it,v)=>Array.isArray(it.text)&&it.text.some(w=>readAs(w,v)),
   is:(it,v,ctx)=>v==='dark'?it.lum!=null&&it.lum<DARK:v==='bright'?it.lum!=null&&it.lum>=0.35:v==='retake'?it.retake===true:it.sharp==null?false:v==='sharp'?it.sharp>=ctx.sharpAt:it.sharp<ctx.sharpAt
 };
 // chips of one kind are "or", different kinds are "and", a "not" chip removes (the Ingest ask bar's rule); a chip said with "or" joins the one before it
