@@ -47,6 +47,20 @@ const rail = p => p.evaluate(() => [...document.querySelectorAll('[data-lumina="
   ok(after.tray && after.n === '1 / 20', 'the picks tray comes with the first ⏎', after);
   await page.keyboard.press('Meta+z'); await page.waitForTimeout(300);
   ok(!(await page.evaluate(() => !!document.querySelector('[data-lumina="keepers-tray"]'))), '…and goes with ⌘Z', null);
+  // J / L: the previous / next gap on the rail; ⇧J ⇧L the previous / next lens change; the rail follows the cursor
+  const at = () => page.evaluate(() => { const l = __l(), c = l.curCell(); return { ri: c.ri, say: l.state.toast || '', lit: [...document.querySelectorAll('[data-lumina="rail-tick"]')].findIndex(n => n.dataset.on === '1') }; });
+  await page.keyboard.press('l'); await page.waitForTimeout(400); let j = await at(); await shot('rail-3-L');
+  ok(j.ri === 1 && j.lit === 1 && /^10:37 · 32 min gap/.test(j.say), 'L: the next row that starts on a gap, the rail lit there, the footer says where', j);
+  await page.keyboard.press('l'); await page.waitForTimeout(400); j = await at();
+  ok(j.ri === 3 && j.lit === 3 && /^11:25 · 34 min gap/.test(j.say), 'L again: the lens-change row is skipped, the next gap', j);
+  await page.keyboard.press('l'); await page.waitForTimeout(300); j = await at();
+  ok(j.ri === 3 && /no gap further on/i.test(j.say), 'L at the last gap: stays, says so', j);
+  await page.keyboard.press('j'); await page.waitForTimeout(400); j = await at();
+  ok(j.ri === 1 && j.lit === 1, 'J: back to the gap before', j);
+  await page.keyboard.press('Shift+L'); await page.waitForTimeout(400); j = await at();
+  ok(j.ri === 2 && j.lit === 2 && /^10:50 · 50 → 24 mm/.test(j.say), '⇧L: the next lens change', j);
+  await page.keyboard.press('Shift+J'); await page.waitForTimeout(300); j = await at();
+  ok(j.ri === 2 && /no lens change before/i.test(j.say), '⇧J with none before: stays, says so', j);
   ok(errors.length === 0, 'no page errors', errors.slice(0, 3));
   await page.context().close(); }
 
