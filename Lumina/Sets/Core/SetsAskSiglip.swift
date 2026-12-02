@@ -35,13 +35,63 @@ nonisolated final class SetsAskSiglip: @unchecked Sendable {
         let one = c.count > 3 && c.hasSuffix("s") && !c.hasSuffix("ss") ? String(c.dropLast()) : c
         return Set([c, one] + (labelsFor[one] ?? labelsFor[c] ?? []))
     }
+    /// What the 4B index may call a thing instead: a word of the phrase is covered by itself or one of these in the index's
+    /// words and Vision's labels, never as a look for SigLIP (a look that scores higher than the phrase moves the cut: "food"
+    /// as "noodles" lost half its photos). Only what the thing-word eval showed helps (Tools/vision-router/ask_recall.mjs,
+    /// 2026-12-02): boats +2 of 19, scooters +1 of 2, statues +3 of 22, automobiles +11 of 58; sunrise / haze and food gained
+    /// nothing and are left out.
+    static let alsoCalled: [String: [String]] = [
+        "boat": ["ship", "ferry"], "ship": ["boat"], "scooter": ["moped", "motorbike", "motorcycle"], "moped": ["scooter"],
+        "motorbike": ["motorcycle", "scooter"], "statue": ["sculpture"], "sculpture": ["statue"], "car": ["automobile"], "automobile": ["car"],
+        "bike": ["bicycle"], "bicycle": ["bike"]]
+    /// Each word of `want` with what it may be called, itself first.
+    static func alsoCalled(_ want: Set<String>) -> [String: Set<String>] {
+        var out: [String: Set<String>] = [:]
+        for w in want { out[w] = Set([w] + (alsoCalled[w] ?? []).flatMap { words($0) }) }
+        return out
+    }
 
-    /// How long the found test waits for the vision model before the word gate decides instead (8 s; three checks take 1–3 s).
+    /// The found test: the `checkTop` best photos go to the 4B, `checkLanes` at a time, and the answers in by `checkWait` count
+    /// (8 s; a check takes about 1 s with the model to itself, 4 s with four in flight). A vision model busy with something
+    /// else (an index fill, another app) must not hold the ask: at the cap the rest are cancelled and what answered decides.
+    static let checkTop = 10, checkLanes = 4
     static let checkWait: UInt64 = 8_000_000_000
     /// True for the first caller only: the found test's answer or its timeout, whichever comes first.
     final class Once: @unchecked Sendable {
         private let lock = NSLock(); private var done = false
         func take() -> Bool { lock.withLock { if done { return false }; done = true; return true } }
+    }
+    /// The answers so far, by photo, and the next photo to ask about.
+    final class Answers: @unchecked Sendable {
+        private let lock = NSLock(); private var seen: [String: String] = [:]; private var at = 0; private let list: [SetsIngest.Preview]
+        init(_ l: [SetsIngest.Preview]) { list = l }
+        func next() -> SetsIngest.Preview? { lock.withLock { guard at < list.count else { return nil }; at += 1; return list[at - 1] } }
+        func put(_ rel: String, _ s: String) { lock.withLock { seen[rel] = s } }
+        var all: [String: String] { lock.withLock { seen } }
+    }
+
+    /// The 4B's answer ("yes", "no", "can't tell") per photo of `top` that answered within `checkWait`; empty when no
+    /// model answered in time (the word gate decides then, as with no model).
+    static func check(_ top: [SetsIngest.Preview], _ content: String, model: SetsAskModel, ingest: SetsIngest) async -> [String: String] {
+        guard !top.isEmpty else { return [:] }
+        let box = Answers(top)
+        return await withCheckedContinuation { (c: CheckedContinuation<[String: String], Never>) in
+            let once = Once()
+            let work = Task {
+                await withTaskGroup(of: Void.self) { g in
+                    for _ in 0..<min(checkLanes, top.count) {
+                        g.addTask {
+                            while !Task.isCancelled, let p = box.next() {
+                                guard let j = try? ingest.preview(p), let s = await model.locate(jpeg: j, thing: content)?["seen"] as? String else { continue }
+                                box.put(p.rel, s)
+                            }
+                        }
+                    }
+                }
+                if once.take() { c.resume(returning: box.all) }
+            }
+            Task { try? await Task.sleep(nanoseconds: checkWait); if once.take() { work.cancel(); c.resume(returning: box.all) } }
+        }
     }
 
     struct Kept: Codable {
