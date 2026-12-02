@@ -381,9 +381,7 @@
     // it: a step the grammar can't read in full is dropped and named; a keep, un-keep, best or look
     // stays only if the person's own words ask for a change; a "can't" the grammar reads is no can't.
     // Resolves to { q: the phrase in the line's words ('' if no step survived), cant: [what it can't
-    // do], ms, model, alt: a second meaning when the two readings differ, maybe: only one reading had
-    // steps, say: why a request that isn't a search is declined } or null (no model answered). Nothing
-    // is applied. Tools/loose-phrasing/REPORT.md.
+    // do], ms, model } or null (no model answered). Nothing is applied. Tools/loose-phrasing/REPORT.md.
     askModel: (text, ctx) => {
       const A = window.LuminaAsk, q = String(text || '').trim().slice(0, 400);
       if (!window.luminaAsk || !A || !q) return Promise.resolve(null);
@@ -405,19 +403,6 @@
       const dated = d => { if (ctx.day0 == null) return ''; const t = new Date(ctx.day0); t.setDate(t.getDate() + d - 1);
         return ' (' + t.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '') + ')'; };
       const days = (ctx.dayHas && ctx.dayHas.length ? ctx.dayHas : Array.from({ length: ctx.days || 0 }, (_, i) => i + 1)).map(d => 'day ' + d + dated(d)).join(', ');
-      const GLOSS = `Everyday words → the words above (use the word on the right; never the everyday word itself):
-soft ← blurry, blurred, mushy, smeared, out of focus, not sharp · sharp ← tack sharp, in focus
-blown ← clipped, burnt, torched, hot highlights · fixable ← recoverable, can be pulled back · gone ← beyond saving, unrecoverable
-eyes shut ← closed eyes, mid-blink · people ← humans, faces, someone, folks · clips ← video, footage, movies
-kept ← keepers, picks, selects, favourites · unkept ← undecided, not decided yet · retakes ← repeats, dupes
-warm sky ← golden hour · grey sky ← overcast, dull · dark ← too dark, murky · bright ← well lit
-vertical ← portrait orientation, upright · horizontal ← landscape orientation, wide
-by day ← per day, split by day, each day separately · by lens ← by glass, per lens · by camera ← per body · by similar ← in a row, alike together
-in or out ← focus map, where it is sharp · pick one ← choose one per group, one per row, clear the rest
-best of each burst ← one per burst, one keeper per burst, the pick of every burst · best N ← top N, N best
-brighter ← lift, brighten, more light · darker ← darken, less light · punchier ← more pop, more contrast · flatter ← less contrast
-newest first ← latest first, latest on top · sharpest first ← order by sharpness, sorted by sharpness, sharpest on top (an order, not a filter: it keeps every photo) · rank by focus ← sorted by focus, ordered by focus · first 1 ← the very first shot · everything ← all of them, go back to all, reset
-half nine = 9:30`;
       const system = `You turn a photographer's request into steps for Lumina's ask line, a one-line search in a photo culling app.
 Each step is a short phrase written ONLY with the words below. Steps run in order; each acts on what the one before left.
 Anything asked for that no word below covers goes in "cant", named in 1-4 words. Never guess a nearby word for it, never invent words.
@@ -440,7 +425,19 @@ WHAT (one per step; none = just show):
 - brighter, darker, warmer, cooler, punchier, flatter (optionally an amount)
 HOW (the canvas): rank by focus, sharpest first, in time order, newest first, in or out (a map of where each photo is sharp), pick one (one per row, the rest set aside), lock rows, unlock, tiebreak, no two alike
 
-${GLOSS}
+Everyday words → the words above (use the word on the right; never the everyday word itself):
+soft ← blurry, blurred, mushy, smeared, out of focus, not sharp · sharp ← tack sharp, in focus
+blown ← clipped, burnt, torched, hot highlights · fixable ← recoverable, can be pulled back · gone ← beyond saving, unrecoverable
+eyes shut ← closed eyes, mid-blink · people ← humans, faces, someone, folks · clips ← video, footage, movies
+kept ← keepers, picks, selects, favourites · unkept ← undecided, not decided yet · retakes ← repeats, dupes
+warm sky ← golden hour · grey sky ← overcast, dull · dark ← too dark, murky · bright ← well lit
+vertical ← portrait orientation, upright · horizontal ← landscape orientation, wide
+by day ← per day, split by day, each day separately · by lens ← by glass, per lens · by camera ← per body · by similar ← in a row, alike together
+in or out ← focus map, where it is sharp · pick one ← choose one per group, one per row, clear the rest
+best of each burst ← one per burst, one keeper per burst, the pick of every burst · best N ← top N, N best
+brighter ← lift, brighten, more light · darker ← darken, less light · punchier ← more pop, more contrast · flatter ← less contrast
+newest first ← latest first, latest on top · sharpest first ← order by sharpness, sorted by sharpness, sharpest on top (an order, not a filter: it keeps every photo) · rank by focus ← sorted by focus, ordered by focus · first 1 ← the very first shot · everything ← all of them, go back to all, reset
+half nine = 9:30
 "cant" names only the part you could not turn into steps (2-4 words), never the whole request.
 
 Examples:
@@ -478,7 +475,7 @@ ${EX.map(([s, steps, cant]) => s + ' → ' + JSON.stringify({ steps, cant })).jo
           return [...(wn.length > nums ? wn : []), ...(wa.length > names ? wa : [])].map(x => x.w);
         } catch (_) { return []; }
       };
-      const vet = (q, r) => {
+      const general = q => native('askModel', { system, user: q }).then(r => {
         if (!r || typeof r !== 'object' || !Array.isArray(r.steps)) return null;
         const steps = [], cant = [];
         for (const s0 of r.steps) { const s1 = String(s0).trim(); if (!s1) continue;
@@ -502,105 +499,8 @@ ${EX.map(([s, steps, cant]) => s + ' → ' + JSON.stringify({ steps, cant })).jo
             handled.add(named[0].toLowerCase()); } }
         const have = new Set(steps.join(' ').toLowerCase().split(/\s+/));
         for (const c of (Array.isArray(r.cant) ? r.cant : [])) { const w = String(c).toLowerCase().split(/\s+/).filter(x => x && !FILL.has(x)); if (w.length && !ok(c) && !w.every(x => have.has(x))) cant.push(String(c)); }
-        return { q: steps.join(', then '), steps, cant: [...new Set([...narrowLost(q, steps, cant, handled), ...cant])].slice(0, 3), ms: +r.ms || 0, model: String(r.model || '') };
-      };
-      const general = q => native('askModel', { system, user: q }).then(r => vet(q, r), () => null);
-      // The second reading (Tools/loose-phrasing/form.mjs, REPORT "two readings"): the model reads the request for
-      // meaning and fills a form of chips {slot, value} whose values can only be this shoot's own words; here they are
-      // checked against their lists and written as the line's words, then vetted like the first reading. It also says
-      // what kind of request it is: only "do" has steps; a question or chat is declined in one line.
-      const reads = w => { try { return A.parse(w + ' ', ctx).st.unknown.length === 0; } catch (_) { return false; } };
-      const V = {
-        days: (ctx.dayHas && ctx.dayHas.length ? ctx.dayHas : Array.from({ length: ctx.days || 0 }, (_, i) => i + 1)).map(d => ({ w: 'day ' + d, label: 'day ' + d + dated(d) })),
-        parts: ['morning', 'midday', 'afternoon', 'evening', 'night'], bodies: ctx.bodies || [], lenses: ctx.lenses || [], cards: ctx.sources || [],
-        things: [...new Set([...(ctx.tags || []), ...Object.keys(A.WORDS.scene || {})])].filter(Boolean).slice(0, 200), read: (ctx.read || []).slice(0, 60),
-        quality: ['sharp', 'soft', 'in focus', 'focus missed', 'blown', 'fixable', 'gone', 'blue sky', 'grey sky', 'white sky', 'warm sky', 'eyes shut', 'eyes open', 'retakes', 'dark', 'bright', 'vertical', 'horizontal', 'legible', 'people', 'sky', 'read'].filter(reads),
-        orders: ['sharpest first', 'rank by focus', 'in time order', 'newest first'], groups: ['by day', 'by camera', 'by lens', 'by source', 'by similar'],
-        actions: ['show', 'keep', 'drop', 'best', 'best of each burst', 'pick one', 'brighter', 'darker', 'warmer', 'cooler', 'punchier', 'flatter', 'in or out', 'lock rows']
-      };
-      const FEX = [
-        ['hide the clips', { request: 'do', steps: [[{ slot: 'kind', value: 'clips' }]], cant: [] }],
-        ['cars, sharpest first', { request: 'do', steps: [[{ slot: 'thing', value: 'car' }, { slot: 'order', value: 'sharpest first' }]], cant: [] }],
-        ['the 2 best evening shots of people', { request: 'do', steps: [[{ slot: 'part', value: 'evening' }, { slot: 'quality', value: 'people' }, { slot: 'action', value: 'best' }, { slot: 'count', value: '2' }]], cant: [] }],
-        ['group the near-identical shots and let me take one from each', { request: 'do', steps: [[{ slot: 'group', value: 'by similar' }], [{ slot: 'action', value: 'pick one' }]], cant: [] }],
-        ['give the evening ones a bit more light', { request: 'do', steps: [[{ slot: 'part', value: 'evening' }, { slot: 'action', value: 'brighter' }]], cant: [] }],
-        ['frames shot by my friend Tom', { request: 'do', steps: [], cant: ['Tom'] }],
-        ['what shutter speed should I use', { request: 'question', steps: [], cant: ['a question'] }],
-        ['print the good ones', { request: 'do', steps: [], cant: ['print'] }],
-        ['tell me a story about this trip', { request: 'chat', steps: [], cant: ['not about photos'] }],
-        ['which shots came out too dark?', { request: 'do', steps: [[{ slot: 'quality', value: 'dark' }]], cant: [] }],
-        ['anything before 8 on the first day', { request: 'do', steps: [[{ slot: 'day', value: 'day 1' }, { slot: 'before', value: '08:00' }]], cant: [] }],
-        ['the last 5 frames, newest first', { request: 'do', steps: [[{ slot: 'last', value: '5' }, { slot: 'order', value: 'newest first' }]], cant: [] }],
-        ['keep the sharp ones of the car', { request: 'do', steps: [[{ slot: 'thing', value: 'car' }, { slot: 'quality', value: 'sharp' }, { slot: 'action', value: 'keep' }]], cant: [] }],
-        ['who is that in the red coat', { request: 'question', steps: [], cant: ['a question'] }]
-      ].filter(([, f]) => f.steps.flat().every(c => (c.slot !== 'thing' || V.things.includes(c.value)) && (c.slot !== 'quality' || V.quality.includes(c.value))));
-      const formSys = `You read a photographer's request in Lumina, a photo culling app, and fill a form. You never answer in words.
-request: "do" when it asks to find, sort, group, mark or adjust photos — including asking WHICH photos ("which ones are…?", "any … ?",
-"what haven't I …", "the ones where…"): that is a find; "question" when it asks for a fact, a name, a count or advice (who is, why, how many,
-what should I…); "chat" for anything not about these photos (a joke, a caption, the weather, posting); "unclear" when you cannot tell.
-Only "do" has steps.
-steps: one list of chips per thing to do in turn ("then"); each step acts on what the one before left. Write ONLY chips the request asks for.
-A chip is {slot, value}; the value must be one of the slot's words below, exactly:
-- thing (every photo shows it) / either (any of these; a place or kind of scene = the things a photo of it shows) / without: ${V.things.join(', ') || 'none'}
-- says (a word read in the photo): ${V.read.join(', ') || 'none'}
-- day: ${V.days.map(d => d.label).join(', ') || 'none'} (a weekday or date is the day it fell on; one not here → cant) · part: ${V.parts.join(', ')}
-- after (later than), before (earlier than), around (near that time): HH:MM 24 h · first: N earliest by time · last: N latest by time
-- camera: ${L(V.bodies) || 'none'} · lens: ${L(V.lenses) || 'none'} · card: ${L(V.cards) || 'none'}
-- quality / not quality: ${V.quality.join(', ')}
-- decided: kept, unkept · kind: photos, clips, raw, jpeg, phone · where: this row, this stack, selected
-- order (sorts, keeps every photo): ${V.orders.join(', ')} · group (rows): ${V.groups.join(', ')}
-- action: ${V.actions.join(', ')} — keep / drop / best / a look only when the request asks to keep, reject, choose or change the look;
-  "keep the X" is action keep · count: N for best ("best 5", "top 10", "the single best" = 1)
-cant: each part you could not put in chips (1-4 words), and for a request that is not "do", why ("a question", "not about photos").
-Examples:
-${FEX.map(([x, f]) => x + ' → ' + JSON.stringify(f)).join('\n')}
-
-${GLOSS.replace(/the words above/g, 'the chips\' words')}`;
-      const compile = form => {
-        const lc = xs => new Map(xs.map(x => [String(x).toLowerCase(), x])), M = { thing: lc(V.things), says: lc(V.read), day: lc(V.days.map(d => d.w)), part: lc(V.parts),
-          camera: lc(V.bodies), lens: lc(V.lenses), card: lc(V.cards), quality: lc(V.quality), decided: lc(['kept', 'unkept']), kind: lc(['photos', 'clips', 'raw', 'jpeg', 'phone']),
-          where: lc(['this row', 'this stack', 'selected']), order: lc(V.orders), group: lc(V.groups), action: lc(V.actions) };
-        M.either = M.thing; M.without = M.thing; M['not quality'] = M.quality;
-        const steps = [], cant = (form.cant || []).map(String), seen = new Set();
-        for (const chips of form.form || []) {
-          const by = {}; let n = null, fl = null;
-          for (const c of chips || []) { const v = String(c.value || '').trim(), k = c.slot;
-            if (k === 'after' || k === 'before' || k === 'around') { const m = /^(\d{1,2})(?::(\d{2}))?$/.exec(v); if (m) (by[k] = by[k] || []).push(m[1] + ':' + (m[2] || '00')); else if (v) cant.push(v); continue; }
-            if (k === 'count') { if (/^\d+$/.test(v)) n = +v; continue; }
-            if (k === 'first' || k === 'last') { fl = k + ' ' + (/^\d+$/.test(v) ? v : '1'); continue; }
-            const hit = M[k] && M[k].get(v.toLowerCase()); if (hit) (by[k] = by[k] || []).push(hit); else if (v) cant.push(v); }
-          const w = [], one = k => (by[k] || [])[0], or = k => (by[k] || []).join(' or ');
-          for (const k of ['kind', 'where', 'decided']) if (one(k)) w.push(one(k));
-          for (const k of ['day', 'part', 'camera', 'lens', 'card']) if (or(k)) w.push(or(k));
-          for (const k of ['after', 'before', 'around']) if (one(k)) w.push(k + ' ' + one(k));
-          for (const t of by.thing || []) w.push(t); if (or('either')) w.push(or('either'));
-          for (const t of by.without || []) w.push('not ' + t); for (const t of by.says || []) w.push('says ' + t);
-          for (const t of by.quality || []) w.push(t); for (const t of by['not quality'] || []) w.push('not ' + t);
-          if (fl) w.push(fl); if (one('group')) w.push(one('group')); if (one('order')) w.push(one('order'));
-          const a = one('action'); if (a === 'best') w.push('best' + (n ? ' ' + n : '')); else if (a && a !== 'show') w.push(a);
-          const st = w.join(' '); if (st && !seen.has(st)) { seen.add(st); steps.push(st); } }
-        return { steps, cant: [...new Set(cant)] };
-      };
-      const NOTDO = { question: 'a question, not a search', chat: 'not about these photos' };
-      const formRead = q => native('askModel', { system: formSys, user: q, form: true }).then(r => {
-        if (!r || typeof r !== 'object' || !Array.isArray(r.form)) return null;
-        if (r.request !== 'do') return { q: '', steps: [], cant: [], say: NOTDO[r.request] || '', ms: +r.ms || 0, model: String(r.model || '') };
-        return vet(q, { ...compile(r), ms: r.ms, model: r.model });
+        return { q: steps.join(', then '), cant: [...new Set([...narrowLost(q, steps, cant, handled), ...cant])].slice(0, 3), ms: +r.ms || 0, model: String(r.model || '') };
       }, () => null);
-      // Two readings, one answer (REPORT "two readings"): the same meaning from both is shown; two meanings are offered
-      // side by side (⇥ the first, ⇧⇥ the second); one reading alone is a maybe; none is declined in one line. Measured on
-      // the eval's 96 phrasings: agreed readings were right 32 in 34; confident wrong suggestions fell from 15 to 2.
-      const inertC = c => !c.not && ((c.k === 'where' && c.v === 'all') || (c.k === 'kind' && c.v === 'photo'));
-      const mean = steps => { if (!steps || !steps.length) return 'none'; try { const st = A.parse(steps.join(' , ') + ' ', ctx).st;
-        return JSON.stringify({ scope: st.scope.filter(c => !inertC(c)).map(c => JSON.stringify(c)).sort(), verb: st.verb, arr: st.arr || {} }); } catch (_) { return '?'; } };
-      const both = q => Promise.all([general(q), formRead(q)]).then(([a, b]) => {
-        if (!b) return a;
-        if (!a) return b.q ? { ...b, maybe: true } : b;
-        const ms = Math.max(a.ms, b.ms), cant = [...new Set([...a.cant, ...b.cant])].slice(0, 3);
-        if (!a.q && !b.q) return { ...a, cant: b.say ? [] : cant, say: b.say || '', ms };
-        if (a.q && b.q) return mean(a.steps) === mean(b.steps) ? { ...a, ms } : { ...a, alt: b.q, ms };
-        return { ...(a.q ? a : b), maybe: true, ms };  // its own can'ts: the empty reading's dropped steps are what this one read
-      });
       // A place by name (the Bund, Nanjing Road): a word typed with a capital the line can't read, with the capitalised
       // words beside it. It means what a photo of it shows, so the model gets one narrow question: which of THIS shoot's
       // seen words would show it. Only words on that list survive; they replace the name in the phrase, joined with or
@@ -630,9 +530,9 @@ Write each as "PLACE: thing, thing" in steps, PLACE as written. A place you don'
         }, () => null);
       };
       return places(q).then(p => {
-        if (!p) return both(q);
+        if (!p) return general(q);
         if (ok(p.q)) return { q: p.q, cant: p.cant.slice(0, 3), note: p.note, ms: p.ms, model: p.model };
-        return both(p.q).then(r => r && { ...r, note: p.note, cant: [...new Set([...p.cant, ...(r.cant || [])])].slice(0, 3), ms: (+r.ms || 0) + p.ms });
+        return general(p.q).then(r => r && { ...r, note: p.note, cant: [...new Set([...p.cant, ...(r.cant || [])])].slice(0, 3), ms: (+r.ms || 0) + p.ms });
       });
     },
     // A question asked of the shoot's signals (Debug builds; a Release app answers null): which
