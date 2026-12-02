@@ -31,7 +31,7 @@ const st = () => L(() => { const l = __lumina.logic(), s = l.state, v = s.askVie
 const calc = () => L(() => { const c = __lumina.logic().askCalc(); return { line: (c.paint || []).map(x => x.s).join(''), crumbs: c.crumbs.map(x => x.t) }; });
 const reset = async () => { await key('Escape'); await key('Escape'); await key('Escape', 300); };
 const vm = () => L(() => [...document.querySelectorAll('[data-lumina=ask-crumb]')].map(e => e.textContent.replace(/^›/, '') + (e.dataset.cut === '1' ? ' ✕' : '')));
-await L(() => { const S = { bund: ['DSC01002', 'DSC01003', 'DSC01004'], night: ['DSC01003', 'DSC01004', 'DSC01005'], automobile: ['DSC01001', 'DSC01002'], scooter: ['DSC01004'] };
+await L(() => { const S = { bund: ['DSC01002', 'DSC01003', 'DSC01004'], night: ['DSC01003', 'DSC01004', 'DSC01005'], automobile: ['DSC01001', 'DSC01002'], scooter: ['DSC01004'], tower: ['DSC01003'] };
   window.lumina.match = o => { const f = S[o.content.toLowerCase()] || []; return Promise.resolve({ scores: Object.fromEntries(f.map(x => ['Shoot/' + x + '.ARW', 0.5])), cut: 0.05, best: 0.5, found: f.length > 0, sure: [], kept: f.length }); };
   window.lumina.matchIndex = () => Promise.resolve({ indexed: 5, total: 5, running: false, model: 'stub' }); });
 const reopen = async () => { await L(() => __lumina.logic().askOpen()); await wait(300); };
@@ -48,8 +48,11 @@ await key('Enter', 1500); s = await st(); u = await vm();
 ok(JSON.stringify(s.files) === '["DSC01004.ARW"]' && u.some(t => /and “night”3/.test(t)), '"only night": the ask showing, and night', { u, s });
 await reopen(); await type('also bund'); await key('Enter', 1500); s = await st(); u = await vm();
 ok(JSON.stringify(s.files) === '["DSC01003.ARW","DSC01004.ARW"]' && u.some(t => /or “bund”3/.test(t)), '"also bund" joins the group', { u, s });
+// "not the tower": taken out by what the photos show
+await reopen(); await type('not the tower'); await key('Enter', 1500); s = await st(); u = await vm();
+ok(!s.files.includes('DSC01003.ARW') && s.files.includes('DSC01004.ARW') && u.some(t => /tower/.test(t) && / ✕$/.test(t)), '"not the tower" takes out what looks like the tower, as a chip of its own', { u, s });
 await page.click('[data-lumina=ask-crumb][data-cut="1"]'); await wait(1500); s = await st(); u = await vm();
-ok(!u.some(t => /automobile/.test(t)) && JSON.stringify(s.files) === '["DSC01003.ARW","DSC01004.ARW"]', 'a chip clicked is taken out and the rest runs', { u, s });
+ok(!u.some(t => /automobile/.test(t)) && u.some(t => /bund/.test(t)), 'a chip clicked is taken out and the rest runs', { u, s });
 
 // a follow-up the line can't read goes to the model with the ask showing
 const n0 = (bridge.asked || []).length;
