@@ -1,4 +1,4 @@
-# REPORT-A14 · Two live planner misses (boats question, tower widen) · 2026-12-02 · (sha)
+# REPORT-A14 · Two live planner misses (boats question, tower widen) · 2026-12-02 · e01ef62c
 
 Hardware: Apple M4 Pro · 24 GB · LMS `qwen3-4b-instruct-2507-mlx` on `:1234` · Evidence: `~/LuminaEvidence/vision-router/shipping/a14-*`, `~/LuminaEvidence/ask-line/live-2026-12-02/NOTES.md`
 
