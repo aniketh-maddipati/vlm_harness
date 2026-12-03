@@ -44,6 +44,8 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     private(set) lazy var tags = SetsTags(ingest: ingest)
     /// The ask line's word fixes (`lumina.askWords`): lemma, spelling and nearest word, by NaturalLanguage on the Mac. Every build.
     let askWords = SetsAskWords()
+    /// The ask line's examples (`lumina.askExamples`, level 2): the bundled asks with known programs and the shoot's kept ones.
+    let askExamples = SetsAskExamples(examples: SetsAskExamples.bundled())
     #if DEBUG
     /// The ask line's model on the Mac's loopback (`lumina.askModel`, SetsAskModel). Debug builds only.
     let askModel = SetsAskModel()
@@ -762,6 +764,19 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
                                               labels: strings("labels", SetsAskWords.maxLabels), k: SetsNumber.count(body["k"]) ?? 3)
             let out = Dictionary(found.map { ($0.word, $0.dictionary) }, uniquingKeysWith: { a, _ in a })
             return (["words": out, "ms": Int(Date().timeIntervalSince(t0) * 1000)] as [String: Any], nil)
+        case "askExamples":
+            // The ask line's level 2 (every build): the asks nearest this one by Apple's sentence embedding (NLEmbedding,
+            // shipped with macOS) among the bundled examples (`ask-examples.json`) and the open shoot's kept asks, the nearest
+            // one's program with its slots filled (at or under SetsAskExamples.limit), the ops the nearest use, and a domain.
+            // The vectors are built on the first call, in the background (`ready` false until then). Text in, text out:
+            // nothing is written, nothing leaves the process.
+            let t0 = Date()
+            let ask = String((body["ask"] as? String ?? "").prefix(SetsAskExamples.maxAsk))
+            guard !ask.trimmingCharacters(in: .whitespaces).isEmpty else { return (NSNull(), nil) }
+            await askExamples.useShoot(log: shootId.flatMap { shoots.folder($0) }.map { $0.appendingPathComponent(SetsAskLog.file) })
+            var out = await askExamples.answer(ask, k: SetsNumber.count(body["k"]) ?? 5).dictionary
+            out["ms"] = Int(Date().timeIntervalSince(t0) * 1000)
+            return (out, nil)
         case "askLog":
             // One ask the owner ran and what they did next (every build): the text, what it was read as, how many photos, the
             // next move. Appended to the open shoot's `asks.jsonl` in the app's container (SetsAskLog: known fields only, each

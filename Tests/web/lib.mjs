@@ -259,6 +259,9 @@ export class Bridge {
           const near = ((this.askNear || {})[l] || []).slice(0, msg.k || 3), fix = known.has(w) ? [w, 'known'] : known.has(l) ? [l, 'lemma'] : spell[0] ? [spell[0].to, 'spell'] : null;
           out[w] = { lemma: l, fix: fix ? fix[0] : null, how: fix ? fix[1] : null, hint: !fix && near[0] && near[0].d <= 0.5 ? near[0].to : null, spell, near }; }
         return { words: out, ms: 1 }; }
+      // SetsAskExamples (level 2): bridge.examples = {ask: answer}; anything else: ready, nothing near
+      case 'askExamples': { (this.exampleAsks = this.exampleAsks || []).push(msg); const a = (this.examples || {})[msg.ask];
+        return Object.assign({ ready: true, program: null, d: null, domain: 'find', share: 0, ops: [], examples: [], ms: 1 }, a || {}); }
       // SetsAskLog: one ask and the owner's next move, appended to the open shoot's asks.jsonl. Here: kept in bridge.askLogs.
       case 'askLog': { const r = msg.rec; if (!r || typeof r.q !== 'string' || !r.outcome) return false; (this.askLogs = this.askLogs || []).push(r); return true; }
       // the ask line's model (Debug: SetsAskModel on the loopback): bridge.askModel = {steps, cant} | (msg => answer) | null
