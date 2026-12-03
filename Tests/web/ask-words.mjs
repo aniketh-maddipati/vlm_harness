@@ -107,6 +107,25 @@ await page.keyboard.press('Escape'); await page.waitForTimeout(200);
 await openLine(); await line('flurb'); await page.waitForTimeout(WAIT + 300);
 { const r = logs()[5] || {}; ok(r.q === 'flurb' && r.outcome === 'none' && r.applied === false, 'flurb, nothing after → none', r); }
 ok(logs().length === 6, 'one record per ask', logs().map(r => r.q + ':' + r.outcome));
+// ---- levels 3–4: the state card, the small prompt, the planner (off by default), what was read ----
+{ const c = await L(() => window.lumina.askCard());
+  ok(c && /^SCREEN\n/.test(c.text) && /\nLAST\n/.test(c.text) && /\nSHOOT\n/.test(c.text) && c.tokens <= 1500, 'askCard: SCREEN / LAST / SHOOT, at most 1,500 tokens', c && c.text);
+  ok(c && !/DSC|\.ARW|\.JPG|\//i.test(c.text.replace(/ · |–/g, ' ')), 'askCard: no file names, no paths', c && c.text);
+  ok(c && /"flurb" → .* · none/.test(c.text) && /"people" → \d+ photos.* · undo/.test(c.text), 'askCard: the last three asks as op lines with their outcome', c && c.text.split('\n').filter(l => l.startsWith('"')));
+  ok(c && /cursor: p\d+ \d\d:\d\d/.test(c.text) && /rows: r\d+ \d\d:\d\d \d+/.test(c.text), 'askCard: the cursor and the rows by handle', c && c.text); }
+{ const p = await L(() => window.lumina.askPrompt('unfurl the stacks'));
+  const sent = bridge.promptAsks && bridge.promptAsks.slice(-1)[0];
+  ok(p && p.system && p.ops.includes('view') && sent && sent.ask === 'unfurl the stacks' && /^SCREEN/.test(sent.card), 'askPrompt: the ask and the page\'s state card go to the Mac', sent); }
+{ const off = await L(() => window.lumina.askPlan('unfurl the stacks'));
+  ok(off && off.available === false && off.why === 'off', 'askPlan: off by default', off);
+  bridge.plan = { program: { v: 1, do: [{ op: 'stacks', v: 'open' }] } };
+  const on = await L(() => window.lumina.askPlan('unfurl the stacks'));
+  ok(on && on.available && on.valid && on.program.do[0].op === 'stacks', 'askPlan: the planner\'s checked program when it is on', on); bridge.plan = null; }
+bridge.askNear = Object.assign(bridge.askNear || {}, { sparkly: [{ to: 'bright', d: 0.62 }] });
+{ const r = await L(() => window.lumina.askRead('show the blury sparkly ones'));
+  ok(r && r.fixed.blury === 'blurry' && r.unknown.includes('sparkly') && /^read: show.* · blurry ✓ · ‘sparkly’ \?$/.test(r.line), 'askRead: known words, fixes ✓ and unread words ?', r); }
+{ const r = await L(() => window.lumina.askRead('people'));
+  ok(r && r.line === 'read: people' && !r.unknown.length, 'askRead: an ask the grammar reads whole', r); }
 ok(!errors.length, 'no page errors', errors);
 await browser.close(); fs.rmSync(tmp, { recursive: true, force: true });
 console.log(fails.length ? fails.length + ' FAIL' : 'all ok'); process.exit(fails.length ? 1 : 0);
