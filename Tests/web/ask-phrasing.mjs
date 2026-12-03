@@ -106,12 +106,13 @@ if (only == null) {
   for (const w of ['kite', 'kites']) { for (const i of [3, 4, 11]) bridge.siglip[rel(i)][w] = 0.3; (bridge.siglipQuick = bridge.siglipQuick || {})[w] = { [rel(3)]: 0.3 }; } bridge.matchCheckMs = 1500;
   const B1 = async early => { await L(() => { const l = __lumina.logic(); l._amC = {}; l._amWP = {}; }); await page.keyboard.press('Slash'); await page.waitForTimeout(150); await page.keyboard.press('Meta+A'); await page.keyboard.press('Backspace');
     await page.keyboard.type('kites', { delay: 8 }); let typed = '';
-    if (early) { await page.waitForTimeout(700); } else { await page.waitForFunction(() => { const l = __lumina.logic(), a = l.state.ask, Q = a && l.askQ(l.askEff(a.q)), M = Q && l.askMatchOf(Q); return M && !M.busy; }, null, { timeout: 8000 }).catch(() => {}); await page.waitForTimeout(400);
+    let mid = null, wait = null; if (early) { await page.waitForTimeout(700); mid = await L(() => { const e = document.querySelector('[data-lumina="ask-say"]'); return e ? e.textContent : ''; }); } else { await page.waitForFunction(() => { const l = __lumina.logic(), a = l.state.ask, Q = a && l.askQ(l.askEff(a.q)), M = Q && l.askMatchOf(Q); return M && !M.busy; }, null, { timeout: 8000 }).catch(() => {}); await page.waitForTimeout(400);
       typed = await L(() => { const e = document.querySelector('[data-lumina="ask-say"]'); return e ? e.textContent : ''; }); }
-    await page.keyboard.press('Enter'); await page.waitForFunction(() => { const c = window.luminaCanvas, cur = c && c.current ? c.current() : null; return cur && cur.ids; }, null, { timeout: 8000 }).catch(() => {}); await page.waitForTimeout(400);
-    const o = await look(); return { typed, shown: ix(o.ids), why: o.rep || o.why }; };
+    await page.keyboard.press('Enter'); if (early) { await page.waitForTimeout(200); wait = await L(() => { const e = document.querySelector('[data-lumina="ask-say"]'); return e ? e.textContent : ''; }); }
+    await page.waitForFunction(() => { const c = window.luminaCanvas, cur = c && c.current ? c.current() : null; return cur && cur.ids; }, null, { timeout: 8000 }).catch(() => {}); await page.waitForTimeout(400);
+    const o = await look(); return { typed, mid, wait, shown: ix(o.ids), why: o.rep || o.why }; };
   let r = await B1(false); lv(/\b3 photos\b/.test(r.typed) && !/\b1 photo\b/.test(r.typed) && same(r.shown, [3, 4, 11]), 'B1: typing says 3 photos, ⏎ shows the same 3', r); await reset(u0);
-  r = await B1(true); lv(same(r.shown, [3, 4, 11]), 'B1: ⏎ while the checked match is still out waits for it: 3, not the quick 1', r); await reset(u0);
+  r = await B1(true); lv(same(r.shown, [3, 4, 11]) && /1 photo so far · checking/.test(r.mid || '') && /looking for “kites”|loading/.test(r.wait || '') && !/^1 photo$/.test(r.wait || ''), 'B1: while the check runs the typed count says "so far · checking"; ⏎ then says it is looking and shows the checked 3, not the quick 1', r); await reset(u0);
   // live loop 1bb37249 (d): a slow lookup, then new text: the old phrase's "looking for" is gone at the next keystroke
   bridge.matchCheckMs = 3000; await L(() => { const l = __lumina.logic(); l._amC = {}; l._amWP = {}; });
   await page.keyboard.press('Slash'); await page.waitForTimeout(150); await page.keyboard.press('Meta+A'); await page.keyboard.press('Backspace'); await page.keyboard.type('kites', { delay: 8 }); await page.keyboard.press('Enter'); await page.waitForTimeout(300);
@@ -128,11 +129,12 @@ if (only == null) {
   await page.waitForFunction(() => /⇥/.test((__lumina.logic().askCalc() || {}).why || '') || /⇥ “/.test((document.querySelector('[data-lumina="ask-say"]') || {}).textContent || ''), null, { timeout: 3000 }).catch(() => {});
   st = await L(() => { const e = document.querySelector('[data-lumina="ask-say"]'); return { say: e ? e.textContent : '', fix: __lumina.logic().askCalc().fixQ }; });
   await page.keyboard.press('Tab'); await page.waitForTimeout(200); const q2 = await L(() => __lumina.logic().state.ask && __lumina.logic().state.ask.q);
-  lv(st.fix === 'blurry' && /⇥ “blurry”/.test(st.say) && !/not a word it knows/.test(st.say) && q2 === 'blurry', '(a) typing "blury": ⇥ “blurry” before ⏎, ⇥ takes it', { ...st, q2 }); await reset(u0);
+  lv(st.fix === 'blurry' && /⇥ “blurry”/.test(st.say) && q2 === 'blurry', '(a) typing "blury": ⇥ “blurry” before ⏎, ⇥ takes it', { ...st, q2 }); await reset(u0);
   // B3: a find, then Esc (the line not focused): the canvas goes home and the line is at rest, no "arranged", no "all"
   await ask('statues'); const f = await look(); await L(() => { const el = document.activeElement; if (el) el.blur(); }); await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-  const rest = await L(() => { const e = document.querySelector('[data-lumina="ask-rest"]'), c = window.luminaCanvas, cur = c && c.current ? c.current() : null; return { state: e ? e.dataset.state : null, text: e ? e.textContent : null, ids: cur && cur.ids ? cur.ids.length : null }; });
-  lv(same(ix(f.ids), [0, 1, 2]) && rest.ids == null && rest.state === 'rest' && !/arranged|\ball\b/.test(rest.text || ''), 'B3: Esc after a find leaves the line at rest (no "arranged", no "all")', { found: ix(f.ids), rest }); await reset(u0);
+  const rest = await L(() => { const e = document.querySelector('[data-lumina="ask-rest"]'), d = document.querySelector('[data-lumina="ask-rest-dock"]'), i = document.querySelector('[data-lumina="ask"]'), a = __lumina.logic().state.ask, c = window.luminaCanvas, cur = c && c.current ? c.current() : null;
+    return { state: e ? e.dataset.state : null, text: (d ? d.textContent : '') + ' ' + (i ? i.value : ''), q: a ? a.q : null, ids: cur && cur.ids ? cur.ids.length : null }; });
+  lv(same(ix(f.ids), [0, 1, 2]) && rest.ids == null && (rest.state === 'rest' || rest.q === '') && !/arranged|\ball\b|statues/.test(rest.text || ''), 'B3: Esc after a find leaves the line empty (at rest or open): no "arranged", no "all", no leftover text', { found: ix(f.ids), rest }); await reset(u0);
 }
 const pass = res.filter(r => r.ok).length, by = {}; res.forEach(r => { const b = by[r.kind] = by[r.kind] || [0, 0]; b[1]++; if (r.ok) b[0]++; });
 console.log('\nscore ' + pass + ' / ' + res.length + '  ' + Object.entries(by).map(([k, [a, b]]) => k + ' ' + a + '/' + b).join(' · '));

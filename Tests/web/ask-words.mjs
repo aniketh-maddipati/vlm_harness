@@ -84,9 +84,8 @@ await openLine(); await line('peple');
 await line('people');
 { const r = logs()[1] || {};
   ok(r.q === 'peple' && r.applied === false && r.outcome === 'retyped' && r.next === 'people', 'peple: not applied, then retyped → people', r);
-  ok(/looks like “peple”/.test(r.why || '') && r.parsed && r.parsed.unknown.includes('peple'), 'the line\'s answer (why) and the grammar\'s unknown word are kept', r);
-  ok(r.ran && !r.ran.unknown.length, 'ran: what the page ran instead (the word went to the image match)', r.ran);
-  ok(r.level === 'match', 'level: the image match answered', r.level);
+  ok(/not a word it knows · ⇥ “people”/.test(r.why || '') && r.parsed && r.parsed.unknown.includes('peple'), 'the line\'s answer (why: the Mac\'s fix offered on ⇥, a misspelt word of the grammar is not looked for in the photos) and the grammar\'s unknown word are kept', r);
+  ok(r.level === 'none' && !(bridge.matchAsks || []).some(x => x.content === 'peple'), 'level: nothing ran, peple was not sent to the image match', [r.level, (bridge.matchAsks || []).map(x => x.content)]);
   ok(r.fixes && r.fixes.peple === 'people', 'the fix the Mac found for it is in the record', r.fixes); }
 // then Esc
 await page.keyboard.press('Escape'); await page.waitForTimeout(300);

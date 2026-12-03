@@ -131,7 +131,8 @@ for (let i = 0; i < 5; i++) bridge.siglip['Shoot/DSC0' + (1001 + i) + '.ARW']['f
 bridge.askModel = { steps: ['one at a time'] }; await key('Escape', 200); await key('Escape', 200); await key('Escape', 300);
 { const n0 = (bridge.matchAsks || []).length; await key('Slash', 300); await page.keyboard.press('Meta+A'); await page.keyboard.press('Backspace'); await type('family formals, one at a time'); await key('Enter', 1500); s = await st();
   const asked = (bridge.matchAsks || []).slice(n0).map(x => x.content);
-  ok(asked.includes('family formals') && /^“family formals”/.test(s.q), 'words the model left out (family formals) go to the image match as one phrase, not dropped', [s, asked]);
+  const sh = await L(() => { const c = window.luminaCanvas, v = c && c.state ? c.state() : null, l = __lumina.logic(); return l.state.tv ? l.state.tv.ids.length : v ? v.shown : null; });
+  ok(asked.includes('family formals') && !/can’t do/.test(s.why), 'words the model left out (family formals) go to the image match as one phrase, not dropped', [s, asked, sh]);   // the view then opens on what shows: a view's own question (canvas / views), not the line's
   await L(() => __lumina.logic().undo()); await wait(300); }
 bridge.askModel = { steps: [], cant: ['make it pop'] }; await key('Escape', 200); await key('Escape', 200); await key('Escape', 300);
 { await key('Slash', 300); await page.keyboard.press('Meta+A'); await page.keyboard.press('Backspace'); await type('make it pop'); await key('Enter', 900); s = await st();

@@ -778,7 +778,7 @@ function parse(text,ctx){
     if(sc){ sc.forEach((t,j)=>scope(j?Object.assign({},t,{orw:true}):t)); i++; continue; }
     if(tg){ scope(tg.tok); i+=tg.len; continue; }
     const rest=words.slice(i).join(' ');
-    if(open&&vocab(ctx,wantsBy).some(v=>v.startsWith(rest)&&v!==rest)){ tail=rest; break; } // still being typed
+    if(open&&vocab(ctx,wantsBy).some(v=>v.startsWith(rest)&&v!==rest)&&!(rest.includes(' ')&&TABLE.has(words[words.length-1]))){ tail=rest; break; } // still being typed; words that end on a whole word it knows ("with people", though "with people only" starts so) are read as they are
     if(nm){ scope(nm.tok); i++; continue; }
     if(WORDS.not.includes(w)&&i+1<words.length){ not=true; i++; continue; }
     if(w==='or'&&prev&&prev.t==='scope'&&i+1<words.length){ or=true; i++; continue; } // people or food: either one, whatever their kinds
