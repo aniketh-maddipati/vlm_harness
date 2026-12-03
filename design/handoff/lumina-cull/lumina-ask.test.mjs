@@ -380,7 +380,7 @@ eq('phrasing: sort / order words',[st('newest on top').arr,st('best first').arr,
   const IT=[{id:'a',row:0,kept:true,seen:true},{id:'b',row:0,seen:true},{id:'c',row:1,seen:false},{id:'d',row:1,seen:false}], CX=A.context(IT), ids=q=>A.resolve(A.parse(q+' ',CX).st,IT,CX).ids.join(',');
   eq('pro: anything I missed = the rows not seen',[ids('anything I missed?'),ids("what's missing")],['c,d','c,d']);
   eq('pro: rows with nothing kept',ids('rows with nothing kept'),'c,d');
-  eq('pro: 5 stars = kept, the rejects = not kept',[ids('show me the 5 stars'),ids('show the rejects')],['a','b,c,d']);
+  eq('pro: the rejects = not kept',ids('show the rejects'),'b,c,d');
   eq('pro: best per location = best of each row',JSON.stringify(A.parse('best per location ',CX).st.arr),JSON.stringify({each:'row'}));
   eq('pro: first dance is a phrase, the first 3 is not',[A.parse('first dance ',CX).st.unknown.join(' '),A.parse('the first 3 ',CX).st.arr.edge.n,A.parse('first pass ',CX).st.arr.each],['first dance',3,'row']);
   eq('pro: everyone / candidates are filler',[A.parse('everyone with eyes open ',CX).st.unknown.length,A.parse('panorama candidates ',CX).st.unknown.join(' ')],[0,'panorama']);

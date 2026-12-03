@@ -27,7 +27,7 @@ const PICK={
     {k:'part',v:'afternoon',w:['afternoon']},
     {k:'part',v:'evening',w:['evening']},
     {k:'part',v:'night',w:['night']},
-    {k:'keep',v:true,w:['kept','keepers','picks','did i keep','have i kept','i kept','i have kept','i\'ve kept','ive kept','did i pick','i picked','my picks','keeper','keeps','selects','my selects','picked','starred','favorites','favourites','the good ones','good ones','winners','5 stars','five stars','5 star','five star','stars']},
+    {k:'keep',v:true,w:['kept','keepers','picks','did i keep','have i kept','i kept','i have kept','i\'ve kept','ive kept','did i pick','i picked','my picks','keeper','keeps','selects','my selects','picked','starred','favorites','favourites','the good ones','good ones','winners']},
     {k:'keep',v:false,w:['unkept','undecided','rejects','rejected','unpicked','losers','the bad ones','bad ones']},
     // a pro's "anything I missed?": the rows not looked at yet (the page's unseen, ⇧U), and the rows that have no keeper yet (prosim 2026-12-03)
     {k:'seen',v:false,w:['anything i missed','what i missed','i missed','missed','what\'s missing','whats missing','missing','unseen','not seen','not seen yet','haven\'t seen','havent seen','not looked at']},

@@ -516,10 +516,7 @@
   {
    "q": "show me the 5 stars",
    "want": {
-    "ids": [
-     9,
-     10
-    ]
+    "say": "on which photos"
    },
    "kind": "pro"
   },
