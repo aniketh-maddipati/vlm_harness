@@ -101,7 +101,7 @@ struct LuminaCommands: Commands {
             Button("Next Unseen  ⇧U") { send("unseen") }
         }
         CommandGroup(before: .toolbar) {
-            // Debug builds hold Photos (Pick) and Video (Skim) in one window, as the switch beside the wordmark does.
+            // The Lumina app holds Photos (Pick) and Video (Skim) in one window, as the switch beside the wordmark does.
             if SetsPage.switchable {
                 Picker("Show", selection: Binding(get: { menu.page }, set: { SetsMenuModel.switchPage($0) })) {
                     Text("Photos").tag(SetsPage.pick)
