@@ -140,6 +140,7 @@ if [[ $A_web == true ]]; then
   if have_playwright; then
     step "chromium: plumbing harness" 600 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/plumbing-harness.mjs"
     step "chromium: grid zoom" 300 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/grid-zoom.mjs"
+    step "chromium: input devices" 300 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/inputs.mjs"
     step "chromium: Edit's ask line" 300 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/ask-edit.mjs"
     step "chromium: Stills reversible" 300 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/stills-reversible.mjs"
     step "chromium: AirDrop into Photos" 300 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/phone-airdrop.mjs"

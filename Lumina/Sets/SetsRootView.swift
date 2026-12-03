@@ -32,6 +32,8 @@ struct SetsRootView: NSViewRepresentable {
 final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, WKDownloadDelegate, NSOpenSavePanelDelegate, SetsChooser {
     private(set) var bridge: SetsBridge!
     private(set) var webView: WKWebView?
+    /// The trackpad's smart zoom and a mouse's back button, which the page can't see (SetsInputMonitor).
+    private var inputMonitor: SetsInputMonitor?
     #if DEBUG
     /// Scripts/dev.sh (`LUMINA_HOT=1`): the page reloads when a build changes its files.
     private var hotReload: SetsHotReload?
@@ -93,6 +95,7 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
                 host.webView = wv
                 host.stretchWebView()
                 webView = wv
+                inputMonitor = SetsInputMonitor(webView: wv)
                 // The Edit canvas: the one native view over the page (AGENTS.md), above the web view.
                 if page == .pick || both { bridge.attachCanvas(host: host) }
                 bridge.onSwitchPage = { [weak self] in self?.switchPage(to: $0) }
@@ -1312,6 +1315,35 @@ final class SetsHostView: NSView {
     }
 
     override func cancelOperation(_ sender: Any?) {}
+}
+
+/// What the page can't see of a trackpad or a mouse (AGENTS.md: native only where the page can't): the
+/// trackpad's smart zoom (two-finger double tap), which WebKit keeps for its own zoom (off here), and a
+/// mouse's back and forward buttons (buttons 3 and 4), which WebKit hands the page as a middle click.
+/// Each goes to the page's `luminaGesture`: 'smart' is a double-click where the pointer is, 'back' is esc;
+/// forward does nothing. Only events in the web view's window, over the web view, are taken.
+final class SetsInputMonitor {
+    private let token: Any?
+
+    @MainActor init(webView: WKWebView) {
+        token = NSEvent.addLocalMonitorForEvents(matching: [.smartMagnify, .otherMouseDown, .otherMouseUp]) { [weak webView] event in
+            let type = event.type, button = event.buttonNumber, at = event.locationInWindow, win = event.window
+            let take = MainActor.assumeIsolated { () -> Bool in
+                guard let webView, let window = webView.window, win === window,
+                      webView.bounds.contains(webView.convert(at, from: nil)) else { return false }
+                if type == .smartMagnify {
+                    webView.evaluateJavaScript("window.luminaGesture && luminaGesture('smart')", completionHandler: nil)
+                    return true
+                }
+                guard button == 3 || button == 4 else { return false }
+                if type == .otherMouseUp, button == 3 { webView.evaluateJavaScript("window.luminaGesture && luminaGesture('back')", completionHandler: nil) }
+                return true
+            }
+            return take ? nil : event
+        }
+    }
+
+    deinit { if let token { NSEvent.removeMonitor(token) } }
 }
 
 /// The Skim dev app's refresh badge: shown over the page, never in the way of a click on it.

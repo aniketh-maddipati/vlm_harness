@@ -1919,6 +1919,14 @@ ${GLOSS}`;
       image: { shown: img.shown, tier: img.tier, fetches: img.fetches, superseded: img.superseded, inFlight: img.inFlight, pending: !!img.pending, url: img.url }, facts: ed.factsText, header: ed.header }; },
   };
   window.lumina.edit = edit;
+  // The window moved to a screen of another pixel ratio (a Retina laptop and a 1× display): nothing
+  // resizes, so the canvas is laid out again at the new ratio, or it stays sharp for the old screen only.
+  (function watchDpr() {
+    if (typeof matchMedia !== 'function') return;
+    const mq = matchMedia('(resolution: ' + dpr() + 'dppx)');
+    const on = () => { mq.removeEventListener('change', on); if (ed.rect) edit.layout(ed.rect, ed.visible, { holes: ed.holes, force: ed.force }); watchDpr(); };
+    mq.addEventListener('change', on);
+  })();
   // Prompt 1 §3's four calls, on window.lumina itself.
   window.lumina.preview = edit.preview;
   // Small renders of a look on any photo of the shoot (Edit's carry previews on the filmstrip, the fan's tiles,

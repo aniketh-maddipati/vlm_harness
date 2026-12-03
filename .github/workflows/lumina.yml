@@ -168,6 +168,8 @@ jobs:
         run: NODE_PATH="$(npm root -g)" node Tests/web/plumbing-harness.mjs
       - name: grid zoom steps up to one photo per row, then the photo opens
         run: NODE_PATH="$(npm root -g)" node Tests/web/grid-zoom.mjs
+      - name: input devices (layouts, input methods, pinch and ⌃-wheel, swipe, force, smart zoom, mouse buttons, pen, pixel ratio)
+        run: NODE_PATH="$(npm root -g)" node Tests/web/inputs.mjs
       - name: Edit's ask line (Debug only) opens, says back, applies as one undo step
         run: NODE_PATH="$(npm root -g)" node Tests/web/ask-edit.mjs
       - name: Stills moves have an inverse and no step is final
