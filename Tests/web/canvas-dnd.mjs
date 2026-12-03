@@ -68,8 +68,9 @@ await undo(); ok((await view()).rows === v0.rows, 'one ⌘Z puts it back');
 // the same op three more ways, each from the same state: act(op), act({v:1}) (M's op), the M key
 let r = await act(op1); ok(r.ok && (await view()).rows === S1 && /DSC0\d+ to 11:00/.test((r.said || []).join()) && r.crumb === 'move 1 photo to 11:00', 'luminaCanvas.do(op): the same rows as the drop, the same words, its crumb', r); await undo();
 r = await act({ op: 'move', ids: [a], v: 1 }); ok(r.ok && (await view()).rows === S1, 'do({op:move, v:1}) (M\'s op): the same rows', r); await undo();
-await L(id => __lumina.logic().setState({ sel: {}, cur: id }), a); await wait(100); await page.keyboard.press('m'); await wait(500);
-ok((await view()).rows === S1, 'the M key: the same rows'); await undo();
+await L(id => __lumina.logic().setState({ sel: {}, cur: id }), a); await wait(100); await page.keyboard.press('m'); await wait(300); const mk = await view(); await page.keyboard.press('Enter'); await wait(500);
+ok(mk.rows === v0.rows && mk.hud.ghost && mk.hud.say === pv1.say && mk.hud.slot === m1.hud.slot, 'M picks it up: the same ghost words and slot as the drag, nothing moved yet', mk.hud);
+ok((await view()).rows === S1, 'M then ⏎: the same rows'); await undo();
 ok((await view()).rows === v0.rows && (await view()).undo === v0.undo, 'back home after each twin');
 
 // 2. esc while held cancels: no change, no undo step, the ghost, slot, dim and dock gone
@@ -155,6 +156,38 @@ ok(items9.length === 3 && items9.map(k9).sort().join() === items.map(k9).sort().
 ok((await view()).undo === u9 + 1 && (await view()).rows === v9.rows, '…one undo step, nothing on the canvas moved', said9);
 await pick([R[0][1][0], R[0][1][1]]); bridge.jpegItems = null; said9 = await ask('save these as jpeg'); await wait(800);
 ok((bridge.jpegItems || []).length === 2 && bridge.jpegItems.every(f => /^JPEG( \d+)?\//.test(f.name)), '"save these as jpeg": 2 JPEGs in a JPEG folder', [said9, (bridge.jpegItems || []).map(f => f.name)]);
+
+// 10. the keyboard's drag: M picks up, ↓ walks to "a row of its own" under the next row (the bar lies down), ⏎ drops = the drop under the row; esc puts it back
+await L(() => { const el = __lumina.logic().scrollRef.current; if (el) el.scrollTop = 0; }); await wait(300);
+const v10 = await view(); await pick([a]);
+await page.keyboard.press('m'); await wait(250); await page.keyboard.press('ArrowDown'); await wait(250); const k10 = await view();
+ok(k10.hud.say === pv5.say && k10.hud.slot === 'under:' + R[1][0] && k10.rows === v10.rows, 'M ↓: "a row of its own after 11:00", the slot lies under the row, nothing moved yet', [k10.hud.say, k10.hud.slot]);
+await page.keyboard.press('Enter'); await wait(500); ok((await view()).rows === S5 && (await view()).undo === v10.undo + 1, '⏎: the same rows as the drop under the row, one undo step'); await undo();
+await page.keyboard.press('m'); await wait(200); await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown'); await wait(200); await page.keyboard.press('Escape'); await wait(300); const e10 = await view();
+ok(e10.rows === v10.rows && e10.undo === v10.undo && !e10.hud.ghost && !e10.hud.slot && /not moved/i.test(e10.toast), 'M ↓ ↓ esc: nothing moved, nothing left on screen', [e10.toast, e10.hud]);
+// 11. the tray: a drop on it keeps (= K), one ⌘Z
+await L(id => __lumina.logic().commit({ [id]: 'keep' }, 'kept', false), R[4][1][5]); await wait(500);   // the tray shows once something is kept
+const t11 = R[2][1][1], tray = await pt('[data-lumina="keepers-tray"]');
+if (tray) { const u11 = (await view()).undo; const m11 = await drag(await tileAt(t11), tray, { mid: () => view() }); const k11 = await L(id => __lumina.logic().state.marks[id], t11);
+  ok(m11.dov === 'k:' && /^keep /.test(m11.hud.say) && k11 === 'keep' && (await view()).undo === u11 + 1, 'onto the tray: it lights, says "keep …", the drop keeps it, one undo step', [m11.dov, m11.hud.say, k11]);
+  await undo(); ok(!(await L(id => __lumina.logic().state.marks[id], t11)), '⌘Z: not kept again'); }
+else ok(false, 'the keepers tray is on screen');
+// 12. in an arrangement a slot is before or after a photo: the left half of a tile is before it; ← → walk the same slots by keys
+await L(() => window.luminaCanvas.arrange({ ids: __lumina.logic().data.order.slice() })); await wait(700);
+const A = await L(() => { const l = __lumina.logic(), Lo = l.layout(); return Lo.rows.filter(r => !r.hide && !r.bar && r.cells.length >= 4).map(r => r.cells.filter(c => c.t !== 'stack').map(c => c.id)); }), ar = A[0];
+if (ar && ar.length >= 4) { const mv = ar[3], tg = ar[1]; let tp; const cellsOf = () => L(() => __lumina.logic().layout().cells.map(c => c.id).join(','));
+  await L(id => { const n = document.querySelector('[data-row] [data-tile="' + id + '"]'); if (n) n.scrollIntoView({ block: 'center' }); }, mv); await wait(400); const f12 = await tileAt(mv); tp = await tileAt(tg);
+  const m12 = await drag(f12, { x: tp.l + 6, y: tp.y }, { mid: () => view() }); const c12 = await cellsOf();
+  ok(m12.hud.slot === 'before:' + tg && /^DSC\d+ before DSC/.test(m12.hud.say), 'arranged, over a tile\'s left half: "… before DSC…", the slot before it', [m12.hud.slot, m12.hud.say]);
+  const o12 = c12.split(','); ok(o12.indexOf(mv) >= 0 && o12.indexOf(mv) === o12.indexOf(tg) - 1, 'the drop puts it just before that photo', c12.slice(0, 200));
+  const S12 = c12; await undo();
+  await L(id => __lumina.logic().setState({ sel: {}, cur: id }), mv); await wait(100); await page.keyboard.press('m'); await wait(150); await page.keyboard.press('ArrowUp'); await page.keyboard.press('ArrowUp'); await wait(150);
+  const k12 = await view(); ok(k12.hud.ghost, 'M ↑ ↑: back on its own row (it says so)', k12.hud.say);
+  for (let i = 0; i < 12; i++) await page.keyboard.press('ArrowLeft'); await wait(100); for (let i = 0; i < ar.indexOf(tg); i++) await page.keyboard.press('ArrowRight'); await wait(250);
+  const k12b = await view(); await page.keyboard.press('Enter'); await wait(500);
+  ok(k12b.hud.slot === 'before:' + tg && (await cellsOf()) === S12, '← →: the slot before the same photo; ⏎ = the same drop', [k12b.hud.slot, k12b.hud.say]); await undo();
+  await L(() => window.luminaCanvas.reset()); await wait(500); }
+else ok(false, 'an arranged row with 4 photos', A);
 
 ok(errors.length === 0, 'no page errors', errors.slice(0, 3));
 await browser.close(); fs.rmSync(tmp, { recursive: true, force: true });
