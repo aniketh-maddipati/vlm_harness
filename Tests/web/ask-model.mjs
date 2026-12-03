@@ -31,6 +31,11 @@ ok(await L(() => typeof window.lumina.askModel === 'function'), 'plumbing offers
 // a phrase the line reads: no model
 await key('Slash', 300); await type('day 1'); await key('Enter', 400);
 ok(asked() === 0, 'a phrase the line reads never asks the model', bridge.asked);
+// the line opening wakes the Mac's model once per shoot (askWarm: 26.5 s cold vs 1.5 s warm, measured), in the shoot's own words; reopening doesn't again
+{ const w = bridge.warmed || [];
+  ok(w.length >= 1 && w.every(m => /^warm up the reader$/.test(m.user)) && w.some(m => /day 1 \(Tue 1 Sept?\)/.test(m.system || '')), 'opening the line wakes the model once, with the shoot\'s own words', w.map(m => m.user));
+  const n = w.length; await key('Escape'); await key('Escape'); await key('Escape', 300); await key('Slash', 400);
+  ok((bridge.warmed || []).length === n, 'opening it again doesn\'t wake it again', (bridge.warmed || []).length); }
 await key('Escape'); await key('Escape'); await key('Escape', 300);
 
 // a phrase it can't read: the model's steps, checked, shown as ⇥ "…"; its unasked keep dropped, its can't said
@@ -137,6 +142,12 @@ bridge.askModel = { steps: ['one at a time'] }; await key('Escape', 200); await 
 bridge.askModel = { steps: [], cant: ['make it pop'] }; await key('Escape', 200); await key('Escape', 200); await key('Escape', 300);
 { await key('Slash', 300); await page.keyboard.press('Meta+A'); await page.keyboard.press('Backspace'); await type('make it pop'); await key('Enter', 900); s = await st();
   ok(/can’t do make it pop yet/.test(s.why) && s.q === 'make it pop', 'a can\'t with words of its own stays said', s); }
+// a first reading that waits on the model waking: after 2 s the line says so, then the answer replaces it
+bridge.askModel = { steps: ['evening'] }; bridge.askModelMs = 3200; await L(() => { __lumina.logic()._amOk = false; }); await key('Escape', 200); await key('Escape', 200); await key('Escape', 300);
+{ await key('Slash', 300); await page.keyboard.press('Meta+A'); await page.keyboard.press('Backspace'); await type('the frames after supper'); await key('Enter', 600); const s0 = await st();
+  await wait(1900); const s1 = await st(); await wait(1500); const s2 = await st();
+  ok(s0.why === 'reading…' && /reading… · the Mac’s model is waking up/.test(s1.why) && /⇥ “evening”/.test(s2.why), 'a slow first reading says the model is waking, then shows its answer', [s0.why, s1.why, s2.why]); }
+bridge.askModelMs = 0;
 ok(errors.length === 0, 'no page errors', errors);
 await ctx.close(); fs.rmSync(tmp, { recursive: true, force: true }); await browser.close();
 console.log(fails.length ? `\n${fails.length} FAILED` : '\nall ok');
