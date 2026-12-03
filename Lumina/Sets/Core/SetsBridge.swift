@@ -1,3 +1,4 @@
+import CryptoKit
 import AppKit
 import WebKit
 import os
@@ -838,6 +839,8 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             #endif
             var rec = body["rec"] as? [String: Any] ?? [:]
             if let q = rec["q"] as? String { rec["lemmas"] = await askWords.lemmas(of: String(q.prefix(SetsAskLog.maxText))) }
+            // the shoot as a hash of its id (asks from one shoot group together; its name and folder stay out)
+            rec["shoot"] = SHA256.hash(data: Data(id.utf8)).prefix(6).map { String(format: "%02x", $0) }.joined()
             return (SetsAskLog.store(rec, in: folder, build: build), nil)
         #if DEBUG
         case "askModel":

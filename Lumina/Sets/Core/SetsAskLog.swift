@@ -16,12 +16,20 @@ enum SetsAskLog {
     /// The record's version: export.py reads by it.
     static let version = 1
     /// What the next move was. `none`: 10 s passed after an ask that was not applied; `left`: the page went away first.
-    static let outcomes: Set<String> = ["kept", "undo", "esc", "retyped", "none", "left"]
+    /// Debug builds watch 30 s and say it the owner's way (2026-12-03): acted (kept or rejected inside the result, or opened
+    /// Edit), refined (a follow-up stacked on it), undone (⌘Z or esc within 10 s), retyped (a new ask sharing at least half
+    /// its words), ignored, wrong (⇧⌘/: the owner said so).
+    static let outcomes: Set<String> = ["kept", "undo", "esc", "retyped", "none", "left", "acted", "refined", "undone", "ignored", "wrong"]
     static let maxText = 400, maxWhy = 200, maxParsed = 4096, maxFixes = 16, maxWord = 64, maxOps = 4096, maxLooks = 8192
     /// Which level of the line answered: its grammar, a word fix, a stored example, the planner, or the image match.
     static let levels: Set<String> = ["grammar", "word", "example", "planner", "match", "none"]
     /// The label an ask carries for the planner's training rows (Tools/ask-planner/export-log.mjs).
-    static let labels: Set<String> = ["kept", "bad", "rephrase"]
+    static let labels: Set<String> = ["kept", "bad", "rephrase", "good", "none"]
+    /// Which paths answered (Debug), the stages timed, the keystroke counts and how the result showed.
+    static let paths: Set<String> = ["grammar", "word", "example", "match", "model", "planner", "gate"]
+    static let stageKeys: Set<String> = ["type", "line", "match", "model", "planner", "apply"]
+    static let keyKeys: Set<String> = ["typed", "deleted", "ghost", "ghostSeen", "pasted", "ms"]
+    static let shownAs: Set<String> = ["split", "highlight", "temp", "none"]
 
     /// The record as it is stored, or nil when it isn't one (no text, an unknown outcome). Only known fields are kept, each
     /// cut to size; the time and build are the Mac's.
@@ -58,7 +66,22 @@ enum SetsAskLog {
         // the training label (kept: no ⌘Z within 10 s and no rephrase; bad: ⌘Z within 10 s; rephrase: the plan kept after a
         // rephrase, recorded for the first wording) and the planner's shadow answer (Debug: what it would have done; never run)
         if let l = body["label"] as? String, labels.contains(l) { r["label"] = l }
-        if let v = body["via"] as? String, v == "rephrase" { r["via"] = v }
+        if let v = body["via"] as? String, v == "rephrase" || v == "flag" { r["via"] = v }
+        // Debug's fuller record: the ask's own id (a later ⇧⌘/ line names it), the shoot (a hash of its id, never its name),
+        // the paths that answered, ms per stage, the keystroke counts, how the result showed, the owner's flag and note
+        if let i = body["id"] as? String, i.count <= 16, i.allSatisfy({ $0.isLetter || $0.isNumber }) { r["id"] = i }
+        if let h = body["shoot"] as? String, h.count <= 16, h.allSatisfy({ $0.isHexDigit }) { r["shoot"] = h }
+        if let a = body["path"] as? [Any] { let ps = a.compactMap { $0 as? String }.filter { paths.contains($0) }.prefix(8); if !ps.isEmpty { r["path"] = Array(ps) } }
+        for (k, keys) in [("stages", stageKeys), ("keys", keyKeys)] {
+            if let o = body[k] as? [String: Any] {
+                var m: [String: Int] = [:]
+                for (kk, v) in o where keys.contains(kk) { if let n = v as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID(), n.doubleValue.isFinite, n.doubleValue >= 0, n.doubleValue <= 1_000_000 { m[kk] = n.intValue } }
+                if !m.isEmpty { r[k] = m }
+            }
+        }
+        if let s = body["shown"] as? String, shownAs.contains(s) { r["shown"] = s }
+        if let f = body["flag"] as? String, f == "wrong" { r["flag"] = f }
+        if let note = text("note", maxText) { r["note"] = note }
         if let sh = body["shadow"] as? [String: Any], JSONSerialization.isValidJSONObject(sh), let d = try? JSONSerialization.data(withJSONObject: sh), d.count <= maxOps { r["shadow"] = sh }
         if let p = body["parsed"], JSONSerialization.isValidJSONObject(["p": p]),
            let d = try? JSONSerialization.data(withJSONObject: ["p": p]), d.count <= maxParsed + 8 { r["parsed"] = p }
@@ -70,6 +93,14 @@ enum SetsAskLog {
             if !fx.isEmpty { r["fixes"] = fx }
         }
         return r
+    }
+
+    /// A line cut into parts of at most `size` UTF-8 bytes, at character boundaries (the unified log cuts a message near 1 KB).
+    static func logParts(_ s: String, size: Int = 700) -> [String] {
+        var out: [String] = [], cur = "", n = 0
+        for ch in s { let b = String(ch).utf8.count; if n + b > size, !cur.isEmpty { out.append(cur); cur = ""; n = 0 }; cur.append(ch); n += b }
+        if !cur.isEmpty || out.isEmpty { out.append(cur) }
+        return out
     }
 
     /// One line of JSON (sorted keys, no newline inside), or nil.
@@ -106,6 +137,15 @@ enum SetsAskLog {
         queue.async {
             do { try append(l, in: folder) } catch { LuminaLog.app.error("ask log not written: \(error.localizedDescription, privacy: .private)") }
         }
+        #if DEBUG
+        // Debug: the same line to the unified log, so Tools/ask-planner/collect-asks.py can copy it to ~/LuminaEvidence/asks
+        // (this container is closed to other apps). Text only, never sent anywhere; Release logs none of it.
+        // A unified-log message is cut near 1 KB, so a long line goes in parts: "asklog <key> <i>/<n> <part>", joined again by the script.
+        if let s = String(data: l, encoding: .utf8)?.trimmingCharacters(in: .newlines) {
+            let parts = logParts(s), key = String(UUID().uuidString.prefix(8))
+            for (i, p) in parts.enumerated() { LuminaLog.app.notice("asklog \(key, privacy: .public) \(i + 1)/\(parts.count) \(p, privacy: .public)") }
+        }
+        #endif
         return true
     }
 }

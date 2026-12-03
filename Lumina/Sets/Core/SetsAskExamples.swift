@@ -137,8 +137,14 @@ actor SetsAskExamples {
         shootKey = key
         var ex: [Example] = []
         if let text = try? String(contentsOf: url, encoding: .utf8) {
-            for line in text.split(separator: "\n").suffix(2000) {
-                guard let o = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any], o["outcome"] as? String == "kept",
+            // kept (every build), or Debug's acted / refined / ignored when it was applied; never one the owner marked wrong (⇧⌘/,
+            // on its own line or a later one naming its id) or took back
+            let rows = text.split(separator: "\n").suffix(2000).compactMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
+            let wrong = Set(rows.filter { $0["outcome"] as? String == "wrong" || $0["flag"] as? String == "wrong" }.compactMap { $0["id"] as? String })
+            for o in rows {
+                let out = o["outcome"] as? String ?? "", applied = o["applied"] as? Bool ?? false
+                guard out == "kept" || (["acted", "refined", "ignored"].contains(out) && applied), o["flag"] == nil,
+                      !((o["id"] as? String).map(wrong.contains) ?? false),
                       let q = o["q"] as? String, let p = o["program"], let t = Self.programText(p) else { continue }
                 ex.append(Example(ask: q, program: t, domain: Self.domain(of: t), src: "shoot"))
             }

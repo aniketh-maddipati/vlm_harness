@@ -35,7 +35,7 @@ catch (_) { console.error('no held-out list at ' + heldFile + ': refusing to exp
 const NAMED = /(^|[\s"'(])[\w.-]+\.(arw|cr2|cr3|nef|raf|dng|rw2|orf|jpe?g|heic|heif|png|tiff?|mov|mp4|m4v|xmp|json)\b|[~/\\][\w .-]+[/\\]|\bDSC_?\d{3,}|\bIMG_?\d{3,}|\bC\d{4}\b/i;
 const program = p => { if (typeof p === 'string') { try { p = JSON.parse(p); } catch (_) { return null; } } return p && typeof p === 'object' && p.v === 1 && Array.isArray(p.do) ? p : null; };
 
-const counts = { read: 0, labelled: 0, noProgram: 0, held: 0, named: 0, dup: 0, rows: 0 }, by = { kept: 0, bad: 0, rephrase: 0 };
+const counts = { read: 0, labelled: 0, noProgram: 0, held: 0, named: 0, dup: 0, rows: 0 }, by = { kept: 0, good: 0, bad: 0, rephrase: 0 };
 const have = new Set();
 if (fs.existsSync(out)) for (const l of fs.readFileSync(out, 'utf8').split('\n')) if (l.trim()) { try { const r = JSON.parse(l); have.add(JSON.stringify([norm(r.ask), JSON.stringify(r.program), r.label])); } catch (_) {} }
 const rows = [];
@@ -46,7 +46,7 @@ for (const root of roots) {
     for (const l of text.split('\n')) {
       if (!l.trim()) continue; let r; try { r = JSON.parse(l); } catch (_) { continue; }
       counts.read++;
-      if (!r || typeof r.q !== 'string' || !['kept', 'bad', 'rephrase'].includes(r.label)) continue;
+      if (!r || typeof r.q !== 'string' || !['kept', 'good', 'bad', 'rephrase'].includes(r.label)) continue;
       counts.labelled++;
       const p = program(r.program); if (!p) { counts.noProgram++; continue; }
       const ask = r.q.trim().slice(0, 400);
