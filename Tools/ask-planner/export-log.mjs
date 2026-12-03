@@ -4,7 +4,8 @@
 //
 // Reads SetsAskLog's records (shoots/<id>/asks.jsonl and asks.1.jsonl in each Lumina app's container, or --root <shoots dir>)
 // and writes one row per labelled ask that carries a program:
-//   {"ask": "…", "program": {"v":1,"do":[…]}, "label": "kept" | "bad" | "rephrase"}
+//   {"ask": "…", "program": {"v":1,"do":[…]}, "label": "kept" | "good" | "bad" | "rephrase", "card"?: "…"}
+//   card: the planner card the ask saw (Debug: handles, counts, words), so a training prompt carries the real shoot's world
 //   kept      applied, no ⌘Z within 10 s and no rephrase (the ask and the program the owner kept)
 //   bad       ⌘Z within 10 s (the program is what not to do for that ask)
 //   rephrase  the first wording of an ask the owner retyped, labelled with the program they then kept
@@ -54,7 +55,8 @@ for (const root of roots) {
       if (NAMED.test(ask)) { counts.named++; continue; }
       const k = JSON.stringify([norm(ask), JSON.stringify(p), r.label]);
       if (have.has(k)) { counts.dup++; continue; }
-      have.add(k); rows.push({ ask, program: p, label: r.label }); by[r.label]++;
+      const row = { ask, program: p, label: r.label }; if (typeof r.card === 'string' && r.card && !NAMED.test(r.card)) row.card = r.card.slice(0, 6000);
+      have.add(k); rows.push(row); by[r.label]++;
     }
   }
 }

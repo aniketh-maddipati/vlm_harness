@@ -8,9 +8,17 @@ Full Disk Access). Text only; nothing is sent anywhere. Run it again any time: l
 
   python3 Tools/ask-planner/collect-asks.py                 # the last 7 days of the log, and the containers if readable
   python3 Tools/ask-planner/collect-asks.py --last 1d
-  python3 Tools/ask-planner/collect-asks.py --follow        # keep copying as he asks (Ctrl-C stops; never restarts itself)
+  python3 Tools/ask-planner/collect-asks.py --follow        # the live stream: keep copying as he asks (Ctrl-C stops)
+
+--follow is the stream (owner, 2026-12-03): every ⏎ (outcome "open") and every outcome line goes to
+~/LuminaEvidence/asks/stream.jsonl as the unified log delivers it, with "logged" (the app's log time) and "streamed" (this
+copy's time); outcome lines also go to the day files, and stream_to_train.update() refreshes labels.jsonl, train.jsonl and
+the ready files after each one. Scripts/asks_stream.sh runs it as a launchd agent (one tail; nothing else polls).
 """
 import argparse, datetime, glob, json, os, re, subprocess, sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import stream_to_train  # noqa: E402
 
 HOME = os.path.expanduser('~')
 OUT = os.environ.get('LUMINA_ASKS_DIR') or os.path.join(HOME, 'LuminaEvidence/asks')
@@ -47,6 +55,9 @@ def write(rows, have):
     n = 0
     os.makedirs(OUT, exist_ok=True)
     for r in sorted(rows, key=lambda r: r.get('t') or ''):
+        if r.get('outcome') == 'open':   # a ⏎ event: the stream's own, not an ask's line
+            continue
+        r = {k: v for k, v in r.items() if k not in ('logged', 'streamed')}
         k = key(r)
         if k in have:
             continue
@@ -62,7 +73,7 @@ class Joiner:
     def __init__(self):
         self.parts = {}
 
-    def add(self, msg):
+    def add(self, msg, ts=None):
         m = PART.match(msg or '')
         if not m:
             return None
@@ -76,7 +87,13 @@ class Joiner:
             r = json.loads(''.join(got[j] for j in range(1, n + 1)))
         except (ValueError, KeyError):
             return None
-        return r if isinstance(r, dict) and isinstance(r.get('q'), str) else None
+        # only the app's own Debug lines: SetsAskLog says its build, and plumbing gives every Debug ask an 8-letter id (a unit
+        # test's lines, from before the app stopped tests streaming, have none or a short one)
+        if not isinstance(r, dict) or not isinstance(r.get('q'), str) or r.get('build') != 'debug' or len(str(r.get('id') or '')) < 6:
+            return None
+        if ts:
+            r['logged'] = ts
+        return r
 
 
 def from_log(last):
@@ -90,6 +107,14 @@ def from_log(last):
         if r:
             rows.append(r)
     return rows
+
+
+def stamp(ts):
+    """log stream's "2026-12-03 15:01:06.765653-0800" → ISO with ms."""
+    try:
+        return datetime.datetime.strptime(ts, '%Y-%m-%d %H:%M:%S.%f%z').isoformat(timespec='milliseconds')
+    except (TypeError, ValueError):
+        return None
 
 
 def from_containers():
@@ -131,15 +156,27 @@ def main():
     if not a.follow:
         return
     J = Joiner()
-    p = subprocess.Popen(['/usr/bin/log', 'stream', '--style', 'ndjson', '--predicate', PRED], stdout=subprocess.PIPE, text=True)
+    stream_to_train.update(quiet=True)
+    p = subprocess.Popen(['/usr/bin/log', 'stream', '--style', 'ndjson', '--predicate', PRED], stdout=subprocess.PIPE, text=True, bufsize=1)
+    sf = os.path.join(OUT, 'stream.jsonl')
     try:
         for line in p.stdout:
             try:
-                r = J.add(json.loads(line).get('eventMessage', ''))
+                ev = json.loads(line)
+                r = J.add(ev.get('eventMessage', ''), stamp(ev.get('timestamp')))
             except ValueError:
                 continue
-            if r and write([r], have):
-                print(f"asks: + {r.get('outcome')} · {r.get('q')[:60]}", flush=True)
+            if not r:
+                continue
+            r['streamed'] = datetime.datetime.now().astimezone().isoformat(timespec='milliseconds')
+            with open(sf, 'a', encoding='utf-8') as f:
+                f.write(json.dumps(r, ensure_ascii=False, sort_keys=True) + '\n')
+            if r.get('outcome') != 'open':
+                write([r], have)
+                t = stream_to_train.update(quiet=True)
+                if t and t.get('ready'):
+                    print(f"asks: ready file {t['ready']} ({t['rows']} rows)", flush=True)
+            print(f"asks: + {r.get('outcome')} · {r.get('q')[:60]}", flush=True)
     except KeyboardInterrupt:
         pass
     finally:

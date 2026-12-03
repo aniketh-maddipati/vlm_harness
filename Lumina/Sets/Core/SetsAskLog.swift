@@ -11,6 +11,9 @@ import Foundation
 // `asks.1.jsonl` (replacing the one before), so a shoot keeps at most twice `cap`. Removed with the shoot's working files.
 enum SetsAskLog {
     static let file = "asks.jsonl", older = "asks.1.jsonl"
+    /// Debug: every shoot's lines in one more file beside `shoots/` (the stream's learn-at-once store: worked asks become
+    /// examples in any shoot, ⇧⌘/ notes become labels; `SetsAskExamples.useLearned` / `labels`), rotated at `learnedCap`.
+    static let learned = "asks-learned.jsonl", learnedOlder = "asks-learned.1.jsonl", learnedCap = 1024 * 1024
     /// The most a shoot's current log holds before it is rotated.
     static let cap = 256 * 1024
     /// The record's version: export.py reads by it.
@@ -19,14 +22,15 @@ enum SetsAskLog {
     /// Debug builds watch 30 s and say it the owner's way (2026-12-03): acted (kept or rejected inside the result, or opened
     /// Edit), refined (a follow-up stacked on it), undone (⌘Z or esc within 10 s), retyped (a new ask sharing at least half
     /// its words), ignored, wrong (⇧⌘/: the owner said so).
-    static let outcomes: Set<String> = ["kept", "undo", "esc", "retyped", "none", "left", "acted", "refined", "undone", "ignored", "wrong"]
+    static let outcomes: Set<String> = ["kept", "undo", "esc", "retyped", "none", "left", "acted", "refined", "undone", "ignored", "wrong", "open"]
+    static let maxCard = 6000
     static let maxText = 400, maxWhy = 200, maxParsed = 4096, maxFixes = 16, maxWord = 64, maxOps = 4096, maxLooks = 8192
     /// Which level of the line answered: its grammar, a word fix, a stored example, the planner, or the image match.
     static let levels: Set<String> = ["grammar", "word", "example", "planner", "match", "none"]
     /// The label an ask carries for the planner's training rows (Tools/ask-planner/export-log.mjs).
     static let labels: Set<String> = ["kept", "bad", "rephrase", "good", "none"]
     /// Which paths answered (Debug), the stages timed, the keystroke counts and how the result showed.
-    static let paths: Set<String> = ["grammar", "word", "example", "match", "model", "planner", "gate"]
+    static let paths: Set<String> = ["grammar", "word", "example", "match", "model", "planner", "gate", "label"]
     static let stageKeys: Set<String> = ["type", "line", "match", "model", "planner", "apply"]
     static let keyKeys: Set<String> = ["typed", "deleted", "ghost", "ghostSeen", "pasted", "ms"]
     static let shownAs: Set<String> = ["split", "highlight", "temp", "none"]
@@ -82,6 +86,9 @@ enum SetsAskLog {
         if let s = body["shown"] as? String, shownAs.contains(s) { r["shown"] = s }
         if let f = body["flag"] as? String, f == "wrong" { r["flag"] = f }
         if let note = text("note", maxText) { r["note"] = note }
+        if let meant = text("meant", maxText) { r["meant"] = meant }
+        // Debug: the planner card as the ask saw it (handles, counts, words; plumbing's plannerCard), for the training rows
+        if let card = text("card", maxCard) { r["card"] = card }   // what ran in its place: the owner's own label for these words
         if let sh = body["shadow"] as? [String: Any], JSONSerialization.isValidJSONObject(sh), let d = try? JSONSerialization.data(withJSONObject: sh), d.count <= maxOps { r["shadow"] = sh }
         if let p = body["parsed"], JSONSerialization.isValidJSONObject(["p": p]),
            let d = try? JSONSerialization.data(withJSONObject: ["p": p]), d.count <= maxParsed + 8 { r["parsed"] = p }
@@ -112,12 +119,15 @@ enum SetsAskLog {
 
     /// Appends the line to `folder/asks.jsonl`, rotating it first when it would pass `cap`.
     static func append(_ line: Data, in folder: URL, cap: Int = cap) throws {
+        try append(line, to: folder.appendingPathComponent(file), older: folder.appendingPathComponent(older), cap: cap)
+    }
+
+    /// Appends the line to `url`, moving it to `older` first when it would pass `cap`.
+    static func append(_ line: Data, to url: URL, older old: URL, cap: Int) throws {
         let fm = FileManager.default
-        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
-        let url = folder.appendingPathComponent(file)
+        try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
         if size > 0, size + line.count > cap {
-            let old = folder.appendingPathComponent(older)
             try? fm.removeItem(at: old)
             try fm.moveItem(at: url, to: old)
         }
@@ -131,21 +141,54 @@ enum SetsAskLog {
     /// The writes, one at a time, off the main thread.
     private static let queue = DispatchQueue(label: "lumina.asklog", qos: .utility)
 
-    /// Stores the record for the shoot whose folder is `folder` (in the background); false when it isn't a record.
-    static func store(_ body: [String: Any], in folder: URL, build: String) -> Bool {
-        guard let r = record(body, build: build), let l = line(r) else { return false }
+    /// Stores the record for the shoot whose folder is `folder` (in the background); false when it isn't a record. Debug: the
+    /// line also goes to `learned` (every shoot's lines, the learn-at-once store) and to the unified log (the stream).
+    static func store(_ body: [String: Any], in folder: URL, build: String, learned: URL? = nil) -> Bool {
+        guard let r = record(body, build: build), r["outcome"] as? String != "open", let l = line(r) else { return false }
         queue.async {
             do { try append(l, in: folder) } catch { LuminaLog.app.error("ask log not written: \(error.localizedDescription, privacy: .private)") }
+            #if DEBUG
+            if let learned {
+                do { try append(l, to: learned, older: learned.deletingLastPathComponent().appendingPathComponent(learnedOlder), cap: learnedCap) }
+                catch { LuminaLog.app.error("ask learned store not written: \(error.localizedDescription, privacy: .private)") }
+            }
+            #endif
         }
         #if DEBUG
-        // Debug: the same line to the unified log, so Tools/ask-planner/collect-asks.py can copy it to ~/LuminaEvidence/asks
-        // (this container is closed to other apps). Text only, never sent anywhere; Release logs none of it.
-        // A unified-log message is cut near 1 KB, so a long line goes in parts: "asklog <key> <i>/<n> <part>", joined again by the script.
-        if let s = String(data: l, encoding: .utf8)?.trimmingCharacters(in: .newlines) {
-            let parts = logParts(s), key = String(UUID().uuidString.prefix(8))
-            for (i, p) in parts.enumerated() { LuminaLog.app.notice("asklog \(key, privacy: .public) \(i + 1)/\(parts.count) \(p, privacy: .public)") }
-        }
+        stream(l)
         #endif
         return true
     }
+
+    /// Debug: the ⏎ itself (outcome `open`: the text, its id, the keystrokes), to the stream only; the outcome line follows.
+    /// True when it is one (streamed only by the app itself, `streams`). Release: false, nothing logged.
+    static func event(_ body: [String: Any], build: String) -> Bool {
+        #if DEBUG
+        guard let r = record(body, build: build), r["outcome"] as? String == "open", let l = line(r) else { return false }
+        stream(l)
+        return true
+        #else
+        return false
+        #endif
+    }
+
+    #if DEBUG
+    /// Only the app itself streams the owner's asks: not its unit tests (the test host is the app) and not the probe, which
+    /// compiles this file too.
+    static let streams: Bool = {
+        let env = ProcessInfo.processInfo.environment
+        guard env["XCTestConfigurationFilePath"] == nil, env["XCTestBundlePath"] == nil, env["XCTestSessionIdentifier"] == nil else { return false }
+        let id = Bundle.main.bundleIdentifier ?? ""
+        return id.hasPrefix("com.lumina.app") || id == "com.aniketh.lumina"
+    }()
+
+    /// The line to the unified log, so Tools/ask-planner/collect-asks.py can copy it to ~/LuminaEvidence/asks (this container
+    /// is closed to other apps; `--follow` is the live stream). Text only, never sent anywhere; Release logs none of it.
+    /// A unified-log message is cut near 1 KB, so a long line goes in parts: "asklog <key> <i>/<n> <part>", joined again by the script.
+    static func stream(_ l: Data) {
+        guard streams, let s = String(data: l, encoding: .utf8)?.trimmingCharacters(in: .newlines) else { return }
+        let parts = logParts(s), key = String(UUID().uuidString.prefix(8))
+        for (i, p) in parts.enumerated() { LuminaLog.app.notice("asklog \(key, privacy: .public) \(i + 1)/\(parts.count) \(p, privacy: .public)") }
+    }
+    #endif
 }

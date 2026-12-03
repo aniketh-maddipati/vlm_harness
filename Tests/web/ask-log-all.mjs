@@ -3,6 +3,9 @@
 // and the outcome the owner's next moves give it: acted (a keep or reject inside the result, or Edit opened), refined (a
 // follow-up stacked on it), undone (⌘Z / esc within 10 s), retyped (a new ask sharing half its words), ignored; wrong by ⇧⌘/
 // with a note of what was meant. Labels: acted / refined good, undone / retyped / wrong bad. Release keeps its shorter record.
+// The stream ("a stream so that we can train faster", 2026-12-03): the ⏎ itself goes out at once (askEvents: the unified log
+// only), an acted ask settles as soon as the undo window has passed, a worked ask answers the same words again from the
+// learned store (no planner), and a ⇧⌘/ note runs in place of the words it labels the next time (lumina.askMeant).
 //   node Tests/web/ask-log-all.mjs
 import fs from 'fs'; import os from 'os'; import path from 'path';
 import { pw, open, deadline, makeJpegs, tiff, Bridge } from './lib.mjs';
@@ -16,7 +19,7 @@ fs.mkdirSync(dir, { recursive: true });
 const times = ['2026:09:01 10:00:00', '2026:09:01 10:05:00', '2026:09:01 19:10:00', '2026:09:02 09:00:00', '2026:09:02 20:30:00'];
 (await makeJpegs(browser, times.length)).forEach((j, i) => fs.writeFileSync(path.join(dir, 'DSC0' + (1001 + i) + '.ARW'), tiff({ date: times[i], jpeg: j })));
 
-const WAIT = 1500, UNDO = 700;
+const WAIT = 2500, UNDO = 700;
 const setup = async (bridge, config) => {
   const o = await open(browser, bridge, { ask: true, config: Object.assign({ askLogWaitMs: WAIT, askLogUndoMs: UNDO, signals: false }, config || {}) });
   bridge.pending = dir; await o.page.evaluate(() => __lumina.openFolder());
@@ -43,7 +46,8 @@ ok(r.q === 'day 1' && /^[a-z0-9]{4,16}$/.test(r.id || '') && r.outcome === 'igno
 ok(r.keys && r.keys.typed === 6 && r.keys.deleted === 1 && r.keys.ms > 0, 'the keystrokes that made it: 6 typed, 1 deleted, ms', r.keys);
 ok(Array.isArray(r.path) && r.path[0] === 'grammar' && r.stages && typeof r.stages.type === 'number' && typeof r.stages.apply === 'number' && r.n === 3, 'paths (grammar), ms per stage (type, apply), the result count (3)', r);
 ok(['split', 'highlight', 'temp'].includes(r.shown), 'how the result showed', r.shown);
-ok(!JSON.stringify(r).includes('DSC0') && !JSON.stringify(r).includes(tmp), 'no file names, no paths', r);
+ok(typeof r.card === 'string' && /rows:|photos|STATE|\d/.test(r.card), 'the planner card the ask saw (for training rows)', r.card);
+ok(!JSON.stringify(r).includes('DSC0') && !JSON.stringify(r).includes(tmp), 'no file names, no paths (the card included)', r);
 await home();
 
 // 2. acted: a keep inside the result
@@ -101,7 +105,51 @@ r = logs().slice(n0).find(x => x.q === 'after sundown please') || {};
 ok(Array.isArray(r.path) && r.path.includes('planner') && r.path.includes('gate'), 'the planner refused by the gate: planner and gate in the path', r);
 bridge.planner = null; await home();
 
+// 8. the stream: the ⏎ at once, then its outcome line under the same id
+n0 = logs().length; let e0 = (bridge.askEvents || []).length;
+await ask('day 2', 150); const ev = (bridge.askEvents || []).slice(e0);
+ok(ev.length === 1 && ev[0].q === 'day 2' && ev[0].outcome === 'open' && ev[0].id && ev[0].keys && ev[0].keys.typed === 5, 'the ⏎ goes to the stream at once (outcome open, its id, keystrokes)', ev);
+await settle(); r = logs().slice(n0).find(x => x.q === 'day 2') || {};
+ok(r.id === (ev[0] || {}).id && r.outcome === 'ignored' && logs().slice(n0).length === 1, 'its outcome line follows under the same id; the shoot\'s log has one line', [r, logs().slice(n0)]);
+await home();
+
+// 9. acted settles once the undo window has passed, not at the end of the wait
+n0 = logs().length; await ask('day 2'); const t9 = Date.now();
+await wait(UNDO); await L(() => { const l = __lumina.logic(), ids = window.luminaCanvas.current().ids; l.setState({ marks: Object.assign({}, l.state.marks, { [ids[0]]: 'keep' }) }); });
+await wait(700);
+r = logs().slice(n0).find(x => x.q === 'day 2') || {};
+ok(r.outcome === 'acted' && Date.now() - t9 < WAIT, 'acted is written as soon as it is known (before the 30 s wait ends)', [r.outcome, Date.now() - t9]);
+await L(() => { const l = __lumina.logic(); l.setState({ marks: {} }); }); await home();
+
+// 10. learned at once: the planner answered, he acted on it; the same words again answer from the learned store, no planner
+const ev2 = { v: 1, do: [{ op: 'view', on: { where: { part: 'evening' } } }] };
+bridge.planner = { program: ev2 }; await L(() => window.lumina.askPlannerWarm()); await wait(100);
+n0 = logs().length; await ask('the gloaming frames', 900);
+await L(() => { const l = __lumina.logic(), ids = window.luminaCanvas.current().ids; l.setState({ marks: Object.assign({}, l.state.marks, { [ids[0]]: 'keep' }) }); }); await wait(UNDO + 500);
+r = logs().slice(n0).find(x => x.q === 'the gloaming frames') || {};
+ok(r.outcome === 'acted' && r.program && r.path.includes('planner'), 'the planner\'s answer, acted on: written with its program', r);
+await L(() => { const l = __lumina.logic(); l.setState({ marks: {} }); }); await home();
+await wait(5000);   // askPlanGo takes one planner per ⏎ of the same words within 5 s
+const pa = (bridge.plannerAsks || []).length; n0 = logs().length; await ask('the gloaming frames', 700); await settle();
+r = logs().slice(n0).find(x => x.q === 'the gloaming frames') || {};
+ok(r.applied && r.n === 2 && r.level === 'example' && (bridge.plannerAsks || []).length === pa, 'the same words again: answered from the learned store (2 photos), the planner not asked', [r, (bridge.plannerAsks || []).length - pa]);
+bridge.planner = null; await L(() => window.lumina.askPlannerWarm()); await home();
+
+// 11. a label runs at once: "day 1" marked wrong, he meant "day 2"; "Day 1 please" then runs "day 2"; "day 11" is another ask
+n0 = logs().length; await ask('day 1', 300); await page.keyboard.press('Meta+Shift+Slash'); await wait(300); await type('day 2'); await key('Enter', 300);
+ok(await L(() => window.lumina.askMeant('day 1')) === 'day 2' && await L(() => window.lumina.askMeant('day 11')) === null && await L(() => window.lumina.askMeant('day 3')) === null, 'the note is a label at once: the same words mean "day 2", other numbers don\'t', null);
+await home(); n0 = logs().length; await ask('Day 1 please', 600);
+const line = await L(() => (__lumina.logic().state.ask || {}).q || null); await settle();
+r = logs().slice(n0).find(x => x.q === 'Day 1 please') || {};
+ok(r.applied && r.n === 2 && r.meant === 'day 2' && r.path.includes('label') && logs().slice(n0).length === 1, 'nearly the same words run what he meant (2 photos), logged as his words with meant and path label', [r, line, logs().slice(n0)]);
+await home();
+
 ok(!errors.length, 'no page errors', errors.slice(0, 3));
+
+// 12. labels from before come back when the page opens (askLabels over the learned store)
+{ const b3 = new Bridge(); b3.labels = [{ q: 'evening frames', flag: 'wrong', note: 'day 1' }]; const o3 = await setup(b3);
+  ok(await o3.page.evaluate(() => window.lumina.askMeant('the evening frames')) === 'day 1', 'a label saved before is there when the page opens', null);
+  await o3.page.close(); }
 
 // 8. Release (no loopback): the shorter record as before, no flag
 const rb = new Bridge(); rb.release = true; const o2 = await setup(rb, { loopback: false });
