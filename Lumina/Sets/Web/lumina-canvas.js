@@ -428,10 +428,13 @@ class Canvas {
     const ey=C.ey={n:d.order.length,seq:0,idOf,total:rels.length,measured:0,running:true,t0:Date.now(),t1:null}; this.eyPoll(C,ey,{rels}); }
   eyPoll(C,ey,first){ if(this._dead||this.cvCache()!==C||C.ey!==ey) return; Promise.resolve().then(()=>window.lumina.facesFill({...(first||{}),since:ey.seq})).then(r=>r,()=>null).then(r=>{ if(this._dead||this.cvCache()!==C||C.ey!==ey) return; if(!r||typeof r!=='object'){ ey.running=false; return; }
     let ch=false, rk=false; const P=r.photos&&typeof r.photos==='object'?r.photos:{}, B=this.data.byId, G=this.data.G; for(const p in P){ const id=ey.idOf.get(p); if(id==null) continue; const e=this.eyOf(P[p]), was=C.E.get(id); C.E.set(id,e); if(!was||was.shut!==e.shut||was.n!==e.n){ ch=true; /* a shut photo in a stack can change its pick: the rows again; anything else only its words */ const g=B[id]&&G[B[id].gid]; if((e.shut===true||(was&&was.shut===true))&&g&&g.frames&&g.frames.length>1) rk=true; } }
-    ey.seq=+r.seq||ey.seq; ey.measured=+r.measured||0; ey.total=+r.total||ey.total; ey.running=!!r.running; if(!ey.running&&ey.t1==null) ey.t1=Date.now(); if(ch) this.cvHomeSoon(!rk);
+    ey.seq=+r.seq||ey.seq; ey.measured=+r.measured||0; ey.total=+r.total||ey.total; ey.running=!!r.running; if(!ey.running&&ey.t1==null){ ey.t1=Date.now(); if(!ch) this.forceUpdate(); } if(ch) this.cvHomeSoon(!rk);
     if(ey.running) setTimeout(()=>this.eyPoll(C,ey),700); }); }
   // a key pressed in Sort: the Mac's background work (eyes) waits 1.5 s, asked at most twice a second
   eyKey(){ this._keyT=Date.now(); const L=window.lumina, C=this._cvC, ey=C&&C.ey; if(!ey||!ey.running||!L||typeof L.facesFill!=='function'||Date.now()-(this._eyH||0)<500) return; this._eyH=Date.now(); try{ Promise.resolve(L.facesFill({hold:1500})).catch(()=>null); }catch(_){} }
+  // Debug: the eyes pass in Sort's footer ("eyes 1,240 of 4,800", then "eyes 4,800 in 67 s · 72/s"), so its pace can be read off the screen
+  eyNote(){ const C=this._cvC, ey=C&&C.ey; if(!ey||!ey.total) return ''; const f=x=>x.toLocaleString('en-US');
+    if(ey.running||ey.t1==null) return 'eyes '+f(ey.measured)+' of '+f(ey.total); const s=Math.max(0.1,(ey.t1-ey.t0)/1000); return 'eyes '+f(ey.measured)+' in '+(s<10?s.toFixed(1):Math.round(s))+' s · '+Math.round(ey.measured/s)+'/s'; }
   cvEyes(){ const C=this.cvCache(), ey=C.ey, E=C.E||new Map(), shut=[], open=[]; E.forEach((e,id)=>{ if(e.shut===true) shut.push(id); else if(e.shut===false) open.push(id); });
     return {measured:ey?ey.measured:0,total:ey?ey.total:0,running:!!(ey&&ey.running),ms:ey?(ey.t1||Date.now())-ey.t0:null,known:E.size,shut,open}; }
   // the rows again with what has landed (pairs, eyes shut in a stack): at most every 1.5 s, never within 1 s of a key, never while a row is dealt off; words: only the tiles' words changed, a repaint

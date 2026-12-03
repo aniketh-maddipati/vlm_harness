@@ -81,6 +81,8 @@ const folds = page => page.evaluate(() => { const l = __lumina.logic(); return O
   const chips = await page.evaluate(() => [...document.querySelectorAll('[data-row] [data-tile]')].map(n => ({ id: n.dataset.tile, chips: [...n.querySelectorAll('[data-lumina="tile-chips"] div, [data-lumina="tile-chips"] span')].map(c => c.textContent.trim()).filter(Boolean) })).filter(t => t.chips.length));
   ok(chips.some(t => t.chips.some(c => c === 'eyes open · 1 shut')), 'series A\'s tile says its pick has its eyes open and one frame has them shut', chips);
   ok(chips.some(t => t.chips.some(c => c === 'eyes shut')), 'a single with its eyes shut says so', chips);
+  const foot = await page.evaluate(() => document.body.innerText);
+  ok(/eyes 60 in [\d.]+ s · \d+\/s/.test(foot), 'Sort\'s footer says the eyes pass is done and its pace (Debug)', (foot.match(/eyes[^\n]{0,40}/) || [''])[0]);
   if (shots) await page.screenshot({ path: path.join(shots, 'series-eyes.png') });
 
   // a step on the canvas leaves home: the fold is that step's to say; home again folds again
@@ -96,6 +98,7 @@ const folds = page => page.evaluate(() => { const l = __lumina.logic(); return O
   await page.waitForTimeout(2500);
   ok(await page.evaluate(() => Object.values(__lumina.logic().data.G).filter(g => g.alike).length === 0), 'Release: Sort is as it was, nothing folded');
   ok(!(bridge.fillAsks || []).length, 'Release: no eyes pass is asked for', (bridge.fillAsks || []).length);
+  ok(!/eyes \d/.test(await page.evaluate(() => document.body.innerText)), 'Release: the footer says nothing of eyes');
   ok(!(bridge.nears || []).length, 'Release: nothing is measured ahead', (bridge.nears || []).length);
   ok(!errors.length, 'no page errors (Release)', errors);
   await ctx.close(); }
