@@ -36,10 +36,10 @@ bridge.tags = {}; for (let i = 0; i < N; i++) bridge.tags[rel(i)] = { labels: ['
 const S = {}; const set = (w, m) => { for (let i = 0; i < N; i++) (S[i] = S[i] || {})[w] = m[i] != null ? m[i] : 0.001; };
 const sf = { 0: 0.05, 1: 0.046, 2: 0.044, 5: 0.045, 6: 0.03, 7: 0.031 };
 for (const w of ['storefront', 'storefronts', 'storefronts without people', 'store front', 'shop front', 'shopfront']) set(w, sf);
-set('hotel', { 6: 0.3, 7: 0.28 }); set('signs', { 4: 0.3, 5: 0.25, 6: 0.2, 7: 0.2 }); set('skyline', { 8: 0.3 }); set('crowd', { 9: 0.25 }); set('hotel sign', { 6: 0.3, 7: 0.28 }); set('statues', { 0: 0.3, 1: 0.29, 2: 0.28 }); set('neon', { 4: 0.3, 5: 0.15 });
+set('hotel', { 6: 0.3, 7: 0.28 }); set('signs', { 4: 0.3, 5: 0.25, 6: 0.2, 7: 0.2 }); set('skyline', { 8: 0.3 }); set('tower', { 10: 0.3 }); set('crowd', { 9: 0.25 }); set('hotel sign', { 6: 0.3, 7: 0.28 }); set('statues', { 0: 0.3, 1: 0.29, 2: 0.28 }); set('neon', { 4: 0.3, 5: 0.15 });
 set('shops', { 0: 0.2, 1: 0.2, 2: 0.2, 5: 0.25 }); set('shop signs', { 4: 0.2, 5: 0.3 }); set('shop', { 0: 0.2, 1: 0.2, 2: 0.2, 5: 0.25 });
 set('blue gown', {}); set('her in the blue gown', {}); set('portraits of her in the blue gown', {}); set('gown', {});
-set('rings', { 5: 0.3 }); set('kiss', { 9: 0.3 }); set('first dance', { 3: 0.3 }); set('panorama', { 8: 0.3 }); set('golden hour', { 8: 0.3 }); set('family formals', { 9: 0.3 });
+set('buddha', { 0: 0.3, 1: 0.28, 2: 0.27 }); set('lanterns', { 4: 0.3 }); set('stuff', {}); set('rings', { 5: 0.3 }); set('kiss', { 9: 0.3 }); set('first dance', { 3: 0.3 }); set('panorama', { 8: 0.3 }); set('golden hour', { 8: 0.3 }); set('family formals', { 9: 0.3 });
 bridge.siglip = {}; for (let i = 0; i < N; i++) bridge.siglip[rel(i)] = S[i];
 const band = Object.keys(sf).map(i => rel(+i));
 bridge.siglipUnsure = { storefront: band, storefronts: band, 'store front': band, 'shop front': band, shopfront: band };
@@ -82,6 +82,10 @@ for (const [n, A] of FX.asks.entries()) {
   if (W.ids) { const alts = Array.isArray(W.ids[0]) ? W.ids : [W.ids]; if (!alts.some(x => same(x, shown)) && !(W.orSay && !shown && new RegExp(W.orSay, 'i').test(words))) miss.push('shown ' + JSON.stringify(shown)); }
   if (W.unseenRows || W.rowsNoKeep) { const want = ix(await L(w => { const l = __lumina.logic(), s = l.state, out = []; l.data.R.forEach(r => { if (!r.ids.length) return; if (w.unseenRows ? !(s.seen || {})[r.id] : !r.ids.some(id => s.marks[id] === 'keep')) out.push(...r.ids); }); return out; }, W));
     if (want.length ? want.length === N || !same(want, shown) : shown || !/every row (seen|has a keeper)/.test(words)) miss.push('shown ' + JSON.stringify(shown) + ' want ' + JSON.stringify(want)); }   // a small card is seen whole: then the line says so
+  if (W.than) { const want = ix(await L(t => { const l = __lumina.logic(), it = l.askItems().filter(o => o[t.f] != null), v = it.map(o => o[t.f]).sort((x, y) => x - y), h = v.length >> 1, m = v.length ? (v.length % 2 ? v[h] : (v[h - 1] + v[h]) / 2) : null; return it.filter(o => t.below ? o[t.f] < m : o[t.f] > m).map(o => o.id); }, W.than));
+    if (!want.length || want.length === N || !same(want, shown)) miss.push('shown ' + JSON.stringify(shown) + ' want ' + JSON.stringify(want)); }
+  if (W.rank) { const r = await L(([rk, ids]) => { const l = __lumina.logic(), [f, d] = rk.split(' '), V = Object.fromEntries(l.askItems().map(o => [o.id, o[f]])), vs = (ids || []).map(id => V[id]).filter(x => x != null); for (let k = 1; k < vs.length; k++) if (d === 'asc' ? vs[k] < vs[k - 1] : vs[k] > vs[k - 1]) return { ok: false, vs }; return { ok: vs.length > 1, vs }; }, [W.rank, o.ids]);
+    if (!r.ok) miss.push('not ranked ' + W.rank + ' ' + JSON.stringify(r.vs.map(x => +(+x).toFixed(3)))); }
   if (W.kept && !same(W.kept, kept)) miss.push('kept ' + JSON.stringify(kept));
   if (W.keptN != null && kept.length !== W.keptN) miss.push('kept ' + kept.length);
   if (W.keptMore && !(kept.length > k0.length)) miss.push('kept ' + kept.length);

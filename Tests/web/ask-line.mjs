@@ -50,7 +50,7 @@ const { ok, start, D1, D2, days, same, finish, path } = await askSetup('ask-line
   await type('kr px u'); s = await st();
   ok(s.ask === 'kr px u' && s.marks === 0 && s.kept === 0 && s.cur === s0.cur && s.undo === 0 && s.pass === 1 && !s.large, 'typing letters reaches none of Pick\'s keys', s);
   await key('Enter', 250); s = await st();
-  ok(s.marks === 0 && s.undo === 0 && /not a word it knows/.test(s.say), '⏎ on a phrase it cannot read changes nothing and says why, in the count\'s place', s);
+  ok(s.marks === 0 && s.undo === 0 && !/not a word it knows/.test(s.say), '⏎ on a phrase it cannot read changes nothing, and never says "not a word it knows" (owner 2026-12-03)', s);
   await key('Escape', 200);
 
   // a view, then the full shoot again
@@ -184,7 +184,7 @@ const { ok, start, D1, D2, days, same, finish, path } = await askSetup('ask-line
     ok(s.undo === u3 + 1 && s.kept === (await st()).kept, '…⏎ shows day 1; the word is left out', [s.undo, u3]);
     await key('Meta+KeyZ', 300); await key('Escape', 200); await key('Escape', 200); if (!(await st()).line) await key('Slash', 250);
     await type('day 1 keeprs keep'); s = await st(); const u3b = s.undo; await key('Enter', 250); s = await st();
-    ok(s.undo === u3b && /not a word it knows/.test(s.say) && !/try “/.test(s.say), '…but beside a change to the picks it stops the phrase, and says which word', [s.undo, s.say]);
+    ok(s.undo === u3b && !/not a word it knows/.test(s.say) && !/try “/.test(s.say), '…but beside a change to the picks it stops the phrase (no sentence about the word)', [s.undo, s.say]);
     await key('Escape', 200); await key('Escape', 200); if (!(await st()).line) await key('Slash', 250);
     const n5 = await L(() => __cv.length), u5 = (await st()).undo, k5 = (await st()).kept;
     await type('clear the deck'); await key('Enter', 400); s = await st(); const fp = (await L(() => __cv)).slice(n5);
@@ -263,7 +263,7 @@ const { ok, start, D1, D2, days, same, finish, path } = await askSetup('ask-line
   await page.keyboard.press('Meta+KeyA'); await type('day 2 keep the zzq'); p = await paint();
   ok(p.some(x => /^the:fill:rgb\(154, 149, 141\)$/.test(x)) && p.some(x => /^zzq:live:/.test(x)), 'a joining word is dimmed; a word still being typed is not marked', p);
   await type(' now'); p = await paint();
-  ok(p.some(x => /^zzq:unknown:rgb\(255, 138, 122\)$/.test(x)) && await L(() => /wavy/.test(getComputedStyle(document.querySelector('[data-lumina="ask-ghost"] [data-k="unknown"]')).textDecoration)), 'a word it does not know turns red with a wavy line once it is finished', p);
+  ok(p.some(x => /^zzq:unknown:rgb\(239, 236, 230\)$/.test(x)) && await L(() => !/underline/.test(getComputedStyle(document.querySelector('[data-lumina="ask-ghost"] [data-k="unknown"]')).textDecorationLine)), 'a word it does not know is never called out while typing: plain, no red, no underline (owner 2026-12-03)', p);
   await shot('ghost-4-unknown');
   s = await st();
   ok(s.marks === 0 && s.undo === 0, 'none of this changed a photo', [s.marks, s.undo]);

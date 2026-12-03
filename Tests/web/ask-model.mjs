@@ -56,7 +56,7 @@ await key('Escape'); await key('Escape'); await key('Escape', 300);
 // ⏎ twice on a suggestion takes it too; no model answer → the line's own reason
 bridge.askModel = null; await key('Slash', 300);
 await type('the frobnicated ones'); await key('Enter', 600); s = await st();
-ok(!s.mq && /not a word it knows/.test(s.why) && s.undo === u0 + 1, 'no model answered: the line\'s own reason, nothing applied', s);
+ok(!s.mq && !/not a word it knows/.test(s.why) && s.undo === u0 + 1, 'no model answered: nothing applied, no "not a word it knows"', s);
 await key('Escape', 200); await key('Escape', 200); await key('Escape', 300);
 bridge.askModel = { steps: ['day 2'], cant: [] }; await key('Slash', 300);
 await type('second outing'); await key('Enter', 600); await key('Enter', 300); s = await st();

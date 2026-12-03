@@ -118,7 +118,7 @@ ok(s.unf && shownBodies.length === 1 && !/(^| )st/.test(s.cells), '"<camera>, op
 await L(() => { if (__l().state.ask) __l().askEnd(); }); await wait(300); await undo(); const back9 = await snap(); same(back9, home, 'one ⌘Z: the find and the stacks both go', ['unf', 'rows', 'cells', 'marks']);
 
 // 10. a word for the canvas it does not have is still declined in a line, never acted on
-said = await ask('unfurl the clouds', { close: false }); ok(/not a word it knows|clouds/.test(said) && !(await snap()).unf, 'an unknown word beside a canvas word: declined, nothing moves', said);
+said = await ask('unfurl the clouds', { close: false }); ok(!/not a word it knows/.test(said) && !(await snap()).unf, 'an unknown word beside a canvas word: nothing moves, no sentence names it (owner 2026-12-03)', said);
 await L(() => { if (__l().state.ask) __l().askEnd(); }); await wait(200);
 
 // 11. B4 (live pass 65c5fbf3): ⌘K right after an ask puts the caret in the line, and keys typed while the line is open never decide a photo,

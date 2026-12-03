@@ -80,11 +80,11 @@ ok(logs().length === 1, 'Esc with no ask waiting sends nothing', logs().length);
 // not read, then another ask within the wait: retyped, with its text; the fix the line asked the Mac for rides along
 await L(() => window.lumina.askWords(['peple']));
 await openLine(); await line('peple');
-{ const w = await L(() => (__lumina.logic().state.ask || {}).why || ''); ok(/looks like “peple”|not a word/.test(w), 'peple: the line can\'t read it (Release: the image match finds nothing), nothing applied', w); }
+{ const w = await L(() => (__lumina.logic().state.ask || {}).why || ''); ok(/^⇥ “people”/.test(w) && !/not a word/.test(w), 'peple: the line offers the fix on ⇥, never says it is not a word, nothing applied', w); }
 await line('people');
 { const r = logs()[1] || {};
   ok(r.q === 'peple' && r.applied === false && r.outcome === 'retyped' && r.next === 'people', 'peple: not applied, then retyped → people', r);
-  ok(/not a word it knows · ⇥ “people”/.test(r.why || '') && r.parsed && r.parsed.unknown.includes('peple'), 'the line\'s answer (why: the Mac\'s fix offered on ⇥, a misspelt word of the grammar is not looked for in the photos) and the grammar\'s unknown word are kept', r);
+  ok(/^⇥ “people”/.test(r.why || '') && r.parsed && r.parsed.unknown.includes('peple'), 'the line\'s answer (why: the Mac\'s fix offered on ⇥, a misspelt word of the grammar is not looked for in the photos) and the grammar\'s unknown word are kept', r);
   ok(r.level === 'none' && !(bridge.matchAsks || []).some(x => x.content === 'peple'), 'level: nothing ran, peple was not sent to the image match', [r.level, (bridge.matchAsks || []).map(x => x.content)]);
   ok(r.fixes && r.fixes.peple === 'people', 'the fix the Mac found for it is in the record', r.fixes); }
 // then Esc

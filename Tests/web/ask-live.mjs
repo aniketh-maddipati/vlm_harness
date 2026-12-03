@@ -10,7 +10,7 @@ import { askSetup } from './ask-lib.mjs';
 const { ok, start, finish } = await askSetup('ask-live.mjs', 300);
 const rel = i => 'Shoot/DSC0' + (1001 + i) + '.ARW';
 // photos 0–2: the statue; 5–8 (day 2): the bund at night, 7 of them with the tower
-const prep = b => { b.siglip = {}; b.tags = {}; for (let i = 0; i < 9; i++) { b.siglip[rel(i)] = { statue: i < 3 ? 0.6 : 0.001, bund: i >= 5 ? 0.6 : 0.001, night: i >= 5 ? 0.6 : 0.001, tower: i === 7 ? 0.6 : 0.001 }; b.tags[rel(i)] = { labels: ['statue', 'bund', 'tower', 'street'], faces: 0, text: [] }; } };
+const prep = b => { b.siglip = {}; b.tags = {}; for (let i = 0; i < 9; i++) { b.siglip[rel(i)] = { statue: i < 3 ? 0.6 : 0.001, 'fox statue': i < 3 ? 0.6 : 0.001, bund: i >= 5 ? 0.6 : 0.001, night: i >= 5 ? 0.6 : 0.001, tower: i === 7 ? 0.6 : 0.001 }; b.tags[rel(i)] = { labels: ['statue', 'bund', 'tower', 'street'], faces: 0, text: [] }; } };
 const tiles = L => L(() => document.querySelectorAll('[data-tile]').length);
 const up = L => L(() => ({ open: (document.querySelector('[data-lumina="ask-up"]') || {}).dataset?.open || null, crumbs: document.querySelectorAll('[data-lumina="ask-crumb"]').length, chips: document.querySelectorAll('[data-lumina="ask-chip"]').length }));
 

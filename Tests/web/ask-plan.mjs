@@ -41,13 +41,11 @@ const matched = () => L(() => window.__matched);
 plan = { request: 'do', plan: [{ content: 'the Bund', without: '', chips: [{ slot: 'part', value: 'night' }] }], cant: [] };
 await key('Slash', 300); const u0 = (await st()).undo;
 await type('the Bund at night'); await key('Enter', 900); let s = await st();
-const pm = (bridge.asked || []).find(m => m.plan) || {};
-ok(pm.user === 'the Bund at night' && /content: what the photos SHOW/.test(pm.system), 'an unread phrase is also read as a plan', pm.user);
+// owner 2026-12-03: a phrase the line can't read goes straight to the image match, no plan read first, nothing said, ⏎ shows them
+ok(!(bridge.asked || []).some(m => m.plan), 'a noun phrase is not read as a plan first: it goes straight to the image match', (bridge.asked || []).map(m => m.user));
 let mt = await matched();
-ok(mt.length === 1 && mt[0].content === 'Bund at night' && mt[0].look === 'index' && mt[0].rel === 0.1, 'its content goes to the image match as written, the time of day kept, a name looked up in the index, the broad cut', mt);
-ok(s.mq === '“Bund at night” night' && /⇥ “Bund at night” night · 2 photos/.test(s.why) && s.undo === u0, 'offered as “content” + filters with the match\'s count; nothing applied', s);
-await key('Tab', 300); await key('Enter', 700); s = await st();
-ok(s.undo === u0 + 1 && s.files.length === 2 && s.files.every(f => f === 'DSC01004.ARW' || f === 'DSC01005.ARW'), '⏎ shows the matched photos the filters leave, one undo step', s);
+ok(mt.length === 1 && /^Bund( at night)?$/.test(mt[0].content) && mt[0].look === 'index' && mt[0].rel === 0.1, 'its content goes to the image match as written, a name looked up in the index, the broad cut', mt);
+ok(s.undo === u0 + 1 && s.files.length === 2 && s.files.every(f => f === 'DSC01004.ARW' || f === 'DSC01005.ARW'), '⏎ shows the matched photos at once, one undo step', s);
 ok((await matched()).length === 1, 'the match is asked once per phrase', await matched());
 
 // wider: the same phrase, matched looser
@@ -61,7 +59,7 @@ await L(() => { window.__found = false; });
 plan = { request: 'do', plan: [{ content: 'the Pearl Tower', without: '', chips: [] }], cant: [] };
 bridge.askModel = m => m.plan ? plan : /place named places/.test(m.system) ? { steps: [], cant: [m.user] } : { steps: [], cant: ['the Pearl Tower'] };
 await key('Slash', 300); await type('the Pearl Tower lit up'); await key('Enter', 900); s = await st();
-ok(/no photo looks like “Pearl Tower” · ⇥ closest: “clock tower” \(3\), “river” \(2\)/.test(s.why) && s.mq.trim() === '“clock tower”', 'found false: "no photo looks like …", the closest things offered, the first for tab', s);
+ok(/no photo looks like “Pearl Tower[^”]*” · ⇥ closest: “clock tower” \(3\), “river” \(2\)/.test(s.why) && s.mq.trim() === '“clock tower”', 'found false: "no photo looks like …", the closest things offered, the first for tab', s);
 const u1 = (await st()).undo; await key('Tab', 300); s = await st();
 ok(s.q.trim() === '“clock tower”' && s.undo === u1, 'tab puts the closest in the line, nothing applied', s);
 await reset();

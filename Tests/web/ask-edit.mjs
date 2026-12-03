@@ -78,7 +78,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
   // a word it can't read: named, nothing changes
   await type('glorp warmer'); await key('Enter', 250); s = await st();
-  ok(/"glorp" is not a word it knows/.test(s.say) && s.undo === s0.undo && same(s.look, s0.look) && s.ask === 'glorp warmer', 'a word it can\'t read is named and nothing changes', s);
+  ok(!/not a word it knows/.test(s.say) && s.undo === s0.undo && same(s.look, s0.look) && s.ask === 'glorp warmer', 'a word it can\'t read changes nothing, and no sentence names it (owner 2026-12-03)', s);
   await key('Escape', 200); s = await st();
   ok(s.ask === '' && s.line, 'esc clears the line and keeps it open', s);
   await type('contrast'); await key('Enter', 250); s = await st();
