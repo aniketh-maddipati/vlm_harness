@@ -111,6 +111,11 @@ const PICK={
     {k:'view',v:'strip',w:['slideshow','slide show','slideshow of these','one by one','one at a time','row by row','review','review these','go through these one by one','strip']},
     {k:'view',v:'compare',w:['compare','compare these','side by side','compare side by side','next to each other']},
     {k:'view',v:'grid',w:['in a grid','as a grid','grid','big tiles']},
+    // the burst pass (owner 2026-12-03: "composition as a way to get work done faster but also keep the core narrative select like app"): each burst's best three side by side,
+    // the proposed pick marked, ⏎ the next burst; "eyes open first" orders each burst's frames by their faces; "with people" keeps the bursts with a face in them
+    {k:'bv',v:'go',w:['go through the bursts','go through bursts','go through each burst','go through every burst','through the bursts','burst by burst','one burst at a time','burst pass','review the bursts','review bursts','compare the bursts','compare bursts','the bursts side by side','bursts side by side']},
+    {k:'bv',v:'eyes',w:['eyes open first','open eyes first','eyes first','best eyes first','with eyes open first']},
+    {k:'bv',v:'people',w:['only bursts with people','bursts with people','only the bursts with people','bursts with people in them','only bursts with faces','bursts with faces','only with people','with people only']},
     /* full screen is the page's own photo view (the canvas's 'photo' move, below); a view's own full screen is space inside it */
     {k:'each',v:'row',w:['first pass','clear the deck','clear deck','proposed picks','proposed','each row','every row','per row','each scene','every scene','per scene','per location','each location','every location','per place','each place','per spot','each spot','per setup','each setup']}
   ],
@@ -800,11 +805,11 @@ function statement(toks){
       if(verb&&verb.k==='group'&&v.k!=='show'&&v.k!=='group'){ if(verb.by) arr.groupBy=verb.by; verb=v; continue; }
       if(!verb||verb.k==='show'||t.k!=='show') verb=v; } // "show" never replaces a verb that changes something
     else if(t.t==='arr'&&t.cv){ const C=arr.canvas||(arr.canvas=[]), L=C[C.length-1]; if(t.k==='zoom'&&typeof t.v==='number'&&L&&L.k==='zoom'&&typeof L.v==='number') L.v+=t.v; else C.push({k:t.k,v:t.v===undefined?null:t.v}); } // the canvas's moves, in the order said: bigger bigger is two steps
-    else if(t.t==='arr'){ if(t.k==='each') arr.each=t.v==='row'?'row':true; else if(t.k==='group') arr.groupBy=t.v; else if(t.k==='order') arr.orderBy=t.v==null?null:t.v; else if(t.k==='mark') arr.mark=t.v; else if(t.k==='mode') arr.mode=t.v; else if(t.k==='lock') arr.lock=t.v; else if(t.k==='tie') arr.tie=true; else if(t.k==='edge') arr.edge=t.v; else if(t.k==='view') arr.view=t.v; }
+    else if(t.t==='arr'){ if(t.k==='each') arr.each=t.v==='row'?'row':true; else if(t.k==='group') arr.groupBy=t.v; else if(t.k==='order') arr.orderBy=t.v==null?null:t.v; else if(t.k==='mark') arr.mark=t.v; else if(t.k==='mode') arr.mode=t.v; else if(t.k==='lock') arr.lock=t.v; else if(t.k==='tie') arr.tie=true; else if(t.k==='edge') arr.edge=t.v; else if(t.k==='view') arr.view=t.v; else if(t.k==='bv'){ const B=arr.bv||(arr.bv=[]); if(!B.includes(t.v)) B.push(t.v); } }
     else unknown.push(t.w);
   }
   { const narrow=scope.some(c=>c.k==='hi'&&!c.not&&c.v!=='blown'); if(narrow) for(let k=scope.length-1;k>=0;k--) if(scope[k].k==='hi'&&!scope[k].not&&scope[k].v==='blown'){ const was=scope[k]; scope.splice(k,1); if(!was.or&&scope[k]&&scope[k].or) delete scope[k].or; } } // blown but fixable is fixable
-  const A2={}; for(const k of ['each','edge','groupBy','orderBy','tie','mark','mode','lock','canvas','view']) if(k in arr) A2[k]=arr[k]; // one key order, so a statement reads back equal
+  const A2={}; for(const k of ['each','edge','groupBy','orderBy','tie','mark','mode','lock','canvas','view','bv']) if(k in arr) A2[k]=arr[k]; // one key order, so a statement reads back equal
   if(A2.each&&verb&&verb.k==='best'&&verb.n===1) verb.n=null;
   if(verb&&verb.k==='best'&&verb.n==null&&!A2.each){ verb={k:'show'}; if(!('orderBy' in A2)) A2.orderBy='sharp'; } // best takes for the bund: those, best first // the best one of each burst is one per burst, not one in all
   if((!verb||verb.k==='show')&&A2.groupBy){ verb={k:'group',by:A2.groupBy}; delete A2.groupBy; } // "no two alike" alone is the grouping itself
@@ -983,6 +988,14 @@ function plan(st,items,ctx){
   const CV=A.canvas||[]; if(CV.some(x=>x.k==='goto'&&x.v==null)) return no('go to what time? say one: go to 9:30'); if(CV.length&&st.unknown.length) return no('"'+st.unknown[0]+'" is not a word it knows'); /* unfurl the clouds: never every stack */
   const plus=p=>{ if(p.ok&&CV.length){ const ids=st.scope.length||ctx.view?r.ids:null, cs=CV.map(cvSay); if(st.scope.length&&CV.every(x=>['stack1','move','join','split','select','photo','export'].includes(x.k))&&p.ops.length===1&&p.ops[0].op==='view'){ p.ops=[]; p.undo=[]; p.report=''; } /* the photos named are what the step works on (select the storefronts), not a filter */ CV.forEach(x=>{ xo.push(cvOp(x,ids)); xu.push({op:x.k,restore:true}); }); xs.push(...cs); p.canvasSay=cs; } if(!p.ok||!xo.length) return p; p.ops=p.ops.concat(xo); p.undo=xu.concat(p.undo); p.report=(p.report?p.report+' · ':'')+xs.join(' · '); return p; };
   const r=resolve(st,items,ctx); if(r.missing.length) return no(({sig:'focus and exposure',tags:'what is in the photos',text:'text in the photos'}[r.missing[0]]||r.missing[0])+' has not been measured for this shoot yet');
+  // the burst pass: said ("go through the bursts", "eyes open first", "with people"), or a view on bursts ("the reception bursts, one at a time"), or side by side on a
+  // found set too big for one compare that holds bursts ("family formals, compare"): the page opens each burst in turn on what the line found, else on what shows
+  { const BV=A.bv||[]; let on=BV.length>0||(A.each===true&&(A.view==='strip'||A.view==='compare'));
+    if(!on&&A.view==='compare'&&r.ids.length>4){ const c={}; r.set.forEach(it=>{ if(it.stack!=null) c[it.stack]=(c[it.stack]||0)+1; }); on=Object.values(c).some(k=>k>=2); }
+    if(on){ const o={op:'bursts',kind:A.view==='strip'?'one':'compare'}; if(BV.includes('eyes')) o.order='eyes'; if(BV.includes('people')) o.only='people';
+      const say='bursts '+(o.kind==='one'?'one at a time':'side by side')+(o.order?' · eyes open first':'')+(o.only?' · with people':''), ti=xo.findIndex(x=>x.op==='tv');
+      if(ti>=0){ xo.splice(ti,1,o); const ui=xu.findIndex(x=>x.op==='tv'); if(ui>=0) xu.splice(ui,1,{op:'bursts',kind:null}); const si=xs.indexOf(VIEWSAY[A.view]); if(si>=0) xs.splice(si,1,say); else xs.push(say); }
+      else { xo.push(o); xu.push({op:'bursts',kind:null}); xs.push(say); } } }
   const who=st.scope.length?st.scope.map(chipText).join(', '):ctx.view?'these':'everything', n=r.ids.length, photos=k=>k+' photo'+(k===1?'':'s');
   if(v.k==='group'&&!(st.scope.length&&!n)){ const ops=[{op:'group',by:v.by}], undo=[{op:'group',restore:true}];
     if(st.scope.length){ ops.unshift({op:'view',ids:r.ids}); undo.push({op:'view',restore:true}); }
@@ -1139,7 +1152,7 @@ function chain(text,items,ctx){
   const segs=[]; Ps.forEach((P,i)=>{ const st=P.st, S=segs[segs.length-1], named=st.scope.length>0, ch=CHANGE(st.verb);
     if(S&&!named&&!(ch&&S.toks.some(t=>t.t==='verb'&&CHANGE(t)))&&!S.rest){ S.toks=S.toks.concat(P.toks); S.idx.push(i); return; }
     segs.push({toks:P.toks.slice(),idx:[i],rest:st.scope.some(c=>c.k==='rest')}); });
-  let work=items.map(it=>Object.assign({},it)), cur=ctx.view||null; const hist=[], kept0=new Map(items.map(it=>[it.id,!!it.kept])), mark0=new Map(items.map(it=>[it.id,it.mark||null])), arr={}, rng=[], AO=['group','order','mark','mode','lock','tv'];
+  let work=items.map(it=>Object.assign({},it)), cur=ctx.view||null; const hist=[], kept0=new Map(items.map(it=>[it.id,!!it.kept])), mark0=new Map(items.map(it=>[it.id,it.mark||null])), arr={}, rng=[], AO=['group','order','mark','mode','lock','tv','bursts'];
   let view=null, viewOp='view', n=0; const carried=[], cvs=[], cvSaid=[], reports=[], fail=(k,why)=>{ one.plan={ok:false,why:(segs.length>1?'step '+(segs[k].idx[0]+1)+': ':'')+why,ops:[],undo:[],n:0,report:''}; return one; };
   for(let k=0;k<segs.length;k++){ const S=segs[k], st=statement(S.toks), all=st.scope.some(c=>c.k==='where'&&c.v==='all'&&!c.not);
     let base=work, c2=Object.assign({},ctx,{view:null,rest:null});

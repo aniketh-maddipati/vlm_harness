@@ -81,6 +81,7 @@ node Tests/web/grid-zoom.mjs                 # Cull grid zoom: finer steps up to
 node Tests/web/inputs.mjs                    # input devices: letters follow the printed key (AZERTY, QWERTZ, Dvorak), IME ⏎ is the input method's, pinch = ⌃-wheel (coarse notch = one step), swipe / force / smart zoom / back button in the app, pen ≠ long press, pixel ratio change
 node Tests/web/canvas-ops.mjs               # Stills: window.luminaCanvas (the ask line's view / group ops on Pick's own rows): inert at home, slides, esc steps back, ⇧esc home, home is the page as it was
 node Tests/web/ask-canvas.mjs               # Stills: typed asks drive the canvas as the click / key does (stacks open / fold, zoom, N per row, time breaks, go to a time, moves, group / ungroup, select, back): same state, one ⌘Z
+node Tests/web/burst-compare.mjs            # Stills: the burst pass (V, or "go through the bursts, eyes open first"): best three side by side, the pick marked, faces close up (lumina.faces → SetsFaces), K / R / ⏎ / ⇧⏎ / esc, one ⌘Z each, ⏎ → next burst drawn p50 / p95 ≤ 100 ms
 node Tests/web/stills-reversible.mjs        # Stills: every move has an inverse (= / −, Space / Esc, stack open / fold, ⇧P / ⌘Z) and Esc backs out of Open and Edit
 node Tests/web/ingest-sources.mjs            # Lumina Ingest (Debug): cards and usual folders under Drop, the C key, other kinds of file still copied, a lost library said; a stand-in for IngestHost
 node Tests/web/ingest-shoots.mjs             # Lumina Ingest (Debug): shoots proposed from gaps, split here / merge with next and undo, a shoot named, the folder pattern, the folders listed before the copy and copied as listed
@@ -264,6 +265,27 @@ harness enforces it (`Scripts/test_guard.py`, `Tools/LuminaProbe/…/Guard.swift
   where the image file is, never by a mount point: a real card cannot match) and removes the
   tests' temp folders. It leaves `/Applications/Lumina.app` and `~/LuminaEvidence` alone and lists
   the Claude sessions open in a checkout: those can start tests again and only you can close them.
+
+## The loop
+
+hot/dev (`~/Library/Caches/com.lumina.dev/hot`, what Lumina Dev hot-reloads) moves only through the gate, and every new
+sha is validated on its own. Files live in `~/LuminaEvidence/loop/`.
+- **Land:** from your branch's worktree, everything committed: `bash Scripts/land.sh --by <your session id> --area <area>`
+  (areas: ask-line canvas dock-dnd bursts-faces pro-basics speed native; remembered per branch). It merges hot/dev in, runs
+  `page_bytes.py`, `trust_check.py`, `web_suites.sh --all -j4` (ask-speed known red: reported, not gating) and the XCTest
+  classes `ci_changes.py` picks, each through `test_guard.py`, then fast-forwards hot/dev and pushes it. Anything red: one
+  `land: REFUSED <why>` line, nothing lands. `--dry-run` stops before the fast-forward. One landing at a time.
+- **Pull work:** `python3 Scripts/issue.py list --area <area> --open` → `take ID --by <session>` → fix it with a headless
+  test → land → `issue.py done ID --sha <sha> --test <test>`. Found something? `issue.py add --area … --title … --steps …`.
+- **On every hot/dev move:** launchd (`com.lumina.loop.validator`, WatchPaths on the ref: no polling) queues one run (a
+  newer push replaces a queued one) under `test_guard --name validator --screen` with a 60 min limit, in its own checkout
+  (`~/Library/Caches/com.lumina.dev/validate`): `probe.sh smoke` + `screens`, each `Tools/loop/metrics/*.sh OUTDIR` (writes
+  `OUTDIR/<name>.json`: `prosim` {personas: {name: {min_per_1000, keep_agreement}}}, `speed` {next_photo_p95_ms,
+  zoom100_p95_ms}), the planner's newest held-out eval. Then a row in `scoreboard.jsonl` (`python3 Scripts/scoreboard.py`),
+  a `regression` issue for each number worse than the last row beyond `scoreboard.TOLERANCE`, and `inbox/<sha8>.json`
+  (verdict, who landed it, what changed) for the live-loop worker and the coordinator. Never LUMINA_LONG.
+- **Stop:** `bash Scripts/stop_tests.sh` stops a run and clears the queue; `--off` stops everything (the validator queues
+  nothing while `.tests-off` exists). `python3 Scripts/validator.py status | uninstall | install`.
 
 ## Rules that bite
 
