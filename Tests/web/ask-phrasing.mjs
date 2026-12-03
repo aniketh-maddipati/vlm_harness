@@ -102,17 +102,22 @@ for (const [n, A] of FX.asks.entries()) {
 const live = [];
 if (only == null) {
   const lv = (c, m, x) => { live.push(c ? null : m); console.log((c ? 'ok   ' : 'FAIL ') + m + (c ? '' : '  ' + JSON.stringify(x))); };
-  // B1: the quick answer (check false) finds 1, the checked one 3 and takes 1.5 s: typing settles on 3, ⏎ shows 3, also when ⏎ comes before the check is in
+  // B1 + speed (owner 2026-12-03: "lets make queries faster"): the typed count is the count ⏎ shows. A quick answer (check false) that finds the thing is shown on ⏎ at once
+  // and no closer look is asked; a hard ask (the quick answer found nothing) waits for the closer look, saying so, and shows what it found
   for (const w of ['kite', 'kites']) { for (const i of [3, 4, 11]) bridge.siglip[rel(i)][w] = 0.3; (bridge.siglipQuick = bridge.siglipQuick || {})[w] = { [rel(3)]: 0.3 }; } bridge.matchCheckMs = 1500;
-  const B1 = async early => { await L(() => { const l = __lumina.logic(); l._amC = {}; l._amWP = {}; }); await page.keyboard.press('Slash'); await page.waitForTimeout(150); await page.keyboard.press('Meta+A'); await page.keyboard.press('Backspace');
+  const sayNow = () => L(() => { const e = document.querySelector('[data-lumina="ask-say"]'); return e ? e.textContent : ''; });
+  const B1 = async early => { await L(() => { const l = __lumina.logic(); l._amC = {}; l._amWP = {}; }); const n0 = (bridge.matchAsks || []).length; await page.keyboard.press('Slash'); await page.waitForTimeout(150); await page.keyboard.press('Meta+A'); await page.keyboard.press('Backspace');
     await page.keyboard.type('kites', { delay: 8 }); let typed = '';
-    let mid = null, wait = null; if (early) { await page.waitForTimeout(700); mid = await L(() => { const e = document.querySelector('[data-lumina="ask-say"]'); return e ? e.textContent : ''; }); } else { await page.waitForFunction(() => { const l = __lumina.logic(), a = l.state.ask, Q = a && l.askQ(l.askEff(a.q)), M = Q && l.askMatchOf(Q); return M && !M.busy; }, null, { timeout: 8000 }).catch(() => {}); await page.waitForTimeout(400);
-      typed = await L(() => { const e = document.querySelector('[data-lumina="ask-say"]'); return e ? e.textContent : ''; }); }
-    await page.keyboard.press('Enter'); if (early) { await page.waitForTimeout(200); wait = await L(() => { const e = document.querySelector('[data-lumina="ask-say"]'); return e ? e.textContent : ''; }); }
-    await page.waitForFunction(() => { const c = window.luminaCanvas, cur = c && c.current ? c.current() : null; return cur && cur.ids; }, null, { timeout: 8000 }).catch(() => {}); await page.waitForTimeout(400);
-    const o = await look(); return { typed, mid, wait, shown: ix(o.ids), why: o.rep || o.why }; };
-  let r = await B1(false); lv(/\b3 photos\b/.test(r.typed) && !/\b1 photo\b/.test(r.typed) && same(r.shown, [3, 4, 11]), 'B1: typing says 3 photos, ⏎ shows the same 3', r); await reset(u0);
-  r = await B1(true); lv(same(r.shown, [3, 4, 11]) && /1 photo so far · checking/.test(r.mid || '') && /looking for “kites”|loading/.test(r.wait || '') && !/^1 photo$/.test(r.wait || ''), 'B1: while the check runs the typed count says "so far · checking"; ⏎ then says it is looking and shows the checked 3, not the quick 1', r); await reset(u0);
+    let mid = null, wait = null; if (early) { await page.waitForTimeout(700); mid = await sayNow(); } else { await page.waitForFunction(() => { const l = __lumina.logic(), a = l.state.ask, Q = a && l.askQ(l.askEff(a.q)), M = Q && l.askMatchNow(Q); return M && !M.busy && !(l.askMatchOf(Q) || {}).busy; }, null, { timeout: 8000 }).catch(() => {}); await page.waitForTimeout(400); typed = await sayNow(); }
+    const t0 = Date.now(); await page.keyboard.press('Enter'); if (early) { await page.waitForTimeout(200); wait = await sayNow(); }
+    await page.waitForFunction(() => { const c = window.luminaCanvas, cur = c && c.current ? c.current() : null; return cur && cur.ids; }, null, { timeout: 8000, polling: 10 }).catch(() => {}); const ms = Date.now() - t0; await page.waitForTimeout(400);
+    const o = await look(), checked = (bridge.matchAsks || []).slice(n0).filter(m => m.content === 'kites' && m.check !== false).length; return { typed, mid, wait, ms, checked, shown: ix(o.ids), why: o.rep || o.why }; };
+  let r = await B1(false); lv(/\b1 photo\b/.test(r.typed) && same(r.shown, [3]) && r.checked === 0, 'B1: the quick answer found it: typing says 1 photo, ⏎ shows the same 1, no closer look asked', r); await reset(u0);
+  r = await B1(true); lv(same(r.shown, [3]) && r.ms < 400 && r.checked === 0, 'speed: ⏎ on a found quick answer shows it at once (no 1.5 s check)', r); await reset(u0);
+  for (const w of ['kite', 'kites']) bridge.siglipQuick[w] = { [rel(3)]: 0.05 };   // a hard ask: the quick answer finds nothing
+  r = await B1(false); lv(/\b3 photos\b/.test(r.typed) && same(r.shown, [3, 4, 11]) && r.checked === 1, 'B1, hard ask: typing settles on the closer look\'s 3, ⏎ shows the same 3', r); await reset(u0);
+  r = await B1(true); lv(same(r.shown, [3, 4, 11]) && /looking for “kites”|loading/.test(r.wait || '') && r.checked === 1, 'B1, hard ask: ⏎ before the closer look is in says it is looking, then shows its 3', r); await reset(u0);
+  for (const w of ['kite', 'kites']) bridge.siglipQuick[w] = { [rel(3)]: 0.3 };
   // live loop 1bb37249 (d): a slow lookup, then new text: the old phrase's "looking for" is gone at the next keystroke
   bridge.matchCheckMs = 3000; await L(() => { const l = __lumina.logic(); l._amC = {}; l._amWP = {}; });
   await page.keyboard.press('Slash'); await page.waitForTimeout(150); await page.keyboard.press('Meta+A'); await page.keyboard.press('Backspace'); await page.keyboard.type('kites', { delay: 8 }); await page.keyboard.press('Enter'); await page.waitForTimeout(300);
@@ -130,6 +135,18 @@ if (only == null) {
   st = await L(() => { const e = document.querySelector('[data-lumina="ask-say"]'); return { say: e ? e.textContent : '', fix: __lumina.logic().askCalc().fixQ }; });
   await page.keyboard.press('Tab'); await page.waitForTimeout(200); const q2 = await L(() => __lumina.logic().state.ask && __lumina.logic().state.ask.q);
   lv(st.fix === 'blurry' && /⇥ “blurry”/.test(st.say) && q2 === 'blurry', '(a) typing "blury": ⇥ “blurry” before ⏎, ⇥ takes it', { ...st, q2 }); await reset(u0);
+  // owner ruling 2026-12-03, autocomplete: the ghost completes only the word being typed (never adds a word, never rewrites the line); a word fix is taken on → too
+  { const G = {}; await page.keyboard.press('Slash'); await page.waitForTimeout(150);
+    for (const q of ['out', 'out of fo', 'foc', 'back', 'light', 'eyes', 'night sho', 'kep', 'da', 'the hot', 'in foc', 'blue s', 'statues wi']) {
+      await page.keyboard.press('Meta+A'); await page.keyboard.press('Backspace'); await page.keyboard.type(q, { delay: 5 }); await page.waitForTimeout(120);
+      G[q] = await L(() => { const l = __lumina.logic(), g = l.askGhost(l.state.ask); return { cand: g && g.cand ? g.cand.to : null, list: g && g.list ? g.list.map(x => x.to) : [] }; }); }
+    await page.keyboard.press('Meta+A'); await page.keyboard.press('Backspace'); await page.keyboard.press('Escape'); await page.waitForTimeout(150);
+    const bad = Object.entries(G).flatMap(([q, g]) => [g.cand, ...g.list].filter(Boolean).filter(to => !to.startsWith(q) || /\s/.test(to.slice(q.length).trim())).map(to => q + ' → ' + to));
+    lv(!bad.length && Object.values(G).filter(g => g.cand).length >= 3, 'autocomplete: what it offers completes only the word being typed, never a new word or a rewrite', { bad, G }); }
+  await page.keyboard.press('Slash'); await page.waitForTimeout(150); await page.keyboard.press('Meta+A'); await page.keyboard.press('Backspace'); await page.keyboard.type('blury', { delay: 8 });
+  await page.waitForFunction(() => (__lumina.logic().askCalc() || {}).fixQ === 'blurry', null, { timeout: 3000 }).catch(() => {});
+  await page.keyboard.press('ArrowRight'); await page.waitForTimeout(200); st = await L(() => __lumina.logic().state.ask && __lumina.logic().state.ask.q);
+  lv(st === 'blurry', 'autocomplete: → at the end takes the word fix too', st); await reset(u0);
   // B3: a find, then Esc (the line not focused): the canvas goes home and the line is at rest, no "arranged", no "all"
   await ask('statues'); const f = await look(); await L(() => { const el = document.activeElement; if (el) el.blur(); }); await page.keyboard.press('Escape'); await page.waitForTimeout(500);
   const rest = await L(() => { const e = document.querySelector('[data-lumina="ask-rest"]'), d = document.querySelector('[data-lumina="ask-rest-dock"]'), i = document.querySelector('[data-lumina="ask"]'), a = __lumina.logic().state.ask, c = window.luminaCanvas, cur = c && c.current ? c.current() : null;

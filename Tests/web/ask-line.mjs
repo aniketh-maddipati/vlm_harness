@@ -37,9 +37,10 @@ const { ok, start, D1, D2, days, same, finish, path } = await askSetup('ask-line
 
   // typing: a preview, never Pick's keys
   await type('da'); s = await st();
-  ok(s.ghost === 'day 1' && s.ask === 'da', 'ghost text ahead of the caret', s);
+  ok(s.ghost === 'day' && s.ask === 'da', 'ghost text ahead of the caret: the word being typed, never the number after it (owner 2026-12-03)', s);
   await key('Tab', 250); s = await st();
-  ok(s.ask === 'day 1 ' && s.focus, 'tab takes the ghost', s);
+  ok(s.ask === 'day' && s.focus, 'tab takes the ghost', s);
+  await type(' 1 '); s = await st();
   ok(same(s.ring, days(5, 0)) && s.tagged === 9, 'day 1 rings the five photos of day 1 and no other', s.ring);
   ok(s.say === '5 photos' && s.crumbs.length === 0 && s.up === '0' && s.parts[0] === 'day 15' && s.parts[s.parts.length - 1].endsWith('preview'), 'the count shows right of the text, nothing above it; the parts and their counts are askCalc()\'s', s);
   ok(s.dim === 0, 'no tile is dimmed by the preview', s.dim);
@@ -222,20 +223,22 @@ const { ok, start, D1, D2, days, same, finish, path } = await askSetup('ask-line
   await shot('ghost-0-empty');
   // prefix: the ghost is the word that fits what is typed, grey, after the caret; the candidates each carry how many photos the line would then name
   await type('da'); s = await st(); let g = await ghost(), c = await cands();
-  ok(s.ghost === 'day 1' && g && g.t === 'y 1' && /rgb\(125, 121, 113\)/.test(g.c) && (await above()).up === '0', '"da": the ghost finishes it as "day 1", grey, after the caret, nothing above the text', [s.ghost, g]);
+  ok(s.ghost === 'day' && g && g.t === 'y' && /rgb\(125, 121, 113\)/.test(g.c) && (await above()).up === '0', '"da": the ghost finishes the word as "day" (never adds "1"), grey, after the caret, nothing above the text', [s.ghost, g]);
   ok(c[0] === 'day 1:scope:5' && c[1] === 'day 2:scope:4' && !c.some(x => /^dark:/.test(x)) && c.includes('darker:verb:9'), 'the candidates: day 1 (5 photos) before day 2 (4), a word naming no photo (dark) not offered; darker, a look that runs since 2026-12-03, after them', c);
   await shot('ghost-1-prefix');
   // ⇥ takes it; ⇥ again, with the line untouched, swaps it for the next word that fit; ⇧⇥ goes back
   await key('Tab', 250); s = await st();
-  ok(s.ask === 'day 1 ' && s.focus && s.ghost === 'day 1 ' && same(s.ring, days(5, 0)), '⇥ takes the ghost (with its space); nothing is offered after it yet, since ⇥ now cycles', [s.ask, s.ghost, s.ring]);
+  ok(s.ask === 'day' && s.focus && s.ghost === 'day', '⇥ takes the word (no space: the day number is the owner\'s to type); ⇥ now cycles', [s.ask, s.ghost, s.ring]);
   const kb = () => L(() => (document.body.innerText.match(/next · [^\n]*/i) || [''])[0]);
-  ok(/^next · day 2/i.test(await kb()), 'the key bar says what ⇥ would swap it for', await kb());
+  ok(/^next · darker/i.test(await kb()), 'the key bar says what ⇥ would swap it for (one "day" for day 1 and day 2)', await kb());
   await key('Tab', 250); s = await st();
-  ok(s.ask === 'day 2 ' && same(s.ring, days(0, 4)), '⇥ again: day 2, previewed', [s.ask, s.ring]);
+  ok(s.ask === 'darker ', '⇥ again: the next word that fit', [s.ask, s.ring]);
   await key('Shift+Tab', 250); s = await st();
-  ok(s.ask === 'day 1 ', '⇧⇥: back to day 1', s.ask);
-  await key('Tab', 250); s = await st(); const dk = s.ask; await key('Tab', 250); await key('Tab', 250); s = await st();
-  ok(dk === 'day 2 ' && s.ask === 'day 1 ', '⇥ past the last word that fit (darker) comes round to the first', [dk, s.ask]);
+  ok(s.ask === 'day', '⇧⇥: back to day', s.ask);
+  await key('Tab', 250); s = await st(); const dk = s.ask; await key('Tab', 250); s = await st();
+  ok(dk === 'darker ' && s.ask === 'day', '⇥ past the last word that fit (darker) comes round to the first', [dk, s.ask]);
+  await type(' 1 '); s = await st();
+  ok(s.ask === 'day 1 ' && same(s.ring, days(5, 0)), 'the number typed: day 1, previewed', [s.ask, s.ring]);
   await shot('ghost-2-cycle');
   // a verb is offered only while the line has none; typing ends the cycle and the next word's ghost shows
   await type('ke'); s = await st(); c = await cands();
