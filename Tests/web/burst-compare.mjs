@@ -91,6 +91,9 @@ const j0 = G[1].ids[0]; await page.hover('[data-row] [data-tile="' + j0 + '"]');
 ok(p.id === j0 && p.blink.includes('1'), 'the pointer over a tile shows that photo\'s faces; a face with a blink flag says so (ready for the model\'s)', p);
 await key('Shift+Enter', 0); await drawn(); b = await bn();
 ok(b.i === 0 && b.cur === k1 && (await panel()).id === k1, '⇧⏎: back to burst 1, on its kept photo (the panel follows the cursor, not the old hover)', [b.i, b.cur, k1, await panel()]);
+const j1 = G[0].ids.find(id => id !== k1); await page.hover('[data-row] [data-tile="' + j1 + '"]'); await wait(200); p = await panel();
+ok(p.id === j1, 'after the jump, a real move onto another tile shows its faces (live-loop 52a72c1d)', [j1, p]);
+await page.mouse.move(2, 2); await L(id => __lumina.logic().setState({ cur: id }), k1); await wait(150);
 await key('ArrowDown', 150); b = await bn(); ok(b.i === 1, '↓: the next line (here the next burst\'s)', b.i); await key('ArrowUp', 150); ok((await bn()).i === 0, '↑: back');
 await L(id => __lumina.logic().setState({ cur: id }), k1); await wait(120); await shot('2-grid-decided');
 
