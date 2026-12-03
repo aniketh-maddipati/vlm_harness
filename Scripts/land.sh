@@ -99,21 +99,28 @@ if [[ $INNER == 0 ]]; then
   mkdir -p "$LOOP/landq"; QF="$LOOP/landq/$$.json"
   printf '{"pid": %s, "branch": "%s", "by": "%s", "area": "%s", "worktree": "%s", "sha": "%s", "since": "%s"}\n' "$$" "$BRANCH" "$BY" "$AREA" "$ROOT" "$(git rev-parse HEAD)" "$(date +%Y-%m-%dT%H:%M:%S)" >"$QF"
   trap 'rm -f "${LUMINA_LAND_FROZEN:-}" "$QF" "$LOOP/landq/result-$$.json"' EXIT
-  wait_slot land "$LOOP/landq/result-$$.json"; wrc=$?
-  (( wrc >= 100 )) && exit $(( wrc - 100 ))           # landed (or refused) in another landing's batch
-  [[ $wrc == 0 ]] || refuse "another landing kept the slot past ${LUMINA_LAND_WAIT:-1800} s" 75
-  rm -f "$QF"                                          # in the slot now: no batch takes it
-  # The slot's limit: 20 min for one landing, 10 more per other waiter a batch may take (halves gate again), 60 at most.
-  nq=$(find "$LOOP/landq" -maxdepth 1 -name '[0-9]*.json' 2>/dev/null | wc -l | tr -d ' ')
-  slot_limit=$(( 1200 + 600 * nq )); (( slot_limit > 3600 )) && slot_limit=3600
-  LUMINA_LAND_OUTER=$$ python3 "$HERE/test_guard.py" run --quiet --name land --limit "${LUMINA_LAND_LIMIT:-$slot_limit}" -- bash "$LUMINA_LAND_FROZEN" --inner "$BRANCH" ${extra[@]+"${extra[@]}"}
-  rc=$?
+  tries=0
+  while :; do
+    wait_slot land "$LOOP/landq/result-$$.json"; wrc=$?
+    (( wrc >= 100 )) && exit $(( wrc - 100 ))         # landed (or refused) in another landing's batch
+    [[ $wrc == 0 ]] || refuse "another landing kept the slot past ${LUMINA_LAND_WAIT:-1800} s" 75
+    # The slot's limit: 20 min for one landing, 10 more per other waiter a batch may take (halves gate again), 60 at most.
+    nq=$(find "$LOOP/landq" -maxdepth 1 -name '[0-9]*.json' 2>/dev/null | wc -l | tr -d ' ')
+    slot_limit=$(( 1200 + 600 * (nq > 0 ? nq - 1 : 0) )); (( slot_limit > 3600 )) && slot_limit=3600
+    # The inner takes this waiter out of landq once it holds the slot (no batch takes a landing that is in the slot).
+    LUMINA_LAND_OUTER=$$ python3 "$HERE/test_guard.py" run --quiet --name land --limit "${LUMINA_LAND_LIMIT:-$slot_limit}" -- bash "$LUMINA_LAND_FROZEN" --inner "$BRANCH" ${extra[@]+"${extra[@]}"}
+    rc=$?
+    # Refused at the door: another landing took the slot in the same instant. Back in line (still in landq).
+    if [[ $rc == 75 && ! -e $OFF && -f $QF ]] && (( ++tries <= 30 )); then sleep 1; continue; fi
+    break
+  done
   [[ $rc == 75 ]] && refuse "another landing is running (only one at a time; python3 Scripts/test_guard.py status shows it)" 75
   [[ $rc == 124 ]] && refuse "the landing reached its $(( ${LUMINA_LAND_LIMIT:-$slot_limit} / 60 )) min limit and was stopped" 1
   exit "$rc"
 fi
 
 # ——— inner (inside the guarded run)
+[[ -n ${LUMINA_LAND_OUTER:-} ]] && rm -f "$LOOP/landq/$LUMINA_LAND_OUTER.json"   # in the slot: no batch takes it now
 t0=$SECONDS
 stamp="$(date +%Y%m%d-%H%M%S)"
 LOG="$LOOP/land/$stamp-${BRANCH//\//_}"; mkdir -p "$LOG"
