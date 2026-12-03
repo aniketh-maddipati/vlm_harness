@@ -62,6 +62,11 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     static let maxFirst = 240
     /// Each face's age for asks that name people by age (`lumina.ages`). Debug builds only.
     private(set) lazy var askAges = SetsAskAges(ingest: ingest)
+    /// Who is who (`lumina.people`): the people the photographer named, found across the shoot's faces. Debug builds only.
+    private(set) lazy var askPeople = SetsAskPeople(ingest: ingest)
+    /// HEIC and JPEG files that arrived by AirDrop while the Downloads watch was on: the only ones `askPeople` may read
+    /// from the watched folder, by name (a reference photo of the bride sent from a phone).
+    private var peopleArrivals: Set<String> = []
     #endif
     /// SigLIP 2's embedding of each photo, for wide search (`lumina.match`, `lumina.matchIndex`): the bundled Core ML models
     /// in every build; a Debug build with `LUMINA_ASK_SIGLIP=server` uses the research server on the loopback instead.
@@ -893,6 +898,13 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             let held = askAges.held(items)
             for (p, f) in held { out[p.rel] = f.map { x -> [String: Any] in var d: [String: Any] = ["box": x.b]; if let a = x.a { d["age"] = a }; if let s = x.s { d["sure"] = s }; return d } }
             return (["photos": out, "measured": held.count, "total": items.count, "running": askAges.running, "model": !askAges.noModel], nil)
+        case "askPeople":
+            // Who is who (Debug builds only, Release has no such op; owner 2026-12-03: names + matching, kept in the app's own
+            // shoot folder, one button deletes them). `do`: list, add (a picture's bytes `image`, a name that arrived by
+            // AirDrop `airdrop`, or a face of the shoot `item` + `box`), remove, restore, rename, clear, match, peek. Kept in
+            // `people.json` (names, roles, sides, one feature print and one small crop per person); the shoot's own faces'
+            // prints are made in memory, nothing leaves the Mac, no model.
+            return (await askPeopleOp(body), nil)
         #endif
         case "askSiglip":
             // Wide search's index of the photos named: each photo's embedded preview at 768 px goes through the bundled
@@ -1097,6 +1109,8 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             if let kept = shoots.askIndex(id) { askIndex.seed(kept) }
             askAges.clear()
             if let kept = shoots.askAges(id) { askAges.seed(kept) }
+            askPeople.clear()
+            if let kept = shoots.askPeople(id) { askPeople.seed(kept) }
             #endif
             faces.clear()
             if let kept = shoots.faces(id).flatMap(SetsFaces.Kept.decode) { faces.seed(kept) }
@@ -1736,6 +1750,76 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
         }
     }
 
+    #if DEBUG
+    // MARK: Who is who (askPeople)
+
+    private func askPeopleOp(_ body: [String: Any]) async -> Any {
+        let what = body["do"] as? String ?? "list", P = askPeople
+        let save = { [shoots, shootId] in
+            guard let id = shootId else { return }
+            if let json = P.kept() { try? shoots.saveAskPeople(id, json) } else { shoots.removeAskPeople(id) }
+        }
+        switch what {
+        case "add":
+            guard shootId != nil else { return ["why": "open a shoot first"] }
+            let role = body["role"] as? String ?? "other", name = SetsAskPeople.clean(body["name"])
+            guard SetsAskPeople.roles.contains(role) else { return ["why": "bride, groom or someone else"] }
+            let box = (body["box"] as? [Any])?.compactMap { ($0 as? NSNumber)?.doubleValue }
+            var from = "file", image: CGImage?
+            if let b64 = body["image"] as? String, let data = Data(base64Encoded: b64.components(separatedBy: ",").last ?? "") {
+                image = await Task.detached(priority: .userInitiated) { SetsAskPeople.image(data) }.value
+            } else if let n = body["airdrop"] as? String, peopleArrivals.contains(n), let folder = phoneAirdropFolder {
+                from = "airdrop"; let url = folder.appendingPathComponent(n)
+                image = await Task.detached(priority: .userInitiated) { SetsAskPeople.image(url: url) }.value
+            } else if let p = Self.ingestPreview(body["item"]), !ingest.isGone(p.rel) {
+                from = "shoot"; let ing = ingest
+                image = await Task.detached(priority: .userInitiated) { (try? ing.preview(p)).flatMap(SetsAskPeople.image) }.value
+            }
+            guard let image else { return ["why": "that picture can’t be read"] }
+            guard let ref = await Task.detached(priority: .userInitiated, operation: { SetsAskPeople.reference(image: image, box: box?.count == 4 ? box : nil) }).value else {
+                return ["why": "no face found in that picture"]
+            }
+            guard let p = P.add(name: name, role: role, side: body["side"] as? String, print: ref.print, face: ref.face, from: from) else { return ["why": "too many people named"] }
+            save(); LuminaLog.app.notice("ask people: one added (\(from, privacy: .public))")
+            return ["person": SetsAskPeople.full(p), "people": P.list]
+        case "remove":
+            guard let id = body["id"] as? String, let p = P.remove(id) else { return ["people": P.list] }
+            save(); return ["removed": SetsAskPeople.full(p), "people": P.list]
+        case "restore":
+            let back = (body["people"] as? [Any] ?? [body["person"] as Any]).compactMap(SetsAskPeople.person)
+            for p in back { _ = P.restore(p) }
+            save(); return ["people": P.list]
+        case "rename":
+            guard let id = body["id"] as? String else { return ["people": P.list] }
+            let side: String?? = body.keys.contains("side") ? .some(body["side"] as? String) : .none
+            let p = P.rename(id, name: body["name"] == nil ? nil : SetsAskPeople.clean(body["name"]), side: side)
+            if p != nil { save() }
+            return ["people": P.list]
+        case "clear":
+            let all = P.list.isEmpty ? [] : (try? JSONDecoder().decode(SetsAskPeople.Kept.self, from: P.kept() ?? Data()))?.people.map(SetsAskPeople.full) ?? []
+            P.removeAll(); save(); LuminaLog.app.notice("ask people: all removed")
+            return ["removed": all, "people": [] as [Any]]
+        case "match":
+            let items = (body["items"] as? [[String: Any]] ?? []).compactMap(Self.ingestPreview)
+            if body["fill"] as? Bool ?? true {
+                let fc = faces
+                P.fill(items, faces: { p in await fc.faces(p)?.map(\.box) }, done: {})
+            }
+            let m = P.match(items, debug: body["debug"] as? Bool == true)
+            return ["photos": m.photos, "measured": m.measured, "total": items.count, "running": P.running, "people": P.list]
+        case "peek":
+            guard let n = body["airdrop"] as? String, peopleArrivals.contains(n), let folder = phoneAirdropFolder else { return NSNull() }
+            let url = folder.appendingPathComponent(n)
+            return await Task.detached(priority: .utility) { () -> Any in
+                guard let img = SetsAskPeople.image(url: url), let j = SetsAskPeople.jpeg(img, pixels: 240) else { return NSNull() }
+                return "data:image/jpeg;base64," + j.base64EncodedString()
+            }.value
+        default:
+            return ["people": P.list, "airdrop": phoneAirdropFolder != nil]
+        }
+    }
+    #endif
+
     // MARK: Skim's live AirDrop (SkimAirdrop)
 
     /// The bridge, held weakly by the watch's callbacks (they run on the watch's queue).
@@ -1915,6 +1999,9 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     private func phoneAirdropArrived(_ batch: SetsDownloadsWatcher.Batch, in folder: URL) {
         guard phoneAirdropFolder == folder else { return }
         phoneAirdrop.arrived(batch.raws)
+        #if DEBUG
+        peopleArrivals.formUnion(batch.lossyNames.filter { !$0.hasPrefix(".") && !$0.contains("/") })
+        #endif
         LuminaLog.app.notice("phone airdrop: \(batch.raws.count, privacy: .public) RAW, \(batch.lossy, privacy: .public) HEIC or JPEG arrived")
         let told: [String: Any] = ["raws": batch.raws.map { ["name": $0.name, "size": $0.size] as [String: Any] }, "lossy": batch.lossyNames]
         push("__lumina.phoneAirdrop && __lumina.phoneAirdrop(\(Self.json(told)))")

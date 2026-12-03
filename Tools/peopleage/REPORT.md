@@ -60,6 +60,33 @@ they stay visible in the rest. "Grandparents": the two portrait faces sure, the 
 
 Per photo on the whole shoot: older relatives 14 sure, 11 maybe; grandparents 2 sure, 3 maybe; the kids none (there are none).
 
+## Who is who (names the photographer gives, Debug)
+
+The photographer names the bride, the groom and anyone important from one photo each (drop, choose, a frame of the shoot,
+AirDrop); `lumina.people` → `SetsAskPeople` finds them across the shoot. A face is Vision's general feature print
+(`VNGenerateImageFeaturePrintRequest` rev 2, 768 floats) of its 1.8 × crop: about 7 ms a face, no model to fetch, nothing
+leaves the Mac. Labels: who is who on mehendi by eye (188 faces, the bride 138, 36 others in five named people and loose
+faces; by Claude, not the owner, in `~/LuminaEvidence/people-age/mehendi/who-labels.json`). Numbers:
+`Tools/peopleage/who_prints.swift` + `who_score.py`.
+
+- One photo against the rest is weak: AUC 0.79–0.85 (three photos together 0.83). Not enough to name a face on its own.
+- The shoot is what works: the same person a moment apart is very close, so the match grows one close face at a time.
+
+| chain | the bride found (from any one of 4 seeds) | anyone else's faces |
+|---|---|---|
+| 0.35 | 12–23 / 137 | 0 |
+| **0.40** | **86 / 137, the same 86 from every seed** | **0** |
+| 0.45 | 107 / 137 | 4, and a friend's seed pulls in 108 of the bride's |
+
+At 0.40 no other person's seed reaches the bride or anyone else. Maybe = within 0.50 of a found face: +20 of hers, 2 of
+other people's. 31 of her 138 stay in the rest (still shown). `PeopleMatch` ships 0.40 / 0.50; a reference no face is
+within 0.40 of (a phone photo in other light, untested) seeds only a maybe from its nearest face within 0.55.
+
+The couple's sure faces anchor `LuminaAsk.cohort` (their ages' median, their spread when 3 or more): "aunts and uncles"
+is read against the couple instead of the largest young cluster. On mehendi the bride is that cluster already, so it
+changes little there; it matters where the young guests outnumber the couple (`Tests/web/people-who.mjs`: friends at
+37–38 had made relatives at 44 only maybe; anchored on the couple at 33–34 they are sure).
+
 ## Faster: a small Core ML age model (not fetched: needs the owner's yes)
 
 36 s / 100 faces is a background job (mehendi: 67 s, kept after in `ages.json`). A dedicated age regressor on the Neural Engine
