@@ -1012,8 +1012,9 @@ class Component extends DCLogic {
     if(o.only==='people'){ const L=window.lumina; if(!L||typeof L.faces!=='function') return {ok:false,why:'faces are found on the Mac'}; const fc=this._fc||{}, want=gs.map(g=>g.ranked[0].id).filter(id=>!(id in fc));
       if(want.length){ const tok=this._bvTok=(this._bvTok||0)+1; this.say('looking for faces · '+want.length+(want.length===1?' burst':' bursts')+'…'); Promise.all(want.map(id=>this.facesAsk(id))).then(()=>{ if(this._dead||this._bvTok!==tok) return; const r=this.bvOpen(o); if(!r.ok) this.say(r.why); }); return {ok:true,n:gs.length,pending:true}; }
       gs=gs.filter(g=>{ const L=fc[g.ranked[0].id]; return Array.isArray(L)&&L.length>0; }); if(!gs.length) return {ok:false,why:'no bursts with people'}; }
+    let rk=false; if(o.order==='eyes'){ const r=this.bvEyes(gs,o,()=>this.bvOpen(o)); if(r.pending) return {ok:true,n:gs.length,pending:true}; gs=r.gs; rk=r.ranked; }
     const el=this.scrollRef.current, was=s.bv||s.tv, back=was&&was.back?was.back:{cur:s.cur,top:el?el.scrollTop:0}, at={}; this.data.order.forEach((id,k)=>{ at[id]=k; });
-    let i=o.at!=null?Math.max(0,Math.min(gs.length-1,o.at)):gs.findIndex(g=>at[g.frames[g.frames.length-1].id]>=(at[s.cur]||0)); if(i<0) i=0;
+    let i=o.at!=null?Math.max(0,Math.min(gs.length-1,o.at)):rk?0:gs.findIndex(g=>at[g.frames[g.frames.length-1].id]>=(at[s.cur]||0)); if(i<0) i=0;
     this._bvFr={}; const bv={k:o.kind==='one'?'one':'compare',gids:gs.map(g=>g.gid),i,id:null,order:o.order==='eyes'?'eyes':null,only:o.only==='people'?'people':null,out:{},say:o.say||'',back,fv:0};
     this.bvEnter(bv,i,{tv:null}); return {ok:true,kind:bv.k,n:gs.length}; }
   bvEnter(bv,i,extra){ const s=this.state, ids=this.bvIds(bv,i), kept=ids.find(id=>s.marks[id]==='keep'&&!s.flags[id]), id=ids.includes(bv.id)?bv.id:kept||this.bvPick(ids);
@@ -1078,6 +1079,14 @@ class Component extends DCLogic {
   // panel shows them at loupe size. Faces and previews of this burst and the next two are asked for ahead, this burst first, the cursor's photo first of all.
   static BG_W = 232; static BG_WL = 328;
   bgPickOf(g){ const P=this._bgPk||(this._bgPk={}); return P[g.gid]||(P[g.gid]=this.bvPick(g.ranked.map(f=>f.id))); }
+  // eyes open first orders the bursts too (live pass 52a72c1d: it started on burst 1, which has no faces): bursts with faces first, by their best frame's eyes
+  // (no blink beats a blink, then the lowest face quality highest), faceless bursts last, time order between equals; measured first on each burst's best
+  // three (at most 200 bursts), then the pass opens on the first. No faces from the Mac: time order, as before.
+  bvEyes(gs,o,reopen){ const L=window.lumina; if(!L||typeof L.faces!=='function') return {gs,ranked:false}; const fc=this._fc||{}, C=g=>g.ranked.slice(0,Component.BV_N||3), want=[];
+    gs.slice(0,200).forEach(g=>C(g).forEach(f=>{ if(!(f.id in fc)) want.push(f.id); }));
+    if(want.length){ const tok=this._bvTok=(this._bvTok||0)+1, nb=gs.slice(0,200).filter(g=>C(g).some(f=>!(f.id in fc))).length; this.say('looking for eyes · '+nb+(nb===1?' burst':' bursts')+'…'); Promise.all(want.map(id=>this.facesAsk(id))).then(()=>{ if(this._dead||this._bvTok!==tok) return; const r=reopen(); if(!r.ok) this.say(r.why); }); return {pending:true}; }
+    const sc=g=>{ let b=null; C(g).forEach(f=>{ const F=fc[f.id]; if(!Array.isArray(F)||!F.length) return; const v=(F.some(x=>x.blink===true)?0:2)+Math.min(...F.map(x=>typeof x.quality==='number'?x.quality:0)); if(b==null||v>b) b=v; }); return b; };
+    const out=gs.map((g,r)=>({g,r,v:sc(g)})).sort((a,b)=>(a.v==null)-(b.v==null)||(b.v||0)-(a.v||0)||a.r-b.r).map(x=>x.g); return {gs:out,ranked:true}; }
   // people only: the bursts whose best frame has a face (measured first, at most 200 bursts); the pass opens when they are in
   bvPeople(gs,o,reopen){ const L=window.lumina; if(!L||typeof L.faces!=='function') return {why:'faces are found on the Mac'}; const fc=this._fc||{}, want=gs.slice(0,200).map(g=>g.ranked[0].id).filter(id=>!(id in fc));
     if(want.length){ const tok=this._bvTok=(this._bvTok||0)+1; this.say('looking for faces · '+want.length+(want.length===1?' burst':' bursts')+'…'); Promise.all(want.map(id=>this.facesAsk(id))).then(()=>{ if(this._dead||this._bvTok!==tok) return; const r=reopen(); if(!r.ok) this.say(r.why); }); return {pending:true}; }
@@ -1086,9 +1095,10 @@ class Component extends DCLogic {
   bgOpen(o){ o=o||{}; const s=this.state; if(s.view!=='cull'||!this.data.order.length) return {ok:false,why:'bursts are for Sort'}; if(s.pass===2||s.pass===3) return {ok:false,why:'bursts · in all photos only'};
     let gs=this.bvGroups(o.ids&&o.ids.length?o.ids:null); if(!gs.length) return {ok:false,why:o.ids&&o.ids.length?'no bursts among these':'no bursts here'};
     if(o.only==='people'){ const r=this.bvPeople(gs,o,()=>this.bgOpen(o)); if(r.pending) return {ok:true,n:gs.length,pending:true}; if(r.why) return {ok:false,why:r.why}; gs=r.gs; }
+    let rk=false; if(o.order==='eyes'){ const r=this.bvEyes(gs,o,()=>this.bgOpen(o)); if(r.pending) return {ok:true,n:gs.length,pending:true}; gs=r.gs; rk=r.ranked; }
     const el=this.scrollRef.current, at={}; this.data.order.forEach((id,k)=>{ at[id]=k; }); this._bgPk={}; this._bgHov=null;
     const back=s.bg?s.bg.back:{cur:s.cur,unf:!!s.unf,open:s.open,top:el?el.scrollTop:0}, set=new Set(); gs.forEach(g=>g.frames.forEach(f=>set.add(f.id)));
-    let i=o.at!=null?Math.max(0,Math.min(gs.length-1,o.at)):gs.findIndex(g=>at[g.frames[g.frames.length-1].id]>=(at[s.cur]||0)); if(i<0) i=0;
+    let i=o.at!=null?Math.max(0,Math.min(gs.length-1,o.at)):rk?0:gs.findIndex(g=>at[g.frames[g.frames.length-1].id]>=(at[s.cur]||0)); if(i<0) i=0;
     const bg={gids:gs.map(g=>g.gid),set,order:o.order==='eyes'?'eyes':null,only:o.only==='people'?'people':null,say:o.say||'',back,fv:0};
     const id=this.bgLand(gs[i],bg.order); this._railCur=id; this.setState({bg,open:null,shown:null,large:false,zoom:false,tv:null,bv:null,cur:id},()=>{ this.measure(); this.bgTop(gs[i]); this.bgWarm(); this.bgEyes(gs[i],id); });
     this.say('bursts · '+gs.length+' · ⏎ next burst · esc back'); return {ok:true,kind:'grid',n:gs.length}; }

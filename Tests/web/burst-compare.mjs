@@ -156,8 +156,14 @@ r = await L(() => window.luminaCanvas.do({ op: 'bursts', kind: 'compare' })); ok
 const ask = async (q, ms = 900) => { await key('Slash', 300); await page.keyboard.type(q, { delay: 15 }); await wait(ms); await key('Enter', 1200); };
 await ask('go through the bursts, eyes open first'); await drawn(); await key('Enter', 0); await drawn(); await page.waitForFunction(() => { const l = __lumina.logic(), n = window.luminaCanvas.burstsNow(), g = l.data.G[n.gid]; return g.ranked.slice(0, 6).every(f => f.id in (l._fc || {})); }, null, { timeout: 5000 }).catch(() => {}); await wait(200); b = await bn();
 ok(b && b.kind === 'grid' && b.order === 'eyes' && b.n === 20, '"go through the bursts, eyes open first": the grid pass, eyes first', b);
-{ const g = G[b.i], q = async id => { const F = await facesOf(id); return F.length ? Math.min(...F.map(f => f.quality)) : 0; }, mine = await q(b.cur), best = Math.max(...await Promise.all(g.ranked.slice(0, 6).map(q)));
+{ const g = G.find(x => x.gid === b.gid), q = async id => { const F = await facesOf(id); return F.length ? Math.min(...F.map(f => f.quality)) : 0; }, mine = await q(b.cur), best = Math.max(...await Promise.all(g.ranked.slice(0, 6).map(q)));
   ok(mine === best, 'on a burst with nothing kept, the cursor lands on its photo with the best faces (lowest face quality, highest)', [b.cur, mine, best]); }
+// …and it orders the bursts (live pass 52a72c1d: it started on burst 1, which has no faces): faces first, best eyes first, faceless last, time order between equals
+{ const relOf = {}; G.forEach(g => g.ranked.forEach((id, k) => { relOf[id] = g.rels[g.ids.indexOf(id)]; }));
+  const sc = g => { let v = null; g.ranked.slice(0, 3).forEach(id => { const F = FACES[relOf[id]] || []; if (!F.length) return; const x = (F.some(f => f.blink === true) ? 0 : 2) + Math.min(...F.map(f => f.quality)); if (v == null || x > v) v = x; }); return v; };
+  const want = G.map((g, r) => ({ g, r, v: sc(g) })).sort((a, b) => (a.v == null) - (b.v == null) || (b.v || 0) - (a.v || 0) || a.r - b.r).map(x => x.g.gid);
+  const got = await L(() => { const bg = __lumina.logic().state.bg; return bg ? bg.gids.slice() : null; }), nf = G.filter(g => sc(g) == null).length;
+  ok(got && got.join() === want.join() && nf > 0 && got.slice(-nf).every(gid => sc(G.find(g => g.gid === gid)) == null), 'eyes open first orders the bursts: faces first by their best eyes, the ' + nf + ' faceless last, the pass opens on the best', [got, want]); }
 await shot('5-eyes-first'); await key('Escape', 300);
 await ask('only bursts with people', 1200); await page.waitForFunction(() => window.luminaCanvas.burstsNow(), null, { timeout: 8000 }).catch(() => {}); b = await bn();
 const withPeople = G.filter(g => NF[plan.find(p => p.rel === g.rels[0]).k] > 0).length;
