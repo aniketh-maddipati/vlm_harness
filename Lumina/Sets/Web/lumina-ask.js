@@ -78,7 +78,7 @@ const PICK={
   scene:{skyline:['cityscape','skyscraper','skyline'],city:['cityscape','skyscraper','building','street','city'],cityscape:['cityscape','skyscraper'],
     buildings:['building','structure','skyscraper'],building:['building','structure','skyscraper'],architecture:['building','structure','tower','clock tower'],
     signs:['sign','street sign','storefront','signage'],sign:['sign','street sign','storefront','signage'],shops:['storefront','shop','store'],shop:['storefront','shop','store'],
-    stores:['storefront','store','shop'],streets:['street','road','alley'],street:['street','road','alley'],towers:['tower','clock tower','skyscraper'],tower:['tower','clock tower','skyscraper'],
+    stores:['storefront','store','shop'],streets:['street','road','alley'],street:['street','road','alley'],towers:['tower'],tower:['tower'], /* exact: "not the tower" drops neither the skyscrapers nor the clock tower (ruled 2026-12-02, trimmed 2026-12-03); a clock tower is asked for by name */
     lights:['light','lamppost','traffic light'],crowds:['crowd','people'],crowd:['crowd','people'],cars:['automobile','car','vehicle'],car:['automobile','car','vehicle'],
     trees:['tree','foliage','plant'],water:['liquid','water','river','sea','lake'],river:['river','water','liquid'],reflections:['water','liquid','lake','river','water body'],reflection:['water','liquid','lake','river','water body'],
     neon:['sign','storefront','light','street sign'],

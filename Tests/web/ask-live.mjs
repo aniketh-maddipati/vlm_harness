@@ -4,6 +4,7 @@
 //   4 a "not" follow-up is named in the step's report                              5 nothing flashes above the line after ⏎ (no crumbs, no what-next chips)
 //   6 / opens the line over the keys sheet, the tour and the large view, and keys typed before it has the focus are the line's
 //   7 a time of day the clock can't place ("night" on a morning shoot) is still offered as the ghost while the image match is up
+//   8 "not the tower" drops the tower label alone, never the skyscrapers or the clock tower (2026-12-03)
 //   node Tests/web/ask-live.mjs
 import { askSetup } from './ask-lib.mjs';
 const { ok, start, finish } = await askSetup('ask-live.mjs', 300);
@@ -89,6 +90,23 @@ const up = L => L(() => ({ open: (document.querySelector('[data-lumina="ask-up"]
   await wait(600);
   const s = await st();
   ok(s.ask === 'night' && s.focus && (await L(() => __lumina.logic().state.undo.length)) === k0, '6: "/night" typed in one burst lands in the line, nothing in Pick', s);
+  await ctx.close();
+}
+// ——— 8: "not the tower" is exact (ruled 2026-12-02, trimmed 2026-12-03): on Vision's tags (the image match not up), the bund shots of day 2
+// carry tower (7), clock tower (6) and skyscraper (8); the not drops the tower alone
+{
+  const prep8 = b => { b.tags = {}; const L8 = { 5: ['bund'], 6: ['bund', 'clock tower'], 7: ['bund', 'tower'], 8: ['bund', 'skyscraper'] }; for (let i = 0; i < 9; i++) b.tags[rel(i)] = { labels: L8[i] || ['street'], faces: 0, text: [] }; };
+  const { ctx, st, L, key, type, wait } = await start(true, { prep: prep8 });
+  await wait(1500);
+  await key('Slash', 300); await type('bund'); await wait(500);
+  ok((await st()).say === '4 photos', '8: bund counts 4 on the tags', (await st()).say);
+  await key('Enter', 900);
+  await type('not the tower'); await wait(500);
+  const s = await st(), sc = await L(() => (window.LuminaAsk.parse('not the tower', window.LuminaAsk.context(__lumina.logic().askItems())).st.scope || []).map(x => x.v));
+  ok(JSON.stringify(sc) === '["tower"]', '8: "not the tower" reads as the tower label alone (no skyscraper, no clock tower)', sc);
+  await key('Enter', 900);
+  const v = await L(() => { const l = __lumina.logic(), B = l.data.byId; return [...document.querySelectorAll('[data-tile]')].map(e => B[e.dataset.tile]).filter(Boolean).map(p => p.path.split('/').pop()).sort(); });
+  ok(v.length === 3 && !v.includes('DSC01008.ARW') && v.includes('DSC01007.ARW') && v.includes('DSC01009.ARW'), '8: bund, then not the tower: 3 tiles — the clock tower and the skyscraper stay', [s.say, v]);
   await ctx.close();
 }
 await finish();
