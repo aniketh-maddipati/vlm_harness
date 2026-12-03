@@ -42,7 +42,7 @@ For each op and language part of [SPEC.md](SPEC.md), as of hot/dev `b727ab5f` pl
 | keep | present | plan op `keep` | page marks | UI |
 | unkeep | present | plan op `unkeep` | page marks | UI |
 | mark | partial | the maybe band is a view label ("· maybe"), not a stored word | Sets v12 marks | UI |
-| tv | partial | ask-temp-views: strip, compare, grid, full (uncommitted) | `lumina-ask.js` `tv` + Sets v12 | UI |
+| tv | present | strip, compare, grid (the Sort grid on the set), full; `CV_OPS.tv` (do / can / close); a place, not an undo step | `tvOpen`, `CV_OPS.tv` | UI |
 | overlay | partial | focus marks (`mark:focus`), F held (Debug); hi, dust, faces missing | `cvFlOn` | UI |
 | look | partial | Sort: ev, temp, con only (goes to Edit). Edit's ask: every key, on Edit's photo | `EDIT` in `lumina-ask.js` | UI |
 | crop | partial | Edit ask: 1:1 4:5 3:2 16:9 on one photo; no focal-length crop, no batch from Sort, no subject anchor | `EDIT_RAT`; `LookString` crop | UI + Mac (anchor: `SetsMasks`) |
@@ -61,7 +61,7 @@ For each op and language part of [SPEC.md](SPEC.md), as of hot/dev `b727ab5f` pl
 | say | present | the report line | Sets v12 `say` | UI |
 | why | partial | `judgeWords`, `railWhy` say why; no ask op | `LuminaAsk.judgeWords` | UI |
 
-**Ops: 19 present · 14 partial · 6 missing.** tv's kinds land with ask-temp-views; export and tether are fable-dock-dnd's.
+**Ops: 20 present · 13 partial · 6 missing.** export and tether are fable-dock-dnd's.
 
 ## Language, references and signals (20)
 
@@ -112,14 +112,14 @@ For each op and language part of [SPEC.md](SPEC.md), as of hot/dev `b727ab5f` pl
 
 | | present | partial | missing |
 |---|---|---|---|
-| ops (39) | 19 | 14 | 6 |
+| ops (39) | 20 | 13 | 6 |
 | language (20) | 7 | 5 | 8 |
 | machinery (11) | 4 | 4 | 3 |
-| **all (70)** | **30** | **23** | **17** |
+| **all (70)** | **31** | **22** | **17** |
 
 **By owner, open items** (partial or missing):
 
-- UI 29.
+- UI 28.
 - Mac 12.
 - Model 12.
 - Gemini 0: `match` is present, and its thresholds (A18) are tuning, not a gap.

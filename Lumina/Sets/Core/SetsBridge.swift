@@ -2702,6 +2702,9 @@ enum SetsWebView {
         #if DEBUG
         // Lumina Ingest: drops are read by the page, which sees names only; the window keeps where they are.
         let wv: WKWebView = SetsPage.isIngest ? IngestDropWebView(frame: frame, configuration: conf, bridge: bridge) : SetsDropWebView(frame: frame, configuration: conf, bridge: bridge)
+        // Debug builds only: Safari's Develop menu can inspect the page (the live checks call lumina.* from its console).
+        // A Release build is never inspectable.
+        wv.isInspectable = true
         #else
         let wv = SetsDropWebView(frame: frame, configuration: conf, bridge: bridge)
         #endif

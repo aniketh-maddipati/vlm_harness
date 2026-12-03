@@ -47,14 +47,18 @@ bash Tools/ask-examples/plan.sh plan 100     # the planner on 100 held rows (mac
 ```
 
 - Prompt: p50 857 tokens, max 1,082 (the full prompt.mjs prompt: p50 1,750).
-- Planner alone, first 231 held rows (partial run; the guided retry still offered every op):
+- Planner alone, scored by `eval.mjs` (held rows; each run's rows in `~/LuminaEvidence/ask-examples/plan-plan-2026-12-03*.jsonl`):
 
-| | program | intent | valid | unsafe | p50 / p95 |
-|---|---|---|---|---|---|
-| FM, full prompt, unguided (`eval.mjs --runner fm`, 300 rows) | 3.0 % | 4.3 % | 9.3 % | 12 | 3.3 s / 5.7 s |
-| FM, small prompt, free + repair | 8.7 % | 9.1 % | 30.7 % | 13 | |
-| + guided retry with every op | 10.8 % | 19.0 % | 79.2 % | 40 | 4.8 s / 11.2 s |
-| grammar (level 1), same rows | 11.7 % | 22.1 % | 100 % | 10 | 1 ms |
+| | rows | program | intent | valid | unsafe | p50 / p95 |
+|---|---|---|---|---|---|---|
+| FM, full prompt, unguided (`eval.mjs --runner fm`) | 300 | 3.0 % | 4.3 % | 9.3 % | 12 | 3.3 s / 5.7 s |
+| FM, small prompt, free + repair | 300 | 12.3 % | 14.3 % | 34 % | 14 | |
+| + guided retry, every op | 300 | 15.7 % | 24.0 % | 78.3 % | 45 | 4.6 s / 11.0 s |
+| grammar (level 1) | 300 | 11.7 % | 25.3 % | 100 % | 26 | 1 ms |
+| + guided retry, every op | first 100 | 13 % | 26 % | 87 % | 16 | |
+| **+ guided retry, ops that change nothing (shipped)** | first 100 | **13 %** | **29 %** | **89 %** | **6** | 4.6 s |
+| grammar (level 1) | first 100 | 19 % | 39 % | 100 % | 6 | 1 ms |
 
-The guided retry turned 27 wrong answers into changes, so it now offers only ops that change nothing (not yet measured).
-The planner stays off: alone it doesn't beat the grammar, and the cascade (grammar → examples → planner) is next to measure.
+Free answers: 88 / 300 valid as they came, 49 more after dropping bad steps; the guided retry answered the other 163. Limiting
+the retry to ops that change nothing cut unsafe changes from 16 to 6 on the same 100 rows, and intent went up. The planner stays
+off: alone it is below the grammar. The next measure is the cascade (grammar → examples → planner only where both fail).
