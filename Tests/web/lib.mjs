@@ -271,7 +271,7 @@ export class Bridge {
         const kept = Object.keys(scores).filter(k => scores[k] >= cut);
         const out = { scores, cut, best, found: best >= 0.1, check: 'words', sure: [], kept: kept.length, looks: qs.slice(1), rel, model: 'stub-siglip', ms: 1 };
         const also = (this.siglipAlso || {})[msg.content]; if (also) { out.keep = [...new Set((out.found ? kept : []).concat(also))]; out.found = out.keep.length > 0; out.by = Object.fromEntries(out.keep.map(r => [r, also.includes(r) && !(kept.includes(r) && best >= 0.1) ? 'label' : 'image'])); }   // SetsBridge: + Vision's sure labels and the 4B tags
-        const unsure = (this.siglipUnsure || {})[msg.content]; out.unsure = unsure ? unsure.filter(r => !(out.keep || kept).includes(r)) : [];   // SetsBridge: the can't-tell band (kept on SigLIP alone, a label under 0.6), counted and never shown
+        const unsure = (this.siglipUnsure || {})[msg.content]; out.unsure = unsure ? unsure.filter(r => !(out.keep || (out.found ? kept : [])).includes(r)) : [];   // what was kept but not found is the band, as in SetsBridge   // SetsBridge: the can't-tell band (kept on SigLIP alone, a label under 0.6), counted and never shown
         if (!out.found) out.nearest = this.siglipNearest || []; return out; }
       case 'masks': {
         (this.maskAsks = this.maskAsks || []).push(msg.preview);
