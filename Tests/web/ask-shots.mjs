@@ -31,7 +31,7 @@ await key('Slash', 300); await page.keyboard.type('x'); await key('Backspace', 1
 await key('Slash', 300); await page.keyboard.type('the bund at ni', { delay: 30 }); await shot('1-ghost', 'mid-word, the ghost after the caret');
 await page.keyboard.type('ght', { delay: 30 }); await wait(900); await shot('2-count', 'the count right of the text');
 await key('Escape', 300); await page.keyboard.type('day 1 ', { delay: 30 }); await shot('3-ghost-next-word', 'after a who: the ghost offers what');
-await key('Escape', 300); await page.keyboard.type('show zebra', { delay: 30 }); await key('Enter', 1200); await shot('4-decline-nothing-looks-like', 'a decline: nothing here looks like it');
+await key('Escape', 300); await page.keyboard.type('show zebra', { delay: 30 }); await key('Enter', 1200); await shot('4-decline-nothing-looks-like', 'a decline: no photo looks like it');
 await key('Escape', 300); await page.keyboard.type('which of these have boats', { delay: 30 }); await key('Enter', 1500); await shot('5-decline-question', 'a decline: a question, not a search');
 await key('Escape', 300); await page.keyboard.type('the bund at night', { delay: 30 }); await key('Enter', 1500); await shot('6-after-enter', 'after ⏎: the ask showing, its chips');
 await browser.close(); fs.rmSync(tmp, { recursive: true, force: true }); console.log('→ ' + out);
