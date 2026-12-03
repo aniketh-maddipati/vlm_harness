@@ -407,7 +407,7 @@ export async function onRequestPost(context) {
       cant: [],
       say: isOwnFolder
         ? 'Try a filter like "sharpest first", "by lens", or "day 1" — visual AI runs offline in the Lumina Mac app.'
-        : 'Try phrases like "smiling", "clock tower", "buildings", "people sharpest first", or "by lens".',
+        : 'Try phrases like "buildings", "waterfall", "sunset", "boats", or "by lens".',
       note: '',
       content: false,
       visual: isOwnFolder && isVisualOnlyQuery(q),

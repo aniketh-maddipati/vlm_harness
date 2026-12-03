@@ -50,10 +50,13 @@ if s_needle in skim:
     open(skim_path, 'w', encoding='utf-8').write(skim)
 PY
 
-# 3. Install sample-ai.json (prefer real SigLIP 2 sample-ai.json from SAMPLE_AI_JSON or project store)
+# 3. Install sample-ai.json (prefer SAMPLE_AI_JSON, then committed Scripts/beta-preview/sample-ai.json, then store)
+REPO_AI="$ROOT/Scripts/beta-preview/sample-ai.json"
 DEFAULT_STORE_AI="/cursor/stores/bc-0e6c850e-b85f-4510-96f4-807e3ccb32ac/internal/sample-ai.json"
 AI_SRC="${SAMPLE_AI_JSON:-}"
-if [[ -z "$AI_SRC" && -f "$DEFAULT_STORE_AI" ]]; then
+if [[ -z "$AI_SRC" && -f "$REPO_AI" ]]; then
+  AI_SRC="$REPO_AI"
+elif [[ -z "$AI_SRC" && -f "$DEFAULT_STORE_AI" ]]; then
   AI_SRC="$DEFAULT_STORE_AI"
 fi
 
