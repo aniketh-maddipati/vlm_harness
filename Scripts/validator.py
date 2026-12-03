@@ -13,6 +13,10 @@ row and an inbox file for the live-loop worker and the coordinator.
   validator.py run                   (inside the guard) take the queued sha and validate it
   validator.py status                queue, dispatcher, last result
   validator.py once SHA              queue SHA and dispatch now, in the foreground (dry runs, by hand)
+  validator.py heartbeat             (launchd com.lumina.loop.heartbeat, every 5 min) landings waiting and nothing landed
+                                     for 20 min → inbox/stalled-<time>.json with the reason (once per 20 min)
+  validator.py devwatch              (launchd com.lumina.dev.watch, at login, KeepAlive) after a reboot inbox/rebooted-<time>.json;
+                                     waits while another dev.sh holds its lock, then runs dev.sh --watch on the hot checkout
 
 A run, in ~/Library/Caches/com.lumina.dev/validate (a detached worktree; the hot checkout is never touched):
   probe.sh smoke · probe.sh screens · probe.sh app on ~/LuminaEvidence/fixtures (only FAILs outside APP_KNOWN_RED, main's
@@ -42,6 +46,9 @@ INBOX, RUNS = os.path.join(LOOP, "inbox"), os.path.join(LOOP, "runs")
 LABEL = "com.lumina.loop.validator"
 PLIST = os.path.join(HOME, "Library/LaunchAgents", LABEL + ".plist")
 LIMIT = int(os.environ.get("LUMINA_VALIDATOR_LIMIT", "3600"))      # the whole run
+MEM_FREE_MIN, MEM_WAIT = 20, 900       # heavy runs wait (bounded) while under 20 % of memory is free
+HEART_LABEL, DEV_LABEL = "com.lumina.loop.heartbeat", "com.lumina.dev.watch"
+STALL_MIN = 20
 LOCK_WAIT = int(os.environ.get("LUMINA_VALIDATOR_LOCK_WAIT", "1800"))  # waiting for the screen, in the queue
 STEPS = [("smoke", ["bash", "Scripts/probe.sh", "smoke"], 1200),    # first build of the probe in a fresh checkout
          ("screens", ["bash", "Scripts/probe.sh", "screens"], 900)]
@@ -95,6 +102,24 @@ def try_lock(name):
         return None
 
 
+def mem_free():
+    r = subprocess.run(["memory_pressure", "-Q"], capture_output=True, text=True)
+    m = re.search(r"free percentage: (\d+)%", r.stdout)
+    return int(m[1]) if m else None
+
+
+def wait_memory(who):
+    """Heavy runs wait while under MEM_FREE_MIN % is free, at most MEM_WAIT s; returns the free % they start at."""
+    t0, said = time.time(), False
+    while True:
+        free = mem_free()
+        if free is None or free >= MEM_FREE_MIN or time.time() - t0 > MEM_WAIT:
+            if said: log(f"{who}: memory {free}% free after {round(time.time() - t0)} s, starting")
+            return free
+        if not said: log(f"{who}: memory {free}% free (< {MEM_FREE_MIN}), waiting up to {MEM_WAIT} s"); said = True
+        time.sleep(15)
+
+
 # ——— launchd
 
 def cmd_install(dry):
@@ -112,26 +137,105 @@ def cmd_install(dry):
     print(f"bin: {bin_dir} (validator.py verify.py issue.py scoreboard.py)\nplist: {PLIST}\nwatches: {', '.join(watch)}")
     if dry:
         print(plistlib.dumps(plist).decode())
+    heart = {"Label": HEART_LABEL, "ProgramArguments": ["/usr/bin/python3", os.path.join(bin_dir, "validator.py"), "heartbeat"],
+             "StartInterval": 300, "RunAtLoad": False, "ProcessType": "Background", "EnvironmentVariables": env,
+             "StandardOutPath": os.path.join(LOOP, "launchd.log"), "StandardErrorPath": os.path.join(LOOP, "launchd.log")}
+    dev = {"Label": DEV_LABEL, "ProgramArguments": ["/usr/bin/python3", os.path.join(bin_dir, "validator.py"), "devwatch"],
+           "RunAtLoad": True, "KeepAlive": True, "ThrottleInterval": 30, "ProcessType": "Interactive", "EnvironmentVariables": env,
+           "StandardOutPath": os.path.join(LOOP, "devwatch.log"), "StandardErrorPath": os.path.join(LOOP, "devwatch.log")}
+    if dry:
+        for pl in (heart, dev): print(plistlib.dumps(pl).decode())
         return 0
     os.makedirs(bin_dir, exist_ok=True)
     for n in ("validator.py", "verify.py", "issue.py", "scoreboard.py"):
         shutil.copy2(os.path.join(HERE, n), os.path.join(bin_dir, n))
     os.makedirs(os.path.dirname(PLIST), exist_ok=True)
     uid = os.getuid()
-    subprocess.run(["launchctl", "bootout", f"gui/{uid}/{LABEL}"], capture_output=True)
-    plistlib.dump(plist, open(PLIST, "wb"))
-    r2 = subprocess.run(["launchctl", "bootstrap", f"gui/{uid}", PLIST], capture_output=True, text=True)
-    if r2.returncode:
-        print(f"launchctl bootstrap failed: {r2.stderr.strip()}")
-        return 1
-    print(f"loaded {LABEL}" + ("  (tests are OFF: kicks queue nothing until the user turns them on)" if os.path.exists(OFF) else ""))
+    for label, pl in ((LABEL, plist), (HEART_LABEL, heart), (DEV_LABEL, dev)):
+        path = os.path.join(HOME, "Library/LaunchAgents", label + ".plist")
+        subprocess.run(["launchctl", "bootout", f"gui/{uid}/{label}"], capture_output=True)
+        plistlib.dump(pl, open(path, "wb"))
+        r2 = subprocess.run(["launchctl", "bootstrap", f"gui/{uid}", path], capture_output=True, text=True)
+        if r2.returncode:
+            print(f"launchctl bootstrap {label} failed: {r2.stderr.strip()}")
+            return 1
+        print(f"loaded {label}" + ("  (tests are OFF: kicks queue nothing until the user turns them on)" if label == LABEL and os.path.exists(OFF) else ""))
     return 0
 
 
 def cmd_uninstall():
-    subprocess.run(["launchctl", "bootout", f"gui/{os.getuid()}/{LABEL}"], capture_output=True)
-    if os.path.exists(PLIST): os.remove(PLIST)
-    print(f"unloaded {LABEL}")
+    for label in (LABEL, HEART_LABEL, DEV_LABEL):   # bootout stops the dev watcher's dev.sh too
+        subprocess.run(["launchctl", "bootout", f"gui/{os.getuid()}/{label}"], capture_output=True)
+        path = os.path.join(HOME, "Library/LaunchAgents", label + ".plist")
+        if os.path.exists(path): os.remove(path)
+        print(f"unloaded {label}")
+    return 0
+
+
+# ——— restarts and heartbeat
+
+def boot_time():
+    r = subprocess.run(["sysctl", "-n", "kern.boottime"], capture_output=True, text=True).stdout
+    m = re.search(r"sec = (\d+)", r)
+    return int(m[1]) if m else 0
+
+
+def cmd_devwatch():
+    """launchd, at login and whenever dev.sh ends: note a reboot once, then keep one dev.sh --watch on the hot checkout."""
+    bt, seen = boot_time(), read(os.path.join(LOOP, "boot.json")) or {}
+    if bt and seen.get("boot") != bt:
+        if seen.get("boot"):
+            at = time.strftime("%Y%m%d-%H%M%S", time.localtime(bt))
+            write(os.path.join(INBOX, f"rebooted-{at}.json"), {"booted": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(bt)),
+                  "seen": now(), "hot": git("rev-parse", "--short", "hot/dev").stdout.strip(),
+                  "next": "dev watcher restarting from launchd (com.lumina.dev.watch); validator/verify are launchd agents too"})
+            log(f"devwatch: rebooted at {time.strftime('%H:%M', time.localtime(bt))}; inbox/rebooted-{at}.json")
+        write(os.path.join(LOOP, "boot.json"), {"boot": bt, "at": now()})
+    lock = os.path.join(HOME, "Library/Caches/com.lumina.dev/dev.lock")
+    while True:                                  # another dev.sh (started by hand) keeps the watch: wait for it to end
+        try:
+            holder = int(open(lock).read().split()[0])
+            os.kill(holder, 0)
+        except Exception:
+            break
+        time.sleep(30)
+    script = os.path.join(HOT, "Scripts/dev.sh")
+    os.execvp("bash", ["bash", script, "--watch", HOT])
+
+
+def cmd_heartbeat():
+    """Landings waiting and none landed for STALL_MIN minutes: a note in the inbox with the reason (once per period)."""
+    runs = os.path.join(os.environ.get("LUMINA_GUARD_DIR") or EVIDENCE, ".runs")
+    waiting = []
+    for f in glob.glob(os.path.join(LOOP, "landq", "*.json")):
+        j = read(f) or {}
+        try: os.kill(int(j.get("pid", 0)), 0); waiting.append(j)
+        except Exception: pass
+    if not waiting:
+        return 0
+    m = re.search(r"@\{(\d+)\}", git("reflog", "-1", "--date=unix", "--format=%gd", "hot/dev").stdout)
+    moved = int(m[1]) if m else 0          # when hot/dev last moved (a landing, a revert, a hand ff)
+    idle = (time.time() - moved) / 60
+    beat = os.path.join(LOOP, "heartbeat.json")
+    prev = read(beat) or {}
+    if idle < STALL_MIN or time.time() - prev.get("t", 0) < STALL_MIN * 60:
+        return 0
+    holder = None
+    for f in glob.glob(os.path.join(runs, "*.json")):
+        j = read(f) or {}
+        try:
+            os.kill(j["guard"], 0)
+            if j.get("name", "").startswith("land") or j.get("name", "").startswith("web-suites"):
+                holder = holder or j
+        except Exception: pass
+    why = (f"the land slot is held by {holder.get('cwd')} ({holder.get('name')}, since {holder.get('started')})" if holder
+           else "no landing holds the slot: the waiters may be stuck (python3 Scripts/test_guard.py status)")
+    at = time.strftime("%Y%m%d-%H%M")
+    note = {"at": now(), "idle_min": round(idle), "waiting": [{k: w.get(k) for k in ("branch", "by", "since", "worktree")} for w in waiting],
+            "why": why, "hot": git("rev-parse", "--short", "hot/dev").stdout.strip()}
+    write(os.path.join(INBOX, f"stalled-{at}.json"), note)
+    write(beat, {"t": time.time(), "at": now()})
+    log(f"heartbeat: {len(waiting)} waiting, nothing landed for {round(idle)} min: {why}")
     return 0
 
 
@@ -296,6 +400,7 @@ def cmd_run():
         finish_red(sha, f"could not check out {sha[:8]} in {VAL} ({out}/checkout.log)", time.time() - t0)
         return 1
     env = {k: v for k, v in os.environ.items() if k not in ("LUMINA_LONG", "LUMINA_DISK_IMAGES")}
+    wait_memory(f"run {sha[:8]}")
     steps = {name: step(name, cmd, limit, out, env) for name, cmd, limit in STEPS}
     if os.path.isdir(APP_FIXTURES):
         s = step("app", ["bash", "Scripts/probe.sh", "app"], 900, out, dict(env, LUMINA_FIXTURE_ROOT=APP_FIXTURES))
@@ -400,6 +505,8 @@ if __name__ == "__main__":
     if cmd == "dispatch": sys.exit(cmd_dispatch())
     if cmd == "run": sys.exit(cmd_run())
     if cmd == "status": sys.exit(cmd_status())
+    if cmd == "heartbeat": sys.exit(cmd_heartbeat())
+    if cmd == "devwatch": sys.exit(cmd_devwatch())
     if cmd == "once" and len(a) > 1:
         sha = git("rev-parse", a[1]).stdout.strip()
         cmd_kick(sha, spawn=False)
