@@ -87,7 +87,9 @@ export function gate(ask, prog, L, alts = [], agree = 0) {
   const v = validate(prog); if (!v.ok) return { program: null, why: 'invalid: ' + v.errs[0] };
   const A = [...new Set(words(ask))], dropped = [];
   const altC = alts.map(t => new Set(changeStmts(extract(t))));
-  const ok = s => !s.op || !CHANGE.has(s.op) || ((L[s.op] || []).some(w => A.some(a => near(a, w))) && altC.filter(S => S.has(canon(s))).length >= agree);
+  // typo tolerance only for BASE words; a word learned from the train split must match exactly ("dark" is one edit from "park")
+  const named = (op, w) => (BASE[op] || []).includes(w) ? A.some(a => near(a, w)) : A.includes(w);
+  const ok = s => !s.op || !CHANGE.has(s.op) || ((L[s.op] || []).some(w => named(s.op, w)) && altC.filter(S => S.has(canon(s))).length >= agree);
   const prune = list => (list || []).flatMap(s => {
     if (!ok(s)) { dropped.push(s.op); return []; }
     const t = { ...s }; for (const k of ['do', 'then', 'else']) if (t[k]) t[k] = prune(t[k]);
