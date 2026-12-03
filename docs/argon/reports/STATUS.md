@@ -8,4 +8,4 @@ A14 · done on cursor/argon e01ef62c · ready to land · boats→question; tower
 
 A13 · done on cursor/argon 4b786dcd · ready to land · technical.json 40 Kyoto asks; LMS plan 101/157 right; llama rewrite 98/157; mask:sky/flag/share gaps
 
-A9 · done on cursor/argon PENDING · ready to land · over-split 427→145; join dHash≤10∨focus≥0.85 @2s; P 100% R 24→72%
+A9 · done on cursor/argon dfac8bde · ready to land · over-split 427→145; join dHash≤10∨focus≥0.85 @2s; P 100% R 24→72%

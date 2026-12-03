@@ -1,4 +1,4 @@
-# REPORT-A9 · Culleval over-split join rule · 2026-12-02 · (sha)
+# REPORT-A9 · Culleval over-split join rule · 2026-12-02 · dfac8bde
 
 Hardware: Apple M4 Pro · Evidence: `~/LuminaEvidence/culleval/report/oversplit-2026-12-03T0040/` · Tool: [`Tools/culleval/oversplit.mjs`](../../Tools/culleval/oversplit.mjs) · Nine shoots from `shoots.json` (card-session now 58 frames on `/Volumes/Untitled`; Oct report had 775 — pooled counts differ, precision still 100 %)
 
