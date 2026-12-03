@@ -46,6 +46,8 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     let askModel = SetsAskModel()
     /// The 4B's index of the shoot for the ask line's words (`lumina.askIndex`). Debug builds only.
     private(set) lazy var askIndex = SetsAskIndex(ingest: ingest)
+    /// The most photos one `askIndex` call may name `first` (the rows on screen and an ask's candidates).
+    static let maxFirst = 240
     /// SigLIP 2's embedding of each photo, for wide search (`lumina.match`). Debug builds only.
     private(set) lazy var askSiglip = SetsAskSiglip(ingest: ingest)
     #endif
@@ -80,6 +82,8 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     /// "<folder>/<file>" names are on disk.
     var ingestRoots: [URL] = []
     private var lastOpened: URL?
+    /// When the open shoot was opened in this run: a `.lumina-bak` from before it is an earlier session's (`SetsCleanup`).
+    private var openedAt = Date()
     /// The folder the user picked for the last export in this run: with the opened folders, the
     /// only places Show in Finder opens (`revealURL`).
     private var lastExport: URL?
@@ -351,6 +355,7 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
         access.openShoot(url, scoped: false)
         ingest.register(url)
         lastOpened = url
+        openedAt = Date()
         let place = SetsShootStore.id(for: url), volume = SetsFileOps.volumeID(url)
         // A recent's own id; else the shoot that is at this place; else a recent renamed or moved
         // here since (its bookmark follows it); else a new shoot.
@@ -755,19 +760,23 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             return (await askModel.locate(jpeg: jpeg, thing: body["thing"] as? String ?? "") ?? NSNull(), nil)
         case "askIndex":
             // The 4B's index of the photos named, for the ask line's words (Debug builds only; Release
-            // has no such op): answered at once with what has been indexed ({path: {tags, subject}}),
-            // the rest indexed in the background by a vision model on the Mac's loopback
-            // (127.0.0.1:1234, LM Studio) and kept with the shoot (`askindex.json`). `indexed`,
-            // `total`, `running` and `model` (false when no model answered) say how far it is.
+            // has no such op): answered at once with what has been indexed ({path: {tags, subject}});
+            // with `fill` (the page sends it once SigLIP's index and the signals are done), the rest
+            // is indexed in the background by a vision model on the Mac's loopback (127.0.0.1:1234,
+            // LM Studio), `first` (the rows on screen, the next ones, an ask's candidates) before the
+            // rest, at most two requests in flight and none while a found check or askLocate runs,
+            // and kept with the shoot (`askindex.json`). `indexed`, `total`, `running`, `ahead` (of
+            // `first`, still waiting) and `model` (false when no model answered) say how far it is.
             let items = (body["items"] as? [[String: Any]] ?? []).compactMap(Self.ingestPreview)
-            if let id = shootId, body["fill"] as? Bool ?? true, askIndex.running == 0 {
+            if let id = shootId, body["fill"] as? Bool ?? true {
+                let first = (body["first"] as? [[String: Any]] ?? []).prefix(Self.maxFirst).compactMap(Self.ingestPreview)
                 let shoots = shoots, ix = askIndex
-                askIndex.fill(items, model: askModel) { if let json = ix.kept(items) { try? shoots.saveAskIndex(id, json) } }
+                askIndex.fill(items, first: first, model: askModel) { if let json = ix.kept(items) { try? shoots.saveAskIndex(id, json) } }
             }
             var out: [String: Any] = [:]
             let held = askIndex.held(items)
             for (p, e) in held { out[p.rel] = ["tags": e.tags, "subject": e.subject] }
-            return (["photos": out, "indexed": held.count, "total": items.count, "running": askIndex.running > 0, "model": !askIndex.noModel], nil)
+            return (["photos": out, "indexed": held.count, "total": items.count, "running": askIndex.running > 0, "ahead": askIndex.ahead, "model": !askIndex.noModel], nil)
         case "askSiglip":
             // Wide search's index of the photos named (Debug builds only; Release has no such op): each
             // photo's embedded preview at 768 px goes to SigLIP 2 on the Mac's loopback (127.0.0.1:1236,
@@ -1080,6 +1089,14 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             try? shoots.remove(id)
             onShootsChanged?()
             return (true, nil)
+        case "workingFilesScan":
+            guard let id = body["id"] as? String, SetsShootStore.isID(id) else { return (NSNull(), nil) }
+            return (SetsCleanup.scan(shootDir: shoots.folder(id), roots: cleanupRoots(), openedAt: openedAt, isCard: SetsFileOps.isCard).json, nil)
+        case "workingFilesFree":
+            guard let id = body["id"] as? String, SetsShootStore.isID(id) else { return (NSNull(), nil) }
+            let r = SetsCleanup.free(shootDir: shoots.folder(id), roots: cleanupRoots(), openedAt: openedAt, isCard: SetsFileOps.isCard)
+            onShootsChanged?()
+            return (["freed": r.freed, "failed": r.failed], nil)
         case "writeInto":
             return (await writeInto(label: body["label"] as? String ?? "", files: body["files"] as? [[String: Any]] ?? [], dir: body["dir"] as? String), nil)
         case "readSidecars":
@@ -2291,6 +2308,8 @@ extension SetsBridge {
 
     /// Every folder Handoff may look inside: the kept ones, Save to, the open shoot's folder.
     private func pickRoots() -> [URL] { skimPlaceRoots() + [pickSaveToFolder(), lastOpened].compactMap { $0 } }
+    /// Where Lumina left `.lumina-bak` files: the opened folders and Handoff's Save to. Never a kept place it only reads.
+    private func cleanupRoots() -> [URL] { ingest.rootURLs + [lastOpened, pickSaveToFolder()].compactMap { $0 } }
 
     private func pickGranted(_ path: String, roots: [URL]? = nil) -> Bool {
         SkimArrange.plain(path) && (roots ?? pickRoots()).contains { SkimPlaces.inside(path, root: $0) }

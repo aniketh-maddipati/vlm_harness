@@ -39,7 +39,7 @@ const start = async ask => {
   await page.evaluate(() => __lumina.command('stepSave')); await wait(1200);
   const st = () => page.evaluate(() => { const l = __lumina.logic(), q = x => document.querySelector('[data-lumina="' + x + '"]'), tx = x => q(x) ? q(x).textContent.trim() : null;
     return { view: l.state.view, kept: l.kept().length, line: !!q('save-ask'), q: q('save-ask-q') ? q('save-ask-q').value : null, focus: !!document.activeElement && document.activeElement.dataset.lumina === 'save-ask-q', say: tx('save-ask-say'), back: !!q('save-ask-back'),
-      scope: l.hoOpt('scope', 'picks'), jpg: !!l.hoOpt('jpg', true), px: l.hoJpx(), dest: l.hoDest('xmp'), destLine: tx('save-dest'), primary: tx('handoff-primary'), prefs: localStorage.getItem('lumina-v4-handoff'), run: !!(l.state.ex.run), result: !!l.state.ex.result, has: !!window.LuminaAsk,
+      scope: l.hoOpt('scope', 'picks'), jpg: !!l.hoOpt('jpg', true), px: l.hoJpx(), dest: l.hoDest('xmp'), destLine: tx('tether-to'), primary: tx('handoff-primary'), xl: tx('export-line'), prefs: localStorage.getItem('lumina-v4-handoff'), run: !!(l.state.ex.run), result: !!l.state.ex.result, has: !!window.LuminaAsk,
       shape: [...document.querySelectorAll('[data-screen-label="2 Handoff"] [data-lumina]')].map(e => e.dataset.lumina).filter(n => !/^save-ask/.test(n)) }; });
   const asked = await page.evaluate(() => performance.getEntriesByType('resource').map(e => e.name).filter(n => /lumina-ask\.js/.test(n)));
   const type = async t => { await page.keyboard.type(t, { delay: 15 }); await wait(250); };
@@ -68,32 +68,32 @@ let shape0 = null;
   const s0 = await st();
   ok(s0.has && asked.length === 1 && s0.line && s0.q === '' && !s0.back && !s0.say, 'host flag: the line is on Save, empty, with nothing said and no Put back', s0);
   ok(same(s0.shape, shape0), 'the rest of Save is the same elements in the same order', [shape0, s0.shape]);
-  ok(s0.scope === 'picks' && s0.jpg && s0.px === 2048 && s0.dest === null && s0.destLine === '→ asks where' && /Save 3 finished photos/.test(s0.primary), 'Save starts on Picks, JPEGs at 2048 px, asking where', s0);
+  ok(s0.scope === 'picks' && s0.jpg && s0.px === 2048 && s0.dest === null && s0.destLine === 'asks where' && /^3 keeps · /.test(s0.xl) && s0.primary === '⏎Save', 'Save starts on Picks (3 keeps), JPEGs at 2048 px, asking where', s0);
   await key('Slash', 250);
   ok((await st()).focus, '/ puts the caret in the line');
 
   // which photos: read as typed, set on ⏎, put back
   let r = await say('everything');
-  ok(r.before.scope === 'picks' && /^Picks → Everything · fills Save in and writes nothing: ⌘⏎ saves$/.test(r.before.say), 'typing changes nothing; the line says what ⏎ would set, and that nothing is written', r.before);
-  ok(r.after.scope === 'all' && /Save 6 finished photos/.test(r.after.primary) && r.after.say === 'Everything · 6 photos · ⌘⏎ saves' && r.after.q === '' && r.after.back, '⏎ sets Photos to Everything: the button counts 6, the line says so and offers Put back', r.after);
+  ok(r.before.scope === 'picks' && /^Picks → Everything · fills Save in and writes nothing: ⏎ saves$/.test(r.before.say), 'typing changes nothing; the line says what ⏎ would set, and that nothing is written', r.before);
+  ok(r.after.scope === 'all' && /^6 photos · /.test(r.after.xl) && r.after.say === 'Everything · 6 photos · ⏎ saves' && r.after.q === '' && r.after.back, '⏎ sets Photos to Everything: the export line counts 6 photos, the ask line says so and offers Put back', r.after);
   ok(!r.after.run && !r.after.result && !writes(r.calls).length, '…and nothing is saved', r.calls);
   await page.click('[data-lumina="save-ask-back"]'); await wait(300); let s = await st();
-  ok(s.scope === 'picks' && /Save 3 finished photos/.test(s.primary) && !s.back && s.say === 'Put back', 'Put back sets Photos as it was', s);
+  ok(s.scope === 'picks' && /^3 keeps · /.test(s.xl) && !s.back && s.say === 'Put back', 'Put back sets Photos as it was', s);
 
   // the same as the controls: the line's settings are the ones the radio and the switch write
   r = await say('everything, jpeg off'); const viaLine = { scope: r.after.scope, jpg: r.after.jpg, px: r.after.px, prefs: r.after.prefs, primary: r.after.primary, destLine: r.after.destLine };
   await page.click('[data-lumina="save-ask-back"]'); await wait(300);
   ok(same(JSON.parse((await st()).prefs), { ...JSON.parse(viaLine.prefs), scope: 'picks', jpg: true }), 'Put back sets both as they were (one step)', [(await st()).prefs, viaLine.prefs]);
-  await page.click('[data-lumina="options-fold"]'); await wait(500); await page.click('[data-lumina="ho-scope-all"]'); await wait(150); await page.click('[data-lumina="ho-jpg"]'); await wait(300);
+  await page.evaluate(() => __lumina.logic().hoPref({ scope: 'all' })); await page.click('[data-lumina="kind-jpg"]'); await wait(300);
   s = await st(); const viaHand = { scope: s.scope, jpg: s.jpg, px: s.px, prefs: s.prefs, primary: s.primary, destLine: s.destLine };
-  ok(same(viaLine, viaHand) && viaLine.scope === 'all' && viaLine.jpg === false, 'the line leaves Save exactly as the Photos radio and the JPEG switch do', [viaLine, viaHand]);
-  await page.click('[data-lumina="ho-scope-picks"]'); await wait(150); await page.click('[data-lumina="ho-jpg"]'); await wait(200); await page.click('[data-lumina="options-fold"]'); await wait(300);
+  ok(same(viaLine, viaHand) && viaLine.scope === 'all' && viaLine.jpg === false, 'the line leaves Save exactly as the JPEG chip does (Photos has no control of its own: the line is it)', [viaLine, viaHand]);
+  await page.evaluate(() => __lumina.logic().hoPref({ scope: 'picks' })); await page.click('[data-lumina="kind-jpg"]'); await wait(300);
 
   // how
   r = await say('ratings only, next to each raw');
-  ok(!r.after.jpg && r.after.dest === '' && same(F.sets, [dir]) && same(r.calls.filter(c => /SaveTo/.test(c)), ['filesSaveToSet']) && /next to each RAW · Finished JPEGs off/.test(r.after.say) && /Save 3 picks/.test(r.after.primary), 'ratings only, next to each raw: JPEGs off, Save to set through the same call as its own button', [r.after, F.sets, r.calls]);
+  ok(!r.after.jpg && r.after.dest === '' && same(F.sets, [dir]) && same(r.calls.filter(c => /SaveTo/.test(c)), ['filesSaveToSet']) && /next to each RAW · Finished JPEGs off/.test(r.after.say) && /^3 keeps · /.test(r.after.xl), 'ratings only, next to each raw: JPEGs off, Save to set through the same call as its own button', [r.after, F.sets, r.calls]);
   r = await say('full size');
-  ok(r.after.jpg && r.after.px === null && r.after.say === 'Finished JPEGs on · JPEG size full size · ⌘⏎ saves', 'a size turns JPEGs back on, and says so', r.after);
+  ok(r.after.jpg && r.after.px === null && r.after.say === 'Finished JPEGs on · JPEG size full size · ⏎ saves', 'a size turns JPEGs back on, and says so', r.after);
   r = await say('jpegs 1234');
   ok(r.after.px === null && /^JPEG size is 2048 px, 3000 px or full size$/.test(r.after.say) && r.after.q === 'jpegs 1234', 'a size Save does not have is refused, the phrase stays to be mended', r.after);
 
@@ -101,7 +101,7 @@ let shape0 = null;
   r = await say('to finals 3000px');
   ok(r.after.dest === FINALS && r.after.px === 3000 && F.saveTo === FINALS && /→ Finals/.test(r.after.say), 'to finals: a folder Lumina was let into', [r.after, F]);
   r = await say('kept to the T7');
-  ok(r.after.dest === T7 && F.saveTo === T7 && /^Picks · 3 photos · → T7 · ⌘⏎ saves$/.test(r.after.say), 'to the T7: a drive let in whole', [r.after, F]);
+  ok(r.after.dest === T7 && F.saveTo === T7 && /^Picks · 3 photos · → T7 · ⏎ saves$/.test(r.after.say), 'to the T7: a drive let in whole', [r.after, F]);
   const sets = F.sets.length;
   r = await say('everything to backup');
   ok(r.after.dest === T7 && r.after.scope === 'picks' && F.sets.length === sets && /^Lumina has no access to Backup yet\. The line never picks a new place/.test(r.after.say), 'a drive Lumina was not let into: refused, nothing in the phrase is set, the Mac is not asked', [r.after, r.calls]);
@@ -112,7 +112,7 @@ let shape0 = null;
   r = await say('to /private/tmp');
   ok(r.after.dest === T7 && F.sets.length === sets, 'a path typed in is not a place', r.after);
   r = await say('ask each time');
-  ok(r.after.dest === null && F.ask && same(r.calls.filter(c => /SaveTo/.test(c)), ['filesSaveToAsk']) && r.after.destLine === '→ asks where', 'ask each time: the same call as its own button', [r.after, r.calls]);
+  ok(r.after.dest === null && F.ask && same(r.calls.filter(c => /SaveTo/.test(c)), ['filesSaveToAsk']) && r.after.destLine === 'asks where', 'ask each time: the same call as its own button', [r.after, r.calls]);
 
   // never: a narrower set, a move, a delete, a save
   r = await say('kept from day 2');

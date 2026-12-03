@@ -82,6 +82,9 @@ nonisolated struct SetsShootStore {
         return root.appendingPathComponent(id, isDirectory: true)
     }
 
+    /// The shoot's folder for a reader that cleans it (`SetsCleanup`); nil for anything but an id.
+    func folder(_ id: String) -> URL? { try? dir(id) }
+
     /// The recent shoots, newest first. An entry that does not decode is left out; the rest stay.
     func index() -> [Shoot] {
         guard let data = try? Data(contentsOf: root.appendingPathComponent("index.json")) else { return [] }
