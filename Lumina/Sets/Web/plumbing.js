@@ -246,6 +246,9 @@
   // The ask line's words (lumina.askWords): Vision's labels tags() has answered in this shoot, the fixes found, and the words the
   // grammar knows, from LuminaAsk's own lists (its WORDS: every scope, verb and canvas word, without the words that only join).
   const seenLabels = new Set(), askFixes = new Map();
+  // the state card's words: how many photos each Vision label and each word read in a photo came in (each photo counted once),
+  // and the last three asks the log settled (its op lines, never file names)
+  const tagCount = new Map(), textCount = new Map(), tagSeen = new Set(), askRecent = [];
   let vocabOf = null, vocabList = [];
   const askVocab = () => {
     const A = window.LuminaAsk, W = A && A.WORDS;
@@ -255,6 +258,48 @@
     for (const w of (Array.isArray(W.noop) ? W.noop : [])) if (typeof w === 'string' && !stop.has(w)) out.add(w);
     vocabOf = W; vocabList = [...out].slice(0, 4000);
     return vocabList;
+  };
+
+  // The ask line's state card (docs/ask-canvas/SPEC.md §5, lumina.askCard): what a planner is shown of the screen and the shoot,
+  // at most 1,500 tokens. Read from the page's own state (luminaCanvas, luminaState); photos as handles ("p12": the photo's place
+  // in the shoot), stacks "s3", rows "r2"; counts and words only, never a file name or a path; the top 10 labels and words read.
+  const askCard = () => {
+    const C = window.luminaCanvas; let I = [];
+    try { I = C && typeof C.items === 'function' ? C.items() || [] : []; } catch (_) {}
+    if (!I.length || !current || !current.data) return null;
+    const get = f => { try { return f() || null; } catch (_) { return null; } };
+    const st = get(() => C.state()) || {}, cs = get(() => C.current()), ls = get(() => window.luminaState()) || {};
+    const H = new Map((current.data.order || []).map((id, i) => [id, 'p' + i])), h = id => H.get(id) || null;
+    const byId = new Map(I.map(x => [x.id, x])), stackH = new Map(), stackN = new Map(), rows = new Map();
+    for (const x of I) {
+      if (x.stack != null) { if (!stackH.has(x.stack)) stackH.set(x.stack, 's' + stackH.size); stackN.set(x.stack, (stackN.get(x.stack) || 0) + 1); }
+      if (x.row != null) { const r = rows.get(x.row) || { n: 0, t: x.date }; r.n++; rows.set(x.row, r); }
+    }
+    const hm = t => { if (t == null || !isFinite(t)) return '—'; const d = new Date(t); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+    const span = ids => { ids = ids.filter(Boolean); if (!ids.length) return '—'; return ids.length <= 12 ? ids.join(' ') : ids.slice(0, 8).join(' ') + ' … ' + ids.slice(-2).join(' ') + ' (' + ids.length + ')'; };
+    const top = (M, n) => [...M].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, n).map(([k, v]) => k + ' ' + v).join(', ');
+    const count = f => { const M = new Map(); I.forEach(x => { const v = f(x); if (v) M.set(String(v).slice(0, 40), (M.get(String(v).slice(0, 40)) || 0) + 1); }); return M; };
+    const L = ['SCREEN'];
+    const shown = cs && Array.isArray(cs.ids) ? cs.ids.length : null;
+    L.push('step: ' + (ls.step || ls.view || 'pick') + (shown != null ? ' · showing ' + shown + ' of ' + I.length : ' · all photos') + ' · rows by ' + (cs && cs.groupBy || 'time') + (cs && cs.orderBy ? ' · ' + cs.orderBy : '') + (st.per ? ' · ' + st.per + ' per row' : '') + (st.unf ? ' · stacks open' : ''));
+    const c = ls.cur != null && byId.get(String(ls.cur));
+    if (c) L.push('cursor: ' + h(c.id) + ' ' + hm(c.date) + (c.row != null ? ' row r' + c.row : '') + (c.stack != null ? ' in stack ' + stackH.get(c.stack) + ' (' + stackN.get(c.stack) + (st.unf || String(st.open) === String(c.stack) ? ', open' : ', closed') + ')' : '') + (c.body ? ' · ' + c.body : '') + (c.sharp != null ? ' · sharp ' + (+c.sharp).toFixed(2) : '') + (c.kept ? ' · kept' : ''));
+    if (Array.isArray(ls.sel) && ls.sel.length) L.push('selected: ' + span(ls.sel.map(h)));
+    L.push('on screen: ' + (st.rows || 0) + ' rows · ' + (st.shown || 0) + ' tiles');
+    L.push('LAST');
+    if (!askRecent.length) L.push('—');
+    askRecent.slice(-3).forEach(r => L.push('"' + r.q.slice(0, 80) + '" → ' + (r.n != null ? r.n + ' photos' : '?') + (r.ops && r.ops.length ? ' · ' + r.ops.slice(0, 4).map(o => o.op + (o.by != null ? ' ' + o.by : o.v != null ? ' ' + o.v : '') + (o.n != null ? ' (' + o.n + ')' : '')).join(', ') : '') + ' · ' + r.outcome));
+    L.push('SHOOT');
+    const t = I.map(x => x.date).filter(x => x != null && isFinite(x)), days = new Set(t.map(x => new Date(x).toDateString())).size;
+    L.push(I.length + ' photos · ' + days + ' day' + (days === 1 ? '' : 's') + (t.length ? ' · ' + hm(Math.min(...t)) + '–' + hm(Math.max(...t)) : '') + ' · kept ' + I.filter(x => x.kept).length + ' · ' + stackH.size + ' stacks (' + new Set(I.filter(x => x.retake).map(x => x.stack)).size + ' retakes)');
+    L.push('bodies: ' + (top(count(x => x.body), 4) || '—') + ' · lenses: ' + (top(count(x => x.lens), 4) || '—'));
+    const R = [...rows].sort((a, b) => (a[1].t || 0) - (b[1].t || 0));
+    L.push('rows: ' + R.slice(0, 12).map(([r, e]) => 'r' + r + ' ' + hm(e.t) + ' ' + e.n).join(' · ') + (R.length > 12 ? ' · … (' + R.length + ')' : ''));
+    if (tagCount.size) L.push('tags (' + tagSeen.size + ' read): ' + top(tagCount, 10));
+    if (textCount.size) L.push('text read: ' + top(textCount, 10));
+    let text = L.join('\n');
+    if (text.length > 5400) text = text.slice(0, 5400).replace(/\n[^\n]*$/, '');
+    return { text, tokens: Math.ceil(text.length / 3.6) };
   };
 
   // The data contract the design reads. Absent in the browser prototype; present in the app.
@@ -303,7 +348,7 @@
       if (!ask.length) return Promise.resolve(out);
       const words = a => (Array.isArray(a) ? a.filter(w => typeof w === 'string') : []);
       return native('tags', { rels: ask }).then(m => {
-        for (const P of ask) { const t = m && m[P.p]; if (t && typeof t === 'object') { out[P.p] = { labels: words(t.labels), faces: Math.max(0, Math.floor(+t.faces) || 0), text: words(t.text) }; if (seenLabels.size < 1000) out[P.p].labels.forEach(l => seenLabels.add(l)); } }
+        for (const P of ask) { const t = m && m[P.p]; if (t && typeof t === 'object') { out[P.p] = { labels: words(t.labels), faces: Math.max(0, Math.floor(+t.faces) || 0), text: words(t.text) }; if (seenLabels.size < 1000) out[P.p].labels.forEach(l => seenLabels.add(l)); if (!tagSeen.has(P.p) && tagSeen.size < 100000) { tagSeen.add(P.p); for (const [M, ws] of [[tagCount, out[P.p].labels], [textCount, out[P.p].text]]) for (const w of new Set(ws.map(x => x.toLowerCase().slice(0, 40)))) if (M.has(w) || M.size < 2000) M.set(w, (M.get(w) || 0) + 1); } } }
         return out;
       }, () => out);
     },
@@ -344,6 +389,45 @@
       if (!q) return Promise.resolve(null);
       const body = { ask: q }; if (typeof o.k === 'number' && isFinite(o.k)) body.k = Math.max(1, Math.min(10, Math.floor(o.k)));
       return native('askExamples', body).then(r => (r && typeof r === 'object' && Array.isArray(r.examples) ? r : null), () => null);
+    },
+    // Level 3 (every build): the state card (null before a shoot is read) and the small prompt a planner would get for an ask:
+    // { system, user, ops (what the planner may use), examples (the two worked asks shown), tokens, ms } or null. Text only.
+    askCard: () => askCard(),
+    askPrompt: ask => {
+      const q = String(ask == null ? '' : ask).trim().slice(0, 400), c = askCard();
+      if (!q) return Promise.resolve(null);
+      return native('askPrompt', { ask: q, card: c ? c.text : '' }).then(r => (r && typeof r === 'object' && typeof r.system === 'string' ? r : null), () => null);
+    },
+    // Level 4 (behind the Mac's askPlanner flag, off by default): the planner's program for an ask, checked by the language's own
+    // validator: { available, why (off, unavailable: …), model, program (docs/ask-canvas/SPEC.md §4, valid or not), valid, errs,
+    // how ('free' | 'repaired' | 'guided'), ops, tokens, ms } or null. Nothing is applied: the page previews a valid program and
+    // ⏎ applies it, as any ask; it says so to the log with lumina.askNote({ level: 'planner', program }).
+    askPlan: ask => {
+      const q = String(ask == null ? '' : ask).trim().slice(0, 400), c = askCard();
+      if (!q) return Promise.resolve(null);
+      return native('askPlan', { ask: q, card: c ? c.text : '' }).then(r => (r && typeof r === 'object' && typeof r.available === 'boolean' ? r : null), () => null);
+    },
+    // What the line read of an ask, for its answer when nothing ran ("read: open stacks · storefront ✓ · ‘sparkly’ ?"): the words
+    // the grammar knows, the ones the Mac's word fixes turn into words it knows (✓), and the ones nothing reads (?). Resolves to
+    // { line, known: [word], fixed: {word: fix}, unknown: [word], hints: {word: hint} }.
+    askRead: ask => {
+      const q = String(ask == null ? '' : ask).trim().slice(0, 400), A = window.LuminaAsk;
+      if (!q || !A || typeof A.parse !== 'function') return Promise.resolve(null);
+      let unknown = [], ctx = null;
+      try { const c = current && typeof current.askCalc === 'function' ? current.askCalc() : null; ctx = c && c.ctx ? c.ctx : A.context([]); } catch (_) {}
+      try { const P = A.parse(q + ' ', ctx || A.context([])); unknown = (P.st && Array.isArray(P.st.unknown) ? P.st.unknown : []).map(w => String(w).toLowerCase()); } catch (_) { return Promise.resolve(null); }
+      const stop = new Set(A.WORDS && Array.isArray(A.WORDS.stop) ? A.WORDS.stop : []), U = new Set(unknown);
+      const known = q.toLowerCase().split(/[^a-z0-9:'-]+/).filter(w => w && !U.has(w) && !stop.has(w));
+      const done = (fixed, hints) => {
+        const parts = [known.join(' ')].concat(unknown.filter(w => fixed[w]).map(w => fixed[w] + ' ✓'), unknown.filter(w => !fixed[w]).map(w => '‘' + w + '’ ?')).filter(Boolean);
+        return { line: 'read: ' + (parts.join(' · ') || '—'), known, fixed, unknown: unknown.filter(w => !fixed[w]), hints };
+      };
+      if (!unknown.length) return Promise.resolve(done({}, {}));
+      return window.lumina.askWords(unknown).then(m => {
+        const fixed = {}, hints = {};
+        for (const w of unknown) { const a = m && m[w]; if (a && a.fix && a.fix !== w) fixed[w] = a.fix; else if (a && a.hint) hints[w] = a.hint; }
+        return done(fixed, hints);
+      }, () => done({}, {}));
     },
     // The selections the Mac finds in a photo by itself, for Edit's automatic masks (DESIGN-ASKS
     // Prompt 28), on its embedded preview (never a RAW decode). Takes a photo path; resolves to a
@@ -1463,6 +1547,7 @@ ${GLOSS}`;
       if (r.loose && r.loose.length) rec.loose = r.loose;
       const fx = {}; for (const w of String(r.q).toLowerCase().split(/[^a-z0-9'-]+/)) if (askFixes.has(w)) fx[w] = askFixes.get(w);
       if (Object.keys(fx).length) rec.fixes = fx;
+      askRecent.push({ q: rec.q, n: rec.n, ops: rec.ops || [], outcome: rec.outcome }); if (askRecent.length > 3) askRecent.shift();
       try { Promise.resolve(native('askLog', { rec })).catch(() => {}); } catch (_) {}
     };
     const begin = q => {
