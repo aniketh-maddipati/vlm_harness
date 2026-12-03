@@ -161,7 +161,7 @@ nonisolated final class SetsSchemeHandler: NSObject, WKURLSchemeHandler {
         switch kind {
         case "head": work = { try ingest.head(rel) }
         case "preview": work = { try ingest.preview(preview) }
-        case "thumb": work = { try ingest.thumb(preview) }
+        case "thumb": let small = q["w"] == "360"; work = { try ingest.thumb(preview, small: small) }
         default: return status(task, url, 404, "unknown media \(kind)")
         }
         ingest.enqueue(work) { [weak self] r in
