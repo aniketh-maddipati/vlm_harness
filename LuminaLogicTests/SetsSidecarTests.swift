@@ -1,4 +1,7 @@
 import XCTest
+#if canImport(JavaScriptCore)
+import JavaScriptCore
+#endif
 @testable import Lumina
 
 /// v5 Save (SAFETY.md 1): one .xmp per keeper, written INTO the shoot folder next to its RAW.
@@ -34,6 +37,37 @@ final class SetsSidecarTests: XCTestCase {
         // A second save keeps the first backup: it is the file as it was before Lumina.
         XCTAssertFalse(try SetsFileOps.writeSidecar(Data("rated again".utf8), rel: "DSC00002.xmp", root: dir).backedUp)
         XCTAssertEqual(try String(contentsOf: url.appendingPathExtension("lumina-bak"), encoding: .utf8), "lightroom edits")
+    }
+
+    /// Stars + colour label round-trip on Lightroom Classic's own sidecar (Tests/web/fixtures/sort-pro): the page's
+    /// merge (lumina-core's mergeXmp + labelXmp, run here in JavaScriptCore) written by writeSidecar keeps every
+    /// develop setting, keyword, creator and history entry, and replaces only xmp:Rating and xmp:Label.
+    func testLightroomSidecarRoundTripsStarsAndLabel() throws {
+        #if canImport(JavaScriptCore)
+        let lr = try String(contentsOf: CopyMetaTests.fixture("lightroom-classic.xmp"), encoding: .utf8)
+        var core = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        var src: String?
+        for _ in 0..<6 { if let t = try? String(contentsOf: core.appendingPathComponent("design/handoff/lumina-cull/lumina-core-v4.js"), encoding: .utf8) { src = t; break }; core.deleteLastPathComponent() }
+        guard let js = src, let ctx = JSContext() else { throw XCTSkip("lumina-core-v4.js not found") }
+        ctx.evaluateScript(js)
+        let merged = ctx.objectForKeyedSubscript("LuminaCore").objectForKeyedSubscript("mergeXmp").call(withArguments: [lr, 5, "", NSNull()])
+        let text = try XCTUnwrap(ctx.objectForKeyedSubscript("LuminaCore").objectForKeyedSubscript("labelXmp").call(withArguments: [merged as Any, "Blue"])?.toString())
+        try Data("raw".utf8).write(to: dir.appendingPathComponent("DSC01003.ARW"))
+        try Data(lr.utf8).write(to: dir.appendingPathComponent("DSC01003.xmp"))
+        let (onDisk, base) = try SetsFileOps.readSidecar(rel: "DSC01003.xmp", root: dir)
+        XCTAssertEqual(onDisk, lr)
+        XCTAssertTrue(try SetsFileOps.writeSidecar(Data(text.utf8), rel: "DSC01003.xmp", root: dir, base: base).backedUp)
+        let out = try String(contentsOf: dir.appendingPathComponent("DSC01003.xmp"), encoding: .utf8)
+        XCTAssertEqual(CopyMeta.rating(in: out), 5); XCTAssertEqual(CopyMeta.label(in: out), "Blue")
+        for keep in ["crs:Exposure2012=\"+0.35\"", "crs:Highlights2012=\"-41\"", "crs:Shadows2012=\"+28\"", "<rdf:li>255, 255</rdf:li>", "<rdf:li>Family</rdf:li>", "Second Shooter", "xmpMM:OriginalDocumentID"] {
+            XCTAssertTrue(out.contains(keep), keep)
+        }
+        XCTAssertEqual(out.components(separatedBy: "xmp:Label").count, 2, "one label")
+        XCTAssertEqual(try String(contentsOf: dir.appendingPathComponent("DSC01003.xmp.lumina-bak"), encoding: .utf8), lr)
+        let p = XMLParser(data: Data(out.utf8)); XCTAssertTrue(p.parse(), "well formed")
+        #else
+        throw XCTSkip("no JavaScriptCore here")
+        #endif
     }
 
     func testOnlyXmpInsideTheFolder() {

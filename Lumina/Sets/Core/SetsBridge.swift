@@ -42,6 +42,11 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     /// What Vision says is in each photo's preview, for the ask line (`lumina.tags`): on the Mac, every build. Release reads
     /// "people", "with sky" and "says …" from it. The image match uses its labels as a second voice in Debug only.
     private(set) lazy var tags = SetsTags(ingest: ingest)
+    /// Where the faces are in each photo's preview, with Vision's capture quality, for the burst pass's face close-ups
+    /// (`lumina.faces`): on the Mac, every build, kept per shoot in `faces.json`.
+    private(set) lazy var faces = SetsFaces(ingest: ingest)
+    /// The shoot whose `faces.json` the next save writes, and whether a save is already waiting (main actor).
+    private var facesSaveQueued = false
     /// The ask line's word fixes (`lumina.askWords`): lemma, spelling and nearest word, by NaturalLanguage on the Mac. Every build.
     let askWords = SetsAskWords()
     /// The ask line's examples (`lumina.askExamples`, level 2): the bundled asks with known programs and the shoot's kept ones.
@@ -292,6 +297,19 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     private static func viewportBox(_ v: Any?) -> CGRect? {
         guard let d = v as? [String: Any], d["w"] != nil, d["h"] != nil, let r = SetsNumber.canvasRect(d), r.width > 0, r.height > 0 else { return nil }
         return r
+    }
+
+    /// Writes the open shoot's `faces.json` a second after the last face measured, once.
+    private func saveFacesSoon() {
+        guard !facesSaveQueued, let id = shootId else { return }
+        facesSaveQueued = true
+        let faces = faces, shoots = shoots
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            self?.facesSaveQueued = false
+            guard self?.shootId == id, let json = try? JSONEncoder().encode(faces.kept()) else { return }
+            try? shoots.saveFaces(id, json)
+        }
     }
 
     /// What the page's facts line and the probe read: the canvas path, the shoot's decoder map,
@@ -749,6 +767,14 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             // the preview can't be read; an empty list when there is nothing to select.
             guard let p = Self.ingestPreview(body["preview"]), let found = await masks.masks(p) else { return (NSNull(), nil) }
             return (found.map(\.dictionary), nil)
+        case "faces":
+            // The faces in one photo's preview, for the burst pass (every build): each face's box ([x, y, w, h], fractions of
+            // the upright photo from its top left), Vision's capture quality (0 … 1, as Vision gives it) and roll / yaw in
+            // degrees, largest first. An empty list for a photo with none; null when the preview can't be read. Nobody is
+            // recognised, no pixels are kept; the boxes are kept with the shoot (`faces.json`).
+            guard let p = Self.ingestPreview(body["preview"]), let found = await faces.faces(p) else { return (NSNull(), nil) }
+            saveFacesSoon()
+            return (found.map(\.dictionary), nil)
         case "tags":
             // The ask line's Vision tags (every build): for each preview named, the scene's labels, the count of faces and
             // the words read in it, found on the Mac by Vision; null for one that can't be read. Nobody is recognised,
@@ -1050,6 +1076,8 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             #if DEBUG
             if let kept = shoots.askIndex(id) { askIndex.seed(kept) }
             #endif
+            faces.clear()
+            if let kept = shoots.faces(id).flatMap(SetsFaces.Kept.decode) { faces.seed(kept) }
             if let kept = shoots.askSiglip(id) { await askMatch.seed(kept) }
             header = shoots.header(id)
             canvas?.leave()

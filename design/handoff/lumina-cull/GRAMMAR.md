@@ -29,7 +29,9 @@ K R           in an open stack or large view: the frame shown
 ⇧K            stack (open or closed): keep every frame
 Q / ⌘Z        undo · ⇧Q / ⇧⌘Z redo · the key bar shows how many steps each way
 ⌥⌘⌫          start over · press twice · clears every keep for this shoot · one undo step
-U G Y 1–5     not used · the footer names the right key
+1–5           stars on the photo or the selection · a star keeps an undecided photo · the same digit again takes them off (the keep stays) · one undo
+Y / ⇧Y        colour label: red → yellow → green → blue → purple → none, ⇧Y back · keeps and removes nothing · one undo
+U G           not used · the footer names the right key
 
 SEEN · PASSES
 a row is marked seen when the cursor leaves it
@@ -84,6 +86,6 @@ STEPS
 ⌘1 Open · ⌘2 Pick · ⌘3 Edit · ⌘4 Save · ⌘O open a folder or card · ⌘R Show in Finder (Pick: the photo · Save: the folder)
 Open: ↑↓ choose · ⏎ open · esc back to the shoot
 Edit: E or esc with nothing open goes back to the grid, on the photo you were editing · leaving a step keeps where you were
-Save: ⌘⏎ save · one sidecar per photo that made a pass: rating = last pass made, keyword “Lumina pass N” (one pass: the Settings rating) · read by Lightroom Classic and Capture One
+Save: ⌘⏎ save · one sidecar per photo that made a pass: rating = the photo's own stars (1–5, or the sidecar's), else last pass made, keyword “Lumina pass N” (one pass: the Settings rating) · xmp:Label = its colour label · read by Lightroom Classic and Capture One
 Guards: with undecided photos left, ⌘⏎ asks once · opening another card with unsaved picks asks once · esc stays
 ```

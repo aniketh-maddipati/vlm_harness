@@ -600,7 +600,7 @@ const loaded = page => page.waitForFunction(() => { const l = __lumina.logic(); 
   await page.evaluate(() => __lumina.command('stepSave')); await page.waitForTimeout(300);
   ok((await S(page)).view === 'export', 'save: ⌘4 via luminaCommand');
   await page.waitForTimeout(900);            // the page ignores ⌘⏎ for 800 ms after a step change
-  // Before a save (the Save-to dock, 2026-12-02): one line "N keeps · size · to <destination>", the kind chips, ⏎ Save, the dock
+  // Before a save (the Save-to dock, 2026-12-02): one line "N keeps · size · <where>" (to <folder>, beside the RAWs, asks where), the kind chips, ⏎ Save, the dock
   // (the shoot as a source, its tether, the destinations cached) and the photos to be saved, dim. No Options, no History.
   const saveLook = () => page.evaluate(() => {
     const q = s => document.querySelector(s), vis = s => { const e = q(s); return !!e && e.getBoundingClientRect().height > 0; }, tx = s => { const e = q(s); return e ? e.textContent.trim() : null; };
@@ -615,13 +615,13 @@ const loaded = page => page.waitForFunction(() => { const l = __lumina.logic(); 
       amber: [...document.querySelectorAll('[data-screen-label="2 Handoff"] [role=button]')].filter(b => getComputedStyle(b).backgroundColor === 'rgb(255, 210, 122)' && b.getBoundingClientRect().height > 0 && +getComputedStyle(b.parentElement).opacity > 0).map(b => b.getAttribute('data-lumina')) };
   });
   const sv0 = await saveLook();
-  ok(sv0.head && new RegExp('^' + keptN + ' keeps · ~?[\\d.]+ [KMG]?B · to ').test(sv0.line || '') && sv0.primary === '⏎Save' && JSON.stringify(sv0.kinds) === '[["kind-raw","false"],["kind-jpg","true"],["kind-xmp","true"]]' && sv0.dock && sv0.srcs.length === 1 && sv0.choose && !sv0.gone.length && sv0.cleanup === null && JSON.stringify(sv0.amber) === '["handoff-primary"]',
-    'save: before a save one line "N keeps · size · to …", the chips (JPEG and sidecar on, RAW copy off), the amber ⏎ Save, the dock with the shoot as its one source and Choose…; no Options, no History, no clean-up yet', sv0);
+  ok(sv0.head && new RegExp('^' + keptN + ' keeps · ~?[\\d.]+ [KMG]?B · (to |beside the RAWs|asks where)').test(sv0.line || '') && sv0.primary === '⏎Save' && JSON.stringify(sv0.kinds) === '[["kind-raw","false"],["kind-jpg","true"],["kind-xmp","true"]]' && sv0.dock && sv0.srcs.length === 1 && sv0.choose && !sv0.gone.length && sv0.cleanup === null && JSON.stringify(sv0.amber) === '["handoff-primary"]',
+    'save: before a save one line "N keeps · size · <where>", the chips (JPEG and sidecar on, RAW copy off), the amber ⏎ Save, the dock with the shoot as its one source and Choose…; no Options, no History, no clean-up yet', sv0);
   // The kinds are the page's prefs: a chip flips one; ⌘Z puts the choice back (not a save).
   await page.click('[data-lumina="kind-raw"]'); await page.waitForTimeout(150);
   const kOn = await page.evaluate(() => [__lumina.logic().hoKinds().raw, document.querySelector('[data-lumina="export-line"]').textContent]);
   await page.evaluate(() => __lumina.command('undo')); await page.waitForTimeout(150);
-  ok(kOn[0] === true && kOn[1] !== sv0.line && new RegExp('^' + keptN + ' keeps · ~[\\d.]+ [KMG]?B · to ').test(kOn[1]), 'save: the RAW copy chip adds the RAWs\' bytes to the line', [kOn, sv0.line]);
+  ok(kOn[0] === true && kOn[1] !== sv0.line && new RegExp('^' + keptN + ' keeps · ~[\\d.]+ [KMG]?B · (to |beside the RAWs|asks where)').test(kOn[1]), 'save: the RAW copy chip adds the RAWs\' bytes to the line', [kOn, sv0.line]);
   ok((await page.evaluate(() => __lumina.logic().hoKinds().raw)) === false && (await saveLook()).line === sv0.line, 'save: ⌘Z puts the chip back, the line too', await saveLook());
   // The save materializes: the strip is there at once at its final size, one tile per photo; a photo shows when the Mac
   // reports its JPEG written (exportProgress, item by item, in order). The stand-in stops after item 1 of N.
@@ -897,7 +897,7 @@ const loaded = page => page.waitForFunction(() => { const l = __lumina.logic(); 
   };
   let sres = await save();
   ok(sres && sres.t === '4 saved' && !sres.bad, 'stale sidecar: result "4 saved"', sres);
-  ok(lrRead('DSC01001.xmp') === newer1.replace('xmp:Rating="1"', 'xmp:Rating="3"'), 'stale sidecar: changed since the open → the other app\'s newer settings survive, only the rating differs', lrRead('DSC01001.xmp'));
+  ok(lrRead('DSC01001.xmp') === newer1, 'stale sidecar: changed since the open → the other app\'s newer settings survive, and its own 1★ too (a sidecar\'s stars are the photo\'s own: Settings\' rating goes only to keepers without)', lrRead('DSC01001.xmp'));
   ok(!/\+0\.10/.test(lrRead('DSC01001.xmp')), 'stale sidecar: the text from the open is never written back');
   ok(fs.existsSync(lrFile('DSC01001.xmp.lumina-bak')) && lrRead('DSC01001.xmp.lumina-bak') === newer1, 'stale sidecar: .lumina-bak is the file as it was just before Lumina wrote');
   ok(/crs:Exposure2012="-0\.70"/.test(lrRead('DSC01002.xmp')) && /crs:Shadows2012="\+35"/.test(lrRead('DSC01002.xmp')) && /xmp:Rating="3"/.test(lrRead('DSC01002.xmp')), 'stale sidecar: made since the open → merged, not replaced by a fresh one', lrRead('DSC01002.xmp'));
@@ -917,7 +917,7 @@ const loaded = page => page.waitForFunction(() => { const l = __lumina.logic(); 
   bridge.beforeSidecar = null;
   sres = await save();
   ok(sres && sres.t === '4 saved' && !sres.bad, 'stale sidecar: the next Save reads it again', sres);
-  ok(lrRead('DSC01004.xmp') === racy.replace('xmp:Rating="1"', 'xmp:Rating="3"'), 'stale sidecar: the next Save → the newest settings survive, rating set', lrRead('DSC01004.xmp'));
+  ok(lrRead('DSC01004.xmp') === racy, 'stale sidecar: the next Save → the newest settings survive, its own 1★ kept', lrRead('DSC01004.xmp'));
   // Sensor dust: lumina.dust sends the photos' previews to the Mac (a path with none is dropped), and
   // Save gives a photo whose Edit look has dust:1 Lightroom spot heals for its spots as stored; a photo
   // without dust:1, or without spots, keeps its sidecar as it was.
@@ -989,12 +989,12 @@ const loaded = page => page.waitForFunction(() => { const l = __lumina.logic(); 
   ok(oddBytes('DSC01002.xmp').equals(latin1) && oddBytes('DSC01003.XMP').equals(utf16), 'unreadable sidecar: both files are byte for byte the other app\'s');
   const oddFiles = fs.readdirSync(odd).filter(n => /xmp/i.test(n)).sort();
   ok(JSON.stringify(oddFiles) === JSON.stringify(['DSC01001.xmp', 'DSC01001.xmp.lumina-bak', 'DSC01002.xmp', 'DSC01003.XMP', 'DSC01004.xmp']), 'unreadable sidecar: no backup made for them, no second sidecar beside the .XMP, the readable ones saved as usual', oddFiles);
-  ok(fs.readFileSync(path.join(odd, 'DSC01001.xmp'), 'utf8') === plain.replace('xmp:Rating="1"', 'xmp:Rating="3"'), 'unreadable sidecar: the readable sidecar is merged as before');
+  ok(fs.readFileSync(path.join(odd, 'DSC01001.xmp'), 'utf8') === plain, 'unreadable sidecar: the readable sidecar is merged as before (its own 1★ kept)');
   // The other app saves it again as UTF-8: the next Save reads it and merges the rating into it.
   const fixed = lrXmp('crs:Exposure2012="+0.50" xmp:Label="café"', 2);
   fs.writeFileSync(path.join(odd, 'DSC01002.xmp'), fixed);
   sres = await save();
-  ok(sres && sres.t === '3 saved · 1 failed' && fs.readFileSync(path.join(odd, 'DSC01002.xmp'), 'utf8') === fixed.replace('xmp:Rating="2"', 'xmp:Rating="3"'), 'unreadable sidecar: once it is text again, the next Save merges into it', sres);
+  ok(sres && sres.t === '3 saved · 1 failed' && fs.readFileSync(path.join(odd, 'DSC01002.xmp'), 'utf8') === fixed, 'unreadable sidecar: once it is text again, the next Save merges into it (its own 2★ kept)', sres);
   await page.evaluate(() => __lumina.closeShoot()); await page.waitForTimeout(200);
 
   // S9: awkward folder and file names. Every path the page or plumbing puts into a URL (head, preview,

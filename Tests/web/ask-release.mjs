@@ -11,7 +11,7 @@
 //   - "highlights blown" says once, typing and on ⏎, that blown is not measured here; nothing goes to the match.
 //   Owner's "storefront" (2026-12-03: 6 shop windows, the line said "nothing here looks like “storefront” · 6 can't tell"):
 //   - a small can't-tell band at the top of the image ranking, no verifier to second it: "3 maybe “storefront”" typing, ⏎ shows those 3 (each tile
-//     wears "maybe"), one undo, esc shows all; a band over the cap (ASK_MAYBE) or one a photo outside it outscores stays "nothing here looks like … · N can't tell".
+//     wears "maybe"), one undo, esc shows all; a band over the cap (ASK_MAYBE) or one a photo outside it outscores stays "none clearly … · N can't tell" (never "nothing here": photos are on screen).
 //   A Debug host (loopback absent) still sends a word it can't read to the model: ask-model.mjs, ask-match.mjs.
 //   node Tests/web/ask-release.mjs
 import fs from 'fs'; import os from 'os'; import path from 'path';
@@ -94,7 +94,7 @@ ok(qa[2] && qa[2].content === 'boats' && qa[2].without === 'tower', 'not the tow
 
 // nothing looks like it: said, with its 0; nothing shown
 await ask('giraffes');
-ok(/nothing here looks like “giraffes”/.test(await why()) && !(await L(() => __lumina.logic().state.askView)), 'giraffes: "nothing here looks like", nothing shown', await why());
+ok(/no photo looks like “giraffes”/.test(await why()) && !(await L(() => __lumina.logic().state.askView)), 'giraffes: "no photo looks like", nothing shown', await why());
 
 // night on a card whose clock is off: the line's own rule (dark photos), as 1888 answered it; never the image match alone
 const nm0 = (bridge.matchAsks || []).length;
@@ -134,11 +134,11 @@ ok(await L(() => __lumina.logic().askQ('highlights blown')) === null, 'askQ: "hi
 // over the cap: said as before, nothing shown
 await L(() => { __lumina.logic().constructor.ASK_MAYBE = 2; __lumina.logic()._amC = {}; });
 await ask('storefront');
-ok(/nothing here looks like “storefront” · 3 can’t tell/.test(await why()) && !(await L(() => __lumina.logic().state.askView)) && await shown() === N, 'a band over the cap (2 here, 24 in the app): "nothing here … · 3 can\'t tell", nothing shown', [await why(), await shown()]);
+ok(/none clearly “storefront” · 3 can’t tell/.test(await why()) && !(await L(() => __lumina.logic().state.askView)) && await shown() === N, 'a band over the cap (2 here, 24 in the app): "none clearly … · 3 can\'t tell", nothing shown', [await why(), await shown()]);
 await L(() => { __lumina.logic().constructor.ASK_MAYBE = 24; __lumina.logic()._amC = {}; });
 // a band a photo outside it outscores is not the top of the ranking: declined
 await ask('signs');
-ok(/nothing here looks like “signs” · 1 can’t tell/.test(await why()) && await shown() === N, 'signs: a band under a photo it leaves out is no maybe set', [await why(), await shown()]);
+ok(/none clearly “signs” · 1 can’t tell/.test(await why()) && await shown() === N, 'signs: a band under a photo it leaves out is no maybe set', [await why(), await shown()]);
 
 // "people" in Release: Vision's tags, not "has not been measured"
 await ask('people');
