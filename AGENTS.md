@@ -8,7 +8,8 @@ Sony ARW shooters.
 **The page is the product, and it is edited here** (ruled 2026-10-14: "no more design asks, just make
 the ui"). Lumina's UI is the page in `design/handoff/lumina-cull/` (`Lumina Sets v12.dc.html`, with
 `Lumina Edit v23.dc.html` mounted inside it, + `support.js` + `lumina-core-v4.js` + `lumina-v4-data.js` +
-`lumina-measure.js` + `lumina-selftest.js`; the names live in `Scripts/page_files.sh`). The app ships
+`lumina-measure.js` + `lumina-canvas.js` (the canvas ops: `window.luminaCanvas`, the op table, drag and drop) +
+`lumina-selftest.js`; the names live in `Scripts/page_files.sh`). The app ships
 those files **byte for byte** inside a native window.
 
 - Something visible is wrong or missing (layout, copy, keys, empty states)? Fix it in the page.
@@ -71,12 +72,20 @@ something it doesn't list):
 
 ## Checks
 
+**Iterate with `bash Scripts/web_suites.sh`, land with `bash Scripts/web_suites.sh --all`.** It runs the headless
+page checks (the `*.test.mjs` fixtures and every `Tests/web` suite) your change touches: the files changed against
+hot/dev (else origin/main), plus uncommitted and new files, mapped to suites (`lumina-canvas.js` → canvas-ops,
+ask-canvas, ask-views, grid-zoom, …; a helper such as `ask-lib.mjs` → every suite that imports it; `--dry-run`
+shows the pick, `--only a,b` names suites). Four at a time (`-j N`); the timing-sensitive ask-speed runs alone at the
+end. It is one guarded run (`web-suites`), logs in `~/LuminaEvidence/web-suites/`. Measured 2026-12-03 on a Mac other sessions were also testing on: every suite one after another 32 min (1918 s), `--all -j4` 8 min (467–522 s), a `lumina-canvas.js` change 13 suites in 3 min (186 s).
+
 ```bash
 # Design logic fixtures
 (cd design/handoff/lumina-cull && node lumina-core-v4.test.mjs)
 
 # Linux too: the real page in headless Chromium with plumbing.js and a Node stand-in for SetsBridge
 node Tests/web/plumbing-harness.mjs          # contract, native read, sessions, sidecars, card, access
+node Tests/web/speed.mjs --sizes 400           # the speed bar (Photo Mechanic): key → photo drawn, Z → 100 %, scroll, open, memory per shoot size (reported); Mac: probe.sh scenarios speed-keys
 node Tests/web/grid-zoom.mjs                 # Cull grid zoom: finer steps up to one photo per row, a pinch past it opens the photo, 0 / Reset zoom
 node Tests/web/inputs.mjs                    # input devices: letters follow the printed key (AZERTY, QWERTZ, Dvorak), IME ⏎ is the input method's, pinch = ⌃-wheel (coarse notch = one step), swipe / force / smart zoom / back button in the app, pen ≠ long press, pixel ratio change
 node Tests/web/canvas-ops.mjs               # Stills: window.luminaCanvas (the ask line's view / group ops on Pick's own rows): inert at home, slides, esc steps back, ⇧esc home, home is the page as it was
@@ -265,27 +274,6 @@ harness enforces it (`Scripts/test_guard.py`, `Tools/LuminaProbe/…/Guard.swift
   where the image file is, never by a mount point: a real card cannot match) and removes the
   tests' temp folders. It leaves `/Applications/Lumina.app` and `~/LuminaEvidence` alone and lists
   the Claude sessions open in a checkout: those can start tests again and only you can close them.
-
-## The loop
-
-hot/dev (`~/Library/Caches/com.lumina.dev/hot`, what Lumina Dev hot-reloads) moves only through the gate, and every new
-sha is validated on its own. Files live in `~/LuminaEvidence/loop/`.
-- **Land:** from your branch's worktree, everything committed: `bash Scripts/land.sh --by <your session id> --area <area>`
-  (areas: ask-line canvas dock-dnd bursts-faces pro-basics speed native; remembered per branch). It merges hot/dev in, runs
-  `page_bytes.py`, `trust_check.py`, `web_suites.sh --all -j4` (ask-speed known red: reported, not gating) and the XCTest
-  classes `ci_changes.py` picks, each through `test_guard.py`, then fast-forwards hot/dev and pushes it. Anything red: one
-  `land: REFUSED <why>` line, nothing lands. `--dry-run` stops before the fast-forward. One landing at a time.
-- **Pull work:** `python3 Scripts/issue.py list --area <area> --open` → `take ID --by <session>` → fix it with a headless
-  test → land → `issue.py done ID --sha <sha> --test <test>`. Found something? `issue.py add --area … --title … --steps …`.
-- **On every hot/dev move:** launchd (`com.lumina.loop.validator`, WatchPaths on the ref: no polling) queues one run (a
-  newer push replaces a queued one) under `test_guard --name validator --screen` with a 60 min limit, in its own checkout
-  (`~/Library/Caches/com.lumina.dev/validate`): `probe.sh smoke` + `screens`, each `Tools/loop/metrics/*.sh OUTDIR` (writes
-  `OUTDIR/<name>.json`: `prosim` {personas: {name: {min_per_1000, keep_agreement}}}, `speed` {next_photo_p95_ms,
-  zoom100_p95_ms}), the planner's newest held-out eval. Then a row in `scoreboard.jsonl` (`python3 Scripts/scoreboard.py`),
-  a `regression` issue for each number worse than the last row beyond `scoreboard.TOLERANCE`, and `inbox/<sha8>.json`
-  (verdict, who landed it, what changed) for the live-loop worker and the coordinator. Never LUMINA_LONG.
-- **Stop:** `bash Scripts/stop_tests.sh` stops a run and clears the queue; `--off` stops everything (the validator queues
-  nothing while `.tests-off` exists). `python3 Scripts/validator.py status | uninstall | install`.
 
 ## Rules that bite
 
