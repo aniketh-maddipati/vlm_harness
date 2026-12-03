@@ -27,7 +27,7 @@ async function save(p) {
 { // the web preview, nothing open, then a shoot
   const ctx = await b.newContext({viewport:{width:1440, height:900}, acceptDownloads:true}), p = await ctx.newPage(), errs = [];
   p.on('pageerror', e => errs.push(String(e)));
-  await p.goto('file://' + page); await p.waitForTimeout(1000);
+  await p.goto('file://' + page + '?full=1'); await p.waitForTimeout(1000);   /* Save a report: hidden on the minimal page's Open (LOCAL-CHANGES 316, 2026-10-29), ?full=1 shows it */
   const line = await p.evaluate(() => document.querySelector('[data-lumina="report"]')?.innerText || '');
   ok(/Something not right\?\s*Save a report\s*a text file of what Lumina saw, for you to send\. Nothing is sent from here\./.test(line), 'Open offers it: ' + JSON.stringify(line));
   let r = await save(p);
@@ -57,7 +57,7 @@ async function save(p) {
 { // the Mac app's host: a stand-in for window.lumina.video and the app's build stamp
   const ctx = await b.newContext({viewport:{width:1440, height:900}, acceptDownloads:true});
   await ctx.addInitScript(() => { window.lumina = {video:{storeAll:() => Promise.resolve({}), storeSet:() => Promise.resolve(true)}}; window.luminaBuild = 'Lumina Skim 1.0.0 (999)'; });
-  const p = await ctx.newPage(); await p.goto('file://' + page); await p.waitForTimeout(1000);
+  const p = await ctx.newPage(); await p.goto('file://' + page + '?full=1'); await p.waitForTimeout(1000);   /* Save a report: hidden on the minimal page's Open (LOCAL-CHANGES 316, 2026-10-29), ?full=1 shows it */
   const ran = await p.evaluate(() => window.luminaSkimReport.text());
   ok(/^Running in {2}the Lumina Skim app$/m.test(ran), 'luminaSkimReport.text() (the Help menu\'s way) says it ran in the app');
   const r = await save(p);
