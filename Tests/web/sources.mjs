@@ -1,6 +1,6 @@
 // Open's sources add up (the Mac app): the first tile's folder opens the shoot and Open stays up; the next folder
 // joins that shoot (its photos under "<shoot>/+<name>/…", read by the Mac from their own folder); what was kept
-// stays kept; Pick is asked for with its button. Two folders holding the same file names stay apart.
+// stays kept; Sort is asked for with its button. Two folders holding the same file names stay apart.
 //   node Tests/web/sources.mjs            (SOURCES_SHOTS=<dir> also saves a screenshot)
 import fs from 'fs';
 import os from 'os';
@@ -72,9 +72,9 @@ try {
   ok(await L(() => __lumina.logic().state.view) === 'import', 'the first source opens the shoot and Open stays up');
   ok(/^12 photos in this shoot$/.test((await text('[data-lumina="open-shoot-line"]'))[0] || ''), 'Open says what the shoot holds', await text('[data-lumina="open-shoot-line"]'));
   ok(/in this shoot/.test((await text('[data-lumina="tether"]'))[0] || ''), 'the drive\'s tile says it is in the shoot', await text('[data-lumina="tether"]'));
-  // Keep one photo in Pick, then come back to Open for the next source.
+  // Keep one photo in Sort, then come back to Open for the next source.
   await page.click('[data-lumina="open-shoot-pick"]'); await page.waitForTimeout(400);
-  ok(await L(() => __lumina.logic().state.view) === 'cull', 'Pick is asked for with its button');
+  ok(await L(() => __lumina.logic().state.view) === 'cull', 'Sort is asked for with its button');
   await page.keyboard.press('Enter'); await page.waitForTimeout(400);
   const kept1 = await L(() => { const l = __lumina.logic(); return l.kept().map(id => l.data.byId[id].path).sort(); });
   ok(kept1.length === 1 && /^tripA\/DSC0/.test(kept1[0]), 'a photo of the first source is kept', kept1);
@@ -92,7 +92,7 @@ try {
   await page.click('[data-lumina="tether-folder"] >> nth=1'); await page.waitForTimeout(1500); await read(24);
   ok(await L(() => __lumina.logic().real.length) === 24 && bridge.adds.length === 2, 'the same folder added again adds nothing twice');
   if (process.env.SOURCES_SHOTS) { await page.waitForTimeout(500); await page.screenshot({ path: path.join(process.env.SOURCES_SHOTS, 'sources-open.png') }); }
-  // The card joins the shoot that is open: its tile says Add to shoot, Open stays up, then the tile goes to Pick.
+  // The card joins the shoot that is open: its tile says Add to shoot, Open stays up, then the tile goes to Sort.
   await L(() => __lumina.card(true, { name: 'Untitled', photos: 12, bytes: 1e6, sony: true, path: '/Volumes/Untitled', model: 'ILCE-7M4', range: '' })); await page.waitForTimeout(300);
   const cardBtn = () => text('[data-lumina="card"] [role="button"]');
   ok(JSON.stringify(await cardBtn()) === JSON.stringify(['⏎ Add to shoot']), 'with a shoot open the Card tile offers Add to shoot (no Edit)', await cardBtn());
@@ -102,9 +102,9 @@ try {
   ok(cs.view === 'import' && cs.pic && cs.inS, 'Open stays up; the card\'s photos have their pictures', cs);
   ok(JSON.stringify(cs.kept) === JSON.stringify(kept1), 'what was kept is still kept', cs.kept);
   ok(/\+ DCIM 12 .*· 36 photos in one shoot$/.test((await text('[data-lumina="open-shoot-line"]'))[0] || ''), 'Open counts the card', await text('[data-lumina="open-shoot-line"]'));
-  ok(JSON.stringify(await cardBtn()) === JSON.stringify(['⏎ Pick']) && /in this shoot/.test((await text('[data-lumina="card"]'))[0]), 'the Card tile says it is in this shoot', await text('[data-lumina="card"]'));
+  ok(JSON.stringify(await cardBtn()) === JSON.stringify(['⏎ Sort']) && /in this shoot/.test((await text('[data-lumina="card"]'))[0]), 'the Card tile says it is in this shoot', await text('[data-lumina="card"]'));
   await page.click('[data-lumina="card"] [role="button"]'); await page.waitForTimeout(400);
-  ok(await L(() => __lumina.logic().state.view) === 'cull' && bridge.cardAsks.length === 1 && await L(() => __lumina.logic().real.length) === 36, 'its button now goes to Pick; the card is not read again');
+  ok(await L(() => __lumina.logic().state.view) === 'cull' && bridge.cardAsks.length === 1 && await L(() => __lumina.logic().real.length) === 36, 'its button now goes to Sort; the card is not read again');
   ok(!bridge.panels, 'no click here asked for the folder panel', bridge.panels);
   // The Folder tile and ⌘O, with a shoot open: the folder picked in the panel joins it; Cancel changes nothing.
   await L(() => __lumina.logic().setView('import')); await page.waitForTimeout(300);
