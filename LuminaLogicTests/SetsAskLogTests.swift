@@ -31,6 +31,18 @@ final class SetsAskLogTests: XCTestCase {
         XCTAssertNotNil(r["parsed"])
     }
 
+    func testLevelOpsLooksAndLemmasAreKept() throws {
+        let r = try XCTUnwrap(SetsAskLog.record(["q": "warmer skyline", "outcome": "kept", "level": "planner", "ms": 412,
+                                                 "ops": [["op": "look", "key": "temp", "by": 10, "n": 2, "on": ["p3", "p9"]]],
+                                                 "looks": [["h": "p3", "before": "", "after": "wb:/+10"]], "lemmas": ["skylines": "skyline"]], build: "debug"))
+        XCTAssertEqual(r["level"] as? String, "planner"); XCTAssertEqual(r["ms"] as? Int, 412)
+        XCTAssertEqual(((r["ops"] as? [[String: Any]])?.first)?["on"] as? [String], ["p3", "p9"])
+        XCTAssertEqual(((r["looks"] as? [[String: Any]])?.first)?["after"] as? String, "wb:/+10")
+        XCTAssertEqual((r["lemmas"] as? [String: String])?["skylines"], "skyline")
+        let bad = try XCTUnwrap(SetsAskLog.record(["q": "x", "outcome": "kept", "level": "oracle", "ops": [String](repeating: String(repeating: "o", count: 100), count: 100)], build: "debug"))
+        XCTAssertNil(bad["level"], "a level it doesn't know"); XCTAssertNil(bad["ops"], "ops past 4 KB are left out")
+    }
+
     func testNotARecord() {
         XCTAssertNil(SetsAskLog.record(["outcome": "kept"], build: "debug"), "no text")
         XCTAssertNil(SetsAskLog.record(["q": "   ", "outcome": "kept"], build: "debug"))

@@ -17,7 +17,9 @@ enum SetsAskLog {
     static let version = 1
     /// What the next move was. `none`: 20 s passed after an ask that was not applied; `left`: the page went away first.
     static let outcomes: Set<String> = ["kept", "undo", "esc", "retyped", "none", "left"]
-    static let maxText = 400, maxWhy = 200, maxParsed = 4096, maxFixes = 16, maxWord = 64
+    static let maxText = 400, maxWhy = 200, maxParsed = 4096, maxFixes = 16, maxWord = 64, maxOps = 4096, maxLooks = 8192
+    /// Which level of the line answered: its grammar, a word fix, a stored example, the planner, or the image match.
+    static let levels: Set<String> = ["grammar", "word", "example", "planner", "match", "none"]
 
     /// The record as it is stored, or nil when it isn't one (no text, an unknown outcome). Only known fields are kept, each
     /// cut to size; the time and build are the Mac's.
@@ -38,7 +40,16 @@ enum SetsAskLog {
         if let why = text("why", maxWhy) { r["why"] = why }
         if let next = text("next", maxText) { r["next"] = next }
         for k in ["view", "surface"] { if let s = text(k, 16) { r[k] = s } }
-        for k in ["n", "of", "after"] { if let n = count(k) { r[k] = n } }
+        for k in ["n", "of", "after", "ms"] { if let n = count(k) { r[k] = n } }
+        if let l = body["level"] as? String, levels.contains(l) { r["level"] = l }
+        // ops and looks: small JSON (op names, counts, photo handles "p12", look strings), dropped whole past their size
+        for (k, n) in [("ops", maxOps), ("looks", maxLooks)] {
+            if let a = body[k] as? [Any], JSONSerialization.isValidJSONObject(a), let d = try? JSONSerialization.data(withJSONObject: a), d.count <= n { r[k] = a }
+        }
+        if let l = body["lemmas"] as? [String: String] {
+            let m = Dictionary(l.sorted { $0.key < $1.key }.prefix(maxFixes).map { (String($0.key.prefix(maxWord)), String($0.value.prefix(maxWord))) }, uniquingKeysWith: { a, _ in a })
+            if !m.isEmpty { r["lemmas"] = m }
+        }
         if let ok = body["ok"] as? Bool { r["ok"] = ok }
         if let p = body["parsed"], JSONSerialization.isValidJSONObject(["p": p]),
            let d = try? JSONSerialization.data(withJSONObject: ["p": p]), d.count <= maxParsed + 8 { r["parsed"] = p }

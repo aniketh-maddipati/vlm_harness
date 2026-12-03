@@ -64,7 +64,9 @@ await page.keyboard.press('Meta+z'); await page.waitForTimeout(300);
 { const r = logs()[0] || {};
   ok(r.q === 'people' && r.applied === true && r.outcome === 'undo' && r.n === 2 && r.of === N, 'people: applied, 2 of 6, then ⌘Z → undo', r);
   ok(r.parsed && r.parsed.verb && r.parsed.verb.k === 'show' && r.parsed.scope.some(c => c.k === 'has' && c.v === 'people'), 'what it was read as: show · has people', r.parsed);
-  ok(typeof r.after === 'number' && r.after > 0 && r.after < 5000 && r.surface === 'pick' && r.view === 'cull', 'after (ms), surface, view', r); }
+  ok(typeof r.after === 'number' && r.after > 0 && r.after < 5000 && r.surface === 'pick' && r.view === 'cull', 'after (ms), surface, view', r);
+  ok(r.level === 'grammar' && typeof r.ms === 'number' && r.ms >= 0 && r.ms <= r.after, 'level grammar, ms to apply', r);
+  ok(Array.isArray(r.ops) && r.ops.length && r.ops.every(o => typeof o.op === 'string') && r.ops.flatMap(o => o.on || []).every(h => /^p\d+$/.test(h)) && !JSON.stringify(r).includes('DSC0'), 'ops by name, photos by handle only (no file names)', r.ops); }
 await page.keyboard.press('Escape'); await page.waitForTimeout(200);
 ok(logs().length === 1, 'Esc with no ask waiting sends nothing', logs().length);
 
@@ -77,6 +79,7 @@ await line('people');
   ok(r.q === 'peple' && r.applied === false && r.outcome === 'retyped' && r.next === 'people', 'peple: not applied, then retyped → people', r);
   ok(/looks like “peple”/.test(r.why || '') && r.parsed && r.parsed.unknown.includes('peple'), 'the line\'s answer (why) and the grammar\'s unknown word are kept', r);
   ok(r.ran && !r.ran.unknown.length, 'ran: what the page ran instead (the word went to the image match)', r.ran);
+  ok(r.level === 'match', 'level: the image match answered', r.level);
   ok(r.fixes && r.fixes.peple === 'people', 'the fix the Mac found for it is in the record', r.fixes); }
 // then Esc
 await page.keyboard.press('Escape'); await page.waitForTimeout(300);
@@ -88,8 +91,10 @@ await openLine(); await line('people'); await page.waitForTimeout(WAIT + 300);
 // the menu's Undo (Edit ▸ Undo, a ⌘ key the page never sees) counts as ⌘Z
 await page.keyboard.press('Escape'); await page.waitForTimeout(200);
 await openLine(); await line('people');
+ok(await L(() => window.lumina.askNote({ level: 'example', ms: 42 })) === true, 'askNote: a later stage says it answered');
 await L(() => window.__lumina.command('undo')); await page.waitForTimeout(300);
-{ const r = logs()[4] || {}; ok(r.q === 'people' && r.outcome === 'undo', 'Edit ▸ Undo → undo', r); }
+{ const r = logs()[4] || {}; ok(r.q === 'people' && r.outcome === 'undo', 'Edit ▸ Undo → undo', r); ok(r.level === 'example' && r.ms === 42, 'askNote\'s level and ms are in the record', r); }
+ok(await L(() => window.lumina.askNote({ level: 'planner' })) === false, 'askNote with no ask being logged: false');
 // not read and left: none
 await page.keyboard.press('Escape'); await page.waitForTimeout(200);
 await openLine(); await line('flurb'); await page.waitForTimeout(WAIT + 300);

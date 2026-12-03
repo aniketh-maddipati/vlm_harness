@@ -1427,10 +1427,23 @@ ${GLOSS}`;
     let open = null;
     const st = s => { try { return s ? JSON.parse(JSON.stringify({ verb: s.verb || null, scope: s.scope || [], arr: s.arr || {}, unknown: s.unknown || [] })) : null; } catch (_) { return null; } };
     const calc = () => { try { return current && typeof current.askCalc === 'function' ? current.askCalc() : null; } catch (_) { return null; } };
+    // photos by handle only ("p12": the photo's place in the shoot), never a file name; looks as the look string
+    const handle = id => { try { const i = current.data.order.indexOf(id); return i >= 0 ? 'p' + i : null; } catch (_) { return null; } };
+    const lookOf = id => { try { const v = (current.state.look || {})[id]; return typeof v === 'string' ? v.slice(0, 400) : ''; } catch (_) { return ''; } };
+    const opsOf = p => (p && Array.isArray(p.ops) ? p.ops : []).slice(0, 16).map(o => {
+      const x = { op: String(o && o.op || '?').slice(0, 24) };
+      for (const k of ['key', 'by', 'v']) if (o && (typeof o[k] === 'string' || typeof o[k] === 'number' || typeof o[k] === 'boolean')) x[k] = typeof o[k] === 'string' ? o[k].slice(0, 40) : o[k];
+      if (o && Array.isArray(o.ids)) { x.n = o.ids.length; x.on = o.ids.slice(0, 20).map(handle).filter(Boolean); }
+      return x;
+    });
     const settle = (outcome, extra) => {
       const r = open; if (!r) return;
       open = null; clearTimeout(r.timer); clearInterval(r.look);
       const rec = Object.assign({ q: r.q, applied: r.applied, ok: r.ok, n: r.n, of: r.of, view: r.view, surface: 'pick', after: Date.now() - r.at, outcome }, extra || {});
+      if (r.ms != null) rec.ms = r.ms;
+      if (r.ops && r.ops.length) rec.ops = r.ops;
+      if (r.looks && r.looks.length) rec.looks = r.looks.map(x => ({ h: x.h, before: x.before, after: lookOf(x.id) }));
+      rec.level = r.level || (r.parsed && r.parsed.unknown && !r.parsed.unknown.length ? 'grammar' : r.ran && JSON.stringify(r.ran) !== JSON.stringify(r.parsed) ? 'match' : r.applied ? 'word' : 'none');
       if (r.why) rec.why = r.why;
       if (r.parsed) rec.parsed = r.parsed;
       if (r.ran && JSON.stringify(r.ran) !== JSON.stringify(r.parsed)) rec.ran = r.ran;
@@ -1447,20 +1460,23 @@ ${GLOSS}`;
       let of = null; try { of = current && current.data && Array.isArray(current.data.order) ? current.data.order.length : null; } catch (_) {}
       // parsed: the grammar's own reading (its unknown words kept); ran: what the page ran after its routing (the image match, a follow-up)
       let parsed = null; try { parsed = st(A.parse(q + ' ', c && c.ctx ? c.ctx : A.context([])).st); } catch (_) {}
-      const r = open = { q, at: Date.now(), applied: false, ok: p ? !!p.ok : null, n: p && typeof p.n === 'number' ? p.n : null, why: p && !p.ok && p.why ? String(p.why) : null,
+      const r = open = { q, at: Date.now(), applied: false, ops: opsOf(p), looks: [], ok: p ? !!p.ok : null, n: p && typeof p.n === 'number' ? p.n : null, why: p && !p.ok && p.why ? String(p.why) : null,
         parsed, ran: st(c && c.st), loose: c && Array.isArray(c.loose) ? c.loose.filter(w => typeof w === 'string').slice(0, 16) : [], of, view: s && typeof s.view === 'string' ? s.view : null };
       r.timer = setTimeout(() => settle(r.applied ? 'kept' : 'none'), WAIT);
       // the line's answer once the page has one (the image match answers later): its words while it still shows this ask
-      r.look = setInterval(() => { try { const a = current && current.state.ask; if (open === r && a && typeof a.q === 'string' && a.q.trim() === q && a.why) r.why = String(a.why).slice(0, 200); } catch (_) {} }, 250);
+      r.look = setInterval(() => { try { const a = current && current.state.ask; if (open === r && a && typeof a.q === 'string' && a.q.trim() === q && a.why) { r.why = String(a.why).slice(0, 200); if (r.ms == null && !r.applied) r.ms = Date.now() - r.at; } } catch (_) {} }, 250);
     };
     // the page counted an ask's steps applied: the open ask, or (a chip, no ⏎) the one it names as its last
     askApplied = () => {
       const q = current && typeof current._askLast === 'string' ? current._askLast : null;
       if (q && (!open || open.q !== q)) begin(q);
       if (!open) return;
-      open.applied = true;
+      open.applied = true; open.ms = Date.now() - open.at;
       const c = calc(), p = c && c.plan; if (p && typeof p.n === 'number') open.n = p.n;
-      if (p && p.ok) open.why = null;
+      if (p && p.ok) { open.why = null; open.ops = opsOf(p); }
+      // a look step: each photo's look before (now) and after (when the next move comes), at most 8
+      const lk = p && Array.isArray(p.ops) ? p.ops.filter(o => o && /^look/.test(o.op) && Array.isArray(o.ids)).flatMap(o => o.ids) : [];
+      open.looks = [...new Set(lk)].slice(0, 8).map(id => ({ id, h: handle(id), before: lookOf(id) })).filter(x => x.h);
     };
     window.addEventListener('keydown', e => {
       try {
@@ -1472,8 +1488,19 @@ ${GLOSS}`;
       } catch (_) {}
     }, true);
     window.addEventListener('pagehide', () => settle('left'));
-    return { move: outcome => settle(outcome), state: () => (open ? { q: open.q, applied: open.applied, n: open.n } : null) };
+    // the page (or a later stage of the line) says which level answered and with what: { level: 'grammar' | 'word' | 'example' |
+    // 'planner' | 'match', ops: [{op, …}], ms }; it applies to the ask being logged now
+    const note = o => {
+      if (!open || !o || typeof o !== 'object') return false;
+      if (['grammar', 'word', 'example', 'planner', 'match'].includes(o.level)) open.level = o.level;
+      if (Array.isArray(o.ops)) open.ops = opsOf({ ops: o.ops });
+      if (typeof o.ms === 'number' && isFinite(o.ms) && o.ms >= 0) open.ms = Math.round(o.ms);
+      return true;
+    };
+    return { move: outcome => settle(outcome), note, state: () => (open ? { q: open.q, applied: open.applied, n: open.n } : null) };
   })();
+  // The ask log's hook for the line's later stages (lumina.askNote({ level, ops, ms })): true when an ask is being logged.
+  window.lumina.askNote = o => askLog.note(o);
 
   // Warm-ahead (BRIDGE-v0.03 §6): the page decides what, the Mac decides when. Sets sends its picks
   // (Pick, ⇧P, Save) and Edit its neighbours, as [{rel, pri, px: 'full' | 'screen'}]; each photo's

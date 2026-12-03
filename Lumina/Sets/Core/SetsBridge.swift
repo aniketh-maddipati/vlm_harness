@@ -772,7 +772,9 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             #else
             let build = "release"
             #endif
-            return (SetsAskLog.store(body["rec"] as? [String: Any] ?? [:], in: folder, build: build), nil)
+            var rec = body["rec"] as? [String: Any] ?? [:]
+            if let q = rec["q"] as? String { rec["lemmas"] = await askWords.lemmas(of: String(q.prefix(SetsAskLog.maxText))) }
+            return (SetsAskLog.store(rec, in: folder, build: build), nil)
         #if DEBUG
         case "askModel":
             // The ask line's rewrite of a phrase it can't read (Debug builds only; Release has no such

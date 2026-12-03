@@ -14,7 +14,12 @@ Record (SetsAskLog.version 1; the fields the planner's spec reads, proposed in d
   after (ms from ⏎ to the outcome), applied (bool), ok (the plan read whole), n (photos it came to), of (photos in the shoot),
   view (cull | …), surface (pick), why (the line's answer when it didn't apply, ≤ 200), next (the retyped text),
   parsed (the grammar's reading: verb, scope, arr, unknown), ran (what the page ran when it differs: the image match, a
-  follow-up), loose (words it let through unread), fixes ({word: fix} from lumina.askWords)."""
+  follow-up), loose (words it let through unread), fixes ({word: fix} from lumina.askWords), lemmas ({word: lemma}, NLTagger
+  over the whole ask), level (grammar | word | example | planner | match | none: which level answered), ms (⏎ to applied or to
+  the line's answer), ops ([{op, key?, by?, v?, n, on: ["p12", …]}]: photos as handles, never file names), looks
+  ([{h, before, after}]: a look step's look strings, for a later judge).
+  Outcome as SPEC.md §7 names it is added as spec_outcome (kept → kept, undo → undone, esc → escaped, retyped → retyped,
+  none / left as they are)."""
 import argparse, glob, json, os, sys
 
 HOME = os.path.expanduser('~')
@@ -50,7 +55,8 @@ def read_root(app, root):
         rows.sort(key=lambda r: r.get('t', ''))
         meta = titles.get(sid, {})
         for i, r in enumerate(rows):
-            out.append(dict(r, app=app, shoot=sid, shoot_title=meta.get('title'), shoot_photos=meta.get('photos'), seq=i))
+            so = {'undo': 'undone', 'esc': 'escaped'}.get(r.get('outcome'), r.get('outcome'))
+            out.append(dict(r, app=app, shoot=sid, shoot_title=meta.get('title'), shoot_photos=meta.get('photos'), seq=i, spec_outcome=so))
     return out
 
 def main():

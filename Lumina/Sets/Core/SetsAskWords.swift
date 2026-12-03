@@ -62,6 +62,20 @@ actor SetsAskWords {
     /// Each word's lemma, read in a short sentence ("show the storefronts"): a word alone is often left as typed.
     func lemma(_ words: [String]) -> [String] { words.map(lemmaOf) }
 
+    /// The lemma of each word of a phrase that differs from the word, read in the phrase itself ("unfurled the stacks" →
+    /// unfurled: unfurl, stacks: stack), at most `maxWords`.
+    func lemmas(of phrase: String) -> [String: String] {
+        let s = phrase.lowercased()
+        tagger.string = s
+        var out: [String: String] = [:]
+        tagger.enumerateTags(in: s.startIndex..<s.endIndex, unit: .word, scheme: .lemma, options: [.omitPunctuation, .omitWhitespace]) { tag, r in
+            let w = String(s[r])
+            if let l = tag?.rawValue.lowercased(), !l.isEmpty, l != w { out[String(w.prefix(Self.maxLength))] = String(l.prefix(Self.maxLength)) }
+            return out.count < Self.maxWords
+        }
+        return out
+    }
+
     private func lemmaOf(_ word: String) -> String {
         let w = Self.clean(word)
         guard !w.isEmpty, !w.contains(" ") else { return w }

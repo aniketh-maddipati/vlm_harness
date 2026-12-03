@@ -19,6 +19,12 @@ final class SetsAskWordsTests: XCTestCase {
         XCTAssertEqual(got, ["storefront", "unfurl", "human", "select", "stack", "skyscraper"])
     }
 
+    func testLemmasOfAPhraseAreReadInThePhrase() async {
+        let l = await SetsAskWords().lemmas(of: "Unfurled the stacks of storefronts")
+        XCTAssertEqual(l["unfurled"], "unfurl"); XCTAssertEqual(l["stacks"], "stack"); XCTAssertEqual(l["storefronts"], "storefront")
+        XCTAssertNil(l["the"], "only words whose lemma differs")
+    }
+
     func testEditDistanceCountsASwapAsOne() {
         XCTAssertEqual(SetsAskWords.distance("sharpst", "sharpest"), 1)
         XCTAssertEqual(SetsAskWords.distance("peple", "people"), 1)
