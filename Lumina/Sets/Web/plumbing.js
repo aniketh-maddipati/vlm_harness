@@ -113,7 +113,7 @@
     HOOKS.filter(k => typeof window[k] !== 'function').map(k => 'window.' + k));
   // The native read (below) repeats the page's onDir and readOne step for step. When a design sync
   // changes either, the contract check reports it so the repeat gets reviewed; the app keeps working.
-  const ONDIR = 2800334646;
+  const ONDIR = 760314595;   // onDir resets labels with stars (sort-pro); the native read does the same
   const fnv = t => { let h = 0x811c9dc5; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 0x01000193); } return h >>> 0; };
   const readHash = logic => {
     const proto = logic && Object.getPrototypeOf(logic);
@@ -126,10 +126,10 @@
   // Rows seen are keyed by row id; the stack regions for Z by stack. `saved` is the keeper list of
   // the last successful Save, so Quit knows whether keepers are unsaved. The Edit step's look
   // strings (roadmap "Rendering contract") live here too: `look` per photo, by path, and `rowLook`
-  // per row, by row id like `seen`. Never in XMP: the sidecars the page builds carry ratings only.
+  // per row, by row id like `seen`. Never in XMP: the sidecars the page builds carry ratings and colour labels only (`stars`, `labels`).
   // Select-in culling: rows marked done (`done`, by the row's first photo), the target (`aim`) and a row's
   // chosen order (`ord`: { by, ids } under the row's first photo, every id saved as its path).
-  const BY_ID = ['marks', 'flags', 'stars', 'cuts', 'look', 'done'];
+  const BY_ID = ['marks', 'flags', 'stars', 'labels', 'cuts', 'look', 'done'];
   const SCALAR = ['seen', 'tsz', 'regions', 'lastEx', 'rowLook', 'aim'];
   let shootId = null, lastSaved = '', base = null, savedKeepers = null, cardPulledWhileReading = false, sessionRefused = null;
   // Path inside the opened folder ("sub/DSC00001.ARW"): stable across reopen and new files.
@@ -210,7 +210,7 @@
   // Every 2 s and on every view change (SAFETY.md 2). A decision (keep, drop, flag, star, cut, a row
   // seen) is saved on the next 150 ms tick, not the next 2 s one: the page's process can be gone
   // within a second of a key. The page replaces these objects on every change, so identity tells.
-  const DECISIONS = ['marks', 'flags', 'stars', 'cuts', 'seen', 'done', 'ord', 'aim'];
+  const DECISIONS = ['marks', 'flags', 'stars', 'labels', 'cuts', 'seen', 'done', 'ord', 'aim'];
   let lastView = null, lastDecided = null, lastDecisions = [];
   const decided = l => {
     if (!(l && l.real && shootId)) { lastDecided = null; return false; }
@@ -440,6 +440,16 @@
       const P = previewAt.get(String(rel));
       if (!P) return Promise.resolve(null);
       return native('masks', { preview: P }).then(m => (Array.isArray(m) ? m : null), () => null);
+    },
+    // The faces in a photo, for the burst pass's close-ups (every build), on its embedded preview (never a RAW decode),
+    // found by Vision on the Mac. Takes a photo path; resolves to a list, largest first: [{box: [x, y, w, h] (fractions of
+    // the upright photo from its top left), quality (Vision's capture quality, 0 … 1, absent when it gave none), roll, yaw
+    // (degrees)}]. An empty list is a photo with no face; null when the photo wasn't read here or its preview can't be read.
+    // Nobody is recognised; the Mac keeps the boxes with the shoot (faces.json) so a burst seen once opens at once.
+    faces: rel => {
+      const P = previewAt.get(String(rel));
+      if (!P) return Promise.resolve(null);
+      return native('faces', { preview: P }).then(m => (Array.isArray(m) ? m : null), () => null);
     },
     // What a photo measures, for ranking and fuzzy filters, on its embedded preview (never a RAW
     // decode; for a photo with white in it the RAW's photosites are also read, as stored). Debug builds: the op exists only there, so a Release app answers null. Takes a photo path; resolves to { v, size: [w, h], frame, grid: { columns, rows, sharp },
@@ -1247,7 +1257,7 @@ ${GLOSS}`;
       // Sidecars that are not text (Latin-1, UTF-16, binary): the same list, until the page has its own line.
       for (const rel of L.unreadableXmp || []) logic._failed.push({ name: rel.split('/').pop(), reason: 'sidecar unreadable, not read' });
       if (!logic._addFrom) logic._shifts = [];
-      logic.setState({ opening: null, realLoad: { done: 0, total: files.length, t0 }, realInfo: null, xsaved: {}, sel: {}, marks: {}, seen: {}, flags: {}, stars: {}, cuts: {}, undo: [], open: null, undec: false, pend: null });
+      logic.setState({ opening: null, realLoad: { done: 0, total: files.length, t0 }, realInfo: null, xsaved: {}, sel: {}, marks: {}, seen: {}, flags: {}, stars: {}, labels: {}, cuts: {}, undo: [], open: null, undec: false, pend: null });
       // Rows appear as the contiguous prefix grows, paced as the page paces them: not while the reader
       // scrolls (450 ms), at most every 700 ms, keeping the row at the top of the view where it was.
       const grow = force => {
