@@ -70,13 +70,33 @@ def busy():
         except Exception: pass
 # The wait is per holder: a new landing in the slot (maybe a batch that took this one) starts the clock again, so a
 # waiter gives up only on one run that keeps the slot past LUMINA_LAND_WAIT (every slot has its own limit anyway).
-t0, said, holder = time.time(), False, None
-while (r := busy()):
+# The slot goes to the oldest waiter in loop/landq (it batches the rest): while an older live waiter is in line, a
+# younger one keeps waiting, up to 30 s per free slot (a waiter that died or went quiet loses its turn).
+me = os.getppid()
+def older():
+    q = os.path.join(os.path.dirname(res), "") if res else ""
+    mine, out = None, []
+    for f in glob.glob(os.path.join(q, "[0-9]*.json")) if q else []:
+        try:
+            w = json.load(open(f)); os.kill(int(w["pid"]), 0)
+        except Exception:
+            continue
+        (out.append(w) if int(w["pid"]) != me else None)
+        if int(w["pid"]) == me: mine = w
+    return mine and [w for w in out if (w.get("since", ""), int(w["pid"])) < (mine.get("since", ""), me)]
+t0, said, holder, free_at = time.time(), False, None, None
+while True:
+    r = busy()
     taken()
-    if not said: print(f"land: waiting in line for the {name} run from {r['cwd']} (since {r['started']})", flush=True); said = True
-    if r.get("guard") != holder: holder, t0 = r.get("guard"), time.time()
-    if time.time() - t0 > wait: sys.exit(1)
-    time.sleep(5)
+    if r:
+        free_at = None
+        if not said: print(f"land: waiting in line for the {name} run from {r['cwd']} (since {r['started']})", flush=True); said = True
+        if r.get("guard") != holder: holder, t0 = r.get("guard"), time.time()
+        if time.time() - t0 > wait: sys.exit(1)
+    else:
+        free_at = free_at or time.time()
+        if not older() or time.time() - free_at > 30: break
+    time.sleep(1 if not r else 5)
 taken()
 PY
 }
