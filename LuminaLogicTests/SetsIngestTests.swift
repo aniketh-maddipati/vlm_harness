@@ -161,6 +161,23 @@ final class SetsIngestTests: XCTestCase {
         XCTAssertEqual(ingest.snapshot.thumbs, 3)
     }
 
+    func testTheSmallTierCoversA180PxRetinaTileFromTheSameCachedBytes() throws {
+        let big = jpeg(1616, 1080)
+        var raw = Data(count: 1000); raw.append(big); raw.append(Data(count: 5000))
+        try put("100MSDCF/DSC00002.ARW", raw)
+        let ingest = SetsIngest(workers: 2, held: true)
+        ingest.register(root)
+        let rel = "shoot/100MSDCF/DSC00002.ARW"
+        let large = try ingest.thumb(.init(rel: rel, offset: 1000, length: big.count, orientation: 1))
+        let before = ingest.snapshot.bytesRead
+        let t1 = try ingest.thumb(.init(rel: rel, offset: 1000, length: big.count, orientation: 1), small: true)
+        XCTAssertEqual(ingest.snapshot.bytesRead, before, "the small tier reads nothing more")
+        XCTAssertTrue(size(t1).0 == 360 && (240...241).contains(size(t1).1), "landscape covers 360 × 240: \(size(t1))")
+        XCTAssertLessThan(t1.count, large.count)
+        let t6 = try ingest.thumb(.init(rel: rel, offset: 1000, length: big.count, orientation: 6), small: true)
+        XCTAssertTrue((160...161).contains(size(t6).0) && size(t6).1 == 240, "portrait fits 240 high, upright: \(size(t6))")
+    }
+
     func testAPreviewPastTheEndOfTheFileIsRefused() throws {
         try put("100MSDCF/CUT.ARW", Data(count: 4096))
         let ingest = SetsIngest(workers: 1, held: true)

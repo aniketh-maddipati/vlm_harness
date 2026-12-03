@@ -31,7 +31,9 @@ struct LuminaCommands: Commands {
     var body: some Commands {
         CommandGroup(replacing: .appInfo) {
             Button("About Lumina") { SetsMenuModel.showAbout() }
-            #if !DEBUG
+            #if DEBUG
+            Button("Update Now (Dev)") { SetsMenuModel.updateNow() }
+            #else
             // Testers update through TestFlight (owner 2026-12-03): this only opens the public link, after a click.
             if SetsPage.current != .skim, let updates = SetsExternalLinks.updates {
                 Button("Check for Updates…") { SetsMenuModel.openLink(updates.absoluteString) }
@@ -65,10 +67,11 @@ struct LuminaCommands: Commands {
                 Button(menu.page == .skim ? "Reload Page" : "Show in Finder") { send(menu.page == .skim ? "reload" : "finder") }.keyboardShortcut("r", modifiers: .command)
             }
             #if DEBUG
-            // The dev app only: load the page again from the bundle and, in a hot build, open the shoot it had
-            // (SetsHotReload's "ready"). ⌘R is Show in Finder on Pick, so this one is ⇧⌘R.
-            if menu.page != .skim && !menu.pageError {
-                Button("Reload Page") { SetsMenuModel.reloadPage() }.keyboardShortcut("r", modifiers: [.command, .shift])
+            // The dev app only, Photos and Video: the hot build's watcher builds hot/dev now, then the page reloads or the
+            // app relaunches and says "updated · <sha8> · <subject>" ("up to date · <sha8>" when nothing changed), the open
+            // shoot back on a reload (SetsHotReload.updateNow). ⌘R is Show in Finder on Pick, so this one is ⇧⌘R.
+            if !menu.pageError {
+                Button("Update Now") { SetsMenuModel.updateNow() }.keyboardShortcut("r", modifiers: [.command, .shift])
             }
             // The dev app only: what lumina.query answers about the open shoot (SetsQueryList), over the page's right edge.
             if menu.page != .skim && !menu.pageError {
@@ -103,7 +106,7 @@ struct LuminaCommands: Commands {
             Button("Next Unseen  ⇧U") { send("unseen") }
         }
         CommandGroup(before: .toolbar) {
-            // Debug builds hold Photos (Pick) and Video (Skim) in one window, as the switch beside the wordmark does.
+            // The Lumina app holds Photos (Pick) and Video (Skim) in one window, as the switch beside the wordmark does.
             if SetsPage.switchable {
                 Picker("Show", selection: Binding(get: { menu.page }, set: { SetsMenuModel.switchPage($0) })) {
                     Text("Photos").tag(SetsPage.pick)
@@ -124,6 +127,14 @@ struct LuminaCommands: Commands {
             Button("Larger Tiles  =") { send("larger") }
             Button("Show Key Bar  H") { send("keyBar") }
             Divider()
+            #if DEBUG
+            // The dev app only: the ask phrase runner (SetsAskRunner): the staged list, else a file picked here; results go to
+            // the log, Tools/askrun/ask_run.py collects them.
+            if menu.page != .skim {
+                Button("Run Ask Phrases") { SetsAskRunner.shared.runFromMenu() }
+                Divider()
+            }
+            #endif
         }
         CommandGroup(before: .windowArrangement) {
             // Lumina's own window into the free space beside Finder's, for a drag from Finder.
@@ -162,6 +173,9 @@ final class SetsMenuModel: ObservableObject {
     static func reopen(_ id: String) { shared.controller?.reopen(id) }
     static func closeShoot() { shared.controller?.closeShoot() }
     static func reloadPage() { shared.controller?.reloadPage() }
+    #if DEBUG
+    static func updateNow() { shared.controller?.updateNow() }
+    #endif
     static func removeWorkingFiles() { shared.controller?.confirmRemoveWorkingFiles() }
     /// Z is a hold key in the page (100% while held): the menu toggles it on and off instead.
     static func zoom() { shared.controller?.toggleZoom() }
