@@ -55,8 +55,8 @@ const { ok, start, days, same, shoot, finish, path } = await askSetup('ask-bar.m
   await key('Escape', 400);
   await page.click('[data-lumina="ask-hide"]'); await wait(300); p = await pill(); s = await st();
   ok(!p && !s.line && !s.focus, 'the bar\'s × hides it', p);
-  await key('Enter', 250); s = await st();
-  ok(s.kept === 1 && !(await pill()), '…the keys stay Pick\'s and it stays hidden', s.kept); await key('Meta+KeyZ', 250);
+  const k0 = (await st()).kept; await key('Enter', 250); s = await st();
+  ok(s.kept >= 1 && s.kept <= k0 + 1 && !s.line && !(await pill()), '…the keys stay Pick\'s (⏎ keeps, or moves past a keep) and it stays hidden', [k0, s.kept]);   /* since pro sim #3 a decision on the first photo of a view moves on even with the direction on back, so ⏎ here may keep the next one */ await key('Meta+KeyZ', 250);
   await key('Slash', 300); s = await st();
   ok(s.line && s.focus, '…until the next /, which opens the card', s);
   await key('Escape', 350); p = await pill();

@@ -294,7 +294,8 @@ def cmd_run(argv):
 
 TESTS = re.compile(r"lumina-probe( |$)|Scripts/(probe|probe_remote|uitest|test)\.sh|Tests/probe/\S+\.(py|sh)|Tests/web/\S+\.(mjs|py)"
                    r"|Tests/linux-swift/run\.sh|LuminaUITests|LuminaLogicTests|LuminaKitPackageTests|LuminaPackageTests"
-                   r"|xcodebuild\b.*Lumina|/xctest\b.*(Lumina|vlm_harness)|stitch-labels/label\.py|life_kill|q2drive")
+                   r"|xcodebuild\b.*Lumina|/xctest\b.*(Lumina|vlm_harness)|stitch-labels/label\.py|life_kill|q2drive"
+                   r"|(validator|verify)\.py (dispatch|run|once|revert)|Scripts/land\.sh|Scripts/web_suites\.sh")
 BUILD = re.compile(r"(^|/)(swift-build|swift-test|swift-frontend|swiftpm-testing-helper|xctest)( |$)")
 DRIVER = re.compile(r"^(\S*/)?(bash|sh|zsh|python[\d.]*|Python|node|perl|make|env|caffeinate|timeout|script|xcrun|swift|swift-run)( |$)")
 TEMP = ("lumina-store-*", "lumina-fixtures", "lumina-wp2-*", "lumina-wp8-*", "lumina-harness-*", "lumina-webkit*", "lumina-guard-*")
@@ -372,7 +373,8 @@ def cmd_hook():
     if "stop_tests.sh" in command or "test_guard.py stop" in command or "test_guard.py status" in command:
         return 0
     starts = re.compile(r"lumina-probe\s+(run|sandbox-launch)|Scripts/(probe|probe_remote|test|uitest)\.sh|Tests/probe/\S+\.(py|sh)|Tests/web/\S+\.(mjs|py)"
-                        r"|xcodebuild\b.*\btest|\bswift\s+test\b|test_guard\.py\s+run|life_kill|q2drive|hdiutil\s+(attach|create)|\bmake\s+(parity|culleval)")
+                        r"|xcodebuild\b.*\btest|\bswift\s+test\b|test_guard\.py\s+run|life_kill|q2drive|hdiutil\s+(attach|create)|\bmake\s+(parity|culleval)"
+                        r"|(validator|verify)\.py\s+(dispatch|run|once|revert)|Scripts/land\.sh|Scripts/web_suites\.sh")
     if starts.search(command):
         say(f"Tests are switched off on this Mac by the user ({OFF}). Do not start this, do not look for another way to run it, "
             f"and do not remove the file: tell the user what you wanted to run and stop.")
@@ -426,6 +428,13 @@ def cmd_stop(argv, status=False):
     for p in drivers:
         try: os.kill(p, signal.SIGKILL)
         except OSError: pass
+    # The loop's validator (Scripts/validator.py): its dispatcher was stopped above; a queued sha would
+    # start again on the next kick, so the queue is cleared too. The next hot/dev push queues afresh.
+    queued = os.path.join(os.environ.get("LUMINA_LOOP_DIR") or os.path.join(HOME, "LuminaEvidence", "loop"), "queue")
+    for q in (queued, os.path.join(os.path.dirname(queued), "verify")):   # validator.py's queue, verify.py's
+        for n in ("pending.json", "running.json"):
+            try: os.remove(os.path.join(q, n)); say(f"loop: removed {os.path.basename(q)}/{n}")
+            except OSError: pass
     for _, run in run_files():
         sweep(run)
     for f, _ in run_files():

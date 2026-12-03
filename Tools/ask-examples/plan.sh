@@ -19,4 +19,4 @@ t = [r['tokens'] for r in R]; ms = [r['ms'] for r in R]; v = [r for r in R if r.
 print(f"{len(R)} rows · small prompt p50 {q(t, .5)} / max {max(t)} tokens (system p50 {q([r['system'] for r in R], .5)}) · ms p50 {q(ms, .5)} p95 {q(ms, .95)}")
 if v: print(f"planner: {sum(1 for r in v if r.get('valid'))} / {len(v)} valid" + (f" · why: {v[0].get('why')}" if v[0].get('why') else ''))
 PY
-if [ "$MODE" != prompt ]; then node "$ROOT/Tools/askplan/eval.mjs" --runner pred --file "$OUT/plan-$MODE-$D.jsonl" --out "$OUT" 2>&1 | tail -4; fi
+if [ "$MODE" != prompt ]; then node "$ROOT/Tools/askplan/eval.mjs" --runner pred --file "$OUT/plan-$MODE-$D.jsonl" --limit "$(wc -l < "$OUT/plan-$MODE-$D.jsonl" | tr -d " ")" --out "$OUT" 2>&1 | tail -4; fi
