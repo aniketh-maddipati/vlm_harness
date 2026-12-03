@@ -94,7 +94,7 @@ Seven kinds. Every op takes its target in `on` (a set expression, §4), or no ta
 | **view** | `tv` `overlay` | temporary views (strip, compare, grid, full) and overlays (focus, highlights, dust, faces) |
 | **transform** | `look` `crop` `straighten` `heal` `remove` `mask` `copylook` | each photo's look string: never the original |
 | **compose** | `stitch` `hdr` | several photos → one made item |
-| **create** | `set` `variant` `export` | a named set, a second look of a photo, files written by the Save step |
+| **create** | `set` `variant` `export` `tether` | a named set, a second look of a photo, files written by the Save step, the Save dock's destination (`export` and `tether` are fable-dock-dnd's, as are the drop forms of `move` and `join`) |
 | **query** | `count` `say` `why` | words back on the line; nothing changes |
 
 Full op table with arguments: `OPS` in `Tools/askplan/lang.mjs`, which is the source of truth. A summary:
