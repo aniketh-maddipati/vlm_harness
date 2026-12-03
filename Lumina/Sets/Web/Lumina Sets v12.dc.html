@@ -1940,15 +1940,15 @@ class Component extends DCLogic {
   // ⌘Z on Save: the last tether or kind change, put back (the files written stay).
   hoPush(){ const T=this.hoTethers(), K=this.hoKinds(), pl=(this.hoW()||{}).pl||{}; this.exSet({hist:((this.state.ex.hist)||[]).concat([{T:JSON.parse(JSON.stringify(T)),k:K,s:{saveTo:pl.saveTo||null,ask:!!pl.ask}}]).slice(-30)}); }
   hoUndo(){ const H=(this.state.ex.hist)||[], u=H[H.length-1]; if(!u) return false; this.exSet({hist:H.slice(0,-1),dst:{}}); this.hoTetherPut(u.T); this.hoPref({raw:!!u.k.raw,jpg:!!u.k.jpg,xmp:!!u.k.xmp}); const now=this.hoSaveTo(), want=u.s.ask?null:(u.s.saveTo||''); if(want!==now) this.hoNativeTo(want); this.hoSet({say:{t:'put back · ⌘Z again for the one before'}}); return true; }
-  hoNativeTo(to){ this.hoCall(to==null?'saveToAsk':'saveToSet',to===''?(this.hoShootDir()||this.destRoot()):to).then(pl=>{ if(pl&&pl.drives){ this._hoPlan=null; this.hoSet({pl}); } }); }
+  hoNativeTo(to){ if(Component.app()&&!this.real) return; this.hoCall(to==null?'saveToAsk':'saveToSet',to===''?(this.hoShootDir()||this.destRoot()):to).then(pl=>{ if(pl&&pl.drives){ this._hoPlan=null; this.hoSet({pl}); } }); }
   // Tether every source, or one (a destination dropped on its tile). `to`: a path, '' beside the RAWs, null untethers.
   hoTether(to,key){ const S=this.hoSrcs(); if(!S.length) return; this.hoPush(); const T={...this.hoTethers()}, K=this.hoKinds(), keys=key?[key]:S.map(s=>s.key), at=Date.now();
     keys.forEach(k=>{ if(to==null) delete T[k]; else T[k]={to,k:K,at}; }); this.hoTetherPut(T); this.exSet({dst:{}});
     if(!key||key===S[0].key) this.hoNativeTo(to); const nm=to==null?'asks where':to===''?'beside the RAWs':Component.hoBase(to); this.hoSet({say:{t:(key?key+' → ':'Save to · ')+nm+' · ⌘Z puts it back'}}); }
   hoKind(k,v){ const K0=this.hoKinds(); if(v!=null&&!!v===!!K0[k]) return; this.hoPush(); const K=K0; K[k]=v!=null?!!v:!K[k]; this._hoPlan=null; this.hoPref({[k]:K[k]}); const T={...this.hoTethers()}; this.hoSrcs().forEach(s=>{ if(T[s.key]) T[s.key]={...T[s.key],k:K}; }); this.hoTetherPut(T); }
   // Choose…: the folder panel; the folder picked is cached as a place and tethered.
-  hoChoose(){ const h=this.hoHost(); if(!h) return; const go=typeof h.placeAdd==='function'?'placeAdd':'saveToChoose', before=new Set((((this.hoW()||{}).pl||{}).places||[]).map(p=>String(p.path)));
-    this.hoCall(go,null).then(pl=>{ if(!pl||!pl.drives) return; const nw=(pl.places||[]).find(p=>p.kind==='kept'&&!before.has(String(p.path))); this.hoSet({pl}); if(nw) this.hoTether(String(nw.path)); else if(go==='saveToChoose'&&pl.saveTo) this.hoTether(String(pl.saveTo)); }); }
+  hoChoose(){ const h=this.hoHost(); if(!h||(Component.app()&&!this.real)) return; const go=typeof h.placeAdd==='function'?'placeAdd':'saveToChoose', before=new Set((((this.hoW()||{}).pl||{}).places||[]).map(p=>String(p.path)));
+    this.hoCall(go,null,'save').then(pl=>{ if(!pl||!pl.drives) return; const nw=(pl.places||[]).find(p=>p.kind==='kept'&&!before.has(String(p.path))); this.hoSet({pl}); if(nw) this.hoTether(String(nw.path)); else if(go==='saveToChoose'&&pl.saveTo) this.hoTether(String(pl.saveTo)); }); }
   hoDrag(e,path){ try{ e.dataTransfer.setData('application/x-lumina-dest',path); e.dataTransfer.effectAllowed='link'; }catch(_){} this._hoDrag=path; }
   hoDragIs(e){ const dt=e.dataTransfer; return this._hoDrag!=null&&!!dt&&Array.from(dt.types||[]).includes('application/x-lumina-dest'); }
   // ——— inline clean-up: after a save, the working files Lumina made for this shoot (the previews it holds, its caches in

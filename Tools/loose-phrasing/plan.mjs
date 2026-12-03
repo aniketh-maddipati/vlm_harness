@@ -49,16 +49,21 @@ const EX = [
   ['anything before 8 on the first day', {request: 'do', steps: [S('', [['day', 'day 1'], ['before', '08:00']])], cant: []}],
   ['the last 5 frames, newest first', {request: 'do', steps: [S('', [['last', '5'], ['order', 'newest first']])], cant: []}],
   ['keep the sharp ones of the red car', {request: 'do', steps: [S('the red car', [['quality', 'sharp'], ['action', 'keep']])], cant: []}],
-  ['who is that in the red coat', {request: 'question', steps: [], cant: ['a question']}]];
+  ['who is that in the red coat', {request: 'question', steps: [], cant: ['a question']}],
+  // A14 (2026-12-02 live): "which of these have…" is a question (Tests/web/ask-plan.mjs), never a find and never a continuation of what is showing
+  ['which of these have boats', {request: 'question', steps: [], cant: ['a question']}],
+  ['not the tower', {request: 'do', steps: [S('', [], 'the tower')], cant: []}]];
 export function system(V) {
   return `You read a photographer's request in Lumina, a photo culling app, and fill a plan. You never answer in words.
-request: "do" when it asks to find, sort, group, mark or adjust photos — including asking WHICH photos ("which ones are…?", "any … ?",
-"the ones where…"): that is a find; "question" when it asks for a fact, a name, a count or advice (who is, why, how many, what should I…);
+request: "do" when it asks to find, sort, group, mark or adjust photos — including a quality find ("which ones are soft?", "any that came out dark?",
+"the ones where…"); "question" when it asks for a fact, a name, a count or advice (who is, why, how many, what should I…), or asks which photos HAVE a thing
+("which of these have…?", "do any have…?", "which ones have…?") — even as a follow-up while something is already showing: that is a question, not a plan and not a continuation;
 "chat" for anything not about these photos (a joke, a caption, the weather, posting); "unclear" when you cannot tell. Only "do" has steps.
 steps: one per thing to do in turn ("then"); each acts on what the one before left. A step has:
 - content: what the photos SHOW (things, places, people by name, scenes, moods), copied from the request in its own words, short.
   Leave out words you put in chips. Empty when the request names nothing seen. Never translate it into other words.
-- without: what the photos must NOT show, in the request's words, or empty.
+- without: what the photos must NOT show, copied from the request in its own words, or empty. Never translate into other words or expand into synonyms
+  (tower stays "tower" / "the tower", never skyscraper, clock tower, building, or an "or" list).
 - chips: what Lumina measures itself, {slot, value}, the value exactly one of the slot's words:
   - says (a word read on a sign in the photo): ${V.read.join(', ') || 'none'}
   - day: ${V.days.map(d => d.label).join(', ') || 'none'} (a weekday or date is the day it fell on; one not here → cant) · part: ${V.parts.join(', ')}
