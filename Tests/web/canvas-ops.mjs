@@ -384,6 +384,66 @@ ok((await L(() => window.luminaCanvas.lock(true))) === true && (await L(() => wi
 await L(() => { while (__l().state.undo.length) __l().undo(); __l().setState({ marks: {} }); /* the keep set straight into state for pick one was never an undo step; with it gone the picks tray goes too (it comes with the first pick) */ delete window.lumina; window.luminaCanvas.reset(); }); await wait(500);
 ok((await L(() => window.luminaCanvas.current())) === null && (await snap()).rows === home.rows, 'home again: the page as it was');
 ok(!(await L(() => window.luminaCanvas.apply([{ op: 'keep', ids: ['f0'] }]))).ok, 'ops it does not own (keep, look) are left to the page');
+
+// ---- the op contract (docs/ask-canvas/SPEC.md §3): every canvas op has a schema, can, preview, describe; do runs it the click's way; a program is one ⌘Z
+{ const cv = (f, a) => L(f, a), canvasState = () => L(() => JSON.stringify(window.luminaCanvas.state()));
+  const ops = await cv(() => window.luminaCanvas.ops());
+  ok(ops.length >= 12 && ops.every(o => o.name && 'target' in o && typeof o.change === 'boolean' && ['view', 'page', 'mac'].includes(o.cost) && o.args && Array.isArray(o.need)), 'ops(): every op has target, change, cost, args, need', ops.map(o => o.name));
+  for (const n of ['stacks', 'stack1', 'zoom', 'breaks', 'goto', 'move', 'join', 'split', 'select', 'photo', 'back', 'done']) ok(ops.some(o => o.name === n), 'ops(): ' + n);
+  const can = o => cv(o => window.luminaCanvas.can(o), o);
+  ok(/not a canvas step/.test(await can({ op: 'paint' })), 'can: an unknown op is refused');
+  ok(/takes no colour/.test(await can({ op: 'stacks', v: 'open', colour: 'red' })), 'can: an unknown key is refused');
+  ok(/zoom: v is not/.test(await can({ op: 'zoom', v: 'huge' })), 'can: a wrong type is refused');
+  ok(/goto needs min/.test(await can({ op: 'goto' })), 'can: a missing key is refused');
+  ok((await can({ op: 'stack1', v: 'fold' })) === 'no stack open', 'can: the page\'s own words (no stack open)');
+  const two = await cv(() => __l().layout().cells.filter(c => c.t === 'single').slice(0, 2).map(c => c.id));
+  ok((await can({ op: 'join', ids: two.slice(0, 1) })) === 'a stack takes two photos or more' && (await can({ op: 'join', ids: two })) === true, 'can: join takes two photos or more');
+  // preview changes nothing
+  const st0 = await snap(), c0 = await canvasState();
+  const pv = await cv(two => ['stacks:open', 'zoom:1', 'breaks:3600', 'move', 'join', 'select', 'photo', 'done'].map(k => { const [op, v] = k.split(':'), o = { op }; if (op === 'stacks') o.v = v; if (op === 'zoom') o.v = +v; if (op === 'breaks') o.sec = +v; if (op === 'move') o.v = 1; if (['move', 'join', 'select', 'photo'].includes(op)) o.ids = two; return window.luminaCanvas.preview(o); }), two);
+  await wait(200); const st1 = await snap();
+  ok(pv.every(p => p.ok && typeof p.say === 'string' && p.say.length <= 40), 'preview: ok and a crumb ≤ 40 chars for each', pv);
+  ok(pv.find(p => p.op === 'join').n === 2 && /into one stack · 2 photos/.test(pv.find(p => p.op === 'join').say), 'preview: join names its 2 photos');
+  ok(st1.state === st0.state && st1.rows === st0.rows && st1.tiles === st0.tiles && (await canvasState()) === c0, 'preview: nothing on the page changed');
+  ok((await cv(() => window.luminaCanvas.do({ op: 'zoom', v: 'huge' }))).ok === false && (await snap()).state === st0.state, 'do: a refused op changes nothing');
+  // a step said = the click: the same canvas state either way, and ⌘Z restores it
+  const byClick = await cv(async () => { const l = __l(), cur = l.state.cur; l.unfSet(true); await new Promise(r => setTimeout(r, 300)); const s = JSON.stringify(window.luminaCanvas.state()); l.setState({ unf: false, open: null, cur }); await new Promise(r => setTimeout(r, 300)); return s; });
+  const r1 = await cv(() => window.luminaCanvas.do({ op: 'stacks', v: 'open' })); await wait(300); const byOp = await canvasState();
+  ok(r1.ok && r1.crumb === 'every stack open' && byOp === byClick, 'do stacks open = the click (unfSet)', [byOp, byClick]);
+  await page.keyboard.press('Meta+z'); await wait(400); ok((await canvasState()) === c0 && (await snap()).state === st0.state, '⌘Z after do: the canvas as it was');
+  // a program: three steps, one transaction, one ⌘Z
+  const u = await cv(() => __l().state.undo.length);
+  await cv(() => new Promise(res => { const l = __l(); window.luminaCanvas.run([{ op: 'stacks', v: 'open' }, { op: 'zoom', v: 1 }, { op: 'breaks', sec: 3600 }], ({ u0 }) => { l.undoJoin(u0, 'ask · test program'); setTimeout(res, 300); }); })); await wait(300);
+  const mid = await cv(() => window.luminaCanvas.state());
+  ok(mid.unf && (await cv(() => __l().state.undo.length)) === u + 1, 'a program of 3 steps: all three ran, one undo step', mid);
+  await page.keyboard.press('Meta+z'); await wait(500); const back = await snap();
+  ok((await canvasState()) === c0 && back.rows.split(' ').map(x => x.split('@')[0]).join() === st0.rows.split(' ').map(x => x.split('@')[0]).join(), 'one ⌘Z undoes the whole program', [await canvasState(), c0]);
+}
+// ---- regions as queryable nodes (SPEC §1): signals' things, masks' sky / background, dust spots; measured only when asked, never changing the page
+{ const st0 = await snap();
+  const R = await L(async () => { const l = __l(); l._cvC = null; const W = window.lumina || (window.lumina = {}), keep = { s: W.signals, m: W.masks, d: W.dust }, asked = { s: 0, m: 0, d: 0 };
+    W.signals = p => { asked.s++; return Promise.resolve({ v: 1, frame: { sharp: 0.6 }, things: [{ id: 'person-1', kind: 'person', box: [0.2, 0.1, 0.4, 0.8], area: 0.32, sharp: 0.7 }, { id: 'face-1', kind: 'face', of: 'person-1', box: [0.3, 0.15, 0.1, 0.12], eyes: 'open' }] }); };
+    W.masks = p => { asked.m++; return Promise.resolve([{ id: 'person-1', kind: 'person', box: [0.2, 0.1, 0.4, 0.8], area: 0.3, outline: [] }, { id: 'sky', kind: 'sky', box: [0, 0, 1, 0.35], area: 0.3, outline: [] }]); };
+    W.dust = paths => { asked.d++; return Promise.resolve({ photos: Object.fromEntries(paths.map((p, k) => [p, k === 0 ? [{ x: 0.5, y: 0.2, r: 0.01 }, { x: 0.7, y: 0.3, r: 0.02 }] : []])) }); };
+    const ids = l.layout().cells.filter(c => c.t === 'single').slice(0, 3).map(c => c.id);
+    const before = await window.luminaCanvas.regions({ ids });
+    const all = await window.luminaCanvas.regions({ ids, measure: true }), n0 = { ...asked };
+    const again = await window.luminaCanvas.regions({ ids, measure: true });
+    const sky = await window.luminaCanvas.regions({ ids, kind: 'sky' }), faces = await window.luminaCanvas.regions({ ids, kind: 'face' }), dust = await window.luminaCanvas.regions({ ids, kind: 'dust' }), bad = await window.luminaCanvas.regions({ ids, kind: 'clouds' });
+    W.signals = keep.s; W.masks = keep.m; W.dust = keep.d; if (!keep.s) delete W.signals; if (!keep.m) delete W.masks; if (!keep.d) delete W.dust;
+    return { ids, before, all, again, n0, asked: { ...asked }, sky, faces, dust, bad }; });
+  ok(R.before.nodes.length === 0 && R.before.measured === 0 && R.before.total === 3 && R.n0.s === 3, 'regions: nothing known until measured (measured 0 of 3), the Mac not asked without measure', [R.before, R.n0]);
+  ok(R.all.measured === 3 && R.all.total === 3 && R.n0.s === 3 && R.n0.m === 3 && R.n0.d === 1, 'regions with measure: signals and masks once per photo, one dust search for all', R.n0);
+  const kinds = [...new Set(R.all.nodes.map(n => n.kind))].sort().join();
+  ok(kinds === 'dust,face,person,sky', 'regions: one node per thing: person, face (signals), sky (masks), dust spots', kinds);
+  ok(R.all.nodes.filter(n => n.kind === 'person').length === 3 && R.all.nodes.every(n => n.box.length === 4 && n.box.every(v => v >= 0 && v <= 1) && n.photo && n.id.startsWith(n.photo + '#')), 'regions: masks\' person is the signals\' one (no double); every box a fraction, every id photo#thing', R.all.nodes.slice(0, 4));
+  const f = R.all.nodes.find(n => n.kind === 'face'); ok(f && f.of === f.photo + '#person-1' && R.all.nodes.find(n => n.kind === 'person').sharp === 0.7, 'regions: a face names its person; a thing carries its sharpness', f);
+  ok(R.asked.s === 3 && R.asked.m === 3 && R.asked.d === 1 && R.again.nodes.length === R.all.nodes.length, 'regions: asked again, measured once (cached)', R.asked);
+  ok(R.sky.nodes.length === 3 && R.sky.nodes.every(n => n.src === 'masks') && R.faces.nodes.length === 3 && R.dust.nodes.length === 2 && R.dust.nodes.every(n => n.photo === R.ids[0]), 'regions by kind: sky 3, face 3, dust 2 on the one dusty photo', [R.sky.nodes.length, R.faces.nodes.length, R.dust.nodes.length]);
+  ok(R.bad.nodes.length === 0 && /no region called clouds/.test(R.bad.why), 'regions: an unknown kind answers none, says why');
+  const st1 = await snap(); ok(st1.state === st0.state && st1.rows === st0.rows && st1.tiles === st0.tiles, 'regions: the page is as it was');
+  await L(() => { __l()._cvC = null; });
+}
 ok(errors.length === 0, 'no page errors', errors.slice(0, 3));
 await ctx.close(); await browser.close();
 console.log(fails.length ? '\nFAIL ' + fails.length : '\nPASS'); process.exit(fails.length ? 1 : 0);

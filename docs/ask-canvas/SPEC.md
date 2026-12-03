@@ -70,11 +70,24 @@ interface Region { id: Handle; photo: Handle; kind: 'face'|'person'|'sky'|'subje
 | photo: match (phrase → score) | `SetsAskSiglip` + `SetsAskMatch` (`lumina.match`, SigLIP 2) | `askMatchOf`; found / maybe band | present |
 | photo: alike key | `SetsNear` | `askItems().alike` | partial (Debug) |
 | photo: dust | `SetsDust` (`lumina.dust`) → `LookDust` | Edit's dust spots | present in Edit |
-| region: subject, person, object, background, sky | `SetsMasks` (`lumina.masks`, Vision instances + saliency + sky) → `LookMasks` | Edit's mask list | present in Edit, one photo at a time |
-| region: face boxes | Vision (inside `SetsSignals`) | not exposed | partial |
+| region: subject, person, object, background, sky | `SetsMasks` (`lumina.masks`, Vision instances + saliency + sky) → `LookMasks` | `luminaCanvas.regions(q)` (nodes); Edit's mask list | present |
+| region: face, person, animal, object boxes | Vision (inside `SetsSignals`, `things`) | `luminaCanvas.regions(q)`: a face's `of` names its person | present |
 | region: text boxes | Vision text (inside `SetsTags`) | words only | partial |
-| region: dust spots | `LookDust` registry | Edit | present |
+| region: dust spots | `SetsDust` (`lumina.dust`) / Edit's search (`luminaDustResult`) | `luminaCanvas.regions({kind:'dust'})` | present |
 | made items (stitch, HDR) | none | — | missing |
+
+**Regions on the page.** `luminaCanvas.regions({ids?, kind?, measure?})` gives one node per thing inside each photo:
+`{id: '<photo>#<thing>', photo, kind, box, area, label?, of?, sharp?, src}`. Each box is `[x, y, w, h]`, fractions of the
+photo from its top left.
+
+- The kinds are face, person, animal, object, subject, sky, background and dust.
+- The sources are signals' things first, then masks' selections that signals don't have (sky, background), then the
+  dust spots.
+- `ids` defaults to what the canvas shows.
+- Without `measure`, only what is already measured answers. With it, the Mac is asked once per photo (at most 200,
+  the program budget) and the answer is cached with the shoot's signals.
+- The answer also says how many photos were `measured` out of the `total`.
+- `Tests/web/canvas-ops.mjs` checks it.
 
 The checker's world (`Tools/askplan/world.mjs`) is the page's own sample shoot (107 photos, 9 rows, 7 bursts,
 1 bracket, 3 bodies) read headless. Fixture signals stand in for what the sample has no measure of: tags, names, text,
@@ -94,7 +107,7 @@ Seven kinds. Every op takes its target in `on` (a set expression, §4), or no ta
 | **view** | `tv` `overlay` | temporary views (strip, compare, grid, full) and overlays (focus, highlights, dust, faces) |
 | **transform** | `look` `crop` `straighten` `heal` `remove` `mask` `copylook` | each photo's look string: never the original |
 | **compose** | `stitch` `hdr` | several photos → one made item |
-| **create** | `set` `variant` `export` | a named set, a second look of a photo, files written by the Save step |
+| **create** | `set` `variant` `export` `tether` | a named set, a second look of a photo, files written by the Save step, the Save dock's destination (`export` and `tether` are fable-dock-dnd's, as are the drop forms of `move` and `join`) |
 | **query** | `count` `say` `why` | words back on the line; nothing changes |
 
 Full op table with arguments: `OPS` in `Tools/askplan/lang.mjs`, which is the source of truth. A summary:
@@ -130,6 +143,12 @@ count on                     say text                   why on(1)
 ## 3. The op contract
 
 Each op is one object. The page holds the real ones; `lang.mjs` holds a simulated set with the same shape.
+
+On the page the table is `Component.CV_OPS` (Sets v12, beside `cvDo`). `luminaCanvas.ops()` lists it,
+`luminaCanvas.can(o)` checks the keys, their types, where the page is and the op's own `can`, `luminaCanvas.preview(o)` says
+what it would touch and changes nothing, and `luminaCanvas.do(o)` runs `can` and then the click's own function. An entry
+without `apply` runs through `cvDo`'s case. `cvRun` runs a program through the same path. `Tests/web/canvas-ops.mjs` checks
+the contract.
 
 ```ts
 interface Op<Args> {
