@@ -131,6 +131,7 @@ def land(steps, base, why, a):
         m["landed"] = commit
         prev = commit
     p = git("push", "-q", "origin", "hot/dev:refs/heads/hot/dev")
+    subprocess.run(["/usr/bin/python3", os.path.join(HOT, "Scripts/validator.py"), "ensure", "land-batch"], capture_output=True, timeout=120)
     return None if p.returncode == 0 else "NOT pushed: " + p.stderr.strip()[-120:]
 
 
