@@ -1,0 +1,78 @@
+import XCTest
+@testable import Lumina
+
+/// The ask line's real-ask log (SetsAskLog, bridge op `askLog`): only known fields, each cut to size, the time and build the
+/// Mac's; appended one JSON line at a time to the shoot's `asks.jsonl`; rotated to `asks.1.jsonl` past the cap.
+final class SetsAskLogTests: XCTestCase {
+    private var dir: URL!
+    override func setUpWithError() throws {
+        dir = FileManager.default.temporaryDirectory.appendingPathComponent("asklog-\(UUID().uuidString)/0123456789abcdef", isDirectory: true)
+    }
+    override func tearDownWithError() throws { try? FileManager.default.removeItem(at: dir.deletingLastPathComponent()) }
+
+    func testARecordKeepsKnownFieldsCutToSize() throws {
+        let r = try XCTUnwrap(SetsAskLog.record([
+            "q": "  unfurl the stacks  ", "outcome": "retyped", "applied": false, "ok": false, "n": 0, "of": 58, "after": 3400,
+            "why": String(repeating: "w", count: 900), "next": "open the stacks", "view": "cull", "surface": "pick",
+            "parsed": ["verb": NSNull(), "scope": [], "arr": [:], "unknown": ["unfurl"]], "fixes": ["unfurled": "unfurl"],
+            "path": "/Volumes/CARD/DCIM/DSC01234.ARW", "photos": ["a", "b"], "t": "1999-01-01", "build": "forged"
+        ], now: Date(timeIntervalSince1970: 1_764_000_000), build: "release"))
+        XCTAssertEqual(r["q"] as? String, "unfurl the stacks")
+        XCTAssertEqual(r["outcome"] as? String, "retyped")
+        XCTAssertEqual(r["applied"] as? Bool, false)
+        XCTAssertEqual(r["n"] as? Int, 0); XCTAssertEqual(r["of"] as? Int, 58); XCTAssertEqual(r["after"] as? Int, 3400)
+        XCTAssertEqual((r["why"] as? String)?.count, SetsAskLog.maxWhy)
+        XCTAssertEqual(r["next"] as? String, "open the stacks")
+        XCTAssertEqual(r["build"] as? String, "release", "the build is the Mac's")
+        XCTAssertEqual(r["t"] as? String, "2025-11-24T16:00:00Z", "the time is the Mac's")
+        XCTAssertEqual(r["v"] as? Int, SetsAskLog.version)
+        XCTAssertNil(r["path"]); XCTAssertNil(r["photos"])
+        XCTAssertEqual((r["fixes"] as? [String: String])?["unfurled"], "unfurl")
+        XCTAssertNotNil(r["parsed"])
+    }
+
+    func testNotARecord() {
+        XCTAssertNil(SetsAskLog.record(["outcome": "kept"], build: "debug"), "no text")
+        XCTAssertNil(SetsAskLog.record(["q": "   ", "outcome": "kept"], build: "debug"))
+        XCTAssertNil(SetsAskLog.record(["q": "people", "outcome": "deleted"], build: "debug"), "an outcome it doesn't know")
+        XCTAssertNil(SetsAskLog.record(["q": "people"], build: "debug"))
+    }
+
+    func testNumbersAreCountsAndTooMuchIsDropped() throws {
+        let big = (0..<2000).map { "w\($0)" }
+        let r = try XCTUnwrap(SetsAskLog.record(["q": String(repeating: "q", count: 1000), "outcome": "kept", "n": true, "of": -3, "after": 1e12,
+                                                 "parsed": ["unknown": big], "fixes": Dictionary(uniqueKeysWithValues: (0..<40).map { ("w\($0)", 5) })], build: "debug"))
+        XCTAssertEqual((r["q"] as? String)?.count, SetsAskLog.maxText)
+        XCTAssertNil(r["n"], "a bool is no count"); XCTAssertNil(r["of"]); XCTAssertNil(r["after"])
+        XCTAssertNil(r["parsed"], "a reading over 4 KB is left out")
+        XCTAssertNil(r["fixes"], "fixes that are not words are left out")
+        let f = try XCTUnwrap(SetsAskLog.record(["q": "x", "outcome": "kept", "fixes": Dictionary(uniqueKeysWithValues: (0..<40).map { ("w\($0)", "x") })], build: "debug"))
+        XCTAssertEqual((f["fixes"] as? [String: String])?.count, SetsAskLog.maxFixes)
+    }
+
+    func testAppendsOneLineEachAndRotatesPastTheCap() throws {
+        let line = { (q: String) in SetsAskLog.line(SetsAskLog.record(["q": q, "outcome": "kept", "applied": true], build: "debug")!)! }
+        try SetsAskLog.append(line("people"), in: dir, cap: 1000)
+        try SetsAskLog.append(line("sharpest first"), in: dir, cap: 1000)
+        let url = dir.appendingPathComponent(SetsAskLog.file)
+        let rows = try String(contentsOf: url, encoding: .utf8).split(separator: "\n").map { try JSONSerialization.jsonObject(with: Data($0.utf8)) as! [String: Any] }
+        XCTAssertEqual(rows.map { $0["q"] as? String }, ["people", "sharpest first"])
+        for i in 0..<20 { try SetsAskLog.append(line("ask \(i)"), in: dir, cap: 1000) }
+        let older = dir.appendingPathComponent(SetsAskLog.older)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: older.path), "rotated")
+        let size = { (u: URL) in (try? u.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0 }
+        XCTAssertLessThanOrEqual(size(url), 1000); XCTAssertLessThanOrEqual(size(older), 1000)
+        let last = try String(contentsOf: url, encoding: .utf8).split(separator: "\n").last.map(String.init) ?? ""
+        XCTAssertTrue(last.contains("\"ask 19\""), "the newest line is in the current file")
+    }
+
+    func testStoreWritesInTheBackground() throws {
+        XCTAssertFalse(SetsAskLog.store(["q": "x", "outcome": "nope"], in: dir, build: "debug"))
+        XCTAssertTrue(SetsAskLog.store(["q": "storefronts", "outcome": "undo", "applied": true, "n": 6], in: dir, build: "debug"))
+        let url = dir.appendingPathComponent(SetsAskLog.file)
+        let until = Date().addingTimeInterval(3)
+        while !FileManager.default.fileExists(atPath: url.path), Date() < until { usleep(20_000) }
+        let text = try String(contentsOf: url, encoding: .utf8)
+        XCTAssertTrue(text.contains("\"q\":\"storefronts\"") && text.contains("\"outcome\":\"undo\""), text)
+    }
+}
