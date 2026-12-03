@@ -1,8 +1,7 @@
-// Stills: getting around (owner 2026-12-03: "a clickable left corner logo that takes you home or to open").
-//   The wordmark is a button. In a shoot (Sort, a stack, the large view, a canvas view, an arrangement, picks only, Edit, Save, the phone page)
-//   one click goes home (Open), the shoot kept and saved; esc there goes back to exactly where you were. On Open it opens the folder panel (⌘O).
+// Stills: getting around (owner 2026-12-03: "clicking the top left corner should take me to open").
+//   The wordmark is a button. From anywhere (Sort, a stack, the large view, a canvas view, an arrangement, picks only, Edit, Save, the phone
+//   page) one click goes to Open, the shoot kept and its session saved; esc there goes back to exactly where you were. Hover: open….
 //   The crumb beside the shoot's name names each level below Sort's grid; a click on a part goes back to it (esc until it is the last).
-//   The landing's wordmark opens the folder panel too. Hover says where each goes.
 //   node Tests/web/nav-home.mjs
 import fs from 'fs';
 import os from 'os';
@@ -29,7 +28,7 @@ const clickCrumb = async i => { await page.click(`[data-lumina="crumb-part"][dat
 // the wordmark at Sort's grid
 let g = await logo();
 ok(g && g.role === 'button' && g.hit && g.cursor === 'pointer', 'the wordmark is a button the pointer can reach', g);
-ok(g && /^home/.test(g.tip) && g.aria === 'Home', 'in a shoot its hover says home', g);
+ok(g && /^open…/.test(g.tip) && g.aria === 'Open', 'its hover says open…', g);
 ok((await crumb()).length === 0, 'at the grid there is no crumb (nothing below Sort to go back from)', await crumb());
 
 // From each screen: one click home, esc back to exactly where it was.
@@ -47,11 +46,10 @@ for (const [name, go] of screens) {
   await reset(); await go();
   const b = await st();
   g = await logo();
-  ok(g && g.hit && /^home/.test(g.tip), name + ': the wordmark shows and says home', [g, b]);
+  ok(g && g.hit && /^open…/.test(g.tip), name + ': the wordmark shows and says open…', [g, b]);
   await clickLogo();
   const h = await st();
-  ok(h.view === 'import' && !h.phone, name + ': one click goes home (Open)', h);
-  ok(/^open…/.test((await logo()).tip), name + ': at home it says open…', await logo());
+  ok(h.view === 'import' && !h.phone, name + ': one click goes to Open', h);
   if (name === 'the phone page') continue;   // the phone page sits over Open or Sort: home closes it, esc on Open goes back to Sort
   await key('Escape', 500);
   const a = await st();
@@ -63,10 +61,10 @@ await reset();
 await key('Meta+Digit3', 1500);
 ok((await st()).view === 'edit', '⌘3 goes to Edit');
 g = await logo();
-ok(g && g.hit && /^home/.test(g.tip), 'Edit: the wordmark shows and says home', g);
+ok(g && g.hit && /^open…/.test(g.tip), 'Edit: the wordmark shows and says open…', g);
 ok(JSON.stringify(await crumb()) === JSON.stringify(['Sort', 'Edit']), 'Edit: the crumb is Sort › Edit', await crumb());
 await clickLogo();
-ok((await st()).view === 'import', 'Edit: one click goes home');
+ok((await st()).view === 'import', 'Edit: one click goes to Open');
 await key('Escape', 1500);
 ok((await st()).view === 'edit', 'esc on Open goes back to Edit', await st());
 await clickCrumb(0);
@@ -74,7 +72,7 @@ ok((await st()).view === 'cull', 'Edit: the crumb\'s Sort goes back to Sort', aw
 await key('Meta+Digit4', 500);
 ok((await st()).view === 'export', '⌘4 goes to Save');
 await clickLogo();
-ok((await st()).view === 'import', 'Save: one click goes home');
+ok((await st()).view === 'import', 'Save: one click goes to Open');
 await key('Escape', 500);
 ok((await st()).view === 'export', 'esc on Open goes back to Save');
 await reset();
@@ -108,11 +106,11 @@ await page.click('[data-lumina="tv-esc"]'); await wait(400);
 ok((await st()).tv === null, 'and a click on it leaves the full-screen view, as esc does');
 await reset();
 
-// Open: the wordmark opens the folder panel, as ⌘O does
+// Open: the wordmark stays on Open (no picker, nothing else)
 await key('Meta+Digit1', 400);
-const calls = await L(() => { const l = __l(), o = l.openFolder.bind(l); window.__opened = 0; l.openFolder = (...a) => { window.__opened++; return undefined; }; l.__o = o; return 0; });
+await L(() => { const l = __l(), o = l.openFolder.bind(l); window.__opened = 0; l.openFolder = (...a) => { window.__opened++; }; l.__o = o; });
 await clickLogo();
-ok(await L(() => window.__opened) === 1 && (await st()).view === 'import', 'Open: one click on the wordmark opens the folder panel', calls);
+ok(await L(() => window.__opened) === 0 && (await st()).view === 'import', 'Open: a click on the wordmark stays on Open');
 await L(() => { const l = __l(); l.openFolder = l.__o; });
 ok(errors.length === 0, 'no page errors', errors.slice(0, 3));
 await ctx.close();
@@ -125,22 +123,20 @@ const A = await open(browser, bridge, { app: true, size: [1440, 900] });
 const P = A.page, LA = (f, a) => P.evaluate(f, a);
 await P.evaluate(`window.__l = ${LOGIC}`);
 await LA(() => __l().setState({ landed: false, view: 'import' })); await P.waitForTimeout(300);   // a test browser skips the landing (navigator.webdriver): put it up
-const landed = await LA(() => ({ on: !!document.querySelector('[data-lumina="landing"]'), word: (document.querySelector('[data-lumina="land-word"]') || {}).title || null }));
-ok(landed.on && landed.word === 'open…', 'the landing is up; its wordmark says open…', landed);
+ok(await LA(() => !!document.querySelector('[data-lumina="landing"]')), 'the landing is up');
+await P.click('[data-lumina="enter"]'); await P.waitForTimeout(700);
 bridge.pending = dir;
-await P.click('[data-lumina="land-word"]');
+bridge.kick();
 await P.waitForFunction(() => __l().data.order.length > 0, null, { timeout: 10000 }).catch(() => {});
-ok(bridge.calls.includes('openFolder'), 'the landing\'s wordmark opens the folder panel (the bridge was asked)', bridge.calls.slice(-6));
-ok(await LA(() => __l().data.order.length) === 12, 'and the folder it answered opens', await LA(() => __l().data.order.length));
+ok(await LA(() => __l().data.order.length) === 12, 'a folder opens', await LA(() => __l().data.order.length));
 await LA(() => { const l = __l(); if (l.state.view !== 'cull') l.setView('cull'); l.setState({ tour: null }); }); await P.waitForTimeout(400);
 await P.keyboard.press('KeyP'); await P.waitForTimeout(300);
-const before = await LA(() => ({ cur: __l().state.cur, kept: __l().kept().length }));
+const before = await LA(() => ({ cur: __l().state.cur, kept: __l().kept().length })), saves0 = bridge.saves || 0;
 await P.click('[data-lumina="home"]'); await P.waitForTimeout(500);
-ok(await LA(() => __l().state.view) === 'import' && await LA(() => __l().data.order.length) === 12, 'app: the wordmark goes home with the shoot still open', await LA(() => __l().state.view));
+ok(await LA(() => __l().state.view) === 'import' && await LA(() => __l().data.order.length) === 12, 'app: the wordmark goes to Open with the shoot still open', await LA(() => __l().state.view));
+const savedKeeps = Object.values(bridge.sessions).map(j => { try { const o = JSON.parse(j); return Object.values(o.marks || {}).filter(v => v === 'keep').length; } catch (_) { return -1; } });
+ok(before.kept > 0 && savedKeeps.includes(before.kept), 'and the session on the Mac holds the pick', [before.kept, savedKeeps, saves0, bridge.saves]);
 ok(await LA(() => !!document.querySelector('[data-lumina="open-shoot"]')), 'and Open shows the shoot\'s line, one click back');
-const n0 = bridge.calls.filter(x => x === 'openFolder').length;
-await P.click('[data-lumina="home"]'); await P.waitForTimeout(500);
-ok(bridge.calls.filter(x => x === 'openFolder').length === n0 + 1 || await LA(() => __l().state.armed === 'open' || !!__l().state.pre), 'app, on Open: the wordmark asks for the folder panel', bridge.calls.slice(-4));
 await P.keyboard.press('Escape'); await P.waitForTimeout(500);
 const after = await LA(() => ({ view: __l().state.view, cur: __l().state.cur, kept: __l().kept().length }));
 ok(after.view === 'cull' && after.cur === before.cur && after.kept === before.kept, 'esc goes back to Sort, same photo, same picks', [before, after]);
