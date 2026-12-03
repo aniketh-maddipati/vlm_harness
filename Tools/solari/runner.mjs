@@ -74,7 +74,20 @@ async function create(extra) {
   live.set(sbx.id, { sbx, born: Date.now() });
   return sbx;
 }
-async function sh(sbx, script, { limit = 600, env = {}, log } = {}) {
+// A dropped control channel (websocket 1006) is Solari's, not the suite's: reconnect and try again, twice.
+async function retry(sbx, what, fn) {
+  for (let i = 0; ; i++) {
+    try { return await fn(); }
+    catch (e) {
+      if (i >= 2 || stopping || !/channel|socket|1006|ECONNRESET|closed/i.test(e?.message || "")) throw e;
+      console.log(`solari: ${what}: ${e.message}, reconnecting (${i + 1}/2)`);
+      await new Promise((r) => setTimeout(r, 3000));
+      try { await sbx.reconnect(); } catch {}
+    }
+  }
+}
+async function sh(sbx, script, opts) { return retry(sbx, "command", () => sh1(sbx, script, opts)); }
+async function sh1(sbx, script, { limit = 600, env = {}, log } = {}) {
   const out = log ? fs.createWriteStream(log) : null;
   const h = await sbx.commands.start("bash", { args: ["-c", script], env, timeoutMs: (limit + 60) * 1000,
     onStdout: (d) => out?.write(d), onStderr: (d) => out?.write(d) });
@@ -133,7 +146,7 @@ try {
   if (!sbxs.length) throw new Error("no sandbox");
   const archive = fs.readFileSync(ARCHIVE);
   await Promise.all(sbxs.map(async (s) => {
-    await s.files.upload("/tmp/lumina.tar.gz", archive);
+    await retry(s, "upload", () => s.files.upload("/tmp/lumina.tar.gz", archive));
     // webkit-server.mjs spawns /usr/bin/python3.12 (Ubuntu 24.04's, as CI); Debian 12's is 3.11 with the same gi
     const rc = await sh(s, "rm -rf /work && mkdir -p /work && tar -xzf /tmp/lumina.tar.gz -C /work && rm /tmp/lumina.tar.gz" +
       " && { [ -e /usr/bin/python3.12 ] || ln -s /usr/bin/python3 /usr/bin/python3.12; }");
