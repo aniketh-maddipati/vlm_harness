@@ -87,7 +87,7 @@ struct LuminaCommands: Commands {
             Button("Copy Settings  ⌘C") { send("copy") }
             Button("Paste Settings  ⌘V") { send("paste") }
         }
-        CommandMenu("Pick") {
+        CommandMenu("Sort") {
             Button("Keep  P") { send("keep") }
             Button("Select Row") { send("keepRow") }.keyboardShortcut("a", modifiers: .command)
             Button("Show Picks Only  ⇧P") { send("pass") }
@@ -107,7 +107,7 @@ struct LuminaCommands: Commands {
                 Divider()
             }
             Button("Open") { send("stepOpen") }.keyboardShortcut("1", modifiers: .command)
-            Button("Pick") { send("stepCull") }.keyboardShortcut("2", modifiers: .command)
+            Button("Sort") { send("stepCull") }.keyboardShortcut("2", modifiers: .command)
             Button("Edit") { send("stepEdit") }.keyboardShortcut("3", modifiers: .command)
             Button("Save") { send("stepSave") }.keyboardShortcut("4", modifiers: .command)
             Divider()

@@ -13,6 +13,8 @@ WORDS = [  # (label, regex) — ADDENDUM §4
 # Retired for good: a hit fails the audit (exit 1), so the word can't come back into the copy.
 STRICT = [  # (label, regex)
     ("cull → sort (owner 2026-12-03)", r"\b[Cc]ull(s|ed|ing|er)?\b|mid-cull"),
+    # the step is Sort; "pick" stays a verb and a noun ("a pick", "Picks 1/20", "Pick one", "Pick white")
+    ("Pick (the step) → Sort (owner 2026-12-03)", r"^Pick$|\b(in|to|from|into|of) Pick\b|Pick ·|· Pick\b|⌘2 · Pick|Pick and Edit|Pick's|Go to Pick"),
 ]
 DEMO = [  # markers of the prototype-only layer (ADDENDUM §1)
     ("zip", r"\.zip\b|\bUnzip\b"), ("Chrome / own tab", r"Chrome|own tab|this tab"), ("prototype chip", r"prototype ·"),

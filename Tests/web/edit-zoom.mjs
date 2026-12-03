@@ -44,7 +44,7 @@ const st = () => L(() => {
 await key('ArrowRight', 300); await key('ArrowRight', 300);
 const g0 = await st();
 ok(g0.view === 'cull' && g0.t === 'single' && g0.row >= 2, 'the grid, cursor on a single tile in a row of 2+', g0);
-ok(JSON.stringify(g0.tabs) === JSON.stringify([['Open', 'false'], ['Pick', 'true'], ['Save', 'false']]), 'the tab strip reads Open · Pick · Save, Pick on; no Edit tab', g0.tabs);
+ok(JSON.stringify(g0.tabs) === JSON.stringify([['Open', 'false'], ['Sort', 'true'], ['Save', 'false']]), 'the tab strip reads Open · Sort · Save, Sort on; no Edit tab', g0.tabs);
 ok(g0.flush, 'flushKeys is still the page\'s (menu shortcuts run the queued keys first)');
 await snap(page, '1-grid');
 

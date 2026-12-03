@@ -342,7 +342,7 @@ nonisolated enum SetsFileOps {
         for src in sources {
             let s = src.standardizedFileURL.resolvingSymlinksInPath()
             if dest.path == s.path || dest.path.hasPrefix(s.path + "/") {
-                return "Pick a folder outside \(s.lastPathComponent). Lumina never writes into the folder it's culling."
+                return "Pick a folder outside \(s.lastPathComponent). Lumina never writes into the folder it's sorting."
             }
             if isCard(s), volumeID(dest) != nil, volumeID(dest) == volumeID(s) {
                 return "Pick a folder that isn't on the card. Lumina never writes to the card."
