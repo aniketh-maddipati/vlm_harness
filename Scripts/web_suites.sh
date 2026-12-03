@@ -93,6 +93,7 @@ touches() {
     design/handoff/lumina-skim/*|*/"Lumina Skim v3.dc.html"|*/lumina-video-*.js) names_where "$SKIM_RE" ;;
     design/handoff/lumina-ingest/*|*/lumina-ingest-*.js|*/"Lumina Ingest v1.html") names_where '^ingest-' ;;
     design/handoff/lumina-cull/*.test.mjs) echo "${b%.mjs}" ;;
+    Lumina/Sets/SetsTourRunner.swift)   echo stills-tour ;;
     design/handoff/vendor/*)            names_where "$STILLS_RE"; names_where "$SKIM_RE" ;;
     Tests/web/*.mjs)
       local n="${b%.mjs}"

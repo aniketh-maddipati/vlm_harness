@@ -160,6 +160,8 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
                         keepSkimAcrossRelaunch()
                     }
                 }
+                // The in-app tour (notifyutil -p <bundle id>.tour, Tools/askrun/tour_run.py): Pick's page only.
+                if page == .pick || both { SetsTourRunner.shared.attach(wv) }
                 #endif
                 if page == .skim || both { keepSkimLast(); bridge.skimAirdropResume() }
             } catch {
