@@ -1,0 +1,100 @@
+// The ask line on realistic phrasing (owner 2026-12-03: "these dont really work"): ~40 asks a photographer types on a
+//   Shanghai-like night card, each with what should happen (ask-phrasing.json). A Release host (no model on the loopback):
+//   the grammar, Vision's tags and text, and the image match (a stand-in with SigLIP's shape: found ≥ 0.1, a can't-tell band).
+//   Every ask: typed, ⏎, then what shows / what is kept / the canvas step / the line's words, scored against the fixture,
+//   then undone. Fails on any miss (--score: prints the score, exits 0). Also: never "is not a word it knows", never
+//   "nothing here" while photos are on screen.
+//   node Tests/web/ask-phrasing.mjs [--score] [--only <n>]
+import fs from 'fs'; import os from 'os'; import path from 'path'; import { fileURLToPath } from 'url';
+import { pw, open, deadline, tiff, Bridge } from './lib.mjs';
+
+deadline('ask-phrasing.mjs', 300);
+const here = path.dirname(fileURLToPath(import.meta.url)), FX = JSON.parse(fs.readFileSync(path.join(here, 'ask-phrasing.json'), 'utf8'));
+const score = process.argv.includes('--score'), oi = process.argv.indexOf('--only'), only = oi > 0 ? +process.argv[oi + 1] : null;
+const browser = await pw.chromium.launch();
+const N = 12, tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lumina-askp-')), dir = path.join(tmp, 'Shanghai');
+fs.mkdirSync(dir, { recursive: true });
+const names = Array.from({ length: N }, (_, i) => 'DSC0' + (5001 + i) + '.ARW'), rel = i => 'Shanghai/' + names[i];
+// the clock: two bursts (0-2, 6-7) a second apart, the rest minutes apart; 21:02 to 21:58
+const T = ['21:02:00', '21:02:01', '21:02:02', '21:10:00', '21:15:00', '21:20:00', '21:30:00', '21:30:01', '21:40:00', '21:45:00', '21:50:00', '21:58:00'];
+// a burst is one picture three times; 11 is dark
+const p0 = await browser.newPage();
+const jpegs = (await p0.evaluate(n => { const base = [0, 0, 0, 3, 4, 5, 6, 6, 8, 9, 10, 11], r = []; for (let i = 0; i < n; i++) { const b = base[i], c = document.createElement('canvas'); c.width = 640; c.height = 427; const x = c.getContext('2d');
+  x.fillStyle = b === 11 ? '#060608' : `hsl(${b * 37 % 360},45%,${32 + (b % 4) * 7}%)`; x.fillRect(0, 0, 640, 427);
+  for (let k = 0; k < 50; k++) { x.fillStyle = b === 11 ? `hsl(${k * 29 % 360},60%,${k % 4 ? 4 : 30}%)` : `hsl(${(b * 13 + k * 29) % 360},70%,${(k * 7) % 100}%)`; x.fillRect((k * 53 + b * 11) % 600 + (i - b) * 2, (k * 31) % 400, 18 + (k % 5) * 6, 18 + (k % 3) * 9); }
+  r.push(c.toDataURL('image/jpeg', 0.9).split(',')[1]); } return r; }, N)).map(b => Buffer.from(b, 'base64')); await p0.close();
+jpegs.forEach((j, i) => fs.writeFileSync(path.join(dir, names[i]), tiff({ date: '2026:11:29 ' + T[i], jpeg: j })));
+
+const bridge = new Bridge(); bridge.release = true;
+// Vision as it reads such a card: no "storefront" label on the shop window (the owner's miss), signs, text on the Westin and the Coca-Cola sign, faces
+const V = { 0: ['interior shop', 'structure'], 1: ['interior shop', 'structure'], 2: ['interior shop', 'structure'], 3: ['street', 'road'], 4: ['sign', 'light'], 5: ['sign', 'interior shop'],
+  6: ['sign', 'building'], 7: ['sign', 'building'], 8: ['cityscape', 'skyscraper'], 9: ['crowd', 'people'], 10: ['tower', 'structure'], 11: ['street'] };
+const FACES = { 0: 1, 1: 1, 2: 1, 5: 1, 9: 3 }, TEXT = { 4: ['coca-cola'], 5: ['huangpu', 'yandian'], 6: ['westin', 'bund', 'center'], 7: ['westin', 'bund', 'center'] };
+bridge.tags = {}; for (let i = 0; i < N; i++) bridge.tags[rel(i)] = { labels: ['outdoor', ...V[i]], faces: FACES[i] || 0, text: TEXT[i] || [] };
+// the image match: what SigLIP scores each phrase (found ≥ 0.1 at best); storefront is the owner's case: best 0.05, a band of 6 can't tell;
+// a word written on a sign (westin) scores nothing here: Vision's text reads it
+const S = {}; const set = (w, m) => { for (let i = 0; i < N; i++) (S[i] = S[i] || {})[w] = m[i] != null ? m[i] : 0.001; };
+const sf = { 0: 0.05, 1: 0.046, 2: 0.044, 5: 0.045, 6: 0.03, 7: 0.031 };
+for (const w of ['storefront', 'storefronts', 'storefronts without people', 'store front', 'shop front', 'shopfront']) set(w, sf);
+set('hotel', { 6: 0.3, 7: 0.28 }); set('signs', { 4: 0.3, 5: 0.25, 6: 0.2, 7: 0.2 }); set('skyline', { 8: 0.3 }); set('crowd', { 9: 0.25 }); set('hotel sign', { 6: 0.3, 7: 0.28 }); set('statues', { 0: 0.3, 1: 0.29, 2: 0.28 }); set('neon', { 4: 0.3, 5: 0.15 });
+set('shops', { 0: 0.2, 1: 0.2, 2: 0.2, 5: 0.25 }); set('shop signs', { 4: 0.2, 5: 0.3 }); set('shop', { 0: 0.2, 1: 0.2, 2: 0.2, 5: 0.25 });
+set('blue gown', {}); set('her in the blue gown', {}); set('portraits of her in the blue gown', {}); set('gown', {});
+bridge.siglip = {}; for (let i = 0; i < N; i++) bridge.siglip[rel(i)] = S[i];
+const band = Object.keys(sf).map(i => rel(+i));
+bridge.siglipUnsure = { storefront: band, storefronts: band, 'store front': band, 'shop front': band, shopfront: band };
+bridge.siglipAlso = new Proxy({}, { get: () => [] });   // Release: keep holds what the Mac seconds (nothing here), the band in unsure
+
+const { ctx, page, errors } = await open(browser, bridge, { ask: true, config: { loopback: false, signals: false } });
+bridge.pending = dir; await page.evaluate(() => __lumina.openFolder());
+await page.waitForFunction(n => { const l = __lumina.logic(); return l.real && l.real.length === n && !l.state.realLoad; }, N, { timeout: 60000 });
+await page.waitForFunction(() => Object.keys(__lumina.logic()._tg || {}).length > 0, null, { timeout: 15000 }).catch(() => {});
+await page.waitForTimeout(800);
+const L = (f, a) => page.evaluate(f, a);
+// keepers 9 and 10, as the photographer left them
+await L(nm => { const l = __lumina.logic(), m = {}; l.data.order.forEach(id => { const p = l.data.byId[id]; if (nm.some(n => p.path && p.path.endsWith(n))) m[id] = 'keep'; }); l.setView('cull'); l.setState({ tour: null, marks: Object.assign({}, l.state.marks, m) }); }, [names[9], names[10]]);
+await page.waitForTimeout(400);
+await page.waitForFunction(() => { __lumina.logic().askMReady(); return __lumina.logic()._amR && __lumina.logic()._amR.ok; }, null, { timeout: 15000 }).catch(() => {});
+const idx = await L(nm => { const l = __lumina.logic(), o = {}; l.data.order.forEach(id => { const p = l.data.byId[id]; o[id] = nm.findIndex(n => p.path && p.path.endsWith(n)); }); return o; }, names);
+const ix = ids => ids == null ? null : [...new Set(ids.map(id => idx[id]))].sort((a, b) => a - b);
+const look = () => L(() => { const l = __lumina.logic(), s = l.state, a = s.ask, c = window.luminaCanvas, cur = c && c.current ? c.current() : null, st = c && c.state ? c.state() : null, q = x => document.querySelector('[data-lumina="' + x + '"]');
+  return { why: a ? a.why || '' : '', rep: a && a.done ? a.done.report || '' : '', say: q('ask-say') ? q('ask-say').textContent : '', ids: cur && cur.ids ? cur.ids : null, by: cur ? cur.groupBy : null, order: cur ? cur.orderBy || (cur.newest ? 'newest' : null) : null,
+    steps: st ? st.at : 0, kept: l.kept(), undo: s.undo.length, view: s.askView || null }; });
+const reset = async u0 => { for (let k = 0; k < 6; k++) { const u = await L(() => __lumina.logic().state.undo.length); if (u <= u0) break; await L(() => __lumina.logic().undo()); await page.waitForTimeout(250); }
+  await L(() => { const el = document.activeElement; if (el) el.blur(); }); await page.keyboard.press('Escape'); await page.waitForTimeout(150); await page.keyboard.press('Escape');
+  await L(() => { const l = __lumina.logic(); if (window.luminaCanvas) window.luminaCanvas.home(); l.setState({ ask: null, askView: null, askCv: 0 }); }); await page.waitForTimeout(250); };
+const ask = async q => { await page.keyboard.press('Slash'); await page.waitForTimeout(150); await page.keyboard.press('Meta+A'); await page.keyboard.press('Backspace');
+  await page.keyboard.type(q, { delay: 8 }); await page.waitForTimeout(500);
+  await page.waitForFunction(() => { const l = __lumina.logic(), a = l.state.ask; let M = null; try { const Q = a && l.askQ(l.askEff(a.q)); M = Q && (l.askMatchOf(Q) || l.askMatchOf(Q, true)); } catch (_) {} return !M || !M.busy; }, null, { timeout: 6000 }).catch(() => {});
+  const typing = await L(() => { const e = document.querySelector('[data-lumina="ask-say"]'); return e ? e.textContent : ''; });
+  await page.keyboard.press('Enter'); await page.waitForTimeout(900);
+  await page.waitForFunction(() => { const a = __lumina.logic().state.ask; return !a || !/looking for|loading…/.test(a.why || ''); }, null, { timeout: 6000 }).catch(() => {});
+  await page.waitForTimeout(300); return typing; };
+
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const res = []; const u0 = await L(() => __lumina.logic().state.undo.length), k0 = ix(await L(() => __lumina.logic().kept()));
+for (const [n, A] of FX.asks.entries()) {
+  if (only != null && n !== only) continue;
+  const typing = await ask(A.q), o = await look(), shown = ix(o.ids), kept = ix(o.kept), W = A.want, miss = [];
+  const words = [o.why, o.rep, o.say, typing].join(' | ');
+  if (W.ids) { const alts = Array.isArray(W.ids[0]) ? W.ids : [W.ids]; if (!alts.some(x => same(x, shown)) && !(W.orSay && !shown && new RegExp(W.orSay, 'i').test(words))) miss.push('shown ' + JSON.stringify(shown)); }
+  if (W.kept && !same(W.kept, kept)) miss.push('kept ' + JSON.stringify(kept));
+  if (W.keptN != null && kept.length !== W.keptN) miss.push('kept ' + kept.length);
+  if (W.keptMore && !(kept.length > k0.length)) miss.push('kept ' + kept.length);
+  if (W.step === 'group' && !o.by) miss.push('no group');
+  if (W.step === 'order' && !o.order) miss.push('no order');
+  if (W.say && !new RegExp(W.say, 'i').test(words)) miss.push('says ' + JSON.stringify(words.slice(0, 160)));
+  if (W.say && !W.ids && !W.kept && !W.keptN && !W.step && !W.same && (shown || !same(kept, k0))) miss.push('changed something');
+  if (W.say && !W.ids && !W.same && !W.match && /looks like/.test(words)) miss.push('sent to the image match');
+  if (/is not a word it knows/.test(words)) miss.push('"not a word it knows"');
+  if (/nothing here/.test(words) && shown && shown.length) miss.push('"nothing here" above photos');
+  res.push({ n, q: A.q, kind: A.kind, ok: !miss.length, miss, said: (o.rep || o.why || typing).slice(0, 120) });
+  console.log((miss.length ? 'FAIL ' : 'ok   ') + String(n).padStart(2) + ' ' + A.q.padEnd(52) + (miss.length ? miss.join('; ') + '  ← ' : '') + (o.rep || o.why || typing).slice(0, 110));
+  await reset(u0);
+  const k = ix(await L(() => __lumina.logic().kept())); if (!same(k, k0)) { console.log('     (keepers not restored: ' + JSON.stringify(k) + ')'); await L(nm => { const l = __lumina.logic(), m = {}; l.data.order.forEach(id => { const p = l.data.byId[id]; if (nm.some(n => p.path && p.path.endsWith(n))) m[id] = 'keep'; }); l.setState({ marks: m }); }, [names[9], names[10]]); }
+}
+const pass = res.filter(r => r.ok).length, by = {}; res.forEach(r => { const b = by[r.kind] = by[r.kind] || [0, 0]; b[1]++; if (r.ok) b[0]++; });
+console.log('\nscore ' + pass + ' / ' + res.length + '  ' + Object.entries(by).map(([k, [a, b]]) => k + ' ' + a + '/' + b).join(' · '));
+if (errors.length) console.log('page errors: ' + JSON.stringify(errors.slice(0, 3)));
+if (process.env.LUMINA_PHRASING_OUT) fs.writeFileSync(process.env.LUMINA_PHRASING_OUT, JSON.stringify(res, null, 1));
+await ctx.close(); await browser.close(); fs.rmSync(tmp, { recursive: true, force: true });
+process.exit(score ? 0 : pass === res.length && !errors.length ? 0 : 1);
