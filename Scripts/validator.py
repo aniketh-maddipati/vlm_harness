@@ -109,12 +109,12 @@ def cmd_install(dry):
              "WatchPaths": watch, "RunAtLoad": False, "AbandonProcessGroup": True, "ThrottleInterval": 5,
              "ProcessType": "Background", "EnvironmentVariables": env,
              "StandardOutPath": os.path.join(LOOP, "launchd.log"), "StandardErrorPath": os.path.join(LOOP, "launchd.log")}
-    print(f"bin: {bin_dir} (validator.py issue.py scoreboard.py)\nplist: {PLIST}\nwatches: {', '.join(watch)}")
+    print(f"bin: {bin_dir} (validator.py verify.py issue.py scoreboard.py)\nplist: {PLIST}\nwatches: {', '.join(watch)}")
     if dry:
         print(plistlib.dumps(plist).decode())
         return 0
     os.makedirs(bin_dir, exist_ok=True)
-    for n in ("validator.py", "issue.py", "scoreboard.py"):
+    for n in ("validator.py", "verify.py", "issue.py", "scoreboard.py"):
         shutil.copy2(os.path.join(HERE, n), os.path.join(bin_dir, n))
     os.makedirs(os.path.dirname(PLIST), exist_ok=True)
     uid = os.getuid()
@@ -138,6 +138,12 @@ def cmd_uninstall():
 # ——— queue
 
 def cmd_kick(sha=None, spawn=True):
+    if spawn and sha is None:        # launchd: the post-land verify (Scripts/verify.py) gets the same push
+        try:
+            import verify
+            verify.kick()
+        except Exception as e:
+            log(f"kick: verify.py not started: {e}")
     if os.path.exists(OFF):
         log("kick: tests are off; nothing queued")
         return 0
