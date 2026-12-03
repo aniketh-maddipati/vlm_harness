@@ -72,6 +72,10 @@ struct LuminaCommands: Commands {
             if menu.page != .skim && !menu.pageError {
                 Button("Signals List") { send("signalsList") }.keyboardShortcut("l", modifiers: [.command, .control])
             }
+            // The dev app only: the last ask was wrong (the ask log's one manual label, 2026-12-03); the page asks what was meant.
+            if menu.page != .skim && !menu.pageError {
+                Button("Last Ask Was Wrong…") { send("askWrong") }.keyboardShortcut("/", modifiers: [.command, .shift])
+            }
             #endif
             // ⌥⌘R: Handoff's file view shows the row selected there in Finder (Prompt 27); on the other steps, the same as ⌘R.
             if menu.page != .skim {
