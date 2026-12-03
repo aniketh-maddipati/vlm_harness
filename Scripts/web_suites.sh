@@ -125,6 +125,14 @@ else
   [[ $FIX == 1 ]] && while IFS= read -r n; do [[ " ${SEL[*]-} " == *" $n "* ]] || SEL+=("$n"); done < <(for s in "${SUITES[@]}"; do [[ ${s#* } == fixture ]] && echo "${s% *}"; done)
   echo "web_suites: ${#FILES[@]} changed files${BASE:+ vs $BASE} → ${#SEL[@]} suites"
 fi
+# LUMINA_WEB_SUITES_SKIP="a b": left out of a selection (not of --only), said once. The land gate leaves out the
+# long measuring suites (speed, ask-speed); verify.py's --all after the landing still runs them.
+if [[ -n ${LUMINA_WEB_SUITES_SKIP:-} && -z $ONLY ]]; then
+  keep=() left=()
+  for n in ${SEL[@]+"${SEL[@]}"}; do if [[ " $LUMINA_WEB_SUITES_SKIP " == *" $n "* ]]; then left+=("$n"); else keep+=("$n"); fi; done
+  (( ${#left[@]} )) && echo "web_suites: not in this gate (verify.py runs them after landing): ${left[*]}"
+  SEL=(${keep[@]+"${keep[@]}"})
+fi
 [[ ${#SEL[@]} == 0 ]] && { echo "web_suites: no suite touched (--all runs every one)"; exit 0; }
 
 PAR=() SER=()

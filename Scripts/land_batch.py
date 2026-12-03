@@ -79,7 +79,7 @@ def gate(members, logdir, tag):
             with open(p, "w") as f:
                 try:
                     rc = subprocess.run(cmd, cwd=tmp, stdout=f, stderr=subprocess.STDOUT, timeout=limit,
-                                        env=dict(os.environ, LUMINA_WEB_SUITES_NAME="web-suites-land")).returncode
+                                        env=dict(os.environ, LUMINA_WEB_SUITES_NAME="web-suites-land", LUMINA_WEB_SUITES_SKIP="speed ask-speed")).returncode
                 except subprocess.TimeoutExpired:
                     rc = 124
             return rc, p

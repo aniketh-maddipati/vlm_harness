@@ -210,7 +210,7 @@ gates+=("trust ok")
 [[ -f Scripts/web_suites.sh ]] || refuse "Scripts/web_suites.sh is missing on this branch (merge hot/dev once it has landed there)"
 free="$(memory_pressure -Q 2>/dev/null | sed -n 's/.*free percentage: \([0-9]*\)%.*/\1/p')"
 jobs=4; [[ -n $free && $free -lt 20 ]] && jobs=2
-LUMINA_WEB_SUITES_NAME=web-suites-land bash Scripts/web_suites.sh --fixtures --base "$base" -j "$jobs" >"$LOG/web_suites.log" 2>&1
+LUMINA_WEB_SUITES_SKIP="speed ask-speed" LUMINA_WEB_SUITES_NAME=web-suites-land bash Scripts/web_suites.sh --fixtures --base "$base" -j "$jobs" >"$LOG/web_suites.log" 2>&1
 wrc=$?
 grep -q "guard exit 75" "$LOG/web_suites.log" && wrc=75
 read -r npass nfail failed nongating newred < <(python3 - "$LOG/web_suites.log" "$KNOWN_RED" "$LOOP/baseline.json" <<'PY'
