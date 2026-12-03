@@ -796,7 +796,7 @@ ${GLOSS}`;
   window.lumina.files = {
     places: () => native('filesPlaces', {}),
     dirList: (path) => native('filesDirList', { path: String(path || '') }),
-    placeAdd: (at) => native('filesPlaceAdd', { at: at ? String(at) : null }),
+    placeAdd: (at, why) => native('filesPlaceAdd', { at: at ? String(at) : null, why: why === 'save' ? 'save' : null }),   // why 'save': the Save-to dock's Choose…, worded as one
     placeRemove: (path) => native('filesPlaceRemove', { path: String(path || '') }),
     dirMake: (parent, name) => native('filesDirMake', { parent: String(parent || ''), name: String(name || '') }),
     saveToChoose: () => native('filesSaveToChoose', {}),

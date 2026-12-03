@@ -19,7 +19,7 @@ class Drives extends Bridge {
   async handle(msg) {
     switch (msg.op) {
       case 'filesPlaces': return this.places();
-      case 'filesPlaceAdd': this.asked.push(msg.at); this.let[msg.at] = true; return this.places();
+      case 'filesPlaceAdd': this.asked.push(msg.at); (this.askedWhy = this.askedWhy || []).push(msg.why == null ? null : msg.why); this.let[msg.at] = true; return this.places();
       case 'filesRawSurvey':
         if (!this.let[msg.path]) return null;
         return msg.path === '/Volumes/Untitled'
@@ -62,6 +62,11 @@ try {
   await page.click('[data-lumina="tether-folder"] >> nth=1'); await page.waitForTimeout(200);
   ok(bridge.opened[1] === '/Volumes/T7/Asia/day2', 'a click on a folder of the survey opens that one', bridge.opened);
   ok(!bridge.panels, 'no tether click asked for the folder panel', bridge.panels);
+  // Open owns Open (2026-12-02, the owner's finding): letting a drive in is access, never the export's panel; nothing on the Open
+  // screen reaches Save to, and the dock's own calls do nothing while no shoot is open.
+  ok(JSON.stringify(bridge.askedWhy) === '[null]' && !bridge.calls.some(c => /^files(SaveTo|CopyInto)|^writeInto|^writeSidecars/.test(c)), 'Open: the drive tile asks for access (filesPlaceAdd without why), never Save to, a copy or a write', [bridge.askedWhy, bridge.calls.filter(c => /^files|^write/.test(c))]);
+  { const n = bridge.calls.length; await page.evaluate(() => { const l = __lumina.logic(); l.hoChoose(); l.hoSaveToSet('ask'); l.hoSaveToSet('set', '/Volumes/T7'); l.hoTether('/Volumes/T7'); l.hoNativeTo(''); }); await page.waitForTimeout(300);
+    ok(bridge.calls.length === n && (await page.$$('[data-lumina="save-dock"]')).length === 0, 'Open: the dock\'s Choose…, Save to and tether calls do nothing with no shoot open; no dock on the Open screen', bridge.calls.slice(n)); }
   const sq = await page.$$eval('[data-lumina="tether-tile"], [data-lumina="open-phone"], [data-lumina="open-folder"]', a => a.map(e => { const b = e.getBoundingClientRect(); return [Math.round(b.width), Math.round(b.height)]; }));
   ok(sq.length === 3 && sq.every(([w, h]) => w === sq[0][0] && h === sq[0][1] && w >= 180 && h >= 60 && h < w), 'Open: the drive, the phone and the folder are the dock\'s source tiles, one size (Save\'s destination tiles)', sq);
   ok(!/Drop\b/.test(await page.$eval('[data-lumina="open-folder"]', e => e.innerText.split('\n')[0])) && (await page.$eval('[data-screen-label="0 Open"]', e => e.getAttribute('data-screen-label'))) === '0 Open', 'Open: no Drop tile; the page itself takes the drop');
@@ -107,6 +112,8 @@ try {
     'dock: beside the RAWs, the kept folder and the drive let in whole are the destinations cached, each with its free space, its path and Finder; the card and the Mac\'s own disk are not', d);
   await p2.click('[data-lumina="dest-tile"] >> nth=1 >> [data-lumina="dest-finder"]'); await p2.waitForTimeout(200);
   ok(JSON.stringify(dock.revealedDock) === JSON.stringify([[FINALS]]) && (await look()).to === 'asks where', 'dock: Finder on a destination shows that folder and tethers nothing', [dock.revealedDock, (await look()).to]);
+  await p2.click('[data-lumina="dest-choose"]'); await p2.waitForTimeout(300);
+  ok(JSON.stringify(dock.askedWhy) === JSON.stringify(['save']), 'dock: Choose… asks the Mac for a folder as a Save-to one (filesPlaceAdd why: save), so the panel says so', dock.askedWhy);
   await p2.click('[data-lumina="dest-tile"] >> nth=1'); await p2.waitForTimeout(400); d = await look();
   ok(d.to === 'Finals' && d.un && /· to Finals$/.test(d.line || '') && d.dests[1][1] === 'true' && JSON.stringify(dock.F.sets) === JSON.stringify([FINALS]) && JSON.parse(d.tethers).Shoot.to === FINALS, 'dock: a click tethers the shoot to Finals: the line says so, the Mac\'s Save to is set by the same call, the tether is kept on the page', [d, dock.F]);
   await p2.evaluate(() => __lumina.command('undo')); await p2.waitForTimeout(400); d = await look();
