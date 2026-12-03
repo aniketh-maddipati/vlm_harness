@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""One automatic training round of the ask planner on Tinker, from the owner's own asks (approved 2026-12-03, cap $60).
+"""One automatic training round of the ask planner on Tinker, from the owner's own asks (approved 2026-12-03; automatic
+rounds stop at $50 total, counted from the $13.9 spent before them).
 
     TINKER_API_KEY=... python Tools/ask-planner/round.py --file ~/LuminaEvidence/asks/ready-3.jsonl [--dry-run]
 
-1. Refuses when ~/LuminaEvidence/.tests-off exists, when another round runs (a lock), when the ledger's total spend is at
-   or over --stop-usd ($50: automatic rounds stop and the coordinator is told), or when the file has fewer than 50 rows.
+1. Refuses when ~/LuminaEvidence/.tests-off or ~/LuminaEvidence/loop/rounds.off exists (also checked between training
+   steps), when rounds/STOPPED exists, when another round runs (a lock), when the file holds any held-out ask (the file
+   is refused whole, logged and skipped), or when it has fewer than 50 usable rows (left for a later, larger file).
+   At $50 total: writes loop/inbox/rounds-stopped-<time>.json once and leaves rounds/STOPPED, which only the owner clears.
 2. round_rows.mjs: kept / good / rephrase rows → chat rows (bad left out), each program validated, held / spare asks and
    their one-word neighbours dropped, so the held-out 300 stay unseen.
 3. Train set = the new rows × --repeat + --replay rows drawn from the base train set (so the round doesn't forget).
@@ -13,7 +16,7 @@
 5. Held 300 scored after (heldeval.py), then through gate.mjs --meaning; adopted only if the gated program % is higher than
    the current model's and gated unsafe is not higher. The adopted state is saved; --local also downloads the LoRA,
    merges it into the local base, converts it to 4-bit MLX in mlx/round-<n>-4bit and points mlx/current at it.
-6. One line appended to rounds/ledger.jsonl and printed (the inbox line).
+6. One line appended to rounds/ledger.jsonl, printed, and written to loop/inbox/round-<n>.json (live-loop forwards it).
 Text only: asks, the planner card (handles, counts, words) and programs. The key comes from the environment only.
 """
 import argparse, fcntl, json, os, random, subprocess, sys, time
@@ -23,6 +26,8 @@ from pathlib import Path
 EV = Path.home() / 'LuminaEvidence/ask-planner/tinker'
 HERE = Path(__file__).resolve().parent
 RD = EV / 'rounds'
+LOOP = Path.home() / 'LuminaEvidence/loop'
+OFF = [Path.home() / 'LuminaEvidence/.tests-off', LOOP / 'rounds.off']
 PRICE = {'train': 0.737, 'prefill': 0.33, 'sample': 1.005}
 SPENT_BEFORE_ROUNDS = 13.9  # USD on Tinker before automatic rounds began (2026-12-03 session ledger)
 FIRST = {'name': 's1-r16', 'state': 'tinker://01a97df9-7182-5f6c-bfb2-16bbd79476eb:train:0/weights/s1-r16-lr34-final-state',
@@ -43,6 +48,23 @@ def gated_score(name, preds):
     return {'program': s['program'], 'intent': s['intent'], 'unsafe': s['unsafe']}
 
 
+def off():
+    return next((str(f) for f in OFF if f.exists()), None)
+
+
+def inbox(name, obj):
+    (LOOP / 'inbox').mkdir(parents=True, exist_ok=True)
+    (LOOP / 'inbox' / name).write_text(json.dumps(dict(at=time.strftime('%Y-%m-%dT%H:%M:%S%z'), **obj)) + '\n')
+
+
+def stop(spent, why):
+    """At the cap: the inbox note once, and the STOPPED marker nothing but the owner clears."""
+    if not (RD / 'STOPPED').exists():
+        (RD / 'STOPPED').write_text(json.dumps({'spent': round(spent, 2), 'why': why}) + '\n')
+        inbox(f"rounds-stopped-{time.strftime('%Y%m%d-%H%M%S')}.json", {'spent': round(spent, 2), 'why': why})
+    sys.exit(why)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--file', required=True)
@@ -56,9 +78,11 @@ def main():
     ap.add_argument('--local', action='store_true', help='on adoption: download, merge, 4-bit MLX, point mlx/current at it')
     ap.add_argument('--dry-run', action='store_true', help='rows and the estimate only, no Tinker call')
     a = ap.parse_args()
-    if (Path.home() / 'LuminaEvidence/.tests-off').exists():
-        sys.exit('~/LuminaEvidence/.tests-off is present: not starting')
+    if off():
+        sys.exit(f'{off()} is present: not starting')
     RD.mkdir(parents=True, exist_ok=True)
+    if (RD / 'STOPPED').exists():
+        sys.exit('rounds/STOPPED is present: automatic rounds are stopped until the owner removes it')
     lock = open(RD / '.lock', 'w')
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -68,13 +92,18 @@ def main():
     past = [json.loads(l) for l in open(ledger)] if ledger.exists() else []
     spent = SPENT_BEFORE_ROUNDS + sum(r.get('usd', 0) for r in past)
     if spent >= a.stop_usd:
-        sys.exit(f'spend ${spent:.2f} ≥ ${a.stop_usd}: automatic rounds stop here (tell the coordinator)')
+        stop(spent, f'spend ${spent:.2f} ≥ ${a.stop_usd}: automatic rounds stop here')
     n = len(past) + 1
+    held = node(HERE / 'round_rows.mjs', '--in', a.file, '--held-check').strip().splitlines()[-1]
+    if held != 'held 0':
+        with open(RD / 'refused.jsonl', 'a') as f:
+            f.write(json.dumps({'at': time.strftime('%Y-%m-%dT%H:%M:%S'), 'file': str(a.file), 'why': held}) + '\n')
+        print(f'REFUSED {a.file}: {held} (held-out asks in the file)', flush=True); sys.exit(4)
     out = RD / f'round-{n}'; out.mkdir(exist_ok=True)
     stats = json.loads(node(HERE / 'round_rows.mjs', '--in', a.file, '--out', out / 'new.jsonl').strip().splitlines()[-1])
     new = [json.loads(l) for l in open(out / 'new.jsonl') if l.strip()]
     if len(new) < a.min_rows:
-        sys.exit(f'{len(new)} usable rows < {a.min_rows}: no round ({stats})')
+        sys.exit(f'{len(new)} usable rows < {a.min_rows}: no round yet ({stats})')
     base = [json.loads(l) for l in open(EV / 'data2/train.jsonl') if l.strip()]
     rng = random.Random(n)
     mix = new * a.repeat + rng.sample(base, min(a.replay, len(base)))
@@ -88,7 +117,7 @@ def main():
     if est > a.max_usd:
         sys.exit(f'estimate ${est:.2f} > ${a.max_usd}: not starting')
     if spent + est > a.stop_usd:
-        sys.exit(f'this round would take spend past ${a.stop_usd}: not starting (tell the coordinator)')
+        stop(spent, f'spend ${spent:.2f} + this round ${est:.2f} would pass ${a.stop_usd}: automatic rounds stop here')
     if a.dry_run:
         return
     if not os.environ.get('TINKER_API_KEY'):
@@ -106,8 +135,8 @@ def main():
     tc = sc.create_training_client_from_state(cur['state']); tc = tc.result() if hasattr(tc, 'result') else tc
     t0, used, steps = time.time(), 0, (len(data) + a.batch - 1) // a.batch
     for s in range(steps):
-        if (Path.home() / 'LuminaEvidence/.tests-off').exists():
-            sys.exit('.tests-off appeared: stopping')
+        if off():
+            sys.exit(f'{off()} appeared: stopping')
         b = data[s * a.batch:(s + 1) * a.batch]
         fb = tc.forward_backward(b, loss_fn='cross_entropy')
         op = tc.optim_step(tinker.AdamParams(learning_rate=a.lr * (1 - s / steps), beta1=0.9, beta2=0.95, eps=1e-8))
@@ -132,7 +161,10 @@ def main():
         line['state'] = state
     with open(ledger, 'a') as f:
         f.write(json.dumps(line) + '\n')
+    inbox(f'round-{n}.json', {'round': n, 'file': str(a.file), 'usd': line['usd'], 'total': round(spent + usd, 2), 'adopted': adopt, 'before': before, 'after': after})
     print('ROUND ' + json.dumps({k: line[k] for k in ('round', 'train_rows', 'before', 'after', 'adopted', 'usd')}) + f' · total ${spent + usd:.2f}', flush=True)
+    if spent + usd >= a.stop_usd:
+        stop(spent + usd, f'spend ${spent + usd:.2f} reached ${a.stop_usd}: automatic rounds stop here')
 
 
 def local_build(name, state):

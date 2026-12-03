@@ -19,6 +19,9 @@ const nearUnseen = a => { const w = new Set(norm(a).split(' ')); return unseen.s
 const raw = JSON.parse(fs.readFileSync(path.join(EV, 'world-sample.json'), 'utf8')), W0 = build(raw);
 const pr = prepare(raw, { ctx: {} }, JSON.parse(JSON.stringify(W0))), sampleCard = plannerCard(card(pr.W).text);
 
+// --held-check: count the rows whose ask IS one of the 300 held-out asks (round.py refuses such a file whole): "held <k>".
+// Rows within one word of a held or spare ask are dropped below instead (they don't refuse the file).
+if (argv.includes('--held-check')) { const H = new Set(data.filter(r => r.split === 'held').map(r => norm(r.ask))); const k = readRows(val('--in')).filter(r => H.has(norm(r.ask))).length; console.log('held ' + k); process.exit(0); }
 const n = { read: 0, bad: 0, invalid: 0, held: 0, dup: 0, rows: 0 }, seen = new Set(), out = [];
 for (const r of readRows(val('--in'))) {
   n.read++;
