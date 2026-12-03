@@ -76,8 +76,11 @@
     try { const u = new URL(lg); return u.pathname === '/media/preview' ? Object.fromEntries(u.searchParams) : null; } catch (_) { return null; }
   };
   // Grid thumbnail made by the Mac (/media/thumb, SetsIngest.thumb: covers 720 × 480, never upscaled,
-  // JPEG 0.9, off the page's thread). The in-page fallback is gridThumb, below.
-  const nativeTile = pq => get(media('thumb', pq)).then(r => r.blob()).catch(() => null);
+  // JPEG 0.9, off the page's thread). The in-page fallback is gridThumb, below. `small`: the 360 × 240 tier
+  // (SetsIngest.thumbBoxSmall) small tiles show, a quarter of the pixels to decode. Native only: made in the
+  // page's workers it held more memory than it saved (Chromium, 2,000 photos at dpr 2, 2026-12-03).
+  const nativeTile = (pq, small) => get(media('thumb', small ? Object.assign({}, pq, { w: 360 }) : pq)).then(r => r.blob()).catch(() => null);
+  const SMALL_W = 360;
   // Stands in for the File the page keeps per photo: the same name and relative path, no bytes.
   const fileRef = rel => ({ name: rel.split('/').pop(), webkitRelativePath: rel, __luminaRel: rel });
   let reading = null, lastRead = null;
@@ -1030,6 +1033,8 @@ ${GLOSS}`;
       const r = await native('shootOpened', { name: info.name, n: logic.real.length, date: first, bodies });
       shootId = r && r.id; lastSaved = ''; base = null; savedKeepers = null;
       edit.header(r && r.header);
+      // the ask line's planner (Debug): readied now, so the first ask after ⏎ doesn't wait for LM Studio's load (the Mac does it at .utility)
+      if (window.luminaAsk && typeof window.lumina.askPlannerWarm === 'function') window.lumina.askPlannerWarm();
       // The Mac lets the canvas go when a shoot opens. A photo already in Edit (the read ended under
       // it) goes back on, at the rect the page last gave.
       if (ed.rel) { const rel = ed.rel, look = ed.look; ed.rel = null; edit.enter(rel, look).then(() => { if (ed.rel === rel && ed.rect) edit.layout(ed.rect, ed.visible || ed.force, { holes: ed.holes, force: ed.force }); }).catch(() => {}); }
@@ -1104,7 +1109,7 @@ ${GLOSS}`;
       const rel = f.rel, name = rel.split('/').pop();
       const head = new Uint8Array(await (await get(media('head', { p: rel }))).arrayBuffer());
       const m = LuminaCore.parseHead(head, f.size); if (!m) throw new Error('unreadable');
-      let blob = null, pq = null, nt = null;
+      let blob = null, pq = null, nt = null, ns = null;
       // The page tries each embedded preview in turn; the first that starts FF D8 wins.
       for (const [po, pl] of (m.previews && m.previews.length ? m.previews : m.preview ? [m.preview] : [])) {
         if (po + pl > f.size) continue;
@@ -1116,6 +1121,7 @@ ${GLOSS}`;
         blob = b; pq = q;
         previewAt.set(rel, pq);
         nt = nativeTile(pq);                                 // made by the Mac while the page measures
+        ns = nt.then(b => b ? nativeTile(pq, true) : null);  // then the small tier, from the same cached bytes
         break;
       }
       // Tiled or multi-strip previews, or only an RGB thumbnail: the page assembles them on a canvas
@@ -1129,7 +1135,7 @@ ${GLOSS}`;
       const baseP = { lowpv: !!m._lowpv, wbK: m.wbK ?? null, wbTint: m.wbTint ?? null, model: m.model || null, make: m.make || null, fnum: m.fnum || null, w: m.w || null, h: m.h || null, bytes: f.size, lens: m.lens || null, serial: m.serial || null,
         program: m.program ?? null, wb: m.wb ?? null, flash: m.flash ?? null, seqImage: m.seqImage ?? null, seqLength: m.seqLength ?? null, style: m.style || null, releaseMode2: m.releaseMode2 ?? null,
         fileObj: fileRef(rel), xpath, xmp: xo && xo.tx, lrEd: LuminaCore.hasDevelop(xo && xo.tx), name, path: rel, date: m.date || '', exp: m.exp, fl: m.fl, ev: m.ev, iso: m.iso };
-      let me = null, portrait = false, tb = null, srcPx = null;
+      let me = null, portrait = false, tb = null, srcPx = null, sm = null;
       try {
         if (!blob) throw 0;
         const ori = m.orient || 1;
@@ -1149,13 +1155,15 @@ ${GLOSS}`;
         // the Mac's, else one made in a worker, else the page's own.
         // srcPx: the tile width, in device px, the picture covers (SetsIngest.thumbBox, THUMB_W, the page's
         // 360): a tile shown wider than that takes the embedded preview instead (the page's tile source).
-        tb = nt && await nt; srcPx = 720;
+        tb = nt && await nt; srcPx = 720; sm = tb && ns ? await ns : null;
         if (!tb) { tb = await gridThumb(blob); srcPx = THUMB_W; }
         if (!tb) { tb = await new Promise(res => me.canvas.toBlob(res, 'image/jpeg', 0.82)); srcPx = 360; }
       } catch (_) { me = null; }
       logic._gold.push({ file: name, size: f.size, parsed: Object.assign(Object.fromEntries(Object.entries(m).filter(([k]) => !/^_/.test(k))), { dhash: me ? me.dhash : null }) });
       if (!me) return Object.assign(baseP, { nopv: true, portrait: false, lum: null, focus: 0, clip: 0, dhash: null, src: '', lg: '' });
       // The large view gets the Mac's upright preview by URL: never held by the page.
+      // sm / smPx: the small tier, for tiles that need no more than SMALL_W device px (the page's tile source).
+      if (sm) Object.assign(baseP, { sm: URL.createObjectURL(sm), smPx: SMALL_W });
       return Object.assign(baseP, { portrait, srcPx, dhash: me.dhash, lum: me.lum, focus: me.focus, spot: me.spot, clip: me.clip, hi: me.hi, src: URL.createObjectURL(tb), lg: pq ? media('preview', pq) : URL.createObjectURL(blob) });
     };
 
@@ -1245,7 +1253,7 @@ ${GLOSS}`;
         const msg = 'no ARW or DNG found' + (parts.length ? ' · ' + parts.join(' · ') + ' · Lumina reads ARW and DNG' : ' · 0 photos');
         logic.setState({ openNote: msg }); return logic.say(msg);
       }
-      (logic.real || []).forEach(p => { p.src && URL.revokeObjectURL(p.src); /^blob:/.test(p.lg || '') && URL.revokeObjectURL(p.lg); });
+      (logic.real || []).forEach(p => { p.src && URL.revokeObjectURL(p.src); p.sm && URL.revokeObjectURL(p.sm); /^blob:/.test(p.lg || '') && URL.revokeObjectURL(p.lg); });
       const run = reading = { name: L.name, total: files.length, done: 0, gone: false };
       const t0 = performance.now(), res = new Array(files.length); let done = 0, i = 0, pre = 0, shown = false, lastB = 0;
       previewAt.clear();
@@ -1529,7 +1537,9 @@ ${GLOSS}`;
   // none, kept (applied) or none (not applied); the page going away first, left. One record per ask, sent once it is known.
   // Behaviour only: it reads the page's state and keys, never changes them.
   const askLog = (() => {
-    const WAIT = typeof cfg.askLogWaitMs === 'number' && cfg.askLogWaitMs > 0 ? cfg.askLogWaitMs : 20000;   // askLogWaitMs: the web tests' shorter wait
+    const WAIT = typeof cfg.askLogWaitMs === 'number' && cfg.askLogWaitMs > 0 ? cfg.askLogWaitMs : 10000;   // kept = no ⌘Z within 10 s and no rephrase (owner, 2026-12-03); askLogWaitMs: the web tests' shorter wait
+    const BAD = WAIT;   // a ⌘Z within this of ⏎ marks the ask bad
+    let rephrased = [];   // asks retyped since the last one kept (their first wording is labelled by the plan the owner kept, below)
     let open = null;
     const st = s => { try { return s ? JSON.parse(JSON.stringify({ verb: s.verb || null, scope: s.scope || [], arr: s.arr || {}, unknown: s.unknown || [] })) : null; } catch (_) { return null; } };
     const calc = () => { try { return current && typeof current.askCalc === 'function' ? current.askCalc() : null; } catch (_) { return null; } };
@@ -1557,6 +1567,20 @@ ${GLOSS}`;
       if (r.loose && r.loose.length) rec.loose = r.loose;
       const fx = {}; for (const w of String(r.q).toLowerCase().split(/[^a-z0-9'-]+/)) if (askFixes.has(w)) fx[w] = askFixes.get(w);
       if (Object.keys(fx).length) rec.fixes = fx;
+      if (r.shadow) rec.shadow = r.shadow;
+      // the label for training (Tools/ask-planner/export-log.mjs): kept (applied, no ⌘Z within 10 s, no rephrase), bad (⌘Z within 10 s);
+      // a rephrase then kept: the kept plan labels the first wording too (its own record, via "rephrase", which joins the examples)
+      if (outcome === 'kept' && r.applied) rec.label = 'kept'; else if (outcome === 'undo' && rec.after <= BAD) rec.label = 'bad'; else if (outcome === 'undo' && r.applied) rec.label = 'kept';
+      const now = Date.now(); rephrased = rephrased.filter(x => now - x.at < 120000);
+      if (outcome === 'retyped') rephrased.push({ q: r.q, at: r.at });
+      else if (rec.label === 'kept' && (rec.program || rec.ops)) {
+        for (const x of rephrased.slice(-3)) {
+          const lab = { q: x.q, outcome: 'kept', applied: true, label: 'rephrase', via: 'rephrase', next: rec.q, surface: 'pick', after: now - x.at, n: rec.n, of: rec.of, level: rec.level };
+          if (rec.program) lab.program = rec.program; if (rec.ops) lab.ops = rec.ops;
+          try { Promise.resolve(native('askLog', { rec: lab })).catch(() => {}); } catch (_) {}
+        }
+        rephrased = [];
+      } else if (outcome !== 'retyped') rephrased = [];
       askRecent.push({ q: rec.q, n: rec.n, ops: rec.ops || [], outcome: rec.outcome }); if (askRecent.length > 3) askRecent.shift();
       try { Promise.resolve(native('askLog', { rec })).catch(() => {}); } catch (_) {}
     };
@@ -1604,6 +1628,8 @@ ${GLOSS}`;
       if (Array.isArray(o.ops)) open.ops = opsOf({ ops: o.ops });
       if (typeof o.ms === 'number' && isFinite(o.ms) && o.ms >= 0) open.ms = Math.round(o.ms);
       if (o.program && typeof o.program === 'object' && !Array.isArray(o.program)) { try { const s = JSON.stringify(o.program); if (s.length <= 4096) open.program = JSON.parse(s); } catch (_) {} }
+      // the planner's shadow answer (Debug): what it would have done, beside what the line did; logged, never acted on
+      if (o.shadow && typeof o.shadow === 'object') { try { const s = JSON.stringify(o.shadow); if (s.length <= 4096) open.shadow = JSON.parse(s); } catch (_) {} }
       return true;
     };
     return { move: outcome => settle(outcome), note, state: () => (open ? { q: open.q, applied: open.applied, n: open.n } : null) };
@@ -1611,10 +1637,276 @@ ${GLOSS}`;
   // The ask log's hook for the line's later stages (lumina.askNote({ level, ops, ms })): true when an ask is being logged.
   window.lumina.askNote = o => askLog.note(o);
 
+  // ---- The ask planner (Debug builds: the op exists only there, and plumbing drops this hook where the host has no loopback) ----
+  // lumina.askPlanner(ask, { shadow }) → { ok, why, steps, say, cant, asked, program, raw, gate, n, ms, lm, model } | null.
+  // The page asks it after ⏎ only, when its own reading did not cover the whole ask (and in the background, `shadow`, on asks it
+  // did read: logged, never acted on). The model is a Qwen3.5-4B LoRA trained on ask → program pairs (Tools/ask-planner, text
+  // only), served by LM Studio on the Mac's loopback (SetsAskPlannerLM); its prompt is the one it was trained on: the system line
+  // (Tools/ask-planner/sys.json) and the planner card (Tools/ask-planner/card.mjs's cut of the state card, askCard above).
+  // Here its program (validated on the Mac) runs on a world made of the page's own items, as Tools/askplan/lang.mjs runs it;
+  // then the gate (Tools/ask-planner/gate.mjs): a change statement no word of the ask calls for is dropped (PLAN_LIC), and the
+  // meaning check refuses the whole program when what it would change isn't named by the ask (PLAN_MEAN), is a look by name,
+  // or keeps outside the bursts the ask names. What is left comes back as the page's own steps; nothing is applied here.
+  // The licence tables: tinker-planner's gate-licence.json (Tools/ask-planner/gate.mjs --emit-licence, 7a35b2d9, 2026-12-03): base, L, S; held rows unread.
+  const PLAN_SYS = "Lumina ask planner. Answer with ONE program as compact JSON {\"v\":1,\"do\":[\u2026]}, nothing else. Change nothing (keep, un-keep, look, crop, heal, remove, stitch, export) unless the ask says so. Ask back when who or what is unclear; cant for what no op does.";
+  const PLAN_BASE = {"keep":["keep","keeper","pick","star","select"],"unkeep":["unkeep","reject","drop","unpick"],"mark":["mark","flag","label"],"move":["move","put","drag"],"join":["join","merge","combine"],"split":["split","separate","break","unstack"],"look":["look","warm","warmer","cool","cooler","bright","brighter","dark","darker","brighten","darken","contrast","dehaze","haze","rescue","recover","fix","exposure","shadow","highlight","vibrant","saturat","punch","pop","tone","colour","color","grade","edit","lift"],"crop":["crop","square","trim"],"straighten":["straighten","level","horizon","tilt"],"heal":["heal","dust","spot","clean","blemish"],"remove":["remove","erase","take","delete","rid","clear"],"mask":["mask"],"copylook":["copy","paste","match","same"],"stitch":["stitch","pano","panorama"],"hdr":["hdr","merge","bracket"],"set":["set","save","call","name","collection","album","story","tell"],"variant":["variant","version","copy","alt"],"export":["export","save","jpeg","jpg","deliver","out"],"tether":["tether","send","hand"]};
+  const PLAN_LIC = {"move":["down","drag","move","own","push","put"],"join":["city","combine","join","merge"],"split":["break","separate","split","unstack"],"keep":["as","best","blink","body","cafe","coupl","crispest","dozen","each","eyes","food","frame","garden","hold","hotel","identical","ilce","keeep","keep","keeper","kep","m","market","nobody","now","overall","park","pick","punchier","runner","scene","select","sharpest","single","star","strongest","ten","top"],"unkeep":["clear","drop","reject","remain","rest","shut","un","unkeep","unpick"],"mark":["flag","gone","label","mark","maybe"],"look":["auto","between","bit","black","bright","brighten","brighter","but","color","colour","contrast","cool","cooler","coupl","dark","darken","darker","dehaze","do","edit","exposure","fix","gone","grade","haze","highlight","horizontal","lift","little","lock","look","make","moody","more","neon","noise","park","pop","punch","punchier","recover","rescue","retak","rooftop","saturat","shadow","sharpen","street","tone","touch","turn","up","version","vibrant","warm","warmer","white","yet"],"crop":["crop","cut","heal","instagram","overlook","print","skyline","spot","square","tighter","trim"],"straighten":["clockwise","degre","horizon","level","overlook","print","rotate","straighten","tilt"],"heal":["acros","blemish","clean","dust","heal","isolate","sensor","spot"],"remove":["background","clear","delete","erase","remove","rid","take"],"mask":["brighten","darken","deeper","face","mask"],"copylook":["copy","match","paste","rest","same"],"stitch":["pano","panorama","panoramic","stitch","upright"],"hdr":["bracket","hdr","merge"],"set":["album","blog","call","collection","mix","nam","name","proof","save","scen","send","set","story","tell"],"variant":["alt","copy","variant","version"],"export":["deliver","export","instagram","jpeg","jpg","out","save","set","web"],"tether":["hand","send","tether"]};
+  const PLAN_MEAN = {"move":["down","drag","move","own","push","put"],"join":["combine","join","merge"],"split":["break","separate","split","unstack"],"keep":["best","blink","coupl","crispest","eyes","hold","hotel","keeep","keep","keeper","kep","pick","punchier","runner","select","sharpest","star","strongest"],"unkeep":["clear","drop","reject","remain","rest","shut","un","unkeep","unpick"],"mark":["flag","label","mark","maybe"],"look":["black","bright","brighten","brighter","color","colour","contrast","cool","cooler","coupl","dark","darken","darker","dehaze","edit","exposure","fix","grade","haze","highlight","lift","moody","noise","pop","punch","punchier","recover","rescue","saturat","shadow","sharpen","tone","vibrant","warm","warmer","white"],"crop":["crop","cut","heal","instagram","overlook","print","spot","square","tighter","trim"],"straighten":["clockwise","degre","horizon","level","overlook","print","rotate","straighten","tilt"],"heal":["acros","blemish","clean","dust","heal","isolate","sensor","spot"],"remove":["background","clear","delete","erase","remove","rid","take"],"mask":["brighten","darken","deeper","face","mask"],"copylook":["copy","match","paste","rest","same"],"stitch":["pano","panorama","panoramic","stitch","upright"],"hdr":["bracket","hdr","merge"],"set":["album","call","collection","mix","nam","name","save","scen","send","set","story","tell"],"variant":["alt","copy","variant","version"],"export":["deliver","export","instagram","jpeg","jpg","out","save","set","web"],"tether":["hand","send","tether"]};
+  const planWords = q => (String(q).toLowerCase().match(/[a-z]+/g) || []).map(w => w.length > 4 ? w.replace(/(ing|ed|es|s)$/, '') : w);
+  const planNear = (a, b) => {
+    if (a === b) return true; if (Math.min(a.length, b.length) < 4 || Math.abs(a.length - b.length) > 1) return false;
+    if (a.startsWith(b) || b.startsWith(a)) return true;
+    const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]); for (let j = 1; j <= b.length; j++) d[0][j] = j;
+    for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) { d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1); }
+    return d[a.length][b.length] <= 1;
+  };
+  const PLAN_CHANGE = new Set(Object.keys(PLAN_LIC));
+  // the planner card (Tools/ask-planner/card.mjs): counts and clock times off the shoot lines, at most 16 tags, no signals line
+  const plannerCard = text => {
+    const noCounts = s => s.split(/,\s*/).map(x => x.replace(/\s+\d+$/, '')).join(', ');
+    return String(text || '').split('\n').map(l => {
+      if (l.startsWith('rows: ')) return 'rows: ' + l.slice(6).split(' · ').map(r => r.replace(/^(\S+) \d\d:\d\d (.+) \d+$/, '$1 $2').replace(/^(\S+) \d\d:\d\d \d+$/, '$1')).join(' · ');
+      if (l.startsWith('on screen: ')) return 'on screen: ' + l.slice(11).split(' · ').map(r => r.replace(/^(\S+) \d\d:\d\d /, '$1 ')).join(' · ');
+      if (l.startsWith('tags')) return 'tags: ' + noCounts(l.replace(/^tags[^:]*: /, '')).split(', ').slice(0, 16).join(', ');
+      if (l.startsWith('text read: ')) return 'text read: ' + noCounts(l.slice(11));
+      if (l.startsWith('bodies: ')) return l.split(' · ').map(p => { const i = p.indexOf(': '); return i < 0 ? p : p.slice(0, i + 2) + noCounts(p.slice(i + 2)); }).join(' · ');
+      if (l.startsWith('signals: ')) return null;
+      return l;
+    }).filter(l => l != null).join('\n');
+  };
+  // The world: the page's items (askItems: tags, faces, text, sharpness, the Mac's signals) under the card's handles.
+  const planWorld = () => {
+    const l = current; if (!l || !l.data || typeof l.askItems !== 'function') return null;
+    let I = []; try { I = l.askItems() || []; } catch (_) { return null; }
+    const C = window.luminaCanvas, get = f => { try { return f() || null; } catch (_) { return null; } };
+    const cv = get(() => C.items()) || [], cs = get(() => C.current()), ls = get(() => window.luminaState()) || {};
+    const order = (l.data.order || []).map(String), P = new Map(I.map(x => [String(x.id), x])), stackOf = new Map(), stackH = new Map(), rowOf = new Map(), retake = new Set();
+    for (const x of cv) { const id = String(x.id); if (x.stack != null) { if (!stackH.has(x.stack)) stackH.set(x.stack, 's' + stackH.size); stackOf.set(id, String(x.stack)); } if (x.row != null) rowOf.set(id, String(x.row)); if (x.retake) retake.add(id); }
+    const days = [...new Set(order.map(id => { const t = P.get(id) && P.get(id).date; return t != null ? new Date(t).toDateString() : null; }).filter(Boolean))];
+    const S = { cursor: ls.cur != null ? String(ls.cur) : null, sel: Array.isArray(ls.sel) ? ls.sel.map(String).filter(id => P.has(id)) : [], view: cs && Array.isArray(cs.ids) ? cs.ids.map(String) : null,
+      open: ls.open != null ? String(ls.open) : null, unf: !!ls.unf, last: planLast.filter(id => P.has(id)), kept: new Set(order.filter(id => P.get(id) && P.get(id).kept)) };
+    return { order, P, stackOf, stackH: new Map([...stackH].map(([k, v]) => [v, k])), rowOf, retake, days, S };
+  };
+  let planLast = [];
+  const planRun = (prog, W, matched) => {
+    const out = { ok: true, why: '', effects: [], say: [], cant: [], asked: null }, env = new Map(); let stop = false;
+    const fail = why => { out.ok = false; out.why = why; stop = true; };
+    const S = W.S, P = id => W.P.get(id), live = () => W.order;
+    const set = ids => [...new Set(ids)];
+    const tOf = id => { const p = P(id); return p && p.date != null ? p.date : 0; };
+    const timeSort = ids => ids.slice().sort((a, b) => tOf(a) - tOf(b) || W.order.indexOf(a) - W.order.indexOf(b));
+    const stackIds = g => W.order.filter(id => W.stackOf.get(id) === g), rowIds = r => W.order.filter(id => W.rowOf.get(id) === r);
+    const screen = () => S.view || live();
+    const ref = r => {
+      switch (r) {
+        case '@all': return live();
+        case '@kept': return live().filter(id => S.kept.has(id));
+        case '@screen': return screen();
+        case '@this': { if (!S.cursor || !P(S.cursor)) return null; const g = W.stackOf.get(S.cursor); return g && !S.unf && S.open !== g ? stackIds(g) : [S.cursor]; }
+        case '@open': return S.open ? stackIds(S.open) : null;
+        case '@here': { const r0 = S.cursor && W.rowOf.get(S.cursor); return r0 != null ? rowIds(r0) : null; }
+        case '@last': return S.last.length ? S.last.slice() : null;
+        case '@these': return S.sel.length ? S.sel.slice() : S.last.length ? S.last.slice() : screen();
+      }
+      return null;
+    };
+    const minOf = id => { const t = tOf(id); if (!t) return null; const d = new Date(t); return d.getHours() * 60 + d.getMinutes(); };
+    const hm = s => { const [h, m] = String(s).split(':').map(Number); return h * 60 + m; };
+    const PART = { morning: [300, 660], midday: [660, 900], afternoon: [900, 1080], evening: [1080, 1260], night: [1260, 300] };
+    const lum = p => p.lum == null ? null : p.lum > 1 ? p.lum / 100 : p.lum;
+    const low = v => String(v).toLowerCase(), sing = w => w.replace(/s$/, '');
+    const test = (id, Pr) => {
+      const p = P(id) || {}, k = Object.keys(Pr)[0], v = Pr[k];
+      switch (k) {
+        case 'not': return !test(id, v);
+        case 'all': return v.every(x => test(id, x));
+        case 'any': return v.some(x => test(id, x));
+        case 'is': return v === 'sharp' ? p.sharp != null && p.sharp >= 0.5 : v === 'soft' ? p.sharp != null && p.sharp < 0.35 : v === 'retake' ? W.retake.has(id)
+          : v === 'dark' ? lum(p) != null && lum(p) < 0.25 : v === 'bright' ? lum(p) != null && lum(p) > 0.7 : v === 'tall' ? !!p.tall : v === 'wide' ? p.tall === false
+          : v === 'kept' ? S.kept.has(id) : v === 'unkept' ? !S.kept.has(id) : v === 'stacked' ? W.stackOf.has(id) : v === 'single' ? !W.stackOf.has(id) : false;
+        case 'has': return v === 'sky' ? !!p.sky : v === 'people' ? !!p.people || (p.faces || 0) > 0 : v === 'faces' ? (p.faces || 0) > 0 : v === 'text' ? (p.text || []).length > 0 : false;
+        case 'tag': { const w = sing(low(v)); return (p.tags || []).some(t => sing(low(t)) === w); }
+        case 'text': return (p.text || []).some(t => low(t).includes(low(v)));
+        case 'body': return p.body != null && low(p.body).includes(low(v));
+        case 'lens': return p.lens != null && (low(p.lens).includes(low(v)) || low(p.lens).includes(low(v).replace(/mm$/, '') + ' mm'));
+        case 'focus': return p.focus === v;
+        case 'hi': return p.hi === v;
+        case 'sky': return p.skyV === v;
+        case 'eyes': return p.shut == null ? false : v === 'shut' ? !!p.shut : !p.shut;
+        case 'expo': return p.expo === v;
+        case 'cut': return !!p.cutOff;
+        case 'part': { const m = minOf(id); if (m == null) return false; const [a, b] = PART[v]; return a < b ? m >= a && m < b : m >= a || m < b; }
+        case 'day': { const t = tOf(id); return !!t && W.days.indexOf(new Date(t).toDateString()) === v - 1; }
+        case 'time': { const m = minOf(id); return m != null && (v.from == null || m >= hm(v.from)) && (v.to == null || m < hm(v.to)); }
+        case 'num': { const x = v.k === 'sharp' ? p.sharp : v.k === 'subject' ? (p.subSharp != null ? p.subSharp : p.sharp) : v.k === 'light' ? lum(p) : v.k === 'faces' ? p.faces : null;
+          if (x == null) return false; return v.op === '<' ? x < v.v : v.op === '<=' ? x <= v.v : v.op === '>' ? x > v.v : v.op === '>=' ? x >= v.v : x === v.v; }
+        case 'in': { const s = ev(v); return !!s && s.includes(id); }
+      }
+      return false;   // person, place, looks: no names or places in the app yet
+    };
+    const keyOf = (id, key) => { const p = P(id) || {}; return key === 'sharp' || key === 'score' ? (p.sharp || 0) : key === 'subject' ? (p.subSharp != null ? p.subSharp : p.sharp || 0) : key === 'time' ? -tOf(id) : key === 'newest' ? tOf(id)
+      : key === 'light' ? (lum(p) || 0) : key === 'faces' ? (p.faces || 0) : key === 'eyes' ? (p.shut === false ? 1 : 0) + (p.sharp || 0) / 10 : 0; };
+    const groupKey = (id, by) => { const p = P(id) || {}, m = minOf(id); if (typeof by === 'object') return m == null ? '?' : String(Math.floor(m / by.minutes));
+      return by === 'scene' || by === 'row' ? W.rowOf.get(id) : by === 'stack' ? (W.stackOf.get(id) || id) : by === 'hour' ? (m == null ? '?' : String(Math.floor(m / 60))) : by === 'day' ? String(tOf(id) ? new Date(tOf(id)).toDateString() : '?')
+        : by === 'body' ? p.body : by === 'lens' ? p.lens : by === 'src' ? p.src : by === 'similar' ? (p.alike || id) : by === 'focus' ? (p.focus || '?') : by === 'hi' ? (p.hi || '?') : by === 'orientation' ? (p.tall ? 'tall' : 'wide') : 'all'; };
+    const groups = (ids, by) => { const M = new Map(); for (const id of timeSort(ids)) { const k = String(groupKey(id, by)); if (!M.has(k)) M.set(k, []); M.get(k).push(id); } return [...M.values()]; };
+    const best = (ids, key, n) => ids.slice().sort((a, b) => keyOf(b, key) - keyOf(a, key) || tOf(a) - tOf(b)).slice(0, n);
+    const ev = X => {
+      if (stop) return null;
+      if (typeof X === 'string') { if (X.startsWith('$')) { const v = env.get(X.slice(1)); return v && v.groups ? v : v || null; } const r = ref(X); if (!r) { fail('nothing is ' + X.slice(1) + ' right now'); return null; } return r; }
+      if (!X || typeof X !== 'object') return null;
+      if ('all' in X) return X.all === 'photos' ? live() : X.all === 'stacks' ? live().filter(id => W.stackOf.has(id)) : live();
+      if ('id' in X) { const out2 = []; for (const h of X.id) { const k = h[0], n = h.slice(1);
+        if (k === 'p') { const id = W.order[+n]; if (!id) { fail('no photo ' + h); return null; } out2.push(id); }
+        else if (k === 's') { const g = W.stackH.get(h); if (g == null) { fail('no stack ' + h); return null; } out2.push(...stackIds(String(g))); }
+        else if (k === 'r') { const ids = rowIds(n); if (!ids.length) { fail('no row ' + h); return null; } out2.push(...ids); }
+        else { fail('no ' + h + ' here'); return null; } } return set(out2); }
+      const base = 'in' in X ? ev(X.in) : screen(); if (!base || stop) return null; const ph = base.groups ? base.groups.flat() : base;
+      if ('of' in X) return timeSort(ph);
+      if ('regions' in X) { fail('regions are not here yet'); return null; }
+      if ('where' in X) return ph.filter(id => test(id, X.where));
+      if ('match' in X) { const m = matched.get(low(X.match)); if (!m) { fail('no image match for “' + X.match + '”'); return null; } const keep = X.band === 'maybe' ? m.maybe : m.found; return ph.filter(id => keep.has(id)); }
+      if ('best' in X) { const n = X.n || 1; if (X.per) return timeSort(groups(ph, X.per).flatMap(g => best(g, X.best, n))); return timeSort(best(ph, X.best, n)); }
+      if ('spread' in X) { const G = groups(ph, X.per || 'scene').map(g => best(g, X.key || 'score', g.length)), picked = []; let round = 0;
+        while (picked.length < X.spread && G.some(r => r.length > round)) { for (const r of G) if (r[round] && picked.length < X.spread) picked.push(r[round]); round++; } return timeSort(picked); }
+      if ('edge' in X) { const L = timeSort(ph), n = X.n || 1; return X.edge === 'first' ? L.slice(0, n) : L.slice(-n); }
+      if ('and' in X || 'or' in X || 'minus' in X) { const L = (X.and || X.or || X.minus).map(ev); if (stop || L.some(x => !x)) return null; const A = L.map(x => x.groups ? x.groups.flat() : x);
+        if (X.and) return A.reduce((a, b) => a.filter(x => b.includes(x))); if (X.or) return timeSort(set(A.flat())); return A[0].filter(x => !A[1].includes(x)); }
+      if ('groups' in X) return { groups: groups(ph, X.groups) };
+      return null;
+    };
+    const call = s => {
+      if (stop) return; const a = {}; for (const k of Object.keys(s)) if (k !== 'op' && k !== 'on') a[k] = s[k];
+      let on = null; if ('on' in s) { const x = ev(s.on); if (!x || stop) return; if (x.groups) return fail(s.op + ' on groups: use for'); on = timeSort(set(x)); if (!on.length) return fail(s.op + ': nothing to ' + s.op); }
+      if (s.op === 'say') { out.say.push(String(a.text || '')); return; }
+      if (s.op === 'count') { out.say.push(on.length + (on.length === 1 ? ' photo' : ' photos')); S.last = on.slice(); return; }
+      if (s.op === 'keep' && on && !on.some(id => !S.kept.has(id))) return fail('already kept');
+      if (s.op === 'unkeep' && on && !on.some(id => S.kept.has(id))) return fail('none of these is kept');
+      out.effects.push({ op: s.op, on, args: a });
+      if (s.op === 'view') S.view = on.slice(); if (s.op === 'keep') on.forEach(id => S.kept.add(id)); if (s.op === 'unkeep') on.forEach(id => S.kept.delete(id));
+      if (s.op === 'back' || s.op === 'home') S.view = null;
+      if (on) S.last = on.slice();
+    };
+    const exec = L => { for (const s of L || []) { if (stop) return;
+      if ('let' in s) { const x = ev(s.be); if (stop) return; if (!x) return fail('nothing for ' + s.let); env.set(s.let, x); continue; }
+      if ('for' in s) { const x = ev(s.in); if (!x || stop) return; const list = x.groups ? x.groups : x.map(id => [id]); let n = 0; for (const it of list) { if (++n > 1000) return fail('over 1000 loop turns'); env.set(s.for, it); exec(s.do); } continue; }
+      if ('if' in s) { const c = s.if, x = ev(c.empty != null ? c.empty : c.count); if (stop) return; const n = !x ? 0 : x.groups ? x.groups.length : x.length;
+        const yes = 'empty' in c ? n === 0 : c.op === '<' ? n < c.v : c.op === '<=' ? n <= c.v : c.op === '>' ? n > c.v : c.op === '>=' ? n >= c.v : n === c.v; exec(yes ? s.then : (s.else || [])); continue; }
+      if ('ask' in s) { out.asked = { ask: String(s.ask), choices: Array.isArray(s.choices) ? s.choices.map(String) : null }; stop = true; return; }
+      if ('cant' in s) { out.cant.push(String(s.cant)); continue; }
+      if ('op' in s) call(s); } };
+    exec(prog.do);
+    if (out.asked) { out.effects = []; out.ok = true; out.why = 'asked'; }
+    return out;
+  };
+  // gate.mjs's gate(): change statements the ask's words don't call for are dropped (recursively); an empty program is refused
+  const planGate = (ask, prog) => {
+    const A = [...new Set(planWords(ask))], dropped = [];
+    const ok = s => !s || !s.op || !PLAN_CHANGE.has(s.op) || (PLAN_LIC[s.op] || []).some(w => (PLAN_BASE[s.op] || []).includes(w) ? A.some(a => planNear(a, w)) : A.includes(w));   // one typo for BASE words only: a learned word must match ("dark" is one edit from "park")
+    const prune = list => (list || []).flatMap(s => { if (!ok(s)) { dropped.push(s.op); return []; } const t = Object.assign({}, s); for (const k of ['do', 'then', 'else']) if (t[k]) t[k] = prune(t[k]); if (s.for && !t.do.length) return []; return [t]; });
+    const out = Object.assign({}, prog, { do: prune(prog.do) });
+    return out.do.length ? { program: out, dropped } : { program: null, dropped, why: 'nothing left after the gate (' + dropped.join(' ') + ')' };
+  };
+  // gate.mjs's meaning(): what the program would change must be named by the ask
+  const planMeaning = (ask, effects, W) => {
+    const A = planWords(ask), says = w => A.some(a => planNear(a, w)), bursts = says('burst') || says('stack');
+    const byName = /\blike (?:an? |the )?[A-Z][a-z]+/.test(ask) || /\b(film|movie|in the style of|style of)\b/i.test(ask);
+    for (const e of effects) {
+      if (!PLAN_CHANGE.has(e.op)) continue;
+      if (['look', 'copylook', 'variant'].includes(e.op) && byName) return 'meaning: a look by name';
+      if (!(PLAN_MEAN[e.op] || []).some(says)) return 'meaning: ' + e.op + ' not named by the ask';
+      if (bursts && ['keep', 'unkeep', 'mark'].includes(e.op) && (e.on || []).some(id => !W.stackOf.has(id))) return 'meaning: ' + e.op + ' outside the bursts the ask names';
+    }
+    return '';
+  };
+  // effects → the page's own steps: one arrangement for finds, rows and order; canvas ops through its op table; keeps; a view
+  const PLAN_GROUP = { day: 'day', body: 'body', lens: 'lens', src: 'src', similar: 'similar', focus: 'focus', hi: 'hi', none: 'none', scene: null, row: null, time: null };
+  const planSteps = (effects, cant) => {
+    const steps = []; let arr = null;
+    const flush = () => { if (arr) steps.push(arr); arr = null; };
+    const hhmm = s => { const [h, m] = String(s).split(':').map(Number); return h * 60 + m; };
+    for (const e of effects) {
+      const a = e.args || {}, ids = e.on;
+      switch (e.op) {
+        case 'view': arr = Object.assign(arr || { k: 'arrange' }, { ids: ids.slice() }); break;
+        case 'group': if (a.by === 'hour' || (a.by && typeof a.by === 'object')) { flush(); steps.push({ k: 'canvas', op: { op: 'breaks', sec: a.by === 'hour' ? 3600 : a.by.minutes * 60 } }); }
+          else if (a.by in PLAN_GROUP) arr = Object.assign(arr || { k: 'arrange' }, { groupBy: PLAN_GROUP[a.by] }); else cant.push('rows by ' + a.by + ' are not here yet'); break;
+        case 'order': if (a.by === 'sharp' || a.by === 'time') arr = Object.assign(arr || { k: 'arrange' }, { orderBy: a.by, dir: a.dir || null }); else cant.push('ordering by ' + a.by + ' is not here yet'); break;
+        case 'overlay': if (a.what === 'focus') arr = Object.assign(arr || { k: 'arrange' }, { mark: 'focus' }); else cant.push(a.what + ' overlays are not here yet'); break;
+        case 'breaks': flush(); steps.push({ k: 'canvas', op: a.sec != null ? { op: 'breaks', sec: a.sec } : a.v === 'scene' ? { op: 'breaks', sec: 0 } : { op: 'breaks', v: a.v } }); break;
+        case 'zoom': flush(); steps.push({ k: 'canvas', op: a.reset ? { op: 'zoom', v: 'reset' } : a.per != null ? { op: 'zoom', per: a.per } : { op: 'zoom', v: a.step } }); break;
+        case 'stacks': flush(); steps.push({ k: 'canvas', op: { op: 'stacks', v: a.v } }); break;
+        case 'stack': flush(); steps.push({ k: 'canvas', op: { op: 'stack1', v: a.v, ids } }); break;
+        case 'goto': flush(); steps.push({ k: 'canvas', op: { op: 'goto', min: hhmm(a.at) } }); break;
+        case 'move': flush(); steps.push({ k: 'canvas', op: { op: 'move', v: a.to === 'above' ? -1 : a.to === 'below' ? 1 : 'new', ids } }); break;
+        case 'join': case 'split': flush(); steps.push({ k: 'canvas', op: { op: e.op, ids } }); break;
+        case 'select': flush(); steps.push({ k: 'canvas', op: a.row ? { op: 'select', row: a.row } : { op: 'select', ids } }); break;
+        case 'back': case 'home': flush(); steps.push({ k: 'canvas', op: e.op === 'home' ? { op: 'back', home: true } : { op: 'back' } }); break;
+        case 'tv': flush(); steps.push({ k: 'tv', kind: a.kind, ids }); break;
+        case 'keep': case 'unkeep': flush(); steps.push({ k: e.op, ids }); break;
+        default: cant.push((e.op === 'look' ? 'a look' : e.op) + ' from the ask line is not here yet');
+      }
+    }
+    flush(); return steps;
+  };
+  const planMatches = (prog) => {
+    const want = new Set(); (function walk(o) { if (Array.isArray(o)) o.forEach(walk); else if (o && typeof o === 'object') { if (typeof o.match === 'string') want.add(o.match.toLowerCase()); Object.values(o).forEach(walk); } })(prog);
+    const l = current, byP = {}; try { for (const [id, p] of Object.entries(l.data.byId)) if (p && p.path) byP[p.path] = id; } catch (_) {}
+    const M = new Map();
+    return Promise.all([...want].slice(0, 4).map(w => (typeof window.lumina.match === 'function' ? Promise.resolve(window.lumina.match({ content: w })).catch(() => null) : Promise.resolve(null)).then(r => {
+      if (!r) return; const ids = L0 => new Set((Array.isArray(L0) ? L0 : []).map(p => byP[p] || p));
+      M.set(w, { found: ids(r.keep), maybe: new Set([...ids(r.keep), ...ids(r.unsure)]) });
+    }))).then(() => M);
+  };
+  // on: LM Studio has the planner loaded (the warm said so, or it answered the last ask); off, the page doesn't ask it (and shows no chip)
+  let planOn = false;
+  window.lumina.askPlannerWarm = () => Promise.resolve(native('askPlanWarm', {})).then(r => { planOn = !!(r && r.ready); return r && typeof r === 'object' ? r : null; }, () => { planOn = false; return null; });
+  window.lumina.askPlannerOn = () => planOn;
+  window.lumina.askPlanner = (ask, opt) => {
+    const q = String(ask == null ? '' : ask).trim().slice(0, 400), t0 = Date.now(), o = opt || {};
+    const c = askCard(); if (!q || !c) return Promise.resolve(null);
+    const user = 'STATE\n' + plannerCard(c.text) + '\n\nASK: ' + q, W0 = planWorld();   // the world as the ask saw it (the line's own answer may change the screen before the planner answers)
+    return Promise.resolve(native('askPlanLoRA', { system: PLAN_SYS, user })).then(r => {
+      planOn = !!(r && typeof r === 'object');
+      if (!r || typeof r !== 'object') return { ok: false, why: 'no planner answered', ms: Date.now() - t0 };
+      const base = { model: String(r.model || ''), lm: +r.ms || 0, raw: r.program || null, text: r.program ? undefined : String(r.text || '').slice(0, 300), shadow: !!o.shadow };
+      if (!r.program || r.valid === false) return Object.assign(base, { ok: false, why: 'invalid: ' + ((r.errs || [])[0] || 'no program'), ms: Date.now() - t0 });
+      return planFrom(q, r.program, base, t0, W0);
+    }, () => ({ ok: false, why: 'no planner answered', ms: Date.now() - t0 }));
+  };
+  // a program from elsewhere (a learned example: an ask the owner kept before, lumina.askExamples' `program`) through the same gate and world
+  window.lumina.askProgram = (ask, program) => {
+    const q = String(ask == null ? '' : ask).trim().slice(0, 400), t0 = Date.now();
+    let p = program; if (typeof p === 'string') { try { p = JSON.parse(p); } catch (_) { p = null; } }
+    if (!q || !p || typeof p !== 'object' || !Array.isArray(p.do)) return Promise.resolve(null);
+    return planFrom(q, p, { model: 'example', lm: 0, raw: p }, t0);
+  };
+  function planFrom(q, prog, base, t0, W0) {
+    {
+      const g = planGate(q, prog);
+      if (!g.program) return Object.assign(base, { ok: false, why: g.why, gate: g.why, ms: Date.now() - t0 });
+      return planMatches(g.program).then(M => {
+        const W = W0 || planWorld(); if (!W) return Object.assign(base, { ok: false, why: 'no shoot', ms: Date.now() - t0 });
+        const res = planRun(g.program, W, M);
+        if (res.asked) return Object.assign(base, { ok: true, program: g.program, asked: res.asked, steps: [], say: [], cant: res.cant, ms: Date.now() - t0 });
+        if (!res.ok) return Object.assign(base, { ok: false, why: res.why, program: g.program, ms: Date.now() - t0 });
+        const why = planMeaning(q, res.effects, W);
+        if (why) return Object.assign(base, { ok: false, why, gate: why, program: g.program, ms: Date.now() - t0 });
+        const cant = res.cant.slice(), steps = planSteps(res.effects, cant), last = res.effects.filter(e => e.on).slice(-1)[0];
+        return Object.assign(base, { ok: steps.length > 0 || res.say.length > 0, why: steps.length || res.say.length ? '' : cant[0] || 'nothing to do', program: g.program,
+          gate: g.dropped.length ? 'dropped ' + g.dropped.join(' ') : '', steps, say: res.say, cant, n: last ? last.on.length : null, ids: last ? last.on.slice(0, 5000) : null, ms: Date.now() - t0 });
+      });
+    }
+  }
+  // the page ran a planner's (or a learned example's) steps: its last set is the next turn's @last
+  window.lumina.askPlannerRan = ids => { planLast = Array.isArray(ids) ? ids.map(String).slice(0, 5000) : []; return true; };
+  if (cfg.loopback === false) { delete window.lumina.askPlanner; delete window.lumina.askPlannerWarm; delete window.lumina.askPlannerRan; delete window.lumina.askProgram; delete window.lumina.askPlannerOn; }
+
   // Warm-ahead (BRIDGE-v0.03 §6): the page decides what, the Mac decides when. Sets sends its picks
   // (Pick, ⇧P, Save) and Edit its neighbours, as [{rel, pri, px: 'full' | 'screen'}]; each photo's
   // embedded preview is read into the Mac's cache (never into the page), most urgent first. The
-  // page's own ±2 big-view preloads load the same previews by URL.
+  // page's own big-view preloads (three ahead in the direction of travel, one behind) load the same previews by URL.
   const prefetch = list => {
     const l = current; if (!l || !l.data || !Array.isArray(list)) return 0;
     const byRel = {}; for (const p of Object.values(l.data.byId)) if (p.path) byRel[p.path] = p;
