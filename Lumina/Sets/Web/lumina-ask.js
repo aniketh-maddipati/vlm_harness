@@ -109,7 +109,8 @@ const PICK={
     {k:'view',v:'grid',w:['in a grid','as a grid','grid','big tiles']},
     // the burst pass (owner 2026-12-03: "composition as a way to get work done faster but also keep the core narrative select like app"): each burst's best three side by side,
     // the proposed pick marked, ⏎ the next burst; "eyes open first" orders each burst's frames by their faces; "with people" keeps the bursts with a face in them
-    {k:'bv',v:'go',w:['go through the bursts','go through bursts','go through each burst','go through every burst','through the bursts','burst by burst','one burst at a time','burst pass','review the bursts','review bursts','compare the bursts','compare bursts','the bursts side by side','bursts side by side']},
+    {k:'bv',v:'go',w:['go through the bursts','go through bursts','go through each burst','go through every burst','through the bursts','burst by burst','one burst at a time','burst pass','review the bursts','review bursts']},
+    {k:'bv',v:'cmp',w:['compare this burst','compare the bursts','compare bursts','this burst side by side','the bursts side by side','bursts side by side']},
     {k:'bv',v:'eyes',w:['eyes open first','open eyes first','eyes first','best eyes first','with eyes open first']},
     {k:'bv',v:'people',w:['only bursts with people','bursts with people','only the bursts with people','bursts with people in them','only bursts with faces','bursts with faces','only with people','with people only']},
     /* full screen is the page's own photo view (the canvas's 'photo' move, below); a view's own full screen is space inside it */
@@ -994,12 +995,11 @@ function plan(st,items,ctx){
   const CV=A.canvas||[]; if(CV.some(x=>x.k==='goto'&&x.v==null)) return no('go to what time? say one: go to 9:30'); if(CV.length&&st.unknown.length) return no('"'+st.unknown[0]+'" is not a word it knows'); /* unfurl the clouds: never every stack */
   const plus=p=>{ if(p.ok&&CV.length){ const ids=st.scope.length||ctx.view?r.ids:null, cs=CV.map(cvSay); if(st.scope.length&&CV.every(x=>['stack1','move','join','split','select','photo','export'].includes(x.k))&&p.ops.length===1&&p.ops[0].op==='view'){ p.ops=[]; p.undo=[]; p.report=''; } /* the photos named are what the step works on (select the storefronts), not a filter */ CV.forEach(x=>{ xo.push(cvOp(x,ids)); xu.push({op:x.k,restore:true}); }); xs.push(...cs); p.canvasSay=cs; } if(!p.ok||!xo.length) return p; p.ops=p.ops.concat(xo); p.undo=xu.concat(p.undo); p.report=(p.report?p.report+' · ':'')+xs.join(' · '); return p; };
   const r=resolve(st,items,ctx); if(r.missing.length) return no(({sig:'focus and exposure',tags:'what is in the photos',text:'text in the photos'}[r.missing[0]]||r.missing[0])+' has not been measured for this shoot yet');
-  // the burst pass: said ("go through the bursts", "eyes open first", "with people"), or a view on bursts ("the reception bursts, one at a time"), or side by side on a
-  // found set too big for one compare that holds bursts ("family formals, compare"): the page opens each burst in turn on what the line found, else on what shows
-  { const BV=A.bv||[]; let on=BV.length>0||(A.each===true&&(A.view==='strip'||A.view==='compare'));
-    if(!on&&A.view==='compare'&&r.ids.length>4){ const c={}; r.set.forEach(it=>{ if(it.stack!=null) c[it.stack]=(c[it.stack]||0)+1; }); on=Object.values(c).some(k=>k>=2); }
-    if(on){ const o={op:'bursts',kind:A.view==='strip'?'one':'compare'}; if(BV.includes('eyes')) o.order='eyes'; if(BV.includes('people')) o.only='people';
-      const say='bursts '+(o.kind==='one'?'one at a time':'side by side')+(o.order?' · eyes open first':'')+(o.only?' · with people':''), ti=xo.findIndex(x=>x.op==='tv');
+  // the burst pass, only when the words say bursts ("go through the bursts", "eyes open first", "bursts with people", "compare this burst"): Sort's own grid on the
+  // bursts, or with "compare" / side by side each burst's best three side by side. A find with "one at a time" or "compare" is a temporary view (the tv op), not this.
+  { const BV=A.bv||[];
+    if(BV.length){ const o={op:'bursts',kind:BV.includes('cmp')||A.view==='compare'?'compare':A.view==='strip'?'one':'grid'}; if(BV.includes('eyes')) o.order='eyes'; if(BV.includes('people')) o.only='people';
+      const say=('bursts'+(o.kind==='compare'?' side by side':o.kind==='one'?' one at a time':'')+(o.order?' · eyes open first':'')+(o.only?' · with people':'')).slice(0,40), ti=xo.findIndex(x=>x.op==='tv');
       if(ti>=0){ xo.splice(ti,1,o); const ui=xu.findIndex(x=>x.op==='tv'); if(ui>=0) xu.splice(ui,1,{op:'bursts',kind:null}); const si=xs.indexOf(VIEWSAY[A.view]); if(si>=0) xs.splice(si,1,say); else xs.push(say); }
       else { xo.push(o); xu.push({op:'bursts',kind:null}); xs.push(say); } } }
   const who=st.scope.length?st.scope.map(chipText).join(', '):ctx.view?'these':'everything', n=r.ids.length, photos=k=>k+' photo'+(k===1?'':'s');
