@@ -1,0 +1,686 @@
+{
+ "v": 1,
+ "budget": {
+  "stmts": 64,
+  "calls": 512,
+  "iters": 1000,
+  "depth": 8,
+  "macPhotos": 200,
+  "nameLen": 16,
+  "textLen": 120
+ },
+ "refs": [
+  "@this",
+  "@these",
+  "@screen",
+  "@last",
+  "@all",
+  "@here",
+  "@kept",
+  "@open",
+  "@person"
+ ],
+ "kinds": [
+  "photos",
+  "stacks",
+  "rows"
+ ],
+ "region": [
+  "face",
+  "person",
+  "sky",
+  "subject",
+  "background",
+  "dust",
+  "text",
+  "object"
+ ],
+ "by": [
+  "scene",
+  "row",
+  "stack",
+  "hour",
+  "day",
+  "body",
+  "lens",
+  "src",
+  "person",
+  "similar",
+  "focus",
+  "hi",
+  "orientation",
+  "none",
+  "time",
+  "place"
+ ],
+ "keys": [
+  "sharp",
+  "subject",
+  "score",
+  "time",
+  "newest",
+  "light",
+  "faces",
+  "eyes",
+  "size"
+ ],
+ "enums": {
+  "is": [
+   "sharp",
+   "soft",
+   "retake",
+   "dark",
+   "bright",
+   "tall",
+   "wide",
+   "kept",
+   "unkept",
+   "stacked",
+   "single",
+   "made"
+  ],
+  "has": [
+   "sky",
+   "people",
+   "faces",
+   "text",
+   "dust",
+   "person"
+  ],
+  "focus": [
+   "on",
+   "behind"
+  ],
+  "hi": [
+   "blown",
+   "fixable",
+   "gone",
+   "none"
+  ],
+  "sky": [
+   "blue",
+   "grey",
+   "white",
+   "warm",
+   "dark"
+  ],
+  "eyes": [
+   "open",
+   "shut"
+  ],
+  "expo": [
+   "lift",
+   "clean",
+   "grain",
+   "ok"
+  ],
+  "cut": [
+   "off"
+  ],
+  "part": [
+   "morning",
+   "midday",
+   "afternoon",
+   "evening",
+   "night"
+  ]
+ },
+ "numk": [
+  "sharp",
+  "subject",
+  "light",
+  "faces",
+  "fl",
+  "iso",
+  "dust"
+ ],
+ "cmp": [
+  "<",
+  "<=",
+  ">",
+  ">=",
+  "="
+ ],
+ "look": [
+  "ev",
+  "wb",
+  "tint",
+  "con",
+  "hl",
+  "sh",
+  "wh",
+  "bl",
+  "vib",
+  "sat",
+  "clr",
+  "dhz",
+  "shp",
+  "nr",
+  "vig"
+ ],
+ "ops": [
+  {
+   "name": "view",
+   "cat": "select",
+   "target": "photos",
+   "change": false,
+   "cost": "view",
+   "args": []
+  },
+  {
+   "name": "select",
+   "cat": "select",
+   "target": "photos",
+   "change": false,
+   "cost": "view",
+   "args": []
+  },
+  {
+   "name": "cursor",
+   "cat": "select",
+   "target": "photos",
+   "change": false,
+   "cost": "view",
+   "args": []
+  },
+  {
+   "name": "goto",
+   "cat": "select",
+   "target": null,
+   "change": false,
+   "cost": "view",
+   "args": [
+    {
+     "name": "at",
+     "t": "clock",
+     "req": true
+    }
+   ]
+  },
+  {
+   "name": "back",
+   "cat": "select",
+   "target": null,
+   "change": false,
+   "cost": "view",
+   "args": []
+  },
+  {
+   "name": "home",
+   "cat": "select",
+   "target": null,
+   "change": false,
+   "cost": "view",
+   "args": []
+  },
+  {
+   "name": "group",
+   "cat": "arrange",
+   "target": null,
+   "change": false,
+   "cost": "view",
+   "args": [
+    {
+     "name": "by",
+     "t": "by",
+     "req": true
+    }
+   ]
+  },
+  {
+   "name": "order",
+   "cat": "arrange",
+   "target": null,
+   "change": false,
+   "cost": "view",
+   "args": [
+    {
+     "name": "by",
+     "t": "key",
+     "req": true
+    },
+    {
+     "name": "dir",
+     "t": "enum:asc|desc",
+     "req": false
+    }
+   ]
+  },
+  {
+   "name": "breaks",
+   "cat": "arrange",
+   "target": null,
+   "change": false,
+   "cost": "view",
+   "args": [
+    {
+     "name": "sec",
+     "t": "int:1..86400",
+     "req": false
+    },
+    {
+     "name": "v",
+     "t": "enum:scene|auto|fine|coarse",
+     "req": false
+    }
+   ]
+  },
+  {
+   "name": "zoom",
+   "cat": "arrange",
+   "target": null,
+   "change": false,
+   "cost": "view",
+   "args": [
+    {
+     "name": "step",
+     "t": "int:-6..6",
+     "req": false
+    },
+    {
+     "name": "per",
+     "t": "int:1..16",
+     "req": false
+    },
+    {
+     "name": "reset",
+     "t": "bool",
+     "req": false
+    }
+   ]
+  },
+  {
+   "name": "stacks",
+   "cat": "arrange",
+   "target": null,
+   "change": false,
+   "cost": "view",
+   "args": [
+    {
+     "name": "v",
+     "t": "enum:open|fold",
+     "req": true
+    }
+   ]
+  },
+  {
+   "name": "stack",
+   "cat": "arrange",
+   "target": "photos",
+   "change": false,
+   "cost": "view",
+   "args": [
+    {
+     "name": "v",
+     "t": "enum:open|fold",
+     "req": true
+    }
+   ]
+  },
+  {
+   "name": "move",
+   "cat": "arrange",
+   "target": "photos",
+   "change": true,
+   "cost": "page",
+   "args": [
+    {
+     "name": "to",
+     "t": "enum:above|below|new",
+     "req": true
+    }
+   ]
+  },
+  {
+   "name": "join",
+   "cat": "arrange",
+   "target": "photos",
+   "change": true,
+   "cost": "page",
+   "args": []
+  },
+  {
+   "name": "split",
+   "cat": "arrange",
+   "target": "photos",
+   "change": true,
+   "cost": "page",
+   "args": []
+  },
+  {
+   "name": "lock",
+   "cat": "arrange",
+   "target": null,
+   "change": false,
+   "cost": "view",
+   "args": [
+    {
+     "name": "v",
+     "t": "bool",
+     "req": true
+    }
+   ]
+  },
+  {
+   "name": "mode",
+   "cat": "arrange",
+   "target": null,
+   "change": false,
+   "cost": "view",
+   "args": [
+    {
+     "name": "v",
+     "t": "enum:pickOne|first|none",
+     "req": true
+    }
+   ]
+  },
+  {
+   "name": "layout",
+   "cat": "arrange",
+   "target": "photos",
+   "change": false,
+   "cost": "view",
+   "args": [
+    {
+     "name": "by",
+     "t": "by",
+     "req": true
+    },
+    {
+     "name": "lanes",
+     "t": "bool",
+     "req": false
+    }
+   ]
+  },
+  {
+   "name": "keep",
+   "cat": "decide",
+   "target": "photos",
+   "change": true,
+   "cost": "page",
+   "args": []
+  },
+  {
+   "name": "unkeep",
+   "cat": "decide",
+   "target": "photos",
+   "change": true,
+   "cost": "page",
+   "args": []
+  },
+  {
+   "name": "mark",
+   "cat": "decide",
+   "target": "photos",
+   "change": true,
+   "cost": "page",
+   "args": [
+    {
+     "name": "word",
+     "t": "enum:maybe|none",
+     "req": true
+    }
+   ]
+  },
+  {
+   "name": "tv",
+   "cat": "view",
+   "target": "photos",
+   "change": false,
+   "cost": "view",
+   "args": [
+    {
+     "name": "kind",
+     "t": "enum:strip|compare|grid|full",
+     "req": true
+    },
+    {
+     "name": "sec",
+     "t": "num:0.5..30",
+     "req": false
+    }
+   ]
+  },
+  {
+   "name": "overlay",
+   "cat": "view",
+   "target": null,
+   "change": false,
+   "cost": "view",
+   "args": [
+    {
+     "name": "what",
+     "t": "enum:focus|hi|dust|faces|none",
+     "req": true
+    }
+   ]
+  },
+  {
+   "name": "look",
+   "cat": "transform",
+   "target": "photos",
+   "change": true,
+   "cost": "page",
+   "args": [
+    {
+     "name": "key",
+     "t": "look",
+     "req": true
+    },
+    {
+     "name": "by",
+     "t": "num:-10000..10000",
+     "req": false
+    },
+    {
+     "name": "to",
+     "t": "num:-10000..10000",
+     "req": false
+    },
+    {
+     "name": "auto",
+     "t": "bool",
+     "req": false
+    }
+   ]
+  },
+  {
+   "name": "crop",
+   "cat": "transform",
+   "target": "photos",
+   "change": true,
+   "cost": "page",
+   "args": [
+    {
+     "name": "ratio",
+     "t": "ratio",
+     "req": false
+    },
+    {
+     "name": "fl",
+     "t": "int:8..1200",
+     "req": false
+    },
+    {
+     "name": "mm",
+     "t": "str",
+     "req": false
+    },
+    {
+     "name": "anchor",
+     "t": "enum:subject|face|center|keep",
+     "req": false
+    }
+   ]
+  },
+  {
+   "name": "straighten",
+   "cat": "transform",
+   "target": "photos",
+   "change": true,
+   "cost": "page",
+   "args": [
+    {
+     "name": "deg",
+     "t": "num:-45..45",
+     "req": false
+    },
+    {
+     "name": "auto",
+     "t": "bool",
+     "req": false
+    }
+   ]
+  },
+  {
+   "name": "heal",
+   "cat": "transform",
+   "target": "regions",
+   "change": true,
+   "cost": "mac",
+   "args": []
+  },
+  {
+   "name": "remove",
+   "cat": "transform",
+   "target": "regions",
+   "change": true,
+   "cost": "mac",
+   "args": []
+  },
+  {
+   "name": "mask",
+   "cat": "transform",
+   "target": "regions",
+   "change": true,
+   "cost": "mac",
+   "args": [
+    {
+     "name": "key",
+     "t": "look",
+     "req": true
+    },
+    {
+     "name": "by",
+     "t": "num:-10000..10000",
+     "req": true
+    }
+   ]
+  },
+  {
+   "name": "copylook",
+   "cat": "transform",
+   "target": "photos",
+   "change": true,
+   "cost": "page",
+   "args": [
+    {
+     "name": "from",
+     "t": "ref",
+     "req": true
+    }
+   ]
+  },
+  {
+   "name": "stitch",
+   "cat": "compose",
+   "target": "photos",
+   "change": true,
+   "cost": "mac",
+   "args": [
+    {
+     "name": "proj",
+     "t": "enum:auto|cylinder|plane|sphere",
+     "req": false
+    }
+   ]
+  },
+  {
+   "name": "hdr",
+   "cat": "compose",
+   "target": "photos",
+   "change": true,
+   "cost": "mac",
+   "args": []
+  },
+  {
+   "name": "set",
+   "cat": "create",
+   "target": "photos",
+   "change": true,
+   "cost": "page",
+   "args": [
+    {
+     "name": "name",
+     "t": "str",
+     "req": true
+    }
+   ]
+  },
+  {
+   "name": "variant",
+   "cat": "create",
+   "target": "photos",
+   "change": true,
+   "cost": "page",
+   "args": [
+    {
+     "name": "name",
+     "t": "str",
+     "req": false
+    }
+   ]
+  },
+  {
+   "name": "export",
+   "cat": "create",
+   "target": "photos",
+   "change": true,
+   "cost": "mac",
+   "args": [
+    {
+     "name": "as",
+     "t": "enum:jpeg|raw|xmp|instagram|web|print",
+     "req": true
+    },
+    {
+     "name": "px",
+     "t": "int:256..16000",
+     "req": false
+    }
+   ]
+  },
+  {
+   "name": "count",
+   "cat": "query",
+   "target": "photos",
+   "change": false,
+   "cost": "view",
+   "args": []
+  },
+  {
+   "name": "say",
+   "cat": "query",
+   "target": null,
+   "change": false,
+   "cost": "view",
+   "args": [
+    {
+     "name": "text",
+     "t": "str",
+     "req": true
+    }
+   ]
+  },
+  {
+   "name": "why",
+   "cat": "query",
+   "target": "photos",
+   "change": false,
+   "cost": "view",
+   "args": []
+  }
+ ]
+}

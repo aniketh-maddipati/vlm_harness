@@ -70,11 +70,24 @@ interface Region { id: Handle; photo: Handle; kind: 'face'|'person'|'sky'|'subje
 | photo: match (phrase → score) | `SetsAskSiglip` + `SetsAskMatch` (`lumina.match`, SigLIP 2) | `askMatchOf`; found / maybe band | present |
 | photo: alike key | `SetsNear` | `askItems().alike` | partial (Debug) |
 | photo: dust | `SetsDust` (`lumina.dust`) → `LookDust` | Edit's dust spots | present in Edit |
-| region: subject, person, object, background, sky | `SetsMasks` (`lumina.masks`, Vision instances + saliency + sky) → `LookMasks` | Edit's mask list | present in Edit, one photo at a time |
-| region: face boxes | Vision (inside `SetsSignals`) | not exposed | partial |
+| region: subject, person, object, background, sky | `SetsMasks` (`lumina.masks`, Vision instances + saliency + sky) → `LookMasks` | `luminaCanvas.regions(q)` (nodes); Edit's mask list | present |
+| region: face, person, animal, object boxes | Vision (inside `SetsSignals`, `things`) | `luminaCanvas.regions(q)`: a face's `of` names its person | present |
 | region: text boxes | Vision text (inside `SetsTags`) | words only | partial |
-| region: dust spots | `LookDust` registry | Edit | present |
+| region: dust spots | `SetsDust` (`lumina.dust`) / Edit's search (`luminaDustResult`) | `luminaCanvas.regions({kind:'dust'})` | present |
 | made items (stitch, HDR) | none | — | missing |
+
+**Regions on the page.** `luminaCanvas.regions({ids?, kind?, measure?})` gives one node per thing inside each photo:
+`{id: '<photo>#<thing>', photo, kind, box, area, label?, of?, sharp?, src}`. Each box is `[x, y, w, h]`, fractions of the
+photo from its top left.
+
+- The kinds are face, person, animal, object, subject, sky, background and dust.
+- The sources are signals' things first, then masks' selections that signals don't have (sky, background), then the
+  dust spots.
+- `ids` defaults to what the canvas shows.
+- Without `measure`, only what is already measured answers. With it, the Mac is asked once per photo (at most 200,
+  the program budget) and the answer is cached with the shoot's signals.
+- The answer also says how many photos were `measured` out of the `total`.
+- `Tests/web/canvas-ops.mjs` checks it.
 
 The checker's world (`Tools/askplan/world.mjs`) is the page's own sample shoot (107 photos, 9 rows, 7 bursts,
 1 bracket, 3 bodies) read headless. Fixture signals stand in for what the sample has no measure of: tags, names, text,
@@ -362,6 +375,68 @@ One append-only log per shoot. Undo, the state card and the eval data all come f
 
 These rows measure the planner on real use. They are **test data**: the owner's rule is that shoots are test sets, not
 training data. A row becomes training data only with the owner's yes, and then as text and handles only.
+
+---
+
+## 7b. Ask jobs: an ask never blocks the line
+
+An ask becomes a **job** on ⏎ and the line is free at once. A job is one program (§4) with an id, a kind, a progress
+fraction, a partial result and a state. The program's kinds are planned like this:
+
+| kind | what it is | how jobs of this kind run together |
+|---|---|---|
+| **find** | a set, nothing changes (`view` of a `where`, `match`, `regions`) | in parallel with every other job |
+| **view** | a temporary view (`tv`), a `count`, a `why` | in parallel |
+| **layout** | the canvas arranged (`group`, `order`, `breaks`, `zoom`, `stacks`, `layout`) | the latest wins: a newer layout cancels an older one still running |
+| **write** | a change (`keep`, `look`, `crop`, `move`, `join`, `split`, `export`…) | queued in the order asked; each is its own transaction, one ⌘Z each |
+
+A program with a write is a write job. Its find and layout steps run inside the write job, in order. A find never waits
+on a write. A write waits on the writes before it, so the second "keep the sharpest" sees the first one's keeps.
+
+**The dock.**
+
+- Each job is a chip in the dock (fable-dock-dnd's): the ask's words, then progress (`storefront · 40 %`). A write
+  waiting its turn says `queued`.
+- A click on the chip shows the job's result: a find's set, a view, or the photos a write touched. Esc on the chip
+  cancels the job. A cancelled write has applied nothing.
+- A finished job pulses its chip once. It replaces what the canvas shows only if that job is the one on screen (the last
+  ask, or its chip was clicked). Otherwise the result waits on the chip.
+
+**Partial results.**
+
+- A find streams its set best first: SigLIP's scores as they come, then the checks that remove photos.
+- The canvas shows the partial set, marked as partial (`so far`). The count settles when the job ends.
+- A write applies only when its targets are settled, never on a partial set.
+
+**Typing narrows.** Typing more while a find runs (the same words plus more) narrows that job: it filters the partial
+set it already has instead of starting over. Different words start a new job, and the old one is cancelled only if it is
+a layout.
+
+**State and the log.** Every job is in the event log (§7): `job` (start, kind), `progress`, `partial` (the count only),
+`done`, `cancel`, `fail`. A quit mid-job is found at the next open:
+
+- an unfinished find or view is run again from the start;
+- an unfinished write that applied nothing is offered again on its chip: `crop 4:5 · 3 photos · stopped · ⏎ runs it`;
+- a Mac write that was cut short is reported as it was left, the way `SetsExportJournal` reports a cut-short export.
+
+**The page side** lives in `lumina-canvas.js`: the queue (`cvJobs`), the kind rule, the partial set and cancel.
+`luminaCanvas.jobs()` lists the jobs, `.job(id)` shows one, and `.cancel(id)` cancels one. The dock draws the chips from
+`jobs()`.
+
+- The Save worker's exports (`wkJobs`) are in `jobs()` too, as `write` jobs labelled as the dock labels them (`save 3 ·
+  Instagram`), so there is one row of chips. `cancel(id)` on one of them takes it off the queue (`wkCancel`) or stops it
+  (`wkStop`).
+- ⌘Z on a job that is queued or running does what its `cancel(id)` does, so Esc on a chip and ⌘Z agree.
+- The chips are a row of their own under the top bar, apart from the Sort dock that appears only during a drag.
+
+**Tests** (`Tests/web/canvas-jobs.mjs`):
+
+- two finds at once both finish;
+- a cancel leaves nothing changed;
+- two layouts: the latest wins;
+- two writes apply in order, and ⌘Z undoes the second, then the first;
+- typing more narrows the running find, with no second job;
+- a finished job that is not on screen doesn't take the canvas.
 
 ---
 

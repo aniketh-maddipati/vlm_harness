@@ -419,6 +419,31 @@ ok(!(await L(() => window.luminaCanvas.apply([{ op: 'keep', ids: ['f0'] }]))).ok
   await page.keyboard.press('Meta+z'); await wait(500); const back = await snap();
   ok((await canvasState()) === c0 && back.rows.split(' ').map(x => x.split('@')[0]).join() === st0.rows.split(' ').map(x => x.split('@')[0]).join(), 'one ⌘Z undoes the whole program', [await canvasState(), c0]);
 }
+// ---- regions as queryable nodes (SPEC §1): signals' things, masks' sky / background, dust spots; measured only when asked, never changing the page
+{ const st0 = await snap();
+  const R = await L(async () => { const l = __l(); l._cvC = null; const W = window.lumina || (window.lumina = {}), keep = { s: W.signals, m: W.masks, d: W.dust }, asked = { s: 0, m: 0, d: 0 };
+    W.signals = p => { asked.s++; return Promise.resolve({ v: 1, frame: { sharp: 0.6 }, things: [{ id: 'person-1', kind: 'person', box: [0.2, 0.1, 0.4, 0.8], area: 0.32, sharp: 0.7 }, { id: 'face-1', kind: 'face', of: 'person-1', box: [0.3, 0.15, 0.1, 0.12], eyes: 'open' }] }); };
+    W.masks = p => { asked.m++; return Promise.resolve([{ id: 'person-1', kind: 'person', box: [0.2, 0.1, 0.4, 0.8], area: 0.3, outline: [] }, { id: 'sky', kind: 'sky', box: [0, 0, 1, 0.35], area: 0.3, outline: [] }]); };
+    W.dust = paths => { asked.d++; return Promise.resolve({ photos: Object.fromEntries(paths.map((p, k) => [p, k === 0 ? [{ x: 0.5, y: 0.2, r: 0.01 }, { x: 0.7, y: 0.3, r: 0.02 }] : []])) }); };
+    const ids = l.layout().cells.filter(c => c.t === 'single').slice(0, 3).map(c => c.id);
+    const before = await window.luminaCanvas.regions({ ids });
+    const all = await window.luminaCanvas.regions({ ids, measure: true }), n0 = { ...asked };
+    const again = await window.luminaCanvas.regions({ ids, measure: true });
+    const sky = await window.luminaCanvas.regions({ ids, kind: 'sky' }), faces = await window.luminaCanvas.regions({ ids, kind: 'face' }), dust = await window.luminaCanvas.regions({ ids, kind: 'dust' }), bad = await window.luminaCanvas.regions({ ids, kind: 'clouds' });
+    W.signals = keep.s; W.masks = keep.m; W.dust = keep.d; if (!keep.s) delete W.signals; if (!keep.m) delete W.masks; if (!keep.d) delete W.dust;
+    return { ids, before, all, again, n0, asked: { ...asked }, sky, faces, dust, bad }; });
+  ok(R.before.nodes.length === 0 && R.before.measured === 0 && R.before.total === 3 && R.n0.s === 3, 'regions: nothing known until measured (measured 0 of 3), the Mac not asked without measure', [R.before, R.n0]);
+  ok(R.all.measured === 3 && R.all.total === 3 && R.n0.s === 3 && R.n0.m === 3 && R.n0.d === 1, 'regions with measure: signals and masks once per photo, one dust search for all', R.n0);
+  const kinds = [...new Set(R.all.nodes.map(n => n.kind))].sort().join();
+  ok(kinds === 'dust,face,person,sky', 'regions: one node per thing: person, face (signals), sky (masks), dust spots', kinds);
+  ok(R.all.nodes.filter(n => n.kind === 'person').length === 3 && R.all.nodes.every(n => n.box.length === 4 && n.box.every(v => v >= 0 && v <= 1) && n.photo && n.id.startsWith(n.photo + '#')), 'regions: masks\' person is the signals\' one (no double); every box a fraction, every id photo#thing', R.all.nodes.slice(0, 4));
+  const f = R.all.nodes.find(n => n.kind === 'face'); ok(f && f.of === f.photo + '#person-1' && R.all.nodes.find(n => n.kind === 'person').sharp === 0.7, 'regions: a face names its person; a thing carries its sharpness', f);
+  ok(R.asked.s === 3 && R.asked.m === 3 && R.asked.d === 1 && R.again.nodes.length === R.all.nodes.length, 'regions: asked again, measured once (cached)', R.asked);
+  ok(R.sky.nodes.length === 3 && R.sky.nodes.every(n => n.src === 'masks') && R.faces.nodes.length === 3 && R.dust.nodes.length === 2 && R.dust.nodes.every(n => n.photo === R.ids[0]), 'regions by kind: sky 3, face 3, dust 2 on the one dusty photo', [R.sky.nodes.length, R.faces.nodes.length, R.dust.nodes.length]);
+  ok(R.bad.nodes.length === 0 && /no region called clouds/.test(R.bad.why), 'regions: an unknown kind answers none, says why');
+  const st1 = await snap(); ok(st1.state === st0.state && st1.rows === st0.rows && st1.tiles === st0.tiles, 'regions: the page is as it was');
+  await L(() => { __l()._cvC = null; });
+}
 ok(errors.length === 0, 'no page errors', errors.slice(0, 3));
 await ctx.close(); await browser.close();
 console.log(fails.length ? '\nFAIL ' + fails.length : '\nPASS'); process.exit(fails.length ? 1 : 0);

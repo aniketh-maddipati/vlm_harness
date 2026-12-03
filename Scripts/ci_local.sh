@@ -125,6 +125,7 @@ step "design: page byte for byte" 60 -- '
   done'
 step "design: wording + demo-layer audit (report)" 60 -- 'source Scripts/page_files.sh && python3 Tests/probe/design_audit.py "design/handoff/lumina-cull/$PAGE" || true'
 step "design: trust inventory" 60 -- 'python3 Scripts/trust_check.py'
+step "design: ask-ops.json = lang.mjs" 60 -- 'node Tools/ask-examples/ops.mjs --check'
 if "$PY_PARITY" -c 'import numpy' 2>/dev/null; then
   step "design: parity tools" 300 -- "make parity-test PY='$PY_PARITY'"
 else

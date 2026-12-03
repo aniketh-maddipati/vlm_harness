@@ -262,6 +262,10 @@ export class Bridge {
       // SetsAskExamples (level 2): bridge.examples = {ask: answer}; anything else: ready, nothing near
       case 'askExamples': { (this.exampleAsks = this.exampleAsks || []).push(msg); const a = (this.examples || {})[msg.ask];
         return Object.assign({ ready: true, program: null, d: null, domain: 'find', share: 0, ops: [], examples: [], ms: 1 }, a || {}); }
+      // SetsAskPrompt / SetsAskPlanner: the small prompt and the planner (off unless bridge.plan is set: {program, valid, …} | (msg => answer)).
+      case 'askPrompt': { (this.promptAsks = this.promptAsks || []).push(msg); return { system: 'OPS\n{"op":"view","on":SET}', user: 'STATE\n' + (msg.card || '') + '\n\nASK: ' + msg.ask, ops: ['view'], examples: [], tokens: Math.ceil(((msg.card || '').length + msg.ask.length + 40) / 3.6), ms: 1 }; }
+      case 'askPlan': { (this.planAsks = this.planAsks || []).push(msg); const a = typeof this.plan === 'function' ? this.plan(msg) : this.plan;
+        return a ? Object.assign({ available: true, model: 'stub', valid: true, errs: [], how: 'free', ops: ['view'], tokens: 100, ms: 3 }, a) : { available: false, why: 'off', ms: 0 }; }
       // SetsAskLog: one ask and the owner's next move, appended to the open shoot's asks.jsonl. Here: kept in bridge.askLogs.
       case 'askLog': { const r = msg.rec; if (!r || typeof r.q !== 'string' || !r.outcome) return false; (this.askLogs = this.askLogs || []).push(r); return true; }
       // the ask line's model (Debug: SetsAskModel on the loopback): bridge.askModel = {steps, cant} | (msg => answer) | null

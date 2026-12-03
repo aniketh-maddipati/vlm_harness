@@ -46,6 +46,8 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     let askWords = SetsAskWords()
     /// The ask line's examples (`lumina.askExamples`, level 2): the bundled asks with known programs and the shoot's kept ones.
     let askExamples = SetsAskExamples(examples: SetsAskExamples.bundled())
+    /// The ask line's planner (level 4): off unless the `askPlanner` default (or LUMINA_ASK_PLANNER in Debug) is "fm".
+    let askPlanner = SetsAskPlanner()
     #if DEBUG
     /// The ask line's model on the Mac's loopback (`lumina.askModel`, SetsAskModel). Debug builds only.
     let askModel = SetsAskModel()
@@ -775,6 +777,25 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             guard !ask.trimmingCharacters(in: .whitespaces).isEmpty else { return (NSNull(), nil) }
             await askExamples.useShoot(log: shootId.flatMap { shoots.folder($0) }.map { $0.appendingPathComponent(SetsAskLog.file) })
             var out = await askExamples.answer(ask, k: SetsNumber.count(body["k"]) ?? 5).dictionary
+            out["ms"] = Int(Date().timeIntervalSince(t0) * 1000)
+            return (out, nil)
+        case "askPrompt":
+            fallthrough
+        case "askPlan":
+            // Levels 3 and 4 (every build; the planner itself only behind its flag, off by default). askPrompt: the small prompt
+            // for one ask (SetsAskPrompt: the ops the nearest worked asks use, two of them, the page's state card cut to 1,500
+            // tokens), text only. askPlan: that prompt through the planner (SetsAskPlanner: Apple's on-device Foundation Models,
+            // macOS 26 with Apple Intelligence on), its program checked by the language's validator; the page previews it and
+            // ⏎ applies it. Nothing is written, nothing is downloaded, nothing leaves the Mac.
+            let t0 = Date()
+            let ask = String((body["ask"] as? String ?? "").prefix(SetsAskPrompt.maxAsk))
+            guard !ask.trimmingCharacters(in: .whitespaces).isEmpty, let lang = SetsAskLanguage.bundled else { return (NSNull(), nil) }
+            let card = String((body["card"] as? String ?? "").prefix(SetsAskPrompt.cardTokens * 4))
+            await askExamples.useShoot(log: shootId.flatMap { shoots.folder($0) }.map { $0.appendingPathComponent(SetsAskLog.file) })
+            let a = await askExamples.answer(ask, k: 5)
+            let prompt = SetsAskPrompt.build(ask: ask, card: card, ops: a.ops, examples: a.hits.map { ($0.example.ask, $0.example.program) }, lang: lang)
+            var out: [String: Any] = op == "askPrompt" ? prompt.dictionary : await askPlanner.plan(prompt, lang: lang)
+            if op == "askPlan" { out["ops"] = prompt.ops; out["tokens"] = prompt.tokens }
             out["ms"] = Int(Date().timeIntervalSince(t0) * 1000)
             return (out, nil)
         case "askLog":
@@ -2653,6 +2674,9 @@ enum SetsWebView {
         #if DEBUG
         // Lumina Ingest: drops are read by the page, which sees names only; the window keeps where they are.
         let wv: WKWebView = SetsPage.isIngest ? IngestDropWebView(frame: frame, configuration: conf, bridge: bridge) : SetsDropWebView(frame: frame, configuration: conf, bridge: bridge)
+        // Debug builds only: Safari's Develop menu can inspect the page (the live checks call lumina.* from its console).
+        // A Release build is never inspectable.
+        wv.isInspectable = true
         #else
         let wv = SetsDropWebView(frame: frame, configuration: conf, bridge: bridge)
         #endif
