@@ -62,17 +62,19 @@ visible**. Do not recap this file back to them.
 Checks at 9ade008a: all 14 `Tests/web/ask-*.mjs` ok, plumbing harness ok, 13 / 13 page copies, probe smoke all
 PASS except **selftest 1 / 25** (the export-dock check: 0 tiles shown, no clean-up line in WKWebView) → with export-dock.
 
-## 4. Workers (all told to wrap up; check each with `list_sessions {"linked": true}` and `list_events`)
+## 4. Workers (all told to wrap up at 00:40; **owner ruled: archive each one once it is done and landed**; check with `list_sessions {"linked": true}` and `list_events`)
+
+Still working at handoff: export-dock, import-page, canvas-dnd, siglip-release. Their wrap-up reports arrive as `<side-sessions-event>` notes; land what is green, then `archive_session`.
 
 | name · session | branch | charter | state at handoff |
 |---|---|---|---|
 | export-dock · `local_49aedab9-2a65-4f60-87a2-8f97a3ad0cde` | `claude/export-dock-1308fd` | Export redone like Import: tethers, cached destinations, inline clean-up; owns the selftest 1/25 fail and the **Open-screen bug** (owner screenshot: the native export panel appeared over Open, "you fused export and import in open") | 2 commits unlanded: `1ca9142b` "Open: letting a drive in is access, not the export's panel" + a hot/dev merge. **Land first.** |
 | import-page · `local_f72a1c12-3441-44c7-a8eb-9d7ca36e3a71` | `claude/import-page-06577a` | Bring the keep-sort Import wireframe (`design/handoff/wireframes/keep-sort/import-wf.html`) into the page's Open, matched to the export dock, then ship both | 0 ahead, working |
 | canvas-dnd · `local_0934d478-2776-4ab9-972b-b7e2ea1e1a33` | `claude/canvas-dnd-cc3698` | Drag-and-drop on the fluid canvas: intuitive, reversible, flexible (landed 7bbafda9; auto-scroll at the edges not done) | 0 ahead, working |
-| ask-autocomplete · `local_321c5a9d-f127-46e0-be0e-24a3b5a689ce` | `claude/ask-autocomplete-e7c856` | Ask line: drop verb chips / crumbs while typing, inline autocomplete | 0 ahead, working |
+| ask-autocomplete | `claude/ask-autocomplete-e7c856` | done: ask line = text + one grey ghost (⇥ takes / cycles) + one count or decline; word row, crumbs, ↑ button gone | **landed 2065d20f, archived**; not yet seen live in Lumina Dev |
 | siglip-release · `local_c6c0e5dd-f4ea-4344-8939-ac17be52e98e` | `claude/siglip-release-03035a` | SigLIP 2 as Core ML inside the **Release** app (search for every user); makes `window.luminaAsk` + fluid canvas Release-visible (gate today `Component.dbg()||window.luminaAsk`); TRUST.md row | 0 ahead, working |
-| cf-previews · `local_1e1dfbb7-b0de-4332-ae5f-8e0d9308ee20` | `claude/cf-previews-8c2699` | Rebuild the Cloudflare dev previews (Stills + Skim, Safari) from hot/dev | previews rebuilt from hot/dev earlier; the lumina-beta deploy step is not in the repo; 0 ahead |
-| edit-as-zoom · `local_792b248f-6f10-458e-94cd-3c8166f84528` | `claude/edit-as-zoom-9b3793` | done (9ade008a) | idle |
+| cf-previews | `claude/cf-previews-8c2699` | done: lumina-beta / lumina-still / lumina-skim.pages.dev all serve hot/dev 9ade008a (recording script in `~/LuminaEvidence/recordings/`, not the repo) | **archived** |
+| edit-as-zoom | `claude/edit-as-zoom-9b3793` | done (9ade008a) | **archived** |
 
 A worker that stopped with "committed on branch, not landed" is landed by you (ff rule above) after
 `node Tests/web/plumbing-harness.mjs`, the `Tests/web/ask-*.mjs` it touches, and `python3 Scripts/page_bytes.py`.
