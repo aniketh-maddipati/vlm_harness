@@ -39,6 +39,15 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
     private var hotReload: SetsHotReload?
     #endif
 
+    /// Whether this build has the `signals` / `signalsQuery` ops (Debug, and the probe's LUMINA_TOOLS builds).
+    static var hasSignals: Bool {
+        #if DEBUG || LUMINA_TOOLS
+        return true
+        #else
+        return false
+        #endif
+    }
+
     static var isDebug: Bool {
         #if DEBUG
         return true
@@ -85,7 +94,7 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
             bridge.startWatchdog()
             do {
                 let (wv, _) = try await SetsWebView.make(pageRoot: res, vendorRoot: res, plumbing: plumbing, bridge: bridge,
-                                                         standInPhotos: true, config: ["debug": Self.isDebug, "prefs": SetsBridge.prefs.map { $0 as Any } ?? NSNull(), "cutShort": cut],
+                                                         standInPhotos: true, config: ["debug": Self.isDebug, "loopback": Self.isDebug, "signals": Self.hasSignals, "prefs": SetsBridge.prefs.map { $0 as Any } ?? NSNull(), "cutShort": cut],
                                                          extraScripts: (both ? [SetsPage.skimHostScript, SetsPage.switchScript, SetsPage.askScript, Self.skimBuildScript] : page == .skim ? [SetsPage.skimHostScript, SetsPage.askScript, Self.skimBuildScript] : [SetsPage.askScript]) + [SetsPage.errorWatchScript] + Self.debugScripts,
                                                          frame: host.bounds)
                 wv.autoresizingMask = [.width, .height]

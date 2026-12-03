@@ -39,9 +39,10 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     let ingest = SetsIngest()
     /// How alike two photos' previews are, for the page's retake stacks (`lumina.near`).
     private(set) lazy var near = SetsNear(ingest: ingest)
-    #if DEBUG
-    /// What Vision says is in each photo's preview, for the ask line (`lumina.tags`). Debug builds only.
+    /// What Vision says is in each photo's preview, for the ask line (`lumina.tags`): on the Mac, every build. Release reads
+    /// "people", "with sky" and "says …" from it. The image match uses its labels as a second voice in Debug only.
     private(set) lazy var tags = SetsTags(ingest: ingest)
+    #if DEBUG
     /// The ask line's model on the Mac's loopback (`lumina.askModel`, SetsAskModel). Debug builds only.
     let askModel = SetsAskModel()
     /// The 4B's index of the shoot for the ask line's words (`lumina.askIndex`). Debug builds only.
@@ -742,13 +743,13 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             // the preview can't be read; an empty list when there is nothing to select.
             guard let p = Self.ingestPreview(body["preview"]), let found = await masks.masks(p) else { return (NSNull(), nil) }
             return (found.map(\.dictionary), nil)
-        #if DEBUG
         case "tags":
-            // The ask line's Vision tags (Debug builds only; Release has no such op): for each preview
-            // named, the scene's labels, the count of faces and the words read in it, found on the
-            // Mac; null for one that can't be read. Nothing is written.
+            // The ask line's Vision tags (every build): for each preview named, the scene's labels, the count of faces and
+            // the words read in it, found on the Mac by Vision; null for one that can't be read. Nobody is recognised,
+            // nothing is written, nothing leaves the Mac.
             let previews = (body["rels"] as? [Any] ?? []).compactMap(Self.ingestPreview)
             return (await tags.answer(previews), nil)
+        #if DEBUG
         case "askModel":
             // The ask line's rewrite of a phrase it can't read (Debug builds only; Release has no such
             // op): plumbing's prompt and the phrase go to a model on the Mac's loopback

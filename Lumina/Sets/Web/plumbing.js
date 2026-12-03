@@ -277,8 +277,8 @@
       return native('near', { a: A, b: B }).then(d => (typeof d === 'number' && isFinite(d) ? d : null), () => null);
     },
     nearLimit: typeof cfg.nearLimit === 'number' ? cfg.nearLimit : null,
-    // What the Mac's Vision says is in each photo, for the ask line (Debug builds: the op exists only
-    // there, and nothing is asked unless the host set window.luminaAsk), on the embedded previews
+    // What the Mac's Vision says is in each photo, for the ask line (every build; nothing is asked
+    // unless the host set window.luminaAsk), on the embedded previews
     // (never a RAW decode), on the Mac. Takes photo paths; resolves to {path: {labels: [word, …],
     // faces: count, text: [word, …]} | null}: null for a photo that wasn't read here or can't be tagged.
     tags: rels => {
@@ -826,6 +826,11 @@ ${GLOSS}`;
     openInLightroom: (paths) => native('filesOpenInLightroom', { paths: (paths || []).map(String) }),
   };
   const events = [];
+  // A Release app (`loopback: false`) has no model on the Mac's loopback: no askModel, askLocate or askIndex op. The page
+  // then sees no lumina.askModel / locate / askIndex, and sends a word it can't read to the image match instead.
+  if (cfg.loopback === false) { delete window.lumina.askModel; delete window.lumina.locate; delete window.lumina.askIndex; }
+  // Nor, without `signals: true`, the signals ops (SetsSignals, Debug and the probe's builds): no lumina.signals / query.
+  if (cfg.signals === false) { delete window.lumina.signals; delete window.lumina.query; }
   // Parity mode (test only): the storage meter is measured the prototype's way (see patch), so the page
   // must not ask the Mac for its working files either; it asks on mount, before patch runs.
   // The Save-to dock, too: with no `files`, the page shows the prototype's demo destinations in both twins.
