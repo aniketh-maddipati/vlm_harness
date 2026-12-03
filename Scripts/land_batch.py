@@ -1,0 +1,196 @@
+#!/usr/bin/env python3
+"""Batched landings (land.sh calls it inside the "land" slot): when other landings are waiting in line, they land
+together through one fast gate instead of one gate each.
+
+  land_batch.py --sha SHA --branch B --by ID --area A --log DIR --pid OUTER_PID
+    exit 10  nobody else is waiting: land.sh lands this branch alone, as before
+    exit 0   this branch landed (in the batch); 1 refused (one "land: REFUSED …" line); 75 tests are off
+
+Members: this landing + every waiter in loop/landq/<pid>.json (written by land.sh while it waits) whose pid is alive,
+whose branch tip is still the sha it queued, and whose branch has no loop revert to keep its change over (those land
+alone, through land.sh's own path). In a temporary worktree at hot/dev each member is merged in order (a conflict
+leaves that member out: it lands again alone), then one gate: page_bytes.py · trust_check.py · web_suites.sh --fixtures
+for everything the batch changes (only reds not in loop/baseline.json refuse). Green: hot/dev is fast-forwarded one
+member at a time (one reflog entry each, so verify.py can bisect to a member) and pushed once. Red: the batch is split
+in halves and each half tried on the hot/dev of the moment, down to the single member that breaks it (refused).
+Each waiter's land.sh reads loop/landq/result-<pid>.json and ends with that line.
+"""
+import argparse, json, os, re, shutil, subprocess, sys, tempfile, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+HOME = os.path.expanduser("~")
+LOOP = os.environ.get("LUMINA_LOOP_DIR") or os.path.join(HOME, "LuminaEvidence/loop")
+HOT = os.environ.get("LUMINA_HOT_DIR") or os.path.join(HOME, "Library/Caches/com.lumina.dev/hot")
+LANDQ = os.path.join(LOOP, "landq")
+KNOWN_RED = {"ask-speed"}
+
+
+def git(*a, cwd=HOT, **kw):
+    return subprocess.run(["git", *a], cwd=cwd, capture_output=True, text=True, **kw)
+
+
+def now():
+    return time.strftime("%Y-%m-%dT%H:%M:%S")
+
+
+def waiters(self_pid):
+    out = []
+    for f in sorted(os.listdir(LANDQ)) if os.path.isdir(LANDQ) else []:
+        if not re.fullmatch(r"\d+\.json", f) or int(f[:-5]) == self_pid:
+            continue
+        try:
+            w = json.load(open(os.path.join(LANDQ, f)))
+            os.kill(int(w["pid"]), 0)
+        except Exception:
+            continue
+        if not w.get("sha") or git("rev-parse", "-q", "--verify", f"refs/heads/{w['branch']}").stdout.strip() != w["sha"]:
+            continue
+        if git("log", "-1", "--since=21.days", "--format=%H", f"--grep=^Lumina-Revert-Branch: {w['branch']}$", "hot/dev").stdout.strip():
+            continue                     # keeping a change over its revert happens on the branch: alone
+        out.append(w)
+    return sorted(out, key=lambda w: w.get("since", ""))
+
+
+def gate(members, logdir, tag):
+    """Merge members onto the current hot/dev in a temp worktree and run the fast gate.
+    → (ok, why, steps [(member, commit)], left_out [(member, why)], tip, base)"""
+    base = git("rev-parse", "hot/dev").stdout.strip()
+    tmp = tempfile.mkdtemp(prefix="lumina-batch-")
+    steps, out = [], []
+    try:
+        r = git("worktree", "add", "-q", "--detach", tmp, base)
+        if r.returncode:
+            return False, "worktree: " + r.stderr.strip(), [], [], base, base
+        for m in members:
+            if git("merge-base", "--is-ancestor", m["sha"], "HEAD", cwd=tmp).returncode == 0:
+                steps.append((m, git("rev-parse", "HEAD", cwd=tmp).stdout.strip()))
+                continue
+            r = git("merge", "-q", "--no-edit", "-m", f"Land {m['branch']} (batch)", m["sha"], cwd=tmp)
+            if r.returncode:
+                git("merge", "--abort", cwd=tmp)
+                out.append((m, f"conflicts with the batch on hot/dev {base[:8]}; land again (alone)"))
+                continue
+            steps.append((m, git("rev-parse", "HEAD", cwd=tmp).stdout.strip()))
+        if not steps:
+            return False, "no member merged", [], out, base, base
+        tip = steps[-1][1]
+        def run(name, cmd, limit):
+            p = os.path.join(logdir, f"batch-{tag}-{name}.log")
+            with open(p, "w") as f:
+                try:
+                    rc = subprocess.run(cmd, cwd=tmp, stdout=f, stderr=subprocess.STDOUT, timeout=limit,
+                                        env=dict(os.environ, LUMINA_WEB_SUITES_NAME="web-suites-land")).returncode
+                except subprocess.TimeoutExpired:
+                    rc = 124
+            return rc, p
+        for name, cmd in (("page-bytes", ["python3", "Scripts/page_bytes.py"]), ("trust", ["python3", "Scripts/trust_check.py"])):
+            rc, p = run(name, cmd, 300)
+            if rc:
+                return False, f"{name} failed ({p})", steps, out, tip, base
+        free = subprocess.run(["memory_pressure", "-Q"], capture_output=True, text=True).stdout
+        m = re.search(r"free percentage: (\d+)%", free)
+        jobs = "2" if m and int(m[1]) < 20 else "4"
+        rc, p = run("web-suites", ["bash", "Scripts/web_suites.sh", "--fixtures", "--base", base, "-j", jobs], 1800)
+        text = open(p, errors="replace").read()
+        if rc == 75 or "guard exit 75" in text:
+            return False, "web_suites.sh refused (tests off or busy)", steps, out, tip, base
+        res = {m[2]: m[1] for m in re.finditer(r"(?m)^(PASS|FAIL)\s+(\S+)", text) if m[2] != "web_suites:"}
+        was = set((json.load(open(os.path.join(LOOP, "baseline.json"))) if os.path.exists(os.path.join(LOOP, "baseline.json")) else {}).get("failed", []))
+        new = sorted(n for n, v in res.items() if v == "FAIL" and n not in was and n not in KNOWN_RED)
+        if not res and "no suite touched" not in text:
+            return False, f"web_suites.sh ran no suites ({p})", steps, out, tip, base
+        if new:
+            return False, f"web suites red that are green on hot/dev: {', '.join(new)} ({p})", steps, out, tip, base
+        return True, f"suites {sum(v == 'PASS' for v in res.values())}/{sum(v == 'FAIL' for v in res.values())}", steps, out, tip, base
+    finally:
+        git("worktree", "remove", "--force", tmp)
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def land(steps, base, why, a):
+    """Fast-forward hot/dev one member at a time (a reflog entry each), push once, rows + notes."""
+    if git("branch", "--show-current").stdout.strip() != "hot/dev" or git("status", "--porcelain", "--untracked-files=no").stdout.strip():
+        return f"the hot checkout ({HOT}) is not clean on hot/dev"
+    if git("rev-parse", "hot/dev").stdout.strip() != base:
+        return "hot/dev moved while the batch was gated"
+    prev = base
+    for m, commit in steps:
+        if commit == prev:
+            continue
+        r = git("merge", "-q", "--ff-only", commit)
+        if r.returncode:
+            return "fast-forward: " + r.stderr.strip()
+        files = git("diff", "--name-only", prev, commit).stdout.split()
+        with open(os.path.join(LOOP, "landings.jsonl"), "a") as f:
+            f.write(json.dumps({"sha": commit, "base": prev, "branch": m["branch"], "by": m.get("by", ""), "area": m.get("area", ""),
+                                "worktree": m.get("worktree", ""), "at": now(), "files": len(files), "batch": len(steps),
+                                "gate": why, "log": a.log}) + "\n")
+        os.makedirs(os.path.join(LOOP, "inbox"), exist_ok=True)
+        json.dump({"sha": commit, "branch": m["branch"], "by": m.get("by", ""), "area": m.get("area", ""), "batch": len(steps), "at": now()},
+                  open(os.path.join(LOOP, "inbox", f"landed-{commit[:8]}.json"), "w"))
+        m["landed"] = commit
+        prev = commit
+    p = git("push", "-q", "origin", "hot/dev:refs/heads/hot/dev")
+    return None if p.returncode == 0 else "NOT pushed: " + p.stderr.strip()[-120:]
+
+
+def result(m, line, code):
+    if m.get("self"):
+        return
+    json.dump({"line": line, "code": code, "at": now()}, open(os.path.join(LANDQ, f"result-{m['pid']}.json"), "w"))
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    for k in ("sha", "branch", "by", "area", "log"):
+        ap.add_argument("--" + k, default="")
+    ap.add_argument("--pid", type=int, default=0)
+    a = ap.parse_args()
+    if os.environ.get("LUMINA_LAND_SOLO"):
+        return 10
+    ws = waiters(a.pid)
+    if not ws:
+        return 10
+    t0 = time.time()
+    me = {"self": True, "pid": a.pid, "sha": a.sha, "branch": a.branch, "by": a.by, "area": a.area}
+    members = [me] + ws
+    print(f"land: batch of {len(members)}: " + ", ".join(m["branch"] for m in members), flush=True)
+    outcome = {}
+
+    def attempt(group, tag):
+        ok, why, steps, left, tip, base = gate(group, a.log, tag)
+        for m, w in left:
+            outcome[id(m)] = (f"land: REFUSED  {w}", 1)
+        merged = [m for m, _ in steps]
+        if ok:
+            err = land(steps, base, why, a)
+            if err is None:
+                for m in merged:
+                    outcome[id(m)] = (f"land: LANDED {m['landed'][:8] if m.get('landed') else '?'} ({m['branch']}) on hot/dev in a batch of "
+                                      f"{len(merged)} · {why} · pushed · {round(time.time() - t0)} s", 0)
+                return
+            ok, why = False, err
+            if "moved" in err or "not clean" in err:
+                for m in merged:
+                    outcome[id(m)] = (f"land: REFUSED  {err}; land again", 1)
+                return
+        if len(merged) <= 1:
+            for m in merged:
+                outcome[id(m)] = (f"land: REFUSED  {why}", 1)
+            return
+        half = len(merged) // 2
+        print(f"land: batch red ({why.split(' (')[0]}); trying halves of {half} and {len(merged) - half}", flush=True)
+        attempt(merged[:half], tag + "a")
+        attempt(merged[half:], tag + "b")
+
+    attempt(members, "1")
+    for m in members:
+        line, code = outcome.get(id(m), ("land: REFUSED  the batch left it out; land again", 1))
+        result(m, line, code)
+    line, code = outcome.get(id(me), ("land: REFUSED  the batch left it out; land again", 1))
+    print(line, flush=True)
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())
