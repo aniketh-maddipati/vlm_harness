@@ -654,6 +654,27 @@ Context: `{"cursor": "#people:2"}` (a photo of Priya and Arjun)
 
 ---
 
+### W18 · the owner's compound ask, one view (as built 2026-12-03)
+“split by hour, separate out all mehendi or henna on hands from non and group them by similarity and rank by focus and overlay the focus squares and
+subjects; I just wanna know what's in and out and the scores for each and just toggle them on and off”
+- Read in `lumina-canvas.js` (`cpParse`, before the line's own parse) when two or more clauses are named: by the hour · separate / split / pull X
+  (or Y) from the rest · group by similarity · rank by focus / sharpest first · overlay focus squares (AF point), subjects, scores.
+- One canvas step: `arrange({groupBy:'hour', split:{ids,label}, alike:true, orderBy:'sharp', ov})`. Rows are each hour (the day leads on a
+  shoot over several days), in before out; a stack goes where any of its frames goes; alike photos fold only inside one side of the split.
+- The split is the image match, any of the words (one match per word, as `askMatchGo` does for "a, or b"). The view draws at once from what is
+  known; the quick match fills the split in, the checked one corrects it (a `layout` job). Headless: first draw 20–37 ms, split filled
+  57–256 ms with a 200 ms quick match on 240 photos (`~/LuminaEvidence/fable-canvas-planner/bench`).
+- Overlays (`ovSet`, keys I / W / N, state `ov`, not saved): I the camera's AF point (Sony 0x2027 FocusLocation, 0x204A where missing, read by
+  the core's `sonyMN`, carried by `readOne` as `af`), W the subject and face the Mac measured, N a score chip (focus, eyes). D was taken (finish row).
+- The line's chip: “by hour · alike stacked · sharpest first · 4 mehendi / henna on hands · 5 not · AF point, subject, scores (I W N) · in place”.
+- Test: `Tests/web/compound-view.mjs` (21 checks).
+
+### The temp-view rule (as built 2026-12-03)
+A found set shows alone (a temp view) only when it is under 30 % of the shoot, its photos wait on one kind of decision (all undecided, all kept or
+all not kept) and the ask has no order. Otherwise it stays in place: the shoot in its sequence, the rest dimmed (`hl`, tile opacity 0.3); an order
+ranks the set. 0 or 1 photos: no view, in place, the cursor on the one. The chip ends “temp view” or “in place” (`cvPlace`). Explicit views
+(“one at a time”, “side by side”, bursts) are unchanged.
+
 ## 9. Data and eval
 
 - **Seed set:** `~/LuminaEvidence/ask-planner/seeds.jsonl`. Asks written by hand, each with a program and the context it
