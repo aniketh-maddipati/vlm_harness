@@ -1,7 +1,10 @@
 // One training round's rows: the owner's own asks (export-log.mjs: {ask, program, label[, card]}) → chat rows for train.py /
 // round.py, in prepare.mjs's shape. Text only; nothing here leaves the Mac.
 //   kept / good / rephrase  → a row (the ask, and the program the owner kept)
+//   wrong                   → a row on `meant` when it is a program that validates (the fix the owner gave), else left out
 //   bad                     → left out of SFT (counted: what not to do is for RL, not here)
+// The ready files are rolling sets: --seen <file> (rounds/trained.txt, one key per line) drops rows an adopted round
+// already trained on, so a round's row count is its new rows only.
 // Every program must validate (lang.mjs). An ask equal to, or within one word of, a held or spare ask is dropped, so the
 // held-out 300 stay unseen. The prompt's planner card is the row's own `card` when the export carries one, else the sample
 // world's (prepare.mjs's), the same as the data set's rows.
@@ -22,17 +25,23 @@ const pr = prepare(raw, { ctx: {} }, JSON.parse(JSON.stringify(W0))), sampleCard
 // --held-check: count the rows whose ask IS one of the 300 held-out asks (round.py refuses such a file whole): "held <k>".
 // Rows within one word of a held or spare ask are dropped below instead (they don't refuse the file).
 if (argv.includes('--held-check')) { const H = new Set(data.filter(r => r.split === 'held').map(r => norm(r.ask))); const k = readRows(val('--in')).filter(r => H.has(norm(r.ask))).length; console.log('held ' + k); process.exit(0); }
-const n = { read: 0, bad: 0, invalid: 0, held: 0, dup: 0, rows: 0 }, seen = new Set(), out = [];
-for (const r of readRows(val('--in'))) {
+const n = { read: 0, bad: 0, wrong: 0, invalid: 0, held: 0, dup: 0, trained: 0, rows: 0 }, seen = new Set(), out = [], keys = [];
+const trained = new Set(val('--seen') && fs.existsSync(val('--seen')) ? fs.readFileSync(val('--seen'), 'utf8').split('\n').filter(Boolean) : []);
+const asProgram = m => { if (typeof m === 'string') { try { m = JSON.parse(m); } catch { return null; } } return m && typeof m === 'object' ? m : null; };
+for (let r of readRows(val('--in'))) {
   n.read++;
   if (r.label === 'bad') { n.bad++; continue; }
+  if (r.label === 'wrong') { const m = asProgram(r.meant); if (!m || !validate(m).ok) { n.wrong++; continue; } r = { ...r, program: m }; }
   if (!r.program || !validate(r.program).ok) { n.invalid++; continue; }
   if (nearUnseen(r.ask)) { n.held++; continue; }
   const k = norm(r.ask) + '|' + JSON.stringify(r.program); if (seen.has(k)) { n.dup++; continue; } seen.add(k);
+  if (trained.has(k)) { n.trained++; continue; }
+  keys.push(k);
   const user = messages({ ask: r.ask }, r.card ? plannerCard(r.card) : sampleCard, []).user;
   out.push({ id: 'o' + out.length, messages: [{ role: 'system', content: SYS }, { role: 'user', content: user }, { role: 'assistant', content: JSON.stringify(r.program) }] });
 }
 n.rows = out.length;
 fs.mkdirSync(path.dirname(val('--out')), { recursive: true });
 fs.writeFileSync(val('--out'), out.map(o => JSON.stringify(o)).join('\n') + (out.length ? '\n' : ''));
+fs.writeFileSync(val('--out').replace(/\.jsonl$/, '') + '.keys', keys.join('\n') + (keys.length ? '\n' : ''));   // round.py adds them to --seen on adoption
 console.log(JSON.stringify(n));

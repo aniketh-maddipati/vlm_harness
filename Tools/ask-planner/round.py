@@ -100,7 +100,7 @@ def main():
             f.write(json.dumps({'at': time.strftime('%Y-%m-%dT%H:%M:%S'), 'file': str(a.file), 'why': held}) + '\n')
         print(f'REFUSED {a.file}: {held} (held-out asks in the file)', flush=True); sys.exit(4)
     out = RD / f'round-{n}'; out.mkdir(exist_ok=True)
-    stats = json.loads(node(HERE / 'round_rows.mjs', '--in', a.file, '--out', out / 'new.jsonl').strip().splitlines()[-1])
+    stats = json.loads(node(HERE / 'round_rows.mjs', '--in', a.file, '--out', out / 'new.jsonl', '--seen', RD / 'trained.txt').strip().splitlines()[-1])
     new = [json.loads(l) for l in open(out / 'new.jsonl') if l.strip()]
     if len(new) < a.min_rows:
         sys.exit(f'{len(new)} usable rows < {a.min_rows}: no round yet ({stats})')
@@ -158,6 +158,8 @@ def main():
         if a.local:
             new_cur['mlx'] = local_build(name, state)
         (RD / 'current.json').write_text(json.dumps(new_cur, indent=1))
+        with open(RD / 'trained.txt', 'a') as f:  # the ready files are rolling sets: these rows don't count as new again
+            f.write((out / 'new.keys').read_text())
         line['state'] = state
     with open(ledger, 'a') as f:
         f.write(json.dumps(line) + '\n')
@@ -187,6 +189,9 @@ def local_build(name, state):
     if cur.is_symlink() or cur.exists():
         cur.unlink()
     cur.symlink_to(mlx)
+    lms = Path.home() / '.lmstudio/bin/lms'  # the app's warm loads ask-planner-current (→ mlx/current) only when nothing is loaded
+    if lms.exists():
+        subprocess.run([str(lms), 'unload', 'ask-planner'], capture_output=True)
     return str(mlx)
 
 
