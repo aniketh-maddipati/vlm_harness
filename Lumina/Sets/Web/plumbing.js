@@ -1345,8 +1345,8 @@ ${GLOSS}`;
     };
 
     // AirDrop into Photos (BRIDGE.md "Phone upload"; the Mac's half is SetsBridge `phoneAirdrop*` and PhoneAirdrop).
-    // The Phone photos page's Watch Downloads asks the Mac to watch the folder AirDrop saves to (the folder panel
-    // once, then a bookmark). RAWs that settle there are named here and go to the page's own phoneArrived as
+    // The Phone photos page's Watch Downloads asks the Mac to watch the folder AirDrop saves to (the real ~/Downloads,
+    // read only, no panel; "change…" opens the folder panel and the folder picked, a bookmark, is watched from then on). RAWs that settle there are named here and go to the page's own phoneArrived as
     // stand-ins for Files (a name and a size, no bytes); their tiles' pictures are made by the Mac. The page's
     // Start / Add for them (phoneStart, addArrived) opens them where they are through the native read, as a folder
     // opened from the panel is read: no Finder, no panel. Files dropped or chosen on that page stay the page's own.
@@ -1371,6 +1371,9 @@ ${GLOSS}`;
       const adState = st => {
         if (!st) return st;
         if (!!logic.state.adOn !== !!st.on) logic.setState({ adOn: !!st.on });
+        // The folder watched, by name (the page's "Watching Downloads · change…").
+        const folder = st.on && typeof st.folder === 'string' ? st.folder : '';
+        if ((logic.state.adFolder || '') !== folder) logic.setState({ adFolder: folder });
         // Not on, with a reason (the folder gone, access taken away): the page's own line says it, and arrivals the
         // Mac can no longer open are taken off the page.
         if (!st.on && st.why) { const a = logic.state.adNew, rest = a ? a.files.filter(f => !(f && f.__luminaAirdrop)) : []; logic.setState({ adMsg: String(st.why), adNew: a && (rest.length || a.lossy) ? Object.assign({}, a, { files: rest }) : null }); }
@@ -1380,6 +1383,8 @@ ${GLOSS}`;
       };
       phoneAirdropTell = adArrived; phoneAirdropSay = adState;
       window.lumina.watchAirdrop = on => native('phoneAirdrop', { on: !!on }).then(adState);
+      // "change…": the folder panel (the user's click), at the folder watched now; cancel changes nothing.
+      window.lumina.airdropChange = () => native('phoneAirdrop', { change: true }).then(adState);
       // The open shoot is one of arrivals: more of them join it. Any other shoot is closed (and saved) for theirs.
       Object.defineProperty(window.lumina, 'airdropShoot', { configurable: true, get: () => !!shootId && shootId === phoneAirdropShoot });
       const adOpen = async () => {
