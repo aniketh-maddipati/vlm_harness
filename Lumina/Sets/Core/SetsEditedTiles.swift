@@ -50,7 +50,10 @@ nonisolated final class SetsEditedTiles: @unchecked Sendable {
 
     /// The tile's JPEG: from `dir` when it was made before, else rendered and written there.
     /// `cancelled` is asked before the work starts (the page no longer wants it).
+    /// `read`: the embedded JPEG's bytes as stored, handed to its callback. The app reads them through SetsIngest's bounded
+    /// reader (usually its cache: the grid has just read them); nil reads the range from `url` here.
     func tile(url: URL, rel: String, look: String, px: Int, preview: LookBases.PreviewFallback, dir: URL?,
+              read: ((@escaping (Result<Data, Error>) -> Void) -> Void)? = nil,
               masks: (() -> [LookMasks.Found]?)?, cancelled: @escaping () -> Bool, done: @escaping (Result<Data, Error>) -> Void) {
         let px = Self.edge(px)
         let file = dir?.appendingPathComponent(key(rel: rel, look: look, px: px) + ".jpg")
@@ -59,26 +62,37 @@ nonisolated final class SetsEditedTiles: @unchecked Sendable {
                 lock.withLock { _stats.fromDisk += 1 }
                 return DispatchQueue.main.async { done(.success(data)) }
             }
-            queue.addOperation { [self] in
-                if cancelled() { lock.withLock { _stats.skipped += 1 }; return }
-                let r = Result { try render(url: url, rel: rel, look: look, px: px, preview: preview, masks: masks) }
-                switch r {
-                case .success(let data):
-                    if let file, let dir {
-                        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-                        try? SetsFileOps.replaceOwn(data, at: file)
+            if cancelled() { lock.withLock { _stats.skipped += 1 }; return }
+            let go: (Data?) -> Void = { [self] bytes in
+                queue.addOperation { [self] in
+                    if cancelled() { lock.withLock { _stats.skipped += 1 }; return }
+                    let r = Result { try render(url: url, bytes: bytes, rel: rel, look: look, px: px, preview: preview, masks: masks) }
+                    switch r {
+                    case .success(let data):
+                        if let file, let dir {
+                            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                            try? SetsFileOps.replaceOwn(data, at: file)
+                        }
+                    case .failure: lock.withLock { _stats.failed += 1 }
                     }
-                case .failure: lock.withLock { _stats.failed += 1 }
+                    DispatchQueue.main.async { done(r) }
                 }
-                DispatchQueue.main.async { done(r) }
+            }
+            guard let read else { return go(nil) }
+            read { [self] r in
+                switch r {
+                case .success(let bytes): go(bytes)
+                case .failure(let e): lock.withLock { _stats.failed += 1 }; DispatchQueue.main.async { done(.failure(e)) }
+                }
             }
         }
     }
 
-    private func render(url: URL, rel: String, look: String, px: Int, preview: LookBases.PreviewFallback, masks: (() -> [LookMasks.Found]?)?) throws -> Data {
+    private func render(url: URL, bytes: Data?, rel: String, look: String, px: Int, preview: LookBases.PreviewFallback, masks: (() -> [LookMasks.Found]?)?) throws -> Data {
         let t0 = Date()
         let parsed = try Look.parse(look)
-        var dev = try LookPipeline.developPreview(url: url, offset: preview.offset, length: preview.length, orientation: preview.orientation, longEdge: px)
+        var dev = try bytes.map { try LookPipeline.developPreview(data: $0, orientation: preview.orientation, longEdge: px, key: "preview|\(rel)|\(preview.offset)|\(preview.length)") }
+            ?? LookPipeline.developPreview(url: url, offset: preview.offset, length: preview.length, orientation: preview.orientation, longEdge: px)
         if !parsed.locals.isEmpty, let found = masks?() { dev = dev.withMasks(found, key: LookPipeline.PhotoMasks.key(rel: rel, found)) }
         let data = try pipeline.jpeg(pipeline.apply(parsed, to: dev), quality: 0.88)
         lock.withLock { _stats.rendered += 1; _stats.lastRenderMs = Date().timeIntervalSince(t0) * 1000 }

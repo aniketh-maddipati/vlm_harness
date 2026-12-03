@@ -91,6 +91,8 @@ ok(bs && !/\/render\//.test(bs), 'large view with originals on: the embedded pre
 await key('Backslash', 350);
 let bs2 = null; for (let k = 0; k < 50 && !(bs2 && /base=jpeg/.test(bs2)); k++) { bs2 = await big(); await wait(30); }
 ok(bs2 && /\/render\//.test(bs2) && /base=jpeg/.test(bs2), 'large view, \\ again: the edit', bs2);
+const frame = await L(i => { const f = document.querySelector('[data-lumina="large-frame"][data-id="' + i + '"] div'); return f ? f.style.backgroundImage : null; }, id);
+ok(frame && /base=jpeg/.test(frame), 'large view: its frame strip shows the edit too', frame);
 await snap('3-large-edited');
 await key('Space', 500);
 t = await tile(id); s = await st();

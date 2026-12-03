@@ -253,7 +253,9 @@ nonisolated final class SetsSchemeHandler: NSObject, WKURLSchemeHandler {
         let dir = MainActor.assumeIsolated { shootFolder?() }?.appendingPathComponent(SetsEditedTiles.folderName, isDirectory: true)
         let masks = self.masks, maskPreview = SetsIngest.Preview(rel: rel, offset: o, length: l, orientation: preview.orientation)
         let id = ObjectIdentifier(task)
+        // The embedded JPEG through the ingest's bounded reader and its cache (the grid has just read it): never a read beside the ingest's.
         tiles.tile(url: file, rel: rel, look: q["look"] ?? "", px: SetsNumber.renderEdge(q["px"]), preview: preview, dir: dir,
+                   read: ingest.map { ingest in { cb in ingest.enqueue({ try ingest.storedPreview(maskPreview) }, done: cb) } },
                    masks: { masks?.waiting(rel: rel, preview: maskPreview) },
                    cancelled: { [weak self] in guard let self else { return true }; return self.lock.withLock { self.stopped.contains(id) } }) { [weak self] r in
             guard let self, !self.lock.withLock({ self.stopped.remove(id) != nil }) else { return }
