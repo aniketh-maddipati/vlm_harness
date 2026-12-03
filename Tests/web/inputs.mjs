@@ -221,6 +221,8 @@ await ctx.close();
   await page.evaluate(() => { const l = __l(); if (l.tourEnd) l.tourEnd(); l.setState({ gram: null, tour: null, glance: false }); l.setView('cull'); }); await page.waitForTimeout(600);
   const ob = await page.evaluate(() => [getComputedStyle(document.documentElement).overscrollBehaviorX, getComputedStyle(document.body).overscrollBehaviorX]);
   ok(ob[0] === 'none' && ob[1] === 'none', 'tab: no swipe-back navigation or rubber band at the page\'s edges', ob);
+  const us = await page.evaluate(() => ['[data-screen-label="1 Cull"]', '[data-tile] img'].map(q => { const e = document.querySelector(q); return e ? getComputedStyle(e).webkitUserSelect : null; }));
+  ok(us.every(v => v === 'none'), 'a double-click on a tile selects nothing (WebKit reads -webkit-user-select only)', us);
   await page.evaluate(() => __l().setState({ large: true })); await page.waitForTimeout(500);
   const b = await page.evaluate(() => { const r = [], fire = (n, type) => { const ev = new MouseEvent(type, { bubbles: true, cancelable: true, button: n }); document.body.dispatchEvent(ev); r.push(ev.defaultPrevented); };
     fire(4, 'mousedown'); fire(4, 'mouseup'); fire(4, 'auxclick'); return r; });
