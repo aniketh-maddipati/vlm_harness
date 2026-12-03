@@ -117,7 +117,7 @@ log, known = sys.argv[1], sys.argv[2].split()
 p, f, fails, ng = 0, 0, [], []
 for l in open(log, errors="replace"):
     m = re.match(r"(PASS|FAIL)\s+(\S+)", l)
-    if not m: continue
+    if not m or m[2] == "web_suites:": continue      # the summary line
     if m[2] in known:
         ng.append(f"{m[2]}:{m[1]}"); continue
     if m[1] == "PASS": p += 1
