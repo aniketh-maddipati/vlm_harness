@@ -333,6 +333,18 @@
         return out;
       }, () => null);
     },
+    // The ask line's level 2 (every build; SetsAskExamples, Apple's sentence embedding on the Mac, nothing leaves it): the asks
+    // nearest this one among the bundled examples and this shoot's kept asks. Resolves to { ready (false while the Mac builds its
+    // vectors, a few seconds after the first call), program (the nearest example's, its slots filled from the ask: "the 3
+    // sharpest boats" from "the 5 sharpest storefronts"; null past the limit), d, domain ('find' | 'layout' | 'view' | 'edit' |
+    // 'export' | 'decline'), share (the vote's), ops (the 8 ops the nearest use: the planner's small prompt), examples: [{ask,
+    // program, d, domain, src}], ms } or null. Programs are docs/ask-canvas/SPEC.md §4's; nothing is applied.
+    askExamples: (ask, opt) => {
+      const q = String(ask == null ? '' : ask).trim().slice(0, 400), o = opt && typeof opt === 'object' ? opt : {};
+      if (!q) return Promise.resolve(null);
+      const body = { ask: q }; if (typeof o.k === 'number' && isFinite(o.k)) body.k = Math.max(1, Math.min(10, Math.floor(o.k)));
+      return native('askExamples', body).then(r => (r && typeof r === 'object' && Array.isArray(r.examples) ? r : null), () => null);
+    },
     // The selections the Mac finds in a photo by itself, for Edit's automatic masks (DESIGN-ASKS
     // Prompt 28), on its embedded preview (never a RAW decode). Takes a photo path; resolves to a
     // list, subject first: [{id, kind ('subject' | 'person' | 'object' | 'sky' | 'background'), score,
@@ -1441,6 +1453,7 @@ ${GLOSS}`;
       open = null; clearTimeout(r.timer); clearInterval(r.look);
       const rec = Object.assign({ q: r.q, applied: r.applied, ok: r.ok, n: r.n, of: r.of, view: r.view, surface: 'pick', after: Date.now() - r.at, outcome }, extra || {});
       if (r.ms != null) rec.ms = r.ms;
+      if (r.program) rec.program = r.program;
       if (r.ops && r.ops.length) rec.ops = r.ops;
       if (r.looks && r.looks.length) rec.looks = r.looks.map(x => ({ h: x.h, before: x.before, after: lookOf(x.id) }));
       rec.level = r.level || (r.parsed && r.parsed.unknown && !r.parsed.unknown.length ? 'grammar' : r.ran && JSON.stringify(r.ran) !== JSON.stringify(r.parsed) ? 'match' : r.applied ? 'word' : 'none');
@@ -1495,6 +1508,7 @@ ${GLOSS}`;
       if (['grammar', 'word', 'example', 'planner', 'match'].includes(o.level)) open.level = o.level;
       if (Array.isArray(o.ops)) open.ops = opsOf({ ops: o.ops });
       if (typeof o.ms === 'number' && isFinite(o.ms) && o.ms >= 0) open.ms = Math.round(o.ms);
+      if (o.program && typeof o.program === 'object' && !Array.isArray(o.program)) { try { const s = JSON.stringify(o.program); if (s.length <= 4096) open.program = JSON.parse(s); } catch (_) {} }
       return true;
     };
     return { move: outcome => settle(outcome), note, state: () => (open ? { q: open.q, applied: open.applied, n: open.n } : null) };

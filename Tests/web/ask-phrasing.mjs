@@ -93,9 +93,29 @@ for (const [n, A] of FX.asks.entries()) {
   await reset(u0);
   const k = ix(await L(() => __lumina.logic().kept())); if (!same(k, k0)) { console.log('     (keepers not restored: ' + JSON.stringify(k) + ')'); await L(nm => { const l = __lumina.logic(), m = {}; l.data.order.forEach(id => { const p = l.data.byId[id]; if (nm.some(n => p.path && p.path.endsWith(n))) m[id] = 'keep'; }); l.setState({ marks: m }); }, [names[9], names[10]]); }
 }
+// the live loop's two (2026-12-03): B1 the count while typing is the count ⏎ shows; B3 Esc after a find leaves the line at rest, not "arranged · all"
+const live = [];
+if (only == null) {
+  const lv = (c, m, x) => { live.push(c ? null : m); console.log((c ? 'ok   ' : 'FAIL ') + m + (c ? '' : '  ' + JSON.stringify(x))); };
+  // B1: the quick answer (check false) finds 1, the checked one 3 and takes 1.5 s: typing settles on 3, ⏎ shows 3, also when ⏎ comes before the check is in
+  for (const w of ['kite', 'kites']) { for (const i of [3, 4, 11]) bridge.siglip[rel(i)][w] = 0.3; (bridge.siglipQuick = bridge.siglipQuick || {})[w] = { [rel(3)]: 0.3 }; } bridge.matchCheckMs = 1500;
+  const B1 = async early => { await L(() => { const l = __lumina.logic(); l._amC = {}; l._amWP = {}; }); await page.keyboard.press('Slash'); await page.waitForTimeout(150); await page.keyboard.press('Meta+A'); await page.keyboard.press('Backspace');
+    await page.keyboard.type('kites', { delay: 8 }); let typed = '';
+    if (early) { await page.waitForTimeout(700); } else { await page.waitForFunction(() => { const l = __lumina.logic(), a = l.state.ask, Q = a && l.askQ(l.askEff(a.q)), M = Q && l.askMatchOf(Q); return M && !M.busy; }, null, { timeout: 8000 }).catch(() => {}); await page.waitForTimeout(400);
+      typed = await L(() => { const e = document.querySelector('[data-lumina="ask-say"]'); return e ? e.textContent : ''; }); }
+    await page.keyboard.press('Enter'); await page.waitForFunction(() => { const c = window.luminaCanvas, cur = c && c.current ? c.current() : null; return cur && cur.ids; }, null, { timeout: 8000 }).catch(() => {}); await page.waitForTimeout(400);
+    const o = await look(); return { typed, shown: ix(o.ids), why: o.rep || o.why }; };
+  let r = await B1(false); lv(/\b3 photos\b/.test(r.typed) && !/\b1 photo\b/.test(r.typed) && same(r.shown, [3, 4, 11]), 'B1: typing says 3 photos, ⏎ shows the same 3', r); await reset(u0);
+  r = await B1(true); lv(same(r.shown, [3, 4, 11]), 'B1: ⏎ while the checked match is still out waits for it: 3, not the quick 1', r); await reset(u0);
+  bridge.matchCheckMs = 0;
+  // B3: a find, then Esc (the line not focused): the canvas goes home and the line is at rest, no "arranged", no "all"
+  await ask('statues'); const f = await look(); await L(() => { const el = document.activeElement; if (el) el.blur(); }); await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+  const rest = await L(() => { const e = document.querySelector('[data-lumina="ask-rest"]'), c = window.luminaCanvas, cur = c && c.current ? c.current() : null; return { state: e ? e.dataset.state : null, text: e ? e.textContent : null, ids: cur && cur.ids ? cur.ids.length : null }; });
+  lv(same(ix(f.ids), [0, 1, 2]) && rest.ids == null && rest.state === 'rest' && !/arranged|\ball\b/.test(rest.text || ''), 'B3: Esc after a find leaves the line at rest (no "arranged", no "all")', { found: ix(f.ids), rest }); await reset(u0);
+}
 const pass = res.filter(r => r.ok).length, by = {}; res.forEach(r => { const b = by[r.kind] = by[r.kind] || [0, 0]; b[1]++; if (r.ok) b[0]++; });
 console.log('\nscore ' + pass + ' / ' + res.length + '  ' + Object.entries(by).map(([k, [a, b]]) => k + ' ' + a + '/' + b).join(' · '));
 if (errors.length) console.log('page errors: ' + JSON.stringify(errors.slice(0, 3)));
 if (process.env.LUMINA_PHRASING_OUT) fs.writeFileSync(process.env.LUMINA_PHRASING_OUT, JSON.stringify(res, null, 1));
 await ctx.close(); await browser.close(); fs.rmSync(tmp, { recursive: true, force: true });
-process.exit(score ? 0 : pass === res.length && !errors.length ? 0 : 1);
+process.exit(score ? 0 : pass === res.length && !live.some(Boolean) && !errors.length ? 0 : 1);

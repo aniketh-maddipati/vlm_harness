@@ -42,6 +42,8 @@ enum SetsAskLog {
         for k in ["view", "surface"] { if let s = text(k, 16) { r[k] = s } }
         for k in ["n", "of", "after", "ms"] { if let n = count(k) { r[k] = n } }
         if let l = body["level"] as? String, levels.contains(l) { r["level"] = l }
+        // the program the line ran (SPEC.md §4), when a later level made one: a kept ask with a program joins level 2's examples
+        if let p = body["program"] as? [String: Any], JSONSerialization.isValidJSONObject(p), let d = try? JSONSerialization.data(withJSONObject: p), d.count <= maxParsed { r["program"] = p }
         // ops and looks: small JSON (op names, counts, photo handles "p12", look strings), dropped whole past their size
         for (k, n) in [("ops", maxOps), ("looks", maxLooks)] {
             if let a = body[k] as? [Any], JSONSerialization.isValidJSONObject(a), let d = try? JSONSerialization.data(withJSONObject: a), d.count <= n { r[k] = a }

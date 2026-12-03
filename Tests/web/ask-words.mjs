@@ -52,6 +52,13 @@ const sg = await L(() => { const A = window.LuminaAsk; return [A.suggest('show t
 ok(sg[0] && sg[0].q === 'show the storefront' && sg[0].to === 'storefront', 'suggest: ctx.fixes is the word it offers (shopfronts → storefront, past its own edit distance)', sg[0]);
 ok(sg[1] === null || sg[1].to === null, 'suggest without fixes: as before', sg[1]);
 
+// ---- askExamples (level 2) ----
+bridge.examples = { 'stitch these into one panorama': { program: { v: 1, do: [{ op: 'stitch', on: '@these' }] }, d: 0.07, domain: 'edit', share: 0.9, ops: ['stitch', 'view'], examples: [{ ask: 'stitch these', program: { v: 1, do: [{ op: 'stitch', on: '@these' }] }, d: 0.07, domain: 'edit', src: 'spec' }] } };
+{ const e = await L(() => window.lumina.askExamples('  stitch these into one panorama ', { k: 3 }));
+  ok(e && e.program && e.program.do[0].op === 'stitch' && e.domain === 'edit' && e.examples.length === 1, 'askExamples: the nearest example\'s program, domain and examples', e);
+  ok(bridge.exampleAsks && bridge.exampleAsks[0].ask === 'stitch these into one panorama' && bridge.exampleAsks[0].k === 3, 'the ask trimmed, k sent', bridge.exampleAsks);
+  ok(await L(() => window.lumina.askExamples('')) === null, 'no ask: null'); }
+
 // ---- the log ----
 const logs = () => bridge.askLogs || [];
 const line = async q => { await page.keyboard.press('Meta+A'); await page.keyboard.press('Backspace'); await page.keyboard.type(q, { delay: 10 }); await page.waitForTimeout(350); await page.keyboard.press('Enter'); await page.waitForTimeout(900); };
@@ -91,9 +98,9 @@ await openLine(); await line('people'); await page.waitForTimeout(WAIT + 300);
 // the menu's Undo (Edit ▸ Undo, a ⌘ key the page never sees) counts as ⌘Z
 await page.keyboard.press('Escape'); await page.waitForTimeout(200);
 await openLine(); await line('people');
-ok(await L(() => window.lumina.askNote({ level: 'example', ms: 42 })) === true, 'askNote: a later stage says it answered');
+ok(await L(() => window.lumina.askNote({ level: 'example', ms: 42, program: { v: 1, do: [{ op: 'view', on: { where: { has: 'people' } } }] } })) === true, 'askNote: a later stage says it answered');
 await L(() => window.__lumina.command('undo')); await page.waitForTimeout(300);
-{ const r = logs()[4] || {}; ok(r.q === 'people' && r.outcome === 'undo', 'Edit ▸ Undo → undo', r); ok(r.level === 'example' && r.ms === 42, 'askNote\'s level and ms are in the record', r); }
+{ const r = logs()[4] || {}; ok(r.q === 'people' && r.outcome === 'undo', 'Edit ▸ Undo → undo', r); ok(r.level === 'example' && r.ms === 42 && r.program && r.program.do[0].op === 'view', 'askNote\'s level, ms and program are in the record', r); }
 ok(await L(() => window.lumina.askNote({ level: 'planner' })) === false, 'askNote with no ask being logged: false');
 // not read and left: none
 await page.keyboard.press('Escape'); await page.waitForTimeout(200);

@@ -111,7 +111,7 @@ const PICK={
   // "3 per row" and "every 20 minutes" are read from their numbers (parse); "go to 9:30" takes the time after it.
   canvas:[
     {k:'stacks',v:'open',w:['unfurl','unfurl the stacks','unfurl stacks','unfurl all','unfurl them','expand','expand the stacks','expand stacks','expand all','expand them','open all stacks','open all the stacks','open the stacks','open stacks','open their stacks','open every stack','open up the stacks','spread them out','spread out','show every frame','show all frames','every frame','open up the bursts','open the bursts','open all the bursts','expand the bursts','unfurl the bursts','open up all the stacks','open up all stacks','open them up','open up all','open every','open them all','unfold','unfold the stacks','unfold them','fan out','fan them out']},
-    {k:'stacks',v:'fold',w:['fold','fold them','fold them up','fold up','fold the stacks','fold stacks','fold all','fold every stack','fold it all','collapse','collapse them','collapse the stacks','collapse all','close the stacks','close all stacks','close stacks','close them','restack','fold them back','fold back','fold it back','fold them back up','fold the stacks back','put them back','fold the bursts','collapse the bursts','fold all the stacks','re-stack']},
+    {k:'stacks',v:'fold',w:['fold','fold them','fold them up','fold up','fold the stacks','fold stacks','fold all','fold every stack','fold it all','collapse','collapse them','collapse the stacks','collapse all','close the stacks','close all stacks','close stacks','close them','restack','fold them back','fold back','fold it back','fold them back up','fold the stacks back','put them back','fold the bursts','collapse the bursts','fold all the stacks','re-stack','fold them all back','put them back in their stacks','back into stacks']},
     {k:'stack1',v:'open',w:['open this stack','open the stack','open stack','open it up']},
     {k:'stack1',v:'fold',w:['fold this stack','fold the stack','close this stack','close the stack','close stack']},
     {k:'zoom',v:1,w:['bigger','larger','zoom in','closer','bigger tiles','larger tiles','bigger photos','fewer per row','fewer a row']},
@@ -129,6 +129,9 @@ const PICK={
     {k:'join',w:['group these','group them','group those','stack these','stack them','stack those','make a stack','make one stack','into one stack','into a stack','join them','join these']},
     {k:'split',w:['ungroup','ungroup them','unstack','unstack them','split the stack','split them up','split up','break up','break up the stack','break them up','out of the stack','out of their stack','out of its stack']},
     {k:'select',w:['select','select these','select them','select those']},
+    {k:'select',v:'row',w:['select this row','select the row','select the whole row','select this whole row','select all of this row','select row']},
+    {k:'select',v:'rowNext',w:['and the next row','and the row below','add the next row','add the row below','one more row','the next row too']},
+    {k:'select',v:'rowPrev',w:['and the row above','add the row above','the row above too']},
     {k:'photo',w:['open it','open this','open this photo','open the photo','open photo','full screen','fullscreen','show it big','large view','big view']},
     {k:'back',w:['back','go back','step back','one back','previous view']},
     {k:'done',w:['row done','done with this row','this row is done','finish this row','finish the row']}
@@ -930,10 +933,11 @@ function resolve(st,items,ctx){
 const tdSay=s=>s==='scene'?'rows by scene':s==='auto'?'breaks follow the zoom':s==='fine'?'finer breaks':s==='coarse'?'coarser breaks':'rows at '+(s>=3600?s/3600+' h':s>=60?s/60+' min':s+' s')+' gaps';
 function cvSay(x){ const v=x.v; switch(x.k){ case 'stacks': return v==='open'?'every stack open':'stacks folded'; case 'stack1': return v==='open'?'this stack open':'stack folded';
   case 'zoom': return v==='reset'?'reset zoom':v&&v.per?v.per+' per row':v>0?(v>1?v+' steps ':'')+'bigger':(v<-1?-v+' steps ':'')+'smaller'; case 'breaks': return tdSay(v); case 'goto': return v==null?'go to ?':'go to '+hm(v);
-  case 'move': return v==='new'?'a row of their own':v<0?'to the row above':'to the row below'; case 'join': return 'into one stack'; case 'split': return 'out of the stack'; case 'select': return 'select';
+  case 'move': return v==='new'?'a row of their own':v<0?'to the row above':'to the row below'; case 'join': return 'into one stack'; case 'split': return 'out of the stack'; case 'select': return v==='row'?'select this row':v==='rowNext'?'and the row below':v==='rowPrev'?'and the row above':'select';
   case 'photo': return 'large view'; case 'back': return 'back'; case 'done': return 'row done'; } return x.k; }
 // a canvas step as the op the page runs (luminaCanvas.do): ids are the photos it works on when the phrase named some, or a step before found some ("storefronts, open their stacks")
 function cvOp(x,ids){ const o={op:x.k}; if(x.k==='zoom'){ if(x.v&&x.v.per) o.per=x.v.per; else o.v=x.v; } else if(x.k==='breaks'){ if(typeof x.v==='number') o.sec=x.v; else if(x.v==='scene') o.sec=0; else o.v=x.v; } else if(x.k==='goto') o.min=x.v; else if(x.v!=null) o.v=x.v;
+  if(x.k==='select'&&x.v){ o.row=x.v==='row'?'here':x.v==='rowNext'?'next':'prev'; delete o.v; return o; } /* a row: the cursor's, or one more */
   if(ids&&['stack1','move','join','split','select','photo'].includes(x.k)) o.ids=ids.slice(); return o; }
 const CVO=['stacks','stack1','zoom','breaks','goto','move','join','split','select','photo','back','done'];
 
