@@ -75,7 +75,7 @@ For each op and language part of [SPEC.md](SPEC.md), as of hot/dev `b727ab5f` pl
 | `spread` (n across groups) | missing | "20 that tell the day" | interpreter | Model |
 | `edge` first / last | present | `arr.edge` | `lumina-ask.js` | UI |
 | `and` / `or` / `minus` | partial | or chips, not, "the rest"; no free set algebra | interpreter | UI |
-| `regions` from Sort | partial | masks per photo in Edit only (`lumina.masks`) | `SetsMasks` batch | Mac |
+| `regions` from Sort | present | `luminaCanvas.regions(q)`: signals' things, masks' sky / background, dust spots as nodes, measured on request (≤ 200) | Sets v12 `cvRegions` | UI |
 | `for` / `groups` | missing | chain steps, no loops | interpreter | UI |
 | `if` | missing | — | interpreter | UI |
 | `ask` (one question back) | partial | declines in a line ("best how many?"); no choices, no answer turn | Sets v12 ask line | UI |
@@ -84,11 +84,11 @@ For each op and language part of [SPEC.md](SPEC.md), as of hot/dev `b727ab5f` pl
 | `@these` `@last` | partial | inside one ask (chain `cur`, `rest`); not across asks | event log | UI |
 | `@person`, `person:` names | missing | no face identity, no naming gesture | FeaturePrint on face crops + cluster + name UI | Model + UI |
 | place | missing | no place per row | tags + text + gaps | Model |
-| faces as regions | partial | Vision sees them (`SetsSignals`); boxes not exposed | `lumina.signals` | Mac |
+| faces as regions | present | face boxes from `lumina.signals`' things, each naming its person (`of`) | `cvRegions` | UI |
 | text as regions | partial | words only | `SetsTags` | Mac |
 | made items (`n1`) | missing | — | page data + `SetsShootStore` | UI + Mac |
 
-**Language: 5 present · 7 partial · 8 missing.**
+**Language: 7 present · 5 partial · 8 missing.**
 
 ## Machinery (11)
 
@@ -113,14 +113,14 @@ For each op and language part of [SPEC.md](SPEC.md), as of hot/dev `b727ab5f` pl
 | | present | partial | missing |
 |---|---|---|---|
 | ops (39) | 19 | 14 | 6 |
-| language (20) | 5 | 7 | 8 |
+| language (20) | 7 | 5 | 8 |
 | machinery (11) | 4 | 4 | 3 |
-| **all (70)** | **28** | **25** | **17** |
+| **all (70)** | **30** | **23** | **17** |
 
 **By owner, open items** (partial or missing):
 
 - UI 29.
-- Mac 14.
+- Mac 12.
 - Model 12.
 - Gemini 0: `match` is present, and its thresholds (A18) are tuning, not a gap.
 

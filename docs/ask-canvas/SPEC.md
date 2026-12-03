@@ -70,11 +70,24 @@ interface Region { id: Handle; photo: Handle; kind: 'face'|'person'|'sky'|'subje
 | photo: match (phrase → score) | `SetsAskSiglip` + `SetsAskMatch` (`lumina.match`, SigLIP 2) | `askMatchOf`; found / maybe band | present |
 | photo: alike key | `SetsNear` | `askItems().alike` | partial (Debug) |
 | photo: dust | `SetsDust` (`lumina.dust`) → `LookDust` | Edit's dust spots | present in Edit |
-| region: subject, person, object, background, sky | `SetsMasks` (`lumina.masks`, Vision instances + saliency + sky) → `LookMasks` | Edit's mask list | present in Edit, one photo at a time |
-| region: face boxes | Vision (inside `SetsSignals`) | not exposed | partial |
+| region: subject, person, object, background, sky | `SetsMasks` (`lumina.masks`, Vision instances + saliency + sky) → `LookMasks` | `luminaCanvas.regions(q)` (nodes); Edit's mask list | present |
+| region: face, person, animal, object boxes | Vision (inside `SetsSignals`, `things`) | `luminaCanvas.regions(q)`: a face's `of` names its person | present |
 | region: text boxes | Vision text (inside `SetsTags`) | words only | partial |
-| region: dust spots | `LookDust` registry | Edit | present |
+| region: dust spots | `SetsDust` (`lumina.dust`) / Edit's search (`luminaDustResult`) | `luminaCanvas.regions({kind:'dust'})` | present |
 | made items (stitch, HDR) | none | — | missing |
+
+**Regions on the page.** `luminaCanvas.regions({ids?, kind?, measure?})` gives one node per thing inside each photo:
+`{id: '<photo>#<thing>', photo, kind, box, area, label?, of?, sharp?, src}`. Each box is `[x, y, w, h]`, fractions of the
+photo from its top left.
+
+- The kinds are face, person, animal, object, subject, sky, background and dust.
+- The sources are signals' things first, then masks' selections that signals don't have (sky, background), then the
+  dust spots.
+- `ids` defaults to what the canvas shows.
+- Without `measure`, only what is already measured answers. With it, the Mac is asked once per photo (at most 200,
+  the program budget) and the answer is cached with the shoot's signals.
+- The answer also says how many photos were `measured` out of the `total`.
+- `Tests/web/canvas-ops.mjs` checks it.
 
 The checker's world (`Tools/askplan/world.mjs`) is the page's own sample shoot (107 photos, 9 rows, 7 bursts,
 1 bracket, 3 bodies) read headless. Fixture signals stand in for what the sample has no measure of: tags, names, text,
