@@ -88,6 +88,9 @@
   // AirDrop into Photos: the Mac names RAWs that arrived (set in patch, below; __lumina.phoneAirdrop calls it),
   // and the id of the shoot of arrivals, while it is the open one (lumina.airdropShoot).
   let phoneAirdropTell = null, phoneAirdropShoot = null, phoneAirdropSay = null;
+  // Tether iPhone (Debug builds): the Mac's state ({on, device, line, arrived, …}) and the copies it made into the open
+  // shoot's iPhone/ folder (a listing that joins the shoot). Set in patch, below; __lumina.phoneTether* call them.
+  let phoneTetherSay = null, phoneTetherJoin = null;
   // realInfo arrives when the read ends. Until then the folder name is on the read itself, so a
   // photo opened in Edit mid-read still has a path the canvas can find.
   const shootName = l => (l && l.state.realInfo && l.state.realInfo.name) || (reading && reading.name) || '';
@@ -1103,14 +1106,18 @@ ${GLOSS}`;
     const readOne = async (f, xmpMap) => {
       const rel = f.rel, name = rel.split('/').pop();
       const head = new Uint8Array(await (await get(media('head', { p: rel }))).arrayBuffer());
-      const m = LuminaCore.parseHead(head, f.size); if (!m) throw new Error('unreadable');
+      // A JPEG (Tether iPhone's copies; the Mac lists them only in a Debug build): its Exif block read as the page's
+      // readOne reads one, and the whole file is its preview.
+      const isJ = /\.jpe?g$/i.test(name), tf = isJ ? LuminaCore.jpegTiff(head) : null;
+      const m = isJ ? Object.assign((tf && LuminaCore.parseHead(tf, f.size)) || {}, { previews: [[0, f.size]] }) : LuminaCore.parseHead(head, f.size); if (!m) throw new Error('unreadable');
       let blob = null, pq = null, nt = null;
       // The page tries each embedded preview in turn; the first that starts FF D8 wins.
       for (const [po, pl] of (m.previews && m.previews.length ? m.previews : m.preview ? [m.preview] : [])) {
         if (po + pl > f.size) continue;
         const q = { p: rel, o: po, l: pl, ori: m.orient || 1 };
-        // As stored (ori 1): the page's own canvas turns it, below.
-        const b = await (await get(media('preview', Object.assign({}, q, { ori: 1 })))).blob();
+        // As stored (ori 1): the page's own canvas turns it, below. A JPEG carries its Orientation tag, which the
+        // browser's decode honours by itself: the Mac turns it upright instead (no tag left) and the page doesn't.
+        const b = await (await get(media('preview', Object.assign({}, q, { ori: isJ ? q.ori : 1 })))).blob();
         const sig = new Uint8Array(await b.slice(0, 2).arrayBuffer());
         if (sig[0] !== 0xFF || sig[1] !== 0xD8) continue;
         blob = b; pq = q;
@@ -1132,7 +1139,7 @@ ${GLOSS}`;
       let me = null, portrait = false, tb = null, srcPx = null;
       try {
         if (!blob) throw 0;
-        const ori = m.orient || 1;
+        const ori = isJ ? 1 : m.orient || 1;
         // The page's 360 px measuring bitmap: the same two calls as the page (turn upright, then
         // createImageBitmap at 360, 'medium'), made in a worker when there is one. In the page they
         // decode the whole embedded JPEG on its main thread, which is what a read waits on; the
@@ -1407,6 +1414,34 @@ ${GLOSS}`;
       logic.addArrived = () => (adMine().length ? adOpen() : addArrived0());
       // Left on before the app was quit, or the page reloaded: the Mac watches again (no panel) and says what waits.
       native('phoneAirdrop', { on: null }).then(adState, () => {});
+    }
+
+    // Tether iPhone (Debug builds; the Mac's half is SetsBridge `phoneTether`, PhoneTether, PhoneTetherDevice). The switch
+    // on the Phone photos page turns it on; an iPhone on the USB cable then has each new shot copied (verified) into the
+    // open shoot's iPhone/ folder, and the copies join the shoot as a folder added to it does. A Release build has no
+    // such op: the switch stays hidden (lumina.tether undefined).
+    if (!cfg.parity) {
+      const tState = st => {
+        if (!st || typeof st !== 'object') return st;
+        logic.setState({ tether: { on: !!st.on, device: st.device || null, line: String(st.line || ''), arrived: +st.arrived || 0, waiting: +st.waiting || 0, failed: +st.failed || 0, why: st.why || '', lastSec: st.lastSec == null ? null : +st.lastSec } });
+        if (tQueue.length) tJoin(null);
+        return st;
+      };
+      const tQueue = [];
+      const tJoin = async L => {
+        if (L) tQueue.push(L);
+        if (reading || !joinSource || !lastL || !(logic.real && logic.real.length)) return;   // after the read: the Mac sends again on shootOpened
+        while (tQueue.length) {
+          const all = tQueue.splice(0), files = [].concat(...all.map(x => x.files || []));
+          await joinSource(Object.assign({}, all[all.length - 1], { files, source: 'iPhone' }));
+        }
+      };
+      phoneTetherSay = tState; phoneTetherJoin = tJoin;
+      native('phoneTether', { on: null }).then(st => {
+        if (!st || typeof st !== 'object') return;
+        window.lumina.tether = on => native('phoneTether', { on: on == null ? null : !!on }).then(tState);
+        tState(st); logic.forceUpdate();
+      }, () => {});
     }
 
     // Sidecars (SAFETY.md 1): written by the Mac INTO the shoot folder, next to each RAW. Atomic,
@@ -2317,6 +2352,9 @@ ${GLOSS}`;
     phoneAirdrop(b) { if (phoneAirdropTell) phoneAirdropTell(b); },
     // SetsBridge.phoneAirdropWentAway: the watch stopped by itself ({on: false, why}).
     phoneAirdropState(st) { if (phoneAirdropSay) phoneAirdropSay(st); },
+    // SetsBridge.phoneTetherSay: Tether iPhone's state; phoneTetherPump: copies made, as a listing to join the shoot.
+    phoneTetherState(st) { if (phoneTetherSay) phoneTetherSay(st); },
+    phoneTetherArrived(L) { if (phoneTetherJoin) phoneTetherJoin(L); },
     openFolder() { const l = window.__lumina.logic(); if (l) l.openFolder(true); },
     undo() {
       const a = document.activeElement;

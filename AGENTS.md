@@ -95,6 +95,7 @@ node Tests/web/stills-reversible.mjs        # Stills: every move has an inverse 
 node Tests/web/ingest-sources.mjs            # Lumina Ingest (Debug): cards and usual folders under Drop, the C key, other kinds of file still copied, a lost library said; a stand-in for IngestHost
 node Tests/web/ingest-shoots.mjs             # Lumina Ingest (Debug): shoots proposed from gaps, split here / merge with next and undo, a shoot named, the folder pattern, the folders listed before the copy and copied as listed
 node Tests/web/phone-airdrop.mjs            # AirDrop into Photos: Watch Downloads in the app, arrivals on the Phone tile and page, one click into Pick, more join the shoot (the Mac's half: PhoneAirdropTests, PhoneAirdropBridgeTests)
+node Tests/web/phone-tether.mjs            # Tether iPhone (Debug): the Phone page's switch, "iPhone · N arrived" in the key bar, the Mac's copies (shoot/iPhone/) joining the shoot in time order, phone JPEGs read upright (the Mac's half: PhoneTetherTests; the device half needs a phone)
 python3 Scripts/trust_check.py               # docs/release/TRUST.md's inventory against the code (CI: design handoff)
 node Tests/web/parity.mjs                    # screens-* in prototype vs app parity mode, every snapshot diffed
 node Tests/web/stills-preview.mjs             # the Stills web preview (Scripts/build-stills-preview.sh → lumina-still.pages.dev) built and opened: draws, Edit mounts, no other host, its content policy refuses nothing; main deploys it (.github/workflows/previews.yml)
