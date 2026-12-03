@@ -52,7 +52,7 @@ time axis     large view and open stacks · capture time per frame · gold: most
 − +           tile size: columns that fill the row · = at one per row opens the photo · smaller than the usual size, rows merge toward the whole day as the tiles shrink (20 min · 1 h · 3 h gaps), = brings them back by scene · 0 resets both
               large view: zoom in / out · − at Fit goes back to the grid
 B / ⇧B        split / merge here (row or stack)
-V             go through the bursts: the best three side by side, the pick marked, every face close up · ← → choose · K keep · R not kept · ⏎ next burst · ⇧⏎ back · esc back to Sort
+V             go through the bursts in the grid: each burst open, the pick marked, the cursor's faces close up beside it · K keep · R not kept · ⏎ next burst · ⇧⏎ back · C compare this burst side by side · esc back to Sort
 H             hide key bar · ?  all keys
 Tab           move between buttons · ⏎ or Space presses the focused one · esc returns to the grid
 
