@@ -27,10 +27,14 @@ Work you do with your hands on the code, one file or a few:
 - In-editor Swift / JS edits, quick refactors and renames inside one area.
 - Reading and navigating code, asking about a function, jump-to-definition.
 - Small fixes you can see the whole of before saving.
+- Bounded probes on the Mac (`bash Scripts/probe.sh …`): every test and probe run must go through
+  `Scripts/test_guard.py` (which enforces `~/LuminaEvidence/.screen.lock` and
+  `~/LuminaEvidence/.tests-off`). Never remove `~/LuminaEvidence/.tests-off`, and never start long
+  runs (`LUMINA_LONG=1`, `LUMINA_DISK_IMAGES=1`, fuzz, fault, stress, consistency, UI tests) unless
+  explicitly asked.
 
 Cursor's rules (`.cursor/rules/lumina.mdc`) point it at AGENTS.md's rules that bite. Cursor does
-not run the probe, sync the design, push or open PRs: hand that to Claude Code (`ci_local.sh`, then
-`pr-shepherd`).
+not sync the design, push or open PRs: hand that to Claude Code (`ci_local.sh`, then `pr-shepherd`).
 
 ## Grok (cheap reads, through the loop only)
 
