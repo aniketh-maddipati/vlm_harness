@@ -206,6 +206,16 @@ nonisolated struct SetsShootStore {
         try SetsFileOps.replaceOwn(json, at: try dir(id).appendingPathComponent("askindex.json"))
     }
 
+    /// Each face's age from the ask line's vision model (`ages.json`, Debug builds: `SetsAskAges.Kept`): boxes and
+    /// numbers only, no names, no pixels. Nil when none were kept; removed with the shoot.
+    func askAges(_ id: String) -> Data? {
+        try? Data(contentsOf: dir(id).appendingPathComponent("ages.json"))
+    }
+
+    func saveAskAges(_ id: String, _ json: Data) throws {
+        try SetsFileOps.replaceOwn(json, at: try dir(id).appendingPathComponent("ages.json"))
+    }
+
     /// Wide search's SigLIP 2 index of the shoot (`siglip.json`, `SetsAskMatch.Kept`: one vector per photo, no pixels).
     func askSiglip(_ id: String) -> Data? {
         try? Data(contentsOf: dir(id).appendingPathComponent("siglip.json"))

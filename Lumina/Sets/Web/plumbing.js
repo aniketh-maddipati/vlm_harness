@@ -508,6 +508,23 @@
         return { photos, indexed: +r.indexed || 0, total: +r.total || list.length, running: !!r.running, ahead: +r.ahead || 0, model: r.model !== false };
       }, () => null);
     },
+    // Each face's age in the photos named, for asks that name people by age ("aunts and uncles", "the kids"; Debug builds:
+    // the op exists only there, and nothing is asked unless the host set window.luminaAsk). The Mac answers with what it holds
+    // and, when `opt.fill` is not false, ages the rest in the background (SetsAskAges: SetsFaces' boxes cropped from the embedded
+    // preview, six faces to a request to the vision model on the loopback, kept with the shoot as numbers). No names, no face
+    // prints. Resolves to { photos: {path: [{box, age, sure}]}, measured, total, running, model } or null (no such op).
+    ages: (rels, opt) => {
+      const list = [], o = opt && typeof opt === 'object' ? opt : {};
+      for (const r of (Array.isArray(rels) ? rels : [])) { const P = window.luminaAsk ? previewAt.get(String(r)) : null; if (P) list.push(P); }
+      if (!list.length) return Promise.resolve(null);
+      return native('askAges', { items: list, fill: o.fill !== false }).then(r => {
+        if (!r || typeof r !== 'object' || !r.photos || typeof r.photos !== 'object') return null;
+        const photos = {}, num = v => typeof v === 'number' && isFinite(v);
+        for (const P of list) { const f = r.photos[P.p]; if (!Array.isArray(f)) continue;
+          photos[P.p] = f.filter(x => x && typeof x === 'object').map(x => ({ box: Array.isArray(x.box) ? x.box.slice(0, 4) : null, age: num(x.age) ? x.age : null, sure: num(x.sure) ? x.sure : null })); }
+        return { photos, measured: +r.measured || 0, total: +r.total || list.length, running: !!r.running, model: r.model !== false };
+      }, () => null);
+    },
     // Where a thing the ask line named is in each photo, and how sharp it is there (Debug builds: the op exists
     // only there, and nothing is asked unless the host set window.luminaAsk): "clock tower sharpest first" ranks by
     // the tower, not by a passer-by in front of it. A vision model on the Mac (SetsAskModel.locate, LM Studio on the
@@ -976,7 +993,7 @@ ${GLOSS}`;
   const events = [];
   // A Release app (`loopback: false`) has no model on the Mac's loopback: no askModel, askLocate or askIndex op. The page
   // then sees no lumina.askModel / locate / askIndex, and sends a word it can't read to the image match instead.
-  if (cfg.loopback === false) { delete window.lumina.askModel; delete window.lumina.locate; delete window.lumina.askIndex; }
+  if (cfg.loopback === false) { delete window.lumina.askModel; delete window.lumina.locate; delete window.lumina.askIndex; delete window.lumina.ages; }
   // Nor, without `signals: true`, the signals ops (SetsSignals, Debug and the probe's builds): no lumina.signals / query.
   if (cfg.signals === false) { delete window.lumina.signals; delete window.lumina.query; }
   // Parity mode (test only): the storage meter is measured the prototype's way (see patch), so the page

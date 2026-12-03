@@ -60,6 +60,8 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     private(set) lazy var askIndex = SetsAskIndex(ingest: ingest)
     /// The most photos one `askIndex` call may name `first` (the rows on screen and an ask's candidates).
     static let maxFirst = 240
+    /// Each face's age for asks that name people by age (`lumina.ages`). Debug builds only.
+    private(set) lazy var askAges = SetsAskAges(ingest: ingest)
     #endif
     /// SigLIP 2's embedding of each photo, for wide search (`lumina.match`, `lumina.matchIndex`): the bundled Core ML models
     /// in every build; a Debug build with `LUMINA_ASK_SIGLIP=server` uses the research server on the loopback instead.
@@ -873,6 +875,24 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             let held = askIndex.held(items)
             for (p, e) in held { out[p.rel] = ["tags": e.tags, "subject": e.subject] }
             return (["photos": out, "indexed": held.count, "total": items.count, "running": askIndex.running > 0, "ahead": askIndex.ahead, "model": !askIndex.noModel], nil)
+        case "askAges":
+            // Each face's age in the photos named, for asks that name people by age ("aunts and uncles", "the kids";
+            // Debug builds only, Release has no such op): answered at once with what is held ({path: [{box, age,
+            // sure}]}); with `fill`, the rest is asked in the background: SetsFaces' boxes cropped from the embedded
+            // preview, six faces to a request to the vision model on the Mac's loopback (127.0.0.1:1234, LM Studio),
+            // two in flight, none while the line's own question runs, kept with the shoot (`ages.json`: boxes and
+            // numbers, no names, no pixels). `measured`, `total`, `running` and `model` say how far it is.
+            let items = (body["items"] as? [[String: Any]] ?? []).compactMap(Self.ingestPreview)
+            if let id = shootId, body["fill"] as? Bool ?? true {
+                let shoots = shoots, ag = askAges, fc = faces
+                askAges.fill(items, faces: { p in await fc.faces(p)?.map(\.box) }, model: askModel) {
+                    if let json = ag.kept(items) { try? shoots.saveAskAges(id, json) }
+                }
+            }
+            var out: [String: Any] = [:]
+            let held = askAges.held(items)
+            for (p, f) in held { out[p.rel] = f.map { x -> [String: Any] in var d: [String: Any] = ["box": x.b]; if let a = x.a { d["age"] = a }; if let s = x.s { d["sure"] = s }; return d } }
+            return (["photos": out, "measured": held.count, "total": items.count, "running": askAges.running, "model": !askAges.noModel], nil)
         #endif
         case "askSiglip":
             // Wide search's index of the photos named: each photo's embedded preview at 768 px goes through the bundled
@@ -1075,6 +1095,8 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             #endif
             #if DEBUG
             if let kept = shoots.askIndex(id) { askIndex.seed(kept) }
+            askAges.clear()
+            if let kept = shoots.askAges(id) { askAges.seed(kept) }
             #endif
             faces.clear()
             if let kept = shoots.faces(id).flatMap(SetsFaces.Kept.decode) { faces.seed(kept) }

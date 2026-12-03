@@ -190,7 +190,7 @@ export class Bridge {
   async serve(msg) {
     const { op } = msg; this.calls.push(op); (this.last = this.last || {})[op] = msg;
     // A Release app (bridge.release): the Debug-only ops are not there, so the call fails as an unknown op does in SetsBridge.
-    if (this.release && ['askModel', 'askLocate', 'askIndex', 'signals', 'signalsQuery'].includes(op)) { (this.refused = this.refused || []).push(op); throw new Error('unknown op ' + op); }
+    if (this.release && ['askModel', 'askLocate', 'askIndex', 'askAges', 'signals', 'signalsQuery'].includes(op)) { (this.refused = this.refused || []).push(op); throw new Error('unknown op ' + op); }
     switch (op) {
       case 'ready': this.readyMsg = msg; return !(msg.missing && msg.missing.length);
       case 'recents': return this.index.map(s => ({ id: s.id, d: s.d, n: s.n, dec: s.dec || 0, kp: s.kp || 0, last: s.last || '', where: s.path }));
@@ -285,6 +285,11 @@ export class Bridge {
       case 'askIndex': { (this.indexAsks = this.indexAsks || []).push(msg); if (!this.index4b) return null; const items = (msg.items || []).filter(q => q && q.p), photos = {}; let n = 0;
         for (const q of items) { const e = this.index4b[q.p]; if (e && (this.indexHeld == null || n < this.indexHeld)) { photos[q.p] = e; n++; } }
         return { photos, indexed: n, total: items.length, running: msg.fill !== false && this.indexHeld != null && n < items.length, ahead: 0, model: true }; }
+      // each face's age (Debug: SetsAskAges on the loopback): bridge.ages = {rel: [{box, age, sure}]}; bridge.agesHeld = how many photos it has aged so far
+      // (all when unset); bridge.agesModel false = no model answered. msg.fill false reads only.
+      case 'askAges': { (this.agesAsks = this.agesAsks || []).push(msg); if (!this.ages) return null; const items = (msg.items || []).filter(q => q && q.p), photos = {}; let n = 0;
+        for (const q of items) { if (this.agesHeld != null && n >= this.agesHeld) break; photos[q.p] = this.ages[q.p] || []; n++; }
+        return { photos, measured: n, total: items.length, running: msg.fill !== false && n < items.length, model: this.agesModel !== false }; }
       // wide search (Debug: SetsAskSiglip, SigLIP 2 on the loopback): bridge.siglip = {rel: {phrase: p}}; no bridge.siglip = no server
       case 'askSiglip': { (this.siglipAsks = this.siglipAsks || []).push(msg); const items = (msg.items || []).filter(q => q && q.p);
         if (!this.siglip) return { indexed: 0, total: items.length, running: false, model: false };

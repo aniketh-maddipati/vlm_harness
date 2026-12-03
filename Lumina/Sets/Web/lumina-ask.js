@@ -36,6 +36,11 @@ const PICK={
     {k:'rest',v:true,w:['the rest','rest','everything else','all the rest','the others','others','the other ones']},
     {k:'has',v:'sky',w:['sky','skies']},
     {k:'has',v:'people',w:['people','person','faces']},
+    // people by age, relative to the shoot (LuminaAsk.cohort over lumina.ages: each face's age from the Mac's vision model): the canvas rearranges in tiers, sure, maybe, the rest; nothing hides
+    {k:'age',v:'older',w:['aunts and uncles','older relatives','aunts','uncles','aunties','auntie','aunt','uncle','elders','older guests','older people','older folks','the older generation','parents','relatives','older ones','the elders']},
+    {k:'age',v:'senior',w:['grandparents','grandparent','grandmas','grandpas','grandma','grandpa','grandmother','grandfather','grandmothers','grandfathers','seniors','elderly','the elderly','old people','oldest']},
+    {k:'age',v:'child',w:['kids','children','child','kid','little ones','toddlers','babies','baby','the kids']},
+    {k:'age',v:'young',w:['younger folks','young people','younger people','young ones','younger ones','young adults','younger guests','the younger generation','youngsters']},
     {k:'has',v:'words',w:['read','readable','legible','lettering','writing']},
     {k:'is',v:'sharp',w:['sharp']},
     {k:'focus',v:'on',w:['in focus','focused','focus on','focus on the subject','focus landed','nailed focus','focus nailed']},
@@ -911,6 +916,7 @@ const TEST={
   rest:(it,v,ctx)=>!!(ctx&&ctx.rest&&ctx.rest.has(it.id)), // the photos a step before left out (chain)
   where:(it,v,ctx)=>{ const c=ctx.cursor||{}; return v==='all'?true:v==='row'?c.row!=null&&it.row===c.row:v==='stack'?c.stack!=null&&it.stack===c.stack:!!ctx.selection&&[...ctx.selection].includes(it.id); },
   has:(it,v)=>v==='words'?Array.isArray(it.text)&&it.text.length>0:it[v]===true,
+  age:(it,v)=>!!(it.ageTier&&it.ageTier[v]), // a face of that age in the photo, sure or maybe (LuminaAsk.cohort); the page shows the rest below, never hides it
   tag:(it,v)=>Array.isArray(it.tags)&&it.tags.includes(v),
   focus:(it,v)=>Q3(it.focus,f=>f===v),
   hi:(it,v)=>Q3(it.hi,h=>v==='blown'?h!=='none':v==='fixable'?h==='there'||h==='rebuild':h===v),
@@ -930,7 +936,7 @@ function matches(it,scope,ctx){
   return true;
 }
 const SAY={kind:{photo:'photos',video:'clips',raw:'RAW',jpeg:'JPEG',phone:'phone'},state:{new:'new',here:'already here',unread:'unreadable'},copy:{ok:'copied',bad:'not copied'},
-  keep:{true:'kept',false:'not kept'},rest:{true:'the rest'},where:{row:'this row',stack:'this stack',selection:'selected',all:'everything'},has:{sky:'with sky',people:'with people',words:'with words'},is:{sharp:'sharp',soft:'soft',retake:'retakes',dark:'dark',bright:'bright',tall:'vertical',wide:'horizontal'},
+  keep:{true:'kept',false:'not kept'},rest:{true:'the rest'},where:{row:'this row',stack:'this stack',selection:'selected',all:'everything'},has:{sky:'with sky',people:'with people',words:'with words'},age:{older:'older relatives',senior:'grandparents',child:'the kids',young:'younger folks'},is:{sharp:'sharp',soft:'soft',retake:'retakes',dark:'dark',bright:'bright',tall:'vertical',wide:'horizontal'},
   focus:{on:'in focus',behind:'focus missed'},hi:{blown:'blown',fixable:'blown, fixable',gone:'blown, gone'},sky:{blue:'blue sky',grey:'grey sky',white:'white sky',warm:'warm sky',dark:'dark sky'},eyes:{shut:'eyes shut',open:'eyes open'},cut:{off:'cut off'},expo:{lift:'needs a lift',clean:'clean lift',grain:'lift with grain',ok:'well exposed'}};
 if(S&&S.say) Object.assign(SAY,S.say);
 // how many photos can't say for a quality chip (null), so "none in focus" is never read as "all out of focus"
@@ -948,7 +954,7 @@ function resolve(st,items,ctx){
   let set=items.filter(it=>matches(it,st.scope,ctx));
   const E=st.arr&&st.arr.edge; if(E){ const byT=set.filter(it=>it.date).sort((a,b)=>a.date-b.date||a.id-b.id); if(E.min){ const all=items.filter(it=>it.date).map(it=>it.date), t1=Math.max(...all), t0=Math.min(...all), w=E.min*6e4; set=E.end==='first'?byT.filter(it=>it.date<t0+w):byT.filter(it=>it.date>t1-w); } else set=E.end==='first'?byT.slice(0,E.n):byT.slice(-E.n); steps.push({k:'edge',v:E,not:false,text:edgeSay(E),n:set.length}); } // the first photo of the night: by the clock
   // a measured word nobody has measured yet says so; it never quietly matches nothing
-  const field=c=>S&&S.field?S.field(c):c.k==='has'?(c.v==='words'?'text':c.v):c.k==='is'?(c.v==='retake'?'retake':c.v==='dark'||c.v==='bright'?'lum':c.v==='tall'||c.v==='wide'?'tall':'sharp'):c.k==='tag'?'tags':c.k==='text'?'text':c.k==='time'?'date':QK.includes(c.k)?'sig':null;
+  const field=c=>S&&S.field?S.field(c):c.k==='has'?(c.v==='words'?'text':c.v):c.k==='is'?(c.v==='retake'?'retake':c.v==='dark'||c.v==='bright'?'lum':c.v==='tall'||c.v==='wide'?'tall':'sharp'):c.k==='tag'?'tags':c.k==='text'?'text':c.k==='time'?'date':c.k==='age'?'ageTier':QK.includes(c.k)?'sig':null;
   const missing=[...new Set(st.scope.map(field).filter(f=>f&&!items.some(it=>it[f]!=null)))];
   if(st.arr&&st.arr.each==='row'&&(!st.verb||st.verb.k!=='best'||!st.verb.n)){ const P=propose(set), keep=new Set(P.ids); set=set.filter(it=>keep.has(it.id)); steps.push({k:'pick',v:'row',not:false,text:'best of each row',n:set.length}); } // the first pass: one proposed pick per row
   else if(st.verb&&st.verb.k==='best'&&!st.verb.n&&st.arr&&st.arr.each){ const top={}; // the sharpest of each stack; photos on their own are left as they are
@@ -994,7 +1000,7 @@ function plan(st,items,ctx){
   if(A.view){ xo.push({op:'tv',kind:A.view}); xu.push({op:'tv',kind:null}); xs.push(VIEWSAY[A.view]); }
   const CV=A.canvas||[]; if(CV.some(x=>x.k==='goto'&&x.v==null)) return no('go to what time? say one: go to 9:30'); if(CV.length&&st.unknown.length) return no('"'+st.unknown[0]+'" is not a word it knows'); /* unfurl the clouds: never every stack */
   const plus=p=>{ if(p.ok&&CV.length){ const ids=st.scope.length||ctx.view?r.ids:null, cs=CV.map(cvSay); if(st.scope.length&&CV.every(x=>['stack1','move','join','split','select','photo','export'].includes(x.k))&&p.ops.length===1&&p.ops[0].op==='view'){ p.ops=[]; p.undo=[]; p.report=''; } /* the photos named are what the step works on (select the storefronts), not a filter */ CV.forEach(x=>{ xo.push(cvOp(x,ids)); xu.push({op:x.k,restore:true}); }); xs.push(...cs); p.canvasSay=cs; } if(!p.ok||!xo.length) return p; p.ops=p.ops.concat(xo); p.undo=xu.concat(p.undo); p.report=(p.report?p.report+' · ':'')+xs.join(' · '); return p; };
-  const r=resolve(st,items,ctx); if(r.missing.length) return no(({sig:'focus and exposure',tags:'what is in the photos',text:'text in the photos'}[r.missing[0]]||r.missing[0])+' has not been measured for this shoot yet');
+  const r=resolve(st,items,ctx); if(r.missing.length) return no((r.missing[0]==='ageTier'?'ages are being read on the Mac (⏎ waits for them)':({sig:'focus and exposure',tags:'what is in the photos',text:'text in the photos'}[r.missing[0]]||r.missing[0])+' has not been measured for this shoot yet'));
   // the burst pass, only when the words say bursts ("go through the bursts", "eyes open first", "bursts with people", "compare this burst"): Sort's own grid on the
   // bursts, or with "compare" / side by side each burst's best three side by side. A find with "one at a time" or "compare" is a temporary view (the tv op), not this.
   { const BV=A.bv||[];
@@ -1234,6 +1240,38 @@ return {CVO,cvSay,judge,judgeWords,pickScore,propose,JUDGE,unknowns,WORDS,contex
 // LuminaAsk is Pick's line, as before; LuminaAsk.surface('skim') is the same engine over clips, 'edit' over the look, 'export' over the Save and Export steps (each built once, when first asked for)
 const SURFACES={skim:SKIM,edit:EDIT,export:EXPORT}, BUILT={}, LuminaAsk=build(null);
 LuminaAsk.span=SPAN;
+// People by age, relative to the shoot ("aunts and uncles", "grandparents", "the kids", "younger folks"). faces: every face the Mac aged
+// ([{id, age, sure}], id = its photo; lumina.ages). The vision model's ages run high and narrow on young adults (on mehendi the bride is
+// 34 to it), so no absolute band is trusted: the faces split in two by age (2-means), the lower cluster is the shoot's young cohort (the
+// couple and their friends, the most photographed), and each word is read against it (Tools/peopleage/REPORT.md, 188 faces labelled):
+//   older relatives: sure past the split (and 6 spreads past the young median), maybe past 3 spreads; spread = the young cohort's median
+//     absolute deviation, at least 1.5 years. Mehendi: split 45, young 34 ± 1.5 → 14 sure (14 right), 11 maybe (4 right), 0 young called sure.
+//   grandparents: 6 spreads past the young median and min(68, older median + 15) sure, min(60, older median + 8) maybe; the older median is
+//     every face past 3 spreads (mehendi: 48 → 75 / 85 sure, the three at 58 maybe).
+//   the kids: at most min(12, young median − 12) sure, min(17, young median − 6) maybe.
+//   younger folks: past the kids' maybe and within 2 spreads over the young median sure, 3 maybe.
+// A face the model said it was unsure of (sure < 0.5) is never more than maybe. A photo takes its best face's tier: 1 sure, 2 maybe.
+// Returns null under 4 aged faces. Nothing here names anyone: a face is an age.
+LuminaAsk.cohort=function(faces){
+  const F=(Array.isArray(faces)?faces:[]).filter(f=>f&&f.id!=null&&typeof f.age==='number'&&isFinite(f.age)), A=F.map(f=>f.age).sort((a,b)=>a-b);
+  if(A.length<4) return null;
+  const mean=x=>x.reduce((a,b)=>a+b,0)/x.length, med=x=>{ const y=x.slice().sort((a,b)=>a-b), n=y.length; return n%2?y[n>>1]:(y[n/2-1]+y[n/2])/2; };
+  let lo=A[0], hi=A[A.length-1]; for(let i=0;i<60;i++){ const t=(lo+hi)/2, a=A.filter(x=>x<=t), b=A.filter(x=>x>t); if(!a.length||!b.length) break; const l2=mean(a), h2=mean(b); if(l2===lo&&h2===hi) break; lo=l2; hi=h2; }
+  const split=(lo+hi)/2, low=A.filter(x=>x<=split), high=A.filter(x=>x>split), ym=med(low), sp=Math.max(1.5,med(low.map(x=>Math.abs(x-ym)))), O=A.filter(x=>x>ym+3*sp), om=O.length?med(O):null; /* the older faces: every face clearly past the young cohort (a lone grandparent can be a 2-means cluster of its own) */
+  const two=high.length>=2&&hi-lo>=8; /* an older cohort of its own; else only a face far past the young one is sure */
+  const T={ older:x=>x>Math.max(two?split:-1,ym+6*sp)?1:x>ym+3*sp?2:0,
+    senior:x=>om==null||x<=ym+6*sp?0:x>=Math.min(68,om+15)?1:x>=Math.min(60,om+8)?2:0,
+    child:x=>x<=Math.min(12,ym-12)?1:x<=Math.min(17,ym-6)?2:0,
+    young:x=>x<=Math.min(17,ym-6)?0:x<=ym+2*sp?1:x<=ym+3*sp?2:0 };
+  const tiers={older:{},senior:{},child:{},young:{}};
+  for(const f of F) for(const k in T){ let t=T[k](f.age); if(t===1&&typeof f.sure==='number'&&f.sure<0.5) t=2; if(t&&(!tiers[k][f.id]||t<tiers[k][f.id])) tiers[k][f.id]=t; }
+  const r=x=>Math.round(x);
+  return {faces:A.length,split:r(split*10)/10,young:{median:ym,spread:sp},older:om==null?null:{median:om},twoCohorts:two,tiers,
+    say:'young ≈ '+r(ym)+(om!=null?' · older ≈ '+r(om):'')+' · '+A.length+' faces'};
+};
+// The tiers of one age word over the photos given, in their order: [{ids sure}, {ids maybe}, {ids rest}]; nothing is left out.
+LuminaAsk.cohortTiers=function(co,word,ids){ const T=co&&co.tiers&&co.tiers[word]||{}, out=[[],[],[]]; for(const id of ids||[]) out[T[id]===1?0:T[id]===2?1:2].push(id); return {sure:out[0],maybe:out[1],rest:out[2]}; };
+LuminaAsk.COHORT_SAY={older:'older relatives',senior:'grandparents',child:'the kids',young:'younger folks'};
 LuminaAsk.surface=name=>SURFACES[name]?(BUILT[name]||(BUILT[name]=build(SURFACES[name]))):null;
 g.LuminaAsk=LuminaAsk; if(typeof module!=='undefined'&&module.exports) module.exports=LuminaAsk;
 })(typeof window!=='undefined'?window:globalThis);
