@@ -67,8 +67,14 @@ fi
 # 4. Optional sample JPEG uploads (never ship fake uploads unless explicitly requested)
 if [[ -n "${SAMPLE_UPLOADS_DIR:-}" && -d "$SAMPLE_UPLOADS_DIR" ]]; then
   mkdir -p "$PUB/uploads"
-  cp "$SAMPLE_UPLOADS_DIR"/*.jpg "$SAMPLE_UPLOADS_DIR"/*.jpeg "$PUB/uploads/" 2>/dev/null || true
-  echo "beta: copied sample uploads from $SAMPLE_UPLOADS_DIR"
+  count=0
+  for f in "$SAMPLE_UPLOADS_DIR"/*.jpg "$SAMPLE_UPLOADS_DIR"/*.jpeg; do
+    if [[ -f "$f" ]]; then
+      cp "$f" "$PUB/uploads/"
+      count=$((count + 1))
+    fi
+  done
+  echo "beta: copied $count sample uploads from $SAMPLE_UPLOADS_DIR"
 elif [[ "${WITH_PLACEHOLDER_UPLOADS:-0}" == "1" ]]; then
   NODE_PATH="${NODE_PATH:-/tmp/pw/node_modules}" node "$ROOT/Scripts/beta-preview/gen-sample-assets.mjs" "$PUB" --no-ai
 fi

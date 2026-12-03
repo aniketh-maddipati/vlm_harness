@@ -1,6 +1,6 @@
 // Beta web-preview bridge (deployed ONLY on lumina-beta.pages.dev, never bundled in the Mac app).
-// Wires precomputed SigLIP 2 sample-shoot AI (/sample-ai.json), starter prompts, same-origin
-// text-only planner (/api/plan), and an offline-privacy Mac app hook for visitors' own folders.
+// Pure data & behaviour only (zero DOM elements, zero stylesheets — preserves Claude's exact UI).
+// Wires precomputed SigLIP 2 sample-shoot AI (/sample-ai.json) and same-origin text-only /api/plan.
 (function () {
   if (typeof window === 'undefined' || window.__luminaBetaLoaded) return;
   window.__luminaBetaLoaded = true;
@@ -15,8 +15,6 @@
   const embCache = new Map();       // "DSC06176.jpg" -> Float32Array(768)
   let queryIndex = new Map();       // normalized query -> queryObj
   let nonEmptyQueries = [];         // [{ phrase, n, best }]
-  let startersDismissed = false;
-  let macHookTimer = 0;
 
   const FACE_TAGS = new Set([
     'portrait', 'portraits', 'person', 'people', 'woman', 'man',
@@ -48,19 +46,6 @@
     'streetlights': ['lamppost'],
     'neon': ['neon', 'neon signs', 'city lights'],
   };
-
-  const DEFAULT_STARTERS = [
-    { label: 'smiling', q: 'smiling', kind: 'visual' },
-    { label: 'buildings', q: 'buildings', kind: 'visual' },
-    { label: 'clock tower', q: 'clock tower', kind: 'visual' },
-    { label: 'people · sharpest first', q: 'people sharpest first', kind: 'visual' },
-    { label: 'stairs', q: 'stairs', kind: 'visual' },
-    { label: 'park', q: 'park', kind: 'visual' },
-    { label: 'by similar', q: 'by similar', kind: 'agentic' },
-    { label: 'by lens', q: 'by lens', kind: 'agentic' },
-    { label: 'best 1 of each row', q: 'best 1 of each row', kind: 'agentic' },
-    { label: 'which shots are crispest?', q: 'which shots have the crispest detail?', kind: 'plan' },
-  ];
 
   function basename(p) {
     const s = String(p || '');
@@ -163,7 +148,7 @@
       if (!ct.includes('json')) throw new Error('not json');
       return r.json();
     })
-    .then(d => { hydrateAi(d); scheduleOverlaySync(); return d; })
+    .then(d => { hydrateAi(d); return d; })
     .catch(err => { aiLoadErr = String(err); return null; });
 
   function decodeEmbedding(file) {
@@ -217,10 +202,8 @@
     const k = String(term || '').trim().toLowerCase().replace(/^["“”']+|["“”']+$/g, '');
     if (!k) return null;
     if (queryIndex.has(k)) return queryIndex.get(k);
-    // Singular / plural check
     if (k.endsWith('s') && queryIndex.has(k.slice(0, -1))) return queryIndex.get(k.slice(0, -1));
     if (queryIndex.has(k + 's')) return queryIndex.get(k + 's');
-    // Alias check
     if (QUERY_ALIASES[k]) {
       for (const alt of QUERY_ALIASES[k]) {
         const hit = queryIndex.get(alt);
@@ -230,7 +213,6 @@
         if (queryIndex.has(alt)) return queryIndex.get(alt);
       }
     }
-    // Token substring fallback against non-empty queries
     const words = k.split(/\s+/).filter(w => w.length >= 3);
     for (const w of words) {
       if (queryIndex.has(w) && Number(queryIndex.get(w).data.keptSampleCount || 0) > 0) return queryIndex.get(w);
@@ -263,7 +245,6 @@
     }
 
     const qd = entry.data;
-    // Build file -> score map from topSample & keptFiles
     const fileScore = new Map();
     if (Array.isArray(qd.topSample)) {
       for (const pair of qd.topSample) {
@@ -278,7 +259,6 @@
       const info = nameToInfo.get(it.name) || nameToInfo.get(it.id);
       if (!info || info.nopv || !info.file) continue;
       let sc = fileScore.has(info.file) ? fileScore.get(info.file) : (keptFiles.has(info.file) ? Math.max(cut, floor) : 0);
-      // Support flat query schema scores keyed by path too
       if (!sc && qd.scores && typeof qd.scores[it.path] === 'number') sc = qd.scores[it.path];
       if (sc > 0) scores[it.path] = sc;
       if (best >= floor && sc >= cut) {
@@ -321,7 +301,6 @@
       const c = ctx || A.context([]);
       const p = A.parse(s + ' ', c);
       if (p && p.st && (!p.st.unknown || p.st.unknown.length === 0)) return s;
-      // Allow chained phrases ("by similar, pick one")
       if (A.chain) {
         const ch = A.chain(s, [], c);
         if (ch && ch.Ps && ch.Ps.every(x => !x.st.unknown || x.st.unknown.length === 0)) return s;
@@ -368,7 +347,6 @@
       if (!va || !vb || va.length !== vb.length) return null;
       let dot = 0;
       for (let i = 0; i < va.length; i++) dot += va[i] * vb[i];
-      // Map SigLIP 2 cosine distance to Lumina's Vision feature-print distance scale (~0..1.2)
       return Math.max(0, Number((1 - dot).toFixed(4)));
     },
 
@@ -391,11 +369,7 @@
       const o = q && typeof q === 'object' ? q : {};
       const content = String(o.content || '').trim();
       if (!content) return null;
-      if (isOwnFolder()) {
-        showMacHook(content);
-        return null;
-      }
-      if (!aiData) return null;
+      if (isOwnFolder() || !aiData) return null;
       const res = scoreQueryOnSample(content, o.rel);
       if (o.without) {
         const wo = scoreQueryOnSample(o.without, o.rel);
@@ -426,7 +400,6 @@
           return { q: '', cant: [], say: (data && data.say) || 'Planner temporarily unavailable.' };
         }
         if (data.macAppHook) {
-          showMacHook(q, data.say);
           return {
             q: '',
             cant: [],
@@ -450,167 +423,12 @@
     },
   });
 
-  // Expose helper for probes and UI interactions
+  // Read-only diagnostics helper for probes (no DOM interaction)
   window.luminaBetaApi = {
     isOwnFolder,
     sampleActive,
     ready: () => aiReady,
     getMeta: () => (aiData ? aiData.meta || { source: aiData.source } : null),
     getLoadError: () => aiLoadErr,
-    runPrompt: (q) => runStarterPrompt(q),
-    showMacHook: (q, msg) => showMacHook(q, msg),
   };
-
-  function runStarterPrompt(phrase) {
-    const sets = window.__luminaSets;
-    if (!sets || typeof sets.askOpen !== 'function') return false;
-    sets.askOpen();
-    setTimeout(() => {
-      if (sets._dead) return;
-      sets.askType(phrase);
-      setTimeout(() => {
-        if (!sets._dead) sets.askGo();
-      }, 60);
-    }, 30);
-    return true;
-  }
-
-  // ——— Preview-only UI: clickable starter prompts & Mac app offline-privacy hook ———
-  function ensureStyles() {
-    if (document.getElementById('lumina-beta-style')) return;
-    const st = document.createElement('style');
-    st.id = 'lumina-beta-style';
-    st.textContent = `
-      [data-lumina="beta-starters"]{position:fixed;left:50%;transform:translateX(-50%);z-index:2147483640;display:flex;align-items:center;gap:6px;max-width:min(940px,calc(100vw - 40px));padding:6px 10px;border-radius:16px;background:rgba(30,29,27,0.88);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);box-shadow:0 0 0 1px rgba(239,236,230,0.14),0 6px 20px rgba(0,0,0,0.38);font:12px/1.2 -apple-system,BlinkMacSystemFont,'SF Pro Text',system-ui,sans-serif;color:#B8B3AB;overflow-x:auto;scrollbar-width:none;white-space:nowrap}
-      [data-lumina="beta-starters"]::-webkit-scrollbar{display:none}
-      [data-lumina="beta-starters"] button{flex:none;border:0;margin:0;padding:5px 11px;border-radius:12px;background:rgba(239,236,230,0.08);color:#EFECE6;font:inherit;cursor:pointer;transition:background 120ms ease-out,color 120ms ease-out}
-      [data-lumina="beta-starters"] button:hover{background:rgba(255,210,122,0.18);color:#FFD27A}
-      [data-lumina="beta-starters"] [data-beta-close]{background:transparent;color:#9A958D;padding:4px 7px;font-size:14px}
-      [data-lumina="beta-starters"] [data-beta-close]:hover{background:rgba(239,236,230,0.1);color:#EFECE6}
-      [data-lumina="beta-mac-hook"]{position:fixed;left:50%;transform:translateX(-50%);bottom:132px;z-index:2147483644;display:flex;align-items:center;gap:12px;max-width:min(760px,calc(100vw - 32px));padding:10px 14px 10px 16px;border-radius:14px;background:rgba(34,33,30,0.96);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);box-shadow:0 0 0 1px rgba(255,210,122,0.38),0 12px 32px rgba(0,0,0,0.5);font:13px/1.35 -apple-system,BlinkMacSystemFont,'SF Pro Text',system-ui,sans-serif;color:#EFECE6}
-      [data-lumina="beta-mac-hook"] strong{color:#FFD27A;font-weight:600}
-      [data-lumina="beta-mac-hook"] button{flex:none;border:0;margin:0;padding:6px 12px;border-radius:9px;font:12px/1.2 inherit;cursor:pointer}
-      [data-lumina="beta-mac-hook"] [data-mac-dismiss]{background:transparent;color:#9A958D;padding:4px 8px;font-size:15px}
-      [data-lumina="beta-mac-hook"] [data-mac-dismiss]:hover{color:#EFECE6;background:rgba(239,236,230,0.1)}
-    `;
-    document.head.appendChild(st);
-  }
-
-  function showMacHook(query, customMessage) {
-    ensureStyles();
-    let el = document.querySelector('[data-lumina="beta-mac-hook"]');
-    if (!el) {
-      el = document.createElement('div');
-      el.setAttribute('data-lumina', 'beta-mac-hook');
-      el.setAttribute('role', 'status');
-      document.body.appendChild(el);
-    }
-    const msg = customMessage || 'Visual AI runs privately offline in the Lumina Mac app — your photos never leave your browser.';
-    el.innerHTML = '';
-    const text = document.createElement('span');
-    text.style.flex = '1';
-    const b = document.createElement('strong');
-    b.textContent = 'Photos stay 100% local · ';
-    text.appendChild(b);
-    text.appendChild(document.createTextNode(msg));
-    el.appendChild(text);
-
-    const badge = document.createElement('span');
-    badge.style.cssText = 'flex:none;padding:5px 10px;border-radius:9px;background:rgba(255,210,122,0.16);color:#FFD27A;font-size:12px;font-weight:600;white-space:nowrap';
-    badge.textContent = 'Lumina for Mac · Offline AI';
-    el.appendChild(badge);
-
-    const close = document.createElement('button');
-    close.type = 'button';
-    close.setAttribute('data-mac-dismiss', '1');
-    close.setAttribute('aria-label', 'Dismiss notice');
-    close.textContent = '×';
-    close.onclick = () => el.remove();
-    el.appendChild(close);
-
-    clearTimeout(macHookTimer);
-    macHookTimer = setTimeout(() => { if (el.isConnected) el.remove(); }, 12000);
-  }
-
-  function syncStarters() {
-    const rest = document.querySelector('[data-lumina="ask-rest"]');
-    const card = document.querySelector('[data-lumina="ask-card"]');
-    const existing = document.querySelector('[data-lumina="beta-starters"]');
-    const show = !startersDismissed && !!rest && !card && sampleActive();
-    if (!show) {
-      if (existing) existing.remove();
-      return;
-    }
-    ensureStyles();
-    const r = rest.getBoundingClientRect();
-    let bar = existing;
-    if (!bar) {
-      bar = document.createElement('div');
-      bar.setAttribute('data-lumina', 'beta-starters');
-      bar.setAttribute('aria-label', 'Try asking on the sample shoot');
-      const lbl = document.createElement('span');
-      lbl.textContent = 'Try:';
-      lbl.style.cssText = 'flex:none;font-weight:600;color:#FFD27A;padding:0 2px';
-      bar.appendChild(lbl);
-      const list = Array.isArray(aiData?.starters) && aiData.starters.length ? aiData.starters : DEFAULT_STARTERS;
-      for (const item of list) {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.setAttribute('data-starter-q', item.q);
-        btn.setAttribute('data-starter-kind', item.kind || 'visual');
-        btn.textContent = item.label;
-        btn.onclick = (e) => { e.preventDefault(); e.stopPropagation(); runStarterPrompt(item.q); };
-        bar.appendChild(btn);
-      }
-      const x = document.createElement('button');
-      x.type = 'button';
-      x.setAttribute('data-beta-close', '1');
-      x.setAttribute('aria-label', 'Hide starter prompts');
-      x.textContent = '×';
-      x.onclick = (e) => { e.preventDefault(); e.stopPropagation(); startersDismissed = true; bar.remove(); };
-      bar.appendChild(x);
-      document.body.appendChild(bar);
-    }
-    // Position cleanly just above the resting Ask bar
-    const bottomPx = Math.max(120, Math.round(window.innerHeight - r.top + 8));
-    bar.style.bottom = bottomPx + 'px';
-  }
-
-  let syncPending = false;
-  function scheduleOverlaySync() {
-    if (syncPending) return;
-    syncPending = true;
-    requestAnimationFrame(() => { syncPending = false; syncStarters(); });
-  }
-
-  // Also detect built-in visual Vision words ("people", "sky", "eyes shut") typed on a visitor's own folder
-  function watchOwnFolderVisualAsk() {
-    document.addEventListener('keydown', (e) => {
-      if (e.key !== 'Enter' || !isOwnFolder()) return;
-      const t = e.target;
-      if (!t || t.getAttribute('data-lumina') !== 'ask') return;
-      const val = String(t.value || '').trim();
-      if (!val) return;
-      if (/\b(people|person|faces?|portraits?|sky|skies|blue\s+sky|warm\s+sky|grey\s+sky|eyes?\s+shut|smiling|boats?|cars?|dogs?|cats?|buildings?|clock\s+tower|sunset|neon|trees|food|coffee)\b/i.test(val)) {
-        setTimeout(() => {
-          if (isOwnFolder()) showMacHook(val);
-        }, 120);
-      }
-    }, true);
-  }
-
-  function startObserver() {
-    if (!document.body) return;
-    const obs = new MutationObserver(scheduleOverlaySync);
-    obs.observe(document.body, { childList: true, subtree: true });
-    window.addEventListener('resize', scheduleOverlaySync);
-    watchOwnFolderVisualAsk();
-    scheduleOverlaySync();
-  }
-
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', startObserver);
-  } else {
-    startObserver();
-  }
 })();
