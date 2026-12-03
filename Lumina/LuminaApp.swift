@@ -33,6 +33,11 @@ struct LuminaCommands: Commands {
             Button("About Lumina") { SetsMenuModel.showAbout() }
             #if DEBUG
             Button("Update Now (Dev)") { SetsMenuModel.updateNow() }
+            #else
+            // Testers update through TestFlight (owner 2026-12-03): this only opens the public link, after a click.
+            if SetsPage.current != .skim, let updates = SetsExternalLinks.updates {
+                Button("Check for Updates…") { SetsMenuModel.openLink(updates.absoluteString) }
+            }
             #endif
         }
         CommandGroup(replacing: .appSettings) {
