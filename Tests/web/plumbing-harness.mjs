@@ -649,7 +649,7 @@ const loaded = page => page.waitForFunction(() => { const l = __lumina.logic(); 
     'save: done, every photo shows with its stars; the line says "N saved · <folder>/JPEG" and the two buttons are in', svC);
   ok(svA.strip && JSON.stringify(sv0.strip) === JSON.stringify(svA.strip) && JSON.stringify(svA.strip) === JSON.stringify(svB.strip) && JSON.stringify(svB.strip) === JSON.stringify(svC.strip) && JSON.stringify(svA.actions) === JSON.stringify(svC.actions) && JSON.stringify(svA.result) === JSON.stringify(svC.result),
     'save: the strip, the buttons\' place and the whole result keep one bounding box from the first frame to done', [svA.strip, svB.strip, svC.strip, svA.actions, svC.actions, svA.result, svC.result]);
-  ok(JSON.stringify(svC.amber) === '["result-lr"]' && svC.primary === '⏎Save again' && !svC.gone.length, 'save: after a save the one amber thing is Open in Lightroom; the header button says "Save again", quiet; still no History', [svC.amber, svC.primary, svC.gone]);
+  ok(JSON.stringify(svC.amber) === '["result-lr"]' && svC.primary === '⏎Export again' && !svC.gone.length, 'save: after a save the one amber thing is Open in Lightroom; the header button says "Export again", quiet; still no History', [svC.amber, svC.primary, svC.gone]);
   const svBtns = await page.$$eval('[data-lumina="result-actions"] [role=button]', a => a.map(b => b.getAttribute('data-lumina')));
   // After the save: "free N of working files" lists only Lumina's own files (the stand-in's caches, the old backup, the previews in
   // memory); ⏎ frees them. The backup this save made, the sidecars and the RAWs stay. On a card the scan finds nothing.
