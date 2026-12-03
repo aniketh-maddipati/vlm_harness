@@ -77,6 +77,21 @@ if [[ -n "${SAMPLE_UPLOADS_DIR:-}" && -d "$SAMPLE_UPLOADS_DIR" ]]; then
   echo "beta: copied $count sample uploads from $SAMPLE_UPLOADS_DIR"
 elif [[ "${WITH_PLACEHOLDER_UPLOADS:-0}" == "1" ]]; then
   NODE_PATH="${NODE_PATH:-/tmp/pw/node_modules}" node "$ROOT/Scripts/beta-preview/gen-sample-assets.mjs" "$PUB" --no-ai
+else
+  # Explicitly return 404 no-store for /uploads/* at the Function layer so stale edge cache never lingers
+  mkdir -p "$OUT/functions/uploads"
+  cat > "$OUT/functions/uploads/[[path]].js" <<'JS'
+export async function onRequest() {
+  return new Response('Not Found', {
+    status: 404,
+    headers: {
+      'Content-Type': 'text/plain; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'X-Robots-Tag': 'noindex, nofollow',
+    },
+  });
+}
+JS
 fi
 
 # 5. Same-origin Pages Function (/api/plan) + Cloudflare Pages wrangler config with Workers AI binding
