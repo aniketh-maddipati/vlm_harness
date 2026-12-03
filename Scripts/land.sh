@@ -39,7 +39,25 @@ while [[ $# -gt 0 ]]; do
   esac
   shift
 done
-refuse() { echo "land: REFUSED  $*" >&2; exit "${2:-1}"; }
+refuse() { echo "land: REFUSED  $1" >&2; exit "${2:-1}"; }
+# Wait in line (bounded, LUMINA_LAND_WAIT s, default 30 min) while a guarded run of this name is alive. Never a re-run.
+wait_slot() {
+  python3 - "${LUMINA_GUARD_DIR:-$HOME/LuminaEvidence}/.runs" "$1" "${LUMINA_LAND_WAIT:-1800}" <<'PY'
+import glob, json, os, sys, time
+runs, name, wait = sys.argv[1], sys.argv[2], float(sys.argv[3])
+def busy():
+    for f in glob.glob(os.path.join(runs, "*.json")):
+        try:
+            r = json.load(open(f)); os.kill(r["guard"], 0)
+            if r["name"] == name: return r
+        except Exception: pass
+t0, said = time.time(), False
+while (r := busy()):
+    if not said: print(f"land: waiting in line for the {name} run from {r['cwd']} (since {r['started']})", flush=True); said = True
+    if time.time() - t0 > wait: sys.exit(1)
+    time.sleep(5)
+PY
+}
 
 # ——— outer: checks that need no lock, then the whole landing as one guarded run named "land" (one at a time)
 if [[ $INNER == 0 ]]; then
@@ -55,6 +73,7 @@ if [[ $INNER == 0 ]]; then
   [[ -n $AREA && " ask-line canvas dock-dnd bursts-faces pro-basics speed native " != *" $AREA "* ]] && refuse "--area must be one of: ask-line canvas dock-dnd bursts-faces pro-basics speed native"
   extra=(); [[ $DRY == 1 ]] && extra+=(--dry-run); [[ $PUSH == 0 ]] && extra+=(--no-push)
   [[ -n $BY ]] && extra+=(--by "$BY"); [[ -n $AREA ]] && extra+=(--area "$AREA")
+  wait_slot land || refuse "another landing kept the slot past ${LUMINA_LAND_WAIT:-1800} s" 75
   python3 "$HERE/test_guard.py" run --quiet --name land --limit 3600 -- bash "$HERE/land.sh" --inner "$BRANCH" ${extra[@]+"${extra[@]}"}
   rc=$?
   [[ $rc == 75 ]] && refuse "another landing is running (only one at a time; python3 Scripts/test_guard.py status shows it)" 75
@@ -110,23 +129,8 @@ gates+=("trust ok")
 
 # 3. every web suite (web_suites.sh guards itself as "web-suites")
 [[ -f Scripts/web_suites.sh ]] || refuse "Scripts/web_suites.sh is missing on this branch (merge hot/dev once it has landed there)"
-# One web-suites run at a time on this Mac (its guard name is fixed): wait in line for one already going
-# (LUMINA_LAND_SUITES_WAIT, default 30 min), then run once. Never re-run after a refusal or a failure.
-python3 - "${LUMINA_GUARD_DIR:-$HOME/LuminaEvidence}/.runs" "${LUMINA_LAND_SUITES_WAIT:-1800}" <<'PY' || refuse "another web-suites run kept the slot past ${LUMINA_LAND_SUITES_WAIT:-1800} s; land again when it ends" 75
-import glob, json, os, sys, time
-runs, wait = sys.argv[1], float(sys.argv[2])
-def busy():
-    for f in glob.glob(os.path.join(runs, "*.json")):
-        try:
-            r = json.load(open(f)); os.kill(r["guard"], 0)
-            if r["name"] == "web-suites": return r
-        except Exception: pass
-t0, said = time.time(), False
-while (r := busy()):
-    if not said: print(f"land: waiting for the web-suites run from {r['cwd']} (since {r['started']})", flush=True); said = True
-    if time.time() - t0 > wait: sys.exit(1)
-    time.sleep(5)
-PY
+# One web-suites run at a time on this Mac (its guard name is fixed): wait in line, then run once.
+wait_slot web-suites || refuse "another web-suites run kept the slot past ${LUMINA_LAND_WAIT:-1800} s; land again when it ends" 75
 bash Scripts/web_suites.sh --all -j4 >"$LOG/web_suites.log" 2>&1
 wrc=$?
 grep -q "guard exit 75" "$LOG/web_suites.log" && wrc=75
