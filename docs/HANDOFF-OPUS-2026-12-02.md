@@ -64,7 +64,7 @@ PASS except **selftest 1 / 25** (the export-dock check: 0 tiles shown, no clean-
 
 ## 4. Workers (all told to wrap up at 00:40; **owner ruled: archive each one once it is done and landed**; check with `list_sessions {"linked": true}` and `list_events`)
 
-Still working at handoff: export-dock, import-page, canvas-dnd, siglip-release. Their wrap-up reports arrive as `<side-sessions-event>` notes; land what is green, then `archive_session`.
+Update 01:00: **export-dock landed fda90963** (Open-screen panel fix, worker queue off React state, selftest wait; archived) and **canvas-dnd landed 8a794489** (DnD refinements; archived). Open from them: `probe.sh selftest` not re-run and the 12-save probe pixel reference is stale until re-recorded (`bash Scripts/probe.sh reference --record`, owner's approval first); the export-dock `⏎ saves` selftest check still fails in WKWebView (fc67cc3b). **import-page** and **siglip-release** are each waiting on a background test battery on their merged tree, then fast-forward hot/dev themselves (siglip-release then starts the Release archive). If they are idle with the branch still ahead of hot/dev, send them one message to land, or land it yourself after the checks. Their wrap-up reports arrive as `<side-sessions-event>` notes; land what is green, then `archive_session`.
 
 | name · session | branch | charter | state at handoff |
 |---|---|---|---|
