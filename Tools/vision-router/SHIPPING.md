@@ -231,3 +231,28 @@ Measured:
 | Lumina Dev (`~/Library/Caches/com.lumina.dev/DD`, Debug, hot/dev) | `127.0.0.1` ×2, `:1234`, `:1236`, `askModel` ×260, `askSiglip` ×606, `askIndex` ×484 · exit 1 (as it should: Debug carries the route) |
 | Release from hot/dev | `bash Scripts/release.sh local` on hot/dev 50139ba9 (1.0.0-1767, preflight passed, 1 known WARN): all 11 strings absent, no op name · exit 0. Binary 2.7 MB. So the gate holds today without any change: the `#if DEBUG` files are enough |
 
+
+## 4. Shipped: the image match as Core ML in the app (2026-12-02)
+
+`SetsAskMatch` (one actor, the only owner of the models and the index), `SetsAskCoreML` (the two bundled models and the
+tokenizer, `SetsAskTokenizer`, held to the `tokenizers` library's ids) and `Scripts/embed_ask_models.sh` (an Xcode phase:
+`~/LuminaEvidence/vision-router/ship/{SiglipImage,SiglipText}.mlpackage` → `Contents/Resources/*.mlmodelc` with
+`coremlcompiler`, `siglip-tokenizer.bin` copied; weights never enter the repo; a Mac without the folder builds an app
+with no match, `model: false`). `siglip_ship.py` makes the folder (`--text fp16|int8`) and `oracle.json`, the numbers the
+tests compare with. The research server stays Debug-only behind `LUMINA_ASK_SIGLIP=server`. Measured by
+`LuminaLogicTests/SetsAskMatchTests` on the M4 Pro (58 card photos, the 20 queries of `siglip_quant.py`):
+
+| | text fp16 (shipped) | text int8 |
+|---|---|---|
+| kept sets equal to the server's, 20 queries | **20 / 20** | 19 / 20 (`boats`: best p 0.0029 vs the 0.003 floor) |
+| best probability moved by, at most | 0.063 | 0.061 |
+| query, tokenizer + text model + 58 dot products, median / p95 | 1.9 / 2.8 ms | 1.5 / 2.2 ms |
+| resident memory, both models loaded (process; 47 MB before) | 423 MB | 538 MB (dequantised on load) |
+| load, both models, `.mlmodelc` already compiled for the ANE | 0.57–0.68 s (4.5 s the first time after a rebuild) | 14.7 s after a rebuild |
+| `siglip.json` for 58 photos | 123 KB (2.1 KB a photo) | the same (image vectors) |
+
+fp16 ships: it agrees on all 20, is smaller resident, and the int8 table's saving is on disk only (281 MB less in the
+bundle). One preprocessing lesson: the index the server built resized each 1024 px thumb straight to 224 (PIL bilinear);
+the app's first cut thumbnailed to 768 px with ImageIO first and then resized, and that second filter moved three kept
+sets at the cut (17 / 20). `SetsAskMatch.pixels` is now 2048, so a Sony embedded preview (1616 px) is decoded whole and the
+only resize is the PIL port (`SetsAskCoreML.resize`, byte-exact): 20 / 20.

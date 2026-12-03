@@ -78,6 +78,7 @@
 			buildConfigurationList = A10000010000000000000007 /* Build configuration list for PBXNativeTarget "Lumina" */;
 			buildPhases = (
 				A50000010000000000000008 /* Embed Build Manifest */,
+				A50000010000000000000009 /* Embed Ask Models */,
 				A10000010000000000000008 /* Sources */,
 				A10000010000000000000003 /* Frameworks */,
 				A10000010000000000000009 /* Resources */,
@@ -190,6 +191,21 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "\"${SRCROOT}/Scripts/write_build_manifest.sh\"\n";
+		};
+		A50000010000000000000009 /* Embed Ask Models */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+			);
+			name = "Embed Ask Models";
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"${SRCROOT}/Scripts/embed_ask_models.sh\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 

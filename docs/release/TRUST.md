@@ -28,7 +28,7 @@ check runs on the macOS runner, not on Linux), or **open** (not yet true; the ta
 | I2 | A sidecar is never lost or written from stale text. | `.lumina-bak` before any replace; atomic write, fsync, read back; the write carries the hash of the text it merged and is refused if the file changed (Lightroom wrote it). | `SetsSidecarTests`, `app-xmp-changed-since-open` | holds |
 | I3 | An export never loses a file. | Exports go to a folder the user picks, never the card or the source folder; each file is written atomically and read back, a file already there is kept as `.lumina-bak` first, and a journal lets an interrupted export be cleaned up on the next launch. | `SetsFileOpsTests`, `fault-kill-mid-handoff` | holds |
 | I4 | The app reaches only what the user picked. | App Sandbox; `files.user-selected.read-write` and security-scoped bookmarks; nothing else. | `probe.sh sandbox smoke`, preflight | holds, Mac check in CI |
-| I5 | Nothing leaves the Mac. | No networking code in the app (checked below; Debug builds alone have five loopback ops, `askModel`, `askLocate`, `askIndex`, `askSiglip` and `askMatch`). The page: content rules block every load but `lumina:` `blob:` `data:` `about:`; a Content-Security-Policy on every page file; WebRTC removed in every frame (`SetsOffline`); navigation only to `lumina://`; a clicked link goes to the user's browser or mail app only if `SetsExternalLinks` names it. | `Tests/web/webkit.py offline` (32 ways out against a local listener), `app-offline` (WKWebView), `SetsOfflineTests`, `SetsExternalLinksTests`, `trust_check.py` | holds; the system does not enforce it while `network.client` is on (D2) |
+| I5 | Nothing leaves the Mac. | No networking code in the app (checked below; Debug builds alone have three loopback ops, `askModel`, `askLocate` and `askIndex`, and `LUMINA_ASK_SIGLIP=server` sends `askSiglip` / `askMatch` to the research server instead of the bundled models). The ask line's image match runs in-process: SigLIP 2 as two Core ML models in the bundle (below), nothing downloaded, no model loaded at launch. The page: content rules block every load but `lumina:` `blob:` `data:` `about:`; a Content-Security-Policy on every page file; WebRTC removed in every frame (`SetsOffline`); navigation only to `lumina://`; a clicked link goes to the user's browser or mail app only if `SetsExternalLinks` names it. | `Tests/web/webkit.py offline` (32 ways out against a local listener), `app-offline` (WKWebView), `SetsOfflineTests`, `SetsExternalLinksTests`, `trust_check.py` | holds; the system does not enforce it while `network.client` is on (D2) |
 | I6 | What Lumina keeps is listed and removable. | Files below; File ▸ Remove Working Files. Sessions are capped in size; a shoot id from the page can't name a folder outside the store. | `SetsShootStoreTests`, `SetsWorkingFilesTests` | holds |
 | I7 | An exported file says only what the photographer would expect. | Rendered exports carry an allowlist from the RAW (capture time, camera, lens, exposure, artist, copyright, IPTC credit and caption); never location, serial numbers, maker notes or orientation (`SetsExportMetadata`). Looks are never written to XMP. | `SetsExportMetadataTests`, `SetsLookExportTests.testExportMetadataIsTheAllowlist` | holds, Mac check in CI |
 | I8 | Logs carry no file names, folder names or paths in clear. | One log (`LuminaLog`, `os.Logger`); names, paths and error texts are private. `NSLog` and `print` are refused in app code. The local failure report (`reports/`, roadmap P4) names a file, never its folder, unless the user turns on `reportPaths`; it is copied or shown only after a click in Settings and never sent. | `trust_check.py`, `SetsFailureReportTests` | holds |
@@ -59,7 +59,8 @@ Each row of the inventory answers "what can this reach, and why". When you add:
 - **a place the app sends the user**: `SetsExternalLinks`, its tests, and a row;
 - **a file the app writes**: the files table, and Remove Working Files if it is in the container;
 - **a log line**: `LuminaLog`, with `privacy: .private` on anything a user named;
-- **a dependency or vendored file**: pinned by hash, licence in `THIRD-PARTY-NOTICES.txt`, a row.
+- **a dependency or vendored file**: pinned by hash, licence in `THIRD-PARTY-NOTICES.txt`, a row;
+- **a model**: Core ML only, loaded from the bundle on first use and never at launch, dropped on memory pressure, its weights outside the repo (`Scripts/embed_ask_models.sh` copies them in), a row under Bundled models and a `SetsAskMatchTests` case.
 
 ## Inventory
 
@@ -104,8 +105,8 @@ so the Lumina app's page has no way to reach them.
 | `askModel` | a phrase the ask line can't read and the words it may use, posted to a model on the Mac's loopback (`127.0.0.1:1234`, LM Studio, a model the developer loaded); its answer comes back as steps for the page to validate and show, never applied by itself (Debug builds only: `SetsAskModel.swift` is all inside `#if DEBUG`, Release has no such op and no networking code) | — |
 | `askLocate` | one photo's embedded preview at 768 px and the name of a thing the ask line read ("clock tower"), posted to a vision model on the Mac's loopback (`127.0.0.1:1234`, LM Studio, a model the developer loaded); it answers seen / box / main subject, which the page uses only to rank the view by the detail inside the box and to say in how many the thing is the subject (Debug builds only: inside `SetsAskModel.swift`'s `#if DEBUG`, Release has no such op and no networking code) | — |
 | `askIndex` | the shoot's embedded previews at 768 px, one at a time (at most two in flight while the rows on screen or an ask's candidates are waiting, one after, none while a found check or `askLocate` runs; started only once SigLIP's index and the signals are done), posted to a vision model on the Mac's loopback (`127.0.0.1:1234`, LM Studio, a model the developer loaded); its tags and subject come back as words the ask line reads, kept in the app's own shoot folder (`askindex.json`, never beside the photos) (Debug builds only: inside `SetsAskModel.swift`'s `#if DEBUG`, Release has no such op and no networking code) | — |
-| `askSiglip` | the shoot's embedded previews at 768 px, 16 to a request, one request in flight, posted to SigLIP 2 on the Mac's loopback (`127.0.0.1:1236`, `Tools/vision-router/siglip_server.py`, a model the developer started from the local Hugging Face cache); one embedding per photo comes back and is kept in the app's own shoot folder (`siglip.json`, never beside the photos) (Debug builds only: inside `SetsAskSiglip.swift`'s `#if DEBUG`, Release has no such op and no networking code) | — |
-| `askMatch` | a content phrase the ask line read (and its looks or `without`), posted as text to SigLIP 2 on the Mac's loopback (`127.0.0.1:1236`, `Tools/vision-router/siglip_server.py`, a model the developer started from the local Hugging Face cache); the dot products with the kept index are done in the app; for the found test, the ten best photos' embedded previews at 768 px go to the vision model on `127.0.0.1:1234` (as `askLocate`, four in flight, cancelled after 8 s); scores and the yeses come back for the page to filter, nothing is written (Debug builds only: inside `SetsAskSiglip.swift`'s `#if DEBUG`, Release has no such op and no networking code) | — |
+| `askSiglip` | the shoot's embedded previews at 768 px, through the bundled SigLIP 2 image model (`SiglipImage.mlmodelc`, Core ML on the Mac's Neural Engine, in the background at `.utility`, four at a time, waiting while an ask runs; the models load on the first call, never at launch, and are dropped on memory pressure); one 768-number vector per photo, kept in the app's own shoot folder (`siglip.json`, never beside the photos); nothing leaves the process (`SetsAskMatch`, `SetsAskCoreML`). Debug with `LUMINA_ASK_SIGLIP=server`: the previews are posted to the research server on the loopback instead (`127.0.0.1:1236`, `Tools/vision-router/siglip_server.py`, inside `SetsAskSiglip.swift`'s `#if DEBUG`; Release has no such code) | `shoots/<id>/siglip.json`: the vectors, no pixels |
+| `askMatch` | a content phrase the ask line read (and its looks or `without`), through the bundled SigLIP 2 text model (`SiglipText.mlmodelc`, Core ML on the Mac, with its tokenizer's tables `siglip-tokenizer.bin`); the dot products with the kept index are done in the app, before any fill; scores come back for the page to filter, nothing is written. Debug only: the found test sends the ten best photos' embedded previews at 768 px to the vision model on `127.0.0.1:1234` (as `askLocate`, four in flight, cancelled after 8 s) and the 4B index's words second a photo; with `LUMINA_ASK_SIGLIP=server` the phrase is posted to the research server (`127.0.0.1:1236`). Release has neither | — |
 | `signals` | one preview in the opened folders: sharpness, focus, exposure and clipping for the frame and each thing found in it (the masks, dogs and cats by name, faces; Vision, on the Mac; for a photo with white in it the same file's RAW photosites are read too, as stored, to tell clipped from recoverable; nobody is recognised, nothing leaves the Mac; Debug builds only: Release has no such op); with a `box` (where `askLocate` found a thing the ask line named) the same numbers inside that box alone and the frame edges it runs into | — |
 | `signalsQuery` | the previews the page names in the opened folders, measured as `signals` does (in the background, one at a time), and a question about them: which pass, ranked (Debug builds only: Release has no such op) | `shoots/<id>/signals.json`: the measured numbers, no pixels |
 | `dust` | previews in the opened folders, as stored (sensor dust, on the Mac) | — |
@@ -259,7 +260,7 @@ Hosts named in Swift outside comments. None is fetched.
 
 | Host | Why |
 |---|---|
-| `127.0.0.1` | Debug builds only: the ask line's model on the Mac's loopback (`SetsAskModel`, LM Studio's port 1234) and wide search's SigLIP 2 (`SetsAskSiglip`, `siglip_server.py`'s port 1236); Release compiles none of it |
+| `127.0.0.1` | Debug builds only: the ask line's model on the Mac's loopback (`SetsAskModel`, LM Studio's port 1234) and the research SigLIP 2 server wide search can be switched to (`SetsAskSiglip`, `siglip_server.py`'s port 1236, `LUMINA_ASK_SIGLIP=server`); Release compiles none of it |
 | `picsum.photos` | the design's sample photos, rewritten to `lumina://photo` |
 | `unpkg.com` | support.js's names for React and Babel, mapped to `lumina://vendor` |
 | `www.linkedin.com` | a contact link in `SetsExternalLinks` |
@@ -286,6 +287,21 @@ No tracking, no tracking domains, no collected data types (checked). Required-re
 
 No Swift packages (checked: no package reference in the project).
 
+### Bundled models (`Scripts/embed_ask_models.sh` → `Contents/Resources`)
+
+SigLIP 2 base (`google/siglip2-base-patch16-224`, Apache-2.0, licence text in `THIRD-PARTY-NOTICES.txt`), converted to
+Core ML by `Tools/vision-router/shipping/siglip_coreml.py` and shipped by `siglip_ship.py` from `~/LuminaEvidence/vision-router/ship`
+(the weights never enter the repo: the build phase compiles them into the app from that folder, and a Mac without it builds an
+app that says no image match is running). Loaded by `SetsAskCoreML` alone (checked: no other file names `MLModel`), on the first
+ask or the first fill, never at launch; dropped on memory pressure; run on the Neural Engine with the CPU as fallback; no
+network. Core ML is not a required-reason API, so the privacy manifest gains nothing.
+
+| File | What |
+|---|---|
+| `SiglipImage.mlmodelc` | the image tower, fp16 (185 MB): an embedded preview at 224 × 224 → one 768-number vector; its metadata names the index |
+| `SiglipText.mlmodelc` | the text tower, fp16 (565 MB; mostly the 256 k-token embedding table): 64 token ids → one 768-number vector; its metadata carries the logit scale and bias and the prompt form |
+| `siglip-tokenizer.bin` | the Gemma tokenizer's tables (7 MB: single-character tokens, byte tokens, 580 604 merges), read by `SetsAskTokenizer` |
+
 ### Files Lumina writes
 
 Not checked by the script; keep it current by hand.
@@ -294,6 +310,7 @@ Not checked by the script; keep it current by hand.
 |---|---|---|
 | Container `shoots/index.json` | recent shoots: name, path, volume UUID, counts, first capture time, last photo's name, bookmark | Remove Working Files (per shoot) |
 | Container `shoots/<id>/session.json`, `Lumina.json` | decisions and looks; decoder facts | Remove Working Files |
+| Container `shoots/<id>/siglip.json` | the ask line's image index: one 768-number vector per photo from the bundled SigLIP 2 model, with the model's name; no pixels | Remove Working Files |
 | Container `shoots/<id>/signals.json` (Debug builds only) | what each photo measures (sharpness, exposure, clipping, where things are in the frame): numbers and the labels `dog` / `cat`, no pixels, no faces' identity | Remove Working Files |
 | Container `skim/store.json` (Skim only) | Skim's marks per shoot, with the folder's name, clip count, size and days | Forget marks in Skim's Working memory |
 | Container `skim/covers/` (Skim only) | Skim's covers (the page's JPEGs of the clips' first frame) and first measures per shoot, capped at 200 MB | Clear for shoots not open, Re-measure this shoot, and the cap |
@@ -317,6 +334,6 @@ Not checked by the script; keep it current by hand.
 ## Checked rules that are not tables
 
 `trust_check.py` also fails on: a networking API in app code (`URLSession`, `NSURLConnection`,
-`NWConnection`, `NWListener`, `CFSocket`, BSD sockets, `WKWebsiteDataStore.default()`; two Debug-only exceptions, `SetsAskModel.swift` and `SetsAskSiglip.swift`, each held to being all inside `#if DEBUG` and naming only `127.0.0.1`); `NSLog`
+`NWConnection`, `NWListener`, `CFSocket`, BSD sockets, `WKWebsiteDataStore.default()`; two Debug-only exceptions, `SetsAskModel.swift` and `SetsAskSiglip.swift`, each held to being all inside `#if DEBUG` and naming only `127.0.0.1`); `MLModel` or `import CoreML` outside the one file the Bundled models section names (`SetsAskCoreML`, in `SetsAskMatch.swift`); a model file the build phase embeds that the Bundled models table does not list; `NSLog`
 or `print` in app code; a network URL, `WebSocket`, `XMLHttpRequest`, `EventSource` or
 `sendBeacon` in `plumbing.js`; an Action not pinned by commit; a Swift package reference.

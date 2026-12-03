@@ -412,21 +412,24 @@
       let at = 0; const lane = () => at < list.length ? one(list[at++]).then(lane) : null;
       return Promise.all([lane(), lane()]).then(() => out);
     },
-    // Wide search (Debug builds: the ops exist only there, and nothing is asked unless the host set window.luminaAsk):
-    // what the photos show, in any wording, matched to one SigLIP 2 embedding per photo (SetsAskSiglip; the model on
-    // the Mac's loopback, Tools/vision-router/siglip_server.py). The Mac builds the index in the background once a
-    // shoot is read and keeps it with the shoot. matchIndex() → { indexed, total, running, model } (model false: no
-    // server answered). match({ content, look?, without?, rel?, ids? }) → null while nothing named is indexed, else
+    // Wide search (every build of Lumina; nothing is asked unless the host set window.luminaAsk): what the photos show,
+    // in any wording, matched to one SigLIP 2 embedding per photo (SetsAskMatch: the model as Core ML inside the app, on
+    // the Mac's Neural Engine; a Debug build can use the research server instead, LUMINA_ASK_SIGLIP=server). The Mac
+    // builds the index in the background once a shoot is read and keeps it with the shoot; the models load on the first
+    // ask or fill, never at launch. matchIndex() → { indexed, total, running, model } (model false: no model in this
+    // build, or it did not load). match({ content, look?, without?, rel?, ids? }) → null while nothing named is indexed, else
     // { scores: {path: 0 … 1}, cut, best, found, check, sure: [path], kept, keep: [path], by: {path: image|label|tags},
     // unsure: [path], without?, without_cut?, nearest?, looks, rel, model, ms }: a photo is kept when its score ≥ cut (rel × best;
     // rel 0.1 unless asked), and not when its without-score is at or above without_cut; keep is what the page shows (the image
     // match seconded by a label, an index word or the 4B; Vision's sure labels; the 4B index's words); unsure is the can't-tell
     // band (kept on SigLIP alone, a label under 0.6): the page counts it, never shows it, and a "not" never drops it.
     // found false = "nothing here looks like <content>": the 4B looks at the three best
-    // (two yeses find it; check '4b'), or, without it, the words of the 4B index (check 'words'). look: a string,
-    // a list, or 'index' (looks from the 4B index's subject and tags for the content's capitalised words). nearest,
-    // when nothing is found: [{phrase, n}], up to three things the closest photos show instead ("closest: stream (5)"). ids:
-    // paths, default every photo read. Contract: side-session notes ask-plan-format.md; numbers: Tools/vision-router.
+    // (two yeses find it; check '4b'), or, without it, the words of the 4B index (check 'words'); in Release, where the
+    // language-model ops are absent, a photo at 0.1 or above is the image match alone, the rest of the kept are the can't-tell
+    // band and nearest is empty. look: a string, a list, or 'index' (looks from the 4B index's subject and tags for the
+    // content's capitalised words; Debug). nearest, when nothing is found: [{phrase, n}], up to three things the closest photos
+    // show instead ("closest: stream (5)"). ids: paths, default every photo read. Contract: side-session notes
+    // ask-plan-format.md; numbers: Tools/vision-router, SHIPPING.md.
     matchIndex: rels => {
       const list = (Array.isArray(rels) ? rels.map(String) : [...previewAt.keys()]).map(r => previewAt.get(r)).filter(Boolean);
       if (!window.luminaAsk || !list.length) return Promise.resolve(null);
@@ -1157,7 +1160,7 @@ ${GLOSS}`;
       const moved = !!(rd.moved || (rd.cur != null && s1.cur !== rd.cur) || Object.keys(s1.marks || {}).length || Object.keys(s1.flags || {}).length);
       logic._readEnd = { stay: moved, cur: s1.cur };
       if (typeof logic.bridgeEmit === 'function') logic.bridgeEmit('readEnd', { stay: moved, cur: s1.cur, photos: ok.length });
-      if (window.luminaAsk && previewAt.size) window.lumina.matchIndex();   // wide search's index, built in the background (Debug)
+      if (window.luminaAsk && previewAt.size) window.lumina.matchIndex();   // wide search's index, built in the background
       if (!ok.length) { logic.real = null; logic.data = logic.build({}); logic.setState({ realLoad: null }); return logic.say(run.gone ? 'Card removed · re-insert to keep going' : '0 photos · ' + files.length + ' unreadable'); }
       const ancF = typeof logic.scrollAnchor === 'function' ? logic.scrollAnchor() : null;
       logic.real = ok; logic.data = logic.build(s1.cuts || {}); logic._lk = null; logic._anc = ancF;
