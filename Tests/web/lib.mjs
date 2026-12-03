@@ -291,6 +291,7 @@ export class Bridge {
         if (!this.siglip) return { indexed: 0, total: items.length, running: false, model: false };
         return { indexed: items.filter(q => this.siglip[q.p]).length, total: items.length, running: false, model: 'stub-siglip', loaded: !this.matchLoadMs || !!this.matchLoaded }; }
       case 'askMatch': { (this.matchAsks = this.matchAsks || []).push(msg); if (!this.siglip) return null;
+        if (this.matchMs) await new Promise(r => setTimeout(r, this.matchMs));   // bridge.matchMs: every answer takes this long (ask-queue.mjs: typing while an ask runs)
         // bridge.matchLoadMs: the models are not in memory yet; every ask waits for the one load (SetsAskMatch.engine), none answers null
         if (this.matchLoadMs && !this.matchLoaded) { this.matchLoading = this.matchLoading || new Promise(r => setTimeout(() => { this.matchLoaded = true; r(); }, this.matchLoadMs)); await this.matchLoading; }
         const items = (msg.items || []).filter(q => q && q.p && this.siglip[q.p]); if (!items.length) return null;
