@@ -794,6 +794,9 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
         panel.message = refusal ?? (label == "xmp" ? "Choose the folder for the .xmp sidecars." : label == "skim" ? "Choose the folder Skim saves its Final Cut files and cut lists in." : label == "skim-place" ? "Give Lumina access to this drive or folder. Export then shows what is in it and can save there; Lumina only adds the files you save and moves the clips you ask it to." : "Choose where the export goes.")
         if label == "skim" { panel.prompt = "Save Here" }
         if label == "skim-place" { panel.prompt = "Give Access" }
+        // Open's drive and folder tiles (filesPlaceAdd): access to read, nothing written. The Save-to dock's Choose… (why: save): a folder kept in Save to.
+        if label == "pick-place" { panel.prompt = "Give Access"; panel.message = refusal ?? "Give Lumina access to this drive or folder. It reads the photos in it; nothing is written there unless you save there." }
+        if label == "pick-save-place" { panel.prompt = "Save Here"; panel.message = refusal ?? "Choose a folder to save into. Lumina keeps it in Save to." }
         if label == "skim-luts" {
             panel.prompt = "Give Access"
             panel.message = refusal ?? "Final Cut reads custom LUTs only from its Custom LUTs folder. Give Lumina access to it, and Export puts each clip's look there (under Lumina Skim) for the Custom LUT effect the .fcpxml names."

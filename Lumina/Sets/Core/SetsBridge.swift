@@ -2383,7 +2383,8 @@ extension SetsBridge {
         case "filesPlaceAdd":
             // Give access…: the folder panel, opened at the drive or folder named, after the user's click; kept as a bookmark.
             let at = (body["at"] as? String).flatMap { SkimArrange.plain($0) ? URL(fileURLWithPath: $0, isDirectory: true) : nil }
-            if let picked = await chooser.chooseDestination(label: "pick-place", suggested: at, refusal: nil),
+            let why = body["why"] as? String == "save" ? "pick-save-place" : "pick-place"   // the same panel, worded for where the click came from
+            if let picked = await chooser.chooseDestination(label: why, suggested: at, refusal: nil),
                let bm = try? picked.bookmarkData(options: [.withSecurityScope], includingResourceValuesForKeys: nil, relativeTo: nil) {
                 skimPlaces.add(.init(bookmark: bm, path: picked.path))
             }

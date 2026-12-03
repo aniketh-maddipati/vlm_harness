@@ -39,6 +39,7 @@ Edit v22 makes these calls while it is mounted:
 ## 2. Steps the app can enter
 - `window.luminaStep('open'|'pick'|'edit'|'save')` returns true when the step command was sent. `luminaCommand('stepEdit')` works as before.
 - Entering Edit mounts Edit v22, which reports its own canvas rect (§1). The app no longer needs `edit.layout(rect, true, {force:true})`.
+- Since 2026-12-02 Edit is not a screen but Pick's zoom: E on the cursor's tile (grid or large view) mounts Edit v23 over the Pick area under Pick's header (`zoom` prop: no top bar of its own, the filmstrip is the current photo's row, the host sets its height); esc or E brings the grid back on the photo Edit was on, with the look on its tile (`LuminaCore.lookCss`, the auto-preview path). `state.view` is still `'edit'` while it shows, so `luminaStep('edit')`, `luminaCommand('stepEdit')`, ⌘3, `luminaState().step`, the Edit-menu routing and the canvas hooks (`canvasEnter`, `canvasLayout`, hidden when the view leaves `'edit'`) are unchanged. The tab strip reads Open · Pick · Save. Entering and leaving is no undo step on either side. `Tests/web/edit-zoom.mjs`.
 
 ## 3. Workflow state, moves, read end (asks 6, 7)
 - `luminaState()` gains these fields:

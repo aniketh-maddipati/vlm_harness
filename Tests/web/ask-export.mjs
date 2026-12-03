@@ -163,7 +163,7 @@ let shape0 = null;
   await page.evaluate(() => __lumina.logic().hoPref({ scope: 'picks' }));
   await page.keyboard.press('Escape'); await wait(100); await page.keyboard.press('Escape'); await wait(200);   // out of the line (it holds the caret after ⏎)
   await page.evaluate(() => __lumina.command('save')); await wait(300);
-  await page.evaluate(() => __lumina.command('save')); await wait(300);
+  await page.keyboard.press('Enter'); await wait(300);   // a real ⏎ (a React keydown, its setState batched): the queue must see it at once
   const wk = await page.evaluate(() => { const l = __lumina.logic(), q = s => document.querySelector(s); return { jobs: l.wkJobs().map(j => [j.kind, !!j.run, j.n]), line: q('[data-lumina="work-line"]') ? q('[data-lumina="work-line"]').textContent.replace(/\s+/g, ' ').trim() : null, x: !!q('[data-lumina="work-cancel"]') }; });
   ok(same(wk.jobs, [['export', true, 3], ['export', false, 3]]) && /^saving… · then\s*save · 3 photos\s*×\s*esc stops$/.test(wk.line || '') && wk.x, 'worker: one save running, the second queued on the work line with ×, esc offered', wk);
   await page.click('[data-lumina="work-cancel"]'); await wait(200);
@@ -176,7 +176,7 @@ let shape0 = null;
   // the page drops what the plan may not hold
   const before = await st(), n = bridge.calls.length;
   await page.evaluate(() => { const l = __lumina.logic(); l.xaApply([{ op: 'dest', path: '/etc' }, { op: 'dest', path: '/Volumes/Backup' }, { op: 'keep', ids: [1] }, { op: 'option', key: 'trash', v: true }, { op: 'option', key: 'jpgPx', v: 99 }, { op: 'scope', v: 'maybes' }, { op: 'export' }, { op: 'go' }, { op: 'free' }], { ...l.xaCtx(), can: { ask: true, raw: true, go: false, free: false } }); }); await wait(300);
-  { const after = await st(), diff = Object.keys(after).filter(k => !same(after[k], before[k])).map(k => [k, before[k], after[k]]); ok(!diff.length && !bridge.calls.slice(n).filter(c => c !== 'filesSavedCheck').length && !(await page.evaluate(() => __lumina.logic().wkJobs().length)), /* the page's own re-check of the saved files may tick meanwhile */ 'an op that is not one the plan makes, a place not listed, a value the controls lack, go / free where the step can\'t: dropped by the page too', [diff, bridge.calls.slice(n)]); }
+  { const after = await st(), diff = Object.keys(after).filter(k => !same(after[k], before[k])).map(k => [k, before[k], after[k]]); ok(!diff.length && !bridge.calls.slice(n).filter(c => !/^(filesSavedCheck|saveSession|workingFiles)$/.test(c)).length && !(await page.evaluate(() => __lumina.logic().wkJobs().length)), /* the page's own session save and re-check of the saved files may tick meanwhile */ 'an op that is not one the plan makes, a place not listed, a value the controls lack, go / free where the step can\'t: dropped by the page too', [diff, bridge.calls.slice(n)]); }
 
   await page.click('[data-lumina="save-ask-q"]'); await type('everyth'); await key('Tab', 200); const tab = (await st()).q; await key('Escape', 150); const e1 = await st(); await key('Escape', 150); const e2 = await st();
   ok(tab === 'everything ' && e1.q === '' && e1.focus && !e2.focus && e2.view === 'export', 'tab finishes a word; esc empties the line, then leaves it; Save stays', [tab, e1.q, e1.focus, e2.focus, e2.view]);
