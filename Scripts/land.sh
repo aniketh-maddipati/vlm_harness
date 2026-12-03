@@ -16,6 +16,8 @@
 #      loop/inbox/landed-<sha8>.json. launchd then starts verify.py (every suite, the XCTest classes the change picks;
 #      a new red is bisected to its landing and reverted on hot/dev) and validator.py (probes, metrics, scoreboard).
 #   Otherwise one line: "land: REFUSED <why>", exit 1 (75 when tests are switched off or the slot stays busy).
+#   Batches: with others waiting in line (loop/landq), the one in the slot lands them all through one gate and splits
+#   a red batch in halves (Scripts/land_batch.py); a waiter taken into a batch ends with the batch's line for it.
 #
 # --by / --area (ask-line canvas dock-dnd bursts-faces pro-basics speed native) are remembered per branch, so a
 # revert, a red validator result and a regression issue go back to the right worker. --dry-run runs 1–3 and stops
@@ -54,9 +56,12 @@ done
 refuse() { echo "land: REFUSED  $1" >&2; exit "${2:-1}"; }
 # Wait in line (bounded, LUMINA_LAND_WAIT s, default 30 min) while a guarded run of this name is alive. Never a re-run.
 wait_slot() {
-  python3 - "${LUMINA_GUARD_DIR:-$HOME/LuminaEvidence}/.runs" "$1" "${LUMINA_LAND_WAIT:-1800}" <<'PY'
+  python3 - "${LUMINA_GUARD_DIR:-$HOME/LuminaEvidence}/.runs" "$1" "${LUMINA_LAND_WAIT:-1800}" "${2:-}" <<'PY'
 import glob, json, os, sys, time
-runs, name, wait = sys.argv[1], sys.argv[2], float(sys.argv[3])
+runs, name, wait, res = sys.argv[1], sys.argv[2], float(sys.argv[3]), sys.argv[4]
+def taken():
+    if res and os.path.exists(res):
+        j = json.load(open(res)); os.remove(res); print(j["line"], flush=True); sys.exit(100 + int(j["code"]))
 def busy():
     for f in glob.glob(os.path.join(runs, "*.json")):
         try:
@@ -65,9 +70,11 @@ def busy():
         except Exception: pass
 t0, said = time.time(), False
 while (r := busy()):
+    taken()
     if not said: print(f"land: waiting in line for the {name} run from {r['cwd']} (since {r['started']})", flush=True); said = True
     if time.time() - t0 > wait: sys.exit(1)
     time.sleep(5)
+taken()
 PY
 }
 
@@ -86,8 +93,14 @@ if [[ $INNER == 0 ]]; then
   [[ -n $AREA && " ask-line canvas dock-dnd bursts-faces pro-basics speed native " != *" $AREA "* ]] && refuse "--area must be one of: ask-line canvas dock-dnd bursts-faces pro-basics speed native"
   extra=(); [[ $DRY == 1 ]] && extra+=(--dry-run); [[ $PUSH == 0 ]] && extra+=(--no-push)
   [[ -n $BY ]] && extra+=(--by "$BY"); [[ -n $AREA ]] && extra+=(--area "$AREA")
-  wait_slot land || refuse "another landing kept the slot past ${LUMINA_LAND_WAIT:-1800} s" 75
-  python3 "$HERE/test_guard.py" run --quiet --name land --limit 3600 -- bash "$LUMINA_LAND_FROZEN" --inner "$BRANCH" ${extra[@]+"${extra[@]}"}
+  mkdir -p "$LOOP/landq"; QF="$LOOP/landq/$$.json"
+  printf '{"pid": %s, "branch": "%s", "by": "%s", "area": "%s", "worktree": "%s", "sha": "%s", "since": "%s"}\n' "$$" "$BRANCH" "$BY" "$AREA" "$ROOT" "$(git rev-parse HEAD)" "$(date +%Y-%m-%dT%H:%M:%S)" >"$QF"
+  trap 'rm -f "${LUMINA_LAND_FROZEN:-}" "$QF" "$LOOP/landq/result-$$.json"' EXIT
+  wait_slot land "$LOOP/landq/result-$$.json"; wrc=$?
+  (( wrc >= 100 )) && exit $(( wrc - 100 ))           # landed (or refused) in another landing's batch
+  [[ $wrc == 0 ]] || refuse "another landing kept the slot past ${LUMINA_LAND_WAIT:-1800} s" 75
+  rm -f "$QF"                                          # in the slot now: no batch takes it
+  LUMINA_LAND_OUTER=$$ python3 "$HERE/test_guard.py" run --quiet --name land --limit 3600 -- bash "$LUMINA_LAND_FROZEN" --inner "$BRANCH" ${extra[@]+"${extra[@]}"}
   rc=$?
   [[ $rc == 75 ]] && refuse "another landing is running (only one at a time; python3 Scripts/test_guard.py status shows it)" 75
   [[ $rc == 124 ]] && refuse "the landing reached its 60 min limit and was stopped" 1
@@ -164,6 +177,13 @@ git merge-base --is-ancestor HEAD hot/dev && refuse "nothing to land: hot/dev al
 changed=(); while IFS= read -r f; do changed+=("$f"); done < <(git diff --name-only "$base" HEAD)
 say "${sha:0:8} · ${#changed[@]} files over hot/dev ${base:0:8}"
 
+# Others waiting in line: land together through one gate (Scripts/land_batch.py; exit 10 = alone, go on here).
+if [[ $DRY == 0 && $PUSH == 1 && -f Scripts/land_batch.py ]]; then
+  python3 Scripts/land_batch.py --sha "$sha" --branch "$BRANCH" --by "$BY" --area "$AREA" --log "$LOG" --pid "${LUMINA_LAND_OUTER:-0}"
+  brc=$?
+  [[ $brc == 10 ]] || exit $brc
+fi
+
 gates=()
 # 1. page bytes · 2. trust
 guard page-bytes 180 python3 Scripts/page_bytes.py >"$LOG/page_bytes.log" 2>&1 \
@@ -175,7 +195,9 @@ gates+=("trust ok")
 
 # 3. the suites this change selects + every design fixture (the fast gate; verify.py runs every suite after landing)
 [[ -f Scripts/web_suites.sh ]] || refuse "Scripts/web_suites.sh is missing on this branch (merge hot/dev once it has landed there)"
-LUMINA_WEB_SUITES_NAME=web-suites-land bash Scripts/web_suites.sh --fixtures --base "$base" >"$LOG/web_suites.log" 2>&1
+free="$(memory_pressure -Q 2>/dev/null | sed -n 's/.*free percentage: \([0-9]*\)%.*/\1/p')"
+jobs=4; [[ -n $free && $free -lt 20 ]] && jobs=2
+LUMINA_WEB_SUITES_NAME=web-suites-land bash Scripts/web_suites.sh --fixtures --base "$base" -j "$jobs" >"$LOG/web_suites.log" 2>&1
 wrc=$?
 grep -q "guard exit 75" "$LOG/web_suites.log" && wrc=75
 read -r npass nfail failed nongating newred < <(python3 - "$LOG/web_suites.log" "$KNOWN_RED" "$LOOP/baseline.json" <<'PY'
