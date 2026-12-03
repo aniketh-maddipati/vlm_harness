@@ -159,6 +159,17 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
                         }
                         keepSkimAcrossRelaunch()
                     }
+                    // The watcher's line (SetsHotReload.lookUpdate): Pick's page notice, Skim's badge.
+                    hotReload?.notify = { [weak self] text in
+                        guard let self else { return }
+                        if SetsPage.current == .skim { self.showSkimBadge(text, ok: !text.hasPrefix("update failed")); return }
+                        self.webView?.evaluateJavaScript("window.luminaNotice && window.luminaNotice('devUpdate', \(Self.json(["text": text])))", completionHandler: nil)
+                    }
+                    hotReload?.reloadWithNote = { [weak self] text in
+                        guard let self, SetsPage.current == .skim else { return false }
+                        self.reloadSkimKeeping(note: text)
+                        return true
+                    }
                 }
                 #endif
                 if page == .skim || both { keepSkimLast(); bridge.skimAirdropResume() }
@@ -210,6 +221,15 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
 
     /// Reload Page (the error bar and ⌘R while it shows): the page and every file it loads, read again.
     /// Skim keeps its open clips (`reloadSkim`); Pick's decisions are saved as always and the shoot is on Open Recent.
+    #if DEBUG
+    /// Update Now (⇧⌘R and the app menu, the dev app only): the hot build's watcher builds hot/dev at once and the
+    /// window says what came of it (SetsHotReload.updateNow). Without a hot build: Reload Page.
+    func updateNow() {
+        guard let hotReload else { reloadPage(); return }
+        hotReload.updateNow()
+    }
+    #endif
+
     func reloadPage() {
         pageError(nil)
         if SetsPage.current == .skim { command("reload"); return }
@@ -434,7 +454,7 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
     }
 
     /// A small pill at the top of the window for 1.6 s: "✓ Refreshed", then it fades. Pixels only, takes no clicks.
-    private func showSkimBadge(_ text: String, ok: Bool) {
+    func showSkimBadge(_ text: String, ok: Bool) {
         guard let webView, let host = webView.superview else { return }
         skimBadge?.removeFromSuperview()
         let label = NSTextField(labelWithString: (ok ? "✓  " : "") + text)

@@ -8,6 +8,8 @@
 #   bash Scripts/web_suites.sh --fixtures      add every design fixture (lumina-cull/*.test.mjs) to the pick (land.sh's fast gate)
 #   options: -j N (headless suites at once, default 4) · --base REF (default hot/dev, else origin/main)
 #            --list (every suite and its kind) · --dry-run (what would run) · --limit S (whole run, default 1800)
+#            --remote solari: the same selection in Solari cloud sandboxes, -j at a time in each (Tools/solari/README.md;
+#            SOLARI_N sandboxes, default 1: the Free plan's cap). Linux, so the Mac-only key and timing cases differ.
 #
 # Kinds: fixture (design/handoff/lumina-cull/*.test.mjs, node), unit (Tests/web/*.test.mjs, node --test),
 # page (Tests/web/*.mjs: the page in headless Chromium). Every kind runs N at a time; the timing-sensitive
@@ -25,7 +27,7 @@ ALONE=" ask-speed "
 # Not suites: helpers the suites import, a public-site check, card makers.
 NOT_SUITES=" lib ask-lib mini-xml skim-export skim-layout make-shoot webkit-server skim-live "
 
-JOBS=4 BASE="" ALL=0 DRY=0 LIST=0 LIMIT=1800 ONLY="" FIX=0 FILES=()
+JOBS=4 BASE="" ALL=0 DRY=0 LIST=0 LIMIT=1800 ONLY="" FIX=0 FILES=() REMOTE=""
 GNAME="${LUMINA_WEB_SUITES_NAME:-web-suites}"
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -38,8 +40,9 @@ while [[ $# -gt 0 ]]; do
     --dry-run) DRY=1 ;;
     --list) LIST=1 ;;
     --limit) LIMIT="$2"; shift ;;
+    --remote) REMOTE="$2"; shift ;;
     --one) shift; exec_one=1; break ;;
-    -h|--help) sed -n '2,19p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
     -*) echo "web_suites: unknown option $1" >&2; exit 2 ;;
     *) FILES+=("$1") ;;
   esac
@@ -136,6 +139,11 @@ if [[ $DRY == 1 ]]; then
   echo "parallel (-j$JOBS): $(for s in ${PAR[@]+"${PAR[@]}"}; do printf '%s ' "${s% *}"; done; [[ ${#PAR[@]} -gt 0 ]] && printf '\n' || true)"
   echo "alone, after: $(for s in ${SER[@]+"${SER[@]}"}; do printf '%s ' "${s% *}"; done)"
   exit 0
+fi
+
+if [[ -n $REMOTE ]]; then
+  [[ $REMOTE == solari ]] || { echo "web_suites: --remote solari is the only remote" >&2; exit 2; }
+  exec bash Tools/solari/run.sh --n "${SOLARI_N:-1}" --jobs "$JOBS" "${SEL[@]}"
 fi
 
 OFF="${LUMINA_GUARD_DIR:-$HOME/LuminaEvidence}/.tests-off"

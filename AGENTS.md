@@ -296,6 +296,9 @@ after: the gate is fast, the full checks run right after and revert what they br
   or LUMINA_LONG), each `Tools/loop/metrics/*.sh OUTDIR` (writes `OUTDIR/<name>.json`: `prosim`, `speed`), the planner's
   newest held-out eval. Then a `scoreboard.jsonl` row (`python3 Scripts/scoreboard.py`), a `regression` issue per number
   worse than the last row beyond `scoreboard.TOLERANCE`, and `inbox/<sha8>.json` (verdict, lander, changes) for live-loop.
+- **The agents follow hot/dev by themselves:** after every push (land.sh, a batch, verify.py's revert), on every kick and in the
+  5-min heartbeat, `validator.py ensure` copies `loop/bin` from the hot checkout and reloads any launchd plist hot/dev's
+  `validator.py` writes differently (`inbox/agents-reloaded-<time>-<who>.json`). Nobody runs `install` after a loop change.
 - **Stop:** `bash Scripts/stop_tests.sh` stops a run and clears both queues; `--off` stops everything (nothing is queued while
   `.tests-off` exists). `python3 Scripts/validator.py status | uninstall | install`, `python3 Scripts/verify.py status`.
 

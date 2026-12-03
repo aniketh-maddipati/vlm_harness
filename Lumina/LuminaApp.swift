@@ -31,6 +31,9 @@ struct LuminaCommands: Commands {
     var body: some Commands {
         CommandGroup(replacing: .appInfo) {
             Button("About Lumina") { SetsMenuModel.showAbout() }
+            #if DEBUG
+            Button("Update Now (Dev)") { SetsMenuModel.updateNow() }
+            #endif
         }
         CommandGroup(replacing: .appSettings) {
             Button("Settings…") { send("settings") }.keyboardShortcut(",", modifiers: .command)
@@ -59,10 +62,11 @@ struct LuminaCommands: Commands {
                 Button(menu.page == .skim ? "Reload Page" : "Show in Finder") { send(menu.page == .skim ? "reload" : "finder") }.keyboardShortcut("r", modifiers: .command)
             }
             #if DEBUG
-            // The dev app only: load the page again from the bundle and, in a hot build, open the shoot it had
-            // (SetsHotReload's "ready"). ⌘R is Show in Finder on Pick, so this one is ⇧⌘R.
-            if menu.page != .skim && !menu.pageError {
-                Button("Reload Page") { SetsMenuModel.reloadPage() }.keyboardShortcut("r", modifiers: [.command, .shift])
+            // The dev app only, Photos and Video: the hot build's watcher builds hot/dev now, then the page reloads or the
+            // app relaunches and says "updated · <sha8> · <subject>" ("up to date · <sha8>" when nothing changed), the open
+            // shoot back on a reload (SetsHotReload.updateNow). ⌘R is Show in Finder on Pick, so this one is ⇧⌘R.
+            if !menu.pageError {
+                Button("Update Now") { SetsMenuModel.updateNow() }.keyboardShortcut("r", modifiers: [.command, .shift])
             }
             // The dev app only: what lumina.query answers about the open shoot (SetsQueryList), over the page's right edge.
             if menu.page != .skim && !menu.pageError {
@@ -156,6 +160,9 @@ final class SetsMenuModel: ObservableObject {
     static func reopen(_ id: String) { shared.controller?.reopen(id) }
     static func closeShoot() { shared.controller?.closeShoot() }
     static func reloadPage() { shared.controller?.reloadPage() }
+    #if DEBUG
+    static func updateNow() { shared.controller?.updateNow() }
+    #endif
     static func removeWorkingFiles() { shared.controller?.confirmRemoveWorkingFiles() }
     /// Z is a hold key in the page (100% while held): the menu toggles it on and off instead.
     static func zoom() { shared.controller?.toggleZoom() }
