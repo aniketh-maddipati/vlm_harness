@@ -144,6 +144,20 @@ await L(() => { if (__l().state.ask) __l().askEnd(); }); await wait(200);
   ok(await mk() === m0, 'esc closes the line; still no decision', await st());
   await L(() => { if (__l().state.ask) __l().askEnd(); }); await wait(200); }
 
+// 12. pro sim #3: a fresh shoot whose opening scroll went up leaves the reading direction on back; on the first photo ⏎ and R still decide and move on
+{ const first = await L(() => { const l = __l(), C = l.layout().cells.filter(c => c.t === 'single'); l.setState({ cur: C[0].id, open: null }); l._dir = -1; return [C[0].id, C[1].id, C[0].i]; }); await wait(300);
+  const bar = await L(() => document.body.innerText.includes('keep · back'));
+  await key('Enter', 500); const a = await L(() => ({ cur: __l().state.cur, m: __l().state.marks }));
+  ok(first[2] === 0 && !bar && a.m[first[0]] === 'keep' && a.cur !== first[0], '⏎ on the first photo with the direction on back: kept, and the cursor moves on (the bar says next)', [first, bar, a.cur]);
+  await undo(); await L(() => { __l()._dir = 1; }); }
+
+// 13. pro sim #4: a phrase typed with no line open runs as keys; if it reaches Save, its ⏎ never saves (a ⏎ within 1.5 s of a letter is not a save)
+{ await L(() => { const l = __l(); window.__sv = []; l.__rx = l.runExport; l.__sg = l.saveGuard; l.__wk = l.wkAdd; l.runExport = () => window.__sv.push('run'); l.saveGuard = () => (window.__sv.push('guard'), false); l.wkAdd = k => window.__sv.push('wk:' + k); l.setView('export'); }); await wait(1000);
+  await page.keyboard.type('ow', { delay: 30 }); await key('Enter', 300); const a = await L(() => window.__sv.slice());
+  await wait(1600); await key('Enter', 300); const b = await L(() => window.__sv.slice());
+  ok(a.length === 0 && b.length === 1, 'Save: ⏎ right after typed letters does nothing; ⏎ again later is the save', [a, b]);
+  await L(() => { const l = __l(); l.runExport = l.__rx; l.saveGuard = l.__sg; l.wkAdd = l.__wk; delete l.__rx; delete l.__sg; delete l.__wk; l.setView('cull'); }); await wait(600); }
+
 ok(!errors.length, 'no page errors', errors);
 await ctx.close(); await browser.close();
 console.log(fails.length ? `\n${fails.length} FAILED` : '\nall ok'); process.exit(fails.length ? 1 : 0);
