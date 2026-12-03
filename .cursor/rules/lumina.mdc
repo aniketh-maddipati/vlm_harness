@@ -17,8 +17,11 @@ Read AGENTS.md before changing anything; docs/dev/WORK-SPLIT.md says what Cursor
 - Never write to the card or change originals; copy, never move, verify every copy; keep a `.lumina-bak`.
 - Look maths lives in three copies (`LookMath.swift`, `LookKernels.swift`, `Tools/parity/lookmath.py`):
   change all three together.
-- Tests: don't start the probe, UI tests or anything long from Cursor. Never remove
-  `~/LuminaEvidence/.tests-off`. Every test run goes through `Scripts/test_guard.py`.
+- Tests: bounded probes (`bash Scripts/probe.sh …`) are allowed on the Mac. Every test and probe
+  run must go through `Scripts/test_guard.py` (which enforces `~/LuminaEvidence/.screen.lock` and
+  `~/LuminaEvidence/.tests-off`). Never remove `~/LuminaEvidence/.tests-off`. Never start long runs
+  (`LUMINA_LONG=1`, `LUMINA_DISK_IMAGES=1`, fuzz, fault, stress, consistency, UI tests) unless
+  explicitly asked.
 - Don't use bare `git stash` (shared across worktrees), don't push, don't merge. Before a push:
   `bash Scripts/ci_local.sh`, then hand the branch to Claude Code's `pr-shepherd`.
 - Don't edit a worktree a Claude session is writing in (`.claude/worktrees/*`).
