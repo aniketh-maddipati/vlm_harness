@@ -41,9 +41,11 @@
   const remember = f => { if (seen[f]) return; seen[f] = true; try { native('setPrefs', { prefs: prefsForMac(livePrefs()) }); } catch (_) {} };
   const count = (f, v) => { const n = Math.floor(+v); if (!isFinite(n) || n < 0 || counts[f] === n) return; counts[f] = n; try { native('setPrefs', { prefs: prefsForMac(livePrefs()) }); } catch (_) {} };
   if (cfg.prefs && typeof cfg.prefs === 'object') { try { localStorage.setItem('lumina-prefs', JSON.stringify(pagePrefs(cfg.prefs))); } catch (_) {} }
+  // The ask log's "applied" (below): the page counts an ask's steps applied in 'lumina-ask-uses'; set once the log is made.
+  let askApplied = null;
   try {
     const rawSet = Storage.prototype.setItem;
-    Storage.prototype.setItem = function (k, v) { rawSet.call(this, k, v); if (this === localStorage && SEEN[k] && v) remember(SEEN[k]); if (this === localStorage && COUNT[k]) count(COUNT[k], v); };
+    Storage.prototype.setItem = function (k, v) { rawSet.call(this, k, v); if (this === localStorage && SEEN[k] && v) remember(SEEN[k]); if (this === localStorage && COUNT[k]) count(COUNT[k], v); if (this === localStorage && k === 'lumina-ask-uses' && askApplied) { try { askApplied(); } catch (_) {} } };
   } catch (_) {}
   for (const k in SEEN) if (seen[SEEN[k]]) { try { localStorage.setItem(k, '1'); } catch (_) {} }
   for (const k in COUNT) if (COUNT[k] in counts) { try { localStorage.setItem(k, String(counts[COUNT[k]])); } catch (_) {} }
@@ -241,6 +243,20 @@
     } finally { setTimeout(viewLoop, 150); }
   };
 
+  // The ask line's words (lumina.askWords): Vision's labels tags() has answered in this shoot, the fixes found, and the words the
+  // grammar knows, from LuminaAsk's own lists (its WORDS: every scope, verb and canvas word, without the words that only join).
+  const seenLabels = new Set(), askFixes = new Map();
+  let vocabOf = null, vocabList = [];
+  const askVocab = () => {
+    const A = window.LuminaAsk, W = A && A.WORDS;
+    if (!W || W === vocabOf) return vocabList;
+    const out = new Set(), stop = new Set(Array.isArray(W.stop) ? W.stop : []);
+    for (const k of ['scope', 'verb', 'arr']) for (const e of (Array.isArray(W[k]) ? W[k] : [])) for (const w of (e && Array.isArray(e.w) ? e.w : [])) if (typeof w === 'string' && !stop.has(w)) out.add(w);
+    for (const w of (Array.isArray(W.noop) ? W.noop : [])) if (typeof w === 'string' && !stop.has(w)) out.add(w);
+    vocabOf = W; vocabList = [...out].slice(0, 4000);
+    return vocabList;
+  };
+
   // The data contract the design reads. Absent in the browser prototype; present in the app.
   window.lumina = Object.assign(window.lumina || {}, {
     app: true, debug: !!cfg.debug, persisted: true,
@@ -287,9 +303,47 @@
       if (!ask.length) return Promise.resolve(out);
       const words = a => (Array.isArray(a) ? a.filter(w => typeof w === 'string') : []);
       return native('tags', { rels: ask }).then(m => {
-        for (const P of ask) { const t = m && m[P.p]; if (t && typeof t === 'object') out[P.p] = { labels: words(t.labels), faces: Math.max(0, Math.floor(+t.faces) || 0), text: words(t.text) }; }
+        for (const P of ask) { const t = m && m[P.p]; if (t && typeof t === 'object') { out[P.p] = { labels: words(t.labels), faces: Math.max(0, Math.floor(+t.faces) || 0), text: words(t.text) }; if (seenLabels.size < 1000) out[P.p].labels.forEach(l => seenLabels.add(l)); } }
         return out;
       }, () => out);
+    },
+    // The ask line's word fixes (every build; SetsAskWords, Apple's NaturalLanguage on the Mac, nothing leaves it). Takes the
+    // words the grammar could not read (at most 32) and, optionally, { vocab: the words it knows (default: LuminaAsk's own word
+    // lists), labels: Vision's labels (default: every label tags() has answered in this shoot), k }; resolves to {word: {lemma,
+    // fix, how ('known' | 'lemma' | 'spell' | null), hint, spell: [{to, d}], near: [{to, d}]}} or null. fix is a word it knows
+    // that the word is a form or a misspelling of ("storefronts" → storefront, "blury" → blurry: right on 16 of 17 real misses);
+    // hint is the nearest word it knows in meaning, to offer, never to apply (right on 3 of 9; Tools/ask-words/README.md).
+    // Nothing is applied. A fix found is remembered for the ask log.
+    askWords: (words, opt) => {
+      const o = opt && typeof opt === 'object' ? opt : {}, ws = (Array.isArray(words) ? words : [words]).map(w => String(w == null ? '' : w).trim().toLowerCase()).filter(Boolean).slice(0, 32);
+      if (!ws.length) return Promise.resolve({});
+      const strs = (a, n) => (Array.isArray(a) ? a.filter(x => typeof x === 'string').slice(0, n) : null);
+      const body = { words: ws, vocab: strs(o.vocab, 4000) || askVocab(), labels: strs(o.labels, 1000) || [...seenLabels].slice(0, 1000) };
+      if (typeof o.k === 'number' && isFinite(o.k)) body.k = Math.max(1, Math.min(8, Math.floor(o.k)));
+      const hits = a => (Array.isArray(a) ? a.filter(h => h && typeof h.to === 'string' && typeof h.d === 'number').map(h => ({ to: h.to, d: h.d })) : []);
+      return native('askWords', body).then(r => {
+        const m = r && typeof r === 'object' && r.words && typeof r.words === 'object' ? r.words : null;
+        if (!m) return null;
+        const out = {};
+        for (const w of Object.keys(m)) {
+          const a = m[w] || {}, s = x => (typeof x === 'string' ? x : null);
+          out[w] = { lemma: s(a.lemma) || w, fix: s(a.fix), how: s(a.how), hint: s(a.hint), spell: hits(a.spell), near: hits(a.near) };
+          if (out[w].fix) askFixes.set(w, out[w].fix);
+        }
+        return out;
+      }, () => null);
+    },
+    // The ask line's level 2 (every build; SetsAskExamples, Apple's sentence embedding on the Mac, nothing leaves it): the asks
+    // nearest this one among the bundled examples and this shoot's kept asks. Resolves to { ready (false while the Mac builds its
+    // vectors, a few seconds after the first call), program (the nearest example's, its slots filled from the ask: "the 3
+    // sharpest boats" from "the 5 sharpest storefronts"; null past the limit), d, domain ('find' | 'layout' | 'view' | 'edit' |
+    // 'export' | 'decline'), share (the vote's), ops (the 8 ops the nearest use: the planner's small prompt), examples: [{ask,
+    // program, d, domain, src}], ms } or null. Programs are docs/ask-canvas/SPEC.md §4's; nothing is applied.
+    askExamples: (ask, opt) => {
+      const q = String(ask == null ? '' : ask).trim().slice(0, 400), o = opt && typeof opt === 'object' ? opt : {};
+      if (!q) return Promise.resolve(null);
+      const body = { ask: q }; if (typeof o.k === 'number' && isFinite(o.k)) body.k = Math.max(1, Math.min(10, Math.floor(o.k)));
+      return native('askExamples', body).then(r => (r && typeof r === 'object' && Array.isArray(r.examples) ? r : null), () => null);
     },
     // The selections the Mac finds in a photo by itself, for Edit's automatic masks (DESIGN-ASKS
     // Prompt 28), on its embedded preview (never a RAW decode). Takes a photo path; resolves to a
@@ -1374,6 +1428,94 @@ ${GLOSS}`;
     setTimeout(watch, current ? 1000 : 30);
   };
 
+  // The ask line's real-ask log (every build; SetsAskLog, the open shoot's asks.jsonl in the app's container, never sent
+  // anywhere). An ask is ⏎ in the line (or a step the page applies without one: a chip): what it was read as and how many
+  // photos it came to are the page's own (askCalc), applied is the page's own count of steps applied ('lumina-ask-uses').
+  // Then the next move, the first of: ⌘Z (undo), Esc (esc), another ask (retyped, with its text) within 20 s; after 20 s with
+  // none, kept (applied) or none (not applied); the page going away first, left. One record per ask, sent once it is known.
+  // Behaviour only: it reads the page's state and keys, never changes them.
+  const askLog = (() => {
+    const WAIT = typeof cfg.askLogWaitMs === 'number' && cfg.askLogWaitMs > 0 ? cfg.askLogWaitMs : 20000;   // askLogWaitMs: the web tests' shorter wait
+    let open = null;
+    const st = s => { try { return s ? JSON.parse(JSON.stringify({ verb: s.verb || null, scope: s.scope || [], arr: s.arr || {}, unknown: s.unknown || [] })) : null; } catch (_) { return null; } };
+    const calc = () => { try { return current && typeof current.askCalc === 'function' ? current.askCalc() : null; } catch (_) { return null; } };
+    // photos by handle only ("p12": the photo's place in the shoot), never a file name; looks as the look string
+    const handle = id => { try { const i = current.data.order.indexOf(id); return i >= 0 ? 'p' + i : null; } catch (_) { return null; } };
+    const lookOf = id => { try { const v = (current.state.look || {})[id]; return typeof v === 'string' ? v.slice(0, 400) : ''; } catch (_) { return ''; } };
+    const opsOf = p => (p && Array.isArray(p.ops) ? p.ops : []).slice(0, 16).map(o => {
+      const x = { op: String(o && o.op || '?').slice(0, 24) };
+      for (const k of ['key', 'by', 'v']) if (o && (typeof o[k] === 'string' || typeof o[k] === 'number' || typeof o[k] === 'boolean')) x[k] = typeof o[k] === 'string' ? o[k].slice(0, 40) : o[k];
+      if (o && Array.isArray(o.ids)) { x.n = o.ids.length; x.on = o.ids.slice(0, 20).map(handle).filter(Boolean); }
+      return x;
+    });
+    const settle = (outcome, extra) => {
+      const r = open; if (!r) return;
+      open = null; clearTimeout(r.timer); clearInterval(r.look);
+      const rec = Object.assign({ q: r.q, applied: r.applied, ok: r.ok, n: r.n, of: r.of, view: r.view, surface: 'pick', after: Date.now() - r.at, outcome }, extra || {});
+      if (r.ms != null) rec.ms = r.ms;
+      if (r.program) rec.program = r.program;
+      if (r.ops && r.ops.length) rec.ops = r.ops;
+      if (r.looks && r.looks.length) rec.looks = r.looks.map(x => ({ h: x.h, before: x.before, after: lookOf(x.id) }));
+      rec.level = r.level || (r.parsed && r.parsed.unknown && !r.parsed.unknown.length ? 'grammar' : r.ran && JSON.stringify(r.ran) !== JSON.stringify(r.parsed) ? 'match' : r.applied ? 'word' : 'none');
+      if (r.why) rec.why = r.why;
+      if (r.parsed) rec.parsed = r.parsed;
+      if (r.ran && JSON.stringify(r.ran) !== JSON.stringify(r.parsed)) rec.ran = r.ran;
+      if (r.loose && r.loose.length) rec.loose = r.loose;
+      const fx = {}; for (const w of String(r.q).toLowerCase().split(/[^a-z0-9'-]+/)) if (askFixes.has(w)) fx[w] = askFixes.get(w);
+      if (Object.keys(fx).length) rec.fixes = fx;
+      try { Promise.resolve(native('askLog', { rec })).catch(() => {}); } catch (_) {}
+    };
+    const begin = q => {
+      q = String(q || '').trim(); if (!q) return;
+      if (open && open.q === q) return;   // ⏎ again on the same words (the line waits for the image match, then runs): one ask
+      if (open) settle('retyped', { next: q.slice(0, 400) });
+      const c = calc(), p = c && c.plan, s = current && current.state, A = window.LuminaAsk;
+      let of = null; try { of = current && current.data && Array.isArray(current.data.order) ? current.data.order.length : null; } catch (_) {}
+      // parsed: the grammar's own reading (its unknown words kept); ran: what the page ran after its routing (the image match, a follow-up)
+      let parsed = null; try { parsed = st(A.parse(q + ' ', c && c.ctx ? c.ctx : A.context([])).st); } catch (_) {}
+      const r = open = { q, at: Date.now(), applied: false, ops: opsOf(p), looks: [], ok: p ? !!p.ok : null, n: p && typeof p.n === 'number' ? p.n : null, why: p && !p.ok && p.why ? String(p.why) : null,
+        parsed, ran: st(c && c.st), loose: c && Array.isArray(c.loose) ? c.loose.filter(w => typeof w === 'string').slice(0, 16) : [], of, view: s && typeof s.view === 'string' ? s.view : null };
+      r.timer = setTimeout(() => settle(r.applied ? 'kept' : 'none'), WAIT);
+      // the line's answer once the page has one (the image match answers later): its words while it still shows this ask
+      r.look = setInterval(() => { try { const a = current && current.state.ask; if (open === r && a && typeof a.q === 'string' && a.q.trim() === q && a.why) { r.why = String(a.why).slice(0, 200); if (r.ms == null && !r.applied) r.ms = Date.now() - r.at; } } catch (_) {} }, 250);
+    };
+    // the page counted an ask's steps applied: the open ask, or (a chip, no ⏎) the one it names as its last
+    askApplied = () => {
+      const q = current && typeof current._askLast === 'string' ? current._askLast : null;
+      if (q && (!open || open.q !== q)) begin(q);
+      if (!open) return;
+      open.applied = true; open.ms = Date.now() - open.at;
+      const c = calc(), p = c && c.plan; if (p && typeof p.n === 'number') open.n = p.n;
+      if (p && p.ok) { open.why = null; open.ops = opsOf(p); }
+      // a look step: each photo's look before (now) and after (when the next move comes), at most 8
+      const lk = p && Array.isArray(p.ops) ? p.ops.filter(o => o && /^look/.test(o.op) && Array.isArray(o.ids)).flatMap(o => o.ids) : [];
+      open.looks = [...new Set(lk)].slice(0, 8).map(id => ({ id, h: handle(id), before: lookOf(id) })).filter(x => x.h);
+    };
+    window.addEventListener('keydown', e => {
+      try {
+        if (e.isComposing) return;
+        const el = current && current.askRef && current.askRef.current;
+        if (e.key === 'Enter' && el && (e.target === el || document.activeElement === el)) { const a = current.state.ask; if (a && typeof a.q === 'string' && a.q.trim()) begin(a.q); }
+        else if (e.key === 'Escape') settle('esc');
+        else if ((e.metaKey || e.ctrlKey) && !e.shiftKey && (e.key === 'z' || e.key === 'Z')) settle('undo');
+      } catch (_) {}
+    }, true);
+    window.addEventListener('pagehide', () => settle('left'));
+    // the page (or a later stage of the line) says which level answered and with what: { level: 'grammar' | 'word' | 'example' |
+    // 'planner' | 'match', ops: [{op, …}], ms }; it applies to the ask being logged now
+    const note = o => {
+      if (!open || !o || typeof o !== 'object') return false;
+      if (['grammar', 'word', 'example', 'planner', 'match'].includes(o.level)) open.level = o.level;
+      if (Array.isArray(o.ops)) open.ops = opsOf({ ops: o.ops });
+      if (typeof o.ms === 'number' && isFinite(o.ms) && o.ms >= 0) open.ms = Math.round(o.ms);
+      if (o.program && typeof o.program === 'object' && !Array.isArray(o.program)) { try { const s = JSON.stringify(o.program); if (s.length <= 4096) open.program = JSON.parse(s); } catch (_) {} }
+      return true;
+    };
+    return { move: outcome => settle(outcome), note, state: () => (open ? { q: open.q, applied: open.applied, n: open.n } : null) };
+  })();
+  // The ask log's hook for the line's later stages (lumina.askNote({ level, ops, ms })): true when an ask is being logged.
+  window.lumina.askNote = o => askLog.note(o);
+
   // Warm-ahead (BRIDGE-v0.03 §6): the page decides what, the Mac decides when. Sets sends its picks
   // (Pick, ⇧P, Save) and Edit its neighbours, as [{rel, pri, px: 'full' | 'screen'}]; each photo's
   // embedded preview is read into the Mac's cache (never into the page), most urgent first. The
@@ -2014,6 +2156,7 @@ ${GLOSS}`;
     command(name) {
       const l = current, E = window.luminaEdit;
       if (l && typeof l.flushKeys === 'function') l.flushKeys();
+      if (name === 'undo') askLog.move('undo');
       if (l && l.state.view === 'edit' && E && ['undo', 'redo', 'copy', 'paste'].includes(name) && typeof E[name] === 'function') { E[name](); return true; }
       // File ▸ Show Selection in Finder (⌥⌘R): Handoff's own key for the row selected in its file view; elsewhere ⌘R.
       if (name === 'finderSel') {

@@ -153,6 +153,7 @@ if [[ $A_web == true ]]; then
     step "chromium: ask line: model" 240 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/ask-model.mjs"
     step "chromium: ask line: locate" 240 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/ask-locate.mjs"
     step "chromium: ask line: Release" 240 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/ask-release.mjs"
+    step "chromium: ask line: words + log" 180 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/ask-words.mjs"
   else
     skip "chromium: harness, grid zoom, preview" "no playwright@1.56.1 + Chromium (npm i -g playwright@1.56.1 && npx playwright install chromium)"
   fi
