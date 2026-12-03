@@ -107,8 +107,8 @@ try {
       dests: all('[data-lumina="dest-tile"]').map(e => [e.dataset.path, e.dataset.on, (e.querySelector('[data-lumina="dest-free"]') || {}).textContent || '', (e.querySelector('[data-lumina="dest-path"]') || {}).textContent || '']), finder: all('[data-lumina="dest-finder"]').length,
       tethers: localStorage.getItem('lumina-v4-tethers'), sum: tx('[data-lumina="dock-sum"]') }; });
   let d = await look();
-  ok(/^2 keeps · ~[\d.]+ [KMG]?B · to asks where$/.test(d.line || '') && JSON.stringify(d.srcs) === '[["Shoot","0"]]' && d.to === 'asks where' && !d.un, 'dock: the shoot is the one source, not tethered: the line says "2 keeps · size · to asks where"', d);
-  ok(JSON.stringify(d.dests.map(x => x[0])) === JSON.stringify(['', FINALS, '/Volumes/T7']) && d.dests.every(x => x[1] === 'false') && d.dests[1][2] === '200 GB free of 500 GB' && d.dests[2][2] === '100 GB free of 1 TB' && d.dests[1][3] === '~/Pictures/Finals' && d.finder === 3 && /click a destination to tether it/.test(d.sum || ''),
+  ok(/^2 keeps · ~[\d.]+ [KMG]?B · asks where each time$/.test(d.line || '') && JSON.stringify(d.srcs) === '[["Shoot","0"]]' && d.to === 'asks where' && !d.un, 'dock: the shoot is the one source, not tethered: the line says "2 keeps · size · asks where each time"', d);
+  ok(JSON.stringify(d.dests.map(x => x[0])) === JSON.stringify(['', FINALS, '/Volumes/T7']) && d.dests.every(x => x[1] === 'false') && d.dests[1][2] === '200 GB free of 500 GB' && d.dests[2][2] === '100 GB free of 1 TB' && d.dests[1][3] === '~/Pictures/Finals' && d.finder === 3 && /click a place · the keeps go there/.test(d.sum || ''),
     'dock: beside the RAWs, the kept folder and the drive let in whole are the destinations cached, each with its free space, its path and Finder; the card and the Mac\'s own disk are not', d);
   await p2.click('[data-lumina="dest-tile"] >> nth=1 >> [data-lumina="dest-finder"]'); await p2.waitForTimeout(200);
   ok(JSON.stringify(dock.revealedDock) === JSON.stringify([[FINALS]]) && (await look()).to === 'asks where', 'dock: Finder on a destination shows that folder and tethers nothing', [dock.revealedDock, (await look()).to]);
@@ -117,7 +117,7 @@ try {
   await p2.click('[data-lumina="dest-tile"] >> nth=1'); await p2.waitForTimeout(400); d = await look();
   ok(d.to === 'Finals' && d.un && /· to Finals$/.test(d.line || '') && d.dests[1][1] === 'true' && JSON.stringify(dock.F.sets) === JSON.stringify([FINALS]) && JSON.parse(d.tethers).Shoot.to === FINALS, 'dock: a click tethers the shoot to Finals: the line says so, the Mac\'s Save to is set by the same call, the tether is kept on the page', [d, dock.F]);
   await p2.evaluate(() => __lumina.command('undo')); await p2.waitForTimeout(400); d = await look();
-  ok(d.to === 'asks where' && !d.un && dock.F.asks === 1 && /to asks where$/.test(d.line || ''), 'dock: ⌘Z puts the tether back (asks where again, through the Mac\'s own call)', [d, dock.F]);
+  ok(d.to === 'asks where' && !d.un && dock.F.asks === 1 && /· asks where each time$/.test(d.line || ''), 'dock: ⌘Z puts the tether back (asks where again, through the Mac\'s own call)', [d, dock.F]);
   await p2.click('[data-lumina="dest-tile"] >> nth=2'); await p2.waitForTimeout(400); d = await look();
   ok(d.to === 'T7' && d.dests[2][1] === 'true' && dock.F.saveTo === '/Volumes/T7', 'dock: the drive tethers too', [d, dock.F]);
   await p2.click('[data-lumina="untether"]'); await p2.waitForTimeout(400); d = await look();

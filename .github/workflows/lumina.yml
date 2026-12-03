@@ -198,6 +198,8 @@ jobs:
         run: NODE_PATH="$(npm root -g)" node Tests/web/ask-locate.mjs
       - name: ask line in a Release app (no loopback model; words to the image match)
         run: NODE_PATH="$(npm root -g)" node Tests/web/ask-release.mjs
+      - name: ask line on realistic phrasing (43 asks, Tests/web/ask-phrasing.json)
+        run: NODE_PATH="$(npm root -g)" node Tests/web/ask-phrasing.mjs
       - name: ask line, word fixes, the real-ask log, the state card and the planner hook (stand-in)
         run: NODE_PATH="$(npm root -g)" node Tests/web/ask-words.mjs
 

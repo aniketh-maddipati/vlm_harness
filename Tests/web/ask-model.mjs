@@ -119,6 +119,16 @@ bridge.askModel = m => /places/.test(m.system) ? { steps: ['Bund: cityscape, riv
 s = await tryIt('the Bund in the evening', undefined);
 ok(/⇥ “the .*in the evening”/.test(s.why) && /read as Bund = /.test(s.why) && !/river|sky\b/.test(s.why), 'a place becomes the shoot\'s seen words (first answer, unknown words dropped), and says so', s.why);
 
+// a thing word the model can't place (owner 2026-12-03: "food" over a bowl of fruit, "can't do food yet"): the image match, as typed, one ⏎
+bridge.siglip = {}; for (let i = 0; i < 5; i++) bridge.siglip['Shoot/DSC0' + (1001 + i) + '.ARW'] = { food: i === 2 ? 0.3 : 0.001, 'make it pop': 0.001, pop: 0.001 };
+bridge.askModel = { steps: [], cant: ['food'] }; await key('Escape', 200); await key('Escape', 200); await key('Escape', 300);
+{ const u1 = (await st()).undo; await key('Slash', 300); await page.keyboard.press('Meta+A'); await page.keyboard.press('Backspace'); await type('food'); await key('Enter', 1500); s = await st();
+  const sh = await L(() => { const c = window.luminaCanvas; return c && c.state ? c.state().shown : null; }), rep = await L(() => { const a = __lumina.logic().state.ask; return a && a.done ? a.done.report : ''; });
+  ok((bridge.matchAsks || []).some(x => x.content === 'food') && !/can’t do/.test(s.why) && s.undo === u1 + 1 && sh === 1, 'food: the model can\'t place it → the image match as typed, the photo shown, one undo, no "can\'t do food yet"', [s, sh, rep]);
+  await L(() => __lumina.logic().undo()); await wait(300); }
+bridge.askModel = { steps: [], cant: ['make it pop'] }; await key('Escape', 200); await key('Escape', 200); await key('Escape', 300);
+{ await key('Slash', 300); await page.keyboard.press('Meta+A'); await page.keyboard.press('Backspace'); await type('make it pop'); await key('Enter', 900); s = await st();
+  ok(/can’t do make it pop yet/.test(s.why) && s.q === 'make it pop', 'a can\'t with words of its own stays said', s); }
 ok(errors.length === 0, 'no page errors', errors);
 await ctx.close(); fs.rmSync(tmp, { recursive: true, force: true }); await browser.close();
 console.log(fails.length ? `\n${fails.length} FAILED` : '\nall ok');

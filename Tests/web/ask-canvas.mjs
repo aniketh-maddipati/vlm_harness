@@ -121,6 +121,29 @@ await L(() => { if (__l().state.ask) __l().askEnd(); }); await wait(300); await 
 said = await ask('unfurl the clouds', { close: false }); ok(/not a word it knows|clouds/.test(said) && !(await snap()).unf, 'an unknown word beside a canvas word: declined, nothing moves', said);
 await L(() => { if (__l().state.ask) __l().askEnd(); }); await wait(200);
 
+// 11. B4 (live pass 65c5fbf3): ⌘K right after an ask puts the caret in the line, and keys typed while the line is open never decide a photo,
+//     even when the field has lost the caret (the web view moved focus): letters and ⏎ are the line's, esc closes it
+{ let r0; const mk = () => L(() => JSON.stringify(__l().state.marks)), st = () => L(() => { const a = __l().state.ask, el = document.activeElement; return { q: a ? a.q : null, done: !!(a && a.done), focus: !!el && el.tagName === 'INPUT' }; });
+  const m0 = await mk();
+  await key('Meta+k', 300); await page.keyboard.type('3 per row', { delay: 10 }); await wait(250); await key('Enter', 900);
+  await key('Meta+k', 300); let a = await st(); ok(a.focus && a.q !== null, '⌘K right after an ask: the caret is in the line', a);
+  await page.keyboard.type('krp', { delay: 10 }); await wait(250); await key('Enter', 900);
+  ok(await mk() === m0, 'ask, ⌘K, type, ⏎: no decision changed', [m0, await mk()]);
+  await L(() => { if (__l().state.ask) __l().askEnd(); }); await wait(250);
+  await key('Meta+k', 300); await page.keyboard.type('3 per row', { delay: 10 }); await wait(250); await key('Enter', 900);
+  await L(() => document.activeElement && document.activeElement.blur()); await wait(100);
+  a = await st(); ok(a.focus && a.q !== null && !(await L(() => __l().state.ask.min)), 'a blur no click made (⌘K in WebKit): the caret comes back, the line stays open', a);
+  await page.keyboard.type('kr', { delay: 10 }); await wait(250); a = await st();
+  ok(a.focus && a.q === 'kr' && await mk() === m0, '…letters typed then are the line\'s, no decision', [a, m0, await mk()]);
+  await key('Enter', 900); ok(await mk() === m0, '…and ⏎ is the line\'s ⏎, not keep', [m0, await mk()]);
+  // the backstop: a key that still reaches the page while the line is open goes into the line (askLineKey), never to the canvas
+  await L(() => { const l = __l(); l.setState({ ask: { q: 'x' } }); }); await wait(150);
+  r0 = await L(() => { const l = __l(), r = []; for (const k of ['k', 'r', 'Enter']) r.push(l.askLineKey({ key: k, code: k === 'Enter' ? 'Enter' : 'Key' + k.toUpperCase(), shiftKey: false, altKey: false, metaKey: false, repeat: false, preventDefault() {}, stopPropagation() {} }, k, false)); return r; }); await wait(900);
+  ok(r0.every(Boolean) && await mk() === m0, 'askLineKey takes k, r and ⏎ for the line while it is open: no decision', [r0, m0, await mk()]);
+  await key('Escape', 400); await key('Escape', 400);
+  ok(await mk() === m0, 'esc closes the line; still no decision', await st());
+  await L(() => { if (__l().state.ask) __l().askEnd(); }); await wait(200); }
+
 ok(!errors.length, 'no page errors', errors);
 await ctx.close(); await browser.close();
 console.log(fails.length ? `\n${fails.length} FAILED` : '\nall ok'); process.exit(fails.length ? 1 : 0);
