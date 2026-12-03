@@ -182,6 +182,8 @@ view steps off ⌘Z: decided in §10.
 **Mac ops** (`heal`, `remove`, `mask`, `stitch`, `hdr`, `export`) apply their look-string change at once: the tile shows
 "healing…". The Mac then renders behind the visible worker queue. Undo removes the look keys and cancels the job.
 
+**Stars and labels** (2026-12-03) are page ops of the ask line, not canvas ops: `{op:'rate',ids,n}` (0 … 5) and `{op:'label',ids,v}` (`Red` … `Purple`, `''` = none), applied by `askGo` in the same `apply` as the ask's keep, so one ⌘Z. Keys 1–5 / 6–9 do the same on the cursor or the selection. Saved as `xmp:Rating` / `xmp:Label`.
+
 **Preview first.** Programs from the planner (stages 3–4, §6) apply only on ⏎. Programs from the grammar (stage 1) keep
 today's behaviour, where the chips are the preview and ⏎ applies.
 

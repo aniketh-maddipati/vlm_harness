@@ -126,10 +126,10 @@
   // Rows seen are keyed by row id; the stack regions for Z by stack. `saved` is the keeper list of
   // the last successful Save, so Quit knows whether keepers are unsaved. The Edit step's look
   // strings (roadmap "Rendering contract") live here too: `look` per photo, by path, and `rowLook`
-  // per row, by row id like `seen`. Never in XMP: the sidecars the page builds carry ratings only.
+  // per row, by row id like `seen`. Never in XMP: the sidecars the page builds carry ratings and colour labels only (`stars`, `labels`).
   // Select-in culling: rows marked done (`done`, by the row's first photo), the target (`aim`) and a row's
   // chosen order (`ord`: { by, ids } under the row's first photo, every id saved as its path).
-  const BY_ID = ['marks', 'flags', 'stars', 'cuts', 'look', 'done'];
+  const BY_ID = ['marks', 'flags', 'stars', 'labels', 'cuts', 'look', 'done'];
   const SCALAR = ['seen', 'tsz', 'regions', 'lastEx', 'rowLook', 'aim'];
   let shootId = null, lastSaved = '', base = null, savedKeepers = null, cardPulledWhileReading = false, sessionRefused = null;
   // Path inside the opened folder ("sub/DSC00001.ARW"): stable across reopen and new files.
@@ -210,7 +210,7 @@
   // Every 2 s and on every view change (SAFETY.md 2). A decision (keep, drop, flag, star, cut, a row
   // seen) is saved on the next 150 ms tick, not the next 2 s one: the page's process can be gone
   // within a second of a key. The page replaces these objects on every change, so identity tells.
-  const DECISIONS = ['marks', 'flags', 'stars', 'cuts', 'seen', 'done', 'ord', 'aim'];
+  const DECISIONS = ['marks', 'flags', 'stars', 'labels', 'cuts', 'seen', 'done', 'ord', 'aim'];
   let lastView = null, lastDecided = null, lastDecisions = [];
   const decided = l => {
     if (!(l && l.real && shootId)) { lastDecided = null; return false; }
@@ -1247,7 +1247,7 @@ ${GLOSS}`;
       // Sidecars that are not text (Latin-1, UTF-16, binary): the same list, until the page has its own line.
       for (const rel of L.unreadableXmp || []) logic._failed.push({ name: rel.split('/').pop(), reason: 'sidecar unreadable, not read' });
       if (!logic._addFrom) logic._shifts = [];
-      logic.setState({ opening: null, realLoad: { done: 0, total: files.length, t0 }, realInfo: null, xsaved: {}, sel: {}, marks: {}, seen: {}, flags: {}, stars: {}, cuts: {}, undo: [], open: null, undec: false, pend: null });
+      logic.setState({ opening: null, realLoad: { done: 0, total: files.length, t0 }, realInfo: null, xsaved: {}, sel: {}, marks: {}, seen: {}, flags: {}, stars: {}, labels: {}, cuts: {}, undo: [], open: null, undec: false, pend: null });
       // Rows appear as the contiguous prefix grows, paced as the page paces them: not while the reader
       // scrolls (450 ms), at most every 700 ms, keeping the row at the top of the view where it was.
       const grow = force => {

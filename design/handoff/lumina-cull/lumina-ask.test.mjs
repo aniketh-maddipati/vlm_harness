@@ -351,6 +351,16 @@ eq('multi-word completes',co('alr').ghost,'eady here');
   eq('focus first: a sharper frame that needs a lift or has fixable highlights beats a softer clean one; a flaw only breaks a tie',
     [A.pickScore(it({subSharp:.81,expo:'grain',hi:'rebuild'}))>A.pickScore(it({subSharp:.80,expo:'ok',focus:'on'})),A.pickScore(it({subSharp:.80,expo:'ok'}))>A.pickScore(it({subSharp:.801,expo:'lift'}))],[true,true]); }
 
+// stars and colour labels (Pick, sort-pro 2026-12-03): written to the sidecar as xmp:Rating / xmp:Label
+{ const o=t=>pl(t).ops, w=t=>pl(t).why;
+  eq('5 stars to the best of each burst: keeps the sharpest, then 5★',o('5 stars to the best of each burst').map(x=>[x.op,x.ids,x.n]),[['keep',[8],undefined],['rate',[8],5]]);
+  eq('…the same said three ways',['give the best of each burst 5 stars','5-star the sharpest of each burst'].map(t=>o(t).filter(x=>x.op==='rate').map(x=>x.n)),[[5],[5]]);
+  eq('a label alone keeps nothing',o('label the best of each burst blue').map(x=>[x.op,x.v]),[['label','Blue']]);
+  eq('unstar / no label',[o('unstar the best of each burst').map(x=>[x.op,x.n]),o('the best of each burst, no label').map(x=>[x.op,x.v])],[[['rate',0]],[['label','']]]);
+  eq('label without a colour asks which',w('label the best of each burst'),'which colour? red, yellow, green, blue or purple');
+  eq('blue sky is a thing, not a label',o('blue sky').some(x=>x.op==='label'),false);
+  eq('stars with nothing named ask for photos',/on which photos/.test(w('5 stars')||''),true); }
+
 // the canvas's focus marks ride through steps in a row (its op is 'mark'; Skim's marks are 'markAs', a different op)
 { const p=A.chain('day 2 in or out, then lock rows',P,C).plan; eq('chain: focus marks and a lock in two steps',[p.ok,p.ops.filter(o=>o.op==='mark'||o.op==='lock')],[true,[{op:'mark',what:'focus'},{op:'lock',v:true}]]); }
 console.log(bad?'\n'+bad+' FAILED':'\nall ok'); process.exit(bad?1:0);

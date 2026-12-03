@@ -24,7 +24,7 @@ check runs on the macOS runner, not on Linux), or **open** (not yet true; the ta
 
 | # | Promise | How it is held | Checked by | Status |
 |---|---|---|---|---|
-| I1 | Originals are never changed, moved or deleted. | The bridge has no op that writes a RAW. Sidecars only, `.xmp` inside the opened folder beside a RAW, never on a card or removable volume (`SetsFileOps.writeSidecar`). | `SetsSidecarTests`, `SetsTrustTests`, `probe.sh fault` | holds |
+| I1 | Originals are never changed, moved or deleted. | The bridge has no op that writes a RAW. Sidecars only, `.xmp` inside the opened folder beside a RAW, never on a card or removable volume (`SetsFileOps.writeSidecar`). Stars (`xmp:Rating`) and colour labels (`xmp:Label`) go into that sidecar; the copy step's rename and credits (`CopyMeta`, creator, copyright, contact) touch only a copy's own sidecar and refuse a file inside a source or on a card. | `SetsSidecarTests`, `SetsTrustTests`, `CopyMetaTests`, `probe.sh fault` | holds |
 | I2 | A sidecar is never lost or written from stale text. | `.lumina-bak` before any replace; atomic write, fsync, read back; the write carries the hash of the text it merged and is refused if the file changed (Lightroom wrote it). | `SetsSidecarTests`, `app-xmp-changed-since-open` | holds |
 | I3 | An export never loses a file. | Exports go to a folder the user picks, never the card or the source folder; each file is written atomically and read back, a file already there is kept as `.lumina-bak` first, and a journal lets an interrupted export be cleaned up on the next launch. | `SetsFileOpsTests`, `fault-kill-mid-handoff` | holds |
 | I4 | The app reaches only what the user picked. | App Sandbox; `files.user-selected.read-write` and security-scoped bookmarks; nothing else. | `probe.sh sandbox smoke`, preflight | holds, Mac check in CI |
@@ -266,8 +266,12 @@ Hosts named in Swift outside comments. None is fetched.
 | Host | Why |
 |---|---|
 | `127.0.0.1` | Debug builds only: the ask line's model on the Mac's loopback (`SetsAskModel`, LM Studio's port 1234) and the research SigLIP 2 server wide search can be switched to (`SetsAskSiglip`, `siglip_server.py`'s port 1236, `LUMINA_ASK_SIGLIP=server`); Release compiles none of it |
+| `iptc.org` | an XMP namespace name (`Iptc4xmpCore`) in `CopyMeta`'s sidecar text; never fetched |
+| `ns.adobe.com` | XMP namespace names (`xmp`, `xmpRights`) in `CopyMeta`'s sidecar text; never fetched |
 | `picsum.photos` | the design's sample photos, rewritten to `lumina://photo` |
+| `purl.org` | the Dublin Core namespace name (`dc`) in `CopyMeta`'s sidecar text; never fetched |
 | `unpkg.com` | support.js's names for React and Babel, mapped to `lumina://vendor` |
+| `www.w3.org` | the RDF namespace name in `CopyMeta`'s fresh sidecar; never fetched |
 | `www.linkedin.com` | a contact link in `SetsExternalLinks` |
 | `x.com` | a contact link in `SetsExternalLinks` |
 

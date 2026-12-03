@@ -697,6 +697,17 @@ function canvasAt(words,i,prev){ const w=words[i];
   if(k&&UNITW[u]&&(lead||/^(rows?|gaps?|breaks?)$/.test(words[i+lead+2]||''))){ const tail=/^(rows?|gaps?|breaks?)$/.test(words[i+lead+2]||'')?1:0; return {tok:{t:'arr',k:'breaks',v:k*UNITW[u],say:'every '+k+' '+u,cv:true},len:lead+2+tail}; }
   const g=/^(\d+)(min|mins|m|h|hr|hrs)$/.exec(m||''); if(g&&(lead||/^(rows?|gaps?|breaks?)$/.test(words[i+lead+1]||''))){ const tail=/^(rows?|gaps?|breaks?)$/.test(words[i+lead+1]||'')?1:0; return {tok:{t:'arr',k:'breaks',v:+g[1]*UNITW[g[2]],say:'every '+g[1]+' '+g[2],cv:true},len:lead+1+tail}; }
   return null; }
+// Stars and colour labels (Pick only; written to the sidecar as xmp:Rating / xmp:Label): "5 stars to the best of each burst", "3-star these",
+// "label the family formals blue", "blue label the skyline", "no stars", "unlabel these". A star keeps the photo, as the 1–5 keys do.
+const COLOURS={red:'Red',yellow:'Yellow',green:'Green',blue:'Blue',purple:'Purple',violet:'Purple'};
+function rateAt(words,i,eat){ const w=words[i], nx=words[i+1]||'', num=x=>/^[0-5]$/.test(x)?+x:x==='zero'||x==='no'?0:NUMW.indexOf(x)>=0&&NUMW.indexOf(x)<5?NUMW.indexOf(x)+1:-1;
+  const one=/^([0-5])-?stars?$/.exec(w); if(one) return {tok:{t:'arr',k:'rate',v:+one[1],say:one[1]+' stars'},len:1};
+  if(/^stars?$/.test(nx)&&num(w)>=0) return {tok:{t:'arr',k:'rate',v:num(w),say:num(w)?num(w)+' stars':'no stars'},len:2};
+  if(/^(unstar|unrate)$/.test(w)) return {tok:{t:'arr',k:'rate',v:0,say:'no stars'},len:1};
+  if(/^(unlabel|unlabelled|unlabeled)$/.test(w)||(w==='no'&&/^(label|labels|colou?r)$/.test(nx))) return {tok:{t:'arr',k:'label',v:'',say:'no label'},len:w==='no'?2:1};
+  if(COLOURS[w]&&/^(label|labels|labelled|labeled)$/.test(nx)) return {tok:{t:'arr',k:'label',v:COLOURS[w],say:w+' label'},len:2};
+  if(/^(label|labels|labelled|labeled|colou?r|colou?red|tag)$/.test(w)){ for(let j=i+1;j<words.length;j++){ if(COLOURS[words[j]]&&!/^(sky|skies)$/.test(words[j+1]||'')){ eat.add(j); return {tok:{t:'arr',k:'label',v:COLOURS[words[j]],say:words[j]+' label'},len:1}; } } return w==='tag'?null:{tok:{t:'arr',k:'label',v:null,say:'label'},len:1}; }
+  return null; }
 function parse(text,ctx){
   ctx=ctx||{}; const raw=String(text||''), open=raw.length>0&&!/\s$/.test(raw);
   const words=raw.toLowerCase().replace(/[,;.!?]+(?=\s|$)/g,' ').replace(/[,;]+/g,' ').replace(/\b(lamp|street) (posts?|lights?)\b/g,(m,a,b)=>a==='lamp'?'lamppost':'streetlights').split(/\s+/).filter(Boolean).flatMap(w=>{ const m=/^(\d+|[a-z]{2,})(and|then)$/.exec(w); return m&&!KNOWN(ctx).has(w)&&(/^\d/.test(m[1])||KNOWN(ctx).has(m[1]))?[m[1],m[2]]:[w]; }) /* a word run into the next: towerand, 2and, itand */, toks=[]; let tail='', not=false, or=false;
@@ -721,8 +732,11 @@ function parse(text,ctx){
   // how each word was read, for the line to paint as it is typed: scope / verb / arr, 'fill' (a word that only joins), 'unknown', 'live' (still being typed)
   const kinds=words.map(()=>'fill'), own=words.map(()=>-1); let i0=0, n0=0, sig0=''; // own: which of toks each word went into (-1: none), so a part of the phrase can be taken out again
   const mark=i=>{ const L=toks[toks.length-1], sig=L?JSON.stringify(L):''; let k='fill'; if(toks.length>n0) k=L.t==='unknown'?(L.live?'live':'unknown'):L.t; else if(L&&toks.length===n0&&sig!==sig0) k=L.t; /* a number or a "by" word taken into the word before */ for(let j=i0;j<i;j++){ kinds[j]=k; own[j]=k==='fill'?-1:toks.length-1; } i0=i; n0=toks.length; sig0=sig; };
+  const eat=new Set(); // a word read with one before it ("label the formals blue": blue goes with label)
   for(let i=0;i<words.length;mark(i)){
     const w=words[i], prev=toks[toks.length-1], wantsBy=!!(prev&&prev.t==='verb'&&prev.k==='group'&&prev.by==null);
+    if(eat.has(i)){ i++; continue; }
+    if(!S){ const rl=rateAt(words,i,eat); if(rl){ toks.push(rl.tok); i+=rl.len; continue; } } // stars and colour labels: 5 stars, 3-star, label … blue, blue label, unlabel
     if(S&&S.read){ const r=S.read(words,i,ctx); if(r){ scope(r.tok); i+=r.len; continue; } } // the surface's own readings: a length, a frame rate
     if(!S){ const cr=canvasAt(words,i,prev); if(cr){ if(cr.tok) toks.push(cr.tok); else if(cr.into) Object.assign(prev,cr.into); i+=cr.len; continue; } } // the canvas's moves said with a number: 3 per row, every 20 minutes, go to 9:30
     if(/^[+-]?\d+(\.\d+)?$/.test(w)){ // a number belongs to the verb before it: best 5, warmer 300
@@ -778,11 +792,11 @@ function statement(toks){
       if(verb&&verb.k==='group'&&v.k!=='show'&&v.k!=='group'){ if(verb.by) arr.groupBy=verb.by; verb=v; continue; }
       if(!verb||verb.k==='show'||t.k!=='show') verb=v; } // "show" never replaces a verb that changes something
     else if(t.t==='arr'&&t.cv){ const C=arr.canvas||(arr.canvas=[]), L=C[C.length-1]; if(t.k==='zoom'&&typeof t.v==='number'&&L&&L.k==='zoom'&&typeof L.v==='number') L.v+=t.v; else C.push({k:t.k,v:t.v===undefined?null:t.v}); } // the canvas's moves, in the order said: bigger bigger is two steps
-    else if(t.t==='arr'){ if(t.k==='each') arr.each=t.v==='row'?'row':true; else if(t.k==='group') arr.groupBy=t.v; else if(t.k==='order') arr.orderBy=t.v==null?null:t.v; else if(t.k==='mark') arr.mark=t.v; else if(t.k==='mode') arr.mode=t.v; else if(t.k==='lock') arr.lock=t.v; else if(t.k==='tie') arr.tie=true; else if(t.k==='edge') arr.edge=t.v; else if(t.k==='view') arr.view=t.v; }
+    else if(t.t==='arr'){ if(t.k==='each') arr.each=t.v==='row'?'row':true; else if(t.k==='group') arr.groupBy=t.v; else if(t.k==='order') arr.orderBy=t.v==null?null:t.v; else if(t.k==='mark') arr.mark=t.v; else if(t.k==='rate') arr.rate=t.v; else if(t.k==='label') arr.label=t.v; else if(t.k==='mode') arr.mode=t.v; else if(t.k==='lock') arr.lock=t.v; else if(t.k==='tie') arr.tie=true; else if(t.k==='edge') arr.edge=t.v; else if(t.k==='view') arr.view=t.v; }
     else unknown.push(t.w);
   }
   { const narrow=scope.some(c=>c.k==='hi'&&!c.not&&c.v!=='blown'); if(narrow) for(let k=scope.length-1;k>=0;k--) if(scope[k].k==='hi'&&!scope[k].not&&scope[k].v==='blown'){ const was=scope[k]; scope.splice(k,1); if(!was.or&&scope[k]&&scope[k].or) delete scope[k].or; } } // blown but fixable is fixable
-  const A2={}; for(const k of ['each','edge','groupBy','orderBy','tie','mark','mode','lock','canvas','view']) if(k in arr) A2[k]=arr[k]; // one key order, so a statement reads back equal
+  const A2={}; for(const k of ['each','edge','groupBy','orderBy','tie','mark','mode','lock','canvas','view','rate','label']) if(k in arr) A2[k]=arr[k]; // one key order, so a statement reads back equal
   if(A2.each&&verb&&verb.k==='best'&&verb.n===1) verb.n=null;
   if(verb&&verb.k==='best'&&verb.n==null&&!A2.each){ verb={k:'show'}; if(!('orderBy' in A2)) A2.orderBy='sharp'; } // best takes for the bund: those, best first // the best one of each burst is one per burst, not one in all
   if((!verb||verb.k==='show')&&A2.groupBy){ verb={k:'group',by:A2.groupBy}; delete A2.groupBy; } // "no two alike" alone is the grouping itself
@@ -959,6 +973,18 @@ function plan(st,items,ctx){
   const plus=p=>{ if(p.ok&&CV.length){ const ids=st.scope.length||ctx.view?r.ids:null, cs=CV.map(cvSay); if(st.scope.length&&CV.every(x=>['stack1','move','join','split','select','photo'].includes(x.k))&&p.ops.length===1&&p.ops[0].op==='view'){ p.ops=[]; p.undo=[]; p.report=''; } /* the photos named are what the step works on (select the storefronts), not a filter */ CV.forEach(x=>{ xo.push(cvOp(x,ids)); xu.push({op:x.k,restore:true}); }); xs.push(...cs); p.canvasSay=cs; } if(!p.ok||!xo.length) return p; p.ops=p.ops.concat(xo); p.undo=xu.concat(p.undo); p.report=(p.report?p.report+' · ':'')+xs.join(' · '); return p; };
   const r=resolve(st,items,ctx); if(r.missing.length) return no(({sig:'focus and exposure',tags:'what is in the photos',text:'text in the photos'}[r.missing[0]]||r.missing[0])+' has not been measured for this shoot yet');
   const who=st.scope.length?st.scope.map(chipText).join(', '):ctx.view?'these':'everything', n=r.ids.length, photos=k=>k+' photo'+(k===1?'':'s');
+  if(A.rate!=null||'label' in A){ // stars and labels on a set: what the scope (or the best of each burst, or what shows) names; a star keeps, as the keys do
+    if(st.unknown.length) return no('"'+st.unknown[0]+'" is not a word it knows');
+    if(A.label===null) return no('which colour? red, yellow, green, blue or purple');
+    if(v.k==='drop'||v.k==='look'||v.k==='group') return no('stars and labels go on photos you keep or name: 5 stars to the best of each burst');
+    if(!st.scope.length&&!ctx.view&&v.k!=='best'&&v.k!=='keep'&&!(st.arr&&(st.arr.each||st.arr.edge))) return no('on which photos? name them, or show them first: 5 stars to the best of each burst');
+    const ids=r.set.map(it=>it.id); if(!ids.length) return no(v.k==='best'?'no bursts here':'no photos match');
+    const ops=[],undo=[], k=(v.k==='keep'||A.rate>0)?r.set.filter(it=>!it.kept).map(it=>it.id):[];
+    if(k.length){ ops.push({op:'keep',ids:k}); undo.push({op:'unkeep',ids:k}); }
+    if(A.rate!=null){ ops.push({op:'rate',ids,n:A.rate}); undo.push({op:'rate',ids,n:null}); }
+    if('label' in A){ ops.push({op:'label',ids,v:A.label}); undo.push({op:'label',ids,v:null}); }
+    const what=[v.k==='best'?(v.n?'the best '+v.n:st.arr&&st.arr.each==='row'?'the best of each row':'the sharpest of each burst'):'',A.rate!=null?(A.rate?'★'.repeat(A.rate):'no stars'):'','label' in A?(A.label?A.label.toLowerCase()+' label':'no label'):''].filter(Boolean).join(' · ');
+    return plus({ok:true,why:'',ops,undo,n:ids.length,report:(st.scope.length||ctx.view?who+' · ':'')+what+' · '+photos(ids.length)}); }
   if(v.k==='group'&&!(st.scope.length&&!n)){ const ops=[{op:'group',by:v.by}], undo=[{op:'group',restore:true}];
     if(st.scope.length){ ops.unshift({op:'view',ids:r.ids}); undo.push({op:'view',restore:true}); }
     return plus({ok:true,why:'',ops,undo,n,report:(st.scope.length?who+' · ':'')+(v.by==='none'?'one row':'by '+(v.by==='body'?'camera':v.by==='src'?'source':v.by==='hi'?'highlights':v.by))}); }

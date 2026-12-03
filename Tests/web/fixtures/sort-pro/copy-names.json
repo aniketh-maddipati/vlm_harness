@@ -1,0 +1,30 @@
+{
+  "names": [
+    {"tpl": "{date}_{seq}_{orig}", "orig": "DSC01234.ARW", "captured": "2026:10:28 14:03:22", "seq": 1, "want": "20261028_0001_DSC01234.ARW"},
+    {"tpl": "{orig}", "orig": "DSC01234.ARW", "captured": "2026:10:28 14:03:22", "seq": 7, "want": "DSC01234.ARW"},
+    {"tpl": "{year}-{month}-{day} {time} {seq:3}", "orig": "DSC00002.arw", "captured": "2026:01:05 09:08:07", "seq": 42, "want": "2026-01-05 090807 042.arw"},
+    {"tpl": "Smith wedding {seq:2}", "orig": "DSC00003.ARW", "captured": "2026:10:28 14:03:22", "seq": 123, "want": "Smith wedding 123.ARW"},
+    {"tpl": "{camera}_{orig}", "orig": "DSC00004.ARW", "captured": null, "camera": "ILCE-7M3", "seq": 1, "want": "ILCE-7M3_DSC00004.ARW"},
+    {"tpl": "{camera}_{orig}", "orig": "DSC00004.ARW", "captured": null, "seq": 1, "want": "camera_DSC00004.ARW"},
+    {"tpl": "{date}_{orig}", "orig": "DSC00005.ARW", "captured": null, "seq": 1, "want": "nodate_DSC00005.ARW"},
+    {"tpl": "{date}_{orig}", "orig": "DSC00005.ARW", "captured": "0000:00:00 00:00:00", "seq": 1, "want": "nodate_DSC00005.ARW"},
+    {"tpl": "a/b:c_{orig}", "orig": "DSC00006.ARW", "captured": null, "seq": 1, "want": "a-b-c_DSC00006.ARW"},
+    {"tpl": "..{orig}. ", "orig": "DSC00007.ARW", "captured": null, "seq": 1, "want": "DSC00007.ARW"},
+    {"tpl": "{date}", "orig": "DSC00008.ARW", "captured": "2026:10:28 14:03:22", "seq": 1, "want": "DSC00008.ARW"},
+    {"tpl": "{nope}_{orig}", "orig": "DSC00009.ARW", "captured": null, "seq": 1, "want": "DSC00009.ARW"},
+    {"tpl": "{seq}", "orig": "IMG_0001.HEIC", "captured": "2026:10:28 14:03:22", "seq": 3, "want": "0003.HEIC"},
+    {"tpl": "{seq}", "orig": "README", "captured": null, "seq": 3, "want": "0003"}
+  ],
+  "problems": [
+    {"tpl": "{date}_{seq}_{orig}", "want": null},
+    {"tpl": "", "want": "empty"},
+    {"tpl": "   ", "want": "empty"},
+    {"tpl": "{date}", "want": "needs {orig} or {seq}"},
+    {"tpl": "{nope}_{orig}", "want": "{nope} isn't a field"},
+    {"tpl": "{orig", "want": "a { without }"},
+    {"tpl": "orig}", "want": "a } without {"},
+    {"tpl": "{seq:0}", "want": "{seq:0}: only {seq:1} … {seq:9}"},
+    {"tpl": "{orig:2}", "want": "{orig:2}: only {seq:1} … {seq:9}"},
+    {"tpl": "{seq:9}", "want": null}
+  ]
+}
