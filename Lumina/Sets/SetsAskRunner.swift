@@ -152,8 +152,15 @@ window.__luminaAskRun = (() => {
   const lastN = cr => { let n = null; (cr || []).forEach(x => { if (typeof x.n === 'number') n = x.n; }); return n; };
   const NOTWORD = /is not a word it knows/;
 
-  // what ⏎ came to, as the page shows it now
+  // what ⏎ came to, as the page shows it now; `planning` while the planner's "refining…" chip shows (state.apRef), at most
+  // PLAN_CAP ms after its ⏎ (then `plannerTimeout`), so a row settles on the planner's answer, not the line's first one
+  const PLAN_CAP = 3000;
   const result = (l, b) => {
+    const r = result0(l, b), ap = l.state.apRef;
+    if (ap) { if (Date.now() - (ap.t0 || 0) < PLAN_CAP) r.planning = true; else r.plannerTimeout = true; }
+    return r;
+  };
+  const result0 = (l, b) => {
     const s = l.state, a = s.ask, c = cvNow();
     if (s.view !== b.view) return { kind: s.view === 'edit' ? 'look' : 'step ' + s.view, n: null, text: '' };
     if (s.tv && s.tv !== b.tv) return { kind: 'temp view', sub: s.tv.k, n: s.tv.ids.length, text: s.tv.say || '' };
@@ -204,15 +211,17 @@ window.__luminaAskRun = (() => {
     row.unknown = calc ? calc.crumbs.filter(x => x.kind === 'unk').map(x => x.t.replace(/ \?$/, '')) : [];
     const typedNote = calc ? [calc.gl || '', calc.whyAll || ''].join(' · ') : '';
     // ⏎
-    const tg = now(); safe(() => l.askGo()); let first = null, last = '', lastAt = now(), r = null;
+    const tg = now(); safe(() => l.askGo()); let first = null, last = '', lastAt = now(), r = null, planned = false;
     for (;;) {
       await sleep(40); r = result(l, b); const t = now() - tg;
       if (!r.pending && first == null) first = t;
-      const sg = stable([r.kind, r.n, r.text, r.pending]); if (sg !== last) { last = sg; lastAt = now(); }
-      if (first != null && now() - lastAt > opt.settle && (r.fin !== false || now() - tg > 2500)) break;
+      if (r.planning) planned = true;
+      const sg = stable([r.kind, r.n, r.text, r.pending, !!r.planning]); if (sg !== last) { last = sg; lastAt = now(); }
+      if (first != null && !r.planning && now() - lastAt > opt.settle && (r.fin !== false || now() - tg > 2500)) break;
       if (t > opt.goMax) { row.timeout = true; break; }
     }
     row.firstMs = first == null ? null : Math.round(first); row.settledMs = Math.round(lastAt - tg);
+    if (r.plannerTimeout) row.planner = 'planner timeout'; else if (planned) row.planner = 'answered';   // the planner ran after ⏎ (Debug, LM Studio)
     row.kind = r.pending ? 'pending' : r.kind; if (r.sub) row.sub = r.sub; row.goN = r.n == null ? null : r.n; row.text = String(r.text || '').slice(0, 240);
     if (r.mq) row.suggest = r.mq; if (r.changed) row.changed = r.changed;
     row.b1 = row.typedN != null && row.goN != null && row.typedN !== row.goN;

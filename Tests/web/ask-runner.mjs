@@ -19,7 +19,7 @@ const rel = i => 'Shoot/DSC0' + (1001 + i) + '.ARW';
 const SF = [1, 3, 4];
 const prep = b => { b.siglip = {}; b.tags = {}; for (let i = 0; i < 9; i++) { b.siglip[rel(i)] = { storefront: SF.includes(i) ? 0.6 : 0.001, storefronts: SF.includes(i) ? 0.6 : 0.001 }; b.tags[rel(i)] = { labels: SF.includes(i) ? ['storefront', 'street'] : ['street'] }; }
   b.siglipQuick = { storefronts: { [rel(1)]: 0.6 } }; };   // the quick count finds 1, the checked one 3 (live loop B1)
-const { page, L, wait } = await start(true, { prep });
+const S = await start(true, { prep }), { page, L, wait } = S;
 await wait(1200);
 await L(s => { (0, eval)(s); }, script);
 ok(await L(() => typeof window.__luminaAskRun.run === 'function' && typeof window.__luminaAskRun.parse === 'function'), 'window.__luminaAskRun has parse and run');
@@ -57,6 +57,17 @@ ok(after.marks === before.marks && after.undo === before.undo && after.view === 
 ok(after.hist === before.hist && after.uses === before.uses && !after.own, 'the ask history and the "uses" count untouched, the page\'s own methods back', { before: [before.hist, before.uses], after: [after.hist, after.uses, after.own] });
 ok(!after.ask, 'the line is at rest', after.ask);
 ok(ms < 6 * 4000, '6 phrases in under 24 s (' + ms + ' ms)');
-// 3. no shoot → said, not thrown
+// 3. the planner (Debug): a row settles on its answer, not on the line's first one; a planner that never answers is cut at 3 s
+{ const { bridge } = S; const ev = { v: 1, do: [{ op: 'view', on: { where: { part: 'evening' } } }] };
+  bridge.planner = { program: ev }; bridge.plannerMs = 900; await L(() => window.lumina.askPlannerWarm()); await wait(100);
+  const P1 = await L(t => window.__luminaAskRun.run(t, {}), JSON.stringify('the gloaming frames'));
+  const p1 = (P1.rows || [])[0] || {};
+  ok(p1.planner === 'answered' && p1.settledMs >= 850 && p1.firstMs < 850, 'the planner\'s answer: the row waits for it (first answer before, settled after the planner\'s 900 ms)', p1);
+  bridge.plannerMs = 6000;
+  const P2 = await L(t => window.__luminaAskRun.run(t, {}), JSON.stringify('the dusky frames'));
+  const p2 = (P2.rows || [])[0] || {};
+  ok(p2.planner === 'planner timeout' && !p2.timeout && p2.settledMs < 4500, 'a planner that doesn\'t answer: cut at 3 s, the row says "planner timeout"', p2);
+  bridge.planner = null; bridge.plannerMs = 0; await L(() => window.lumina.askPlannerWarm()); await wait(6500); }
+// 4. no shoot → said, not thrown
 ok((await L(t => window.__luminaAskRun.run(t), '')).error === 'no phrases in the list', 'an empty list is said');
 await finish();
