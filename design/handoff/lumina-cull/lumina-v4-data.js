@@ -32,8 +32,8 @@ K R           in an open stack or large view: the frame shown
 Q / ⌘Z        undo · ⇧Q / ⇧⌘Z redo · the key bar shows how many steps each way
 ⌥⌘⌫          start over · press twice · clears every keep for this shoot · one undo step
 1–5           stars, kept · the same again takes them off · with 2 or more selected: all of them · one undo
-6 7 8 9       red / yellow / green / blue label · the same again takes it off · Lightroom and Capture One read both
-U G Y         not used · the footer names the right key
+Y / ⇧Y        colour label: red → yellow → green → blue → purple → none · ⇧Y the other way · keeps nothing · one undo · Lightroom and Capture One read both
+U G           not used · the footer names the right key
 
 SEEN · PASSES
 a row is marked seen when the cursor leaves it

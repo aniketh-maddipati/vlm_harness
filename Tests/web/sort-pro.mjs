@@ -44,7 +44,7 @@ ok(t && t.stars === '3' && t.label === 'Red' && t.dot && t.text === '★★★',
 x = await of(c1);
 ok(x.stars === 4 && x.label === 'Blue', 'read: Capture One sidecar (element form) → 4★ blue', x);
 
-// ——— Keys on one photo: 1–5 stars (keeps), the same again takes them off; 6–9 labels; one ⌘Z each
+// ——— Keys on one photo: 1–5 stars (keeps), the same again takes them off; Y / ⇧Y step the label; one ⌘Z each
 await go(plain); const u0 = (await of(plain)).undo;
 await key('Digit4'); x = await of(plain);
 ok(x.stars === 4 && x.mark === 'keep' && x.undo === u0 + 1, '4: four stars, kept, one undo step', x);
@@ -55,25 +55,33 @@ await key('Digit2'); x = await of(plain);
 ok(x.stars === 0 && x.mark === 'keep' && (await tile(plain)).text === '', '2 again: stars off, still kept, no stars on the tile', [x, await tile(plain)]);
 await key('Meta+KeyZ', 150); x = await of(plain);
 ok(x.stars === 2, '⌘Z: the two stars come back', x);
-await key('Digit8'); x = await of(plain);
-ok(x.label === 'Green' && (await tile(plain)).label === 'Green', '8: green label', [x, await tile(plain)]);
-await key('Digit9'); x = await of(plain);
-ok(x.label === 'Blue', '9: blue instead', x);
-await key('Digit9'); x = await of(plain);
-ok(x.label === '' && !(await tile(plain)).dot, '9 again: label off, no dot', [x, await tile(plain)]);
+const m0 = (await of(plain)).mark, u3 = (await of(plain)).undo;
+await key('KeyY'); x = await of(plain);
+ok(x.label === 'Red' && (await tile(plain)).label === 'Red' && x.mark === m0 && x.undo === u3 + 1, 'Y: red label, the keep untouched, one undo step', [x, await tile(plain)]);
+await key('KeyY'); await key('KeyY'); await key('KeyY'); x = await of(plain);
+ok(x.label === 'Blue', 'Y Y Y: yellow, green, blue', x);
+await key('KeyY'); x = await of(plain); const pu = x.label;
+await key('KeyY'); x = await of(plain);
+ok(pu === 'Purple' && x.label === '' && !(await tile(plain)).dot, 'Y after blue: purple, then none (no dot)', [pu, x, await tile(plain)]);
+await key('Shift+KeyY'); x = await of(plain);
+ok(x.label === 'Purple', '⇧Y: back to purple', x);
 await key('Meta+KeyZ', 150); x = await of(plain);
-ok(x.label === 'Blue', '⌘Z: blue again', x);
+ok(x.label === '', '⌘Z: none again', x);
+await key('Shift+KeyY'); await key('Shift+KeyY'); x = await of(plain);
+ok(x.label === 'Blue', '⇧Y ⇧Y from none: purple, blue', x);
+await key('Digit7', 150); x = await of(plain);
+ok(x.label === 'Blue' && x.stars === 2, '6–9 do nothing (the footer says 1–5 stars · Y a colour label)', x);
 const say0 = await L(() => __lumina.logic().state.toast || '');
 await key('Digit0', 150);
 ok((await of(plain)).label === 'Blue', '0 is still zoom reset: no rating, no label change', say0);
 
 // a label taken off a Lightroom photo: off here, Lightroom's red comes back with ⌘Z
-await go(lr); await key('Digit6'); x = await of(lr);
-ok(x.label === '' , '6 on a red photo: the label comes off', x);
+await go(lr); await key('Shift+KeyY'); x = await of(lr);
+ok(x.label === '' , '⇧Y on a red photo: the label comes off (none is before red)', x);
 await key('Meta+KeyZ', 150); x = await of(lr);
 ok(x.label === 'Red', '⌘Z: Lightroom\'s red again (read from the sidecar)', x);
-await key('Digit9'); await key('Digit5');
-x = await of(lr); ok(x.label === 'Blue' && x.stars === 5 && x.mark === 'keep', '9 then 5 on the Lightroom photo: blue, 5★, kept', x);
+await key('KeyY'); await key('KeyY'); await key('KeyY'); await key('Digit5');
+x = await of(lr); ok(x.label === 'Blue' && x.stars === 5 && x.mark === 'keep', 'Y Y Y then 5 on the Lightroom photo: blue, 5★, kept', x);
 
 // a selection: one press stars every selected photo, one undo
 const two = await L(() => { const l = __lumina.logic(), C = l.layout().cells.filter(c => c.t === 'single' && !l.state.marks[c.id]).slice(0, 2).map(c => c.id); l.setState({ sel: Object.fromEntries(C.map(i => [i, true])) }); return C; });
@@ -81,8 +89,8 @@ await wait(150); const u1 = (await of(two[0])).undo;
 await key('Digit3');
 const sx = await Promise.all(two.map(of));
 ok(two.length === 2 && sx.every(v => v.stars === 3 && v.mark === 'keep') && sx[0].undo === u1 + 1, 'selection of 2, then 3: both 3★ and kept, one undo step', sx);
-await key('Digit7');
-ok((await Promise.all(two.map(of))).every(v => v.label === 'Yellow') && await L(() => Object.keys(__lumina.logic().state.sel).length) === 2, 'selection, then 7: both yellow, still selected (a star and a label on one set)');
+await key('KeyY');
+ok((await Promise.all(two.map(of))).every(v => v.label === 'Red') && await L(() => Object.keys(__lumina.logic().state.sel).length) === 2, 'selection, then Y: both red, still selected (a star and a label on one set)', await Promise.all(two.map(of)));
 await L(() => __lumina.logic().setState({ sel: {} }));
 
 // the large view takes the same keys
@@ -99,6 +107,10 @@ const save = async () => {
 const read = n => { try { return fs.readFileSync(path.join(shoot, n), 'utf8'); } catch (_) { return null; } };
 const res = await save();
 ok(res && !res.bad, 'Save: no failures', res);
+const shown = await L(ids => { const l = __lumina.logic(); return ids.map(i => l.hoStars(i)); }, [plain, lr]);
+ok(shown[0] === '★★' && shown[1] === '★★★★★', 'Save lists each photo\'s own stars (★★, ★★★★★), not Settings\' 3★ on every keep', shown);
+const tw = await L(() => { const l = __lumina.logic(); return [l.trayWords(22), l.trayWords(6)]; });
+ok(tw[0].trayLab === '2 over target' && /22 kept · target 20/.test(tw[0].trayCta) && tw[1].trayLab === 'Picks', 'tray "22 / 20": the label says "2 over target", the tip names the target', tw);
 const lrOut = read('DSC01003.xmp');
 ok(lrOut && /xmp:Rating="5"/.test(lrOut) && /xmp:Label="Blue"/.test(lrOut) && !/xmp:Label="Red"/.test(lrOut), 'Save: Lightroom sidecar now 5★ Blue', lrOut && lrOut.slice(0, 200));
 ok(lrOut && ['crs:Exposure2012="+0.35"', 'crs:Highlights2012="-41"', '<rdf:li>255, 255</rdf:li>', '<rdf:li>Family</rdf:li>', 'Second Shooter', 'xmpMM:OriginalDocumentID'].every(s => lrOut.includes(s)), 'Save: Lightroom\'s develop settings, keywords, creator and history untouched');

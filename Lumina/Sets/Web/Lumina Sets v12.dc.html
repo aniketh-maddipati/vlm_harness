@@ -272,7 +272,7 @@ a{color:#EFECE6}a:hover{color:#B8B3AB}
     </div></sc-if>
       <sc-if value="{{ trayOn }}" hint-placeholder-val="{{ false }}">
         <div data-lumina="keepers-tray" sc-camel-on-drag-over="{{ trayOver }}" sc-camel-on-drag-leave="{{ trayLeave }}" sc-camel-on-drop="{{ trayDrop }}" style="flex:none;height:92px;display:flex;align-items:stretch;gap:14px;padding:8px 20px 8px 20px;border-top:1px solid rgba(239,236,230,0.08);background:{{ trayBg }};box-shadow:{{ trayRing }};transition:background 120ms ease-out, box-shadow 120ms ease-out;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Helvetica Neue',sans-serif;font-variant-numeric:tabular-nums">
-          <div style="flex:none;width:96px;display:flex;flex-direction:column;justify-content:center;gap:4px"><span data-lumina="tray-count" style="height:20px;line-height:20px;white-space:nowrap;font-family:{{ trayNF }};font-size:{{ trayNS }}px;color:{{ trayNC }}">{{ trayNT }}</span><span role="button" sc-camel-tab-index="0" data-tip="{{ trayCta }}" sc-camel-on-click="{{ trayPass }}" style="align-self:flex-start;font-size:11px;color:#9A958D;cursor:pointer;transition:transform 80ms ease-out" style-active="transform:translateY(1px)" style-hover="text-decoration:underline">Picks</span></div>
+          <div style="flex:none;width:96px;display:flex;flex-direction:column;justify-content:center;gap:4px"><span data-lumina="tray-count" style="height:20px;line-height:20px;white-space:nowrap;font-family:{{ trayNF }};font-size:{{ trayNS }}px;color:{{ trayNC }}">{{ trayNT }}</span><span role="button" sc-camel-tab-index="0" data-tip="{{ trayCta }}" sc-camel-on-click="{{ trayPass }}" style="align-self:flex-start;font-size:11px;color:#9A958D;cursor:pointer;transition:transform 80ms ease-out" style-active="transform:translateY(1px)" style-hover="text-decoration:underline">{{ trayLab }}</span></div>
           <div ref="{{ trayRef }}" data-lumina="tray-strip" sc-camel-on-mouse-down="{{ trayDown }}" style="flex:1;min-width:0;display:flex;align-items:center;gap:6px;overflow-x:auto;scrollbar-width:none">
             <sc-if value="{{ trayEmpty }}" hint-placeholder-val="{{ false }}"><span style="font-size:13px;color:#7D7971">Photos you keep with ⏎ collect here</span></sc-if>
             <sc-for list="{{ tray }}" as="tk" hint-placeholder-count="0">
@@ -528,7 +528,7 @@ a{color:#EFECE6}a:hover{color:#B8B3AB}
             <div role="radiogroup" aria-label="{{ pr.k }}" style="display:flex;padding:2px;border-radius:7px;background:rgba(239,236,230,0.08);justify-self:start"><sc-for list="{{ pr.opts }}" as="po" hint-placeholder-count="3"><div role="button" style-active="transform:translateY(1px) scale(0.98);box-shadow:inset 0 2px 4px rgba(0,0,0,0.5);filter:brightness(0.92)" sc-camel-tab-index="0" aria-pressed="{{ po.on }}" sc-camel-on-click="{{ po.go }}" style="transition:transform 80ms ease-out, box-shadow 80ms ease-out, filter 80ms ease-out, background 120ms ease-out;min-width:36px;height:24px;padding:0 8px;border-radius:5px;display:grid;place-items:center;cursor:pointer;background:{{ po.bg }};color:{{ po.fg }}" style-focus="outline:2px solid #FFD27A;outline-offset:1px">{{ po.t }}</div></sc-for></div>
           </div>
         </sc-for>
-        <span style="color:#9A958D;font-size:12px">Picks without stars of their own get this rating on Save. 1–5 give a photo its own stars, 6–9 a colour label (red, yellow, green, blue).</span>
+        <span style="color:#9A958D;font-size:12px">Picks without stars of their own get this rating on Save. 1–5 give a photo its own stars, Y a colour label (⇧Y the other way).</span>
         <div data-lumina="settings-copies" style="display:flex;flex-direction:column;gap:8px;padding-top:12px;border-top:1px solid rgba(239,236,230,0.08)">
           <span style="color:#EFECE6">Copies</span>
           <sc-for list="{{ copyRows }}" as="cr" hint-placeholder-count="6">
@@ -682,7 +682,7 @@ class Component extends DCLogic {
   static TABS = [['import','Open',1],['cull','Sort',2],['export','Save',4]];
   static SHOOTS = (window.LuminaV4&&window.LuminaV4.SHOOTS)||[];
   static MAPS = ['marks','flags','stars','labels'];
-  static LABELS = ['Red','Yellow','Green','Blue','Purple'];   // xmp:Label as Lightroom names them · 6 7 8 9 = red yellow green blue (Lightroom's keys); purple from the ask line
+  static LABELS = ['Red','Yellow','Green','Blue','Purple'];   // xmp:Label as Lightroom names them · Y steps red → yellow → green → blue → purple → none, ⇧Y back (owner, 2026-12-03)
   static LABEL_C = {Red:'#E5484D',Yellow:'#F5C84B',Green:'#46A758',Blue:'#3E8EF7',Purple:'#9B6BDF'};
   static app(){ return !!(typeof window!=='undefined'&&window.lumina&&window.lumina.app); }
   // Keys follow what the key says (2026-12-03): on AZERTY, QWERTZ or Dvorak a letter is matched by its printed letter (e.key), not where it sits (e.code), and so are − = +. Digits on AZERTY's top row (& é " …) keep their place; ⌥ letters (⌥S is ß), dead keys, the keypad and keys mid-composition keep e.code.
@@ -1595,18 +1595,20 @@ class Component extends DCLogic {
     const r=this.sweepCh(g,kept); this.pend(r.ch,r.label,r.label,{open:null,cur:nxt&&this.adv()?nxt.id:g.ranked[0].id}); }
   unmark(){ const s=this.state, c=this.curCell(); if(!c) return; const ids=this.frameMode(c)?[s.cur]:c.t==='stack'?this.data.G[c.gid].frames.map(f=>f.id):[c.id], m={}; ids.forEach(id=>{ if(s.marks[id]) m[id]=null; }); if(!Object.keys(m).length) return this.say('undecided 0');
     this.apply({marks:m},'undecided '+Object.keys(m).length); }
-  // Stars and colour labels (1–5, 6–9 as in Lightroom; the same key again takes it off). A star keeps the photo; taking it off leaves the keep.
+  // Stars and colour labels: 1–5 stars (the same digit again takes them off), Y / ⇧Y step the label. A star keeps the photo; taking it off leaves the keep; a label touches neither.
   // What the photo's sidecar already held (Lightroom, Capture One) counts until Lumina sets its own: s.stars / s.labels hold only what was set here
   // (0 and '' = taken off here), so ⌘Z goes back to the sidecar's value.
   xmpOwn(p){ if(!p||!p.xmp) return null; let c=this._xr||(this._xr=new WeakMap()), r=c.get(p); if(!r||r.x!==p.xmp){ r={x:p.xmp,...LuminaCore.xmpRead(p.xmp)}; c.set(p,r); } return r; }   // read once per sidecar text, not per frame
   starsOf(id){ const s=this.state, v=(s.stars||{})[id]; if(v!=null) return v|0; const r=this.xmpOwn(this.data.byId[id]); return r&&r.rating>0?r.rating:0; }
   labelOf(id){ const s=this.state, v=(s.labels||{})[id]; if(v!=null) return v; const r=this.xmpOwn(this.data.byId[id]); return (r&&r.label)||''; }
-  digitKey(d){ const s=this.state; if(d<1||d>9) return this.say('0 resets the zoom · 1–5 stars · 6–9 a colour label'); const L=d>5?Component.LABELS[d-6]:null;
-    if(!s.large&&this.selIds().length>=2){ const ids=this.selIds(), on=L?!ids.every(id=>this.labelOf(id)===L):!ids.every(id=>this.starsOf(id)===d); return this.actSel(L?'label':'stars',on?(L||d):(L?'':0)); }
-    return L?this.labelSet(L):this.rate(d); }
+  digitKey(d){ if(d<1||d>5) return this.say((d?d+' not used':'0 resets the zoom')+' · 1–5 stars · Y a colour label');
+    if(!this.state.large&&this.selIds().length>=2){ const ids=this.selIds(), on=!ids.every(id=>this.starsOf(id)===d); return this.actSel('stars',on?d:0); }
+    return this.rate(d); }
   rate(n){ const s=this.state, c=this.curCell(); if(!c) return; const id=this.tgt(c); if(!n||this.starsOf(id)===n) return this.apply({stars:{[id]:0}},'stars off'+(this.starsOf(id)?' · '+'★'.repeat(this.starsOf(id)):''));
     this.apply({stars:{[id]:n},marks:s.marks[id]==='keep'?{}:{[id]:'keep'},flags:s.flags[id]?{[id]:null}:{}},'★'.repeat(n)+(s.marks[id]==='keep'?'':' · kept')); }
-  labelSet(L){ const c=this.curCell(); if(!c) return; const id=this.tgt(c), was=this.labelOf(id), to=was===L?'':L; this.apply({labels:{[id]:to}},to?to.toLowerCase()+' label':'label off · '+was.toLowerCase()); }
+  labelStep(dir){ const order=Component.LABELS.concat(['']), nx=v=>order[(order.indexOf(v||'')+(dir<0?order.length-1:1))%order.length], ids=!this.state.large&&this.selIds().length>=2?this.selIds():null;
+    if(ids) return this.actSel('label',nx(this.labelOf(ids[0])));
+    const c=this.curCell(); if(!c) return; const id=this.tgt(c), was=this.labelOf(id), to=nx(was); this.apply({labels:{[id]:to}},to?to.toLowerCase()+' label':'label off · '+was.toLowerCase()); }   // Y: the next colour (none after purple), ⇧Y the one before; a selection takes the first one's next, one ⌘Z
   rowAll(ri,v){ const s=this.state, r=this.data.R[ri]; if(!r||(s.pass===2&&s.trim)) return; const m={}, cvS=this.cvNow(), cvI=(cvS&&cvS._set)||null; r.ids.forEach(id=>{ if(s.flags[id]||(cvI&&!cvI.has(id))) return; if(v==='keep'&&s.marks[id]!=='keep') m[id]='keep'; if(v!=='keep'&&s.marks[id]==='keep') m[id]=null; }); const n=Object.keys(m).length; if(!n) return this.say('0 changed · '+r.m.time);
     this.pend({marks:m},(v==='keep'?'kept ':'un-kept ')+n+' · '+r.m.time); }
   // paint: hold P or X, drag across tiles; preview while dragging, commit 600 ms after release
@@ -1616,7 +1618,7 @@ class Component extends DCLogic {
   paintEnd(){ if(!this._paint) return; this._paint=null; this._pp=null; const p=this.state.pend; if(!p||!Object.keys(p.ch.marks||{}).length){ this.setState({pend:null}); return; } clearTimeout(this._pt); this._pt=setTimeout(()=>this.flushPend(),600); }
   trayRef = React.createRef(); axInRef = React.createRef();
   trayVals(K){ const s=this.state, L=this.layout(), el=this.scrollRef.current, full=el?el.clientHeight+(this._trayShown?92:0):0, fits=el?L.total<=full+40:false, on=s.view==='cull'&&s.pass!==2&&s.pass!==3&&!s.large&&s.trayHide!==true&&!fits&&K.length>0; this._trayShown=on; if(!on) return {trayOn:false,tray:[],trayN:'',trayCta:'',trayPass:null,trayRef:this.trayRef};
-    const B=this.data.byId, now=Date.now(), AT=this._trayAt||(this._trayAt={}); if(this._trayPrev){ K.forEach(id=>{ if(!this._trayPrev.has(id)) AT[id]=now; }); } this._trayPrev=new Set(K); let lastMi=null; return {trayOn:true,trayEmpty:!K.length,trayRef:this.trayRef,trayN:K.length+' / '+this.aimN(),trayMore:K.length>this.aimN(),trayCta:'⇧P  picks only · again hides this',trayPass:()=>this.togglePass(),tray:K.map((id,ki)=>{ const f=B[id], on=id===s.cur, ml=lastMi!=null&&f.mi!==lastMi?10:0, T=s.tsel||{}, pk=!!T[id]; lastMi=f.mi; return {id,src:f.src||'',w:Math.round(56*this.arOf(f)),ml,sel:pk?'true':'false',anim:now-(AT[id]||0)<450?'fade 220ms ease-out':'none',ring:pk?'0 0 0 2px #1A1918, 0 0 0 4px #FFD27A':on?'0 0 0 2px #1A1918, 0 0 0 4px #EFECE6':'inset 0 0 0 1px rgba(239,236,230,0.1)',
+    const B=this.data.byId, now=Date.now(), AT=this._trayAt||(this._trayAt={}); if(this._trayPrev){ K.forEach(id=>{ if(!this._trayPrev.has(id)) AT[id]=now; }); } this._trayPrev=new Set(K); let lastMi=null; return {trayOn:true,trayEmpty:!K.length,trayRef:this.trayRef,trayN:K.length+' / '+this.aimN(),trayMore:K.length>this.aimN(),...this.trayWords(K.length),trayPass:()=>this.togglePass(),tray:K.map((id,ki)=>{ const f=B[id], on=id===s.cur, ml=lastMi!=null&&f.mi!==lastMi?10:0, T=s.tsel||{}, pk=!!T[id]; lastMi=f.mi; return {id,src:f.src||'',w:Math.round(56*this.arOf(f)),ml,sel:pk?'true':'false',anim:now-(AT[id]||0)<450?'fade 220ms ease-out':'none',ring:pk?'0 0 0 2px #1A1918, 0 0 0 4px #FFD27A':on?'0 0 0 2px #1A1918, 0 0 0 4px #EFECE6':'inset 0 0 0 1px rgba(239,236,230,0.1)',
       /* click: the cursor goes to that pick · ⇧-click: the range from the last one clicked · ⌘-click: one more or one fewer */ go:e=>{ if(this._boxed&&Date.now()-this._boxed<300){ this._boxed=0; return; } if(e&&e.altKey) return; const st=this.state, a0=st.tselA!=null&&st.tselA<K.length?st.tselA:Math.max(0,K.indexOf(st.cur));
         if(e&&e.shiftKey){ const lo=Math.min(a0,ki), hi=Math.max(a0,ki); return this.setState({tsel:Object.fromEntries(K.slice(lo,hi+1).map(x=>[x,true])),tselA:a0,sel:{},selRows:null,selIn:'tray'}); }
         if(e&&(e.metaKey||e.ctrlKey)){ const N={...(st.tsel||{})}; if(!Object.keys(N).length&&st.selIn==='tray'&&K[a0]&&K[a0]!==id) N[K[a0]]=true; if(N[id]) delete N[id]; else N[id]=true; return this.setState({tsel:N,tselA:ki,sel:{},selRows:null,selIn:'tray'}); }
@@ -1817,7 +1819,7 @@ class Component extends DCLogic {
     if(k==='Enter'&&!e.repeat){ e.preventDefault(); const it=L[this.state.imp.sel]; if(!it) return; if(it==='card'){ if(this.data.order.length&&this.unsaved()>0&&!(this._opArm&&Date.now()-this._opArm<5000)){ this._opArm=Date.now(); this.setState({armed:'open'}); return this.say(this.unsaved()+' picks not saved yet · ⏎ again opens anyway · ⌘4 saves first'); } this._opArm=0; this.setState({armed:null}); return this.impStart(); } return this.libOpen(it); } }
   cullKey(e,k,code,sh,cmd,alt){ const s=this.state; if(!this.data.order.length) return; if((k==='k'||k==='K')&&cmd&&sh&&!alt&&this.askHas()){ e.preventDefault&&e.preventDefault(); if(!e.repeat&&!s.large) this.askHide(); return; } if((k==='/'&&!cmd&&!alt||(k==='k'||k==='K')&&cmd&&!alt&&!sh)&&this.askHas()){ e.preventDefault&&e.preventDefault(); if(!e.repeat&&!s.large&&!s.autoPv&&!s.betaOn&&!s.cacheOn&&!s.finder) this.askOpen(); return; } if(this.pickKey(e,code,sh,cmd,alt)) return; const c=this.curCell(); if(!c) return;
     if(!cmd&&!alt&&!sh&&code==='KeyE'){ e.preventDefault&&e.preventDefault(); if(!e.repeat) this.setView('edit'); return; }   // E: edit this photo, right here (esc or E comes back)
-    if(!cmd&&!alt){ const hint={KeyU:'U not used · K keeps, R removes',KeyY:'Y not used · ⇧P shows picks only, then hides the tray',KeyG:'G not used · 100% is Z'}[code]; if(hint&&!(code==='KeyU'&&sh)){ if(!e.repeat) this.say(hint); return; } if(code==='KeyP'&&sh&&!e.repeat){ return this.togglePass(); } if(code==='KeyA'&&!sh&&this.apvOk()){ e.preventDefault(); if(!e.repeat) this.apvToggle(); return; } if(code==='KeyA'&&sh&&Component.AUTO_ON){ e.preventDefault(); if(e.repeat) return; const now=Date.now(), dbl=now-(this._aT||0)<400; this._aT=now; if(dbl&&s.autoPv) return this.autoApply(); return this.autoPreview(true); } if(code==='KeyR'||code==='KeyX') code='KeyOut'; if(code==='KeyK'||code==='KeyP'||code==='KeyT') code='KeyR';  if(code==='KeyZ') code='KeyG'; if(code==='KeyR'&&!sh) this._held='keep'; if(code==='KeyOut'&&!sh) this._held='out'; }
+    if(!cmd&&!alt){ const hint={KeyU:'U not used · K keeps, R removes',KeyG:'G not used · 100% is Z'}[code]; if(hint&&!(code==='KeyU'&&sh)){ if(!e.repeat) this.say(hint); return; } if(code==='KeyY'){ e.preventDefault&&e.preventDefault(); if(!e.repeat) this.labelStep(sh?-1:1); return; } if(code==='KeyP'&&sh&&!e.repeat){ return this.togglePass(); } if(code==='KeyA'&&!sh&&this.apvOk()){ e.preventDefault(); if(!e.repeat) this.apvToggle(); return; } if(code==='KeyA'&&sh&&Component.AUTO_ON){ e.preventDefault(); if(e.repeat) return; const now=Date.now(), dbl=now-(this._aT||0)<400; this._aT=now; if(dbl&&s.autoPv) return this.autoApply(); return this.autoPreview(true); } if(code==='KeyR'||code==='KeyX') code='KeyOut'; if(code==='KeyK'||code==='KeyP'||code==='KeyT') code='KeyR';  if(code==='KeyZ') code='KeyG'; if(code==='KeyR'&&!sh) this._held='keep'; if(code==='KeyOut'&&!sh) this._held='out'; }
     /* a selection: esc clears it before anything else · two or more in the grid: ⏎ keeps, R un-keeps, one undo step · in the tray: R (or ⌫) un-keeps */ if(!cmd&&!alt&&!s.large){ const nS=this.selIds().length, nT=Object.keys(s.tsel||{}).length;
       if(k==='Escape'&&(nS||nT)){ e.preventDefault&&e.preventDefault(); return this.selClear(); }
       if(!sh&&nT&&(code==='KeyOut'||k==='Backspace'||k==='Delete'||k==='Enter'||code==='KeyR')){ e.preventDefault&&e.preventDefault(); this._held=null; if(e.repeat) return; if(k==='Enter'||code==='KeyR') return this.say(nT+(nT===1?' pick':' picks')+' selected · kept already · R takes '+(nT===1?'it':'them')+' out'); return this.traySelAct(); }
@@ -1857,7 +1859,7 @@ class Component extends DCLogic {
     if(k==='Escape'){ this.escBack(e.shiftKey); return; }
     if(code==='KeyOut'){ if(sh) return this.backDecide(null); if(this._dir===-1&&c.t!=='frame') return backGo('out'); return this.decide('out'); }
     if(code==='KeyR'){ if(sh&&(c.t==='frame'||c.t==='stack')) return this.resolveNow(c.gid,'all'); if(this._dir===-1&&c.t==='single') return backGo('keep'); return this.decide('keep'); }
-    if(dg!=null&&!sh){ if(!e.repeat) this.digitKey(dg); return; }   // 1–5 stars · 6–9 red yellow green blue · the same again takes it off
+    if(dg!=null&&!sh){ if(!e.repeat) this.digitKey(dg); return; }   // 1–5 stars · the same again takes them off
     if(code==='KeyU'&&!sh) return this.unmark();
     if(code==='KeyQ') return sh?this.redo():this.undo();
     if(code==='Space'){ if(e.repeat) return; this._spT=e.timeStamp||performance.now(); return this.setState(c.t==='stack'?{large:true,open:c.gid,cur:this.data.G[c.gid].frames[0].id}:{large:true}); }
@@ -1875,6 +1877,7 @@ class Component extends DCLogic {
   // it folds to a line and the cursor goes to the next row; ⇧D, a click on the line or ⌘Z opens it again. [ and ] set the
   // target (20 unless set). ⇧T shows the keepers alone, side by side, to trim to the target; ⇧T or esc goes back.
   // Every one of them moves tiles and rows with flipTake / flipPlay: transforms and opacity, 120 ms, never waited on.
+  trayWords(n){ const T=this.aimN(); return {trayLab:n>T?(n-T)+' over target':'Picks',trayCta:n+' kept · target '+T+' ([ ] sets it'+(n>T?', ⇧T trims':'')+') · ⇧P  picks only · again hides this'}; }   // "22 / 20": kept / target; over it, the label says by how much
   aimN(){ return this.state.aim>0?this.state.aim:20; }
   pickKey(e,code,sh,cmd,alt){ const s=this.state; if(alt&&!cmd&&code==='KeyS'&&!s.large&&!s.autoPv){ e.preventDefault&&e.preventDefault(); if(!e.repeat) this.orderStep(sh?-1:1,true); return true; } if(cmd||alt||s.large||s.autoPv) return false; if(s.pass===2&&s.trim){ if(code==='KeyB'){ if(!e.repeat) this.say('split and merge · in all photos only'); return true; } if(!sh&&(e.key==='ArrowUp'||e.key==='ArrowDown')){ e.preventDefault&&e.preventDefault(); const c=this.curCell(), C=this.layout().cells, to=c&&C.filter(x=>x.ln===c.ln+(e.key==='ArrowDown'?1:-1)); if(to&&to.length) this.go(to[Math.min(c.col,to.length-1)].id); return true; } }
     const K={KeyS:true,KeyD:true,BracketLeft:true,BracketRight:true,KeyT:sh}[code]; if(!K) return false; e.preventDefault&&e.preventDefault(); this._keyT=Date.now();
@@ -2234,12 +2237,12 @@ class Component extends DCLogic {
   // What ⏎ writes: each sidecar's name for writeInto and the folder it lands in. Kept until a mark, the scope, Save to or a
   // move changes, so the preview and the button never rebuild every sidecar on a render.
   hoPlan(ids){ const s=this.state, own=!ids; ids=ids||this.saveIds(); const dest=this.hoDest('xmp'), sd=this.hoShootDir(), mv=this.hoMoved(), P=this._hoPlan;
-    if(own&&P&&P.marks===s.marks&&P.seen===s.seen&&P.passN===s.passN&&P.dest===dest&&P.sd===sd&&P.mv===mv&&P.scope===this.hoOpt('scope','picks')&&P.rating===(s.prefs&&s.prefs.rating)&&P.n===ids.length) return P;
+    if(own&&P&&P.marks===s.marks&&P.seen===s.seen&&P.stars===s.stars&&P.labels===s.labels&&P.passN===s.passN&&P.dest===dest&&P.sd===sd&&P.mv===mv&&P.scope===this.hoOpt('scope','picks')&&P.rating===(s.prefs&&s.prefs.rating)&&P.n===ids.length) return P;
     const B=this.data.byId, items=ids.map(id=>{ const p=B[id], q=String(p.xpath||String(p.path||p.file).replace(/\.[^.\/]+$/,'')+'.xmp').split('/'), rel=q.length>1?q.slice(1).join('/'):q[0], x=q[q.length-1], raw=this.hoAbs(id);
       const name=mv[id]?(dest===''?Component.hoDir(raw)+'/'+x:x):rel, at=dest===''?(raw?Component.hoDir(raw):Component.hoDir(rel)):(dest==null?'':dest+(name.includes('/')?'/'+Component.hoDir(name):''));
       return {id,name,x,at}; });
     const first=items[0]?this.xmpFor(items[0].id):'', bytes=items.reduce((a,it,i)=>a+(i<400?this.xmpFor(it.id).length:first.length),0);
-    const out={marks:s.marks,seen:s.seen,passN:s.passN,dest,sd,mv,scope:this.hoOpt('scope','picks'),rating:s.prefs&&s.prefs.rating,n:ids.length,ids,items,first,bytes};
+    const out={marks:s.marks,seen:s.seen,stars:s.stars,labels:s.labels,passN:s.passN,dest,sd,mv,scope:this.hoOpt('scope','picks'),rating:s.prefs&&s.prefs.rating,n:ids.length,ids,items,first,bytes};
     if(own) this._hoPlan=out; return out; }
 
   // ——— reading ahead: Save to and the shoot's place, Saved files' state, working files and the plan, while you cull
