@@ -1,0 +1,539 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lumina · Keep is copy</title>
+<style>
+/* Copy only what you keep. Sort on the card; a keep is a copy to the Mac; the whole card goes to the T7 meanwhile.
+   Wireframe only: nothing here is the page. Tokens are the page's (Sets v12). */
+:root{color-scheme:dark;
+  --bg:#1E1D1B;--hair:rgba(239,236,230,.12);--hair2:rgba(239,236,230,.22);
+  --tx:#EFECE6;--t2:#B8B3AB;--dim:#9A958D;--mute:#7D7971;--acc:#FFD27A;--keep:#9ED7B0;
+  --serif:'Iowan Old Style','Palatino',Georgia,serif;--sans:-apple-system,BlinkMacSystemFont,'SF Pro Text','Helvetica Neue',sans-serif;
+  --ease:cubic-bezier(.2,.8,.2,1)}
+*{box-sizing:border-box}
+html,body{height:100%;overscroll-behavior:none}
+body{margin:0;background:var(--bg);color:var(--tx);font:13px/1.4 var(--sans);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;overflow:hidden;user-select:none;-webkit-user-select:none}
+kbd{font:600 11px var(--sans);color:var(--t2);background:rgba(239,236,230,.1);border-radius:4px;padding:1px 5px}
+header{position:relative;z-index:5;height:56px;display:flex;align-items:center;gap:16px;padding:0 24px}
+.wm{font:21px var(--serif)}
+.crumb{color:var(--dim)}.crumb b{color:var(--tx);font-weight:600}
+.wfnote{margin-left:auto;color:var(--mute);font-size:12px}
+main{position:absolute;top:56px;left:0;right:0;bottom:0}
+.quiet{position:absolute;left:50%;top:-34px;transform:translateX(-50%);color:var(--t2);font-size:12px;opacity:0;transition:opacity 160ms;pointer-events:none;white-space:nowrap;z-index:9}
+.quiet.on{opacity:1}
+.phase{position:absolute;inset:0;display:none}.phase.on{display:block}
+
+/* ---------- the Mac budget ---------- */
+#mac{position:absolute;left:24px;right:220px;top:10px}
+#mac .h{display:flex;align-items:baseline;gap:12px;color:var(--dim)}
+#mac .h b{font:400 26px var(--serif);color:var(--tx);font-weight:400}
+#mac .h .r{margin-left:auto;color:var(--mute)}
+#bar{position:relative;margin-top:10px;height:14px;border-radius:7px;background:rgba(239,236,230,.07);box-shadow:inset 0 0 0 1px var(--hair)}
+#bar .cp{position:absolute;left:0;top:0;bottom:0;border-radius:7px 0 0 7px;background:#5E6B61;box-shadow:inset 0 1px 0 rgba(158,215,176,.5)}
+#bar .q{position:absolute;top:0;bottom:0;background:repeating-linear-gradient(135deg,rgba(158,215,176,.35) 0 4px,transparent 4px 9px)}
+#bar .end{position:absolute;right:-1px;top:-5px;bottom:-5px;width:2px;background:var(--hair2)}
+#bar.over{animation:shake 320ms}
+#bar.over .end{background:var(--acc)}
+@keyframes shake{20%{transform:translateX(5px)}50%{transform:translateX(-3px)}80%{transform:translateX(1px)}}
+#mac .u{margin-top:7px;display:flex;gap:10px;color:var(--mute);font-size:12px}
+#mac .u .r{margin-left:auto}
+
+/* ---------- the card = the T7 backup ---------- */
+#slabWrap{position:absolute;right:28px;top:8px;width:150px;height:196px;touch-action:none;z-index:6;will-change:transform}
+.slab{position:absolute;inset:0;clip-path:polygon(0 0,76% 0,100% 15%,100% 100%,0 100%);background:var(--hair2);cursor:grab}
+.slab:active{cursor:grabbing}
+.slab .in{position:absolute;inset:1.5px;clip-path:polygon(0 0,76% 0,100% 15%,100% 100%,0 100%);background:#232220;overflow:hidden;transition:background 420ms var(--ease)}
+.slab .vf{position:absolute;left:0;right:0;bottom:0;background:#4A4743;box-shadow:inset 0 1px 0 rgba(239,236,230,.45)}
+.slab .lab{position:absolute;left:12px;top:11px;font:600 10.5px var(--sans);color:var(--dim);letter-spacing:.04em;line-height:1.5}
+.slab .num{position:absolute;left:0;right:0;bottom:14px;text-align:center}
+.slab .num b{display:block;font:400 28px/1.1 var(--serif);color:var(--tx);font-weight:400;transition:color 420ms}
+.slab .num span{font-size:11.5px;color:var(--t2);transition:color 420ms}
+.slab.solid{background:rgba(239,236,230,.6)}
+.slab.solid .in{background:#E7E0D2}.slab.solid .vf{opacity:0}
+.slab.solid .num b{color:#2A2723}.slab.solid .num span,.slab.solid .lab{color:#6E685F}
+#why{position:absolute;right:calc(100% + 18px);top:50%;transform:translateY(-50%);text-align:right;font-size:12.5px;color:var(--t2);white-space:nowrap;opacity:0;transition:opacity 160ms;pointer-events:none}
+#why b{display:block;font:400 22px var(--serif);color:var(--acc);font-weight:400}
+#why.on{opacity:1}
+#under{position:absolute;right:28px;top:212px;width:150px;text-align:center;color:var(--mute);font-size:11.5px}
+#under.armed{color:var(--tx)}
+
+/* ---------- photos on the card ---------- */
+#gridHead{position:absolute;left:24px;right:220px;top:104px;display:flex;gap:14px;align-items:baseline;color:var(--dim)}
+#gridHead b{color:var(--tx);font-weight:600}
+#grid{position:absolute;left:24px;right:220px;top:128px;height:272px;overflow:auto;scrollbar-width:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(58px,1fr));grid-auto-rows:39px;gap:5px;align-content:start;touch-action:pan-y;padding:3px}
+#grid::-webkit-scrollbar{display:none}
+.t{position:relative;border-radius:3px;background:var(--ph);opacity:.62;transition:opacity 140ms,filter 140ms;cursor:grab}
+.t.p{box-shadow:inset 0 0 0 1px rgba(158,215,176,.45)}
+.t.k{opacity:1;box-shadow:none}
+.t.x{opacity:.16;filter:saturate(0);box-shadow:none}
+.t i{position:absolute;left:3px;right:3px;bottom:3px;height:3px;border-radius:2px;display:none}
+.t.k i{display:block;background:repeating-linear-gradient(135deg,rgba(158,215,176,.9) 0 3px,transparent 3px 6px)}
+.t.k.on i{background:var(--keep)}
+.t.cur{outline:1.5px solid var(--tx);outline-offset:1.5px}
+.t.lift{opacity:.08}
+#fly{position:fixed;width:58px;height:39px;margin:-19px 0 0 -29px;border-radius:3px;pointer-events:none;z-index:20;display:none;box-shadow:0 8px 24px rgba(0,0,0,.6);transition:opacity 120ms,filter 120ms}
+#fly.up{box-shadow:0 0 0 2px var(--keep),0 8px 24px rgba(0,0,0,.6)}
+#fly.down{opacity:.3;filter:saturate(0)}
+
+/* ---------- clips on the card ---------- */
+#clips{position:absolute;left:24px;right:24px;top:418px;display:flex;flex-direction:column;gap:8px}
+.cl{display:grid;grid-template-columns:120px minmax(0,1fr) 250px;gap:16px;align-items:center}
+.cl .m b{display:block;font-weight:600}.cl .m span{color:var(--mute);font-size:11.5px}
+.st{position:relative;height:40px;border-radius:3px;overflow:hidden;cursor:crosshair;touch-action:none;background-image:repeating-linear-gradient(90deg,rgba(0,0,0,.3) 0 1.5px,transparent 1.5px 30px),var(--film);opacity:1}
+.st .dimr{position:absolute;inset:0;background:rgba(30,29,27,.72);pointer-events:none}
+.st .pr{position:absolute;top:3px;bottom:3px;border:1.5px dashed rgba(255,210,122,.55);border-radius:2px;pointer-events:none}
+.st .rg{position:absolute;top:0;bottom:0;pointer-events:none}
+.st .rg::after{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:var(--acc)}
+.st .rg .win{position:absolute;inset:0;background:var(--film);background-size:var(--fs) 100%;background-position:var(--fp) 0}
+.st .hd{position:absolute;top:0;bottom:0;background:rgba(255,210,122,.16);pointer-events:none}
+.st .live{position:absolute;top:0;bottom:0;pointer-events:none;box-shadow:inset 0 0 0 1.5px var(--acc);background:rgba(255,210,122,.14)}
+.st .live.erase{box-shadow:inset 0 0 0 1.5px var(--t2);background:rgba(20,19,18,.7)}
+.st .cpb{position:absolute;left:0;bottom:0;height:3px;background:var(--keep);pointer-events:none}
+.cl .c{text-align:right}
+.cl .c b{display:block;font:400 21px/1.15 var(--serif);font-weight:400}
+.cl .c span{font-size:11.5px;color:var(--mute)}
+.cl .c.live b{color:var(--acc)}
+.cl .c.none b{color:var(--mute)}
+
+/* ---------- after the card is out ---------- */
+#aHead{position:absolute;left:24px;right:24px;top:10px;display:flex;align-items:baseline;gap:12px;color:var(--dim)}
+#aHead b{font:400 26px var(--serif);color:var(--tx);font-weight:400}
+#aHead .r{margin-left:auto}
+#aSub{position:absolute;left:24px;right:24px;top:48px;color:var(--mute);font-size:12px}
+#aGrid{position:absolute;left:24px;right:24px;top:76px;height:330px;overflow:hidden;display:grid;grid-template-columns:repeat(auto-fill,minmax(70px,1fr));grid-auto-rows:47px;gap:5px;align-content:start;-webkit-mask-image:linear-gradient(#000 82%,transparent);mask-image:linear-gradient(#000 82%,transparent)}
+#aGrid .t{opacity:1;cursor:default}
+#aGrid .t.back{animation:back 1800ms var(--ease)}
+@keyframes back{0%,40%{box-shadow:0 0 0 2px var(--keep),0 0 24px rgba(158,215,176,.5)}100%{box-shadow:0 0 0 0 rgba(158,215,176,0)}}
+#layer{position:absolute;left:24px;right:24px;top:452px;height:150px;border-top:1px solid var(--hair2);background:linear-gradient(rgba(30,29,27,0),rgba(22,21,20,.6))}
+#layer .lbl{position:absolute;left:0;top:14px;width:210px}
+#layer .lbl b{display:block;font:400 26px/1.15 var(--serif);color:var(--t2);font-weight:400}
+#layer .lbl span{font-size:12px;color:var(--mute);line-height:1.5;display:block}
+#t7{display:inline-flex;align-items:center;gap:6px;margin-top:10px;font-size:12px;color:var(--t2)}
+#t7 i{width:7px;height:7px;border-radius:50%;background:var(--keep)}
+#t7.out{color:var(--mute)}#t7.out i{background:transparent;box-shadow:inset 0 0 0 1.5px var(--mute)}
+#deck{position:absolute;left:230px;right:0;top:16px;bottom:10px;display:grid;grid-template-columns:repeat(auto-fill,minmax(58px,1fr));grid-auto-rows:39px;gap:5px;align-content:start;overflow:hidden}
+#deck .t{opacity:.3;filter:saturate(.3)}
+#deck .t:hover{opacity:.7;filter:none}
+#deck .t.out{cursor:not-allowed}
+#deck .t .pf{position:absolute;left:0;bottom:0;height:3px;background:var(--keep)}
+#lwhy{position:absolute;left:230px;top:-26px;font-size:12.5px;color:var(--acc);opacity:0;transition:opacity 160ms}
+#lwhy.on{opacity:1}
+
+/* ---------- shared ---------- */
+#ask{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);width:min(560px,calc(100% - 640px));min-width:340px;height:52px;border-radius:26px;display:flex;align-items:center;gap:12px;padding:0 20px;background:rgba(30,29,27,.86);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);box-shadow:0 0 0 1px rgba(239,236,230,.18),0 8px 24px rgba(0,0,0,.4);z-index:8}
+#ask>span{color:var(--acc);font-size:20px;font-weight:600}
+#ask input{all:unset;flex:1;font-size:15px;color:var(--tx);user-select:text;-webkit-user-select:text}
+#ask input::placeholder{color:var(--mute)}
+#ask em{font-style:normal;color:var(--t2);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wf{position:absolute;bottom:18px;width:290px;border:1px dashed rgba(255,210,122,.35);border-radius:10px;padding:9px 12px;font-size:11.5px;line-height:1.55;color:var(--dim);z-index:7;background:rgba(30,29,27,.85)}
+.wf h4{margin:0 0 3px;font:600 11px var(--sans);color:var(--acc);letter-spacing:.04em}
+.wf p{margin:0}.wf kbd{font-size:10.5px}
+#keys{left:20px}#hap{right:20px}
+#hap .e{display:flex;gap:8px;color:var(--t2);animation:fadeIn 200ms}
+#hap .e code{margin-left:auto;font:10.5px ui-monospace,Menlo,monospace;color:var(--mute)}
+#hap .e.old{color:var(--mute)}
+@keyframes fadeIn{from{opacity:0}}
+.ring{position:fixed;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;border:2px solid var(--acc);pointer-events:none;z-index:30;animation:ring 560ms ease-out forwards}
+@keyframes ring{to{transform:scale(4.2);opacity:0}}
+.ringT{position:fixed;transform:translate(-50%,-34px);font:600 10.5px var(--sans);color:var(--acc);pointer-events:none;z-index:30;white-space:nowrap;animation:ringT 1100ms ease-out forwards}
+@keyframes ringT{0%,60%{opacity:1}100%{opacity:0;transform:translate(-50%,-44px)}}
+@media (max-width:1100px){.wf{display:none}#ask{width:min(560px,calc(100% - 48px))}}
+</style>
+</head>
+<body>
+<header>
+  <span class="wm">Lumina</span>
+  <span class="crumb" id="crumb"><b>SD · ILCE-7M3</b> · sort on the card</span>
+  <span class="wfnote">wireframe · keep is copy · fake data, time sped up</span>
+</header>
+<main>
+  <div class="quiet" id="quiet"></div>
+
+  <section class="phase on" id="ph-card">
+    <div id="mac">
+      <div class="h"><b id="macN">0 B</b><span id="macW">to the Mac · keep something</span><span class="r" id="macR">38.0 GB free</span></div>
+      <div id="bar"><div class="cp" id="barCp"></div><div class="q" id="barQ"></div><div class="end"></div></div>
+      <div class="u"><span id="macU">solid = on the Mac, read back · hatched = copying</span><span class="r">whole card 91.4 GB · would not fit</span></div>
+    </div>
+    <div id="slabWrap">
+      <div class="slab" id="slab"><div class="in"><div class="vf" id="vf"></div>
+        <div class="lab">SD · ILCE-7M3<br>412 photos · 4 clips</div>
+        <div class="num"><b id="cardN">0 %</b><span id="cardW">to the T7 · copying</span></div></div></div>
+      <div id="why"><b></b><span></span></div>
+    </div>
+    <div id="under">whole card → T7</div>
+    <div id="gridHead"><span><b id="sortN">0</b> / 412 sorted</span><span id="sortK">0 kept · 0 not</span><span style="color:var(--mute)">green edge, dashed amber = proposed</span></div>
+    <div id="grid"></div>
+    <div id="clips"></div>
+  </section>
+
+  <section class="phase" id="ph-after">
+    <div id="aHead"><b id="aN"></b><span id="aW"></span><span class="r" id="aR"></span></div>
+    <div id="aSub">full RAWs and the marked ranges, each read back · Save and Edit need nothing else</div>
+    <div id="aGrid"></div>
+    <div id="layer">
+      <div class="lbl"><b id="lN"></b><span id="lW"></span><span id="t7"><i></i><span id="t7W">T7 in</span></span></div>
+      <div id="lwhy"></div>
+      <div id="deck"></div>
+    </div>
+  </section>
+
+  <div id="fly"></div>
+  <div id="ask"><span>/</span><input id="askIn" spellcheck="false" placeholder="keep 5 s either side of each mark"><em id="askR"></em></div>
+  <div class="wf" id="keys"><h4>KEYS · WIREFRAME</h4><p id="keysT"></p></div>
+  <div class="wf" id="hap"><h4>◉ HAPTIC TICK · native, the page can't</h4><p id="hapNone">NSHapticFeedbackManager fires here; the ring is a stand-in.</p><div id="hapLog"></div></div>
+</main>
+
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const gb = b => b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : b >= 1e6 ? Math.round(b / 1e6) + ' MB' : '0 B';
+const mmss = s => Math.floor(s / 60) + ':' + String(Math.round(s % 60)).padStart(2, '0');
+function rnd(seed) { let s = (seed * 2654435761) >>> 0; return () => { s ^= s << 13; s >>>= 0; s ^= s >> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
+function photo(id) {
+  const r = rnd(id + 11), g = 46 + r() * 44 | 0, h = g + 16 + r() * 34 | 0, a = r() * 360 | 0;
+  const x = 20 + r() * 60 | 0, y = 30 + r() * 45 | 0, z = 10 + r() * 18 | 0;
+  return `radial-gradient(circle at ${x}% ${y}%, rgba(239,236,230,${(.08 + r() * .12).toFixed(2)}) 0 ${z}%, transparent ${z + 1}%), linear-gradient(${a}deg, rgb(${g},${g - 2},${g - 5}), rgb(${h},${h - 3},${h - 7}))`;
+}
+function film(seed) {
+  const r = rnd(seed), st = []; let x = 0;
+  while (x < 100) { const w = 4 + r() * 16, g = 50 + r() * 60 | 0; st.push(`rgb(${g + 8},${g},${g - 8}) ${x.toFixed(1)}% ${(x + w).toFixed(1)}%`); x += w; }
+  return `linear-gradient(90deg, ${st.join(',')})`;
+}
+const rubber = (d, max) => Math.sign(d) * max * (1 - Math.exp(-Math.abs(d) / (max * 2.6)));
+
+/* ---------- data (fake) ---------- */
+const FREE = 38e9, MAC_RATE = 0.9e9, T7_RATE = 2.4e9;            // bytes per real second, sped up
+const S = { phase: 'card', cur: 0, hand: 2, t7: 0, t7in: true, order: [], pulled: [] };
+S.ph = Array.from({ length: 412 }, (_, i) => { const r = rnd(i + 900); return { id: i, b: 21.5e6 + r() * 5e6, prop: r() < .62, st: 0, cp: 0 }; });
+S.clips = [
+  { id: 'C0042', dur: 1120, b: 52.4e9, marks: [[86, 152], [402, 470], [711, 742], [960, 1003]] },
+  { id: 'C0043', dur: 372, b: 17.4e9, marks: [[120, 191]] },
+  { id: 'C0044', dur: 185, b: 8.6e9, marks: [] },
+  { id: 'C0045', dur: 66, b: 3.1e9, marks: [] }
+].map((c, i) => Object.assign(c, { cp: 0, seed: 40 + i * 7, prop: c.marks, marks: [] }));
+const CARD = S.ph.reduce((a, p) => a + p.b, 0) + S.clips.reduce((a, c) => a + c.b, 0);
+
+function spans(c) {                                       // marked seconds with handles, merged
+  const h = S.hand, r = c.marks.map(([s, e]) => [clamp(s - h, 0, c.dur), clamp(e + h, 0, c.dur)]).sort((a, b) => a[0] - b[0]), out = [];
+  for (const x of r) { if (out.length && x[0] <= out[out.length - 1][1]) out[out.length - 1][1] = Math.max(out[out.length - 1][1], x[1]); else out.push(x.slice()); }
+  return out;
+}
+const clipNeed = c => spans(c).reduce((a, [s, e]) => a + (e - s), 0) * c.b / c.dur;
+const marked = c => c.marks.reduce((a, [s, e]) => a + e - s, 0);
+const need = () => S.ph.reduce((a, p) => a + (p.st === 1 ? p.b : 0), 0) + S.clips.reduce((a, c) => a + clipNeed(c), 0);
+const copied = () => S.ph.reduce((a, p) => a + (p.st === 1 ? p.cp : 0), 0) + S.clips.reduce((a, c) => a + Math.min(c.cp, clipNeed(c)), 0);
+
+/* ---------- shared: undo, quiet line, haptic marks ---------- */
+const undo = [], redo = [];
+function did(label, un, re) { undo.push({ label, un, re }); redo.length = 0; }
+function stepUndo(back) {
+  const from = back ? undo : redo, to = back ? redo : undo, a = from.pop();
+  if (!a) return quiet(back ? 'nothing to undo' : 'nothing to redo');
+  (back ? a.un : a.re)(); to.push(a); quiet((back ? 'undone · ' : 'redone · ') + a.label);
+}
+let qt = 0;
+function quiet(t) { const q = $('#quiet'); q.textContent = t; q.classList.add('on'); clearTimeout(qt); qt = setTimeout(() => q.classList.remove('on'), 1600); }
+function haptic(x, y, what, api) {
+  const r = document.createElement('div'); r.className = 'ring'; r.style.left = x + 'px'; r.style.top = y + 'px'; document.body.appendChild(r);
+  const t = document.createElement('div'); t.className = 'ringT'; t.style.left = x + 'px'; t.style.top = y + 'px'; t.textContent = 'tick'; document.body.appendChild(t);
+  setTimeout(() => { r.remove(); t.remove(); }, 1200);
+  $('#hapNone').style.display = 'none';
+  const log = $('#hapLog'); [...log.children].forEach(c => c.classList.add('old'));
+  const e = document.createElement('div'); e.className = 'e'; e.innerHTML = `<span>${what}</span><code>${api}</code>`;
+  log.prepend(e); while (log.children.length > 3) log.lastChild.remove();
+}
+const center = el => { const b = el.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; };
+function overBudget(extra) {
+  const bar = $('#bar'); bar.classList.remove('over'); void bar.offsetWidth; bar.classList.add('over');
+  const b = bar.getBoundingClientRect(); haptic(b.right, b.top + 7, 'Mac would be full', '.generic');
+  quiet(`${gb(extra)} over what the Mac has · keep fewer, or ask for “clips to the T7 only”`);
+}
+
+/* ---------- 1 · the card: photos ---------- */
+const grid = $('#grid');
+S.ph.forEach(p => { const d = document.createElement('div'); d.className = 't'; d.style.setProperty('--ph', photo(p.id)); d.appendChild(document.createElement('i')); d.dataset.i = p.id; grid.appendChild(d); p.el = d; });
+function paintTile(p) { const c = p.el.classList; c.toggle('k', p.st === 1); c.toggle('x', p.st === -1); c.toggle('p', p.st === 0 && p.prop); c.toggle('on', p.st === 1 && p.cp >= p.b); }
+function setCur(i, scroll = true) {
+  S.ph[S.cur].el.classList.remove('cur'); S.cur = clamp(i, 0, S.ph.length - 1);
+  const el = S.ph[S.cur].el; el.classList.add('cur');
+  if (scroll) { const g = grid.getBoundingClientRect(), b = el.getBoundingClientRect();
+    if (b.bottom > g.bottom - 4) grid.scrollTop += b.bottom - g.bottom + 52; else if (b.top < g.top + 4) grid.scrollTop -= g.top - b.top + 52; }
+}
+function decide(i, st, quietly) {
+  const p = S.ph[i], was = p.st, wasCp = p.cp;
+  if (st === was) return true;
+  if (st === 1 && need() + p.b > FREE) { overBudget(need() + p.b - FREE); return false; }
+  const apply = (s, cp) => { p.st = s; p.cp = s === 1 ? cp : 0; if (s === 1) S.order.push(p); else S.order = S.order.filter(q => q !== p); paintTile(p); render(); };
+  apply(st, 0);
+  if (!quietly) did(st === 1 ? `kept ${name(p)}` : st === -1 ? `not kept ${name(p)}` : `unsorted ${name(p)}`,
+    () => { apply(was, wasCp); setCur(i); }, () => { apply(st, 0); setCur(i); });
+  return true;
+}
+const name = p => 'DSC0' + (6400 + p.id);
+
+// flick a photo up = keep, down = not kept; a click puts the cursor there
+let F = null;
+grid.addEventListener('pointerdown', e => {
+  const el = e.target.closest('.t'); if (!el || e.button) return;
+  F = { i: +el.dataset.i, x0: e.clientX, y0: e.clientY, id: e.pointerId, moved: false };
+  grid.setPointerCapture(e.pointerId);
+});
+grid.addEventListener('pointermove', e => {
+  if (!F || e.pointerId !== F.id) return;
+  const dx = e.clientX - F.x0, dy = e.clientY - F.y0;
+  if (!F.moved && Math.hypot(dx, dy) < 6) return;
+  if (!F.moved) { F.moved = true; const fl = $('#fly'); fl.style.background = photo(F.i); fl.style.display = 'block'; S.ph[F.i].el.classList.add('lift'); }
+  const fl = $('#fly'); fl.style.left = e.clientX + 'px'; fl.style.top = e.clientY + 'px';
+  fl.classList.toggle('up', dy < -50); fl.classList.toggle('down', dy > 50);
+});
+function flyEnd(e, cancel) {
+  if (!F) return; const f = F; F = null; const fl = $('#fly'), p = S.ph[f.i];
+  p.el.classList.remove('lift'); fl.style.display = 'none'; fl.className = '';
+  if (cancel) return;
+  if (!f.moved) { setCur(f.i, false); return; }
+  const dy = e.clientY - f.y0;
+  if (dy < -50) { if (decide(f.i, 1)) setCur(f.i, false); }
+  else if (dy > 50) { decide(f.i, -1); setCur(f.i, false); }
+}
+grid.addEventListener('pointerup', e => flyEnd(e));
+grid.addEventListener('pointercancel', e => flyEnd(e, true));
+
+/* ---------- 1 · the card: clips ---------- */
+const clipsEl = $('#clips');
+S.clips.forEach((c, ci) => {
+  const row = document.createElement('div'); row.className = 'cl';
+  row.innerHTML = `<div class="m"><b>${c.id}</b><span>${mmss(c.dur)} · ${gb(c.b)}</span></div><div class="st" style="--film:${film(c.seed)}"></div><div class="c"><b></b><span></span></div>`;
+  clipsEl.appendChild(row); c.row = row; c.st = row.querySelector('.st'); c.cnt = row.querySelector('.c');
+  c.st.addEventListener('pointerdown', e => markStart(e, c));
+});
+let M = null;
+const secAt = (c, x) => { const b = c.st.getBoundingClientRect(); return clamp((x - b.left) / b.width, 0, 1) * c.dur; };
+function markStart(e, c) {
+  if (e.button) return;
+  M = { c, s: secAt(c, e.clientX), e: secAt(c, e.clientX), erase: e.shiftKey, id: e.pointerId };
+  c.st.setPointerCapture(e.pointerId);
+  c.st.onpointermove = ev => { if (!M || ev.pointerId !== M.id) return; M.e = secAt(c, ev.clientX); paintClip(c); render(); };
+  c.st.onpointerup = () => markEnd(false); c.st.onpointercancel = () => markEnd(true);
+  paintClip(c);
+}
+function withLive(c) {                                    // the clip's marks as they would be on release
+  if (!M || M.c !== c) return c.marks;
+  const s = Math.min(M.s, M.e), e = Math.max(M.s, M.e); if (e - s < 1) return c.marks;
+  const out = [];
+  if (M.erase) { for (const [a, b] of c.marks) { if (b <= s || a >= e) out.push([a, b]); else { if (a < s) out.push([a, s]); if (b > e) out.push([e, b]); } } return out.filter(([a, b]) => b - a >= 1); }
+  let ns = s, ne = e;
+  for (const [a, b] of c.marks) { if (b < ns || a > ne) out.push([a, b]); else { ns = Math.min(ns, a); ne = Math.max(ne, b); } }
+  out.push([ns, ne]); return out.sort((x, y) => x[0] - y[0]);
+}
+function markEnd(cancel) {
+  if (!M) return; const m = M, c = m.c, next = withLive(c), prev = c.marks.map(x => x.slice());
+  M = null; c.st.onpointermove = c.st.onpointerup = c.st.onpointercancel = null;
+  if (cancel || next === c.marks) { paintClip(c); render(); return; }
+  const was = c.marks; c.marks = next; const total = need(); c.marks = was;
+  if (total > FREE) { overBudget(total - FREE); paintClip(c); render(); return; }
+  const set = mk => { c.marks = mk.map(x => x.slice()); c.cp = Math.min(c.cp, clipNeed(c)); paintClip(c); render(); };
+  set(next);
+  did(`${m.erase ? 'unmarked' : 'marked'} ${c.id}`, () => set(prev), () => set(next));
+}
+function paintClip(c) {
+  const st = c.st, W = st.clientWidth, mk = withLive(c), pct = s => (s / c.dur * 100).toFixed(3) + '%';
+  let h = '<div class="dimr"></div>';
+  const h2 = S.hand, sp = spans({ ...c, marks: mk });
+  for (const [s, e] of sp) h += `<div class="hd" style="left:${pct(s)};width:${pct(e - s)}"></div>`;
+  if (!mk.length) for (const [s, e] of c.prop) h += `<div class="pr" style="left:${pct(s)};width:${pct(e - s)}"></div>`;
+  for (const [s, e] of mk) h += `<div class="rg" style="left:${pct(s)};width:${pct(e - s)}"><div class="win" style="--fs:${W}px;--fp:-${(s / c.dur * W).toFixed(1)}px"></div></div>`;
+  if (M && M.c === c) { const s = Math.min(M.s, M.e), e = Math.max(M.s, M.e); h += `<div class="live${M.erase ? ' erase' : ''}" style="left:${pct(s)};width:${pct(e - s)}"></div>`; }
+  const nd = clipNeed({ ...c, marks: mk }); h += `<div class="cpb" style="width:${nd ? (Math.min(c.cp, nd) / nd * 100).toFixed(1) : 0}%"></div>`;
+  st.innerHTML = h; void h2;
+}
+
+/* ---------- copying (fake), the bar, the T7 slab ---------- */
+let last = performance.now();
+function tick(now) {
+  const dt = Math.min(.1, (now - last) / 1000); last = now;
+  if (S.phase === 'card') {
+    let budget = MAC_RATE * dt, changed = false;
+    for (const p of S.order) { if (budget <= 0) break; if (p.cp < p.b) { const d = Math.min(budget, p.b - p.cp); p.cp += d; budget -= d; changed = true; if (p.cp >= p.b) paintTile(p); } }
+    for (const c of S.clips) { if (budget <= 0) break; const nd = clipNeed(c); if (c.cp < nd) { const d = Math.min(budget, nd - c.cp); c.cp += d; budget -= d; changed = true; } }
+    if (S.t7 < CARD) { const was = S.t7; S.t7 = Math.min(CARD, S.t7 + T7_RATE * dt); if (S.t7 >= CARD && was < CARD) t7Done(); changed = true; }
+    if (changed) render(true);
+  }
+  requestAnimationFrame(tick);
+}
+function t7Done() { const [x, y] = center($('#slab')); haptic(x, y, 'whole card on the T7, read back', '.levelChange'); }
+let lastClipPaint = 0;
+function render(fromTick) {
+  if (S.phase !== 'card') return;
+  const nd = need(), cp = copied(), w = v => (v / FREE * 100).toFixed(2) + '%';
+  $('#barCp').style.width = w(cp); $('#barQ').style.left = w(cp); $('#barQ').style.width = w(nd - cp);
+  $('#macN').textContent = gb(nd);
+  $('#macW').textContent = nd === 0 ? 'to the Mac · keep something' : cp >= nd - 1 ? 'on the Mac · read back' : `to the Mac · ${gb(nd - cp)} copying`;
+  $('#macR').textContent = gb(FREE - nd) + ' free after';
+  const k = S.ph.filter(p => p.st === 1).length, x = S.ph.filter(p => p.st === -1).length;
+  $('#sortN').textContent = k + x; $('#sortK').textContent = `${k} kept · ${x} not`;
+  const f = S.t7 / CARD, sl = $('#slab'), solid = f >= 1;
+  $('#vf').style.height = (f * 100).toFixed(1) + '%'; sl.classList.toggle('solid', solid);
+  $('#cardN').textContent = solid ? gb(CARD) : Math.floor(f * 100) + ' %';
+  $('#cardW').textContent = solid ? 'on the T7 · read back' : 'to the T7 · copying';
+  if (!E) $('#under').textContent = ready() ? 'drag off the edge to eject' : 'whole card → T7';
+  for (const c of S.clips) {
+    const n = clipNeed({ ...c, marks: withLive(c) }), live = M && M.c === c;
+    c.cnt.classList.toggle('live', !!live); c.cnt.classList.toggle('none', !n);
+    c.cnt.querySelector('b').textContent = n ? '→ Mac ' + gb(n) : c.prop.length && !c.marks.length && !live ? `proposed · ${gb(clipNeed({ ...c, marks: c.prop }))}` : 'stays on the card';
+    const mk = withLive(c);
+    c.cnt.querySelector('span').textContent = n ? `${mk.length} ${mk.length === 1 ? 'range' : 'ranges'} · ${mmss(mk.reduce((a, [s, e]) => a + e - s, 0))} + ${S.hand} s handles${c.cp < n - 1 && !live ? ' · copying' : ''}` : c.prop.length && !c.marks.length ? `${c.prop.length} ${c.prop.length === 1 ? 'range' : 'ranges'} look like keeps · drag to mark` : 'and the T7 · drag along it to mark';
+  }
+  if (!fromTick || now() - lastClipPaint > 120) { lastClipPaint = now(); S.clips.forEach(c => { if (!(M && M.c === c)) paintClip(c); }); }
+}
+const now = () => performance.now();
+
+/* ---------- eject: the card leaves only when the T7 has all of it and the Mac has every keep ---------- */
+const ready = () => S.t7 >= CARD && copied() >= need() - 1;
+let E = null;
+const wrap = $('#slabWrap');
+function why(on) {
+  const w = $('#why');
+  if (!on) return w.classList.remove('on');
+  const t7 = CARD - S.t7, mac = need() - copied();
+  w.querySelector('b').textContent = t7 > 1 ? gb(t7) : gb(mac);
+  w.querySelector('span').textContent = t7 > 1 ? 'not on the T7 yet' : 'of keeps still copying';
+  w.classList.add('on');
+}
+$('#slab').addEventListener('pointerdown', e => {
+  if (e.button) return; E = { x0: e.clientX, y0: e.clientY, id: e.pointerId, armed: false };
+  $('#slab').setPointerCapture(e.pointerId); wrap.style.transition = 'none';
+});
+$('#slab').addEventListener('pointermove', e => {
+  if (!E || e.pointerId !== E.id) return;
+  let dx = e.clientX - E.x0, dy = e.clientY - E.y0;
+  if (!ready()) { dx = rubber(dx, 46); dy = rubber(dy, 46); if (Math.hypot(dx, dy) > 8) why(true); }
+  wrap.style.transform = `translate(${dx}px,${dy}px)`;
+  const b = wrap.getBoundingClientRect(), off = Math.max(0, b.right - innerWidth, -b.left, -b.top + 56, b.bottom - innerHeight) / b.width;
+  const armed = ready() && off > .3;
+  if (armed !== E.armed) { E.armed = armed; if (armed) haptic(e.clientX, e.clientY, 'card past the edge', '.alignment'); }
+  $('#under').classList.toggle('armed', armed); $('#under').textContent = armed ? 'let go to eject' : ready() ? 'drag off the edge to eject' : '';
+});
+function slabEnd(cancel) {
+  if (!E) return; const armed = E.armed && !cancel; E = null; why(false); $('#under').classList.remove('armed');
+  wrap.style.transition = 'transform 420ms cubic-bezier(.3,1.5,.5,1)';
+  if (armed) { wrap.style.transition = 'transform 260ms ease-in,opacity 260ms'; wrap.style.transform += ' translate(320px,0)'; wrap.style.opacity = '0'; setTimeout(eject, 260); }
+  else { wrap.style.transform = ''; render(); }
+}
+$('#slab').addEventListener('pointerup', () => slabEnd(false));
+$('#slab').addEventListener('pointercancel', () => slabEnd(true));
+function eject() {
+  S.phase = 'after'; showPhase(); did('ejected the card', remount, () => { S.phase = 'after'; showPhase(); });
+  quiet('SD ejected · the whole card is on the T7');
+}
+function remount() { S.phase = 'card'; wrap.style.transition = 'none'; wrap.style.transform = ''; wrap.style.opacity = ''; showPhase(); render(); }
+
+/* ---------- 2 · after: keeps on the Mac, the rest on the T7 only ---------- */
+function showPhase() {
+  const card = S.phase === 'card';
+  $('#ph-card').classList.toggle('on', card); $('#ph-after').classList.toggle('on', !card);
+  $('#crumb').innerHTML = card ? '<b>SD · ILCE-7M3</b> · sort on the card' : '<b>Pictures / 2026-12-03</b> · on the Mac';
+  $('#keysT').innerHTML = card ? KEYS.card : KEYS.after;
+  $('#askIn').placeholder = card ? ASK.card[0] : ASK.after[0]; $('#askIn').value = ''; $('#askR').textContent = '';
+  if (!card) renderAfter();
+}
+function renderAfter() {
+  const kept = S.ph.filter(p => p.st === 1), rest = S.ph.filter(p => p.st !== 1), clipsIn = S.clips.filter(c => c.marks.length);
+  const mac = need();
+  $('#aN').textContent = `${kept.length} photos · ${gb(mac)}`;
+  $('#aW').textContent = clipsIn.length ? `+ ${clipsIn.map(c => `${c.id} ${c.marks.length} ${c.marks.length === 1 ? 'range' : 'ranges'}`).join(' · ')}` : '';
+  $('#aR').textContent = gb(FREE - mac) + ' free';
+  const ag = $('#aGrid'); ag.innerHTML = '';
+  kept.forEach(p => { const d = document.createElement('div'); d.className = 't'; d.style.setProperty('--ph', photo(p.id)); if (S.pulled.includes(p.id)) d.classList.add('back'); ag.appendChild(d); });
+  const restB = rest.reduce((a, p) => a + p.b, 0) + S.clips.reduce((a, c) => a + c.b - clipNeed(c), 0);
+  $('#lN').textContent = `${rest.length} · ${gb(restB)}`;
+  $('#lW').textContent = `not kept, and the unmarked footage · on the T7 only`;
+  $('#t7').classList.toggle('out', !S.t7in); $('#t7W').textContent = S.t7in ? 'T7 in · pull one up to copy it' : 'T7 out';
+  const dk = $('#deck'); dk.innerHTML = '';
+  rest.forEach(p => { const d = document.createElement('div'); d.className = 't' + (S.t7in ? '' : ' out'); d.style.setProperty('--ph', photo(p.id)); d.dataset.i = p.id; dk.appendChild(d); });
+}
+let PU = null;
+$('#deck').addEventListener('pointerdown', e => {
+  const el = e.target.closest('.t'); if (!el || e.button) return;
+  PU = { i: +el.dataset.i, el, x0: e.clientX, y0: e.clientY, id: e.pointerId, moved: false };
+  $('#deck').setPointerCapture(e.pointerId);
+});
+$('#deck').addEventListener('pointermove', e => {
+  if (!PU || e.pointerId !== PU.id) return;
+  let dx = e.clientX - PU.x0, dy = e.clientY - PU.y0;
+  if (!PU.moved && Math.hypot(dx, dy) < 6) return;
+  const fl = $('#fly');
+  if (!PU.moved) { PU.moved = true; fl.style.background = photo(PU.i); fl.style.display = 'block'; PU.el.style.opacity = '.05'; }
+  if (!S.t7in) { dx = rubber(dx, 30); dy = rubber(dy, 30); lwhy(true); }
+  fl.style.left = PU.x0 + dx + 'px'; fl.style.top = PU.y0 + dy + 'px'; fl.classList.toggle('up', S.t7in && dy < -70);
+});
+function lwhy(on) { const w = $('#lwhy'); w.textContent = 'on the T7 only · plug it in to pull this back'; w.classList.toggle('on', on); }
+function pullEnd(e, cancel) {
+  if (!PU) return; const pu = PU; PU = null; const fl = $('#fly'); fl.style.display = 'none'; fl.className = ''; pu.el.style.opacity = ''; lwhy(false);
+  if (cancel || !pu.moved || !S.t7in || e.clientY - pu.y0 > -70) return;
+  const p = S.ph[pu.i], was = p.st;
+  if (need() + p.b > FREE) return quiet('the Mac is full · ' + gb(FREE - need()) + ' free');
+  const pf = document.createElement('div'); pf.className = 'pf'; pu.el.appendChild(pf); pu.el.style.opacity = '.8';
+  tweenW(pf, 520, () => {
+    const set = (st, mark) => { p.st = st; p.cp = st === 1 ? p.b : 0; S.pulled = mark ? [...S.pulled, p.id] : S.pulled.filter(x => x !== p.id); renderAfter(); };
+    set(1, true); const t = [...$('#aGrid').children].pop(); if (t) { const [x, y] = center(t); haptic(x, y, 'copied back from the T7', '.generic'); }
+    did(`pulled ${name(p)} back`, () => set(was, false), () => set(1, true));
+  });
+}
+function tweenW(el, ms, done) { const t0 = now(); const f = n => { const t = clamp((n - t0) / ms, 0, 1); el.style.width = (t * 100) + '%'; t < 1 ? requestAnimationFrame(f) : done(); }; requestAnimationFrame(f); }
+$('#deck').addEventListener('pointerup', e => pullEnd(e));
+$('#deck').addEventListener('pointercancel', e => pullEnd(e, true));
+
+/* ---------- keys, ask line ---------- */
+const KEYS = {
+  card: '<kbd>K</kbd> keep · <kbd>R</kbd> not kept · <kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> move · flick a photo up = keep, down = not · drag along a clip = mark, <kbd>⇧</kbd>-drag unmarks · drag the card off the edge = eject · <kbd>Q</kbd>/<kbd>⌘Z</kbd> undo<br>wireframe: <kbd>A</kbd> take the proposals (photos and clips) · <kbd>F</kbd> finish copying',
+  after: 'Pull a dim photo up = copy it back from the T7 · <kbd>Q</kbd>/<kbd>⌘Z</kbd> undo (the first ⌘Z after eject mounts the card again)<br>wireframe: <kbd>T</kbd> T7 in / out'
+};
+const ASK = {
+  card: ['keep 5 s either side of each mark', () => { const was = S.hand, b0 = need(); S.hand = 5; const b1 = need(); if (b1 > FREE) { S.hand = was; return 'would not fit · ' + gb(b1 - FREE) + ' over'; }
+    did('5 s handles', () => { S.hand = was; render(); }, () => { S.hand = 5; render(); }); render(); return `handles now 5 s · +${gb(b1 - b0)} to the Mac`; }],
+  after: ['what is only on the T7?', () => { const r = S.ph.filter(p => p.st !== 1).length; return `${r} photos and ${gb(S.clips.reduce((a, c) => a + c.b - clipNeed(c), 0))} of footage · keep the T7 until you are done`; }]
+};
+$('#askIn').addEventListener('keydown', e => {
+  if (e.key === 'Enter') { $('#askR').textContent = ASK[S.phase][1](); e.preventDefault(); }
+  if (e.key === 'Escape') { e.target.blur(); $('#askR').textContent = ''; }
+  e.stopPropagation();
+});
+$('#askIn').addEventListener('input', () => { $('#askR').textContent = ''; });
+function cols() { const t = [...grid.children]; const y = t[0].offsetTop; let n = 0; while (n < t.length && t[n].offsetTop === y) n++; return n; }
+addEventListener('keydown', e => {
+  if (e.target.id === 'askIn') return;
+  const k = e.key, m = e.metaKey || e.ctrlKey;
+  if (k === '/') { e.preventDefault(); $('#askIn').focus(); return; }
+  if ((m && (k === 'z' || k === 'Z')) || k === 'q' || k === 'Q') { e.preventDefault(); stepUndo(!e.shiftKey); return; }
+  if (k === 'Escape') { if (F) flyEnd(null, true); if (M) markEnd(true); if (E) slabEnd(true); if (PU) pullEnd(null, true); return; }
+  if (S.phase === 'card') {
+    if (k === 'ArrowRight') { e.preventDefault(); setCur(S.cur + 1); }
+    else if (k === 'ArrowLeft') { e.preventDefault(); setCur(S.cur - 1); }
+    else if (k === 'ArrowDown') { e.preventDefault(); setCur(S.cur + cols()); }
+    else if (k === 'ArrowUp') { e.preventDefault(); setCur(S.cur - cols()); }
+    else if (k === 'k' || k === 'K') { if (decide(S.cur, 1)) setCur(S.cur + 1); }
+    else if (k === 'r' || k === 'R') { decide(S.cur, -1); setCur(S.cur + 1); }
+    else if (k === 'a' || k === 'A') {
+      const prev = S.ph.map(p => [p.st, p.cp]); let n = 0;
+      for (const p of S.ph) if (p.st === 0) { if (!decide(p.id, p.prop ? 1 : -1, true)) break; n++; }
+      const pm = S.clips.map(c => c.marks), took = [];
+      for (const c of S.clips) if (!c.marks.length && c.prop.length) { const was = c.marks; c.marks = c.prop.map(x => x.slice()); if (need() > FREE) c.marks = was; else { took.push(c); n++; } }
+      const nm = S.clips.map(c => c.marks);
+      const next = S.ph.map(p => [p.st, p.cp]);
+      const set = (v, mk) => { S.order = []; S.ph.forEach((p, i) => { p.st = v[i][0]; p.cp = v[i][1]; if (p.st === 1) S.order.push(p); paintTile(p); }); S.clips.forEach((c, i) => { c.marks = mk[i]; c.cp = Math.min(c.cp, clipNeed(c)); }); render(); };
+      if (n) did(`took ${n} proposals`, () => set(prev, pm), () => set(next, nm)); render();
+    }
+    else if (k === 'f' || k === 'F') { S.t7 = CARD - 1; S.ph.forEach(p => { if (p.st === 1) { p.cp = p.b; paintTile(p); } }); S.clips.forEach(c => c.cp = clipNeed(c)); render(); }
+  } else if (k === 't' || k === 'T') { S.t7in = !S.t7in; renderAfter(); quiet(S.t7in ? 'T7 in' : 'T7 out · the Mac keeps working on what it has'); }
+});
+
+S.ph.forEach(paintTile); setCur(0, false); showPhase(); render();
+addEventListener('resize', () => S.clips.forEach(paintClip));
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
