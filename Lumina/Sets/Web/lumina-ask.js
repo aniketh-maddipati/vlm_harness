@@ -6,7 +6,7 @@
 // ---- the word list (data) ------------------------------------------------------------------------
 // w[0] is the word the line writes back (phrase, autocomplete); the rest are other ways to say it.
 const PICK={
-  stop:['me','the','from','on','of','and','or','with','in','that','are','were','is','ones','those','these','files','please','to','a',
+  stop:['everyone','everybody','candidates','candidate','yet','me','the','from','on','of','and','or','with','in','that','are','were','is','ones','those','these','files','please','to','a',
     'give','if','its','takes','pics','none','it\'s','whats','what\'s','for','each','you','can','then','so','i','let','lets','let\'s','subject','subjects','up','them','one','but','it','there','at','put','place','gather','pull','bring','line','rows','make','turn',
     'her','him','his','she','he','they','their','we','us','our','my','mine','your','mark','set','got','get','all of','any','some','just show','see','view','display','want','need','would','like','could','should'], /* "make them warmer": make / turn only lead into the look; pronouns and "mark … as a keeper" (2026-12-03) only lead into who */
   not:['not','no','without','except','minus','isn\'t','isnt','aren\'t','arent','never','hide','exclude','skip','toss','ditch','lose','throw out','leave out','pass on',
@@ -27,8 +27,12 @@ const PICK={
     {k:'part',v:'afternoon',w:['afternoon']},
     {k:'part',v:'evening',w:['evening']},
     {k:'part',v:'night',w:['night']},
-    {k:'keep',v:true,w:['kept','keepers','picks','did i keep','have i kept','i kept','i have kept','i\'ve kept','ive kept','did i pick','i picked','my picks','keeper','keeps','selects','my selects','picked','starred','favorites','favourites','the good ones','good ones','winners']},
+    {k:'keep',v:true,w:['kept','keepers','picks','did i keep','have i kept','i kept','i have kept','i\'ve kept','ive kept','did i pick','i picked','my picks','keeper','keeps','selects','my selects','picked','starred','favorites','favourites','the good ones','good ones','winners','5 stars','five stars','5 star','five star','stars']},
     {k:'keep',v:false,w:['unkept','undecided','rejects','rejected','unpicked','losers','the bad ones','bad ones']},
+    // a pro's "anything I missed?": the rows not looked at yet (the page's unseen, ⇧U), and the rows that have no keeper yet (prosim 2026-12-03)
+    {k:'seen',v:false,w:['anything i missed','what i missed','i missed','missed','what\'s missing','whats missing','missing','unseen','not seen','not seen yet','haven\'t seen','havent seen','not looked at']},
+    {k:'rowkept',v:false,w:['rows with nothing kept','rows with no keepers','rows without keepers','rows without a keeper','rows with no picks','rows with nothing picked','rows not kept','empty rows','rows with no keeper']},
+    {k:'rowkept',v:true,w:['rows with keepers','rows with a keeper','rows with picks']},
     {k:'where',v:'row',w:['this row','row']},
     {k:'where',v:'stack',w:['this stack','stack']},
     {k:'where',v:'selection',w:['selected','selection']},
@@ -108,7 +112,7 @@ const PICK={
     {k:'view',v:'compare',w:['compare','compare these','side by side','compare side by side','next to each other']},
     {k:'view',v:'grid',w:['in a grid','as a grid','grid','big tiles']},
     /* full screen is the page's own photo view (the canvas's 'photo' move, below); a view's own full screen is space inside it */
-    {k:'each',v:'row',w:['first pass','clear the deck','clear deck','proposed picks','proposed','each row','every row','per row','each scene','every scene','per scene']}
+    {k:'each',v:'row',w:['first pass','clear the deck','clear deck','proposed picks','proposed','each row','every row','per row','each scene','every scene','per scene','per location','each location','every location','per place','each place','per spot','each spot','per setup','each setup']}
   ],
   // the canvas's own moves, said (Pick only, owner 2026-12-03: "prompting … manipulate the fluid canvas like clicking would"): each is a click, key or pinch the
   // page runs as its own (luminaCanvas.do). stacks: every stack open / folded; stack1: this one; zoom: a step (= / −), reset; breaks: time breaks (sec: the gap, ⌥ − =);
@@ -676,6 +680,7 @@ function context(items,extra){
   const dayHas=day0==null?[]:[...new Set(items.filter(i=>i.date).map(i=>Math.round((dayStart(i.date)-day0)/DAY)+1))].sort((a,b)=>a-b);
   return Object.assign({day0,dayHas,days:day0==null?0:Math.round((dayStart(last)-day0)/DAY)+1,bodies:uniq('body'),lenses:uniq('lens'),sources:uniq('src'),tags:[...new Set(items.flatMap(i=>i.tags||[]))].sort(),read:[...new Set(items.flatMap(i=>i.text||[]))],
     hours:[...new Set(items.filter(i=>i.date).map(i=>new Date(i.date).getHours()))].sort((a,b)=>a-b),
+    keptRows:new Set(items.filter(i=>i.kept&&i.row!=null).map(i=>i.row)),
     sharpAt:0.55,step:1,cursor:null,selection:null,nightDark:clockOff(items)!=null},extra||{});
 }
 const dayOf=(it,ctx)=>it.date&&ctx.day0!=null?Math.round((dayStart(it.date)-ctx.day0)/DAY)+1:0;
@@ -745,6 +750,7 @@ function parse(text,ctx){
     const tm=timeAt(i); if(tm){ scope({t:'scope',k:'time',v:tm.v,say:timeSay(tm.v)}); i+=tm.len; continue; } // before 9:30, after 9:40, between 9:20 and 9:30
     if(EDGE[w]){ const nx=words[i+1]||'', hh=nx==='half'&&/^(an? )?hour$/.test(words[i+2]||'')||(nx==='half'&&words[i+2]==='an'&&words[i+3]==='hour'), k=hh?30:/^\d+$/.test(nx)?+nx:NUMW.indexOf(nx)+1||(nx==='few'?3:nx==='couple'?2:0), u=words[i+(hh?(words[i+2]==='an'?3:2):k?2:1)]||'';
       if(hh||/^(min|mins|minutes?|m|hours?|hrs?|h)$/.test(u)){ const n=hh?30:(k||1)*(/^h/.test(u)?60:1); toks.push({t:'arr',k:'edge',v:{end:EDGE[w],min:n}}); i+=hh?(words[i+2]==='an'?4:3):k?3:2; continue; } } // the last 20 minutes, the first hour: by the clock, from the shoot's end or start
+    if(EDGE[w]&&(()=>{ const nx=words[i+1]; return nx&&![2,3,4].some(L=>i+L<=words.length&&TABLE.has(words.slice(i,i+L).join(' ')))&&!/^\d+$/.test(nx)&&!NUMW.includes(nx)&&!/^(few|couple)$/.test(nx)&&!TABLE.has(nx)&&!WORDS.stop.includes(nx)&&!WORDS.noop.includes(nx)&&!tagAt(i+1)&&!sceneAt(i+1)&&!['day','hour','minute','minutes','photo','photos','shot','shots','frame','frames','one','ones'].includes(nx); })()){ toks.push({t:'unknown',w,live:false}); i++; continue; } // "first dance": the first of nothing it reads is a phrase, not the first photo (prosim 2026-12-03)
     if(EDGE[w]&&words[i+1]!=='pass'){ const nx=words[i+1]||'', k=/^\d+$/.test(nx)?+nx:NUMW.indexOf(nx)+1||(nx==='few'||nx==='couple'?(nx==='few'?3:2):0); toks.push({t:'arr',k:'edge',v:{end:EDGE[w],n:k||1}}); i+=k?2:1; continue; } // the first photo, the last few
     if(w==='keep'&&/^\d+$/.test(words[i+1]||'')){ toks.push({t:'verb',k:'best',n:+words[i+1],say:'best'}); not=false; i+=2; continue; } // keep 2 of the westin: the best 2
     if((w==='clear'||w==='clean')&&/^(the rest|rest|everything else|all the rest|the others|others)\b/.test(words.slice(i+1).join(' '))){ toks.push({t:'verb',k:'drop',say:'drop'}); not=false; i++; continue; } // clear the rest: none of the others kept
@@ -880,6 +886,8 @@ function propose(items,by){ const key=by==='alike'?(it=>it.alike!=null?it.alike:
 // a quality test answers true, false, or null (can't tell): null never matches, and a "not" never takes it either
 const Q3=(v,f)=>v==null?null:f(v);
 const TEST={
+  seen:(it,v)=>it.seen==null?null:!!it.seen===v,
+  rowkept:(it,v,ctx)=>it.row==null?null:!!(ctx.keptRows&&ctx.keptRows.has(it.row))===v,
   kind:(it,v)=>v==='photo'?it.kind!=='video':v==='phone'?/iphone|pixel|galaxy|phone/i.test(it.body||''):it.kind===v,
   state:(it,v)=>it.state===v,
   copy:(it,v)=>v==='ok'?it.copy!=='bad':it.copy==='bad',
@@ -910,7 +918,7 @@ function matches(it,scope,ctx){
   return true;
 }
 const SAY={kind:{photo:'photos',video:'clips',raw:'RAW',jpeg:'JPEG',phone:'phone'},state:{new:'new',here:'already here',unread:'unreadable'},copy:{ok:'copied',bad:'not copied'},
-  keep:{true:'kept',false:'not kept'},rest:{true:'the rest'},where:{row:'this row',stack:'this stack',selection:'selected',all:'everything'},has:{sky:'with sky',people:'with people',words:'with words'},is:{sharp:'sharp',soft:'soft',retake:'retakes',dark:'dark',bright:'bright',tall:'vertical',wide:'horizontal'},
+  keep:{true:'kept',false:'not kept'},seen:{false:'not seen yet',true:'seen'},rowkept:{false:'rows with nothing kept',true:'rows with a keeper'},rest:{true:'the rest'},where:{row:'this row',stack:'this stack',selection:'selected',all:'everything'},has:{sky:'with sky',people:'with people',words:'with words'},is:{sharp:'sharp',soft:'soft',retake:'retakes',dark:'dark',bright:'bright',tall:'vertical',wide:'horizontal'},
   focus:{on:'in focus',behind:'focus missed'},hi:{blown:'blown',fixable:'blown, fixable',gone:'blown, gone'},sky:{blue:'blue sky',grey:'grey sky',white:'white sky',warm:'warm sky',dark:'dark sky'},eyes:{shut:'eyes shut',open:'eyes open'},cut:{off:'cut off'},expo:{lift:'needs a lift',clean:'clean lift',grain:'lift with grain',ok:'well exposed'}};
 if(S&&S.say) Object.assign(SAY,S.say);
 // how many photos can't say for a quality chip (null), so "none in focus" is never read as "all out of focus"
@@ -989,7 +997,7 @@ function plan(st,items,ctx){
     if(st.scope.length===1&&st.scope[0].k==='keep'&&st.scope[0].v===true&&!st.scope[0].not) return no('nothing kept yet');
     const grp=[]; for(const c of st.scope){ if(c.or&&grp.length) grp[grp.length-1].push(c); else grp.push([c]); } // people on the bund: what each part finds alone
     if(!d&&grp.length>1){ const each=grp.map(g=>chipText(Object.assign({},g[0],{or:false}))+(g.length>1?' …':'')+' '+items.filter(it=>matches(it,g,ctx)).length); return no(each.join(' and ')+' — no photo is '+(grp.length===2?'both':'all of these')); }
-    return no(d?(ctx.day0==null?'no photo has a date':d.v<1||d.v>ctx.days?'the shoot has '+ctx.days+' day'+(ctx.days===1?'':'s'):'day '+d.v+' is '+dateOf(ctx,d.v)+': no photos that day'):'no photos match'); }
+    return no(d?(ctx.day0==null?'no photo has a date':d.v<1||d.v>ctx.days?'the shoot has '+ctx.days+' day'+(ctx.days===1?'':'s'):'day '+d.v+' is '+dateOf(ctx,d.v)+': no photos that day'):st.scope.length&&st.scope.every(c=>c.k==='seen'&&c.v===false&&!c.not)?'nothing missed · every row seen':st.scope.length&&st.scope.every(c=>c.k==='rowkept'&&c.v===false&&!c.not)?'every row has a keeper':'no photos match'); }
   if(v.k==='show'&&A.view&&!st.scope.length&&!(st.arr&&(st.arr.edge||st.arr.each==='row'))) return plus({ok:true,why:'',ops:[],undo:[],n,report:''}); // "slideshow of these": the view alone, on what shows
   if(v.k==='show') return plus(st.scope.length||(st.arr&&(st.arr.edge||st.arr.each==='row'))?{ok:true,why:'',ops:[{op:'view',ids:r.ids}],undo:[{op:'view',restore:true}],n,report:'show '+[st.scope.length?who:'',st.arr&&st.arr.edge?edgeSay(st.arr.edge):'',st.arr&&st.arr.each==='row'?'first pass':''].filter(Boolean).join(', ')+' · '+photos(n)}:{ok:true,why:'',ops:[],undo:[],n,report:''});
   if(v.k==='keep'||v.k==='best'||v.k==='drop'){ const want=v.k!=='drop', ids=r.set.filter(it=>!!it.kept!==want).map(it=>it.id);
@@ -1082,7 +1090,7 @@ function complete(text,ctx){
     if(anyScope&&!anyVerb) pool.sort((a,b)=>(a.t==='verb'?0:1)-(b.t==='verb'?0:1)); // then what: "day 2 ke" finishes as keep, not kept
   }
   const seen=new Set(), fit=pool.filter(p=>p.w.startsWith(tail)&&p.w!==tail&&!seen.has(p.say)&&seen.add(p.say)).slice(0,6), list=fit.map(p=>p.w);
-  const ready=!raw||/\s$/.test(raw)||!!tail;
+  const ready=!!tail;   // the ghost finishes the word being typed, never adds one (owner 2026-12-03: no "…focused" after a space)
   return {tail,list,kinds:fit.map(p=>p.t),ghost:ready&&list.length?list[0].slice(tail.length):''};   // kinds: each word's kind (scope, verb, arr, by), in the list's order
 }
 

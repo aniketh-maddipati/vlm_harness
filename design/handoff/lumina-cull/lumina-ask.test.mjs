@@ -81,7 +81,7 @@ eq('paint: punctuation on a word keeps its kind',pk('day 2, keep')[1],'2,:scope'
 
 // autocomplete
 const co=t=>A.complete(t,C);
-eq('empty line starts with who',[co('').list,co('').ghost],[['day 1','day 2','day 3','photos','clips','raw'],'day 1']);
+eq('empty line starts with who (offered in the list; no ghost word: the ghost only finishes a word being typed)',[co('').list,co('').ghost],[['day 1','day 2','day 3','photos','clips','raw'],'']);
 eq('after who and what, no more who is offered unasked',[co('day 2 keep ').list.filter(w=>/^day \d|^raw$|^photos$/.test(w)),co('day 2 keep d').list.includes('day 1'),co('show ').list.includes('day 1')],[[],true,true]);
 eq('ghost finishes the word',[co('day 2 sk').ghost,co('day 2 sk').tail],['y','sk']);
 eq('a half-typed word is not an unknown',A.parse('day 2 sk',C).st,{scope:[{k:'day',v:2,not:false}],verb:{k:'show'},unknown:[]});
@@ -366,4 +366,14 @@ eq('phrasing: sort / order words',[st('newest on top').arr,st('best first').arr,
   eq('phrasing: a day shoot keeps 9:30 as 9:30',st('after 9:30').scope[0].v,[571,1440]);
   eq('phrasing: the last 20 minutes, the first hour, the last half hour',['the last 20 minutes','the first hour','the last half hour'].map(t=>{ const s2=A.parse(t,CN).st; return [s2.arr.edge,A.resolve(s2,N,CN).ids]; }),[[{end:'last',min:20},[4,5]],[{end:'first',min:60},[0,1,2,3,4,5]],[{end:'last',min:30},[3,4,5]]]);
   eq('phrasing: minutes said back',A.plan(A.parse('the last 20 minutes',CN).st,N,CN).report,'show last 20 min · 2 photos'); }
+{ // prosim 2026-12-03: a pro's words; the ghost only finishes a word
+  const IT=[{id:'a',row:0,kept:true,seen:true},{id:'b',row:0,seen:true},{id:'c',row:1,seen:false},{id:'d',row:1,seen:false}], CX=A.context(IT), ids=q=>A.resolve(A.parse(q+' ',CX).st,IT,CX).ids.join(',');
+  eq('pro: anything I missed = the rows not seen',[ids('anything I missed?'),ids("what's missing")],['c,d','c,d']);
+  eq('pro: rows with nothing kept',ids('rows with nothing kept'),'c,d');
+  eq('pro: 5 stars = kept, the rejects = not kept',[ids('show me the 5 stars'),ids('show the rejects')],['a','b,c,d']);
+  eq('pro: best per location = best of each row',JSON.stringify(A.parse('best per location ',CX).st.arr),JSON.stringify({each:'row'}));
+  eq('pro: first dance is a phrase, the first 3 is not',[A.parse('first dance ',CX).st.unknown.join(' '),A.parse('the first 3 ',CX).st.arr.edge.n,A.parse('first pass ',CX).st.arr.each],['first dance',3,'row']);
+  eq('pro: everyone / candidates are filler',[A.parse('everyone with eyes open ',CX).st.unknown.length,A.parse('panorama candidates ',CX).st.unknown.join(' ')],[0,'panorama']);
+  eq('pro: seen whole says so',A.plan(A.parse('anything I missed ',CX).st,IT.map(x=>({...x,seen:true})),A.context(IT.map(x=>({...x,seen:true})))).why,'nothing missed · every row seen');
+  eq('ghost: never adds a word after a space',[A.complete('sharp ',CX).ghost,A.complete('',CX).ghost,A.complete('sha',CX).ghost.length>0],['','',true]); }
 console.log(bad?'\n'+bad+' FAILED':'\nall ok'); process.exit(bad?1:0);

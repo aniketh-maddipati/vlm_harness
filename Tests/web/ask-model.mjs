@@ -126,6 +126,13 @@ bridge.askModel = { steps: [], cant: ['food'] }; await key('Escape', 200); await
   const sh = await L(() => { const c = window.luminaCanvas; return c && c.state ? c.state().shown : null; }), rep = await L(() => { const a = __lumina.logic().state.ask; return a && a.done ? a.done.report : ''; });
   ok((bridge.matchAsks || []).some(x => x.content === 'food') && !/can’t do/.test(s.why) && s.undo === u1 + 1 && sh === 1, 'food: the model can\'t place it → the image match as typed, the photo shown, one undo, no "can\'t do food yet"', [s, sh, rep]);
   await L(() => __lumina.logic().undo()); await wait(300); }
+// words the model leaves out of its reading, which names no photos ("family formals, one at a time" → a strip of everything, prosim 2026-12-03): they go to the image match, never dropped
+for (let i = 0; i < 5; i++) bridge.siglip['Shoot/DSC0' + (1001 + i) + '.ARW']['family formals'] = i === 3 ? 0.3 : 0.001;
+bridge.askModel = { steps: ['one at a time'] }; await key('Escape', 200); await key('Escape', 200); await key('Escape', 300);
+{ const n0 = (bridge.matchAsks || []).length; await key('Slash', 300); await page.keyboard.press('Meta+A'); await page.keyboard.press('Backspace'); await type('family formals, one at a time'); await key('Enter', 1500); s = await st();
+  const asked = (bridge.matchAsks || []).slice(n0).map(x => x.content);
+  ok(asked.includes('family formals') && /^“family formals”/.test(s.q), 'words the model left out (family formals) go to the image match as one phrase, not dropped', [s, asked]);
+  await L(() => __lumina.logic().undo()); await wait(300); }
 bridge.askModel = { steps: [], cant: ['make it pop'] }; await key('Escape', 200); await key('Escape', 200); await key('Escape', 300);
 { await key('Slash', 300); await page.keyboard.press('Meta+A'); await page.keyboard.press('Backspace'); await type('make it pop'); await key('Enter', 900); s = await st();
   ok(/can’t do make it pop yet/.test(s.why) && s.q === 'make it pop', 'a can\'t with words of its own stays said', s); }

@@ -39,6 +39,7 @@ for (const w of ['storefront', 'storefronts', 'storefronts without people', 'sto
 set('hotel', { 6: 0.3, 7: 0.28 }); set('signs', { 4: 0.3, 5: 0.25, 6: 0.2, 7: 0.2 }); set('skyline', { 8: 0.3 }); set('crowd', { 9: 0.25 }); set('hotel sign', { 6: 0.3, 7: 0.28 }); set('statues', { 0: 0.3, 1: 0.29, 2: 0.28 }); set('neon', { 4: 0.3, 5: 0.15 });
 set('shops', { 0: 0.2, 1: 0.2, 2: 0.2, 5: 0.25 }); set('shop signs', { 4: 0.2, 5: 0.3 }); set('shop', { 0: 0.2, 1: 0.2, 2: 0.2, 5: 0.25 });
 set('blue gown', {}); set('her in the blue gown', {}); set('portraits of her in the blue gown', {}); set('gown', {});
+set('rings', { 5: 0.3 }); set('kiss', { 9: 0.3 }); set('first dance', { 3: 0.3 }); set('panorama', { 8: 0.3 }); set('golden hour', { 8: 0.3 }); set('family formals', { 9: 0.3 });
 bridge.siglip = {}; for (let i = 0; i < N; i++) bridge.siglip[rel(i)] = S[i];
 const band = Object.keys(sf).map(i => rel(+i));
 bridge.siglipUnsure = { storefront: band, storefronts: band, 'store front': band, 'shop front': band, shopfront: band };
@@ -52,6 +53,8 @@ await page.waitForTimeout(800);
 const L = (f, a) => page.evaluate(f, a);
 // keepers 9 and 10, as the photographer left them
 await L(nm => { const l = __lumina.logic(), m = {}; l.data.order.forEach(id => { const p = l.data.byId[id]; if (nm.some(n => p.path && p.path.endsWith(n))) m[id] = 'keep'; }); l.setView('cull'); l.setState({ tour: null, marks: Object.assign({}, l.state.marks, m) }); }, [names[9], names[10]]);
+// rows of photos 0-5 seen (the page's unseen, ⇧U): "anything I missed?" is the rest
+await L(nm => { const l = __lumina.logic(), on = new Set(l.data.order.filter(id => nm.some(n => (l.data.byId[id].path || '').endsWith(n)))), sn = {}; l.data.R.forEach(r => { if (r.ids.length && r.ids.every(id => on.has(id))) sn[r.id] = true; }); l.setState({ seen: sn }); }, names.slice(0, 6));
 await page.waitForTimeout(400);
 await page.waitForFunction(() => { __lumina.logic().askMReady(); return __lumina.logic()._amR && __lumina.logic()._amR.ok; }, null, { timeout: 15000 }).catch(() => {});
 const idx = await L(nm => { const l = __lumina.logic(), o = {}; l.data.order.forEach(id => { const p = l.data.byId[id]; o[id] = nm.findIndex(n => p.path && p.path.endsWith(n)); }); return o; }, names);
@@ -77,6 +80,8 @@ for (const [n, A] of FX.asks.entries()) {
   const typing = await ask(A.q), o = await look(), shown = ix(o.ids), kept = ix(o.kept), W = A.want, miss = [];
   const words = [o.why, o.rep, o.say, typing].join(' | ');
   if (W.ids) { const alts = Array.isArray(W.ids[0]) ? W.ids : [W.ids]; if (!alts.some(x => same(x, shown)) && !(W.orSay && !shown && new RegExp(W.orSay, 'i').test(words))) miss.push('shown ' + JSON.stringify(shown)); }
+  if (W.unseenRows || W.rowsNoKeep) { const want = ix(await L(w => { const l = __lumina.logic(), s = l.state, out = []; l.data.R.forEach(r => { if (!r.ids.length) return; if (w.unseenRows ? !(s.seen || {})[r.id] : !r.ids.some(id => s.marks[id] === 'keep')) out.push(...r.ids); }); return out; }, W));
+    if (want.length ? want.length === N || !same(want, shown) : shown || !/every row (seen|has a keeper)/.test(words)) miss.push('shown ' + JSON.stringify(shown) + ' want ' + JSON.stringify(want)); }   // a small card is seen whole: then the line says so
   if (W.kept && !same(W.kept, kept)) miss.push('kept ' + JSON.stringify(kept));
   if (W.keptN != null && kept.length !== W.keptN) miss.push('kept ' + kept.length);
   if (W.keptMore && !(kept.length > k0.length)) miss.push('kept ' + kept.length);
@@ -107,7 +112,23 @@ if (only == null) {
     const o = await look(); return { typed, shown: ix(o.ids), why: o.rep || o.why }; };
   let r = await B1(false); lv(/\b3 photos\b/.test(r.typed) && !/\b1 photo\b/.test(r.typed) && same(r.shown, [3, 4, 11]), 'B1: typing says 3 photos, ⏎ shows the same 3', r); await reset(u0);
   r = await B1(true); lv(same(r.shown, [3, 4, 11]), 'B1: ⏎ while the checked match is still out waits for it: 3, not the quick 1', r); await reset(u0);
+  // live loop 1bb37249 (d): a slow lookup, then new text: the old phrase's "looking for" is gone at the next keystroke
+  bridge.matchCheckMs = 3000; await L(() => { const l = __lumina.logic(); l._amC = {}; l._amWP = {}; });
+  await page.keyboard.press('Slash'); await page.waitForTimeout(150); await page.keyboard.press('Meta+A'); await page.keyboard.press('Backspace'); await page.keyboard.type('kites', { delay: 8 }); await page.keyboard.press('Enter'); await page.waitForTimeout(300);
+  await page.keyboard.press('Meta+A'); await page.keyboard.press('Backspace'); await page.keyboard.type('dark', { delay: 8 }); await page.waitForTimeout(250);
+  let st = await L(() => { const a = __lumina.logic().state.ask, e = document.querySelector('[data-lumina="ask-say"]'); return { q: a && a.q, why: a && a.why || '', say: e ? e.textContent : '' }; });
+  lv(st.q === 'dark' && !/kites/.test(st.why + st.say), '(d) new text: the old lookup\'s "looking for “kites”…" is gone', st); await page.waitForTimeout(3200); await reset(u0);
   bridge.matchCheckMs = 0;
+  // (c) ⌘A in the ask line: the app's menu takes ⌘A (Select Row) and sends luminaCommand('keepRow'); in the line it selects the text
+  await page.keyboard.press('Slash'); await page.waitForTimeout(150); await page.keyboard.press('Meta+A'); await page.keyboard.press('Backspace'); await page.keyboard.type('shopfronts', { delay: 8 });
+  await L(() => window.luminaCommand('keepRow')); await page.keyboard.type('blury', { delay: 8 }); await page.waitForTimeout(200);
+  st = await L(() => ({ q: __lumina.logic().state.ask && __lumina.logic().state.ask.q, kept: __lumina.logic().kept().length }));
+  lv(st.q === 'blury' && st.kept === k0.length, '(c) ⌘A in the ask line selects its text (no row kept): "blury" replaces "shopfronts"', st);
+  // (a) the Mac's fix while typing, before ⏎: "blury" → ⇥ “blurry”, ⇥ takes it
+  await page.waitForFunction(() => /⇥/.test((__lumina.logic().askCalc() || {}).why || '') || /⇥ “/.test((document.querySelector('[data-lumina="ask-say"]') || {}).textContent || ''), null, { timeout: 3000 }).catch(() => {});
+  st = await L(() => { const e = document.querySelector('[data-lumina="ask-say"]'); return { say: e ? e.textContent : '', fix: __lumina.logic().askCalc().fixQ }; });
+  await page.keyboard.press('Tab'); await page.waitForTimeout(200); const q2 = await L(() => __lumina.logic().state.ask && __lumina.logic().state.ask.q);
+  lv(st.fix === 'blurry' && /⇥ “blurry”/.test(st.say) && !/not a word it knows/.test(st.say) && q2 === 'blurry', '(a) typing "blury": ⇥ “blurry” before ⏎, ⇥ takes it', { ...st, q2 }); await reset(u0);
   // B3: a find, then Esc (the line not focused): the canvas goes home and the line is at rest, no "arranged", no "all"
   await ask('statues'); const f = await look(); await L(() => { const el = document.activeElement; if (el) el.blur(); }); await page.keyboard.press('Escape'); await page.waitForTimeout(500);
   const rest = await L(() => { const e = document.querySelector('[data-lumina="ask-rest"]'), c = window.luminaCanvas, cur = c && c.current ? c.current() : null; return { state: e ? e.dataset.state : null, text: e ? e.textContent : null, ids: cur && cur.ids ? cur.ids.length : null }; });
