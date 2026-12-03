@@ -1,4 +1,4 @@
-# REPORT-A13 · Technical asks eval set (40 Kyoto multi-step) · 2026-12-02 · (sha)
+# REPORT-A13 · Technical asks eval set (40 Kyoto multi-step) · 2026-12-02 · 4b786dcd
 
 Hardware: Apple M4 Pro · 24 GB · LMS `qwen3-4b-instruct-2507-mlx` · llama.cpp Q4_K_M · Evidence: `~/LuminaEvidence/vision-router/shipping/technical-score.json`
 
