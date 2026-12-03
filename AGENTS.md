@@ -267,26 +267,23 @@ harness enforces it (`Scripts/test_guard.py`, `Tools/LuminaProbe/…/Guard.swift
 
 ## The loop
 
-hot/dev (`~/Library/Caches/com.lumina.dev/hot`, what Lumina Dev hot-reloads) moves only through the gate, and every new
-sha is validated on its own. Files live in `~/LuminaEvidence/loop/`.
-- **Land:** from your branch's worktree, everything committed: `bash Scripts/land.sh --by <your session id> --area <area>`
-  (areas: ask-line canvas dock-dnd bursts-faces pro-basics speed native; remembered per branch). It merges hot/dev in, runs
+hot/dev (`~/Library/Caches/com.lumina.dev/hot`, what Lumina Dev hot-reloads) moves only through the gate; every new sha is
+validated on its own. Files: `~/LuminaEvidence/loop/`.
+- **Land:** from your branch's worktree, all committed: `bash Scripts/land.sh --by <session id> --area <area>` (ask-line
+  canvas dock-dnd bursts-faces pro-basics speed native; remembered per branch). Merges hot/dev in, then through `test_guard.py`:
   `page_bytes.py`, `trust_check.py`, `web_suites.sh --all -j4` (gates on suites red here but green on the last landed tip,
-  `loop/baseline.json`; ask-speed known red: reported, never gating) and the XCTest
-  classes `ci_changes.py` picks, each through `test_guard.py`, then fast-forwards hot/dev and pushes it. Anything red: one
-  `land: REFUSED <why>` line, nothing lands. `--dry-run` stops before the fast-forward. One landing at a time.
-- **Pull work:** `python3 Scripts/issue.py list --area <area> --open` → `take ID --by <session>` → fix it with a headless
-  test → land → `issue.py done ID --sha <sha> --test <test>`. Found something? `issue.py add --area … --title … --steps …`.
-- **On every hot/dev move:** launchd (`com.lumina.loop.validator`, WatchPaths on the ref: no polling) queues one run (a
-  newer push replaces a queued one) under `test_guard --name validator --screen` with a 60 min limit, in its own checkout
-  (`~/Library/Caches/com.lumina.dev/validate`): `probe.sh smoke` + `screens`, each `Tools/loop/metrics/*.sh OUTDIR` (writes
-  `OUTDIR/<name>.json`: `prosim` {personas: {name: {min_per_1000, keep_agreement}}}, `speed` {next_photo_p95_ms,
-  zoom100_p95_ms}), the planner's newest held-out eval. Then a row in `scoreboard.jsonl` (`python3 Scripts/scoreboard.py`),
-  a `regression` issue for each number worse than the last row beyond `scoreboard.TOLERANCE`, and `inbox/<sha8>.json`
-  (verdict, who landed it, what changed) for the live-loop worker and the coordinator. Never LUMINA_LONG; never
-  opens Release Lumina or Skim (the probe's window is invisible).
-- **Stop:** `bash Scripts/stop_tests.sh` stops a run and clears the queue; `--off` stops everything (the validator queues
-  nothing while `.tests-off` exists). `python3 Scripts/validator.py status | uninstall | install`.
+  `loop/baseline.json`; ask-speed reported, never gating), the XCTest classes `ci_changes.py` picks; then fast-forwards
+  hot/dev and pushes. Red: one `land: REFUSED <why>` line, nothing lands. `--dry-run` stops before the fast-forward.
+- **Pull work:** `python3 Scripts/issue.py list --area <area> --open` → `take ID --by <session>` → fix with a headless test
+  → land → `issue.py done ID --sha <sha> --test <test>`. Found something: `issue.py add --area … --title … --steps …`.
+- **On every hot/dev move:** launchd `com.lumina.loop.validator` (WatchPaths on the ref, no polling) queues one run (a newer
+  push replaces a queued one): `test_guard --name validator --screen`, 60 min limit, own checkout
+  (`~/Library/Caches/com.lumina.dev/validate`): `probe.sh smoke` + `screens` (invisible window; never Release Lumina, Skim
+  or LUMINA_LONG), each `Tools/loop/metrics/*.sh OUTDIR` (writes `OUTDIR/<name>.json`: `prosim`, `speed`), the planner's
+  newest held-out eval. Then a `scoreboard.jsonl` row (`python3 Scripts/scoreboard.py`), a `regression` issue per number
+  worse than the last row beyond `scoreboard.TOLERANCE`, and `inbox/<sha8>.json` (verdict, lander, changes) for live-loop.
+- **Stop:** `bash Scripts/stop_tests.sh` stops a run and clears the queue; `--off` stops everything (nothing is queued while
+  `.tests-off` exists). `python3 Scripts/validator.py status | uninstall | install`.
 
 ## Rules that bite
 
