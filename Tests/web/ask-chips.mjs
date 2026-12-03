@@ -50,10 +50,10 @@ await reopen(); u = await vm();
 ok(u[0] === '“automobile”2 ✕', 'reopened on an empty line: the chips of the ask showing', u);
 await type('only night'); await wait(150); u = await cm();
 ok(u.some(t => /automobile/.test(t) && /night/.test(t)) && (await st()).q === 'only night' && (await vm()).length === 0, 'a follow-up reads as the ask showing with it (the line shows what was typed, the parts on askCalc; nothing above the text)', u);
-// counting while typing: once the line has rested 450 ms the parts are matched without the 4B's found check, and each chip counts before ⏎
+// counting while typing: once the line has rested 450 ms the parts are matched without the 4B's found check, each chip counts before ⏎, then the checked match runs so the count settles on ⏎'s
 const asks = n => L(k => (window.__matchAsks || []).slice(k), n), nq0 = (await asks(0)).length; await wait(700); u = await cm();
 let quick = await asks(nq0);
-ok(u[0] === '“automobile”2 ✕' && u.some(t => /and “night”3/.test(t)) && quick.length === 3 && quick.every(m => m.check === false), 'the parts count while typing, each asked with check false (no vision model)', { u, quick });
+ok(u[0] === '“automobile”2 ✕' && u.some(t => /and “night”3/.test(t)) && quick.length >= 3 && quick.slice(0, 3).every(m => m.check === false) && quick.slice(3).every(m => m.check !== false && quick.slice(0, 3).some(x => x.content === m.content)), 'the parts count while typing: each asked with check false first, then the checked match ⏎ reuses (live loop B1: the typed count is ⏎\'s)', { u, quick });
 const say0 = await L(() => (document.querySelector('[data-lumina=ask-say]') || {}).textContent);
 ok(say0 === '1 photo', '…and the line counts the photos the whole ask would show, right of the text', say0);
 const gl0 = await L(() => __lumina.logic().askCalc().gl);

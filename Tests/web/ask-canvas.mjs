@@ -121,6 +121,43 @@ await L(() => { if (__l().state.ask) __l().askEnd(); }); await wait(300); await 
 said = await ask('unfurl the clouds', { close: false }); ok(/not a word it knows|clouds/.test(said) && !(await snap()).unf, 'an unknown word beside a canvas word: declined, nothing moves', said);
 await L(() => { if (__l().state.ask) __l().askEnd(); }); await wait(200);
 
+// 11. B4 (live pass 65c5fbf3): ⌘K right after an ask puts the caret in the line, and keys typed while the line is open never decide a photo,
+//     even when the field has lost the caret (the web view moved focus): letters and ⏎ are the line's, esc closes it
+{ let r0; const mk = () => L(() => JSON.stringify(__l().state.marks)), st = () => L(() => { const a = __l().state.ask, el = document.activeElement; return { q: a ? a.q : null, done: !!(a && a.done), focus: !!el && el.tagName === 'INPUT' }; });
+  const m0 = await mk();
+  await key('Meta+k', 300); await page.keyboard.type('3 per row', { delay: 10 }); await wait(250); await key('Enter', 900);
+  await key('Meta+k', 300); let a = await st(); ok(a.focus && a.q !== null, '⌘K right after an ask: the caret is in the line', a);
+  await page.keyboard.type('krp', { delay: 10 }); await wait(250); await key('Enter', 900);
+  ok(await mk() === m0, 'ask, ⌘K, type, ⏎: no decision changed', [m0, await mk()]);
+  await L(() => { if (__l().state.ask) __l().askEnd(); }); await wait(250);
+  await key('Meta+k', 300); await page.keyboard.type('3 per row', { delay: 10 }); await wait(250); await key('Enter', 900);
+  await L(() => document.activeElement && document.activeElement.blur()); await wait(100);
+  a = await st(); ok(a.focus && a.q !== null && !(await L(() => __l().state.ask.min)), 'a blur no click made (⌘K in WebKit): the caret comes back, the line stays open', a);
+  await page.keyboard.type('kr', { delay: 10 }); await wait(250); a = await st();
+  ok(a.focus && a.q === 'kr' && await mk() === m0, '…letters typed then are the line\'s, no decision', [a, m0, await mk()]);
+  await key('Enter', 900); ok(await mk() === m0, '…and ⏎ is the line\'s ⏎, not keep', [m0, await mk()]);
+  // the backstop: a key that still reaches the page while the line is open goes into the line (askLineKey), never to the canvas
+  await L(() => { const l = __l(); l.setState({ ask: { q: 'x' } }); }); await wait(150);
+  r0 = await L(() => { const l = __l(), r = []; for (const k of ['k', 'r', 'Enter']) r.push(l.askLineKey({ key: k, code: k === 'Enter' ? 'Enter' : 'Key' + k.toUpperCase(), shiftKey: false, altKey: false, metaKey: false, repeat: false, preventDefault() {}, stopPropagation() {} }, k, false)); return r; }); await wait(900);
+  ok(r0.every(Boolean) && await mk() === m0, 'askLineKey takes k, r and ⏎ for the line while it is open: no decision', [r0, m0, await mk()]);
+  await key('Escape', 400); await key('Escape', 400);
+  ok(await mk() === m0, 'esc closes the line; still no decision', await st());
+  await L(() => { if (__l().state.ask) __l().askEnd(); }); await wait(200); }
+
+// 12. pro sim #3: a fresh shoot whose opening scroll went up leaves the reading direction on back; on the first photo ⏎ and R still decide and move on
+{ const first = await L(() => { const l = __l(), C = l.layout().cells.filter(c => c.t === 'single'); l.setState({ cur: C[0].id, open: null }); l._dir = -1; return [C[0].id, C[1].id, C[0].i]; }); await wait(300);
+  const bar = await L(() => document.body.innerText.includes('keep · back'));
+  await key('Enter', 500); const a = await L(() => ({ cur: __l().state.cur, m: __l().state.marks }));
+  ok(first[2] === 0 && !bar && a.m[first[0]] === 'keep' && a.cur !== first[0], '⏎ on the first photo with the direction on back: kept, and the cursor moves on (the bar says next)', [first, bar, a.cur]);
+  await undo(); await L(() => { __l()._dir = 1; }); }
+
+// 13. pro sim #4: a phrase typed with no line open runs as keys; if it reaches Save, its ⏎ never saves (a ⏎ within 1.5 s of a letter is not a save)
+{ await L(() => { const l = __l(); window.__sv = []; l.__rx = l.runExport; l.__sg = l.saveGuard; l.__wk = l.wkAdd; l.runExport = () => window.__sv.push('run'); l.saveGuard = () => (window.__sv.push('guard'), false); l.wkAdd = k => window.__sv.push('wk:' + k); l.setView('export'); }); await wait(1000);
+  await page.keyboard.type('ow', { delay: 30 }); await key('Enter', 300); const a = await L(() => window.__sv.slice());
+  await wait(1600); await key('Enter', 300); const b = await L(() => window.__sv.slice());
+  ok(a.length === 0 && b.length === 1, 'Save: ⏎ right after typed letters does nothing; ⏎ again later is the save', [a, b]);
+  await L(() => { const l = __l(); l.runExport = l.__rx; l.saveGuard = l.__sg; l.wkAdd = l.__wk; delete l.__rx; delete l.__sg; delete l.__wk; l.setView('cull'); }); await wait(600); }
+
 ok(!errors.length, 'no page errors', errors);
 await ctx.close(); await browser.close();
 console.log(fails.length ? `\n${fails.length} FAILED` : '\nall ok'); process.exit(fails.length ? 1 : 0);
