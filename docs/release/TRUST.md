@@ -256,7 +256,7 @@ Every `NSWorkspace.shared.open` call site. Each hands a URL to another app, afte
 
 | File | What |
 |---|---|
-| `Lumina/LuminaApp.swift` | Help ▸ Report a Bug…, through `SetsExternalLinks` |
+| `Lumina/LuminaApp.swift` | Help ▸ Report a Bug…, and Lumina ▸ Check for Updates… (Release, Lumina only, shown once `SetsExternalLinks.testFlightCode` is set: the public TestFlight link), through `SetsExternalLinks` |
 | `Lumina/Sets/SetsRootView.swift` | a link clicked in the page, through `SetsExternalLinks` (LinkedIn, X, the bug-report mail) |
 | `Lumina/Sets/Core/SetsBridge.swift` | System Settings' Files and Folders pane (`openSettings`); the Trash of the drive Skim's shoot is on, in Finder (`skimShowTrash`); a .fcpxml Skim's Export saved, to Final Cut Pro (`skimOpenInFinalCut`); a folder or files Handoff saved, to Lightroom Classic (`filesOpenInLightroom`) |
 
@@ -275,6 +275,7 @@ Hosts named in Swift outside comments. None is fetched.
 | `www.w3.org` | the RDF namespace name in `CopyMeta`'s fresh sidecar; never fetched |
 | `www.linkedin.com` | a contact link in `SetsExternalLinks` |
 | `x.com` | a contact link in `SetsExternalLinks` |
+| `testflight.apple.com` | Lumina ▸ Check for Updates… in `SetsExternalLinks`: the public TestFlight link (`/join/<code>`), opened in the browser or TestFlight after a click; never fetched, and refused while the code is empty |
 
 ### Privacy manifest (`Lumina/Resources/PrivacyInfo.xcprivacy`)
 

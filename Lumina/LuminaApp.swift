@@ -31,6 +31,12 @@ struct LuminaCommands: Commands {
     var body: some Commands {
         CommandGroup(replacing: .appInfo) {
             Button("About Lumina") { SetsMenuModel.showAbout() }
+            #if !DEBUG
+            // Testers update through TestFlight (owner 2026-12-03): this only opens the public link, after a click.
+            if SetsPage.current != .skim, let updates = SetsExternalLinks.updates {
+                Button("Check for Updates…") { SetsMenuModel.openLink(updates.absoluteString) }
+            }
+            #endif
         }
         CommandGroup(replacing: .appSettings) {
             Button("Settings…") { send("settings") }.keyboardShortcut(",", modifiers: .command)
