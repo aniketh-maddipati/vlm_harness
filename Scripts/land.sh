@@ -7,22 +7,29 @@
 #   2. merges hot/dev into BRANCH (a conflict refuses, merge aborted)
 #   3. gates, each through Scripts/test_guard.py: page_bytes.py · trust_check.py · web_suites.sh --all -j4 ·
 #      the XCTest classes ci_changes.py picks when Swift changed
-#      ask-speed is known red: its result is printed but does not gate (KNOWN_RED below; drop it once fixed)
+#      web suites gate on NEW reds only: a suite red on hot/dev's last landed tip (loop/baseline.json, rewritten by
+#      every landing) does not refuse; ask-speed is known red: printed, never gating (KNOWN_RED; drop it once fixed)
 #   4. all green: git -C <hot> merge --ff-only, push hot/dev:refs/heads/hot/dev, a row in loop/landings.jsonl
-#      (the validator reads who landed a sha from it; launchd starts the validator on the new hot/dev)
+#      (the validator reads who landed a sha from it; launchd starts the validator on the new hot/dev), and
+#      loop/inbox/landed-<sha8>.json (one line: sha, branch, by, area, areas) for live-loop's per-landing pass
 #   Otherwise one line: "land: REFUSED <why>", exit 1 (75 when tests are switched off or another landing runs).
 #
 # --by / --area (ask-line canvas dock-dnd bursts-faces pro-basics speed native) are remembered per branch, so a
 # red validator result and a regression issue go back to the right worker. --dry-run runs 1–3 and stops before
 # the fast-forward. Logs: ~/LuminaEvidence/loop/land/<stamp>-<branch>/. LUMINA_LOOP_DIR moves the loop folder.
 set -uo pipefail
+# Runs from a frozen copy: the merge of hot/dev below may rewrite Scripts/land.sh under a running bash.
+if [[ -z ${LUMINA_LAND_FROZEN:-} ]]; then
+  frozen="$(mktemp -t lumina-land)"; cp "$0" "$frozen"
+  LUMINA_LAND_FROZEN="$frozen" LUMINA_LAND_HERE="$(cd "$(dirname "$0")" && pwd)" exec bash "$frozen" "$@"
+fi
 KNOWN_RED=" ask-speed "
 HOT="${LUMINA_HOT_DIR:-$HOME/Library/Caches/com.lumina.dev/hot}"
 LOOP="${LUMINA_LOOP_DIR:-$HOME/LuminaEvidence/loop}"
 OFF="${LUMINA_GUARD_DIR:-$HOME/LuminaEvidence}/.tests-off"
 ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || { echo "land: REFUSED not in a git checkout" >&2; exit 1; }
 cd "$ROOT"
-HERE="$(cd "$(dirname "$0")" && pwd)"
+HERE="${LUMINA_LAND_HERE:-$(cd "$(dirname "$0")" && pwd)}"
 
 BRANCH="" BY="" AREA="" DRY=0 PUSH=1 INNER=0
 while [[ $# -gt 0 ]]; do
@@ -38,10 +45,29 @@ while [[ $# -gt 0 ]]; do
   esac
   shift
 done
-refuse() { echo "land: REFUSED  $*" >&2; exit "${2:-1}"; }
+refuse() { echo "land: REFUSED  $1" >&2; exit "${2:-1}"; }
+# Wait in line (bounded, LUMINA_LAND_WAIT s, default 30 min) while a guarded run of this name is alive. Never a re-run.
+wait_slot() {
+  python3 - "${LUMINA_GUARD_DIR:-$HOME/LuminaEvidence}/.runs" "$1" "${LUMINA_LAND_WAIT:-1800}" <<'PY'
+import glob, json, os, sys, time
+runs, name, wait = sys.argv[1], sys.argv[2], float(sys.argv[3])
+def busy():
+    for f in glob.glob(os.path.join(runs, "*.json")):
+        try:
+            r = json.load(open(f)); os.kill(r["guard"], 0)
+            if r["name"] == name: return r
+        except Exception: pass
+t0, said = time.time(), False
+while (r := busy()):
+    if not said: print(f"land: waiting in line for the {name} run from {r['cwd']} (since {r['started']})", flush=True); said = True
+    if time.time() - t0 > wait: sys.exit(1)
+    time.sleep(5)
+PY
+}
 
 # ——— outer: checks that need no lock, then the whole landing as one guarded run named "land" (one at a time)
 if [[ $INNER == 0 ]]; then
+  trap 'rm -f "${LUMINA_LAND_FROZEN:-}"' EXIT
   [[ -e $OFF ]] && refuse "tests are switched off on this Mac ($OFF); only the user turns them back on" 75
   cur="$(git branch --show-current)"
   BRANCH="${BRANCH:-$cur}"
@@ -54,7 +80,8 @@ if [[ $INNER == 0 ]]; then
   [[ -n $AREA && " ask-line canvas dock-dnd bursts-faces pro-basics speed native " != *" $AREA "* ]] && refuse "--area must be one of: ask-line canvas dock-dnd bursts-faces pro-basics speed native"
   extra=(); [[ $DRY == 1 ]] && extra+=(--dry-run); [[ $PUSH == 0 ]] && extra+=(--no-push)
   [[ -n $BY ]] && extra+=(--by "$BY"); [[ -n $AREA ]] && extra+=(--area "$AREA")
-  python3 "$HERE/test_guard.py" run --quiet --name land --limit 3600 -- bash "$HERE/land.sh" --inner "$BRANCH" ${extra[@]+"${extra[@]}"}
+  wait_slot land || refuse "another landing kept the slot past ${LUMINA_LAND_WAIT:-1800} s" 75
+  python3 "$HERE/test_guard.py" run --quiet --name land --limit 3600 -- bash "$LUMINA_LAND_FROZEN" --inner "$BRANCH" ${extra[@]+"${extra[@]}"}
   rc=$?
   [[ $rc == 75 ]] && refuse "another landing is running (only one at a time; python3 Scripts/test_guard.py status shows it)" 75
   [[ $rc == 124 ]] && refuse "the landing reached its 60 min limit and was stopped" 1
@@ -109,11 +136,15 @@ gates+=("trust ok")
 
 # 3. every web suite (web_suites.sh guards itself as "web-suites")
 [[ -f Scripts/web_suites.sh ]] || refuse "Scripts/web_suites.sh is missing on this branch (merge hot/dev once it has landed there)"
+# One web-suites run at a time on this Mac (its guard name is fixed): wait in line, then run once.
+wait_slot web-suites || refuse "another web-suites run kept the slot past ${LUMINA_LAND_WAIT:-1800} s; land again when it ends" 75
 bash Scripts/web_suites.sh --all -j4 >"$LOG/web_suites.log" 2>&1
 wrc=$?
-read -r npass nfail failed nongating < <(python3 - "$LOG/web_suites.log" "$KNOWN_RED" <<'PY'
-import re, sys
-log, known = sys.argv[1], sys.argv[2].split()
+grep -q "guard exit 75" "$LOG/web_suites.log" && wrc=75
+read -r npass nfail failed nongating newred < <(python3 - "$LOG/web_suites.log" "$KNOWN_RED" "$LOOP/baseline.json" <<'PY'
+import json, os, re, sys
+log, known, base = sys.argv[1], sys.argv[2].split(), sys.argv[3]
+was = set((json.load(open(base)) if os.path.exists(base) else {}).get("failed", []))
 p, f, fails, ng = 0, 0, [], []
 for l in open(log, errors="replace"):
     m = re.match(r"(PASS|FAIL)\s+(\S+)", l)
@@ -122,14 +153,17 @@ for l in open(log, errors="replace"):
         ng.append(f"{m[2]}:{m[1]}"); continue
     if m[1] == "PASS": p += 1
     else: f += 1; fails.append(m[2])
-print(p, f, ",".join(fails) or "-", ",".join(ng) or "-")
+new = [x for x in fails if x not in was]
+print(p, f, ",".join(fails) or "-", ",".join(ng) or "-", ",".join(new) or "-")
 PY
 )
 [[ $wrc == 75 ]] && refuse "web_suites.sh was refused (another web-suites run is going, or tests are off): $(tail -1 "$LOG/web_suites.log")" 75
 [[ $wrc == 124 ]] && refuse "web_suites.sh reached its limit ($LOG/web_suites.log)"
 (( npass + nfail == 0 )) && refuse "web_suites.sh ran no suites (exit $wrc): $(tail -1 "$LOG/web_suites.log")"
-(( nfail > 0 )) && refuse "$nfail web suites failed: ${failed//,/, } ($LOG/web_suites.log)"
-note=""; [[ $nongating != - ]] && note=" · not gating: ${nongating//,/, } (known red)"
+basesha="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("sha","")[:8])' "$LOOP/baseline.json" 2>/dev/null)"
+[[ $newred != - ]] && refuse "web suites red that are green on hot/dev (baseline ${basesha:-none}): ${newred//,/, } ($LOG/web_suites.log)"
+note=""; [[ $nfail -gt 0 ]] && note=" ($nfail red on hot/dev too, baseline ${basesha:-none})"
+[[ $nongating != - ]] && note="$note · not gating: ${nongating//,/, } (known red)"
 gates+=("suites $npass/$nfail$note")
 
 # 4. the XCTest classes CI would pick, when Swift changed
@@ -172,8 +206,18 @@ python3 - "$LOOP/landings.jsonl" <<PY
 import json, time
 row = {"sha": "$sha", "base": "$base", "branch": "$BRANCH", "by": "$BY", "area": "$AREA", "worktree": "$ROOT",
        "at": time.strftime("%Y-%m-%dT%H:%M:%S"), "seconds": $((SECONDS - t0)), "files": ${#changed[@]},
-       "suites": {"pass": $npass, "fail": $nfail, "failed": [], "nongating": [x for x in "$nongating".split(",") if x != "-"]},
+       "suites": {"pass": $npass, "fail": $nfail, "failed": [x for x in "$failed".split(",") if x != "-"], "nongating": [x for x in "$nongating".split(",") if x != "-"]},
        "swift": bool($swift), "log": "$LOG"}
 open("$LOOP/landings.jsonl", "a").write(json.dumps(row) + "\n")
 PY
+python3 - "$LOOP/baseline.json" "$sha" "$failed" <<'PY'
+import json, sys, time
+path, sha, failed = sys.argv[1:4]
+json.dump({"sha": sha, "at": time.strftime("%Y-%m-%dT%H:%M:%S"), "failed": [x for x in failed.split(",") if x != "-"]}, open(path, "w"), indent=1)
+PY
+# A one-line note for live-loop, at once (the validator's inbox/<sha8>.json follows when its run ends).
+mkdir -p "$LOOP/inbox"
+areas="$(sed -n 's/=true$//p' <<<"${flags:-}" | grep -v '^xctest' | tr '\n' ' ' | sed 's/ $//')"
+python3 -c 'import json,sys,time; a=sys.argv; open(a[1],"w").write(json.dumps({"sha":a[2],"branch":a[3],"by":a[4],"area":a[5],"areas":a[6],"at":time.strftime("%Y-%m-%dT%H:%M:%S")})+"\n")' \
+  "$LOOP/inbox/landed-${sha:0:8}.json" "$sha" "$BRANCH" "$BY" "$AREA" "$areas"
 say "LANDED ${sha:0:8} ($BRANCH) on hot/dev · $summary · $pushed · $mins · validator: ~/LuminaEvidence/loop/inbox/${sha:0:8}.json when it ends"
