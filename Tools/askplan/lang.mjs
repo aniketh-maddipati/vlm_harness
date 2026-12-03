@@ -72,6 +72,7 @@ export const OPS = {
   set:      { cat: 'create', target: 'photos', change: true, cost: 'page', args: { name: A('str', 1) } },
   variant:  { cat: 'create', target: 'photos', change: true, cost: 'page', args: { name: A('str') } },
   export:   { cat: 'create', target: 'photos', change: true, cost: 'mac', args: { as: A('enum:jpeg|raw|xmp|instagram|web|print', 1), px: A('int:256..16000') } },
+  tether:   { cat: 'create', target: null, change: true, cost: 'page', args: { to: A('str') } },  // the Save dock's destination (fable-dock-dnd)
   // query
   count:    { cat: 'query', target: 'photos', change: false, cost: 'view', args: {} },
   say:      { cat: 'query', target: null, change: false, cost: 'view', args: { text: A('str', 1) } },

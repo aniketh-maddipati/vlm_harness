@@ -384,6 +384,41 @@ ok((await L(() => window.luminaCanvas.lock(true))) === true && (await L(() => wi
 await L(() => { while (__l().state.undo.length) __l().undo(); __l().setState({ marks: {} }); /* the keep set straight into state for pick one was never an undo step; with it gone the picks tray goes too (it comes with the first pick) */ delete window.lumina; window.luminaCanvas.reset(); }); await wait(500);
 ok((await L(() => window.luminaCanvas.current())) === null && (await snap()).rows === home.rows, 'home again: the page as it was');
 ok(!(await L(() => window.luminaCanvas.apply([{ op: 'keep', ids: ['f0'] }]))).ok, 'ops it does not own (keep, look) are left to the page');
+
+// ---- the op contract (docs/ask-canvas/SPEC.md §3): every canvas op has a schema, can, preview, describe; do runs it the click's way; a program is one ⌘Z
+{ const cv = (f, a) => L(f, a), canvasState = () => L(() => JSON.stringify(window.luminaCanvas.state()));
+  const ops = await cv(() => window.luminaCanvas.ops());
+  ok(ops.length >= 12 && ops.every(o => o.name && 'target' in o && typeof o.change === 'boolean' && ['view', 'page', 'mac'].includes(o.cost) && o.args && Array.isArray(o.need)), 'ops(): every op has target, change, cost, args, need', ops.map(o => o.name));
+  for (const n of ['stacks', 'stack1', 'zoom', 'breaks', 'goto', 'move', 'join', 'split', 'select', 'photo', 'back', 'done']) ok(ops.some(o => o.name === n), 'ops(): ' + n);
+  const can = o => cv(o => window.luminaCanvas.can(o), o);
+  ok(/not a canvas step/.test(await can({ op: 'paint' })), 'can: an unknown op is refused');
+  ok(/takes no colour/.test(await can({ op: 'stacks', v: 'open', colour: 'red' })), 'can: an unknown key is refused');
+  ok(/zoom: v is not/.test(await can({ op: 'zoom', v: 'huge' })), 'can: a wrong type is refused');
+  ok(/goto needs min/.test(await can({ op: 'goto' })), 'can: a missing key is refused');
+  ok((await can({ op: 'stack1', v: 'fold' })) === 'no stack open', 'can: the page\'s own words (no stack open)');
+  const two = await cv(() => __l().layout().cells.filter(c => c.t === 'single').slice(0, 2).map(c => c.id));
+  ok((await can({ op: 'join', ids: two.slice(0, 1) })) === 'a stack takes two photos or more' && (await can({ op: 'join', ids: two })) === true, 'can: join takes two photos or more');
+  // preview changes nothing
+  const st0 = await snap(), c0 = await canvasState();
+  const pv = await cv(two => ['stacks:open', 'zoom:1', 'breaks:3600', 'move', 'join', 'select', 'photo', 'done'].map(k => { const [op, v] = k.split(':'), o = { op }; if (op === 'stacks') o.v = v; if (op === 'zoom') o.v = +v; if (op === 'breaks') o.sec = +v; if (op === 'move') o.v = 1; if (['move', 'join', 'select', 'photo'].includes(op)) o.ids = two; return window.luminaCanvas.preview(o); }), two);
+  await wait(200); const st1 = await snap();
+  ok(pv.every(p => p.ok && typeof p.say === 'string' && p.say.length <= 40), 'preview: ok and a crumb ≤ 40 chars for each', pv);
+  ok(pv.find(p => p.op === 'join').n === 2 && /into one stack · 2 photos/.test(pv.find(p => p.op === 'join').say), 'preview: join names its 2 photos');
+  ok(st1.state === st0.state && st1.rows === st0.rows && st1.tiles === st0.tiles && (await canvasState()) === c0, 'preview: nothing on the page changed');
+  ok((await cv(() => window.luminaCanvas.do({ op: 'zoom', v: 'huge' }))).ok === false && (await snap()).state === st0.state, 'do: a refused op changes nothing');
+  // a step said = the click: the same canvas state either way, and ⌘Z restores it
+  const byClick = await cv(async () => { const l = __l(), cur = l.state.cur; l.unfSet(true); await new Promise(r => setTimeout(r, 300)); const s = JSON.stringify(window.luminaCanvas.state()); l.setState({ unf: false, open: null, cur }); await new Promise(r => setTimeout(r, 300)); return s; });
+  const r1 = await cv(() => window.luminaCanvas.do({ op: 'stacks', v: 'open' })); await wait(300); const byOp = await canvasState();
+  ok(r1.ok && r1.crumb === 'every stack open' && byOp === byClick, 'do stacks open = the click (unfSet)', [byOp, byClick]);
+  await page.keyboard.press('Meta+z'); await wait(400); ok((await canvasState()) === c0 && (await snap()).state === st0.state, '⌘Z after do: the canvas as it was');
+  // a program: three steps, one transaction, one ⌘Z
+  const u = await cv(() => __l().state.undo.length);
+  await cv(() => new Promise(res => { const l = __l(); window.luminaCanvas.run([{ op: 'stacks', v: 'open' }, { op: 'zoom', v: 1 }, { op: 'breaks', sec: 3600 }], ({ u0 }) => { l.undoJoin(u0, 'ask · test program'); setTimeout(res, 300); }); })); await wait(300);
+  const mid = await cv(() => window.luminaCanvas.state());
+  ok(mid.unf && (await cv(() => __l().state.undo.length)) === u + 1, 'a program of 3 steps: all three ran, one undo step', mid);
+  await page.keyboard.press('Meta+z'); await wait(500); const back = await snap();
+  ok((await canvasState()) === c0 && back.rows.split(' ').map(x => x.split('@')[0]).join() === st0.rows.split(' ').map(x => x.split('@')[0]).join(), 'one ⌘Z undoes the whole program', [await canvasState(), c0]);
+}
 ok(errors.length === 0, 'no page errors', errors.slice(0, 3));
 await ctx.close(); await browser.close();
 console.log(fails.length ? '\nFAIL ' + fails.length : '\nPASS'); process.exit(fails.length ? 1 : 0);

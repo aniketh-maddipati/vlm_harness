@@ -1,0 +1,121 @@
+// The ask line drives the Sort canvas as a click, key or pinch would (owner 2026-12-03: "i want prompting to be able to manipulate the fluid canvas like clicking would").
+// Each phrase is checked against the key or click that does the same: the same state after, and one ⌘Z puts the page back as it was.
+// node Tests/web/ask-canvas.mjs [--shots <dir>]
+import path from 'path';
+import { pw, open, LOGIC, deadline } from './lib.mjs';
+deadline('ask-canvas', 300);
+const si = process.argv.indexOf('--shots'), shots = si > 0 ? path.resolve(process.argv[si + 1]) : null;
+const fails = [];
+const ok = (c, m, extra) => { console.log((c ? 'ok   ' : 'FAIL ') + m + (extra !== undefined && !c ? '  ' + JSON.stringify(extra).slice(0, 600) : '')); if (!c) fails.push(m); };
+const browser = await pw.chromium.launch();
+const { ctx, page, errors } = await open(browser, null, { app: false, size: [1440, 900], query: 'debug', ask: true });
+await page.evaluate(`window.__l = ${LOGIC}`);
+const L = (f, a) => page.evaluate(f, a), wait = ms => page.waitForTimeout(ms), key = async (k, ms = 350) => { await page.keyboard.press(k); await wait(ms); };
+await L(() => { try { localStorage.setItem('lumina-time-auto', '1'); } catch (_) {} __l()._tdA = null; __l().setView('cull'); __l().setState({ tour: null, glance: false, faq: false, prefsOn: false }); }); await wait(600);
+const shot = async n => { if (shots) await page.screenshot({ path: path.join(shots, n + '.png') }); };
+// what the canvas shows and holds: rows, cells in order, the zoom, the breaks, stacks, decisions, row splits, the cursor
+const snap = () => L(() => { const l = __l(), s = l.state, c = window.luminaCanvas.state(), Lo = l.layout();
+  return { per: c.per, tsz: c.tsz, td: c.td, tdAuto: c.tdAuto, unf: c.unf, open: c.open, large: c.large, at: c.at, rows: Lo.rows.filter(r => !r.hide).map(r => r.r.ids.length).join(','), cells: Lo.cells.map(x => x.t.slice(0, 2) + x.id).join(' '),
+    cuts: JSON.stringify(s.cuts || {}), marks: JSON.stringify(s.marks), sel: Object.keys(s.sel || {}).sort().join(','), cur: s.cur, stacks: Object.values(l.data.G).filter(g => g.frames.length > 1).map(g => g.frames.map(f => f.id).join('+')).sort().join(' ') }; });
+const diff = (a, b, keys) => (keys || Object.keys(a)).filter(k => a[k] !== b[k]).map(k => k + ': ' + String(a[k]).slice(0, 80) + ' ≠ ' + String(b[k]).slice(0, 80));
+// type a phrase on the line, ⏎, wait for the canvas's steps, close the line (esc)
+const ask = async (q, { close = true } = {}) => { await key('/', 250); await page.keyboard.type(q, { delay: 10 }); await wait(250); await key('Enter', 900);
+  const said = await L(() => { const a = __l().state.ask; return a ? (a.done ? a.done.report : a.why || '') : '(closed)'; }); if (close) { await L(() => { if (__l().state.ask) __l().askEnd(); }); await wait(300); } return said; };
+const undo = async () => { await key('Meta+z', 500); };
+
+const home = await snap(); await shot('0-home');
+const same = (a, b, m, keys) => { const d = diff(a, b, keys); ok(!d.length, m, d); };
+const K = ['per', 'tsz', 'td', 'tdAuto', 'unf', 'open', 'large', 'rows', 'cells', 'cuts', 'marks', 'stacks'];
+ok(home.stacks.split(' ').length >= 3 && home.rows.split(',').length >= 4, 'the sample shoot has stacks and rows to work on', home);
+
+// 1. every stack open / folded: the page's own flat layout (a find's, a small shoot's); esc folds them; one ⌘Z
+let said = await ask('unfurl the stacks'); let s = await snap(); await shot('1-unfurled');
+const frames = await L(() => __l().data.order.length);
+ok(s.unf && s.cells.split(' ').length === frames && !/(^| )st/.test(s.cells), '"unfurl the stacks": every frame of every stack on the canvas, none folded', [said, s.cells.split(' ').length, frames]);
+ok(/every stack open/.test(said), 'the line says what the canvas did', said);
+await undo(); same(await snap(), home, '⌘Z after "unfurl the stacks": the page as it was', K);
+await ask('expand'); await key('Escape', 500); same(await snap(), home, 'esc folds every stack again (the key the ask\'s fold is)', K);
+await ask('open all stacks'); said = await ask('fold them'); s = await snap(); same(s, home, '"fold them" after "open all stacks": as it was', K); ok(/stacks folded/.test(said), '"fold them" says stacks folded', said);
+await ask('unfurl'); said = await ask('fold them back'); same(await snap(), home, '"fold them back" after "unfurl": as it was', K); ok(/stacks folded/.test(said), '"fold them back" says stacks folded', said);
+// this stack: → on a stack, as the key opens it
+await L(() => { const l = __l(), c = l.layout().cells.find(x => x.t === 'stack'); l.setState({ cur: c.id }); }); await wait(300); const onStack = await snap();
+await key('ArrowRight', 400); const byKey = await snap(); await key('ArrowUp', 400);
+await ask('open this stack'); s = await snap(); same(s, byKey, '"open this stack" = → on the stack', ['open', 'cells', 'cur']); await undo(); same(await snap(), onStack, '⌘Z closes it', ['open', 'cells']);
+
+// 2. zoom: = and −, N per row, reset (0)
+await key('Equal', 500); const eq = await snap(); await key('Minus', 500); same(await snap(), home, '(= then − by hand is home)', K);
+said = await ask('bigger'); s = await snap(); same(s, eq, '"bigger" = the = key', K); ok(/per row/.test(said), '"bigger" says N per row', said);
+await undo(); same(await snap(), home, '⌘Z after "bigger"', K);
+await key('Minus', 500); const mi = await snap(); await key('Equal', 500);
+await ask('smaller'); same(await snap(), mi, '"smaller" = the − key', K); await undo(); same(await snap(), home, '⌘Z after "smaller"', K);
+said = await ask('3 per row'); s = await snap(); ok(s.per === 3, '"3 per row": three columns', [said, s.per]); await shot('2-three-per-row');
+const byHand = await L(async () => { const l = __l(); let n = 0; while (window.luminaCanvas.state().per !== 3 && n++ < 12) { l.axisIn(); await new Promise(r => setTimeout(r, 120)); } return window.luminaCanvas.state().per; });
+await wait(300); same(await snap(), s, '"3 per row" = = pressed until three per row', K);
+await key('0', 500); same(await snap(), home, '(0 resets by hand)', K);
+await ask('3 per row'); await ask('reset zoom'); same(await snap(), home, '"reset zoom" = 0', K);
+await undo(); ok((await snap()).per === 3, '⌘Z after "reset zoom": three per row again'); await undo(); same(await snap(), home, '⌘Z again: home', K);
+said = await ask('bigger bigger'); s = await snap(); await undo(); same(await snap(), home, '"bigger bigger" is one ⌘Z', K);
+
+// 3. time breaks: by the hour (⌥− by hand), back to the zoom (⌥0)
+said = await ask('by the hour'); s = await snap(); await shot('3-by-the-hour');
+ok(s.td === -2 && !s.tdAuto && s.rows.split(',').length < home.rows.split(',').length, '"by the hour": rows at 1 h gaps, set by hand', [said, s.td, s.rows]); ok(/1 h gaps/.test(said), 'the line says rows at 1 h gaps', said);
+await undo(); same(await snap(), home, '⌘Z after "by the hour": rows by scene, following the zoom again', K);
+await key('Alt+Minus', 400); await key('Alt+Minus', 400); const tdH = await snap(); same(tdH, s, '"by the hour" = ⌥− twice', K);
+await ask('breaks follow the zoom'); same(await snap(), home, '"breaks follow the zoom" = ⌥0', K); await undo(); same(await snap(), tdH, '⌘Z: by hand again', K); await key('Alt+Digit0', 400); same(await snap(), home, '(⌥0 by hand)', K);
+said = await ask('every 20 minutes'); s = await snap(); ok(s.td === -1, '"every 20 minutes": rows at 20 min gaps', [said, s.td]); await undo(); same(await snap(), home, '⌘Z after "every 20 minutes"', K);
+
+// 4. the rail: a time, as a click on its tick
+const pick = await L(() => { const l = __l(), Lo = l.layout(), rs = Lo.rows.map((r, k) => [r, k]).filter(([r]) => !r.hide), [r, k] = rs[Math.floor(rs.length * 2 / 3)], p = l.data.byId[r.r.ids[0]]; return { ri: k, hm: p.sec.slice(0, 5), first: Lo.rows[k].cells[0].id }; });
+said = await ask('go to ' + pick.hm.replace(/^0/, '')); s = await snap(); await wait(400); await shot('4-go-to');
+await L(ri => { __l().setState({ cur: __l().layout().rows[0].cells[0].id }); }, pick.ri); await wait(300); await L(ri => __l().railGo(ri), pick.ri); await wait(300); const tick = await snap();
+ok(s.cur === tick.cur && s.cur === pick.first, '"go to ' + pick.hm + '" = a click on its tick: the cursor on that row', [said, s.cur, tick.cur, pick.first]);
+ok(new RegExp(pick.hm).test(said), 'the line names the row by its time', said);
+await L(c => __l().setState({ cur: c }), home.cur); await wait(300);
+
+// 5. moves: M / ⇧M, a row of their own (a drop under a row); one ⌘Z each
+const mv = await L(() => { const l = __l(), Lo = l.layout(), rw = Lo.rows.filter(r => !r.hide)[2], c = rw.cells.find(x => x.t === 'single') || rw.cells[0]; return c.id; });
+await L(id => __l().setState({ cur: id }), mv); await wait(300); const atMv = await snap();
+await key('Shift+KeyM', 500); const mUp = await snap(); await undo(); same(await snap(), atMv, '(⇧M then ⌘Z by hand)', K);
+said = await ask('move this to the row above'); s = await snap(); same(s, mUp, '"move this to the row above" = ⇧M', K); ok(/moved/.test(said), 'the line says moved … to …', said); await shot('5-moved-up');
+await undo(); same(await snap(), atMv, '⌘Z after the move', K);
+await key('KeyM', 500); const mDn = await snap(); await undo();
+await ask('move it down a row'); same(await snap(), mDn, '"move it down a row" = M', K); await undo(); same(await snap(), atMv, '⌘Z', K);
+said = await ask('put it in a row of its own'); s = await snap(); ok(s.rows.split(',').length === atMv.rows.split(',').length + 1 || s.rows.split(',').length === atMv.rows.split(',').length + 2, '"a row of its own": one more row (two when it split one)', [said, atMv.rows, s.rows]); await undo(); same(await snap(), atMv, '⌘Z', K);
+
+// 6. stacks made and taken apart: a drop on a stack, B on each frame
+const two = await L(() => { const l = __l(), Lo = l.layout(); for (const rw of Lo.rows) { const ss = rw.cells.filter(x => x.t === 'single'); if (ss.length >= 2) return [ss[0].id, ss[1].id]; } return null; });
+await L(ids => { const l = __l(); l.setState({ cur: ids[0], sel: { [ids[0]]: true, [ids[1]]: true } }); }, two); await wait(300); const sel2 = await snap();
+said = await ask('group these'); s = await snap(); await shot('6-grouped');
+ok(s.stacks.split(' ').some(g => g.split('+').includes(two[0]) && g.split('+').includes(two[1])), '"group these" (two selected): one stack of the two', [said, two, s.stacks]);
+await undo(); same(await snap(), home, '⌘Z after "group these"', ['rows', 'cells', 'cuts', 'stacks']);
+const stk = await L(() => { const l = __l(), c = l.layout().cells.find(x => x.t === 'stack'); return { id: c.id, n: l.data.G[c.gid].frames.length }; });
+await L(id => __l().setState({ cur: id, sel: {} }), stk.id); await wait(300);
+said = await ask('ungroup'); s = await snap(); ok(s.stacks.split(' ').length === home.stacks.split(' ').length - 1, '"ungroup" on a stack: its frames on their own', [said, s.stacks]); await undo(); same(await snap(), home, '⌘Z after "ungroup"', ['rows', 'cells', 'cuts', 'stacks']);
+
+// 7. pick the sharpest in each stack: one keep per stack, one ⌘Z
+said = await ask('pick the sharpest in each stack'); s = await snap(); const nk = Object.keys(JSON.parse(s.marks)).length;
+ok(nk === home.stacks.split(' ').length, '"pick the sharpest in each stack": one kept per stack', [said, nk, home.stacks.split(' ').length]); await undo(); same(await snap(), home, '⌘Z after the picks', ['marks']);
+
+// 8. select, the large view, back = esc
+await L(id => __l().setState({ cur: id, sel: {} }), home.cur); await wait(200);
+said = await ask('select all'); s = await snap(); ok(s.sel.split(',').length === home.cells.split(' ').length, '"select all" = ⌘A', [said, s.sel.split(',').length]); await undo(); ok((await snap()).sel === '', '⌘Z clears it');
+said = await ask('open it'); s = await snap(); ok(s.large, '"open it": the large view (Space)', said); await key('Escape', 500); ok(!(await snap()).large, 'esc closes it, as after Space');
+const deep = () => L(() => { window.luminaCanvas.apply([{ op: 'group', by: 'body' }], 'by camera'); window.luminaCanvas.apply([{ op: 'group', by: 'lens' }], 'by lens'); }).then(() => wait(600));
+await deep(); ok((await snap()).at === 2, '(two arrangements deep)'); await key('Escape', 500); const escd = await snap(); await L(() => window.luminaCanvas.reset()); await wait(400); await deep();
+said = await ask('back'); s = await snap(); same(s, escd, '"back" = esc', ['at', 'rows', 'cells']);
+await L(() => window.luminaCanvas.reset()); await wait(400);
+
+// 9. on what the ask found: those photos, their stacks open; one ⌘Z for both
+const body = await L(() => { const I = window.luminaCanvas.items(), n = {}; I.forEach(i => { n[i.body] = (n[i.body] || 0) + 1; }); return Object.entries(n).sort((a, b) => b[1] - a[1])[0][0]; });
+said = await ask((body || '').toLowerCase() + ', open their stacks', { close: false }); s = await snap(); await shot('9-found-then-unfurled');
+const shownBodies = await L(() => { const l = __l(); return [...new Set(l.layout().cells.map(c => l.data.byId[c.id].model))]; });
+ok(s.unf && shownBodies.length === 1 && !/(^| )st/.test(s.cells), '"<camera>, open their stacks": only that camera, every stack open', [said, shownBodies, s.unf]);
+await L(() => { if (__l().state.ask) __l().askEnd(); }); await wait(300); await undo(); const back9 = await snap(); same(back9, home, 'one ⌘Z: the find and the stacks both go', ['unf', 'rows', 'cells', 'marks']);
+
+// 10. a word for the canvas it does not have is still declined in a line, never acted on
+said = await ask('unfurl the clouds', { close: false }); ok(/not a word it knows|clouds/.test(said) && !(await snap()).unf, 'an unknown word beside a canvas word: declined, nothing moves', said);
+await L(() => { if (__l().state.ask) __l().askEnd(); }); await wait(200);
+
+ok(!errors.length, 'no page errors', errors);
+await ctx.close(); await browser.close();
+console.log(fails.length ? `\n${fails.length} FAILED` : '\nall ok'); process.exit(fails.length ? 1 : 0);

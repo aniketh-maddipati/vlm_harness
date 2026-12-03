@@ -1,7 +1,7 @@
 # Gap table: the ask-driven canvas
 
 For each op and language part of [SPEC.md](SPEC.md), as of hot/dev `b727ab5f` plus the three ask workers' uncommitted work
-(read 2026-12-03 17:40):
+(read 2026-12-03 17:40), updated after ask-canvas-ops landed (178a2934) and the page's op table:
 
 - **present**: an ask reaches it today in hot/dev.
 - **partial**: it exists, but only by hand, only in Edit or Debug, only in a worker's branch that hasn't landed, or with
@@ -17,25 +17,25 @@ For each op and language part of [SPEC.md](SPEC.md), as of hot/dev `b727ab5f` pl
 
 "Carrier" is the file that would hold it.
 
-## Ops (38)
+## Ops (39)
 
 | op | state | what exists / what's missing | carrier | owner |
 |---|---|---|---|---|
 | view | present | plan op `view` → `cvApply` | Sets v12 `cvApply` | UI |
-| select | partial | selection by hand; ask word in ask-canvas-ops (uncommitted) | `cvDo` `select` | UI |
+| select | present | ask "select these" → `luminaCanvas.do` (178a2934) | `cvDo` `select` | UI |
 | cursor | partial | keys move it; an ask can't put it on a named photo (`photo` opens the large view) | `cvDo` | UI |
-| goto | partial | rail click (`railGo`); ask in ask-canvas-ops (uncommitted) | `cvDo` `goto` | UI |
+| goto | present | rail click (`railGo`); ask "go to 9:30" (178a2934) | `cvDo` `goto` | UI |
 | back | present | Esc, `luminaCanvas.back`, `restore` undo ops | Sets v12 `cvGo` | UI |
 | home | present | ⇧Esc, `luminaCanvas.home/reset`, "start over" | Sets v12 | UI |
 | group | present | day, body, lens, src, none, similar, focus, hi; **hour, person, place missing** | `cvRows` | UI (+Model: person) |
 | order | present | sharp, time, newest; score, faces missing | `cvRows` | UI |
-| breaks | partial | `tdSet` / ⌥− ⌥=; ask in ask-canvas-ops (uncommitted) | `cvDo` `breaks` | UI |
-| zoom | partial | = − pinch; ask in ask-canvas-ops (uncommitted) | `cvDo` `zoom` | UI |
-| stacks | partial | `unf` state; ask in ask-canvas-ops (uncommitted) | `unfSet` | UI |
-| stack | partial | → / ↑ open and close; ask `stack1` (uncommitted) | `cvDo` | UI |
-| move | partial | M / ⇧M, drop (Debug); ask (uncommitted) | `cvMoveKey` | UI |
-| join | partial | drop on a stack (Debug); ask (uncommitted) | `cvDo` `join` | UI |
-| split | partial | B cuts; ask (uncommitted) | `cvDo` `split` | UI |
+| breaks | present | `tdSet` / ⌥− ⌥=; ask "by the hour" (178a2934) | `cvDo` `breaks` | UI |
+| zoom | present | = − pinch; ask "bigger", "3 per row" (178a2934) | `cvDo` `zoom` | UI |
+| stacks | present | `unf` state; ask "unfurl", "fold them back" (178a2934) | `unfSet` | UI |
+| stack | present | → / ↑ open and close; ask `stack1` (178a2934) | `cvDo` | UI |
+| move | present | M / ⇧M, drop (Debug); ask "to the row above"; before / after a named photo: fable-dock-dnd's `move {to}` | `cvMoveKey` | UI |
+| join | present | drop on a stack (Debug); ask "group these" | `cvDo` `join` | UI |
+| split | present | B cuts; ask "ungroup" | `cvDo` `split` | UI |
 | lock | present | plan op `lock` | `cvLockSet` | UI |
 | mode | present | `pickOne`, first pass | `cvModeSet` | UI |
 | layout | missing | lanes by person or place, time left to right | Sets v12 (new `cvLayout`) | UI + Model (names) |
@@ -55,12 +55,13 @@ For each op and language part of [SPEC.md](SPEC.md), as of hot/dev `b727ab5f` pl
 | hdr | missing | brackets are stacks only | new `SetsMerge` | Mac |
 | set | missing | no named sets that outlive an ask | `SetsShootStore` + page | UI + Mac |
 | variant | missing | one look per photo (`rowLook` per row only) | session `look` → list | UI + Mac |
-| export | partial | Save step's own ask surface (`EXPORT`: options, destinations); not a program op from Sort | `EXPORT`, `SetsExport` | UI |
+| export | partial | Save step's own ask surface (`EXPORT`: options, destinations); not a program op from Sort | `EXPORT`, `SetsExport` | UI (fable-dock-dnd) |
+| tether | partial | the Save dock's destination, by hand | Save dock | UI (fable-dock-dnd) |
 | count | partial | the line reports counts; "how many" is read as a noop | `lumina-ask.js` | UI |
 | say | present | the report line | Sets v12 `say` | UI |
 | why | partial | `judgeWords`, `railWhy` say why; no ask op | `LuminaAsk.judgeWords` | UI |
 
-**Ops: 10 present · 22 partial · 6 missing.** Of the 22 partial, 10 land when ask-canvas-ops and ask-temp-views land.
+**Ops: 19 present · 14 partial · 6 missing.** tv's kinds land with ask-temp-views; export and tether are fable-dock-dnd's.
 
 ## Language, references and signals (20)
 
@@ -89,12 +90,13 @@ For each op and language part of [SPEC.md](SPEC.md), as of hot/dev `b727ab5f` pl
 
 **Language: 5 present · 7 partial · 8 missing.**
 
-## Machinery (10)
+## Machinery (11)
 
 | part | state | notes | carrier | owner |
 |---|---|---|---|---|
 | validator + interpreter | partial | reference in `Tools/askplan/lang.mjs`; not in the page | `lumina-ask.js` beside `chain` | UI (port) |
-| one transaction, one ⌘Z | partial | `cvRun` joins canvas steps (uncommitted); keeps are one step today | Sets v12 | UI |
+| one transaction, one ⌘Z | present | `cvRun` runs a program's steps through `cvOp`, `undoJoin` folds them; keeps are one step | Sets v12 | UI |
+| op contract on the page | present | `CV_OPS`: args + need, target, change, cost, can, preview, describe; `luminaCanvas.ops/can/preview/do` | Sets v12 | UI |
 | preview before apply | present | chips, live preview step (`replace`) | Sets v12 | UI |
 | state card | partial | the model gets a word list, not a card | `Tools/askplan/card.mjs` → page | UI + Model |
 | cascade 1: grammar | present | `lumina-ask.js` | — | UI |
@@ -104,20 +106,20 @@ For each op and language part of [SPEC.md](SPEC.md), as of hot/dev `b727ab5f` pl
 | the gate (licence for change ops) | partial | in `Tools/loose-phrasing` (eval only) | page | UI + Model |
 | event log | missing | — | new `SetsAskLog` (append-only JSONL) | Mac |
 
-**Machinery: 2 present · 5 partial · 3 missing.**
+**Machinery: 4 present · 4 partial · 3 missing.**
 
 ## Totals
 
 | | present | partial | missing |
 |---|---|---|---|
-| ops (38) | 10 | 22 | 6 |
+| ops (39) | 19 | 14 | 6 |
 | language (20) | 5 | 7 | 8 |
-| machinery (10) | 2 | 5 | 3 |
-| **all (68)** | **17** | **34** | **17** |
+| machinery (11) | 4 | 4 | 3 |
+| **all (70)** | **28** | **25** | **17** |
 
 **By owner, open items** (partial or missing):
 
-- UI 38.
+- UI 29.
 - Mac 14.
 - Model 12.
 - Gemini 0: `match` is present, and its thresholds (A18) are tuning, not a gap.

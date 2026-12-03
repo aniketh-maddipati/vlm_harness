@@ -1,0 +1,22 @@
+{
+ "about": "The ask line's vocabulary misses (2026-12-03): words the grammar on hot/dev 9ee71671 left unknown in Tools/loose-phrasing (eval + technical), the owner's own ('unfurl the stacks', storefronts), and typos of words it knows. accept: the fixes that mean what was typed; [] = nothing it knows means it (a place, a name, an app, junk): any fix there is wrong. vocab: the grammar's words (LuminaAsk.WORDS, as plumbing sends them) plus the stack words ask-phrasing adds; labels: Vision's labels at 0.3 or more on the owner's 58-photo card.",
+ "extraVocab": ["expand", "open", "open up", "fold", "fold back", "collapse", "unfold"],
+ "items": {
+  "storefronts": ["storefront"], "unfurl": ["expand", "open", "unfold", "open up"], "unfurled": ["expand", "open", "unfold", "open up"],
+  "stacks": ["stack"], "humans": ["people", "person"], "selects": ["selected", "selection", "picks", "kept"], "keeper": ["keepers"],
+  "mushy": ["soft", "blurry", "blurred"], "crisp": ["sharp", "sharpest", "clear"], "torched": ["blown", "blown out", "blowout"],
+  "gloomy": ["dark", "darker", "overcast"], "strongest": ["best", "sharpest"], "doggos": ["animal"], "separate": ["split by", "group", "group by"],
+  "organise": ["sort", "group", "order"], "bunch": ["group", "stack", "burst"], "choose": ["picks", "selected", "selection", "find"],
+  "brighten": ["brighter", "lighter", "lift", "bright"], "warm": ["warmer"], "delete": ["drop", "reject"], "remove": ["drop", "reject"],
+  "rate": ["rank"], "moody": ["dark", "darker"], "dusk": ["evening", "sunset sky", "night"], "daytime": ["midday", "noon", "afternoon", "morning"],
+  "sunset": ["sunset sky", "evening", "sunset sunrise"], "lookalikes": ["alike", "look alike", "similar", "dupes", "duplicates"],
+  "blinkers": ["blink", "blinks", "blinking"], "unpick": ["unkeep", "un-keep", "drop", "unkept"], "recover": ["recoverable", "rescuable", "lift", "can be saved"],
+  "rescue": ["rescuable", "recoverable", "can be saved"], "cluster": ["group", "stack", "burst"], "grab": ["keep", "picks"], "bin": ["drop", "reject"],
+  "clouds": ["cloudy", "overcast"], "lanterns": ["lamp", "light", "lamppost"],
+  "sharpst": ["sharpest"], "blury": ["blurry"], "peple": ["people"], "storfront": ["storefront"], "evenning": ["evening"],
+  "skyscrapper": ["skyscraper"], "duplcates": ["duplicates"], "undereposed": ["underexposed"], "portait": ["portrait"], "skys": ["skies", "sky"],
+  "kyoto": [], "gion": [], "fushimi": [], "sarah": [], "paris": [], "asdf": [], "qwerty": [], "flurb": [], "instagram": [], "lightroom": [],
+  "weather": [], "tomorrow": [], "essay": [], "captions": [], "upload": [], "email": [], "client": [], "anderson": [], "mom": [], "pdf": [],
+  "hotel": [], "trip": [], "iso": [], "shutter": []
+ }
+}

@@ -1,6 +1,6 @@
 // Drag and drop on the Sort canvas as canvas ops (docs/ask-canvas/SPEC.md §3), and the Save dock a drag brings down.
-//   A drop is an op ({op:'move'|'join'|'export', ids, …}): luminaCanvas.preview(op) is what the drag says beside the ghost
-//   and where the slot shows it lands, and nothing changes before the release; the release, luminaCanvas.act(op) and the
+//   A drop is an op of the canvas op table ({op:'move'|'join'|'export', ids, …}): luminaCanvas.preview(op) is what the drag says beside the ghost
+//   and where the slot shows it lands, and nothing changes before the release; the release, luminaCanvas.do(op) and the
 //   key (M) leave the same rows; esc cancels; one ⌘Z undoes. Dropped on a dock chip, the photos in hand are exported
 //   (copies, through the Save worker): Instagram JPEGs at 1080 px wide; ⌘Z takes a queued export off the queue.
 //   node Tests/web/canvas-dnd.mjs [--shots <dir>]
@@ -23,7 +23,7 @@ for (let k = 0; k < 24; k++) T.push(`2026:09:01 15:${String(k * 2).padStart(2, '
 const J = await makeJpegs(browser, T.length);   // the burst's three frames share a picture (alike), as a burst's do
 J.forEach((j, i) => fs.writeFileSync(path.join(dir, 'DSC0' + (1001 + i) + '.ARW'), tiff({ date: T[i], jpeg: i >= 15 && i <= 17 ? J[15] : j, orient: i === 7 ? 6 : 1 })));
 const bridge = new Bridge();
-const { page, errors } = await open(browser, bridge, { query: 'debug', size: [1440, 900] });
+const { page, errors } = await open(browser, bridge, { query: 'debug', size: [1440, 900], ask: true });
 bridge.page = page;
 bridge.pending = dir; await page.evaluate(() => __lumina.openFolder());
 await page.waitForFunction(n => { const l = __lumina.logic(); return l.real && l.real.length === n && !l.state.realLoad; }, T.length, { timeout: 60000 });
@@ -41,13 +41,17 @@ const view = () => L(() => { const l = __lumina.logic(), s = l.state; return { r
   dock: [...document.querySelectorAll('[data-dock-as]')].map(n => n.dataset.dockAs + (n.dataset.hot === '1' ? '*' : '')).join(','), jobs: l.wkJobs().length }; });
 // press, move past the 6 px threshold, glide to the target (a function: found once the drag is on, as the dock's chips); mid() runs while held; esc before the release cancels
 const drag = async (from, to, o = {}) => { await page.mouse.move(from.x, from.y); await page.mouse.down(); await page.mouse.move(from.x + 12, from.y + 12); await wait(60); if (typeof to === 'function') to = await to(); await page.mouse.move(to.x, to.y, { steps: 8 }); await wait(120); const m = o.mid ? await o.mid() : null; if (o.esc) await page.keyboard.press('Escape'); await page.mouse.up(); await wait(500); return m; };
-const act = async o => { const r = await L(o => window.luminaCanvas.act(o), o); await wait(500); return r; };
+const act = async o => { const r = await L(o => window.luminaCanvas.do(o), o); await wait(500); return r; };
 const undo = async () => { await page.keyboard.press('Meta+z'); await wait(500); };
+// type a phrase on the ask line, ⏎, read what it said, close the line
+const ask = async q => { await page.keyboard.press('/'); await wait(250); await page.keyboard.type(q, { delay: 10 }); await wait(250); await page.keyboard.press('Enter'); await wait(900);
+  const said = await L(() => { const a = __lumina.logic().state.ask; return a ? (a.done ? a.done.report : a.why || '') : '(closed)'; }); await L(() => { if (__lumina.logic().state.ask) __lumina.logic().askEnd(); }); await wait(300); return said; };
+const pick = async ids => { await L(ids => __lumina.logic().setState({ sel: Object.fromEntries(ids.map(id => [id, 1])), cur: ids[0] }), ids); await wait(150); };
 
 const v0 = await view(), R = v0.R, a = R[0][1][1], lastOf = ri => R[ri][1][R[ri][1].length - 1];
 await shot('0-home');
 ok(R.length === 5 && /,/.test(v0.stacks), 'the shoot: five rows, a burst in the fourth', [R.map(r => r[1].length), v0.stacks]);
-ok(await L(() => ['can', 'preview', 'act', 'describe'].every(k => typeof window.luminaCanvas[k] === 'function') && window.luminaCanvas.ops().join() === 'move,join,export'), 'luminaCanvas: can / preview / act / describe over move, join, export');
+ok(await L(() => ['can', 'preview', 'do'].every(k => typeof window.luminaCanvas[k] === 'function') && ['move', 'join', 'export'].every(n => window.luminaCanvas.ops().some(e => e.name === n)) && window.luminaCanvas.ops().find(e => e.name === 'export').cost === 'mac'), 'the op table (luminaCanvas can / preview / do / ops) has move and join with drop forms, and export');
 
 // 1. onto the next row's head: while held the ghost says what the release will do (= preview), the slot shows where, nothing has moved
 const op1 = { op: 'move', ids: [a], to: { kind: 'to', anchor: lastOf(1) } }, pv1 = await L(o => window.luminaCanvas.preview(o), op1);
@@ -62,8 +66,8 @@ ok(R[1][1].every(id => v1.R[1][1].includes(id)) && v1.R[1][1].includes(a) && !v1
 const S1 = v1.rows;
 await undo(); ok((await view()).rows === v0.rows, 'one ⌘Z puts it back');
 // the same op three more ways, each from the same state: act(op), act({v:1}) (M's op), the M key
-let r = await act(op1); ok(r.ok && (await view()).rows === S1, 'luminaCanvas.act(op): the same rows as the drop', r); await undo();
-r = await act({ op: 'move', ids: [a], v: 1 }); ok(r.ok && (await view()).rows === S1, 'act({op:move, v:1}) (M): the same rows', r); await undo();
+let r = await act(op1); ok(r.ok && (await view()).rows === S1 && /DSC0\d+ to 11:00/.test((r.said || []).join()) && r.crumb === 'move 1 photo to 11:00', 'luminaCanvas.do(op): the same rows as the drop, the same words, its crumb', r); await undo();
+r = await act({ op: 'move', ids: [a], v: 1 }); ok(r.ok && (await view()).rows === S1, 'do({op:move, v:1}) (M\'s op): the same rows', r); await undo();
 await L(id => __lumina.logic().setState({ sel: {}, cur: id }), a); await wait(100); await page.keyboard.press('m'); await wait(500);
 ok((await view()).rows === S1, 'the M key: the same rows'); await undo();
 ok((await view()).rows === v0.rows && (await view()).undo === v0.undo, 'back home after each twin');
@@ -74,10 +78,10 @@ ok(m2.hud.ghost && v2.rows === v0.rows && v2.undo === v0.undo && !v2.hud.ghost &
 
 // 3. can(): a drop that changes nothing says so and is refused; the words name why
 const same = { op: 'move', ids: [a], to: { kind: 'to', anchor: lastOf(0) } };
-ok((await L(o => window.luminaCanvas.can(o), same)) === 'same place · nothing moves', 'can(): its own row is "same place · nothing moves"');
+ok((await L(o => window.luminaCanvas.can(o), same)) === 'nothing moves · same place', 'can(): its own row is "nothing moves · same place"');
 const m3 = await drag(await tileAt(a), await headAt(R[0][0]), { mid: () => view() }); const v3 = await view();
-ok(m3.hud.say === 'same place · nothing moves' && m3.dov === null && v3.undo === v0.undo, 'dragged over its own row: the ghost says so, nothing is lit, the drop changes nothing', [m3.hud.say, m3.dov]);
-ok(/^saves as/.test(await L(() => window.luminaCanvas.can({ op: 'export', ids: ['f0'], as: 'tiff' }))) && (await L(() => window.luminaCanvas.can({ op: 'warp' }))) === 'not a canvas op', 'can(): an unknown kind or op says what it takes');
+ok(m3.hud.say === 'nothing moves · same place' && m3.dov === null && v3.undo === v0.undo, 'dragged over its own row: the ghost says so, nothing is lit, the drop changes nothing', [m3.hud.say, m3.dov]);
+ok(/^export: as is not/.test(await L(() => window.luminaCanvas.can({ op: 'export', ids: ['f0'], as: 'tiff' }))) && (await L(() => window.luminaCanvas.can({ op: 'warp' }))) === 'not a canvas step', 'can(): an unknown kind or op says what it takes');
 
 // 4. three photos in hand: a count on the ghost, all three move, one ⌘Z
 let p = await tileAt(R[0][1][0]); await page.mouse.click(p.x, p.y); await wait(200);
@@ -89,14 +93,14 @@ const m4 = await drag(await tileAt(three[1]), await headAt(R[2][0]), { mid: asyn
 ok(m4.hud.count === '3' && m4.hud.say === pv4.say && /^3 photos to 12:00/.test(pv4.say), 'three in hand: "3" on the ghost, the words say 3 photos', [m4.hud.count, m4.hud.say, pv4.say]);
 ok(three.every(id => v4.R[2][1].includes(id)) && v4.undo === v0.undo + 1, 'the three join the row in one undo step', v4.R.map(r => r[1].length));
 const S4 = v4.rows; await undo(); ok((await view()).rows === v0.rows, '⌘Z: all three back');
-r = await act(op4); ok(r.ok && (await view()).rows === S4, 'act(the same op): the same rows'); await undo();
+r = await act(op4); ok(r.ok && (await view()).rows === S4, 'do(the same op): the same rows'); await undo();
 
 // 5. under a row: a row of its own
 const op5 = { op: 'move', ids: [a], to: { kind: 'newAfter', anchor: lastOf(1) } }, pv5 = await L(o => window.luminaCanvas.preview(o), op5);
 const m5 = await drag(await tileAt(a), await gapAt(R[1][0]), { mid: async () => { await shot('5-mid-own-row'); return view(); } }); const v5 = await view();
 ok(m5.hud.say === pv5.say && /a row of its own after 11:00/.test(pv5.say) && m5.dov === 'b:' + R[1][0], 'under a row: "a row of its own after 11:00", the line under the row lit', [m5.hud.say, m5.dov]);
 ok(v5.R.length === R.length + 1 && v5.undo === v0.undo + 1, 'the drop makes a row of its own', v5.R.map(r => r[1].length));
-const S5 = v5.rows; await undo(); r = await act(op5); ok(r.ok && (await view()).rows === S5, 'act(the same op): the same rows'); await undo();
+const S5 = v5.rows; await undo(); r = await act(op5); ok(r.ok && (await view()).rows === S5, 'do(the same op): the same rows'); await undo();
 ok((await view()).rows === v0.rows, 'home again');
 
 // 6. onto the burst: into the stack
@@ -107,7 +111,7 @@ const m6 = await drag(await tileAt(single), await tileAt(stackCell), { mid: asyn
 ok(m6.hud.say === pv6.say && /into the stack · 3 → 4/.test(pv6.say) && m6.dov === 's:' + stackCell, 'over the burst: "into the stack · 3 → 4", the stack outlined', [m6.hud.say, m6.dov]);
 ok(v6.stacks.split(' | ').some(s => s.split(',').length === 4 && s.includes(single)) && v6.undo === v0.undo + 1, 'the drop joins the stack', v6.stacks);
 const S6 = v6.stacks; await undo(); ok((await view()).stacks === v0.stacks, '⌘Z: the stack as it was');
-r = await act(op6); ok(r.ok && (await view()).stacks === S6, 'act(join): the same stack'); await undo();
+r = await act(op6); ok(r.ok && (await view()).stacks === S6, 'do(join): the same stack'); await undo();
 
 // 7. the dock: three photos onto Instagram = export {as:'instagram'}: JPEGs 1080 px wide in an Instagram folder, copies only
 await L(() => { const el = __lumina.logic().scrollRef.current; if (el) el.scrollTop = 0; }); await wait(400);
@@ -132,7 +136,25 @@ bridge.exportStep = null; if (release) release(); await wait(800);
 ok((await view()).jobs === 0, 'the running one finishes');
 // RAW copies need a Save to folder; sidecars always can
 ok(/Save to folder|need/.test(await L(() => window.luminaCanvas.can({ op: 'export', ids: ['f0'], as: 'raw' }))) || (await L(() => window.luminaCanvas.can({ op: 'export', ids: ['f0'], as: 'raw' }))) === true, 'RAW copy: allowed only with a folder to copy into');
-ok((await L(() => window.luminaCanvas.describe({ op: 'export', ids: ['f0', 'f1'], as: 'instagram' }))) === 'save 2 · Instagram' && (await L(() => window.luminaCanvas.describe({ op: 'move', ids: ['f1'], v: 1 }))) === 'move 1 photo to 11:00', 'describe(): the crumb');
+r = await act({ op: 'export', ids: ['f0', 'f1'], as: 'xmp' }); ok(r.ok && r.crumb === 'save 2 · sidecars' && /saving/.test((r.said || []).join()), 'do(export): the crumb and the words', r); await wait(600);
+
+// 9. the same ops said on the ask line: "drag these to the row above" = the drop on the row above = M's op; "export these for Instagram" = the drop on the chip
+await L(() => { const el = __lumina.logic().scrollRef.current; if (el) el.scrollTop = 0; }); await wait(300);
+const b9 = R[1][1][0], v9 = await view();
+await pick([b9]); r = await act({ op: 'move', ids: [b9], v: -1 }); const S9 = (await view()).rows; await undo(); ok((await view()).rows === v9.rows && S9 !== v9.rows, 'do(move up) moves it, ⌘Z puts it back');
+const m9 = await drag(await tileAt(b9), await headAt(R[0][0])); const D9 = (await view()).rows; await undo();
+ok(D9 === S9, 'the drop on the row above = do(move up)', [D9, S9]);
+for (const q of ['drag these to the row above', 'move these to the row above']) {
+  await pick([b9]); const u0 = (await view()).undo, said = await ask(q), v = await view();
+  ok(v.rows === S9 && v.undo === u0 + 1, '"' + q + '": the same rows as the drop, one undo step', [said, v.undo - u0]);
+  await undo(); ok((await view()).rows === v9.rows, '"' + q + '" then ⌘Z: as it was');
+}
+await pick(ig); bridge.jpegItems = null; const u9 = (await view()).undo; let said9 = await ask('export these for Instagram'); await wait(800);
+const items9 = bridge.jpegItems || [], k9 = f => f.name.replace(/^(\w+)( \d+)?\//, '$1/') + '@' + (f.look && f.look.px);   // a second save goes to "Instagram 2/": copies never replace
+ok(items9.length === 3 && items9.map(k9).sort().join() === items.map(k9).sort().join(), '"export these for Instagram": the same 3 files and sizes as the drop on the chip, in a new Instagram folder', [said9, items9.map(k9), items.map(k9)]);
+ok((await view()).undo === u9 + 1 && (await view()).rows === v9.rows, '…one undo step, nothing on the canvas moved', said9);
+await pick([R[0][1][0], R[0][1][1]]); bridge.jpegItems = null; said9 = await ask('save these as jpeg'); await wait(800);
+ok((bridge.jpegItems || []).length === 2 && bridge.jpegItems.every(f => /^JPEG( \d+)?\//.test(f.name)), '"save these as jpeg": 2 JPEGs in a JPEG folder', [said9, (bridge.jpegItems || []).map(f => f.name)]);
 
 ok(errors.length === 0, 'no page errors', errors.slice(0, 3));
 await browser.close(); fs.rmSync(tmp, { recursive: true, force: true });
