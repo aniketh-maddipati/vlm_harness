@@ -1,6 +1,6 @@
 // Runs suites from Tools/solari/suites.sh in Solari sandboxes. Started by run.sh, which builds the archive,
 // checks it and puts the key in SOLARI_API_KEY (from Keychain; never printed, written or logged here).
-//   node runner.mjs --archive F --logs DIR --n N --jobs J --suites a,b,… [--setup-only] [--rebuild]
+//   node runner.mjs --archive F --logs DIR --table F --n N --jobs J --suites a,b,… [--setup-only] [--rebuild]
 // Every sandbox it makes carries metadata tool=lumina-solari and is killed on exit, error, Ctrl-C, SIGTERM
 // and when ~/LuminaEvidence/.tests-off appears; the next run kills any a killed -9 runner left behind.
 import { SandboxClient } from "@solarisdk/sandbox";
@@ -29,8 +29,8 @@ if (!process.env.SOLARI_API_KEY) { console.error("solari: no SOLARI_API_KEY (run
 const key = process.env.SOLARI_API_KEY; delete process.env.SOLARI_API_KEY;   // not inherited by anything this starts
 const client = new SandboxClient({ apiKey: key });
 
-// ---- suites (the block between the quotes of SOLARI_SUITES)
-const table = fs.readFileSync(path.join(HERE, "suites.sh"), "utf8").split("SOLARI_SUITES='")[1].split("\n'")[0];
+// ---- suites: NAME|LIMIT|NEEDS|COMMAND lines (run.sh: web_suites.sh's suites + suites.sh's extras)
+const table = fs.readFileSync(arg("--table") || die("--table FILE (run.sh writes it)"), "utf8");
 const SUITES = table.split("\n").filter((l) => l.trim()).map((l) => {
   const [name, limit, needs, ...cmd] = l.split("|");
   return { name, limit: +limit, needs, cmd: cmd.join("|") };
@@ -144,7 +144,8 @@ try {
 
   // longest first, from the last durations seen (else the limit), shared queue
   const durs = fs.existsSync(DURS) ? JSON.parse(fs.readFileSync(DURS, "utf8")) : {};
-  const queue = [...picked].sort((a, b) => (durs[b.name] ?? b.limit) - (durs[a.name] ?? a.limit));
+  const queue = picked.filter((s) => s.needs !== "alone").sort((a, b) => (durs[b.name] ?? b.limit) - (durs[a.name] ?? a.limit));
+  const alone = picked.filter((s) => s.needs === "alone");   // timing-sensitive: one at a time, after the rest
   const results = [];
   const env = { PATH: "/opt/py/bin:/usr/local/bin:/usr/bin:/bin", NODE_PATH: "/usr/local/lib/node_modules", LANG: "C.UTF-8",
     LUMINA_BUILD: process.env.LUMINA_BUILD || "solari" };   // LUMINA_BUILD: no .git in the archive; HOME stays the sandbox's (/home/root, Playwright's browsers)
@@ -161,6 +162,7 @@ try {
     }
   }
   await Promise.all(sbxs.flatMap((s, k) => Array.from({ length: JOBS }, () => worker(s, k + 1))));
+  queue.push(...alone); await worker(sbxs[0], 1);
   await teardown();
   fs.writeFileSync(DURS, JSON.stringify(durs, null, 1));
   const pass = results.filter((r) => r.status === "PASS").length;

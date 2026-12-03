@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Runs Lumina's Linux-capable headless suites in Solari cloud sandboxes (dev tooling, Tools/solari/README.md).
 #   bash Tools/solari/run.sh [--n N] [--jobs J] (--all | SUITE…)   remote: N sandboxes, J suites at a time in each
+#   bash Scripts/web_suites.sh --remote solari [-j J] [--all | --only a,b | FILE…]   the same, web_suites' selection
 #   bash Tools/solari/run.sh --local (--all | SUITE…)              the same suites here, one after another (the baseline)
 #   bash Tools/solari/run.sh --list | --setup-only [--rebuild] | --archive-only
 # Ships `git archive HEAD` minus docs, agent notes, data sets and media (scanned before upload: see
@@ -10,6 +11,7 @@ set -uo pipefail
 cd "$(dirname "$0")/../.."
 ROOT="$PWD"
 source Tools/solari/suites.sh
+TABLE="$(solari_table)"   # NAME|LIMIT|NEEDS|COMMAND: web_suites.sh's suites + Tools/solari/suites.sh's extras
 N=1 JOBS=1 MODE=remote ALL=0 SUITES=() EXTRA=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -17,7 +19,7 @@ while [[ $# -gt 0 ]]; do
     --jobs) JOBS="$2"; shift ;;
     --local) MODE=local ;;
     --all) ALL=1 ;;
-    --list) awk -F'|' 'NF>3{printf "%-20s %4ss  %s\n",$1,$2,$3}' <<<"$SOLARI_SUITES"; exit 0 ;;
+    --list) awk -F'|' 'NF>3{printf "%-28s %4ss  %s\n",$1,$2,$3}' <<<"$TABLE"; exit 0 ;;
     --setup-only|--rebuild) EXTRA+=("$1"); [[ $1 == --setup-only ]] && ALL=1 ;;
     --archive-only) MODE=archive; ALL=1 ;;
     -h|--help) sed -n 2,9p "$0"; exit 0 ;;
@@ -27,7 +29,7 @@ while [[ $# -gt 0 ]]; do
 done
 # --all leaves out webkit: Debian 12's WebKitGTK 2.50 fails its selftest read ("Unsupported result type"),
 # CI's is Ubuntu 24.04 and a custom image is a paid plan. Name it to run it anyway.
-[[ $ALL == 1 ]] && SUITES=($(awk -F'|' 'NF>3 && $3!="webkit"{print $1}' <<<"$SOLARI_SUITES"))
+[[ $ALL == 1 ]] && SUITES=($(awk -F'|' 'NF>3 && $3!="webkit"{print $1}' <<<"$TABLE"))
 [[ ${#SUITES[@]} == 0 ]] && { echo "run.sh: name suites or --all (--list)"; exit 2; }
 [[ -e $HOME/LuminaEvidence/.tests-off ]] && { echo "run.sh: tests are switched off (~/LuminaEvidence/.tests-off): nothing started"; exit 75; }
 
@@ -41,7 +43,7 @@ if [[ $MODE == local ]]; then
   export NODE_PATH="$(npm root -g)"
   t0=$SECONDS pass=0 n=0
   for s in "${SUITES[@]}"; do
-    line="$(awk -F'|' -v s="$s" '$1==s' <<<"$SOLARI_SUITES")"; [[ -z $line ]] && { echo "unknown suite $s"; exit 2; }
+    line="$(awk -F'|' -v s="$s" '$1==s' <<<"$TABLE")"; [[ -z $line ]] && { echo "unknown suite $s"; exit 2; }
     IFS='|' read -r name limit needs cmd <<<"$line"
     n=$((n+1))
     if [[ $needs == webkit && $(uname) == Darwin ]]; then printf 'SKIP  %-20s Linux only\n' "$name"; n=$((n-1)); continue; fi
@@ -88,10 +90,11 @@ check_archive || exit 2
 # ——— remote
 [[ -d Tools/solari/node_modules/@solarisdk/sandbox ]] || (cd Tools/solari && npm ci --ignore-scripts --no-audit --no-fund >/dev/null) || exit 2
 CSV="$(IFS=,; echo "${SUITES[*]}")"
+printf '%s\n' "$TABLE" >"$LOGS/suites.txt"
 SOLARI_API_KEY="$(security find-generic-password -s solari-api-key -w 2>/dev/null)" || { echo "run.sh: no solari-api-key in Keychain"; exit 2; }
 export SOLARI_API_KEY LUMINA_BUILD="$(git rev-parse --short HEAD)"
 python3 Scripts/test_guard.py run --quiet --name "solari-$$" --limit "${SOLARI_LIMIT:-3600}" -- \
-  node Tools/solari/runner.mjs --archive "$ARCHIVE" --logs "$LOGS" --n "$N" --jobs "$JOBS" --suites "$CSV" ${EXTRA[@]+"${EXTRA[@]}"}
+  node Tools/solari/runner.mjs --archive "$ARCHIVE" --logs "$LOGS" --n "$N" --jobs "$JOBS" --suites "$CSV" --table "$LOGS/suites.txt" ${EXTRA[@]+"${EXTRA[@]}"}
 rc=$?
 rm -f "$ARCHIVE"
 exit $rc
