@@ -1,0 +1,118 @@
+// Temporary views on a set (owner 2026-12-03: "a temp slideshow with like left menu of the photos and the larger view so i can cull between a small
+// subset each time, those kinds of ops as well"), on the real Pick page with the ask line, a 9-photo shoot, Vision's tags and the image match stubbed:
+//   each phrase opens its view on the right photos (strip, side by side, grid, full screen); decisions made in a view are the shoot's (luminaState.marks)
+//   and the strip shows them; ⌘Z undoes one at a time and the view goes to that photo; esc backs out to the canvas exactly as it was (rows, tiles,
+//   scroll, tile size, the find); window.luminaCanvas.view(kind, ids) opens the same views; "one by one" / "row by row" are no longer skipped words.
+//   node Tests/web/ask-views.mjs [--shots <dir>]
+import path from 'path'; import fs from 'fs';
+import { askSetup } from './ask-lib.mjs';
+let r, r0;
+const { ok, start, finish } = await askSetup('ask-views.mjs', 300);
+const si = process.argv.indexOf('--shots'), shots = si > 0 ? path.resolve(process.argv[si + 1]) : null; if (shots) fs.mkdirSync(shots, { recursive: true });
+const rel = i => 'Shoot/DSC0' + (1001 + i) + '.ARW', id = i => 'DSC0' + (1001 + i);
+// photos 1, 3, 4: storefronts (Vision's label and the image match agree); 6, 7: the river
+const SF = [1, 3, 4], RV = [6, 7];
+const prep = b => { b.siglip = {}; b.tags = {}; for (let i = 0; i < 9; i++) { b.siglip[rel(i)] = { storefront: SF.includes(i) ? 0.6 : 0.001, storefronts: SF.includes(i) ? 0.6 : 0.001, river: RV.includes(i) ? 0.6 : 0.001 }; b.tags[rel(i)] = { labels: SF.includes(i) ? ['storefront', 'street'] : RV.includes(i) ? ['river', 'water'] : ['street'], faces: 0, text: [] }; } };
+const { page, L, key, type, wait } = await start(true, { prep });
+await wait(1200);
+const shot = async n => { if (shots) await page.screenshot({ path: path.join(shots, n + '.png') }); };
+const idsOf = I => I.map(i => L(x => __lumina.logic().data.order.find(o => __lumina.logic().data.byId[o].file.includes(x)), id(i)));
+const SFid = await Promise.all(idsOf(SF)), RVid = await Promise.all(idsOf(RV));
+const tv = () => L(() => window.luminaCanvas.viewNow());
+const marks = () => L(() => window.luminaState().marks);
+const canvas = () => L(() => { const l = __lumina.logic(), el = l.scrollRef.current, s = l.state;
+  return { tiles: [...document.querySelectorAll('[data-row] [data-tile]')].map(n => { const r = n.getBoundingClientRect(); return n.dataset.tile + '@' + Math.round(r.left) + ',' + Math.round(r.top) + ',' + Math.round(r.width); }).join(' '),
+    rows: [...document.querySelectorAll('[data-lumina="row"]')].map(n => n.dataset.key).join(' '), top: el ? el.scrollTop : null, tsz: s.tsz, cur: s.cur, askView: s.askView ? Object.keys(s.askView).sort().join() : null, askCv: s.askCv || 0, large: !!s.large }; });
+const ask = async (q, ms = 900) => { await key('Slash', 300); await type(q); await wait(ms); await key('Enter', 900); };
+const shown = () => L(() => [...document.querySelectorAll('[data-lumina="tv"] [data-tv-big]')].map(n => n.dataset.tvId));
+const strip = () => L(() => [...document.querySelectorAll('[data-lumina="tv-strip"] [data-tv-thumb]')].map(n => n.dataset.tvId + ':' + (n.dataset.mark || '-')));
+
+// 0. the words: one by one and row by row are a view now, not skipped
+{ const r = await L(() => { const A = window.LuminaAsk, c = A.context(__lumina.logic().askItems()); return ['slideshow of these', 'go through the storefronts one by one', 'one at a time', 'review these', 'row by row', 'compare these side by side', 'just these in a grid', 'full screen this one'].map(q => { const st = A.parse(q, c).st; return q + '=' + ((st.arr || {}).view || ((st.arr || {}).canvas || []).map(x => x.k).join() || '-'); }); });
+  ok(r.join('|') === 'slideshow of these=strip|go through the storefronts one by one=strip|one at a time=strip|review these=strip|row by row=strip|compare these side by side=compare|just these in a grid=grid|full screen this one=photo', 'each phrase reads as its view (full screen: the page’s own photo view)', r); }
+
+// 1. go through the storefronts one by one: a strip of the 3 storefronts, the first large; the canvas underneath untouched
+const home = await canvas();
+await ask('go through the storefronts one by one', 1400);
+let t = await tv();
+ok(t && t.kind === 'strip' && t.ids.slice().sort().join() === SFid.slice().sort().join(), '"go through the storefronts one by one" opens the strip on the 3 storefronts', [t, SFid]);
+ok((await strip()).length === 3 && (await shown()).length === 1 && (await shown())[0] === t.ids[0], 'the strip lists the 3, the first one large', [await strip(), await shown()]);
+ok(!(await L(() => !!__lumina.logic().state.ask)) && (await L(() => !!document.querySelector('[data-lumina="tv"]'))), 'the line closes; the view shows');
+await shot('1-strip-storefronts');
+// decide: K keeps the first, ↓, R on the second (not kept), ⏎ keeps the third
+await key('KeyK', 250); await key('ArrowDown', 200); await key('KeyR', 250); await key('ArrowDown', 200); await key('Enter', 300);
+let m = await marks();
+ok(m[SFid[0]] === 'keep' && !m[SFid[1]] && m[SFid[2]] === 'keep', 'K keeps, R passes, ⏎ keeps: written to the shoot (luminaState.marks)', m);
+ok((await strip()).join(' ') === `${SFid[0]}:keep ${SFid[1]}:out ${SFid[2]}:keep`, 'the strip shows each photo’s decision', await strip());
+await key('ArrowUp', 200); await key('ArrowUp', 200); await shot('2-strip-decided');
+// ⌘Z: one decision at a time, the view goes to that photo
+await key('Meta+z', 300); m = await marks(); t = await tv();
+ok(!m[SFid[2]] && m[SFid[0]] === 'keep' && t.id === SFid[2], '⌘Z undoes the last keep (⏎ on the third) and the view goes to it', [m, t.id]);
+await key('Meta+z', 300); m = await marks(); t = await tv();
+ok(!m[SFid[0]] && t && t.id === SFid[0], 'the next ⌘Z takes back the first keep (R on an undecided photo wrote nothing to undo), the view on it', [m, t && t.id]);
+await key('Meta+Shift+z', 300); m = await marks();
+ok(m[SFid[0]] === 'keep', '⇧⌘Z redoes it', m);
+// esc: the canvas exactly as it was
+await key('Escape', 400); let back = await canvas();
+ok((await tv()) === null && back.tiles === home.tiles && back.rows === home.rows && back.top === home.top && back.tsz === home.tsz && back.cur === home.cur && back.askView === home.askView && back.askCv === home.askCv, 'esc: the canvas as it was (tiles, rows, scroll, tile size, cursor, find)', [back, home]);
+ok((await marks())[SFid[0]] === 'keep', 'the decision stays after esc');
+await shot('3-canvas-after-esc');
+
+// 2. on a find: "the river", then "slideshow of these" goes through what shows; esc comes back to the find
+await ask('the river', 1200); const found = await canvas();
+ok(found.askView || found.askCv, 'the river is found (a find on the canvas)', found);
+await ask('slideshow of these', 600); t = await tv();
+ok(t && t.kind === 'strip' && t.ids.slice().sort().join() === RVid.slice().sort().join(), '"slideshow of these" opens on what the find shows', [t, RVid]);
+await key('Escape', 400); back = await canvas();
+ok((await tv()) === null && back.tiles === found.tiles && back.askView === found.askView && back.askCv === found.askCv && back.top === found.top, 'esc comes back to the find exactly', [back, found]);
+// selection: two selected, "review these"
+await L(() => { const l = __lumina.logic(); l.setState({ askView: null, askCv: 0 }); }); await L(() => { try { window.luminaCanvas.reset(); } catch (_) {} }); await wait(400);
+const sel = await L(() => { const l = __lumina.logic(), o = l.data.order; l.setState({ sel: { [o[0]]: true, [o[8]]: true } }); return [o[0], o[8]]; }); await wait(200);
+await ask('review these', 600); t = await tv();
+ok(t && t.kind === 'strip' && t.ids.join() === sel.join(), '"review these" with two selected goes through the selection', [t, sel]);
+await key('Escape', 400);
+await L(() => __lumina.logic().setState({ sel: {} })); await wait(200);
+
+// 3. compare: side by side, 2–4 large, one zoom for all
+await ask('the storefronts', 1200); const before = await canvas(); await ask('compare these side by side', 600); t = await tv();
+ok(t && t.kind === 'compare' && t.shown.length === 3 && (await shown()).length === 3, '"compare these side by side": the 3 storefronts large, side by side', [t, await shown()]);
+await key('Equal', 250); await key('Equal', 250);
+const zs = await L(() => [...document.querySelectorAll('[data-lumina="tv-compare"] img')].map(n => n.style.transform));
+ok(zs.length === 3 && zs.every(z => z === zs[0] && z !== 'none'), '= zooms every pane together (one zoom)', zs);
+await key('ArrowRight', 200); await key('KeyK', 250);
+ok((await marks())[t.ids[1]] === 'keep', '→ then K keeps the second of the three', await marks());
+await shot('4-compare');
+await key('Digit0', 200);
+await key('Escape', 400); ok((await tv()) === null, 'esc closes side by side');
+await ask('just these in a grid', 600); t = await tv();
+ok(t && t.kind === 'grid' && (await L(() => document.querySelectorAll('[data-lumina="tv-grid"] [data-tv-id]').length)) === 3, '"just these in a grid": the 3 alone, big tiles', t);
+await shot('5-grid');
+// space: full screen on the photo the grid is on, esc back to the grid, esc back to the canvas
+await key('ArrowRight', 200); await key('Space', 300); t = await tv();
+ok(t && t.kind === 'full' && t.nested && t.id === SFid[1], 'space in the grid: that photo full screen', t);
+await key('Escape', 300); t = await tv(); ok(t && t.kind === 'grid' && t.id === SFid[1], 'esc: back to the grid, on the same photo', t);
+await key('Escape', 400); back = await canvas();
+ok((await tv()) === null && back.tiles === before.tiles && back.top === before.top && back.askView === before.askView && back.askCv === before.askCv, 'esc again: the canvas, on the storefronts find exactly as it was (three views in between)', [back, before]);
+await L(() => { const l = __lumina.logic(); l.askEnd(); }); await wait(400);
+
+// 4. full screen this one: the page's own photo view on the photo under the cursor (one way to do it); a view's own full screen is space inside it
+const cur = await L(() => __lumina.logic().state.cur);
+await ask('full screen this one', 500);
+ok((await tv()) === null && (await L(() => !!__lumina.logic().state.large)) && (await L(() => __lumina.logic().state.cur)) === cur, '"full screen this one": the photo view on the cursor’s photo', await L(() => ({ large: __lumina.logic().state.large, cur: __lumina.logic().state.cur })));
+await shot('6-full');
+await key('Escape', 400); ok(!(await L(() => !!__lumina.logic().state.large)) && (await L(() => __lumina.logic().state.cur)) === cur, 'esc: back, the cursor where it was');
+r0 = await L(ids => window.luminaCanvas.view('full', ids, { at: 1 }), RVid); t = await tv();
+ok(r0.ok && t.kind === 'full' && t.id === RVid[1] && (await L(() => { const r = document.querySelector('[data-lumina="tv"]').getBoundingClientRect(); return r.top === 0 && r.height === window.innerHeight; })), 'view("full", ids): the whole window', t);
+await key('Escape', 400); ok((await tv()) === null, 'esc closes it');
+
+// 5. the canvas op: a click and a key reach the same views
+r = await L(ids => window.luminaCanvas.view('strip', ids), RVid); t = await tv();
+ok(r.ok && r.n === 2 && t.kind === 'strip' && t.ids.join() === RVid.join(), 'luminaCanvas.view("strip", ids)', [r, t]);
+await L(() => document.querySelectorAll('[data-lumina="tv-strip"] [data-tv-thumb]')[1].click()); await wait(200);
+ok((await tv()).at === 1, 'a click on a strip photo goes to it');
+ok((await L(() => window.luminaCanvas.view('compare', [__lumina.logic().data.order[0]]))).ok === false, 'side by side of one photo is refused, said why');
+ok((await L(() => window.luminaCanvas.view(null))).ok === true && (await tv()) === null, 'view(null) backs out');
+ok((await L(() => window.luminaCanvas.view('nope'))).ok === false, 'an unknown view is refused');
+// nothing in a view is saved as a set or kept in the session
+ok(!/strip|compare|tv/.test(JSON.stringify(await L(() => Object.keys(window.luminaState())))), 'luminaState carries no view');
+await finish();
