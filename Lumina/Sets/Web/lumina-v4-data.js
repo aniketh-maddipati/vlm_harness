@@ -45,6 +45,7 @@ picks tray  along the bottom · every pick in time order · click one to jump
 VIEW
 Space         hold: large view while held · tap: toggle · a stack opens at its first frame · ←→ within the stack, else the row
 Z hold        100% · in a stack the same region on every frame · drag moves it
+E             edit this photo where it is (the large view too): the sliders open over the grid, the filmstrip is its row · E or esc brings the grid back, the look on the tile
 time axis     large view and open stacks · capture time per frame · gold: most detail · ≈: estimated
 − +           tile size: small / medium / large, scaled to the window · = at one per row opens the photo · − at the smallest tiles merges rows toward the whole day (20 min · 1 h · 3 h gaps), = brings them back by scene · 0 resets both
               large view: zoom in / out · − at Fit goes back to the grid
@@ -87,7 +88,7 @@ SETTINGS
 STEPS
 ⌘1 Open · ⌘2 Pick · ⌘3 Edit · ⌘4 Save · ⌘O open a folder or card · ⌘R Show in Finder (Pick: the photo · Save: the folder)
 Open: ↑↓ choose · ⏎ open · esc back to the shoot
-Edit: esc with nothing open goes back to the step you came from · leaving a step keeps where you were
+Edit: E or esc with nothing open goes back to the grid, on the photo you were editing · leaving a step keeps where you were
 Save: ⌘⏎ save · one sidecar per photo that made a pass: rating = last pass made, keyword “Lumina pass N” (one pass: the Settings rating) · read by Lightroom Classic and Capture One
 Guards: with undecided photos left, ⌘⏎ asks once · opening another card with unsaved picks asks once · esc stays`;
 
