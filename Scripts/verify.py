@@ -29,7 +29,7 @@ import json, os, re, subprocess, sys, tempfile, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import issue
-from validator import (HOME, LOOP, OFF, HOT, INBOX, git, repo, read, write, try_lock, now, log, guard_script)
+from validator import (HOME, LOOP, OFF, HOT, INBOX, git, repo, read, write, try_lock, now, log, guard_script, wait_memory)
 
 VER = os.environ.get("LUMINA_VERIFY_DIR") or os.path.join(HOME, "Library/Caches/com.lumina.dev/verify")
 Q = os.path.join(LOOP, "verify")
@@ -266,7 +266,8 @@ def cmd_run():
         say(f"could not check out {sha[:8]} in {VER}")
         os.remove(RUNNING)
         return 1
-    rc, secs, res = suites(["--all", "-j4"], os.path.join(out, "web_suites.log"))
+    free = wait_memory(f"verify {sha[:8]}")
+    rc, secs, res = suites(["--all", "-j2" if free is not None and free < 25 else "-j4"], os.path.join(out, "web_suites.log"))
     fails = {n for n, v in res.items() if v == "FAIL" and n not in KNOWN_RED}
     note = {"sha": sha, "short": sha[:8], "at": now(), "baseline": bsha, "suites": {"exit": rc, "seconds": secs,
             "pass": sum(1 for v in res.values() if v == "PASS"), "fail": sorted(fails),
