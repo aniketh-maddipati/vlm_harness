@@ -173,7 +173,13 @@
    "target": "photos",
    "change": false,
    "cost": "view",
-   "args": []
+   "args": [
+    {
+     "name": "row",
+     "t": "enum:here|next|prev",
+     "req": false
+    }
+   ]
   },
   {
    "name": "cursor",
@@ -648,6 +654,20 @@
     {
      "name": "px",
      "t": "int:256..16000",
+     "req": false
+    }
+   ]
+  },
+  {
+   "name": "tether",
+   "cat": "create",
+   "target": null,
+   "change": true,
+   "cost": "page",
+   "args": [
+    {
+     "name": "to",
+     "t": "str",
      "req": false
     }
    ]
