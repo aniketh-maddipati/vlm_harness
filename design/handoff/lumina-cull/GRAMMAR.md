@@ -82,7 +82,7 @@ SETTINGS
 
 STEPS
 ⌘1 Open · ⌘2 Pick · ⌘3 Edit · ⌘4 Save · ⌘O open a folder or card · ⌘R Show in Finder (Pick: the photo · Save: the folder)
-Open: ↑↓ choose · ⏎ open · esc back to the shoot
+Open: a card, a drive or a phone that appears lands on Drop · click or drag it in · ⏎ Pick · ⌘O a folder · esc cancels an opening, else back to the shoot
 Edit: E or esc with nothing open goes back to the grid, on the photo you were editing · leaving a step keeps where you were
 Save: ⌘⏎ save · one sidecar per photo that made a pass: rating = last pass made, keyword “Lumina pass N” (one pass: the Settings rating) · read by Lightroom Classic and Capture One
 Guards: with undecided photos left, ⌘⏎ asks once · opening another card with unsaved picks asks once · esc stays
