@@ -996,9 +996,9 @@ function complete(text,ctx){
     if(!tail&&acts) pool=pool.filter(p=>p.t!=='scope');                  // day 2 keep ▯: the phrase says who and what, so no more who is offered until one is typed
     if(anyScope&&!anyVerb) pool.sort((a,b)=>(a.t==='verb'?0:1)-(b.t==='verb'?0:1)); // then what: "day 2 ke" finishes as keep, not kept
   }
-  const seen=new Set(), list=pool.filter(p=>p.w.startsWith(tail)&&p.w!==tail&&!seen.has(p.say)&&seen.add(p.say)).slice(0,6).map(p=>p.w);
+  const seen=new Set(), fit=pool.filter(p=>p.w.startsWith(tail)&&p.w!==tail&&!seen.has(p.say)&&seen.add(p.say)).slice(0,6), list=fit.map(p=>p.w);
   const ready=!raw||/\s$/.test(raw)||!!tail;
-  return {tail,list,ghost:ready&&list.length?list[0].slice(tail.length):''};
+  return {tail,list,kinds:fit.map(p=>p.t),ghost:ready&&list.length?list[0].slice(tail.length):''};   // kinds: each word's kind (scope, verb, arr, by), in the list's order
 }
 
 // the canvas steps of a statement as crumbs, in the order they run: rank, marks, a way of working, locks

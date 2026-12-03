@@ -30,7 +30,8 @@ const st = () => L(() => { const l = __lumina.logic(), s = l.state, v = s.askVie
   return { q: s.ask ? s.ask.q : null, why: s.ask ? s.ask.why || '' : '', files: ids.map(id => String(l.data.byId[id].path).split('/').pop()).sort() }; });
 const calc = () => L(() => { const c = __lumina.logic().askCalc(); return { line: (c.paint || []).map(x => x.s).join(''), crumbs: c.crumbs.map(x => x.t) }; });
 const reset = async () => { await key('Escape'); await key('Escape'); await key('Escape', 300); };
-const vm = () => L(() => [...document.querySelectorAll('[data-lumina=ask-crumb]')].map(e => e.textContent.replace(/^›/, '') + (e.dataset.cut === '1' ? ' ✕' : '')));
+const vm = () => L(() => [...document.querySelectorAll('[data-lumina=ask-crumb]')].map(e => e.textContent.replace(/^›/, '') + (e.dataset.cut === '1' ? ' ✕' : '')));   // the chips shown: after ⏎, and on an empty line with an ask showing
+const cm = () => L(() => __lumina.logic().askCalc().crumbs.map(x => x.t + (x.n == null ? '' : String(x.n) + (x.u ? ' · ' + x.u + ' can’t tell' : '')) + (x.cut != null ? ' ✕' : '')));   // the same parts while typing (2026-12-02: nothing shows above the text then), with their counts, from askCalc
 await L(() => { const S = { bund: ['DSC01002', 'DSC01003', 'DSC01004'], night: ['DSC01003', 'DSC01004', 'DSC01005'], automobile: ['DSC01001', 'DSC01002'], scooter: ['DSC01004'], tower: ['DSC01003'] };
   const T = { tower: ['DSC01002'] };   // what the Mac keeps from Vision's sure labels and the 4B tags, not the image match
   const U = { night: ['DSC01001'], tower: ['DSC01004'] };   // the Mac's can't-tell band: counted on the chip, never shown, never taken by a "not"
@@ -45,16 +46,16 @@ let u = await vm(), s = await st();
 ok(u[0] === '“automobile”2 ✕' && u[1] === 'or “scooter”1 ✕' && JSON.stringify(s.files) === '["DSC01001.ARW","DSC01002.ARW","DSC01004.ARW"]', 'applied: one chip per part with its own count, each can be taken out', { u, s });
 await reopen(); u = await vm();
 ok(u[0] === '“automobile”2 ✕', 'reopened on an empty line: the chips of the ask showing', u);
-await type('only night'); await wait(150); u = await vm();
-ok(u.some(t => /automobile/.test(t) && /night/.test(t)) && (await st()).q === 'only night', 'a follow-up reads as the ask showing with it (the line shows what was typed)', u);
+await type('only night'); await wait(150); u = await cm();
+ok(u.some(t => /automobile/.test(t) && /night/.test(t)) && (await st()).q === 'only night' && (await vm()).length === 0, 'a follow-up reads as the ask showing with it (the line shows what was typed, the parts on askCalc; nothing above the text)', u);
 // counting while typing: once the line has rested 450 ms the parts are matched without the 4B's found check, and each chip counts before ⏎
-const asks = n => L(k => (window.__matchAsks || []).slice(k), n), nq0 = (await asks(0)).length; await wait(700); u = await vm();
+const asks = n => L(k => (window.__matchAsks || []).slice(k), n), nq0 = (await asks(0)).length; await wait(700); u = await cm();
 let quick = await asks(nq0);
 ok(u[0] === '“automobile”2 ✕' && u.some(t => /and “night”3/.test(t)) && quick.length === 3 && quick.every(m => m.check === false), 'the parts count while typing, each asked with check false (no vision model)', { u, quick });
 const say0 = await L(() => (document.querySelector('[data-lumina=ask-say]') || {}).textContent);
-ok(/^1 photo · ⏎$/.test(say0 || ''), '…and the line counts the photos the whole ask would show', say0);
-const gl0 = await L(() => (document.querySelector('[data-lumina=ask-glimpse]') || {}).textContent || '');
-ok(/1 can’t tell \(a faint likeness/.test(gl0), "…and the glimpse counts the photo night can't tell about", gl0);
+ok(say0 === '1 photo', '…and the line counts the photos the whole ask would show, right of the text', say0);
+const gl0 = await L(() => __lumina.logic().askCalc().gl);
+ok(/1 can’t tell \(a faint likeness/.test(gl0), "…and askCalc counts the photo night can't tell about", gl0);
 await key('Enter', 1500); s = await st(); u = await vm();
 const full = await asks(nq0 + 3);
 ok(full.length >= 1 && full.every(m => !('check' in m)) && full.some(m => m.content === 'night'), '⏎ runs the full match, with the found check (words already matched in full are remembered, so only night is asked)', full.map(m => [m.content, m.check]));
@@ -76,7 +77,7 @@ const asked = (bridge.asked || []).slice(n0).find(m => /Showing now: show scoote
 ok(!!asked && /Follow-up: what about the blurry ones/.test(asked.user), 'the model is asked with the ask showing', (bridge.asked || []).slice(n0).map(m => m.user));
 await reset(); await reset(); s = await st();
 ok(!(await L(() => __lumina.logic().askBaseOn())), 'esc ends the ask showing', s);
-await key('Slash', 300); await type('only night'); await wait(400); u = await vm();
+await key('Slash', 300); await type('only night'); await wait(400); u = await cm();
 ok(!u.some(t => /scooter/.test(t)), 'after esc a line starts over', u);
 await reset();
 

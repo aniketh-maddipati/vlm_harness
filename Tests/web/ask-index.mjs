@@ -26,7 +26,7 @@ await page.evaluate(() => { const l = __lumina.logic(); l.setView('cull'); l.set
 const L = (f, a) => page.evaluate(f, a), wait = ms => page.waitForTimeout(ms), key = async (k, ms = 200) => { await page.keyboard.press(k); await wait(ms); };
 const type = async t => { await page.keyboard.type(t, { delay: 15 }); await wait(400); };
 const tagsOf = () => L(() => { const l = __lumina.logic(), o = {}; for (const it of l.askItems()) o[l.data.byId[it.id].path] = it.tags || null; return o; });
-const st = () => L(() => { const s = __lumina.logic().state, q = x => document.querySelector('[data-lumina="' + x + '"]'); return { why: s.ask ? s.ask.why || '' : '', glimpse: q('ask-glimpse') ? q('ask-glimpse').textContent : '', say: q('ask-say') ? q('ask-say').textContent : '' }; });
+const st = () => L(() => { const s = __lumina.logic().state, q = x => document.querySelector('[data-lumina="' + x + '"]'); return { why: s.ask ? s.ask.why || '' : '', glimpse: __lumina.logic().askCalc().gl || '', say: q('ask-say') ? q('ask-say').textContent : '' }; });
 
 ok(await L(() => typeof window.lumina.askIndex === 'function'), 'plumbing offers lumina.askIndex');
 ok((bridge.indexAsks || []).length >= 1 && bridge.indexAsks[0].items.length === N, 'the shoot opened: the whole shoot is asked for, by preview', (bridge.indexAsks || [])[0]);
@@ -43,7 +43,7 @@ let t = await tagsOf();
 ok(t[rel(0)] && t[rel(0)].includes('torii gate') && t[rel(0)].includes('red torii gate') && t[rel(0)].includes('structure') && !t[rel(0)].includes('night'), 'what the 4B said joins Vision\'s tags, singular, as phrases; a word the line reads (night) is left out', t[rel(0)]);
 await key('Slash', 300); await type('heron');
 let s = await st();
-ok(/indexed 1 of 6/.test(s.glimpse), 'part-way: a phrase with a tag says "indexed 1 of 6"', s);
+ok(/indexed 1 of 6/.test(s.glimpse) && s.say === 'indexed 1 of 6', 'part-way: a phrase with a tag and no photo yet says "indexed 1 of 6" in the count\'s place', s);
 bridge.indexHeld = null; await wait(4800);
 t = await tagsOf(); s = await st();
 ok(t[rel(1)] && t[rel(1)].includes('heron') && t[rel(1)].includes('grey heron') && !/indexed/.test(s.glimpse) && /^1 photo/.test(s.say), 'the rest arrive: "heron" names its photo, the count follows', [t[rel(1)], s]);
