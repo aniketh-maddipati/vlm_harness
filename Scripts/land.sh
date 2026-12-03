@@ -10,20 +10,26 @@
 #      web suites gate on NEW reds only: a suite red on hot/dev's last landed tip (loop/baseline.json, rewritten by
 #      every landing) does not refuse; ask-speed is known red: printed, never gating (KNOWN_RED; drop it once fixed)
 #   4. all green: git -C <hot> merge --ff-only, push hot/dev:refs/heads/hot/dev, a row in loop/landings.jsonl
-#      (the validator reads who landed a sha from it; launchd starts the validator on the new hot/dev)
+#      (the validator reads who landed a sha from it; launchd starts the validator on the new hot/dev), and
+#      loop/inbox/landed-<sha8>.json (one line: sha, branch, by, area, areas) for live-loop's per-landing pass
 #   Otherwise one line: "land: REFUSED <why>", exit 1 (75 when tests are switched off or another landing runs).
 #
 # --by / --area (ask-line canvas dock-dnd bursts-faces pro-basics speed native) are remembered per branch, so a
 # red validator result and a regression issue go back to the right worker. --dry-run runs 1–3 and stops before
 # the fast-forward. Logs: ~/LuminaEvidence/loop/land/<stamp>-<branch>/. LUMINA_LOOP_DIR moves the loop folder.
 set -uo pipefail
+# Runs from a frozen copy: the merge of hot/dev below may rewrite Scripts/land.sh under a running bash.
+if [[ -z ${LUMINA_LAND_FROZEN:-} ]]; then
+  frozen="$(mktemp -t lumina-land)"; cp "$0" "$frozen"
+  LUMINA_LAND_FROZEN="$frozen" LUMINA_LAND_HERE="$(cd "$(dirname "$0")" && pwd)" exec bash "$frozen" "$@"
+fi
 KNOWN_RED=" ask-speed "
 HOT="${LUMINA_HOT_DIR:-$HOME/Library/Caches/com.lumina.dev/hot}"
 LOOP="${LUMINA_LOOP_DIR:-$HOME/LuminaEvidence/loop}"
 OFF="${LUMINA_GUARD_DIR:-$HOME/LuminaEvidence}/.tests-off"
 ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || { echo "land: REFUSED not in a git checkout" >&2; exit 1; }
 cd "$ROOT"
-HERE="$(cd "$(dirname "$0")" && pwd)"
+HERE="${LUMINA_LAND_HERE:-$(cd "$(dirname "$0")" && pwd)}"
 
 BRANCH="" BY="" AREA="" DRY=0 PUSH=1 INNER=0
 while [[ $# -gt 0 ]]; do
@@ -61,6 +67,7 @@ PY
 
 # ——— outer: checks that need no lock, then the whole landing as one guarded run named "land" (one at a time)
 if [[ $INNER == 0 ]]; then
+  trap 'rm -f "${LUMINA_LAND_FROZEN:-}"' EXIT
   [[ -e $OFF ]] && refuse "tests are switched off on this Mac ($OFF); only the user turns them back on" 75
   cur="$(git branch --show-current)"
   BRANCH="${BRANCH:-$cur}"
@@ -74,7 +81,7 @@ if [[ $INNER == 0 ]]; then
   extra=(); [[ $DRY == 1 ]] && extra+=(--dry-run); [[ $PUSH == 0 ]] && extra+=(--no-push)
   [[ -n $BY ]] && extra+=(--by "$BY"); [[ -n $AREA ]] && extra+=(--area "$AREA")
   wait_slot land || refuse "another landing kept the slot past ${LUMINA_LAND_WAIT:-1800} s" 75
-  python3 "$HERE/test_guard.py" run --quiet --name land --limit 3600 -- bash "$HERE/land.sh" --inner "$BRANCH" ${extra[@]+"${extra[@]}"}
+  python3 "$HERE/test_guard.py" run --quiet --name land --limit 3600 -- bash "$LUMINA_LAND_FROZEN" --inner "$BRANCH" ${extra[@]+"${extra[@]}"}
   rc=$?
   [[ $rc == 75 ]] && refuse "another landing is running (only one at a time; python3 Scripts/test_guard.py status shows it)" 75
   [[ $rc == 124 ]] && refuse "the landing reached its 60 min limit and was stopped" 1
@@ -208,4 +215,9 @@ import json, sys, time
 path, sha, failed = sys.argv[1:4]
 json.dump({"sha": sha, "at": time.strftime("%Y-%m-%dT%H:%M:%S"), "failed": [x for x in failed.split(",") if x != "-"]}, open(path, "w"), indent=1)
 PY
+# A one-line note for live-loop, at once (the validator's inbox/<sha8>.json follows when its run ends).
+mkdir -p "$LOOP/inbox"
+areas="$(sed -n 's/=true$//p' <<<"${flags:-}" | grep -v '^xctest' | tr '\n' ' ' | sed 's/ $//')"
+python3 -c 'import json,sys,time; a=sys.argv; open(a[1],"w").write(json.dumps({"sha":a[2],"branch":a[3],"by":a[4],"area":a[5],"areas":a[6],"at":time.strftime("%Y-%m-%dT%H:%M:%S")})+"\n")' \
+  "$LOOP/inbox/landed-${sha:0:8}.json" "$sha" "$BRANCH" "$BY" "$AREA" "$areas"
 say "LANDED ${sha:0:8} ($BRANCH) on hot/dev · $summary · $pushed · $mins · validator: ~/LuminaEvidence/loop/inbox/${sha:0:8}.json when it ends"
