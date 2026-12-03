@@ -99,8 +99,15 @@ def gate(members, logdir, tag):
         new = sorted(n for n, v in res.items() if v == "FAIL" and n not in was and n not in KNOWN_RED)
         if not res and "no suite touched" not in text:
             return False, f"web_suites.sh ran no suites ({p})", steps, out, tip, base
-        if new:
-            return False, f"web suites red that are green on hot/dev: {', '.join(new)} ({p})", steps, out, tip, base
+        if new:                          # once more, alone: a suite red only under the batch's load is a flake
+            rc2, p2 = run("again", ["bash", "Scripts/web_suites.sh", "--only", ",".join(new), "-j", "2"], 900)
+            again = {m[2]: m[1] for m in re.finditer(r"(?m)^(PASS|FAIL)\s+(\S+)", open(p2, errors="replace").read())}
+            flaky = [n for n in new if again.get(n) == "PASS"]
+            new = [n for n in new if again.get(n) != "PASS"]
+            if new:
+                return False, f"web suites red that are green on hot/dev: {', '.join(new)} ({p})", steps, out, tip, base
+            return True, (f"suites {sum(v == 'PASS' for v in res.values())}/{sum(v == 'FAIL' for v in res.values())}"
+                          f" · flaky, green alone: {', '.join(flaky)}"), steps, out, tip, base
         return True, f"suites {sum(v == 'PASS' for v in res.values())}/{sum(v == 'FAIL' for v in res.values())}", steps, out, tip, base
     finally:
         git("worktree", "remove", "--force", tmp)

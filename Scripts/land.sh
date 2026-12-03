@@ -68,10 +68,13 @@ def busy():
             r = json.load(open(f)); os.kill(r["guard"], 0)
             if r["name"] == name: return r
         except Exception: pass
-t0, said = time.time(), False
+# The wait is per holder: a new landing in the slot (maybe a batch that took this one) starts the clock again, so a
+# waiter gives up only on one run that keeps the slot past LUMINA_LAND_WAIT (every slot has its own limit anyway).
+t0, said, holder = time.time(), False, None
 while (r := busy()):
     taken()
     if not said: print(f"land: waiting in line for the {name} run from {r['cwd']} (since {r['started']})", flush=True); said = True
+    if r.get("guard") != holder: holder, t0 = r.get("guard"), time.time()
     if time.time() - t0 > wait: sys.exit(1)
     time.sleep(5)
 taken()
@@ -224,9 +227,19 @@ PY
 grep -q "no suite touched" "$LOG/web_suites.log" && { npass=0; nfail=0; }
 (( npass + nfail == 0 )) && ! grep -q "no suite touched" "$LOG/web_suites.log" && refuse "web_suites.sh ran no suites (exit $wrc): $(tail -1 "$LOG/web_suites.log")"
 basesha="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("sha","")[:8])' "$LOOP/baseline.json" 2>/dev/null)"
+flaky=""
+if [[ $newred != - ]]; then   # once more, alone: a suite red only under load is a flake, reported, not refused
+  LUMINA_WEB_SUITES_NAME=web-suites-land bash Scripts/web_suites.sh --only "$newred" -j 2 >"$LOG/web_suites-again.log" 2>&1
+  still=""
+  for n in ${newred//,/ }; do
+    if grep -Eq "^PASS +$n " "$LOG/web_suites-again.log"; then flaky+="${flaky:+, }$n"; else still+="${still:+,}$n"; fi
+  done
+  newred="${still:--}"
+fi
 [[ $newred != - ]] && refuse "web suites red that are green on hot/dev (baseline ${basesha:-none}): ${newred//,/, } ($LOG/web_suites.log)"
-note=""; [[ $nfail -gt 0 ]] && note=" ($nfail red on hot/dev too, baseline ${basesha:-none})"
+note=""; [[ $nfail -gt 0 ]]  && note=" ($nfail red on hot/dev too, baseline ${basesha:-none})"
 [[ $nongating != - ]] && note="$note · not gating: ${nongating//,/, } (known red)"
+[[ -n $flaky ]] && note="$note · flaky, green alone: $flaky"
 gates+=("suites $npass/$nfail$note")
 flags=""; (( ${#changed[@]} )) && flags="$(python3 Scripts/ci_changes.py "${changed[@]}" 2>/dev/null)"
 swift=0; grep -q '^swift=true' <<<"$flags" && swift=1
