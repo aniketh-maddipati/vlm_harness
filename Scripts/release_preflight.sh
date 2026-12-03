@@ -115,6 +115,11 @@ HOOKS="$(grep -oE 'LUMINA_[A-Z_]{3,}' <<<"$TEXT" | sort -u | tr '\n' ' ')"
 [[ -z "$HOOKS" ]] && ok "no test switch named in the binary" || warn S4 "test switches compiled in (TASKS S4): $HOOKS"
 grep -qx 'environment' <<<"$TEXT" && warn S4 "the binary reads the process environment: a switch outside #if DEBUG || LUMINA_TOOLS? (TASKS S4)" || ok "the binary does not read the process environment (no switch can be set from outside)"
 otool -L "$BIN" 2>/dev/null | grep -qiE 'inject|xctest' && fail "links a test or injection library" || ok "links no test or injection library"
+# The ask line's Debug-only route (TRUST.md I5): LM Studio's loopback and the language-model ops are compiled into Debug
+# builds alone, so a Release binary names none of them (Tools/vision-router/shipping/release_strings_gate.sh).
+if [[ "$KIND" == lumina ]]; then
+  GATE="$(bash "$ROOT/Tools/vision-router/shipping/release_strings_gate.sh" "$BIN" 2>&1)" && ok "no loopback route or language-model op in the binary" || fail "Debug-only ask route in the binary: $(grep FAIL <<<"$GATE" | tr -s ' ' | tr '\n' ';' | cut -c1-200)"
+fi
 
 echo "resources"
 for f in "${PAGE_FILES[@]}"; do
@@ -130,6 +135,13 @@ done
 # support.js loads Babel only for an <x-import> of a .jsx/.tsx file, which no page file has.
 [[ ! -e "$RES/babel.min.js" ]] && ok "no Babel (no page file needs it)" || fail "babel.min.js is in the bundle (3 MB no page file loads)"
 [[ -f "$RES/rules-v1.json" ]] && ok "rules-v1.json" || fail "rules-v1.json missing: no Edit look"
+# The ask line's image match: SigLIP 2 as two Core ML models and its tokenizer's tables (TRUST.md "Bundled models"),
+# compiled in by Scripts/embed_ask_models.sh from a folder outside the repo. All three or none: a build without them
+# says "no image match running" on the line; half a set would load nothing and say so less clearly.
+ASKM=0; for f in SiglipImage.mlmodelc SiglipText.mlmodelc siglip-tokenizer.bin; do [[ -e "$RES/$f" ]] && ASKM=$((ASKM + 1)); done
+if (( ASKM == 3 )); then ok "ask models: SiglipImage.mlmodelc $(du -sh "$RES/SiglipImage.mlmodelc" | cut -f1), SiglipText.mlmodelc $(du -sh "$RES/SiglipText.mlmodelc" | cut -f1), tokenizer tables"
+elif (( ASKM == 0 )); then [[ "$KIND" == skim ]] && ok "no ask models (Skim has no Pick page)" || warn models "no ask models in the bundle: the line says no image match running (Scripts/embed_ask_models.sh found none; siglip_ship.py makes them)"
+else fail "ask models: $ASKM of 3 files in the bundle (SiglipImage.mlmodelc, SiglipText.mlmodelc, siglip-tokenizer.bin go together)"; fi
 if [[ -f "$RES/PrivacyInfo.xcprivacy" ]] && plutil -lint "$RES/PrivacyInfo.xcprivacy" >/dev/null; then ok "privacy manifest"; else fail "PrivacyInfo.xcprivacy missing or invalid"; fi
 # Each "required reason" API the binary names needs its category in the manifest, or App Store
 # Connect answers the upload with ITMS-91053. Selectors and imported symbols show as text.

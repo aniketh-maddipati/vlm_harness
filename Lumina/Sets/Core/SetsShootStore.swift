@@ -196,7 +196,7 @@ nonisolated struct SetsShootStore {
         try SetsFileOps.replaceOwn(json, at: try dir(id).appendingPathComponent("askindex.json"))
     }
 
-    /// Wide search's SigLIP 2 index of the shoot (`siglip.json`, Debug builds: `SetsAskSiglip.Kept`).
+    /// Wide search's SigLIP 2 index of the shoot (`siglip.json`, `SetsAskMatch.Kept`: one vector per photo, no pixels).
     func askSiglip(_ id: String) -> Data? {
         try? Data(contentsOf: dir(id).appendingPathComponent("siglip.json"))
     }

@@ -42,14 +42,16 @@ nonisolated final class SetsSchemeHandler: NSObject, WKURLSchemeHandler {
     /// (S4): the file stays in the bundle, because the page files ship byte for byte, but the
     /// binary has no name for it, so `?selftest` gets "not served" and the page runs as usual.
     /// The Lumina Skim app's Release build serves Skim's page and support.js, nothing of Pick's.
-    /// lumina-ask.js (Pick's ask line) is served to Debug builds and the probe only: the page asks for it when the
-    /// host sets `window.luminaAsk` (`SetsPage.askScript`), which Release never does.
+    /// lumina-ask.js (Pick's ask line: the grammar and the image match, in every build of Lumina since the match runs
+    /// in-process) is asked for by the page when the host sets `window.luminaAsk` (`SetsPage.askScript`). Its
+    /// language-model parts (`askModel`, `askLocate`, `askIndex`, `tags`) are Debug-only bridge ops: the line reads as
+    /// the grammar and the image match alone without them.
     #if DEBUG || LUMINA_TOOLS
     static let pageFiles = [pageFile, editPageFile, "support.js", "lumina-core-v4.js", "lumina-v4-data.js", "lumina-measure.js", "lumina-selftest.js", "lumina-ask.js"] + skimFiles + ingestFiles
     #elseif LUMINA_SKIM_APP
     static let pageFiles = skimFiles + ["support.js"]
     #else
-    static let pageFiles = [pageFile, editPageFile, "support.js", "lumina-core-v4.js", "lumina-v4-data.js", "lumina-measure.js"]
+    static let pageFiles = [pageFile, editPageFile, "support.js", "lumina-core-v4.js", "lumina-v4-data.js", "lumina-measure.js", "lumina-ask.js"]
     #endif
 
     /// The page's own files are never kept by WebKit's cache. A reload asks only for the page itself again;
@@ -347,13 +349,13 @@ nonisolated enum SetsPage: String, Sendable {
     })();
     """#
 
-    /// Pick's ask line (Debug builds): the page asks for lumina-ask.js only when this flag is there, so Release
-    /// loads no such script and shows no line.
+    /// Pick's ask line: the page asks for lumina-ask.js only when this flag is there. Every build of Lumina sets it
+    /// (the image match ships as Core ML, SetsAskMatch); the Lumina Skim app has no Pick page and sets none.
     static var askScript: String {
-        #if DEBUG
-        return "window.luminaAsk = true;"
-        #else
+        #if LUMINA_SKIM_APP
         return ""
+        #else
+        return "window.luminaAsk = true;"
         #endif
     }
 
