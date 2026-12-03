@@ -2,7 +2,9 @@
 //   Without the host flag Save is as it was: no line, / does nothing, lumina-ask.js is not asked for. With it: a phrase says
 //   which photos, where and how; ⏎ sets Photos, Save to and Then exactly as their own controls do, Put back sets them as they
 //   were. The line never saves (⌘⏎ in it does nothing), never names a place Save does not list as one it may save into, and
-//   reads "delete" or "trash" only to refuse them. The Mac's side is a stand-in for SetsBridge's files ops.
+//   reads "delete" or "trash" only to refuse them. Since 2026-12-02 the line drives Export too: the three kinds (RAW copies, JPEGs,
+//   sidecars) are its options, "now" queues the save on the page's worker (the step's own guard first) and "free" its clean-up
+//   after one; the worker runs one job at a time and shows the rest with ×. The Mac's side is a stand-in for SetsBridge's files ops.
 //   node Tests/web/ask-export.mjs
 import fs from 'fs'; import os from 'os'; import path from 'path';
 import { pw, open, deadline, makeJpegs, tiff, Bridge } from './lib.mjs';
@@ -17,7 +19,8 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lumina-ask-export-')), dir = 
 fs.mkdirSync(dir, { recursive: true });
 const times = ['2026:09:01 10:00:00', '2026:09:01 10:05:00', '2026:09:01 10:10:00', '2026:09:01 10:40:00', '2026:09:02 09:00:00', '2026:09:02 09:30:00'];
 (await makeJpegs(browser, times.length)).forEach((j, i) => fs.writeFileSync(path.join(dir, 'DSC0' + (1001 + i) + '.ARW'), tiff({ date: times[i], jpeg: j })));
-const FINALS = '/Users/you/Pictures/Finals', T7 = '/Volumes/T7';
+const FINALS = path.join(tmp, 'Finals'), T7 = '/Volumes/T7';   // Finals is real: the line's "now" writes there
+fs.mkdirSync(FINALS);
 
 const start = async ask => {
   const bridge = new Bridge(), base = bridge.handle.bind(bridge), F = { saveTo: null, ask: true, sets: [] };
@@ -91,7 +94,7 @@ let shape0 = null;
 
   // how
   r = await say('ratings only, next to each raw');
-  ok(!r.after.jpg && r.after.dest === '' && same(F.sets, [dir]) && same(r.calls.filter(c => /SaveTo/.test(c)), ['filesSaveToSet']) && /next to each RAW · Finished JPEGs off/.test(r.after.say) && /^3 keeps · /.test(r.after.xl), 'ratings only, next to each raw: JPEGs off, Save to set through the same call as its own button', [r.after, F.sets, r.calls]);
+  ok(!r.after.jpg && r.after.dest === '' && same(F.sets, [dir]) && same(r.calls.filter(c => /SaveTo/.test(c)), ['filesSaveToSet']) && /next to each RAW · RAW copies off · Finished JPEGs off · Sidecars on/.test(r.after.say) && /^3 keeps · /.test(r.after.xl), 'ratings only, next to each raw: JPEGs off, Save to set through the same call as its own button', [r.after, F.sets, r.calls]);
   r = await say('full size');
   ok(r.after.jpg && r.after.px === null && r.after.say === 'Finished JPEGs on · JPEG size full size · ⏎ saves', 'a size turns JPEGs back on, and says so', r.after);
   r = await say('jpegs 1234');
@@ -123,12 +126,57 @@ let shape0 = null;
   ok(s.scope === 'picks' && !s.run && !s.result && !writes(bridge.calls.slice(all)).length && s.q === 'save everything now', '⌘⏎ with the caret in the line does nothing: not the phrase, not a save', [s, bridge.calls.slice(all)]);
   await key('Enter', 400); s = await st();
   ok(s.scope === 'all' && !s.run && !s.result && !writes(bridge.calls.slice(all)).length, '"save everything now" + ⏎ sets Everything and still saves nothing', [s, bridge.calls.slice(all)]);
-  ok(!writes(bridge.calls).length, 'in all of it the Mac was never asked to write, move, copy or show a file', writes(bridge.calls));
+  ok(!writes(bridge.calls).length, 'so far the Mac was never asked to write, move, copy or show a file', writes(bridge.calls));
+
+  // the kinds: the chips are the line's options; "only" is one on, the others off; Put back is one step
+  r = await say('raw copies');
+  const chips = () => page.$$eval('[data-lumina="export-kinds"] [role=switch]', a => a.map(e => e.getAttribute('aria-checked')));
+  ok(same(await chips(), ['true', 'true', 'true']) && /RAW copies: off → on/.test(r.before.say) && r.after.say === 'RAW copies on · ⏎ saves', 'raw copies: the chip goes on, the line says so', [await chips(), r]);
+  await page.click('[data-lumina="save-ask-back"]'); await wait(300);
+  ok(same(await chips(), ['false', 'true', 'true']), 'Put back: the chip goes off again', await chips());
+  r = await say('sidecars only');
+  ok(same(await chips(), ['false', 'false', 'true']) && r.after.say === 'RAW copies off · Finished JPEGs off · Sidecars on · ⏎ saves' && !r.after.jpg, 'sidecars only: JPEGs off, RAW copies off, sidecars on', [await chips(), r.after]);
+  r = await say('no ratings'); ok(same(await chips(), ['false', 'false', 'false']) && /^Sidecars off/.test(r.after.say), 'no ratings: Skim\'s word for the sidecars (alias)', [await chips(), r.after]);
+  r = await say('jpegs and sidecars'); ok(same(await chips(), ['false', 'true', 'true']), 'jpegs and sidecars: both on again', await chips());
+
+  // the two that do: free before a save is refused; now queues the save on the worker and it runs; free after it frees
+  r = await say('free up');
+  ok(/^Nothing to free yet: a save first$/.test(r.after.say) && !r.after.result && !writes(r.calls).length, 'free before any save: refused, nothing done', [r.after.say, r.calls]);
+  await page.evaluate(() => { const l = __lumina.logic(); l.setState({ seen: Object.fromEntries(l.data.R.map(x => [x.id, true])) }); });   // every row looked at: Save's guard lets ⏎ through
+  const w0 = bridge.calls.length;
+  r = await say('everything to finals now');
+  ok(/then saves now \(the worker runs it\)$/.test(r.before.say) && r.after.say === 'Everything · 6 photos · → Finals · saves now' && r.after.scope === 'all' && r.after.dest === FINALS, 'everything to finals now: the settings, then the save, said before and after', [r.before.say, r.after]);
+  await page.waitForFunction(() => { const l = __lumina.logic(); return !!l.state.ex.result && !(l.state.ex.run && l.state.ex.run.busy); }, null, { timeout: 15000 }).catch(() => {});
+  const res = await page.evaluate(() => { const l = __lumina.logic(); return { ids: (l.state.ex.result || {}).ids, bad: (l.state.ex.result || {}).bad, where: (l.state.ex.result || {}).where, jobs: l.wkJobs().length }; });
+  const w1 = writes(bridge.calls.slice(w0));
+  ok(res.ids && res.ids.length === 6 && !res.bad && res.where === FINALS && res.jobs === 0 && w1.includes('writeSidecars') && w1.includes('writeInto') && fs.readdirSync(FINALS).filter(f => /\.xmp$/.test(f)).length === 6,
+    'now: the worker ran the save: 6 sidecars in Finals, the JPEGs asked of the Mac, the queue empty after', [res, w1, fs.readdirSync(FINALS)]);
+  await page.waitForFunction(() => { const c = __lumina.logic().state.ex.cu; return c && c.b > 0; }, null, { timeout: 3000 }).catch(() => {});
+  r = await say('free');
+  await page.waitForFunction(() => { const c = __lumina.logic().state.ex.cu; return c && c.done; }, null, { timeout: 3000 }).catch(() => {});
+  const cu = await page.evaluate(() => __lumina.logic().state.ex.cu);
+  ok(r.after.say === 'frees working files' && cu && cu.done && cu.freed > 0 && bridge.calls.includes('workingFilesFree'), 'free after the save: the worker ran the clean-up (workingFilesFree)', [r.after.say, cu]);
+  r = await say('clean up'); ok(/^Freed already$/.test(r.after.say), 'free twice: nothing left, said', r.after.say);
+
+  // the worker's queue: a save held on the Mac, a second ⏎ queues one more (shown with ×), × takes it off, the first still finishes
+  let goOn2; bridge.exportStep = i => i === 0 ? new Promise(r => { goOn2 = r; }) : Promise.resolve();
+  await page.evaluate(() => __lumina.logic().hoPref({ scope: 'picks' }));
+  await page.keyboard.press('Escape'); await wait(100); await page.keyboard.press('Escape'); await wait(200);   // out of the line (it holds the caret after ⏎)
+  await page.evaluate(() => __lumina.command('save')); await wait(300);
+  await page.evaluate(() => __lumina.command('save')); await wait(300);
+  const wk = await page.evaluate(() => { const l = __lumina.logic(), q = s => document.querySelector(s); return { jobs: l.wkJobs().map(j => [j.kind, !!j.run, j.n]), line: q('[data-lumina="work-line"]') ? q('[data-lumina="work-line"]').textContent.replace(/\s+/g, ' ').trim() : null, x: !!q('[data-lumina="work-cancel"]') }; });
+  ok(same(wk.jobs, [['export', true, 3], ['export', false, 3]]) && /^saving… · then\s*save · 3 photos\s*×\s*esc stops$/.test(wk.line || '') && wk.x, 'worker: one save running, the second queued on the work line with ×, esc offered', wk);
+  await page.click('[data-lumina="work-cancel"]'); await wait(200);
+  const wk2 = await page.evaluate(() => ({ jobs: __lumina.logic().wkJobs().map(j => [j.kind, !!j.run]), line: !!document.querySelector('[data-lumina="work-line"]') }));
+  if (goOn2) goOn2(); bridge.exportStep = null;
+  await page.waitForFunction(() => { const l = __lumina.logic(); return !(l.state.ex.run && l.state.ex.run.busy) && !l.wkJobs().length; }, null, { timeout: 15000 }).catch(() => {});
+  const wk3 = await page.evaluate(() => { const l = __lumina.logic(); return { jobs: l.wkJobs().length, ids: (l.state.ex.result || {}).ids, line: !!document.querySelector('[data-lumina="work-line"]') }; });
+  ok(same(wk2.jobs, [['export', true]]) && !wk2.line && wk3.jobs === 0 && wk3.ids && wk3.ids.length === 3 && !wk3.line, 'worker: × takes the queued save off (the line goes), the running one finishes with its 3 photos', [wk2, wk3]);
 
   // the page drops what the plan may not hold
   const before = await st(), n = bridge.calls.length;
-  await page.evaluate(() => { const l = __lumina.logic(); l.xaApply([{ op: 'dest', path: '/etc' }, { op: 'dest', path: '/Volumes/Backup' }, { op: 'keep', ids: [1] }, { op: 'option', key: 'trash', v: true }, { op: 'option', key: 'jpgPx', v: 99 }, { op: 'scope', v: 'maybes' }, { op: 'export' }], l.xaCtx()); }); await wait(300);
-  ok(same(await st(), before) && bridge.calls.length === n, 'an op that is not scope / dest / option, a place not listed, a value the controls lack: dropped by the page too', [before, await st(), bridge.calls.slice(n)]);
+  await page.evaluate(() => { const l = __lumina.logic(); l.xaApply([{ op: 'dest', path: '/etc' }, { op: 'dest', path: '/Volumes/Backup' }, { op: 'keep', ids: [1] }, { op: 'option', key: 'trash', v: true }, { op: 'option', key: 'jpgPx', v: 99 }, { op: 'scope', v: 'maybes' }, { op: 'export' }, { op: 'go' }, { op: 'free' }], { ...l.xaCtx(), can: { ask: true, raw: true, go: false, free: false } }); }); await wait(300);
+  { const after = await st(), diff = Object.keys(after).filter(k => !same(after[k], before[k])).map(k => [k, before[k], after[k]]); ok(!diff.length && !bridge.calls.slice(n).filter(c => !/^(filesSavedCheck|saveSession|workingFiles)$/.test(c)).length && !(await page.evaluate(() => __lumina.logic().wkJobs().length)), /* the page's own session save and re-check of the saved files may tick meanwhile */ 'an op that is not one the plan makes, a place not listed, a value the controls lack, go / free where the step can\'t: dropped by the page too', [diff, bridge.calls.slice(n)]); }
 
   await page.click('[data-lumina="save-ask-q"]'); await type('everyth'); await key('Tab', 200); const tab = (await st()).q; await key('Escape', 150); const e1 = await st(); await key('Escape', 150); const e2 = await st();
   ok(tab === 'everything ' && e1.q === '' && e1.focus && !e2.focus && e2.view === 'export', 'tab finishes a word; esc empties the line, then leaves it; Save stays', [tab, e1.q, e1.focus, e2.focus, e2.view]);
