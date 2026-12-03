@@ -69,7 +69,7 @@ exactly (add or remove rows with the code).
 
 ### Entitlements
 
-Keys in `Config/Lumina-Sets.entitlements` (what ships), `Config/Lumina.entitlements` and `Config/Lumina-Dev.entitlements` (Debug builds only).
+Keys in `Config/Lumina-Sets.entitlements` (what ships) and `Config/Lumina.entitlements`.
 
 | Key | Why | Reaches |
 |---|---|---|
@@ -77,7 +77,6 @@ Keys in `Config/Lumina-Sets.entitlements` (what ships), `Config/Lumina.entitleme
 | `com.apple.security.files.user-selected.read-write` | The folders the user picks: read RAWs, write sidecars and exports. | Only folders chosen in an Open or Save panel. |
 | `com.apple.security.files.bookmarks.app-scope` | Open Recent. | The same folders, after a relaunch. |
 | `com.apple.security.network.client` | WebKit does not start in a sandboxed app without it (measured 2026-10-01). Only in `Lumina-Sets.entitlements`. | Outgoing connections. Lumina makes none; the page is held by I5. Decision D2. |
-| `com.apple.security.temporary-exception.files.home-relative-path.read-write` | Debug builds only (`Config/Lumina-Dev.entitlements`: Lumina Dev and the test host): the Debug-only tools write their evidence, the tour's snapshots and `tour.json` (`SetsTour`). Release signs with `Lumina.entitlements` / `Lumina-Sets.entitlements`, which never have it. | `~/LuminaEvidence/live-loop/` and `~/LuminaEvidence/ask-runs/`, read and write; nothing else. |
 
 ### Permission prompts
 

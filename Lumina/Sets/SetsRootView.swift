@@ -140,8 +140,8 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
                 if page == .pick || both { bridge.cards.start() }
                 if page == .pick { offerEarlierSessions() }
                 #if DEBUG
-                // The ask phrase runner and the tour (View ▸ Run Ask Phrases / Run Tour, notifyutil, LUMINA_ASK_PHRASES / LUMINA_TOUR): Pick's page only.
-                if page == .pick || both { SetsAskRunner.shared.attach(wv); SetsTour.shared.attach(self) }
+                // The ask phrase runner (View ▸ Run Ask Phrases, notifyutil, LUMINA_ASK_PHRASES): Pick's page only.
+                if page == .pick || both { SetsAskRunner.shared.attach(wv) }
                 if SetsHotReload.isOn {
                     hotReload = SetsHotReload(root: res, webView: wv, bridge: bridge, plumbing: page == .pick || both ? plumbing : nil) { [weak self] in
                         guard let self else { return }
