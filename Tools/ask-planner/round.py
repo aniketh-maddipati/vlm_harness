@@ -1,0 +1,162 @@
+#!/usr/bin/env python3
+"""One automatic training round of the ask planner on Tinker, from the owner's own asks (approved 2026-12-03, cap $60).
+
+    TINKER_API_KEY=... python Tools/ask-planner/round.py --file ~/LuminaEvidence/asks/ready-3.jsonl [--dry-run]
+
+1. Refuses when ~/LuminaEvidence/.tests-off exists, when another round runs (a lock), when the ledger's total spend is at
+   or over --stop-usd ($50: automatic rounds stop and the coordinator is told), or when the file has fewer than 50 rows.
+2. round_rows.mjs: kept / good / rephrase rows → chat rows (bad left out), each program validated, held / spare asks and
+   their one-word neighbours dropped, so the held-out 300 stay unseen.
+3. Train set = the new rows × --repeat + --replay rows drawn from the base train set (so the round doesn't forget).
+   Estimated $ (training tokens + two held evals) must be ≤ --max-usd ($5) or nothing starts.
+4. LoRA SFT from the current model's Tinker state (rounds/current.json; first round: s1-r16), one pass, lr --lr.
+5. Held 300 scored after (heldeval.py), then through gate.mjs --meaning; adopted only if the gated program % is higher than
+   the current model's and gated unsafe is not higher. The adopted state is saved; --local also downloads the LoRA,
+   merges it into the local base, converts it to 4-bit MLX in mlx/round-<n>-4bit and points mlx/current at it.
+6. One line appended to rounds/ledger.jsonl and printed (the inbox line).
+Text only: asks, the planner card (handles, counts, words) and programs. The key comes from the environment only.
+"""
+import argparse, fcntl, json, os, random, subprocess, sys, time
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from pathlib import Path
+
+EV = Path.home() / 'LuminaEvidence/ask-planner/tinker'
+HERE = Path(__file__).resolve().parent
+RD = EV / 'rounds'
+PRICE = {'train': 0.737, 'prefill': 0.33, 'sample': 1.005}
+SPENT_BEFORE_ROUNDS = 13.9  # USD on Tinker before automatic rounds began (2026-12-03 session ledger)
+FIRST = {'name': 's1-r16', 'state': 'tinker://01a97df9-7182-5f6c-bfb2-16bbd79476eb:train:0/weights/s1-r16-lr34-final-state',
+         'held_gated': {'program': 51.3, 'unsafe': 6}, 'mlx': str(EV / 'mlx/s1-r16-4bit')}
+
+
+def node(*a):
+    r = subprocess.run(['node', *map(str, a)], capture_output=True, text=True)
+    if r.returncode: sys.exit(f'node {a[0]} failed: {r.stderr[-400:]}')
+    return r.stdout
+
+
+def gated_score(name, preds):
+    g = EV / 'eval' / f'{name}-m.jsonl'
+    node(HERE / 'gate.mjs', '--in', preds, '--out', g, '--meaning')
+    node(HERE.parent / 'askplan/eval.mjs', '--runner', 'pred', '--file', g, '--model', f'{name}-m', '--out', EV / 'eval')
+    s = json.loads(sorted((EV / 'eval').glob(f'pred-{name}-m-held-*.json'))[-1].read_text())['all']
+    return {'program': s['program'], 'intent': s['intent'], 'unsafe': s['unsafe']}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--file', required=True)
+    ap.add_argument('--min-rows', type=int, default=50)
+    ap.add_argument('--repeat', type=int, default=3)
+    ap.add_argument('--replay', type=int, default=300)
+    ap.add_argument('--lr', type=float, default=1e-4)
+    ap.add_argument('--batch', type=int, default=16)
+    ap.add_argument('--max-usd', type=float, default=5)
+    ap.add_argument('--stop-usd', type=float, default=50)
+    ap.add_argument('--local', action='store_true', help='on adoption: download, merge, 4-bit MLX, point mlx/current at it')
+    ap.add_argument('--dry-run', action='store_true', help='rows and the estimate only, no Tinker call')
+    a = ap.parse_args()
+    if (Path.home() / 'LuminaEvidence/.tests-off').exists():
+        sys.exit('~/LuminaEvidence/.tests-off is present: not starting')
+    RD.mkdir(parents=True, exist_ok=True)
+    lock = open(RD / '.lock', 'w')
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        sys.exit('another round is running')
+    ledger = RD / 'ledger.jsonl'
+    past = [json.loads(l) for l in open(ledger)] if ledger.exists() else []
+    spent = SPENT_BEFORE_ROUNDS + sum(r.get('usd', 0) for r in past)
+    if spent >= a.stop_usd:
+        sys.exit(f'spend ${spent:.2f} ≥ ${a.stop_usd}: automatic rounds stop here (tell the coordinator)')
+    n = len(past) + 1
+    out = RD / f'round-{n}'; out.mkdir(exist_ok=True)
+    stats = json.loads(node(HERE / 'round_rows.mjs', '--in', a.file, '--out', out / 'new.jsonl').strip().splitlines()[-1])
+    new = [json.loads(l) for l in open(out / 'new.jsonl') if l.strip()]
+    if len(new) < a.min_rows:
+        sys.exit(f'{len(new)} usable rows < {a.min_rows}: no round ({stats})')
+    base = [json.loads(l) for l in open(EV / 'data2/train.jsonl') if l.strip()]
+    rng = random.Random(n)
+    mix = new * a.repeat + rng.sample(base, min(a.replay, len(base)))
+    rng.shuffle(mix)
+    (out / 'train.jsonl').write_text(''.join(json.dumps(r) + '\n' for r in mix))
+    cur = json.loads((RD / 'current.json').read_text()) if (RD / 'current.json').exists() else FIRST
+    est_tok = sum(len(json.dumps(r['messages'])) for r in mix) / 3.2  # ≈ chars per Qwen token on these prompts
+    est = est_tok / 1e6 * PRICE['train'] + 0.06  # + one held eval
+    line = {'round': n, 'file': str(a.file), 'rows': stats, 'train_rows': len(mix), 'from': cur['name'], 'est_usd': round(est, 2), 'spent_before': round(spent, 2)}
+    print(json.dumps(line), flush=True)
+    if est > a.max_usd:
+        sys.exit(f'estimate ${est:.2f} > ${a.max_usd}: not starting')
+    if spent + est > a.stop_usd:
+        sys.exit(f'this round would take spend past ${a.stop_usd}: not starting (tell the coordinator)')
+    if a.dry_run:
+        return
+    if not os.environ.get('TINKER_API_KEY'):
+        sys.exit('TINKER_API_KEY is not set (read it from Keychain into this process only)')
+
+    import tinker
+    from tinker_cookbook import renderers
+    from tinker_cookbook.supervised.data import conversation_to_datum
+    from tinker_cookbook.supervised.common import compute_mean_nll
+    from tinker_cookbook.tokenizer_utils import get_tokenizer
+    from heldeval import held_eval
+    ren = renderers.get_renderer('qwen3_5_disable_thinking', get_tokenizer('Qwen/Qwen3.5-4B'))
+    data = [conversation_to_datum(r['messages'], ren, 2048, renderers.TrainOnWhat.LAST_ASSISTANT_MESSAGE) for r in mix]
+    sc = tinker.ServiceClient()
+    tc = sc.create_training_client_from_state(cur['state']); tc = tc.result() if hasattr(tc, 'result') else tc
+    t0, used, steps = time.time(), 0, (len(data) + a.batch - 1) // a.batch
+    for s in range(steps):
+        if (Path.home() / 'LuminaEvidence/.tests-off').exists():
+            sys.exit('.tests-off appeared: stopping')
+        b = data[s * a.batch:(s + 1) * a.batch]
+        fb = tc.forward_backward(b, loss_fn='cross_entropy')
+        op = tc.optim_step(tinker.AdamParams(learning_rate=a.lr * (1 - s / steps), beta1=0.9, beta2=0.95, eps=1e-8))
+        r = fb.result(); op.result(); used += sum(d.model_input.length for d in b)
+        if s % 10 == 0 or s == steps - 1:
+            print(json.dumps({'step': s, 'nll': round(compute_mean_nll([x['logprobs'] for x in r.loss_fn_outputs], [d.loss_fn_inputs['weights'] for d in b]), 4)}), flush=True)
+    name = f'round-{n}'
+    sampler = tc.save_weights_for_sampler(name).result().path
+    hc = sc.create_sampling_client(model_path=sampler); hc = hc.result() if not hasattr(hc, 'sample') else hc
+    raw = held_eval(hc, ren, name)
+    after = gated_score(name, EV / 'eval' / f'{name}.jsonl')
+    usd = used / 1e6 * PRICE['train'] + raw['eval_usd']
+    before = cur['held_gated']
+    adopt = after['program'] > before['program'] and after['unsafe'] <= before['unsafe']
+    line.update(usd=round(usd, 2), before=before, after=after, raw=raw, adopted=adopt, minutes=round((time.time() - t0) / 60, 1))
+    if adopt:
+        state = tc.save_state(f'{name}-state').result().path
+        new_cur = {'name': name, 'state': state, 'sampler': sampler, 'held_gated': after}
+        if a.local:
+            new_cur['mlx'] = local_build(name, state)
+        (RD / 'current.json').write_text(json.dumps(new_cur, indent=1))
+        line['state'] = state
+    with open(ledger, 'a') as f:
+        f.write(json.dumps(line) + '\n')
+    print('ROUND ' + json.dumps({k: line[k] for k in ('round', 'train_rows', 'before', 'after', 'adopted', 'usd')}) + f' · total ${spent + usd:.2f}', flush=True)
+
+
+def local_build(name, state):
+    """Download the adopted LoRA, merge it into the local base, 4-bit MLX, and point mlx/current at it (the bf16 merge is deleted)."""
+    import re, shutil
+    from tinker_cookbook import weights
+    # the merge holds the 4B in bf16 on the CPU (~9 GB): only while the Mac has room and no test suite runs
+    free = int(re.search(r'(\d+)%', subprocess.run(['memory_pressure'], capture_output=True, text=True).stdout.splitlines()[-1]).group(1))
+    busy = '[guard]' in subprocess.run(['python3', str(HERE.parent.parent / 'Scripts/test_guard.py'), 'status'], capture_output=True, text=True).stdout
+    if free < 50 or busy:
+        return f'deferred (memory free {free} %, suites running: {busy})'
+
+    lora, merged, mlx = EV / f'hf/lora-{name}', EV / f'merged/{name}-bf16', EV / f'mlx/{name}-4bit'
+    weights.download(tinker_path=state, output_dir=str(lora))
+    weights.build_hf_model(base_model=str(EV / 'hf/Qwen3.5-4B'), adapter_path=str(lora), output_path=str(merged), dtype='bfloat16', device='cpu')
+    subprocess.run([str(Path.home() / 'LuminaEvidence/venv-coreml/bin/python'), '-m', 'mlx_lm', 'convert', '--hf-path', str(merged),
+                    '--mlx-path', str(mlx), '-q', '--q-bits', '4'], check=True, env=dict(os.environ, HF_HUB_OFFLINE='1'))
+    shutil.rmtree(merged)
+    cur = EV / 'mlx/current'
+    if cur.is_symlink() or cur.exists():
+        cur.unlink()
+    cur.symlink_to(mlx)
+    return str(mlx)
+
+
+if __name__ == '__main__':
+    main()

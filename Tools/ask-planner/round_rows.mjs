@@ -1,0 +1,35 @@
+// One training round's rows: the owner's own asks (export-log.mjs: {ask, program, label[, card]}) → chat rows for train.py /
+// round.py, in prepare.mjs's shape. Text only; nothing here leaves the Mac.
+//   kept / good / rephrase  → a row (the ask, and the program the owner kept)
+//   bad                     → left out of SFT (counted: what not to do is for RL, not here)
+// Every program must validate (lang.mjs). An ask equal to, or within one word of, a held or spare ask is dropped, so the
+// held-out 300 stay unseen. The prompt's planner card is the row's own `card` when the export carries one, else the sample
+// world's (prepare.mjs's), the same as the data set's rows.
+//   node Tools/ask-planner/round_rows.mjs --in ready-3.jsonl --out round-3/new.jsonl
+import fs from 'fs'; import os from 'os'; import path from 'path';
+import { build } from '../askplan/world.mjs'; import { prepare, readRows } from '../askplan/rows.mjs'; import { card } from '../askplan/card.mjs';
+import { messages } from '../askplan/prompt.mjs'; import { validate } from '../askplan/lang.mjs'; import { plannerCard } from './card.mjs';
+
+const EV = path.join(os.homedir(), 'LuminaEvidence/ask-planner'), argv = process.argv.slice(2), val = (f, d) => { const i = argv.indexOf(f); return i >= 0 ? argv[i + 1] : d; };
+const SYS = JSON.parse(fs.readFileSync(new URL('./sys.json', import.meta.url), 'utf8')).system;
+const norm = s => String(s).toLowerCase().match(/[a-z0-9]+/g)?.join(' ') || '';
+const data = readRows(path.join(EV, 'data.jsonl'));
+const unseen = data.filter(r => r.split === 'held' || r.split === 'spare').map(r => new Set(norm(r.ask).split(' ')));
+const nearUnseen = a => { const w = new Set(norm(a).split(' ')); return unseen.some(u => { let d = 0; for (const x of w) if (!u.has(x)) d++; for (const x of u) if (!w.has(x)) d++; return d <= 1; }); };
+const raw = JSON.parse(fs.readFileSync(path.join(EV, 'world-sample.json'), 'utf8')), W0 = build(raw);
+const pr = prepare(raw, { ctx: {} }, JSON.parse(JSON.stringify(W0))), sampleCard = plannerCard(card(pr.W).text);
+
+const n = { read: 0, bad: 0, invalid: 0, held: 0, dup: 0, rows: 0 }, seen = new Set(), out = [];
+for (const r of readRows(val('--in'))) {
+  n.read++;
+  if (r.label === 'bad') { n.bad++; continue; }
+  if (!r.program || !validate(r.program).ok) { n.invalid++; continue; }
+  if (nearUnseen(r.ask)) { n.held++; continue; }
+  const k = norm(r.ask) + '|' + JSON.stringify(r.program); if (seen.has(k)) { n.dup++; continue; } seen.add(k);
+  const user = messages({ ask: r.ask }, r.card ? plannerCard(r.card) : sampleCard, []).user;
+  out.push({ id: 'o' + out.length, messages: [{ role: 'system', content: SYS }, { role: 'user', content: user }, { role: 'assistant', content: JSON.stringify(r.program) }] });
+}
+n.rows = out.length;
+fs.mkdirSync(path.dirname(val('--out')), { recursive: true });
+fs.writeFileSync(val('--out'), out.map(o => JSON.stringify(o)).join('\n') + (out.length ? '\n' : ''));
+console.log(JSON.stringify(n));
