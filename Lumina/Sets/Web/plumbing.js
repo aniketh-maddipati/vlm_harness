@@ -136,6 +136,32 @@
   const keyOf = p => { const r = (p && p.fileObj && p.fileObj.webkitRelativePath) || (p && p.path) || ''; return r ? r.split('/').slice(1).join('/') : (p && p.file) || ''; };
   const pathOf = (logic, id) => keyOf(logic.data && logic.data.byId[id]);
   const keepersOf = logic => logic.kept().map(id => pathOf(logic, id)).sort().join('\n');
+  // Edit's own store (looks, tags, keep, done, versions, per photo or per row) lives in the page's localStorage ('lumina-edit.<shoot>'),
+  // which the app's web view does not keep past a relaunch. It rides the session by path, a row's key as 'g:' + its first photo's path,
+  // and comes back into the page's store on reopen when the page has none (Sort's edited tiles and Edit both read it there).
+  const EDIT_BY = ['looks', 'tags', 'keep', 'done', 'vers'];
+  const editSnap = logic => {
+    let st = null; try { st = typeof logic.editKey === 'function' ? JSON.parse(localStorage.getItem(logic.editKey()) || 'null') : null; } catch (_) { st = null; }
+    if (!st || typeof st !== 'object') return (base && base.edit) || undefined;
+    const B = logic.data.byId, G = logic.data.G || {}, pk = k => B[k] ? keyOf(B[k]) : G[k] && G[k].frames && G[k].frames[0] && B[G[k].frames[0].id] ? 'g:' + keyOf(B[G[k].frames[0].id]) : null;
+    const out = {}; for (const f of EDIT_BY) if (st[f] && typeof st[f] === 'object') { const o = {}; for (const [k, v] of Object.entries(st[f])) { const p = pk(k); if (p) o[p] = v; } out[f] = o; }
+    if (st.cur) { const p = pk(st.cur); if (p) out.cur = p; }
+    return out;
+  };
+  const editRestore = (logic, saved) => {
+    if (!saved || typeof saved !== 'object' || typeof logic.editKey !== 'function') return;
+    try {
+      const key = logic.editKey(); if (!key || localStorage.getItem(key)) return;
+      const B = logic.data.byId, idOf = {}; for (const [id, p] of Object.entries(B)) idOf[keyOf(p)] = id;
+      const ik = p => { if (p.startsWith('g:')) { const id = idOf[p.slice(2)]; return id && B[id] ? (B[id].gid || id) : null; } return idOf[p] || null; };
+      const st = {}; let n = 0;
+      for (const f of EDIT_BY) if (saved[f] && typeof saved[f] === 'object') { const o = {}; for (const [p, v] of Object.entries(saved[f])) { const k = ik(p); if (k) { o[k] = v; n++; } } st[f] = o; }
+      if (!n) return;
+      if (saved.cur) { const k = ik(saved.cur); if (k) st.cur = k; }
+      localStorage.setItem(key, JSON.stringify(st));
+      if (typeof logic.loadEdited === 'function') logic.loadEdited();
+    } catch (_) {}
+  };
   const snapshot = logic => {
     const s = logic.state, out = { v: 2, cur: pathOf(logic, s.cur) || null, saved: savedKeepers };
     const here = new Set(Object.values(logic.data.byId).map(keyOf));
@@ -151,6 +177,7 @@
     out.ord = ord;
     // Shift Capture Time (CHANGES-v0.04 B2): the page's shifts, by photo path, kept with the session only.
     out.shifts = logic._shifts || [];
+    const es = editSnap(logic); if (es) out.edit = es;
     return out;
   };
   // For the Open screen's recent cards: the same numbers the prototype's persist() keeps.
@@ -178,6 +205,7 @@
     const cur = saved.cur && idOf[saved.cur];
     if (cur && logic.data.byId[cur] && !live) st.cur = cur;
     logic.setState(st);
+    editRestore(logic, saved.edit);
   };
   // Session writes debounce at 500 ms after the last Edit change (addendum §6): a slider drag
   // never writes mid-drag; the look lands half a second after the thumb stops.
@@ -2187,6 +2215,14 @@ ${GLOSS}`;
     if (ed.decoder != null) q.decoder = ed.decoder;
     const url = renderURL(String(rel), q); thumbs.urls.set(key, url); if (thumbs.urls.size > 400) thumbs.urls.delete(thumbs.urls.keys().next().value);
     return url;
+  };
+  // Sort's edited tiles (SetsEditedTiles): the photo's look on its embedded JPEG at a tile's size, on the Mac's own `.utility` queue and kept
+  // with the shoot, so Sort decodes no RAW and a reopen draws them from disk. `f`: the page's photo (path, lg, as-shot white balance), so
+  // nothing is looked up across the shoot. The same (photo, look, size) is the same URL; null when the photo has no embedded JPEG.
+  window.lumina.editedTile = (f, look, px) => {
+    if (!f || !f.path || !look) return null;
+    const pv = previewAt.get(f.path) || previewOf(f.lg); if (!pv || !(+pv.l > 0)) return null;
+    return renderURL(String(f.path), { look: macLook(look, f), px: Math.max(64, Math.min(2048, Math.round(+px || 720))), o: pv.o, l: pv.l, ori: pv.ori || 1, base: 'jpeg', lane: 'sort' });
   };
   window.lumina.canvasRect = edit.canvasRect;
   window.lumina.drag = edit.drag;

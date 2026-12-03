@@ -2677,6 +2677,8 @@ enum SetsWebView {
         let scheme = SetsSchemeHandler(pageRoot: pageRoot, vendorRoot: vendorRoot, standInPhotos: standInPhotos, ingest: bridge?.ingest)
         // The image path renders a look's `mask:` tokens through the same masks the canvas and export use.
         scheme.masks = bridge?.masks
+        // Sort's edited tiles are kept with the open shoot (`shoots/<id>/edited/`).
+        scheme.shootFolder = { [weak bridge] in bridge?.openShootID.flatMap { bridge?.shoots.folder($0) } }
         conf.setURLSchemeHandler(scheme, forURLScheme: SetsSchemeHandler.scheme)
         let ucc = conf.userContentController
         // First, in every frame: no WebRTC (SetsOffline).

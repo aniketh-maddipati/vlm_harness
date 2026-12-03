@@ -113,6 +113,8 @@ struct LuminaCommands: Commands {
             Divider()
             Button("Large View  Space") { send("large") }
             Button("Zoom 100%  Z") { SetsMenuModel.zoom() }
+            // Sort's edited tiles: the originals on every tile and in the large view (the page's \: a tap toggles, held while held).
+            Button("Show Originals  \\") { send("originals") }
             Divider()
             Button("Smaller Tiles  −") { send("smaller") }
             Button("Larger Tiles  =") { send("larger") }
