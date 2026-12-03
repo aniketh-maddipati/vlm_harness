@@ -91,11 +91,32 @@ eq('skim: jpeg is the other step’s',why('as jpeg',K),'JPEGs is not an option o
 eq('off, of nothing',why('off'),'off what? say the option first: finished jpegs off');
 
 // never: a write, a move, a delete
-eq('save, export, write are only words',[ops('save everything'),ops('export everything now'),ops('write all')],Array(3).fill([{op:'scope',v:'all'}]));
-eq('trash, delete, move, clear: read and refused',['move the cut clips to trash','delete the rejects','everything, then empty the trash','clear working memory','erase'].map(t=>why(t,K)),Array(5).fill('the line only fills Export in: it never moves, deletes or clears anything. That is yours to press'));
+eq('save, export, write are only words',[ops('save everything'),ops('export everything'),ops('write all')],Array(3).fill([{op:'scope',v:'all'}]));
+// the two that do (2026-12-02): now / go / run is the step's own save, through the page's worker; free / clean up is its clean-up after a save
+const GO=SAVE({can:{ask:true,raw:true,go:true,free:true}});
+eq('now runs: the settings first, then go',pl('everything to finals now',GO),{ok:true,why:'',ops:[{op:'scope',v:'all'},{op:'dest',path:'/Users/you/Pictures/Finals',name:'Finals'},{op:'go'}],undo:[{op:'scope',v:'picks'},{op:'dest',to:'ask'}],n:9,report:'Everything · 9 photos · → Finals · saves now'});
+eq('go alone, said many ways',['now','go','run','do it','save them','go ahead'].map(t=>ops(t,GO)),Array(6).fill([{op:'go'}]));
+eq('…where the step can’t run, refused',why('everything now'),'Save can’t run now');
+eq('…with the step’s own why',why('now',SAVE({can:{ask:true,go:false},goWhy:'Copy the folder to your Mac first'})),'Copy the folder to your Mac first');
+eq('…and never with nothing to save',why('now',SAVE({can:{go:true},scope:'picks',scopes:[{v:'picks',t:'Picks',n:0},{v:'all',t:'Everything',n:9}]})),'0 photos to save: nothing to run');
+eq('free, said many ways',['free','clean up','free memory','clear working memory','free working files','clear the cache'].map(t=>ops(t,GO)),Array(6).fill([{op:'free'}]));
+eq('…before a save, refused',why('free up'),'nothing to free yet: a save first');
+eq('…with the step’s own why',why('clean up',SAVE({freeWhy:'nothing to free'})),'nothing to free');
+eq('now then free, in that order however said',ops('free, everything now',GO),[{op:'scope',v:'all'},{op:'go'},{op:'free'}]);
+eq('not now / not free: refused',[why('not now',GO),why('no clean up',GO)],['say it when it should run','the line frees working files only when asked to']);
+eq('the glimpse says what then runs',A.glimpse(st('everything now',GO),[],GO),'Picks → Everything · then saves now (the worker runs it)');
+eq('…and free',A.glimpse(st('free',GO),[],GO),'then frees Lumina’s working files');
+// the kinds (stills Save, 2026-12-02): RAW copies, JPEGs, sidecars as three switches; "only" is one on and the others off; the page's alias names sidecars by Skim's word
+const KD=SAVE({alias:{rate:'xmp'},opts:[{key:'raw',t:'RAW copies',v:false,kind:true},{key:'jpg',t:'Finished JPEGs',v:true,kind:true},{key:'jpgPx',t:'JPEG size',v:2048,vals:[2048,3000,'full'],needs:'jpg'},{key:'xmp',t:'Sidecars',v:true,kind:true}]});
+eq('raw copies on',[ops('raw copies',KD),ops('raw files',KD),ops('copy the raws',KD)],Array(3).fill([{op:'option',key:'raw',v:true}]));
+eq('sidecars off, by either word',[ops('no sidecars',KD),ops('no ratings',KD),ops('xmp off',KD)],Array(3).fill([{op:'option',key:'xmp',v:false}]));
+eq('sidecars only',pl('sidecars only',KD),{ok:true,why:'',ops:[{op:'option',key:'jpg',v:false}],undo:[{op:'option',key:'jpg',v:true}],n:4,report:'RAW copies off · Finished JPEGs off · Sidecars on'});
+eq('raws only',ops('raws only',KD),[{op:'option',key:'raw',v:true},{op:'option',key:'jpg',v:false},{op:'option',key:'xmp',v:false}]);
+eq('jpegs only, full size, to the t7, now',ops('jpegs only full size to the t7 now',SAVE({alias:{rate:'xmp'},can:{ask:true,go:true},opts:KD.opts})),[{op:'dest',path:'/Volumes/T7',name:'T7'},{op:'option',key:'jpgPx',v:'full'},{op:'option',key:'xmp',v:false},{op:'go'}]);
+eq('trash, delete, move, erase: read and refused',['move the cut clips to trash','delete the rejects','everything, then empty the trash','put back','erase'].map(t=>why(t,K)),Array(5).fill('the line only fills Export in: it never moves, deletes or clears anything. That is yours to press'));
 eq('…and nothing else in the phrase is done',pl('everything to t7, delete the rest',K).ops,[]);
 { const names=new Set(); for(const X of [S,K]) for(const t of ['everything to t7 full size','everything jpeg off','keeps and maybes with looks, no LUT, scenes, no ratings tagged alt to exports','ask each time','next to each raw','the save to folder','picks 3000 px']){ const p=pl(t,X); p.ops.concat(p.undo).forEach(o=>names.add(o.op)); }
-  eq('the only ops there are',[...names].sort(),['dest','option','scope']); }
+  eq('the only setting ops there are',[...names].sort(),['dest','option','scope']); }
 { const taken=['view','group','order','mark','mode','lock','keep','unkeep','look','select','markAs']; eq('no op name of another surface',['scope','dest','option'].filter(n=>taken.includes(n)),[]); }
 eq('an unknown word stops everything',[why('everything to t7 pronto'),pl('everything to t7 pronto').ops],['"pronto" is not a word it knows',[]]);
 
