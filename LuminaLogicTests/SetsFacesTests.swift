@@ -173,6 +173,8 @@ final class SetsFacesTests: XCTestCase {
         XCTAssertEqual(Set(new.photos.map(\.0.rel)), Set(items.dropFirst().map(\.rel)), "after the seq it answered: the nine measured since")
         XCTAssertEqual(new.photos.filter { !$0.1.isEmpty }.count, 3, "faces where they were drawn")
         XCTAssertTrue(faces.since(new.seq).photos.isEmpty, "nothing new: nothing handed again")
+        XCTAssertEqual(ingest.snapshot.sensorReads, 0, "the eyes pass reads previews only, never a RAW's photosites")
+        XCTAssertLessThanOrEqual(ingest.snapshot.largestRead, 16 << 20, "no read the probe would call a whole RAW")
     }
 
     func testAHeldFillWaitsThenGoesOn() async throws {

@@ -902,7 +902,7 @@ class Component extends DCLogic {
   openStack(gid,last,atCover){ const g=this.data.G[gid]; if(!g) return; const s=this.state, cv=(g.frames.find(f=>s.marks[f.id]==='keep')||g.ranked[0]); this.pin(); this._anchorId=cv.id; this.setState({open:gid,cur:atCover?cv.id:(last?g.frames[g.frames.length-1]:g.frames[0]).id}); }
   closeStack(){ const g=this.data.G[this.state.open]; this.pin(); this.setState({open:null,cur:g?g.ranked[0].id:this.state.cur}); }
   largeStep(d){ const L=this.layout(), c=this.curCell(); if(!c) return; const C=L.cells, G=this.data.G;
-    if(c.t==='frame'){ const F=G[c.gid].frames, k=F.findIndex(f=>f.id===c.id), n=F[k+d]; if(n) return this.go(n.id); let j=c.i; while(j>=0&&j<C.length&&C[j].gid===c.gid) j+=d; return this.largeLand(C[j],d); }
+    if(c.t==='frame'){ const F=G[c.gid].frames, k=F.findIndex(f=>f.id===c.id), n=F[k+d]; if(n) return this.go(n.id); /* an open stack's other frames sit after its cover's line: leave from the cover, or the cells between it and the line's end are skipped */ const cv=C.findIndex(x=>x.gid===c.gid&&x.cover); let j=cv>=0?cv:c.i; while(j>=0&&j<C.length&&C[j].gid===c.gid) j+=d; return this.largeLand(C[j],d); }
     if(c.t==='stack'){ const F=G[c.gid].frames; return this.setState({open:c.gid,cur:(d>0?F[0]:F[F.length-1]).id}); }
     return this.largeLand(C[c.i+d],d); }
   largeLand(n,d){ if(!n) return this.say(d>0?'last photo':'first photo'); const G=this.data.G; if(n.t==='stack'){ const F=G[n.gid].frames; return this.setState({open:n.gid,cur:(d>0?F[0]:F[F.length-1]).id}); } this.setState({open:null,cur:n.id}); }

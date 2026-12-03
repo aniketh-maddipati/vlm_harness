@@ -90,6 +90,14 @@ const folds = page => page.evaluate(() => { const l = __lumina.logic(); return O
   ok(await page.evaluate(() => Object.values(__lumina.logic().data.G).filter(g => g.alike).length === 0), 'a canvas step (rows by day) shows the photos unfolded');
   await page.evaluate(() => window.luminaCanvas.reset()); await page.waitForTimeout(500);
   ok((await folds(page)).length === 2, 'home folds them again at once (the pairs are kept)');
+  // the large view walks a folded series frame by frame and goes on to the next photo: none skipped (an open stack's frames sit after its cover's line)
+  await page.evaluate(r => { const l = __lumina.logic(); const f = Object.values(l.data.byId).find(p => (p.rel || p.path) === r); l.setState({ cur: f.id, open: null }); }, A[0]);
+  await page.waitForTimeout(200); await page.keyboard.press('Space'); await page.waitForTimeout(400);
+  const walk = [];
+  for (let i = 0; i < 12; i++) { const r = await page.evaluate(() => { const l = __lumina.logic(), f = l.data.byId[l.state.cur]; return f.rel || f.path; }); if (walk[walk.length - 1] !== r) walk.push(r); await page.keyboard.press('ArrowRight'); await page.waitForTimeout(150); }
+  const want = plan.map(p => p.rel).slice(0, walk.length);
+  ok(walk.length >= 10 && walk.every((r, i) => r === want[i]), 'Right in the large view walks every photo in time order through the folded series', walk.map(r => r.slice(-9)));
+  await page.keyboard.press('Space'); await page.waitForTimeout(300);
   ok(!errors.length, 'no page errors (Debug)', errors);
   await ctx.close(); }
 

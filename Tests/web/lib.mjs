@@ -345,7 +345,7 @@ export class Bridge {
         const rows = items.slice(0, Math.ceil(items.length / 2)).map(q => ({ path: q.p, of: 'subject', values: { sharp: 0.82 }, focus: 'on', highlights: 'none' }));
         return { rows, passed: rows.length, failed: 0, without: 0, unknown: 0, measured: rows.length, total: items.length };
       }
-      case 'ingestStats': return { workers: 4, inFlight: 0, maxInFlight: 4, heads: 0, previews: 0, largestRead: 0, opensAfterGone: 0, failures: 0, gone: [...this.gone] };
+      case 'ingestStats': return { workers: 4, inFlight: 0, maxInFlight: 4, heads: 0, previews: 0, largestRead: 0, sensorReads: 0, largestSensorRead: 0, opensAfterGone: 0, failures: 0, gone: [...this.gone] };
       case 'setPrefs': this.prefs = msg.prefs; return true;
       case 'reveal': this.revealed.push(msg.path); return true;
       case 'cullCard': return false;
