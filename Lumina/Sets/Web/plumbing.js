@@ -441,6 +441,16 @@
       if (!P) return Promise.resolve(null);
       return native('masks', { preview: P }).then(m => (Array.isArray(m) ? m : null), () => null);
     },
+    // The faces in a photo, for the burst pass's close-ups (every build), on its embedded preview (never a RAW decode),
+    // found by Vision on the Mac. Takes a photo path; resolves to a list, largest first: [{box: [x, y, w, h] (fractions of
+    // the upright photo from its top left), quality (Vision's capture quality, 0 … 1, absent when it gave none), roll, yaw
+    // (degrees)}]. An empty list is a photo with no face; null when the photo wasn't read here or its preview can't be read.
+    // Nobody is recognised; the Mac keeps the boxes with the shoot (faces.json) so a burst seen once opens at once.
+    faces: rel => {
+      const P = previewAt.get(String(rel));
+      if (!P) return Promise.resolve(null);
+      return native('faces', { preview: P }).then(m => (Array.isArray(m) ? m : null), () => null);
+    },
     // What a photo measures, for ranking and fuzzy filters, on its embedded preview (never a RAW
     // decode; for a photo with white in it the RAW's photosites are also read, as stored). Debug builds: the op exists only there, so a Release app answers null. Takes a photo path; resolves to { v, size: [w, h], frame, grid: { columns, rows, sharp },
     // things: [...], focusOn }. `frame` and each thing carry { sharp, lead, peak, detail, exposure,
