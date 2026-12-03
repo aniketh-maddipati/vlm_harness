@@ -1,4 +1,4 @@
-# REPORT-A12 · Shipping planner prompt v3 + validator on llama.cpp · 2026-12-02 · 9f3bc8bd
+# REPORT-A12 · Shipping planner prompt v3 + validator on llama.cpp · 2026-12-02 · b21355f6
 
 Hardware: Apple M4 Pro · 24 GB · macOS 27.0.1 · Evidence: `~/LuminaEvidence/vision-router/shipping/rewrite-a12-*.jsonl` · Weights: `~/LuminaEvidence/models/qwen3-4b-gguf/Qwen3-4B-Instruct-2507-Q4_K_M.gguf` · LMS: `qwen3-4b-instruct-2507-mlx` on `:1234`
 
