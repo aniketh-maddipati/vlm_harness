@@ -381,6 +381,9 @@ a{color:#EFECE6}a:hover{color:#B8B3AB}
       </sc-if>
     </div>
   </sc-if>
+  <sc-if value="{{ tv.on }}" hint-placeholder-val="{{ false }}">
+    <div data-lumina="tv" data-kind="{{ tv.kind }}" data-full="{{ tv.full }}" data-screen-label="View" style="position:absolute;left:0;right:0;top:{{ tv.top }};bottom:{{ tv.bot }};z-index:{{ tv.z }};background:#3A3835;-webkit-user-select:none;user-select:none">{{ tv.el }}</div>
+  </sc-if>
 
   <sc-if value="{{ box }}" hint-placeholder-val="{{ false }}">
     <div style="position:fixed;left:{{ box.x }}px;top:{{ box.y }}px;width:{{ box.w }}px;height:{{ box.h }}px;z-index:14;box-sizing:border-box;border:1.5px dotted #FFD27A;background:rgba(255,210,122,0.05);border-radius:3px;pointer-events:none" data-lumina="select-box"></div>
@@ -942,6 +945,7 @@ class Component extends DCLogic {
     this._mu=()=>this.paintEnd(); window.addEventListener('mouseup',this._mu); window.addEventListener('keydown',this._k); window.addEventListener('keyup',this._u); this._blurK=()=>{ this._kq=[]; this._kBusy=false; this.endPeek(); this._shDown=false; clearTimeout(this._shT); if(this._paint) this.paintEnd(); }; window.addEventListener('blur',this._blurK); document.addEventListener('visibilitychange',this._blurK); this.gestures(); if(!/[?&]selftest\b/.test(location.search)){ try{ if(!localStorage.getItem('lumina-v4-toured')){ if(this.state.landed) this.setState({tour:0}); else this._tourAfter=true; } }catch(_){} }
     if(this.dirRef.current) this.dirRef.current.setAttribute('webkitdirectory',''); this._ro=new ResizeObserver(()=>this.measure()); this.observe();
     if(Component.dbg()||window.luminaAsk) window.luminaCanvas={arrange:a=>this.cvArrange(a),reset:()=>{ this.cvGo(0,false,true); return true; },current:()=>{ const st=this.cvNow(), lk=this.cvLk(); return st||lk?{ids:st&&st.ids?st.ids.slice():null,groupBy:(st&&st.by)||null,orderBy:(st&&st.orderBy)||null,dir:(st&&st.dir)||null,newest:!!(st&&st.newest),alike:!!(st&&st.alike),label:st?st.label:'',mark:(st&&st.mark)||null,mode:this.cvPk()?'pickOne':this.cvFp()?'first':null,lock:!!lk,moves:st&&st.moves?st.moves.map(m=>({...m,ids:m.ids.slice()})):[]}:(this.cvFp()?{ids:null,groupBy:null,orderBy:null,dir:null,newest:false,label:'',mark:null,mode:'first',lock:false,moves:[]}:null); },propose:ids=>{ this._cvPr=Array.isArray(ids)&&ids.length?new Set(ids.map(String)):null; return true; },proposed:()=>{ const c=this.curCell(), r=c&&this.data.R[c.ri]; return r?this.cvProp(r):null; },judged:id=>{ const j=this.cvCache().S.get(id); return j?{...j}:j===null?null:undefined; },mode:m=>this.cvModeSet(m),lock:on=>this.cvLockSet(on),apply:(ops,label,opt)=>this.cvApply(ops,label,opt),back:()=>this.cvGo(-1,true),forward:()=>this.cvGo(1,true),home:()=>this.cvGo(0),items:()=>this.cvItems(),state:()=>{ const c=this.state.cv, L=this.layout(); return {at:c?c.at:0,steps:c?c.steps.map(x=>({label:x.label,by:x.by,n:x.ids?x.ids.length:null})):[],rows:L.rows.filter(r=>!r.hide).length,shown:L.cells.length}; }};
+    if(window.luminaCanvas) Object.assign(window.luminaCanvas,{view:(kind,set,o)=>this.tvOpen(kind,set,o),viewNow:()=>this.tvNow(),viewClose:all=>this.tvClose(all)});   // a temporary view on a set: view('strip', ids|'these'), view(null) backs out
     const s=()=>this.state; window.luminaState=()=>({cur:s().cur,sel:Object.keys(s().sel||{}),tsel:Object.keys(s().tsel||{}),done:Object.keys(s().done||{}),marks:{...s().marks},stars:{...s().stars},flags:{...s().flags},cuts:{...s().cuts},view:s().view,tile:Component.SIZES[s().tsz],undoDepth:s().undo.length,shown:s().shown?s().cur:null,region:(s().regions||{})[this.regionKey()]||null,pending:!!s().pend,...this.flowState(),lastMove:this._lastMove||null,shifts:this._shifts||[]});
     window.luminaGesture=(type,p)=>this.gesture(type,p||{});
     window.luminaOpening=info=>{ clearTimeout(this._opT1); clearTimeout(this._opT2); if(!info){ if(this.state.opening) this.setState({opening:null}); return true; } this.setState({opening:{name:info.name||'folder',onCard:!!info.onCard,t0:Date.now()}}); this._opT1=setTimeout(()=>{ if(!this._dead) this.forceUpdate(); },400); this._opT2=setTimeout(()=>{ if(!this._dead) this.forceUpdate(); },3000); return true; };
@@ -1076,6 +1080,74 @@ class Component extends DCLogic {
     if(c.t==='stack'){ const F=G[c.gid].frames; return this.setState({open:c.gid,cur:(d>0?F[0]:F[F.length-1]).id}); }
     return this.largeLand(C[c.i+d],d); }
   largeLand(n,d){ if(!n) return this.say(d>0?'last photo':'first photo'); const G=this.data.G; if(n.t==='stack'){ const F=G[n.gid].frames; return this.setState({open:n.gid,cur:(d>0?F[0]:F[F.length-1]).id}); } this.setState({open:null,cur:n.id}); }
+  // ——— temporary views (owner 2026-12-03: "a temp slideshow with like left menu of the photos and the larger view so i can cull between a small subset each time"):
+  // one at a time (a strip of the set on the left, one photo large), side by side (2–4, one zoom for all), in a grid (the set alone, big tiles), full screen.
+  // A layer over the canvas, never a change to it: the canvas under it keeps its rows, scroll, tile size and find, and esc comes back to it exactly.
+  // Decisions are the page's own (commit: the same marks, labels and one ⌘Z each); nothing is saved as a set. window.luminaCanvas.view(kind, ids|'these') opens one.
+  static TV_KINDS = ['strip','compare','grid','full'];
+  tvSet(set){ const s=this.state, B=this.data.byId, at={}; this.data.order.forEach((id,k)=>{ at[id]=k; }); let ids;
+    if(Array.isArray(set)) ids=set.map(String).filter(id=>B[id]);
+    else { const sel=this.selIds().filter(id=>B[id]); if(sel.length>=2) ids=sel; else { const out=[]; this.layout().cells.forEach(c=>{ if(c.t==='stack'&&this.data.G[c.gid]) this.data.G[c.gid].frames.forEach(f=>out.push(f.id)); else out.push(c.id); }); ids=out; } }
+    const seen={}; ids=ids.filter(id=>!seen[id]&&(seen[id]=1)); if(Array.isArray(set)) ids.sort((x,y)=>at[x]-at[y]); return ids; }
+  tvOpen(kind,set,o){ o=o||{}; const s=this.state; if(kind==null) return this.tvClose(); if(!Component.TV_KINDS.includes(kind)) return {ok:false,why:'no view called '+kind};
+    if(s.view!=='cull'||!this.data.order.length) return {ok:false,why:'views are for Sort'};
+    let ids=kind==='full'&&set==null?[this.cellIdOf(s.cur)===s.cur?s.cur:(this.curCell()||{}).id||s.cur]:this.tvSet(set==null?'these':set); ids=ids.filter(id=>this.data.byId[id]);
+    if(!ids.length) return {ok:false,why:'no photos to show'}; if(kind==='compare'&&ids.length<2) return {ok:false,why:'side by side needs 2 photos or more'};
+    const was=s.tv, el=this.scrollRef.current, back=was?was.back:{cur:s.cur,top:el?el.scrollTop:0,large:!!s.large};
+    let at=o.at!=null?Math.max(0,Math.min(ids.length-1,o.at)):ids.indexOf(was?was.ids[was.at]:s.cur); if(at<0) at=0;
+    const tv={k:kind,ids,at,w:kind==='compare'?Math.max(0,Math.min(at,ids.length-Math.min(4,ids.length))):0,z:1,ox:50,oy:50,out:was?was.out:{},say:o.say!=null?o.say:was?was.say:'',back,prev:o.nest&&was?{...was,prev:was.prev}:null};
+    this.setState({tv,large:false,zoom:false},()=>this.tvSee()); return {ok:true,kind,n:ids.length}; }
+  tvClose(all){ const s=this.state, t=s.tv; if(!t) return {ok:false,why:'no view open'};
+    if(t.prev&&!all){ this.setState({tv:{...t.prev,at:Math.max(0,t.prev.ids.indexOf(t.ids[t.at])),out:t.out}},()=>this.tvSee()); return {ok:true,kind:t.prev.k}; }
+    const b=t.back||{}; this.setState({tv:null,cur:b.cur!=null?b.cur:s.cur},()=>{ const el=this.scrollRef.current; if(el&&b.top!=null) el.scrollTop=b.top; }); return {ok:true,kind:null}; }
+  tvNow(){ const t=this.state.tv; return t?{kind:t.k,ids:t.ids.slice(),at:t.at,id:t.ids[t.at],z:t.z,nested:!!t.prev,shown:this.tvShown(t)}:null; }
+  tvShown(t){ return t.k==='compare'?t.ids.slice(t.w,t.w+Math.min(4,t.ids.length)):t.k==='strip'||t.k==='full'?[t.ids[t.at]]:t.ids.slice(); }
+  tvGo(i){ const t=this.state.tv; if(!t) return; const n=t.ids.length; if(i<0||i>=n) return this.say(i<0?'first photo':'last photo'); const W=Math.min(4,n), w=t.k==='compare'?(i<t.w?i:i>=t.w+W?i-W+1:t.w):t.w;
+    this.setState({tv:{...t,at:i,w}},()=>this.tvSee()); }
+  tvSee(){ setTimeout(()=>{ const t=this.state.tv; if(this._dead||!t) return; const n=document.querySelector('[data-lumina="tv"] [data-tv-id="'+t.ids[t.at]+'"]'); if(n&&n.scrollIntoView) try{ n.scrollIntoView({block:'nearest',inline:'nearest'}); }catch(_){} },0); }
+  // a decision on the photo the view is on: the page's own commit (marks, the same labels, one undo step each); keep / out mirror K and R in the canvas
+  tvDecide(v,adv){ const s=this.state, t=s.tv; if(!t) return; const id=t.ids[t.at], nm=LuminaV4.fmt.base(this.data.byId[id].file), kept=s.marks[id]==='keep'&&!s.flags[id], out={...t.out};
+    if(v==='keep'){ delete out[id]; if(kept) this.say('already kept · '+nm); else { const lab='kept '+nm; this.commit({[id]:'keep'},lab,lab); } }
+    else { out[id]=1; if(s.marks[id]==='keep'){ const lab='not kept · '+nm; this.commit({[id]:null},lab,lab); } else this.say('not kept · '+nm); }
+    this.setState(st=>st.tv?{tv:{...st.tv,out}}:null,()=>{ if(adv&&t.at<t.ids.length-1) this.tvGo(t.at+1); }); }
+  tvUndo(re){ const s=this.state, u=re?(s.redo||[])[(s.redo||[]).length-1]:s.undo[s.undo.length-1], ids=u?Object.keys((u.p||{}).marks||{}):[]; re?this.redo():this.undo();
+    setTimeout(()=>{ const t=this.state.tv; if(this._dead||!t) return; const i=t.ids.findIndex(id=>ids.includes(id)); this.setState({tv:{...t,at:i>=0?i:t.at,w:t.k==='compare'&&i>=0?Math.max(0,Math.min(i,t.ids.length-Math.min(4,t.ids.length))):t.w}},()=>this.tvSee()); },0); }
+  tvZoom(d,at){ const t=this.state.tv; if(!t) return; const Z=[1,1.5,2,3,4], k=Z.indexOf(t.z), z=d===0?1:Z[Math.max(0,Math.min(Z.length-1,(k<0?0:k)+d))]; this.setState({tv:{...t,z,...(at?{ox:at[0],oy:at[1]}:{}),...(z===1?{ox:50,oy:50}:{})}}); }
+  // the view's keys: the canvas's own words for them (K P T keep, R X remove, ⏎ keeps and moves on); arrows move, shift reverses, esc backs out
+  tvKey(e,k,code,sh,cmd,alt){ const s=this.state, t=s.tv; if(!t) return false; if(cmd||alt) return true; const pd=()=>{ e.preventDefault&&e.preventDefault(); };
+    const cols=t.k==='grid'?this.tvCols(t.ids.length):1;
+    if(k==='Escape'){ pd(); if(!e.repeat) this.tvClose(sh); return true; }
+    if(code==='Space'){ pd(); if(e.repeat) return true; if(t.k==='full') this.tvClose(); else this.tvOpen('full',t.ids,{at:t.at,nest:true}); return true; }
+    if(k==='ArrowLeft'||k==='ArrowRight'||k==='ArrowUp'||k==='ArrowDown'){ pd(); const d=k==='ArrowLeft'||k==='ArrowUp'?-1:1, step=t.k==='grid'&&(k==='ArrowUp'||k==='ArrowDown')?cols:1; this.tvGo(t.at+d*step); return true; }
+    if(code==='Equal'||code==='Minus'||code==='Digit0'){ pd(); if(t.k!=='grid') this.tvZoom(code==='Equal'?1:code==='Minus'?-1:0); return true; }
+    if(code==='KeyZ'&&!sh){ pd(); if(!e.repeat&&t.k!=='grid') this.tvZoom(t.z>1?0:3); return true; }
+    if(e.repeat&&k!=='Enter') return true;
+    if(k==='Enter'){ pd(); if(sh) this.tvGo(t.at-1); else this.tvDecide('keep',true); return true; }
+    const dec=code==='KeyK'||code==='KeyP'||code==='KeyT'?'keep':code==='KeyR'||code==='KeyX'?'out':null;   /* the same letters cullKey reads as keep and out */
+    if(dec&&!sh){ pd(); this.tvDecide(dec,false); return true; }
+    return true; }   /* every other key is the view's: nothing reaches the canvas underneath */
+  tvCols(n){ return n<=1?1:n<=4?2:n<=9?3:n<=16?4:5; }
+  tvEl(){ const s=this.state, t=s.tv, B=this.data.byId, h=React.createElement, F='-apple-system,BlinkMacSystemFont,\'SF Pro Text\',\'Helvetica Neue\',sans-serif';
+    const mk=id=>s.marks[id]==='keep'&&!s.flags[id]?'keep':t.out[id]?'out':null, ring=(id,on)=>on?'0 0 0 2px #EFECE6':'none', dec=id=>{ const m=mk(id); return m?h('div',{'data-tv-ring':m,style:{position:'absolute',inset:0,borderRadius:3,boxShadow:m==='keep'?'inset 0 0 0 3px #FFD27A':'inset 0 0 0 3px rgba(255,138,122,0.9)',pointerEvents:'none'}}):null; };   /* the decision drawn over the picture, as a tile's kept / out ring */
+    const word=id=>{ const m=mk(id); return m==='keep'?h('span',{style:{color:'#FFD27A',fontWeight:700}},'kept'):m==='out'?h('span',{style:{color:'#FF8A7A',fontWeight:700}},'not kept'):h('span',{style:{color:'#9A958D'}},'undecided'); };
+    const img=(f,z,fit)=>h('img',{src:f.lg||f.src||'',alt:LuminaV4.fmt.base(f.file),draggable:false,decoding:'async',style:{position:'absolute',inset:0,width:'100%',height:'100%',objectFit:fit||'contain',display:'block',transformOrigin:t.ox+'% '+t.oy+'%',transform:z>1?'scale('+z+')':'none',transition:'transform 180ms cubic-bezier(0.2,0.8,0.2,1)'}});
+    const big=(id,on,key)=>{ const f=B[id]; return h('div',{key,'data-tv-id':id,'data-tv-big':'1','data-mark':mk(id)||'',onClick:e=>{ const i=t.ids.indexOf(id); if(t.k==='compare'&&i!==t.at) return this.tvGo(i); const r=e.currentTarget.getBoundingClientRect(); this.tvZoom(t.z>1?0:1,[Math.round((e.clientX-r.left)/r.width*100),Math.round((e.clientY-r.top)/r.height*100)]); },style:{position:'relative',flex:1,minWidth:0,minHeight:0,overflow:'hidden',borderRadius:3,background:'#2A2927',cursor:t.z>1?'zoom-out':'zoom-in',boxShadow:ring(id,on)}},img(f,t.z),dec(id)); };
+    const id0=t.ids[t.at], f0=B[id0], n=t.ids.length, pos=(t.at+1)+' / '+n, keysT=(t.k==='grid'?'arrows move':t.k==='compare'?'← → move':'↑ ↓ move')+' · K keep · R remove · ⏎ keep, next'+(t.k==='full'?'':' · space full screen')+(t.k==='grid'?'':' · = − zoom')+' · esc '+(t.prev?'back':'back to Sort');
+    const foot=h('div',{'data-lumina':'tv-foot',style:{flex:'none',display:'flex',alignItems:'center',gap:14,fontFamily:F,fontVariantNumeric:'tabular-nums',fontSize:13,color:'#B8B3AB',minWidth:0}},
+      h('span',{style:{color:'#EFECE6',fontWeight:700,fontSize:15}},pos),h('span',{style:{whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}},(t.say?t.say+' · ':'')+LuminaV4.fmt.base(f0.file)),word(id0),
+      h('span',{style:{flex:1}}),h('span',{style:{color:'#9A958D',whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}},keysT));
+    const thumb=(id,i,w)=>{ const f=B[id], ar=this.arOf(f), on=i===t.at; return h('div',{key:id,'data-tv-id':id,'data-tv-thumb':'1','data-mark':mk(id)||'','aria-current':on?'true':'false',onClick:()=>this.tvGo(i),onDoubleClick:()=>this.tvOpen('full',t.ids,{at:i,nest:true}),style:{position:'relative',flex:'none',width:w,height:Math.round(Math.min(w/ar,w*1.2)),borderRadius:3,overflow:'hidden',background:'#3C3836',cursor:'pointer',boxShadow:ring(id,on),opacity:on?1:0.82,transition:'opacity 120ms ease-out, box-shadow 120ms ease-out'}},
+      h('img',{src:f.src||f.lg||'',alt:'',draggable:false,decoding:'async',loading:'lazy',style:{width:'100%',height:'100%',objectFit:'cover',display:'block',pointerEvents:'none'}}),dec(id)); };
+    let body;
+    if(t.k==='strip') body=h('div',{style:{flex:1,minHeight:0,display:'flex',gap:20}},
+      h('div',{'data-lumina':'tv-strip',style:{flex:'none',width:176,overflowY:'auto',overflowX:'hidden',display:'flex',flexDirection:'column',gap:10,padding:'4px 10px 4px 4px'}},t.ids.map((id,i)=>thumb(id,i,156))),
+      h('div',{style:{flex:1,minWidth:0,display:'flex'}},big(id0,false,'big')));
+    else if(t.k==='compare') { const S=this.tvShown(t), c=S.length===4?2:S.length; body=h('div',{'data-lumina':'tv-compare',style:{flex:1,minHeight:0,display:'grid',gridTemplateColumns:'repeat('+c+',minmax(0,1fr))',gridAutoRows:'minmax(0,1fr)',gap:12}},S.map(id=>big(id,id===id0&&n>1,id))); }   /* four are two by two, so a landscape frame is not a letterbox */
+    else if(t.k==='grid'){ const c=this.tvCols(n); body=h('div',{'data-lumina':'tv-grid',style:{flex:1,minHeight:0,overflowY:'auto',display:'grid',gridTemplateColumns:'repeat('+c+',minmax(0,1fr))',gap:14,alignContent:n<=c*3?'center':'start',padding:4}},
+      t.ids.map((id,i)=>{ const f=B[id]; return h('div',{key:id,'data-tv-id':id,'data-mark':mk(id)||'','aria-current':i===t.at?'true':'false',onClick:()=>this.tvGo(i),onDoubleClick:()=>this.tvOpen('full',t.ids,{at:i,nest:true}),style:{position:'relative',aspectRatio:'3 / 2',borderRadius:3,overflow:'hidden',background:'#2A2927',cursor:'pointer',boxShadow:ring(id,i===t.at)}},
+        h('img',{src:f.lg||f.src||'',alt:LuminaV4.fmt.base(f.file),draggable:false,decoding:'async',style:{width:'100%',height:'100%',objectFit:'contain',display:'block',pointerEvents:'none'}}),dec(id)); })); }
+    else body=h('div',{style:{flex:1,minHeight:0,display:'flex'}},big(id0,false,'big'));
+    return h('div',{key:t.k,style:{position:'absolute',inset:0,display:'flex',flexDirection:'column',gap:14,padding:t.k==='full'?'12px 16px':'20px',boxSizing:'border-box',animation:'bigIn 200ms cubic-bezier(0.2,0.8,0.2,1)'}},body,foot); }
   // ——— v0.03 app contract: flow state, moves, lead tile, warm-ahead. The page decides what; the app decides when.
   // tiles are lazy in the template (so the streaming parse never fetches "{{ p.src }}"), eager once mounted (no blink, ask 7b)
   eagerTiles(){ const el=this.scrollRef&&this.scrollRef.current; if(!el) return; const L=el.querySelectorAll('img[loading="lazy"]'); for(let i=0;i<L.length;i++) L[i].loading='eager'; }
@@ -1582,9 +1654,11 @@ class Component extends DCLogic {
     if(cmd&&code==='KeyR'&&!e.shiftKey){ e.preventDefault(); if(!e.repeat&&(v==='cull'||v==='export')) this.reveal(v==='cull'?s.cur:null); return; }
     if(cmd&&code==='KeyA'){ e.preventDefault(); if(!e.repeat&&v==='cull'&&this.data.order.length&&!s.large) this.selAll(); return; }
     if(cmd&&e.altKey&&k==='Backspace'){ e.preventDefault(); if(!e.repeat) this.startOver(); return; }
+    if(cmd&&code==='KeyZ'&&s.tv&&v==='cull'){ e.preventDefault(); if(!e.repeat) this.tvUndo(sh); return; }   // in a view, ⌘Z undoes one decision and the view goes to that photo
     if(cmd&&code==='KeyZ'){ e.preventDefault(); if(v==='cull'&&!e.repeat) sh?this.redo():this.undo(); return; }
     if(code==='KeyH'&&!cmd&&!e.repeat){ this.setState({hideHints:!s.hideHints}); return; }
     if(v==='import') return this.openKey(e,k);
+    if(v==='cull'&&s.tv&&this.tvKey(e,k,code,sh,cmd,e.altKey)) return;   // a temporary view (strip, side by side, grid, full screen) takes the keys while it shows
     if(v==='cull') return this.cullKey(e,k,code,sh,cmd,e.altKey); }
   openKey(e,k){ if(k==='Escape'&&this.data.order.length){ e.preventDefault&&e.preventDefault(); const b=this.state.lastView; return this.setView(b&&b!=='import'?b:'cull'); } const L=this.openItems(); if(k==='ArrowUp'||k==='ArrowDown'){ e.preventDefault(); this.impSet({sel:Math.max(0,Math.min(L.length-1,this.state.imp.sel+(k==='ArrowDown'?1:-1)))}); return; }
     if(k==='Enter'&&!e.repeat){ e.preventDefault(); const it=L[this.state.imp.sel]; if(!it) return; if(it==='card'){ if(this.data.order.length&&this.unsaved()>0&&!(this._opArm&&Date.now()-this._opArm<5000)){ this._opArm=Date.now(); this.setState({armed:'open'}); return this.say(this.unsaved()+' picks not saved yet · ⏎ again opens anyway · ⌘4 saves first'); } this._opArm=0; this.setState({armed:null}); return this.impStart(); } return this.libOpen(it); } }
@@ -2355,7 +2429,7 @@ class Component extends DCLogic {
   askAway(){ const b=this.state.ask; if(!b||b.min||this._askOut) return; if(!b.q&&!b.done&&!this.askViewOn()) this.askClose(); else this.askMin(); }
   // / always opens the line in Pick (2026-12-03: a first / did nothing and the words typed after it went to Pick's keys): whatever sits over the grid (the tour,
   // the keys sheet, Settings, the large view, a toast with a path) gives way, and only a text field the person is typing in keeps the /. True when it took the key
-  askSlash(e,ae){ if(!this.askHas()||!this.data.order.length) return false; const tx=ae&&(ae.tagName==='TEXTAREA'||ae.isContentEditable||(ae.tagName==='INPUT'&&!/^(file|checkbox|radio|range|button|submit|reset|hidden|color|image)$/i.test(ae.type||'')&&ae.isConnected!==false&&ae.offsetParent!==null)); if(tx) return false;
+  askSlash(e,ae){ if(!this.askHas()||!this.data.order.length||this.state.tv) return false; const tx=ae&&(ae.tagName==='TEXTAREA'||ae.isContentEditable||(ae.tagName==='INPUT'&&!/^(file|checkbox|radio|range|button|submit|reset|hidden|color|image)$/i.test(ae.type||'')&&ae.isConnected!==false&&ae.offsetParent!==null)); if(tx) return false;
     e.preventDefault&&e.preventDefault(); if(e.repeat) return true; const s=this.state, p={}; if(s.tour!=null) this.tourEnd(); if(s.gram!=null) p.gram=null; ['glance','faq','prefsOn','betaOn','cacheOn','large','zoom'].forEach(x=>{ if(s[x]) p[x]=false; }); if(s.finder) p.finder=null; if(s.autoPv) p.autoPv=null; if(s.armed){ this._soArm=0; this._svArm=0; p.armed=null; }
     if(Object.keys(p).length) this.setState(p); if(s.pend) this.flushPend(); this._askAt=Date.now(); this.askOpen(); return true; }
   // a key typed after / before the line has the focus (a fast typist, a busy frame): it is the line's, never Pick's
@@ -2544,6 +2618,10 @@ class Component extends DCLogic {
     if(!c.can){ const c2=this.askThingPlan(c); if(c2) c=c2; else { if(this.askModelGo(a.q,c)) return; return this.setState({ask:{...a,why:c.whyAll||'nothing to apply'}}); } } /* "tower cut off": the frame's own verdict finds none, the thing's box is asked instead (Debug) */
     const QW=this.askQ(a.q), QM=QW&&this.askMatchOf(QW), QN=QW?(QM&&QM.maybe?'maybe ':'')+this.askQName(QW):'', rep=QW?(/\beverything\b/.test(c.plan.report)?c.plan.report.replace(/\beverything\b/,QN):QN+' · '+c.plan.report):c.plan.report; /* the without is named too: “bund and night” not “tower” */ /* what the photos show is named where the line ran on what the match kept */ const ops=c.plan.ops, lab='ask · '+rep+this.askThingSay(a.q), op=k=>ops.find(o=>o.op===k), view=op('view'), grp=op('group'), ord=op('order'), mk=op('mark'), md=op('mode'), lk=op('lock'), marks=ops.filter(o=>o.op==='keep'||o.op==='unkeep'), cv=window.luminaCanvas; let ids=[], did=false, patch=null;
     const no=why=>this.setState({ask:{...a,why}});
+    // a temporary view ("go through the storefronts one by one", "compare these side by side", "just these in a grid", "full screen this one"): it opens on what the line found,
+    // else on what shows (or the selection); the canvas under it is left as it is and esc comes back to it. Not an undo step: the decisions made in it are
+    { const tv=ops.find(o=>o.op==='tv'&&o.kind); if(tv&&!marks.length&&!op('look')){ const r=this.tvOpen(tv.kind,view?view.ids:tv.kind==='full'&&!view?null:'these',{say:QN||''}); if(!r.ok) return no(r.why);
+      this._askLast=a.q.trim(); this.askHAdd(this._askLast); this.askUse(); clearInterval(this._awT); clearTimeout(this._amT); const el=this.askRef.current; if(el&&document.activeElement===el) el.blur(); return this.setState({ask:null}); } }
     const tq=this.askThingQ(c), tids=view?(tq?this.askThingSet(c,tq):view.ids):[]; if(view&&!marks.length&&((ord&&ord.by==='sharp')||tq)&&this.askThingGo(a,c,tids,tq)) return; /* a named thing ranked, or judged, by its own box: found first (Debug) */
     if(tq&&view){ const TJ=this.askThingIds(a,tq,tids); if(TJ){ if(!TJ.ids.length) return no(this.askThingSay(a.q).replace(/^ · /,'')); view.ids=TJ.ids; } } /* judged by the thing's box: the frame's own verdict steps aside */
     // the first pass (clear the deck): with a canvas that has it, the proposed picks go to the canvas and its keys take over (⏎ keeps, ↓ passes the row); the line closes, as for pick one
@@ -2741,6 +2819,7 @@ class Component extends DCLogic {
         shot:[['body',[cf.model,cf.serial?'№ '+cf.serial:''].filter(Boolean).join(' · ')],['lens',cf.lens||''],['exposure',[F.exp(cf.exp),F.f(cf.fnum),F.iso(cf.iso)].filter(Boolean).join(' · ')],['focal',F.fl(cf.fl)],['comp',cf.evc?F.ev(cf.evc)+' EV':''],['time',cf.sec||''],['frame',cf.seq!=null?cf.seq+' / '+(cf.seqLen||(g?g.frames.length:'')):'']].filter(x=>x[1]).map(([k,v])=>({k,v})),
         check:this.checks(cf,g), camLine:[cf.model,cf.lens,[F.exp(cf.exp),F.f(cf.fnum),F.iso(cf.iso)].filter(Boolean).join(' · '),F.fl(cf.fl),cf.evc?F.ev(cf.evc)+' EV':''].filter(Boolean).join('  ·  '), measLine:this.checks(cf,g).map(x=>x.k+' '+x.v).join('  ·  '),
         info:[cf.file+((this._edited||new Set()).has(cf.id)?' · edited':'')+(cf.unread?' · can\'t be read · '+this.fmtB(cf.bytes||0):cf.nopv?' · no preview in this file':cf.lowpv?' · low-res preview':'')+(mk==='out'?' removed':''),cf.model,cf.lens,F.exp(cf.exp),F.f(cf.fnum),F.iso(cf.iso),F.fl(cf.fl),F.ev(cf.evc),cf.sec,cf.pw&&cf.ph?cf.pw+'×'+cf.ph:'',F.mb(cf.bytes),cf.seq!=null?'seq '+cf.seq+'/'+(cf.seqLen||(g?g.frames.length:'')):'',st?'★'.repeat(st):'',lb||''].filter(Boolean).join(' · ')}; if(s.fromSave) out.big.dbl=e=>{ e&&e.preventDefault&&e.preventDefault(); this.backToSave(); }; } else out.big={};
+    out.tv=v==='cull'&&s.tv&&this.data.order.length?{on:true,el:this.tvEl(),full:s.tv.k==='full'?'1':'0',kind:s.tv.k,top:s.tv.k==='full'?'0':'52px',bot:s.tv.k==='full'?'0':'34px',z:s.tv.k==='full'?60:14,...(s.tv.k==='full'?{}:{})}:{on:false};
     // ? sheet: grammar verbatim + this shoot
     const S=LuminaV4.grammarSections(), head=LuminaV4.GRAMMAR.split('\n')[0].replace(/\s*\(v[^)]*\)/,''), fx=LuminaV4.facts(this.data,this.failList());
     const sec=x=>({h:x.h||head,lines:x.lines.map(([k,t])=>({k,t,go:null}))}), by=h=>S.filter(x=>h.includes((x.h||'').split(' ')[0]));
