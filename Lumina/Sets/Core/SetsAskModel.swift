@@ -534,4 +534,89 @@ extension SetsAskModel {
         }
     }
 }
+// The ask line's planner (Debug builds only, docs/ask-canvas/SPEC.md §4): a Qwen3.5-4B LoRA fine-tuned on the ask → program
+// pairs (Tools/ask-planner, trained on Tinker from text only) and run on this Mac as 4-bit MLX by LM Studio on the loopback.
+// The page asks it after ⏎ only, when the line's own reading didn't cover the whole ask, and in the background (shadow) on
+// asks the line did read. One copy of the model, ever: `warm` looks at what LM Studio has loaded first and loads only when
+// none is (its just-in-time load of `plannerKey`); a model loaded by hand under the identifier `ask-planner` is used as is.
+// The prompt is plumbing's (the system line and the planner card, Tools/ask-planner/sys.json + card.mjs); the think block
+// is closed in the prompt, as training had it (Qwen3.5's chat endpoint thinks for every token it is allowed). Text in, text out.
+actor SetsAskPlannerLM {
+    static let base = "http://127.0.0.1:1234"
+    /// The model LM Studio lists for the planner folder (`~/.lmstudio/models/lumina/ask-planner-s1-r16` → the LoRA's MLX export);
+    /// LUMINA_ASK_PLANNER_MODEL names another.
+    static let plannerKey = ProcessInfo.processInfo.environment["LUMINA_ASK_PLANNER_MODEL"] ?? "ask-planner-s1-r16"
+    static let aliases: Set<String> = ["ask-planner", plannerKey]
+    static let maxSystem = 4000, maxUser = 6000, maxTokens = 300
+    private let session: URLSession = {
+        let c = URLSessionConfiguration.ephemeral
+        c.timeoutIntervalForRequest = 20      // a just-in-time load takes 3–8 s before the first token
+        c.timeoutIntervalForResource = 25
+        c.waitsForConnectivity = false
+        c.urlCache = nil
+        c.httpCookieStorage = nil
+        c.connectionProxyDictionary = [:]
+        return URLSession(configuration: c)
+    }()
+    /// The identifier the loaded copy answers to (nil until `warm` found or loaded one).
+    private(set) var loaded: String?
+    private var warming: Task<[String: Any], Never>?
+
+    private func json(_ path: String, body: [String: Any]?) async -> [String: Any]? {
+        guard let url = URL(string: Self.base + path) else { return nil }
+        var req = URLRequest(url: url)
+        if let body { req.httpMethod = "POST"; req.setValue("application/json", forHTTPHeaderField: "Content-Type"); req.httpBody = try? JSONSerialization.data(withJSONObject: body) }
+        do {
+            let (d, r) = try await session.data(for: req)
+            guard (r as? HTTPURLResponse)?.statusCode == 200, d.count < 400_000 else { return nil }
+            return try JSONSerialization.jsonObject(with: d) as? [String: Any]
+        } catch { LuminaLog.app.info("ask planner: no answer (\(error.localizedDescription, privacy: .private))"); return nil }
+    }
+
+    /// The planner's identifier among the models LM Studio has loaded now (nil: none loaded, or no LM Studio).
+    private func loadedNow() async -> String?? {
+        guard let j = await json("/api/v0/models", body: nil), let list = j["data"] as? [[String: Any]] else { return .none }
+        let ids = list.filter { ($0["state"] as? String) == "loaded" }.compactMap { $0["id"] as? String }
+        return .some(ids.first { Self.aliases.contains($0) })
+    }
+
+    /// Ready the planner (on shoot open, `.utility`): {ready, model, loaded: "found"|"loaded", ms} or {ready: false, why}.
+    /// Never loads a second copy: a loaded one is used; a load runs once at a time.
+    func warm() async -> [String: Any] {
+        if let w = warming { return await w.value }
+        let t = Task<[String: Any], Never>(priority: .utility) {
+            let t0 = Date()
+            guard let now = await self.loadedNow() else { return ["ready": false, "why": "no LM Studio on 127.0.0.1:1234"] }
+            if let id = now { await self.setLoaded(id); return ["ready": true, "model": id, "loaded": "found", "ms": Int(Date().timeIntervalSince(t0) * 1000)] }
+            // none loaded: one token through the just-in-time load
+            let body: [String: Any] = ["model": Self.plannerKey, "prompt": "<|im_start|>user\nhi<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n", "max_tokens": 1, "temperature": 0]
+            guard await self.json("/v1/completions", body: body) != nil, let again = await self.loadedNow(), let id = again else {
+                return ["ready": false, "why": "LM Studio has no \(Self.plannerKey) to load"]
+            }
+            await self.setLoaded(id)
+            return ["ready": true, "model": id, "loaded": "loaded", "ms": Int(Date().timeIntervalSince(t0) * 1000)]
+        }
+        warming = t
+        let r = await t.value
+        warming = nil
+        return r
+    }
+    private func setLoaded(_ id: String) { loaded = id }
+
+    /// One program for one ask: {text, model, ms, tokens} or nil (no model, a timeout, an answer of the wrong shape).
+    func plan(system: String, user: String) async -> [String: Any]? {
+        guard !user.isEmpty, system.count <= Self.maxSystem, user.count <= Self.maxUser else { return nil }
+        if loaded == nil { _ = await warm() }
+        guard let id = loaded else { return nil }
+        let prompt = "<|im_start|>system\n" + system + "<|im_end|>\n<|im_start|>user\n" + user + "<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
+        let body: [String: Any] = ["model": id, "prompt": prompt, "max_tokens": Self.maxTokens, "temperature": 0, "stop": ["<|im_end|>"]]
+        let t0 = Date()
+        guard let j = await json("/v1/completions", body: body), let ch = (j["choices"] as? [[String: Any]])?.first, let text = ch["text"] as? String else {
+            loaded = nil   // unloaded meanwhile (LM Studio's idle TTL): warm again on the next ask
+            return nil
+        }
+        let used = (j["usage"] as? [String: Any])?["completion_tokens"] as? Int ?? 0
+        return ["text": String(text.prefix(4000)), "model": id, "ms": Int(Date().timeIntervalSince(t0) * 1000), "tokens": used]
+    }
+}
 #endif

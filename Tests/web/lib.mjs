@@ -190,7 +190,7 @@ export class Bridge {
   async serve(msg) {
     const { op } = msg; this.calls.push(op); (this.last = this.last || {})[op] = msg;
     // A Release app (bridge.release): the Debug-only ops are not there, so the call fails as an unknown op does in SetsBridge.
-    if (this.release && ['askModel', 'askLocate', 'askIndex', 'askAges', 'askPeople', 'signals', 'signalsQuery'].includes(op)) { (this.refused = this.refused || []).push(op); throw new Error('unknown op ' + op); }
+    if (this.release && ['askModel', 'askLocate', 'askIndex', 'askPlanLoRA', 'askPlanWarm', 'askAges', 'askPeople', 'signals', 'signalsQuery'].includes(op)) { (this.refused = this.refused || []).push(op); throw new Error('unknown op ' + op); }
     switch (op) {
       case 'ready': this.readyMsg = msg; return !(msg.missing && msg.missing.length);
       case 'recents': return this.index.map(s => ({ id: s.id, d: s.d, n: s.n, dec: s.dec || 0, kp: s.kp || 0, last: s.last || '', where: s.path }));
@@ -274,6 +274,13 @@ export class Bridge {
       case 'askPrompt': { (this.promptAsks = this.promptAsks || []).push(msg); return { system: 'OPS\n{"op":"view","on":SET}', user: 'STATE\n' + (msg.card || '') + '\n\nASK: ' + msg.ask, ops: ['view'], examples: [], tokens: Math.ceil(((msg.card || '').length + msg.ask.length + 40) / 3.6), ms: 1 }; }
       case 'askPlan': { (this.planAsks = this.planAsks || []).push(msg); const a = typeof this.plan === 'function' ? this.plan(msg) : this.plan;
         return a ? Object.assign({ available: true, model: 'stub', valid: true, errs: [], how: 'free', ops: ['view'], tokens: 100, ms: 3 }, a) : { available: false, why: 'off', ms: 0 }; }
+      // the ask line's fine-tuned planner (Debug: SetsAskPlannerLM on the loopback): bridge.planner = {program} | text | (msg => either) | null;
+      // bridge.plannerMs delays the answer (the model's ~0.5–1 s); every call kept in bridge.plannerAsks
+      case 'askPlanLoRA': { (this.plannerAsks = this.plannerAsks || []).push(msg); const a = typeof this.planner === 'function' ? await this.planner(msg) : this.planner; if (a == null) return null;
+        if (this.plannerMs) await new Promise(r => setTimeout(r, this.plannerMs));
+        const text = typeof a === 'string' ? a : a.text != null ? String(a.text) : JSON.stringify(a.program); let program = null; try { program = JSON.parse(text); } catch (_) {}
+        return { text, model: a.model || 'ask-planner-stub', ms: a.ms != null ? a.ms : this.plannerMs || 5, tokens: 20, program, valid: !!(program && Array.isArray(program.do)), errs: program ? [] : ['no JSON'] }; }
+      case 'askPlanWarm': { this.plannerWarm = (this.plannerWarm || 0) + 1; return { ready: this.planner != null, model: 'ask-planner-stub', loaded: 'found', ms: 1 }; }
       // SetsAskLog: one ask and the owner's next move, appended to the open shoot's asks.jsonl. Here: kept in bridge.askLogs.
       case 'askLog': { const r = msg.rec; if (!r || typeof r.q !== 'string' || !r.outcome) return false; (this.askLogs = this.askLogs || []).push(r); return true; }
       // the ask line's model (Debug: SetsAskModel on the loopback): bridge.askModel = {steps, cant} | (msg => answer) | null

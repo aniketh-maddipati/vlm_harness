@@ -177,17 +177,19 @@ it; a page reload returns to the open shoot, a relaunch starts on Open. A branch
 work included; one `dev.sh` at a time (a second is refused, exit 75). It is not what ships: Edit latency, the
 sandbox and the release settings are judged on the Release app or the probe.
 
-**Photos and Video in one window (Debug builds and the Stills web preview).** Both pages carry a Photos / Video
-switch beside the wordmark, shown only when the host sets `window.luminaSwitch` (Release sets none, so it shows
-no switch and no Skim). A Debug build injects every script (plumbing and Skim's host each do nothing on the other
-page) and the switch, or View ▸ Photos / Video, loads the other page in the same window
+**Photos and Video in one window (the Lumina app, Debug and Release, and the Stills web preview).** Ruled
+2026-12-03: "fuse the apps but keep the workflows separate". Both pages carry a Photos / Video switch beside the
+wordmark, shown only when the host sets `window.luminaSwitch` (every build of the Lumina app does; Lumina Skim sets
+none). The Lumina app injects every script (plumbing and Skim's host each do nothing on the other page) and serves
+both pages' files; the switch, or View ▸ Photos / Video, loads the other page in the same window
 (`SetsWindowController.switchPage`, bridge op `switchPage`): Pick's shoot is closed and saved first and reopens on
-the way back; Skim's clips, marks and view come back as ⌘R's reload brings them. The Stills preview builds
-`skim.html` beside its `index.html`, under the same content policy (`build-skim-preview.py --beside-stills`).
+the way back; Skim's clips, marks and view come back as ⌘R's reload brings them. Each side keeps its own Open:
+stills are opened on Photos, clips on Video. The app starts on Photos; both sides share its container. The Stills
+preview builds `skim.html` beside its `index.html`, under the same content policy (`build-skim-preview.py --beside-stills`).
 
 **Skim, the video step.** It ships as its own app, "Lumina Skim" (`LUMINA_APP=skim bash Scripts/release.sh local|dmg`:
-`Config/Skim.xcconfig` on the same target, bundle id `com.aniketh.lumina.skim`, `LUMINA_SKIM_APP` shows Skim only; the
-Lumina app refuses `skim…` ops). `bash Scripts/dev-skim.sh --watch` keeps a
+`Config/Skim.xcconfig` on the same target, bundle id `com.aniketh.lumina.skim`, `LUMINA_SKIM_APP` shows Skim only;
+Pick's page never reaches `skim…` ops), and as the Lumina app's Video side. `bash Scripts/dev-skim.sh --watch` keeps a
 second dev app, "Lumina Skim" (bundle id `com.lumina.app.skim`, its own container, build folder and lock), beside
 "Lumina Dev". It shows `Lumina Skim v3.dc.html` instead of Pick (`SetsPage`, `LUMINA_PAGE=skim`): no plumbing, no
 Edit canvas, no card watcher; the menu's ⌘-keys come back to the page as its own keys. Edit the page in
@@ -298,6 +300,9 @@ after: the gate is fast, the full checks run right after and revert what they br
   or LUMINA_LONG), each `Tools/loop/metrics/*.sh OUTDIR` (writes `OUTDIR/<name>.json`: `prosim`, `speed`), the planner's
   newest held-out eval. Then a `scoreboard.jsonl` row (`python3 Scripts/scoreboard.py`), a `regression` issue per number
   worse than the last row beyond `scoreboard.TOLERANCE`, and `inbox/<sha8>.json` (verdict, lander, changes) for live-loop.
+- **The agents follow hot/dev by themselves:** after every push (land.sh, a batch, verify.py's revert), on every kick and in the
+  5-min heartbeat, `validator.py ensure` copies `loop/bin` from the hot checkout and reloads any launchd plist hot/dev's
+  `validator.py` writes differently (`inbox/agents-reloaded-<time>-<who>.json`). Nobody runs `install` after a loop change.
 - **Stop:** `bash Scripts/stop_tests.sh` stops a run and clears both queues; `--off` stops everything (nothing is queued while
   `.tests-off` exists). `python3 Scripts/validator.py status | uninstall | install`, `python3 Scripts/verify.py status`.
 

@@ -2,7 +2,7 @@ import Foundation
 
 // The ask line's real-ask log, in every build (`askLog`): one line per ask the owner ran (⏎ in the line), with what the
 // grammar read it as, how many photos it came to, whether it was applied, and what the owner did next: kept it, took it
-// back with ⌘Z, left with Esc, or typed another ask within 20 s. Plumbing watches for the next move and sends the record
+// back with ⌘Z, left with Esc, or typed another ask within 10 s. Plumbing watches for the next move and sends the record
 // once it is known. It is the data set for the ask line's planner (Tools/ask-log/export.py →
 // ~/LuminaEvidence/ask-planner/real-asks.jsonl), read by hand on the Mac.
 //
@@ -15,11 +15,13 @@ enum SetsAskLog {
     static let cap = 256 * 1024
     /// The record's version: export.py reads by it.
     static let version = 1
-    /// What the next move was. `none`: 20 s passed after an ask that was not applied; `left`: the page went away first.
+    /// What the next move was. `none`: 10 s passed after an ask that was not applied; `left`: the page went away first.
     static let outcomes: Set<String> = ["kept", "undo", "esc", "retyped", "none", "left"]
     static let maxText = 400, maxWhy = 200, maxParsed = 4096, maxFixes = 16, maxWord = 64, maxOps = 4096, maxLooks = 8192
     /// Which level of the line answered: its grammar, a word fix, a stored example, the planner, or the image match.
     static let levels: Set<String> = ["grammar", "word", "example", "planner", "match", "none"]
+    /// The label an ask carries for the planner's training rows (Tools/ask-planner/export-log.mjs).
+    static let labels: Set<String> = ["kept", "bad", "rephrase"]
 
     /// The record as it is stored, or nil when it isn't one (no text, an unknown outcome). Only known fields are kept, each
     /// cut to size; the time and build are the Mac's.
@@ -53,6 +55,11 @@ enum SetsAskLog {
             if !m.isEmpty { r["lemmas"] = m }
         }
         if let ok = body["ok"] as? Bool { r["ok"] = ok }
+        // the training label (kept: no ⌘Z within 10 s and no rephrase; bad: ⌘Z within 10 s; rephrase: the plan kept after a
+        // rephrase, recorded for the first wording) and the planner's shadow answer (Debug: what it would have done; never run)
+        if let l = body["label"] as? String, labels.contains(l) { r["label"] = l }
+        if let v = body["via"] as? String, v == "rephrase" { r["via"] = v }
+        if let sh = body["shadow"] as? [String: Any], JSONSerialization.isValidJSONObject(sh), let d = try? JSONSerialization.data(withJSONObject: sh), d.count <= maxOps { r["shadow"] = sh }
         if let p = body["parsed"], JSONSerialization.isValidJSONObject(["p": p]),
            let d = try? JSONSerialization.data(withJSONObject: ["p": p]), d.count <= maxParsed + 8 { r["parsed"] = p }
         if let f = body["fixes"] as? [String: Any] {
