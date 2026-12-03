@@ -49,34 +49,35 @@ then one line: result, N, wall time, cost of the run and of all runs. Logs and `
 
 ## Suites
 
-`suites.sh`, the Linux-capable rows of `Scripts/ci_local.sh` / `lumina.yml`: the lumina-core and ask grammar
-fixtures, `ask-ops`, `trust_check`, `make culleval-test / parity-test / masklab-test`, Skim's node tests, the 16
-Chromium suites in `Tests/web`, and `webkit.py` under xvfb (Linux only; `--local` skips it on a Mac).
-Not here: `Tests/linux-swift` (no Docker in the sandbox), and everything Mac-only (probe, XCTest, WKWebView,
-Safari). When `Scripts/web_suites.sh` lands, its map replaces `suites.sh` and this becomes its `--remote solari`.
+Every suite `Scripts/web_suites.sh --list` names (fixtures, units, pages; each runs remotely through its own
+`web_suites.sh --one`, as on the Mac; ALONE suites such as ask-speed run one at a time after the rest), plus
+`suites.sh`'s extras: `ask-ops`, `trust_check`, `make culleval-test / parity-test / masklab-test`, `webkit.py`.
+`bash Scripts/web_suites.sh --remote solari [-j J] [--all | --only a,b | FILE…]` sends web_suites' own selection here
+(`SOLARI_N` sandboxes). Ships HEAD: commit first (local web_suites also sees uncommitted files).
+Left out of `--all`: `speed` (reads the owner's fixtures in `~/LuminaEvidence`, which never leave the Mac) and
+`webkit` (Debian 12's WebKitGTK 2.50 fails its selftest read, "Unsupported result type"; CI's is Ubuntu 24.04 and a
+custom image is a paid-plan template). Not here: `Tests/linux-swift` (no Docker), probe, XCTest, WKWebView, Safari.
 
-## Measured (2026-12-03, HEAD bba5057e, Free plan)
+## Measured (2026-12-03, Free plan, 2 vCPU / 4 GB)
 
 | run | wall | pass | cost |
 |---|---|---|---|
-| Mac, `--local --all`, one after another, 5–6 workers busy | 754 s | 22/24 | — |
-| Solari N=1 × 1 job (2 vCPU / 4 GB) | 750 s (boot 62 s) | 20/24 + stills-preview after the `LUMINA_BUILD` fix | $0.033 |
-| Solari N=1 × 2 jobs | 412 s (boot 53 s) | 20/24 | $0.017 |
-| Solari N=4 / N=8 | not possible: Free allows 1 sandbox at a time (429 `ConcurrencyLimitExceeded`) | | |
-| setup snapshot, once | 234 s | | $0.011 (8.4 GB, under the 10 GB free) |
+| Mac `web_suites.sh --all -j4` (land.sh's runs, other sessions testing too) | 467–522 s | 91/101 | — |
+| Solari `--all --jobs 4`, 1 sandbox (101 web suites + 5 extras + ask-speed) | ≈ 650 s (boot 54 s) | 88/107 | ≈ $0.028 |
+| Solari, old 24-suite list: 1 job / 2 jobs | 750 / 412 s | 20/24 | $0.033 / $0.017 |
+| Solari N=4 / N=8 | not possible: Free allows 1 sandbox at a time (429); a second run waits for it | | |
+| setup snapshot, when setup.sh changes | 234–239 s | | ≈ $0.011 (8.4 GB; under the 10 GB free) |
 
-Per-suite times are the Mac's within a few seconds (plumbing-harness 91 vs 106 s, canvas-ops 92 vs 93 s):
-the suites mostly wait on the page, so two at a time in one sandbox nearly halves the wall time. Estimate for
-N=4 × 2 (Pro plan, 10 at a time): longest suite + boot, about 2.5 min, about the same cost.
-
-Differences from the Mac (findings in the tests, not the runner; Linux = what CI's Ubuntu job sees):
-- `ask-words`, `ask-line` fail on Linux Chromium: they clear the line with `Meta+A` (11× in ask-line), which selects
-  nothing off a Mac (`ControlOrMeta+A` would). Pass on the Mac.
-- `stills-preview` "a new day forgets every shoot" is load-sensitive (a 10 s `waitForFunction` whose timeout is
-  swallowed): fails on the busy Mac and at 2 jobs, passes on an idle sandbox.
-- `ask-ops` fails everywhere at bba5057e (`ask-ops.json` out of step with `lang.mjs`).
-- `webkit` (left out of `--all`): Debian 12's WebKitGTK 2.50 fails the selftest read ("Unsupported result type");
-  CI's is Ubuntu 24.04, and a custom Ubuntu image is a paid-plan template.
+Solari vs the Mac, same suites (9 differ; all Linux / headless differences, the same as CI's Ubuntu job would see):
+- `ask-line`, `ask-words`: clear the line with `Meta+A`, which selects nothing off a Mac. `ask-live`: expects the
+  Mac's "⌘Z" label, Linux shows "Ctrl+Z". `ingest-shoots` "a pattern shows the folder it makes as it is typed": the
+  same class (typing into a field).
+- `burst-compare` (⏎ → next burst p95 ≤ 100 ms: 123 / 161 ms on 2 vCPU at 4 jobs) and `skim-export-browser`
+  (animation timings): timing budgets on a slower machine.
+- `skim-look-browser`: no WebGL in the sandbox's headless Chromium (no GPU).
+- `skim-ask-video`: launches Google Chrome (`channel: 'chrome'`), not Playwright's Chromium.
+- `parity`: one state key differs (`04-cull-kept.state.json`: `toast`), a timing race.
+The other way: `plumbing-harness` failed on the busy Mac and passed on Solari.
 
 ## SDK
 

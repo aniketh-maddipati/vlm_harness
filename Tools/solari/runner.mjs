@@ -124,6 +124,9 @@ try {
     snap = await sbx.snapshot(snapName);
     await kill(sbx.id);
     console.log(`solari: ${snapName} built in ${secs(t)} s`);
+    // older setups: 8 GB each, and storage past 10 GB is billed
+    const old = []; for await (const o of client.listAllSnapshots({ kind: "sandbox" })) if (o.name?.startsWith("lumina-tests-") && o.name !== snapName) old.push(o);
+    for (const o of old) { try { await client.deleteSnapshot(o.id); console.log(`solari: deleted old snapshot ${o.name}`); } catch (e) { console.log(`solari: old snapshot ${o.name} not deleted: ${e.message}`); } }
   }
   if (flag("--setup-only")) { code = 0; throw "done"; }
 
