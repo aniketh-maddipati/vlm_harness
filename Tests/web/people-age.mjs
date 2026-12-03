@@ -103,6 +103,13 @@ await key('Slash', 300); await type('the kids'); await key('Enter', 600); v = aw
 ok(/^no the kids found · young ≈ 34 · older ≈ /.test(v.why) && v.groupBy === null, 'the kids: none here, said with the shoot\'s ages; the canvas stays', v.why);
 await shot('3-no-kids');
 
+// owner 2026-12-03: no confidence numbers for users. Outside Debug the sure tier is labelled with the word alone, a quiet "maybe", no counts
+await page.keyboard.press('Escape'); await wait(300); await L(() => document.activeElement && document.activeElement.blur());
+await L(() => { window.__dbgWas = [location.search, window.lumina.debug]; history.replaceState(null, '', location.pathname); window.lumina.debug = false; });
+await key('Slash', 300); await type('aunts and uncles'); await key('Enter', 700); v = await view();
+ok(v.rows[0] && v.rows[0].label === 'older relatives' && v.rows[1] && v.rows[1].label === 'maybe' && !/\d/.test(v.report) && v.cells === N, 'not Debug: "older relatives", then "maybe", no numbers on labels or the line', [v.rows.slice(0, 2).map(r => r.label), v.report]);
+await L(() => { history.replaceState(null, '', location.pathname + window.__dbgWas[0]); window.lumina.debug = window.__dbgWas[1]; });
+
 ok(errors.length === 0, 'no page errors', errors);
 await browser.close(); fs.rmSync(tmp, { recursive: true, force: true });
 console.log(fails.length ? `\n${fails.length} FAILED` : '\nall ok'); process.exit(fails.length ? 1 : 0);

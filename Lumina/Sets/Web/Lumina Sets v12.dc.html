@@ -2391,8 +2391,8 @@ class Component extends DCLogic {
     if(!G.co) return no('too few faces to read ages from');
     const B=this.data.byId, st=c.st, rs={...st,scope:st.scope.filter(x=>x.k!=='age'),arr:{}}, cand=rs.scope.length?A.resolve(rs,c.items,c.ctx).ids.map(String):this.data.order.slice(), t=id=>{ const x=B[id]&&B[id].path&&G.tier[B[id].path]; return x&&x[ag.v]||0; };
     const sure=cand.filter(id=>t(id)===1), maybe=cand.filter(id=>t(id)===2), N=sure.length+maybe.length; if(!N) return no('no '+word+' found · '+G.co.say);
-    const tiers=[]; if(sure.length) tiers.push({label:word+' · '+sure.length+' sure',ids:sure}); if(maybe.length) tiers.push({label:(sure.length?'':word+' ')+'· '+maybe.length+' maybe',ids:maybe});
-    const cv=window.luminaCanvas, lab='ask · '+word, rep=word+(sure.length?' · '+sure.length+' sure':'')+(maybe.length?' · '+maybe.length+' maybe':'')+' · the rest below', arg={groupBy:'tier',tiers,label:lab,_say:word,_why:{ages:G.co.say}};
+    const dn=Component.dbg(), tiers=[]; /* owner 2026-12-03: no confidence numbers for users; sure on top labelled, a quiet "maybe", the rest; Debug shows the counts */ if(sure.length) tiers.push({label:dn?word+' · '+sure.length+' sure':word,ids:sure}); if(maybe.length) tiers.push({label:dn?(sure.length?'':word+' ')+'· '+maybe.length+' maybe':'maybe',ids:maybe});
+    const cv=window.luminaCanvas, lab='ask · '+word, rep=dn?word+(sure.length?' · '+sure.length+' sure':'')+(maybe.length?' · '+maybe.length+' maybe':'')+' · the rest below':word+(maybe.length?' · maybe below':'')+' · then the rest', arg={groupBy:'tier',tiers,label:lab,_say:word,_why:{ages:G.co.say}};
     let drew=false; try{ drew=!!(cv&&cv.arrange&&cv.arrange(arg)===true); }catch(_){} if(!drew) return no('rows in tiers are not here yet');
     const n=(s.askCv||0)+1; (this._acvA=this._acvA||{})[n]=arg; this._acvN=n; this.apply({},lab,false,{askCv:n},{askCv:s.askCv||0});
     this._askLast=a.q.trim(); this.askHAdd(this._askLast); this.askUse(); this._askBase=null; const plan={ok:true,ops:[],undo:[],n:N,report:rep};
