@@ -153,6 +153,32 @@
     out.shifts = logic._shifts || [];
     return out;
   };
+  // The Photos / Video switch (Debug): where Pick was, kept in this window's sessionStorage (both pages share the lumina:// origin)
+  // when the switch closes the shoot (closeShoot({ keepView: true })), and put back once that shoot is read again on the way back:
+  // the step, the photo, the large view and the open stack, the tile size and the grid's scroll. Paths, not ids: ids are rebuilt.
+  const SWITCH_KEY = 'lumina-switch-view';
+  const viewOf = logic => {
+    const s = logic.state, el = logic.scrollRef && logic.scrollRef.current, g = s.open && logic.data.G[s.open];
+    return { id: shootId, view: s.view === 'import' ? 'import' : s.view, cur: pathOf(logic, s.cur) || null, large: !!s.large,
+      open: g ? pathOf(logic, g.frames[0].id) : null, tsz: s.tsz, top: el ? el.scrollTop : 0, at: Date.now() };
+  };
+  const switchKept = () => { try { return JSON.parse(sessionStorage.getItem(SWITCH_KEY) || 'null'); } catch (_) { return null; } };
+  let switchBack = 'idle';   // 'waiting' while a kept view waits for its shoot; 'done' once put back (SetsWindowController polls it)
+  const putBack = (logic, k) => {
+    try { sessionStorage.removeItem(SWITCH_KEY); } catch (_) {}
+    const idOf = {}; for (const [id, p] of Object.entries(logic.data.byId)) idOf[keyOf(p)] = id;
+    const cur = k.cur && idOf[k.cur], open = k.open && idOf[k.open], gid = open && logic.data.byId[open] && logic.data.byId[open].gid;
+    const st = {}; if (cur) st.cur = cur; if (k.tsz != null) st.tsz = k.tsz;
+    logic.setState(st, () => {
+      if (logic.state.view !== k.view) logic.setView(k.view, true);
+      if (k.view !== 'cull') { switchBack = 'done'; return; }
+      const more = {}; if (gid && logic.data.G[gid] && logic.data.G[gid].kind !== 'single') more.open = gid; if (k.large && cur) more.large = true;
+      logic.setState(more, () => requestAnimationFrame(() => requestAnimationFrame(() => {
+        const el = logic.scrollRef && logic.scrollRef.current; if (el && k.top != null) el.scrollTop = k.top;
+        switchBack = 'done';
+      })));
+    });
+  };
   // For the Open screen's recent cards: the same numbers the prototype's persist() keeps.
   const summary = logic => ({ n: logic.data.order.length, dec: logic.data.order.filter(id => !logic.undec(id)).length,
     kp: logic.kept().length, last: LuminaV4.fmt.base((logic.data.byId[logic.state.cur] || {}).file) || '' });
@@ -997,6 +1023,7 @@ ${GLOSS}`;
     logic.__luminaPlumbed = true;
     const gaps = missing(logic);
     if (gaps.length) { native('ready', { missing: gaps }); return; }
+    if (switchKept()) { switchBack = 'waiting'; if (typeof logic.landGo === 'function') logic.landGo(true); }
 
     // Parity mode (test only): the storage meter (header, Save) counts the Mac's working files in the app
     // and the browser's own storage in the prototype. Measure it the prototype's way so the twins compare.
@@ -1049,6 +1076,7 @@ ${GLOSS}`;
         if (logic.state.view !== to) logic.setView(to, true);
         if (to === 'cull' && !post.moved) { logic._landT = Date.now(); setTimeout(() => logic.land(), 0); }
       }
+      { const k = switchKept(); if (k && k.id && k.id === shootId && Date.now() - (k.at || 0) < 3600e3) setTimeout(() => putBack(logic, k), 30); }
       loadRecents(logic);
     };
 
@@ -2269,9 +2297,10 @@ ${GLOSS}`;
       const k = l.kept().length;
       return k && keepersOf(l) !== savedKeepers ? k : 0;
     },
-    closeShoot() {
+    closeShoot(opt) {
       const l = window.__lumina.logic(); if (!l) return;
       saveNow();
+      try { if (opt && opt.keepView && shootId && l.real) sessionStorage.setItem(SWITCH_KEY, JSON.stringify(viewOf(l))); else sessionStorage.removeItem(SWITCH_KEY); } catch (_) {}
       shootId = null; lastSaved = ''; base = null; savedKeepers = null; lastRead = null; lastL = null; cardIn = false; phoneAirdropShoot = null;
       window.lumina.readingCard = false; window.lumina.read = null;
       window.luminaCardGone(false);
@@ -2283,6 +2312,8 @@ ${GLOSS}`;
       return window.lumina.removeWorkingFiles().then(ok => { if (ok && l) { l.forget(); loadRecents(l); } return ok; });
     },
     recents() { const l = window.__lumina.logic(); if (l) loadRecents(l); },
+    // SetsWindowController, back on Photos after the switch: 'waiting' until the kept view is put back, then 'done' ('idle': none kept).
+    switchBack() { return switchBack; },
     // SetsBridge.dropped: `n` folders were dropped on the window. Each is asked for in turn: it joins the shoot that
     // is open, or opens one, and the step stays where it is.
     // SetsWindowController.folderBeside: the panel beside Lumina closed (folders chosen, cancelled, or a drop).
