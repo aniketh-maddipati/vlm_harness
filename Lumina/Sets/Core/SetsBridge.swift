@@ -775,6 +775,25 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             guard let p = Self.ingestPreview(body["preview"]), let found = await faces.faces(p) else { return (NSNull(), nil) }
             saveFacesSoon()
             return (found.map(\.dictionary), nil)
+        #if DEBUG || LUMINA_TOOLS
+        case "facesFill":
+            // Faces and eyes for a whole shoot, ahead of the signals (Debug builds only; Release has no such op): with
+            // `items`, every one of those previews not yet held is measured in the background, `SetsFaces.workers` at a
+            // time (a new list takes over from the last); with `hold` (ms, ≤ 10 s) the fill waits that long (the page's
+            // keys are being pressed); always answers how far it is and the photos taken in after `since` (its `seq`), by
+            // rel, as `faces` gives them. Kept with the shoot (`faces.json`), as `faces` is.
+            if let list = body["items"] as? [[String: Any]] {
+                faces.fill(list.compactMap(Self.ingestPreview))
+            }
+            if let ms = (body["hold"] as? NSNumber)?.doubleValue, ms > 0 { faces.hold(ms / 1000) }
+            let since = (body["since"] as? NSNumber)?.intValue ?? Int.max
+            let (seq, rows) = faces.since(since)
+            let prog = faces.progress
+            if prog.running || !rows.isEmpty { saveFacesSoon() }
+            var photos: [String: Any] = [:]
+            for (p, f) in rows { photos[p.rel] = f.map(\.dictionary) }
+            return (["measured": prog.measured, "total": prog.total, "running": prog.running, "seq": seq, "photos": photos], nil)
+        #endif
         case "tags":
             // The ask line's Vision tags (every build): for each preview named, the scene's labels, the count of faces and
             // the words read in it, found on the Mac by Vision; null for one that can't be read. Nobody is recognised,
