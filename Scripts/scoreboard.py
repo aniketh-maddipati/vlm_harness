@@ -30,6 +30,52 @@ TOLERANCE = {
 }
 SPEED_KEYS = {"next_photo_p95_ms": "next photo", "zoom100_p95_ms": "100 %"}
 
+# The owner's Debug goals (2026-12-03), checked on every row: green / red / "–" (no number yet).
+# Where a number comes from: phrases.json (Tools/loop/metrics/phrases.sh: first_result_p95_ms, pro_ok, pro_n),
+# prosim.json personas, speed.json (*_5k keys when the run is at 5,000 photos, else the plain ones),
+# the planner's held-out eval (program, unsafe).
+def _g(row, *path):
+    v = row
+    for k in path:
+        v = v.get(k) if isinstance(v, dict) else None
+    return v
+
+
+def _speed(row, key):
+    sp = row.get("speed") or {}
+    return sp.get(key + "_5k", sp.get(key))
+
+
+TARGETS = [
+    ("ask ⏎→result ms", lambda r: _g(r, "phrases", "first_result_p95_ms"), "<=", 150),
+    ("pro phrases /20", lambda r: _g(r, "phrases", "pro_ok"), ">=", 18),
+    ("wedding min/1k", lambda r: _g(r, "prosim", "wedding", "min_per_1000"), "<=", 15),
+    ("travel min/1k", lambda r: _g(r, "prosim", "travel", "min_per_1000"), "<=", 20),
+    ("prosim recall", lambda r: min([p.get("recall") for p in (r.get("prosim") or {}).values() if p.get("recall") is not None] or [None]) if r.get("prosim") else None, ">=", 0.90),
+    ("next p95 ms (5k)", lambda r: _speed(r, "next_photo_p95_ms"), "<=", 50),
+    ("Z→100% p95 ms", lambda r: _speed(r, "zoom100_p95_ms"), "<=", 150),
+    ("planner program %", lambda r: _g(r, "planner", "program"), ">=", 65),
+    ("planner unsafe", lambda r: _g(r, "planner", "unsafe"), "<=", 3),
+    ("web MB at 5k", lambda r: _speed(r, "web_memory_mb") or _g(r, "memory", "web_mb_5k"), "<=", 1536),
+]
+
+
+def targets(row):
+    """[(label, value, target, op, met: True/False/None)]"""
+    out = []
+    for label, get, op, want in TARGETS:
+        try: v = get(row)
+        except Exception: v = None
+        met = None if v is None else (v <= want if op == "<=" else v >= want)
+        out.append((label, v, want, op, met))
+    return out
+
+
+def targets_cell(row):
+    t = targets(row)
+    known = [x for x in t if x[4] is not None]
+    return f"{sum(1 for x in known if x[4])}/{len(known)}" + (f"+{len(t) - len(known)}?" if len(t) > len(known) else "")
+
 
 def rows():
     if not os.path.exists(FILE):
@@ -99,7 +145,7 @@ def cell_prosim(p):
 
 
 def table(rs):
-    head = f"{'sha':<9}{'at':<12}{'min':>4}  {'suites':<8}{'smoke':<6}{'scrn':<6}{'prosim m/1k·keep':<30}{'plan':<6}{'p95 nx/100%':<12}{'open':<5} landed"
+    head = f"{'sha':<9}{'at':<12}{'min':>4}  {'suites':<8}{'smoke':<6}{'scrn':<6}{'prosim m/1k·keep':<30}{'plan':<6}{'p95 nx/100%':<12}{'goals':<8}{'open':<5} landed"
     out = [head]
     for r in rs:
         s = r.get("suites") or {}
@@ -113,7 +159,7 @@ def table(rs):
         reg = f"  ⚠ {','.join(r['issues'])}" if r.get("issues") else ""
         out.append(f"{r['sha'][:8]:<9}{r.get('at', '')[5:16].replace('T', ' '):<12}{r.get('minutes', 0):>4.0f}  {suites:<8}"
                    f"{r.get('smoke', '–'):<6}{r.get('screens', '–'):<6}{cell_prosim(r.get('prosim')):<30}{plan:<6}{speed:<12}"
-                   f"{opened:<5} {land.get('branch', '–')}{reg}")
+                   f"{targets_cell(r):<8}{opened:<5} {land.get('branch', '–')}{reg}")
     return "\n".join(out)
 
 
@@ -121,12 +167,20 @@ def main(argv):
     p = argparse.ArgumentParser(prog="scoreboard.py")
     p.add_argument("-n", type=int, default=10)
     p.add_argument("--json", action="store_true")
+    p.add_argument("--targets", action="store_true", help="the last row against the owner's goals")
     o = p.parse_args(argv)
     rs = rows()[-o.n:]
     if o.json:
         for r in rs: print(json.dumps(r, ensure_ascii=False))
     elif not rs:
         print(f"no rows yet ({FILE})")
+    elif o.targets:
+        r = rs[-1]
+        print(f"goals at {r['sha'][:8]} ({r.get('at', '')}):")
+        for label, v, want, op, met in targets(r):
+            mark = "–" if met is None else ("✓" if met else "✗")
+            val = "no number yet" if v is None else (f"{v:.2f}" if isinstance(v, float) and v < 1 else f"{v:.0f}" if isinstance(v, (int, float)) else str(v))
+            print(f"  {mark} {label:<18} {val:>14}   target {op} {want}")
     else:
         print(table(rs))
         print("open now: " + " ".join(f"{a}={n}" for a, n in issue.counts().items()))
