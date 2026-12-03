@@ -139,6 +139,31 @@ if [[ -e $OFF ]]; then
   exit 75
 fi
 
+# One web-suites run on this Mac at a time (the guard's name is fixed): a second one waits in line for it
+# (LUMINA_WEB_SUITES_WAIT, default 30 min) instead of being refused. Then, with memory short (under 25 % free,
+# memory_pressure), at most 2 headless browsers at once.
+python3 - "${LUMINA_GUARD_DIR:-$HOME/LuminaEvidence}/.runs" "${LUMINA_WEB_SUITES_WAIT:-1800}" <<'PY' || { echo "REFUSED  another web-suites run kept the slot past ${LUMINA_WEB_SUITES_WAIT:-1800} s" >&2; exit 75; }
+import glob, json, os, sys, time
+runs, wait = sys.argv[1], float(sys.argv[2])
+def busy():
+    for f in glob.glob(os.path.join(runs, "*.json")):
+        try:
+            r = json.load(open(f)); os.kill(r["guard"], 0)
+            if r["name"] == "web-suites": return r
+        except Exception: pass
+t0, said = time.time(), False
+while True:
+    r = busy()
+    if not r: break
+    if not said: print(f"web_suites: waiting in line for the run from {r['cwd']} (since {r['started']})", flush=True); said = True
+    if time.time() - t0 > wait: sys.exit(1)
+    time.sleep(5)
+PY
+free="$(memory_pressure -Q 2>/dev/null | sed -n 's/.*free percentage: \([0-9]*\)%.*/\1/p')"
+if [[ -n $free && $free -lt 25 && $JOBS -gt 2 ]]; then
+  echo "web_suites: memory ${free}% free, -j$JOBS → -j2"; JOBS=2
+fi
+
 LOGS="$HOME/LuminaEvidence/web-suites/$(date +%Y%m%d-%H%M%S)-$$"
 mkdir -p "$LOGS"
 # The run itself, inside the guard: the parallel ones N at a time, then the alone ones one by one.

@@ -99,7 +99,7 @@ def cell_prosim(p):
 
 
 def table(rs):
-    head = f"{'sha':<9}{'at':<12}{'min':>4}  {'suites':<8}{'smoke':<6}{'scrn':<6}{'prosim m/1k·keep':<22}{'plan':<6}{'p95 nx/100%':<12}{'open':<5} landed"
+    head = f"{'sha':<9}{'at':<12}{'min':>4}  {'suites':<8}{'smoke':<6}{'scrn':<6}{'prosim m/1k·keep':<30}{'plan':<6}{'p95 nx/100%':<12}{'open':<5} landed"
     out = [head]
     for r in rs:
         s = r.get("suites") or {}
@@ -112,7 +112,7 @@ def table(rs):
         land = r.get("landed") or {}
         reg = f"  ⚠ {','.join(r['issues'])}" if r.get("issues") else ""
         out.append(f"{r['sha'][:8]:<9}{r.get('at', '')[5:16].replace('T', ' '):<12}{r.get('minutes', 0):>4.0f}  {suites:<8}"
-                   f"{r.get('smoke', '–'):<6}{r.get('screens', '–'):<6}{cell_prosim(r.get('prosim')):<22}{plan:<6}{speed:<12}"
+                   f"{r.get('smoke', '–'):<6}{r.get('screens', '–'):<6}{cell_prosim(r.get('prosim')):<30}{plan:<6}{speed:<12}"
                    f"{opened:<5} {land.get('branch', '–')}{reg}")
     return "\n".join(out)
 
