@@ -87,6 +87,9 @@ await key('Escape', 400); ok((await tv()) === null, 'esc closes side by side');
 await ask('just these in a grid', 600); t = await tv();
 ok(t && t.kind === 'grid' && (await L(() => document.querySelectorAll('[data-lumina="tv-grid"] [data-tv-id]').length)) === 3, '"just these in a grid": the 3 alone, big tiles', t);
 await shot('5-grid');
+{ const g = await L(() => { const l = __lumina.logic(), T = [...document.querySelectorAll('[data-lumina="tv-grid"] [data-tv-tile]')], img = T[0] && T[0].querySelector('img'), r = T.map(n => n.firstChild.getBoundingClientRect());
+    return { n: T.length, w: Math.round(r[0].width), want: l.tvTile(), sameRow: Math.round(r[0].top) === Math.round(r[1].top), left: Math.round(r[1].left - r[0].right), fit: img && img.style.objectFit, name: T[0] && T[0].lastChild.textContent, u: l.state.undo.length }; });
+  ok(g.n === 3 && g.w === g.want && g.sameRow && g.left === 8 && g.fit === 'cover' && /\S/.test(g.name), 'the grid is the Sort grid on the set: the canvas\'s tile size, its 8 px gap, cover, a name under each (not compare\'s big panes)', g); }
 // space: full screen on the photo the grid is on, esc back to the grid, esc back to the canvas
 await key('ArrowRight', 200); await key('Space', 300); t = await tv();
 ok(t && t.kind === 'full' && t.nested && t.id === SFid[1], 'space in the grid: that photo full screen', t);
@@ -96,11 +99,12 @@ ok((await tv()) === null && back.tiles === before.tiles && back.top === before.t
 await L(() => { const l = __lumina.logic(); l.askEnd(); }); await wait(400);
 
 // 4. full screen this one: the page's own photo view on the photo under the cursor (one way to do it); a view's own full screen is space inside it
-const cur = await L(() => __lumina.logic().state.cur);
+const cur = await L(() => __lumina.logic().state.cur), u0 = await L(() => __lumina.logic().state.undo.length);
 await ask('full screen this one', 500);
 ok((await tv()) === null && (await L(() => !!__lumina.logic().state.large)) && (await L(() => __lumina.logic().state.cur)) === cur, '"full screen this one": the photo view on the cursor’s photo', await L(() => ({ large: __lumina.logic().state.large, cur: __lumina.logic().state.cur })));
 await shot('6-full');
 await key('Escape', 400); ok(!(await L(() => !!__lumina.logic().state.large)) && (await L(() => __lumina.logic().state.cur)) === cur, 'esc: back, the cursor where it was');
+ok((await L(() => __lumina.logic().state.undo.length)) === u0, 'a view opened and closed is no undo step: ⌘Z is not spent on it (live pass fd88b9c4 B2)', [u0, await L(() => __lumina.logic().state.undo.length)]);
 r0 = await L(ids => window.luminaCanvas.view('full', ids, { at: 1 }), RVid); t = await tv();
 ok(r0.ok && t.kind === 'full' && t.id === RVid[1] && (await L(() => { const r = document.querySelector('[data-lumina="tv"]').getBoundingClientRect(); return r.top === 0 && r.height === window.innerHeight; })), 'view("full", ids): the whole window', t);
 await key('Escape', 400); ok((await tv()) === null, 'esc closes it');
@@ -113,6 +117,17 @@ ok((await tv()).at === 1, 'a click on a strip photo goes to it');
 ok((await L(() => window.luminaCanvas.view('compare', [__lumina.logic().data.order[0]]))).ok === false, 'side by side of one photo is refused, said why');
 ok((await L(() => window.luminaCanvas.view(null))).ok === true && (await tv()) === null, 'view(null) backs out');
 ok((await L(() => window.luminaCanvas.view('nope'))).ok === false, 'an unknown view is refused');
+// the op table (SPEC §3): tv through luminaCanvas.do, its can words, no undo step
+{ const u = await L(() => __lumina.logic().state.undo.length);
+  ok((await L(() => window.luminaCanvas.can({ op: 'tv' }))) === 'which view? one at a time, side by side, grid, full screen', 'can: tv without a kind asks which');
+  ok((await L(ids => window.luminaCanvas.can({ op: 'tv', kind: 'compare', ids: ids.slice(0, 1) }), RVid)) === 'side by side needs 2 photos or more', 'can: compare of one is refused in the view\'s own words');
+  r = await L(ids => window.luminaCanvas.do({ op: 'tv', kind: 'grid', ids }), RVid); t = await tv();
+  ok(r.ok && r.crumb === 'in a grid' && t && t.kind === 'grid' && t.ids.join() === RVid.join(), 'do({op: tv, kind: grid, ids}) opens the grid', [r, t]);
+  r = await L(() => window.luminaCanvas.do({ op: 'tv', close: true })); ok(r.ok && (await tv()) === null && (await L(() => __lumina.logic().state.undo.length)) === u, 'do({op: tv, close}) backs out; no undo step either way'); }
+// the line's word while the image match answers: loading… only while the models can still be loading, then what it is doing
+{ const w = await L(() => { const l = __lumina.logic(), W = window.lumina, had = W.match; if (!had) W.match = () => Promise.resolve(null); const R0 = l._amR; l._amR = { loaded: false };
+    const a = l.askMatchSay({ content: 'storefronts' }, { busy: true, t0: Date.now() }), b = l.askMatchSay({ content: 'storefronts' }, { busy: true, t0: Date.now() - 3000 }); l._amR = R0; if (!had) delete W.match; return [a, b]; });
+  ok(w[0] === 'loading…' && w[1] === 'looking for “storefronts”…', 'the match\'s word: loading… at first, then looking for “storefronts”… (the 8 s was the 4B check, not loading)', w); }
 // nothing in a view is saved as a set or kept in the session
 ok(!/strip|compare|tv/.test(JSON.stringify(await L(() => Object.keys(window.luminaState())))), 'luminaState carries no view');
 await finish();
