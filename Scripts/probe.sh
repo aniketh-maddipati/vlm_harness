@@ -129,7 +129,8 @@ if [[ -z ${LUMINA_PROBE_INNER:-} ]]; then
   [[ $rc == 0 ]] || { echo "probe build failed" >&2; exit 2; }
   export LUMINA_PROBE_OUT="$OUT" LUMINA_PROBE_INNER=1 LUMINA_PROBE_LIMIT="$limit"
   [[ $sandbox == 1 ]] && set -- sandbox "$suite" "$@" || set -- "$suite" "$@"
-  exec "${GUARD[@]}" --name probe --limit "$limit" --screen --sweep-under "$OUT" -- bash "$0" "$@"
+  # A name per caller: the screen flock (LUMINA_LOCK_WAIT) queues back-to-back probes; one fixed name refused them.
+  exec "${GUARD[@]}" --name "probe-$$" --limit "$limit" --screen --sweep-under "$OUT" -- bash "$0" "$@"
 fi
 # What is left of the limit: the probe ends itself (and detaches its images) just before the guard would.
 left() { local s=$((limit - SECONDS - 10)); echo $((s > 5 ? s : 5)); }
