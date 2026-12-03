@@ -45,7 +45,7 @@
   "expect": {
    "keep": 2,
    "out": 29,
-   "label": "kept 2 · rejected 29 · Cull"
+   "label": "kept 2 · rejected 29 · Sort"
   }
  },
  "rows": {

@@ -244,7 +244,7 @@ function rowScore(a,b,gap,gaps){ const recent=gaps.slice(-10).slice().sort((x,y)
 // Flagged frames are untouched. Returns {marks, undo}; undo = {label, prev:{id: previous mark or null}}.
 function sweep(marks,group,kept,flags){ const ids=Array.isArray(group)?group:group.frames.map(f=>f.id), m={...marks}, K=new Set(kept), prev={}; let k=0,x=0;
   ids.forEach(id=>{ if(flags&&flags[id]) return; const v=K.has(id)?'keep':'out'; prev[id]=marks[id]||null; m[id]=v; v==='keep'?k++:x++; });
-  return {marks:m,undo:{label:'kept '+k+' · rejected '+x+' · Cull',prev,kept:k,rejected:x}}; }
+  return {marks:m,undo:{label:'kept '+k+' · rejected '+x+' · Sort',prev,kept:k,rejected:x}}; }
 // Row header double-click: every undecided, unflagged frame in the row → verb ('keep' | 'out').
 function rowDone(marks,ids,verb,flags){ const m={...marks}, prev={}; let n=0; ids.forEach(id=>{ if(marks[id]||(flags&&flags[id])) return; prev[id]=null; m[id]=verb; n++; });
   return {marks:m,undo:{label:(verb==='keep'?'kept ':'rejected ')+n+' · row',prev}}; }
