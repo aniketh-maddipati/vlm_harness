@@ -113,7 +113,7 @@ const loaded = (page, n) => page.waitForFunction(n => { const l = __lumina.logic
   ok(/3 RAWs arrived/.test(await text(page, '[data-lumina="open-phone"]')), 'Open: the Phone tile says 3 RAWs arrived', await text(page, '[data-lumina="open-phone"]'));
   ok(s.thumbs.length === 3 && bridge.ad.thumbs.length === 3, 'each arrival\'s tile picture comes from the Mac', s.thumbs);
   let strip = await text(page, '[data-lumina="phone-arrived"]');
-  ok(/3 RAWs from phone/.test(strip) && /Open in Pick/.test(strip) && !/Add to shoot/.test(strip), 'the arrival strip offers Open in Pick', strip);
+  ok(/3 RAWs from phone/.test(strip) && /Open in Sort/.test(strip) && !/Add to shoot/.test(strip), 'the arrival strip offers Open in Sort', strip);
   // The same batch told twice (a reload's waiting list) is not doubled
   await page.evaluate(b => __lumina.phoneAirdrop(b), { raws: [{ name: 'DSC01001.ARW', size: 1 }], lossy: 0 }); await page.waitForTimeout(100);
   ok((await S(page)).files.length === 3, 'a name already waiting is not added twice');
@@ -121,8 +121,8 @@ const loaded = (page, n) => page.waitForFunction(n => { const l = __lumina.logic
   // The Phone photos page shows them and opens them in one click
   await page.evaluate(() => document.querySelector('[data-lumina="open-phone"]').click()); await page.waitForTimeout(200);
   pp = await phonePage(page);
-  ok(/Open 3 in Pick/.test(pp) && /the files stay in Downloads/.test(pp) && /DSC01002\.ARW/.test(pp), 'Phone photos: the arrivals, "Open 3 in Pick", and where the files stay', pp);
-  await clickText(page, '[data-screen-label="Phone upload"]', 'Open 3 in Pick');
+  ok(/Open 3 in Sort/.test(pp) && /the files stay in Downloads/.test(pp) && /DSC01002\.ARW/.test(pp), 'Phone photos: the arrivals, "Open 3 in Sort", and where the files stay', pp);
+  await clickText(page, '[data-screen-label="Phone upload"]', 'Open 3 in Sort');
   await loaded(page, 3); await page.waitForTimeout(400);
   s = await S(page);
   ok(JSON.stringify(bridge.ad.opens[0]) === JSON.stringify(['DSC01001.ARW', 'DSC01002.ARW', 'DSC01003.ARW']), 'the Mac is asked to open them by name', bridge.ad.opens);
@@ -201,7 +201,7 @@ const loaded = (page, n) => page.waitForFunction(n => { const l = __lumina.logic
     let t = await text(pg, '[data-lumina="open-phone"]');
     await pg.evaluate(() => __lumina.logic().setState({ phonePage: true })); await pg.waitForTimeout(150);
     let pt = await phonePage(pg);
-    ok(/1 RAW arrived/.test(t) && /IMG_0001\.DNG/.test(pt) && /Open 1 in Pick/.test(pt), 'scenario 1: one DNG on Open shows on the Phone tile (1 RAW arrived) and the Phone photos page', { t, pt });
+    ok(/1 RAW arrived/.test(t) && /IMG_0001\.DNG/.test(pt) && /Open 1 in Sort/.test(pt), 'scenario 1: one DNG on Open shows on the Phone tile (1 RAW arrived) and the Phone photos page', { t, pt });
     await clear();
 
     // 2. Twenty over a few seconds, in four batches as the watcher would report them
@@ -221,7 +221,7 @@ const loaded = (page, n) => page.waitForFunction(n => { const l = __lumina.logic
     ok(st.files.join() === 'IMG_0001.DNG' && st.lossy === 2 && /1 RAW from phone/.test(strip) && /2 came as HEIC\/JPEG/.test(strip), 'scenario 5: a mixed batch takes the RAW and counts the HEIC and JPEG once each', { st: st.lossy, strip });
     await pg.evaluate(() => __lumina.logic().setState({ phonePage: true })); await pg.waitForTimeout(150);
     pt = await phonePage(pg);
-    ok(/IMG_0002\.HEIC/.test(pt) && /IMG_0003\.jpg/.test(pt) && /2 HEIC\/JPG not added/.test(pt) && /Open 1 in Pick/.test(pt), 'scenario 4: HEIC and JPEG are shown by name as not added', pt);
+    ok(/IMG_0002\.HEIC/.test(pt) && /IMG_0003\.jpg/.test(pt) && /2 HEIC\/JPG not added/.test(pt) && /Open 1 in Sort/.test(pt), 'scenario 4: HEIC and JPEG are shown by name as not added', pt);
     await clear();
     await pg.evaluate(() => __lumina.phoneAirdrop({ raws: [], lossy: ['only.HEIC'] })); await pg.waitForTimeout(150);
     strip = await text(pg, '[data-lumina="phone-arrived"]');
@@ -255,7 +255,7 @@ const loaded = (page, n) => page.waitForFunction(n => { const l = __lumina.logic
     await pg.evaluate(() => __lumina.logic().setState({ phonePage: false })); await pg.waitForTimeout(120);
     strip = await text(pg, '[data-lumina="phone-arrived"]');
     ok(/3 RAWs from phone/.test(strip) && /1 JPEG or HEIC not added/.test(strip) && !/All Photos Data/.test(strip), 'scenario 13: Pixel, Samsung and generic .dng names are taken; the JPEG beside them is not, without the iPhone tip', strip);
-    await clickText(pg, '[data-lumina="phone-arrived"]', 'Open in Pick'); await loaded(pg, 3); await pg.waitForTimeout(300);
+    await clickText(pg, '[data-lumina="phone-arrived"]', 'Open in Sort'); await loaded(pg, 3); await pg.waitForTimeout(300);
     const bodies = await pg.evaluate(() => Object.values(__lumina.logic().data.byId).map(p => p.model).sort());
     const named = await pg.evaluate(() => [['Google', 'Pixel 9 Pro'], ['samsung', 'SM-S928B'], ['motorola', 'moto g power'], ['Apple', 'iPhone 16 Pro']].map(([make, model]) => (LuminaCore.phoneOf({ make, model }) || {}).short || null));
     ok(JSON.stringify(b.ad.opens[b.ad.opens.length - 1].slice().sort()) === JSON.stringify([PIXEL, SAMSUNG, GENERIC].sort()) && bodies.includes('Pixel 9 Pro'), 'scenario 13: they open in Pick by their own names; the Pixel is named Pixel 9 Pro', bodies);
@@ -322,7 +322,7 @@ const loaded = (page, n) => page.waitForFunction(n => { const l = __lumina.logic
     await o.page.evaluate(() => __lumina.logic().setView('import')); await o.page.waitForTimeout(200);
     await b.arrive(['DSC01001.ARW', 'DSC01002.ARW']); await o.page.waitForTimeout(300);
     let strip = await text(o.page, '[data-lumina="phone-arrived"]');
-    ok(/2 RAWs from phone/.test(strip) && /Add to shoot/.test(strip) && !/Open in Pick/.test(strip), 'a shoot is open: the arrival strip offers Add to shoot', strip);
+    ok(/2 RAWs from phone/.test(strip) && /Add to shoot/.test(strip) && !/Open in Sort/.test(strip), 'a shoot is open: the arrival strip offers Add to shoot', strip);
     await clickText(o.page, '[data-lumina="phone-arrived"]', 'Add to shoot');
     await loaded(o.page, n0 + 2); await o.page.waitForTimeout(400);
     let st = await o.page.evaluate(() => { const l = __lumina.logic(); return { view: l.state.view, paths: l.real.map(q => q.path), pic: l.real.filter(q => /\/\+Downloads\//.test(q.path)).every(q => q.src && !q.unread) }; });

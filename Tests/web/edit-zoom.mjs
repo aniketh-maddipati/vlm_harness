@@ -44,7 +44,7 @@ const st = () => L(() => {
 await key('ArrowRight', 300); await key('ArrowRight', 300);
 const g0 = await st();
 ok(g0.view === 'cull' && g0.t === 'single' && g0.row >= 2, 'the grid, cursor on a single tile in a row of 2+', g0);
-ok(JSON.stringify(g0.tabs) === JSON.stringify([['Open', 'false'], ['Pick', 'true'], ['Save', 'false']]), 'the tab strip reads Open · Pick · Save, Pick on; no Edit tab', g0.tabs);
+ok(JSON.stringify(g0.tabs) === JSON.stringify([['Open', 'false'], ['Sort', 'true'], ['Save', 'false']]), 'the tab strip reads Open · Sort · Save, Sort on; no Edit tab', g0.tabs);
 ok(g0.flush, 'flushKeys is still the page\'s (menu shortcuts run the queued keys first)');
 await snap(page, '1-grid');
 
@@ -109,6 +109,40 @@ ok(s.view === 'cull' && !s.large, 'Esc again closes the large view', s.large);
 // ——— a stack: E edits the stack's shown frame
 const stack = await L(() => { const l = __l(), c = l.layout().cells.find(x => x.t === 'stack'); if (c) l.setState({ cur: c.id, open: null }); return c ? c.id : null; }); await wait(400);
 if (stack) { await key('KeyE', 1200); s = await st(); ok(s.view === 'edit' && s.ecur === stack, 'E on a stack opens Edit on its shown frame', { ecur: s.ecur, stack }); await key('Escape', 1000); }
+
+// ——— the walk through the keepers carries the last look across rows (owner 2026-12-03, "Edit inside Sort"): a keeper with no
+// look of its own and none in its row is offered the last look (shown, not written); ⏎ takes it and moves on (one undo step),
+// → passes it, a slider takes it and changes it, ⌘Z brings the offer back
+{
+  const first = await L(() => { const l = __l(); l.setState({ large: false }); const c = l.layout().cells.find(x => x.ri === l.layout().rows.find(r => !r.hide).ri); l.setState({ cur: c.id }); return c.id; }); await wait(300);
+  for (const k of ['Enter', 'ArrowRight', 'Enter', 'Enter']) await key(k, 250);
+  await key('Meta+ArrowRight', 300); for (const k of ['Enter', 'Enter']) await key(k, 250);
+  await L(id => __l().setState({ cur: id }), first); await wait(300);
+  await key('KeyE', 1500);
+  const ed = () => L(() => { const E = window.luminaState.__owner, p = E.p(), k = E.key(p), note = (document.body.innerText.match(/(Matched to|The last look)[^\n]*/) || [''])[0];
+    return { cur: p.id, ri: p.ri, own: !!E.state.looks[k], tag: E.state.tags[k] || '', ev: E.val('ev'), offer: E.state.offer ? E.state.offer.id : null, offerEv: E.state.offer ? E.state.offer.L.ev ?? 0 : null, note, undo: E.state.undo.length, order: E.order().map(q => q.id) }; });
+  await L(() => { const E = window.luminaState.__owner; E._last = null; E._lastP = null; E.setState({ looks: {}, tags: {}, offer: null }); }); await wait(300);
+  let w = await ed();
+  ok(w.order.length >= 3 && new Set(w.order.map(id => id)).size === w.order.length, 'Edit walks the keepers (' + w.order.join(' ') + ')', w.order);
+  await key('Shift+Period', 400); const src = await ed();
+  ok(src.own && src.ev > 0, 'a look on the first keeper', src);
+  let hop = null; for (let i = 0; i < w.order.length && !hop; i++) { await key('ArrowRight', 600); const x = await ed(); if (x.ri !== src.ri) hop = x; }
+  ok(hop && hop.offer === hop.cur && !hop.own && hop.ev !== 0 && /The last look, from DSC\d+, offered: ⏎ takes it, → passes\./.test(hop.note), 'the first keeper of the next row is offered the last look: shown on it, not written, the note says so', hop);
+  await key('ArrowRight', 600); const passed = await L(id => { const E = window.luminaState.__owner; return !!E.state.looks[E.key(E.data.byId[id])]; }, hop.cur);
+  ok(!passed, '→ passes the offer: the photo keeps no look', passed);
+  await key('ArrowLeft', 600); w = await ed();
+  ok(w.cur === hop.cur && w.offer === hop.cur && !w.own, '← back: offered again', w);
+  await key('Shift+Period', 400); w = await ed();
+  ok(w.own && w.offer === null && Math.abs(w.ev - (hop.ev + 0.25)) < 0.06, 'a slider takes the offer and changes it: one look of its own', { ev: w.ev, offered: hop.ev });
+  await L(() => window.luminaEdit.undo()); await wait(500); w = await ed();
+  ok(w.cur === hop.cur && !w.own && w.offer === hop.cur, '⌘Z: no look again, the offer is back', w);
+  const u0 = w.undo; await key('Enter', 900); const took = await L(id => { const E = window.luminaState.__owner, k = E.key(E.data.byId[id]); return { own: !!E.state.looks[k], tag: E.state.tags[k] || '' }; }, hop.cur); w = await ed();
+  ok(took.own && /^last:DSC\d+/.test(took.tag) && w.cur !== hop.cur && w.undo === u0 + 1, '⏎ takes the offer and moves to the next keeper, one undo step', { took, cur: w.cur, undo: [u0, w.undo] });
+  await L(() => window.luminaEdit.undo()); await wait(500); w = await ed();
+  ok(w.cur === hop.cur && !w.own && w.offer === hop.cur, '⌘Z after ⏎: back on that photo, offered again', w);
+  await key('Escape', 1200); const g = await st();
+  ok(g.view === 'cull' && g.cur === hop.cur && !g.edited.includes(hop.cur), 'esc: the grid on that photo; an offer never taken leaves no edited dot', { view: g.view, cur: g.cur, edited: g.edited });
+}
 
 ok(errors.length === 0, 'no page errors', errors);
 await ctx.close(); await browser.close();

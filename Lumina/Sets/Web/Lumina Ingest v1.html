@@ -615,7 +615,7 @@ function drawFoot() {
     : copying() ? `copying ${fmt(S.cpDone)} of ${fmt(S.cpSent)}${cs > 2 ? ' · ' + Math.round((S.cpBytes - S.cpB0) / 1048576 / cs) + ' MB a second' : ''}`
     : S.held ? 'ready to copy' : S.cpSent ? 'all copied' : S.items.size ? 'all read' : '';
   const card = nextCard(), cardKey = card ? [['C', 'read ' + card.name]] : [];
-  const keys = S.items.size ? [['O', 'add']].concat(cardKey, S.held && !S.reading ? [['I', 'copy']] : [], [['/', 'find'], ['esc', 'clear'], ['= −', 'size']], toPick() ? [['⏎', 'open in Pick']] : []) : [['O', 'open']].concat(cardKey);
+  const keys = S.items.size ? [['O', 'add']].concat(cardKey, S.held && !S.reading ? [['I', 'copy']] : [], [['/', 'find'], ['esc', 'clear'], ['= −', 'size']], toPick() ? [['⏎', 'open in Sort']] : []) : [['O', 'open']].concat(cardKey);
   $('#keys').innerHTML = keys.map(([k, c]) => `<span class="cap">${k.split(' ').map((x) => `<b>${esc(x)}</b>`).join('')}${esc(c)}</span>`).join('');
 }
 function tripName() {
@@ -738,9 +738,9 @@ function toPick() {
 }
 async function openInPick() {
   const set = toPick(); if (!set) return;
-  say('Opening in Pick…', true);
+  say('Opening in Sort…', true);
   let r = null; try { r = await host.postMessage({ op: 'ingestToPick', paths: set.paths, keys: set.keys, whole: set.whole }); } catch (_) {}
-  if (r !== true) say((r && r.refused) || 'Pick could not open these');
+  if (r !== true) say((r && r.refused) || 'Sort could not open these');
 }
 
 // ---- keys, drop, size ----------------------------------------------------------------------------

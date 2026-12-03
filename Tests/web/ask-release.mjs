@@ -9,6 +9,9 @@
 //   - "a red car" is one phrase where Vision tagged a car (the scene map reads "car" as automobile, car, vehicle), not "car and red car";
 //   - "night" is the line's own rule (dark photos, measured on the page), not the image match alone (0 · 46 can't tell);
 //   - "highlights blown" says once, typing and on ⏎, that blown is not measured here; nothing goes to the match.
+//   Owner's "storefront" (2026-12-03: 6 shop windows, the line said "nothing here looks like “storefront” · 6 can't tell"):
+//   - a small can't-tell band at the top of the image ranking, no verifier to second it: "3 maybe “storefront”" typing, ⏎ shows those 3 (each tile
+//     wears "maybe"), one undo, esc shows all; a band over the cap (ASK_MAYBE) or one a photo outside it outscores stays "nothing here looks like … · N can't tell".
 //   A Debug host (loopback absent) still sends a word it can't read to the model: ask-model.mjs, ask-match.mjs.
 //   node Tests/web/ask-release.mjs
 import fs from 'fs'; import os from 'os'; import path from 'path';
@@ -32,7 +35,9 @@ const bridge = new Bridge(); bridge.release = true;
 // Vision's tags as Release now asks for them: faces on two photos, no label for a boat; a car on one (automobile, car, vehicle) and a vehicle on another
 bridge.tags = {}; for (let i = 0; i < N; i++) bridge.tags[rel(i)] = { labels: ['outdoor', 'sky', 'structure', ...(i === 3 ? ['automobile', 'car', 'vehicle'] : i === 5 ? ['vehicle'] : [])], faces: i === 2 || i === 4 ? 1 : 0, text: [] };
 bridge.siglip = {}; for (let i = 0; i < N; i++) bridge.siglip[rel(i)] = { boats: i < 2 ? 0.4 : 0.001, 'red car': i === 3 ? 0.3 : 0.001, car: i === 3 ? 0.3 : 0.001, giraffes: 0.0005, night: i < DK ? 0.05 : 0.001, highlights: 0.02 };
-bridge.siglipUnsure = { night: Array.from({ length: DK }, (_, i) => rel(i)) };   // what the match alone said on the night card: nothing strong, all can't tell
+for (let i = 0; i < N; i++) Object.assign(bridge.siglip[rel(i)], { storefront: i < 3 ? 0.05 - i * 0.01 : 0.001, signs: i === 0 ? 0.05 : i === 1 ? 0.03 : 0.001 });
+bridge.siglipUnsure = { night: Array.from({ length: DK }, (_, i) => rel(i)), storefront: [rel(0), rel(1), rel(2)], signs: [rel(1)] };
+bridge.siglipAlso = { storefront: [], signs: [] };   // SetsBridge's shape in Release: keep (empty, nothing seconded), the band in unsure   // what the match alone said on the night card: nothing strong, all can't tell
 bridge.matchLoadMs = 2500;   // the models load on the first ask (5.6 s live), not at launch
 const { ctx, page, errors } = await open(browser, bridge, { ask: true, config: { loopback: false, signals: false } });
 bridge.pending = dir; await page.evaluate(() => __lumina.openFolder());
@@ -107,6 +112,33 @@ ok(await L(() => __lumina.logic().askQ('highlights blown')) === null, 'askQ: "hi
   const typing = await say(); await page.keyboard.press('Enter'); await page.waitForTimeout(1000); const after = await why();
   ok(/not been measured/.test(typing) && /not been measured/.test(after) && !/highlights”/.test(after), 'highlights blown: "not measured" typing and after ⏎', { typing, after });
   ok(!(bridge.matchAsks || []).slice(hm0).length && !(await L(() => __lumina.logic().state.askView)), 'highlights blown: nothing asked of the match, nothing shown', (bridge.matchAsks || []).slice(hm0).map(x => x.content)); }
+
+// storefront: found nowhere (best 0.05 < 0.1), the Mac's can't-tell band is photos 0–2, the top of the ranking: offered as a maybe set
+{ await ask('storefront', false); await page.waitForFunction(() => { const l = __lumina.logic(), a = l.state.ask; const M = a && l.askMatchOf(l.askQ(a.q)); return M && !M.busy; }, null, { timeout: 8000 }).catch(() => {}); await page.waitForTimeout(300);
+  const typing = await L(() => document.querySelector('[data-lumina=ask-say]').textContent);
+  ok(/^3 maybe “storefront”/.test(typing) && !/nothing here|can’t tell/.test(typing), 'storefront typing: "3 maybe “storefront”", no "nothing here", no can\'t tell', typing);
+  const u0 = await L(() => __lumina.logic().state.undo.length);
+  await page.keyboard.press('Enter'); await page.waitForTimeout(1000);
+  ok(await shown() === 3, 'storefront ⏎: the 3 maybe photos are shown', await shown());
+  const r = await L(() => { const l = __lumina.logic(), a = l.state.ask, d = a && a.done; return { rep: d ? d.report : '', say: document.querySelector('[data-lumina=ask-say]').textContent, u: l.state.undo.length,
+    src: l.askWhyMap(true) || {}, why: l.askWhyMap() || {} }; });
+  ok(/maybe “storefront”/.test(r.rep) && !/nothing here/.test(r.say) && /⌘Z/.test(r.say), 'the bar says maybe “storefront” · ⌘Z undoes', r);
+  ok(r.u === u0 + 1, 'one step on the undo stack', [u0, r.u]);
+  ok(Object.values(r.src).length === 3 && Object.values(r.src).every(x => x === 'maybe') && Object.values(r.why).every(w => w[0] === 'storefront'), 'each tile wears "storefront · maybe"', r);
+  await L(() => __lumina.logic().undo()); await page.waitForTimeout(500);
+  ok(await shown() === N, 'storefront: one undo, every photo again', await shown());
+  await ask('storefront'); ok(await shown() === 3, 'storefront again: 3 shown', await shown());
+  await L(() => { const el = document.activeElement; if (el) el.blur(); }); await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+  ok(await shown() === N, 'esc shows all', await shown());
+  if (await shown() !== N) { await L(() => __lumina.logic().undo()); await page.waitForTimeout(400); } }
+// over the cap: said as before, nothing shown
+await L(() => { __lumina.logic().constructor.ASK_MAYBE = 2; __lumina.logic()._amC = {}; });
+await ask('storefront');
+ok(/nothing here looks like “storefront” · 3 can’t tell/.test(await why()) && !(await L(() => __lumina.logic().state.askView)) && await shown() === N, 'a band over the cap (2 here, 24 in the app): "nothing here … · 3 can\'t tell", nothing shown', [await why(), await shown()]);
+await L(() => { __lumina.logic().constructor.ASK_MAYBE = 24; __lumina.logic()._amC = {}; });
+// a band a photo outside it outscores is not the top of the ranking: declined
+await ask('signs');
+ok(/nothing here looks like “signs” · 1 can’t tell/.test(await why()) && await shown() === N, 'signs: a band under a photo it leaves out is no maybe set', [await why(), await shown()]);
 
 // "people" in Release: Vision's tags, not "has not been measured"
 await ask('people');
