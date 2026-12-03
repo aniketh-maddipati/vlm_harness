@@ -487,17 +487,21 @@ const EDIT={
 //   scopes [{v, t, n}] (the step's own choices, its label and its own count for each),
 //   dest ({to:'ask' | 'raw' | 'default'} or {path, name}: where it saves now), can {ask, raw, def} (which of those the step has),
 //   places [{name, path}] (folders the step lists and may save into), denied [{name, why}] (listed, but not to save into),
-//   opts [{key, t, v, vals?, needs?, off?, fixed?}] (each control the step shows now; off / fixed: why it can't be changed).
-// ops: scope (v), dest (to | path, name), option (key, v). undo: the same ops with what was set before. Nothing else is ever planned.
-const EX_OPT={jpg:'JPEGs',jpgPx:'JPEG size',rate:'Ratings',scenes:'Scenes as keywords',sorted:'Sorted timeline',lut:'Camera LUT',looks:'Looks',openFc:'Open in Final Cut',kw:'Maybe keyword'};
+//   opts [{key, t, v, vals?, needs?, off?, fixed?, kind?}] (each control the step shows now; off / fixed: why it can't be changed; kind: one of what is written, for "only").
+// ops: scope (v), dest (to | path, name), option (key, v); and two that do (2026-12-02, the ask line drives Export): go (the step's
+// own save, run now through the page's worker: "now", "go", "run"; only when ctx.can.go) and free (the step's clean-up of
+// Lumina's own working files after a save, "free", "clean up"; only when ctx.can.free). undo: the setting ops with what was
+// set before; go and free have none (nothing written is undone by the line). ctx.alias {rate:'xmp'} lets a step name one of its
+// options by a word of the other's. "only": sidecars only / jpegs only / raws only is that kind on and the other kinds off.
+const EX_OPT={jpg:'JPEGs',jpgPx:'JPEG size',raw:'RAW copies',xmp:'Sidecars',rate:'Ratings',scenes:'Scenes as keywords',sorted:'Sorted timeline',lut:'Camera LUT',looks:'Looks',openFc:'Open in Final Cut',kw:'Maybe keyword'};
 const exNorm=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');
 const exVal=v=>v===true?'on':v===false?'off':v==='full'?'full size':typeof v==='number'?v+' px':v===''?'none':'“'+v+'”';
 const exDest=d=>!d?'not set':d.to==='ask'?'asks where each time':d.to==='raw'?'next to each RAW':d.to==='default'?'the Save to folder':'→ '+d.name;
 const EXPORT={
   one:true, // every word is a setting of one step: "picks, then jpeg" is one statement, never steps
   words:{
-    stop:PICK.stop.concat(['save','saved','export','exported','write','written','send','as','into','onto','also','plus','include','including','included','add','turn','switch','set','make','want','use','go','goes',
-      'photos','photo','pictures','pics','shots','images','frames','stills','clips','clip','videos','video','footage','file','folder','drive','my','this','then','after','just','only','too','sidecars','sidecar','xmp','be','should','get','gets','their','every','them','it','now','there','here','ones','both']),
+    stop:PICK.stop.filter(w=>!['now','go','run','start','free','clear','clean'].includes(w)).concat(['save','saved','export','exported','write','written','send','as','into','onto','also','plus','include','including','included','add','turn','switch','set','make','want','use','goes',
+      'photos','photo','pictures','pics','shots','images','frames','stills','clips','clip','videos','video','footage','file','folder','drive','my','this','then','after','just','only','too','be','should','get','gets','their','every','them','it','there','here','ones','both']),
     not:['not','no','without','except','minus','but','isn\'t','isnt','aren\'t','arent','never','skip'],
     scope:[
       {k:'set',v:'picks',w:['picks','pick','kept','keeps','keepers','keeper','keep','selected','selects']},
@@ -507,9 +511,16 @@ const EXPORT={
       {k:'dest',v:'ask',w:['ask each time','ask every time','ask where','ask me where','ask me','ask']},
       {k:'dest',v:'default',w:['the save to folder','save to folder','default folder','usual folder','usual place']},
       {k:'opt',v:'jpg',w:['jpeg','jpegs','jpg','jpgs','finished jpegs','finished photos','finished','rendered','with edits','edits']},
-      {k:'optOff',v:'jpg',w:['ratings only','sidecars only','xmp only','rating files only','just ratings','just sidecars']},
+      {k:'opt',v:'raw',w:['raw copies','raw copy','copies of the raws','copy the raws','raws','raw','raw files','originals']},
+      {k:'opt',v:'xmp',w:['sidecars','sidecar','xmp','xmps','rating files','rating file']},
+      {k:'optOnly',v:'xmp',w:['ratings only','sidecars only','xmp only','rating files only','just ratings','just sidecars','only sidecars','only ratings','only the sidecars']},
+      {k:'optOnly',v:'jpg',w:['jpegs only','jpeg only','just jpegs','just the jpegs','only jpegs','only the jpegs']},
+      {k:'optOnly',v:'raw',w:['raws only','raw only','raw copies only','just raws','just the raws','only raws','only the raws']},
+      // the two that do: the step's own save, now, and its clean-up after one (each only where the step says it can)
+      {k:'go',v:true,w:['now','go','run','start','do it','go ahead','write them','save them','export them','right away']},
+      {k:'free',v:true,w:['free','free up','clean up','cleanup','clean','clear','free memory','free the memory','clear memory','clear working memory','working memory','free working files','clear working files','free the working files','clear the cache','clear cache','free space','free disk space']},
       {k:'px',v:'full',w:['full size','full res','full resolution','fullsize','original size']},
-      {k:'opt',v:'rate',w:['ratings','rating','rating files','favorites','favourites','rated']},
+      {k:'opt',v:'rate',w:['ratings','rating','favorites','favourites','rated']},
       {k:'opt',v:'scenes',w:['scenes','scene keywords','scenes as keywords','scene']},
       {k:'opt',v:'sorted',w:['sorted timeline','timeline','project','sorted']},
       {k:'opt',v:'lut',w:['lut','camera lut','luts']},
@@ -517,7 +528,7 @@ const EXPORT={
       {k:'opt',v:'openFc',w:['open in final cut','open final cut','final cut','open in fcp','fcp']},
       {k:'kw',v:'',w:['no keyword','without a keyword','no tag','untagged']},
       // read, and refused: the line fills the step in and does nothing else
-      {k:'never',v:'move',w:['trash','to trash','to the trash','move','moving','delete','deleting','remove','erase','empty','clear','clear working memory','working memory','clear memory','close','close the shoot','put back']},
+      {k:'never',v:'move',w:['trash','to trash','to the trash','move','moving','delete','deleting','remove','erase','empty','empty the trash','close','close the shoot','put back']},
       // which items, finer than the step's own choices: read so the line can say the step does not narrow
       {k:'only',v:'cuts',w:['cuts','cut','rejected','rejects','undecided','unmarked']}
     ].concat(PICK.scope.filter(e=>['is','focus','hi','sky','expo','eyes','has','part'].includes(e.k)),
@@ -526,9 +537,9 @@ const EXPORT={
     noop:PICK.noop.filter(w=>w!=='stuff')
   },
   qk:[],
-  say:{set:{picks:'picks',maybes:'picks + maybes',all:'everything'},opt:EX_OPT,only:{cuts:'cuts'},never:{move:'move / delete'}},
-  chip:c=>c.k==='optOff'?EX_OPT[c.v]+' off':c.k==='px'?exVal(c.v):c.k==='kw'?(c.v?'tagged “'+c.v+'”':'no keyword'):c.k==='dest'?(['ask','raw','default'].includes(c.v)?exDest({to:c.v}):'→ '+c.v):c.k==='nodest'?'to '+c.v:c.k==='flip'?'off':
-    ['set','opt','only','never'].includes(c.k)?null:(()=>{ const e=EXPORT.words.scope.find(e=>e.k===c.k&&e.v===c.v); return e?e.w[0]:null; })(),
+  say:{set:{picks:'picks',maybes:'picks + maybes',all:'everything'},opt:EX_OPT,only:{cuts:'cuts'},never:{move:'move / delete'},go:{true:'now'},free:{true:'free working files'}},
+  chip:c=>c.k==='optOnly'?EX_OPT[c.v]+' only':c.k==='go'?'now':c.k==='free'?'free working files':c.k==='px'?exVal(c.v):c.k==='kw'?(c.v?'tagged “'+c.v+'”':'no keyword'):c.k==='dest'?(['ask','raw','default'].includes(c.v)?exDest({to:c.v}):'→ '+c.v):c.k==='nodest'?'to '+c.v:c.k==='flip'?'off':
+    ['set','opt','only','never','go','free'].includes(c.k)?null:(()=>{ const e=EXPORT.words.scope.find(e=>e.k===c.k&&e.v===c.v); return e?e.w[0]:null; })(),
   word:c=>c.k==='px'&&typeof c.v==='number'?c.v+' px':c.k==='kw'&&c.v?'tagged '+c.v:c.k==='dest'&&!['ask','raw','default'].includes(c.v)?'to '+String(c.v).toLowerCase():c.k==='nodest'?'to '+c.v:c.k==='flip'?'off':null,
   // a place the step lists (to the T7, into Finals, or its whole name alone), a JPEG size (3000 px), a keyword (tagged alt), a switch said after its name (lut off)
   read(words,i,ctx){ const w=words[i], P=(ctx&&ctx.places)||[], D=(ctx&&ctx.denied)||[], own=x=>EXPORT._own.has(x)||EXPORT.words.stop.includes(x)||/^\d/.test(x)||/^day\d*$/.test(x);
@@ -551,7 +562,7 @@ const EXPORT={
     if(st.verb&&st.verb.k!=='show') return no('that picks '+unit+'s, and '+at+' only writes what is picked: say '+takes+', a place, an option');
     const A=st.arr||{}; if(Object.keys(A).length) return no(at+' takes '+takes+', nothing between'+(A.edge?': not the '+A.edge.end+' '+A.edge.n:''));
     if(!st.scope.length) return no('');
-    const pos=[],neg=[],want={}; let dest=null,last=null,pend=false,prevNot=false;
+    const pos=[],neg=[],want={}, AL=ctx.alias||{}, al=k=>AL[k]||k; let dest=null,last=null,pend=false,prevNot=false,go=false,free=false;
     for(const c of st.scope){ const not=c.or?prevNot:!!c.not; prevNot=not;
       if(c.k==='never') return no('the line only fills '+at+' in: it never moves, deletes or clears anything. That is yours to press');
       if(c.k==='nodest'){ const d=(ctx.denied||[]).find(x=>exNorm(x.name)===exNorm(c.v));
@@ -559,7 +570,10 @@ const EXPORT={
       if(c.k==='set'){ (not?neg:pos).push(c.v); last=null; }
       else if(c.k==='dest'){ if(not) return no('say where it goes, not where it does not'); dest=c.v; last=null; }
       else if(c.k==='flip'){ if(last&&!last.flip){ want[last.key]=false; last.flip=true; } else pend=true; }
-      else if(c.k==='opt'||c.k==='optOff'){ let on=(c.k==='opt')!==not; if(pend){ on=false; pend=false; } want[c.v]=on; last={key:c.v,flip:!on}; }
+      else if(c.k==='opt'){ let on=!not; if(pend){ on=false; pend=false; } want[al(c.v)]=on; last={key:al(c.v),flip:!on}; }
+      else if(c.k==='optOnly'){ if(not) return no('say which kind it should be'); const k=al(c.v), KO=O.filter(o=>o.kind), others=KO.length?KO:O.filter(o=>typeof o.v==='boolean'&&!o.fixed&&!o.needs); if(O.some(o=>o.key===k&&!o.fixed)) want[k]=true; for(const o of others) if(o.key!==k) want[o.key]=false; last=null; }
+      else if(c.k==='go'){ if(not) return no('say it when it should run'); go=true; last=null; }
+      else if(c.k==='free'){ if(not) return no('the line frees working files only when asked to'); free=true; last=null; }
       else if(c.k==='px'||c.k==='kw'){ if(not) return no('say the '+(c.k==='px'?'size':'keyword')+' it should have'); want[c.k==='px'?'jpgPx':'kw']=c.v; last=null; }
       else return no('“'+bare(c)+'” narrows which '+unit+'s, and '+at+' takes '+takes+', nothing between'); }
     if(pend) return no('off what? say the option first: '+((O.find(o=>typeof o.v==='boolean'&&!o.fixed)||{t:'the option'}).t.toLowerCase())+' off');
@@ -583,13 +597,17 @@ const EXPORT={
     if(D){ rep.push(exDest(D)); const d0=ctx.dest||null; if(!d0||(D.to?d0.to!==D.to:d0.path!==D.path)){ ops.push(Object.assign({op:'dest'},D)); if(d0) undo.push(Object.assign({op:'dest'},d0)); } }
     for(const o of O) if(o.key in want){ const v=want[o.key]; rep.push(o.t+' '+exVal(v)); if(v!==o.v&&!o.fixed){ ops.push({op:'option',key:o.key,v}); undo.push({op:'option',key:o.key,v:o.v}); } }
     const now=SC.find(x=>x.v===(sc||ctx.scope)), n=now?now.n:0;
+    // the two that do, after the settings: the save now (the page's worker runs it, the step's own guard first), then the clean-up
+    if(go){ if(!can.go) return no(ctx.goWhy||at+' can’t run now'); if(!n) return no('0 '+unit+'s to save: nothing to run'); ops.push({op:'go'}); rep.push('saves now'); }
+    if(free){ if(!can.free) return no(ctx.freeWhy||'nothing to free yet: a save first'); ops.push({op:'free'}); rep.push('frees working files'); }
     if(!ops.length) return no('already set: '+rep.join(' · '),true);
     return {ok:true,why:'',ops,undo,n,report:rep.join(' · ')}; },
   // what would change, each as from → to, and that nothing is written
   glimpse(st,items,ctx,H){ const p=EXPORT.plan(st,items,ctx,H), at=ctx.at||'Export'; if(!p.ok) return p.done?p.why:'';
     const T=v=>((ctx.scopes||[]).find(s=>s.v===v)||{t:v}).t, was=o=>p.undo.find(u=>u.op===o.op&&u.key===o.key);
-    return p.ops.map(o=>{ const u=was(o); return o.op==='scope'?T(u.v)+' → '+T(o.v):o.op==='dest'?'Save to: '+exDest(u)+' becomes '+exDest(o):((ctx.opts||[]).find(x=>x.key===o.key)||{t:o.key}).t+': '+exVal(u.v)+' → '+exVal(o.v); })
-      .concat(['fills '+at+' in and writes nothing: '+(ctx.go||at+'’s own button')+' saves']).join(' · '); }
+    const does=p.ops.some(o=>o.op==='go'||o.op==='free');
+    return p.ops.map(o=>{ const u=was(o); return o.op==='go'?'then saves now (the worker runs it)':o.op==='free'?'then frees Lumina’s working files':o.op==='scope'?T(u.v)+' → '+T(o.v):o.op==='dest'?'Save to: '+exDest(u)+' becomes '+exDest(o):((ctx.opts||[]).find(x=>x.key===o.key)||{t:o.key}).t+': '+exVal(u.v)+' → '+exVal(o.v); })
+      .concat(does?[]:['fills '+at+' in and writes nothing: '+(ctx.go||at+'’s own button')+' saves']).join(' · '); }
 };
 EXPORT._own=new Set(EXPORT.words.scope.flatMap(e=>e.w.map(w=>w.split(' ')[0])).concat(EXPORT.words.not));
 
