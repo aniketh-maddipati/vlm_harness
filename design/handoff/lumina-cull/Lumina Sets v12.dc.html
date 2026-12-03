@@ -1093,7 +1093,7 @@ class Component extends DCLogic {
     this.say('bursts · '+gs.length+' · ⏎ next burst · esc back'); return {ok:true,kind:'grid',n:gs.length}; }
   bgIdx(){ const s=this.state, bg=s.bg; if(!bg) return -1; const p=this.data.byId[s.cur]; return p?bg.gids.indexOf(p.gid):-1; }
   bgGo(d){ const bg=this.state.bg; if(!bg) return {ok:false,why:'no burst pass open'}; const i0=this.bgIdx(), i=i0<0?0:i0+d; if(i<0||i>=bg.gids.length){ this.say(d<0?'first burst':'last burst · esc back to Sort'); return {ok:false,why:d<0?'first burst':'last burst'}; }
-    const g=this.data.G[bg.gids[i]]; if(!g) return {ok:false,why:'no such burst'}; this._bgHov=null; const id=this.bgLand(g,bg.order); this._railCur=id; this.setState({cur:id,open:null,large:false,zoom:false},()=>{ this.bgTop(g); this.bgWarm(); this.bgEyes(g,id); }); return {ok:true,at:i}; }
+    const g=this.data.G[bg.gids[i]]; if(!g) return {ok:false,why:'no such burst'}; this._bgHov=null; this._bgPt=this._ptr?this._ptr.slice():null; /* a still pointer over the new tile is not a hover */ const id=this.bgLand(g,bg.order); this._railCur=id; this.setState({cur:id,open:null,large:false,zoom:false},()=>{ this.bgTop(g); this.bgWarm(); this.bgEyes(g,id); }); return {ok:true,at:i}; }
   // the burst at the top of the grid at once, its axis line in view (no smooth scroll: ⏎ is a jump, and the next burst is drawn where it lands)
   bgTop(g){ const el=this.scrollRef.current, L=this.layout(), j=L.cells.findIndex(c=>c.gid===g.gid); if(!el||j<0) return; const y=this.cellY(j); if(y==null) return; const to=Math.max(0,y-34-14); if(Math.abs(el.scrollTop-to)>1){ el.scrollTop=to; this.visNow(to); } }
   // eyes open first: the landing waits on nothing; once the burst's candidates have their faces, the cursor moves to the best of them if it is still where it landed
@@ -1104,7 +1104,7 @@ class Component extends DCLogic {
     const line=L.cells.filter(x=>key(x)===best); this.go(line[Math.min(c.col||0,line.length-1)].id); }
   bgClose(){ const s=this.state, bg=s.bg; if(!bg) return {ok:false,why:'no burst pass open'}; const b=bg.back||{}; this._bvTok=(this._bvTok||0)+1; this._bgImg=null; this._bgHov=null;
     this.setState({bg:null,unf:!!b.unf,open:b.open||null,large:false,zoom:false,cur:b.cur!=null&&this.data.byId[b.cur]?b.cur:s.cur},()=>{ this.measure(); const el=this.scrollRef.current; if(el&&b.top!=null) el.scrollTop=b.top; }); return {ok:true}; }
-  bgHover(id){ const s=this.state; if(!s.bg||this._bgHov===id&&this._bgHovAt===s.cur) return; this._bgHov=id; this._bgHovAt=s.cur; this.facesAsk(id); this.bgPaint(); }
+  bgHover(id){ const s=this.state, p=this._ptr, q=this._bgPt; if(!s.bg||this._bgHov===id&&this._bgHovAt===s.cur) return; if(q&&p&&p[0]===q[0]&&p[1]===q[1]) return; this._bgPt=null; this._bgHov=id; this._bgHovAt=s.cur; this.facesAsk(id); this.bgPaint(); }
   bgPaint(){ if(this._bgRaf) return; this._bgRaf=requestAnimationFrame(()=>{ this._bgRaf=0; if(!this._dead&&this.state.bg) this.setState(st=>st.bg?{bg:{...st.bg,fv:(st.bg.fv||0)+1}}:null); }); }
   bgShown(){ const s=this.state; return this._bgHov&&this._bgHovAt===s.cur&&this.data.byId[this._bgHov]?this._bgHov:s.cur; }
   // warm ahead: faces of this burst (the cursor's photo first) and the next two and the one before, and their large previews decoded, so ⏎ and the panel draw from memory
