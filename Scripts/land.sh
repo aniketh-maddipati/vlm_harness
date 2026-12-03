@@ -100,10 +100,13 @@ if [[ $INNER == 0 ]]; then
   (( wrc >= 100 )) && exit $(( wrc - 100 ))           # landed (or refused) in another landing's batch
   [[ $wrc == 0 ]] || refuse "another landing kept the slot past ${LUMINA_LAND_WAIT:-1800} s" 75
   rm -f "$QF"                                          # in the slot now: no batch takes it
-  LUMINA_LAND_OUTER=$$ python3 "$HERE/test_guard.py" run --quiet --name land --limit 3600 -- bash "$LUMINA_LAND_FROZEN" --inner "$BRANCH" ${extra[@]+"${extra[@]}"}
+  # The slot's limit: 20 min for one landing, 10 more per other waiter a batch may take (halves gate again), 60 at most.
+  nq=$(find "$LOOP/landq" -maxdepth 1 -name '[0-9]*.json' 2>/dev/null | wc -l | tr -d ' ')
+  slot_limit=$(( 1200 + 600 * nq )); (( slot_limit > 3600 )) && slot_limit=3600
+  LUMINA_LAND_OUTER=$$ python3 "$HERE/test_guard.py" run --quiet --name land --limit "${LUMINA_LAND_LIMIT:-$slot_limit}" -- bash "$LUMINA_LAND_FROZEN" --inner "$BRANCH" ${extra[@]+"${extra[@]}"}
   rc=$?
   [[ $rc == 75 ]] && refuse "another landing is running (only one at a time; python3 Scripts/test_guard.py status shows it)" 75
-  [[ $rc == 124 ]] && refuse "the landing reached its 60 min limit and was stopped" 1
+  [[ $rc == 124 ]] && refuse "the landing reached its $(( ${LUMINA_LAND_LIMIT:-$slot_limit} / 60 )) min limit and was stopped" 1
   exit "$rc"
 fi
 
