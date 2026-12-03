@@ -23,6 +23,7 @@ Reports go to `docs/argon/reports/REPORT-<id>.md`, one line per task in `docs/ar
 | A15 | **Owner's go, 2026-12-03.** Burst grouping in the page: `buildShoot` in `design/handoff/lumina-cull/lumina-core-v4.js` joins at gap ≤ 2 s ∧ (camera sequence ∨ dHash ≤ 10 ∨ focusRatio ≥ 0.85), hard split dHash ≥ 28 kept (A9's rule); expose `buildShoot().autoGroups` (`{id, rowId, kind, memberIds, joins, bestPick, suggestedKeepIds}`). Allowed files for this row: `lumina-core-v4.js` (buildShoot and what it needs), `lumina-core-v4.test.mjs`, `Tools/culleval/**`, then `bash Scripts/sets_sync_ui.sh`. Ready to land = `make culleval` before / after on the nine shoots (grouping precision 100 %, over-split and recall in the report), `make culleval-test`, page fixtures, `node Tests/web/plumbing-harness.mjs`, every `Tests/web/ask-*.mjs` + `canvas-ops.mjs`, `page_bytes.py` 13 / 13, `trust_check.py`. Claude runs the probe | the nine culleval shoots | ready |
 | A16 | Live miss 2026-12-03: "which of these have boats" after a find searched the whole shoot (4), not the 9 shown, and gave no yes / no. Planner + grammar: "of these" scopes to the current set, "which / have" is a question. Score before / after on the 96 + held-out 48 | Shanghai card | ready |
 | A17 | Live miss 2026-12-03: "neon signs" split to "neon AND signs" → 1 (missed the Goodfellas sign); compound nouns stay one phrase. "the oriental pearl tower" → 11, 3 of 7 visible were Shanghai Tower: landmark names as one phrase, measured on SigLIP scores | Shanghai card | ready |
+| A18 | Release has no verifier for the image match's can't-tell band (Debug uses the 4B model): "skyscrapers" → 0 · 17 can't tell on a card that is mostly skylines (Release 1888 check, `~/LuminaEvidence/releases/check-2026-12-03/`). From SigLIP scores on the can't-tell items vs the Debug verifier's decisions, propose a Release rule (threshold, margin or per-phrase calibration) at P ≥ 0.85; report P / R before / after on the Shanghai card and the November set. Numbers + the proposed constant; Claude wires it into the app | Shanghai card, November | ready |
 
 ## Waiting for the owner
 - A8: every model download (name, source, size) is asked for first; nothing is pulled on Argon's own.
@@ -48,6 +49,11 @@ Reports go to `docs/argon/reports/REPORT-<id>.md`, one line per task in `docs/ar
 - A task that needs a change outside Argon's files ends with a Proposal in its report; a Claude session makes it.
 
 ### App work by Argon (owner ruled 2026-12-02 evening)
+
+**Split ruled 2026-12-03: UI work by Claude, model work by Gemini.** Model work = models, evals, thresholds,
+signals, grouping rules, the look's maths (blown skies stays Argon's). UI work = the page's layout, keys, input
+handling, copy (device inputs moves to Claude). A model result that needs a UI change ends with a Proposal; Claude
+makes it.
 
 The owner may hand Argon app work directly (first two: fixing blown skies; handling all common device inputs).
 For those prompts the file list above does not apply: Argon may edit `design/handoff/lumina-cull/`,
