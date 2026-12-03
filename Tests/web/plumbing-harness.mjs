@@ -897,7 +897,7 @@ const loaded = page => page.waitForFunction(() => { const l = __lumina.logic(); 
   };
   let sres = await save();
   ok(sres && sres.t === '4 saved' && !sres.bad, 'stale sidecar: result "4 saved"', sres);
-  ok(lrRead('DSC01001.xmp') === newer1.replace('xmp:Rating="1"', 'xmp:Rating="3"'), 'stale sidecar: changed since the open → the other app\'s newer settings survive, only the rating differs', lrRead('DSC01001.xmp'));
+  ok(lrRead('DSC01001.xmp') === newer1, 'stale sidecar: changed since the open → the other app\'s newer settings survive, and its own 1★ too (a sidecar\'s stars are the photo\'s own: Settings\' rating goes only to keepers without)', lrRead('DSC01001.xmp'));
   ok(!/\+0\.10/.test(lrRead('DSC01001.xmp')), 'stale sidecar: the text from the open is never written back');
   ok(fs.existsSync(lrFile('DSC01001.xmp.lumina-bak')) && lrRead('DSC01001.xmp.lumina-bak') === newer1, 'stale sidecar: .lumina-bak is the file as it was just before Lumina wrote');
   ok(/crs:Exposure2012="-0\.70"/.test(lrRead('DSC01002.xmp')) && /crs:Shadows2012="\+35"/.test(lrRead('DSC01002.xmp')) && /xmp:Rating="3"/.test(lrRead('DSC01002.xmp')), 'stale sidecar: made since the open → merged, not replaced by a fresh one', lrRead('DSC01002.xmp'));
@@ -917,7 +917,7 @@ const loaded = page => page.waitForFunction(() => { const l = __lumina.logic(); 
   bridge.beforeSidecar = null;
   sres = await save();
   ok(sres && sres.t === '4 saved' && !sres.bad, 'stale sidecar: the next Save reads it again', sres);
-  ok(lrRead('DSC01004.xmp') === racy.replace('xmp:Rating="1"', 'xmp:Rating="3"'), 'stale sidecar: the next Save → the newest settings survive, rating set', lrRead('DSC01004.xmp'));
+  ok(lrRead('DSC01004.xmp') === racy, 'stale sidecar: the next Save → the newest settings survive, its own 1★ kept', lrRead('DSC01004.xmp'));
   // Sensor dust: lumina.dust sends the photos' previews to the Mac (a path with none is dropped), and
   // Save gives a photo whose Edit look has dust:1 Lightroom spot heals for its spots as stored; a photo
   // without dust:1, or without spots, keeps its sidecar as it was.
@@ -989,12 +989,12 @@ const loaded = page => page.waitForFunction(() => { const l = __lumina.logic(); 
   ok(oddBytes('DSC01002.xmp').equals(latin1) && oddBytes('DSC01003.XMP').equals(utf16), 'unreadable sidecar: both files are byte for byte the other app\'s');
   const oddFiles = fs.readdirSync(odd).filter(n => /xmp/i.test(n)).sort();
   ok(JSON.stringify(oddFiles) === JSON.stringify(['DSC01001.xmp', 'DSC01001.xmp.lumina-bak', 'DSC01002.xmp', 'DSC01003.XMP', 'DSC01004.xmp']), 'unreadable sidecar: no backup made for them, no second sidecar beside the .XMP, the readable ones saved as usual', oddFiles);
-  ok(fs.readFileSync(path.join(odd, 'DSC01001.xmp'), 'utf8') === plain.replace('xmp:Rating="1"', 'xmp:Rating="3"'), 'unreadable sidecar: the readable sidecar is merged as before');
+  ok(fs.readFileSync(path.join(odd, 'DSC01001.xmp'), 'utf8') === plain, 'unreadable sidecar: the readable sidecar is merged as before (its own 1★ kept)');
   // The other app saves it again as UTF-8: the next Save reads it and merges the rating into it.
   const fixed = lrXmp('crs:Exposure2012="+0.50" xmp:Label="café"', 2);
   fs.writeFileSync(path.join(odd, 'DSC01002.xmp'), fixed);
   sres = await save();
-  ok(sres && sres.t === '3 saved · 1 failed' && fs.readFileSync(path.join(odd, 'DSC01002.xmp'), 'utf8') === fixed.replace('xmp:Rating="2"', 'xmp:Rating="3"'), 'unreadable sidecar: once it is text again, the next Save merges into it', sres);
+  ok(sres && sres.t === '3 saved · 1 failed' && fs.readFileSync(path.join(odd, 'DSC01002.xmp'), 'utf8') === fixed, 'unreadable sidecar: once it is text again, the next Save merges into it (its own 2★ kept)', sres);
   await page.evaluate(() => __lumina.closeShoot()); await page.waitForTimeout(200);
 
   // S9: awkward folder and file names. Every path the page or plumbing puts into a URL (head, preview,
