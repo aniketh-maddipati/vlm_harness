@@ -103,23 +103,37 @@ const gest = (type, scale) => L(([type, scale]) => { const el = __l().scrollRef.
   const ev = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }); Object.defineProperty(ev, 'scale', { value: scale }); t.dispatchEvent(ev); }, [type, scale]);
 ok(await L(() => !!(window.lumina && window.lumina.app)), 'this run is the app (window.lumina.app)');
 await home(); await L(() => __l().setState({ tsz: 4 })); await wait(700);
+// a grid step is a number of columns (sizes that lay out as many per row are passed over): where k steps from tsz 4 land
+const stepsFrom = async (t, d, k) => { await L(t => __l().setState({ tsz: t }), t); await wait(300); for (let i = 0; i < k; i++) { await L(d => __l().size(d), d); await wait(300); } const r = (await st()).tsz; await L(t => __l().setState({ tsz: t }), t); await wait(500); return r; };
+const in2 = await stepsFrom(4, 1, 2), in1 = await stepsFrom(4, 1, 1);
 await gest('gesturestart', 1); await gest('gesturechange', Math.exp(0.12)); await wait(60); await gest('gesturechange', Math.exp(0.24)); await gest('gestureend', Math.exp(0.24)); await wait(400);
 const zPinch = (await st()).tsz;
-ok(zPinch === 6, 'pinch (WebKit gesture events): two steps in', zPinch);
+ok(zPinch === in2 && in2 > in1 && in1 > 4, 'pinch (WebKit gesture events): two steps in', [zPinch, in1, in2]);
 await L(() => __l().setState({ tsz: 4 })); await wait(700);
 await wheel({ ctrlKey: true, deltaY: -12 }); await wait(60); await wheel({ ctrlKey: true, deltaY: -12 }); await wait(400);
 const zWheel = (await st()).tsz;
 ok(zWheel === zPinch, 'the app: ⌃-wheel zooms the grid the same as the pinch (was ignored in the app)', [zPinch, zWheel]);
 await wheel({ ctrlKey: true, deltaY: 12 }); await wait(60); await wheel({ ctrlKey: true, deltaY: 12 }); await wait(400);
-ok((await st()).tsz === 4, '⌃-wheel the other way zooms back out', (await st()).tsz);
+{ const per = () => L(() => __l().layout().per), back = await per(); await L(() => __l().setState({ tsz: 4 })); await wait(400); const p4 = await per();
+  ok(back === p4, '⌃-wheel the other way zooms back out (to the same columns)', [back, p4]); }
+// pinching out below the home size widens the time breaks with it (rows only merge); Reset zoom takes both back
+{ const tb = () => L(() => { const l = __l(); return { n: l.data.order.length, tsz: l.state.tsz, per: l.layout().per, td: l.td(), rows: l.data.R.length, auto: l.tdAuto() }; });
+  await L(() => __l().zoomReset()); await wait(400); const h = await tb();
+  for (let i = 0; i < 3; i++) { await wheel({ ctrlKey: true, deltaY: 12 }); await wait(60); await wheel({ ctrlKey: true, deltaY: 12 }); await wait(400); }
+  const z = await tb();
+  if (await L(() => __l().data.order.length <= 40)) ok(z.tsz === h.tsz && z.per === h.per, 'a small shoot laid flat: ⌃-wheel out past the smallest columns changes nothing (no step without a change)', [h, z]);
+  else ok(z.per > h.per && z.auto && z.td <= h.td && z.rows <= h.rows, '⌃-wheel out below home: smaller tiles, the time breaks follow (rows only merge)', [h, z]);
+  await L(() => __l().zoomReset()); await wait(400); const r = await tb();
+  ok(r.tsz === h.tsz && r.td === h.td && r.rows === h.rows, 'Reset zoom: the home size and its rows', [h, r]);
+  await L(() => __l().setState({ tsz: 4 })); await wait(500); }
 await gest('gesturestart', 1); const pre = (await st()).tsz;
 await wheel({ ctrlKey: true, deltaY: -12 }); await wait(300); await gest('gestureend', 1);
 ok((await st()).tsz === pre, 'a ⌃-wheel during a WebKit pinch is the same pinch: not counted twice', [pre, (await st()).tsz]);
 await wait(300); await L(() => __l().setState({ tsz: 4 })); await wait(700);
 await wheel({ ctrlKey: true, deltaY: -100 }); await wait(400);
-ok((await st()).tsz === 5, 'a coarse wheel (Logitech-style, 100 px a notch): one notch is one step', (await st()).tsz);
+ok((await st()).tsz === in1, 'a coarse wheel (Logitech-style, 100 px a notch): one notch is one step', [(await st()).tsz, in1]);
 await wheel({ ctrlKey: true, deltaY: -3, deltaMode: 1 }); await wait(400);
-ok((await st()).tsz === 6, 'a wheel in lines (deltaMode 1): one notch is one step', (await st()).tsz);
+ok((await st()).tsz === in2, 'a wheel in lines (deltaMode 1): one notch is one step', [(await st()).tsz, in2]);
 await home();
 await L(() => __l().setState({ large: true, zl: 1 })); await wait(700);
 await wheel({ ctrlKey: true, deltaY: -100 }); await wait(300);
