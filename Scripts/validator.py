@@ -242,8 +242,24 @@ def cmd_heartbeat():
 
 # ——— queue
 
+def sync_bin():
+    """launchd runs the copies in loop/bin: keep them equal to hot/dev's own after every push (no install by hand)."""
+    bin_dir = os.path.join(LOOP, "bin")
+    if os.path.abspath(HERE) != os.path.abspath(bin_dir):
+        return
+    for n in ("validator.py", "verify.py", "issue.py", "scoreboard.py"):
+        src, dst = os.path.join(HOT, "Scripts", n), os.path.join(bin_dir, n)
+        try:
+            if os.path.exists(src) and open(src, "rb").read() != open(dst, "rb").read():
+                shutil.copy2(src, dst + ".new"); os.replace(dst + ".new", dst)
+                log(f"kick: loop/bin/{n} updated from hot/dev")
+        except OSError as e:
+            log(f"kick: loop/bin/{n} not updated: {e}")
+
+
 def cmd_kick(sha=None, spawn=True):
-    if spawn and sha is None:        # launchd: the post-land verify (Scripts/verify.py) gets the same push
+    if spawn and sha is None:        # launchd: bin follows hot/dev, then the post-land verify gets the same push
+        sync_bin()
         try:
             import verify
             verify.kick()
