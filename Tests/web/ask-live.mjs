@@ -45,10 +45,10 @@ const up = L => L(() => ({ open: (document.querySelector('[data-lumina="ask-up"]
   ok((await st()).ask === 'the bund at night ', '⇥ takes it', (await st()).ask);
   await key('Enter', 1500);
   let s = await st();
-  ok(/“bund and night” · 4 photos/.test(s.say), 'the bund at night: 4', s.say);
+  ok(/^4 · shown/.test(s.say), 'the bund at night: 4', s.say);
   await type('not the tower'); await key('Enter', 1500);
   s = await st();
-  ok(/“bund and night” not “tower” · 3 photos/.test(s.say), '4: the report names the not-step: “bund and night” not “tower” · 3', s.say);
+  ok(/^3 · shown/.test(s.say) && await L(() => document.querySelector('[data-lumina="ask"]').placeholder) === 'not the tower', '4: the not-step stays as typed, its note counts 3 (owner 2026-12-03: no restating)', s.say);
   await wait(3200);   // the line puts itself away 2.5 s after the step
   const pill = await L(() => (document.querySelector('[data-lumina="ask-rest"]') || {}).textContent || '');
   ok(/not “tower”/.test(pill), 'put away: the bar names it too', pill);
@@ -67,7 +67,7 @@ const up = L => L(() => ({ open: (document.querySelector('[data-lumina="ask-up"]
   const e = await L(() => { const E = window.luminaState && window.luminaState.__owner, t = E && E.state, l = __lumina.logic(); return { view: l.state.view, looks: t ? JSON.stringify(t.looks) : null, footer: t ? t.footer : '', cur: t && t.cur }; });
   const L1 = e.looks ? JSON.parse(e.looks) : {}, wbs = Object.values(L1).map(x => x.wb);
   ok(e.view === 'edit' && wbs.length === 5 && wbs.every(w => w === 5900), '3: one ⏎ opens Edit with the 5 photos warmer (+400 K)', e);
-  ok(/warmer \+400 K · 5 photos · ⌘Z undoes it/.test(e.footer), 'Edit says what it did', e.footer);
+  ok(/make them warmer · ⌘Z undoes it/.test(e.footer), 'Edit names the ask as typed', e.footer);
   await wait(300); await L(() => window.luminaEdit.undo()); await wait(400);   // ⌘Z in the app: the menu's Undo goes to Edit while Edit is the step
   const back = await L(() => Object.keys(window.luminaState.__owner.state.looks).length);
   ok(back === 0, '⌘Z (the menu\'s Undo, Edit\'s) takes the 5 looks back', back);

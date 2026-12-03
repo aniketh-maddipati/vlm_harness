@@ -94,7 +94,7 @@ for (const [n, A] of FX.asks.entries()) {
   if (W.step === 'order' && !o.order) miss.push('no order');
   if (W.say && !new RegExp(W.say, 'i').test(words)) miss.push('says ' + JSON.stringify(words.slice(0, 160)));
   if (W.say && !W.ids && !W.kept && !W.keptN && !W.step && !W.same && (shown || !same(kept, k0))) miss.push('changed something');
-  if (W.say && !W.ids && !W.same && !W.match && /looks like/.test(words)) miss.push('sent to the image match');
+  if (W.say && !W.ids && !W.same && !W.match && /looks like|(^|\| )none\b/.test(words)) miss.push('sent to the image match');   // the match's not-found note is "none" (owner 2026-12-03)
   if (/is not a word it knows/.test(words)) miss.push('"not a word it knows"');
   if (/nothing here/.test(words) && shown && shown.length) miss.push('"nothing here" above photos');
   res.push({ n, q: A.q, kind: A.kind, ok: !miss.length, miss, said: (o.rep || o.why || typing).slice(0, 120) });

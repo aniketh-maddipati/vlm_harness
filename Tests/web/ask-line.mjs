@@ -56,9 +56,9 @@ const { ok, start, D1, D2, days, same, finish, path } = await askSetup('ask-line
   // a view, then the full shoot again
   await type('day 1'); await key('Enter', 200); s = await st();
   ok(same(s.cells, days(5, 0)) && s.undo === 1 && s.marks === 0, '⏎ on "day 1" shows only day 1, as one undo step', s);
-  ok(/show day 1 · 5 photos/.test(s.say) && s.ask === '', 'the line reports what it did', s.say);
+  ok(/^5 · shown/.test(s.say) && s.ask === '' && await L(() => document.querySelector('[data-lumina="ask"]').placeholder) === 'day 1', 'the line keeps what was typed and notes what it did (5 · shown)', s.say);
   await wait(900); s = await st();
-  ok(!s.crumbs.length && s.up === '0' && /show day 1 · 5 photos/.test(s.say), 'after ⏎ nothing shows above the line: the report is the one line (2026-12-03)', s);
+  ok(!s.crumbs.length && s.up === '0' && /^5 · shown/.test(s.say), 'after ⏎ nothing shows above the line: the report is the one line (2026-12-03)', s);
   await key('Escape', 300); s = await st();
   ok(same(s.cells, days(5, 4)) && s.line, 'esc on the empty line returns to the full shoot', s);
   await key('ArrowUp', 250); s = await st();

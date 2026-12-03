@@ -59,7 +59,7 @@ await L(() => { window.__found = false; });
 plan = { request: 'do', plan: [{ content: 'the Pearl Tower', without: '', chips: [] }], cant: [] };
 bridge.askModel = m => m.plan ? plan : /place named places/.test(m.system) ? { steps: [], cant: [m.user] } : { steps: [], cant: ['the Pearl Tower'] };
 await key('Slash', 300); await type('the Pearl Tower lit up'); await key('Enter', 900); s = await st();
-ok(/no photo looks like “Pearl Tower[^”]*” · ⇥ closest: “clock tower” \(3\), “river” \(2\)/.test(s.why) && s.mq.trim() === '“clock tower”', 'found false: "no photo looks like …", the closest things offered, the first for tab', s);
+ok(/^none · ⇥ closest: “clock tower” \(3\), “river” \(2\)/.test(s.why) && s.mq.trim() === '“clock tower”', 'found false: "no photo looks like …", the closest things offered, the first for tab', s);
 const u1 = (await st()).undo; await key('Tab', 300); s = await st();
 ok(s.q.trim() === '“clock tower”' && s.undo === u1, 'tab puts the closest in the line, nothing applied', s);
 await reset();

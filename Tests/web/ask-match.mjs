@@ -51,7 +51,7 @@ await page.keyboard.press('Slash'); await page.waitForTimeout(300);
 await page.keyboard.type('“boats”', { delay: 15 }); await page.waitForTimeout(300); await page.keyboard.press('Enter'); await page.waitForTimeout(800);
 const why = () => L(() => { const a = __lumina.logic().state.ask; return { why: a ? a.why || '' : '', q: a ? a.q : '', mq: a ? a.mq || '' : '' }; });
 let w = await why();
-ok(/no photo looks like “boats”/.test(w.why) && /closest: “stream” \(5\), “canal” \(6\)/.test(w.why), 'the line says nothing looks like it and names the closest', w);
+ok(/^none\b/.test(w.why) && /closest: “stream” \(5\), “canal” \(6\)/.test(w.why), 'the line says nothing looks like it and names the closest', w);
 await page.keyboard.press('Enter'); await page.waitForTimeout(500); w = await why();
 ok(/^“stream”/.test(w.q), '⏎ puts the closest in the line, not run yet', w);
 // a bare thing word ("show automobile"): with the match up it goes to the match, not Vision's label on every photo
@@ -67,8 +67,8 @@ ok(sentA.length >= 1, 'a bare thing word is asked of the image match', (bridge.m
 const shown = await L(() => { const c = window.luminaCanvas, v = c && c.state ? c.state() : null; return v ? v.shown : null; });
 const rest = await L(() => { const a = __lumina.logic().state.ask; return a && a.done ? a.done.report : null; });
 ok(/“automobile”/.test(rest || '') && !/everything/.test(rest || ''), 'the bar at rest names what the photos show', rest);
-await page.waitForTimeout(400); const pill = await L(() => document.body.innerText);
-ok(/“automobile”/.test(pill), 'the bar keeps naming “automobile” while its photos are shown', pill.slice(-300));
+await page.waitForTimeout(400); const pill = await L(() => (document.querySelector('[data-lumina="ask"]') || {}).placeholder || '');
+ok(pill === 'show automobile', 'the bar keeps the words as typed while its photos are shown', pill);
 ok(shown === 1, 'only the photo that looks like an automobile is shown, not every photo Vision labelled', shown);
 // several words: each matched on its own; a word nothing looks like counts 0 and lets nobody in; each tile names the word that let it in
 for (let i = 0; i < 4; i++) { bridge.siglip[rel(i)].motorcycle = 0.002; bridge.siglip[rel(i)].scooter = i === 1 ? 0.4 : 0.001; }
@@ -118,7 +118,7 @@ await page.keyboard.press('Escape'); await L(() => { const l = __lumina.logic();
 await page.keyboard.press('Slash'); await page.waitForTimeout(200); await page.keyboard.press('Meta+A'); await page.keyboard.press('Backspace');
 await page.keyboard.type('show street', { delay: 10 }); await page.waitForTimeout(300); await page.keyboard.press('Enter'); await page.waitForTimeout(900);
 const fx = await L(() => { const l = __lumina.logic(), a = l.state.ask; return { why: a && a.why || '', say: document.querySelector('[data-lumina=ask-say]').textContent, crumbs: l.askCalc().crumbs.map(x => x.t + (x.n == null ? '' : x.n) + (x.u ? ' · ' + x.u + ' can’t tell' : '')) }; });
-ok(/none clearly “street” · 2 can’t tell/.test(fx.why) && fx.say === fx.why && fx.crumbs[0] === '“street”0 · 2 can’t tell', 'nothing found: said right of the text, 0 on the part with its can’t-tell count (askCalc)', fx);
+ok(/^none · 2 can’t tell/.test(fx.why) && fx.say === fx.why && fx.crumbs[0] === '“street”0 · 2 can’t tell', 'nothing found: said right of the text, 0 on the part with its can’t-tell count (askCalc)', fx);
 await page.keyboard.press('Meta+A'); await page.keyboard.press('Backspace'); await page.waitForTimeout(200);
 await page.keyboard.type('show automobile not street', { delay: 10 }); await page.waitForTimeout(800);
 const gl0 = await L(() => __lumina.logic().askCalc().gl || '');

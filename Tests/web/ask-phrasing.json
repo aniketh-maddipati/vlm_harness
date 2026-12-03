@@ -292,7 +292,7 @@
   {
    "q": "portraits of her in the blue gown, sharpest first",
    "want": {
-    "say": "no photo looks like “blue gown”",
+    "say": "none",
     "match": true
    },
    "kind": "compound"
