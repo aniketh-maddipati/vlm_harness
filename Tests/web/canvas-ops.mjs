@@ -324,7 +324,12 @@ ok((await L(() => window.luminaCanvas.lock(true))) === true && (await L(() => wi
   await drag(await tileAt(a), await gapAt(h0.rows[0][0])); const v6 = await view();
   ok(v6.rows.length === h0.rows.length + 1 && v6.rows[1][2] === a && v6.undo === h0.undo + 1, 'dropped under a row: a new row of its own after it', [v6.rows.length, h0.rows.length, v6.rows[1]]);
   await page.keyboard.press('Meta+z'); await wait(450); ok((await view()).rows.length === h0.rows.length, '⌘Z takes the new row away');
-  // 5. into a stack, and a frame out of its open stack (the page's own stack rules at home: the last frame leaves clean)
+  // 2b. onto a photo: the photo itself is lit (the page's dashed outline), the drop joins its row
+  const sg1 = await L(() => { const l = __l(), L = l.layout(), c = L.cells.find(c => c.t === 'single' && c.ri === 1); return c && c.id; });
+  if (sg1) { const m2 = await drag(await tileAt(a), await tileAt(sg1), { mid: () => view() }); const v2b = await view();
+    ok(m2.dov === 's:' + sg1 && v2b.mi[a] === 1 && v2b.undo === h0.undo + 1 && /Q undo/.test(v2b.toast), 'dropped on a photo: that photo was lit, the drop joins its row, the footer says Q undo', [m2.dov, v2b.mi[a], v2b.toast]);
+    await page.keyboard.press('Meta+z'); await wait(450); ok((await view()).cuts === h0.cuts, '⌘Z puts it back'); }
+  // 5. into a stack, and a frame out of its open stack (at home through the page's own splits: only the frame in hand leaves)
   const st = await L(() => { const l = __l(), L = l.layout(); const c = L.cells.find(c => c.t === 'stack' && c.ri === 0 && l.data.G[c.gid].frames.length >= 3); if (!c) return null; const g = l.data.G[c.gid]; const sg = L.cells.find(x => x.t === 'single' && x.ri === 0 && x.id !== c.id); return { gid: c.gid, cell: c.id, n: g.frames.length, last: g.frames[g.frames.length - 1].id, single: sg && sg.id }; });
   ok(!!st && !!st.single, 'the first row has a stack of 3+ and a single to try with', st);
   if (st) { await drag(await tileAt(st.single), await tileAt(st.cell)); const v7 = await view(); const g7 = Object.values(v7.stacks).find(v => v.split(',').includes(st.single));
@@ -333,7 +338,11 @@ ok((await L(() => window.luminaCanvas.lock(true))) === true && (await L(() => wi
     await L(gid => __l().openStack(gid), st.gid); await wait(400); const fr = await tileAt(st.last); await shot('dnd-5-open-stack');
     await drag(fr, await headAt(h0.rows[0][0])); const v8 = await view(); const g8 = v8.stacks[st.gid] || '';
     ok(!g8.split(',').includes(st.last) && v8.mi[st.last] === 0 && v8.undo === h0.undo + 1 && (await L(() => __l().state.open)) === null && JSON.parse(v8.cuts)[st.last] === true, 'a frame dragged out of its open stack onto the row is a photo of its own in it (at home: the page\'s own split)', [g8, st.last, v8.mi[st.last]]);
-    await page.keyboard.press('Meta+z'); await wait(450); ok(JSON.stringify((await view()).stacks) === JSON.stringify(h0.stacks) && (await view()).undo === h0.undo, '⌘Z: back in its stack'); await L(() => __l().setState({ open: null })); }
+    await page.keyboard.press('Meta+z'); await wait(450); ok(JSON.stringify((await view()).stacks) === JSON.stringify(h0.stacks) && (await view()).undo === h0.undo, '⌘Z: back in its stack');
+    await L(gid => __l().openStack(gid), st.gid); await wait(400); const midF = await L(gid => __l().data.G[gid].frames[1].id, st.gid), nxF = await L(gid => __l().data.G[gid].frames[2].id, st.gid);
+    await drag(await tileAt(midF), await headAt(h0.rows[0][0])); const v8b = await view(), c8b = JSON.parse(v8b.cuts), stk = Object.values(v8b.stacks);
+    ok(c8b[midF] === true && c8b[nxF] === true && !stk.some(v => v.split(',').includes(midF)) && stk.some(v => v.split(',').includes(nxF)) && v8b.mi[midF] === 0, 'a middle frame dragged out leaves alone: the frames after it stay a stack of their own', [c8b[midF], c8b[nxF], stk.length]);
+    await page.keyboard.press('Meta+z'); await wait(450); ok(JSON.stringify((await view()).stacks) === JSON.stringify(h0.stacks) && (await view()).undo === h0.undo, '⌘Z: the stack whole again'); await L(() => __l().setState({ open: null })); }
   // 6. a locked row refuses, with the word
   const lk = await L(() => { const l = __l(), r = l.data.R[2], m = { ...l.state.marks }; r.ids.forEach(id => { m[id] = 'keep'; }); window.__seen0 = l.state.seen; l.setState({ marks: m, seen: {} }); /* rows the cursor passed are seen, and seen rows lock: only the kept row locks here */ return { rid: r.id, ids: r.ids }; }); await wait(100);
   ok((await L(() => window.luminaCanvas.lock(true))) === true && (await L(() => Object.keys(__l().cvLk() || {}).length)) === lk.ids.length, 'lock(true) on the one decided row'); await wait(300); const u9 = (await view()).undo;
