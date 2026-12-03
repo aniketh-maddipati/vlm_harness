@@ -600,7 +600,7 @@ const loaded = page => page.waitForFunction(() => { const l = __lumina.logic(); 
   await page.evaluate(() => __lumina.command('stepSave')); await page.waitForTimeout(300);
   ok((await S(page)).view === 'export', 'save: ⌘4 via luminaCommand');
   await page.waitForTimeout(900);            // the page ignores ⌘⏎ for 800 ms after a step change
-  // Before a save (the Save-to dock, 2026-12-02): one line "N keeps · size · to <destination>", the kind chips, ⏎ Save, the dock
+  // Before a save (the Save-to dock, 2026-12-02): one line "N keeps · size · <where>" (to <folder>, beside the RAWs, asks where), the kind chips, ⏎ Save, the dock
   // (the shoot as a source, its tether, the destinations cached) and the photos to be saved, dim. No Options, no History.
   const saveLook = () => page.evaluate(() => {
     const q = s => document.querySelector(s), vis = s => { const e = q(s); return !!e && e.getBoundingClientRect().height > 0; }, tx = s => { const e = q(s); return e ? e.textContent.trim() : null; };
@@ -615,13 +615,13 @@ const loaded = page => page.waitForFunction(() => { const l = __lumina.logic(); 
       amber: [...document.querySelectorAll('[data-screen-label="2 Handoff"] [role=button]')].filter(b => getComputedStyle(b).backgroundColor === 'rgb(255, 210, 122)' && b.getBoundingClientRect().height > 0 && +getComputedStyle(b.parentElement).opacity > 0).map(b => b.getAttribute('data-lumina')) };
   });
   const sv0 = await saveLook();
-  ok(sv0.head && new RegExp('^' + keptN + ' keeps · ~?[\\d.]+ [KMG]?B · to ').test(sv0.line || '') && sv0.primary === '⏎Save' && JSON.stringify(sv0.kinds) === '[["kind-raw","false"],["kind-jpg","true"],["kind-xmp","true"]]' && sv0.dock && sv0.srcs.length === 1 && sv0.choose && !sv0.gone.length && sv0.cleanup === null && JSON.stringify(sv0.amber) === '["handoff-primary"]',
-    'save: before a save one line "N keeps · size · to …", the chips (JPEG and sidecar on, RAW copy off), the amber ⏎ Save, the dock with the shoot as its one source and Choose…; no Options, no History, no clean-up yet', sv0);
+  ok(sv0.head && new RegExp('^' + keptN + ' keeps · ~?[\\d.]+ [KMG]?B · (to |beside the RAWs|asks where)').test(sv0.line || '') && sv0.primary === '⏎Save' && JSON.stringify(sv0.kinds) === '[["kind-raw","false"],["kind-jpg","true"],["kind-xmp","true"]]' && sv0.dock && sv0.srcs.length === 1 && sv0.choose && !sv0.gone.length && sv0.cleanup === null && JSON.stringify(sv0.amber) === '["handoff-primary"]',
+    'save: before a save one line "N keeps · size · <where>", the chips (JPEG and sidecar on, RAW copy off), the amber ⏎ Save, the dock with the shoot as its one source and Choose…; no Options, no History, no clean-up yet', sv0);
   // The kinds are the page's prefs: a chip flips one; ⌘Z puts the choice back (not a save).
   await page.click('[data-lumina="kind-raw"]'); await page.waitForTimeout(150);
   const kOn = await page.evaluate(() => [__lumina.logic().hoKinds().raw, document.querySelector('[data-lumina="export-line"]').textContent]);
   await page.evaluate(() => __lumina.command('undo')); await page.waitForTimeout(150);
-  ok(kOn[0] === true && kOn[1] !== sv0.line && new RegExp('^' + keptN + ' keeps · ~[\\d.]+ [KMG]?B · to ').test(kOn[1]), 'save: the RAW copy chip adds the RAWs\' bytes to the line', [kOn, sv0.line]);
+  ok(kOn[0] === true && kOn[1] !== sv0.line && new RegExp('^' + keptN + ' keeps · ~[\\d.]+ [KMG]?B · (to |beside the RAWs|asks where)').test(kOn[1]), 'save: the RAW copy chip adds the RAWs\' bytes to the line', [kOn, sv0.line]);
   ok((await page.evaluate(() => __lumina.logic().hoKinds().raw)) === false && (await saveLook()).line === sv0.line, 'save: ⌘Z puts the chip back, the line too', await saveLook());
   // The save materializes: the strip is there at once at its final size, one tile per photo; a photo shows when the Mac
   // reports its JPEG written (exportProgress, item by item, in order). The stand-in stops after item 1 of N.
