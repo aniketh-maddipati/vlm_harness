@@ -1,28 +1,43 @@
 #!/usr/bin/env bash
 # The landing gate onto hot/dev (the integration branch Lumina Dev hot-reloads). Run it from the branch's worktree.
+# Land first, verify after (owner, 2026-12-03: "integrate changes much faster"): the gate is fast, the full checks
+# run right after in Scripts/verify.py, which reverts a landing that turned a suite red.
 #
 #   bash Scripts/land.sh [BRANCH] [--by SESSION_ID] [--area AREA] [--dry-run] [--no-push]
 #
 #   1. refuses uncommitted or untracked files (the gates test exactly what lands), main, hot/dev itself
-#   2. merges hot/dev into BRANCH (a conflict refuses, merge aborted)
-#   3. gates, each through Scripts/test_guard.py: page_bytes.py · trust_check.py · web_suites.sh --all -j4 ·
-#      the XCTest classes ci_changes.py picks when Swift changed
-#      ask-speed is known red: its result is printed but does not gate (KNOWN_RED below; drop it once fixed)
-#   4. all green: git -C <hot> merge --ff-only, push hot/dev:refs/heads/hot/dev, a row in loop/landings.jsonl
-#      (the validator reads who landed a sha from it; launchd starts the validator on the new hot/dev)
-#   Otherwise one line: "land: REFUSED <why>", exit 1 (75 when tests are switched off or another landing runs).
+#   2. merges hot/dev into BRANCH (a conflict refuses, merge aborted); a landing of BRANCH that the loop reverted
+#      (a "Lumina-Revert-Branch: BRANCH" commit on hot/dev) is re-applied on top, so the fix lands with it
+#   3. the fast gate, each through Scripts/test_guard.py: page_bytes.py · trust_check.py · web_suites.sh --fixtures
+#      (the suites the change selects + every design fixture, as web-suites-land, never behind an --all run)
+#      suites gate on NEW reds only: a suite red on hot/dev's last verified tip (loop/baseline.json, kept by verify.py)
+#      does not refuse; ask-speed is known red: printed, never gating (KNOWN_RED)
+#   4. all green: git -C <hot> merge --ff-only, push hot/dev:refs/heads/hot/dev, a row in loop/landings.jsonl and
+#      loop/inbox/landed-<sha8>.json. launchd then starts verify.py (every suite, the XCTest classes the change picks;
+#      a new red is bisected to its landing and reverted on hot/dev) and validator.py (probes, metrics, scoreboard).
+#   Otherwise one line: "land: REFUSED <why>", exit 1 (75 when tests are switched off or the slot stays busy).
+#   Batches: with others waiting in line (loop/landq), the one in the slot lands them all through one gate and splits
+#   a red batch in halves (Scripts/land_batch.py); a waiter taken into a batch ends with the batch's line for it.
 #
 # --by / --area (ask-line canvas dock-dnd bursts-faces pro-basics speed native) are remembered per branch, so a
-# red validator result and a regression issue go back to the right worker. --dry-run runs 1–3 and stops before
-# the fast-forward. Logs: ~/LuminaEvidence/loop/land/<stamp>-<branch>/. LUMINA_LOOP_DIR moves the loop folder.
+# revert, a red validator result and a regression issue go back to the right worker. --dry-run runs 1–3 and stops
+# before the fast-forward. Logs: ~/LuminaEvidence/loop/land/<stamp>-<branch>/. LUMINA_LOOP_DIR moves the loop folder.
+# The gate that runs is hot/dev's own Scripts/land.sh (a branch's older copy never decides); LUMINA_LAND_LOCAL=1
+# runs this checkout's copy instead (when changing land.sh itself).
 set -uo pipefail
+# Runs from a frozen copy: the merge of hot/dev below may rewrite Scripts/land.sh under a running bash.
+if [[ -z ${LUMINA_LAND_FROZEN:-} ]]; then
+  frozen="$(mktemp -t lumina-land)"
+  if [[ -n ${LUMINA_LAND_LOCAL:-} ]] || ! git show hot/dev:Scripts/land.sh >"$frozen" 2>/dev/null || ! grep -q LUMINA_LAND_LOCAL "$frozen"; then cp "$0" "$frozen"; fi
+  LUMINA_LAND_FROZEN="$frozen" LUMINA_LAND_HERE="$(cd "$(dirname "$0")" && pwd)" exec bash "$frozen" "$@"
+fi
 KNOWN_RED=" ask-speed "
 HOT="${LUMINA_HOT_DIR:-$HOME/Library/Caches/com.lumina.dev/hot}"
 LOOP="${LUMINA_LOOP_DIR:-$HOME/LuminaEvidence/loop}"
 OFF="${LUMINA_GUARD_DIR:-$HOME/LuminaEvidence}/.tests-off"
 ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || { echo "land: REFUSED not in a git checkout" >&2; exit 1; }
 cd "$ROOT"
-HERE="$(cd "$(dirname "$0")" && pwd)"
+HERE="${LUMINA_LAND_HERE:-$(cd "$(dirname "$0")" && pwd)}"
 
 BRANCH="" BY="" AREA="" DRY=0 PUSH=1 INNER=0
 while [[ $# -gt 0 ]]; do
@@ -32,16 +47,40 @@ while [[ $# -gt 0 ]]; do
     --dry-run) DRY=1 ;;
     --no-push) PUSH=0 ;;
     --inner) INNER=1 ;;
-    -h|--help) sed -n '2,19p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,25p' "$0"; exit 0 ;;
     -*) echo "land: unknown option $1" >&2; exit 2 ;;
     *) BRANCH="$1" ;;
   esac
   shift
 done
-refuse() { echo "land: REFUSED  $*" >&2; exit "${2:-1}"; }
+refuse() { echo "land: REFUSED  $1" >&2; exit "${2:-1}"; }
+# Wait in line (bounded, LUMINA_LAND_WAIT s, default 30 min) while a guarded run of this name is alive. Never a re-run.
+wait_slot() {
+  python3 - "${LUMINA_GUARD_DIR:-$HOME/LuminaEvidence}/.runs" "$1" "${LUMINA_LAND_WAIT:-1800}" "${2:-}" <<'PY'
+import glob, json, os, sys, time
+runs, name, wait, res = sys.argv[1], sys.argv[2], float(sys.argv[3]), sys.argv[4]
+def taken():
+    if res and os.path.exists(res):
+        j = json.load(open(res)); os.remove(res); print(j["line"], flush=True); sys.exit(100 + int(j["code"]))
+def busy():
+    for f in glob.glob(os.path.join(runs, "*.json")):
+        try:
+            r = json.load(open(f)); os.kill(r["guard"], 0)
+            if r["name"] == name: return r
+        except Exception: pass
+t0, said = time.time(), False
+while (r := busy()):
+    taken()
+    if not said: print(f"land: waiting in line for the {name} run from {r['cwd']} (since {r['started']})", flush=True); said = True
+    if time.time() - t0 > wait: sys.exit(1)
+    time.sleep(5)
+taken()
+PY
+}
 
 # ——— outer: checks that need no lock, then the whole landing as one guarded run named "land" (one at a time)
 if [[ $INNER == 0 ]]; then
+  trap 'rm -f "${LUMINA_LAND_FROZEN:-}"' EXIT
   [[ -e $OFF ]] && refuse "tests are switched off on this Mac ($OFF); only the user turns them back on" 75
   cur="$(git branch --show-current)"
   BRANCH="${BRANCH:-$cur}"
@@ -54,7 +93,14 @@ if [[ $INNER == 0 ]]; then
   [[ -n $AREA && " ask-line canvas dock-dnd bursts-faces pro-basics speed native " != *" $AREA "* ]] && refuse "--area must be one of: ask-line canvas dock-dnd bursts-faces pro-basics speed native"
   extra=(); [[ $DRY == 1 ]] && extra+=(--dry-run); [[ $PUSH == 0 ]] && extra+=(--no-push)
   [[ -n $BY ]] && extra+=(--by "$BY"); [[ -n $AREA ]] && extra+=(--area "$AREA")
-  python3 "$HERE/test_guard.py" run --quiet --name land --limit 3600 -- bash "$HERE/land.sh" --inner "$BRANCH" ${extra[@]+"${extra[@]}"}
+  mkdir -p "$LOOP/landq"; QF="$LOOP/landq/$$.json"
+  printf '{"pid": %s, "branch": "%s", "by": "%s", "area": "%s", "worktree": "%s", "sha": "%s", "since": "%s"}\n' "$$" "$BRANCH" "$BY" "$AREA" "$ROOT" "$(git rev-parse HEAD)" "$(date +%Y-%m-%dT%H:%M:%S)" >"$QF"
+  trap 'rm -f "${LUMINA_LAND_FROZEN:-}" "$QF" "$LOOP/landq/result-$$.json"' EXIT
+  wait_slot land "$LOOP/landq/result-$$.json"; wrc=$?
+  (( wrc >= 100 )) && exit $(( wrc - 100 ))           # landed (or refused) in another landing's batch
+  [[ $wrc == 0 ]] || refuse "another landing kept the slot past ${LUMINA_LAND_WAIT:-1800} s" 75
+  rm -f "$QF"                                          # in the slot now: no batch takes it
+  LUMINA_LAND_OUTER=$$ python3 "$HERE/test_guard.py" run --quiet --name land --limit 3600 -- bash "$LUMINA_LAND_FROZEN" --inner "$BRANCH" ${extra[@]+"${extra[@]}"}
   rc=$?
   [[ $rc == 75 ]] && refuse "another landing is running (only one at a time; python3 Scripts/test_guard.py status shows it)" 75
   [[ $rc == 124 ]] && refuse "the landing reached its 60 min limit and was stopped" 1
@@ -85,6 +131,26 @@ PY
 
 git -C "$HOT" rev-parse -q --verify hot/dev >/dev/null || refuse "no hot/dev branch"
 base="$(git rev-parse hot/dev)"
+# This branch's landings the loop reverted (verify.py: a "Lumina-Revert-Branch: BRANCH" commit on hot/dev). The branch
+# keeps its change, so its fix lands with it: merge up to the commit before the revert, record the revert as merged
+# without taking it (-s ours), then merge the rest of hot/dev. A revert already merged by hand is undone with git revert.
+reverts() { git log --reverse --since=21.days --format=%H --grep="^Lumina-Revert-Branch: $BRANCH\$" hot/dev; }
+kept() { [[ -n "$(git log -1 --format=%H --grep="^Lumina-Reapplies: $1" HEAD)" ]]; }
+while IFS= read -r rv; do
+  [[ -z $rv ]] && continue
+  kept "$rv" && continue
+  orig="$(git log -1 --format=%B "$rv" | sed -n 's/^Lumina-Reverts: //p')"
+  [[ -n $orig ]] && git merge-base --is-ancestor "$orig" HEAD || continue
+  git merge-base --is-ancestor "$rv" HEAD && continue          # merged by hand already: the next loop
+  if ! git merge -q --no-edit -m "Merge hot/dev up to the loop's revert ${rv:0:8} into $BRANCH" "$rv^" >"$LOG/merge.log" 2>&1; then
+    files="$(git diff --name-only --diff-filter=U | head -5 | tr '\n' ' ')"; git merge --abort 2>/dev/null
+    refuse "$BRANCH conflicts with hot/dev before the revert ${rv:0:8} in: ${files:-see $LOG/merge.log}; merge it yourself, then land again"
+  fi
+  git merge -q -s ours --no-edit -m "Keep ${orig:0:8} over the loop's revert ${rv:0:8} (it lands again with its fix)
+
+Lumina-Reapplies: $rv" "$rv" >>"$LOG/merge.log" 2>&1 || refuse "could not record the revert ${rv:0:8} as merged ($LOG/merge.log)"
+  say "kept ${orig:0:8} over the loop's revert ${rv:0:8}"
+done < <(reverts)
 if ! git merge-base --is-ancestor hot/dev HEAD; then
   if ! git merge -q --no-edit -m "Merge hot/dev into $BRANCH" hot/dev >"$LOG/merge.log" 2>&1; then
     files="$(git diff --name-only --diff-filter=U | head -5 | tr '\n' ' ')"
@@ -93,10 +159,30 @@ if ! git merge-base --is-ancestor hot/dev HEAD; then
   fi
   say "merged hot/dev ${base:0:8} into $BRANCH"
 fi
+while IFS= read -r rv; do                                     # a revert merged by hand: undo it once
+  [[ -z $rv ]] && continue
+  kept "$rv" && continue
+  orig="$(git log -1 --format=%B "$rv" | sed -n 's/^Lumina-Reverts: //p')"
+  [[ -n $orig ]] && git merge-base --is-ancestor "$orig" HEAD || continue
+  if ! git revert --no-commit "$rv" >"$LOG/reapply.log" 2>&1; then
+    git revert --abort 2>/dev/null; git reset -q --hard HEAD
+    refuse "re-applying your reverted landing ${orig:0:8} (loop revert ${rv:0:8}) conflicts: git revert ${rv:0:8} by hand, fix, commit, land again"
+  fi
+  git commit -q --allow-empty -m "Re-apply ${orig:0:8} (reverted on hot/dev by the loop in ${rv:0:8}) with its fix
+
+Lumina-Reapplies: $rv" && say "re-applied ${orig:0:8} (the loop had reverted it in ${rv:0:8})"
+done < <(reverts)
 sha="$(git rev-parse HEAD)"
 git merge-base --is-ancestor HEAD hot/dev && refuse "nothing to land: hot/dev already has ${sha:0:8}"
 changed=(); while IFS= read -r f; do changed+=("$f"); done < <(git diff --name-only "$base" HEAD)
 say "${sha:0:8} · ${#changed[@]} files over hot/dev ${base:0:8}"
+
+# Others waiting in line: land together through one gate (Scripts/land_batch.py; exit 10 = alone, go on here).
+if [[ $DRY == 0 && $PUSH == 1 && -f Scripts/land_batch.py ]]; then
+  python3 Scripts/land_batch.py --sha "$sha" --branch "$BRANCH" --by "$BY" --area "$AREA" --log "$LOG" --pid "${LUMINA_LAND_OUTER:-0}"
+  brc=$?
+  [[ $brc == 10 ]] || exit $brc
+fi
 
 gates=()
 # 1. page bytes · 2. trust
@@ -107,13 +193,17 @@ guard trust 300 python3 Scripts/trust_check.py >"$LOG/trust_check.log" 2>&1 \
   || refuse "trust_check.py failed: $(grep -E 'FAIL|not listed|missing' "$LOG/trust_check.log" | head -1) ($LOG/trust_check.log)"
 gates+=("trust ok")
 
-# 3. every web suite (web_suites.sh guards itself as "web-suites")
+# 3. the suites this change selects + every design fixture (the fast gate; verify.py runs every suite after landing)
 [[ -f Scripts/web_suites.sh ]] || refuse "Scripts/web_suites.sh is missing on this branch (merge hot/dev once it has landed there)"
-bash Scripts/web_suites.sh --all -j4 >"$LOG/web_suites.log" 2>&1
+free="$(memory_pressure -Q 2>/dev/null | sed -n 's/.*free percentage: \([0-9]*\)%.*/\1/p')"
+jobs=4; [[ -n $free && $free -lt 20 ]] && jobs=2
+LUMINA_WEB_SUITES_NAME=web-suites-land bash Scripts/web_suites.sh --fixtures --base "$base" -j "$jobs" >"$LOG/web_suites.log" 2>&1
 wrc=$?
-read -r npass nfail failed nongating < <(python3 - "$LOG/web_suites.log" "$KNOWN_RED" <<'PY'
-import re, sys
-log, known = sys.argv[1], sys.argv[2].split()
+grep -q "guard exit 75" "$LOG/web_suites.log" && wrc=75
+read -r npass nfail failed nongating newred < <(python3 - "$LOG/web_suites.log" "$KNOWN_RED" "$LOOP/baseline.json" <<'PY'
+import json, os, re, sys
+log, known, base = sys.argv[1], sys.argv[2].split(), sys.argv[3]
+was = set((json.load(open(base)) if os.path.exists(base) else {}).get("failed", []))
 p, f, fails, ng = 0, 0, [], []
 for l in open(log, errors="replace"):
     m = re.match(r"(PASS|FAIL)\s+(\S+)", l)
@@ -122,33 +212,22 @@ for l in open(log, errors="replace"):
         ng.append(f"{m[2]}:{m[1]}"); continue
     if m[1] == "PASS": p += 1
     else: f += 1; fails.append(m[2])
-print(p, f, ",".join(fails) or "-", ",".join(ng) or "-")
+new = [x for x in fails if x not in was]
+print(p, f, ",".join(fails) or "-", ",".join(ng) or "-", ",".join(new) or "-")
 PY
 )
-[[ $wrc == 75 ]] && refuse "web_suites.sh was refused (another web-suites run is going, or tests are off): $(tail -1 "$LOG/web_suites.log")" 75
+[[ $wrc == 75 ]] && refuse "web_suites.sh was refused (tests are off, or the slot stayed busy): $(tail -1 "$LOG/web_suites.log")" 75
 [[ $wrc == 124 ]] && refuse "web_suites.sh reached its limit ($LOG/web_suites.log)"
-(( npass + nfail == 0 )) && refuse "web_suites.sh ran no suites (exit $wrc): $(tail -1 "$LOG/web_suites.log")"
-(( nfail > 0 )) && refuse "$nfail web suites failed: ${failed//,/, } ($LOG/web_suites.log)"
-note=""; [[ $nongating != - ]] && note=" · not gating: ${nongating//,/, } (known red)"
+grep -q "no suite touched" "$LOG/web_suites.log" && { npass=0; nfail=0; }
+(( npass + nfail == 0 )) && ! grep -q "no suite touched" "$LOG/web_suites.log" && refuse "web_suites.sh ran no suites (exit $wrc): $(tail -1 "$LOG/web_suites.log")"
+basesha="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("sha","")[:8])' "$LOOP/baseline.json" 2>/dev/null)"
+[[ $newred != - ]] && refuse "web suites red that are green on hot/dev (baseline ${basesha:-none}): ${newred//,/, } ($LOG/web_suites.log)"
+note=""; [[ $nfail -gt 0 ]] && note=" ($nfail red on hot/dev too, baseline ${basesha:-none})"
+[[ $nongating != - ]] && note="$note · not gating: ${nongating//,/, } (known red)"
 gates+=("suites $npass/$nfail$note")
-
-# 4. the XCTest classes CI would pick, when Swift changed
-swift=0; xct=""
-if (( ${#changed[@]} )); then
-  flags="$(python3 Scripts/ci_changes.py "${changed[@]}" 2>/dev/null)"
-  grep -q '^swift=true' <<<"$flags" && swift=1
-  xct="$(sed -n 's/^xctest=//p' <<<"$flags")"
-fi
-if [[ $swift == 1 ]]; then
-  ncls="$(grep -o -- '-only-testing:' <<<"$xct" | wc -l | tr -d ' ')"
-  # shellcheck disable=SC2086
-  guard xctest 2400 xcodebuild -project Lumina.xcodeproj -scheme Lumina -configuration Debug -derivedDataPath DD \
-    -destination 'platform=macOS,arch=arm64' ${xct:--only-testing:LuminaLogicTests} COMPILER_INDEX_STORE_ENABLE=NO test \
-    >"$LOG/xctest.log" 2>&1 || refuse "XCTest failed ($ncls classes): $(grep -E "error:|failed \(|Failing tests" "$LOG/xctest.log" | head -1 | cut -c1-160) ($LOG/xctest.log)"
-  gates+=("xctest $ncls classes ok")
-else
-  gates+=("no Swift")
-fi
+flags=""; (( ${#changed[@]} )) && flags="$(python3 Scripts/ci_changes.py "${changed[@]}" 2>/dev/null)"
+swift=0; grep -q '^swift=true' <<<"$flags" && swift=1
+(( swift )) && gates+=("XCTest after landing (verify.py)")
 
 summary="$(IFS='·'; echo "${gates[*]}" | sed 's/·/ · /g')"
 mins="$(( (SECONDS - t0) / 60 ))m$(( (SECONDS - t0) % 60 ))s"
@@ -172,8 +251,13 @@ python3 - "$LOOP/landings.jsonl" <<PY
 import json, time
 row = {"sha": "$sha", "base": "$base", "branch": "$BRANCH", "by": "$BY", "area": "$AREA", "worktree": "$ROOT",
        "at": time.strftime("%Y-%m-%dT%H:%M:%S"), "seconds": $((SECONDS - t0)), "files": ${#changed[@]},
-       "suites": {"pass": $npass, "fail": $nfail, "failed": [], "nongating": [x for x in "$nongating".split(",") if x != "-"]},
+       "suites": {"pass": $npass, "fail": $nfail, "failed": [x for x in "$failed".split(",") if x != "-"], "nongating": [x for x in "$nongating".split(",") if x != "-"]},
        "swift": bool($swift), "log": "$LOG"}
 open("$LOOP/landings.jsonl", "a").write(json.dumps(row) + "\n")
 PY
-say "LANDED ${sha:0:8} ($BRANCH) on hot/dev · $summary · $pushed · $mins · validator: ~/LuminaEvidence/loop/inbox/${sha:0:8}.json when it ends"
+# A one-line note for live-loop, at once (the validator's inbox/<sha8>.json follows when its run ends).
+mkdir -p "$LOOP/inbox"
+areas="$(sed -n 's/=true$//p' <<<"${flags:-}" | grep -v '^xctest' | tr '\n' ' ' | sed 's/ $//')"
+python3 -c 'import json,sys,time; a=sys.argv; open(a[1],"w").write(json.dumps({"sha":a[2],"branch":a[3],"by":a[4],"area":a[5],"areas":a[6],"at":time.strftime("%Y-%m-%dT%H:%M:%S")})+"\n")' \
+  "$LOOP/inbox/landed-${sha:0:8}.json" "$sha" "$BRANCH" "$BY" "$AREA" "$areas"
+say "LANDED ${sha:0:8} ($BRANCH) on hot/dev · $summary · $pushed · $mins · verify + validator: ~/LuminaEvidence/loop/inbox/verify-${sha:0:8}.json, ${sha:0:8}.json"
