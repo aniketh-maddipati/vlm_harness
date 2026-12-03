@@ -186,6 +186,8 @@ jobs:
         run: NODE_PATH="$(npm root -g)" node Tests/web/canvas-ops.mjs
       - name: ask line drives the canvas as a click would (stacks, zoom, breaks, rail, moves; one ⌘Z)
         run: NODE_PATH="$(npm root -g)" node Tests/web/ask-canvas.mjs
+      - name: Burst pass (best three side by side, faces, keys, ⌘Z, esc, timing, asks)
+        run: NODE_PATH="$(npm root -g)" node Tests/web/burst-compare.mjs
       - name: ask line on Save (fills the step in, never saves)
         run: NODE_PATH="$(npm root -g)" node Tests/web/ask-export.mjs
       - name: ask line, Vision tags
