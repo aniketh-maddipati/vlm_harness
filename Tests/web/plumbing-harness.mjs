@@ -615,7 +615,7 @@ const loaded = page => page.waitForFunction(() => { const l = __lumina.logic(); 
       amber: [...document.querySelectorAll('[data-screen-label="2 Handoff"] [role=button]')].filter(b => getComputedStyle(b).backgroundColor === 'rgb(255, 210, 122)' && b.getBoundingClientRect().height > 0 && +getComputedStyle(b.parentElement).opacity > 0).map(b => b.getAttribute('data-lumina')) };
   });
   const sv0 = await saveLook();
-  ok(sv0.head && new RegExp('^' + keptN + ' keeps · ~?[\\d.]+ [KMG]?B · (to |beside the RAWs|asks where)').test(sv0.line || '') && sv0.primary === '⏎Save' && JSON.stringify(sv0.kinds) === '[["kind-raw","false"],["kind-jpg","true"],["kind-xmp","true"]]' && sv0.dock && sv0.srcs.length === 1 && sv0.choose && !sv0.gone.length && sv0.cleanup === null && JSON.stringify(sv0.amber) === '["handoff-primary"]',
+  ok(sv0.head && new RegExp('^' + keptN + ' keeps · ~?[\\d.]+ [KMG]?B · (to |beside the RAWs|asks where)').test(sv0.line || '') && sv0.primary === '⏎Export' && JSON.stringify(sv0.kinds) === '[["kind-raw","false"],["kind-jpg","true"],["kind-xmp","true"]]' && sv0.dock && sv0.srcs.length === 1 && sv0.choose && !sv0.gone.length && sv0.cleanup === null && JSON.stringify(sv0.amber) === '["handoff-primary"]',
     'save: before a save one line "N keeps · size · <where>", the chips (JPEG and sidecar on, RAW copy off), the amber ⏎ Save, the dock with the shoot as its one source and Choose…; no Options, no History, no clean-up yet', sv0);
   // The kinds are the page's prefs: a chip flips one; ⌘Z puts the choice back (not a save).
   await page.click('[data-lumina="kind-raw"]'); await page.waitForTimeout(150);
@@ -629,9 +629,9 @@ const loaded = page => page.waitForFunction(() => { const l = __lumina.logic(); 
   const oldBak = path.join(shoot, 'DSC01001.xmp.lumina-bak'); fs.writeFileSync(oldBak, 'old'); { const t = new Date(bridge.openedAt - 86400e3); fs.utimesSync(oldBak, t, t); }
   bridge.cacheBytes = 5e6;
   let goOn; bridge.exportStep = i => i === 1 ? new Promise(r => { goOn = r; }) : Promise.resolve();
-  await page.evaluate(() => __lumina.command('save'));
+  await page.evaluate(() => { const l = __lumina.logic(); if (l.saveGuard()) l.runExport(); });   // Export's ⏎ (File ▸ Save is ⌘S now: Save in Sort, decisions only)
   // v8's Save guard: rows not looked at this pass arm ⏎ once; the second ⏎ saves.
-  if (await page.evaluate(() => __lumina.logic().state.armed === 'save')) await page.evaluate(() => __lumina.command('save'));
+  if (await page.evaluate(() => __lumina.logic().state.armed === 'save')) await page.evaluate(() => { const l = __lumina.logic(); if (l.saveGuard()) l.runExport(); });
   await page.waitForFunction(() => !!document.querySelector('[data-lumina="save-strip"]'), null, { timeout: 5000 }).catch(() => {});
   const svA = await saveLook();
   await page.waitForFunction(() => { const r = __lumina.logic().state.ex.run; return r && r.got === 1; }, null, { timeout: 5000 }).catch(() => {});
