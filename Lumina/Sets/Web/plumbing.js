@@ -1133,7 +1133,7 @@ ${GLOSS}`;
       const baseP = { lowpv: !!m._lowpv, wbK: m.wbK ?? null, wbTint: m.wbTint ?? null, model: m.model || null, make: m.make || null, fnum: m.fnum || null, w: m.w || null, h: m.h || null, bytes: f.size, lens: m.lens || null, serial: m.serial || null,
         program: m.program ?? null, wb: m.wb ?? null, flash: m.flash ?? null, seqImage: m.seqImage ?? null, seqLength: m.seqLength ?? null, style: m.style || null, releaseMode2: m.releaseMode2 ?? null,
         fileObj: fileRef(rel), xpath, xmp: xo && xo.tx, lrEd: LuminaCore.hasDevelop(xo && xo.tx), name, path: rel, date: m.date || '', exp: m.exp, fl: m.fl, ev: m.ev, iso: m.iso };
-      let me = null, portrait = false, tb = null, srcPx = null, sm = null;
+      let me = null, portrait = false, tb = null, srcPx = null, small = null;
       try {
         if (!blob) throw 0;
         const ori = m.orient || 1;
@@ -1153,7 +1153,7 @@ ${GLOSS}`;
         // the Mac's, else one made in a worker, else the page's own.
         // srcPx: the tile width, in device px, the picture covers (SetsIngest.thumbBox, THUMB_W, the page's
         // 360): a tile shown wider than that takes the embedded preview instead (the page's tile source).
-        tb = nt && await nt; srcPx = 720; sm = tb && ns ? await ns : null;
+        tb = nt && await nt; srcPx = 720; small = tb && ns ? await ns : null;
         if (!tb) { tb = await gridThumb(blob); srcPx = THUMB_W; }
         if (!tb) { tb = await new Promise(res => me.canvas.toBlob(res, 'image/jpeg', 0.82)); srcPx = 360; }
       } catch (_) { me = null; }
@@ -1161,7 +1161,7 @@ ${GLOSS}`;
       if (!me) return Object.assign(baseP, { nopv: true, portrait: false, lum: null, focus: 0, clip: 0, dhash: null, src: '', lg: '' });
       // The large view gets the Mac's upright preview by URL: never held by the page.
       // sm / smPx: the small tier, for tiles that need no more than SMALL_W device px (the page's tile source).
-      if (sm) Object.assign(baseP, { sm: URL.createObjectURL(sm), smPx: SMALL_W });
+      if (small) Object.assign(baseP, { sm: URL.createObjectURL(small), smPx: SMALL_W });
       return Object.assign(baseP, { portrait, srcPx, dhash: me.dhash, lum: me.lum, focus: me.focus, spot: me.spot, clip: me.clip, hi: me.hi, src: URL.createObjectURL(tb), lg: pq ? media('preview', pq) : URL.createObjectURL(blob) });
     };
 
