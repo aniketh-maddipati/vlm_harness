@@ -301,6 +301,7 @@ a{color:#EFECE6}a:hover{color:#B8B3AB}
         <div data-lumina="handoff-bar" style="position:sticky;top:0;z-index:5;margin:0 calc(-1 * clamp(16px,3vw,48px));padding:28px clamp(16px,3vw,48px) 16px;background:linear-gradient(#1E1D1B 82%,rgba(30,29,27,0));display:flex;align-items:center;gap:14px;flex-wrap:wrap"><div data-lumina="export-line" title="{{ ho.lineTip }}" style="flex:1;min-width:0;font-family:'Iowan Old Style','Palatino',Georgia,serif;font-weight:400;font-size:28px;color:#EFECE6;overflow-wrap:anywhere">{{ ho.l1 }}</div><div data-lumina="export-kinds" role="group" aria-label="What is written" style="display:flex;gap:6px;flex-wrap:wrap"><sc-for list="{{ ho.kinds }}" as="kd" hint-placeholder-count="3"><div role="switch" sc-camel-tab-index="0" data-lumina="{{ kd.id }}" aria-checked="{{ kd.on }}" title="{{ kd.tip }}" sc-camel-on-click="{{ kd.go }}" style="padding:6px 12px;border-radius:8px;border:1px {{ kd.bs }} {{ kd.bc }};color:{{ kd.fg }};font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;user-select:none" style-hover="border-color:rgba(239,236,230,0.6)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">{{ kd.t }}</div></sc-for></div><div data-tip="{{ ho.priTip }}" data-lumina="handoff-primary" role="button" sc-camel-tab-index="0" aria-disabled="{{ ho.dis }}" sc-camel-on-click="{{ ho.priGo }}" style="flex:none;display:flex;align-items:center;gap:10px;padding:11px 20px;border-radius:12px;background:{{ ho.btnBg }};box-shadow:{{ ho.btnRing }};color:{{ ho.btnFg }};opacity:{{ ho.btnOp }};font-weight:800;font-size:15px;cursor:pointer" style-hover="filter:brightness(1.05)" style-focus="outline:2px solid #FFD27A;outline-offset:2px"><span style="padding:2px 6px;border-radius:5px;background:rgba(30,29,27,0.14);font-weight:700;font-size:12px">{{ ho.priK }}</span>{{ ho.priT }}</div></div>
         <sc-if value="{{ ho.l2 }}" hint-placeholder-val="{{ false }}"><div data-lumina="save-empty" style="margin-top:-10px;color:#B8B3AB;font-size:13px;line-height:1.55">{{ ho.l2 }}</div></sc-if>
         <sc-if value="{{ ho.xaOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="save-ask" style="display:flex;flex-direction:column;gap:6px;max-width:760px"><div style="display:flex;align-items:center;gap:10px;height:40px;padding:0 6px 0 14px;border-radius:12px;background:#262523;box-shadow:inset 0 0 0 1px rgba(239,236,230,0.07)"><span aria-hidden="true" style="flex:none;color:#FFD27A;font-weight:600">/</span><input data-lumina="save-ask-q" ref="{{ ho.xaRef }}" type="text" value="{{ ho.xaQ }}" sc-camel-on-change="{{ ho.xaType }}" sc-camel-on-key-down="{{ ho.xaKey }}" aria-label="Say which photos, where and how" placeholder="{{ ho.xaPh }}" sc-camel-spell-check="false" autocomplete="off" style="flex:1;min-width:0;height:100%;box-sizing:border-box;padding:0;margin:0;border:none;outline:none;background:transparent;color:#EFECE6;font:inherit;font-size:15px;caret-color:#FFD27A"><sc-if value="{{ ho.xaBackOn }}" hint-placeholder-val="{{ false }}"><div role="button" sc-camel-tab-index="0" data-lumina="save-ask-back" title="Sets Save back to what it was before the line changed it" sc-camel-on-click="{{ ho.xaBack }}" style="flex:none;padding:5px 10px;border-radius:8px;background:rgba(239,236,230,0.09);color:#EFECE6;font-size:13px;cursor:pointer;white-space:nowrap" style-hover="background:rgba(239,236,230,0.16)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Put back</div></sc-if></div><sc-if value="{{ ho.xaSay }}" hint-placeholder-val="{{ false }}"><span data-lumina="save-ask-say" role="status" style="color:{{ ho.xaSayC }};font-size:13px;line-height:1.45;overflow-wrap:anywhere">{{ ho.xaSay }}</span></sc-if></div></sc-if>
+        <sc-if value="{{ ho.wkOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="work-line" role="status" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px;color:#B8B3AB;animation:fade 140ms ease-out"><span data-lumina="work-now">{{ ho.wkNow }}</span><sc-for list="{{ ho.wkJobs }}" as="jb" hint-placeholder-count="1"><span data-lumina="work-job" data-job="{{ jb.id }}" style="display:inline-flex;align-items:center;gap:6px;padding:3px 8px;border-radius:7px;border:1px dashed rgba(239,236,230,0.22)">{{ jb.t }}<span role="button" sc-camel-tab-index="0" data-lumina="work-cancel" aria-label="{{ jb.aria }}" title="Take it off the queue" sc-camel-on-click="{{ jb.off }}" style="cursor:pointer;color:#9A958D" style-hover="color:#EFECE6">×</span></span></sc-for><sc-if value="{{ ho.wkEsc }}" hint-placeholder-val="{{ false }}"><span style="color:#9A958D">esc stops</span></sc-if></div></sc-if>
         <sc-if value="{{ ho.onCard }}" hint-placeholder-val="{{ false }}">
           <div data-lumina="handoff-card" role="alert" style="display:flex;align-items:flex-start;gap:12px;padding:14px 16px;border-radius:12px;background:#2A2927;box-shadow:0 0 0 1px rgba(239,236,230,0.12)"><span style="flex:none;width:22px;height:22px;border-radius:50%;background:#FFD27A;color:#1E1D1B;font-weight:800;display:grid;place-items:center">!</span><div style="display:flex;flex-direction:column;gap:4px;line-height:1.55"><span style="color:#EFECE6;font-weight:700">Files are on a memory card</span><span style="color:#B8B3AB">Sidecars can't be written to a card. Copy the folder to your Mac, then open it with ⌘O. Your decisions are kept.</span></div></div>
         </sc-if>
@@ -1939,7 +1940,7 @@ class Component extends DCLogic {
   hoTether(to,key){ const S=this.hoSrcs(); if(!S.length) return; this.hoPush(); const T={...this.hoTethers()}, K=this.hoKinds(), keys=key?[key]:S.map(s=>s.key), at=Date.now();
     keys.forEach(k=>{ if(to==null) delete T[k]; else T[k]={to,k:K,at}; }); this.hoTetherPut(T); this.exSet({dst:{}});
     if(!key||key===S[0].key) this.hoNativeTo(to); const nm=to==null?'asks where':to===''?'beside the RAWs':Component.hoBase(to); this.hoSet({say:{t:(key?key+' → ':'Save to · ')+nm+' · ⌘Z puts it back'}}); }
-  hoKind(k){ this.hoPush(); const K=this.hoKinds(); K[k]=!K[k]; this._hoPlan=null; this.hoPref({[k]:K[k]}); const T={...this.hoTethers()}; this.hoSrcs().forEach(s=>{ if(T[s.key]) T[s.key]={...T[s.key],k:K}; }); this.hoTetherPut(T); }
+  hoKind(k,v){ const K0=this.hoKinds(); if(v!=null&&!!v===!!K0[k]) return; this.hoPush(); const K=K0; K[k]=v!=null?!!v:!K[k]; this._hoPlan=null; this.hoPref({[k]:K[k]}); const T={...this.hoTethers()}; this.hoSrcs().forEach(s=>{ if(T[s.key]) T[s.key]={...T[s.key],k:K}; }); this.hoTetherPut(T); }
   // Choose…: the folder panel; the folder picked is cached as a place and tethered.
   hoChoose(){ const h=this.hoHost(); if(!h) return; const go=typeof h.placeAdd==='function'?'placeAdd':'saveToChoose', before=new Set((((this.hoW()||{}).pl||{}).places||[]).map(p=>String(p.path)));
     this.hoCall(go,null).then(pl=>{ if(!pl||!pl.drives) return; const nw=(pl.places||[]).find(p=>p.kind==='kept'&&!before.has(String(p.path))); this.hoSet({pl}); if(nw) this.hoTether(String(nw.path)); else if(go==='saveToChoose'&&pl.saveTo) this.hoTether(String(pl.saveTo)); }); }
@@ -1951,9 +1952,9 @@ class Component extends DCLogic {
   cuScan(){ const q=this._cuQ=(this._cuQ||0)+1, mem=this._imgs?this._imgs.size*2e6:0; const done=r=>{ if(q!==this._cuQ||this._dead) return; const d=r&&typeof r==='object'?r:{bytes:0,caches:0,baks:0,n:0}; this.exSet({cu:{b:mem+(+d.bytes||0),mem,caches:+d.caches||0,baks:+d.baks||0,n:+d.n||0,done:false}}); };
     if(Component.app()){ if(window.lumina.workingFilesScan) Promise.resolve(window.lumina.workingFilesScan()).then(done).catch(()=>done(null)); else done(null); } else { const P=this.cacheParts().filter(p=>p.id==='past'), b=P.reduce((a,p)=>a+p.b,0); done({bytes:b,caches:b,baks:0,n:0}); } }
   cuReady(){ const s=this.state, res=s.ex.result, cu=s.ex.cu; return !(s.ex.run&&s.ex.run.busy)&&!!res&&!res.bad&&!!cu&&!cu.done&&cu.b>0&&res.sig===this.hoSig(this.hoPlan().ids); }
-  cuRun(){ const cu=this.state.ex.cu; if(!cu||cu.done||cu.b<=0||this._cuBusy) return; this._cuBusy=true; const fin=r=>{ this._cuBusy=false; const freed=r&&typeof r==='object'&&r.freed!=null?+r.freed+cu.mem:cu.b; this.exSet({cu:{...cu,done:true,freed}}); this.say('freed '+this.hoB(freed)); this._cpAt=0; this.fetchWf(); };
+  cuRun(){ const cu=this.state.ex.cu; if(!cu||cu.done||cu.b<=0||this._cuBusy) return Promise.resolve(false); this._cuBusy=true; return new Promise(done=>{ const fin=r=>{ this._cuBusy=false; const freed=r&&typeof r==='object'&&r.freed!=null?+r.freed+cu.mem:cu.b; this.exSet({cu:{...cu,done:true,freed}}); this.say('freed '+this.hoB(freed)); this._cpAt=0; this.fetchWf(); done(true); };
     try{ if(this._imgs){ this._imgs.clear(); this._lm={}; } }catch(_){}
-    if(Component.app()){ if(window.lumina.workingFilesFree) Promise.resolve(window.lumina.workingFilesFree()).then(fin).catch(()=>fin(null)); else fin(null); } else { const cur=this.real?this.shootKey():Component.KEY; try{ this.prune([cur]); }catch(_){} this._wGen=(this._wGen||0)+1; fin(null); } }
+    if(Component.app()){ if(window.lumina.workingFilesFree) Promise.resolve(window.lumina.workingFilesFree()).then(fin).catch(()=>fin(null)); else fin(null); } else { const cur=this.real?this.shootKey():Component.KEY; try{ this.prune([cur]); }catch(_){} this._wGen=(this._wGen||0)+1; fin(null); } }); }
   hoWhere(dest){ return dest===''?(this.hoShootDir()||this.destRoot()):dest==null?'':dest; }
   // What ⏎ writes: each sidecar's name for writeInto and the folder it lands in. Kept until a mark, the scope, Save to or a
   // move changes, so the preview and the button never rebuild every sidecar on a render.
@@ -2077,9 +2078,9 @@ class Component extends DCLogic {
     // one status line for what the dock's and the result's buttons answer
     o.say=w.say?w.say.t:''; o.sayOn=!!w.say; o.sayC=w.say&&w.say.bad?'#FFD27A':'#9ED7B0';
     // the clean-up line, after a save
-    const cu=s.ex.cu; o.cuOn=saved&&!!cu&&(cu.b>0||cu.done); o.cuT=!cu?'':cu.done?'freed '+this.hoB(cu.freed||0)+' of working files':'free '+this.hoB(cu.b)+' of working files'; o.cuKOn=cuReady; o.cuDis=cu&&cu.done?'true':'false'; o.cuC=cu&&cu.done?'#9A958D':'#EFECE6'; o.cuCur=cu&&cu.done?'default':'pointer'; o.cuGo=()=>this.cuRun();
+    const cu=s.ex.cu; o.cuOn=saved&&!!cu&&(cu.b>0||cu.done); o.cuT=!cu?'':cu.done?'freed '+this.hoB(cu.freed||0)+' of working files':'free '+this.hoB(cu.b)+' of working files'; o.cuKOn=cuReady; o.cuDis=cu&&cu.done?'true':'false'; o.cuC=cu&&cu.done?'#9A958D':'#EFECE6'; o.cuCur=cu&&cu.done?'default':'pointer'; o.cuGo=()=>this.wkAdd('free');
     o.cuTip=cu?[cu.mem>0?'previews held in memory '+this.hoB(cu.mem):'',cu.caches>0?'this shoot\'s caches in Lumina\'s container '+this.hoB(cu.caches):'',cu.baks>0?this.hoPl(cu.n,'.lumina-bak file')+' from earlier sessions '+this.hoB(cu.baks):''].filter(Boolean).join(' · ')+(cu.b>0?'. ':'')+'Only files Lumina wrote: never your photos, your sidecars or the card.':'';
-    Object.assign(o,this.xaView(!!run));
+    Object.assign(o,this.xaView(!!run),this.wkView());
     return o; }
   // The JPEG folder the next save writes: "JPEG", or "JPEG 2"… when an earlier save of this shoot used the name.
   hoJpgFo(base){ const used=new Set(this.hoGet('saves').filter(e=>e.kind==='jpeg'&&e.st!=='trash'&&Component.hoDir(e.dir)===base).map(e=>Component.hoBase(e.dir))); let fo='JPEG'; for(let i=2;used.has(fo);i++) fo='JPEG '+i; return fo; }
@@ -2093,15 +2094,30 @@ class Component extends DCLogic {
   // Lightroom, Clear working files.
   // While it runs, ex.run = {ids, got, busy}: the strip's tiles, and how many of them the Mac has reported written. Only the
   // JPEG job reports (label 'jpeg', one item per photo, in ids' order); with no report the photos show when the save answers.
-  async runExport(opt){ if(this.state.ex.run&&this.state.ex.run.busy) return; try{ return await this.runExport1(opt); } finally{ const r=this.state.ex.run; if(r&&r.busy) this.exSet({run:null}); } }
+  // ——— the worker (2026-12-02): one queue of jobs, run one at a time, in the page. A job is an export (opt as runExport1 takes it:
+  // ids, kind, replace) or a clean-up (free). The ⏎ button, the ask line's "now" / "free", a saved entry's Update and the menu all
+  // queue a job here; nothing writes any other way. The running job's progress is the result strip as before; the queued ones
+  // show on the work line with ×; esc stops the running export between its groups (what is written so far stays, verified).
+  wkJobs(){ return (this.state.wk&&this.state.wk.jobs)||[]; }
+  wkSet(jobs){ this.setState({wk:{jobs}}); }
+  wkAdd(kind,opt){ const id='w'+Date.now().toString(36)+Math.random().toString(36).slice(2,5), n=kind==='free'?0:((opt&&opt.ids)||this.saveIds()).length;
+    return new Promise(res=>{ this.wkSet(this.wkJobs().concat([{id,kind,opt:opt||{},n,at:Date.now(),res}])); this.wkNext(); }); }
+  wkCancel(id){ const J=this.wkJobs(), j=J.find(x=>x.id===id); if(!j||j.run) return; this.wkSet(J.filter(x=>x.id!==id)); j.res(null); this.say('taken off the queue'); }
+  wkStop(){ const J=this.wkJobs(); if(!J.length||!J[0].run) return false; this._wkStop=true; this.say('stopping after this folder…'); return true; }
+  wkNext(){ const J=this.wkJobs(); if(!J.length||J[0].run) return; const j={...J[0],run:true}; this.wkSet([j].concat(J.slice(1))); this._wkStop=false;
+    const fin=r=>{ this.wkSet(this.wkJobs().filter(x=>x.id!==j.id)); j.res(r); setTimeout(()=>this.wkNext(),0); };
+    (async()=>{ try{ return j.kind==='free'?await this.cuRun():await this.runExport1(j.opt); } finally{ const r=this.state.ex.run; if(r&&r.busy) this.exSet({run:null}); } })().then(fin,()=>fin(null)); }
+  wkView(){ const J=this.wkJobs(), run=J[0]&&J[0].run?J[0]:null, Q=J.filter(x=>!x.run), t=j=>j.kind==='free'?'free working files':(j.opt.kind==='jpeg'?'JPEGs again':j.opt.kind==='xmp'?'sidecars again':'save')+' · '+this.hoPl(j.n,'photo');
+    return {wkOn:J.length>1||(!!run&&run.kind==='free'),wkNow:run?(run.kind==='free'?'freeing…':'saving…')+(Q.length?' · then':''):'',wkJobs:Q.map(j=>({id:j.id,t:t(j),aria:'Take '+t(j)+' off the queue',off:()=>this.wkCancel(j.id)})),wkEsc:!!run&&run.kind!=='free'}; }
+  runExport(opt){ return this.wkAdd('export',opt); }
   hoProgress(info){ this.setState(st=>{ const r=st.ex&&st.ex.run; if(!r||!r.busy||info.label!=='jpeg'||+info.total!==r.ids.length) return null; const got=Math.max(r.got,Math.min(r.ids.length,+info.done||0)); return got===r.got?null:{ex:{...st.ex,run:{...r,got}}}; }); }
-  async runExport1(opt){ opt=opt||{}; const s=this.state, tg=s.ex.target||'lr', ids=opt.ids||this.saveIds(); if(!ids.length) return this.say('0 photos to save'); const Kd=this.hoKinds(), doX=opt.kind==='xmp'||(!opt.kind&&Kd.xmp), doJ=opt.kind==='jpeg'||(!opt.kind&&Kd.jpg), doR=!opt.kind&&Kd.raw; if(!doX&&!doJ&&!doR) return this.say('nothing to write · RAW copy, JPEG or sidecar');
+  async runExport1(opt){ opt=opt||{}; const s=this.state, tg=s.ex.target||'lr'; let ids=opt.ids||this.saveIds(); if(!ids.length) return this.say('0 photos to save'); const Kd=this.hoKinds(), doX=opt.kind==='xmp'||(!opt.kind&&Kd.xmp), doJ=opt.kind==='jpeg'||(!opt.kind&&Kd.jpg), doR=!opt.kind&&Kd.raw; if(!doX&&!doJ&&!doR) return this.say('nothing to write · RAW copy, JPEG or sidecar');
     this._hoRun=(this._hoRun||0)+1; let sid=''; if(!opt.kind) this.exSet({run:{ids,got:0,busy:true}});
     const B=this.data.byId, S=this.hoSrcs(), st=this.editStore(), enc=new TextEncoder(), isD=id=>/\.dng$/i.test(B[id].path||'');
     // the groups: each source's photos go to its tether; sources tethered alike go together (one write, one folder panel at most)
     const G=[]; { const by={}; ids.forEach(id=>{ const k=this.hoSrcOf(id), i=Math.max(0,S.findIndex(x=>x.key===k)), to=(s.ex.dst||{}).xmp||this.hoDestOf((S[i]||{}).key||k,i===0), key=to==null?'\0ask':to; (by[key]=by[key]||{to,ids:[]}).ids.push(id); }); Object.values(by).forEach(g=>G.push(g)); }
     let written=0, errs=[], where='', okIds=[], jpgN=0, jLine=null, jDone=doJ?[]:null, dec='', rawN=0, rawWhere='', stop=false, jpgLine='';
-    for(const g of G){ const gid=g.ids, dX=g.to, gi=G.indexOf(g);
+    let halt=false; for(const g of G){ if(this._wkStop){ halt=true; break; } const gid=g.ids, dX=g.to, gi=G.indexOf(g);
       const plan=this.hoPlan(gid); let wr=null, gWhere=dX===''?this.hoWhere(''):dX||'~/Pictures/'+((s.realInfo&&s.realInfo.name)||'Untitled'), gOk=doX?gid:[];
       if(doX&&this.real){ const copies=gid.filter(id=>isD(id)&&B[id].fileObj).map(id=>({name:'Picks/'+(B[id].path||'').split('/').pop(),data:B[id].fileObj}));
         const files=plan.items.filter(it=>!isD(it.id)).map(it=>({name:it.name,data:enc.encode(this.xmpFor(it.id))})).concat(copies);
@@ -2125,11 +2141,12 @@ class Component extends DCLogic {
           if(done.length){ const rid='r'+Date.now().toString(36)+(gi||''); if(!sid) sid=rid; this.hoRecord({id:rid,kind:'raw',name:'RAW copies · '+this.hoPl(done.length,'photo'),dir:to,at:Date.now(),f:done.map(x=>{ const id=gid.find(i=>this.hoAbs(i)===x.from); return {id,p:x.to,d:Component.hoDir(x.from||'')}; })}); } } }
     }
     if(stop) return;
+    if(halt) ids=ids.filter(id=>okIds.includes(id)||(jDone||[]).includes(id)); // stopped: the photos written so far are the result
     const tm=new Date().toTimeString().slice(0,5), bad=errs.length>0;
     const jpgText=doJ?(jpgLine||jpgN+' JPEGs'+(G.length===1&&jLine?' · '+Component.hoBase(jLine):'')+(dec?' · rendered with '+dec:'')):'', rawText=doR&&rawN?rawN+' RAWs copied':'';
     this.setState({lastEx:{t:tm,n:ids.length,where}});
     const nS=doX?written:doJ?(jDone||[]).length:rawN, nF=errs.length||(doX?Math.max(0,ids.length-written):0), okSet=doJ&&!doX?new Set(jDone||[]):null, ok=(doX?okIds:ids).filter(id=>!okSet||okSet.has(id));
-    const line=[nS+' saved',nF?nF+' failed':'',jLine!=null?jLine:this.hoTilde(where),jLine==null&&jpgLine?jpgLine:'',rawText?rawText+' → '+this.hoTilde(rawWhere):''].filter(Boolean).join(' · ');
+    const line=[halt?'stopped · '+nS+' saved':nS+' saved',nF?nF+' failed':'',jLine!=null?jLine:this.hoTilde(where),jLine==null&&jpgLine?jpgLine:'',rawText?rawText+' → '+this.hoTilde(rawWhere):''].filter(Boolean).join(' · ');
     this.exSet({run:null,result:{ids,ok,line,sig:this.hoSig(ids),t:(doX?written+' saved':'')+(doX&&nF?' · '+nF+' failed':'')+(jpgText?(doX?' · ':'')+jpgText:'')+(rawText?' · '+rawText:''),bad,errs,where,tg,sid},cleaned:false,wf:null,dst:{},cu:null});
     if(doX) this.setState(st=>{ const X={...(st.xsaved||{})}; okIds.forEach(id=>{ X[id]=1; }); return {xsaved:X}; });
     this._hoPlan=null; this._hoChk={}; setTimeout(()=>this.hoCheck(),300); this.fetchWf(); this.cuScan();
@@ -2146,11 +2163,11 @@ class Component extends DCLogic {
   // Save's keys. Returns true when it took the key.
   handKey(e,k,cmd){ const code=e.code;
     if(cmd&&e.altKey&&code==='KeyR'){ e.preventDefault(); if(!e.repeat) this.hoReveal(); return true; }
-    if(k==='Enter'&&!e.altKey&&!e.shiftKey){ e.preventDefault(); if(e.repeat||Date.now()-(this._viewT||0)<800) return true; if(this.onCard()){ this.say('copy the folder to disk first · then ⌘O'); return true; } if(!cmd&&this.cuReady()){ this.cuRun(); return true; } const kd=this.hoKinds(); if(!kd.raw&&!kd.jpg&&!kd.xmp){ this.say('nothing to write · RAW copy, JPEG or sidecar'); return true; } if(this.saveGuard()) this.runExport(); return true; }
+    if(k==='Enter'&&!e.altKey&&!e.shiftKey){ e.preventDefault(); if(e.repeat||Date.now()-(this._viewT||0)<800) return true; if(this.onCard()){ this.say('copy the folder to disk first · then ⌘O'); return true; } if(!cmd&&this.cuReady()){ this.wkAdd('free'); return true; } const kd=this.hoKinds(); if(!kd.raw&&!kd.jpg&&!kd.xmp){ this.say('nothing to write · RAW copy, JPEG or sidecar'); return true; } if(this.saveGuard()) this.runExport(); return true; }
     if(cmd&&code==='KeyZ'){ e.preventDefault(); if(!e.repeat){ if(e.shiftKey) this.redo(); else if(!this.hoUndo()) this.undo(); } return true; }
     if(cmd||e.altKey) return false;
     if(k==='/'&&this.xaApi()){ e.preventDefault(); const el=this.xaRef.current; if(el) el.focus(); return true; }
-    if(k==='Escape'){ e.preventDefault(); this.setView('cull'); return true; }
+    if(k==='Escape'){ e.preventDefault(); if(!this.wkStop()) this.setView('cull'); return true; }
     return false; }
   // ——— Save's ask line (an added element, Debug only: it exists when lumina-ask.js is loaded, as Pick's does). A phrase says which
   // photos, where and how ("everything as jpeg to the T7", "ratings only, next to each raw", "full size"); ⏎ sets Photos, Save to
@@ -2164,17 +2181,21 @@ class Component extends DCLogic {
     if(pl&&host){ (pl.places||[]).forEach(p=>{ if(p.kind==='shoot'||!p.path) return; if(p.card) put(D,{name:p.name,why:'Sidecars can\'t be written to a card'},p.path); else put(P,{name:String(p.name),path:String(p.path)},p.path); });
       (pl.drives||[]).forEach(d=>{ if(d.path==='/'||!d.path) return; if(d.granted===true&&!d.card) put(P,{name:String(d.name),path:String(d.path)},d.path); else put(D,{name:String(d.name),why:d.card?'Nothing is saved on a memory card':'Lumina has no access to '+d.name+' yet'},d.path); }); }
     const dest=dX==null?{to:'ask'}:dX===''?{to:'raw'}:{path:dX,name:(P.find(p=>p.path===dX)||{name:Component.hoBase(dX)}).name};
-    return A.context([],{at:'Save',unit:'photo',go:'⏎',scope:this.hoOpt('scope','picks'),scopes:[['picks','Picks'],['all','Everything']].map(([v,t])=>({v,t,n:this.saveIds(v).length})),dest,can:{ask:!!host,raw:!!host&&!!(sd||this.destRoot())},places:P,denied:D,
-      opts:[{key:'jpg',t:'Finished JPEGs',v:!!this.hoOpt('jpg',true)},{key:'jpgPx',t:'JPEG size',v:jpx==null?'full':jpx,vals:Component.HO_JPX.map(v=>v==null?'full':v),needs:'jpg'},{key:'rate',t:'Rating files',v:true,fixed:'Save always writes the rating files'}]}); }
+    const kd=this.hoKinds(), oc=this.onCard(), run=this.state.ex.run&&this.state.ex.run.busy, cu=this.state.ex.cu, canFree=!!cu&&cu.b>0&&!cu.done&&!run;
+    return A.context([],{at:'Save',unit:'photo',go:'⏎',scope:this.hoOpt('scope','picks'),scopes:[['picks','Picks'],['all','Everything']].map(([v,t])=>({v,t,n:this.saveIds(v).length})),dest,can:{ask:!!host,raw:!!host&&!!(sd||this.destRoot()),go:!oc,free:canFree},
+      goWhy:oc?'Copy the folder to your Mac first':'',freeWhy:run?'a save is running':cu&&cu.done?'freed already':'nothing to free yet: a save first',alias:{rate:'xmp'},places:P,denied:D,
+      opts:[{key:'raw',t:'RAW copies',v:!!kd.raw,kind:true},{key:'jpg',t:'Finished JPEGs',v:!!kd.jpg,kind:true},{key:'jpgPx',t:'JPEG size',v:jpx==null?'full':jpx,vals:Component.HO_JPX.map(v=>v==null?'full':v),needs:'jpg'},{key:'xmp',t:'Sidecars',v:!!kd.xmp,kind:true}]}); }
   xaCalc(){ const A=this.xaApi(), q=(this.state.xa||{}).q||''; if(!A||!q.trim()) return null; try{ const ctx=this.xaCtx(), c=A.chain(q,[],ctx); return {A,ctx,c,p:c.plan}; }catch(_){ return null; } }
   // The plan's ops through the controls' own setters: scope and option are Save's prefs (one write), dest is Save to. Any other op,
   // and a place Save does not list now, is dropped.
-  xaApply(ops,ctx){ const pf={}; let dest=null; (ops||[]).forEach(o=>{ if(!o) return; if(o.op==='scope'&&(o.v==='picks'||o.v==='all')) pf.scope=o.v; else if(o.op==='option'&&o.key==='jpg') pf.jpg=!!o.v; else if(o.op==='option'&&o.key==='jpgPx'&&Component.HO_JPX.includes(o.v==='full'?null:o.v)) pf.jpgPx=o.v==='full'?null:o.v; else if(o.op==='dest') dest=o; });
+  xaApply(ops,ctx){ const pf={}, kinds={}; let dest=null, go=false, free=false; (ops||[]).forEach(o=>{ if(!o) return; if(o.op==='scope'&&(o.v==='picks'||o.v==='all')) pf.scope=o.v; else if(o.op==='option'&&(o.key==='jpg'||o.key==='raw'||o.key==='xmp')) kinds[o.key]=!!o.v; else if(o.op==='option'&&o.key==='jpgPx'&&Component.HO_JPX.includes(o.v==='full'?null:o.v)) pf.jpgPx=o.v==='full'?null:o.v; else if(o.op==='dest') dest=o; else if(o.op==='go') go=!!(ctx.can&&ctx.can.go); else if(o.op==='free') free=!!(ctx.can&&ctx.can.free); });
     if(Object.keys(pf).length){ this._hoPlan=null; this.hoPref(pf); }
+    Object.keys(kinds).forEach(k=>this.hoKind(k,kinds[k]));
+    if(go||free) setTimeout(()=>{ if(go&&!this.onCard()){ const kd=this.hoKinds(); if(!kd.raw&&!kd.jpg&&!kd.xmp) this.say('nothing to write · RAW copy, JPEG or sidecar'); else if(this.saveGuard()) this.wkAdd('export'); } if(free) this.wkAdd('free'); },0);
     if(dest){ if(dest.to==='ask'){ if(ctx.can.ask) this.hoSaveToSet('ask'); } else if(dest.to==='raw'){ if(ctx.can.raw) this.hoSaveToSet('set',this.hoShootDir()||this.destRoot()); } else if(dest.path&&ctx.places.some(p=>p.path===dest.path)) this.hoSaveToSet('set',dest.path); } }
   xaGo(){ const a=this.state.xa||{q:''}, r=this.xaCalc(); if(!r) return; const p=r.p; if(this.state.ex.run&&this.state.ex.run.busy) return this.setState({xa:{q:a.q,why:'A save is running',bad:true}});
     if(!p.ok) return this.setState({xa:{q:a.q,why:p.why?p.why.charAt(0).toUpperCase()+p.why.slice(1):'Nothing to set: say Picks or Everything, a place, JPEGs',bad:!p.done}});
-    this._xaUndo={ops:p.undo,at:this._hoEnter,run:this._hoRun||0}; this.xaApply(p.ops,r.ctx); this.setState({xa:{q:'',why:p.report+' · ⏎ saves',ok:true}}); }
+    const does=p.ops.some(o=>o.op==='go'||o.op==='free'); this._xaUndo=p.undo.length?{ops:p.undo,at:this._hoEnter,run:this._hoRun||0}:null; this.xaApply(p.ops,r.ctx); this.setState({xa:{q:'',why:p.report+(does?'':' · ⏎ saves'),ok:true}}); }
   xaBack(){ const U=this._xaUndo; if(!U) return; this._xaUndo=null; this.xaApply(U.ops,this.xaCtx()); this.setState({xa:{q:'',why:'Put back',ok:true}}); }
   xaKey(e){ const k=e.key, q=(this.state.xa||{}).q||''; e.stopPropagation&&e.stopPropagation();
     if(k==='Enter'){ e.preventDefault(); if(!e.metaKey&&!e.ctrlKey&&!e.repeat) this.xaGo(); return; }
@@ -2182,7 +2203,7 @@ class Component extends DCLogic {
     if(k==='Tab'&&!e.shiftKey&&q){ const A=this.xaApi(); let g=''; try{ g=A.complete(q,this.xaCtx()).ghost; }catch(_){} if(g){ e.preventDefault(); this.setState({xa:{q:q+g+' '}}); } } }
   xaView(busy){ const A=this.xaApi(); if(!A||busy||this.onCard()) return {xaOn:false}; const a=this.state.xa||{q:''}, r=a.q.trim()&&!a.why?this.xaCalc():null, U=this._xaUndo; let say=a.why||'', c=a.why?(a.bad?'#FFD27A':a.ok?'#9ED7B0':'#B8B3AB'):'#9A958D';
     if(r){ try{ say=r.p.ok?r.A.glimpse(r.c.st,[],r.ctx):(r.p.why||''); }catch(_){ say=''; } }
-    return {xaOn:true,xaRef:this.xaRef,xaQ:a.q,xaPh:'Which photos, where, how: everything as jpeg, full size, next to each raw · ⏎ sets it · ⏎ on Save writes',xaType:e=>this.setState({xa:{q:String(e.target.value)}}),xaKey:e=>this.xaKey(e),xaSay:say,xaSayC:c,
+    return {xaOn:true,xaRef:this.xaRef,xaQ:a.q,xaPh:'Which photos, where, how: everything as jpeg to finals · raws only · now · free',xaType:e=>this.setState({xa:{q:String(e.target.value)}}),xaKey:e=>this.xaKey(e),xaSay:say,xaSayC:c,
       xaBackOn:!!U&&U.at===this._hoEnter&&U.run===(this._hoRun||0),xaBack:()=>this.xaBack()}; }
   // A photo's mark is keep, maybe (Handoff's M) or out (Handoff's X); any other value is dropped when a session is read.
   static clean(m){ const o={}; Object.entries(m||{}).forEach(([k,v])=>{ if(v==='keep'||v==='maybe'||v==='out') o[k]=v; }); return o; }
