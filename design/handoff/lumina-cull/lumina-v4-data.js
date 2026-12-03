@@ -23,6 +23,7 @@ esc           back out one level: a sheet, the large view, a stack, a mode · ne
 DECIDE (the unit under the cursor)
 K             same as ⏎
 R             not kept, next · closed stack: un-keeps every frame
+⌫             same as R (a selection, the tray's picks: all of them) · not kept, never a delete · not while the ask line has focus
 ⇧R            back one, and un-keep it
 ⇧⏎            the shoot card: add photos (again closes it)
 K R           in an open stack or large view: the frame shown
