@@ -24,7 +24,7 @@ check runs on the macOS runner, not on Linux), or **open** (not yet true; the ta
 
 | # | Promise | How it is held | Checked by | Status |
 |---|---|---|---|---|
-| I1 | Originals are never changed, moved or deleted. | The bridge has no op that writes a RAW. Sidecars only, `.xmp` inside the opened folder beside a RAW, never on a card or removable volume (`SetsFileOps.writeSidecar`). | `SetsSidecarTests`, `SetsTrustTests`, `probe.sh fault` | holds |
+| I1 | Originals are never changed, moved or deleted. | The bridge has no op that writes a RAW. Sidecars only, `.xmp` inside the opened folder beside a RAW, never on a card or removable volume (`SetsFileOps.writeSidecar`). Stars (`xmp:Rating`) and colour labels (`xmp:Label`) go into that sidecar; the copy step's rename and credits (`CopyMeta`, creator, copyright, contact) touch only a copy's own sidecar and refuse a file inside a source or on a card. | `SetsSidecarTests`, `SetsTrustTests`, `CopyMetaTests`, `probe.sh fault` | holds |
 | I2 | A sidecar is never lost or written from stale text. | `.lumina-bak` before any replace; atomic write, fsync, read back; the write carries the hash of the text it merged and is refused if the file changed (Lightroom wrote it). | `SetsSidecarTests`, `app-xmp-changed-since-open` | holds |
 | I3 | An export never loses a file. | Exports go to a folder the user picks, never the card or the source folder; each file is written atomically and read back, a file already there is kept as `.lumina-bak` first, and a journal lets an interrupted export be cleaned up on the next launch. | `SetsFileOpsTests`, `fault-kill-mid-handoff` | holds |
 | I4 | The app reaches only what the user picked. | App Sandbox; `files.user-selected.read-write` and security-scoped bookmarks; nothing else. | `probe.sh sandbox smoke`, preflight | holds, Mac check in CI |
@@ -101,6 +101,7 @@ so the Lumina app's page has no way to reach them.
 | `prefetch` | previews in the opened folders, into memory | — |
 | `near` | two previews in the opened folders (Vision, on the Mac) | — |
 | `masks` | one preview in the opened folders: the subject, people, objects and background (Vision, on the Mac) | — |
+| `faces` | one preview in the opened folders: where each face is and Vision's capture quality for it (`VNDetectFaceRectanglesRequest`, `VNDetectFaceCaptureQualityRequest`, on the Mac, one photo at a time at `.utility`; nobody is recognised, no face print is made, nothing leaves the Mac; every build, for the burst pass's face close-ups) | `shoots/<id>/faces.json`: boxes and numbers per photo, no pixels |
 | `tags` | previews in the opened folders, at most 64 a call: the scene's labels, the count of faces and the words of text in each (Vision, on the Mac; nobody is recognised, nothing leaves the Mac; every build, for the ask line: asked once a shoot is read, one photo at a time at `.utility`, held in memory only) | — |
 | `askWords` | at most 32 words the ask line could not read, the grammar's own words (at most 4,000) and the shoot's Vision labels (at most 1,000): each word's lemma (NLTagger), the known words it is a misspelling of (edit distance) and the known words nearest it in meaning (NLEmbedding's English word embedding, shipped with macOS; loaded on the first call, never at launch, held in memory), with a fix (lemma or spelling) and a hint (never applied); every build; words in, words out, nothing written, nothing leaves the process (`SetsAskWords`) | — |
 | `askExamples` | one ask (at most 400 characters): the nearest worked asks in meaning (NLEmbedding's English sentence embedding, shipped with macOS; vectors built once in the background at `.utility`, held in memory), from the examples bundled with the app (`ask-examples.json`, about 1,500 asks and their programs, built from the planner's train rows by `Tools/ask-examples/build.py`; text only) and the open shoot's kept asks that carry a program (its `asks.jsonl`, read only), with the nearest program's slots filled from the ask (numbers, things, times), its domain and the ops most often used; every build; text in, text out, nothing written, nothing leaves the process (`SetsAskExamples`) | — |
@@ -266,8 +267,12 @@ Hosts named in Swift outside comments. None is fetched.
 | Host | Why |
 |---|---|
 | `127.0.0.1` | Debug builds only: the ask line's model on the Mac's loopback (`SetsAskModel`, LM Studio's port 1234) and the research SigLIP 2 server wide search can be switched to (`SetsAskSiglip`, `siglip_server.py`'s port 1236, `LUMINA_ASK_SIGLIP=server`); Release compiles none of it |
+| `iptc.org` | an XMP namespace name (`Iptc4xmpCore`) in `CopyMeta`'s sidecar text; never fetched |
+| `ns.adobe.com` | XMP namespace names (`xmp`, `xmpRights`) in `CopyMeta`'s sidecar text; never fetched |
 | `picsum.photos` | the design's sample photos, rewritten to `lumina://photo` |
+| `purl.org` | the Dublin Core namespace name (`dc`) in `CopyMeta`'s sidecar text; never fetched |
 | `unpkg.com` | support.js's names for React and Babel, mapped to `lumina://vendor` |
+| `www.w3.org` | the RDF namespace name in `CopyMeta`'s fresh sidecar; never fetched |
 | `www.linkedin.com` | a contact link in `SetsExternalLinks` |
 | `x.com` | a contact link in `SetsExternalLinks` |
 
@@ -317,6 +322,7 @@ Not checked by the script; keep it current by hand.
 | Container `shoots/<id>/session.json`, `Lumina.json` | decisions and looks; decoder facts | Remove Working Files |
 | Container `shoots/<id>/siglip.json` | the ask line's image index: one 768-number vector per photo from the bundled SigLIP 2 model, with the model's name; no pixels | Remove Working Files |
 | Container `shoots/<id>/asks.jsonl`, `asks.1.jsonl` | the ask line's real asks (`SetsAskLog`): per ask its text, what it was read as, lemmas, the level that answered, its ops with photo handles (`p12`), its count and time, whether it was applied, look strings before and after, the line's answer, the owner's next move and when (ms after), the build; no photo names, no pixels; at 256 KB the file becomes `asks.1.jsonl`, so at most 512 KB a shoot; never sent anywhere, read only by `Tools/ask-log/export.py` on the Mac | Remove Working Files |
+| Container `shoots/<id>/faces.json` | where the faces are in each photo the burst pass looked at: boxes, Vision's capture quality, roll and yaw; no pixels, no face prints, no identity | Remove Working Files |
 | Container `shoots/<id>/signals.json` (Debug builds only) | what each photo measures (sharpness, exposure, clipping, where things are in the frame): numbers and the labels `dog` / `cat`, no pixels, no faces' identity | Remove Working Files |
 | Container `skim/store.json` (Skim only) | Skim's marks per shoot, with the folder's name, clip count, size and days | Forget marks in Skim's Working memory |
 | Container `skim/covers/` (Skim only) | Skim's covers (the page's JPEGs of the clips' first frame) and first measures per shoot, capped at 200 MB | Clear for shoots not open, Re-measure this shoot, and the cap |
