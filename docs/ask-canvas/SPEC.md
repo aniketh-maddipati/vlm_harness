@@ -131,6 +131,12 @@ count on                     say text                   why on(1)
 
 Each op is one object. The page holds the real ones; `lang.mjs` holds a simulated set with the same shape.
 
+On the page the table is `Component.CV_OPS` (Sets v12, beside `cvDo`). `luminaCanvas.ops()` lists it,
+`luminaCanvas.can(o)` checks the keys, their types, where the page is and the op's own `can`, `luminaCanvas.preview(o)` says
+what it would touch and changes nothing, and `luminaCanvas.do(o)` runs `can` and then the click's own function. An entry
+without `apply` runs through `cvDo`'s case. `cvRun` runs a program through the same path. `Tests/web/canvas-ops.mjs` checks
+the contract.
+
 ```ts
 interface Op<Args> {
   name: string;

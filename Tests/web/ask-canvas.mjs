@@ -36,6 +36,7 @@ ok(/every stack open/.test(said), 'the line says what the canvas did', said);
 await undo(); same(await snap(), home, '⌘Z after "unfurl the stacks": the page as it was', K);
 await ask('expand'); await key('Escape', 500); same(await snap(), home, 'esc folds every stack again (the key the ask\'s fold is)', K);
 await ask('open all stacks'); said = await ask('fold them'); s = await snap(); same(s, home, '"fold them" after "open all stacks": as it was', K); ok(/stacks folded/.test(said), '"fold them" says stacks folded', said);
+await ask('unfurl'); said = await ask('fold them back'); same(await snap(), home, '"fold them back" after "unfurl": as it was', K); ok(/stacks folded/.test(said), '"fold them back" says stacks folded', said);
 // this stack: → on a stack, as the key opens it
 await L(() => { const l = __l(), c = l.layout().cells.find(x => x.t === 'stack'); l.setState({ cur: c.id }); }); await wait(300); const onStack = await snap();
 await key('ArrowRight', 400); const byKey = await snap(); await key('ArrowUp', 400);
