@@ -203,7 +203,7 @@ class Canvas {
     if(/\b(?:group|stack|fold)(?: them| these)?(?: by)? (?:similarity|similar|alike|look)\b|\bby similarity\b|\balike (?:together|stacked)\b/.test(t)){ o.alike=true; o.n++; }
     if(/\b(?:rank|order|sort)(?: them| these| each)?(?: by)? (?:focus|sharpness)\b|\bsharpest first\b/.test(t)){ o.orderBy='sharp'; o.n++; }
     const ov={}; if(/\b(?:overlay|show|draw|mark)\b/.test(t)){ if(/\b(?:focus (?:squares?|points?|boxes)|af (?:points?|squares?|boxes))\b/.test(t)) ov.af=true; if(/\bsubjects?\b/.test(t)) ov.sub=true; }
-    if(/\bscores?\b/.test(t)) ov.sc=true; if(Object.keys(ov).length){ o.ov=ov; o.n++; } return o.n>=2?o:null; }
+    if(/\bscores?\b/.test(t)) ov.sc=true; if(Object.keys(ov).length){ o.ov=ov; o.n++; } return o.n>=2&&(o.split||o.by)?o:null; }   /* without an hour or a split the line's own parse reads it ("rows by similar, ranked by focus") */
   cpGo(a){ const P=this.cpParse(a&&a.q), cv=window.luminaCanvas; if(!P||!cv||!cv.arrange) return false; const s=this.state; if(s.view!=='cull'||!this.data.order.length||s.tv||s.large) return false;
     const N=this.data.order.length, Q=P.split?(P.split.words.length>1?{content:P.split.words.join(' or '),groups:[P.split.words]}:{content:P.split.words[0]}):null, A={groupBy:P.by||null,alike:!!P.alike,orderBy:P.orderBy||null};
     const got=()=>{ if(!Q) return null; const F=this.askMatchOf(Q), K=this.askMatchOf(Q,true); return F&&!F.busy&&F.ids?F:K&&!K.busy&&K.ids?K:null; }, M0=got();
