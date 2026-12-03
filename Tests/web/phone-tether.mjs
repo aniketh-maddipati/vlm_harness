@@ -49,10 +49,11 @@ try {
 
   // The switch: on the Phone photos page, off, then on
   await page.evaluate(() => __lumina.logic().setState({ phonePage: true })); await page.waitForTimeout(150);
-  const btn = () => page.evaluate(() => { const e = document.querySelector('[data-lumina="tether-iphone"]'); return e ? { t: e.textContent.trim(), p: e.getAttribute('aria-pressed') } : null; });
+  const btn = () => page.evaluate(() => { const e = document.querySelector('[data-lumina="tether-iphone"]'); const t = e && e.querySelector('[data-lumina="tether-iphone-t"]'); return e ? { t: t ? t.textContent.trim() : '', p: e.getAttribute('aria-pressed'), role: e.getAttribute('role'), lineInside: !!e.querySelector('[data-lumina="tether-iphone-line"]') } : null; });
   const line = () => page.evaluate(() => { const e = document.querySelector('[data-lumina="tether-iphone-line"]'); return e ? e.textContent.trim() : null; });
   let b = await btn();
   ok(b && b.t === 'Tether iPhone' && b.p === 'false', 'Phone photos: a Tether iPhone switch, off', b);
+  ok(b && b.role === 'button' && b.lineInside, 'its line sits inside the button (a click or double-click there is the switch\'s, not the drop zone\'s)', b);
   ok(/USB cable/.test(await line()), 'off, it says what it is: USB cable, new shots land in this shoot', await line());
   await page.evaluate(() => document.querySelector('[data-lumina="tether-iphone"]').click()); await page.waitForTimeout(200);
   b = await btn();
