@@ -252,6 +252,28 @@ final class SetsAskMatchTests: XCTestCase {
         XCTAssertFalse(loaded3)
     }
 
+    /// Two asks while the models load (the first ask after launch, and the preview typed before it): both wait for the
+    /// one load and both answer. Before, the one that resumed first could read the models before they were stored and
+    /// answer nil ("image match not answering", Release 1896).
+    func testAsksDuringTheLoadAllAnswer() async throws {
+        try bundled()
+        let o = try oracle()
+        let items = try photos(o).prefix(4).map(\.1)
+        let m = SetsAskMatch(ingest: ingest)
+        await m.fill(items) {}
+        await wait(60) { let n = await m.indexed(items); return n == items.count }
+        for _ in 0..<3 {
+            await m.unload(cool: false)
+            async let a = m.scores(["boats"], items)
+            async let b = m.scores(["a red car"], items)
+            async let c = m.scores(["night"], items)
+            let (ra, rb, rc) = await (a, b, c)
+            XCTAssertEqual(ra?.count, items.count, "the ask that started the load answers")
+            XCTAssertEqual(rb?.count, items.count, "an ask that waited on the load answers too")
+            XCTAssertEqual(rc?.count, items.count, "an ask that waited on the load answers too")
+        }
+    }
+
     private nonisolated final class Saves: @unchecked Sendable {
         private let lock = NSLock(); private var n = 0
         func add() { lock.withLock { n += 1 } }

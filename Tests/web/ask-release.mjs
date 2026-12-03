@@ -4,24 +4,36 @@
 //   - a word the line can't read goes to the image match as typed ("boats", "a red car" → “red car”), shown, one undo;
 //   - a thing nothing looks like says so with its 0, nothing shown; "people" counts from Vision's tags, not "not measured";
 //   - none of the Debug-only ops is ever called.
+//   Release 1896's live misses (2026-12-03), held here on a card whose clock is off (night photos at 08:xx):
+//   - the first ask while the models load waits ("loading…") and answers, no "not answering · ⏎ tries again";
+//   - "a red car" is one phrase where Vision tagged a car (the scene map reads "car" as automobile, car, vehicle), not "car and red car";
+//   - "night" is the line's own rule (dark photos, measured on the page), not the image match alone (0 · 46 can't tell);
+//   - "highlights blown" says once, typing and on ⏎, that blown is not measured here; nothing goes to the match.
 //   A Debug host (loopback absent) still sends a word it can't read to the model: ask-model.mjs, ask-match.mjs.
 //   node Tests/web/ask-release.mjs
 import fs from 'fs'; import os from 'os'; import path from 'path';
-import { pw, open, deadline, makeJpegs, tiff, Bridge } from './lib.mjs';
+import { pw, open, deadline, tiff, Bridge } from './lib.mjs';
 
 deadline('ask-release.mjs', 180);
 const fails = [];
 const ok = (c, m, extra) => { console.log((c ? 'ok   ' : 'FAIL ') + m + (extra !== undefined && !c ? '  ' + JSON.stringify(extra) : '')); if (!c) fails.push(m); };
 const browser = await pw.chromium.launch();
-const N = 6, tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lumina-askr-')), dir = path.join(tmp, 'Shoot');
+const N = 8, DK = 6, tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lumina-askr-')), dir = path.join(tmp, 'Shoot');
 fs.mkdirSync(dir, { recursive: true });
 const names = Array.from({ length: N }, (_, i) => 'DSC0' + (3001 + i) + '.ARW'), rel = i => 'Shoot/' + names[i];
-(await makeJpegs(browser, N)).forEach((j, i) => fs.writeFileSync(path.join(dir, names[i]), tiff({ date: '2026:11:01 08:' + String(10 + i) + ':00', jpeg: j })));
+// the first DK photos are night (dark on the page's measure), the rest daylight; the camera's clock says 08:xx for all of them
+const p0 = await browser.newPage();
+const jpegs = (await p0.evaluate(([n, dk]) => { const r = []; for (let i = 0; i < n; i++) { const c = document.createElement('canvas'); c.width = 640; c.height = 427; const x = c.getContext('2d');
+  x.fillStyle = i < dk ? '#0a0a12' : '#c8c8c0'; x.fillRect(0, 0, 640, 427); for (let k = 0; k < 40; k++) { x.fillStyle = i < dk ? `hsl(${k * 29 % 360},80%,${k % 3 ? 8 : 60}%)` : `hsl(${k * 29 % 360},40%,70%)`; x.fillRect((k * 53 + i * 7) % 600, (k * 31) % 400, 8, 8); }
+  r.push(c.toDataURL('image/jpeg', 0.9).split(',')[1]); } return r; }, [N, DK])).map(b => Buffer.from(b, 'base64')); await p0.close();
+jpegs.forEach((j, i) => fs.writeFileSync(path.join(dir, names[i]), tiff({ date: '2026:11:01 08:' + String(10 + i) + ':00', jpeg: j })));
 
 const bridge = new Bridge(); bridge.release = true;
-// Vision's tags as Release now asks for them: faces on two photos, no label for a boat or a car anywhere
-bridge.tags = {}; for (let i = 0; i < N; i++) bridge.tags[rel(i)] = { labels: ['outdoor', 'sky', 'structure'], faces: i === 2 || i === 4 ? 1 : 0, text: [] };
-bridge.siglip = {}; for (let i = 0; i < N; i++) bridge.siglip[rel(i)] = { boats: i < 2 ? 0.4 : 0.001, 'red car': i === 3 ? 0.3 : 0.001, giraffes: 0.0005 };
+// Vision's tags as Release now asks for them: faces on two photos, no label for a boat; a car on one (automobile, car, vehicle) and a vehicle on another
+bridge.tags = {}; for (let i = 0; i < N; i++) bridge.tags[rel(i)] = { labels: ['outdoor', 'sky', 'structure', ...(i === 3 ? ['automobile', 'car', 'vehicle'] : i === 5 ? ['vehicle'] : [])], faces: i === 2 || i === 4 ? 1 : 0, text: [] };
+bridge.siglip = {}; for (let i = 0; i < N; i++) bridge.siglip[rel(i)] = { boats: i < 2 ? 0.4 : 0.001, 'red car': i === 3 ? 0.3 : 0.001, car: i === 3 ? 0.3 : 0.001, giraffes: 0.0005, night: i < DK ? 0.05 : 0.001, highlights: 0.02 };
+bridge.siglipUnsure = { night: Array.from({ length: DK }, (_, i) => rel(i)) };   // what the match alone said on the night card: nothing strong, all can't tell
+bridge.matchLoadMs = 2500;   // the models load on the first ask (5.6 s live), not at launch
 const { ctx, page, errors } = await open(browser, bridge, { ask: true, config: { loopback: false, signals: false } });
 bridge.pending = dir; await page.evaluate(() => __lumina.openFolder());
 await page.waitForFunction(n => { const l = __lumina.logic(); return l.real && l.real.length === n && !l.state.realLoad; }, N, { timeout: 60000 });
@@ -36,16 +48,25 @@ ok((bridge.tagAsks || []).length >= 1, 'Vision\'s tags are asked for in Release'
 await L(() => { const l = __lumina.logic(); l.setView('cull'); l.setState({ tour: null }); }); await page.waitForTimeout(400);
 const shown = () => L(() => { const c = window.luminaCanvas, v = c && c.state ? c.state() : null; return v ? v.shown : null; });
 const why = () => L(() => { const a = __lumina.logic().state.ask; return a ? a.why || '' : ''; });
-const ask = async q => {
+const say = () => L(() => { const a = __lumina.logic().state.ask; if (!a) return ''; let c = null; try { c = __lumina.logic().askCalc(); } catch (_) {} return [a.why || '', c ? c.whyAll || c.note || '' : ''].join(' | '); });
+const ask = async (q, enter = true) => {
   await page.keyboard.press('Escape'); await L(() => { const l = __lumina.logic(); l.setState({ askView: null, askCv: 0 }); }); await page.waitForTimeout(200);
   await page.keyboard.press('Slash'); await page.waitForTimeout(200); await page.keyboard.press('Meta+A'); await page.keyboard.press('Backspace');
-  await page.keyboard.type(q, { delay: 10 }); await page.waitForTimeout(400); await page.keyboard.press('Enter'); await page.waitForTimeout(1000);
+  await page.keyboard.type(q, { delay: 10 }); await page.waitForTimeout(400); if (enter) { await page.keyboard.press('Enter'); await page.waitForTimeout(1000); }
 };
 
 // a bare word nothing in the grammar reads: the image match, as typed
 await page.waitForFunction(() => { __lumina.logic().askMReady(); return __lumina.logic()._amR && __lumina.logic()._amR.ok; }, null, { timeout: 15000 });
 const qb = await L(() => __lumina.logic().askQ('boats'));
 ok(qb && qb.content === 'boats' && qb.rest === '', 'askQ: "boats" is what the photos show', qb);
+// the first ask after launch, the models still loading: it waits, says "loading…", and answers without a second ⏎
+ok(await L(() => __lumina.logic()._amR.loaded) === false, 'the page knows the models are not loaded yet');
+{ await ask('boats', false); await page.keyboard.press('Enter'); await page.waitForTimeout(300);
+  const w0 = await why(); ok(/loading…/.test(w0) && !/not answering|tries again/.test(w0), 'first ask while the models load: "loading…"', w0);
+  await page.waitForFunction(() => { const c = window.luminaCanvas, v = c && c.state ? c.state() : null; return v && v.shown === 2; }, null, { timeout: 8000 }).catch(() => {});
+  ok(await shown() === 2 && !/not answering/.test(await why()), 'then it answers by itself: the 2 boats, no retry', [await shown(), await why()]);
+  ok(await L(() => __lumina.logic()._amR.loaded) === true, 'and the page knows they are loaded');
+  await L(() => __lumina.logic().undo()); await page.waitForTimeout(500); }
 await ask('boats');
 ok((bridge.matchAsks || []).some(x => x.content === 'boats'), 'boats: asked of the image match', (bridge.matchAsks || []).map(x => x.content));
 ok(await shown() === 2, 'boats: the 2 photos that look like boats are shown', await shown());
@@ -59,6 +80,8 @@ const qr = await L(() => __lumina.logic().askQ('a red car'));
 ok(qr && qr.content === 'red car' && qr.groups.length === 1, '"a red car" is one phrase, “red car”', qr);
 await ask('a red car');
 ok((bridge.matchAsks || []).some(x => x.content === 'red car') && await shown() === 1, 'a red car: 1 photo', [await shown(), (bridge.matchAsks || []).map(x => x.content)]);
+ok(!(bridge.matchAsks || []).some(x => /car and|^car$/.test(x.content)), 'a red car: never "car" on its own, never "car and red car" (Vision tagged a car)', (bridge.matchAsks || []).map(x => x.content));
+await L(() => __lumina.logic().undo()); await page.waitForTimeout(400);
 const qa = await L(() => [__lumina.logic().askQ('cars and bikes'), __lumina.logic().askQ('show red cars sharpest first'), __lumina.logic().askQ('boats not the tower')]);
 ok(qa[0] && JSON.stringify(qa[0].groups) === '[["cars","bikes"]]', 'cars and bikes: either one', qa[0]);
 ok(qa[1] && qa[1].content === 'red cars' && /sharpest first/.test(qa[1].rest), 'the line\'s own words stay the line\'s: sharpest first runs on what the match kept', qa[1]);
@@ -67,6 +90,23 @@ ok(qa[2] && qa[2].content === 'boats' && qa[2].without === 'tower', 'not the tow
 // nothing looks like it: said, with its 0; nothing shown
 await ask('giraffes');
 ok(/nothing here looks like “giraffes”/.test(await why()) && !(await L(() => __lumina.logic().state.askView)), 'giraffes: "nothing here looks like", nothing shown', await why());
+
+// night on a card whose clock is off: the line's own rule (dark photos), as 1888 answered it; never the image match alone
+const nm0 = (bridge.matchAsks || []).length;
+ok(await L(() => __lumina.logic().askQ('night')) === null, 'askQ: "night" is the line\'s own word here, not the image match');
+await ask('night');
+ok(await shown() === DK && !(bridge.matchAsks || []).slice(nm0).some(x => x.content === 'night'), 'night: the ' + DK + ' dark photos, no match asked', [await shown(), await why()]);
+const nr = await L(() => (__lumina.logic().state.ask || {}).done ? __lumina.logic().state.ask.done.report : '');
+ok(/night/.test(nr || '') && !/“night”/.test(nr || ''), 'the bar says night, the line\'s word, not “night” the match', nr);
+await L(() => __lumina.logic().undo()); await page.waitForTimeout(400);
+
+// highlights blown: blown is not measured in Release (focus and exposure are Debug's signals); one answer, typing and on ⏎, and no match on "highlights"
+const hm0 = (bridge.matchAsks || []).length;
+ok(await L(() => __lumina.logic().askQ('highlights blown')) === null, 'askQ: "highlights blown" does not go to the match');
+{ await ask('highlights blown', false);
+  const typing = await say(); await page.keyboard.press('Enter'); await page.waitForTimeout(1000); const after = await why();
+  ok(/not been measured/.test(typing) && /not been measured/.test(after) && !/highlights”/.test(after), 'highlights blown: "not measured" typing and after ⏎', { typing, after });
+  ok(!(bridge.matchAsks || []).slice(hm0).length && !(await L(() => __lumina.logic().state.askView)), 'highlights blown: nothing asked of the match, nothing shown', (bridge.matchAsks || []).slice(hm0).map(x => x.content)); }
 
 // "people" in Release: Vision's tags, not "has not been measured"
 await ask('people');
