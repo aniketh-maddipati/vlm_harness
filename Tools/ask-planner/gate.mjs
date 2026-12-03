@@ -108,6 +108,13 @@ if (import.meta.url === 'file://' + process.argv[1]) {
   const raw = M && JSON.parse(fs.readFileSync(path.join(EV, 'world-sample.json'), 'utf8')), W0 = M && build(raw);
   const S = M && strictLicence(L, raw, data);
   const worldOf = id => { const r = byId.get(id); if (!r) return null; const pr = prepare(raw, r, clone(W0)); return pr.why ? null : pr.W; };
+  // --emit-licence file: the two word lists frozen for the app (L: the plain gate, typo tolerance for BASE words only;
+  // S: meaning(), one-typo tolerance), with BASE, so a port gives the same answers as this file
+  if (val('--emit-licence')) {
+    const raw2 = JSON.parse(fs.readFileSync(path.join(EV, 'world-sample.json'), 'utf8'));
+    fs.writeFileSync(val('--emit-licence'), JSON.stringify({ v: 1, from: 'Tools/ask-planner/gate.mjs licence() + strictLicence() on data.jsonl train rows', base: BASE, L, S: strictLicence(L, raw2, data) }, null, 1) + '\n');
+    console.log('wrote', val('--emit-licence')); process.exit(0);
+  }
   // --gold: gate the rows' own gold programs (--split held|train|val|all): how often a right answer is refused (false refusals)
   const input = argv.includes('--gold') ? data.filter(r => val('--split', 'all') === 'all' || r.split === val('--split')).map(r => ({ id: r.id, program: r.program })) : readRows(val('--in'));
   const out = [], n = { refused: 0, dropped: 0, meaning: 0 };
