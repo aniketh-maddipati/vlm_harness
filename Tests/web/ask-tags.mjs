@@ -34,7 +34,7 @@ const start = async (ask, delay = 0) => {
   await page.waitForFunction(n => { const l = __lumina.logic(); return l.real && l.real.length === n && !l.state.realLoad; }, N, { timeout: 60000 });
   await page.evaluate(() => { const l = __lumina.logic(); l.setView('cull'); l.setState({ tour: null }); }); await page.waitForTimeout(600);
   const key = async (k, ms = 150) => { await page.keyboard.press(k); await page.waitForTimeout(ms); };
-  const glimpse = () => page.evaluate(() => { const e = document.querySelector('[data-lumina="ask-glimpse"]'); return e ? e.textContent : ''; });
+  const glimpse = () => page.evaluate(() => __lumina.logic().askCalc().gl || '');   // the reading notes (tagged k of n) live on askCalc since 2026-12-02; the line shows them only in the count's place while the count is 0
   const say = () => page.evaluate(() => { const e = document.querySelector('[data-lumina="ask-say"]'); return e ? e.textContent : ''; });
   // the items the page builds for the grammar, by file name, with only the fields the tags set
   const items = () => page.evaluate(() => { const l = __lumina.logic(), out = {}; for (const it of l.askItems()) { const p = l.data.byId[it.id]; out[p.path.split('/').pop()] = { tags: it.tags, faces: it.faces, people: it.people, sky: it.sky, text: it.text }; } return out; });
@@ -64,19 +64,19 @@ const asks = b => (b.tagAsks || []).length;
   ok(Object.keys(it).length === N && Object.values(it).every(o => o.tags === undefined && o.faces === undefined && o.people === undefined && o.sky === undefined && o.text === undefined), 'before any tags: no item has tags, faces, people, sky or text', it[names[0]]);
   await key('Slash', 300); await page.keyboard.type('people', { delay: 25 }); await page.waitForTimeout(300);
   let g = await glimpse();
-  ok(/· tagged 0 of 20$/.test(g) || g === 'tagged 0 of 20', 'a people phrase before any tags ends with "tagged 0 of 20"', g);
+  ok((/· tagged 0 of 20$/.test(g) || g === 'tagged 0 of 20') && (await say()) === 'tagged 0 of 20', 'a people phrase before any tags ends with "tagged 0 of 20", said in the count\'s place while no photo is found', [g, await say()]);
   ok(asks(bridge) === 1 && bridge.tagAsks[0].length === 16 && bridge.tagAsks[0].every((q, i) => q.p === rel(i) && +q.o > 0 && +q.l > 0 && +q.ori >= 1), 'the first batch: 16 photos in shoot order, each as its preview (path, byte range, orientation), one op in flight', bridge.tagAsks);
-  await page.waitForFunction(() => /tagged 16 of 20$/.test((document.querySelector('[data-lumina="ask-glimpse"]') || {}).textContent || ''), null, { timeout: 15000 }).catch(() => {});
+  await page.waitForFunction(() => /tagged 16 of 20$/.test(__lumina.logic().askCalc().gl || ''), null, { timeout: 15000 }).catch(() => {});
   g = await glimpse(); let s = await say();
   ok(/· tagged 16 of 20$/.test(g), 'partly tagged: the glimpse line ends with "· tagged 16 of 20"', g);
-  ok(/^2 photos · ⏎$/.test(s), 'the count follows the tags as they arrive (two photos with people so far)', s);
+  ok(s === '2 photos', 'the count follows the tags as they arrive (two photos with people so far)', s);
   ok(asks(bridge) === 2 && bridge.tagAsks[1].length === 4 && bridge.tagAsks[1][0].p === rel(16), 'the second batch is the last four', bridge.tagAsks[1]);
   it = await items();
   ok(it[names[0]].tags && it[names[16]].tags === undefined && it[names[16]].people === undefined && it[names[16]].text === undefined, 'part-way: tagged photos carry tags, the rest carry none', [it[names[0]], it[names[16]]]);
-  await page.waitForFunction(() => { const t = (document.querySelector('[data-lumina="ask-glimpse"]') || {}).textContent || ''; return t && !/tagged/.test(t); }, null, { timeout: 15000 }).catch(() => {});
+  await page.waitForFunction(() => { const t = __lumina.logic().askCalc().gl || ''; return t && !/tagged/.test(t); }, null, { timeout: 15000 }).catch(() => {});
   g = await glimpse(); s = await say();
   ok(g && !/tagged/.test(g), 'all answered: the glimpse line no longer says tagged', g);
-  ok(/^2 photos · ⏎$/.test(s), 'people = a face or a label of people / person / adult', s);
+  ok(s === '2 photos', 'people = a face or a label of people / person / adult', s);
   await page.waitForTimeout(500);
   ok(asks(bridge) === 2, 'every photo is asked for once', asks(bridge));
 

@@ -1,4 +1,5 @@
 // Shared by ask-line.mjs and ask-bar.mjs: one browser, a 9-photo shoot on two days, start(ask) opening it in Cull, ok/finish.
+// st(): crumbs / glimpse / chips are what shows above the text (after ⏎ only, since 2026-12-02); parts / notes are askCalc()'s own reading of the line while typing.
 import fs from 'fs'; import os from 'os'; import path from 'path';
 import { pw, open, deadline, makeJpegs, tiff, Bridge } from './lib.mjs';
 
@@ -22,7 +23,7 @@ const start = async (ask, opt = {}) => {
   const L = (f, a) => page.evaluate(f, a), wait = ms => page.waitForTimeout(ms), key = async (k, ms = 150) => { await page.keyboard.press(k); await wait(ms); };
   const st = () => L(() => { const l = __lumina.logic(), s = l.state, q = x => document.querySelector('[data-lumina="' + x + '"]'), day = id => l.data.byId[id].date10;
     return { ask: s.ask ? s.ask.q : null, line: !!q('ask-line'), focus: !!document.activeElement && document.activeElement.dataset.lumina === 'ask', footer: !!q('footer'), up: q('ask-up') ? q('ask-up').dataset.open : null,
-      crumbs: [...document.querySelectorAll('[data-lumina="ask-crumb"]')].map(e => e.textContent), glimpse: q('ask-glimpse') ? q('ask-glimpse').textContent : '', chips: [...document.querySelectorAll('[data-lumina="ask-chip"]')].map(e => e.textContent), say: q('ask-say') ? q('ask-say').textContent : '', ghost: q('ask-ghost') ? q('ask-ghost').textContent : '',
+      crumbs: [...document.querySelectorAll('[data-lumina="ask-crumb"]')].map(e => e.textContent), glimpse: q('ask-glimpse') ? q('ask-glimpse').textContent : '', ...(() => { try { const c = l.askCalc(); return { parts: c.crumbs.map(x => x.t + (x.n == null ? '' : x.n)), notes: c.gl || '' }; } catch (_) { return { parts: [], notes: '' }; } })(), chips: [...document.querySelectorAll('[data-lumina="ask-chip"]')].map(e => e.textContent), say: q('ask-say') ? q('ask-say').textContent : '', ghost: q('ask-ghost') ? q('ask-ghost').textContent : '',
       ring: [...document.querySelectorAll('[data-ask="1"]')].map(e => day(e.dataset.tile)).sort(), tagged: document.querySelectorAll('[data-ask]').length, dim: [...document.querySelectorAll('[data-tile]')].filter(e => getComputedStyle(e.firstElementChild).opacity !== '1' || getComputedStyle(e.firstElementChild).filter !== 'none').length,
       cells: l.layout().cells.map(c => day(c.id)), kept: l.kept().length, marks: Object.keys(s.marks).length, undo: s.undo.length, cur: s.cur, view: s.view, large: !!s.large, glance: !!s.glance, pass: s.pass || 1, has: !!window.LuminaAsk }; });
   const asked = await L(() => performance.getEntriesByType('resource').map(e => e.name).filter(n => /lumina-ask\.js/.test(n)));
