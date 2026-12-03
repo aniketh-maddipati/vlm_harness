@@ -71,6 +71,31 @@ function mergeXmp(src,rating,final,kw){ let x=src; const setA=(name,val)=>{ cons
       if(ra.test(x)) x=x.replace(ra,name+'="'+val+'"'); else if(re.test(x)) x=x.replace(re,'$1'+val+'$2'); else x=x.replace(/<rdf:Description\b/,m=>m+' '+name+'="'+val+'"'); };
     const d=/<rdf:Description\b[^>]*>/.exec(x); if(d&&!/xmlns:xmp\s*=/.test(x)) x=x.replace(/<rdf:Description\b/,m=>m+' xmlns:xmp="http://ns.adobe.com/xap/1.0/"');
     setA('xmp:Rating',rating); if(final) setA('xmp:Label',final); if(kw) x=addKw(x,kw); return x; }
+// Stars and colour labels as Lightroom, Capture One and Photo Mechanic keep them: xmp:Rating (−1 … 5) and xmp:Label ("Red" … "Purple"),
+// attribute or element form. xmpRead gives what a sidecar holds; labelXmp sets the label ('' takes it out), everything else untouched.
+const LABELS=['Red','Yellow','Green','Blue','Purple'];
+function xmpVal(x,name){ if(!x) return null; const a=new RegExp('\\s'+name.replace(':','\\:')+'\\s*=\\s*"([^"]*)"').exec(x)||new RegExp('<'+name.replace(':','\\:')+'>([^<]*)</').exec(x); return a?a[1]:null; }
+function xmpRead(x){ const r=xmpVal(x,'xmp:Rating'), n=r==null?null:parseInt(r,10), l=xmpVal(x,'xmp:Label'), lt=l==null?'':l.replace(/&amp;/g,'&').trim();
+  return {rating:n!=null&&n>=-1&&n<=5?n:null,label:lt?(LABELS.find(L=>L.toLowerCase()===lt.toLowerCase())||lt):null}; }
+function labelXmp(src,label){ let x=src; const ra=/\s*xmp:Label\s*=\s*"[^"]*"/, re=/\s*<xmp:Label>[^<]*<\/xmp:Label>|\s*<xmp:Label\s*\/>/;
+  if(!label){ return x.replace(ra,'').replace(re,''); }
+  const v=String(label).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
+  if(ra.test(x)) return x.replace(/(xmp:Label\s*=\s*")[^"]*(")/,'$1'+v+'$2'); if(/<xmp:Label>[^<]*<\/xmp:Label>/.test(x)) return x.replace(/(<xmp:Label>)[^<]*(<\/xmp:Label>)/,'$1'+v+'$2');
+  if(!/xmlns:xmp\s*=/.test(x)) x=x.replace(/<rdf:Description\b/,m=>m+' xmlns:xmp="http://ns.adobe.com/xap/1.0/"');
+  return x.replace(/<rdf:Description\b/,m=>m+' xmp:Label="'+v+'"'); }
+// The copy's file name from the one template set in Settings (Copies): {date} {time} {year} {month} {day} {seq} {seq:N} {orig} {camera}.
+// The same rules as the Mac's CopyMeta.name (Tests/web/fixtures/sort-pro/copy-names.json holds both): a template with a problem gives the original name.
+const COPY_TOKENS=['date','time','seq','orig','camera','year','month','day'];
+function copyProblem(t){ t=String(t==null?'':t); if(!t.trim()) return 'empty'; let rest=t, any=false;
+  for(;;){ const o=rest.indexOf('{'); if(o<0) break; const c=rest.indexOf('}',o); if(c<0) return 'a { without }'; const body=rest.slice(o+1,c), parts=body.split(':'), nm=parts[0];
+    if(!COPY_TOKENS.includes(nm)) return '{'+body+'} isn\'t a field'; if(parts.length>1){ const w=parts.slice(1).join(':'); if(nm!=='seq'||!/^[1-9]$/.test(w)) return '{'+body+'}: only {seq:1} … {seq:9}'; }
+    if(nm==='orig'||nm==='seq') any=true; rest=rest.slice(c+1); }
+  if(rest.includes('}')) return 'a } without {'; return any?null:'needs {orig} or {seq}'; }
+function copyName(t,f){ f=f||{}; const orig=String(f.original||''), dot=orig.lastIndexOf('.'), ext=dot>0?orig.slice(dot+1):'', stem=dot>0?orig.slice(0,dot):orig; if(copyProblem(t)) return orig;
+  const m=/^(\d{4})\D(\d{2})\D(\d{2})(?:\D(\d{2})\D(\d{2})\D(\d{2}))?/.exec(String(f.captured||'')), d=m&&m[1]!=='0000'?m:null;
+  const out=String(t).replace(/\{([a-z]+)(?::(\d))?\}/g,(_,k,w)=>k==='date'?(d?d[1]+d[2]+d[3]:'nodate'):k==='year'?(d?d[1]:'nodate'):k==='month'?(d?d[2]:'00'):k==='day'?(d?d[3]:'00'):k==='time'?(d&&d[4]?d[4]+d[5]+d[6]:'000000'):k==='seq'?String(Math.max(0,f.seq|0)).padStart(w?+w:4,'0'):k==='orig'?stem:k==='camera'?(f.camera||'camera'):'');
+  const safe=s=>s.replace(/[\u0000-\u001f\u007f/:\\]/g,'-').replace(/^[. ]+/,'').replace(/[ .]+$/,'');
+  let st=safe(out); if(!st) st=safe(stem); if(!st) st='photo'; const tail=ext?'.'+ext:''; const enc=new TextEncoder(); while(st&&enc.encode(st+tail).length>200) st=st.slice(0,-1); return st+tail; }
 function addKw(x,kw){ x=x.replace(/<rdf:li>Lumina pass \d+<\/rdf:li>/g,'').replace(/<rdf:li>Lumina\|pass \d+<\/rdf:li>/gi,'');
   if(!/xmlns:dc\s*=/.test(x)) x=x.replace(/<rdf:Description\b/,m=>m+' xmlns:dc="http://purl.org/dc/elements/1.1/"');
   if(!/xmlns:lr\s*=/.test(x)) x=x.replace(/<rdf:Description\b/,m=>m+' xmlns:lr="http://ns.adobe.com/lightroom/1.0/"');
@@ -280,6 +305,6 @@ function lookCss(L,wb0){ if(!L) return 'none'; const ev=L.ev||0, hl=L.hl||0, sh=
   const d=L.wb&&wb0?Math.log(L.wb/wb0)/Math.log(1.6):0; if(d>0.005) f.push('sepia('+Math.min(0.6,d*0.5).toFixed(3)+')'); else if(d<-0.005) f.push('hue-rotate('+(d*22).toFixed(1)+'deg) saturate('+(1+d*0.2).toFixed(3)+')'); if(tint) f.push('hue-rotate('+(tint*0.25).toFixed(1)+'deg)');
   return f.length?f.join(' '):'none'; }
 
-const LuminaCore={TIME_DETAIL,phoneOf,ham,peakOf,rowScore,sweep,undoSweep,rowDone,paint,jpegTiff,editFilter,parseHead,assemblePreview,measure,crc32,zip,mergeXmp,freshXmp,retouchXmp,hasDevelop,buildShoot,exportPlan,lookString,parseLook,autoStats,autoStatsOf,autoLook,lookCss};
+const LuminaCore={TIME_DETAIL,phoneOf,ham,peakOf,rowScore,sweep,undoSweep,rowDone,paint,jpegTiff,editFilter,parseHead,assemblePreview,measure,crc32,zip,mergeXmp,freshXmp,retouchXmp,xmpRead,labelXmp,LABELS,copyName,copyProblem,hasDevelop,buildShoot,exportPlan,lookString,parseLook,autoStats,autoStatsOf,autoLook,lookCss};
 g.LuminaCore=LuminaCore; if(typeof module!=='undefined'&&module.exports) module.exports=LuminaCore;
 })(typeof window!=='undefined'?window:globalThis);
