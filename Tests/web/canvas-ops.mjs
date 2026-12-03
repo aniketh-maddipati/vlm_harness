@@ -324,10 +324,10 @@ ok((await L(() => window.luminaCanvas.lock(true))) === true && (await L(() => wi
   await drag(await tileAt(a), await gapAt(h0.rows[0][0])); const v6 = await view();
   ok(v6.rows.length === h0.rows.length + 1 && v6.rows[1][2] === a && v6.undo === h0.undo + 1, 'dropped under a row: a new row of its own after it', [v6.rows.length, h0.rows.length, v6.rows[1]]);
   await page.keyboard.press('Meta+z'); await wait(450); ok((await view()).rows.length === h0.rows.length, '⌘Z takes the new row away');
-  // 2b. onto a photo: the photo itself is lit (the page's dashed outline), the drop joins its row
+  // 2b. onto a photo: its row is lit and the slot shows where the drop lands (at home, in time order), the drop joins the row
   const sg1 = await L(() => { const l = __l(), L = l.layout(), c = L.cells.find(c => c.t === 'single' && c.ri === 1); return c && c.id; });
-  if (sg1) { const m2 = await drag(await tileAt(a), await tileAt(sg1), { mid: () => view() }); const v2b = await view();
-    ok(m2.dov === 's:' + sg1 && v2b.mi[a] === 1 && v2b.undo === h0.undo + 1 && /Q undo/.test(v2b.toast), 'dropped on a photo: that photo was lit, the drop joins its row, the footer says Q undo', [m2.dov, v2b.mi[a], v2b.toast]);
+  if (sg1) { const m2 = await drag(await tileAt(a), await tileAt(sg1), { mid: async () => ({ ...(await view()), slot: await L(() => { const n = document.querySelector('[data-lumina="drag-slot"]'); return n && n.style.opacity === '1' ? n.dataset.at : null; }) }) }); const v2b = await view();
+    ok(m2.dov === 'h:' + h0.rows[1][0] && /^before:/.test(m2.slot || '') && v2b.mi[a] === 1 && v2b.undo === h0.undo + 1 && /Q undo/.test(v2b.toast), 'dropped on a photo: its row lit, the slot before the row\'s first photo (time order), the drop joins the row, the footer says Q undo', [m2.dov, m2.slot, v2b.mi[a], v2b.toast]);
     await page.keyboard.press('Meta+z'); await wait(450); ok((await view()).cuts === h0.cuts, '⌘Z puts it back'); }
   // 5. into a stack, and a frame out of its open stack (at home through the page's own splits: only the frame in hand leaves)
   const st = await L(() => { const l = __l(), L = l.layout(); const c = L.cells.find(c => c.t === 'stack' && c.ri === 0 && l.data.G[c.gid].frames.length >= 3); if (!c) return null; const g = l.data.G[c.gid]; const sg = L.cells.find(x => x.t === 'single' && x.ri === 0 && x.id !== c.id); return { gid: c.gid, cell: c.id, n: g.frames.length, last: g.frames[g.frames.length - 1].id, single: sg && sg.id }; });
