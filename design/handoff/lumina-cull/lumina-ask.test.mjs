@@ -353,4 +353,17 @@ eq('multi-word completes',co('alr').ghost,'eady here');
 
 // the canvas's focus marks ride through steps in a row (its op is 'mark'; Skim's marks are 'markAs', a different op)
 { const p=A.chain('day 2 in or out, then lock rows',P,C).plan; eq('chain: focus marks and a lock in two steps',[p.ok,p.ops.filter(o=>o.op==='mark'||o.op==='lock')],[true,[{op:'mark',what:'focus'},{op:'lock',v:true}]]); }
+// realistic phrasing (owner 2026-12-03, "these dont really work"): synonyms, contractions, multi-word nots, the stacks, clocks without am / pm, minutes
+eq('phrasing: rejects are the ones not kept; hide them is the keepers',[st('hide the rejects').scope,st('the ones i haven\'t kept').scope],[[{k:'keep',v:false,not:true}],[{k:'keep',v:true,not:true}]]);
+eq('phrasing: get rid of / filter out / other than are a not',['get rid of the dark ones','filter out the soft ones','everything other than day 2'].map(t=>st(t).scope.map(c=>(c.not?'!':'')+c.k).join(' ')),['!is','!is','where !day']);
+eq('phrasing: mark … as a keeper is keep; pick the best 3 is best 3',[st('mark day 2 as a keeper').verb,st('pick the best 3').verb,st('unstar day 1').verb],[{k:'keep'},{k:'best',n:3},{k:'drop'}]);
+eq('phrasing: pronouns lead into who',st('show me her photos from day 3').unknown,[]);
+eq('phrasing: unfurl / expand / fold the stacks are the canvas\'s stacks step',['unfurl the stacks','expand the bursts','open up all the stacks','fold all of them back','unfurl all the stacks','collapse the stacks'].map(t=>{ const c=(st(t).arr||{}).canvas; return c&&c.length===1&&c[0].k==='stacks'?c[0].v:null; }),['open','open','open','fold','open','fold']);
+eq('phrasing: open alone is not the stacks',st('eyes open').scope,[{k:'eyes',v:'open',not:false}]);
+eq('phrasing: sort / order words',[st('newest on top').arr,st('best first').arr,st('in sequence').arr],[{orderBy:'newest'},{orderBy:'sharp'},{orderBy:'time'}]);
+{ const N=[0,1,2,3,4,5].map(i=>({id:i,date:new Date(2026,10,29,21,i*10).getTime(),row:0})), CN=A.context(N);
+  eq('phrasing: a clock without am / pm on a night shoot is pm',[A.parse('after 9:30',CN).st.scope[0].v,A.parse('between 9:10 and 9:20',CN).st.scope[0].v,A.parse('after 9:30am',CN).st.scope[0].v],[[1291,1440],[1270,1281],[571,1440]]);
+  eq('phrasing: a day shoot keeps 9:30 as 9:30',st('after 9:30').scope[0].v,[571,1440]);
+  eq('phrasing: the last 20 minutes, the first hour, the last half hour',['the last 20 minutes','the first hour','the last half hour'].map(t=>{ const s2=A.parse(t,CN).st; return [s2.arr.edge,A.resolve(s2,N,CN).ids]; }),[[{end:'last',min:20},[4,5]],[{end:'first',min:60},[0,1,2,3,4,5]],[{end:'last',min:30},[3,4,5]]]);
+  eq('phrasing: minutes said back',A.plan(A.parse('the last 20 minutes',CN).st,N,CN).report,'show last 20 min · 2 photos'); }
 console.log(bad?'\n'+bad+' FAILED':'\nall ok'); process.exit(bad?1:0);
