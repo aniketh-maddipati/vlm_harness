@@ -48,6 +48,7 @@ PLIST = os.path.join(HOME, "Library/LaunchAgents", LABEL + ".plist")
 LIMIT = int(os.environ.get("LUMINA_VALIDATOR_LIMIT", "3600"))      # the whole run
 MEM_FREE_MIN, MEM_WAIT = 20, 900       # heavy runs wait (bounded) while under 20 % of memory is free
 HEART_LABEL, DEV_LABEL = "com.lumina.loop.heartbeat", "com.lumina.dev.watch"
+DEV_LOG = os.path.join(HOME, "Library/Caches/com.lumina.dev/hot-watch.log")   # one line per hot/dev push
 STALL_MIN = 20
 LOCK_WAIT = int(os.environ.get("LUMINA_VALIDATOR_LOCK_WAIT", "1800"))  # waiting for the screen, in the queue
 STEPS = [("smoke", ["bash", "Scripts/probe.sh", "smoke"], 1200),    # first build of the probe in a fresh checkout
@@ -142,7 +143,7 @@ def cmd_install(dry):
              "StandardOutPath": os.path.join(LOOP, "launchd.log"), "StandardErrorPath": os.path.join(LOOP, "launchd.log")}
     dev = {"Label": DEV_LABEL, "ProgramArguments": ["/usr/bin/python3", os.path.join(bin_dir, "validator.py"), "devwatch"],
            "RunAtLoad": True, "KeepAlive": True, "ThrottleInterval": 30, "ProcessType": "Interactive", "EnvironmentVariables": env,
-           "StandardOutPath": os.path.join(LOOP, "devwatch.log"), "StandardErrorPath": os.path.join(LOOP, "devwatch.log")}
+           "StandardOutPath": DEV_LOG, "StandardErrorPath": DEV_LOG}
     if dry:
         for pl in (heart, dev): print(plistlib.dumps(pl).decode())
         return 0
