@@ -77,7 +77,8 @@
   };
   // Grid thumbnail made by the Mac (/media/thumb, SetsIngest.thumb: covers 720 × 480, never upscaled,
   // JPEG 0.9, off the page's thread). The in-page fallback is gridThumb, below. `small`: the 360 × 240 tier
-  // (SetsIngest.thumbBoxSmall) small tiles show, a quarter of the pixels to decode and hold.
+  // (SetsIngest.thumbBoxSmall) small tiles show, a quarter of the pixels to decode. Native only: made in the
+  // page's workers it held more memory than it saved (Chromium, 2,000 photos at dpr 2, 2026-12-03).
   const nativeTile = (pq, small) => get(media('thumb', small ? Object.assign({}, pq, { w: 360 }) : pq)).then(r => r.blob()).catch(() => null);
   const SMALL_W = 360;
   // Stands in for the File the page keeps per photo: the same name and relative path, no bytes.
@@ -1153,9 +1154,8 @@ ${GLOSS}`;
         // srcPx: the tile width, in device px, the picture covers (SetsIngest.thumbBox, THUMB_W, the page's
         // 360): a tile shown wider than that takes the embedded preview instead (the page's tile source).
         tb = nt && await nt; srcPx = 720; sm = tb && ns ? await ns : null;
-        if (!tb) { tb = await gridThumb(blob); srcPx = THUMB_W; if (tb && THUMB_W > SMALL_W) sm = await gridThumb(tb, SMALL_W); }
+        if (!tb) { tb = await gridThumb(blob); srcPx = THUMB_W; }
         if (!tb) { tb = await new Promise(res => me.canvas.toBlob(res, 'image/jpeg', 0.82)); srcPx = 360; }
-        if (sm && srcPx <= SMALL_W) sm = null;
       } catch (_) { me = null; }
       logic._gold.push({ file: name, size: f.size, parsed: Object.assign(Object.fromEntries(Object.entries(m).filter(([k]) => !/^_/.test(k))), { dhash: me ? me.dhash : null }) });
       if (!me) return Object.assign(baseP, { nopv: true, portrait: false, lum: null, focus: 0, clip: 0, dhash: null, src: '', lg: '' });
@@ -1181,7 +1181,7 @@ ${GLOSS}`;
         const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
         const ws = Array.from({ length: 2 }, () => new Worker(url)), wait = new Map(); let n = 0;
         ws.forEach(w => { w.onmessage = e => { const f = wait.get(e.data.id); wait.delete(e.data.id); f && f(e.data.blob); }; });
-        return (blob, w) => new Promise(res => { const id = ++n; wait.set(id, res); ws[id % ws.length].postMessage({ id, blob, w: w || THUMB_W }); });
+        return blob => new Promise(res => { const id = ++n; wait.set(id, res); ws[id % ws.length].postMessage({ id, blob, w: THUMB_W }); });
       } catch (_) { return null; }
     })();
     // The measuring bitmap, off the page's thread (see readOne). The worker runs the page's own
@@ -1206,10 +1206,10 @@ ${GLOSS}`;
         return (blob, ori) => new Promise(res => { const id = ++n; wait.set(id, res); ws[id % ws.length].postMessage({ id, blob, ori }); });
       } catch (_) { return null; }
     })();
-    const gridThumb = async (blob, w) => {
+    const gridThumb = async blob => {
       try {
-        if (thumbPool) return await thumbPool(blob, w);
-        const bm = await createImageBitmap(blob, { resizeWidth: w || THUMB_W, resizeQuality: 'high' });
+        if (thumbPool) return await thumbPool(blob);
+        const bm = await createImageBitmap(blob, { resizeWidth: THUMB_W, resizeQuality: 'high' });
         const c = document.createElement('canvas'); c.width = bm.width; c.height = bm.height; c.getContext('2d').drawImage(bm, 0, 0); bm.close();
         return await new Promise(res => c.toBlob(res, 'image/jpeg', 0.9));
       } catch (_) { return null; }
