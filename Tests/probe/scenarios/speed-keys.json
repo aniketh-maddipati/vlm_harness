@@ -1,0 +1,126 @@
+{
+ "mode": "app",
+ "page": "Lumina Sets v12.dc.html",
+ "size": [
+  1440,
+  900
+ ],
+ "clock": "2026-09-08T14:30:00",
+ "sampleMs": 100,
+ "stopOnFailure": false,
+ "checklist": "The speed bar (Photo Mechanic: next photo ≤ 50 ms, 100 % ≤ 150 ms). After LUMINA_SCROLL_DIR is read, each key press timed alone from its keydown to the frame after its target is drawn (__probe.keyLatency): grid → / ↓ next row / ⏎ keep → next burst, large view → / ⏎, Z → 100 % from the grid and in the large view. first = pixels on screen, full = every animation on them finished. Keys are DOM events (no native key path: about one frame less than a real key). Reported, not gated. Tests/web/speed.mjs is the same in Chromium.",
+ "budgets": {
+  "webPeakMB": 2500
+ },
+ "steps": [
+  {
+   "do": "openFolder",
+   "path": "${LUMINA_SCROLL_DIR}",
+   "via": "js",
+   "timeoutMs": 1800000
+  },
+  {
+   "do": "js",
+   "src": "const i=__probe.logic().state.realInfo; return JSON.stringify({n:i.n,rows:i.rows,stacks:i.stacks,secs:+i.secs})"
+  },
+  {
+   "do": "js",
+   "src": "const l=__probe.logic(); l.setState({glance:false,notesOn:false,large:false,zoom:false,open:null,cur:(C=>C[Math.floor(C.length/3)].id)(l.layout().cells)}); requestAnimationFrame(()=>l.follow&&l.follow(true)); return true"
+  },
+  {
+   "do": "wait",
+   "ms": 1200
+  },
+  {
+   "do": "js",
+   "src": "const l=__probe.logic(),L=l.layout(); return JSON.stringify({rows:L.rows.filter(r=>!r.hide).length,cells:L.cells.length,tsz:l.state.tsz,cur:l.state.cur})"
+  },
+  {
+   "do": "dump",
+   "name": "speed-grid-right",
+   "js": "return __probe.keyLatency({\"key\": \"ArrowRight\", \"n\": 30, \"at\": \"grid\", \"timeoutMs\": 1500})",
+   "timeoutMs": 120000
+  },
+  {
+   "do": "js",
+   "src": "const l=__probe.logic(); l.setState({glance:false,notesOn:false,large:false,zoom:false,open:null,cur:(C=>C[Math.floor(C.length/3)].id)(l.layout().cells)}); requestAnimationFrame(()=>l.follow&&l.follow(true)); return true"
+  },
+  {
+   "do": "wait",
+   "ms": 800
+  },
+  {
+   "do": "dump",
+   "name": "speed-grid-down",
+   "js": "return __probe.keyLatency({\"key\": \"ArrowDown\", \"n\": 15, \"at\": \"grid\", \"gapMs\": 400, \"timeoutMs\": 1500})",
+   "timeoutMs": 120000
+  },
+  {
+   "do": "js",
+   "src": "const l=__probe.logic(); l.setState({glance:false,notesOn:false,large:false,zoom:false,open:null,cur:(C=>C[Math.floor(C.length/3)].id)(l.layout().cells)}); requestAnimationFrame(()=>l.follow&&l.follow(true)); return true"
+  },
+  {
+   "do": "wait",
+   "ms": 800
+  },
+  {
+   "do": "dump",
+   "name": "speed-grid-enter",
+   "js": "return __probe.keyLatency({\"key\": \"Enter\", \"n\": 20, \"at\": \"grid\", \"timeoutMs\": 1500})",
+   "timeoutMs": 120000
+  },
+  {
+   "do": "js",
+   "src": "const l=__probe.logic(); l.setState({glance:false,notesOn:false,large:false,zoom:false,open:null,cur:(C=>C[Math.floor(C.length/3)].id)(l.layout().cells)}); requestAnimationFrame(()=>l.follow&&l.follow(true)); return true"
+  },
+  {
+   "do": "wait",
+   "ms": 800
+  },
+  {
+   "do": "dump",
+   "name": "speed-zoom-from-grid",
+   "js": "return __probe.keyLatency({\"key\": \"z\", \"code\": \"KeyZ\", \"n\": 10, \"at\": \"zoom\", \"hold\": true, \"after\": [\"ArrowRight\"], \"gapMs\": 400, \"timeoutMs\": 1500})",
+   "timeoutMs": 120000
+  },
+  {
+   "do": "js",
+   "src": "const l=__probe.logic(); l.setState({glance:false,notesOn:false,large:false,zoom:false,open:null,cur:(C=>C[Math.floor(C.length/3)].id)(l.layout().cells)}); requestAnimationFrame(()=>l.follow&&l.follow(true)); return true"
+  },
+  {
+   "do": "wait",
+   "ms": 800
+  },
+  {
+   "do": "js",
+   "src": "dispatchEvent(new KeyboardEvent('keydown',{key:' ',code:'Space',bubbles:true})); dispatchEvent(new KeyboardEvent('keyup',{key:' ',code:'Space',bubbles:true})); return true"
+  },
+  {
+   "do": "wait",
+   "ms": 800
+  },
+  {
+   "do": "dump",
+   "name": "speed-large-right",
+   "js": "return __probe.keyLatency({\"key\": \"ArrowRight\", \"n\": 30, \"at\": \"large\", \"timeoutMs\": 1500})",
+   "timeoutMs": 120000
+  },
+  {
+   "do": "dump",
+   "name": "speed-large-enter",
+   "js": "return __probe.keyLatency({\"key\": \"Enter\", \"n\": 20, \"at\": \"large\", \"timeoutMs\": 1500})",
+   "timeoutMs": 120000
+  },
+  {
+   "do": "dump",
+   "name": "speed-zoom-in-large",
+   "js": "return __probe.keyLatency({\"key\": \"z\", \"code\": \"KeyZ\", \"n\": 10, \"at\": \"zoom\", \"hold\": true, \"after\": [\"ArrowRight\"], \"gapMs\": 400, \"timeoutMs\": 1500})",
+   "timeoutMs": 120000
+  },
+  {
+   "do": "js",
+   "src": "__probe.logic().setState({large:false,zoom:false}); return true"
+  }
+ ],
+ "deadline": 300
+}
