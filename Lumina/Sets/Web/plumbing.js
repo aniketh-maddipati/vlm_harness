@@ -416,8 +416,8 @@
     // in any wording, matched to one SigLIP 2 embedding per photo (SetsAskMatch: the model as Core ML inside the app, on
     // the Mac's Neural Engine; a Debug build can use the research server instead, LUMINA_ASK_SIGLIP=server). The Mac
     // builds the index in the background once a shoot is read and keeps it with the shoot; the models load on the first
-    // ask or fill, never at launch. matchIndex() → { indexed, total, running, model } (model false: no model in this
-    // build, or it did not load). match({ content, look?, without?, rel?, ids? }) → null while nothing named is indexed, else
+    // ask or fill, never at launch. matchIndex() → { indexed, total, running, model, loaded } (model false: no model in this
+    // build, or it did not load; loaded false: not in memory yet, and an ask waits for them). match({ content, look?, without?, rel?, ids? }) → null while nothing named is indexed, else
     // { scores: {path: 0 … 1}, cut, best, found, check, sure: [path], kept, keep: [path], by: {path: image|label|tags},
     // unsure: [path], without?, without_cut?, nearest?, looks, rel, model, ms }: a photo is kept when its score ≥ cut (rel × best;
     // rel 0.1 unless asked), and not when its without-score is at or above without_cut; keep is what the page shows (the image
@@ -433,7 +433,7 @@
     matchIndex: rels => {
       const list = (Array.isArray(rels) ? rels.map(String) : [...previewAt.keys()]).map(r => previewAt.get(r)).filter(Boolean);
       if (!window.luminaAsk || !list.length) return Promise.resolve(null);
-      return native('askSiglip', { items: list }).then(r => (r && typeof r === 'object' ? { indexed: +r.indexed || 0, total: +r.total || list.length, running: !!r.running, model: r.model || false } : null), () => null);
+      return native('askSiglip', { items: list }).then(r => (r && typeof r === 'object' ? { indexed: +r.indexed || 0, total: +r.total || list.length, running: !!r.running, model: r.model || false, loaded: r.loaded !== false } : null), () => null);
     },
     match: q => {
       const o = q && typeof q === 'object' ? q : {}, content = String(o.content || '').trim();

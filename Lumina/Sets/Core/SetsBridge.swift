@@ -799,8 +799,9 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
                 await askMatch.fill(items) { Task { if let json = await ix.kept(items) { try? shoots.saveAskSiglip(id, json) } } }
             }
             let noModel = await askMatch.noModel
+            // `loaded`: the models are in memory; an ask before that waits for them (the page says "loading…").
             return (["indexed": await askMatch.indexed(items), "total": items.count, "running": await askMatch.running,
-                     "model": noModel ? false : await askMatch.modelName], nil)
+                     "model": noModel ? false : await askMatch.modelName, "loaded": await askMatch.loaded], nil)
         case "askMatch":
             // A free-text content phrase matched to the photos named: the phrase (and its looks) go through the bundled
             // SigLIP 2 text model (Core ML, on the Mac); the dot products with the kept index are done here, before any
