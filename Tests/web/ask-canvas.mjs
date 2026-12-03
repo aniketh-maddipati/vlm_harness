@@ -158,6 +158,20 @@ await L(() => { if (__l().state.ask) __l().askEnd(); }); await wait(200);
   ok(a.length === 0 && b.length === 1, 'Save: ⏎ right after typed letters does nothing; ⏎ again later is the save', [a, b]);
   await L(() => { const l = __l(); l.runExport = l.__rx; l.saveGuard = l.__sg; l.wkAdd = l.__wk; delete l.__rx; delete l.__sg; delete l.__wk; l.setView('cull'); }); await wait(600); }
 
+// 14. pro sim #8: "best of this row" lands on the best (measured), forward, and opens the best few side by side to compare and pick
+{ const R = await L(() => { const l = __l(), La = l.layout(), rw = La.rows.find(r => !r.hide && r.cells.filter(c => c.t === 'single').length >= 3); const ids = rw.cells.filter(c => c.t === 'single').map(c => c.id);
+    const key = f => (f.fileObj && f.fileObj.webkitRelativePath) || f.path || f.file || f.id, by = {}; l.data.order.forEach(id => { by[key(l.data.byId[id])] = id; });
+    const sh = {}; ids.forEach((id, k) => { sh[id] = 0.3 + 0.5 * ((k * 7) % ids.length) / ids.length; }); const best = ids.slice().sort((a, b) => sh[b] - sh[a])[0];
+    const fr = v => ({ sharp: v, exposure: 0, high: 0, hot: 0, low: 0, headroom: 0.2, streak: 0.1, angle: 0, detail: 0.05, area: 1 });
+    window.lumina = window.lumina || {}; window.__sg8 = window.lumina.signals; window.lumina.signals = p => new Promise(res => setTimeout(() => { const v = sh[by[p]] ?? 0.5; res({ v: 1, size: [1536, 1024], frame: fr(v), grid: { columns: 1, rows: 1, sharp: [v] }, things: [{ ...fr(v), id: 'subject', kind: 'subject', box: [0.3, 0.3, 0.4, 0.4], area: 0.2, lead: 0.5, cut: 0, edges: [] }] }); }, 10));
+    l._cvC = null; l.setState({ cur: ids[ids.length - 1], open: null }); return { ids, best, last: ids[ids.length - 1] }; }); await wait(300);
+  await ask('best of this row', { close: false }); await wait(1500);
+  const a = await L(() => { const l = __l(), t = window.luminaCanvas.viewNow && window.luminaCanvas.viewNow(); return { cur: l.state.cur, dir: l._dir, tv: t && { kind: t.kind, first: t.ids[0], n: t.ids.length } }; });
+  ok(a.tv && a.tv.kind === 'compare' && a.tv.first === R.best && a.tv.n >= 2 && a.tv.n <= 4 && a.dir === 1, 'best of this row: the best few side by side, the best first, reading forward', [a, R.best]);
+  await key('Escape', 400); const c = await L(() => __l().state.cur);
+  ok(c === R.best, '…and back on the canvas the cursor is on the best, not the last frame', [c, R.best, R.last]);
+  await L(() => { const l = __l(); if (l.state.ask) l.askEnd(); if (window.__sg8) window.lumina.signals = window.__sg8; else delete window.lumina.signals; delete window.__sg8; l._cvC = null; window.luminaCanvas.reset(); }); await wait(400); }
+
 ok(!errors.length, 'no page errors', errors);
 await ctx.close(); await browser.close();
 console.log(fails.length ? `\n${fails.length} FAILED` : '\nall ok'); process.exit(fails.length ? 1 : 0);

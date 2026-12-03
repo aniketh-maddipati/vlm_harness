@@ -421,7 +421,7 @@ a layout.
 - an unfinished write that applied nothing is offered again on its chip: `crop 4:5 · 3 photos · stopped · ⏎ runs it`;
 - a Mac write that was cut short is reported as it was left, the way `SetsExportJournal` reports a cut-short export.
 
-**The page side** lives in `lumina-canvas.js`: the queue (`cvJobs`), the kind rule, the partial set and cancel.
+**The page side** lives in `lumina-canvas.js`: the queue (`jb*`: `jbAdd`, `jbKind`, `jbPump`, `jbCancel`, `jbResume`), the kind rule, the partial set and cancel.
 `luminaCanvas.jobs()` lists the jobs, `.job(id)` shows one, and `.cancel(id)` cancels one. The dock draws the chips from
 `jobs()`.
 
@@ -431,6 +431,12 @@ a layout.
 - ⌘Z on a job that is queued or running does what its `cancel(id)` does, so Esc on a chip and ⌘Z agree.
 - The chips are a row of their own under the top bar, apart from the Sort dock that appears only during a drag.
 
+**As built (2026-12-03).** Only an ask that waits on the checked image match becomes a job; one answered at once runs
+as before. Partial = the quick match's count (`partial`), because `lumina.match` has no progress stream yet. Job events
+are a `luminaJobs` CustomEvent on window, not yet forwarded into plumbing's ask log. Unfinished jobs are kept per shoot
+in `localStorage` (`lumina-ask-jobs:<shoot>`) and resumed when the shoot opens. A layout job is the signals pass of an
+arranged step (`cvSigs`).
+
 **Tests** (`Tests/web/canvas-jobs.mjs`):
 
 - two finds at once both finish;
@@ -438,7 +444,8 @@ a layout.
 - two layouts: the latest wins;
 - two writes apply in order, and ⌘Z undoes the second, then the first;
 - typing more narrows the running find, with no second job;
-- a finished job that is not on screen doesn't take the canvas.
+- a finished job that is not on screen doesn't take the canvas;
+- ⌘Z on a running ask stops it; Save's queue is listed; unfinished jobs come back at the next open.
 
 ---
 

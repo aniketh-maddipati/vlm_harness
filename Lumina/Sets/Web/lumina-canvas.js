@@ -53,7 +53,7 @@ class Canvas {
   // groupBy: day | body | lens | src | none | similar (null = the page's own time rows); mark: 'focus' (where each tile is sharp, and one word) or null; orderBy: with ids, their order is the order inside each row; without ids, 'sharp' or 'time'.
   cvArrange(a){ a=a||{}; const s=this.state, by=!a.groupBy||a.groupBy==='time'?null:String(a.groupBy), ob=a.orderBy&&a.orderBy!=='time'?String(a.orderBy):null; if(s.view!=='cull'||!this.data.order.length||s.pass===2||s.pass===3||s.large) return false;
     if(!['day','body','lens','src','none','similar','focus','hi',null].includes(by)||(ob&&!a.ids&&ob!=='sharp')||(a.mark!=null&&a.mark!=='focus')) return false; const ids=a.ids?a.ids.map(String):null, mark=a.mark==='focus'?'focus':null; if(ids&&ids.some(id=>!this.data.byId[id])) return false;
-    const nw=a.newest===true&&by!=='similar', al=a.alike===true&&!by; if(!ids&&!by&&!ob&&!mark&&!nw&&!al){ this.cvGo(0,false,true); return true; } const c=s.cv||{steps:[{label:'',ids:null,by:null}],at:0}, nx={label:String(a.label||''),ids,by,orderBy:ob,dir:a.dir==='asc'?'asc':a.dir==='desc'?'desc':null,mark,newest:nw,alike:al};
+    const nw=a.newest===true&&by!=='similar', al=a.alike===true&&!by; if(!ids&&!by&&!ob&&!mark&&!nw&&!al){ this.cvGo(0,false,true); return true; } const c=s.cv||{steps:[{label:'',ids:null,by:null}],at:0}, nx={label:String(a.label||''),ids,by,orderBy:ob,dir:a.dir==='asc'?'asc':a.dir==='desc'?'desc':null,mark,newest:nw,alike:al,land:a.land==='best'&&ob==='sharp'?'best':null};
     return !!this.cvSet({steps:[...c.steps.slice(0,Math.max(1,c.at)),nx],at:Math.max(1,c.at)},!a.label).ok; }
   cvGo(i,rel,quiet){ const c=this.state.cv; if(!c||this.state.view!=='cull') return {ok:false,why:'home'}; const at=Math.max(0,Math.min(c.steps.length-1,rel?c.at+i:i)); if(at===c.at) return {ok:false,why:at?'last step':'home'}; return this.cvSet({steps:c.steps,at},quiet); }
   cvSet(cv,quiet,keep){ if(keep&&this._dealT&&Date.now()-this._dealT<700){ clearTimeout(this._cvKt); this._cvKt=setTimeout(()=>{ if(!this._dead&&this.state.cv===cv) this.cvSet(cv,quiet,keep); },700); return {ok:true,at:cv.at}; } /* a repaint from a measure waits for a row being dealt off */ const s=this.state, el=this.scrollRef.current, old=this.data, seenP=new Set(); old.R.forEach(r=>{ if((s.seen||{})[r.id]) r.ids.forEach(id=>seenP.add(id)); });
@@ -86,11 +86,17 @@ class Canvas {
     return {s:has(m)?m.sharp:null,what:face?'face':body?(body.kind==='animal'&&body.label?String(body.label):'subject'):'',lead:at&&num(at.lead)?at.lead:null,exp:num(m.exposure)?m.exposure:null,high:num(m.high)?m.high:0,cut:body&&num(body.cut)?body.cut:null,eyes:face&&num(face.eyes)?face.eyes:null}; }
   // The Mac measures one photo at a time, the ones in the step's scope, while the step ranks by sharpness or marks focus. Words follow as each lands; the order changes once, when every photo in scope is in.
   cvSigs(){ const st=this.cvNow(), L=window.lumina; const Q=!!st&&(st.by==='focus'||st.by==='hi'||(st.alike&&!st.by)); /* alike: the pick on top follows the verdicts */ if(!st||!(st.mark==='focus'||st.orderBy||Q)||!L||typeof L.signals!=='function'||this._cvSg===st) return; this._cvSg=st; const C=this.cvCache(), B=this.data.byId, ids=(st.ids||this.data.order).filter(id=>B[id]&&!C.S.has(id)), pth=f=>(f.fileObj&&f.fileObj.webkitRelativePath)||f.path||f.file||f.id; let i=0;
-    const stop=()=>this._dead||this.cvNow()!==st||this.cvCache()!==C, end=()=>{ if(this._cvSg===st) this._cvSg=null; }, paint=()=>{ this._cvSt=0; if(this._dead||!this.cvNow()) return; if(Q&&this.cvNow()===st&&this.state.cv) this.cvSet(this.state.cv,true,true); else this.forceUpdate(); };
-    const step=()=>{ if(stop()) return end(); while(i<ids.length&&C.S.has(ids[i])) i++; if(i>=ids.length){ end(); if(st.orderBy&&ids.length&&this.state.cv) this.cvSet(this.state.cv,true,true); return; } const id=ids[i++], f=B[id];
+    if(ids.length&&!st._jb&&this.jbAdd) st._jb=this.jbAdd({q:st.label||(st.orderBy?'sharpest first':st.mark?'focus marks':'arrange'),kind:'layout'});   /* a layout that measures is a job: a newer one cancels it */
+    const stop=()=>this._dead||this.cvNow()!==st||this.cvCache()!==C, end=()=>{ if(this._cvSg===st) this._cvSg=null; if(st._jb&&st._jb.state==='running'&&this.cvNow()!==st){ st._jb.state='cancelled'; st._jb.why='arrangement changed'; this.jbEmit('cancel',st._jb); } }, paint=()=>{ this._cvSt=0; if(this._dead||!this.cvNow()) return; if(Q&&this.cvNow()===st&&this.state.cv) this.cvSet(this.state.cv,true,true); else this.forceUpdate(); };
+    const step=()=>{ if(stop()) return end(); while(i<ids.length&&C.S.has(ids[i])) i++; if(i>=ids.length){ end(); if(st.orderBy&&ids.length&&this.state.cv) this.cvSet(this.state.cv,true,true); if(st._jb) this.jbDone(st._jb,ids.length); if(st.land) setTimeout(()=>this.cvLand(st),0); return; } const id=ids[i++], f=B[id];
       Promise.resolve().then(()=>(f.nopv||f.unread)?null:L.signals(pth(f))).then(v=>v,()=>null).then(g=>{ this.cvTake(C,id,g); if(!this._cvSt) this._cvSt=setTimeout(paint,Q?600:300); (i%20)?step():setTimeout(step,0); }); };
     step(); }
   // sharpest first: by the judged part's sharpness once all of the scope is measured (a photo the Mac can't measure goes last); until then the order the step came with, or the page's own measure.
+  // "best of this row" (land: 'best'): once every photo of the set is measured, the cursor goes to the best (the first of the ranking), the reading
+  // direction is forward, and the best few open side by side (up to 4, the best first) to compare and pick: K keeps, ⏎ keeps and goes on, R passes.
+  // Once per step; a view already open, or a set of one, only moves the cursor (pro sim 2026-12-03 #8: the cursor sat on the least sharp frame).
+  cvLand(st){ if(this._dead||!st||st.land!=='best'||st._landed||this.cvNow()!==st) return; const at=this.layout().at, ids=this.cvOrd(st).filter(id=>at[id]!=null); if(!ids.length) return; st._landed=true;
+    this._dir=1; this.setState({cur:ids[0],open:null}); if(ids.length>1&&!this.state.tv&&typeof this.tvOpen==='function'){ const r=this.tvOpen('compare',ids.slice(0,4),{}); if(r&&r.ok) this.say('best first · '+Math.min(4,ids.length)+' side by side · K keeps · R passes'); } }
   cvOrd(st){ const C=this.cvCache(), B=this.data.byId, base=st.ids||this.data.order, full=base.length>0&&base.every(id=>C.S.has(id))&&base.some(id=>{ const j=C.S.get(id); return j&&j.s!=null; }), k=(full?'s':'p')+(st.dir||'')+base.length; if(st._o&&st._o.k===k&&st._o.C===C) return st._o.ids;
     const sg=st.dir==='asc'?-1:1, pos={}; base.forEach((id,n)=>{ pos[id]=n; }); const v=id=>{ const j=C.S.get(id); return j&&j.s!=null?j.s:null; };
     const ids=full?base.slice().sort((a,b)=>{ const x=v(a), y=v(b); return x==null||y==null?(x==null)-(y==null)||pos[a]-pos[b]:(y-x)*sg||pos[a]-pos[b]; }):st.ids?st.ids:base.slice().sort((a,b)=>(((B[b]||{}).sharp||0)-((B[a]||{}).sharp||0))*sg||pos[a]-pos[b]);
@@ -408,10 +414,67 @@ class Canvas {
       m.subs=subs; m.fr=us.flatMap(u=>u.frames); m.groups=subs.flatMap(sb=>sb.kind==='singles'?sb.frames.map(f=>GG[f.gid]):[GG[sb.gid]]); if(m.cvKind==='moved'&&m.fr[0]) m.time=String(m.fr[0].sec||'').slice(0,5)||m.fr[0].hh||''; });
     for(let i=M.length-1;i>=0;i--) if(!M[i].fr.length) M.splice(i,1); }
   // the host's handle on the canvas (componentDidMount): window.luminaCanvas, Debug builds and wherever the ask line is
+  // ——— ask jobs (docs/ask-canvas/SPEC.md §7b): an ask that waits (the image match) is a job, and the line is free at once.
+  // A job: {id, q, kind: find | view | layout | write, state: running | queued | done | cancelled | stopped | failed, n, at}. Finds and views run side by side;
+  // a newer layout cancels an older one still measuring; writes apply one at a time in the order asked, each its own ⌘Z. A finished find shows itself
+  // only while it is the newest ask (or its chip was clicked); else its result waits for job(id). ⌘Z on a job queued or running cancels it.
+  // The Save worker's exports (wkJobs) are listed as writes. Unfinished jobs are kept per shoot; the next open runs a find again and offers a write again.
+  jbAll(){ return this._jb||(this._jb=[]); }
+  jbKind(q){ try{ const A=window.LuminaAsk, st=A.parse(String(q)+' ',A.context(this.askItems())).st||{}, v=st.verb&&st.verb.k, ar=st.arr||{}; if(v&&!['show','count','why','find'].includes(v)) return 'write'; if(ar.view) return 'view'; if(ar.groupBy||ar.orderBy||ar.canvas||ar.each) return 'layout'; }catch(_){} return 'find'; }
+  jbEmit(type,j){ this._jbV=(this._jbV||0)+1; try{ window.dispatchEvent(new CustomEvent('luminaJobs',{detail:{type,id:j?j.id:null,kind:j?j.kind:null,state:j?j.state:null,n:j&&j.n!=null?j.n:null,q:j?j.q:null}})); }catch(_){} this.jbSave(); if(!this._dead) this.forceUpdate(); }
+  jbAdd(o){ const J=this.jbAll(), j={id:'j'+(++this._jbN||(this._jbN=1))+Date.now().toString(36).slice(-4),q:String(o.q),kind:o.kind||'find',state:'running',n:null,at:Date.now(),mk:o.mk||null,st:o.st||null};
+    if(j.kind==='layout') J.filter(x=>x.kind==='layout'&&(x.state==='running'||x.state==='queued')).forEach(x=>{ x.state='cancelled'; x.why='a newer layout'; this.jbEmit('cancel',x); });
+    if(j.kind==='write'&&J.some(x=>x.kind==='write'&&(x.state==='running'||x.state==='queued'))) j.state='queued';
+    J.push(j); if(J.length>40) J.splice(0,J.length-40); this._jbOn=null; this.jbEmit('job',j); return j; }
+  jbDone(j,n){ if(!j||j.state==='cancelled'||j.state==='done') return; j.state='done'; if(n!=null) j.n=n; j.t1=Date.now(); this.jbEmit('done',j); }
+  jbNewest(){ const J=this.jbAll().filter(x=>!x.src&&x.state!=='cancelled'); return J[J.length-1]||null; }
+  jbOnScreen(j){ return this._jbOn?this._jbOn===j.id:this.jbNewest()===j; }
+  // the line is free: it is empty and keeps the caret; it says what is still looking, in words
+  // the line is free; it says what the ask is doing (loading… only while the models can still be loading, then looking for …), then a second later once more
+  jbFree(j,again){ const run=this.jbAll().filter(x=>!x.src&&(x.state==='running'||x.state==='queued')), Q=this.askQ(j.q), M=Q&&this.askMatchOf(Q),
+      w=run.length>1?run.length+' asks looking · ask the next':j.state==='queued'?'“'+j.q+'” · queued · ask the next':(Q&&M&&M.busy?this.askMatchSay(Q,M):'“'+j.q+'” · looking')+' · ask the next';
+    if(again){ const a=this.state.ask; if(a&&!a.min&&!a.q&&a.why===again&&a.why!==w&&(j.state==='running'||j.state==='queued')) this.setState({ask:{...a,why:w}}); return; }
+    this.setState({ask:{q:'',why:w}},()=>{ const el=this.askRef&&this.askRef.current; if(el&&document.activeElement!==el) el.focus(); });
+    setTimeout(()=>{ if(!this._dead) this.jbFree(j,w); },1600); }
+  // ⏎ on an ask whose image match is still out: a job (or the running one on the same match narrowed to the new words)
+  jbAsk(q,Q,M){ if(this._jbRun) return false; const mk=this.askMKey(Q), J=this.jbAll(), same=J.find(x=>x.mk===mk&&(x.state==='running'||x.state==='queued'));
+    if(same){ if(same.q!==q){ same.q=q; const k=this.jbKind(q); if(k==='write'&&same.kind!=='write'&&J.some(x=>x!==same&&x.kind==='write'&&(x.state==='running'||x.state==='queued'))) same.state='queued'; same.kind=k; this.jbEmit('narrow',same); } this._jbOn=null; this.jbFree(same); return true; }
+    if(!(M&&M.busy)){ const L=window.lumina; if(!L||typeof L.match!=='function') return false; }
+    const j=this.jbAdd({q,kind:this.jbKind(q),mk}), W=this._amWt=this._amWt||{}, prev=W[mk]; W[mk]=()=>{ if(prev) prev(); this.jbMatched(j); };
+    const sync=!(M&&M.busy)&&!this.askMatchGo(Q,()=>{}); /* the match first, so the line can say what it is doing */ if(sync){ delete W[mk]; this.jbMatched(j); } else if(j.state==='running'||j.state==='queued') this.jbFree(j); return true; }
+  jbMatched(j){ if(j.state==='cancelled'||j.state==='done') return; const Q=this.askQ(j.q), M=Q&&this.askMatchOf(Q); j.matched=true; j.n=M&&M.ids?M.n:0;
+    if(j.kind==='write') return this.jbPump(); this.jbDone(j); if(this.jbOnScreen(j)) this.jbShow(j); }
+  // writes, one at a time in the order asked: the first unfinished write runs when its photos are settled, then the next
+  jbPump(){ const W=this.jbAll().filter(x=>x.kind==='write'&&!x.src&&(x.state==='running'||x.state==='queued')); const j=W[0]; if(!j) return; if(j.state==='queued'){ j.state='running'; this.jbEmit('progress',j); } if(!j.matched) return;
+    this.jbShow(j,()=>{ this.jbDone(j); setTimeout(()=>this.jbPump(),0); }); }
+  // a job's ask runs as ⏎ runs it (askGo), on the match it waited for; what was being typed meanwhile comes back after
+  jbShow(j,after){ if(this._dead) return; const a=this.state.ask, keep=a&&!a.min&&a.q&&a.q.trim()&&a.q!==j.q?a.q:null; j.shown=true;
+    this.setState({ask:{q:j.q}},()=>{ this._jbRun=j.id; try{ this.askGo(); }catch(e){ console.error(e); } this._jbRun=null; if(after) after(); if(keep) setTimeout(()=>{ if(!this._dead) this.setState({ask:{q:keep}},()=>{ const el=this.askRef&&this.askRef.current; if(el) el.focus(); }); },0); }); }
+  jbCancel(id){ const w=this.wkJobs?this.wkJobs().find(x=>x.id===id):null; if(w){ if(w.run) return this.wkStop(); this.wkCancel(id); return true; }
+    const j=this.jbAll().find(x=>x.id===id); if(!j||!(j.state==='running'||j.state==='queued'||j.state==='stopped')) return false; j.state='cancelled'; j.why='cancelled'; this.jbEmit('cancel',j); this.say('stopped · '+j.q);
+    if(j.kind==='write') setTimeout(()=>this.jbPump(),0); return true; }
+  // ⌘Z on an ask still looking (or queued) stops it, as Esc on its chip does: nothing of it was applied
+  jbUndo(){ const J=this.jbAll().filter(x=>!x.src&&(x.state==='running'||x.state==='queued')); const j=J[J.length-1]; return j?this.jbCancel(j.id):false; }
+  jbInfo(j){ const Q=j.src?null:this.askQ(j.q), P=Q&&!j.matched?this.askMatchOf(Q,true):null; return {id:j.id,q:j.q,kind:j.kind,state:j.state,n:j.n,partial:P&&P.ids?P.n:null,onScreen:j.src?false:this.jbOnScreen(j),why:j.why||null,at:j.at}; }
+  jbList(){ const W=(this.wkJobs?this.wkJobs():[]).map(w=>({id:w.id,q:w.kind==='free'?'clean up':'save '+w.n,kind:'write',state:w.run?'running':'queued',n:w.n,partial:null,onScreen:false,why:null,at:w.at,src:'save'}));
+    return this.jbAll().map(j=>this.jbInfo(j)).concat(W); }
+  // a click on a chip: that job is on screen; a find shows its set, a stopped write runs (in its turn)
+  jbView(id){ const j=this.jbAll().find(x=>x.id===id); if(!j) return null; this._jbOn=id;
+    if(j.state==='stopped'){ j.state=this.jbAll().some(x=>x!==j&&x.kind==='write'&&(x.state==='running'||x.state==='queued'))?'queued':'running'; j.at=Date.now(); const Q=this.askQ(j.q); if(Q&&!this.askMatchOf(Q)){ const W=this._amWt=this._amWt||{}, mk=this.askMKey(Q), prev=W[mk]; j.mk=mk; W[mk]=()=>{ if(prev) prev(); this.jbMatched(j); }; this.askMatchGo(Q,()=>{}); } else { j.matched=true; } this.jbEmit('job',j); if(j.matched) this.jbPump(); }
+    else if(j.state==='done'&&j.kind!=='write') this.jbShow(j);
+    return this.jbInfo(j); }
+  jbKey(){ const k=this.askHKey&&this.askHKey(); return k?'lumina-ask-jobs:'+k:null; }
+  jbSave(){ const k=this.jbKey(); if(!k) return; const U=this.jbAll().filter(x=>!x.src&&(x.state==='running'||x.state==='queued'||x.state==='stopped')).map(x=>({q:x.q,kind:x.kind,at:x.at})); try{ if(U.length) localStorage.setItem(k,JSON.stringify(U)); else localStorage.removeItem(k); }catch(_){} }
+  // the next open of the shoot: a find or a view left running runs again; a write that applied nothing waits on its chip, stopped, until it is asked for
+  jbResume(){ const k=this.jbKey(); if(!k||this._jbRes===k) return; this._jbRes=k; this._jb=[]; this._jbOn=null; let U=[]; try{ U=JSON.parse(localStorage.getItem(k)||'[]'); }catch(_){} if(!Array.isArray(U)||!U.length) return; this._jb=[];
+    U.slice(-10).forEach(u=>{ if(!u||typeof u.q!=='string') return; const kind=['find','view','layout','write'].includes(u.kind)?u.kind:'find';
+      if(kind==='write'){ const j={id:'j'+(++this._jbN||(this._jbN=1))+'r',q:u.q,kind,state:'stopped',n:null,at:u.at||Date.now(),why:'stopped · ⏎ runs it'}; this.jbAll().push(j); this.jbEmit('job',j); return; }
+      const Q=this.askQ(u.q); if(!Q) return; const j=this.jbAdd({q:u.q,kind,mk:this.askMKey(Q)}), W=this._amWt=this._amWt||{}, prev=W[j.mk]; W[j.mk]=()=>{ if(prev) prev(); this.jbMatched(j); }; if(!this.askMatchGo(Q,()=>{})&&!(this.askMatchOf(Q)||{}).busy){ delete W[j.mk]; this.jbMatched(j); } }); }
   cvInstall(){
     if(Component.dbg()||window.luminaAsk) window.luminaCanvas={arrange:a=>this.cvArrange(a),reset:()=>{ this.cvGo(0,false,true); return true; },current:()=>{ const st=this.cvNow(), lk=this.cvLk(); return st||lk?{ids:st&&st.ids?st.ids.slice():null,groupBy:(st&&st.by)||null,orderBy:(st&&st.orderBy)||null,dir:(st&&st.dir)||null,newest:!!(st&&st.newest),alike:!!(st&&st.alike),label:st?st.label:'',mark:(st&&st.mark)||null,mode:this.cvPk()?'pickOne':this.cvFp()?'first':null,lock:!!lk,moves:st&&st.moves?st.moves.map(m=>({...m,ids:m.ids.slice()})):[]}:(this.cvFp()?{ids:null,groupBy:null,orderBy:null,dir:null,newest:false,label:'',mark:null,mode:'first',lock:false,moves:[]}:null); },propose:ids=>{ this._cvPr=Array.isArray(ids)&&ids.length?new Set(ids.map(String)):null; return true; },proposed:()=>{ const c=this.curCell(), r=c&&this.data.R[c.ri]; return r?this.cvProp(r):null; },judged:id=>{ const j=this.cvCache().S.get(id); return j?{...j}:j===null?null:undefined; },mode:m=>this.cvModeSet(m),lock:on=>this.cvLockSet(on),apply:(ops,label,opt)=>this.cvApply(ops,label,opt),back:()=>this.cvGo(-1,true),forward:()=>this.cvGo(1,true),home:()=>this.cvGo(0),items:()=>this.cvItems(),state:()=>{ const c=this.state.cv, L=this.layout(), s=this.state; return {at:c?c.at:0,steps:c?c.steps.map(x=>({label:x.label,by:x.by,n:x.ids?x.ids.length:null})):[],rows:L.rows.filter(r=>!r.hide).length,shown:L.cells.length,per:L.oneRow?1:this.perAt(s.tsz),tsz:s.tsz,td:this.td(),tdAuto:this.tdAuto(),unf:!!s.unf,open:s.open||null,large:!!s.large}; },do:o=>this.cvOp(o),can:o=>this.cvCan(o),preview:o=>this.cvPreview(o),ops:()=>this.cvOps(),regions:q=>this.cvRegions(q),run:(ops,cb)=>this.cvRun(ops,cb)};
     if(window.luminaCanvas) Object.assign(window.luminaCanvas,{bursts:o=>this.bvOpen(o||{}),burstsNow:()=>this.bvNow(),burstsClose:()=>this.bvClose(),faces:id=>this.facesAsk(String(id))});   // the burst pass: bursts({kind, order, only, ids}), burstsNow(), burstsClose(); faces(id) asks the Mac once
-    if(window.luminaCanvas) Object.assign(window.luminaCanvas,{view:(kind,set,o)=>this.tvOpen(kind,set,o),viewNow:()=>this.tvNow(),viewClose:all=>this.tvClose(all)});   // a temporary view on a set: view('strip', ids|'these'), view(null) backs out
+    if(window.luminaCanvas) Object.assign(window.luminaCanvas,{view:(kind,set,o)=>this.tvOpen(kind,set,o),viewNow:()=>this.tvNow(),viewClose:all=>this.tvClose(all)});
+    if(window.luminaCanvas) Object.assign(window.luminaCanvas,{jobs:()=>this.jbList(),job:id=>this.jbView(String(id)),cancel:id=>this.jbCancel(String(id))});   // ask jobs (SPEC §7b): jobs() for the dock's chips, job(id) = a click on one, cancel(id) = esc on one; 'luminaJobs' events on window   // a temporary view on a set: view('strip', ids|'these'), view(null) backs out
   }
 }
 const own = (to, from, skip) => { for (const k of Object.getOwnPropertyNames(from)) { if (skip.includes(k)) continue;
