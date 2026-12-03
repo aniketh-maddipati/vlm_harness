@@ -113,8 +113,8 @@ await L(() => window.luminaCanvas.reset()); await wait(400);
 // 9. on what the ask found: those photos, their stacks open; one ⌘Z for both
 const body = await L(() => { const I = window.luminaCanvas.items(), n = {}; I.forEach(i => { n[i.body] = (n[i.body] || 0) + 1; }); return Object.entries(n).sort((a, b) => b[1] - a[1])[0][0]; });
 said = await ask((body || '').toLowerCase() + ', open their stacks', { close: false }); s = await snap(); await shot('9-found-then-unfurled');
-const shownBodies = await L(() => { const l = __l(); return [...new Set(l.layout().cells.map(c => l.data.byId[c.id].model))]; });
-ok(s.unf && shownBodies.length === 1 && !/(^| )st/.test(s.cells), '"<camera>, open their stacks": only that camera, every stack open', [said, shownBodies, s.unf]);
+const shownBodies = await L(() => { const l = __l(); return [...new Set(l.layout().cells.filter(c => !l.cvDim(c.id)).map(c => l.data.byId[c.id].model))]; });   // over 30 % of the shoot: in place, the other cameras dimmed (the temp-view rule)
+ok(s.unf && shownBodies.length === 1 && !/(^| )st/.test(s.cells), '"<camera>, open their stacks": only that camera lit (in place, the rest dimmed), every stack open', [said, shownBodies, s.unf]);
 await L(() => { if (__l().state.ask) __l().askEnd(); }); await wait(300); await undo(); const back9 = await snap(); same(back9, home, 'one ⌘Z: the find and the stacks both go', ['unf', 'rows', 'cells', 'marks']);
 
 // 10. a word for the canvas it does not have is still declined in a line, never acted on
