@@ -101,7 +101,7 @@ struct LuminaCommands: Commands {
             Button("Next Unseen  ⇧U") { send("unseen") }
         }
         CommandGroup(before: .toolbar) {
-            // Debug builds hold Photos (Pick) and Video (Skim) in one window, as the switch beside the wordmark does.
+            // The Lumina app holds Photos (Pick) and Video (Skim) in one window, as the switch beside the wordmark does.
             if SetsPage.switchable {
                 Picker("Show", selection: Binding(get: { menu.page }, set: { SetsMenuModel.switchPage($0) })) {
                     Text("Photos").tag(SetsPage.pick)
@@ -122,6 +122,14 @@ struct LuminaCommands: Commands {
             Button("Larger Tiles  =") { send("larger") }
             Button("Show Key Bar  H") { send("keyBar") }
             Divider()
+            #if DEBUG
+            // The dev app only: the ask phrase runner (SetsAskRunner): the staged list, else a file picked here; results go to
+            // the log, Tools/askrun/ask_run.py collects them.
+            if menu.page != .skim {
+                Button("Run Ask Phrases") { SetsAskRunner.shared.runFromMenu() }
+                Divider()
+            }
+            #endif
         }
         CommandGroup(before: .windowArrangement) {
             // Lumina's own window into the free space beside Finder's, for a drag from Finder.

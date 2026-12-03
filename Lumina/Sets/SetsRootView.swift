@@ -73,8 +73,8 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
         // with no export cut short it is one directory listing.
         let exports = Self.supportDir.appendingPathComponent("exports", isDirectory: true)
         let res = Bundle.main.resourceURL!
-        // Skim (the Lumina Skim app, or a Debug build) has no plumbing yet: the page runs on its own. A Debug build holds both
-        // pages in one window (`SetsPage.switchable`): every script goes in, and each one does nothing on the other page.
+        // Skim has no plumbing yet: the page runs on its own. The Lumina app holds both pages in one window
+        // (`SetsPage.switchable`): every script goes in, and each one does nothing on the other page. Lumina Skim is Skim alone.
         let page = SetsPage.current, both = SetsPage.switchable
         let plumbing = page == .pick || both ? ((try? String(contentsOf: res.appendingPathComponent("plumbing.js"), encoding: .utf8)) ?? "") : ""
         Task { @MainActor in
@@ -125,21 +125,29 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
                     guard let self else { return }
                     #if DEBUG
                     // The hot build's own resume takes Lumina Ingest's hand-off (below), after this.
-                    if self.hotReload == nil, self.takeIngestHandoff() { return }
+                    if self.hotReload == nil, self.takeIngestHandoff() { self.pickArrived(reopened: false); return }
                     #endif
-                    guard let id = self.pickReturn else { return }
+                    guard let id = self.pickReturn else {
+                        #if DEBUG
+                        // The hot build reopens the shoot it had (its resume, below), and slides the page in then.
+                        if self.hotReload != nil, self.bridge.openShootID != nil { return }
+                        #endif
+                        self.pickArrived(reopened: false); return
+                    }
                     self.pickReturn = nil
                     #if DEBUG
                     // The hot build reopens the most recent shoot on every ready, this one.
                     if self.hotReload != nil { return }
                     #endif
-                    DispatchQueue.main.async { MainActor.assumeIsolated { self.reopen(id) } }
+                    DispatchQueue.main.async { MainActor.assumeIsolated { self.reopen(id); self.pickArrived(reopened: true) } }
                 }
                 wv.load(URLRequest(url: SetsSchemeHandler.pageURL))
                 host.window?.makeFirstResponder(wv)
                 if page == .pick || both { bridge.cards.start() }
                 if page == .pick { offerEarlierSessions() }
                 #if DEBUG
+                // The ask phrase runner (View ▸ Run Ask Phrases, notifyutil, LUMINA_ASK_PHRASES): Pick's page only.
+                if page == .pick || both { SetsAskRunner.shared.attach(wv) }
                 if SetsHotReload.isOn {
                     hotReload = SetsHotReload(root: res, webView: wv, bridge: bridge, plumbing: page == .pick || both ? plumbing : nil) { [weak self] in
                         guard let self else { return }
@@ -149,6 +157,7 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
                         guard let open = self.bridge.openShootID else { return }
                         self.pickReturn = nil
                         self.reopen(open)
+                        self.pickArrived(reopened: true)
                     }
                     // Skim reloads in place: the open shoot comes back after the page does. Pick reloads plainly.
                     if page == .skim || both {
@@ -245,7 +254,7 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
         return "window.luminaBuild = window.luminaBuild || \(lit)[0];"
     }
 
-    // MARK: Photos / Video (Debug builds: both pages in one window)
+    // MARK: Photos / Video (the Lumina app: both pages in one window)
 
     /// The Pick shoot that was open when the window went to Video; it opens again on the way back.
     private var pickReturn: String?
@@ -283,7 +292,8 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
             return
         }
         let shoot = bridge.shootId
-        webView.evaluateJavaScript("window.__lumina && __lumina.closeShoot()") { [weak self] _, _ in
+        // keepView: the step, photo, large view, stack and scroll come back with the shoot (plumbing's switchBack).
+        webView.evaluateJavaScript("window.__lumina && __lumina.closeShoot({ keepView: true })") { [weak self] _, _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.bridge.closeShoot()
@@ -308,12 +318,84 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
             webView.takeSnapshot(with: nil) { [weak self] image, _ in
                 MainActor.assumeIsolated {
                     self?.raiseSkimCurtain(image)
+                    self?.curtainSlides = true
                     self?.webView?.load(url)
                 }
             }
             return
         }
-        webView.load(url)
+        raiseSlide(toVideo: page == .skim) { [weak self] in self?.webView?.load(url) }
+    }
+
+    // MARK: The Photos / Video slide (owner 2026-12-03: "slide to open if its opening")
+
+    /// The picture of the page being left, over the window until the other page is back, then slid off the way the switch
+    /// points (to Video: left, to Photos: right), as the steps' pill slides. Pixels only; at most 8 s.
+    private var slideCurtain: NSView?
+    private var slideToken = 0
+    private var slideLeft = true
+    /// The Skim curtain (a shoot coming back to Video) slides away instead of fading when a switch raised it.
+    private var curtainSlides = false
+
+    private func raiseSlide(toVideo: Bool, then: @escaping @MainActor () -> Void) {
+        guard let webView, let host = webView.superview else { then(); return }
+        webView.takeSnapshot(with: nil) { [weak self] image, _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.slideCurtain?.removeFromSuperview()
+                let picture = NSImageView(frame: host.bounds)
+                picture.autoresizingMask = [.width, .height]
+                picture.imageScaling = .scaleAxesIndependently
+                picture.wantsLayer = true
+                picture.layer?.backgroundColor = NSColor(calibratedRed: 0.118, green: 0.114, blue: 0.106, alpha: 1).cgColor
+                picture.image = image
+                host.addSubview(picture, positioned: .above, relativeTo: nil)
+                self.slideCurtain = picture
+                self.slideLeft = toVideo
+                self.slideToken += 1
+                let token = self.slideToken
+                DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
+                    MainActor.assumeIsolated { if let self, self.slideToken == token { self.lowerSlide() } }
+                }
+                then()
+            }
+        }
+    }
+
+    private func lowerSlide() {
+        guard let picture = slideCurtain else { return }
+        slideCurtain = nil
+        slideToken += 1
+        slideOff(picture, left: slideLeft)
+    }
+
+    private func slideOff(_ view: NSView, left: Bool) {
+        let dx = (view.superview?.bounds.width ?? view.frame.width) * (left ? -1 : 1)
+        NSAnimationContext.runAnimationGroup({ ctx in
+            ctx.duration = 0.28
+            ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.8, 0.2, 1)
+            view.animator().frame = view.frame.offsetBy(dx: dx, dy: 0)
+        }, completionHandler: { view.removeFromSuperview() })
+    }
+
+    /// Pick is ready after the switch: slid in at once, or, when its shoot is reopening, once plumbing has put the kept view
+    /// back (`__lumina.switchBack()`: 'waiting' → 'done'; 'idle' when nothing was kept).
+    private func pickArrived(reopened: Bool, tries: Int = 0) {
+        guard slideCurtain != nil else { return }
+        guard reopened, tries < 80 else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in MainActor.assumeIsolated { self?.lowerSlide() } }
+            return
+        }
+        webView?.evaluateJavaScript("window.__lumina && __lumina.switchBack ? __lumina.switchBack() : 'idle'") { [weak self] state, _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                if (state as? String) == "waiting" {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in MainActor.assumeIsolated { self?.pickArrived(reopened: true, tries: tries + 1) } }
+                    return
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak self] in MainActor.assumeIsolated { self?.lowerSlide() } }
+            }
+        }
     }
 
     // MARK: Menu bar (MENUS.md)
@@ -445,6 +527,13 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
         guard let curtain = skimCurtain else { return }
         skimCurtain = nil
         skimCurtainToken += 1
+        if curtainSlides {
+            curtainSlides = false
+            curtain.subviews.forEach { $0.alphaValue = 1 }
+            slideOff(curtain, left: true)
+            showSkimBadge(skimNote, ok: true)
+            return
+        }
         NSAnimationContext.runAnimationGroup({ ctx in
             ctx.duration = 0.3
             ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
@@ -489,6 +578,10 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
         if SetsPage.isIngest, SetsPage.current == .skim, !bridge.ingestRoots.isEmpty { resumeIngest(tries: 0); return }
         #endif
         if skimRestoring { skimRestoring = false; raiseSkimCurtain(nil) }
+        // Video with nothing to put back: its page slides in once it has drawn (it mounts a moment after the load).
+        if SetsPage.current == .skim, slideCurtain != nil {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in MainActor.assumeIsolated { self?.lowerSlide() } }
+        }
         if SetsPage.current == .skim, skimCurtain == nil, skimLastKept != nil { offerSkimLast(tries: 0) }
         guard SetsPage.current == .skim, skimCurtain != nil else { return }
         guard skimKept != nil, skimURLs != nil else { lowerSkimCurtain(); return }

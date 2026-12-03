@@ -604,8 +604,8 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     }
 
     private func serve(op: String, body: [String: Any]) async -> (Any?, String?) {
-        // Skim's ops answer the Skim page only (the Lumina Skim app, or a Debug build run with LUMINA_PAGE=skim):
-        // the Lumina app's page never calls them, so it has no way to reach them (docs/release/TRUST.md).
+        // Skim's ops answer the Skim page only (the Lumina app's Video side, the Lumina Skim app, or a Debug build run
+        // with LUMINA_PAGE=skim): Pick's page never calls them, so it has no way to reach them (docs/release/TRUST.md).
         if op.hasPrefix("skim"), SetsPage.current != .skim { return (nil, "not served") }
         // Lumina Ingest's ops (copy into the library, its identities, Eject) answer the ingest page only (Debug, LUMINA_PAGE=ingest).
         if IngestHost.ops.contains(op) {
