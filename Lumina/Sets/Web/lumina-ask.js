@@ -114,7 +114,7 @@ const PICK={
   // "3 per row" and "every 20 minutes" are read from their numbers (parse); "go to 9:30" takes the time after it.
   canvas:[
     {k:'stacks',v:'open',w:['unfurl','unfurl the stacks','unfurl stacks','unfurl all','unfurl them','expand','expand the stacks','expand stacks','expand all','expand them','open all stacks','open all the stacks','open the stacks','open stacks','open their stacks','open every stack','open up the stacks','spread them out','spread out','show every frame','show all frames','every frame']},
-    {k:'stacks',v:'fold',w:['fold','fold them','fold them up','fold up','fold the stacks','fold stacks','fold all','fold every stack','fold it all','collapse','collapse them','collapse the stacks','collapse all','close the stacks','close all stacks','close stacks','close them','restack']},
+    {k:'stacks',v:'fold',w:['fold','fold them','fold them up','fold up','fold the stacks','fold stacks','fold all','fold every stack','fold it all','collapse','collapse them','collapse the stacks','collapse all','close the stacks','close all stacks','close stacks','close them','restack','fold them back','fold back','fold it back','fold them all back','fold the stacks back','put them back in their stacks','back into stacks']},
     {k:'stack1',v:'open',w:['open this stack','open the stack','open stack','open it up']},
     {k:'stack1',v:'fold',w:['fold this stack','fold the stack','close this stack','close the stack','close stack']},
     {k:'zoom',v:1,w:['bigger','larger','zoom in','closer','bigger tiles','larger tiles','bigger photos','fewer per row','fewer a row']},

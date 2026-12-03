@@ -14,7 +14,7 @@ never in the repo. Text only: no photo goes into a prompt.
 
 | File | What it does |
 |---|---|
-| `lang.mjs` | The program language (SPEC §4): `validate`, `run` (one transaction: all steps or none, `undo()`), the 38 ops with their `can` rules and argument schemas, the budgets, `@person` resolution (never by gender) |
+| `lang.mjs` | The program language (SPEC §4): `validate`, `run` (one transaction: all steps or none, `undo()`), the 39 ops with their `can` rules and argument schemas, the budgets, `@person` resolution (never by gender) |
 | `world.mjs` | The sample world. `snapshot` reads the page's built-in shoot in headless Chromium. `build` adds the signals the page doesn't have (fixture names, regions, dust, match scores: 9 scenes, one per row). `synthetic()` is a world with no page |
 | `card.mjs` | The state card (SPEC §5), at most 1.5k tokens |
 | `rows.mjs` | Prepares a row's context (or a follow-up's turn before) and checks it: ok, ask, decline or reject |
