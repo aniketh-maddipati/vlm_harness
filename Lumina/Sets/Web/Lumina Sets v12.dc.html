@@ -2266,7 +2266,7 @@ class Component extends DCLogic {
       const tg=TG&&p.path?TG[p.path]:null, ix=this._ixW&&p.path?this._ixW[p.path]:null; if(ix&&ix.length&&!tg) o.tags=ix.slice(); if(tg){ o.tags=ix&&ix.length?[...new Set(tg.labels.concat(ix))]:tg.labels; o.faces=tg.faces; o.people=tg.faces>0||tg.labels.some(x=>x==='people'||x==='person'||x==='adult'); o.sky=tg.labels.includes('sky'); o.text=tg.text; }
       if(SG.has(id)){ const j=SG.get(id); o.sig=true; if(j&&'focus' in j){ o.focus=j.focus; o.hi=j.hi; o.skyV=j.sky; o.shut=j.shut; o.cutOff=j.cutOff; o.expo=j.expo; if(j.lift!=null) o.lift=j.lift; if(j.s!=null) o.subSharp=j.s; } } return o; });
     this._aiK=[d,s.marks,s.flags,tv,an]; return this._ai; }
-  // what the Mac's Vision says is in each photo (lumina.tags, Debug builds), asked for from the moment a shoot opens, so the line answers at once: 16 photos at a time, one batch in flight, after the read; kept by path in this._tg (false = asked, no answer) and dropped when the shoot changes
+  // what the Mac's Vision says is in each photo (lumina.tags, every build), asked for from the moment a shoot opens, so the line answers at once: 16 photos at a time, one batch in flight, after the read; kept by path in this._tg (false = asked, no answer) and dropped when the shoot changes
   askTag(){ if(this._tgBusy||this.state.realLoad||!this.askHas()) return; const L=window.lumina, d=this.data, o=d.order; if(!L||!L.tags||!o.length) return;
     const key=String(d.byId[o[0]].path||'').split('/')[0]; if(key!==this._tgKey){ this._tgKey=key; this._tg={}; this._tgV=(this._tgV||0)+1; this._tgRun=(this._tgRun||0)+1; this._tgD=null; }
     if(this._tgD===d) return; const T=this._tg, rels=[], run=this._tgRun; for(const id of o){ const pa=d.byId[id].path; if(pa&&!(pa in T)){ rels.push(pa); if(rels.length===16) break; } }
@@ -2430,13 +2430,22 @@ class Component extends DCLogic {
       /* a time of day when the camera's clock can't say it (no photo of the shoot falls in that window) is judged by how the photo looks: one more group */
       const pt=toks.find(x=>x.k==='part'&&this.askPartLook(x.v,it,true)), pw=pt?pt.v:null;
       const cutW=(str,w,lead)=>{ const re=new RegExp('(^|\\s)'+(lead?'(?:(?:at|in the|during the|by)\\s+)?':'')+'('+w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+')(?=\\s|$|[,;.!?])','i'), m=re.exec(str); return m?{s:(str.slice(0,m.index)+m[1]+str.slice(m.index+m[0].length)).replace(/\s+/g,' ').trim(),typed:m[2]}:null; };
-      const G=[]; toks.forEach(x=>{ const w=x.k==='tag'&&x.w?x.w:x.k==='text'&&!said&&x.v?String(x.v):null; if(!w) return; const g=G[G.length-1]; if(g&&(x.or||g.includes(w))){ if(!g.includes(w)) g.push(w); } else if(!G.some(h=>h.includes(w))) G.push([w]); }); /* or inside a group, and between groups */
-      if(G.length||pw){ let rest=t; G.forEach(g=>g.forEach((w,j)=>{ const c=cutW(rest,w,false); if(c){ rest=c.s; g[j]=c.typed; } })); /* the content keeps the typed case: "Bund" asks with the index's looks */
+      /* a word the line can't read where no model on this Mac reads it (Release: no lumina.askModel) is what the photos show, as typed ("boats", "a red car"): it goes to the image match too.
+         Next to a thing word it is one phrase ("red car"); phrases joined by and / or are either; one after a not is left to the without below */
+      const RG=[], inR=new Set(); if(typeof (window.lumina||{}).askModel!=='function'){ const W=P.words||[], K=P.kinds||[], O=P.own||[], T=P.toks||[], NOT=new Set(A.WORDS.not), R=[]; let cur=null, gap=[];
+        W.forEach((w,j)=>{ const x=O[j]>=0?T[O[j]]:null, unk=K[j]==='unknown'||K[j]==='live', tg=K[j]==='scope'&&x&&x.k==='tag'&&!x.not;
+          if(unk||tg){ if(!cur){ const pre=gap.filter(g=>!/^(the|a|an)$/.test(g)); R.push(cur={ws:[],tk:new Set(),unk:false,neg:NOT.has(pre[pre.length-1]),or:R.length>0&&pre.length>0&&pre.every(g=>g==='and'||g==='or'),i:R.length}); } cur.ws.push(w); if(x) cur.tk.add(x); if(unk) cur.unk=true; gap=[]; }
+          else { cur=null; gap.push(w); } });
+        let last=null; R.forEach(r=>{ if(!r.unk||r.neg) return; r.tk.forEach(x=>inR.add(x)); const re=new RegExp('(^|\\s)('+r.ws.map(w=>w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('[,;]?\\s+')+')(?=\\s|$|[,;.!?])','i');
+          if(last&&r.or&&last.r.i===r.i-1) last.g.push({re,w:r.ws.join(' ')}); else RG.push((last={r,g:[{re,w:r.ws.join(' ')}]}).g); last.r=r; }); }
+      const G=[]; toks.forEach(x=>{ if(inR.has(x)) return; const w=x.k==='tag'&&x.w?x.w:x.k==='text'&&!said&&x.v?String(x.v):null; if(!w) return; const g=G[G.length-1]; if(g&&(x.or||g.includes(w))){ if(!g.includes(w)) g.push(w); } else if(!G.some(h=>h.includes(w))) G.push([w]); }); /* or inside a group, and between groups */
+      let rest0=t; RG.forEach(g=>{ G.push(g.map(o=>{ const m=o.re.exec(rest0); if(!m) return o.w; rest0=(rest0.slice(0,m.index)+m[1]+rest0.slice(m.index+m[0].length)).replace(/\s+/g,' ').trim(); return m[2]; })); }); /* the content keeps what was typed */
+      if(G.length||pw){ let rest=rest0; G.forEach(g=>g.forEach((w,j)=>{ const c=cutW(rest,w,false); if(c){ rest=c.s; g[j]=c.typed; } })); /* the content keeps the typed case: "Bund" asks with the index's looks */
         if(pw){ const c=cutW(rest,pw,true); if(c){ rest=c.s.replace(/^(the|a)\s*$/i,''); G.push([pw]); } }
         /* "… not the tower": a short phrase after not / no / without at the end goes to the match as without, tag or no tag; "not soft", "not kept" and the line's other words stay grammar */
         let without=null; const nm=/(^|\s)(?:not|no|without)\s+(?:(?:the|a|an)\s+)?([\p{L}][\p{L}'’-]*(?:\s+[\p{L}][\p{L}'’-]*){0,2})\s*$/iu.exec(rest);
         if(nm){ const Pn=A.parse(nm[2],X), gram=(Pn.toks||[]).some(x=>x.t!=='unknown'&&x.t!=='space'&&x.t!=='plain'&&x.t!=='fill'&&!(x.t==='scope'&&(x.k==='tag'||x.k==='text'))); if(!gram){ without=nm[2]; rest=rest.slice(0,nm.index)+nm[1]; } }
-        rest=rest.replace(/,/g,' ').replace(/(^|\s)or(?=\s|$)/gi,' '); if(G.length>1) rest=rest.replace(/(^|\s)and(?=\s|$)/gi,' '); rest=rest.replace(/\s+/g,' ').trim().replace(/^(the|a|an)\s+(?=(,|$))/i,'').replace(/(^|\s)(the|a|an)$/i,'').trim();
+        rest=rest.replace(/,/g,' ').replace(/(^|\s)or(?=\s|$)/gi,' '); if(G.length>1||RG.some(g=>g.length>1)) rest=rest.replace(/(^|\s)and(?=\s|$)/gi,' '); rest=rest.replace(/\s+/g,' ').trim().replace(/^(the|a|an)\s+(?=(,|$))/i,'').replace(/(^|\s)(the|a|an)$/i,'').trim();
         if(G.length){ const P2=rest?A.parse(rest,X):null; Q={content:G.map(g=>g.join(' or ')).join(' and '),groups:G,without,rest,head:'',bare:true,ev:!rest||!!(P2&&P2.st&&!P2.st.scope.length)}; } } /* "show automobile" runs as "show everything" on what the match kept; the line keeps what was typed */ }catch(e){}
     this._atq={k:ck,Q}; return Q; }
   // a time of day no photo's clock falls in ("night" on a shoot whose clock says 09:00–10:30): judged by how the photo looks, through the image match while it is up

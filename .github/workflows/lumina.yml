@@ -188,6 +188,8 @@ jobs:
         run: NODE_PATH="$(npm root -g)" node Tests/web/ask-model.mjs
       - name: ask line, a named thing's own detail (a stub)
         run: NODE_PATH="$(npm root -g)" node Tests/web/ask-locate.mjs
+      - name: ask line in a Release app (no loopback model; words to the image match)
+        run: NODE_PATH="$(npm root -g)" node Tests/web/ask-release.mjs
 
   skim-webkit:
     # The Skim web preview (what lumina-skim.pages.dev serves) built and used in WebKit, Safari's engine:
