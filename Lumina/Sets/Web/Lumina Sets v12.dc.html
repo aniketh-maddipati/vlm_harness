@@ -934,7 +934,8 @@ class Component extends DCLogic {
     else { const at={}; this.data.order.forEach((id,k)=>{ at[id]=k; }); const k0=Math.min(...ids.map(id=>at[id]??1e9)), nx=cells.find(c=>Math.min(...inG(c).filter(id=>!set.has(id)).map(id=>at[id]??1e9))>k0); land=nx?{before:nx.id}:{after:(cells[cells.length-1]||{}).id}; }
     const own=!this.cvNow()&&ids.every(id=>t.row.r.ids.includes(id)); return {ids,say:own?nm+' out of the stack':nm+' '+t.label,land}; }
   dndApply(o){ const t=this.dndTarget(o); if(typeof t==='string'){ this.say(t); return {ok:false,why:t}; } const said=[], say0=this.say; this.say=function(m){ said.push(String(m||'')); return say0.apply(this,arguments); }; try{ this.cvDrop(this.dndIds(o.ids),t); } finally{ this.say=say0; } return {ok:true,said}; }
-  dndSay(o){ const t=this.dndTarget(o); if(typeof t==='string') return t; const n=this.dndIds(o.ids).filter(id=>id!==t.anchor).length, w=n===1?'1 photo':n+' photos'; return t.kind==='stack'?'join '+w+' · into the stack':t.kind==='newAfter'?w+' · own row after '+t.row.r.m.time:'move '+w+' '+t.label; }
+  dndSay(o){ return this.dndSay1(o).slice(0,40); } // the crumb: at most 40 characters (SPEC §3)
+  dndSay1(o){ const t=this.dndTarget(o); if(typeof t==='string') return t; const n=this.dndIds(o.ids).filter(id=>id!==t.anchor).length, w=n===1?'1 photo':n+' photos'; return t.kind==='stack'?'join '+w+' · into the stack':t.kind==='newAfter'?w+' · own row after '+t.row.r.m.time:'move '+w+' '+t.label; }
   // export: what a dock chip writes. Copies only (JPEGs rendered from the look, sidecars, verified RAW copies); never the originals, never the card.
   static XP_AS = {jpeg:'JPEG',instagram:'Instagram',xmp:'sidecars',raw:'RAW copies'};
   xpIds(o){ if(o&&o.ids) return this.dndIds(o.ids); const sel=this.selIds().filter(id=>this.data.byId[id]); return sel.length?sel:this.saveIds(); } // the photos named (a drop), else the selection ("export these"), else the keeps (Save's own)
