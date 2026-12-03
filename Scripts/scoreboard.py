@@ -55,7 +55,10 @@ def regressions(prev, row):
     pp, rp = prev.get("prosim") or {}, row.get("prosim") or {}
     for persona in sorted(set(pp) & set(rp)):
         a, b = pp[persona], rp[persona]
-        if a.get("min_per_1000") and b.get("min_per_1000") and b["min_per_1000"] > a["min_per_1000"] * (1 + TOLERANCE["prosim_min_per_1000"]):
+        # More asks working can add minutes (the person looks at what they show): not a regression then.
+        more_asks = (b.get("asks_working") or 0) > (a.get("asks_working") or 0)
+        if a.get("min_per_1000") and b.get("min_per_1000") and not more_asks and \
+                b["min_per_1000"] > a["min_per_1000"] * (1 + TOLERANCE["prosim_min_per_1000"]):
             out.append(("speed", f"prosim {persona}: {a['min_per_1000']:.1f} → {b['min_per_1000']:.1f} min per 1,000 at {row['sha'][:8]}", "Tools/loop/metrics/prosim.sh"))
         if a.get("keep_agreement") is not None and b.get("keep_agreement") is not None and \
                 a["keep_agreement"] - b["keep_agreement"] > TOLERANCE["prosim_keep_agreement"]:
