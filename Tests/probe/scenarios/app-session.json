@@ -128,12 +128,13 @@
      2
     ]
    ],
-   "why": "the Open screen lists the shoot with its photo and keeper counts"
+   "why": "the Mac's shoot store still holds the shoot (Open no longer lists it, 717674a8)"
   },
   {
-   "do": "key",
-   "k": "Enter",
-   "settleMs": 300
+   "do": "openFolder",
+   "path": "${OUT}/shoot/src",
+   "timeoutMs": 120000,
+   "why": "Open lists input sources only, no shoots opened before (717674a8, kept by the 2026-12-03 tile import); the same folder opened again comes back with its decisions"
   },
   {
    "do": "waitFor",
@@ -213,6 +214,17 @@
    "why": "JPEGs go to a folder the user picks, never the shoot folder (TRUST I3): the folder panel's answer"
   },
   {
+   "do": "click",
+   "text": "Beside the RAWs",
+   "settleMs": 600,
+   "why": "Save asks where each time until a place is chosen (the Save dock's Save to, 2026-12-02): the scenario picks Beside the RAWs, the probe's own copy of the shoot"
+  },
+  {
+   "do": "expect",
+   "js": "const T=Object.values(__probe.logic().hoTethers()); return T.length>0 && T.every(t=>t.to==='')",
+   "why": "every source is tethered beside its RAWs"
+  },
+  {
    "do": "key",
    "k": "Enter",
    "settleMs": 200,
@@ -220,8 +232,8 @@
   },
   {
    "do": "js",
-   "src": "const l = __probe.logic(); if (l.state.armed === 'save') window.luminaCommand('save'); return true",
-   "why": "v8's Save guard: rows not looked at arm ⌘⏎ once; the second ⌘⏎ saves"
+   "src": "const l = __probe.logic(); if (l.state.armed === 'save' && l.saveGuard()) l.runExport(); return true",
+   "why": "v8's Save guard: rows not looked at arm the export once; the second press exports (the button's own path, priGo). Not luminaCommand('save'): File ▸ Save becomes ⌘S, Sort's local save (local-save, claude/local-save-c6b298)"
   },
   {
    "do": "wait",
@@ -235,14 +247,20 @@
   {
    "do": "expect",
    "js": "return __probe.logic().state.ex.result.t.replace(/ · rendered with .*$/, '')",
-   "equals": "2 saved · 2 JPEGs · JPEG/",
-   "why": "the decoder named after it depends on the Mac (RAW 9 or not)"
+   "equals": "2 saved · 2 JPEGs · JPEG",
+   "why": "the result names the JPEG folder by its name, no trailing slash (Handoff as one page, 57f71add: Component.hoBase)"
   },
   {
    "do": "fs",
    "path": "${OUT}/shoot/src",
    "glob": "*.xmp",
    "count": 2
+  },
+  {
+   "do": "fs",
+   "path": "${OUT}/shoot/src/DSC00008.xmp",
+   "contains": "xmp:Rating=\"3\"",
+   "why": "the keep's stars land in its sidecar"
   },
   {
    "do": "expect",
@@ -276,12 +294,13 @@
      2
     ]
    ],
-   "why": "the Open screen lists the shoot with its photo and keeper counts"
+   "why": "the Mac's shoot store still holds the shoot (Open no longer lists it, 717674a8)"
   },
   {
-   "do": "key",
-   "k": "Enter",
-   "settleMs": 300
+   "do": "openFolder",
+   "path": "${OUT}/shoot/src",
+   "timeoutMs": 120000,
+   "why": "Open lists input sources only, no shoots opened before (717674a8, kept by the 2026-12-03 tile import); the same folder opened again comes back with its decisions"
   },
   {
    "do": "waitFor",

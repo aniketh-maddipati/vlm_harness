@@ -20,9 +20,10 @@ protocol SetsAskPlanModel: Sendable {
 
 actor SetsAskPlanner {
     /// The flag's value: "fm" turns the planner on; anything else (or nothing) leaves it off.
-    static func flag(_ env: [String: String] = ProcessInfo.processInfo.environment, defaults: UserDefaults = .standard) -> String? {
+    /// `env` nil: the process environment, read in Debug builds only (a Release binary never reads it, TASKS S4).
+    static func flag(_ env: [String: String]? = nil, defaults: UserDefaults = .standard) -> String? {
         #if DEBUG
-        if let e = env["LUMINA_ASK_PLANNER"], !e.isEmpty { return e }
+        if let e = (env ?? ProcessInfo.processInfo.environment)["LUMINA_ASK_PLANNER"], !e.isEmpty { return e }
         #endif
         let d = defaults.string(forKey: "askPlanner")
         return d?.isEmpty == false ? d : nil

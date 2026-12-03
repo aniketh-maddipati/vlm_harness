@@ -462,9 +462,11 @@ nonisolated final class SetsIngest: @unchecked Sendable {
     /// The grid thumbnail: the embedded preview upright, resized once by ImageIO to cover the largest
     /// tile on a Retina screen (see `thumbnail`), saved as a 0.9 JPEG. The page reads the preview
     /// (as stored) just before, so the bytes usually come from the cache, not the card.
-    func thumb(_ p: Preview) throws -> Data {
+    /// `small`: the tier for small tiles (`thumbBoxSmall`), asked for right after the large one, so its
+    /// bytes come from the same cache entry.
+    func thumb(_ p: Preview, small: Bool = false) throws -> Data {
         let jpeg = try previewBytes(p, cache: true)
-        guard let out = Self.thumbnail(jpeg: jpeg, orientation: p.orientation) else { throw Failure(.bad, "preview doesn't decode") }
+        guard let out = Self.thumbnail(jpeg: jpeg, orientation: p.orientation, box: small ? Self.thumbBoxSmall : Self.thumbBox) else { throw Failure(.bad, "preview doesn't decode") }
         lock.withLock { stats.thumbs += 1 }
         return out
     }
@@ -585,10 +587,13 @@ nonisolated final class SetsIngest: @unchecked Sendable {
 
     /// The largest tile is 216 × 1.5 = 324 × 216 CSS px (ADDENDUM-1 §4), 648 × 432 on a Retina screen.
     static let thumbBox = (w: 720, h: 480)
+    /// Tiles up to 180 CSS px wide (360 device px on a Retina screen) show this one: a quarter of the
+    /// pixels to decode and hold (speed at 5,000 photos, 2026-12-03).
+    static let thumbBoxSmall = (w: 360, h: 240)
 
     /// A JPEG resized to cover `thumbBox` once upright (landscape tiles crop to fill, portrait ones fit
     /// the height), never upscaled, turned for EXIF orientation 3 / 6 / 8, saved at `quality`.
-    static func thumbnail(jpeg: Data, orientation: Int, quality: Double = 0.9) -> Data? {
+    static func thumbnail(jpeg: Data, orientation: Int, quality: Double = 0.9, box: (w: Int, h: Int) = thumbBox) -> Data? {
         guard let src = CGImageSourceCreateWithData(jpeg as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
               CGImageSourceGetCount(src) > 0,
               let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [String: Any],
@@ -596,7 +601,7 @@ nonisolated final class SetsIngest: @unchecked Sendable {
               let h = (props[kCGImagePropertyPixelHeight as String] as? NSNumber)?.intValue, w > 0, h > 0 else { return nil }
         let swap = orientation == 6 || orientation == 8
         let (uw, uh) = swap ? (Double(h), Double(w)) : (Double(w), Double(h))
-        let s = min(1, uh > uw ? Double(thumbBox.h) / uh : max(Double(thumbBox.w) / uw, Double(thumbBox.h) / uh))
+        let s = min(1, uh > uw ? Double(box.h) / uh : max(Double(box.w) / uw, Double(box.h) / uh))
         let opts: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: false,
                                      kCGImageSourceShouldCacheImmediately: true, kCGImageSourceThumbnailMaxPixelSize: Int((Double(max(w, h)) * s).rounded())]
         guard let small = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary) else { return nil }
