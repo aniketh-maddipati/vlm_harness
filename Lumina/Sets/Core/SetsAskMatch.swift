@@ -170,8 +170,12 @@ actor SetsAskMatch {
             }
             return e
         }
-        _ = await loading?.value
-        return engine
+        // A second caller while the first loads gets the load's own result: on resuming it may run before the first caller
+        // has stored `engine` (the actor is reentrant), and reading `engine` then gave nil, so the first ask after launch
+        // said "image match not answering" (Release 1896, 2026-12-03).
+        guard let l = loading else { return engine }
+        let e = await l.value
+        return engine ?? e
     }
 
     private static func make(_ source: Source) async -> (any SetsAskEmbedder)? {

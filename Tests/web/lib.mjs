@@ -260,8 +260,10 @@ export class Bridge {
       // wide search (Debug: SetsAskSiglip, SigLIP 2 on the loopback): bridge.siglip = {rel: {phrase: p}}; no bridge.siglip = no server
       case 'askSiglip': { (this.siglipAsks = this.siglipAsks || []).push(msg); const items = (msg.items || []).filter(q => q && q.p);
         if (!this.siglip) return { indexed: 0, total: items.length, running: false, model: false };
-        return { indexed: items.filter(q => this.siglip[q.p]).length, total: items.length, running: false, model: 'stub-siglip' }; }
+        return { indexed: items.filter(q => this.siglip[q.p]).length, total: items.length, running: false, model: 'stub-siglip', loaded: !this.matchLoadMs || !!this.matchLoaded }; }
       case 'askMatch': { (this.matchAsks = this.matchAsks || []).push(msg); if (!this.siglip) return null;
+        // bridge.matchLoadMs: the models are not in memory yet; every ask waits for the one load (SetsAskMatch.engine), none answers null
+        if (this.matchLoadMs && !this.matchLoaded) { this.matchLoading = this.matchLoading || new Promise(r => setTimeout(() => { this.matchLoaded = true; r(); }, this.matchLoadMs)); await this.matchLoading; }
         const items = (msg.items || []).filter(q => q && q.p && this.siglip[q.p]); if (!items.length) return null;
         const qs = [msg.content, ...(Array.isArray(msg.look) ? msg.look : msg.look && msg.look !== 'index' ? [msg.look] : [])], scores = {};
         for (const q of items) scores[q.p] = Math.max(0, ...qs.map(t => this.siglip[q.p][t] || 0));
