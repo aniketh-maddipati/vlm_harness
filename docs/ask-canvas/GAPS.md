@@ -22,7 +22,7 @@ For each op and language part of [SPEC.md](SPEC.md), as of hot/dev `b727ab5f` pl
 | op | state | what exists / what's missing | carrier | owner |
 |---|---|---|---|---|
 | view | present | plan op `view` → `cvApply` | Sets v12 `cvApply` | UI |
-| select | present | ask "select these" → `luminaCanvas.do` (178a2934) | `cvDo` `select` | UI |
+| select | present | ask "select these", "select this row", "and the next row" (the page's `extendRows`, which no key reached) | `cvDo` `select` | UI |
 | cursor | partial | keys move it; an ask can't put it on a named photo (`photo` opens the large view) | `cvDo` | UI |
 | goto | present | rail click (`railGo`); ask "go to 9:30" (178a2934) | `cvDo` `goto` | UI |
 | back | present | Esc, `luminaCanvas.back`, `restore` undo ops | Sets v12 `cvGo` | UI |
