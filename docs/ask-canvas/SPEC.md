@@ -1,0 +1,594 @@
+# The ask-driven canvas: spec
+
+Status: draft 1, 2026-12-03. Scope: the Sort step's canvas (`window.luminaCanvas`) and the ask line (`lumina-ask.js`).
+Code: `Tools/askplan/` (the language, a reference interpreter, the checker, the eval). Data: `~/LuminaEvidence/ask-planner/`.
+Gaps and owners: [GAPS.md](GAPS.md).
+
+**Goal.** Anything a click, key or pinch can do on the Sort canvas, an ask can do too. Asks can also do things no single
+click does: crop by ratio or focal length, heal or remove regions, stitch frames into a panorama, open a temporary
+slideshow or compare, lay the shoot out by time or by person. A local planner writes a small program over canvas
+primitives. The page runs it as one visible, undoable step.
+
+**Rules this keeps** (owner's rulings):
+
+- Nothing leaves the Mac. No cloud model runs in the app.
+- AI is unseen: it makes small nudges you can scrub. Every action is visible and undoable, and "0" beats the nearest junk.
+- One gesture per move. Shift reverses, Esc cancels, one ⌘Z undoes the ask.
+- Personal data stays in `~/LuminaEvidence`. Your shoots are test sets, not training data.
+
+---
+
+## 1. World model
+
+A tree of five kinds of node. Every node has a short **handle** used in programs and in the state card. Handles are
+stable for a turn and renumbered in time order when the shoot opens.
+
+```
+shoot
+ └─ row r1…      a time row (scene, or the time axis' breaks: 10 s … 3 h)
+     └─ stack s1…   a burst or bracket (camera sequence), or an alike run (lumina.near)
+         └─ photo p1…   a frame, or a made item n1… (a stitch, an HDR merge)
+             └─ region g1…   face · person · sky · subject · background · dust · text · object
+```
+
+```ts
+type Handle = `p${number}` | `n${number}` | `s${number}` | `r${number}` | `g${number}`;
+interface Shoot  { days: number; bodies: string[]; lenses: string[]; tags: Record<string, number>; people: Record<string, number>; pinnedDecoder: number }
+interface Row    { id: Handle; label: string /* "09:25" or "09:19–10:18" */; ids: Handle[]; place?: string; light: 'morning'|'midday'|'afternoon'|'evening'|'night' }
+interface Stack  { id: Handle; kind: 'burst' | 'bracket' | 'alike'; ids: Handle[]; pick?: Handle }
+interface Photo  {
+  id: Handle; t: number /* ms */; day: number; row: Handle; stack: Handle | null; made?: { kind: 'stitch'|'hdr'; from: Handle[] };
+  body: string; lens: string; fl: number; iso: number; tall: boolean; src: string;      // EXIF and source
+  kept: boolean; mark?: 'maybe'; look: string /* "ev:+0.70 wb:5200/+3 crop:…" */;         // decisions and look
+  sharp: number; light: number;                                                           // the page's own measure
+  focus?: 'on'|'behind'; subject?: number; hi?: 'none'|'fixable'|'gone'; sky?: 'blue'|'grey'|'white'|'warm'|'dark';
+  eyes?: 'open'|'shut'; expo?: 'ok'|'lift'|'grain'; cut?: 'off'; score?: number;          // judged (lumina.signals → LuminaAsk.judge)
+  tags: string[]; faces: number; text: string[]; people: { name: string | null }[];       // Vision (lumina.tags) + names
+  alike?: string; match?: Record<string, number>; dust: number; regions: Handle[];        // near, SigLIP, dust, masks
+}
+interface Region { id: Handle; photo: Handle; kind: 'face'|'person'|'sky'|'subject'|'background'|'dust'|'text'|'object';
+                   name?: string; label?: string; box?: [number, number, number, number]; outline?: 'cached' }
+```
+
+### Where each field lives today
+
+| Node · field | Source of truth | Read by the page through | State |
+|---|---|---|---|
+| shoot: days, bodies, lenses, sources | `buildShoot` (`lumina-core-v4.js`) | `LuminaAsk.context(items)` | present |
+| shoot: pinned decoder, header | `SetsShootStore`, `Lumina.json` | plumbing | present |
+| row: ids, label, light | `buildShoot` rows + time breaks (`TIME_DETAIL`, `tdSet`) | page `data.R`; `luminaCanvas.state()` | present |
+| row: place | none (Vision tags per photo only) | — | missing: from tags + text + time gaps |
+| stack: burst / bracket | camera sequence (`buildShoot`, `p.start`) | page `data.G`; `items().stack` | present (A19 more stacks: Gemini) |
+| stack: alike | `SetsNear` (`lumina.near`, FeaturePrint ≤ `nearLimit`) | `cvAlike()`, `cvRows` fold (Debug) | partial (Debug only) |
+| photo: t, body, lens, fl, iso, tall | EXIF, page reader `readOne` | `askItems()`, `luminaCanvas.items()` | present |
+| photo: kept, mark | page `state.marks`, `state.flags`; sessions | `askItems().kept` | present (`maybe` = ask's maybe set only) |
+| photo: look (crop, heal, masks) | the look string (`LookString.swift`), session `look` per photo | Edit (`lumina.edit`) | present in Edit; not addressable from Sort |
+| photo: sharp, light | page measure (`lumina-measure.js`) | `askItems().sharp/lum` | present |
+| photo: focus, subject, hi, sky, eyes, expo, cut | `SetsSignals` (`lumina.signals`) → `LuminaAsk.judge` | `luminaCanvas.judged(id)`, `askItems()` | present (measured as the shoot opens) |
+| photo: tags, faces, text | `SetsTags` (`lumina.tags`, Vision) | `askItems().tags/faces/text` | present |
+| photo: people names | none | — | **missing**: face prints + naming |
+| photo: match (phrase → score) | `SetsAskSiglip` + `SetsAskMatch` (`lumina.match`, SigLIP 2) | `askMatchOf`; found / maybe band | present |
+| photo: alike key | `SetsNear` | `askItems().alike` | partial (Debug) |
+| photo: dust | `SetsDust` (`lumina.dust`) → `LookDust` | Edit's dust spots | present in Edit |
+| region: subject, person, object, background, sky | `SetsMasks` (`lumina.masks`, Vision instances + saliency + sky) → `LookMasks` | Edit's mask list | present in Edit, one photo at a time |
+| region: face boxes | Vision (inside `SetsSignals`) | not exposed | partial |
+| region: text boxes | Vision text (inside `SetsTags`) | words only | partial |
+| region: dust spots | `LookDust` registry | Edit | present |
+| made items (stitch, HDR) | none | — | missing |
+
+The checker's world (`Tools/askplan/world.mjs`) is the page's own sample shoot (107 photos, 9 rows, 7 bursts,
+1 bracket, 3 bodies) read headless. Fixture signals stand in for what the sample has no measure of: tags, names, text,
+regions, dust and match scores. They are written by rule, seeded on the photo, and marked `fixture`.
+
+---
+
+## 2. Primitives
+
+Seven kinds. Every op takes its target in `on` (a set expression, §4), or no target.
+
+| kind | ops | what it touches |
+|---|---|---|
+| **select** | `view` `select` `cursor` `goto` `back` `home` | which photos show, the selection, the cursor, the rail |
+| **arrange** | `group` `order` `breaks` `zoom` `stacks` `stack` `move` `join` `split` `lock` `mode` `layout` | rows, stacks, tile size, time axis |
+| **decide** | `keep` `unkeep` `mark` | the decisions (kept, or the maybe word) |
+| **view** | `tv` `overlay` | temporary views (strip, compare, grid, full) and overlays (focus, highlights, dust, faces) |
+| **transform** | `look` `crop` `straighten` `heal` `remove` `mask` `copylook` | each photo's look string: never the original |
+| **compose** | `stitch` `hdr` | several photos → one made item |
+| **create** | `set` `variant` `export` | a named set, a second look of a photo, files written by the Save step |
+| **query** | `count` `say` `why` | words back on the line; nothing changes |
+
+Full op table with arguments: `OPS` in `Tools/askplan/lang.mjs`, which is the source of truth. A summary:
+
+```
+view on                      select on                  cursor on(1)               goto at:"hh:mm"
+group by:By                  order by:Key dir:asc|desc  breaks sec:N | v:scene|auto|fine|coarse
+zoom step:±N | per:N | reset stacks v:open|fold        stack on v:open|fold       move on to:above|below|new
+join on                      split on                   lock v:bool                mode v:pickOne|first|none
+layout on by:By lanes:bool   keep on                    unkeep on                  mark on word:maybe|none
+tv on kind:strip|compare|grid|full sec:N                overlay what:focus|hi|dust|faces|none
+look on key:K by:N|to:N|auto crop on ratio:"4:5"|fl:N|mm:"…" anchor:subject|face|center|keep
+straighten on deg:N|auto     heal on:regions            remove on:regions          mask on:regions key:K by:N
+copylook on from:ref         stitch on proj:auto|cylinder|plane|sphere            hdr on
+set on name                  variant on name            export on as:jpeg|raw|xmp|instagram|web|print px:N
+count on                     say text                   why on(1)
+```
+
+### Folded in from the workers running now (uncommitted, read 2026-12-03 17:40)
+
+- **ask-canvas-ops** (`luminaCanvas.do` / `cvRun`, `Component.CVO`) gives `stacks`, `stack1` (= `stack`), `zoom`, `breaks`,
+  `goto`, `move`, `join`, `split`, `select`, `photo` (= `tv full` on one photo, Space), `back`, `done`. Each runs the page's
+  own click, key or pinch. `cvRun` joins one phrase's steps into one undo step. This spec keeps their names and arguments
+  (`zoom {per}`, `breaks {sec}`, `goto {min}` ≡ `goto at`). `done` (row done, D) becomes `mark`-free sugar for `lock` on
+  one row, and is listed as a canvas key in GAPS.
+- **ask-temp-views** gives `{op:'tv', kind: strip|compare|grid|full}` on the photos found or shown. Esc comes back to the
+  canvas underneath.
+- **ask-query-complexity** is parsing only (synonyms, contractions, clock without am/pm, "the last 20 minutes", stacks
+  words). It adds no op, and the cascade's first stage gets better through it.
+
+---
+
+## 3. The op contract
+
+Each op is one object. The page holds the real ones; `lang.mjs` holds a simulated set with the same shape.
+
+```ts
+interface Op<Args> {
+  name: string;
+  target: 'photos' | 'regions' | null;          // what `on` must hold
+  args: Schema<Args>;                           // §4 types; validated before anything runs
+  change: boolean;                              // touches decisions, looks or the shoot (gated, on ⌘Z) vs the view only
+  cost: 'view' | 'page' | 'mac';                // mac = rendered or measured by the Mac: queued, budgeted
+  can(world, on, args): true | string;          // why not, in a few words ("compare takes 2–4 photos (6)")
+  preview(world, on, args): Preview;            // no state change: ghost tiles, counts, a crop frame, a seam line
+  apply(world, on, args, tx): Effect;           // records its inverse in tx
+  undo(effect): void;                           // the inverse; runs in reverse order for the transaction
+  describe(on, args, effect): string;           // the crumb, ≤ 40 chars: "crop 4:5 · 3 photos"
+}
+interface Preview { ids: Handle[]; say: string; ghosts?: GhostSpec[]; costMs?: number }
+interface Effect  { op: string; on: Handle[] | null; args: object; made?: Handle; inverse: unknown }
+```
+
+**Transactions.** One program is one transaction:
+
+1. `begin(label)`.
+2. Every `apply` records its inverse.
+3. `commit()` pushes one entry onto the page's undo list (`state.undo`) with the label the line shows.
+
+⌘Z undoes the whole ask. ⇧⌘Z redoes it. Esc before ⏎ cancels the preview, and nothing was applied.
+
+View-only ops (`view`, `group`, `tv` and the rest) are recorded in the same transaction, so one ⌘Z returns the canvas
+too. That is the rule ask-canvas-ops' `cvRun` already follows. It changes one thing about `cvApply` today, which keeps
+view steps off ⌘Z: decided in §10.
+
+**Mac ops** (`heal`, `remove`, `mask`, `stitch`, `hdr`, `export`) apply their look-string change at once: the tile shows
+"healing…". The Mac then renders behind the visible worker queue. Undo removes the look keys and cancels the job.
+
+**Preview first.** Programs from the planner (stages 3–4, §6) apply only on ⏎. Programs from the grammar (stage 1) keep
+today's behaviour, where the chips are the preview and ⏎ applies.
+
+---
+
+## 4. The program language
+
+A JSON AST. No text is evaluated, ever. `validate()` checks the shape and `run()` interprets it.
+
+```
+Program   := {"v":1, "do":[Stmt…]}                       one ask = one program = one transaction
+Stmt      := {"let":name, "be":Expr}
+           | {"op":Op, "on":Expr?, …args}
+           | {"for":name, "in":Expr|Groups, "do":[Stmt…]}   loops: ≤ 3 deep, ≤ 1,000 turns
+           | {"if":{"empty":Expr} | {"count":Expr,"op":Cmp,"v":n}, "then":[…], "else":[…]?}
+           | {"ask":"one line?", "choices":["…","…"]?}      stops the program: nothing applies
+           | {"cant":"what it can't do, ≤ 60 chars"}         declines a part; the rest runs
+Expr      := "@this"|"@these"|"@screen"|"@last"|"@all"|"@here"|"@kept"|"@open"   references (§5)
+           | "$name"                                        a variable
+           | {"all":"photos"|"stacks"|"rows"} | {"id":[Handle…]}
+           | {"of":"photos"|"stacks"|"rows", "in":Expr}     the stacks these photos are in, …
+           | {"where":Pred, "in":Expr?}                     filter (default: what the canvas shows)
+           | {"match":"phrase", "band":"found"|"maybe", "in":Expr?}     image match (SigLIP)
+           | {"best":Key, "n":N?, "per":By?, "in":Expr?}    top n, per group when per is set
+           | {"spread":N, "per":By?, "key":Key?, "in":Expr?}   n spread across groups, round robin
+           | {"edge":"first"|"last", "n":N?, "in":Expr?}    by time
+           | {"and":[Expr…]} | {"or":[Expr…]} | {"minus":[Expr, Expr]}
+           | {"regions":Kind, "who":name|"@person"?, "in":Expr?}
+Groups    := {"groups":By, "in":Expr?}                      only in for
+Pred      := {"is":sharp|soft|retake|dark|bright|tall|wide|kept|unkept|stacked|single|made}
+           | {"has":sky|people|faces|text|dust|person} | {"tag":"…"} | {"text":"…"} | {"looks":"…"} | {"place":"…"}
+           | {"person":"Priya"|"@person"} | {"focus":on|behind} | {"hi":blown|fixable|gone|none}
+           | {"sky":blue|grey|white|warm|dark} | {"eyes":open|shut} | {"expo":lift|clean|grain|ok} | {"cut":"off"}
+           | {"time":{"from":"hh:mm","to":"hh:mm"}} | {"part":morning|…} | {"day":n} | {"body":"…"} | {"lens":"…"}
+           | {"num":{"k":sharp|subject|light|faces|fl|iso|dust, "op":Cmp, "v":n}} | {"in":Expr}
+           | {"not":Pred} | {"all":[Pred…]} | {"any":[Pred…]}
+By        := scene|row|stack|hour|day|body|lens|src|person|similar|focus|hi|orientation|place|time|none | {"minutes":n}
+Key       := sharp|subject|score|time|newest|light|faces|eyes|size
+```
+
+**Why JSON, not a JS subset.** A small model emits it under constrained decoding: a JSON-schema grammar in MLX or
+LM Studio, guided generation in Foundation Models. The validator is 150 lines. Nothing in it can reach a property, a
+global or a string that turns into code.
+
+**Sandbox and budgets** (`BUDGET` in `lang.mjs`):
+
+| limit | value | at the limit |
+|---|---|---|
+| statements | 64 | invalid |
+| op calls after loops unroll | 512 | stops, says "over 512 op calls" |
+| loop turns | 1,000 | stops |
+| expression depth | 8 | invalid |
+| photos sent to the Mac in one ask | 200 | asks "the Mac would work on 312 photos: ⏎ to go on" |
+| strings | 120 chars (40 for names) | invalid |
+
+The interpreter has no clock, no randomness, no I/O, no network and no files. It reads the world it is given and
+returns effects. On the page it runs over `luminaCanvas.items()` plus the judged signals, and effects go to
+`luminaCanvas.do` / `apply`. Programs never name paths or files: only handles.
+
+**Failure is a line, never a guess.** An empty target, an op whose `can()` refuses, a reference with nothing behind
+it, or a budget all stop the program before anything applies. The line then says why, in the op's words.
+
+---
+
+## 5. The state card
+
+What the planner sees. It is at most 1,500 tokens (measured on the sample: 274). Handles, counts and words only: no paths,
+file names or pixels. Built by `card()` in `Tools/askplan/card.mjs`.
+
+```
+SCREEN
+step: sort · showing 15 of 107 · rows by time
+cursor: p12 09:25 row r2 in stack s2 (31, closed) · Priya · person, adult, dress · sharp 0.81
+selected: p40 p41 p42
+on screen: r1 09:12 street (11) · r2 09:25 garden (13)
+LAST
+ask: "storefronts"
+result: p1 p2 p4 p7 p9 … p31 p33 (15) · person: Priya
+NAMES
+people: Priya (50), Arjun (14) · unnamed faces in 9
+sets: the day (20)
+SHOOT
+107 photos · 1 day · 09:12–11:58 · kept 7 · 8 stacks (1 bracket)
+bodies: ILCE-7M4 101, ILCE-7M3 3, iPhone 15 Pro 3 · lenses: FE 24mm F1.4 GM 72, …
+rows: r1 09:12 street 11 · r2 09:25 garden 37 · r3 09:28 rooftop 8 · …
+tags: person 54, dress 37, sky 31, storefront 18, …
+text read: open 6, goodfellas 4, westin 3
+signals: focus on 81 / behind 26 · blown 12 · eyes shut 11 · dust in 28 · sky in 31
+```
+
+### References
+
+Each reference resolves on screen first, then the last turn, then names. If it is still ambiguous, the line asks one
+short question.
+
+| said | reference | resolves to (first that exists) |
+|---|---|---|
+| this, this one, it | `@this` | the cursor's unit: a closed stack's frames, or the photo (an open stack: the frame) |
+| these, them, those | `@these` | the selection → the last turn's result → what the canvas shows |
+| here, this row | `@here` | the cursor's row |
+| what's showing | `@screen` | the canvas's view (a find, a temp view) → the rows on screen |
+| that, the ones you found | `@last` | the last turn's result |
+| the keepers | `@kept` | kept photos |
+| this stack | `@open` | the open stack |
+| her, him, them (a person) | `@person` | the named person in the cursor's photo → in the selection → the last turn's person → in the last result → the shoot's only named person. Two or more at a level: "who: Priya or Arjun?" |
+| Priya, Arjun | a name | `W.people`, case-insensitive; unknown → "no one called X" |
+| the storefronts, the skyline | a phrase | `{match}` (SigLIP) or `{tag}` (Vision): the planner chooses |
+
+**Pronouns never carry a guessed gender.** Lumina knows names, not pronouns. "Her" and "him" resolve exactly like
+"them (a person)", by salience. The test is W17.
+
+---
+
+## 6. The understanding cascade
+
+Each stage runs only if the one before it leaves an unknown word or low confidence. Every stage's output is a
+program (stage 1 compiles its statement into one), so the same validator, preview and transaction serve all four.
+
+```
+ask ─► 1 grammar (lumina-ask.js)            0–2 ms     fully read? → program (compiled from the statement)
+  │ unknown word
+  ▼
+       2 NaturalLanguage                    5–20 ms    NLTagger lemma, spelling (NSSpellChecker with the shoot's own
+                                                       words as learned words), synonyms (NLEmbedding neighbours ≥ 0.6
+                                                       to the grammar's words) → rewritten ask → grammar again
+  │ still unknown, or more than one clause the grammar can't join
+  ▼
+       3 intent + slots                     2–5 ms     Create ML text classifier over ~45 intents (one per op plus
+                                                       compound templates) + word tagger for slots (target phrase,
+                                                       ratio, mm, count, person, time). Fills a template program.
+  │ low confidence (< 0.8), or the template fails can()
+  ▼
+       4 planner                            200–800 ms Qwen3-1.7B/4B LoRA (MLX, 4-bit) or Foundation Models;
+                                                       prompt = language card (~900 tokens) + state card (≤ 1,500)
+                                                       + ask; output constrained to §4's JSON schema
+  ▼
+validate → run on a copy (preview) → gate → chips → ⏎ applies (one transaction)
+```
+
+**The gate** (from `Tools/loose-phrasing`, where it brought unsafe actions to 0):
+
+- A change op (keep, unkeep, look, crop, heal, remove, stitch, export…) survives only if the ask's own words ask for a
+  change of that kind.
+- A program that copies a prompt example word for word is dropped.
+- An empty or failing program is a one-line decline.
+
+**Where each stage lives.**
+
+| stage | where | today |
+|---|---|---|
+| 1 | page | `lumina-ask.js` |
+| 2 | Mac, behind one bridge op | `lumina.normalize`; missing |
+| 3 | Core ML, bundled | ~5 MB; missing |
+| 4, Release | bundled 1.7B | ~1 GB; a size ruling is the owner's |
+| 4, Debug | LM Studio (`SetsAskModel`) | today |
+
+---
+
+## 7. The event log
+
+One append-only log per shoot. Undo, the state card and the eval data all come from it.
+
+- **Where:** `<container>/shoots/<shoot>/ask-log.jsonl`, rotated at 5 MB, never synced and never uploaded.
+- **What it holds:** handles plus a per-shoot table that maps each handle to a page id. No pixels and no paths in the
+  events.
+
+```jsonl
+{"seq":41,"t":1790612400000,"kind":"ask","text":"crop her 4:5","card":"c9f2…"}
+{"seq":42,"kind":"plan","of":41,"stage":4,"model":"qwen3-1.7b-lora@a1","ms":412,"program":{"v":1,"do":[…]}}
+{"seq":43,"kind":"ask-back","of":42,"ask":"who: Priya or Arjun?","choices":["Priya","Arjun"]}
+{"seq":44,"kind":"answer","of":43,"choice":"Priya"}
+{"seq":45,"kind":"preview","of":42,"n":3,"say":"crop 4:5 · 3 photos"}
+{"seq":46,"kind":"apply","of":42,"tx":"t17","label":"ask · crop 4:5 · 3","effects":[{"op":"crop","on":["p64","p66","p70"],"args":{"ratio":"4:5"}}],"inverse":[…]}
+{"seq":47,"kind":"hand","what":"look","ids":["p66"],"keys":["crop"]}
+{"seq":48,"kind":"undo","tx":"t17"}
+{"seq":0,"kind":"card","hash":"c9f2…","text":"SCREEN\n…"}
+```
+
+**What reads it.**
+
+- **Undo:** the page's undo list is a fold of `apply`, `undo` and `redo`. A reload rebuilds it from the log.
+- **The state card:** a fold of the last `ask`, `plan`, `apply` and `answer` (the last result, the last person), plus the
+  page's own state.
+- **Eval rows:** each `ask` becomes one row: the card at that moment, the text, the program, and the outcome. The outcome
+  is one of:
+  - *kept*: applied, then no undo or hand edit of the same photos within 60 s;
+  - *corrected*: a hand edit within 30 s;
+  - *undone*;
+  - *escaped*;
+  - *answered*.
+
+These rows measure the planner on real use. They are **test data**: the owner's rule is that shoots are test sets, not
+training data. A row becomes training data only with the owner's yes, and then as text and handles only.
+
+---
+
+## 8. Worked programs
+
+The scenarios run on the sample world. `Tools/askplan/examples.json` is the source: `node Tools/askplan/test.mjs` runs
+every one and checks the result line. W1–W8 are the owner's scenarios.
+
+### W1 · “storefronts, open their stacks”
+
+```json
+{"v":1,"do":[
+  {"let": "s", "be": {"match": "storefront"}},
+  {"op": "view", "on": "$s"},
+  {"op": "stacks", "v": "open"}
+]}
+```
+
+→ view 15 · stacks open. The image match finds the storefronts (found band); the canvas shows them, then every stack opens (ask-canvas-ops' `stacks`). One ⌘Z: both.
+
+### W2 · “Priya in the gown, sharpest of each burst”
+
+```json
+{"v":1,"do":[
+  {"let": "p", "be": {"where": {"all": [{"person": "Priya"}, {"looks": "gown"}]}}},
+  {"op": "view", "on": "$p"},
+  {"op": "keep", "on": {"best": "subject", "per": "stack", "in": {"where": {"is": "stacked"}, "in": "$p"}}}
+]}
+```
+
+→ view 47 · keep 2. A named person and a look-alike phrase are two filters on one set. "Sharpest of each burst" keeps, as the grammar does today (`best` + `each`); singles are not bursts.
+
+### W3 · “slideshow of these”
+
+Context: `{"sel": ["p40", "p41", "p42", "p43", "p44", "p45"]}`
+
+```json
+{"v":1,"do":[
+  {"op": "tv", "on": "@these", "kind": "strip"}
+]}
+```
+
+→ strip of 6. A temp view (ask-temp-views' `tv`): the canvas stays as it was underneath; esc comes back to it. Not a change: no ⌘Z entry of its own.
+
+### W4 · “crop 4:5 for Instagram”
+
+Context: `{"sel": ["p40", "p41", "p42"]}`
+
+```json
+{"v":1,"do":[
+  {"op": "crop", "on": "@these", "ratio": "4:5", "anchor": "subject"}
+]}
+```
+
+→ crop 3. Crop is a look key (`crop:x,y,w,h/r`): the original is never touched. Anchor = the subject's mask (SetsMasks) so the crop keeps the person in frame.
+
+### W5 · “heal the dust”
+
+```json
+{"v":1,"do":[
+  {"op": "heal", "on": {"regions": "dust"}}
+]}
+```
+
+→ heal 56 spots on 28 photos. Dust is a sensor's: LookDust finds it across the shoot, per body. 56 spots on 28 photos; under the Mac budget (200 photos), so no question first.
+
+### W6 · “stitch these 3 into a panorama”
+
+Context: `{"sel": "#pano"}` (the 3 upright frames of the rooftop run)
+
+```json
+{"v":1,"do":[
+  {"if": {"count": "@these", "op": "=", "v": 3}, "then": [{"op": "stitch", "on": "@these", "proj": "auto"}], "else": [{"ask": "stitch which 3? select them, then ask again"}]}
+]}
+```
+
+→ stitch 3 → n1. A guard in the program: three selected → stitch; anything else → one question. The result is a new item `n1` (made, linked to its 3 sources) placed after the last of them.
+
+### W7 · “20 that tell the day, one per scene”
+
+```json
+{"v":1,"do":[
+  {"let": "d", "be": {"spread": 20, "per": "scene", "key": "score", "in": {"where": {"not": {"focus": "behind"}}}}},
+  {"op": "view", "on": "$d"},
+  {"op": "set", "on": "$d", "name": "the day"}
+]}
+```
+
+→ view 20 · set “the day” 20. `spread` takes one per scene first (9 scenes), then the next best of each in turn until 20. Focus-missed frames are left out first. A named set stays after the ask (`set`).
+
+### W8 · “by the hour, only people”
+
+```json
+{"v":1,"do":[
+  {"op": "view", "on": {"where": {"has": "people"}}},
+  {"op": "breaks", "sec": 3600}
+]}
+```
+
+→ view 63 · breaks 1 h. "By the hour" is the time axis (ask-canvas-ops' `breaks`, the page's ⌥− ⌥= steps), not a regroup: rows stay rows by time, an hour each.
+
+### W9 · “keep the sharpest of each retake, warmer skyline, save”
+
+```json
+{"v":1,"do":[
+  {"op": "keep", "on": {"best": "subject", "per": "stack", "in": {"where": {"is": "retake"}}}},
+  {"op": "look", "on": {"match": "skyline"}, "key": "wb", "by": 400},
+  {"op": "export", "on": "@kept", "as": "xmp"}
+]}
+```
+
+→ keep 7 · wb +400 on 8 · export xmp 7. Three clauses, three steps, one transaction (compress-workflow D). "Save" = the Save step's sidecars for the keepers (export as xmp).
+
+### W10 · “show me her best five”
+
+Context: `{"cursor": "#person:Priya"}` (a photo of Priya alone)
+
+```json
+{"v":1,"do":[
+  {"op": "view", "on": {"best": "score", "n": 5, "in": {"where": {"person": "@person"}}}}
+]}
+```
+
+→ view 5. "Her" = the person in the cursor's photo (screen first). Never a guessed gender: names only.
+
+### W11 · “compare the two sharpest of this burst”
+
+Context: `{"cursor": "#stack:s2"}` (a closed 31-frame burst)
+
+```json
+{"v":1,"do":[
+  {"op": "tv", "kind": "compare", "on": {"best": "sharp", "n": 2, "in": "@this"}}
+]}
+```
+
+→ compare 2. `@this` on a closed stack is the whole stack. Compare takes 2–4.
+
+### W12 · “crop these to a 50 mm look”
+
+Context: `{"sel": ["p1", "p2", "p3"]}`
+
+```json
+{"v":1,"do":[
+  {"op": "crop", "on": "@these", "fl": 50, "anchor": "subject"}
+]}
+```
+
+→ crop 3. "mm" as a focal length: crop to the field of view of a 50 mm lens (24 → 50 = 0.48 of the width), centred on the subject. `can` refuses frames shot longer than 50 mm.
+
+### W13 · “remove the cars”
+
+```json
+{"v":1,"do":[
+  {"op": "remove", "on": {"regions": "object", "in": {"where": {"tag": "car"}}}}
+]}
+```
+
+→ remove 3 cars (op missing: declines). Remove = generative fill on Vision's object masks: missing today (gap table). The program is valid; the op says it can't yet.
+
+### W14 · “rescue the blown skies, tell me which are gone”
+
+```json
+{"v":1,"do":[
+  {"let": "f", "be": {"where": {"all": [{"has": "sky"}, {"hi": "fixable"}]}}},
+  {"let": "g", "be": {"where": {"all": [{"has": "sky"}, {"hi": "gone"}]}}},
+  {"op": "look", "on": "$f", "key": "hl", "by": -60},
+  {"op": "look", "on": "$f", "key": "dhz", "by": 15},
+  {"if": {"empty": "$g"}, "then": [{"op": "say", "text": "none are gone"}], "else": [{"op": "view", "on": {"or": ["$f", "$g"]}}, {"op": "mark", "on": "$g", "word": "maybe"}]}
+]}
+```
+
+→ hl −60, dhz +15 on 4 · view 7 · maybe 3. The owner's own rescue (Highlights −68 + Dehaze on DV, no sky mask): fixable skies get the global move; gone skies are shown beside them and marked maybe.
+
+### W15 · “go through each scene and keep the best two, then a slideshow of the keepers”
+
+```json
+{"v":1,"do":[
+  {"for": "r", "in": {"groups": "scene"}, "do": [{"op": "keep", "on": {"best": "score", "n": 2, "in": "$r"}}]},
+  {"op": "tv", "kind": "strip", "on": "@kept"}
+]}
+```
+
+→ keep 18 (2 × 9 scenes) · strip of 18. A loop over groups: the same as `best` with `per`, written the long way, which a small model may emit. Both give the same effects; the eval compares effects, not text.
+
+### W16 · “lay out the people shots by person”
+
+```json
+{"v":1,"do":[
+  {"op": "layout", "on": {"where": {"has": "people"}}, "by": "person", "lanes": true}
+]}
+```
+
+→ layout 63 in 3 lanes. A layout op (missing): lanes, one per named person, time left to right; unnamed faces in a lane of their own.
+
+### W17 · “crop her 4:5”
+
+Context: `{"cursor": "#people:2"}` (a photo of Priya and Arjun)
+
+```json
+{"v":1,"do":[
+  {"op": "crop", "on": {"where": {"person": "@person"}, "in": "@here"}, "ratio": "4:5"}
+]}
+```
+
+→ asks “who: Priya or Arjun?”. Two named people on the cursor's photo: the program stops at `@person` and asks one line. Nothing applies until the answer.
+
+---
+
+## 9. Data and eval
+
+- **Seed set:** `~/LuminaEvidence/ask-planner/seeds.jsonl`. Asks written by hand, each with a program and the context it
+  needs. Sources: the owner's real asks (`~/LuminaEvidence/ask-line/`, `Tools/loose-phrasing/eval.json` and
+  `technical.json`), the `lumina-ask*.test.mjs` phrases, ask-phrasing's 43, and the scenarios above.
+- **Expansion:** `node Tools/askplan/expand.mjs` grows the seeds to 3–5k with paraphrases, frames, typos, compounds and
+  follow-ups.
+- **Held out:** whole seed families are held out, so a paraphrase never leaks across. 300 rows carry `"split":"held"`.
+- **Checker:** `node Tools/askplan/check.mjs` validates and runs each program on the sample world, and rejects invalid or
+  empty results. With `--page` it also applies the programs the page can run today in headless Chromium, and compares
+  what the canvas shows with the interpreter's count.
+- **Eval:** `node Tools/askplan/eval.mjs --runner grammar|fm|lms|cmd|pred` gives step and program accuracy, validity, and
+  unsafe changes. A Foundation Models baseline and a later Qwen3 LoRA (MLX) are compared on the same rows. See
+  `Tools/askplan/README.md`.
+
+---
+
+## 10. Decisions this spec asks for
+
+1. **One ⌘Z for view changes.** Today `cvApply` keeps view steps off ⌘Z (Esc walks back), while ask-canvas-ops' `cvRun`
+   puts them on. Proposed: an ask's view changes are on ⌘Z as part of its transaction, and Esc still steps back. View
+   changes made by hand keep today's rule.
+2. **Names for people.** `person`, `@person` and `layout by person` need face prints and a "this is Priya" gesture. Vision
+   has no face-identity API, so this means FeaturePrint on face crops, clustered: model work.
+3. **The planner's size in Release.** A 1.7B model at 4-bit is ~1 GB in the app. The other option is Foundation Models
+   only, with no download, which measured weaker and 4× slower in loose-phrasing.
+4. **Made items** (`stitch`, `hdr`) are new photos in the shoot. They are written as files next to the sources (they are
+   never originals) and shown in the source row, after the last frame used.
