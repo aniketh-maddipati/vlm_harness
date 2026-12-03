@@ -123,7 +123,7 @@ await page.keyboard.press('Meta+A'); await page.keyboard.press('Backspace'); awa
 await page.keyboard.type('show automobile not street', { delay: 10 }); await page.waitForTimeout(800);
 const gl0 = await L(() => __lumina.logic().askCalc().gl || '');
 await page.keyboard.press('Enter'); await page.waitForTimeout(900);
-const nf = await L(() => { const c = window.luminaCanvas, v = c && c.state ? c.state() : null; return { shown: v ? v.shown : null, crumbs: [...document.querySelectorAll('[data-lumina=ask-crumb]')].map(e => e.textContent.replace(/^›/, '')) }; });
+const nf = await L(() => { const c = window.luminaCanvas, v = c && c.state ? c.state() : null; const d = (__lumina.logic().state.ask || {}).done; return { shown: v ? v.shown : null, crumbs: (d ? d.crumbs : []).map(x => x.t + (x.n == null ? '' : x.n) + (x.u ? ' · ' + x.u + ' can’t tell' : '')) }; });   // the step's record (2026-12-03: kept, not shown above the line)
 ok(nf.shown === 1 && /^“automobile”1 · 1 can’t tell/.test(nf.crumbs[0]) && /^not “street”0 · 1 can’t tell/.test(nf.crumbs[1] || ''), '"not street": the shown photo street can’t tell about stays, counted on the not chip, never dropped silently', nf);
 ok(/1 can’t tell \(a faint likeness/.test(gl0), 'askCalc counts them while typing', gl0);
 ok(errors.length === 0, 'no page errors', errors);

@@ -39,10 +39,12 @@ await L(() => { const S = { bund: ['DSC01002', 'DSC01003', 'DSC01004'], night: [
     return Promise.resolve({ scores: Object.fromEntries(f.map(x => ['Shoot/' + x + '.ARW', 0.5])), cut: 0.05, best: 0.5, found: keep.length > 0, sure: [], kept: f.length, keep, unsure: (U[o.content.toLowerCase()] || []).map(x => 'Shoot/' + x + '.ARW') }); };
   window.lumina.matchIndex = () => Promise.resolve({ indexed: 5, total: 5, running: false, model: 'stub' }); });
 const reopen = async () => { await L(() => __lumina.logic().askOpen()); await wait(300); };
+// after ⏎ nothing shows above the line (2026-12-03: the step's report is the one line); the chips of the ask showing are there once the line is reopened
+const shown = async () => { const flash = await vm(); if (flash.length) return ['shown right after ⏎: ' + flash.join(' | ')]; await reopen(); return vm(); };
 await key('Slash', 300); await type('x'); await key('Backspace', 1200); await reset();   // matchIndex read once
 
 await key('Slash', 300); await type('show automobile, or scooter'); await key('Enter', 1500);
-let u = await vm(), s = await st();
+let s = await st(), u = await shown();
 ok(u[0] === '“automobile”2 ✕' && u[1] === 'or “scooter”1 ✕' && JSON.stringify(s.files) === '["DSC01001.ARW","DSC01002.ARW","DSC01004.ARW"]', 'applied: one chip per part with its own count, each can be taken out', { u, s });
 await reopen(); u = await vm();
 ok(u[0] === '“automobile”2 ✕', 'reopened on an empty line: the chips of the ask showing', u);
@@ -56,18 +58,18 @@ const say0 = await L(() => (document.querySelector('[data-lumina=ask-say]') || {
 ok(say0 === '1 photo', '…and the line counts the photos the whole ask would show, right of the text', say0);
 const gl0 = await L(() => __lumina.logic().askCalc().gl);
 ok(/1 can’t tell \(a faint likeness/.test(gl0), "…and askCalc counts the photo night can't tell about", gl0);
-await key('Enter', 1500); s = await st(); u = await vm();
+await key('Enter', 1500); s = await st(); u = await shown();
 const full = await asks(nq0 + 3);
 ok(full.length >= 1 && full.every(m => !('check' in m)) && full.some(m => m.content === 'night'), '⏎ runs the full match, with the found check (words already matched in full are remembered, so only night is asked)', full.map(m => [m.content, m.check]));
 ok(JSON.stringify(s.files) === '["DSC01004.ARW"]' && u.some(t => /and “night”3/.test(t)), '"only night": the ask showing, and night', { u, s });
 ok(u.some(t => /^and “night”3 · 1 can’t tell/.test(t)), "can't tell: the automobile photo night can't tell about is counted on night's chip, not shown", u);
-await reopen(); await type('also bund'); await key('Enter', 1500); s = await st(); u = await vm();
+await reopen(); await type('also bund'); await key('Enter', 1500); s = await st(); u = await shown();
 ok(JSON.stringify(s.files) === '["DSC01003.ARW","DSC01004.ARW"]' && u.some(t => /or “bund”3/.test(t)), '"also bund" joins the group', { u, s });
 // "not the tower": taken out by what the photos show
-await reopen(); await type('not the tower'); await key('Enter', 1500); s = await st(); u = await vm();
+await reopen(); await type('not the tower'); await key('Enter', 1500); s = await st(); u = await shown();
 ok(!s.files.includes('DSC01003.ARW') && s.files.includes('DSC01004.ARW') && u.some(t => /tower/.test(t) && / ✕$/.test(t)), '"not the tower" takes out what looks like the tower, as a chip of its own', { u, s });
 ok(u.some(t => /^not “tower”\d · 1 can’t tell/.test(t)), "…and the scooter photo it can't tell about stays, counted on the not chip, never dropped silently", u);
-await page.click('[data-lumina=ask-crumb][data-cut="1"]'); await wait(1500); s = await st(); u = await vm();
+await page.click('[data-lumina=ask-crumb][data-cut="1"]'); await wait(1500); s = await st(); u = await shown();
 ok(!u.some(t => /automobile/.test(t)) && u.some(t => /bund/.test(t)), 'a chip clicked is taken out and the rest runs', { u, s });
 
 // a follow-up the line can't read goes to the model with the ask showing
@@ -82,16 +84,16 @@ ok(!u.some(t => /scooter/.test(t)), 'after esc a line starts over', u);
 await reset();
 
 // "not": what the Mac keeps for the without word (its tags and labels too) is taken out, in one ask and in a follow-up
-await key('Slash', 300); await type('bund not the tower'); await key('Enter', 1500); s = await st(); u = await vm();
+await key('Slash', 300); await type('bund not the tower'); await key('Enter', 1500); s = await st(); u = await shown();
 ok(JSON.stringify(s.files) === '["DSC01004.ARW"]' && u.some(t => /^“bund”1/.test(t)) && u.some(t => /^not “tower”2 · 1 can’t tell/.test(t)), '"bund not the tower": the tower by image and by tag both go, on a chip of its own; the one it can\'t tell about stays, counted', { u, s });
 await reset(); await reset();
 await key('Slash', 300); await type('show automobile, or bund'); await key('Enter', 1500);
-await reopen(); await type('not the tower'); await key('Enter', 1500); s = await st(); u = await vm();
+await reopen(); await type('not the tower'); await key('Enter', 1500); s = await st(); u = await shown();
 ok(JSON.stringify(s.files) === '["DSC01001.ARW","DSC01004.ARW"]' && u.some(t => /not “tower”2/.test(t)), 'a follow-up "not the tower" on chips: by image and by tag both go', { u, s });
 await reset(); await reset();
 // the grammar's other not-words work as follow-ups too, and a follow-up asks the matcher only for its new word
 await key('Slash', 300); await type('show automobile, or bund'); await key('Enter', 1500);
-const nd = (await asks(0)).length; await reopen(); await type('ditch the tower'); await key('Enter', 1500); s = await st(); u = await vm();
+const nd = (await asks(0)).length; await reopen(); await type('ditch the tower'); await key('Enter', 1500); s = await st(); u = await shown();
 ok(JSON.stringify(s.files) === '["DSC01001.ARW","DSC01004.ARW"]' && u.some(t => /not “tower”2/.test(t)) && u.some(t => /automobile/.test(t)), '"ditch the tower" as a follow-up keeps its base and takes the tower out', { u, s });
 const since = (await asks(nd)).filter(m => !('check' in m));
 ok(since.every(m => /^tower$/i.test(m.content)), 'the follow-up asks the matcher for its new word only (or none, when it was asked before); the earlier words are remembered', since.map(m => m.content));

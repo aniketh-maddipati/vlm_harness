@@ -7,7 +7,7 @@
 // w[0] is the word the line writes back (phrase, autocomplete); the rest are other ways to say it.
 const PICK={
   stop:['me','the','from','on','of','and','or','with','in','that','are','were','is','ones','those','these','files','please','to','a',
-    'give','if','its','takes','pics','none','it\'s','whats','what\'s','for','each','you','can','then','so','i','let','lets','let\'s','subject','subjects','up','them','one','but','it','there','at','put','place','gather','pull','bring','line','rows'],
+    'give','if','its','takes','pics','none','it\'s','whats','what\'s','for','each','you','can','then','so','i','let','lets','let\'s','subject','subjects','up','them','one','but','it','there','at','put','place','gather','pull','bring','line','rows','make','turn'], /* "make them warmer": make / turn only lead into the look */
   not:['not','no','without','except','minus','isn\'t','isnt','aren\'t','arent','never','hide','exclude','skip','toss','ditch','lose','throw out','leave out','pass on'],
   scope:[
     {k:'kind',v:'photo',w:['photos','photo','stills','pictures','pics','shots','shot','images','frames']},
@@ -892,7 +892,7 @@ function plan(st,items,ctx){
   if(A.lock!=null){ xo.push({op:'lock',v:A.lock}); xu.push({op:'lock',v:!A.lock}); xs.push(A.lock?'decided rows locked':'rows unlocked'); }
   const plus=p=>{ if(!p.ok||!xo.length) return p; p.ops=p.ops.concat(xo); p.undo=xu.concat(p.undo); p.report=(p.report?p.report+' · ':'')+xs.join(' · '); return p; };
   const r=resolve(st,items,ctx); if(r.missing.length) return no(({sig:'focus and exposure',tags:'what is in the photos',text:'text in the photos'}[r.missing[0]]||r.missing[0])+' has not been measured for this shoot yet');
-  const who=st.scope.length?st.scope.map(chipText).join(', '):'everything', n=r.ids.length, photos=k=>k+' photo'+(k===1?'':'s');
+  const who=st.scope.length?st.scope.map(chipText).join(', '):ctx.view?'these':'everything', n=r.ids.length, photos=k=>k+' photo'+(k===1?'':'s');
   if(v.k==='group'&&!(st.scope.length&&!n)){ const ops=[{op:'group',by:v.by}], undo=[{op:'group',restore:true}];
     if(st.scope.length){ ops.unshift({op:'view',ids:r.ids}); undo.push({op:'view',restore:true}); }
     return plus({ok:true,why:'',ops,undo,n,report:(st.scope.length?who+' · ':'')+(v.by==='none'?'one row':'by '+(v.by==='body'?'camera':v.by==='src'?'source':v.by==='hi'?'highlights':v.by))}); }
@@ -1057,7 +1057,7 @@ function chain(text,items,ctx){
     if(!p.ok&&(p.why==='already kept'||p.why==='none of these are kept'||p.done||(S.rest&&!c2.rest.size&&CHANGE(st.verb)))) p={ok:true,why:'',ops:[],undo:[],n:0,report:S.rest&&!c2.rest.size?'':p.why}; // nothing to change there: the step is done
     if(!p.ok) return fail(k,p.why||'nothing to do');
     const pool=c2.view?base.filter(it=>c2.view.has(it.id)):base, set=new Set(st.scope.length||(st.arr&&(st.arr.edge||st.arr.each))||(st.verb&&st.verb.k==='best')?resolve(st,pool,c2).ids:pool.map(it=>it.id));
-    for(const o of p.ops){ if(o.op==='view'||o.op==='select'||o.op==='narrow'){ view=o.ids.slice(); viewOp=o.op; } else if(o.op==='lookBy') carried.push(o); else if(o.op==='markAs') o.ids.forEach(id=>{ const it=work.find(x=>x.id===id); if(it) it.mark=o.v; }); else if(o.op==='keep'||o.op==='unkeep'){ const want=o.op==='keep'; o.ids.forEach(id=>{ const it=work.find(x=>x.id===id); if(it) it.kept=want; }); } else if(o.op==='range') rng.push(o); else if(AO.includes(o.op)) arr[o.op]=o; }
+    for(const o of p.ops){ if(o.op==='view'||o.op==='select'||o.op==='narrow'){ view=o.ids.slice(); viewOp=o.op; } else if(o.op==='lookBy'||o.op==='look') carried.push(o); /* a look step (Pick's goes to Edit, Skim's lookBy) rides through */ else if(o.op==='markAs') o.ids.forEach(id=>{ const it=work.find(x=>x.id===id); if(it) it.mark=o.v; }); else if(o.op==='keep'||o.op==='unkeep'){ const want=o.op==='keep'; o.ids.forEach(id=>{ const it=work.find(x=>x.id===id); if(it) it.kept=want; }); } else if(o.op==='range') rng.push(o); else if(AO.includes(o.op)) arr[o.op]=o; }
     const found=st.scope.length?new Set(pool.filter(it=>matches(it,st.scope,c2)).map(it=>it.id)):new Set(pool.map(it=>it.id));
     hist.push({base:cur&&!all?new Set(cur):null,found,set}); cur=set; n=p.n; if(p.report) reports.push(p.report);
     S.idx.forEach(i=>one.steps[i]={q:parts[i],st:Ps[i].st,say:clauseSay(Ps[i].st,i>0||!!ctx.view)}); one.steps[S.idx[S.idx.length-1]].n=p.n; one.segs.push({st,plan:p}); }
@@ -1068,7 +1068,7 @@ function chain(text,items,ctx){
   if(on.length){ ops.push({op:'keep',ids:on}); undo.push({op:'unkeep',ids:on}); } if(off.length){ ops.push({op:'unkeep',ids:off}); undo.push({op:'keep',ids:off}); }
   const mk=work.filter(it=>(it.mark||null)!==mark0.get(it.id)); // a surface with marks of several kinds (Skim): the net mark per clip, and what each had
   if(mk.length){ const to=new Map(), was=new Map(), put=(M,k,id)=>{ if(!M.has(k)) M.set(k,[]); M.get(k).push(id); }; mk.forEach(it=>{ put(to,it.mark||null,it.id); put(was,mark0.get(it.id),it.id); }); to.forEach((ids,v)=>ops.push({op:'markAs',ids,v})); was.forEach((ids,v)=>undo.push({op:'markAs',ids,v})); }
-  carried.forEach(o=>{ ops.push(o); undo.unshift({op:'lookBy',ids:o.ids,key:o.key,by:-o.by}); }); /* a surface's look steps (Skim) ride through as they are */
+  carried.forEach(o=>{ ops.push(o); undo.unshift({op:o.op,ids:o.ids,key:o.key,by:-o.by}); }); /* a surface's look steps (Skim) ride through as they are */
   rng.forEach(o=>{ ops.push(o); undo.push({op:'range',restore:true,ids:o.parts.map(p=>p.id)}); }); // parts of clips (Skim): each step's ranges, in order
   const ch=on.length+off.length+mk.length+rng.reduce((s,o)=>s+o.parts.reduce((a,p)=>a+p.spans.length,0),0); one.st=one.segs[one.segs.length-1].st;
   one.plan={ok:true,why:'',ops,undo,n:ch||(view?view.length:n),report:reports.join(' → ')+(on.length&&off.length?' · keep '+on.length+', un-keep '+off.length:'')};

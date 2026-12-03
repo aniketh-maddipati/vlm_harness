@@ -57,7 +57,7 @@ const { ok, start, D1, D2, days, same, finish, path } = await askSetup('ask-line
   ok(same(s.cells, days(5, 0)) && s.undo === 1 && s.marks === 0, '⏎ on "day 1" shows only day 1, as one undo step', s);
   ok(/show day 1 · 5 photos/.test(s.say) && s.ask === '', 'the line reports what it did', s.say);
   await wait(900); s = await st();
-  ok(s.crumbs[s.crumbs.length - 1].endsWith('applied'), 'the last crumb counts to applied', s.crumbs);
+  ok(!s.crumbs.length && s.up === '0' && /show day 1 · 5 photos/.test(s.say), 'after ⏎ nothing shows above the line: the report is the one line (2026-12-03)', s);
   await key('Escape', 300); s = await st();
   ok(same(s.cells, days(5, 4)) && s.line, 'esc on the empty line returns to the full shoot', s);
   await key('ArrowUp', 250); s = await st();
@@ -93,9 +93,12 @@ const { ok, start, D1, D2, days, same, finish, path } = await askSetup('ask-line
   ok(s.kept === 0 && s.undo === u1, 'and ⌘Z again un-keeps them: each phrase was one step');
 
   // what this step does not do yet says so and changes nothing
-  await key('Slash', 250); await type('day 1 warmer'); await key('Enter', 250); s = await st();
-  ok(/looks arrive with the Edit step/.test(s.say) && s.undo === u1 && s.ring.length === 0, 'a look word answers "looks arrive with the Edit step"', s);
-  await key('Escape', 200); await type('by day'); await key('Enter', 250); s = await st();
+  // a look goes to Edit, which owns looks (2026-12-03: it used to be declined, and "make them warmer" was never applied)
+  await key('Slash', 250); await type('day 1 warmer'); await key('Enter', 800); s = await st();
+  const lk = await L(() => { const E = window.luminaState && window.luminaState.__owner; return E && E.state ? Object.values(E.state.looks).map(x => x.wb) : null; });
+  ok(s.view === 'edit' && s.undo === u1 && !!lk && lk.length === 5 && lk.every(w => w === 5900), 'a look word: Edit opens with day 1 warmer (+400 K on 5), Pick\'s undo untouched', { view: s.view, undo: s.undo, lk });
+  await L(() => window.luminaEdit.undo()); await wait(200); await L(() => __lumina.logic().setView('cull')); await wait(400);
+  await key('Slash', 250); await type('by day'); await key('Enter', 250); s = await st();
   // rows by something else are the canvas layer's (window.luminaCanvas, in every build that has the ask line)
   ok(await L(() => { const c = window.luminaCanvas && window.luminaCanvas.current(); return !!c && c.groupBy === 'day'; }) && !/not here yet/.test(s.say), 'by day: the canvas layer rows the photos by day', s.say);
   await key('Escape', 300); ok(await L(() => window.luminaCanvas.current() === null), 'and esc puts the page\'s own rows back'); u1 = (await st()).undo;
@@ -151,10 +154,10 @@ const { ok, start, D1, D2, days, same, finish, path } = await askSetup('ask-line
     ok(ar && ar[1].groupBy === 'none' && ar[1].orderBy === 'sharp' && same(await L(ids => ids.map(id => __lumina.logic().data.byId[id].date10), ar[1].ids), days(5, 0)), 'one arrange: day 1, one row, ranked', ar);
     ok(s.undo === u0 + 1, 'the chain is one undo step', [u0, s.undo]);
     await wait(1700); s = await st();
-    ok(s.chips.length >= 2 && s.chips.includes('keep these') && s.chips.includes('sharpest first') === false, 'after a view: chips for what next, none already in place', s.chips);
+    ok(s.chips.length === 0 && s.crumbs.length === 0, 'after a view: nothing above the line, no what-next chips (2026-12-03)', [s.chips, s.crumbs]);
     const before = (await L(() => __cv.length));
-    await L(() => [...document.querySelectorAll('[data-lumina="ask-chip"]')].find(e => e.textContent === 'keep these').click()); await wait(300); s = await st();
-    ok(s.ask === 'keep these' && s.undo === u0 + 1 && s.kept === k0 && (await L(() => __cv.length)) === before, 'a change chip fills the line and waits for ⏎', s);
+    await type('keep these'); s = await st();
+    ok(s.ask === 'keep these' && s.undo === u0 + 1 && s.kept === k0 && (await L(() => __cv.length)) === before, 'a change typed next waits for ⏎', s);
     ok(s.parts.some(t => /^these5$/.test(t)), '…on the photos on screen: these 5', s.parts);
     await key('Enter', 400); s = await st();
     ok(s.kept === k0 + 5 - (await L(() => __lumina.logic().kept().filter(id => __lumina.logic().data.byId[id].date10 !== '2026-09-01').length)) || s.kept >= 5, 'keep these keeps the 5 on screen', s.kept);
@@ -164,9 +167,9 @@ const { ok, start, D1, D2, days, same, finish, path } = await askSetup('ask-line
     await key('Escape', 200); if (!(await st()).line) await key('Slash', 250);
     await type('day 1'); await key('Enter', 300); await wait(1700);
     const n0 = (await L(() => __cv.length)); s = await st();
-    await L(() => { const c = [...document.querySelectorAll('[data-lumina="ask-chip"]')].find(e => e.textContent === 'sharpest first'); if (c) c.click(); }); await wait(400); s = await st();
+    await key('Slash', 250); await type('sharpest first'); await key('Enter', 400); s = await st();
     const last = (await L(() => __cv)).slice(n0).filter(x => x[0] === 'arrange').pop();
-    ok(last && last[1].orderBy === 'sharp' && last[1].ids.length === 5, 'a view chip runs at once on the photos on screen', last);
+    ok(last && last[1].orderBy === 'sharp' && last[1].ids.length === 5, 'sharpest first next runs on the photos on screen', last);
     await key('Escape', 200); await key('Escape', 200); if (!(await st()).line) await key('Slash', 250);
     await type('by focus'); await key('Enter', 300);
     ok((await L(() => __cv)).filter(x => x[0] === 'arrange').pop()[1].groupBy === 'focus', 'by focus: rows by focus through the canvas');
@@ -220,7 +223,7 @@ const { ok, start, D1, D2, days, same, finish, path } = await askSetup('ask-line
   // prefix: the ghost is the word that fits what is typed, grey, after the caret; the candidates each carry how many photos the line would then name
   await type('da'); s = await st(); let g = await ghost(), c = await cands();
   ok(s.ghost === 'day 1' && g && g.t === 'y 1' && /rgb\(125, 121, 113\)/.test(g.c) && (await above()).up === '0', '"da": the ghost finishes it as "day 1", grey, after the caret, nothing above the text', [s.ghost, g]);
-  ok(c[0] === 'day 1:scope:5' && c[1] === 'day 2:scope:4' && !c.some(x => /^dark/.test(x)), 'the candidates: day 1 (5 photos) before day 2 (4), a word naming no photo (dark) not offered', c);
+  ok(c[0] === 'day 1:scope:5' && c[1] === 'day 2:scope:4' && !c.some(x => /^dark:/.test(x)) && c.includes('darker:verb:9'), 'the candidates: day 1 (5 photos) before day 2 (4), a word naming no photo (dark) not offered; darker, a look that runs since 2026-12-03, after them', c);
   await shot('ghost-1-prefix');
   // ⇥ takes it; ⇥ again, with the line untouched, swaps it for the next word that fit; ⇧⇥ goes back
   await key('Tab', 250); s = await st();
@@ -231,8 +234,8 @@ const { ok, start, D1, D2, days, same, finish, path } = await askSetup('ask-line
   ok(s.ask === 'day 2 ' && same(s.ring, days(0, 4)), '⇥ again: day 2, previewed', [s.ask, s.ring]);
   await key('Shift+Tab', 250); s = await st();
   ok(s.ask === 'day 1 ', '⇧⇥: back to day 1', s.ask);
-  await key('Tab', 250); await key('Tab', 250); s = await st();
-  ok(s.ask === 'day 1 ', '⇥ past the last word that fit comes round to the first', s.ask);
+  await key('Tab', 250); s = await st(); const dk = s.ask; await key('Tab', 250); await key('Tab', 250); s = await st();
+  ok(dk === 'day 2 ' && s.ask === 'day 1 ', '⇥ past the last word that fit (darker) comes round to the first', [dk, s.ask]);
   await shot('ghost-2-cycle');
   // a verb is offered only while the line has none; typing ends the cycle and the next word's ghost shows
   await type('ke'); s = await st(); c = await cands();
@@ -318,7 +321,7 @@ const { ok, start, D1, D2, days, same, finish, path } = await askSetup('ask-line
   await cut('zzq'); s = await st();
   ok(s.ask === 'day 1 keep ' && s.say === '5 photos', 'taking it out mends the phrase', [s.ask, s.say]);
   await key('Enter', 300); await wait(900); c = await dom();
-  ok(c.length > 0 && c.every(x => /:0:/.test(x)), 'once applied the crumbs show, as a record, not buttons', c);
+  ok(c.length === 0, 'once applied nothing shows above the line: the report is the one line (2026-12-03)', c);
   await shot('crumb-2-applied');
   await key('Escape', 300); await key('Escape', 400);
   ok(errors.length === 0, 'crumbs: no page errors', errors);

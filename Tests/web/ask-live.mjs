@@ -1,0 +1,94 @@
+// What the 2026-12-03 live pass of the ask line found (~/LuminaEvidence/ask-line/live-2026-12-03), one check each, on a 9-photo shoot with the
+// image match stubbed (bund, night, tower, statue as the Mac would keep them) and Vision's tags naming them:
+//   2 a view's photos in a row folded as done still show (count 3 → 3 tiles)   3 "make them warmer" applies the look: Edit opens with it, ⌘Z takes it back
+//   4 a "not" follow-up is named in the step's report                              5 nothing flashes above the line after ⏎ (no crumbs, no what-next chips)
+//   6 / opens the line over the keys sheet, the tour and the large view, and keys typed before it has the focus are the line's
+//   7 a time of day the clock can't place ("night" on a morning shoot) is still offered as the ghost while the image match is up
+//   node Tests/web/ask-live.mjs
+import { askSetup } from './ask-lib.mjs';
+const { ok, start, finish } = await askSetup('ask-live.mjs', 300);
+const rel = i => 'Shoot/DSC0' + (1001 + i) + '.ARW';
+// photos 0–2: the statue; 5–8 (day 2): the bund at night, 7 of them with the tower
+const prep = b => { b.siglip = {}; b.tags = {}; for (let i = 0; i < 9; i++) { b.siglip[rel(i)] = { statue: i < 3 ? 0.6 : 0.001, bund: i >= 5 ? 0.6 : 0.001, night: i >= 5 ? 0.6 : 0.001, tower: i === 7 ? 0.6 : 0.001 }; b.tags[rel(i)] = { labels: ['statue', 'bund', 'tower', 'street'], faces: 0, text: [] }; } };
+const tiles = L => L(() => document.querySelectorAll('[data-tile]').length);
+const up = L => L(() => ({ open: (document.querySelector('[data-lumina="ask-up"]') || {}).dataset?.open || null, crumbs: document.querySelectorAll('[data-lumina="ask-crumb"]').length, chips: document.querySelectorAll('[data-lumina="ask-chip"]').length }));
+
+// ——— 2 + 5: a view whose photos sit in a folded row; nothing above the line after ⏎
+{
+  const { ctx, page, st, L, key, type, wait } = await start(true, { prep });
+  await wait(1200);
+  await key('ArrowDown', 400);   // the first row is done: folded to its bar
+  const f = await L(() => { const l = __lumina.logic(); return { done: Object.keys(l.state.done || {}).length, bar: l.layout().rows[0].bar }; });
+  ok(f.done === 1 && f.bar, '↓ folds the first row', f);
+  await key('Slash', 300); await type('the fox statue'); await wait(900);
+  ok((await st()).say === '3 photos', '"the fox statue" counts 3', (await st()).say);
+  await key('Enter', 150);
+  let worst = { open: null, crumbs: 0, chips: 0 };
+  for (let i = 0; i < 12; i++) { const u = await up(L); if (u.open === '1' || u.crumbs || u.chips) worst = u; await wait(200); }
+  ok(worst.open !== '1' && !worst.crumbs && !worst.chips, '5: for 2.4 s after ⏎ nothing shows above the line (no crumbs, no chips)', worst);
+  const n = await tiles(L), rows = await L(() => __lumina.logic().layout().rows.filter(r => r.bar).length);
+  ok(n === 3 && rows === 0, '2: the 3 photos show, the folded row opened for them', { tiles: n, bars: rows });
+  await key('Meta+z', 400);
+  ok(await L(() => __lumina.logic().layout().rows[0].bar) === true, '⌘Z: the view goes, the row is folded again');
+  await ctx.close();
+}
+
+// ——— 4 + 7: "the bund at night", the ghost on "ni", then "not the tower"
+{
+  const { ctx, page, st, L, key, type, wait } = await start(true, { prep });
+  await wait(1200);
+  await key('Slash', 300); await type('the bund at ni'); await wait(300);
+  const g = await st();
+  ok(g.ghost === 'the bund at night', '7: "the bund at ni" ghosts "night" (night: the clock has none, the image match judges it)', g.ghost);
+  await key('Tab', 300); await wait(700);
+  ok((await st()).ask === 'the bund at night ', '⇥ takes it', (await st()).ask);
+  await key('Enter', 1500);
+  let s = await st();
+  ok(/“bund and night” · 4 photos/.test(s.say), 'the bund at night: 4', s.say);
+  await type('not the tower'); await key('Enter', 1500);
+  s = await st();
+  ok(/“bund and night” not “tower” · 3 photos/.test(s.say), '4: the report names the not-step: “bund and night” not “tower” · 3', s.say);
+  await wait(3200);   // the line puts itself away 2.5 s after the step
+  const pill = await L(() => (document.querySelector('[data-lumina="ask-rest"]') || {}).textContent || '');
+  ok(/not “tower”/.test(pill), 'put away: the bar names it too', pill);
+  await ctx.close();
+}
+
+// ——— 3: a look after a view, in one ⏎, undone with ⌘Z
+{
+  const { ctx, page, st, L, key, type, wait } = await start(true, { prep });
+  await key('Slash', 300); await type('day 1'); await key('Enter', 900);
+  await type('make them warmer'); await wait(600);
+  let s = await st();
+  const red = await L(() => [...document.querySelectorAll('[data-lumina="ask-line"] span')].filter(e => /wavy/.test(e.style.textDecoration)).map(e => e.textContent));
+  ok(!red.length && s.say === '5 photos', '"make them warmer" after day 1: no word marked unknown, 5 photos', { red, say: s.say });
+  await key('Enter', 1500);
+  const e = await L(() => { const E = window.luminaState && window.luminaState.__owner, t = E && E.state, l = __lumina.logic(); return { view: l.state.view, looks: t ? JSON.stringify(t.looks) : null, footer: t ? t.footer : '', cur: t && t.cur }; });
+  const L1 = e.looks ? JSON.parse(e.looks) : {}, wbs = Object.values(L1).map(x => x.wb);
+  ok(e.view === 'edit' && wbs.length === 5 && wbs.every(w => w === 5900), '3: one ⏎ opens Edit with the 5 photos warmer (+400 K)', e);
+  ok(/warmer \+400 K · 5 photos · ⌘Z undoes it/.test(e.footer), 'Edit says what it did', e.footer);
+  await wait(300); await L(() => window.luminaEdit.undo()); await wait(400);   // ⌘Z in the app: the menu's Undo goes to Edit while Edit is the step
+  const back = await L(() => Object.keys(window.luminaState.__owner.state.looks).length);
+  ok(back === 0, '⌘Z (the menu\'s Undo, Edit\'s) takes the 5 looks back', back);
+  await ctx.close();
+}
+
+// ——— 6: / always opens the line
+{
+  const { ctx, page, st, L, key, wait } = await start(true);
+  for (const [nm, set] of [['the keys sheet', { glance: true }], ['the tour', { tour: 0 }], ['the large view', { large: true }]]) {
+    await L(x => __lumina.logic().setState(x), set); await wait(300);
+    await key('Slash', 400);
+    const s = await st();
+    ok(s.ask === '' && s.focus && !s.glance && !s.large, '6: / over ' + nm + ' opens the line, focused', s);
+    await key('Escape', 300); await key('Escape', 300);
+  }
+  // keys that arrive before the line has the focus (the same task as the /) are the line's, not Pick's
+  const k0 = await L(() => __lumina.logic().state.undo.length);
+  await L(() => { for (const k of ['/', 'n', 'i', 'g', 'h', 't']) window.dispatchEvent(new KeyboardEvent('keydown', { key: k, code: k === '/' ? 'Slash' : 'Key' + k.toUpperCase(), bubbles: true, cancelable: true })); });
+  await wait(600);
+  const s = await st();
+  ok(s.ask === 'night' && s.focus && (await L(() => __lumina.logic().state.undo.length)) === k0, '6: "/night" typed in one burst lands in the line, nothing in Pick', s);
+  await ctx.close();
+}
+await finish();

@@ -16,7 +16,7 @@ const times = ['2026:09:01 10:00:00', '2026:09:01 10:05:00', '2026:09:01 10:10:0
 (await makeJpegs(browser, times.length)).forEach((j, i) => fs.writeFileSync(path.join(dir, 'DSC0' + (1001 + i) + '.ARW'), tiff({ date: times[i], jpeg: j })));
 
 const start = async (ask, opt = {}) => {
-  const bridge = new Bridge(), o = await open(browser, bridge, { ask, ...opt }), page = o.page;
+  const bridge = new Bridge(); if (opt.prep) opt.prep(bridge); const o = await open(browser, bridge, { ask, ...opt }), page = o.page;
   bridge.pending = dir; await page.evaluate(() => __lumina.openFolder());
   await page.waitForFunction(() => { const l = __lumina.logic(); return l.real && l.real.length === 9 && !l.state.realLoad; }, null, { timeout: 60000 });
   await page.evaluate(() => { const l = __lumina.logic(); l.setView('cull'); l.setState({ tour: null }); }); await page.waitForTimeout(500);
