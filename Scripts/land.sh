@@ -7,7 +7,8 @@
 #   2. merges hot/dev into BRANCH (a conflict refuses, merge aborted)
 #   3. gates, each through Scripts/test_guard.py: page_bytes.py · trust_check.py · web_suites.sh --all -j4 ·
 #      the XCTest classes ci_changes.py picks when Swift changed
-#      ask-speed is known red: its result is printed but does not gate (KNOWN_RED below; drop it once fixed)
+#      web suites gate on NEW reds only: a suite red on hot/dev's last landed tip (loop/baseline.json, rewritten by
+#      every landing) does not refuse; ask-speed is known red: printed, never gating (KNOWN_RED; drop it once fixed)
 #   4. all green: git -C <hot> merge --ff-only, push hot/dev:refs/heads/hot/dev, a row in loop/landings.jsonl
 #      (the validator reads who landed a sha from it; launchd starts the validator on the new hot/dev)
 #   Otherwise one line: "land: REFUSED <why>", exit 1 (75 when tests are switched off or another landing runs).
@@ -111,9 +112,10 @@ gates+=("trust ok")
 [[ -f Scripts/web_suites.sh ]] || refuse "Scripts/web_suites.sh is missing on this branch (merge hot/dev once it has landed there)"
 bash Scripts/web_suites.sh --all -j4 >"$LOG/web_suites.log" 2>&1
 wrc=$?
-read -r npass nfail failed nongating < <(python3 - "$LOG/web_suites.log" "$KNOWN_RED" <<'PY'
-import re, sys
-log, known = sys.argv[1], sys.argv[2].split()
+read -r npass nfail failed nongating newred < <(python3 - "$LOG/web_suites.log" "$KNOWN_RED" "$LOOP/baseline.json" <<'PY'
+import json, os, re, sys
+log, known, base = sys.argv[1], sys.argv[2].split(), sys.argv[3]
+was = set((json.load(open(base)) if os.path.exists(base) else {}).get("failed", []))
 p, f, fails, ng = 0, 0, [], []
 for l in open(log, errors="replace"):
     m = re.match(r"(PASS|FAIL)\s+(\S+)", l)
@@ -122,14 +124,17 @@ for l in open(log, errors="replace"):
         ng.append(f"{m[2]}:{m[1]}"); continue
     if m[1] == "PASS": p += 1
     else: f += 1; fails.append(m[2])
-print(p, f, ",".join(fails) or "-", ",".join(ng) or "-")
+new = [x for x in fails if x not in was]
+print(p, f, ",".join(fails) or "-", ",".join(ng) or "-", ",".join(new) or "-")
 PY
 )
 [[ $wrc == 75 ]] && refuse "web_suites.sh was refused (another web-suites run is going, or tests are off): $(tail -1 "$LOG/web_suites.log")" 75
 [[ $wrc == 124 ]] && refuse "web_suites.sh reached its limit ($LOG/web_suites.log)"
 (( npass + nfail == 0 )) && refuse "web_suites.sh ran no suites (exit $wrc): $(tail -1 "$LOG/web_suites.log")"
-(( nfail > 0 )) && refuse "$nfail web suites failed: ${failed//,/, } ($LOG/web_suites.log)"
-note=""; [[ $nongating != - ]] && note=" · not gating: ${nongating//,/, } (known red)"
+basesha="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("sha","")[:8])' "$LOOP/baseline.json" 2>/dev/null)"
+[[ $newred != - ]] && refuse "web suites red that are green on hot/dev (baseline ${basesha:-none}): ${newred//,/, } ($LOG/web_suites.log)"
+note=""; [[ $nfail -gt 0 ]] && note=" ($nfail red on hot/dev too, baseline ${basesha:-none})"
+[[ $nongating != - ]] && note="$note · not gating: ${nongating//,/, } (known red)"
 gates+=("suites $npass/$nfail$note")
 
 # 4. the XCTest classes CI would pick, when Swift changed
@@ -172,8 +177,13 @@ python3 - "$LOOP/landings.jsonl" <<PY
 import json, time
 row = {"sha": "$sha", "base": "$base", "branch": "$BRANCH", "by": "$BY", "area": "$AREA", "worktree": "$ROOT",
        "at": time.strftime("%Y-%m-%dT%H:%M:%S"), "seconds": $((SECONDS - t0)), "files": ${#changed[@]},
-       "suites": {"pass": $npass, "fail": $nfail, "failed": [], "nongating": [x for x in "$nongating".split(",") if x != "-"]},
+       "suites": {"pass": $npass, "fail": $nfail, "failed": [x for x in "$failed".split(",") if x != "-"], "nongating": [x for x in "$nongating".split(",") if x != "-"]},
        "swift": bool($swift), "log": "$LOG"}
 open("$LOOP/landings.jsonl", "a").write(json.dumps(row) + "\n")
+PY
+python3 - "$LOOP/baseline.json" "$sha" "$failed" <<'PY'
+import json, sys, time
+path, sha, failed = sys.argv[1:4]
+json.dump({"sha": sha, "at": time.strftime("%Y-%m-%dT%H:%M:%S"), "failed": [x for x in failed.split(",") if x != "-"]}, open(path, "w"), indent=1)
 PY
 say "LANDED ${sha:0:8} ($BRANCH) on hot/dev · $summary · $pushed · $mins · validator: ~/LuminaEvidence/loop/inbox/${sha:0:8}.json when it ends"

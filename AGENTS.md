@@ -271,7 +271,8 @@ hot/dev (`~/Library/Caches/com.lumina.dev/hot`, what Lumina Dev hot-reloads) mov
 sha is validated on its own. Files live in `~/LuminaEvidence/loop/`.
 - **Land:** from your branch's worktree, everything committed: `bash Scripts/land.sh --by <your session id> --area <area>`
   (areas: ask-line canvas dock-dnd bursts-faces pro-basics speed native; remembered per branch). It merges hot/dev in, runs
-  `page_bytes.py`, `trust_check.py`, `web_suites.sh --all -j4` (ask-speed known red: reported, not gating) and the XCTest
+  `page_bytes.py`, `trust_check.py`, `web_suites.sh --all -j4` (gates on suites red here but green on the last landed tip,
+  `loop/baseline.json`; ask-speed known red: reported, never gating) and the XCTest
   classes `ci_changes.py` picks, each through `test_guard.py`, then fast-forwards hot/dev and pushes it. Anything red: one
   `land: REFUSED <why>` line, nothing lands. `--dry-run` stops before the fast-forward. One landing at a time.
 - **Pull work:** `python3 Scripts/issue.py list --area <area> --open` → `take ID --by <session>` → fix it with a headless
@@ -282,7 +283,8 @@ sha is validated on its own. Files live in `~/LuminaEvidence/loop/`.
   `OUTDIR/<name>.json`: `prosim` {personas: {name: {min_per_1000, keep_agreement}}}, `speed` {next_photo_p95_ms,
   zoom100_p95_ms}), the planner's newest held-out eval. Then a row in `scoreboard.jsonl` (`python3 Scripts/scoreboard.py`),
   a `regression` issue for each number worse than the last row beyond `scoreboard.TOLERANCE`, and `inbox/<sha8>.json`
-  (verdict, who landed it, what changed) for the live-loop worker and the coordinator. Never LUMINA_LONG.
+  (verdict, who landed it, what changed) for the live-loop worker and the coordinator. Never LUMINA_LONG; never
+  opens Release Lumina or Skim (the probe's window is invisible).
 - **Stop:** `bash Scripts/stop_tests.sh` stops a run and clears the queue; `--off` stops everything (the validator queues
   nothing while `.tests-off` exists). `python3 Scripts/validator.py status | uninstall | install`.
 
