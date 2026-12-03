@@ -96,6 +96,15 @@ plan path 35 → 38 / 96 after A14; technical asks LMS plan **101 / 157** steps 
 intents shown as do-steps); SigLIP `/text` during a fill p95 202 → 66 ms; stall: footer ≤ 21 ms, keys 7–19 ms
 during a model stall, the result itself stalls (no timeout in the page).
 
+Also running in Cursor on 2026-12-02 evening (owner's own prompts, not QUEUE rows): **Gemini is implementing
+(1) fixing blown skies and (2) handling all common device inputs.** Both are app work (page / look / Swift),
+outside the Argon file list in the landing protocol, so expect commits on `cursor/argon` (or another branch)
+that touch `design/handoff/lumina-cull/`, `Lumina/Sets/Look/` or `plumbing.js`. Before landing: run the page
+fixtures, `node Tests/web/plumbing-harness.mjs`, `page_bytes.py` 13 / 13, `trust_check.py`; a look change
+needs the parity gate (`make parity-check`, held-out tolerance in AGENTS.md "Parity"); a device-input change
+must keep the probe's key / scroll scenarios green (`probe.sh smoke`, ask first). Ask the owner which branch
+Gemini is on if STATUS.md does not say.
+
 ## 6. Open owner decisions
 
 - Notarised DMG: needs the notarytool keychain profile name (`NOTARY_PROFILE`).
