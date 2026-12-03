@@ -99,6 +99,11 @@ ok(nk === home.stacks.split(' ').length, '"pick the sharpest in each stack": one
 // 8. select, the large view, back = esc
 await L(id => __l().setState({ cur: id, sel: {} }), home.cur); await wait(200);
 said = await ask('select all'); s = await snap(); ok(s.sel.split(',').length === home.cells.split(' ').length, '"select all" = ⌘A', [said, s.sel.split(',').length]); await undo(); ok((await snap()).sel === '', '⌘Z clears it');
+// a row selected (the page's extendRows: what a drag across rows selects), then one more; one ⌘Z each
+const rowOf = await L(() => { const l = __l(), c = l.curCell(); return { here: l.rowCells(c.ri).map(x => x.id).sort().join(','), next: l.rowCells(c.ri).concat(l.rowCells(c.ri + 1)).map(x => x.id).sort().join(',') }; });
+said = await ask('select this row'); s = await snap(); ok(s.sel === rowOf.here && /in play · 1 row/.test(said), '"select this row": the cursor\'s row, as extendRows selects it', [said, s.sel, rowOf.here]);
+said = await ask('and the next row'); s = await snap(); ok(s.sel === rowOf.next && /2 rows/.test(said), '"and the next row": one more row in the selection', [said, s.sel]);
+await undo(); ok((await snap()).sel === rowOf.here, '⌘Z: back to the one row'); await undo(); ok((await snap()).sel === '', '⌘Z: nothing selected');
 said = await ask('open it'); s = await snap(); ok(s.large, '"open it": the large view (Space)', said); await key('Escape', 500); ok(!(await snap()).large, 'esc closes it, as after Space');
 const deep = () => L(() => { window.luminaCanvas.apply([{ op: 'group', by: 'body' }], 'by camera'); window.luminaCanvas.apply([{ op: 'group', by: 'lens' }], 'by lens'); }).then(() => wait(600));
 await deep(); ok((await snap()).at === 2, '(two arrangements deep)'); await key('Escape', 500); const escd = await snap(); await L(() => window.luminaCanvas.reset()); await wait(400); await deep();

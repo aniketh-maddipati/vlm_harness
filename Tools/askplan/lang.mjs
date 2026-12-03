@@ -32,7 +32,7 @@ const A = (t, req) => ({ t, req: !!req });
 export const OPS = {
   // select
   view:     { cat: 'select', target: 'photos', change: false, cost: 'view', args: {} },
-  select:   { cat: 'select', target: 'photos', change: false, cost: 'view', args: {} },
+  select:   { cat: 'select', target: 'photos', change: false, cost: 'view', args: { row: A('enum:here|next|prev') } },
   cursor:   { cat: 'select', target: 'photos', change: false, cost: 'view', args: {} },
   goto:     { cat: 'select', target: null, change: false, cost: 'view', args: { at: A('clock', 1) } },
   back:     { cat: 'select', target: null, change: false, cost: 'view', args: {} },
