@@ -186,8 +186,19 @@ if (ar && ar.length >= 4) { const mv = ar[3], tg = ar[1]; let tp; const cellsOf 
   for (let i = 0; i < 12; i++) await page.keyboard.press('ArrowLeft'); await wait(100); for (let i = 0; i < ar.indexOf(tg); i++) await page.keyboard.press('ArrowRight'); await wait(250);
   const k12b = await view(); await page.keyboard.press('Enter'); await wait(500);
   ok(k12b.hud.slot === 'before:' + tg && (await cellsOf()) === S12, '← →: the slot before the same photo; ⏎ = the same drop', [k12b.hud.slot, k12b.hud.say]); await undo();
+  // said: "put these before DSC01002" = the same drop
+  const tf = await L(id => __lumina.logic().data.byId[id].file.replace(/\.[^.]+$/, ''), tg); await pick([mv]); let said13 = await ask('put these before ' + tf);
+  ok((await cellsOf()) === S12, '"put these before ' + tf + '": the same order as the drop before it', [said13]); await undo();
   await L(() => window.luminaCanvas.reset()); await wait(500); }
 else ok(false, 'an arranged row with 4 photos', A);
+// 13. at home, said with a time: "move these after 12:04" = do(move to the photo at 12:04) = its row; "photos after 14:00" is still a find
+await L(() => { const el = __lumina.logic().scrollRef.current; if (el) el.scrollTop = 0; }); await wait(300);
+const h13 = await view(), at13 = await L(() => { const l = __lumina.logic(); return l.data.order.find(id => /^12:04/.test(l.data.byId[id].sec || '')); });
+r = await act({ op: 'move', ids: [a], to: { kind: 'to', anchor: at13 } }); const S13 = (await view()).rows; await undo();
+await pick([a]); const s13 = await ask('move these after 12:04'); const v13 = await view();
+ok(v13.rows === S13 && v13.rows !== h13.rows && v13.undo === h13.undo + 1, '"move these after 12:04": the same rows as do(move to the 12:04 photo), one undo step', [s13]); await undo();
+ok((await view()).rows === h13.rows, '⌘Z: as it was');
+
 
 ok(errors.length === 0, 'no page errors', errors.slice(0, 3));
 await browser.close(); fs.rmSync(tmp, { recursive: true, force: true });
