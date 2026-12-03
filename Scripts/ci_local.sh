@@ -147,12 +147,14 @@ if [[ $A_web == true ]]; then
     step "chromium: Stills web preview" 300 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/stills-preview.mjs"
     step "chromium: ask line (Pick)" 540 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/ask-line.mjs"
     step "chromium: ask line's canvas ops" 300 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/canvas-ops.mjs"
+    step "chromium: ask line drives the canvas" 300 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/ask-canvas.mjs"
     step "chromium: ask line (Save)" 360 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/ask-export.mjs"
     step "chromium: ask line: tags" 300 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/ask-tags.mjs"
     step "chromium: ask line: model" 240 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/ask-model.mjs"
     step "chromium: ask line: locate" 240 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/ask-locate.mjs"
     step "chromium: ask line: Release" 240 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/ask-release.mjs"
     step "chromium: ask line: phrasing" 300 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/ask-phrasing.mjs"
+    step "chromium: ask line: words + log" 180 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/ask-words.mjs"
   else
     skip "chromium: harness, grid zoom, preview" "no playwright@1.56.1 + Chromium (npm i -g playwright@1.56.1 && npx playwright install chromium)"
   fi

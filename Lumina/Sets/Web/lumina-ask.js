@@ -62,8 +62,8 @@ const PICK={
     {k:'is',v:'wide',w:['horizontal','horizontals','landscape','landscapes','in landscape','landscape orientation','wide']}
   ],
   verb:[
-    {k:'show',w:['show','find','only','just','show me','look for','search for','search','where are','where is','give me','bring up','pull up','filter','filter to','filter by','narrow to','isolate','select','limit to','zoom in on','pick out','pull out']},
-    {k:'keep',w:['keep','as a keeper','as keepers','as keeper','as a keep','as kept','as a pick','as picks','star','favorite','favourite','pick','accept','approve']},
+    {k:'show',w:['show','find','only','just','show me','look for','search for','search','where are','where is','give me','bring up','pull up','filter','filter to','filter by','narrow to','isolate','limit to','pull out']},
+    {k:'keep',w:['keep','as a keeper','as keepers','as keeper','as a keep','as kept','as a pick','as picks','star','favorite','favourite','accept','approve']},
     {k:'drop',w:['drop','unkeep','un-keep','reject','unpick','un-pick','unstar','un-star','unmark','un-mark','discard','trash','bin','scrap','as a reject','as rejects','as rejected','not a keeper']},
     {k:'best',w:['best','top','sharpest','strongest','finest','nicest','greatest']},
     {k:'group',w:['by','group by','split by','group','grouped by','organise by','organize by','arrange by','break down by','separate by','bucket by','cluster by']},
@@ -105,9 +105,35 @@ const PICK={
     {k:'each',v:true,w:['burst','bursts','each burst','every burst','per burst','per stack','each stack','every stack','from each burst','of each burst','in each burst','each sequence','every sequence','each series','each set','every set','each group','every group','each stack of','sequence','sequences']},
     {k:'each',v:'row',w:['first pass','clear the deck','clear deck','proposed picks','proposed','each row','every row','per row','each scene','every scene','per scene']}
   ],
-  // the stacks themselves: open them all, fold them back (read so the line answers; the step is the canvas's, plan says what is here today)
-  stacks:{open:['unfurl','unfold','expand','open up','open','spread out','fan out','unstack','un-stack','break up','split up','explode','uncollapse','ungroup','un-group','show every frame','show all frames','every frame','all frames'],
-    fold:['fold','fold up','fold back','fold them','collapse','close up','close','restack','re-stack','stack up','regroup','re-group','tuck away','put back']},
+  // the canvas's own moves, said (Pick only, owner 2026-12-03: "prompting … manipulate the fluid canvas like clicking would"): each is a click, key or pinch the
+  // page runs as its own (luminaCanvas.do). stacks: every stack open / folded; stack1: this one; zoom: a step (= / −), reset; breaks: time breaks (sec: the gap, ⌥ − =);
+  // goto: a time on the rail; move: to the row above / below / a row of their own (M, a drop); join / split: a stack made / taken apart; select; photo: the large view (Space); back: esc; done: row done (D).
+  // "3 per row" and "every 20 minutes" are read from their numbers (parse); "go to 9:30" takes the time after it.
+  canvas:[
+    {k:'stacks',v:'open',w:['unfurl','unfurl the stacks','unfurl stacks','unfurl all','unfurl them','expand','expand the stacks','expand stacks','expand all','expand them','open all stacks','open all the stacks','open the stacks','open stacks','open their stacks','open every stack','open up the stacks','spread them out','spread out','show every frame','show all frames','every frame','open up the bursts','open the bursts','open all the bursts','expand the bursts','unfurl the bursts','open up all the stacks','open up all stacks','open them up','open up all','open every','open them all','unfold','unfold the stacks','unfold them','fan out','fan them out']},
+    {k:'stacks',v:'fold',w:['fold','fold them','fold them up','fold up','fold the stacks','fold stacks','fold all','fold every stack','fold it all','collapse','collapse them','collapse the stacks','collapse all','close the stacks','close all stacks','close stacks','close them','restack','fold them back','fold back','fold it back','fold them back up','fold the stacks back','put them back','fold the bursts','collapse the bursts','fold all the stacks','re-stack']},
+    {k:'stack1',v:'open',w:['open this stack','open the stack','open stack','open it up']},
+    {k:'stack1',v:'fold',w:['fold this stack','fold the stack','close this stack','close the stack','close stack']},
+    {k:'zoom',v:1,w:['bigger','larger','zoom in','closer','bigger tiles','larger tiles','bigger photos','fewer per row','fewer a row']},
+    {k:'zoom',v:-1,w:['smaller','zoom out','smaller tiles','smaller photos','more per row','more a row']},
+    {k:'zoom',v:'reset',w:['reset zoom','reset the zoom','zoom reset','normal size','default size','home size','usual size']},
+    {k:'breaks',v:'scene',w:['by scene','by scenes','rows by scene','scene rows','in scenes']},
+    {k:'breaks',v:3600,w:['by the hour','by hour','by hours','hourly','every hour','per hour','hour by hour','rows by the hour','an hour a row','an hour per row']},
+    {k:'breaks',v:'auto',w:['breaks follow the zoom','follow the zoom','auto breaks','time breaks auto']},
+    {k:'breaks',v:'fine',w:['finer breaks','finer rows','more rows']},
+    {k:'breaks',v:'coarse',w:['coarser breaks','coarser rows','fewer rows','longer rows']},
+    {k:'goto',w:['go to','jump to','scroll to','take me to','skip to']},
+    {k:'move',v:-1,w:['the row above','row above','to the row above','into the row above','up a row','up one row','move up','the row before','row before']},
+    {k:'move',v:1,w:['the row below','row below','to the row below','into the row below','down a row','down one row','move down','the row after','row after']},
+    {k:'move',v:'new',w:['a row of their own','a row of its own','row of their own','row of its own','their own row','its own row','own row','a new row','new row','into a new row']},
+    {k:'join',w:['group these','group them','group those','stack these','stack them','stack those','make a stack','make one stack','into one stack','into a stack','join them','join these']},
+    {k:'split',w:['ungroup','ungroup them','unstack','unstack them','split the stack','split them up','split up','break up','break up the stack','break them up','out of the stack','out of their stack','out of its stack']},
+    {k:'select',w:['select','select these','select them','select those']},
+    {k:'photo',w:['open it','open this','open this photo','open the photo','open photo','full screen','fullscreen','show it big','large view','big view']},
+    {k:'back',w:['back','go back','step back','one back','previous view']},
+    {k:'done',w:['row done','done with this row','this row is done','finish this row','finish the row']}
+  ],
+  canvasNoop:['move','moving','move this','move this photo','move this one','move that one','pick the','pick out the'], /* pick the sharpest in each stack: the sharpest (best) keeps */ /* move this …: the cursor's photo, as the keys take it; "this" alone stays unread (keep this ≠ keep everything) */
   // ways of saying how to go through the photos that Pick already does: read, and skipped
   noop:['if none','if there are none','say so','let me know','tell me','if not','how many','which ones','what','which','do i have','have i got',
     'row by row','one by one','walk me through','walk through','go through','grouped together','grouped','together','anything','something','stuff',
@@ -625,6 +651,7 @@ for(const e of WORDS.scope) for(const w of e.w) TABLE.set(w,{t:'scope',k:e.k,v:e
 for(const e of WORDS.verb) for(const w of e.w) TABLE.set(w,Object.assign({t:'verb',k:e.k,key:e.key,dir:e.dir,by:e.by,say:e.w[0]},e.v!==undefined?{v:e.v}:{}));
 for(const e of WORDS.arr) for(const w of e.w) TABLE.set(w,{t:'arr',k:e.k,v:e.v,say:e.w[0]});
 for(const w of WORDS.noop) TABLE.set(w,{t:'noop'});
+if(!S){ for(const w of PICK.canvasNoop) TABLE.set(w,{t:'noop'}); for(const e of PICK.canvas) for(const w of e.w) TABLE.set(w,{t:'arr',k:e.k,v:e.v,say:e.w[0],cv:true}); } // the canvas's own moves: Pick's line only
 const lookOf=(key,dir)=>WORDS.verb.find(e=>e.k==='look'&&e.key===key&&e.dir===dir);
 const norm=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');
 const DAY=864e5, dayStart=ms=>{ const d=new Date(ms); d.setHours(0,0,0,0); return d.getTime(); };
@@ -654,6 +681,18 @@ const NUMW=['one','two','three','four','five','six','seven','eight','nine','ten'
 const clockOf=w=>{ const m=/^(\d{1,2})(?:[:.](\d{2}))?(am|pm)?$/.exec(w||''); if(!m) return null; let h=+m[1]; const mi=+(m[2]||0); if(h>23||mi>59||(!m[2]&&!m[3]&&h>12)) return null; if(m[3]==='pm'&&h<12) h+=12; if(m[3]==='am'&&h===12) h=0; return h*60+mi; };
 const hm=n=>Math.floor(n/60)+':'+String(n%60).padStart(2,'0');
 function timeSay(v){ if(v[0]>0&&v[1]<1440&&v[1]-v[0]===21) return 'around '+hm(v[0]+10); return v[0]===0?'before '+hm(v[1]):v[1]===1440?'after '+hm(v[0]-1):'between '+hm(v[0])+' and '+hm(v[1]-1); } // after and between hold the minute said
+// "3 per row" (zoom to that many columns), "every 20 minutes" / "1 h rows" (time breaks at that gap), the time after "go to" (the rail). Pick only.
+const PERW=/^(per|a|each|across|wide|columns?|cols?|to|on|in)$/, UNITW={min:60,mins:60,minute:60,minutes:60,m:60,h:3600,hr:3600,hrs:3600,hour:3600,hours:3600,s:1,sec:1,secs:1,second:1,seconds:1};
+function canvasAt(words,i,prev){ const w=words[i];
+  if(prev&&prev.t==='arr'&&prev.k==='goto'&&prev.v==null){ const at=/^(around|about|at|the)$/.test(w)?1:0, x=String(words[i+at]||'').replace(/-?ish$/,''), a=clockOf(x); if(a!=null){ const r=/^rows?$/.test(words[i+at+1]||'')?1:0; return {into:{v:a,say:'go to '+hm(a)},len:at+1+r}; } return null; }
+  if(/^(in|into|to)$/.test(w)&&words[i+1]==='a'&&words[i+2]==='row'&&words[i+3]==='of'&&/^(its|their)$/.test(words[i+4]||'')&&words[i+5]==='own') return {tok:{t:'arr',k:'move',v:'new',say:'a row of their own',cv:true},len:6}; /* in a row of its own: past the word list's four words, and before its "in a row" */
+  const n=/^\d+$/.test(w)?+w:NUMW.indexOf(w)>0?NUMW.indexOf(w)+1:0; /* "one per row" stays pick one */
+  if(n&&(words[i+1]==='per'||words[i+1]==='a'||words[i+1]==='to'||words[i+1]==='on'||words[i+1]==='each')&&/^(row|line)$/.test(words[i+2]||'')) return {tok:{t:'arr',k:'zoom',v:{per:n},say:n+' per row',cv:true},len:3};
+  if(n&&/^(across|wide|columns?|cols?)$/.test(words[i+1]||'')) return {tok:{t:'arr',k:'zoom',v:{per:n},say:n+' per row',cv:true},len:2};
+  const lead=/^(every|by|per|in|at)$/.test(w)?1:0, m=words[i+lead], u=words[i+lead+1], k=/^\d+$/.test(m||'')?+m:m==='an'||m==='one'?1:0;
+  if(k&&UNITW[u]&&(lead||/^(rows?|gaps?|breaks?)$/.test(words[i+lead+2]||''))){ const tail=/^(rows?|gaps?|breaks?)$/.test(words[i+lead+2]||'')?1:0; return {tok:{t:'arr',k:'breaks',v:k*UNITW[u],say:'every '+k+' '+u,cv:true},len:lead+2+tail}; }
+  const g=/^(\d+)(min|mins|m|h|hr|hrs)$/.exec(m||''); if(g&&(lead||/^(rows?|gaps?|breaks?)$/.test(words[i+lead+1]||''))){ const tail=/^(rows?|gaps?|breaks?)$/.test(words[i+lead+1]||'')?1:0; return {tok:{t:'arr',k:'breaks',v:+g[1]*UNITW[g[2]],say:'every '+g[1]+' '+g[2],cv:true},len:lead+1+tail}; }
+  return null; }
 function parse(text,ctx){
   ctx=ctx||{}; const raw=String(text||''), open=raw.length>0&&!/\s$/.test(raw);
   const words=raw.toLowerCase().replace(/[,;.!?]+(?=\s|$)/g,' ').replace(/[,;]+/g,' ').replace(/\b(lamp|street) (posts?|lights?)\b/g,(m,a,b)=>a==='lamp'?'lamppost':'streetlights').split(/\s+/).filter(Boolean).flatMap(w=>{ const m=/^(\d+|[a-z]{2,})(and|then)$/.exec(w); return m&&!KNOWN(ctx).has(w)&&(/^\d/.test(m[1])||KNOWN(ctx).has(m[1]))?[m[1],m[2]]:[w]; }) /* a word run into the next: towerand, 2and, itand */, toks=[]; let tail='', not=false, or=false;
@@ -684,6 +723,7 @@ function parse(text,ctx){
   for(let i=0;i<words.length;mark(i)){
     const w=words[i], prev=toks[toks.length-1], wantsBy=!!(prev&&prev.t==='verb'&&prev.k==='group'&&prev.by==null);
     if(S&&S.read){ const r=S.read(words,i,ctx); if(r){ scope(r.tok); i+=r.len; continue; } } // the surface's own readings: a length, a frame rate
+    if(!S){ const cr=canvasAt(words,i,prev); if(cr){ if(cr.tok) toks.push(cr.tok); else if(cr.into) Object.assign(prev,cr.into); i+=cr.len; continue; } } // the canvas's moves said with a number: 3 per row, every 20 minutes, go to 9:30
     if(/^[+-]?\d+(\.\d+)?$/.test(w)){ // a number belongs to the verb before it: best 5, warmer 300
       if(prev&&prev.t==='verb'&&(prev.k==='best'||prev.k==='look')&&prev.n==null){ prev.n=Math.abs(+w); i++; continue; } }
     if((w==='row'||w==='rows')&&prev&&prev.t==='scope'&&prev.k==='time'){ i++; continue; } // the 9:19 row is the time itself
@@ -695,9 +735,6 @@ function parse(text,ctx){
     if(EDGE[w]&&words[i+1]!=='pass'){ const nx=words[i+1]||'', k=/^\d+$/.test(nx)?+nx:NUMW.indexOf(nx)+1||(nx==='few'||nx==='couple'?(nx==='few'?3:2):0); toks.push({t:'arr',k:'edge',v:{end:EDGE[w],n:k||1}}); i+=k?2:1; continue; } // the first photo, the last few
     if(w==='keep'&&/^\d+$/.test(words[i+1]||'')){ toks.push({t:'verb',k:'best',n:+words[i+1],say:'best'}); not=false; i+=2; continue; } // keep 2 of the westin: the best 2
     if((w==='clear'||w==='clean')&&/^(the rest|rest|everything else|all the rest|the others|others)\b/.test(words.slice(i+1).join(' '))){ toks.push({t:'verb',k:'drop',say:'drop'}); not=false; i++; continue; } // clear the rest: none of the others kept
-    { const SW=/^(stacks?|bursts?|them|frames|groups|sequences?|everything|all)$/, any=words.some(x=>SW.test(x)); let sv=null, sl=0;
-      if(any) for(const L of [4,3,2,1]){ if(i+L>words.length) continue; const p=words.slice(i,i+L).join(' '); for(const k of ['open','fold']) if(WORDS.stacks&&WORDS.stacks[k].includes(p)){ sv=k; sl=L; break; } if(sv) break; }
-      if(sv){ let j=i+sl; while(j<words.length&&/^(the|all|every|each|of|these|those|stacks?|bursts?|them|frames|groups|sequences?|back|up|out|again|everything)$/.test(words[j])) j++; toks.push({t:'arr',k:'stacks',v:sv,say:sv==='open'?'open every stack':'fold every stack'}); not=false; i=j; continue; } } // unfurl the stacks, fold them back
     if(w==='but'&&prev&&prev.t==='scope'&&prev.k==='where'&&prev.v==='all'){ toks.pop(); not=true; i++; continue; } // everything but the skyline
     const nw=NUMW.indexOf(w)+1; // best one, best three
     if(nw&&prev&&prev.t==='verb'&&prev.k==='best'&&prev.n==null){ prev.n=nw; i++; continue; }
@@ -709,6 +746,7 @@ function parse(text,ctx){
     { let nl=0; for(const L of [3,2]){ if(i+L<words.length&&WORDS.not.includes(words.slice(i,i+L).join(' '))){ nl=L; break; } } if(nl){ not=true; i+=nl; continue; } } // get rid of the dark ones, other than the westin
     let hit=null,len=0; for(const L of [4,3,2,1]){ if(i+L>words.length) continue; const p=words.slice(i,i+L).join(' '); if(TABLE.has(p)){ hit=TABLE.get(p); len=L; break; } }
     if(hit&&hit.t==='noop'){ i+=len; continue; }
+    if(hit&&hit.cv&&hit.k==='stacks') while(i+len<words.length&&/^(the|all|every|each|of|them|these|those|stacks?|bursts?|back|up|out|again|frames)$/.test(words[i+len])) len++; // unfurl all the stacks, fold all of them back: one step
     if(hit){ if(hit.t==='scope') scope(hit); else { const t=Object.assign({},hit); if(t.by==null) delete t.by; if(t.k==='best'&&words[i-1]==='the'&&!/^(ones|shots|photos|pictures|pics|frames|images|takes|few)$/.test(words[i+len]||'')) t.one=true; /* keep the sharpest westin: the one */ toks.push(t); not=false; } i+=len; continue; }
     if(WORDS.says.includes(w)&&i+1<words.length){ scope({t:'scope',k:'text',v:words[i+1],say:'says '+words[i+1]}); i+=2; continue; }
     const nm=named(i); if(nm&&nm.exact){ scope(nm.tok); i+=nm.len; continue; }
@@ -742,11 +780,12 @@ function statement(toks){
       if(v.k==='group'&&verb&&verb.k!=='show'&&verb.k!=='group'){ if(v.by) arr.groupBy=v.by; continue; }
       if(verb&&verb.k==='group'&&v.k!=='show'&&v.k!=='group'){ if(verb.by) arr.groupBy=verb.by; verb=v; continue; }
       if(!verb||verb.k==='show'||t.k!=='show') verb=v; } // "show" never replaces a verb that changes something
-    else if(t.t==='arr'){ if(t.k==='each') arr.each=t.v==='row'?'row':true; else if(t.k==='group') arr.groupBy=t.v; else if(t.k==='order') arr.orderBy=t.v==null?null:t.v; else if(t.k==='mark') arr.mark=t.v; else if(t.k==='mode') arr.mode=t.v; else if(t.k==='lock') arr.lock=t.v; else if(t.k==='tie') arr.tie=true; else if(t.k==='edge') arr.edge=t.v; else if(t.k==='stacks') arr.stacks=t.v; }
+    else if(t.t==='arr'&&t.cv){ const C=arr.canvas||(arr.canvas=[]), L=C[C.length-1]; if(t.k==='zoom'&&typeof t.v==='number'&&L&&L.k==='zoom'&&typeof L.v==='number') L.v+=t.v; else C.push({k:t.k,v:t.v===undefined?null:t.v}); } // the canvas's moves, in the order said: bigger bigger is two steps
+    else if(t.t==='arr'){ if(t.k==='each') arr.each=t.v==='row'?'row':true; else if(t.k==='group') arr.groupBy=t.v; else if(t.k==='order') arr.orderBy=t.v==null?null:t.v; else if(t.k==='mark') arr.mark=t.v; else if(t.k==='mode') arr.mode=t.v; else if(t.k==='lock') arr.lock=t.v; else if(t.k==='tie') arr.tie=true; else if(t.k==='edge') arr.edge=t.v; }
     else unknown.push(t.w);
   }
   { const narrow=scope.some(c=>c.k==='hi'&&!c.not&&c.v!=='blown'); if(narrow) for(let k=scope.length-1;k>=0;k--) if(scope[k].k==='hi'&&!scope[k].not&&scope[k].v==='blown'){ const was=scope[k]; scope.splice(k,1); if(!was.or&&scope[k]&&scope[k].or) delete scope[k].or; } } // blown but fixable is fixable
-  const A2={}; for(const k of ['each','edge','groupBy','orderBy','tie','mark','mode','lock','stacks']) if(k in arr) A2[k]=arr[k]; // one key order, so a statement reads back equal
+  const A2={}; for(const k of ['each','edge','groupBy','orderBy','tie','mark','mode','lock','canvas']) if(k in arr) A2[k]=arr[k]; // one key order, so a statement reads back equal
   if(A2.each&&verb&&verb.k==='best'&&verb.n===1) verb.n=null;
   if(verb&&verb.k==='best'&&verb.n==null&&!A2.each){ verb={k:'show'}; if(!('orderBy' in A2)) A2.orderBy='sharp'; } // best takes for the bund: those, best first // the best one of each burst is one per burst, not one in all
   if((!verb||verb.k==='show')&&A2.groupBy){ verb={k:'group',by:A2.groupBy}; delete A2.groupBy; } // "no two alike" alone is the grouping itself
@@ -887,6 +926,17 @@ function resolve(st,items,ctx){
   return {ids:set.map(it=>it.id),set,steps,missing};
 }
 
+// ---- the canvas's moves, as words: the crumb, the report before the canvas says its own, the phrase back ---------------------------
+const tdSay=s=>s==='scene'?'rows by scene':s==='auto'?'breaks follow the zoom':s==='fine'?'finer breaks':s==='coarse'?'coarser breaks':'rows at '+(s>=3600?s/3600+' h':s>=60?s/60+' min':s+' s')+' gaps';
+function cvSay(x){ const v=x.v; switch(x.k){ case 'stacks': return v==='open'?'every stack open':'stacks folded'; case 'stack1': return v==='open'?'this stack open':'stack folded';
+  case 'zoom': return v==='reset'?'reset zoom':v&&v.per?v.per+' per row':v>0?(v>1?v+' steps ':'')+'bigger':(v<-1?-v+' steps ':'')+'smaller'; case 'breaks': return tdSay(v); case 'goto': return v==null?'go to ?':'go to '+hm(v);
+  case 'move': return v==='new'?'a row of their own':v<0?'to the row above':'to the row below'; case 'join': return 'into one stack'; case 'split': return 'out of the stack'; case 'select': return 'select';
+  case 'photo': return 'large view'; case 'back': return 'back'; case 'done': return 'row done'; } return x.k; }
+// a canvas step as the op the page runs (luminaCanvas.do): ids are the photos it works on when the phrase named some, or a step before found some ("storefronts, open their stacks")
+function cvOp(x,ids){ const o={op:x.k}; if(x.k==='zoom'){ if(x.v&&x.v.per) o.per=x.v.per; else o.v=x.v; } else if(x.k==='breaks'){ if(typeof x.v==='number') o.sec=x.v; else if(x.v==='scene') o.sec=0; else o.v=x.v; } else if(x.k==='goto') o.min=x.v; else if(x.v!=null) o.v=x.v;
+  if(ids&&['stack1','move','join','split','select','photo'].includes(x.k)) o.ids=ids.slice(); return o; }
+const CVO=['stacks','stack1','zoom','breaks','goto','move','join','split','select','photo','back','done'];
+
 // ---- statement → ordinary edits ------------------------------------------------------------------
 // ops: view (which photos show), group (rows by), keep / unkeep (ids), look (ids, key, by: a relative move the Edit step solves per photo).
 // undo: the ops that put it back. view and group go back to whatever was there, which the page holds ({restore:true}).
@@ -901,14 +951,14 @@ function plan(st,items,ctx){
   if(v.k==='best'&&!v.n&&!(st.arr&&st.arr.each)) return no('best how many?');
   if(v.k==='group'&&!v.by) return no('by what? day, camera, lens, source, similar, focus, highlights');
   const A=st.arr||{}; if('orderBy' in A&&!A.orderBy) return no('rank by what? focus, time');
-  if(A.stacks&&!(ctx.can&&ctx.can.stacks)) return no(A.stacks==='open'?'every stack open at once isn’t a step yet · ⇧→ opens the stack you’re on':'stacks fold on their own · ↑ folds the one that is open'); // the canvas's step, when it has one (ctx.can.stacks)
   const xo=[],xu=[],xs=[]; // what the canvas does with the result: order, marks, a way of working, locks
   if(A.groupBy){ xo.push({op:'group',by:A.groupBy}); xu.push({op:'group',restore:true}); xs.push(A.groupBy==='none'?'one row':'by '+(A.groupBy==='body'?'camera':A.groupBy==='src'?'source':A.groupBy==='hi'?'highlights':A.groupBy)); }
   if(A.orderBy){ xo.push({op:'order',by:A.orderBy==='newest'?'time':A.orderBy,dir:A.orderBy==='sharp'||A.orderBy==='newest'?'desc':'asc'}); xu.push({op:'order',restore:true}); xs.push(A.orderBy==='time'?'in time order':A.orderBy==='newest'?'newest first':'ranked by focus'+(A.tie?', ties by time':'')); }
   if(A.mark){ xo.push({op:'mark',what:A.mark}); xu.push({op:'mark',what:null}); xs.push('focus marks'); }
   if(A.mode){ xo.push({op:'mode',v:A.mode}); xu.push({op:'mode',v:null}); xs.push('pick one per row'); }
   if(A.lock!=null){ xo.push({op:'lock',v:A.lock}); xu.push({op:'lock',v:!A.lock}); xs.push(A.lock?'decided rows locked':'rows unlocked'); }
-  const plus=p=>{ if(!p.ok||!xo.length) return p; p.ops=p.ops.concat(xo); p.undo=xu.concat(p.undo); p.report=(p.report?p.report+' · ':'')+xs.join(' · '); return p; };
+  const CV=A.canvas||[]; if(CV.some(x=>x.k==='goto'&&x.v==null)) return no('go to what time? say one: go to 9:30'); if(CV.length&&st.unknown.length) return no('"'+st.unknown[0]+'" is not a word it knows'); /* unfurl the clouds: never every stack */
+  const plus=p=>{ if(p.ok&&CV.length){ const ids=st.scope.length||ctx.view?r.ids:null, cs=CV.map(cvSay); if(st.scope.length&&CV.every(x=>['stack1','move','join','split','select','photo'].includes(x.k))&&p.ops.length===1&&p.ops[0].op==='view'){ p.ops=[]; p.undo=[]; p.report=''; } /* the photos named are what the step works on (select the storefronts), not a filter */ CV.forEach(x=>{ xo.push(cvOp(x,ids)); xu.push({op:x.k,restore:true}); }); xs.push(...cs); p.canvasSay=cs; } if(!p.ok||!xo.length) return p; p.ops=p.ops.concat(xo); p.undo=xu.concat(p.undo); p.report=(p.report?p.report+' · ':'')+xs.join(' · '); return p; };
   const r=resolve(st,items,ctx); if(r.missing.length) return no(({sig:'focus and exposure',tags:'what is in the photos',text:'text in the photos'}[r.missing[0]]||r.missing[0])+' has not been measured for this shoot yet');
   const who=st.scope.length?st.scope.map(chipText).join(', '):ctx.view?'these':'everything', n=r.ids.length, photos=k=>k+' photo'+(k===1?'':'s');
   if(v.k==='group'&&!(st.scope.length&&!n)){ const ops=[{op:'group',by:v.by}], undo=[{op:'group',restore:true}];
@@ -991,6 +1041,7 @@ function phrase(st){
   if(A.edge) out.push(edgeSay(A.edge));
   if('orderBy' in A) out.push(A.orderBy?'rank by '+(A.orderBy==='sharp'?'focus':A.orderBy):'rank'); if(A.tie) out.push('tiebreak');
   if(A.mark) out.push('in or out'); if(A.mode) out.push('pick one'); if(A.lock!=null) out.push(A.lock?'lock rows':'unlock');
+  (A.canvas||[]).forEach(x=>{ const e=PICK.canvas.find(e=>e.k===x.k&&e.v===x.v); out.push(e?e.w[0]:x.k==='zoom'&&x.v&&x.v.per?x.v.per+' per row':x.k==='zoom'?(x.v>0?'bigger':'smaller'):x.k==='breaks'?'every '+(x.v>=3600?x.v/3600+' h':x.v/60+' min'):x.k==='goto'&&x.v!=null?'go to '+hm(x.v):x.k); });
   return out.join(' ');
 }
 
@@ -1023,7 +1074,7 @@ function complete(text,ctx){
 function arrSteps(st){ const A=st&&st.arr||{}, out=[];
   if(A.groupBy) out.push(A.groupBy==='none'?'one row':'by '+(A.groupBy==='body'?'camera':A.groupBy==='src'?'source':A.groupBy==='hi'?'highlights':A.groupBy));
   if('orderBy' in A) out.push(A.orderBy==='time'?'time order':A.orderBy==='newest'?'newest first':A.orderBy?'rank by focus':'rank by ?'); if(A.tie) out.push('ties by time');
-  if(A.mark) out.push('in or out'); if(A.mode) out.push('pick one'); if(A.lock!=null) out.push(A.lock?'lock rows':'unlock');
+  if(A.mark) out.push('in or out'); if(A.mode) out.push('pick one'); if(A.lock!=null) out.push(A.lock?'lock rows':'unlock'); (A.canvas||[]).forEach(x=>out.push(cvSay(x)));
   return out; }
 
 // ---- steps in a row: "the goodfellas ones in a row, then sharpest first, then clear the rest" -------------------
@@ -1064,7 +1115,7 @@ function chain(text,items,ctx){
     if(S&&!named&&!(ch&&S.toks.some(t=>t.t==='verb'&&CHANGE(t)))&&!S.rest){ S.toks=S.toks.concat(P.toks); S.idx.push(i); return; }
     segs.push({toks:P.toks.slice(),idx:[i],rest:st.scope.some(c=>c.k==='rest')}); });
   let work=items.map(it=>Object.assign({},it)), cur=ctx.view||null; const hist=[], kept0=new Map(items.map(it=>[it.id,!!it.kept])), mark0=new Map(items.map(it=>[it.id,it.mark||null])), arr={}, rng=[], AO=['group','order','mark','mode','lock'];
-  let view=null, viewOp='view', n=0; const carried=[], reports=[], fail=(k,why)=>{ one.plan={ok:false,why:(segs.length>1?'step '+(segs[k].idx[0]+1)+': ':'')+why,ops:[],undo:[],n:0,report:''}; return one; };
+  let view=null, viewOp='view', n=0; const carried=[], cvs=[], cvSaid=[], reports=[], fail=(k,why)=>{ one.plan={ok:false,why:(segs.length>1?'step '+(segs[k].idx[0]+1)+': ':'')+why,ops:[],undo:[],n:0,report:''}; return one; };
   for(let k=0;k<segs.length;k++){ const S=segs[k], st=statement(S.toks), all=st.scope.some(c=>c.k==='where'&&c.v==='all'&&!c.not);
     let base=work, c2=Object.assign({},ctx,{view:null,rest:null});
     if(S.rest){ let h=null; for(let j=hist.length-1;j>=0&&!h;j--){ const H=hist[j]; for(const [from,out] of [[H.found,H.set],[H.base||new Set(work.map(it=>it.id)),H.found]]){ const r=[...from].filter(id=>!out.has(id)); if(r.length){ h=new Set(r); break; } } } // the rest of what the step found (best 2 of these: the others), else of what it looked at
@@ -1075,7 +1126,7 @@ function chain(text,items,ctx){
     if(!p.ok&&(p.why==='already kept'||p.why==='none of these are kept'||p.done||(S.rest&&!c2.rest.size&&CHANGE(st.verb)))) p={ok:true,why:'',ops:[],undo:[],n:0,report:S.rest&&!c2.rest.size?'':p.why}; // nothing to change there: the step is done
     if(!p.ok) return fail(k,p.why||'nothing to do');
     const pool=c2.view?base.filter(it=>c2.view.has(it.id)):base, set=new Set(st.scope.length||(st.arr&&(st.arr.edge||st.arr.each))||(st.verb&&st.verb.k==='best')?resolve(st,pool,c2).ids:pool.map(it=>it.id));
-    for(const o of p.ops){ if(o.op==='view'||o.op==='select'||o.op==='narrow'){ view=o.ids.slice(); viewOp=o.op; } else if(o.op==='lookBy'||o.op==='look') carried.push(o); /* a look step (Pick's goes to Edit, Skim's lookBy) rides through */ else if(o.op==='markAs') o.ids.forEach(id=>{ const it=work.find(x=>x.id===id); if(it) it.mark=o.v; }); else if(o.op==='keep'||o.op==='unkeep'){ const want=o.op==='keep'; o.ids.forEach(id=>{ const it=work.find(x=>x.id===id); if(it) it.kept=want; }); } else if(o.op==='range') rng.push(o); else if(AO.includes(o.op)) arr[o.op]=o; }
+    for(const o of p.ops){ if(o.op==='view'||o.op==='select'||o.op==='narrow'){ view=o.ids.slice(); viewOp=o.op; } else if(o.op==='lookBy'||o.op==='look') carried.push(o); /* a look step (Pick's goes to Edit, Skim's lookBy) rides through */ else if(o.op==='markAs') o.ids.forEach(id=>{ const it=work.find(x=>x.id===id); if(it) it.mark=o.v; }); else if(o.op==='keep'||o.op==='unkeep'){ const want=o.op==='keep'; o.ids.forEach(id=>{ const it=work.find(x=>x.id===id); if(it) it.kept=want; }); } else if(o.op==='range') rng.push(o); else if(CVO.includes(o.op)) cvs.push(o); else if(AO.includes(o.op)) arr[o.op]=o; } if(p.canvasSay) cvSaid.push(...p.canvasSay);
     const found=st.scope.length?new Set(pool.filter(it=>matches(it,st.scope,c2)).map(it=>it.id)):new Set(pool.map(it=>it.id));
     hist.push({base:cur&&!all?new Set(cur):null,found,set}); cur=set; n=p.n; if(p.report) reports.push(p.report);
     S.idx.forEach(i=>one.steps[i]={q:parts[i],st:Ps[i].st,say:clauseSay(Ps[i].st,i>0||!!ctx.view)}); one.steps[S.idx[S.idx.length-1]].n=p.n; one.segs.push({st,plan:p}); }
@@ -1088,8 +1139,9 @@ function chain(text,items,ctx){
   if(mk.length){ const to=new Map(), was=new Map(), put=(M,k,id)=>{ if(!M.has(k)) M.set(k,[]); M.get(k).push(id); }; mk.forEach(it=>{ put(to,it.mark||null,it.id); put(was,mark0.get(it.id),it.id); }); to.forEach((ids,v)=>ops.push({op:'markAs',ids,v})); was.forEach((ids,v)=>undo.push({op:'markAs',ids,v})); }
   carried.forEach(o=>{ ops.push(o); undo.unshift({op:o.op,ids:o.ids,key:o.key,by:-o.by}); }); /* a surface's look steps (Skim) ride through as they are */
   rng.forEach(o=>{ ops.push(o); undo.push({op:'range',restore:true,ids:o.parts.map(p=>p.id)}); }); // parts of clips (Skim): each step's ranges, in order
+  cvs.forEach(o=>{ ops.push(o); undo.unshift({op:o.op,restore:true}); }); // the canvas's moves (Pick), after what the steps show and keep, in the order said
   const ch=on.length+off.length+mk.length+rng.reduce((s,o)=>s+o.parts.reduce((a,p)=>a+p.spans.length,0),0); one.st=one.segs[one.segs.length-1].st;
-  one.plan={ok:true,why:'',ops,undo,n:ch||(view?view.length:n),report:reports.join(' → ')+(on.length&&off.length?' · keep '+on.length+', un-keep '+off.length:'')};
+  one.plan={ok:true,why:'',ops,undo,n:ch||(view?view.length:n),report:reports.join(' → ')+(on.length&&off.length?' · keep '+on.length+', un-keep '+off.length:'')}; if(cvSaid.length) one.plan.canvasSay=cvSaid;
   if(!ops.length) one.plan={ok:false,why:'nothing changes: '+(reports.join(' → ')||'no step does anything'),ops:[],undo:[],n:0,report:''};
   return one; }
 
@@ -1114,14 +1166,14 @@ function next(st,items,ctx,can,p){ ctx=ctx||context(items); can=can||{}; if(S&&S
 // ---- a word it doesn't know: the nearest word it does (a Vision label the shoot has first), never acted on ----------------------
 const lev=(a,b)=>{ let p=[...Array(b.length+1).keys()]; for(let i=1;i<=a.length;i++){ const c=[i]; for(let j=1;j<=b.length;j++) c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1)); p=c; } return p[b.length]; };
 function suggest(text,ctx){ ctx=ctx||{}; const P=parse(String(text||'').replace(/\s*$/,' '),ctx), U=P.toks.filter(t=>t.t==='unknown'); if(!U.length) return null;
-  const tags=(ctx.tags||[]).map(String), words=[...new Set(tags.concat(Object.keys(WORDS.scene).filter(k=>WORDS.scene[k].some(t=>tags.includes(t))),[...TABLE.keys()].filter(w=>!WORDS.stop.includes(w)&&w.length>2),(ctx.bodies||[]).concat(ctx.lenses||[]).map(x=>String(x).toLowerCase())))];
-  const near=w=>{ const lim=w.length<=4?1:w.length<=7?2:3; let best=null,d0=99; for(const x of words){ if(Math.abs(x.length-w.length)>lim) continue; const d=lev(w,x)-(tags.includes(x)?0.5:0); if(d<d0){ d0=d; best=x; } } return d0<=lim?best:null; };
+  const tags=(ctx.tags||[]).map(String), words=[...new Set(tags.concat(Object.keys(WORDS.scene).filter(k=>WORDS.scene[k].some(t=>tags.includes(t))),[...TABLE.keys()].filter(w=>!WORDS.stop.includes(w)&&w.length>2&&!TABLE.get(w).cv),(ctx.bodies||[]).concat(ctx.lenses||[]).map(x=>String(x).toLowerCase())))];
+  const near=w=>{ const fx=ctx.fixes&&ctx.fixes[w]; if(typeof fx==='string'&&fx) return fx; /* the Mac's fix (lumina.askWords: lemma or spelling), when the page has asked for it */ const lim=w.length<=4?1:w.length<=7?2:3; let best=null,d0=99; for(const x of words){ if(Math.abs(x.length-w.length)>lim) continue; const d=lev(w,x)-(tags.includes(x)?0.5:0); if(d<d0){ d0=d; best=x; } } return d0<=lim?best:null; };
   const known=P.toks.some(t=>t.t!=='unknown'), fix={}; let q=String(text||'');
   for(const u of U){ const n=near(u.w); fix[u.w]=n; q=q.replace(new RegExp('(^|\\s)'+u.w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?=\\s|$|[,;.!?])','i'),n?'$1'+n:'$1'); }
   q=q.replace(/\s{2,}/g,' ').trim(); const ok=q&&q!==String(text||'').trim()&&(known||Object.values(fix).some(Boolean));
   return ok?{q,word:U[0].w,to:fix[U[0].w]||null}:null; }
 
-return {judge,judgeWords,pickScore,propose,JUDGE,unknowns,WORDS,context,parse,paint,statement,matches,resolve,plan,glimpse,phrase,complete,chipText,arrSteps,clockOff,clauses,chain,unread,next,suggest};
+return {CVO,cvSay,judge,judgeWords,pickScore,propose,JUDGE,unknowns,WORDS,context,parse,paint,statement,matches,resolve,plan,glimpse,phrase,complete,chipText,arrSteps,clockOff,clauses,chain,unread,next,suggest};
 }
 // LuminaAsk is Pick's line, as before; LuminaAsk.surface('skim') is the same engine over clips, 'edit' over the look, 'export' over the Save and Export steps (each built once, when first asked for)
 const SURFACES={skim:SKIM,edit:EDIT,export:EXPORT}, BUILT={}, LuminaAsk=build(null);

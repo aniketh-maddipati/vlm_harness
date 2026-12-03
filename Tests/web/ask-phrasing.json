@@ -1,5 +1,5 @@
 {
-  "about": "Realistic asks on a Shanghai-like night card (owner 2026-12-03: \"these dont really work\"). Photos by index: 0-2 a shop window full of statues (one burst, a person in it), 3 a street, 4 neon signs (Coca-Cola), 5 a lit convenience store (a person), 6-7 the Westin sign (one burst), 8 the Bund skyline, 9 a crowd (kept), 10 a tower (kept), 11 a dark street. Clock 21:02-21:58. want: ids = the photos shown (a list of lists = any of them); kept = the photos kept after; step = the canvas step taken (group / order); say = the line's one-line answer (alone: nothing changed, and not an image match); keptN / keptMore = how many kept after; same = nothing changed; match = the image match is the right place for it; orSay = or, nothing shown, the line says this. Every ask also fails on \"is not a word it knows\" and on \"nothing here\" with photos shown.",
+  "about": "Realistic asks on a Shanghai-like night card (owner 2026-12-03: \"these dont really work\"). Photos by index: 0-2 a shop window full of statues (one burst, a person in it), 3 a street, 4 neon signs (Coca-Cola), 5 a lit convenience store (a person), 6-7 the Westin sign (one burst), 8 the Bund skyline, 9 a crowd (kept), 10 a tower (kept), 11 a dark street. Clock 21:02-21:58. want: ids = the photos shown (a list of lists = any of them); kept = the photos kept after; step = the canvas step taken (group / order); say = the line's one-line answer (alone: nothing changed, and not an image match); keptN / keptMore = how many kept after; same = nothing changed; match = the image match is the right place for it; orSay = or, nothing shown, the line says this; unf = every stack open on the canvas (luminaCanvas.state().unf) or not, never through the image match. Every ask also fails on \"is not a word it knows\" and on \"nothing here\" with photos shown.",
   "asks": [
     { "q": "storefront", "want": { "ids": [0, 1, 2, 5, 6, 7], "say": "maybe" }, "kind": "object" },
     { "q": "storefronts", "want": { "ids": [0, 1, 2, 5, 6, 7], "say": "maybe" }, "kind": "object" },
@@ -12,10 +12,10 @@
     { "q": "people", "want": { "ids": [0, 1, 2, 5, 9] }, "kind": "object" },
     { "q": "the crowd", "want": { "ids": [9] }, "kind": "object" },
 
-    { "q": "unfurl the stacks", "want": { "say": "stack" }, "kind": "verb" },
-    { "q": "expand the stacks", "want": { "say": "stack" }, "kind": "verb" },
-    { "q": "open up the bursts", "want": { "say": "stack|burst" }, "kind": "verb" },
-    { "q": "fold them back", "want": { "say": "stack|fold|⌘Z" }, "kind": "verb" },
+    { "q": "unfurl the stacks", "want": { "unf": true }, "kind": "verb" },
+    { "q": "expand the stacks", "want": { "unf": true }, "kind": "verb" },
+    { "q": "open up the bursts", "want": { "unf": true }, "kind": "verb" },
+    { "q": "fold them back", "want": { "unf": false }, "kind": "verb" },
     { "q": "just the keepers", "want": { "ids": [9, 10] }, "kind": "verb" },
     { "q": "hide the rejects", "want": { "ids": [9, 10] }, "kind": "verb" },
     { "q": "get rid of the dark ones", "want": { "ids": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10] }, "kind": "verb" },

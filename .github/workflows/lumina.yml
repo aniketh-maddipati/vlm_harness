@@ -182,6 +182,8 @@ jobs:
         run: NODE_PATH="$(npm root -g)" node Tests/web/ask-line.mjs
       - name: ask line's canvas ops on Pick's own rows
         run: NODE_PATH="$(npm root -g)" node Tests/web/canvas-ops.mjs
+      - name: ask line drives the canvas as a click would (stacks, zoom, breaks, rail, moves; one ⌘Z)
+        run: NODE_PATH="$(npm root -g)" node Tests/web/ask-canvas.mjs
       - name: ask line on Save (fills the step in, never saves)
         run: NODE_PATH="$(npm root -g)" node Tests/web/ask-export.mjs
       - name: ask line, Vision tags
@@ -194,6 +196,8 @@ jobs:
         run: NODE_PATH="$(npm root -g)" node Tests/web/ask-release.mjs
       - name: ask line on realistic phrasing (43 asks, Tests/web/ask-phrasing.json)
         run: NODE_PATH="$(npm root -g)" node Tests/web/ask-phrasing.mjs
+      - name: ask line, word fixes and the real-ask log (stand-in)
+        run: NODE_PATH="$(npm root -g)" node Tests/web/ask-words.mjs
 
   skim-webkit:
     # The Skim web preview (what lumina-skim.pages.dev serves) built and used in WebKit, Safari's engine:

@@ -58,7 +58,7 @@ const idx = await L(nm => { const l = __lumina.logic(), o = {}; l.data.order.for
 const ix = ids => ids == null ? null : [...new Set(ids.map(id => idx[id]))].sort((a, b) => a - b);
 const look = () => L(() => { const l = __lumina.logic(), s = l.state, a = s.ask, c = window.luminaCanvas, cur = c && c.current ? c.current() : null, st = c && c.state ? c.state() : null, q = x => document.querySelector('[data-lumina="' + x + '"]');
   return { why: a ? a.why || '' : '', rep: a && a.done ? a.done.report || '' : '', say: q('ask-say') ? q('ask-say').textContent : '', ids: cur && cur.ids ? cur.ids : null, by: cur ? cur.groupBy : null, order: cur ? cur.orderBy || (cur.newest ? 'newest' : null) : null,
-    steps: st ? st.at : 0, kept: l.kept(), undo: s.undo.length, view: s.askView || null }; });
+    steps: st ? st.at : 0, unf: st ? !!st.unf : null, kept: l.kept(), undo: s.undo.length, view: s.askView || null }; });
 const reset = async u0 => { for (let k = 0; k < 6; k++) { const u = await L(() => __lumina.logic().state.undo.length); if (u <= u0) break; await L(() => __lumina.logic().undo()); await page.waitForTimeout(250); }
   await L(() => { const el = document.activeElement; if (el) el.blur(); }); await page.keyboard.press('Escape'); await page.waitForTimeout(150); await page.keyboard.press('Escape');
   await L(() => { const l = __lumina.logic(); if (window.luminaCanvas) window.luminaCanvas.home(); l.setState({ ask: null, askView: null, askCv: 0 }); }); await page.waitForTimeout(250); };
@@ -80,6 +80,7 @@ for (const [n, A] of FX.asks.entries()) {
   if (W.kept && !same(W.kept, kept)) miss.push('kept ' + JSON.stringify(kept));
   if (W.keptN != null && kept.length !== W.keptN) miss.push('kept ' + kept.length);
   if (W.keptMore && !(kept.length > k0.length)) miss.push('kept ' + kept.length);
+  if ('unf' in W && (o.unf !== W.unf || /looks like/.test(words))) miss.push('stacks ' + (o.unf ? 'open' : 'folded') + (/looks like/.test(words) ? ', sent to the image match' : ''));
   if (W.step === 'group' && !o.by) miss.push('no group');
   if (W.step === 'order' && !o.order) miss.push('no order');
   if (W.say && !new RegExp(W.say, 'i').test(words)) miss.push('says ' + JSON.stringify(words.slice(0, 160)));

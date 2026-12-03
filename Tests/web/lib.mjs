@@ -248,6 +248,19 @@ export class Bridge {
       }
       // SetsMasks: the selections found in a photo's preview, null when it can't be read. Here: a
       // subject and the background for any readable preview.
+      // SetsAskWords (NaturalLanguage on the Mac): lemma by a plain suffix rule here, spelling by edit distance (SetsAskWords' limits),
+      // near from bridge.askNear = {word: [{to, d}]}. Every ask is kept in bridge.wordAsks. hint: near[0] at d ≤ 0.5.
+      case 'askWords': { (this.wordAsks = this.wordAsks || []).push(msg);
+        const vocab = (msg.vocab || []).map(String), labels = (msg.labels || []).map(x => String(x).replace(/_/g, ' ')), known = new Set(vocab.concat(labels)), out = {};
+        const lev = (a, b) => { const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]); for (let j = 1; j <= b.length; j++) d[0][j] = j;
+          for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) { d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1); } return d[a.length][b.length]; };
+        for (const w0 of (msg.words || []).slice(0, 32)) { const w = String(w0).toLowerCase(); const l = w.endsWith('ies') ? w.slice(0, -3) + 'y' : w.endsWith('ed') && known.has(w.slice(0, -2)) ? w.slice(0, -2) : w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w;
+          const lim = w.length <= 4 ? 1 : w.length <= 7 ? 2 : 3, spell = w.length < 3 ? [] : [...new Set(labels.concat(vocab))].filter(v => v !== w).map(v => ({ to: v, d: lev(w, v) })).filter(h => h.d <= lim && (h.d <= 1 || h.to[0] === w[0])).sort((a, b) => a.d - b.d).slice(0, 3);
+          const near = ((this.askNear || {})[l] || []).slice(0, msg.k || 3), fix = known.has(w) ? [w, 'known'] : known.has(l) ? [l, 'lemma'] : spell[0] ? [spell[0].to, 'spell'] : null;
+          out[w] = { lemma: l, fix: fix ? fix[0] : null, how: fix ? fix[1] : null, hint: !fix && near[0] && near[0].d <= 0.5 ? near[0].to : null, spell, near }; }
+        return { words: out, ms: 1 }; }
+      // SetsAskLog: one ask and the owner's next move, appended to the open shoot's asks.jsonl. Here: kept in bridge.askLogs.
+      case 'askLog': { const r = msg.rec; if (!r || typeof r.q !== 'string' || !r.outcome) return false; (this.askLogs = this.askLogs || []).push(r); return true; }
       // the ask line's model (Debug: SetsAskModel on the loopback): bridge.askModel = {steps, cant} | (msg => answer) | null
       case 'askModel': { (this.asked = this.asked || []).push(msg); const a = typeof this.askModel === 'function' ? this.askModel(msg) : this.askModel; return a ? Object.assign({ ms: 12, model: 'stub' }, a) : null; }
       // where a named thing is in one photo (Debug: SetsAskModel.locate on the loopback): bridge.locate = {rel: {seen, subject, box}} | (msg => answer); null for a photo it does not name
