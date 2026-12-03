@@ -109,12 +109,12 @@ def cmd_install(dry):
              "WatchPaths": watch, "RunAtLoad": False, "AbandonProcessGroup": True, "ThrottleInterval": 5,
              "ProcessType": "Background", "EnvironmentVariables": env,
              "StandardOutPath": os.path.join(LOOP, "launchd.log"), "StandardErrorPath": os.path.join(LOOP, "launchd.log")}
-    print(f"bin: {bin_dir} (validator.py issue.py scoreboard.py)\nplist: {PLIST}\nwatches: {', '.join(watch)}")
+    print(f"bin: {bin_dir} (validator.py verify.py issue.py scoreboard.py)\nplist: {PLIST}\nwatches: {', '.join(watch)}")
     if dry:
         print(plistlib.dumps(plist).decode())
         return 0
     os.makedirs(bin_dir, exist_ok=True)
-    for n in ("validator.py", "issue.py", "scoreboard.py"):
+    for n in ("validator.py", "verify.py", "issue.py", "scoreboard.py"):
         shutil.copy2(os.path.join(HERE, n), os.path.join(bin_dir, n))
     os.makedirs(os.path.dirname(PLIST), exist_ok=True)
     uid = os.getuid()
@@ -138,6 +138,12 @@ def cmd_uninstall():
 # ——— queue
 
 def cmd_kick(sha=None, spawn=True):
+    if spawn and sha is None:        # launchd: the post-land verify (Scripts/verify.py) gets the same push
+        try:
+            import verify
+            verify.kick()
+        except Exception as e:
+            log(f"kick: verify.py not started: {e}")
     if os.path.exists(OFF):
         log("kick: tests are off; nothing queued")
         return 0
@@ -255,7 +261,7 @@ def planner():
             if "gold" in runner or "gold" in model or not isinstance(j.get("all"), dict):
                 continue
             prog = j["all"].get("program")
-            cand = {"runner": f"{runner}{':' + model if model else ''}", "program": prog, "n": j["all"].get("n"),
+            cand = {"runner": f"{runner}{':' + model if model else ''}", "program": prog, "n": j["all"].get("n"), "unsafe": j["all"].get("unsafe"),
                     "at": j.get("at"), "file": f}
             if prog is not None and (best is None or (cand["at"] or "")[:10] > (best["at"] or "")[:10]
                                      or ((cand["at"] or "")[:10] == (best["at"] or "")[:10] and prog > best["program"])):
@@ -315,7 +321,8 @@ def cmd_run():
            "suites": land.get("suites") or {},
            "smoke": steps["smoke"]["verdict"], "screens": steps["screens"]["verdict"],
            "prosim": (metrics.get("prosim") or {}).get("personas"), "planner": planner(),
-           "speed": metrics.get("speed"), "open": issue.counts(), "metrics_run": sorted(metrics)}
+           "speed": metrics.get("speed"), "phrases": metrics.get("phrases"), "memory": metrics.get("memory"),
+           "open": issue.counts(), "metrics_run": sorted(metrics)}
     row["app"] = steps["app"]["verdict"] if "app" in steps else None
     ids = scoreboard.append(row, evidence=out)
     ids += app_issues(sha, steps.get("app"), land, out)
@@ -347,6 +354,7 @@ def finish(sha, row, steps, red, ids, files, areas, land, out):
         "minutes": row.get("minutes"), "landed": land,
         "steps": {n: {k: s[k] for k in ("verdict", "exit", "seconds", "log", "why", "new_fails", "known_red") if k in s} for n, s in steps.items()},
         "scoreboard": {k: row.get(k) for k in ("suites", "smoke", "screens", "app", "prosim", "planner", "speed", "open")},
+        "goals": [{"goal": l, "value": v, "target": f"{op} {w}", "met": m} for l, v, w, op, m in scoreboard.targets(row)],
         "regressions": ids, "changed": {"files": files[:200], "count": len(files), "areas": areas},
         "evidence": out,
         "next": ("red: message the lander (landed.by / landed.branch) with the failing step and its log; "

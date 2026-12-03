@@ -279,13 +279,16 @@ harness enforces it (`Scripts/test_guard.py`, `Tools/LuminaProbe/…/Guard.swift
 
 ## The loop
 
-hot/dev (`~/Library/Caches/com.lumina.dev/hot`, what Lumina Dev hot-reloads) moves only through the gate; every new sha is
-validated on its own. Files: `~/LuminaEvidence/loop/`.
+hot/dev (`~/Library/Caches/com.lumina.dev/hot`, what Lumina Dev hot-reloads) moves only through the gate. Land first, verify
+after: the gate is fast, the full checks run right after and revert what they break. Files: `~/LuminaEvidence/loop/`.
 - **Land:** from your branch's worktree, all committed: `bash Scripts/land.sh --by <session id> --area <area>` (ask-line
-  canvas dock-dnd bursts-faces pro-basics speed native; remembered per branch). Merges hot/dev in, then through `test_guard.py`:
-  `page_bytes.py`, `trust_check.py`, `web_suites.sh --all -j4` (gates on suites red here but green on the last landed tip,
-  `loop/baseline.json`; ask-speed reported, never gating), the XCTest classes `ci_changes.py` picks; then fast-forwards
-  hot/dev and pushes. Red: one `land: REFUSED <why>` line, nothing lands. `--dry-run` stops before the fast-forward.
+  canvas dock-dnd bursts-faces pro-basics speed native; remembered per branch; hot/dev's own land.sh decides). Merges hot/dev
+  in, then `page_bytes.py`, `trust_check.py`, `web_suites.sh --fixtures` (the suites the change selects + the design fixtures;
+  only reds not in `loop/baseline.json` refuse, ask-speed never), fast-forwards hot/dev and pushes. Red: one `land: REFUSED <why>`.
+- **Verify, then revert:** every hot/dev move runs `Scripts/verify.py` (`web_suites.sh --all`, the XCTest classes the range
+  picks). A new red is re-run once (a flake only reported), bisected over hot/dev's tips to its landing, and that landing is
+  reverted on hot/dev (`Lumina-Revert-Branch:` trailer), with a `revert` issue to the lander and `inbox/reverted-<sha8>.json`.
+  Fix on your branch and land again: land.sh keeps your change over the revert by itself.
 - **Pull work:** `python3 Scripts/issue.py list --area <area> --open` → `take ID --by <session>` → fix with a headless test
   → land → `issue.py done ID --sha <sha> --test <test>`. Found something: `issue.py add --area … --title … --steps …`.
 - **On every hot/dev move:** launchd `com.lumina.loop.validator` (WatchPaths on the ref, no polling) queues one run (a newer
@@ -294,8 +297,8 @@ validated on its own. Files: `~/LuminaEvidence/loop/`.
   or LUMINA_LONG), each `Tools/loop/metrics/*.sh OUTDIR` (writes `OUTDIR/<name>.json`: `prosim`, `speed`), the planner's
   newest held-out eval. Then a `scoreboard.jsonl` row (`python3 Scripts/scoreboard.py`), a `regression` issue per number
   worse than the last row beyond `scoreboard.TOLERANCE`, and `inbox/<sha8>.json` (verdict, lander, changes) for live-loop.
-- **Stop:** `bash Scripts/stop_tests.sh` stops a run and clears the queue; `--off` stops everything (nothing is queued while
-  `.tests-off` exists). `python3 Scripts/validator.py status | uninstall | install`.
+- **Stop:** `bash Scripts/stop_tests.sh` stops a run and clears both queues; `--off` stops everything (nothing is queued while
+  `.tests-off` exists). `python3 Scripts/validator.py status | uninstall | install`, `python3 Scripts/verify.py status`.
 
 ## Rules that bite
 
