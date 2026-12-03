@@ -240,6 +240,12 @@ const { ok, start, D1, D2, days, same, finish, path } = await askSetup('ask-line
   await type(' 1 '); s = await st();
   ok(s.ask === 'day 1 ' && same(s.ring, days(5, 0)), 'the number typed: day 1, previewed', [s.ask, s.ring]);
   await shot('ghost-2-cycle');
+  // owner ruling 2026-12-03: what the ghost and ⇥ offer completes only the word being typed: never a word not started, never a rewrite
+  { const G = {}; for (const q of ['da', 'out', 'out of fo', 'foc', 'back', 'light', 'eyes', 'ke', 'day 1 ke', 'sh', 'in foc', 'blue s']) {
+      await page.keyboard.press('Meta+KeyA'); await type(q); G[q] = await L(() => { const l = __lumina.logic(), g = l.askGhost(l.state.ask); return { cand: g && g.cand ? g.cand.to : null, list: g && g.list ? g.list.map(x => x.to) : [] }; }); }
+    const bad = Object.entries(G).flatMap(([q, g]) => [g.cand, ...g.list].filter(Boolean).filter(to => !to.startsWith(q) || /\s/.test(to.slice(q.length).trim())).map(to => q + ' → ' + to));
+    ok(!bad.length && G.da.cand === 'day' && Object.values(G).filter(g => g.cand).length >= 4, 'the ghost and ⇥ complete only the word being typed: never a new word, never a rewrite', { bad, G });
+    await page.keyboard.press('Meta+KeyA'); await type('day 1 '); }
   // a verb is offered only while the line has none; typing ends the cycle and the next word's ghost shows
   await type('ke'); s = await st(); c = await cands();
   ok(s.ghost === 'day 1 keep' && c[0] === 'keep:verb:5' && !c.some(x => /^kept/.test(x)), '"day 1 ke": the ghost is keep (what comes before another who); kept, naming no photo yet, is not offered', [s.ghost, c]);

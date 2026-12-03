@@ -135,14 +135,7 @@ if (only == null) {
   st = await L(() => { const e = document.querySelector('[data-lumina="ask-say"]'); return { say: e ? e.textContent : '', fix: __lumina.logic().askCalc().fixQ }; });
   await page.keyboard.press('Tab'); await page.waitForTimeout(200); const q2 = await L(() => __lumina.logic().state.ask && __lumina.logic().state.ask.q);
   lv(st.fix === 'blurry' && /⇥ “blurry”/.test(st.say) && q2 === 'blurry', '(a) typing "blury": ⇥ “blurry” before ⏎, ⇥ takes it', { ...st, q2 }); await reset(u0);
-  // owner ruling 2026-12-03, autocomplete: the ghost completes only the word being typed (never adds a word, never rewrites the line); a word fix is taken on → too
-  { const G = {}; await page.keyboard.press('Slash'); await page.waitForTimeout(150);
-    for (const q of ['out', 'out of fo', 'foc', 'back', 'light', 'eyes', 'night sho', 'kep', 'da', 'the hot', 'in foc', 'blue s', 'statues wi']) {
-      await page.keyboard.press('Meta+A'); await page.keyboard.press('Backspace'); await page.keyboard.type(q, { delay: 5 }); await page.waitForTimeout(120);
-      G[q] = await L(() => { const l = __lumina.logic(), g = l.askGhost(l.state.ask); return { cand: g && g.cand ? g.cand.to : null, list: g && g.list ? g.list.map(x => x.to) : [] }; }); }
-    await page.keyboard.press('Meta+A'); await page.keyboard.press('Backspace'); await page.keyboard.press('Escape'); await page.waitForTimeout(150);
-    const bad = Object.entries(G).flatMap(([q, g]) => [g.cand, ...g.list].filter(Boolean).filter(to => !to.startsWith(q) || /\s/.test(to.slice(q.length).trim())).map(to => q + ' → ' + to));
-    lv(!bad.length && Object.values(G).filter(g => g.cand).length >= 3, 'autocomplete: what it offers completes only the word being typed, never a new word or a rewrite', { bad, G }); }
+  // owner ruling 2026-12-03, autocomplete: a word fix is taken on → too (the ghost's word-only rule is ask-line.mjs's)
   await page.keyboard.press('Slash'); await page.waitForTimeout(150); await page.keyboard.press('Meta+A'); await page.keyboard.press('Backspace'); await page.keyboard.type('blury', { delay: 8 });
   await page.waitForFunction(() => (__lumina.logic().askCalc() || {}).fixQ === 'blurry', null, { timeout: 3000 }).catch(() => {});
   await page.keyboard.press('ArrowRight'); await page.waitForTimeout(200); st = await L(() => __lumina.logic().state.ask && __lumina.logic().state.ask.q);

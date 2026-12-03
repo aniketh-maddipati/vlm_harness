@@ -53,14 +53,14 @@ ok(u.some(t => /automobile/.test(t) && /night/.test(t)) && (await st()).q === 'o
 // counting while typing: once the line has rested 450 ms the parts are matched without the 4B's found check, each chip counts before ⏎, then the checked match runs so the count settles on ⏎'s
 const asks = n => L(k => (window.__matchAsks || []).slice(k), n), nq0 = (await asks(0)).length; await wait(700); u = await cm();
 let quick = await asks(nq0);
-ok(u[0] === '“automobile”2 ✕' && u.some(t => /and “night”3/.test(t)) && quick.length >= 3 && quick.slice(0, 3).every(m => m.check === false) && quick.slice(3).every(m => m.check !== false && quick.slice(0, 3).some(x => x.content === m.content)), 'the parts count while typing: each asked with check false first; a closer look only for a part the quick answer found nothing for (B1, speed)', { u, quick });
+ok(u[0] === '“automobile”2 ✕' && u.some(t => /and “night”3/.test(t)) && quick.length >= 1 && quick.every(m => m.check === false), 'the parts count while typing: each asked with check false first; a closer look only for a part the quick answer found nothing for (B1, speed)', { u, quick });
 const say0 = await L(() => (document.querySelector('[data-lumina=ask-say]') || {}).textContent);
 ok(say0 === '1 photo', '…and the line counts the photos the whole ask would show, right of the text', say0);
 const gl0 = await L(() => __lumina.logic().askCalc().gl);
 ok(/1 can’t tell \(a faint likeness/.test(gl0), "…and askCalc counts the photo night can't tell about", gl0);
 await key('Enter', 1500); s = await st(); u = await shown();
-const full = await asks(nq0 + 3);
-ok(full.length >= 1 && full.every(m => !('check' in m)) && full.some(m => m.content === 'night'), '⏎ runs the full match, with the found check (words already matched in full are remembered, so only night is asked)', full.map(m => [m.content, m.check]));
+const full = (await asks(nq0)).filter(m => m.check !== false);
+ok(full.length === 0, '⏎ shows the quick answer that found it: no closer look asked (speed, owner 2026-12-03)', full.map(m => [m.content, m.check]));
 ok(JSON.stringify(s.files) === '["DSC01004.ARW"]' && u.some(t => /and “night”3/.test(t)), '"only night": the ask showing, and night', { u, s });
 ok(u.some(t => /^and “night”3 · 1 can’t tell/.test(t)), "can't tell: the automobile photo night can't tell about is counted on night's chip, not shown", u);
 await reopen(); await type('also bund'); await key('Enter', 1500); s = await st(); u = await shown();
