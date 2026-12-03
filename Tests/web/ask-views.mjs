@@ -39,8 +39,10 @@ ok(t && t.kind === 'strip' && t.ids.slice().sort().join() === SFid.slice().sort(
 ok((await strip()).length === 3 && (await shown()).length === 1 && (await shown())[0] === t.ids[0], 'the strip lists the 3, the first one large', [await strip(), await shown()]);
 ok(!(await L(() => !!__lumina.logic().state.ask)) && (await L(() => !!document.querySelector('[data-lumina="tv"]'))), 'the line closes; the view shows');
 await shot('1-strip-storefronts');
-// decide: K keeps the first, ↓, R on the second (not kept), ⏎ keeps the third
-await key('KeyK', 250); await key('ArrowDown', 200); await key('KeyR', 250); await key('ArrowDown', 200); await key('Enter', 300);
+// decide: K keeps the first (and stays), ↓, R on the second (not kept, and on to the third, as Sort's R: pro sim #7), ⏎ keeps the third
+await key('KeyK', 250); ok((await tv()).id === SFid[0], 'K keeps and stays', await tv());
+await key('ArrowDown', 200); await key('KeyR', 250); ok((await tv()).id === SFid[2], 'R: not kept, next (one key per reject, as in Sort)', await tv());
+await key('Enter', 300);
 let m = await marks();
 ok(m[SFid[0]] === 'keep' && !m[SFid[1]] && m[SFid[2]] === 'keep', 'K keeps, R passes, ⏎ keeps: written to the shoot (luminaState.marks)', m);
 ok((await strip()).join(' ') === `${SFid[0]}:keep ${SFid[1]}:out ${SFid[2]}:keep`, 'the strip shows each photo’s decision', await strip());
@@ -88,7 +90,7 @@ await ask('just these in a grid', 600); t = await tv();
 ok(t && t.kind === 'grid' && (await L(() => document.querySelectorAll('[data-lumina="tv-grid"] [data-tv-id]').length)) === 3, '"just these in a grid": the 3 alone, big tiles', t);
 await shot('5-grid');
 { const g = await L(() => { const l = __lumina.logic(), T = [...document.querySelectorAll('[data-lumina="tv-grid"] [data-tv-tile]')], img = T[0] && T[0].querySelector('img'), r = T.map(n => n.firstChild.getBoundingClientRect());
-    return { n: T.length, w: Math.round(r[0].width), want: l.tvTile(), sameRow: Math.round(r[0].top) === Math.round(r[1].top), left: Math.round(r[1].left - r[0].right), fit: img && img.style.objectFit, name: T[0] && T[0].lastChild.textContent, u: l.state.undo.length }; });
+    return { n: T.length, w: Math.round(r[0].width), want: l.tvTile(), sameRow: Math.round(r[0].top) === Math.round(r[1].top), left: Math.round(r[1].left - r[0].right), fit: img && img.style.objectFit, name: T[0] && T[0].lastChild.textContent, u: l.state.undo.length, sortW: Math.max(0, ...[...document.querySelectorAll('[data-row] [data-tile]')].map(n => Math.round(n.getBoundingClientRect().width))) }; });
   ok(g.n === 3 && g.w === g.want && g.sameRow && g.left === 8 && g.fit === 'cover' && /\S/.test(g.name), 'the grid is the Sort grid on the set: the canvas\'s tile size, its 8 px gap, cover, a name under each (not compare\'s big panes)', g); }
 // space: full screen on the photo the grid is on, esc back to the grid, esc back to the canvas
 await key('ArrowRight', 200); await key('Space', 300); t = await tv();
@@ -128,6 +130,35 @@ ok((await L(() => window.luminaCanvas.view('nope'))).ok === false, 'an unknown v
 { const w = await L(() => { const l = __lumina.logic(), W = window.lumina, had = W.match; if (!had) W.match = () => Promise.resolve(null); const R0 = l._amR; l._amR = { loaded: false };
     const a = l.askMatchSay({ content: 'storefronts' }, { busy: true, t0: Date.now() }), b = l.askMatchSay({ content: 'storefronts' }, { busy: true, t0: Date.now() - 3000 }); l._amR = R0; if (!had) delete W.match; return [a, b]; });
   ok(w[0] === 'loading…' && w[1] === 'looking for “storefronts”…', 'the match\'s word: loading… at first, then looking for “storefronts”… (the 8 s was the 4B check, not loading)', w); }
+// ⌘K and / open the line over a view (live pass 65c5fbf3: the view swallowed ⌘K and the next phrase reached it as keys)
+// a full line of the grid reaches the view's right edge (live pass 12510e9b: the view covers the time rail too)
+{ const u0 = await L(() => __lumina.logic().state.undo.length); await L(() => window.luminaCanvas.do({ op: 'zoom', per: 2 })); await wait(400);
+  await L(ids => window.luminaCanvas.do({ op: 'tv', kind: 'grid', ids }), RVid); await wait(400);
+  const e = await L(() => { const v = document.querySelector('[data-lumina="tv"]').getBoundingClientRect(), T = [...document.querySelectorAll('[data-lumina="tv-grid"] [data-tv-tile]')].map(n => n.getBoundingClientRect()); return { n: T.length, right: Math.round(T[T.length - 1].right), edge: Math.round(v.right - 20), left: Math.round(T[0].left), vl: Math.round(v.left + 20) }; });
+  ok(e.n === 2 && Math.abs(e.right - e.edge) <= 2 && Math.abs(e.left - e.vl) <= 2, 'at 2 per row, the grid of 2 spans the view edge to edge (20 px sides)', e);
+  await L(() => window.luminaCanvas.do({ op: 'tv', close: true })); await L(u0 => { const l = __lumina.logic(); if (l.state.undo.length > u0) l.undo(); }, u0); await wait(400); }
+const vis = () => L(() => { const el = document.activeElement, r = el && el.getBoundingClientRect(), at = r && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!(r && r.width > 0 && at && (at === el || (at.closest && at.closest('[data-lumina="ask-card"]')))); });
+for (const kind of ['strip', 'grid']) { await L(([ids, kind]) => window.luminaCanvas.do({ op: 'tv', kind, ids }), [RVid, kind]); await wait(400); await key('Meta+k', 400);
+  ok(await vis(), '⌘K over the ' + kind + ': the line is drawn on top, its field under the pointer (live pass 12510e9b)', await L(() => (document.activeElement || {}).tagName));
+  await L(() => { const l = __lumina.logic(); if (l.state.ask) l.askEnd(); }); await wait(250); await L(() => window.luminaCanvas.do({ op: 'tv', close: true })); await wait(300); }
+await L(ids => window.luminaCanvas.do({ op: 'tv', kind: 'grid', ids }), RVid); await wait(400);
+for (const k of ['Meta+k', 'Slash']) { const m0 = JSON.stringify(await marks()); await key(k, 400);
+  const f = await L(() => { const el = document.activeElement; return { ask: !!__lumina.logic().state.ask, focus: !!el && el.getAttribute('aria-label') === 'ask' || (el && el.tagName === 'INPUT'), tv: !!__lumina.logic().state.tv }; });
+  await type('kr'); await wait(200); const m1 = JSON.stringify(await marks());
+  ok(f.ask && f.focus && f.tv && m0 === m1, k + ' over the grid opens the line with the caret; letters typed then are the line\'s, not keep / remove', f);
+  await L(() => { const l = __lumina.logic(); if (l.state.ask) l.askEnd(); }); await wait(300); }
+await L(() => window.luminaCanvas.do({ op: 'tv', close: true })); await wait(300);
+// …and on the line itself after ⏎ (live pass 65c5fbf3: the line kept "loading…" for 9 s, the word was written into it once)
+{ await L(() => { const W = window.lumina, m = W.match; W.__m0 = m; W.match = o => new Promise(r => setTimeout(() => r(m(o)), 3500)); const l = __lumina.logic(); l._amC = {}; l._amWP = {}; if (l._amR) l._amR.loaded = false; });
+  await key('Slash', 300); await type('storefronts, one at a time'); await wait(200); await L(() => { const l = __lumina.logic(); if (l._amR) l._amR.loaded = false; }); await key('Enter', 300);
+  const w0 = await L(() => (__lumina.logic().state.ask || {}).why); await wait(1900); const w1 = await L(() => (__lumina.logic().state.ask || {}).why);
+  ok(w0 === 'loading…' && w1 === 'looking for “storefronts”…', 'after ⏎ the line says loading…, then looking for “storefronts”… while the answer is still coming', [w0, w1]);
+  await wait(2500); await L(() => { window.lumina.match = window.lumina.__m0; delete window.lumina.__m0; }); await key('Escape', 400); await key('Escape', 400); }
+// another shoot: the line and its view start empty (pro sim 2026-12-03: the last shoot's "arranged · all" stayed on the bar)
+{ await ask('storefronts', 1400); const v0 = await L(() => { const s = __lumina.logic().state; return !!s.askView || (s.askCv || 0) > 0; });
+  await L(() => { const l = __lumina.logic(); l._askSh = 'the-last-shoot'; l.forceUpdate(); }); await wait(500);
+  const v1 = await L(() => { const s = __lumina.logic().state; return { ask: !!s.ask, view: !!s.askView, cv: s.askCv || 0 }; });
+  ok(v0 && !v1.ask && !v1.view && !v1.cv, 'a find on screen, then another shoot: no view, no line, no "arranged"', [v0, v1]); }
 // nothing in a view is saved as a set or kept in the session
 ok(!/strip|compare|tv/.test(JSON.stringify(await L(() => Object.keys(window.luminaState())))), 'luminaState carries no view');
 await finish();

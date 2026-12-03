@@ -246,6 +246,14 @@ export class Bridge {
         for (const q of rels) if (q && q.p) out[q.p] = (this.tags && this.tags[q.p]) || null;
         return out;
       }
+      // SetsFaces (every build): the faces in one preview, for the burst pass. Here: from the table a test sets (bridge.faces =
+      // {rel: [{box, quality}]}), [] for a readable photo it does not name, null for one that isn't; every ask kept in faceAsks.
+      case 'faces': {
+        const q = msg.preview; (this.faceAsks = this.faceAsks || []).push(q && q.p);
+        if (this.facesDelayMs) await new Promise(r => setTimeout(r, this.facesDelayMs));
+        if (!q || !q.p || !this.resolve(q.p) || this.gone.has(q.p.split('/')[0])) return null;
+        return (this.faces && this.faces[q.p]) || [];
+      }
       // SetsMasks: the selections found in a photo's preview, null when it can't be read. Here: a
       // subject and the background for any readable preview.
       // SetsAskWords (NaturalLanguage on the Mac): lemma by a plain suffix rule here, spelling by edit distance (SetsAskWords' limits),
@@ -287,6 +295,8 @@ export class Bridge {
         const items = (msg.items || []).filter(q => q && q.p && this.siglip[q.p]); if (!items.length) return null;
         const qs = [msg.content, ...(Array.isArray(msg.look) ? msg.look : msg.look && msg.look !== 'index' ? [msg.look] : [])], scores = {};
         for (const q of items) scores[q.p] = Math.max(0, ...qs.map(t => this.siglip[q.p][t] || 0));
+        const qk = msg.check === false && (this.siglipQuick || {})[msg.content]; if (qk) for (const q of items) scores[q.p] = qk[q.p] || 0;   // bridge.siglipQuick = {content: {rel: p}}: the quick answer (check false) differs from the checked one
+        if (msg.check !== false && this.matchCheckMs) await new Promise(r => setTimeout(r, this.matchCheckMs));   // the checked answer takes this long
         const best = Math.max(...Object.values(scores)), rel = typeof msg.rel === 'number' ? msg.rel : 0.1, cut = Math.max(0.003, rel * best);
         const kept = Object.keys(scores).filter(k => scores[k] >= cut);
         const out = { scores, cut, best, found: best >= 0.1, check: 'words', sure: [], kept: kept.length, looks: qs.slice(1), rel, model: 'stub-siglip', ms: 1 };

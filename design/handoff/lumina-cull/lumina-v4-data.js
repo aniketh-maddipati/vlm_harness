@@ -31,7 +31,9 @@ K R           in an open stack or large view: the frame shown
 ⇧K            stack (open or closed): keep every frame
 Q / ⌘Z        undo · ⇧Q / ⇧⌘Z redo · the key bar shows how many steps each way
 ⌥⌘⌫          start over · press twice · clears every keep for this shoot · one undo step
-U G Y 1–5     not used · the footer names the right key
+1–5           stars, kept · the same again takes them off · with 2 or more selected: all of them · one undo
+Y / ⇧Y        colour label: red → yellow → green → blue → purple → none · ⇧Y the other way · keeps nothing · one undo · Lightroom and Capture One read both
+U G           not used · the footer names the right key
 
 SEEN · PASSES
 a row is marked seen when the cursor leaves it
@@ -50,6 +52,7 @@ time axis     large view and open stacks · capture time per frame · gold: most
 − +           tile size: columns that fill the row · = at one per row opens the photo · smaller than the usual size, rows merge toward the whole day as the tiles shrink (20 min · 1 h · 3 h gaps), = brings them back by scene · 0 resets both
               large view: zoom in / out · − at Fit goes back to the grid
 B / ⇧B        split / merge here (row or stack)
+V             go through the bursts in the grid: each burst open, the pick marked, the cursor's faces close up beside it · K keep · R not kept · ⏎ next burst · ⇧⏎ back · C compare this burst side by side · esc back to Sort
 H             hide key bar · ?  all keys
 Tab           move between buttons · ⏎ or Space presses the focused one · esc returns to the grid
 

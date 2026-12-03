@@ -9,4 +9,7 @@ CORE_TEST="lumina-core-v4.test.mjs"
 # Loaded by the page when the host sets window.luminaAsk (every build of Lumina since the image match ships as Core ML;
 # the Skim app and the web preview set none): copied and held byte for byte like the rest, but not part of a handoff zip.
 DEBUG_PAGE_FILES=(lumina-ask.js)
-PAGE_FILES=("$PAGE" "$EDIT_PAGE" support.js "$CORE" lumina-v4-data.js lumina-measure.js lumina-selftest.js)
+# The canvas ops (window.luminaCanvas, the op table, drag and drop): the page's own logic moved to a file of its own
+# (2026-12-03), loaded by the page's head in every build. In-repo only: a handoff zip has none (sets_sync_design.sh stops at step 1).
+CANVAS="lumina-canvas.js"
+PAGE_FILES=("$PAGE" "$EDIT_PAGE" support.js "$CORE" lumina-v4-data.js lumina-measure.js "$CANVAS" lumina-selftest.js)

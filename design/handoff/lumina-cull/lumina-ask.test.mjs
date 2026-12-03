@@ -351,6 +351,29 @@ eq('multi-word completes',co('alr').ghost,'eady here');
   eq('focus first: a sharper frame that needs a lift or has fixable highlights beats a softer clean one; a flaw only breaks a tie',
     [A.pickScore(it({subSharp:.81,expo:'grain',hi:'rebuild'}))>A.pickScore(it({subSharp:.80,expo:'ok',focus:'on'})),A.pickScore(it({subSharp:.80,expo:'ok'}))>A.pickScore(it({subSharp:.801,expo:'lift'}))],[true,true]); }
 
+// stars and colour labels (Pick, sort-pro 2026-12-03): written to the sidecar as xmp:Rating / xmp:Label
+{ const o=t=>pl(t).ops, w=t=>pl(t).why;
+  eq('5 stars to the best of each burst: keeps the sharpest, then 5★',o('5 stars to the best of each burst').map(x=>[x.op,x.ids,x.n]),[['keep',[8],undefined],['rate',[8],5]]);
+  eq('…the same said three ways',['give the best of each burst 5 stars','5-star the sharpest of each burst'].map(t=>o(t).filter(x=>x.op==='rate').map(x=>x.n)),[[5],[5]]);
+  eq('a label alone keeps nothing',o('label the best of each burst blue').map(x=>[x.op,x.v]),[['label','Blue']]);
+  eq('unstar / no label',[o('unstar the best of each burst').map(x=>[x.op,x.n]),o('the best of each burst, no label').map(x=>[x.op,x.v])],[[['rate',0]],[['label','']]]);
+  eq('label without a colour asks which',w('label the best of each burst'),'which colour? red, yellow, green, blue or purple');
+  eq('blue sky is a thing, not a label',o('blue sky').some(x=>x.op==='label'),false);
+  eq('stars with nothing named ask for photos',/on which photos/.test(w('5 stars')||''),true); }
+
 // the canvas's focus marks ride through steps in a row (its op is 'mark'; Skim's marks are 'markAs', a different op)
 { const p=A.chain('day 2 in or out, then lock rows',P,C).plan; eq('chain: focus marks and a lock in two steps',[p.ok,p.ops.filter(o=>o.op==='mark'||o.op==='lock')],[true,[{op:'mark',what:'focus'},{op:'lock',v:true}]]); }
+// realistic phrasing (owner 2026-12-03, "these dont really work"): synonyms, contractions, multi-word nots, the stacks, clocks without am / pm, minutes
+eq('phrasing: rejects are the ones not kept; hide them is the keepers',[st('hide the rejects').scope,st('the ones i haven\'t kept').scope],[[{k:'keep',v:false,not:true}],[{k:'keep',v:true,not:true}]]);
+eq('phrasing: get rid of / filter out / other than are a not',['get rid of the dark ones','filter out the soft ones','everything other than day 2'].map(t=>st(t).scope.map(c=>(c.not?'!':'')+c.k).join(' ')),['!is','!is','where !day']);
+eq('phrasing: mark … as a keeper is keep; pick the best 3 is best 3; unstar takes stars off (the keep stays: owner 2026-12-03)',[st('mark day 2 as a keeper').verb,st('pick the best 3').verb,st('unstar day 1').arr.rate,st('un-star day 1').arr.rate],[{k:'keep'},{k:'best',n:3},0,0]);
+eq('phrasing: pronouns lead into who',st('show me her photos from day 3').unknown,[]);
+eq('phrasing: unfurl / expand / fold the stacks are the canvas\'s stacks step',['unfurl the stacks','expand the bursts','open up all the stacks','fold all of them back','unfurl all the stacks','collapse the stacks'].map(t=>{ const c=(st(t).arr||{}).canvas; return c&&c.length===1&&c[0].k==='stacks'?c[0].v:null; }),['open','open','open','fold','open','fold']);
+eq('phrasing: open alone is not the stacks',st('eyes open').scope,[{k:'eyes',v:'open',not:false}]);
+eq('phrasing: sort / order words',[st('newest on top').arr,st('best first').arr,st('in sequence').arr],[{orderBy:'newest'},{orderBy:'sharp'},{orderBy:'time'}]);
+{ const N=[0,1,2,3,4,5].map(i=>({id:i,date:new Date(2026,10,29,21,i*10).getTime(),row:0})), CN=A.context(N);
+  eq('phrasing: a clock without am / pm on a night shoot is pm',[A.parse('after 9:30',CN).st.scope[0].v,A.parse('between 9:10 and 9:20',CN).st.scope[0].v,A.parse('after 9:30am',CN).st.scope[0].v],[[1291,1440],[1270,1281],[571,1440]]);
+  eq('phrasing: a day shoot keeps 9:30 as 9:30',st('after 9:30').scope[0].v,[571,1440]);
+  eq('phrasing: the last 20 minutes, the first hour, the last half hour',['the last 20 minutes','the first hour','the last half hour'].map(t=>{ const s2=A.parse(t,CN).st; return [s2.arr.edge,A.resolve(s2,N,CN).ids]; }),[[{end:'last',min:20},[4,5]],[{end:'first',min:60},[0,1,2,3,4,5]],[{end:'last',min:30},[3,4,5]]]);
+  eq('phrasing: minutes said back',A.plan(A.parse('the last 20 minutes',CN).st,N,CN).report,'show last 20 min · 2 photos'); }
 console.log(bad?'\n'+bad+' FAILED':'\nall ok'); process.exit(bad?1:0);

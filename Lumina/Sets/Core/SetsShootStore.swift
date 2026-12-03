@@ -186,6 +186,16 @@ nonisolated struct SetsShootStore {
         try SetsFileOps.replaceOwn(json, at: try dir(id).appendingPathComponent("signals.json"))
     }
 
+    /// The faces found in the shoot's photos (`faces.json`: `SetsFaces.Kept`, boxes and Vision's capture quality, no
+    /// pixels), nil when none were kept. Working data like the signals: found again by measuring, removed with the shoot.
+    func faces(_ id: String) -> Data? {
+        try? Data(contentsOf: dir(id).appendingPathComponent("faces.json"))
+    }
+
+    func saveFaces(_ id: String, _ json: Data) throws {
+        try SetsFileOps.replaceOwn(json, at: try dir(id).appendingPathComponent("faces.json"))
+    }
+
     /// The ask line's 4B index of the shoot (`askindex.json`, Debug builds: `SetsAskIndex.Kept`), nil
     /// when none was kept. Working data like the signals: found again by indexing, removed with the shoot.
     func askIndex(_ id: String) -> Data? {
