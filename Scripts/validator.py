@@ -15,7 +15,8 @@ row and an inbox file for the live-loop worker and the coordinator.
   validator.py once SHA              queue SHA and dispatch now, in the foreground (dry runs, by hand)
 
 A run, in ~/Library/Caches/com.lumina.dev/validate (a detached worktree; the hot checkout is never touched):
-  probe.sh smoke · probe.sh screens · each Tools/loop/metrics/*.sh OUTDIR (writes OUTDIR/<name>.json: prosim,
+  probe.sh smoke · probe.sh screens · probe.sh app on ~/LuminaEvidence/fixtures (only FAILs outside APP_KNOWN_RED, main's
+  red list, count; each new one is an issue for the lander) · each Tools/loop/metrics/*.sh OUTDIR (writes OUTDIR/<name>.json: prosim,
   speed, …; skipped when none exist) · the planner's newest held-out eval from ~/LuminaEvidence/ask-planner.
   Never LUMINA_LONG. ~/LuminaEvidence/.tests-off stops it all (kick queues nothing, the guard refuses);
   `bash Scripts/stop_tests.sh` stops a run and the dispatcher and clears the queue.
@@ -45,6 +46,9 @@ LOCK_WAIT = int(os.environ.get("LUMINA_VALIDATOR_LOCK_WAIT", "1800"))  # waiting
 STEPS = [("smoke", ["bash", "Scripts/probe.sh", "smoke"], 1200),    # first build of the probe in a fresh checkout
          ("screens", ["bash", "Scripts/probe.sh", "screens"], 900)]
 METRIC_LIMIT = 900
+# probe.sh app on the fixtures: only FAILs outside main's red list count (coordinator, 2026-12-03).
+APP_FIXTURES = os.path.join(EVIDENCE, "fixtures")
+APP_KNOWN_RED = {"app-smoke", "app-session", "app-xmp-lightroom", "app-rename-mid-cull"}
 
 
 def now():
@@ -105,12 +109,12 @@ def cmd_install(dry):
              "WatchPaths": watch, "RunAtLoad": False, "AbandonProcessGroup": True, "ThrottleInterval": 5,
              "ProcessType": "Background", "EnvironmentVariables": env,
              "StandardOutPath": os.path.join(LOOP, "launchd.log"), "StandardErrorPath": os.path.join(LOOP, "launchd.log")}
-    print(f"bin: {bin_dir} (validator.py issue.py scoreboard.py)\nplist: {PLIST}\nwatches: {', '.join(watch)}")
+    print(f"bin: {bin_dir} (validator.py verify.py issue.py scoreboard.py)\nplist: {PLIST}\nwatches: {', '.join(watch)}")
     if dry:
         print(plistlib.dumps(plist).decode())
         return 0
     os.makedirs(bin_dir, exist_ok=True)
-    for n in ("validator.py", "issue.py", "scoreboard.py"):
+    for n in ("validator.py", "verify.py", "issue.py", "scoreboard.py"):
         shutil.copy2(os.path.join(HERE, n), os.path.join(bin_dir, n))
     os.makedirs(os.path.dirname(PLIST), exist_ok=True)
     uid = os.getuid()
@@ -134,6 +138,12 @@ def cmd_uninstall():
 # ——— queue
 
 def cmd_kick(sha=None, spawn=True):
+    if spawn and sha is None:        # launchd: the post-land verify (Scripts/verify.py) gets the same push
+        try:
+            import verify
+            verify.kick()
+        except Exception as e:
+            log(f"kick: verify.py not started: {e}")
     if os.path.exists(OFF):
         log("kick: tests are off; nothing queued")
         return 0
@@ -251,7 +261,7 @@ def planner():
             if "gold" in runner or "gold" in model or not isinstance(j.get("all"), dict):
                 continue
             prog = j["all"].get("program")
-            cand = {"runner": f"{runner}{':' + model if model else ''}", "program": prog, "n": j["all"].get("n"),
+            cand = {"runner": f"{runner}{':' + model if model else ''}", "program": prog, "n": j["all"].get("n"), "unsafe": j["all"].get("unsafe"),
                     "at": j.get("at"), "file": f}
             if prog is not None and (best is None or (cand["at"] or "")[:10] > (best["at"] or "")[:10]
                                      or ((cand["at"] or "")[:10] == (best["at"] or "")[:10] and prog > best["program"])):
@@ -287,6 +297,16 @@ def cmd_run():
         return 1
     env = {k: v for k, v in os.environ.items() if k not in ("LUMINA_LONG", "LUMINA_DISK_IMAGES")}
     steps = {name: step(name, cmd, limit, out, env) for name, cmd, limit in STEPS}
+    if os.path.isdir(APP_FIXTURES):
+        s = step("app", ["bash", "Scripts/probe.sh", "app"], 900, out, dict(env, LUMINA_FIXTURE_ROOT=APP_FIXTURES))
+        fails = sorted({m[1] for m in re.finditer(r"(?m)^FAIL\s+(\S+)", open(s["log"], errors="replace").read())})
+        s["known_red"] = [f for f in fails if f in APP_KNOWN_RED]
+        s["new_fails"] = [f for f in fails if f not in APP_KNOWN_RED]
+        if s["exit"] in (0, 1) and not s["new_fails"] and re.search(r"(?m)^(PASS|FAIL)\s", open(s["log"], errors="replace").read()):
+            s["verdict"], s["why"] = "PASS", []
+        elif s["new_fails"]:
+            s["why"] = [f"new FAIL (not red on main): {', '.join(s['new_fails'])}"]
+        steps["app"] = s
     metrics = {}
     for script in sorted(glob.glob(os.path.join(VAL, "Tools/loop/metrics/*.sh"))):
         name = os.path.basename(script)[:-3]
@@ -301,19 +321,40 @@ def cmd_run():
            "suites": land.get("suites") or {},
            "smoke": steps["smoke"]["verdict"], "screens": steps["screens"]["verdict"],
            "prosim": (metrics.get("prosim") or {}).get("personas"), "planner": planner(),
-           "speed": metrics.get("speed"), "open": issue.counts(), "metrics_run": sorted(metrics)}
+           "speed": metrics.get("speed"), "phrases": metrics.get("phrases"), "memory": metrics.get("memory"),
+           "open": issue.counts(), "metrics_run": sorted(metrics)}
+    row["app"] = steps["app"]["verdict"] if "app" in steps else None
     ids = scoreboard.append(row, evidence=out)
+    ids += app_issues(sha, steps.get("app"), land, out)
     red = [n for n, s in steps.items() if s["verdict"] != "PASS"] + (["suites"] if (row["suites"].get("fail") or 0) else [])
     finish(sha, row, steps, red, ids, files, areas, land, out)
     return 0
+
+
+def app_issues(sha, s, land, out):
+    """One open issue per scenario that fails here but not on main; none twice while it stays open."""
+    if not s or not s.get("new_fails"):
+        return []
+    have = {i["title"].split(" FAIL")[0] for i in issue.load() if i["status"] in issue.OPEN and "probe-app" in i.get("tags", [])}
+    ids = []
+    for f in s["new_fails"]:
+        if f"probe app {f}" in have:
+            continue
+        area = land.get("area") if land.get("area") in issue.AREAS else "native"
+        i = issue.add(area, f"probe app {f} FAIL at {sha[:8]} (green on main)",
+                      steps=f"LUMINA_FIXTURE_ROOT=~/LuminaEvidence/fixtures bash Scripts/probe.sh scenarios {f}",
+                      evidence=s["log"], found_by="validator", owner=land.get("by") or land.get("branch", ""), tags=["probe-app"])
+        ids.append(i["id"])
+    return ids
 
 
 def finish(sha, row, steps, red, ids, files, areas, land, out):
     note = {
         "sha": sha, "short": sha[:8], "at": now(), "verdict": "red" if red else "green", "red": red,
         "minutes": row.get("minutes"), "landed": land,
-        "steps": {n: {k: s[k] for k in ("verdict", "exit", "seconds", "log", "why")} for n, s in steps.items()},
-        "scoreboard": {k: row.get(k) for k in ("suites", "smoke", "screens", "prosim", "planner", "speed", "open")},
+        "steps": {n: {k: s[k] for k in ("verdict", "exit", "seconds", "log", "why", "new_fails", "known_red") if k in s} for n, s in steps.items()},
+        "scoreboard": {k: row.get(k) for k in ("suites", "smoke", "screens", "app", "prosim", "planner", "speed", "open")},
+        "goals": [{"goal": l, "value": v, "target": f"{op} {w}", "met": m} for l, v, w, op, m in scoreboard.targets(row)],
         "regressions": ids, "changed": {"files": files[:200], "count": len(files), "areas": areas},
         "evidence": out,
         "next": ("red: message the lander (landed.by / landed.branch) with the failing step and its log; "
