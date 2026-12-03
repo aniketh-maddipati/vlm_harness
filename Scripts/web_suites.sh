@@ -104,6 +104,7 @@ touches() {
     Scripts/build-stills-preview.sh|Scripts/build-skim-preview.py) echo stills-preview ;;
     Scripts/page_files.sh)              echo stills-preview; echo plumbing-harness ;;
     Lumina/Sets/SetsAskRunner.swift)    echo ask-runner ;;
+    Lumina/Sets/SetsTour.swift)         echo tour ;;
   esac
 }
 

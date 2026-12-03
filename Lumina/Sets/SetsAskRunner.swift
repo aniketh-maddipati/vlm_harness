@@ -254,7 +254,7 @@ window.__luminaAskRun = (() => {
     await sleep(100);
     const med = a => { const x = a.filter(v => v != null).sort((p, q) => p - q); return x.length ? x[Math.floor(x.length / 2)] : null; };
     const summary = { phrases: rows.length, ms: Math.round(now() - T0), photos: l.data.order.length,
-      firstMedMs: med(rows.map(r => r.firstMs)), settledMedMs: med(rows.map(r => r.settledMs)), typedMedMs: med(rows.map(r => r.typedMs)),
+      firstMedMs: med(rows.map(r => r.firstMs)), firstP95Ms: (a => { const x = a.filter(v => v != null).sort((p, q) => p - q); return x.length ? x[Math.min(x.length - 1, Math.ceil(0.95 * x.length) - 1)] : null; })(rows.map(r => r.firstMs)), settledMedMs: med(rows.map(r => r.settledMs)), typedMedMs: med(rows.map(r => r.typedMs)),
       b1: rows.filter(r => r.b1).length, notWord: rows.filter(r => r.notWord).length, errors: rows.reduce((n, r) => n + r.errors.length, 0), timeouts: rows.filter(r => r.timeout).length,
       decisionsSame: decisions(l) === start.dec, undoSame: (l.state.undo[l.state.undo.length - 1] || null) === start.top && l.state.undo.length === start.undoN, viewSame: l.state.view === start.view,
       kinds: rows.reduce((o, r) => { o[r.kind] = (o[r.kind] || 0) + 1; return o; }, {}) };

@@ -194,7 +194,7 @@ def main():
     with open(base + '.json', 'w') as f:
         json.dump(res, f, indent=1, ensure_ascii=False)
     S = res['summary']
-    head = (f"{S['phrases']} phrases · {S['ms'] / 1000:.0f} s · {S['photos']} photos · first med {S['firstMedMs']} ms · settled med {S['settledMedMs']} ms · "
+    head = (f"{S['phrases']} phrases · {S['ms'] / 1000:.0f} s · {S['photos']} photos · first med {S['firstMedMs']} / p95 {S.get('firstP95Ms')} ms · settled med {S['settledMedMs']} ms · "
             f"typed med {S['typedMedMs']} ms · B1 {S['b1']} · not a word {S['notWord']} · errors {S['errors']} · timeouts {S['timeouts']} · "
             f"decisions {'as found' if S['decisionsSame'] else 'CHANGED'} · undo {'as found' if S['undoSame'] else 'CHANGED'}")
     md = [f'# Ask run {sha[:8]} · {stamp}', '', f'{source} · run {rid} · app built {res["meta"]["appBuilt"]}', '', head, '',

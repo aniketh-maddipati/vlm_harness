@@ -123,6 +123,8 @@ struct LuminaCommands: Commands {
             // the log, Tools/askrun/ask_run.py collects them.
             if menu.page != .skim {
                 Button("Run Ask Phrases") { SetsAskRunner.shared.runFromMenu() }
+                // the in-app tour (SetsTour): live-loop's steps, snapshots to ~/LuminaEvidence/live-loop/<sha8>/
+                Button("Run Tour") { SetsTour.shared.start(source: "menu") }
                 Divider()
             }
             #endif
