@@ -73,8 +73,8 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
         // with no export cut short it is one directory listing.
         let exports = Self.supportDir.appendingPathComponent("exports", isDirectory: true)
         let res = Bundle.main.resourceURL!
-        // Skim (the Lumina Skim app, or a Debug build) has no plumbing yet: the page runs on its own. A Debug build holds both
-        // pages in one window (`SetsPage.switchable`): every script goes in, and each one does nothing on the other page.
+        // Skim has no plumbing yet: the page runs on its own. The Lumina app holds both pages in one window
+        // (`SetsPage.switchable`): every script goes in, and each one does nothing on the other page. Lumina Skim is Skim alone.
         let page = SetsPage.current, both = SetsPage.switchable
         let plumbing = page == .pick || both ? ((try? String(contentsOf: res.appendingPathComponent("plumbing.js"), encoding: .utf8)) ?? "") : ""
         Task { @MainActor in
@@ -140,6 +140,8 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
                 if page == .pick || both { bridge.cards.start() }
                 if page == .pick { offerEarlierSessions() }
                 #if DEBUG
+                // The ask phrase runner (View ▸ Run Ask Phrases, notifyutil, LUMINA_ASK_PHRASES): Pick's page only.
+                if page == .pick || both { SetsAskRunner.shared.attach(wv) }
                 if SetsHotReload.isOn {
                     hotReload = SetsHotReload(root: res, webView: wv, bridge: bridge, plumbing: page == .pick || both ? plumbing : nil) { [weak self] in
                         guard let self else { return }
@@ -158,6 +160,17 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
                             self.webView?.load(URLRequest(url: SetsSchemeHandler.pageURL, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData))
                         }
                         keepSkimAcrossRelaunch()
+                    }
+                    // The watcher's line (SetsHotReload.lookUpdate): Pick's page notice, Skim's badge.
+                    hotReload?.notify = { [weak self] text in
+                        guard let self else { return }
+                        if SetsPage.current == .skim { self.showSkimBadge(text, ok: !text.hasPrefix("update failed")); return }
+                        self.webView?.evaluateJavaScript("window.luminaNotice && window.luminaNotice('devUpdate', \(Self.json(["text": text])))", completionHandler: nil)
+                    }
+                    hotReload?.reloadWithNote = { [weak self] text in
+                        guard let self, SetsPage.current == .skim else { return false }
+                        self.reloadSkimKeeping(note: text)
+                        return true
                     }
                 }
                 #endif
@@ -210,6 +223,15 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
 
     /// Reload Page (the error bar and ⌘R while it shows): the page and every file it loads, read again.
     /// Skim keeps its open clips (`reloadSkim`); Pick's decisions are saved as always and the shoot is on Open Recent.
+    #if DEBUG
+    /// Update Now (⇧⌘R and the app menu, the dev app only): the hot build's watcher builds hot/dev at once and the
+    /// window says what came of it (SetsHotReload.updateNow). Without a hot build: Reload Page.
+    func updateNow() {
+        guard let hotReload else { reloadPage(); return }
+        hotReload.updateNow()
+    }
+    #endif
+
     func reloadPage() {
         pageError(nil)
         if SetsPage.current == .skim { command("reload"); return }
@@ -225,7 +247,7 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
         return "window.luminaBuild = window.luminaBuild || \(lit)[0];"
     }
 
-    // MARK: Photos / Video (Debug builds: both pages in one window)
+    // MARK: Photos / Video (the Lumina app: both pages in one window)
 
     /// The Pick shoot that was open when the window went to Video; it opens again on the way back.
     private var pickReturn: String?
@@ -434,7 +456,7 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
     }
 
     /// A small pill at the top of the window for 1.6 s: "✓ Refreshed", then it fades. Pixels only, takes no clicks.
-    private func showSkimBadge(_ text: String, ok: Bool) {
+    func showSkimBadge(_ text: String, ok: Bool) {
         guard let webView, let host = webView.superview else { return }
         skimBadge?.removeFromSuperview()
         let label = NSTextField(labelWithString: (ok ? "✓  " : "") + text)
