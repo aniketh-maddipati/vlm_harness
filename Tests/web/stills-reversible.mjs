@@ -161,6 +161,7 @@ ok(s.done === q0.done && s.ord === 0 && s.cells === q0.cells && s.marks === q0.m
 
 // ⏎ and R carry on in the direction the cursor last moved: ← turns it round, → turns it forward; Q brings a removed photo back
 { await L(() => { const l = __l(), Lo = l.layout(), s = l.state; const row = Lo.rows.filter(r => r.cells.length >= 4 && r.cells.every(c => c.t === 'single') && !r.r.ids.some(id => s.marks[id]))[0] || Lo.rows.filter(r => r.cells.filter(c => c.t === 'single').length >= 4)[0]; const C = row.cells.filter(c => c.t === 'single'); window.__run = C.slice(0, 4).map(c => c.id); l.setState({ cur: window.__run[0], open: null }); }); await wait(250);
+  /* facing right: the scroll that brought the run into view may have run upward, and the cursor faces the way the grid last moved: let that scroll end first */ { const el = () => L(() => __l().scrollRef.current.scrollTop); let a = await el(); for (let i = 0; i < 30; i++) { await wait(60); const b = await el(); if (b === a) break; a = b; } } await L(() => { __l()._dir = 1; });
   const run = await L(() => window.__run), at = async () => (await sel()).cur, kept = id => L(i => __l().state.marks[i] === 'keep', id);
   const adjacent = await L(() => { const C = __l().layout().cells, i = C.findIndex(c => c.id === window.__run[0]); return window.__run.every((id, k) => C[i + k] && C[i + k].id === id); });
   if (!adjacent) ok(false, 'found four singles side by side', run); else {
