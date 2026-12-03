@@ -5,6 +5,7 @@
 #   bash Scripts/web_suites.sh FILE…           suites these files touch
 #   bash Scripts/web_suites.sh --all           every suite (landing)
 #   bash Scripts/web_suites.sh --only a,b      just these suites (names as --list prints them)
+#   bash Scripts/web_suites.sh --fixtures      add every design fixture (lumina-cull/*.test.mjs) to the pick (land.sh's fast gate)
 #   options: -j N (headless suites at once, default 4) · --base REF (default hot/dev, else origin/main)
 #            --list (every suite and its kind) · --dry-run (what would run) · --limit S (whole run, default 1800)
 #
@@ -12,7 +13,8 @@
 # page (Tests/web/*.mjs: the page in headless Chromium). Every kind runs N at a time; the timing-sensitive
 # suites (ALONE below: ask-speed) run alone, after the rest. Not here: skim-live (a public site), the
 # python engines (webkit.py, skim-engine.py) and probe.sh.
-# The whole run is one guarded run (Scripts/test_guard.py, name web-suites): one at a time, bounded, cleaned
+# The whole run is one guarded run (Scripts/test_guard.py, name web-suites, or LUMINA_WEB_SUITES_NAME: land.sh's fast
+# gate runs as web-suites-land, so it never queues behind the validator's --all): one at a time per name, bounded, cleaned
 # up, refused while ~/LuminaEvidence/.tests-off exists. Logs: ~/LuminaEvidence/web-suites/<stamp>/<suite>.log.
 # Per suite: PASS / FAIL, seconds, and its ok / FAIL line counts. Exit 0 only when every suite passed.
 set -uo pipefail
@@ -23,7 +25,8 @@ ALONE=" ask-speed "
 # Not suites: helpers the suites import, a public-site check, card makers.
 NOT_SUITES=" lib ask-lib mini-xml skim-export skim-layout make-shoot webkit-server skim-live "
 
-JOBS=4 BASE="" ALL=0 DRY=0 LIST=0 LIMIT=1800 ONLY="" FILES=()
+JOBS=4 BASE="" ALL=0 DRY=0 LIST=0 LIMIT=1800 ONLY="" FIX=0 FILES=()
+GNAME="${LUMINA_WEB_SUITES_NAME:-web-suites}"
 while [[ $# -gt 0 ]]; do
   case "$1" in
     -j) JOBS="$2"; shift ;;
@@ -31,6 +34,7 @@ while [[ $# -gt 0 ]]; do
     --base) BASE="$2"; shift ;;
     --all) ALL=1 ;;
     --only) ONLY="$2"; shift ;;
+    --fixtures) FIX=1 ;;
     --dry-run) DRY=1 ;;
     --list) LIST=1 ;;
     --limit) LIMIT="$2"; shift ;;
@@ -118,6 +122,7 @@ else
       { git diff --name-only "$BASE"...HEAD; git diff --name-only HEAD; git ls-files --others --exclude-standard; } | sort -u)
   fi
   while IFS= read -r n; do [[ -n $n ]] && SEL+=("$n"); done < <(for f in "${FILES[@]}"; do touches "$f"; done | sort -u)
+  [[ $FIX == 1 ]] && while IFS= read -r n; do [[ " ${SEL[*]-} " == *" $n "* ]] || SEL+=("$n"); done < <(for s in "${SUITES[@]}"; do [[ ${s#* } == fixture ]] && echo "${s% *}"; done)
   echo "web_suites: ${#FILES[@]} changed files${BASE:+ vs $BASE} → ${#SEL[@]} suites"
 fi
 [[ ${#SEL[@]} == 0 ]] && { echo "web_suites: no suite touched (--all runs every one)"; exit 0; }
@@ -139,6 +144,31 @@ if [[ -e $OFF ]]; then
   exit 75
 fi
 
+# One web-suites run on this Mac at a time (the guard's name is fixed): a second one waits in line for it
+# (LUMINA_WEB_SUITES_WAIT, default 30 min) instead of being refused. Then, with memory short (under 25 % free,
+# memory_pressure), at most 2 headless browsers at once.
+python3 - "${LUMINA_GUARD_DIR:-$HOME/LuminaEvidence}/.runs" "${LUMINA_WEB_SUITES_WAIT:-1800}" "$GNAME" <<'PY' || { echo "REFUSED  another web-suites run kept the slot past ${LUMINA_WEB_SUITES_WAIT:-1800} s" >&2; exit 75; }
+import glob, json, os, sys, time
+runs, wait, name = sys.argv[1], float(sys.argv[2]), sys.argv[3]
+def busy():
+    for f in glob.glob(os.path.join(runs, "*.json")):
+        try:
+            r = json.load(open(f)); os.kill(r["guard"], 0)
+            if r["name"] == name: return r
+        except Exception: pass
+t0, said = time.time(), False
+while True:
+    r = busy()
+    if not r: break
+    if not said: print(f"web_suites: waiting in line for the run from {r['cwd']} (since {r['started']})", flush=True); said = True
+    if time.time() - t0 > wait: sys.exit(1)
+    time.sleep(5)
+PY
+free="$(memory_pressure -Q 2>/dev/null | sed -n 's/.*free percentage: \([0-9]*\)%.*/\1/p')"
+if [[ -n $free && $free -lt 25 && $JOBS -gt 2 ]]; then
+  echo "web_suites: memory ${free}% free, -j$JOBS → -j2"; JOBS=2
+fi
+
 LOGS="$HOME/LuminaEvidence/web-suites/$(date +%Y%m%d-%H%M%S)-$$"
 mkdir -p "$LOGS"
 # The run itself, inside the guard: the parallel ones N at a time, then the alone ones one by one.
@@ -157,7 +187,7 @@ INNER="$LOGS/run.sh"
 
 echo "web_suites: ${#PAR[@]} at -j$JOBS${SER[0]:+, then ${#SER[@]} alone} · logs $LOGS"
 t0=$SECONDS
-python3 Scripts/test_guard.py run --quiet --name web-suites --limit "$LIMIT" -- bash "$INNER"
+python3 Scripts/test_guard.py run --quiet --name "$GNAME" --limit "$LIMIT" -- bash "$INNER"
 grc=$?
 took=$((SECONDS - t0))
 np=$(grep -c '^PASS' "$LOGS/results.txt" 2>/dev/null); nf=$(grep -c '^FAIL' "$LOGS/results.txt" 2>/dev/null)
