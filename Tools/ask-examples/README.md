@@ -31,3 +31,34 @@ bash Tools/ask-examples/measure.sh         # held rows → ~/LuminaEvidence/ask-
 
 `limit` (0.20, 1 − cosine) is where a reused program is offered; past it the answer still gives the domain and ops for a
 later level. Whole families are held out, so the numbers are a floor: an ask the owner keeps joins the shoot's index.
+
+## Levels 3–4: the small prompt and the planner (2026-12-03)
+
+`SetsAskPrompt` (`askPrompt`): the ops the nearest worked asks use (top 8 + `view`, written as statements to copy from
+`ask-ops.json`, which `ops.mjs` writes from `Tools/askplan/lang.mjs`), two worked asks, the page's state card
+(`lumina.askCard()`, SPEC §5) and the ask. `SetsAskPlanner` (`askPlan`, off unless `defaults write <bundle id> askPlanner fm`):
+Foundation Models' own answer → `extract` → the validator (`SetsAskLanguage.validate`, a port of lang.mjs) → invalid
+top-level statements dropped (`repaired`) → else once more under a guided schema of the prompt's ops that change nothing.
+
+```bash
+bash Tools/ask-examples/parity.sh            # the Swift validator = lang.mjs (11,827 / 11,827 programs agree)
+bash Tools/ask-examples/plan.sh prompt       # prompt sizes on the 300 held rows
+bash Tools/ask-examples/plan.sh plan 100     # the planner on 100 held rows (macOS 26, Apple Intelligence on), scored by eval.mjs
+```
+
+- Prompt: p50 857 tokens, max 1,082 (the full prompt.mjs prompt: p50 1,750).
+- Planner alone, scored by `eval.mjs` (held rows; each run's rows in `~/LuminaEvidence/ask-examples/plan-plan-2026-12-03*.jsonl`):
+
+| | rows | program | intent | valid | unsafe | p50 / p95 |
+|---|---|---|---|---|---|---|
+| FM, full prompt, unguided (`eval.mjs --runner fm`) | 300 | 3.0 % | 4.3 % | 9.3 % | 12 | 3.3 s / 5.7 s |
+| FM, small prompt, free + repair | 300 | 12.3 % | 14.3 % | 34 % | 14 | |
+| + guided retry, every op | 300 | 15.7 % | 24.0 % | 78.3 % | 45 | 4.6 s / 11.0 s |
+| grammar (level 1) | 300 | 11.7 % | 25.3 % | 100 % | 26 | 1 ms |
+| + guided retry, every op | first 100 | 13 % | 26 % | 87 % | 16 | |
+| **+ guided retry, ops that change nothing (shipped)** | first 100 | **13 %** | **29 %** | **89 %** | **6** | 4.6 s |
+| grammar (level 1) | first 100 | 19 % | 39 % | 100 % | 6 | 1 ms |
+
+Free answers: 88 / 300 valid as they came, 49 more after dropping bad steps; the guided retry answered the other 163. Limiting
+the retry to ops that change nothing cut unsafe changes from 16 to 6 on the same 100 rows, and intent went up. The planner stays
+off: alone it is below the grammar. The next measure is the cascade (grammar → examples → planner only where both fail).
