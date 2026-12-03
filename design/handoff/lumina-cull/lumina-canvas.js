@@ -447,7 +447,7 @@ class Canvas {
     const cur=this.state.cur, at=Math.max(0,need.findIndex(([a])=>a.id===cur||(this.data.byId[cur]&&this.data.byId[cur].mi===a.mi))), Q=need.slice(at).concat(need.slice(0,at)), me=this._cvHm={C,U,n:0,of:Q.length};
     const stop=()=>this._dead||this._cvHm!==me||this.cvCache()!==C||this.cvNow();
     const step=()=>{ if(stop()) return; let w=null; while(Q.length&&!w){ const x=Q.shift(); if(!D.has(x[0].id+'|'+x[1].id)) w=x; } if(!w){ const W=C.W||[]; while(W.length&&!w){ const x=W.shift(); if(!D.has(x[0].id+'|'+x[1].id)) w=x; } } if(!w){ this._cvIdle=step; return; }
-      const k=w[0].id+'|'+w[1].id; Promise.resolve().then(()=>window.lumina.near(pth(w[0]),pth(w[1]))).then(v=>v,()=>null).then(v=>{ D.set(k,typeof v==='number'&&isFinite(v)?v:Infinity); me.n++; if(D.get(k)<=lim*1.53) this.cvHomeSoon(); (me.n%20)?step():setTimeout(step,0); }); };
+      const k=w[0].id+'|'+w[1].id; Promise.resolve().then(()=>window.lumina.near(pth(w[0]),pth(w[1]))).then(v=>v,()=>null).then(v=>{ D.set(k,typeof v==='number'&&isFinite(v)?v:Infinity); me.n++; if(D.get(k)<=lim*1.53) this.cvHomeSoon(); /* keys being pressed: one pair every 300 ms, so the measuring never sits in front of a key */ Date.now()-(this._keyT||0)<1000?setTimeout(step,300):(me.n%20)?step():setTimeout(step,0); }); };
     step(); }
   // the eyes word on a tile in the home fold: a photo whose eyes are shut; on a stack, its pick's eyes and how many of the rest are shut
   cvEyeChip(f,c,g){ if(this.cvNow()||!this.cvFoldDef()||!f||f.nopv||f.unread) return null; const E=this.cvCache().E; if(!E||!E.size) return null; const e=E.get(f.id);
