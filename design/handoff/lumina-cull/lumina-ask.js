@@ -64,7 +64,7 @@ const PICK={
   verb:[
     {k:'show',w:['show','find','only','just','show me','look for','search for','search','where are','where is','give me','bring up','pull up','filter','filter to','filter by','narrow to','isolate','limit to','pull out']},
     {k:'keep',w:['keep','as a keeper','as keepers','as keeper','as a keep','as kept','as a pick','as picks','star','favorite','favourite','accept','approve']},
-    {k:'drop',w:['drop','unkeep','un-keep','reject','unpick','un-pick','unstar','un-star','unmark','un-mark','discard','trash','bin','scrap','as a reject','as rejects','as rejected','not a keeper']},
+    {k:'drop',w:['drop','unkeep','un-keep','reject','unpick','un-pick','unmark','un-mark','discard','trash','bin','scrap','as a reject','as rejects','as rejected','not a keeper']},
     {k:'best',w:['best','top','sharpest','strongest','finest','nicest','greatest']},
     {k:'group',w:['by','group by','split by','group','grouped by','organise by','organize by','arrange by','break down by','separate by','bucket by','cluster by']},
     {k:'group',by:'similar',w:['similar','alike','look alike']},
@@ -712,7 +712,7 @@ const COLOURS={red:'Red',yellow:'Yellow',green:'Green',blue:'Blue',purple:'Purpl
 function rateAt(words,i,eat){ const w=words[i], nx=words[i+1]||'', num=x=>/^[0-5]$/.test(x)?+x:x==='zero'||x==='no'?0:NUMW.indexOf(x)>=0&&NUMW.indexOf(x)<5?NUMW.indexOf(x)+1:-1;
   const one=/^([0-5])-?stars?$/.exec(w); if(one) return {tok:{t:'arr',k:'rate',v:+one[1],say:one[1]+' stars'},len:1};
   if(/^stars?$/.test(nx)&&num(w)>=0) return {tok:{t:'arr',k:'rate',v:num(w),say:num(w)?num(w)+' stars':'no stars'},len:2};
-  if(/^(unstar|unrate)$/.test(w)) return {tok:{t:'arr',k:'rate',v:0,say:'no stars'},len:1};
+  if(/^(unstar|un-star|unrate|un-rate)$/.test(w)) return {tok:{t:'arr',k:'rate',v:0,say:'no stars'},len:1};
   if(/^(unlabel|unlabelled|unlabeled)$/.test(w)||(w==='no'&&/^(label|labels|colou?r)$/.test(nx))) return {tok:{t:'arr',k:'label',v:'',say:'no label'},len:w==='no'?2:1};
   if(COLOURS[w]&&/^(label|labels|labelled|labeled)$/.test(nx)) return {tok:{t:'arr',k:'label',v:COLOURS[w],say:w+' label'},len:2};
   if(/^(label|labels|labelled|labeled|colou?r|colou?red|tag)$/.test(w)){ for(let j=i+1;j<words.length;j++){ if(COLOURS[words[j]]&&!/^(sky|skies)$/.test(words[j+1]||'')){ eat.add(j); return {tok:{t:'arr',k:'label',v:COLOURS[words[j]],say:words[j]+' label'},len:1}; } } return w==='tag'?null:{tok:{t:'arr',k:'label',v:null,say:'label'},len:1}; }
