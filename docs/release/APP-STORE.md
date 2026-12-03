@@ -80,7 +80,7 @@ refuses a tree with uncommitted changes.
 | Field | Draft / note |
 |---|---|
 | Category | Photography (set in the build) |
-| Subtitle | "Cull a Sony shoot, keys first" (30 characters max) |
+| Subtitle | "Sort a Sony shoot, keys first" (30 characters max) |
 | Privacy label | Data Not Collected. True for both UIs: no analytics, no account, no network use |
 | Price, territories | Free; all countries (D4) |
 | Drafts | `docs/release/listing/` (description, keywords, review notes, privacy and support pages) |

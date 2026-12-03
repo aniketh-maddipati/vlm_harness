@@ -4,7 +4,7 @@
 Lumina Editor
 
 ## Subtitle (30 characters max)
-Cull a Sony shoot, keys first
+Sort a Sony shoot, keys first
 
 ## Promotional text (170 characters max; can change without a new build)
 Open a folder of Sony ARW files and decide fast: bursts grouped, keepers marked with one key,
@@ -15,10 +15,10 @@ Lumina Editor is for photographers who come home with a card full of Sony RAW fi
 keepers picked before the coffee is cold.
 
 Open a folder or insert a card. Lumina reads the previews already inside your ARW files, so you
-start culling while the rest of the shoot is still being read. Shots taken in quick succession are grouped
+start sorting while the rest of the shoot is still being read. Shots taken in quick succession are grouped
 together, so you compare a burst side by side and keep the sharpest frame.
 
-Cull from the keyboard
+Sort from the keyboard
 • One key keeps, one key removes, arrows move. Every decision can be undone.
 • Bursts and near-duplicates are grouped, with soft and blown-out frames flagged.
 • Your place and your decisions are kept per shoot: close the app and pick up where you stopped.
@@ -38,7 +38,8 @@ Private by design
 Requires a Mac with Apple silicon and macOS 15 or later. Reads Sony ARW files.
 
 ## Keywords (100 characters max, comma separated, no spaces needed)
-cull,culling,raw,arw,photo,culler,burst,rating,xmp,keepers,photography,sorter,review,shoot
+<!-- cull / culling stay: search terms photographers type, never shown (2026-12-03: the app says sort) -->
+cull,culling,raw,arw,photo,sort,burst,rating,xmp,keepers,photography,sorter,review,shoot
 
 ## What's new in this version
 First release.

@@ -10,6 +10,10 @@ WORDS = [  # (label, regex) — ADDENDUM §4
     ("pick / best badge → sharpest", r"^(picks?|best)$"),     # template text only: badges ("sub-row / row header", r"sub-row|row header"), ("scope → applies to", r"\bscope\b|edits →"),
     ("narrow", r"narrow"), ("copy (beta reads in place)", r"\bcopy it\b|Copy & start"),
 ]
+# Retired for good: a hit fails the audit (exit 1), so the word can't come back into the copy.
+STRICT = [  # (label, regex)
+    ("cull → sort (owner 2026-12-03)", r"\b[Cc]ull(s|ed|ing|er)?\b|mid-cull"),
+]
 DEMO = [  # markers of the prototype-only layer (ADDENDUM §1)
     ("zip", r"\.zip\b|\bUnzip\b"), ("Chrome / own tab", r"Chrome|own tab|this tab"), ("prototype chip", r"prototype ·"),
     ("key C", r"code==='KeyC'"), ("X→E Proxy", r"new Proxy\("), ("localStorage", r"localStorage"),
@@ -36,11 +40,19 @@ def main(path):
         hits = [(l, t) for l, t in ss if re.search(rx, t, re.I if label == "narrow" else 0)]
         for l, t in hits[:6]:
             print(f"  L{l:<5} {label:<36} {t[:90]}"); n += 1
+    bad = 0
+    for label, rx in STRICT:
+        for l, t in ss:
+            if re.search(rx, t) and "data-screen-label" not in t:   # the probe's screen names, not copy
+                print(f"  L{l:<5} {label:<36} {t[:90]}  ← FAIL"); bad += 1
     print("demo layer still in the page (the app routes around it; ADDENDUM §1):")
     for label, rx in DEMO:
         c = len(re.findall(rx, h))
         if c: print(f"  {label:<22} {c}×")
     print(f"{n} wording hit(s)")
+    if bad:
+        print(f"FAIL {bad} retired word(s) shown to the user"); sys.exit(1)
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    for p in sys.argv[1:]:
+        main(p)
