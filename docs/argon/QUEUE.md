@@ -43,3 +43,15 @@ Reports go to `docs/argon/reports/REPORT-<id>.md`, one line per task in `docs/ar
   (`git -C ~/Library/Caches/com.lumina.dev/hot merge cursor/argon`), merges `hot/dev` back into `cursor/argon`, sets
   the queue row to `done`, and pushes `hot/dev` to GitHub as the branch `hot/dev` (a backup, never main).
 - A task that needs a change outside Argon's files ends with a Proposal in its report; a Claude session makes it.
+
+### App work by Argon (owner ruled 2026-12-02 evening)
+
+The owner may hand Argon app work directly (first two: fixing blown skies; handling all common device inputs).
+For those prompts the file list above does not apply: Argon may edit `design/handoff/lumina-cull/`,
+`Lumina/Sets/Web/plumbing.js`, `Lumina/Sets/**` and `Lumina/Sets/Look/**`. The rest of the protocol holds:
+commits on `cursor/argon`, never into `hot/dev` itself, a REPORT and a STATUS line per prompt, and before the
+STATUS line says `ready to land`: `(cd design/handoff/lumina-cull && node lumina-core-v4.test.mjs)`,
+`node Tests/web/plumbing-harness.mjs`, `python3 Scripts/page_bytes.py` (13 / 13), `python3 Scripts/trust_check.py`;
+for a look change also `make parity-check` and the held-out tolerance in AGENTS.md "Parity" (all three copies of
+the maths together); for an input change the probe's key / scroll scenarios (a Claude session runs `probe.sh`,
+Argon never types into a Lumina window). Claude reviews the diff and lands as before.

@@ -2106,8 +2106,8 @@ class Component extends DCLogic {
   // ids, kind, replace) or a clean-up (free). The ⏎ button, the ask line's "now" / "free", a saved entry's Update and the menu all
   // queue a job here; nothing writes any other way. The running job's progress is the result strip as before; the queued ones
   // show on the work line with ×; esc stops the running export between its groups (what is written so far stays, verified).
-  wkJobs(){ return (this.state.wk&&this.state.wk.jobs)||[]; }
-  wkSet(jobs){ this.setState({wk:{jobs}}); }
+  wkJobs(){ return this._wk||[]; }   // the queue itself: an instance field, so a job added inside a React event (⏎, a click: setState batched) is seen at once
+  wkSet(jobs){ this._wk=jobs; this.setState({wk:{jobs}}); }
   wkAdd(kind,opt){ const id='w'+Date.now().toString(36)+Math.random().toString(36).slice(2,5), n=kind==='free'?0:((opt&&opt.ids)||this.saveIds()).length;
     return new Promise(res=>{ this.wkSet(this.wkJobs().concat([{id,kind,opt:opt||{},n,at:Date.now(),res}])); this.wkNext(); }); }
   wkCancel(id){ const J=this.wkJobs(), j=J.find(x=>x.id===id); if(!j||j.run) return; this.wkSet(J.filter(x=>x.id!==id)); j.res(null); this.say('taken off the queue'); }

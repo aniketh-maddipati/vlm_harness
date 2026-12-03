@@ -163,7 +163,7 @@ let shape0 = null;
   await page.evaluate(() => __lumina.logic().hoPref({ scope: 'picks' }));
   await page.keyboard.press('Escape'); await wait(100); await page.keyboard.press('Escape'); await wait(200);   // out of the line (it holds the caret after ⏎)
   await page.evaluate(() => __lumina.command('save')); await wait(300);
-  await page.evaluate(() => __lumina.command('save')); await wait(300);
+  await page.keyboard.press('Enter'); await wait(300);   // a real ⏎ (a React keydown, its setState batched): the queue must see it at once
   const wk = await page.evaluate(() => { const l = __lumina.logic(), q = s => document.querySelector(s); return { jobs: l.wkJobs().map(j => [j.kind, !!j.run, j.n]), line: q('[data-lumina="work-line"]') ? q('[data-lumina="work-line"]').textContent.replace(/\s+/g, ' ').trim() : null, x: !!q('[data-lumina="work-cancel"]') }; });
   ok(same(wk.jobs, [['export', true, 3], ['export', false, 3]]) && /^saving… · then\s*save · 3 photos\s*×\s*esc stops$/.test(wk.line || '') && wk.x, 'worker: one save running, the second queued on the work line with ×, esc offered', wk);
   await page.click('[data-lumina="work-cancel"]'); await wait(200);
