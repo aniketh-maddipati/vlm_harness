@@ -139,9 +139,14 @@ const PICK={
     {k:'select',v:'rowPrev',w:['and the row above','add the row above','the row above too']},
     {k:'photo',w:['open it','open this','open this photo','open the photo','open photo','full screen this one','full screen this','full screen','fullscreen','show it big','large view','big view']},
     {k:'back',w:['back','go back','step back','one back','previous view']},
-    {k:'done',w:['row done','done with this row','this row is done','finish this row','finish the row']}
+    {k:'done',w:['row done','done with this row','this row is done','finish this row','finish the row']},
+    // the Sort dock's chips, said (a drop on a chip is the same op): saved copies of the photos named, the selection, else the keeps
+    {k:'export',v:'instagram',w:['for instagram','to instagram','as instagram','instagram','for insta','insta']},
+    {k:'export',v:'jpeg',w:['as jpeg','as jpegs','as jpg','as jpgs','to jpeg','to jpegs','jpeg copies','jpg copies']},
+    {k:'export',v:'xmp',w:['as sidecars','sidecars','xmp sidecars','the sidecars','for lightroom','to lightroom','ratings for lightroom']},
+    {k:'export',v:'raw',w:['raw copies','a raw copy','raw copy','as raw','as raws','copies of the raws']}
   ],
-  canvasNoop:['move','moving','move this','move this photo','move this one','move that one','pick the','pick out the'], /* pick the sharpest in each stack: the sharpest (best) keeps */ /* move this …: the cursor's photo, as the keys take it; "this" alone stays unread (keep this ≠ keep everything) */
+  canvasNoop:['move','moving','move this','move this photo','move this one','move that one','drag','dragging','drag this','drag this photo','drag this one','drag that one','export','save','send','copy','pick the','pick out the'], /* pick the sharpest in each stack: the sharpest (best) keeps */ /* move this …: the cursor's photo, as the keys take it; "this" alone stays unread (keep this ≠ keep everything) */
   // ways of saying how to go through the photos that Pick already does: read, and skipped
   noop:['if none','if there are none','say so','let me know','tell me','if not','how many','which ones','what','which','do i have','have i got',
     'walk me through','walk through','go through','grouped together','grouped','together','anything','something','stuff',
@@ -939,12 +944,12 @@ const tdSay=s=>s==='scene'?'rows by scene':s==='auto'?'breaks follow the zoom':s
 function cvSay(x){ const v=x.v; switch(x.k){ case 'stacks': return v==='open'?'every stack open':'stacks folded'; case 'stack1': return v==='open'?'this stack open':'stack folded';
   case 'zoom': return v==='reset'?'reset zoom':v&&v.per?v.per+' per row':v>0?(v>1?v+' steps ':'')+'bigger':(v<-1?-v+' steps ':'')+'smaller'; case 'breaks': return tdSay(v); case 'goto': return v==null?'go to ?':'go to '+hm(v);
   case 'move': return v==='new'?'a row of their own':v<0?'to the row above':'to the row below'; case 'join': return 'into one stack'; case 'split': return 'out of the stack'; case 'select': return v==='row'?'select this row':v==='rowNext'?'and the row below':v==='rowPrev'?'and the row above':'select';
-  case 'photo': return 'large view'; case 'back': return 'back'; case 'done': return 'row done'; } return x.k; }
+  case 'photo': return 'large view'; case 'back': return 'back'; case 'done': return 'row done'; case 'export': return 'save · '+({instagram:'Instagram',jpeg:'JPEG',xmp:'sidecars',raw:'RAW copies'}[v]||v); } return x.k; }
 // a canvas step as the op the page runs (luminaCanvas.do): ids are the photos it works on when the phrase named some, or a step before found some ("storefronts, open their stacks")
-function cvOp(x,ids){ const o={op:x.k}; if(x.k==='zoom'){ if(x.v&&x.v.per) o.per=x.v.per; else o.v=x.v; } else if(x.k==='breaks'){ if(typeof x.v==='number') o.sec=x.v; else if(x.v==='scene') o.sec=0; else o.v=x.v; } else if(x.k==='goto') o.min=x.v; else if(x.v!=null) o.v=x.v;
+function cvOp(x,ids){ const o={op:x.k}; if(x.k==='zoom'){ if(x.v&&x.v.per) o.per=x.v.per; else o.v=x.v; } else if(x.k==='breaks'){ if(typeof x.v==='number') o.sec=x.v; else if(x.v==='scene') o.sec=0; else o.v=x.v; } else if(x.k==='goto') o.min=x.v; else if(x.k==='export') o.as=x.v; else if(x.v!=null) o.v=x.v;
   if(x.k==='select'&&x.v){ o.row=x.v==='row'?'here':x.v==='rowNext'?'next':'prev'; delete o.v; return o; } /* a row: the cursor's, or one more */
-  if(ids&&['stack1','move','join','split','select','photo'].includes(x.k)) o.ids=ids.slice(); return o; }
-const CVO=['stacks','stack1','zoom','breaks','goto','move','join','split','select','photo','back','done'];
+  if(ids&&['stack1','move','join','split','select','photo','export'].includes(x.k)) o.ids=ids.slice(); return o; }
+const CVO=['stacks','stack1','zoom','breaks','goto','move','join','split','select','photo','back','done','export'];
 
 // ---- statement → ordinary edits ------------------------------------------------------------------
 // ops: view (which photos show), group (rows by), keep / unkeep (ids), look (ids, key, by: a relative move the Edit step solves per photo).
@@ -968,7 +973,7 @@ function plan(st,items,ctx){
   if(A.lock!=null){ xo.push({op:'lock',v:A.lock}); xu.push({op:'lock',v:!A.lock}); xs.push(A.lock?'decided rows locked':'rows unlocked'); }
   if(A.view){ xo.push({op:'tv',kind:A.view}); xu.push({op:'tv',kind:null}); xs.push(VIEWSAY[A.view]); }
   const CV=A.canvas||[]; if(CV.some(x=>x.k==='goto'&&x.v==null)) return no('go to what time? say one: go to 9:30'); if(CV.length&&st.unknown.length) return no('"'+st.unknown[0]+'" is not a word it knows'); /* unfurl the clouds: never every stack */
-  const plus=p=>{ if(p.ok&&CV.length){ const ids=st.scope.length||ctx.view?r.ids:null, cs=CV.map(cvSay); if(st.scope.length&&CV.every(x=>['stack1','move','join','split','select','photo'].includes(x.k))&&p.ops.length===1&&p.ops[0].op==='view'){ p.ops=[]; p.undo=[]; p.report=''; } /* the photos named are what the step works on (select the storefronts), not a filter */ CV.forEach(x=>{ xo.push(cvOp(x,ids)); xu.push({op:x.k,restore:true}); }); xs.push(...cs); p.canvasSay=cs; } if(!p.ok||!xo.length) return p; p.ops=p.ops.concat(xo); p.undo=xu.concat(p.undo); p.report=(p.report?p.report+' · ':'')+xs.join(' · '); return p; };
+  const plus=p=>{ if(p.ok&&CV.length){ const ids=st.scope.length||ctx.view?r.ids:null, cs=CV.map(cvSay); if(st.scope.length&&CV.every(x=>['stack1','move','join','split','select','photo','export'].includes(x.k))&&p.ops.length===1&&p.ops[0].op==='view'){ p.ops=[]; p.undo=[]; p.report=''; } /* the photos named are what the step works on (select the storefronts), not a filter */ CV.forEach(x=>{ xo.push(cvOp(x,ids)); xu.push({op:x.k,restore:true}); }); xs.push(...cs); p.canvasSay=cs; } if(!p.ok||!xo.length) return p; p.ops=p.ops.concat(xo); p.undo=xu.concat(p.undo); p.report=(p.report?p.report+' · ':'')+xs.join(' · '); return p; };
   const r=resolve(st,items,ctx); if(r.missing.length) return no(({sig:'focus and exposure',tags:'what is in the photos',text:'text in the photos'}[r.missing[0]]||r.missing[0])+' has not been measured for this shoot yet');
   const who=st.scope.length?st.scope.map(chipText).join(', '):ctx.view?'these':'everything', n=r.ids.length, photos=k=>k+' photo'+(k===1?'':'s');
   if(v.k==='group'&&!(st.scope.length&&!n)){ const ops=[{op:'group',by:v.by}], undo=[{op:'group',restore:true}];
