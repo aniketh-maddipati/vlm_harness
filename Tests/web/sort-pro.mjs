@@ -159,9 +159,11 @@ const pace = await L(() => { const l = __lumina.logic(), now = Date.now(), O = l
   l.state.marks = m; l._pace = [[now - 4 * 60000, -38]]; const fast = l.progressLine(false);          // 40 photos in the last 4 min
   l._pace = [[now - 30000, -38]]; const short = l.progressLine(false);                                    // 40 in 30 s: under a minute of pace
   l._pace = [[now - 9 * 60000, -38]]; const old = l.progressLine(false);                                  // 9 min ago: outside the 5 min window
-  return { fast, short, old, lead: l.progressLine(true), n: O.length }; });
+  let idle = null; try { l._pace = [[now - 6 * 60000, 2]]; idle = l.progressLine(false); l._pace = [[now - 6 * 60000, 2]]; l.forceUpdate(); } catch (e) { idle = 'threw: ' + e.message; }   // 2 decided 6 min ago, none since: the only sample is older than the window
+  return { fast, short, old, idle, pace: (l._pace || []).length, lead: l.progressLine(true), n: O.length }; });
 ok(pace.fast === '2 of ' + pace.n + ' · 1 kept · ~1 min left', 'progress: 40 photos in 4 min, ' + pace.n + ' to go → "~1 min left"', pace);
 ok(!/left/.test(pace.short) && !/left/.test(pace.old), 'progress: no estimate from under a minute of pace, or from a pace older than 5 min', pace);
+ok(pace.idle === '2 of ' + pace.n + ' · 1 kept' && pace.pace === 1, 'progress: idle over 5 min (no decision since) keeps the last sample and says no estimate, no crash (a4fcedbd: renderVals threw on b[1])', pace);
 ok(pace.lead === '2 of ' + pace.n + ' · ~1 min left' || (pace.lead.startsWith('2 of ') && !/ kept/.test(pace.lead)), 'progress: when the key bar\'s lead already says kept, the line leaves it out', pace.lead);
 
 // screenshots for a person (LUMINA_SHOTS=<dir>): the grid with stars, labels and the progress line, then the Copies sheet

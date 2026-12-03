@@ -13,9 +13,9 @@ const arg = (n, d) => { const i = process.argv.indexOf('--' + n); return i > 0 ?
 const OUT = home(arg('out', path.join(EV, '2026-12-03'))), SEEDS = +arg('seeds', 40);
 const probe = JSON.parse(fs.readFileSync(home(arg('probe', path.join(OUT, 'page-probe.json'))), 'utf8'));
 
-// ——— the person (owner's brief, 2026-12-03) and Lumina's waits (speed-at-scale; defaults until it reports)
+// ——— the person (owner's brief, 2026-12-03) and Lumina's waits (advance: speed-at-scale's large-view p50, 2026-12-03; stack and ask not measured yet)
 export const COST = { key: 0.2, look: 1.2, glance: 0.4, char: 0.3, read: 2.0 };
-export const WAIT = JSON.parse(arg('waits', '{"advance":0.03,"openStack":0.15,"ask":0.4,"view":0.2}'));
+export const WAIT = JSON.parse(arg('waits', '{"advance":0.047,"openStack":0.15,"ask":0.4,"view":0.2}'));
 // The eye: a full look decides well, a glance in a strip less so; a proposed pick pulls a "keep" (automation bias).
 export const EYE = { look: { t: 0.92, f: 0.05 }, glance: { t: 0.70, f: 0.02 }, proposedF: 0.20 };
 
