@@ -298,6 +298,80 @@ ok((await L(() => window.luminaCanvas.current())) && (await L(() => window.lumin
 await page.keyboard.press('Meta+z'); await wait(300);
 ok((await L(() => window.luminaCanvas.current().lock)) === false, '⌘Z undoes the lock');
 ok((await L(() => window.luminaCanvas.lock(true))) === true && (await L(() => window.luminaCanvas.lock(false))) === true && (await L(() => window.luminaCanvas.current().lock)) === false, 'lock(false) unlocks');
+// drag and drop: press a tile, move, drop: onto a row (joins it), under a row (a row of its own), onto a stack (joins it), a frame out of its open stack; esc cancels; one ⌘Z undoes; M / ⇧M is the key twin
+{ const { ctx: c2, page, errors: errors2 } = await open(browser, null, { app: false, size: [1440, 900], query: 'debug' });   // a page of its own: the sample shoot as it opens
+  await page.evaluate(`window.__l = ${LOGIC}`); const L = (f, a) => page.evaluate(f, a);
+  await L(() => { __l().setView('cull'); __l().setState({ tour: null, glance: false, faq: false, prefsOn: false }); }); await wait(500);
+  const snap = () => L(() => { const l = __l(); return { rows: [...document.querySelectorAll('[data-lumina="row"]')].map(n => n.dataset.key + '@' + Math.round(n.getBoundingClientRect().top)).join(' '), tiles: [...document.querySelectorAll('[data-row] [data-tile]')].map(n => { const r = n.getBoundingClientRect(); return n.dataset.tile + '@' + Math.round(r.left) + ',' + Math.round(r.top); }).join(' '), order: l.data.order.join(',') }; });
+  const shot = async n => { if (shots) await page.screenshot({ path: path.join(shots, n + '.png') }); };
+  const pt = sel => L(sel => { const n = document.querySelector(sel); if (!n) return null; const r = n.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, l: r.left, t: r.top, w: r.width, b: r.bottom }; }, sel);
+  const tileAt = id => pt('[data-row] [data-tile="' + id + '"]'), headAt = async rid => { const p = await pt('[data-row="' + rid + '"] [data-head]'); return p && { x: p.l + 80, y: p.y }; }, gapAt = async rid => { const p = await pt('[data-row="' + rid + '"]'); return p && { x: p.l + 300, y: p.b - 8 }; };
+  const drag = async (from, to, o = {}) => { await page.mouse.move(from.x, from.y); await page.mouse.down(); await page.mouse.move(from.x + 12, from.y + 12); await page.mouse.move(to.x, to.y, { steps: 6 }); await wait(80); const m = o.mid ? await o.mid() : null; if (o.esc) await page.keyboard.press('Escape'); await page.mouse.up(); await wait(450); return m; };
+  const view = () => L(() => { const l = __l(), s = l.state; return { rows: l.data.R.map(r => [r.id, r.m.time, r.ids.join(',')]), mi: Object.fromEntries(l.data.order.map(id => [id, l.data.byId[id].mi])), undo: s.undo.length, redo: (s.redo || []).length, toast: s.toast || '', cuts: JSON.stringify(s.cuts || {}), dov: s.dov || null, ghost: !!document.querySelector('[data-lumina="drag-ghost"]'), moves: (window.luminaCanvas.current() || {}).moves || null, cur: s.cur, stacks: Object.fromEntries(Object.values(l.data.G).filter(g => g.frames.length > 1).map(g => [g.gid, g.frames.map(f => f.id).join(',')])) }; });
+  const h0 = await view(), hs = await snap(), a = h0.rows[0][2].split(',')[0], r1 = h0.rows[1][0];
+  // 1. home: onto the next row's head. Mid-drag: the ghost, the row lit, nothing moved yet
+  const mid = await drag(await tileAt(a), await headAt(r1), { mid: async () => { await shot('dnd-1-mid'); return view(); } }); const v1 = await view(); await shot('dnd-1-after');
+  ok(mid.ghost && mid.dov === 'h:' + r1 && mid.mi[a] === 0 && mid.undo === h0.undo, 'mid-drag: a ghost follows, the target row is lit, nothing has moved', [mid.ghost, mid.dov, mid.mi[a]]);
+  ok(!v1.ghost && v1.dov === null && v1.mi[a] === 1 && v1.rows[1][2].split(',').includes(a) && v1.undo === h0.undo + 1 && /moved/i.test(v1.toast) && JSON.parse(v1.cuts)[a] && JSON.parse(v1.cuts)[a].to, 'dropped on a row: the photo joins it as the page\'s own move (cuts), one undo step', [v1.mi[a], v1.toast, v1.cuts]);
+  await page.keyboard.press('Meta+z'); await wait(450); const v2 = await view(), s2 = await snap();
+  ok(v2.undo === h0.undo && v2.cuts === h0.cuts && s2.rows === hs.rows && s2.tiles === hs.tiles, '⌘Z puts it back: rows and tiles as before');
+  // 2. esc mid-drag cancels
+  const v3 = await drag(await tileAt(a), await headAt(r1), { esc: true, mid: () => view() }); const v4 = await view();
+  ok(v3.ghost && !v4.ghost && v4.dov === null && v4.mi[a] === 0 && v4.undo === h0.undo && v4.cuts === h0.cuts, 'esc during a drag cancels it: no change, no undo step', [v4.mi[a], v4.undo]);
+  // 3. a drop that changes nothing changes nothing
+  const v5 = await drag(await tileAt(a), await headAt(h0.rows[0][0])); ok(v5 === null && (await view()).undo === h0.undo && /same place/.test((await view()).toast), 'dropped on its own row: nothing moves, the footer says so', (await view()).toast);
+  // 4. under a row: a row of its own
+  await drag(await tileAt(a), await gapAt(h0.rows[0][0])); const v6 = await view();
+  ok(v6.rows.length === h0.rows.length + 1 && v6.rows[1][2] === a && v6.undo === h0.undo + 1, 'dropped under a row: a new row of its own after it', [v6.rows.length, h0.rows.length, v6.rows[1]]);
+  await page.keyboard.press('Meta+z'); await wait(450); ok((await view()).rows.length === h0.rows.length, '⌘Z takes the new row away');
+  // 5. into a stack, and a frame out of its open stack (the page's own stack rules at home: the last frame leaves clean)
+  const st = await L(() => { const l = __l(), L = l.layout(); const c = L.cells.find(c => c.t === 'stack' && c.ri === 0 && l.data.G[c.gid].frames.length >= 3); if (!c) return null; const g = l.data.G[c.gid]; const sg = L.cells.find(x => x.t === 'single' && x.ri === 0 && x.id !== c.id); return { gid: c.gid, cell: c.id, n: g.frames.length, last: g.frames[g.frames.length - 1].id, single: sg && sg.id }; });
+  ok(!!st && !!st.single, 'the first row has a stack of 3+ and a single to try with', st);
+  if (st) { await drag(await tileAt(st.single), await tileAt(st.cell)); const v7 = await view(); const g7 = Object.values(v7.stacks).find(v => v.split(',').includes(st.single));
+    ok(g7 && g7.split(',').length === st.n + 1 && v7.undo === h0.undo + 1, 'dropped on a stack: the photo joins it', [g7, st.n]);
+    await page.keyboard.press('Meta+z'); await wait(450); ok(JSON.stringify((await view()).stacks) === JSON.stringify(h0.stacks), '⌘Z: the stacks as they were');
+    await L(gid => __l().openStack(gid), st.gid); await wait(400); const fr = await tileAt(st.last); await shot('dnd-5-open-stack');
+    await drag(fr, await headAt(h0.rows[0][0])); const v8 = await view(); const g8 = v8.stacks[st.gid] || '';
+    ok(!g8.split(',').includes(st.last) && v8.mi[st.last] === 0 && v8.undo === h0.undo + 1 && (await L(() => __l().state.open)) === null && JSON.parse(v8.cuts)[st.last] === true, 'a frame dragged out of its open stack onto the row is a photo of its own in it (at home: the page\'s own split)', [g8, st.last, v8.mi[st.last]]);
+    await page.keyboard.press('Meta+z'); await wait(450); ok(JSON.stringify((await view()).stacks) === JSON.stringify(h0.stacks) && (await view()).undo === h0.undo, '⌘Z: back in its stack'); await L(() => __l().setState({ open: null })); }
+  // 6. a locked row refuses, with the word
+  const lk = await L(() => { const l = __l(), r = l.data.R[2], m = { ...l.state.marks }; r.ids.forEach(id => { m[id] = 'keep'; }); window.__seen0 = l.state.seen; l.setState({ marks: m, seen: {} }); /* rows the cursor passed are seen, and seen rows lock: only the kept row locks here */ return { rid: r.id, ids: r.ids }; }); await wait(100);
+  ok((await L(() => window.luminaCanvas.lock(true))) === true && (await L(() => Object.keys(__l().cvLk() || {}).length)) === lk.ids.length, 'lock(true) on the one decided row'); await wait(300); const u9 = (await view()).undo;
+  await drag(await tileAt(a), await headAt(lk.rid)); const v9 = await view();
+  ok(v9.mi[a] === 0 && v9.undo === u9 && /locked/.test(v9.toast), 'dropped on a locked row: refused, the footer says locked', [v9.mi[a], v9.toast]);
+  await L(() => { __l().undo(); const l = __l(), m = { ...l.state.marks }; Object.keys(m).forEach(id => { if (l.data.byId[id].mi === 2) delete m[id]; }); l.setState({ marks: m, seen: window.__seen0 }); }); await wait(300);
+  // 7. the selection moves together
+  const two = h0.rows[0][2].split(',').slice(0, 2); await L(ids => __l().setState({ sel: Object.fromEntries(ids.map(id => [id, true])), cur: ids[0] }), two); await wait(100);
+  await drag(await tileAt(two[0]), await headAt(r1), { mid: async () => { await shot('dnd-7-two-mid'); } }); const v10 = await view();
+  ok(two.every(id => v10.mi[id] === 1) && v10.undo === h0.undo + 1, 'a selection of two drags as one: both join the row, one undo step', [two.map(id => v10.mi[id]), v10.undo - h0.undo]);
+  await page.keyboard.press('Meta+z'); await wait(450); { const vb = await view(); ok(two.every(id => vb.mi[id] === 0), '⌘Z brings both back'); }
+  // 8. keys: M to the next row, ⇧M back, each one undo step
+  await L(id => __l().setState({ sel: {}, cur: id }), a); await wait(100); await page.keyboard.press('m'); await wait(450); const v11 = await view();
+  ok(v11.mi[a] === 1 && v11.undo === h0.undo + 1 && v11.cur === a, 'M: the cursor\'s photo to the next row, the cursor with it', [v11.mi[a], v11.undo - h0.undo]);
+  await page.keyboard.press('Shift+M'); await wait(450); const v12 = await view(); ok(v12.mi[a] === 0 && v12.undo === h0.undo + 2, '⇧M: back to the row before', [v12.mi[a]]);
+  await page.keyboard.press('Meta+z'); await wait(300); await page.keyboard.press('Meta+z'); await wait(450); ok((await view()).undo === h0.undo && (await snap()).rows === hs.rows, '⌘Z twice: as before');
+  // 9. in an arrangement the move belongs to the step: current().moves; ⌘Z / ⇧⌘Z; reset drops it
+  const byLens = await L(() => { const it = window.luminaCanvas.items(), by = {}; it.forEach(i => { (by[i.lens] = by[i.lens] || []).push(i.id); }); const ls = Object.keys(by).filter(k => by[k].length >= 6).slice(0, 2); return ls.map(k => by[k].slice(0, 6)); });
+  ok(byLens.length === 2 && (await L(ids => window.luminaCanvas.arrange({ ids, groupBy: 'lens' }), byLens.flat())) === true, 'arrange: two lenses, 6 each'); await wait(500);
+  const a0 = await view(), m1 = a0.rows[0][2].split(',').find(id => byLens.flat().includes(id)), r2 = a0.rows[1][0];
+  await drag(await tileAt(m1), await headAt(r2), { mid: async () => { await shot('dnd-9-arranged-mid'); } }); const a1 = await view(); await shot('dnd-9-arranged-after');
+  ok(a1.rows[1][2].split(',').includes(m1) && !a1.rows[0][2].split(',').includes(m1) && a1.moves && a1.moves.length === 1 && a1.moves[0].ids.join() === m1 && a1.undo === h0.undo + 1 && a1.cuts === h0.cuts, 'in rows by lens: the photo joins the other row, the step carries the move (current().moves), cuts untouched', [a1.moves, a1.rows.map(r => r[2].split(',').length)]);
+  await page.keyboard.press('Meta+z'); await wait(450); const a2 = await view();
+  ok(a2.rows[0][2] === a0.rows[0][2] && a2.rows[1][2] === a0.rows[1][2] && a2.moves.length === 0 && a2.redo === 1, '⌘Z: the rows as arranged, no move', [a2.moves, a2.redo]);
+  await page.keyboard.press('Shift+Meta+z'); await wait(450); const a3 = await view(); ok(a3.rows[1][2].split(',').includes(m1) && a3.moves.length === 1, '⇧⌘Z: the move again');
+  await drag(await tileAt(m1), await gapAt(r2)); const a4 = await view(); ok(a4.rows.length === a0.rows.length + 1 && a4.rows[2][2] === m1 && a4.moves.length === 2 && /^\d\d:\d\d$/.test(a4.rows[2][1]), 'under a row, arranged: a row of its own, named by its time', [a4.rows.map(r => [r[1], r[2].split(',').length]), a4.moves.length]);
+  // into a stack and out again, arranged
+  const sk = await L(() => { const l = __l(), L = l.layout(), c = L.cells.find(c => c.t === 'stack'), s = L.cells.find(c => c.t === 'single'); return c && s ? { gid: c.gid, cell: c.id, n: l.data.G[c.gid].frames.length, single: s.id } : null; });
+  if (sk) { await drag(await tileAt(sk.single), await tileAt(sk.cell)); const a5 = await view(); const g5 = Object.values(a5.stacks).find(v => v.split(',').includes(sk.single));
+    ok(g5 && g5.split(',').length === sk.n + 1 && a5.moves.length === 3 && a5.moves[2].stack, 'arranged, dropped on a stack: joins it', [g5, sk.n]);
+    await L(gid => __l().openStack(gid), sk.gid); await wait(400); const rowOf = a5.rows.find(r => r[2].split(',').includes(sk.single))[0];
+    await drag(await tileAt(sk.single), await headAt(rowOf)); const a6 = await view(); const g6 = Object.values(a6.stacks).find(v => v.split(',').includes(sk.single));
+    ok(!g6 && a6.moves.length === 4 && a6.rows.find(r => r[2].split(',').includes(sk.single)), 'arranged, a frame dragged out of its open stack: on its own again', [g6, a6.moves.length]); await L(() => __l().setState({ open: null })); }
+  else ok(false, 'arranged: a stack and a single to try with');
+  ok((await L(() => window.luminaCanvas.reset())) === true, 'reset()'); await wait(500); const a7 = await view(), s7 = await snap();
+  ok(a7.moves === null && s7.rows === hs.rows && s7.tiles === hs.tiles && a7.cuts === h0.cuts, 'reset: home as it was, the arranged moves gone, cuts untouched');
+  await L(() => { while (__l().state.undo.length) __l().undo(); }); await wait(300); const s8 = await snap(), keys = t => t.rows.split(' ').map(x => x.split('@')[0]).join(' '); ok(keys(s8) === keys(hs) && s8.order === hs.order && (await view()).cuts === h0.cuts, 'every move undone: the rows, order and cuts as the page opened');
+  ok(errors2.length === 0, 'no page errors on the drag page', errors2.slice(0, 3)); await c2.close(); }
 await L(() => { while (__l().state.undo.length) __l().undo(); __l().setState({ marks: {} }); /* the keep set straight into state for pick one was never an undo step; with it gone the picks tray goes too (it comes with the first pick) */ delete window.lumina; window.luminaCanvas.reset(); }); await wait(500);
 ok((await L(() => window.luminaCanvas.current())) === null && (await snap()).rows === home.rows, 'home again: the page as it was');
 ok(!(await L(() => window.luminaCanvas.apply([{ op: 'keep', ids: ['f0'] }]))).ok, 'ops it does not own (keep, look) are left to the page');
