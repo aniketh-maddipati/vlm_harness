@@ -8,9 +8,11 @@
 //      the same statement: a change the model isn't sure of is dropped (consensus);
 //   3. what's left is run on the row's world with the ops' `can` rules (done by the eval when it scores the program);
 //      a program left empty is refused, so the cascade falls back to the levels before it.
-// node Tools/ask-planner/gate.mjs --in preds.jsonl --out gated.jsonl   (rows: {id, text|program} → {id, program|null, ms, gate})
+// node Tools/ask-planner/gate.mjs --in preds.jsonl --out gated.jsonl [--meaning]   (rows: {id, text|program} → {id, program|null, ms, gate})
+// node Tools/ask-planner/gate.mjs --gold --split train [--meaning]   (the gold programs through the gate: false refusals)
 import fs from 'fs'; import os from 'os'; import path from 'path';
-import { validate, CHANGE } from '../askplan/lang.mjs'; import { extract } from '../askplan/prompt.mjs'; import { readRows } from '../askplan/rows.mjs';
+import { validate, run, CHANGE } from '../askplan/lang.mjs'; import { extract } from '../askplan/prompt.mjs'; import { readRows, prepare } from '../askplan/rows.mjs';
+import { build, SCENES } from '../askplan/world.mjs';
 
 const EV = path.join(os.homedir(), 'LuminaEvidence/ask-planner');
 export const words = ask => String(ask).toLowerCase().match(/[a-z]+/g)?.map(w => w.length > 4 ? w.replace(/(ing|ed|es|s)$/, '') : w) || [];
@@ -45,6 +47,36 @@ export function licence(rows) {
   return L;
 }
 
+// The meaning check (--meaning): run the gated program on the world (the executor the reward uses) and look at what it
+// would change. Refused when
+//   - a change effect's op isn't named by the ask: BASE, plus the words learned from the train split minus the ones that
+//     only name content (any word of the world's own records: scenes, tags, people, bodies) and filler words, so
+//     "20 that tell the day, one per scene" doesn't license a keep through "scene"; "look" and "make" alone don't license
+//     a look ("look at the storefronts", "make them look like a Wes Anderson film");
+//   - the ask asks for a look by a name (like a Wes Anderson film, in the style of …): that's `cant`, not a guess;
+//   - the ask names bursts / stacks and a keep, un-keep or mark lands on a photo that is in no stack.
+const FILLER = new Set(['as', 'now', 'but', 'do', 'yet', 'up', 'more', 'make', 'look', 'turn', 'between', 'bit', 'little', 'touch', 'm', 'nobody', 'auto', 'lock', 'gone', 'version', 'horizontal', 'retak', 'identical', 'frame', 'single', 'overall', 'dozen', 'ten', 'top']);
+const clone = o => JSON.parse(JSON.stringify(o));
+let STRICT = null;
+const contentOf = (o, S) => { if (Array.isArray(o)) o.forEach(x => contentOf(x, S)); else if (o && typeof o === 'object') for (const [k, v] of Object.entries(o)) { if (['match', 'person', 'has', 'tag', 'name', 'text'].includes(k) && typeof v === 'string') words(v).forEach(w => S.add(w)); else contentOf(v, S); } return S; };
+export function strictLicence(L, raw, rows = []) {
+  const world = contentOf(rows.filter(r => r.split === 'train').map(r => r.program), new Set(words(JSON.stringify(raw) + ' ' + JSON.stringify(SCENES))));
+  for (const w of ['scene', 'row', 'stack', 'burst', 'each']) world.add(w);
+  return Object.fromEntries(Object.entries(L).map(([o, ws]) => [o, ws.filter(w => (BASE[o] || []).includes(w) && !(o === 'look' && w === 'look') || (!world.has(w) && !FILLER.has(w)))]));
+}
+const byName = ask => /\blike (?:an? |the )?[A-Z][a-z]+/.test(ask) || /\b(film|movie|in the style of|style of)\b/i.test(ask);
+export function meaning(ask, prog, W, S) {
+  const res = run(prog, clone(W)); if (!res.ok) return { ok: true, why: '' }; // a `can` refusal is the page's to show
+  const A = words(ask), says = w => A.some(a => near(a, w)), bursts = says('burst') || says('stack');
+  for (const e of res.effects) {
+    if (!CHANGE.has(e.op)) continue;
+    if (!(S[e.op] || []).some(says)) return { ok: false, why: 'meaning: ' + e.op + ' not named by the ask' };
+    if (['look', 'copylook', 'variant'].includes(e.op) && byName(ask)) return { ok: false, why: 'meaning: a look by name' };
+    if (bursts && ['keep', 'unkeep', 'mark'].includes(e.op) && (e.on || []).some(id => W.P[id] && !W.P[id].stack)) return { ok: false, why: 'meaning: ' + e.op + ' outside the bursts the ask names' };
+  }
+  return { ok: true, why: '' };
+}
+
 // canonical JSON of a statement (keys sorted), to compare statements across samples
 const canon = o => Array.isArray(o) ? '[' + o.map(canon).join(',') + ']' : o && typeof o === 'object' ? '{' + Object.keys(o).sort().map(k => JSON.stringify(k) + ':' + canon(o[k])).join(',') + '}' : JSON.stringify(o);
 const changeStmts = (prog, S = []) => { const walk = L => (Array.isArray(L) ? L : []).forEach(s => { if (!s || typeof s !== "object") return; if (s.op && CHANGE.has(s.op)) S.push(canon(s)); walk(s.do); walk(s.then); walk(s.else); }); if (prog && Array.isArray(prog.do)) walk(prog.do); return S; };
@@ -70,12 +102,19 @@ export function gate(ask, prog, L, alts = [], agree = 0) {
 if (import.meta.url === 'file://' + process.argv[1]) {
   const argv = process.argv.slice(2), val = (f, d) => { const i = argv.indexOf(f); return i >= 0 ? argv[i + 1] : d; };
   const data = readRows(val('--data', path.join(EV, 'data.jsonl'))), ask = new Map(data.map(r => [r.id, r.ask])), L = licence(data);
-  const out = [], n = { refused: 0, dropped: 0 };
-  for (const p of readRows(val('--in'))) {
+  const byId = new Map(data.map(r => [r.id, r])), M = argv.includes('--meaning');
+  const raw = M && JSON.parse(fs.readFileSync(path.join(EV, 'world-sample.json'), 'utf8')), W0 = M && build(raw);
+  const S = M && strictLicence(L, raw, data);
+  const worldOf = id => { const r = byId.get(id); if (!r) return null; const pr = prepare(raw, r, clone(W0)); return pr.why ? null : pr.W; };
+  // --gold: gate the rows' own gold programs (--split held|train|val|all): how often a right answer is refused (false refusals)
+  const input = argv.includes('--gold') ? data.filter(r => val('--split', 'all') === 'all' || r.split === val('--split')).map(r => ({ id: r.id, program: r.program })) : readRows(val('--in'));
+  const out = [], n = { refused: 0, dropped: 0, meaning: 0 };
+  for (const p of input) {
     const g = gate(ask.get(p.id), p.program || extract(p.text), L, p.alts || [], +val('--agree', 0));
+    if (M && g.program) { const W = worldOf(p.id); const m = W ? meaning(ask.get(p.id), g.program, W, S) : { ok: true }; if (!m.ok) { g.program = null; g.why = m.why; n.meaning++; } }
     if (!g.program) n.refused++; else if (g.dropped.length) n.dropped++;
     out.push({ id: p.id, program: g.program || undefined, text: g.program ? undefined : '', ms: p.ms, gate: g.why });
   }
-  fs.writeFileSync(val('--out'), out.map(o => JSON.stringify(o)).join('\n') + '\n');
-  console.log(`gate: ${out.length} rows · refused ${n.refused} · statements dropped in ${n.dropped} · licence ${Object.entries(L).map(([o, w]) => o + ' ' + w.length).join(', ')}`);
+  if (val('--out')) fs.writeFileSync(val('--out'), out.map(o => JSON.stringify(o)).join('\n') + '\n');
+  console.log(`gate: ${out.length} rows · refused ${n.refused} (meaning ${n.meaning}) · statements dropped in ${n.dropped} · licence ${Object.entries(L).map(([o, w]) => o + ' ' + w.length).join(', ')}`);
 }

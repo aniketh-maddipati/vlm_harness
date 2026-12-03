@@ -10,6 +10,7 @@ The key comes from the environment only (read from Keychain by the caller); it i
 Stops before starting if ~/LuminaEvidence/.tests-off exists, or if the estimated cost is over --max-usd.
 """
 import argparse, json, math, os, random, sys, time
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from pathlib import Path
 
 EV = Path.home() / 'LuminaEvidence/ask-planner/tinker'
@@ -32,6 +33,8 @@ def main():
     ap.add_argument('--eval-every', type=int, default=20)
     ap.add_argument('--save-every', type=int, default=0)
     ap.add_argument('--max-usd', type=float, default=20)
+    ap.add_argument('--held-every', type=int, default=0, help='score the 300 held asks every N steps (heldeval.py; sampled, never trained on)')
+    ap.add_argument('--patience', type=int, default=2, help='with --held-every: stop after this many evals without a better program %%')
     ap.add_argument('--seed', type=int, default=0)
     a = ap.parse_args()
     if (Path.home() / 'LuminaEvidence/.tests-off').exists():
@@ -79,6 +82,9 @@ def main():
     tc = tc.result() if hasattr(tc, 'result') else tc
     rng = random.Random(a.seed)
     order, log, used, t0 = [], open(out / 'metrics.jsonl', 'w'), 0, time.time()
+    best = [-1.0, -1, None, 0]  # held program %, step, sampler, evals since it last improved
+    best_state = [None]
+    from heldeval import held_eval
 
     def val_nll():
         fs = [tc.forward(val[i:i + 64], loss_fn='cross_entropy') for i in range(0, len(val), 64)]
@@ -108,7 +114,8 @@ def main():
             print('.tests-off appeared: stopping', flush=True)
             break
         batch, cur, fb, op = nxt
-        evaluating = step % a.eval_every == 0 or step == steps - 1 or (a.save_every and step and step % a.save_every == 0)
+        held_now = a.held_every and step and (step % a.held_every == 0 or step == steps - 1)
+        evaluating = step % a.eval_every == 0 or step == steps - 1 or (a.save_every and step and step % a.save_every == 0) or held_now
         nxt = submit(step + 1) if step + 1 < steps and not evaluating else None
         r = fb.result(); op.result()
         nll = compute_mean_nll([x['logprobs'] for x in r.loss_fn_outputs], [d.loss_fn_inputs['weights'] for d in batch])
@@ -118,6 +125,16 @@ def main():
             m['val_nll'] = val_nll(); used += ntok(val); m['tokens'] = used
         if a.save_every and step and step % a.save_every == 0:
             m['sampler'] = tc.save_weights_for_sampler(f'{a.run}-{step:04d}').result().path
+        if held_now:
+            p_ = m.get('sampler') or tc.save_weights_for_sampler(f'{a.run}-{step:04d}').result().path
+            hc = sc.create_sampling_client(model_path=p_); hc = hc.result() if not hasattr(hc, 'sample') else hc
+            h = held_eval(hc, ren, f'{a.run}-{step:04d}'); m.update(sampler=p_, held=h); print(json.dumps({'step': step, 'held': h}), flush=True)
+            if h['program'] > best[0]:  # a new best also keeps its training state: only states can be downloaded
+                best[:] = [h['program'], step, p_, 0]; m['state'] = tc.save_state(f'{a.run}-{step:04d}-state').result().path; best_state[0] = m['state']
+            else:
+                best[3] += 1
+            if best[3] >= a.patience:
+                log.write(json.dumps(m) + '\n'); print(f'held program % stalled (best {best[0]} at step {best[1]}): stopping', flush=True); break
         if nxt is None and step + 1 < steps:
             nxt = submit(step + 1)
         log.write(json.dumps(m) + '\n'); log.flush()
@@ -126,7 +143,7 @@ def main():
 
     path = tc.save_weights_for_sampler(f'{a.run}-final').result().path
     state = tc.save_state(f'{a.run}-final-state').result().path
-    res = {'sampler': path, 'state': state, 'tokens': used, 'usd_est': round(used / 1e6 * PRICE['train'], 2), 'minutes': round((time.time() - t0) / 60, 1)}
+    res = {'best_held': {'program': best[0], 'step': best[1], 'sampler': best[2], 'state': best_state[0]}, 'sampler': path, 'state': state, 'tokens': used, 'usd_est': round(used / 1e6 * PRICE['train'], 2), 'minutes': round((time.time() - t0) / 60, 1)}
     (out / 'result.json').write_text(json.dumps(res, indent=1))
     print(json.dumps(res), flush=True)
 
