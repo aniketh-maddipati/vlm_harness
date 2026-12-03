@@ -41,13 +41,13 @@ try {
   await page.waitForFunction(() => document.querySelectorAll('[data-lumina="tether"]').length === 1 && !/Reading/.test(document.querySelector('[data-lumina="tether"]').innerText), null, { timeout: 20000 });
   const fmt = s => new Date(s * 1000).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
   let c = await chips();
-  ok(c.length === 1 && c[0] === 'Drive T7 Allow', 'tethers: the outside drive only: not the Mac\'s own disk, not the card (it has its own tile)', c);
+  ok(c.length === 1 && c[0] === 'DRIVE T7 Allow /Volumes/T7', 'tethers: the outside drive only: not the Mac\'s own disk, not the card (it has its own tile)', c);
   ok((await rows()).length === 0 && (await page.$$('[data-lumina="tether-more"]')).length === 0, 'tethers: no survey and no mark before the drive is let in');
   ok((await page.$$('[data-lumina="shoot"]')).length === 0 && !/Recent/.test(await page.evaluate(() => document.body.innerText)), 'Open lists no shoots opened before');
   await page.click('[data-lumina="tether"]');
   await page.waitForFunction(() => document.querySelectorAll('[data-lumina="tether-folder"]').length === 3, null, { timeout: 10000 });
   let r = await rows(); c = await chips();
-  ok(bridge.asked[0] === '/Volumes/T7' && c[0] === 'Drive T7 day3 · ' + fmt(now - 2 * day), 'a drive not let in asks once (the panel opens at the drive), then names its newest folder and date', { asked: bridge.asked, c });
+  ok(bridge.asked[0] === '/Volumes/T7' && c[0] === 'DRIVE T7 day3 · ' + fmt(now - 2 * day) + ' /Volumes/T7', 'a drive not let in asks once (the panel opens at the drive), then names its newest folder and date', { asked: bridge.asked, c });
   ok(bridge.opened.length === 0, 'the first click only lets the drive in: nothing opens yet', bridge.opened);
   ok(r.map(x => x.split(' ')[0]).join() === 'Asia/day3,Asia/day2,Lumina/fixtures' && /412 RAW/.test(r[0]), 'survey: newest folder first, with its count', r);
   ok(/and 7 older folders/.test((await text('[data-lumina="tether-note"]'))[0] || ''), 'survey: says how many older folders it left out');
@@ -63,7 +63,7 @@ try {
   ok(bridge.opened[1] === '/Volumes/T7/Asia/day2', 'a click on a folder of the survey opens that one', bridge.opened);
   ok(!bridge.panels, 'no tether click asked for the folder panel', bridge.panels);
   const sq = await page.$$eval('[data-lumina="tether-tile"], [data-lumina="open-phone"], [data-lumina="open-folder"]', a => a.map(e => { const b = e.getBoundingClientRect(); return [Math.round(b.width), Math.round(b.height)]; }));
-  ok(sq.length === 3 && sq.every(([w, h]) => w > 150 && Math.abs(w - h) <= 1), 'Open: the drive, the phone and the folder are square tiles', sq);
+  ok(sq.length === 3 && sq.every(([w, h]) => w === sq[0][0] && h === sq[0][1] && w >= 180 && h >= 60 && h < w), 'Open: the drive, the phone and the folder are the dock\'s source tiles, one size (Save\'s destination tiles)', sq);
   ok(!/Drop\b/.test(await page.$eval('[data-lumina="open-folder"]', e => e.innerText.split('\n')[0])) && (await page.$eval('[data-screen-label="0 Open"]', e => e.getAttribute('data-screen-label'))) === '0 Open', 'Open: no Drop tile; the page itself takes the drop');
   ok(!errors.length, 'no page errors', errors);
   await ctx.close();
