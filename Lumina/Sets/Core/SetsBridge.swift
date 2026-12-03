@@ -56,6 +56,8 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     #if DEBUG
     /// The ask line's model on the Mac's loopback (`lumina.askModel`, SetsAskModel). Debug builds only.
     let askModel = SetsAskModel()
+    /// The ask line's fine-tuned planner on the Mac's loopback (`lumina.askPlanner`, SetsAskPlannerLM). Debug builds only.
+    let askPlannerLM = SetsAskPlannerLM()
     /// The 4B's index of the shoot for the ask line's words (`lumina.askIndex`). Debug builds only.
     private(set) lazy var askIndex = SetsAskIndex(ingest: ingest)
     /// The most photos one `askIndex` call may name `first` (the rows on screen and an ask's candidates).
@@ -602,8 +604,8 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     }
 
     private func serve(op: String, body: [String: Any]) async -> (Any?, String?) {
-        // Skim's ops answer the Skim page only (the Lumina Skim app, or a Debug build run with LUMINA_PAGE=skim):
-        // the Lumina app's page never calls them, so it has no way to reach them (docs/release/TRUST.md).
+        // Skim's ops answer the Skim page only (the Lumina app's Video side, the Lumina Skim app, or a Debug build run
+        // with LUMINA_PAGE=skim): Pick's page never calls them, so it has no way to reach them (docs/release/TRUST.md).
         if op.hasPrefix("skim"), SetsPage.current != .skim { return (nil, "not served") }
         // Lumina Ingest's ops (copy into the library, its identities, Eject) answer the ingest page only (Debug, LUMINA_PAGE=ingest).
         if IngestHost.ops.contains(op) {
@@ -847,6 +849,25 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             let answer = await askModel.ask(system: body["system"] as? String ?? "", user: body["user"] as? String ?? "", plan: body["plan"] as? Bool ?? false)
             if answer == nil { report.fallback(what: "ask line · askModel", from: "model on the loopback", to: "no answer", reason: "timeout, no model, or an answer of the wrong shape", duration: Date().timeIntervalSince(askT0)) }
             return (answer ?? NSNull(), nil)
+        case "askPlanLoRA":
+            // The ask line's fine-tuned planner (Debug builds only; Release has no such op): plumbing's system line and planner
+            // card with the ask go to the LoRA LM Studio serves on the Mac's loopback (127.0.0.1:1234, SetsAskPlannerLM); its
+            // program is read out of the text and checked by the language's own validator (SetsAskLanguage, repaired when a
+            // statement is wrong). Nothing is applied here: plumbing gates the program and the page applies it after ⏎.
+            guard let r = await askPlannerLM.plan(system: String((body["system"] as? String ?? "").prefix(SetsAskPlannerLM.maxSystem)),
+                                                  user: String((body["user"] as? String ?? "").prefix(SetsAskPlannerLM.maxUser))) else { return (NSNull(), nil) }
+            var out = r
+            if let lang = SetsAskLanguage.bundled, var p = SetsAskPlanner.extract(r["text"] as? String ?? "") {
+                if p["v"] == nil { p["v"] = lang.v }
+                var errs = lang.validate(p)
+                if !errs.isEmpty, let fixed = SetsAskPlanner.repair(p, lang: lang) { p = fixed; errs = []; out["repaired"] = true }
+                out["program"] = p; out["valid"] = errs.isEmpty; out["errs"] = Array(errs.prefix(5))
+            } else { out["program"] = NSNull(); out["valid"] = false; out["errs"] = ["no JSON"] }
+            return (out, nil)
+        case "askPlanWarm":
+            // Ready the planner when a shoot opens (Debug builds only): use the copy LM Studio has loaded, or load it once
+            // (just in time, at .utility), so the first ask doesn't wait 3–8 s. Never a second copy.
+            return (await askPlannerLM.warm(), nil)
         case "askLocate":
             // Where a thing the ask line named is in one photo (Debug builds only; Release has no such
             // op): the photo's embedded preview at 768 px goes to a vision model on the Mac's loopback
