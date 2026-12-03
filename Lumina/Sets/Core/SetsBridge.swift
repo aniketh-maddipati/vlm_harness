@@ -2312,8 +2312,16 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
         let items: [(String, Data?, String?)] = files.map { ($0["name"] as? String ?? "", ($0["b64"] as? String).flatMap { Data(base64Encoded: $0) }, $0["base"] as? String) }
         let activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleSystemSleepDisabled], reason: "Lumina save")
         let ingest = self.ingest
+        // AirDrop's landing site is read only (files.downloads.read-only) unless the user chose a folder through
+        // "change…": a sidecar refused there says so, with the way out ("read-only Downloads": pick a folder with change…).
+        let readOnlyDownloads: String? = (phoneAirdropStore.read()?.bookmark.isEmpty ?? true) ? Self.airdropDownloads.standardizedFileURL.path : nil
         let (n, bak, errors, wrote) = await Task.detached(priority: .userInitiated) { [away] () -> (Int, Int, [[String: String]], [String]) in
             var n = 0, bak = 0, errors: [[String: String]] = [], wrote: [String] = []
+            let inDownloads: (String) -> Bool = { rel in
+                guard away == nil, let ro = readOnlyDownloads else { return false }
+                let dir = (ingest.mounted(root: name, rel: rel)?.url ?? root).standardizedFileURL.path
+                return dir == ro || dir.hasPrefix(ro + "/")
+            }
             let onCard = SetsFileOps.isCard(away ?? root)
             for (rel, data, base) in items {
                 let stem = ((rel as NSString).lastPathComponent as NSString).deletingPathExtension
@@ -2334,9 +2342,9 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
                     }
                     n += 1
                 } catch let e as SetsFileOps.SidecarError {
-                    errors.append(["name": e.name, "reason": e.reason])
+                    errors.append(["name": e.name, "reason": ["read-only", "locked", "failed"].contains(e.reason) && inDownloads(rel) ? "read-only Downloads" : e.reason])
                 } catch {
-                    errors.append(["name": stem, "reason": SetsFileOps.reason(error)])
+                    errors.append(["name": stem, "reason": inDownloads(rel) ? "read-only Downloads" : SetsFileOps.reason(error)])
                 }
             }
             return (n, bak, errors, wrote)

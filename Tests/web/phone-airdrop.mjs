@@ -28,6 +28,9 @@ class AirBridge extends Bridge {
         else if (!this.ad.on && this.ad.saved && this.ad.lost) { this.ad.saved = false; return this.state(this.ad.lost); }           // left on, the folder gone
         else if (!this.ad.on && this.ad.saved) this.ad.on = true;                                                                  // left on: no panel
         return this.state();
+      case 'writeSidecars':   // AirDrop's landing site is read only (files.downloads.read-only): what SetsBridge says there
+        if (this.ad.readOnly) return { n: 0, bak: 0, folder: 'Downloads', path: this.folder, errors: msg.files.map(f => ({ name: path.basename(f.name).replace(/\.[^.]+$/, ''), reason: 'read-only Downloads' })) };
+        return super.handle(msg);
       case 'phoneAirdropThumb':
         this.calls.push(msg.op); this.ad.thumbs.push(msg.name);
         return this.ad.waiting.some(w => w.name === msg.name) && !/FAKE/.test(msg.name) ? 'data:image/jpeg;base64,/9j/2Q==' : null;
@@ -373,6 +376,10 @@ const loaded = (page, n) => page.waitForFunction(n => { const l = __lumina.logic
     b.ad.cancel = false; b.ad.pick = 'AirDrops'; await pg.click('[data-lumina="phone-change"]'); await pg.waitForTimeout(200);
     pt = await phonePage(pg);
     ok(/Watching AirDrops ?· ?change…/.test(pt) && /RAWs that land in AirDrops/.test(pt) && (await S(pg)).adOn && (await pon()), 'change… picked: "Watching AirDrops · change…", the page stays up', pt);
+    // Save on photos in the read-only Downloads folder: the reason survives plumbing and the page says the way out
+    b.ad.readOnly = true;
+    const sv = await pg.evaluate(async () => { const l = __lumina.logic(); const r = await l.writeInto([{ name: 'DSC01001.xmp', data: '<x:xmpmeta xmlns:x="adobe:ns:meta/"/>' }], 'xmp'); const e = (r && r.errors || [])[0]; return { reason: e && e.reason, says: e && l.constructor.REASON[e.reason] }; });
+    ok(sv.reason === 'read-only Downloads' && /Downloads is read only · pick a folder with change…/.test(sv.says || ''), 'Save in read-only Downloads: "Downloads is read only · pick a folder with change… on Phone photos"', sv);
     ok(o.errors.length === 0, 'way out + change…: no page errors', o.errors);
     await o.ctx.close();
   }
