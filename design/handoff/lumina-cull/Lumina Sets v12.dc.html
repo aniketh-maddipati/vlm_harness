@@ -825,8 +825,8 @@ class Component extends DCLogic {
   // plain text, no animation. leadKept: the key bar's lead already says "N / M kept", so the line leaves it out.
   progressLine(leadKept){ const s=this.state, O=this.data.order, N=O.length; if(!N) return ''; const D=s.done||{}, inDone=new Set(); this.data.R.forEach(r=>{ if(D[r.ids[0]]) r.ids.forEach(id=>inDone.add(id)); });
     let d=0, k=0; for(const id of O){ const m=s.marks[id]; if(m||inDone.has(id)) d++; if(m==='keep'&&!s.flags[id]) k++; }
-    const now=Date.now(), P=this._pace||(this._pace=[]); if(!P.length||P[P.length-1][1]!==d) P.push([now,d]); while(P.length&&now-P[0][0]>300000) P.shift(); if(P.length>400) P.splice(0,P.length-400);
-    let left=''; const a=P[0], b=P[P.length-1], dn=b[1]-a[1], dt=b[0]-a[0]; if(a&&dn>=20&&dt>=60000&&d<N){ const m=Math.round((N-d)/(dn/dt)/60000); left=m<1?'under a minute left':m<60?'~'+m+' min left':'~'+Math.floor(m/60)+' h '+String(m%60).padStart(2,'0')+' min left'; }
+    const now=Date.now(), P=this._pace||(this._pace=[]); if(!P.length||P[P.length-1][1]!==d) P.push([now,d]); while(P.length>1&&now-P[0][0]>300000) P.shift(); /* the newest sample stays: an idle 5 min must not empty the pace (b[1] threw on every render) */ if(P.length>400) P.splice(0,P.length-400);
+    let left=''; const a=P[0], b=P[P.length-1], dn=b?b[1]-a[1]:0, dt=b?b[0]-a[0]:0; if(a&&dn>=20&&dt>=60000&&d<N){ const m=Math.round((N-d)/(dn/dt)/60000); left=m<1?'under a minute left':m<60?'~'+m+' min left':'~'+Math.floor(m/60)+' h '+String(m%60).padStart(2,'0')+' min left'; }
     const f=x=>x.toLocaleString('en-US'); return [f(d)+' of '+f(N),leadKept?'':f(k)+' kept',left].filter(Boolean).join(' · '); }
   undec(id){ const p=this.data.byId[id], r=p&&this.data.R[p.mi]; return !(r&&(this.state.seen||{})[r.id])||!!this.state.flags[id]; }
   seeCheck(){ const s=this.state, p=this.data.byId[s.cur], mi=p?p.mi:null; if(s.view!=='cull'){ this._rp=null; return; } const pr=this._rp; this._rp=mi; if(pr==null||pr===mi||!this.data.R[pr]) return; const rid=this.data.R[pr].id; if((s.seen||{})[rid]) return;
