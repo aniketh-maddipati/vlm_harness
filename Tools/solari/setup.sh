@@ -6,8 +6,8 @@ set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 printf '%s\n' 'Acquire::Retries "3";' 'Acquire::http::Timeout "20";' 'Acquire::https::Timeout "20";' > /etc/apt/apt.conf.d/80-lumina
 apt-get update -qq
-# WebKitGTK sandbox (Tests/web/webkit.py) + make + venv
-apt-get install -y -qq --no-install-recommends gir1.2-webkit2-4.1 python3-gi python3-gi-cairo xvfb xauth make python3-venv ca-certificates curl xz-utils >/dev/null
+# WebKitGTK sandbox (Tests/web/webkit.py), ffmpeg (the skim-*-browser suites make their clips), make, venv
+apt-get install -y -qq --no-install-recommends ffmpeg gir1.2-webkit2-4.1 python3-gi python3-gi-cairo xvfb xauth make python3-venv ca-certificates curl xz-utils >/dev/null
 
 # Node, the same major as the owner's Mac (local baseline), from nodejs.org with its published checksum
 NODE=v24.18.0

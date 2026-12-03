@@ -29,7 +29,11 @@ while [[ $# -gt 0 ]]; do
 done
 # --all leaves out webkit: Debian 12's WebKitGTK 2.50 fails its selftest read ("Unsupported result type"),
 # CI's is Ubuntu 24.04 and a custom image is a paid plan. Name it to run it anyway.
-[[ $ALL == 1 ]] && SUITES=($(awk -F'|' 'NF>3 && $3!="webkit"{print $1}' <<<"$TABLE"))
+# and the MAC_ONLY suites (suites.sh). web_suites.sh --remote solari drops those too.
+[[ $ALL == 1 ]] && SUITES=($(awk -F'|' 'NF>3 && $3!="webkit" && $3!="mac"{print $1}' <<<"$TABLE"))
+if [[ $ALL == 0 ]]; then KEEP=(); for s in "${SUITES[@]}"; do
+  [[ $(awk -F'|' -v s="$s" '$1==s{print $3}' <<<"$TABLE") == mac ]] && echo "run.sh: $s stays on the Mac (reads ~/LuminaEvidence)" || KEEP+=("$s")
+done; SUITES=(${KEEP[@]+"${KEEP[@]}"}); fi
 [[ ${#SUITES[@]} == 0 ]] && { echo "run.sh: name suites or --all (--list)"; exit 2; }
 [[ -e $HOME/LuminaEvidence/.tests-off ]] && { echo "run.sh: tests are switched off (~/LuminaEvidence/.tests-off): nothing started"; exit 75; }
 

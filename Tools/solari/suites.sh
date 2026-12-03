@@ -12,11 +12,13 @@ webkit|900|webkit|xvfb-run -a -s "-screen 0 2000x1300x24" /usr/bin/python3 Tests
 '
 # The table run.sh hands the runner: every web_suites.sh suite (through its own --one, so a suite runs here
 # exactly as it runs on the Mac) + the rows above. ALONE suites (timing-sensitive) get NEEDS=alone: the
-# runner runs them one at a time after the rest.
+# runner runs them one at a time after the rest. MAC_ONLY suites read the owner's fixtures in ~/LuminaEvidence,
+# which never leave the Mac: NEEDS=mac, left out of --all.
+MAC_ONLY=" speed "
 solari_table() {
   local alone; alone="$(sed -n 's/^ALONE="\(.*\)"$/\1/p' Scripts/web_suites.sh)"
   bash Scripts/web_suites.sh --list | while read -r name kind; do
-    local needs=page; [[ " $alone " == *" $name "* ]] && needs=alone
+    local needs=page; [[ " $alone " == *" $name "* ]] && needs=alone; [[ $MAC_ONLY == *" $name "* ]] && needs=mac
     printf '%s|600|%s|out="$(bash Scripts/web_suites.sh --one %s %s /tmp/ws-%s.log)"; cat /tmp/ws-%s.log; echo "$out"; [[ $out == PASS* ]]\n' \
       "$name" "$needs" "$name" "$kind" "$name" "$name"
   done
