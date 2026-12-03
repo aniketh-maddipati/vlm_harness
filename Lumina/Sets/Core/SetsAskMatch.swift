@@ -40,10 +40,11 @@ actor SetsAskMatch {
     /// How long the models stay unloaded after memory pressure before an ask or a fill may load them again.
     static let cool: Duration = .seconds(60)
     /// Vision labels a thing word may mean, kept narrow (a word alone means its own label): "river" is not any water,
-    /// "car" is not every vehicle. From the thing-word eval (Tools/vision-router/thing_eval.py, 2026-12-02).
+    /// "car" is not every vehicle. From the thing-word eval (Tools/vision-router/thing_eval.py, 2026-12-02). "tower" is the tower
+    /// label alone: "not the tower" keeps the clock towers and the skyscrapers (owner, 2026-12-03; the page's scene map says the same).
     static let labelsFor: [String: [String]] = [
         "car": ["automobile", "car"], "automobile": ["automobile", "car"], "motorcycle": ["motorcycle", "moped"], "scooter": ["scooter", "moped"],
-        "vehicle": ["vehicle", "automobile", "car", "bus", "truck", "motorcycle", "bicycle", "scooter", "train"], "tower": ["tower", "clock tower"],
+        "vehicle": ["vehicle", "automobile", "car", "bus", "truck", "motorcycle", "bicycle", "scooter", "train"],
         "food": ["food", "dish", "meal"], "bike": ["bicycle"], "motorbike": ["motorcycle", "moped", "scooter"]]
     /// The labels a content phrase asks for: its own words (singular and as written) and what `labelsFor` adds.
     static func labels(for content: String) -> Set<String> {

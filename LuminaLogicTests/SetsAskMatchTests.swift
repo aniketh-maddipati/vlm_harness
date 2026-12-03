@@ -70,6 +70,17 @@ final class SetsAskMatchTests: XCTestCase {
         return Set(sc.filter { $0.value >= cut }.map { String($0.key.rel.dropFirst("Shoot/".count)) })
     }
 
+    // MARK: Labels
+
+    /// "tower" is its own label: a "not the tower" never drops the clock towers or the skyscrapers (owner, 2026-12-03).
+    func testTowerIsTheTowerLabelAlone() {
+        XCTAssertEqual(SetsAskMatch.labels(for: "tower"), ["tower"])
+        XCTAssertEqual(SetsAskMatch.labels(for: "towers"), ["towers", "tower"])
+        XCTAssertFalse(SetsAskMatch.labels(for: "the tower").contains("clock tower"))
+        XCTAssertEqual(SetsAskMatch.labels(for: "clock tower"), ["clock tower"])
+        XCTAssertEqual(SetsAskMatch.labels(for: "car"), ["car", "automobile"])
+    }
+
     // MARK: Tokenizer
 
     func testTheTokenizerGivesTheLibrarysIds() throws {

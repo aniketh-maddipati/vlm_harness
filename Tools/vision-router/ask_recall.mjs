@@ -39,7 +39,7 @@ const labelsAt = (x, floor) => [...new Set((x.labels || []).filter(l => l[1] >= 
 const STOP = new Set(['the', 'and', 'with', 'photo', 'photos', 'show', 'some', 'shot', 'shots', 'stuff', 'ones', 'from']);
 const sing = w => w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w;
 const words = s => { const o = new Set(); for (let w of String(s || '').toLowerCase().split(/[^\p{L}]+/u)) { if (w.length <= 2) continue; w = sing(w); if (!STOP.has(w)) o.add(w); } return o; };
-const LF = { car: ['automobile', 'car'], automobile: ['automobile', 'car'], motorcycle: ['motorcycle', 'moped'], scooter: ['scooter', 'moped'], vehicle: ['vehicle', 'automobile', 'car', 'bus', 'truck', 'motorcycle', 'bicycle', 'scooter', 'train'], tower: ['tower', 'clock tower'], food: ['food', 'dish', 'meal'], bike: ['bicycle'], motorbike: ['motorcycle', 'moped', 'scooter'] };
+const LF = { car: ['automobile', 'car'], automobile: ['automobile', 'car'], motorcycle: ['motorcycle', 'moped'], scooter: ['scooter', 'moped'], vehicle: ['vehicle', 'automobile', 'car', 'bus', 'truck', 'motorcycle', 'bicycle', 'scooter', 'train'], food: ['food', 'dish', 'meal'], bike: ['bicycle'], motorbike: ['motorcycle', 'moped', 'scooter'] };
 const labelsFor = c0 => { const c = c0.toLowerCase().trim(), one = sing(c); return new Set([c, one, ...(LF[one] || LF[c] || [])]); };
 // Step 3: what a word may also be called, in the index's words and as a look for SigLIP. Only where the eval shows it helps.
 const SYN_ALL = { boat: ['ship', 'junk', 'ferry', 'cruise ship', 'sailboat'], ship: ['boat'], scooter: ['moped', 'motorbike', 'motorcycle'], moped: ['scooter'],
