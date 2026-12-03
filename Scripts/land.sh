@@ -110,8 +110,26 @@ gates+=("trust ok")
 
 # 3. every web suite (web_suites.sh guards itself as "web-suites")
 [[ -f Scripts/web_suites.sh ]] || refuse "Scripts/web_suites.sh is missing on this branch (merge hot/dev once it has landed there)"
+# One web-suites run at a time on this Mac (its guard name is fixed): wait in line for one already going
+# (LUMINA_LAND_SUITES_WAIT, default 30 min), then run once. Never re-run after a refusal or a failure.
+python3 - "${LUMINA_GUARD_DIR:-$HOME/LuminaEvidence}/.runs" "${LUMINA_LAND_SUITES_WAIT:-1800}" <<'PY' || refuse "another web-suites run kept the slot past ${LUMINA_LAND_SUITES_WAIT:-1800} s; land again when it ends" 75
+import glob, json, os, sys, time
+runs, wait = sys.argv[1], float(sys.argv[2])
+def busy():
+    for f in glob.glob(os.path.join(runs, "*.json")):
+        try:
+            r = json.load(open(f)); os.kill(r["guard"], 0)
+            if r["name"] == "web-suites": return r
+        except Exception: pass
+t0, said = time.time(), False
+while (r := busy()):
+    if not said: print(f"land: waiting for the web-suites run from {r['cwd']} (since {r['started']})", flush=True); said = True
+    if time.time() - t0 > wait: sys.exit(1)
+    time.sleep(5)
+PY
 bash Scripts/web_suites.sh --all -j4 >"$LOG/web_suites.log" 2>&1
 wrc=$?
+grep -q "guard exit 75" "$LOG/web_suites.log" && wrc=75
 read -r npass nfail failed nongating newred < <(python3 - "$LOG/web_suites.log" "$KNOWN_RED" "$LOOP/baseline.json" <<'PY'
 import json, os, re, sys
 log, known, base = sys.argv[1], sys.argv[2].split(), sys.argv[3]
