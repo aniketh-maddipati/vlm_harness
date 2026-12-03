@@ -30,6 +30,15 @@ const st = () => L(() => { const s = __lumina.logic().state, q = x => document.q
 
 ok(await L(() => typeof window.lumina.askIndex === 'function'), 'plumbing offers lumina.askIndex');
 ok((bridge.indexAsks || []).length >= 1 && bridge.indexAsks[0].items.length === N, 'the shoot opened: the whole shoot is asked for, by preview', (bridge.indexAsks || [])[0]);
+ok(bridge.indexAsks[0].fill === false, 'the first ask only reads what the shoot holds: the fill waits for SigLIP and the signals', bridge.indexAsks[0].fill);
+// SigLIP: no server (model false, done); signals: the stub answers at once, so every photo is measured within a second or two. Then the fill is asked for,
+// naming the rows on screen first (all six here, in the layout's order, newest row first).
+await page.waitForFunction(() => (__lumina.logic()._ixN || [0, 0])[1] > 0 && __lumina.logic().askSigN()[0] === 6, null, { timeout: 20000 }); await wait(2500);
+const fillAsk = bridge.indexAsks.find(a => a.fill !== false);
+ok(!!fillAsk && Array.isArray(fillAsk.first) && fillAsk.first.length === N && fillAsk.first.every(q => q && q.p && q.o > 0), 'once SigLIP (none here) and the signals are done, the fill is asked for with the rows on screen named first', fillAsk && { fill: fillAsk.fill, first: (fillAsk.first || []).length });
+const screenOrder = await L(() => { const l = __lumina.logic(), B = l.data.byId; return l.layout().rows.filter(r => !r.hide).flatMap(r => r.r.ids).map(id => B[id].path); });
+ok(!!fillAsk && JSON.stringify((fillAsk.first || []).map(q => q.p)) === JSON.stringify(screenOrder), 'first is in the rows\' order on screen', fillAsk && [(fillAsk.first || []).map(q => q.p), screenOrder]);
+ok((bridge.siglipAsks || []).length >= 1, 'SigLIP\'s index was asked for (and started) before the 4B\'s', (bridge.siglipAsks || []).length);
 let t = await tagsOf();
 ok(t[rel(0)] && t[rel(0)].includes('torii gate') && t[rel(0)].includes('red torii gate') && t[rel(0)].includes('structure') && !t[rel(0)].includes('night'), 'what the 4B said joins Vision\'s tags, singular, as phrases; a word the line reads (night) is left out', t[rel(0)]);
 await key('Slash', 300); await type('heron');
