@@ -51,7 +51,7 @@ Chromium); `python3 Tools/asksee/sheet.py …` draws blind judging sheets. Evide
 
 40 content asks (28 mehendi-copy, 12 shanghai-copy), 8 candidates each, ~half true, judged from contact sheets
 before the run: **P 0.854, R 0.881** (320 photos; a timeout counts as "no"). Answered only (297): P 0.854, R 0.965.
-21 of 40 asks exact. Of the 23 wrong yeses about 6 read the photo literally where the label meant the subject
+21 of 40 asks exact. Of the 23 answered disagreements (20 yes, 3 no) about 6 read the photo literally where the label meant the subject
 (pink flowers on the dress's embroidery, a real P sign under a no-entry sign, people reflected in a door's glass);
 counted as wrong all the same. Weakest: shop / sign words on shanghai night frames (S01, S10, S12: any lit sign
 reads as "the hotel sign"), "a boat" on dark water, gaze ("looking at the camera" R 0.5).
