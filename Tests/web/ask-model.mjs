@@ -139,7 +139,7 @@ bridge.askModel = { steps: [], cant: ['make it pop'] }; await key('Escape', 200)
   ok(!/can’t do/.test(s.why) && s.typed === 'make it pop' && s.shown === 5, 'a can\'t with words of its own: never pushed back; every photo, the closest first', s); }
 // a first reading that waits on the model waking: after 2 s the line says so, then the answer replaces it
 bridge.askModel = { steps: ['evening'] }; bridge.askModelMs = 3200; await L(() => { __lumina.logic()._amOk = false; }); await key('Escape', 200); await key('Escape', 200); await key('Escape', 300);
-{ await key('Slash', 300); await page.keyboard.press('Meta+A'); await page.keyboard.press('Backspace'); await type('the frames after supper'); await key('Enter', 600); const s0 = await st();
+{ await key('Slash', 300); await page.keyboard.press('Meta+A'); await page.keyboard.press('Backspace'); await type('the frames after supper'); await L(() => { __lumina.logic()._amOk = false; }); await key('Enter', 600); const s0 = await st();
   await wait(1900); const s1 = await st(); await wait(1500); const s2 = await st();
   ok(s0.why === 'reading…' && /reading… · the Mac’s model is waking up/.test(s1.why) && !/⇥/.test(s2.why) && s2.shown === 2 && s2.typed === 'the frames after supper', 'a slow first reading says the model is waking, then runs its answer (evening, 2 photos)', [s0.why, s1.why, s2]); }
 bridge.askModelMs = 0;
