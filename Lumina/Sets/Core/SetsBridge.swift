@@ -52,7 +52,7 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     let askWords = SetsAskWords()
     /// The ask line's examples (`lumina.askExamples`, level 2): the bundled asks with known programs and the shoot's kept ones.
     let askExamples = SetsAskExamples(examples: SetsAskExamples.bundled())
-    /// Debug: the ask log's learn-at-once store beside `shoots/` (SetsAskLog.learned: worked asks and ⇧⌘/ notes from every
+    /// Debug: the ask log's learn-at-once store beside `shoots/` (SetsAskLog.learned: worked asks and ⌥⌘/ notes from every
     /// shoot); nil in Release, which learns from the open shoot's own log only.
     var askLearned: URL? {
         #if DEBUG
@@ -886,7 +886,7 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             if answer == nil { report.fallback(what: "ask line · askModel", from: "model on the loopback", to: "no answer", reason: "timeout, no model, or an answer of the wrong shape", duration: Date().timeIntervalSince(askT0)) }
             return (answer ?? NSNull(), nil)
         case "askLabels":
-            // The owner's labels (Debug builds only): asks he marked wrong with ⇧⌘/ and a note of what he meant, from every
+            // The owner's labels (Debug builds only): asks he marked wrong with ⌥⌘/ and a note of what he meant, from every
             // shoot's ask log in the app's own folder (SetsAskLog.learned), newest note per ask. Plumbing runs what he meant the
             // next time he asks the same words. Text only; nothing leaves the process.
             guard let url = askLearned else { return ([] as [Any], nil) }

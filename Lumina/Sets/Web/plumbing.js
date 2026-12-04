@@ -1658,9 +1658,9 @@ ${GLOSS}`;
   // example, match, model, planner, gate), ms per stage, how the result showed (split: the canvas laid it out; highlight: marked
   // in place; temp: a temporary view), and the outcome 30 s on: acted (a keep or reject inside the result, or Edit opened),
   // refined (a follow-up stacked on it), undone (⌘Z or esc within 10 s), retyped (a new ask sharing half its words), ignored;
-  // wrong when the owner says so (⇧⌘/, lumina.askFlag, with a note of what he meant). Labels: acted / refined good, undone /
+  // wrong when the owner says so (⌥⌘/, lumina.askFlag, with a note of what he meant). Labels: acted / refined good, undone /
   // retyped / wrong bad. No photos, no file names: photos by handle only.
-  // The owner's labels (Debug): an ask he marked wrong with ⇧⌘/ and a note of what he meant. The next time he asks the same
+  // The owner's labels (Debug): an ask he marked wrong with ⌥⌘/ and a note of what he meant. The next time he asks the same
   // words (or nearly: the same numbers, each other word the same or one letter off), the line runs what he meant instead
   // (lumina.askMeant, asked by the page's askGo before it reads the ask). Learned the moment the note is saved; the ones from
   // before come from every shoot's log (askLabels, SetsAskLog.learned) when the page loads.
@@ -1688,7 +1688,7 @@ ${GLOSS}`;
     const wordsOf = q => [...new Set(String(q).toLowerCase().match(/[a-z0-9']+/g) || [])].filter(w => !STOP.has(w));
     const shares = (a, b) => { const A = wordsOf(a), B = new Set(wordsOf(b)); return A.length > 0 && A.filter(w => B.has(w)).length / A.length >= 0.5; };
     const fresh = () => ({ typed: 0, deleted: 0, ghost: 0, ghostSeen: 0, pasted: 0, t0: null });
-    let keys = fresh(), last = null, flagLater = null;   // last: the ask settled most recently (a ⇧⌘/ after it names it)
+    let keys = fresh(), last = null, flagLater = null;   // last: the ask settled most recently (a ⌥⌘/ after it names it)
     let rephrased = [];   // asks retyped since the last one kept (their first wording is labelled by the plan the owner kept, below)
     let open = null;
     const st = s => { try { return s ? JSON.parse(JSON.stringify({ verb: s.verb || null, scope: s.scope || [], arr: s.arr || {}, unknown: s.unknown || [] })) : null; } catch (_) { return null; } };
@@ -1705,7 +1705,7 @@ ${GLOSS}`;
     const settle = (outcome, extra) => {
       const r = open; if (!r) return;
       open = null; clearTimeout(r.timer); clearTimeout(r.early); clearInterval(r.look);
-      if (FULL && r.flag && outcome !== 'wrong' && outcome !== 'left') outcome = 'wrong';   // ⇧⌘/ while the note is being written: the flag wins
+      if (FULL && r.flag && outcome !== 'wrong' && outcome !== 'left') outcome = 'wrong';   // ⌥⌘/ while the note is being written: the flag wins
       const rec = Object.assign({ q: r.q, applied: r.applied, ok: r.ok, n: r.n, of: r.of, view: r.view, surface: 'pick', after: Date.now() - r.at, outcome }, extra || {});
       if (r.ms != null) rec.ms = r.ms;
       if (r.program) rec.program = r.program;
@@ -1817,7 +1817,7 @@ ${GLOSS}`;
           else if (e.key.length === 1 && !e.metaKey && !e.ctrlKey) keys.typed++;
         }
         if (e.key === 'Enter' && inLine) { const a = current.state.ask; if (a && typeof a.q === 'string' && a.q.trim()) begin(a.q); }
-        else if (FULL && e.metaKey && e.shiftKey && (e.key === '/' || e.key === '?')) { const h = window.__lumina; if (h && typeof h.command === 'function' && h.command('askWrong')) e.preventDefault(); }   // ⇧⌘/ where no menu took it (a browser)
+        else if (FULL && e.metaKey && e.altKey && !e.shiftKey && (e.code === 'Slash' || e.key === '/' || e.key === '÷')) { const h = window.__lumina; if (h && typeof h.command === 'function' && h.command('askWrong')) e.preventDefault(); }   // ⌥⌘/ where no menu took it (a browser)
         else if (FULL && open && (e.key === 'Escape' || ((e.metaKey || e.ctrlKey) && !e.shiftKey && (e.key === 'z' || e.key === 'Z')))) { if (Date.now() - open.at <= BAD && !open.flag) settle('undone'); }
         else if (!FULL && e.key === 'Escape') settle('esc');
         else if (!FULL && (e.metaKey || e.ctrlKey) && !e.shiftKey && (e.key === 'z' || e.key === 'Z')) settle('undo');
@@ -1825,7 +1825,7 @@ ${GLOSS}`;
     }, true);
     window.addEventListener('pagehide', () => settle('left'));
     if (FULL) document.addEventListener('paste', e => { try { const el = current && current.askRef && current.askRef.current; if (el && e.target === el) { keys.pasted++; if (keys.t0 == null) keys.t0 = Date.now(); } } catch (_) {} }, true);
-    // ⇧⌘/ (Debug): the last ask was wrong. start: the open ask is held for the note (or the one settled last is named);
+    // ⌥⌘/ (Debug): the last ask was wrong. start: the open ask is held for the note (or the one settled last is named);
     // done(note): the open one settles as wrong with the note, or a line of its own names the settled one by id
     const flagStart = () => {
       if (!FULL) return null;
@@ -1868,9 +1868,9 @@ ${GLOSS}`;
   })();
   // The ask log's hook for the line's later stages (lumina.askNote({ level, ops, ms })): true when an ask is being logged.
   window.lumina.askNote = o => askLog.note(o);
-  // ⇧⌘/ (Debug): { start: true } → { q } the ask being flagged (the page asks what was meant), { note } → saved
+  // ⌥⌘/ (Debug): { start: true } → { q } the ask being flagged (the page asks what was meant), { note } → saved
   window.lumina.askFlag = o => (o && o.start ? askLog.flagStart() : askLog.flagDone(o && o.note));
-  // what the owner meant by these words, when he has said (⇧⌘/ with a note) for the same or nearly the same ask; null otherwise
+  // what the owner meant by these words, when he has said (⌥⌘/ with a note) for the same or nearly the same ask; null otherwise
   window.lumina.askMeant = q => { const m = askLabels.find(q); if (m) askLog.meant(q, m); return m; };
   if (cfg.loopback === false) { delete window.lumina.askFlag; delete window.lumina.askMeant; }
 
@@ -2789,7 +2789,7 @@ ${GLOSS}`;
       const l = current, E = window.luminaEdit;
       if (l && typeof l.flushKeys === 'function') l.flushKeys();
       if (name === 'undo') askLog.move('undo');
-      // Debug ▸ Last Ask Was Wrong… (⇧⌘/): the page asks what was meant (lumina.askFlag); a page without that box flags it as it is
+      // Debug ▸ Last Ask Was Wrong… (⌥⌘/): the page asks what was meant (lumina.askFlag); a page without that box flags it as it is
       if (name === 'askWrong') { if (typeof window.lumina.askFlag !== 'function') return false; const done = typeof window.luminaCommand === 'function' && window.luminaCommand(name);
         if (!done && window.lumina.askFlag({ start: true })) window.lumina.askFlag({ note: '' }); return true; }
       if (l && l.state.view === 'edit' && E && ['undo', 'redo', 'copy', 'paste'].includes(name) && typeof E[name] === 'function') { E[name](); return true; }
