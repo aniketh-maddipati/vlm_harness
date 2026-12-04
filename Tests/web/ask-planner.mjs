@@ -53,7 +53,7 @@ const pa = (bridge.plannerAsks || [])[n0] || {};
 ok((bridge.plannerAsks || []).length === n0 + 1 && /^Lumina ask planner\./.test(pa.system) && /\nASK: day 1$/.test(pa.user) && /^STATE\nSCREEN\n/.test(pa.user) && !/DSC0|Shoot\//.test(pa.user), 'a whole ask asks the planner once in the background, with its trained prompt and no file names', pa);
 ok(s.shown === 3 && s.undo === s0.undo + 1 && !s.chip, 'the line\'s own answer stands (day 1: 3 photos, one undo step), no chip', s);
 await settle(); let rec = logs().filter(r => r.q === 'day 1').pop();
-ok(rec && rec.shadow && rec.shadow.ok === true && rec.shadow.agree === false && rec.shadow.n === 2 && rec.label === 'kept', 'the log has the shadow answer (2 photos, disagrees) and the label kept', rec);
+ok(rec && rec.shadow && rec.shadow.ok === true && rec.shadow.agree === false && rec.shadow.n === 2 && rec.outcome === 'ignored' && rec.label === 'none', 'the log has the shadow answer (2 photos, disagrees); nothing done in the result: ignored', rec);
 await home();
 
 // 2. an ask the line can't read: its answer at once, the chip while the planner works, then the planner's plan, one ⌘Z
@@ -101,7 +101,7 @@ bridge.examples = { 'after dark please': { program: JSON.stringify(prog), d: 0.0
 n0 = (bridge.plannerAsks || []).length; await key('Slash', 300); await type('after dark please'); await key('Enter', 600); s = await st();
 ok(s.shown === 2 && (bridge.plannerAsks || []).length === n0, 'a learned example answers the ask (2 photos) and the planner isn\'t asked', [s, (bridge.plannerAsks || []).length - n0]);
 await settle(); rec = logs().filter(r => r.q === 'after dark please').pop();
-ok(rec && rec.level === 'example' && rec.label === 'kept', 'logged as answered by an example, kept', rec);
+ok(rec && rec.level === 'example' && rec.path.includes('example') && rec.outcome === 'ignored', 'logged as answered by an example', rec);
 await home(); bridge.examples = {};
 
 // 6. labels: ⌘Z within the wait → bad; a rephrase then kept → the kept plan on the first wording
@@ -109,13 +109,15 @@ bridge.planner = null; await L(() => window.lumina.askPlannerWarm()); await wait
 ok(!(await L(() => window.lumina.askPlannerOn())), 'no planner loaded: off, so the line asks it nothing', null);
 await key('Slash', 300); await type('day 2'); await key('Enter', 500); await page.keyboard.press('Meta+z'); await wait(300); await settle();
 rec = logs().filter(r => r.q === 'day 2').pop();
-ok(rec && rec.outcome === 'undo' && rec.label === 'bad', '⌘Z within the wait: labelled bad', rec);
+ok(rec && rec.outcome === 'undone' && rec.label === 'bad', '⌘Z within 10 s: undone, labelled bad', rec);
 await home();
 bridge.planner = { program: prog }; await L(() => window.lumina.askPlannerWarm()); await wait(100);
-await key('Slash', 300); await type('the gloaming'); await key('Enter', 500); s = await st();
-await L(() => { const l = __lumina.logic(); l.setState({ ask: { q: '' } }); }); await type('the after dark ones'); await key('Enter', 900); await settle();
-const first = logs().filter(r => r.q === 'the gloaming'), reph = first.find(r => r.via === 'rephrase');
-ok(first.some(r => r.outcome === 'retyped') && reph && reph.label === 'rephrase' && reph.next === 'the after dark ones' && reph.program && reph.outcome === 'kept', 'a rephrase then kept: the first wording gets the kept plan (via rephrase)', first);
+await key('Slash', 300); await type('the gloaming frames'); await key('Enter', 500); s = await st();
+await L(() => { const l = __lumina.logic(); l.setState({ ask: { q: '' } }); }); await type('the after dark frames'); await key('Enter', 900);
+await L(() => { const l = __lumina.logic(), ids = window.luminaCanvas.current().ids; l.setState({ marks: Object.assign({}, l.state.marks, { [ids[0]]: 'keep' }) }); }); await settle();
+await L(() => __lumina.logic().setState({ marks: {} }));
+const first = logs().filter(r => r.q === 'the gloaming frames'), reph = first.find(r => r.via === 'rephrase');
+ok(first.some(r => r.outcome === 'retyped') && reph && reph.label === 'rephrase' && reph.next === 'the after dark frames' && reph.program && reph.outcome === 'acted', 'a rephrase then acted on: the first wording gets the plan he used (via rephrase)', first);
 await home();
 
 // 7. the Release host: no planner at all

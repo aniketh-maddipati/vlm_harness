@@ -1564,9 +1564,42 @@ ${GLOSS}`;
   // Then the next move, the first of: ⌘Z (undo), Esc (esc), another ask (retyped, with its text) within 20 s; after 20 s with
   // none, kept (applied) or none (not applied); the page going away first, left. One record per ask, sent once it is known.
   // Behaviour only: it reads the page's state and keys, never changes them.
+  // Debug builds (a host with loopback) log every ask the owner's way ("log everything i ask", 2026-12-03): each ⏎ gets an id,
+  // the keystrokes that made it (typed, deleted, ghost offered and taken, pasted, ms), the paths that answered (grammar, word,
+  // example, match, model, planner, gate), ms per stage, how the result showed (split: the canvas laid it out; highlight: marked
+  // in place; temp: a temporary view), and the outcome 30 s on: acted (a keep or reject inside the result, or Edit opened),
+  // refined (a follow-up stacked on it), undone (⌘Z or esc within 10 s), retyped (a new ask sharing half its words), ignored;
+  // wrong when the owner says so (⇧⌘/, lumina.askFlag, with a note of what he meant). Labels: acted / refined good, undone /
+  // retyped / wrong bad. No photos, no file names: photos by handle only.
+  // The owner's labels (Debug): an ask he marked wrong with ⇧⌘/ and a note of what he meant. The next time he asks the same
+  // words (or nearly: the same numbers, each other word the same or one letter off), the line runs what he meant instead
+  // (lumina.askMeant, asked by the page's askGo before it reads the ask). Learned the moment the note is saved; the ones from
+  // before come from every shoot's log (askLabels, SetsAskLog.learned) when the page loads.
+  const askLabels = (() => {
+    const STOPL = new Set(['the', 'a', 'an', 'of', 'please', 'me', 'my', 'all', 'show', 'just', 'only', 'now']);
+    const toks = q => String(q || '').toLowerCase().match(/[a-z0-9']+/g) || [];
+    const content = q => toks(q).filter(w => !STOPL.has(w));
+    const one = (a, b) => { if (a === b) return true; if (Math.abs(a.length - b.length) > 1 || Math.min(a.length, b.length) < 5) return false;
+      let i = 0; while (i < a.length && i < b.length && a[i] === b[i]) i++;
+      return a.slice(i + 1) === b.slice(i + 1) || a.slice(i) === b.slice(i + 1) || a.slice(i + 1) === b.slice(i); };
+    const near = (x, y) => { const A = content(x), B = content(y); if (!A.length || A.length !== B.length) return false;
+      return A.every((w, i) => (/\d/.test(w) || /\d/.test(B[i]) ? w === B[i] : one(w, B[i]))); };
+    let list = [];   // [{ q, meant }], newest last
+    const add = (q, m) => { q = String(q || '').trim().slice(0, 400); m = String(m || '').trim().slice(0, 400); if (!q || !m || q.toLowerCase() === m.toLowerCase()) return;
+      list = list.filter(x => x.q.toLowerCase() !== q.toLowerCase()); list.push({ q, meant: m }); if (list.length > 500) list.shift(); };
+    const find = q => { q = String(q || '').trim(); if (!q) return null; for (let i = list.length - 1; i >= 0; i--) if (near(list[i].q, q)) return list[i].meant; return null; };
+    if (cfg.loopback !== false) setTimeout(() => { try { Promise.resolve(native('askLabels', {})).then(a => { if (Array.isArray(a)) { const now = list; list = []; for (const x of a) if (x && typeof x.q === 'string') add(x.q, x.meant); for (const x of now) add(x.q, x.meant); } }, () => {}); } catch (_) {} }, 0);
+    return { add, find, list: () => list.slice() };
+  })();
   const askLog = (() => {
-    const WAIT = typeof cfg.askLogWaitMs === 'number' && cfg.askLogWaitMs > 0 ? cfg.askLogWaitMs : 10000;   // kept = no ⌘Z within 10 s and no rephrase (owner, 2026-12-03); askLogWaitMs: the web tests' shorter wait
-    const BAD = WAIT;   // a ⌘Z within this of ⏎ marks the ask bad
+    const FULL = cfg.loopback !== false;
+    const WAIT = typeof cfg.askLogWaitMs === 'number' && cfg.askLogWaitMs > 0 ? cfg.askLogWaitMs : FULL ? 30000 : 10000;   // kept = no ⌘Z within 10 s and no rephrase (owner, 2026-12-03); Debug watches 30 s; askLogWaitMs: the web tests' shorter wait
+    const BAD = FULL ? (typeof cfg.askLogUndoMs === 'number' && cfg.askLogUndoMs > 0 ? cfg.askLogUndoMs : Math.min(10000, WAIT)) : WAIT;   // a ⌘Z (or, in Debug, esc) within this of ⏎ marks the ask bad
+    const STOP = new Set(['the', 'a', 'an', 'of', 'and', 'with', 'in', 'on', 'me', 'show', 'my', 'all', 'to', 'for', 'that', 'this', 'these', 'those', 'please', 'only']);
+    const wordsOf = q => [...new Set(String(q).toLowerCase().match(/[a-z0-9']+/g) || [])].filter(w => !STOP.has(w));
+    const shares = (a, b) => { const A = wordsOf(a), B = new Set(wordsOf(b)); return A.length > 0 && A.filter(w => B.has(w)).length / A.length >= 0.5; };
+    const fresh = () => ({ typed: 0, deleted: 0, ghost: 0, ghostSeen: 0, pasted: 0, t0: null });
+    let keys = fresh(), last = null, flagLater = null;   // last: the ask settled most recently (a ⇧⌘/ after it names it)
     let rephrased = [];   // asks retyped since the last one kept (their first wording is labelled by the plan the owner kept, below)
     let open = null;
     const st = s => { try { return s ? JSON.parse(JSON.stringify({ verb: s.verb || null, scope: s.scope || [], arr: s.arr || {}, unknown: s.unknown || [] })) : null; } catch (_) { return null; } };
@@ -1582,10 +1615,12 @@ ${GLOSS}`;
     });
     const settle = (outcome, extra) => {
       const r = open; if (!r) return;
-      open = null; clearTimeout(r.timer); clearInterval(r.look);
+      open = null; clearTimeout(r.timer); clearTimeout(r.early); clearInterval(r.look);
+      if (FULL && r.flag && outcome !== 'wrong' && outcome !== 'left') outcome = 'wrong';   // ⇧⌘/ while the note is being written: the flag wins
       const rec = Object.assign({ q: r.q, applied: r.applied, ok: r.ok, n: r.n, of: r.of, view: r.view, surface: 'pick', after: Date.now() - r.at, outcome }, extra || {});
       if (r.ms != null) rec.ms = r.ms;
       if (r.program) rec.program = r.program;
+      if (r.card) rec.card = r.card;
       if (r.ops && r.ops.length) rec.ops = r.ops;
       if (r.looks && r.looks.length) rec.looks = r.looks.map(x => ({ h: x.h, before: x.before, after: lookOf(x.id) }));
       rec.level = r.level || (r.parsed && r.parsed.unknown && !r.parsed.unknown.length ? 'grammar' : r.ran && JSON.stringify(r.ran) !== JSON.stringify(r.parsed) ? 'match' : r.applied ? 'word' : 'none');
@@ -1598,41 +1633,82 @@ ${GLOSS}`;
       if (r.shadow) rec.shadow = r.shadow;
       // the label for training (Tools/ask-planner/export-log.mjs): kept (applied, no ⌘Z within 10 s, no rephrase), bad (⌘Z within 10 s);
       // a rephrase then kept: the kept plan labels the first wording too (its own record, via "rephrase", which joins the examples)
-      if (outcome === 'kept' && r.applied) rec.label = 'kept'; else if (outcome === 'undo' && rec.after <= BAD) rec.label = 'bad'; else if (outcome === 'undo' && r.applied) rec.label = 'kept';
+      if (FULL) {
+        rec.id = r.id;
+        const ks = {}; for (const k of ['typed', 'deleted', 'ghost', 'ghostSeen', 'pasted']) if (r.keys[k]) ks[k] = r.keys[k]; if (r.keys.ms != null) ks.ms = r.keys.ms; rec.keys = ks;
+        const path = ['grammar']; if (rec.fixes || r.level === 'word') path.push('word'); if (r.level === 'example') path.push('example');
+        if (r.level === 'match' || rec.ran || r.paths.has('match')) path.push('match'); if (r.paths.has('model')) path.push('model');
+        if (r.level === 'planner' || r.shadow || r.paths.has('planner')) path.push('planner');
+        if (r.shadow && /^(meaning|nothing left after the gate)/.test(String(r.shadow.why || '')) || r.paths.has('gate')) path.push('gate');
+        if (r.meant) { path.push('label'); rec.meant = r.meant; }
+        rec.path = path;
+        const sg = Object.assign({}, r.stages); if (r.ms != null && sg.line == null) sg.line = r.ms; if (r.appliedAt) sg.apply = r.appliedAt - r.at; if (r.shadow && typeof r.shadow.ms === 'number' && sg.planner == null) sg.planner = Math.round(r.shadow.ms);
+        rec.stages = sg; rec.shown = r.shown || 'none';
+        if (outcome === 'wrong') { rec.flag = 'wrong'; if (r.note) { rec.note = r.note; askLabels.add(r.q, r.note); } }
+        rec.label = outcome === 'acted' || outcome === 'refined' ? 'good' : outcome === 'undone' || outcome === 'retyped' || outcome === 'wrong' ? 'bad' : 'none';
+      } else if (outcome === 'kept' && r.applied) rec.label = 'kept'; else if (outcome === 'undo' && rec.after <= BAD) rec.label = 'bad'; else if (outcome === 'undo' && r.applied) rec.label = 'kept';
       const now = Date.now(); rephrased = rephrased.filter(x => now - x.at < 120000);
-      if (outcome === 'retyped') rephrased.push({ q: r.q, at: r.at });
-      else if (rec.label === 'kept' && (rec.program || rec.ops)) {
+      if (outcome === 'retyped') rephrased.push({ q: r.q, at: r.at, id: r.id, card: r.card });
+      else if ((rec.label === 'kept' || rec.label === 'good') && (rec.program || rec.ops)) {
         for (const x of rephrased.slice(-3)) {
-          const lab = { q: x.q, outcome: 'kept', applied: true, label: 'rephrase', via: 'rephrase', next: rec.q, surface: 'pick', after: now - x.at, n: rec.n, of: rec.of, level: rec.level };
+          const lab = { q: x.q, outcome: FULL ? rec.outcome : 'kept', applied: true, label: 'rephrase', via: 'rephrase', next: rec.q, surface: 'pick', after: now - x.at, n: rec.n, of: rec.of, level: rec.level };
+          if (FULL && x.id) lab.id = x.id; if (FULL && x.card) lab.card = x.card;
           if (rec.program) lab.program = rec.program; if (rec.ops) lab.ops = rec.ops;
           try { Promise.resolve(native('askLog', { rec: lab })).catch(() => {}); } catch (_) {}
         }
         rephrased = [];
       } else if (outcome !== 'retyped') rephrased = [];
       askRecent.push({ q: rec.q, n: rec.n, ops: rec.ops || [], outcome: rec.outcome }); if (askRecent.length > 3) askRecent.shift();
+      last = { id: rec.id, q: rec.q };
+      if (flagLater && flagLater.id === rec.id) flagLater = null;
       try { Promise.resolve(native('askLog', { rec })).catch(() => {}); } catch (_) {}
+    };
+    // Debug: what the owner did inside the result, the way it showed (polled while the ask is open)
+    const marksOf = () => { try { return Object.assign({}, current.state.marks || {}); } catch (_) { return {}; } };
+    const resultIds = () => { const c = calc(), p = c && c.plan; let ids = p && Array.isArray(p.ops) ? p.ops.flatMap(o => Array.isArray(o.ids) ? o.ids : []) : [];
+      if (!ids.length) { try { const cs = window.luminaCanvas && window.luminaCanvas.current(); if (cs && Array.isArray(cs.ids)) ids = cs.ids; } catch (_) {} } return [...new Set(ids.map(String))]; };
+    const shownNow = () => { try { const s = current.state; if (s.tv || s.bv) return 'temp'; const cs = window.luminaCanvas && window.luminaCanvas.current(); if (cs && Array.isArray(cs.ids) && cs.ids.length) return 'split';
+      return document.querySelector('[data-ask="1"]') ? 'highlight' : 'none'; } catch (_) { return 'none'; } };
+    const watchResult = r => {
+      if (!FULL || !r.applied) return;
+      if (!r.shown || r.shown === 'none') r.shown = shownNow();
+      if (!r.marks0) { r.marks0 = marksOf(); r.ids = resultIds(); }
+      if (r.acted) return;
+      try { if (current.state.view === 'edit') { r.acted = 'edit'; return; } } catch (_) {}
+      const m = marksOf(), ids = r.ids && r.ids.length ? r.ids : Object.keys(Object.assign({}, m, r.marks0));
+      if (ids.some(id => (m[id] || null) !== (r.marks0[id] || null))) r.acted = 'mark';
+      if (r.acted && !r.early) r.early = setTimeout(() => { if (open === r && !r.flag) settle('acted'); }, Math.max(0, BAD - (Date.now() - r.at)));
     };
     const begin = q => {
       q = String(q || '').trim(); if (!q) return;
-      if (open && open.q === q) return;   // ⏎ again on the same words (the line waits for the image match, then runs): one ask
-      if (open) settle('retyped', { next: q.slice(0, 400) });
+      if (open && (open.q === q || open.meant === q)) return;   // ⏎ again on the same words (or on what he meant by them, written out) (the line waits for the image match, then runs): one ask
+      if (open) {
+        if (!FULL) settle('retyped', { next: q.slice(0, 400) });
+        else { const o = open; watchResult(o); let fu = false; try { fu = typeof current.askEff === 'function' && current.askEff(q) !== q; } catch (_) {}
+          settle(fu ? 'refined' : shares(o.q, q) ? 'retyped' : o.acted ? 'acted' : 'ignored', { next: q.slice(0, 400) }); }
+      }
       const c = calc(), p = c && c.plan, s = current && current.state, A = window.LuminaAsk;
       let of = null; try { of = current && current.data && Array.isArray(current.data.order) ? current.data.order.length : null; } catch (_) {}
       // parsed: the grammar's own reading (its unknown words kept); ran: what the page ran after its routing (the image match, a follow-up)
       let parsed = null; try { parsed = st(A.parse(q + ' ', c && c.ctx ? c.ctx : A.context([])).st); } catch (_) {}
       const r = open = { q, at: Date.now(), applied: false, ops: opsOf(p), looks: [], ok: p ? !!p.ok : null, n: p && typeof p.n === 'number' ? p.n : null, why: p && !p.ok && p.why ? String(p.why) : null,
         parsed, ran: st(c && c.st), loose: c && Array.isArray(c.loose) ? c.loose.filter(w => typeof w === 'string').slice(0, 16) : [], of, view: s && typeof s.view === 'string' ? s.view : null };
-      r.timer = setTimeout(() => settle(r.applied ? 'kept' : 'none'), WAIT);
+      if (FULL) { const k = keys; r.id = Math.random().toString(36).slice(2, 10); r.keys = Object.assign({}, k, { ms: k.t0 != null ? Date.now() - k.t0 : null }); delete r.keys.t0; keys = fresh();
+        r.paths = new Set(); r.stages = {}; if (r.keys.ms != null) r.stages.type = r.keys.ms;
+        try { const ac = askCard(); if (ac && ac.text) r.card = plannerCard(ac.text).slice(0, 6000); } catch (_) {}   // the planner card as the ask saw it (training rows)
+        // the ⏎ itself to the stream at once (SetsAskLog.event: the unified log only, not the shoot's file); its outcome line follows
+        try { Promise.resolve(native('askLog', { ev: true, rec: { q, outcome: 'open', applied: false, id: r.id, keys: r.keys, of, surface: 'pick' } })).catch(() => {}); } catch (_) {} }
+      r.timer = setTimeout(() => { if (FULL) { watchResult(r); settle(r.acted ? 'acted' : 'ignored'); } else settle(r.applied ? 'kept' : 'none'); }, WAIT);
       // the line's answer once the page has one (the image match answers later): its words while it still shows this ask
-      r.look = setInterval(() => { try { const a = current && current.state.ask; if (open === r && a && typeof a.q === 'string' && a.q.trim() === q && a.why) { r.why = String(a.why).slice(0, 200); if (r.ms == null && !r.applied) r.ms = Date.now() - r.at; } } catch (_) {} }, 250);
+      r.look = setInterval(() => { try { const a = current && current.state.ask; if (open === r && a && typeof a.q === 'string' && a.q.trim() === q && a.why) { r.why = String(a.why).slice(0, 200); if (r.ms == null && !r.applied) r.ms = Date.now() - r.at; } } catch (_) {} if (open === r) watchResult(r); }, 250);
     };
     // the page counted an ask's steps applied: the open ask, or (a chip, no ⏎) the one it names as its last
     askApplied = () => {
       const q = current && typeof current._askLast === 'string' ? current._askLast : null;
-      if (q && (!open || open.q !== q)) begin(q);
+      if (q && (!open || (open.q !== q && open.meant !== q))) begin(q);
       if (!open) return;
-      open.applied = true; open.ms = Date.now() - open.at;
-      const c = calc(), p = c && c.plan; if (p && typeof p.n === 'number') open.n = p.n;
+      open.applied = true; open.ms = Date.now() - open.at; if (!open.appliedAt) open.appliedAt = Date.now();
+      const c = calc(), p = c && c.plan; if (p && typeof p.n === 'number' && open.level !== 'planner' && open.level !== 'example') open.n = p.n;
       if (p && p.ok) { open.why = null; open.ops = opsOf(p); }
       // a look step: each photo's look before (now) and after (when the next move comes), at most 8
       const lk = p && Array.isArray(p.ops) ? p.ops.filter(o => o && /^look/.test(o.op) && Array.isArray(o.ids)).flatMap(o => o.ids) : [];
@@ -1642,28 +1718,72 @@ ${GLOSS}`;
       try {
         if (e.isComposing) return;
         const el = current && current.askRef && current.askRef.current;
-        if (e.key === 'Enter' && el && (e.target === el || document.activeElement === el)) { const a = current.state.ask; if (a && typeof a.q === 'string' && a.q.trim()) begin(a.q); }
-        else if (e.key === 'Escape') settle('esc');
-        else if ((e.metaKey || e.ctrlKey) && !e.shiftKey && (e.key === 'z' || e.key === 'Z')) settle('undo');
+        const inLine = el && (e.target === el || document.activeElement === el);
+        if (FULL && inLine && e.key !== 'Enter') {   // the keystrokes that made the ask (counts only)
+          const gh = document.querySelector('[data-lumina="ask-ghost"]'), ghost = !!(gh && gh.textContent && gh.textContent.trim());
+          if (keys.t0 == null) keys.t0 = Date.now();
+          if (ghost) keys.ghostSeen++;
+          if (e.key === 'Backspace' || e.key === 'Delete') keys.deleted++;
+          else if ((e.key === 'Tab' || e.key === 'ArrowRight') && ghost) keys.ghost++;
+          else if (e.key.length === 1 && !e.metaKey && !e.ctrlKey) keys.typed++;
+        }
+        if (e.key === 'Enter' && inLine) { const a = current.state.ask; if (a && typeof a.q === 'string' && a.q.trim()) begin(a.q); }
+        else if (FULL && e.metaKey && e.shiftKey && (e.key === '/' || e.key === '?')) { const h = window.__lumina; if (h && typeof h.command === 'function' && h.command('askWrong')) e.preventDefault(); }   // ⇧⌘/ where no menu took it (a browser)
+        else if (FULL && open && (e.key === 'Escape' || ((e.metaKey || e.ctrlKey) && !e.shiftKey && (e.key === 'z' || e.key === 'Z')))) { if (Date.now() - open.at <= BAD && !open.flag) settle('undone'); }
+        else if (!FULL && e.key === 'Escape') settle('esc');
+        else if (!FULL && (e.metaKey || e.ctrlKey) && !e.shiftKey && (e.key === 'z' || e.key === 'Z')) settle('undo');
       } catch (_) {}
     }, true);
     window.addEventListener('pagehide', () => settle('left'));
+    if (FULL) document.addEventListener('paste', e => { try { const el = current && current.askRef && current.askRef.current; if (el && e.target === el) { keys.pasted++; if (keys.t0 == null) keys.t0 = Date.now(); } } catch (_) {} }, true);
+    // ⇧⌘/ (Debug): the last ask was wrong. start: the open ask is held for the note (or the one settled last is named);
+    // done(note): the open one settles as wrong with the note, or a line of its own names the settled one by id
+    const flagStart = () => {
+      if (!FULL) return null;
+      if (open) { open.flag = true; return { q: open.q }; }
+      if (last) { flagLater = last; return { q: last.q }; }
+      return null;
+    };
+    const flagDone = noteText => {
+      if (!FULL) return false;
+      const n = typeof noteText === 'string' ? noteText.trim().slice(0, 400) : '';
+      if (open && open.flag) { open.note = n; settle('wrong'); return true; }
+      const f = flagLater; flagLater = null; if (!f) return false;
+      const rec = { q: f.q, outcome: 'wrong', applied: false, flag: 'wrong', via: 'flag', label: 'bad', surface: 'pick' }; if (f.id) rec.id = f.id; if (n) { rec.note = n; askLabels.add(f.q, n); }
+      try { Promise.resolve(native('askLog', { rec })).catch(() => {}); } catch (_) {}
+      return true;
+    };
     // the page (or a later stage of the line) says which level answered and with what: { level: 'grammar' | 'word' | 'example' |
     // 'planner' | 'match', ops: [{op, …}], ms }; it applies to the ask being logged now
     const note = o => {
       if (!open || !o || typeof o !== 'object') return false;
       if (['grammar', 'word', 'example', 'planner', 'match'].includes(o.level)) open.level = o.level;
-      if (Array.isArray(o.ops)) open.ops = opsOf({ ops: o.ops });
+      if (Array.isArray(o.ops)) { open.ops = opsOf({ ops: o.ops });   // a later level's answer: its own count, not the line's first reading
+        const ns = open.ops.filter(x => typeof x.n === 'number').map(x => x.n); if ((o.level === 'planner' || o.level === 'example') && ns.length) open.n = Math.max(...ns); }
       if (typeof o.ms === 'number' && isFinite(o.ms) && o.ms >= 0) open.ms = Math.round(o.ms);
+      if (FULL && open.paths) {   // a stage the page timed ({ path: 'model', stage: 'model', ms }); the planner's own ms
+        if (typeof o.path === 'string') open.paths.add(o.path);
+        if (o.level === 'planner' || o.level === 'example') open.paths.add(o.level);
+        if (typeof o.stage === 'string' && typeof o.ms === 'number' && isFinite(o.ms) && o.ms >= 0) open.stages[o.stage] = Math.round(o.ms);
+        else if (o.level === 'planner' && typeof o.ms === 'number') open.stages.planner = Math.round(o.ms);
+      }
       if (o.program && typeof o.program === 'object' && !Array.isArray(o.program)) { try { const s = JSON.stringify(o.program); if (s.length <= 4096) open.program = JSON.parse(s); } catch (_) {} }
       // the planner's shadow answer (Debug): what it would have done, beside what the line did; logged, never acted on
       if (o.shadow && typeof o.shadow === 'object') { try { const s = JSON.stringify(o.shadow); if (s.length <= 4096) open.shadow = JSON.parse(s); } catch (_) {} }
       return true;
     };
-    return { move: outcome => settle(outcome), note, state: () => (open ? { q: open.q, applied: open.applied, n: open.n } : null) };
+    // the line ran what the owner meant (his label) for the open ask
+    const meant = (q, m) => { if (open && open.q === String(q || '').trim()) open.meant = m; };
+    return { meant, move: outcome => { if (FULL && outcome === 'undo') { if (open && Date.now() - open.at <= BAD && !open.flag) settle('undone'); } else settle(outcome); }, note, flagStart, flagDone,
+      state: () => (open ? { q: open.q, applied: open.applied, n: open.n, id: open.id || null } : null) };
   })();
   // The ask log's hook for the line's later stages (lumina.askNote({ level, ops, ms })): true when an ask is being logged.
   window.lumina.askNote = o => askLog.note(o);
+  // ⇧⌘/ (Debug): { start: true } → { q } the ask being flagged (the page asks what was meant), { note } → saved
+  window.lumina.askFlag = o => (o && o.start ? askLog.flagStart() : askLog.flagDone(o && o.note));
+  // what the owner meant by these words, when he has said (⇧⌘/ with a note) for the same or nearly the same ask; null otherwise
+  window.lumina.askMeant = q => { const m = askLabels.find(q); if (m) askLog.meant(q, m); return m; };
+  if (cfg.loopback === false) { delete window.lumina.askFlag; delete window.lumina.askMeant; }
 
   // ---- The ask planner (Debug builds: the op exists only there, and plumbing drops this hook where the host has no loopback) ----
   // lumina.askPlanner(ask, { shadow }) → { ok, why, steps, say, cant, asked, program, raw, gate, n, ms, lm, model } | null.
@@ -2572,6 +2692,9 @@ ${GLOSS}`;
       const l = current, E = window.luminaEdit;
       if (l && typeof l.flushKeys === 'function') l.flushKeys();
       if (name === 'undo') askLog.move('undo');
+      // Debug ▸ Last Ask Was Wrong… (⇧⌘/): the page asks what was meant (lumina.askFlag); a page without that box flags it as it is
+      if (name === 'askWrong') { if (typeof window.lumina.askFlag !== 'function') return false; const done = typeof window.luminaCommand === 'function' && window.luminaCommand(name);
+        if (!done && window.lumina.askFlag({ start: true })) window.lumina.askFlag({ note: '' }); return true; }
       if (l && l.state.view === 'edit' && E && ['undo', 'redo', 'copy', 'paste'].includes(name) && typeof E[name] === 'function') { E[name](); return true; }
       // File ▸ Show Selection in Finder (⌥⌘R): Handoff's own key for the row selected in its file view; elsewhere ⌘R.
       if (name === 'finderSel') {
