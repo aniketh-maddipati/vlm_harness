@@ -12,7 +12,9 @@ alone, through land.sh's own path). In a temporary worktree at hot/dev each memb
 leaves that member out: it lands again alone), then one gate: page_bytes.py · trust_check.py · web_suites.sh --fixtures
 for everything the batch changes (only reds not in loop/baseline.json refuse). Green: hot/dev is fast-forwarded one
 member at a time (one reflog entry each, so verify.py can bisect to a member) and pushed once. Red: the batch is split
-in halves and each half tried on the hot/dev of the moment, down to the single member that breaks it (refused).
+first blamed: each member alone on the hot/dev of the moment, only the suites that went red (a few minutes, not a gate
+each); the members red alone are refused and the rest land through one more gate. Only when no single member is red
+alone (the red needs two of them together) is the batch split in halves, down to the single member that breaks it.
 Each waiter's land.sh reads loop/landq/result-<pid>.json and ends with that line.
 """
 import argparse, json, os, re, shutil, subprocess, sys, tempfile, time
@@ -114,6 +116,38 @@ def gate(members, logdir, tag):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def blame(members, suites, logdir, tag):
+    """Each member with something to land, merged alone on the current hot/dev, through only the suites the batch turned
+    red. → the members red alone (2 at a time; each run bounded)."""
+    base = git("rev-parse", "hot/dev").stdout.strip()
+    red = []
+    for i, m in enumerate(members):
+        if git("merge-base", "--is-ancestor", m["sha"], base).returncode == 0:
+            continue                     # already on hot/dev: nothing of its own to blame
+        tmp = tempfile.mkdtemp(prefix="lumina-blame-")
+        try:
+            if git("worktree", "add", "-q", "--detach", tmp, base).returncode:
+                continue
+            if git("merge", "-q", "--no-edit", m["sha"], cwd=tmp).returncode:
+                continue
+            p = os.path.join(logdir, f"batch-{tag}-blame-{i}-{re.sub(r'[^A-Za-z0-9_.-]', '_', m['branch'])}.log")
+            with open(p, "w") as f:
+                try:
+                    subprocess.run(["bash", "Scripts/web_suites.sh", "--only", ",".join(suites), "-j", "2"], cwd=tmp, stdout=f,
+                                   stderr=subprocess.STDOUT, timeout=900,
+                                   env=dict(os.environ, LUMINA_WEB_SUITES_NAME="web-suites-land"))
+                except subprocess.TimeoutExpired:
+                    continue
+            res = {x[2]: x[1] for x in re.finditer(r"(?m)^(PASS|FAIL)\s+(\S+)", open(p, errors="replace").read())}
+            bad = [n for n in suites if res.get(n) == "FAIL"]
+            if bad:
+                red.append((m, bad, p))
+        finally:
+            git("worktree", "remove", "--force", tmp)
+            shutil.rmtree(tmp, ignore_errors=True)
+    return red
+
+
 def land(steps, base, why, a):
     """Fast-forward hot/dev one member at a time (a reflog entry each), push once, rows + notes."""
     if git("branch", "--show-current").stdout.strip() != "hot/dev" or git("status", "--porcelain", "--untracked-files=no").stdout.strip():
@@ -186,6 +220,25 @@ def main():
             for m in merged:
                 outcome[id(m)] = (f"land: REFUSED  {why}", 1)
             return
+        m_red = re.match(r"web suites red that are green on hot/dev: ([^(]+) \(", why)
+        if m_red and not tag.endswith("r"):  # blame first: one member alone through the red suites, not a gate per half
+            suites = [x.strip() for x in m_red[1].split(",") if x.strip()]
+            print(f"land: batch red ({', '.join(suites)}); each member alone through those suites", flush=True)
+            red = blame(merged, suites, a.log, tag)
+            if red and len(red) < len(merged):
+                for m, bad, p in red:
+                    outcome[id(m)] = (f"land: REFUSED  red alone on hot/dev: {', '.join(bad)} ({p})", 1)
+                gone = {id(m) for m, _, _ in red}
+                rest = [m for m in merged if id(m) not in gone]
+                base = git("rev-parse", "hot/dev").stdout.strip()
+                on = [m for m in rest if git("merge-base", "--is-ancestor", m["sha"], base).returncode == 0]
+                for m in on:
+                    outcome[id(m)] = (f"land: LANDED {m['sha'][:8]} ({m['branch']}): already on hot/dev", 0)
+                rest = [m for m in rest if m not in on]
+                print(f"land: red alone: {', '.join(m['branch'] for m, _, _ in red)}; the other {len(rest)} through one gate", flush=True)
+                if rest:
+                    attempt(rest, tag + "r")
+                return
         half = len(merged) // 2
         print(f"land: batch red ({why.split(' (')[0]}); trying halves of {half} and {len(merged) - half}", flush=True)
         attempt(merged[:half], tag + "a")

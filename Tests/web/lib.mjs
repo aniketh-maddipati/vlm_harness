@@ -317,7 +317,8 @@ export class Bridge {
       // SetsAskExamples.labels over the learned store (Debug): asks marked wrong with a note, newest per ask; bridge.labels adds some from before
       case 'askLabels': { const m = new Map(); for (const r of (this.labels || []).concat(this.askLogs || [])) if (r && r.flag === 'wrong' && r.note) m.set(r.q.toLowerCase(), { q: r.q, meant: r.note }); else if (r && r.meant && r.q && !r.flag) m.set(r.q.toLowerCase(), { q: r.q, meant: r.meant }); return [...m.values()]; }
       // the ask line's model (Debug: SetsAskModel on the loopback): bridge.askModel = {steps, cant} | (msg => answer) | null
-      case 'askModel': { (this.asked = this.asked || []).push(msg); const a = typeof this.askModel === 'function' ? this.askModel(msg) : this.askModel; return a ? Object.assign({ ms: 12, model: 'stub' }, a) : null; }
+      case 'askModel': { if (/^warm up the reader$/.test(String(msg.user || '').trim())) { (this.warmed = this.warmed || []).push(msg); return { steps: [], cant: [], ms: 1, model: 'stand-in' }; }  // the page's askWarm, kept out of what the tests count
+        (this.asked = this.asked || []).push(msg); if (this.askModelMs) await new Promise(r => setTimeout(r, this.askModelMs)); const a = typeof this.askModel === 'function' ? this.askModel(msg) : this.askModel; return a ? Object.assign({ ms: 12, model: 'stub' }, a) : null; }
       // where a named thing is in one photo (Debug: SetsAskModel.locate on the loopback): bridge.locate = {rel: {seen, subject, box}} | (msg => answer); null for a photo it does not name
       case 'askLocate': { (this.located = this.located || []).push(msg); if (this.locateDelayMs) await new Promise(r => setTimeout(r, this.locateDelayMs)); const q = msg.preview, a = typeof this.locate === 'function' ? this.locate(msg) : this.locate && q && this.locate[q.p]; return a ? Object.assign({ ms: 12, model: 'stub' }, a) : null; }
       // the 4B's index (Debug: SetsAskIndex on the loopback): bridge.index4b = {rel: {tags, subject}}; bridge.indexHeld = how many it has done so far (all when
@@ -352,8 +353,16 @@ export class Bridge {
       // wide search (Debug: SetsAskSiglip, SigLIP 2 on the loopback): bridge.siglip = {rel: {phrase: p}}; no bridge.siglip = no server
       case 'askSiglip': { (this.siglipAsks = this.siglipAsks || []).push(msg); const items = (msg.items || []).filter(q => q && q.p);
         if (!this.siglip) return { indexed: 0, total: items.length, running: false, model: false };
-        return { indexed: items.filter(q => this.siglip[q.p]).length, total: items.length, running: false, model: 'stub-siglip', loaded: !this.matchLoadMs || !!this.matchLoaded }; }
+        // SetsAskMatch.warm: asking for the index loads the models in the background (bridge.matchWarm = false: an ask before that load)
+        if (this.matchLoadMs && !this.matchLoaded && this.matchWarm !== false) this.matchLoading = this.matchLoading || new Promise(r => setTimeout(() => { this.matchLoaded = true; r(); }, this.matchLoadMs));
+        // bridge.matchDown ('refused' | 'hung'): the server is down (SetsAskSiglipServer.connect fails at once, or after its 1 s health timeout once an ask
+        // is waiting); the kept index still counts, and askSiglip says model false from the next call (SetsBridge reads noModel before the fill)
+        const down = this.matchDown && (this.matchDown === 'refused' ? this.matchDownSeen : this.matchDownAt && Date.now() - this.matchDownAt >= 1000);
+        return { indexed: items.filter(q => this.siglip[q.p]).length, total: items.length, running: false, model: down ? false : 'stub-siglip', loaded: down ? false : !this.matchLoadMs || !!this.matchLoaded }; }
       case 'askMatch': { (this.matchAsks = this.matchAsks || []).push(msg); if (!this.siglip) return null;
+        if (this.matchDown === 'refused') { this.matchDownSeen = true; return null; }
+        if (this.matchDown === 'hung') { this.matchDownAt = this.matchDownAt || Date.now(); await new Promise(r => setTimeout(r, 30000)); return null; }
+        if (this.matchMs) await new Promise(r => setTimeout(r, this.matchMs));   // bridge.matchMs: every answer takes this long (ask-queue.mjs: typing while an ask runs)
         // bridge.matchLoadMs: the models are not in memory yet; every ask waits for the one load (SetsAskMatch.engine), none answers null
         if (this.matchLoadMs && !this.matchLoaded) { this.matchLoading = this.matchLoading || new Promise(r => setTimeout(() => { this.matchLoaded = true; r(); }, this.matchLoadMs)); await this.matchLoading; }
         const items = (msg.items || []).filter(q => q && q.p && this.siglip[q.p]); if (!items.length) return null;
@@ -481,8 +490,8 @@ export const strictQuery = u => Object.fromEntries(u.search.slice(1).split('&').
 
 // app: plumbing.js + the stand-in bridge (as the app); false: the prototype as designed.
 // clockBase: fixed wall clock, as the probe's (ms since epoch). parity: plumbing's test-only sample mode.
-export async function open(browser, bridge, { prefs, app = true, size = [1440, 900], scale = 1, clockBase, query = '', parity = false, ready = true, ask = false, askUses = 99, config = null } = {}) {
-  const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: scale, reducedMotion: 'no-preference' });
+export async function open(browser, bridge, { prefs, app = true, size = [1440, 900], scale = 1, clockBase, query = '', parity = false, ready = true, ask = false, askUses = 99, config = null, video = null } = {}) {   // video: Playwright's recordVideo ({dir, size}) for evidence recordings
+  const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: scale, reducedMotion: 'no-preference', ...(video ? { recordVideo: video } : {}) });
   const page = await ctx.newPage();
   if (bridge) bridge.page = page;
   const errors = [];

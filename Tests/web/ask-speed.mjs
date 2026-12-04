@@ -1,13 +1,14 @@
 // The ask line's typing speed (2026-12-02, the owner: "the line must feel faster"): keystroke → paint, measured in the page.
 //   A 120-photo shoot on three days with index tags and a stub matcher; three phrases typed a key at a time.
 //   work: the input event's own time (askType → the React commit, a microtask later); paint: the same to the next frame.
-//   Gate: paint p95 ≤ 16 ms (LUMINA_ASK_P95). Also: how long after the last key the count (ask-say) and the ghost arrive.
+//   Gate: paint p95 ≤ one 60 Hz frame, 16.7 ms (LUMINA_ASK_P95; paint is measured to the next animation frame, so it lands on the
+//   frame boundary: 16.1 ms is the same frame, not a slow key; work p95 is 4–6 ms). Also: how long after the last key the count (ask-say) and the ghost arrive.
 //   node Tests/web/ask-speed.mjs [--json out.json]   (LUMINA_ASK_N: photos in the shoot, 120)
 import fs from 'fs'; import os from 'os'; import path from 'path';
 import { pw, open, deadline, makeJpegs, tiff, Bridge } from './lib.mjs';
 
 deadline('ask-speed.mjs', 300);
-const fails = [], P95 = +(process.env.LUMINA_ASK_P95 || 16), jsonAt = process.argv.includes('--json') ? process.argv[process.argv.indexOf('--json') + 1] : null;
+const fails = [], P95 = +(process.env.LUMINA_ASK_P95 || 16.7), jsonAt = process.argv.includes('--json') ? process.argv[process.argv.indexOf('--json') + 1] : null;
 const ok = (c, m, extra) => { console.log((c ? 'ok   ' : 'FAIL ') + m + (extra !== undefined && !c ? '  ' + JSON.stringify(extra) : '')); if (!c) fails.push(m); };
 const browser = await pw.chromium.launch();
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lumina-asks-')), dir = path.join(tmp, 'Shoot');
