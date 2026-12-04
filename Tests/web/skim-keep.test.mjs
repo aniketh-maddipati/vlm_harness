@@ -14,6 +14,9 @@ const tabKeepSave = method('tabKeepSave', 'tabKeepSave() {'), tabKeepLoad = meth
 // the stand-ins the tab keep reaches: the page's class constant and the tab's storage
 globalThis.window = globalThis.window || {};
 globalThis.Component = {TAB_KEEP:'lumina-skim-tab:keep', resumeGap:new Function('return function ' + extractMethod(src, 'resumeGap', 'static resumeGap(keys, found) {').replace(/^static /, ''))()};
+// the cut statement's lanes ride with the kept shoot (2026-12-04): cutOut / cutIn and the sids they keep
+const stat = name => new Function('return function ' + extractMethod(src, name, 'static ' + name + '(').replace(/^static /, ''))();
+['cutSid', 'cutSids', 'cutOut', 'cutIn'].forEach(n => { globalThis.Component[n] = stat(n); });
 const tab = new Map(); globalThis.sessionStorage = {getItem:k => tab.has(k) ? tab.get(k) : null, setItem:(k, v) => tab.set(k, String(v)), removeItem:k => tab.delete(k)};
 const clipKey = c => (c.name || '').toUpperCase() + '@' + (c.t || '').slice(0, 19);
 
