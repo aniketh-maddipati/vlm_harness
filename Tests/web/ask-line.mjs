@@ -37,10 +37,10 @@ const { ok, start, D1, D2, days, same, finish, path } = await askSetup('ask-line
 
   // typing: a preview, never Pick's keys
   await type('da'); s = await st();
-  ok(s.ghost === 'day' && s.ask === 'da', 'ghost text ahead of the caret: the word being typed, never the number after it (owner 2026-12-03)', s);
+  ok(s.ghost === 'da' && s.ask === 'da', 'no ghost: only what was typed is in the line (owner 2026-12-03: "i dont like the auto complete")', s);
   await key('Tab', 250); s = await st();
-  ok(s.ask === 'day' && s.focus, 'tab takes the ghost', s);
-  await type(' 1 '); s = await st();
+  ok(s.ask === 'da' && s.focus, '⇥ completes nothing; the line keeps focus', s);
+  await type('y 1 '); s = await st();
   ok(same(s.ring, days(5, 0)) && s.tagged === 9, 'day 1 rings the five photos of day 1 and no other', s.ring);
   ok(s.say === '5 photos' && s.crumbs.length === 0 && s.up === '0' && s.parts[0] === 'day 15' && s.parts[s.parts.length - 1].endsWith('preview'), 'the count shows right of the text, nothing above it; the parts and their counts are askCalc()\'s', s);
   ok(s.dim === 0, 'no tile is dimmed by the preview', s.dim);
@@ -224,21 +224,17 @@ const { ok, start, D1, D2, days, same, finish, path } = await askSetup('ask-line
   await shot('ghost-0-empty');
   // prefix: the ghost is the word that fits what is typed, grey, after the caret; the candidates each carry how many photos the line would then name
   await type('da'); s = await st(); let g = await ghost(), c = await cands();
-  ok(s.ghost === 'day' && g && g.t === 'y' && /rgb\(125, 121, 113\)/.test(g.c) && (await above()).up === '0', '"da": the ghost finishes the word as "day" (never adds "1"), grey, after the caret, nothing above the text', [s.ghost, g]);
+  ok(s.ghost === 'da' && (!g || g.t !== 'y') && (await above()).up === '0', '"da": no ghost after the caret (owner 2026-12-03), nothing above the text', [s.ghost, g]);
   ok(c[0] === 'day 1:scope:5' && c[1] === 'day 2:scope:4' && !c.some(x => /^dark:/.test(x)) && c.includes('darker:verb:9'), 'the candidates: day 1 (5 photos) before day 2 (4), a word naming no photo (dark) not offered; darker, a look that runs since 2026-12-03, after them', c);
   await shot('ghost-1-prefix');
-  // ⇥ takes it; ⇥ again, with the line untouched, swaps it for the next word that fit; ⇧⇥ goes back
+  // ⇥ and ⇧⇥ take nothing, cycle nothing, and the key bar offers no swap (owner 2026-12-03)
   await key('Tab', 250); s = await st();
-  ok(s.ask === 'day' && s.focus && s.ghost === 'day', '⇥ takes the word (no space: the day number is the owner\'s to type); ⇥ now cycles', [s.ask, s.ghost, s.ring]);
+  ok(s.ask === 'da' && s.focus && s.ghost === 'da', '⇥ takes nothing', [s.ask, s.ghost]);
   const kb = () => L(() => (document.body.innerText.match(/next · [^\n]*/i) || [''])[0]);
-  ok(/^next · darker/i.test(await kb()), 'the key bar says what ⇥ would swap it for (one "day" for day 1 and day 2)', await kb());
-  await key('Tab', 250); s = await st();
-  ok(s.ask === 'darker ', '⇥ again: the next word that fit', [s.ask, s.ring]);
+  ok(!(await kb()), 'the key bar offers no ⇥ swap', await kb());
   await key('Shift+Tab', 250); s = await st();
-  ok(s.ask === 'day', '⇧⇥: back to day', s.ask);
-  await key('Tab', 250); s = await st(); const dk = s.ask; await key('Tab', 250); s = await st();
-  ok(dk === 'darker ' && s.ask === 'day', '⇥ past the last word that fit (darker) comes round to the first', [dk, s.ask]);
-  await type(' 1 '); s = await st();
+  ok(s.ask === 'da', '⇧⇥ takes nothing either', s.ask);
+  await type('y 1 '); s = await st();
   ok(s.ask === 'day 1 ' && same(s.ring, days(5, 0)), 'the number typed: day 1, previewed', [s.ask, s.ring]);
   await shot('ghost-2-cycle');
   // owner ruling 2026-12-03: what the ghost and ⇥ offer completes only the word being typed: never a word not started, never a rewrite
@@ -249,16 +245,16 @@ const { ok, start, D1, D2, days, same, finish, path } = await askSetup('ask-line
     await page.keyboard.press('Meta+KeyA'); await type('day 1 '); }
   // a verb is offered only while the line has none; typing ends the cycle and the next word's ghost shows
   await type('ke'); s = await st(); c = await cands();
-  ok(s.ghost === 'day 1 keep' && c[0] === 'keep:verb:5' && !c.some(x => /^kept/.test(x)), '"day 1 ke": the ghost is keep (what comes before another who); kept, naming no photo yet, is not offered', [s.ghost, c]);
-  await key('Tab', 250); s = await st(); c = await cands();
-  ok(s.ask === 'day 1 keep ' && !c.some(x => /:verb:/.test(x)), '⇥ takes keep; with a verb in the line no other verb is offered', [s.ask, c]);
+  ok(s.ghost === 'day 1 ke' && c[0] === 'keep:verb:5' && !c.some(x => /^kept/.test(x)), '"day 1 ke": no ghost; the closest word (keep) is known to the page, kept (naming no photo yet) is not', [s.ghost, c]);
+  await type('ep '); s = await st(); c = await cands();
+  ok(s.ask === 'day 1 keep ' && !c.some(x => /:verb:/.test(x)), 'keep typed; with a verb in the line no other verb is a candidate', [s.ask, c]);
   let p = await paint();
   ok(p.length === 3 && /^day:scope:rgb\(239, 236, 230\)$/.test(p[0]) && /^1:scope:/.test(p[1]) && /^keep:verb:rgb\(255, 210, 122\)$/.test(p[2]), 'who is painted white and what gold, as typed', p);
   let f = await fit();
   ok(Math.abs(f.typed - f.input) < 0.3 && f.left === 0 && /rgba\(0, 0, 0, 0\)/.test(f.color), 'the painted words sit exactly under the see-through input', f);
   await shot('ghost-3-painted');
   await page.keyboard.press('Meta+KeyA'); await type('s'); c = await cands(); s = await st();
-  ok(c.length > 1 && !c.some(x => /:verb:/.test(x) && !/^show/.test(x)) && s.ghost.length > 1 && c.every(x => +x.split(':')[2] > 0), '"s" alone: who-words first, each naming at least one photo; show is the only verb a bare line gets', c);
+  ok(c.length > 1 && !c.some(x => /:verb:/.test(x) && !/^show/.test(x)) && s.ghost === 's' && c.every(x => +x.split(':')[2] > 0), '"s" alone: who-words first, each naming at least one photo; show is the only verb a bare line gets; no ghost', [c, s.ghost]);
   await page.keyboard.press('Meta+KeyA'); await type('day 2 '); c = await cands();
   ok(c.length && c[0].split(':')[1] === 'verb' && c.slice(0, c.findIndex(x => !/:verb:/.test(x))).every((x, i, a) => i === 0 || +a[i - 1].split(':')[2] >= +x.split(':')[2]), 'after a who: the verbs first, the one naming the most photos first', c);
   await page.keyboard.press('Meta+KeyA'); await type('day 2 keep the zzq'); p = await paint();

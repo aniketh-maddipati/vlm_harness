@@ -40,6 +40,7 @@ set('hotel', { 6: 0.3, 7: 0.28 }); set('signs', { 4: 0.3, 5: 0.25, 6: 0.2, 7: 0.
 set('shops', { 0: 0.2, 1: 0.2, 2: 0.2, 5: 0.25 }); set('shop signs', { 4: 0.2, 5: 0.3 }); set('shop', { 0: 0.2, 1: 0.2, 2: 0.2, 5: 0.25 });
 set('blue gown', {}); set('her in the blue gown', {}); set('portraits of her in the blue gown', {}); set('gown', {});
 set('buddha', { 0: 0.3, 1: 0.28, 2: 0.27 }); set('lanterns', { 4: 0.3 }); set('stuff', {}); set('rings', { 5: 0.3 }); set('kiss', { 9: 0.3 }); set('first dance', { 3: 0.3 }); set('panorama', { 8: 0.3 }); set('golden hour', { 8: 0.3 }); set('family formals', { 9: 0.3 });
+set('a person smiling', { 0: 0.05, 1: 0.9, 2: 0.2, 3: 0.7, 4: 0.01, 5: 0.5, 6: 0.3, 7: 0.02, 8: 0.8, 9: 0.6, 10: 0.1, 11: 0.4 });   // rank by smiles (the line asks the match for a smiling face)
 bridge.siglip = {}; for (let i = 0; i < N; i++) bridge.siglip[rel(i)] = S[i];
 const band = Object.keys(sf).map(i => rel(+i));
 bridge.siglipUnsure = { storefront: band, storefronts: band, 'store front': band, 'shop front': band, shopfront: band };
@@ -92,6 +93,7 @@ for (const [n, A] of FX.asks.entries()) {
   if ('unf' in W && (o.unf !== W.unf || /looks like/.test(words))) miss.push('stacks ' + (o.unf ? 'open' : 'folded') + (/looks like/.test(words) ? ', sent to the image match' : ''));
   if (W.step === 'group' && !o.by) miss.push('no group');
   if (W.step === 'order' && !o.order) miss.push('no order');
+  if (W.smiles) { const want = [1, 8, 3, 9, 5, 11, 6, 2, 10, 0, 7, 4], got = (o.ids || []).map(id => idx[id]); if (got.length !== N || !same(got, want)) miss.push('not every photo most smiling first ' + JSON.stringify(got)); }   // every photo, none hidden
   if (W.say && !new RegExp(W.say, 'i').test(words)) miss.push('says ' + JSON.stringify(words.slice(0, 160)));
   if (W.say && !W.ids && !W.kept && !W.keptN && !W.step && !W.same && (shown || !same(kept, k0))) miss.push('changed something');
   if (W.say && !W.ids && !W.same && !W.match && /looks like|(^|\| )none\b/.test(words)) miss.push('sent to the image match');   // the match's not-found note is "none" (owner 2026-12-03)
@@ -134,16 +136,11 @@ if (only == null) {
   await L(() => window.luminaCommand('keepRow')); await page.keyboard.type('blury', { delay: 8 }); await page.waitForTimeout(200);
   st = await L(() => ({ q: __lumina.logic().state.ask && __lumina.logic().state.ask.q, kept: __lumina.logic().kept().length }));
   lv(st.q === 'blury' && st.kept === k0.length, '(c) ⌘A in the ask line selects its text (no row kept): "blury" replaces "shopfronts"', st);
-  // (a) the Mac's fix while typing, before ⏎: "blury" → ⇥ “blurry”, ⇥ takes it
-  await page.waitForFunction(() => /⇥/.test((__lumina.logic().askCalc() || {}).why || '') || /⇥ “/.test((document.querySelector('[data-lumina="ask-say"]') || {}).textContent || ''), null, { timeout: 3000 }).catch(() => {});
-  st = await L(() => { const e = document.querySelector('[data-lumina="ask-say"]'); return { say: e ? e.textContent : '', fix: __lumina.logic().askCalc().fixQ }; });
-  await page.keyboard.press('Tab'); await page.waitForTimeout(200); const q2 = await L(() => __lumina.logic().state.ask && __lumina.logic().state.ask.q);
-  lv(st.fix === 'blurry' && /⇥ “blurry”/.test(st.say) && q2 === 'blurry', '(a) typing "blury": ⇥ “blurry” before ⏎, ⇥ takes it', { ...st, q2 }); await reset(u0);
-  // owner ruling 2026-12-03, autocomplete: a word fix is taken on → too (the ghost's word-only rule is ask-line.mjs's)
-  await page.keyboard.press('Slash'); await page.waitForTimeout(150); await page.keyboard.press('Meta+A'); await page.keyboard.press('Backspace'); await page.keyboard.type('blury', { delay: 8 });
-  await page.waitForFunction(() => (__lumina.logic().askCalc() || {}).fixQ === 'blurry', null, { timeout: 3000 }).catch(() => {});
-  await page.keyboard.press('ArrowRight'); await page.waitForTimeout(200); st = await L(() => __lumina.logic().state.ask && __lumina.logic().state.ask.q);
-  lv(st === 'blurry', 'autocomplete: → at the end takes the word fix too', st); await reset(u0);
+  // (a) owner 2026-12-03 "i still see spell correct": "blury" is never shown corrected, ⇥ and → take nothing, ⏎ reads it as blurry and the line keeps "blury"
+  await page.waitForTimeout(600); st = await L(() => { const e = document.querySelector('[data-lumina="ask-say"]'); return { say: e ? e.textContent : '' }; });
+  await page.keyboard.press('Tab'); await page.keyboard.press('ArrowRight'); await page.waitForTimeout(200); const q2 = await L(() => __lumina.logic().state.ask && __lumina.logic().state.ask.q);
+  await page.keyboard.press('Enter'); await page.waitForTimeout(900); const dn = await L(() => { const a = __lumina.logic().state.ask; return a && a.done ? { typed: a.done.typed, report: a.done.report || '' } : null; });
+  lv(!/blurry|⇥/.test(st.say) && q2 === 'blury' && dn && dn.typed === 'blury', '(a) "blury": nothing shown corrected, ⇥ / → take nothing, ⏎ reads it and the line keeps "blury"', { ...st, q2, dn }); await reset(u0);
   // B3: a find, then Esc (the line not focused): the canvas goes home and the line is at rest, no "arranged", no "all"
   await ask('statues'); const f = await look(); await L(() => { const el = document.activeElement; if (el) el.blur(); }); await page.keyboard.press('Escape'); await page.waitForTimeout(500);
   const rest = await L(() => { const e = document.querySelector('[data-lumina="ask-rest"]'), d = document.querySelector('[data-lumina="ask-rest-dock"]'), i = document.querySelector('[data-lumina="ask"]'), a = __lumina.logic().state.ask, c = window.luminaCanvas, cur = c && c.current ? c.current() : null;

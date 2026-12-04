@@ -292,8 +292,9 @@
   {
    "q": "portraits of her in the blue gown, sharpest first",
    "want": {
-    "say": "none",
-    "match": true
+    "say": "closest to blue gown first",
+    "match": true,
+    "step": "order"
    },
    "kind": "compound"
   },
@@ -516,7 +517,7 @@
   {
    "q": "show me the 5 stars",
    "want": {
-    "say": "on which photos"
+    "say": "no photo has 5 stars yet"
    },
    "kind": "pro"
   },
@@ -919,6 +920,46 @@
     "say": "the rest( ·)? \\d+ (/|·) with people"
    },
    "kind": "flex"
+  },
+  {
+   "q": "rank by smiles",
+   "want": {
+    "smiles": true,
+    "step": "order",
+    "say": "smiling first"
+   },
+   "kind": "flex",
+   "note": "owner 2026-12-03 \"rank by smiles\": every photo, most smiling first, none hidden"
+  },
+  {
+   "q": "sort by smile",
+   "want": {
+    "smiles": true,
+    "step": "order",
+    "say": "smiling first"
+   },
+   "kind": "flex",
+   "note": "owner 2026-12-03 \"rank by smiles\": every photo, most smiling first, none hidden"
+  },
+  {
+   "q": "most smiling first",
+   "want": {
+    "smiles": true,
+    "step": "order",
+    "say": "smiling first"
+   },
+   "kind": "flex",
+   "note": "owner 2026-12-03 \"rank by smiles\": every photo, most smiling first, none hidden"
+  },
+  {
+   "q": "order them by smiles",
+   "want": {
+    "smiles": true,
+    "step": "order",
+    "say": "smiling first"
+   },
+   "kind": "flex",
+   "note": "owner 2026-12-03 \"rank by smiles\": every photo, most smiling first, none hidden"
   }
  ]
 }

@@ -3,7 +3,7 @@
 //   2 a view's photos in a row folded as done still show (count 3 → 3 tiles)   3 "make them warmer" applies the look: Edit opens with it, ⌘Z takes it back
 //   4 a "not" follow-up is named in the step's report                              5 nothing flashes above the line after ⏎ (no crumbs, no what-next chips)
 //   6 / opens the line over the keys sheet, the tour and the large view, and keys typed before it has the focus are the line's
-//   7 a time of day the clock can't place ("night" on a morning shoot) is still offered as the ghost while the image match is up
+//   7 no ghost and ⇥ inert (owner 2026-12-03); "night", a time of day the clock can't place, is the image match's
 //   8 "not the tower" drops the tower label alone, never the skyscrapers or the clock tower (2026-12-03)
 //   node Tests/web/ask-live.mjs
 import { askSetup } from './ask-lib.mjs';
@@ -40,9 +40,10 @@ const up = L => L(() => ({ open: (document.querySelector('[data-lumina="ask-up"]
   await wait(1200);
   await key('Slash', 300); await type('the bund at ni'); await wait(300);
   const g = await st();
-  ok(g.ghost === 'the bund at night', '7: "the bund at ni" ghosts "night" (night: the clock has none, the image match judges it)', g.ghost);
-  await key('Tab', 300); await wait(700);
-  ok((await st()).ask === 'the bund at night ', '⇥ takes it', (await st()).ask);
+  ok(g.ghost === 'the bund at ni', '7: "the bund at ni": no ghost, only what was typed (owner 2026-12-03: "i dont like the auto complete")', g.ghost);
+  await key('Tab', 300); await wait(300);
+  ok((await st()).ask === 'the bund at ni', '⇥ takes nothing', (await st()).ask);
+  await type('ght'); await wait(700);
   await key('Enter', 1500);
   let s = await st();
   ok(/^4 · shown/.test(s.say), 'the bund at night: 4', s.say);

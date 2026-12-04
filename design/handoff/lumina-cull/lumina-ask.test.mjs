@@ -61,7 +61,7 @@ eq('look: ↑↓ picks another candidate',pl('day 2 sky cooler',{step:2}).ops[0]
 eq('look: a typed amount wins',pl('kept darker 0.2').ops,[{op:'look',ids:[0,7],key:'ev',by:-0.2}]);
 eq('group, with and without a scope',[pl('by camera').ops,pl('day 2 by lens').ops],[[{op:'group',by:'body'}],[{op:'view',ids:[6,7,8,9,10,11]},{op:'group',by:'lens'}]]);
 eq('an unknown word changes nothing',pl('keep camel '),{ok:false,why:'"camel" is not a word it knows',ops:[],undo:[],n:0,report:''});
-eq('nothing to do is said',[pl('kept keep').why,pl('day 3 kept drop').why,pl('best day 1').report,pl('by').why,pl('').why],['already kept','day 3 6 and kept 2 — no photo is both','show day 1 · 6 photos · ranked by focus','by what? day, camera, lens, source, similar, focus, highlights','']);
+eq('nothing to do is said',[pl('kept keep').why,pl('day 3 kept drop').why,pl('best day 1').report,pl('by').ok,pl('').why],['already kept','day 3 6 and kept 2 — no photo is both','show day 1 · 6 photos · ranked by focus',true,'']); // owner 2026-12-03: never "by what?": by alone groups by what looks alike
 eq('unmeasured word refuses',A.plan(st('sky keep'),mk(p=>({...p,sky:undefined})),C).why,'sky has not been measured for this shoot yet');
 
 // how it read you
@@ -140,7 +140,7 @@ eq('multi-word completes',co('alr').ghost,'eady here');
   eq('…undone in one step, canvas first',pl(OWN).undo,[{op:'order',restore:true},{op:'mark',what:null},{op:'mode',v:null},{op:'lock',v:false},{op:'group',restore:true}]);
   eq('…reported',pl(OWN).report,'by similar · ranked by focus, ties by time · focus marks · pick one per row · decided rows locked');
   eq('…in its canonical wording, and round again',[A.phrase(so),st(A.phrase(so))],['by similar rank by focus tiebreak in or out pick one lock rows',so]);
-  eq('rank alone asks what by',pl('rank').why,'rank by what? focus, time');
+  eq('rank alone ranks by focus (never asks what by)',pl('rank').ops.some(o=>o.op==='order'&&o.by==='sharp'),true);
   eq('sharpest first',st('day 2 sharpest first').arr,{orderBy:'sharp'});
   eq('a scope with a rank is a view plus the order',pl('day 2 rank by focus').ops,[{op:'view',ids:[6,7,8,9,10,11]},{op:'order',by:'sharp',dir:'desc'}]);
   eq('canvas words alone, no scope: no view op',pl('in or out').ops,[{op:'mark',what:'focus'}]);
@@ -362,7 +362,7 @@ eq('multi-word completes',co('alr').ghost,'eady here');
   eq('unstar / no label',[o('unstar the best of each burst').map(x=>[x.op,x.n]),o('the best of each burst, no label').map(x=>[x.op,x.v])],[[['rate',0]],[['label','']]]);
   eq('label without a colour asks which',w('label the best of each burst'),'which colour? red, yellow, green, blue or purple');
   eq('blue sky is a thing, not a label',o('blue sky').some(x=>x.op==='label'),false);
-  eq('stars with nothing named ask for photos',/on which photos/.test(w('5 stars')||''),true); }
+  eq('stars with nothing named show the photos with those stars (never "on which photos?")',/on which photos/.test(w('5 stars')||'')||o('5 stars').some(x=>x.op==='rate'),false); }
 
 // the canvas's focus marks ride through steps in a row (its op is 'mark'; Skim's marks are 'markAs', a different op)
 { const p=A.chain('day 2 in or out, then lock rows',P,C).plan; eq('chain: focus marks and a lock in two steps',[p.ok,p.ops.filter(o=>o.op==='mark'||o.op==='lock')],[true,[{op:'mark',what:'focus'},{op:'lock',v:true}]]); }

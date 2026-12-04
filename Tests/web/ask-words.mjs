@@ -80,12 +80,13 @@ ok(logs().length === 1, 'Esc with no ask waiting sends nothing', logs().length);
 // not read, then another ask within the wait: retyped, with its text; the fix the line asked the Mac for rides along
 await L(() => window.lumina.askWords(['peple']));
 await openLine(); await line('peple');
-{ const w = await L(() => (__lumina.logic().state.ask || {}).why || ''); ok(/^⇥ “people”/.test(w) && !/not a word/.test(w), 'peple: the line offers the fix on ⇥, never says it is not a word, nothing applied', w); }
+{ const w = await L(() => (__lumina.logic().state.ask || {}).why || ''); const sh = await L(() => { const c = window.luminaCanvas, v = c && c.state ? c.state() : null; return v ? v.shown : null; });
+  ok(!/⇥|not a word/.test(w) && sh === 2, 'peple: ⏎ runs people silently (owner 2026-12-03: infer silently), never says it is not a word', [w, sh]); }
 await line('people');
 { const r = logs()[1] || {};
-  ok(r.q === 'peple' && r.applied === false && r.outcome === 'retyped' && r.next === 'people', 'peple: not applied, then retyped → people', r);
-  ok(/^⇥ “people”/.test(r.why || '') && r.parsed && r.parsed.unknown.includes('peple'), 'the line\'s answer (why: the Mac\'s fix offered on ⇥, a misspelt word of the grammar is not looked for in the photos) and the grammar\'s unknown word are kept', r);
-  ok(r.level === 'none' && !(bridge.matchAsks || []).some(x => x.content === 'peple'), 'level: nothing ran, peple was not sent to the image match', [r.level, (bridge.matchAsks || []).map(x => x.content)]);
+  ok(r.q === 'peple' && r.applied === true && r.n === 2 && r.outcome === 'retyped' && r.next === 'people', 'peple: one record, his words, applied (2), then retyped → people', r);
+  ok(!/⇥/.test(r.why || '') && r.parsed && r.parsed.unknown.includes('peple'), 'the grammar\'s unknown word is kept; no ⇥ offer in the record', r);
+  ok(r.level === 'word' && !(bridge.matchAsks || []).some(x => x.content === 'peple'), 'level word (the Mac\'s fix ran), peple was not sent to the image match', [r.level, (bridge.matchAsks || []).map(x => x.content)]);
   ok(r.fixes && r.fixes.peple === 'people', 'the fix the Mac found for it is in the record', r.fixes); }
 // then Esc
 await page.keyboard.press('Escape'); await page.waitForTimeout(300);
@@ -101,16 +102,16 @@ ok(await L(() => window.lumina.askNote({ level: 'example', ms: 42, program: { v:
 await L(() => window.__lumina.command('undo')); await page.waitForTimeout(300);
 { const r = logs()[4] || {}; ok(r.q === 'people' && r.outcome === 'undo', 'Edit ▸ Undo → undo', r); ok(r.level === 'example' && r.ms === 42 && r.program && r.program.do[0].op === 'view', 'askNote\'s level, ms and program are in the record', r); }
 ok(await L(() => window.lumina.askNote({ level: 'planner' })) === false, 'askNote with no ask being logged: false');
-// not read and left: none
+// not read and left: every photo, the closest first (owner 2026-12-03: never an empty result), kept
 await page.keyboard.press('Escape'); await page.waitForTimeout(200);
 await openLine(); await line('flurb'); await page.waitForTimeout(WAIT + 300);
-{ const r = logs()[5] || {}; ok(r.q === 'flurb' && r.outcome === 'none' && r.applied === false, 'flurb, nothing after → none', r); }
+{ const r = logs()[5] || {}; ok(r.q === 'flurb' && r.outcome === 'kept' && r.applied === true && r.level === 'match', 'flurb: the closest first, nothing after → kept', r); }
 ok(logs().length === 6, 'one record per ask', logs().map(r => r.q + ':' + r.outcome));
 // ---- levels 3–4: the state card, the small prompt, the planner (off by default), what was read ----
 { const c = await L(() => window.lumina.askCard());
   ok(c && /^SCREEN\n/.test(c.text) && /\nLAST\n/.test(c.text) && /\nSHOOT\n/.test(c.text) && c.tokens <= 1500, 'askCard: SCREEN / LAST / SHOOT, at most 1,500 tokens', c && c.text);
   ok(c && !/DSC|\.ARW|\.JPG|\//i.test(c.text.replace(/ · |–/g, ' ')), 'askCard: no file names, no paths', c && c.text);
-  ok(c && /"flurb" → .* · none/.test(c.text) && /"people" → \d+ photos.* · undo/.test(c.text), 'askCard: the last three asks as op lines with their outcome', c && c.text.split('\n').filter(l => l.startsWith('"')));
+  ok(c && /"flurb" → .* · kept/.test(c.text) && /"people" → \d+ photos.* · undo/.test(c.text), 'askCard: the last three asks as op lines with their outcome', c && c.text.split('\n').filter(l => l.startsWith('"')));
   ok(c && /cursor: p\d+ \d\d:\d\d/.test(c.text) && /rows: r\d+ \d\d:\d\d \d+/.test(c.text), 'askCard: the cursor and the rows by handle', c && c.text); }
 { const p = await L(() => window.lumina.askPrompt('unfurl the stacks'));
   const sent = bridge.promptAsks && bridge.promptAsks.slice(-1)[0];

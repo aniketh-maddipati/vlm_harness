@@ -1,7 +1,7 @@
 // Wide search on the ask line (Debug builds): a phrase the line can't read is also read as a plan (lumina.askModel
 //   with plan: true); what the photos show comes back in quotes at the front ("“the Bund at night” night") and the
 //   image match (lumina.match, SigLIP 2 on the Mac; a stub here) keeps the photos that look like it before the rest of
-//   the line runs on them. Nothing found is said, never offered; a question is declined in a line; "wider" / "fewer"
+//   the line runs on them. Nothing found: every photo, the closest first; a question is answered with the best reading; "wider" / "fewer"
 //   step how loose the match is; without lumina.match the line reads as before.
 //   node Tests/web/ask-plan.mjs
 import fs from 'fs'; import os from 'os'; import path from 'path';
@@ -26,7 +26,7 @@ const L = (f, a) => page.evaluate(f, a), wait = ms => page.waitForTimeout(ms), k
 const type = async t => { await page.keyboard.type(t, { delay: 10 }); await wait(250); };
 const st = () => L(() => { const l = __lumina.logic(), s = l.state, v = s.askView ? Object.keys(s.askView) : null, c = window.luminaCanvas && window.luminaCanvas.current && window.luminaCanvas.current();
   const ids = v && v.length ? v : c && c.ids ? c.ids : [];
-  return { q: s.ask ? s.ask.q : null, mq: s.ask ? s.ask.mq || null : null, why: s.ask ? s.ask.why || '' : '', undo: s.undo.length, kept: l.kept().length, files: ids.map(id => String(l.data.byId[id].path).split('/').pop()).sort() }; });
+  return { q: s.ask ? s.ask.q : null, mq: s.ask ? s.ask.mq || null : null, why: s.ask ? s.ask.why || '' : '', note: s.ask && s.ask.done ? s.ask.done.note || '' : '', typed: s.ask && s.ask.done ? s.ask.done.typed || '' : '', undo: s.undo.length, kept: l.kept().length, files: ids.map(id => String(l.data.byId[id].path).split('/').pop()).sort() }; });
 const reset = async () => { await key('Escape'); await key('Escape'); await key('Escape', 300); };
 
 // the stub model: the plan reading, the place question, and the rewrite
@@ -54,14 +54,14 @@ mt = await matched();
 ok(mt.length === 2 && mt[1].rel === 0.05, '"wider" matches the last phrase again, looser', mt.map(x => x.rel));
 await reset();
 
-// nothing here looks like it: said, never offered
+// nothing here looks like it: every photo, the closest first (owner 2026-12-03: never an empty result, never a push-back)
 await L(() => { window.__found = false; });
 plan = { request: 'do', plan: [{ content: 'the Pearl Tower', without: '', chips: [] }], cant: [] };
 bridge.askModel = m => m.plan ? plan : /place named places/.test(m.system) ? { steps: [], cant: [m.user] } : { steps: [], cant: ['the Pearl Tower'] };
 await key('Slash', 300); await type('the Pearl Tower lit up'); await key('Enter', 900); s = await st();
-ok(/^none · ⇥ closest: “clock tower” \(3\), “river” \(2\)/.test(s.why) && s.mq.trim() === '“clock tower”', 'found false: "no photo looks like …", the closest things offered, the first for tab', s);
+ok(!/^none/.test(s.why) && /closest to [^·]*Pearl Tower[^·]* first/.test(s.note) && s.typed === 'the Pearl Tower lit up' && !s.mq, 'found false: every photo, the closest to the Pearl Tower first; the line keeps his words, no ⇥ offer', s);
 const u1 = (await st()).undo; await key('Tab', 300); s = await st();
-ok(s.q.trim() === '“clock tower”' && s.undo === u1, 'tab puts the closest in the line, nothing applied', s);
+ok(s.undo === u1, 'tab takes nothing', s);
 await reset();
 
 // a bare tag word: it stays in the line as typed (what it keeps is ask-match.mjs's)
@@ -71,16 +71,16 @@ let ac = await L(() => { const c = __lumina.logic().askCalc(); return { line: (c
 ok(ac.line.replace(/\s+/g, ' ').trim() === 'only automobile' && ac.crumbs.some(t => /automobile/.test(t)), 'a bare tag word stays in the line as typed', ac);
 await reset();
 
-// a question: declined in one line
+// a question: never declined (owner 2026-12-03): the line's best reading runs
 plan = { request: 'question', plan: [], cant: ['a question'] };
 bridge.askModel = m => m.plan ? plan : { steps: [], cant: [] };
 await key('Slash', 300); await type('why are these blurry Bund ones'); await key('Enter', 900); s = await st();
-ok(!s.mq && /a question, not a search/.test(s.why), 'a question is declined in a line', s);
+ok(!s.mq && !/a question, not a search|rephrase/.test(s.why) && (s.note || s.why), 'a question is not declined: the best reading runs and says what it did', s);
 await reset();
-// a question built on a word the line knows is still a question: declined, nothing applied
+// a question built on a word the line knows: the model is asked, nothing declined
 let s0 = await st(); const nq = (bridge.asked || []).filter(m => m.plan).length;
 await key('Slash', 300); await type('which of these have cityscape'); await key('Enter', 900); s = await st();
-ok((bridge.asked || []).filter(m => m.plan).length === nq + 1 && !s.mq && /a question, not a search/.test(s.why) && JSON.stringify(s.files) === JSON.stringify(s0.files) && s.undo === s0.undo, 'a question with a known word goes to the model and is declined; nothing applied', { s, s0 });
+ok((bridge.asked || []).filter(m => m.plan).length === nq + 1 && !s.mq && !/a question, not a search/.test(s.why), 'a question with a known word goes to the model and is not declined', { s, s0 });
 await reset();
 
 // no matcher: the line as before (the plan is not asked)
@@ -88,7 +88,7 @@ await L(() => { delete window.lumina.match; delete window.lumina.matchIndex; });
 const n0 = (bridge.asked || []).filter(m => m.plan).length;
 bridge.askModel = m => m.plan ? plan : /place named places/.test(m.system) ? { steps: [], cant: [m.user] } : { steps: ['night'], cant: ['the Bund'] };
 await key('Slash', 300); await type('the Bund after dark'); await key('Enter', 900); s = await st();
-ok((bridge.asked || []).filter(m => m.plan).length === n0 && s.mq === 'night', 'without lumina.match no plan is asked and the rewrite stands', s);
+ok((bridge.asked || []).filter(m => m.plan).length === n0 && !s.mq && s.typed === 'the Bund after dark' && s.undo > 0, 'without lumina.match no plan is asked; the rewrite runs silently, the line keeps his words', s);
 await reset();
 
 ok(!errors.length, 'no page errors', errors);
