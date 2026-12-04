@@ -95,12 +95,17 @@ nonisolated final class SetsAskSiglipServer: SetsAskEmbedder, @unchecked Sendabl
 
 // The parts of a match that need the 4B (Debug builds only): the found check and what the 4B index says instead.
 extension SetsAskMatch {
-    /// The found test: the `checkTop` best photos go to the 4B, `checkLanes` at a time, and the answers in by `checkWait` count
-    /// (8 s; a check takes about 1 s with the model to itself, 4 s with four in flight). Four, one round of the lanes (was ten:
-    /// 10.3 s for ten on the owner's Mac, so the cap cut it anyway; agreed with ask-query 2026-12-03). A vision model busy with something
-    /// else (an index fill, another app) must not hold the ask: at the cap the rest are cancelled and what answered decides.
-    static let checkTop = 4, checkLanes = 4
-    static let checkWait: UInt64 = 8_000_000_000
+    /// The found test: the `checkTop` best photos go to the 4B, `checkLanes` at a time, and the answers in by `checkWait` count.
+    /// Four photos, one at a time, best first (was ten at four lanes). Measured on the owner's Mac 2026-12-03 at 768 px:
+    /// one photo 1.2 s with the model to itself, four in flight 4.9 s each, ten at four lanes 11.9 s: the one vision model gives
+    /// no throughput to parallel requests, so one lane answers the best photo at 1.2 s instead of every photo at 4.9 s (agreed
+    /// with ask-query). A vision model busy with something else (an index fill, another app) must not hold the ask: at the cap
+    /// the rest are cancelled and what answered decides.
+    static let checkTop = 4, checkLanes = 1
+    /// 3 s (was 8): two photos answer with the model awake; a model still waking (17.8 s for its first answer after 90 s unused,
+    /// 2026-12-03) answers none and the word gate decides, as with no model, instead of the line sitting 8 s at "looking for…"
+    /// after every relaunch (live loop, 81efbea1: "people smiling" 8.06 s). The line's open and typing wake it (SetsAskWake).
+    static let checkWait: UInt64 = 3_000_000_000
     /// The newest found check: one for another phrase takes no more photos once a newer one starts (latest wins). Typing
     /// rests start a checked match each ("the r", "the rings"); two checks of ten at four lanes each put eight requests on the
     /// one vision model and every answer took about 8 s (2026-12-03: one photo 1.2 s warm, ten at four lanes 10.3 s). The

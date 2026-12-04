@@ -1114,6 +1114,8 @@ ${GLOSS}`;
       edit.header(r && r.header);
       // the ask line's planner (Debug): readied now, so the first ask after ⏎ doesn't wait for LM Studio's load (the Mac does it at .utility)
       if (window.luminaAsk && typeof window.lumina.askPlannerWarm === 'function') window.lumina.askPlannerWarm();
+      // and the vision model the found check asks, which after a relaunch answers its first photo in up to ~18 s (askWarmNow)
+      if (window.luminaAsk && typeof window.lumina.askWarmNow === 'function') window.lumina.askWarmNow();
       // The Mac lets the canvas go when a shoot opens. A photo already in Edit (the read ended under
       // it) goes back on, at the rect the page last gave.
       if (ed.rel) { const rel = ed.rel, look = ed.look; ed.rel = null; edit.enter(rel, look).then(() => { if (ed.rel === rel && ed.rect) edit.layout(ed.rect, ed.visible || ed.force, { holes: ed.holes, force: ed.force }); }).catch(() => {}); }

@@ -966,7 +966,7 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             // SigLIP 2 text model (Core ML, on the Mac); the dot products with the kept index are done here, before any
             // fill. A photo is kept at `rel` × the best probability (never under `floor`); the phrase is found when a
             // photo is strong (0.1) or, in Debug, a second voice agrees. Debug only: the found test asks the 4B
-            // (127.0.0.1:1234) whether each of the four best photos (`checkTop`) shows the phrase (`checkLanes` at a time, the answers
+            // (127.0.0.1:1234) whether each of the four best photos (`checkTop`) shows the phrase (one at a time, best first, the answers
             // in by `checkWait` count): one yes finds it, and of the four only the yeses are kept (a no or a can't tell
             // drops the photo, one that didn't answer in time stays SigLIP's); without a vision model, a photo the 4B
             // index tags with a word of the phrase does. Null while nothing named is indexed. When nothing is found,
