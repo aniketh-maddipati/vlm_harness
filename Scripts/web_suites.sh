@@ -55,7 +55,8 @@ NODE_GLOBAL="$(npm root -g 2>/dev/null)"
 if [[ ${exec_one:-0} == 1 ]]; then
   name="$1" kind="$2" log="$3" t0=$SECONDS rc=0
   case "$kind" in
-    fixture) ( cd design/handoff/lumina-cull && node "$name.mjs" ) >"$log" 2>&1; rc=$?
+    fixture) fd=design/handoff/lumina-cull; [[ -f design/handoff/lumina-skim/$name.mjs ]] && fd=design/handoff/lumina-skim
+             ( cd "$fd" && node "$name.mjs" ) >"$log" 2>&1; rc=$?
              [[ $rc == 0 ]] && grep -q '^FAIL' "$log" && rc=1 ;;
     unit)    node --test "Tests/web/$name.mjs" >"$log" 2>&1; rc=$? ;;
     page)    NODE_PATH="$NODE_GLOBAL" node "Tests/web/$name.mjs" >"$log" 2>&1; rc=$? ;;
@@ -69,6 +70,7 @@ fi
 # ——— every suite and its kind
 SUITES=()   # "name kind"
 for f in design/handoff/lumina-cull/*.test.mjs; do SUITES+=("$(basename "$f" .mjs) fixture"); done
+for f in design/handoff/lumina-skim/*.test.mjs; do SUITES+=("$(basename "$f" .mjs) fixture"); done   # the cut statement's page twin
 for f in Tests/web/*.mjs; do
   n="$(basename "$f" .mjs)"
   [[ $NOT_SUITES == *" $n "* ]] && continue
@@ -97,6 +99,7 @@ touches() {
     */support.js)                       names_where "$STILLS_RE"; names_where "$SKIM_RE" ;;
     */lumina-selftest.js)               echo selftest ;;
     */plumbing.js)                      names_where "$PLUMB_RE" ;;
+    */lumina-cut.js|*/lumina-cut.cases.json|*/lumina-cut.test.mjs|Lumina/Sets/Video/CutStatement.swift) echo lumina-cut.test ;;
     design/handoff/lumina-skim/*|*/"Lumina Skim v3.dc.html"|*/lumina-video-*.js) names_where "$SKIM_RE" ;;
     design/handoff/lumina-ingest/*|*/lumina-ingest-*.js|*/"Lumina Ingest v1.html") names_where '^ingest-' ;;
     design/handoff/lumina-cull/*.test.mjs) echo "${b%.mjs}" ;;
