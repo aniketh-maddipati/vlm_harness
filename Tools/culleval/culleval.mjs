@@ -125,6 +125,7 @@ async function shoot(sh) {
     for (const st of core.stacks) for (const id of st.ids) if (scope.includes(id)) {
       const p = byPath.get(id), fl = core.flags.get(id);
       frameRows.push({ shoot: sh.id, name: name(id), t: T.get(id).t, shutter: T.get(id).shutter, stack: sh.id + ':' + core.stack.get(id), kind: st.kind, size: st.ids.length,
+        row: sh.id + ':' + core.row.get(id), burstTruth: sh.id + ':' + truth.repeat.get(id), tries: sh.id + ':' + truth.scene.get(id),
         rank: st.ranked.indexOf(id) + 1, pick: st.pick === id, good: core.sug.has(id), kept: kept.has(id), focus: p.focus, spot: p.spot ?? null, dhash: p.dhash || null,
         clip: p.clip, soft: fl.soft, blown: fl.blown, shake: fl.shake, eyes: fl.eyes });
     }
