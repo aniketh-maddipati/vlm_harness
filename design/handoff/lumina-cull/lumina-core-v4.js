@@ -57,6 +57,12 @@ function eyesOf(F){ const L=(Array.isArray(F)?F:[]).filter(x=>x&&Array.isArray(x
 // A stack's frames that look worth keeping (G[gid].good, best first): clean (not soft, blown, shaken, eyes shut) and at least
 // GOOD_FOCUS of the stack's sharpest. The first clean frame always is. Measured on culleval 2026-12-03 (A15 stacks).
 const GOOD_FOCUS=0.9;
+// A burst stack looks soft ("looks soft, skip?", G[gid].soft, autoGroups[].soft) when even its sharpest patch (max spot) is
+// under the shoot's STACK_SOFT_PCT percentile of every measured frame's spot: relative to the shoot, since one absolute cut
+// (1650) named a third of Death Valley. culleval 2026-12-04, per burst stack: 12 named, 1 with a keep. Singles never.
+const STACK_SOFT_PCT=0.1;
+// p-th quantile (0..1) of a list, linear interpolation between the closest ranks (numpy's default); null when empty.
+function pctOf(xs,p){ const a=xs.filter(v=>v!=null&&isFinite(v)).sort((x,y)=>x-y); if(!a.length) return null; const h=(a.length-1)*Math.max(0,Math.min(1,p)), lo=Math.floor(h); return lo+1<a.length?a[lo]+(h-lo)*(a[lo+1]-a[lo]):a[lo]; }
 function measure(bmp){ const W=bmp.width,H=bmp.height, c=document.createElement('canvas'); c.width=W; c.height=H; const x=c.getContext('2d',{willReadFrequently:true}); x.drawImage(bmp,0,0); const d=x.getImageData(0,0,W,H).data, g=new Float32Array(W*H); let sum=0,clip=0,hi=0;
     for(let i=0,j=0;i<d.length;i+=4,j++){ const y=0.299*d[i]+0.587*d[i+1]+0.114*d[i+2]; g[j]=y; sum+=y; if(d[i]>=250||d[i+1]>=250||d[i+2]>=250){ hi++; if(d[i]>=250&&d[i+1]>=250&&d[i+2]>=250) clip++; } }
     // spot: the edge detail of the sharpest patch (98th percentile over 24 px tiles). A frame with
@@ -220,11 +226,13 @@ function buildShoot(list,cuts,opt){ const td=Math.max(TIME_DETAIL.min,Math.min(T
     const N=[], sub={}, sugKeep={}; R.forEach(r=>{ N.push({id:r.id,type:'moment',mi:r.m.mi,ids:r.ids}); r.m.subs.forEach(sb=>{ N.push({id:sb.id,type:'sub',mi:r.m.mi,ids:sb.ids,kind:sb.kind}); sb.ids.forEach(i=>sub[i]=sb.id); }); });
     Object.values(G).forEach(g=>{ if(g.kind==='bracket') g.frames.forEach(f=>sugKeep[f.id]=true); else if(g.kind==='burst'){ const mx=Math.max(...g.frames.map(f=>f.focus||0)), c=g.ranked.filter(f=>!f.blown&&!f.shake&&!f.soft&&!(f.eyes&&f.eyes.shut)); (c.length?c.filter((f,i)=>i===0||(f.focus||0)>=GOOD_FOCUS*mx):[g.ranked[0]]).forEach(f=>sugKeep[f.id]=true); } else { const f=g.frames[0]; if(!f.soft&&!f.blown&&!f.shake) sugKeep[f.id]=true; }
       g.good=g.ranked.filter(f=>sugKeep[f.id]).map(f=>f.id); });
+    const softCut=pctOf(Object.values(G).flatMap(g=>g.frames.map(f=>f.spot)),STACK_SOFT_PCT);
+    Object.values(G).forEach(g=>{ const sp=g.frames.map(f=>f.spot).filter(v=>v!=null&&isFinite(v)); g.soft=g.kind==='burst'&&softCut!=null&&sp.length>0&&Math.max(...sp)<softCut; });
     const autoGroups=M.flatMap(m=>m.groups.map(g=>{ const joins=g.frames.slice(1).map((to,i)=>{ const from=g.frames[i], auto=to.n===from.n+1&&!from._moved&&!to._moved&&!to._stackTo&&edgeById[to.id]; if(auto) return {fromId:from.id,toId:to.id,...auto};
         const gap=Math.abs((timeById[to.id]||0)-(timeById[from.id]||0))/1000, h=from.dhash&&to.dhash?ham(from.dhash,to.dhash):null, fr=from.focus>0&&to.focus>0?Math.min(from.focus,to.focus)/Math.max(from.focus,to.focus):null;
         return {fromId:from.id,toId:to.id,reason:'manual',strength:1,gapSeconds:+gap.toFixed(3),dHash:h,focusRatio:fr}; });
       const clean=g.kind==='bracket'?null:g.ranked.find(f=>!f.blown&&!f.shake&&!f.soft&&!(f.eyes&&f.eyes.shut)), best=g.kind==='bracket'?null:(clean||g.ranked[0]), mx=Math.max(...g.frames.map(f=>f.focus||0));
-      return {id:g.gid,rowId:m.id,kind:g.kind,memberIds:g.frames.map(f=>f.id),joins,bestPick:best?{id:best.id,reason:clean?(clean.eyes?'clean-best-face':'clean-sharpest'):'sharpest-fallback',strength:mx?best.focus/mx:1}:null,suggestedKeepIds:g.frames.filter(f=>sugKeep[f.id]).map(f=>f.id),goodIds:G[g.gid].good}; }));
+      return {id:g.gid,rowId:m.id,kind:g.kind,memberIds:g.frames.map(f=>f.id),joins,bestPick:best?{id:best.id,reason:clean?(clean.eyes?'clean-best-face':'clean-sharpest'):'sharpest-fallback',strength:mx?best.focus/mx:1}:null,suggestedKeepIds:g.frames.filter(f=>sugKeep[f.id]).map(f=>f.id),goodIds:G[g.gid].good,soft:G[g.gid].soft}; }));
     return {M,G,R,byId,N,sub,sugKeep,autoGroups,timeById,order:R.flatMap(r=>r.ids)}; }
 // Moments: what the group walk steps by (owner, 2026-12-03; prosim round 3: ≤ 30 s / FP ≤ 0.9 with the "N good" key was the one combo
 // under 5 min per 500 on the wedding, 4.7 min at 89 % recall). Inside one core row, consecutive groups (stacks and singles, as data.G
@@ -347,6 +355,6 @@ function lookCss(L,wb0){ if(!L) return 'none'; const ev=L.ev||0, hl=L.hl||0, sh=
   const d=L.wb&&wb0?Math.log(L.wb/wb0)/Math.log(1.6):0; if(d>0.005) f.push('sepia('+Math.min(0.6,d*0.5).toFixed(3)+')'); else if(d<-0.005) f.push('hue-rotate('+(d*22).toFixed(1)+'deg) saturate('+(1+d*0.2).toFixed(3)+')'); if(tint) f.push('hue-rotate('+(tint*0.25).toFixed(1)+'deg)');
   return f.length?f.join(' '):'none'; }
 
-const LuminaCore={TIME_DETAIL,phoneOf,ham,peakOf,rowScore,sweep,undoSweep,rowDone,paint,jpegTiff,editFilter,parseHead,assemblePreview,measure,crc32,zip,mergeXmp,freshXmp,retouchXmp,xmpRead,labelXmp,LABELS,copyName,copyProblem,hasDevelop,buildShoot,MOMENT,moments,exportPlan,lookString,parseLook,autoStats,autoStatsOf,autoLook,lookCss};
+const LuminaCore={TIME_DETAIL,phoneOf,ham,peakOf,rowScore,sweep,undoSweep,rowDone,paint,jpegTiff,editFilter,parseHead,assemblePreview,measure,crc32,zip,mergeXmp,freshXmp,retouchXmp,xmpRead,labelXmp,LABELS,copyName,copyProblem,hasDevelop,buildShoot,STACK_SOFT_PCT,pctOf,MOMENT,moments,exportPlan,lookString,parseLook,autoStats,autoStatsOf,autoLook,lookCss};
 g.LuminaCore=LuminaCore; if(typeof module!=='undefined'&&module.exports) module.exports=LuminaCore;
 })(typeof window!=='undefined'?window:globalThis);
