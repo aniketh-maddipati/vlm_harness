@@ -291,6 +291,9 @@ after: the gate is fast, the full checks run right after and revert what they br
   in, then `page_bytes.py`, `trust_check.py`, `web_suites.sh --fixtures` (the suites the change selects + the design fixtures;
   only reds not in `loop/baseline.json` refuse, ask-speed never), fast-forwards hot/dev and pushes. Red: one `land: REFUSED <why>`.
   Others waiting in line land with it through one gate (`land_batch.py`; a red batch runs each member alone through just its red suites, refuses the ones red alone and lands the rest through one more gate; halves only when no member is red alone).
+- **Verify yields to landings** (2026-12-04): it takes the land slot only when no landing waits, and stops at once (back in its
+  queue) when one starts waiting. Every guarded run holds `caffeinate -i` (no idle sleep) until its guard exits: the Mac's
+  overnight sleep stretched every limit 3 to 15 times (`LUMINA_GUARD_AWAKE=0` leaves sleep alone).
 - **Verify, then revert:** every hot/dev move runs `Scripts/verify.py` (`web_suites.sh --all`, the XCTest classes the range
   picks). A new red is re-run once (a flake only reported), bisected over hot/dev's tips to its landing, and that landing is
   reverted on hot/dev (`Lumina-Revert-Branch:` trailer), with a `revert` issue to the lander and `inbox/reverted-<sha8>.json`.

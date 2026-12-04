@@ -267,6 +267,15 @@ def cmd_run(argv):
     if screen: env[HELD] = os.environ.get(HELD) or str(os.getpid())
     t0 = time.time()
     child = subprocess.Popen(native(command), env=env, start_new_session=True)
+    # A guarded run keeps the Mac out of idle sleep while it runs (caffeinate -i, released when this guard exits): from
+    # 23:30 on 2026-12-03 the Mac slept between 10 s dark wakes, so a 3-min suite took 15-60 min of wall clock, every
+    # limit ran out, verify never finished and the land slot was held for hours. LUMINA_GUARD_AWAKE=0 leaves sleep alone.
+    if sys.platform == "darwin" and os.environ.get("LUMINA_GUARD_AWAKE", "1") != "0" and os.path.exists("/usr/bin/caffeinate"):
+        try:
+            subprocess.Popen(["/usr/bin/caffeinate", "-i", "-w", str(os.getpid())], stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except OSError:
+            pass
     run = {"guard": os.getpid(), "pgid": child.pid, "name": name, "started": time.strftime("%H:%M:%S"), "limit": limit,
            "cwd": os.getcwd(), "command": " ".join(command)[:400], "sweep": roots, "temps": temps, "screen": screen,
            "leaderStarted": processes().get(child.pid, ("",) * 4)[2]}

@@ -29,12 +29,13 @@ A run, in ~/Library/Caches/com.lumina.dev/verify (a detached worktree; the hot c
 Out: loop/verify/runs/<sha8>/ (logs, result.json) · loop/inbox/verify-<sha8>.json · loop/validator.log ("verify: …").
 ~/LuminaEvidence/.tests-off stops it (kick queues nothing, the guard refuses). LUMINA_LOOP_DIR moves the loop folder.
 """
-import json, os, re, subprocess, sys, tempfile, time
+import json, os, re, signal, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import issue
-from validator import (HOME, LOOP, OFF, HOT, INBOX, git, repo, read, write, try_lock, now, log, guard_script, wait_memory)
+from validator import (HOME, LOOP, OFF, HOT, INBOX, git, repo, read, write, try_lock, now, log, guard_script, wait_memory,
+                       live_waiters)
 
 VER = os.environ.get("LUMINA_VERIFY_DIR") or os.path.join(HOME, "Library/Caches/com.lumina.dev/verify")
 Q = os.path.join(LOOP, "verify")
@@ -51,6 +52,7 @@ SUITES_LIMIT, ONE_LIMIT, XCT_LIMIT = 1260, 600, 3300            # web_suites.sh 
 # Timing suites stay out of the slot (as out of the land gate): speed alone took 537 s of 28b4ed2b's run, which then
 # reached its limit at 131 / 132. Their numbers are the validator's (Tools/loop/metrics/speed.sh) on every hot/dev move.
 SLOT_SKIP = "speed ask-speed"
+YIELDED = 98                                                     # the run gave the land slot to a landing
 PUSH = os.environ.get("LUMINA_VERIFY_PUSH", "1") == "1"
 
 
@@ -121,11 +123,16 @@ def dispatch():
             # the land slot: wait for the landing in it to end (landings waiting in line let a queued verify go first)
             t0, rc = time.time(), 75
             while time.time() - t0 < SLOT_WAIT and not os.path.exists(OFF):
-                if slot_busy():
+                if slot_busy() or live_waiters():   # landings first (coordinator 2026-12-04): verify takes a slot nobody wants
                     time.sleep(2); continue
                 rc = guarded("land", LIMIT, "run")
+                if rc == YIELDED:
+                    say("yielded the land slot to a landing; the sha waits for the slot")
+                    continue
                 if rc != 75 or not slot_busy():
                     break
+            if rc == YIELDED:
+                break                               # SLOT_WAIT ran out behind landings: the sha stays queued
             if rc == 75:
                 job = read(PENDING) or {}
                 unfinished(job.get("sha", "?"), "the land slot stayed busy (or tests are off); the sha waits for the next push")
@@ -157,14 +164,26 @@ def checkout(sha):
     return r.returncode == 0
 
 
-def sh(cmd, limit, logpath, env=None):
+def sh(cmd, limit, logpath, env=None, yield_slot=False):
+    """cmd → (rc, seconds). yield_slot: holding the land slot, stop at once when a landing starts waiting (rc YIELDED)."""
     t0 = time.time()
     with open(logpath, "w") as f:
-        try:
-            rc = subprocess.run(cmd, cwd=VER, stdout=f, stderr=subprocess.STDOUT, timeout=limit,
-                                env=env or os.environ.copy()).returncode
-        except subprocess.TimeoutExpired:
-            rc = 124
+        p = subprocess.Popen(cmd, cwd=VER, stdout=f, stderr=subprocess.STDOUT, env=env or os.environ.copy(),
+                             start_new_session=True)
+        rc = None
+        while rc is None:
+            try:
+                rc = p.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                over = time.time() - t0 > limit
+                if over or (yield_slot and live_waiters()):
+                    try:
+                        os.killpg(p.pid, signal.SIGTERM)
+                        p.wait(timeout=20)
+                    except Exception:
+                        try: os.killpg(p.pid, signal.SIGKILL)
+                        except OSError: pass
+                    rc = 124 if over else YIELDED
     return rc, round(time.time() - t0)
 
 
@@ -172,7 +191,7 @@ def suites(args, logpath):
     """web_suites.sh ARGS → (rc, seconds, {suite: PASS|FAIL})"""
     # Its own guard name (a landing's gate is web-suites-land, someone's --all web-suites); verify holds the land slot, so
     # it runs at full priority and must finish.
-    rc, secs = sh(["bash", "Scripts/web_suites.sh", *args], SUITES_LIMIT, logpath,
+    rc, secs = sh(["bash", "Scripts/web_suites.sh", *args], SUITES_LIMIT, logpath, yield_slot=bool(os.environ.get("LUMINA_VERIFY_IN_SLOT")),
                   env=dict(os.environ, LUMINA_WEB_SUITES_NAME="web-suites-verify", LUMINA_WEB_SUITES_SKIP=SLOT_SKIP))
     res = {}
     for l in open(logpath, errors="replace"):
@@ -337,6 +356,13 @@ def cmd_run():
         return 1
     free = wait_memory(f"verify {sha[:8]}")
     rc, secs, res = suites(["--all", "--limit", "1200", "-j2" if free is not None and free < 25 else "-j4"], os.path.join(out, "web_suites.log"))
+    if rc == YIELDED:                        # a landing came: back in the queue (a newer pushed sha replaces it there)
+        if not os.path.exists(PENDING):
+            os.replace(RUNNING, PENDING)
+        else:
+            os.remove(RUNNING)
+        say(f"run {sha[:8]} yielded to a landing after {secs} s")
+        return YIELDED
     fails = {n for n, v in res.items() if v == "FAIL" and n not in KNOWN_RED}
     note = {"sha": sha, "short": sha[:8], "at": now(), "baseline": bsha, "suites": {"exit": rc, "seconds": secs,
             "pass": sum(1 for v in res.values() if v == "PASS"), "fail": sorted(fails),
