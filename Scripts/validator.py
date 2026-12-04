@@ -138,7 +138,7 @@ def wait_memory(who):
 
 # ——— launchd
 
-BIN_FILES = ("validator.py", "verify.py", "issue.py", "scoreboard.py")
+BIN_FILES = ("validator.py", "verify.py", "issue.py", "scoreboard.py", "land_lanes.py")
 
 
 def plists(env):
@@ -374,8 +374,8 @@ def slot_report(runs):
         j = read(f) or {}
         try: os.kill(j["guard"], 0)
         except Exception: continue
-        if j.get("name") == "land": land = j
-        elif j.get("name") in ("web-suites-land", "web-suites-verify"): suites = suites if (suites or {}).get("name") == "web-suites-land" else j
+        if j.get("name") == "land" or (j.get("name", "").startswith("land-") and j.get("name") != "land-verify"): land = j
+        elif j.get("name", "").startswith("web-suites-land") or j.get("name") == "web-suites-verify": suites = suites if (suites or {}).get("name", "").startswith("web-suites-land") else j
     if not land and not suites:
         return None, "no landing holds the slot: the waiters may be stuck (python3 Scripts/test_guard.py status)", 0
     h = land or suites
