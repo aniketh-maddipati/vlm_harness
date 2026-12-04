@@ -56,6 +56,12 @@ HEART_LABEL, DEV_LABEL = "com.lumina.loop.heartbeat", "com.lumina.dev.watch"
 ROUNDS_LABEL = "com.lumina.loop.rounds"
 ROUNDS_OFF = os.path.join(LOOP, "rounds.off")
 ASKS = os.path.join(HOME, "LuminaEvidence/asks")
+# SigLIP 2 for Lumina Dev's image asks (Debug only, never the app or the Release Core ML path): hot/dev's
+# Tools/vision-router/siglip_server.py on 127.0.0.1:1236 from ~/LuminaEvidence/venv-siglip, the model from the local
+# Hugging Face cache only (HF_HUB_OFFLINE). Kept up by launchd; the heartbeat checks it answers.
+SIGLIP_LABEL, SIGLIP_PORT = "com.lumina.siglip", 1236
+SIGLIP_PY = os.path.join(EVIDENCE, "venv-siglip/bin/python")
+SIGLIP_LOG = os.path.join(LOOP, "siglip.log")
 DEV_LOG = os.path.join(HOME, "Library/Caches/com.lumina.dev/hot-watch.log")   # one line per hot/dev push
 STALL_MIN = 20
 LOCK_WAIT = int(os.environ.get("LUMINA_VALIDATOR_LOCK_WAIT", "1800"))  # waiting for the screen, in the queue
@@ -157,6 +163,15 @@ def plists(env):
                         "WatchPaths": [ASKS], "RunAtLoad": False, "ThrottleInterval": 60, "ProcessType": "Background",
                         "EnvironmentVariables": env, "StandardOutPath": os.path.join(LOOP, "rounds.log"),
                         "StandardErrorPath": os.path.join(LOOP, "rounds.log")}),
+        # Loopback only (the server binds 127.0.0.1). No venv or script: exit 0, stays down (SuccessfulExit false).
+        # Something already answering on the port (a hand-started server): wait 5 min, then look again.
+        (SIGLIP_LABEL, {"Label": SIGLIP_LABEL, "ProgramArguments": ["/bin/sh", "-c",
+                        f"S='{os.path.join(HOT, 'Tools/vision-router/siglip_server.py')}'; [ -x '{SIGLIP_PY}' ] && [ -f \"$S\" ] || exit 0; "
+                        f"curl -s -m 3 -o /dev/null http://127.0.0.1:{SIGLIP_PORT}/health && {{ sleep 300; exit 1; }}; "
+                        f"exec '{SIGLIP_PY}' \"$S\" {SIGLIP_PORT}"],
+                        "RunAtLoad": True, "KeepAlive": {"SuccessfulExit": False}, "ThrottleInterval": 30, "Nice": 10,
+                        "LowPriorityIO": True, "EnvironmentVariables": dict(env, HF_HUB_OFFLINE="1", PYTHONUNBUFFERED="1"),
+                        "StandardOutPath": SIGLIP_LOG, "StandardErrorPath": SIGLIP_LOG}),
     ]
 
 
@@ -246,7 +261,7 @@ def cmd_ensure(who):
 
 
 def cmd_uninstall():
-    for label in (LABEL, HEART_LABEL, DEV_LABEL, ROUNDS_LABEL):   # bootout stops the dev watcher's dev.sh too
+    for label in (LABEL, HEART_LABEL, DEV_LABEL, ROUNDS_LABEL, SIGLIP_LABEL):   # bootout stops the dev watcher's dev.sh too
         subprocess.run(["launchctl", "bootout", f"gui/{os.getuid()}/{label}"], capture_output=True)
         path = os.path.join(HOME, "Library/LaunchAgents", label + ".plist")
         if os.path.exists(path): os.remove(path)
@@ -318,6 +333,31 @@ def cmd_heartbeat():
     write(os.path.join(INBOX, f"stalled-{at}.json"), note)
     write(beat, {"t": time.time(), "at": now()})
     log(f"heartbeat: {len(waiting)} waiting, nothing landed for {round(idle)} min: {why}")
+    return 0
+
+
+def cmd_siglip_check():
+    """The heartbeat's look at SigLIP: GET /health. Two misses in a row (10 min, past a model load) restart the agent
+    (launchctl kickstart -k) and leave inbox/siglip-down-<time>.json, once per 30 min."""
+    import urllib.request
+    st = os.path.join(LOOP, "siglip-health.json")
+    prev = read(st) or {}
+    try:
+        urllib.request.urlopen(f"http://127.0.0.1:{SIGLIP_PORT}/health", timeout=5).read()
+        if prev.get("misses"): log("siglip: answering again")
+        write(st, {"t": time.time(), "ok": True, "misses": 0})
+        return 0
+    except Exception as e:
+        why = type(e).__name__
+    misses = prev.get("misses", 0) + 1
+    state = {"t": time.time(), "ok": False, "misses": misses, "why": why, "restarted": prev.get("restarted", 0)}
+    if misses >= 2 and time.time() - prev.get("restarted", 0) > 1800:
+        r = subprocess.run(["launchctl", "kickstart", "-k", f"gui/{os.getuid()}/{SIGLIP_LABEL}"], capture_output=True, text=True)
+        state["restarted"] = time.time()
+        write(os.path.join(INBOX, f"siglip-down-{time.strftime('%Y%m%d-%H%M')}.json"),
+              {"at": now(), "misses": misses, "why": why, "restart": r.returncode, "log": SIGLIP_LOG})
+        log(f"siglip: no answer on 127.0.0.1:{SIGLIP_PORT} twice ({why}); agent restarted (rc {r.returncode})")
+    write(st, state)
     return 0
 
 
@@ -588,7 +628,8 @@ if __name__ == "__main__":
     if cmd == "dispatch": sys.exit(cmd_dispatch())
     if cmd == "run": sys.exit(cmd_run())
     if cmd == "status": sys.exit(cmd_status())
-    if cmd == "heartbeat": cmd_ensure("heartbeat"); sys.exit(cmd_heartbeat())
+    if cmd == "heartbeat": cmd_ensure("heartbeat"); cmd_siglip_check(); sys.exit(cmd_heartbeat())
+    if cmd == "siglip": sys.exit(cmd_siglip_check())
     if cmd == "ensure": sys.exit(cmd_ensure(a[1] if len(a) > 1 else "hand"))
     if cmd == "devwatch": sys.exit(cmd_devwatch())
     if cmd == "once" and len(a) > 1:

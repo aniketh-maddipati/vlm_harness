@@ -149,7 +149,7 @@ export class Bridge {
     // The Edit canvas (no Metal here: the image path). What SetsBridge answers, and the renders lumina://render served.
     this.canvas = { path: 'image', entered: [], layouts: [], looks: [], drags: [], zooms: [], zoomRests: [], loupes: [], masks: [], statsCalls: 0, resets: 0, updates: 0 };
     this.header = { canvas: 'image', raw9: false, raw9Present: false, decoder: 8, newest: 8, offerUpdate: false, slowed: false, bodies: { 'ILCE-7M4': { supported: [7, 8], raw9: false, fastest: 8, developMs: { 7: 30, 8: 20 } } } };
-    this.renders = []; this.renderDelayMs = 0; this.renderJpeg = null; this.renderSeq = {};
+    this.renders = []; this.renderDelayMs = 0; this.renderJpeg = null; this.renderSeq = {}; this.edited = []; this.editedKept = new Set(); this.editedDelayMs = 0; this.editedJpeg = null;
     // The failure report (SetsFailureReport, roadmap P4), as the Mac writes it: one line per event with its time
     // and duration. `slowOps[op] = ms` holds that op (the forced hang); over 2 s it is a `slow` line, as in the app.
     this.report = []; this.slowOps = {};
@@ -173,6 +173,16 @@ export class Bridge {
   // lumina://render/<rel>?look=&px=&seq=&tier=: what SetsSchemeHandler + LookRenderer answer. 409 when a
   // newer seq for the same file was already asked for; else a JPEG (this.renderJpeg, any bytes will do).
   async render(rel, q) {
+    // Sort's edited tiles (base=jpeg, SetsEditedTiles): the look on the embedded JPEG, kept per (rel, look, px) "with the shoot"
+    // (this.editedKept survives a reopen, as shoots/<id>/edited/ does); this.editedJpeg, else renderJpeg.
+    if (q.base === 'jpeg') {
+      const k = rel + '|' + q.look + '|' + q.px, kept = this.editedKept.has(k);
+      this.edited.push({ rel, look: q.look, px: +q.px, o: +q.o, l: +q.l, lane: q.lane || null, kept, t: Date.now() });
+      if (!kept && this.editedDelayMs) await new Promise(r => setTimeout(r, this.editedDelayMs));
+      if (!(+q.l > 0)) return { status: 400, body: 'no embedded preview range' };
+      this.editedKept.add(k);
+      return { status: 200, body: this.editedJpeg || this.renderJpeg || Buffer.from([0xff, 0xd8, 0xff, 0xd9]), contentType: 'image/jpeg' };
+    }
     const seq = +q.seq || 0, lk = q.lane === 'thumb' ? rel + '#thumb' : rel, newest = this.renderSeq[lk] || 0;
     this.renderSeq[lk] = Math.max(newest, seq);
     this.renders.push({ rel, look: q.look, px: +q.px, seq, tier: q.tier || 'base', lane: q.lane || null, decoder: q.decoder != null ? +q.decoder : null, t: Date.now() });
@@ -190,7 +200,8 @@ export class Bridge {
   async serve(msg) {
     const { op } = msg; this.calls.push(op); (this.last = this.last || {})[op] = msg;
     // A Release app (bridge.release): the Debug-only ops are not there, so the call fails as an unknown op does in SetsBridge.
-    if (this.release && ['askModel', 'askLocate', 'askIndex', 'askPlanLoRA', 'askPlanWarm', 'askLabels', 'askAges', 'askPeople', 'signals', 'signalsQuery', 'facesFill'].includes(op)) { (this.refused = this.refused || []).push(op); throw new Error('unknown op ' + op); }
+    // signals / signalsQuery ship in Release since 2026-12-03 (Pick's first pass graduated); facesFill stays Debug.
+    if (this.release && ['askModel', 'askLocate', 'askIndex', 'askPlanLoRA', 'askPlanWarm', 'askLabels', 'askAges', 'askPeople', 'facesFill'].includes(op)) { (this.refused = this.refused || []).push(op); throw new Error('unknown op ' + op); }
     switch (op) {
       case 'ready': this.readyMsg = msg; return !(msg.missing && msg.missing.length);
       case 'recents': return this.index.map(s => ({ id: s.id, d: s.d, n: s.n, dec: s.dec || 0, kp: s.kp || 0, last: s.last || '', where: s.path }));
@@ -370,7 +381,8 @@ export class Bridge {
         (this.signalAsks = this.signalAsks || []).push(msg.preview);
         const q = msg.preview;
         if (!(q && q.p && +q.o > 0 && +q.l > 0 && this.resolve(q.p) && !this.gone.has(q.p.split('/')[0]))) return null;
-        const m = { sharp: 0.82, peak: 1, detail: 0.06, exposure: -0.4, headroom: 0.2, high: 0, hot: 0.02, low: 0.01, streak: 0.1, angle: 0, area: 1 };
+        const sh = this.sharpOf && this.sharpOf[q.p];   // bridge.sharpOf = {rel: 0 … 1}: a test's own sharpness per photo
+        const m = { sharp: sh ?? 0.82, peak: 1, detail: 0.06, exposure: -0.4, headroom: 0.2, high: 0, hot: 0.02, low: 0.01, streak: 0.1, angle: 0, area: 1 };
         // with a box: the numbers inside it (SetsSignals.inside): bridge.boxes = {rel: {sharp, high, hot, blown?, edges, cut}}
         if (msg.box) { (this.boxAsks = this.boxAsks || []).push({ p: q.p, box: msg.box }); return (this.boxes && this.boxes[q.p]) || { ...m, lead: -0.1, area: msg.box[2] * msg.box[3], centre: [0.5, 0.5], offCentre: 0, edges: [], cut: 0 }; }
         return { v: 1, size: [1536, 1024], frame: m, grid: (this.grids && this.grids[q.p]) || { columns: 2, rows: 1, sharp: [0.8, null] }, focusOn: 'person-1',

@@ -94,6 +94,7 @@ node Tests/web/burst-compare.mjs            # Stills: the burst pass (V, or "go 
 node Tests/web/people-age.mjs               # Stills (Debug): people by age (lumina.ages → SetsAskAges, Qwen3-VL on the loopback): "aunts and uncles", "grandparents", "the kids" read against the shoot's own young cohort (LuminaAsk.cohort), the canvas in tiers (sure, maybe, the rest), nothing hidden, one ⌘Z; numbers: Tools/peopleage/REPORT.md
 node Tests/web/people-who.mjs               # Stills (Debug): who's who (lumina.people → SetsAskPeople, Vision feature prints, PeopleMatch): the card asks for the bride, the groom and anyone important (drop, choose, this photo, AirDrop), names kept in shoots/<id>/people.json, "the bride's family" / "the couple" in tiers, "aunts and uncles" read against the couple's own ages, nothing hidden, esc, one ⌘Z each
 node Tests/web/series-eyes.mjs              # Stills (Debug): Sort opens folded (neighbours ≤ 10 s that look alike to lumina.near, the pick on top), every photo's eyes from the read on (lumina.facesFill → SetsFaces.fill, held while keys are pressed), eyes shut never on top; Release unchanged
+node Tests/web/signals-release.mjs          # Stills (Release): lumina.signals / query ship (signals: true from the host), first pass measures every photo on the Mac, tiles carry its words, S ranks by its focus; no Debug-only op
 node Tests/web/stills-reversible.mjs        # Stills: every move has an inverse (= / −, Space / Esc, stack open / fold, ⇧P / ⌘Z) and Esc backs out of Open and Edit
 node Tests/web/ingest-sources.mjs            # Lumina Ingest (Debug): cards and usual folders under Drop, the C key, other kinds of file still copied, a lost library said; a stand-in for IngestHost
 node Tests/web/ingest-shoots.mjs             # Lumina Ingest (Debug): shoots proposed from gaps, split here / merge with next and undo, a shoot named, the folder pattern, the folders listed before the copy and copied as listed
@@ -309,6 +310,10 @@ after: the gate is fast, the full checks run right after and revert what they br
   each change in `~/LuminaEvidence/asks` runs hot/dev's `Tools/ask-planner/round_watch.sh` once (≥ 50 rows, ≤ $5 a round,
   held-out asks refused, stops for good at $50 with `rounds/STOPPED`; log `loop/rounds.log`, notes in `loop/inbox`).
   Off: `touch ~/LuminaEvidence/loop/rounds.off` (or `.tests-off`).
+- **SigLIP for Dev's image asks** (`com.lumina.siglip`, dev Mac only, never the app or the Release Core ML path): hot/dev's
+  `Tools/vision-router/siglip_server.py` on 127.0.0.1:1236 from `~/LuminaEvidence/venv-siglip`, offline Hugging Face cache,
+  KeepAlive, nice 10; log `loop/siglip.log`. The heartbeat asks `/health`; two misses restart it and leave
+  `inbox/siglip-down-*` (once per 30 min). `python3 Scripts/validator.py siglip` checks it by hand.
 - **Stop:** `bash Scripts/stop_tests.sh` stops a run and clears both queues; `--off` stops everything (nothing is queued while
   `.tests-off` exists). `python3 Scripts/validator.py status | uninstall | install`, `python3 Scripts/verify.py status`.
 
