@@ -63,7 +63,8 @@ SIGLIP_LABEL, SIGLIP_PORT = "com.lumina.siglip", 1236
 SIGLIP_PY = os.path.join(EVIDENCE, "venv-siglip/bin/python")
 SIGLIP_LOG = os.path.join(LOOP, "siglip.log")
 DEV_LOG = os.path.join(HOME, "Library/Caches/com.lumina.dev/hot-watch.log")   # one line per hot/dev push
-STALL_MIN = 20
+STALL_MIN = 5            # no landing and no word from the slot holder's suites for this long: stalled
+STALL_NOTE_MIN = 20      # at most one stalled note this often
 LOCK_WAIT = int(os.environ.get("LUMINA_VALIDATOR_LOCK_WAIT", "1800"))  # waiting for the screen, in the queue
 STEPS = [("smoke", ["bash", "Scripts/probe.sh", "smoke"], 1200),    # first build of the probe in a fresh checkout
          ("screens", ["bash", "Scripts/probe.sh", "screens"], 900)]
@@ -300,39 +301,124 @@ def cmd_devwatch():
     os.execvp("bash", ["bash", script, "--watch", HOT])
 
 
-def cmd_heartbeat():
-    """Landings waiting and none landed for STALL_MIN minutes: a note in the inbox with the reason (once per period)."""
-    runs = os.path.join(os.environ.get("LUMINA_GUARD_DIR") or EVIDENCE, ".runs")
-    waiting = []
-    for f in glob.glob(os.path.join(LOOP, "landq", "*.json")):
+def live_waiters():
+    """The branches waiting to land: landq/<pid>.json of a live land.sh (result-<pid>.json files are answers, not waiters)."""
+    out = []
+    for f in glob.glob(os.path.join(LOOP, "landq", "[0-9]*.json")):
         j = read(f) or {}
-        try: os.kill(int(j.get("pid", 0)), 0); waiting.append(j)
+        try:
+            pid = int(j.get("pid", 0))
+            if pid <= 0: continue
+            os.kill(pid, 0)
+            out.append(j)
+        except Exception:
+            pass
+    return out
+
+
+def suites_total(d):
+    """How many suites a web_suites run has: its `total` file, or counted from its run.sh (runs from before it)."""
+    try: return int(open(os.path.join(d, "total")).read())
+    except Exception: pass
+    try: lines = open(os.path.join(d, "run.sh")).read().splitlines()
+    except Exception: return None
+    n = sum(1 for l in lines if l.startswith("bash Scripts/web_suites.sh --one"))
+    for l in lines:
+        if l.startswith("printf '%s\\n' "):
+            n += len(re.split(r"(?<!\\) ", l.split(" | xargs")[0][len("printf '%s\\n' "):].strip()))
+    return n or None
+
+
+def suites_run(guard_run):
+    """A web_suites run (its guard's .runs record) as {dir, done, total, failed, running, last}: last = newest write in
+    its logs, the run's own sign of life."""
+    m = re.search(r"(\S*/web-suites/[^/\s]+)/run\.sh", guard_run.get("command", ""))
+    if not m: return None
+    d = m[1]
+    res = [l for l in (open(os.path.join(d, "results.txt")).read().splitlines() if os.path.exists(os.path.join(d, "results.txt")) else [])]
+    done = {l.split()[1] for l in res if len(l.split()) > 1}
+    total = suites_total(d)
+    logs = glob.glob(os.path.join(d, "*.log"))
+    running = sorted(os.path.basename(x)[:-4] for x in logs if os.path.basename(x)[:-4] not in done)
+    last = max([os.path.getmtime(x) for x in logs + [os.path.join(d, "run.sh")] if os.path.exists(x)] or [0])
+    start = os.path.getmtime(os.path.join(d, "run.sh")) if os.path.exists(os.path.join(d, "run.sh")) else time.time()
+    eta = (time.time() - start) / len(res) * (total - len(res)) / 60 if res and total and total > len(res) else None
+    return {"dir": d, "done": len(res), "total": total, "eta_min": eta, "failed": sum(1 for l in res if l.startswith("FAIL")),
+            "running": running, "last": last}
+
+
+def gate_minutes():
+    """How long a land gate's suites took lately (the batch runs: run.sh starts in a lumina-batch- checkout): (median,
+    longest) of the last 6 finished, minutes; None if there are none."""
+    took = []
+    for d in sorted(glob.glob(os.path.join(EVIDENCE, "web-suites", "2*")), reverse=True)[:80]:
+        rs, rt = os.path.join(d, "run.sh"), os.path.join(d, "results.txt")
+        try:
+            n = suites_total(d)
+            if "lumina-batch-" not in open(rs).readline() or not n: continue
+            if len(open(rt).read().splitlines()) < n: continue
+            took.append((os.path.getmtime(rt) - os.path.getmtime(rs)) / 60)
+        except Exception:
+            continue
+        if len(took) >= 6: break
+    return (sorted(took)[len(took) // 2], max(took)) if took else None
+
+
+def slot_report(runs):
+    """Who holds the land slot and what it is doing now: (holder record or None, words, last sign of life)."""
+    land, suites = None, None
+    for f in glob.glob(os.path.join(runs, "*.json")):
+        j = read(f) or {}
+        try: os.kill(j["guard"], 0)
+        except Exception: continue
+        if j.get("name") == "land": land = j
+        elif j.get("name") == "web-suites-land": suites = j
+    if not land and not suites:
+        return None, "no landing holds the slot: the waiters may be stuck (python3 Scripts/test_guard.py status)", 0
+    h = land or suites
+    m = re.search(r"--inner (\S+)", h.get("command", ""))
+    words = f"the land slot is held by {m[1] if m else h.get('cwd')} (since {h.get('started')})"
+    last = 0
+    r = suites_run(suites) if suites else None
+    if r:
+        words += (f": web suites {r['done']}/{r['total'] or '?'} done, {r['failed']} red"
+                  + (f", running {', '.join(r['running'][:4])}" if r["running"] else "")
+                  + (f", about {round(r['eta_min'])} min left at its pace" if r.get("eta_min") is not None else ""))
+        last = max(last, r["last"])
+    else:
+        words += ": merging, building or pushing (no suites running)"
+        try: last = max(last, time.mktime(time.strptime(time.strftime("%Y-%m-%d ") + h["started"], "%Y-%m-%d %H:%M:%S")))
         except Exception: pass
+    return h, words, last
+
+
+def cmd_heartbeat():
+    """Landings waiting and no progress for STALL_MIN minutes (nothing landed, and the slot holder's suites wrote
+    nothing): a note in the inbox with what the holder is doing (once per period)."""
+    runs = os.path.join(os.environ.get("LUMINA_GUARD_DIR") or EVIDENCE, ".runs")
+    waiting = live_waiters()
     if not waiting:
         return 0
     m = re.search(r"@\{(\d+)\}", git("reflog", "-1", "--date=unix", "--format=%gd", "hot/dev").stdout)
     moved = int(m[1]) if m else 0          # when hot/dev last moved (a landing, a revert, a hand ff)
-    idle = (time.time() - moved) / 60
+    holder, why, alive = slot_report(runs)
+    idle = (time.time() - max(moved, alive)) / 60
     beat = os.path.join(LOOP, "heartbeat.json")
     prev = read(beat) or {}
-    if idle < STALL_MIN or time.time() - prev.get("t", 0) < STALL_MIN * 60:
+    if idle < STALL_MIN or time.time() - prev.get("t", 0) < STALL_NOTE_MIN * 60:
         return 0
-    holder = None
-    for f in glob.glob(os.path.join(runs, "*.json")):
-        j = read(f) or {}
-        try:
-            os.kill(j["guard"], 0)
-            if j.get("name", "").startswith("land") or j.get("name", "").startswith("web-suites"):
-                holder = holder or j
-        except Exception: pass
-    why = (f"the land slot is held by {holder.get('cwd')} ({holder.get('name')}, since {holder.get('started')})" if holder
-           else "no landing holds the slot: the waiters may be stuck (python3 Scripts/test_guard.py status)")
+    sessions = sorted({w.get("by") or w.get("branch") for w in waiting})
+    g = gate_minutes()
+    drain = (f"all {len(waiting)} go in the next batch: its gate took {g[0]:.0f}–{g[1]:.0f} min lately (median–longest of 6), "
+             "after the holder's; a red splits it in halves" if g else "no recent batch timed")
     at = time.strftime("%Y%m%d-%H%M")
-    note = {"at": now(), "idle_min": round(idle), "waiting": [{k: w.get(k) for k in ("branch", "by", "since", "worktree")} for w in waiting],
-            "why": why, "hot": git("rev-parse", "--short", "hot/dev").stdout.strip()}
+    note = {"at": now(), "no_progress_min": round(idle), "landed_min_ago": round((time.time() - moved) / 60),
+            "waiting": [{k: w.get(k) for k in ("branch", "by", "since", "worktree")} for w in waiting],
+            "counted": "live land.sh waiters (landq/<pid>.json with the pid running)", "sessions": len(sessions),
+            "why": why, "drain": drain, "hot": git("rev-parse", "--short", "hot/dev").stdout.strip()}
     write(os.path.join(INBOX, f"stalled-{at}.json"), note)
     write(beat, {"t": time.time(), "at": now()})
-    log(f"heartbeat: {len(waiting)} waiting, nothing landed for {round(idle)} min: {why}")
+    log(f"heartbeat: {len(waiting)} branches waiting ({len(sessions)} sessions), no progress for {round(idle)} min: {why}; {drain}")
     return 0
 
 
