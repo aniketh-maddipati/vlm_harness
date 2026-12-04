@@ -260,7 +260,7 @@ export const SHIP_VIEWS = {
 };
 const SUBJECT_W = / (people (?:vs?\.?|versus|and|,|or) (?:the )?details|details (?:vs?\.?|versus|and|,|or) (?:the )?(?:venue|people)|people,? details,? (?:and |& )?(?:the )?venue|by subject|by what(?:'s| is) in (?:them|it)|split (?:by|into) (?:people|subject)) /;
 export function shipView(text, ids, n) { const t = ' ' + String(text || '').toLowerCase().replace(/[^a-z0-9' ,.]+/g, ' ').replace(/\s+/g, ' ').trim() + ' ';
-  if (!SUBJECT_W.test(t)) return null; const V = SHIP_VIEWS.subject, spec = { ...V.spec, caption: V.say }; if (ids && ids.length !== n) spec.on = { ids: ids.slice(0, 2000) };
+  if (!SUBJECT_W.test(t)) return null; const V = SHIP_VIEWS.subject, spec = { ...V.spec }; if (ids && ids.length !== n) spec.on = { ids: ids.slice(0, 2000) };
   return { intent: 'view', view: V.name, spec, reply: V.say, ids, steps: [], terms: [] }; }
 export function reason(text, items, learned) {
   { const sv = shipView(text, null, items.length); if (sv) return { ...sv, ids: items.map(it => it.id) }; }
@@ -274,7 +274,7 @@ export function reason(text, items, learned) {
   if (it !== 'filter') { const o = R0.steps.find(s => s.op === 'order');
     if (o && o.sig === 'sharp') { const V = SHIP_VIEWS.sharp, filtered = out.ids.length !== items.length && R0.steps.some(s => s.op === 'where' && !s.empty);
       out.view = V.name; out.reply = V.say + (filtered ? ' · ' + out.ids.length + ' of ' + items.length : '');
-      out.spec = { ...V.spec, caption: out.reply.slice(0, 60), ...(filtered ? { on: { ids: out.ids.slice(0, 2000) } } : {}) }; }
+      out.spec = { ...V.spec, ...(filtered ? { on: { ids: out.ids.slice(0, 2000) } } : {}) }; }
     out.viewWanted = !out.spec; }  // any other sort: the filter + order already on the canvas, its reply line kept
   if (false) { const o = R0.steps.find(s => s.op === 'order'); const v = o && viewOf(o.sig, o.dir, items, R, text);
     if (v) { out.view = v; out.reply = v.sections.names.join(' · ') + ', ' + (out.via ? out.via.join(', ') + ' (a stand-in)' : byOf(o.sig, items, R) || 'by ' + CATALOGUE[o.sig].say) + (v.time ? ' · time split' : '') + (it === 'both' && out.ids.length !== items.length ? ' · ' + out.ids.length + ' of ' + items.length : '') + (out.range ? ' · ' + out.range : '');

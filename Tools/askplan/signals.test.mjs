@@ -32,7 +32,7 @@ ok('two senses with spread on both: the question card, never chips', () => { con
   assert.ok(r.ask); assert.deepEqual(r.ask.choices, ['less noise', 'less clutter']); assert.equal(r.ids, null); });
 ok('two senses, the shoot supports one: take it and say so', () => { const r = reason('clean ones', items); assert.ok(!r.ask); assert.equal(r.ids[0], 'p0'); assert.match(r.reply, /assumed less noise/); });
 ok('only the shipped views: sharp · soft and people · details · venue; any other sort falls back to filter + order', () => {
-  const r = reason('sort these by how sharp', items); assert.equal(r.view, 'sharp · soft'); assert.deepEqual({ ...r.spec, caption: undefined }, { v: 1, layout: 'clusters', group: 'focus', order: 'sharpness', overlays: ['count'], caption: undefined });
+  const r = reason('sort these by how sharp', items); assert.equal(r.view, 'sharp · soft'); assert.deepEqual(r.spec, { v: 1, layout: 'clusters', group: 'focus', order: 'sharpness', overlays: ['count'] });
   const p = reason('people vs details vs venue', items); assert.equal(p.view, 'people · details · venue'); assert.equal(p.spec.group, 'subject');
   const g = reason('sort them by noise level', items); assert.equal(g.spec, undefined); assert.equal(g.ids[0], 'p0'); assert.match(g.reply, /first · by ISO/);
   assert.equal(reason('least grainy', items).intent, 'filter'); });
@@ -44,6 +44,12 @@ import fs from 'fs';
   const sp = reason('dark ones, sorted by sharpness', items).spec; assert.ok(sp.on && sp.on.ids.length < items.length);
   if (fs.existsSync(F)) { const S = JSON.parse(fs.readFileSync(F)).schema, P = S.properties;
     for (const k of Object.keys(sp)) assert.ok(P[k], 'key ' + k); if (sp.order) assert.ok(P.order.enum.includes(sp.order), 'order given');  assert.ok(P.layout.enum.includes(sp.layout));
-    sp.overlays.forEach(o => assert.ok(P.overlays.items.enum.includes(o))); assert.ok(P.group.enum.includes(sp.group) && sp.caption.length <= 60);
+    sp.overlays.forEach(o => assert.ok(P.overlays.items.enum.includes(o))); assert.ok(P.group.enum.includes(sp.group));
     const cat = JSON.parse(fs.readFileSync(F)).catalog; for (const k of ['sharp · soft', 'people · details · venue']) assert.ok(cat.find(c => c.name === k), 'in catalog: ' + k);
     console.log('views: spec fits luminaViews.schema'); } }
+// the page's own ship gate (canvas-views f542de9b: shipped() refuses caption, words, sections, per, n …) once lumina-views.js is in the tree
+{ const L = new URL('../../design/handoff/lumina-cull/lumina-views.js', import.meta.url).pathname, Vp = process.env.LUMINA_VIEWS_JS || L;
+  if (fs.existsSync(Vp)) { const { createRequire } = await import('node:module'); const V = createRequire(import.meta.url)(Vp);
+    for (const q of ['sort these by how sharp', 'separate the soft ones', 'dark ones, sorted by sharpness', 'people vs details vs venue', 'split into people, details and venue']) {
+      const r = reason(q, items); assert.ok(r.spec, 'a view for ' + q); assert.ok(V.shipped(r.spec), 'shipped: ' + q + ' ' + JSON.stringify(r.spec)); assert.ok(V.validate(r.spec).ok, 'valid: ' + q); }
+    console.log('views: every spec passes the page\'s ship gate'); } }
