@@ -61,5 +61,8 @@
   const stagger = (i, n) => Math.round(i * Math.min(25, 250 / Math.max(1, n - 1)));
   function rubber(over, limit, c) { c = c || 0.55; const s = over < 0 ? -1 : 1, a = Math.abs(over); return s * limit * (1 - 1 / (a * c / limit + 1)); }
   function settle(pos, v, a, b) { v = v || 0; if (Math.abs(v) > 400) return v > 0 ? b : a; const proj = pos + v * 0.2; return Math.abs(proj - a) <= Math.abs(proj - b) ? a : b; }
+  // the springs as CSS variables, for the page's own transitions: transition: transform var(--m-settle)
+  function vars() { const d = root.document && root.document.documentElement; if (!d) return; for (const k in SPRINGS) { d.style.setProperty('--m-' + k, reduced() ? '1ms linear' : SPRINGS[k].ms + 'ms ' + easing({ spring: k })); d.style.setProperty('--m-' + k + '-e', reduced() ? 'linear' : easing({ spring: k })); } }
+  vars(); if (mq && mq.addEventListener) mq.addEventListener('change', vars);
   root.LuminaMotion = { SPRINGS, at, ms, easing, css, move, enter, exit, lift, stagger, speed, stop, rubber, settle, reduced, stats: () => ({ ...st, reduced: reduced() }) };
 })(typeof window !== 'undefined' ? window : globalThis);
