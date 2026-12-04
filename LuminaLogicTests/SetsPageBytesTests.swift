@@ -17,6 +17,7 @@ final class SetsPageBytesTests: XCTestCase {
             ("design/handoff/lumina-cull/lumina-v4-data.js", "Lumina/Sets/Web/lumina-v4-data.js"),
             ("design/handoff/lumina-cull/lumina-measure.js", "Lumina/Sets/Web/lumina-measure.js"),
             ("design/handoff/lumina-cull/lumina-canvas.js", "Lumina/Sets/Web/lumina-canvas.js"),
+            ("design/handoff/lumina-cull/lumina-views.js", "Lumina/Sets/Web/lumina-views.js"),
             ("design/handoff/lumina-cull/lumina-selftest.js", "Lumina/Sets/Web/lumina-selftest.js"),
             // Pick's ask line: served and loaded in Debug builds only (SetsSchemeHandler.askFile, SetsPage.askScript).
             ("design/handoff/lumina-cull/lumina-ask.js", "Lumina/Sets/Web/lumina-ask.js"),

@@ -17,34 +17,44 @@
 (function (root) {
   'use strict';
   const LAYOUTS = ['grid', 'strip', 'compare', 'pairs', 'timeline', 'clusters', 'big'];
-  const GROUPS = ['moment', 'burst', 'person', 'lens', 'hour', 'place'];
+  const GROUPS = ['moment', 'burst', 'person', 'lens', 'hour', 'place', 'focus', 'exposure', 'subject'];
   const ORDERS = ['time', 'sharpness', 'faces', 'score', 'clipped'];
   const OVERLAYS = ['flaws', 'peaks', 'clipping', 'count', 'caption', 'histogram', 'why'];
   const ONLY = ['blown', 'soft', 'sharp', 'people', 'eyes-shut', 'kept', 'unkept', 'stacked'];
   const ON = ['shown', 'all', 'these', 'kept', 'unkept', 'here'];
-  const KEYS = ['v', 'layout', 'on', 'only', 'group', 'order', 'dir', 'n', 'overlays', 'caption', 'sections'];
-  const LIMIT = { sections: 8, compareMin: 2, compareMax: 4, draw: 24, caption: 60, name: 40, ids: 2000, n: 500, pairs: 8, strip: 12 };
+  const KEYS = ['v', 'layout', 'on', 'only', 'group', 'sub', 'per', 'order', 'dir', 'n', 'overlays', 'caption', 'sections'];
+  const LIMIT = { sections: 8, compareMin: 2, compareMax: 4, draw: 24, caption: 60, name: 40, ids: 2000, n: 500, pairs: 8, strip: 12, per: 4 };
   // which overlays each layout can draw: tiles on the Sort grid and the side-by-side pane carry pixel overlays; the one-at-a-time views
   // (strip, big) are the page's own full views and take only words
   const PIXEL = ['flaws', 'peaks', 'clipping', 'histogram', 'why'];
   const CAN_OV = { grid: OVERLAYS, clusters: OVERLAYS, pairs: OVERLAYS, timeline: OVERLAYS, compare: ['flaws', 'peaks', 'clipping', 'histogram', 'why', 'caption'], strip: ['flaws', 'peaks', 'clipping', 'histogram', 'why', 'caption'], big: ['caption'] };
   const DEF_ORDER = { compare: 'score', pairs: 'time', timeline: 'time' };
-  const GROUP_WORD = { moment: 'moment', burst: 'burst', person: 'faces', lens: 'lens', hour: 'hour', place: 'scene' };
+  const GROUP_WORD = { moment: 'moment', burst: 'burst', person: 'faces', lens: 'lens', hour: 'hour', place: 'scene', focus: 'focus', exposure: 'exposure', subject: 'subject' };
+  // groups whose sections have a fixed order (sharp before soft, people before details before venue); the others come in the order of their best photo
+  const RANKED = ['focus', 'exposure', 'subject', 'person'];
   const ORDER_WORD = { time: 'in time order', sharpness: 'sharpest first', faces: 'most faces first', score: 'best first', clipped: 'most clipped first' };
   const ORDER_UP = { time: 'newest first', sharpness: 'softest first', faces: 'fewest faces first', score: 'weakest first', clipped: 'least clipped first' };
   const orderWord = (o, d) => (o === 'time' ? d === 'desc' : d === 'asc') ? ORDER_UP[o] : ORDER_WORD[o];
   const LAYOUT_WORD = { grid: 'a grid', strip: 'in a row', compare: 'side by side', pairs: 'in pairs', timeline: 'a timeline', clusters: 'in clusters', big: 'one large, a filmstrip beside' };
 
   const GRAMMAR = { layouts: LAYOUTS, groups: GROUPS, orders: ORDERS, overlays: OVERLAYS, only: ONLY, on: ON, keys: KEYS, limits: LIMIT, overlaysBy: CAN_OV };
-  const SCHEMA = { type: 'object', additionalProperties: false, required: ['v', 'layout'], properties: {
+  const SCHEMA = { type: 'object', description: 'A temporary view of the Sort canvas. It never keeps, rejects or removes a photo: what it leaves out is set aside, folded with a count; esc or one undo restores the canvas exactly.', additionalProperties: false, required: ['v', 'layout'], properties: {
     v: { const: 1 }, layout: { enum: LAYOUTS },
     on: { anyOf: [{ enum: ON }, { type: 'object', additionalProperties: false, required: ['ids'], properties: { ids: { type: 'array', maxItems: LIMIT.ids, items: { type: 'string', maxLength: 64 } } } }] },
-    only: { enum: ONLY }, group: { enum: GROUPS }, order: { enum: ORDERS }, dir: { enum: ['asc', 'desc'] }, n: { type: 'integer', minimum: 1, maximum: LIMIT.n },
+    only: { enum: ONLY }, group: { enum: GROUPS }, sub: { enum: GROUPS }, per: { type: 'integer', minimum: 1, maximum: LIMIT.per }, order: { enum: ORDERS }, dir: { enum: ['asc', 'desc'] }, n: { type: 'integer', minimum: 1, maximum: LIMIT.n },
     overlays: { type: 'array', maxItems: OVERLAYS.length, uniqueItems: true, items: { enum: OVERLAYS } },
     caption: { type: 'string', maxLength: LIMIT.caption },
     sections: { type: 'array', maxItems: LIMIT.sections, items: { type: 'object', additionalProperties: false, required: ['name', 'ids'], properties: {
       name: { type: 'string', maxLength: LIMIT.name }, ids: { type: 'array', maxItems: LIMIT.ids, items: { type: 'string', maxLength: 64 } }, fold: { type: 'boolean' } } } } } };
 
+  // what each key means, for a planner's tool list (luminaViews.schema): the words a model reads, not rules (validate holds those)
+  const DESC = { v: 'always 1', layout: 'grid: tiles in time rows · compare: 2–4 large side by side · pairs: the best two of each burst or moment · timeline: sections by hour · clusters: one section per group · strip: a row, one at a time · big: one large with a filmstrip',
+    on: 'which photos: shown (default), all, these (the selection), here (the cursor\'s row), kept, unkept, or {ids}', only: 'keep only photos that are …',
+    group: 'one section per value, each under a divider with its name, count and time span; ranked groups (focus, exposure, subject, person) come in a fixed order',
+    sub: 'split each group once more (one level of nesting at most)', per: 'show only the best N of each section by order; the others are set aside, folded, never removed',
+    order: 'which photos come first (and which survive n / per); inside a section the photos stay in time rows', dir: 'desc = most first (time: asc = oldest first)', n: 'at most n photos (compare: 2–4)',
+    overlays: 'drawn over the photos: flaws (words), peaks (focus peaking), clipping (blown map), histogram, why (the number the order used), count, caption (needs caption)',
+    caption: 'one line of plain text', sections: 'named sections of ids instead of a group (at most 8)' };
   const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x);
   const str = (x, n) => typeof x === 'string' && x.length <= n;
   const clean = (x, n) => String(x).replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -60,6 +70,8 @@
     if (s.on != null && !(ON.includes(s.on) || (isObj(s.on) && Object.keys(s.on).length === 1 && isIds(s.on.ids)))) E.push('on is ' + ON.join(', ') + ' or {ids}');
     if (s.only != null && !ONLY.includes(s.only)) E.push('only is one of ' + ONLY.join(', '));
     if (s.group != null && !GROUPS.includes(s.group)) E.push('group is one of ' + GROUPS.join(', '));
+    if (s.sub != null && !GROUPS.includes(s.sub)) E.push('sub is one of ' + GROUPS.join(', '));
+    if (s.per != null && !(Number.isInteger(s.per) && s.per >= 1 && s.per <= LIMIT.per)) E.push('per is 1 to ' + LIMIT.per);
     if (s.order != null && !ORDERS.includes(s.order)) E.push('order is one of ' + ORDERS.join(', '));
     if (s.dir != null && s.dir !== 'asc' && s.dir !== 'desc') E.push('dir is asc or desc');
     if (s.n != null && !(Number.isInteger(s.n) && s.n >= 1 && s.n <= LIMIT.n)) E.push('n is 1 to ' + LIMIT.n);
@@ -73,6 +85,11 @@
     // composition: what goes with what
     const L = s.layout, ov = s.overlays || [];
     if (s.group && s.sections) E.push('group or sections, not both');
+    if (s.sub && !s.group) E.push('sub splits a group: it needs one');
+    if (s.sub && s.sub === s.group) E.push('sub is another group than group');
+    if (s.sub && (L === 'pairs' || L === 'timeline')) E.push(LAYOUT_WORD[L] + ' nests no groups');
+    if (s.per != null && !s.group && !s.sections) E.push('per is the best of each group: it needs one');
+    if (s.per != null && L === 'pairs') E.push('pairs are two of each already');
     if (L === 'clusters' && !s.group && !s.sections) E.push('clusters need a group or sections');
     if (L === 'pairs' && s.group && s.group !== 'burst' && s.group !== 'moment') E.push('pairs come from bursts or moments');
     if (L === 'pairs' && s.order && s.order !== 'time') E.push('pairs are in time order (the better of each first)');
@@ -98,6 +115,8 @@
     if (s0.on != null) { if (ON.includes(s0.on)) s.on = s0.on; else if (isObj(s0.on) && Array.isArray(s0.on.ids)) { const ids = s0.on.ids.filter(v => (typeof v === 'string' && v.length <= 64) || (typeof v === 'number' && isFinite(v))).map(String).slice(0, LIMIT.ids); if (ids.length) s.on = { ids }; else F.push('no photos named: what shows'); } else F.push('on → what shows'); }
     if (s0.only != null) { if (ONLY.includes(s0.only)) s.only = s0.only; else F.push('dropped only ' + String(s0.only).slice(0, 20)); }
     if (s0.group != null) { if (GROUPS.includes(s0.group)) s.group = s0.group; else F.push('dropped group ' + String(s0.group).slice(0, 20)); }
+    if (s0.sub != null) { if (GROUPS.includes(s0.sub)) s.sub = s0.sub; else F.push('dropped sub ' + String(s0.sub).slice(0, 20)); }
+    if (s0.per != null) { const n = Math.round(Number(s0.per)); if (isFinite(n) && n >= 1) { s.per = Math.min(LIMIT.per, n); if (s.per !== s0.per) F.push('per → ' + s.per); } else F.push('dropped per'); }
     if (s0.order != null) { if (ORDERS.includes(s0.order)) s.order = s0.order; else F.push('dropped order ' + String(s0.order).slice(0, 20)); }
     if (s0.dir === 'asc' || s0.dir === 'desc') s.dir = s0.dir; else if (s0.dir != null) F.push('dropped dir');
     if (s0.n != null) { const n = Math.round(Number(s0.n)); if (isFinite(n) && n >= 1) { s.n = Math.min(LIMIT.n, n); if (s.n !== s0.n) F.push('n → ' + s.n); } else F.push('dropped n'); }
@@ -110,7 +129,12 @@
     const L = s.layout;
     if (s.group && s.sections) { delete s.group; F.push('sections win over group'); }
     if ((L === 'compare' || L === 'strip' || L === 'big') && (s.group || s.sections)) { if (s.group) { s.layout = 'clusters'; F.push(LAYOUT_WORD[L] + ' takes no groups: clusters'); } else { s.on = { ids: s.sections.flatMap(x => x.ids) }; delete s.sections; F.push('sections joined: ' + LAYOUT_WORD[L] + ' shows one set'); } }
+    if (s.sub && !s.group) { if (s.sections) { delete s.sub; F.push('sections nest no further'); } else { s.group = s.sub; delete s.sub; F.push('sub without a group: the group'); if (['compare', 'strip', 'big', 'grid'].includes(s.layout)) s.layout = 'clusters'; } }
+    if (s.sub && s.sub === s.group) { delete s.sub; F.push('dropped sub: the same as group'); }
     if (s.layout === 'clusters' && !s.group && !s.sections) { s.group = 'moment'; F.push('clusters need a group: by moment'); }
+    if (s.sub && (s.layout === 'pairs' || s.layout === 'timeline')) { F.push(LAYOUT_WORD[s.layout] + ' nests no groups: clusters'); s.layout = 'clusters'; }
+    if (s.per != null && s.layout === 'pairs') { delete s.per; F.push('pairs are two of each already'); }
+    if (s.per != null && !s.group && !s.sections) { s.group = 'moment'; if (['compare', 'strip', 'big', 'grid'].includes(s.layout)) s.layout = 'clusters'; F.push('the best of each: by moment'); }
     if (s.layout === 'pairs' && s.group && s.group !== 'burst' && s.group !== 'moment') { s.layout = 'clusters'; F.push('pairs come from bursts: clusters by ' + s.group); }
     if (s.layout === 'pairs' && s.order && s.order !== 'time') { delete s.order; F.push('pairs are in time order'); }
     if (s.layout === 'compare' && s.n != null && s.n > LIMIT.compareMax) { s.n = LIMIT.compareMax; F.push('side by side takes 4 at most: the first 4'); }
@@ -155,12 +179,23 @@
     if (g === 'burst') return p.burst != null ? ['b' + p.burst, 'burst · ' + clock(p.t)] : ['single', 'on their own'];
     if (g === 'place') return [p.row, p.rowName || 'scene'];
     if (g === 'moment') return [p.moment, 'moment · ' + clock(p.t)];
+    if (g === 'focus') return p.soft ? [1, 'soft'] : p.sharp == null ? [2, 'focus not measured'] : [0, 'sharp'];
+    if (g === 'exposure') return p.blown ? [0, 'blown'] : p.dark ? [1, 'dark'] : p.clip == null && p.sharp == null ? [3, 'not measured'] : [2, 'well exposed'];
+    if (g === 'subject') { if (p.faces != null ? p.faces > 0 : p.people) return [0, 'people'];   /* a face, not Vision's people label (it names hands at work too: those are details) */ const T = p.tags || []; if (T.some(x => VENUE.test(x))) return [2, 'venue']; return T.length || p.faces === 0 ? [1, T.length ? 'details' : 'no one in frame'] : [3, 'not read yet']; }
     if (g === 'person') { const f = p.faces; return f == null ? ['?', 'faces not read'] : f === 0 ? [0, 'no one'] : f === 1 ? [1, 'one person'] : f === 2 ? [2, 'two people'] : [3, 'groups of 3+']; }
     return ['all', 'all'];
   }
+  // the scene words (Vision's labels) that make a photo with no one in it the venue rather than a detail
+  const VENUE = /^(interior_room|room|hall|structure|building|architecture|brick|wall|ceiling|portal|tent|stage|outdoor|land|grass|path|fence|sky|tree|garden|street|house|venue|furniture|chandelier)$/;
   // moments without the Mac's FeaturePrint: photos in one row, each within 30 s of the one before (lumina-core's MOMENT.gap)
   function moments(P) { let m = 0, prev = null; P.forEach(p => { if (!prev || prev.row !== p.row || p.t == null || prev.t == null || p.t - prev.t > 30000) m++; p.moment = m; prev = p; }); }
 
+  // one group's sections over ids (kept in the order given): ranked groups in their fixed order, hours by the clock, the rest by their first photo
+  function groupBy(g, ids, byM, L, inner) { const M = new Map(); ids.forEach(id => { const [k, name] = groupKey(g, byM.get(id)); const key = String(k); if (!M.has(key)) M.set(key, { name, ids: [], k }); M.get(key).ids.push(id); });
+    const G = [...M.values()]; if (g === 'hour' || L === 'timeline' || RANKED.includes(g)) G.sort((a, b) => (a.k === '?') - (b.k === '?') || (a.k < b.k ? -1 : a.k > b.k ? 1 : 0));
+    return G.map(x => ({ name: x.name, ids: x.ids })); }
+  // a section's own time span: the break in the time axis says where each section sits in the day
+  const spanOf = (ids, byM) => { const T = ids.map(id => byM.get(id).t).filter(t => t != null).sort((a, b) => a - b); if (!T.length) return ''; const a = clock(T[0]), b = clock(T[T.length - 1]); return a === b ? a : a + '–' + b; };
   function compile(spec0, W) {
     const R = nearest(spec0), s = R.spec, L = s.layout, P0 = (W && W.photos) || [], by = new Map(P0.map(p => [String(p.id), p]));
     const P = P0.map(p => ({ ...p })); moments(P); const byM = new Map(P.map(p => [String(p.id), p]));
@@ -181,28 +216,33 @@
     // sections: given, or from the group (in the order their best photo comes), at most 8: the smallest join "the rest"
     let sections = null;
     if (s.sections) { const seen = new Set(); sections = s.sections.map(x => ({ name: x.name, ids: x.ids.map(String).filter(id => byM.has(id) && !seen.has(id) && (seen.add(id), true)), fold: !!x.fold })).filter(x => x.ids.length); ids = sections.flatMap(x => x.ids); }
-    else if (s.group && L !== 'pairs') { const M = new Map(); ids.forEach(id => { const [k, name] = groupKey(s.group, byM.get(id)); const key = String(k); if (!M.has(key)) M.set(key, { name, ids: [], k }); M.get(key).ids.push(id); });
-      let G = [...M.values()]; if (s.group === 'hour' || L === 'timeline') G.sort((a, b) => (a.k === '?') - (b.k === '?') || a.k - b.k);
-      if (G.length > LIMIT.sections) { const keep = G.slice().sort((a, b) => b.ids.length - a.ids.length).slice(0, LIMIT.sections - 1), set = new Set(keep); const rest = G.filter(g => !set.has(g)); G = G.filter(g => set.has(g)); G.push({ name: 'the rest · ' + rest.length + ' more ' + GROUP_WORD[s.group] + (rest.length === 1 ? '' : 's'), ids: rest.flatMap(g => g.ids) }); }
-      sections = G.map(g => ({ name: g.name, ids: g.ids })); }
+    else if (s.group && L !== 'pairs') { sections = groupBy(s.group, ids, byM, L);
+      if (s.sub) sections = sections.flatMap(x => { const G = groupBy(s.sub, x.ids, byM, 'clusters', true); return G.length < 2 ? [x] : G.map(y => ({ name: x.name + ' · ' + y.name, ids: y.ids })); });
+      if (sections.length > LIMIT.sections) { const keep = new Set(sections.slice().sort((a, b) => b.ids.length - a.ids.length).slice(0, LIMIT.sections - 1)), rest = sections.filter(g => !keep.has(g)); sections = sections.filter(g => keep.has(g)); sections.push({ name: 'the rest · ' + rest.length + ' more ' + GROUP_WORD[s.sub || s.group] + (rest.length === 1 ? '' : 's'), ids: rest.flatMap(g => g.ids) }); } }
+    // per: the best few of each section (by the order), the others set aside with the photos the view does not show
+    if (sections && s.per && L !== 'pairs') { sections = sections.map(x => ({ ...x, ids: x.ids.slice().sort((a, b) => { const u = KEY[order](byM.get(a)), w = KEY[order](byM.get(b)); return u === w ? 0 : dir === 'asc' ? u - w : w - u; }).slice(0, s.per) })); }
+    if (sections && L !== 'pairs') ids = sections.flatMap(x => x.ids);
     if (L === 'pairs') { const g = s.group || 'burst', M = new Map(); ids.forEach(id => { const p = byM.get(id), k = g === 'moment' ? 'm' + p.moment : p.burst != null ? 'b' + p.burst : null; if (k == null) return; if (!M.has(k)) M.set(k, []); M.get(k).push(id); });
       const pr = [...M.values()].filter(a => a.length >= 2).slice(0, LIMIT.pairs).map((a, i) => { const two = a.slice().sort((x, y) => KEY.score(byM.get(y)) - KEY.score(byM.get(x))).slice(0, 2); return { name: 'pair ' + (i + 1) + ' · ' + clock(byM.get(two[0]).t), ids: two }; });
       sections = pr; ids = pr.flatMap(x => x.ids); }
-    if (L === 'timeline' && !sections) { const M = new Map(); ids.forEach(id => { const [k, name] = groupKey(s.group || 'hour', byM.get(id)); const key = String(k); if (!M.has(key)) M.set(key, { name, ids: [], k }); M.get(key).ids.push(id); }); sections = [...M.values()].map(g => ({ name: g.name, ids: g.ids })); }
+    if (L === 'timeline' && !sections) sections = groupBy(s.group || 'hour', ids, byM, L);
+    if (sections) sections.forEach(x => { x.span = spanOf(x.ids, byM); });
+    // what the view leaves out is set aside, never hidden for good: folded under the view with its count (arranged views), back on esc
+    const inView = new Set(sections ? sections.flatMap(x => x.ids) : ids), aside = L === 'compare' || L === 'big' ? 0 : P.filter(p => !inView.has(String(p.id))).length;
     const ov = s.overlays || [], draw = ov.some(o => PIXEL.includes(o)) ? (sections ? sections.flatMap(x => x.ids) : ids).slice(0, LIMIT.draw) : [];
     const words = {}; if (ov.includes('why')) draw.forEach(id => { words[id] = WHY[order](byM.get(id)) || ''; });
     const flaws = {}; if (ov.includes('flaws')) draw.forEach(id => { const f = (byM.get(id).flaws || []).slice(0, 2); if (f.length) flaws[id] = f.join(' · '); });
     // the reply line: what is shown, how, and the answer when the view answers a question (the first photo is the answer)
     const first = ids.length ? byM.get(ids[0]) : null, nm = p => p && p.name ? p.name : '';
     const head = L === 'pairs' ? sections.length + (sections.length === 1 ? ' pair' : ' pairs') + ' from ' + GROUP_WORD[s.group || 'burst'] + 's'
-      : sections ? sections.length + (sections.length === 1 ? ' group' : ' groups') + (s.group ? ' by ' + GROUP_WORD[s.group] : '') + ' · ' + ids.length + (ids.length === 1 ? ' photo' : ' photos')
+      : sections ? (sections.length <= 4 && (RANKED.includes(s.group) || s.sections) ? sections.map(x => x.name + ' ' + x.ids.length).join(' · ') : sections.length + (sections.length === 1 ? ' group' : ' groups') + (s.group ? ' by ' + GROUP_WORD[s.group] + (s.sub ? ', then ' + GROUP_WORD[s.sub] : '') : '') + ' · ' + ids.length + (ids.length === 1 ? ' photo' : ' photos')) + (s.per ? ' · the best ' + (s.per === 1 ? 'one' : s.per) + ' of each' : '')
       : ids.length + (ids.length === 1 ? ' photo' : ' photos') + (s.only ? ' ' + ONLY_WORD[s.only] : '') + ' · ' + LAYOUT_WORD[L];
     const ans = !first || L === 'pairs' ? '' : order === 'sharpness' && first.sharp != null ? nm(first) + (dir === 'asc' ? ' softest' : ' sharpest') + ' · focus ' + Math.round(first.sharp * 100)
       : order === 'clipped' && first.clip != null && dir === 'desc' ? nm(first) + ' most clipped · ' + pct(first.clip) : order === 'faces' && first.faces != null ? nm(first) + ' · ' + WHY.faces(first)
       : order === 'score' && L === 'compare' ? nm(first) + ' first' : '';
     const note = s.group === 'person' ? 'no names yet: by faces' : s.group === 'place' ? 'places by scene' : '';
-    const say = !ids.length ? 'no photos ' + (s.only ? ONLY_WORD[s.only] : 'for this view') + ' · nothing changed' : [head, order !== 'time' || L === 'timeline' || dir === 'desc' ? orderWord(order, dir) : '', ans, note].filter(Boolean).join(' · ');
-    return { spec: s, fixed: R.fixed, layout: L, ids, sections, order, dir, overlays: ov, draw, words, flaws, caption: s.caption || '', count: ov.includes('count'), say, empty: !ids.length };
+    const say = !ids.length ? 'no photos ' + (s.only ? ONLY_WORD[s.only] : 'for this view') + ' · nothing changed' : [head, (order !== 'time' || L === 'timeline' || dir === 'desc') && !(sections && L !== 'pairs' && !s.per) ? orderWord(order, dir) : '', sections ? '' : ans, note, aside ? aside + ' set aside' : ''].filter(Boolean).join(' · ');
+    return { spec: s, fixed: R.fixed, layout: L, ids, sections, order, dir, overlays: ov, draw, words, flaws, caption: s.caption || '', count: ov.includes('count'), aside, say, empty: !ids.length };
   }
 
   // ——— the AI-off path: a typed phrase → a view (or a question when it can mean two). Small and conservative: it reads only asks that
@@ -213,14 +253,29 @@
     if (/\bhisto(gram)?s?\b/.test(t)) o.push('histogram'); if (/\bflaws?\b|\bwhat'?s wrong\b|\bproblems?\b/.test(t)) o.push('flaws'); if (/\bwhy\b|\bscores?\b|\bnumbers?\b/.test(t)) o.push('why'); if (/\bcounts?\b|\bhow many\b/.test(t)) o.push('count'); return o; }
   function onOf(t, ctx) { if (/\b(these|those|them|selected|selection)\b/.test(t)) return 'these'; if (/\b(keepers|kept|the keeps)\b/.test(t)) return 'kept'; if (/\b(the whole shoot|everything|all of (it|them)|all photos|the shoot)\b/.test(t)) return 'all'; if (/\bthis row\b|\bhere\b/.test(t)) return 'here'; if (/\b(this|this one|this stack|this burst)\b/.test(t) && ctx && ctx.these && ctx.these.length >= 2) return 'these'; return null; }
   function groupOf(t) { if (/\bby (the )?lens(es)?\b|\bper lens\b|\beach lens\b/.test(t)) return 'lens'; if (/\bby (the )?hour\b|\bper hour\b|\beach hour\b|\bhour by hour\b/.test(t)) return 'hour';
-    if (/\bby (person|people|who)\b|\bper person\b|\beach person\b/.test(t)) return 'person'; if (/\bby moments?\b|\bper moment\b|\beach moment\b/.test(t)) return 'moment'; if (/\bby (burst|bursts)\b|\bper burst\b|\beach burst\b/.test(t)) return 'burst'; if (/\bby (place|scene|location)s?\b|\bper (place|scene)\b|\beach (place|scene)\b/.test(t)) return 'place'; return null; }
+    if (/\bby (person|people|who)\b|\bper person\b|\beach person\b/.test(t)) return 'person'; if (/\bby moments?\b|\bper moment\b|\beach moment\b/.test(t)) return 'moment'; if (/\bby (burst|bursts)\b|\bper burst\b|\beach burst\b/.test(t)) return 'burst'; if (/\bby (place|scene|location)s?\b|\bper (place|scene)\b|\beach (place|scene)\b/.test(t)) return 'place';
+    if (/\bby how sharp\b|\bby (sharp|in focus) (and|vs|or) (soft|blurry|out of focus)\b/.test(t)) return 'focus'; if (/\bby (exposure|brightness|how (bright|exposed))\b/.test(t)) return 'exposure'; if (/\bby (subject|what'?s in (it|them))\b/.test(t)) return 'subject'; return null; }
   const add = (a, b) => [...new Set([...(a || []), ...b])];
-  function norm(text) { return ' ' + String(text || '').toLowerCase().replace(/[’`]/g, "'").replace(/\bwhats\b/g, "what's").replace(/\bwich\b|\bwhihc\b/g, 'which').replace(/\bsharpst\b|\bsharpes\b/g, 'sharpest').replace(/\bsidebyside\b|\bside-by-side\b/g, 'side by side').replace(/\bblwon\b|\bbloen\b/g, 'blown').replace(/\bevry\b|\bevery1\b/g, 'every').replace(/\bem\b/g, 'them').replace(/\bhistogramm?s?\b/g, 'histogram').replace(/[!?.,;:]+/g, ' ').replace(/\s+/g, ' ') + ' '; }
+  // the half of "by X then Y" that names a group with no "by": focus, exposure, subject, faces, hour …
+  function bare(x) { const t = ' ' + x.replace(/\b(by|into|split|group|sort|it|them|these)\b/g, ' ').trim() + ' ';
+    return /\b(sharp(ness)?|focus|how sharp|blur)\b/.test(t) ? 'focus' : /\b(exposure|brightness|blown)\b/.test(t) ? 'exposure' : /\b(subject|people vs|details)\b/.test(t) ? 'subject' : /\b(person|people|faces?|who)\b/.test(t) ? 'person' : /\b(hour|time)\b/.test(t) ? 'hour' : /\bmoments?\b/.test(t) ? 'moment' : /\bbursts?\b/.test(t) ? 'burst' : /\blens(es)?\b/.test(t) ? 'lens' : /\b(scene|place)s?\b/.test(t) ? 'place' : null; }
+  // an ask that sorts into sections by a quality: which group it names, or null
+  function secOf(t) {
+    if (/\b(sort|split|separate|divide|group|arrange|order|sections?)\b.*\b(by )?(how sharp|sharp(ness)?|focus|in focus)\b|\bsharp (ones )?(vs|versus|from|and|or) (the )?(soft|blurry)( ones)?\b|\bin focus (vs|versus|from|or) (out of focus|not)\b|\bsoft (ones )?(vs|versus) (the )?sharp\b/.test(t) && !/\bwhich\b|\bfirst\b/.test(t)) return 'focus';
+    if (/\bpeople (vs|versus|or|and|from|,) ?(the )?(details?|venue|decor|places?|things)\b|\bdetails? (vs|versus|and|or|from|,) ?(the )?(venue|people|decor)\b|\bvenue (vs|versus|and|or) (the )?(people|details?)\b|\bby (subject|what'?s in (it|them))\b|\b(sort|split|separate|group)\b.*\binto people\b/.test(t)) return 'subject';
+    if (/\b(sort|split|separate|divide|group)\b.*\bby (exposure|brightness|how (bright|exposed))\b|\bblown (ones )?(vs|versus|from|and) (the )?(rest|fine|ok|good)( ones)?\b|\b(too )?(bright|dark) (vs|versus|and) (the )?(dark|bright|rest)\b/.test(t)) return 'exposure';
+    return null; }
+  function norm(text) { return ' ' + String(text || '').toLowerCase().replace(/[’`]/g, "'").replace(/\bwhats\b/g, "what's").replace(/\bwich\b|\bwhihc\b/g, 'which').replace(/\bsharpst\b|\bsharpes\b/g, 'sharpest').replace(/\bsidebyside\b|\bside-by-side\b/g, 'side by side').replace(/\bblwon\b|\bbloen\b/g, 'blown').replace(/\bevry\b|\bevery1\b/g, 'every').replace(/\bem\b/g, 'them').replace(/\bppl\b/g, 'people').replace(/ (v|vs|v\.s|v\.|vs\.|v\.s\.) /g, ' vs ').replace(/\bhistogramm?s?\b/g, 'histogram').replace(/[!?.,;:]+/g, ' ').replace(/\s+/g, ' ') + ' '; }
   // follow-ups on the last view: change one thing, keep the rest
   function follow(t, last, ctx) {
     if (!last) return null; const s = JSON.parse(JSON.stringify(last)); let hit = false; const set = (k, v) => { s[k] = v; hit = true; };
     if (/^\s*(no|drop|hide|remove|without|clear|lose)( the)? (overlays?|marks|peaks|clipping|histograms?|words|scores|it)\s*$/.test(t)) { const o = ovOf(t); s.overlays = o.length ? (s.overlays || []).filter(x => !o.includes(x)) : []; if (!s.overlays.length) delete s.overlays; return { spec: s, follow: true }; }
     if (/^\s*(and |also |plus |add |with |now |show )*(the )?(focus peaks?|peaking|peaks|clipping( map)?|histograms?|flaws|scores|why|counts?)( too| as well| on (them|it|these))?\s*$/.test(t)) { set('overlays', add(s.overlays, ovOf(t))); }
+    // a sorted view: "then by focus" nests once; "just the best one" / "best 2 of each" keeps the best few of each section
+    if ((s.group || s.sections) && /^\s*(and |then |and then )+(split |sort |group )?(each |them |it )?(by |into )?\S/.test(t)) { const b = groupOf(t.replace(/^\s*(and |then |and then )+(split |sort |group )?(each |them |it )?(by |into )?/, ' by ')) || bare(t.replace(/^\s*(and |then |and then )+/, ''));
+      if (b && s.group && b !== s.group && !s.sections) { s.sub = b; if (s.layout === 'pairs' || s.layout === 'timeline') s.layout = 'clusters'; return { spec: s, follow: true }; } }
+    { const m = (s.group || s.sections) && s.layout !== 'pairs' ? /^\s*(just |only )?(the )?(best|top|sharpest) ?(one|two|three|four|\d)?( of (each|them|every one))?\s*$|^\s*(just |only )?(one|two|three|four|\d) (of|from) each\s*$/.exec(t) : null;
+      if (m) { const w = m[4] || m[8]; s.per = Math.max(1, Math.min(LIMIT.per, w ? N_WORDS[w] || +w : 1)); if (!s.order || s.order === 'time') s.order = m[3] === 'sharpest' ? 'sharpness' : 'score'; delete s.n; return { spec: s, follow: true }; } }
     const g = groupOf(t); if (g && /^\s*(now |then |and |ok |instead )*(group |split |cluster )?(it |them |these )?by\b|^\s*(now |and )?(per|each) /.test(t)) { set('group', g); delete s.sections; if (['compare', 'strip', 'big', 'grid'].includes(s.layout)) s.layout = 'clusters'; if (s.layout === 'timeline' && g !== 'hour' && g !== 'moment') s.layout = 'clusters'; }
     if (/^\s*(as a |in a |make it a |just a )?grid( instead)?\s*$/.test(t)) { set('layout', 'grid'); delete s.group; delete s.sections; }
     if (/^\s*(side by side|compare( them)?)( instead)?\s*$/.test(t)) { set('layout', 'compare'); delete s.group; delete s.sections; }
@@ -238,6 +293,15 @@
     ctx = ctx || {}; const t = norm(text); if (t.trim().length < 3 || t.length > 220) return null;
     const f = follow(t, ctx.last, ctx); if (f) return f;
     const ov = ovOf(t), on = onOf(t, ctx), n = nOf(t), g = groupOf(t), sp = (o) => { const s = { v: 1, ...o }; if (on && !s.on) s.on = on; if (n && !s.n && s.layout !== 'compare') s.n = n; return { spec: s }; };
+    // a sort into sections (owner 2026-12-04: "a non destructive … temp view with separations and break up the time axis"): sharp vs soft,
+    // people vs details vs venue, blown vs the rest, the best of each moment; a second "then by …" nests once. Each section keeps its time rows.
+    const act = /\b(keep|keeps|reject|delete|remove|bin|mark|flag|pick|star|rate|export|copy|move)\b/.test(t);   // a sort that also acts is the line's
+    const sec = (g, o) => { const r = sp({ layout: 'clusters', group: g, ...o, overlays: add(add(['count'], (o && o.overlays) || []), ov.filter(x => x !== 'count')) }); if (o && o.per) delete r.spec.n; return r; };
+    const thenM = !act && /^(.*)\bthen\b(.*)$/.exec(t); if (thenM) { const g1 = groupOf(thenM[1]) || secOf(thenM[1]) || bare(thenM[1]), g2 = groupOf(thenM[2]) || secOf(thenM[2]) || bare(thenM[2]); if (g1 && g2 && g1 !== g2) return sec(g1, { sub: g2 }); }
+    if (!act) { const g1 = secOf(t); if (g1) return sec(g1, g1 === 'focus' ? { order: 'sharpness' } : {}); }
+    if (!act) { const m = /\b(?:the )?(best|top|sharpest|strongest)(?: (\d|one|two|three|four))?(?: (?:one|ones|shot|shots|photo|photos|frame|frames))? (?:of|from|in|for) (?:each|every|the) (moment|burst|hour|scene|place|lens|person)s?\b/.exec(t);
+      if (m) { const G = { moment: 'moment', burst: 'burst', hour: 'hour', scene: 'place', place: 'place', lens: 'lens', person: 'person' }[m[3]], k = m[2] ? N_WORDS[m[2]] || +m[2] : /\bside by side\b|\bcompare\b|\bnext to each other\b/.test(t) ? 3 : 1;
+        return sec(G, { order: m[1] === 'sharpest' ? 'sharpness' : 'score', per: Math.max(1, Math.min(LIMIT.per, k)), overlays: add(['why'], ov.filter(x => x !== 'count')) }); } }
     // which is sharpest / in focus? → side by side, the sharpest first, peaks to show where
     if (/\bwhich\b.*\b(sharpest|sharp|in focus|best focus|crispest|least blurry)\b|\b(sharpest|crispest) (one|of (these|them|this|those))\b|\bcompare (the )?(focus|sharpness)\b/.test(t)) {
       const s = { layout: 'compare', order: 'sharpness', overlays: add(['peaks', 'why'], ov.filter(o => o !== 'count')) }; if (n) s.n = Math.max(2, Math.min(4, n));
@@ -254,13 +318,10 @@
     if (/\b(which|what'?s|any|show)\b.*\b(soft|blurry|out of focus|missed focus|focus missed)\b/.test(t)) return sp({ layout: 'grid', only: 'soft', order: 'sharpness', dir: 'asc', overlays: add(['peaks', 'why'], ov.filter(o => o !== 'count')) });
     if (/\bmost faces\b|\b(faces|people) first\b|\bbiggest groups?\b|\bgroup (shots|photos)\b/.test(t)) return sp({ layout: 'grid', order: 'faces', overlays: add(['why'], ov.filter(o => o !== 'count')) });
     if (/\bpairs?\b|\bnear[ -]?duplicates?\b|\bretakes?\b.*\b(side by side|together|compare)\b|\bdoubles\b/.test(t)) return sp({ layout: 'pairs', group: 'burst', overlays: add(['why'], ov.filter(o => o !== 'count')) });
-    // side by side / compare (what? the selection, else the question below)
-    if (/\bside by side\b|\bcompare\b|\bhead to head\b/.test(t)) {
-      const s = { layout: 'compare', overlays: ov.filter(o => o !== 'count') }; if (!s.overlays.length) delete s.overlays; if (n) s.n = Math.max(2, Math.min(4, n));
-      if ((!on || on === 'these') && !(ctx.these && ctx.these.length >= 2)) return { ask: 'side by side: which ones?', choices: ['the best 4 here', 'the sharpest 4 here'], specs: [{ v: 1, layout: 'compare', on: 'shown', order: 'score', overlays: ['why'] }, { v: 1, layout: 'compare', on: 'shown', order: 'sharpness', overlays: ['peaks', 'why'] }] };
-      return sp(s); }
-    // a view asked for with nothing to say which: one question, three answers
-    if (/^\s*(group|cluster|split)( them| these| it| everything| the shoot)?( up)?\s*$/.test(t)) return { ask: 'group them by what?', choices: ['faces', 'hour', 'lens'], specs: ['person', 'hour', 'lens'].map(g => ({ v: 1, layout: 'clusters', group: g, overlays: ['count'] })) };
+    // side by side with a pixel overlay (peaks, clipping, histograms) is a view; the plain one is the line's own compare
+    if (/\bside by side\b|\bcompare\b|\bhead to head\b/.test(t) && ov.some(o => o === 'peaks' || o === 'clipping' || o === 'histogram')) { const s = { layout: 'compare', overlays: ov.filter(o => o !== 'count') }; if (n) s.n = Math.max(2, Math.min(4, n)); if (!on && !(ctx.these && ctx.these.length >= 2)) s.on = 'shown'; return sp(s); }
+    // "compare these", "side by side", "group these" are the line's (its own compare view, its stacks); a bare "sort these" asks how
+    if (/^\s*(sort|organi[sz]e|lay out|break up|section)( them| these| it| everything| the shoot)?( out| up| into (sections|groups))?\s*$|^\s*(sort|lay|break)( them| these| it)( out| up)\s*$/.test(t)) return { ask: 'sort them how?', choices: ['sharp · soft', 'people · details · venue', 'by moment'], specs: [{ v: 1, layout: 'clusters', group: 'focus', order: 'sharpness', overlays: ['count'] }, { v: 1, layout: 'clusters', group: 'subject', overlays: ['count'] }, { v: 1, layout: 'clusters', group: 'moment', overlays: ['count'] }].map(x => (on ? { ...x, on } : x)) };
     if (/^\s*(show me |make |give me |draw )?(a |some )?(view|layout|visual|overview)( of (it|this|them|the shoot))?\s*$/.test(t)) return { ask: 'which view?', choices: ['the sharpest side by side', 'by faces', "what's blown"], specs: [{ v: 1, layout: 'compare', on: 'shown', order: 'sharpness', overlays: ['peaks', 'why'] }, { v: 1, layout: 'clusters', group: 'person', overlays: ['count'] }, { v: 1, layout: 'grid', on: 'all', only: 'blown', order: 'clipped', overlays: ['clipping', 'why'] }] };
     if (/\btimeline\b|\bover the (day|evening|night)\b|\bhour by hour\b|\bthrough the day\b|\bhow the day went\b/.test(t)) return sp({ layout: 'timeline', group: g === 'moment' ? 'moment' : 'hour', overlays: add(['count'], ov.filter(o => o !== 'count')) });
     if (/\b(one|it) (big|large)\b|\bbig (frame|one|view)\b|\bwith a filmstrip\b|\bfilm ?strip\b/.test(t)) return sp({ layout: 'big' });
@@ -277,6 +338,7 @@
   const Mo = () => root.LuminaMotion;
   // the page's own words where the Mac has not judged a photo: lumina-measure's clip (% of the 360 px preview at 250+) and sharpness
   const BLOWN = 1, SOFT = 0.2;
+  const spanOfIds = (pg, ids) => { const W = pg._vwW; if (!W) return ''; return spanOf(ids, W); };
   const pageFlaws = (p, a) => [(p.clip || 0) >= BLOWN ? 'clipped ' + pct(p.clip) : '', p.soft || (a.sharp != null && a.sharp < SOFT) ? 'soft' : ''].filter(Boolean);
   const P = {
     // the world: the page's own measures and the judged signals, nothing new is measured to compile a view
@@ -289,23 +351,29 @@
         const sc = LA && LA.pickScore ? LA.pickScore({ ...a, ...(j ? { focus: j.focus, hi: j.hi, shut: j.shut, subSharp: j.s, expo: j.expo } : {}) }) : null;
         return { id, name: (root.LuminaV4 && LuminaV4.fmt ? LuminaV4.fmt.base(p.file) : p.file), t: p.notime || isNaN(t) ? null : t, sharp: a.sharp != null ? a.sharp : null, faces: a.faces != null ? a.faces : null, clip: p.nopv || p.unread ? null : p.clip != null ? p.clip : null,
           score: sc, lens: p.lens || (p.fl ? p.fl + ' mm' : null), row: p.mi, rowName: r && r.m ? String(r.m.time || '').slice(0, 40) : '', burst: g && g.frames.length > 1 ? p.gid : null, kept: s.marks[id] === 'keep' && !s.flags[id],
-          people: !!a.people, shut: j ? j.shut === true : false, soft: !!(p.soft || (j && j.focus === 'behind') || (a.sharp != null && a.sharp < SOFT)), blown: !!((j && j.hi && j.hi !== 'none') || (!p.nopv && !p.unread && (p.clip || 0) >= BLOWN)), flaws: words.length ? words : pageFlaws(p, a) }; });
+          people: !!a.people, tags: a.tags || [], dark: !!(j && (j.expo === 'lift' || j.expo === 'grain')), shut: j ? j.shut === true : false, soft: !!(p.soft || (j && j.focus === 'behind') || (a.sharp != null && a.sharp < SOFT)), blown: !!((j && j.hi && j.hi !== 'none') || (!p.nopv && !p.unread && (p.clip || 0) >= BLOWN)), flaws: words.length ? words : pageFlaws(p, a) }; });
       return { photos, shown, these, here }; },
     // the view: an arrangement of the page (bands, or one ordered set), or its side-by-side pane, or its one-at-a-time view; and one element
     // with the overlays. One undo entry holds the arrangement and the elements as they were; esc takes the view away in one press.
     vwRender(spec) { const s = this.state; if (s.view !== 'cull' || !this.data.order.length) return { ok: false, why: 'views are on Sort' }; if (s.tv) this.tvClose(true);
-      const W = this.vwWorld(), plan = compile(spec, W); if (plan.empty) { this.say(plan.say); return { ok: false, why: plan.say, said: [plan.say] }; }
+      const W = this.vwWorld(), plan = compile(spec, W); this._vwW = new Map(W.photos.map(p => [String(p.id), p])); if (plan.empty) { this.say(plan.say); return { ok: false, why: plan.say, said: [plan.say] }; }
       const prev = { cv: s.cv || null, els: s.els || null, unf: !!s.unf, sel: s.sel || {} }, tag = 'vw' + (++this._vwN || (this._vwN = 1)), L = plan.layout, EL = (s.els || []).filter(e => !String(e.id).startsWith('vw-'));
       const lab = describe(plan.spec), arranged = L !== 'compare' && L !== 'big';
       const live = this.vwCur(), base = live ? live.base : prev; if (live && live.arranged && !arranged) { const st0 = this.cvNow && this.cvNow(); if (st0 && st0._vw) this.cvGo(-1, true, true); }
       let ok = true; const els = [];
       if (L === 'big') { const r = this.tvOpen('strip', plan.ids, {}); ok = !!(r && r.ok); }
       else if (L === 'compare') { els.push({ op: 'el', kind: 'compare', id: 'vw-cmp', tag, ids: plan.ids, title: plan.caption || (plan.order === 'sharpness' ? 'which is sharpest' : plan.order === 'clipped' ? 'most clipped' : 'side by side') }); }
-      else if (plan.sections) ok = this.cvArrange({ bands: plan.sections.map(x => ({ name: x.name, ids: x.ids })), label: lab });
-      else ok = this.cvArrange(plan.order === 'time' && plan.dir === 'asc' && L !== 'strip' ? { ids: plan.ids, label: lab } : { ids: plan.ids, groupBy: 'none', orderBy: 'sharp', label: lab });
-      let step = null; if (ok && arranged) { const c = this._cvP || this.state.cv; step = c && c.steps[c.at]; if (step) { Object.defineProperty(step, '_vw', { value: tag, configurable: true }); Object.defineProperty(step, '_vwOrd', { value: true, configurable: true }); } }
+      // sections are the page's bands: each keeps its own time rows under a divider (its name and count), so the time axis breaks at each one
+      // and is whole again on esc; a set the view picks out in time order is one band; the photos it leaves out fold into the last band, set aside
+      const flat = !plan.sections && (L === 'strip' || plan.order !== 'time' || plan.dir !== 'asc'), bands = plan.sections ? plan.sections : !flat && plan.aside ? [{ name: lab, ids: plan.ids, span: spanOfIds(this, plan.ids) }] : null;
+      if (L === 'big' || L === 'compare') {}
+      else if (bands) ok = this.cvArrange({ bands: bands.map(x => ({ name: x.name, ids: x.ids })), label: lab });
+      else ok = this.cvArrange(!flat ? { ids: plan.ids, label: lab } : { ids: plan.ids, groupBy: 'none', orderBy: 'sharp', label: lab });
+      let step = null; if (ok && arranged) { const c = this._cvP || this.state.cv; step = c && c.steps[c.at]; if (step) { Object.defineProperty(step, '_vw', { value: tag, configurable: true }); Object.defineProperty(step, '_vwOrd', { value: !bands, configurable: true });
+        const B = step.bands, last = B && B[B.length - 1]; if (last && last.rest) { last.name = 'set aside'; step.bandOff = { ...(step.bandOff || {}), [B.length - 1]: true }; this.cvSet(this.state.cv, true); } } }
       if (!ok) { const why = 'that view does not fit here'; this.say(why); return { ok: false, why, said: [why] }; }
-      if (plan.sections && plan.count) plan.sections.slice(0, LIMIT.sections).forEach((x, k) => els.push({ op: 'el', kind: 'pill', id: 'vw-n' + k, tag, at: 'band:' + k, text: x.ids.length + (x.ids.length === 1 ? ' photo' : ' photos') }));
+      if (bands) bands.slice(0, LIMIT.sections).forEach((x, k) => { if (x.span && !String(x.name).includes(x.span)) els.push({ op: 'el', kind: 'pill', id: 'vw-n' + k, tag, at: 'band:' + k, text: x.span }); });
+      else if (flat && plan.aside && arranged) els.push({ op: 'el', kind: 'pill', id: 'vw-aside', tag, at: 'row:' + plan.ids[0], text: plan.aside + ' set aside · esc brings them back' });
       if (plan.caption && plan.overlays.includes('caption') && L !== 'compare') els.push({ op: 'el', kind: 'caption', id: 'vw-cap', tag, at: plan.sections ? 'band:0' : plan.ids[0], text: plan.caption });
       if (plan.draw.length) els.push({ op: 'el', kind: 'view', id: 'vw-ov', tag, ids: plan.draw, ov: plan.overlays.filter(o => PIXEL.includes(o)), words: plan.words, flaws: plan.flaws });
       this._elFor = this.real || this._sample || null; (this._vwT = this._vwT || {})[tag] = { tag, arranged, spec: plan.spec, layout: L, prev, base }; this._vwTv = L === 'big' ? tag : null;
@@ -364,13 +432,35 @@
     + (s.only && (s.group || ['compare', 'pairs', 'timeline', 'strip'].includes(s.layout)) ? ' · ' + ONLY_WORD[s.only] : '') + (s.order && s.order !== 'time' ? ' · ' + orderWord(s.order, s.dir || 'desc') : '')).slice(0, 40); }
   function install(C) {
     for (const k of Object.keys(P)) { if (Object.prototype.hasOwnProperty.call(C.prototype, k)) throw new Error('lumina-views.js: the page already has ' + k); C.prototype[k] = P[k]; }
-    if (C.CV_ELEMS && !C.CV_ELEMS.view) C.CV_ELEMS.view = ELEM;
+    // internal: only the vw op lays it, so it is kept off the element catalogue the line and planners read (not enumerable)
+    if (C.CV_ELEMS && !C.CV_ELEMS.view) Object.defineProperty(C.CV_ELEMS, 'view', { value: ELEM, enumerable: false, configurable: true });
     if (C.CV_OPS && !C.CV_OPS.vw) C.CV_OPS.vw = { target: null, change: false, cost: 'view', args: { spec: 'obj' }, need: ['spec'],
       can(o) { const s = this.state; return s.view !== 'cull' ? 'views are on Sort' : !this.data.order.length ? 'no photos' : true; },
       preview(o) { const p = compile(o.spec, this.vwWorld()); return { ids: p.ids, say: p.say, land: null }; },
       apply(o) { return this.vwRender(o.spec); }, describe(o) { return describe(nearest(o.spec).spec); } };
   }
   const LC = root.LuminaCanvas; if (LC && typeof LC.install === 'function' && !LC._views) { const base = LC.install; LC.install = function (C) { const r = base.apply(this, arguments); install(C); return r; }; LC._views = true; }
-  const LuminaViews = { GRAMMAR, SCHEMA, validate, nearest, compile, fromText, install, renderView: spec => root.luminaCanvas ? root.luminaCanvas.do({ op: 'vw', spec }) : { ok: false, why: 'no canvas' } };
-  root.LuminaViews = LuminaViews; if (typeof module !== 'undefined' && module.exports) module.exports = LuminaViews;
+  Object.keys(SCHEMA.properties).forEach(k => { if (DESC[k]) SCHEMA.properties[k].description = DESC[k]; });
+  // the views worth knowing by name: what a planner (ask-reason) puts beside the schema, and what the line's question cards offer
+  const CATALOG = [
+    { name: 'sharpest side by side', use: 'which is sharpest / in focus?', spec: { v: 1, layout: 'compare', order: 'sharpness', overlays: ['peaks', 'why'] } },
+    { name: 'best side by side', use: 'which is best / the keeper?', spec: { v: 1, layout: 'compare', order: 'score', overlays: ['why', 'flaws'] } },
+    { name: 'sharp · soft', use: 'sort these by how sharp; separate the soft ones', spec: { v: 1, layout: 'clusters', group: 'focus', order: 'sharpness', overlays: ['count'] } },
+    { name: 'people · details · venue', use: 'people vs details vs venue', spec: { v: 1, layout: 'clusters', group: 'subject', overlays: ['count'] } },
+    { name: 'blown · dark · well exposed', use: 'split by exposure; blown vs the rest', spec: { v: 1, layout: 'clusters', group: 'exposure', overlays: ['count'] } },
+    { name: 'best of each moment', use: 'best of each moment side by side', spec: { v: 1, layout: 'clusters', group: 'moment', order: 'score', per: 3, overlays: ['count', 'why'] } },
+    { name: 'by faces', use: 'did I get everyone? who is in it?', spec: { v: 1, layout: 'clusters', group: 'person', order: 'score', overlays: ['count'] } },
+    { name: 'by faces, then focus', use: 'by person, then sharp vs soft', spec: { v: 1, layout: 'clusters', group: 'person', sub: 'focus', overlays: ['count'] } },
+    { name: "what's blown", use: "what's blown / clipped?", spec: { v: 1, layout: 'grid', on: 'all', only: 'blown', order: 'clipped', overlays: ['clipping', 'why'] } },
+    { name: "what's soft", use: 'which are soft / missed focus?', spec: { v: 1, layout: 'grid', only: 'soft', order: 'sharpness', dir: 'asc', overlays: ['peaks', 'why'] } },
+    { name: 'eyes shut', use: 'any eyes shut?', spec: { v: 1, layout: 'grid', only: 'eyes-shut', overlays: ['flaws'] } },
+    { name: 'retakes in pairs', use: 'the retakes / near duplicates side by side', spec: { v: 1, layout: 'pairs', group: 'burst', overlays: ['why'] } },
+    { name: 'timeline', use: 'how the day went, hour by hour', spec: { v: 1, layout: 'timeline', group: 'hour', overlays: ['count'] } },
+    { name: 'by lens', use: 'show them by lens', spec: { v: 1, layout: 'clusters', group: 'lens', overlays: ['count'] } },
+    { name: 'one large', use: 'one big with a filmstrip', spec: { v: 1, layout: 'big' } }];
+  const renderView = spec => root.luminaCanvas ? root.luminaCanvas.do({ op: 'vw', spec }) : { ok: false, why: 'no canvas' };
+  const LuminaViews = { GRAMMAR, SCHEMA, CATALOG, validate, nearest, compile, fromText, install, renderView };
+  root.LuminaViews = LuminaViews;
+  // the contract with the ask line's planner (ask-reason): it reads schema and catalog, checks a spec, renders it; it never builds a view itself
+  root.luminaViews = { schema: SCHEMA, validate: spec => { const v = validate(spec), m = v.ok ? { spec, fixed: [] } : nearest(spec); return { ok: v.ok, errs: v.errs, nearest: m.spec, fixed: m.fixed }; }, render: renderView, catalog: () => CATALOG.map(x => ({ ...x, spec: JSON.parse(JSON.stringify(x.spec)) })) }; if (typeof module !== 'undefined' && module.exports) module.exports = LuminaViews;
 })(typeof window !== 'undefined' ? window : globalThis);

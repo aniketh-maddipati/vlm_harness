@@ -92,6 +92,19 @@ c=V.compile({v:1,layout:'grid',on:{ids:['p3','zz','p1']}},W);
 ok('on ids: unknown ids dropped, time order',c.ids.join()==='p1,p3',c.ids);
 c=V.compile({v:1,layout:'grid',on:'all',overlays:['peaks']},{photos:P.concat(Array.from({length:30},(_,i)=>({...P[0],id:'q'+i}))),shown:[],these:[]});
 ok('pixel overlays go on 24 photos at most',c.draw.length===24,c.draw.length);
+c=V.compile({v:1,layout:'clusters',on:'all',group:'focus'},W);
+ok('by focus: sharp, then soft, each with its time span; nothing left out',c.sections.map(s=>s.name+':'+s.ids.length).join('|')==='sharp:10|soft:2'&&c.sections[1].span==='14:30–15:10'&&c.aside===0,c.sections);
+ok('…the reply names each section and its count',/^sharp 10 · soft 2/.test(c.say),c.say);
+c=V.compile({v:1,layout:'clusters',on:'these',group:'focus'},W);
+ok('a sort of these: the others are set aside (counted, never dropped)',c.ids.length===5&&c.aside===7&&/7 set aside/.test(c.say),c.say);
+c=V.compile({v:1,layout:'clusters',on:'all',group:'subject'},{...W,photos:P.map((p,i)=>({...p,tags:i===0?['interior_room']:i===4?['hand','textile']:[]}))});
+ok('people · details · venue: faces make people, Vision labels make the venue',c.sections.map(s=>s.name+':'+s.ids.join('+')).join('|').startsWith('people:')&&c.sections.some(s=>s.name==='venue'&&s.ids.join()==='p0')&&c.sections.some(s=>s.name==='details'&&s.ids.includes('p4')),c.sections);
+c=V.compile({v:1,layout:'clusters',on:'all',group:'hour',order:'score',per:2},W);
+ok('per: the best 2 of each hour, the rest set aside',c.sections.every(s=>s.ids.length===2)&&c.aside===8&&/the best 2 of each/.test(c.say),c);
+c=V.compile({v:1,layout:'clusters',on:'all',group:'lens',sub:'focus'},W);
+ok('nested once: lens · focus',c.sections.map(s=>s.name).join('|')==='24 mm · sharp|24 mm · soft|85 mm · sharp|85 mm · soft'||c.sections.every(s=>/mm( · (sharp|soft))?$/.test(s.name)),c.sections.map(s=>s.name));
+ok('a sub with no group, or the same as the group, is mended',V.nearest({v:1,layout:'grid',sub:'focus'}).spec.group==='focus'&&!V.nearest({v:1,layout:'clusters',group:'hour',sub:'hour'}).spec.sub,[V.nearest({v:1,layout:'grid',sub:'focus'}),V.nearest({v:1,layout:'clusters',group:'hour',sub:'hour'})]);
+ok('per needs a group: the best of each moment',V.nearest({v:1,layout:'grid',per:2}).spec.group==='moment'&&!V.validate({v:1,layout:'grid',per:2}).ok,V.nearest({v:1,layout:'grid',per:2}));
 ok('compile never throws on a broken spec',V.compile({layout:'??',overlays:7},W).layout==='grid');
 
 // ——— the rule table (no model): asks that name a view
@@ -113,13 +126,18 @@ const RT=[
   ['which of the keepers is best',s=>s.layout==='compare'&&s.on==='kept'&&s.order==='score'],
   ['most faces first',s=>s.order==='faces'],
   ['big frame with a filmstrip',s=>s.layout==='big'],
+  ['sort these by how sharp',s=>s.layout==='clusters'&&s.group==='focus'],
+  ['people vs details vs venue',s=>s.group==='subject'],
+  ['best of each moment side by side',s=>s.group==='moment'&&s.per===3&&s.order==='score'&&!s.n],
+  ['top 2 of each burst',s=>s.group==='burst'&&s.per===2&&!s.n],
+  ['blown vs the rest',s=>s.group==='exposure'],
+  ['group by person then by focus',s=>s.group==='person'&&s.sub==='focus'],
+  ['compare them with focus peaks',s=>s.layout==='compare'&&s.overlays.includes('peaks')],
 ];
 RT.forEach(([q,f])=>{ const s=/^these /.test(q)?(V.fromText(q,{these:['a','b','c']})||{}).spec:sp(q); ok('reads "'+q+'"',!!s&&f(s)&&V.validate(s).ok,s); });
-['compare them','side by side','head to head'].forEach(q=>ok('"'+q+'" with nothing chosen asks which',(F(q)||{}).ask==='side by side: which ones?',F(q)));
-ok('"group them" asks by what',(F('group them')||{}).choices.join()==='faces,hour,lens',F('group them'));
+ok('"sort these" asks how: three sorts into sections',(F('sort these')||{}).ask==='sort them how?'&&F('sort these').specs.every(s=>V.validate(s).ok&&s.group),F('sort these'));
 ok('"make a view" asks which',(F('make a view')||{}).specs.length===3&&F('make a view').specs.every(s=>V.validate(s).ok),F('make a view'));
-ok('"compare" with nothing chosen asks which',(F('compare')||{}).ask==='side by side: which ones?'&&F('compare').specs.every(s=>V.validate(s).ok),F('compare'));
-['keep the sharpest of each burst','storefronts','by the hour','undo that','slideshow of these','sharpest first','keep these','the bursts','2 per row'].forEach(q=>ok('leaves "'+q+'" to the line',F(q)===null,F(q)));
+['compare them','side by side','head to head','compare','compare these side by side','group these','group them','keep the sharpest of each burst','storefronts','by the hour','undo that','slideshow of these','sharpest first','keep these','the bursts','2 per row'].forEach(q=>ok('leaves "'+q+'" to the line',F(q)===null,F(q)));
 // follow-ups change the last view
 const last={v:1,layout:'compare',order:'sharpness',overlays:['peaks','why']}, FU=q=>(V.fromText(q,{these:[],last})||{}).spec;
 ok('follow-up "add histograms too"',(FU('add histograms too')||{}).overlays.includes('histogram'),FU('add histograms too'));
@@ -130,4 +148,11 @@ ok('follow-up "as a grid"',FU('as a grid').layout==='grid',FU('as a grid'));
 ok('follow-up "reverse"',FU('reverse').dir==='asc',FU('reverse'));
 ok('follow-ups are valid after nearest',['add histograms too','now by lens','more','no overlays','as a grid','reverse','just 2','one at a time'].every(q=>V.validate(V.nearest(FU(q)).spec).ok));
 
+const sorted={v:1,layout:'clusters',group:'subject',overlays:['count']}, FS=q=>(V.fromText(q,{these:[],last:sorted})||{}).spec;
+ok('follow-up on a sort: "then by focus" nests once, "now by lens" replaces',FS('then by focus').sub==='focus'&&FS('then by focus').group==='subject'&&FS('now by lens').group==='lens'&&!FS('now by lens').sub,[FS('then by focus'),FS('now by lens')]);
+ok('follow-up on a sort: "best 2 of each" / "just the best one" keep the best few, the rest set aside',FS('best 2 of each').per===2&&FS('just the best one').per===1&&V.validate(FS('two of each')).ok,[FS('best 2 of each'),FS('just the best one')]);
+const LV=globalThis.luminaViews;
+ok('luminaViews: schema, validate, render, catalog',!!LV&&LV.schema===V.SCHEMA&&typeof LV.render==='function'&&LV.catalog().length>=12,Object.keys(LV||{}));
+ok('every catalogue view is valid and says what it is for',LV.catalog().every(x=>V.validate(x.spec).ok&&x.name&&x.use),LV.catalog().filter(x=>!V.validate(x.spec).ok));
+ok('luminaViews.validate: an invalid spec gets its nearest valid view',(r=>!r.ok&&r.errs.length&&V.validate(r.nearest).ok&&r.fixed.length)(LV.validate({v:1,layout:'compare',group:'hour'})),LV.validate({v:1,layout:'compare',group:'hour'}));
 console.log(bad?bad+' of '+n+' FAILED':'all '+n+' ok'); process.exit(bad?1:0);

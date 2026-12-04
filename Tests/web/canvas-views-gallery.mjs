@@ -12,11 +12,12 @@ deadline('canvas-views-gallery.mjs', 900);
 const shoot = process.argv[2]; if (!shoot || !fs.existsSync(shoot)) { console.error('usage: node Tests/web/canvas-views-gallery.mjs <shoot dir> [out] [faces.json]'); process.exit(2); }
 const out = process.argv[3] || path.join(os.homedir(), 'LuminaEvidence/canvas-views/gallery'); fs.mkdirSync(out, { recursive: true });
 for (const f of fs.readdirSync(out)) if (/\.png$|\.json$/.test(f)) fs.rmSync(path.join(out, f));
-const facesFile = process.argv[4] || path.join(os.homedir(), 'LuminaEvidence/canvas-views/mehendi-faces.json');
+const facesFile = process.argv[4] || [path.join(os.homedir(), 'LuminaEvidence/canvas-views/mehendi-tags.json'), path.join(os.homedir(), 'LuminaEvidence/canvas-views/mehendi-faces.json')].find(f => fs.existsSync(f));
 const W = 1440, H = 900, browser = await pw.chromium.launch(), bridge = new Bridge();
 const files = fs.readdirSync(shoot).filter(f => /\.arw$/i.test(f) && !f.startsWith('._')).sort();
-if (fs.existsSync(facesFile)) { const F = JSON.parse(fs.readFileSync(facesFile, 'utf8')), base = path.basename(shoot); bridge.tags = {};
-  for (const f of files) if (F[f] != null) bridge.tags[base + '/' + f] = { labels: F[f] > 0 ? ['person', 'people'] : [], faces: F[f], text: [] }; }
+if (facesFile && fs.existsSync(facesFile)) { const F = JSON.parse(fs.readFileSync(facesFile, 'utf8')), base = path.basename(shoot); bridge.tags = {};
+  // {file: faces} or {file: {faces, labels}} (Vision's face rectangles and scene labels, as SetsTags gives them)
+  for (const f of files) if (F[f] != null) { const o = typeof F[f] === 'number' ? { faces: F[f], labels: [] } : F[f]; bridge.tags[base + '/' + f] = { labels: o.faces > 0 ? [...new Set(o.labels.concat(['people']))] : o.labels, faces: o.faces, text: [] }; } }
 const { page, errors } = await open(browser, bridge, { ask: true, size: [W, H] });
 bridge.pending = shoot; await page.evaluate(() => __lumina.openFolder());
 await page.waitForFunction(n => { const l = __lumina.logic(); return l.real && l.real.length === n && !l.state.realLoad; }, files.length, { timeout: 240000 });
@@ -36,6 +37,15 @@ const V = [
   ['which-is-sharpest', 'which is sharpest?', big],
   ['every-aunt', 'did I get every aunt?'],
   ['whats-blown', "what's blown?"],
+  // sorts into sections (owner 2026-12-04): non-destructive, a divider per section with its count and time span, the time axis broken per section, the rest set aside (folded)
+  ['sort-by-how-sharp', 'sort these by how sharp', D.order.slice(0, 60)],
+  ['people-details-venue', 'people vs details vs venue'],
+  ['best-of-each-moment', 'best of each moment side by side'],
+  ['blown-vs-the-rest', 'blown vs the rest'],
+  ['sections-focus-all', { v: 1, layout: 'clusters', on: 'all', group: 'focus', order: 'sharpness', overlays: ['count'] }],
+  ['sections-person-then-focus', { v: 1, layout: 'clusters', on: 'all', group: 'person', sub: 'focus', overlays: ['count'] }],
+  ['sections-hour-best-2', { v: 1, layout: 'clusters', on: 'all', group: 'hour', order: 'score', per: 2, overlays: ['count', 'why'] }],
+  ['sections-subject-peaks', { v: 1, layout: 'clusters', on: 'all', group: 'subject', overlays: ['count', 'peaks'] }],
   // compare 2–4
   ['compare-2-sharp-peaks', { v: 1, layout: 'compare', on: { ids: big }, n: 2, order: 'sharpness', overlays: ['peaks', 'why'] }],
   ['compare-3-score-flaws', { v: 1, layout: 'compare', on: { ids: four }, n: 3, order: 'score', overlays: ['why', 'flaws'] }],
