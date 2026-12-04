@@ -591,6 +591,48 @@
         return { photos, indexed: +r.indexed || 0, total: +r.total || list.length, running: !!r.running, ahead: +r.ahead || 0, model: r.model !== false };
       }, () => null);
     },
+    // Each face's age in the photos named, for asks that name people by age ("aunts and uncles", "the kids"; Debug builds:
+    // the op exists only there, and nothing is asked unless the host set window.luminaAsk). The Mac answers with what it holds
+    // and, when `opt.fill` is not false, ages the rest in the background (SetsAskAges: SetsFaces' boxes cropped from the embedded
+    // preview, six faces to a request to the vision model on the loopback, kept with the shoot as numbers). No names, no face
+    // prints. Resolves to { photos: {path: [{box, age, sure}]}, measured, total, running, model } or null (no such op).
+    ages: (rels, opt) => {
+      const list = [], o = opt && typeof opt === 'object' ? opt : {};
+      for (const r of (Array.isArray(rels) ? rels : [])) { const P = window.luminaAsk ? previewAt.get(String(r)) : null; if (P) list.push(P); }
+      if (!list.length) return Promise.resolve(null);
+      return native('askAges', { items: list, fill: o.fill !== false }).then(r => {
+        if (!r || typeof r !== 'object' || !r.photos || typeof r.photos !== 'object') return null;
+        const photos = {}, num = v => typeof v === 'number' && isFinite(v);
+        for (const P of list) { const f = r.photos[P.p]; if (!Array.isArray(f)) continue;
+          photos[P.p] = f.filter(x => x && typeof x === 'object').map(x => ({ box: Array.isArray(x.box) ? x.box.slice(0, 4) : null, age: num(x.age) ? x.age : null, sure: num(x.sure) ? x.sure : null })); }
+        return { photos, measured: +r.measured || 0, total: +r.total || list.length, running: !!r.running, model: r.model !== false };
+      }, () => null);
+    },
+    // Who is who (Debug builds: the op exists only there, and the page shows its view only when this is here): the people the
+    // photographer named (the bride, the groom, anyone important), each from one photo of their face, kept with the shoot in the
+    // app's own folder (`people.json`: name, role, side, one feature print, one small crop), found across the shoot's faces on the
+    // Mac (SetsAskPeople + PeopleMatch, Vision only, no model, nothing leaves the Mac). Every call resolves to the Mac's answer or null.
+    //   list() → {people}; add({name, role, side, image: dataURL | airdrop: name | item: path, box}) → {person, people} | {why};
+    //   remove(id) → {removed, people}; restore(person | [people]) → {people}; rename(id, {name, side}) → {people}; clear() → {removed, people};
+    //   match(paths, {fill, debug}) → {photos: {path: [{who, tier, d?} | null per face]}, measured, total, running, people};
+    //   peek(name) → a small data URL of a HEIC or JPEG that arrived by AirDrop.
+    people: (() => {
+      const ok = () => !!window.luminaAsk, call = b => (ok() ? native('askPeople', b).then(r => (r && typeof r === 'object' ? r : r || null), () => null) : Promise.resolve(null));
+      const item = r => previewAt.get(String(r)) || null;
+      return {
+        list: () => call({ do: 'list' }),
+        add: o => { o = o && typeof o === 'object' ? o : {}; const b = { do: 'add', name: String(o.name || '').slice(0, 60), role: ['bride', 'groom'].includes(o.role) ? o.role : 'other', side: o.side === 'bride' || o.side === 'groom' ? o.side : null };
+          if (typeof o.image === 'string') b.image = o.image; else if (typeof o.airdrop === 'string') b.airdrop = o.airdrop; else if (o.item != null) { const P = item(o.item); if (!P) return Promise.resolve({ why: 'that photo has no preview to read' }); b.item = P; if (Array.isArray(o.box) && o.box.length === 4) b.box = o.box.map(Number); }
+          return call(b); },
+        remove: id => call({ do: 'remove', id: String(id) }),
+        restore: p => call(Array.isArray(p) ? { do: 'restore', people: p } : { do: 'restore', person: p }),
+        rename: (id, o) => { const b = { do: 'rename', id: String(id) }; if (o && 'name' in o) b.name = String(o.name || '').slice(0, 60); if (o && 'side' in o) b.side = o.side === 'bride' || o.side === 'groom' ? o.side : null; return call(b); },
+        clear: () => call({ do: 'clear' }),
+        match: (rels, opt) => { const list = []; for (const r of (Array.isArray(rels) ? rels : [])) { const P = item(r); if (P) list.push(P); } if (!list.length) return Promise.resolve(null);
+          const o = opt && typeof opt === 'object' ? opt : {}; return call({ do: 'match', items: list, fill: o.fill !== false, debug: !!o.debug }); },
+        peek: name => call({ do: 'peek', airdrop: String(name) }).then(u => (typeof u === 'string' ? u : null)),
+      };
+    })(),
     // Where a thing the ask line named is in each photo, and how sharp it is there (Debug builds: the op exists
     // only there, and nothing is asked unless the host set window.luminaAsk): "clock tower sharpest first" ranks by
     // the tower, not by a passer-by in front of it. A vision model on the Mac (SetsAskModel.locate, LM Studio on the
@@ -1061,7 +1103,7 @@ ${GLOSS}`;
   const events = [];
   // A Release app (`loopback: false`) has no model on the Mac's loopback: no askModel, askLocate or askIndex op. The page
   // then sees no lumina.askModel / locate / askIndex, and sends a word it can't read to the image match instead.
-  if (cfg.loopback === false) { delete window.lumina.askModel; delete window.lumina.locate; delete window.lumina.askIndex; }
+  if (cfg.loopback === false) { delete window.lumina.askModel; delete window.lumina.locate; delete window.lumina.askIndex; delete window.lumina.ages; delete window.lumina.people; /* who is who: a Debug op too */ }
   // Nor, without `signals: true`, the signals ops (SetsSignals, SetsFaces' fill; Debug and the probe's builds): no lumina.signals / query / facesFill.
   if (cfg.signals === false) { delete window.lumina.signals; delete window.lumina.query; }
   if (cfg.signals === false || cfg.debug === false) delete window.lumina.facesFill;   // the eyes pass: Debug builds only (SetsBridge has no facesFill in Release)
@@ -1485,7 +1527,10 @@ ${GLOSS}`;
         // HEIC and JPEG arrivals by name (a count from an older Mac half still counts): each is shown once, not added.
         const told = new Set((logic.state.adNew || {}).lossyN || []);
         const lossy = Array.isArray(b && b.lossy) ? [...new Set(b.lossy.map(String))].filter(n => !told.has(n)) : Math.max(0, +(b && b.lossy) || 0);
-        if (!raws.length && !(Array.isArray(lossy) ? lossy.length : lossy)) return;
+        // Who is who (Debug): a HEIC or JPEG that arrives while its card is open is offered there as a reference photo (the Mac reads it by
+        // name), and is not the Phone page's "came as HEIC" note.
+        const toPeople = Array.isArray(lossy) && lossy.length && typeof logic.pplArrived === 'function' && logic.pplArrived(lossy) === true;
+        if (!raws.length && (toPeople || !(Array.isArray(lossy) ? lossy.length : lossy))) return;
         // A name that arrives again is another file: its old picture goes.
         for (const a of raws) if (logic._adTh) delete logic._adTh[a.name];
         logic.phoneArrived(raws.map(a => ({ name: a.name, size: +a.size || 0, lastModified: Date.now(), webkitRelativePath: 'AirDrop/' + a.name, __luminaAirdrop: true })), lossy);

@@ -206,7 +206,7 @@ export class Bridge {
     const { op } = msg; this.calls.push(op); (this.last = this.last || {})[op] = msg;
     // A Release app (bridge.release): the Debug-only ops are not there, so the call fails as an unknown op does in SetsBridge.
     // signals / signalsQuery ship in Release since 2026-12-03 (Pick's first pass graduated); facesFill stays Debug.
-    if (this.release && ['askModel', 'askLocate', 'askIndex', 'askPlanLoRA', 'askPlanWarm', 'askLabels', 'facesFill'].includes(op)) { (this.refused = this.refused || []).push(op); throw new Error('unknown op ' + op); }
+    if (this.release && ['askModel', 'askLocate', 'askIndex', 'askPlanLoRA', 'askPlanWarm', 'askLabels', 'askAges', 'askPeople', 'facesFill'].includes(op)) { (this.refused = this.refused || []).push(op); throw new Error('unknown op ' + op); }
     switch (op) {
       case 'ready': this.readyMsg = msg; return !(msg.missing && msg.missing.length);
       case 'recents': return this.index.map(s => ({ id: s.id, d: s.d, n: s.n, dec: s.dec || 0, kp: s.kp || 0, last: s.last || '', where: s.path }));
@@ -331,6 +331,30 @@ export class Bridge {
       case 'askIndex': { (this.indexAsks = this.indexAsks || []).push(msg); if (!this.index4b) return null; const items = (msg.items || []).filter(q => q && q.p), photos = {}; let n = 0;
         for (const q of items) { const e = this.index4b[q.p]; if (e && (this.indexHeld == null || n < this.indexHeld)) { photos[q.p] = e; n++; } }
         return { photos, indexed: n, total: items.length, running: msg.fill !== false && this.indexHeld != null && n < items.length, ahead: 0, model: true }; }
+      // each face's age (Debug: SetsAskAges on the loopback): bridge.ages = {rel: [{box, age, sure}]}; bridge.agesHeld = how many photos it has aged so far
+      // (all when unset); bridge.agesModel false = no model answered. msg.fill false reads only.
+      case 'askAges': { (this.agesAsks = this.agesAsks || []).push(msg); if (!this.ages) return null; const items = (msg.items || []).filter(q => q && q.p), photos = {}; let n = 0;
+        for (const q of items) { if (this.agesHeld != null && n >= this.agesHeld) break; photos[q.p] = this.ages[q.p] || []; n++; }
+        return { photos, measured: n, total: items.length, running: msg.fill !== false && n < items.length, model: this.agesModel !== false }; }
+      // who is who (Debug: SetsAskPeople, Vision on the Mac): bridge.who = {people: [...], faces: {rel: [{who: role | name, tier} | null]}, held: photos matched so far (all when
+      // unset), noFace: an added picture has no face}. People get ids p1, p2 …; a face names a person by role (bride, groom) or by name. Unset bridge.who: no such op (null).
+      case 'askPeople': { (this.peopleAsks = this.peopleAsks || []).push(msg); const W = this.who; if (!W) return null; W.people = W.people || []; W.n = W.n || 0;
+        const page = () => W.people.map(p => ({ ...p })), full = p => ({ ...p, print: Array.from({ length: 768 }, (_, i) => (i === 0 ? 1 : 0)) }), by = id => W.people.findIndex(p => p.id === id);
+        switch (msg.do) {
+          case 'add': { if (W.noFace) return { why: 'no face found in that picture' }; const from = msg.image ? 'file' : msg.airdrop ? 'airdrop' : msg.item ? 'shoot' : null; if (!from) return { why: 'that picture can’t be read' };
+            (W.added = W.added || []).push({ role: msg.role, name: msg.name, side: msg.side, from, src: msg.image ? 'image' : msg.airdrop || (msg.item && msg.item.p) });
+            const p = { id: 'p' + (++W.n), name: String(msg.name || ''), role: msg.role, side: msg.role === 'other' ? msg.side || null : msg.role, face: 'data:image/jpeg;base64,' + (W.face || ''), from };
+            if (p.role !== 'other') W.people = W.people.filter(x => x.role !== p.role); W.people.push(p); return { person: full(p), people: page() }; }
+          case 'remove': { const i = by(msg.id); if (i < 0) return { people: page() }; const [p] = W.people.splice(i, 1); return { removed: full(p), people: page() }; }
+          case 'restore': { for (const p of (msg.people || [msg.person])) if (p && by(p.id) < 0) { const { print, ...q } = p; W.people.push(q); } return { people: page() }; }
+          case 'rename': { const i = by(msg.id); if (i >= 0) { if ('name' in msg) W.people[i].name = msg.name; if ('side' in msg && W.people[i].role === 'other') W.people[i].side = msg.side; } return { people: page() }; }
+          case 'clear': { const removed = W.people.map(full); W.people = []; return { removed, people: [] }; }
+          case 'peek': return W.peek ? W.peek[msg.airdrop] || null : null;
+          case 'match': { const items = (msg.items || []).filter(q => q && q.p), photos = {}; let n = 0;
+            for (const q of items) { if (W.held != null && n >= W.held) break; photos[q.p] = (W.faces && W.faces[q.p] || []).map(f => { const p = f && W.people.find(x => x.role === f.who || x.name === f.who); return p ? { who: p.id, tier: f.tier } : null; }); n++; }
+            return { photos, measured: n, total: items.length, running: n < items.length, people: page() }; }
+          default: return { people: page(), airdrop: false };
+        } }
       // wide search (Debug: SetsAskSiglip, SigLIP 2 on the loopback): bridge.siglip = {rel: {phrase: p}}; no bridge.siglip = no server
       case 'askSiglip': { (this.siglipAsks = this.siglipAsks || []).push(msg); const items = (msg.items || []).filter(q => q && q.p);
         if (!this.siglip) return { indexed: 0, total: items.length, running: false, model: false };
