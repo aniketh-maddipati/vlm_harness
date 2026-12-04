@@ -119,6 +119,9 @@ def main():
     for s in res.get('steps', []):
         print(f"  {'pass' if s.get('pass') else 'FAIL'}  {s.get('id', ''):22} {s.get('ms', 0):>5} ms  {s.get('note', '')[:110]}")
     pngs = [f for f in copied if f.endswith('.png')]
+    hidden = [f for f in pngs if f.endswith('.hidden-window.png')]
+    if hidden:
+        print(f"  {len(hidden)} of {len(pngs)} snapshots from a window that was not drawn (*.hidden-window.png): stale, not for the owner")
     print(f"tour {sha8}: {'PASS' if res.get('pass') else 'FAIL'} · {len(res.get('steps', [])) - len(res.get('failed', []))}/{len(res.get('steps', []))} steps · "
           f"{res.get('ms', 0) / 1000:.1f} s · {len(pngs)} PNGs · {'all taken back' if end.get('restored') else 'NOT AS FOUND'}")
     print(dest)

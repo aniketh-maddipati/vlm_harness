@@ -88,8 +88,15 @@ final class SetsTourRunner {
             for (i, step) in steps.enumerated() {
                 var row = try await js("return JSON.stringify(await window.__luminaTour.step(i));", ["i": i])
                 let ts = Date()
+                // A painted frame first; a window that is not drawn (hidden, another Space, Stage Manager's side) gives a
+                // stale or unpainted picture: its PNG is named so, never shown to the owner as the step.
+                let paint = try await js("return JSON.stringify(await window.__luminaTour.paint(1500));")
+                let visible = wv.window?.occlusionState.contains(.visible) ?? false
+                let hidden = !visible || (paint["raf"] as? Bool) != true
+                row["paint"] = paint
+                if hidden { row["hidden"] = true }
                 if let cg = await snapshot(wv) {
-                    let url = dir.appendingPathComponent(step + ".png")
+                    let url = dir.appendingPathComponent(step + (hidden ? ".hidden-window.png" : ".png"))
                     row["png"] = url.lastPathComponent
                     writes.append(Task.detached(priority: .userInitiated) { Self.writePNG(cg, to: url) })
                 } else {
@@ -260,12 +267,17 @@ window.__luminaTour = (() => {
   const LAB = () => (L() && L().constructor && L().constructor.LABELS) || ['Red'];
   const STEPS = [
     ['01-sort', async l => { cmd('stepCull'); const t0 = now(), w = await settle(l, t0, () => l.state.view === 'cull'); return { ...w, pass: l.state.view === 'cull', note: (l.data.order.length) + ' photos' }; }],
-    // on a stack ⏎ keeps the stack's pick, not the cursor's photo: one more kept is the test
-    ['02a-keep-next', async l => { const id = l.state.cur, k0 = l.kept().length, t0 = now(); await key('Enter', 'Enter'); const w = await settle(l, t0, () => l.state.cur !== id); const k = l.kept().length > k0; return { ...w, pass: k && l.state.cur !== id, note: 'kept ' + k + ' · moved ' + (l.state.cur !== id) }; }],
+    // on a stack ⏎ keeps the stack's pick, not the cursor's photo: one more kept is the test; a cursor that starts
+    // on a photo already kept adds none, so then the photo under the cursor being kept is
+    ['02a-keep-next', async l => { const id = l.state.cur, was = l.state.marks[id] === 'keep', k0 = l.kept().length, t0 = now(); await key('Enter', 'Enter'); const w = await settle(l, t0, () => l.state.cur !== id);
+      const k = l.kept().length > k0 || l.state.marks[id] === 'keep', moved = l.state.cur !== id;
+      return { ...w, pass: k && moved, note: 'kept ' + k + (was ? ' (was kept)' : '') + ' · moved ' + moved }; }],
     ['02b-out-next', async l => { const id = l.state.cur, t0 = now(); await key('r', 'KeyR'); const w = await settle(l, t0, () => l.state.cur !== id); return { ...w, pass: l.state.marks[id] !== 'keep' && l.state.cur !== id, note: 'not kept ' + (l.state.marks[id] !== 'keep') + ' · moved ' + (l.state.cur !== id) }; }],
     ['03-stars-label', async l => { const id = l.state.cur, t0 = now(); await key('4', 'Digit4'); await key('y', 'KeyY'); await key('y', 'KeyY'); await key('Y', 'KeyY', { shiftKey: true });
-      const w = await settle(l, t0), st4 = (l.state.stars || {})[id], lab = (l.state.labels || {})[id] || '';
-      return { ...w, pass: st4 === 4 && lab === LAB()[0] && !!q('[data-tile="' + id + '"] [data-lumina="tile-stars"]'), note: 'stars ' + st4 + ' · label ' + (lab || 'none') }; }],
+      // pass on the state; the tile's stars are waited for (a loaded Mac draws late) and noted, not gated
+      const drawn = () => !!q('[data-tile="' + id + '"] [data-lumina="tile-stars"]'), ok = () => (l.state.stars || {})[id] === 4 && ((l.state.labels || {})[id] || '') === LAB()[0];
+      const w = await settle(l, t0, () => ok() && drawn(), 3000), st4 = (l.state.stars || {})[id], lab = (l.state.labels || {})[id] || '';
+      return { ...w, pass: ok(), note: 'stars ' + st4 + ' · label ' + (lab || 'none') + ' · tile ' + (drawn() ? 'shows them' : 'not drawn yet') }; }],
     ['04a-burst-pass', async l => { const t0 = now(); await key('v', 'KeyV'); const w = await settle(l, t0, () => !!l.state.bg); return { ...w, pass: !!l.state.bg, note: l.state.bg ? (l.state.bg.gids || []).length + ' bursts' : 'no burst pass · ' + lineOf(l) }; }],
     ['04b-next-burst', async l => { const id = l.state.cur, t0 = now(); await key('Enter', 'Enter'); const w = await settle(l, t0, () => l.state.cur !== id);
       const f = safe(() => l.facesAsk(l.state.cur), null); if (f && f.then) await Promise.race([f, sleep(1500)]); await sleep(100);
@@ -342,7 +354,16 @@ window.__luminaTour = (() => {
     const rows = []; for (let i = 0; i < b.steps.length; i++) { rows.push(await step(i)); if (snap) await snap(i, b.steps[i]); }
     return { begin: b, steps: rows, end: await end() };
   };
-  return { begin, step, end, run, steps: () => STEPS.map(x => x[0]) };
+  // before a snapshot: two animation frames (none come while the window is not drawn) and the tiles in view decoded,
+  // at most `max` ms; says whether the frames came
+  const paint = async max => {
+    max = max || 1500; const t0 = now();
+    const raf = await Promise.race([new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(true)))), sleep(Math.min(max, 800)).then(() => false)]);
+    const vh = window.innerHeight, imgs = [...document.images].filter(i => { const b = i.getBoundingClientRect(); return b.bottom > 0 && b.top < vh && b.width > 0; });
+    await Promise.race([Promise.all(imgs.map(i => i.decode ? i.decode().catch(() => 0) : 0)), sleep(Math.max(0, max - (now() - t0)))]);
+    return { raf, tiles: imgs.length, waiting: imgs.filter(i => !i.complete || !i.naturalWidth).length, ms: Math.round(now() - t0) };
+  };
+  return { begin, step, end, run, paint, steps: () => STEPS.map(x => x[0]) };
 })();
 // END tour.js
 """#

@@ -67,6 +67,19 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
         bridge.onShootsChanged = { [weak self] in self?.refreshRecents() }
         bridge.onPageError = { [weak self] text in self?.pageError(text) }
         refreshRecents()
+        #if DEBUG
+        // Started by the dev watcher's relaunch: the "updating" line from the first frame, not a blank window while
+        // WebKit's processes start (seconds on a busy Mac). SetsHotReload takes it over and ends it when the page is drawn.
+        busyHost = host
+        if let text = SetsHotReload.relaunchLine(Bundle.main.resourceURL!) {
+            LuminaLog.app.notice("dev busy: \(text, privacy: .public) (before the web view)")
+            devBusy(text)
+            // A page that never comes (setup failed): the line does not stay.
+            DispatchQueue.main.asyncAfter(deadline: .now() + DevBusy.limit) { [weak self] in
+                MainActor.assumeIsolated { if self?.hotReload == nil { self?.devBusy(nil) } }
+            }
+        }
+        #endif
         // An export cut short last time (crash, kill, power): clear its temp files, keep its journal.
         // The destination is reached through the journal's bookmark (the panel's grant died with
         // the last process); when that fails the files stay and the journal says why.
@@ -180,6 +193,8 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
                         self.reloadSkimKeeping(note: text)
                         return true
                     }
+                    // The quiet "updating" line, from Update Now or a watcher build until the page is drawn again.
+                    hotReload?.busy = { [weak self] text in self?.devBusy(text) }
                 }
                 // The in-app tour (notifyutil -p <bundle id>.tour, Tools/askrun/tour_run.py): Pick's page only.
                 if page == .pick || both { SetsTourRunner.shared.attach(wv) }
@@ -233,6 +248,24 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
 
     /// Reload Page (the error bar and ⌘R while it shows): the page and every file it loads, read again.
     /// Skim keeps its open clips (`reloadSkim`); Pick's decisions are saved as always and the shoot is on Open Recent.
+    #if DEBUG
+    private var devBusyView: SetsDevBusyView?
+    /// The window's view before its web view exists (a relaunch shows the line from the first frame).
+    private weak var busyHost: NSView?
+
+    /// The quiet "updating" line over the window (nil: gone). Kept above the page and its own overlays.
+    func devBusy(_ text: String?) {
+        guard let text else { devBusyView?.removeFromSuperview(); devBusyView = nil; return }
+        guard let host = webView?.superview ?? busyHost else { return }
+        let v = devBusyView ?? SetsDevBusyView(frame: host.bounds)
+        v.autoresizingMask = [.width, .height]
+        // Kept the top view: the web view is added after a relaunch's line is already up.
+        if host.subviews.last !== v { host.addSubview(v, positioned: .above, relativeTo: nil) }
+        v.text = text
+        devBusyView = v
+    }
+    #endif
+
     #if DEBUG
     /// Update Now (⇧⌘R and the app menu, the dev app only): the hot build's watcher builds hot/dev at once and the
     /// window says what came of it (SetsHotReload.updateNow). Without a hot build: Reload Page.
@@ -524,6 +557,9 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
                 self.lowerSkimCurtain()
             }
         }
+        #if DEBUG
+        if let v = devBusyView { host.addSubview(v, positioned: .above, relativeTo: nil) }   // the "updating" line stays on top
+        #endif
     }
 
     private func lowerSkimCurtain() {
@@ -577,6 +613,10 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         #if DEBUG
+        // Skim's page has no "ready": drawn a moment after its load, the "updating" line goes.
+        if SetsPage.current == .skim, devBusyView != nil {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in MainActor.assumeIsolated { self?.hotReload?.drawn() } }
+        }
         // Lumina Ingest after the window was on Pick, or a hot reload: what it read this run is read again.
         if SetsPage.isIngest, SetsPage.current == .skim, !bridge.ingestRoots.isEmpty { resumeIngest(tries: 0); return }
         #endif

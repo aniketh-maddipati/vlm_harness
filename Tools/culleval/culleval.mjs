@@ -27,6 +27,11 @@ const log = s => console.error(s);
 
 if (!fs.existsSync(CONFIG)) { log('no config at ' + CONFIG + '\ncopy Tools/culleval/shoots.example.json there and point it at your shoots'); process.exit(2); }
 const config = JSON.parse(fs.readFileSync(CONFIG, 'utf8'));
+// Faces and eyes the Mac measured (SetsFaces, as lumina.faces gives them), one JSON line per photo {name, faces}:
+// config "faces": [{"dir": <the photos' folder>, "jsonl": <file>}]. A photo in that folder gets them as the page would.
+const FACES = new Map();
+for (const e of config.faces || []) { const dir = home(e.dir); if (!fs.existsSync(home(e.jsonl))) { log('faces: ' + e.jsonl + ' not found, left out'); continue; }
+  for (const l of fs.readFileSync(home(e.jsonl), 'utf8').split('\n')) if (l.trim()) { const r = JSON.parse(l); if (Array.isArray(r.faces)) FACES.set(path.join(dir, r.name), r.faces); } }
 fs.mkdirSync(path.join(OUT, 'cache'), { recursive: true });
 
 // ——— files and metadata (exiftool once per file, cached by path, size and mtime)
@@ -64,14 +69,14 @@ async function shoot(sh) {
   });
   if (!files.length) return { id: sh.id, skipped: 'no frames' };
   const measured = await measureAll(files, path.join(OUT, 'cache/measure.json'), { jobs: +arg('jobs', 4), log });
-  const list = files.map(f => measured.get(f)).filter(p => !p.err), ids = list.map(p => p.path), name = p => path.basename(p);
+  const list = files.map(f => measured.get(f)).filter(p => !p.err).map(p => (FACES.has(p.path) ? { ...p, faces: FACES.get(p.path) } : p)), ids = list.map(p => p.path), name = p => path.basename(p);
 
   // Truth groups from the camera's metadata.
   const frames = ids.map(f => { const e = ex.get(f); return { id: f, name: name(f), date: e.DateTimeOriginal, t: seconds(e.DateTimeOriginal), seq: e.SequenceImageNumber ?? null, shutter: e.ShutterCount ?? null, lens: e.LensModel || '', fl: e.FocalLength || 0, orient: e.Orientation || 1, exp: e.ExposureTime, fnum: e.FNumber, iso: e.ISO }; });
   const truth = truthGroups(frames, GAPS), core = run(list);
   for (const [p, g] of core.stack) if (!stackOf.has(p)) stackOf.set(p, sh.id + ':' + g);
   const counted = inOrder(frames).map(f => f.shutter).filter(x => x != null);
-  const r = { id: sh.id, note: sh.note || '', frames: ids.length, files: all.length, unreadable: files.length - list.length, noPreview: list.filter(p => p.nopv).length, days: new Set(frames.map(f => day(f.date))).size,
+  const r = { id: sh.id, note: sh.note || '', frames: ids.length, facesRead: list.filter(p => p.faces).length, files: all.length, unreadable: files.length - list.length, noPreview: list.filter(p => p.nopv).length, days: new Set(frames.map(f => day(f.date))).size,
     shot: counted.length ? counted[counted.length - 1] - counted[0] + 1 : null, rows: core.rows, grouping: {}, rowsWhole: {}, local: { worst: [] } };
 
   // Grouping: Lumina's stacks against each truth level; rows must not cut a truth group.
@@ -112,6 +117,17 @@ async function shoot(sh) {
     const s = JSON.parse(fs.readFileSync(home(sh.session), 'utf8')), rel = f => path.relative(dir, f);
     kept = new Set(ids.filter(f => s.marks && s.marks[rel(f)] === 'keep'));
     scope = ids.filter(f => s.seen && s.seen[core.row.get(f)]); source = 'session'; r.truth = { source, rowsSeen: Object.keys(s.seen || {}).length };
+  }
+  // --frames: every scored frame with its stack, rank, measures and whether it was kept (frames.json beside the report:
+  // file names, local only), for questions the report does not answer (what the extra keepers of a stack have in common).
+  if (kept && process.argv.includes('--frames')) {
+    const byPath = new Map(list.map(p => [p.path, p])), T = new Map(frames.map(f => [f.id, f]));
+    for (const st of core.stacks) for (const id of st.ids) if (scope.includes(id)) {
+      const p = byPath.get(id), fl = core.flags.get(id);
+      frameRows.push({ shoot: sh.id, name: name(id), t: T.get(id).t, shutter: T.get(id).shutter, stack: sh.id + ':' + core.stack.get(id), kind: st.kind, size: st.ids.length,
+        rank: st.ranked.indexOf(id) + 1, pick: st.pick === id, good: core.sug.has(id), kept: kept.has(id), focus: p.focus, spot: p.spot ?? null, dhash: p.dhash || null,
+        clip: p.clip, soft: fl.soft, blown: fl.blown, shake: fl.shake, eyes: fl.eyes });
+    }
   }
   if (kept) {
     const inScope = new Set(scope), flagged = new Set(scope.filter(id => { const f = core.flags.get(id); return f.soft || f.blown || f.shake; }));
@@ -178,6 +194,7 @@ if (missing.length) {
   if (!process.argv.includes('--allow-missing')) { log('Nothing was scored. To score only the shoots that are there: --allow-missing (make culleval ALLOW_MISSING=1).'); process.exit(3); }
   log('--allow-missing: scoring the rest; the report lists what was left out.');
 }
+const frameRows = [];   // --frames
 const stackOf = new Map();   // every scored frame's stack, for the hand-labelled pairs
 const shoots = []; for (const sh of config.shoots) { const r = await shoot(sh); shoots.push(r); if (r.skipped) log('skipped ' + sh.id + ': ' + r.skipped); }
 const done = shoots.filter(s => !s.skipped), withKeeps = done.filter(s => s.picks), full = withKeeps.filter(s => s.complete);
@@ -206,6 +223,7 @@ const local = Object.fromEntries(done.map(s => [s.id, s.local]));
 const dir = path.join(OUT, 'report', stamp); fs.mkdirSync(dir, { recursive: true });
 fs.writeFileSync(path.join(dir, 'report.json'), JSON.stringify(report, null, 1));
 fs.writeFileSync(path.join(dir, 'local-worst.json'), JSON.stringify(local, null, 1));
+if (frameRows.length) fs.writeFileSync(path.join(dir, 'frames.json'), JSON.stringify(frameRows));
 const md = markdown(report, local); fs.writeFileSync(path.join(dir, 'report.md'), md);
 if (GROUP_FILE === CORE_FILE) { fs.rmSync(path.join(OUT, 'report/latest'), { force: true }); fs.symlinkSync(stamp, path.join(OUT, 'report/latest')); }   // a candidate core's run leaves latest alone
 if (drift) log('NOTE: the page\'s readOne changed since lib/measure.mjs was written (' + readOneHash() + ' ≠ ' + READONE + '): review IN_PAGE there, then update READONE');

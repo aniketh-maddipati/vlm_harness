@@ -7,6 +7,7 @@ it finds is fixed in the page (AGENTS.md, "The rule").
 
 ```bash
 make culleval          # every shoot in ~/LuminaEvidence/culleval/shoots.json → report (0.2 s once cached)
+node Tools/culleval/culleval.mjs --frames   # also report/<run>/frames.json: every keep-scored frame with its stack, rank, measures, kept (file names, local)
 CULLEVAL_CORE=<file> make culleval   # group and pick with a candidate core (a threshold, a keep rule); measures stay the shipped core's, latest/ is left alone
 make culleval-test     # the scoring tests, synthetic data, Linux too (CI runs the node ones)
 make culleval-app DUMPS="<run>/dump-decisions/decisions.json …" EXPORTS=exports.csv OUT=report.md   # the keeps question through the app, see below
@@ -63,6 +64,9 @@ pass for a full one. `make culleval ALLOW_MISSING=1` scores what is there; a sho
 folder is listed as skipped, one without its exports or session is scored for grouping only, and a
 missing folder is never read as "nothing kept". The reader skips dot files, so the `._*` AppleDouble
 stubs macOS writes on exFAT drives are not counted.
+
+`faces: [{dir, jsonl}]` (top level) gives the photos in `dir` the faces and eyes the Mac measured (`SetsFaces`, one
+`{name, faces}` line per photo), so the in-stack pick is scored as the app makes it once eyes are in.
 
 `complete: false` marks a shoot whose frames or keeps are known to be partial; the headline pools
 the complete ones and shows the rest beside them. `dates` / `datesExclude` pick days out of a

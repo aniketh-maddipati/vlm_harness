@@ -85,6 +85,19 @@ eq('drop onto a stack merges',kinds(LC.buildShoot(fx.stacks.input,fx.stackMerge.
   eq('A15 autoGroups membership and pick',{id:contract.id,rowId:contract.rowId,kind:contract.kind,memberIds:contract.memberIds,bestPick:contract.bestPick,suggestedKeepIds:contract.suggestedKeepIds},{id:'g0',rowId:'m0',kind:'burst',memberIds:['f0','f1'],bestPick:{id:'f1',reason:'clean-sharpest',strength:1},suggestedKeepIds:['f1']});
   const bracket=LC.buildShoot([f(0,{releaseMode2:2}),f(1,{releaseMode2:2}),f(2,{releaseMode2:2})],{}).autoGroups[0];
   eq('A15 bracket keeps every frame and has no best pick',{kind:bracket.kind,bestPick:bracket.bestPick,suggestedKeepIds:bracket.suggestedKeepIds},{kind:'bracket',bestPick:null,suggestedKeepIds:['f0','f1','f2']});
+  { // the pick in a stack: eyes shut last, then face quality, then focus; G.good = the frames worth keeping (2+ → "N good")
+    const face=(q,eyes,a=0.1)=>[{box:[0.4,0.3,a,a],quality:q,eyes}], three=o=>LC.buildShoot([0,1,2].map(i=>f(i,{dhash:z,...o[i]})),{}), g0=d=>Object.values(d.G)[0];
+    eq('no faces: the sharpest first, as before',g0(three([{focus:100},{focus:300},{focus:200}])).ranked.map(x=>x.id),['f1','f2','f0']);
+    const shut=three([{focus:100,faces:face(0.5,0.3)},{focus:300,faces:face(0.6,0.1)},{focus:200,faces:face(0.5,0.3)}]);
+    eq('eyes shut never picked, even the sharpest',[g0(shut).ranked[0].id,g0(shut).ranked[2].id],['f2','f1']);
+    eq('eyes shut is not good',g0(shut).good.includes('f1'),false);
+    eq('the better face wins over a little more focus',g0(three([{focus:100,faces:face(0.7,0.3)},{focus:105,faces:face(0.4,0.3)},{focus:50}])).ranked.map(x=>x.id),['f0','f1','f2']);
+    eq('a tiny face (under 0.4 % of the frame) counts for nothing',g0(three([{focus:100,faces:face(0.9,0.05,0.05)},{focus:200},{focus:150}])).ranked[0].id,'f1');
+    const good=g0(three([{focus:100},{focus:95},{focus:60}]));
+    eq('good: clean and ≥ 0.9 × the sharpest',good.good,['f0','f1']);
+    eq('good is in autoGroups as goodIds and is the suggested keeps',(d=>[d.autoGroups[0].goodIds,d.autoGroups[0].suggestedKeepIds])(three([{focus:100},{focus:95},{focus:60}])),[['f0','f1'],['f0','f1']]);
+    eq('best face is the pick reason',three([{focus:100,faces:face(0.7,0.3)},{focus:105},{focus:50}]).autoGroups[0].bestPick.reason,'clean-best-face');
+    eq('a single: good is itself when clean',LC.buildShoot([f(0,{})],{}).G.g0.good,['f0']); }
   eq('A15 forced join says manual',pair({focus:100},{sec:3,focus:100},{f1:false}).autoGroups[0].joins[0].reason,'manual'); }
 { const f=LC.freshXmp(3,'',null,'Lumina pass 2');
   eq('freshXmp writes dc:subject + lr:hierarchicalSubject',[f.includes('<dc:subject><rdf:Bag><rdf:li>Lumina pass 2</rdf:li>'),f.includes('<lr:hierarchicalSubject><rdf:Bag><rdf:li>Lumina|pass 2</rdf:li>')],[true,true]);
