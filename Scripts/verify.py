@@ -372,6 +372,11 @@ def cmd_run():
 def finish(sha, note, out, newbase):
     note["minutes"] = round((time.time() - time.mktime(time.strptime((read(RUNNING) or {}).get("started", now()), "%Y-%m-%dT%H:%M:%S"))) / 60, 1)
     if newbase:
+        # known reds put in by hand (an owner is fixing them): kept, and red to every gate, until taken out by hand
+        known = (read(BASELINE) or {}).get("known") or {}
+        if known:
+            newbase["known"] = known
+            newbase["failed"] = sorted(set(newbase.get("failed", [])) | set(known))
         write(BASELINE, newbase)
     write(os.path.join(out, "result.json"), note)
     write(os.path.join(INBOX, f"verify-{sha[:8]}.json"), note)

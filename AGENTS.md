@@ -292,6 +292,8 @@ after: the gate is fast, the full checks run right after and revert what they br
 - **Verify, then revert:** every hot/dev move runs `Scripts/verify.py` (`web_suites.sh --all`, the XCTest classes the range
   picks). A new red is re-run once (a flake only reported), bisected over hot/dev's tips to its landing, and that landing is
   reverted on hot/dev (`Lumina-Revert-Branch:` trailer), with a `revert` issue to the lander and `inbox/reverted-<sha8>.json`.
+  A red an owner is already fixing goes into `baseline.json`'s `known` by hand (`{suite: {owner, since}}`): red to every gate,
+  kept by verify, taken out by hand when the fix lands.
   Fix on your branch and land again: land.sh keeps your change over the revert by itself.
 - **Pull work:** `python3 Scripts/issue.py list --area <area> --open` → `take ID --by <session>` → fix with a headless test
   → land → `issue.py done ID --sha <sha> --test <test>`. Found something: `issue.py add --area … --title … --steps …`.
