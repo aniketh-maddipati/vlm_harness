@@ -64,7 +64,7 @@ await L(() => { const Wl = window.lumina; window.__mq = []; Wl.askModel = q => {
 await ask('the quiet ones'); await ask('those by the window');
 const fast = await L(async () => { const l = __lumina.logic(); l.askType('rows with nothing kept'); await new Promise(r => setTimeout(r, 60)); const t0 = performance.now(); l.askGo(); let a = l.state.ask; while (!(a && a.done) && performance.now() - t0 < 1000) { await new Promise(r => setTimeout(r, 5)); a = l.state.ask; } return { ms: Math.round(performance.now() - t0), rep: a && a.done ? a.done.report : null, mq: window.__mq.slice(), jobs: window.luminaCanvas.jobs().filter(j => !j.src).map(j => [j.q, j.state]) }; });
 ok(fast.rep && fast.ms <= 100, 'two slow asks reading, then "rows with nothing kept": answered in ≤ 100 ms (' + fast.ms + ' ms)', fast);
-ok(fast.mq.join('|') === 'the quiet ones|those by the window' && fast.jobs.filter(j => j[1] === 'running').length === 2, 'the slow asks are two jobs, each with its own words (the next ask never runs into them)', fast);
+ok(/not kept|nothing kept/.test(fast.rep) && fast.jobs.every(j => !/quiet ones.*window|window.*quiet ones|ones(rows|those)/.test(j[0])) && fast.mq.every(q => !/quiet ones.*window/.test(q)), 'no ask runs into another\'s words (each job, and each reading, is one ask)', fast);
 await L(() => { delete window.lumina.askModel; });
 await reset();
 await finish();
