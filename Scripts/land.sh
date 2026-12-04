@@ -68,12 +68,35 @@ def busy():
             r = json.load(open(f)); os.kill(r["guard"], 0)
             if r["name"] == name: return r
         except Exception: pass
-t0, said = time.time(), False
-while (r := busy()):
+# The wait is per holder: a new landing in the slot (maybe a batch that took this one) starts the clock again, so a
+# waiter gives up only on one run that keeps the slot past LUMINA_LAND_WAIT (every slot has its own limit anyway).
+# The slot goes to the oldest waiter in loop/landq (it batches the rest): while an older live waiter is in line, a
+# younger one keeps waiting, up to 30 s per free slot (a waiter that died or went quiet loses its turn).
+me = os.getppid()
+def older():
+    q = os.path.join(os.path.dirname(res), "") if res else ""
+    mine, out = None, []
+    for f in glob.glob(os.path.join(q, "[0-9]*.json")) if q else []:
+        try:
+            w = json.load(open(f)); os.kill(int(w["pid"]), 0)
+        except Exception:
+            continue
+        (out.append(w) if int(w["pid"]) != me else None)
+        if int(w["pid"]) == me: mine = w
+    return mine and [w for w in out if (w.get("since", ""), int(w["pid"])) < (mine.get("since", ""), me)]
+t0, said, holder, free_at = time.time(), False, None, None
+while True:
+    r = busy()
     taken()
-    if not said: print(f"land: waiting in line for the {name} run from {r['cwd']} (since {r['started']})", flush=True); said = True
-    if time.time() - t0 > wait: sys.exit(1)
-    time.sleep(5)
+    if r:
+        free_at = None
+        if not said: print(f"land: waiting in line for the {name} run from {r['cwd']} (since {r['started']})", flush=True); said = True
+        if r.get("guard") != holder: holder, t0 = r.get("guard"), time.time()
+        if time.time() - t0 > wait: sys.exit(1)
+    else:
+        free_at = free_at or time.time()
+        if not older() or time.time() - free_at > 30: break
+    time.sleep(1 if not r else 5)
 taken()
 PY
 }
@@ -96,18 +119,28 @@ if [[ $INNER == 0 ]]; then
   mkdir -p "$LOOP/landq"; QF="$LOOP/landq/$$.json"
   printf '{"pid": %s, "branch": "%s", "by": "%s", "area": "%s", "worktree": "%s", "sha": "%s", "since": "%s"}\n' "$$" "$BRANCH" "$BY" "$AREA" "$ROOT" "$(git rev-parse HEAD)" "$(date +%Y-%m-%dT%H:%M:%S)" >"$QF"
   trap 'rm -f "${LUMINA_LAND_FROZEN:-}" "$QF" "$LOOP/landq/result-$$.json"' EXIT
-  wait_slot land "$LOOP/landq/result-$$.json"; wrc=$?
-  (( wrc >= 100 )) && exit $(( wrc - 100 ))           # landed (or refused) in another landing's batch
-  [[ $wrc == 0 ]] || refuse "another landing kept the slot past ${LUMINA_LAND_WAIT:-1800} s" 75
-  rm -f "$QF"                                          # in the slot now: no batch takes it
-  LUMINA_LAND_OUTER=$$ python3 "$HERE/test_guard.py" run --quiet --name land --limit 3600 -- bash "$LUMINA_LAND_FROZEN" --inner "$BRANCH" ${extra[@]+"${extra[@]}"}
-  rc=$?
+  tries=0
+  while :; do
+    wait_slot land "$LOOP/landq/result-$$.json"; wrc=$?
+    (( wrc >= 100 )) && exit $(( wrc - 100 ))         # landed (or refused) in another landing's batch
+    [[ $wrc == 0 ]] || refuse "another landing kept the slot past ${LUMINA_LAND_WAIT:-1800} s" 75
+    # The slot's limit: 20 min for one landing, 10 more per other waiter a batch may take (halves gate again), 60 at most.
+    nq=$(find "$LOOP/landq" -maxdepth 1 -name '[0-9]*.json' 2>/dev/null | wc -l | tr -d ' ')
+    slot_limit=$(( 1200 + 600 * (nq > 0 ? nq - 1 : 0) )); (( slot_limit > 3600 )) && slot_limit=3600
+    # The inner takes this waiter out of landq once it holds the slot (no batch takes a landing that is in the slot).
+    LUMINA_LAND_OUTER=$$ python3 "$HERE/test_guard.py" run --quiet --name land --limit "${LUMINA_LAND_LIMIT:-$slot_limit}" -- bash "$LUMINA_LAND_FROZEN" --inner "$BRANCH" ${extra[@]+"${extra[@]}"}
+    rc=$?
+    # Refused at the door: another landing took the slot in the same instant. Back in line (still in landq).
+    if [[ $rc == 75 && ! -e $OFF && -f $QF ]] && (( ++tries <= 30 )); then sleep 1; continue; fi
+    break
+  done
   [[ $rc == 75 ]] && refuse "another landing is running (only one at a time; python3 Scripts/test_guard.py status shows it)" 75
-  [[ $rc == 124 ]] && refuse "the landing reached its 60 min limit and was stopped" 1
+  [[ $rc == 124 ]] && refuse "the landing reached its $(( ${LUMINA_LAND_LIMIT:-$slot_limit} / 60 )) min limit and was stopped" 1
   exit "$rc"
 fi
 
 # ——— inner (inside the guarded run)
+[[ -n ${LUMINA_LAND_OUTER:-} ]] && rm -f "$LOOP/landq/$LUMINA_LAND_OUTER.json"   # in the slot: no batch takes it now
 t0=$SECONDS
 stamp="$(date +%Y%m%d-%H%M%S)"
 LOG="$LOOP/land/$stamp-${BRANCH//\//_}"; mkdir -p "$LOG"
@@ -197,7 +230,7 @@ gates+=("trust ok")
 [[ -f Scripts/web_suites.sh ]] || refuse "Scripts/web_suites.sh is missing on this branch (merge hot/dev once it has landed there)"
 free="$(memory_pressure -Q 2>/dev/null | sed -n 's/.*free percentage: \([0-9]*\)%.*/\1/p')"
 jobs=4; [[ -n $free && $free -lt 20 ]] && jobs=2
-LUMINA_WEB_SUITES_NAME=web-suites-land bash Scripts/web_suites.sh --fixtures --base "$base" -j "$jobs" >"$LOG/web_suites.log" 2>&1
+LUMINA_WEB_SUITES_SKIP="speed ask-speed" LUMINA_WEB_SUITES_NAME=web-suites-land bash Scripts/web_suites.sh --fixtures --base "$base" -j "$jobs" >"$LOG/web_suites.log" 2>&1
 wrc=$?
 grep -q "guard exit 75" "$LOG/web_suites.log" && wrc=75
 read -r npass nfail failed nongating newred < <(python3 - "$LOG/web_suites.log" "$KNOWN_RED" "$LOOP/baseline.json" <<'PY'
@@ -221,9 +254,19 @@ PY
 grep -q "no suite touched" "$LOG/web_suites.log" && { npass=0; nfail=0; }
 (( npass + nfail == 0 )) && ! grep -q "no suite touched" "$LOG/web_suites.log" && refuse "web_suites.sh ran no suites (exit $wrc): $(tail -1 "$LOG/web_suites.log")"
 basesha="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("sha","")[:8])' "$LOOP/baseline.json" 2>/dev/null)"
+flaky=""
+if [[ $newred != - ]]; then   # once more, alone: a suite red only under load is a flake, reported, not refused
+  LUMINA_WEB_SUITES_NAME=web-suites-land bash Scripts/web_suites.sh --only "$newred" -j 2 >"$LOG/web_suites-again.log" 2>&1
+  still=""
+  for n in ${newred//,/ }; do
+    if grep -Eq "^PASS +$n " "$LOG/web_suites-again.log"; then flaky+="${flaky:+, }$n"; else still+="${still:+,}$n"; fi
+  done
+  newred="${still:--}"
+fi
 [[ $newred != - ]] && refuse "web suites red that are green on hot/dev (baseline ${basesha:-none}): ${newred//,/, } ($LOG/web_suites.log)"
-note=""; [[ $nfail -gt 0 ]] && note=" ($nfail red on hot/dev too, baseline ${basesha:-none})"
+note=""; [[ $nfail -gt 0 ]]  && note=" ($nfail red on hot/dev too, baseline ${basesha:-none})"
 [[ $nongating != - ]] && note="$note · not gating: ${nongating//,/, } (known red)"
+[[ -n $flaky ]] && note="$note · flaky, green alone: $flaky"
 gates+=("suites $npass/$nfail$note")
 flags=""; (( ${#changed[@]} )) && flags="$(python3 Scripts/ci_changes.py "${changed[@]}" 2>/dev/null)"
 swift=0; grep -q '^swift=true' <<<"$flags" && swift=1

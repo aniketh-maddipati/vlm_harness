@@ -11,31 +11,44 @@ import Vision
 ///
 /// Only boxes and numbers are kept: nobody is recognised, no face print is made, no pixels are
 /// stored. The page crops its own preview to each box. No threshold and no blink rule here: the
-/// quality is the model's raw number, shown as it is; judging eyes is another model's job.
+/// quality is the model's raw number, shown as it is. Each face also carries `eyes`, how open its
+/// eyes are (`SetsSignals.eyeOpen`, the same number `lumina.signals` gives: the less open of the
+/// two, height over width, about 0.3 open, under 0.15 shut); the page judges it.
+///
+/// A whole shoot (`fill`, Debug builds): every photo in the background from the moment it is read,
+/// a few at a time, ahead of the full signals (faces and eyes alone are about 25 ms a photo; the
+/// signals' masks and sensor read are 300 ms and more), held while the page's keys are pressed
+/// (`hold`), and handed to the page as they land (`since`).
 ///
 /// Kept per shoot in `shoots/<id>/faces.json` (`Kept`), keyed by each preview's place in its file,
 /// so a burst seen once opens at once the next time.
 ///
-/// Thread-safe. One photo at a time at `.utility`, one measure per photo however many ask.
+/// Thread-safe. Up to `workers` photos at a time at `.utility` (a photo asked for on its own goes
+/// ahead of the fill), one measure per photo however many ask.
 nonisolated final class SetsFaces: @unchecked Sendable {
     /// The preview's long edge when it is measured: a face a fiftieth of the frame is still found.
     static let pixels = 1536
     /// The version of what is kept; another version's file is measured again.
-    static let version = 1
+    static let version = 2
+    /// Photos measured at once by `fill` (and the queue's width).
+    static let workers = 3
 
     /// One face: `box` [x, y, w, h], fractions of the upright photo from its top left; `quality`
-    /// Vision's capture quality (absent when Vision gave none); `roll` and `yaw` in degrees.
+    /// Vision's capture quality (absent when Vision gave none); `roll` and `yaw` in degrees; `eyes`
+    /// how open the less open eye is (absent when Vision found no eye outline: a face too small or turned away).
     struct Face: Codable, Equatable, Sendable {
         var box: [Double]
         var quality: Double?
         var roll: Double?
         var yaw: Double?
+        var eyes: Double?
 
         var dictionary: [String: Any] {
             var d: [String: Any] = ["box": box]
             if let quality { d["quality"] = quality }
             if let roll { d["roll"] = roll }
             if let yaw { d["yaw"] = yaw }
+            if let eyes { d["eyes"] = eyes }
             return d
         }
     }
@@ -46,6 +59,9 @@ nonisolated final class SetsFaces: @unchecked Sendable {
     private var found: [SetsIngest.Preview: [Face]] = [:]
     private var order: [SetsIngest.Preview] = []                     // oldest first
     private var waiting: [SetsIngest.Preview: [([Face]?) -> Void]] = [:]
+    /// When each photo was taken in (seeded or measured), counting up, for the page's `since`.
+    private var seqOf: [SetsIngest.Preview: Int] = [:]
+    private var seq = 0
     private let queue = OperationQueue()
     private(set) var measured = 0
     /// Called (on the measuring queue) after each new photo, to keep the shoot's file current.
@@ -56,15 +72,16 @@ nonisolated final class SetsFaces: @unchecked Sendable {
         self.ingest = ingest
         self.capacity = max(1, capacity)
         queue.name = "lumina.faces"
-        queue.maxConcurrentOperationCount = 1
+        queue.maxConcurrentOperationCount = Self.workers
         queue.qualityOfService = .utility
     }
 
     var count: Int { lock.withLock { found.count } }
 
     /// The faces in one photo, largest first; an empty list for a photo with none; nil when it
-    /// can't be read (no preview, the card is out) or Vision refuses.
-    func faces(_ p: SetsIngest.Preview) async -> [Face]? {
+    /// can't be read (no preview, the card is out) or Vision refuses. `background`: the fill's
+    /// own ask, which waits behind a photo asked for on its own.
+    func faces(_ p: SetsIngest.Preview, background: Bool = false) async -> [Face]? {
         await withCheckedContinuation { (c: CheckedContinuation<[Face]?, Never>) in
             let start: Bool = lock.withLock {
                 if let hit = found[p] { c.resume(returning: hit); return false }
@@ -73,7 +90,7 @@ nonisolated final class SetsFaces: @unchecked Sendable {
                 return first
             }
             guard start else { return }
-            queue.addOperation { [weak self] in
+            let op = BlockOperation { [weak self] in
                 guard let self else { return }
                 let f = self.measure(p)
                 let callbacks: [([Face]?) -> Void] = self.lock.withLock {
@@ -83,6 +100,67 @@ nonisolated final class SetsFaces: @unchecked Sendable {
                 for cb in callbacks { cb(f) }
                 if f != nil { self.onMeasured?() }
             }
+            op.queuePriority = background ? .low : .high
+            queue.addOperation(op)
+        }
+    }
+
+    // MARK: A whole shoot
+
+    private var fillTurn = 0
+    private var fillItems: [SetsIngest.Preview] = []
+    private var fillNext = 0
+    private var fillLanes = 0
+    private var holdUntil = Date.distantPast
+    /// Photos the last `fill` has measured or found held, of how many, and whether it still runs.
+    var progress: (measured: Int, total: Int, running: Bool) {
+        lock.withLock { (fillItems.reduce(0) { $0 + (found[$1] == nil ? 0 : 1) }, fillItems.count, fillLanes > 0) }
+    }
+
+    /// Measures every photo of `items` not yet held, in their order, `workers` at a time in the
+    /// background. One fill at a time: a new call takes over from the last (its photos already
+    /// asked for finish). A photo that can't be read is skipped.
+    func fill(_ items: [SetsIngest.Preview], workers: Int = SetsFaces.workers) {
+        let turn: Int = lock.withLock {
+            fillTurn += 1
+            fillItems = items
+            fillNext = 0
+            return fillTurn
+        }
+        for _ in 0..<max(1, workers) {
+            lock.withLock { fillLanes += 1 }
+            Task.detached(priority: .utility) { [weak self] in
+                while let self {
+                    // Held while the page's keys are pressed: the lane waits, then goes on where it was.
+                    let wait = self.lock.withLock { self.holdUntil.timeIntervalSinceNow }
+                    if wait > 0 { try? await Task.sleep(nanoseconds: UInt64(min(wait, 1) * 1e9)); continue }
+                    let next: SetsIngest.Preview? = self.lock.withLock {
+                        guard self.fillTurn == turn else { return nil }
+                        while self.fillNext < self.fillItems.count {
+                            let p = self.fillItems[self.fillNext]; self.fillNext += 1
+                            if self.found[p] == nil { return p }
+                        }
+                        return nil
+                    }
+                    guard let p = next, !self.ingest.isGone(p.rel) else { break }
+                    _ = await self.faces(p, background: true)
+                }
+                self?.lock.withLock { self?.fillLanes -= 1 }
+            }
+        }
+    }
+
+    /// Holds the fill for `seconds` from now (a later hold that ends sooner changes nothing).
+    func hold(_ seconds: Double) {
+        let until = Date().addingTimeInterval(max(0, min(seconds, 10)))
+        lock.withLock { if until > holdUntil { holdUntil = until } }
+    }
+
+    /// The photos taken in after `since` (a number this answers as `seq`), by their rel: what the
+    /// page has not seen yet. Seeded photos count, so `since` 0 is everything held.
+    func since(_ since: Int) -> (seq: Int, photos: [(SetsIngest.Preview, [Face])]) {
+        lock.withLock {
+            (seq, order.compactMap { p in (seqOf[p] ?? 0) > since ? found[p].map { (p, $0) } : nil })
         }
     }
 
@@ -102,11 +180,13 @@ nonisolated final class SetsFaces: @unchecked Sendable {
     }
 
     /// Forgets every photo (a new shoot opened).
-    func clear() { lock.withLock { found = [:]; order = [] } }
+    func clear() { lock.withLock { found = [:]; order = []; seqOf = [:]; fillTurn += 1; fillItems = [] } }
 
     private func store(_ p: SetsIngest.Preview, _ f: [Face]) {
         if found.updateValue(f, forKey: p) == nil { order.append(p) }
-        while order.count > capacity { found.removeValue(forKey: order.removeFirst()) }
+        seq += 1
+        seqOf[p] = seq
+        while order.count > capacity { let gone = order.removeFirst(); found.removeValue(forKey: gone); seqOf.removeValue(forKey: gone) }
     }
 
     private func measure(_ p: SetsIngest.Preview) -> [Face]? {
@@ -139,8 +219,9 @@ nonisolated final class SetsFaces: @unchecked Sendable {
         return find(image)
     }
 
-    /// The faces in a picture, largest first. Rectangles first, then the capture quality on those
-    /// same faces, so each face keeps its own number. Nil when the rectangles request fails.
+    /// The faces in a picture, largest first. Rectangles first, then the capture quality and the
+    /// landmarks on those same faces, so each face keeps its own numbers. Nil when the rectangles
+    /// request fails.
     static func find(_ image: CGImage) -> [Face]? {
         let handler = VNImageRequestHandler(cgImage: image, options: [:])
         let rects = VNDetectFaceRectanglesRequest()
@@ -149,12 +230,19 @@ nonisolated final class SetsFaces: @unchecked Sendable {
         guard !seen.isEmpty else { return [] }
         let quality = VNDetectFaceCaptureQualityRequest()
         quality.inputFaceObservations = seen
+        let marks = VNDetectFaceLandmarksRequest()
+        marks.inputFaceObservations = seen
         let rated = (try? handler.perform([quality])) == nil ? [] : (quality.results ?? [])
+        let marked = (try? handler.perform([marks])) == nil ? [] : (marks.results ?? [])
+        let size = CGSize(width: image.width, height: image.height)
         let faces = seen.map { f -> Face in
             let q = rated.first { $0.uuid == f.uuid } ?? rated.max { overlap($0.boundingBox, f.boundingBox) < overlap($1.boundingBox, f.boundingBox) }
+            let m = marked.first { $0.uuid == f.uuid } ?? marked.max { overlap($0.boundingBox, f.boundingBox) < overlap($1.boundingBox, f.boundingBox) }
+            let open = [m?.landmarks?.leftEye, m?.landmarks?.rightEye].compactMap { SetsSignals.eyeOpen($0, face: m?.boundingBox ?? f.boundingBox, image: size) }.min()
             let b = SetsSignals.box(f.boundingBox)
             return Face(box: [b.x, b.y, b.w, b.h].map(round4), quality: (q?.faceCaptureQuality).map { round4(Double($0)) },
-                        roll: f.roll.map { round4(Double(truncating: $0) * 180 / .pi) }, yaw: f.yaw.map { round4(Double(truncating: $0) * 180 / .pi) })
+                        roll: f.roll.map { round4(Double(truncating: $0) * 180 / .pi) }, yaw: f.yaw.map { round4(Double(truncating: $0) * 180 / .pi) },
+                        eyes: open.map(round4))
         }
         return faces.sorted { $0.box[2] * $0.box[3] > $1.box[2] * $1.box[3] }
     }

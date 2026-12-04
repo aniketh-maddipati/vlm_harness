@@ -91,6 +91,7 @@ node Tests/web/inputs.mjs                    # input devices: letters follow the
 node Tests/web/canvas-ops.mjs               # Stills: window.luminaCanvas (the ask line's view / group ops on Pick's own rows): inert at home, slides, esc steps back, ⇧esc home, home is the page as it was
 node Tests/web/ask-canvas.mjs               # Stills: typed asks drive the canvas as the click / key does (stacks open / fold, zoom, N per row, time breaks, go to a time, moves, group / ungroup, select, back): same state, one ⌘Z
 node Tests/web/burst-compare.mjs            # Stills: the burst pass (V, or "go through the bursts, eyes open first"): best three side by side, the pick marked, faces close up (lumina.faces → SetsFaces), K / R / ⏎ / ⇧⏎ / esc, one ⌘Z each, ⏎ → next burst drawn p50 / p95 ≤ 100 ms
+node Tests/web/series-eyes.mjs              # Stills (Debug): Sort opens folded (neighbours ≤ 10 s that look alike to lumina.near, the pick on top), every photo's eyes from the read on (lumina.facesFill → SetsFaces.fill, held while keys are pressed), eyes shut never on top; Release unchanged
 node Tests/web/stills-reversible.mjs        # Stills: every move has an inverse (= / −, Space / Esc, stack open / fold, ⇧P / ⌘Z) and Esc backs out of Open and Edit
 node Tests/web/ingest-sources.mjs            # Lumina Ingest (Debug): cards and usual folders under Drop, the C key, other kinds of file still copied, a lost library said; a stand-in for IngestHost
 node Tests/web/ingest-shoots.mjs             # Lumina Ingest (Debug): shoots proposed from gaps, split here / merge with next and undo, a shoot named, the folder pattern, the folders listed before the copy and copied as listed
@@ -302,6 +303,10 @@ after: the gate is fast, the full checks run right after and revert what they br
 - **The agents follow hot/dev by themselves:** after every push (land.sh, a batch, verify.py's revert), on every kick and in the
   5-min heartbeat, `validator.py ensure` copies `loop/bin` from the hot checkout and reloads any launchd plist hot/dev's
   `validator.py` writes differently (`inbox/agents-reloaded-<time>-<who>.json`). Nobody runs `install` after a loop change.
+- **Tinker rounds** (`com.lumina.loop.rounds`, owner-approved 2026-12-03; the dev Mac only, text only, never app users' asks):
+  each change in `~/LuminaEvidence/asks` runs hot/dev's `Tools/ask-planner/round_watch.sh` once (≥ 50 rows, ≤ $5 a round,
+  held-out asks refused, stops for good at $50 with `rounds/STOPPED`; log `loop/rounds.log`, notes in `loop/inbox`).
+  Off: `touch ~/LuminaEvidence/loop/rounds.off` (or `.tests-off`).
 - **Stop:** `bash Scripts/stop_tests.sh` stops a run and clears both queues; `--off` stops everything (nothing is queued while
   `.tests-off` exists). `python3 Scripts/validator.py status | uninstall | install`, `python3 Scripts/verify.py status`.
 
@@ -316,6 +321,7 @@ after: the gate is fast, the full checks run right after and revert what they br
 - **Plumbing never replaces the page's `onScroll`.** The page's handler moves the time axis (`syncAx`), notes the scroll time its read uses to hold rebuilds, and narrows the window at rest; v8 broke when plumbing skipped it. `node Tests/web/plumbing-harness.mjs` checks the axis every frame, no rebuild under a moving scroll, tiles keeping the page's fade, and menu Undo after queued keys; `probe.sh scroll` reports the same on the Mac (`time axis off`, `grid rebuilt`, `tiles without their fade`, and `keys-spam`).
 - **Cull rows are keyed by the page** (v0.05, CHANGES-v0.03 ask 11). `probe.sh scroll` still reports `rows out of place`; a sync that brings it back above 0 % on a Mac is a page change, not a plumbing patch.
 - **Pixel parity is 0 px.** App-mode screens (`screens-*-app`, plumbing's test-only parity mode: the design's sample shoot and card) must match the prototype reference byte for byte. Both twins run with `"storageWrites": false`, because the page's "saved" label is browser-only. CSS tricks that change anti-aliasing are out; content-visibility was tried and rejected.
+- **Ingest never reads a whole RAW, with one labelled exemption.** A head or a preview only (`largestRead` ≤ 16 MB, checked after every probe step). `SetsIngest.bytes` (the RAW's photosites for `LookSensor`, about 24 MB, read by the Debug-only `signals` pass when a preview has white) is counted apart as `sensorReads` / `largestSensorRead` (≤ `LookSensor.maxSites`). `SetsFaces` (faces, eyes, the fill) reads previews only; `SetsFacesTests` holds it.
 - **The probe never touches a real card.** Fault tests use disk images, and the probe's card watcher only accepts its own images.
 - **A disk image is a card to the app** (`volumeIsRemovable`), with or without DCIM: Save on one is refused "on the card". A scenario that needs the write itself on an image (case-sensitive, full) uses the probe's `nativeSidecar` step with `"guard": false`.
 - **The probe refuses the page's `dragstart`.** A synthetic drag over a tile would start a real system drag: a drag image on the user's screen and a session that follows the real pointer.
