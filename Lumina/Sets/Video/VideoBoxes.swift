@@ -57,6 +57,11 @@ nonisolated enum VideoBoxes {
         var stsc: [(first: Int, perChunk: Int)] = []
         var chunks: [Int64] = []
         var sync: [Int]?
+        /// Composition offsets (`ctts`, runs), the first edit's media time (`elst`; the clip's presentation starts
+        /// there), and the decoder's configuration box (`avcC` / `hvcC` body) for building a format description.
+        var ctts: [(count: Int, offset: Int64)] = []
+        var editStart: Int64 = 0
+        var config: (type: String, body: Data)?
 
         static func == (a: Track, b: Track) -> Bool {
             a.kind == b.kind && a.format == b.format && a.timescale == b.timescale && a.duration == b.duration && a.width == b.width
@@ -71,6 +76,19 @@ nonisolated enum VideoBoxes {
             return (timescale / g, d / g)
         }
         var keyframes: Int { sync?.count ?? sampleCount }
+
+        /// Every sample's decode and presentation time in `timescale` units, presentation measured from the first
+        /// edit (as AVFoundation shows the clip): dts from `stts`, pts = dts + `ctts` − `editStart`.
+        func times() -> [(dts: Int64, pts: Int64)] {
+            var out: [(Int64, Int64)] = []
+            out.reserveCapacity(sampleCount)
+            var d: Int64 = 0
+            for r in stts { for _ in 0..<max(0, min(r.count, sampleCount - out.count)) { out.append((d, d)); d += r.delta } }
+            var i = 0
+            for r in ctts { for _ in 0..<max(0, min(r.count, out.count - i)) { out[i].1 += r.offset; i += 1 } }
+            for k in out.indices { out[k].1 -= editStart; out[k].0 -= editStart }
+            return out
+        }
 
         /// Every sample's byte offset and size, in decode order, and whether it is a keyframe.
         func samples() -> [(offset: Int64, size: Int32, key: Bool)] {
@@ -266,9 +284,22 @@ nonisolated enum VideoBoxes {
         func walk(_ r: Range<Int>, _ parent: String) {
             for (b, br) in children(m, r.lowerBound, r.upperBound) {
                 // Every box read below is a FullBox with at least a count after its version: shorter is broken.
-                if !["mdia", "minf", "stbl"].contains(b), br.count < 12 { continue }
+                if !["mdia", "minf", "stbl", "edts"].contains(b), br.count < 12 { continue }
                 switch b {
-                case "mdia", "minf", "stbl": walk(br, b)
+                case "mdia", "minf", "stbl", "edts": walk(br, b)
+                case "elst":
+                    let v = m[br.lowerBound], n = Int(m.u32(br.lowerBound + 4)), w = v == 1 ? 20 : 12
+                    for i in 0..<max(0, min(n, (br.count - 8) / w)) {
+                        let p = br.lowerBound + 8 + i * w
+                        let mt = v == 1 ? Int64(bitPattern: m.u64(p + 8)) : Int64(Int32(bitPattern: m.u32(p + 4)))
+                        if mt >= 0 { t.editStart = mt; break }
+                    }
+                case "ctts":
+                    let n = min(Int(m.u32(br.lowerBound + 4)), (br.count - 8) / 8)
+                    for i in 0..<max(0, n) {
+                        let p = br.lowerBound + 8 + i * 8
+                        t.ctts.append((Int(m.u32(p)), Int64(Int32(bitPattern: m.u32(p + 4)))))
+                    }
                 case "tkhd":
                     let v = m[br.lowerBound], base = br.lowerBound + (v == 1 ? 4 + 32 : 4 + 20)
                     // matrix at base + 16 (after reserved(8), layer(2), alt(2), volume(2), reserved(2))
@@ -339,6 +370,7 @@ nonisolated enum VideoBoxes {
                                           full: kind == "nclx" && br.count >= 11 ? (m[br.lowerBound + 10] & 0x80) != 0 : nil)
                     }
                 case "avcC" where br.count >= 7:
+                    t.config = ("avcC", m.subdata(in: br))
                     let prof = Int(m[br.lowerBound + 1]); t.profile = prof
                     t.bitDepth = 8; t.chroma = "420"
                     // The High-profile extension after the SPS and PPS lists: chroma format and bit depth.
@@ -352,6 +384,7 @@ nonisolated enum VideoBoxes {
                     } else if [110, 122, 244].contains(prof) { t.bitDepth = 10 }
                     if prof == 122, p + 2 > br.upperBound { t.chroma = "422" }
                 case "hvcC" where br.count >= 19:
+                    t.config = ("hvcC", m.subdata(in: br))
                     t.profile = Int(m[br.lowerBound + 1] & 0x1f)
                     t.chroma = ["400", "420", "422", "444"][Int(m[br.lowerBound + 16] & 3)]
                     t.bitDepth = Int(m[br.lowerBound + 17] & 7) + 8
