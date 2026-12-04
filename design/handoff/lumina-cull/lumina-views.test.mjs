@@ -151,6 +151,11 @@ ok('follow-ups are valid after nearest',['add histograms too','now by lens','mor
 const sorted={v:1,layout:'clusters',group:'subject',overlays:['count']}, FS=q=>(V.fromText(q,{these:[],last:sorted})||{}).spec;
 ok('follow-up on a sort: "then by focus" nests once, "now by lens" replaces',FS('then by focus').sub==='focus'&&FS('then by focus').group==='subject'&&FS('now by lens').group==='lens'&&!FS('now by lens').sub,[FS('then by focus'),FS('now by lens')]);
 ok('follow-up on a sort: "best 2 of each" / "just the best one" keep the best few, the rest set aside',FS('best 2 of each').per===2&&FS('just the best one').per===1&&V.validate(FS('two of each')).ok,[FS('best 2 of each'),FS('just the best one')]);
+c=V.compile({v:1,layout:'grid',on:{ids:['p9','p2','p7']},order:'given',overlays:['why'],words:{p9:'ISO 3200',p2:'ISO 400'}},W);
+ok('order given: the ids\' own order; words: the planner\'s own why',c.ids.join()==='p9,p2,p7'&&c.words.p9==='ISO 3200'&&c.words.p7===''&&V.validate({v:1,layout:'grid',order:'given',words:{a:'x'}}).ok,c);
+ok('words are text, 16 characters at most',V.nearest({v:1,layout:'grid',words:{a:'<b>'+'z'.repeat(30),b:{x:1}}}).spec.words.a.length<=16&&!/[<>]/.test(V.nearest({v:1,layout:'grid',words:{a:'<b>zz'}}).spec.words.a)&&!V.validate({v:1,layout:'grid',words:{a:'z'.repeat(17)}}).ok,V.nearest({v:1,layout:'grid',words:{a:'<b>'+'z'.repeat(30),b:{x:1}}}));
+c=V.compile({v:1,layout:'clusters',sections:[{name:'clean',ids:['p0','p1']},{name:'not measured',ids:['p2'],fold:true}],overlays:['count']},W);
+ok('a section with fold:true stays folded',c.sections[1].fold===true,c.sections);
 const LV=globalThis.luminaViews;
 ok('luminaViews: schema, validate, render, catalog',!!LV&&LV.schema===V.SCHEMA&&typeof LV.render==='function'&&LV.catalog().length>=12,Object.keys(LV||{}));
 ok('every catalogue view is valid and says what it is for',LV.catalog().every(x=>V.validate(x.spec).ok&&x.name&&x.use),LV.catalog().filter(x=>!V.validate(x.spec).ok));

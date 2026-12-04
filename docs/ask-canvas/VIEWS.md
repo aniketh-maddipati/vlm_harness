@@ -43,13 +43,17 @@ Only      := blown | soft | sharp | people | eyes-shut | kept | unkept | stacked
 Group     := moment | burst | person | lens | hour | place | focus | exposure | subject
                                                                            sub: each group split once more (one level, no deeper)
                                                                            per: the best N of each section by order; the rest set aside
-Order     := time | sharpness | faces | score | clipped                        default: time (compare: score, only blown: clipped)
+Order     := time | sharpness | faces | score | clipped | given                      default: time (compare: score, only blown: clipped)
 Overlay   := flaws | peaks | clipping | count | caption | histogram | why
 Section   := {"name":"≤ 40 chars", "ids":[id…], "fold"?:bool}                 1 to 8; named, collapsible (the band divider folds)
 ```
 
 `LuminaViews.SCHEMA` is the same as a JSON schema (`additionalProperties: false` everywhere, a `description` on each key), for
 constrained decoding.
+
+For a planner's own signals: `order: 'given'` ranks by the order of `on.ids` (or each section's ids; inside a section the
+photos still sit in their time rows, so given decides which survive `n` / `per`), and `words: {id: "ISO 3200"}` (≤ 16
+characters each, text only) replaces the `why` word. A section with `fold: true` starts folded (unmeasured, say).
 
 **The contract with the planner** (ask-reason, P1): `window.luminaViews = { schema, validate(spec) → {ok, errs, nearest, fixed},
 render(spec) → {ok, said[] | why}, catalog() → [{name, use, spec}] }`. The planner puts `schema` and `catalog()` in its tool list,

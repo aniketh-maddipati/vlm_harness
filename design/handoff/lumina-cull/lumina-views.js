@@ -18,12 +18,12 @@
   'use strict';
   const LAYOUTS = ['grid', 'strip', 'compare', 'pairs', 'timeline', 'clusters', 'big'];
   const GROUPS = ['moment', 'burst', 'person', 'lens', 'hour', 'place', 'focus', 'exposure', 'subject'];
-  const ORDERS = ['time', 'sharpness', 'faces', 'score', 'clipped'];
+  const ORDERS = ['time', 'sharpness', 'faces', 'score', 'clipped', 'given'];
   const OVERLAYS = ['flaws', 'peaks', 'clipping', 'count', 'caption', 'histogram', 'why'];
   const ONLY = ['blown', 'soft', 'sharp', 'people', 'eyes-shut', 'kept', 'unkept', 'stacked'];
   const ON = ['shown', 'all', 'these', 'kept', 'unkept', 'here'];
-  const KEYS = ['v', 'layout', 'on', 'only', 'group', 'sub', 'per', 'order', 'dir', 'n', 'overlays', 'caption', 'sections'];
-  const LIMIT = { sections: 8, compareMin: 2, compareMax: 4, draw: 24, caption: 60, name: 40, ids: 2000, n: 500, pairs: 8, strip: 12, per: 4 };
+  const KEYS = ['v', 'layout', 'on', 'only', 'group', 'sub', 'per', 'order', 'dir', 'n', 'overlays', 'caption', 'words', 'sections'];
+  const LIMIT = { sections: 8, compareMin: 2, compareMax: 4, draw: 24, caption: 60, name: 40, ids: 2000, n: 500, pairs: 8, strip: 12, per: 4, word: 16 };
   // which overlays each layout can draw: tiles on the Sort grid and the side-by-side pane carry pixel overlays; the one-at-a-time views
   // (strip, big) are the page's own full views and take only words
   const PIXEL = ['flaws', 'peaks', 'clipping', 'histogram', 'why'];
@@ -32,9 +32,9 @@
   const GROUP_WORD = { moment: 'moment', burst: 'burst', person: 'faces', lens: 'lens', hour: 'hour', place: 'scene', focus: 'focus', exposure: 'exposure', subject: 'subject' };
   // groups whose sections have a fixed order (sharp before soft, people before details before venue); the others come in the order of their best photo
   const RANKED = ['focus', 'exposure', 'subject', 'person'];
-  const ORDER_WORD = { time: 'in time order', sharpness: 'sharpest first', faces: 'most faces first', score: 'best first', clipped: 'most clipped first' };
-  const ORDER_UP = { time: 'newest first', sharpness: 'softest first', faces: 'fewest faces first', score: 'weakest first', clipped: 'least clipped first' };
-  const orderWord = (o, d) => (o === 'time' ? d === 'desc' : d === 'asc') ? ORDER_UP[o] : ORDER_WORD[o];
+  const ORDER_WORD = { given: 'in the order given', time: 'in time order', sharpness: 'sharpest first', faces: 'most faces first', score: 'best first', clipped: 'most clipped first' };
+  const ORDER_UP = { given: 'the order given, reversed', time: 'newest first', sharpness: 'softest first', faces: 'fewest faces first', score: 'weakest first', clipped: 'least clipped first' };
+  const orderWord = (o, d) => (o === 'time' || o === 'given' ? d === 'desc' : d === 'asc') ? ORDER_UP[o] : ORDER_WORD[o];
   const LAYOUT_WORD = { grid: 'a grid', strip: 'in a row', compare: 'side by side', pairs: 'in pairs', timeline: 'a timeline', clusters: 'in clusters', big: 'one large, a filmstrip beside' };
 
   const GRAMMAR = { layouts: LAYOUTS, groups: GROUPS, orders: ORDERS, overlays: OVERLAYS, only: ONLY, on: ON, keys: KEYS, limits: LIMIT, overlaysBy: CAN_OV };
@@ -44,6 +44,7 @@
     only: { enum: ONLY }, group: { enum: GROUPS }, sub: { enum: GROUPS }, per: { type: 'integer', minimum: 1, maximum: LIMIT.per }, order: { enum: ORDERS }, dir: { enum: ['asc', 'desc'] }, n: { type: 'integer', minimum: 1, maximum: LIMIT.n },
     overlays: { type: 'array', maxItems: OVERLAYS.length, uniqueItems: true, items: { enum: OVERLAYS } },
     caption: { type: 'string', maxLength: LIMIT.caption },
+    words: { type: 'object', maxProperties: LIMIT.ids, additionalProperties: { type: 'string', maxLength: LIMIT.word } },
     sections: { type: 'array', maxItems: LIMIT.sections, items: { type: 'object', additionalProperties: false, required: ['name', 'ids'], properties: {
       name: { type: 'string', maxLength: LIMIT.name }, ids: { type: 'array', maxItems: LIMIT.ids, items: { type: 'string', maxLength: 64 } }, fold: { type: 'boolean' } } } } } };
 
@@ -52,9 +53,9 @@
     on: 'which photos: shown (default), all, these (the selection), here (the cursor\'s row), kept, unkept, or {ids}', only: 'keep only photos that are …',
     group: 'one section per value, each under a divider with its name, count and time span; ranked groups (focus, exposure, subject, person) come in a fixed order',
     sub: 'split each group once more (one level of nesting at most)', per: 'show only the best N of each section by order; the others are set aside, folded, never removed',
-    order: 'which photos come first (and which survive n / per); inside a section the photos stay in time rows', dir: 'desc = most first (time: asc = oldest first)', n: 'at most n photos (compare: 2–4)',
+    order: 'which photos come first (and which survive n / per); given = the order of on.ids / each section\'s ids, for a rank by a signal the enum lacks; inside a section the photos stay in time rows', dir: 'desc = most first (time: asc = oldest first)', n: 'at most n photos (compare: 2–4)',
     overlays: 'drawn over the photos: flaws (words), peaks (focus peaking), clipping (blown map), histogram, why (the number the order used), count, caption (needs caption)',
-    caption: 'one line of plain text', sections: 'named sections of ids instead of a group (at most 8)' };
+    words: 'the why word per photo, {id: text ≤ 16}: a planner\'s own number ("ISO 3200") instead of the order\'s', caption: 'one line of plain text', sections: 'named sections of ids instead of a group (at most 8)' };
   const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x);
   const str = (x, n) => typeof x === 'string' && x.length <= n;
   const clean = (x, n) => String(x).replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -76,6 +77,7 @@
     if (s.dir != null && s.dir !== 'asc' && s.dir !== 'desc') E.push('dir is asc or desc');
     if (s.n != null && !(Number.isInteger(s.n) && s.n >= 1 && s.n <= LIMIT.n)) E.push('n is 1 to ' + LIMIT.n);
     if (s.overlays != null) { if (!Array.isArray(s.overlays) || s.overlays.some(o => !OVERLAYS.includes(o)) || new Set(s.overlays).size !== s.overlays.length) E.push('overlays are ' + OVERLAYS.join(', ') + ', each once'); }
+    if (s.words != null && !(isObj(s.words) && Object.keys(s.words).length <= LIMIT.ids && Object.values(s.words).every(v => str(v, LIMIT.word)))) E.push('words is {id: text of ' + LIMIT.word + ' characters at most}');
     if (s.caption != null && !str(s.caption, LIMIT.caption)) E.push('caption is text, ' + LIMIT.caption + ' characters at most');
     if (s.sections != null) {
       if (!Array.isArray(s.sections) || !s.sections.length || s.sections.length > LIMIT.sections) E.push('sections: 1 to ' + LIMIT.sections);
@@ -121,6 +123,7 @@
     if (s0.dir === 'asc' || s0.dir === 'desc') s.dir = s0.dir; else if (s0.dir != null) F.push('dropped dir');
     if (s0.n != null) { const n = Math.round(Number(s0.n)); if (isFinite(n) && n >= 1) { s.n = Math.min(LIMIT.n, n); if (s.n !== s0.n) F.push('n → ' + s.n); } else F.push('dropped n'); }
     if (typeof s0.caption === 'string' && clean(s0.caption, LIMIT.caption)) { s.caption = clean(s0.caption, LIMIT.caption); if (s.caption !== s0.caption) F.push('caption cleaned to ' + LIMIT.caption + ' characters of text'); } else if (s0.caption != null) F.push('dropped caption');
+    if (s0.words != null) { if (isObj(s0.words)) { const w = {}; let cut = false; Object.keys(s0.words).slice(0, LIMIT.ids).forEach(k => { const v = s0.words[k]; if (typeof v === 'string' || typeof v === 'number') { const c = clean(v, LIMIT.word); if (c) { w[String(k).slice(0, 64)] = c; if (c !== String(v)) cut = true; } else cut = true; } else cut = true; }); if (Object.keys(w).length) s.words = w; if (cut) F.push('words cleaned to ' + LIMIT.word + ' characters of text'); } else F.push('dropped words'); }
     if (Array.isArray(s0.overlays)) { const o = [...new Set(s0.overlays.filter(x => OVERLAYS.includes(x)))]; if (o.length !== s0.overlays.length) F.push('dropped unknown overlays'); if (o.length) s.overlays = o; }
     if (Array.isArray(s0.sections)) { const S = s0.sections.filter(x => isObj(x) && typeof x.name === 'string' && clean(x.name, LIMIT.name) && Array.isArray(x.ids)).map(x => ({ name: clean(x.name, LIMIT.name), ids: x.ids.filter(v => typeof v === 'string' || (typeof v === 'number' && isFinite(v))).map(String).slice(0, LIMIT.ids), ...(x.fold === true ? { fold: true } : {}) })).filter(x => x.ids.length);
       if (S.length > LIMIT.sections) { F.push('sections past ' + LIMIT.sections + ' joined into the last'); const rest = S.slice(LIMIT.sections - 1); S.length = LIMIT.sections - 1; S.push({ name: 'the rest', ids: rest.flatMap(x => x.ids) }); }
@@ -160,6 +163,7 @@
   const clock = t => { if (t == null) return ''; const d = new Date(t); return (d.getHours() < 10 ? '0' : '') + d.getHours() + ':' + (d.getMinutes() < 10 ? '0' : '') + d.getMinutes(); };
   const pct = v => (v >= 10 ? Math.round(v) : Math.round(v * 10) / 10) + ' %';
   const KEY = {
+    given: p => p._at == null ? Infinity : p._at,
     time: p => p.t == null ? Infinity : p.t,
     sharpness: p => p.sharp == null ? -1 : p.sharp,
     faces: p => p.faces == null ? -1 : p.faces,
@@ -207,8 +211,9 @@
     else if (on === 'kept' || on === 'unkept') base = P.filter(p => on === 'kept' ? p.kept : !p.kept).map(p => String(p.id));
     else base = (W.shown && W.shown.length ? W.shown : P.map(p => p.id)).map(String).filter(id => byM.has(id));
     let ids = base.slice();
+    { const G = isObj(on) ? on.ids : s.sections ? s.sections.flatMap(x => x.ids) : null; const at = new Map((G || []).map((id, i) => [String(id), i])); byM.forEach((p, id) => { p._at = at.has(id) ? at.get(id) : null; }); }
     if (s.only) ids = ids.filter(id => ONLYF[s.only](byM.get(id)));
-    const order = s.order || DEF_ORDER[L] || (s.only === 'blown' ? 'clipped' : 'time'), dir = s.dir || (order === 'time' ? 'asc' : 'desc');
+    const order = s.order || DEF_ORDER[L] || (s.only === 'blown' ? 'clipped' : 'time'), dir = s.dir || (order === 'time' || order === 'given' ? 'asc' : 'desc');
     const pos = new Map(ids.map((id, i) => [id, i]));
     ids.sort((a, b) => { const x = KEY[order](byM.get(a)), y = KEY[order](byM.get(b)); return x === y ? pos.get(a) - pos.get(b) : dir === 'asc' ? x - y : y - x; });
     let n = s.n; if (L === 'compare') n = Math.max(LIMIT.compareMin, Math.min(LIMIT.compareMax, n || LIMIT.compareMax)); if (L === 'strip') n = Math.min(LIMIT.strip, n || 8);
@@ -230,7 +235,7 @@
     // what the view leaves out is set aside, never hidden for good: folded under the view with its count (arranged views), back on esc
     const inView = new Set(sections ? sections.flatMap(x => x.ids) : ids), aside = L === 'compare' || L === 'big' ? 0 : P.filter(p => !inView.has(String(p.id))).length;
     const ov = s.overlays || [], draw = ov.some(o => PIXEL.includes(o)) ? (sections ? sections.flatMap(x => x.ids) : ids).slice(0, LIMIT.draw) : [];
-    const words = {}; if (ov.includes('why')) draw.forEach(id => { words[id] = WHY[order](byM.get(id)) || ''; });
+    const words = {}; if (ov.includes('why')) draw.forEach(id => { words[id] = s.words && s.words[id] != null ? s.words[id] : order === 'given' ? '' : WHY[order](byM.get(id)) || ''; });
     const flaws = {}; if (ov.includes('flaws')) draw.forEach(id => { const f = (byM.get(id).flaws || []).slice(0, 2); if (f.length) flaws[id] = f.join(' · '); });
     // the reply line: what is shown, how, and the answer when the view answers a question (the first photo is the answer)
     const first = ids.length ? byM.get(ids[0]) : null, nm = p => p && p.name ? p.name : '';
@@ -370,7 +375,7 @@
       else if (bands) ok = this.cvArrange({ bands: bands.map(x => ({ name: x.name, ids: x.ids })), label: lab });
       else ok = this.cvArrange(!flat ? { ids: plan.ids, label: lab } : { ids: plan.ids, groupBy: 'none', orderBy: 'sharp', label: lab });
       let step = null; if (ok && arranged) { const c = this._cvP || this.state.cv; step = c && c.steps[c.at]; if (step) { Object.defineProperty(step, '_vw', { value: tag, configurable: true }); Object.defineProperty(step, '_vwOrd', { value: !bands, configurable: true });
-        const B = step.bands, last = B && B[B.length - 1]; if (last && last.rest) { last.name = 'set aside'; step.bandOff = { ...(step.bandOff || {}), [B.length - 1]: true }; this.cvSet(this.state.cv, true); } } }
+        const B = step.bands, last = B && B[B.length - 1], off = {}; (bands || []).forEach((x, k) => { if (x.fold && B && B[k]) off[k] = true; }); if (last && last.rest) { last.name = 'set aside'; off[B.length - 1] = true; } if (Object.keys(off).length) { step.bandOff = { ...(step.bandOff || {}), ...off }; this.cvSet(this.state.cv, true); } } }
       if (!ok) { const why = 'that view does not fit here'; this.say(why); return { ok: false, why, said: [why] }; }
       if (bands) bands.slice(0, LIMIT.sections).forEach((x, k) => { if (x.span && !String(x.name).includes(x.span)) els.push({ op: 'el', kind: 'pill', id: 'vw-n' + k, tag, at: 'band:' + k, text: x.span }); });
       else if (flat && plan.aside && arranged) els.push({ op: 'el', kind: 'pill', id: 'vw-aside', tag, at: 'row:' + plan.ids[0], text: plan.aside + ' set aside · esc brings them back' });
