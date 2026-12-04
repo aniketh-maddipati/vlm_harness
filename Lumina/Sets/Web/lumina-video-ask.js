@@ -1,4 +1,4 @@
-// Built by Tools/videoeval/ask/build-browser.mjs from rules.mjs (212984951be3). Do not edit: change rules.mjs and rebuild.
+// Built by Tools/videoeval/ask/build-browser.mjs from rules.mjs (60a39da52c33). Do not edit: change rules.mjs and rebuild.
 (function () {
 'use strict';
 const STOP = new Set(["the","a","an","of","from","out","to","into","by","every","each","everything","anything","we","you","im","i","it","its","they","them","us","our","anyone","someone","some","any","all","my","me","with","in","on","at","where","that","which","is","are","there","theres","shot","shots","clip","clips","footage","moment","moments","one","ones","bit","bits","part","parts","stuff","thing","things","just","only","show","find"]);
@@ -11,6 +11,7 @@ const phrase = s => String(s).toLowerCase().replace(/[’']/g, '').replace(/[^a-
 const CARD = { people: ['priya', 'arjun'], places: ['big bend', 'terlingua'], songs: ['holocene', 'river', 'lofi'], branches: ['main', 'short'],
   bodies: { a7s3: 'a7s3', a7siii: 'a7s3', 'a7 s3': 'a7s3', a7m3: 'a7m3', a7iii: 'a7m3' } };
 const TL = '@timeline';
+let ON_TL = false;  // the ask comes from the Reel (plan's ctx.surface 'timeline'): set by plan for one call
 // A name in the text. A one-letter name (the Reel's lanes are a, b, c) counts only beside a naming word, so the article
 // "a" is never branch a: "version b", "song b", "into b", "b version".
 const NAMEW = { branch: ['version|branch|lane|reel|into|onto|use|show|keep|drop|fold|make', 'version|branch|lane|reel'], song: ['song|track|play|with', 'song|track'] };
@@ -154,6 +155,11 @@ function clause(c, ctx) {
   // export
   if (/\b(?:final cut|fcpxml|fcp)\b/.test(c)) return [{ op: 'export', as: 'fcpxml' }];
   if (/\b(?:render|export|video file|mp4)\b/.test(c)) { const b = CARD.branches.find(n => n !== 'main' && hasName(n, c)); return [{ op: 'export', as: 'mp4', ...(b ? { name: b } : {}) }]; }
+  // the Reel (timeline worker's asks): a shot named by this / that is dropped; a song or cut named in these two forms is
+  // taken as named even when the card doesn't list it (the page answers "not loaded" / "no cut named …")
+  if (ON_TL && (m = c.match(/^(?:drop|take out|remove|delete|pull|lose) (?:this|that|it)(?: (?:shot|clip|one))?$/))) return [{ op: 'drop', on: '@this' }];
+  if (ON_TL && (m = c.match(/^(?:try|hear) (?:it|this|that|the cut) with (?:the )?(?:song |track )?([a-z0-9][\w-]*)(?: (?:song|track))?$/)) && !STOPW.has(m[1])) return [{ op: 'branch' }, { op: 'song', name: m[1] }];
+  if (ON_TL && (m = c.match(/^fold (?:it |this |that )?(?:into|onto) (?:the )?(?:version |branch |cut )?([a-z0-9][\w-]*)$/))) return [{ op: 'fold', name: m[1], v: 'adopt' }];
   // branches
   const bname = CARD.branches.find(n => hasName(n, c));
   if ((m = c.match(/^(?:try|hear) (?:it|this|that|the cut) with (?:the )?(?:song |track )?(\w+)(?: (?:song|track))?$/)) && CARD.songs.includes(m[1])) return [{ op: 'branch' }, { op: 'song', name: m[1] }];
@@ -315,14 +321,18 @@ function clause(c, ctx) {
 }
 
 // The names the page knows (people, places, its song library, branch names, bodies) replace the eval's card here.
-function setCard(c) { for (const k of Object.keys(c)) CARD[k] = c[k]; }
+// plan's second argument is one object for the page's names and the moment's context: {songs, branches, people,
+// places, bodies, surface, ref, cursor}. Only the name lists are kept between asks.
+const CARD_KEYS = ['people', 'places', 'songs', 'branches', 'bodies'];
+function setCard(c) { for (const k of CARD_KEYS) if (c && c[k] != null) CARD[k] = c[k]; }
+const STOPW = new Set(['the', 'a', 'an', 'some', 'music', 'song', 'track', 'this', 'that', 'it']);
 const esc = w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // card.surface 'timeline' (the page's Reel): a clause that only names clips, with no verb, adds them in order (the
 // timeline worker's reading of "the elk shots, then the river at golden hour"); "show / find …" still only views.
 function plan(ask, card) {
   if (card) setCard(card);
-  const onTimeline = card && card.surface === 'timeline';
+  const onTimeline = card && card.surface === 'timeline'; ON_TL = !!onTimeline;
   let s = ' ' + ask.toLowerCase().replace(/[“”]/g, '"').replace(/[’]/g, "'").replace(/\bpls\b|\bplease\b/g, ' ').replace(/\?{2,}/g, '?').trim() + ' ';
   s = s.replace(/\btimline\b/g, 'timeline').replace(/\bshakey\b/g, 'shaky').replace(/\bteh\b/g, 'the').replace(/\bppl\b/g, 'people');
   const parts = s.split(new RegExp(String.raw`\s*(?:,? and then |,? then | then |, (?=(?:give|try|warm|\d|put|add|cut|keep|trim|sync|caption|best|${CARD.songs.filter(n => n.length > 1).map(esc).join('|') || 'best'}|every|with|rank|three|two)\b)|\band (?=(?:trim|cut to|cut on|sync|caption|give|keep|put|try|warm|grade)\b))\s*`)).filter(Boolean);
@@ -338,7 +348,7 @@ function plan(ask, card) {
   return { v: 1, do: out };
 }
 
-const api = { plan: (ask, card) => plan(String(ask || ''), card), setCard, version: '212984951be3' };
+const api = { plan: (ask, card) => plan(String(ask || ''), card), setCard, version: '60a39da52c33' };
 if (typeof window !== 'undefined') window.LuminaVideoAsk = api;
 if (typeof globalThis !== 'undefined') globalThis.LuminaVideoAsk = api;
 })();

@@ -75,6 +75,16 @@ ok(c.lanes.length === 1 && c.lanes[0].name === 'A' && c.cur === 1, '"fold into A
 await p.evaluate(() => document.activeElement && document.activeElement.blur()); await p.keyboard.press('Meta+z'); await p.waitForTimeout(300); c = await cut();
 ok(c.lanes.length === 2 && lane(c) === 'ELK,ELK,RIVR,RIVR', '⌘Z: the fold back, one step');
 
+// ask-eval 60a39da52c33's Reel forms: a song or a cut named that isn't here is said, not guessed; "drop that" is the shot here
+const blur = () => p.evaluate(() => document.activeElement && document.activeElement.blur());
+await say('try it with holocene'); await p.keyboard.press('Enter'); await p.waitForTimeout(300); c = await cut();
+ok(c.lanes.length === 3 && c.lanes[2].song && c.lanes[2].song.name === 'holocene' && /holocene is not loaded/.test(await said()), '"try it with holocene": a new lane naming it, the line says it is not loaded (' + await said() + ')');
+await blur(); await p.keyboard.press('Meta+z'); await p.waitForTimeout(300); c = await cut(); ok(c.lanes.length === 2, '⌘Z: that lane gone');
+await say('fold into Q'); c = await cut(); ok(c.lanes.length === 2 && /no cut named q/i.test(await said()), '"fold into Q": no such cut, said, nothing folded (' + await said() + ')');
+await blur(); await p.keyboard.press('Home'); await p.waitForTimeout(200);
+await say('drop that'); await p.keyboard.press('Enter'); await p.waitForTimeout(300); c = await cut();
+ok(lane(c) === 'ELK,RIVR,RIVR', '"drop that": the shot under the playhead (' + lane(c) + ')');
+await blur(); await p.keyboard.press('Meta+z'); await p.waitForTimeout(300); c = await cut(); ok(lane(c) === 'ELK,ELK,RIVR,RIVR', '⌘Z: back');
 await say('show the elk'); c = await cut();
 ok(/view is not a timeline step here/.test(await said()) && !(await ask()).prev, 'the validator leaves view out and says so, nothing shown (' + await said() + ')');
 await say('add the camp here'); ok((await ask()).prev && /added 1 shot of camp/.test(await said()), '"add the camp here" shown (' + await said() + ')');
