@@ -42,7 +42,8 @@ nonisolated final class SetsSchemeHandler: NSObject, WKURLSchemeHandler {
     /// `?selftest` (`probe.sh selftest`). The app's Release build does not serve the self-test
     /// (S4): the file stays in the bundle, because the page files ship byte for byte, but the
     /// binary has no name for it, so `?selftest` gets "not served" and the page runs as usual.
-    /// The Lumina Skim app's Release build serves Skim's page and support.js, nothing of Pick's.
+    /// The Lumina app's Release build serves both pages (Photos / Video in one window); the Lumina Skim app's serves
+    /// Skim's page and support.js, nothing of Pick's.
     /// lumina-canvas.js (the canvas ops, moved out of the page) is loaded by the page's head in every build of Lumina.
     /// lumina-ask.js (Pick's ask line: the grammar and the image match, in every build of Lumina since the match runs
     /// in-process) is asked for by the page when the host sets `window.luminaAsk` (`SetsPage.askScript`). Its
@@ -53,7 +54,7 @@ nonisolated final class SetsSchemeHandler: NSObject, WKURLSchemeHandler {
     #elseif LUMINA_SKIM_APP
     static let pageFiles = skimFiles + ["support.js"]
     #else
-    static let pageFiles = [pageFile, editPageFile, "support.js", "lumina-core-v4.js", "lumina-v4-data.js", "lumina-measure.js", "lumina-canvas.js", "lumina-ask.js"]
+    static let pageFiles = [pageFile, editPageFile, "support.js", "lumina-core-v4.js", "lumina-v4-data.js", "lumina-measure.js", "lumina-canvas.js", "lumina-ask.js"] + skimFiles
     #endif
 
     /// The page's own files are never kept by WebKit's cache. A reload asks only for the page itself again;
@@ -167,7 +168,7 @@ nonisolated final class SetsSchemeHandler: NSObject, WKURLSchemeHandler {
         switch kind {
         case "head": work = { try ingest.head(rel) }
         case "preview": work = { try ingest.preview(preview) }
-        case "thumb": work = { try ingest.thumb(preview) }
+        case "thumb": let small = q["w"] == "360"; work = { try ingest.thumb(preview, small: small) }
         default: return status(task, url, 404, "unknown media \(kind)")
         }
         ingest.enqueue(work) { [weak self] r in
@@ -315,19 +316,20 @@ nonisolated enum StandInPhoto {
     }
 }
 
-/// Which design page the window shows. The Lumina app ships Pick (`Lumina Sets v12`, with Edit inside it).
-/// Skim, the video step, is its own app: a build with `LUMINA_SKIM_APP` (Config/Skim.xcconfig, `LUMINA_APP=skim
-/// bash Scripts/release.sh …`) shows only Skim. A Debug build holds both in one window: the pages' Photos / Video
-/// switch beside the wordmark, and the View menu, go from one to the other (`SetsWindowController.switchPage`).
-/// `LUMINA_PAGE=skim` (Scripts/dev-skim.sh, its own "Lumina Skim" dev app) starts on Video; the Lumina app's
-/// Release build and the probe always show Pick.
+/// Which design page the window shows. The Lumina app holds both pages in one window, Debug and Release alike
+/// (owner, 2026-12-03: "fuse the apps but keep the workflows separate"): Pick (`Lumina Sets v12`, with Edit inside
+/// it) and Skim, the video step. The pages' Photos / Video switch beside the wordmark, and the View menu, go from one
+/// to the other (`SetsWindowController.switchPage`); each page keeps its own Open. It starts on Photos.
+/// A build with `LUMINA_SKIM_APP` (Config/Skim.xcconfig, `LUMINA_APP=skim bash Scripts/release.sh …`) is Skim
+/// alone, as before. `LUMINA_PAGE=skim` (Scripts/dev-skim.sh, its own "Lumina Skim" dev app) starts on Video;
+/// the probe always starts on Pick.
 /// Skim has no plumbing yet: no `window.__lumina`, no Edit canvas, no card watcher.
 nonisolated enum SetsPage: String, Sendable {
     case pick, skim
 
-    #if DEBUG
     /// The side the window was switched to; nil until the first switch.
     nonisolated(unsafe) private static var chosen: SetsPage?
+    #if DEBUG
     /// The hot build (Scripts/dev.sh, `LUMINA_HOT=1`) relaunches after a Swift change on the side it was on.
     private static let keptSide = "luminaDevSide"
     private static var hot: Bool { ProcessInfo.processInfo.environment["LUMINA_HOT"] == "1" }
@@ -337,8 +339,8 @@ nonisolated enum SetsPage: String, Sendable {
         #if LUMINA_SKIM_APP
         return .skim
         #else
-        #if DEBUG
         if let page = chosen { return page }
+        #if DEBUG
         if hot, let side = UserDefaults.standard.string(forKey: keptSide), let page = SetsPage(side: side) { return page }
         if ["skim", "ingest"].contains(ProcessInfo.processInfo.environment["LUMINA_PAGE"]) { return .skim }
         #endif
@@ -346,17 +348,21 @@ nonisolated enum SetsPage: String, Sendable {
         #endif
     }
 
-    /// The app's name as people see it (About, the Help menu's report).
-    var appName: String { self == .skim ? "Lumina Skim" : "Lumina" }
+    /// The app's name as people see it (About, the Help menu's report): the Lumina app is "Lumina" on either page.
+    var appName: String {
+        #if LUMINA_SKIM_APP
+        return "Lumina Skim"
+        #else
+        return "Lumina"
+        #endif
+    }
 
-    /// Whether this build holds both pages and can switch between them (Debug only, as Skim is).
+    /// Whether this build holds both pages and can switch between them: every build of the Lumina app, not Lumina Skim.
     static var switchable: Bool {
         #if LUMINA_SKIM_APP
         return false
-        #elseif DEBUG
-        return true
         #else
-        return false
+        return true
         #endif
     }
 
@@ -373,14 +379,14 @@ nonisolated enum SetsPage: String, Sendable {
 
     /// Called on the main thread only, by the window's switch.
     static func choose(_ page: SetsPage) {
-        #if DEBUG
         chosen = page
+        #if DEBUG
         if hot { UserDefaults.standard.set(page.side, forKey: keptSide) }
         #endif
     }
 
-    /// The pages' Photos / Video switch (Debug builds): `window.luminaSwitch`, set before either page runs.
-    /// The pages show the switch only when it is there, so Release shows none.
+    /// The pages' Photos / Video switch (every build of the Lumina app): `window.luminaSwitch`, set before either page
+    /// runs. The pages show the switch only when it is there, so Lumina Skim shows none.
     static let switchScript = #"""
     (() => {
       const video = /Lumina Skim /.test(decodeURIComponent(location.pathname));

@@ -213,7 +213,8 @@ const say = async (p, q) => { await p.keyboard.press('/'); await p.waitForTimeou
     await say(p, 'keep the first 1s of the under 5s'); await p.keyboard.press('Enter'); await p.waitForTimeout(600);
     let R = await rg(); ok(Object.keys(R).length === 2 && Object.values(R).every(L => JSON.stringify(L) === '[[0,1,"keep"]]'), 'keep the first 1s of the under 5s: two clips each hold that part (' + JSON.stringify(R) + ')');
     ok(await decided(p) === d0, '…and no clip’s own mark moved');
-    { const T = await p.evaluate(() => [...document.querySelectorAll('[data-lumina="tile-parts"]')].map(e => ({n:e.querySelectorAll('[data-part="keep"]').length, w:e.querySelector('[data-part]') ? e.querySelector('[data-part]').style.width : '', h:e.getBoundingClientRect().height, tip:e.getAttribute('title')})));
+    // a tile with no part shows its usable range in the same strip (P7.3, SKIM-USABLE.md, 96800651): data-part "usable", not a part
+    { const T = await p.evaluate(() => [...document.querySelectorAll('[data-lumina="tile-parts"]')].filter(e => !e.querySelector('[data-part="usable"]')).map(e => ({n:e.querySelectorAll('[data-part="keep"]').length, w:e.querySelector('[data-part]') ? e.querySelector('[data-part]').style.width : '', h:e.getBoundingClientRect().height, tip:e.getAttribute('title')})));
       ok(T.length === 2 && T.every(t => t.n === 1 && parseFloat(t.w) === 50 && t.h === 3), 'the two tiles draw the part along their lower edge, half of a 2 s clip (' + JSON.stringify(T) + ')');
       if (process.env.LUMINA_SHOT) await p.screenshot({path:process.env.LUMINA_SHOT}); }
     await say(p, 'cut the last 0.5s of the under 5s'); await p.keyboard.press('Enter'); await p.waitForTimeout(600);
@@ -222,7 +223,8 @@ const say = async (p, q) => { await p.keyboard.press('/'); await p.waitForTimeou
     R = await rg(); ok(Object.values(R).every(L => JSON.stringify(L) === '[[0,1,"keep"]]'), '⌘Z takes the last part back');
     await p.keyboard.press('Meta+z'); await p.waitForTimeout(400);
     ok(Object.keys(await rg()).length === 0, '⌘Z again: no parts');
-    ok(await p.evaluate(() => document.querySelectorAll('[data-lumina="tile-parts"]').length) === 0, '…and no tile draws any');
+    { const U = await p.evaluate(() => [...document.querySelectorAll('[data-lumina="tile-parts"]')].map(e => [...e.querySelectorAll('[data-part]')].map(x => x.getAttribute('data-part')).join()));
+      ok(U.every(x => x === 'usable'), '…and no tile draws any (only usable ranges are left: ' + JSON.stringify(U) + ')'); }
     await p.keyboard.press('Meta+Shift+z'); await p.waitForTimeout(400);
     ok(Object.keys(await rg()).length === 2, '⇧⌘Z puts them back');
     await p.keyboard.press('Meta+z'); await p.waitForTimeout(400);
