@@ -882,7 +882,11 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             // op): plumbing's prompt and the phrase go to a model on the Mac's loopback
             // (127.0.0.1:1234, LM Studio); its steps come back as words for the page to validate and
             // show. Null when no model answers. Nothing is applied and nothing leaves the Mac.
+            // The 4B index fill starts no request while it answers (as for the planner): measured in probe.sh ask-dev 2026-12-03,
+            // the rewrite took 3-5 s beside the fill against 0.2-1 s alone.
             let askT0 = Date()
+            askModel.hold()
+            defer { askModel.release() }
             let answer = await askModel.ask(system: body["system"] as? String ?? "", user: body["user"] as? String ?? "", plan: body["plan"] as? Bool ?? false)
             if answer == nil { report.fallback(what: "ask line · askModel", from: "model on the loopback", to: "no answer", reason: "timeout, no model, or an answer of the wrong shape", duration: Date().timeIntervalSince(askT0)) }
             return (answer ?? NSNull(), nil)
