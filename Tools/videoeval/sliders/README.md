@@ -12,12 +12,14 @@ $PY Tools/videoeval/sliders/run.py cross      # one virtual ColorChecker through
 $PY Tools/videoeval/sliders/run.py units      # Exposure in stops, Temperature in Kelvin
 $PY Tools/videoeval/sliders/run.py even       # ΔE2000 per step across every slider on the T7 clips (~1 h)
 $PY Tools/videoeval/sliders/run.py reach      # sliders fitted per shot to Uday's grade (private, T7; ~1 h)
+$PY Tools/videoeval/sliders/run.py reach-pool [--workers 2] [shot …]   # the unsaved shots as separate processes, 2 at a time, background priority
 $PY Tools/videoeval/sliders/run.py calibrate  # calibration.json from even + reach
 $PY Tools/videoeval/sliders/run.py sheets     # contact sheets
 make videoeval-test                           # the harness's maths, synthetic (Linux too)
 ```
 
-Long runs go through the guard: `python3 Scripts/test_guard.py run --name video-sliders-even --limit 5400 -- $PY … even`.
+Long runs go through the guard, one at a time: `python3 Scripts/test_guard.py run --name video-sliders-even --limit 5400 -- taskpolicy -b nice -n 10 $PY … even`
+(the `video-` name lets `~/LuminaEvidence/feed/bin/gate-yield.sh` pause it while a land gate runs).
 Evidence (JSON, logs, contact sheets, the frame cache) goes to `~/LuminaEvidence/videoeval/sliders/<date>/`, never here.
 Uday's footage (`/Volumes/T7/Lumina/uday/saratoga`) is private: measured, never copied, never in the repo.
 

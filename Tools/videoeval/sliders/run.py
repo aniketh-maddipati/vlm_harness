@@ -7,6 +7,7 @@
   python3 -I Tools/videoeval/sliders/run.py units      # (b) Exposure in stops, Temperature in Kelvin
   python3 -I Tools/videoeval/sliders/run.py even       # (c) ΔE per step across each slider, on the T7 clips
   python3 -I Tools/videoeval/sliders/run.py reach [n…] # (d) sliders fitted per shot to Uday's grade (private, T7); n = only these shots
+  python3 -I Tools/videoeval/sliders/run.py reach-pool [--workers 2] [n…] # the unsaved shots as processes, 2 at a time, background
   python3 -I Tools/videoeval/sliders/run.py reach-merge # reach.json from the shots done
   python3 -I Tools/videoeval/sliders/run.py calibrate  # (e) calibration.json from (c) and (d)
   python3 -I Tools/videoeval/sliders/run.py sheets     # contact sheets
@@ -608,6 +609,36 @@ def reach(only=None):
     return reach_merge()
 
 
+REACH_SHOTS = 8   # Uday's Saratoga edit
+
+
+def reach_pool(workers=2, shots=None):
+    """The shots not yet saved (or `shots`), each its own process, at most `workers` at a time (default 2; the Mac is
+    shared), each at background priority (`taskpolicy -b nice -n 10`, arm64 python), then reach-merge. Run it inside
+    one guard named video-sliders-…, so gate-yield.sh can pause it during a land gate."""
+    import subprocess
+    todo = shots or [n for n in range(1, REACH_SHOTS + 1) if not os.path.exists(os.path.join(OUT, f"reach-shot-{n}.json"))]
+    py = [sys.executable] if os.uname().machine != "x86_64" or not os.path.exists("/usr/bin/arch") else ["/usr/bin/arch", "-arm64", sys.executable]
+    nice = ["taskpolicy", "-b", "nice", "-n", "10"] if os.path.exists("/usr/sbin/taskpolicy") else ["nice", "-n", "10"]
+    print(f"reach-pool: shots {todo}, {workers} at a time", flush=True)
+    live, failed = [], []
+    while todo or live:
+        while todo and len(live) < max(1, workers):
+            n = todo.pop(0)
+            live.append((n, subprocess.Popen(nice + py + [os.path.abspath(__file__), "reach", str(n)])))
+        time.sleep(2)
+        for n, p in list(live):
+            if p.poll() is not None:
+                live.remove((n, p))
+                if p.returncode:
+                    failed.append(n)
+                print(f"  shot {n}: exit {p.returncode}", flush=True)
+    reach_merge()
+    if failed:
+        print(f"reach-pool: shots {failed} failed")
+        sys.exit(1)
+
+
 def reach_merge():
     per = {}
     for name in sorted(os.listdir(OUT)):
@@ -802,6 +833,11 @@ def main():
             steps[name]()
     elif what == "reach" and len(sys.argv) > 2:
         reach(only={int(a) for a in sys.argv[2:]})
+    elif what == "reach-pool":
+        args, workers = sys.argv[2:], 2
+        if "--workers" in args:
+            i = args.index("--workers"); workers = int(args[i + 1]); del args[i:i + 2]
+        reach_pool(workers, [int(a) for a in args] or None)
     elif what == "reach-merge":
         reach_merge()
     elif what in steps:
