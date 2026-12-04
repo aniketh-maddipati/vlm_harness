@@ -1117,7 +1117,14 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
         case "ingestStats":
             return (ingest.snapshot.dictionary, nil)
         case "shootOpened":
-            // The page finished reading a folder: remember it and hand back its saved session.
+            // The page finished reading a folder: remember it and hand back its saved session. Timed (the page's
+            // decisions show only once this answers): queued = sent by the page → here, the rest = this case.
+            let opened0 = Date()
+            let queuedMs = (body["sent"] as? Double).map { Int(opened0.timeIntervalSince1970 * 1000 - $0) } ?? -1
+            var seedMs = 0
+            defer {
+                LuminaLog.app.notice("shoot opened: queued \(queuedMs, privacy: .public) ms, answered in \(Int(Date().timeIntervalSince(opened0) * 1000), privacy: .public) ms (ask index seed \(seedMs, privacy: .public) ms)")
+            }
             guard let url = lastOpened ?? ingest.root(named: body["name"] as? String ?? "") else { return (nil, nil) }
             let key = url == lastOpened ? lastOpenedKey : nil
             let place = key?.place ?? SetsShootStore.id(for: url)
@@ -1144,7 +1151,7 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             #endif
             faces.clear()
             if let kept = shoots.faces(id).flatMap(SetsFaces.Kept.decode) { faces.seed(kept) }
-            if let kept = shoots.askSiglip(id) { await askMatch.seed(kept) }
+            if let kept = shoots.askSiglip(id) { let t = Date(); await askMatch.seed(kept); seedMs = Int(Date().timeIntervalSince(t) * 1000) }
             header = shoots.header(id)
             canvas?.leave()
             // A body is keyed by its EXIF model ("ILCE-7RM5") and kept in the shoot's header: a name
