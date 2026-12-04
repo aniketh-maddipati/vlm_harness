@@ -405,11 +405,18 @@ nonisolated final class LookPipeline: @unchecked Sendable {
         let h = try FileHandle(forReadingFrom: url)
         defer { try? h.close() }
         try h.seek(toOffset: UInt64(offset))
-        guard let data = try h.read(upToCount: length), data.count == length, var img = CIImage(data: data) else { throw Failure("preview doesn't decode: \(url.lastPathComponent)") }
+        guard let data = try h.read(upToCount: length), data.count == length else { throw Failure("preview doesn't decode: \(url.lastPathComponent)") }
+        return try developPreview(data: data, orientation: orientation, longEdge: px, key: "preview|\(url.path)|\(offset)|\(length)")
+    }
+
+    /// The same from the embedded JPEG's bytes already read (Sort's edited tiles read them through SetsIngest's
+    /// bounded, cached reader). `key` names the photo for the tone anchor's cache.
+    static func developPreview(data: Data, orientation: Int, longEdge px: Int?, key: String) throws -> Developed {
+        guard var img = CIImage(data: data) else { throw Failure("preview doesn't decode") }
         if let o = CGImagePropertyOrientation(rawValue: UInt32(max(1, min(8, orientation)))), o != .up { img = img.oriented(o) }
         let upright = Self.atOrigin(img)
         return Developed(image: Self.scaled(upright, longEdge: px), asShot: Look.WhiteBalance(kelvin: 5500, tint: 0),
-                         anchor: toneAnchor(of: upright, key: "preview|\(url.path)|\(offset)|\(length)", workingSpace: defaultWorkingSpace, luma: defaultLuma), linear: false)
+                         anchor: toneAnchor(of: upright, key: key, workingSpace: defaultWorkingSpace, luma: defaultLuma), linear: false)
     }
 
     /// Any image ImageIO reads (JPEG, TIFF, PNG): for tests, the A/B page and fixtures without

@@ -250,7 +250,7 @@ side (Photos / Video in one window, every build since 2026-12-03), the Lumina Sk
 | Host | Serves |
 |---|---|
 | `app` | the page files (with the CSP), and photos from the opened folders by byte range (`media/`) |
-| `render` | Edit previews rendered from a RAW in the opened folders (`lane=thumb`: small renders of a look on any photo of the shoot, for the filmstrip's carry previews, the fan and the contact sheet) |
+| `render` | Edit previews rendered from a RAW in the opened folders (`lane=thumb`: small renders of a look on any photo of the shoot, for the filmstrip's carry previews, the fan and the contact sheet; `base=jpeg&lane=sort`: Sort's edited tiles, a photo's look on its embedded JPEG at tile size, never the RAW, kept in `shoots/<id>/edited/`) |
 | `vendor` | React and Babel from the bundle |
 | `photo` | flat stand-in images for the design's sample shoot |
 
@@ -331,6 +331,7 @@ Not checked by the script; keep it current by hand.
 | Container `shoots/<id>/session.json`, `Lumina.json` | decisions and looks; decoder facts | Remove Working Files |
 | Container `shoots/<id>/siglip.json` | the ask line's image index: one 768-number vector per photo from the bundled SigLIP 2 model, with the model's name; no pixels | Remove Working Files |
 | Container `shoots/<id>/asks.jsonl`, `asks.1.jsonl` | the ask line's real asks (`SetsAskLog`): per ask its text, what it was read as, lemmas, the level that answered, its ops with photo handles (`p12`), its count and time, whether it was applied, look strings before and after, the line's answer, the owner's next move and when (ms after), the build; no photo names, no pixels; at 256 KB the file becomes `asks.1.jsonl`, so at most 512 KB a shoot; never sent anywhere, read only by `Tools/ask-log/export.py` on the Mac | Remove Working Files |
+| Container `shoots/<id>/edited/` | Sort's edited tiles: JPEGs of a photo's Edit look on its embedded preview at tile size (`SetsEditedTiles`), named by a hash of the photo's path, the look, the size and the rules file; no names, no metadata | Remove Working Files |
 | Container `shoots/<id>/faces.json` | where the faces are in each photo the burst pass looked at (Debug builds: every photo of the shoot): boxes, Vision's capture quality, roll, yaw and how open the eyes are; no pixels, no face prints, no identity | Remove Working Files |
 | Container `shoots/<id>/signals.json` (Debug builds only) | what each photo measures (sharpness, exposure, clipping, where things are in the frame): numbers and the labels `dog` / `cat`, no pixels, no faces' identity | Remove Working Files |
 | Container `skim/store.json` (Skim only) | Skim's marks per shoot, with the folder's name, clip count, size and days | Forget marks in Skim's Working memory |

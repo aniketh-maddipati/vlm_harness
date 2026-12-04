@@ -1,0 +1,153 @@
+{
+ "mode": "app",
+ "page": "Lumina Sets v12.dc.html",
+ "size": [
+  1440,
+  900
+ ],
+ "clock": "2026-09-08T14:30:00",
+ "sampleMs": 100,
+ "stopOnFailure": false,
+ "checklist": "speed-keys with 50 edited photos (Sort's edited tiles, 2026-12-03): Edit looks put on the 50 photos around the cursor (a look new to this run, so nothing comes from the shoot's kept renders), then grid → timed at once while the 50 renders run, the time to the first edited tile and to all 50 reported, then every speed-keys key as usual. Bar: next photo ≤ 50 ms. Reported, not gated.",
+ "budgets": {
+  "webPeakMB": 2500
+ },
+ "steps": [
+  {
+   "do": "openFolder",
+   "path": "${LUMINA_SCROLL_DIR}",
+   "via": "js",
+   "timeoutMs": 1800000
+  },
+  {
+   "do": "js",
+   "src": "const i=__probe.logic().state.realInfo; return JSON.stringify({n:i.n,rows:i.rows,stacks:i.stacks,secs:+i.secs})"
+  },
+  {
+   "do": "js",
+   "src": "const l=__probe.logic(); l.setState({glance:false,notesOn:false,large:false,zoom:false,open:null,cur:(C=>C[Math.floor(C.length/3)].id)(l.layout().cells)}); requestAnimationFrame(()=>l.follow&&l.follow(true)); return true"
+  },
+  {
+   "do": "wait",
+   "ms": 1200
+  },
+  {
+   "do": "js",
+   "src": "const l=__probe.logic(), C=l.layout().cells, i=Math.floor(C.length/3), ids=[]; for(let k=Math.max(0,i-10);k<C.length&&ids.length<50;k++){ const id=C[k].id; if(l.data.byId[id]) ids.push(id); } const key=l.editKey(), st=JSON.parse(localStorage.getItem(key)||'{}'), salt=Math.round(Math.random()*997)/1e5; st.looks=st.looks||{}; ids.forEach((id,j)=>{ st.looks[id]={ev:+(0.3+(j%5)*0.1+salt).toFixed(5),con:15,hl:-40,sh:30,vib:12}; }); localStorage.setItem(key,JSON.stringify(st)); const t0=performance.now(); window.__ed={n:ids.length,first:null,visibleAll:null,all:null,visible:0}; const tick=()=>{ const q=[...document.querySelectorAll('[data-lumina=\"edited-tile\"]')], on=q.filter(x=>x.complete&&x.naturalWidth>0&&+getComputedStyle(x).opacity>0.99).length, want=document.querySelectorAll('[data-lumina=\"edited\"]').length; const E=window.__ed; E.visible=on; E.want=want; if(on&&E.first==null) E.first=Math.round(performance.now()-t0); if(want&&on>=want&&E.visibleAll==null) E.visibleAll=Math.round(performance.now()-t0); if(l._edOk.size>=ids.length&&E.all==null) E.all=Math.round(performance.now()-t0); if(E.all==null||E.visibleAll==null){ if(performance.now()-t0<60000) setTimeout(tick,8); } }; l.loadEdited(); l.forceUpdate(); tick(); return JSON.stringify({edited:ids.length,cur:l.state.cur})"
+  },
+  {
+   "do": "dump",
+   "name": "speed-grid-right-rendering",
+   "js": "return __probe.keyLatency({\"key\": \"ArrowRight\", \"n\": 30, \"at\": \"grid\", \"timeoutMs\": 1500})",
+   "timeoutMs": 120000
+  },
+  {
+   "do": "wait",
+   "ms": 8000
+  },
+  {
+   "do": "dump",
+   "name": "edited-tiles",
+   "js": "return window.__ed"
+  },
+  {
+   "do": "js",
+   "src": "const l=__probe.logic(); l.setState({glance:false,notesOn:false,large:false,zoom:false,open:null,cur:(C=>C[Math.floor(C.length/3)].id)(l.layout().cells)}); requestAnimationFrame(()=>l.follow&&l.follow(true)); return true"
+  },
+  {
+   "do": "wait",
+   "ms": 1200
+  },
+  {
+   "do": "js",
+   "src": "const l=__probe.logic(),L=l.layout(); return JSON.stringify({rows:L.rows.filter(r=>!r.hide).length,cells:L.cells.length,tsz:l.state.tsz,cur:l.state.cur})"
+  },
+  {
+   "do": "dump",
+   "name": "speed-grid-right",
+   "js": "return __probe.keyLatency({\"key\": \"ArrowRight\", \"n\": 30, \"at\": \"grid\", \"timeoutMs\": 1500})",
+   "timeoutMs": 120000
+  },
+  {
+   "do": "js",
+   "src": "const l=__probe.logic(); l.setState({glance:false,notesOn:false,large:false,zoom:false,open:null,cur:(C=>C[Math.floor(C.length/3)].id)(l.layout().cells)}); requestAnimationFrame(()=>l.follow&&l.follow(true)); return true"
+  },
+  {
+   "do": "wait",
+   "ms": 800
+  },
+  {
+   "do": "dump",
+   "name": "speed-grid-down",
+   "js": "return __probe.keyLatency({\"key\": \"ArrowDown\", \"n\": 15, \"at\": \"grid\", \"gapMs\": 400, \"timeoutMs\": 1500})",
+   "timeoutMs": 120000
+  },
+  {
+   "do": "js",
+   "src": "const l=__probe.logic(); l.setState({glance:false,notesOn:false,large:false,zoom:false,open:null,cur:(C=>C[Math.floor(C.length/3)].id)(l.layout().cells)}); requestAnimationFrame(()=>l.follow&&l.follow(true)); return true"
+  },
+  {
+   "do": "wait",
+   "ms": 800
+  },
+  {
+   "do": "dump",
+   "name": "speed-grid-enter",
+   "js": "return __probe.keyLatency({\"key\": \"Enter\", \"n\": 20, \"at\": \"grid\", \"timeoutMs\": 1500})",
+   "timeoutMs": 120000
+  },
+  {
+   "do": "js",
+   "src": "const l=__probe.logic(); l.setState({glance:false,notesOn:false,large:false,zoom:false,open:null,cur:(C=>C[Math.floor(C.length/3)].id)(l.layout().cells)}); requestAnimationFrame(()=>l.follow&&l.follow(true)); return true"
+  },
+  {
+   "do": "wait",
+   "ms": 800
+  },
+  {
+   "do": "dump",
+   "name": "speed-zoom-from-grid",
+   "js": "return __probe.keyLatency({\"key\": \"z\", \"code\": \"KeyZ\", \"n\": 10, \"at\": \"zoom\", \"hold\": true, \"after\": [\"ArrowRight\"], \"gapMs\": 400, \"timeoutMs\": 1500})",
+   "timeoutMs": 120000
+  },
+  {
+   "do": "js",
+   "src": "const l=__probe.logic(); l.setState({glance:false,notesOn:false,large:false,zoom:false,open:null,cur:(C=>C[Math.floor(C.length/3)].id)(l.layout().cells)}); requestAnimationFrame(()=>l.follow&&l.follow(true)); return true"
+  },
+  {
+   "do": "wait",
+   "ms": 800
+  },
+  {
+   "do": "js",
+   "src": "dispatchEvent(new KeyboardEvent('keydown',{key:' ',code:'Space',bubbles:true})); dispatchEvent(new KeyboardEvent('keyup',{key:' ',code:'Space',bubbles:true})); return true"
+  },
+  {
+   "do": "wait",
+   "ms": 800
+  },
+  {
+   "do": "dump",
+   "name": "speed-large-right",
+   "js": "return __probe.keyLatency({\"key\": \"ArrowRight\", \"n\": 30, \"at\": \"large\", \"timeoutMs\": 1500})",
+   "timeoutMs": 120000
+  },
+  {
+   "do": "dump",
+   "name": "speed-large-enter",
+   "js": "return __probe.keyLatency({\"key\": \"Enter\", \"n\": 20, \"at\": \"large\", \"timeoutMs\": 1500})",
+   "timeoutMs": 120000
+  },
+  {
+   "do": "dump",
+   "name": "speed-zoom-in-large",
+   "js": "return __probe.keyLatency({\"key\": \"z\", \"code\": \"KeyZ\", \"n\": 10, \"at\": \"zoom\", \"hold\": true, \"after\": [\"ArrowRight\"], \"gapMs\": 400, \"timeoutMs\": 1500})",
+   "timeoutMs": 120000
+  },
+  {
+   "do": "js",
+   "src": "__probe.logic().setState({large:false,zoom:false}); return true"
+  }
+ ],
+ "deadline": 300
+}
