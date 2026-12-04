@@ -267,9 +267,14 @@ def cmd_run(argv):
     # --suites: one suite set on this Mac at a time (coordinator 2026-12-04: land gates, verify and every worker's
     # web_suites.sh ran side by side at load 20-33 and failed on time, not code). A second set waits for the first
     # (LUMINA_SUITES_WAIT, default 3600 s); its own limit starts when it gets the lock.
+    # Two lanes (Scripts/land_lanes.py): LUMINA_SUITES_LANE=video takes a lock of its own, so a Video landing's suites
+    # run beside the one Stills set (each -j2 above a load of 8: four browsers, as one -j4 set). Everything else, the
+    # Stills gate, verify and every worker's run, shares the first.
+    lane = "-video" if os.environ.get("LUMINA_SUITES_LANE") == "video" else ""
+    holder_file = os.path.join(RUNS, f".suites{lane}-holder")
     suites_lock = None
     if suites and not os.environ.get("LUMINA_SUITES_HELD"):
-        suites_lock = os.open(os.path.join(RUNS, ".suites.lock"), os.O_CREAT | os.O_RDWR, 0o644)
+        suites_lock = os.open(os.path.join(RUNS, f".suites{lane}.lock"), os.O_CREAT | os.O_RDWR, 0o644)
         wait, w0, said_wait = float(os.environ.get("LUMINA_SUITES_WAIT", "3600") or 0), time.time(), False
         while True:
             try:
@@ -277,14 +282,14 @@ def cmd_run(argv):
             except OSError:
                 if time.time() - w0 > wait:
                     os.close(suites_lock)
-                    say(f"REFUSED  another suite set kept the Mac's suite lock past {int(wait)} s ({open(os.path.join(RUNS, '.suites-holder')).read().strip() if os.path.exists(os.path.join(RUNS, '.suites-holder')) else '?'})")
+                    say(f"REFUSED  another suite set kept the Mac's suite lock past {int(wait)} s ({open(holder_file).read().strip() if os.path.exists(holder_file) else '?'})")
                     return REFUSED
                 if not said_wait:
-                    h = open(os.path.join(RUNS, ".suites-holder")).read().strip() if os.path.exists(os.path.join(RUNS, ".suites-holder")) else "?"
+                    h = open(holder_file).read().strip() if os.path.exists(holder_file) else "?"
                     say(f"waiting for the suite set running now ({h}): one at a time on this Mac"); said_wait = True
                 time.sleep(3)
         if said_wait: say(f"suite lock taken after {time.time() - w0:.0f} s")
-        open(os.path.join(RUNS, ".suites-holder"), "w").write(f"'{name}' pid {os.getpid()} since {time.strftime('%H:%M:%S')} in {os.getcwd()}\n")
+        open(holder_file, "w").write(f"'{name}' pid {os.getpid()} since {time.strftime('%H:%M:%S')} in {os.getcwd()}\n")
     env = dict(os.environ, LUMINA_GUARDED=name, LUMINA_GUARD_LIMIT=str(int(limit)))
     if suites: env["LUMINA_SUITES_HELD"] = str(os.getpid())
     # A suite set runs at normal QoS (coordinator 2026-12-04): under `taskpolicy -b` or a Background launchd job the page
