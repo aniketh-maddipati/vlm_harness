@@ -14,7 +14,7 @@ for (const f of ['ZL', 'ZL_LINES', 'ZL_WORD', 'ZL_DEF', 'KEEP_MARKS']) {
   const m = src.match(new RegExp('\\n  static ' + f + ' = ([^;]*);'));
   assert.ok(m, 'in the page: ' + f); C[f] = new Function('return ' + m[1])();
 }
-for (const name of ['zlGeo', 'laySecs', 'laySecAt', 'laySecNav', 'zlStep', 'skimAt', 'rubber', 'verifySay', 'exSummary', 'isMarkKey']) {
+for (const name of ['zlGeo', 'laySecs', 'laySecAt', 'laySecNav', 'zlStep', 'skimAt', 'rubber', 'verifySay', 'exSummary', 'isMarkKey', 'isSongKey']) {
   const m = src.match(new RegExp('\\n  static ' + name + '\\(([^)]*)\\) \\{'));
   assert.ok(m, 'in the page: ' + name);
   C[name] = new Function('Component', 'return ' + extractMethod(src, name, 'static ' + name + '(' + m[1] + ') {').replace(/^static /, 'function '))(C);
@@ -159,7 +159,7 @@ test('marks are never stored: nothing read back, nothing written, old entries dr
   assert.doesNotMatch(load, /localStorage|reconcile\(/, 'loading reads no saved marks');
   assert.match(src, /this\.dropSavedMarks\(\); this\.dedupeNames\(\);/, 'entries from earlier builds are dropped on start');
   assert.match(src, /if \(!Component\.KEEP_MARKS\) \{ Object\.keys\(all\)\.filter\(k => Component\.isMarkKey\(k\)\)\.forEach\(k => this\.persist\(k, null\)\); return; \}/, 'and in the app’s store');
-  assert.equal(C.isMarkKey('lumina-skim:Trip-40-abc'), true); assert.equal(C.isMarkKey('lumina-skim:sample-fx5'), true);
+  assert.equal(C.isMarkKey('lumina-skim:Trip-40-abc'), true); assert.equal(C.isMarkKey('lumina-skim:song:' + 'a'.repeat(64)), false, 'a song’s cache is not a mark'); assert.equal(C.isMarkKey('lumina-skim:beats-truth:' + 'a'.repeat(64)), false, 'nor its answer key'); assert.equal(C.isMarkKey('lumina-skim:sample-fx5'), true);
   assert.equal(C.isMarkKey('lumina-skim:clock'), false); assert.equal(C.isMarkKey('lumina-skimroots'), false); assert.equal(C.isMarkKey('lumina-skimprefs:mem'), false); assert.equal(C.isMarkKey(null), false);
   assert.match(src, /window\.addEventListener\('beforeunload', this\._bu\)/, 'leaving with marks not downloaded asks first');
   assert.match(src, /forgetOn:Component\.KEEP_MARKS && /, 'no Forget marks button');

@@ -2782,16 +2782,36 @@ class Component extends DCLogic {
   rlMuPick = () => { if (this.rlMuEl) { this.trPickFor = this.rlLane || 0; this.rlMuEl.value = ''; this.rlMuEl.click(); } };
   rlMuOff = () => { const k = this.rlLane || 0, t = this.rlTrOf(k); if (!t.song) return; const name = t.name; this.rlStop(); this.cutStep('♪ ' + name + ' off ' + this.rlLaneName(k), () => { t.song = null; t.name = ''; t.off = 0; }); this.trUse(); this.cutChanged(); };
   rlMuIn = async e => { const f = e.target.files && e.target.files[0]; if (!f) return; const k = this.trPickFor == null ? (this.rlLane || 0) : this.trPickFor; this.trPickFor = null; await this.trSongTo(f, k); };
+  // A song is read once (TRACKS.md: computed once, keyed by content, kept across reloads): its pyramid from 1024 samples a
+  // bin up, a byte per value, and its beat, in the page's store under lumina-skim:song:<sha> (the Mac's store in the app).
+  // Read again, the song draws and snaps at once from the cache while its samples decode for the sound and the finest zoom.
+  static SONGC = 'lumina-skim:song:';
+  static trPack(so) {
+    const b64 = a => { const u = new Uint8Array(a.length); for (let i = 0; i < a.length; i++) u[i] = Math.max(-127, Math.min(127, Math.round(a[i] * 127))) & 255; let s = ''; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode.apply(null, u.subarray(i, i + 8192)); return btoa(s); };
+    let lv = so.P.lv.filter(l => l.bin >= 1024); const size = () => lv.reduce((t, l) => t + l.mn.length * l.mn[0].length * 2, 0); while (lv.length > 1 && size() > 160000) lv = lv.slice(1);
+    return JSON.stringify({v:1, sha:so.sha, name:so.name, dur:so.dur, rate:so.rate, n:so.P.n, bpm:so.bpm || 0, beats:(so.beats || []).map(t => Math.round(t * 1e4) / 1e4), lv:lv.map(l => ({bin:l.bin, mn:l.mn.map(b64), mx:l.mx.map(b64)}))});
+  }
+  static trUnpack(text) {
+    const o = JSON.parse(text), un = s => { const b = atob(s), f = new Float32Array(b.length); for (let i = 0; i < b.length; i++) { const v = b.charCodeAt(i); f[i] = (v > 127 ? v - 256 : v) / 127; } return f; };
+    if (!o || o.v !== 1 || !Array.isArray(o.lv) || !o.lv.length) return null;
+    return {dur:+o.dur, rate:+o.rate, bpm:+o.bpm || 0, beats:Array.isArray(o.beats) ? o.beats.map(Number) : [], P:{n:+o.n, lv:o.lv.map(l => ({bin:l.bin, mn:l.mn.map(un), mx:l.mx.map(un)}))}};
+  }
+  trCacheLoad(so) {
+    try { const t0 = performance.now(), text = localStorage.getItem(Component.SONGC + so.sha); if (!text) return false; const c = Component.trUnpack(text); if (!c) return false;
+      Object.assign(so, {P:c.P, rate:c.rate, dur:c.dur, bpm:c.bpm, beats:c.beats.length ? c.beats : null, bars:null, state:c.beats.length ? 'done' : 'beats', cached:true, cacheMs:performance.now() - t0}); return true; } catch (x) { return false; }
+  }
+  trCacheSave(so) { try { if (so.sha && so.P && so.state === 'done' && so.sha.length === 64) this.persist(Component.SONGC + so.sha, Component.trPack(so)); } catch (x) {} }
   static async trSha(f) { try { const h = await crypto.subtle.digest('SHA-256', await f.arrayBuffer()); return [...new Uint8Array(h)].map(x => x.toString(16).padStart(2, '0')).join(''); } catch (x) { return 'f' + f.size + '-' + f.name; } }
   // a song for lane k (Music…, Another song…, or a file dropped on the lane): one undo step; the lane's shots pinned to
   // bars re-flow onto the new song's bars as soon as its beat is found
   async trSongTo(f, k) {
-    const sha = await Component.trSha(f), S = this.songs || (this.songs = {}); let so = S[sha];
-    if (!so) { so = S[sha] = {sha, name:f.name.replace(/\.\w+$/, ''), file:f, url:URL.createObjectURL(f), state:'beats', beats:null, bpm:0}; this.trFixLoad(so); this.trDecode(so); }
+    const tIn = performance.now(), sha = await Component.trSha(f), S = this.songs || (this.songs = {}); let so = S[sha];
+    if (!so) { so = S[sha] = {sha, name:f.name.replace(/\.\w+$/, ''), file:f, url:URL.createObjectURL(f), state:'beats', beats:null, bpm:0}; this.trFixLoad(so); this.trCacheLoad(so); this.trDecode(so); }
     else if (!so.file) { so.file = f; so.url = URL.createObjectURL(f); }
+    so.tIn = tIn; so.openMs = null; so.shaMs = performance.now() - tIn;   // the chosen file to its waveform drawn (trPaint notes it)
     if (k >= this.rlLanes()) return; const t = this.rlTrOf(k), was = t.song && t.song !== sha ? t.name : null, pins = k > 0 && (this.cutV[k - 1].shots || []).some(x => x.bars > 0);
     this.rlStop(); this.cutStep('♪ ' + so.name + ' on ' + this.rlLaneName(k), () => { t.song = sha; t.name = so.name; t.off = 0; this.rlLane = k; });
-    this.songV = (this.songV || 0) + 1; this.trUse(true); this.cutChanged(0);
+    this.songV = (this.songV || 0) + 1; this.trUse(true); this.cutChanged(0); if (so.P) { this.trKey = null; this.trPaint(); }   // drawn now when it's known (the cache, or read before)
     this.flash('♪ ' + so.name + ' under ' + this.rlLaneName(k) + (was ? ' instead of ' + was : '') + (pins ? ' · the pinned shots follow its bars' : ''), 2600);
   }
   async trDecode(so) {
@@ -2801,9 +2821,13 @@ class Component extends DCLogic {
       const chs = []; for (let ch = 0; ch < Math.min(2, ab.numberOfChannels); ch++) chs.push(ab.getChannelData(ch));
       so.ab = ab; so.chs = chs; so.rate = ab.sampleRate; so.dur = ab.duration; so.decodeMs = performance.now() - t0; const t1 = performance.now(); so.P = Component.trPeaks(chs); so.peaksMs = performance.now() - t1;
       this.songV = (this.songV || 0) + 1; this.trUse(true); this.trKey = null; this.trPaint();
-      const n = ab.length, x = new Float32Array(n); for (let ch = 0; ch < ab.numberOfChannels; ch++) { const d = ab.getChannelData(ch); for (let i = 0; i < n; i++) x[i] += d[i] / ab.numberOfChannels; }
-      const b = Component.beatsOf(x, ab.sampleRate); so.beats = b.beats; so.bpm = b.bpm; so.bars = null; so.state = 'done';
-    } catch (x) { so.state = 'none'; }
+      if (!(so.cached && so.beats)) {
+        await new Promise(r => setTimeout(r, 30));   // the waveform on screen first
+        const t2 = performance.now(), n = ab.length, x = new Float32Array(n); for (let ch = 0; ch < ab.numberOfChannels; ch++) { const d = ab.getChannelData(ch); for (let i = 0; i < n; i++) x[i] += d[i] / ab.numberOfChannels; }
+        const b = Component.beatsOf(x, ab.sampleRate); so.beats = b.beats; so.bpm = b.bpm; so.bars = null; so.beatsMs = performance.now() - t2;
+      }
+      so.state = 'done'; this.trCacheSave(so);
+    } catch (x) { if (!so.cached) so.state = 'none'; }
     this.songV = (this.songV || 0) + 1; this.trUse(true); this.rlS = null; this.rlKey = null; this.trKey = null; this.rlPaint(); this.trPaint(); this.rlSeek(this.rlT || 0);
   }
   // a song file dropped on a lane goes under that lane
@@ -2885,6 +2909,7 @@ class Component extends DCLogic {
   // the samples themselves when zoomed in further
   static trCols(P, chs, rate, s0, s1, W) {
     const spp = (s1 - s0) * rate / W, n = P.n; let L = null; for (const l of P.lv) if (l.bin * 4 <= spp) L = l;
+    if (!chs) { chs = P.lv[0].mn; if (!L) L = P.lv[0]; }   // a song read from the cache, its samples not decoded yet
     return chs.map((x, c) => {
       const mn = new Float32Array(W).fill(NaN), mx = new Float32Array(W).fill(NaN), A = L && L.mn[c], B = L && L.mx[c];
       for (let i = 0; i < W; i++) {
@@ -2931,7 +2956,7 @@ class Component extends DCLogic {
     const cv = this.trCv, mu = this.rlMu; if (!cv) return; const t0 = performance.now();
     const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1, W = cv.clientWidth || 0, H = cv.clientHeight || 0; if (W < 2 || H < 2) return;
     const v = this.trView(), L = this.rlLen(this.rlS || []), sel = this.trSel;
-    const key = [W, H, dpr, v.a.toFixed(5), v.b.toFixed(5), L.toFixed(3), mu ? mu.name + mu.state + (mu.P ? 1 : 0) + (mu.off || 0) : '-', sel ? sel.a + ',' + sel.b : '-', this.trRowsOn().map(r => r.id).join(), this.trBarOn ? this.trBarOn.n : 0, this.trFixV || 0, this.trTaps ? this.trTaps.t.length : 0, this.trTick ? this.trTick.i + ':' + this.trTick.t : '-'].join('|'); if (key === this.trKey) return this.trHead(); this.trKey = key;
+    const key = [W, H, dpr, v.a.toFixed(5), v.b.toFixed(5), L.toFixed(3), mu ? mu.name + mu.state + (mu.P ? 1 : 0) + (mu.chs ? 1 : 0) + (mu.off || 0) : '-', sel ? sel.a + ',' + sel.b : '-', this.trRowsOn().map(r => r.id).join(), this.trBarOn ? this.trBarOn.n : 0, this.trFixV || 0, this.trTaps ? this.trTaps.t.length : 0, this.trTick ? this.trTick.i + ':' + this.trTick.t : '-'].join('|'); if (key === this.trKey) return this.trHead(); this.trKey = key;
     const Wp = Math.round(W * dpr), Hp = Math.round(H * dpr); if (cv.width !== Wp) cv.width = Wp; if (cv.height !== Hp) cv.height = Hp;
     const g = cv.getContext('2d'); if (!g) return; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
     const T = Component.TR, R = T.ruler, X = t => (t - v.a) / (v.b - v.a) * W, font = '11px -apple-system,BlinkMacSystemFont,sans-serif';
@@ -2941,7 +2966,8 @@ class Component extends DCLogic {
     if (sel) { const x0 = X(sel.a), x1 = X(sel.b); g.fillStyle = 'rgba(255,210,122,0.14)'; g.fillRect(x0, R, x1 - x0, H - R); g.fillStyle = '#FFD27A'; g.fillRect(Math.round(x0), R, 1, H - R); g.fillRect(Math.round(x1), R, 1, H - R); }
     const wy = R + 4, wh = Math.min(T.wave, H - R - 8);
     if (mu && mu.P) {
-      const off = mu.off || 0, n = mu.chs.length, each = wh / n, cols = Component.trCols(mu.P, mu.chs, mu.rate, v.a + off, v.b + off, Wp), px = 1 / dpr;
+      const so = mu.song; if (so && so.tIn && so.openMs == null) setTimeout(() => { if (so.openMs == null) so.openMs = performance.now() - so.tIn; }, 0);
+      const off = mu.off || 0, n = mu.chs ? mu.chs.length : mu.P.lv[0].mn.length, each = wh / n, cols = Component.trCols(mu.P, mu.chs, mu.rate, v.a + off, v.b + off, Wp), px = 1 / dpr;
       cols.forEach((c, k) => {
         const mid = wy + each * (k + 0.5), A = each / 2 - 1; g.fillStyle = 'rgba(239,236,230,0.12)'; g.fillRect(0, mid, W, px);
         for (const inReel of [true, false]) {
@@ -3153,7 +3179,7 @@ class Component extends DCLogic {
   trDebug() {
     const mu = this.rlMu, S = this.trStats || {paint:[], zoom:[], lat:[], work:[], wait:[], base:[], out:[]}, v = this.trCv ? this.trView() : null;
     const lanes = Array.from({length:this.rlLanes()}, (_, k) => ({name:this.rlLaneName(k), tr:Component.trCopy(this.rlTrOf(k)), here:!!this.rlSongOf(k), shots:this.rlLaneShots(k).map(x => ({id:x.id, at:Math.round(x.at * 1000) / 1000, len:Math.round(x.len * 1000) / 1000, pin:x.pin || 0, bars:x.bars || 0}))}));
-    return {lane:this.rlLane || 0, lanes, undo:this.state.undo.length, at:this.trVals().trAt, on:!!this.trCv, song:mu ? {name:mu.name, state:mu.state, dur:mu.dur || 0, rate:mu.rate || 0, ch:mu.chs ? mu.chs.length : 0, peaks:!!mu.P, peaksMs:mu.peaksMs || 0, decodeMs:mu.decodeMs || 0, off:mu.off || 0} : null,
+    return {lane:this.rlLane || 0, lanes, undo:this.state.undo.length, at:this.trVals().trAt, on:!!this.trCv, song:mu ? {name:mu.name, state:mu.state, dur:mu.dur || 0, rate:mu.rate || 0, ch:mu.chs ? mu.chs.length : 0, peaks:!!mu.P, peaksMs:mu.peaksMs || 0, decodeMs:mu.decodeMs || 0, beatsMs:mu.beatsMs || 0, cached:!!mu.cached, cacheMs:mu.cacheMs || 0, decoded:!!mu.chs, openMs:mu.openMs == null ? null : mu.openMs, shaMs:mu.shaMs || 0, off:mu.off || 0} : null,
       view:v, full:this.trCv ? this.trFull() : null, sel:this.trSel || null, fix:mu && (mu.song || mu).fix ? JSON.parse(JSON.stringify((mu.song || mu).fix)) : null, taps:this.trTaps ? this.trTaps.t.slice() : [], found:mu && mu.beats ? mu.beats.length : 0, beats0:mu && mu.beats ? mu.beats.slice(0, 64) : [], sha:mu ? (mu.song || mu).sha || null : null, lay:this.trLay().L.map(r => ({id:r.id, y:r.y, h:r.h})), bar:this.trBarOn ? {...this.trBarOn} : null, rows:this.trRowsOn().map(r => r.id), t:this.rlT || 0, playing:!!this.rlPlaying, rate:this.rlRate || 1, stats:JSON.parse(JSON.stringify(S))};
   }
   trRowVals() {
@@ -5150,7 +5176,9 @@ class Component extends DCLogic {
     return vals;
   }
   // A stored entry that holds marks: a shoot's entry ('lumina-skim:<shoot>'), not the read clock or the folder locations.
-  static isMarkKey(k) { return typeof k === 'string' && k.indexOf('lumina-skim:') === 0 && k !== 'lumina-skim:clock'; }
+  static isMarkKey(k) { return typeof k === 'string' && k.indexOf('lumina-skim:') === 0 && k !== 'lumina-skim:clock' && !Component.isSongKey(k); }
+  // the sound track's own entries (a song's cache, a song's answer key): per song, not per shoot, so never a shoot's marks
+  static isSongKey(k) { return typeof k === 'string' && (k.indexOf('lumina-skim:song:') === 0 || k.indexOf('lumina-skim:beats-truth:') === 0); }
   // The Photos / Video switch (Debug): the same control as the steps beside it. Its pill slides to the other side first (the steps'
   // 180 ms), then the window changes page and slides it in; this shoot comes back where it was (luminaSkimKeep).
   sideGo(id) { if (id === 'video' || !window.luminaSwitch || this.state.sideTo) return; this.setState({sideTo: id}); clearTimeout(this._sideT); this._sideT = setTimeout(() => { try { window.luminaSwitch.go(id); } catch (x) {} setTimeout(() => { if (!this._dead) this.setState({sideTo: null}); }, 1500); }, 180); }
@@ -5361,7 +5389,7 @@ class Component extends DCLogic {
   storeKey(d) { d = d || this.d; if (d.shoot && d.shoot.key) return d.shoot.key; return 'lumina-skim:' + (d.__sample ? 'sample-' + (this.sampleKey || 'host') : d.shoot.fp ? (d.shoot.base || d.shoot.name) + '-' + d.clips.length + '-' + d.shoot.fp : d.shoot.name + '-' + d.clips.length); }
   // Which clips a shoot is: the first and last clip's names and times, so two shoots with the same folder name stay apart.
   shootFp(clips) { const a = clips[0], b = clips[clips.length - 1], t = a.name + a.t + b.name + b.t + clips.length; let h = 5381; for (let i = 0; i < t.length; i++) h = ((h * 33) ^ t.charCodeAt(i)) >>> 0; return h.toString(36); }
-  savedAll() { const out = []; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (!k || k.indexOf('lumina-skim:') !== 0 || k.indexOf('lumina-skim:sample-') === 0) continue; let v = null; try { v = JSON.parse(localStorage.getItem(k)); } catch (x) {} if (v && v.name) out.push({key:k, ...v}); } } catch (x) {} return out; }
+  savedAll() { const out = []; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (!k || k.indexOf('lumina-skim:') !== 0 || k.indexOf('lumina-skim:sample-') === 0 || Component.isSongKey(k)) continue; let v = null; try { v = JSON.parse(localStorage.getItem(k)); } catch (x) {} if (v && v.name) out.push({key:k, ...v}); } } catch (x) {} return out; }
   // "Imported clips", "Imported clips 2", … : the first free name.
   freeName(base, skipKey) { const used = new Set(this.savedAll().filter(r => r.key !== skipKey).map(r => r.name)); if (!used.has(base)) return base; for (let k = 2; ; k++) if (!used.has(base + ' ' + k)) return base + ' ' + k; }
   // Shoots saved before numbering: the later of two with one name gets the next number.

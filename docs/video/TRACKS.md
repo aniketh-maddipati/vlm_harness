@@ -45,6 +45,25 @@ Full width, tall. The lane on show's track, in reel time, on the same playhead a
   plays, then 2× 4× 8×; J halves, then stops, then steps back a second). ← / → step a shot, as before. I / O set a selection on the track, and Space then loops it
   (esc clears it). A click on a bar number plays that bar.
 
+## Read once, never waited on
+
+The owner's rule (2026-12-04): latency first, nothing glitches, smooth at 500 clips. A song's waveform and beat are
+computed once, keyed by its content, and kept across reloads; opening the widget, zooming, scrubbing and switching
+lanes never wait on analysis: what is there is drawn, the rest fills in.
+
+- **Cache:** `lumina-skim:song:<sha>` in the page's own store (localStorage, and the Mac's `skim/store.json` in the
+  app): the pyramid from 1024 samples a bin up, a byte per value (≈ 45 KB for 5 min stereo), and the beat. A song read
+  again draws from it at once (sha + unpack) while its samples decode for the sound and the finest zoom; its beat is
+  not looked for again. Song and answer-key entries are per song, not per shoot (`Component.isSongKey`): closing or
+  reopening a shoot never drops them. When the analysis pass's ops land this moves to `Component.contentKey(file)`
+  and `lumina.video.cacheGet/cachePut('wave', key, json, b64)`; answer keys stay by whole-file sha.
+- **First read:** decode (Web Audio, async), then the pyramid and the waveform drawn, then the beat a frame later
+  (`beatsOf` on the main thread: 26–107 ms for 1–5 min, once per song ever). With `skimSound` the beat comes from
+  the Mac instead.
+- **Measured** (`Tests/web/skim-track-scale-browser.mjs`, 500 clips + 5 songs, headless Chromium, load ~32): see
+  the latest run's report; lane switch handled p95 1.6 ms (its frame drawn 26 ms), zoom / pan p95 1.9 ms, pointer →
+  sound 5.5 ms.
+
 ## Calibration
 
 - **Two beat rows:** `SkimBeats` and `Beat This!`, one above the other, from sound-sync's `skimSound` op, so you can

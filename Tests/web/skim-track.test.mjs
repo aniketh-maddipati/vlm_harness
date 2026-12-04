@@ -10,7 +10,7 @@ import { PAGE, extractMethod } from './skim-export.mjs';
 const src = fs.readFileSync(PAGE, 'utf8');
 const S = name => extractMethod(src, name, 'static ' + name + '(');
 const tr = src.match(/\n  static TR = (\{[^;]*\});/); assert.ok(tr, 'in the page: TR');
-const C = new Function('return class Component {\n static RL = {near:0.6, music:0.9};\n static TR = ' + tr[1] + ';\n' + ['trPeaks', 'trCols', 'trTicks', 'trTime', 'trZoom', 'trPan', 'trBars', 'trTapGrid', 'trBarsAt', 'trEff', 'trNew', 'trCopy', 'cutFlow', 'reelSnap'].map(S).join('\n') + '\n}')();
+const C = new Function('return class Component {\n static RL = {near:0.6, music:0.9};\n static TR = ' + tr[1] + ';\n' + ['trPeaks', 'trCols', 'trTicks', 'trTime', 'trZoom', 'trPan', 'trBars', 'trPack', 'trUnpack', 'trTapGrid', 'trBarsAt', 'trEff', 'trNew', 'trCopy', 'cutFlow', 'reelSnap'].map(S).join('\n') + '\n}')();
 
 const rate = 22050, sine = (secs, f, amp, ph = 0) => { const x = new Float32Array(Math.round(secs * rate)); for (let i = 0; i < x.length; i++) x[i] = amp * Math.sin(2 * Math.PI * f * i / rate + ph); return x; };
 
@@ -122,4 +122,18 @@ test('your beats are the ones used when there are any', () => {
   assert.deepEqual(C.trEff({beats:[1, 2]}), [1, 2]);
   assert.deepEqual(C.trEff({beats:[1, 2], fix:{beats:[1.1, 2.1]}}), [1.1, 2.1]);
   assert.deepEqual(C.trEff({beats:[1, 2], fix:{beats:[]}}), [1, 2]);
+});
+
+test('the song cache: a 5 min stereo pyramid from 1024 samples a bin up packs small, comes back within a byte, and draws the same columns', () => {
+  const x = sine(300, 2, 0.7), y = sine(300, 0.5, 0.3), P = C.trPeaks([x, y]), so = {sha:'a'.repeat(64), name:'s', dur:300, rate, bpm:120, beats:[0.5, 1, 1.5], P};
+  const t0 = performance.now(), text = C.trPack(so), t1 = performance.now(), c = C.trUnpack(text), t2 = performance.now();
+  console.log('pack ' + (t1 - t0).toFixed(1) + ' ms, unpack ' + (t2 - t1).toFixed(1) + ' ms, ' + Math.round(text.length / 1024) + ' KB');
+  assert.ok(text.length < 256 * 1024, 'under the store’s 256 KB a value: ' + text.length);
+  assert.ok(c.P.lv[0].bin >= 1024 && c.P.n === P.n && c.dur === 300 && c.beats.length === 3 && c.bpm === 120);
+  const W = 1200, a = C.trCols(P, [x, y], rate, 0, 300, W), b = C.trCols(c.P, null, rate, 0, 300, W);
+  assert.equal(b.length, 2, 'both channels from the cache alone');
+  let worst = 0; for (let ch = 0; ch < 2; ch++) for (let i = 0; i < W; i++) worst = Math.max(worst, Math.abs(a[ch].mx[i] - b[ch].mx[i]), Math.abs(a[ch].mn[i] - b[ch].mn[i]));
+  assert.ok(worst <= 1 / 127 + 1e-6, 'columns within a byte: ' + worst);
+  const z = C.trCols(c.P, null, rate, 10, 10.05, 400);   // past its finest level: blocky, never empty inside the song
+  assert.ok(z[0].mx.every(v => !Number.isNaN(v)));
 });
