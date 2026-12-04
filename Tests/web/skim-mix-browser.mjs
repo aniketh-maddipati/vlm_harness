@@ -25,7 +25,7 @@ const phone = path.join(T, 'phone'); for (let i = 1; i <= 2; i++) clip(path.join
 let fails = 0; const ok = (c, what) => { console.log((c ? 'ok    ' : 'FAIL  ') + what); if (!c) fails++; };
 const b = await pw.chromium.launch({executablePath:process.env.CHROMIUM || undefined}), p = await (await b.newContext({viewport:{width:1440, height:1000}})).newPage(), errs = [];
 p.on('pageerror', e => errs.push(String(e)));
-await p.goto('file://' + page); await p.waitForTimeout(1000);
+await p.goto('file://' + page + '?full=1'); await p.waitForTimeout(1000);   /* the bar's words: hidden on the minimal page (LOCAL-CHANGES 316, 2026-10-29), ?full=1 shows them */
 const until = async (fn, ms = 20000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await p.evaluate(fn).catch(() => false)) return true; await p.waitForTimeout(150); } return false; };
 const rows = () => p.evaluate(() => [...document.querySelectorAll('[data-lumina="mix-row"]')].map(r => ({kind:r.getAttribute('data-kind'), text:r.innerText.replace(/\s+/g, ' ').trim(), tick:r.querySelector('[data-lumina="mix-toggle"]').getAttribute('aria-checked'), on:r.getAttribute('data-on')})));
 const nClips = () => p.evaluate(() => (document.querySelector('[data-lumina="shoot-line"]') || {}).innerText || '');

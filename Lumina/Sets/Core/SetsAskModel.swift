@@ -351,10 +351,12 @@ extension SetsAskModel {
 // is closed in the prompt, as training had it (Qwen3.5's chat endpoint thinks for every token it is allowed). Text in, text out.
 actor SetsAskPlannerLM {
     static let base = "http://127.0.0.1:1234"
-    /// The model LM Studio lists for the planner folder (`~/.lmstudio/models/lumina/ask-planner-s1-r16` → the LoRA's MLX export);
-    /// LUMINA_ASK_PLANNER_MODEL names another.
-    static let plannerKey = ProcessInfo.processInfo.environment["LUMINA_ASK_PLANNER_MODEL"] ?? "ask-planner-s1-r16"
-    static let aliases: Set<String> = ["ask-planner", plannerKey]
+    /// The model LM Studio lists for the planner folder: `~/.lmstudio/models/lumina/ask-planner-current` →
+    /// ~/LuminaEvidence/ask-planner/tinker/mlx/current, which an adopted training round moves to its own 4-bit MLX export;
+    /// `fallbackKey` (the first round, s1-r16) when that is missing. LUMINA_ASK_PLANNER_MODEL names another.
+    static let plannerKey = ProcessInfo.processInfo.environment["LUMINA_ASK_PLANNER_MODEL"] ?? "ask-planner-current"
+    static let fallbackKey = "ask-planner-s1-r16"
+    static let aliases: Set<String> = ["ask-planner", plannerKey, fallbackKey]
     static let maxSystem = 4000, maxUser = 6000, maxTokens = 300
     private let session: URLSession = {
         let c = URLSessionConfiguration.ephemeral
@@ -396,13 +398,15 @@ actor SetsAskPlannerLM {
             let t0 = Date()
             guard let now = await self.loadedNow() else { return ["ready": false, "why": "no LM Studio on 127.0.0.1:1234"] }
             if let id = now { await self.setLoaded(id); return ["ready": true, "model": id, "loaded": "found", "ms": Int(Date().timeIntervalSince(t0) * 1000)] }
-            // none loaded: one token through the just-in-time load
-            let body: [String: Any] = ["model": Self.plannerKey, "prompt": "<|im_start|>user\nhi<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n", "max_tokens": 1, "temperature": 0]
-            guard await self.json("/v1/completions", body: body) != nil, let again = await self.loadedNow(), let id = again else {
-                return ["ready": false, "why": "LM Studio has no \(Self.plannerKey) to load"]
+            // none loaded: one token through the just-in-time load (the current round's, else the first round's)
+            for key in [Self.plannerKey, Self.fallbackKey] {
+                let body: [String: Any] = ["model": key, "prompt": "<|im_start|>user\nhi<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n", "max_tokens": 1, "temperature": 0]
+                if await self.json("/v1/completions", body: body) != nil, let again = await self.loadedNow(), let id = again {
+                    await self.setLoaded(id)
+                    return ["ready": true, "model": id, "loaded": "loaded", "ms": Int(Date().timeIntervalSince(t0) * 1000)]
+                }
             }
-            await self.setLoaded(id)
-            return ["ready": true, "model": id, "loaded": "loaded", "ms": Int(Date().timeIntervalSince(t0) * 1000)]
+            return ["ready": false, "why": "LM Studio has no \(Self.plannerKey) to load"]
         }
         warming = t
         let r = await t.value
@@ -410,6 +414,16 @@ actor SetsAskPlannerLM {
         return r
     }
     private func setLoaded(_ id: String) { loaded = id }
+
+    /// One token through the loaded planner, to page its weights back in (`SetsAskWake`); never loads one. Its ms, or nil.
+    func ping() async -> Int? {
+        guard let now = await loadedNow(), let id = now else { return nil }
+        loaded = id
+        let t0 = Date()
+        let body: [String: Any] = ["model": id, "prompt": "<|im_start|>user\nhi<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n", "max_tokens": 1, "temperature": 0]
+        guard await json("/v1/completions", body: body) != nil else { return nil }
+        return Int(Date().timeIntervalSince(t0) * 1000)
+    }
 
     /// One program for one ask: {text, model, ms, tokens} or nil (no model, a timeout, an answer of the wrong shape).
     func plan(system: String, user: String) async -> [String: Any]? {
@@ -425,6 +439,75 @@ actor SetsAskPlannerLM {
         }
         let used = (j["usage"] as? [String: Any])?["completion_tokens"] as? Int ?? 0
         return ["text": String(text.prefix(4000)), "model": id, "ms": Int(Date().timeIntervalSince(t0) * 1000), "tokens": used]
+    }
+}
+
+// Wakes the ask line's models when the line opens or is typed in (Debug builds only; bridge op `askPlanWarm` with `ping`). On a
+// Mac short of memory LM Studio's weights are paged out while unused: after 90 s idle the planner took 5.3 s for a 330-token
+// prompt and 0.4 s warm; a one-token request first (0.5 s cold, 50 ms warm) brought the same prompt to 0.16 s (2026-12-03,
+// 8.9 GB of swap in use). Owners type 3 to 36 s before ⏎ (the ask log's `type` stage), so a ping at the line's first key hides
+// the wake. Only models LM Studio already has loaded are touched (a request naming an unloaded one would load it); at most
+// once every `every`; nothing is shown or kept.
+actor SetsAskWake {
+    static let every: TimeInterval = 20
+    private var last: Date?
+    private var running: Task<[String: Any], Never>?
+
+    func ping(planner: SetsAskPlannerLM, model: SetsAskModel) async -> [String: Any] {
+        if let r = running { return await r.value }
+        if let l = last, Date().timeIntervalSince(l) < Self.every { return ["ping": false, "why": "pinged \(Int(Date().timeIntervalSince(l))) s ago"] }
+        last = Date()
+        let t = Task<[String: Any], Never>(priority: .utility) {
+            let loaded = await Self.loaded()
+            async let p = planner.ping()
+            async let v: Int? = loaded.contains(SetsAskModel.visionModel) ? Self.chat(SetsAskModel.visionModel, image: true) : nil
+            async let m: Int? = loaded.contains(model.model) ? Self.chat(model.model, image: false) : nil
+            let (pm, vm, mm) = await (p, v, m)
+            var out: [String: Any] = ["ping": true]
+            if let pm { out["planner"] = pm }
+            if let vm { out["vision"] = vm }
+            if let mm { out["model"] = mm }
+            return out
+        }
+        running = t
+        let r = await t.value
+        running = nil
+        return r
+    }
+
+    /// The models LM Studio has loaded now (none when it doesn't answer).
+    static func loaded() async -> Set<String> {
+        guard let url = URL(string: "http://127.0.0.1:1234/api/v0/models"),
+              let (d, r) = try? await SetsAskModel.locateSession.data(from: url), (r as? HTTPURLResponse)?.statusCode == 200,
+              let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any], let list = j["data"] as? [[String: Any]] else { return [] }
+        return Set(list.filter { ($0["state"] as? String) == "loaded" }.compactMap { $0["id"] as? String })
+    }
+
+    /// A grey 32 px JPEG: enough to run the vision tower once.
+    static let tiny: Data? = {
+        guard let ctx = CGContext(data: nil, width: 32, height: 32, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceGray(),
+                                  bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return nil }
+        ctx.setFillColor(gray: 0.5, alpha: 1); ctx.fill(CGRect(x: 0, y: 0, width: 32, height: 32))
+        guard let img = ctx.makeImage() else { return nil }
+        let out = NSMutableData()
+        guard let dst = CGImageDestinationCreateWithData(out, "public.jpeg" as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(dst, img, nil)
+        return CGImageDestinationFinalize(dst) ? out as Data : nil
+    }()
+
+    /// One token from a chat model on the loopback (with the tiny image for a vision model); its ms, or nil.
+    static func chat(_ model: String, image: Bool) async -> Int? {
+        var content: [[String: Any]] = [["type": "text", "text": "hi"]]
+        if image, let t = tiny { content.insert(["type": "image_url", "image_url": ["url": "data:image/jpeg;base64," + t.base64EncodedString()]], at: 0) }
+        let body: [String: Any] = ["model": model, "temperature": 0, "max_tokens": 1, "messages": [["role": "user", "content": content]]]
+        var req = URLRequest(url: SetsAskModel.loopback)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        guard let data = try? JSONSerialization.data(withJSONObject: body) else { return nil }
+        req.httpBody = data
+        let t0 = Date()
+        guard let (_, r) = try? await SetsAskModel.locateSession.data(for: req), (r as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        return Int(Date().timeIntervalSince(t0) * 1000)
     }
 }
 #endif

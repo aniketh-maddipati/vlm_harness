@@ -149,7 +149,7 @@ export class Bridge {
     // The Edit canvas (no Metal here: the image path). What SetsBridge answers, and the renders lumina://render served.
     this.canvas = { path: 'image', entered: [], layouts: [], looks: [], drags: [], zooms: [], zoomRests: [], loupes: [], masks: [], statsCalls: 0, resets: 0, updates: 0 };
     this.header = { canvas: 'image', raw9: false, raw9Present: false, decoder: 8, newest: 8, offerUpdate: false, slowed: false, bodies: { 'ILCE-7M4': { supported: [7, 8], raw9: false, fastest: 8, developMs: { 7: 30, 8: 20 } } } };
-    this.renders = []; this.renderDelayMs = 0; this.renderJpeg = null; this.renderSeq = {};
+    this.renders = []; this.renderDelayMs = 0; this.renderJpeg = null; this.renderSeq = {}; this.edited = []; this.editedKept = new Set(); this.editedDelayMs = 0; this.editedJpeg = null;
     // The failure report (SetsFailureReport, roadmap P4), as the Mac writes it: one line per event with its time
     // and duration. `slowOps[op] = ms` holds that op (the forced hang); over 2 s it is a `slow` line, as in the app.
     this.report = []; this.slowOps = {};
@@ -173,6 +173,16 @@ export class Bridge {
   // lumina://render/<rel>?look=&px=&seq=&tier=: what SetsSchemeHandler + LookRenderer answer. 409 when a
   // newer seq for the same file was already asked for; else a JPEG (this.renderJpeg, any bytes will do).
   async render(rel, q) {
+    // Sort's edited tiles (base=jpeg, SetsEditedTiles): the look on the embedded JPEG, kept per (rel, look, px) "with the shoot"
+    // (this.editedKept survives a reopen, as shoots/<id>/edited/ does); this.editedJpeg, else renderJpeg.
+    if (q.base === 'jpeg') {
+      const k = rel + '|' + q.look + '|' + q.px, kept = this.editedKept.has(k);
+      this.edited.push({ rel, look: q.look, px: +q.px, o: +q.o, l: +q.l, lane: q.lane || null, kept, t: Date.now() });
+      if (!kept && this.editedDelayMs) await new Promise(r => setTimeout(r, this.editedDelayMs));
+      if (!(+q.l > 0)) return { status: 400, body: 'no embedded preview range' };
+      this.editedKept.add(k);
+      return { status: 200, body: this.editedJpeg || this.renderJpeg || Buffer.from([0xff, 0xd8, 0xff, 0xd9]), contentType: 'image/jpeg' };
+    }
     const seq = +q.seq || 0, lk = q.lane === 'thumb' ? rel + '#thumb' : rel, newest = this.renderSeq[lk] || 0;
     this.renderSeq[lk] = Math.max(newest, seq);
     this.renders.push({ rel, look: q.look, px: +q.px, seq, tier: q.tier || 'base', lane: q.lane || null, decoder: q.decoder != null ? +q.decoder : null, t: Date.now() });
@@ -190,7 +200,8 @@ export class Bridge {
   async serve(msg) {
     const { op } = msg; this.calls.push(op); (this.last = this.last || {})[op] = msg;
     // A Release app (bridge.release): the Debug-only ops are not there, so the call fails as an unknown op does in SetsBridge.
-    if (this.release && ['askModel', 'askLocate', 'askIndex', 'askPlanLoRA', 'askPlanWarm', 'signals', 'signalsQuery'].includes(op)) { (this.refused = this.refused || []).push(op); throw new Error('unknown op ' + op); }
+    // signals / signalsQuery ship in Release since 2026-12-03 (Pick's first pass graduated); facesFill stays Debug.
+    if (this.release && ['askModel', 'askLocate', 'askIndex', 'askPlanLoRA', 'askPlanWarm', 'askLabels', 'facesFill'].includes(op)) { (this.refused = this.refused || []).push(op); throw new Error('unknown op ' + op); }
     switch (op) {
       case 'ready': this.readyMsg = msg; return !(msg.missing && msg.missing.length);
       case 'recents': return this.index.map(s => ({ id: s.id, d: s.d, n: s.n, dec: s.dec || 0, kp: s.kp || 0, last: s.last || '', where: s.path }));
@@ -235,7 +246,7 @@ export class Bridge {
       case 'near': {
         (this.nears = this.nears || []).push({ a: msg.a, b: msg.b });
         const okP = q => q && q.p && +q.o > 0 && +q.l > 0 && this.resolve(q.p) && !this.gone.has(q.p.split('/')[0]);
-        return okP(msg.a) && okP(msg.b) ? (msg.a.p === msg.b.p ? 0 : 0.25) : null;
+        return okP(msg.a) && okP(msg.b) ? (msg.a.p === msg.b.p ? 0 : this.nearOf ? this.nearOf(msg.a.p, msg.b.p) : 0.25) : null;   // bridge.nearOf(relA, relB): a test's own distances
       }
       // SetsTags (Debug builds): what Vision says is in each preview named. Here: from the table a test
       // sets (bridge.tags = {rel: {labels, faces, text}}), null for a photo it does not name.
@@ -254,6 +265,19 @@ export class Bridge {
         if (!q || !q.p || !this.resolve(q.p) || this.gone.has(q.p.split('/')[0])) return null;
         return (this.faces && this.faces[q.p]) || [];
       }
+      // SetsFaces.fill (Debug builds): items start the fill, hold holds it, since answers what landed after seq. Here: every
+      // readable item is measured at once (or bridge.fillRate photos per answer), faces from bridge.eyes = {rel: [{box, eyes, quality}]}
+      // (none: no face); every ask is kept in bridge.fillAsks.
+      case 'facesFill': {
+        (this.fillAsks = this.fillAsks || []).push(msg);
+        const F = this.fill || (this.fill = { items: [], done: new Map(), seq: 0 });
+        if (Array.isArray(msg.items)) F.items = msg.items.filter(q => q && q.p && this.resolve(q.p) && !this.gone.has(q.p.split('/')[0]));
+        const held = +msg.hold > 0 && (this.fillHolds = (this.fillHolds || 0) + 1);
+        if (!held || !this.fillHonoursHold) { let n = this.fillRate ?? Infinity; for (const q of F.items) { if (n <= 0) break; if (!F.done.has(q.p)) { F.done.set(q.p, ++F.seq); n--; } } }
+        const since = msg.since == null ? Infinity : +msg.since, photos = {};
+        for (const [p, k] of F.done) if (k > since) photos[p] = (this.eyes && this.eyes[p]) || [];
+        return { measured: F.items.filter(q => F.done.has(q.p)).length, total: F.items.length, running: F.items.some(q => !F.done.has(q.p)), seq: F.seq, photos };
+      }
       // SetsMasks: the selections found in a photo's preview, null when it can't be read. Here: a
       // subject and the background for any readable preview.
       // SetsAskWords (NaturalLanguage on the Mac): lemma by a plain suffix rule here, spelling by edit distance (SetsAskWords' limits),
@@ -268,7 +292,11 @@ export class Bridge {
           out[w] = { lemma: l, fix: fix ? fix[0] : null, how: fix ? fix[1] : null, hint: !fix && near[0] && near[0].d <= 0.5 ? near[0].to : null, spell, near }; }
         return { words: out, ms: 1 }; }
       // SetsAskExamples (level 2): bridge.examples = {ask: answer}; anything else: ready, nothing near
-      case 'askExamples': { (this.exampleAsks = this.exampleAsks || []).push(msg); const a = (this.examples || {})[msg.ask];
+      case 'askExamples': { (this.exampleAsks = this.exampleAsks || []).push(msg); let a = (this.examples || {})[msg.ask];
+        // Debug's learned store (SetsAskExamples.worked over every shoot's lines): an ask that worked answers the same words again
+        if (!a && !this.release) { const n = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(), L = this.askLogs || [], wrong = new Set(L.filter(r => r.flag === 'wrong' && r.id).map(r => r.id));
+          const w = L.filter(r => ['acted', 'refined', 'kept'].includes(r.outcome) && r.applied && r.program && !r.flag && !wrong.has(r.id) && n(r.q) === n(msg.ask)).pop();
+          if (w) a = { program: w.program, d: 0, examples: [{ ask: w.q, program: w.program, d: 0, domain: 'find', src: 'learned' }] }; }
         return Object.assign({ ready: true, program: null, d: null, domain: 'find', share: 0, ops: [], examples: [], ms: 1 }, a || {}); }
       // SetsAskPrompt / SetsAskPlanner: the small prompt and the planner (off unless bridge.plan is set: {program, valid, …} | (msg => answer)).
       case 'askPrompt': { (this.promptAsks = this.promptAsks || []).push(msg); return { system: 'OPS\n{"op":"view","on":SET}', user: 'STATE\n' + (msg.card || '') + '\n\nASK: ' + msg.ask, ops: ['view'], examples: [], tokens: Math.ceil(((msg.card || '').length + msg.ask.length + 40) / 3.6), ms: 1 }; }
@@ -280,11 +308,17 @@ export class Bridge {
         if (this.plannerMs) await new Promise(r => setTimeout(r, this.plannerMs));
         const text = typeof a === 'string' ? a : a.text != null ? String(a.text) : JSON.stringify(a.program); let program = null; try { program = JSON.parse(text); } catch (_) {}
         return { text, model: a.model || 'ask-planner-stub', ms: a.ms != null ? a.ms : this.plannerMs || 5, tokens: 20, program, valid: !!(program && Array.isArray(program.do)), errs: program ? [] : ['no JSON'] }; }
-      case 'askPlanWarm': { this.plannerWarm = (this.plannerWarm || 0) + 1; return { ready: this.planner != null, model: 'ask-planner-stub', loaded: 'found', ms: 1 }; }
+      case 'askPlanWarm': { if (msg && msg.ping) { this.pings = (this.pings || 0) + 1; return { ping: true, planner: this.planner != null ? 1 : undefined }; } this.plannerWarm = (this.plannerWarm || 0) + 1; return { ready: this.planner != null, model: 'ask-planner-stub', loaded: 'found', ms: 1 }; }
       // SetsAskLog: one ask and the owner's next move, appended to the open shoot's asks.jsonl. Here: kept in bridge.askLogs.
-      case 'askLog': { const r = msg.rec; if (!r || typeof r.q !== 'string' || !r.outcome) return false; (this.askLogs = this.askLogs || []).push(r); return true; }
+      // SetsAskLog: msg.ev (Debug) is the ⏎ to the stream only (askEvents); a record goes to the shoot's log (askLogs) and, Debug, the learned store
+      case 'askLog': { const r = msg.rec; if (!r || typeof r.q !== 'string' || !r.outcome) return false;
+        if (msg.ev) { if (this.release || r.outcome !== 'open') return false; (this.askEvents = this.askEvents || []).push(Object.assign({ at: Date.now() }, r)); return true; }
+        if (r.outcome === 'open') return false; (this.askLogs = this.askLogs || []).push(r); return true; }
+      // SetsAskExamples.labels over the learned store (Debug): asks marked wrong with a note, newest per ask; bridge.labels adds some from before
+      case 'askLabels': { const m = new Map(); for (const r of (this.labels || []).concat(this.askLogs || [])) if (r && r.flag === 'wrong' && r.note) m.set(r.q.toLowerCase(), { q: r.q, meant: r.note }); else if (r && r.meant && r.q && !r.flag) m.set(r.q.toLowerCase(), { q: r.q, meant: r.meant }); return [...m.values()]; }
       // the ask line's model (Debug: SetsAskModel on the loopback): bridge.askModel = {steps, cant} | (msg => answer) | null
-      case 'askModel': { (this.asked = this.asked || []).push(msg); const a = typeof this.askModel === 'function' ? this.askModel(msg) : this.askModel; return a ? Object.assign({ ms: 12, model: 'stub' }, a) : null; }
+      case 'askModel': { if (/^warm up the reader$/.test(String(msg.user || '').trim())) { (this.warmed = this.warmed || []).push(msg); return { steps: [], cant: [], ms: 1, model: 'stand-in' }; }  // the page's askWarm, kept out of what the tests count
+        (this.asked = this.asked || []).push(msg); if (this.askModelMs) await new Promise(r => setTimeout(r, this.askModelMs)); const a = typeof this.askModel === 'function' ? this.askModel(msg) : this.askModel; return a ? Object.assign({ ms: 12, model: 'stub' }, a) : null; }
       // where a named thing is in one photo (Debug: SetsAskModel.locate on the loopback): bridge.locate = {rel: {seen, subject, box}} | (msg => answer); null for a photo it does not name
       case 'askLocate': { (this.located = this.located || []).push(msg); if (this.locateDelayMs) await new Promise(r => setTimeout(r, this.locateDelayMs)); const q = msg.preview, a = typeof this.locate === 'function' ? this.locate(msg) : this.locate && q && this.locate[q.p]; return a ? Object.assign({ ms: 12, model: 'stub' }, a) : null; }
       // the 4B's index (Debug: SetsAskIndex on the loopback): bridge.index4b = {rel: {tags, subject}}; bridge.indexHeld = how many it has done so far (all when
@@ -295,8 +329,16 @@ export class Bridge {
       // wide search (Debug: SetsAskSiglip, SigLIP 2 on the loopback): bridge.siglip = {rel: {phrase: p}}; no bridge.siglip = no server
       case 'askSiglip': { (this.siglipAsks = this.siglipAsks || []).push(msg); const items = (msg.items || []).filter(q => q && q.p);
         if (!this.siglip) return { indexed: 0, total: items.length, running: false, model: false };
-        return { indexed: items.filter(q => this.siglip[q.p]).length, total: items.length, running: false, model: 'stub-siglip', loaded: !this.matchLoadMs || !!this.matchLoaded }; }
+        // SetsAskMatch.warm: asking for the index loads the models in the background (bridge.matchWarm = false: an ask before that load)
+        if (this.matchLoadMs && !this.matchLoaded && this.matchWarm !== false) this.matchLoading = this.matchLoading || new Promise(r => setTimeout(() => { this.matchLoaded = true; r(); }, this.matchLoadMs));
+        // bridge.matchDown ('refused' | 'hung'): the server is down (SetsAskSiglipServer.connect fails at once, or after its 1 s health timeout once an ask
+        // is waiting); the kept index still counts, and askSiglip says model false from the next call (SetsBridge reads noModel before the fill)
+        const down = this.matchDown && (this.matchDown === 'refused' ? this.matchDownSeen : this.matchDownAt && Date.now() - this.matchDownAt >= 1000);
+        return { indexed: items.filter(q => this.siglip[q.p]).length, total: items.length, running: false, model: down ? false : 'stub-siglip', loaded: down ? false : !this.matchLoadMs || !!this.matchLoaded }; }
       case 'askMatch': { (this.matchAsks = this.matchAsks || []).push(msg); if (!this.siglip) return null;
+        if (this.matchDown === 'refused') { this.matchDownSeen = true; return null; }
+        if (this.matchDown === 'hung') { this.matchDownAt = this.matchDownAt || Date.now(); await new Promise(r => setTimeout(r, 30000)); return null; }
+        if (this.matchMs) await new Promise(r => setTimeout(r, this.matchMs));   // bridge.matchMs: every answer takes this long (ask-queue.mjs: typing while an ask runs)
         // bridge.matchLoadMs: the models are not in memory yet; every ask waits for the one load (SetsAskMatch.engine), none answers null
         if (this.matchLoadMs && !this.matchLoaded) { this.matchLoading = this.matchLoading || new Promise(r => setTimeout(() => { this.matchLoaded = true; r(); }, this.matchLoadMs)); await this.matchLoading; }
         const items = (msg.items || []).filter(q => q && q.p && this.siglip[q.p]); if (!items.length) return null;
@@ -324,7 +366,8 @@ export class Bridge {
         (this.signalAsks = this.signalAsks || []).push(msg.preview);
         const q = msg.preview;
         if (!(q && q.p && +q.o > 0 && +q.l > 0 && this.resolve(q.p) && !this.gone.has(q.p.split('/')[0]))) return null;
-        const m = { sharp: 0.82, peak: 1, detail: 0.06, exposure: -0.4, headroom: 0.2, high: 0, hot: 0.02, low: 0.01, streak: 0.1, angle: 0, area: 1 };
+        const sh = this.sharpOf && this.sharpOf[q.p];   // bridge.sharpOf = {rel: 0 … 1}: a test's own sharpness per photo
+        const m = { sharp: sh ?? 0.82, peak: 1, detail: 0.06, exposure: -0.4, headroom: 0.2, high: 0, hot: 0.02, low: 0.01, streak: 0.1, angle: 0, area: 1 };
         // with a box: the numbers inside it (SetsSignals.inside): bridge.boxes = {rel: {sharp, high, hot, blown?, edges, cut}}
         if (msg.box) { (this.boxAsks = this.boxAsks || []).push({ p: q.p, box: msg.box }); return (this.boxes && this.boxes[q.p]) || { ...m, lead: -0.1, area: msg.box[2] * msg.box[3], centre: [0.5, 0.5], offCentre: 0, edges: [], cut: 0 }; }
         return { v: 1, size: [1536, 1024], frame: m, grid: (this.grids && this.grids[q.p]) || { columns: 2, rows: 1, sharp: [0.8, null] }, focusOn: 'person-1',
@@ -339,7 +382,7 @@ export class Bridge {
         const rows = items.slice(0, Math.ceil(items.length / 2)).map(q => ({ path: q.p, of: 'subject', values: { sharp: 0.82 }, focus: 'on', highlights: 'none' }));
         return { rows, passed: rows.length, failed: 0, without: 0, unknown: 0, measured: rows.length, total: items.length };
       }
-      case 'ingestStats': return { workers: 4, inFlight: 0, maxInFlight: 4, heads: 0, previews: 0, largestRead: 0, opensAfterGone: 0, failures: 0, gone: [...this.gone] };
+      case 'ingestStats': return { workers: 4, inFlight: 0, maxInFlight: 4, heads: 0, previews: 0, largestRead: 0, sensorReads: 0, largestSensorRead: 0, opensAfterGone: 0, failures: 0, gone: [...this.gone] };
       case 'setPrefs': this.prefs = msg.prefs; return true;
       case 'reveal': this.revealed.push(msg.path); return true;
       case 'cullCard': return false;
@@ -423,8 +466,8 @@ export const strictQuery = u => Object.fromEntries(u.search.slice(1).split('&').
 
 // app: plumbing.js + the stand-in bridge (as the app); false: the prototype as designed.
 // clockBase: fixed wall clock, as the probe's (ms since epoch). parity: plumbing's test-only sample mode.
-export async function open(browser, bridge, { prefs, app = true, size = [1440, 900], scale = 1, clockBase, query = '', parity = false, ready = true, ask = false, askUses = 99, config = null } = {}) {
-  const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: scale, reducedMotion: 'no-preference' });
+export async function open(browser, bridge, { prefs, app = true, size = [1440, 900], scale = 1, clockBase, query = '', parity = false, ready = true, ask = false, askUses = 99, config = null, video = null } = {}) {   // video: Playwright's recordVideo ({dir, size}) for evidence recordings
+  const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: scale, reducedMotion: 'no-preference', ...(video ? { recordVideo: video } : {}) });
   const page = await ctx.newPage();
   if (bridge) bridge.page = page;
   const errors = [];

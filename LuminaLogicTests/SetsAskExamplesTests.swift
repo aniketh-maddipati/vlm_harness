@@ -84,4 +84,38 @@ final class SetsAskExamplesTests: XCTestCase {
         XCTAssertEqual(h.first?.example.src, "shoot")
         XCTAssertFalse(h.contains { $0.example.ask == "undone one" }, "only kept asks")
     }
+
+    /// The stream's learn-at-once store (Debug): worked asks from any shoot are examples, ⌥⌘/ notes are labels, the ⏎ event
+    /// never lands in a file.
+    func testTheLearnedStoreTeachesAtOnce() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("asklearn-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let shoot = dir.appendingPathComponent("shoots/0123456789abcdef", isDirectory: true), learned = dir.appendingPathComponent(SetsAskLog.learned)
+        let prog: [String: Any] = ["v": 1, "do": [["op": "view", "on": ["where": ["part": "evening"]]]]]
+        XCTAssertFalse(SetsAskLog.store(["q": "the gloaming frames", "outcome": "open", "id": "a1"], in: shoot, build: "debug", learned: learned), "the ⏎ event is the stream's only")
+        XCTAssertTrue(SetsAskLog.event(["q": "the gloaming frames", "outcome": "open", "id": "a1"], build: "debug"))
+        XCTAssertFalse(SetsAskLog.event(["q": "x", "outcome": "acted"], build: "debug"), "an outcome is not an event")
+        for b: [String: Any] in [["q": "the gloaming frames", "outcome": "acted", "applied": true, "id": "a1", "program": prog],
+                                 ["q": "after sundown", "outcome": "ignored", "applied": true, "id": "a2", "program": prog],
+                                 ["q": "dusk ones", "outcome": "acted", "applied": true, "id": "a3", "program": prog],
+                                 ["q": "dusk ones", "outcome": "wrong", "flag": "wrong", "via": "flag", "id": "a3", "note": "the blue hour"],
+                                 ["q": "day 1", "outcome": "wrong", "flag": "wrong", "id": "a4", "note": "day 2 first"],
+                                 ["q": "day 1", "outcome": "wrong", "flag": "wrong", "id": "a5", "note": "day 2"]] {
+            XCTAssertTrue(SetsAskLog.store(b, in: shoot, build: "debug", learned: learned))
+        }
+        // the writes are queued off the main thread: wait for the last
+        for _ in 0..<100 where (try? String(contentsOf: learned, encoding: .utf8))?.split(separator: "\n").count ?? 0 < 6 { try await Task.sleep(nanoseconds: 20_000_000) }
+        let text = try String(contentsOf: learned, encoding: .utf8)
+        XCTAssertEqual(text.split(separator: "\n").count, 6)
+        XCTAssertEqual(SetsAskExamples.worked(text, src: "learned").map(\.ask), ["the gloaming frames"], "acted only; not ignored, not one marked wrong later")
+        let labels = SetsAskExamples.labels(text)
+        XCTAssertEqual(labels.map(\.q), ["dusk ones", "day 1"])
+        XCTAssertEqual(labels.last?.meant, "day 2", "the newest note per ask")
+        let s = SetsAskExamples(examples: SetsAskExamples.decode(Data(#"[{"ask":"stitch these","program":{"v":1,"do":[{"op":"stitch","on":"@these"}]}}]"#.utf8)))
+        _ = await s.ready(wait: true)
+        await s.useLearned(log: learned)
+        let h = await s.nearest("the gloaming frames", k: 2)
+        XCTAssertEqual(h.first?.example.src, "learned")
+        XCTAssertLessThan(h.first?.d ?? 1, 0.01)
+    }
 }

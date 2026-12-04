@@ -50,8 +50,21 @@ PLIST = os.path.join(HOME, "Library/LaunchAgents", LABEL + ".plist")
 LIMIT = int(os.environ.get("LUMINA_VALIDATOR_LIMIT", "3600"))      # the whole run
 MEM_FREE_MIN, MEM_WAIT = 20, 900       # heavy runs wait (bounded) while under 20 % of memory is free
 HEART_LABEL, DEV_LABEL = "com.lumina.loop.heartbeat", "com.lumina.dev.watch"
+# Automatic Tinker rounds of the ask planner (owner-approved 2026-12-03; dev Mac only, text only, never app users' asks):
+# hot/dev's Tools/ask-planner/round_watch.sh, one pass each time ~/LuminaEvidence/asks changes. Its scope lives in
+# round.py / round_watch.sh: ≥ 50 rows, ≤ $5 a round, held-out asks refused, a stop for good at $50 (rounds/STOPPED).
+ROUNDS_LABEL = "com.lumina.loop.rounds"
+ROUNDS_OFF = os.path.join(LOOP, "rounds.off")
+ASKS = os.path.join(HOME, "LuminaEvidence/asks")
+# SigLIP 2 for Lumina Dev's image asks (Debug only, never the app or the Release Core ML path): hot/dev's
+# Tools/vision-router/siglip_server.py on 127.0.0.1:1236 from ~/LuminaEvidence/venv-siglip, the model from the local
+# Hugging Face cache only (HF_HUB_OFFLINE). Kept up by launchd; the heartbeat checks it answers.
+SIGLIP_LABEL, SIGLIP_PORT = "com.lumina.siglip", 1236
+SIGLIP_PY = os.path.join(EVIDENCE, "venv-siglip/bin/python")
+SIGLIP_LOG = os.path.join(LOOP, "siglip.log")
 DEV_LOG = os.path.join(HOME, "Library/Caches/com.lumina.dev/hot-watch.log")   # one line per hot/dev push
-STALL_MIN = 20
+STALL_MIN = 5            # no landing and no word from the slot holder's suites for this long: stalled
+STALL_NOTE_MIN = 20      # at most one stalled note this often
 LOCK_WAIT = int(os.environ.get("LUMINA_VALIDATOR_LOCK_WAIT", "1800"))  # waiting for the screen, in the queue
 STEPS = [("smoke", ["bash", "Scripts/probe.sh", "smoke"], 1200),    # first build of the probe in a fresh checkout
          ("screens", ["bash", "Scripts/probe.sh", "screens"], 900)]
@@ -129,6 +142,7 @@ BIN_FILES = ("validator.py", "verify.py", "issue.py", "scoreboard.py")
 
 
 def plists(env):
+    os.makedirs(ASKS, exist_ok=True)                 # launchd watches it
     bin_dir = os.path.join(LOOP, "bin")
     r = repo()
     watch = [os.path.join(r, ".git/logs/refs/heads/hot/dev"), os.path.join(r, ".git/refs/heads/hot")]
@@ -136,13 +150,32 @@ def plists(env):
     return [
         (LABEL, {"Label": LABEL, "ProgramArguments": ["/usr/bin/python3", os.path.join(bin_dir, "validator.py"), "kick"],
                  "WatchPaths": watch, "RunAtLoad": False, "AbandonProcessGroup": True, "ThrottleInterval": 5,
-                 "ProcessType": "Background", "EnvironmentVariables": env, "StandardOutPath": log_, "StandardErrorPath": log_}),
+                 # Standard, not Background: everything the kick starts (the validator's probe, verify) inherits it, and
+                 # Background's timer coalescing held the probe page to one frame per ~200 ms (every validator run since
+                 # d6609701 read 206–211 ms on selftest key / large view; 15–16 ms from a terminal) and slowed verify past its limit
+                 "ProcessType": "Standard", "EnvironmentVariables": env, "StandardOutPath": log_, "StandardErrorPath": log_}),
         (HEART_LABEL, {"Label": HEART_LABEL, "ProgramArguments": ["/usr/bin/python3", os.path.join(bin_dir, "validator.py"), "heartbeat"],
                        "StartInterval": 300, "RunAtLoad": False, "ProcessType": "Background", "EnvironmentVariables": env,
                        "StandardOutPath": log_, "StandardErrorPath": log_}),
         (DEV_LABEL, {"Label": DEV_LABEL, "ProgramArguments": ["/usr/bin/python3", os.path.join(bin_dir, "validator.py"), "devwatch"],
                      "RunAtLoad": True, "KeepAlive": True, "ThrottleInterval": 30, "ProcessType": "Interactive", "EnvironmentVariables": env,
                      "StandardOutPath": DEV_LOG, "StandardErrorPath": DEV_LOG}),
+        # Off switches before anything runs: loop/rounds.off, .tests-off (the script checks them again, and STOPPED).
+        (ROUNDS_LABEL, {"Label": ROUNDS_LABEL, "ProgramArguments": ["/bin/sh", "-c",
+                        f"[ -e '{ROUNDS_OFF}' ] || [ -e '{OFF}' ] || [ ! -f '{os.path.join(HOT, 'Tools/ask-planner/round_watch.sh')}' ] "
+                        f"|| exec /bin/bash '{os.path.join(HOT, 'Tools/ask-planner/round_watch.sh')}'"],
+                        "WatchPaths": [ASKS], "RunAtLoad": False, "ThrottleInterval": 60, "ProcessType": "Background",
+                        "EnvironmentVariables": env, "StandardOutPath": os.path.join(LOOP, "rounds.log"),
+                        "StandardErrorPath": os.path.join(LOOP, "rounds.log")}),
+        # Loopback only (the server binds 127.0.0.1). No venv or script: exit 0, stays down (SuccessfulExit false).
+        # Something already answering on the port (a hand-started server): wait 5 min, then look again.
+        (SIGLIP_LABEL, {"Label": SIGLIP_LABEL, "ProgramArguments": ["/bin/sh", "-c",
+                        f"S='{os.path.join(HOT, 'Tools/vision-router/siglip_server.py')}'; [ -x '{SIGLIP_PY}' ] && [ -f \"$S\" ] || exit 0; "
+                        f"curl -s -m 3 -o /dev/null http://127.0.0.1:{SIGLIP_PORT}/health && {{ sleep 300; exit 1; }}; "
+                        f"exec '{SIGLIP_PY}' \"$S\" {SIGLIP_PORT}"],
+                        "RunAtLoad": True, "KeepAlive": {"SuccessfulExit": False}, "ThrottleInterval": 30, "Nice": 10,
+                        "LowPriorityIO": True, "EnvironmentVariables": dict(env, HF_HUB_OFFLINE="1", PYTHONUNBUFFERED="1"),
+                        "StandardOutPath": SIGLIP_LOG, "StandardErrorPath": SIGLIP_LOG}),
     ]
 
 
@@ -232,7 +265,7 @@ def cmd_ensure(who):
 
 
 def cmd_uninstall():
-    for label in (LABEL, HEART_LABEL, DEV_LABEL):   # bootout stops the dev watcher's dev.sh too
+    for label in (LABEL, HEART_LABEL, DEV_LABEL, ROUNDS_LABEL, SIGLIP_LABEL):   # bootout stops the dev watcher's dev.sh too
         subprocess.run(["launchctl", "bootout", f"gui/{os.getuid()}/{label}"], capture_output=True)
         path = os.path.join(HOME, "Library/LaunchAgents", label + ".plist")
         if os.path.exists(path): os.remove(path)
@@ -271,39 +304,173 @@ def cmd_devwatch():
     os.execvp("bash", ["bash", script, "--watch", HOT])
 
 
-def cmd_heartbeat():
-    """Landings waiting and none landed for STALL_MIN minutes: a note in the inbox with the reason (once per period)."""
-    runs = os.path.join(os.environ.get("LUMINA_GUARD_DIR") or EVIDENCE, ".runs")
-    waiting = []
-    for f in glob.glob(os.path.join(LOOP, "landq", "*.json")):
+def live_waiters():
+    """The branches waiting to land: landq/<pid>.json of a live land.sh (result-<pid>.json files are answers, not waiters)."""
+    out = []
+    for f in glob.glob(os.path.join(LOOP, "landq", "[0-9]*.json")):
         j = read(f) or {}
-        try: os.kill(int(j.get("pid", 0)), 0); waiting.append(j)
+        try:
+            pid = int(j.get("pid", 0))
+            if pid <= 0: continue
+            os.kill(pid, 0)
+            out.append(j)
+        except Exception:
+            pass
+    return out
+
+
+def suites_total(d):
+    """How many suites a web_suites run has: its `total` file, or counted from its run.sh (runs from before it)."""
+    try: return int(open(os.path.join(d, "total")).read())
+    except Exception: pass
+    try: lines = open(os.path.join(d, "run.sh")).read().splitlines()
+    except Exception: return None
+    n = sum(1 for l in lines if l.startswith("bash Scripts/web_suites.sh --one"))
+    for l in lines:
+        if l.startswith("printf '%s\\n' "):
+            n += len(re.split(r"(?<!\\) ", l.split(" | xargs")[0][len("printf '%s\\n' "):].strip()))
+    return n or None
+
+
+def suites_run(guard_run):
+    """A web_suites run (its guard's .runs record) as {dir, done, total, failed, running, last}: last = newest write in
+    its logs, the run's own sign of life."""
+    m = re.search(r"(\S*/web-suites/[^/\s]+)/run\.sh", guard_run.get("command", ""))
+    if not m: return None
+    d = m[1]
+    res = [l for l in (open(os.path.join(d, "results.txt")).read().splitlines() if os.path.exists(os.path.join(d, "results.txt")) else [])]
+    done = {l.split()[1] for l in res if len(l.split()) > 1}
+    total = suites_total(d)
+    logs = glob.glob(os.path.join(d, "*.log"))
+    running = sorted(os.path.basename(x)[:-4] for x in logs if os.path.basename(x)[:-4] not in done)
+    last = max([os.path.getmtime(x) for x in logs + [os.path.join(d, "run.sh")] if os.path.exists(x)] or [0])
+    start = os.path.getmtime(os.path.join(d, "run.sh")) if os.path.exists(os.path.join(d, "run.sh")) else time.time()
+    eta = (time.time() - start) / len(res) * (total - len(res)) / 60 if res and total and total > len(res) else None
+    return {"dir": d, "done": len(res), "total": total, "eta_min": eta, "failed": sum(1 for l in res if l.startswith("FAIL")),
+            "running": running, "last": last}
+
+
+def gate_minutes():
+    """How long a land gate's suites took lately (the batch runs: run.sh starts in a lumina-batch- checkout): (median,
+    longest) of the last 6 finished, minutes; None if there are none."""
+    took = []
+    for d in sorted(glob.glob(os.path.join(EVIDENCE, "web-suites", "2*")), reverse=True)[:80]:
+        rs, rt = os.path.join(d, "run.sh"), os.path.join(d, "results.txt")
+        try:
+            n = suites_total(d)
+            if "lumina-batch-" not in open(rs).readline() or not n: continue
+            if len(open(rt).read().splitlines()) < n: continue
+            took.append((os.path.getmtime(rt) - os.path.getmtime(rs)) / 60)
+        except Exception:
+            continue
+        if len(took) >= 6: break
+    return (sorted(took)[len(took) // 2], max(took)) if took else None
+
+
+def slot_report(runs):
+    """Who holds the land slot and what it is doing now: (holder record or None, words, last sign of life)."""
+    land, suites = None, None
+    for f in glob.glob(os.path.join(runs, "*.json")):
+        j = read(f) or {}
+        try: os.kill(j["guard"], 0)
+        except Exception: continue
+        if j.get("name") == "land": land = j
+        elif j.get("name") in ("web-suites-land", "web-suites-verify"): suites = suites if (suites or {}).get("name") == "web-suites-land" else j
+    if not land and not suites:
+        return None, "no landing holds the slot: the waiters may be stuck (python3 Scripts/test_guard.py status)", 0
+    h = land or suites
+    m = re.search(r"--inner (\S+)", h.get("command", ""))
+    who = m[1] if m else ("verify of hot/dev (landings wait for it)" if "verify.py" in h.get("command", "") else h.get("cwd"))
+    words = f"the land slot is held by {who} (since {h.get('started')})"
+    last = 0
+    r = suites_run(suites) if suites else None
+    if r:
+        words += (f": web suites {r['done']}/{r['total'] or '?'} done, {r['failed']} red"
+                  + (f", running {', '.join(r['running'][:4])}" if r["running"] else "")
+                  + (f", about {round(r['eta_min'])} min left at its pace" if r.get("eta_min") is not None else ""))
+        last = max(last, r["last"])
+    else:
+        words += ": merging, building or pushing (no suites running)"
+        try: last = max(last, time.mktime(time.strptime(time.strftime("%Y-%m-%d ") + h["started"], "%Y-%m-%d %H:%M:%S")))
         except Exception: pass
+    return h, words, last
+
+
+def cmd_verify_watch():
+    """Never a silent verify: every heartbeat, an unfinished verify is said in the log, and a hot/dev tip that moved
+    45 min ago with no verify running or done for it gets inbox/verify-behind-<sha8>.json (once per tip)."""
+    q = os.path.join(LOOP, "verify")
+    last, running = read(os.path.join(q, "last.json")) or {}, read(os.path.join(q, "running.json")) or {}
+    base = read(os.path.join(LOOP, "baseline.json")) or {}
+    vsha = (base.get("verified") or "")[:8] or "none"
+    if last.get("verdict") == "unfinished":
+        log(f"heartbeat: VERIFY UNFINISHED at {last.get('sha', '?')[:8]} ({last.get('why') or 'exit ' + str(last.get('exit', '?'))}); "
+            f"last verified tip {vsha}: landings since are NOT verified")
+    tip = git("rev-parse", "hot/dev").stdout.strip()
+    m = re.search(r"@\{(\d+)\}", git("reflog", "-1", "--date=unix", "--format=%gd", "hot/dev").stdout)
+    moved = int(m[1]) if m else time.time()
+    if tip and tip not in (last.get("sha"), running.get("sha")) and time.time() - moved > 45 * 60:
+        f = os.path.join(INBOX, f"verify-behind-{tip[:8]}.json")
+        if not os.path.exists(f):
+            write(f, {"at": now(), "tip": tip, "moved_min_ago": round((time.time() - moved) / 60), "last": last,
+                      "verified": vsha, "meaning": "hot/dev's tip has no verify running or done after 45 min"})
+        log(f"heartbeat: VERIFY BEHIND: hot/dev {tip[:8]} moved {round((time.time() - moved) / 60)} min ago, no verify for it "
+            f"(last {last.get('sha', '?')[:8]} {last.get('verdict', '?')}, verified {vsha})")
+    return 0
+
+
+def cmd_heartbeat():
+    """Landings waiting and no progress for STALL_MIN minutes (nothing landed, and the slot holder's suites wrote
+    nothing): a note in the inbox with what the holder is doing (once per period)."""
+    runs = os.path.join(os.environ.get("LUMINA_GUARD_DIR") or EVIDENCE, ".runs")
+    waiting = live_waiters()
     if not waiting:
         return 0
     m = re.search(r"@\{(\d+)\}", git("reflog", "-1", "--date=unix", "--format=%gd", "hot/dev").stdout)
     moved = int(m[1]) if m else 0          # when hot/dev last moved (a landing, a revert, a hand ff)
-    idle = (time.time() - moved) / 60
+    holder, why, alive = slot_report(runs)
+    idle = (time.time() - max(moved, alive)) / 60
     beat = os.path.join(LOOP, "heartbeat.json")
     prev = read(beat) or {}
-    if idle < STALL_MIN or time.time() - prev.get("t", 0) < STALL_MIN * 60:
+    if idle < STALL_MIN or time.time() - prev.get("t", 0) < STALL_NOTE_MIN * 60:
         return 0
-    holder = None
-    for f in glob.glob(os.path.join(runs, "*.json")):
-        j = read(f) or {}
-        try:
-            os.kill(j["guard"], 0)
-            if j.get("name", "").startswith("land") or j.get("name", "").startswith("web-suites"):
-                holder = holder or j
-        except Exception: pass
-    why = (f"the land slot is held by {holder.get('cwd')} ({holder.get('name')}, since {holder.get('started')})" if holder
-           else "no landing holds the slot: the waiters may be stuck (python3 Scripts/test_guard.py status)")
+    sessions = sorted({w.get("by") or w.get("branch") for w in waiting})
+    g = gate_minutes()
+    drain = (f"all {len(waiting)} go in the next batch: its gate took {g[0]:.0f}–{g[1]:.0f} min lately (median–longest of 6), "
+             "after the holder's; a red splits it in halves" if g else "no recent batch timed")
     at = time.strftime("%Y%m%d-%H%M")
-    note = {"at": now(), "idle_min": round(idle), "waiting": [{k: w.get(k) for k in ("branch", "by", "since", "worktree")} for w in waiting],
-            "why": why, "hot": git("rev-parse", "--short", "hot/dev").stdout.strip()}
+    note = {"at": now(), "no_progress_min": round(idle), "landed_min_ago": round((time.time() - moved) / 60),
+            "waiting": [{k: w.get(k) for k in ("branch", "by", "since", "worktree")} for w in waiting],
+            "counted": "live land.sh waiters (landq/<pid>.json with the pid running)", "sessions": len(sessions),
+            "why": why, "drain": drain, "hot": git("rev-parse", "--short", "hot/dev").stdout.strip()}
     write(os.path.join(INBOX, f"stalled-{at}.json"), note)
     write(beat, {"t": time.time(), "at": now()})
-    log(f"heartbeat: {len(waiting)} waiting, nothing landed for {round(idle)} min: {why}")
+    log(f"heartbeat: {len(waiting)} branches waiting ({len(sessions)} sessions), no progress for {round(idle)} min: {why}; {drain}")
+    return 0
+
+
+def cmd_siglip_check():
+    """The heartbeat's look at SigLIP: GET /health. Two misses in a row (10 min, past a model load) restart the agent
+    (launchctl kickstart -k) and leave inbox/siglip-down-<time>.json, once per 30 min."""
+    import urllib.request
+    st = os.path.join(LOOP, "siglip-health.json")
+    prev = read(st) or {}
+    try:
+        urllib.request.urlopen(f"http://127.0.0.1:{SIGLIP_PORT}/health", timeout=5).read()
+        if prev.get("misses"): log("siglip: answering again")
+        write(st, {"t": time.time(), "ok": True, "misses": 0})
+        return 0
+    except Exception as e:
+        why = type(e).__name__
+    misses = prev.get("misses", 0) + 1
+    state = {"t": time.time(), "ok": False, "misses": misses, "why": why, "restarted": prev.get("restarted", 0)}
+    if misses >= 2 and time.time() - prev.get("restarted", 0) > 1800:
+        r = subprocess.run(["launchctl", "kickstart", "-k", f"gui/{os.getuid()}/{SIGLIP_LABEL}"], capture_output=True, text=True)
+        state["restarted"] = time.time()
+        write(os.path.join(INBOX, f"siglip-down-{time.strftime('%Y%m%d-%H%M')}.json"),
+              {"at": now(), "misses": misses, "why": why, "restart": r.returncode, "log": SIGLIP_LOG})
+        log(f"siglip: no answer on 127.0.0.1:{SIGLIP_PORT} twice ({why}); agent restarted (rc {r.returncode})")
+    write(st, state)
     return 0
 
 
@@ -574,7 +741,8 @@ if __name__ == "__main__":
     if cmd == "dispatch": sys.exit(cmd_dispatch())
     if cmd == "run": sys.exit(cmd_run())
     if cmd == "status": sys.exit(cmd_status())
-    if cmd == "heartbeat": cmd_ensure("heartbeat"); sys.exit(cmd_heartbeat())
+    if cmd == "heartbeat": cmd_ensure("heartbeat"); cmd_siglip_check(); cmd_verify_watch(); sys.exit(cmd_heartbeat())
+    if cmd == "siglip": sys.exit(cmd_siglip_check())
     if cmd == "ensure": sys.exit(cmd_ensure(a[1] if len(a) > 1 else "hand"))
     if cmd == "devwatch": sys.exit(cmd_devwatch())
     if cmd == "once" and len(a) > 1:

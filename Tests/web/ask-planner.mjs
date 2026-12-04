@@ -38,8 +38,9 @@ ok(await L(() => ['askPlanner', 'askProgram', 'askPlannerOn', 'askPlannerWarm', 
 ok((bridge.plannerWarm || 0) >= 1 && await L(() => window.lumina.askPlannerOn()), 'the shoot opening readies the planner (askPlanWarm), and it is on', bridge.plannerWarm);
 
 // 0. the first ask of the shoot (nothing to undo before it): the line reads part of it and applies that; the planner's plan replaces it
+// "best per location" the line reads itself now (per location = per row, the pro phrases): an ask with a word it can't read
 bridge.planner = { program: { v: 1, do: [{ op: 'view', on: { best: 'score', n: 1, per: 'loc' } }] } }; bridge.plannerMs = 600;
-await key('Slash', 300); await type('best per location'); await key('Enter', 120); let s = await st();
+await key('Slash', 300); await type('best per outfit'); await key('Enter', 120); let s = await st();
 ok(s.undo === 1 && s.chip, 'the line\'s partial answer applies at once (one undo step), with the chip', s);
 await wait(900); s = await st();
 ok(s.undo === 1 && s.shown === 1 && !s.chip, 'the planner\'s plan replaces it in that same one step (1 photo)', s);
@@ -53,7 +54,7 @@ const pa = (bridge.plannerAsks || [])[n0] || {};
 ok((bridge.plannerAsks || []).length === n0 + 1 && /^Lumina ask planner\./.test(pa.system) && /\nASK: day 1$/.test(pa.user) && /^STATE\nSCREEN\n/.test(pa.user) && !/DSC0|Shoot\//.test(pa.user), 'a whole ask asks the planner once in the background, with its trained prompt and no file names', pa);
 ok(s.shown === 3 && s.undo === s0.undo + 1 && !s.chip, 'the line\'s own answer stands (day 1: 3 photos, one undo step), no chip', s);
 await settle(); let rec = logs().filter(r => r.q === 'day 1').pop();
-ok(rec && rec.shadow && rec.shadow.ok === true && rec.shadow.agree === false && rec.shadow.n === 2 && rec.label === 'kept', 'the log has the shadow answer (2 photos, disagrees) and the label kept', rec);
+ok(rec && rec.shadow && rec.shadow.ok === true && rec.shadow.agree === false && rec.shadow.n === 2 && rec.outcome === 'ignored' && rec.label === 'none', 'the log has the shadow answer (2 photos, disagrees); nothing done in the result: ignored', rec);
 await home();
 
 // 2. an ask the line can't read: its answer at once, the chip while the planner works, then the planner's plan, one ⌘Z
@@ -64,6 +65,22 @@ await wait(1300); s = await st();
 ok(!s.chip && s.shown === 2 && s.undo === s0.undo + 1, 'the planner\'s plan replaces it: the 2 evening photos, one undo step', s);
 await key('Escape', 300); await L(() => __lumina.logic().undo()); await wait(300); s = await st();
 ok(s.undo === s0.undo && s.shown == null, 'one ⌘Z takes the whole ask back', s);
+await home(); await settle();
+// 2b. the chip goes when its ask does (live loop on 113e12dd: "refining…" under the emptied line after a ⏎ keep): a decision
+// made by key after the line's answer, or another ask typed; the planner's late plan doesn't replace a step the owner made since
+bridge.plannerMs = 1500; await wait(5200);
+await key('Slash', 300); await type('the after dark frames'); await key('Enter', 250); s = await st();
+ok(s.chip, 'the chip while the planner works', s);
+await L(() => { const l = __lumina.logic(); l.setState({ ask: Object.assign({}, l.state.ask || {}, { q: 'day 2' }) }); }); await wait(150); s = await st();
+ok(!s.chip, 'another ask typed: the chip is gone', s);
+await wait(1700); await key('Escape', 200); await key('Escape', 200); await home(); await settle();
+s0 = await st(); await wait(5200);
+await key('Slash', 300); await type('the dusky frames'); await key('Enter', 250);
+await L(() => { const l = __lumina.logic(), id = l.data.order[0]; l.apply({ marks: Object.assign({}, l.state.marks, { [id]: 'keep' }) }, 'keep', false); }); await wait(150); s = await st();
+ok(!s.chip, 'a keep after the line\'s answer: the chip is gone', s);
+await wait(1700); s = await st();
+ok(!s.chip && s.undo === s0.undo + 2, 'the planner\'s late plan doesn\'t replace the keep (the line\'s answer and the keep, two steps)', s);
+await L(() => { const l = __lumina.logic(); l.undo(); l.undo(); }); await wait(200); bridge.plannerMs = 900; await home(); await settle();
 await settle(); rec = logs().filter(r => r.q === 'the after dark frames').pop();
 ok(rec && rec.level === 'planner' && rec.program && rec.program.do[0].op === 'view', 'the log names the planner and its program', rec);
 await home(); bridge.plannerMs = 0;
@@ -101,7 +118,7 @@ bridge.examples = { 'after dark please': { program: JSON.stringify(prog), d: 0.0
 n0 = (bridge.plannerAsks || []).length; await key('Slash', 300); await type('after dark please'); await key('Enter', 600); s = await st();
 ok(s.shown === 2 && (bridge.plannerAsks || []).length === n0, 'a learned example answers the ask (2 photos) and the planner isn\'t asked', [s, (bridge.plannerAsks || []).length - n0]);
 await settle(); rec = logs().filter(r => r.q === 'after dark please').pop();
-ok(rec && rec.level === 'example' && rec.label === 'kept', 'logged as answered by an example, kept', rec);
+ok(rec && rec.level === 'example' && rec.path.includes('example') && rec.outcome === 'ignored', 'logged as answered by an example', rec);
 await home(); bridge.examples = {};
 
 // 6. labels: ⌘Z within the wait → bad; a rephrase then kept → the kept plan on the first wording
@@ -109,18 +126,33 @@ bridge.planner = null; await L(() => window.lumina.askPlannerWarm()); await wait
 ok(!(await L(() => window.lumina.askPlannerOn())), 'no planner loaded: off, so the line asks it nothing', null);
 await key('Slash', 300); await type('day 2'); await key('Enter', 500); await page.keyboard.press('Meta+z'); await wait(300); await settle();
 rec = logs().filter(r => r.q === 'day 2').pop();
-ok(rec && rec.outcome === 'undo' && rec.label === 'bad', '⌘Z within the wait: labelled bad', rec);
+ok(rec && rec.outcome === 'undone' && rec.label === 'bad', '⌘Z within 10 s: undone, labelled bad', rec);
 await home();
 bridge.planner = { program: prog }; await L(() => window.lumina.askPlannerWarm()); await wait(100);
-await key('Slash', 300); await type('the gloaming'); await key('Enter', 500); s = await st();
-await L(() => { const l = __lumina.logic(); l.setState({ ask: { q: '' } }); }); await type('the after dark ones'); await key('Enter', 900); await settle();
-const first = logs().filter(r => r.q === 'the gloaming'), reph = first.find(r => r.via === 'rephrase');
-ok(first.some(r => r.outcome === 'retyped') && reph && reph.label === 'rephrase' && reph.next === 'the after dark ones' && reph.program && reph.outcome === 'kept', 'a rephrase then kept: the first wording gets the kept plan (via rephrase)', first);
+await key('Slash', 300); await type('the gloaming frames'); await key('Enter', 500); s = await st();
+await L(() => { const l = __lumina.logic(); l.setState({ ask: { q: '' } }); }); await type('the after dark frames'); await key('Enter', 900);
+await L(() => { const l = __lumina.logic(), ids = window.luminaCanvas.current().ids; l.setState({ marks: Object.assign({}, l.state.marks, { [ids[0]]: 'keep' }) }); }); await settle();
+await L(() => __lumina.logic().setState({ marks: {} }));
+const first = logs().filter(r => r.q === 'the gloaming frames'), reph = first.find(r => r.via === 'rephrase');
+ok(first.some(r => r.outcome === 'retyped') && reph && reph.label === 'rephrase' && reph.next === 'the after dark frames' && reph.program && reph.outcome === 'acted', 'a rephrase then acted on: the first wording gets the plan he used (via rephrase)', first);
+await home();
+
+// 6b. reading ahead (ask-latency): opening the line wakes the Mac's models (askPlanWarm {ping}, at most once in 20 s); the typing
+// rest asks the planner for an ask the line doesn't read whole, and ⏎ uses that answer instead of asking again (one request)
+await home();
+{ await L(() => { const l = __lumina.logic(); l._apQ = null; }); const n0 = (bridge.plannerAsks || []).length;
+  await key('Slash', 300); await type('the moonlit frames'); await wait(900);
+  const n1 = (bridge.plannerAsks || []).length, pre = (bridge.plannerAsks || []).slice(n0).map(m => m.user);
+  await key('Enter', 900); const n2 = (bridge.plannerAsks || []).length;
+  ok(n1 === n0 + 1 && /ASK: the moonlit frames$/.test(pre[0] || '') && n2 === n1, 'the typing rest asks the planner once; ⏎ reuses its answer (no second request)', { n0, n1, n2, all: (bridge.plannerAsks || []).slice(n0).map(m => m.user) });
+  ok((bridge.pings || 0) >= 1 && await L(() => window.lumina.askWarmNow() === false), 'the line opening wakes the models; again within 20 s it does not', bridge.pings);
+  const n3 = (bridge.plannerAsks || []).length; await home(); await key('Slash', 300); await type('day 2'); await wait(900);
+  ok((bridge.plannerAsks || []).length === n3, 'an ask the line reads whole is not read ahead', (bridge.plannerAsks || []).slice(n3).map(m => m.user)); }
 await home();
 
 // 7. the Release host: no planner at all
 const r2 = new Bridge(); r2.release = true; const o2 = await open(browser, r2, { ask: true, config: { loopback: false } });
-ok(await o2.page.evaluate(() => ['askPlanner', 'askProgram', 'askPlannerOn', 'askPlannerWarm'].every(k => !(k in window.lumina))), 'a host with no loopback (Release) has no planner hooks');
+ok(await o2.page.evaluate(() => ['askPlanner', 'askProgram', 'askPlannerOn', 'askPlannerWarm', 'askWarmNow', 'askTyping'].every(k => !(k in window.lumina))), 'a host with no loopback (Release) has no planner hooks');
 
 ok(!errors.length, 'no page errors', errors.slice(0, 3));
 await browser.close(); fs.rmSync(tmp, { recursive: true, force: true });

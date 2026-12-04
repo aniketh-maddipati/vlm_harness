@@ -4,7 +4,8 @@
 //
 // Reads SetsAskLog's records (shoots/<id>/asks.jsonl and asks.1.jsonl in each Lumina app's container, or --root <shoots dir>)
 // and writes one row per labelled ask that carries a program:
-//   {"ask": "…", "program": {"v":1,"do":[…]}, "label": "kept" | "bad" | "rephrase"}
+//   {"ask": "…", "program": {"v":1,"do":[…]}, "label": "kept" | "good" | "bad" | "rephrase", "card"?: "…"}
+//   card: the planner card the ask saw (Debug: handles, counts, words), so a training prompt carries the real shoot's world
 //   kept      applied, no ⌘Z within 10 s and no rephrase (the ask and the program the owner kept)
 //   bad       ⌘Z within 10 s (the program is what not to do for that ask)
 //   rephrase  the first wording of an ask the owner retyped, labelled with the program they then kept
@@ -35,7 +36,7 @@ catch (_) { console.error('no held-out list at ' + heldFile + ': refusing to exp
 const NAMED = /(^|[\s"'(])[\w.-]+\.(arw|cr2|cr3|nef|raf|dng|rw2|orf|jpe?g|heic|heif|png|tiff?|mov|mp4|m4v|xmp|json)\b|[~/\\][\w .-]+[/\\]|\bDSC_?\d{3,}|\bIMG_?\d{3,}|\bC\d{4}\b/i;
 const program = p => { if (typeof p === 'string') { try { p = JSON.parse(p); } catch (_) { return null; } } return p && typeof p === 'object' && p.v === 1 && Array.isArray(p.do) ? p : null; };
 
-const counts = { read: 0, labelled: 0, noProgram: 0, held: 0, named: 0, dup: 0, rows: 0 }, by = { kept: 0, bad: 0, rephrase: 0 };
+const counts = { read: 0, labelled: 0, noProgram: 0, held: 0, named: 0, dup: 0, rows: 0 }, by = { kept: 0, good: 0, bad: 0, rephrase: 0 };
 const have = new Set();
 if (fs.existsSync(out)) for (const l of fs.readFileSync(out, 'utf8').split('\n')) if (l.trim()) { try { const r = JSON.parse(l); have.add(JSON.stringify([norm(r.ask), JSON.stringify(r.program), r.label])); } catch (_) {} }
 const rows = [];
@@ -46,7 +47,7 @@ for (const root of roots) {
     for (const l of text.split('\n')) {
       if (!l.trim()) continue; let r; try { r = JSON.parse(l); } catch (_) { continue; }
       counts.read++;
-      if (!r || typeof r.q !== 'string' || !['kept', 'bad', 'rephrase'].includes(r.label)) continue;
+      if (!r || typeof r.q !== 'string' || !['kept', 'good', 'bad', 'rephrase'].includes(r.label)) continue;
       counts.labelled++;
       const p = program(r.program); if (!p) { counts.noProgram++; continue; }
       const ask = r.q.trim().slice(0, 400);
@@ -54,7 +55,8 @@ for (const root of roots) {
       if (NAMED.test(ask)) { counts.named++; continue; }
       const k = JSON.stringify([norm(ask), JSON.stringify(p), r.label]);
       if (have.has(k)) { counts.dup++; continue; }
-      have.add(k); rows.push({ ask, program: p, label: r.label }); by[r.label]++;
+      const row = { ask, program: p, label: r.label }; if (typeof r.card === 'string' && r.card && !NAMED.test(r.card)) row.card = r.card.slice(0, 6000);
+      have.add(k); rows.push(row); by[r.label]++;
     }
   }
 }

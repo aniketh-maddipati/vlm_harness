@@ -34,12 +34,19 @@ for (const eng of engines) {
   const cv = await page.evaluate(() => { const r = document.querySelector('[data-lumina="canvas"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height, l: r.left, t: r.top }; });
   const tag = eng + ': ';
 
-  // ——— dispatch: a press-drag at fit does Light (exposure until prompt 01), a click still zooms
+  // ——— dispatch. Owner 2026-11-13 (#366, "a plain drag on the photo no longer changes Exposure"): a plain drag at fit changes
+  // nothing; the photo answers a drag only under a tool that was chosen. E held (eHeld: ↕ exposure · ↔ temperature) is that tool here.
   let s0 = await st();
   await page.mouse.move(cv.x, cv.y); await page.mouse.down();
   for (let i = 1; i <= 10; i++) await page.mouse.move(cv.x, cv.y - i * 8);
+  let sp = await st(); await page.mouse.up(); await page.waitForTimeout(160);
+  let sq = await st();
+  ok(sp.ev === s0.ev && !sp.pk && !sp.hdrag && sq.ev === s0.ev && sq.undo === s0.undo && sq.zm === 1, tag + 'a plain drag at fit: no puck, exposure and undo as before, no zoom', [sp, sq]);
+  await E(`E.setState({ eHeld: true })`); await page.waitForTimeout(80);
+  await page.mouse.move(cv.x, cv.y); await page.mouse.down();
+  for (let i = 1; i <= 10; i++) await page.mouse.move(cv.x, cv.y - i * 8);
   let s1 = await st();
-  ok(s1.hdrag && s1.pk && /Exposure/.test(s1.pk.label), tag + 'press-drag on the photo: the puck shows what was picked', s1.pk);
+  ok(s1.hdrag && s1.pk && /Exposure/.test(s1.pk.label), tag + 'E held, press-drag on the photo: the puck shows what was picked', s1.pk);
   ok(s1.ev > s0.ev + 0.3, tag + 'drag ↑ raises exposure', [s0.ev, s1.ev]);
   ok(/Exposure/.test(s1.footer), tag + 'the footer repeats it in words', s1.footer);
   const dim = await page.evaluate(() => getComputedStyle(document.querySelector('[data-screen-label="Controls"]')).opacity);
@@ -55,6 +62,11 @@ for (const eng of engines) {
   ok(+und === 1, tag + 'chrome back to full after the drag', und);
   await E(`E.undo()`); await page.waitForTimeout(80);
   ok(Math.abs((await st()).ev - s0.ev) < 1e-6, tag + '⌘Z undoes the drag');
+  // esc mid-drag cancels
+  await page.mouse.move(cv.x, cv.y); await page.mouse.down(); for (let i = 1; i <= 6; i++) await page.mouse.move(cv.x, cv.y - i * 10);
+  await page.keyboard.press('Escape'); await page.mouse.up(); await page.waitForTimeout(80);
+  s2 = await st(); ok(s2.ev === s0.ev && s2.undo === s0.undo, tag + 'esc mid-drag cancels: value and undo as before', s2);
+  await E(`E.setState({ eHeld: false })`); await page.waitForTimeout(80);
   await page.mouse.click(cv.x, cv.y); await page.waitForTimeout(260);
   ok((await st()).zm > 1.5, tag + 'a click (no move) still zooms to 1:1', (await st()).zm);
   // zoomed: a drag pans, not exposure
@@ -63,27 +75,25 @@ for (const eng of engines) {
   ok((await st()).ev === ev0 && !(await st()).pk, tag + 'zoomed: a drag pans and leaves exposure alone');
   await page.keyboard.press('Escape'); await page.waitForTimeout(260);
   ok((await st()).zm === 1, tag + 'esc fits');
-  // esc mid-drag cancels
-  await page.mouse.move(cv.x, cv.y); await page.mouse.down(); for (let i = 1; i <= 6; i++) await page.mouse.move(cv.x, cv.y - i * 10);
-  await page.keyboard.press('Escape'); await page.mouse.up(); await page.waitForTimeout(80);
-  s2 = await st(); ok(s2.ev === s0.ev && s2.undo === s0.undo, tag + 'esc mid-drag cancels: value and undo as before', s2);
 
-  // ——— detents: ev snaps at 0 on the way through, with one haptic tick; ⌥ drags through
-  await E(`E.setVal('ev',0.3)`); await page.waitForTimeout(60);
+  // ——— detents: a value snaps at 0 on the way through, with one haptic tick; ⌥ drags through. On the photo the vignette
+  // corner is the drag with detents (0 and where it began) since the plain drag went (#366); 1 px steps move it 0.7 a step.
+  await E(`E.setState({ sec: 'effects', param: 0 }); E.setVal('vig', 8)`); await page.waitForTimeout(150);
+  const vr = await page.evaluate(() => { const r = document.querySelector('[data-lumina-img]').parentElement.getBoundingClientRect(); return { l: r.left, t: r.top }; });
   let h0 = (await st()).hap;
-  await page.mouse.move(cv.x, cv.y); await page.mouse.down();
+  await page.mouse.move(vr.l + 12, vr.t + 12); await page.mouse.down();
   const seen = [];
-  for (let i = 1; i <= 16; i++) { await page.mouse.move(cv.x, cv.y + i * 4); seen.push((await st()).ev); }
+  for (let i = 1; i <= 24; i++) { await page.mouse.move(vr.l + 12 + i, vr.t + 12 + i); seen.push((await st()).vig); }
   await page.mouse.up(); await page.waitForTimeout(60);
   const zeros = seen.filter(v => v === 0).length, h1 = (await st()).hap;
-  ok(zeros >= 2, tag + 'detent: exposure rests at 0 for a few px', seen);
+  ok(zeros >= 2 && seen[seen.length - 1] < 0, tag + 'detent: the vignette rests at 0 for a few px, then goes on', seen);
   ok(h1 - h0 >= 1 && h1 - h0 <= 2, tag + 'detent: a haptic tick on the way in (not one per move)', [h0, h1]);
-  await E(`E.setVal('ev',0.3)`); await page.waitForTimeout(60);
-  await page.keyboard.down('Alt'); await page.mouse.move(cv.x, cv.y); await page.mouse.down();
-  const seenA = []; for (let i = 1; i <= 16; i++) { await page.mouse.move(cv.x, cv.y + i * 25); seenA.push((await st()).ev); }
+  await E(`E.setVal('vig', 8)`); await page.waitForTimeout(60);
+  await page.keyboard.down('Alt'); await page.mouse.move(vr.l + 12, vr.t + 12); await page.mouse.down();
+  const seenA = []; for (let i = 1; i <= 16; i++) { await page.mouse.move(vr.l + 12 + i * 8, vr.t + 12 + i * 8); seenA.push((await st()).vig); }
   await page.mouse.up(); await page.keyboard.up('Alt'); await page.waitForTimeout(60);
   ok(seenA.filter(v => v === 0).length <= 1 && (await st()).hap === h1, tag + '⌥ drags through the detent, no tick', seenA);
-  await E(`E.resetAll()`);
+  await E(`E.resetAll(); E.setState({ sec: 'light', param: 0 })`); await page.waitForTimeout(100);
 
   // ——— pinch, rotate, pressure reach the drag only while pressed
   await E(`E.hand.register('probe', { pick: () => ({ slider: 'ev', label: 'Probe' }), drag: (t, d) => { (window.__hd = window.__hd || []).push({ pinch: d.pinch, rotate: d.rotate, pressure: d.pressure }); return { label: 'Probe', value: '1' }; } }); E.setState({ task: 'probe' })`);
@@ -158,11 +168,13 @@ for (const eng of engines) {
   const sel = await E(`return E.selIds()`);
   ok(sel.length === 2, tag + '⇧-click selects photos in the filmstrip', sel);
   const u0 = (await st()).undo;
+  await E(`E.setState({ eHeld: true })`); await page.waitForTimeout(80);   /* the chosen tool (#366): E held */
   await page.mouse.move(cv.x, cv.y); await page.mouse.down(); for (let i = 1; i <= 8; i++) await page.mouse.move(cv.x, cv.y - i * 9);
   await page.waitForTimeout(80);
   const live = await page.evaluate(() => ({ n: document.querySelectorAll('[data-lumina="carry-thumb"]').length, chip: (document.querySelector('[data-lumina="carry-n"]') || {}).textContent }));
   ok(live.n === 2 && /× 3/.test(live.chip || ''), tag + 'drag with a selection: previews on the selected thumbnails, × N by the puck', live);
   await page.mouse.up(); await page.waitForTimeout(120);
+  await E(`E.setState({ eHeld: false })`);
   const after = await E(`return { u: E.state.undo.length, a: ${JSON.stringify(ids)}.map(id => E.val('ev', E.data.byId[id])), me: E.val('ev') }`);
   ok(after.u === u0 + 1 && after.a.every(v => v > 0) && after.me > 0.2, tag + 'release: the move lands on every selected photo (shifted by each one\'s own Auto, as matchScene), one undo step', after);
   ok(/3 photos/.test((await st()).footer), tag + 'the footer says how many', (await st()).footer);
@@ -220,7 +232,13 @@ for (const eng of engines) {
   await page.locator('[data-lumina="rail"] [data-task="light"]').click(); await page.waitForTimeout(120);
   ok(await E(`return E.task() === 'light' && E.list().map(x => x[0]).join() === 'ev,wb,con,hl,sh,sat'`), tag + 'rail: Light back on its six rows');
   const rows = await page.evaluate(() => [...document.querySelectorAll('[data-slider]')].map(e => e.getBoundingClientRect().height));
-  ok(rows.length === 6 && rows.every(h => h <= 44), tag + 'rail: rows fold to one line', rows);
+  // rows (prompt 24, 99515a91): label + a full-width track, grown to fill the column (up to 76 px since #363); one-line rows only
+  // when they would be under 46 px, as in a short window
+  ok(rows.length === 6 && rows.every(h => h >= 46 && h <= 76), tag + 'rail: in a tall window the rows are label + track, filling the column', rows);
+  await page.setViewportSize({ width: 1440, height: 520 }); await page.waitForTimeout(300);
+  const rowsS = await page.evaluate(() => [...document.querySelectorAll('[data-slider]')].map(e => e.getBoundingClientRect().height));
+  ok(rowsS.length === 6 && rowsS.every(h => h <= 44), tag + 'rail: in a short window the rows fold to one line', rowsS);
+  await page.setViewportSize({ width: 1440, height: 900 }); await page.waitForTimeout(200);
 
   // ——— the haptic op: each detent tick reaches the bridge (SetsBridge `haptic`)
   ok((bridge.haptics || []).length === h1 && (bridge.haptics || []).every(k => k === 'alignment'), tag + 'every detent tick is one `haptic` op (alignment)', [h1, bridge.haptics]);

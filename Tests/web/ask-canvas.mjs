@@ -75,10 +75,10 @@ await L(c => __l().setState({ cur: c }), home.cur); await wait(300);
 // 5. moves: M / ⇧M, a row of their own (a drop under a row); one ⌘Z each
 const mv = await L(() => { const l = __l(), Lo = l.layout(), rw = Lo.rows.filter(r => !r.hide)[2], c = rw.cells.find(x => x.t === 'single') || rw.cells[0]; return c.id; });
 await L(id => __l().setState({ cur: id }), mv); await wait(300); const atMv = await snap();
-await key('Shift+KeyM', 500); const mUp = await snap(); await undo(); same(await snap(), atMv, '(⇧M then ⌘Z by hand)', K);
+await key('Shift+KeyM', 250); await key('Enter', 500); const mUp = await snap(); await undo(); same(await snap(), atMv, '(⇧M then ⌘Z by hand)', K);
 said = await ask('move this to the row above'); s = await snap(); same(s, mUp, '"move this to the row above" = ⇧M', K); ok(/moved/.test(said), 'the line says moved … to …', said); await shot('5-moved-up');
 await undo(); same(await snap(), atMv, '⌘Z after the move', K);
-await key('KeyM', 500); const mDn = await snap(); await undo();
+await key('KeyM', 250); await key('Enter', 500); const mDn = await snap(); await undo();
 await ask('move it down a row'); same(await snap(), mDn, '"move it down a row" = M', K); await undo(); same(await snap(), atMv, '⌘Z', K);
 said = await ask('put it in a row of its own'); s = await snap(); ok(s.rows.split(',').length === atMv.rows.split(',').length + 1 || s.rows.split(',').length === atMv.rows.split(',').length + 2, '"a row of its own": one more row (two when it split one)', [said, atMv.rows, s.rows]); await undo(); same(await snap(), atMv, '⌘Z', K);
 
@@ -113,12 +113,12 @@ await L(() => window.luminaCanvas.reset()); await wait(400);
 // 9. on what the ask found: those photos, their stacks open; one ⌘Z for both
 const body = await L(() => { const I = window.luminaCanvas.items(), n = {}; I.forEach(i => { n[i.body] = (n[i.body] || 0) + 1; }); return Object.entries(n).sort((a, b) => b[1] - a[1])[0][0]; });
 said = await ask((body || '').toLowerCase() + ', open their stacks', { close: false }); s = await snap(); await shot('9-found-then-unfurled');
-const shownBodies = await L(() => { const l = __l(); return [...new Set(l.layout().cells.map(c => l.data.byId[c.id].model))]; });
-ok(s.unf && shownBodies.length === 1 && !/(^| )st/.test(s.cells), '"<camera>, open their stacks": only that camera, every stack open', [said, shownBodies, s.unf]);
+const shownBodies = await L(() => { const l = __l(); return [...new Set(l.layout().cells.filter(c => !l.cvDim(c.id)).map(c => l.data.byId[c.id].model))]; });   // over 30 % of the shoot: in place, the other cameras dimmed (the temp-view rule)
+ok(s.unf && shownBodies.length === 1 && !/(^| )st/.test(s.cells), '"<camera>, open their stacks": only that camera lit (in place, the rest dimmed), every stack open', [said, shownBodies, s.unf]);
 await L(() => { if (__l().state.ask) __l().askEnd(); }); await wait(300); await undo(); const back9 = await snap(); same(back9, home, 'one ⌘Z: the find and the stacks both go', ['unf', 'rows', 'cells', 'marks']);
 
 // 10. a word for the canvas it does not have is still declined in a line, never acted on
-said = await ask('unfurl the clouds', { close: false }); ok(/not a word it knows|clouds/.test(said) && !(await snap()).unf, 'an unknown word beside a canvas word: declined, nothing moves', said);
+said = await ask('unfurl the clouds', { close: false }); ok(!/not a word it knows/.test(said) && !(await snap()).unf, 'an unknown word beside a canvas word: nothing moves, no sentence names it (owner 2026-12-03)', said);
 await L(() => { if (__l().state.ask) __l().askEnd(); }); await wait(200);
 
 // 11. B4 (live pass 65c5fbf3): ⌘K right after an ask puts the caret in the line, and keys typed while the line is open never decide a photo,
@@ -157,6 +157,37 @@ await L(() => { if (__l().state.ask) __l().askEnd(); }); await wait(200);
   await wait(1600); await key('Enter', 300); const b = await L(() => window.__sv.slice());
   ok(a.length === 0 && b.length === 1, 'Save: ⏎ right after typed letters does nothing; ⏎ again later is the save', [a, b]);
   await L(() => { const l = __l(); l.runExport = l.__rx; l.saveGuard = l.__sg; l.wkAdd = l.__wk; delete l.__rx; delete l.__sg; delete l.__wk; l.setView('cull'); }); await wait(600); }
+
+// 14. pro sim #8: "best of this row" lands on the best (measured), forward, and opens the best few side by side to compare and pick
+{ const R = await L(() => { const l = __l(), La = l.layout(), rw = La.rows.find(r => !r.hide && r.cells.filter(c => c.t === 'single').length >= 3); const ids = rw.cells.filter(c => c.t === 'single').map(c => c.id);
+    const key = f => (f.fileObj && f.fileObj.webkitRelativePath) || f.path || f.file || f.id, by = {}; l.data.order.forEach(id => { by[key(l.data.byId[id])] = id; });
+    const sh = {}; ids.forEach((id, k) => { sh[id] = 0.3 + 0.5 * ((k * 7) % ids.length) / ids.length; }); const best = ids.slice().sort((a, b) => sh[b] - sh[a])[0];
+    const fr = v => ({ sharp: v, exposure: 0, high: 0, hot: 0, low: 0, headroom: 0.2, streak: 0.1, angle: 0, detail: 0.05, area: 1 });
+    window.lumina = window.lumina || {}; window.__sg8 = window.lumina.signals; window.lumina.signals = p => new Promise(res => setTimeout(() => { const v = sh[by[p]] ?? 0.5; res({ v: 1, size: [1536, 1024], frame: fr(v), grid: { columns: 1, rows: 1, sharp: [v] }, things: [{ ...fr(v), id: 'subject', kind: 'subject', box: [0.3, 0.3, 0.4, 0.4], area: 0.2, lead: 0.5, cut: 0, edges: [] }] }); }, 10));
+    l._cvC = null; l.setState({ cur: ids[ids.length - 1], open: null }); return { ids, best, last: ids[ids.length - 1] }; }); await wait(300);
+  await ask('best of this row', { close: false }); await wait(1500);
+  const a = await L(() => { const l = __l(), t = window.luminaCanvas.viewNow && window.luminaCanvas.viewNow(); return { cur: l.state.cur, dir: l._dir, tv: t && { kind: t.kind, first: t.ids[0], n: t.ids.length } }; });
+  ok(a.tv && a.tv.kind === 'compare' && a.tv.first === R.best && a.tv.n >= 2 && a.tv.n <= 4 && a.dir === 1, 'best of this row: the best few side by side, the best first, reading forward', [a, R.best]);
+  await key('Escape', 400); const c = await L(() => __l().state.cur);
+  ok(c === R.best, '…and back on the canvas the cursor is on the best, not the last frame', [c, R.best, R.last]);
+  await L(() => { const l = __l(); if (l.state.ask) l.askEnd(); if (window.__sg8) window.lumina.signals = window.__sg8; else delete window.lumina.signals; delete window.__sg8; l._cvC = null; window.luminaCanvas.reset(); }); await wait(400); }
+
+// 15. owner 2026-12-03 "backspace should remove from keeps": ⌫ is R (not kept, next; one ⌘Z), in Sort and in a strip; never while the line has the caret
+{ await L(() => { if (window.luminaCanvas.viewNow()) window.luminaCanvas.viewClose(true); }); await wait(300);
+  const P = await L(() => { const l = __l(), La = l.layout(), C = La.cells.filter(c => c.t === 'single'); const a = C[1], b = C[2]; l.setState({ open: null, marks: { ...l.state.marks, [a.id]: 'keep', [b.id]: 'keep' } }); l.go(a.id); l._dir = 1; return { a: a.id, b: b.id, nx: La.cells[a.i + 1].id, u: l.state.undo.length }; }); await wait(300);
+  await key('Backspace', 300); let r = await L(id => { const l = __l(); return { m: l.state.marks[id] || null, cur: l.state.cur, u: l.state.undo.length, last: (l.state.undo[l.state.undo.length - 1] || {}).label, say: l.state.say || l.state.msg || null, ask: l.state.ask, sel: l.state.sel && Object.keys(l.state.sel).length }; }, P.a);
+  ok(r.m === null && r.cur === P.nx && r.u === P.u + 1, 'Sort: ⌫ takes the photo out of keeps and moves on, one undo step', [r, P]);
+  await key('Meta+z', 300); r = await L(id => __l().state.marks[id] || null, P.a); ok(r === 'keep', '…one ⌘Z keeps it again', r);
+  await L(id => __l().go(id), P.a); await key('Slash', 300); await page.keyboard.type('river', { delay: 25 }); await wait(250); await key('Backspace', 200); await key('Backspace', 200);
+  r = await L(id => { const l = __l(), a = l.state.ask; return { m: l.state.marks[id] || null, q: a && a.q }; }, P.a);
+  ok(r.m === 'keep' && r.q === 'riv', 'with the caret in the ask line ⌫ edits the words, nothing is taken out', r);
+  await L(() => __l().askEnd()); await wait(300);
+  await L(ids => window.luminaCanvas.view('strip', ids), [P.a, P.b]); await wait(400);
+  await key('Backspace', 300); r = await L(([a, b]) => { const l = __l(), t = window.luminaCanvas.viewNow(); return { a: l.state.marks[a] || null, b: l.state.marks[b] || null, at: t && t.ids[t.at] }; }, [P.a, P.b]);
+  ok(r.a === null && r.b === 'keep' && r.at === P.b, 'strip: ⌫ takes it out of keeps and moves on, as R does', r);
+  await key('Escape', 300); await key('Meta+z', 300); r = await L(id => __l().state.marks[id] || null, P.a); ok(r === 'keep', '…one ⌘Z', r);
+  const kb = await page.waitForFunction(() => /R\s*⌫\s*not kept · (next|back)/i.test(document.querySelector('[data-lumina-root]').innerText), null, { timeout: 8000 }).then(() => true, () => false);
+  ok(kb, 'the key bar names ⌫ beside R (once the footer\'s word is gone)');  }
 
 ok(!errors.length, 'no page errors', errors);
 await ctx.close(); await browser.close();

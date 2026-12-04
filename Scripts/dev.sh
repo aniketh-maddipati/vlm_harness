@@ -144,6 +144,8 @@ build() {
   touch "$STAMP"
   OUTCOME="" ERR=""
   local t0=$SECONDS
+  # Said before the build: the running app shows "updating · <sha8>" until the page is drawn again.
+  [[ ${WATCHING:-0} == 1 ]] && tell_app building "${POKE_ID:-}"
   xcodebuild -project "$SRC/Lumina.xcodeproj" -scheme Lumina -configuration Debug -derivedDataPath "$DD" \
     -destination 'platform=macOS,arch=arm64' PRODUCT_BUNDLE_IDENTIFIER="$ID" INFOPLIST_KEY_CFBundleDisplayName="$NAME" \
     ${SIGN[@]+"${SIGN[@]}"} ${OPT[@]+"${OPT[@]}"} build -quiet > "$CACHE/build.log" 2>&1 \
@@ -191,6 +193,7 @@ follow() {
   fi
 }
 follow
+WATCHING=1
 HEAD_SEEN="$(head_now)" POKE_SEEN="$(poke_id)"
 echo "watching ${INPUTS[*]}, new commits and Update Now · Ctrl-C to stop (the app stays open)"
 while sleep 1; do

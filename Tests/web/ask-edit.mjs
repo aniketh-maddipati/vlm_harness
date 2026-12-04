@@ -78,7 +78,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
   // a word it can't read: named, nothing changes
   await type('glorp warmer'); await key('Enter', 250); s = await st();
-  ok(/"glorp" is not a word it knows/.test(s.say) && s.undo === s0.undo && same(s.look, s0.look) && s.ask === 'glorp warmer', 'a word it can\'t read is named and nothing changes', s);
+  ok(!/not a word it knows/.test(s.say) && s.undo === s0.undo && same(s.look, s0.look) && s.ask === 'glorp warmer', 'a word it can\'t read changes nothing, and no sentence names it (owner 2026-12-03)', s);
   await key('Escape', 200); s = await st();
   ok(s.ask === '' && s.line, 'esc clears the line and keeps it open', s);
   await type('contrast'); await key('Enter', 250); s = await st();
@@ -93,12 +93,15 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   await key('Escape', 200);
 
   // steps, a region and other photos: one look change, ONE undo step
-  await E(`const O = E.order(); E.selToggle(O[2].id); E.selToggle(O[8].id)`); await wait(200);
+  // two other photos that take a look alone (kept frames of one burst share one edit: E.key), one each side of the current one
+  const [ia, ib] = await E(`const O = E.order(), c = O.findIndex(q => q.id === E.state.cur), alone = i => i !== c && E.key(O[i]) === O[i].id && E.burstN(O[i]) === 1, I = O.map((_, i) => i);
+    return [I.filter(i => i < c && alone(i)).pop(), I.find(i => i > c && alone(i))];`);
+  await E(`const O = E.order(); E.selToggle(O[a[0]].id); E.selToggle(O[a[1]].id)`, [ia, ib]); await wait(200);
   await type('contrast to 20, then sky highlights down, then same on selected'); s = await st();
   ok(/^contrast \+20 → sky · highlights −20 → selected · same · 3 photos · ⏎$/.test(s.say), 'three steps are said back as one change', s.say);
   await key('Enter', 400); s = await st();
   const want = { con: 20, masks: [{ id: 'sky', hl: -20 }] };
-  ok(s.undo === s0.undo + 1 && same(s.look, want) && [2, 5, 8].every(i => s.looks[i] === JSON.stringify(want)) && s.looks.filter(x => x !== '{}').length === 3, '⏎ writes all three photos in one undo step', [s.undo, s.looks]);
+  ok(s.undo === s0.undo + 1 && same(s.look, want) && [ia, 5, ib].every(i => s.looks[i] === JSON.stringify(want)) && s.looks.filter(x => x !== '{}').length === 3, '⏎ writes all three photos in one undo step', [s.undo, s.looks]);
   ok(await E(`return window.LuminaCore.lookString(E.look(E.p()))`) === 'con:+20 mask:sky/hl=-20', 'the look string carries the mask the way the Masks rail writes it', await E(`return window.LuminaCore.lookString(E.look(E.p()))`));
   await wait(600);
   const store = await page.evaluate(() => { const k = Object.keys(localStorage).find(k => /^lumina-edit\./.test(k)); return k ? JSON.parse(localStorage.getItem(k)).looks : null; });
@@ -115,7 +118,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   await type('copy look'); await key('Enter', 250); s = await st();
   ok(same(s.clip, { con: 32, ev: 0.15 }) && s.undo === s0.undo + 2, 'copy look copies, and is not an undo step', s);
   await type('paste on selected'); await key('Enter', 300); s = await st();
-  ok([2, 8].every(i => s.looks[i] === JSON.stringify({ con: 32, ev: 0.15 })) && s.undo === s0.undo + 3, 'paste on selected: the others take it, one step', s.looks);
+  ok([ia, ib].every(i => s.looks[i] === JSON.stringify({ con: 32, ev: 0.15 })) && s.undo === s0.undo + 3, 'paste on selected: the others take it, one step', s.looks);
   await type('everything reset'); await key('Enter', 300); s = await st();
   ok(s.looks.every(x => x === '{}') && s.undo === s0.undo + 4, 'everything reset: as shot, one step', s.looks);
   await type('crop 4:5'); await key('Enter', 300); s = await st();

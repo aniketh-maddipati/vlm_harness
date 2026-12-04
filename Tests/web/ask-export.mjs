@@ -71,7 +71,7 @@ let shape0 = null;
   const s0 = await st();
   ok(s0.has && asked.length === 1 && s0.line && s0.q === '' && !s0.back && !s0.say, 'host flag: the line is on Save, empty, with nothing said and no Put back', s0);
   ok(same(s0.shape, shape0), 'the rest of Save is the same elements in the same order', [shape0, s0.shape]);
-  ok(s0.scope === 'picks' && s0.jpg && s0.px === 2048 && s0.dest === null && s0.destLine === 'asks where' && /^3 keeps · /.test(s0.xl) && s0.primary === '⏎Save', 'Save starts on Picks (3 keeps), JPEGs at 2048 px, asking where', s0);
+  ok(s0.scope === 'picks' && s0.jpg && s0.px === 2048 && s0.dest === null && s0.destLine === 'asks where' && /^3 keeps · /.test(s0.xl) && s0.primary === '⏎Export', 'Save starts on Picks (3 keeps), JPEGs at 2048 px, asking where', s0);
   await key('Slash', 250);
   ok((await st()).focus, '/ puts the caret in the line');
 
@@ -162,7 +162,7 @@ let shape0 = null;
   let goOn2; bridge.exportStep = i => i === 0 ? new Promise(r => { goOn2 = r; }) : Promise.resolve();
   await page.evaluate(() => __lumina.logic().hoPref({ scope: 'picks' }));
   await page.keyboard.press('Escape'); await wait(100); await page.keyboard.press('Escape'); await wait(200);   // out of the line (it holds the caret after ⏎)
-  await page.evaluate(() => __lumina.command('save')); await wait(300);
+  await page.keyboard.press('Meta+Enter'); await wait(300);   // ⌘⏎ on Export (File ▸ Save is ⌘S now, Sort's local save)
   await page.keyboard.press('Enter'); await wait(300);   // a real ⏎ (a React keydown, its setState batched): the queue must see it at once
   const wk = await page.evaluate(() => { const l = __lumina.logic(), q = s => document.querySelector(s); return { jobs: l.wkJobs().map(j => [j.kind, !!j.run, j.n]), line: q('[data-lumina="work-line"]') ? q('[data-lumina="work-line"]').textContent.replace(/\s+/g, ' ').trim() : null, x: !!q('[data-lumina="work-cancel"]') }; });
   ok(same(wk.jobs, [['export', true, 3], ['export', false, 3]]) && /^saving… · then\s*save · 3 photos\s*×\s*esc stops$/.test(wk.line || '') && wk.x, 'worker: one save running, the second queued on the work line with ×, esc offered', wk);
@@ -179,7 +179,7 @@ let shape0 = null;
   { const after = await st(), diff = Object.keys(after).filter(k => !same(after[k], before[k])).map(k => [k, before[k], after[k]]); ok(!diff.length && !bridge.calls.slice(n).filter(c => !/^(filesSavedCheck|saveSession|workingFiles)$/.test(c)).length && !(await page.evaluate(() => __lumina.logic().wkJobs().length)), /* the page's own session save and re-check of the saved files may tick meanwhile */ 'an op that is not one the plan makes, a place not listed, a value the controls lack, go / free where the step can\'t: dropped by the page too', [diff, bridge.calls.slice(n)]); }
 
   await page.click('[data-lumina="save-ask-q"]'); await type('everyth'); await key('Tab', 200); const tab = (await st()).q; await key('Escape', 150); const e1 = await st(); await key('Escape', 150); const e2 = await st();
-  ok(tab === 'everything ' && e1.q === '' && e1.focus && !e2.focus && e2.view === 'export', 'tab finishes a word; esc empties the line, then leaves it; Save stays', [tab, e1.q, e1.focus, e2.focus, e2.view]);
+  ok(tab === 'everyth' && e1.q === '' && e1.focus && !e2.focus && e2.view === 'export', 'tab completes nothing (owner 2026-12-03: no autocomplete); esc empties the line, then leaves it; Save stays', [tab, e1.q, e1.focus, e2.focus, e2.view]);
   ok(errors.length === 0, 'no page errors', errors);
   await ctx.close();
 }

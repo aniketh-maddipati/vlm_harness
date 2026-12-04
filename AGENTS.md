@@ -91,10 +91,15 @@ node Tests/web/inputs.mjs                    # input devices: letters follow the
 node Tests/web/canvas-ops.mjs               # Stills: window.luminaCanvas (the ask line's view / group ops on Pick's own rows): inert at home, slides, esc steps back, ⇧esc home, home is the page as it was
 node Tests/web/ask-canvas.mjs               # Stills: typed asks drive the canvas as the click / key does (stacks open / fold, zoom, N per row, time breaks, go to a time, moves, group / ungroup, select, back): same state, one ⌘Z
 node Tests/web/burst-compare.mjs            # Stills: the burst pass (V, or "go through the bursts, eyes open first"): best three side by side, the pick marked, faces close up (lumina.faces → SetsFaces), K / R / ⏎ / ⇧⏎ / esc, one ⌘Z each, ⏎ → next burst drawn p50 / p95 ≤ 100 ms
+node Tests/web/series-eyes.mjs              # Stills (Debug): Sort opens folded (neighbours ≤ 10 s that look alike to lumina.near, the pick on top), every photo's eyes from the read on (lumina.facesFill → SetsFaces.fill, held while keys are pressed), eyes shut never on top; Release unchanged
+node Tests/web/signals-release.mjs          # Stills (Release): lumina.signals / query ship (signals: true from the host), first pass measures every photo on the Mac, tiles carry its words, S ranks by its focus; no Debug-only op
+node Tests/web/faces-pick.mjs               # Stills (Debug): the eyes pass's faces go on the shoot's list and the shoot is built again: a burst's pick leaves eyes shut for the best face (the core's ranking), rows and ids stay, an open stack waits until closed, the cursor follows to the new cover
+node Tests/web/group-stable.mjs             # Stills (Debug): groups are stable per shoot: the home fold settles once (every pair it needs measured), late pairs and faces never split or merge a group, 3 reloads give the same group ids
 node Tests/web/stills-reversible.mjs        # Stills: every move has an inverse (= / −, Space / Esc, stack open / fold, ⇧P / ⌘Z) and Esc backs out of Open and Edit
 node Tests/web/ingest-sources.mjs            # Lumina Ingest (Debug): cards and usual folders under Drop, the C key, other kinds of file still copied, a lost library said; a stand-in for IngestHost
 node Tests/web/ingest-shoots.mjs             # Lumina Ingest (Debug): shoots proposed from gaps, split here / merge with next and undo, a shoot named, the folder pattern, the folders listed before the copy and copied as listed
 node Tests/web/phone-airdrop.mjs            # AirDrop into Photos: Watch Downloads in the app, arrivals on the Phone tile and page, one click into Pick, more join the shoot (the Mac's half: PhoneAirdropTests, PhoneAirdropBridgeTests)
+node Tests/web/phone-tether.mjs            # Tether iPhone (Debug): the Phone page's switch, "iPhone · N arrived" in the key bar, the Mac's copies (shoot/iPhone/) joining the shoot in time order, phone JPEGs read upright (the Mac's half: PhoneTetherTests; the device half needs a phone)
 python3 Scripts/trust_check.py               # docs/release/TRUST.md's inventory against the code (CI: design handoff)
 node Tests/web/parity.mjs                    # screens-* in prototype vs app parity mode, every snapshot diffed
 node Tests/web/stills-preview.mjs             # the Stills web preview (Scripts/build-stills-preview.sh → lumina-still.pages.dev) built and opened: draws, Edit mounts, no other host, its content policy refuses nothing; main deploys it (.github/workflows/previews.yml)
@@ -289,6 +294,8 @@ after: the gate is fast, the full checks run right after and revert what they br
 - **Verify, then revert:** every hot/dev move runs `Scripts/verify.py` (`web_suites.sh --all`, the XCTest classes the range
   picks). A new red is re-run once (a flake only reported), bisected over hot/dev's tips to its landing, and that landing is
   reverted on hot/dev (`Lumina-Revert-Branch:` trailer), with a `revert` issue to the lander and `inbox/reverted-<sha8>.json`.
+  A red an owner is already fixing goes into `baseline.json`'s `known` by hand (`{suite: {owner, since}}`): red to every gate,
+  kept by verify, taken out by hand when the fix lands.
   Fix on your branch and land again: land.sh keeps your change over the revert by itself.
 - **Pull work:** `python3 Scripts/issue.py list --area <area> --open` → `take ID --by <session>` → fix with a headless test
   → land → `issue.py done ID --sha <sha> --test <test>`. Found something: `issue.py add --area … --title … --steps …`.
@@ -301,6 +308,19 @@ after: the gate is fast, the full checks run right after and revert what they br
 - **The agents follow hot/dev by themselves:** after every push (land.sh, a batch, verify.py's revert), on every kick and in the
   5-min heartbeat, `validator.py ensure` copies `loop/bin` from the hot checkout and reloads any launchd plist hot/dev's
   `validator.py` writes differently (`inbox/agents-reloaded-<time>-<who>.json`). Nobody runs `install` after a loop change.
+- **Tinker rounds** (`com.lumina.loop.rounds`, owner-approved 2026-12-03; the dev Mac only, text only, never app users' asks):
+  each change in `~/LuminaEvidence/asks` runs hot/dev's `Tools/ask-planner/round_watch.sh` once (≥ 50 rows, ≤ $5 a round,
+  held-out asks refused, stops for good at $50 with `rounds/STOPPED`; log `loop/rounds.log`, notes in `loop/inbox`).
+  Off: `touch ~/LuminaEvidence/loop/rounds.off` (or `.tests-off`).
+- **SigLIP for Dev's image asks** (`com.lumina.siglip`, dev Mac only, never the app or the Release Core ML path): hot/dev's
+  `Tools/vision-router/siglip_server.py` on 127.0.0.1:1236 from `~/LuminaEvidence/venv-siglip`, offline Hugging Face cache,
+  KeepAlive, nice 10; log `loop/siglip.log`. The heartbeat asks `/health`; two misses restart it and leave
+  `inbox/siglip-down-*` (once per 30 min). `python3 Scripts/validator.py siglip` checks it by hand.
+- **Updating line (Lumina Dev):** from Update Now (⇧⌘R, or `notifyutil -p com.lumina.dev.updateNow`) or a watcher build
+  until the page is drawn again, a thin moving line along the top and "updating · <sha8>" (`SetsDevBusyView`, `DevBusy`;
+  a relaunched app shows it before its page draws); then the "updated" / "up to date" notice. Checked headlessly on the
+  running app: `python3 Scripts/dev_busy_check.py` (on ≤ 100 ms after the poke, off after the reload, window shots in
+  `~/LuminaEvidence/dev-busy/`; `--relaunch` for the next Swift landing).
 - **Stop:** `bash Scripts/stop_tests.sh` stops a run and clears both queues; `--off` stops everything (nothing is queued while
   `.tests-off` exists). `python3 Scripts/validator.py status | uninstall | install`, `python3 Scripts/verify.py status`.
 
@@ -315,6 +335,7 @@ after: the gate is fast, the full checks run right after and revert what they br
 - **Plumbing never replaces the page's `onScroll`.** The page's handler moves the time axis (`syncAx`), notes the scroll time its read uses to hold rebuilds, and narrows the window at rest; v8 broke when plumbing skipped it. `node Tests/web/plumbing-harness.mjs` checks the axis every frame, no rebuild under a moving scroll, tiles keeping the page's fade, and menu Undo after queued keys; `probe.sh scroll` reports the same on the Mac (`time axis off`, `grid rebuilt`, `tiles without their fade`, and `keys-spam`).
 - **Cull rows are keyed by the page** (v0.05, CHANGES-v0.03 ask 11). `probe.sh scroll` still reports `rows out of place`; a sync that brings it back above 0 % on a Mac is a page change, not a plumbing patch.
 - **Pixel parity is 0 px.** App-mode screens (`screens-*-app`, plumbing's test-only parity mode: the design's sample shoot and card) must match the prototype reference byte for byte. Both twins run with `"storageWrites": false`, because the page's "saved" label is browser-only. CSS tricks that change anti-aliasing are out; content-visibility was tried and rejected.
+- **Ingest never reads a whole RAW, with one labelled exemption.** A head or a preview only (`largestRead` ≤ 16 MB, checked after every probe step). `SetsIngest.bytes` (the RAW's photosites for `LookSensor`, about 24 MB, read by the Debug-only `signals` pass when a preview has white) is counted apart as `sensorReads` / `largestSensorRead` (≤ `LookSensor.maxSites`). `SetsFaces` (faces, eyes, the fill) reads previews only; `SetsFacesTests` holds it.
 - **The probe never touches a real card.** Fault tests use disk images, and the probe's card watcher only accepts its own images.
 - **A disk image is a card to the app** (`volumeIsRemovable`), with or without DCIM: Save on one is refused "on the card". A scenario that needs the write itself on an image (case-sensitive, full) uses the probe's `nativeSidecar` step with `"guard": false`.
 - **The probe refuses the page's `dragstart`.** A synthetic drag over a tile would start a real system drag: a drag image on the user's screen and a session that follows the real pointer.

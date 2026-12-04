@@ -421,7 +421,7 @@ a layout.
 - an unfinished write that applied nothing is offered again on its chip: `crop 4:5 · 3 photos · stopped · ⏎ runs it`;
 - a Mac write that was cut short is reported as it was left, the way `SetsExportJournal` reports a cut-short export.
 
-**The page side** lives in `lumina-canvas.js`: the queue (`cvJobs`), the kind rule, the partial set and cancel.
+**The page side** lives in `lumina-canvas.js`: the queue (`jb*`: `jbAdd`, `jbKind`, `jbPump`, `jbCancel`, `jbResume`), the kind rule, the partial set and cancel.
 `luminaCanvas.jobs()` lists the jobs, `.job(id)` shows one, and `.cancel(id)` cancels one. The dock draws the chips from
 `jobs()`.
 
@@ -431,6 +431,12 @@ a layout.
 - ⌘Z on a job that is queued or running does what its `cancel(id)` does, so Esc on a chip and ⌘Z agree.
 - The chips are a row of their own under the top bar, apart from the Sort dock that appears only during a drag.
 
+**As built (2026-12-03).** Only an ask that waits on the checked image match becomes a job; one answered at once runs
+as before. Partial = the quick match's count (`partial`), because `lumina.match` has no progress stream yet. Job events
+are a `luminaJobs` CustomEvent on window, not yet forwarded into plumbing's ask log. Unfinished jobs are kept per shoot
+in `localStorage` (`lumina-ask-jobs:<shoot>`) and resumed when the shoot opens. A layout job is the signals pass of an
+arranged step (`cvSigs`).
+
 **Tests** (`Tests/web/canvas-jobs.mjs`):
 
 - two finds at once both finish;
@@ -438,7 +444,8 @@ a layout.
 - two layouts: the latest wins;
 - two writes apply in order, and ⌘Z undoes the second, then the first;
 - typing more narrows the running find, with no second job;
-- a finished job that is not on screen doesn't take the canvas.
+- a finished job that is not on screen doesn't take the canvas;
+- ⌘Z on a running ask stops it; Save's queue is listed; unfinished jobs come back at the next open.
 
 ---
 
@@ -646,6 +653,51 @@ Context: `{"cursor": "#people:2"}` (a photo of Priya and Arjun)
 → asks “who: Priya or Arjun?”. Two named people on the cursor's photo: the program stops at `@person` and asks one line. Nothing applies until the answer.
 
 ---
+
+### Jobs survive clicks (as built 2026-12-03)
+Owner: "if i click any button while a prompt is running it stops the prompt". A running ask (the image match, the planner, the model's reading)
+keeps running whatever the owner clicks or presses outside the line (a tile, a key-bar control, the dock, a step tab). Only Esc in the line or
+the job chip's × cancels it; ⌘Z undoes and never cancels. When it finishes after such a click (`jbMoved`: a pointerdown or key outside the
+line and the job chips since ⏎), its result does not take the view: the job is `parked` (jobs(): done, parked) and the line says "… · its chip
+opens it"; `job(id)` goes back to Sort and shows it (a find's set, the planner's answer, the model's reading run as asked). With no click
+meanwhile it shows itself as before. Test: `Tests/web/ask-click.mjs`.
+
+### W18 · the owner's compound ask, one view (as built 2026-12-03)
+“split by hour, separate out all mehendi or henna on hands from non and group them by similarity and rank by focus and overlay the focus squares and
+subjects; I just wanna know what's in and out and the scores for each and just toggle them on and off”
+- Read in `lumina-canvas.js` (`cpParse`, before the line's own parse) when two or more clauses are named: by the hour · separate / split / pull X
+  (or Y) from the rest · group by similarity · rank by focus / sharpest first · overlay focus squares (AF point), subjects, scores.
+- One canvas step: `arrange({groupBy:'hour', split:{ids,label}, alike:true, orderBy:'sharp', ov})`. Rows are each hour (the day leads on a
+  shoot over several days), in before out; a stack goes where any of its frames goes; alike photos fold only inside one side of the split.
+- The split is the image match, any of the words (one match per word, as `askMatchGo` does for "a, or b"). The view draws at once from what is
+  known; the quick match fills the split in, the checked one corrects it (a `layout` job). Headless: first draw 20–37 ms, split filled
+  57–256 ms with a 200 ms quick match on 240 photos (`~/LuminaEvidence/fable-canvas-planner/bench`).
+- Overlays (`ovSet`, keys I / W / N, state `ov`, not saved): I the camera's AF point (Sony 0x2027 FocusLocation, 0x204A where missing, read by
+  the core's `sonyMN`, carried by `readOne` as `af`), W the subject and face the Mac measured, N a score chip (focus, eyes). D was taken (finish row).
+- The line's chip: “by hour · alike stacked · sharpest first · 4 mehendi / henna on hands · 5 not · AF point, subject, scores (I W N) · in place”.
+- Test: `Tests/web/compound-view.mjs` (21 checks).
+
+### Split or mark (as built 2026-12-03; replaces the temp-view rule)
+Owner: "no query should hide what isn't relevant, just push to below and create divider so that the rails are separate, or if there are limited results
+or results all over the place, then keep the main view and highlight". A find ends in one of two answers, `cvRule` (lumina-canvas.js) picking the first
+rule that fires: 1 the words (on top / first / separate / split / below → split; mark / highlight / show me where → mark); 2 none → nothing; 3 at most one
+screen of photos (`cvScreenN`) → mark; 4 ≥ 85 % of the shoot → mark; 5 ≥ 60 % of the time rows touched with ≤ 25 % of each → mark; 6 otherwise split.
+The numbers are `CV_SCREEN`, `CV_MOST`, `CV_SPREAD_ROWS`, `CV_SPREAD_EACH`; current().rule and Debug's line name the rule.
+- **Split** = `arrange({bands:[{name, ids, quiet}]})`: each band keeps the page's time rows for its photos (its rail starts again), a divider over each
+  band with its name and count (a quiet band, "maybe", shows no count in Release), the rest as a last band, every photo once; a divider's click folds
+  its band to bars and back; the cursor crosses bands in reading order. people-age's `groupBy:'tier', tiers:[{label, ids}]` is the same op.
+- **Mark** = the main view as it was, the matches outlined (tile outline, gold), ⌘↓ / ⌘↑ jump between them, the count in the line.
+- A ranked set ("best of this row", "sharpest first") keeps its ranked view and lands on the best. Explicit views ("one at a time", "side by side",
+  bursts) are unchanged. Tests: `Tests/web/bands.mjs`, `compound-view.mjs` §3.
+
+### Enter and leave (as built 2026-12-03)
+An arrangement (bands, marks, the compound view) slides in one 220 ms ease-out move (`CV_MS`, the page's flipTake / flipPlay: rows and tiles
+from where they were, new tiles fade in, gone ones fade out), the photo under the cursor stays at its height when the grid can scroll to keep it,
+esc plays the same back; overlays an arrangement brings fade in after the slide (a stable delay, so a repaint never restarts them); reduced
+motion swaps at once. The top band's divider says what it is and how many of the shoot ("people · 142 of 236"). Measured headless
+(`~/LuminaEvidence/temp-view-polish/frames.json`): 408 photos enter / exit frame p95 16.7 / 16.8 ms; 5,000 photos 150 / 383 ms, the template
+engine's whole-page resolve (support.js) and syncAx dominate, the same cost any 5k re-render pays (Sort speed's area). Open: tiles that slide in
+before their thumbnail decodes show as gaps mid-slide; decode ahead of the move. Test: `Tests/web/view-motion.mjs`.
 
 ## 9. Data and eval
 

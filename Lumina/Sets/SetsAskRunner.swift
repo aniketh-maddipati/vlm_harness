@@ -151,9 +151,40 @@ window.__luminaAskRun = (() => {
   const matchOf = (l, q) => { const Q = safe(() => l.askQ(l.askEff(q), l.askItems()), null); if (!Q) return null; return { Q, full: safe(() => l.askMatchOf(Q), null), quick: safe(() => l.askMatchOf(Q, true), null) }; };
   const lastN = cr => { let n = null; (cr || []).forEach(x => { if (typeof x.n === 'number') n = x.n; }); return n; };
   const NOTWORD = /is not a word it knows/;
+  // stages: each call the page makes to the Mac's ask ops during a phrase (lumina.match quick / checked, askPlanner, askModel,
+  // askLocate), timed from the phrase's ⏎ (`at`, negative = while typing) to its answer; wrapped for the run only, put back after
+  let calls = null, tGo = null;
+  const STAGE_FNS = ['match', 'askPlanner', 'askModel', 'askLocate', 'askExamples'];
+  const wrapStages = () => {
+    const W = window.lumina, saved = {};
+    if (!W) return () => {};
+    for (const k of STAGE_FNS) {
+      if (typeof W[k] !== 'function' || !Object.prototype.hasOwnProperty.call(W, k)) continue;
+      const f = saved[k] = W[k];
+      W[k] = function (...a) {
+        const t = now(), o = a[0] && typeof a[0] === 'object' ? a[0] : {}, opt = a[1] && typeof a[1] === 'object' ? a[1] : {};
+        const name = k === 'match' ? (o.check === false ? 'match quick' : 'match checked') : k === 'askPlanner' ? (opt.shadow ? 'planner shadow' : opt.pre ? 'planner pre' : 'planner') : k;
+        const rec = { stage: name, at: tGo == null ? null : Math.round(t - tGo), ms: null }, mine = calls;
+        if (mine) mine.push(rec);
+        let r; try { r = f.apply(this, a); } catch (e) { rec.ms = Math.round(now() - t); throw e; }
+        Promise.resolve(r).then(x => { rec.ms = Math.round(now() - t); if (x && typeof x === 'object') { if (typeof x.lm === 'number' && x.lm) rec.lm = x.lm; if (typeof x.ms === 'number' && k === 'match') rec.mac = x.ms; if (x.check) rec.check = x.check; } }, () => { rec.ms = Math.round(now() - t); });
+        return r;
+      };
+    }
+    return () => { for (const k of Object.keys(saved)) W[k] = saved[k]; };
+  };
+  // what the line shows: the signature the owner sees change after ⏎ (a message, a result, the planner chip, a view)
+  const shown = l => { const s = l.state, a = s.ask, c = cvNow(); return stable([a ? [a.q, a.why || '', !!a.done, a.mq || '', a.hi == null ? null : a.hi] : null, !!s.apRef, s.tv ? s.tv.ids.length : 0, s.bv ? 1 : 0, s.askCv || 0, s.askView ? Object.keys(s.askView).length : 0, s.view, !!s.large, c ? c.mode : null, s.undo.length]); };
 
-  // what ⏎ came to, as the page shows it now
+  // what ⏎ came to, as the page shows it now; `planning` while the planner's "refining…" chip shows (state.apRef), at most
+  // PLAN_CAP ms after its ⏎ (then `plannerTimeout`), so a row settles on the planner's answer, not the line's first one
+  const PLAN_CAP = 3000;
   const result = (l, b) => {
+    const r = result0(l, b), ap = l.state.apRef;
+    if (ap) { if (Date.now() - (ap.t0 || 0) < PLAN_CAP) r.planning = true; else r.plannerTimeout = true; }
+    return r;
+  };
+  const result0 = (l, b) => {
     const s = l.state, a = s.ask, c = cvNow();
     if (s.view !== b.view) return { kind: s.view === 'edit' ? 'look' : 'step ' + s.view, n: null, text: '' };
     if (s.tv && s.tv !== b.tv) return { kind: 'temp view', sub: s.tv.k, n: s.tv.ids.length, text: s.tv.say || '' };
@@ -189,6 +220,7 @@ window.__luminaAskRun = (() => {
 
   const one = async (l, p, opt, errs) => {
     const q = p.q, b = base(l), e0 = errs.length, row = { q, tier: p.tier || '' };
+    calls = row.stages = []; tGo = null;
     const m0 = matchOf(l, q); row.matchCached = !!(m0 && m0.full && !m0.full.busy);
     const t0 = now(); l.askOpen(); l.askType(q);
     // typed: the line's own reading until it stops changing (the image match counts after 450 ms, quick first, then checked)
@@ -204,20 +236,29 @@ window.__luminaAskRun = (() => {
     row.unknown = calc ? calc.crumbs.filter(x => x.kind === 'unk').map(x => x.t.replace(/ \?$/, '')) : [];
     const typedNote = calc ? [calc.gl || '', calc.whyAll || ''].join(' · ') : '';
     // ⏎
-    const tg = now(); safe(() => l.askGo()); let first = null, last = '', lastAt = now(), r = null;
+    const sh0 = shown(l); let vis = null;
+    const own = Object.prototype.hasOwnProperty.call(l, 'setState'), ss = l.setState;
+    l.setState = function (u, cb) { return ss.call(this, u, function () { if (vis == null && shown(l) !== sh0) vis = now(); return cb && cb.apply(this, arguments); }); };
+    const tg = tGo = now(); safe(() => l.askGo()); let first = null, last = '', lastAt = now(), r = null, planned = false;
     for (;;) {
       await sleep(40); r = result(l, b); const t = now() - tg;
+      if (vis == null && shown(l) !== sh0) vis = now();
       if (!r.pending && first == null) first = t;
-      const sg = stable([r.kind, r.n, r.text, r.pending]); if (sg !== last) { last = sg; lastAt = now(); }
-      if (first != null && now() - lastAt > opt.settle && (r.fin !== false || now() - tg > 2500)) break;
+      if (r.planning) planned = true;
+      const sg = stable([r.kind, r.n, r.text, r.pending, !!r.planning]); if (sg !== last) { last = sg; lastAt = now(); }
+      if (first != null && !r.planning && now() - lastAt > opt.settle && (r.fin !== false || now() - tg > 2500)) break;
       if (t > opt.goMax) { row.timeout = true; break; }
     }
+    if (own) l.setState = ss; else delete l.setState;
+    row.visibleMs = vis == null ? null : Math.round(vis - tg);
     row.firstMs = first == null ? null : Math.round(first); row.settledMs = Math.round(lastAt - tg);
+    if (r.plannerTimeout) row.planner = 'planner timeout'; else if (planned) row.planner = 'answered';   // the planner ran after ⏎ (Debug, LM Studio)
     row.kind = r.pending ? 'pending' : r.kind; if (r.sub) row.sub = r.sub; row.goN = r.n == null ? null : r.n; row.text = String(r.text || '').slice(0, 240);
     if (r.mq) row.suggest = r.mq; if (r.changed) row.changed = r.changed;
     row.b1 = row.typedN != null && row.goN != null && row.typedN !== row.goN;
     row.notWord = NOTWORD.test(typedNote) || NOTWORD.test(row.text);
     if (document.querySelector('.sc-logic-error')) errs.push('page error screen: ' + (document.querySelector('.sc-logic-error').textContent || '').slice(0, 200));
+    calls = null;
     await rest(l, b);
     row.restored = decisions(l) === b.dec && (l.state.undo[l.state.undo.length - 1] || null) === b.top && l.state.view === b.view;
     if (!row.restored) row.notRestored = [decisions(l) !== b.dec ? 'decisions' : '', (l.state.undo[l.state.undo.length - 1] || null) !== b.top ? 'undo' : '', l.state.view !== b.view ? 'step' : ''].filter(Boolean);
@@ -241,10 +282,11 @@ window.__luminaAskRun = (() => {
     const s0 = l.state, start = { view: s0.view, large: !!s0.large, cur: s0.cur, sel: s0.sel, dec: decisions(l), top: s0.undo[s0.undo.length - 1] || null, undoN: s0.undo.length };
     if (s0.view !== 'cull') { safe(() => l.setView('cull')); await sleep(300); }
     if (l.state.large) { l.setState({ large: false }); await sleep(100); }
-    const T0 = now(), rows = [];
+    const T0 = now(), rows = [], unwrap = wrapStages(), vis0 = document.visibilityState;
     try {
       for (let i = 0; i < list.length; i++) { const row = await one(l, list[i], opt, errs); row.i = i + 1; rows.push(row); }
     } finally {
+      unwrap(); calls = null;
       if (own.askHAdd === false) delete l.askHAdd; if (own.askUse === false) delete l.askUse;
       l._askLast = last0; l._askBase = base0;
       if (l.state.view !== start.view) { safe(() => l.setView(start.view)); await sleep(200); }
@@ -252,9 +294,12 @@ window.__luminaAskRun = (() => {
       console.error = oe; removeEventListener('error', onErr); removeEventListener('unhandledrejection', onRej);
     }
     await sleep(100);
+    const pct = (a, p) => { const x = a.filter(v => v != null).sort((u, v) => u - v); return x.length ? x[Math.min(x.length - 1, Math.max(0, Math.ceil(p * x.length) - 1))] : null; };
     const med = a => { const x = a.filter(v => v != null).sort((p, q) => p - q); return x.length ? x[Math.floor(x.length / 2)] : null; };
     const summary = { phrases: rows.length, ms: Math.round(now() - T0), photos: l.data.order.length,
       firstMedMs: med(rows.map(r => r.firstMs)), firstP95Ms: (a => { const x = a.filter(v => v != null).sort((p, q) => p - q); return x.length ? x[Math.min(x.length - 1, Math.ceil(0.95 * x.length) - 1)] : null; })(rows.map(r => r.firstMs)), settledMedMs: med(rows.map(r => r.settledMs)), typedMedMs: med(rows.map(r => r.typedMs)),
+      visibleMedMs: pct(rows.map(r => r.visibleMs), 0.5), visibleP95Ms: pct(rows.map(r => r.visibleMs), 0.95), settledP95Ms: pct(rows.map(r => r.settledMs), 0.95),
+      over100Visible: rows.filter(r => r.visibleMs == null || r.visibleMs > 100).length, hidden: vis0 !== 'visible' || document.visibilityState !== 'visible',
       b1: rows.filter(r => r.b1).length, notWord: rows.filter(r => r.notWord).length, errors: rows.reduce((n, r) => n + r.errors.length, 0), timeouts: rows.filter(r => r.timeout).length,
       decisionsSame: decisions(l) === start.dec, undoSame: (l.state.undo[l.state.undo.length - 1] || null) === start.top && l.state.undo.length === start.undoN, viewSame: l.state.view === start.view,
       kinds: rows.reduce((o, r) => { o[r.kind] = (o[r.kind] || 0) + 1; return o; }, {}) };

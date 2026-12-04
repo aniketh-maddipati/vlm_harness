@@ -3,15 +3,17 @@
 //   2 a view's photos in a row folded as done still show (count 3 → 3 tiles)   3 "make them warmer" applies the look: Edit opens with it, ⌘Z takes it back
 //   4 a "not" follow-up is named in the step's report                              5 nothing flashes above the line after ⏎ (no crumbs, no what-next chips)
 //   6 / opens the line over the keys sheet, the tour and the large view, and keys typed before it has the focus are the line's
-//   7 a time of day the clock can't place ("night" on a morning shoot) is still offered as the ghost while the image match is up
+//   7 no ghost and ⇥ inert (owner 2026-12-03); "night", a time of day the clock can't place, is the image match's
 //   8 "not the tower" drops the tower label alone, never the skyscrapers or the clock tower (2026-12-03)
 //   node Tests/web/ask-live.mjs
 import { askSetup } from './ask-lib.mjs';
 const { ok, start, finish } = await askSetup('ask-live.mjs', 300);
 const rel = i => 'Shoot/DSC0' + (1001 + i) + '.ARW';
 // photos 0–2: the statue; 5–8 (day 2): the bund at night, 7 of them with the tower
-const prep = b => { b.siglip = {}; b.tags = {}; for (let i = 0; i < 9; i++) { b.siglip[rel(i)] = { statue: i < 3 ? 0.6 : 0.001, bund: i >= 5 ? 0.6 : 0.001, night: i >= 5 ? 0.6 : 0.001, tower: i === 7 ? 0.6 : 0.001 }; b.tags[rel(i)] = { labels: ['statue', 'bund', 'tower', 'street'], faces: 0, text: [] }; } };
-const tiles = L => L(() => document.querySelectorAll('[data-tile]').length);
+const prep = b => { b.siglip = {}; b.tags = {}; for (let i = 0; i < 9; i++) { b.siglip[rel(i)] = { statue: i < 3 ? 0.6 : 0.001, 'fox statue': i < 3 ? 0.6 : 0.001, bund: i >= 5 ? 0.6 : 0.001, night: i >= 5 ? 0.6 : 0.001, tower: i === 7 ? 0.6 : 0.001 }; b.tags[rel(i)] = { labels: ['statue', 'bund', 'tower', 'street'], faces: 0, text: [] }; } };
+// a tile the ask lit: a set found in place (over 30 % of the shoot, the temp-view rule) dims the rest, which stay on screen
+const lit = "[...document.querySelectorAll('[data-tile]')].filter(e => { const l = __lumina.logic(); return !(l.cvDim && l.cvDim(e.dataset.tile)); })";
+const tiles = L => L(new Function('return ' + lit + '.length;'));
 const up = L => L(() => ({ open: (document.querySelector('[data-lumina="ask-up"]') || {}).dataset?.open || null, crumbs: document.querySelectorAll('[data-lumina="ask-crumb"]').length, chips: document.querySelectorAll('[data-lumina="ask-chip"]').length }));
 
 // ——— 2 + 5: a view whose photos sit in a folded row; nothing above the line after ⏎
@@ -40,15 +42,16 @@ const up = L => L(() => ({ open: (document.querySelector('[data-lumina="ask-up"]
   await wait(1200);
   await key('Slash', 300); await type('the bund at ni'); await wait(300);
   const g = await st();
-  ok(g.ghost === 'the bund at night', '7: "the bund at ni" ghosts "night" (night: the clock has none, the image match judges it)', g.ghost);
-  await key('Tab', 300); await wait(700);
-  ok((await st()).ask === 'the bund at night ', '⇥ takes it', (await st()).ask);
+  ok(g.ghost === 'the bund at ni', '7: "the bund at ni": no ghost, only what was typed (owner 2026-12-03: "i dont like the auto complete")', g.ghost);
+  await key('Tab', 300); await wait(300);
+  ok((await st()).ask === 'the bund at ni', '⇥ takes nothing', (await st()).ask);
+  await type('ght'); await wait(700);
   await key('Enter', 1500);
   let s = await st();
-  ok(/“bund and night” · 4 photos/.test(s.say), 'the bund at night: 4', s.say);
+  ok(/^4 · shown/.test(s.say), 'the bund at night: 4', s.say);
   await type('not the tower'); await key('Enter', 1500);
   s = await st();
-  ok(/“bund and night” not “tower” · 3 photos/.test(s.say), '4: the report names the not-step: “bund and night” not “tower” · 3', s.say);
+  ok(/^3 · shown/.test(s.say) && await L(() => document.querySelector('[data-lumina="ask"]').placeholder) === 'not the tower', '4: the not-step stays as typed, its note counts 3 (owner 2026-12-03: no restating)', s.say);
   await wait(3200);   // the line puts itself away 2.5 s after the step
   const pill = await L(() => (document.querySelector('[data-lumina="ask-rest"]') || {}).textContent || '');
   ok(/not “tower”/.test(pill), 'put away: the bar names it too', pill);
@@ -67,7 +70,7 @@ const up = L => L(() => ({ open: (document.querySelector('[data-lumina="ask-up"]
   const e = await L(() => { const E = window.luminaState && window.luminaState.__owner, t = E && E.state, l = __lumina.logic(); return { view: l.state.view, looks: t ? JSON.stringify(t.looks) : null, footer: t ? t.footer : '', cur: t && t.cur }; });
   const L1 = e.looks ? JSON.parse(e.looks) : {}, wbs = Object.values(L1).map(x => x.wb);
   ok(e.view === 'edit' && wbs.length === 5 && wbs.every(w => w === 5900), '3: one ⏎ opens Edit with the 5 photos warmer (+400 K)', e);
-  ok(/warmer \+400 K · 5 photos · ⌘Z undoes it/.test(e.footer), 'Edit says what it did', e.footer);
+  ok(/make them warmer · ⌘Z undoes it/.test(e.footer), 'Edit names the ask as typed', e.footer);
   await wait(300); await L(() => window.luminaEdit.undo()); await wait(400);   // ⌘Z in the app: the menu's Undo goes to Edit while Edit is the step
   const back = await L(() => Object.keys(window.luminaState.__owner.state.looks).length);
   ok(back === 0, '⌘Z (the menu\'s Undo, Edit\'s) takes the 5 looks back', back);
@@ -105,7 +108,7 @@ const up = L => L(() => ({ open: (document.querySelector('[data-lumina="ask-up"]
   const s = await st(), sc = await L(() => (window.LuminaAsk.parse('not the tower', window.LuminaAsk.context(__lumina.logic().askItems())).st.scope || []).map(x => x.v));
   ok(JSON.stringify(sc) === '["tower"]', '8: "not the tower" reads as the tower label alone (no skyscraper, no clock tower)', sc);
   await key('Enter', 900);
-  const v = await L(() => { const l = __lumina.logic(), B = l.data.byId; return [...document.querySelectorAll('[data-tile]')].map(e => B[e.dataset.tile]).filter(Boolean).map(p => p.path.split('/').pop()).sort(); });
+  const v = await L(() => { const l = __lumina.logic(), B = l.data.byId; return [...document.querySelectorAll('[data-tile]')].filter(e => !(l.cvDim && l.cvDim(e.dataset.tile))).map(e => B[e.dataset.tile]).filter(Boolean).map(p => p.path.split('/').pop()).sort(); });
   ok(v.length === 3 && !v.includes('DSC01008.ARW') && v.includes('DSC01007.ARW') && v.includes('DSC01009.ARW'), '8: bund, then not the tower: 3 tiles — the clock tower and the skyscraper stay', [s.say, v]);
   await ctx.close();
 }

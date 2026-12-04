@@ -11,8 +11,9 @@
 //   - "highlights blown" says once, typing and on ⏎, that blown is not measured here; nothing goes to the match.
 //   Owner's "storefront" (2026-12-03: 6 shop windows, the line said "nothing here looks like “storefront” · 6 can't tell"):
 //   - a small can't-tell band at the top of the image ranking, no verifier to second it: "3 maybe “storefront”" typing, ⏎ shows those 3 (each tile
-//     wears "maybe"), one undo, esc shows all; a band over the cap (ASK_MAYBE) or one a photo outside it outscores stays "none clearly … · N can't tell" (never "nothing here": photos are on screen).
+//     wears "maybe"), one undo, esc shows all; a band over the cap (ASK_MAYBE) or one a photo outside it outscores shows every photo, the closest first (owner 2026-12-03: never an empty result).
 //   A Debug host (loopback absent) still sends a word it can't read to the model: ask-model.mjs, ask-match.mjs.
+//   signals: false here is a host without SetsSignals; the Release app has them since 2026-12-03 (signals-release.mjs).
 //   node Tests/web/ask-release.mjs
 import fs from 'fs'; import os from 'os'; import path from 'path';
 import { pw, open, deadline, tiff, Bridge } from './lib.mjs';
@@ -38,7 +39,7 @@ bridge.siglip = {}; for (let i = 0; i < N; i++) bridge.siglip[rel(i)] = { boats:
 for (let i = 0; i < N; i++) Object.assign(bridge.siglip[rel(i)], { storefront: i < 3 ? 0.05 - i * 0.01 : 0.001, signs: i === 0 ? 0.05 : i === 1 ? 0.03 : 0.001 });
 bridge.siglipUnsure = { night: Array.from({ length: DK }, (_, i) => rel(i)), storefront: [rel(0), rel(1), rel(2)], signs: [rel(1)] };
 bridge.siglipAlso = { storefront: [], signs: [] };   // SetsBridge's shape in Release: keep (empty, nothing seconded), the band in unsure   // what the match alone said on the night card: nothing strong, all can't tell
-bridge.matchLoadMs = 2500;   // the models load on the first ask (5.6 s live), not at launch
+bridge.matchLoadMs = 2500; bridge.matchWarm = false;   // the models still cold at the first ask (5.6 s live): the warm-up after open had not loaded them (ask-warm.mjs: it had)
 const { ctx, page, errors } = await open(browser, bridge, { ask: true, config: { loopback: false, signals: false } });
 bridge.pending = dir; await page.evaluate(() => __lumina.openFolder());
 await page.waitForFunction(n => { const l = __lumina.logic(); return l.real && l.real.length === n && !l.state.realLoad; }, N, { timeout: 60000 });
@@ -53,6 +54,8 @@ ok((bridge.tagAsks || []).length >= 1, 'Vision\'s tags are asked for in Release'
 await L(() => { const l = __lumina.logic(); l.setView('cull'); l.setState({ tour: null }); }); await page.waitForTimeout(400);
 const shown = () => L(() => { const c = window.luminaCanvas, v = c && c.state ? c.state() : null; return v ? v.shown : null; });
 const why = () => L(() => { const a = __lumina.logic().state.ask; return a ? a.why || '' : ''; });
+const note = () => L(() => { const a = __lumina.logic().state.ask; return a && a.done ? a.done.note || '' : ''; });
+const closest = async (w, m) => { const n = await note(), y = await why(), sh = await shown(); ok(!/^none\b/.test(y) && new RegExp('closest to ' + w + ' first').test(n) && sh === N, m, [y, n, sh]); await L(() => __lumina.logic().undo()); await page.waitForTimeout(400); };
 const say = () => L(() => { const a = __lumina.logic().state.ask; if (!a) return ''; let c = null; try { c = __lumina.logic().askCalc(); } catch (_) {} return [a.why || '', c ? c.whyAll || c.note || '' : ''].join(' | '); });
 const ask = async (q, enter = true) => {
   await page.keyboard.press('Escape'); await L(() => { const l = __lumina.logic(); l.setState({ askView: null, askCv: 0 }); }); await page.waitForTimeout(200);
@@ -92,9 +95,9 @@ ok(qa[0] && JSON.stringify(qa[0].groups) === '[["cars","bikes"]]', 'cars and bik
 ok(qa[1] && qa[1].content === 'red cars' && /sharpest first/.test(qa[1].rest), 'the line\'s own words stay the line\'s: sharpest first runs on what the match kept', qa[1]);
 ok(qa[2] && qa[2].content === 'boats' && qa[2].without === 'tower', 'not the tower: the without, not a second thing', qa[2]);
 
-// nothing looks like it: said, with its 0; nothing shown
+// nothing looks like it: every photo, the closest first (owner 2026-12-03: never an empty result)
 await ask('giraffes');
-ok(/no photo looks like “giraffes”/.test(await why()) && !(await L(() => __lumina.logic().state.askView)), 'giraffes: "no photo looks like", nothing shown', await why());
+await closest('giraffes', 'giraffes: nothing looks like it: every photo, the closest first');
 
 // night on a card whose clock is off: the line's own rule (dark photos), as 1888 answered it; never the image match alone
 const nm0 = (bridge.matchAsks || []).length;
@@ -131,14 +134,14 @@ ok(await L(() => __lumina.logic().askQ('highlights blown')) === null, 'askQ: "hi
   await L(() => { const el = document.activeElement; if (el) el.blur(); }); await page.keyboard.press('Escape'); await page.waitForTimeout(500);
   ok(await shown() === N, 'esc shows all', await shown());
   if (await shown() !== N) { await L(() => __lumina.logic().undo()); await page.waitForTimeout(400); } }
-// over the cap: said as before, nothing shown
+// over the cap: no maybe set; every photo, the closest first
 await L(() => { __lumina.logic().constructor.ASK_MAYBE = 2; __lumina.logic()._amC = {}; });
 await ask('storefront');
-ok(/none clearly “storefront” · 3 can’t tell/.test(await why()) && !(await L(() => __lumina.logic().state.askView)) && await shown() === N, 'a band over the cap (2 here, 24 in the app): "none clearly … · 3 can\'t tell", nothing shown', [await why(), await shown()]);
+await closest('storefront', 'a band over the cap (2 here, 24 in the app): no maybe set, every photo, the closest first');
 await L(() => { __lumina.logic().constructor.ASK_MAYBE = 24; __lumina.logic()._amC = {}; });
-// a band a photo outside it outscores is not the top of the ranking: declined
+// a band a photo outside it outscores is not the top of the ranking: no maybe set
 await ask('signs');
-ok(/none clearly “signs” · 1 can’t tell/.test(await why()) && await shown() === N, 'signs: a band under a photo it leaves out is no maybe set', [await why(), await shown()]);
+await closest('signs', 'signs: a band under a photo it leaves out is no maybe set: every photo, the closest first');
 
 // "people" in Release: Vision's tags, not "has not been measured"
 await ask('people');

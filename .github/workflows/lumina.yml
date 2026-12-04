@@ -178,6 +178,8 @@ jobs:
         run: NODE_PATH="$(npm root -g)" node Tests/web/stills-reversible.mjs
       - name: AirDrop into Photos (the Phone photos page, arrivals named by the Mac)
         run: NODE_PATH="$(npm root -g)" node Tests/web/phone-airdrop.mjs
+      - name: Tether iPhone (Debug; the Phone photos page's switch, the Mac's copies joining the shoot)
+        run: NODE_PATH="$(npm root -g)" node Tests/web/phone-tether.mjs
       - name: the Stills web preview, built and opened (what lumina-still.pages.dev serves)
         run: NODE_PATH="$(npm root -g)" node Tests/web/stills-preview.mjs
       - name: ask line on Pick (Debug only; no flag, no line)
@@ -188,6 +190,14 @@ jobs:
         run: NODE_PATH="$(npm root -g)" node Tests/web/ask-canvas.mjs
       - name: Burst pass (best three side by side, faces, keys, ⌘Z, esc, timing, asks)
         run: NODE_PATH="$(npm root -g)" node Tests/web/burst-compare.mjs
+      - name: Series folded at home and every photo's eyes (Debug; Release unchanged)
+        run: NODE_PATH="$(npm root -g)" node Tests/web/series-eyes.mjs
+      - name: Signals in Release (Pick's first pass, tile words, S by the Mac's focus)
+        run: NODE_PATH="$(npm root -g)" node Tests/web/signals-release.mjs
+      - name: Faces into the pick (eyes shut last, the burst's cover follows, rows stay put)
+        run: NODE_PATH="$(npm root -g)" node Tests/web/faces-pick.mjs
+      - name: Groups stable per shoot (the fold settles once; 3 reloads, same group ids)
+        run: NODE_PATH="$(npm root -g)" node Tests/web/group-stable.mjs
       - name: ask line on Save (fills the step in, never saves)
         run: NODE_PATH="$(npm root -g)" node Tests/web/ask-export.mjs
       - name: ask line, Vision tags
