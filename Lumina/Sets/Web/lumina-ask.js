@@ -743,6 +743,7 @@ for(const e of WORDS.scope) for(const w of e.w) TABLE.set(w,{t:'scope',k:e.k,v:e
 for(const e of WORDS.verb) for(const w of e.w) TABLE.set(w,Object.assign({t:'verb',k:e.k,key:e.key,dir:e.dir,by:e.by,say:e.w[0]},e.v!==undefined?{v:e.v}:{}));
 for(const e of WORDS.arr) for(const w of e.w) TABLE.set(w,{t:'arr',k:e.k,v:e.v,say:e.w[0]});
 for(const w of WORDS.noop) TABLE.set(w,{t:'noop'});
+const WHO2=new Map(); for(const e of WORDS.scope) if(e.k==='who') for(const w of e.w){ const x=TABLE.get(w); if(x&&x.k==='ppl') WHO2.set(w,{t:'scope',k:e.k,v:e.v,say:e.w[0]}); } // words both the head count and who's who claim ("the couple")
 if(!S){ for(const w of PICK.canvasNoop) TABLE.set(w,{t:'noop'}); for(const e of PICK.canvas) for(const w of e.w) TABLE.set(w,{t:'arr',k:e.k,v:e.v,say:e.w[0],cv:true}); } // the canvas's own moves: Pick's line only
 const lookOf=(key,dir)=>WORDS.verb.find(e=>e.k==='look'&&e.key===key&&e.dir===dir);
 const norm=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');
@@ -758,7 +759,7 @@ function context(items,extra){
     hours:[...new Set(items.filter(i=>i.date).map(i=>new Date(i.date).getHours()))].sort((a,b)=>a-b),
     keptRows:new Set(items.filter(i=>i.kept&&i.row!=null).map(i=>i.row)),
     med:{lum:median(items.map(i=>i.lum)),sharp:median(items.map(i=>i.sharp)),date:median(items.map(i=>i.date))},
-    sharpAt:0.55,step:1,cursor:null,selection:null,nightDark:clockOff(items)!=null,bodyN:items.reduce((o,i)=>{ if(i.body) o[i.body]=(o[i.body]||0)+1; return o; },{}),dusk:duskOf(items),anyOut:items.some(i=>i.mark==='out'),people:Array.isArray(items.people)?items.people.filter(x=>typeof x==='string'&&x.trim()).map(x=>x.trim()):[]},extra||{}); /* people: the names the photographer gave (who's who), carried on the items the page built */
+    sharpAt:0.55,step:1,cursor:null,selection:null,nightDark:clockOff(items)!=null,bodyN:items.reduce((o,i)=>{ if(i.body) o[i.body]=(o[i.body]||0)+1; return o; },{}),dusk:duskOf(items),anyOut:items.some(i=>i.mark==='out'),ages:items.ages===true,people:Array.isArray(items.people)?items.people.filter(x=>typeof x==='string'&&x.trim()).map(x=>x.trim()):[]},extra||{}); /* people: the names the photographer gave (who's who), carried on the items the page built */
 }
 const dayOf=(it,ctx)=>it.date&&ctx.day0!=null?Math.round((dayStart(it.date)-ctx.day0)/DAY)+1:0;
 
@@ -926,7 +927,7 @@ function parse(text,ctx){
         if(sup&&prev&&prev.t==='arr'&&prev.k==='order'&&prev.v==null){ prev.v=end; i+=dw+tk; continue; } // rank by darkest (first)
         if(sup&&(tk||!TABLE.has(w)||mm)){ toks.push({t:'arr',k:'order',v:end}); i+=dw+tk; continue; } // darkest first, blurriest, most blurry first; "sharpest" alone stays the best
         if(!sup&&(mm||PN.test(nx)||/^(the|any|some|all|only|just|a)$/.test(words[i-1]||'')||!TABLE.has(w))&&end!=='newest'&&end!=='time'||(!sup&&(end==='newest'||end==='time')&&(PN.test(nx)||/^(the|any|some|all|only|just)$/.test(words[i-1]||'')))){ scope({t:'scope',k:'than',v:end,say:SAY.than[end]}); i+=dw; continue; } } } // the darker photos, more blurry ones; "make them darker" stays a look
-    let hit=null,len=0; for(const L of [4,3,2,1]){ if(i+L>words.length) continue; const p=words.slice(i,i+L).join(' '); if(TABLE.has(p)){ hit=TABLE.get(p); len=L; break; } }
+    let hit=null,len=0; for(const L of [4,3,2,1]){ if(i+L>words.length) continue; const p=words.slice(i,i+L).join(' '); if(TABLE.has(p)){ hit=TABLE.get(p); if(hit.k==='ppl'&&(ctx.people||[]).length&&WHO2.has(p)) hit=WHO2.get(p); if(hit.k==='age'&&!ctx.ages){ const tg=ctx.tags||[], b=p.replace(/^the /,''); if(tg.includes(b)||tg.includes(b.replace(/s$/,''))){ hit=null; continue; } } len=L; break; } } /* "the couple": the two people Vision counted, or the named couple once the photographer has named people (people-who) */
     if(hit&&hit.t==='scope'&&hit.k==='light'&&!(ctx.dusk&&ctx.dusk.by==='light')){ hit=null; len=0; } // golden hour, the gloaming: by the shoot's own dusk (outdoor photos going dim); a shoot that doesn't show one asks the tags and the image match
     if(hit&&hit.t==='scope'&&hit.k==='col'&&len===1&&i+1<words.length){ const nx=words[i+1]; if(/^[a-z]{3,}$/.test(nx)&&!TABLE.has(nx)&&!(WORDS.stop||[]).includes(nx)&&!/^(ones|one|photos|pictures|pics|shots|frames|images|tones|toned|colours|colors|stuff|things|first|on|at|and|or|but|then|vs)$/.test(nx)){ hit=null; len=0; } } // blue gown, red dress: a colour with its thing is one thing, for the image match; blue, blue ones, red photos: the colour
     if(hit&&hit.t==='noop'){ i+=len; continue; }

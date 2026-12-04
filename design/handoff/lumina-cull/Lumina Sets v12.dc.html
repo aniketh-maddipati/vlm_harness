@@ -2562,7 +2562,7 @@ class Component extends DCLogic {
       if(g&&d.G&&d.G[g]&&d.G[g].frames&&d.G[g].frames.length>1) o.inStack=true;
       const e=CE&&CE.get(id); if(e){ if(o.shut==null&&e.shut!=null) o.shut=e.shut; if(o.faces==null&&e.n!=null) o.faces=e.n; o.face=e.a!=null?{a:e.a,yaw:e.yaw,smile:e.smile,eyes:e.eyes}:false; }
       return o; });
-    this._ai.people=this._pp&&this._pp.key===this.pplKey()?this._pp.people.map(x=>x.name).filter(Boolean):[]; /* the names the photographer gave read as words on the line (LuminaAsk.context) */
+    this._ai.ages=!!(window.lumina&&typeof window.lumina.ages==='function'); /* the age words read as ages only where the Mac's age model is; elsewhere a photo tagged "kids" answers "the kids" */ this._ai.people=this._pp&&this._pp.key===this.pplKey()?this._pp.people.map(x=>x.name).filter(Boolean):[]; /* the names the photographer gave read as words on the line (LuminaAsk.context) */
     this._aiK=[d,s.marks,s.flags,tv,an,s.seen,s.stars,ev]; return this._ai; }
   // people by age (lumina.ages, Debug builds): each face's age from the vision model on the Mac, read relative to the shoot (LuminaAsk.cohort: the young cohort, the
   // couple and friends, against the older one), asked for when the line first reads an age word ("aunts and uncles", "the kids"), polled every 1.5 s until every photo
