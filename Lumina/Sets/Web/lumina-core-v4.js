@@ -225,7 +225,23 @@ function buildShoot(list,cuts,opt){ const td=Math.max(TIME_DETAIL.min,Math.min(T
         return {fromId:from.id,toId:to.id,reason:'manual',strength:1,gapSeconds:+gap.toFixed(3),dHash:h,focusRatio:fr}; });
       const clean=g.kind==='bracket'?null:g.ranked.find(f=>!f.blown&&!f.shake&&!f.soft&&!(f.eyes&&f.eyes.shut)), best=g.kind==='bracket'?null:(clean||g.ranked[0]), mx=Math.max(...g.frames.map(f=>f.focus||0));
       return {id:g.gid,rowId:m.id,kind:g.kind,memberIds:g.frames.map(f=>f.id),joins,bestPick:best?{id:best.id,reason:clean?(clean.eyes?'clean-best-face':'clean-sharpest'):'sharpest-fallback',strength:mx?best.focus/mx:1}:null,suggestedKeepIds:g.frames.filter(f=>sugKeep[f.id]).map(f=>f.id),goodIds:G[g.gid].good}; }));
-    return {M,G,R,byId,N,sub,sugKeep,autoGroups,order:R.flatMap(r=>r.ids)}; }
+    return {M,G,R,byId,N,sub,sugKeep,autoGroups,timeById,order:R.flatMap(r=>r.ids)}; }
+// Moments: what the group walk steps by (owner, 2026-12-03; prosim round 3: ≤ 30 s / FP ≤ 0.9 with the "N good" key was the one combo
+// under 5 min per 500 on the wedding, 4.7 min at 89 % recall). Inside one core row, consecutive groups (stacks and singles, as data.G
+// has them) join when the gap between them is ≤ MOMENT.gap s and the FeaturePrint distance across it (the earlier group's last frame
+// → the later one's first; lumina.near, the Mac's Vision distance) is ≤ MOMENT.fp. A row boundary always splits. A pair within the gap
+// that near() has not answered (null / undefined) splits and is listed in `need`: the page measures those and only then shows the
+// moments, once, as the series fold settles. Same photos and the same distances give the same moments; a moment's id is its first
+// frame's ('mo-' + id), so it holds across opens. near(aId, bId) → number | null; a pair that failed (Infinity, NaN) splits.
+// Returns {list: [{id, rowId, gids, memberIds}] in order, MO: id → moment, byGid: gid → moment id, need: [[aId, bId]]}.
+const MOMENT={gap:30,fp:0.9};
+function moments(d,near,opt){ const gap=opt&&opt.gap!=null?+opt.gap:MOMENT.gap, lim=opt&&opt.fp!=null?+opt.fp:MOMENT.fp, T=(d&&d.timeById)||{}, list=[], byGid={}, need=[];
+  ((d&&d.M)||[]).forEach(m=>{ let cur=null, prev=null; (m.groups||[]).forEach(g=>{ if(!g||!g.frames||!g.frames.length) return; const a=prev&&prev.frames[prev.frames.length-1], b=g.frames[0]; let join=false;
+      if(a&&Math.abs((T[b.id]||0)-(T[a.id]||0))/1000<=gap){ const v=typeof near==='function'?near(a.id,b.id):null; if(v==null) need.push([a.id,b.id]); else join=isFinite(v)&&v<=lim; }
+      if(!join||!cur){ cur={id:'mo-'+b.id,rowId:m.id,gids:[],memberIds:[]}; list.push(cur); }
+      cur.gids.push(g.gid); g.frames.forEach(f=>cur.memberIds.push(f.id)); byGid[g.gid]=cur.id; prev=g; }); });
+  const MO={}; list.forEach(x=>{ MO[x.id]=x; }); return {list,MO,byGid,need}; }
+
 
 // New sidecar. dev = {Exposure, Contrast, Highlights, Shadows, Temp} or null for ratings only.
 function freshXmp(rating,label,dev,kw){
@@ -331,6 +347,6 @@ function lookCss(L,wb0){ if(!L) return 'none'; const ev=L.ev||0, hl=L.hl||0, sh=
   const d=L.wb&&wb0?Math.log(L.wb/wb0)/Math.log(1.6):0; if(d>0.005) f.push('sepia('+Math.min(0.6,d*0.5).toFixed(3)+')'); else if(d<-0.005) f.push('hue-rotate('+(d*22).toFixed(1)+'deg) saturate('+(1+d*0.2).toFixed(3)+')'); if(tint) f.push('hue-rotate('+(tint*0.25).toFixed(1)+'deg)');
   return f.length?f.join(' '):'none'; }
 
-const LuminaCore={TIME_DETAIL,phoneOf,ham,peakOf,rowScore,sweep,undoSweep,rowDone,paint,jpegTiff,editFilter,parseHead,assemblePreview,measure,crc32,zip,mergeXmp,freshXmp,retouchXmp,xmpRead,labelXmp,LABELS,copyName,copyProblem,hasDevelop,buildShoot,exportPlan,lookString,parseLook,autoStats,autoStatsOf,autoLook,lookCss};
+const LuminaCore={TIME_DETAIL,phoneOf,ham,peakOf,rowScore,sweep,undoSweep,rowDone,paint,jpegTiff,editFilter,parseHead,assemblePreview,measure,crc32,zip,mergeXmp,freshXmp,retouchXmp,xmpRead,labelXmp,LABELS,copyName,copyProblem,hasDevelop,buildShoot,MOMENT,moments,exportPlan,lookString,parseLook,autoStats,autoStatsOf,autoLook,lookCss};
 g.LuminaCore=LuminaCore; if(typeof module!=='undefined'&&module.exports) module.exports=LuminaCore;
 })(typeof window!=='undefined'?window:globalThis);
