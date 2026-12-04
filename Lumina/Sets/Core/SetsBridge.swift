@@ -1330,6 +1330,16 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             // One Skim shoot's entry, or its removal when `value` is null.
             guard let key = body["key"] as? String else { return (false, nil) }
             return (SkimStore(dir: supportDir.appendingPathComponent("skim", isDirectory: true)).set(key, body["value"] as? String), nil)
+        #if DEBUG
+        // The video engine (Debug builds, the Skim page): the cut statement saved per shoot, ingest tiers 0–2, and a
+        // statement played on the video canvas over the page (VideoEngine, VideoCanvasController). videoOp answers.
+        case "skimCutGet": return (await videoOp(op, body), nil)
+        case "skimCutPut": return (await videoOp(op, body), nil)
+        case "skimIngest": return (await videoOp(op, body), nil)
+        case "skimProxies": return (await videoOp(op, body), nil)
+        case "skimEngine": return (await videoOp(op, body), nil)
+        case "skimCanvas": return (await videoOp(op, body), nil)
+        #endif
         case "skimCoverGet":
             // Skim's saved covers and first measures (SkimCovers, `skim/covers/` in the container), off the main thread.
             return (await skimCover(op, body), nil)
@@ -2300,6 +2310,91 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     }
 
     /// Every folder Skim may look inside from the workshop: the kept ones, the Save to folder, the shoot's folder.
+    #if DEBUG
+    // MARK: The video engine (Debug)
+
+    private var videoHost: NSView?
+    private var videoCanvas: VideoCanvasController?
+    private var videoProxies: VideoProxyJobs?
+
+    /// Where the video canvas goes: the window's host view, above the web view (SetsRootView, Skim's page).
+    func attachVideoHost(_ host: NSView?) { videoHost = host }
+
+    private func videoClip(_ rel: Any?) -> URL? {
+        guard let root = lastOpened, let rel = rel as? String, rel.utf8.count <= 4096 else { return nil }
+        return SkimTrash.resolve(root: root, rel: rel)
+    }
+
+    private func videoOp(_ op: String, _ body: [String: Any]) async -> Any {
+        let dir = supportDir.appendingPathComponent("skim", isDirectory: true)
+        switch op {
+        case "skimCutGet":
+            guard let key = body["key"] as? String else { return NSNull() }
+            return CutStore(dir: dir).get(key, prev: body["prev"] as? Bool ?? false) ?? NSNull()
+        case "skimCutPut":
+            guard let key = body["key"] as? String, let text = body["cut"] as? String else { return ["ok": false, "why": "key and cut"] }
+            switch CutStore(dir: dir).put(key, text) {
+            case .success: return ["ok": true]
+            case let .failure(f): return ["ok": false, "why": f.description]
+            }
+        case "skimIngest":
+            guard let root = lastOpened else { return NSNull() }
+            if (body["tier"] as? NSNumber)?.intValue ?? 0 == 0 {
+                let t0 = Date()
+                let es = await Task.detached(priority: .userInitiated) { VideoIngest.t0(root) }.value
+                let list = (try? JSONSerialization.jsonObject(with: JSONEncoder().encode(es))) ?? []
+                return ["entries": list, "ms": Int(Date().timeIntervalSince(t0) * 1000)]
+            }
+            // Tier 1: first frames for the clips named (visible first), at `edge` px, as JPEG data URLs.
+            let rels = (body["paths"] as? [String] ?? []).prefix(256)
+            let urls = rels.compactMap { r in videoClip(r).map { (r, $0) } }
+            let edge = min(1024, max(64, (body["edge"] as? NSNumber)?.intValue ?? VideoFrames.edge))
+            let fs = await VideoFrames.firsts(urls.map(\.1), edge: edge)
+            var out: [String: Any] = [:]
+            for (i, f) in fs.enumerated() { if let f, let j = VideoFrames.jpeg(f.image) { out[urls[i].0] = "data:image/jpeg;base64," + j.base64EncodedString() } }
+            return out
+        case "skimProxies":
+            let jobs = videoProxies ?? VideoProxyJobs()
+            videoProxies = jobs
+            if body["stop"] as? Bool == true { jobs.stop() }
+            if let rels = body["paths"] as? [String] { jobs.add(rels.prefix(4096).compactMap { r in videoClip(r).map { (r, $0) } }) }
+            return (try? JSONSerialization.jsonObject(with: JSONEncoder().encode(jobs.states))) ?? [:]
+        case "skimEngine":
+            guard let c = videoCanvas ?? { let v = VideoCanvasController(host: videoHost); videoCanvas = v; return v }() else { return NSNull() }
+            let t = (body["t"] as? NSNumber)?.doubleValue ?? 0
+            switch body["do"] as? String ?? "" {
+            case "load":
+                guard let text = body["cut"] as? String, case let .success(cut) = CutStatement.parse(text) else { return ["ok": false, "why": "not a cut statement"] }
+                let jobs = videoProxies ?? VideoProxyJobs()
+                videoProxies = jobs
+                do {
+                    try await c.engine.load(cut, resolve: { [weak self] in self?.videoClip($0) }, proxyFor: { [weak self] rel in
+                        self?.videoClip(rel).flatMap { jobs.proxy(rel: rel, url: $0) }
+                    })
+                } catch { return ["ok": false, "why": "\(error)"] }
+                c.engine.seek(to: t)
+                return ["ok": true, "film": c.engine.duration.seconds, "shots": c.engine.segments.count]
+            case "play": c.engine.play(rate: Float((body["rate"] as? NSNumber)?.doubleValue ?? 1))
+            case "pause": c.engine.pause()
+            case "seek": c.engine.seek(to: t)
+            case "scrub": c.engine.scrub(to: t)
+            case "stop": c.stop()
+            default: break
+            }
+            return c.snapshot()
+        case "skimCanvas":
+            let c = videoCanvas ?? VideoCanvasController(host: videoHost)
+            videoCanvas = c
+            guard let rect = SetsNumber.canvasRect(body) else { c.hide(); return c.snapshot() }
+            c.layout(rect: rect, visible: body["visible"] as? Bool ?? false, dpr: CGFloat(SetsNumber.dpr(body["dpr"])),
+                     viewportHeight: SetsNumber.viewportHeight(body["vh"]).map { CGFloat($0) })
+            return c.snapshot()
+        default:
+            return NSNull()
+        }
+    }
+    #endif
+
     private func skimRoots() -> [URL] {
         var roots = skimPlaceRoots()
         if let d = skimExportFolder() {

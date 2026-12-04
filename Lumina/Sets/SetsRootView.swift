@@ -121,6 +121,9 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
                 inputMonitor = SetsInputMonitor(webView: wv)
                 // The Edit canvas: the one native view over the page (AGENTS.md), above the web view.
                 if page == .pick || both { bridge.attachCanvas(host: host) }
+                #if DEBUG
+                if page == .skim || both { bridge.attachVideoHost(host) }   // the video canvas (skimCanvas), Debug only
+                #endif
                 bridge.onSwitchPage = { [weak self] in self?.switchPage(to: $0) }
                 bridge.onFolderBeside = { [weak self] on in await self?.folderBeside(on) ?? ["no": true] }
                 #if DEBUG
