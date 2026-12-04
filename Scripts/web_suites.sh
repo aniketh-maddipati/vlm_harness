@@ -80,12 +80,12 @@ kind_of() { local s; for s in "${SUITES[@]}"; do [[ ${s% *} == "$1" ]] && { echo
 if [[ $LIST == 1 ]]; then for s in "${SUITES[@]}"; do echo "$s"; done; exit 0; fi
 
 # ——— which suites a file touches (the map). Groups:
-STILLS_RE='^(ask-[a-z-]+|canvas-ops|series-eyes|signals-release|edit-[a-z]+|grid-zoom|ingest-[a-z]+|inputs|parity|phone-airdrop|phone-tether|plumbing-harness|selftest|sources|stills-[a-z]+|tethers|time-rail)$'
+STILLS_RE='^(ask-[a-z-]+|canvas-ops|series-eyes|signals-release|faces-pick|group-stable|edit-[a-z]+|grid-zoom|ingest-[a-z]+|inputs|parity|phone-airdrop|phone-tether|plumbing-harness|selftest|sources|stills-[a-z]+|tethers|time-rail)$'
 SKIM_RE='^skim-'
 ASK_RE='^(ask-[a-z-]+|canvas-ops|skim-ask.*|lumina-ask.*\.test)$'
-CANVAS_RE='^(series-eyes|signals-release|canvas-ops|canvas-jobs|compound-view|ask-canvas|ask-views|ask-line|ask-live|ask-bar|ask-plan|grid-zoom|stills-reversible|stills-preview|time-rail|inputs|selftest)$'
+CANVAS_RE='^(series-eyes|signals-release|faces-pick|group-stable|canvas-ops|canvas-jobs|compound-view|ask-canvas|ask-views|ask-line|ask-live|ask-bar|ask-plan|grid-zoom|stills-reversible|stills-preview|time-rail|inputs|selftest)$'
 EDIT_RE='^(edit-[a-z]+|ask-edit|selftest|plumbing-harness|stills-preview|parity)$'
-PLUMB_RE='^(plumbing-harness|series-eyes|signals-release|sources|tethers|phone-airdrop|phone-tether|ingest-[a-z]+|parity|selftest|grid-zoom|inputs|stills-reversible|edit-[a-z]+)$'
+PLUMB_RE='^(plumbing-harness|series-eyes|signals-release|faces-pick|group-stable|sources|tethers|phone-airdrop|phone-tether|ingest-[a-z]+|parity|selftest|grid-zoom|inputs|stills-reversible|edit-[a-z]+)$'
 touches() {
   local f="$1" b; b="$(basename "$f")"
   case "$f" in
@@ -202,6 +202,7 @@ INNER="$LOGS/run.sh"
     printf 'bash Scripts/web_suites.sh --one %q %q %q | tee -a %q\n' "${s% *}" "${s#* }" "$LOGS/${s% *}.log" "$LOGS/results.txt"
   done
 } >"$INNER"
+echo $(( ${#PAR[@]} + ${#SER[@]} )) >"$LOGS/total"     # for a look from outside (validator.py heartbeat): n / total
 
 echo "web_suites: ${#PAR[@]} at -j$JOBS${SER[0]:+, then ${#SER[@]} alone} · logs $LOGS"
 t0=$SECONDS

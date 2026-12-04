@@ -136,9 +136,22 @@ const first = logs().filter(r => r.q === 'the gloaming frames'), reph = first.fi
 ok(first.some(r => r.outcome === 'retyped') && reph && reph.label === 'rephrase' && reph.next === 'the after dark frames' && reph.program && reph.outcome === 'acted', 'a rephrase then acted on: the first wording gets the plan he used (via rephrase)', first);
 await home();
 
+// 6b. reading ahead (ask-latency): opening the line wakes the Mac's models (askPlanWarm {ping}, at most once in 20 s); the typing
+// rest asks the planner for an ask the line doesn't read whole, and ⏎ uses that answer instead of asking again (one request)
+await home();
+{ await L(() => { const l = __lumina.logic(); l._apQ = null; }); const n0 = (bridge.plannerAsks || []).length;
+  await key('Slash', 300); await type('the moonlit frames'); await wait(900);
+  const n1 = (bridge.plannerAsks || []).length, pre = (bridge.plannerAsks || []).slice(n0).map(m => m.user);
+  await key('Enter', 900); const n2 = (bridge.plannerAsks || []).length;
+  ok(n1 === n0 + 1 && /ASK: the moonlit frames$/.test(pre[0] || '') && n2 === n1, 'the typing rest asks the planner once; ⏎ reuses its answer (no second request)', { n0, n1, n2, all: (bridge.plannerAsks || []).slice(n0).map(m => m.user) });
+  ok((bridge.pings || 0) >= 1 && await L(() => window.lumina.askWarmNow() === false), 'the line opening wakes the models; again within 20 s it does not', bridge.pings);
+  const n3 = (bridge.plannerAsks || []).length; await home(); await key('Slash', 300); await type('day 2'); await wait(900);
+  ok((bridge.plannerAsks || []).length === n3, 'an ask the line reads whole is not read ahead', (bridge.plannerAsks || []).slice(n3).map(m => m.user)); }
+await home();
+
 // 7. the Release host: no planner at all
 const r2 = new Bridge(); r2.release = true; const o2 = await open(browser, r2, { ask: true, config: { loopback: false } });
-ok(await o2.page.evaluate(() => ['askPlanner', 'askProgram', 'askPlannerOn', 'askPlannerWarm'].every(k => !(k in window.lumina))), 'a host with no loopback (Release) has no planner hooks');
+ok(await o2.page.evaluate(() => ['askPlanner', 'askProgram', 'askPlannerOn', 'askPlannerWarm', 'askWarmNow', 'askTyping'].every(k => !(k in window.lumina))), 'a host with no loopback (Release) has no planner hooks');
 
 ok(!errors.length, 'no page errors', errors.slice(0, 3));
 await browser.close(); fs.rmSync(tmp, { recursive: true, force: true });
