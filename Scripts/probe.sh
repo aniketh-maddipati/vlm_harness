@@ -161,6 +161,9 @@ if [[ $sandbox == 1 ]]; then
   SBX=Tools/LuminaProbe/.build/sandbox/LuminaProbe.app
   rm -rf "$SBX"; mkdir -p "$SBX/Contents/MacOS"
   cp "$PROBE" "$SBX/Contents/MacOS/lumina-probe"
+  # Its resources (probe.js) inside the app: a sandboxed process can't read SwiftPM's build folder, the accessor's
+  # fallback, and stops at launch ("unable to find bundle named LuminaProbe_lumina-probe", exit 133).
+  mkdir -p "$SBX/Contents/Resources"; cp -R "$(dirname "$PROBE")/LuminaProbe_lumina-probe.bundle" "$SBX/Contents/Resources/"
   plutil -create xml1 "$SBX/Contents/Info.plist"
   for kv in CFBundleIdentifier=com.lumina.probe.sandboxed CFBundleExecutable=lumina-probe CFBundleName=LuminaProbe CFBundlePackageType=APPL; do
     plutil -insert "${kv%%=*}" -string "${kv#*=}" "$SBX/Contents/Info.plist"

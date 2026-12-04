@@ -39,12 +39,13 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
     private var hotReload: SetsHotReload?
     #endif
 
-    /// Whether this build has the `signals` / `signalsQuery` ops (Debug, and the probe's LUMINA_TOOLS builds).
+    /// Whether the page gets `lumina.signals` / `lumina.query` (SetsBridge's `signals` / `signalsQuery`): every build of the
+    /// Lumina app (Pick's first pass, graduated 2026-12-03), not Lumina Skim, which has no Pick.
     static var hasSignals: Bool {
-        #if DEBUG || LUMINA_TOOLS
-        return true
-        #else
+        #if LUMINA_SKIM_APP
         return false
+        #else
+        return true
         #endif
     }
 

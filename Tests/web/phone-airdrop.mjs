@@ -12,7 +12,7 @@ const ok = (c, m, extra) => { console.log((c ? 'ok   ' : 'FAIL ') + m + (c || ex
 // The Mac's half, as SetsBridge answers it: one watched folder, arrivals by name, the shoot of arrivals growing.
 class AirBridge extends Bridge {
   constructor(folder) { super(); this.folder = folder; this.ad = { on: false, saved: false, cancel: false, waiting: [], taken: new Set(), opens: [], thumbs: [] }; }
-  state(why) { return { on: this.ad.on, folder: this.ad.on ? path.basename(this.folder) : null, waiting: this.ad.on ? this.ad.waiting : [], why: why || null }; }
+  state(why) { return { on: this.ad.on, folder: this.ad.on ? (this.ad.chosen || path.basename(this.folder)) : null, chosen: !!this.ad.chosen, waiting: this.ad.on ? this.ad.waiting : [], why: why || null }; }
   arrive(names, lossy = []) {
     const raws = names.map(name => ({ name, size: fs.existsSync(path.join(this.folder, name)) ? fs.statSync(path.join(this.folder, name)).size : 1 }));
     this.ad.waiting.push(...raws);
@@ -21,12 +21,16 @@ class AirBridge extends Bridge {
   async handle(msg) {
     switch (msg.op) {
       case 'phoneAirdrop':
-        this.calls.push(msg.op); (this.ad.asks = this.ad.asks || []).push(msg.on);
+        this.calls.push(msg.op); (this.ad.asks = this.ad.asks || []).push(msg.change ? 'change' : msg.on);
+        if (msg.change) { if (this.ad.cancel) return this.state(); this.ad.chosen = this.ad.pick || 'AirDrops'; this.ad.on = true; this.ad.saved = true; return this.state(); }   // the folder panel ("change…")
         if (msg.on === false) { this.ad.on = false; this.ad.saved = false; this.ad.waiting = []; }
-        else if (!this.ad.on && msg.on === true) { if (this.ad.cancel) return this.state(); this.ad.on = true; this.ad.saved = true; }   // the folder panel
+        else if (!this.ad.on && msg.on === true) { this.ad.on = true; this.ad.saved = true; }   // AirDrop's landing site (~/Downloads, read only): no panel
         else if (!this.ad.on && this.ad.saved && this.ad.lost) { this.ad.saved = false; return this.state(this.ad.lost); }           // left on, the folder gone
         else if (!this.ad.on && this.ad.saved) this.ad.on = true;                                                                  // left on: no panel
         return this.state();
+      case 'writeSidecars':   // AirDrop's landing site is read only (files.downloads.read-only): what SetsBridge says there
+        if (this.ad.readOnly) return { n: 0, bak: 0, folder: 'Downloads', path: this.folder, errors: msg.files.map(f => ({ name: path.basename(f.name).replace(/\.[^.]+$/, ''), reason: 'read-only Downloads' })) };
+        return super.handle(msg);
       case 'phoneAirdropThumb':
         this.calls.push(msg.op); this.ad.thumbs.push(msg.name);
         return this.ad.waiting.some(w => w.name === msg.name) && !/FAKE/.test(msg.name) ? 'data:image/jpeg;base64,/9j/2Q==' : null;
@@ -88,21 +92,15 @@ const loaded = (page, n) => page.waitForFunction(n => { const l = __lumina.logic
   ok(bridge.ad.asks && bridge.ad.asks[0] === null, 'at start the page asks the Mac for the watch\'s state (on: null), no panel', bridge.ad.asks);
   ok(/AirDrop or cable/.test(await text(page, '[data-lumina="open-phone"]')), 'Open: the Phone tile says AirDrop or cable', await text(page, '[data-lumina="open-phone"]'));
 
-  // The Phone photos page offers Watch Downloads in the app, and says the folder is asked for once
+  // The Phone photos page offers Watch Downloads in the app: AirDrop's own folder, no folder step
   await page.evaluate(() => __lumina.logic().setState({ phonePage: true })); await page.waitForTimeout(150);
   let pp = await phonePage(page);
-  ok(/Watch Downloads/.test(pp) && /asks for the folder once/.test(pp), 'Phone photos: Watch Downloads is offered, with the one-time folder step in words', pp);
+  ok(/Watch Downloads/.test(pp) && /where AirDrop saves/.test(pp) && !/asks for the folder/.test(pp) && !/change…/.test(pp), 'Phone photos: Watch Downloads is offered, no folder step, no change… yet', pp);
 
-  // The folder panel cancelled: not listening
-  bridge.ad.cancel = true;
-  await clickText(page, '[data-screen-label="Phone upload"]', 'Watch Downloads'); await page.waitForTimeout(200);
-  ok(!(await S(page)).adOn && !bridge.ad.on, 'the panel cancelled: the page is not listening', await S(page));
-
-  // Picked: listening
-  bridge.ad.cancel = false;
+  // One click: watching Downloads, no panel, with change… beside it
   await clickText(page, '[data-screen-label="Phone upload"]', 'Watch Downloads'); await page.waitForTimeout(200);
   pp = await phonePage(page);
-  ok((await S(page)).adOn && bridge.ad.on && /Watching Downloads/.test(pp), 'the folder picked: Watching Downloads', pp);
+  ok((await S(page)).adOn && bridge.ad.on && !bridge.ad.chosen && /Watching Downloads ?· ?change…/.test(pp), 'Watch Downloads: watching Downloads at once (no panel), "Watching Downloads · change…"', pp);
   await page.evaluate(() => __lumina.logic().setState({ phonePage: false })); await page.waitForTimeout(150);
   ok(/listening for AirDrop/.test(await text(page, '[data-lumina="open-phone"]')), 'Open: the Phone tile says listening for AirDrop');
 
@@ -242,7 +240,7 @@ const loaded = (page, n) => page.waitForFunction(n => { const l = __lumina.logic
 
     // 14. The Android tab never mentions AirDrop, watching or not, and offers the watch
     pt = await phonePage(pg);
-    ok(!/AirDrop/i.test(pt) && /by cable/.test(pt) && /Watching Downloads/.test(pt) && /RAWs that land there/.test(pt), 'scenario 14: Android tab while watching: no AirDrop in its words', pt);
+    ok(!/AirDrop/i.test(pt) && /by cable/.test(pt) && /Watching Downloads/.test(pt) && /RAWs that land in Downloads/.test(pt), 'scenario 14: Android tab while watching: no AirDrop in its words', pt);
     await clear();
     await pg.evaluate(() => window.lumina.watchAirdrop(false)); await pg.waitForTimeout(120);
     await pg.evaluate(() => __lumina.logic().setState({ phonePage: true, ppSteps: true })); await pg.waitForTimeout(150);
@@ -338,6 +336,51 @@ const loaded = (page, n) => page.waitForFunction(n => { const l = __lumina.logic
     ok(st.n === 3 && st.view === 'import', 'a second batch joins the same shoot', st);
     ok(/Downloads 3/.test(await text(o.page, '[data-lumina="open-shoot-line"]') || ''), 'Open counts the AirDrop source', await text(o.page, '[data-lumina="open-shoot-line"]'));
     ok(o.errors.length === 0, 'add to the open shoot: no page errors', o.errors);
+    await o.ctx.close();
+  }
+
+  // The Phone photos page's own way out (top left, as other pages' crumbs), esc, a double-click on empty space; and
+  // change…: the folder panel, cancel changes nothing, the folder picked is watched from then on
+  {
+    const b = new AirBridge(folder);
+    const o = await open(browser, b);
+    const pg = o.page, pon = () => pg.evaluate(() => !!__lumina.logic().state.phonePage);
+    await pg.evaluate(() => { const l = __lumina.logic(); if (l.tourEnd) l.tourEnd(); l.setState({ glance: false, prefsOn: false, faq: false, tour: null }); }); await pg.waitForTimeout(100);
+    const show = async () => { await pg.evaluate(() => __lumina.logic().setState({ phonePage: true })); await pg.waitForTimeout(150); };
+    await show();
+    const r = await pg.evaluate(() => { const e = document.querySelector('[data-lumina="phone-back"]'); if (!e) return null; const b = e.getBoundingClientRect(), t = [...document.querySelectorAll('[data-screen-label="Phone upload"] span')].find(x => x.textContent === 'Phone photos').getBoundingClientRect(); return { x: b.left, y: b.top, w: b.width, h: b.height, t: e.textContent.replace(/\s+/g, ' ').trim(), titleTop: t.top, bottomBack: [...document.querySelectorAll('[data-screen-label="Phone upload"] [role="button"]')].filter(x => x.textContent.trim() === 'Back').length }; });
+    ok(r && r.x < 40 && r.y < 90 && r.h >= 36 && /Open/.test(r.t) && r.titleTop >= r.y + r.h, 'the back control sits top left, 36 px or taller, says where it goes (Open), above the title', r);
+    ok(r && r.bottomBack === 0, 'no second Back at the bottom', r);
+    await pg.click('[data-lumina="phone-back"]'); await pg.waitForTimeout(150);
+    ok(!(await pon()), 'the back control closes the Phone photos page');
+    await show();
+    await pg.keyboard.press('Escape'); await pg.waitForTimeout(150);
+    ok(!(await pon()), 'esc closes the Phone photos page');
+    await show();
+    // A double-click on a button, a tab or a tile is not a way out
+    await pg.dblclick('[data-screen-label="Phone upload"] [role="tab"]'); await pg.waitForTimeout(150);
+    ok(await pon(), 'a double-click on the iPhone / Android tab leaves the page up');
+    await b.arrive(['DSC01001.ARW']); await pg.waitForTimeout(300); await show();
+    const tile = await pg.$('[data-lumina="phone-tile"]');
+    if (tile) { await tile.dblclick(); await pg.waitForTimeout(150); }
+    ok(tile && await pon(), 'a double-click on an arrived photo leaves the page up', !!tile);
+    const empty = await pg.evaluate(() => { const p = document.querySelector('[data-screen-label="Phone upload"]').getBoundingClientRect(); return { x: p.left + 8, y: p.bottom - 90 }; });
+    await pg.mouse.dblclick(empty.x, empty.y); await pg.waitForTimeout(150);
+    ok(!(await pon()), 'a double-click on empty space closes the Phone photos page', empty);
+    // change…
+    await show();
+    await clickText(pg, '[data-screen-label="Phone upload"]', 'Watch Downloads'); await pg.waitForTimeout(200);
+    b.ad.cancel = true; await pg.click('[data-lumina="phone-change"]'); await pg.waitForTimeout(200);
+    let pt = await phonePage(pg);
+    ok(b.ad.asks.includes('change') && /Watching Downloads/.test(pt) && (await S(pg)).adOn, 'change… cancelled: still watching Downloads', pt);
+    b.ad.cancel = false; b.ad.pick = 'AirDrops'; await pg.click('[data-lumina="phone-change"]'); await pg.waitForTimeout(200);
+    pt = await phonePage(pg);
+    ok(/Watching AirDrops ?· ?change…/.test(pt) && /RAWs that land in AirDrops/.test(pt) && (await S(pg)).adOn && (await pon()), 'change… picked: "Watching AirDrops · change…", the page stays up', pt);
+    // Save on photos in the read-only Downloads folder: the reason survives plumbing and the page says the way out
+    b.ad.readOnly = true;
+    const sv = await pg.evaluate(async () => { const l = __lumina.logic(); const r = await l.writeInto([{ name: 'DSC01001.xmp', data: '<x:xmpmeta xmlns:x="adobe:ns:meta/"/>' }], 'xmp'); const e = (r && r.errors || [])[0]; return { reason: e && e.reason, says: e && l.constructor.REASON[e.reason] }; });
+    ok(sv.reason === 'read-only Downloads' && /Downloads is read only · pick a folder with change…/.test(sv.says || ''), 'Save in read-only Downloads: "Downloads is read only · pick a folder with change… on Phone photos"', sv);
+    ok(o.errors.length === 0, 'way out + change…: no page errors', o.errors);
     await o.ctx.close();
   }
 
