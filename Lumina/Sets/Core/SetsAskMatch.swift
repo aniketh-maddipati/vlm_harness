@@ -97,6 +97,8 @@ actor SetsAskMatch {
         var photos = 0, photoMs = 0.0        // embedded in fills, and the model time they took (decode left out)
         var queries = 0, queryMs = 0.0       // text embeddings asked for, and their time
         var waited = 0                        // fill chunks that waited for a live ask
+        /// The warm-up after a shoot opens (`warm`): how many ran, and the last one's ms (load + one text embedding).
+        var warms = 0, warmMs = 0.0
     }
 
     nonisolated let source: Source
@@ -117,6 +119,10 @@ actor SetsAskMatch {
     /// asked again, and the page says no image match is running.
     private(set) var noModel = false
     private(set) var stats = Stats()
+    /// The text model has run once since the models loaded (`warm` or an ask): Core ML's first prediction on the Neural
+    /// Engine builds its program, so the first ask after a load would pay for it.
+    private var textWarm = false
+    private var warming = false
 
     init(ingest: SetsIngest, source: Source = .coreML) {
         self.ingest = ingest
@@ -149,7 +155,7 @@ actor SetsAskMatch {
 
     /// The loaded models, loading them on the first call (never at launch); nil when they can't be (and `noModel` says so),
     /// or within `cool` of memory pressure. Concurrent callers wait on the one load.
-    private func engine() async -> (any SetsAskEmbedder)? {
+    private func engine(priority: TaskPriority = .userInitiated) async -> (any SetsAskEmbedder)? {
         if let engine { return engine }
         if let c = coolUntil, c > .now { return nil }
         if loading == nil {
@@ -157,7 +163,7 @@ actor SetsAskMatch {
             let source = source
             let before = Self.footprintMB()
             let t0 = ContinuousClock.now
-            loading = Task.detached(priority: .userInitiated) { await Self.make(source) }
+            loading = Task.detached(priority: priority) { await Self.make(source) }   // an ask awaiting a warm's load raises it
             let e = await loading!.value
             let ms = (ContinuousClock.now - t0) / .milliseconds(1)
             loading = nil
@@ -200,6 +206,7 @@ actor SetsAskMatch {
         guard engine != nil || loading != nil else { return }
         engine = nil
         loading = nil
+        textWarm = false
         turn += 1
         if cool { coolUntil = .now + Self.cool }
         stats.unloads += 1
@@ -224,6 +231,7 @@ actor SetsAskMatch {
     func fill(_ items: [SetsIngest.Preview], save: @escaping @Sendable () -> Void) {
         turn += 1
         noModel = false
+        warm()
         guard items.contains(where: { vecs[$0] == nil }) else { return }
         lanes += 1
         let mine = turn
@@ -283,6 +291,35 @@ actor SetsAskMatch {
     // MARK: A live ask
 
     /// An ask is in flight (or waiting): the fill holds at its next chunk until `leave`. `scores` does both; the tests use them.
+    // MARK: The warm-up
+
+    /// Readies the models for the first ask of a shoot, at `.utility`, once the shoot is open and nothing is asked: loads
+    /// them (a cold load on the Neural Engine took over 8 s, live-loop 47cd9865, and the first ask after a launch sat on
+    /// "looking for …" through it) and runs the text model once. Called with every fill (the page asks for one when a shoot
+    /// opens), so a shoot whose index is whole, which starts no fill, still warms. Once per load; never within `cool` of
+    /// memory pressure; an ask that arrives meanwhile waits on the same load, raised to its own priority.
+    func warm(after: Duration = .milliseconds(600)) {
+        guard !warming, !textWarm || engine == nil, !noModel else { return }
+        if let c = coolUntil, c > .now { return }
+        warming = true
+        Task.detached(priority: .utility) { [self] in
+            try? await Task.sleep(for: after)   // the read's first frames go first
+            await self.runWarm()
+        }
+    }
+
+    private func runWarm() async {
+        defer { warming = false }
+        let t0 = ContinuousClock.now
+        guard let e = await engine(priority: .utility) else { return }
+        if !textWarm, live == 0 {
+            textWarm = true
+            _ = await e.embed(texts: ["a photo"])
+        }
+        stats.warms += 1; stats.warmMs = (ContinuousClock.now - t0) / .milliseconds(1)
+        LuminaLog.app.notice("ask match: warm in \(Int(self.stats.warmMs), privacy: .public) ms")
+    }
+
     func enter() { live += 1 }
     func leave() { live -= 1 }
 
@@ -298,6 +335,7 @@ actor SetsAskMatch {
         guard !held.isEmpty else { return nil }
         let t0 = ContinuousClock.now
         guard let ts = await e.embed(texts: Array(qs)) else { return nil }
+        textWarm = true
         stats.queries += qs.count; stats.queryMs += (ContinuousClock.now - t0) / .milliseconds(1)
         let n = vDSP_Length(dim)
         var out: [SetsIngest.Preview: Double] = [:]

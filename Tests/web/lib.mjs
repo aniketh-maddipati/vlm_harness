@@ -296,6 +296,8 @@ export class Bridge {
       // wide search (Debug: SetsAskSiglip, SigLIP 2 on the loopback): bridge.siglip = {rel: {phrase: p}}; no bridge.siglip = no server
       case 'askSiglip': { (this.siglipAsks = this.siglipAsks || []).push(msg); const items = (msg.items || []).filter(q => q && q.p);
         if (!this.siglip) return { indexed: 0, total: items.length, running: false, model: false };
+        // SetsAskMatch.warm: asking for the index loads the models in the background (bridge.matchWarm = false: an ask before that load)
+        if (this.matchLoadMs && !this.matchLoaded && this.matchWarm !== false) this.matchLoading = this.matchLoading || new Promise(r => setTimeout(() => { this.matchLoaded = true; r(); }, this.matchLoadMs));
         return { indexed: items.filter(q => this.siglip[q.p]).length, total: items.length, running: false, model: 'stub-siglip', loaded: !this.matchLoadMs || !!this.matchLoaded }; }
       case 'askMatch': { (this.matchAsks = this.matchAsks || []).push(msg); if (!this.siglip) return null;
         if (this.matchMs) await new Promise(r => setTimeout(r, this.matchMs));   // bridge.matchMs: every answer takes this long (ask-queue.mjs: typing while an ask runs)

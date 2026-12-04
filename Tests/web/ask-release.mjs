@@ -38,7 +38,7 @@ bridge.siglip = {}; for (let i = 0; i < N; i++) bridge.siglip[rel(i)] = { boats:
 for (let i = 0; i < N; i++) Object.assign(bridge.siglip[rel(i)], { storefront: i < 3 ? 0.05 - i * 0.01 : 0.001, signs: i === 0 ? 0.05 : i === 1 ? 0.03 : 0.001 });
 bridge.siglipUnsure = { night: Array.from({ length: DK }, (_, i) => rel(i)), storefront: [rel(0), rel(1), rel(2)], signs: [rel(1)] };
 bridge.siglipAlso = { storefront: [], signs: [] };   // SetsBridge's shape in Release: keep (empty, nothing seconded), the band in unsure   // what the match alone said on the night card: nothing strong, all can't tell
-bridge.matchLoadMs = 2500;   // the models load on the first ask (5.6 s live), not at launch
+bridge.matchLoadMs = 2500; bridge.matchWarm = false;   // the models still cold at the first ask (5.6 s live): the warm-up after open had not loaded them (ask-warm.mjs: it had)
 const { ctx, page, errors } = await open(browser, bridge, { ask: true, config: { loopback: false, signals: false } });
 bridge.pending = dir; await page.evaluate(() => __lumina.openFolder());
 await page.waitForFunction(n => { const l = __lumina.logic(); return l.real && l.real.length === n && !l.state.realLoad; }, N, { timeout: 60000 });
