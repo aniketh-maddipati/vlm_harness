@@ -238,6 +238,17 @@ def cmd_run(argv):
         say(f"REFUSED  tests are switched off on this Mac ({OFF}, {open(OFF).read().strip()}). Only the user turns them back on: bash Scripts/stop_tests.sh --on")
         return REFUSED
     reap()
+    # One run per name, atomically: an flock on .name-<name>.lock held by this guard for the run's life (released by
+    # the kernel however the guard ends). The record check below only names the holder.
+    name_lock = os.open(os.path.join(RUNS, ".name-" + re.sub(r"[^A-Za-z0-9_.-]", "_", name) + ".lock"), os.O_CREAT | os.O_RDWR, 0o644)
+    try:
+        fcntl.flock(name_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        os.close(name_lock)
+        h = next((r for _, r in run_files() if r["name"] == name), {})
+        say(f"REFUSED  '{name}' is already running (pid {h.get('guard', '?')}, since {h.get('started', '?')}, in {h.get('cwd', '?')}). "
+            f"One at a time; `bash Scripts/stop_tests.sh` stops it.")
+        return REFUSED
     for _, run in run_files():
         if run["name"] == name:
             say(f"REFUSED  '{name}' is already running (pid {run['guard']}, since {run['started']}, in {run['cwd']}). "

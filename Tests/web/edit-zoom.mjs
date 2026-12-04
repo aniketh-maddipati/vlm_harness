@@ -40,11 +40,11 @@ const st = () => L(() => {
     tileF: img ? img.style.filter : null, edSrc: (e => e ? e.getAttribute('src') : null)(tile && tile.querySelector('[data-lumina="edited-tile"]')), dot: !!(tile && tile.querySelector('[data-lumina="edited"]')), flush: typeof l.flushKeys === 'function' };
 });
 
-// ——— the grid: Open · Pick · Save, no Edit tab
+// ——— the grid: Open · Pick · Export, no Edit tab
 await key('ArrowRight', 300); await key('ArrowRight', 300);
 const g0 = await st();
 ok(g0.view === 'cull' && g0.t === 'single' && g0.row >= 2, 'the grid, cursor on a single tile in a row of 2+', g0);
-ok(JSON.stringify(g0.tabs) === JSON.stringify([['Open', 'false'], ['Sort', 'true'], ['Save', 'false']]), 'the tab strip reads Open · Sort · Save, Sort on; no Edit tab', g0.tabs);
+ok(JSON.stringify(g0.tabs) === JSON.stringify([['Open', 'false'], ['Sort', 'true'], ['Export', 'false']]), 'the tab strip reads Open · Sort · Export, Sort on; no Edit tab (Save is ⌘S, local)', g0.tabs);
 ok(g0.flush, 'flushKeys is still the page\'s (menu shortcuts run the queued keys first)');
 await snap(page, '1-grid');
 
