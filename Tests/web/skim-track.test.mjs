@@ -10,7 +10,7 @@ import { PAGE, extractMethod } from './skim-export.mjs';
 const src = fs.readFileSync(PAGE, 'utf8');
 const S = name => extractMethod(src, name, 'static ' + name + '(');
 const tr = src.match(/\n  static TR = (\{[^;]*\});/); assert.ok(tr, 'in the page: TR');
-const C = new Function('return class Component {\n static RL = {near:0.6, music:0.9};\n static TR = ' + tr[1] + ';\n' + ['trPeaks', 'trCols', 'trTicks', 'trTime', 'trZoom', 'trPan', 'trBars', 'trPack', 'trUnpack', 'trTapGrid', 'trBarsAt', 'trEff', 'cutFlow', 'reelSnap'].map(S).join('\n') + '\n}')();
+const C = new Function('return class Component {\n static RL = {near:0.6, music:0.9};\n static TR = ' + tr[1] + ';\n' + ['trPeaks', 'trCols', 'trTicks', 'trTime', 'trZoom', 'trPan', 'trBars', 'trPack', 'trUnpack', 'trTapGrid', 'trBarsAt', 'trEff', 'cutFlow', 'reelSnap', 'trSndSrc', 'trFound', 'trFoundD0', 'trBarsDn', 'trSndKeep', 'trBarsOf'].map(S).join('\n') + '\n}')();
 
 const rate = 22050, sine = (secs, f, amp, ph = 0) => { const x = new Float32Array(Math.round(secs * rate)); for (let i = 0; i < x.length; i++) x[i] = amp * Math.sin(2 * Math.PI * f * i / rate + ph); return x; };
 
@@ -131,4 +131,24 @@ test('the song cache: a 5 min stereo pyramid from 1024 samples a bin up packs sm
   assert.ok(worst <= 1 / 127 + 1e-6, 'columns within a byte: ' + worst);
   const z = C.trCols(c.P, null, rate, 10, 10.05, 400);   // past its finest level: blocky, never empty inside the song
   assert.ok(z[0].mx.every(v => !Number.isNaN(v)));
+});
+
+test('the Mac’s reading (skimSound): grid, else Beat This!, else the Mac’s own, else the page’s; your beats win over all', () => {
+  const g = [0.1, 0.5, 0.9, 1.3, 1.7, 2.1], bt = g.map(t => t + 0.01), sk = g.map(t => t - 0.01), page = [0, 0.5, 1, 1.5, 2];
+  const snd = C.trSndKeep({v:1, beats:{skim:sk, beatthis:bt, grid:g}, downbeats:{skim:[0.1], beatthis:null, grid:[0.1, 1.7]}, phrases:[[0.1, 1.7], [1.7, 'x'], [1.7, 3]], lufs:{step:0.1, short:[-70, -20.04, NaN], integrated:-14.25}, bpm:150, learned:true, sha:'s', key:'k'});
+  assert.equal(C.trSndSrc(snd), 'grid'); assert.deepEqual(C.trFound({snd, beats:page}), g);
+  assert.equal(C.trSndSrc({...snd, beats:{...snd.beats, grid:null}}), 'beatthis');
+  assert.equal(C.trSndSrc({...snd, beats:{skim:sk, beatthis:null, grid:[1, 2]}}), 'skim', 'a row of three or fewer is not a beat');
+  assert.deepEqual(C.trFound({snd:null, beats:page}), page, 'no answer: the page’s own');
+  assert.deepEqual(C.trEff({snd, beats:page, fix:{beats:[5, 6]}}), [5, 6], 'your beats first');
+  assert.deepEqual(snd.phrases, [[0.1, 1.7], [1.7, 3]], 'only numbers kept'); assert.deepEqual(snd.lufs.short, [-70, -20, -70]); assert.equal(snd.lufs.integrated, -14.2);
+  assert.equal(snd.key, undefined, 'nothing else carried over');
+  const bars = C.trBarsOf({snd, beats:page}); assert.deepEqual(bars.map(b => [b.n, b.a, b.b]), [[1, 0.1, 1.7], [2, 1.7, 3.3]], 'bars from the grid’s downbeats, the last as long as the one before');
+  assert.equal(C.trFoundD0({snd: {...snd, downbeats:{grid:[0.9]}}, beats:page}), 2, 'the first downbeat’s place among the beats');
+});
+
+test('the song cache keeps the Mac’s reading with the waveform', () => {
+  const ch = new Float32Array(22050 * 10).map((_, i) => Math.sin(i / 50)), so = {sha:'a'.repeat(64), name:'S', dur:10, rate:22050, bpm:120, beats:[0, 0.5], P:C.trPeaks([ch, ch]), snd:C.trSndKeep({beats:{grid:[0.1, 0.5, 0.9, 1.3]}, lufs:{step:0.1, short:[-20], integrated:-20}})};
+  const back = C.trUnpack(C.trPack(so)); assert.deepEqual(back.snd, so.snd);
+  const old = JSON.parse(C.trPack(so)); delete old.snd; assert.equal(C.trUnpack(JSON.stringify(old)).snd, null, 'an entry from before has none');
 });

@@ -2785,8 +2785,25 @@ class Component extends DCLogic {
   // lane k's song (timeline's lane.song, Picks' in cutSong.picks) when this page holds it: songs by name (this.songs),
   // the same objects by sha (this.songBy); this.rlMu is the lane on show's (stmtSongGo)
   rlSongOf(k) { const n = this.stmtSongOf(k); return (n && this.songs && this.songs[n]) || null; }
-  static trEff(so) { return so.fix && so.fix.beats && so.fix.beats.length ? so.fix.beats : so.beats; }
-  static trBarsOf(so) { return so.bars || (so.bars = so.fix && so.fix.beats && so.fix.beats.length ? Component.trBarsAt(so.fix.beats, so.fix.d0 || 0) : Component.trBars(so.beats || [], 4)); }
+  // The Mac's reading of a song (lumina.video.sound, sound-sync's skimSound, slice 5): beat rows {skim, beatthis, grid}
+  // and their downbeats, bars, phrases, loudness. The beats shown and used are the grid's (both trackers), else Beat
+  // This!'s, else the Mac's own, else the page's; your beats (the answer key) win over all of them.
+  static trSndSrc(snd) { const B = snd && snd.beats; if (!B) return null; for (const k of ['grid', 'beatthis', 'skim']) if (Array.isArray(B[k]) && B[k].length > 3) return k; return null; }
+  static trFound(so) { const k = Component.trSndSrc(so.snd); return k ? so.snd.beats[k] : so.beats; }
+  // the found beats' first downbeat (an index into them), for a copy that becomes your beats
+  static trFoundD0(so) { const k = Component.trSndSrc(so.snd), D = k && so.snd.downbeats && so.snd.downbeats[k]; if (!D || !D.length) return 0; const B = so.snd.beats[k]; let i = 0, bd = Infinity; for (let j = 0; j < Math.min(B.length, 16); j++) { const d = Math.abs(B[j] - D[0]); if (d < bd) { bd = d; i = j; } } return i % 4; }
+  // bars from downbeats: [{n, a, b}], the last as long as the one before
+  static trBarsDn(D) { const out = []; for (let i = 0; i < D.length; i++) { const a = D[i], b = i + 1 < D.length ? D[i + 1] : a + (i ? a - D[i - 1] : 2); out.push({n:i + 1, a, b}); } return out; }
+  // the parts of an answer the page keeps (with the song in its cache): numbers only, nothing else carried over
+  static trSndKeep(a) {
+    const arr = x => Array.isArray(x) ? x.map(Number).filter(Number.isFinite) : null, rows = o => o && typeof o === 'object' ? {skim:arr(o.skim), beatthis:arr(o.beatthis), grid:arr(o.grid)} : null;
+    return {v:1, bpm:+a.bpm || 0, learned:!!a.learned, beats:rows(a.beats), downbeats:rows(a.downbeats), upTo:+a.beatsUpTo || 0,
+      phrases:Array.isArray(a.phrases) ? a.phrases.filter(q => Array.isArray(q) && q.length === 2 && isFinite(q[0]) && isFinite(q[1])).map(q => [+q[0], +q[1]]) : null,
+      lufs:a.lufs && Array.isArray(a.lufs.short) && a.lufs.short.length ? {step:+a.lufs.step || 0.1, short:a.lufs.short.map(x => isFinite(x) ? Math.round(x * 10) / 10 : -70), integrated:a.lufs.integrated == null || !isFinite(a.lufs.integrated) ? null : Math.round(a.lufs.integrated * 10) / 10} : null};
+  }
+  static trEff(so) { return so.fix && so.fix.beats && so.fix.beats.length ? so.fix.beats : Component.trFound(so); }
+  static trBarsOf(so) { if (so.bars) return so.bars; const k = !(so.fix && so.fix.beats && so.fix.beats.length) && Component.trSndSrc(so.snd), D = k && so.snd.downbeats && so.snd.downbeats[k];
+    return so.bars = so.fix && so.fix.beats && so.fix.beats.length ? Component.trBarsAt(so.fix.beats, so.fix.d0 || 0) : D && D.length > 1 ? Component.trBarsDn(D) : Component.trBars(so.beats || [], 4); }
   // lane k's bars in reel seconds, from its own song (the answer key's when there is one); null without a beat
   rlBarsOf(k) { const so = this.rlSongOf(k); if (!so || !Component.trEff(so)) return null; const off = so.off || 0, B = Component.trBarsOf(so).map(b => ({n:b.n, a:b.a - off, b:b.b - off})).filter(b => b.a >= 0); return B.length > 1 ? B : null; }
   rlBeats() { const mu = this.rlMu, B = mu && Component.trEff(mu); return B && B.length && this.rlSnapOn() ? B.map(b => b - (mu.off || 0)).filter(b => b > 0) : null; }
@@ -3068,16 +3085,16 @@ class Component extends DCLogic {
   static trPack(so) {
     const b64 = a => { const u = new Uint8Array(a.length); for (let i = 0; i < a.length; i++) u[i] = Math.max(-127, Math.min(127, Math.round(a[i] * 127))) & 255; let s = ''; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode.apply(null, u.subarray(i, i + 8192)); return btoa(s); };
     let lv = so.P.lv.filter(l => l.bin >= 1024); const size = () => lv.reduce((t, l) => t + l.mn.length * l.mn[0].length * 2, 0); while (lv.length > 1 && size() > 160000) lv = lv.slice(1);
-    return JSON.stringify({v:1, sha:so.sha, name:so.name, dur:so.dur, rate:so.rate, n:so.P.n, bpm:so.bpm || 0, beats:(so.beats || []).map(t => Math.round(t * 1e4) / 1e4), lv:lv.map(l => ({bin:l.bin, mn:l.mn.map(b64), mx:l.mx.map(b64)}))});
+    return JSON.stringify({v:1, sha:so.sha, name:so.name, dur:so.dur, rate:so.rate, n:so.P.n, bpm:so.bpm || 0, beats:(so.beats || []).map(t => Math.round(t * 1e4) / 1e4), snd:so.snd || null, lv:lv.map(l => ({bin:l.bin, mn:l.mn.map(b64), mx:l.mx.map(b64)}))});
   }
   static trUnpack(text) {
     const o = JSON.parse(text), un = s => { const b = atob(s), f = new Float32Array(b.length); for (let i = 0; i < b.length; i++) { const v = b.charCodeAt(i); f[i] = (v > 127 ? v - 256 : v) / 127; } return f; };
     if (!o || o.v !== 1 || !Array.isArray(o.lv) || !o.lv.length) return null;
-    return {dur:+o.dur, rate:+o.rate, bpm:+o.bpm || 0, beats:Array.isArray(o.beats) ? o.beats.map(Number) : [], P:{n:+o.n, lv:o.lv.map(l => ({bin:l.bin, mn:l.mn.map(un), mx:l.mx.map(un)}))}};
+    return {dur:+o.dur, rate:+o.rate, bpm:+o.bpm || 0, beats:Array.isArray(o.beats) ? o.beats.map(Number) : [], snd:o.snd && o.snd.v === 1 ? o.snd : null, P:{n:+o.n, lv:o.lv.map(l => ({bin:l.bin, mn:l.mn.map(un), mx:l.mx.map(un)}))}};
   }
   trCacheLoad(so) {
     try { const t0 = performance.now(), text = localStorage.getItem(Component.SONGC + so.sha); if (!text) return false; const c = Component.trUnpack(text); if (!c) return false;
-      Object.assign(so, {P:c.P, rate:c.rate, dur:c.dur, bpm:c.bpm, beats:c.beats.length ? c.beats : null, bars:null, state:c.beats.length ? 'done' : 'beats', cached:true, cacheMs:performance.now() - t0}); return true; } catch (x) { return false; }
+      Object.assign(so, {P:c.P, rate:c.rate, dur:c.dur, bpm:c.bpm, beats:c.beats.length ? c.beats : null, snd:so.snd || c.snd, bars:null, state:c.beats.length ? 'done' : 'beats', cached:true, cacheMs:performance.now() - t0}); return true; } catch (x) { return false; }
   }
   trCacheSave(so) { try { if (so.sha && so.P && so.state === 'done' && so.sha.length === 64) this.persist(Component.SONGC + so.sha, Component.trPack(so)); } catch (x) {} }
   static async trSha(f) { try { const h = await crypto.subtle.digest('SHA-256', await f.arrayBuffer()); return [...new Uint8Array(h)].map(x => x.toString(16).padStart(2, '0')).join(''); } catch (x) { return 'f' + f.size + '-' + f.name; } }
@@ -3091,7 +3108,7 @@ class Component extends DCLogic {
     (this.songs || (this.songs = {}))[so.name] = so;
     so.tIn = tIn; so.openMs = null; so.shaMs = performance.now() - tIn;   // the chosen file to its waveform drawn (trPaint notes it)
     if (k >= this.rlLanes()) return; const was = this.stmtSongOf(k); this.rlStop(); if (k !== (this.rlLane || 0)) { this.rlLane = k; }
-    this.trSongSet(k, so); this.cutChanged(0); if (so.P) { this.trKey = null; this.trPaint(); }   // drawn now when it's known (the cache, or read before)
+    this.trSongSet(k, so); this.cutChanged(0); if (so.P) { this.trKey = null; this.trPaint(); setTimeout(() => this.trSound(so), 0); }   // drawn now when it's known (the cache, or read before); then the Mac's reading, once per song
     this.flash('♪ ' + so.name + ' under ' + this.rlLaneName(k) + (was && was !== so.name ? ' instead of ' + was : ''), 2600);
   }
   // the lane's song set (so) or taken off (null): timeline's lane.song for a variant (one 'cut' step), cutSong.picks for
@@ -3104,13 +3121,28 @@ class Component extends DCLogic {
     else { const prev = cur ? {...cur} : null; this.cutSong = {...(this.cutSong || {}), picks:next}; this.stmtSave(); this.setState(st => ({undo:[...st.undo, {k:'picks', prev, next:next ? {...next} : null, say:name ? 'song ' + name + ' under Picks' : 'no song under Picks'}], redo:[]})); }
     this.rlMu = null; this.stmtSongGo(); this.songV = (this.songV || 0) + 1; this.trKey = null; this.rlUi();
   }
+  // the Mac's reading of a song (skimSound), asked once: the file's bytes go as base64 (the op reads them from a temporary
+  // copy and keeps only the answer); an answer for other bytes (sha) is not taken. Nothing waits on it: the rows fill in.
+  async trSound(so) {
+    const v = typeof window !== 'undefined' && window.lumina && window.lumina.video; if (!v || typeof v.sound !== 'function' || !so.file || so.snd || so.sndAsk) return;
+    if (so.file.size > 96 * 1048576) { so.sndErr = 'over 96 MB'; return; }
+    so.sndAsk = true; const t0 = performance.now();
+    try {
+      const b64 = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => { const x = String(r.result); res(x.slice(x.indexOf(',') + 1)); }; r.onerror = () => rej(r.error); r.readAsDataURL(so.file); });
+      const a = await v.sound({name:so.file.name, b64});
+      if (!a || a.error) { so.sndErr = (a && a.error) || 'no answer'; return; }
+      if (a.sha && so.sha && so.sha.length === 64 && a.sha !== so.sha) { so.sndErr = 'an answer for other bytes'; return; }
+      so.snd = Component.trSndKeep(a); so.sndMs = performance.now() - t0; so.bars = null; this.trCacheSave(so);
+      this.songV = (this.songV || 0) + 1; this.trKey = null; if (this.rlCv) this.cutChanged(); this.trPaint(); this.rlUi();
+    } catch (x) { so.sndErr = String((x && x.message) || x); } finally { so.sndAsk = false; }
+  }
   async trDecode(so) {
     const AC = window.AudioContext || window.webkitAudioContext;
     try {
       if (!AC) throw new Error('no audio'); const t0 = performance.now(); let ac; try { ac = new AC({sampleRate:Component.TR.rate}); } catch (x) { ac = new AC(); } let ab; try { ab = await ac.decodeAudioData(await so.file.arrayBuffer()); } finally { try { ac.close(); } catch (x) {} }
       const chs = []; for (let ch = 0; ch < Math.min(2, ab.numberOfChannels); ch++) chs.push(ab.getChannelData(ch));
       so.ab = ab; so.chs = chs; so.rate = ab.sampleRate; so.dur = ab.duration; so.decodeMs = performance.now() - t0; const t1 = performance.now(); so.P = Component.trPeaks(chs); so.peaksMs = performance.now() - t1;
-      this.songV = (this.songV || 0) + 1; this.trKey = null; this.trPaint();
+      this.songV = (this.songV || 0) + 1; this.trKey = null; this.trPaint(); setTimeout(() => this.trSound(so), 0);   // drawn; now the Mac's reading
       if (!(so.cached && so.beats)) {
         await new Promise(r => setTimeout(r, 30));   // the waveform on screen first
         const t2 = performance.now(), n = ab.length, x = new Float32Array(n); for (let ch = 0; ch < ab.numberOfChannels; ch++) { const d = ab.getChannelData(ch); for (let i = 0; i < n; i++) x[i] += d[i] / ab.numberOfChannels; }
@@ -3305,7 +3337,7 @@ class Component extends DCLogic {
   // where each row sits on the widget: [{id, t, y, h}] below the waveform, and the widget's height
   trLay() { const T = Component.TR; let y = T.ruler + T.wave + 8; const L = this.trRowsOn().map(r => { const o = {...r, y}; y += r.h + 2; return o; }); return {L, H:y + 2}; }
   trRowGo(id) { const o = this.trOff || (this.trOff = {}); o[id] = !o[id]; this.trKey = null; this.rlUi(); setTimeout(() => this.trPaint(), 0); }
-  trRowData(id) { const mu = this.rlMu; if (!mu) return null; if (id === 'beats') return mu.beats && mu.beats.length ? mu.beats : null; if (id === 'bars') { const so = mu.song || mu, B = Component.trEff(so); return B && B.length ? Component.trBarsOf(so) : null; } if (id === 'mine') { const so = mu.song || mu; return so.fix && so.fix.beats && so.fix.beats.length ? so.fix.beats : null; } return null; }
+  trRowData(id) { const mu = this.rlMu; if (!mu) return null; if (id === 'beats') { const B = Component.trFound(mu.song || mu); return B && B.length ? B : null; } if (id === 'phrases') { const q = ((mu.song || mu).snd || {}).phrases; return q && q.length ? q : null; } if (id === 'loud') { const l = ((mu.song || mu).snd || {}).lufs; return l && l.short.length ? l : null; } if (id === 'bars') { const so = mu.song || mu, B = Component.trEff(so); return B && B.length ? Component.trBarsOf(so) : null; } if (id === 'mine') { const so = mu.song || mu; return so.fix && so.fix.beats && so.fix.beats.length ? so.fix.beats : null; } return null; }
   trRowsPaint(g, v, W, X) {
     const mu = this.rlMu, off = (mu && mu.off) || 0, font = '11px -apple-system,BlinkMacSystemFont,sans-serif'; g.font = font;
     for (const r of this.trLay().L) {
@@ -3316,15 +3348,27 @@ class Component extends DCLogic {
         if (!D) { g.fillStyle = '#6F6B65'; g.fillText(tp.length ? this.plural(tp.length, 'tap') + ' · keep tapping B on the beat (four steady taps make a grid)' : 'play, then tap B on the beat · or drag a tick on the beats row', 78, y + 15); }
       }
       else if (r.id === 'beats' && D) { g.fillStyle = 'rgba(239,236,230,0.6)'; for (let i = 0; i < D.length; i++) { const t = D[i] - off; if (t < v.a || t > v.b) continue; const x = Math.round(X(t)); g.fillRect(x, y + (i % 4 ? 7 : 3), 1, i % 4 ? h - 10 : h - 6); } }
+      else if (r.id === 'phrases' && D) {
+        for (let i = 0; i < D.length; i++) { const a = D[i][0] - off, b = D[i][1] - off; if (b < v.a || a > v.b) continue; const x0 = Math.round(X(a)), x1 = Math.round(X(b));
+          g.fillStyle = i % 2 ? 'rgba(127,178,255,0.10)' : 'rgba(127,178,255,0.20)'; g.fillRect(x0, y, Math.max(1, x1 - x0), h); g.fillStyle = 'rgba(127,178,255,0.7)'; g.fillRect(x0, y, 1, h);
+          if (x1 - x0 > 16) { g.fillStyle = '#B8B3AB'; g.fillText(String(i + 1), x0 + 3, y + 14); } }
+      }
+      else if (r.id === 'loud' && D) {   // short-term loudness (3 s), −40 LUFS at the floor to 0 at the top; −70 is silence
+        const S = D.short, st = D.step || 0.1, Y = l => y + h - 1 - Math.max(0, Math.min(1, (l + 40) / 40)) * (h - 2);
+        g.fillStyle = 'rgba(239,236,230,0.28)'; g.beginPath(); g.moveTo(0, y + h);
+        for (let x = 0; x <= W; x += 2) { const t = v.a + (x / W) * (v.b - v.a) + off, l = S[Math.max(0, Math.min(S.length - 1, Math.round(t / st)))]; g.lineTo(x, l <= -69 ? y + h : Y(l)); }
+        g.lineTo(W, y + h); g.closePath(); g.fill();
+        if (D.integrated != null) { g.fillStyle = 'rgba(255,210,122,0.7)'; g.fillRect(0, Math.round(Y(D.integrated)), W, 1); }
+      }
       else if (r.id === 'bars' && D) {
         const px = W / Math.max(1e-9, v.b - v.a), w = D.length > 1 ? (D[1].a - D[0].a) * px : W, every = w >= 22 ? 1 : Math.pow(2, Math.ceil(Math.log2(22 / Math.max(0.1, w))));
         for (const bar of D) { const a = bar.a - off, b = bar.b - off; if (b < v.a || a > v.b) continue; const x0 = Math.round(X(a)), x1 = Math.round(X(b));
           g.fillStyle = bar === this.trBarOn ? 'rgba(255,210,122,0.28)' : bar.n % 2 ? 'rgba(239,236,230,0.07)' : 'rgba(239,236,230,0.13)'; g.fillRect(x0, y, Math.max(1, x1 - x0), h); g.fillStyle = 'rgba(239,236,230,0.45)'; g.fillRect(x0, y, 1, h);
           if ((bar.n - 1) % every === 0) { g.fillStyle = bar === this.trBarOn ? '#FFD27A' : '#B8B3AB'; g.fillText(String(bar.n), x0 + 3, y + 15); } }
       }
-      else if (!D && r.id !== 'mine') { g.fillStyle = '#6F6B65'; g.fillText(mu && mu.state === 'beats' && (r.id === 'beats' || r.id === 'bars') ? 'finding the beat…' : 'not measured', 78, y + Math.min(15, h - 5)); }
+      else if (!D && r.id !== 'mine') { g.fillStyle = '#6F6B65'; g.fillText(mu && mu.state === 'beats' && (r.id === 'beats' || r.id === 'bars') ? 'finding the beat…' : mu && (mu.song || mu).sndAsk ? 'the Mac is listening…' : 'not measured', 78, y + Math.min(15, h - 5)); }
       // the row's name, over its left end
-      const name = r.t + (r.id === 'beats' && D ? ' · page' : '') + (r.id === 'mine' && D ? ' · answer key' : ''); g.font = '600 ' + font; const nw = g.measureText(name).width + 10; g.fillStyle = 'rgba(27,26,25,0.85)'; g.fillRect(0, y, nw, Math.min(h, 18)); g.fillStyle = '#9A958D'; g.fillText(name, 5, y + 13); g.font = font;
+      const sk = mu && Component.trSndSrc((mu.song || mu).snd), name = r.t + (r.id === 'beats' && D ? ' · ' + ({grid:'Mac grid', beatthis:'Beat This!', skim:'Mac'}[sk] || 'page') : '') + (r.id === 'mine' && D ? ' · answer key' : '') + (r.id === 'loud' && D && D.integrated != null ? ' · ' + D.integrated.toFixed(1) + ' LUFS' : ''); g.font = '600 ' + font; const nw = g.measureText(name).width + 10; g.fillStyle = 'rgba(27,26,25,0.85)'; g.fillRect(0, y, nw, Math.min(h, 18)); g.fillStyle = '#9A958D'; g.fillText(name, 5, y + 13); g.font = font;
     }
   }
   // Drag a tick (on the beats row or your beats row) to move it: your beats start as a copy of the found ones. One undo
@@ -3332,10 +3376,10 @@ class Component extends DCLogic {
   trTickHit(e) {
     const cv = this.trCv, mu = this.rlMu; if (!cv || !mu) return false; const so = mu.song || mu, R = cv.getBoundingClientRect(), y = e.clientY - R.top;
     const row = this.trLay().L.find(r => (r.id === 'beats' || r.id === 'mine') && y >= r.y && y <= r.y + r.h); if (!row) return false;
-    const B = row.id === 'mine' ? (so.fix && so.fix.beats) : so.beats; if (!B || !B.length) return false;
+    const B = row.id === 'mine' ? (so.fix && so.fix.beats) : Component.trFound(so); if (!B || !B.length) return false;
     const v = this.trView(), px = (v.b - v.a) / Math.max(1, R.width), t = v.a + (e.clientX - R.left) * px + (mu.off || 0); let i = -1, best = 5 * px;
     for (let j = 0; j < B.length; j++) { const d = Math.abs(B[j] - t); if (d <= best) { best = d; i = j; } } if (i < 0) return false;
-    const was = so.fix && so.fix.beats && so.fix.beats.length ? JSON.parse(JSON.stringify(so.fix)) : null, base = was || {beats:so.beats.slice(), d0:0, by:{tap:0, drag:0}};
+    const was = so.fix && so.fix.beats && so.fix.beats.length ? JSON.parse(JSON.stringify(so.fix)) : null, base = was || {beats:Component.trFound(so).slice(), d0:Component.trFoundD0(so), by:{tap:0, drag:0}};
     if (row.id === 'beats' && was) { let k = -1, bd = 5 * px; for (let j = 0; j < base.beats.length; j++) { const d = Math.abs(base.beats[j] - B[i]); if (d <= bd) { bd = d; k = j; } } if (k < 0) return false; i = k; }
     this.trTick = {so, i, t:base.beats[i], t0:base.beats[i], base, was, x0:e.clientX, px}; this.trKey = null; this.trPaint(); return true;
   }
@@ -3474,7 +3518,7 @@ class Component extends DCLogic {
     const mu = this.rlMu, S = this.trStats || {paint:[], zoom:[], lat:[], work:[], wait:[], base:[], out:[]}, v = this.trCv ? this.trView() : null;
     const lanes = Array.from({length:this.rlLanes()}, (_, k) => ({name:this.rlLaneName(k), tr:{name:this.stmtSongOf(k) || '', song:(this.trSongObj(k) || {}).sha || (this.rlSongOf(k) || {}).sha || null}, here:!!this.rlSongOf(k), shots:this.rlLaneShots(k).map(x => ({id:x.id, at:Math.round(x.at * 1000) / 1000, len:Math.round(x.len * 1000) / 1000, pin:x.pin || 0, bars:x.bars || 0}))}));
     return {lane:this.rlLane || 0, lanes, undo:this.state.undo.length, at:this.trVals().trAt, on:!!this.trCv, song:mu ? {name:mu.name, state:mu.state, dur:mu.dur || 0, rate:mu.rate || 0, ch:mu.chs ? mu.chs.length : 0, peaks:!!mu.P, peaksMs:mu.peaksMs || 0, decodeMs:mu.decodeMs || 0, beatsMs:mu.beatsMs || 0, cached:!!mu.cached, cacheMs:mu.cacheMs || 0, decoded:!!mu.chs, openMs:mu.openMs == null ? null : mu.openMs, shaMs:mu.shaMs || 0, off:mu.off || 0} : null,
-      view:v, full:this.trCv ? this.trFull() : null, sel:this.trSel || null, fix:mu && (mu.song || mu).fix ? JSON.parse(JSON.stringify((mu.song || mu).fix)) : null, taps:this.trTaps ? this.trTaps.t.slice() : [], found:mu && mu.beats ? mu.beats.length : 0, beats0:mu && mu.beats ? mu.beats.slice(0, 64) : [], sha:mu ? (mu.song || mu).sha || null : null, lay:this.trLay().L.map(r => ({id:r.id, y:r.y, h:r.h})), bar:this.trBarOn ? {...this.trBarOn} : null, rows:this.trRowsOn().map(r => r.id), t:this.rlT || 0, playing:!!this.rlPlaying, rate:this.rlRate || 1, stats:JSON.parse(JSON.stringify(S))};
+      view:v, full:this.trCv ? this.trFull() : null, sel:this.trSel || null, fix:mu && (mu.song || mu).fix ? JSON.parse(JSON.stringify((mu.song || mu).fix)) : null, taps:this.trTaps ? this.trTaps.t.slice() : [], found:mu && mu.beats ? mu.beats.length : 0, snd:mu && (mu.song || mu).snd ? (sn => ({src:Component.trSndSrc(sn), beats:(Component.trFound(mu.song || mu) || []).length, bars:Component.trBarsOf(mu.song || mu).length, phrases:(sn.phrases || []).length, lufs:sn.lufs ? sn.lufs.short.length : 0, integrated:sn.lufs ? sn.lufs.integrated : null, ms:(mu.song || mu).sndMs || 0}))((mu.song || mu).snd) : null, sndErr:mu ? (mu.song || mu).sndErr || null : null, beats0:mu && mu.beats ? mu.beats.slice(0, 64) : [], sha:mu ? (mu.song || mu).sha || null : null, lay:this.trLay().L.map(r => ({id:r.id, y:r.y, h:r.h})), bar:this.trBarOn ? {...this.trBarOn} : null, rows:this.trRowsOn().map(r => r.id), t:this.rlT || 0, playing:!!this.rlPlaying, rate:this.rlRate || 1, stats:JSON.parse(JSON.stringify(S))};
   }
   trRowVals() {
     const on = new Set(this.trRowsOn().map(r => r.id));

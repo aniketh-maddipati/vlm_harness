@@ -98,9 +98,21 @@ show's song and follows ↑ ↓; the view and the I O loop are reel time and sta
 
 ## The bridge (sound-sync owns the analysis)
 
-`lumina.video.sound({path} | {name, b64})` → `skimSound`:
-`{v:1, sha, dur, rate, bpm, beats:{skim, beatthis}, downbeats:{skim, beatthis}, bars, phrases:[[a,b]], lufs:{step,
-short, integrated}, labels:[{a,b,kind,p}]}`. Any field may be missing. The page draws only what is there.
+`lumina.video.sound({path} | {name, b64})` → `skimSound` (sound-sync, 5c103a9c):
+`{v:1, key, sha, dur, rate, bpm, learned, beats:{skim, beatthis, grid}, downbeats:{…}, bars, phrases:[[a,b]],
+lufs:{step:0.1, window:3, short, integrated}, labels:null}`, or `{v:1, error}`. Times are seconds from the file's start.
+
+The page (slice 5, `trSound`): a chosen song is sent once as `{name, b64}`, after its waveform is drawn. An answer
+whose sha is not the song's is not taken. What is kept (`trSndKeep`, numbers only) goes into the song's cache entry,
+so a song read again sends nothing. Shown beats: grid, else Beat This!, else the Mac's own, else the page's. Your beats
+(the answer key) win over all of them. Snapping, pins and bars use the same beats, and bars come from the shown row's
+downbeats. Rows:
+- phrases: the ranges, numbered.
+- loudness: short-term from −40 to 0 LUFS, −70 drawn as silence, the integrated value as a gold line and in the
+  row's name.
+- beats: the row's name says which source.
+A tick dragged on the beats row copies the shown beats into your beats. Without the op (the web preview) the page's
+own beats stay. Test: `Tests/web/skim-track-sound-browser.mjs`, with the op stood in.
 
 ## Slices
 
