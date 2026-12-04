@@ -26,7 +26,7 @@ export LUMINA_PAGE=skim
 FROM="$ROOT/design/handoff/lumina-skim"
 TO="$ROOT/Lumina/Sets/Web"
 RES="$LUMINA_DEV_CACHE/DD/Build/Products/Debug/Lumina.app/Contents/Resources"
-FILES=("Lumina Skim v3.dc.html" "lumina-video-data-mvp.js")
+FILES=("Lumina Skim v3.dc.html" "lumina-video-data-mvp.js" "lumina-cut.js")
 
 # One file into one folder, whole or not at all (a temp name the watchers skip, then a rename).
 put() { cp "$1" "$2/.$3.part" && mv -f "$2/.$3.part" "$2/$3"; }

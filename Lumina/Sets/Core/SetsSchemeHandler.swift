@@ -30,7 +30,7 @@ nonisolated final class SetsSchemeHandler: NSObject, WKURLSchemeHandler {
     /// It reads clips through WebKit's own `<video>` from a folder the user picks, with no plumbing yet.
     /// support.js is Pick's, byte for byte.
     static let skimPageFile = "Lumina Skim v3.dc.html"
-    static let skimFiles = [skimPageFile, "lumina-video-data-mvp.js"]
+    static let skimFiles = [skimPageFile, "lumina-video-data-mvp.js", "lumina-cut.js"]
     static let vendorFiles = ["react.production.min.js", "react-dom.production.min.js"]
     /// A Debug-only prototype: the minimal ingest (drop anything, one line, counts as sets). Scripts/dev-ingest.sh's
     /// "Lumina Ingest" app (`LUMINA_PAGE=ingest`) shows it on Skim's side, so no plumbing and no Edit canvas.
