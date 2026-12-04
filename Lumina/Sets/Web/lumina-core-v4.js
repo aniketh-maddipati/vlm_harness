@@ -21,7 +21,7 @@ function parseHead(u8,size){ if(!u8||u8.length<8) return null; const dv=new Data
       if(cmp===1&&nst===1&&pm===2&&(spp===3||spp===4)&&bps===8&&iw&&ih&&soA&&slA&&soA.length===slA.length){ const L=soA.map((x,i)=>[x,slA[i]]); if(fit(L)) rgbs.push({parts:L,w:iw,h:ih,spp}); }
       if(jo&&jl&&jo+jl<=size&&(!in_(jo)||u8[jo]===0xFF&&u8[jo+1]===0xD8)) jpgs.push([jo,jl]); if((cmp===6||cmp===7)&&nst===1&&so&&sl&&so+sl<=size&&(!in_(so)||u8[so]===0xFF&&u8[so+1]===0xD8)) jpgs.push([so,sl]); subs.forEach(s=>walk(s,d+1)); walk(g32(off+2+n*12),d+1); };
     walk(g32(4),0); jpgs.sort((a,b)=>b[1]-a[1]); o.preview=jpgs[0]||null; o.previews=jpgs.slice(0,4); const area=x=>x.w*x.h; parts.sort((a,b)=>area(b)-area(a)); rgbs.sort((a,b)=>area(b)-area(a)); o.pvParts=o.preview?null:parts[0]||null; o.pvRGB=o.preview?null:rgbs[0]||null;
-    o.bytes=size||null; ['fnum','model','make','fl35','w','h','lens','serial','program','wb','flash','ev','dng'].forEach(k=>{ if(o[k]===undefined) o[k]=null; }); Object.assign(o,{releaseMode2:null,seqImage:null,seqLength:null,shotSincePower:null,focusMode:null,seqNumber:null,style:null}); if(o._mn) try{ sonyMN(u8,dv,le,o._mn[0],o); }catch(_){} delete o._mn; return o; }
+    o.bytes=size||null; ['fnum','model','make','fl35','w','h','lens','serial','program','wb','flash','ev','dng'].forEach(k=>{ if(o[k]===undefined) o[k]=null; }); Object.assign(o,{releaseMode2:null,seqImage:null,seqLength:null,shotSincePower:null,focusMode:null,seqNumber:null,style:null,af:null}); if(o._mn) try{ sonyMN(u8,dv,le,o._mn[0],o); }catch(_){} delete o._mn; return o; }
 // Preview from pieces (pvParts) or, failing that, the uncompressed RGB thumbnail (pvRGB, low-res stand-in) → JPEG Blob. Browser only.
 async function assemblePreview(f,m){ const rd=async(o,l)=>new Uint8Array(await f.slice(o,o+l).arrayBuffer()), out=c=>new Promise(r=>c.toBlob(r,'image/jpeg',0.9));
   if(m.pvParts) try{ const P=m.pvParts, c=document.createElement('canvas'); c.width=P.w; c.height=P.h; const x=c.getContext('2d'), across=P.tiled?Math.ceil(P.w/P.tw):1;
@@ -35,12 +35,14 @@ async function assemblePreview(f,m){ const rd=async(o,l)=>new Uint8Array(await f
 let _sonyDec=null;
 function sonyMN(u8,dv,le,mo,o){ if(mo+14>u8.length) return; const hdr=String.fromCharCode(...u8.subarray(mo,mo+4))==='SONY'; const ifd=hdr?mo+12:mo, g16=p=>dv.getUint16(p,le), g32=p=>dv.getUint32(p,le), n=g16(ifd); if(!n||n>400||ifd+2+n*12>u8.length) return;
   for(let i=0;i<n;i++){ const e=ifd+2+i*12, tag=g16(e), type=g16(e+2), cnt=g32(e+4), vo=e+8, v16=()=>type===3?g16(vo):type===4?g32(vo):u8[vo];
-    if(tag===0xB04A) o.seqNumber=v16(); else if(tag===0x201B) o.focusMode=u8[vo]; else if(tag===0xB020&&type===2&&cnt>1&&cnt<=64){ const p=cnt<=4?vo:g32(vo); if(p+cnt<=u8.length){ const s=String.fromCharCode(...u8.subarray(p,p+cnt)).replace(/\0[\s\S]*$/,'').trim(); if(s) o.style=s; } } else if(tag===0x9400&&cnt>=0x20){ const p=g32(vo); if(p+0x20>u8.length) continue;
+    if(tag===0xB04A) o.seqNumber=v16(); else if(tag===0x201B) o.focusMode=u8[vo]; else if((tag===0x2027||tag===0x204A&&!o._af)&&type===3&&cnt===4){ const p=g32(vo); if(p+8<=u8.length){ const w=g16(p),h=g16(p+2),x=g16(p+4),y=g16(p+6); if(w>0&&h>0&&x<=w&&y<=h) o._af=[x/w,y/h]; } } else if(tag===0xB020&&type===2&&cnt>1&&cnt<=64){ const p=cnt<=4?vo:g32(vo); if(p+cnt<=u8.length){ const s=String.fromCharCode(...u8.subarray(p,p+cnt)).replace(/\0[\s\S]*$/,'').trim(); if(s) o.style=s; } } else if(tag===0x9400&&cnt>=0x20){ const p=g32(vo); if(p+0x20>u8.length) continue;
       if(!_sonyDec){ _sonyDec=new Uint8Array(256); for(let c=0;c<256;c++) _sonyDec[c]=c; for(let c=0;c<249;c++) _sonyDec[(c*c*c)%249]=c; }
       const d=Array.from(u8.subarray(p,p+0x20),x=>_sonyDec[x]), u32=k=>(le?d[k]|d[k+1]<<8|d[k+2]<<16|d[k+3]<<24:d[k]<<24|d[k+1]<<16|d[k+2]<<8|d[k+3])>>>0;
       if([0x23,0x24,0x26,0x28,0x31,0x32,0x33].includes(u8[p])){ const si=u32(0x12), sl=d[0x1E], sp=u32(0x0A);
         o.releaseMode2=d[0x09]<64?d[0x09]:null; o.seqImage=sl>1&&si<100000?si+1:null; o.seqLength=sl>0?sl:null; o.shotSincePower=sp>0&&sp<1e7?sp:null; } } }
-  if(o.seqImage==null&&o.seqNumber!=null&&o.seqNumber<65535) o.seqImage=o.seqNumber||null; }
+  if(o.seqImage==null&&o.seqNumber!=null&&o.seqNumber<65535) o.seqImage=o.seqNumber||null;
+  // 0x2027 FocusLocation (0x204A FocusLocation2 where it is missing): the sensor's width, height and the AF point's x, y, as stored; here 0–1 and turned upright with the photo
+  if(o._af){ const [x,y]=o._af, r=v=>Math.round(v*10000)/10000, t=o.orient===3?[1-x,1-y]:o.orient===6?[1-y,x]:o.orient===8?[y,1-x]:[x,y]; o.af=[r(t[0]),r(t[1])]; } delete o._af; }
 
 // Preview bitmap → mean luminance 0–1, Laplacian variance (focus), % clipped pixels (clip: all three channels at 250 or more;
 // hi: any channel, the measure the large view reports as 'clipped').
