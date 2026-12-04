@@ -64,6 +64,22 @@ await wait(1300); s = await st();
 ok(!s.chip && s.shown === 2 && s.undo === s0.undo + 1, 'the planner\'s plan replaces it: the 2 evening photos, one undo step', s);
 await key('Escape', 300); await L(() => __lumina.logic().undo()); await wait(300); s = await st();
 ok(s.undo === s0.undo && s.shown == null, 'one ⌘Z takes the whole ask back', s);
+await home(); await settle();
+// 2b. the chip goes when its ask does (live loop on 113e12dd: "refining…" under the emptied line after a ⏎ keep): a decision
+// made by key after the line's answer, or another ask typed; the planner's late plan doesn't replace a step the owner made since
+bridge.plannerMs = 1500; await wait(5200);
+await key('Slash', 300); await type('the after dark frames'); await key('Enter', 250); s = await st();
+ok(s.chip, 'the chip while the planner works', s);
+await L(() => { const l = __lumina.logic(); l.setState({ ask: Object.assign({}, l.state.ask || {}, { q: 'day 2' }) }); }); await wait(150); s = await st();
+ok(!s.chip, 'another ask typed: the chip is gone', s);
+await wait(1700); await key('Escape', 200); await key('Escape', 200); await home(); await settle();
+s0 = await st(); await wait(5200);
+await key('Slash', 300); await type('the dusky frames'); await key('Enter', 250);
+await L(() => { const l = __lumina.logic(), id = l.data.order[0]; l.apply({ marks: Object.assign({}, l.state.marks, { [id]: 'keep' }) }, 'keep', false); }); await wait(150); s = await st();
+ok(!s.chip, 'a keep after the line\'s answer: the chip is gone', s);
+await wait(1700); s = await st();
+ok(!s.chip && s.undo === s0.undo + 2, 'the planner\'s late plan doesn\'t replace the keep (the line\'s answer and the keep, two steps)', s);
+await L(() => { const l = __lumina.logic(); l.undo(); l.undo(); }); await wait(200); bridge.plannerMs = 900; await home(); await settle();
 await settle(); rec = logs().filter(r => r.q === 'the after dark frames').pop();
 ok(rec && rec.level === 'planner' && rec.program && rec.program.do[0].op === 'view', 'the log names the planner and its program', rec);
 await home(); bridge.plannerMs = 0;
