@@ -112,3 +112,19 @@ export function pool(list) {
   for (const x of list) for (const k of Object.keys(s)) s[k] += x[k] || 0;
   return { ...prf(s.tp, s.fp, s.fn), tn: s.tn, frames: s.frames, kept: s.tp + s.fn, auto: s.tp + s.fp, keepRate: div(s.tp + s.fn, s.frames), autoRate: div(s.tp + s.fp, s.frames) };
 }
+
+// Hand-labelled pairs ("same picture?", one person, blind; labels/ under the eval's folder). pairs:
+// [{a, b, weight, label: 'same' | 'different' | 'unsure', miss}] with weight = how many consecutive pairs
+// of the shoots the sampled pair stands for. stackOf: Map path → stack label. Unsure pairs and pairs of
+// frames not scored in this run are left out. Precision / recall are weighted back to all pairs;
+// counts are the labelled pairs themselves. miss: same-picture pairs where one frame is a miss.
+export function labelled(pairs, stackOf) {
+  const R = pairs.filter(p => (p.label === 'same' || p.label === 'different') && stackOf.has(p.a) && stackOf.has(p.b));
+  let tp = 0, fp = 0, fn = 0; const n = { same: 0, different: 0, stackedSame: 0, stackedDifferent: 0, missSame: 0, missStacked: 0 };
+  for (const p of R) {
+    const st = stackOf.get(p.a) === stackOf.get(p.b), same = p.label === 'same', w = p.weight ?? 1;
+    if (same) { n.same++; if (st) { n.stackedSame++; tp += w; } else fn += w; if (p.miss) { n.missSame++; if (st) n.missStacked++; } }
+    else { n.different++; if (st) { n.stackedDifferent++; fp += w; } }
+  }
+  return { pairs: R.length, ...n, ...prf(tp, fp, fn) };
+}

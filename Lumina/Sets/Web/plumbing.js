@@ -12,7 +12,7 @@
   // the Mac did not read, a session the Mac refused.
   // Result reasons are the page's REASON keys (CHANGES-v0.04 D1/D2, PARITY-v0.05 §4). The Mac's
   // other words fold into the nearest one; 'on the card' stays (the page's Save guard comes first).
-  const REASONS = ['changed on disk', 'unreadable', 'name too long', 'locked', 'read-only', 'missing', 'disk full', 'failed', 'on the card'];
+  const REASONS = ['changed on disk', 'unreadable', 'name too long', 'locked', 'read-only', 'missing', 'disk full', 'failed', 'on the card', 'read-only Downloads'];
   const reasons = r => {
     if (r && Array.isArray(r.errors)) r.errors.forEach(e => { if (e && !REASONS.includes(e.reason)) e.reason = e.reason === 'over 1 MB' ? 'unreadable' : 'failed'; });
     return r;
@@ -142,6 +142,32 @@
   const keyOf = p => { const r = (p && p.fileObj && p.fileObj.webkitRelativePath) || (p && p.path) || ''; return r ? r.split('/').slice(1).join('/') : (p && p.file) || ''; };
   const pathOf = (logic, id) => keyOf(logic.data && logic.data.byId[id]);
   const keepersOf = logic => logic.kept().map(id => pathOf(logic, id)).sort().join('\n');
+  // Edit's own store (looks, tags, keep, done, versions, per photo or per row) lives in the page's localStorage ('lumina-edit.<shoot>'),
+  // which the app's web view does not keep past a relaunch. It rides the session by path, a row's key as 'g:' + its first photo's path,
+  // and comes back into the page's store on reopen when the page has none (Sort's edited tiles and Edit both read it there).
+  const EDIT_BY = ['looks', 'tags', 'keep', 'done', 'vers'];
+  const editSnap = logic => {
+    let st = null; try { st = typeof logic.editKey === 'function' ? JSON.parse(localStorage.getItem(logic.editKey()) || 'null') : null; } catch (_) { st = null; }
+    if (!st || typeof st !== 'object') return (base && base.edit) || undefined;
+    const B = logic.data.byId, G = logic.data.G || {}, pk = k => B[k] ? keyOf(B[k]) : G[k] && G[k].frames && G[k].frames[0] && B[G[k].frames[0].id] ? 'g:' + keyOf(B[G[k].frames[0].id]) : null;
+    const out = {}; for (const f of EDIT_BY) if (st[f] && typeof st[f] === 'object') { const o = {}; for (const [k, v] of Object.entries(st[f])) { const p = pk(k); if (p) o[p] = v; } out[f] = o; }
+    if (st.cur) { const p = pk(st.cur); if (p) out.cur = p; }
+    return out;
+  };
+  const editRestore = (logic, saved) => {
+    if (!saved || typeof saved !== 'object' || typeof logic.editKey !== 'function') return;
+    try {
+      const key = logic.editKey(); if (!key || localStorage.getItem(key)) return;
+      const B = logic.data.byId, idOf = {}; for (const [id, p] of Object.entries(B)) idOf[keyOf(p)] = id;
+      const ik = p => { if (p.startsWith('g:')) { const id = idOf[p.slice(2)]; return id && B[id] ? (B[id].gid || id) : null; } return idOf[p] || null; };
+      const st = {}; let n = 0;
+      for (const f of EDIT_BY) if (saved[f] && typeof saved[f] === 'object') { const o = {}; for (const [p, v] of Object.entries(saved[f])) { const k = ik(p); if (k) { o[k] = v; n++; } } st[f] = o; }
+      if (!n) return;
+      if (saved.cur) { const k = ik(saved.cur); if (k) st.cur = k; }
+      localStorage.setItem(key, JSON.stringify(st));
+      if (typeof logic.loadEdited === 'function') logic.loadEdited();
+    } catch (_) {}
+  };
   const snapshot = logic => {
     const s = logic.state, out = { v: 2, cur: pathOf(logic, s.cur) || null, saved: savedKeepers };
     const here = new Set(Object.values(logic.data.byId).map(keyOf));
@@ -157,6 +183,7 @@
     out.ord = ord;
     // Shift Capture Time (CHANGES-v0.04 B2): the page's shifts, by photo path, kept with the session only.
     out.shifts = logic._shifts || [];
+    const es = editSnap(logic); if (es) out.edit = es;
     return out;
   };
   // The Photos / Video switch (Debug): where Pick was, kept in this window's sessionStorage (both pages share the lumina:// origin)
@@ -210,6 +237,7 @@
     const cur = saved.cur && idOf[saved.cur];
     if (cur && logic.data.byId[cur] && !live) st.cur = cur;
     logic.setState(st);
+    editRestore(logic, saved.edit);
   };
   // Session writes debounce at 500 ms after the last Edit change (addendum §6): a slider drag
   // never writes mid-drag; the look lands half a second after the thumb stops.
@@ -482,6 +510,20 @@
       const P = previewAt.get(String(rel));
       if (!P) return Promise.resolve(null);
       return native('faces', { preview: P }).then(m => (Array.isArray(m) ? m : null), () => null);
+    },
+    // Faces and how open their eyes are for a whole shoot (Debug builds: the op exists only there, and so does this),
+    // in the background from the moment it is read, a few photos at a time on the Mac, ahead of lumina.signals. opt:
+    // { rels: [photo path, …] } starts (or takes over) the fill in that order; { hold: ms } holds it that long (keys are
+    // being pressed; ≤ 10 s); { since: n } asks for the photos measured after the answer's seq n (0: everything held).
+    // Resolves to { measured, total, running, seq, photos: { path: [faces as lumina.faces gives them, each with eyes:
+    // the less open eye, height over width, about 0.3 open, under 0.15 shut, absent when unreadable] } }; null when the
+    // Mac can't answer. Kept with the shoot (faces.json), as lumina.faces is.
+    facesFill: opt => {
+      const o = opt && typeof opt === 'object' ? opt : {}, body = {};
+      if (Array.isArray(o.rels)) body.items = o.rels.map(r => previewAt.get(String(r))).filter(Boolean);
+      if (+o.hold > 0) body.hold = Math.min(10000, +o.hold);
+      if (o.since != null) body.since = Math.max(0, Math.floor(+o.since) || 0);
+      return native('facesFill', body).then(r => (r && typeof r === 'object' && !Array.isArray(r) ? r : null), () => null);
     },
     // What a photo measures, for ranking and fuzzy filters, on its embedded preview (never a RAW
     // decode; for a photo with white in it the RAW's photosites are also read, as stored). Debug builds: the op exists only there, so a Release app answers null. Takes a photo path; resolves to { v, size: [w, h], frame, grid: { columns, rows, sharp },
@@ -1009,8 +1051,9 @@ ${GLOSS}`;
   // A Release app (`loopback: false`) has no model on the Mac's loopback: no askModel, askLocate or askIndex op. The page
   // then sees no lumina.askModel / locate / askIndex, and sends a word it can't read to the image match instead.
   if (cfg.loopback === false) { delete window.lumina.askModel; delete window.lumina.locate; delete window.lumina.askIndex; }
-  // Nor, without `signals: true`, the signals ops (SetsSignals, Debug and the probe's builds): no lumina.signals / query.
+  // Nor, without `signals: true`, the signals ops (SetsSignals, SetsFaces' fill; Debug and the probe's builds): no lumina.signals / query / facesFill.
   if (cfg.signals === false) { delete window.lumina.signals; delete window.lumina.query; }
+  if (cfg.signals === false || cfg.debug === false) delete window.lumina.facesFill;   // the eyes pass: Debug builds only (SetsBridge has no facesFill in Release)
   // Parity mode (test only): the storage meter is measured the prototype's way (see patch), so the page
   // must not ask the Mac for its working files either; it asks on mount, before patch runs.
   // The Save-to dock, too: with no `files`, the page shows the prototype's demo destinations in both twins.
@@ -1093,13 +1136,28 @@ ${GLOSS}`;
     const openFolder0 = logic.openFolder.bind(logic);
     // A source added to the open shoot (a folder, or AirDrop's arrivals): its listing and the shoot's are read as
     // one, and the step stays where it is.
+    // ⌘Z takes the source back out: the shoot is read again as it was before the add (decisions come back from the
+    // session, written first), as long as nothing else was added since. Nothing on disk changes either way.
     joinSource = async L => {
+      const before = lastL;
       const had = logic.real.length, join = k => { const seen = new Set((L[k] || []).map(x => (x && x.rel) || x)); return (lastL[k] || []).filter(x => !seen.has((x && x.rel) || x)).concat(L[k] || []); };
       const U = Object.assign({}, lastL, { files: join('files'), xmp: join('xmp'), others: join('others'), skippedXmp: join('skippedXmp'), unreadableXmp: join('unreadableXmp') });
       lastL = U; stayOpen = true;
       try { await ingest(U); await afterRead(); } finally { stayOpen = false; }
       const n = (logic.real || []).length - had;
       logic.say(n > 0 ? 'added ' + n + ' photo' + (n === 1 ? '' : 's') + ' from ' + (L.source || 'that folder') : 'nothing new · those photos are in this shoot');
+      if (n <= 0) return;
+      const added = lastL, label = 'add ' + n + ' from ' + (L.source || 'that folder');
+      const fn = async () => {
+        if (lastL !== added) return logic.say('can’t take ' + (L.source || 'that folder') + ' out · more was added since');
+        if (reading) return logic.say('Still reading · try again in a moment');
+        saveNow(true);
+        lastL = before; stayOpen = true;
+        try { await ingest(before); await afterRead(); } finally { stayOpen = false; }
+        if (L.source === 'the card') cardIn = false;   // added only when it was not in (lumina.addCard)
+        logic.say('undid · ' + label + ' · ' + (logic.real || []).length + ' photos');
+      };
+      logic.setState({ undo: [...(logic.state.undo || []).slice(-99), { label, fn }], redo: [] });
     };
     logic.openFolder = async (force, at, opt) => {
       if (!force && window.lumina.willPromptAccess) {
@@ -1388,8 +1446,8 @@ ${GLOSS}`;
     };
 
     // AirDrop into Photos (BRIDGE.md "Phone upload"; the Mac's half is SetsBridge `phoneAirdrop*` and PhoneAirdrop).
-    // The Phone photos page's Watch Downloads asks the Mac to watch the folder AirDrop saves to (the folder panel
-    // once, then a bookmark). RAWs that settle there are named here and go to the page's own phoneArrived as
+    // The Phone photos page's Watch Downloads asks the Mac to watch the folder AirDrop saves to (the real ~/Downloads,
+    // read only, no panel; "change…" opens the folder panel and the folder picked, a bookmark, is watched from then on). RAWs that settle there are named here and go to the page's own phoneArrived as
     // stand-ins for Files (a name and a size, no bytes); their tiles' pictures are made by the Mac. The page's
     // Start / Add for them (phoneStart, addArrived) opens them where they are through the native read, as a folder
     // opened from the panel is read: no Finder, no panel. Files dropped or chosen on that page stay the page's own.
@@ -1414,6 +1472,9 @@ ${GLOSS}`;
       const adState = st => {
         if (!st) return st;
         if (!!logic.state.adOn !== !!st.on) logic.setState({ adOn: !!st.on });
+        // The folder watched, by name (the page's "Watching Downloads · change…").
+        const folder = st.on && typeof st.folder === 'string' ? st.folder : '';
+        if ((logic.state.adFolder || '') !== folder) logic.setState({ adFolder: folder });
         // Not on, with a reason (the folder gone, access taken away): the page's own line says it, and arrivals the
         // Mac can no longer open are taken off the page.
         if (!st.on && st.why) { const a = logic.state.adNew, rest = a ? a.files.filter(f => !(f && f.__luminaAirdrop)) : []; logic.setState({ adMsg: String(st.why), adNew: a && (rest.length || a.lossy) ? Object.assign({}, a, { files: rest }) : null }); }
@@ -1423,6 +1484,8 @@ ${GLOSS}`;
       };
       phoneAirdropTell = adArrived; phoneAirdropSay = adState;
       window.lumina.watchAirdrop = on => native('phoneAirdrop', { on: !!on }).then(adState);
+      // "change…": the folder panel (the user's click), at the folder watched now; cancel changes nothing.
+      window.lumina.airdropChange = () => native('phoneAirdrop', { change: true }).then(adState);
       // The open shoot is one of arrivals: more of them join it. Any other shoot is closed (and saved) for theirs.
       Object.defineProperty(window.lumina, 'airdropShoot', { configurable: true, get: () => !!shootId && shootId === phoneAirdropShoot });
       const adOpen = async () => {
@@ -1523,7 +1586,13 @@ ${GLOSS}`;
       }
       const r = reasons(await native('writeSidecars', { root, files: list, dir: typeof dir === 'string' ? dir : '', ask: dir === null }));
       if (r && r.aborted) return r;
-      if (r && !(r.errors || []).length && (r.n || 0) > 0) savedKeepers = keepersOf(logic);
+      // Saved keepers: every keeper whose sidecar is on disk, added up over saves (⌘S saves a row, a stack, a selection at a time).
+      if (r && (r.n || 0) > 0) {
+        const bad = new Set((r.errors || []).map(x => String((x && (x.name || x.file)) || x).split('/').pop()));
+        const S = new Set(String(savedKeepers || '').split('\n').filter(Boolean)), kept = new Set(logic.kept());
+        for (const f of files) { const id = owner[f.name]; if (id != null && kept.has(id) && !bad.has(f.name.split('/').pop())) S.add(pathOf(logic, id)); }
+        savedKeepers = [...S].sort().join('\n');
+      }
       if (r) setTimeout(saveNow, 0);
       return r;
     };
@@ -1531,20 +1600,25 @@ ${GLOSS}`;
     // "Cull This Card": the card's DCIM folder, read in place.
     const impStart = logic.impStart.bind(logic);
     Object.defineProperty(window.lumina, 'cardInShoot', { configurable: true, get: () => !!(cardIn && lastL && logic.real && logic.real.length) });
+    // Another shoot is open (Open's sources add up): the card joins it only through its tile's Add to shoot
+    // (lumina.addCard), as a tether's folder does, and Open stays up; ⌘Z takes it out again.
+    window.lumina.addCard = () => {
+      if (cfg.parity || !(lastL && logic.real && logic.real.length)) return logic.impStart();
+      if (cardIn) return logic.setView('cull');   // the card is this shoot already
+      if (reading) return logic.say('Still reading · try again in a moment');
+      saveNow(true);
+      return native('cullCard', { add: true }).then(L => {
+        if (L && L.refused) return logic.say(L.why || 'the card could not be added');
+        if (!L || !L.add) return;                // the card's panel cancelled, or the card went
+        if (!(L.files || []).length) return logic.say('no ARW or DNG on the card');
+        cardIn = true;
+        return joinSource(Object.assign({}, L, { source: 'the card' }));
+      });
+    };
     logic.impStart = v => {
-      // Another shoot is open (Open's sources add up): the card joins it, as a tether's folder does, and Open stays up.
-      if (v !== 'edit' && !cfg.parity && lastL && logic.real && logic.real.length && cardIn) return logic.setView('cull');   // the card is this shoot already
-      if (v !== 'edit' && !cfg.parity && lastL && logic.real && logic.real.length && !cardIn) {
-        if (reading) return logic.say('Still reading · try again in a moment');
-        saveNow(true);
-        return native('cullCard', { add: true }).then(L => {
-          if (L && L.refused) return logic.say(L.why || 'the card could not be added');
-          if (!L || !L.add) return;                // the card's panel cancelled, or the card went
-          if (!(L.files || []).length) return logic.say('no ARW or DNG on the card');
-          cardIn = true;
-          return joinSource(Object.assign({}, L, { source: 'the card' }));
-        });
-      }
+      // A shoot is open: Sort and Edit (⌘2, ⌘3, the steps, the shoot line's Sort) go back to it exactly as it was.
+      // A card in the slot is never added, and never opened in its place, on the way to a step.
+      if (!cfg.parity && lastL && logic.real && logic.real.length) return impStart(v);
       openInto = v === 'edit' ? 'edit' : 'cull';
       return native('cullCard', {}).then(opened => {
         if (opened) return;                       // the read lands on openInto
@@ -1604,9 +1678,9 @@ ${GLOSS}`;
   // example, match, model, planner, gate), ms per stage, how the result showed (split: the canvas laid it out; highlight: marked
   // in place; temp: a temporary view), and the outcome 30 s on: acted (a keep or reject inside the result, or Edit opened),
   // refined (a follow-up stacked on it), undone (⌘Z or esc within 10 s), retyped (a new ask sharing half its words), ignored;
-  // wrong when the owner says so (⇧⌘/, lumina.askFlag, with a note of what he meant). Labels: acted / refined good, undone /
+  // wrong when the owner says so (⌥⌘/, lumina.askFlag, with a note of what he meant). Labels: acted / refined good, undone /
   // retyped / wrong bad. No photos, no file names: photos by handle only.
-  // The owner's labels (Debug): an ask he marked wrong with ⇧⌘/ and a note of what he meant. The next time he asks the same
+  // The owner's labels (Debug): an ask he marked wrong with ⌥⌘/ and a note of what he meant. The next time he asks the same
   // words (or nearly: the same numbers, each other word the same or one letter off), the line runs what he meant instead
   // (lumina.askMeant, asked by the page's askGo before it reads the ask). Learned the moment the note is saved; the ones from
   // before come from every shoot's log (askLabels, SetsAskLog.learned) when the page loads.
@@ -1634,7 +1708,7 @@ ${GLOSS}`;
     const wordsOf = q => [...new Set(String(q).toLowerCase().match(/[a-z0-9']+/g) || [])].filter(w => !STOP.has(w));
     const shares = (a, b) => { const A = wordsOf(a), B = new Set(wordsOf(b)); return A.length > 0 && A.filter(w => B.has(w)).length / A.length >= 0.5; };
     const fresh = () => ({ typed: 0, deleted: 0, ghost: 0, ghostSeen: 0, pasted: 0, t0: null });
-    let keys = fresh(), last = null, flagLater = null;   // last: the ask settled most recently (a ⇧⌘/ after it names it)
+    let keys = fresh(), last = null, flagLater = null;   // last: the ask settled most recently (a ⌥⌘/ after it names it)
     let rephrased = [];   // asks retyped since the last one kept (their first wording is labelled by the plan the owner kept, below)
     let open = null;
     const st = s => { try { return s ? JSON.parse(JSON.stringify({ verb: s.verb || null, scope: s.scope || [], arr: s.arr || {}, unknown: s.unknown || [] })) : null; } catch (_) { return null; } };
@@ -1651,7 +1725,7 @@ ${GLOSS}`;
     const settle = (outcome, extra) => {
       const r = open; if (!r) return;
       open = null; clearTimeout(r.timer); clearTimeout(r.early); clearInterval(r.look);
-      if (FULL && r.flag && outcome !== 'wrong' && outcome !== 'left') outcome = 'wrong';   // ⇧⌘/ while the note is being written: the flag wins
+      if (FULL && r.flag && outcome !== 'wrong' && outcome !== 'left') outcome = 'wrong';   // ⌥⌘/ while the note is being written: the flag wins
       const rec = Object.assign({ q: r.q, applied: r.applied, ok: r.ok, n: r.n, of: r.of, view: r.view, surface: 'pick', after: Date.now() - r.at, outcome }, extra || {});
       if (r.ms != null) rec.ms = r.ms;
       if (r.program) rec.program = r.program;
@@ -1763,7 +1837,7 @@ ${GLOSS}`;
           else if (e.key.length === 1 && !e.metaKey && !e.ctrlKey) keys.typed++;
         }
         if (e.key === 'Enter' && inLine) { const a = current.state.ask; if (a && typeof a.q === 'string' && a.q.trim()) begin(a.q); }
-        else if (FULL && e.metaKey && e.shiftKey && (e.key === '/' || e.key === '?')) { const h = window.__lumina; if (h && typeof h.command === 'function' && h.command('askWrong')) e.preventDefault(); }   // ⇧⌘/ where no menu took it (a browser)
+        else if (FULL && e.metaKey && e.altKey && !e.shiftKey && (e.code === 'Slash' || e.key === '/' || e.key === '÷')) { const h = window.__lumina; if (h && typeof h.command === 'function' && h.command('askWrong')) e.preventDefault(); }   // ⌥⌘/ where no menu took it (a browser)
         else if (FULL && open && (e.key === 'Escape' || ((e.metaKey || e.ctrlKey) && !e.shiftKey && (e.key === 'z' || e.key === 'Z')))) { if (Date.now() - open.at <= BAD && !open.flag) settle('undone'); }
         else if (!FULL && e.key === 'Escape') settle('esc');
         else if (!FULL && (e.metaKey || e.ctrlKey) && !e.shiftKey && (e.key === 'z' || e.key === 'Z')) settle('undo');
@@ -1771,7 +1845,7 @@ ${GLOSS}`;
     }, true);
     window.addEventListener('pagehide', () => settle('left'));
     if (FULL) document.addEventListener('paste', e => { try { const el = current && current.askRef && current.askRef.current; if (el && e.target === el) { keys.pasted++; if (keys.t0 == null) keys.t0 = Date.now(); } } catch (_) {} }, true);
-    // ⇧⌘/ (Debug): the last ask was wrong. start: the open ask is held for the note (or the one settled last is named);
+    // ⌥⌘/ (Debug): the last ask was wrong. start: the open ask is held for the note (or the one settled last is named);
     // done(note): the open one settles as wrong with the note, or a line of its own names the settled one by id
     const flagStart = () => {
       if (!FULL) return null;
@@ -1814,9 +1888,9 @@ ${GLOSS}`;
   })();
   // The ask log's hook for the line's later stages (lumina.askNote({ level, ops, ms })): true when an ask is being logged.
   window.lumina.askNote = o => askLog.note(o);
-  // ⇧⌘/ (Debug): { start: true } → { q } the ask being flagged (the page asks what was meant), { note } → saved
+  // ⌥⌘/ (Debug): { start: true } → { q } the ask being flagged (the page asks what was meant), { note } → saved
   window.lumina.askFlag = o => (o && o.start ? askLog.flagStart() : askLog.flagDone(o && o.note));
-  // what the owner meant by these words, when he has said (⇧⌘/ with a note) for the same or nearly the same ask; null otherwise
+  // what the owner meant by these words, when he has said (⌥⌘/ with a note) for the same or nearly the same ask; null otherwise
   window.lumina.askMeant = q => { const m = askLabels.find(q); if (m) askLog.meant(q, m); return m; };
   if (cfg.loopback === false) { delete window.lumina.askFlag; delete window.lumina.askMeant; }
 
@@ -2663,6 +2737,14 @@ ${GLOSS}`;
     const url = renderURL(String(rel), q); thumbs.urls.set(key, url); if (thumbs.urls.size > 400) thumbs.urls.delete(thumbs.urls.keys().next().value);
     return url;
   };
+  // Sort's edited tiles (SetsEditedTiles): the photo's look on its embedded JPEG at a tile's size, on the Mac's own `.utility` queue and kept
+  // with the shoot, so Sort decodes no RAW and a reopen draws them from disk. `f`: the page's photo (path, lg, as-shot white balance), so
+  // nothing is looked up across the shoot. The same (photo, look, size) is the same URL; null when the photo has no embedded JPEG.
+  window.lumina.editedTile = (f, look, px) => {
+    if (!f || !f.path || !look) return null;
+    const pv = previewAt.get(f.path) || previewOf(f.lg); if (!pv || !(+pv.l > 0)) return null;
+    return renderURL(String(f.path), { look: macLook(look, f), px: Math.max(64, Math.min(2048, Math.round(+px || 720))), o: pv.o, l: pv.l, ori: pv.ori || 1, base: 'jpeg', lane: 'sort' });
+  };
   window.lumina.canvasRect = edit.canvasRect;
   window.lumina.drag = edit.drag;
   window.lumina.roi = edit.roi;
@@ -2727,7 +2809,7 @@ ${GLOSS}`;
       const l = current, E = window.luminaEdit;
       if (l && typeof l.flushKeys === 'function') l.flushKeys();
       if (name === 'undo') askLog.move('undo');
-      // Debug ▸ Last Ask Was Wrong… (⇧⌘/): the page asks what was meant (lumina.askFlag); a page without that box flags it as it is
+      // Debug ▸ Last Ask Was Wrong… (⌥⌘/): the page asks what was meant (lumina.askFlag); a page without that box flags it as it is
       if (name === 'askWrong') { if (typeof window.lumina.askFlag !== 'function') return false; const done = typeof window.luminaCommand === 'function' && window.luminaCommand(name);
         if (!done && window.lumina.askFlag({ start: true })) window.lumina.askFlag({ note: '' }); return true; }
       if (l && l.state.view === 'edit' && E && ['undo', 'redo', 'copy', 'paste'].includes(name) && typeof E[name] === 'function') { E[name](); return true; }
@@ -2744,8 +2826,8 @@ ${GLOSS}`;
     unsaved() {
       const l = window.__lumina.logic();
       if (!l || !l.real || !l.real.length) return 0;
-      const k = l.kept().length;
-      return k && keepersOf(l) !== savedKeepers ? k : 0;
+      const k = l.kept().length, S = new Set(String(savedKeepers || '').split('\n').filter(Boolean));
+      return k && l.kept().some(id => !S.has(pathOf(l, id))) ? k : 0;
     },
     closeShoot(opt) {
       const l = window.__lumina.logic(); if (!l) return;

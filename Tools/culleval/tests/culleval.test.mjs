@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { pairwise, splits, cutBy, picks, bestOf, pool, prf } from '../lib/score.mjs';
+import { pairwise, splits, cutBy, picks, bestOf, pool, prf, labelled } from '../lib/score.mjs';
 import { seconds, truthGroups, sameFraming, matchExports } from '../lib/truth.mjs';
 import { run, cutsFor, DESIGN } from '../lib/core.mjs';
 import { READONE, readOneHash } from '../lib/measure.mjs';
@@ -69,6 +69,19 @@ test('bestOf: only groups with exactly one keeper count', () => {
   assert.equal(b.agreement, 0.5); assert.equal(b.chance, (1 / 2 + 1 / 4) / 2);
   assert.deepEqual(b.misses, [{ ids: ['c', 'd', 'e', 'f'], pick: 'c', kept: 'd' }]);
   assert.deepEqual(b.bySize['3-5'], { oneKeeper: 1, agree: 0, agreement: 0 });
+});
+
+test('labelled: weighted precision / recall against hand labels; unsure and unscored pairs left out', () => {
+  const st = new Map([['a', 1], ['b', 1], ['c', 2], ['d', 2], ['e', 3]]);
+  const r = labelled([
+    { a: 'a', b: 'b', weight: 2, label: 'same', miss: true },     // stacked, same
+    { a: 'b', b: 'c', weight: 1, label: 'same' },                 // split, same
+    { a: 'c', b: 'd', weight: 1, label: 'different' },            // stacked, different
+    { a: 'd', b: 'e', weight: 5, label: 'unsure' },               // left out
+    { a: 'e', b: 'x', weight: 5, label: 'same' },                 // x not scored: left out
+  ], st);
+  assert.deepEqual([r.pairs, r.same, r.different, r.stackedSame, r.stackedDifferent, r.missSame, r.missStacked], [3, 2, 1, 1, 1, 1, 1]);
+  assert.equal(r.precision, 2 / 3); assert.equal(r.recall, 2 / 3);
 });
 
 test('pool: counts add, ratios are recomputed', () => {

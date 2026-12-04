@@ -58,7 +58,8 @@ struct LuminaCommands: Commands {
         }
         CommandGroup(replacing: .saveItem) {
             Button("Close Shoot") { SetsMenuModel.closeShoot() }.keyboardShortcut("w", modifiers: .command)
-            Button("Save") { send("save") }.keyboardShortcut(.return, modifiers: .command)
+            // ⌘S: Save where you are (the selection, the open stack or view, else the row): ratings and labels only.
+            Button("Save") { send("save") }.keyboardShortcut("s", modifiers: .command)
             // ⌘R is Show in Finder on Pick; on Skim (the dev app) it reloads the page, after the latest shared branch.
             // While the page shows an error, ⌘R reloads it on either page (SetsWindowController.pageError).
             if menu.pageError {
@@ -79,7 +80,7 @@ struct LuminaCommands: Commands {
             }
             // The dev app only: the last ask was wrong (the ask log's one manual label, 2026-12-03); the page asks what was meant.
             if menu.page != .skim && !menu.pageError {
-                Button("Last Ask Was Wrong…") { send("askWrong") }.keyboardShortcut("/", modifiers: [.command, .shift])
+                Button("Last Ask Was Wrong…") { send("askWrong") }.keyboardShortcut("/", modifiers: [.command, .option])   // ⌥⌘/: macOS keeps ⇧⌘/ for Help (live loop on ccbb80ac)
             }
             #endif
             // ⌥⌘R: Handoff's file view shows the row selected there in Finder (Prompt 27); on the other steps, the same as ⌘R.
@@ -122,10 +123,12 @@ struct LuminaCommands: Commands {
             Button("Open") { send("stepOpen") }.keyboardShortcut("1", modifiers: .command)
             Button("Sort") { send("stepCull") }.keyboardShortcut("2", modifiers: .command)
             Button("Edit") { send("stepEdit") }.keyboardShortcut("3", modifiers: .command)
-            Button("Save") { send("stepSave") }.keyboardShortcut("4", modifiers: .command)
+            Button("Export") { send("stepSave") }.keyboardShortcut("4", modifiers: .command)
             Divider()
             Button("Large View  Space") { send("large") }
             Button("Zoom 100%  Z") { SetsMenuModel.zoom() }
+            // Sort's edited tiles: the originals on every tile and in the large view (the page's \: a tap toggles, held while held).
+            Button("Show Originals  \\") { send("originals") }
             Divider()
             Button("Smaller Tiles  −") { send("smaller") }
             Button("Larger Tiles  =") { send("larger") }

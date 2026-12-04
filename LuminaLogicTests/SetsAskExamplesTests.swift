@@ -85,7 +85,7 @@ final class SetsAskExamplesTests: XCTestCase {
         XCTAssertFalse(h.contains { $0.example.ask == "undone one" }, "only kept asks")
     }
 
-    /// The stream's learn-at-once store (Debug): worked asks from any shoot are examples, ⇧⌘/ notes are labels, the ⏎ event
+    /// The stream's learn-at-once store (Debug): worked asks from any shoot are examples, ⌥⌘/ notes are labels, the ⏎ event
     /// never lands in a file.
     func testTheLearnedStoreTeachesAtOnce() async throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("asklearn-\(UUID().uuidString)", isDirectory: true)

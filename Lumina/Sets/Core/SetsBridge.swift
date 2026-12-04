@@ -52,7 +52,7 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     let askWords = SetsAskWords()
     /// The ask line's examples (`lumina.askExamples`, level 2): the bundled asks with known programs and the shoot's kept ones.
     let askExamples = SetsAskExamples(examples: SetsAskExamples.bundled())
-    /// Debug: the ask log's learn-at-once store beside `shoots/` (SetsAskLog.learned: worked asks and ⇧⌘/ notes from every
+    /// Debug: the ask log's learn-at-once store beside `shoots/` (SetsAskLog.learned: worked asks and ⌥⌘/ notes from every
     /// shoot); nil in Release, which learns from the open shoot's own log only.
     var askLearned: URL? {
         #if DEBUG
@@ -84,11 +84,9 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     }()
     /// The selections found in a photo's preview, for Edit's automatic masks (`lumina.masks`).
     private(set) lazy var masks = SetsMasks(ingest: ingest)
-    #if DEBUG || LUMINA_TOOLS
     /// What each photo measures (sharpness, focus, exposure, per thing found), for ranking and filters
-    /// (`lumina.signals`). Debug builds only, like the ask line that will read it.
+    /// (`lumina.signals`): Pick's first pass, tile words and S, every Lumina build (Release since 2026-12-03).
     private(set) lazy var signals = SetsSignals(ingest: ingest, masks: masks)
-    #endif
     /// Sensor dust across the frames the page names (`lumina.dust`).
     private(set) lazy var dust = SetsDust(ingest: ingest)
     /// Lumina Ingest's copy and library (Debug, `LUMINA_PAGE=ingest` only; `IngestHost`).
@@ -787,6 +785,25 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             guard let p = Self.ingestPreview(body["preview"]), let found = await faces.faces(p) else { return (NSNull(), nil) }
             saveFacesSoon()
             return (found.map(\.dictionary), nil)
+        #if DEBUG || LUMINA_TOOLS
+        case "facesFill":
+            // Faces and eyes for a whole shoot, ahead of the signals (Debug builds only; Release has no such op): with
+            // `items`, every one of those previews not yet held is measured in the background, `SetsFaces.workers` at a
+            // time (a new list takes over from the last); with `hold` (ms, ≤ 10 s) the fill waits that long (the page's
+            // keys are being pressed); always answers how far it is and the photos taken in after `since` (its `seq`), by
+            // rel, as `faces` gives them. Kept with the shoot (`faces.json`), as `faces` is.
+            if let list = body["items"] as? [[String: Any]] {
+                faces.fill(list.compactMap(Self.ingestPreview))
+            }
+            if let ms = (body["hold"] as? NSNumber)?.doubleValue, ms > 0 { faces.hold(ms / 1000) }
+            let since = (body["since"] as? NSNumber)?.intValue ?? Int.max
+            let (seq, rows) = faces.since(since)
+            let prog = faces.progress
+            if prog.running || !rows.isEmpty { saveFacesSoon() }
+            var photos: [String: Any] = [:]
+            for (p, f) in rows { photos[p.rel] = f.map(\.dictionary) }
+            return (["measured": prog.measured, "total": prog.total, "running": prog.running, "seq": seq, "photos": photos], nil)
+        #endif
         case "tags":
             // The ask line's Vision tags (every build): for each preview named, the scene's labels, the count of faces and
             // the words read in it, found on the Mac by Vision; null for one that can't be read. Nobody is recognised,
@@ -869,7 +886,7 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             if answer == nil { report.fallback(what: "ask line · askModel", from: "model on the loopback", to: "no answer", reason: "timeout, no model, or an answer of the wrong shape", duration: Date().timeIntervalSince(askT0)) }
             return (answer ?? NSNull(), nil)
         case "askLabels":
-            // The owner's labels (Debug builds only): asks he marked wrong with ⇧⌘/ and a note of what he meant, from every
+            // The owner's labels (Debug builds only): asks he marked wrong with ⌥⌘/ and a note of what he meant, from every
             // shoot's ask log in the app's own folder (SetsAskLog.learned), newest note per ask. Plumbing runs what he meant the
             // next time he asks the same words. Text only; nothing leaves the process.
             guard let url = askLearned else { return ([] as [Any], nil) }
@@ -1051,10 +1068,8 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
                 #endif
             }
             return (out, nil)
-        #if DEBUG || LUMINA_TOOLS
         case "signals":
-            // What one photo measures, for ranking and fuzzy filters (Debug builds only; Release has
-            // no such op): sharpness, where the sharp part is, exposure and clipping, for the frame
+            // What one photo measures, for ranking and fuzzy filters (every Lumina build since 2026-12-03): sharpness, where the sharp part is, exposure and clipping, for the frame
             // and inside each thing found in it (the masks above, animals by name, faces). Null
             // when the preview can't be read. Nothing is written.
             // With `box` ([x, y, w, h], fractions of the photo: where a vision model found a thing
@@ -1086,7 +1101,6 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             var answer = LookSignalQuery.run(query, held.map { ($0.0.rel, $0.1) }).dictionary
             answer["measured"] = held.count; answer["total"] = items.count
             return (answer, nil)
-        #endif
         case "dust":
             // Sensor dust across a shoot: the spots in each group of frames (by stored size) and,
             // turned upright, on each photo. Previews only, never a RAW decode; nothing is written.
@@ -1117,9 +1131,7 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             let session = shoots.session(id).flatMap { String(data: $0, encoding: .utf8) }
             // The shoot header: the decoder map per body (measured once, at .utility) and the pin.
             shootId = id
-            #if DEBUG || LUMINA_TOOLS
             if let kept = shoots.signals(id).flatMap(SetsSignals.Kept.decode) { signals.seed(kept) }
-            #endif
             #if DEBUG
             if let kept = shoots.askIndex(id) { askIndex.seed(kept) }
             #endif
@@ -1494,14 +1506,17 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             }
             return (await skimPlacesJSON(), nil)
         case "phoneAirdrop":
-            // AirDrop into Photos (the Phone photos page's Watch Downloads): on (the folder panel the first time,
-            // opened at Downloads, after the user's click; the folder picked is kept as a security-scoped bookmark in
-            // `pick/airdrop.json`), off (the bookmark stays), or, with `on: null`, the state, which also brings the
-            // watch back after a relaunch when it was left on. RAWs that arrive are named to the page, never opened.
+            // AirDrop into Photos (the Phone photos page's Watch Downloads): on (AirDrop's own landing site, the real
+            // ~/Downloads, read through com.apple.security.files.downloads.read-only: no panel; a folder the user
+            // chose instead, kept as a security-scoped bookmark in `pick/airdrop.json`, wins), off (the choice
+            // stays), `change` (the folder panel after the user's click on "change…"; the folder picked is watched
+            // from then on), or, with `on: null`, the state, which also brings the watch back after a relaunch when
+            // it was left on. RAWs that arrive are named to the page, never opened, moved or written.
             guard SetsPage.current != .skim else { return (nil, "not served") }
             let want = body["on"] as? Bool
             var why: String?
-            if want == false { phoneAirdropOff() }
+            if body["change"] as? Bool == true { why = await phoneAirdropChange() }
+            else if want == false { phoneAirdropOff() }
             else if phoneAirdropFolder == nil, want == true || phoneAirdropStore.read()?.on == true { why = await phoneAirdropOn(ask: want == true) }
             return (phoneAirdropState(why: why), nil)
         case "phoneAirdropThumb":
@@ -1526,9 +1541,10 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             return (phoneTetherState(), nil)
         #endif
         case "skimAirdrop":
-            // Live AirDrop: on (the folder panel the first time, opened at Downloads, after the user's click; the folder
-            // picked is kept as a security-scoped bookmark in `skim/airdrop.json`), off (the bookmark stays), or, with
-            // `on: null`, the state. Arrivals are only read, and only ever added as clips (`onAirdrop`).
+            // Live AirDrop: on (AirDrop's own landing site, the real ~/Downloads, read through
+            // com.apple.security.files.downloads.read-only: no panel; a folder chosen earlier, kept as a security-scoped
+            // bookmark in `skim/airdrop.json`, wins), off (the choice stays), or, with `on: null`, the state. Arrivals
+            // are only read, and only ever added as clips (`onAirdrop`).
             let want = body["on"] as? Bool
             if want == true, skimAirdropWatch == nil { await skimAirdropOn() }
             if want == false { skimAirdropOff(keep: true) }
@@ -1810,8 +1826,13 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             var on = saved; on.on = true; on.path = url.path; skimAirdropStore.write(on)
             return
         }
-        // No folder kept, or it can't be found any more: the panel, at the real Downloads folder.
-        let downloads = SkimDrive.realHome().appendingPathComponent("Downloads", isDirectory: true)
+        // No folder chosen: AirDrop's own landing site, no panel (an empty bookmark stands for it).
+        let downloads = Self.airdropDownloads
+        if skimAirdropStore.read().map({ $0.bookmark.isEmpty }) ?? true, skimAirdropStart(downloads) {
+            skimAirdropStore.write(.init(bookmark: Data(), path: downloads.path, on: true))
+            return
+        }
+        // The folder chosen can't be found any more: the panel, at the real Downloads folder.
         guard let picked = await chooser.chooseDestination(label: "skim-airdrop", suggested: downloads, refusal: nil),
               let bm = try? picked.bookmarkData(options: [.withSecurityScope], includingResourceValuesForKeys: nil, relativeTo: nil) else { return }
         // The panel's URL is open for this run already; the bookmark is what brings it back after a relaunch.
@@ -1827,6 +1848,7 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     }
 
     private func skimAirdropResolve(_ saved: SkimAirdropStore.Saved) -> URL? {
+        if saved.bookmark.isEmpty { return Self.airdropDownloads }      // AirDrop's own landing site, no scope to open
         var stale = false
         guard let url = try? URL(resolvingBookmarkData: saved.bookmark, options: [.withSecurityScope], relativeTo: nil, bookmarkDataIsStale: &stale) else { return nil }
         if url.startAccessingSecurityScopedResource() { skimAirdropScoped = url }
@@ -1884,14 +1906,16 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     private func phoneAirdropState(why: String? = nil) -> [String: Any] {
         let folder = phoneAirdropFolder
         let waiting = folder.map { f in phoneAirdrop.waitingList { FileManager.default.fileExists(atPath: f.appendingPathComponent($0).path) } } ?? []
-        return ["on": folder != nil, "folder": folder?.lastPathComponent ?? NSNull(), "waiting": waiting, "why": why ?? NSNull()]
+        let chosen = !(phoneAirdropStore.read()?.bookmark.isEmpty ?? true)
+        return ["on": folder != nil, "folder": folder?.lastPathComponent ?? NSNull(), "chosen": chosen, "waiting": waiting, "why": why ?? NSNull()]
     }
 
-    /// Starts the watch: through the kept bookmark, else (only after the user's click, `ask`) the folder panel at the
-    /// real Downloads folder. Answers nil when it is on or the panel was cancelled, else the line for the page.
+    /// Starts the watch: through the folder chosen (its kept bookmark), else on AirDrop's landing site with no panel,
+    /// else (only after the user's click, `ask`) the folder panel at the real Downloads folder. Answers nil when it is on or the panel was cancelled, else the line for the page.
     private func phoneAirdropOn(ask: Bool) async -> String? {
+        let saved = phoneAirdropStore.read() ?? skimAirdropStore.read()
         // The kept bookmark, resolved without a dialog or a mount (`SetsAccess.peek`), its access started by `access`.
-        if let saved = phoneAirdropStore.read() ?? skimAirdropStore.read(), let url = access.peek(saved.bookmark) {
+        if let saved, !saved.bookmark.isEmpty, let url = access.peek(saved.bookmark) {
             let hold = access.hold(url, scoped: true)
             if phoneAirdropStart(url) {
                 phoneAirdropHold = hold
@@ -1899,6 +1923,12 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
                 return nil
             }
             access.release(hold)
+        }
+        // No folder chosen (an empty bookmark stands for this): AirDrop's own landing site, the real ~/Downloads, read
+        // through com.apple.security.files.downloads.read-only. No panel, no bookmark.
+        if saved.map({ $0.bookmark.isEmpty }) ?? true, phoneAirdropStart(Self.airdropDownloads) {
+            phoneAirdropStore.write(.init(bookmark: Data(), path: Self.airdropDownloads.path, on: true))
+            return nil
         }
         guard ask else {
             // Left on, and the folder can't be read any more: the switch goes off rather than ask without a click,
@@ -1912,6 +1942,25 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
         guard let bookmark = access.makeBookmark(picked) else { return "Lumina can’t keep access to that folder." }
         // The panel's URL is open for this run already; the bookmark is what brings it back after a relaunch.
         let hold = access.hold(picked, scoped: false)
+        guard phoneAirdropStart(picked) else { access.release(hold); return "Lumina can’t read that folder." }
+        phoneAirdropHold = hold
+        phoneAirdropStore.write(.init(bookmark: bookmark, path: picked.path, on: true))
+        return nil
+    }
+
+    /// AirDrop's landing site: the real ~/Downloads (not the container's), readable under the sandbox through
+    /// com.apple.security.files.downloads.read-only. Only read: nothing in it is moved, renamed or written.
+    static var airdropDownloads: URL { SkimDrive.realHome().appendingPathComponent("Downloads", isDirectory: true) }
+
+    /// "change…" on the Phone photos page: the folder panel (after the user's click), opened at the folder watched
+    /// now; the folder picked is kept as a security-scoped bookmark and watched from then on. Cancel changes nothing.
+    private func phoneAirdropChange() async -> String? {
+        let now = phoneAirdropFolder ?? Self.airdropDownloads
+        guard let picked = await chooser.chooseDestination(label: "phone-airdrop", suggested: now, refusal: nil) else { return nil }
+        guard let bookmark = access.makeBookmark(picked) else { return "Lumina can’t keep access to that folder." }
+        let hold = access.hold(picked, scoped: false)
+        guard (try? FileManager.default.contentsOfDirectory(atPath: picked.path)) != nil else { access.release(hold); return "Lumina can’t read that folder." }
+        phoneAirdropOff()
         guard phoneAirdropStart(picked) else { access.release(hold); return "Lumina can’t read that folder." }
         phoneAirdropHold = hold
         phoneAirdropStore.write(.init(bookmark: bookmark, path: picked.path, on: true))
@@ -2458,8 +2507,16 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
         let items: [(String, Data?, String?)] = files.map { ($0["name"] as? String ?? "", ($0["b64"] as? String).flatMap { Data(base64Encoded: $0) }, $0["base"] as? String) }
         let activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleSystemSleepDisabled], reason: "Lumina save")
         let ingest = self.ingest
+        // AirDrop's landing site is read only (files.downloads.read-only) unless the user chose a folder through
+        // "change…": a sidecar refused there says so, with the way out ("read-only Downloads": pick a folder with change…).
+        let readOnlyDownloads: String? = (phoneAirdropStore.read()?.bookmark.isEmpty ?? true) ? Self.airdropDownloads.standardizedFileURL.path : nil
         let (n, bak, errors, wrote) = await Task.detached(priority: .userInitiated) { [away] () -> (Int, Int, [[String: String]], [String]) in
             var n = 0, bak = 0, errors: [[String: String]] = [], wrote: [String] = []
+            let inDownloads: (String) -> Bool = { rel in
+                guard away == nil, let ro = readOnlyDownloads else { return false }
+                let dir = (ingest.mounted(root: name, rel: rel)?.url ?? root).standardizedFileURL.path
+                return dir == ro || dir.hasPrefix(ro + "/")
+            }
             let onCard = SetsFileOps.isCard(away ?? root)
             for (rel, data, base) in items {
                 let stem = ((rel as NSString).lastPathComponent as NSString).deletingPathExtension
@@ -2480,9 +2537,9 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
                     }
                     n += 1
                 } catch let e as SetsFileOps.SidecarError {
-                    errors.append(["name": e.name, "reason": e.reason])
+                    errors.append(["name": e.name, "reason": ["read-only", "locked", "failed"].contains(e.reason) && inDownloads(rel) ? "read-only Downloads" : e.reason])
                 } catch {
-                    errors.append(["name": stem, "reason": SetsFileOps.reason(error)])
+                    errors.append(["name": stem, "reason": inDownloads(rel) ? "read-only Downloads" : SetsFileOps.reason(error)])
                 }
             }
             return (n, bak, errors, wrote)
@@ -2860,6 +2917,8 @@ enum SetsWebView {
         let scheme = SetsSchemeHandler(pageRoot: pageRoot, vendorRoot: vendorRoot, standInPhotos: standInPhotos, ingest: bridge?.ingest)
         // The image path renders a look's `mask:` tokens through the same masks the canvas and export use.
         scheme.masks = bridge?.masks
+        // Sort's edited tiles are kept with the open shoot (`shoots/<id>/edited/`).
+        scheme.shootFolder = { [weak bridge] in bridge?.openShootID.flatMap { bridge?.shoots.folder($0) } }
         conf.setURLSchemeHandler(scheme, forURLScheme: SetsSchemeHandler.scheme)
         let ucc = conf.userContentController
         // First, in every frame: no WebRTC (SetsOffline).
