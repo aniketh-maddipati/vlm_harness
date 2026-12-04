@@ -72,7 +72,7 @@ export function validate(prog) {
     else if (ty === 'by') by(v, p);
     else if (ty === 'key') key(v, p);
     else if (ty === 'look') { if (!SPEC.look.includes(v)) E(p, 'one of ' + SPEC.look.join('|')); }
-    else if (ty === 'toward') { if (!SPEC.toward.includes(v)) E(p, 'one of ' + SPEC.toward.join('|')); }
+    else if (ty === 'toward') { const L = Array.isArray(v) ? v : [v]; if (!L.length || L.length > 3 || L.some(w => !SPEC.toward.includes(w))) E(p, 'one of ' + SPEC.toward.join('|') + ', or a list of up to 3'); }
     else if (ty === 'lookdelta') { if (typeof v !== 'string' || !LOOKD.test(v)) E(p, 'a look delta like "wb:+8 sat:-5"'); }
     else if (ty === 'ref') expr(v, p);
     else E(p, 'unknown arg type ' + ty);
@@ -142,6 +142,7 @@ export function canon(prog) {
       for (const [k, v] of Object.entries(x)) {
         if (v == null) continue;
         if (typeof v === 'string' && PHRASE_KEYS.has(k)) o[k] = phrase(v);
+        else if ((k === 'toward' || k === 'away') && Array.isArray(v)) o[k] = v.length === 1 ? v[0] : v.slice().sort();  // a word list is a set
         else if (typeof v === 'string' && !k.startsWith('$')) o[k] = v.trim().toLowerCase();
         else o[k] = walk(v, k);
       }
