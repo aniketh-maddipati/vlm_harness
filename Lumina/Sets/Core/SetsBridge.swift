@@ -2422,7 +2422,15 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
         let shoot = body["shoot"] as? [String: Any] ?? [:], k = shoot["k"] as? String ?? "", name = shoot["name"] as? String ?? "", n = (shoot["n"] as? NSNumber)?.intValue ?? 0
         let keys = body["keys"] as? [String] ?? [], recs = body["recs"] as? [[String: String]] ?? []
         switch op {
-        case "skimCoverGet": return await Task.detached(priority: .utility) { covers.get(keys) }.value
+        case "skimCoverGet":
+            let got = await Task.detached(priority: .utility) { covers.get(keys) }.value
+            // One line per clip the page will read again for want of a saved poster, so a re-ingest (a reload, a relaunch, a
+            // hot build) can be counted from the log: `skim read <n> <reason>`. A poster saved for another page version is
+            // found here and still read by the page (it checks the version itself).
+            let miss = keys.filter { got[$0] == nil }
+            for (i, key) in miss.enumerated() { LuminaLog.app.notice("skim read \(i + 1, privacy: .public) no saved poster \(key, privacy: .private)") }
+            LuminaLog.app.notice("skim covers \(got.count, privacy: .public) saved of \(keys.count, privacy: .public) · \(miss.count, privacy: .public) to read")
+            return got
         case "skimCoverPut": return await Task.detached(priority: .utility) { covers.put(k: k, name: name, n: n, recs: recs).rawValue }.value
         case "skimCoverTouch": return await Task.detached(priority: .utility) { covers.touch(k: k, name: name, n: n) }.value
         case "skimCoverDrop": return await Task.detached(priority: .utility) { covers.drop(keys) }.value
