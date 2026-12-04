@@ -84,11 +84,9 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     }()
     /// The selections found in a photo's preview, for Edit's automatic masks (`lumina.masks`).
     private(set) lazy var masks = SetsMasks(ingest: ingest)
-    #if DEBUG || LUMINA_TOOLS
     /// What each photo measures (sharpness, focus, exposure, per thing found), for ranking and filters
-    /// (`lumina.signals`). Debug builds only, like the ask line that will read it.
+    /// (`lumina.signals`): Pick's first pass, tile words and S, every Lumina build (Release since 2026-12-03).
     private(set) lazy var signals = SetsSignals(ingest: ingest, masks: masks)
-    #endif
     /// Sensor dust across the frames the page names (`lumina.dust`).
     private(set) lazy var dust = SetsDust(ingest: ingest)
     /// Lumina Ingest's copy and library (Debug, `LUMINA_PAGE=ingest` only; `IngestHost`).
@@ -1070,10 +1068,8 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
                 #endif
             }
             return (out, nil)
-        #if DEBUG || LUMINA_TOOLS
         case "signals":
-            // What one photo measures, for ranking and fuzzy filters (Debug builds only; Release has
-            // no such op): sharpness, where the sharp part is, exposure and clipping, for the frame
+            // What one photo measures, for ranking and fuzzy filters (every Lumina build since 2026-12-03): sharpness, where the sharp part is, exposure and clipping, for the frame
             // and inside each thing found in it (the masks above, animals by name, faces). Null
             // when the preview can't be read. Nothing is written.
             // With `box` ([x, y, w, h], fractions of the photo: where a vision model found a thing
@@ -1105,7 +1101,6 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             var answer = LookSignalQuery.run(query, held.map { ($0.0.rel, $0.1) }).dictionary
             answer["measured"] = held.count; answer["total"] = items.count
             return (answer, nil)
-        #endif
         case "dust":
             // Sensor dust across a shoot: the spots in each group of frames (by stored size) and,
             // turned upright, on each photo. Previews only, never a RAW decode; nothing is written.
@@ -1136,9 +1131,7 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             let session = shoots.session(id).flatMap { String(data: $0, encoding: .utf8) }
             // The shoot header: the decoder map per body (measured once, at .utility) and the pin.
             shootId = id
-            #if DEBUG || LUMINA_TOOLS
             if let kept = shoots.signals(id).flatMap(SetsSignals.Kept.decode) { signals.seed(kept) }
-            #endif
             #if DEBUG
             if let kept = shoots.askIndex(id) { askIndex.seed(kept) }
             #endif
