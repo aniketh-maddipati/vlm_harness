@@ -75,10 +75,10 @@ await L(c => __l().setState({ cur: c }), home.cur); await wait(300);
 // 5. moves: M / ⇧M, a row of their own (a drop under a row); one ⌘Z each
 const mv = await L(() => { const l = __l(), Lo = l.layout(), rw = Lo.rows.filter(r => !r.hide)[2], c = rw.cells.find(x => x.t === 'single') || rw.cells[0]; return c.id; });
 await L(id => __l().setState({ cur: id }), mv); await wait(300); const atMv = await snap();
-await key('Shift+KeyM', 500); const mUp = await snap(); await undo(); same(await snap(), atMv, '(⇧M then ⌘Z by hand)', K);
+await key('Shift+KeyM', 250); await key('Enter', 500); const mUp = await snap(); await undo(); same(await snap(), atMv, '(⇧M then ⌘Z by hand)', K);
 said = await ask('move this to the row above'); s = await snap(); same(s, mUp, '"move this to the row above" = ⇧M', K); ok(/moved/.test(said), 'the line says moved … to …', said); await shot('5-moved-up');
 await undo(); same(await snap(), atMv, '⌘Z after the move', K);
-await key('KeyM', 500); const mDn = await snap(); await undo();
+await key('KeyM', 250); await key('Enter', 500); const mDn = await snap(); await undo();
 await ask('move it down a row'); same(await snap(), mDn, '"move it down a row" = M', K); await undo(); same(await snap(), atMv, '⌘Z', K);
 said = await ask('put it in a row of its own'); s = await snap(); ok(s.rows.split(',').length === atMv.rows.split(',').length + 1 || s.rows.split(',').length === atMv.rows.split(',').length + 2, '"a row of its own": one more row (two when it split one)', [said, atMv.rows, s.rows]); await undo(); same(await snap(), atMv, '⌘Z', K);
 
