@@ -12,6 +12,7 @@
 <script src="./lumina-v4-data.js"></script>
 <script src="./lumina-measure.js"></script>
 <script src="./lumina-canvas.js"></script>
+<script src="./lumina-views.js"></script>
 <style>
 html,body{overscroll-behavior:none}
 [data-screen-label="1 Cull"],[data-lumina="large"]{-webkit-user-select:none}
@@ -2903,6 +2904,7 @@ class Component extends DCLogic {
   askNamed(q,c){ const u=new Set(((c.st&&c.st.unknown)||[]).map(w=>String(w).toLowerCase())); return u.size>0&&(String(q).match(/[\p{L}][\p{L}'’-]*/gu)||[]).some(w=>/^\p{Lu}/u.test(w)&&w!=='I'&&u.has(w.toLowerCase())); }
   askGo(){ const s=this.state, a=s.ask; if(!a||!a.q.trim()) return; { const R=this._aRun; if(this._jbRun&&R&&R.job&&R.job.id===this._jbRun&&!this._aIn){ R.job=null; R.q=a.q; return this.askStepped(a.q,()=>this.askGo()); } } /* the queue's ask, back from its job: one more step of it, then the next queued ask */ if(this.askMove(a)) return; { const L=window.lumina, m=!a.was&&L&&typeof L.askMeant==='function'?L.askMeant(a.q):null; if(m&&m!==a.q){ this._askTyped=this._askTyped||a.q.trim(); if(this._aRun) this._aRun.q=m; this._aWait='cont'; return this.setState({ask:{...a,q:m,was:a.q}},()=>this.askCont()); } } /* Debug: what the owner said he meant by these words (⇧⌘/ with a note) runs in their place; the line keeps his words (owner 2026-12-03) */ { const e=this.askEff(a.q); if(e!==a.q){ this._askTyped=a.q.trim(); if(this._aRun) this._aRun.q=e; this._aWait='cont'; return this.setState({ask:{...a,q:e}},()=>this.askCont()); } } /* a follow-up: the whole ask, written out, runs */
     { const q2=this.askSpellQ(a.q); if(q2==='wait'){ this._aWait=true; clearTimeout(this._asT); this._asT=setTimeout(()=>this.askResume(a.q),40); return; } if(q2){ this._askTyped=this._askTyped||a.q.trim(); if(this._aRun) this._aRun.q=q2; this._aWait='cont'; return this.setState({ask:{...a,q:q2}},()=>this.askCont()); } } /* "blury": a word of the grammar misspelt by one letter runs as the word it is (live-loop 889a4b75: it went to the image match), his words stay in the line */
+    if(this.vwGo&&this.vwGo(a)) return; /* a phrase that names a view (which is sharpest? what's blown?): lumina-views.js */
     if(this.cpGo&&this.cpGo(a)) return; /* a compound ask (hour → in / out → alike, ranked, overlays): one view, lumina-canvas.js */
     this.askPlanGo(a); /* Debug: the planner after ⏎ when the line's own reading doesn't cover the whole ask (the fast result shows first); in the background on asks it does */
     { const Q=this.askQ(a.q); if(Q){ const M=this.askMatchOf(Q), F=this.askMatchOf(Q,true), again=()=>this.askResume(a.q), W=this._amWt=this._amWt||{}, k=this.askMKey(Q);
