@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Runs a test command so that it ends, and stops every test on this Mac.
 
-  test_guard.py run --name NAME --limit SECONDS [--screen] [--quiet] [--sweep-under DIR]… [--remove-temp GLOB]… -- COMMAND…
+  test_guard.py run --name NAME --limit SECONDS [--screen] [--suites] [--quiet] [--sweep-under DIR]… [--remove-temp GLOB]… -- COMMAND…
       COMMAND runs in its own process group with a wall-clock limit. At the limit, on Ctrl-C, on
       SIGTERM / SIGHUP and when COMMAND ends, the whole group is stopped (TERM, then KILL), every
       process started from a file under a --sweep-under DIR is stopped, every disk image whose
@@ -219,7 +219,7 @@ def cmd_run(argv):
     if "--" not in argv:
         sys.exit(__doc__)
     opts, command = argv[:argv.index("--")], argv[argv.index("--") + 1:]
-    name, limit, screen, roots, quiet, temps = "test", 300.0, False, [], False, []
+    name, limit, screen, roots, quiet, temps, suites = "test", 300.0, False, [], False, [], False
     i = 0
     while i < len(opts):
         o = opts[i]
@@ -228,6 +228,7 @@ def cmd_run(argv):
         elif o == "--sweep-under": roots.append(opts[i + 1]); i += 1
         elif o == "--remove-temp" and "/" not in opts[i + 1]: temps.append(opts[i + 1]); i += 1
         elif o == "--screen": screen = True
+        elif o == "--suites": suites = True
         elif o == "--quiet": quiet = True
         else: sys.exit(f"test_guard: unknown option {o}")
         i += 1
@@ -263,10 +264,41 @@ def cmd_run(argv):
                 f"Screen-owning tests run one at a time; LUMINA_LOCK_WAIT=<seconds> waits, `bash Scripts/stop_tests.sh` stops it.")
             return REFUSED
 
+    # --suites: one suite set on this Mac at a time (coordinator 2026-12-04: land gates, verify and every worker's
+    # web_suites.sh ran side by side at load 20-33 and failed on time, not code). A second set waits for the first
+    # (LUMINA_SUITES_WAIT, default 3600 s); its own limit starts when it gets the lock.
+    suites_lock = None
+    if suites and not os.environ.get("LUMINA_SUITES_HELD"):
+        suites_lock = os.open(os.path.join(RUNS, ".suites.lock"), os.O_CREAT | os.O_RDWR, 0o644)
+        wait, w0, said_wait = float(os.environ.get("LUMINA_SUITES_WAIT", "3600") or 0), time.time(), False
+        while True:
+            try:
+                fcntl.flock(suites_lock, fcntl.LOCK_EX | fcntl.LOCK_NB); break
+            except OSError:
+                if time.time() - w0 > wait:
+                    os.close(suites_lock)
+                    say(f"REFUSED  another suite set kept the Mac's suite lock past {int(wait)} s ({open(os.path.join(RUNS, '.suites-holder')).read().strip() if os.path.exists(os.path.join(RUNS, '.suites-holder')) else '?'})")
+                    return REFUSED
+                if not said_wait:
+                    h = open(os.path.join(RUNS, ".suites-holder")).read().strip() if os.path.exists(os.path.join(RUNS, ".suites-holder")) else "?"
+                    say(f"waiting for the suite set running now ({h}): one at a time on this Mac"); said_wait = True
+                time.sleep(3)
+        if said_wait: say(f"suite lock taken after {time.time() - w0:.0f} s")
+        open(os.path.join(RUNS, ".suites-holder"), "w").write(f"'{name}' pid {os.getpid()} since {time.strftime('%H:%M:%S')} in {os.getcwd()}\n")
     env = dict(os.environ, LUMINA_GUARDED=name, LUMINA_GUARD_LIMIT=str(int(limit)))
+    if suites: env["LUMINA_SUITES_HELD"] = str(os.getpid())
     if screen: env[HELD] = os.environ.get(HELD) or str(os.getpid())
     t0 = time.time()
     child = subprocess.Popen(native(command), env=env, start_new_session=True)
+    # A guarded run keeps the Mac out of idle sleep while it runs (caffeinate -i, released when this guard exits): from
+    # 23:30 on 2026-12-03 the Mac slept between 10 s dark wakes, so a 3-min suite took 15-60 min of wall clock, every
+    # limit ran out, verify never finished and the land slot was held for hours. LUMINA_GUARD_AWAKE=0 leaves sleep alone.
+    if sys.platform == "darwin" and os.environ.get("LUMINA_GUARD_AWAKE", "1") != "0" and os.path.exists("/usr/bin/caffeinate"):
+        try:
+            subprocess.Popen(["/usr/bin/caffeinate", "-i", "-w", str(os.getpid())], stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except OSError:
+            pass
     run = {"guard": os.getpid(), "pgid": child.pid, "name": name, "started": time.strftime("%H:%M:%S"), "limit": limit,
            "cwd": os.getcwd(), "command": " ".join(command)[:400], "sweep": roots, "temps": temps, "screen": screen,
            "leaderStarted": processes().get(child.pid, ("",) * 4)[2]}

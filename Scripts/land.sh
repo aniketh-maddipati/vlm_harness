@@ -54,9 +54,9 @@ while [[ $# -gt 0 ]]; do
   shift
 done
 refuse() { echo "land: REFUSED  $1" >&2; exit "${2:-1}"; }
-# Wait in line (bounded, LUMINA_LAND_WAIT s, default 30 min) while a guarded run of this name is alive. Never a re-run.
+# Wait in line (bounded, LUMINA_LAND_WAIT s, default 60 min: longer than one 45-min slot) while a guarded run of this name is alive. Never a re-run.
 wait_slot() {
-  python3 - "${LUMINA_GUARD_DIR:-$HOME/LuminaEvidence}/.runs" "$1" "${LUMINA_LAND_WAIT:-1800}" "${2:-}" <<'PY'
+  python3 - "${LUMINA_GUARD_DIR:-$HOME/LuminaEvidence}/.runs" "$1" "${LUMINA_LAND_WAIT:-3600}" "${2:-}" <<'PY'
 import glob, json, os, sys, time
 runs, name, wait, res = sys.argv[1], sys.argv[2], float(sys.argv[3]), sys.argv[4]
 def taken():
@@ -84,11 +84,6 @@ def older():
         (out.append(w) if int(w["pid"]) != me else None)
         if int(w["pid"]) == me: mine = w
     return mine and [w for w in out if (w.get("since", ""), int(w["pid"])) < (mine.get("since", ""), me)]
-# A verify queued for hot/dev goes before any landing (one batch's verify ends before the next batch starts): while
-# loop/verify/pending.json is there (at most 30 min old), a free slot is left to it for up to 60 s.
-def vpend():
-    p = os.path.join(os.path.dirname(os.path.dirname(res)), "verify", "pending.json") if res else ""
-    return bool(p) and os.path.exists(p) and time.time() - os.path.getmtime(p) < 1800
 t0, said, holder, free_at = time.time(), False, None, None
 while True:
     r = busy()
@@ -100,8 +95,7 @@ while True:
         if time.time() - t0 > wait: sys.exit(1)
     else:
         free_at = free_at or time.time()
-        v = vpend()
-        if not (older() or v) or time.time() - free_at > (60 if v else 30): break
+        if not older() or time.time() - free_at > 30: break   # landings first: verify takes only a slot nobody waits for
     time.sleep(1 if not r else 5)
 taken()
 PY
@@ -129,10 +123,10 @@ if [[ $INNER == 0 ]]; then
   while :; do
     wait_slot land "$LOOP/landq/result-$$.json"; wrc=$?
     (( wrc >= 100 )) && exit $(( wrc - 100 ))         # landed (or refused) in another landing's batch
-    [[ $wrc == 0 ]] || refuse "another landing kept the slot past ${LUMINA_LAND_WAIT:-1800} s" 75
+    [[ $wrc == 0 ]] || refuse "another landing kept the slot past ${LUMINA_LAND_WAIT:-3600} s" 75
     # The slot's limit: 20 min for one landing, 10 more per other waiter a batch may take (halves gate again), 60 at most.
     nq=$(find "$LOOP/landq" -maxdepth 1 -name '[0-9]*.json' 2>/dev/null | wc -l | tr -d ' ')
-    slot_limit=$(( 1200 + 600 * (nq > 0 ? nq - 1 : 0) )); (( slot_limit > 3600 )) && slot_limit=3600
+    slot_limit=$(( 1200 + 600 * (nq > 0 ? nq - 1 : 0) )); (( slot_limit > 2700 )) && slot_limit=2700   # a landing holds the slot at most 45 min
     # The inner takes this waiter out of landq once it holds the slot (no batch takes a landing that is in the slot).
     LUMINA_LAND_OUTER=$$ python3 "$HERE/test_guard.py" run --quiet --name land --limit "${LUMINA_LAND_LIMIT:-$slot_limit}" -- bash "$LUMINA_LAND_FROZEN" --inner "$BRANCH" ${extra[@]+"${extra[@]}"}
     rc=$?

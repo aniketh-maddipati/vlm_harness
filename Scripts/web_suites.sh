@@ -186,6 +186,10 @@ free="$(memory_pressure -Q 2>/dev/null | sed -n 's/.*free percentage: \([0-9]*\)
 if [[ -n $free && $free -lt 25 && $JOBS -gt 2 ]]; then
   echo "web_suites: memory ${free}% free, -j$JOBS → -j2"; JOBS=2
 fi
+load1="$(sysctl -n vm.loadavg 2>/dev/null | awk '{print int($2)}')"   # 1-min load: above 8, two browsers at once
+if [[ -n $load1 && $load1 -gt 8 && $JOBS -gt 2 ]]; then
+  echo "web_suites: load ${load1}, -j$JOBS → -j2"; JOBS=2
+fi
 
 LOGS="$HOME/LuminaEvidence/web-suites/$(date +%Y%m%d-%H%M%S)-$$"
 mkdir -p "$LOGS"
@@ -206,7 +210,7 @@ echo $(( ${#PAR[@]} + ${#SER[@]} )) >"$LOGS/total"     # for a look from outside
 
 echo "web_suites: ${#PAR[@]} at -j$JOBS${SER[0]:+, then ${#SER[@]} alone} · logs $LOGS"
 t0=$SECONDS
-python3 Scripts/test_guard.py run --quiet --name "$GNAME" --limit "$LIMIT" -- bash "$INNER"
+python3 Scripts/test_guard.py run --quiet --suites --name "$GNAME" --limit "$LIMIT" -- bash "$INNER"
 grc=$?
 took=$((SECONDS - t0))
 np=$(grep -c '^PASS' "$LOGS/results.txt" 2>/dev/null); nf=$(grep -c '^FAIL' "$LOGS/results.txt" 2>/dev/null)

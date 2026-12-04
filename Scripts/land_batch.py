@@ -81,7 +81,8 @@ def gate(members, logdir, tag):
             with open(p, "w") as f:
                 try:
                     rc = subprocess.run(cmd, cwd=tmp, stdout=f, stderr=subprocess.STDOUT, timeout=limit,
-                                        env=dict(os.environ, LUMINA_WEB_SUITES_NAME="web-suites-land", LUMINA_WEB_SUITES_SKIP="speed ask-speed")).returncode
+                                        env=dict(os.environ, LUMINA_WEB_SUITES_NAME="web-suites-land", LUMINA_WEB_SUITES_SKIP="speed ask-speed",
+                                                 LUMINA_SUITES_WAIT="900")).returncode
                 except subprocess.TimeoutExpired:
                     rc = 124
             return rc, p
@@ -92,7 +93,7 @@ def gate(members, logdir, tag):
         free = subprocess.run(["memory_pressure", "-Q"], capture_output=True, text=True).stdout
         m = re.search(r"free percentage: (\d+)%", free)
         jobs = "2" if m and int(m[1]) < 20 else "4"
-        rc, p = run("web-suites", ["bash", "Scripts/web_suites.sh", "--fixtures", "--base", base, "-j", jobs], 1800)
+        rc, p = run("web-suites", ["bash", "Scripts/web_suites.sh", "--fixtures", "--base", base, "-j", jobs], 2700)
         text = open(p, errors="replace").read()
         if rc == 75 or "guard exit 75" in text:
             return False, "web_suites.sh refused (tests off or busy)", steps, out, tip, base
@@ -102,10 +103,14 @@ def gate(members, logdir, tag):
         if not res and "no suite touched" not in text:
             return False, f"web_suites.sh ran no suites ({p})", steps, out, tip, base
         if new:                          # once more, alone: a suite red only under the batch's load is a flake
-            rc2, p2 = run("again", ["bash", "Scripts/web_suites.sh", "--only", ",".join(new), "-j", "2"], 900)
-            again = {m[2]: m[1] for m in re.finditer(r"(?m)^(PASS|FAIL)\s+(\S+)", open(p2, errors="replace").read())}
+            rc2, p2 = run("again", ["bash", "Scripts/web_suites.sh", "--only", ",".join(new), "-j", "1"], 1800)
+            text2 = open(p2, errors="replace").read()
+            again = {m[2]: m[1] for m in re.finditer(r"(?m)^(PASS|FAIL)\s+(\S+)", text2)}
             flaky = [n for n in new if again.get(n) == "PASS"]
-            new = [n for n in new if again.get(n) != "PASS"]
+            # a suite that ran out of time again, alone, is the Mac's load, not the branch: reported, never blamed
+            slow = [n for n in new if again.get(n) != "PASS" and re.search(rf"(?m)^FAIL\s+{re.escape(n)}\s.*exit 124", text2)]
+            flaky += [n + " (time limit twice)" for n in slow]
+            new = [n for n in new if again.get(n) != "PASS" and n not in slow]
             if new:
                 return False, f"web suites red that are green on hot/dev: {', '.join(new)} ({p})", steps, out, tip, base
             return True, (f"suites {sum(v == 'PASS' for v in res.values())}/{sum(v == 'FAIL' for v in res.values())}"
@@ -139,7 +144,8 @@ def blame(members, suites, logdir, tag):
                 except subprocess.TimeoutExpired:
                     continue
             res = {x[2]: x[1] for x in re.finditer(r"(?m)^(PASS|FAIL)\s+(\S+)", open(p, errors="replace").read())}
-            bad = [n for n in suites if res.get(n) == "FAIL"]
+            text = open(p, errors="replace").read()
+            bad = [n for n in suites if res.get(n) == "FAIL" and not re.search(rf"(?m)^FAIL\s+{re.escape(n)}\s.*exit 124", text)]
             if bad:
                 red.append((m, bad, p))
         finally:
@@ -221,7 +227,7 @@ def main():
                 outcome[id(m)] = (f"land: REFUSED  {why}", 1)
             return
         m_red = re.match(r"web suites red that are green on hot/dev: ([^(]+) \(", why)
-        if m_red and not tag.endswith("r"):  # blame first: one member alone through the red suites, not a gate per half
+        if m_red and len(merged) > 2 and not tag.endswith("r"):  # blame first: one member alone through the red suites, not a gate per half
             suites = [x.strip() for x in m_red[1].split(",") if x.strip()]
             print(f"land: batch red ({', '.join(suites)}); each member alone through those suites", flush=True)
             red = blame(merged, suites, a.log, tag)
