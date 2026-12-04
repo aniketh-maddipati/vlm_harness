@@ -1537,7 +1537,13 @@ ${GLOSS}`;
       }
       const r = reasons(await native('writeSidecars', { root, files: list, dir: typeof dir === 'string' ? dir : '', ask: dir === null }));
       if (r && r.aborted) return r;
-      if (r && !(r.errors || []).length && (r.n || 0) > 0) savedKeepers = keepersOf(logic);
+      // Saved keepers: every keeper whose sidecar is on disk, added up over saves (⌘S saves a row, a stack, a selection at a time).
+      if (r && (r.n || 0) > 0) {
+        const bad = new Set((r.errors || []).map(x => String((x && (x.name || x.file)) || x).split('/').pop()));
+        const S = new Set(String(savedKeepers || '').split('\n').filter(Boolean)), kept = new Set(logic.kept());
+        for (const f of files) { const id = owner[f.name]; if (id != null && kept.has(id) && !bad.has(f.name.split('/').pop())) S.add(pathOf(logic, id)); }
+        savedKeepers = [...S].sort().join('\n');
+      }
       if (r) setTimeout(saveNow, 0);
       return r;
     };
@@ -2758,8 +2764,8 @@ ${GLOSS}`;
     unsaved() {
       const l = window.__lumina.logic();
       if (!l || !l.real || !l.real.length) return 0;
-      const k = l.kept().length;
-      return k && keepersOf(l) !== savedKeepers ? k : 0;
+      const k = l.kept().length, S = new Set(String(savedKeepers || '').split('\n').filter(Boolean));
+      return k && l.kept().some(id => !S.has(pathOf(l, id))) ? k : 0;
     },
     closeShoot(opt) {
       const l = window.__lumina.logic(); if (!l) return;

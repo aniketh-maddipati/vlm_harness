@@ -305,7 +305,7 @@ t('session: saved by path within 2 s', Object.keys(sm).length === 2 && Object.ke
 t('quit: 2 unsaved keepers', __lumina.unsaved() === 2, __lumina.unsaved());
 __lumina.command('stepSave'); await W(950);
 t('save: ⌘4 via luminaCommand', L().state.view === 'export', L().state.view);
-__lumina.command('save'); await W(150); if (L().state.armed === 'save') __lumina.command('save');   // v8's guard: unseen rows ask for a second ⌘⏎
+const go = () => L().saveGuard() && L().runExport(); go(); await W(150); if (L().state.armed === 'save') go();   // Export's ⏎ (File ▸ Save is ⌘S, local); v8's guard: unseen rows ask for a second ⏎
 await until(() => L().state.ex && L().state.ex.result, 8000);
 const res = L().state.ex.result || {};
 t('save: "2 saved" and the finished JPEGs (on unless switched off)', (res.t || '').startsWith('2 saved \u00b7 2 JPEGs') && !res.bad, res);
@@ -325,7 +325,7 @@ t('reopen: 2 keepers restored, nothing unsaved', L().kept().length === 2 && __lu
 // The folder reopens on the step it was left in (Save); the third keep is made in Pick.
 __lumina.command('stepCull'); await until(() => L().state.view === 'cull', 4000); await W(200);
 K('ArrowDown', { shift: true }); await W(150); K('ArrowDown', { shift: true }); await W(150); K('p'); await W(150);
-__lumina.command('stepSave'); await W(950); __lumina.command('save'); await W(150); if (L().state.armed === 'save') __lumina.command('save');
+__lumina.command('stepSave'); await W(950); go(); await W(150); if (L().state.armed === 'save') go();
 await until(() => L().state.ex && L().state.ex.result, 8000);
 const ls2 = await C('ls', { path: shoot });
 t('save again: .lumina-bak next to replaced sidecars', ls2.filter(f => /\.xmp\.lumina-bak$/.test(f)).length >= 2, ls2.filter(f => /lumina-bak/.test(f)));
