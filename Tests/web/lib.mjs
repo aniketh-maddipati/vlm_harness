@@ -190,7 +190,8 @@ export class Bridge {
   async serve(msg) {
     const { op } = msg; this.calls.push(op); (this.last = this.last || {})[op] = msg;
     // A Release app (bridge.release): the Debug-only ops are not there, so the call fails as an unknown op does in SetsBridge.
-    if (this.release && ['askModel', 'askLocate', 'askIndex', 'askPlanLoRA', 'askPlanWarm', 'askLabels', 'signals', 'signalsQuery', 'facesFill'].includes(op)) { (this.refused = this.refused || []).push(op); throw new Error('unknown op ' + op); }
+    // signals / signalsQuery ship in Release since 2026-12-03 (Pick's first pass graduated); facesFill stays Debug.
+    if (this.release && ['askModel', 'askLocate', 'askIndex', 'askPlanLoRA', 'askPlanWarm', 'askLabels', 'facesFill'].includes(op)) { (this.refused = this.refused || []).push(op); throw new Error('unknown op ' + op); }
     switch (op) {
       case 'ready': this.readyMsg = msg; return !(msg.missing && msg.missing.length);
       case 'recents': return this.index.map(s => ({ id: s.id, d: s.d, n: s.n, dec: s.dec || 0, kp: s.kp || 0, last: s.last || '', where: s.path }));
@@ -346,7 +347,8 @@ export class Bridge {
         (this.signalAsks = this.signalAsks || []).push(msg.preview);
         const q = msg.preview;
         if (!(q && q.p && +q.o > 0 && +q.l > 0 && this.resolve(q.p) && !this.gone.has(q.p.split('/')[0]))) return null;
-        const m = { sharp: 0.82, peak: 1, detail: 0.06, exposure: -0.4, headroom: 0.2, high: 0, hot: 0.02, low: 0.01, streak: 0.1, angle: 0, area: 1 };
+        const sh = this.sharpOf && this.sharpOf[q.p];   // bridge.sharpOf = {rel: 0 … 1}: a test's own sharpness per photo
+        const m = { sharp: sh ?? 0.82, peak: 1, detail: 0.06, exposure: -0.4, headroom: 0.2, high: 0, hot: 0.02, low: 0.01, streak: 0.1, angle: 0, area: 1 };
         // with a box: the numbers inside it (SetsSignals.inside): bridge.boxes = {rel: {sharp, high, hot, blown?, edges, cut}}
         if (msg.box) { (this.boxAsks = this.boxAsks || []).push({ p: q.p, box: msg.box }); return (this.boxes && this.boxes[q.p]) || { ...m, lead: -0.1, area: msg.box[2] * msg.box[3], centre: [0.5, 0.5], offCentre: 0, edges: [], cut: 0 }; }
         return { v: 1, size: [1536, 1024], frame: m, grid: (this.grids && this.grids[q.p]) || { columns: 2, rows: 1, sharp: [0.8, null] }, focusOn: 'person-1',

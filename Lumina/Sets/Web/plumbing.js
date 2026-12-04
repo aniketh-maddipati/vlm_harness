@@ -1024,7 +1024,8 @@ ${GLOSS}`;
   // then sees no lumina.askModel / locate / askIndex, and sends a word it can't read to the image match instead.
   if (cfg.loopback === false) { delete window.lumina.askModel; delete window.lumina.locate; delete window.lumina.askIndex; }
   // Nor, without `signals: true`, the signals ops (SetsSignals, SetsFaces' fill; Debug and the probe's builds): no lumina.signals / query / facesFill.
-  if (cfg.signals === false) { delete window.lumina.signals; delete window.lumina.query; delete window.lumina.facesFill; }
+  if (cfg.signals === false) { delete window.lumina.signals; delete window.lumina.query; }
+  if (cfg.signals === false || cfg.debug === false) delete window.lumina.facesFill;   // the eyes pass: Debug builds only (SetsBridge has no facesFill in Release)
   // Parity mode (test only): the storage meter is measured the prototype's way (see patch), so the page
   // must not ask the Mac for its working files either; it asks on mount, before patch runs.
   // The Save-to dock, too: with no `files`, the page shows the prototype's demo destinations in both twins.

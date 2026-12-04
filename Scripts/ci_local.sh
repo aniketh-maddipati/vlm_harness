@@ -152,6 +152,7 @@ if [[ $A_web == true ]]; then
     step "chromium: ask line drives the canvas" 300 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/ask-canvas.mjs"
     step "chromium: burst pass" 300 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/burst-compare.mjs"
     step "chromium: series + eyes" 240 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/series-eyes.mjs"
+    step "chromium: signals in Release" 180 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/signals-release.mjs"
     step "chromium: ask line (Save)" 360 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/ask-export.mjs"
     step "chromium: ask line: tags" 300 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/ask-tags.mjs"
     step "chromium: ask line: model" 240 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/ask-model.mjs"
