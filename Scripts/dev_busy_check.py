@@ -57,7 +57,7 @@ def stream():
             except ValueError:
                 continue
             if "eventMessage" in e:
-                p.q.put((stamp(e.get("timestamp", "")), e["eventMessage"]))
+                p.q.put((stamp(e.get("timestamp", "")), e["eventMessage"], e.get("processID")))
     threading.Thread(target=pump, daemon=True).start()
     return p
 
@@ -70,18 +70,26 @@ def stamp(ts):
         return time.time()
 
 
-def lines(p, until, want):
-    """(log time, message) for each line until `want(message)` or the deadline."""
+def lines(p, until, want, pids=()):
+    """(log time, message) for each line until `want(message)` or the deadline; with pids, only lines from a process
+    not among them (a new app)."""
     got = []
     while time.time() < until:
         try:
-            t, msg = p.q.get(timeout=0.05)
+            t, msg, pid = p.q.get(timeout=0.05)
         except queue.Empty:
+            continue
+        if pids and pid in pids:
             continue
         got.append((t, msg))
         if want(msg):
             break
     return got
+
+
+def app_pids():
+    r = subprocess.run(["pgrep", "-f", "Lumina.app/Contents/MacOS/Lumina"], capture_output=True, text=True)
+    return {int(x) for x in r.stdout.split()}
 
 
 def main():
@@ -120,7 +128,7 @@ def relaunch(out):
     """The watcher's next relaunch: the new window shot every 150 ms from its first line until the line goes."""
     p = stream()
     print("waiting for the watcher's next relaunch (a Swift change on hot/dev) …", flush=True)
-    seen = lines(p, time.time() + 900, lambda m: m.startswith("dev busy: updating") and "…" not in m)
+    seen = lines(p, time.time() + 900, lambda m: m.startswith("dev busy: updating"), pids=app_pids() or {-1})
     if not seen or not seen[-1][1].startswith("dev busy: updating"):
         print("FAIL  no relaunch seen in 15 min"); return 1
     t0, n = time.time(), 0
