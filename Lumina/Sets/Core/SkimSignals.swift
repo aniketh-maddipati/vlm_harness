@@ -25,13 +25,13 @@ nonisolated enum SkimSignals {
         return b.finish()
     }
 
-    /// The clip's sound as onsets for sound sync (`SkimSync.Envelope`). Throws when the clip has no sound.
-    static func onsets(_ url: URL) async throws -> [Float] {
+    /// The clip's sound as sound sync keeps it (`SkimSync.Sound`). Throws when the clip has no sound.
+    static func sound(_ url: URL) async throws -> SkimSync.Sound {
         let asset = AVURLAsset(url: url)
         guard let audio = try await asset.loadTracks(withMediaType: .audio).first else { throw Failed(why: "the clip has no sound") }
-        var e = SkimSync.Envelope(audioRate: SkimTracks.audioRate)
-        try readSound(asset: asset, track: audio) { e.feed($0) }
-        return e.onsets
+        var s = SkimSync.Sound(audioRate: SkimTracks.audioRate)
+        try readSound(asset: asset, track: audio) { s.feed($0) }
+        return s
     }
 
     /// The picture's size at `SkimTracks.edge` on its long side, even numbers (the decoder's 4:2:0 wants them).

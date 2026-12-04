@@ -1446,14 +1446,14 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             let m = medians[t.camera.key] ?? SkimTracks.medianSharp([t])[t.camera.key]
             return (SkimTracks.json(t, picture: SkimTracks.picture(t, medianSharp: m), sound: SkimTracks.sound(t)), nil)
         case "skimSync":
-            // Sound sync: two clips in the opened folder read as mono sound (SkimSignals.onsets) and slid over each other
-            // within ± `reach` seconds (SkimSync.match): how long after clip `a` clip `b` started, and how sure. In the
-            // background; nothing written.
+            // Sound sync: two clips in the opened folder read as mono sound (SkimSignals.sound) and matched within
+            // ± `reach` seconds (SkimSync.match): how long after clip `a` clip `b` started, their clocks' drift, and
+            // whether to believe it (`sure`; otherwise refused, never guessed). In the background; nothing written.
             guard let root = lastOpened, let ra = body["a"] as? String, let rb = body["b"] as? String, ra.utf8.count <= 4096, rb.utf8.count <= 4096,
                   let ua = SkimTrash.resolve(root: root, rel: ra), let ub = SkimTrash.resolve(root: root, rel: rb) else { return (["ok": false], nil) }
             let reach = (body["reach"] as? NSNumber).map { max(1, min(1800, $0.doubleValue.isFinite ? $0.doubleValue : 300)) } ?? 300
             let m = await Task.detached(priority: .utility, operation: { () -> SkimSync.Match? in
-                guard let a = try? await SkimSignals.onsets(ua), let b = try? await SkimSignals.onsets(ub) else { return nil }
+                guard let a = try? await SkimSignals.sound(ua), let b = try? await SkimSignals.sound(ub) else { return nil }
                 return SkimSync.match(a, b, reach: reach)
             }).value
             return (SkimSync.json(m), nil)

@@ -3,7 +3,7 @@
 // (the bridge's skimMasks, skimPromptReady and skimPrompt). The prompt stand-in outlines a disc around the first
 // click, wider for each click that adds and narrower for each one that takes away. Bounded (LUMINA_WEB_LIMIT, 180 s).
 //   1. promptReady says 'no' (before macOS 27): a click chooses one of Vision's shapes, as before.
-//   2. promptReady says 'download': O reads the frame once and skips Vision's finders; the line says to click.
+//   2. promptReady says 'download': S reads the frame once and skips Vision's finders; the line says to click.
 //      A click outlines (one prompt, with the frame as a JPEG and one adding point); a click outside the outline adds
 //      (two points, the second adding), one inside takes away (the third taking away); modifiers change nothing.
 //      Esc undoes the last click without asking the Mac again; esc at the first click lets the outline go.
@@ -56,7 +56,7 @@ const until = async (p, test) => { for (let k = 0; k < 24; k++) { if (await test
 
 { // 1. before macOS 27
   const {b, p, errs} = await open('no');
-  await p.keyboard.press('o');
+  await p.keyboard.press('s');
   await until(p, async () => /click a shape/.test(await say(p)));
   ok(/click a shape to choose it/.test(await say(p)), 'without the outliner, the line is as before: ' + JSON.stringify(await say(p)));
   const r = await (await p.$('[data-lumina="viewer-outlines"]')).boundingBox();
@@ -68,7 +68,7 @@ const until = async (p, test) => { for (let k = 0; k < 24; k++) { if (await test
 }
 { // 2. macOS 27
   const {b, p, errs} = await open('download');
-  await p.keyboard.press('o');
+  await p.keyboard.press('s');
   await until(p, async () => /click the thing/.test(await say(p)));
   ok(/click or brush over the thing you mean/.test(await say(p)), 'the line says to click: ' + JSON.stringify(await say(p)));
   await until(p, async () => /q:subject/.test(await pressed(p)));
