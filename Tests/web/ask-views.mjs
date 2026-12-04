@@ -50,8 +50,10 @@ await key('ArrowUp', 200); await key('ArrowUp', 200); await shot('2-strip-decide
 // ⌘Z: one decision at a time, the view goes to that photo
 await key('Meta+z', 300); m = await marks(); t = await tv();
 ok(!m[SFid[2]] && m[SFid[0]] === 'keep' && t.id === SFid[2], '⌘Z undoes the last keep (⏎ on the third) and the view goes to it', [m, t.id]);
+await key('Meta+z', 300); t = await tv(); const gone1 = await L(id => __lumina.logic().goneIds().includes(id), SFid[1]);
+ok(!gone1 && t && t.id === SFid[1], 'the next ⌘Z takes back the R (the photo leaves the Removed dock), the view on it', [gone1, t && t.id, SFid]);
 await key('Meta+z', 300); m = await marks(); t = await tv();
-ok(!m[SFid[0]] && t && t.id === SFid[0], 'the next ⌘Z takes back the first keep (R on an undecided photo wrote nothing to undo), the view on it', [m, t && t.id]);
+ok(!m[SFid[0]] && t && t.id === SFid[0], 'and the next the first keep, the view on it', [m, t && t.id]);
 await key('Meta+Shift+z', 300); m = await marks();
 ok(m[SFid[0]] === 'keep', '⇧⌘Z redoes it', m);
 // esc: the canvas exactly as it was
