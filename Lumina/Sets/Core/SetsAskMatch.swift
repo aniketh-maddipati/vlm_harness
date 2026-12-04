@@ -26,6 +26,26 @@ actor SetsAskMatch {
     /// Defaults agreed with loose-phrasing (shared notes ask-plan-format.md): the cut is rel × the best
     /// photo's probability, never under `floor`; 0.1 is the owner's "show more, I'll remove some".
     static let rel = 0.1, floor = 0.003, strong = 0.1
+    /// A18 (owner, 2026-12-03: "only together with Vision labels, never a band on SigLIP alone"). Once Vision's labels are
+    /// read, a word is found at a best photo of `foundWithLabels` (not only `strong`), and a kept photo whose own labels are
+    /// read is shown on its score alone at `alone` × the best. Thing-word truth (8B, 24 words, card + November, release-band/
+    /// a18_check.py): with labels P 0.978 R 0.194 → P 0.940 R 0.272, no photo shown for an absent word; fitted on one shoot,
+    /// it holds on the other (P 0.92 / 1.00). On SigLIP alone the same band fell to P 0.44 on the other shoot, so a photo
+    /// whose labels are not read keeps `strong`.
+    static let alone = 0.25, foundWithLabels = 0.02
+    /// Whether the phrase is found before any check: a sure label or index word on a kept photo, a strong photo, or (labels
+    /// read) a best photo at `foundWithLabels`; never under the word's floor `found`.
+    static func isFound(best: Double, sure: Bool, labelsRead: Bool) -> Bool {
+        best >= found && (sure || best >= strong || (labelsRead && best >= foundWithLabels))
+    }
+    /// Where a photo the image match kept goes: shown, can't tell, or out. `voice`: something else says it shows the phrase
+    /// (a Vision label it may mean; Debug: the 4B index's words). `check`: the 4B's answer on it (Debug), nil if not asked.
+    enum Place: String, Sendable { case shown, unsure }
+    static func place(score v: Double, best: Double, isFound: Bool, voice: Bool, labelsRead: Bool, check: String?) -> Place? {
+        if check == "no" { return nil }
+        if isFound, check != "can't tell", check == "yes" || voice || v >= strong || (labelsRead && v >= alone * best) { return .shown }
+        return best >= found ? .unsure : nil
+    }
     /// A word is found only when its best photo scores at least this, whatever the 4B says: the word's floor. On the 96
     /// phrasings (2026-12-02) it lets 4 of 61 junk phrasings through instead of 7, 0 of 6 absent things instead of 1,
     /// and every real one the 4B found (18 of 27); "motorcycle" on a card with none says 0 instead of its nearest photos.
@@ -83,7 +103,7 @@ actor SetsAskMatch {
     /// the vectors, and an index from another model is dropped and built again (SHIPPING.md: the Core ML vectors agree
     /// with the server's to cosine 0.999, not to 1e-3 per element, so the two are never mixed).
     struct Kept: Codable {
-        struct Photo: Codable { var p: String, o: Int, l: Int, r: Int; var v: String }   // v: base64 Float16 × dim
+        struct Photo: Codable { var p: String, o: Int, l: Int, r: Int; var v: String }   // v: base64 half floats × dim
         var model: String
         var dim: Int
         var photos: [Photo]
@@ -97,6 +117,8 @@ actor SetsAskMatch {
         var photos = 0, photoMs = 0.0        // embedded in fills, and the model time they took (decode left out)
         var queries = 0, queryMs = 0.0       // text embeddings asked for, and their time
         var waited = 0                        // fill chunks that waited for a live ask
+        /// The warm-up after a shoot opens (`warm`): how many ran, and the last one's ms (load + one text embedding).
+        var warms = 0, warmMs = 0.0
     }
 
     nonisolated let source: Source
@@ -117,6 +139,10 @@ actor SetsAskMatch {
     /// asked again, and the page says no image match is running.
     private(set) var noModel = false
     private(set) var stats = Stats()
+    /// The text model has run once since the models loaded (`warm` or an ask): Core ML's first prediction on the Neural
+    /// Engine builds its program, so the first ask after a load would pay for it.
+    private var textWarm = false
+    private var warming = false
 
     init(ingest: SetsIngest, source: Source = .coreML) {
         self.ingest = ingest
@@ -149,7 +175,7 @@ actor SetsAskMatch {
 
     /// The loaded models, loading them on the first call (never at launch); nil when they can't be (and `noModel` says so),
     /// or within `cool` of memory pressure. Concurrent callers wait on the one load.
-    private func engine() async -> (any SetsAskEmbedder)? {
+    private func engine(priority: TaskPriority = .userInitiated) async -> (any SetsAskEmbedder)? {
         if let engine { return engine }
         if let c = coolUntil, c > .now { return nil }
         if loading == nil {
@@ -157,7 +183,7 @@ actor SetsAskMatch {
             let source = source
             let before = Self.footprintMB()
             let t0 = ContinuousClock.now
-            loading = Task.detached(priority: .userInitiated) { await Self.make(source) }
+            loading = Task.detached(priority: priority) { await Self.make(source) }   // an ask awaiting a warm's load raises it
             let e = await loading!.value
             let ms = (ContinuousClock.now - t0) / .milliseconds(1)
             loading = nil
@@ -200,6 +226,7 @@ actor SetsAskMatch {
         guard engine != nil || loading != nil else { return }
         engine = nil
         loading = nil
+        textWarm = false
         turn += 1
         if cool { coolUntil = .now + Self.cool }
         stats.unloads += 1
@@ -224,6 +251,7 @@ actor SetsAskMatch {
     func fill(_ items: [SetsIngest.Preview], save: @escaping @Sendable () -> Void) {
         turn += 1
         noModel = false
+        warm()
         guard items.contains(where: { vecs[$0] == nil }) else { return }
         lanes += 1
         let mine = turn
@@ -283,6 +311,35 @@ actor SetsAskMatch {
     // MARK: A live ask
 
     /// An ask is in flight (or waiting): the fill holds at its next chunk until `leave`. `scores` does both; the tests use them.
+    // MARK: The warm-up
+
+    /// Readies the models for the first ask of a shoot, at `.utility`, once the shoot is open and nothing is asked: loads
+    /// them (a cold load on the Neural Engine took over 8 s, live-loop 47cd9865, and the first ask after a launch sat on
+    /// "looking for …" through it) and runs the text model once. Called with every fill (the page asks for one when a shoot
+    /// opens), so a shoot whose index is whole, which starts no fill, still warms. Once per load; never within `cool` of
+    /// memory pressure; an ask that arrives meanwhile waits on the same load, raised to its own priority.
+    func warm(after: Duration = .milliseconds(600)) {
+        guard !warming, !textWarm || engine == nil, !noModel else { return }
+        if let c = coolUntil, c > .now { return }
+        warming = true
+        Task.detached(priority: .utility) { [self] in
+            try? await Task.sleep(for: after)   // the read's first frames go first
+            await self.runWarm()
+        }
+    }
+
+    private func runWarm() async {
+        defer { warming = false }
+        let t0 = ContinuousClock.now
+        guard let e = await engine(priority: .utility) else { return }
+        if !textWarm, live == 0 {
+            textWarm = true
+            _ = await e.embed(texts: ["a photo"])
+        }
+        stats.warms += 1; stats.warmMs = (ContinuousClock.now - t0) / .milliseconds(1)
+        LuminaLog.app.notice("ask match: warm in \(Int(self.stats.warmMs), privacy: .public) ms")
+    }
+
     func enter() { live += 1 }
     func leave() { live -= 1 }
 
@@ -298,6 +355,7 @@ actor SetsAskMatch {
         guard !held.isEmpty else { return nil }
         let t0 = ContinuousClock.now
         guard let ts = await e.embed(texts: Array(qs)) else { return nil }
+        textWarm = true
         stats.queries += qs.count; stats.queryMs += (ContinuousClock.now - t0) / .milliseconds(1)
         let n = vDSP_Length(dim)
         var out: [SetsIngest.Preview: Double] = [:]
@@ -315,13 +373,35 @@ actor SetsAskMatch {
 
     // MARK: Helpers
 
+    // Half floats through vImage, not Swift's Float16: Float16 has no x86_64 slice, and Release is built universal (ship, 2026-12-03).
     static func halves(_ v: [Float]) -> Data {
-        var h = v.map { Float16($0).bitPattern }
-        return Data(bytes: &h, count: h.count * 2)
+        guard !v.isEmpty else { return Data() }
+        var h = [UInt16](repeating: 0, count: v.count)
+        v.withUnsafeBufferPointer { src in h.withUnsafeMutableBufferPointer { dst in
+            var a = vImage_Buffer(data: UnsafeMutableRawPointer(mutating: src.baseAddress!), height: 1, width: vImagePixelCount(v.count), rowBytes: v.count * 4)
+            var b = vImage_Buffer(data: dst.baseAddress!, height: 1, width: vImagePixelCount(v.count), rowBytes: v.count * 2)
+            _ = vImageConvert_PlanarFtoPlanar16F(&a, &b, vImage_Flags(kvImageNoFlags))
+        } }
+        return h.withUnsafeBytes { Data($0) }
     }
 
     static func floats(_ d: Data) -> [Float] {
-        d.withUnsafeBytes { raw in (0..<(d.count / 2)).map { Float(Float16(bitPattern: raw.loadUnaligned(fromByteOffset: $0 * 2, as: UInt16.self))) } }
+        let n = d.count / 2
+        guard n > 0 else { return [] }
+        var h = [UInt16](repeating: 0, count: n)
+        _ = h.withUnsafeMutableBytes { d.copyBytes(to: $0, count: n * 2) }   // aligned, whatever the Data's own storage is
+        return halfFloats(h)
+    }
+
+    static func halfFloats(_ h: [UInt16]) -> [Float] {
+        guard !h.isEmpty else { return [] }
+        var out = [Float](repeating: 0, count: h.count)
+        h.withUnsafeBufferPointer { src in out.withUnsafeMutableBufferPointer { dst in
+            var a = vImage_Buffer(data: UnsafeMutableRawPointer(mutating: src.baseAddress!), height: 1, width: vImagePixelCount(h.count), rowBytes: h.count * 2)
+            var b = vImage_Buffer(data: dst.baseAddress!, height: 1, width: vImagePixelCount(h.count), rowBytes: h.count * 4)
+            _ = vImageConvert_Planar16FtoPlanarF(&a, &b, vImage_Flags(kvImageNoFlags))
+        } }
+        return out
     }
 
     /// The process's physical footprint in MB (what Activity Monitor calls Memory).
@@ -426,7 +506,7 @@ nonisolated final class SetsAskCoreML: SetsAskEmbedder, @unchecked Sendable {   
         var v = [Float](repeating: 0, count: a.count)
         switch a.dataType {
         case .float32: a.withUnsafeBufferPointer(ofType: Float.self) { p in for i in 0..<v.count { v[i] = p[i] } }
-        case .float16: a.withUnsafeBufferPointer(ofType: Float16.self) { p in for i in 0..<v.count { v[i] = Float(p[i]) } }
+        case .float16: v = SetsAskMatch.halfFloats(Array(UnsafeBufferPointer(start: a.dataPointer.assumingMemoryBound(to: UInt16.self), count: v.count)))   // contiguous, as the other cases read it
         case .double: a.withUnsafeBufferPointer(ofType: Double.self) { p in for i in 0..<v.count { v[i] = Float(p[i]) } }
         default: for i in 0..<v.count { v[i] = a[i].floatValue }
         }
