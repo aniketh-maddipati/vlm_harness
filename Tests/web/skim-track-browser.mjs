@@ -65,7 +65,7 @@ for (let k = 0; k < 4 && !(await p.$('[data-lumina="viewer-top"]')); k++) { awai
 await p.waitForTimeout(1200);
 const say = () => p.evaluate(() => document.querySelector('[data-lumina="follow"]')?.innerText || '');
 
-await p.keyboard.press('o');
+await p.keyboard.press('s');
 for (let k = 0; k < 20 && !(await p.$('[data-ol="subject"]')); k++) await p.waitForTimeout(250);
 await p.click('[data-ol="subject"]'); await p.waitForTimeout(300);
 { const sel = await p.evaluate(() => document.querySelector('[data-lumina="viewer-selections"]')?.innerText || ''); ok(/⏎ to follow, esc to let go/.test(sel), 'the draft says how to go on: ' + JSON.stringify(sel)); }
@@ -90,7 +90,7 @@ const strip = await p.evaluate(() => [...document.querySelectorAll('[data-lumina
 ok(strip.join() === 'sure,shaky', 'the strip under the scrub bar: ' + strip.join());
 ok(!(await p.$('[data-lumina="follow-fix"]')), 'no fix on a sure frame');
 await p.keyboard.press('}'); await p.waitForTimeout(900);
-const sub = await p.evaluate(() => document.querySelector('[data-lumina="clip-row"]')?.innerText.match(/\d+:\d+[:.]\d+ of/)?.[0] || '');
+const sub = await p.evaluate(() => document.querySelector('[data-lumina="clip-row"]')?.innerText.match(/\d+:\d+[:.]\d+(?::\d+)? (?:of|\/)/)?.[0] || '');
 ok(!!sub, '} went to the shaky stretch: ' + sub);
 for (let k = 0; k < 20 && !(await p.$('[data-ol="subject"]')); k++) await p.waitForTimeout(250);
 if (!(await p.evaluate(() => document.querySelector('[data-ol="subject"]')?.getAttribute('aria-pressed') === 'true'))) { await p.click('[data-ol="subject"]'); await p.waitForTimeout(300); }
@@ -112,7 +112,7 @@ await p.click('[data-lumina="follow-remove"]');
 for (let k = 0; k < 20 && !/removed ·/.test(await say()); k++) await p.waitForTimeout(150);
 const R = await p.evaluate(() => window.__remove);
 ok(R.length === 2 && R[1].track === Tr[0].id && /C0001\.MP4$/.test(R[1].path) && R[1].frames === 48 && R[1].name === 'C0001.MP4', 'the removal asked for: ' + JSON.stringify(R[1]));
-ok(/removed · C0001 patch\.mov · in the next \.fcpxml, over its clip/.test(await say()), 'the line: ' + JSON.stringify(await say()));
+ok(/removed · C0001 patch\.mov · over its clip in the next \.fcpxml and the Reel’s render/.test(await say()), 'the line: ' + JSON.stringify(await say()));
 ok(!(await p.$('[data-lumina="follow-remove"]')), 'removed once');
 const kp = await p.evaluate(() => { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.indexOf('lumina-skim:patches:') === 0) return localStorage.getItem(k); } return ''; });
 ok(/C0001 patch\.mov/.test(kp), 'the patch is kept for the .fcpxml: ' + kp);

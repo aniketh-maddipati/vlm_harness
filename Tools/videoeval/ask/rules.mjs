@@ -301,10 +301,14 @@ function clause(c, ctx) {
   return [];
 }
 
+// The names the page knows (people, places, its song library, branch names, bodies) replace the eval's card here.
+export function setCard(c) { for (const k of Object.keys(c)) CARD[k] = c[k]; }
+const esc = w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 export function plan(ask) {
   let s = ' ' + ask.toLowerCase().replace(/[“”]/g, '"').replace(/[’]/g, "'").replace(/\bpls\b|\bplease\b/g, ' ').replace(/\?{2,}/g, '?').trim() + ' ';
   s = s.replace(/\btimline\b/g, 'timeline').replace(/\bshakey\b/g, 'shaky').replace(/\bteh\b/g, 'the').replace(/\bppl\b/g, 'people');
-  const parts = s.split(/\s*(?:,? and then |,? then | then |, (?=(?:give|try|warm|\d|put|add|cut|keep|trim|sync|caption|best|lofi|river|holocene|every|with|rank|three|two)\b)|\band (?=(?:trim|cut to|cut on|sync|caption|give|keep|put|try|warm|grade)\b))\s*/).filter(Boolean);
+  const parts = s.split(new RegExp(String.raw`\s*(?:,? and then |,? then | then |, (?=(?:give|try|warm|\d|put|add|cut|keep|trim|sync|caption|best|${CARD.songs.map(esc).join('|') || 'best'}|every|with|rank|three|two)\b)|\band (?=(?:trim|cut to|cut on|sync|caption|give|keep|put|try|warm|grade)\b))\s*`)).filter(Boolean);
   const ctx = { prevOn: null, last: null }; const out = [];
   for (const p of parts) {
     let c = p.trim().replace(/[.!?]+$/, '').trim();
