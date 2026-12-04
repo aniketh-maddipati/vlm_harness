@@ -1685,7 +1685,7 @@ ${GLOSS}`;
   // none, kept (applied) or none (not applied); the page going away first, left. One record per ask, sent once it is known.
   // Behaviour only: it reads the page's state and keys, never changes them.
   // Debug builds (a host with loopback) log every ask the owner's way ("log everything i ask", 2026-12-03): each ⏎ gets an id,
-  // the keystrokes that made it (typed, deleted, ghost offered and taken, pasted, ms), the paths that answered (grammar, word,
+  // the keystrokes that made it (typed, deleted, pasted, ms; no autocomplete since 2026-12-03, so no ghost counts), the paths that answered (grammar, word,
   // example, match, model, planner, gate), ms per stage, how the result showed (split: the canvas laid it out; highlight: marked
   // in place; temp: a temporary view), and the outcome 30 s on: acted (a keep or reject inside the result, or Edit opened),
   // refined (a follow-up stacked on it), undone (⌘Z or esc within 10 s), retyped (a new ask sharing half its words), ignored;
@@ -1718,8 +1718,8 @@ ${GLOSS}`;
     const STOP = new Set(['the', 'a', 'an', 'of', 'and', 'with', 'in', 'on', 'me', 'show', 'my', 'all', 'to', 'for', 'that', 'this', 'these', 'those', 'please', 'only']);
     const wordsOf = q => [...new Set(String(q).toLowerCase().match(/[a-z0-9']+/g) || [])].filter(w => !STOP.has(w));
     const shares = (a, b) => { const A = wordsOf(a), B = new Set(wordsOf(b)); return A.length > 0 && A.filter(w => B.has(w)).length / A.length >= 0.5; };
-    const fresh = () => ({ typed: 0, deleted: 0, ghost: 0, ghostSeen: 0, pasted: 0, t0: null });
-    let keys = fresh(), last = null, flagLater = null;   // last: the ask settled most recently (a ⌥⌘/ after it names it)
+    const fresh = () => ({ typed: 0, deleted: 0, pasted: 0, t0: null });
+    let keys = fresh(), last = null, flagLater = null;   // last: the ask settled most recently (a ⇧⌘/ after it names it)
     let rephrased = [];   // asks retyped since the last one kept (their first wording is labelled by the plan the owner kept, below)
     let open = null;
     const st = s => { try { return s ? JSON.parse(JSON.stringify({ verb: s.verb || null, scope: s.scope || [], arr: s.arr || {}, unknown: s.unknown || [] })) : null; } catch (_) { return null; } };
@@ -1755,7 +1755,7 @@ ${GLOSS}`;
       // a rephrase then kept: the kept plan labels the first wording too (its own record, via "rephrase", which joins the examples)
       if (FULL) {
         rec.id = r.id;
-        const ks = {}; for (const k of ['typed', 'deleted', 'ghost', 'ghostSeen', 'pasted']) if (r.keys[k]) ks[k] = r.keys[k]; if (r.keys.ms != null) ks.ms = r.keys.ms; rec.keys = ks;
+        const ks = {}; for (const k of ['typed', 'deleted', 'pasted']) if (r.keys[k]) ks[k] = r.keys[k]; if (r.keys.ms != null) ks.ms = r.keys.ms; rec.keys = ks;
         const path = ['grammar']; if (rec.fixes || r.level === 'word') path.push('word'); if (r.level === 'example') path.push('example');
         if (r.level === 'match' || rec.ran || r.paths.has('match')) path.push('match'); if (r.paths.has('model')) path.push('model');
         if (r.level === 'planner' || r.shadow || r.paths.has('planner')) path.push('planner');
@@ -1840,11 +1840,8 @@ ${GLOSS}`;
         const el = current && current.askRef && current.askRef.current;
         const inLine = el && (e.target === el || document.activeElement === el);
         if (FULL && inLine && e.key !== 'Enter') {   // the keystrokes that made the ask (counts only)
-          const gh = document.querySelector('[data-lumina="ask-ghost"]'), ghost = !!(gh && gh.textContent && gh.textContent.trim());
           if (keys.t0 == null) keys.t0 = Date.now();
-          if (ghost) keys.ghostSeen++;
           if (e.key === 'Backspace' || e.key === 'Delete') keys.deleted++;
-          else if ((e.key === 'Tab' || e.key === 'ArrowRight') && ghost) keys.ghost++;
           else if (e.key.length === 1 && !e.metaKey && !e.ctrlKey) keys.typed++;
         }
         if (e.key === 'Enter' && inLine) { const a = current.state.ask; if (a && typeof a.q === 'string' && a.q.trim()) begin(a.q); }

@@ -43,7 +43,7 @@ let t = await tagsOf();
 ok(t[rel(0)] && t[rel(0)].includes('torii gate') && t[rel(0)].includes('red torii gate') && t[rel(0)].includes('structure') && !t[rel(0)].includes('night'), 'what the 4B said joins Vision\'s tags, singular, as phrases; a word the line reads (night) is left out', t[rel(0)]);
 await key('Slash', 300); await type('heron');
 let s = await st();
-ok(/indexed 1 of 6/.test(s.glimpse) && s.say === 'indexed 1 of 6', 'part-way: a phrase with a tag and no photo yet says "indexed 1 of 6" in the count\'s place', s);
+ok(!/index(ed|ing)/.test(s.glimpse + ' ' + s.say), 'part-way: the 4B index is never said while asking (owner 2026-12-03: an ask answers from what is there now)', s);
 bridge.indexHeld = null; await wait(4800);
 t = await tagsOf(); s = await st();
 ok(t[rel(1)] && t[rel(1)].includes('heron') && t[rel(1)].includes('grey heron') && !/indexed/.test(s.glimpse) && /^1 photo/.test(s.say), 'the rest arrive: "heron" names its photo, the count follows', [t[rel(1)], s]);

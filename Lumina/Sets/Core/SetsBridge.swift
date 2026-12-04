@@ -953,11 +953,13 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             // it did not load). A Debug build with `LUMINA_ASK_SIGLIP=server` posts the previews to the research server
             // on the loopback (127.0.0.1:1236) instead; Release has no such code.
             let items = (body["items"] as? [[String: Any]] ?? []).compactMap(Self.ingestPreview)
+            // Read before the fill, which clears it to try the models again: a server that is down (Debug) or models that
+            // did not load are said as `model: false` at once, so the line says "no image match running" (coordinator 2026-12-03).
+            let noModel = await askMatch.noModel
             if let id = shootId, body["fill"] as? Bool ?? true, await !askMatch.running {
                 let shoots = shoots, ix = askMatch
                 await askMatch.fill(items) { Task { if let json = await ix.kept(items) { try? shoots.saveAskSiglip(id, json) } } }
             }
-            let noModel = await askMatch.noModel
             // `loaded`: the models are in memory; an ask before that waits for them (the page says "loading…").
             return (["indexed": await askMatch.indexed(items), "total": items.count, "running": await askMatch.running,
                      "model": noModel ? false : await askMatch.modelName, "loaded": await askMatch.loaded], nil)
