@@ -202,6 +202,7 @@ INNER="$LOGS/run.sh"
     printf 'bash Scripts/web_suites.sh --one %q %q %q | tee -a %q\n' "${s% *}" "${s#* }" "$LOGS/${s% *}.log" "$LOGS/results.txt"
   done
 } >"$INNER"
+echo $(( ${#PAR[@]} + ${#SER[@]} )) >"$LOGS/total"     # for a look from outside (validator.py heartbeat): n / total
 
 echo "web_suites: ${#PAR[@]} at -j$JOBS${SER[0]:+, then ${#SER[@]} alone} · logs $LOGS"
 t0=$SECONDS

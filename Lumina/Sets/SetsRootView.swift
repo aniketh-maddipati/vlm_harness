@@ -67,6 +67,19 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
         bridge.onShootsChanged = { [weak self] in self?.refreshRecents() }
         bridge.onPageError = { [weak self] text in self?.pageError(text) }
         refreshRecents()
+        #if DEBUG
+        // Started by the dev watcher's relaunch: the "updating" line from the first frame, not a blank window while
+        // WebKit's processes start (seconds on a busy Mac). SetsHotReload takes it over and ends it when the page is drawn.
+        busyHost = host
+        if let text = SetsHotReload.relaunchLine(Bundle.main.resourceURL!) {
+            LuminaLog.app.notice("dev busy: \(text, privacy: .public) (before the web view)")
+            devBusy(text)
+            // A page that never comes (setup failed): the line does not stay.
+            DispatchQueue.main.asyncAfter(deadline: .now() + DevBusy.limit) { [weak self] in
+                MainActor.assumeIsolated { if self?.hotReload == nil { self?.devBusy(nil) } }
+            }
+        }
+        #endif
         // An export cut short last time (crash, kill, power): clear its temp files, keep its journal.
         // The destination is reached through the journal's bookmark (the panel's grant died with
         // the last process); when that fails the files stay and the journal says why.
@@ -237,15 +250,17 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
     /// Skim keeps its open clips (`reloadSkim`); Pick's decisions are saved as always and the shoot is on Open Recent.
     #if DEBUG
     private var devBusyView: SetsDevBusyView?
+    /// The window's view before its web view exists (a relaunch shows the line from the first frame).
+    private weak var busyHost: NSView?
 
     /// The quiet "updating" line over the window (nil: gone). Kept above the page and its own overlays.
     func devBusy(_ text: String?) {
         guard let text else { devBusyView?.removeFromSuperview(); devBusyView = nil; return }
-        guard let webView, let host = webView.superview else { return }
+        guard let host = webView?.superview ?? busyHost else { return }
         let v = devBusyView ?? SetsDevBusyView(frame: host.bounds)
         v.autoresizingMask = [.width, .height]
-        if let w = host.window { v.topInset = max(0, host.bounds.height - w.contentLayoutRect.height) }
-        if v.superview !== host { host.addSubview(v, positioned: .above, relativeTo: nil) }
+        // Kept the top view: the web view is added after a relaunch's line is already up.
+        if host.subviews.last !== v { host.addSubview(v, positioned: .above, relativeTo: nil) }
         v.text = text
         devBusyView = v
     }

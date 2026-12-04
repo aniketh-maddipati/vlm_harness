@@ -135,7 +135,7 @@
   // per row, by row id like `seen`. Never in XMP: the sidecars the page builds carry ratings and colour labels only (`stars`, `labels`).
   // Select-in culling: rows marked done (`done`, by the row's first photo), the target (`aim`) and a row's
   // chosen order (`ord`: { by, ids } under the row's first photo, every id saved as its path).
-  const BY_ID = ['marks', 'flags', 'stars', 'labels', 'cuts', 'look', 'done'];
+  const BY_ID = ['marks', 'flags', 'stars', 'labels', 'cuts', 'look', 'done', 'rmd'];   // rmd: the Removed dock (what R took out, id → when)
   const SCALAR = ['seen', 'tsz', 'regions', 'lastEx', 'rowLook', 'aim'];
   let shootId = null, lastSaved = '', base = null, savedKeepers = null, cardPulledWhileReading = false, sessionRefused = null;
   // Path inside the opened folder ("sub/DSC00001.ARW"): stable across reopen and new files.
@@ -270,7 +270,7 @@
   // Every 2 s and on every view change (SAFETY.md 2). A decision (keep, drop, flag, star, cut, a row
   // seen) is saved on the next 150 ms tick, not the next 2 s one: the page's process can be gone
   // within a second of a key. The page replaces these objects on every change, so identity tells.
-  const DECISIONS = ['marks', 'flags', 'stars', 'labels', 'cuts', 'seen', 'done', 'ord', 'aim'];
+  const DECISIONS = ['marks', 'flags', 'stars', 'labels', 'cuts', 'seen', 'done', 'ord', 'aim', 'rmd'];
   let lastView = null, lastDecided = null, lastDecisions = [];
   const decided = l => {
     if (!(l && l.real && shootId)) { lastDecided = null; return false; }

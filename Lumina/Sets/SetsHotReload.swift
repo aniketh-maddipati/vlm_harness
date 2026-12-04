@@ -64,7 +64,7 @@ final class SetsHotReload {
         // A relaunch by the watcher: its line waits for this page to be ready.
         if let u = Self.readUpdate(root) {
             updateSeen = u.id
-            if (u.outcome == "relaunched" || u.outcome == "launched") && Date().timeIntervalSince1970 - u.at < 120 {
+            if Self.isRelaunch(u) {
                 pending = (Self.line(u), Date().addingTimeInterval(60))
                 busyState.relaunched(u, now: Date())
             }
@@ -125,6 +125,19 @@ final class SetsHotReload {
     // MARK: what the watcher did (lumina-dev-update.json)
 
     struct Update { let id, outcome, sha, subject, error: String; let poke: Bool; let at: Double }
+
+    /// This app was started by the watcher's relaunch (a record younger than 2 minutes).
+    static func isRelaunch(_ u: Update) -> Bool {
+        (u.outcome == "relaunched" || u.outcome == "launched") && Date().timeIntervalSince1970 - u.at < DevBusy.limit
+    }
+
+    /// The line a relaunched window shows from its first frame, before its web view exists (WebKit's processes can take
+    /// seconds to start): nil when this launch was not the watcher's.
+    static func relaunchLine(_ root: URL) -> String? {
+        guard isOn, let u = readUpdate(root), isRelaunch(u) else { return nil }
+        var b = DevBusy(); b.relaunched(u, now: Date())
+        return b.text
+    }
 
     static func readUpdate(_ root: URL) -> Update? {
         guard let d = try? Data(contentsOf: root.appendingPathComponent(updateFile)),
@@ -234,14 +247,12 @@ final class SetsDevBusyView: NSView {
     private let run = CALayer()
     private let label = NSTextField(labelWithString: "")
     private var laidWidth: CGFloat = -1
+    private var laidEdge: CGFloat = -1
 
     var text: String {
         get { label.stringValue }
         set { label.stringValue = newValue; needsLayout = true }
     }
-    /// The title bar's height over this view (the window's content runs under it): the line runs along its bottom edge,
-    /// just above the page, and the words sit in the title bar on the right.
-    var topInset: CGFloat = 0 { didSet { if topInset != oldValue { laidWidth = -1; needsLayout = true } } }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -262,8 +273,13 @@ final class SetsDevBusyView: NSView {
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
+    override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); needsLayout = true }
+
     override func layout() {
         super.layout()
+        // The title bar's height over this view (the window's content runs under it): the line runs along its bottom
+        // edge, just above the page, and the words sit in the title bar on the right.
+        let topInset = window.map { max(0, bounds.height - $0.contentLayoutRect.height) } ?? 0
         let w = bounds.width, top = bounds.height, edge = top - topInset
         CATransaction.begin(); CATransaction.setDisableActions(true)
         track.frame = CGRect(x: 0, y: edge - 2, width: w, height: 2)
@@ -274,8 +290,8 @@ final class SetsDevBusyView: NSView {
         label.sizeToFit()
         let h = label.frame.height
         label.frame.origin = CGPoint(x: w - label.frame.width - 14, y: topInset > h ? top - topInset / 2 - h / 2 : edge - h - 8)
-        guard w != laidWidth else { return }
-        laidWidth = w
+        guard w != laidWidth || edge != laidEdge else { return }
+        laidWidth = w; laidEdge = edge
         let a = CABasicAnimation(keyPath: "position.x")
         a.fromValue = -seg / 2
         a.toValue = w + seg / 2
