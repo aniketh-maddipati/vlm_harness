@@ -489,7 +489,7 @@ class Canvas {
   cvOp(o){ const c=this.cvCan(o); if(c!==true) return {ok:false,why:c,said:[c]}; const E=Component.CV_OPS[o.op], crumb=E.describe.call(this,o), r=E.apply?E.apply.call(this,o):this.cvDo(o); return {...r,crumb}; }
   cvOps(){ return Object.entries(Component.CV_OPS).map(([name,E])=>({name,target:E.target,change:E.change,cost:E.cost,args:{...E.args},need:E.need.slice()})); }
   unfSet(on){ const s=this.state; if(!!s.unf===!!on&&!s.open) return this.say(on?'every stack open already':'stacks folded already'); const p=s.cur&&this.data.byId[s.cur], g=p&&this.data.G[p.gid]; this.pin(); this.flipTake({fade:true}); this.setState(on?{unf:true,open:null}:{unf:false,open:null,cur:g&&g.kind!=='single'?g.ranked[0].id:s.cur}); const n=Object.values(this.data.G).filter(x=>x.frames.length>1).length; this.say(on?'every stack open · '+n+(n===1?' stack':' stacks'):'stacks folded'); }
-  escBack(sh){ const s=this.state; if(s.bv) return !!this.bvClose().ok; if(s.bg&&!s.large) return !!this.bgClose().ok; if(s.open) this.closeStack(); else if(s.unf) this.unfSet(false); else if(s.shown) this.setState({shown:null,inside:null,scrub:false,cur:this.data.G[s.shown].ranked[0].id}); else if(s.pass===2||s.pass===3) this.togglePass(true); else if(s.undec) this.setState({undec:false}); else if(this.cvPk()||this.cvFp()) this.cvModeSet(null); else if(this.cvNow()){ const home=sh||(this.state.cv&&this.state.cv.at<=1), a=this.state.ask; this.cvGo(sh?0:-1,!sh); if(home){ const p={}; if((this.state.askCv||0)>0){ p.askCv=0; this._acvN=0; } if(a&&a.done&&!a.q) p.ask=null; if(Object.keys(p).length) this.setState(p); } /* home: the ask's arrangement is gone, so are its report and the line's "arranged · all" (live loop B3) */ } else return false; return true; }
+  escBack(sh){ const s=this.state; if(this.elEsc&&!s.bv&&!s.large&&this.elEsc()) return true; if(s.bv) return !!this.bvClose().ok; if(s.bg&&!s.large) return !!this.bgClose().ok; if(s.open) this.closeStack(); else if(s.unf) this.unfSet(false); else if(s.shown) this.setState({shown:null,inside:null,scrub:false,cur:this.data.G[s.shown].ranked[0].id}); else if(s.pass===2||s.pass===3) this.togglePass(true); else if(s.undec) this.setState({undec:false}); else if(this.cvPk()||this.cvFp()) this.cvModeSet(null); else if(this.cvNow()){ const home=sh||(this.state.cv&&this.state.cv.at<=1), a=this.state.ask; this.cvGo(sh?0:-1,!sh); if(home){ const p={}; if((this.state.askCv||0)>0){ p.askCv=0; this._acvN=0; } if(a&&a.done&&!a.q) p.ask=null; if(Object.keys(p).length) this.setState(p); } /* home: the ask's arrangement is gone, so are its report and the line's "arranged · all" (live loop B3) */ } else return false; return true; }
   tdNow(){ return {n:this.td(),auto:this.tdAuto(),x:this._tdX||0}; }
   tdBack(t){ this.tdAutoSet(t.auto); this._tdX=t.x; if(!t.auto) try{ localStorage.setItem('lumina-time-detail',String(t.n)); }catch(_){} if(t.n!==this.td()) this.tdSet(t.n,true); this._tdK=null; }
   cvIds(ids){ const B=this.data.byId; return (ids||[]).map(String).filter(id=>B[id]); }
@@ -659,12 +659,108 @@ class Canvas {
     U.slice(-10).forEach(u=>{ if(!u||typeof u.q!=='string') return; const kind=['find','view','layout','write'].includes(u.kind)?u.kind:'find';
       if(kind==='write'){ const j={id:'j'+(++this._jbN||(this._jbN=1))+'r',q:u.q,kind,state:'stopped',n:null,at:u.at||Date.now(),why:'stopped · ⏎ runs it'}; this.jbAll().push(j); this.jbEmit('job',j); return; }
       const Q=this.askQ(u.q); if(!Q) return; const j=this.jbAdd({q:u.q,kind,mk:this.askMKey(Q)}), W=this._amWt=this._amWt||{}, prev=W[j.mk]; W[j.mk]=()=>{ if(prev) prev(); this.jbMatched(j); }; if(!this.askMatchGo(Q,()=>{})&&!(this.askMatchOf(Q)||{}).busy){ delete W[j.mk]; this.jbMatched(j); } }); }
+  // ——— canvas elements (docs/ask-canvas/CATALOGUE.html): what an ask may put on the canvas for a while, the way a chat draws an illustration.
+  // One op, el {kind, id, at, …}, checked against CV_ELEMS: a kind off the list, or an arg its kind does not take, is refused with why, and nothing is drawn.
+  // An element never hides or moves a photo: it sits on a layer over Sort's canvas, anchored to what `at` names, and leaves with esc (all of them, before
+  // anything else esc does) or ⌘Z (the step that made it). at: a photo id (a frame of a folded stack → its stack), 'row:<photo id>' (the row holding it),
+  // 'band:<k>' (the k-th band's divider), 'here' (the cursor's photo). {op:'el', id, off:true} takes one away, {op:'el', kind, off:true} every one of a kind,
+  // {op:'el', off:true} all. The same id again replaces it. Enter / exit on lumina-motion.js's springs when it is loaded, a short fade otherwise.
+  static EL_MOST = 40;   // at most this many at once (chrome ≤ 10 % of the screen: Tests/web/canvas-elements.mjs measures it)
+  static CV_ELEMS = {
+    caption:{args:['at','text'],need:['at','text'],say:o=>'caption · '+String(o.text).slice(0,24)},
+    pill:{args:['at','n','of','text'],need:['at'],can:o=>o.n!=null||o.text?true:'a pill needs n or text',say:o=>'count · '+(o.text||(o.n+(o.of!=null?' of '+o.of:'')))},
+    // on a stack (any of its frames names it) or a photo, top right: how many are worth a look ("2 good"); green for a good word
+    badge:{args:['at','n','word'],need:['at','n'],can(o){ return this.elAt(o.at).t==='photo'?true:'a badge goes on a photo or a stack'; },say:o=>(o.n+' '+(o.word||'good')).slice(0,40)},
+    // a side panel at the right holding copies of a few photos to look at together; the canvas narrows beside it (nothing under it), one at a time; a click on one goes to it
+    pane:{args:['ids','title'],need:['ids'],can(o){ const n=this.cvIds(o.ids).length; if(!n) return 'a pane needs photos'; if(n>Component.EL_PANE_MOST) return 'a pane holds '+Component.EL_PANE_MOST+' at most'; if(this.state.bg) return 'the burst pass has that side'; return true; },
+      say:o=>(o.title?String(o.title):'a pane')+' · '+o.ids.length},
+    // 2–4 photos large, side by side, on the right half; the canvas narrows to the left half beside it (nothing under it); the cursor's photo is ringed; a click goes to one.
+    // Same side as the pane: one of the two at a time.
+    compare:{args:['ids','title'],need:['ids'],can(o){ const n=this.cvIds(o.ids).length; if(n<2) return 'compare takes 2 to 4 photos'; if(n>4) return 'compare takes 4 at most'; if(this.state.bg) return 'the burst pass has that side'; return true; },
+      say:o=>(o.title?String(o.title)+' · ':'')+o.ids.length+' side by side'}
+  };
+  static EL_PANE_W = 232; static EL_PANE_MOST = 12;
+  static EL_GOOD = /^(good|sharp|keepers?|eyes open|in focus|worth a look|best)$/;
+  static EL_OPS = Object.assign(Canvas.CV_OPS,{
+    el:{target:null,change:false,cost:'view',args:{kind:'str',id:'str',at:'id',text:'str',n:'int:0..100000',of:'int:1..100000',word:'str',ids:'ids',title:'str',off:'bool'},need:[],
+      can(o){ return this.elCan(o); },apply(o){ return this.elApply(o); },describe(o){ return this.elSay(o); }}
+  });
+  // the elements are page state (els: their specs, in order), so ⌘Z / ⇧⌘Z and an ask's one ⌘Z (undoJoin) carry them like any step; _elM holds their nodes
+  elSpecs(){ const L=this.state&&this.state.els; if(L&&this._elFor!==(this.real||this._sample||null)) return []; return Array.isArray(L)?L:[]; }
+  elMap(){ const M=new Map(); this.elSpecs().forEach(o=>M.set(o.id,{id:o.id,kind:o.kind,o})); return M; }
+  elCan(o){ const M=this.elMap();
+    if(o.off){ if(o.id!=null) return M.has(o.id)?true:'no element '+o.id; if(o.kind!=null) return [...M.values()].some(e=>e.kind===o.kind)?true:'no '+o.kind+' showing'; return M.size?true:'nothing to take away'; }
+    if(o.kind==null) return 'el needs kind'; const K=Component.CV_ELEMS[o.kind]; if(!K) return 'not on the catalogue: '+String(o.kind).slice(0,30);
+    for(const k of Object.keys(o)) if(k!=='op'&&k!=='kind'&&k!=='id'&&o[k]!=null&&!K.args.includes(k)) return 'a '+o.kind+' takes no '+k;
+    for(const k of K.need) if(o[k]==null||o[k]==='') return 'a '+o.kind+' needs '+k;
+    if(o.at!=null&&!this.elAt(o.at)) return 'nothing at '+String(o.at).slice(0,40);
+    if((o.kind==='pane'||o.kind==='compare')&&o.at!=null) return 'a '+o.kind+' takes no at';
+    if(K.can){ const c=K.can.call(this,o); if(c!==true) return c; }
+    return M.size>=Component.EL_MOST&&!(o.id!=null&&M.has(o.id))?'too much on the canvas · esc clears it':true; }
+  elSay(o){ if(o.off) return o.id!=null?'took away '+o.id:o.kind?'took away the '+o.kind+'s':'took the elements away'; const K=Component.CV_ELEMS[o.kind]; return K&&K.say?K.say(o):o.kind; }
+  // what `at` names, or null: {t:'photo', id} · {t:'row', id} · {t:'band', k}
+  // the width the pane takes from the canvas (the page's measure() and its scroll padding ask this; 0 without one)
+  elPad(){ if(this.state.bg) return 0; const S=this.elSpecs(); return S.some(e=>e.kind==='compare')?Math.round((this.state.cullW||1200)*0.5):S.some(e=>e.kind==='pane')?Component.EL_PANE_W:0; }
+  elAt(at){ at=String(at); const B=this.data.byId; if(at==='here'){ const c=this.curCell(); return c?{t:'photo',id:c.id}:null; }
+    let m=/^row:(.+)$/.exec(at); if(m) return B[m[1]]?{t:'row',id:m[1]}:null; m=/^band:(\d+)$/.exec(at); if(m){ const st=this.cvNow(); return st&&st.bands&&st.bands[+m[1]]?{t:'band',k:+m[1]}:null; } return B[at]?{t:'photo',id:at}:null; }
+  elApply(o){ const L=this.elSpecs(), prev=this.state.els||null; let nx, n;
+    if(o.off){ nx=L.filter(e=>!(o.id!=null?e.id===o.id:o.kind!=null?e.kind===o.kind:true)); n=L.length-nx.length; }
+    else { const side=k=>k==='pane'||k==='compare', pn=side(o.kind)&&L.find(e=>side(e.kind)), id=o.id!=null?o.id:pn?pn.id:o.kind+(this._elN=(this._elN||0)+1), spec={op:'el',...o,id}; if(o.ids) spec.ids=this.cvIds(o.ids); delete spec.off; const L1=pn&&pn.id!==id?L.filter(e=>e!==pn):L, i=L1.findIndex(e=>e.id===id); nx=i<0?[...L1,spec]:L1.map((e,k)=>k===i?spec:e); n=1; if(i>=0&&this._elM&&this._elM.get(id)) this.elGone(this._elM.get(id),true); }
+    const lab=this.elSay(o); this._elFor=this.real||this._sample||null; this.setState(S=>({els:nx.length?nx:null,undo:[...S.undo.slice(-99),{label:lab,st:{els:prev}}],redo:[]})); this.elTick(); return {ok:true,said:[lab],n}; }
+  elGone(e,now){ if(this._elM) this._elM.delete(e.id); const n=e.node; if(!n) return; const Mo=window.LuminaMotion; if(!now&&Mo&&Mo.exit&&n.isConnected) Mo.exit(n,{done:()=>n.remove()}); else if(!now&&n.animate&&n.isConnected){ const a=n.animate([{opacity:1},{opacity:0}],{duration:120,fill:'forwards'}); a.onfinish=()=>n.remove(); } else n.remove(); }
+  // esc: every element goes at once (one press), before esc does anything else; not a step (esc cancels)
+  elEsc(){ if(!this.elSpecs().length) return false; this.setState({els:null}); this.elTick(); this.say('elements taken away'); return true; }
+  elLayer(sc){ let y=this._elY; if(!y||!y.isConnected){ y=this._elY=document.createElement('div'); y.dataset.lumina='el-layer';
+      y.style.cssText="position:fixed;z-index:13;overflow:hidden;pointer-events:none;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Helvetica Neue',sans-serif;font-variant-numeric:tabular-nums"; document.body.appendChild(y); }
+    const r=sc.getBoundingClientRect(); Object.assign(y.style,{left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px'}); return y; }
+  // where an anchor is on screen now (viewport px), or null when it is scrolled out or not drawn
+  elRect(a){ const q=s=>document.querySelector(s), esc=s=>window.CSS&&CSS.escape?CSS.escape(s):s;
+    if(a.t==='side'){ const sc=q('[data-screen-label="1 Cull"]'); return sc?sc.getBoundingClientRect():null; }
+    if(a.t==='band'){ const d=q('[data-lumina="band-divider"][data-band="'+a.k+'"]'); if(!d) return null; const r=d.getBoundingClientRect(), sp=d.querySelector('span'), t=sp?sp.getBoundingClientRect():r; return {left:r.left,top:r.top,right:r.right,bottom:r.bottom,width:r.width,height:r.height,textRight:t.right,mid:t.top+t.height/2}; }
+    const cid=this.cellIdOf(a.id)||a.id, tile=id=>q('[data-tile="'+esc(String(id))+'"]');
+    if(a.t==='photo'){ const n=tile(a.id)||tile(cid); return n?n.getBoundingClientRect():null; }
+    const L=this.layout(), c=L.cells[L.at[cid]], row=c&&L.rows[c.ri]; if(!row) return null; const R=row.cells.map(x=>tile(x.id)).filter(Boolean).map(n=>n.getBoundingClientRect()); if(!R.length) return null;
+    const l=Math.min(...R.map(r=>r.left)), t=Math.min(...R.map(r=>r.top)), rr=Math.max(...R.map(r=>r.right)), b=Math.max(...R.map(r=>r.bottom)); return {left:l,top:t,right:rr,bottom:b,width:rr-l,height:b-t}; }
+  elNode(e){ if(e.node) return e.node; const n=document.createElement('div'), o=e.o; n.dataset.lumina='el'; n.dataset.kind=e.kind; n.dataset.el=e.id; n.style.position='absolute'; n.style.whiteSpace='nowrap';
+    if(e.kind==='caption'){ n.textContent=String(o.text); Object.assign(n.style,{fontSize:'12px',lineHeight:'18px',color:'#EFECE6',padding:'0 7px',borderRadius:'6px',background:'rgba(22,21,20,0.86)',boxShadow:'0 0 0 1px rgba(239,236,230,0.1)',overflow:'hidden',textOverflow:'ellipsis'}); }
+    if(e.kind==='pill'){ n.textContent=o.text||(o.n+(o.of!=null?' of '+o.of:'')); Object.assign(n.style,{height:'20px',lineHeight:'20px',padding:'0 8px',borderRadius:'10px',fontSize:'11px',color:'#EFECE6',background:'rgba(22,21,20,0.82)',boxShadow:'0 0 0 1px rgba(239,236,230,0.12)'}); }
+    if(e.kind==='pane'||e.kind==='compare'){ const cmp=e.kind==='compare', W=cmp?this.elPad():Component.EL_PANE_W, B=this.data.byId, I=(o.ids||[]).filter(id=>B[id]); n.style.whiteSpace='normal'; n.style.pointerEvents='auto';
+      Object.assign(n.style,{width:(W-12)+'px',boxSizing:'border-box',padding:'12px',borderRadius:'12px',background:'#262523',boxShadow:'0 0 0 1px rgba(239,236,230,0.1)',display:'flex',flexDirection:'column',gap:'8px',overflow:'hidden'});
+      const hd=document.createElement('div'); hd.style.cssText='display:flex;align-items:baseline;gap:8px;flex:none'; const t=document.createElement('span'); t.textContent=o.title?String(o.title):'these'; t.style.cssText="font-family:'Iowan Old Style','Palatino',Georgia,serif;font-size:15px;color:#EFECE6;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap";
+      const c=document.createElement('span'); c.textContent=String(I.length); c.style.cssText='font-size:11px;color:#7D7971'; const x=document.createElement('span'); x.textContent='esc'; x.dataset.lumina='el-close'; x.title='take it away · esc'; x.style.cssText='font-size:11px;color:#7D7971;cursor:pointer'; x.onclick=ev=>{ ev.stopPropagation(); this.cvOp({op:'el',id:e.id,off:true}); };
+      hd.append(t,c,x); const ls=document.createElement('div'); ls.style.cssText='flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:6px';
+      if(cmp){ ls.style.display='grid'; ls.style.gridTemplateColumns=I.length>1?'1fr 1fr':'1fr'; ls.style.gridAutoRows='minmax(0,1fr)'; ls.style.overflow='hidden'; }
+      I.forEach(id=>{ const f=B[id], im=document.createElement('img'); im.src=f.lg||f.src||''; im.alt=LuminaV4.fmt.base(f.file); im.draggable=false; im.decoding='async'; im.dataset.pane=id; im.title=LuminaV4.fmt.base(f.file)+' · go to it';
+        im.style.cssText=cmp?'width:100%;height:100%;min-height:0;object-fit:contain;border-radius:4px;background:#1E1D1B;cursor:pointer':'width:100%;aspect-ratio:3/2;object-fit:cover;border-radius:4px;background:#3C3836;cursor:pointer;flex:none'; im.onclick=ev=>{ ev.stopPropagation(); this.elGo(id); }; ls.appendChild(im); });
+      n.append(hd,ls); }
+    if(e.kind==='badge'){ const w=String(o.word||'good').slice(0,24); n.textContent=o.n+' '+w; Object.assign(n.style,{height:'20px',lineHeight:'20px',padding:'0 8px',borderRadius:'10px',fontSize:'11px',fontWeight:'500',color:Component.EL_GOOD.test(w)?'#9ED7B0':'#EFECE6',background:'rgba(22,21,20,0.82)',boxShadow:'0 0 0 1px rgba(239,236,230,0.12)'}); }
+    e.node=n; return n; }
+  // each frame while any shows: anchors move with the scroll, zoom and arrangement, so the layer follows them (a few rects a frame)
+  elTick(){ if(this._elR) return; const go=()=>{ this._elR=0; const S=this._dead?[]:this.elSpecs(), M=this._elM||(this._elM=new Map());
+      [...M.values()].forEach(e=>{ const o=S.find(x=>x.id===e.id); if(!o) this.elGone(e); else if(o!==e.o){ e.o=o; e.kind=o.kind; if(e.node){ e.node.remove(); e.node=null; } } });   /* gone: exits; the same id with a new spec: drawn again */
+      S.forEach(o=>{ let e=M.get(o.id); if(!e){ e={id:o.id,kind:o.kind,o,node:null}; M.set(o.id,e); } e.a=o.kind==='pane'||o.kind==='compare'?{t:'side'}:this.elAt(o.at); });
+      const pad=this.elPad(); if(pad!==this._elPadW){ this._elPadW=pad; this.measure(); this.forceUpdate(); }   /* the pane came or went: the canvas narrows or widens (the page's own measure) */
+      if(!M.size){ if(this._elY) this._elY.style.display='none'; return; } this.elPlaceAll(); this._elR=requestAnimationFrame(go); }; this._elR=requestAnimationFrame(go); }
+  elPlaceAll(){ const s=this.state, sc=document.querySelector('[data-screen-label="1 Cull"]'); if(!sc||s.view!=='cull'||s.large||s.tv||s.bv){ if(this._elY) this._elY.style.display='none'; return; }
+    const y=this.elLayer(sc); y.style.display=''; const box=sc.getBoundingClientRect(), Mo=window.LuminaMotion;
+    (this._elM||new Map()).forEach(e=>{ if(!e.o||!this.elSpecs().includes(e.o)) return; const r=e.a&&this.elRect(e.a), n=this.elNode(e); if(!r||r.bottom<box.top||r.top>box.bottom){ n.style.visibility='hidden'; e.shown=false; return; }
+      if(!n.isConnected){ y.appendChild(n); if(Mo&&Mo.enter) Mo.enter(n,e.kind==='pane'?{spring:'soft'}:undefined); else if(n.animate) n.animate([{opacity:0},{opacity:1}],{duration:120}); }
+      const x0=r.left-box.left, y0=r.top-box.top, k=e.kind, a=e.a.t; let L=x0, T=y0, W=null;
+      if(k==='caption'){ if(a==='band'){ L=r.textRight-box.left+10; T=r.mid-box.top-9; } else { T=r.bottom-box.top+4; W=r.width; } }
+      if(k==='pill'){ if(a==='photo'){ L=x0+6; T=y0+6; } else if(a==='row'){ L=x0; T=y0-24; } else { L=r.textRight-box.left+10; T=r.mid-box.top-10; } }
+      if(k==='pane'||k==='compare'){ L=box.width-(k==='compare'?this.elPad():Component.EL_PANE_W)+6; if(k==='compare') n.style.width=(this.elPad()-12)+'px'; T=8; n.style.height=Math.max(120,box.height-16)+'px'; const cur=this.state.cur; n.querySelectorAll('img[data-pane]').forEach(im=>{ const pid=im.dataset.pane, on=pid===cur||(!document.querySelector('[data-tile="'+(window.CSS&&CSS.escape?CSS.escape(pid):pid)+'"]')&&this.cellIdOf(pid)===cur), kp=this.state.marks[im.dataset.pane]==='keep'; im.style.boxShadow=on?'0 0 0 2px #EFECE6':kp?'inset 3px 0 0 #9ED7B0':'none'; }); }
+      if(k==='badge'){ n.style.visibility='hidden'; if(!n.isConnected) y.appendChild(n); L=r.right-box.left-6-n.offsetWidth; T=y0+6; }
+      n.style.left=Math.round(L)+'px'; n.style.top=Math.round(T)+'px'; n.style.maxWidth=W!=null?Math.max(60,Math.round(W))+'px':''; n.style.visibility=''; e.shown=true; e.box={x:Math.round(L+box.left),y:Math.round(T+box.top),w:n.offsetWidth,h:n.offsetHeight}; }); }
+  // a click on a photo in the pane: the cursor goes to it on the canvas, scrolled into view
+  elGo(id){ const c=this.cellIdOf(id)||id; this.setState({cur:c},()=>requestAnimationFrame(()=>{ const t=document.querySelector('[data-tile="'+(window.CSS&&CSS.escape?CSS.escape(c):c)+'"]'); if(t) t.scrollIntoView({block:'nearest'}); })); }
+  elList(){ this.elTick(); const M=this._elM||new Map(); return this.elSpecs().map(o=>{ const e=M.get(o.id); return {...o,shown:!!(e&&e.shown&&e.o===o),box:e&&e.box&&e.o===o?{...e.box}:null}; }); }
   cvInstall(){
     if(!this._uiL&&typeof window!=='undefined'){ const L=this._uiL=e=>{ const t=e.target, el=t&&t.closest?t:null; if(e.isTrusted===false&&e.type==='keydown') return; if(el&&el.closest('[data-lumina="ask-card"],[data-lumina="ask"],[data-lumina="ask-line"],[data-job]')) return; if(e.type==='keydown'&&(e.key==='Shift'||e.key==='Meta'||e.key==='Alt'||e.key==='Control')) return; this._uiAt=Date.now(); };
       window.addEventListener('pointerdown',L,true); window.addEventListener('keydown',L,true); }
     if(Component.dbg()||window.luminaAsk) window.luminaCanvas={arrange:a=>this.cvArrange(a),reset:()=>{ this.cvGo(0,false,true); return true; },current:()=>{ const st=this.cvNow(), lk=this.cvLk(); return st||lk?{ids:st&&st.ids?st.ids.slice():null,groupBy:(st&&st.by)||null,orderBy:(st&&st.orderBy)||null,dir:(st&&st.dir)||null,newest:!!(st&&st.newest),alike:!!(st&&st.alike),hl:!!(st&&st.hl),split:st&&st.split?{label:st.split.label,n:st.split.ids.length}:null,bands:st&&st.bands?st.bands.map(b=>({name:b.name,n:b.ids.length,quiet:!!b.quiet,rest:!!b.rest})):null,rule:(st&&st.rule)||null,ov:this.state.ov?{...this.state.ov}:null,label:st?st.label:'',mark:(st&&st.mark)||null,mode:this.cvPk()?'pickOne':this.cvFp()?'first':null,lock:!!lk,moves:st&&st.moves?st.moves.map(m=>({...m,ids:m.ids.slice()})):[]}:(this.cvFp()?{ids:null,groupBy:null,orderBy:null,dir:null,newest:false,label:'',mark:null,mode:'first',lock:false,moves:[]}:null); },propose:ids=>{ this._cvPr=Array.isArray(ids)&&ids.length?new Set(ids.map(String)):null; return true; },proposed:()=>{ const c=this.curCell(), r=c&&this.data.R[c.ri]; return r?this.cvProp(r):null; },judged:id=>{ const j=this.cvCache().S.get(id); return j?{...j}:j===null?null:undefined; },mode:m=>this.cvModeSet(m),lock:on=>this.cvLockSet(on),apply:(ops,label,opt)=>this.cvApply(ops,label,opt),back:()=>this.cvGo(-1,true),forward:()=>this.cvGo(1,true),home:()=>this.cvGo(0),items:()=>this.cvItems(),state:()=>{ const c=this.state.cv, L=this.layout(), s=this.state; return {at:c?c.at:0,steps:c?c.steps.map(x=>({label:x.label,by:x.by,n:x.ids?x.ids.length:null})):[],rows:L.rows.filter(r=>!r.hide).length,shown:L.cells.filter(x=>!this.cvDim(x.id)).length,all:L.cells.length,per:L.oneRow?1:this.perAt(s.tsz),tsz:s.tsz,td:this.td(),tdAuto:this.tdAuto(),unf:!!s.unf,open:s.open||null,large:!!s.large}; },do:o=>this.cvOp(o),can:o=>this.cvCan(o),preview:o=>this.cvPreview(o),ops:()=>this.cvOps(),regions:q=>this.cvRegions(q),run:(ops,cb)=>this.cvRun(ops,cb),eyes:()=>this.cvEyes(),homeFold:()=>this.cvFoldDef()&&!this.cvNow()};
     if(window.luminaCanvas) Object.assign(window.luminaCanvas,{bursts:o=>{ o=o||{}; return o.kind==='compare'||o.kind==='one'?this.bvOpen(o):this.bgOpen(o); },burstsNow:()=>this.state.bv?this.bvNow():this.bgNow(),burstsClose:()=>this.state.bv?this.bvClose():this.bgClose()});   // the burst pass: bursts({kind, order, only, ids}), burstsNow(), burstsClose(); faces(id) asks the Mac once
     if(window.luminaCanvas) Object.assign(window.luminaCanvas,{view:(kind,set,o)=>this.tvOpen(kind,set,o),viewNow:()=>this.tvNow(),viewClose:all=>this.tvClose(all)});   // a temporary view on a set: view('strip', ids|'these'), view(null) backs out
+    if(window.luminaCanvas) Object.assign(window.luminaCanvas,{el:o=>this.cvOp({...(o||{}),op:'el'}),els:()=>this.elList(),elements:()=>Object.keys(Component.CV_ELEMS)});   // canvas elements (CATALOGUE.html): el({kind, id, at, …}) through the checker, els() what shows
     if(window.luminaCanvas) Object.assign(window.luminaCanvas,{jobs:()=>this.jbList(),job:id=>this.jbView(String(id)),cancel:id=>this.jbCancel(String(id))});   // ask jobs (SPEC §7b): jobs() for the dock's chips, job(id) = a click on one, cancel(id) = esc on one; 'luminaJobs' events on window   // a temporary view on a set: view('strip', ids|'these'), view(null) backs out
   }
 }
