@@ -83,7 +83,7 @@ if [[ $LIST == 1 ]]; then for s in "${SUITES[@]}"; do echo "$s"; done; exit 0; f
 STILLS_RE='^(ask-[a-z-]+|canvas-ops|series-eyes|edit-[a-z]+|grid-zoom|ingest-[a-z]+|inputs|parity|phone-airdrop|phone-tether|plumbing-harness|selftest|sources|stills-[a-z]+|tethers|time-rail)$'
 SKIM_RE='^skim-'
 ASK_RE='^(ask-[a-z-]+|canvas-ops|skim-ask.*|lumina-ask.*\.test)$'
-CANVAS_RE='^(series-eyes|canvas-ops|ask-canvas|ask-views|ask-line|ask-live|ask-bar|ask-plan|grid-zoom|stills-reversible|stills-preview|time-rail|inputs|selftest)$'
+CANVAS_RE='^(series-eyes|canvas-ops|canvas-jobs|compound-view|ask-canvas|ask-views|ask-line|ask-live|ask-bar|ask-plan|grid-zoom|stills-reversible|stills-preview|time-rail|inputs|selftest)$'
 EDIT_RE='^(edit-[a-z]+|ask-edit|selftest|plumbing-harness|stills-preview|parity)$'
 PLUMB_RE='^(plumbing-harness|series-eyes|sources|tethers|phone-airdrop|phone-tether|ingest-[a-z]+|parity|selftest|grid-zoom|inputs|stills-reversible|edit-[a-z]+)$'
 touches() {
