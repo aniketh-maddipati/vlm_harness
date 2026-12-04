@@ -38,8 +38,9 @@ ok(await L(() => ['askPlanner', 'askProgram', 'askPlannerOn', 'askPlannerWarm', 
 ok((bridge.plannerWarm || 0) >= 1 && await L(() => window.lumina.askPlannerOn()), 'the shoot opening readies the planner (askPlanWarm), and it is on', bridge.plannerWarm);
 
 // 0. the first ask of the shoot (nothing to undo before it): the line reads part of it and applies that; the planner's plan replaces it
+// "best per location" the line reads itself now (per location = per row, the pro phrases): an ask with a word it can't read
 bridge.planner = { program: { v: 1, do: [{ op: 'view', on: { best: 'score', n: 1, per: 'loc' } }] } }; bridge.plannerMs = 600;
-await key('Slash', 300); await type('best per location'); await key('Enter', 120); let s = await st();
+await key('Slash', 300); await type('best per outfit'); await key('Enter', 120); let s = await st();
 ok(s.undo === 1 && s.chip, 'the line\'s partial answer applies at once (one undo step), with the chip', s);
 await wait(900); s = await st();
 ok(s.undo === 1 && s.shown === 1 && !s.chip, 'the planner\'s plan replaces it in that same one step (1 photo)', s);
