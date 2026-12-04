@@ -1103,7 +1103,9 @@ ${GLOSS}`;
       const first = logic.real.map(p => p.date).filter(Boolean).sort()[0] || '';
       // One RAW per body: the Mac measures each body's decoder map once (RAW 9 §1) for the shoot header.
       const bodies = {}; for (const p of logic.real) { const m = p.model || '?', k = keyOf(p); if (m && k && !bodies[m]) bodies[m] = (info.name || '') + '/' + k; }
-      const r = await native('shootOpened', { name: info.name, n: logic.real.length, date: first, bodies });
+      // the read's end → the saved session back on the page (ms since the page loaded): the decisions show only then
+      const tRead = performance.now();
+      const r = await native('shootOpened', { name: info.name, n: logic.real.length, date: first, bodies, sent: Date.now() });
       shootId = r && r.id; lastSaved = ''; base = null; savedKeepers = null;
       edit.header(r && r.header);
       // the ask line's planner (Debug): readied now, so the first ask after ⏎ doesn't wait for LM Studio's load (the Mac does it at .utility)
@@ -1113,6 +1115,7 @@ ${GLOSS}`;
       if (ed.rel) { const rel = ed.rel, look = ed.look; ed.rel = null; edit.enter(rel, look).then(() => { if (ed.rel === rel && ed.rect) edit.layout(ed.rect, ed.visible || ed.force, { holes: ed.holes, force: ed.force }); }).catch(() => {}); }
       const live = !!(logic._readEnd && logic._readEnd.stay);
       if (r && r.session) { try { restore(logic, JSON.parse(r.session), live); } catch (_) {} }
+      logic._openT = { readEnd: Math.round(tRead), restored: Math.round(performance.now()), session: !!(r && r.session) };
       // Decisions made while the folder was read aren't in the session yet: the next save sends them.
       lastSaved = live ? '' : JSON.stringify(snapshot(logic));
       // The page's landView(), now that a saved session's decisions count. A fresh read opens
