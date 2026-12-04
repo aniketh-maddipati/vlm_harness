@@ -150,7 +150,10 @@ def plists(env):
     return [
         (LABEL, {"Label": LABEL, "ProgramArguments": ["/usr/bin/python3", os.path.join(bin_dir, "validator.py"), "kick"],
                  "WatchPaths": watch, "RunAtLoad": False, "AbandonProcessGroup": True, "ThrottleInterval": 5,
-                 "ProcessType": "Background", "EnvironmentVariables": env, "StandardOutPath": log_, "StandardErrorPath": log_}),
+                 # Standard, not Background: everything the kick starts (the validator's probe, verify) inherits it, and
+                 # Background's timer coalescing held the probe page to one frame per ~200 ms (every validator run since
+                 # d6609701 read 206–211 ms on selftest key / large view; 15–16 ms from a terminal) and slowed verify past its limit
+                 "ProcessType": "Standard", "EnvironmentVariables": env, "StandardOutPath": log_, "StandardErrorPath": log_}),
         (HEART_LABEL, {"Label": HEART_LABEL, "ProgramArguments": ["/usr/bin/python3", os.path.join(bin_dir, "validator.py"), "heartbeat"],
                        "StartInterval": 300, "RunAtLoad": False, "ProcessType": "Background", "EnvironmentVariables": env,
                        "StandardOutPath": log_, "StandardErrorPath": log_}),
