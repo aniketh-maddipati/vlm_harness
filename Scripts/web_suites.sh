@@ -6,6 +6,11 @@
 #   bash Scripts/web_suites.sh --all           every suite (landing)
 #   bash Scripts/web_suites.sh --only a,b      just these suites (names as --list prints them)
 #   bash Scripts/web_suites.sh --fixtures      add every design fixture (lumina-cull/*.test.mjs) to the pick (land.sh's fast gate)
+#   bash Scripts/web_suites.sh --narrow        (land.sh's gate) a Skim page change selects every skim unit + fixture, the
+#                                              smoke page suite, and only the skim page suites whose file names a
+#                                              data-lumina hook or camelCase name the diff's lines touch; a pick with
+#                                              no page suite runs without the Mac's suite lock (a few seconds of node).
+#                                              verify.py's --all after the landing still runs every suite.
 #   options: -j N (headless suites at once, default 4) · --base REF (default hot/dev, else origin/main)
 #            --list (every suite and its kind) · --dry-run (what would run) · --limit S (whole run, default 1800)
 #            --remote solari: the same selection in Solari cloud sandboxes, -j at a time in each (Tools/solari/README.md;
@@ -27,7 +32,7 @@ ALONE=" ask-speed "
 # Not suites: helpers the suites import, a public-site check, card makers.
 NOT_SUITES=" lib ask-lib mini-xml skim-export skim-layout make-shoot webkit-server skim-live catalogue-shots canvas-elements-reel "
 
-JOBS=4 BASE="" ALL=0 DRY=0 LIST=0 LIMIT=1800 ONLY="" FIX=0 FILES=() REMOTE=""
+JOBS=4 BASE="" ALL=0 DRY=0 LIST=0 LIMIT=1800 ONLY="" FIX=0 FILES=() REMOTE="" NARROW=0
 GNAME="${LUMINA_WEB_SUITES_NAME:-web-suites}"
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -37,6 +42,7 @@ while [[ $# -gt 0 ]]; do
     --all) ALL=1 ;;
     --only) ONLY="$2"; shift ;;
     --fixtures) FIX=1 ;;
+    --narrow) NARROW=1 ;;
     --dry-run) DRY=1 ;;
     --list) LIST=1 ;;
     --limit) LIMIT="$2"; shift ;;
@@ -84,6 +90,7 @@ if [[ $LIST == 1 ]]; then for s in "${SUITES[@]}"; do echo "$s"; done; exit 0; f
 # ——— which suites a file touches (the map). Groups:
 STILLS_RE='^(ask-[a-z-]+|canvas-ops|series-eyes|signals-release|faces-pick|group-stable|edit-[a-z]+|grid-zoom|ingest-[a-z]+|inputs|parity|phone-airdrop|phone-tether|plumbing-harness|selftest|sources|stills-[a-z]+|tethers|time-rail)$'
 SKIM_RE='^skim-'
+SKIM_SMOKE="skim-playback-browser"   # --narrow keeps it on every Skim page change: the page opens, reads clips, plays
 ASK_RE='^(ask-[a-z-]+|canvas-ops|skim-ask.*|lumina-ask.*\.test)$'
 CANVAS_RE='^(canvas-elements|bands|series-eyes|signals-release|faces-pick|group-stable|canvas-ops|canvas-jobs|compound-view|ask-canvas|ask-views|ask-line|ask-live|ask-bar|ask-plan|grid-zoom|stills-reversible|stills-preview|time-rail|inputs|selftest)$'
 EDIT_RE='^(edit-[a-z]+|ask-edit|selftest|plumbing-harness|stills-preview|parity)$'
@@ -130,6 +137,24 @@ else
       { git diff --name-only "$BASE"...HEAD; git diff --name-only HEAD; git ls-files --others --exclude-standard; } | sort -u)
   fi
   while IFS= read -r n; do [[ -n $n ]] && SEL+=("$n"); done < <(for f in "${FILES[@]}"; do touches "$f"; done | sort -u)
+  # --narrow: a Skim page change gates on what its lines name (verify.py runs the rest after the push).
+  if [[ $NARROW == 1 && ${#SEL[@]} -gt 0 ]]; then
+    skimf=(); for f in "${FILES[@]}"; do case "$f" in design/handoff/lumina-skim/*|*/"Lumina Skim v3.dc.html"|*/lumina-video-*.js) skimf+=("$f") ;; esac; done
+    if (( ${#skimf[@]} )); then
+      toks="$(git diff -U0 "${BASE:-hot/dev}"...HEAD -- "${skimf[@]}" 2>/dev/null | grep -E '^[+-]' | grep -vE '^(\+\+\+|---) ' \
+        | grep -oE 'data-lumina="[a-z0-9-]+"|\b[a-z][a-z0-9]*[A-Z][A-Za-z0-9]*\b' | sed 's/data-lumina="\(.*\)"/\1/' | sort -u)"
+      keep=() left=()
+      for n in "${SEL[@]}"; do
+        if [[ $n =~ ^skim- && $(kind_of "$n") == page && " $SKIM_SMOKE " != *" $n "* ]]; then
+          hit=""; [[ -n $toks ]] && hit="$(grep -owF -m1 -f <(printf '%s\n' "$toks") "Tests/web/$n.mjs" 2>/dev/null | head -1)"
+          if [[ -n $hit ]]; then keep+=("$n"); else left+=("$n"); fi
+        else keep+=("$n"); fi
+      done
+      for n in $SKIM_SMOKE; do [[ " ${keep[*]-} " == *" $n "* ]] || keep+=("$n"); done
+      (( ${#left[@]} )) && echo "web_suites: --narrow: ${#left[@]} skim page suites name nothing the diff touches, left to verify.py: ${left[*]}"
+      SEL=(${keep[@]+"${keep[@]}"})
+    fi
+  fi
   [[ $FIX == 1 ]] && while IFS= read -r n; do [[ " ${SEL[*]-} " == *" $n "* ]] || SEL+=("$n"); done < <(for s in "${SUITES[@]}"; do [[ ${s#* } == fixture ]] && echo "${s% *}"; done)
   echo "web_suites: ${#FILES[@]} changed files${BASE:+ vs $BASE} → ${#SEL[@]} suites"
 fi
@@ -189,8 +214,8 @@ free="$(memory_pressure -Q 2>/dev/null | sed -n 's/.*free percentage: \([0-9]*\)
 if [[ -n $free && $free -lt 25 && $JOBS -gt 2 ]]; then
   echo "web_suites: memory ${free}% free, -j$JOBS → -j2"; JOBS=2
 fi
-load1="$(sysctl -n vm.loadavg 2>/dev/null | awk '{print int($2)}')"   # 1-min load: above 8, two browsers at once
-if [[ -n $load1 && $load1 -gt 8 && $JOBS -gt 2 ]]; then
+load1="$(sysctl -n vm.loadavg 2>/dev/null | awk '{print int($2)}')"   # 1-min load: 20 or more, two browsers at once
+if [[ -n $load1 && $load1 -ge ${LUMINA_SUITES_LOAD_J2:-20} && $JOBS -gt 2 ]]; then
   echo "web_suites: load ${load1}, -j$JOBS → -j2"; JOBS=2
 fi
 
@@ -213,7 +238,11 @@ echo $(( ${#PAR[@]} + ${#SER[@]} )) >"$LOGS/total"     # for a look from outside
 
 echo "web_suites: ${#PAR[@]} at -j$JOBS${SER[0]:+, then ${#SER[@]} alone} · logs $LOGS"
 t0=$SECONDS
-python3 Scripts/test_guard.py run --quiet --suites --name "$GNAME" --limit "$LIMIT" -- bash "$INNER"
+npage=0
+for s in ${PAR[@]+"${PAR[@]}"}; do [[ ${s#* } == page ]] && npage=$((npage + 1)); done
+for s in ${SER[@]+"${SER[@]}"}; do [[ ${s#* } == page ]] && npage=$((npage + 1)); done
+lockless=""; [[ $NARROW == 1 && $npage == 0 ]] && { lockless=1; echo "web_suites: --narrow: no page suite, so no suite lock (node only)"; }
+LUMINA_SUITES_HELD="${LUMINA_SUITES_HELD:-${lockless:+narrow-node-only}}" python3 Scripts/test_guard.py run --quiet --suites --name "$GNAME" --limit "$LIMIT" -- bash "$INNER"
 grc=$?
 took=$((SECONDS - t0))
 np=$(grep -c '^PASS' "$LOGS/results.txt" 2>/dev/null); nf=$(grep -c '^FAIL' "$LOGS/results.txt" 2>/dev/null)
