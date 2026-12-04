@@ -179,7 +179,7 @@ let shape0 = null;
   { const after = await st(), diff = Object.keys(after).filter(k => !same(after[k], before[k])).map(k => [k, before[k], after[k]]); ok(!diff.length && !bridge.calls.slice(n).filter(c => !/^(filesSavedCheck|saveSession|workingFiles)$/.test(c)).length && !(await page.evaluate(() => __lumina.logic().wkJobs().length)), /* the page's own session save and re-check of the saved files may tick meanwhile */ 'an op that is not one the plan makes, a place not listed, a value the controls lack, go / free where the step can\'t: dropped by the page too', [diff, bridge.calls.slice(n)]); }
 
   await page.click('[data-lumina="save-ask-q"]'); await type('everyth'); await key('Tab', 200); const tab = (await st()).q; await key('Escape', 150); const e1 = await st(); await key('Escape', 150); const e2 = await st();
-  ok(tab === 'everything ' && e1.q === '' && e1.focus && !e2.focus && e2.view === 'export', 'tab finishes a word; esc empties the line, then leaves it; Save stays', [tab, e1.q, e1.focus, e2.focus, e2.view]);
+  ok(tab === 'everyth' && e1.q === '' && e1.focus && !e2.focus && e2.view === 'export', 'tab completes nothing (owner 2026-12-03: no autocomplete); esc empties the line, then leaves it; Save stays', [tab, e1.q, e1.focus, e2.focus, e2.view]);
   ok(errors.length === 0, 'no page errors', errors);
   await ctx.close();
 }

@@ -81,6 +81,34 @@ final class SetsAskMatchTests: XCTestCase {
         XCTAssertEqual(SetsAskMatch.labels(for: "car"), ["car", "automobile"])
     }
 
+    // MARK: A18, the band with Vision's labels
+
+    /// Owner, 2026-12-03: the A18 band only together with Vision's labels, never on SigLIP alone.
+    func testTheBandNeedsLabels() {
+        typealias M = SetsAskMatch
+        // Found: a best of 0.03 is found once labels are read, not on SigLIP alone; nothing under the word's floor.
+        XCTAssertTrue(M.isFound(best: 0.03, sure: false, labelsRead: true))
+        XCTAssertFalse(M.isFound(best: 0.03, sure: false, labelsRead: false))
+        XCTAssertTrue(M.isFound(best: 0.12, sure: false, labelsRead: false))
+        XCTAssertTrue(M.isFound(best: 0.01, sure: true, labelsRead: false))
+        XCTAssertFalse(M.isFound(best: 0.005, sure: true, labelsRead: true))
+        // A kept photo at 0.3 × the best: shown when its labels are read, can't tell without them.
+        XCTAssertEqual(M.place(score: 0.012, best: 0.04, isFound: true, voice: false, labelsRead: true, check: nil), .shown)
+        XCTAssertEqual(M.place(score: 0.012, best: 0.04, isFound: true, voice: false, labelsRead: false, check: nil), .unsure)
+        // Under the band, labels read: can't tell; a label it may mean (voice) shows it.
+        XCTAssertEqual(M.place(score: 0.008, best: 0.04, isFound: true, voice: false, labelsRead: true, check: nil), .unsure)
+        XCTAssertEqual(M.place(score: 0.008, best: 0.04, isFound: true, voice: true, labelsRead: false, check: nil), .shown)
+        // Not found: nothing is shown, whatever the band; under the floor, nothing is even unsure.
+        XCTAssertEqual(M.place(score: 0.03, best: 0.03, isFound: false, voice: false, labelsRead: true, check: nil), .unsure)
+        XCTAssertNil(M.place(score: 0.005, best: 0.005, isFound: false, voice: true, labelsRead: true, check: nil))
+        // The 4B's answer wins: no is out, can't tell is unsure, yes is shown.
+        XCTAssertNil(M.place(score: 0.2, best: 0.2, isFound: true, voice: true, labelsRead: true, check: "no"))
+        XCTAssertEqual(M.place(score: 0.2, best: 0.2, isFound: true, voice: true, labelsRead: true, check: "can't tell"), .unsure)
+        XCTAssertEqual(M.place(score: 0.009, best: 0.2, isFound: true, voice: false, labelsRead: false, check: "yes"), .shown)
+        // A strong photo stands alone, labels or not (Release before A18).
+        XCTAssertEqual(M.place(score: 0.11, best: 0.5, isFound: true, voice: false, labelsRead: false, check: nil), .shown)
+    }
+
     // MARK: Tokenizer
 
     func testTheTokenizerGivesTheLibrarysIds() throws {
@@ -272,6 +300,39 @@ final class SetsAskMatchTests: XCTestCase {
             XCTAssertEqual(rb?.count, items.count, "an ask that waited on the load answers too")
             XCTAssertEqual(rc?.count, items.count, "an ask that waited on the load answers too")
         }
+    }
+
+    /// A shoot whose index is whole starts no fill, so before the warm-up nothing loaded the models until the first ask,
+    /// which then sat through the cold load (over 8 s, live-loop 47cd9865). A fill call warms them at .utility: loaded, the
+    /// text model run once, and the first ask after it neither loads again nor waits.
+    func testAWholeIndexStillWarmsTheModelsForTheFirstAsk() async throws {
+        try bundled()
+        let o = try oracle()
+        let items = try photos(o).prefix(4).map(\.1)
+        let m = SetsAskMatch(ingest: ingest)
+        await m.fill(items) {}
+        await wait(60) { let n = await m.indexed(items); return n == items.count }
+        await wait(60) { await m.stats.warms >= 1 }   // the fill's own warm (it runs the text model the fill doesn't)
+        await m.unload(cool: false)
+        await m.fill(items) {}                       // the index is whole: no fill runs, the warm still does
+        let running = await m.running
+        XCTAssertFalse(running)
+        await wait(60) { await m.stats.warms >= 2 }
+        let loaded = await m.loaded, loads = await m.stats.loads
+        XCTAssertTrue(loaded, "warmed without an ask")
+        XCTAssertEqual(loads, 2)
+        let t0 = ContinuousClock.now
+        let sc = await m.scores(["a red car"], items)
+        let ms = (ContinuousClock.now - t0) / .milliseconds(1)
+        XCTAssertEqual(sc?.count, items.count)
+        let loads2 = await m.stats.loads
+        XCTAssertEqual(loads2, 2, "the first ask finds the models loaded")
+        XCTAssertLessThan(ms, 1000, "the first ask after the warm answers in well under a second")
+        await m.unload()                             // memory pressure: no warm within the cool-down
+        await m.warm(after: .zero)
+        try? await Task.sleep(for: .milliseconds(300))
+        let cooled = await m.loaded
+        XCTAssertFalse(cooled)
     }
 
     private nonisolated final class Saves: @unchecked Sendable {
