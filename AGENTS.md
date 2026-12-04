@@ -302,6 +302,10 @@ after: the gate is fast, the full checks run right after and revert what they br
 - **The agents follow hot/dev by themselves:** after every push (land.sh, a batch, verify.py's revert), on every kick and in the
   5-min heartbeat, `validator.py ensure` copies `loop/bin` from the hot checkout and reloads any launchd plist hot/dev's
   `validator.py` writes differently (`inbox/agents-reloaded-<time>-<who>.json`). Nobody runs `install` after a loop change.
+- **Tinker rounds** (`com.lumina.loop.rounds`, owner-approved 2026-12-03; the dev Mac only, text only, never app users' asks):
+  each change in `~/LuminaEvidence/asks` runs hot/dev's `Tools/ask-planner/round_watch.sh` once (≥ 50 rows, ≤ $5 a round,
+  held-out asks refused, stops for good at $50 with `rounds/STOPPED`; log `loop/rounds.log`, notes in `loop/inbox`).
+  Off: `touch ~/LuminaEvidence/loop/rounds.off` (or `.tests-off`).
 - **Stop:** `bash Scripts/stop_tests.sh` stops a run and clears both queues; `--off` stops everything (nothing is queued while
   `.tests-off` exists). `python3 Scripts/validator.py status | uninstall | install`, `python3 Scripts/verify.py status`.
 
