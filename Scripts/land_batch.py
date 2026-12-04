@@ -173,25 +173,25 @@ def blame(members, suites, logdir, tag, lanes=land_lanes.BOTH):
     return red
 
 
-def onto(steps, base, now, lanes):
-    """hot/dev moved base → now while the batch gated: only in the other lane's files (land_lanes.needs_regate false) →
-    each member merged again, in order, onto now (a commit each, so verify can still bisect to a member); else None."""
-    moved = [f for f in git("diff", "--name-only", base, now).stdout.splitlines() if f]
+def onto(steps, base, cur, lanes):
+    """hot/dev moved base → cur while the batch gated: only in the other lane's files (land_lanes.needs_regate false) →
+    each member merged again, in order, onto cur (a commit each, so verify can still bisect to a member); else None."""
+    moved = [f for f in git("diff", "--name-only", base, cur).stdout.splitlines() if f]
     if land_lanes.needs_regate(lanes, moved):
         return None, "hot/dev moved in this batch's lane while it was gated"
     tmp = tempfile.mkdtemp(prefix="lumina-batch-onto-")
     try:
-        if git("worktree", "add", "-q", "--detach", tmp, now).returncode:
+        if git("worktree", "add", "-q", "--detach", tmp, cur).returncode:
             return None, "worktree for the other lane's move"
         out, prev = [], base
         for m, commit in steps:
             if commit == prev:
                 continue
             prev = commit
-            r = git("merge", "-q", "--no-edit", "-m", f"Land {m['branch']} (batch, onto the other lane's {now[:8]})", m["sha"], cwd=tmp)
+            r = git("merge", "-q", "--no-edit", "-m", f"Land {m['branch']} (batch, onto the other lane's {cur[:8]})", m["sha"], cwd=tmp)
             if r.returncode:
                 git("merge", "--abort", cwd=tmp)
-                return None, f"{m['branch']} conflicts with the other lane's move to {now[:8]}"
+                return None, f"{m['branch']} conflicts with the other lane's move to {cur[:8]}"
             out.append((m, git("rev-parse", "HEAD", cwd=tmp).stdout.strip()))
         return out, None
     finally:
@@ -211,13 +211,13 @@ def land(steps, base, why, a, lanes=land_lanes.BOTH):
 def _land(steps, base, why, a, lanes):
     if git("branch", "--show-current").stdout.strip() != "hot/dev" or git("status", "--porcelain", "--untracked-files=no").stdout.strip():
         return f"the hot checkout ({HOT}) is not clean on hot/dev"
-    now = git("rev-parse", "hot/dev").stdout.strip()
-    if now != base:
-        steps, err = onto(steps, base, now, lanes)
+    cur = git("rev-parse", "hot/dev").stdout.strip()   # not `now`: that is the clock, called for each row below
+    if cur != base:
+        steps, err = onto(steps, base, cur, lanes)
         if err:
             return err if "moved" in err else f"hot/dev moved (other lane) and {err}"
-        why += f" · onto the other lane's {now[:8]}, no new gate"
-        base = now
+        why += f" · onto the other lane's {cur[:8]}, no new gate"
+        base = cur
     prev = base
     for m, commit in steps:
         if commit == prev:

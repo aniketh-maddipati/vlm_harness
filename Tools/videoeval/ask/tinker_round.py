@@ -83,6 +83,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--repeat', type=int, default=4, help='passes over the video train rows')
     ap.add_argument('--replay', type=int, default=600, help='stills train rows mixed in (data2/train.jsonl)')
+    ap.add_argument('--replay-multi', action='store_true', help='replay every multi-step stills row first (video-r1 made stills chains unsafe)')
     ap.add_argument('--lr', type=float, default=1e-4)
     ap.add_argument('--batch', type=int, default=16)
     ap.add_argument('--max-usd', type=float, default=5)
@@ -103,7 +104,13 @@ def main():
     assert not any(r['messages'][1]['content'].split('ASK: ')[-1].lower() in held_asks for r in vtrain), 'a held ask is in train'
     base = [json.loads(l) for l in open(SEV / 'data2/train.jsonl') if l.strip()]
     rng = random.Random(7)
-    mix = vtrain * a.repeat + rng.sample(base, min(a.replay, len(base)))
+    if a.replay_multi:
+        nsteps = lambda r: len(json.loads(r['messages'][2]['content']).get('do', []))
+        multi = [r for r in base if nsteps(r) > 1]; single = [r for r in base if nsteps(r) <= 1]
+        replay = multi[:a.replay] + rng.sample(single, max(0, min(a.replay - len(multi), len(single))))
+    else:
+        replay = rng.sample(base, min(a.replay, len(base)))
+    mix = vtrain * a.repeat + replay
     rng.shuffle(mix)
     out = VEV / 'tinker' / a.name; out.mkdir(parents=True, exist_ok=True)
     (out / 'train.jsonl').write_text(''.join(json.dumps(r) + '\n' for r in mix))
@@ -114,7 +121,8 @@ def main():
     cur = json.loads((RD / 'current.json').read_text()) if (RD / 'current.json').exists() else FIRST
     est_tok = sum(len(json.dumps(r['messages'])) for r in mix) / 3.2
     est = est_tok / 1e6 * PRICE['train'] + 0.25  # + four held evals (video + stills, before + after)
-    plan = {'name': a.name, 'from': cur['name'], 'video_train': len(vtrain), 'repeat': a.repeat, 'replay': a.replay, 'rows': len(mix),
+    plan = {'name': a.name, 'from': cur['name'], 'video_train': len(vtrain), 'repeat': a.repeat, 'replay': len(replay), 'replay_multi': a.replay_multi,
+            'lr': a.lr, 'rows': len(mix),
             'est_usd': round(est, 2), 'credit_left': round(left, 2)}
     print(json.dumps(plan), flush=True)
     if est > a.max_usd:
