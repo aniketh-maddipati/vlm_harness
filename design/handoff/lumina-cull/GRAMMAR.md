@@ -23,6 +23,7 @@ esc           back out one level: a sheet, the large view, a stack, a mode · ne
 DECIDE (the unit under the cursor)
 K             same as ⏎
 R             not kept, next · closed stack: un-keeps every frame
+⌫             same as R (a selection, the tray's picks: all of them) · not kept, never a delete · while typing words it edits them
 ⇧⏎ / ⇧R       back one, and keep it / un-keep it
 K R           in an open stack or large view: the frame shown
 ⌘A            keep every photo in this row · 600 ms preview · esc cancels · one undo
@@ -51,6 +52,7 @@ time axis     large view and open stacks · capture time per frame · gold: most
 ⌥− ⌥=         time breaks: coarser / finer rows (3 h · 1 h · 20 min · by scene · 5 min · 2 min · 1 min · 30 s · 10 s) · ⌥0 back to following the zoom
               the − / + chip under the time axis does the same · stacks never split · B / ⇧B still win
 B / ⇧B        split / merge here (row or stack)
+I W N         the camera's AF point / the subject the Mac found / the scores (focus, eyes) on every tile · each key turns its own on and off
 H             hide key bar · ?  all keys
 Tab           move between buttons · ⏎ or Space presses the focused one · esc returns to the grid
 

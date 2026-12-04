@@ -31,7 +31,7 @@ final class ProbeHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate, W
     private var loadSeq = 0
 
     static func make(size: CGSize, pageRoot: URL, vendorRoot: URL, plumbing: URL?, supportDir: URL,
-                     outDir: URL, config: [String: Any], appConfig: [String: Any] = [:]) async throws -> ProbeHost {
+                     outDir: URL, config: [String: Any], appConfig: [String: Any] = [:], askLine: Bool = false) async throws -> ProbeHost {
         let cfgJSON = String(data: try JSONSerialization.data(withJSONObject: config), encoding: .utf8)!
         guard let jsURL = Bundle.module.url(forResource: "probe", withExtension: "js") else { throw ProbeError("probe.js missing from bundle") }
         let probeJS = try String(contentsOf: jsURL, encoding: .utf8)
@@ -47,7 +47,7 @@ final class ProbeHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate, W
             bridge?.sideBySide = { _ in .init(side: "none", note: nil) }   // and never moves a window
         }
         let (wv, scheme) = try await SetsWebView.make(pageRoot: pageRoot, vendorRoot: vendorRoot, plumbing: plumbingJS, bridge: bridge,
-                                                      standInPhotos: true, config: appConfig, extraScripts: ["window.__probeConfig=\(cfgJSON);", probeJS],
+                                                      standInPhotos: true, config: appConfig, extraScripts: (askLine ? [SetsPage.askScript] : []) + ["window.__probeConfig=\(cfgJSON);", probeJS],
                                                       frame: CGRect(origin: .zero, size: size))
         return ProbeHost(webView: wv, scheme: scheme, bridge: bridge, chooser: chooserHolder, size: size, outDir: outDir)
     }
