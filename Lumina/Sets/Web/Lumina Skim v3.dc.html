@@ -2359,6 +2359,19 @@ class Component extends DCLogic {
     else { R.forEach(x => { x.s = false; }); const pv = R.filter(x => x.b < t).map(x => x.b); R.push({a:pv.length ? Math.max(...pv) : 0, b:t, s:true}); }
     this.rngSet(c, R);
   }
+  // I / O on the grid (2026-12-04): over a clip's tile, the frame the pointer skims to sets the range's in (its start) or
+  // out (its end), as I / O do in the Viewer; over a scene's tile, the clip under the pointer, whole. ⌥I ⌥O clear a side.
+  // The range is a shot on the Reel's Picks at once. Without a pointer over a tile: the clip the cursor is on.
+  gridIO(e) {
+    const st = this.state, code = e.code, t0 = e.target; if (st.step !== 'skim' || st.lv >= 2 || e.metaKey || e.ctrlKey || e.shiftKey || e.repeat || (code !== 'KeyI' && code !== 'KeyO')) return false;
+    if (t0 && (t0.tagName === 'INPUT' || t0.tagName === 'TEXTAREA' || t0.isContentEditable)) return false;
+    const sk = st.skim, g = sk ? this.cvG(sk.gi) : null, one = g && g.clips.length === 1, c = g ? g.clips[one ? 0 : Math.min(g.clips.length - 1, sk.i)] : this.byId && this.byId[st.cur]; if (!c || !(c.dur > 0)) return false;
+    e.preventDefault(); const isIn = code === 'KeyI', nm = c.name.replace(/\.\w+$/, '');
+    if (e.altKey) { this.rngClear(c, isIn ? 'in' : 'out'); return true; }
+    const t = one ? Math.max(0, Math.min(c.dur, (sk.i + (isIn ? 0 : 1)) / 8 * c.dur)) : isIn ? 0 : c.dur;
+    if (isIn) this.rngIn(c, t); else this.rngOut(c, t);
+    const r = this.rngOf(c).find(x => x.s); this.flash((isIn ? 'In' : 'Out') + ' on ' + nm + (r ? ' · ' + Component.tcF(r.a, 30).replace(/^00:/, '') + '–' + Component.tcF(r.b, 30).replace(/^00:/, '') : '') + ' · a shot on the Reel', 2200); return true;
+  }
   rngClear(c, what) {
     const R = this.rngOf(c).map(x => ({...x})), s = R.find(x => x.s); if (!s) return;
     if (what === 'in') s.a = Math.max(0, ...R.filter(x => x.b <= s.a).map(x => x.b)); else if (what === 'out') s.b = Math.min(c.dur, ...R.filter(x => x.a >= s.b).map(x => x.a));
@@ -4390,6 +4403,7 @@ class Component extends DCLogic {
       if (k === 'Enter' && st.lv < 3) { e.preventDefault(); this.unfurl(); }
       return;
     }
+    if (this.gridIO(e)) return;
     if (this.sbKeys(e)) return;
     if (kl === 'p' && !e.altKey) { e.preventDefault(); return st.progOn ? this.progShut() : this.setState({progOn:true}); }
     if (!this.d.clips.length) return;
