@@ -3,8 +3,7 @@
 // page with the ask line and a 9-photo shoot over two days (lumina.match and lumina.signals stubbed, the quick match faster than the checked one):
 //   ⏎ draws rows by the hour at once (≤ 300 ms), each hour split in / out by the image match (any of the words), in before out, ranked sharpest first, with the AF
 //   point, the subject and a score chip on every tile; I / W / N turn each overlay off and on; the line says what is in and out and "in place".
-// And the temp-view rule (cvPlace): a found set under 30 % of the shoot whose photos wait on one kind of decision shows alone (temp view); a bigger set, a mixed one or
-// a single photo stays in place, the rest dimmed, the sequence kept; the line says which.
+// And split or mark (cvRule): a few photos are outlined on the main view (⌘↓ jumps), "… on top" splits into bands with a divider; nearly everything marks; nothing is hidden.
 //   node Tests/web/compound-view.mjs
 import { askSetup } from './ask-lib.mjs';
 const { ok, start, finish } = await askSetup('compound-view.mjs', 300);
@@ -68,19 +67,20 @@ await key('i', 250); T = await tiles(); ok(T.filter(t => t.af).length >= 3, 'I a
 await key('Meta+z', 400); c = await L(() => window.luminaCanvas.current());
 ok(!c || !c.groupBy, '⌘Z puts the view back as it was', c);
 
-// 3. the temp-view rule
-const find = async q => { await reset(); await open(); await type(q); await wait(300); await key('Enter', 900); return L(() => { const l = __lumina.logic(), c = window.luminaCanvas.current(); return { cur: c, cells: l.layout().cells.length, rep: l.state.ask && l.state.ask.done ? l.state.ask.done.report : '', at: l.state.cur }; }); };
+// 3. split or mark (cvRule, owner 2026-12-03): no ask hides a photo; the first rule that fires
+const find = async q => { await reset(); await open(); await type(q); await wait(300); await key('Enter', 900); return L(() => { const l = __lumina.logic(), c = window.luminaCanvas.current(); return { cur: c, cells: l.layout().cells.length, rep: l.state.ask && l.state.ask.done ? l.state.ask.done.report : '', at: l.state.cur, out: [...document.querySelectorAll('[data-tile]')].filter(e => /255, 210, 122/.test(getComputedStyle(e.firstElementChild).outlineColor) && getComputedStyle(e.firstElementChild).outlineStyle === 'solid').map(e => e.dataset.tile) }; }); };
 let r = await find('river');
-ok(r.cur && r.cur.ids && r.cur.ids.length === 2 && !r.cur.hl && r.cells === 2 && /temp view/.test(r.rep), '2 of 9, all undecided, no order: a temp view (only the set)', r);
-r = await find('street');
-T = await tiles();
-ok(r.cur && r.cur.hl && r.cells > 4 && /in place/.test(r.rep), '4 of 9 (over 30 %): in place, every photo still there', r);
-ok(T.filter(t => t.op === '0.3').length >= 4 && T.filter(t => [0, 1, 2, 3].map(i => ids[i]).includes(t.id)).every(t => t.op === '1'), '…the rest dimmed, the set as it was', T);
-await reset(); await L(id => { const l = __lumina.logic(); l.setState({ marks: { [id]: 'keep' } }); }, ids[3]); await wait(200);
-await open(); await type('river'); await wait(300); await key('Enter', 900);
-r = await L(() => { const l = __lumina.logic(); return { cur: window.luminaCanvas.current(), rep: l.state.ask && l.state.ask.done ? l.state.ask.done.report : '' }; });
-ok(r.cur && r.cur.hl && /in place/.test(r.rep), '2 of 9 but one kept, one not: two kinds of decision, in place', r);
-r = await find('tower');
-ok(r.cur && r.cur.hl && r.at === ids[8] && /in place/.test(r.rep), 'one photo: no view, in place, the cursor on it', r);
+ok(r.cur && r.cur.hl && !r.cur.bands && r.cells === 9 && /marked/.test(r.rep) && r.cur.rule === 3, 'a few photos (one screen or less): marked on the main view, nothing hidden, the rule named (Debug)', r);
+ok(r.out.length === 2 && r.out.every(id => [3, 4].map(i => ids[i]).includes(id)) && r.at === ids[3], '…the two outlined, the cursor on the first', r.out);
+await L(() => document.activeElement && document.activeElement.blur()); await key('Meta+ArrowDown', 300);
+ok((await L(() => __lumina.logic().state.cur)) === ids[4], '⌘↓ jumps to the next marked photo', await L(() => __lumina.logic().state.cur));
+await L(() => { const l = __lumina.logic(); l.__sn = l.cvScreenN; l.cvScreenN = () => 2; }); r = await find('street'); await L(() => { const l = __lumina.logic(); l.cvScreenN = l.__sn; });
+const dv = await L(() => [...document.querySelectorAll('[data-lumina="band-divider"]')].map(e => e.textContent.trim()));
+ok(r.cur && r.cur.bands && r.cur.bands.length === 2 && r.cells >= 8 && /split/.test(r.rep) && r.cur.rule === 6 && dv.length === 2, 'more than a screen, in a few rows: split into bands with a divider each, nothing hidden (rule 6)', [r, dv]);
+const R4 = await L(ids => { const l = __lumina.logic(), sn = l.cvScreenN; l.cvScreenN = () => 2; const o = { most: l.cvRule(ids.slice(0, 8), 'x'), split: l.cvRule([ids[5], ids[6], ids[7]], 'x'), spread: l.cvRule([ids[0], ids[5], ids[8]], 'x'), none: l.cvRule([], 'x'), say: l.cvRule(ids.slice(0, 8), 'mark the street'), top: l.cvRule(ids.slice(0, 2), 'people on top') }; l.cvScreenN = sn; return o; }, ids);
+ok(R4.most.kind === 'mark' && R4.most.rule === 4, 'nearly everything (≥ 85 %): marked (rule 4)', R4.most);
+ok(R4.none.kind === 'none' && R4.say.kind === 'mark' && R4.say.rule === 1 && R4.top.kind === 'split' && R4.top.rule === 1, 'none: nothing changes (rule 2); "mark …" marks and "… on top" splits whatever the count (rule 1)', R4);
+ok(R4.split.kind === 'split' && R4.split.rule === 6, 'otherwise (one burst, more than a screen): split (rule 6)', R4.split);
+ok(['mark', 'split'].includes(R4.spread.kind), 'a set across the rows is decided (rule 5 or 6)', R4.spread);
 await reset();
 await finish();

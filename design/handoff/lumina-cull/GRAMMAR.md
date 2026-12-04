@@ -18,6 +18,7 @@ J L           previous / next time gap on the rail · ⇧J ⇧L previous / next 
 ⏎             photo: keep, next · closed stack: open · open frame: keep, next frame · after the last frame the stack closes
 ⏎ hold        keep and move on, repeating · a closed stack keeps its best frame · Space opens the large view
 ⌥↓            next row not yet seen
+⌘↓ ⌘↑         an ask's marked photos: next / previous
 esc           back out one level: a sheet, the large view, a stack, a mode · never decides
 
 DECIDE (the unit under the cursor)
