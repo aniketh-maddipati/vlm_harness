@@ -308,6 +308,15 @@ after: the gate is fast, the full checks run right after and revert what they br
   each change in `~/LuminaEvidence/asks` runs hot/dev's `Tools/ask-planner/round_watch.sh` once (≥ 50 rows, ≤ $5 a round,
   held-out asks refused, stops for good at $50 with `rounds/STOPPED`; log `loop/rounds.log`, notes in `loop/inbox`).
   Off: `touch ~/LuminaEvidence/loop/rounds.off` (or `.tests-off`).
+- **SigLIP for Dev's image asks** (`com.lumina.siglip`, dev Mac only, never the app or the Release Core ML path): hot/dev's
+  `Tools/vision-router/siglip_server.py` on 127.0.0.1:1236 from `~/LuminaEvidence/venv-siglip`, offline Hugging Face cache,
+  KeepAlive, nice 10; log `loop/siglip.log`. The heartbeat asks `/health`; two misses restart it and leave
+  `inbox/siglip-down-*` (once per 30 min). `python3 Scripts/validator.py siglip` checks it by hand.
+- **Updating line (Lumina Dev):** from Update Now (⇧⌘R, or `notifyutil -p com.lumina.dev.updateNow`) or a watcher build
+  until the page is drawn again, a thin moving line along the top and "updating · <sha8>" (`SetsDevBusyView`, `DevBusy`;
+  a relaunched app shows it before its page draws); then the "updated" / "up to date" notice. Checked headlessly on the
+  running app: `python3 Scripts/dev_busy_check.py` (on ≤ 100 ms after the poke, off after the reload, window shots in
+  `~/LuminaEvidence/dev-busy/`; `--relaunch` for the next Swift landing).
 - **Stop:** `bash Scripts/stop_tests.sh` stops a run and clears both queues; `--off` stops everything (nothing is queued while
   `.tests-off` exists). `python3 Scripts/validator.py status | uninstall | install`, `python3 Scripts/verify.py status`.
 

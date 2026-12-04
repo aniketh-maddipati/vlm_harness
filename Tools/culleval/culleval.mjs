@@ -11,10 +11,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { run, cutsFor, coreHash } from './lib/core.mjs';
+import { run, cutsFor, coreHash, groupHash, GROUP_FILE, CORE_FILE } from './lib/core.mjs';
 import { measureAll, keyOf, READONE, readOneHash } from './lib/measure.mjs';
 import { seconds, truthGroups, matchExports, inOrder } from './lib/truth.mjs';
-import { pairwise, splits, cutBy, picks, bestOf, pool, prf, members, FLAGS } from './lib/score.mjs';
+import { pairwise, splits, cutBy, picks, bestOf, pool, prf, members, labelled, FLAGS } from './lib/score.mjs';
 import { markdown } from './lib/report.mjs';
 
 const t0 = Date.now();
@@ -27,6 +27,11 @@ const log = s => console.error(s);
 
 if (!fs.existsSync(CONFIG)) { log('no config at ' + CONFIG + '\ncopy Tools/culleval/shoots.example.json there and point it at your shoots'); process.exit(2); }
 const config = JSON.parse(fs.readFileSync(CONFIG, 'utf8'));
+// Faces and eyes the Mac measured (SetsFaces, as lumina.faces gives them), one JSON line per photo {name, faces}:
+// config "faces": [{"dir": <the photos' folder>, "jsonl": <file>}]. A photo in that folder gets them as the page would.
+const FACES = new Map();
+for (const e of config.faces || []) { const dir = home(e.dir); if (!fs.existsSync(home(e.jsonl))) { log('faces: ' + e.jsonl + ' not found, left out'); continue; }
+  for (const l of fs.readFileSync(home(e.jsonl), 'utf8').split('\n')) if (l.trim()) { const r = JSON.parse(l); if (Array.isArray(r.faces)) FACES.set(path.join(dir, r.name), r.faces); } }
 fs.mkdirSync(path.join(OUT, 'cache'), { recursive: true });
 
 // ——— files and metadata (exiftool once per file, cached by path, size and mtime)
@@ -64,13 +69,14 @@ async function shoot(sh) {
   });
   if (!files.length) return { id: sh.id, skipped: 'no frames' };
   const measured = await measureAll(files, path.join(OUT, 'cache/measure.json'), { jobs: +arg('jobs', 4), log });
-  const list = files.map(f => measured.get(f)).filter(p => !p.err), ids = list.map(p => p.path), name = p => path.basename(p);
+  const list = files.map(f => measured.get(f)).filter(p => !p.err).map(p => (FACES.has(p.path) ? { ...p, faces: FACES.get(p.path) } : p)), ids = list.map(p => p.path), name = p => path.basename(p);
 
   // Truth groups from the camera's metadata.
   const frames = ids.map(f => { const e = ex.get(f); return { id: f, name: name(f), date: e.DateTimeOriginal, t: seconds(e.DateTimeOriginal), seq: e.SequenceImageNumber ?? null, shutter: e.ShutterCount ?? null, lens: e.LensModel || '', fl: e.FocalLength || 0, orient: e.Orientation || 1, exp: e.ExposureTime, fnum: e.FNumber, iso: e.ISO }; });
   const truth = truthGroups(frames, GAPS), core = run(list);
+  for (const [p, g] of core.stack) if (!stackOf.has(p)) stackOf.set(p, sh.id + ':' + g);
   const counted = inOrder(frames).map(f => f.shutter).filter(x => x != null);
-  const r = { id: sh.id, note: sh.note || '', frames: ids.length, files: all.length, unreadable: files.length - list.length, noPreview: list.filter(p => p.nopv).length, days: new Set(frames.map(f => day(f.date))).size,
+  const r = { id: sh.id, note: sh.note || '', frames: ids.length, facesRead: list.filter(p => p.faces).length, files: all.length, unreadable: files.length - list.length, noPreview: list.filter(p => p.nopv).length, days: new Set(frames.map(f => day(f.date))).size,
     shot: counted.length ? counted[counted.length - 1] - counted[0] + 1 : null, rows: core.rows, grouping: {}, rowsWhole: {}, local: { worst: [] } };
 
   // Grouping: Lumina's stacks against each truth level; rows must not cut a truth group.
@@ -177,6 +183,7 @@ if (missing.length) {
   if (!process.argv.includes('--allow-missing')) { log('Nothing was scored. To score only the shoots that are there: --allow-missing (make culleval ALLOW_MISSING=1).'); process.exit(3); }
   log('--allow-missing: scoring the rest; the report lists what was left out.');
 }
+const stackOf = new Map();   // every scored frame's stack, for the hand-labelled pairs
 const shoots = []; for (const sh of config.shoots) { const r = await shoot(sh); shoots.push(r); if (r.skipped) log('skipped ' + sh.id + ': ' + r.skipped); }
 const done = shoots.filter(s => !s.skipped), withKeeps = done.filter(s => s.picks), full = withKeeps.filter(s => s.complete);
 const sumBest = (list, k) => { const s = { oneKeeper: 0, agree: 0, chanceSum: 0, groups: 0 }; for (const x of list) { const b = x.bestOf[k]; s.groups += b.groups; s.oneKeeper += b.oneKeeper; s.agree += b.agree; s.chanceSum += (b.chance || 0) * b.oneKeeper; } return { groups: s.groups, oneKeeper: s.oneKeeper, agree: s.agree, agreement: s.oneKeeper ? s.agree / s.oneKeeper : null, chance: s.oneKeeper ? s.chanceSum / s.oneKeeper : null }; };
@@ -192,13 +199,20 @@ for (const level of ['drive', 'repeat', 'scene']) {
 pooled.driveRead = { frames: done.reduce((n, s) => n + s.driveRead.frames, 0), truthFrames: done.reduce((n, s) => n + s.driveRead.truthFrames, 0) };
 const drift = readOneHash() !== READONE;
 const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..*/, '').replace('T', '-');
-const report = { when: new Date().toISOString(), core: coreHash(), readOneDrift: drift, gaps: GAPS, pooled, shoots: shoots.map(({ local, ...s }) => s) };
+// Hand labels ("same picture?" on sampled consecutive pairs): labels/sample.json + labels/labels.json beside the config.
+const LABELS = home(config.labels || path.join(OUT, 'labels'));
+if (fs.existsSync(path.join(LABELS, 'labels.json')) && fs.existsSync(path.join(LABELS, 'sample.json'))) {
+  const L = JSON.parse(fs.readFileSync(path.join(LABELS, 'labels.json'), 'utf8'));
+  const S = JSON.parse(fs.readFileSync(path.join(LABELS, 'sample.json'), 'utf8')).pairs;
+  pooled.labelled = labelled(S.map(p => ({ a: p.a, b: p.b, weight: p.weight, label: L[p.id]?.label, miss: !!L[p.id]?.miss })), stackOf);
+}
+const report = { when: new Date().toISOString(), core: coreHash(), ...(GROUP_FILE !== CORE_FILE ? { grouping: groupHash(), groupingFile: GROUP_FILE } : {}), readOneDrift: drift, gaps: GAPS, pooled, shoots: shoots.map(({ local, ...s }) => s) };
 const local = Object.fromEntries(done.map(s => [s.id, s.local]));
 const dir = path.join(OUT, 'report', stamp); fs.mkdirSync(dir, { recursive: true });
 fs.writeFileSync(path.join(dir, 'report.json'), JSON.stringify(report, null, 1));
 fs.writeFileSync(path.join(dir, 'local-worst.json'), JSON.stringify(local, null, 1));
 const md = markdown(report, local); fs.writeFileSync(path.join(dir, 'report.md'), md);
-fs.rmSync(path.join(OUT, 'report/latest'), { force: true }); fs.symlinkSync(stamp, path.join(OUT, 'report/latest'));
+if (GROUP_FILE === CORE_FILE) { fs.rmSync(path.join(OUT, 'report/latest'), { force: true }); fs.symlinkSync(stamp, path.join(OUT, 'report/latest')); }   // a candidate core's run leaves latest alone
 if (drift) log('NOTE: the page\'s readOne changed since lib/measure.mjs was written (' + readOneHash() + ' ≠ ' + READONE + '): review IN_PAGE there, then update READONE');
 console.log(md.split('\n## Worst')[0]);
 log('report: ' + path.join(dir, 'report.md') + ' · ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s');

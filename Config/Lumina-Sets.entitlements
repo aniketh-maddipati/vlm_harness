@@ -10,6 +10,11 @@
 	<true/>
 	<key>com.apple.security.files.bookmarks.app-scope</key>
 	<true/>
+	<!-- AirDrop's landing site (2026-12-03): Watch Downloads on the Phone photos page and Skim's live
+	     AirDrop start on the real ~/Downloads with no panel. Read only: nothing there is moved,
+	     renamed or written; a folder picked through "change…" (a bookmark) wins from then on. -->
+	<key>com.apple.security.files.downloads.read-only</key>
+	<true/>
 	<!-- Measured 2026-10-01 (macOS 26.5, docs/release/THREAT-MODEL.md "Sandbox findings"): in a
 	     sandboxed app without this key WebKit's Networking process crashes in a loop and the
 	     page never loads, even though every URL is lumina://. With it the system no longer

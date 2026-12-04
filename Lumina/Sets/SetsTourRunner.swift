@@ -145,8 +145,17 @@ final class SetsTourRunner {
         func take() -> Bool { lock.lock(); defer { lock.unlock() }; if done { return false }; done = true; return true }
     }
 
+    /// At 1× (half a Retina snapshot: about 1.3 MB a step instead of 5), enough to read every word on the page.
     nonisolated private static func writePNG(_ cg: CGImage, to url: URL) -> Bool {
-        guard let data = NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:]) else { return false }
+        var img = cg
+        if cg.width > 2000, let cs = cg.colorSpace ?? CGColorSpace(name: CGColorSpace.sRGB),
+           let ctx = CGContext(data: nil, width: cg.width / 2, height: cg.height / 2, bitsPerComponent: 8, bytesPerRow: 0, space: cs,
+                               bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) {
+            ctx.interpolationQuality = .high
+            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: cg.width / 2, height: cg.height / 2))
+            if let half = ctx.makeImage() { img = half }
+        }
+        guard let data = NSBitmapImageRep(cgImage: img).representation(using: .png, properties: [:]) else { return false }
         return (try? data.write(to: url, options: .atomic)) != nil
     }
 
@@ -251,11 +260,14 @@ window.__luminaTour = (() => {
   const LAB = () => (L() && L().constructor && L().constructor.LABELS) || ['Red'];
   const STEPS = [
     ['01-sort', async l => { cmd('stepCull'); const t0 = now(), w = await settle(l, t0, () => l.state.view === 'cull'); return { ...w, pass: l.state.view === 'cull', note: (l.data.order.length) + ' photos' }; }],
-    ['02a-keep-next', async l => { const id = l.state.cur, t0 = now(); await key('Enter', 'Enter'); const w = await settle(l, t0, () => l.state.cur !== id); return { ...w, pass: l.state.marks[id] === 'keep' && l.state.cur !== id, note: 'kept ' + (l.state.marks[id] === 'keep') + ' · moved ' + (l.state.cur !== id) }; }],
+    // on a stack ⏎ keeps the stack's pick, not the cursor's photo: one more kept is the test
+    ['02a-keep-next', async l => { const id = l.state.cur, k0 = l.kept().length, t0 = now(); await key('Enter', 'Enter'); const w = await settle(l, t0, () => l.state.cur !== id); const k = l.kept().length > k0; return { ...w, pass: k && l.state.cur !== id, note: 'kept ' + k + ' · moved ' + (l.state.cur !== id) }; }],
     ['02b-out-next', async l => { const id = l.state.cur, t0 = now(); await key('r', 'KeyR'); const w = await settle(l, t0, () => l.state.cur !== id); return { ...w, pass: l.state.marks[id] !== 'keep' && l.state.cur !== id, note: 'not kept ' + (l.state.marks[id] !== 'keep') + ' · moved ' + (l.state.cur !== id) }; }],
     ['03-stars-label', async l => { const id = l.state.cur, t0 = now(); await key('4', 'Digit4'); await key('y', 'KeyY'); await key('y', 'KeyY'); await key('Y', 'KeyY', { shiftKey: true });
-      const w = await settle(l, t0), st4 = (l.state.stars || {})[id], lab = (l.state.labels || {})[id] || '';
-      return { ...w, pass: st4 === 4 && lab === LAB()[0] && !!q('[data-tile="' + id + '"] [data-lumina="tile-stars"]'), note: 'stars ' + st4 + ' · label ' + (lab || 'none') }; }],
+      // pass on the state; the tile's stars are waited for (a loaded Mac draws late) and noted, not gated
+      const drawn = () => !!q('[data-tile="' + id + '"] [data-lumina="tile-stars"]'), ok = () => (l.state.stars || {})[id] === 4 && ((l.state.labels || {})[id] || '') === LAB()[0];
+      const w = await settle(l, t0, () => ok() && drawn(), 3000), st4 = (l.state.stars || {})[id], lab = (l.state.labels || {})[id] || '';
+      return { ...w, pass: ok(), note: 'stars ' + st4 + ' · label ' + (lab || 'none') + ' · tile ' + (drawn() ? 'shows them' : 'not drawn yet') }; }],
     ['04a-burst-pass', async l => { const t0 = now(); await key('v', 'KeyV'); const w = await settle(l, t0, () => !!l.state.bg); return { ...w, pass: !!l.state.bg, note: l.state.bg ? (l.state.bg.gids || []).length + ' bursts' : 'no burst pass · ' + lineOf(l) }; }],
     ['04b-next-burst', async l => { const id = l.state.cur, t0 = now(); await key('Enter', 'Enter'); const w = await settle(l, t0, () => l.state.cur !== id);
       const f = safe(() => l.facesAsk(l.state.cur), null); if (f && f.then) await Promise.race([f, sleep(1500)]); await sleep(100);

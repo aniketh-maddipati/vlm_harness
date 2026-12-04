@@ -149,7 +149,7 @@ export class Bridge {
     // The Edit canvas (no Metal here: the image path). What SetsBridge answers, and the renders lumina://render served.
     this.canvas = { path: 'image', entered: [], layouts: [], looks: [], drags: [], zooms: [], zoomRests: [], loupes: [], masks: [], statsCalls: 0, resets: 0, updates: 0 };
     this.header = { canvas: 'image', raw9: false, raw9Present: false, decoder: 8, newest: 8, offerUpdate: false, slowed: false, bodies: { 'ILCE-7M4': { supported: [7, 8], raw9: false, fastest: 8, developMs: { 7: 30, 8: 20 } } } };
-    this.renders = []; this.renderDelayMs = 0; this.renderJpeg = null; this.renderSeq = {};
+    this.renders = []; this.renderDelayMs = 0; this.renderJpeg = null; this.renderSeq = {}; this.edited = []; this.editedKept = new Set(); this.editedDelayMs = 0; this.editedJpeg = null;
     // The failure report (SetsFailureReport, roadmap P4), as the Mac writes it: one line per event with its time
     // and duration. `slowOps[op] = ms` holds that op (the forced hang); over 2 s it is a `slow` line, as in the app.
     this.report = []; this.slowOps = {};
@@ -173,6 +173,16 @@ export class Bridge {
   // lumina://render/<rel>?look=&px=&seq=&tier=: what SetsSchemeHandler + LookRenderer answer. 409 when a
   // newer seq for the same file was already asked for; else a JPEG (this.renderJpeg, any bytes will do).
   async render(rel, q) {
+    // Sort's edited tiles (base=jpeg, SetsEditedTiles): the look on the embedded JPEG, kept per (rel, look, px) "with the shoot"
+    // (this.editedKept survives a reopen, as shoots/<id>/edited/ does); this.editedJpeg, else renderJpeg.
+    if (q.base === 'jpeg') {
+      const k = rel + '|' + q.look + '|' + q.px, kept = this.editedKept.has(k);
+      this.edited.push({ rel, look: q.look, px: +q.px, o: +q.o, l: +q.l, lane: q.lane || null, kept, t: Date.now() });
+      if (!kept && this.editedDelayMs) await new Promise(r => setTimeout(r, this.editedDelayMs));
+      if (!(+q.l > 0)) return { status: 400, body: 'no embedded preview range' };
+      this.editedKept.add(k);
+      return { status: 200, body: this.editedJpeg || this.renderJpeg || Buffer.from([0xff, 0xd8, 0xff, 0xd9]), contentType: 'image/jpeg' };
+    }
     const seq = +q.seq || 0, lk = q.lane === 'thumb' ? rel + '#thumb' : rel, newest = this.renderSeq[lk] || 0;
     this.renderSeq[lk] = Math.max(newest, seq);
     this.renders.push({ rel, look: q.look, px: +q.px, seq, tier: q.tier || 'base', lane: q.lane || null, decoder: q.decoder != null ? +q.decoder : null, t: Date.now() });

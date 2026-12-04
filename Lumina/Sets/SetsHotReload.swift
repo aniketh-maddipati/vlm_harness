@@ -40,6 +40,12 @@ final class SetsHotReload {
     var notify: (@MainActor (String) -> Void)?
     /// Skim's reload with its badge saying `note` (true); false: not on Skim, a plain reload with the note once ready.
     var reloadWithNote: (@MainActor (String) -> Bool)?
+    /// The quiet "updating" line (the window's SetsDevBusyView): its text, or nil to take it away. Set once; it is told
+    /// the state at once (a relaunched app shows it before its page is drawn).
+    var busy: (@MainActor (String?) -> Void)? { didSet { shown = "-"; applyBusy() } }
+    private var busyState = DevBusy()
+    private var shown: String? = "-"
+    private var pokeToken: Int32 = 0
 
     static let updateFile = "lumina-dev-update.json"
     static let updateNowName = "com.lumina.dev.updateNow"
@@ -60,6 +66,7 @@ final class SetsHotReload {
             updateSeen = u.id
             if (u.outcome == "relaunched" || u.outcome == "launched") && Date().timeIntervalSince1970 - u.at < 120 {
                 pending = (Self.line(u), Date().addingTimeInterval(60))
+                busyState.relaunched(u, now: Date())
             }
         }
         // The next turn of the loop: "ready" is told from inside the page's own message, before its answer.
@@ -68,8 +75,13 @@ final class SetsHotReload {
             LuminaLog.app.notice("hot reload: the page is ready")
             DispatchQueue.main.async {
                 resume()
-                MainActor.assumeIsolated { self?.showPending() }
+                MainActor.assumeIsolated { self?.showPending(); self?.drawn() }
             }
+        }
+        // Update Now from anywhere (this app's ⇧⌘R posts it too; `notifyutil -p com.lumina.dev.updateNow` from a shell):
+        // the line shows at once, before the watcher has answered.
+        notify_register_dispatch(Self.updateNowName, &pokeToken, .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.poked() }
         }
         let t = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.look() } }
         RunLoop.main.add(t, forMode: .common)
@@ -87,6 +99,7 @@ final class SetsHotReload {
 
     private func look() {
         lookUpdate()
+        if busyState.tick(Date()) { applyBusy() }
         let now = Self.stamp(root)
         // A build is still copying: wait until two looks agree.
         guard now == seen else { seen = now; return }
@@ -135,14 +148,18 @@ final class SetsHotReload {
         let asked = pokedAt.map { Date().timeIntervalSince($0) < 180 } ?? false
         let text = Self.line(u)
         LuminaLog.app.notice("hot reload: watcher says \(u.outcome, privacy: .public) \(u.sha, privacy: .public)")
+        busyState.record(u, asked: asked || u.poke, now: Date())
+        applyBusy()
         switch u.outcome {
+        case "building":
+            if u.poke { pokedAt = nil }     // the watcher answered: no fallback reload under a long build
         case "reloaded":
             // The page files changed too: the reload is under way or done. Said now, and again once the page is ready.
             pokedAt = nil
             pending = (text, Date().addingTimeInterval(8))
             notify?(text)
         case "nothing", "skipped":
-            guard asked else { return }
+            guard asked || u.poke else { return }
             pokedAt = nil
             reloadNow(saying: text)
         case "failed":
@@ -162,6 +179,20 @@ final class SetsHotReload {
         webView?.reloadPageFresh()
     }
 
+    /// The page is drawn again (Pick: its "ready"; Skim: the navigation finished): the line goes.
+    func drawn() {
+        busyState.drawn()
+        applyBusy()
+    }
+
+    private func applyBusy() {
+        let text = busyState.text
+        guard text != shown, let busy else { return }
+        shown = text
+        LuminaLog.app.notice("dev busy: \(text ?? "off", privacy: .public)")
+        busy(text)
+    }
+
     private func showPending() {
         guard let p = pending else { return }
         pending = nil
@@ -171,10 +202,17 @@ final class SetsHotReload {
     /// Update Now: the watcher builds hot/dev at once and says what it did (lookUpdate). With no watcher, after 20 s, the
     /// page reloads anyway.
     func updateNow() {
+        poked()
+        notify_post(Self.updateNowName)
+    }
+
+    /// Update Now asked for (here or by the notification): the line at once, and a reload if no watcher answers.
+    private func poked() {
+        if let p = pokedAt, Date().timeIntervalSince(p) < 1 { return }      // our own post coming back
         let asked = Date()
         pokedAt = asked
-        notify_post(Self.updateNowName)
-        notify?("updating…")
+        busyState.poke(asked)
+        applyBusy()
         LuminaLog.app.notice("hot reload: Update Now")
         DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in
             MainActor.assumeIsolated {
@@ -184,5 +222,113 @@ final class SetsHotReload {
             }
         }
     }
+}
+
+import AppKit
+import QuartzCore
+
+/// The dev app's quiet "updating" line (Debug only): a thin indeterminate bar along the top of the window and a small
+/// "updating · <sha8>" under its right end. Pixels only: it takes no clicks and never covers the page's controls.
+final class SetsDevBusyView: NSView {
+    private let track = CALayer()
+    private let run = CALayer()
+    private let label = NSTextField(labelWithString: "")
+    private var laidWidth: CGFloat = -1
+
+    var text: String {
+        get { label.stringValue }
+        set { label.stringValue = newValue; needsLayout = true }
+    }
+    /// The title bar's height over this view (the window's content runs under it): the line runs along its bottom edge,
+    /// just above the page, and the words sit in the title bar on the right.
+    var topInset: CGFloat = 0 { didSet { if topInset != oldValue { laidWidth = -1; needsLayout = true } } }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        let tint = NSColor(calibratedWhite: 1, alpha: 1)
+        track.backgroundColor = tint.withAlphaComponent(0.08).cgColor
+        run.backgroundColor = tint.withAlphaComponent(0.55).cgColor
+        run.cornerRadius = 1
+        layer?.addSublayer(track)
+        layer?.addSublayer(run)
+        label.font = .monospacedDigitSystemFont(ofSize: 10.5, weight: .regular)
+        label.textColor = tint.withAlphaComponent(0.55)
+        label.alignment = .right
+        addSubview(label)
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func layout() {
+        super.layout()
+        let w = bounds.width, top = bounds.height, edge = top - topInset
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        track.frame = CGRect(x: 0, y: edge - 2, width: w, height: 2)
+        let seg = max(80, w * 0.22)
+        run.bounds = CGRect(x: 0, y: 0, width: seg, height: 2)
+        run.position = CGPoint(x: -seg / 2, y: edge - 1)
+        CATransaction.commit()
+        label.sizeToFit()
+        let h = label.frame.height
+        label.frame.origin = CGPoint(x: w - label.frame.width - 14, y: topInset > h ? top - topInset / 2 - h / 2 : edge - h - 8)
+        guard w != laidWidth else { return }
+        laidWidth = w
+        let a = CABasicAnimation(keyPath: "position.x")
+        a.fromValue = -seg / 2
+        a.toValue = w + seg / 2
+        a.duration = 1.4
+        a.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        a.repeatCount = .infinity
+        run.add(a, forKey: "run")
+    }
+}
+
+/// What the dev app's quiet "updating" line says, from Update Now or a build the watcher started until the page is
+/// drawn again. Pure (SetsDevBusyTests); SetsHotReload feeds it and shows `text`.
+struct DevBusy: Equatable {
+    private(set) var text: String?
+    private(set) var since: Date?
+    /// Never longer than this: a watcher that died mid-build must not leave the line up.
+    static let limit: TimeInterval = 120
+
+    mutating func poke(_ now: Date) {
+        if text == nil { text = "updating…" }
+        since = now
+    }
+
+    /// A watcher record. building: the line, with the sha. reloaded / launched / relaunched: the page is coming back,
+    /// the line stays as it is (it may be gone already, the page drawn first). nothing / skipped: asked for, the page
+    /// reloads and the line stays; not asked for, it goes. failed: it goes (the notice says why).
+    mutating func record(_ u: SetsHotReload.Update, asked: Bool, now: Date) {
+        switch u.outcome {
+        case "building":
+            text = "updating · \(u.sha)"; since = now
+        case "nothing", "skipped":
+            if asked { text = "updating · \(u.sha)"; since = now } else { clear() }
+        case "failed":
+            clear()
+        default:
+            break
+        }
+    }
+
+    /// A new app started by the watcher's relaunch: the line until its page is drawn.
+    mutating func relaunched(_ u: SetsHotReload.Update, now: Date) {
+        text = "updating · \(u.sha)"; since = now
+    }
+
+    mutating func drawn() { clear() }
+
+    /// True when the line was taken away for being up too long.
+    mutating func tick(_ now: Date) -> Bool {
+        guard let s = since, now.timeIntervalSince(s) > Self.limit else { return false }
+        clear()
+        return true
+    }
+
+    mutating func clear() { text = nil; since = nil }
 }
 #endif

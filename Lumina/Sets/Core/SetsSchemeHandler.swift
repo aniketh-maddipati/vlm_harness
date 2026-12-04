@@ -14,6 +14,7 @@ import WebKit
 /// - `lumina://photo/seed/<seed>/<w>/<h>`  stand-in photos for the design's sample shoot (the
 ///   page's picsum URLs are pointed here). Debug fixture data only; off once the sample goes.
 /// - `lumina://render/<folder/file>?look=<look string>&px=<long edge>&seq=<n>[&tier=small][&decoder=8][&lane=thumb]`
+///   (`&base=jpeg&o=&l=&ori=`: Sort's edited tile, the look on the embedded JPEG, SetsEditedTiles)
 ///   the Edit step's preview when the native canvas isn't available (the image fallback path):
 ///   the RAW through LookPipeline (LookRenderer: developed once per (file, px, decoder), the look
 ///   per request, one render at a time). `tier=small` renders a quarter of `px` on each edge (the
@@ -85,6 +86,11 @@ nonisolated final class SetsSchemeHandler: NSObject, WKURLSchemeHandler {
     /// The photos' automatic masks (the bridge's `SetsMasks`), for a look with `mask:` tokens on the
     /// image path. Nil: such a look renders without them.
     var masks: SetsMasks?
+    /// The open shoot's own folder in the container (`shoots/<id>/`), where Sort's edited tiles are kept. Main thread.
+    var shootFolder: (@MainActor () -> URL?)?
+    private var _edited: SetsEditedTiles?
+    private var editedTried = false
+    var editedStats: SetsEditedTiles.Stats? { lock.withLock { _edited?.stats } }
 
     init(pageRoot: URL, vendorRoot: URL, standInPhotos: Bool, ingest: SetsIngest? = nil) {
         self.pageRoot = pageRoot
@@ -194,6 +200,7 @@ nonisolated final class SetsSchemeHandler: NSObject, WKURLSchemeHandler {
         guard let ingest else { return fail(task) }
         let q = Self.query(url)
         guard !rel.isEmpty, let file = ingest.resolve(rel) else { return status(task, url, 404, "not in an opened folder") }
+        if q["base"] == "jpeg" { return editedTile(task, url, rel, file, q) }
         guard let renderer = lookRenderer() else { return status(task, url, 503, "no look pipeline (rules-v1.json missing)") }
         let look = q["look"] ?? "", seq = SetsNumber.seq(q["seq"], text: true)
         // `tier=small` is the image fallback path's drag tier (addendum §7): a quarter of the
@@ -223,6 +230,40 @@ nonisolated final class SetsSchemeHandler: NSObject, WKURLSchemeHandler {
                 self.status(task, url, 400, e.description)
             case .failure(let e):
                 self.status(task, url, FileManager.default.fileExists(atPath: file.path) ? 422 : 410, "\(e)")
+            }
+        }
+    }
+
+    private func editedTiles() -> SetsEditedTiles? {
+        lock.withLock {
+            if !editedTried {
+                editedTried = true
+                _edited = try? SetsEditedTiles(rules: LookRules.bundled())
+            }
+            return _edited
+        }
+    }
+
+    /// Sort's edited tile (`base=jpeg&lane=sort`): the look on the embedded JPEG at `px`, kept with the shoot
+    /// (SetsEditedTiles). No sequence numbers: a tile the page stopped loading is skipped before it renders.
+    private func editedTile(_ task: WKURLSchemeTask, _ url: URL, _ rel: String, _ file: URL, _ q: [String: String]) {
+        guard let tiles = editedTiles() else { return status(task, url, 503, "no look pipeline (rules-v1.json missing)") }
+        let o = SetsNumber.fileRange(q["o"]), l = SetsNumber.fileRange(q["l"])
+        guard o > 0, l > 0 else { return status(task, url, 400, "no embedded preview range") }
+        let preview = LookBases.PreviewFallback(offset: o, length: l, orientation: SetsNumber.orientation(q["ori"]))
+        let dir = MainActor.assumeIsolated { shootFolder?() }?.appendingPathComponent(SetsEditedTiles.folderName, isDirectory: true)
+        let masks = self.masks, maskPreview = SetsIngest.Preview(rel: rel, offset: o, length: l, orientation: preview.orientation)
+        let id = ObjectIdentifier(task)
+        // The embedded JPEG through the ingest's bounded reader and its cache (the grid has just read it): never a read beside the ingest's.
+        tiles.tile(url: file, rel: rel, look: q["look"] ?? "", px: SetsNumber.renderEdge(q["px"]), preview: preview, dir: dir,
+                   read: ingest.map { ingest in { cb in ingest.enqueue({ try ingest.storedPreview(maskPreview) }, done: cb) } },
+                   masks: { masks?.waiting(rel: rel, preview: maskPreview) },
+                   cancelled: { [weak self] in guard let self else { return true }; return self.lock.withLock { self.stopped.contains(id) } }) { [weak self] r in
+            guard let self, !self.lock.withLock({ self.stopped.remove(id) != nil }) else { return }
+            switch r {
+            case .success(let data): self.respond(task, url, data, "image/jpeg")
+            case .failure(let e as Look.ParseError): self.status(task, url, 400, e.description)
+            case .failure(let e): self.status(task, url, FileManager.default.fileExists(atPath: file.path) ? 422 : 410, "\(e)")
             }
         }
     }
