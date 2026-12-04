@@ -309,6 +309,12 @@ window.__luminaTour = (() => {
     for (let g = 0; g < 50 && (!l || !l.data || !l.data.order.length || l.state.realLoad); g++) { await sleep(200); l = L(); }
     if (!l || !l.data || !l.data.order.length) return { error: 'no shoot open' };
     if (l.state.realLoad) return { error: 'the shoot is still being read' };
+    // the shoot's saved session (its decisions) is put back only after the read, once the Mac answers shootOpened:
+    // the start state is noted after that (40 s at most), or begin's "kept" is 0 and step 09 reads CHANGED
+    const sess = () => !l.real || !!safe(() => window.__lumina.shootId(), null);
+    const w0 = now(); for (let g = 0; g < 160 && !sess(); g++) await sleep(250);
+    const sessionWaitMs = Math.round(now() - w0), openT = l._openT || null;
+    if (!sess()) return { error: 'the shoot\'s session did not come back in 40 s', openT };
     if (st.own) await end();
     // the tour is not the owner's: no ask history, no "uses" count
     st.own = { askHAdd: Object.prototype.hasOwnProperty.call(l, 'askHAdd'), askUse: Object.prototype.hasOwnProperty.call(l, 'askUse'), last: l._askLast, base: l._askBase };
@@ -319,7 +325,8 @@ window.__luminaTour = (() => {
     st.start = { view: s.view, cur: s.cur, sel: s.sel, large: !!s.large, dec: dec(l), top: topOf(l), undoN: s.undo.length, redo: s.redo, scroll: el ? el.scrollTop : null, kept: l.kept().length };
     if (s.large) l.setState({ large: false });
     await sleep(50);
-    return { steps: STEPS.map(x => x[0]), photos: l.data.order.length, kept: st.start.kept, undo: st.start.undoN, view: s.view, shoot: safe(() => window.__lumina.shootId(), null) || '' };
+    return { steps: STEPS.map(x => x[0]), photos: l.data.order.length, kept: st.start.kept, undo: st.start.undoN, view: s.view, shoot: safe(() => window.__lumina.shootId(), null) || '',
+      sessionWaitMs, openT, pageMs: Math.round(now()) };
   };
   const step = async i => {
     const l = L(), S = STEPS[i]; if (!l || !S) return { id: S ? S[0] : String(i), pass: false, ms: 0, note: 'no page' };
