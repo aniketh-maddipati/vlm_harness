@@ -18,6 +18,11 @@
 #   Otherwise one line: "land: REFUSED <why>", exit 1 (75 when tests are switched off or the slot stays busy).
 #   Batches: with others waiting in line (loop/landq), the one in the slot lands them all through one gate and splits
 #   a red batch in halves (Scripts/land_batch.py); a waiter taken into a batch ends with the batch's line for it.
+#   Lanes (Scripts/land_lanes.py, owner 2026-12-04): a branch's own files put it in the stills lane, the video lane, both
+#   (shared files) or none. Each lane has its own slot (guard land-stills / land-video; both are taken in that order,
+#   none gates under land-none), so a Stills and a Video landing gate side by side, the Video suites under a suite lock
+#   of their own. Only the last step (merge, fast-forward, push) is under one short lock (loop/.land-ff.lock): hot/dev
+#   moved during the gate only in the other lane's files → merged in, no new gate; in this lane or shared → land again.
 #
 # --by / --area (ask-line canvas dock-dnd bursts-faces pro-basics speed native) are remembered per branch, so a
 # revert, a red validator result and a regression issue go back to the right worker. --dry-run runs 1–3 and stops
@@ -38,6 +43,7 @@ OFF="${LUMINA_GUARD_DIR:-$HOME/LuminaEvidence}/.tests-off"
 ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || { echo "land: REFUSED not in a git checkout" >&2; exit 1; }
 cd "$ROOT"
 HERE="${LUMINA_LAND_HERE:-$(cd "$(dirname "$0")" && pwd)}"
+LANES_PY="$HERE/land_lanes.py"; [[ -f $LANES_PY ]] || LANES_PY="$HOT/Scripts/land_lanes.py"
 
 BRANCH="" BY="" AREA="" DRY=0 PUSH=1 INNER=0
 while [[ $# -gt 0 ]]; do
@@ -56,9 +62,10 @@ done
 refuse() { echo "land: REFUSED  $1" >&2; exit "${2:-1}"; }
 # Wait in line (bounded, LUMINA_LAND_WAIT s, default 60 min: longer than one 45-min slot) while a guarded run of this name is alive. Never a re-run.
 wait_slot() {
-  python3 - "${LUMINA_GUARD_DIR:-$HOME/LuminaEvidence}/.runs" "$1" "${LUMINA_LAND_WAIT:-3600}" "${2:-}" <<'PY'
+  python3 - "${LUMINA_GUARD_DIR:-$HOME/LuminaEvidence}/.runs" "$1" "${LUMINA_LAND_WAIT:-3600}" "${2:-}" "${LANES:-stills video}" <<'PY'
 import glob, json, os, sys, time
 runs, name, wait, res = sys.argv[1], sys.argv[2], float(sys.argv[3]), sys.argv[4]
+lanes = set(sys.argv[5].split()) if len(sys.argv) > 5 else {"stills", "video"}
 def taken():
     if res and os.path.exists(res):
         j = json.load(open(res)); os.remove(res); print(j["line"], flush=True); sys.exit(100 + int(j["code"]))
@@ -81,7 +88,8 @@ def older():
             w = json.load(open(f)); os.kill(int(w["pid"]), 0)
         except Exception:
             continue
-        (out.append(w) if int(w["pid"]) != me else None)
+        shares = not lanes or not set((w.get("lanes") or "stills video").split()) or (set((w.get("lanes") or "stills video").split()) & lanes)
+        (out.append(w) if int(w["pid"]) != me and shares else None)
         if int(w["pid"]) == me: mine = w
     return mine and [w for w in out if (w.get("since", ""), int(w["pid"])) < (mine.get("since", ""), me)]
 t0, said, holder, free_at = time.time(), False, None, None
@@ -114,21 +122,36 @@ if [[ $INNER == 0 ]]; then
   dirty="$(git status --porcelain | wc -l | tr -d ' ')"
   [[ $dirty == 0 ]] || refuse "$dirty uncommitted or untracked files in $ROOT: commit or remove them (the gates test what lands)"
   [[ -n $AREA && " ask-line canvas dock-dnd bursts-faces pro-basics speed native " != *" $AREA "* ]] && refuse "--area must be one of: ask-line canvas dock-dnd bursts-faces pro-basics speed native"
+  # The lanes: this branch's own files since it left hot/dev
+  LANES="stills video"
+  if [[ -f $LANES_PY ]]; then
+    mb="$(git merge-base hot/dev HEAD 2>/dev/null)"
+    LANES="$(git diff -z --name-only "${mb:-hot/dev}" HEAD | python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import land_lanes as l; print(l.fmt(l.lanes_of([f for f in sys.stdin.read().split("\0") if f])))' "$(dirname "$LANES_PY")")"
+  fi
+  read -r -a SLOTS <<<"$(python3 "$LANES_PY" slots $LANES 2>/dev/null || echo land)"
+  echo "land: lanes ${LANES:-none} → ${SLOTS[*]}"
   extra=(); [[ $DRY == 1 ]] && extra+=(--dry-run); [[ $PUSH == 0 ]] && extra+=(--no-push)
   [[ -n $BY ]] && extra+=(--by "$BY"); [[ -n $AREA ]] && extra+=(--area "$AREA")
   mkdir -p "$LOOP/landq"; QF="$LOOP/landq/$$.json"
-  printf '{"pid": %s, "branch": "%s", "by": "%s", "area": "%s", "worktree": "%s", "sha": "%s", "since": "%s"}\n' "$$" "$BRANCH" "$BY" "$AREA" "$ROOT" "$(git rev-parse HEAD)" "$(date +%Y-%m-%dT%H:%M:%S)" >"$QF"
+  printf '{"pid": %s, "branch": "%s", "by": "%s", "area": "%s", "worktree": "%s", "sha": "%s", "since": "%s", "lanes": "%s"}\n' "$$" "$BRANCH" "$BY" "$AREA" "$ROOT" "$(git rev-parse HEAD)" "$(date +%Y-%m-%dT%H:%M:%S)" "$LANES" >"$QF"
   trap 'rm -f "${LUMINA_LAND_FROZEN:-}" "$QF" "$LOOP/landq/result-$$.json"' EXIT
   tries=0
   while :; do
-    wait_slot land "$LOOP/landq/result-$$.json"; wrc=$?
-    (( wrc >= 100 )) && exit $(( wrc - 100 ))         # landed (or refused) in another landing's batch
-    [[ $wrc == 0 ]] || refuse "another landing kept the slot past ${LUMINA_LAND_WAIT:-3600} s" 75
+    for s in "${SLOTS[@]}"; do
+      wait_slot "$s" "$LOOP/landq/result-$$.json"; wrc=$?
+      (( wrc >= 100 )) && exit $(( wrc - 100 ))       # landed (or refused) in another landing's batch
+      [[ $wrc == 0 ]] || refuse "another landing kept the $s slot past ${LUMINA_LAND_WAIT:-3600} s" 75
+    done
     # The slot's limit: 20 min for one landing, 10 more per other waiter a batch may take (halves gate again), 60 at most.
     nq=$(find "$LOOP/landq" -maxdepth 1 -name '[0-9]*.json' 2>/dev/null | wc -l | tr -d ' ')
     slot_limit=$(( 1200 + 600 * (nq > 0 ? nq - 1 : 0) )); (( slot_limit > 2700 )) && slot_limit=2700   # a landing holds the slot at most 45 min
     # The inner takes this waiter out of landq once it holds the slot (no batch takes a landing that is in the slot).
-    LUMINA_LAND_OUTER=$$ python3 "$HERE/test_guard.py" run --quiet --name land --limit "${LUMINA_LAND_LIMIT:-$slot_limit}" -- bash "$LUMINA_LAND_FROZEN" --inner "$BRANCH" ${extra[@]+"${extra[@]}"}
+    # One guard per lane slot, nested in lock order (stills outside video): the innermost runs the landing.
+    cmd=(bash "$LUMINA_LAND_FROZEN" --inner "$BRANCH" ${extra[@]+"${extra[@]}"})
+    for (( i = ${#SLOTS[@]} - 1; i >= 0; i-- )); do
+      cmd=(python3 "$HERE/test_guard.py" run --quiet --name "${SLOTS[i]}" --limit "${LUMINA_LAND_LIMIT:-$slot_limit}" -- "${cmd[@]}")
+    done
+    LUMINA_LAND_OUTER=$$ LUMINA_LAND_LANES="$LANES" "${cmd[@]}"
     rc=$?
     # Refused at the door: another landing took the slot in the same instant. Back in line (still in landq).
     if [[ $rc == 75 && ! -e $OFF && -f $QF ]] && (( ++tries <= 30 )); then sleep 1; continue; fi
@@ -141,6 +164,7 @@ fi
 
 # ——— inner (inside the guarded run)
 [[ -n ${LUMINA_LAND_OUTER:-} ]] && rm -f "$LOOP/landq/$LUMINA_LAND_OUTER.json"   # in the slot: no batch takes it now
+LANES="${LUMINA_LAND_LANES-stills video}"
 t0=$SECONDS
 stamp="$(date +%Y%m%d-%H%M%S)"
 LOG="$LOOP/land/$stamp-${BRANCH//\//_}"; mkdir -p "$LOG"
@@ -215,7 +239,7 @@ say "${sha:0:8} · ${#changed[@]} files over hot/dev ${base:0:8}"
 
 # Others waiting in line: land together through one gate (Scripts/land_batch.py; exit 10 = alone, go on here).
 if [[ $DRY == 0 && $PUSH == 1 && -f Scripts/land_batch.py ]]; then
-  python3 Scripts/land_batch.py --sha "$sha" --branch "$BRANCH" --by "$BY" --area "$AREA" --log "$LOG" --pid "${LUMINA_LAND_OUTER:-0}"
+  python3 Scripts/land_batch.py --sha "$sha" --branch "$BRANCH" --by "$BY" --area "$AREA" --log "$LOG" --pid "${LUMINA_LAND_OUTER:-0}" --lanes "$LANES"
   brc=$?
   [[ $brc == 10 ]] || exit $brc
 fi
@@ -233,7 +257,13 @@ gates+=("trust ok")
 [[ -f Scripts/web_suites.sh ]] || refuse "Scripts/web_suites.sh is missing on this branch (merge hot/dev once it has landed there)"
 free="$(memory_pressure -Q 2>/dev/null | sed -n 's/.*free percentage: \([0-9]*\)%.*/\1/p')"
 jobs=4; [[ -n $free && $free -lt 20 ]] && jobs=2
-LUMINA_WEB_SUITES_SKIP="speed ask-speed" LUMINA_WEB_SUITES_NAME=web-suites-land bash Scripts/web_suites.sh --fixtures --narrow --base "$base" -j "$jobs" >"$LOG/web_suites.log" 2>&1
+# load: web_suites.sh itself drops to -j2 at a 1-min load of 20 or more (LUMINA_SUITES_LOAD_J2)
+# Per lane: a Video landing runs the suites its files select (no Stills design fixtures) under the video suite lock and
+# its own run name, so it never waits for a Stills gate's suites.
+fix=(--fixtures) sname=web-suites-land slane=""
+[[ $LANES == video ]] && { fix=(); sname=web-suites-land-video; slane=video; }
+[[ -z $LANES ]] && sname=web-suites-land-none
+LUMINA_SUITES_LANE="$slane" LUMINA_WEB_SUITES_SKIP="speed ask-speed" LUMINA_WEB_SUITES_NAME=$sname bash Scripts/web_suites.sh ${fix[@]+"${fix[@]}"} --narrow --base "$base" -j "$jobs" >"$LOG/web_suites.log" 2>&1
 wrc=$?
 grep -q "guard exit 75" "$LOG/web_suites.log" && wrc=75
 read -r npass nfail failed nongating newred < <(python3 - "$LOG/web_suites.log" "$KNOWN_RED" "$LOOP/baseline.json" <<'PY'
@@ -242,8 +272,8 @@ log, known, base = sys.argv[1], sys.argv[2].split(), sys.argv[3]
 was = set((json.load(open(base)) if os.path.exists(base) else {}).get("failed", []))
 p, f, fails, ng = 0, 0, [], []
 for l in open(log, errors="replace"):
-    m = re.match(r"(PASS|FAIL)\s+(\S+)", l)
-    if not m or m[2] == "web_suites:": continue      # the summary line
+    m = re.match(r"(PASS|FAIL)\s+([A-Za-z0-9][\w.-]*)(?:\s|\Z)", l)
+    if not m or m[2] == "web_suites:": continue      # the summary line, and a guard line (FAIL, a quoted name, reached its limit)
     if m[2] in known:
         ng.append(f"{m[2]}:{m[1]}"); continue
     if m[1] == "PASS": p += 1
@@ -259,7 +289,7 @@ grep -q "no suite touched" "$LOG/web_suites.log" && { npass=0; nfail=0; }
 basesha="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("sha","")[:8])' "$LOOP/baseline.json" 2>/dev/null)"
 flaky=""
 if [[ $newred != - ]]; then   # once more, alone: a suite red only under load is a flake, reported, not refused
-  LUMINA_WEB_SUITES_NAME=web-suites-land bash Scripts/web_suites.sh --only "$newred" -j 2 >"$LOG/web_suites-again.log" 2>&1
+  LUMINA_SUITES_LANE="$slane" LUMINA_WEB_SUITES_NAME=$sname bash Scripts/web_suites.sh --only "$newred" -j 2 >"$LOG/web_suites-again.log" 2>&1
   still=""
   for n in ${newred//,/ }; do
     if grep -Eq "^PASS +$n " "$LOG/web_suites-again.log"; then flaky+="${flaky:+, }$n"; else still+="${still:+,}$n"; fi
@@ -275,6 +305,7 @@ flags=""; (( ${#changed[@]} )) && flags="$(python3 Scripts/ci_changes.py "${chan
 swift=0; grep -q '^swift=true' <<<"$flags" && swift=1
 (( swift )) && gates+=("XCTest after landing (verify.py)")
 
+gates+=("lanes ${LANES:-none}")
 summary="$(IFS='·'; echo "${gates[*]}" | sed 's/·/ · /g')"
 mins="$(( (SECONDS - t0) / 60 ))m$(( (SECONDS - t0) % 60 ))s"
 if [[ $DRY == 1 ]]; then
@@ -282,16 +313,18 @@ if [[ $DRY == 1 ]]; then
   exit 0
 fi
 
-# 5. fast-forward hot/dev (only if it did not move while the gates ran) and push
-[[ "$(git -C "$HOT" branch --show-current)" == hot/dev ]] || refuse "the hot checkout ($HOT) is not on hot/dev"
-[[ -z "$(git -C "$HOT" status --porcelain --untracked-files=no)" ]] || refuse "the hot checkout has uncommitted changes; not touching it"
-now="$(git rev-parse hot/dev)"
-[[ $now == "$base" ]] || git merge-base --is-ancestor "$now" "$sha" || refuse "hot/dev moved to ${now:0:8} while the gates ran; land again (it merges the new hot/dev)"
-git -C "$HOT" merge -q --ff-only "$sha" >"$LOG/ff.log" 2>&1 || refuse "fast-forward failed: $(tail -1 "$LOG/ff.log")"
-pushed="pushed"
-if [[ $PUSH == 1 ]]; then
-  git -C "$HOT" push -q origin hot/dev:refs/heads/hot/dev >"$LOG/push.log" 2>&1 || pushed="NOT pushed ($(tail -1 "$LOG/push.log"))"
-else pushed="not pushed (--no-push)"; fi
+# 5. the last step, under the short ff lock (land_lanes.py ff): hot/dev unmoved → fast-forward; moved only in the
+#    other lane's files → merged into this branch, then fast-forward (no new gate); moved in this lane → land again
+ffargs=(ff --sha "$sha" --base "$base" --lanes "$LANES" --worktree "$ROOT" --branch "$BRANCH"); [[ $PUSH == 1 ]] && ffargs+=(--push)
+ffout="$(LUMINA_HOT_DIR="$HOT" LUMINA_LOOP_DIR="$LOOP" python3 "$LANES_PY" "${ffargs[@]}" 2>"$LOG/ff.log")"; ffrc=$?
+echo "$ffout" >>"$LOG/ff.log"
+read -r ffsha ffbase pushed < <(python3 -c 'import json,sys; j=json.loads(sys.argv[1] or "{}"); m=j.get("merged") or {}; print(j.get("sha","-"), m.get("hot") or "-", j.get("pushed") or j.get("why","?"))' "$ffout" 2>/dev/null)
+[[ $ffrc == 0 ]] || refuse "${pushed:-the last step failed ($LOG/ff.log)}"
+if [[ $ffbase != - ]]; then
+  summary="$summary · merged hot/dev ${ffbase:0:8} (the other lane moved; no new gate)"; base="$ffbase"
+  changed=(); while IFS= read -r f; do changed+=("$f"); done < <(git diff --name-only "$base" "$ffsha")
+fi
+sha="$ffsha"
 # The loop's own agents as hot/dev now has them (validator.py ensure: loop/bin + plists; inbox/agents-reloaded-* if any).
 /usr/bin/python3 "$HOT/Scripts/validator.py" ensure land >/dev/null 2>&1 || true
 
@@ -300,7 +333,7 @@ import json, time
 row = {"sha": "$sha", "base": "$base", "branch": "$BRANCH", "by": "$BY", "area": "$AREA", "worktree": "$ROOT",
        "at": time.strftime("%Y-%m-%dT%H:%M:%S"), "seconds": $((SECONDS - t0)), "files": ${#changed[@]},
        "suites": {"pass": $npass, "fail": $nfail, "failed": [x for x in "$failed".split(",") if x != "-"], "nongating": [x for x in "$nongating".split(",") if x != "-"]},
-       "swift": bool($swift), "log": "$LOG"}
+       "swift": bool($swift), "log": "$LOG", "lanes": "$LANES"}
 open("$LOOP/landings.jsonl", "a").write(json.dumps(row) + "\n")
 PY
 # A one-line note for live-loop, at once (the validator's inbox/<sha8>.json follows when its run ends).

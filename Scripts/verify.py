@@ -4,9 +4,8 @@ landing that turned a suite red is reverted on hot/dev at once (owner, 2026-12-0
 
   verify.py kick [SHA]     queue SHA (default hot/dev; a newer one replaces a queued one) and start the dispatcher
                            (validator.py kick calls this: the same launchd agent, WatchPaths on hot/dev)
-  verify.py dispatch       one at a time (flock): each queued sha in one guarded run IN THE LAND SLOT (test_guard --name
-                           land, no screen): landings wait while a batch is verified, so one batch's verify ends before
-                           the next batch starts; then XCTest outside the slot (test_guard --name verify)
+  verify.py dispatch       one at a time (flock): each queued sha in one guarded run (test_guard --name land-verify, no
+                           screen) when no lane slot is held and nobody waits to land; then XCTest (test_guard --name verify)
   verify.py run            (inside the land slot) verify the queued sha: web suites, bisect, revert
   verify.py xct            (inside the verify guard) the XCTest classes the range picks; a red one is reverted in the slot
   verify.py status         queue, last result, baseline
@@ -37,7 +36,12 @@ reverted again at 13:12, because ask-typed was red under load with or without it
   - suites run at normal QoS (taskpolicy -B on this process); above a 1-min load of 8: -j2 and a 30 min limit
   - a red is rerun once (alone, -j2); only a FAIL in the rerun counts: a PASS is flaky, no result is unconfirmed (both
     reported, never reverted), a rerun that yielded to a landing re-queues the whole run
+  - a suite red only by its own time limit (exit 124) is rerun alone (-j1): red again by assertion, or out of time again
+    at a 1-min load under LOAD_QUIET (4), it counts; out of time again under load: "out of time under load", kept red
+    in the baseline, reported, never reverted (load was 29-39 all of 2026-12-04's runs)
   - a run cut short by its limit is unfinished: nothing is blamed on part of the suites
+  - per lane (land_lanes.py): a red video suite (skim-*) never reverts a landing with no video files, a red stills suite
+    never one with no stills files; a revert (and an undo) fast-forwards under the landings' short ff lock
 Out: loop/verify/runs/<sha8>/ (logs, result.json) · loop/inbox/verify-<sha8>.json · loop/validator.log ("verify: …").
 ~/LuminaEvidence/.tests-off stops it (kick queues nothing, the guard refuses). LUMINA_LOOP_DIR moves the loop folder.
 """
@@ -48,6 +52,11 @@ sys.path.insert(0, HERE)
 import issue
 from validator import (HOME, LOOP, OFF, HOT, INBOX, git, repo, read, write, try_lock, now, log, guard_script, wait_memory,
                        live_waiters)
+try:
+    import land_lanes
+except ImportError:                          # loop/bin before ensure copied it: hot/dev's own
+    sys.path.append(os.path.join(HOT, "Scripts"))
+    import land_lanes
 
 VER = os.environ.get("LUMINA_VERIFY_DIR") or os.path.join(HOME, "Library/Caches/com.lumina.dev/verify")
 Q = os.path.join(LOOP, "verify")
@@ -71,6 +80,7 @@ LOAD_HIGH = 8                                                    # 1-min load ab
 WEB_LIMIT, WEB_LIMIT_LOADED = 1200, 1800                         # web_suites.sh --limit
 LIMIT_LOADED = int(os.environ.get("LUMINA_VERIFY_LIMIT", "2700"))  # the land slot held, loaded Mac
 PARDON_KEEP = 200                                                # pardoned landings remembered
+LOAD_QUIET = float(os.environ.get("LUMINA_VERIFY_LOAD_QUIET", "4"))  # a time-out again at a 1-min load under this is a real red
 
 
 def say(text):
@@ -113,11 +123,35 @@ def parse_results(text):
     return res, cut
 
 
-def decide(base, new, first_red, selects):
+def timed_out(text):
+    """The suites web_suites.sh reported as stopped by their own time limit (exit 124)."""
+    return {m[1] for m in re.finditer(r"(?m)^FAIL\s+([A-Za-z0-9][\w.-]*)\s.*\bexit 124\b", text)}
+
+
+def classify_reruns(new, tout, again, alone, tout2, load):
+    """The reruns' verdicts (pure; Tests/loop/verify_rules_test.py). new: red here, not in the baseline; tout: those red
+    only by their time limit; again: the rerun of the rest (-j2); alone: tout's rerun (-j1); tout2: out of time in it;
+    load: the higher 1-min load around it. → (new, flaky, unconfirmed, under_load)"""
+    flaky, unconfirmed, under, still = [], [], [], []
+    for n in new:
+        r = (alone if n in tout else again).get(n)
+        if r == "PASS":
+            flaky.append(n)
+        elif r is None:
+            unconfirmed.append(n)
+        elif n in tout and n in tout2 and load >= LOAD_QUIET:
+            under.append(n)
+        else:
+            still.append(n)
+    return still, flaky, unconfirmed, under
+
+
+def decide(base, new, first_red, selects, lanes=None):
     """The rules, pure (Tests/loop/verify_rules_test.py; the replay is Tests/loop/verify_replay.py).
     base: baseline.json; new: suites red at this tip, not in the baseline, red again in the rerun.
     first_red(suite) → the first hot/dev tip where it is red ({sha, base, branch}) or None.
     selects(tip) → the suites that tip's files reach (None: unknown, every suite).
+    lanes(tip) → the lanes its files take (land_lanes.lanes_of); a suite outside them is not its fault.
     → {"undo": [watch rows the run takes back], "stands": [watch rows partly fixed, with "still"],
        "culprits": {tip sha: {"tip", "why"}}, "unblamed": {suite: why}, "pardoned": {landing sha: [suites]}}"""
     pardoned = {k: sorted(v) for k, v in (base.get("pardoned") or {}).items()}
@@ -130,7 +164,7 @@ def decide(base, new, first_red, selects):
         new = [s for s in new if s not in still]
         pardoned[w["landing"]] = sorted(set(pardoned.get(w["landing"], [])) | set(still))
         (undo if set(still) >= set(w["why"]) else stands).append(dict(w, still=still))
-    culprits, unblamed, sel_cache = {}, {}, {}
+    culprits, unblamed, sel_cache, lane_cache = {}, {}, {}, {}
     for s in new:
         t = first_red(s)
         if not t:
@@ -142,6 +176,13 @@ def decide(base, new, first_red, selects):
         if s in pardoned.get(t["sha"], []):
             unblamed[s] = f"{t['sha'][:8]} was reverted for it once and it stayed red"
             continue
+        if lanes is not None:
+            if t["sha"] not in lane_cache:
+                lane_cache[t["sha"]] = lanes(t)
+            ln = land_lanes.suite_lane(s)
+            if lane_cache[t["sha"]] is not None and ln not in lane_cache[t["sha"]]:
+                unblamed[s] = f"a {ln} suite; {t['sha'][:8]} ({t.get('branch', '?')}) is in lane {land_lanes.fmt(lane_cache[t['sha']]) or 'none'}"
+                continue
         if t["sha"] not in sel_cache:
             sel_cache[t["sha"]] = selects(t)
         sel = sel_cache[t["sha"]]
@@ -174,14 +215,17 @@ def kick(sha=None, spawn=True):
     return 0
 
 
+LAND_SLOTS = ("land", "land-stills", "land-video", "land-none")   # "land": a landing by a land.sh from before the lanes
+
+
 def slot_busy():
-    """The land slot's holder (a "land" guard running), or None."""
+    """A lane slot's holder (a landing gating), or None."""
     runs = os.path.join(os.environ.get("LUMINA_GUARD_DIR") or os.path.join(HOME, "LuminaEvidence"), ".runs")
     for f in os.listdir(runs) if os.path.isdir(runs) else []:
         try:
             r = json.load(open(os.path.join(runs, f)))
             os.kill(int(r["guard"]), 0)
-            if r.get("name") == "land":
+            if r.get("name") in LAND_SLOTS:
                 return r
         except Exception:
             pass
@@ -190,8 +234,8 @@ def slot_busy():
 
 def guarded(name, limit, *args):
     env = {k: v for k, v in os.environ.items() if k not in ("LUMINA_LONG", "LUMINA_DISK_IMAGES", "LUMINA_VERIFY_IN_SLOT")}
-    if name == "land":
-        env["LUMINA_VERIFY_IN_SLOT"] = "1"    # the run holds the land slot: its reverts need no other
+    if name == "land-verify":
+        env["LUMINA_VERIFY_IN_SLOT"] = "1"    # the run yields to a landing that starts waiting
     return subprocess.run(["/usr/bin/python3", guard_script(), "run", "--quiet", "--name", name, "--limit", str(limit),
                            "--", "/usr/bin/python3", os.path.abspath(__file__), *args], env=env, cwd=LOOP).returncode
 
@@ -221,7 +265,7 @@ def dispatch():
                 if slot_busy() or live_waiters():   # landings first (coordinator 2026-12-04): verify takes a slot nobody wants
                     time.sleep(2); continue
                 limit = LIMIT_LOADED if load1() > LOAD_HIGH else LIMIT
-                rc = guarded("land", limit, "run")
+                rc = guarded("land-verify", limit, "run")
                 if rc == YIELDED:
                     say("yielded the land slot to a landing; the sha waits for the slot")
                     continue
@@ -291,6 +335,14 @@ def suites(args, logpath, limit=SUITES_LIMIT):
                   env=dict(os.environ, LUMINA_WEB_SUITES_NAME="web-suites-verify", LUMINA_WEB_SUITES_SKIP=SLOT_SKIP))
     res, cut = parse_results(open(logpath, errors="replace").read())
     return rc, secs, res, cut or rc == 124
+
+
+def lanes_of_tip(tip):
+    """The lanes a hot/dev tip's own files take (land_lanes.py)."""
+    if not tip.get("base"):
+        return None
+    r = git("diff", "--name-only", tip["base"], tip["sha"], cwd=VER)
+    return land_lanes.lanes_of([f for f in r.stdout.splitlines() if f]) if r.returncode == 0 else None
 
 
 def selected_by(tip):
@@ -383,7 +435,7 @@ def wait_land_slot(limit=1800, queue=False):
             try:
                 r = json.load(open(os.path.join(runs, f)))
                 os.kill(int(r["guard"]), 0)
-                busy = busy or r.get("name") in ("land", "web-suites-land")
+                busy = busy or r.get("name") in LAND_SLOTS or r.get("name", "").startswith("web-suites-land")
             except Exception:
                 pass
         if queue and not busy:
@@ -400,6 +452,15 @@ def wait_land_slot(limit=1800, queue=False):
 
 
 def revert(tip, why, out, undo=None):
+    """Under the landings' short ff lock (land_lanes.ff_lock): see _revert."""
+    try:
+        with land_lanes.ff_lock():
+            return _revert(tip, why, out, undo)
+    except TimeoutError as e:
+        return None, str(e)
+
+
+def _revert(tip, why, out, undo=None):
     """Inside the land slot (test_guard --name land): the reverse of tip's landing on the current hot/dev, ff, push.
     undo: a watch row (decide()): tip is the loop's revert of that landing, and taking it back restores the landing."""
     land = landing_row(tip["sha"]) if not undo else {"branch": undo.get("branch") or "?", "by": undo.get("by", ""),
@@ -460,8 +521,11 @@ def cmd_revert(sha, base, why, out, undo=None):
 
 
 def revert_in_slot(tip, why, out, undo=None):
-    if os.environ.get("LUMINA_VERIFY_IN_SLOT") == "1":
-        return revert(tip, why, out, undo)  # verify's run holds the slot itself
+    return revert(tip, why, out, undo)      # the ff lock is all a revert needs (lanes, 2026-12-04)
+
+
+def _revert_guarded(tip, why, out, undo=None):
+    """(before the lanes) the revert in its own "land" guard; kept for `verify.py revert` by hand."""
     if not wait_land_slot():
         return None, "the land slot stayed busy 30 min"
     p = subprocess.run(["/usr/bin/python3", guard_script(), "run", "--quiet", "--name", "land", "--limit", "600", "--",
@@ -529,15 +593,26 @@ def cmd_run():
         return finish(sha, note, out, {"sha": sha, "at": now(), "failed": sorted(fails), "verified": sha,
                                        "pardoned": base.get("pardoned") or {}})
     new = sorted(fails - bfail)
-    flaky, unconfirmed = [], []
-    if new:                                  # once more, alone: only a second FAIL counts
-        arc, asecs, again, _ = suites(["--only", ",".join(new), "-j2"], os.path.join(out, "again.log"), WEB_LIMIT + 60)
-        if arc == YIELDED:
-            return requeue(sha, secs + asecs, " in the rerun")
-        flaky = [n for n in new if again.get(n) == "PASS"]
-        unconfirmed = [n for n in new if n not in again]
-        new = [n for n in new if again.get(n) == "FAIL"]
-    note["suites"].update(new=new, flaky=flaky, unconfirmed=unconfirmed)
+    flaky, unconfirmed, under = [], [], []
+    if new:                                  # once more: only a second FAIL counts
+        tout = timed_out(open(os.path.join(out, "web_suites.log"), errors="replace").read()) & set(new)
+        rest = [n for n in new if n not in tout]
+        again, alone, tout2, rload, asecs = {}, {}, set(), load1(), 0
+        if rest:
+            arc, s1, again, _ = suites(["--only", ",".join(rest), "-j2"], os.path.join(out, "again.log"), WEB_LIMIT + 60)
+            asecs += s1
+            if arc == YIELDED:
+                return requeue(sha, secs + asecs, " in the rerun")
+        if tout:                             # out of time: once more, alone, one at a time
+            arc, s2, alone, _ = suites(["--only", ",".join(sorted(tout)), "-j1"], os.path.join(out, "again-alone.log"), WEB_LIMIT + 60)
+            asecs += s2
+            if arc == YIELDED:
+                return requeue(sha, secs + asecs, " in the rerun")
+            rload = max(rload, load1())
+            tout2 = timed_out(open(os.path.join(out, "again-alone.log"), errors="replace").read())
+        new, flaky, unconfirmed, under = classify_reruns(new, tout, again, alone, tout2, rload)
+        note["suites"]["rerun_load"] = round(rload, 1)
+    note["suites"].update(new=new, flaky=flaky, unconfirmed=unconfirmed, timed_out_under_load=under)
     # XCTest for the Swift the range changed: after the slot (verify.py xct), so landings do not wait for a build
     files = [f for f in git("diff", "--name-only", bsha, sha).stdout.splitlines() if f] if bsha else []
     if files:
@@ -551,7 +626,7 @@ def cmd_run():
         return tips[0] if len(tips) == 1 else (bisect(s, tips, out) if tips else None)
 
     try:
-        dec = decide(base, new, first_red, selected_by)
+        dec = decide(base, new, first_red, selected_by, lanes=lanes_of_tip)
     except Yielded:
         checkout(sha)
         if os.path.exists(XPENDING):
@@ -640,6 +715,7 @@ def finish(sha, note, out, newbase):
     say(f"{sha[:8]} {note['verdict']} in {note['minutes']} min · suites {s.get('pass', 0)} pass, {len(s.get('fail', []))} red"
         + (f", new {','.join(s['new'])}" if s.get("new") else "") + (f", flaky {','.join(s['flaky'])}" if s.get("flaky") else "")
         + (f", unconfirmed {','.join(s['unconfirmed'])}" if s.get("unconfirmed") else "")
+        + (f", out of time under load (not reverted) {','.join(s['timed_out_under_load'])}" if s.get("timed_out_under_load") else "")
         + "".join(f" · undid revert {u['revert'][:8]} of {u['landing'][:8]}" for u in note.get("undone", []) if u.get("undo"))
         + "".join(f" · reverted {r['landing'][:8]} in {r['revert'][:8]}" for r in note.get("reverted", []))
         + (f" · not blamed: {', '.join(k['why'] if isinstance(k['why'], str) else ','.join(k['why']) for k in note.get('unreverted', []) if k.get('landing') is None)}"

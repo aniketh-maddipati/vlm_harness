@@ -12,6 +12,12 @@ import Foundation
 /// 4. Downbeats (4/4): of the four places a bar can start, the one where the bass lands and where the sound changes
 ///    most from the 4 beats before to the 4 after, the biggest changes (an instrument coming in) voting most.
 /// 5. Phrases: bar lines where the sound of a bar differs most from the bar before.
+///
+/// With a learned tracker (`learned`: Beat This!, small, MIT, CPJKU 2024, run by `SkimBeatModel` on the GPU)
+/// the beats and downbeats are its own (on 128-band log-mel, `SkimMel`), moved onto the onsets found here when within
+/// 35 ms, and the phrases are found here on its bar lines; when its beats come at twice this file's tempo (a click
+/// track's eighths) the half on the onsets is kept. Measured on songs it was not trained on: downbeats within a frame
+/// 41 % → 63 %. Without the model (not bundled, no GPU, an error) the grid is this file's own.
 nonisolated enum SkimBeats {
     /// Frames a second (a hop of 10 ms), the frame, the bands and their span, the tempo range and lean.
     static let frameRate = 100.0
@@ -26,10 +32,20 @@ nonisolated enum SkimBeats {
         var bpm: Double
         /// Seconds from the start of the music.
         var beats: [Double], downbeats: [Double], phrases: [Double]
+        /// From the learned tracker (else this file's own).
+        var learned = false
+    }
+
+    /// The bands' log loudness the grid was found on (for phrases on another grid's bar lines).
+    struct Loudness {
+        let L: [Double], n: Int, fr: Double, lead: Double
+        func frame(_ t: Double) -> Int { min(n - 1, max(0, Int((t * fr - lead).rounded()))) }
     }
 
     /// The grid of `x` (mono, `rate` samples a second). Nil for under 4 s or silence.
-    static func find(_ x: [Float], rate: Double) -> Grid? {
+    static func find(_ x: [Float], rate: Double) -> Grid? { analysed(x, rate: rate)?.grid }
+
+    static func analysed(_ x: [Float], rate: Double) -> (grid: Grid, loud: Loudness)? {
         let hop = max(1, Int(rate / frameRate)), win = SkimFFT.size(Int(rate * 0.046))
         let fr = rate / Double(hop)
         guard x.count >= win, Double(x.count) / rate >= 4 else { return nil }
@@ -57,6 +73,7 @@ nonisolated enum SkimBeats {
         let meanE = E.reduce(0, +) / Double(E.count)
         guard meanE > 1e-20 else { return nil }
         let L = E.map { log1p($0 / meanE * 100) }
+        let loud = Loudness(L: L, n: n, fr: fr, lead: Double(win) / 2 / Double(hop))
         var on = [Double](repeating: 0, count: n), bassOn = on
         for f in 1..<n {
             for b in 0..<bands {
@@ -125,7 +142,7 @@ nonisolated enum SkimBeats {
         }
         // 4. downbeats
         let nb = bt.count
-        guard nb >= 4 else { return Grid(bpm: 60 * fr / P, beats: bt, downbeats: [], phrases: []) }
+        guard nb >= 4 else { return (Grid(bpm: 60 * fr / P, beats: bt, downbeats: [], phrases: []), loud) }
         let fb = bt.map { min(n - 1, max(0, Int(($0 * fr - Double(win) / 2 / Double(hop)).rounded()))) }
         var low = fb.map { f in (max(0, f - 2)...min(n - 1, f + 2)).map { bassOn[$0] }.max() ?? 0 }
         low = scaled(low)
@@ -149,25 +166,115 @@ nonisolated enum SkimBeats {
         let p = ph.indices.max { ph[$0] < ph[$1] } ?? 0
         let downs = stride(from: p, to: nb, by: 4).map { bt[$0] }
         let bars = Array(stride(from: p, to: nb - 1, by: 4))
-        // 5. phrases
-        let all = [Bool](repeating: false, count: bands)
-        let bs = bars.map { k in meanRows(L, fb[k], fb[min(k + 4, nb - 1)], keep: all, keepBass: false) }
-        var bn = [Double](repeating: 0, count: bars.count)
-        for k in 1..<max(1, bars.count) { bn[k] = zip(bs[k], bs[k - 1]).map { ($0 - $1) * ($0 - $1) }.reduce(0, +).squareRoot() }
-        var phrases = [Double]()
-        if !bars.isEmpty {
-            let med = median(bn), mad = median(bn.map { abs($0 - med) }) * 1.4826 + 1e-9
-            phrases.append(bt[bars[0]])
-            for k in 1..<bars.count where bn[k] > med + mad && bn[k] >= bn[k - 1] && (k + 1 >= bn.count || bn[k] >= bn[k + 1]) { phrases.append(bt[bars[k]]) }
-        }
-        return Grid(bpm: 60 * fr / P, beats: bt, downbeats: downs, phrases: phrases)
+        return (Grid(bpm: 60 * fr / P, beats: bt, downbeats: downs, phrases: phrases(loud, beats: bt, bars: bars)), loud)
     }
 
+    /// 5. Bar lines (indices into `bt`, each but the last followed by the next) where the bar's sound differs most from
+    /// the bar before; the first bar line always.
+    static func phrases(_ s: Loudness, beats bt: [Double], bars: [Int]) -> [Double] {
+        let nb = bt.count
+        guard !bars.isEmpty else { return [] }
+        let all = [Bool](repeating: false, count: bands)
+        let bs = bars.indices.map { i -> [Double] in
+            let k = bars[i], end = i + 1 < bars.count ? bars[i + 1] : min(k + 4, nb - 1)
+            return meanRows(s.L, s.frame(bt[k]), s.frame(bt[end]), keep: all, keepBass: false)
+        }
+        var bn = [Double](repeating: 0, count: bars.count)
+        for k in 1..<max(1, bars.count) { bn[k] = zip(bs[k], bs[k - 1]).map { ($0 - $1) * ($0 - $1) }.reduce(0, +).squareRoot() }
+        let med = median(bn), mad = median(bn.map { abs($0 - med) }) * 1.4826 + 1e-9
+        var out = [bt[bars[0]]]
+        for k in 1..<bars.count where bn[k] > med + mad && bn[k] >= bn[k - 1] && (k + 1 >= bn.count || bn[k] >= bn[k + 1]) { out.append(bt[bars[k]]) }
+        return out
+    }
+
+    // MARK: the learned tracker
+
+    /// One chunk through the learned tracker: `chunk` frames × `SkimMel.bands` of log-mel in (row-major, frame then
+    /// band), each frame's beat and downbeat logits out. Nil when it can't run.
+    typealias Model = (_ spect: [Float]) -> (beat: [Float], downbeat: [Float])?
+    static let chunk = 1500, border = 6
+    /// A learned beat moves onto this file's onset-snapped beat when one is this near (seconds).
+    static let snapTo = 0.035
+
+    /// The grid of `x` (mono, 22 050 Hz) from the learned tracker, on this file's onsets, with its phrases; this file's
+    /// own grid when `model` is nil or fails. Nil for under 4 s or silence.
+    static func learned(_ x: [Float], rate: Double, model: Model?) -> Grid? {
+        guard let dsp = analysed(x, rate: rate) else { return nil }
+        guard let model, rate == SkimMel.rate else { return dsp.grid }
+        let s = SkimMel.spect(x)
+        guard s.frames > 2 * border, let lg = logits(s.values, frames: s.frames, model: model) else { return dsp.grid }
+        let raw = peaks(lg.beat)
+        guard raw.count >= 4 else { return dsp.grid }
+        let onsets = dsp.grid.beats
+        func snap(_ t: Double) -> Double {
+            guard let j = onsets.indices.min(by: { abs(onsets[$0] - t) < abs(onsets[$1] - t) }) else { return t }
+            return abs(onsets[j] - t) <= snapTo ? onsets[j] : t
+        }
+        let beats = raw.map(snap)
+        // a downbeat is the beat nearest it
+        var downIdx = Set<Int>()
+        for d in peaks(lg.downbeat) { if let j = raw.indices.min(by: { abs(raw[$0] - d) < abs(raw[$1] - d) }) { downIdx.insert(j) } }
+        let bars = downIdx.sorted()
+        let phr = phrases(dsp.loud, beats: beats, bars: bars.filter { $0 < beats.count - 1 })
+        var kept = beats
+        // At twice this file's tempo (a click track's eighths), keep the half of the beats that lands on its onsets.
+        func period(_ b: [Double]) -> Double { median(zip(b.dropFirst(), b).map { $0 - $1 }.filter { $0 > 0 }) }
+        let q = period(beats) * dsp.grid.bpm / 60
+        if beats.count > 8, q > 0.465, q < 0.535 {
+            func on(_ half: Int) -> Int {
+                stride(from: half, to: beats.count, by: 2).filter { i in onsets.contains { abs($0 - beats[i]) <= snapTo } }.count
+            }
+            let half = on(1) > on(0) ? 1 : 0
+            kept = stride(from: half, to: beats.count, by: 2).map { beats[$0] }
+        }
+        return Grid(bpm: 60 / max(1e-3, period(kept)), beats: kept, downbeats: bars.map { beats[$0] }, phrases: phr, learned: true)
+    }
+
+    /// The song's logits, chunked as Beat This! does: chunks overlapping by `border`, the first and last padded with
+    /// silence, the last moved back to end at the song's end, each frame from the first chunk that keeps it.
+    static func logits(_ spect: [Float], frames n: Int, model: Model) -> (beat: [Float], downbeat: [Float])? {
+        let B = SkimMel.bands
+        var starts = Array(stride(from: -border, to: n - border, by: chunk - 2 * border))
+        if n > chunk - 2 * border { starts[starts.count - 1] = n - (chunk - border) }
+        var beat = [Float](repeating: -1000, count: n), down = beat
+        var input = [Float](repeating: 0, count: chunk * B)
+        for s in starts.reversed() {
+            for f in 0..<chunk {
+                let g = s + f
+                for b in 0..<B { input[f * B + b] = g >= 0 && g < n ? spect[g * B + b] : 0 }
+            }
+            guard let out = model(input), out.beat.count == chunk, out.downbeat.count == chunk else { return nil }
+            for f in border..<(chunk - border) where s + f >= 0 && s + f < n { beat[s + f] = out.beat[f]; down[s + f] = out.downbeat[f] }
+        }
+        return (beat, down)
+    }
+
+    /// Seconds of the frames whose logit is above 0 and the most within 3 frames, neighbours merged (Beat This!'s
+    /// minimal post-processing).
+    static func peaks(_ v: [Float]) -> [Double] {
+        let n = v.count
+        var frames = [Int]()
+        for i in 0..<n where v[i] > 0 {
+            var top = true
+            for j in max(0, i - 3)...min(n - 1, i + 3) where v[j] > v[i] { top = false; break }
+            if top { frames.append(i) }
+        }
+        var out = [Double]()
+        guard var p = frames.first.map(Double.init) else { return out }
+        var c = 1.0
+        for f in frames.dropFirst() {
+            if Double(f) - p <= 1 { c += 1; p += (Double(f) - p) / c } else { out.append(p); p = Double(f); c = 1 }
+        }
+        out.append(p)
+        return out.map { $0 / SkimMel.fps }
+    }
+
+    /// The JSON the page gets.
     /// The JSON the page gets.
     static func json(_ g: Grid?) -> [String: Any] {
         guard let g else { return ["ok": false] }
         func r(_ v: [Double]) -> [Double] { v.map { ($0 * 1000).rounded() / 1000 } }
-        return ["ok": true, "bpm": (g.bpm * 100).rounded() / 100, "beats": r(g.beats), "downbeats": r(g.downbeats), "phrases": r(g.phrases)]
+        return ["ok": true, "bpm": (g.bpm * 100).rounded() / 100, "beats": r(g.beats), "downbeats": r(g.downbeats), "phrases": r(g.phrases), "learned": g.learned]
     }
 
     // MARK: helpers

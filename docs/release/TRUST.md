@@ -60,7 +60,7 @@ Each row of the inventory answers "what can this reach, and why". When you add:
 - **a file the app writes**: the files table, and Remove Working Files if it is in the container;
 - **a log line**: `LuminaLog`, with `privacy: .private` on anything a user named;
 - **a dependency or vendored file**: pinned by hash, licence in `THIRD-PARTY-NOTICES.txt`, a row;
-- **a model**: Core ML only, loaded from the bundle on first use and never at launch, dropped on memory pressure, its weights outside the repo (`Scripts/embed_ask_models.sh` copies them in), a row under Bundled models and a `SetsAskMatchTests` case.
+- **a model**: Core ML only, loaded from the bundle on first use and never at launch, dropped on memory pressure (or not held), its weights outside the repo unless the owner rules otherwise (Beat This! small, 4.6 MB, is vendored in `Models/`; `Scripts/embed_ask_models.sh` compiles each in), a row under Bundled models, its licence in `THIRD-PARTY-NOTICES.txt` and a test case (`SetsAskMatchTests`, `SkimBeatsTests`).
 
 ## Inventory
 
@@ -319,7 +319,7 @@ No Swift packages (checked: no package reference in the project).
 SigLIP 2 base (`google/siglip2-base-patch16-224`, Apache-2.0, licence text in `THIRD-PARTY-NOTICES.txt`), converted to
 Core ML by `Tools/vision-router/shipping/siglip_coreml.py` and shipped by `siglip_ship.py` from `~/LuminaEvidence/vision-router/ship`
 (the weights never enter the repo: the build phase compiles them into the app from that folder, and a Mac without it builds an
-app that says no image match is running). Loaded by `SetsAskCoreML` alone (checked: no other file names `MLModel`), on the first
+app that says no image match is running). Loaded by `SetsAskCoreML` alone (checked: no other file names `MLModel` but Skim's beat model's own loader, `SkimBeatModel`, below), on the first
 ask or the first fill, never at launch; dropped on memory pressure; run on the Neural Engine with the CPU as fallback; no
 network. Core ML is not a required-reason API, so the privacy manifest gains nothing.
 
@@ -328,6 +328,7 @@ network. Core ML is not a required-reason API, so the privacy manifest gains not
 | `SiglipImage.mlmodelc` | the image tower, fp16 (185 MB): an embedded preview at 224 × 224 → one 768-number vector; its metadata names the index |
 | `SiglipText.mlmodelc` | the text tower, fp16 (565 MB; mostly the 256 k-token embedding table): 64 token ids → one 768-number vector; its metadata carries the logit scale and bias and the prompt form |
 | `siglip-tokenizer.bin` | the Gemma tokenizer's tables (7 MB: single-character tokens, byte tokens, 580 604 merges), read by `SetsAskTokenizer` |
+| `BeatThisSmall0.mlmodelc` | Skim's beat tracker, in both apps: Beat This! small (CPJKU; code and weights MIT, licence in `THIRD-PARTY-NOTICES.txt` Part 6; some of its training audio is copyrighted or under limited Creative Commons licences, no audio ships; bundling approved by the owner 2026-12-04; checkpoint `small0.ckpt` sha256 `6074be2c4d490c5f6101fcc374a1ec72ae93456e23bb6019783b849f5dc7d47b`, converted at fp16 by `Tools/videoeval/beats/beatthis_coreml.py` with coremltools 9.0, 4.7 MB, its `weight.bin` sha256 `3adc9a5ecf24fa3992ef39c31ef36a4f5f0cd4bc1736e8892bfb6072158571a0`, vendored in the repo as `Models/BeatThisSmall0.mlpackage` (its `model.mlmodel` sha256 `66926c394529559db9b258e0d80c5ec19be4632b65bf034b2bbbc0d6058793eb`; `LUMINA_BEATS_DIR` names another folder to try a model), compiled in by `Scripts/embed_ask_models.sh`; Release's preflight fails without it): 30 s of 128-band log-mel (computed in the app, `SkimMel`) → each frame's beat and downbeat logits. Loaded by `SkimBeatModel` for one song and let go after it (nothing held), never at launch; GPU, CPU as fallback; music the user names, read in the process, nothing written but the grid. A Debug build without it, or a model that fails, finds the grid with `SkimBeats` alone |
 
 ### Files Lumina writes
 
@@ -367,6 +368,6 @@ Not checked by the script; keep it current by hand.
 ## Checked rules that are not tables
 
 `trust_check.py` also fails on: a networking API in app code (`URLSession`, `NSURLConnection`,
-`NWConnection`, `NWListener`, `CFSocket`, BSD sockets, `WKWebsiteDataStore.default()`; two Debug-only exceptions, `SetsAskModel.swift` and `SetsAskSiglip.swift`, each held to being all inside `#if DEBUG` and naming only `127.0.0.1`); `MLModel` or `import CoreML` outside the one file the Bundled models section names (`SetsAskCoreML`, in `SetsAskMatch.swift`); a model file the build phase embeds that the Bundled models table does not list; `NSLog`
+`NWConnection`, `NWListener`, `CFSocket`, BSD sockets, `WKWebsiteDataStore.default()`; two Debug-only exceptions, `SetsAskModel.swift` and `SetsAskSiglip.swift`, each held to being all inside `#if DEBUG` and naming only `127.0.0.1`); `MLModel` or `import CoreML` outside the two files the Bundled models section names (`SetsAskCoreML` in `SetsAskMatch.swift`, `SkimBeatModel.swift`); a model file the build phase embeds that the Bundled models table does not list; `NSLog`
 or `print` in app code; a network URL, `WebSocket`, `XMLHttpRequest`, `EventSource` or
 `sendBeacon` in `plumbing.js`; an Action not pinned by commit; a Swift package reference.
