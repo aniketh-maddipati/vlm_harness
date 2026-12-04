@@ -119,13 +119,40 @@ def cell(v):
     return str(v if v is not None else '–').replace('|', '\\|').replace('\n', ' ')
 
 
+def stages(r):
+    """The Mac calls the phrase made after its ⏎ (or still open at ⏎), as `name ms` (`lm` = the model's own part)."""
+    out = []
+    for c in r.get('stages') or []:
+        at, ms = c.get('at'), c.get('ms')
+        if at is None and ms is not None and ms < 50:
+            continue
+        out.append(f"{c.get('stage')} {ms if ms is not None else '…'}" + (f" (lm {c['lm']})" if c.get('lm') else '') + (f" @{at}" if at else ''))
+    return ' · '.join(out)
+
+
+def stage_table(res):
+    """Per stage over the run: calls, p50 / p95 / max ms."""
+    by = {}
+    for r in res.get('rows', []):
+        for c in r.get('stages') or []:
+            if c.get('ms') is not None:
+                by.setdefault(c['stage'], []).append(c['ms'])
+    def pct(a, p):
+        a = sorted(a)
+        return a[min(len(a) - 1, max(0, -(-int(p * 100) * len(a) // 100) - 1))]
+    L = ['| stage | calls | p50 ms | p95 ms | max ms |', '|---|---|---|---|---|']
+    for k, a in sorted(by.items(), key=lambda x: -max(x[1])):
+        L.append(f'| {k} | {len(a)} | {pct(a, .5)} | {pct(a, .95)} | {max(a)} |')
+    return L
+
+
 def table(res):
     rows = res.get('rows', [])
-    L = ['| # | phrase | kind | typed n | ⏎ n | B1 | first ms | settled ms | not a word | err | answer |', '|---|---|---|---|---|---|---|---|---|---|---|']
+    L = ['| # | phrase | kind | typed n | ⏎ n | B1 | visible ms | first ms | settled ms | stages after ⏎ | not a word | err | answer |', '|---|---|---|---|---|---|---|---|---|---|---|---|---|']
     for r in rows:
         kind = r.get('kind', '') + (' ' + r['sub'] if r.get('sub') else '') + (' ⏱' if r.get('timeout') else '')
         L.append('| ' + ' | '.join(cell(x) for x in [r.get('i'), r.get('q'), kind, r.get('typedN'), r.get('goN'), '≠' if r.get('b1') else '',
-                                                    r.get('firstMs'), r.get('settledMs'), ', '.join(r.get('unknown') or []) or ('yes' if r.get('notWord') else ''),
+                                                    r.get('visibleMs'), r.get('firstMs'), r.get('settledMs'), stages(r), ', '.join(r.get('unknown') or []) or ('yes' if r.get('notWord') else ''),
                                                     len(r.get('errors') or []) or '', (r.get('text') or '')[:70] + (' ⇥ ' + r['suggest'] if r.get('suggest') else '')]) + ' |')
     return L
 
@@ -199,7 +226,12 @@ def main():
             f"decisions {'as found' if S['decisionsSame'] else 'CHANGED'} · undo {'as found' if S['undoSame'] else 'CHANGED'}")
     md = [f'# Ask run {sha[:8]} · {stamp}', '', f'{source} · run {rid} · app built {res["meta"]["appBuilt"]}', '', head, '',
           'kinds: ' + ', '.join(f'{k} {v}' for k, v in sorted(S['kinds'].items(), key=lambda x: -x[1])), '']
+    if S.get('visibleMedMs') is not None or S.get('hidden') is not None:
+        md += [f"visible after ⏎ med {S.get('visibleMedMs')} / p95 {S.get('visibleP95Ms')} ms ({S.get('over100Visible')} over 100 ms) · settled p95 {S.get('settledP95Ms')} ms"
+               + (' · WINDOW HIDDEN: timers throttled, times are not the owner\'s' if S.get('hidden') else ''), '']
     md += table(res)
+    if any(r.get('stages') for r in res.get('rows', [])):
+        md += ['', '## Stages (every call the phrases made to the Mac)'] + stage_table(res)
     errs = [(r['i'], e) for r in res['rows'] for e in r.get('errors') or []]
     if errs:
         md += ['', '## Errors'] + [f'- {i}: {e}' for i, e in errs]

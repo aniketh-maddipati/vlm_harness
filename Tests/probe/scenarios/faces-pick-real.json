@@ -1,0 +1,25 @@
+{
+ "mode": "app",
+ "page": "Lumina Sets v12.dc.html",
+ "size": [1440, 900],
+ "app": {"debug": true},
+ "ask": true,
+ "stopOnFailure": false,
+ "deadline": 290,
+ "checklist": "Faces into the pick on real ARWs (LUMINA_EDIT_DIR), Debug: the eyes pass (SetsFaces.fill) measures every photo, its faces go on the shoot's list and the shoot is built again, so the core ranks each stack by eyes and faces. Dumps every stack whose pick changed against the same shoot built without faces (and why: the old pick's eyes shut, or a better face), then shows the first one whose old pick had its eyes shut, opened, for a person to look at.",
+ "steps": [
+  {"do": "openFolder", "path": "${LUMINA_EDIT_DIR}", "via": "js", "timeoutMs": 600000},
+  {"do": "js", "src": "const l=__lumina.logic(); l.setView('cull'); l.setState({tour:null}); return true"},
+  {"do": "waitFor", "js": "const e=window.luminaCanvas&&window.luminaCanvas.eyes(); return !!e&&e.total>0&&!e.running&&e.measured===e.total", "timeoutMs": 200000, "what": "the eyes pass measured every photo"},
+  {"do": "wait", "ms": 4000},
+  {"do": "dump", "name": "eyes", "js": "const e=window.luminaCanvas.eyes(); return {measured:e.measured,total:e.total,ms:e.ms,perSec:e.ms?Math.round(e.measured/(e.ms/1000)):null,shut:e.shut.length,open:e.open.length,withFaces:__lumina.logic().real.filter(q=>Array.isArray(q.faces)&&q.faces.length).length}"},
+  {"do": "dump", "name": "picks-changed", "js": "const l=__lumina.logic(), B=l._cvB0||l.data, s=l.state, nf=LuminaCore.buildShoot(l.shifted().map(q=>({...q,faces:null})),s.cuts||{},{detail:l.td()}), nm=f=>f.file||f.path, out=[]; Object.values(B.G).forEach(g=>{ if(g.kind!=='burst'||g.frames.length<2) return; const o=nf.G[g.gid]; if(!o) return; const a=o.ranked[0], b=g.ranked[0]; if(a.id===b.id) return; const ae=B.byId[a.id].eyes; out.push({gid:g.gid,n:g.frames.length,was:nm(a),now:nm(b),why:ae&&ae.shut?'eyes shut':'better face',wasEyes:ae,nowEyes:B.byId[b.id].eyes,good:(g.good||[]).length}); }); window.__changed=out; return {stacks:Object.values(B.G).filter(g=>g.kind==='burst'&&g.frames.length>1).length,changed:out.length,shut:out.filter(x=>x.why==='eyes shut').length,list:out}"},
+  {"do": "expect", "js": "return Array.isArray(window.__changed)&&window.__changed.some(x=>x.why==='eyes shut')"},
+  {"do": "js", "src": "const l=__lumina.logic(), c=window.__changed.find(x=>x.why==='eyes shut'), B=l._cvB0||l.data, g=B.G[c.gid]; l.go(g.ranked[0].id); return c.gid"},
+  {"do": "wait", "ms": 1500},
+  {"do": "snap", "name": "shut-eyes-pick-open"},
+  {"do": "js", "src": "const l=__lumina.logic(); l.setState({open:null}); return true"},
+  {"do": "wait", "ms": 1200},
+  {"do": "snap", "name": "shut-eyes-pick-folded"}
+ ]
+}
