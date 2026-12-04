@@ -43,11 +43,14 @@ RUNS = os.path.join(Q, "runs")
 BASELINE = os.path.join(LOOP, "baseline.json")
 LIMIT = int(os.environ.get("LUMINA_VERIFY_LIMIT", "1680"))      # the land slot held: suites 20 min + reruns, bisect, revert
                                                                  # (under land.sh's 30 min per-holder wait)
-XLIMIT = 2700                                                    # XCTest, outside the slot
+XLIMIT = 3600                                                    # XCTest, outside the slot (2700 s ran out at 28b4ed2b)
 XPENDING = os.path.join(Q, "xct-pending.json")
 SLOT_WAIT = 3600                                                 # a verify waits this long for the land slot
 KNOWN_RED = {"ask-speed"}            # timing-sensitive, reported, never reverted
-SUITES_LIMIT, ONE_LIMIT, XCT_LIMIT = 1260, 600, 2400            # web_suites.sh itself gets --limit 1200
+SUITES_LIMIT, ONE_LIMIT, XCT_LIMIT = 1260, 600, 3300            # web_suites.sh itself gets --limit 1200
+# Timing suites stay out of the slot (as out of the land gate): speed alone took 537 s of 28b4ed2b's run, which then
+# reached its limit at 131 / 132. Their numbers are the validator's (Tools/loop/metrics/speed.sh) on every hot/dev move.
+SLOT_SKIP = "speed ask-speed"
 PUSH = os.environ.get("LUMINA_VERIFY_PUSH", "1") == "1"
 
 
@@ -170,7 +173,7 @@ def suites(args, logpath):
     # Its own guard name (a landing's gate is web-suites-land, someone's --all web-suites); verify holds the land slot, so
     # it runs at full priority and must finish.
     rc, secs = sh(["bash", "Scripts/web_suites.sh", *args], SUITES_LIMIT, logpath,
-                  env=dict(os.environ, LUMINA_WEB_SUITES_NAME="web-suites-verify"))
+                  env=dict(os.environ, LUMINA_WEB_SUITES_NAME="web-suites-verify", LUMINA_WEB_SUITES_SKIP=SLOT_SKIP))
     res = {}
     for l in open(logpath, errors="replace"):
         m = re.match(r"(PASS|FAIL)\s+(\S+)", l)
