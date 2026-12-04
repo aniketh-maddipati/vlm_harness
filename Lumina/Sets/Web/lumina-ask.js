@@ -1206,7 +1206,8 @@ const STEP_S=S&&S.starts?new RegExp(STEP.source.replace('keep|drop|unkeep|un-kee
 function clauses(text){ const raw=String(text||''), out=[]; let at=0; if(S&&S.one){ const r=[raw]; try{ Object.defineProperty(r,'soft',{value:[false],enumerable:false}); }catch(_){} return r; } /* a surface whose phrase is one statement (Export): no steps */
   const re=STEP_S||STEP; re.lastIndex=0; let m;
   const soft=[]; let sf=false; /* soft: the clause began after a sentence's end (. ? !), not after then / ; / a comma before a verb */
-  while((m=re.exec(raw))){ if(m.index>at||out.length){ out.push(raw.slice(at,m.index)); soft.push(sf); } sf=/^[.?!]/.test(m[0]); at=m.index+m[0].length; }
+  while((m=re.exec(raw))){ if(!S&&/(^|\s)(first|on top|at the top|up top)[\s,]*$/i.test(raw.slice(at,m.index))&&/^\s*(the rest|everything else|the others|all the rest|rest|everything)(\s+(below|after|underneath|last|at the bottom))?[\s.!?]*$/i.test(raw.slice(m.index+m[0].length))) continue; /* "people first, then the rest": one split (bands), not two steps */
+    if(m.index>at||out.length){ out.push(raw.slice(at,m.index)); soft.push(sf); } sf=/^[.?!]/.test(m[0]); at=m.index+m[0].length; }
   out.push(raw.slice(at)); soft.push(sf); const keep=out.map((c,i)=>!!c.trim()||i===out.length-1), r=out.filter((_,i)=>keep[i]);
   try{ Object.defineProperty(r,'soft',{value:soft.filter((_,i)=>keep[i]),enumerable:false}); }catch(_){} return r; }
 const REST_WHY=S&&S.restWhy||'the rest of what? say it after a step: day 2, then keep the rest';

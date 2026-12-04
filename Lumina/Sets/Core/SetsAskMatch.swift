@@ -486,7 +486,7 @@ nonisolated final class SetsAskCoreML: SetsAskEmbedder, @unchecked Sendable {   
         var v = [Float](repeating: 0, count: a.count)
         switch a.dataType {
         case .float32: a.withUnsafeBufferPointer(ofType: Float.self) { p in for i in 0..<v.count { v[i] = p[i] } }
-        case .float16: v = Self.halfFloats(a.withUnsafeBufferPointer(ofType: UInt16.self) { Array($0.prefix(v.count)) })
+        case .float16: v = SetsAskMatch.halfFloats(Array(UnsafeBufferPointer(start: a.dataPointer.assumingMemoryBound(to: UInt16.self), count: v.count)))   // contiguous, as the other cases read it
         case .double: a.withUnsafeBufferPointer(ofType: Double.self) { p in for i in 0..<v.count { v[i] = Float(p[i]) } }
         default: for i in 0..<v.count { v[i] = a[i].floatValue }
         }

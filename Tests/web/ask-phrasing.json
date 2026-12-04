@@ -748,9 +748,13 @@
   {
    "q": "keeprs",
    "want": {
-    "say": "⇥ “keepers”"
+    "ids": [
+     9,
+     10
+    ]
    },
-   "kind": "flex"
+   "kind": "flex",
+   "note": "⏎ runs the fixed word (live-loop 889a4b75: a typo of a grammar word reaches its filter); typing still offers ⇥ “keepers”"
   },
   {
    "q": "keepers just",
@@ -878,6 +882,41 @@
     "ids": [
      4
     ]
+   },
+   "kind": "flex"
+  },
+  {
+   "q": "put all the people on top and non people below",
+   "want": {
+    "say": "with people( ·)? \\d+ (/|·) the rest"
+   },
+   "kind": "flex"
+  },
+  {
+   "q": "people first, then the rest",
+   "want": {
+    "say": "with people( ·)? \\d+ (/|·) the rest"
+   },
+   "kind": "flex"
+  },
+  {
+   "q": "split by people",
+   "want": {
+    "say": "with people( ·)? \\d+ (/|·) the rest"
+   },
+   "kind": "flex"
+  },
+  {
+   "q": "separate people from the rest",
+   "want": {
+    "say": "with people( ·)? \\d+ (/|·) the rest"
+   },
+   "kind": "flex"
+  },
+  {
+   "q": "people at the bottom",
+   "want": {
+    "say": "the rest( ·)? \\d+ (/|·) with people"
    },
    "kind": "flex"
   }
