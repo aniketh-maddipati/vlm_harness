@@ -120,7 +120,7 @@ m = await marks(); ok(m[k1] === 'keep', 'the decisions stay after esc (luminaSta
 await wait(900); const saved = (bridge.sessions && Object.values(bridge.sessions).map(x => typeof x === 'string' ? x : JSON.stringify(x)).join('\n')) || '';
 const fk = await L(i => __lumina.logic().data.byId[i].file, k1);
 ok(saved.includes(fk.replace(/\.ARW$/i, '')), 'and saved with the shoot\'s session', saved.slice(0, 200));
-await L(() => { const l = __lumina.logic(); const c = l.layout().cells.find(c => c.t === 'stack'); l.openStack(c.gid); }); await wait(450); /* the stack's spring settled (≤ 350 ms) */ const opened = await canvas();
+await L(() => { const l = __lumina.logic(); const c = l.layout().cells.find(c => c.t === 'stack'); l.openStack(c.gid); }); await wait(300); const opened = await canvas();
 await key('KeyV', 0); await drawn(); ok((await bn()).cur === k1 || (await bn()).i >= 0, 'V with a stack open'); await key('Escape', 400); back = await canvas();
 ok(opened.open && back.open === opened.open && back.tiles === opened.tiles && back.top === opened.top, 'with a stack open: esc comes back to it open', [opened.open, back.open]);
 await L(() => __lumina.logic().closeStack()); await wait(300);

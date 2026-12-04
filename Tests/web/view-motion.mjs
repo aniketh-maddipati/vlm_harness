@@ -1,5 +1,5 @@
 // Enter and leave an arrangement (owner 2026-12-03: "a little more polish in the temp view rendering and animation"), on the real Pick page, 9 photos:
-//   entering bands and leaving them with esc keeps the same photo under the cursor at the same height; the slide is one move on the settle spring (lumina-motion.js, 320 ms) (no step
+//   entering bands and leaving them with esc keeps the same photo under the cursor at the same height; the slide is one 220 ms ease-out move (no step
 //   jumps), new tiles fade in; overlays an arrangement brings wait until it settles; with reduced motion nothing animates (an instant swap).
 //   node Tests/web/view-motion.mjs
 import { askSetup } from './ask-lib.mjs';
@@ -11,11 +11,10 @@ const P = [2, 5, 8].map(i => ids[i]);
 const under = () => L(() => { const l = __lumina.logic(), el = l.scrollRef.current, er = el.getBoundingClientRect(), c = l.curCell(), n = c && document.querySelector('[data-tile="' + c.id + '"]'); return { cur: l.state.cur, y: n ? Math.round(n.getBoundingClientRect().top - er.top) : null }; });
 const anims = () => L(() => document.getAnimations().filter(a => a.effect && a.effect.target && (a.effect.target.matches('[data-tile],[data-lumina="row"]'))).map(a => ({ ms: a.effect.getTiming().duration, ease: a.effect.getTiming().easing })));
 
-// 1. the slide: one move on the settle spring (a tall window, the cursor on the first photo)
+// 1. the slide: one 220 ms ease-out move (a tall window, the cursor on the first photo)
 await L(id => __lumina.logic().setState({ cur: id, open: null }), ids[0]); await wait(300);
 await L(P => window.luminaCanvas.arrange({ bands: [{ name: 'people', ids: P }] }), P); const A = await anims(); await wait(450);
-const SET = await page.evaluate(() => window.LuminaMotion.ms({ spring: 'settle' }));
-ok(A.length > 0 && A.every(a => a.ms === SET && /^linear\(/.test(a.ease)), 'one slide on the settle spring (' + SET + ' ms, rows and tiles together)', A.slice(0, 4));
+ok(A.length > 0 && A.every(a => a.ms === 220 && /cubic-bezier\(0\.2, ?0\.8, ?0\.2, ?1\)/.test(a.ease)), 'one 220 ms ease-out slide (rows and tiles together)', A.slice(0, 4));
 await L(() => window.luminaCanvas.reset()); await wait(400);
 // …and the cursor's photo stays where it is through enter and esc (a short window, so the grid scrolls)
 await page.setViewportSize({ width: 900, height: 380 }); await wait(400);
@@ -33,7 +32,7 @@ await page.setViewportSize({ width: 1440, height: 900 }); await wait(400);   /* 
 await L(ids => { const l = __lumina.logic(); (l.real || []).forEach(p => { if (ids.some(id => l.data.byId[id].path === p.path)) p.af = [0.5, 0.4]; }); l._afR = null; }, ids);
 await L(P => window.luminaCanvas.arrange({ bands: [{ name: 'people', ids: P }], ov: { af: true } }), P); await wait(60);
 const dl = await L(() => { const n = document.querySelector('[data-lumina="tile-flaws"]'); return n ? n.style.animation || getComputedStyle(n).animationDelay : null; });
-ok(new RegExp('(^|\\s)(' + SET + 'ms|' + SET / 1000 + 's)(\\s|$)').test(String(dl)), 'overlays brought by the arrangement fade in after its slide settles (' + SET + ' ms)', dl);
+ok(/220ms|0\.22s/.test(String(dl)), 'overlays brought by the arrangement fade in after its 220 ms slide', dl);
 await key('i', 200); await key('i', 200);
 const dl2 = await L(() => { const n = document.querySelector('[data-lumina="tile-flaws"]'); return n ? getComputedStyle(n).animationDelay : null; });
 ok(dl2 === '0s', 'I toggled by hand: shown at once', dl2);

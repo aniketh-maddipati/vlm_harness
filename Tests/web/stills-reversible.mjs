@@ -110,19 +110,19 @@ ok(r0.by === null && r0.bars === 0 && r0.chips.length === 0, 'as shot, the curso
 await page.keyboard.press('KeyS'); const sAn = await anims(); await wait(250); let r1 = await rowOf(); s = await sel();
 ok(r1.by === 'sharp' && r1.ids.split(',').sort().join() === r0.ids.split(',').sort().join() && r1.focus.every((v, i) => !i || v <= r1.focus[i - 1]), 'S: the row sharpest first, same photos', r1.focus);
 ok(s.ord === 1 && s.marks === a0.marks && s.cur === c0 && s.undo === a0.undo, 'only that row, nothing decided, cursor on its photo', s.ord);
-ok(r1.chips.length === 0 && r1.bars === 0, 'no number on the tiles outside Debug (owner 2026-12-03: per-tile numbers are Debug only, on hover)', r1.chips);
-ok(sAn.length > 0 && sAn.every(a => a.ms <= 350 && a.props.every(p => p === 'transform' || p === 'opacity')), 'the reorder slides on the spring (lumina-motion.js): settled within 350 ms, transform and opacity only', sAn.slice(0, 3));
+ok(r1.chips.length > 0 && r1.chips.every(t => /^edge detail \d+$/.test(t)) && r1.bars === 0, 'each tile shows edge detail as a number, no words', r1.chips);
+ok(sAn.length > 0 && sAn.every(a => a.ms <= 130 && a.props.every(p => p === 'transform' || p === 'opacity')), 'the reorder is a snap of at most 130 ms on transform and opacity only', sAn.slice(0, 3));
 // clipped is the large view's measure when the read has it (hi: any channel), else the old one
 const hiSet = await L(() => { const l = __l(), Lo = l.layout(), c = l.curCell(), ids = Lo.rows[c.ri].r.ids; ids.forEach((id, k) => { l.data.byId[id].hi = (ids.length - k) * 3.5; }); return ids.length; });
 await key('KeyS', 250); r1 = await rowOf();
-ok(r1.clip[0] === 3.5 && r1.clip[r1.clip.length - 1] >= 3.5, 'least clipped first reads the any-channel measure', [r1.clip, hiSet]);
-ok(r1.by === 'clip' && r1.clip.every((v, i) => !i || v >= r1.clip[i - 1]) && r1.chips.length === 0, 'S again: least clipped first, no number on the tiles outside Debug', [r1.clip, r1.chips]);
+ok(r1.clip[0] === 3.5 && r1.clip[r1.clip.length - 1] >= 3.5 && r1.chips[0] === 'clipped 3.5%', 'least clipped first reads the any-channel measure', [r1.clip, r1.chips[0], hiSet]);
+ok(r1.by === 'clip' && r1.clip.every((v, i) => !i || v >= r1.clip[i - 1]) && r1.chips.every(t => /^clipped [\d.]+%$/.test(t)), 'S again: least clipped first, clipped % on each tile', [r1.clip, r1.chips]);
 await key('Shift+KeyS', 250); r1 = await rowOf();
 ok(r1.by === 'sharp', '⇧S steps back to sharpest first', r1.by);
 await key('KeyS', 250); await page.keyboard.press('KeyS'); const sAn2 = await anims(); await wait(250); r1 = await rowOf(); s = await sel();
 ok(r1.by === null && r1.ids === r0.ids && s.cells === a0.cells && s.ord === 0, 'S a third time: as shot, exactly as it was', r1.by);
 await L(() => { const l = __l(); Object.values(l.data.byId).forEach(f => { delete f.hi; }); });
-ok(sAn2.length > 0 && sAn2.every(a => a.ms <= 350), 'and the way back on the same spring', sAn2.length);
+ok(sAn2.length > 0 && sAn2.every(a => a.ms <= 130), 'and the way back is the same kind of snap', sAn2.length);
 ok(!/nothing sharp|\bsoft\b|\bblown\b/.test(await L(() => document.querySelector('[data-screen-label="1 Cull"]').innerText)), 'no verdict words in the grid');
 await key('Alt+KeyS', 250); s = await sel();
 ok(s.ord > 1 && s.marks === a0.marks, '⌥S: every row sharpest first', s.ord);
@@ -143,7 +143,7 @@ for (const withKeep of [true, false]) {
   await page.keyboard.press('KeyD'); const dAn = await anims(); await wait(250); s = await sel();
   ok(s.done === b0.done + 1 && s.bars === b0.bars + 1 && s.marks === b0.marks && s.undo === b0.undo + 1, 'D finishes ' + name + ': it folds, nothing in it is decided, one undo step', s);
   ok(s.cur !== b0.cur && s.cells.split(',').includes(s.cur), 'and the cursor is on the next row', [s.cur, b0.cur]);
-  ok(dAn.length > 0 && dAn.every(a => a.ms <= 350 && a.props.every(p => p === 'transform' || p === 'opacity')), 'the fold slides on the spring, transform and opacity only', dAn.slice(0, 3));
+  ok(dAn.length > 0 && dAn.every(a => a.ms <= 130 && a.props.every(p => p === 'transform' || p === 'opacity')), 'the fold is a snap on transform and opacity', dAn.slice(0, 3));
   await key('Meta+KeyZ', 250); s = await sel();
   ok(s.done === b0.done && s.cells === b0.cells && s.cur === b0.cur && s.marks === b0.marks, '⌘Z opens the row again, cursor back where it was', [s.done, s.cur, b0.cur]);
   await key('Meta+Shift+KeyZ', 250); s = await sel();
@@ -194,7 +194,7 @@ ok(s.pass === 2 && s.trim && s.cells.split(',').length === t0.kept && s.marks ==
 const t1 = s;
 await page.keyboard.press('KeyR'); const rAn = await anims(); await wait(250); s = await sel();
 ok(s.kept === t0.kept - 1 && s.cells.split(',').length === t0.kept - 1, 'R drops one', s.kept);
-ok(rAn.every(a => a.ms <= 350 && a.props.every(p => p === 'transform' || p === 'opacity')), 'the others close up on the spring, transform and opacity only', rAn.slice(0, 3));
+ok(rAn.every(a => a.ms <= 130 && a.props.every(p => p === 'transform' || p === 'opacity')), 'the others close up on transform and opacity', rAn.slice(0, 3));
 await key('Meta+KeyZ', 250); s = await sel();
 ok(s.kept === t0.kept && s.cells === t1.cells && s.trim, '⌘Z brings it back in place', [s.kept, s.cells, t1.cells]);
 await key('Shift+KeyT', 300); s = await sel();
