@@ -47,7 +47,7 @@ await p.waitForTimeout(1200);
 const say = () => p.evaluate(() => document.querySelector('[data-lumina="follow"]')?.innerText || '');
 const tc = () => p.evaluate(() => document.querySelector('[data-lumina="clip-row"]')?.innerText.match(/\d+:\d+[:.]\d+ of/)?.[0] || '');
 
-await p.keyboard.press('o');
+await p.keyboard.press('s');
 for (let k = 0; k < 20 && !(await p.$('[data-ol="subject"]')); k++) await p.waitForTimeout(250);
 ok(!(await p.$('[data-lumina="follow-go"]')), 'no Follow before a shape is chosen');
 await p.click('[data-ol="subject"]'); await p.waitForTimeout(300);
