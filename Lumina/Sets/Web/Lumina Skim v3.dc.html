@@ -524,6 +524,28 @@ html:not([data-full]) [data-lumina=steps] [role=tab][aria-selected=true] { text-
           <canvas ref="{{ rlCvRef }}" data-lumina="reel-band" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"></canvas>
           <div ref="{{ rlPhRef }}" data-lumina="reel-head" style="position:absolute;top:0;bottom:0;left:0;width:2px;margin-left:-1px;background:#EFECE6;pointer-events:none"></div>
         </div>
+        <sc-if value="{{ trNone }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="track-none" onClick="{{ trNoneGo }}" style="flex:none;box-sizing:border-box;margin:0;font:inherit;-webkit-appearance:none;appearance:none;height:44px;border-radius:6px;border:1px dashed rgba(239,236,230,0.22);background:transparent;color:#9A958D;font-size:13px;cursor:pointer;text-align:left;padding:0 14px">No music under this cut · Music… draws it here, wide, to hear and set the beat</button></sc-if>
+        <sc-if value="{{ trOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="reel-track" style="flex:none;display:flex;flex-direction:column;gap:6px;font-size:12px">
+          <div data-lumina="track-bar" style="display:flex;align-items:center;gap:8px 12px;color:#9A958D;white-space:nowrap;overflow:hidden">
+            <span data-lumina="track-name" style="color:#EFECE6;font-size:13px;overflow:hidden;text-overflow:ellipsis">{{ trName }}</span>
+            <span style="color:#9A958D">{{ trCh }}</span>
+            <span ref="{{ trAtRef }}" data-lumina="track-at" style="font-variant-numeric:tabular-nums">{{ trAt }}</span>
+            <sc-if value="{{ trSelOn }}" hint-placeholder-val="{{ false }}"><span data-lumina="track-sel" style="color:#FFD27A;font-variant-numeric:tabular-nums">{{ trSelT }}</span></sc-if>
+            <span data-lumina="track-keys" style="margin-left:auto;overflow:hidden;text-overflow:ellipsis">{{ trKeys }}</span>
+            <button type="button" data-lumina="track-zoom-out" aria-label="Zoom out" title="Zoom out · ⌘−" onClick="{{ trOutGo }}" style="flex:none;display:inline-flex;align-items:center;justify-content:center;height:28px;width:32px;padding:0;border-radius:6px;border:0;margin:0;font:inherit;font-size:14px;cursor:pointer;-webkit-appearance:none;appearance:none;background:rgba(239,236,230,0.06);color:#B8B3AB">−</button>
+            <span ref="{{ trSpanRef }}" data-lumina="track-span" style="flex:none;min-width:84px;text-align:center;font-variant-numeric:tabular-nums">{{ trSpanT }}</span>
+            <button type="button" data-lumina="track-zoom-in" aria-label="Zoom in" title="Zoom in · ⌘=" onClick="{{ trInGo }}" style="flex:none;display:inline-flex;align-items:center;justify-content:center;height:28px;width:32px;padding:0;border-radius:6px;border:0;margin:0;font:inherit;font-size:14px;cursor:pointer;-webkit-appearance:none;appearance:none;background:rgba(239,236,230,0.06);color:#B8B3AB">+</button>
+            <button type="button" data-lumina="track-fit" title="The whole song" onClick="{{ trFitGo }}" style="flex:none;display:inline-flex;align-items:center;height:28px;padding:0 12px;border-radius:6px;border:0;margin:0;font:inherit;font-size:12px;cursor:pointer;-webkit-appearance:none;appearance:none;background:rgba(239,236,230,0.06);color:#B8B3AB">Fit</button>
+          </div>
+          <div ref="{{ trWrapRef }}" data-lumina="track-wave" role="slider" tabindex="-1" aria-label="The music under this cut: drag to hear it" onPointerDown="{{ trDown }}" onPointerMove="{{ trMove }}" onPointerUp="{{ trUp }}" onPointerCancel="{{ trUp }}" style="position:relative;height:{{ trH }}px;border-radius:6px;overflow:hidden;background:#1B1A19;touch-action:none;user-select:none;-webkit-user-select:none;outline:none;cursor:text">
+            <canvas ref="{{ trCvRef }}" data-lumina="track-canvas" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"></canvas>
+            <div ref="{{ trPhRef }}" data-lumina="track-head" style="position:absolute;top:0;bottom:0;left:0;width:2px;margin-left:-1px;background:#EFECE6;pointer-events:none"></div>
+          </div>
+          <div data-lumina="track-rows" role="group" aria-label="Rows under the waveform" style="display:flex;flex-wrap:wrap;align-items:center;gap:6px">
+            <span style="color:#9A958D;margin-right:2px">Rows</span>
+            <sc-for list="{{ trRows }}" as="tw" hint-placeholder-count="6"><button type="button" role="switch" aria-checked="{{ tw.on }}" data-row="{{ tw.id }}" data-lumina="track-row" title="{{ tw.tip }}" onClick="{{ tw.go }}" style="display:inline-flex;align-items:center;height:28px;padding:0 10px;border-radius:6px;border:0;margin:0;font:inherit;font-size:12px;cursor:pointer;-webkit-appearance:none;appearance:none;background:{{ tw.bg }};color:{{ tw.fg }}">{{ tw.t }}</button></sc-for>
+          </div>
+        </div></sc-if>
         <audio ref="{{ rlAuRef }}" data-lumina="reel-audio" preload="auto"></audio>
         <input ref="{{ rlMuRef }}" type="file" data-lumina="reel-music-input" accept="audio/*,.mp3,.m4a,.wav,.aif,.aiff,.aac,.flac" onChange="{{ rlMuIn }}" style="display:none"></input>
       </div>
@@ -1499,7 +1521,7 @@ class Component extends DCLogic {
     window.luminaSkimAirdrop = {arrived:n => this.adArrived(n), changed:r => { this.ad = {...(this.ad || {}), on:!!(r && r.on), folder:(r && r.folder) || null, busy:false}; this.setState(s => ({tick:(s.tick || 0) + 1})); }, state:() => ({...(this.ad || {})})}; this.adRead();
     window.luminaSkimKeep = {take:() => this.keepTake(), reopen:kept => this.keepReopen(kept), offer:kept => this.keepOffer(kept), state:() => this.keepAt || 'idle'};
     // luminaSkimDebug() reports; luminaSkimDebug('panel') also opens the Working memory panel, luminaSkimDebug('off') hides it again, luminaSkimDebug('colour') saves the colour check frames, luminaSkimDebug('heat', 0…3) and luminaSkimDebug('memory', 0…2) pretend the Mac is warm or short of memory.
-    window.luminaSkimDebug = (what, n) => { if (what === 'ranges') return this.ranges(); if (what === 'usable') return this.d && this.d.clips ? this.d.clips.map(c => ({id:c.id, name:c.name, dur:c.dur, ...(Component.usable(c) || {in:null, out:null, why:'not measured', kind:null})})) : null; if (what === 'marks') return {...this.state.marks}; if (what === 'takes') return {...this.takesNow(), accidental:this.accidentalIds().map(id => ({id, name:(this.byId[id] || {}).name, why:Component.accidental(this.byId[id])}))}; if (what === 'facts') return this.d && this.d.clips ? this.d.clips.map(c => ({id:c.id, name:c.name, t:c.t, dur:c.dur, fps:c.fps, w:c.w, h:c.h, bytes:c.bytes, col:c.col || null, facts:c.facts || null, px:c._px || null, gap:this.gapBy ? this.gapBy[c.id] : null})) : null; if (what === 'shake') return this.d && this.d.clips ? this.d.clips.map(c => ({name:c.name, motion:(c.facts || {}).motion || null, shake:(c.facts || {}).shake || null})) : null; if (what === 'series') return this.readSeries(this.d && this.d.clips ? this.d.clips[n | 0] : null).then(S => S && S.state === 'ready' ? {...S, samples:Component.serSamples(S)} : S); if (what === 'panel') this.setState({dbg:true, memOn:true}); else if (what === 'off') this.setState({dbg:false, memOn:false}); else if (what === 'colour') this.colourCheck(); else if (what === 'heat') { this.simHeat = Math.max(0, Math.min(3, n | 0)); this.setState(s => ({tick:(s.tick || 0) + 1})); } else if (what === 'memory') { this.simMem = Math.max(0, Math.min(2, n | 0)); this.shed(this.simMem); this.setState(s => ({tick:(s.tick || 0) + 1})); } return {thumbs:this.thumbs.stats(), clips:this.d ? this.d.clips.length : 0, withCover:this.d ? this.d.clips.filter(c => c.frames && c.frames[this.firstIdx()]).length : 0}; };
+    window.luminaSkimDebug = (what, n) => { if (what === 'track') return this.trDebug(); if (what === 'ranges') return this.ranges(); if (what === 'usable') return this.d && this.d.clips ? this.d.clips.map(c => ({id:c.id, name:c.name, dur:c.dur, ...(Component.usable(c) || {in:null, out:null, why:'not measured', kind:null})})) : null; if (what === 'marks') return {...this.state.marks}; if (what === 'takes') return {...this.takesNow(), accidental:this.accidentalIds().map(id => ({id, name:(this.byId[id] || {}).name, why:Component.accidental(this.byId[id])}))}; if (what === 'facts') return this.d && this.d.clips ? this.d.clips.map(c => ({id:c.id, name:c.name, t:c.t, dur:c.dur, fps:c.fps, w:c.w, h:c.h, bytes:c.bytes, col:c.col || null, facts:c.facts || null, px:c._px || null, gap:this.gapBy ? this.gapBy[c.id] : null})) : null; if (what === 'shake') return this.d && this.d.clips ? this.d.clips.map(c => ({name:c.name, motion:(c.facts || {}).motion || null, shake:(c.facts || {}).shake || null})) : null; if (what === 'series') return this.readSeries(this.d && this.d.clips ? this.d.clips[n | 0] : null).then(S => S && S.state === 'ready' ? {...S, samples:Component.serSamples(S)} : S); if (what === 'panel') this.setState({dbg:true, memOn:true}); else if (what === 'off') this.setState({dbg:false, memOn:false}); else if (what === 'colour') this.colourCheck(); else if (what === 'heat') { this.simHeat = Math.max(0, Math.min(3, n | 0)); this.setState(s => ({tick:(s.tick || 0) + 1})); } else if (what === 'memory') { this.simMem = Math.max(0, Math.min(2, n | 0)); this.shed(this.simMem); this.setState(s => ({tick:(s.tick || 0) + 1})); } return {thumbs:this.thumbs.stats(), clips:this.d ? this.d.clips.length : 0, withCover:this.d ? this.d.clips.filter(c => c.frames && c.frames[this.firstIdx()]).length : 0}; };
     this._rs = () => { clearTimeout(this.rsT); this.rsT = setTimeout(() => this.setState({vw:this.vwNow(this.state.phone), vh:window.innerHeight}), 80); }; window.addEventListener('resize', this._rs);
     if (this.phoneSaved()) this.setPhone(true, false);
     // S-Log3 / S-Gamut3.Cine → Rec.709: the curve per channel, then the gamut, fitted to the full transform in display space.
@@ -2659,12 +2681,14 @@ class Component extends DCLogic {
   rlPlay() {
     const S = this.rlS || (this.rlS = this.rlShots()); if (!S.length || !this.rlVa || !this.rlVb) return;
     if ((this.rlT || 0) >= this.rlLen(S) - 0.05) this.rlT = 0;
+    const sel = this.trSel; if (sel && ((this.rlT || 0) < sel.a - 0.01 || (this.rlT || 0) >= sel.b - 0.05)) this.rlT = sel.a;
     this.rlShow(); const au = this.rlAu, mu = this.rlMu; this.rlPlaying = true; this.rlVol = this.rlVol || {m:Component.RL.music, c:1};
-    const start = v => { v.muted = false; return Promise.resolve(v.play()).catch(() => {}); };
-    start(this.rlOn); if (au && mu) { au.currentTime = (this.rlT || 0) + (mu.off || 0); au.volume = this.rlVol.m; Promise.resolve(au.play()).catch(() => {}); }
+    const start = v => { v.muted = false; try { v.playbackRate = this.rlRate || 1; } catch (x) {} return Promise.resolve(v.play()).catch(() => {}); };
+    start(this.rlOn); if (au && mu) { au.currentTime = (this.rlT || 0) + (mu.off || 0); au.volume = this.rlVol.m; try { au.playbackRate = this.rlRate || 1; } catch (x) {} Promise.resolve(au.play()).catch(() => {}); }
     const tick = () => {
       if (!this.rlPlaying) return; const v = this.rlOn, s = v && v.rlShot; if (!s) return this.rlStop();
       const t = s.at + Math.max(0, v.currentTime - s.a); this.rlT = t;
+      if (sel && t >= sel.b) { this.rlStop(); this.rlT = sel.a; return this.rlPlay(); }
       if (t >= s.at + s.len - 0.02 || v.ended) {
         const i = S.indexOf(s), nx = S[i + 1]; if (!nx) { this.rlT = this.rlLen(S); return this.rlStop(); }
         const o = v === this.rlVa ? this.rlVb : this.rlVa; this.rlLoad(o, nx, nx.at); start(o); this.rlFront(o); v.pause();
@@ -2679,18 +2703,20 @@ class Component extends DCLogic {
     cancelAnimationFrame(this.rlRaf); this.rlRaf = requestAnimationFrame(tick); this.rlUi();
   }
   rlStop() { this.rlPlaying = false; cancelAnimationFrame(this.rlRaf); for (const v of [this.rlVa, this.rlVb]) if (v) try { v.pause(); } catch (x) {} if (this.rlAu) try { this.rlAu.pause(); } catch (x) {} this.rlUi(); }
-  rlToggle = () => this.rlPlaying ? this.rlStop() : this.rlPlay();
+  rlToggle = () => { if (this.rlPlaying) return this.rlStop(); this.rlRate = 1; this.rlPlay(); };
   rlUi() { this.setState(x => ({tick:(x.tick || 0) + 1})); }
   rlSnapGo = () => { this.rlSnap = !this.rlSnapOn(); this.rlS = null; this.rlKey = null; this.rlSeek(this.rlT || 0); this.rlPaint(); };
   // Music: a file read here (decoded by the page's own audio, never sent anywhere), its beats found once.
-  rlMuPick = () => { if (this.rlMu) { this.rlStop(); URL.revokeObjectURL(this.rlMu.url); this.rlMu = null; if (this.rlAu) this.rlAu.removeAttribute('src'); this.rlS = null; this.rlKey = null; this.rlPaint(); return this.rlUi(); } if (this.rlMuEl) { this.rlMuEl.value = ''; this.rlMuEl.click(); } };
+  rlMuPick = () => { if (this.rlMu) { this.rlStop(); URL.revokeObjectURL(this.rlMu.url); this.rlMu = null; this.trV = null; this.trSel = null; this.trKey = null; if (this.rlAu) this.rlAu.removeAttribute('src'); this.rlS = null; this.rlKey = null; this.rlPaint(); return this.rlUi(); } if (this.rlMuEl) { this.rlMuEl.value = ''; this.rlMuEl.click(); } };
   rlMuIn = async e => {
     const f = e.target.files && e.target.files[0]; if (!f) return; const AC = window.AudioContext || window.webkitAudioContext;
     const mu = {name:f.name.replace(/\.\w+$/, ''), file:f, url:URL.createObjectURL(f), state:'beats', beats:null, bpm:0, off:0}; if (this.rlMu) URL.revokeObjectURL(this.rlMu.url); this.rlMu = mu; if (this.rlAu) this.rlAu.src = mu.url; this.rlUi();
     try {
-      if (!AC) throw new Error('no audio'); const ac = new AC(); let ab; try { ab = await ac.decodeAudioData(await f.arrayBuffer()); } finally { try { ac.close(); } catch (x) {} }
+      if (!AC) throw new Error('no audio'); const t0 = performance.now(); let ac; try { ac = new AC({sampleRate:Component.TR.rate}); } catch (x) { ac = new AC(); } let ab; try { ab = await ac.decodeAudioData(await f.arrayBuffer()); } finally { try { ac.close(); } catch (x) {} }
+      const chs = []; for (let ch = 0; ch < Math.min(2, ab.numberOfChannels); ch++) chs.push(ab.getChannelData(ch)); if (this.rlMu !== mu) return;
+      mu.ab = ab; mu.chs = chs; mu.rate = ab.sampleRate; mu.dur = ab.duration; mu.decodeMs = performance.now() - t0; const t1 = performance.now(); mu.P = Component.trPeaks(chs); mu.peaksMs = performance.now() - t1; this.trV = null; this.trKey = null; this.trPaint();
       const n = ab.length, x = new Float32Array(n); for (let ch = 0; ch < ab.numberOfChannels; ch++) { const d = ab.getChannelData(ch); for (let i = 0; i < n; i++) x[i] += d[i] / ab.numberOfChannels; }
-      const b = Component.beatsOf(x, ab.sampleRate); if (this.rlMu !== mu) return; mu.beats = b.beats; mu.bpm = b.bpm; mu.dur = ab.duration; mu.state = 'done';
+      const b = Component.beatsOf(x, ab.sampleRate); if (this.rlMu !== mu) return; mu.beats = b.beats; mu.bpm = b.bpm; mu.state = 'done';
     } catch (x) { if (this.rlMu === mu) mu.state = 'none'; }
     this.rlS = null; this.rlKey = null; this.rlPaint(); this.rlSeek(this.rlT || 0);
   };
@@ -2739,13 +2765,239 @@ class Component extends DCLogic {
     if (mu && mu.beats) { g.fillStyle = 'rgba(239,236,230,0.10)'; g.fillRect(0, by, W, 16); mu.beats.forEach((b, i) => { const t = b - (mu.off || 0); if (t < 0 || t > L) return; const x = Math.round(X(t)); g.fillStyle = i % 4 ? 'rgba(239,236,230,0.35)' : '#B8B3AB'; g.fillRect(x, i % 4 ? by + 6 : by + 2, 1, i % 4 ? 6 : 12); }); }
     this.rlHead();
   }
-  rlHead() { const el = this.rlPh, cv = this.rlCv, S = this.rlS || []; if (!el || !cv) return; if (this.rlLane > 0 && S.length && this.rlIdx(S, (this.rlT || 0) + 0.02) !== this.rlHi) return this.rlPaint(); const L = this.rlSpanL || this.rlLen(S), W = cv.clientWidth || 0, dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1; el.style.left = (L ? Math.round(Math.min(1, (this.rlT || 0) / L) * W * dpr) / dpr : 0) + 'px'; }
+  rlHead() { const el = this.rlPh, cv = this.rlCv, S = this.rlS || []; if (!el || !cv) return; if (this.rlLane > 0 && S.length && this.rlIdx(S, (this.rlT || 0) + 0.02) !== this.rlHi) return this.rlPaint(); const L = this.rlSpanL || this.rlLen(S), W = cv.clientWidth || 0, dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1; el.style.left = (L ? Math.round(Math.min(1, (this.rlT || 0) / L) * W * dpr) / dpr : 0) + 'px'; this.trHead(); }
+  // Sound tracks (docs/video/TRACKS.md, 2026-12-04): the music under the lane on show, wide like Audacity, on the reel's
+  // own playhead. A peak pyramid is built once when the song is decoded (min and max per 256 samples a channel, then ×4 a
+  // level), so any zoom draws from the level nearest one bin a pixel; a drag on it plays the sound under the pointer
+  // (60 ms grains from the decoded buffer). Times on the widget are reel seconds; the song plays `off` seconds ahead.
+  // Plain functions here; skim-track.test.mjs.
+  static TR = {bin:256, lv:4, rate:22050, grain:0.06, minSpan:0.25, ruler:18, wave:112};
+  // {n, lv:[{bin, mn:[per channel], mx:[…]}]}: level 0 is 256 samples a bin, each next one 4 bins of the last
+  static trPeaks(chs) {
+    const T = Component.TR, n = chs[0] ? chs[0].length : 0, lv = []; let bin = T.bin;
+    let mn = [], mx = [];
+    for (const x of chs) {
+      const k = Math.max(1, Math.ceil(x.length / bin)), a = new Float32Array(k), b = new Float32Array(k);
+      for (let i = 0; i < k; i++) { let lo = 0, hi = 0; for (let j = i * bin, e = Math.min(x.length, j + bin); j < e; j++) { const v = x[j]; if (v < lo) lo = v; else if (v > hi) hi = v; } a[i] = lo; b[i] = hi; }
+      mn.push(a); mx.push(b);
+    }
+    lv.push({bin, mn, mx});
+    const up = (A, f, pick) => A.map(a => { const k = Math.ceil(a.length / f), o = new Float32Array(k); for (let i = 0; i < k; i++) { let m = a[i * f]; for (let j = i * f + 1, e = Math.min(a.length, i * f + f); j < e; j++) m = pick(m, a[j]); o[i] = m; } return o; });
+    while (mn[0] && mn[0].length > 64) { bin *= T.lv; mn = up(mn, T.lv, Math.min); mx = up(mx, T.lv, Math.max); lv.push({bin, mn, mx}); }
+    return {n, lv};
+  }
+  // per channel, W columns of {mn, mx} for song seconds s0 … s1 (NaN where there is no sound): from the coarsest level
+  // with four bins or more a column (so a column's envelope reaches at most a quarter column past its edges), or from
+  // the samples themselves when zoomed in further
+  static trCols(P, chs, rate, s0, s1, W) {
+    const spp = (s1 - s0) * rate / W, n = P.n; let L = null; for (const l of P.lv) if (l.bin * 4 <= spp) L = l;
+    return chs.map((x, c) => {
+      const mn = new Float32Array(W).fill(NaN), mx = new Float32Array(W).fill(NaN), A = L && L.mn[c], B = L && L.mx[c];
+      for (let i = 0; i < W; i++) {
+        let a = Math.floor((s0 + (s1 - s0) * i / W) * rate), b = Math.max(a + 1, Math.floor((s0 + (s1 - s0) * (i + 1) / W) * rate)); if (b <= 0 || a >= n) continue; a = Math.max(0, a); b = Math.min(n, b);
+        let lo = 0, hi = 0;
+        if (L) { for (let j = Math.floor(a / L.bin), e = Math.min(A.length, Math.max(j + 1, Math.ceil(b / L.bin))); j < e; j++) { if (A[j] < lo) lo = A[j]; if (B[j] > hi) hi = B[j]; } }
+        else if (b - a === 1) { lo = hi = x[a]; }
+        else for (let j = a; j < b; j++) { const v = x[j]; if (v < lo) lo = v; else if (v > hi) hi = v; }
+        mn[i] = lo; mx[i] = hi;
+      }
+      return {mn, mx};
+    });
+  }
+  // the ruler's step (about one label every 90 px) and the times it marks
+  static trTicks(a, b, W) {
+    const want = (b - a) / Math.max(1, W / 90), st = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600].find(s => s >= want) || 600, ts = [];
+    for (let i = Math.ceil(a / st - 1e-9); i * st <= b + 1e-9; i++) ts.push(Math.round(i * st * 1000) / 1000);
+    return {st, ts};
+  }
+  static trTime(t, st) { const s = Math.abs(t), m = Math.floor(s / 60), d = st < 0.1 ? 2 : st < 1 ? 1 : 0, r = (s - m * 60).toFixed(d); return (t < -1e-9 ? '−' : '') + m + ':' + r.padStart(d ? 3 + d : 2, '0'); }
+  // a view {a, b} zoomed by f about time `at` (at stays under the pointer), and panned by d seconds; both kept inside full
+  static trZoom(v, at, f, full) {
+    const span = Math.max(Component.TR.minSpan, Math.min(full.b - full.a, (v.b - v.a) * f)), k = (at - v.a) / Math.max(1e-9, v.b - v.a);
+    const a = Math.max(full.a, Math.min(full.b - span, at - k * span)); return {a, b:a + span};
+  }
+  static trPan(v, d, full) { const s = Math.min(full.b - full.a, v.b - v.a), a = Math.max(full.a, Math.min(full.b - s, v.a + d)); return {a, b:a + s}; }
+  // the whole song and the whole reel, in reel seconds
+  trFull() { const mu = this.rlMu, off = (mu && mu.off) || 0, L = this.rlLen(this.rlS || (this.rlS = this.rlShots())); return {a:Math.min(0, -off), b:Math.max(1, L, mu && mu.dur ? mu.dur - off : 0)}; }
+  trView() { const f = this.trFull(), v = this.trV; if (!v) return f; const s = Math.min(f.b - f.a, v.b - v.a), a = Math.max(f.a, Math.min(f.b - s, v.a)); return {a, b:a + s}; }
+  trWrapRef = el => {
+    if (this.trWrap === el) return; if (this.trWrap && this.trWh) this.trWrap.removeEventListener('wheel', this.trWh); this.trWrap = el || null;
+    // pointermove waits for the next frame in Chromium; pointerrawupdate, where there is one, comes as the pointer moves
+    if (el) { el.addEventListener('wheel', this.trWh = e => this.trWheel(e), {passive:false}); if (typeof window !== 'undefined' && 'onpointerrawupdate' in window) { this.trRaw = true; el.addEventListener('pointerrawupdate', e => { if (this.trDrag) this.trScrub(e); }); } if (typeof ResizeObserver !== 'undefined') { if (this.trRO) this.trRO.disconnect(); this.trRO = new ResizeObserver(() => this.trPaint()); this.trRO.observe(el); } }
+  };
+  trCvRef = el => { this.trCv = el || null; this.trKey = null; if (el) this.trPaint(); };
+  trPhRef = el => { this.trPh = el || null; if (el) this.trHead(); };
+  trSpanRef = el => { this.trSpanEl = el || null; };
+  trAtRef = el => { this.trAtEl = el || null; };
+  trStat(k, ms) { const S = this.trStats || (this.trStats = {paint:[], zoom:[], lat:[], base:[], out:[]}), A = S[k]; A.push(Math.round(ms * 100) / 100); if (A.length > 400) A.shift(); }
+  trSpanSay(v) { const s = v.b - v.a; return (s >= 60 ? Component.trTime(s, 1) : s >= 10 ? s.toFixed(0) + ' s' : s.toFixed(s >= 1 ? 1 : 2) + ' s') + ' across'; }
+  trPaint() {
+    const cv = this.trCv, mu = this.rlMu; if (!cv) return; const t0 = performance.now();
+    const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1, W = cv.clientWidth || 0, H = cv.clientHeight || 0; if (W < 2 || H < 2) return;
+    const v = this.trView(), L = this.rlLen(this.rlS || []), sel = this.trSel;
+    const key = [W, H, dpr, v.a.toFixed(5), v.b.toFixed(5), L.toFixed(3), mu ? mu.name + mu.state + (mu.P ? 1 : 0) + (mu.off || 0) : '-', sel ? sel.a + ',' + sel.b : '-', this.trRowsOn().map(r => r.id).join(), this.trBarOn ? this.trBarOn.n : 0].join('|'); if (key === this.trKey) return this.trHead(); this.trKey = key;
+    const Wp = Math.round(W * dpr), Hp = Math.round(H * dpr); if (cv.width !== Wp) cv.width = Wp; if (cv.height !== Hp) cv.height = Hp;
+    const g = cv.getContext('2d'); if (!g) return; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+    const T = Component.TR, R = T.ruler, X = t => (t - v.a) / (v.b - v.a) * W, font = '11px -apple-system,BlinkMacSystemFont,sans-serif';
+    g.fillStyle = '#232220'; g.fillRect(0, 0, W, R); g.font = font;
+    const tk = Component.trTicks(v.a, v.b, W); for (const t of tk.ts) { const x = Math.round(X(t)); g.fillStyle = 'rgba(239,236,230,0.3)'; g.fillRect(x, R - 6, 1, 6); const say = Component.trTime(t, tk.st); if (x + 3 + g.measureText(say).width < W) { g.fillStyle = '#9A958D'; g.fillText(say, x + 3, 12); } }
+    if (L > 0) { g.fillStyle = 'rgba(239,236,230,0.045)'; g.fillRect(X(0), R, X(L) - X(0), H - R); g.fillStyle = 'rgba(239,236,230,0.25)'; g.fillRect(Math.round(X(0)), R, 1, H - R); g.fillRect(Math.round(X(L)), R, 1, H - R); }
+    if (sel) { const x0 = X(sel.a), x1 = X(sel.b); g.fillStyle = 'rgba(255,210,122,0.14)'; g.fillRect(x0, R, x1 - x0, H - R); g.fillStyle = '#FFD27A'; g.fillRect(Math.round(x0), R, 1, H - R); g.fillRect(Math.round(x1), R, 1, H - R); }
+    const wy = R + 4, wh = Math.min(T.wave, H - R - 8);
+    if (mu && mu.P) {
+      const off = mu.off || 0, n = mu.chs.length, each = wh / n, cols = Component.trCols(mu.P, mu.chs, mu.rate, v.a + off, v.b + off, Wp), px = 1 / dpr;
+      cols.forEach((c, k) => {
+        const mid = wy + each * (k + 0.5), A = each / 2 - 1; g.fillStyle = 'rgba(239,236,230,0.12)'; g.fillRect(0, mid, W, px);
+        for (const inReel of [true, false]) {
+          g.fillStyle = inReel ? '#B8B3AB' : 'rgba(184,179,171,0.4)';
+          for (let i = 0; i < Wp; i++) { const lo = c.mn[i]; if (lo !== lo) continue; const t = v.a + (v.b - v.a) * (i + 0.5) / Wp; if ((t >= 0 && t <= L) !== inReel) continue; const y0 = mid - c.mx[i] * A; g.fillRect(i * px, y0, px, Math.max(px, (c.mx[i] - lo) * A)); }
+        }
+      });
+    } else { g.fillStyle = '#9A958D'; g.fillText(mu && mu.state === 'none' ? 'This file’s sound couldn’t be read.' : 'Reading the sound…', 8, wy + 20); }
+    this.trRowsPaint(g, v, W, X);
+    if (this.trSpanEl) this.trSpanEl.textContent = this.trSpanSay(v);
+    this.trStat('paint', performance.now() - t0); this.trHead();
+  }
+  // The rows under the waveform (TRACKS.md): each a visible switch in the strip below it, its name drawn on its row.
+  // Until sound-sync's skimSound answers, beats and bars come from the page's own beatsOf (four beats a bar from the first
+  // beat); the rest say "not measured" when on.
+  static TRROWS = [{id:'beats', t:'beats', h:22}, {id:'bars', t:'bars', h:22}, {id:'phrases', t:'phrases', h:20}, {id:'loud', t:'loudness', h:30}, {id:'sounds', t:'sounds', h:20}, {id:'spec', t:'spectrogram', h:56}];
+  // bars from beats: [{n, a, b}] in the beats' own seconds, bar n from beat 4(n−1) to beat 4n (the last one as long as
+  // the bar before it)
+  static trBars(beats, per) {
+    const B = beats || [], k = per || 4, out = []; if (B.length < 2) return out;
+    for (let i = 0, n = 1; i < B.length; i += k, n++) { const a = B[i], b = i + k < B.length ? B[i + k] : a + (out.length ? out[out.length - 1].b - out[out.length - 1].a : (B[B.length - 1] - B[0]) / (B.length - 1) * k); out.push({n, a, b}); }
+    return out;
+  }
+  trRowsOn() { const off = this.trOff || (this.trOff = {phrases:true, loud:true, sounds:true, spec:true}); return Component.TRROWS.filter(r => !off[r.id]); }
+  // where each row sits on the widget: [{id, t, y, h}] below the waveform, and the widget's height
+  trLay() { const T = Component.TR; let y = T.ruler + T.wave + 8; const L = this.trRowsOn().map(r => { const o = {...r, y}; y += r.h + 2; return o; }); return {L, H:y + 2}; }
+  trRowGo(id) { const o = this.trOff || (this.trOff = {}); o[id] = !o[id]; this.trKey = null; this.rlUi(); setTimeout(() => this.trPaint(), 0); }
+  trRowData(id) { const mu = this.rlMu; if (!mu) return null; if (id === 'beats') return mu.beats && mu.beats.length ? mu.beats : null; if (id === 'bars') return mu.beats && mu.beats.length ? (mu.bars || (mu.bars = Component.trBars(mu.beats, 4))) : null; return null; }
+  trRowsPaint(g, v, W, X) {
+    const mu = this.rlMu, off = (mu && mu.off) || 0, font = '11px -apple-system,BlinkMacSystemFont,sans-serif'; g.font = font;
+    for (const r of this.trLay().L) {
+      const y = r.y, h = r.h, D = this.trRowData(r.id); g.fillStyle = 'rgba(239,236,230,0.035)'; g.fillRect(0, y, W, h);
+      if (r.id === 'beats' && D) { g.fillStyle = 'rgba(239,236,230,0.6)'; for (let i = 0; i < D.length; i++) { const t = D[i] - off; if (t < v.a || t > v.b) continue; const x = Math.round(X(t)); g.fillRect(x, y + (i % 4 ? 7 : 3), 1, i % 4 ? h - 10 : h - 6); } }
+      else if (r.id === 'bars' && D) {
+        const px = W / Math.max(1e-9, v.b - v.a), w = D.length > 1 ? (D[1].a - D[0].a) * px : W, every = w >= 22 ? 1 : Math.pow(2, Math.ceil(Math.log2(22 / Math.max(0.1, w))));
+        for (const bar of D) { const a = bar.a - off, b = bar.b - off; if (b < v.a || a > v.b) continue; const x0 = Math.round(X(a)), x1 = Math.round(X(b));
+          g.fillStyle = bar === this.trBarOn ? 'rgba(255,210,122,0.28)' : bar.n % 2 ? 'rgba(239,236,230,0.07)' : 'rgba(239,236,230,0.13)'; g.fillRect(x0, y, Math.max(1, x1 - x0), h); g.fillStyle = 'rgba(239,236,230,0.45)'; g.fillRect(x0, y, 1, h);
+          if ((bar.n - 1) % every === 0) { g.fillStyle = bar === this.trBarOn ? '#FFD27A' : '#B8B3AB'; g.fillText(String(bar.n), x0 + 3, y + 15); } }
+      }
+      else if (!D) { g.fillStyle = '#6F6B65'; g.fillText(mu && mu.state === 'beats' && (r.id === 'beats' || r.id === 'bars') ? 'finding the beat…' : 'not measured', 78, y + Math.min(15, h - 5)); }
+      // the row's name, over its left end
+      const name = r.t + (r.id === 'beats' && D ? ' · page' : ''); g.font = '600 ' + font; const nw = g.measureText(name).width + 10; g.fillStyle = 'rgba(27,26,25,0.85)'; g.fillRect(0, y, nw, Math.min(h, 18)); g.fillStyle = '#9A958D'; g.fillText(name, 5, y + 13); g.font = font;
+    }
+  }
+  // a click on a bar's number plays that bar: the song alone, the playhead along it; again (or esc) stops it
+  trBarHit(e) {
+    const cv = this.trCv, mu = this.rlMu, r = this.trLay().L.find(x => x.id === 'bars'), D = this.trRowData('bars'); if (!cv || !mu || !r || !D) return false;
+    const R = cv.getBoundingClientRect(), y = e.clientY - R.top; if (y < r.y || y > r.y + r.h) return false;
+    const v = this.trView(), t = v.a + (e.clientX - R.left) / Math.max(1, R.width) * (v.b - v.a) + (mu.off || 0), bar = D.find(x => t >= x.a && t < x.b); if (!bar) return false;
+    if (this.trBarOn === bar) { this.trBarStop(); return true; } this.trBarPlay(bar); return true;
+  }
+  trBarPlay(bar) {
+    const mu = this.rlMu, ab = mu && mu.ab, ac = this.trCtx(); if (!ab || !ac) return; if (ac.state === 'suspended') ac.resume(); this.trBarStop(true); if (this.rlPlaying) this.rlStop();
+    const src = ac.createBufferSource(), g = ac.createGain(), t0 = ac.currentTime + 0.005, d = Math.max(0.05, bar.b - bar.a), lvl = Component.RL.music; src.buffer = ab; src.connect(g); g.connect(ac.destination);
+    g.gain.setValueAtTime(lvl, t0); g.gain.setValueAtTime(lvl, t0 + d - 0.01); g.gain.linearRampToValueAtTime(0, t0 + d); src.start(t0, Math.max(0, bar.a), d);
+    this.trBarOn = bar; this.trBarSrc = src; this.trKey = null; this.trPaint(); const off = mu.off || 0;
+    const tick = () => { if (this.trBarOn !== bar) return; const s = bar.a + Math.max(0, ac.currentTime - t0); if (s >= bar.b) return this.trBarStop(); this.trScrubT = s - off; this.trHead(); this.trBarRaf = requestAnimationFrame(tick); };
+    this.trBarRaf = requestAnimationFrame(tick); this.flash('Bar ' + bar.n + ' · ' + Component.trTime(bar.a, 0.1) + ' to ' + Component.trTime(bar.b, 0.1) + ' of the song', 1600);
+  }
+  trBarStop(quiet) { const s = this.trBarSrc; if (s) try { s.stop(); } catch (x) {} this.trBarSrc = null; cancelAnimationFrame(this.trBarRaf); const was = !!this.trBarOn; this.trBarOn = null; this.trScrubT = null; if (was && !quiet) { this.trKey = null; this.trPaint(); } return was; }
+  trHead() {
+    const el = this.trPh, cv = this.trCv; if (!el || !cv) return; const v = this.trView(), t = this.trScrubT != null ? this.trScrubT : (this.rlT || 0), W = cv.clientWidth || 0;
+    if (this.rlPlaying && !this.trDrag && (t > v.b || t < v.a)) { const s = v.b - v.a; this.trV = Component.trPan(v, t - s * 0.1 - v.a, this.trFull()); return this.trPaint(); }
+    const on = t >= v.a && t <= v.b; el.style.display = on ? '' : 'none'; if (on) el.style.left = Math.round((t - v.a) / (v.b - v.a) * W) + 'px';
+  }
+  trZoomBy(f, at) { const v = this.trView(), t0 = performance.now(); this.trV = Component.trZoom(v, at == null ? Math.max(v.a, Math.min(v.b, this.rlT || 0)) : at, f, this.trFull()); this.trPaint(); this.trStat('zoom', performance.now() - t0); }
+  trFit = () => { this.trV = null; this.trPaint(); };
+  trIn = () => this.trZoomBy(0.5);
+  trOut = () => this.trZoomBy(2);
+  // ⌃-wheel (a pinch on the trackpad) zooms about the pointer; a plain wheel or a two-finger swipe pans
+  trWheel(e) {
+    const cv = this.trCv; if (!cv || !this.rlMu) return; e.preventDefault(); const t0 = performance.now(), r = cv.getBoundingClientRect(), v = this.trView();
+    const k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1, dy = e.deltaY * k, dx = e.deltaX * k;
+    if (e.ctrlKey) this.trV = Component.trZoom(v, v.a + (e.clientX - r.left) / Math.max(1, r.width) * (v.b - v.a), Math.exp(Math.max(-50, Math.min(50, dy)) * 0.01), this.trFull());
+    else this.trV = Component.trPan(v, (Math.abs(dx) > Math.abs(dy) ? dx : dy) / Math.max(1, r.width) * (v.b - v.a), this.trFull());
+    this.trPaint(); this.trStat('zoom', performance.now() - t0);
+  }
+  // Scrub: the sound under the pointer as it moves, 60 ms at a time, the picture following on the next frame
+  trCtx() {
+    if (this.trAC) return this.trAC; const AC = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext); if (!AC) return null;
+    try { this.trAC = new AC({latencyHint:'interactive'}); } catch (x) { try { this.trAC = new AC(); } catch (y) { return null; } } return this.trAC;
+  }
+  trGrain(s, ts) {
+    const mu = this.rlMu, ab = mu && mu.ab, ac = this.trCtx(); if (!ab || !ac) return; if (ac.state === 'suspended') ac.resume();
+    const t0 = ac.currentTime, d = Component.TR.grain, p = this.trSrc; if (p) { try { p.g.gain.cancelScheduledValues(t0); p.g.gain.setTargetAtTime(0, t0, 0.004); p.src.stop(t0 + 0.02); } catch (x) {} this.trSrc = null; }
+    if (!(s >= 0 && s < ab.duration)) return;
+    const src = ac.createBufferSource(), g = ac.createGain(), lvl = Component.RL.music; src.buffer = ab; src.connect(g); g.connect(ac.destination);
+    g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(lvl, t0 + 0.004); g.gain.setValueAtTime(lvl, t0 + d - 0.012); g.gain.linearRampToValueAtTime(0, t0 + d);
+    src.start(t0, s, d); this.trSrc = {src, g};
+    if (ts != null) { this.trStat('lat', performance.now() - ts); this.trStat('base', (ac.baseLatency || 0) * 1000); this.trStat('out', (ac.outputLatency || 0) * 1000); }
+  }
+  trDown = e => {
+    if (e.button || !this.rlMu) return; const el = e.currentTarget; e.preventDefault(); this.trCtx(); if (this.trBarHit(e)) return; try { el.setPointerCapture(e.pointerId); } catch (x) {}
+    this.trBarStop(); this.trWas = this.rlPlaying; if (this.rlPlaying) this.rlStop(); this.trDrag = true; this.trScrub(e);
+  };
+  trMove = e => { if (this.trDrag && !this.trRaw) this.trScrub(e); };
+  trUp = () => { if (!this.trDrag) return; this.trDrag = false; this.trScrubT = null; this.trGrain(-1); this.rlShow(); this.rlUi(); if (this.trWas) this.rlPlay(); this.trWas = false; };
+  trScrub(e) {
+    const cv = this.trCv, mu = this.rlMu; if (!cv || !mu) return; const r = cv.getBoundingClientRect(), v = this.trView(), t = v.a + Math.max(0, Math.min(1, (e.clientX - r.left) / Math.max(1, r.width))) * (v.b - v.a);
+    this.trGrain(t + (mu.off || 0), e.timeStamp); this.trScrubT = t; this.trHead();
+    this.rlT = Math.max(0, Math.min(this.rlLen(this.rlS || []), t));
+    // the picture follows a frame later; the page itself is drawn again only when the drag ends, so no move waits behind it
+    if (this.trAtEl) this.trAtEl.textContent = 'song ' + Component.trTime(t + (mu.off || 0), 0.1) + (mu.dur ? ' of ' + Component.trTime(mu.dur, 1) : '');
+    if (!this.trRaf) this.trRaf = requestAnimationFrame(() => { this.trRaf = 0; this.rlShow(); });
+  }
+  // I and O on the Reel: a selection on the track (from the playhead); Space then plays it round. ⌥X or esc clears it.
+  trSelAt(side, t) {
+    const L = this.rlLen(this.rlS || (this.rlS = this.rlShots())); if (!(L > 0)) return; const s = {...(this.trSel || {a:0, b:L})}, m = 0.05; t = Math.max(0, Math.min(L, t));
+    if (side === 'a') { s.a = t; if (s.b < s.a + m) s.b = L; } else { s.b = t; if (s.a > s.b - m) s.a = 0; }
+    if (s.b - s.a < m) return; this.trSel = s; this.trPaint(); this.rlUi();
+    this.flash((side === 'a' ? 'In' : 'Out') + ' · ' + Component.trTime(s.a, 0.1) + ' to ' + Component.trTime(s.b, 0.1) + ' · space plays it round', 2000);
+  }
+  trSelClear() { if (!this.trSel) return false; this.trSel = null; this.trPaint(); this.rlUi(); return true; }
+  // J and L as in the Viewer: L plays, then 2× 4× 8×; J halves, then stops, then steps back a second
+  rlJL(d) {
+    if (d > 0) { if (!this.rlPlaying) { this.rlRate = 1; this.rlPlay(); } else this.rlRate = Math.min(8, (this.rlRate || 1) * 2); }
+    else if (this.rlPlaying && (this.rlRate || 1) > 1) this.rlRate = this.rlRate / 2;
+    else if (this.rlPlaying) { this.rlStop(); this.rlRate = 1; }
+    else this.rlSeek(Math.max(0, (this.rlT || 0) - 1));
+    this.rlRateSet(); this.rlUi();
+  }
+  rlRateSet() { const r = this.rlRate || 1; for (const v of [this.rlVa, this.rlVb, this.rlAu]) if (v) try { v.playbackRate = r; } catch (x) {} }
+  trDebug() {
+    const mu = this.rlMu, S = this.trStats || {paint:[], zoom:[], lat:[], base:[], out:[]}, v = this.trCv ? this.trView() : null;
+    return {on:!!this.trCv, song:mu ? {name:mu.name, state:mu.state, dur:mu.dur || 0, rate:mu.rate || 0, ch:mu.chs ? mu.chs.length : 0, peaks:!!mu.P, peaksMs:mu.peaksMs || 0, decodeMs:mu.decodeMs || 0, off:mu.off || 0} : null,
+      view:v, full:this.trCv ? this.trFull() : null, sel:this.trSel || null, bar:this.trBarOn ? {...this.trBarOn} : null, rows:this.trRowsOn().map(r => r.id), t:this.rlT || 0, playing:!!this.rlPlaying, rate:this.rlRate || 1, stats:JSON.parse(JSON.stringify(S))};
+  }
+  trRowVals() {
+    const on = new Set(this.trRowsOn().map(r => r.id));
+    return Component.TRROWS.map(r => { const has = !!this.trRowData(r.id), o = on.has(r.id);
+      return {id:r.id, t:r.t + (has || !this.rlMu ? '' : ' · not measured'), on:o ? 'true' : 'false', go:() => this.trRowGo(r.id), bg:o ? 'rgba(239,236,230,0.16)' : 'rgba(239,236,230,0.04)', fg:o ? '#EFECE6' : '#9A958D',
+        tip:(o ? 'Hide' : 'Show') + ' the ' + r.t + ' row' + (r.id === 'bars' ? ' · a click on a bar’s number plays that bar' : '')}; });
+  }
+  trVals() {
+    const mu = this.rlMu, v = this.trCv ? this.trView() : this.trFull(), sel = this.trSel, off = (mu && mu.off) || 0, t = this.rlT || 0;
+    return {trOn:!!mu, trNone:!mu, trNoneGo:this.rlMuPick, trName:mu ? '♪ ' + mu.name : '', trCh:mu && mu.chs ? (mu.chs.length > 1 ? 'stereo' : 'mono') : '',
+      trAt:mu ? 'song ' + Component.trTime(t + off, 0.1) + (mu.dur ? ' of ' + Component.trTime(mu.dur, 1) : '') : '', trSelOn:!!sel, trSelT:sel ? 'loop ' + Component.trTime(sel.a, 0.1) + ' – ' + Component.trTime(sel.b, 0.1) + ' · esc clears' : '',
+      trSpanT:this.trSpanSay(v), trInGo:this.trIn, trOutGo:this.trOut, trFitGo:this.trFit, trH:this.trLay().H, trRows:this.trRowVals(),
+      trWrapRef:this.trWrapRef, trAtRef:this.trAtRef, trCvRef:this.trCvRef, trPhRef:this.trPhRef, trSpanRef:this.trSpanRef, trDown:this.trDown, trMove:this.trMove, trUp:this.trUp,
+      trKeys:'drag to hear · ⌃-scroll or pinch to zoom · ⌘= ⌘− · I O loop · J L'};
+  }
   rlDown = e => { if (e.button) return; const el = e.currentTarget, r0 = el.getBoundingClientRect(); if (this.rlLay && this.rlLanes() > 1) this.cutLaneGo(Component.cutHit(this.rlLay, e.clientY - r0.top)); const go = ev => { const r = el.getBoundingClientRect(), L = this.rlSpanL || this.rlLen(this.rlS || []); this.rlSeek(Math.max(0, Math.min(1, (ev.clientX - r.left) / Math.max(1, r.width))) * L); }; e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch (x) {} this.rlDrag = true; go(e); this.rlGo = go; };
   rlMove = e => { if (this.rlDrag && this.rlGo) this.rlGo(e); };
   rlUp = () => { this.rlDrag = false; this.rlGo = null; };
   rlKeys(e) {
-    const t = e.target; if (this.state.step !== 'reel' || e.metaKey || e.ctrlKey || (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable))) return false;
+    const t = e.target; if (this.state.step !== 'reel' || (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable))) return false;
     const k = e.key;
+    if (e.metaKey && !e.ctrlKey && !e.altKey && this.rlMu && (k === '=' || k === '+' || k === '-' || k === '_')) { e.preventDefault(); if (k === '=' || k === '+') this.trIn(); else this.trOut(); return true; }
+    if (e.metaKey || e.ctrlKey) return false;
+    if (!e.shiftKey && !e.repeat && (e.code === 'KeyI' || e.code === 'KeyO')) { e.preventDefault(); if (e.altKey) { const L = this.rlLen(this.rlS || []); if (this.trSel) this.trSelAt(e.code === 'KeyI' ? 'a' : 'b', e.code === 'KeyI' ? 0 : L); } else this.trSelAt(e.code === 'KeyI' ? 'a' : 'b', this.rlT || 0); return true; }
+    if (e.code === 'KeyX' && e.altKey && !e.shiftKey) { e.preventDefault(); this.trSelClear(); return true; }
+    if ((e.code === 'KeyJ' || e.code === 'KeyL') && !e.altKey && !e.shiftKey && !e.repeat) { e.preventDefault(); this.rlJL(e.code === 'KeyL' ? 1 : -1); return true; }
     if (k === ' ') { e.preventDefault(); if (!e.repeat) this.rlToggle(); return true; }
     if ((k === 'ArrowLeft' || k === 'ArrowRight') && e.altKey) { e.preventDefault(); this.cutEditGo('move', k === 'ArrowRight' ? 1 : -1); return true; }
     if (k === 'ArrowLeft' || k === 'ArrowRight') { e.preventDefault(); this.rlStep(k === 'ArrowRight' ? 1 : -1); return true; }
@@ -2755,7 +3007,7 @@ class Component extends DCLogic {
     if (e.code === 'KeyV' && !e.altKey && !e.shiftKey && !e.repeat) { e.preventDefault(); this.cutNew(); return true; }
     if (k === 'Home') { e.preventDefault(); this.rlSeek(0); return true; }
     if (e.code === 'KeyB' && !e.altKey && !e.shiftKey && !e.repeat) { e.preventDefault(); if (this.rlMu && this.rlMu.beats) this.rlSnapGo(); return true; }
-    if (k === 'Escape') { e.preventDefault(); this.setStep('skim'); return true; }
+    if (k === 'Escape') { e.preventDefault(); if (!this.trBarStop() && !this.trSelClear()) this.setStep('skim'); return true; }
     return false;
   }
   // Render (2026-12-02): the Reel as one movie, made by the Mac (lumina.video.render, SkimRender): each shot through the
@@ -2857,7 +3109,7 @@ class Component extends DCLogic {
       rlSnapOn:!!(mu && mu.beats && mu.beats.length), rlSnapA:this.rlSnapOn() ? 'true' : 'false', rlSnapGo:this.rlSnapGo, rlSnapFg:this.rlSnapOn() ? '#1E1D1B' : '#B8B3AB', rlSnapBg:this.rlSnapOn() ? '#FFD27A' : 'rgba(239,236,230,0.06)',
       rlSyncOn:!!api, rlSyncGo:this.rlSyncGo, rlSyncT:this.rlSyncing ? 'Syncing sound…' : 'Sync sound', rlSaid:this.rlSaid || '', rlSaidOn:!!this.rlSaid,
       rlVaRef:this.rlVaRef, rlVbRef:this.rlVbRef, rlGlRef:this.rlGlRef, rlAuRef:this.rlAuRef, rlMuRef:this.rlMuRef, rlMuIn:this.rlMuIn, rlCvRef:this.rlCvRef, rlPhRef:this.rlPhRef, rlDown:this.rlDown, rlMove:this.rlMove, rlUp:this.rlUp,
-      rlBack:() => this.setStep('skim'), ...this.rlCutVals(), ...this.rlRenderVals()};
+      rlBack:() => this.setStep('skim'), ...this.rlCutVals(), ...this.rlRenderVals(), ...this.trVals()};
   }
   rlCutVals() {
     const n = this.rlLanes(), on = this.rlLane || 0, tc = x => Component.tcF(x, 30).replace(/:\d\d$/, '');
@@ -8551,7 +8803,7 @@ void main() {
     if (v.isSkim && has && st.evHeld) { v.hints = [{k:'← →', t:'a third of a stop'}, {k:'⇧← →', t:'a stop'}, {k:'scroll', t:'freely'}, {k:'let go', t:'done'}, {k:'⌥E', t:'back to 0'}]; v.hintLead = 'Exposure · ' + this.plural(this.evS ? this.evS.ids.length : 0, 'clip'); }
     else if (v.isSkim && has && !st.held) { const nh = this.cvGrid() ? this.cvHints() : this.navHints(); v.hints = nh.list; v.hintLead = nh.lead; }
     Object.assign(v, this.cmpVals());
-    if (v.isReel) { Object.assign(v, this.rlVals()); v.hints = [{k:'space', t:'play'}, {k:'← →', t:'shot'}, ...(v.rlSnapOn ? [{k:'B', t:'on the beat'}] : []), {k:'esc', t:'back to Skim'}]; v.hintLead = 'Reel'; }
+    if (v.isReel) { Object.assign(v, this.rlVals()); v.hints = [{k:'space', t:'play'}, {k:'← →', t:'shot'}, ...(v.trOn ? [{k:'I O', t:'loop'}, {k:'J L', t:'shuttle'}] : []), ...(v.rlSnapOn ? [{k:'B', t:'on the beat'}] : []), {k:'esc', t:'back to Skim'}]; v.hintLead = 'Reel'; }
     if (v.isExport) {
       const x = this.buildX(), ex = st.ex, G = this.G || [];
       v.exRows = [

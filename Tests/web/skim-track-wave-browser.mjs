@@ -1,0 +1,154 @@
+// Skim's sound track, slice 1 (docs/video/TRACKS.md), in a real browser: the web preview build in headless Chromium over
+// clips made here with ffmpeg and a 5 min stereo song. On the Reel the song draws under the lanes, wide, with a ruler;
+// ⌃-wheel (a pinch) zooms about the pointer, a wheel pans, ⌘= ⌘− and the − + Fit buttons zoom; a drag on it plays the
+// sound under the pointer; I and O set a loop that Space plays round; J and L shuttle. The numbers the owner set:
+// the waveform of a 5 min song draws in ≤ 150 ms, zoom / pan p95 ≤ 16 ms, pointer → sound ≤ 1 frame. Bounded (180 s).
+//
+//   node Tests/web/skim-track-wave-browser.mjs        # needs ffmpeg and Playwright's Chromium; LUMINA_SHOT=<png> keeps a picture
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { pw, ROOT, deadline } from './lib.mjs';
+
+deadline('skim-track-wave-browser', 180);
+const T = fs.mkdtempSync(path.join(os.tmpdir(), 'skim-track-')), page = path.join(T, 'preview.html');
+execFileSync('python3', [path.join(ROOT, 'Scripts/build-skim-preview.py'), page], {stdio:'ignore'});
+const dir = path.join(T, 'dump'); fs.mkdirSync(dir, {recursive:true});
+[2, 2, 2].forEach((s, i) => execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=24:duration=' + s, '-vf', 'hue=h=' + (i + 1) * 60, '-c:v', 'libvpx-vp9', '-b:v', '200k', path.join(dir, 'C000' + (i + 1) + '.webm')]));
+// 5 min stereo at 44.1 kHz: a kick every half second (120 bpm) on the left, a tone that swells on the right
+const song = path.join(T, 'Five Minutes.flac');
+execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', "aevalsrc='0.8*exp(-30*mod(t,0.5))*sin(2*PI*60*t)|0.4*(0.5+0.5*sin(2*PI*t/20))*sin(2*PI*330*t)':s=44100:d=300", '-c:a', 'flac', song]);
+
+let fails = 0; const ok = (c, what) => { console.log((c ? 'ok    ' : 'FAIL  ') + what); if (!c) fails++; };
+const pct = (A, q) => { const s = A.slice().sort((a, b) => a - b); return s.length ? s[Math.min(s.length - 1, Math.floor(q * s.length))] : NaN; };
+const b = await pw.chromium.launch({executablePath:process.env.CHROMIUM || undefined, args:['--autoplay-policy=no-user-gesture-required']});
+const p = await (await b.newContext({viewport:{width:1440, height:1000}})).newPage(), errs = []; p.on('pageerror', e => errs.push(String(e)));
+await p.goto('file://' + page); await p.waitForTimeout(800);
+await p.setInputFiles('input[type=file]', dir);
+for (let k = 0; k < 60; k++) { await p.waitForTimeout(500); if (await p.evaluate(() => { try { const a = JSON.parse(localStorage.getItem('lumina-skim:clock') || '[]')[0]; return !!(a && a.done != null); } catch (x) { return false; } })) break; }
+await p.evaluate(() => { const b = document.querySelector('[data-lumina="sort-now"]'); if (b) b.click(); }); await p.waitForTimeout(400);
+await p.mouse.click(2, 600); await p.waitForTimeout(200);
+// a range on each clip: the Viewer, I at the start (a range to the clip's end), → the next clip
+for (let k = 0; k < 4 && !(await p.$('[data-lumina="viewer-top"]')); k++) { await p.keyboard.press('Enter'); await p.waitForTimeout(600); }
+for (let i = 0; i < 3; i++) { await p.keyboard.press('i'); await p.waitForTimeout(250); await p.keyboard.press('ArrowRight'); await p.waitForTimeout(400); }
+const R = await p.evaluate(() => JSON.parse(JSON.stringify(window.luminaSkimDebug('ranges'))));
+ok(Object.keys(R).length >= 2, 'ranges picked in the Viewer: ' + Object.keys(R).length);
+await p.keyboard.press('Meta+3'); await p.waitForTimeout(800);
+const has = s => p.evaluate(s => !!document.querySelector(s), s), dbg = () => p.evaluate(() => JSON.parse(JSON.stringify(window.luminaSkimDebug('track'))));
+ok(await has('[data-lumina="reel"]') && !(await has('[data-lumina="reel-empty"]')), 'the Reel holds the shots');
+ok(await has('[data-lumina="track-none"]') && !(await has('[data-lumina="reel-track"]')), 'no music: one visible place that says Music… draws it here');
+
+// the song: decoded, its pyramid built, drawn
+await p.setInputFiles('[data-lumina="reel-music-input"]', song);
+let d = null; for (let k = 0; k < 80; k++) { await p.waitForTimeout(250); d = await dbg(); if (d.song && d.song.peaks && d.stats.paint.length) break; }
+ok(d.song && d.song.peaks && d.song.ch === 2 && Math.abs(d.song.dur - 300) < 0.2, 'the song is read: ' + JSON.stringify(d.song));
+ok(await has('[data-lumina="reel-track"]') && await has('[data-lumina="track-canvas"]') && !(await has('[data-lumina="track-none"]')), 'the track draws under the lanes');
+const wave = await p.evaluate(() => { const r = document.querySelector('[data-lumina="track-wave"]').getBoundingClientRect(), s = document.querySelector('[data-lumina="reel-strip"]').getBoundingClientRect(); return {x:r.x, y:r.y, w:r.width, h:r.height, sw:s.width}; });
+ok(wave.w >= wave.sw - 1 && wave.h >= 120, 'wide (' + Math.round(wave.w) + ' px, the band’s width) and tall (' + Math.round(wave.h) + ' px)');
+// pixels: two rows of sound (stereo), the ruler's labels
+const ink = await p.evaluate(() => { const c = document.querySelector('[data-lumina="track-canvas"]'), g = c.getContext('2d'), d = g.getImageData(0, 0, c.width, c.height).data, rows = new Array(c.height).fill(0);
+  for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x += 2) { const i = (y * c.width + x) * 4; if (d[i] > 150 && d[i + 3] > 80) rows[y]++; } return {h:c.height, rows}; });
+const dpr = ink.h / wave.h, top = ink.rows.slice(Math.round(22 * dpr), Math.round(76 * dpr)).reduce((a, b) => a + b, 0), bot = ink.rows.slice(Math.round(78 * dpr), Math.round(130 * dpr)).reduce((a, b) => a + b, 0);
+ok(top > 500 && bot > 500, 'both channels drawn (ink ' + top + ' / ' + bot + ')');
+const first = d.song.peaksMs + d.stats.paint[d.stats.paint.length - 1];
+ok(first <= 150, 'a 5 min song: pyramid ' + d.song.peaksMs.toFixed(1) + ' ms + draw ' + d.stats.paint[d.stats.paint.length - 1].toFixed(1) + ' ms = ' + first.toFixed(1) + ' ms ≤ 150 (decode ' + Math.round(d.song.decodeMs) + ' ms, reported)');
+ok(Math.abs(d.view.a - d.full.a) < 1e-6 && Math.abs(d.view.b - 300) < 0.5, 'it opens on the whole song: ' + JSON.stringify(d.view));
+const spanT = () => p.evaluate(() => document.querySelector('[data-lumina="track-span"]').textContent);
+ok(/^5:00 across$/.test(await spanT()), 'it says how much is across: ' + await spanT());
+
+// zoom: ⌃-wheel about the pointer, then a plain wheel pans; ⌘= ⌘− and the buttons
+const cx = wave.x + wave.w * 0.25, cy = wave.y + 60, before = (await dbg()).view, under = before.a + 0.25 * (before.b - before.a);
+await p.mouse.move(cx, cy); await p.keyboard.down('Control');
+for (let i = 0; i < 40; i++) { await p.mouse.wheel(0, -40); }
+await p.keyboard.up('Control'); await p.waitForTimeout(100);
+d = await dbg(); const z = d.view, at = z.a + 0.25 * (z.b - z.a);
+ok(z.b - z.a < 5, 'pinch (⌃-wheel) zooms in to a few beats: ' + (z.b - z.a).toFixed(2) + ' s across');
+ok(Math.abs(at - under) < 0.05, 'the time under the pointer stays under it (' + under.toFixed(3) + ' → ' + at.toFixed(3) + ')');
+for (let i = 0; i < 40; i++) await p.mouse.wheel(0, 30);
+await p.waitForTimeout(100); d = await dbg();
+ok(d.view.a > z.a && Math.abs((d.view.b - d.view.a) - (z.b - z.a)) < 1e-6, 'a wheel pans at the same zoom: ' + z.a.toFixed(2) + ' → ' + d.view.a.toFixed(2));
+const zs = d.stats.zoom.slice(-80), p95 = pct(zs, 0.95);
+ok(zs.length >= 80 && p95 <= 16, 'zoom / pan p95 ' + p95.toFixed(2) + ' ms ≤ 16 (p50 ' + pct(zs, 0.5).toFixed(2) + ', ' + zs.length + ' moves)');
+await p.click('[data-lumina="track-fit"]'); d = await dbg(); ok(Math.abs((d.view.b - d.view.a) - (d.full.b - d.full.a)) < 1e-6, 'Fit shows the whole song again');
+await p.click('[data-lumina="track-zoom-in"]'); d = await dbg(); ok(Math.abs((d.view.b - d.view.a) - (d.full.b - d.full.a) / 2) < 1e-6, '+ halves what is across');
+await p.keyboard.press('Meta+Equal'); d = await dbg(); ok(Math.abs((d.view.b - d.view.a) - (d.full.b - d.full.a) / 4) < 1e-6, '⌘= zooms in again');
+await p.keyboard.press('Meta+Minus'); await p.click('[data-lumina="track-zoom-out"]'); d = await dbg(); ok(Math.abs((d.view.b - d.view.a) - (d.full.b - d.full.a)) < 1e-6, '⌘− and − zoom back out');
+// a frame-by-frame timing of zoom: 60 pinch steps, each to the next frame
+const frames = await p.evaluate(async () => { const el = document.querySelector('[data-lumina="track-wave"]'), r = el.getBoundingClientRect(), out = []; let last = performance.now();
+  for (let i = 0; i < 60; i++) { el.dispatchEvent(new WheelEvent('wheel', {deltaY:i < 30 ? -20 : 20, ctrlKey:true, clientX:r.x + r.width * 0.6, clientY:r.y + 50, bubbles:true, cancelable:true})); await new Promise(f => requestAnimationFrame(f)); const t = performance.now(); out.push(t - last); last = t; } return out; });
+ok(true, 'a pinch frame by frame: p50 ' + pct(frames, 0.5).toFixed(1) + ' ms, p95 ' + pct(frames, 0.95).toFixed(1) + ' ms between frames (reported; headless rAF)');
+
+// scrub: a drag plays the sound under the pointer, the playhead follows it
+await p.click('[data-lumina="track-fit"]'); await p.click('[data-lumina="track-zoom-in"]'); await p.click('[data-lumina="track-zoom-in"]'); await p.click('[data-lumina="track-zoom-in"]');
+d = await dbg(); const v = d.view, nLat = d.stats.lat.length;
+await p.mouse.move(wave.x + 40, wave.y + 60); await p.mouse.down();
+for (let i = 1; i <= 30; i++) { await p.mouse.move(wave.x + 40 + i * 12, wave.y + 60); await p.waitForTimeout(16); }
+const mid = await p.evaluate(() => { const h = document.querySelector('[data-lumina="track-head"]'); return {left:parseFloat(h.style.left), shown:h.style.display !== 'none'}; });
+await p.mouse.up(); await p.waitForTimeout(150); d = await dbg();
+const lat = d.stats.lat.slice(nLat), base = d.stats.base.slice(nLat), out = d.stats.out.slice(nLat);
+ok(lat.length >= 25, 'each move plays a grain: ' + lat.length + ' grains');
+ok(mid.shown && Math.abs(mid.left - (40 + 30 * 12)) <= 2, 'the playhead sits under the pointer while dragging (' + mid.left + ' px)');
+const tHere = v.a + (40 + 30 * 12) / wave.w * (v.b - v.a);
+ok(Math.abs(d.t - tHere) < 0.15 || (tHere > d.t && d.t > 0), 'the reel is at the scrubbed time, or its end: ' + d.t.toFixed(2) + ' (' + tHere.toFixed(2) + ')');
+// the page's part: from the pointer event to the grain leaving the audio graph (the handler plus Web Audio's own buffer);
+// the device's output latency after it is the Mac's (reported)
+const l95 = pct(lat, 0.95), b95 = pct(base, 0.95), o95 = pct(out, 0.95);
+ok(l95 + b95 <= 1000 / 60, 'pointer → sound p95 ' + (l95 + b95).toFixed(2) + ' ms ≤ one frame (handler ' + l95.toFixed(2) + ' + audio graph ' + b95.toFixed(2) + '; device output ' + o95.toFixed(2) + ' ms, reported)');
+
+// I / O on the Reel: a loop that Space plays round; esc clears it before it leaves the Reel
+await p.click('[data-lumina="track-fit"]'); await p.keyboard.press('Home'); await p.waitForTimeout(200);
+await p.evaluate(() => { document.activeElement && document.activeElement.blur && document.activeElement.blur(); });
+await p.keyboard.press('ArrowRight'); await p.waitForTimeout(300); await p.keyboard.press('i'); await p.waitForTimeout(150);
+const a0 = (await dbg()).t;
+await p.keyboard.press('ArrowRight'); await p.waitForTimeout(300); await p.keyboard.press('o'); await p.waitForTimeout(150);
+d = await dbg();
+ok(d.sel && d.sel.b - d.sel.a > 0.3 && Math.abs(d.sel.a - a0) < 0.05, 'I then O: a loop on the track (' + JSON.stringify(d.sel) + ')');
+ok(await has('[data-lumina="track-sel"]'), 'the loop is said in the track’s bar');
+const sel = d.sel; await p.keyboard.press('Space');
+let seen = [], wrapped = false; for (let k = 0; k < 40; k++) { await p.waitForTimeout(100); const x = await dbg(); seen.push(x.t); if (k > 0 && x.t < seen[k - 1] - 0.2) wrapped = true; }
+await p.keyboard.press('Space'); await p.waitForTimeout(150);
+ok(seen.every(t => t >= sel.a - 0.05 && t <= sel.b + 0.1), 'Space plays inside the loop only (' + Math.min(...seen).toFixed(2) + ' … ' + Math.max(...seen).toFixed(2) + ')');
+ok(wrapped || sel.b - sel.a > 3.5, 'and round again at its end');
+await p.keyboard.press('Escape'); await p.waitForTimeout(200);
+ok(!(await dbg()).sel && await has('[data-lumina="reel"]'), 'esc clears the loop and stays on the Reel');
+// J / L
+await p.keyboard.press('l'); await p.waitForTimeout(150); d = await dbg(); ok(d.playing && d.rate === 1, 'L plays');
+await p.keyboard.press('l'); await p.waitForTimeout(150); d = await dbg(); ok(d.playing && d.rate === 2, 'L again: 2×');
+await p.keyboard.press('j'); await p.keyboard.press('j'); await p.waitForTimeout(150); d = await dbg(); ok(!d.playing, 'J halves, then stops');
+
+// slice 2: the rows under the waveform. A switch each, beats and bars from the page's own beat, a bar's number plays it
+const rows = () => p.evaluate(() => [...document.querySelectorAll('[data-lumina="track-row"]')].map(b => ({id:b.getAttribute('data-row'), on:b.getAttribute('aria-checked'), t:b.innerText, h:b.getBoundingClientRect().height})));
+let rw = await rows();
+ok(rw.map(r => r.id).join() === 'beats,bars,phrases,loud,sounds,spec' && rw.every(r => r.h >= 28), 'six rows, each a visible switch: ' + rw.map(r => r.t + '=' + r.on).join(' | '));
+ok(rw.find(r => r.id === 'beats').on === 'true' && rw.find(r => r.id === 'bars').on === 'true' && /not measured/.test(rw.find(r => r.id === 'phrases').t), 'beats and bars on; the rest say they are not measured yet');
+const h0 = (await p.evaluate(() => document.querySelector('[data-lumina="track-wave"]').getBoundingClientRect().height));
+await p.click('[data-lumina="track-row"][data-row="loud"]'); await p.waitForTimeout(200);
+const h1 = (await p.evaluate(() => document.querySelector('[data-lumina="track-wave"]').getBoundingClientRect().height));
+ok((await rows()).find(r => r.id === 'loud').on === 'true' && h1 > h0, 'a click shows the loudness row (' + h0 + ' → ' + h1 + ' px)');
+await p.click('[data-lumina="track-row"][data-row="loud"]'); await p.waitForTimeout(200);
+await p.click('[data-lumina="track-row"][data-row="beats"]'); await p.waitForTimeout(200);
+ok((await rows()).find(r => r.id === 'beats').on === 'false', 'and another hides the beats row');
+await p.click('[data-lumina="track-row"][data-row="beats"]'); await p.waitForTimeout(200);
+// ticks on the beats row, every half second (the kick), drawn where the beats are
+await p.click('[data-lumina="track-fit"]'); for (let i = 0; i < 6; i++) await p.click('[data-lumina="track-zoom-in"]');
+d = await dbg(); const vv = d.view;
+const ticks = await p.evaluate(() => { const c = document.querySelector('[data-lumina="track-canvas"]'), g = c.getContext('2d'), dpr = c.width / c.clientWidth, w = c.width; const y = Math.round((18 + 112 + 8 + 14) * dpr), d = g.getImageData(0, y, w, 1).data, xs = []; for (let x = Math.round(110 * dpr); x < w; x++) if (d[x * 4] > 120 && d[x * 4 + 3] > 120 && (!xs.length || x - xs[xs.length - 1] > 2)) xs.push(x / dpr); return {xs, W:c.clientWidth}; });
+const tt = ticks.xs.map(x => vv.a + x / ticks.W * (vv.b - vv.a)), gaps = tt.slice(1).map((t, i) => t - tt[i]);
+ok(tt.length >= 4 && gaps.every(g => Math.abs(g - 0.5) < 0.03), 'the beats row ticks every half second: ' + tt.length + ' ticks, gaps ' + gaps.map(g => g.toFixed(2)).join(' '));
+// a click on bar 3's number plays bar 3: the playhead walks it, then stops at its end
+const bars = await p.evaluate(() => window.luminaSkimDebug('track'));
+const barY = wave.y + 18 + 112 + 8 + 22 + 2 + 11, bar3 = 2 * 2;   // bars start on the first beat (≈0): bar 3 ≈ 4 s
+await p.click('[data-lumina="track-fit"]'); for (let i = 0; i < 5; i++) await p.click('[data-lumina="track-zoom-in"]');
+d = await dbg(); const vb = d.view; await p.mouse.click(wave.x + (4.6 - vb.a) / (vb.b - vb.a) * wave.w, barY); await p.waitForTimeout(400);
+d = await dbg(); const playingBar = d.bar;
+ok(playingBar && playingBar.n === 3, 'a click on bar 3 plays bar 3: ' + JSON.stringify(playingBar));
+const hd = await p.evaluate(() => { const h = document.querySelector('[data-lumina="track-head"]'); return parseFloat(h.style.left); }), hx = (hd / wave.w) * (vb.b - vb.a) + vb.a;
+ok(playingBar && hx > playingBar.a && hx < playingBar.b, 'the playhead walks it (' + hx.toFixed(2) + ' s)');
+await p.waitForTimeout(2200); d = await dbg(); ok(!d.bar, 'and it stops at the bar’s end');
+await p.mouse.click(wave.x + (4.6 - vb.a) / (vb.b - vb.a) * wave.w, barY); await p.waitForTimeout(200); await p.keyboard.press('Escape'); await p.waitForTimeout(150);
+d = await dbg(); ok(!d.bar && await has('[data-lumina="reel"]'), 'esc stops a bar and stays on the Reel');
+if (process.env.LUMINA_SHOT) { await p.click('[data-lumina="track-fit"]'); for (let i = 0; i < 5; i++) await p.click('[data-lumina="track-zoom-in"]'); await p.click('[data-lumina="track-row"][data-row="phrases"]'); await p.mouse.click(wave.x + (4.6 - vb.a) / (vb.b - vb.a) * wave.w, barY); await p.waitForTimeout(600); await p.screenshot({path:process.env.LUMINA_SHOT}); await p.click('[data-lumina="track-row"][data-row="phrases"]'); }
+ok(!errs.length, 'no page errors' + (errs.length ? ': ' + errs.join(' | ') : ''));
+await b.close(); fs.rmSync(T, {recursive:true, force:true});
+process.exit(fails ? 1 : 0);

@@ -1,0 +1,78 @@
+# Skim sound tracks
+
+Owner's design, 2026-12-04: sound gets its own widget, part of the cut's primitive, which you can change on the canvas,
+copy to try alternatives side by side, wide like Audacity, and scrub. It's for calibrating the beat and the sound by eye and by ear.
+
+## The primitive
+
+A cut holds shots and tracks. Today a cut is one lane of the Reel (`rlLanes`: Picks + the variants in `cutV`).
+
+```
+Track = { src: song | clip sound | voice   (a song is keyed by sha256 of its bytes)
+          in, out          seconds of the song used
+          off              reel time the song's `in` plays at (0 = the reel's start)
+          gain             0…1, before the duck under speech
+          pins             [{k, bar} | {k, t}]   shot k starts on bar n, or at song time t
+          layers           which rows are shown: wave beats bars phrases loud labels spec
+          fix              the owner's corrected beats for this song, if any }
+```
+
+- Each lane owns its track. Picks owns one too (`rlTr0`); a variant owns `v.tr`. A new variant copies its lane's track.
+- Saved with the session (`keepTake` → `tr`): the song's name and sha and the fields above. A song whose file is gone
+  after a reload says so on its row (`♪ name · not here`) until Music… finds it again.
+- One undo step per change (`k:'track'`, prev / next per lane): choosing a song, removing it, in / off / gain, the beat
+  snap, a pin, a corrected tick. Selection, zoom and scrub are not steps.
+- The Reel's mix and Render read the lane on show's track. Nothing else changes: `reelGains`, `musicFrom = in`.
+
+## The widget (Reel ▸ under the lanes)
+
+Full width, tall. The lane on show's track, in reel time, on the same playhead as the lanes above it.
+
+- **Waveform:** a min/max envelope per pixel (one row per channel when the song is stereo) from a peak pyramid built
+  once at decode (256 samples a bin, then ×4 per level). Drawing picks the level nearest one bin a pixel. A 5 min song
+  draws in ≤ 150 ms.
+- **Ruler:** time with ticks that fit the zoom (m:ss, then s, then 0.1 s).
+- **Zoom:** from the whole song down to single beats (≥ 1 s across). ⌃-wheel (pinch) zooms about the pointer, a plain
+  wheel / two-finger swipe pans, ⌘= / ⌘− zoom about the playhead. Visible `−  +  Fit` buttons do the same. p95 ≤ 16 ms a frame.
+- **Rows under the waveform,** each with its label on the left, which a click turns on or off (no hidden rows):
+  `beats` (ticks), `bars` (numbered), `phrases` (blocks), `loudness` (short-term LUFS line), `sounds` (wind / voice /
+  birds…), `spectrogram`. A row with nothing measured yet says `not measured`.
+- **Scrub:** a drag on the waveform plays the audio under the pointer while you drag (Web Audio grains of 60 ms from
+  the decoded buffer). From pointer to sound ≤ 1 frame. Space plays and pauses the reel. J / L shuttle as in the Viewer (L
+  plays, then 2× 4× 8×; J halves, then stops, then steps back a second). ← / → step a shot, as before. I / O set a selection on the track, and Space then loops it
+  (esc clears it). A click on a bar number plays that bar.
+
+## Calibration
+
+- **Two beat rows:** `SkimBeats` and `Beat This!`, one above the other, from sound-sync's `skimSound` op, so you can
+  see where they disagree. With no op (the browser preview), one row: the page's own `beatsOf`.
+- **Correct:** drag a tick to move it (one undo step). While the song plays, B taps your own beat: taps that keep a
+  steady time become a beat grid (corrected beats replace the found ones in the snap, the bars and the re-flow).
+  ⇧B removes the corrections for this song. esc during tapping drops the taps.
+- **Answer key:** the corrections per song are `{v:1, sha, name, dur, beats, downbeats, by, at}`. In the app the bridge
+  writes them to the app's container (`videoeval/beats/truth/<sha>.json`), and `Scripts/beats_truth_pull.sh` copies
+  them to `~/LuminaEvidence/videoeval/beats/truth/`, sound-sync's test set. In the browser preview they stay in
+  localStorage. Never in the repo.
+
+## Replicate to test
+
+- **⌘D** duplicates the lane on show with its track (as V does, plus the track).
+- **Another song for a lane** (Music… on that lane, or a file dropped on its row) re-flows the lane: shots pinned to
+  bars move onto the new song's bars, and each shot's length is cut at the bar boundary nearest its own length (the
+  elastic part). Unpinned shots keep the beat snap as today. One undo step.
+- Lanes stack one above another, full width. **Play from here** (⌥Space) plays each lane in turn from the playhead
+  for the same length, so you can compare them by ear. **Fold** keeps one, as today.
+
+## The bridge (sound-sync owns the analysis)
+
+`lumina.video.sound({path} | {name, b64})` → `skimSound`:
+`{v:1, sha, dur, rate, bpm, beats:{skim, beatthis}, downbeats:{skim, beatthis}, bars, phrases:[[a,b]], lufs:{step,
+short, integrated}, labels:[{a,b,kind,p}]}`. Any field may be missing. The page draws only what is there.
+
+## Slices
+
+1. Wide waveform + ruler + zoom + scrub (`Tests/web/skim-track-wave-browser.mjs`).
+2. Beats and bars rows from `beatsOf`.
+3. Per-lane tracks, ⌘D, song swap with the re-flow.
+4. Tap and drag to correct, plus the saved answer key.
+5. Native layers (both beat rows, phrases, loudness, labels) once `skimSound` lands.
