@@ -83,7 +83,7 @@ await key('Space', 300);
 s = await st(); ok(s.large, 'large view open', s);
 const lc = s.cur;
 await key('Meta+Digit4', 400); s = await st();
-ok(s.view === 'export' && !s.large, '⌘4 goes to Save', s);
+ok(s.view === 'export' && !s.large, '⌘4 goes to Export', s);
 await key('Meta+Digit2', 500); s = await st();
 ok(s.view === 'cull' && s.large && s.cur === lc, 'back in Pick, the large view is still open on the same photo', s);
 await key('Escape', 300);
