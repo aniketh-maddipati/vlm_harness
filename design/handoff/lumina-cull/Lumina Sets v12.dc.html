@@ -850,7 +850,7 @@ class Component extends DCLogic {
     if(s.unf) L.push({t:'stacks open'});
     const g=s.open&&G[s.open]; if(g) L.push({t:'stack of '+g.frames.length});
     if(s.bg) L.push({t:'bursts'});
-    if(s.bv) L.push({t:'burst '+(s.bv.i+1)+' / '+s.bv.gids.length});
+    if(s.bv) L.push({t:this.bpWord(s.bv.gids[s.bv.i])+' '+(s.bv.i+1)+' / '+s.bv.gids.length});
     if(s.tv) L.push({t:'view'});
     if(s.large&&B[s.cur]) L.push({t:LuminaV4.fmt.base(B[s.cur].file)});
     return L.length>1?L:[]; }
@@ -1095,7 +1095,7 @@ class Component extends DCLogic {
   // drawn: every frame's picture decoded and the faces panel answered (what the ⏎ → next burst time is measured to)
   bvDrawn(){ const n=document.querySelector('[data-lumina="bv"]'); if(!n) return false; const I=[...n.querySelectorAll('img')], P=n.querySelector('[data-lumina="bv-faces"]'); return I.length>0&&I.every(im=>im.complete&&im.naturalWidth>0)&&!!P&&P.dataset.faces!=='busy'; }
   bvNow(){ const bv=this.state.bv; if(!bv) return null; const ids=this.bvIds(bv), id=this.bvCur(bv), fc=this._fc||{};
-    return {kind:bv.k,i:bv.i,n:bv.gids.length,gid:bv.gids[bv.i],ids:ids.slice(),id,pick:this.bvPick(ids),order:bv.order,only:bv.only,frames:this.data.G[bv.gids[bv.i]].frames.length,faces:id in fc?fc[id]:undefined,drawn:this.bvDrawn(),warm:this._bvImg?[...this._bvImg.keys()]:[]}; }
+    return {kind:bv.k,i:bv.i,n:bv.gids.length,gid:bv.gids[bv.i],word:this.bpWord(bv.gids[bv.i]),ids:ids.slice(),id,pick:this.bvPick(ids),order:bv.order,only:bv.only,frames:this.data.G[bv.gids[bv.i]].frames.length,faces:id in fc?fc[id]:undefined,drawn:this.bvDrawn(),warm:this._bvImg?[...this._bvImg.keys()]:[]}; }
   bvKey(e,k,code,sh,cmd,alt){ const bv=this.state.bv; if(!bv) return false; if(!this.data.G[bv.gids[bv.i]]){ this.setState({bv:null}); return false; } /* the shoot changed under it */ if(cmd||alt) return true; const pd=()=>{ e.preventDefault&&e.preventDefault(); };
     if(k==='Escape'){ pd(); if(!e.repeat) this.bvClose(); return true; }
     if(k==='ArrowLeft'||k==='ArrowRight'){ pd(); this.bvMove(k==='ArrowLeft'?-1:1); return true; }
@@ -1124,7 +1124,7 @@ class Component extends DCLogic {
       :h('div',{'data-lumina':'bv-compare',style:{flex:1,minWidth:0,display:'grid',gridTemplateColumns:'repeat('+ids.length+',minmax(0,1fr))',gap:12}},ids.map(id=>big(id,id===cur)));
     const m0=mk(cur), word=m0==='keep'?h('span',{style:{color:KEEP,fontWeight:700}},'kept'):m0==='out'?h('span',{style:{color:OUT,fontWeight:700}},'not kept'):h('span',{style:{color:'#9A958D'}},'undecided');
     const foot=h('div',{'data-lumina':'bv-foot',style:{flex:'none',display:'flex',alignItems:'center',gap:14,fontFamily:F,fontVariantNumeric:'tabular-nums',fontSize:13,color:'#B8B3AB',minWidth:0}},
-      h('span',{style:{color:'#EFECE6',fontWeight:700,fontSize:15}},'burst '+(bv.i+1)+' / '+bv.gids.length),
+      h('span',{'data-lumina':'bv-burst',style:{color:'#EFECE6',fontWeight:700,fontSize:15}},this.bpWord(bv.gids[bv.i])+' '+(bv.i+1)+' / '+bv.gids.length),
       h('span',{style:{whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}},[bv.say,g.frames.length+' frames'+(g.frames.length>ids.length?' · best '+ids.length:''),bv.order==='eyes'?'eyes open first':'',LuminaV4.fmt.base(f0.file)+(cur===pick?' · pick':'')].filter(Boolean).join(' · ')),word,
       h('span',{style:{flex:1}}),h('span',{style:{color:'#9A958D',whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}},'← → choose · K keep · R not kept · ⏎ next burst · ⇧⏎ back · space '+(bv.k==='one'?'three':'one large')+' · esc back to Sort'));
     return h('div',{key:'bv',style:{position:'absolute',inset:0,display:'flex',flexDirection:'column',gap:14,padding:20,boxSizing:'border-box',animation:'bigIn 160ms cubic-bezier(0.2,0.8,0.2,1)'}},h('div',{style:{flex:1,minHeight:0,display:'flex',gap:16}},body,panel),foot); }
@@ -1181,8 +1181,11 @@ class Component extends DCLogic {
     for(const id of [...W.keys()]) if(!keep.has(id)) W.delete(id); }
   bgDrawn(){ const s=this.state, t=document.querySelector('[data-row] [data-tile="'+s.cur+'"] img'), P=document.querySelector('[data-lumina="bg-faces"]'); if(!t||!P) return false; const r=t.getBoundingClientRect();
     return t.complete&&t.naturalWidth>0&&r.bottom>0&&r.top<window.innerHeight&&P.dataset.faces!=='busy'&&P.dataset.id===s.cur&&[...P.querySelectorAll('img')].every(im=>im.complete&&im.naturalWidth>0); }
+  // the burst pass walks true bursts and the look-alike series the home fold made (Debug, settled once per open): each says which it is
+  bpWord(gid){ const g=gid&&this.data.G[gid]; return g&&g.alike?'series':'burst'; }
+  bpCount(gids){ const n=gids.filter(x=>this.bpWord(x)==='series').length, b=gids.length-n; return [b?b+(b===1?' burst':' bursts'):'',n?n+' series':''].filter(Boolean).join(' · ')||'bursts · 0'; }
   bgNow(){ const s=this.state, bg=s.bg; if(!bg) return null; const i=this.bgIdx(), g=this.data.G[bg.gids[Math.max(0,i)]], fc=this._fc||{}, id=this.bgShown();
-    return {kind:'grid',i,n:bg.gids.length,gid:g?g.gid:null,cur:s.cur,shown:id,pick:g?this.bgPickOf(g):null,frames:g?g.frames.length:0,order:bg.order,only:bg.only,faces:id in fc?fc[id]:undefined,drawn:this.bgDrawn(),large:!!s.large,zoom:!!s.zoom,warm:this._bgImg?[...this._bgImg.keys()]:[]}; }
+    return {kind:'grid',i,n:bg.gids.length,word:g?this.bpWord(g.gid):null,gid:g?g.gid:null,cur:s.cur,shown:id,pick:g?this.bgPickOf(g):null,frames:g?g.frames.length:0,order:bg.order,only:bg.only,faces:id in fc?fc[id]:undefined,drawn:this.bgDrawn(),large:!!s.large,zoom:!!s.zoom,warm:this._bgImg?[...this._bgImg.keys()]:[]}; }
   bgKey(e,k,code,sh,cmd,alt){ const s=this.state, bg=s.bg; if(!bg) return false; if(!bg.gids.some(g=>this.data.G[g])){ this.setState({bg:null}); return false; } /* the shoot changed under it */ if(cmd||alt) return false; const pd=()=>{ e.preventDefault&&e.preventDefault(); };
     if(s.large) return false;   /* the large view and the loupe keep their own keys */
     if(k==='Enter'){ pd(); if(!e.repeat) this.bgGo(sh?-1:1); return true; }
@@ -1205,7 +1208,7 @@ class Component extends DCLogic {
     const pick=g&&g.kind==='burst'&&this.bgPickOf(g)===id, kept=s.marks[id]==='keep'&&!s.flags[id], line=(a,b,c)=>h('div',{style:{display:'flex',justifyContent:'space-between',gap:8,fontFamily:F,fontSize:12,color:c||'#9A958D',fontVariantNumeric:'tabular-nums'}},a,b);
     return h('div',{key:'bg','data-lumina':'bg-faces','data-id':id||'','data-faces':L===undefined?'busy':L===null?'none':String(n),'data-big':big?'1':'0',style:{position:'absolute',inset:0,display:'flex',flexDirection:'column',gap:10,padding:16,boxSizing:'border-box',background:'#33312E',boxShadow:'-1px 0 0 rgba(239,236,230,0.08)'}},
       h('div',{style:{flex:'none',display:'flex',flexDirection:'column',gap:4}},
-        h('div',{'data-lumina':'bg-burst',style:{fontFamily:F,fontSize:14,fontWeight:700,color:'#EFECE6',fontVariantNumeric:'tabular-nums'}},i>=0?'burst '+(i+1)+' / '+bg.gids.length:'bursts · '+bg.gids.length),
+        h('div',{'data-lumina':'bg-burst',style:{fontFamily:F,fontSize:14,fontWeight:700,color:'#EFECE6',fontVariantNumeric:'tabular-nums'}},i>=0?this.bpWord(bg.gids[i])+' '+(i+1)+' / '+bg.gids.length:this.bpCount(bg.gids)),
         line(h('span',{style:{whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}},f?LuminaV4.fmt.base(f.file)+(pick?' · pick':''):''),kept?h('span',{style:{color:KEEP,fontWeight:700}},'kept'):h('span',null,g?g.frames.length+' frames':'')),
         bg.say||bg.order||bg.only?line(h('span',{style:{whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}},[bg.say,bg.order==='eyes'?'eyes open first':'',bg.only==='people'?'with people':''].filter(Boolean).join(' · ')),null):null),
       line(h('span',null,'faces'),h('span',null,L===undefined?'finding…':L===null?'none found here':n?String(n):'none')),

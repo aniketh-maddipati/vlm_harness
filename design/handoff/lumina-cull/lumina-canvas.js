@@ -464,7 +464,7 @@ class Canvas {
       apply(o){ const q={...o,ids:o.ids?this.cvIds(o.ids):null}, r=o.kind==='compare'||o.kind==='one'?this.bvOpen(q):this.bgOpen(q); return {ok:r.ok,said:[r.ok?(r.pending?'looking for faces…':'bursts · '+r.n):r.why]}; },
       describe:o=>('bursts'+(o.kind==='compare'?' side by side':o.kind==='one'?' one at a time':'')+(o.order==='eyes'?' · eyes open first':'')+(o.only==='people'?' · with people':'')).slice(0,40)},
     burstGo:{target:null,change:false,cost:'view',args:{v:'int:-1..1'},need:['v'],can(){ return this.state.bv||this.state.bg?true:'no burst pass open'; },
-      apply(o){ const r=this.state.bv?this.bvGo(o.v):this.bgGo(o.v); return {ok:r.ok,said:[r.ok?'burst '+(r.at+1):r.why]}; },describe:o=>o.v<0?'the burst before':'the next burst'},
+      apply(o){ const r=this.state.bv?this.bvGo(o.v):this.bgGo(o.v); return {ok:r.ok,said:[r.ok?this.bpWord((this.state.bv||this.state.bg).gids[r.at])+' '+(r.at+1):r.why]}; },describe:o=>o.v<0?'the burst before':'the next burst'},
     burstPick:{target:null,change:true,cost:'page',args:{id:'id',v:'enum:keep|out'},need:[],
       can(o){ const s=this.state, bv=s.bv; if(bv) return o.id==null||this.bvIds(bv).includes(String(o.id))?true:'not a frame of this burst'; if(!s.bg) return 'no burst pass open'; return o.id==null||s.bg.set.has(String(o.id))?true:'not a photo of these bursts'; },
       apply(o){ if(this.state.bv){ const r=this.bvDecide(o.v||'keep',o.id!=null?String(o.id):null); return {ok:r.ok,said:[r.ok?(o.v==='out'?'not kept':'kept'):r.why]}; }
