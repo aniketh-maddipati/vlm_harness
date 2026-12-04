@@ -83,7 +83,7 @@ actor SetsAskMatch {
     /// the vectors, and an index from another model is dropped and built again (SHIPPING.md: the Core ML vectors agree
     /// with the server's to cosine 0.999, not to 1e-3 per element, so the two are never mixed).
     struct Kept: Codable {
-        struct Photo: Codable { var p: String, o: Int, l: Int, r: Int; var v: String }   // v: base64 Float16 × dim
+        struct Photo: Codable { var p: String, o: Int, l: Int, r: Int; var v: String }   // v: base64 half floats × dim
         var model: String
         var dim: Int
         var photos: [Photo]
@@ -353,13 +353,35 @@ actor SetsAskMatch {
 
     // MARK: Helpers
 
+    // Half floats through vImage, not Swift's Float16: Float16 has no x86_64 slice, and Release is built universal (ship, 2026-12-03).
     static func halves(_ v: [Float]) -> Data {
-        var h = v.map { Float16($0).bitPattern }
-        return Data(bytes: &h, count: h.count * 2)
+        guard !v.isEmpty else { return Data() }
+        var h = [UInt16](repeating: 0, count: v.count)
+        v.withUnsafeBufferPointer { src in h.withUnsafeMutableBufferPointer { dst in
+            var a = vImage_Buffer(data: UnsafeMutableRawPointer(mutating: src.baseAddress!), height: 1, width: vImagePixelCount(v.count), rowBytes: v.count * 4)
+            var b = vImage_Buffer(data: dst.baseAddress!, height: 1, width: vImagePixelCount(v.count), rowBytes: v.count * 2)
+            _ = vImageConvert_PlanarFtoPlanar16F(&a, &b, vImage_Flags(kvImageNoFlags))
+        } }
+        return h.withUnsafeBytes { Data($0) }
     }
 
     static func floats(_ d: Data) -> [Float] {
-        d.withUnsafeBytes { raw in (0..<(d.count / 2)).map { Float(Float16(bitPattern: raw.loadUnaligned(fromByteOffset: $0 * 2, as: UInt16.self))) } }
+        let n = d.count / 2
+        guard n > 0 else { return [] }
+        var h = [UInt16](repeating: 0, count: n)
+        _ = h.withUnsafeMutableBytes { d.copyBytes(to: $0, count: n * 2) }   // aligned, whatever the Data's own storage is
+        return halfFloats(h)
+    }
+
+    static func halfFloats(_ h: [UInt16]) -> [Float] {
+        guard !h.isEmpty else { return [] }
+        var out = [Float](repeating: 0, count: h.count)
+        h.withUnsafeBufferPointer { src in out.withUnsafeMutableBufferPointer { dst in
+            var a = vImage_Buffer(data: UnsafeMutableRawPointer(mutating: src.baseAddress!), height: 1, width: vImagePixelCount(h.count), rowBytes: h.count * 2)
+            var b = vImage_Buffer(data: dst.baseAddress!, height: 1, width: vImagePixelCount(h.count), rowBytes: h.count * 4)
+            _ = vImageConvert_Planar16FtoPlanarF(&a, &b, vImage_Flags(kvImageNoFlags))
+        } }
+        return out
     }
 
     /// The process's physical footprint in MB (what Activity Monitor calls Memory).
@@ -464,7 +486,7 @@ nonisolated final class SetsAskCoreML: SetsAskEmbedder, @unchecked Sendable {   
         var v = [Float](repeating: 0, count: a.count)
         switch a.dataType {
         case .float32: a.withUnsafeBufferPointer(ofType: Float.self) { p in for i in 0..<v.count { v[i] = p[i] } }
-        case .float16: a.withUnsafeBufferPointer(ofType: Float16.self) { p in for i in 0..<v.count { v[i] = Float(p[i]) } }
+        case .float16: v = Self.halfFloats(a.withUnsafeBufferPointer(ofType: UInt16.self) { Array($0.prefix(v.count)) })
         case .double: a.withUnsafeBufferPointer(ofType: Double.self) { p in for i in 0..<v.count { v[i] = Float(p[i]) } }
         default: for i in 0..<v.count { v[i] = a[i].floatValue }
         }

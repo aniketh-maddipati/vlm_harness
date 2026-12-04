@@ -736,6 +736,25 @@ function canvasAt(words,i,prev){ const w=words[i];
 // Stars and colour labels (Pick only; written to the sidecar as xmp:Rating / xmp:Label): "5 stars to the best of each burst", "3-star these",
 // "label the family formals blue", "blue label the skyline", "no stars", "unlabel these". A star keeps the photo, as the 1–5 keys do.
 const COLOURS={red:'Red',yellow:'Yellow',green:'Green',blue:'Blue',purple:'Purple',violet:'Purple'};
+// Bands (owner 2026-12-03, "put all the people on top and non people below"): the photos named in one band, the rest in another, nothing hidden;
+// the canvas draws them with a divider each (luminaCanvas.arrange({bands}), Fable's). The parse passes the words' intent, say: 'split' when they place
+// the photos (on top, below, split, separate), null when they only order them (first, then the rest): the canvas picks split or highlight.
+// "… and non people below" after "people on top" is the same split said twice, read as one. "separate X from Y": Y is a band of its own (band2).
+const BANDREST=/^(the rest|rest|everything else|everything|the others|others|all the rest|all else|the remainder)$/, BANDLOW=/^(below|underneath|beneath|after|last|at the bottom|on the bottom|down below|at the end)$/;
+function bandsAt(words,i,prev){ const w=words[i], nx=words[i+1]||'', at=(k,n)=>words.slice(k,k+n).join(' '), sc=prev&&prev.t==='scope', bursts=words.some(x=>/^bursts?$/.test(x));
+  const tail=k=>{ /* "and non people below", "then the rest", ", the rest after": the other half said, taken in */ let j=k; if(/^(and|then|with|,)$/.test(words[j]||'')) j++; if(words[j]==='then') j++;
+    for(let L=1;L<=5&&j+L<=words.length;L++){ const lo=[2,1].find(n=>BANDLOW.test(at(j+L,n))); if(lo&&j>k) return j+L+lo-k; if(BANDREST.test(at(j,L))&&j+L===words.length&&j>k) return j+L-k; }
+    if(j>k&&[3,2,1].some(n=>BANDREST.test(at(j,n))&&j+n===words.length)) return words.length-k; return 0; };
+  const up=[['on','top'],['at','the','top'],['up','top'],['on','the','top'],['to','the','top'],['above','the','rest'],['above','everything','else'],['above','the','others']].find(p=>at(i,p.length)===p.join(' '));
+  if(up&&sc){ const n=up.length; return {tok:{t:'arr',k:'bands',v:{first:true,say:'split'},say:'on top'},len:n+tail(i+n)}; }
+  const dn=[['at','the','bottom'],['on','the','bottom'],['below','the','rest'],['under','the','rest'],['below'],['underneath']].find(p=>at(i,p.length)===p.join(' '));
+  if(dn&&sc&&(i+dn.length===words.length||/^(and|then)$/.test(words[i+dn.length]||''))){ const n=dn.length; return {tok:{t:'arr',k:'bands',v:{first:false,say:'split'},say:'at the bottom'},len:n+tail(i+n)}; }
+  if(w==='first'&&sc&&!bursts){ const t=tail(i+1); if(t||i+1===words.length) return {tok:{t:'arr',k:'bands',v:{first:true,say:null},say:'first'},len:1+t}; } // people first, then the rest
+  if(w==='last'&&sc&&!bursts&&(i+1===words.length||/^(and|then)$/.test(nx))) return {tok:{t:'arr',k:'bands',v:{first:false,say:null},say:'last'},len:1+tail(i+1)};
+  if((w==='split'||w==='divide'||w==='sort')&&/^(by|into|on)$/.test(nx)&&!/^(day|days|camera|cameras|lens|lenses|time|hour|scene|scenes|source|similar|focus)$/.test(words[i+2]||'')) return {tok:{t:'arr',k:'bands',v:{first:true,say:'split'},say:'split'},len:2+(words[i+2]==='the'?1:0)};
+  if(w==='separate'||(w==='split'&&/^(out|off)$/.test(nx)&&words[i+2]!=='of')) return {tok:{t:'arr',k:'bands',v:{first:true,say:'split'},say:'split'},len:w==='separate'&&/^(out|off)$/.test(nx)?2:w==='split'?2:1};
+  if(prev&&(w==='from'||w==='and')&&words.slice(0,i).some(x=>x==='separate')){ const r=[3,2,1].find(n=>BANDREST.test(at(i+1,n))&&i+1+n===words.length); if(r) return {len:1+r}; if(w==='from') return {two:true,len:1}; } // separate X from the rest: X and the rest; from Y: Y a band too
+  return null; }
 function rateAt(words,i,eat){ const w=words[i], nx=words[i+1]||'', num=x=>/^[0-5]$/.test(x)?+x:x==='zero'||x==='no'?0:NUMW.indexOf(x)>=0&&NUMW.indexOf(x)<5?NUMW.indexOf(x)+1:-1;
   const one=/^([0-5])-?stars?$/.exec(w); if(one) return {tok:{t:'arr',k:'rate',v:+one[1],say:one[1]+' stars'},len:1};
   if(/^stars?$/.test(nx)&&num(w)>=0) return {tok:{t:'arr',k:'rate',v:num(w),say:num(w)?num(w)+' stars':'no stars'},len:2};
@@ -746,7 +765,7 @@ function rateAt(words,i,eat){ const w=words[i], nx=words[i+1]||'', num=x=>/^[0-5
   return null; }
 function parse(text,ctx){
   ctx=ctx||{}; const raw=String(text||''), open=raw.length>0&&!/\s$/.test(raw);
-  const words=raw.toLowerCase().replace(/[,;.!?]+(?=\s|$)/g,' ').replace(/[,;]+/g,' ').replace(/\b(lamp|street) (posts?|lights?)\b/g,(m,a,b)=>a==='lamp'?'lamppost':'streetlights').split(/\s+/).filter(Boolean).flatMap(w=>{ const m=/^(\d+|[a-z]{2,})(and|then)$/.exec(w); return m&&!KNOWN(ctx).has(w)&&(/^\d/.test(m[1])||KNOWN(ctx).has(m[1]))?[m[1],m[2]]:[w]; }) /* a word run into the next: towerand, 2and, itand */, toks=[]; let tail='', not=false, or=false;
+  const words=raw.toLowerCase().replace(/[,;.!?]+(?=\s|$)/g,' ').replace(/[,;]+/g,' ').replace(/\b(lamp|street) (posts?|lights?)\b/g,(m,a,b)=>a==='lamp'?'lamppost':'streetlights').split(/\s+/).filter(Boolean).flatMap(w=>{ const m=/^(\d+|[a-z]{2,})(and|then)$/.exec(w); return m&&!KNOWN(ctx).has(w)&&(/^\d/.test(m[1])||KNOWN(ctx).has(m[1]))?[m[1],m[2]]:[w]; }) /* a word run into the next: towerand, 2and, itand */, toks=[]; let tail='', not=false, or=false, band2=false;
   // a camera, lens or source by its name: the whole name (up to three words), or a part that fits only one
   const NAMES=[['bodies','body'],['lenses','lens'],['sources','src']].flatMap(([list,k])=>(ctx[list]||[]).map(x=>({k,v:x,n:norm(x)})));
   const tokOf=x=>({t:'scope',k:x.k,v:x.v,say:String(x.v).toLowerCase()});
@@ -768,7 +787,7 @@ function parse(text,ctx){
     return null; };
   const TAGS=ctx.tags||[], tagAt=i=>{ for(const L of [3,2,1]){ if(i+L>words.length) continue; const p=words.slice(i,i+L).join(' '), t=TAGS.includes(p)?p:(/s$/.test(p)&&TAGS.includes(p.slice(0,-1))?p.slice(0,-1):/es$/.test(p)&&TAGS.includes(p.slice(0,-2))?p.slice(0,-2):null); if(t) return {tok:{t:'scope',k:'tag',v:t,say:t,w:p},len:L}; } return null; };
   const sceneAt=i=>{ const w=words[i], L=WORDS.scene[w]||WORDS.scene[w.replace(/s$/,'')]; if(!L) return null; const hit=L.filter(t=>TAGS.includes(t)); return hit.length?hit.map(t=>({t:'scope',k:'tag',v:t,say:t,w})):null; };
-  const scope=t=>{ const orw=t.orw, n=not; if(orw) delete (t=Object.assign({},t)).orw; toks.push(Object.assign({},t,{not:orw?toks[toks.length-1].not:n},(orw||or)&&toks.length&&toks[toks.length-1].t==='scope'?{or:true}:{})); if(!orw){ not=false; or=false; } };
+  const scope=t=>{ if(band2) t=Object.assign({},t,{band:2}); const orw=t.orw, n=not; if(orw) delete (t=Object.assign({},t)).orw; toks.push(Object.assign({},t,{not:orw?toks[toks.length-1].not:n},(orw||or)&&toks.length&&toks[toks.length-1].t==='scope'?{or:true}:{})); if(!orw){ not=false; or=false; } };
   // how each word was read, for the line to paint as it is typed: scope / verb / arr, 'fill' (a word that only joins), 'unknown', 'live' (still being typed)
   const kinds=words.map(()=>'fill'), own=words.map(()=>-1); let i0=0, n0=0, sig0=''; // own: which of toks each word went into (-1: none), so a part of the phrase can be taken out again
   const mark=i=>{ const L=toks[toks.length-1], sig=L?JSON.stringify(L):''; let k='fill'; if(toks.length>n0) k=L.t==='unknown'?(L.live?'live':'unknown'):L.t; else if(L&&toks.length===n0&&sig!==sig0) k=L.t; /* a number or a "by" word taken into the word before */ for(let j=i0;j<i;j++){ kinds[j]=k; own[j]=k==='fill'?-1:toks.length-1; } i0=i; n0=toks.length; sig0=sig; };
@@ -778,6 +797,7 @@ function parse(text,ctx){
     if(eat.has(i)){ i++; continue; }
     if(!S){ const rl=rateAt(words,i,eat); if(rl){ toks.push(rl.tok); i+=rl.len; continue; } } // stars and colour labels: 5 stars, 3-star, label … blue, blue label, unlabel
     if(S&&S.read){ const r=S.read(words,i,ctx); if(r){ scope(r.tok); i+=r.len; continue; } } // the surface's own readings: a length, a frame rate
+    if(!S){ const bd=bandsAt(words,i,prev); if(bd){ if(bd.tok) toks.push(bd.tok); if(bd.two) band2=true; i+=bd.len; continue; } } // X on top, X first then the rest, split by X, separate X from Y: bands (the canvas's split)
     if(!S){ const cr=canvasAt(words,i,prev); if(cr){ if(cr.tok) toks.push(cr.tok); else if(cr.into) Object.assign(prev,cr.into); i+=cr.len; continue; } } // the canvas's moves said with a number: 3 per row, every 20 minutes, go to 9:30
     if(/^[+-]?\d+(\.\d+)?$/.test(w)){ // a number belongs to the verb before it: best 5, warmer 300
       if(prev&&prev.t==='verb'&&(prev.k==='best'||prev.k==='look')&&prev.n==null){ prev.n=Math.abs(+w); i++; continue; } }
@@ -835,6 +855,7 @@ function paint(text,ctx){ const raw=String(text||''), P=parse(raw,ctx), parts=ra
 function statement(toks){
   const scope=[],unknown=[],arr={}; let verb=null;
   for(const t of toks){
+    if(t.t==='scope'&&t.band===2){ const B=arr.bands||(arr.bands={first:true,say:'split'}), O=B.other||(B.other=[]); O.push({k:t.k,v:t.v,not:!!t.not}); continue; }
     if(t.t==='scope'){ if(!scope.some(s=>s.k===t.k&&s.v===t.v&&s.not===!!t.not)) scope.push(t.or?{k:t.k,v:t.v,not:!!t.not,or:true}:{k:t.k,v:t.v,not:!!t.not}); }
     else if(t.t==='verb'){ const v={k:t.k}; if(t.v!==undefined) v.v=t.v;
       if(t.k==='best') v.n=t.n==null?(t.one?1:null):t.n; if(t.k==='group') v.by=t.by||null;
@@ -844,11 +865,11 @@ function statement(toks){
       if(verb&&verb.k==='group'&&v.k!=='show'&&v.k!=='group'){ if(verb.by) arr.groupBy=verb.by; verb=v; continue; }
       if(!verb||verb.k==='show'||t.k!=='show') verb=v; } // "show" never replaces a verb that changes something
     else if(t.t==='arr'&&t.cv){ const C=arr.canvas||(arr.canvas=[]), L=C[C.length-1]; if(t.k==='zoom'&&typeof t.v==='number'&&L&&L.k==='zoom'&&typeof L.v==='number') L.v+=t.v; else C.push({k:t.k,v:t.v===undefined?null:t.v}); } // the canvas's moves, in the order said: bigger bigger is two steps
-    else if(t.t==='arr'){ if(t.k==='each') arr.each=t.v==='row'?'row':true; else if(t.k==='group') arr.groupBy=t.v; else if(t.k==='order') arr.orderBy=t.v==null?null:t.v; else if(t.k==='mark') arr.mark=t.v; else if(t.k==='rate') arr.rate=t.v; else if(t.k==='label') arr.label=t.v; else if(t.k==='mode') arr.mode=t.v; else if(t.k==='lock') arr.lock=t.v; else if(t.k==='tie') arr.tie=true; else if(t.k==='edge') arr.edge=t.v; else if(t.k==='view') arr.view=t.v; else if(t.k==='bv'){ const B=arr.bv||(arr.bv=[]); if(!B.includes(t.v)) B.push(t.v); } }
+    else if(t.t==='arr'){ if(t.k==='each') arr.each=t.v==='row'?'row':true; else if(t.k==='group') arr.groupBy=t.v; else if(t.k==='order') arr.orderBy=t.v==null?null:t.v; else if(t.k==='mark') arr.mark=t.v; else if(t.k==='rate') arr.rate=t.v; else if(t.k==='label') arr.label=t.v; else if(t.k==='mode') arr.mode=t.v; else if(t.k==='lock') arr.lock=t.v; else if(t.k==='tie') arr.tie=true; else if(t.k==='edge') arr.edge=t.v; else if(t.k==='bands') arr.bands=Object.assign({},t.v,arr.bands&&arr.bands.other?{other:arr.bands.other}:{}); else if(t.k==='view') arr.view=t.v; else if(t.k==='bv'){ const B=arr.bv||(arr.bv=[]); if(!B.includes(t.v)) B.push(t.v); } }
     else unknown.push(t.w);
   }
   { const narrow=scope.some(c=>c.k==='hi'&&!c.not&&c.v!=='blown'); if(narrow) for(let k=scope.length-1;k>=0;k--) if(scope[k].k==='hi'&&!scope[k].not&&scope[k].v==='blown'){ const was=scope[k]; scope.splice(k,1); if(!was.or&&scope[k]&&scope[k].or) delete scope[k].or; } } // blown but fixable is fixable
-  const A2={}; for(const k of ['each','edge','groupBy','orderBy','tie','mark','mode','lock','canvas','view','bv','rate','label']) if(k in arr) A2[k]=arr[k]; // one key order, so a statement reads back equal
+  const A2={}; for(const k of ['each','edge','groupBy','orderBy','tie','mark','mode','lock','canvas','view','bv','rate','label','bands']) if(k in arr) A2[k]=arr[k]; // one key order, so a statement reads back equal
   if(A2.each&&verb&&verb.k==='best'&&verb.n===1) verb.n=null;
   if(verb&&verb.k==='best'&&verb.n==null&&!A2.each){ verb={k:'show'}; if(!('orderBy' in A2)) A2.orderBy='sharp'; } // best takes for the bund: those, best first // the best one of each burst is one per burst, not one in all
   if((!verb||verb.k==='show')&&A2.groupBy){ verb={k:'group',by:A2.groupBy}; delete A2.groupBy; } // "no two alike" alone is the grouping itself
@@ -1062,6 +1083,14 @@ function plan(st,items,ctx){
     const grp=[]; for(const c of st.scope){ if(c.or&&grp.length) grp[grp.length-1].push(c); else grp.push([c]); } // people on the bund: what each part finds alone
     if(!d&&grp.length>1){ const each=grp.map(g=>chipText(Object.assign({},g[0],{or:false}))+(g.length>1?' …':'')+' '+items.filter(it=>matches(it,g,ctx)).length); return no(each.join(' and ')+' — no photo is '+(grp.length===2?'both':'all of these')); }
     return no(d?(ctx.day0==null?'no photo has a date':d.v<1||d.v>ctx.days?'the shoot has '+ctx.days+' day'+(ctx.days===1?'':'s'):'day '+d.v+' is '+dateOf(ctx,d.v)+': no photos that day'):st.scope.length&&st.scope.every(c=>c.k==='seen'&&c.v===false&&!c.not)?'nothing missed · every row seen':st.scope.length&&st.scope.every(c=>c.k==='rowkept'&&c.v===false&&!c.not)?'every row has a keeper':'no photos match'); }
+  if(A.bands&&(v.k==='show'||v.k==='group')){ // bands: the photos named, then (separate X from Y) Y's, then the rest; every photo on screen in one, none hidden
+    if(!st.scope.length) return no('on top: which photos? people on top, the dark ones first');
+    const B=A.bands, pool=ctx.view?items.filter(it=>ctx.view.has(it.id)):items, X=new Set(r.ids), xs1=pool.filter(it=>X.has(it.id)).map(it=>it.id);
+    const ys=B.other&&B.other.length?pool.filter(it=>!X.has(it.id)&&matches(it,B.other,ctx)).map(it=>it.id):[], Ys=new Set(ys), rest=pool.filter(it=>!X.has(it.id)&&!Ys.has(it.id)).map(it=>it.id);
+    if(!xs1.length) return no('none'); const sc1=st.scope.filter(c=>!(c.k==='where'&&c.v==='all'))||[], nm=(sc1.length?sc1:st.scope).map(chipText).join(', '), yw=B.other&&B.other.length?B.other.map(chipText).join(', '):'';
+    let bands=[{name:nm,ids:xs1}]; if(ys.length) bands.push({name:yw,ids:ys}); if(rest.length) bands.push({name:'the rest',ids:rest}); if(!B.first) bands=[...bands.slice(1),bands[0]];
+    xo.unshift({op:'bands',bands,say:B.say==null?null:B.say,first:!!B.first}); xu.unshift({op:'bands',restore:true});
+    xs.unshift(bands.map(b=>b.name+' · '+b.ids.length).join(' / ')); return plus({ok:true,why:'',ops:[],undo:[],n:xs1.length,report:''}); }
   if(v.k==='show'&&A.view&&!st.scope.length&&!(st.arr&&(st.arr.edge||st.arr.each==='row'))) return plus({ok:true,why:'',ops:[],undo:[],n,report:''}); // "slideshow of these": the view alone, on what shows
   if(v.k==='show') return plus(st.scope.length||(st.arr&&(st.arr.edge||st.arr.each==='row'))?{ok:true,why:'',ops:[{op:'view',ids:r.ids}],undo:[{op:'view',restore:true}],n,report:'show '+[st.scope.length?who:'',st.arr&&st.arr.edge?edgeSay(st.arr.edge):'',st.arr&&st.arr.each==='row'?'first pass':''].filter(Boolean).join(', ')+' · '+photos(n)}:{ok:true,why:'',ops:[],undo:[],n,report:''});
   if(v.k==='keep'||v.k==='best'||v.k==='drop'){ const want=v.k!=='drop', ids=r.set.filter(it=>!!it.kept!==want).map(it=>it.id);
