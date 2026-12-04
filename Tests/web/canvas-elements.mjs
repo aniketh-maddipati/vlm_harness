@@ -24,9 +24,9 @@ const see = sel => L(sel => { const n = document.querySelector(sel); if (n) n.sc
 const blur = () => L(() => document.activeElement && document.activeElement.blur());
 
 // 1. the catalogue and the checker
-ok(JSON.stringify(await L(() => window.luminaCanvas.elements())) === JSON.stringify(['caption', 'pill', 'badge', 'pane']), 'the catalogue lists what is built: caption, pill, badge, pane');
+ok(JSON.stringify(await L(() => window.luminaCanvas.elements())) === JSON.stringify(['caption', 'pill', 'badge', 'pane', 'compare']), 'the catalogue lists what is built: caption, pill, badge, pane, compare');
 const no = [[{ kind: 'balloon', at: ids[0] }, /not on the catalogue: balloon/], [{ kind: 'caption', at: ids[0], text: 'x', n: 3 }, /a caption takes no n/], [{ kind: 'caption', at: ids[0] }, /a caption needs text/],
-  [{ kind: 'pill', at: ids[0] }, /a pill needs n or text/], [{ kind: 'pill', at: 'nope', n: 1 }, /nothing at nope/], [{ kind: 'pill', at: ids[0], n: 1, colour: 'red' }, /el takes no colour/], [{ at: ids[0], text: 'x' }, /el needs kind/], [{ kind: 'caption', at: ids[0], text: 7 }, /text is not str/], [{ kind: 'badge', at: ids[0] }, /a badge needs n/], [{ kind: 'badge', at: 'row:' + ids[0], n: 2 }, /a badge goes on a photo or a stack/], [{ kind: 'badge', at: ids[0], n: 2, text: 'x' }, /a badge takes no text/], [{ kind: 'pane' }, /a pane needs ids/], [{ kind: 'pane', ids: ['nope'] }, /a pane needs photos/], [{ kind: 'pane', ids: [ids[0]], at: ids[0] }, /a pane takes no at/]];
+  [{ kind: 'pill', at: ids[0] }, /a pill needs n or text/], [{ kind: 'pill', at: 'nope', n: 1 }, /nothing at nope/], [{ kind: 'pill', at: ids[0], n: 1, colour: 'red' }, /el takes no colour/], [{ at: ids[0], text: 'x' }, /el needs kind/], [{ kind: 'caption', at: ids[0], text: 7 }, /text is not str/], [{ kind: 'badge', at: ids[0] }, /a badge needs n/], [{ kind: 'badge', at: 'row:' + ids[0], n: 2 }, /a badge goes on a photo or a stack/], [{ kind: 'badge', at: ids[0], n: 2, text: 'x' }, /a badge takes no text/], [{ kind: 'pane' }, /a pane needs ids/], [{ kind: 'pane', ids: ['nope'] }, /a pane needs photos/], [{ kind: 'pane', ids: [ids[0]], at: ids[0] }, /a pane takes no at/], [{ kind: 'compare', ids: [ids[0]] }, /compare takes 2 to 4/], [{ kind: 'compare', ids: ids.slice(0, 5) }, /compare takes 4 at most/]];
 for (const [o, re] of no) { const r = await el(o); ok(r && r.ok === false && re.test(r.why), 'refused: ' + JSON.stringify(o) + ' → ' + (r && r.why), r); }
 await wait(200);
 ok((await els()).length === 0 && (await nodes()).length === 0, 'a refused element draws nothing');
@@ -113,6 +113,18 @@ if (REC) await wait(1500);
 await blur(); await key('Escape', 700);
 const after = await L(() => ({ aw: __lumina.logic().state.availW, pad: getComputedStyle(document.querySelector('[data-screen-label="1 Cull"]')).paddingRight, n: document.querySelectorAll('[data-kind="pane"]').length }));
 ok(after.n === 0 && after.pad === '0px' && after.aw === before.aw, 'esc: the pane goes, the canvas widens back', [before, after]);
+
+// 6d. compare: 2–4 photos large on the right half, the canvas narrowed to the left half; it takes the pane's side (one at a time)
+r = await el({ kind: 'pane', ids: [ids[0]] }); r = await el({ kind: 'compare', ids: [ids[5], ids[6], ids[7]], title: 'the burst' }); await wait(900);
+const cg = await L(() => { const n = document.querySelector('[data-kind="compare"]'), sc = document.querySelector('[data-screen-label="1 Cull"]'); if (!n) return null; const r = n.getBoundingClientRect(), b = sc.getBoundingClientRect(), I = [...n.querySelectorAll('img[data-pane]')].map(i => i.getBoundingClientRect()), T = [...document.querySelectorAll('[data-tile]')].map(t => t.getBoundingClientRect());
+  return { w: r.width, half: b.width / 2, x: r.x, scR: b.right, imgs: I.length, big: Math.min(...I.map(i => i.width)), under: T.filter(t => t.right > r.x + 1 && t.left < r.right && t.bottom > r.y && t.top < r.bottom).length, panes: document.querySelectorAll('[data-kind="pane"]').length, n: __lumina.logic().layout().cells.length }; });
+ok(r.ok && r.crumb === 'the burst · 3 side by side' && cg && cg.imgs === 3 && cg.panes === 0 && Math.abs(cg.w - (cg.half - 12)) <= 4 && cg.big > 250, 'compare: three photos large on the right half, the pane it replaced gone', [r, cg]);
+ok(cg && cg.under === 0 && cg.n === 9, 'nothing under it, every photo still on the canvas', cg);
+await L(I => document.querySelector('[data-kind="compare"] img[data-pane="' + I[6] + '"]').click(), ids); await wait(400);
+ok(await L(I => { const l = __lumina.logic(); return l.state.cur === I[6] || l.cellIdOf(I[6]) === l.state.cur; }, ids) && await L(I => [...document.querySelectorAll('[data-kind="compare"] img[data-pane]')].filter(i => i.style.boxShadow.includes('239, 236, 230')).map(i => i.dataset.pane).join() === I[6], ids), 'a click on one: the cursor goes to it, that one ringed in the grid');
+if (REC) await wait(1500);
+await blur(); await key('Escape', 700);
+ok(await L(() => !document.querySelector('[data-kind="compare"]') && getComputedStyle(document.querySelector('[data-screen-label="1 Cull"]')).paddingRight === '0px'), 'esc: compare goes, the canvas is whole again');
 
 // 7. chrome ≤ 10 %: a pill on every photo and a caption under every row
 await L(I => { I.forEach((id, k) => window.luminaCanvas.el({ kind: 'pill', at: id, n: k + 1, of: I.length })); }, ids);
