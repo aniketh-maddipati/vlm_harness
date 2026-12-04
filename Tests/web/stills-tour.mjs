@@ -44,7 +44,7 @@ ok(dbg.some(x => /SetsTourRunner\.shared\.attach/.test(x)) && !/SetsTourRunner/.
 
 await wait(1200);
 await L(s => { (0, eval)(s); }, m[1]);
-ok(await L(() => ['begin', 'step', 'end', 'run'].every(k => typeof window.__luminaTour[k] === 'function')), 'window.__luminaTour has begin, step, end, run');
+ok(await L(() => ['begin', 'step', 'end', 'run', 'paint'].every(k => typeof window.__luminaTour[k] === 'function')), 'window.__luminaTour has begin, step, end, run, paint');
 
 const si = process.argv.indexOf('--shots'), shots = si > 0 ? process.argv[si + 1] : null;
 if (shots) fs.mkdirSync(shots, { recursive: true });
@@ -78,4 +78,16 @@ ok(after.hist === before.hist && after.uses === before.uses && !after.own, 'the 
 ok(!after.ask && !after.tv && !after.bg, 'the line at rest, no temp view, no burst pass');
 ok(ms < 60000, 'the whole tour in under 60 s (' + ms + ' ms)');
 ok((await L(() => window.__luminaTour.end())).restored === false, 'end() twice: says it was not begun');
+
+// 02a with the cursor on a photo already kept (e1331df4's live run): ⏎ adds no keeper, the photo under the cursor stays kept
+const pre = await L(() => { const l = __lumina.logic(), id = l.data.order[3], m = l.state.marks; const was = m[id]; l.setState({ marks: Object.assign({}, m, { [id]: 'keep' }), cur: id }); return { id, was: was === undefined ? null : was }; });
+await wait(150);
+const b2 = await L(() => window.__luminaTour.begin());
+await L(() => window.__luminaTour.step(0));
+const k2 = await L(() => window.__luminaTour.step(1));
+await L(() => window.__luminaTour.end());
+ok(k2.pass === true && /\(was kept\)/.test(k2.note), '02a passes when the cursor starts on a photo already kept', k2);
+await L(p => { const l = __lumina.logic(), m = Object.assign({}, l.state.marks); if (p.was == null) delete m[p.id]; else m[p.id] = p.was; l.setState({ marks: m }); }, pre);
+const pt = await L(() => window.__luminaTour.paint(1500));
+ok(pt.raf === true && typeof pt.tiles === 'number' && pt.ms <= 1700, 'paint(): two frames came, the tiles in view decoded, within its limit', pt);
 await finish();

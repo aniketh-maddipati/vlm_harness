@@ -50,8 +50,10 @@ await key('ArrowUp', 200); await key('ArrowUp', 200); await shot('2-strip-decide
 // ⌘Z: one decision at a time, the view goes to that photo
 await key('Meta+z', 300); m = await marks(); t = await tv();
 ok(!m[SFid[2]] && m[SFid[0]] === 'keep' && t.id === SFid[2], '⌘Z undoes the last keep (⏎ on the third) and the view goes to it', [m, t.id]);
+await key('Meta+z', 300); t = await tv(); const gone1 = await L(id => __lumina.logic().goneIds().includes(id), SFid[1]);
+ok(!gone1 && t && t.id === SFid[1], 'the next ⌘Z takes back the R (the photo leaves the Removed dock), the view on it', [gone1, t && t.id, SFid]);
 await key('Meta+z', 300); m = await marks(); t = await tv();
-ok(!m[SFid[0]] && t && t.id === SFid[0], 'the next ⌘Z takes back the first keep (R on an undecided photo wrote nothing to undo), the view on it', [m, t && t.id]);
+ok(!m[SFid[0]] && t && t.id === SFid[0], 'and the next the first keep, the view on it', [m, t && t.id]);
 await key('Meta+Shift+z', 300); m = await marks();
 ok(m[SFid[0]] === 'keep', '⇧⌘Z redoes it', m);
 // esc: the canvas exactly as it was
@@ -152,7 +154,7 @@ await L(() => window.luminaCanvas.do({ op: 'tv', close: true })); await wait(300
 { await L(() => { const W = window.lumina, m = W.match; W.__m0 = m; W.match = o => new Promise(r => setTimeout(() => r(m(o)), 3500)); const l = __lumina.logic(); l._amC = {}; l._amWP = {}; if (l._amR) l._amR.loaded = false; });
   await key('Slash', 300); await type('storefronts, one at a time'); await wait(200); await L(() => { const l = __lumina.logic(); if (l._amR) l._amR.loaded = false; }); await key('Enter', 300);
   const w0 = await L(() => (__lumina.logic().state.ask || {}).why); await wait(1900); const w1 = await L(() => (__lumina.logic().state.ask || {}).why);
-  ok(w0 === 'loading…' && w1 === 'looking for “storefronts”…', 'after ⏎ the line says loading…, then looking for “storefronts”… while the answer is still coming', [w0, w1]);
+  ok(/^loading…( · ask the next)?$/.test(w0) && /^looking for “storefronts”…( · ask the next)?$/.test(w1), 'after ⏎ the line says loading…, then looking for “storefronts”… while the answer is still coming (the line free meanwhile: · ask the next)', [w0, w1]);
   await wait(2500); await L(() => { window.lumina.match = window.lumina.__m0; delete window.lumina.__m0; }); await key('Escape', 400); await key('Escape', 400); }
 // another shoot: the line and its view start empty (pro sim 2026-12-03: the last shoot's "arranged · all" stayed on the bar)
 { await ask('storefronts', 1400); const v0 = await L(() => { const s = __lumina.logic().state; return !!s.askView || (s.askCv || 0) > 0; });

@@ -72,9 +72,10 @@ ent() { /usr/bin/python3 -c 'import json,sys; print(json.loads(sys.argv[1]).get(
 [[ "$(ent com.apple.security.app-sandbox)" == True ]] && ok "App Sandbox" || fail "App Sandbox is off"
 [[ "$(ent com.apple.security.files.user-selected.read-write)" == True ]] && ok "user-selected read-write" || fail "no user-selected read-write: Save cannot write sidecars"
 [[ "$(ent com.apple.security.files.bookmarks.app-scope)" == True ]] && ok "app-scope bookmarks" || fail "no app-scope bookmarks: Open Recent cannot reopen"
+[[ "$(ent com.apple.security.files.downloads.read-write)" == True ]] && fail "Downloads read-write: AirDrop's folder is read only (TRUST.md)" || ok "Downloads at most read only (AirDrop's landing site)"
 [[ "$(ent com.apple.security.get-task-allow)" == True ]] && fail "get-task-allow: another process may debug it" || ok "not debuggable (no get-task-allow)"
 # Anything beyond the allowlist is a decision, not a default (THREAT-MODEL.md).
-ALLOWED='com.apple.security.app-sandbox com.apple.security.files.user-selected.read-write com.apple.security.files.bookmarks.app-scope com.apple.application-identifier com.apple.developer.team-identifier'
+ALLOWED='com.apple.security.app-sandbox com.apple.security.files.user-selected.read-write com.apple.security.files.bookmarks.app-scope com.apple.security.files.downloads.read-only com.apple.application-identifier com.apple.developer.team-identifier'
 EXTRA="$(/usr/bin/python3 -c 'import json,sys; a=set(sys.argv[2].split()); print(" ".join(sorted(k for k,v in json.loads(sys.argv[1]).items() if k not in a and v not in (False,))))' "$ENT" "$ALLOWED")"
 if [[ "$EXTRA" == com.apple.security.network.client ]]; then
   warn D2 "network.client: WebKit needs it in a sandbox, so the system no longer keeps photos on the Mac; the app must (TASKS S1, D2)"

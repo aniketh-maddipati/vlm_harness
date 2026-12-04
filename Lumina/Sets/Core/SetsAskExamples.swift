@@ -132,7 +132,7 @@ actor SetsAskExamples {
     private func store(_ vs: [[Double]]) { baseVectors = vs }
 
     /// Ask-log lines (SetsAskLog) → the asks that worked and carry a program: kept (every build), or Debug's acted / refined
-    /// when applied; never one the owner marked wrong (⇧⌘/, on its own line or a later one naming its id) or took back.
+    /// when applied; never one the owner marked wrong (⌥⌘/, on its own line or a later one naming its id) or took back.
     static func worked(_ text: String, src: String, last: Int = 2000) -> [Example] {
         let rows = text.split(separator: "\n").suffix(last).compactMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
         let wrong = Set(rows.filter { $0["outcome"] as? String == "wrong" || $0["flag"] as? String == "wrong" }.compactMap { $0["id"] as? String })
@@ -147,7 +147,7 @@ actor SetsAskExamples {
         return ex
     }
 
-    /// Ask-log lines → the owner's labels: an ask he marked wrong (⇧⌘/) with a note of what he meant, the newest note per ask.
+    /// Ask-log lines → the owner's labels: an ask he marked wrong (⌥⌘/) with a note of what he meant, the newest note per ask.
     static func labels(_ text: String, last: Int = 4000) -> [(q: String, meant: String)] {
         var out: [String: (q: String, meant: String)] = [:], order: [String] = []
         for l in text.split(separator: "\n").suffix(last) {

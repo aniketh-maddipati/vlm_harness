@@ -18,11 +18,13 @@ J L           previous / next time gap on the rail · ⇧J ⇧L previous / next 
 ⏎             photo: keep, next · closed stack: open · open frame: keep, next frame · after the last frame the stack closes
 ⏎ hold        keep and move on, repeating · a closed stack keeps its best frame · Space opens the large view
 ⌥↓            next row not yet seen
+⌘↓ ⌘↑         an ask's marked photos: next / previous
 esc           back out one level: a sheet, the large view, a stack, a mode · never decides
 
 DECIDE (the unit under the cursor)
 K             same as ⏎
 R             not kept, next · closed stack: un-keeps every frame
+⌫             same as R (a selection, the tray's picks: all of them) · not kept, never a delete · while typing words it edits them
 ⇧R            back one, and un-keep it
 ⇧⏎            the shoot card: add photos (again closes it)
 K R           in an open stack or large view: the frame shown
@@ -48,10 +50,12 @@ VIEW
 Space         hold: large view while held · tap: toggle · a stack opens at its first frame · ←→ within the stack, else the row
 Z hold        100% · in a stack the same region on every frame · drag moves it
 E             edit this photo where it is (the large view too): the sliders open over the grid, the filmstrip is its row · ← → the keepers · a keeper with no look of its own is offered the last one: ⏎ takes it and moves on, → passes · E or esc brings the grid back, the look on the tile
+\\             edited photos: tap shows the originals (tiles and large view) · again the edits · hold: the originals while held · a dot marks an edited tile, hollow while the originals show
 time axis     large view and open stacks · capture time per frame · gold: most detail · ≈: estimated
 − +           tile size: columns that fill the row · = at one per row opens the photo · smaller than the usual size, rows merge toward the whole day as the tiles shrink (20 min · 1 h · 3 h gaps), = brings them back by scene · 0 resets both
               large view: zoom in / out · − at Fit goes back to the grid
 B / ⇧B        split / merge here (row or stack)
+I W N         the camera's AF point / the subject the Mac found / the scores (focus, eyes) on every tile · each key turns its own on and off
 V             go through the bursts in the grid: each burst open, the pick marked, the cursor's faces close up beside it · K keep · R not kept · ⏎ next burst · ⇧⏎ back · C compare this burst side by side · esc back to Sort
 H             hide key bar · ?  all keys
 Tab           move between buttons · ⏎ or Space presses the focused one · esc returns to the grid

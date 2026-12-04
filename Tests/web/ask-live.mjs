@@ -11,7 +11,9 @@ const { ok, start, finish } = await askSetup('ask-live.mjs', 300);
 const rel = i => 'Shoot/DSC0' + (1001 + i) + '.ARW';
 // photos 0–2: the statue; 5–8 (day 2): the bund at night, 7 of them with the tower
 const prep = b => { b.siglip = {}; b.tags = {}; for (let i = 0; i < 9; i++) { b.siglip[rel(i)] = { statue: i < 3 ? 0.6 : 0.001, 'fox statue': i < 3 ? 0.6 : 0.001, bund: i >= 5 ? 0.6 : 0.001, night: i >= 5 ? 0.6 : 0.001, tower: i === 7 ? 0.6 : 0.001 }; b.tags[rel(i)] = { labels: ['statue', 'bund', 'tower', 'street'], faces: 0, text: [] }; } };
-const tiles = L => L(() => document.querySelectorAll('[data-tile]').length);
+// a tile the ask lit: a set found in place (over 30 % of the shoot, the temp-view rule) dims the rest, which stay on screen
+const lit = "[...document.querySelectorAll('[data-tile]')].filter(e => { const l = __lumina.logic(); return !(l.cvDim && l.cvDim(e.dataset.tile)); })";
+const tiles = L => L(new Function('return ' + lit + '.length;'));
 const up = L => L(() => ({ open: (document.querySelector('[data-lumina="ask-up"]') || {}).dataset?.open || null, crumbs: document.querySelectorAll('[data-lumina="ask-crumb"]').length, chips: document.querySelectorAll('[data-lumina="ask-chip"]').length }));
 
 // ——— 2 + 5: a view whose photos sit in a folded row; nothing above the line after ⏎
@@ -106,7 +108,7 @@ const up = L => L(() => ({ open: (document.querySelector('[data-lumina="ask-up"]
   const s = await st(), sc = await L(() => (window.LuminaAsk.parse('not the tower', window.LuminaAsk.context(__lumina.logic().askItems())).st.scope || []).map(x => x.v));
   ok(JSON.stringify(sc) === '["tower"]', '8: "not the tower" reads as the tower label alone (no skyscraper, no clock tower)', sc);
   await key('Enter', 900);
-  const v = await L(() => { const l = __lumina.logic(), B = l.data.byId; return [...document.querySelectorAll('[data-tile]')].map(e => B[e.dataset.tile]).filter(Boolean).map(p => p.path.split('/').pop()).sort(); });
+  const v = await L(() => { const l = __lumina.logic(), B = l.data.byId; return [...document.querySelectorAll('[data-tile]')].filter(e => !(l.cvDim && l.cvDim(e.dataset.tile))).map(e => B[e.dataset.tile]).filter(Boolean).map(p => p.path.split('/').pop()).sort(); });
   ok(v.length === 3 && !v.includes('DSC01008.ARW') && v.includes('DSC01007.ARW') && v.includes('DSC01009.ARW'), '8: bund, then not the tower: 3 tiles — the clock tower and the skyscraper stay', [s.say, v]);
   await ctx.close();
 }
