@@ -10,56 +10,75 @@ page after, with its notice. --relaunch instead waits for the watcher's next rel
 hot/dev) and shoots the new window every 150 ms until its line goes.
 Debug builds only (the Release app has no hot reload). Exit 0 when the line came on within 100 ms and went off.
 """
-import argparse, json, os, select, subprocess, sys, time
+import argparse, datetime, json, os, queue, subprocess, sys, threading, time
 
 APP_NAME = "Lumina Dev"
 
 
-WINID = os.path.expanduser("~/Library/Caches/com.lumina.dev/winid")
+WINID = os.path.expanduser("~/Library/Caches/com.lumina.dev/winid2")
 
 
 def window_id():
-    """The dev app's main window, from the window server: a tiny CoreGraphics tool, compiled once (fast enough to catch a
-    window that just appeared)."""
+    """The dev app's main window (titled "Lumina Dev"; WebKit keeps an untitled 500 px one too), from the window server:
+    a tiny CoreGraphics tool, compiled once (fast enough to catch a window that just appeared). A window on another
+    Space or hidden by Stage Manager is not drawn: its shot is blank, so the check says so instead of passing on it."""
     if not os.path.exists(WINID):
         src = WINID + ".swift"
         open(src, "w").write(
             'import CoreGraphics\nlet n = CommandLine.arguments[1]\n'
             'for w in CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as! [[String: Any]] '
             'where (w["kCGWindowOwnerName"] as? String) == n && (w["kCGWindowLayer"] as? Int) == 0 '
-            '&& ((w["kCGWindowBounds"] as? [String: Any])?["Height"] as? Double ?? 0) > 200 { print(w["kCGWindowNumber"]!); break }\n')
+            '&& (w["kCGWindowName"] as? String) == n { print(w["kCGWindowNumber"]!); break }\n')
         subprocess.run(["swiftc", "-O", "-o", WINID, src], capture_output=True, timeout=300)
     r = subprocess.run([WINID, APP_NAME], capture_output=True, text=True, timeout=10)
     out = r.stdout.strip().splitlines()
     return out[0] if out else None
 
 
-def shoot(wid, path):
+def shoot(wid, path, top=False):
+    """The window; with top, also its top-right corner at full size (`-top.png`), where the line and its words are."""
     subprocess.run(["screencapture", "-x", "-o", "-l", str(wid), path], capture_output=True, timeout=10)
+    if top and os.path.exists(path):
+        w = int(subprocess.run(["sips", "-g", "pixelWidth", path], capture_output=True, text=True).stdout.split()[-1])
+        subprocess.run(["sips", "-c", "160", "1200", "--cropOffset", "0", str(max(0, w - 1200)), path,
+                        "--out", path.replace(".png", "-top.png")], capture_output=True)
     return os.path.exists(path)
 
 
 def stream():
     pred = 'subsystem == "com.aniketh.lumina" AND (eventMessage BEGINSWITH "dev busy" OR eventMessage BEGINSWITH "hot reload")'
-    return subprocess.Popen(["log", "stream", "--style", "ndjson", "--level", "info", "--predicate", pred],
-                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, bufsize=1)
+    p = subprocess.Popen(["log", "stream", "--style", "ndjson", "--level", "info", "--predicate", pred],
+                         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    p.q = queue.Queue()
+    def pump():                                       # a thread: lines are never left in a read buffer
+        for l in p.stdout:
+            try:
+                e = json.loads(l)
+            except ValueError:
+                continue
+            if "eventMessage" in e:
+                p.q.put((stamp(e.get("timestamp", "")), e["eventMessage"]))
+    threading.Thread(target=pump, daemon=True).start()
+    return p
+
+
+def stamp(ts):
+    """The log's own time of the line (when the app wrote it, not when the stream delivered it), as epoch seconds."""
+    try:
+        return datetime.datetime.strptime(ts, "%Y-%m-%d %H:%M:%S.%f%z").timestamp()
+    except ValueError:
+        return time.time()
 
 
 def lines(p, until, want):
-    """(arrival time, message) for each log line until `want(message)` or the deadline."""
+    """(log time, message) for each line until `want(message)` or the deadline."""
     got = []
     while time.time() < until:
-        r, _, _ = select.select([p.stdout], [], [], 0.05)
-        if not r:
-            continue
-        l = p.stdout.readline()
-        if not l:
-            break
         try:
-            msg = json.loads(l).get("eventMessage", "")
-        except ValueError:
+            t, msg = p.q.get(timeout=0.05)
+        except queue.Empty:
             continue
-        got.append((time.time(), msg))
+        got.append((t, msg))
         if want(msg):
             break
     return got
@@ -82,12 +101,12 @@ def main():
     subprocess.run(["notifyutil", "-p", "com.lumina.dev.updateNow"])
     on = lines(p, t0 + 3, lambda m: m.startswith("dev busy: updating"))
     t_on = next((t for t, m in on if m.startswith("dev busy: updating")), None)
-    time.sleep(0.25)
-    shoot(wid, os.path.join(a.out, "1-updating.png"))
+    time.sleep(max(0, (t_on or t0) + 0.6 - time.time()))   # the moving part near the middle of its run
+    shoot(wid, os.path.join(a.out, "1-updating.png"), top=True)
     off = lines(p, t0 + 60, lambda m: m == "dev busy: off")
     t_off = next((t for t, m in off if m == "dev busy: off"), None)
     time.sleep(0.5)
-    shoot(window_id() or wid, os.path.join(a.out, "2-after.png"))
+    shoot(window_id() or wid, os.path.join(a.out, "2-after.png"), top=True)
     p.terminate()
     res = {"on_ms": round((t_on - t0) * 1000) if t_on else None, "off_s": round(t_off - t0, 2) if t_off else None,
            "log": [m for _, m in on + off], "shots": sorted(f for f in os.listdir(a.out) if f.endswith(".png"))}
