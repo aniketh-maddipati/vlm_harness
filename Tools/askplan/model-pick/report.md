@@ -42,11 +42,26 @@ loading; the 30B-A3B does not fit on this Mac.
    and schema (ask-reason's file), and accuracy has to be measured again after it.
 2. **Keep VL quiet while an ask runs.** VL indexing at the same time makes every model 2.3–2.9× slower. The ≤ 1 s bar holds
    only if Debug pauses or deprioritises VL work while the user types (ask-see's area). No model choice gets around this.
-3. **30B-A3B:** not downloaded. It needs about 17 GB resident and this Mac had about 5.8 GB free with VL-4B, the 4B and the
-   planner loaded (24 GB RAM, 12.6 / 13.3 GB swap used when checked). Loading it would push the Mac into swap. With about
-   3.3B active parameters its decode should be close to the 4B's (this is a projection, not a measurement), so it would not
-   be faster than the 4B, only possibly more accurate. Measuring it needs a Mac with 32 GB or more, or a 3-bit quant
-   (about 13 GB, still no room beside VL here).
+3. **30B-A3B (the frontier, not measured; coordinator 2026-12-04: "skip the 30B").**
+   - RAM:
+     - 4-bit (lmstudio-community Qwen3-30B-A3B-Instruct-2507-MLX-4bit): weights 17.19 GB, plus under 1 GB of KV cache at
+       8k context.
+     - 3-bit: about 13.4 GB (estimated from 3.5 vs 4.5 bits per weight; the Hub listing needs a login).
+     - 8-bit: 32.46 GB.
+   - **Owner's Mac (24 GB):** Metal's default working set is about two thirds of RAM (`iogpu.wired_limit_mb` 0), about
+     16 GB.
+     - The 4-bit doesn't fit in that even alone, unless the wired limit is raised (`sudo sysctl`, the owner's call).
+     - The 3-bit fits alone but not beside VL-4B (3.1 GB) and the planner (2.4 GB).
+     - The Mac had about 5.8 GB free and 12.6 of 13.3 GB of swap in use when checked.
+   - **M1 8 GB:** holds neither. Nothing above the 4B class fits beside VL.
+   - **One model at a time** (planner, then vision check; unload / reload each switch): the 3-bit could fit alone on the
+     24 GB Mac.
+     - A reload from the T7 at 37 MB/s takes about 6 min (13.4 GB), or about 8 min for the 4-bit.
+     - From the internal disk it would take tens of seconds (2.3 GB took 6–40 s here).
+     - So a switch per ask can never meet 1 s. It only works as a mode (a planning session, then a vision pass), at minutes
+       per switch from the T7.
+   - Speed: with about 3.3B active parameters its decode should be close to the 4B's. This is a projection, not a
+     measurement. It would not be faster than the 4B, only possibly more accurate.
 4. **Release:** every number here is Debug through LM Studio on localhost. Shipping a model needs a separate owner ruling, a
    `docs/release/TRUST.md` row (localhost reach or bundled weights, about 2.3 GB for the 4B) and `trust_check.py` green.
 
@@ -113,6 +128,11 @@ gives the same held numbers (58.8 / 82.4 %); its latency was not sampled for VL 
 - "gloss (every ask)" forces the gloss call even where the local table reads the ask, so its latency has n = 70. In the real
   path the model is called on 6 of 50 loose asks; the rest settle in about 2 ms.
 - VL loaded but idle costs nothing: 8B program 1596 ms with VL not loaded, 1584 ms with it loaded.
+- **Caveat:** land gates were running during part of the window (14:23–15:16 PST), with no `test_guard.py status` check
+  before each run (the coordinator's rule came after). Absolute latencies may be inflated. Each 4B / 8B pair ran back to
+  back, so the comparisons hold; re-measure the absolute numbers on a quiet Mac before quoting them as a budget.
+- The "none" items (tilted, regret deleting) score the same under loose-eval's looser rule (an honest reply or a question):
+  no held answer was a question card.
 
 ### Load times (separate from per-ask latency)
 
