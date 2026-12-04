@@ -58,7 +58,7 @@ await p.waitForTimeout(800);
 for (let k = 0; k < 4 && !(await p.$('[data-lumina="viewer-top"]')); k++) { await p.keyboard.press('Enter'); await p.waitForTimeout(600); }
 await p.waitForTimeout(1200);
 const tracks = () => p.evaluate(() => window.__track.filter(x => !x.fix));
-await p.keyboard.press('o');
+await p.keyboard.press('s');
 const cv = await (await p.$('[data-lumina="viewer-outlines"]')).boundingBox(), at = (fx, fy) => p.mouse.click(cv.x + cv.width * fx, cv.y + cv.height * fy);
 for (let k = 0; k < 20 && !(await p.evaluate(() => /click or brush/.test(document.querySelector('[data-lumina="viewer-selections"]')?.innerText || ''))); k++) await p.waitForTimeout(250);
 // 1. a click, then nothing: following starts by itself, prompted

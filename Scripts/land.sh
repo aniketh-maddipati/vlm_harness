@@ -169,9 +169,12 @@ base="$(git rev-parse hot/dev)"
 # without taking it (-s ours), then merge the rest of hot/dev. A revert already merged by hand is undone with git revert.
 reverts() { git log --reverse --since=21.days --format=%H --grep="^Lumina-Revert-Branch: $BRANCH\$" hot/dev; }
 kept() { [[ -n "$(git log -1 --format=%H --grep="^Lumina-Reapplies: $1" HEAD)" ]]; }
+# A revert the loop took back itself (verify.py: "Lumina-Undoes: REVERT", the suites stayed red without the landing):
+# hot/dev has the landing again, so there is nothing to keep over it.
+undone() { [[ -n "$(git log -1 --format=%H --grep="^Lumina-Undoes: $1" hot/dev)" ]]; }
 while IFS= read -r rv; do
   [[ -z $rv ]] && continue
-  kept "$rv" && continue
+  { kept "$rv" || undone "$rv"; } && continue
   orig="$(git log -1 --format=%B "$rv" | sed -n 's/^Lumina-Reverts: //p')"
   [[ -n $orig ]] && git merge-base --is-ancestor "$orig" HEAD || continue
   git merge-base --is-ancestor "$rv" HEAD && continue          # merged by hand already: the next loop
@@ -194,7 +197,7 @@ if ! git merge-base --is-ancestor hot/dev HEAD; then
 fi
 while IFS= read -r rv; do                                     # a revert merged by hand: undo it once
   [[ -z $rv ]] && continue
-  kept "$rv" && continue
+  { kept "$rv" || undone "$rv"; } && continue
   orig="$(git log -1 --format=%B "$rv" | sed -n 's/^Lumina-Reverts: //p')"
   [[ -n $orig ]] && git merge-base --is-ancestor "$orig" HEAD || continue
   if ! git revert --no-commit "$rv" >"$LOG/reapply.log" 2>&1; then
