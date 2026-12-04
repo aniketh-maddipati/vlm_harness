@@ -29,16 +29,17 @@ export const VENDOR = {
 };
 
 // ——— synthetic ARWs
-export function tiff({ date, exp = [1, 250], fl = [50, 1], iso = 400, model = 'ILCE-7M4', orient = 1, jpeg, pad = 300_000 }) {
-  // IFD0: Make/Model, Orientation, JPEGInterchangeFormat(+Length), ExifIFD. Exif IFD: DateTimeOriginal, ExposureTime, FocalLength, ISO.
+export function tiff({ date, exp = [1, 250], fl = [50, 1], iso = 400, model = 'ILCE-7M4', orient = 1, jpeg, pad = 300_000, fnum = null, lens = null, flash = null }) {
+  // IFD0: Make/Model, Orientation, JPEGInterchangeFormat(+Length), ExifIFD. Exif IFD: ExposureTime, [FNumber], ISO, DateTimeOriginal, [Flash], FocalLength, [LensModel].
   const buf = Buffer.alloc(Math.max(pad, 4096 + jpeg.length + 16));
   buf.write('II', 0); buf.writeUInt16LE(42, 2); buf.writeUInt32LE(8, 4);
-  const ifd0 = 8, n0 = 5, exif = ifd0 + 2 + n0 * 12 + 4, n1 = 4, data = exif + 2 + n1 * 12 + 4;
+  const n1 = 4 + (fnum ? 1 : 0) + (flash != null ? 1 : 0) + (lens ? 1 : 0);
+  const ifd0 = 8, n0 = 5, exif = ifd0 + 2 + n0 * 12 + 4, data = exif + 2 + n1 * 12 + 4;
   let dp = data;
   const put = (s) => { const o = dp; buf.write(s + '\0', o, 'latin1'); dp += s.length + 1; if (dp % 2) dp++; return o; };
   const rat = ([a, b]) => { const o = dp; buf.writeUInt32LE(a, o); buf.writeUInt32LE(b, o + 4); dp += 8; return o; };
   const ent = (base, i, tag, type, cnt, val) => { const e = base + 2 + i * 12; buf.writeUInt16LE(tag, e); buf.writeUInt16LE(type, e + 2); buf.writeUInt32LE(cnt, e + 4); if (type === 3 && cnt === 1) buf.writeUInt16LE(val, e + 8); else buf.writeUInt32LE(val, e + 8); };
-  const mo = put(model), dto = put(date), eo = rat(exp), fo = rat(fl);
+  const mo = put(model), dto = put(date), eo = rat(exp), fo = rat(fl), no = fnum ? rat(fnum) : 0, lo = lens ? put(lens) : 0;
   const jo = 4096;
   buf.writeUInt16LE(n0, ifd0);
   ent(ifd0, 0, 0x0110, 2, model.length + 1, mo);
@@ -48,10 +49,14 @@ export function tiff({ date, exp = [1, 250], fl = [50, 1], iso = 400, model = 'I
   ent(ifd0, 4, 0x8769, 4, 1, exif);
   buf.writeUInt32LE(0, ifd0 + 2 + n0 * 12);
   buf.writeUInt16LE(n1, exif);
-  ent(exif, 0, 0x829A, 5, 1, eo);
-  ent(exif, 1, 0x8827, 3, 1, iso);
-  ent(exif, 2, 0x9003, 2, date.length + 1, dto);
-  ent(exif, 3, 0x920A, 5, 1, fo);
+  let k = 0;   // tags in ascending order, as TIFF wants
+  ent(exif, k++, 0x829A, 5, 1, eo);
+  if (fnum) ent(exif, k++, 0x829D, 5, 1, no);
+  ent(exif, k++, 0x8827, 3, 1, iso);
+  ent(exif, k++, 0x9003, 2, date.length + 1, dto);
+  if (flash != null) ent(exif, k++, 0x9209, 3, 1, flash);
+  ent(exif, k++, 0x920A, 5, 1, fo);
+  if (lens) ent(exif, k++, 0xA434, 2, lens.length + 1, lo);
   buf.writeUInt32LE(0, exif + 2 + n1 * 12);
   jpeg.copy(buf, jo);
   return buf;

@@ -547,7 +547,8 @@ class Canvas {
   cvJ(id){ const C=this.cvCache(), j=C.S.get(id), e=C.E&&C.E.get(id); if(!e||e.shut==null||(j&&j.shut!=null)) return j; return j?{...j,eyes:e.eyes,shut:e.shut}:{s:null,focus:null,hi:null,eyes:e.eyes,shut:e.shut,eyesOnly:true}; }
   // the largest face of size (the judge's: 0.4 % of the frame) and how open its eyes are; null when the photo has none
   eyOf(F){ const L=Array.isArray(F)?F.filter(x=>x&&Array.isArray(x.box)&&x.box.length===4):[], n=L.length, big=L.map(x=>({x,a:(+x.box[2]||0)*(+x.box[3]||0)})).filter(o=>o.a>=0.004).sort((a,b)=>b.a-a.a)[0], e=big&&typeof big.x.eyes==='number'&&isFinite(big.x.eyes)?big.x.eyes:null;
-    return {n,eyes:e,shut:e==null?null:e<0.15}; }
+    const num=k=>big&&typeof big.x[k]==='number'&&isFinite(big.x[k])?big.x[k]:null; /* the ask reads where the largest face looks, its smile, its size (ask-capabilities) */
+    return {n,eyes:e,shut:e==null?null:e<0.15,a:big?big.a:null,yaw:num('yaw'),smile:num('smile')}; }
   eyTick(){ const L=window.lumina, d=this.data; if(!L||!L.debug||typeof L.facesFill!=='function'||this.state.realLoad||!this.real||!d.order.length) return; const C=this.cvCache(); if(C.ey&&C.ey.n===d.order.length) return;
     const pth=f=>(f.fileObj&&f.fileObj.webkitRelativePath)||f.path||f.file||f.id, idOf=new Map(), rels=[]; C.E=C.E||new Map();
     /* the rows from the cursor's on, then the rest: what the eye reaches next is measured first */ const o=d.order, at=Math.max(0,o.indexOf(this.state.cur)); o.slice(at).concat(o.slice(0,at)).forEach(id=>{ const f=d.byId[id]; if(!f||f.unread||f.nopv) return; const p=pth(f); idOf.set(p,id); rels.push(p); });

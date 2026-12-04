@@ -6,7 +6,7 @@
 // ---- the word list (data) ------------------------------------------------------------------------
 // w[0] is the word the line writes back (phrase, autocomplete); the rest are other ways to say it.
 const PICK={
-  stop:['me','the','from','on','of','and','or','with','in','that','are','were','is','ones','those','these','files','please','to','a',
+  stop:['me','the','from','on','of','and','or','with','in','that','are','were','is','ones','those','these','files','please','to','a','quality','level','levels',
     'give','if','its','takes','pics','none','it\'s','whats','what\'s','for','each','you','can','then','so','i','let','lets','let\'s','subject','subjects','up','them','one','but','it','there','at','put','place','gather','pull','bring','line','rows','make','turn',
     'her','him','his','she','he','they','their','we','us','our','my','mine','your','mark','set','got','get','all of','any','some','just show','see','view','display','want','need','would','like','could','should'], /* "make them warmer": make / turn only lead into the look; pronouns and "mark … as a keeper" (2026-12-03) only lead into who */
   not:['not','no','without','except','minus','isn\'t','isnt','aren\'t','arent','never','hide','exclude','skip','toss','ditch','lose','throw out','leave out','pass on',
@@ -28,11 +28,16 @@ const PICK={
     {k:'part',v:'evening',w:['evening']},
     {k:'part',v:'night',w:['night']},
     {k:'keep',v:true,w:['kept','keepers','picks','did i keep','have i kept','i kept','i have kept','i\'ve kept','ive kept','did i pick','i picked','my picks','keeper','keeps','selects','my selects','picked','starred','favorites','favourites','the good ones','good ones','winners']},
-    {k:'keep',v:false,w:['unkept','undecided','rejects','rejected','unpicked','losers','the bad ones','bad ones']},
+    {k:'keep',v:false,w:['unkept','unpicked']},
+    // decisions as marked (ask-capabilities 2026-12-03): rejected = marked out (R), maybes = marked maybe, undecided = no mark yet
+    {k:'dec',v:'out',w:['rejects','rejected','the rejects','my rejects','losers','the bad ones','bad ones','tossed','the ones i rejected','ones i rejected','i rejected','marked out','outs','thrown out','binned']},
+    {k:'dec',v:'maybe',w:['maybes','maybe','the maybes','marked maybe','on the fence','unsure','not sure','borderline','second choice','second choices']},
+    {k:'dec',v:'none',w:['undecided','unmarked','not decided','untouched','not marked','havent decided','haven\'t decided','not yet decided','still to decide','left to decide','unreviewed','not reviewed','unsorted']},
     {k:'where',v:'row',w:['this row','row']},
     {k:'where',v:'stack',w:['this stack','stack']},
     {k:'where',v:'selection',w:['selected','selection']},
-    {k:'where',v:'all',w:['everything','all','whole shoot','reset','clear','start over','all photos','show all']},
+    {k:'where',v:'all',w:['everything','all','whole shoot','reset','clear','start over','all photos','show all',
+      'where are the rest','where are the others','where did the rest go','where did the others go','where did everything go','where is everything','where did they go','bring back the rest','bring them back','bring everything back','bring back everything','the rest of the photos','rest of the photos','the other photos','all the photos','everything again','all of them','everyone','everybody']}, /* "where are the rest of the photos?" (owner 2026-12-03): every photo back, never "the rest of what?" */
     {k:'rest',v:true,w:['the rest','rest','everything else','all the rest','the others','others','the other ones']},
     {k:'has',v:'sky',w:['sky','skies']},
     {k:'has',v:'people',w:['people','person','faces']},
@@ -49,14 +54,39 @@ const PICK={
     {k:'sky',v:'warm',w:['warm sky','warm skies','golden sky','sunset sky']},
     {k:'expo',v:'lift',w:['needs a lift','need a lift','underexposed','under exposed','liftable','can be lifted','dark but fixable','lift']},
     {k:'expo',v:'clean',w:['clean lift','lifts cleanly','lift cleanly','clean','no grain']},
-    {k:'expo',v:'grain',w:['grain','grainy','with grain','noisy','noisy if lifted','too dark','too dark to lift','lift with grain']},
+    {k:'expo',v:'grain',w:['grain','grainy','with grain','noisy if lifted','too dark','too dark to lift','lift with grain']},
     {k:'expo',v:'ok',w:['well exposed','exposure ok','exposed well','exposed right','good exposure']},
-    {k:'eyes',v:'shut',w:['eyes shut','eyes closed','closed eyes','blinking','blinks','blink']},
-    {k:'eyes',v:'open',w:['eyes open','open eyes']},
+    {k:'eyes',v:'shut',w:['eyes shut','eyes closed','closed eyes','blinking','blinks','blink','eys closed','eyes close','eye closed','closed eye','mid blink','mid-blink','someone blinking','blinked']},
+    {k:'eyes',v:'open',w:['eyes open','open eyes','all eyes open','everyone with eyes open','everyones eyes open','everyone\'s eyes open','no blinks','no blinking','eyes are open']},
     {k:'cut',v:'off',w:['cut off','cut-off','cropped off','chopped off','runs off the edge','off the edge','clipped by the edge']},
-    {k:'is',v:'soft',w:['soft','blurry','blurred']},
-    {k:'is',v:'retake',w:['retakes','retake']},
-    {k:'is',v:'dark',w:['dark','low light','lowlight']},
+    {k:'is',v:'soft',w:['soft','blurry','blurred','blury','blurr','motion blur','motion blurred','motion-blurred','camera shake','out of focus shots']},
+    // who: how many people Vision counted (ask-capabilities 2026-12-03); a number with people is read in parse ("3 people", "more than 5 people")
+    {k:'ppl',v:[1,1],w:['solo','solos','one person','single person','a single person','alone','by themselves','individual portraits','individuals','solo portraits','single portraits','just one person','1 person']},
+    {k:'ppl',v:[2,2],w:['couple','the couple','couples','two people','pair','pairs','duo','both of them','the two of them','2 people','two of them','couple shots','couple portraits']},
+    {k:'ppl',v:[4,1e9],w:['group shots','group shot','group photos','group photo','groups','big groups','large groups','big group','large group','group pictures','group pics','big group shots','everyone together','the whole group','crowd shots']},
+    // faces: the largest face of size in the frame (the Mac's eyes pass: where it turns, how much it smiles, how big it is)
+    {k:'gaze',v:'camera',w:['looking at the camera','looking at camera','looking at me','looking into the camera','looking into camera','looking to camera','facing the camera','facing camera','eye contact','making eye contact','at the camera','to camera','looking at the lens','lookin at camera','lookin at the camera','looking at cam','looking straight','looking straight ahead','camera aware','looking at the viewer','where the person is looking at the camera','person is looking at the camera']},
+    {k:'gaze',v:'away',w:['looking away','not looking','not looking at the camera','looking off','looking elsewhere','looking to the side','looking sideways','side profile','profile','profiles','in profile','turned away','candid','candids','candid shots','unposed']},
+    {k:'smile',v:'smile',w:['smiling','smiles','smile','smiley','smilie','smilies','smilng','smilin','laughing','laughs','laughter','grinning','grins','happy','happy faces','big smiles','smiling faces','big smile','with a smile','beaming']},
+    {k:'smile',v:'nosmile',w:['not smiling','no smile','no smiles','unsmiling','serious','serious faces','straight face','straight faces','frowning','frowns','grumpy','neutral faces','neutral expression']},
+    {k:'face',v:'close',w:['close-ups','close ups','closeups','close-up','close up','closeup','tight','tight shots','tight portraits','headshots','headshot','head shots','tight crops','tightly framed','face close-ups','faces up close']},
+    // light by the clock and the shoot's own dusk: the hour before the light goes, and the half hour after
+    {k:'light',v:'golden',w:['golden hour','golden-hour','goldenhour','golden light','magic hour','sunset light','evening light','late light','warm light at sunset','the golden hour','sunset hour','around sunset','at sunset','before sunset','low sun']},
+    {k:'light',v:'blue',w:['blue hour','the blue hour','twilight','gloaming','the gloaming','dusk','at dusk','after sunset','nightfall','after the sun went down','civil twilight']},
+    // the camera's own numbers (EXIF): focal length, aperture, shutter, ISO, flash
+    {k:'fl',v:[0,28],w:['wide shots','wide shot','wide angle','wide-angle','wides','ultra wide','ultrawide','ultra-wide','wide angle shots','wide lens','wide end','establishing shots','establishing']},
+    {k:'fl',v:[100,1e9],w:['telephoto','tele','long lens','zoomed in','long end','telephoto shots','long focal length','compressed']},
+    {k:'fnum',v:'open',w:['wide open','shot wide open','max aperture','maximum aperture','fully open','at max aperture','largest aperture']},
+    {k:'fnum',v:[0,2.8],w:['shallow depth of field','shallow dof','shallow focus','bokeh','blurry background','blurred background','creamy background']},
+    {k:'fnum',v:[5.6,1e9],w:['stopped down','deep depth of field','deep focus','everything in focus','small aperture']},
+    {k:'exp',v:[1/30,1e9],w:['slow shutter','slow shutter speed','slow shutter speeds','long exposure','long exposures','dragged shutter','dragging the shutter','drag the shutter','shutter drag','slow shutters']},
+    {k:'exp',v:[0,1/1000],w:['fast shutter','fast shutter speed','high shutter speed','frozen motion','freeze frame']},
+    {k:'iso',v:[6400,1e9],w:['high iso','high-iso','noisy','noise','very noisy','iso noise','lots of noise','noisy ones','noisy shots']},
+    {k:'iso',v:[0,200],w:['low iso','base iso','low-iso','clean iso']},
+    {k:'flash',v:true,w:['flash','with flash','flash shots','flash on','flash fired','on camera flash','on-camera flash','used flash','bounce flash','strobe','strobes','speedlight','flashed','with the flash']},
+    {k:'flash',v:false,w:['no flash','without flash','natural light','available light','ambient light','ambient','flash off']},
+    {k:'is',v:'retake',w:['retakes','retake','near duplicates','near-duplicates','near dupes','almost identical','almost the same','similar frames','repeats','same shot','same shots']},
+    {k:'is',v:'dark',w:['dark','low light','lowlight','the dark ones','very dark','really dark']},
     {k:'is',v:'bright',w:['bright','well lit']},
     {k:'is',v:'tall',w:['vertical','verticals','upright','portrait','portraits','in portrait','portrait orientation','tall']},
     {k:'is',v:'wide',w:['horizontal','horizontals','landscape','landscapes','in landscape','landscape orientation','wide']}
@@ -94,6 +124,13 @@ const PICK={
     {k:'order',w:['rank by','order by','sort by','ranked by','ordered by','sorted by','rank based on','order based on','sort based on','ranked based on','ordered based on','sorted based on','rank','order','sort']},
     {k:'order',v:'sharp',w:['sharpest first','most detail first','sharpest on top','best first','sharpest at the top','sharpest to softest','crispest first']},
     {k:'order',v:'time',w:['in order','in time order','time order','oldest first','earliest first','chronological','chronologically','by time','in sequence','as shot','the order i shot them','in the order shot']},
+    {k:'order',v:'smile',w:['best smiles first','biggest smiles first','smiliest first','most smiles first','smiles first','smiling first','happiest first','best expressions first','smiles on top','smiling on top']},
+    {k:'order',v:'faces',w:['most people first','biggest groups first','largest groups first','most faces first','biggest group first']},
+    {k:'order',v:'iso',w:['highest iso first','noisiest first','most noise first']},
+    {k:'order',v:'warm',w:['warmest first','warmest on top']},
+    {k:'order',v:'light',w:['brightest first','brightest on top']},
+    {k:'order',v:'camera',w:['eye contact first','looking at the camera first','looking at camera first']},
+    {k:'order',v:'close',w:['closest first','tightest first','close-ups first','closeups first']},
     {k:'order',v:'newest',w:['newest first','latest first','most recent first','reverse order','backwards','reverse','last first','recent first','newest on top']},
     {k:'mark',v:'focus',w:['in or out','in focus or out','focus map','show focus','where sharp']},
     {k:'mode',v:'pickOne',w:['pick one','pick one per row','one per row','toss the rest']},
@@ -157,7 +194,12 @@ const PICK={
   noop:['if none','if there are none','say so','let me know','tell me','if not','how many','which ones','what','which','do i have','have i got',
     'walk me through','walk through','go through','grouped together','grouped','together','anything','something','stuff',
     'can you','could you','would you','please show','i want','i\'d like','id like','i need','for me','right now','real quick','quickly','again','thanks','thank you','are there','is there','do we have','did i take','i took','i shot','did i shoot','in this shoot','from this shoot','in the shoot','on this card','on the card'],
-  orderBy:{focus:'sharp',sharpness:'sharp',sharp:'sharp',sharpest:'sharp',detail:'sharp',time:'time',newest:'newest',latest:'newest',oldest:'time'},
+  orderBy:{focus:'sharp',sharpness:'sharp',sharp:'sharp',sharpest:'sharp',detail:'sharp',time:'time',newest:'newest',latest:'newest',oldest:'time',
+    // the signals a ranking can follow (ask-capabilities 2026-12-03: "rank by smiles", "sort by iso", "rank by warmest wb")
+    smile:'smile',smiles:'smile',smiling:'smile',smilie:'smile',smilies:'smile',smiley:'smile',smiliest:'smile',expression:'smile',expressions:'smile',happiness:'smile',happiest:'smile',
+    people:'faces',faces:'faces',persons:'faces',headcount:'faces',crowd:'faces',iso:'iso',noise:'iso',focal:'fl',zoom:'fl',aperture:'fnum',fstop:'fnum','f-stop':'fnum',
+    shutter:'exp',brightness:'light',bright:'light',brightest:'light',exposure:'light',warmth:'warm',warm:'warm',warmest:'warm',wb:'warm',temperature:'warm',colour:'warm',color:'warm',
+    eye:'camera',gaze:'camera',eyes:'eyes',closeness:'close',size:'close',tightness:'close'},
   months:['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
 };
 
@@ -682,7 +724,7 @@ function context(items,extra){
   const dayHas=day0==null?[]:[...new Set(items.filter(i=>i.date).map(i=>Math.round((dayStart(i.date)-day0)/DAY)+1))].sort((a,b)=>a-b);
   return Object.assign({day0,dayHas,days:day0==null?0:Math.round((dayStart(last)-day0)/DAY)+1,bodies:uniq('body'),lenses:uniq('lens'),sources:uniq('src'),tags:[...new Set(items.flatMap(i=>i.tags||[]))].sort(),read:[...new Set(items.flatMap(i=>i.text||[]))],
     hours:[...new Set(items.filter(i=>i.date).map(i=>new Date(i.date).getHours()))].sort((a,b)=>a-b),
-    sharpAt:0.55,step:1,cursor:null,selection:null,nightDark:clockOff(items)!=null},extra||{});
+    sharpAt:0.55,step:1,cursor:null,selection:null,nightDark:clockOff(items)!=null,bodyN:items.reduce((o,i)=>{ if(i.body) o[i.body]=(o[i.body]||0)+1; return o; },{}),dusk:duskOf(items),anyOut:items.some(i=>i.mark==='out')},extra||{});
 }
 const dayOf=(it,ctx)=>it.date&&ctx.day0!=null?Math.round((dayStart(it.date)-ctx.day0)/DAY)+1:0;
 
@@ -726,6 +768,32 @@ function rateAt(words,i,eat){ const w=words[i], nx=words[i+1]||'', num=x=>/^[0-5
   if(COLOURS[w]&&/^(label|labels|labelled|labeled)$/.test(nx)) return {tok:{t:'arr',k:'label',v:COLOURS[w],say:w+' label'},len:2};
   if(/^(label|labels|labelled|labeled|colou?r|colou?red|tag)$/.test(w)){ for(let j=i+1;j<words.length;j++){ if(COLOURS[words[j]]&&!/^(sky|skies)$/.test(words[j+1]||'')){ eat.add(j); return {tok:{t:'arr',k:'label',v:COLOURS[words[j]],say:words[j]+' label'},len:1}; } } return w==='tag'?null:{tok:{t:'arr',k:'label',v:null,say:'label'},len:1}; }
   return null; }
+// The camera's numbers and a head count, said with a number (Pick only, ask-capabilities 2026-12-03): 85mm, 85 mm, f/1.8, f 1.8, iso 6400, 6400 iso, 1/15,
+// 3 people, 5+ people, and a comparison before any of them (more than 5 people, over iso 3200, under f2, slower than 1/30, at least 3 faces).
+// A range is [lo, hi], inclusive; 1e9 is no upper end. The second body: the camera with fewer photos in the shoot.
+const CMPW=[['more than',1],['greater than',1],['over',1],['above',1],['at least',2],['or more',2],['and up',2],['plus',2],['higher than',1],['slower than',1],['bigger than',1],['longer than',1],
+  ['fewer than',-1],['less than',-1],['under',-1],['below',-1],['at most',-2],['up to',-2],['or less',-2],['or fewer',-2],['lower than',-1],['faster than',-1],['shorter than',-1],['smaller than',-1],['wider than',-1]];
+const PPLW=/^(people|persons|person|ppl|faces|face|folks|guests|of them|humans|subjects)$/;
+const numW=w=>/^\d+(\.\d+)?$/.test(w||'')?+w:NUMW.indexOf(w)>=0?NUMW.indexOf(w)+1:w==='a'||w==='an'?null:null;
+function camAt(words,i,ctx){ const two=words.slice(i,i+2).join(' '); let cmp=0,c0=0; for(const [w,d] of CMPW){ if(w.includes(' ')?two===w:words[i]===w){ if(d!==2&&d!==-2||w==='at least'||w==='at most'||w==='up to'){ cmp=d; c0=w.split(' ').length; } break; } }
+  const j=i+c0, w=words[j]||'', nx=words[j+1]||'', n2=words[j+2]||'';
+  // a trailing comparison: "5 people or more", "iso 3200 and up", "5+ people"
+  const tail=k=>{ const t=words.slice(k,k+2).join(' '); for(const [x,d] of CMPW) if((d===2||d===-2)&&t===x) return {d,len:2}; return {d:0,len:0}; };
+  const range=(n,d,exact,lo0)=>d>0?[d===2?n:n+(exact?1:0.001),1e9]:d<0?[lo0||0,d===-2?n:n-(exact?1:0.001)]:null;
+  let m, tok=null, len=0;
+  if((m=/^(\d{1,4})mm$/.exec(w))||(/^\d{1,4}$/.test(w)&&/^(mm|millimetre|millimeter|millimetres|millimeters)$/.test(nx))){ const n=+(m?m[1]:w); len=m?1:2; const t=tail(j+len); const d=cmp||t.d; len+=t.len; tok={t:'scope',k:'fl',v:range(n,d,false)||[n-1,n+1]}; }
+  else if((m=/^f\/?(\d+(?:\.\d+)?)$/.exec(w))||(w==='f'&&/^\d+(\.\d+)?$/.test(nx))||(/^(aperture|f-stop|fstop)$/.test(w)&&/^f?\/?\d+(\.\d+)?$/.test(nx))){ const n=+(m?m[1]:String(nx).replace(/^f?\/?/,'')); len=m?1:2; const t=tail(j+len), d=cmp||t.d; len+=t.len; tok={t:'scope',k:'fnum',v:d?(d>0?[n+0.001,1e9]:[0,n]):[n-0.05,n+0.05]}; if(d===2) tok.v=[n,1e9]; if(d===-2) tok.v=[0,n]; }
+  else if(w==='iso'&&/^\d{2,6}$/.test(nx)){ const n=+nx; len=2; const t=tail(j+2), d=cmp||t.d; len+=t.len; tok={t:'scope',k:'iso',v:range(n,d,true)||[n,n]}; }
+  else if(/^\d{2,6}$/.test(w)&&nx==='iso'){ const n=+w; len=2; const t=tail(j+2), d=cmp||t.d; len+=t.len; tok={t:'scope',k:'iso',v:range(n,d,true)||[n,n]}; }
+  else if(/^iso\d{2,6}$/.test(w)){ const n=+w.slice(3); len=1; tok={t:'scope',k:'iso',v:range(n,cmp,true)||[n,n]}; }
+  else if((m=/^1\/(\d{1,5})s?$/.exec(w))||(m=/^(\d+(?:\.\d+)?)(s|sec|secs|seconds?)$/.exec(w))){ const sec=m[0].startsWith('1/')?1/+m[1]:+m[1]; len=1; const t=tail(j+1), d=cmp||t.d; len+=t.len; tok={t:'scope',k:'exp',v:d>0?[sec,1e9]:d<0?[0,sec]:[sec*0.97,sec*1.03]}; }
+  else { const pl=/^(\d+)\+$/.exec(w), n=pl?+pl[1]:numW(w); if(n!=null&&n>=0&&n<200){ let k=j+1; if(/^(or|and)$/.test(nx)&&/^(more|up)$/.test(n2)) {} if(PPLW.test(words[k]||'')||(words[k]==='of'&&words[k+1]==='them')){ len=1+(words[k]==='of'?2:1); const t=tail(j+len), d=pl?2:cmp||t.d; len+=t.len; tok={t:'scope',k:'ppl',v:range(n,d,true,0)||[n,n]}; if(d<0&&tok.v[0]===0) tok.v[0]=1; } } }
+  if(tok) return {tok,len:c0+len};
+  // the second camera (the body with fewer photos), the main one
+  const B=ctx&&ctx.bodyN?Object.entries(ctx.bodyN).sort((a,b)=>b[1]-a[1]):[];
+  if(B.length>1){ const t3=words.slice(i,i+3).join(' '), t2=two; const sec=/^(second|2nd|other|b|backup|another)( body| camera| cam)$/.test(t2)||/^the (second|2nd|other|b|backup) (body|camera|cam)$/.test(t3), main=/^(main|first|1st|a|primary)( body| camera| cam)$/.test(t2)||/^the (main|first|1st|primary) (body|camera|cam)$/.test(t3);
+    if(sec||main){ const b=sec?B[B.length-1][0]:B[0][0]; return {tok:{t:'scope',k:'body',v:b,say:String(b).toLowerCase()},len:/^the$/.test(words[i])?3:2}; } }
+  return null; }
 function parse(text,ctx){
   ctx=ctx||{}; const raw=String(text||''), open=raw.length>0&&!/\s$/.test(raw);
   const words=raw.toLowerCase().replace(/[,;.!?]+(?=\s|$)/g,' ').replace(/[,;]+/g,' ').replace(/\b(lamp|street) (posts?|lights?)\b/g,(m,a,b)=>a==='lamp'?'lamppost':'streetlights').split(/\s+/).filter(Boolean).flatMap(w=>{ const m=/^(\d+|[a-z]{2,})(and|then)$/.exec(w); return m&&!KNOWN(ctx).has(w)&&(/^\d/.test(m[1])||KNOWN(ctx).has(m[1]))?[m[1],m[2]]:[w]; }) /* a word run into the next: towerand, 2and, itand */, toks=[]; let tail='', not=false, or=false;
@@ -760,6 +828,8 @@ function parse(text,ctx){
     if(!S){ const rl=rateAt(words,i,eat); if(rl){ toks.push(rl.tok); i+=rl.len; continue; } } // stars and colour labels: 5 stars, 3-star, label … blue, blue label, unlabel
     if(S&&S.read){ const r=S.read(words,i,ctx); if(r){ scope(r.tok); i+=r.len; continue; } } // the surface's own readings: a length, a frame rate
     if(!S){ const cr=canvasAt(words,i,prev); if(cr){ if(cr.tok) toks.push(cr.tok); else if(cr.into) Object.assign(prev,cr.into); i+=cr.len; continue; } } // the canvas's moves said with a number: 3 per row, every 20 minutes, go to 9:30
+    if(!S){ const cm=camAt(words,i,ctx); if(cm){ scope(cm.tok); i+=cm.len; continue; } } // 85mm, f/1.8, iso 6400, 1/15, 3 people, more than 5 people, the second body
+    if(prev&&prev.t==='scope'&&prev.k==='gaze'&&prev.v==='away'&&/^(at|into|to)$/.test(w)&&/^(the|me|camera|lens|cam)$/.test(words[i+1]||'')){ i+=words[i+1]==='the'?3:2; continue; } // not looking at the camera: one thing
     if(/^[+-]?\d+(\.\d+)?$/.test(w)){ // a number belongs to the verb before it: best 5, warmer 300
       if(prev&&prev.t==='verb'&&(prev.k==='best'||prev.k==='look')&&prev.n==null){ prev.n=Math.abs(+w); i++; continue; } }
     if((w==='row'||w==='rows')&&prev&&prev.t==='scope'&&prev.k==='time'){ i++; continue; } // the 9:19 row is the time itself
@@ -790,7 +860,7 @@ function parse(text,ctx){
     if(sc){ sc.forEach((t,j)=>scope(j?Object.assign({},t,{orw:true}):t)); i++; continue; }
     if(tg){ scope(tg.tok); i+=tg.len; continue; }
     const rest=words.slice(i).join(' ');
-    if(open&&vocab(ctx,wantsBy).some(v=>v.startsWith(rest)&&v!==rest)){ tail=rest; break; } // still being typed
+    if(open&&vocab(ctx,wantsBy).some(v=>v.startsWith(rest)&&v!==rest&&v.charAt(rest.length)!==' ')){ tail=rest; break; } // still being typed: a word cut short ("group b"), never whole words a longer phrase begins with ("with people" of "with people only")
     if(nm){ scope(nm.tok); i++; continue; }
     if(WORDS.not.includes(w)&&i+1<words.length){ not=true; i++; continue; }
     if(w==='or'&&prev&&prev.t==='scope'&&i+1<words.length){ or=true; i++; continue; } // people or food: either one, whatever their kinds
@@ -838,6 +908,21 @@ const DARK=0.12;
 function clockOff(items){ const L=items.filter(it=>it.date&&it.lum!=null), D=L.filter(it=>it.lum<DARK); if(D.length<5||D.length<0.3*L.length) return null;
   const hs=D.map(hour).sort((a,b)=>a-b), late=hs.filter(h=>h>=18||h<6).length; if(late>=0.3*hs.length) return null;
   const q=f=>hs[Math.min(hs.length-1,Math.floor(f*hs.length))], p2=n=>String(n).padStart(2,'0'); return p2(q(0.1))+':00–'+p2(q(0.9)+1)+':00'; }
+// The shoot's dusk (minutes into the day): outdoor photos (a sky, or Vision's outdoor) bright, then from one on all of them dim, by the camera's clock.
+// Golden hour is the hour before it, blue hour the half hour around and after it. No such turn in the shoot: the date's sunset at mid-latitudes
+// (no GPS in the files), said as such. {at, by: 'light'|'date', light?: the first dim photo's time}
+const SUNSET=[1020,1060,1150,1180,1210,1230,1230,1200,1155,1110,1010,995]; // 17:00 … by month, daylight time where it applies, 40° N
+function duskOf(items){ const O=items.filter(it=>it.date&&it.lum!=null&&Array.isArray(it.tags)&&(it.tags.includes('outdoor')||it.tags.includes('sky')||it.sky===true)).sort((a,b)=>a.date-b.date), mn=it=>{ const d=new Date(it.date); return d.getHours()*60+d.getMinutes(); };
+  for(let k=1;k<O.length;k++){ if(mn(O[k])<15*60) continue; if(O.slice(k).every(it=>it.lum<0.22)&&O.slice(0,k).some(it=>it.lum>=0.3)) return {at:mn(O[k]),by:'light'}; }
+  const D=items.find(it=>it.date); if(!D) return null; return {at:SUNSET[new Date(D.date).getMonth()]+20,by:'date'}; } // civil dusk ≈ 20 min after sunset
+const LIGHTW={golden:[-70,-5],blue:[-10,20]};
+const lightSpan=(ctx,v)=>ctx&&ctx.dusk?[ctx.dusk.at+LIGHTW[v][0],ctx.dusk.at+LIGHTW[v][1]]:null;
+// a photo's number for a ranking (rank by smiles, sort by iso, most people first); null: not measured, it goes last
+const RANK={smile:it=>it.face?it.face.smile!=null?it.face.smile:null:it.face===false?-1:null,faces:it=>it.faces!=null?it.faces:null,iso:it=>it.iso!=null?it.iso:null,fl:it=>it.fl!=null?it.fl:null,
+  fnum:it=>it.fnum!=null?it.fnum:null,exp:it=>it.exp!=null?it.exp:null,light:it=>it.lum!=null?it.lum:null,warm:it=>it.warm!=null?it.warm:null,
+  camera:it=>it.face?it.face.yaw!=null?-Math.abs(it.face.yaw):null:it.face===false?-999:null,eyes:it=>it.face&&it.face.eyes!=null?it.face.eyes:it.shut!=null?(it.shut?0:0.3):null,close:it=>it.face?it.face.a:it.face===false?0:null};
+const RANKSAY={sharp:'focus',smile:'smiles',faces:'people',iso:'ISO',fl:'focal length',fnum:'aperture',exp:'shutter',light:'brightness',warm:'warmth',camera:'eye contact',eyes:'open eyes',close:'face size'};
+const rank=(it,by)=>RANK[by]?RANK[by](it):null;
 const dateOf=(ctx,n)=>{ const d=new Date(ctx.day0+(n-1)*DAY+DAY/2); return d.getDate()+' '+WORDS.months[d.getMonth()]; };
 // a word read in a photo (Vision's text, lower case) as the word said: in it, or close enough for a sign read badly.
 // Lit and stylised signs come back with letters lost or swapped ("goodfellas" read "ooddfellas", "ooddielas"):
@@ -902,6 +987,7 @@ function propose(items,by){ const key=by==='alike'?(it=>it.alike!=null?it.alike:
   return {ids:[...best.values()].map(x=>x.id),rows:seen.size,duds:dud.size}; }
 // a quality test answers true, false, or null (can't tell): null never matches, and a "not" never takes it either
 const Q3=(v,f)=>v==null?null:f(v);
+const FACE={camera:20,away:30,smile:0.6,close:0.05}; // degrees of yaw for at the camera / away, the Mac's smile number, the share of the frame a close-up's face takes
 const TEST={
   kind:(it,v)=>v==='photo'?it.kind!=='video':v==='phone'?/iphone|pixel|galaxy|phone/i.test(it.body||''):it.kind===v,
   state:(it,v)=>it.state===v,
@@ -921,9 +1007,21 @@ const TEST={
   eyes:(it,v)=>Q3(it.shut,x=>v==='shut'?x:!x),
   cut:(it,v)=>Q3(it.cutOff,x=>v==='off'?x:!x), // a person or animal running into the frame's side or top (the judged body; a tower is never cut off by its own ground)
   expo:(it,v)=>Q3(it.expo,x=>v==='lift'?x==='lift'||x==='grain':v==='clean'?x==='lift':x===v), // needs a lift: every frame that wants one, grain or not; clean lift: without grain
+  dec:(it,v,ctx)=>v==='none'?!it.mark&&!it.kept:v==='out'&&ctx&&!ctx.anyOut?!it.kept:it.mark===v, // rejects: marked out; a shoot where nothing is marked out (keeps only): the ones not kept
+  ppl:(it,v)=>it.faces==null?null:it.faces>=v[0]&&it.faces<=v[1],
+  gaze:(it,v)=>TEST.face(it,v), smile:(it,v)=>TEST.face(it,v), // where the largest face looks and whether it smiles: two chips, and together (looking at the camera and smiling)
+  face:(it,v)=>{ const f=it.face; if(f===false) return v==='nosmile'?false:false; if(f==null) return null; // the largest face of size: where it looks, its smile, its size
+    if(v==='camera') return f.yaw==null?null:Math.abs(f.yaw)<=FACE.camera; if(v==='away') return f.yaw==null?null:Math.abs(f.yaw)>FACE.away;
+    if(v==='smile'||v==='nosmile') return f.smile==null?null:(f.smile>=FACE.smile)===(v==='smile'); if(v==='close') return f.a>=FACE.close; return false; },
+  light:(it,v,ctx)=>{ const w=lightSpan(ctx,v); if(!w||!it.date) return false; const d=new Date(it.date), m=d.getHours()*60+d.getMinutes(); return m>=w[0]&&m<w[1]; },
+  fl:(it,v)=>it.fl==null?null:it.fl>=v[0]&&it.fl<=v[1],
+  fnum:(it,v)=>{ if(it.fnum==null) return null; if(v==='open'){ const m=/F\s?(\d+(?:\.\d+)?)/i.exec(it.lens||''); return m?it.fnum<=+m[1]+0.05:it.fnum<=2; } return it.fnum>=v[0]&&it.fnum<=v[1]; }, // wide open: the lens's own widest (its name says F1.8), else f/2 or wider
+  exp:(it,v)=>it.exp==null?null:it.exp>=v[0]&&it.exp<=v[1],
+  iso:(it,v)=>it.iso==null?null:it.iso>=v[0]&&it.iso<=v[1],
+  flash:(it,v)=>it.flash==null?null:!!it.flash===v,
   time:(it,v)=>{ if(!it.date) return false; const d=new Date(it.date), m=d.getHours()*60+d.getMinutes(); return m>=v[0]&&m<v[1]; },
   text:(it,v,ctx)=>{ if(!Array.isArray(it.text)) return false; const R=readSet(ctx,v); return R?it.text.some(w=>R.has(fold(w))):it.text.some(w=>readAs(fold(w),v)); },
-  is:(it,v,ctx)=>v==='dark'?it.lum!=null&&it.lum<DARK:v==='bright'?it.lum!=null&&it.lum>=0.35:v==='retake'?it.retake===true:v==='tall'?it.tall===true:v==='wide'?it.tall===false:it.subSharp!=null?(v==='sharp'?it.subSharp>=JUDGE.soft:it.subSharp<JUDGE.soft):it.sharp==null?false:v==='sharp'?it.sharp>=ctx.sharpAt:it.sharp<ctx.sharpAt
+  is:(it,v,ctx)=>v==='dark'?it.lum!=null&&it.lum<DARK:v==='bright'?it.lum!=null&&it.lum>=0.35:v==='retake'?it.retake===true||(it.retake==null&&it.inStack===true):v==='tall'?it.tall===true:v==='wide'?it.tall===false:it.subSharp!=null?(v==='sharp'?it.subSharp>=JUDGE.soft:it.subSharp<JUDGE.soft):it.sharp==null?false:v==='sharp'?it.sharp>=ctx.sharpAt:it.sharp<ctx.sharpAt
 };
 if(S&&S.test) Object.assign(TEST,S.test);
 // chips of one kind are "or", different kinds are "and", a "not" chip removes (the Ingest ask bar's rule); a chip said with "or" joins the one before it
@@ -934,24 +1032,33 @@ function matches(it,scope,ctx){
 }
 const SAY={kind:{photo:'photos',video:'clips',raw:'RAW',jpeg:'JPEG',phone:'phone'},state:{new:'new',here:'already here',unread:'unreadable'},copy:{ok:'copied',bad:'not copied'},
   keep:{true:'kept',false:'not kept'},rest:{true:'the rest'},where:{row:'this row',stack:'this stack',selection:'selected',all:'everything'},has:{sky:'with sky',people:'with people',words:'with words'},is:{sharp:'sharp',soft:'soft',retake:'retakes',dark:'dark',bright:'bright',tall:'vertical',wide:'horizontal'},
-  focus:{on:'in focus',behind:'focus missed'},hi:{blown:'blown',fixable:'blown, fixable',gone:'blown, gone'},sky:{blue:'blue sky',grey:'grey sky',white:'white sky',warm:'warm sky',dark:'dark sky'},eyes:{shut:'eyes shut',open:'eyes open'},cut:{off:'cut off'},expo:{lift:'needs a lift',clean:'clean lift',grain:'lift with grain',ok:'well exposed'}};
+  focus:{on:'in focus',behind:'focus missed'},hi:{blown:'blown',fixable:'blown, fixable',gone:'blown, gone'},sky:{blue:'blue sky',grey:'grey sky',white:'white sky',warm:'warm sky',dark:'dark sky'},eyes:{shut:'eyes shut',open:'eyes open'},cut:{off:'cut off'},expo:{lift:'needs a lift',clean:'clean lift',grain:'lift with grain',ok:'well exposed'},
+  dec:{out:'rejected',maybe:'maybes',none:'undecided'},face:{close:'close-ups'},gaze:{camera:'looking at the camera',away:'looking away'},smile:{smile:'smiling',nosmile:'not smiling'},light:{golden:'golden hour',blue:'blue hour'},flash:{true:'flash',false:'no flash'}};
 if(S&&S.say) Object.assign(SAY,S.say);
 // how many photos can't say for a quality chip (null), so "none in focus" is never read as "all out of focus"
 function cantTell(it,scope,ctx){ return scope.some(c=>QK.includes(c.k)&&TEST[c.k](it,c.v,ctx)===null); }
-const QK=S&&S.qk||['focus','hi','sky','eyes','expo','cut'], WHY={focus:'no subject of size',hi:'white, but the RAW was not read',sky:'no sky of size',eyes:'no face',expo:'no ISO in the file',cut:'no person or animal of size'};
+const QK=S&&S.qk||['focus','hi','sky','eyes','expo','cut','face','gaze','smile'], WHY={gaze:'faces not measured yet',smile:'no smile measured yet',focus:'no subject of size',hi:'white, but the RAW was not read',sky:'no sky of size',eyes:'no face',expo:'no ISO in the file',cut:'no person or animal of size',face:'faces not measured yet'};
 // of the photos the rest of the scope finds, how many each quality chip can't judge: [[chip, n], …]
 function unknowns(st,items,ctx){ const rest=st.scope.filter(c=>!QK.includes(c.k)), base=items.filter(it=>matches(it,rest,ctx)), out=[];
   for(const c of st.scope) if(QK.includes(c.k)){ const u=base.filter(it=>TEST[c.k](it,c.v,ctx)===null), wait=u.filter(it=>!it.sig).length; if(u.length) out.push([c,u.length-wait,wait]); }
   return out; }
 const cantSay=U=>{ const wait=Math.max(0,...U.map(x=>x[2])), says=U.filter(x=>x[1]).map(([c,n])=>n+' can’t tell ('+WHY[c.k]+')'); return says.concat(wait?[wait+' not measured yet']:[]).join(' · '); };
-function chipText(c){ const x=S&&S.chip?S.chip(c):null, s=x!=null?x:c.k==='day'?'day '+c.v:c.k==='time'?timeSay(c.v):c.k==='text'?'says “'+c.v+'”':SAY[c.k]?SAY[c.k][String(c.v)]:String(c.v); return (c.or?'or ':'')+(c.not?'not ':'')+s; }
+const top=v=>v>=1e9, fx=n=>String(+n.toFixed(1)), shut=s=>s>=1?fx(s)+' s':'1/'+Math.round(1/s);
+function camSay(c){ const v=c.v; if(!Array.isArray(v)) return c.k==='fnum'&&v==='open'?'wide open':null; const [a,b]=v;
+  if(c.k==='ppl') return a===b?(a===1?'one person':a+' people'):top(b)?(a===4?'groups (4+ people)':a+'+ people'):a<=1?'up to '+b+' people':a+'–'+b+' people';
+  if(c.k==='fl') return a===0?(b===28?'wide angle (≤ 28 mm)':'under '+Math.round(b)+' mm'):top(b)?(a===100?'telephoto (≥ 100 mm)':'≥ '+fx(a)+' mm'):b-a<=2?fx((a+b)/2)+' mm':fx(a)+'–'+fx(b)+' mm';
+  if(c.k==='fnum') return a===0?'f/'+fx(b)+' or wider':top(b)?'f/'+fx(a)+' or narrower':'f/'+fx((a+b)/2);
+  if(c.k==='exp') return top(b)?shut(a)+' or slower':a===0?shut(b)+' or faster':shut((a+b)/2);
+  if(c.k==='iso') return top(b)?'ISO '+a+'+':a===0?'ISO '+b+' or lower':a===b?'ISO '+a:'ISO '+a+'–'+b;
+  return null; }
+function chipText(c){ const x=S&&S.chip?S.chip(c):(['ppl','fl','fnum','exp','iso'].includes(c.k)?camSay(c):null), s=x!=null?x:c.k==='day'?'day '+c.v:c.k==='time'?timeSay(c.v):c.k==='text'?'says “'+c.v+'”':SAY[c.k]?SAY[c.k][String(c.v)]:String(c.v); return (c.or?'or ':'')+(c.not?'not ':'')+s; }
 function resolve(st,items,ctx){
   ctx=ctx||context(items);
   const steps=st.scope.map((c,i)=>({k:c.k,v:c.v,not:c.not,text:chipText(c),n:items.filter(it=>matches(it,st.scope.slice(0,i+1),ctx)).length}));
   let set=items.filter(it=>matches(it,st.scope,ctx));
   const E=st.arr&&st.arr.edge; if(E){ const byT=set.filter(it=>it.date).sort((a,b)=>a.date-b.date||a.id-b.id); if(E.min){ const all=items.filter(it=>it.date).map(it=>it.date), t1=Math.max(...all), t0=Math.min(...all), w=E.min*6e4; set=E.end==='first'?byT.filter(it=>it.date<t0+w):byT.filter(it=>it.date>t1-w); } else set=E.end==='first'?byT.slice(0,E.n):byT.slice(-E.n); steps.push({k:'edge',v:E,not:false,text:edgeSay(E),n:set.length}); } // the first photo of the night: by the clock
   // a measured word nobody has measured yet says so; it never quietly matches nothing
-  const field=c=>S&&S.field?S.field(c):c.k==='has'?(c.v==='words'?'text':c.v):c.k==='is'?(c.v==='retake'?'retake':c.v==='dark'||c.v==='bright'?'lum':c.v==='tall'||c.v==='wide'?'tall':'sharp'):c.k==='tag'?'tags':c.k==='text'?'text':c.k==='time'?'date':QK.includes(c.k)?'sig':null;
+  const field=c=>S&&S.field?S.field(c):c.k==='has'?(c.v==='words'?'text':c.v):c.k==='is'?(c.v==='retake'?null:c.v==='dark'||c.v==='bright'?'lum':c.v==='tall'||c.v==='wide'?'tall':'sharp'):c.k==='tag'?'tags':c.k==='text'?'text':c.k==='time'||c.k==='light'?'date':c.k==='ppl'?'faces':c.k==='face'||c.k==='gaze'||c.k==='smile'?'face':['fl','fnum','exp','iso','flash'].includes(c.k)?c.k:QK.includes(c.k)?'sig':null;
   const missing=[...new Set(st.scope.map(field).filter(f=>f&&!items.some(it=>it[f]!=null)))];
   if(st.arr&&st.arr.each==='row'&&(!st.verb||st.verb.k!=='best'||!st.verb.n)){ const P=propose(set), keep=new Set(P.ids); set=set.filter(it=>keep.has(it.id)); steps.push({k:'pick',v:'row',not:false,text:'best of each row',n:set.length}); } // the first pass: one proposed pick per row
   else if(st.verb&&st.verb.k==='best'&&!st.verb.n&&st.arr&&st.arr.each){ const top={}; // the sharpest of each stack; photos on their own are left as they are
@@ -983,14 +1090,14 @@ function plan(st,items,ctx){
   if(S&&S.plan) return S.plan(st,items,ctx||context(items),{resolve,matches,chipText,dayOf,dateOf});
   ctx=ctx||context(items); if(ctx.view&&!st.scope.length) items=items.filter(it=>ctx.view.has(it.id)); /* nobody said who: the photos on screen */ const no=why=>({ok:false,why,ops:[],undo:[],n:0,report:''}), v=st.verb;
   if(st.unknown.length&&(!v||v.k==='keep'||v.k==='drop'||v.k==='best'||v.k==='look')) return no('"'+st.unknown[0]+'" is not a word it knows');
-  if(st.scope.some(c=>c.k==='rest')&&!ctx.rest) return no('the rest of what? say it after a step: day 2, then keep the rest');
+  if(st.scope.some(c=>c.k==='rest')&&!ctx.rest){ if(st.verb&&st.verb.k!=='show') return no('the rest of what? say it after a step: day 2, then keep the rest'); st=Object.assign({},st,{scope:st.scope.map(c=>c.k==='rest'?{k:'where',v:'all',not:false}:c)}); } // "show the rest" with nothing before it: every photo back
   if(!v) return no('');
   if(v.k==='best'&&!v.n&&!(st.arr&&st.arr.each)) return no('best how many?');
   if(v.k==='group'&&!v.by) return no('by what? day, camera, lens, source, similar, focus, highlights');
-  const A=st.arr||{}; if('orderBy' in A&&!A.orderBy) return no('rank by what? focus, time');
+  const A=st.arr||{}; if('orderBy' in A&&!A.orderBy) return no('rank by what? focus, smiles, people, eye contact, iso, focal length, brightness, time');
   const xo=[],xu=[],xs=[]; // what the canvas does with the result: order, marks, a way of working, locks
   if(A.groupBy){ xo.push({op:'group',by:A.groupBy}); xu.push({op:'group',restore:true}); xs.push(A.groupBy==='none'?'one row':'by '+(A.groupBy==='body'?'camera':A.groupBy==='src'?'source':A.groupBy==='hi'?'highlights':A.groupBy)); }
-  if(A.orderBy){ xo.push({op:'order',by:A.orderBy==='newest'?'time':A.orderBy,dir:A.orderBy==='sharp'||A.orderBy==='newest'?'desc':'asc'}); xu.push({op:'order',restore:true}); xs.push(A.orderBy==='time'?'in time order':A.orderBy==='newest'?'newest first':'ranked by focus'+(A.tie?', ties by time':'')); }
+  if(A.orderBy){ xo.push({op:'order',by:A.orderBy==='newest'?'time':A.orderBy,dir:A.orderBy==='time'?'asc':'desc'}); xu.push({op:'order',restore:true}); xs.push(A.orderBy==='time'?'in time order':A.orderBy==='newest'?'newest first':'ranked by '+(RANKSAY[A.orderBy]||A.orderBy)+(A.tie?', ties by time':'')); }
   if(A.mark){ xo.push({op:'mark',what:A.mark}); xu.push({op:'mark',what:null}); xs.push('focus marks'); }
   if(A.mode){ xo.push({op:'mode',v:A.mode}); xu.push({op:'mode',v:null}); xs.push('pick one per row'); }
   if(A.lock!=null){ xo.push({op:'lock',v:A.lock}); xu.push({op:'lock',v:!A.lock}); xs.push(A.lock?'decided rows locked':'rows unlocked'); }
@@ -1061,6 +1168,11 @@ function glimpse(st,items,ctx){
     else if(c.k==='is'&&(c.v==='tall'||c.v==='wide')) out.push(c.v==='tall'?'vertical = upright frames (for portraits of people, say people)':'horizontal = wide frames');
     else if(c.k==='is'&&c.v!=='retake'&&!items.some(it=>it.subSharp!=null)) out.push(c.v+' = detail '+(c.v==='sharp'?ctx.sharpAt+' or more':'under '+ctx.sharpAt));
     else if(c.k==='is'&&c.v==='retake') out.push('retakes = near-identical frames');
+    else if(c.k==='light'){ const w=lightSpan(ctx,c.v), D=ctx.dusk; if(w) out.push(c.v+' hour = '+hm(Math.max(0,w[0]))+'–'+hm(Math.min(1439,w[1]))+(D.by==='light'?', by the light: outdoor photos go dim at '+hm(D.at):', by the date (no GPS, no dusk seen in the photos): dusk ≈ '+hm(D.at))); }
+    else if(c.k==='face'||c.k==='gaze'||c.k==='smile') out.push({camera:'looking at the camera = the largest face turned under '+FACE.camera+'°',away:'looking away = the largest face turned over '+FACE.away+'°',smile:'smiling = the Mac\'s smile on the largest face, '+FACE.smile+' or more',nosmile:'not smiling = a face whose smile is under '+FACE.smile,close:'close-up = the largest face is '+Math.round(FACE.close*100)+' % of the frame or more'}[c.v]);
+    else if(c.k==='ppl') out.push('people = faces Vision counted');
+    else if(c.k==='dec') out.push(c.v==='none'?'undecided = not kept, not marked maybe or out':c.v==='out'?(ctx.anyOut?'rejected = marked out':'rejected = not kept (nothing is marked out in this shoot)'):'maybes = marked maybe');
+    else if(['fl','fnum','exp','iso','flash'].includes(c.k)) out.push(chipText(c)+' from the camera’s file (EXIF)'+(c.k==='fnum'&&c.v==='open'?': the lens’s widest, from its name':''));
   }
   if(st.arr&&st.arr.each==='row') out.push('first pass = in each row the sharpest photo without a flaw you can’t fix (focus missed, blown and gone, eyes shut); a row with only those is all duds');
   const v=st.verb; if(v){
@@ -1097,7 +1209,7 @@ function phrase(st){
   if(A.groupBy) out.push('by '+Object.keys(WORDS.group).find(w=>WORDS.group[w]===A.groupBy));
   if(A.each==='row') out.push('first pass');
   if(A.edge) out.push(edgeSay(A.edge));
-  if('orderBy' in A) out.push(A.orderBy?'rank by '+(A.orderBy==='sharp'?'focus':A.orderBy):'rank'); if(A.tie) out.push('tiebreak');
+  if('orderBy' in A) out.push(A.orderBy?'rank by '+(RANKSAY[A.orderBy]||A.orderBy):'rank'); if(A.tie) out.push('tiebreak');
   if(A.mark) out.push('in or out'); if(A.mode) out.push('pick one'); if(A.lock!=null) out.push(A.lock?'lock rows':'unlock');
   (A.canvas||[]).forEach(x=>{ const e=PICK.canvas.find(e=>e.k===x.k&&e.v===x.v); out.push(e?e.w[0]:x.k==='zoom'&&x.v&&x.v.per?x.v.per+' per row':x.k==='zoom'?(x.v>0?'bigger':'smaller'):x.k==='breaks'?'every '+(x.v>=3600?x.v/3600+' h':x.v/60+' min'):x.k==='goto'&&x.v!=null?'go to '+hm(x.v):x.k); });
   return out.join(' ');
@@ -1132,7 +1244,7 @@ const VIEWSAY={strip:'one at a time',compare:'side by side',grid:'in a grid',ful
 // the canvas steps of a statement as crumbs, in the order they run: rank, marks, a way of working, locks
 function arrSteps(st){ const A=st&&st.arr||{}, out=[];
   if(A.groupBy) out.push(A.groupBy==='none'?'one row':'by '+(A.groupBy==='body'?'camera':A.groupBy==='src'?'source':A.groupBy==='hi'?'highlights':A.groupBy));
-  if('orderBy' in A) out.push(A.orderBy==='time'?'time order':A.orderBy==='newest'?'newest first':A.orderBy?'rank by focus':'rank by ?'); if(A.tie) out.push('ties by time');
+  if('orderBy' in A) out.push(A.orderBy==='time'?'time order':A.orderBy==='newest'?'newest first':A.orderBy?'rank by '+(RANKSAY[A.orderBy]||A.orderBy):'rank by ?'); if(A.tie) out.push('ties by time');
   if(A.mark) out.push('in or out'); if(A.mode) out.push('pick one'); if(A.lock!=null) out.push(A.lock?'lock rows':'unlock'); (A.canvas||[]).forEach(x=>out.push(cvSay(x))); if(A.view) out.push(VIEWSAY[A.view]);
   return out; }
 
@@ -1232,7 +1344,7 @@ function suggest(text,ctx){ ctx=ctx||{}; const P=parse(String(text||'').replace(
   q=q.replace(/\s{2,}/g,' ').trim(); const ok=q&&q!==String(text||'').trim()&&(known||Object.values(fix).some(Boolean));
   return ok?{q,word:U[0].w,to:fix[U[0].w]||null}:null; }
 
-return {CVO,cvSay,judge,judgeWords,pickScore,propose,JUDGE,unknowns,WORDS,context,parse,paint,statement,matches,resolve,plan,glimpse,phrase,complete,chipText,arrSteps,clockOff,clauses,chain,unread,next,suggest};
+return {rank,RANKSAY,FACE,duskOf,lightSpan,CVO,cvSay,judge,judgeWords,pickScore,propose,JUDGE,unknowns,WORDS,context,parse,paint,statement,matches,resolve,plan,glimpse,phrase,complete,chipText,arrSteps,clockOff,clauses,chain,unread,next,suggest};
 }
 // LuminaAsk is Pick's line, as before; LuminaAsk.surface('skim') is the same engine over clips, 'edit' over the look, 'export' over the Save and Export steps (each built once, when first asked for)
 const SURFACES={skim:SKIM,edit:EDIT,export:EXPORT}, BUILT={}, LuminaAsk=build(null);

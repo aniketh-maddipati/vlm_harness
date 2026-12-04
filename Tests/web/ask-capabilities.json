@@ -1,0 +1,735 @@
+{
+"about": "ask-capabilities: ~100 asks a photographer culling a wedding types, by family. want.where names tests on the card (ask-capabilities.mjs T, or a thing an image match finds, NOUN), joined with & (all) and ! (not); or: other right answers; first: the first photo of a ranking is one of these; order / groupBy: the canvas step; group: any grouping (groupBy, bands, split); say: the line's words; all: every photo shown; after: an ask run first.",
+"asks": [
+{
+"q": "photos with people",
+"fam": "who",
+"want": {
+"where": "people"
+}
+},
+{
+"q": "no people",
+"fam": "who",
+"want": {
+"where": "nopeople"
+}
+},
+{
+"q": "just the couple",
+"fam": "who",
+"want": {
+"where": "faces2",
+"or": [
+"couple"
+]
+}
+},
+{
+"q": "solo portraits",
+"fam": "who",
+"want": {
+"where": "faces1"
+}
+},
+{
+"q": "one person",
+"fam": "who",
+"want": {
+"where": "faces1"
+}
+},
+{
+"q": "group shots",
+"fam": "who",
+"want": {
+"where": "group"
+}
+},
+{
+"q": "big groups",
+"fam": "who",
+"want": {
+"where": "group"
+}
+},
+{
+"q": "photos with more than 5 people",
+"fam": "who",
+"want": {
+"where": "faces5plus"
+}
+},
+{
+"q": "the kids",
+"fam": "who",
+"want": {
+"where": "kids"
+}
+},
+{
+"q": "family formals",
+"fam": "who",
+"want": {
+"where": "family"
+}
+},
+{
+"q": "shots with three people",
+"fam": "who",
+"want": {
+"where": "faces3"
+}
+},
+{
+"q": "pics of 2 ppl",
+"fam": "who",
+"want": {
+"where": "faces2"
+}
+},
+{
+"q": "eyes closed",
+"fam": "expression",
+"want": {
+"where": "shut"
+}
+},
+{
+"q": "blinks",
+"fam": "expression",
+"want": {
+"where": "shut"
+}
+},
+{
+"q": "eys closed",
+"fam": "expression",
+"want": {
+"where": "shut"
+}
+},
+{
+"q": "everyone with eyes open",
+"fam": "expression",
+"want": {
+"where": "open"
+}
+},
+{
+"q": "looking at the camera",
+"fam": "expression",
+"want": {
+"where": "camera"
+}
+},
+{
+"q": "lookin at camera",
+"fam": "expression",
+"want": {
+"where": "camera"
+}
+},
+{
+"q": "looking away",
+"fam": "expression",
+"want": {
+"where": "away"
+}
+},
+{
+"q": "smiling",
+"fam": "expression",
+"want": {
+"where": "smile"
+}
+},
+{
+"q": "smiles",
+"fam": "expression",
+"want": {
+"where": "smile"
+}
+},
+{
+"q": "rank by smiles",
+"fam": "expression",
+"want": {
+"first": "smile"
+}
+},
+{
+"q": "rank by smilie quality",
+"fam": "expression",
+"want": {
+"first": "smile"
+}
+},
+{
+"q": "not smiling",
+"fam": "expression",
+"want": {
+"where": "nosmile"
+}
+},
+{
+"q": "best smiles first",
+"fam": "expression",
+"want": {
+"first": "smile"
+}
+},
+{
+"q": "people looking at the camera and smiling",
+"fam": "expression",
+"want": {
+"where": "camera & smile"
+}
+},
+{
+"q": "the rings",
+"fam": "place",
+"want": {
+"where": "rings"
+}
+},
+{
+"q": "flowers",
+"fam": "place",
+"want": {
+"where": "flowers"
+}
+},
+{
+"q": "the cake",
+"fam": "place",
+"want": {
+"where": "cake"
+}
+},
+{
+"q": "food",
+"fam": "place",
+"want": {
+"where": "food"
+}
+},
+{
+"q": "indoors",
+"fam": "place",
+"want": {
+"where": "indoor"
+}
+},
+{
+"q": "outside shots",
+"fam": "place",
+"want": {
+"where": "outdoor"
+}
+},
+{
+"q": "the venue",
+"fam": "place",
+"want": {
+"where": "venue"
+}
+},
+{
+"q": "sunset",
+"fam": "place",
+"want": {
+"where": "sunset"
+}
+},
+{
+"q": "sky",
+"fam": "place",
+"want": {
+"where": "sky"
+}
+},
+{
+"q": "details",
+"fam": "place",
+"want": {
+"where": "details"
+}
+},
+{
+"q": "split people and no people",
+"fam": "place",
+"want": {
+"group": true
+}
+},
+{
+"q": "people vs details vs venue",
+"fam": "place",
+"want": {
+"group": true
+}
+},
+{
+"q": "golden hour",
+"fam": "time",
+"want": {
+"where": "golden"
+}
+},
+{
+"q": "the gloaming frames",
+"fam": "time",
+"want": {
+"where": "blue",
+"or": [
+"golden"
+]
+}
+},
+{
+"q": "blue hour",
+"fam": "time",
+"want": {
+"where": "blue"
+}
+},
+{
+"q": "the last hour",
+"fam": "time",
+"want": {
+"where": "last"
+}
+},
+{
+"q": "before 3pm",
+"fam": "time",
+"want": {
+"where": "before3"
+}
+},
+{
+"q": "afternoon",
+"fam": "time",
+"want": {
+"where": "afternoon"
+}
+},
+{
+"q": "evening",
+"fam": "time",
+"want": {
+"where": "evening"
+}
+},
+{
+"q": "first 10 minutes",
+"fam": "time",
+"want": {
+"where": "first10"
+}
+},
+{
+"q": "newest first",
+"fam": "time",
+"want": {
+"order": "newest"
+}
+},
+{
+"q": "sunset light",
+"fam": "time",
+"want": {
+"where": "golden"
+}
+},
+{
+"q": "with flash",
+"fam": "light",
+"want": {
+"where": "flash"
+}
+},
+{
+"q": "flash shots",
+"fam": "light",
+"want": {
+"where": "flash"
+}
+},
+{
+"q": "no flash",
+"fam": "light",
+"want": {
+"where": "noflash"
+}
+},
+{
+"q": "dark ones",
+"fam": "light",
+"want": {
+"where": "dark",
+"or": [
+"darkish"
+]
+}
+},
+{
+"q": "really dark",
+"fam": "light",
+"want": {
+"where": "dark",
+"or": [
+"darkish"
+]
+}
+},
+{
+"q": "high iso",
+"fam": "light",
+"want": {
+"where": "highiso"
+}
+},
+{
+"q": "noisy",
+"fam": "light",
+"want": {
+"where": "highiso"
+}
+},
+{
+"q": "low iso",
+"fam": "light",
+"want": {
+"where": "lowiso"
+}
+},
+{
+"q": "warm light",
+"fam": "light",
+"want": {
+"where": "warm",
+"or": [
+"golden"
+]
+}
+},
+{
+"q": "verticals",
+"fam": "composition",
+"want": {
+"where": "tall"
+}
+},
+{
+"q": "horizontal ones",
+"fam": "composition",
+"want": {
+"where": "wide"
+}
+},
+{
+"q": "close-ups",
+"fam": "composition",
+"want": {
+"where": "closeup"
+}
+},
+{
+"q": "tight portraits",
+"fam": "composition",
+"want": {
+"where": "closeup"
+}
+},
+{
+"q": "wide shots",
+"fam": "composition",
+"want": {
+"where": "wideangle"
+}
+},
+{
+"q": "wide angle",
+"fam": "composition",
+"want": {
+"where": "wideangle"
+}
+},
+{
+"q": "shot at 85mm",
+"fam": "camera",
+"want": {
+"where": "fl85"
+}
+},
+{
+"q": "85mm",
+"fam": "camera",
+"want": {
+"where": "fl85"
+}
+},
+{
+"q": "telephoto",
+"fam": "camera",
+"want": {
+"where": "tele"
+}
+},
+{
+"q": "with the 70-200",
+"fam": "camera",
+"want": {
+"where": "lensT"
+}
+},
+{
+"q": "wide open",
+"fam": "camera",
+"want": {
+"where": "wideopen"
+}
+},
+{
+"q": "f/1.8",
+"fam": "camera",
+"want": {
+"where": "f18"
+}
+},
+{
+"q": "at f8",
+"fam": "camera",
+"want": {
+"where": "f8"
+}
+},
+{
+"q": "slow shutter",
+"fam": "camera",
+"want": {
+"where": "slow"
+}
+},
+{
+"q": "long exposures",
+"fam": "camera",
+"want": {
+"where": "slow"
+}
+},
+{
+"q": "the second body",
+"fam": "camera",
+"want": {
+"where": "b2"
+}
+},
+{
+"q": "shot on the 7rm5",
+"fam": "camera",
+"want": {
+"where": "b2"
+}
+},
+{
+"q": "group by lens",
+"fam": "camera",
+"want": {
+"groupBy": "lens"
+}
+},
+{
+"q": "group by focal length",
+"fam": "camera",
+"want": {
+"group": true
+}
+},
+{
+"q": "sort by iso",
+"fam": "camera",
+"want": {
+"first": "highiso"
+}
+},
+{
+"q": "blurry",
+"fam": "quality",
+"want": {
+"where": "soft"
+}
+},
+{
+"q": "blury",
+"fam": "quality",
+"want": {
+"where": "soft"
+}
+},
+{
+"q": "motion blur",
+"fam": "quality",
+"want": {
+"where": "soft"
+}
+},
+{
+"q": "sharp ones",
+"fam": "quality",
+"want": {
+"where": "sharp"
+}
+},
+{
+"q": "sharpest first",
+"fam": "quality",
+"want": {
+"order": "sharp"
+}
+},
+{
+"q": "rank by focus",
+"fam": "quality",
+"want": {
+"order": "sharp"
+}
+},
+{
+"q": "retakes",
+"fam": "sameness",
+"want": {
+"where": "burst"
+}
+},
+{
+"q": "near duplicates",
+"fam": "sameness",
+"want": {
+"where": "burst"
+}
+},
+{
+"q": "group by similar",
+"fam": "sameness",
+"want": {
+"group": true
+}
+},
+{
+"q": "best of each burst",
+"fam": "sameness",
+"want": {
+"keptMore": true
+}
+},
+{
+"q": "keepers",
+"fam": "decisions",
+"want": {
+"where": "kept"
+}
+},
+{
+"q": "my picks",
+"fam": "decisions",
+"want": {
+"where": "kept"
+}
+},
+{
+"q": "rejects",
+"fam": "decisions",
+"want": {
+"where": "out"
+}
+},
+{
+"q": "the ones i rejected",
+"fam": "decisions",
+"want": {
+"where": "out"
+}
+},
+{
+"q": "maybes",
+"fam": "decisions",
+"want": {
+"where": "maybe"
+}
+},
+{
+"q": "undecided",
+"fam": "decisions",
+"want": {
+"where": "unmarked"
+}
+},
+{
+"q": "how many keepers",
+"fam": "decisions",
+"want": {
+"say": "\\b3\\b"
+}
+},
+{
+"q": "where are the rest of the photos?",
+"fam": "decisions",
+"want": {
+"after": "the cake",
+"all": true
+}
+},
+{
+"q": "red",
+"fam": "colour",
+"want": {
+"where": "red"
+}
+},
+{
+"q": "warm tones",
+"fam": "colour",
+"want": {
+"where": "warm"
+}
+},
+{
+"q": "blue tones",
+"fam": "colour",
+"want": {
+"where": "cool"
+}
+},
+{
+"q": "rank by warmest wb",
+"fam": "colour",
+"want": {
+"first": "warm"
+}
+},
+{
+"q": "says congratulations",
+"fam": "text",
+"want": {
+"where": "words & speech"
+}
+},
+{
+"q": "with writing",
+"fam": "text",
+"want": {
+"where": "words"
+}
+},
+{
+"q": "the hotel sign",
+"fam": "text",
+"want": {
+"where": "hotel"
+}
+}
+]
+}
