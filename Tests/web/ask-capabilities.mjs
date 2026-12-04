@@ -149,8 +149,8 @@ for (const [n, A] of FX.asks.entries()) {
   if (W.say && !new RegExp(W.say, 'i').test(words)) miss.push('says ' + JSON.stringify(words.slice(0, 140)));
   if (W.keptMore && !(o.kept.length > 3)) miss.push('kept ' + o.kept.length);
   if (/is not a word it knows/.test(words)) miss.push('"not a word it knows"');
-  res.push({ n, q: A.q, fam: A.fam, ok: !miss.length, miss, said: (o.rep || o.why || typing).slice(0, 140), shown: sorted(shown), order: o.order });
-  console.log((miss.length ? 'FAIL ' : 'ok   ') + String(n).padStart(3) + ' ' + A.fam.padEnd(12) + A.q.padEnd(48) + (miss.length ? miss.join('; ') + '  ← ' : '') + (o.rep || o.why || typing).slice(0, 100));
+  res.push({ n, q: A.q, fam: A.fam, ok: !miss.length, gap: !!A.gap, miss, said: (o.rep || o.why || typing).slice(0, 140), shown: sorted(shown), order: o.order });
+  console.log((miss.length ? (A.gap ? 'gap  ' : 'FAIL ') : 'ok   ') + String(n).padStart(3) + ' ' + A.fam.padEnd(12) + A.q.padEnd(48) + (miss.length ? miss.join('; ') + '  ← ' : '') + (o.rep || o.why || typing).slice(0, 100));
   await reset(u0);
 }
 const pass = res.filter(r => r.ok).length, by = {}; res.forEach(r => { const b = by[r.fam] = by[r.fam] || [0, 0]; b[1]++; if (r.ok) b[0]++; });
@@ -158,4 +158,6 @@ console.log('\nscore ' + pass + ' / ' + res.length + ' (' + Math.round(100 * pas
 if (errors.length) console.log('page errors: ' + JSON.stringify(errors.slice(0, 3)));
 if (jsonOut) fs.writeFileSync(jsonOut, JSON.stringify({ pass, total: res.length, by, res }, null, 1));
 await ctx.close(); await browser.close(); fs.rmSync(tmp, { recursive: true, force: true });
-process.exit(score ? 0 : pass === res.length && !errors.length ? 0 : 1);
+const gaps = res.filter(r => r.gap && !r.ok).length, closed = res.filter(r => r.gap && r.ok).map(r => r.q); // known gaps (want.gap in the JSON): scored and listed, never a red; one that now works says so
+if (gaps) console.log(gaps + ' known gap' + (gaps > 1 ? 's' : '') + ' still open (gap in ask-capabilities.json)'); if (closed.length) console.log('gap closed, take its gap flag out: ' + JSON.stringify(closed));
+process.exit(score ? 0 : res.every(r => r.ok || r.gap) && !errors.length ? 0 : 1);

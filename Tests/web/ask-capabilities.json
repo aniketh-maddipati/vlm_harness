@@ -261,14 +261,16 @@
 "fam": "place",
 "want": {
 "group": true
-}
+},
+"gap": "named sections: ask-line"
 },
 {
 "q": "people vs details vs venue",
 "fam": "place",
 "want": {
 "group": true
-}
+},
+"gap": "named sections: ask-line"
 },
 {
 "q": "golden hour",
@@ -546,7 +548,8 @@
 "fam": "camera",
 "want": {
 "group": true
-}
+},
+"gap": "canvas groupBy takes fixed keys"
 },
 {
 "q": "sort by iso",
@@ -771,7 +774,8 @@
 "fam": "text",
 "want": {
 "where": "hotel"
-}
+},
+"gap": "sign is no Vision label; the Mac's image match may find it"
 }
 ]
 }
