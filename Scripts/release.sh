@@ -9,6 +9,9 @@
 #   bash Scripts/release.sh store              Apple Distribution → Lumina.pkg for App Store Connect / TestFlight
 #   bash Scripts/release.sh store --validate   … and ask App Store Connect whether it would accept it
 #   bash Scripts/release.sh store --upload     … and upload it (asks first)
+#   bash Scripts/release.sh testflight [<sha>] [--validate | --yes]   a hot/dev commit (default origin/hot/dev)
+#                                              built clean, validated, uploaded as a new 1.0.0 build, processing
+#                                              polled read-only (Scripts/release_testflight.sh; asc.py status for the state)
 #   bash Scripts/release.sh preflight <Lumina.app> [local|dmg|store] [--strict]
 #
 # Credentials (docs/release/APP-STORE.md, "Once"):
@@ -31,8 +34,9 @@ cd "$ROOT"
 MODE="${1:-}"; shift || true
 case "$MODE" in
   preflight) exec bash Scripts/release_preflight.sh "$@" ;;
+  testflight) exec bash Scripts/release_testflight.sh "$@" ;;
   local|dmg|store) ;;
-  *) sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 64 ;;
+  *) sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'; exit 64 ;;
 esac
 VALIDATE=0; UPLOAD=0; STRICT=()
 for a in "$@"; do

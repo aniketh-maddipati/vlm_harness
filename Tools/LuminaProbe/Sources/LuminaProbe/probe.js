@@ -198,6 +198,8 @@
         if (n.opensAfterGone) v.push(n.opensAfterGone + ' files opened after their card was pulled');
         if (n.maxInFlight > n.workers + 2) v.push(n.maxInFlight + ' reads at once (limit ' + n.workers + ' + 2 prefetch)');
         if (n.largestRead > (16 << 20)) v.push('a ' + (n.largestRead >> 20) + ' MB read: ingest must never read a whole RAW');
+        // The one labelled exemption: SetsSignals reads a RAW's photosites for LookSensor (w × h bytes, LookSensor.maxSites at most) when a preview has white in it. Counted apart (sensorReads), never in largestRead.
+        if (n.largestSensorRead > 120000000) v.push('a ' + (n.largestSensorRead >> 20) + ' MB sensor read: more than LookSensor.maxSites');
         if (!i.reading && i.card === null && i.lastRead && n.gone.length === 0 && i.lastRead.stopped) v.push('read stopped for a pulled card, but the reader never marked it gone');
       }
       return v;
