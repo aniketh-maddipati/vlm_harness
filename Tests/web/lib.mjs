@@ -201,7 +201,7 @@ export class Bridge {
     const { op } = msg; this.calls.push(op); (this.last = this.last || {})[op] = msg;
     // A Release app (bridge.release): the Debug-only ops are not there, so the call fails as an unknown op does in SetsBridge.
     // signals / signalsQuery ship in Release since 2026-12-03 (Pick's first pass graduated); facesFill stays Debug.
-    if (this.release && ['askModel', 'askLocate', 'askIndex', 'askPlanLoRA', 'askPlanWarm', 'askLabels', 'facesFill'].includes(op)) { (this.refused = this.refused || []).push(op); throw new Error('unknown op ' + op); }
+    if (this.release && ['askModel', 'askLocate', 'askSee', 'askIndex', 'askPlanLoRA', 'askPlanWarm', 'askLabels', 'facesFill'].includes(op)) { (this.refused = this.refused || []).push(op); throw new Error('unknown op ' + op); }
     switch (op) {
       case 'ready': this.readyMsg = msg; return !(msg.missing && msg.missing.length);
       case 'recents': return this.index.map(s => ({ id: s.id, d: s.d, n: s.n, dec: s.dec || 0, kp: s.kp || 0, last: s.last || '', where: s.path }));
@@ -320,6 +320,7 @@ export class Bridge {
       case 'askModel': { if (/^warm up the reader$/.test(String(msg.user || '').trim())) { (this.warmed = this.warmed || []).push(msg); return { steps: [], cant: [], ms: 1, model: 'stand-in' }; }  // the page's askWarm, kept out of what the tests count
         (this.asked = this.asked || []).push(msg); if (this.askModelMs) await new Promise(r => setTimeout(r, this.askModelMs)); const a = typeof this.askModel === 'function' ? this.askModel(msg) : this.askModel; return a ? Object.assign({ ms: 12, model: 'stub' }, a) : null; }
       // where a named thing is in one photo (Debug: SetsAskModel.locate on the loopback): bridge.locate = {rel: {seen, subject, box}} | (msg => answer); null for a photo it does not name
+      case 'askSee': { (this.saw = this.saw || []).push(msg); if (this.seeDelayMs) await new Promise(r => setTimeout(r, this.seeDelayMs)); const q = msg.preview, a = typeof this.see === 'function' ? this.see(msg) : this.see && q && this.see[q.p]; return a ? Object.assign({ ms: 12, model: 'stub' }, a) : null; }
       case 'askLocate': { (this.located = this.located || []).push(msg); if (this.locateDelayMs) await new Promise(r => setTimeout(r, this.locateDelayMs)); const q = msg.preview, a = typeof this.locate === 'function' ? this.locate(msg) : this.locate && q && this.locate[q.p]; return a ? Object.assign({ ms: 12, model: 'stub' }, a) : null; }
       // the 4B's index (Debug: SetsAskIndex on the loopback): bridge.index4b = {rel: {tags, subject}}; bridge.indexHeld = how many it has done so far (all when
       // unset). msg.fill false reads only; msg.first names the photos to index before the rest (the page's rows on screen, then an ask's candidates).

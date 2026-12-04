@@ -925,6 +925,13 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             // preview can't be read or no model answers. Nothing is written and nothing leaves the Mac.
             guard let p = Self.ingestPreview(body["preview"]), !ingest.isGone(p.rel), let jpeg = try? ingest.preview(p) else { return (NSNull(), nil) }
             return (await askModel.locate(jpeg: jpeg, thing: body["thing"] as? String ?? "") ?? NSNull(), nil)
+        case "askSee":
+            // A yes/no question about one photo (Debug builds only; Release has no such op): the photo's embedded preview
+            // at 768 px and the question (≤ 120 characters) go to the vision model on the Mac's loopback (127.0.0.1:1234,
+            // LM Studio, a model the developer loaded); it answers yes / no and why in a few words, which the page uses only
+            // to refine a guess it made from the measures. Null when the preview can't be read or no model answers.
+            guard let p = Self.ingestPreview(body["preview"]), !ingest.isGone(p.rel), let jpeg = try? ingest.preview(p) else { return (NSNull(), nil) }
+            return (await askModel.see(jpeg: jpeg, question: body["question"] as? String ?? "") ?? NSNull(), nil)
         case "askIndex":
             // The 4B's index of the photos named, for the ask line's words (Debug builds only; Release
             // has no such op): answered at once with what has been indexed ({path: {tags, subject}});

@@ -185,6 +185,58 @@ extension SetsAskModel {
         }
     }
 }
+// A yes/no question about one photo, for asks no measure answers ("where she's laughing", "the hotel sign", "the ones I'd
+// regret deleting"): the embedded preview at 768 px goes to the same vision model on the loopback, which answers yes or no
+// and why in a few words. The page shows its guess from the measures first and this only refines it; nothing is kept or
+// removed on its word alone. Measured 2026-12-04 on 40 hand-judged content asks (Tools/asksee/README.md).
+extension SetsAskModel {
+    /// The question as asked of the model: printable text, at most 120 characters.
+    nonisolated static func seeQuestion(_ s: String) -> String? {
+        let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty, t.count <= 120, t.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) }) else { return nil }
+        return t
+    }
+
+    /// {yes: Bool, why: String (≤ 12 words), ms, model}, or nil (no vision model loaded, a timeout, an answer of the wrong shape).
+    nonisolated func see(jpeg: Data, question: String) async -> [String: Any]? {
+        guard let q = Self.seeQuestion(question), let img = Self.small(jpeg: jpeg) else { return nil }
+        hold(); defer { release() }   // the index fill waits while this runs
+        let schema: [String: Any] = ["type": "object", "additionalProperties": false, "required": ["yes", "why"],
+                                     "properties": ["yes": ["type": "boolean"], "why": ["type": "string"]]]
+        let text = "Answer about this photo, only from what is visible in it.\nQuestion: \(q)\nyes: true or false. why: at most 12 words, what in the photo decides it."
+        let content: [[String: Any]] = [
+            ["type": "image_url", "image_url": ["url": "data:image/jpeg;base64," + img.base64EncodedString()]],
+            ["type": "text", "text": text],
+        ]
+        let body: [String: Any] = [
+            "model": Self.visionModel, "temperature": 0, "max_tokens": 60,
+            "messages": [["role": "user", "content": content]],
+            "response_format": ["type": "json_schema", "json_schema": ["name": "see", "strict": true, "schema": schema]],
+        ]
+        var req = URLRequest(url: Self.loopback)
+        req.httpMethod = "POST"
+        req.timeoutInterval = 8
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        guard let data = try? JSONSerialization.data(withJSONObject: body) else { return nil }
+        req.httpBody = data
+        let t0 = ContinuousClock.now
+        do {
+            let (d, r) = try await Self.locateSession.data(for: req)
+            guard (r as? HTTPURLResponse)?.statusCode == 200, d.count < 200_000,
+                  let j = try JSONSerialization.jsonObject(with: d) as? [String: Any],
+                  let ch = (j["choices"] as? [[String: Any]])?.first, let msg = ch["message"] as? [String: Any],
+                  let out = msg["content"] as? String, let od = out.data(using: .utf8),
+                  let o = try JSONSerialization.jsonObject(with: od) as? [String: Any],
+                  let yes = o["yes"] as? Bool else { return nil }
+            let why = (o["why"] as? String ?? "").split(whereSeparator: \.isWhitespace).prefix(12).joined(separator: " ")
+            let e = ContinuousClock.now - t0
+            return ["yes": yes, "why": why, "ms": Double(e.components.seconds) * 1000 + Double(e.components.attoseconds) / 1e15, "model": Self.visionModel]
+        } catch {
+            LuminaLog.app.info("ask see: no answer (\(error.localizedDescription, privacy: .private))")
+            return nil
+        }
+    }
+}
 // The 4B's index of a shoot, for the ask line's words (Debug builds): what a vision model on the loopback
 // says each photo shows (up to 12 short tags, the main subject and a one-sentence caption), so "torii gates",
 // "heron", "train station" are words the line reads. Measured on the November shoot: find-by-meaning precision

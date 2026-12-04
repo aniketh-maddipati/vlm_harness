@@ -634,6 +634,22 @@
       let at = 0; const lane = () => at < list.length ? one(list[at++]).then(lane) : null;
       return Promise.all([lane(), lane()]).then(() => out);
     },
+    // A yes/no question about each photo named, for asks no measure answers ("where she's laughing", "the hotel sign"):
+    // Debug builds only (the op exists only there, and nothing is asked unless the host set window.luminaAsk). The Mac
+    // sends the embedded preview at 768 px and the question (≤ 120 characters) to the vision model LM Studio already has
+    // loaded on the loopback (SetsAskModel.see); it answers yes / no and why in a few words. The ask line shows its guess
+    // from the measures first and this only refines it. `par` photos in flight (default 2); each(rel, r) as each lands.
+    // Resolves to {rel: {yes, why, ms} | null}: null where no model answered or the photo wasn't read here.
+    see: (rels, question, each, par) => {
+      const out = {}, list = [], q = String(question || '').trim().slice(0, 120);
+      for (const r of (Array.isArray(rels) ? rels : [])) { const P = window.luminaAsk ? previewAt.get(String(r)) : null; out[String(r)] = null; if (P) list.push([String(r), P]); }
+      if (!list.length || !q) return Promise.resolve(out);
+      const one = ([rel, P]) => native('askSee', { preview: P, question: q }).then(r => (r && typeof r === 'object' && typeof r.yes === 'boolean'
+        ? { yes: r.yes, why: String(r.why || '').slice(0, 120), ms: Math.round(+r.ms || 0) } : null), () => null)
+        .then(o => { out[rel] = o; if (typeof each === 'function') { try { each(rel, o); } catch (_) {} } });
+      let at = 0; const lane = () => at < list.length ? one(list[at++]).then(lane) : null;
+      return Promise.all(Array.from({ length: Math.max(1, Math.min(4, +par || 2)) }, lane)).then(() => out);
+    },
     // Wide search (every build of Lumina; nothing is asked unless the host set window.luminaAsk): what the photos show,
     // in any wording, matched to one SigLIP 2 embedding per photo (SetsAskMatch: the model as Core ML inside the app, on
     // the Mac's Neural Engine; a Debug build can use the research server instead, LUMINA_ASK_SIGLIP=server). The Mac
@@ -1048,9 +1064,9 @@ ${GLOSS}`;
     openInLightroom: (paths) => native('filesOpenInLightroom', { paths: (paths || []).map(String) }),
   };
   const events = [];
-  // A Release app (`loopback: false`) has no model on the Mac's loopback: no askModel, askLocate or askIndex op. The page
+  // A Release app (`loopback: false`) has no model on the Mac's loopback: no askModel, askLocate, askSee or askIndex op. The page
   // then sees no lumina.askModel / locate / askIndex, and sends a word it can't read to the image match instead.
-  if (cfg.loopback === false) { delete window.lumina.askModel; delete window.lumina.locate; delete window.lumina.askIndex; }
+  if (cfg.loopback === false) { delete window.lumina.askModel; delete window.lumina.locate; delete window.lumina.see; delete window.lumina.askIndex; }
   // Nor, without `signals: true`, the signals ops (SetsSignals, SetsFaces' fill; Debug and the probe's builds): no lumina.signals / query / facesFill.
   if (cfg.signals === false) { delete window.lumina.signals; delete window.lumina.query; }
   if (cfg.signals === false || cfg.debug === false) delete window.lumina.facesFill;   // the eyes pass: Debug builds only (SetsBridge has no facesFill in Release)
