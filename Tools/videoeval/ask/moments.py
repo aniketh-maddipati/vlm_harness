@@ -9,6 +9,7 @@ Everything stays on this Mac: frames go to 127.0.0.1 only (the SigLIP server, LM
     python3 Tools/videoeval/ask/moments.py describe              # every frame → {caption, things, action, place, light} (VLM)
     python3 Tools/videoeval/ask/moments.py propose               # queries.json: ~60 queries + ranges from the descriptions (UNVERIFIED)
     python3 Tools/videoeval/ask/moments.py search [--k 24]       # SigLIP top-k + VLM verify per query → P/R vs queries.json
+    python3 Tools/videoeval/ask/moments.py score                 # moment-level P/R, ±2 s, search-only vs search + verify
     python3 Tools/videoeval/ask/moments.py sheet                 # verify sheet (HTML) for the owner: each query's ranges as frames
 
 Ground truth here is the VLM's own per-frame description, matched to the query's words: it is a proposal, marked
@@ -97,11 +98,23 @@ STOP = set('a an the of in on at with and or to from by is are its it this that 
 
 
 def words(s):
+    s = ' '.join(map(str, s)) if isinstance(s, list) else str(s or '')
     return [w[:-1] if len(w) > 3 and w.endswith('s') and not w.endswith('ss') else w for w in re.findall(r'[a-z]+', s.lower()) if w not in STOP]
 
 
 def desc_text(r):
-    return ' '.join([r.get('caption', ''), ' '.join(r.get('things') or []), r.get('action', '') or '', r.get('place', '') or ''])
+    j = lambda v: ' '.join(map(str, v)) if isinstance(v, list) else str(v or '')
+    return ' '.join([j(r.get('caption')), j(r.get('things')), j(r.get('action')), j(r.get('place'))])
+
+
+def _runs(secs, step):
+    out = []
+    for x in sorted(set(secs)):
+        if out and x - out[-1][1] <= step - 1:
+            out[-1][1] = x + step
+        else:
+            out.append([x, x + step])
+    return out
 
 
 def ranges(secs):
@@ -122,7 +135,8 @@ def propose(a):
     from collections import Counter, defaultdict
     phr = defaultdict(set)
     for r in D:
-        for p in (r.get('things') or []) + ([r['action']] if r.get('action') else []):
+        th = r.get('things') if isinstance(r.get('things'), list) else []
+        for p in th + ([r['action']] if isinstance(r.get('action'), str) and r['action'] else []):
             p = ' '.join(words(p))
             if 1 <= len(p.split()) <= 3 and len(p) > 2:
                 phr[p].add((r['clip'], r['sec']))
@@ -150,10 +164,19 @@ def build_queries(a):
     """queries.src.json ([{q, any?, aspect}]) → queries.json with ranges from the descriptions, unverified."""
     D = [r for r in map(json.loads, open(EV / 'describe.jsonl')) if 'err' not in r and r['sec'] % STRIDE == 0]
     src = json.load(open(EV / 'queries.src.json'))
+    SND = [json.loads(l) for l in open(EV / 'sounds.jsonl')] if (EV / 'sounds.jsonl').exists() else []
+    ranges1 = lambda S: [[a_, b] for a_, b in _runs(S, 1)]
     out = []
     for q in src:
-        g = gt_for(q, D) if q.get('aspect', 'frame') == 'frame' else q.get('ranges', {})
-        out.append({**q, 'ranges': g, 'seconds': sum(b - a_ for R in g.values() for a_, b in R), 'verified': False, 'by': 'qwen3-vl-4b describe + word match'})
+        if q.get('aspect', 'frame') == 'frame':
+            g, by = gt_for(q, D), 'qwen3-vl-4b describe + word match'
+        else:  # sound: Apple's on-device classifier (sounds.swift), 1 s windows, any listed label at ≥ min confidence
+            hit = {}
+            for r in SND:
+                if any(l in q['labels'] and float(c) >= q.get('min', 0.5) for l, c in r['labels']):
+                    hit.setdefault(r['clip'], []).append(r['sec'])
+            g, by = {c: ranges1(S) for c, S in sorted(hit.items())}, 'SoundAnalysis classifier v1'
+        out.append({**q, 'ranges': g, 'seconds': sum(b - a_ for R in g.values() for a_, b in R), 'verified': False, 'by': by})
     json.dump(out, open(EV / 'queries.json', 'w'), indent=1)
     print(f'{len(out)} queries, {sum(1 for q in out if q["seconds"])} with ranges')
 
@@ -175,7 +198,8 @@ def search(a):
         t1 = time.perf_counter()
         sim = E @ np.array(t['emb'][0], dtype='float32')
         prob = 1 / (1 + np.exp(-(sim * t['scale'] + t['bias'])))
-        order = np.argsort(-sim)[:a.k]
+        kq = max(a.kmin, min(a.k, int((prob >= a.pc).sum())))  # candidates: p ≥ pc, at least kmin, at most k
+        order = np.argsort(-sim)[:kq]
         tr = (time.perf_counter() - t1) * 1000
         t2 = time.perf_counter()
         with ThreadPoolExecutor(4) as ex:
@@ -187,7 +211,7 @@ def search(a):
         sig = [(str(C[i]), int(S[i])) for i in np.where(prob >= a.p)[0]]
         rec = lambda P: {'tp': len(set(P) & gt), 'fp': len(set(P) - gt), 'fn': len(gt - set(P))}
         lat['text_ms'].append(tq); lat['rank_ms'].append(tr); lat['verify_ms'].append(tv); lat['query_ms'].append(tq + tr + tv)
-        rows.append({'q': q['q'], 'gt': len(gt), 'verified': rec(yes), 'topk': rec(top), 'siglip_p': rec(sig), 'yes': yes, 'ms': round(tq + tr + tv)})
+        rows.append({'q': q['q'], 'gt': len(gt), 'cands': int(kq), 'verified': rec(yes), 'topk': rec(top), 'siglip_p': rec(sig), 'yes': yes, 'ms': round(tq + tr + tv)})
         print(f"{q['q'][:28]:28} gt {len(gt):3}  verify tp {rows[-1]['verified']['tp']:2} fp {rows[-1]['verified']['fp']:2} fn {rows[-1]['verified']['fn']:3}  {rows[-1]['ms']} ms", flush=True)
 
     def pr(key):
@@ -197,12 +221,49 @@ def search(a):
         macroR = sum(r[key]['tp'] / max(1, r[key]['tp'] + r[key]['fn']) for r in rows) / len(rows)
         return {'P': round(P, 3), 'R': round(R, 3), 'macroP': round(macroP, 3), 'macroR': round(macroR, 3)}
     q = lambda L, p: round(sorted(L)[min(len(L) - 1, int(p * len(L)))], 1)
-    rep = {'queries': len(rows), 'k': a.k, 'siglip_p': a.p, 'frames': int(len(C)), 'unit': f'frames every {STRIDE} s',
+    rep = {'queries': len(rows), 'k': a.k, 'kmin': a.kmin, 'pc': a.pc, 'cands_mean': round(sum(r['cands'] for r in rows) / len(rows), 1), 'siglip_p': a.p, 'frames': int(len(C)), 'unit': f'frames every {STRIDE} s',
            'verified': pr('verified'), 'topk_unverified': pr('topk'), 'siglip_threshold': pr('siglip_p'),
            'latency': {k: {'p50': q(v, .5), 'p95': q(v, .95)} for k, v in lat.items()}, 'gt': 'UNVERIFIED (VLM describe + word match)'}
     out = EV / f"search-{time.strftime('%Y-%m-%d')}-k{a.k}.json"
     json.dump({'report': rep, 'rows': rows}, open(out, 'w'), indent=1)
     print(json.dumps(rep, indent=1))
+
+
+def score(a):
+    """Moment-level P/R from the newest search run: predicted frames → moments (runs on the 2 s grid); a predicted moment is
+    right if it overlaps a proposed range of the same clip within ±tol s, a proposed range is found if a predicted moment
+    does. Search-only (SigLIP p ≥ --p) and search + verify, side by side."""
+    import numpy as np
+    run = json.load(open(sorted(EV.glob('search-*.json'))[-1]))
+    Z = np.load(EV / 'emb.npz'); keep = Z['sec'] % STRIDE == 0
+    E, C, S = Z['emb'][keep], Z['clip'][keep], Z['sec'][keep]
+    Q = {q['q']: q for q in json.load(open(EV / 'queries.json'))}
+    t = post(SIG + '/text', {'texts': [r['q'] for r in run['rows']]})
+    T = np.array(t['emb'], dtype='float32'); prob = 1 / (1 + np.exp(-((E @ T.T) * t['scale'] + t['bias'])))
+    tol = a.tol
+
+    def moments(frames):
+        by = {}
+        for c, s_ in frames:
+            by.setdefault(c, []).append(s_)
+        return [(c, x, y) for c, L in by.items() for x, y in ranges(L)]
+    near = lambda m, n: m[0] == n[0] and m[1] - tol < n[2] and n[1] - tol < m[2]
+
+    def pr(pred_frames_by_q):
+        tp = fp = found = total = 0; per = []
+        for r in run['rows']:
+            gt = [(c, x, y) for c, R in Q[r['q']]['ranges'].items() for x, y in R]
+            pm = moments(pred_frames_by_q[r['q']])
+            ok = sum(any(near(m, g) for g in gt) for m in pm); hit = sum(any(near(g, m) for m in pm) for g in gt)
+            tp += ok; fp += len(pm) - ok; found += hit; total += len(gt)
+            per.append((r['q'], ok, len(pm), hit, len(gt)))
+        return {'P': round(tp / max(1, tp + fp), 3), 'R': round(found / max(1, total), 3), 'pred_moments': tp + fp, 'gt_moments': total}, per
+    sig = {r['q']: [(str(C[i]), int(S[i])) for i in np.where(prob[:, j] >= a.p)[0]] for j, r in enumerate(run['rows'])}
+    ver = {r['q']: [tuple(x) for x in r['yes']] for r in run['rows']}
+    out = {'tol_s': tol, 'siglip_only': pr(sig)[0], 'siglip_plus_verify': pr(ver)[0], 'frame_level': {k: run['report'][k] for k in ('siglip_threshold', 'verified')},
+           'latency': run['report']['latency'], 'per_query_verify': pr(ver)[1]}
+    json.dump(out, open(EV / f"score-{time.strftime('%Y-%m-%d')}.json", 'w'), indent=1)
+    print(json.dumps({k: v for k, v in out.items() if k != 'per_query_verify'}, indent=1))
 
 
 def sheet(a):
@@ -214,20 +275,22 @@ def sheet(a):
         items = []
         for c, R in q['ranges'].items():
             for j, (a_, b) in enumerate(R):
-                secs = list(range(a_, b))[:6] if b - a_ <= 6 else [a_ + k * (b - a_ - 1) // 5 for k in range(6)]
-                imgs = ''.join(f'<img loading="lazy" src="data:image/jpeg;base64,{b64(th(c, s))}" title="{c} {s}s">' for s in secs if th(c, s).exists())
+                secs = sorted({a_, (a_ + b - 1) // 2, b - 1})
+                imgs = ''.join(f'<img loading="lazy" src="frames/{c}/{s + 1:04d}.jpg" title="{c} {s}s">' for s in secs if th(c, s).exists())
+                if q.get('aspect') == 'sound':
+                    imgs += f'<audio controls preload="none" src="audio/{c}.wav#t={a_},{b}"></audio>'
                 rid = f'{i}:{c}:{a_}-{b}'
                 items.append(f'<div class="r"><div class="m">{c} · {a_}–{b} s</div><div class="s">{imgs}</div>'
                              f'<label><input type="radio" name="{rid}" value="yes">yes</label><label><input type="radio" name="{rid}" value="no">no</label></div>')
-        blocks.append(f'<section><h2>{i + 1}. {q["q"]} <small>{q.get("aspect", "frame")} · {q["seconds"]} s · {len(items)} ranges</small></h2>'
+        blocks.append(f'<section id="q{i}"><h2>{i + 1}. {q["q"]} <small>{q.get("aspect", "frame")} · {q["seconds"]} s · {len(items)} ranges</small> <button class="all" onclick="allYes({i})">all yes</button></h2>'
                       f'{"".join(items) or "<p>no range proposed</p>"}<label class="miss">missing ranges: <input name="miss:{i}" placeholder="C0012 4-9, …"></label></section>')
     html = ('<!doctype html><meta charset=utf-8><title>Moment queries: verify</title><style>body{font:13px -apple-system,sans-serif;margin:16px;background:#1e1d1b;color:#efece6}'
             'h2{font:600 15px -apple-system;margin:22px 0 6px}small{color:#9a958d;font-weight:400}.r{display:flex;gap:10px;align-items:center;margin:4px 0}'
-            '.m{width:120px;color:#b8b3ab}.s img{height:54px;margin-right:2px;border-radius:3px}label{margin-right:8px}.miss input{width:260px;background:#2a2927;color:#efece6;border:1px solid #444}'
-            'button{position:fixed;top:12px;right:16px;padding:8px 14px;background:#ffd27a;border:0;border-radius:8px;font-weight:700}</style>'
-            '<h1>Moment queries — proposed by Qwen3-VL-4B, unverified</h1><p>Tick yes / no per range; add ranges it missed. "Save" downloads verify.json; put it in ~/LuminaEvidence/videoeval/ask/.</p>'
-            '<button onclick="save()">Save</button>' + ''.join(blocks) +
-            '<script>function save(){const o={};document.querySelectorAll("input").forEach(e=>{if(e.type==="radio"?e.checked:e.value)o[e.name]=e.value});'
+            '.m{width:120px;color:#b8b3ab}.s img{height:54px;margin-right:2px;border-radius:3px}.s audio{height:28px;vertical-align:middle;margin-left:6px}label{margin-right:8px}.miss input{width:260px;background:#2a2927;color:#efece6;border:1px solid #444}'
+            'button{padding:3px 9px;background:#3a3936;color:#efece6;border:0;border-radius:6px}#save{position:fixed;top:12px;right:16px;padding:8px 14px;background:#ffd27a;color:#1e1d1b;border-radius:8px;font-weight:700}</style>'
+            '<h1>Moment queries: proposed, unverified</h1><p>Frame queries: ranges from Qwen3-VL-4B describing every 2 s. Sound queries: Apple’s on-device sound classifier. Tick yes / no per range (frames shown: first, middle, last). Add ranges it missed. Save downloads verify.json: put it in ~/LuminaEvidence/videoeval/ask/.</p>'
+            '<button id="save" onclick="save()">Save</button>' + ''.join(blocks) +
+            '<script>function allYes(i){document.querySelectorAll("#q"+i+" input[value=yes]").forEach(e=>e.checked=true)}function save(){const o={};document.querySelectorAll("input").forEach(e=>{if(e.type==="radio"?e.checked:e.value)o[e.name]=e.value});'
             'const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(o,null,1)],{type:"application/json"}));a.download="verify.json";a.click()}</script>')
     (EV / 'verify-sheet.html').write_text(html)
     print(EV / 'verify-sheet.html')
@@ -235,8 +298,11 @@ def sheet(a):
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser()
-    ap.add_argument('cmd', choices=['embed', 'describe', 'propose', 'queries', 'search', 'sheet'])
-    ap.add_argument('--k', type=int, default=24)
-    ap.add_argument('--p', type=float, default=0.1, help='SigLIP-only baseline: frames with sigmoid prob ≥ p')
+    ap.add_argument('cmd', choices=['embed', 'describe', 'propose', 'queries', 'search', 'score', 'sheet'])
+    ap.add_argument('--tol', type=float, default=2, help='score: ± seconds a moment may miss by')
+    ap.add_argument('--k', type=int, default=96, help='at most this many candidates verified per query')
+    ap.add_argument('--p', type=float, default=0.03, help='SigLIP-only baseline: frames with sigmoid prob ≥ p')
+    ap.add_argument('--pc', type=float, default=0.01, help='verify candidates: SigLIP prob ≥ pc')
+    ap.add_argument('--kmin', type=int, default=16)
     a = ap.parse_args()
-    {'embed': embed, 'describe': describe, 'propose': propose, 'queries': build_queries, 'search': search, 'sheet': sheet}[a.cmd](a)
+    {'embed': embed, 'describe': describe, 'propose': propose, 'queries': build_queries, 'search': search, 'score': score, 'sheet': sheet}[a.cmd](a)
