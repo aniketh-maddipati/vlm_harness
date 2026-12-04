@@ -97,7 +97,20 @@ eq('drop onto a stack merges',kinds(LC.buildShoot(fx.stacks.input,fx.stackMerge.
     eq('good: clean and ≥ 0.9 × the sharpest',good.good,['f0','f1']);
     eq('good is in autoGroups as goodIds and is the suggested keeps',(d=>[d.autoGroups[0].goodIds,d.autoGroups[0].suggestedKeepIds])(three([{focus:100},{focus:95},{focus:60}])),[['f0','f1'],['f0','f1']]);
     eq('best face is the pick reason',three([{focus:100,faces:face(0.7,0.3)},{focus:105},{focus:50}]).autoGroups[0].bestPick.reason,'clean-best-face');
-    eq('a single: good is itself when clean',LC.buildShoot([f(0,{})],{}).G.g0.good,['f0']); }
+    eq('a single: good is itself when clean',LC.buildShoot([f(0,{})],{}).G.g0.good,['f0']);
+    // "looks soft, skip?": a burst stack whose max spot is under the shoot's 10th percentile of frame spots; singles never
+    eq('soft: pctOf interpolates linearly between ranks',[LC.pctOf([10,20,30,40,50],0.1),LC.pctOf([40,10,30,20],0.5),LC.pctOf([7],0.1),LC.pctOf([],0.1),LC.pctOf([null,5,NaN,15],0)],[14,25,7,null,5]);
+    const far='ffffffffffffffff', shoot=sp=>LC.buildShoot(sp.map((v,i)=>f(i,{dhash:i<3?z:(i%2?far:z),spot:v})),{}), burst=d=>Object.values(d.G).find(g=>g.kind==='burst');
+    // f0–f2 a burst; f3… singles (each dHash far from the one before). Spots 100,200,300 | 1000…: p10 of all frames sits above or below the burst's max 300
+    // 23 frames: p10 index 2.2 → 300 + 0.2 × 700 = 440 > 300
+    const lo=shoot([100,200,300,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000]);
+    eq('soft: max spot under the shoot p10 → soft, in autoGroups.soft too',[burst(lo).frames.map(x=>x.id),burst(lo).soft,lo.autoGroups.find(g=>g.kind==='burst').soft],[['f0','f1','f2'],true,true]);
+    // 21 frames: p10 index 2.0 → exactly 300, the burst's max: not under the cut. One frame more: index 2.1 → 300.1, soft.
+    const sp21=[100,200,300,...Array(18).fill(301)], sp22=[...sp21,301];
+    eq('soft: the boundary (max spot equal to the cut) is not soft, just past it is',[LC.pctOf(sp21,0.1),burst(shoot(sp21)).soft,+LC.pctOf(sp22,0.1).toFixed(3),burst(shoot(sp22)).soft],[300,false,300.1,true]);
+    const bl=shoot([1000,1000,1000,5,6,...Array(18).fill(1000)]); // two singles the blurriest of the shoot, far under its p10
+    eq('soft: singles are never soft, however blurry',[LC.pctOf(bl.autoGroups.flatMap(g=>g.memberIds).map(id=>bl.byId[id].spot),0.1)>6,Object.values(bl.G).filter(g=>g.kind==='single').length,Object.values(bl.G).some(g=>g.soft)],[true,20,false]);
+    eq('soft: one frame, or no spot measured, names nothing',[LC.buildShoot([f(0,{spot:5})],{}).G.g0.soft,g0(three([{},{},{}])).soft,LC.buildShoot([],{}).autoGroups],[false,false,[]]); }
   { // moments: consecutive groups of a row within MOMENT.gap s and FP ≤ MOMENT.fp; unmeasured pairs split and are asked for
     const far='ffffffffffffffff', d=LC.buildShoot([f(0,{sec:0}),f(1,{sec:1}),f(2,{sec:10,dhash:far}),f(3,{sec:50,dhash:z}),f(4,{sec:55,dhash:far})],{});
     const gs=d.M.flatMap(m=>m.groups.map(g=>g.frames.map(x=>x.id)));
