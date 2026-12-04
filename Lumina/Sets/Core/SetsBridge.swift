@@ -1010,7 +1010,12 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             let kept = ranked.filter { $0.value >= cut && dropped[$0.key.rel] == nil }
             let want = SetsAskMatch.words(content), also = SetsAskMatch.alsoCalled(want), wantAny = Set(also.values.joined())
             let sure = kept.filter { !(tagWords[$0.key] ?? []).isDisjoint(with: wantAny) }.map(\.key.rel)
-            var found = !sure.isEmpty || best >= SetsAskMatch.strong, check = "words"
+            // Vision's labels (`tags`, every build) the phrase may mean, and whether they are read for this ask's photos (A18).
+            var labels = SetsAskMatch.labels(for: content)
+            if want.count == 1, let w = want.first { for s in SetsAskMatch.alsoCalled[w] ?? [] { labels.formUnion(SetsAskMatch.labels(for: s)) } }
+            let labelsIn = items.contains { tags.held($0) != nil }
+            let sureLabel = kept.contains { tags.held($0.key).map { !Set($0.sure).isDisjoint(with: labels) } ?? false }
+            var found = SetsAskMatch.isFound(best: best, sure: !sure.isEmpty || sureLabel, labelsRead: labelsIn), check = "words"
             // The 4B's answer per photo of the checked window (the `checkTop` best): what answered by `checkWait`.
             var seen: [String: String] = [:]
             #if DEBUG
@@ -1022,7 +1027,7 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             let yes = Set(seen.filter { $0.value == "yes" }.map(\.key))
             var scores: [String: Double] = [:]
             for (p, v) in ranked where v >= SetsAskMatch.floor { scores[p.rel] = (v * 1e4).rounded() / 1e4 }
-            if best < SetsAskMatch.found { found = false }   // the word's floor
+            if best < SetsAskMatch.found { found = false }   // the word's floor (isFound holds it too; the 4B's yes does not)
             // What else says the photo shows it: Vision's sure labels (0.6+) and the 4B index's tags (both Debug). SigLIP alone finds a
             // quarter of the photos with a car or a tree in the background; with these, 0.70 at the same precision (thing-word
             // eval, 2026-12-02). `keep` is what the page shows: SigLIP's kept when it was found and seconded, these, less the without.
@@ -1035,33 +1040,36 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             // never shows them, and a "not" never drops them. Caption words stay a match (15 of 17 right); SigLIP under the cut alone
             // is not counted (11 of 40). Of the checked window, a photo the 4B said no to is out, one it couldn't tell is unsure
             // (thing-word eval with the check on ten, Tools/vision-router/ask_recall.mjs: P 0.87 → 0.88 at the same recall).
-            // In Release the image match stands alone: the strong photos are shown, the rest of the kept are the can't-tell band.
+            // Release has Vision's labels as its voice (A18), not the 4B: a label, a strong photo or, labels read, the A18 band.
             var by: [String: String] = [:], unsure = Set<String>()
             #if DEBUG
-            var labels = SetsAskMatch.labels(for: content)
-            if want.count == 1, let w = want.first { for s in SetsAskMatch.alsoCalled[w] ?? [] { labels.formUnion(SetsAskMatch.labels(for: s)) } }
             // `covers`: every word of the phrase, or what the index may call it instead (`alsoCalled`), is among the words
             let covers = { (tw: Set<String>) in also.values.allSatisfy { !$0.isDisjoint(with: tw) } }
             #endif
             for (p, v) in kept {
+                let held = tags.held(p)
+                var voice = held.map { !Set($0.labels).isDisjoint(with: labels) } ?? false
                 #if DEBUG
-                let voice = (tags.held(p).map { !Set($0.labels).isDisjoint(with: labels) } ?? false) || !(indexWords[p] ?? []).isDisjoint(with: wantAny)
-                #else
-                let voice = false
+                voice = voice || !(indexWords[p] ?? []).isDisjoint(with: wantAny)
                 #endif
-                if seen[p.rel] == "no" { continue }
-                if found, seen[p.rel] != "can't tell", yes.contains(p.rel) || voice || v >= SetsAskMatch.strong { by[p.rel] = "image" }
-                else if best >= SetsAskMatch.found { unsure.insert(p.rel) }
+                switch SetsAskMatch.place(score: v, best: best, isFound: found, voice: voice, labelsRead: held != nil, check: yes.contains(p.rel) ? "yes" : seen[p.rel]) {
+                case .shown: by[p.rel] = "image"
+                case .unsure: unsure.insert(p.rel)
+                case nil: break
+                }
             }
-            #if DEBUG
             if !want.isEmpty, want.count <= 3 {
                 for p in items where by[p.rel] == nil && dropped[p.rel] == nil {
+                    #if DEBUG
+                    let indexed = indexWords[p].map(covers) ?? false
+                    #else
+                    let indexed = false
+                    #endif
                     if let t = tags.held(p), !Set(t.sure).isDisjoint(with: labels) { by[p.rel] = "label" }
-                    else if let tw = indexWords[p], covers(tw) { by[p.rel] = "tags" }
+                    else if indexed { by[p.rel] = "tags" }
                     else if let t = tags.held(p), !Set(t.labels).isDisjoint(with: labels) { unsure.insert(p.rel) }
                 }
             }
-            #endif
             unsure.subtract(by.keys)
             found = !by.isEmpty
             var out: [String: Any] = ["scores": scores, "cut": (cut * 1e4).rounded() / 1e4, "best": (best * 1e4).rounded() / 1e4,
@@ -1119,7 +1127,14 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
         case "ingestStats":
             return (ingest.snapshot.dictionary, nil)
         case "shootOpened":
-            // The page finished reading a folder: remember it and hand back its saved session.
+            // The page finished reading a folder: remember it and hand back its saved session. Timed (the page's
+            // decisions show only once this answers): queued = sent by the page → here, the rest = this case.
+            let opened0 = Date()
+            let queuedMs = (body["sent"] as? Double).map { Int(opened0.timeIntervalSince1970 * 1000 - $0) } ?? -1
+            var seedMs = 0
+            defer {
+                LuminaLog.app.notice("shoot opened: queued \(queuedMs, privacy: .public) ms, answered in \(Int(Date().timeIntervalSince(opened0) * 1000), privacy: .public) ms (ask index seed \(seedMs, privacy: .public) ms)")
+            }
             guard let url = lastOpened ?? ingest.root(named: body["name"] as? String ?? "") else { return (nil, nil) }
             let key = url == lastOpened ? lastOpenedKey : nil
             let place = key?.place ?? SetsShootStore.id(for: url)
@@ -1146,7 +1161,7 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             #endif
             faces.clear()
             if let kept = shoots.faces(id).flatMap(SetsFaces.Kept.decode) { faces.seed(kept) }
-            if let kept = shoots.askSiglip(id) { await askMatch.seed(kept) }
+            if let kept = shoots.askSiglip(id) { let t = Date(); await askMatch.seed(kept); seedMs = Int(Date().timeIntervalSince(t) * 1000) }
             header = shoots.header(id)
             canvas?.leave()
             // A body is keyed by its EXIF model ("ILCE-7RM5") and kept in the shoot's header: a name

@@ -84,6 +84,11 @@ def older():
         (out.append(w) if int(w["pid"]) != me else None)
         if int(w["pid"]) == me: mine = w
     return mine and [w for w in out if (w.get("since", ""), int(w["pid"])) < (mine.get("since", ""), me)]
+# A verify queued for hot/dev goes before any landing (one batch's verify ends before the next batch starts): while
+# loop/verify/pending.json is there (at most 30 min old), a free slot is left to it for up to 60 s.
+def vpend():
+    p = os.path.join(os.path.dirname(os.path.dirname(res)), "verify", "pending.json") if res else ""
+    return bool(p) and os.path.exists(p) and time.time() - os.path.getmtime(p) < 1800
 t0, said, holder, free_at = time.time(), False, None, None
 while True:
     r = busy()
@@ -95,7 +100,8 @@ while True:
         if time.time() - t0 > wait: sys.exit(1)
     else:
         free_at = free_at or time.time()
-        if not older() or time.time() - free_at > 30: break
+        v = vpend()
+        if not (older() or v) or time.time() - free_at > (60 if v else 30): break
     time.sleep(1 if not r else 5)
 taken()
 PY

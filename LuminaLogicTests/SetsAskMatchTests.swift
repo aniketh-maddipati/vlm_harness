@@ -81,6 +81,34 @@ final class SetsAskMatchTests: XCTestCase {
         XCTAssertEqual(SetsAskMatch.labels(for: "car"), ["car", "automobile"])
     }
 
+    // MARK: A18, the band with Vision's labels
+
+    /// Owner, 2026-12-03: the A18 band only together with Vision's labels, never on SigLIP alone.
+    func testTheBandNeedsLabels() {
+        typealias M = SetsAskMatch
+        // Found: a best of 0.03 is found once labels are read, not on SigLIP alone; nothing under the word's floor.
+        XCTAssertTrue(M.isFound(best: 0.03, sure: false, labelsRead: true))
+        XCTAssertFalse(M.isFound(best: 0.03, sure: false, labelsRead: false))
+        XCTAssertTrue(M.isFound(best: 0.12, sure: false, labelsRead: false))
+        XCTAssertTrue(M.isFound(best: 0.01, sure: true, labelsRead: false))
+        XCTAssertFalse(M.isFound(best: 0.005, sure: true, labelsRead: true))
+        // A kept photo at 0.3 × the best: shown when its labels are read, can't tell without them.
+        XCTAssertEqual(M.place(score: 0.012, best: 0.04, isFound: true, voice: false, labelsRead: true, check: nil), .shown)
+        XCTAssertEqual(M.place(score: 0.012, best: 0.04, isFound: true, voice: false, labelsRead: false, check: nil), .unsure)
+        // Under the band, labels read: can't tell; a label it may mean (voice) shows it.
+        XCTAssertEqual(M.place(score: 0.008, best: 0.04, isFound: true, voice: false, labelsRead: true, check: nil), .unsure)
+        XCTAssertEqual(M.place(score: 0.008, best: 0.04, isFound: true, voice: true, labelsRead: false, check: nil), .shown)
+        // Not found: nothing is shown, whatever the band; under the floor, nothing is even unsure.
+        XCTAssertEqual(M.place(score: 0.03, best: 0.03, isFound: false, voice: false, labelsRead: true, check: nil), .unsure)
+        XCTAssertNil(M.place(score: 0.005, best: 0.005, isFound: false, voice: true, labelsRead: true, check: nil))
+        // The 4B's answer wins: no is out, can't tell is unsure, yes is shown.
+        XCTAssertNil(M.place(score: 0.2, best: 0.2, isFound: true, voice: true, labelsRead: true, check: "no"))
+        XCTAssertEqual(M.place(score: 0.2, best: 0.2, isFound: true, voice: true, labelsRead: true, check: "can't tell"), .unsure)
+        XCTAssertEqual(M.place(score: 0.009, best: 0.2, isFound: true, voice: false, labelsRead: false, check: "yes"), .shown)
+        // A strong photo stands alone, labels or not (Release before A18).
+        XCTAssertEqual(M.place(score: 0.11, best: 0.5, isFound: true, voice: false, labelsRead: false, check: nil), .shown)
+    }
+
     // MARK: Tokenizer
 
     func testTheTokenizerGivesTheLibrarysIds() throws {
