@@ -30,6 +30,8 @@
 #                                                408 APFS clones of LUMINA_FIXTURE_ROOT/src, 20 s apart (built once)
 #                                                (CI runs scroll-quick / scroll-quick-2560: tile 216, warm-ahead on and off)
 #                                                then keys typed faster than the page takes them (keys-spam: grid and large view)
+#   bash Scripts/probe.sh ask                    ask latency on the shipped ask path: 32 phrases cold and warm on LUMINA_ASK_DIR
+#                                                (default mehendi-copy), visible / settled ms and stages, tables beside the JSON; reports only
 #   bash Scripts/probe.sh edit                   the Edit canvas (addendum §8): 2 s drags on exposure and shadows, look-event-to-
 #                                                presented-frame latency (p95 ≤ LUMINA_EDIT_P95, default 16 ms), dropped frames,
 #                                                rest render, bases resident, canvas vs export ΔE; native first, then with
@@ -95,6 +97,7 @@ long=0
 case "$suite" in
   contract|selftest)                            limit=120 ;;
   smoke|edge|ingest|edit-cold|raw9|zoom|slowdisk) limit=240 ;;
+  ask)                                          limit=240 ;;
   screens|app|card|scroll|edit|readspeed)       limit=420 ;;
   reference)                                    limit=600 ;;
   fuzz|fault|consistency)                       limit=1200; long=1 ;;
@@ -391,6 +394,13 @@ scrolldir() {
 }
 
 # A folder of real ARWs for the Edit canvas and RAW 9 suites: LUMINA_EDIT_DIR, else the scroll folder.
+# The ask latency scenario's shoot (mehendi-copy, 236 ARWs) and an app bundle holding the SigLIP Core ML models (Lumina Dev's build)
+askdir() {
+  export LUMINA_ASK_DIR="${LUMINA_ASK_DIR:-$HOME/LuminaEvidence/prosim/shoots/mehendi-copy}"
+  export LUMINA_ASK_MODELS="${LUMINA_ASK_MODELS:-$HOME/Library/Caches/com.lumina.dev/DD/Build/Products/Debug/Lumina.app}"
+  [[ -d $LUMINA_ASK_MODELS/Contents/Resources/SiglipText.mlmodelc ]] || echo "WARN  LUMINA_ASK_MODELS=$LUMINA_ASK_MODELS has no SiglipText.mlmodelc: the image match will say it isn't running" >&2
+  return 0
+}
 editdir() {
   [[ -n ${LUMINA_EDIT_DIR:-} ]] && return
   scrolldir
@@ -421,6 +431,8 @@ case "$suite" in
              LUMINA_KERNEL_SALT="${LUMINA_KERNEL_SALT:-p$(date +%s)}" run_out "$OUT/cold" "$S/edit-cold.json"
              echo "— image fallback path (LUMINA_CANVAS=image) —"
              LUMINA_CANVAS=image run_out "$OUT/image-path" "$S/edit-canvas.json" ;;
+  ask)       askdir; run "$S/ask-latency.json"
+             for f in "$OUT"/ask-latency/ask-cold.json "$OUT"/ask-latency/ask-warm.json; do [[ -f $f ]] && python3 Tools/askrun/ask_run.py --render "$f"; done ;;
   edit-cold) editdir; LUMINA_KERNEL_SALT="${LUMINA_KERNEL_SALT:-p$(date +%s)}" run "$S/edit-cold.json" ;;
   raw9)      editdir; run "$S/raw9.json" ;;
   zoom)      editdir; run "$S/edit-zoom.json" ;;
