@@ -124,6 +124,10 @@ await L(() => { const l = __lumina.logic(); const c = l.layout().cells.find(c =>
 await key('KeyV', 0); await drawn(); ok((await bn()).cur === k1 || (await bn()).i >= 0, 'V with a stack open'); await key('Escape', 400); back = await canvas();
 ok(opened.open && back.open === opened.open && back.tiles === opened.tiles && back.top === opened.top, 'with a stack open: esc comes back to it open', [opened.open, back.open]);
 await L(() => __lumina.logic().closeStack()); await wait(300);
+// V then esc at once (tour-runner 2026-12-03): V's toast "Bursts · N · ⏎ next burst · esc back" goes with the pass, not 1.2 s later
+await page.keyboard.press('KeyV'); await drawn(); const vt = await L(() => __lumina.logic().state.toast || '');
+await page.keyboard.press('Escape'); await page.evaluate(() => new Promise(r => requestAnimationFrame(() => r()))); const et = await L(() => ({ t: __lumina.logic().state.toast || '', foot: (document.querySelector('[data-lumina="footer"]') || {}).textContent || '' }));
+ok(/^Bursts · \d+/.test(vt) && !et.t && !/Bursts ·/.test(et.foot), 'V then esc at once: the pass and its toast go together (no "Bursts · N" left in the footer)', { vt, et });
 
 // 7. instant: ⏎ → the next burst drawn (its tile in view with its picture, the faces in) on a slow card (40 ms a preview read, 30 ms a faces answer)
 bridge.delayMs = 40; bridge.facesDelayMs = 30;
