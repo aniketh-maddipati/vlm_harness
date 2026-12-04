@@ -353,45 +353,52 @@ nonisolated final class LookKernels: @unchecked Sendable {
     // tone map (Skim's SL3T at the S-Log3 code of scene light, sRGB-decoded); Rec.709: the OETF undone, the
     // gain, the OETF again, sRGB-decoded.
     // k = (mode 0 slog3 · 1 hlg · 2 rec709 · 3 appleLog · 4 fLog · 5 fLog2 · 6 vLog, 0, narrow range 0/1, HLG grey scale)
-    static float lk_s3lin(float v) { float c = v * 1023.0f; return c >= 171.2102946929f ? pow(10.0f, (c - 420.0f) / 261.5f) * 0.19f - 0.01f : (c - 95.0f) * 0.01125f / (171.2102946929f - 95.0f); }
-    static float lk_lins3(float x) { return x >= 0.01125f ? (420.0f + log10((x + 0.01f) / 0.19f) * 261.5f) / 1023.0f : (x * (171.2102946929f - 95.0f) / 0.01125f + 95.0f) / 1023.0f; }
-    static float lk_hlglin(float e) { return e <= 0.5f ? max(0.0f, e) * max(0.0f, e) / 3.0f : (exp((e - 0.55991073f) / 0.17883277f) + 0.28466892f) / 12.0f; }
-    static float lk_709enc(float l) { return l < 0.018f ? 4.5f * l : 1.099f * pow(l, 0.45f) - 0.099f; }
-    static float lk_709dec(float e) { return e < 0.081f ? e / 4.5f : pow((e + 0.099f) / 1.099f, 1.0f / 0.45f); }
-    static float lk_vtone(float x) {
+    // One function, no helpers of its own (moreSource's kernels add nothing to the shared header).
+    [[ stitchable ]] float4 lookVideoBase(coreimage::sample_t s, float4 m0, float4 m1, float4 m2, float4 k, float4 g) {
         const float t[33] = {0.0000f, 0.0225f, 0.0459f, 0.0709f, 0.0984f, 0.1292f, 0.1631f, 0.1996f, 0.2387f, 0.2810f, 0.3268f,
                              0.3766f, 0.4301f, 0.4876f, 0.5500f, 0.6167f, 0.6851f, 0.7530f, 0.8170f, 0.8740f, 0.9223f, 0.9604f,
                              0.9866f, 1.0000f, 1.0000f, 1.0000f, 1.0000f, 1.0000f, 1.0000f, 1.0000f, 1.0000f, 1.0000f, 1.0000f};
-        float p = clamp(lk_lins3(x), 0.0f, 1.0f) * 32.0f;
-        int i = min(31, int(floor(p)));
-        float f = p - float(i);
-        return lk_srgbDec(t[i] + (t[i + 1] - t[i]) * f);
-    }
-    static float lk_alog(float p) { return p < 0.2085553f ? sqrt(max(0.0f, p) / 47.28711236f) - 0.05641088f : pow(2.0f, (p - 0.69336945f) / 0.08550479f) - 0.00964052f; }
-    static float lk_flog(float v, bool two) {
-        float a = two ? 5.555556f : 0.555556f, b = two ? 0.064829f : 0.009468f, c = two ? 0.245281f : 0.344676f, d = two ? 0.384316f : 0.790453f;
-        float e = two ? 8.799461f : 8.735631f, f = 0.092864f, cut1 = two ? 0.000889f : 0.00089f;
-        return v >= e * cut1 + f ? (pow(10.0f, (v - d) / c) - b) / a : (v - f) / e;
-    }
-    static float lk_vlog(float v) { return v < 0.181f ? (v - 0.125f) / 5.6f : pow(10.0f, (v - 0.598206f) / 0.241514f) - 0.00873f; }
-    static float lk_scene(float v, float mode, float hlgScale) {
-        if (mode < 0.5f) return lk_s3lin(v);
-        if (mode < 1.5f) return lk_hlglin(v) * hlgScale;
-        if (mode < 3.5f) return lk_alog(v);
-        if (mode < 4.5f) return lk_flog(v, false);
-        if (mode < 5.5f) return lk_flog(v, true);
-        return lk_vlog(v);
-    }
-    [[ stitchable ]] float4 lookVideoBase(coreimage::sample_t s, float4 m0, float4 m1, float4 m2, float4 k, float4 g) {
         float3 v = s.rgb;
         if (k.z > 0.5f) v = (v * 1023.0f - 64.0f) / 876.0f;
         float3 o;
         if (k.x > 1.5f && k.x < 2.5f) {
-            for (int i = 0; i < 3; i++) o[i] = lk_srgbDec(lk_709enc(lk_709dec(v[i]) * g[i]));
-        } else {
-            float3 x = float3(lk_scene(v.r, k.x, k.w), lk_scene(v.g, k.x, k.w), lk_scene(v.b, k.x, k.w));
-            float3 y = float3(dot(x, m0.rgb), dot(x, m1.rgb), dot(x, m2.rgb)) * g.rgb;
-            o = float3(lk_vtone(y.r), lk_vtone(y.g), lk_vtone(y.b));
+            // Rec.709: the OETF undone, the gain, the OETF again, the sRGB decode
+            for (int i = 0; i < 3; i++) {
+                float e = v[i], l = e < 0.081f ? e / 4.5f : pow((e + 0.099f) / 1.099f, 1.0f / 0.45f);
+                l *= g[i];
+                o[i] = lk_srgbDec(l < 0.018f ? 4.5f * l : 1.099f * pow(l, 0.45f) - 0.099f);
+            }
+            return float4(o, s.a);
+        }
+        float3 x;
+        for (int i = 0; i < 3; i++) {
+            float e = v[i], r;
+            if (k.x < 0.5f) {                     // S-Log3
+                float c = e * 1023.0f;
+                r = c >= 171.2102946929f ? pow(10.0f, (c - 420.0f) / 261.5f) * 0.19f - 0.01f : (c - 95.0f) * 0.01125f / (171.2102946929f - 95.0f);
+            } else if (k.x < 1.5f) {              // HLG
+                r = (e <= 0.5f ? max(0.0f, e) * max(0.0f, e) / 3.0f : (exp((e - 0.55991073f) / 0.17883277f) + 0.28466892f) / 12.0f) * k.w;
+            } else if (k.x < 3.5f) {              // Apple Log
+                r = e < 0.2085553f ? sqrt(max(0.0f, e) / 47.28711236f) - 0.05641088f : pow(2.0f, (e - 0.69336945f) / 0.08550479f) - 0.00964052f;
+            } else if (k.x < 5.5f) {              // F-Log (4), F-Log2 (5)
+                bool two = k.x > 4.5f;
+                float a = two ? 5.555556f : 0.555556f, b = two ? 0.064829f : 0.009468f, c = two ? 0.245281f : 0.344676f, d = two ? 0.384316f : 0.790453f;
+                float ee = two ? 8.799461f : 8.735631f, f = 0.092864f, cut1 = two ? 0.000889f : 0.00089f;
+                r = e >= ee * cut1 + f ? (pow(10.0f, (e - d) / c) - b) / a : (e - f) / ee;
+            } else {                              // V-Log
+                r = e < 0.181f ? (e - 0.125f) / 5.6f : pow(10.0f, (e - 0.598206f) / 0.241514f) - 0.00873f;
+            }
+            x[i] = r;
+        }
+        float3 y = float3(dot(x, m0.rgb), dot(x, m1.rgb), dot(x, m2.rgb)) * g.rgb;
+        for (int i = 0; i < 3; i++) {
+            // the shared tone map: Skim's SL3T at the S-Log3 code of scene light, sRGB-decoded
+            float sx = y[i];
+            float code = sx >= 0.01125f ? (420.0f + log10((sx + 0.01f) / 0.19f) * 261.5f) / 1023.0f : (sx * (171.2102946929f - 95.0f) / 0.01125f + 95.0f) / 1023.0f;
+            float p = clamp(code, 0.0f, 1.0f) * 32.0f;
+            int j = min(31, int(floor(p)));
+            float f = p - float(j);
+            o[i] = lk_srgbDec(t[j] + (t[j + 1] - t[j]) * f);
         }
         return float4(o, s.a);
     }
