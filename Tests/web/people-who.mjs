@@ -55,6 +55,7 @@ const view = () => L(() => { const l = __lumina.logic(), Lo = l.layout(), s = l.
     why: s.ask ? s.ask.why || '' : '', report: s.ask && s.ask.done ? s.ask.done.report : '', undo: s.undo.length,
     ppl: el ? { slots: [...el.querySelectorAll('[data-lumina="people-slot"]')].map(x => ({ role: x.getAttribute('data-role'), has: x.getAttribute('data-has') === 'true', name: x.querySelector('[data-lumina="people-name"]').value, found: (x.querySelector('[data-lumina="people-found"]') || {}).textContent || '', face: !!x.querySelector('[data-lumina="people-face"]') })),
       msg: (el.querySelector('[data-lumina="people-msg"]') || {}).textContent || '', arrivals: el.querySelectorAll('[data-lumina="people-arrival"]').length, del: !!el.querySelector('[data-lumina="people-delete"]') } : null }; });
+const divIs = (got, want) => got === want || got === want + ' of ' + N;   // a band's divider: "name · n", or "name · n of N" (the canvas's wording)
 const allThere = v => v.cells === N && new Set(v.rows.flatMap(r => r.ids)).size === N && !v.rows.some(r => r.hide);
 const ask = async (q, ms = 800) => { await blur(); await key('Slash', 300); await type(q); await key('Enter', ms); return view(); };
 const undoAsk = async () => { await blur(); await wait(100); const v = await view(); if (v.askCv > 0) { await page.keyboard.press('Meta+KeyZ'); await wait(500); } };
@@ -139,7 +140,7 @@ await blur(); await key('Escape', 300);
 
 // the asks, in tiers, nothing hidden
 const tiers = async (q, sure, maybe, label) => { v = await ask(q, 900); const S = v.rows[0], M = v.rows[1];
-  ok(v.groupBy === 'tier' && S && JSON.stringify(S.ids.slice().sort()) === JSON.stringify(ids(sure)) && (!maybe.length || (M && JSON.stringify(M.ids.slice().sort()) === JSON.stringify(ids(maybe)))) && (!label || S.label === label) && allThere(v),
+  ok(v.groupBy === 'tier' && S && JSON.stringify(S.ids.slice().sort()) === JSON.stringify(ids(sure)) && (!maybe.length || (M && JSON.stringify(M.ids.slice().sort()) === JSON.stringify(ids(maybe)))) && (!label || divIs(S.label, label)) && allThere(v),
     `"${q}": sure ${sure.join(' ')}${maybe.length ? ', maybe ' + maybe.join(' ') : ''}, then the rest, nothing hidden`, [v.rows.slice(0, 2), v.why]); await undoAsk(); };
 await tiers('the bride', [0, 3, 20], [1, 21], 'the bride · 3');
 await shot('3-the-bride');
@@ -152,7 +153,7 @@ v = await ask("the groom's family"); ok(/no photos of the groom's family/.test(v
 v = await ask('aunts and uncles', 900); await page.waitForFunction(() => (__lumina.logic().state.askCv || 0) > 0, null, { timeout: 8000 }).catch(() => {}); await wait(300); v = await view();
 const co = await L(() => { const c = __lumina.logic()._ag && __lumina.logic()._ag.co; return c && { anchored: c.anchored, young: c.young, say: c.say }; });
 ok(co && co.anchored === 6 && co.young.median === 33.5 && /the couple, 6 faces/.test(co.say), 'the cohort is anchored on the couple: their six sure faces, median 33.5', co);
-ok(v.rows[0] && v.rows[0].label === 'older relatives · 5' && JSON.stringify(v.rows[0].ids.slice().sort()) === JSON.stringify(ids([16, 17, 18, 19, 20])) && allThere(v), 'aunts and uncles: the relatives at 44 sure now (were maybe), nothing hidden', [guessTop, v.rows[0]]);
+ok(v.rows[0] && divIs(v.rows[0].label, 'older relatives · 5') && JSON.stringify(v.rows[0].ids.slice().sort()) === JSON.stringify(ids([16, 17, 18, 19, 20])) && allThere(v), 'aunts and uncles: the relatives at 44 sure now (were maybe), nothing hidden', [guessTop, v.rows[0]]);
 await shot('4-anchored');
 await undoAsk();
 
@@ -168,7 +169,7 @@ ok(bridge.who.people.map(p => p.name).sort().join(',') === 'Arjun,Asha,Priya', '
 await L(() => { window.__dbgWas = [location.search, window.lumina.debug]; history.replaceState(null, '', location.pathname); window.lumina.debug = false; __lumina.logic().forceUpdate(); }); await wait(300);
 v = await view(); ok(v.ppl && v.ppl.slots[0].found === 'found in the shoot' && !v.ppl.slots.some(x => /\d/.test(x.found)), 'not Debug: “found in the shoot”, no counts', v.ppl.slots.map(x => x.found));
 await blur(); await key('Escape', 200);
-v = await ask('the bride', 900); ok(v.rows[0] && /^the bride( · \d+)?$/.test(v.rows[0].label) && v.rows[1] && v.rows[1].label === 'maybe' && !/\d/.test(v.report), 'not Debug: "the bride", then a quiet "maybe" with no count, no numbers on the line', [v.rows.slice(0, 2).map(r => r.label), v.report]);
+v = await ask('the bride', 900); ok(v.rows[0] && /^the bride( · \d+( of \d+)?)?$/.test(v.rows[0].label) && v.rows[1] && v.rows[1].label === 'maybe' && !/\d/.test(v.report), 'not Debug: "the bride", then a quiet "maybe" with no count, no numbers on the line', [v.rows.slice(0, 2).map(r => r.label), v.report]);
 await undoAsk();
 await L(() => { history.replaceState(null, '', location.pathname + window.__dbgWas[0]); window.lumina.debug = window.__dbgWas[1]; });
 ok(errors.length === 0, 'no page errors', errors);
