@@ -246,6 +246,8 @@ pushed="pushed"
 if [[ $PUSH == 1 ]]; then
   git -C "$HOT" push -q origin hot/dev:refs/heads/hot/dev >"$LOG/push.log" 2>&1 || pushed="NOT pushed ($(tail -1 "$LOG/push.log"))"
 else pushed="not pushed (--no-push)"; fi
+# The loop's own agents as hot/dev now has them (validator.py ensure: loop/bin + plists; inbox/agents-reloaded-* if any).
+/usr/bin/python3 "$HOT/Scripts/validator.py" ensure land >/dev/null 2>&1 || true
 
 python3 - "$LOOP/landings.jsonl" <<PY
 import json, time

@@ -376,7 +376,9 @@ nonisolated final class SetsIngest: @unchecked Sendable {
             guard v.isRegularFile == true else { continue }
             let inside = String(url.standardizedFileURL.path.dropFirst(prefix.count))
             let rel = out.name + "/" + inside
-            if ext != "arw" && ext != "dng" && ext != "xmp" {
+            if Self.tetherJpeg(inside: inside, ext: ext) {
+                out.files.append((rel, v.fileSize ?? 0))             // Tether iPhone's copies (Debug builds only)
+            } else if ext != "arw" && ext != "dng" && ext != "xmp" {
                 out.others.append(rel)
             } else if ext == "arw" || ext == "dng" {
                 out.files.append((rel, v.fileSize ?? 0))
@@ -406,6 +408,19 @@ nonisolated final class SetsIngest: @unchecked Sendable {
     }
 
     // MARK: Reads (called off the main thread)
+
+    /// A JPEG directly inside the shoot's iPhone/ folder (`PhoneTether.folderName`) is a photo: the copies Tether
+    /// iPhone made. Debug builds only; Release reads ARW and DNG alone. Anywhere else a JPEG is one of `others`.
+    static func tetherJpeg(inside: String, ext: String) -> Bool {
+        #if DEBUG
+        let parts = inside.split(separator: "/", omittingEmptySubsequences: false)
+        return parts.count == 2 && parts[0] == "iPhone" && (ext == "jpg" || ext == "jpeg")
+        #else
+        return false
+        #endif
+    }
+
+    static func isJpegName(_ rel: String) -> Bool { ["jpg", "jpeg"].contains((rel as NSString).pathExtension.lowercased()) }
 
     /// The first 256 KB of a file (less if the file is shorter).
     func head(_ rel: String) throws -> Data {
@@ -447,9 +462,11 @@ nonisolated final class SetsIngest: @unchecked Sendable {
     /// The grid thumbnail: the embedded preview upright, resized once by ImageIO to cover the largest
     /// tile on a Retina screen (see `thumbnail`), saved as a 0.9 JPEG. The page reads the preview
     /// (as stored) just before, so the bytes usually come from the cache, not the card.
-    func thumb(_ p: Preview) throws -> Data {
+    /// `small`: the tier for small tiles (`thumbBoxSmall`), asked for right after the large one, so its
+    /// bytes come from the same cache entry.
+    func thumb(_ p: Preview, small: Bool = false) throws -> Data {
         let jpeg = try previewBytes(p, cache: true)
-        guard let out = Self.thumbnail(jpeg: jpeg, orientation: p.orientation) else { throw Failure(.bad, "preview doesn't decode") }
+        guard let out = Self.thumbnail(jpeg: jpeg, orientation: p.orientation, box: small ? Self.thumbBoxSmall : Self.thumbBox) else { throw Failure(.bad, "preview doesn't decode") }
         lock.withLock { stats.thumbs += 1 }
         return out
     }
@@ -477,7 +494,8 @@ nonisolated final class SetsIngest: @unchecked Sendable {
     private func previewBytes(_ p: Preview, cache: Bool) throws -> Data {
         let key = Self.key(p, upright: false) as NSString
         if let hit = previewCache.object(forKey: key) { lock.withLock { stats.cacheHits += 1 }; return hit as Data }
-        guard p.offset > 0, p.length > 0, p.length <= 64 << 20 else { throw Failure(.bad, "no preview range") }
+        // A JPEG is its own preview, from its first byte (Tether iPhone's copies); a RAW's never starts at 0.
+        guard p.offset > 0 || (p.offset == 0 && Self.isJpegName(p.rel)), p.length > 0, p.length <= 64 << 20 else { throw Failure(.bad, "no preview range") }
         // The start of the preview usually came with the head: only the rest is read from the card.
         var data = Data()
         if p.offset < Self.headBytes, let head = headCache.object(forKey: p.rel as NSString) as Data?, head.count > p.offset {
@@ -569,10 +587,13 @@ nonisolated final class SetsIngest: @unchecked Sendable {
 
     /// The largest tile is 216 × 1.5 = 324 × 216 CSS px (ADDENDUM-1 §4), 648 × 432 on a Retina screen.
     static let thumbBox = (w: 720, h: 480)
+    /// Tiles up to 180 CSS px wide (360 device px on a Retina screen) show this one: a quarter of the
+    /// pixels to decode and hold (speed at 5,000 photos, 2026-12-03).
+    static let thumbBoxSmall = (w: 360, h: 240)
 
     /// A JPEG resized to cover `thumbBox` once upright (landscape tiles crop to fill, portrait ones fit
     /// the height), never upscaled, turned for EXIF orientation 3 / 6 / 8, saved at `quality`.
-    static func thumbnail(jpeg: Data, orientation: Int, quality: Double = 0.9) -> Data? {
+    static func thumbnail(jpeg: Data, orientation: Int, quality: Double = 0.9, box: (w: Int, h: Int) = thumbBox) -> Data? {
         guard let src = CGImageSourceCreateWithData(jpeg as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
               CGImageSourceGetCount(src) > 0,
               let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [String: Any],
@@ -580,7 +601,7 @@ nonisolated final class SetsIngest: @unchecked Sendable {
               let h = (props[kCGImagePropertyPixelHeight as String] as? NSNumber)?.intValue, w > 0, h > 0 else { return nil }
         let swap = orientation == 6 || orientation == 8
         let (uw, uh) = swap ? (Double(h), Double(w)) : (Double(w), Double(h))
-        let s = min(1, uh > uw ? Double(thumbBox.h) / uh : max(Double(thumbBox.w) / uw, Double(thumbBox.h) / uh))
+        let s = min(1, uh > uw ? Double(box.h) / uh : max(Double(box.w) / uw, Double(box.h) / uh))
         let opts: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: false,
                                      kCGImageSourceShouldCacheImmediately: true, kCGImageSourceThumbnailMaxPixelSize: Int((Double(max(w, h)) * s).rounded())]
         guard let small = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary) else { return nil }

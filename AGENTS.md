@@ -95,6 +95,7 @@ node Tests/web/stills-reversible.mjs        # Stills: every move has an inverse 
 node Tests/web/ingest-sources.mjs            # Lumina Ingest (Debug): cards and usual folders under Drop, the C key, other kinds of file still copied, a lost library said; a stand-in for IngestHost
 node Tests/web/ingest-shoots.mjs             # Lumina Ingest (Debug): shoots proposed from gaps, split here / merge with next and undo, a shoot named, the folder pattern, the folders listed before the copy and copied as listed
 node Tests/web/phone-airdrop.mjs            # AirDrop into Photos: Watch Downloads in the app, arrivals on the Phone tile and page, one click into Pick, more join the shoot (the Mac's half: PhoneAirdropTests, PhoneAirdropBridgeTests)
+node Tests/web/phone-tether.mjs            # Tether iPhone (Debug): the Phone page's switch, "iPhone · N arrived" in the key bar, the Mac's copies (shoot/iPhone/) joining the shoot in time order, phone JPEGs read upright (the Mac's half: PhoneTetherTests; the device half needs a phone)
 python3 Scripts/trust_check.py               # docs/release/TRUST.md's inventory against the code (CI: design handoff)
 node Tests/web/parity.mjs                    # screens-* in prototype vs app parity mode, every snapshot diffed
 node Tests/web/stills-preview.mjs             # the Stills web preview (Scripts/build-stills-preview.sh → lumina-still.pages.dev) built and opened: draws, Edit mounts, no other host, its content policy refuses nothing; main deploys it (.github/workflows/previews.yml)
@@ -298,6 +299,9 @@ after: the gate is fast, the full checks run right after and revert what they br
   or LUMINA_LONG), each `Tools/loop/metrics/*.sh OUTDIR` (writes `OUTDIR/<name>.json`: `prosim`, `speed`), the planner's
   newest held-out eval. Then a `scoreboard.jsonl` row (`python3 Scripts/scoreboard.py`), a `regression` issue per number
   worse than the last row beyond `scoreboard.TOLERANCE`, and `inbox/<sha8>.json` (verdict, lander, changes) for live-loop.
+- **The agents follow hot/dev by themselves:** after every push (land.sh, a batch, verify.py's revert), on every kick and in the
+  5-min heartbeat, `validator.py ensure` copies `loop/bin` from the hot checkout and reloads any launchd plist hot/dev's
+  `validator.py` writes differently (`inbox/agents-reloaded-<time>-<who>.json`). Nobody runs `install` after a loop change.
 - **Stop:** `bash Scripts/stop_tests.sh` stops a run and clears both queues; `--off` stops everything (nothing is queued while
   `.tests-off` exists). `python3 Scripts/validator.py status | uninstall | install`, `python3 Scripts/verify.py status`.
 

@@ -13,6 +13,8 @@ row and an inbox file for the live-loop worker and the coordinator.
   validator.py run                   (inside the guard) take the queued sha and validate it
   validator.py status                queue, dispatcher, last result
   validator.py once SHA              queue SHA and dispatch now, in the foreground (dry runs, by hand)
+  validator.py ensure [WHO]          the agents as hot/dev has them: loop/bin and the plists, reloading what differs
+                                     (land.sh after a push, verify.py after a revert, kick, heartbeat; inbox/agents-reloaded-*)
   validator.py heartbeat             (launchd com.lumina.loop.heartbeat, every 5 min) landings waiting and nothing landed
                                      for 20 min → inbox/stalled-<time>.json with the reason (once per 20 min)
   validator.py devwatch              (launchd com.lumina.dev.watch, at login, KeepAlive) after a reboot inbox/rebooted-<time>.json;
@@ -48,6 +50,7 @@ PLIST = os.path.join(HOME, "Library/LaunchAgents", LABEL + ".plist")
 LIMIT = int(os.environ.get("LUMINA_VALIDATOR_LIMIT", "3600"))      # the whole run
 MEM_FREE_MIN, MEM_WAIT = 20, 900       # heavy runs wait (bounded) while under 20 % of memory is free
 HEART_LABEL, DEV_LABEL = "com.lumina.loop.heartbeat", "com.lumina.dev.watch"
+DEV_LOG = os.path.join(HOME, "Library/Caches/com.lumina.dev/hot-watch.log")   # one line per hot/dev push
 STALL_MIN = 20
 LOCK_WAIT = int(os.environ.get("LUMINA_VALIDATOR_LOCK_WAIT", "1800"))  # waiting for the screen, in the queue
 STEPS = [("smoke", ["bash", "Scripts/probe.sh", "smoke"], 1200),    # first build of the probe in a fresh checkout
@@ -122,44 +125,109 @@ def wait_memory(who):
 
 # ——— launchd
 
-def cmd_install(dry):
+BIN_FILES = ("validator.py", "verify.py", "issue.py", "scoreboard.py")
+
+
+def plists(env):
     bin_dir = os.path.join(LOOP, "bin")
     r = repo()
     watch = [os.path.join(r, ".git/logs/refs/heads/hot/dev"), os.path.join(r, ".git/refs/heads/hot")]
+    log_ = os.path.join(LOOP, "launchd.log")
+    return [
+        (LABEL, {"Label": LABEL, "ProgramArguments": ["/usr/bin/python3", os.path.join(bin_dir, "validator.py"), "kick"],
+                 "WatchPaths": watch, "RunAtLoad": False, "AbandonProcessGroup": True, "ThrottleInterval": 5,
+                 "ProcessType": "Background", "EnvironmentVariables": env, "StandardOutPath": log_, "StandardErrorPath": log_}),
+        (HEART_LABEL, {"Label": HEART_LABEL, "ProgramArguments": ["/usr/bin/python3", os.path.join(bin_dir, "validator.py"), "heartbeat"],
+                       "StartInterval": 300, "RunAtLoad": False, "ProcessType": "Background", "EnvironmentVariables": env,
+                       "StandardOutPath": log_, "StandardErrorPath": log_}),
+        (DEV_LABEL, {"Label": DEV_LABEL, "ProgramArguments": ["/usr/bin/python3", os.path.join(bin_dir, "validator.py"), "devwatch"],
+                     "RunAtLoad": True, "KeepAlive": True, "ThrottleInterval": 30, "ProcessType": "Interactive", "EnvironmentVariables": env,
+                     "StandardOutPath": DEV_LOG, "StandardErrorPath": DEV_LOG}),
+    ]
+
+
+def shell_env():
     env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin:/usr/sbin:/sbin"), "HOME": HOME, "LANG": "en_US.UTF-8"}
     for k in ("PYENV_ROOT", "NVM_DIR", "DEVELOPER_DIR"):
         if os.environ.get(k): env[k] = os.environ[k]
     if os.environ.get("LUMINA_LOOP_DIR"): env["LUMINA_LOOP_DIR"] = LOOP
-    plist = {"Label": LABEL, "ProgramArguments": ["/usr/bin/python3", os.path.join(bin_dir, "validator.py"), "kick"],
-             "WatchPaths": watch, "RunAtLoad": False, "AbandonProcessGroup": True, "ThrottleInterval": 5,
-             "ProcessType": "Background", "EnvironmentVariables": env,
-             "StandardOutPath": os.path.join(LOOP, "launchd.log"), "StandardErrorPath": os.path.join(LOOP, "launchd.log")}
-    print(f"bin: {bin_dir} (validator.py verify.py issue.py scoreboard.py)\nplist: {PLIST}\nwatches: {', '.join(watch)}")
+    return env
+
+
+def load(label, pl, detached=False):
+    """(Re)loads one agent. detached: from inside that agent's own job, by a process of its own a moment later."""
+    uid, path = os.getuid(), os.path.join(HOME, "Library/LaunchAgents", label + ".plist")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    plistlib.dump(pl, open(path, "wb"))
+    cmd = f"launchctl bootout gui/{uid}/{label} 2>/dev/null; launchctl bootstrap gui/{uid} '{path}'"
+    if detached:
+        subprocess.Popen(["/bin/sh", "-c", "sleep 2; " + cmd], start_new_session=True,
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return True
+    return subprocess.run(["/bin/sh", "-c", cmd], capture_output=True).returncode == 0
+
+
+def cmd_install(dry):
+    bin_dir = os.path.join(LOOP, "bin")
+    env = shell_env()
+    pls = plists(env)
+    print(f"bin: {bin_dir} ({' '.join(BIN_FILES)})\nagents: {', '.join(l for l, _ in pls)}")
     if dry:
-        print(plistlib.dumps(plist).decode())
-    heart = {"Label": HEART_LABEL, "ProgramArguments": ["/usr/bin/python3", os.path.join(bin_dir, "validator.py"), "heartbeat"],
-             "StartInterval": 300, "RunAtLoad": False, "ProcessType": "Background", "EnvironmentVariables": env,
-             "StandardOutPath": os.path.join(LOOP, "launchd.log"), "StandardErrorPath": os.path.join(LOOP, "launchd.log")}
-    dev = {"Label": DEV_LABEL, "ProgramArguments": ["/usr/bin/python3", os.path.join(bin_dir, "validator.py"), "devwatch"],
-           "RunAtLoad": True, "KeepAlive": True, "ThrottleInterval": 30, "ProcessType": "Interactive", "EnvironmentVariables": env,
-           "StandardOutPath": os.path.join(LOOP, "devwatch.log"), "StandardErrorPath": os.path.join(LOOP, "devwatch.log")}
-    if dry:
-        for pl in (heart, dev): print(plistlib.dumps(pl).decode())
+        for _, pl in pls: print(plistlib.dumps(pl).decode())
         return 0
     os.makedirs(bin_dir, exist_ok=True)
-    for n in ("validator.py", "verify.py", "issue.py", "scoreboard.py"):
+    for n in BIN_FILES:
         shutil.copy2(os.path.join(HERE, n), os.path.join(bin_dir, n))
-    os.makedirs(os.path.dirname(PLIST), exist_ok=True)
-    uid = os.getuid()
-    for label, pl in ((LABEL, plist), (HEART_LABEL, heart), (DEV_LABEL, dev)):
-        path = os.path.join(HOME, "Library/LaunchAgents", label + ".plist")
-        subprocess.run(["launchctl", "bootout", f"gui/{uid}/{label}"], capture_output=True)
-        plistlib.dump(pl, open(path, "wb"))
-        r2 = subprocess.run(["launchctl", "bootstrap", f"gui/{uid}", path], capture_output=True, text=True)
-        if r2.returncode:
-            print(f"launchctl bootstrap {label} failed: {r2.stderr.strip()}")
+    for label, pl in pls:
+        if not load(label, pl):
+            print(f"launchctl bootstrap {label} failed")
             return 1
         print(f"loaded {label}" + ("  (tests are OFF: kicks queue nothing until the user turns them on)" if label == LABEL and os.path.exists(OFF) else ""))
+    return 0
+
+
+def cmd_ensure(who):
+    """The agents as hot/dev has them: loop/bin equal to the hot checkout's Scripts, each plist as plists() writes it
+    (with the environment it was installed with); whatever differs is copied and reloaded, and said once in the inbox
+    (agents-reloaded-<time>.json). land.sh runs it after a push, verify.py after a revert, the heartbeat every 5 min,
+    the validator's kick on every hot/dev move."""
+    bin_dir = os.path.join(LOOP, "bin")
+    if not os.path.isdir(bin_dir):
+        return 0                                     # never installed here: nothing to keep up to date
+    changed = []
+    for n in BIN_FILES:
+        src, dst = os.path.join(HOT, "Scripts", n), os.path.join(bin_dir, n)
+        try:
+            if os.path.exists(src) and (not os.path.exists(dst) or open(src, "rb").read() != open(dst, "rb").read()):
+                shutil.copy2(src, dst + ".new"); os.replace(dst + ".new", dst)
+                changed.append(n)
+        except OSError as e:
+            log(f"ensure: loop/bin/{n} not updated: {e}")
+    try:
+        env = plistlib.load(open(PLIST, "rb")).get("EnvironmentVariables") or shell_env()
+    except Exception:
+        env = shell_env()
+    inside = os.environ.get("XPC_SERVICE_NAME", "")
+    # The plists come from hot/dev's validator.py, not this (maybe older) copy.
+    try:
+        r = subprocess.run(["/usr/bin/python3", "-c", "import json,sys,plistlib; sys.path.insert(0, sys.argv[1]); import validator as v; "
+                            "print(json.dumps([[l, plistlib.dumps(p).decode()] for l, p in v.plists(json.loads(sys.argv[2]))]))",
+                            os.path.join(HOT, "Scripts"), json.dumps(env)], capture_output=True, text=True, timeout=30)
+        pls = [(l, plistlib.loads(x.encode())) for l, x in json.loads(r.stdout)]
+    except Exception as e:
+        log(f"ensure ({who}): hot/dev's plists not read ({type(e).__name__}); agents left as they are")
+        pls = []
+    for label, pl in pls:
+        path = os.path.join(HOME, "Library/LaunchAgents", label + ".plist")
+        have = open(path, "rb").read() if os.path.exists(path) else b""
+        if have != plistlib.dumps(pl):
+            load(label, pl, detached=(inside == label))
+            changed.append(label)
+    if changed:
+        sha = git("rev-parse", "--short=8", "hot/dev").stdout.strip()
+        at = time.strftime("%Y%m%d-%H%M%S")
+        write(os.path.join(INBOX, f"agents-reloaded-{at}-{who}.json"), {"at": now(), "by": who, "hot": sha, "changed": changed})
+        log(f"ensure ({who}): agents reloaded at {sha}: {', '.join(changed)}")
     return 0
 
 
@@ -242,7 +310,8 @@ def cmd_heartbeat():
 # ——— queue
 
 def cmd_kick(sha=None, spawn=True):
-    if spawn and sha is None:        # launchd: the post-land verify (Scripts/verify.py) gets the same push
+    if spawn and sha is None:        # launchd: the agents follow hot/dev, then the post-land verify gets the same push
+        cmd_ensure("kick")
         try:
             import verify
             verify.kick()
@@ -505,7 +574,8 @@ if __name__ == "__main__":
     if cmd == "dispatch": sys.exit(cmd_dispatch())
     if cmd == "run": sys.exit(cmd_run())
     if cmd == "status": sys.exit(cmd_status())
-    if cmd == "heartbeat": sys.exit(cmd_heartbeat())
+    if cmd == "heartbeat": cmd_ensure("heartbeat"); sys.exit(cmd_heartbeat())
+    if cmd == "ensure": sys.exit(cmd_ensure(a[1] if len(a) > 1 else "hand"))
     if cmd == "devwatch": sys.exit(cmd_devwatch())
     if cmd == "once" and len(a) > 1:
         sha = git("rev-parse", a[1]).stdout.strip()

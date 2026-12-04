@@ -57,7 +57,7 @@ await ctx.addInitScript(shapes => {
   }};
 }, SHAPES);
 const p = await ctx.newPage(); p.on('pageerror', e => errs.push(String(e)));
-await p.goto('file://' + page); await p.waitForTimeout(800);
+await p.goto('file://' + page + '?full=1'); await p.waitForTimeout(800);   /* the facts cards: hidden on the minimal page (LOCAL-CHANGES 316, 2026-10-29), ?full=1 shows them */
 await p.setInputFiles('input[type=file]', dir);
 for (let k = 0; k < 60; k++) { await p.waitForTimeout(500); if (await p.evaluate(() => { try { const a = JSON.parse(localStorage.getItem('lumina-skim:clock') || '[]')[0]; return !!(a && a.done != null); } catch (x) { return false; } })) break; }
 await p.waitForTimeout(800);
