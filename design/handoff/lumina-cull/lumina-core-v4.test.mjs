@@ -97,7 +97,12 @@ eq('drop onto a stack merges',kinds(LC.buildShoot(fx.stacks.input,fx.stackMerge.
     eq('good: clean and ≥ 0.9 × the sharpest',good.good,['f0','f1']);
     eq('good is in autoGroups as goodIds and is the suggested keeps',(d=>[d.autoGroups[0].goodIds,d.autoGroups[0].suggestedKeepIds])(three([{focus:100},{focus:95},{focus:60}])),[['f0','f1'],['f0','f1']]);
     eq('best face is the pick reason',three([{focus:100,faces:face(0.7,0.3)},{focus:105},{focus:50}]).autoGroups[0].bestPick.reason,'clean-best-face');
-    eq('a single: good is itself when clean',LC.buildShoot([f(0,{})],{}).G.g0.good,['f0']); }
+    eq('a single: good is itself when clean',LC.buildShoot([f(0,{})],{}).G.g0.good,['f0']);
+    // "looks soft, skip?": a stack whose sharpest patch is under 1650 (STACK_SOFT_SPOT); singles and unmeasured stacks never
+    eq('soft: every patch under the cut',[g0(three([{spot:900},{spot:1600},{spot:1200}])).soft,three([{spot:900},{spot:1600},{spot:1200}]).autoGroups[0].soft],[true,true]);
+    eq('soft: one sharp patch is enough to stay',g0(three([{spot:900},{spot:1700},{spot:1200}])).soft,false);
+    eq('soft: no spot measured is not soft',g0(three([{},{},{}])).soft,false);
+    eq('soft: a single is never a soft stack',LC.buildShoot([f(0,{spot:100})],{}).G.g0.soft,false); }
   eq('A15 forced join says manual',pair({focus:100},{sec:3,focus:100},{f1:false}).autoGroups[0].joins[0].reason,'manual'); }
 { const f=LC.freshXmp(3,'',null,'Lumina pass 2');
   eq('freshXmp writes dc:subject + lr:hierarchicalSubject',[f.includes('<dc:subject><rdf:Bag><rdf:li>Lumina pass 2</rdf:li>'),f.includes('<lr:hierarchicalSubject><rdf:Bag><rdf:li>Lumina|pass 2</rdf:li>')],[true,true]);

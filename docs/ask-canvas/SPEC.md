@@ -690,6 +690,15 @@ The numbers are `CV_SCREEN`, `CV_MOST`, `CV_SPREAD_ROWS`, `CV_SPREAD_EACH`; curr
 - A ranked set ("best of this row", "sharpest first") keeps its ranked view and lands on the best. Explicit views ("one at a time", "side by side",
   bursts) are unchanged. Tests: `Tests/web/bands.mjs`, `compound-view.mjs` §3.
 
+### Enter and leave (as built 2026-12-03)
+An arrangement (bands, marks, the compound view) slides in one 220 ms ease-out move (`CV_MS`, the page's flipTake / flipPlay: rows and tiles
+from where they were, new tiles fade in, gone ones fade out), the photo under the cursor stays at its height when the grid can scroll to keep it,
+esc plays the same back; overlays an arrangement brings fade in after the slide (a stable delay, so a repaint never restarts them); reduced
+motion swaps at once. The top band's divider says what it is and how many of the shoot ("people · 142 of 236"). Measured headless
+(`~/LuminaEvidence/temp-view-polish/frames.json`): 408 photos enter / exit frame p95 16.7 / 16.8 ms; 5,000 photos 150 / 383 ms, the template
+engine's whole-page resolve (support.js) and syncAx dominate, the same cost any 5k re-render pays (Sort speed's area). Open: tiles that slide in
+before their thumbnail decodes show as gaps mid-slide; decode ahead of the move. Test: `Tests/web/view-motion.mjs`.
+
 ## 9. Data and eval
 
 - **Seed set:** `~/LuminaEvidence/ask-planner/seeds.jsonl`. Asks written by hand, each with a program and the context it

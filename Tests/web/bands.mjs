@@ -22,7 +22,7 @@ ok(b0.length >= 4 && P.every(id => b0.includes(id)) && R.findIndex(r => r.band =
 const inOrder = k => { const t = R.filter(r => r.band === k).map(r => r.d10 + ' ' + r.sec); return t.every((x, i) => i === 0 || t[i - 1] <= x); };
 ok(inOrder(0) && inOrder(1) && R.filter(r => r.band === 1)[0].d10 + R.filter(r => r.band === 1)[0].sec <= R.filter(r => r.band === 0).slice(-1)[0].d10 + R.filter(r => r.band === 0).slice(-1)[0].sec, 'each band keeps its own time rows (its rail starts again)', R.map(r => [r.band, r.d10, r.sec]));
 const dv = await L(() => [...document.querySelectorAll('[data-lumina="band-divider"]')].map(e => e.textContent.trim()));
-ok(dv.length === 2 && /^people · \d+$/.test(dv[0]) && /^the rest/.test(dv[1]), 'a divider over each band, named, with its count', dv);
+ok(dv.length === 2 && /^people · 4 of 9$/.test(dv[0]) && /^the rest · 5$/.test(dv[1]), 'a divider over each band, named, with its count (the top band: of the shoot)', dv);
 const cur = await L(() => window.luminaCanvas.current());
 ok(cur && cur.bands && cur.bands.length === 2 && cur.bands[0].name === 'people' && cur.bands[1].rest, 'current() names the bands', cur);
 
