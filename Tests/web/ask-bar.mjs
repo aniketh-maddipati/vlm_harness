@@ -99,7 +99,7 @@ const { ok, start, days, same, shoot, finish, path } = await askSetup('ask-bar.m
   await page.keyboard.press('Meta+KeyA'); await type('day 1'); v = await look();
   ok(v.up === '0' && v.crumbs === 0 && v.glimpse === '' && v.say === '5 photos', 'after three steps: the same line', v);
   await key('Enter', 300); await wait(900); v = await look();
-  ok(v.up === '0' && v.crumbs === 0 && /show day 1 · 5 photos/.test(v.say), '…and after ⏎ the report in the same one place, nothing above the line (2026-12-03)', v);
+  ok(v.up === '0' && v.crumbs === 0 && /^5 · shown/.test(v.say), '…and after ⏎ the short note in the same one place (owner 2026-12-03: his words stay, no restating), nothing above the line (2026-12-03)', v);
   ok(errors.length === 0, 'grows with use: no page errors', errors);
   await ctx.close();
 }
