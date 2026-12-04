@@ -226,6 +226,17 @@ case "play":
         }
         while !loaded { spin(0.005) }
         let loadMs = (now() - tl) * 1000
+        // Steady: the shots' camera paths read (or found in LUMINA_STEADY_DIR) and planned before anything is measured
+        var steadyMs = 0.0
+        if c.shots.contains(where: { $0.steady != nil }) {
+            if let d = ProcessInfo.processInfo.environment["LUMINA_STEADY_DIR"] { eng.steady = VideoSteadyStore(dir: URL(fileURLWithPath: d)) }
+            for s in eng.segments where s.steady != .off { if let u = s.url { eng.steady.want(u) } }
+            let ts = now(); nonisolated(unsafe) var ready: Bool?
+            Task { @MainActor in ready = await eng.steadyReady(timeout: 900) }
+            while ready == nil { spin(0.01) }
+            steadyMs = (now() - ts) * 1000
+            if ready != true { print("steady: not ready") }
+        }
         let dur = eng.duration.seconds
         // first picture
         eng.seek(to: 0); var tf = now(); while eng.frame() == nil, now() - tf < 5 { spin(0.004) }
@@ -254,7 +265,7 @@ case "play":
               "scrubTicks": ticks, "scrubBehindP50": pct(st.scrubBehind, 0.5), "scrubBehindP95": pct(st.scrubBehind, 0.95), "scrubBehindMax": pct(st.scrubBehind, 1),
               "scrubLatencyP50Ms": pct(st.scrubLatencyMs, 0.5), "scrubLatencyP95Ms": pct(st.scrubLatencyMs, 0.95), "restMs": st.restMs.map { $0.rounded() }, "scrubTicksBehindP50": pct(st.scrubTicksBehind.map(Double.init), 0.5), "scrubTicksBehindP95": pct(st.scrubTicksBehind.map(Double.init), 0.95), "droppedBy": st.droppedBy, "lateTicks": st.lateTicks, "playProxy": eng.playProxy,
               "played": st.played, "dropped": st.dropped, "renderScrubP95Ms": pct(scrubRender, 0.95), "renderPlayP95Ms": pct(renderMs, 0.95),
-              "canvas": "\(cw)x\(ch)", "memMB0": m0.rounded(), "memMB1": m1.rounded()])
+              "canvas": "\(cw)x\(ch)", "memMB0": m0.rounded(), "memMB1": m1.rounded(), "steadyReadyMs": steadyMs.rounded(), "steady": eng.steadyFacts().map { "\($0["id"] ?? "?"):\($0["mode"] ?? "?") crop \($0["crop"] ?? "-")" }])
         eng.stop()
     }
 default:

@@ -51,8 +51,13 @@ nonisolated enum SkimRender {
                 }
             }
             let inside = s.inside.map { p.cubes[$0] }, matte = inside == nil ? nil : x.matte
+            // Steady: the shot's plan from the same store and the same numbers the canvas uses (the clip read first if needed)
+            var steady: VideoSteady.Plan?
+            if let m = VideoSteady.Mode(token: s.steady), m != .off {
+                steady = try await VideoSteadyStore.shared.planWhenRead(url, from: s.from, to: s.from + r.duration.seconds, mode: m)
+            }
             made.append(SkimReelInstruction(range: CMTimeRange(start: cursor, duration: r.duration), track: vt.trackID, transform: tf, natural: nat, cube: cube,
-                                            inside: matte == nil ? nil : inside, matte: matte, from: s.from, edge: (s.grow, s.soft), patch: patchTrack))
+                                            inside: matte == nil ? nil : inside, matte: matte, from: s.from, edge: (s.grow, s.soft), patch: patchTrack, steady: steady))
             let up = nat.applying(tf); sizes.append((abs(up.width), abs(up.height))); rates.append((Double(fps), r.duration.seconds))
             cursor = cursor + r.duration
         }
@@ -128,6 +133,8 @@ nonisolated final class SkimReelInstruction: NSObject, AVVideoCompositionInstruc
     let edge: (grow: Double, soft: Double)
     /// The patch's track, or invalid: none.
     let patch: CMPersistentTrackID
+    /// Steady's plan for the shot, or nil: drawn as shot.
+    let steady: VideoSteady.Plan?
     /// The last mask drawn, by its followed frame, so a run of frames on one followed frame rasterises it once.
     private let lock = NSLock()
     private var last: (index: Int, mask: CIImage)?
@@ -139,7 +146,9 @@ nonisolated final class SkimReelInstruction: NSObject, AVVideoCompositionInstruc
     }
 
     init(range: CMTimeRange, track: CMPersistentTrackID, transform t: CGAffineTransform, natural: CGSize, cube c: SkimRenderPlan.Cube?,
-         inside i: SkimRenderPlan.Cube? = nil, matte: [SkimFollow.Sample]? = nil, from: Double = 0, edge: (grow: Double, soft: Double) = (0, 0), patch: CMPersistentTrackID? = nil) {
+         inside i: SkimRenderPlan.Cube? = nil, matte: [SkimFollow.Sample]? = nil, from: Double = 0, edge: (grow: Double, soft: Double) = (0, 0), patch: CMPersistentTrackID? = nil,
+         steady: VideoSteady.Plan? = nil) {
+        self.steady = steady
         timeRange = range; self.track = track
         var need = [NSNumber(value: track)]; if let patch { need.append(NSNumber(value: patch)) }; requiredSourceTrackIDs = need
         orientation = t.b > 0.5 && t.c < -0.5 ? .right : t.b < -0.5 && t.c > 0.5 ? .left : t.a < -0.5 && t.d < -0.5 ? .down : .up
@@ -198,6 +207,9 @@ nonisolated final class SkimReelCompositor: NSObject, AVVideoCompositing, @unche
             f.setValue(cubed(img, inside), forKey: kCIInputImageKey); f.setValue(outside, forKey: kCIInputBackgroundImageKey); f.setValue(mask, forKey: kCIInputMaskImageKey)
             img = (f.outputImage ?? outside).cropped(to: img.extent)
         } else { img = outside }
+        // Steady: the same warp as the canvas, on the frame as stored (before its turn); the look is per pixel, so warping
+        // after it draws what the canvas draws warping before it.
+        if let plan = ins.steady { img = VideoSteadyWarp.apply(img, plan, at: ins.from + (r.compositionTime - ins.timeRange.start).seconds) }
         img = img.oriented(ins.orientation)
         img = img.transformed(by: CGAffineTransform(translationX: -img.extent.minX, y: -img.extent.minY))
         let W = r.renderContext.size.width, H = r.renderContext.size.height

@@ -1388,6 +1388,41 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             }
             do { return (try await SkimShakeReader.shared.measure(url: url).json, nil) }
             catch { return (["why": (error as? SkimShakeReader.Failed)?.why ?? "the clip couldn’t be read"], nil) }
+        case "skimSteady":
+            // Steady (VideoSteady): a shot of a clip in the opened folder (its in `a` and length `len`, seconds) along a calm
+            // camera path. The clip is read once in the background (VideoSteadyStore, kept in the app's caches); the answer
+            // says how far that is, then the shot's crop and, with `frames`, its warp per frame (clip time, a, b, tx, ty: the
+            // same numbers the canvas and the render draw through, the zoom in them).
+            guard let root = lastOpened, let rel = body["path"] as? String, rel.utf8.count <= 4096, let url = SkimTrash.resolve(root: root, rel: rel) else {
+                return (["state": "failed", "why": "the clip is not in the opened folder"], nil)
+            }
+            let mode = VideoSteady.Mode(token: body["mode"] as? String) ?? .off
+            let a = max(0, (body["a"] as? NSNumber)?.doubleValue ?? 0), len = max(0, (body["len"] as? NSNumber)?.doubleValue ?? 0)
+            let frames = body["frames"] as? Bool ?? false
+            return (await Task.detached(priority: .userInitiated) { () -> [String: Any] in
+                let store = VideoSteadyStore.shared
+                guard mode != .off else { return ["state": "off"] }
+                if store.track(url) == nil { store.want(url) }
+                switch store.state(url) {
+                case let .failed(w): return ["state": "failed", "why": w]
+                case let .reading(f): return ["state": "reading", "done": (f * 100).rounded() / 100]
+                case .queued: return ["state": "reading", "done": 0]
+                default: break
+                }
+                guard let p = store.plan(url, from: a, to: a + len, mode: mode) else { return ["state": "short"] }
+                var o: [String: Any] = ["state": "ready", "mode": mode.rawValue, "crop": (p.crop * 1000).rounded() / 1000, "unread": (p.unread * 100).rounded() / 100, "helps": p.helps,
+                                        "source": store.track(url)?.source ?? "vision"]
+                if frames {
+                    var t: [Double] = [], m: [Double] = []
+                    for (i, c) in p.corrections.enumerated() {
+                        let w = VideoSteady.Sim(a: p.zoom) * c
+                        t.append((p.times[i] * 1e5).rounded() / 1e5)
+                        m += [w.a, w.b, w.tx, w.ty].map { ($0 * 1e6).rounded() / 1e6 }
+                    }
+                    o["t"] = t; o["m"] = m
+                }
+                return o
+            }.value, nil)
         case "skimHealth":
             // Skim's pacing: heat, Low Power Mode, memory pressure, this app's footprint (SkimHealth).
             return (SkimHealth.shared.read(slowdown: (body["slowdown"] as? NSNumber)?.doubleValue ?? 1), nil)

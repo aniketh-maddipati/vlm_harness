@@ -26,6 +26,10 @@ final class VideoEngine {
         var fps: Double
         var photo: URL?
         var look: String?
+        /// Steady (`VideoSteady`): the shot drawn along a calm camera path, warped before its turn.
+        var steady: VideoSteady.Mode = .off
+        /// The shot's end in its clip (where the plan stops).
+        var sourceEnd: Double { sourceStart.seconds + film.duration.seconds }
     }
 
     struct Frame {
@@ -68,6 +72,7 @@ final class VideoEngine {
     private var lastScrub = 0.0
     private var scrubAsked: [(t: CMTime, at: Double)] = []
     private var photos: [URL: CIImage] = [:]
+    private var loads = 0
     private var lastPlayed: CMTime?
     private var lastTick: Double?
     private var restStarted: Double?
@@ -110,7 +115,8 @@ final class VideoEngine {
                 else { try pv?.insertTimeRange(range, of: vt, at: film.start) }
                 let tf = try await vt.load(.preferredTransform), rate = try await vt.load(.nominalFrameRate)
                 let rot = (Int((atan2(tf.b, tf.a) * 180 / .pi).rounded()) + 360) % 360
-                segs.append(Segment(id: p.shot.id, film: film, url: u, proxy: pu, sourceStart: start, rotation: rot, fps: Double(rate), photo: nil, look: p.shot.look))
+                segs.append(Segment(id: p.shot.id, film: film, url: u, proxy: pu, sourceStart: start, rotation: rot, fps: Double(rate), photo: nil, look: p.shot.look,
+                                    steady: VideoSteady.Mode(token: p.shot.steady) ?? .off))
             }
         }
         // The song lanes, on the source composition (the proxy lane is silent).
@@ -124,6 +130,11 @@ final class VideoEngine {
             try? st.insertTimeRange(CMTimeRange(start: from, duration: len), of: at, at: when)
         }
         segments = segs
+        loads += 1
+        steadyBusy = []
+        steadyPlans = [:]
+        steadyAsked = [:]
+        for s in segs where s.steady != .off { if let u = s.url { steady.want(u) } }
         duration = ct(c.length)
         source.attach(AVPlayerItem(asset: src))
         proxy.attach(AVPlayerItem(asset: prx))
@@ -204,6 +215,9 @@ final class VideoEngine {
         guard let (pb, t) = lane.latest(at: mode == .playing ? lane.output.itemTime(forHostTime: CACurrentMediaTime()) : asked) else { return nil }
         var img = CIImage(cvPixelBuffer: pb)
         let seg = segment(at: t)
+        if let seg, let plan = steadyPlan(seg) {
+            img = VideoSteadyWarp.apply(img, plan, at: seg.sourceStart.seconds + CMTimeSubtract(t, seg.film.start).seconds)
+        }
         if let r = seg?.rotation, r != 0 { img = img.oriented(Self.orientation(r)) }
         account(t, lane: lane, at: hostTime)
         return Frame(image: img, time: t, target: asked, fromProxy: lane === proxy, segment: seg)
@@ -236,6 +250,62 @@ final class VideoEngine {
                 stats.restMs.append((host - s) * 1000); restStarted = nil
             }
         case .idle: break
+        }
+    }
+
+    // MARK: Steady
+
+    /// Where shots' camera paths come from (the app's store; the bench may give its own).
+    var steady = VideoSteadyStore.shared
+    private var steadyPlans: [String: VideoSteady.Plan] = [:]
+    private var steadyAsked: [String: Double] = [:]
+    private var steadyBusy: Set<String> = []
+    /// Moves on each time a shot's plan lands, so the canvas draws the frame on show again.
+    private(set) var steadyGeneration = 0
+
+    /// The shot's plan, once its clip's track is read: kept per shot (its in, out and mode are fixed for a loaded
+    /// statement; a trim is a new statement). Worked out off the main thread; until then, and while the clip is still being
+    /// read, the frame is drawn as it is, and the store is asked again at most four times a second.
+    func steadyPlan(_ seg: Segment) -> VideoSteady.Plan? {
+        guard seg.steady != .off, let u = seg.url else { return nil }
+        if let p = steadyPlans[seg.id] { return p }
+        let now = Self.now()
+        if steadyBusy.contains(seg.id) { return nil }
+        if let a = steadyAsked[seg.id], now - a < 0.25 { return nil }
+        steadyAsked[seg.id] = now
+        steadyBusy.insert(seg.id)
+        let store = steady, id = seg.id, from = seg.sourceStart.seconds, to = seg.sourceEnd, mode = seg.steady, gen = loads
+        Task.detached(priority: .userInitiated) {
+            let p = store.plan(u, from: from, to: to, mode: mode)
+            await MainActor.run {
+                guard self.loads == gen else { return }
+                self.steadyBusy.remove(id)
+                if let p { self.steadyPlans[id] = p; self.steadyGeneration += 1 }
+            }
+        }
+        return nil
+    }
+
+    /// Waits (the bench) until every Steady shot has its plan or `timeout` seconds pass.
+    func steadyReady(timeout: Double) async -> Bool {
+        let t0 = Self.now()
+        while Self.now() - t0 < timeout {
+            let want = segments.filter { $0.steady != .off && $0.url != nil }
+            if want.allSatisfy({ steadyPlans[$0.id] != nil }) { return true }
+            for s in want { _ = steadyPlan(s) }
+            try? await Task.sleep(nanoseconds: 20_000_000)
+        }
+        return false
+    }
+
+    /// Per shot with Steady on: whether its path is ready, its crop (share of the width) and the clip's reading state.
+    func steadyFacts() -> [[String: Any]] {
+        segments.filter { $0.steady != .off }.map { s in
+            var o: [String: Any] = ["id": s.id, "mode": s.steady.rawValue]
+            if let p = steadyPlans[s.id] { o["crop"] = (p.crop * 1000).rounded() / 1000; o["ready"] = true } else { o["ready"] = false }
+            if let u = s.url, case let .reading(f) = steady.state(u) { o["reading"] = (f * 100).rounded() / 100 }
+            if let u = s.url, case let .failed(w) = steady.state(u) { o["why"] = w }
+            return o
         }
     }
 
