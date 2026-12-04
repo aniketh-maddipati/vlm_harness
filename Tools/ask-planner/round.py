@@ -11,7 +11,7 @@ rounds stop at $50 total, counted from the $15.30 spent before them, per the Tin
 2. round_rows.mjs: kept / good / rephrase rows → chat rows (bad left out), each program validated, held / spare asks and
    their one-word neighbours dropped, so the held-out 300 stay unseen.
 3. Train set = the new rows × --repeat + --replay rows drawn from the base train set (so the round doesn't forget).
-   Estimated $ (training tokens + two held evals) must be ≤ --max-usd ($5) or nothing starts. Nor does it start while
+   Estimated $ (training tokens + two held evals) must be ≤ --max-usd ($1; owner 2026-12-04, was $5) or nothing starts. Nor does it start while
    the Tinker credit left is under --max-usd: Tinker's API has no balance call, so the credit is counted from
    rounds/credit.json ({"usd": 4.70, "at": "2026-12-04T03:55:00Z"}, UTC, the console's balance; rewrite it after a top-up) minus the
    rounds the ledger has after that date. It logs "waiting for credit" to rounds/rounds.log and leaves the file for later
@@ -84,7 +84,7 @@ def main():
     ap.add_argument('--replay', type=int, default=300)
     ap.add_argument('--lr', type=float, default=1e-4)
     ap.add_argument('--batch', type=int, default=16)
-    ap.add_argument('--max-usd', type=float, default=5)
+    ap.add_argument('--max-usd', type=float, default=1)  # owner 2026-12-04: use the $4.70 left; rounds estimate ~$0.2
     ap.add_argument('--stop-usd', type=float, default=50)
     ap.add_argument('--local', action='store_true', help='on adoption: download, merge, 4-bit MLX, point mlx/current at it')
     ap.add_argument('--dry-run', action='store_true', help='rows and the estimate only, no Tinker call')
