@@ -10,7 +10,7 @@ import { PAGE, extractMethod } from './skim-export.mjs';
 const src = fs.readFileSync(PAGE, 'utf8');
 const S = name => extractMethod(src, name, 'static ' + name + '(');
 const tr = src.match(/\n  static TR = (\{[^;]*\});/); assert.ok(tr, 'in the page: TR');
-const C = new Function('return class Component {\n static RL = {near:0.6, music:0.9};\n static TR = ' + tr[1] + ';\n' + ['trPeaks', 'trCols', 'trTicks', 'trTime', 'trZoom', 'trPan', 'trBars', 'trPack', 'trUnpack', 'trTapGrid', 'trBarsAt', 'trEff'].map(S).join('\n') + '\n}')();
+const C = new Function('return class Component {\n static RL = {near:0.6, music:0.9};\n static TR = ' + tr[1] + ';\n' + ['trPeaks', 'trCols', 'trTicks', 'trTime', 'trZoom', 'trPan', 'trBars', 'trPack', 'trUnpack', 'trTapGrid', 'trBarsAt', 'trEff', 'cutFlow', 'reelSnap'].map(S).join('\n') + '\n}')();
 
 const rate = 22050, sine = (secs, f, amp, ph = 0) => { const x = new Float32Array(Math.round(secs * rate)); for (let i = 0; i < x.length; i++) x[i] = amp * Math.sin(2 * Math.PI * f * i / rate + ph); return x; };
 
@@ -71,6 +71,27 @@ test('bars: four beats a bar from the first beat, numbered from 1, the last as l
   assert.deepEqual(C.trBars(beats, 4), [{n:1, a:1, b:3}, {n:2, a:3, b:5}, {n:3, a:5, b:7}]);
   assert.deepEqual(C.trBars([2], 4), [], 'one beat: no bar');
   const one = C.trBars([0, 0.5, 1], 4); assert.equal(one.length, 1); assert.equal(one[0].b, 2, 'a song shorter than a bar: one bar at the beat’s pace');
+});
+
+test('a lane with nothing pinned flows as reelSnap lays it', () => {
+  const S = [{id:'a', a:0, b:2.1, dur:10}, {id:'b', a:1, b:3, dur:9}], beats = Array.from({length:40}, (_, i) => i * 0.5 + 0.25);
+  assert.deepEqual(C.cutFlow(S, beats, C.trBars(beats, 4), 0.5), C.reelSnap(S, beats, 0.5));
+  assert.deepEqual(C.cutFlow(S, null, null, 0.5), C.reelSnap(S, null, 0.5));
+});
+
+test('pinned to bars: the shot starts on a bar and keeps whole bars of the song; the one before stretches to that bar', () => {
+  const S = [{id:'a', a:0, b:3, dur:10}, {id:'b', a:0, b:4, dur:20, bars:2}, {id:'c', a:0, b:1, dur:5}];
+  const at = bpm => { const beats = Array.from({length:200}, (_, i) => i * 60 / bpm); return {beats, bars:C.trBars(beats, 4)}; };
+  const x = at(120), f = C.cutFlow(S, x.beats, x.bars, 0.5);                 // a bar is 2 s
+  assert.equal(f[1].at, 4, 'a (3 s) stretches to the bar at 4 s'); assert.equal(f[0].len, 4); assert.equal(f[1].len, 4, 'b plays 2 bars'); assert.equal(f[1].pin, 2);
+  // another song, slower: b keeps 2 bars, now 2 × 2.4 s
+  const y = at(100), g = C.cutFlow(S, y.beats, y.bars, 0.5);
+  assert.ok(Math.abs(g[1].len - 4.8) < 1e-9 && Math.abs(g[1].at % 2.4) < 1e-9, 'on the new song’s bars: at ' + g[1].at + ', ' + g[1].len + ' s');
+  assert.ok(Math.abs(g[0].len - 2.4) < 1e-9, 'a is cut to the nearest bar its clip allows: ' + g[0].len);
+  // a clip without the frames for 2 bars plays 1
+  const h = C.cutFlow([{id:'b', a:0, b:4, dur:3, bars:2}], x.beats, x.bars, 0.5); assert.equal(h[0].len, 2); assert.equal(h[0].pin, 1);
+  // no bars (no beat): the pin waits, the shot plays its own length
+  assert.equal(C.cutFlow(S, null, null, 0.5)[1].len, 4);
 });
 
 test('taps make a grid: four steady taps at 120 bpm, a skipped beat allowed, laid over the whole song from the first tap', () => {

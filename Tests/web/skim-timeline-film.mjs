@@ -1,6 +1,6 @@
 // The timeline in one take (2026-12-04): an ask puts clips into a lane, ⌘D copies it, the copy gets another song,
 // a shot is trimmed to the song's bar, and the lanes fold into one. Checked step by step and recorded as a video
-// (LUMINA_FILM=path.webm; else not kept). The planner is a stand-in (ask-eval's own lands in window.LuminaVideoAsk).
+// (LUMINA_FILM=path.webm; else not kept). The ask is planned by ask-eval's planner as the page ships it; the moment search is a stand-in.
 // Bounded (LUMINA_WEB_LIMIT, 180 s).
 //   node Tests/web/skim-timeline-film.mjs        # needs ffmpeg and Playwright's Chromium
 import fs from 'node:fs';
@@ -23,8 +23,7 @@ let fails = 0; const ok = (c, what) => { console.log((c ? 'ok    ' : 'FAIL  ') +
 const b = await pw.chromium.launch({executablePath:process.env.CHROMIUM || undefined});
 const ctx = await b.newContext({viewport:{width:1440, height:900}, recordVideo:process.env.LUMINA_FILM ? {dir:vid, size:{width:1440, height:900}} : undefined});
 await ctx.addInitScript(() => {
-  const P = {'the elk shots, then the river at golden hour':{v:1, do:[{op:'add', on:{match:'elk'}}, {op:'add', on:{and:[{match:'river'}, {light:'golden'}]}}]}};
-  window.LuminaVideoAsk = {plan:q => P[String(q).toLowerCase().trim()] || null}; window.__ids = {};
+  window.__ids = {};
   const word = on => on && (on.match || (on.and || []).map(x => x.match).find(Boolean));
   window.lumina = {video:{moments:on => Promise.resolve((window.__ids[word(on)] || []).map(id => ({id, a:0.5, b:3})))}};
 });

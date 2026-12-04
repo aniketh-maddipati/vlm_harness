@@ -163,7 +163,14 @@ await p.keyboard.press('Meta+d'); await p.waitForTimeout(400); d = await dbg();
 ok(d.lanes.length === 2 && d.lane === 1 && d.lanes[1].tr.song === d.lanes[0].tr.song && d.undo === u0 + 1, '⌘D copies the lane with its track: ' + d.lanes.map(l => l.name + ' ♪ ' + l.tr.name).join(' | ') + ' (one undo step)');
 await p.keyboard.press('Meta+z'); await p.waitForTimeout(400); d = await dbg(); ok(d.lanes.length === 1 && d.lane === 0, '⌘Z takes the copy back');
 await p.keyboard.press('Meta+Shift+z'); await p.waitForTimeout(400); d = await dbg(); ok(d.lanes.length === 2 && d.lane === 1, '⇧⌘Z puts it back');
-// another song dropped on lane A: timeline's lane.song (with its sha), shown in the wide track
+// pin the second shot of lane A to bars (P): one ⌘Z, carried by timeline's lanes like lead / tail
+await p.keyboard.press('Home'); await p.keyboard.press('ArrowRight'); await p.waitForTimeout(250);
+ok(await has('[data-lumina="reel-pin"]'), 'Pin to bars is a button while a lane with a beat is on show');
+let up = (await dbg()).undo; await p.keyboard.press('p'); await p.waitForTimeout(300); d = await dbg();
+ok(d.lanes[1].shots.findIndex(x => x.bars > 0) === 1 && d.lanes[1].shots[1].bars === 1 && d.undo === up + 1, 'P pins the shot under the playhead to its bars, one undo step (' + JSON.stringify(d.lanes[1].shots.map(x => x.bars)) + ')');
+await p.keyboard.press('Meta+z'); await p.waitForTimeout(300); d = await dbg(); ok(!d.lanes[1].shots.some(x => x.bars > 0), '⌘Z unpins it');
+await p.keyboard.press('Meta+Shift+z'); await p.waitForTimeout(300); d = await dbg(); ok(d.lanes[1].shots[1].bars === 1, '⇧⌘Z pins it again');
+// another song dropped on lane A: timeline's lane.song (with its sha), shown in the wide track; the pinned shot re-flows
 const strip = await p.evaluate(() => { const r = document.querySelector('[data-lumina="reel-strip"]').getBoundingClientRect(); return {x:r.x, y:r.y, w:r.width, h:r.height}; });
 const laneAt = await p.evaluate(() => { const b = window.luminaSkimDebug('band'); return b && b.lay ? b.lay.L.map(l => ({y:l.y, h:l.h})) : null; });
 const dropOn = async (file, y) => {
@@ -176,6 +183,9 @@ await dropOn(fast, strip.y + (laneAt ? laneAt[1].y + laneAt[1].h / 2 : 40));
 for (let k = 0; k < 60; k++) { await p.waitForTimeout(250); d = await dbg(); if (d.lanes[1].tr.name === 'Faster' && d.song && d.song.state === 'done') break; }
 ok(d.lanes[1].tr.name === 'Faster' && d.lanes[1].tr.song && d.lanes[1].tr.song.length === 64 && d.lanes[0].tr.name === 'Five Minutes', 'a song dropped on lane A is lane A’s song (by sha); Picks keeps its own: ' + d.lanes.map(l => l.name + ' ♪ ' + l.tr.name).join(' | '));
 ok(d.undo === u2 + 1, 'one undo step');
+{ const sh = d.lanes[1].shots[1], b0 = d.lanes[1].shots[0];
+  ok(sh.pin === 1 && Math.abs(sh.len - 1.6) < 0.06, 'the pinned shot re-flows onto the new song’s bars: 1 bar = ' + sh.len.toFixed(3) + ' s (1.6 at 150 bpm)');
+  ok(Math.abs(b0.at + b0.len - sh.at) < 1e-6, 'the shot before it meets it on the bar (' + (b0.at + b0.len).toFixed(3) + ')'); }
 ok(/Faster/.test(await p.evaluate(() => document.querySelector('[data-lumina="track-name"]').innerText)), 'the wide track shows lane A’s song');
 ok(/ of 1:00$/.test(await p.evaluate(() => document.querySelector('[data-lumina="track-at"]').innerText)), 'and its length: ' + await p.evaluate(() => document.querySelector('[data-lumina="track-at"]').innerText));
 ok(/♪ Faster/.test(await p.evaluate(() => [...document.querySelectorAll('[data-lumina="reel-cut"]')].map(b => b.innerText).join(' | '))), 'the lane’s button names its song: ' + await p.evaluate(() => [...document.querySelectorAll('[data-lumina="reel-cut"]')].map(b => b.innerText).join(' | ')));
@@ -189,10 +199,25 @@ await p.keyboard.press('ArrowDown'); await p.waitForTimeout(300); d = await dbg(
 await p.keyboard.press('Home'); await p.keyboard.press('i'); await p.keyboard.press('ArrowRight'); await p.waitForTimeout(250); await p.keyboard.press('o'); await p.waitForTimeout(150);
 await p.keyboard.press('ArrowUp'); await p.waitForTimeout(200); await p.keyboard.press('ArrowDown'); await p.waitForTimeout(200);
 ok((await dbg()).sel != null, 'the loop is still there after the lanes changed'); await p.keyboard.press('Escape'); await p.waitForTimeout(150);
+// ⌥Space: each lane in turn from the loop's start, then it stops
+await p.keyboard.press('Home'); await p.keyboard.press('i'); await p.keyboard.press('ArrowRight'); await p.waitForTimeout(250); await p.keyboard.press('o'); await p.waitForTimeout(150);
+ok(await has('[data-lumina="reel-tour"]'), 'Each lane from here is a button with two lanes');
+await p.keyboard.press('Alt+Space'); { const order = [];
+  for (let k = 0; k < 60; k++) { await p.waitForTimeout(150); const x = await dbg(); if (x.playing && order[order.length - 1] !== x.lane) order.push(x.lane); if (!x.playing && order.length >= 2) break; }
+  ok(order.join() === '0,1' && !(await dbg()).playing, '⌥Space plays every lane from the loop’s start in turn, then stops: lanes ' + order.join(' → ')); }
+await p.keyboard.press('Escape'); await p.waitForTimeout(150);
 ok(!(await dbg()).sel && await has('[data-lumina="reel"]'), 'esc clears it, still on the Reel');
+// Picks' song (cutSong.picks) changed by hand: its own undo step, the object kept whole
+await p.keyboard.press('ArrowUp'); await p.waitForTimeout(250);
+{ const u3 = (await dbg()).undo; await p.setInputFiles('[data-lumina="reel-music-input"]', fast);
+  for (let k = 0; k < 40; k++) { await p.waitForTimeout(150); d = await dbg(); if (d.lanes[0].tr.name === 'Faster') break; }
+  ok(d.lanes[0].tr.name === 'Faster' && d.lanes[0].tr.song && d.lanes[0].tr.song.length === 64 && d.undo === u3 + 1, 'Music… on Picks: its song, by sha, one undo step');
+  await p.keyboard.press('Meta+z'); await p.waitForTimeout(400); d = await dbg(); ok(d.lanes[0].tr.name === 'Five Minutes' && d.song && d.song.name === 'Five Minutes', '⌘Z: Picks’ first song back, in the track too');
+  await p.keyboard.press('ArrowDown'); await p.waitForTimeout(250); }
 // the session keeps each lane's song with its sha (the cut statement's lanes)
 const kept = JSON.parse(await p.evaluate(() => window.luminaSkimKeep.take()));
 ok(kept.rv && kept.rv[0].song && kept.rv[0].song.name === 'Faster' && /^[0-9a-f]{64}$/.test(kept.rv[0].song.sha || ''), 'the session keeps lane A’s song by name and sha: ' + JSON.stringify(kept.rv && kept.rv[0].song));
+ok(kept.rv && kept.rv[0].shots[1] && kept.rv[0].shots[1].bars === 1, 'and its pin: ' + JSON.stringify(kept.rv && kept.rv[0].shots.map(x => x.bars || 0)));
 if (process.env.LUMINA_SHOT3) { await p.click('[data-lumina="track-fit"]'); for (let i = 0; i < 4; i++) await p.click('[data-lumina="track-zoom-in"]'); await p.waitForTimeout(400); await p.screenshot({path:process.env.LUMINA_SHOT3}); }
 
 // slice 4: your own beat. Drag a tick to move it (one ⌘Z), tap B while it plays to lay a grid, ⇧B goes back to the found

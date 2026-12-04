@@ -7,12 +7,11 @@ copy to try alternatives side by side, wide like Audacity, and scrub. It's for c
 
 A cut holds shots and tracks. The lanes are timeline's (ruled 2026-12-04: one copy, one model): the cut statement's
 lanes (`cutV`, Picks + the variants), ⌘D lane copy (`skHand` dup / ⇧⌘D remove), one undo step per change (`stmtDo`,
-`k:'cut'`), and each lane's song: `lane.song` (`{name, sha}`), Picks' in `cutSong.picks`. The track widget reads and
-writes that field and keeps nothing per lane of its own.
+`k:'cut'`), and each lane's song: `lane.song`, Picks' in `cutSong.picks`, one plain object copied whole with the lane
+(`songIn` keeps its fields). The track widget reads and writes that object and keeps nothing per lane of its own.
 
 ```
-Track = { song   lane.song: {name, sha}   (sha256 of the file's bytes; the name → sha map in the statement's `tracks`
-                                           slot, `cutTracks.sha`, so Picks' and a reloaded lane's songs find theirs)
+Track = { song   lane.song / cutSong.picks: {name, sha}   (sha256 of the file's bytes; off, gain, in, out to come)
           off    the song's offset (0 so far)
           rows   which rows are shown: beats, your beats, bars, phrases, loudness, sounds, spectrogram
           fix    the owner's corrected beats for this song, per song (not per lane) }
@@ -21,11 +20,16 @@ Track = { song   lane.song: {name, sha}   (sha256 of the file's bytes; the name 
 - The songs this page holds: `this.songs[name]` (timeline's lookup, `stmtSongGo` → `rlMu`) and the same objects by
   sha in `this.songBy`. A lane copied with ⌘D copies its `song`, so its track, rows and answer key follow with no
   hook of the widget's.
-- Choosing a song (Music…, or a file dropped on a lane) or removing it is one `stmtDo` step. A corrected beat is
-  `k:'beats'` per song. Selection, zoom and scrub are not steps.
-- Dropped when the lanes became timeline's: pins of a shot to whole bars with the re-flow onto another song's bars
-  (P / ⇧P), and "Each lane from here" (⌥Space). Pins belong in the statement (engine's `pin:s3@bar5x2`); timeline's
-  bars are snap targets for every edge drag, and its compare puts two lanes side by side.
+- Choosing a song (Music…, or a file dropped on a lane) or removing it is one step: `stmtDo` for a variant, its own
+  `k:'picks'` step for Picks (an ask that changes Picks' song is still one step: timeline's `tlKeep` writes it inside
+  its own). A corrected beat is `k:'beats'` per song. Selection, zoom and scrub are not steps.
+- **Pins (P / ⇧P):** the shot under the playhead keeps the whole bars it covers on its lane's song (`shot.bars`,
+  carried by `cutShots` / `cutOut` / `cutIn` like timeline's `lead` / `tail`, one `stmtDo` step); `cutFlow` lays a
+  lane: a pinned shot starts on a bar and plays its bars (fewer when its clip hasn't the frames), the shot before it
+  stretches or is cut to that bar. Another song under the lane re-flows the pins onto its own bars. Without a pin it
+  is timeline's `reelSnap`. In the statement later as engine's `pin:s3@bar5x2`.
+- **Each lane from here (⌥Space):** every lane plays in turn from the playhead (or the I O loop's start) for the loop
+  or 8 s, then it stops. Timeline's compare puts two lanes side by side; this is for hearing them one after another.
 - The Reel's mix and Render read the lane on show's song (`rlMu`).
 
 ## The widget (Reel ▸ under the lanes)
@@ -88,7 +92,8 @@ lanes never wait on analysis: what is there is drawn, the rest fills in.
 ## Replicate to test
 
 Timeline's: ⌘D copies the lane on show with its song; another song for a lane (Music… on it, or a file dropped on its
-row) is that lane's `song`; the lanes stack, each tagged with its song; compare and fold. The widget shows the lane on
+row) is that lane's `song`; the lanes stack, each tagged with its song; compare and fold. P pins a shot to bars and
+the next song re-flows it; ⌥Space plays each lane in turn from here. The widget shows the lane on
 show's song and follows ↑ ↓; the view and the I O loop are reel time and stay when the lane changes.
 
 ## The bridge (sound-sync owns the analysis)
