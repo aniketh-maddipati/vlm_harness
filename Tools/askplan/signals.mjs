@@ -92,7 +92,6 @@ const A = (sig, dir, words, opt) => ({ sig, dir, words, ...(opt || {}) });
 export const ATTR = [
   A('grain', 1, ['grainy', 'grain', 'grainier', 'grainiest', 'noisy', 'noise', 'noisier', 'noisiest', 'speckly', 'speckled', 'mushy', 'high iso', 'high-iso', 'iso noise', 'gritty']),
   A('grain', -1, ['clean', 'cleaner', 'cleanest', 'noise free', 'noise-free', 'noiseless', 'least noise', 'smooth', 'smoothest', 'low iso', 'low-iso', 'base iso']),
-  A('iso', 1, ['iso']),
   A('shutter', -1, ['fast shutter', 'fastest shutter', 'faster shutter', 'frozen', 'freeze', 'fastest', 'quickest shutter']),
   A('shutter', 1, ['slow shutter', 'slowest shutter', 'slower shutter', 'long exposure', 'long exposures', 'longest exposure', 'slowest', 'drag the shutter']),
   A('aperture', -1, ['wide open', 'shallow', 'shallowest', 'shallow depth', 'shallow dof', 'bokeh', 'blurry background', 'creamy background', 'fast aperture', 'brightest aperture']),
@@ -132,8 +131,8 @@ export const ATTR = [
   A('worth', -1, ['safe to delete', 'wouldn\'t miss', 'wouldnt miss', 'deletable', 'throwaways', 'throwaway', 'expendable', 'filler', 'weakest', 'worst']),
   A('stars', 1, ['highest rated', 'top rated', 'best rated', 'most stars']),
   // the measures named as nouns ("sort by focal length", "focal under 50", "iso above 5000"): low first unless a cut or a degree says
-  A('focal', -1, ['focal length', 'focal', 'mm']), A('shutter', -1, ['shutter speed', 'shutter']), A('aperture', -1, ['aperture', 'f-stop', 'f stop', 'fstop', 'f-number']),
-  A('light', -1, ['brightness', 'exposure level', 'exposure', 'exposures']), A('colour', 1, ['colour', 'color', 'colours', 'colors']), A('busy', 1, ['clutter', 'complexity']), A('close', 1, ['how close', 'closeness']), A('contact', 1, ['eye contact']), A('warm', 1, ['warmth', 'white balance', 'wb', 'colour temperature', 'color temperature']), A('grain', -1, ['noise level', 'grain level'])
+  A('focal', -1, ['focal length', 'focal', 'mm'], { noun: true }), A('shutter', -1, ['shutter speed', 'shutter'], { noun: true }), A('aperture', -1, ['aperture', 'f-stop', 'f stop', 'fstop', 'f-number'], { noun: true }),
+  A('light', -1, ['brightness', 'exposure level', 'exposure', 'exposures'], { noun: true }), A('colour', 1, ['colour', 'color', 'colours', 'colors'], { noun: true }), A('busy', 1, ['clutter', 'complexity'], { noun: true }), A('sharp', 1, ['sharpness', 'how sharp', 'focus', 'detail level'], { noun: true }), A('close', 1, ['how close', 'closeness'], { noun: true }), A('warm', 1, ['warmth', 'white balance', 'wb', 'colour temperature', 'color temperature'], { noun: true }), A('grain', -1, ['noise level', 'grain level'], { noun: true }), A('iso', 1, ['iso'], { noun: true })
 ];
 // a superlative or comparative form reads as an order; a degree word turns it; "first / on top / ranked" read as an order too
 const SUPER = /(est|ier|er)$/;
@@ -165,7 +164,7 @@ export function read(text, learned) {
       const lessD = DEG_LESS.includes(deg), moreD = DEG_MORE.includes(deg), notD = NOT_W.includes(deg);
       const after = rest.slice(m.index + m[0].length), cm = /^ (?:above|over|more than|greater than|at least|past|>) ?(\d+(?:\.\d+)?)|^ (?:under|below|less than|at most|<) ?(\d+(?:\.\d+)?)/.exec(after);
       const cutN = cm ? { v: +(cm[1] || cm[2]), gt: !!cm[1] } : null;
-      terms.push({ sig: a.sig, dir: cutN ? (cutN.gt ? 1 : -1) : a.dir * (lessD ? -1 : 1), word: said, deg, not: notD, form: cutN ? 'band' : lessD || moreD || sup ? 'order' : 'band', at: m.index, cutN });
+      terms.push({ noun: !!a.noun, sig: a.sig, dir: cutN ? (cutN.gt ? 1 : -1) : a.dir * (lessD ? -1 : 1), word: said, deg, not: notD, form: cutN ? 'band' : lessD || moreD || sup ? 'order' : 'band', at: m.index, cutN });
       if (cm) rest = rest.slice(0, m.index + m[0].length) + ' '.repeat(cm[0].length) + rest.slice(m.index + m[0].length + cm[0].length);
       rest = rest.slice(0, m.index) + ' ' + ' '.repeat(m[0].length - 1) + rest.slice(m.index + m[0].length);
     }
@@ -186,7 +185,7 @@ export function read(text, learned) {
   const ord = terms.filter(x => x.form === 'order');
   const lead = ord.length ? ord[ord.length - 1] : ordered ? terms[terms.length - 1] : null;
   for (const x of terms) if (x !== lead) steps.push({ op: 'where', sig: x.sig, dir: x.dir * (x.not ? -1 : 1), word: x.word, not: x.not, cutN: x.cutN });
-  if (lead) steps.push({ op: 'order', sig: lead.sig, dir: lead.dir * (lead.not ? -1 : 1), word: lead.word, deg: lead.form === 'order' && lead.deg && !lead.not ? lead.deg : '' });
+  if (lead) steps.push({ op: 'order', noun: lead.noun, sig: lead.sig, dir: lead.dir * (lead.not ? -1 : 1), word: lead.word, deg: lead.form === 'order' && lead.deg && !lead.not ? lead.deg : '' });
   else { const last = steps[steps.length - 1]; steps.push({ op: 'order', sig: last.sig, dir: last.dir, word: last.word, within: true }); } // a band is shown ordered by its own signal
   if (n != null) steps.push({ op: 'top', n });
   return { steps, terms, rest: rest.trim() };
@@ -253,15 +252,31 @@ export function viewSpec(v, items, R, reply, onIds) {
   if (onIds && onIds.length !== items.length) spec.on = { ids: onIds.slice(0, 2000) };
   return spec;
 }
+// the views the owner approved to ship first (coordinator 2026-12-04): canvas-views' catalog entries, pinned as they are. Every other
+// sort / survey ask falls back to filter + order with its reply line; viewSpec (sections by any signal) stays for later
+export const SHIP_VIEWS = {
+  sharp: { name: 'sharp · soft', spec: { v: 1, layout: 'clusters', group: 'focus', order: 'sharpness', overlays: ['count'] }, say: 'sharp · soft · set aside, by focus' },
+  subject: { name: 'people · details · venue', spec: { v: 1, layout: 'clusters', group: 'subject', overlays: ['count'] }, say: 'people · details · venue' }
+};
+const SUBJECT_W = / (people (?:vs?\.?|versus|and|,|or) (?:the )?details|details (?:vs?\.?|versus|and|,|or) (?:the )?(?:venue|people)|people,? details,? (?:and |& )?(?:the )?venue|by subject|by what(?:'s| is) in (?:them|it)|split (?:by|into) (?:people|subject)) /;
+export function shipView(text, ids, n) { const t = ' ' + String(text || '').toLowerCase().replace(/[^a-z0-9' ,.]+/g, ' ').replace(/\s+/g, ' ').trim() + ' ';
+  if (!SUBJECT_W.test(t)) return null; const V = SHIP_VIEWS.subject, spec = { ...V.spec, caption: V.say }; if (ids && ids.length !== n) spec.on = { ids: ids.slice(0, 2000) };
+  return { intent: 'view', view: V.name, spec, reply: V.say, ids, steps: [], terms: [] }; }
 export function reason(text, items, learned) {
+  { const sv = shipView(text, null, items.length); if (sv) return { ...sv, ids: items.map(it => it.id) }; }
   const R0 = read(text, learned); if (!R0) return null; const R = readers(items);
   for (const tm of R0.terms) { const A = AMBIG[tm.word]; if (!A) continue; const ok = A.filter(a => spread(R, a.sig, items));
-    if (ok.length >= 2) return { ask: { question: '“' + tm.word + '”: ' + ok.slice(0, 3).map(a => a.say).join(' or ') + '?', choices: ok.slice(0, 3).map(a => a.say) }, reply: '“' + tm.word + '”: ' + ok.slice(0, 3).map(a => a.say).join(' or ') + '?', ids: null, steps: [], terms: R0.terms };
-    const pick = ok[0] || A[0]; for (const st of R0.steps) if (st.word === tm.word) { st.sig = pick.sig; st.dir = pick.dir * (tm.not ? -1 : 1) * (tm.dir < 0 && A[0].dir > 0 ? -1 : 1); }
+    if (ok.length >= 2 && !(intent(text) !== 'filter' && A.some(a => SHIP_VIEWS[a.sig]))) return { ask: { question: '“' + tm.word + '”: ' + ok.slice(0, 3).map(a => a.say).join(' or ') + '?', choices: ok.slice(0, 3).map(a => a.say) }, reply: '“' + tm.word + '”: ' + ok.slice(0, 3).map(a => a.say).join(' or ') + '?', ids: null, steps: [], terms: R0.terms };
+    const pick = intent(text) !== 'filter' && A.find(a => SHIP_VIEWS[a.sig]) || ok[0] || A[0]; for (const st of R0.steps) if (st.word === tm.word) { st.sig = pick.sig; st.dir = pick.dir * (tm.not ? -1 : 1) * (tm.dir < 0 && A[0].dir > 0 ? -1 : 1); }
     R0.assumed = (R0.assumed || []).concat('assumed ' + pick.say); }
   const out = run(R0, items); if (R0.assumed) out.reply += ' · ' + R0.assumed.join(' · ');
   const it = intent(text); out.intent = it;
-  if (it !== 'filter') { const o = R0.steps.find(s => s.op === 'order'); const v = o && viewOf(o.sig, o.dir, items, R, text);
+  if (it !== 'filter') { const o = R0.steps.find(s => s.op === 'order');
+    if (o && o.sig === 'sharp') { const V = SHIP_VIEWS.sharp, filtered = out.ids.length !== items.length && R0.steps.some(s => s.op === 'where' && !s.empty);
+      out.view = V.name; out.reply = V.say + (filtered ? ' · ' + out.ids.length + ' of ' + items.length : '');
+      out.spec = { ...V.spec, caption: out.reply.slice(0, 60), ...(filtered ? { on: { ids: out.ids.slice(0, 2000) } } : {}) }; }
+    out.viewWanted = !out.spec; }  // any other sort: the filter + order already on the canvas, its reply line kept
+  if (false) { const o = R0.steps.find(s => s.op === 'order'); const v = o && viewOf(o.sig, o.dir, items, R, text);
     if (v) { out.view = v; out.reply = v.sections.names.join(' · ') + ', ' + (out.via ? out.via.join(', ') + ' (a stand-in)' : byOf(o.sig, items, R) || 'by ' + CATALOGUE[o.sig].say) + (v.time ? ' · time split' : '') + (it === 'both' && out.ids.length !== items.length ? ' · ' + out.ids.length + ' of ' + items.length : '') + (out.range ? ' · ' + out.range : '');
       out.spec = viewSpec(v, items, R, out.reply, it === 'both' || R0.steps.some(s => s.op === 'where' && !s.empty) ? out.ids : null); } }
   return out;
@@ -289,7 +304,7 @@ export function run(R0, items) {
   if (top) set = set.slice(0, top.n);
   out.ids = set.map(it => it.id);
   // the reply line: what it did · how many · the range it ordered over · what was not measured. Never "none".
-  const ordW = ordS ? (ordS.within ? '' : (ordS.deg ? ordS.deg + ' ' : '') + ordS.word + ' first') : '';
+  const ordW = ordS ? (ordS.within ? '' : ordS.noun && !ordS.deg ? (ordS.dir > 0 ? CATALOGUE[ordS.sig].hi : CATALOGUE[ordS.sig].lo) + ' first' : (ordS.deg ? ordS.deg + ' ' : '') + ordS.word + ' first') : '';
   out.by = ordS ? byOf(ordS.sig, items, R) : '';
   const cnt = top ? top.n + ' of ' + items.length : set.length !== items.length && !out.fallback ? set.length + ' of ' + items.length : '';
   if (out.unmeasured) { out.reply = out.unmeasured.join(', ') + ' not measured on this shoot yet · as shot'; out.ids = items.map(it => it.id); return out; }
