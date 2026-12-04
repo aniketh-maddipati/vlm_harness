@@ -7,6 +7,7 @@ it finds is fixed in the page (AGENTS.md, "The rule").
 
 ```bash
 make culleval          # every shoot in ~/LuminaEvidence/culleval/shoots.json → report (0.2 s once cached)
+CULLEVAL_CORE=<file> make culleval   # group and pick with a candidate core (a threshold, a keep rule); measures stay the shipped core's, latest/ is left alone
 make culleval-test     # the scoring tests, synthetic data, Linux too (CI runs the node ones)
 make culleval-app DUMPS="<run>/dump-decisions/decisions.json …" EXPORTS=exports.csv OUT=report.md   # the keeps question through the app, see below
 ```
@@ -68,6 +69,11 @@ the complete ones and shows the rest beside them. `dates` / `datesExclude` pick 
 folder, `from` / `to` (`"2026-02-08 14:00:00"`) a stretch of capture time within them. A frame that appears twice in a folder (a card copy) is counted once, by shutter count.
 
 ## Metrics (`lib/score.mjs`)
+
+- **Same picture? (hand labels)**: when `labels/labels.json` and `labels/sample.json` sit beside the config
+  (or `"labels"` in it names the folder), the stacks are scored against consecutive pairs a person marked
+  "same picture" / "different", weighted back to all consecutive pairs. The time-derived truth below can't do
+  this: a join within 2 s scores as right whatever it joins.
 
 - **Grouping**: pairwise precision / recall / F1 (a pair counts when two frames share a group),
   per truth level; truth groups Lumina made exactly, over-split (spread over several stacks), whole
