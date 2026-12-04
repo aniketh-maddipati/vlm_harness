@@ -132,7 +132,7 @@ mark copy-archive
 
 say "validating with App Store Connect"
 STATE="validate-refused"
-xcrun altool --validate-app -f "$PKG" "${ALTOOL[@]}" 2>&1 | tee "$EVID/validate.log" || { grep -qi agreement "$EVID/validate.log" && STATE="validate-refused-agreement" && echo "→ blocked: the account holder must accept the pending Apple agreement"; ditto "$PKG" "$EVID/$(basename "$PKG")"; die "App Store Connect refused the package"; }
+xcrun altool --validate-app -f "$PKG" "${ALTOOL[@]}" 2>&1 | tee "$EVID/validate.log" || { mark validate-refused; grep -qi agreement "$EVID/validate.log" && STATE="validate-refused-agreement" && echo "→ blocked: the account holder must accept the pending Apple agreement"; ditto "$PKG" "$EVID/$(basename "$PKG")"; die "App Store Connect refused the package"; }
 STATE="validated"
 mark validate
 
