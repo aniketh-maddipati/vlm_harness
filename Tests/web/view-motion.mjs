@@ -28,6 +28,7 @@ await L(() => document.activeElement && document.activeElement.blur()); await ke
 ok(u2.cur === u0.cur && Math.abs(u2.y - u0.y) <= 2 && !(await L(() => window.luminaCanvas.current())), 'esc: home again, the same photo where it was', [u0, u2]);
 
 // 2. overlays an arrangement brings wait for the slide; the keys' own toggles show at once
+await page.setViewportSize({ width: 1440, height: 900 }); await wait(400);   /* tiles of 200 px or more draw overlay boxes */
 await L(ids => { const l = __lumina.logic(); (l.real || []).forEach(p => { if (ids.some(id => l.data.byId[id].path === p.path)) p.af = [0.5, 0.4]; }); l._afR = null; }, ids);
 await L(P => window.luminaCanvas.arrange({ bands: [{ name: 'people', ids: P }], ov: { af: true } }), P); await wait(60);
 const dl = await L(() => { const n = document.querySelector('[data-lumina="tile-flaws"]'); return n ? n.style.animation || getComputedStyle(n).animationDelay : null; });
