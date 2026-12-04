@@ -213,6 +213,11 @@ const say = async (p, q) => { await p.keyboard.press('/'); await p.waitForTimeou
     await say(p, 'keep the first 1s of the under 5s'); await p.keyboard.press('Enter'); await p.waitForTimeout(600);
     let R = await rg(); ok(Object.keys(R).length === 2 && Object.values(R).every(L => JSON.stringify(L) === '[[0,1,"keep"]]'), 'keep the first 1s of the under 5s: two clips each hold that part (' + JSON.stringify(R) + ')');
     ok(await decided(p) === d0, '…and no clip’s own mark moved');
+    // the Reel is built from the same parts: the two the line kept are its two shots
+    { await p.keyboard.press('Meta+3'); await p.waitForTimeout(600);
+      const line = await text(p, '[data-lumina="reel-line"]') || '';
+      ok(/ · shot 1 of 2 · /.test(line) && !(await has(p, '[data-lumina="reel-empty"]')), '⌘3: the Reel holds the 2 parts the line kept (' + line + ')');
+      await p.keyboard.press('Meta+2'); await p.waitForTimeout(600); }
     // a tile with no part shows its usable range in the same strip (P7.3, SKIM-USABLE.md, 96800651): data-part "usable", not a part
     { const T = await p.evaluate(() => [...document.querySelectorAll('[data-lumina="tile-parts"]')].filter(e => !e.querySelector('[data-part="usable"]')).map(e => ({n:e.querySelectorAll('[data-part="keep"]').length, w:e.querySelector('[data-part]') ? e.querySelector('[data-part]').style.width : '', h:e.getBoundingClientRect().height, tip:e.getAttribute('title')})));
       ok(T.length === 2 && T.every(t => t.n === 1 && parseFloat(t.w) === 50 && t.h === 3), 'the two tiles draw the part along their lower edge, half of a 2 s clip (' + JSON.stringify(T) + ')');
@@ -235,50 +240,36 @@ const say = async (p, q) => { await p.keyboard.press('/'); await p.waitForTimeou
     ok(done && (Object.keys(R).length > 0 || /no clips match/.test(w || '')), '…then the phrase is applied, or says nothing matches (' + JSON.stringify(R) + ' · ' + w + ')');
     await shut(p); if (Object.keys(await rg()).length) { await p.keyboard.press('Meta+z'); await p.waitForTimeout(400); } }
   ok(await p.evaluate(() => [...document.querySelectorAll('[data-lumina="ask-bar"] button')].every(b => b.getBoundingClientRect().height >= 28)), 'every button in the bar is 28 px tall or more');
-  // a part by hand, in the Viewer: I where it starts, I where it ends, K keeps the stretch
+  // a part by hand, in the Viewer (one store with the ask line's parts): I on the band where it starts, O where it ends
   { const rg = () => p.evaluate(() => JSON.parse(JSON.stringify(window.luminaSkimDebug('ranges')))), pic = () => p.evaluate(() => !!document.querySelector('[data-pic]'));
     const strip = () => p.evaluate(() => [...document.querySelectorAll('[data-lumina="parts-strip"] [data-part]')].map(e => e.getAttribute('data-part')));
     for (let k = 0; k < 3 && !(await pic()); k++) { await p.keyboard.press('Enter'); await p.waitForTimeout(500); }
     ok(await pic(), 'the Viewer is open');
     const d0 = await decided(p), n0 = Object.keys(await rg()).length;
-    for (let k = 0; k < 8; k++) { await p.keyboard.press('Shift+ArrowLeft'); await p.waitForTimeout(60); }
-    await p.keyboard.press('i'); await p.waitForTimeout(250);
-    ok((await strip()).includes('from'), 'I: where the part starts shows on the strip (' + JSON.stringify(await strip()) + ')');
-    for (let k = 0; k < 3; k++) { await p.keyboard.press('Shift+ArrowRight'); await p.waitForTimeout(120); }
-    await p.keyboard.press('i'); await p.waitForTimeout(250);
-    { const line = await p.evaluate(() => document.body.innerText.split('\n').find(l => /K keeps it, C cuts it/.test(l)) || '');
-      ok((await strip()).includes('pending') && /^.*part \d\d:\d\d\.\d to \d\d:\d\d\.\d · K keeps it, C cuts it · esc drops it/.test(line), 'I again: the stretch shows, and the line under the bar says what K and C will do (' + line.slice(0, 120) + ')'); }
-    if (process.env.LUMINA_SHOT) await p.screenshot({path:process.env.LUMINA_SHOT.replace(/\.png$/, '-viewer.png')});
-    await p.keyboard.press('m'); await p.waitForTimeout(250);
-    ok(Object.keys(await rg()).length === n0 && await decided(p) === d0, 'M with a stretch up marks nothing: a part is kept or cut');
-    await p.keyboard.press('k'); await p.waitForTimeout(400);
+    const B = await p.evaluate(() => { const r = document.querySelector('[data-lumina="scrub"]').getBoundingClientRect(); return {x:r.left, y:r.top + r.height / 2, w:r.width}; });
+    const at = async f => { await p.mouse.click(B.x + B.w * f, B.y); await p.waitForTimeout(200); await p.mouse.move(B.x + B.w * f, B.y - 300); await p.waitForTimeout(150); };
+    await at(0.25); await p.keyboard.press('i'); await p.waitForTimeout(300);
     let R = await rg(), L = Object.values(R).find(x => x.length === 1 && x[0][2] === 'keep');
-    ok(Object.keys(R).length === n0 + 1 && !!L && L[0][1] > L[0][0], 'K keeps the stretch as a part (' + JSON.stringify(R) + ')');
-    ok(await decided(p) === d0 && !(await strip()).includes('pending') && (await strip()).includes('keep'), '…the clip’s own mark is as it was, and the strip shows the part');
+    ok(Object.keys(R).length === n0 + 1 && !!L && Math.abs(L[0][0] - 0.5) < 0.06 && Math.abs(L[0][1] - 2) < 0.06, 'I: a kept part from there to the end of the 2 s clip, in the shoot’s parts (' + JSON.stringify(R) + ')');
+    await at(0.75); await p.keyboard.press('o'); await p.waitForTimeout(300);
+    R = await rg(); L = Object.values(R).find(x => x.length === 1 && x[0][2] === 'keep');
+    ok(!!L && Math.abs(L[0][0] - 0.5) < 0.06 && Math.abs(L[0][1] - 1.5) < 0.06, 'O: its end moves to three quarters (' + JSON.stringify(R) + ')');
+    ok(await decided(p) === d0 && (await strip()).includes('keep'), '…the clip’s own mark is as it was, and the strip shows the part');
+    if (process.env.LUMINA_SHOT) await p.screenshot({path:process.env.LUMINA_SHOT.replace(/\.png$/, '-viewer.png')});
     await p.keyboard.press('Meta+z'); await p.waitForTimeout(400);
-    ok(Object.keys(await rg()).length === n0, '⌘Z takes the part back');
-    // the same with the pointer: a drag along the bar
-    { const B = await p.evaluate(() => { const r = document.querySelector('[data-lumina="viewer-bar"]').getBoundingClientRect(); return {x:r.left, y:r.top + r.height / 2, w:r.width}; });
-      await p.mouse.move(B.x + B.w * 0.25, B.y); await p.mouse.down(); await p.mouse.move(B.x + B.w * 0.5, B.y, {steps:4}); await p.mouse.move(B.x + B.w * 0.75, B.y, {steps:4}); await p.waitForTimeout(150);
-      ok((await strip()).includes('pending'), 'a drag along the bar draws the stretch as it goes');
-      await p.mouse.up(); await p.waitForTimeout(250);
-      await p.keyboard.press('c'); await p.waitForTimeout(400);
-      const R2 = await rg(), L2 = Object.values(R2).find(x => x.length === 1 && x[0][2] === 'cut');
-      ok(!!L2 && Math.abs(L2[0][0] - 0.5) < 0.05 && Math.abs(L2[0][1] - 1.5) < 0.05, '…and C cuts it: a quarter to three quarters of a 2 s clip (' + JSON.stringify(R2) + ')');
-      await p.keyboard.press('Meta+z'); await p.waitForTimeout(400);
-      await p.mouse.move(B.x + B.w * 0.75, B.y); await p.mouse.down(); await p.mouse.move(B.x + B.w * 0.25, B.y, {steps:5}); await p.mouse.up(); await p.waitForTimeout(250);
-      await p.keyboard.press('k'); await p.waitForTimeout(400);
-      const R3 = await rg(), L3 = Object.values(R3).find(x => x.length === 1 && x[0][2] === 'keep');
-      ok(!!L3 && Math.abs(L3[0][0] - 0.5) < 0.05 && Math.abs(L3[0][1] - 1.5) < 0.05, 'a drag the other way is the same stretch');
-      await p.keyboard.press('Meta+z'); await p.waitForTimeout(400);
-      await p.mouse.click(B.x + B.w * 0.9, B.y); await p.waitForTimeout(250);
-      ok(!(await strip()).length && Object.keys(await rg()).length === n0, 'a click on the bar makes no stretch');
-      const sub = await p.evaluate(() => document.body.innerText.split('\n').find(l => / of 00:02\.0 · frame /.test(l)) || '');
-      ok(/frame 8 of 8/.test(sub), '…it goes to that moment (' + sub.slice(0, 80) + ')'); }
-    await p.keyboard.press('i'); await p.waitForTimeout(200); await p.keyboard.press('Escape'); await p.waitForTimeout(250);
-    ok(!(await strip()).includes('from') && await pic(), 'esc drops a stretch that was started, and stays in the Viewer');
+    L = Object.values(await rg()).find(x => x.length === 1); ok(!!L && Math.abs(L[0][1] - 2) < 0.06, '⌘Z: the end goes back');
+    await p.keyboard.press('Meta+z'); await p.waitForTimeout(400);
+    ok(Object.keys(await rg()).length === n0, '⌘Z again: no part');
+    await p.keyboard.press('Meta+Shift+z'); await p.waitForTimeout(300); await p.keyboard.press('Meta+Shift+z'); await p.waitForTimeout(400);
+    L = Object.values(await rg()).find(x => x.length === 1); ok(!!L && Math.abs(L[0][1] - 1.5) < 0.06, '⇧⌘Z twice: the part again');
+    await p.keyboard.press('Alt+x'); await p.waitForTimeout(400);
+    ok(Object.keys(await rg()).length === n0 && !(await strip()).includes('keep'), '⌥X drops the part');
+    await p.keyboard.press('Meta+z'); await p.waitForTimeout(400);
+    ok(Object.keys(await rg()).length === n0 + 1, '…one ⌘Z brings it back');
+    for (let k = 0; k < 2; k++) { await p.keyboard.press('Meta+z'); await p.waitForTimeout(300); }
+    ok(Object.keys(await rg()).length === n0 && await pic(), 'and back to none, still in the Viewer');
     await p.keyboard.press('k'); await p.waitForTimeout(700);
-    { const d1 = await decided(p); ok(Object.keys(await rg()).length === n0 && Math.abs(d1 - d0) <= 1, 'with no stretch, K makes no part: it is the clip’s mark again (decided ' + d0 + ' → ' + d1 + ')'); } await p.keyboard.press('Meta+z'); await p.waitForTimeout(300); }
+    { const d1 = await decided(p); ok(Object.keys(await rg()).length === n0 && Math.abs(d1 - d0) <= 1, 'K makes no part: it is the clip’s mark (decided ' + d0 + ' → ' + d1 + ')'); } await p.keyboard.press('Meta+z'); await p.waitForTimeout(300); }
   ok(!errs.length, 'no page errors' + (errs.length ? ': ' + errs.join(' | ') : ''));
   await p.context().close(); }
 await b.close(); fs.rmSync(T, {recursive:true, force:true});
