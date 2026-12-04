@@ -63,7 +63,7 @@ export function foldCore(sh, { eyes }) {
     const ids = U.slice(i, j).flatMap(u => u.frames), ranked = ids.slice().sort((a, b) => sc(b) - sc(a) || foc(b) - foc(a));
     stacks.push({ ids, kind: 'alike', pick: ranked[0], sug: [] }); folds++; folded += ids.length; i = j;
   }
-  return { ...core, stacks, folds, folded };
+  return { ...core, stacks, folds, folded, eyes };
 }
 
 function rng(seed) { let s = seed >>> 0 || 1; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32); }
@@ -138,11 +138,11 @@ function score(sh, keep) {
 // of 3+ groups gets a glance at its strip (one full look + 1 key) and is swept whole when it holds nothing he'd keep; then D
 // inside the sections he enters.
 export const DEYE = { sectionEmptySwept: 0.70, sectionKeptSwept: 0.05, sectionMin: 3 };
-const SIDE = 0.3, SLOTS = 5, HITS = [0.65, 0.73, 0.85];
+const SIDE = 0.3, SLOTS = 5, PAGE = 6, HITS = [0.65, 0.73, 0.85];
 // G[gid].good, best first: the core's own (its suggested keeps in its ranking); for a folded stack (no core G) the same rule
 // over the core's per-photo flags: clean (not soft / blown / shaken / eyes shut) and ≥ 0.9 × the sharpest, the first clean always.
 function groupsOf(core, sh) {
-  const fl = id => core.flags.get(id) || {}, foc = id => fl(id).focus || 0, eyesOn = core === sh.foldEyes; sh.byPath ||= new Map(sh.list.map(p => [p.path, p]));
+  const fl = id => core.flags.get(id) || {}, foc = id => fl(id).focus || 0, eyesOn = !!core.eyes; sh.byPath ||= new Map(sh.list.map(p => [p.path, p]));
   return core.stacks.map(s => {
     const ids = s.ids, pick = s.pick || ids[0];
     const ranked = [pick, ...ids.filter(x => x !== pick).sort((a, b) => s.kind === 'alike' ? foc(b) - foc(a) : (fl(a).rank ?? 0) - (fl(b).rank ?? 0))];
@@ -157,16 +157,41 @@ function withHit(g, K, hit, r) {
   if (hit == null || g.n < 2) return g; const ks = g.ranked.filter(id => K.has(id)), no = g.ranked.filter(id => !K.has(id)); if (!ks.length) return g;
   const pick = r() < hit || !no.length ? ks[0] : no[0]; return { ...g, pick, ranked: [pick, ...g.ranked.filter(x => x !== pick)] };
 }
+// D-moments: grouping-owner's measured rule (~/LuminaEvidence/culleval/moments-2026-12-03/moments.py): neighbouring units (core
+// stacks and singles, time order) inside one core row join while the gap is ≤ gap s and the feature prints across the gap
+// (last frame → next frame) are ≤ lim apart; chains allowed, never a bracket. As one flat group (D-mom…) the pick on top is
+// eyes-open first, then focus; as a moment he opens (D-mr…) its stacks stay folded (see openMoment).
+export function momentCore(sh, gap, lim) {
+  const core = sh.core, F = new Map(sh.frames.map(f => [f.id, f])), fl = id => core.flags.get(id) || {}, foc = id => fl(id).focus || 0, t = id => F.get(id).t;
+  const byLabel = new Map(core.stacks.map(s => [core.stack.get(s.ids[0]), s])), U = [];
+  for (const id of core.order) { const lab = core.stack.get(id), last = U[U.length - 1]; if (last && last.lab === lab) { last.frames.push(id); continue; } U.push({ lab, st: byLabel.get(lab), frames: [id] }); }
+  const stacks = [], sc = id => (shutOf(id) === true ? -1 : 0) + foc(id) / 1e6;
+  for (let i = 0; i < U.length;) {
+    let j = i + 1;
+    while (j < U.length && U[j - 1].st.kind !== 'bracket' && U[j].st.kind !== 'bracket') { const x = U[j - 1].frames.at(-1), y = U[j].frames[0], v = dist(x, y); if (core.row.get(x) !== core.row.get(y) || Math.abs(t(y) - t(x)) > gap || v == null || v > lim) break; j++; }
+    if (j - i < 2) stacks.push(U[i].st);
+    else { const ids = U.slice(i, j).flatMap(u => u.frames); stacks.push({ ids, kind: 'alike', pick: ids.slice().sort((a, b) => sc(b) - sc(a))[0], sug: [] }); }
+    i = j;
+  }
+  return { ...core, stacks, eyes: true };
+}
+export const MOMENTS = [[10, 0.6], [20, 0.6], [30, 0.6], [60, 0.6], [30, 0.9]];
 // 'D', 'D-good', 'D-1', 'D-ask', 'D-fold-good', 'D-scene-1@73', … → { grp, mode, sections, hit }
-export const dOpt = c => { const [b, h] = c.split('@'), tk = new Set(b.split('-').slice(1));
-  return { grp: tk.has('fold') ? 'fold' : tk.has('scene') ? 'scene' : 'core', mode: tk.has('1') ? 'one' : tk.has('good') ? 'good' : 'multi', sections: tk.has('ask'), hit: h ? +h / 100 : null }; };
-function dPass(sh, core, persona, r, { sections = false, hit = null, mode = 'multi' } = {}) {
-  const K = sh.kept, keep = new Set(); let t = 0, keys = 0, shown = 0, wait = 0, looks = 0; const split = { look: 0, keys: 0, wait: 0, asks: 0 }, moves = { skip: 0, pick: 0, several: 0, good: 0 };
+// … + 'rows' (singles judged in strips of ≤ 6), 'rowsg' (the same, a strip frame only glanced), 'hint' (looks soft, skip?),
+// 'mom30x0.9' (moments at 30 s, feature prints ≤ 0.9)
+export const SOFT_SPOT_HINT = 1650;
+export const dOpt = c => { const [b, h] = c.split('@'), L = b.split('-').slice(1), tk = new Set(L), m = L.find(x => /^mom/.test(x));
+  const mr = L.find(x => /^mr/.test(x));
+  return { mom: mr ? mr.slice(2).split('x').map(Number) : null, grp: mr ? 'core' : m ? m : tk.has('fold') ? 'fold' : tk.has('scene') ? 'scene' : 'core', mode: tk.has('1') ? 'one' : tk.has('good') ? 'good' : 'multi', sections: tk.has('ask'), hit: h ? +h / 100 : null,
+    rows: tk.has('rows') || tk.has('rowsg'), stripEye: tk.has('rowsg') ? 'glance' : 'look', hint: tk.has('hint') ? SOFT_SPOT_HINT : null }; };
+function dPass(sh, core, persona, r, { sections = false, hit = null, mode = 'multi', rows = false, stripEye = 'look', hint = null, mom = null } = {}) {
+  const K = sh.kept, keep = new Set(); let t = 0, keys = 0, shown = 0, wait = 0, looks = 0; const split = { look: 0, keys: 0, wait: 0, asks: 0 }, moves = { skip: 0, pick: 0, several: 0, good: 0, strip: 0, hint: 0, unhint: 0, moment: 0, opened: 0 };
   const T = (s, k = 0, w = 0, kind = 'look') => { t += s + k * COST.key + w; keys += k; wait += w; split.wait += w; if (kind === 'ask') split.asks += s + k * COST.key; else { split.look += s; split.keys += k * COST.key; } };
   const one = g0 => {
     const g = withHit(g0, K, hit, r), extra = id => (g.ranked.indexOf(id) >= SLOTS ? 1 : 0); shown += g.n; looks++;
     if (g.n === 1) { T(COST.look, 1, WAIT.advance); const p = K.has(g.pick) ? EYE.look.t : EYE.look.f; if (r() < p) keep.add(g.pick); return; }
-    T(COST.look + (g.n - 1) * SIDE, 1, WAIT.openStack + WAIT.advance);        // the side by side + the move's one key
+    // the side by side + the move's one key; ≤ 6 frames fit side by side, so a bigger group pages: each page of 6 is one more look
+    const pages = Math.ceil(g.n / PAGE); looks += pages - 1; T(pages * COST.look + (g.n - pages) * SIDE, 1, WAIT.openStack + WAIT.advance + (pages - 1) * WAIT.advance);
     const ks = g.ranked.filter(id => K.has(id)), ov = g.good.length >= 2;
     if (ov) { T(COST.look); looks++; }
     if (mode === 'one') {
@@ -187,22 +212,59 @@ function dPass(sh, core, persona, r, { sections = false, hit = null, mode = 'mul
     }
     moves.several++; want.forEach((id, i) => { keep.add(id); T(0, (i ? 1 : 0) + extra(id)); });      // keep several: +1 key per extra frame
   };
+  // D-rows: consecutive singles of one row judged together in strips of ≤ 6: one look (1.2 s + 0.3 s per frame), a key per keep or one "none" key
+  const strip = gs => { looks++; shown += gs.length; T(COST.look + gs.length * SIDE, 0, WAIT.advance); let k = 0;
+    for (const g of gs) if (r() < (K.has(g.pick) ? EYE[stripEye].t : EYE[stripEye].f)) { keep.add(g.pick); k++; } T(0, Math.max(1, k)); moves.strip = (moves.strip || 0) + 1; };
+  // "looks soft, skip?": a group whose sharpest patch is under the cut comes pre-set to skip: a glance + 1 key; he takes it back
+  // (and judges it as usual) when the glance shows something he'd keep
+  const spot = g => Math.max(...g.ids.map(id => (core.flags.get(id) || {}).spot ?? Infinity)), soft = g => hint != null && spot(g) < hint;
+  const hinted = g => { T(COST.glance, 1, WAIT.advance); moves.hint = (moves.hint || 0) + 1; const has = g.ids.some(id => K.has(id)); if (r() < (has ? EYE.glance.t : EYE.glance.f)) { moves.unhint = (moves.unhint || 0) + 1; one(g); } else shown += g.n; };
+  const walk = gs => { let run = [];
+    const flush = () => { for (let i = 0; i < run.length; i += PAGE) { const c = run.slice(i, i + PAGE); if (c.length === 1) one(c[0]); else strip(c); } run = []; };
+    for (const g of gs) { if (soft(g)) { flush(); hinted(g); continue; } if (rows && g.n === 1) { if (run.length && run[0].row !== g.row) flush(); run.push(g); continue; } flush(); one(g); }
+    flush(); };
+  // D-mr (coordinator, 2026-12-03): the moment as a group he opens. One look at its tiles (a single, or a stack folded to its pick
+  // with its "N good" badge; ≤ 6 tiles a look), then skip it whole (1 key) or keep several (1 key per kept tile). A tile is judged
+  // on what it shows (a stack: wanted when it holds a keeper; a stack whose pick is a reject pulls like a proposed pick). A wanted
+  // stack with good ≥ 2 is opened and judged as D's group (its side by side, its keys), or with -good kept whole by the badge's
+// "keep all good" key, unopened (1 key); with good < 2 its pick is kept.
+  const openMoment = ms => {
+    if (ms.length === 1) return walk(ms);
+    if (hint != null && Math.max(...ms.map(spot)) < hint) { T(COST.glance, 1, WAIT.advance); moves.hint = (moves.hint || 0) + 1; const has = ms.some(g => g.ids.some(id => K.has(id))); if (!(r() < (has ? EYE.glance.t : EYE.glance.f))) { shown += ms.reduce((n, g) => n + g.n, 0); return; } moves.unhint = (moves.unhint || 0) + 1; }
+    const pages = Math.ceil(ms.length / PAGE); looks += pages; T(pages * COST.look + (ms.length - pages) * SIDE, 0, WAIT.openStack + pages * WAIT.advance);
+    const want = ms.filter(g => r() < (g.ids.some(id => K.has(id)) ? EYE[stripEye].t : (g.n > 1 && !K.has(g.pick) ? Math.max(EYE[stripEye].f, EYE.proposedF) : EYE[stripEye].f)));
+    if (!want.length) { T(0, 1); moves.skip++; shown += ms.reduce((n, g) => n + g.n, 0); return; }
+    moves.moment = (moves.moment || 0) + 1;
+    for (const g of ms) if (!want.includes(g)) shown += g.n;
+    for (const g of want) {
+      if (g.n > 1 && g.good.length >= 2 && mode === 'good') { moves.good++; T(0, 1); shown += g.n; g.good.forEach(id => keep.add(id)); continue; }   // the badge's key: keep all good, unopened
+      if (g.n > 1 && g.good.length >= 2) { moves.opened = (moves.opened || 0) + 1; one(g); continue; }
+      T(0, 1); shown += g.n; keep.add(g.pick); }
+  };
+  const momentsOf = (G, [gap, lim]) => { const F = new Map(sh.frames.map(f => [f.id, f])), t = id => F.get(id).t, out = [];
+    for (const g of G) { const p = out.at(-1), q = p && p.at(-1), x = q && q.ids.at(-1), y = g.ids[0], v = x ? dist(x, y) : null;
+      if (q && g.row === q.row && Math.abs(t(y) - t(x)) <= gap && v != null && v <= lim) p.push(g); else out.push([g]); }
+    return out; };
+  let nMoments = 0;
   const G = groupsOf(core, sh);
   const ask = persona.sectionAsk, works = sections && (parsed.get(ask.q) || {}).works;
   if (sections) { T(ask.q.length * COST.char, 2, WAIT.ask, 'ask'); if (!works) T(COST.read, 1, 0, 'ask'); }
-  if (!works) G.forEach(one);
+  // with -rows, moments of one single go into the row's strips like D-rows' singles
+  if (mom) { const M = momentsOf(G, mom); nMoments = M.length; let lone = []; const fl = () => { if (lone.length) walk(lone); lone = []; };
+    for (const ms of M) { if (rows && ms.length === 1 && ms[0].n === 1) { lone.push(ms[0]); continue; } fl(); openMoment(ms); } fl(); }
+  else if (!works) walk(G);
   else {
     const sec = new Map(); for (const g of G) { const k = g.row + '|' + (ask.side === 'tall' ? g.tall : !g.tall); if (!sec.has(k)) sec.set(k, []); sec.get(k).push(g); }
     T(0, 0, WAIT.view);
     for (const gs of sec.values()) {
-      if (gs.length < DEYE.sectionMin) { gs.forEach(one); continue; }
+      if (gs.length < DEYE.sectionMin) { walk(gs); continue; }
       T(COST.look, 1, WAIT.view); looks++;                        // the section's strip, then sweep it or go in
       const has = gs.some(g => g.ids.some(id => K.has(id)));
       if (r() < (has ? DEYE.sectionKeptSwept : DEYE.sectionEmptySwept)) { shown += gs.reduce((n, g) => n + g.n, 0); continue; }
-      gs.forEach(one);
+      walk(gs);
     }
   }
-  return { t, keys, shown, wait, split, keep, looks, moves, rescued: 0 };
+  return { t, keys, shown, wait, split, keep, looks, moves, nMoments, rescued: 0 };
 }
 // The groups as they are (counts), and D-1's structural ceiling (a perfect eye, one pick, two where good ≥ 2): per group holding
 // real keeps, what D-1 could keep at most and where the rest go. D (three moves) with a perfect eye keeps every real keep.
@@ -228,14 +290,18 @@ for (const [who, P] of Object.entries(PERSONAS)) {
   const res = {};
   const H = c => HITS.map(h => c + '@' + Math.round(h * 100));
   const DC = ['D', 'D-good', 'D-1', 'D-ask', ...H('D'), ...H('D-1'), 'D-scene', 'D-scene-good', 'D-scene-1', ...(MAC ? ['D-fold', 'D-fold-good', 'D-fold-1', 'D-fold-ask', ...H('D-fold'), ...H('D-fold-1')] : [])];
-  const dCore = (s, c) => { const g = dOpt(c).grp; return g === 'fold' ? (s.foldEyes ||= foldCore(s, { eyes: true })) : g === 'scene' ? (s.sceneCore ||= run(s.list, cutsFor(s.core, s.truth.scene, s.core.order))) : s.core; };
+  // round 3 (coordinator): rows of singles, moments, the soft hint, and their combos per grouping
+  const GRPS = ['D', ...(MAC ? ['D-fold', ...MOMENTS.map(([g, l]) => `D-mom${g}x${l}`)] : [])], MODS = ['', '-rows', '-good-rows', '-hint', '-rows-hint', '-good-rows-hint', '-rowsg-hint'];
+  const MR = MAC ? MOMENTS.map(([g, l]) => `D-mr${g}x${l}`) : [], MRMODS = ['', '-good', '-good-rows', '-hint', '-good-hint', '-good-rows-hint', '-rowsg', '-rowsg-good'];
+  const COMBOS = [...GRPS.flatMap(g => MODS.map(m => g + m)), ...MR.flatMap(g => MRMODS.map(m => g + m))].filter(c => !DC.includes(c)); DC.push(...COMBOS);
+  const dCore = (s, c) => { const g = dOpt(c).grp; if (g.startsWith('mom')) { const [gap, lim] = g.slice(3).split('x').map(Number); return ((s.mom ||= {})[g] ||= momentCore(s, gap, lim)); } return g === 'fold' ? (s.foldEyes ||= foldCore(s, { eyes: true })) : g === 'scene' ? (s.sceneCore ||= run(s.list, cutsFor(s.core, s.truth.scene, s.core.order))) : s.core; };
   for (const cond of ['A', 'B', 'B-scene', ...(MAC ? ['B-fold', 'B-fold-eyes'] : []), 'C', 'C-trust', ...(MAC ? ['C-trust-fold-eyes'] : []), ...DC]) {
-    const acc = { t: 0, keys: 0, shown: 0, wait: 0, looks: 0, tp: 0, kp: 0, kt: 0, moments: 0, momentsHit: 0, rows: 0, rowsHit: 0, rescued: 0, look: 0, keysT: 0, waitT: 0, asks: 0, skip: 0, pick: 0, several: 0, good: 0 };
+    const acc = { t: 0, keys: 0, shown: 0, wait: 0, looks: 0, tp: 0, kp: 0, kt: 0, moments: 0, momentsHit: 0, rows: 0, rowsHit: 0, rescued: 0, look: 0, keysT: 0, waitT: 0, asks: 0, skip: 0, pick: 0, several: 0, good: 0, strip: 0, hint: 0, unhint: 0, moment: 0, opened: 0 };
     for (let seed = 1; seed <= SEEDS; seed++) for (const s of sh) {
       const r = rng(seed * 7919 + s.ids.length), q0 = cond.startsWith('D');
       const p = q0 ? dPass(s, dCore(s, cond), P, r, dOpt(cond)) : pass(s, cond, P, r), q = score(s, p.keep);
       if (p.moves) for (const k in p.moves) acc[k] += p.moves[k] / SEEDS;
-      for (const k of ['t', 'keys', 'shown', 'wait', 'rescued', 'looks']) acc[k] += (p[k] || 0) / SEEDS;
+      for (const k of ['t', 'keys', 'shown', 'wait', 'rescued', 'looks', 'nMoments']) acc[k] = (acc[k] || 0) + (p[k] || 0) / SEEDS;
       acc.look += p.split.look / SEEDS; acc.keysT += p.split.keys / SEEDS; acc.waitT += p.split.wait / SEEDS; acc.asks += p.split.asks / SEEDS;
       for (const k of Object.keys(q)) acc[k] += q[k] / SEEDS;
     }
@@ -245,8 +311,8 @@ for (const [who, P] of Object.entries(PERSONAS)) {
     if (fc) res[cond + ':stacked'] = sh.reduce((n, s) => n + (s[fc] ? s[fc].stacks.filter(x => x.ids.length > 1).reduce((m, x) => m + x.ids.length, 0) : 0), 0) / N;
     if (cond.startsWith('D') && !dOpt(cond).sections && dOpt(cond).mode !== 'good') { const h = dOpt(cond).hit, c = sh.map(s => dCeiling(s, dCore(s, cond), h)), T = c.reduce((n, x) => n + x.total, 0), w = k => c.reduce((n, x) => n + x[k] * x.total, 0) / T, sm = k => c.reduce((n, x) => n + x[k], 0);
       res[cond + ':ceiling'] = { keeps: T, ceiling: w('ceiling'), lostWrongPick: w('lostWrongPick'), lostCap: w('lostCap'), keepsInMulti: w('keepsInMulti'), groups: sm('groups'), multi: sm('multi'), keepGroups: sm('keepGroups'), multiKeep: sm('multiKeep'), noKeep: sm('noKeep'), overrideGroups: sm('overrideGroups') }; }
-    if (cond.startsWith('D')) res[cond + ':moves'] = { skip: acc.skip, pick: acc.pick, several: acc.several, good: acc.good };
-    res[cond] = { minPer1000: acc.t / N * 1000 / 60, minPer500: acc.t / N * 500 / 60, looksPer500: acc.looks / N * 500, split: { look: acc.look / N * 500 / 60, keys: acc.keysT / N * 500 / 60, wait: acc.waitT / N * 500 / 60, asks: acc.asks / N * 500 / 60 }, minAtScale: acc.t / N * P.scale / 60, keysPer1000: acc.keys / N * 1000, shownPer1000: acc.shown / N * 1000, waitPct: acc.wait / acc.t,
+    if (cond.startsWith('D')) res[cond + ':moves'] = { skip: acc.skip, pick: acc.pick, several: acc.several, good: acc.good, strip: acc.strip, hint: acc.hint, unhint: acc.unhint, moment: acc.moment, opened: acc.opened };
+    res[cond] = { moments500: acc.nMoments / N * 500, minPer1000: acc.t / N * 1000 / 60, minPer500: acc.t / N * 500 / 60, looksPer500: acc.looks / N * 500, split: { look: acc.look / N * 500 / 60, keys: acc.keysT / N * 500 / 60, wait: acc.waitT / N * 500 / 60, asks: acc.asks / N * 500 / 60 }, minAtScale: acc.t / N * P.scale / 60, keysPer1000: acc.keys / N * 1000, shownPer1000: acc.shown / N * 1000, waitPct: acc.wait / acc.t,
       precision: acc.tp / acc.kp, recall: acc.tp / acc.kt, keptPer1000: acc.kp / N * 1000, moments: acc.momentsHit / acc.moments, rows: acc.rowsHit / acc.rows, rescued: acc.rescued };
   }
   const asks = P.asks.map(a => ({ q: a.q, ...(parsed.get(a.q) || {}) }));
@@ -278,6 +344,25 @@ for (const [who, p] of Object.entries(out.personas)) {
       lines.push(`| ${g ? 'fold' : 'core'}, ${h ? h.slice(1) + ' %' : 'as ' + (g ? 'the fold' : 'the core') + ' picks (' + pc(R[g ? 'B-fold-eyes:pickHit' : 'B:pickHit']) + ')'} | ${f1(x.minPer500)} | ${pc(x.recall)} | ${pc(x1.recall)} | ${pc(y.ceiling)} | ${pc(y.lostWrongPick)} | ${pc(y.lostCap)} |`); }
     const perLook = D.minPer500 * 60 / D.looksPer500, c0 = R['D:ceiling'];
     lines.push('', `to reach 5 min / 500 at D's cost per full look (${f1(perLook, 2)} s, keys and waits included) D may take ${f1(300 / perLook, 0)} full looks; it takes ${f1(D.looksPer500, 0)} (${c0.groups} groups over ${p.frames} frames → ${f1(c0.groups / p.frames * 500, 0)} groups / 500)`);
+  }
+  // round 3: rows of singles, moments, the soft hint
+  if (R['D-rows']) {
+    const GN = g => g === 'D' ? 'core stacks' : g === 'D-fold' ? 'Debug fold' : 'moments ≤ ' + g.slice(5).replace('x', ' s, FP ≤ ');
+    const grpN = g => { const y = R[g + ':ceiling']; return y ? y.groups / p.frames * 500 : null; };
+    lines.push('', `#### ${who}: D-rows · D-moments · "looks soft, skip?" (spot < ${SOFT_SPOT_HINT}) per 500`);
+    lines.push('| groups | groups / 500 | of them single | D min | D recall | + rows | + rows + keep all good | + hint | + rows + hint | + rows + hint + keep all good | rows + hint, strip glanced (pessimistic) |', '|---|---|---|---|---|---|---|---|---|---|---|');
+    const cell = c => R[c] ? `${f1(R[c].minPer500)} @ ${pc(R[c].recall)}` : '–';
+    for (const g of ['D', 'D-fold', ...MOMENTS.map(([x, l]) => `D-mom${x}x${l}`)]) { const y = R[g + ':ceiling']; if (!y) continue;
+      lines.push(`| ${GN(g)} | ${f1(grpN(g), 0)} | ${f1((y.groups - y.multi) / p.frames * 500, 0)} | ${f1(R[g].minPer500)} | ${pc(R[g].recall)} | ${cell(g + '-rows')} | ${cell(g + '-good-rows')} | ${cell(g + '-hint')} | ${cell(g + '-rows-hint')} | ${cell(g + '-good-rows-hint')} | ${cell(g + '-rowsg-hint')} |`); }
+    lines.push('', `moments he opens (the measured rule: one core row, gap, FP across the gap ≤ limit; stacks folded to pick + "N good"):`);
+    lines.push('| rule | moments / 500 | open | + keep all good | + keep all good + rows | + hint | + hint + keep all good | + hint + keep all good + rows | tiles glanced | glanced + keep all good |', '|---|---|---|---|---|---|---|---|---|---|');
+    for (const [x, l] of MOMENTS) { const g = `D-mr${x}x${l}`; if (!R[g]) continue; lines.push(`| ≤ ${x} s, FP ≤ ${l} | ${f1(R[g].moments500, 0)} | ${cell(g)} | ${cell(g + '-good')} | ${cell(g + '-good-rows')} | ${cell(g + '-hint')} | ${cell(g + '-good-hint')} | ${cell(g + '-good-rows-hint')} | ${cell(g + '-rowsg')} | ${cell(g + '-rowsg-good')} |`); }
+    const all = Object.keys(R).filter(k => /^D/.test(k) && !k.includes(':') && R[k].minPer500 != null && !dOpt(k).hit && !dOpt(k).sections && dOpt(k).stripEye === 'look' && dOpt(k).mode !== 'one' && dOpt(k).grp !== 'scene');
+    const under = all.filter(k => R[k].minPer500 <= 5).sort((x, y) => R[y].recall - R[x].recall), at90 = all.filter(k => R[k].recall >= 0.9).sort((x, y) => R[x].minPer500 - R[y].minPer500);
+    const show = k => { const x = R[k]; return `**${k}** ${f1(x.minPer500)} min @ ${pc(x.recall)} recall, ${pc(x.precision)} precision (looking ${f1(x.split.look)} · keys ${f1(x.split.keys)} · waiting ${f1(x.split.wait)}; ${f1(x.looksPer500, 0)} full looks)`; };
+    lines.push('', 'best at ≤ 5 min: ' + (under.length ? show(under[0]) : 'none reaches 5 min') + ' · fastest at ≥ 90 % recall: ' + (at90.length ? show(at90[0]) : 'none'));
+    if (!under.length) { const best = all.slice().sort((x, y) => R[x].minPer500 - R[y].minPer500)[0]; lines.push('', 'fastest at all: ' + show(best)); }
+    for (const k of [under[0], at90[0]].filter(Boolean)) { const mv = R[k + ':moves']; if (mv) lines.push('', k + ' moves per run: ' + Object.entries(mv).filter(([, v]) => v).map(([k, v]) => `${k} ${f1(v, 0)}`).join(' · ')); }
   }
   lines.push('', 'asks: ' + p.asks.map(a => `"${a.q}" ${a.works ? 'works' + (a.view ? ' (' + a.view + ')' : '') : 'FAILS (' + (a.unknown || []).join(', ') + ')'}`).join(' · '));
 }
