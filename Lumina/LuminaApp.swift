@@ -80,7 +80,7 @@ struct LuminaCommands: Commands {
             }
             // The dev app only: the last ask was wrong (the ask log's one manual label, 2026-12-03); the page asks what was meant.
             if menu.page != .skim && !menu.pageError {
-                Button("Last Ask Was Wrong…") { send("askWrong") }.keyboardShortcut("/", modifiers: [.command, .shift])
+                Button("Last Ask Was Wrong…") { send("askWrong") }.keyboardShortcut("/", modifiers: [.command, .option])   // ⌥⌘/: macOS keeps ⇧⌘/ for Help (live loop on ccbb80ac)
             }
             #endif
             // ⌥⌘R: Handoff's file view shows the row selected there in Finder (Prompt 27); on the other steps, the same as ⌘R.

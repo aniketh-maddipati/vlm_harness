@@ -1,11 +1,11 @@
 // Every ask logged in Debug ("log everything i ask", owner 2026-12-03): one ⏎ → one line (SetsAskLog; here the Node bridge's
 // askLogs) with its id, the keystrokes that made it (counts only), the paths that answered, ms per stage, how the result showed,
 // and the outcome the owner's next moves give it: acted (a keep or reject inside the result, or Edit opened), refined (a
-// follow-up stacked on it), undone (⌘Z / esc within 10 s), retyped (a new ask sharing half its words), ignored; wrong by ⇧⌘/
+// follow-up stacked on it), undone (⌘Z / esc within 10 s), retyped (a new ask sharing half its words), ignored; wrong by ⌥⌘/
 // with a note of what was meant. Labels: acted / refined good, undone / retyped / wrong bad. Release keeps its shorter record.
 // The stream ("a stream so that we can train faster", 2026-12-03): the ⏎ itself goes out at once (askEvents: the unified log
 // only), an acted ask settles as soon as the undo window has passed, a worked ask answers the same words again from the
-// learned store (no planner), and a ⇧⌘/ note runs in place of the words it labels the next time (lumina.askMeant).
+// learned store (no planner), and a ⌥⌘/ note runs in place of the words it labels the next time (lumina.askMeant).
 //   node Tests/web/ask-log-all.mjs
 import fs from 'fs'; import os from 'os'; import path from 'path';
 import { pw, open, deadline, makeJpegs, tiff, Bridge } from './lib.mjs';
@@ -81,11 +81,11 @@ r = logs().slice(n0).find(x => x.q === 'evening frames') || {};
 ok(r.outcome === 'retyped' && r.label === 'bad' && r.next === 'the evening ones', 'a new ask sharing half the words: retyped, bad', logs().slice(n0));
 await home();
 
-// 6. wrong: ⇧⌘/ while the ask is open, with a note
+// 6. wrong: ⌥⌘/ while the ask is open, with a note
 n0 = logs().length; await ask('day 2', 300);
-await page.keyboard.press('Meta+Shift+Slash'); await wait(300);
+await page.keyboard.press('Meta+Alt+Slash'); await wait(300);
 const box = await L(() => { const b = document.querySelector('[data-lumina="ask-note-box"]'), i = document.querySelector('[data-lumina="ask-note"]'); return { box: !!b, text: b ? b.textContent : '', focus: document.activeElement === i }; });
-ok(box.box && /day 2/.test(box.text) && box.focus, '⇧⌘/ opens the note box on the last ask, focused', box);
+ok(box.box && /day 2/.test(box.text) && box.focus, '⌥⌘/ opens the note box on the last ask, focused', box);
 await type('the second morning only'); await key('Enter', 300);
 r = logs().slice(n0).find(x => x.q === 'day 2') || {};
 ok(r.outcome === 'wrong' && r.flag === 'wrong' && r.label === 'bad' && r.note === 'the second morning only' && logs().slice(n0).length === 1, 'saved: one line, wrong, with the note', logs().slice(n0));
@@ -93,7 +93,7 @@ ok(!(await L(() => !!document.querySelector('[data-lumina="ask-note-box"]'))), '
 await home();
 // after the ask has settled: a line of its own names it by id; esc saves no note
 n0 = logs().length; await ask('day 1', 300); await settle(); const first = logs().slice(n0).find(x => x.q === 'day 1') || {};
-await page.keyboard.press('Meta+Shift+Slash'); await wait(250); await key('Escape', 250);
+await page.keyboard.press('Meta+Alt+Slash'); await wait(250); await key('Escape', 250);
 const fl = logs().slice(n0).find(x => x.via === 'flag') || {};
 ok(first.id && fl.id === first.id && fl.outcome === 'wrong' && fl.q === 'day 1' && !fl.note, 'after it settled: a flag line naming it by id (esc: no note)', [first, fl]);
 await home();
@@ -136,7 +136,7 @@ ok(r.applied && r.n === 2 && r.level === 'example' && (bridge.plannerAsks || [])
 bridge.planner = null; await L(() => window.lumina.askPlannerWarm()); await home();
 
 // 11. a label runs at once: "day 1" marked wrong, he meant "day 2"; "Day 1 please" then runs "day 2"; "day 11" is another ask
-n0 = logs().length; await ask('day 1', 300); await page.keyboard.press('Meta+Shift+Slash'); await wait(300); await type('day 2'); await key('Enter', 300);
+n0 = logs().length; await ask('day 1', 300); await page.keyboard.press('Meta+Alt+Slash'); await wait(300); await type('day 2'); await key('Enter', 300);
 ok(await L(() => window.lumina.askMeant('day 1')) === 'day 2' && await L(() => window.lumina.askMeant('day 11')) === null && await L(() => window.lumina.askMeant('day 3')) === null, 'the note is a label at once: the same words mean "day 2", other numbers don\'t', null);
 await home(); n0 = logs().length; await ask('Day 1 please', 600);
 const line = await L(() => (__lumina.logic().state.ask || {}).q || null); await settle();
