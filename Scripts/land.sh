@@ -9,7 +9,7 @@
 #   2. merges hot/dev into BRANCH (a conflict refuses, merge aborted); a landing of BRANCH that the loop reverted
 #      (a "Lumina-Revert-Branch: BRANCH" commit on hot/dev) is re-applied on top, so the fix lands with it
 #   3. the fast gate, each through Scripts/test_guard.py: page_bytes.py · trust_check.py · web_suites.sh --fixtures --narrow
-#      (the suites the change selects + every design fixture, as web-suites-land, never behind an --all run)
+#      (the suites the change selects + every design fixture, as web-suites-land-<lane>, never behind an --all run)
 #      suites gate on NEW reds only: a suite red on hot/dev's last verified tip (loop/baseline.json, kept by verify.py)
 #      does not refuse; ask-speed is known red: printed, never gating (KNOWN_RED)
 #   4. all green: git -C <hot> merge --ff-only, push hot/dev:refs/heads/hot/dev, a row in loop/landings.jsonl and
@@ -260,9 +260,11 @@ jobs=4; [[ -n $free && $free -lt 20 ]] && jobs=2
 # load: web_suites.sh itself drops to -j2 at a 1-min load of 20 or more (LUMINA_SUITES_LOAD_J2)
 # Per lane: a Video landing runs the suites its files select (no Stills design fixtures) under the video suite lock and
 # its own run name, so it never waits for a Stills gate's suites.
-fix=(--fixtures) sname=web-suites-land slane=""
-[[ $LANES == video ]] && { fix=(); sname=web-suites-land-video; slane=video; }
-[[ -z $LANES ]] && sname=web-suites-land-none
+# The run name is per lane (land_lanes.py run-name: web-suites-land-stills / -video / -both / -none), never the bare
+# web-suites-land of a pre-lanes land.sh that may be gating beside this one.
+fix=(--fixtures) slane=""
+[[ $LANES == video ]] && { fix=(); slane=video; }
+sname="$(python3 "$LANES_PY" run-name $LANES 2>/dev/null)"; [[ $sname == web-suites-land-* ]] || sname=web-suites-land-both
 LUMINA_SUITES_LANE="$slane" LUMINA_WEB_SUITES_SKIP="speed ask-speed" LUMINA_WEB_SUITES_NAME=$sname bash Scripts/web_suites.sh ${fix[@]+"${fix[@]}"} --narrow --base "$base" -j "$jobs" >"$LOG/web_suites.log" 2>&1
 wrc=$?
 grep -q "guard exit 75" "$LOG/web_suites.log" && wrc=75
