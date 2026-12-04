@@ -174,6 +174,22 @@ overlay per photo (the sky the app would offer tinted blue, every other shape ou
 score, the sky offered and the finder's area with the gate open), contact sheets of twelve, and `report.json` with each
 photo's top scene labels. Nothing is written next to the photos. Same guard as the tracker test.
 
+## Sky on a clip (`sky/clip/`, `masklab-skyclip`)
+
+The sky held steady through a whole clip (`Lumina/Sets/Video/SkimSky.swift`): the stills finder on every frame, then one
+decision per half second (a frame has sky when 40 % of the frames within ±12 pass Vision's sky label with a sky found,
+so a pan down onto water loses it and a frame whose label failed keeps it), then each frame's mask the Gaussian mean of
+its neighbours' (±8 frames) moved into place by the camera's motion (Vision's translational registration between
+consecutive frames) and made firm around one half. `bash Tools/skyeval/video_sky.sh slog3|709 <clip> …` builds it from
+the app's own files, writes the frames in the clip's display rendition and runs it; per frame it writes `raw/` (the
+finder as Skim's Follow uses it today, found again in each frame behind the gate), `open/` (gate open) and `steady/`.
+`python Tools/skyeval/video_sky.py score <clip> …` scores the three against hand labels in
+`~/LuminaEvidence/video/sky/labels/<clip>/` (made with `video_sky.py label` from seeds drawn by eye: clouds are sky;
+distant hills in haze, water and buildings are not): IoU, boundary F (3 px), drift (IoU slope per 100 frames), leak
+(share of the mask that is not sky), haze taken (share of the bright, nearly grey not-sky pixels the mask takes),
+miss, and flicker along the camera's motion (share of the frame whose side changes between consecutive frames, and
+that change over the sky's area). Same guard and evidence rules as the tracker test.
+
 ## Rules
 
 - Numbers only: no clip, frame, mask or label is committed. Clip names appear in the reports.
