@@ -68,6 +68,7 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     let askModel = SetsAskModel()
     /// The ask line's fine-tuned planner on the Mac's loopback (`lumina.askPlanner`, SetsAskPlannerLM). Debug builds only.
     let askPlannerLM = SetsAskPlannerLM()
+    let askWake = SetsAskWake()
     /// The 4B's index of the shoot for the ask line's words (`lumina.askIndex`). Debug builds only.
     private(set) lazy var askIndex = SetsAskIndex(ingest: ingest)
     /// The most photos one `askIndex` call may name `first` (the rows on screen and an ask's candidates).
@@ -904,6 +905,9 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             // card with the ask go to the LoRA LM Studio serves on the Mac's loopback (127.0.0.1:1234, SetsAskPlannerLM); its
             // program is read out of the text and checked by the language's own validator (SetsAskLanguage, repaired when a
             // statement is wrong). Nothing is applied here: plumbing gates the program and the page applies it after ⏎.
+            // the 4B index's fill starts no request while the planner answers (they share LM Studio's GPU; askLocate's rule)
+            askModel.hold()
+            defer { askModel.release() }
             guard let r = await askPlannerLM.plan(system: String((body["system"] as? String ?? "").prefix(SetsAskPlannerLM.maxSystem)),
                                                   user: String((body["user"] as? String ?? "").prefix(SetsAskPlannerLM.maxUser))) else { return (NSNull(), nil) }
             var out = r
@@ -917,6 +921,9 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
         case "askPlanWarm":
             // Ready the planner when a shoot opens (Debug builds only): use the copy LM Studio has loaded, or load it once
             // (just in time, at .utility), so the first ask doesn't wait 3–8 s. Never a second copy.
+            // `ping`: the line was opened or typed in: one token through each ask model LM Studio already has loaded, so the
+            // ask after it doesn't wait for weights paged out while unused (SetsAskWake: 5.3 s → 0.16 s, measured)
+            if body["ping"] as? Bool == true { return (await askWake.ping(planner: askPlannerLM, model: askModel), nil) }
             return (await askPlannerLM.warm(), nil)
         case "askLocate":
             // Where a thing the ask line named is in one photo (Debug builds only; Release has no such
@@ -991,8 +998,8 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             // SigLIP 2 text model (Core ML, on the Mac); the dot products with the kept index are done here, before any
             // fill. A photo is kept at `rel` × the best probability (never under `floor`); the phrase is found when a
             // photo is strong (0.1) or, in Debug, a second voice agrees. Debug only: the found test asks the 4B
-            // (127.0.0.1:1234) whether each of the ten best photos shows the phrase (`checkLanes` at a time, the answers
-            // in by `checkWait` count): one yes finds it, and of the ten only the yeses are kept (a no or a can't tell
+            // (127.0.0.1:1234) whether each of the four best photos (`checkTop`) shows the phrase (one at a time, best first, the answers
+            // in by `checkWait` count): one yes finds it, and of the four only the yeses are kept (a no or a can't tell
             // drops the photo, one that didn't answer in time stays SigLIP's); without a vision model, a photo the 4B
             // index tags with a word of the phrase does. Null while nothing named is indexed. When nothing is found,
             // `nearest` names up to three things the 4B index says the closest photos show instead (Debug; empty in

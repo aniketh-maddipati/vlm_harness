@@ -15,7 +15,7 @@ import argparse, datetime, json, os, queue, subprocess, sys, threading, time
 APP_NAME = "Lumina Dev"
 
 
-WINID = os.path.expanduser("~/Library/Caches/com.lumina.dev/winid2")
+WINID = os.path.expanduser("~/Library/Caches/com.lumina.dev/winid3")
 
 
 def window_id():
@@ -28,15 +28,25 @@ def window_id():
             'import CoreGraphics\nlet n = CommandLine.arguments[1]\n'
             'for w in CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as! [[String: Any]] '
             'where (w["kCGWindowOwnerName"] as? String) == n && (w["kCGWindowLayer"] as? Int) == 0 '
-            '&& (w["kCGWindowName"] as? String) == n { print(w["kCGWindowNumber"]!); break }\n')
+            '&& (w["kCGWindowName"] as? String) == n { print(w["kCGWindowNumber"]!, (w["kCGWindowIsOnscreen"] as? Bool) == true ? 1 : 0); break }\n')
         subprocess.run(["swiftc", "-O", "-o", WINID, src], capture_output=True, timeout=300)
     r = subprocess.run([WINID, APP_NAME], capture_output=True, text=True, timeout=10)
-    out = r.stdout.strip().splitlines()
+    out = r.stdout.strip().split()
     return out[0] if out else None
 
 
+def drawn():
+    """Whether the window is on screen now (not on another Space, not set aside by Stage Manager): only then is its
+    page painted, and a shot of it shows what the owner would see."""
+    r = subprocess.run([WINID, APP_NAME], capture_output=True, text=True, timeout=10).stdout.split()
+    return len(r) > 1 and r[1] == "1"
+
+
 def shoot(wid, path, top=False):
-    """The window; with top, also its top-right corner at full size (`-top.png`), where the line and its words are."""
+    """The window; with top, also its top-right corner at full size (`-top.png`), where the line and its words are.
+    A window that is not drawn gives `<name>.hidden-window.png` (a stale picture, not for the owner)."""
+    if not drawn():
+        path = path.replace(".png", ".hidden-window.png")
     subprocess.run(["screencapture", "-x", "-o", "-l", str(wid), path], capture_output=True, timeout=10)
     if top and os.path.exists(path):
         w = int(subprocess.run(["sips", "-g", "pixelWidth", path], capture_output=True, text=True).stdout.split()[-1])
@@ -119,8 +129,10 @@ def main():
     res = {"on_ms": round((t_on - t0) * 1000) if t_on else None, "off_s": round(t_off - t0, 2) if t_off else None,
            "log": [m for _, m in on + off], "shots": sorted(f for f in os.listdir(a.out) if f.endswith(".png"))}
     json.dump(res, open(os.path.join(a.out, "result.json"), "w"), indent=1)
+    res["hidden"] = [f for f in res["shots"] if "hidden-window" in f]
     ok = res["on_ms"] is not None and res["on_ms"] <= 100 and res["off_s"] is not None
-    print(f"{'PASS' if ok else 'FAIL'}  updating line: on {res['on_ms']} ms after the poke · off {res['off_s']} s · {a.out}")
+    print(f"{'PASS' if ok else 'FAIL'}  updating line: on {res['on_ms']} ms after the poke · off {res['off_s']} s · {a.out}"
+          + (f" · {len(res['hidden'])} shots from a window not on screen (named hidden-window)" if res["hidden"] else ""))
     return 0 if ok else 1
 
 
