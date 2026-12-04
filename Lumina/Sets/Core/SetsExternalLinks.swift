@@ -5,6 +5,13 @@ enum SetsExternalLinks {
     static let bugReportRecipient = "anikethcov@gmail.com"
     static let linkedIn = URL(string: "https://www.linkedin.com/in/anikethmaddipati/")!
     static let x = URL(string: "https://x.com/aniketh745")!
+    /// Lumina ▸ Check for Updates… (Release, owner 2026-12-03 "TestFlight + link"): the public TestFlight link's
+    /// code (the part after /join/). Empty until the owner turns on the public link in App Store Connect; while it
+    /// is empty the menu item is not shown and no testflight.apple.com link is allowed. The app fetches nothing.
+    static let testFlightCode = ""
+    static var updates: URL? {
+        testFlightCode.isEmpty ? nil : URL(string: "https://testflight.apple.com/join/" + testFlightCode)
+    }
 
     enum Verdict: Equatable {
         case inPage
@@ -87,6 +94,9 @@ enum SetsExternalLinks {
             return .external(linkedIn)
         case ("x.com", "/aniketh745"):
             return .external(x)
+        case ("testflight.apple.com", _):
+            guard let updates, path == updates.path else { return .refuse("web destination is not allowed") }
+            return .external(updates)
         default:
             return .refuse("web destination is not allowed")
         }

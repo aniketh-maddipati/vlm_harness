@@ -43,6 +43,12 @@
    ]
   },
   {
+   "do": "expect",
+   "js": "const l=__probe.logic(), p=Object.values(l.data.byId).find(p=>p.file==='A_DSC00001.ARW'); return (await fetch(p.lg)).status",
+   "equals": 200,
+   "why": "A's preview is read before the rename (as the large view reads it), so the check after the rename is about the Mac keeping it, not about timing"
+  },
+  {
    "do": "move",
    "from": "${OUT}/shoot/tb/A_DSC00001.ARW",
    "to": "${OUT}/shoot/tb/A_DSC00001-renamed.ARW"
@@ -143,6 +149,26 @@
    "src": "window.__lastSave = __probe.logic().state.ex.result || null; return true"
   },
   {
+   "do": "click",
+   "text": "Beside the RAWs",
+   "settleMs": 600,
+   "why": "Save asks where each time until a place is chosen (the Save dock's Save to, 2026-12-02): the scenario picks Beside the RAWs, the probe's own copy of the shoot"
+  },
+  {
+   "do": "expect",
+   "js": "const T=Object.values(__probe.logic().hoTethers()); return T.length>0 && T.every(t=>t.to==='')",
+   "why": "every source is tethered beside its RAWs"
+  },
+  {
+   "do": "js",
+   "src": "__probe.logic().hoKind('jpg', false); return true",
+   "why": "this scenario is about sidecars (SAFETY.md 6): Save's default now also renders JPEGs (Save dock, 2026-12-02), and a JPEG export with a RAW gone stops without a result"
+  },
+  {
+   "do": "expect",
+   "js": "const K=__probe.logic().hoKinds(); return K.xmp && !K.jpg"
+  },
+  {
    "do": "key",
    "k": "Enter",
    "settleMs": 200,
@@ -150,8 +176,8 @@
   },
   {
    "do": "js",
-   "src": "const l = __probe.logic(); if (l.state.armed === 'save') window.luminaCommand('save'); return true",
-   "why": "v8's Save guard: rows not looked at arm ⌘⏎ once; the second ⌘⏎ saves"
+   "src": "const l = __probe.logic(); if (l.state.armed === 'save' && l.saveGuard()) l.runExport(); return true",
+   "why": "v8's Save guard: rows not looked at arm the export once; the second press exports (the button's own path, priGo). Not luminaCommand('save'): File ▸ Save becomes ⌘S, Sort's local save (local-save, claude/local-save-c6b298)"
   },
   {
    "do": "wait",
@@ -229,9 +255,10 @@
    "do": "reload"
   },
   {
-   "do": "key",
-   "k": "Enter",
-   "settleMs": 300
+   "do": "openFolder",
+   "path": "${OUT}/shoot/tb",
+   "timeoutMs": 120000,
+   "why": "Open lists input sources only, no shoots opened before (717674a8, kept by the 2026-12-03 tile import); the same folder opened again comes back with its decisions"
   },
   {
    "do": "waitFor",

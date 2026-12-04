@@ -220,6 +220,7 @@ def revert(tip, why, out):
     if PUSH:
         p = git("push", "-q", "origin", "hot/dev:refs/heads/hot/dev")
         pushed = "pushed" if p.returncode == 0 else "NOT pushed: " + p.stderr.strip()[-120:]
+    subprocess.run(["/usr/bin/python3", os.path.join(HOT, "Scripts/validator.py"), "ensure", "verify-revert"], capture_output=True, timeout=120)
     with open(os.path.join(LOOP, "landings.jsonl"), "a") as f:
         f.write(json.dumps({"sha": rev, "base": cur, "branch": "loop-revert", "by": "verify", "area": land.get("area", ""),
                             "revert_of": tip["sha"], "reverted_branch": branch, "at": now(), "why": why}) + "\n")
