@@ -2755,7 +2755,7 @@ class Component extends DCLogic {
   // The Reel's picture goes through the same looks as the Viewer (camera base, film, the clip's own, and the log preview):
   // the shot on show is drawn on one WebGL canvas every frame; without WebGL the videos show as they are.
   rlGlRef = el => { this.rlGlCv = el || null; if (el) this.rlDraw(); };
-  rlDraw() { const cv = this.rlGlCv, v = this.rlOn, s = v && v.rlShot, c = s && this.byId && this.byId[s.id]; if (!cv || !v || !c || v.readyState < 2 || !(v.videoWidth > 0)) return; const g = this.glOn(cv, 'rlGl'); this.rlGlOk = !!g && this.gradeRun(g, c, this.lookFull(c) || {}, v, 1); cv.style.opacity = this.rlGlOk ? '1' : '0'; this.rlFront(v); }
+  rlDraw() { if (this.edTwo) return; const cv = this.rlGlCv, v = this.rlOn, s = v && v.rlShot, c = s && this.byId && this.byId[s.id]; if (!cv || !v || !c || v.readyState < 2 || !(v.videoWidth > 0)) return; const g = this.glOn(cv, 'rlGl'); this.rlGlOk = !!g && this.gradeRun(g, c, this.lookFull(c) || {}, v, 1); cv.style.opacity = this.rlGlOk ? '1' : '0'; this.rlFront(v); }
   rlLook() { if (this.state.step === 'reel') this.rlDraw(); }
   rlAuRef = el => { this.rlAu = el || null; if (el && this.rlMu) el.src = this.rlMu.url; };
   rlMuRef = el => { this.rlMuEl = el || null; };
@@ -2769,7 +2769,7 @@ class Component extends DCLogic {
     if (Math.abs(v.currentTime - ct) > 0.03) { if (v.readyState >= 1) v.currentTime = ct; else v.addEventListener('loadedmetadata', () => { if (v.rlShot === s) v.currentTime = ct; }, {once:true}); }
     return true;
   }
-  rlFront(v) { this.rlOn = v; for (const x of [this.rlVa, this.rlVb]) if (x) x.style.opacity = x === v && !this.rlGlOk ? '1' : '0'; }
+  rlFront(v) { if (this.edTwo) return; this.rlOn = v; for (const x of [this.rlVa, this.rlVb]) if (x) x.style.opacity = x === v && !this.rlGlOk ? '1' : '0'; }
   rlShow() {
     const S = this.rlS || (this.rlS = this.rlShots()); if (!S.length || !this.rlVa) return;
     const t = Math.max(0, Math.min(this.rlLen(S) - 0.001, this.rlT || 0)), i = this.rlIdx(S, t), v = this.rlOn || this.rlVa, o = v === this.rlVa ? this.rlVb : this.rlVa;
@@ -2911,9 +2911,9 @@ class Component extends DCLogic {
   // the two frames either side of the edit while trimming or rolling: outgoing on the left, incoming on the right
   edTwoUp(on) {
     const pic = this.rlVa && this.rlVa.parentNode; if (!pic) return; const d = this.edDrag;
-    if (!on || !d) { if (pic.dataset.twoup) { delete pic.dataset.twoup; for (const v of [this.rlVa, this.rlVb]) { v.style.left = '0'; v.style.width = '100%'; } this.rlOn = null; this.rlShow(); } return; }
+    if (!on || !d) { if (pic.dataset.twoup) { delete pic.dataset.twoup; this.edTwo = false; for (const v of [this.rlVa, this.rlVb]) { v.style.left = '0'; v.style.width = '100%'; } this.rlOn = null; this.rlShow(); } return; }
     const S = this.rlS || [], i = d.g.op === 'in' ? d.g.i - 1 : d.g.i, a = S[i], b = S[i + 1] || (d.g.op === 'in' ? S[d.g.i] : null);
-    pic.dataset.twoup = '1'; if (this.rlGlCv) this.rlGlCv.style.opacity = '0';
+    pic.dataset.twoup = '1'; this.edTwo = true; if (this.rlGlCv) this.rlGlCv.style.opacity = '0';
     if (a) { this.rlLoad(this.rlVa, a, a.at + Math.max(0, a.len - 1 / 30)); this.rlVa.style.left = '0'; this.rlVa.style.width = '50%'; this.rlVa.style.opacity = '1'; }
     if (b) { this.rlLoad(this.rlVb, b, b.at); this.rlVb.style.left = '50%'; this.rlVb.style.width = '50%'; this.rlVb.style.opacity = '1'; }
   }
@@ -3065,7 +3065,7 @@ class Component extends DCLogic {
       tip:k ? 'Variant ' + this.rlLaneName(k) + ' · ↑ ↓ switch at the playhead' : 'Picks: the ranges picked in the Viewer · ↑ ↓ switch at the playhead', bg:k === on ? '#B8B3AB' : 'rgba(239,236,230,0.06)', fg:k === on ? '#1E1D1B' : '#B8B3AB'}));
     return {rlCuts, rlCutsOn:n > 1, rlH:Component.cutLay(n, on).H, rlVarGo:this.cutNew, rlVarOn:n < Component.CUT.max && !!(this.rlS && this.rlS.length),
       rlFoldOn:n - 1 > (on > 0 ? 1 : 0), rlFoldT:'Fold into ' + this.rlLaneName(on), rlFoldGo:this.cutFold, rlUnfoldOn:!!this.cutGone, rlUnfoldGo:this.cutUnfold,
-      rlCutKeys:n < 2 ? 'V makes a variant of this cut to try another order' : on ? '↑ ↓ cut · ⌫ drop · ⌥← ⌥→ move · [ ] trim · ⇧↑ ⇧↓ copy the shot to the lane above or below' : '↑ ↓ cut · ⇧↓ copies the shot into the lane below · V a new variant'};
+      rlCutKeys:(n < 2 ? 'V makes a variant of this cut to try another order' : on ? '↑ ↓ cut · ⌫ drop · ⌥← ⌥→ move · [ ] trim · ⇧↑ ⇧↓ copy the shot to the lane above or below' : '↑ ↓ cut · ⇧↓ copies the shot into the lane below · V a new variant') + ' · drag a shot\u2019s edge to trim, a cut to roll, a shot to move'};
   }
   // the start of the next (d 1) or last (d −1) stretch worth a look from the frame on show; false when there is none
   folJump(d) {
