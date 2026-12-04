@@ -5,26 +5,28 @@ copy to try alternatives side by side, wide like Audacity, and scrub. It's for c
 
 ## The primitive
 
-A cut holds shots and tracks. Today a cut is one lane of the Reel (`rlLanes`: Picks + the variants in `cutV`).
+A cut holds shots and tracks. The lanes are timeline's (ruled 2026-12-04: one copy, one model): the cut statement's
+lanes (`cutV`, Picks + the variants), ⌘D lane copy (`skHand` dup / ⇧⌘D remove), one undo step per change (`stmtDo`,
+`k:'cut'`), and each lane's song: `lane.song` (`{name, sha}`), Picks' in `cutSong.picks`. The track widget reads and
+writes that field and keeps nothing per lane of its own.
 
 ```
-Track = { src: song | clip sound | voice   (a song is keyed by sha256 of its bytes)
-          in, out          seconds of the song used
-          off              reel time the song's `in` plays at (0 = the reel's start)
-          gain             0…1, before the duck under speech
-          pins             on the shots: s.bars = m, the shot keeps m whole bars (P pins, ⇧P unpins)
-          layers           which rows are shown: wave beats bars phrases loud labels spec
-          fix              the owner's corrected beats for this song, if any }
+Track = { song   lane.song: {name, sha}   (sha256 of the file's bytes; the name → sha map in the statement's `tracks`
+                                           slot, `cutTracks.sha`, so Picks' and a reloaded lane's songs find theirs)
+          off    the song's offset (0 so far)
+          rows   which rows are shown: beats, your beats, bars, phrases, loudness, sounds, spectrogram
+          fix    the owner's corrected beats for this song, per song (not per lane) }
 ```
 
-- Each lane owns its track. Picks owns one too (`rlTr0`); a variant owns `v.tr`. A new variant copies its lane's track.
-- Saved with the session (`keepTake` → `tr`): the song's name and sha and the fields above. A song whose file is gone
-  after a reload says so on its row (`♪ name · not here`) until Music… finds it again.
-- One undo step per change (`k:'cut'`: the lanes, their tracks and the lane on show, before and after): choosing a
-  song, removing it, the beat snap, a pin, ⌘D, and the Reel's own edits (drop, move, trim, copy, fold). A corrected
-  beat is `k:'beats'` per song. Selection, zoom and scrub are not steps. ⌘Z / ⇧⌘Z work on the Reel.
-- Not yet: `gain` is kept but the mix still uses the Reel's level; pins to a time (only pins to bars so far).
-- The Reel's mix and Render read the lane on show's track. Nothing else changes: `reelGains`, `musicFrom = in`.
+- The songs this page holds: `this.songs[name]` (timeline's lookup, `stmtSongGo` → `rlMu`) and the same objects by
+  sha in `this.songBy`. A lane copied with ⌘D copies its `song`, so its track, rows and answer key follow with no
+  hook of the widget's.
+- Choosing a song (Music…, or a file dropped on a lane) or removing it is one `stmtDo` step. A corrected beat is
+  `k:'beats'` per song. Selection, zoom and scrub are not steps.
+- Dropped when the lanes became timeline's: pins of a shot to whole bars with the re-flow onto another song's bars
+  (P / ⇧P), and "Each lane from here" (⌥Space). Pins belong in the statement (engine's `pin:s3@bar5x2`); timeline's
+  bars are snap targets for every edge drag, and its compare puts two lanes side by side.
+- The Reel's mix and Render read the lane on show's song (`rlMu`).
 
 ## The widget (Reel ▸ under the lanes)
 
@@ -85,13 +87,9 @@ lanes never wait on analysis: what is there is drawn, the rest fills in.
 
 ## Replicate to test
 
-- **⌘D** duplicates the lane on show with its track (as V does, plus the track).
-- **Another song for a lane** (Music… on that lane, or a file dropped on its row) re-flows the lane: shots pinned to
-  bars move onto the new song's bars, and each shot's length is cut at the bar boundary nearest its own length (the
-  elastic part). Unpinned shots keep the beat snap as today. One undo step.
-- Lanes stack one above another, full width, each tagged with its song. **Each lane from here** (a button, ⌥Space)
-  plays every lane in turn from the playhead, for the loop (I O) or 8 s, so you can compare them by ear. The view and
-  the loop are reel time and stay when the lane changes. **Fold** keeps one, as today.
+Timeline's: ⌘D copies the lane on show with its song; another song for a lane (Music… on it, or a file dropped on its
+row) is that lane's `song`; the lanes stack, each tagged with its song; compare and fold. The widget shows the lane on
+show's song and follows ↑ ↓; the view and the I O loop are reel time and stay when the lane changes.
 
 ## The bridge (sound-sync owns the analysis)
 
@@ -103,6 +101,6 @@ short, integrated}, labels:[{a,b,kind,p}]}`. Any field may be missing. The page 
 
 1. Wide waveform + ruler + zoom + scrub (`Tests/web/skim-track-wave-browser.mjs`).
 2. Beats and bars rows from `beatsOf`.
-3. Per-lane tracks, ⌘D, song swap with the re-flow.
+3. Per-lane songs (now timeline's lane.song), the widget following the lane on show.
 4. Tap and drag to correct, plus the saved answer key.
 5. Native layers (both beat rows, phrases, loudness, labels) once `skimSound` lands.
