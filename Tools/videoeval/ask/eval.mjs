@@ -23,7 +23,7 @@ function schema() {
     if (k === 'enum') return { type: 'string', enum: sp.split('|') };
     if (k === 'int') return { type: 'integer' }; if (k === 'num') return { type: 'number' }; if (k === 'bool') return { type: 'boolean' };
     if (k === 'key') return { type: 'string', enum: SPEC.key.enum }; if (k === 'by') return {}; if (k === 'look') return { type: 'string', enum: SPEC.look };
-    if (k === 'toward') return { type: 'string', enum: SPEC.toward }; if (k === 'ref') return {}; return { type: 'string' }; };
+    if (k === 'toward' || k === 'away') return { anyOf: [{ type: 'string', enum: SPEC.toward }, { type: 'array', items: { type: 'string', enum: SPEC.toward }, minItems: 1, maxItems: 3 }] }; if (k === 'ref') return {}; return { type: 'string' }; };
   const ops = Object.entries(SPEC.ops).map(([n, o]) => ({ type: 'object', additionalProperties: false,
     properties: { op: { const: n }, ...(o.target ? { on: {} } : {}), ...Object.fromEntries(Object.entries(o.args).map(([k, v]) => [k, t(v)])) },
     required: ['op', ...(o.target ? ['on'] : []), ...Object.entries(o.args).filter(([, v]) => v.endsWith('!')).map(([k]) => k)] }));

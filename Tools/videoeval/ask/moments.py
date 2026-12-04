@@ -8,8 +8,8 @@ Everything stays on this Mac: frames go to 127.0.0.1 only (the SigLIP server, LM
     python3 Tools/videoeval/ask/moments.py embed                 # frames/<clip>/<n>.jpg → emb.npz (n-1 = second in the clip)
     python3 Tools/videoeval/ask/moments.py describe              # every frame → {caption, things, action, place, light} (VLM)
     python3 Tools/videoeval/ask/moments.py propose               # queries.json: ~60 queries + ranges from the descriptions (UNVERIFIED)
-    python3 Tools/videoeval/ask/moments.py search [--k 24]       # SigLIP top-k + VLM verify per query → P/R vs queries.json
-    python3 Tools/videoeval/ask/moments.py score                 # moment-level P/R, ±2 s, search-only vs search + verify
+    python3 Tools/videoeval/ask/moments.py search [--expand]     # SigLIP top-k + VLM verify per query (+ the rest of each clip with a yes)
+    python3 Tools/videoeval/ask/moments.py score [--run f]       # moment P/R ±2 s vs the VLM labels and the owner's marks (verify.json)
     python3 Tools/videoeval/ask/moments.py sheet                 # verify sheet (HTML) for the owner: each query's ranges as frames
 
 Ground truth here is the VLM's own per-frame description, matched to the query's words: it is a proposal, marked
@@ -182,88 +182,187 @@ def build_queries(a):
 
 
 VERIFY = 'Does this video frame show {q}? Answer yes or no.'
+CACHE = EV / 'verify-cache.jsonl'  # {q, clip, sec, yes, ms}: one VLM answer per (query, frame), reused by every later run
+
+
+def load_cache():
+    """The verify answers so far. Seeded once from the first k96 run (its yes frames, and its candidates without a yes as no)."""
+    import numpy as np
+    if not CACHE.exists():
+        first = EV / 'search-2026-12-04-k96.json'
+        if first.exists():
+            run = json.load(open(first)); Z = np.load(EV / 'emb.npz'); keep = Z['sec'] % STRIDE == 0
+            E, C, S = Z['emb'][keep], Z['clip'][keep], Z['sec'][keep]
+            t = post(SIG + '/text', {'texts': [r['q'] for r in run['rows']]}); T = np.array(t['emb'], dtype='float32')
+            with open(CACHE, 'w') as f:
+                for j, r in enumerate(run['rows']):
+                    yes = {tuple(x) for x in r['yes']}
+                    for i in np.argsort(-(E @ T[j]))[:r['cands']]:
+                        k = (str(C[i]), int(S[i]))
+                        f.write(json.dumps({'q': r['q'], 'clip': k[0], 'sec': k[1], 'yes': k in yes, 'ms': None, 'seed': 'k96'}) + '\n')
+    out = {}
+    for l in open(CACHE) if CACHE.exists() else []:
+        r = json.loads(l); out[(r['q'], r['clip'], r['sec'])] = r['yes']
+    return out
+
+
+# Post-processing, fixed by 2-fold cross-validation over the 51 queries (both folds chose the same values; the scratch
+# studies of 2026-12-04, on the k96 run and then on the clip-top 2 + expand run). A yes counts when its own SigLIP prob is
+# ≥ max(yes_abs, yes_rel × the query's best frame); verified frames grow into neighbours (±4 s) whose 5-frame smoothed
+# prob is ≥ grow_p and that the VLM didn't say no to; frames ≤ gap s apart merge; a moment needs min_yes verified frames.
+# SigLIP-only: smoothed prob ≥ sig_p, merged at sig_gap.
+POST = {'w': 5, 'yes_abs': 0.002, 'yes_rel': 0.01, 'grow_p': 0.002, 'gap': 8, 'min_yes': 2, 'sig_p': 0.01, 'sig_gap': 16}
+
+
+def smooth(p, C, S, w):
+    import numpy as np
+    out = p.copy()
+    for c in set(C.tolist()):
+        I = np.where(C == c)[0]; I = I[np.argsort(S[I])]
+        out[I] = np.convolve(np.pad(p[I], (w // 2, w // 2), mode='edge'), np.ones(w) / w, 'valid')
+    return out
+
+
+def merge(frames, gap):
+    """(clip, sec) frames → moments (clip, in, out): neighbours ≤ gap s apart join."""
+    out = []
+    for c, s_ in sorted(set(frames)):
+        if out and out[-1][0] == c and s_ - out[-1][2] <= gap:
+            out[-1][2] = s_ + STRIDE
+        else:
+            out.append([c, s_, s_ + STRIDE])
+    return [tuple(m) for m in out]
 
 
 def search(a):
+    """SigLIP ranks every frame; the VLM answers yes / no on the candidates (global: p ≥ pc, kmin…k), then, with --expand, on
+    the rest of each clip that got a yes (frames with p ≥ --lo, best first, at most --per-clip). --clip-top N adds each clip's
+    best N frames to the first stage, so a broad query reaches clips the global top-k never ranks. Answers are cached."""
     import numpy as np
     Z = np.load(EV / 'emb.npz'); keep = Z['sec'] % STRIDE == 0
     E, C, S = Z['emb'][keep], Z['clip'][keep], Z['sec'][keep]
     Q = [q for q in json.load(open(EV / 'queries.json')) if q.get('aspect', 'frame') == 'frame' and q['seconds']]
-    files = {(c, s): FR / c / f'{s + 1:04d}.jpg' for c, s in zip(C, S)}
-    rows, lat = [], {'text_ms': [], 'rank_ms': [], 'verify_ms': [], 'query_ms': []}
-    for q in Q:
-        t0 = time.perf_counter()
-        t = post(SIG + '/text', {'texts': [q['q']]})
-        tq = (time.perf_counter() - t0) * 1000
-        t1 = time.perf_counter()
-        sim = E @ np.array(t['emb'][0], dtype='float32')
-        prob = 1 / (1 + np.exp(-(sim * t['scale'] + t['bias'])))
-        kq = max(a.kmin, min(a.k, int((prob >= a.pc).sum())))  # candidates: p ≥ pc, at least kmin, at most k
-        order = np.argsort(-sim)[:kq]
-        tr = (time.perf_counter() - t1) * 1000
-        t2 = time.perf_counter()
-        with ThreadPoolExecutor(4) as ex:
-            ans = list(ex.map(lambda i: vlm(files[(C[i], int(S[i]))], VERIFY.format(q=q['q']), 4), order))
-        tv = (time.perf_counter() - t2) * 1000
-        gt = {(c, s) for c, R in q['ranges'].items() for a_, b in R for s in range(a_, b, STRIDE)}
-        top = [(str(C[i]), int(S[i])) for i in order]
-        yes = [x for x, (txt, _) in zip(top, ans) if txt.strip().lower().startswith('yes')]
-        sig = [(str(C[i]), int(S[i])) for i in np.where(prob >= a.p)[0]]
-        rec = lambda P: {'tp': len(set(P) & gt), 'fp': len(set(P) - gt), 'fn': len(gt - set(P))}
-        lat['text_ms'].append(tq); lat['rank_ms'].append(tr); lat['verify_ms'].append(tv); lat['query_ms'].append(tq + tr + tv)
-        rows.append({'q': q['q'], 'gt': len(gt), 'cands': int(kq), 'verified': rec(yes), 'topk': rec(top), 'siglip_p': rec(sig), 'yes': yes, 'ms': round(tq + tr + tv)})
-        print(f"{q['q'][:28]:28} gt {len(gt):3}  verify tp {rows[-1]['verified']['tp']:2} fp {rows[-1]['verified']['fp']:2} fn {rows[-1]['verified']['fn']:3}  {rows[-1]['ms']} ms", flush=True)
+    files = {(str(c), int(s)): FR / str(c) / f'{int(s) + 1:04d}.jpg' for c, s in zip(C, S)}
+    cache = load_cache(); fc = open(CACHE, 'a')
+    rows, lat = [], {'text_ms': [], 'rank_ms': [], 'verify_ms': [], 'expand_ms': [], 'expand_new': []}
 
-    def pr(key):
-        tp = sum(r[key]['tp'] for r in rows); fp = sum(r[key]['fp'] for r in rows); fn = sum(r[key]['fn'] for r in rows)
-        P = tp / (tp + fp) if tp + fp else 0; R = tp / (tp + fn) if tp + fn else 0
-        macroP = sum(r[key]['tp'] / max(1, r[key]['tp'] + r[key]['fp']) for r in rows) / len(rows)
-        macroR = sum(r[key]['tp'] / max(1, r[key]['tp'] + r[key]['fn']) for r in rows) / len(rows)
-        return {'P': round(P, 3), 'R': round(R, 3), 'macroP': round(macroP, 3), 'macroR': round(macroR, 3)}
-    q = lambda L, p: round(sorted(L)[min(len(L) - 1, int(p * len(L)))], 1)
-    rep = {'queries': len(rows), 'k': a.k, 'kmin': a.kmin, 'pc': a.pc, 'cands_mean': round(sum(r['cands'] for r in rows) / len(rows), 1), 'siglip_p': a.p, 'frames': int(len(C)), 'unit': f'frames every {STRIDE} s',
-           'verified': pr('verified'), 'topk_unverified': pr('topk'), 'siglip_threshold': pr('siglip_p'),
-           'latency': {k: {'p50': q(v, .5), 'p95': q(v, .95)} for k, v in lat.items()}, 'gt': 'UNVERIFIED (VLM describe + word match)'}
-    out = EV / f"search-{time.strftime('%Y-%m-%d')}-k{a.k}.json"
+    def ask(q, keys):
+        new = [k for k in keys if (q, *k) not in cache]
+        t = time.perf_counter()
+        def one(k):  # one retry (LM Studio answers 500 while another session loads a model); a frame still failing stays unasked
+            for i in range(2):
+                try:
+                    return vlm(files[k], VERIFY.format(q=q), 4)
+                except Exception:
+                    time.sleep(5)
+            return None
+        with ThreadPoolExecutor(4) as ex:
+            ans = list(ex.map(one, new))
+        for k, x in zip(new, ans):
+            if x is None:
+                continue
+            txt, ms = x
+            cache[(q, *k)] = txt.strip().lower().startswith('yes')
+            fc.write(json.dumps({'q': q, 'clip': k[0], 'sec': k[1], 'yes': cache[(q, *k)], 'ms': round(ms)}) + '\n'); fc.flush()
+        return (time.perf_counter() - t) * 1000, len(new)
+    for q in Q:
+        t0 = time.perf_counter(); t = post(SIG + '/text', {'texts': [q['q']]}); tq = (time.perf_counter() - t0) * 1000
+        t1 = time.perf_counter()
+        sim = E @ np.array(t['emb'][0], dtype='float32'); prob = 1 / (1 + np.exp(-(sim * t['scale'] + t['bias'])))
+        kq = max(a.kmin, min(a.k, int((prob >= a.pc).sum()))); order = np.argsort(-sim)[:kq]
+        tr = (time.perf_counter() - t1) * 1000
+        cands = [(str(C[i]), int(S[i])) for i in order]
+        if a.clip_top:  # top-k per clip, not only global: every clip's best frames, so a broad query reaches every clip
+            for c in sorted(set(C.tolist())):
+                I = np.where(C == c)[0]; I = I[np.argsort(-sim[I])][:a.clip_top]
+                cands += [(c, int(S[i])) for i in I if prob[i] >= a.clip_lo and (c, int(S[i])) not in cands]
+        tv, _ = ask(q['q'], cands)
+        te = nn = 0
+        if a.expand:
+            hit = {c for c, s_ in cands if cache.get((q['q'], c, s_))}
+            more = []
+            for c in sorted(hit):
+                I = np.where(C == c)[0]; I = I[np.argsort(-sim[I])]
+                more += [(c, int(S[i])) for i in I if prob[i] >= a.lo and (c, int(S[i])) not in cands][:a.per_clip]
+            te, nn = ask(q['q'], more); cands += more
+        cands = [k for k in cands if (q['q'], *k) in cache]
+        yes = [k for k in cands if cache[(q['q'], *k)]]
+        lat['text_ms'].append(tq); lat['rank_ms'].append(tr); lat['verify_ms'].append(tv); lat['expand_ms'].append(te); lat['expand_new'].append(nn)
+        rows.append({'q': q['q'], 'cands': int(kq), 'asked': len(cands), 'yes': yes, 'no': [k for k in cands if k not in yes]})
+        print(f"{q['q'][:28]:28} asked {len(cands):3} yes {len(yes):3}  new {nn:3} {round(te)} ms", flush=True)
+    qt = lambda L, p: round(sorted(L)[min(len(L) - 1, int(p * len(L)))], 1)
+    rep = {'queries': len(rows), 'k': a.k, 'kmin': a.kmin, 'pc': a.pc, 'clip_top': a.clip_top, 'clip_lo': a.clip_lo, 'expand': a.expand, 'lo': a.lo, 'per_clip': a.per_clip,
+           'asked_mean': round(sum(r['asked'] for r in rows) / len(rows), 1), 'frames': int(len(C)), 'unit': f'frames every {STRIDE} s',
+           'latency': {k: {'p50': qt(v, .5), 'p95': qt(v, .95)} for k, v in lat.items()},
+           'latency_note': 'verify_ms counts only answers not already cached (the k96 seed has none); expand_ms is the second stage alone'}
+    out = EV / f"search-{time.strftime('%Y-%m-%d')}-k{a.k}{f'-clip{a.clip_top}' if a.clip_top else ''}{'-expand' if a.expand else ''}.json"
     json.dump({'report': rep, 'rows': rows}, open(out, 'w'), indent=1)
-    print(json.dumps(rep, indent=1))
+    print(json.dumps(rep, indent=1)); print(out)
+
+
+def load_marks():
+    """The owner's marks (verify.json from the sheet) → {query: [(clip, in, out)]} of ranges marked yes, plus missing ranges."""
+    f = EV / 'verify.json'
+    if not f.exists():
+        return None
+    v = json.load(open(f)); Q = json.load(open(EV / 'queries.json')); out = {q['q']: [] for q in Q}
+    for k, ans in v.items():
+        if k.startswith('miss:'):
+            q = Q[int(k[5:])]['q']
+            for part in re.split(r'\s*,\s*', ans.strip()):
+                m = re.match(r'(\S+)\s+(\d+)\s*-\s*(\d+)', part)
+                if m:
+                    out[q].append((m.group(1), int(m.group(2)), int(m.group(3))))
+        elif ans == 'yes':
+            i, c, r = k.split(':'); x, y = r.split('-')
+            out[Q[int(i)]['q']].append((c, int(x), int(y)))
+    marked = {int(k.split(':')[0]) for k in v if not k.startswith('miss:')}
+    return {Q[i]['q']: out[Q[i]['q']] for i in marked}  # only queries the owner went through
 
 
 def score(a):
-    """Moment-level P/R from the newest search run: predicted frames → moments (runs on the 2 s grid); a predicted moment is
-    right if it overlaps a proposed range of the same clip within ±tol s, a proposed range is found if a predicted moment
-    does. Search-only (SigLIP p ≥ --p) and search + verify, side by side."""
+    """Moment-level P/R of a search run (--run, default the newest): a predicted moment is right if it overlaps a range of the
+    same clip within ±tol s; a range is found if a predicted moment does. Against the VLM labels (queries.json) and, once
+    verify.json exists, against the owner's marks. SigLIP only vs SigLIP + verify, with the fixed post-processing (POST)."""
     import numpy as np
-    run = json.load(open(sorted(EV.glob('search-*.json'))[-1]))
+    rf = Path(a.run) if a.run else sorted(EV.glob('search-*.json'), key=lambda p: p.stat().st_mtime)[-1]
+    run = json.load(open(rf))
     Z = np.load(EV / 'emb.npz'); keep = Z['sec'] % STRIDE == 0
     E, C, S = Z['emb'][keep], Z['clip'][keep], Z['sec'][keep]
     Q = {q['q']: q for q in json.load(open(EV / 'queries.json'))}
     t = post(SIG + '/text', {'texts': [r['q'] for r in run['rows']]})
     T = np.array(t['emb'], dtype='float32'); prob = 1 / (1 + np.exp(-((E @ T.T) * t['scale'] + t['bias'])))
-    tol = a.tol
+    tol = a.tol; near = lambda m, n: m[0] == n[0] and m[1] - tol < n[2] and n[1] - tol < m[2]
+    key = lambda i: (str(C[i]), int(S[i]))
+    sig, ver, raw = {}, {}, {}
+    for j, r in enumerate(run['rows']):
+        ps = smooth(prob[:, j], C, S, POST['w'])
+        sig[r['q']] = merge([key(i) for i in np.where(ps >= POST['sig_p'])[0]], POST['sig_gap'])
+        yes0 = {tuple(x) for x in r['yes']}; no = {tuple(x) for x in r.get('no', [])}
+        pos = {key(i): i for i in range(len(C))}; bar = max(POST['yes_abs'], POST['yes_rel'] * prob[:, j].max())
+        yes = {f for f in yes0 if prob[pos[f], j] >= bar}
+        grow = {key(i) for i in np.where(ps >= POST['grow_p'])[0]} - no
+        grow = {f for f in grow if any((f[0], f[1] + d) in yes for d in (-4, -2, 2, 4))}
+        ver[r['q']] = [m for m in merge(yes | grow, POST['gap']) if sum(1 for f in yes if f[0] == m[0] and m[1] <= f[1] < m[2]) >= POST['min_yes']]
+        raw[r['q']] = merge(yes0, STRIDE - 1)  # every yes alone, no filter, smoothing or merging (the first report's form)
 
-    def moments(frames):
-        by = {}
-        for c, s_ in frames:
-            by.setdefault(c, []).append(s_)
-        return [(c, x, y) for c, L in by.items() for x, y in ranges(L)]
-    near = lambda m, n: m[0] == n[0] and m[1] - tol < n[2] and n[1] - tol < m[2]
-
-    def pr(pred_frames_by_q):
+    def pr(pred, truth):
         tp = fp = found = total = 0; per = []
-        for r in run['rows']:
-            gt = [(c, x, y) for c, R in Q[r['q']]['ranges'].items() for x, y in R]
-            pm = moments(pred_frames_by_q[r['q']])
-            ok = sum(any(near(m, g) for g in gt) for m in pm); hit = sum(any(near(g, m) for m in pm) for g in gt)
-            tp += ok; fp += len(pm) - ok; found += hit; total += len(gt)
-            per.append((r['q'], ok, len(pm), hit, len(gt)))
-        return {'P': round(tp / max(1, tp + fp), 3), 'R': round(found / max(1, total), 3), 'pred_moments': tp + fp, 'gt_moments': total}, per
-    sig = {r['q']: [(str(C[i]), int(S[i])) for i in np.where(prob[:, j] >= a.p)[0]] for j, r in enumerate(run['rows'])}
-    ver = {r['q']: [tuple(x) for x in r['yes']] for r in run['rows']}
-    out = {'tol_s': tol, 'siglip_only': pr(sig)[0], 'siglip_plus_verify': pr(ver)[0], 'frame_level': {k: run['report'][k] for k in ('siglip_threshold', 'verified')},
-           'latency': run['report']['latency'], 'per_query_verify': pr(ver)[1]}
-    json.dump(out, open(EV / f"score-{time.strftime('%Y-%m-%d')}.json", 'w'), indent=1)
-    print(json.dumps({k: v for k, v in out.items() if k != 'per_query_verify'}, indent=1))
+        for q, gt in truth.items():
+            if q not in pred:
+                continue
+            pm = pred[q]; ok = sum(any(near(m, g) for g in gt) for m in pm); hit = sum(any(near(g, m) for m in pm) for g in gt)
+            tp += ok; fp += len(pm) - ok; found += hit; total += len(gt); per.append((q, ok, len(pm), hit, len(gt)))
+        return {'P': round(tp / max(1, tp + fp), 3), 'R': round(found / max(1, total), 3), 'pred_moments': tp + fp, 'gt_moments': total, 'queries': len(per)}, per
+    labels = {q: [(c, x, y) for c, R in Q[q]['ranges'].items() for x, y in R] for q in sig}
+    out = {'run': run['report'], 'tol_s': tol, 'post': POST,
+           'vs_labels': {'siglip_only': pr(sig, labels)[0], 'siglip_plus_verify': pr(ver, labels)[0], 'verify_unmerged': pr(raw, labels)[0]},
+           'per_query_verify': pr(ver, labels)[1]}
+    marks = load_marks()
+    if marks:
+        out['vs_owner'] = {'siglip_only': pr(sig, marks)[0], 'siglip_plus_verify': pr(ver, marks)[0], 'verify_unmerged': pr(raw, marks)[0]}
+    json.dump(out, open(EV / ('score-' + rf.stem.removeprefix('search-') + '-post.json'), 'w'), indent=1)
+    print(json.dumps({k: v for k, v in out.items() if k not in ('per_query_verify', 'run')}, indent=1))
 
 
 def sheet(a):
@@ -304,5 +403,11 @@ if __name__ == '__main__':
     ap.add_argument('--p', type=float, default=0.03, help='SigLIP-only baseline: frames with sigmoid prob ≥ p')
     ap.add_argument('--pc', type=float, default=0.01, help='verify candidates: SigLIP prob ≥ pc')
     ap.add_argument('--kmin', type=int, default=16)
+    ap.add_argument('--expand', action='store_true', help='search: verify the rest of every clip that got a yes')
+    ap.add_argument('--lo', type=float, default=0.0005, help='expand: frames with SigLIP prob ≥ lo')
+    ap.add_argument('--per-clip', type=int, default=24, help='expand: at most this many more frames per clip')
+    ap.add_argument('--clip-top', type=int, default=0, help='search: also verify each clip\'s best N frames')
+    ap.add_argument('--clip-lo', type=float, default=0.0002, help='clip-top: only frames with SigLIP prob ≥ this')
+    ap.add_argument('--run', help='score: a search-*.json (default the newest)')
     a = ap.parse_args()
     {'embed': embed, 'describe': describe, 'propose': propose, 'queries': build_queries, 'search': search, 'score': score, 'sheet': sheet}[a.cmd](a)
