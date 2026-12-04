@@ -1,0 +1,65 @@
+// lumina-motion.js: the canvas's one motion formula (owner 2026-12-03: "manipulate stacks in spring like elastic fashion";
+// "it feels jerkey and not very formulaic"). One damped spring, three named stiffnesses and nothing else:
+//   snap    ≈ 180 ms   a press, a lift, a hover: small things that answer the hand
+//   settle  ≈ 320 ms   layout: tiles and rows moving to new places (FLIP), stacks fanning and folding, the sweep
+//   soft    ≈ 450 ms   big or far things: a group sliding in, a pane, a band
+// Each is ζ = 0.8 (≈ 1.5 % overshoot), its time the time to be within 0.2 % of the place. Interruptible: a new move starts
+// from where the old one is, with its speed (retargeting, never stacking). Reduced motion: no movement, crossfades only.
+// It runs on the compositor (Web Animations, a CSS linear() easing sampled from the spring, transform and opacity only).
+// Nothing else on the canvas animates with its own duration or ease: use these.
+//
+//   M.SPRINGS                          {snap, settle, soft}: {ms, zeta, omega}
+//   M.reduced()                        reduced motion (the Mac's setting, or window.luminaMotionOff)
+//   M.at(t, o) → {x, v}                the spring 0 → 1 at t s: position and speed; o = {spring, v0 (distances per s)}
+//   M.ms(o)                            its duration (o.spring, default settle)
+//   M.easing(o)                        the linear() easing (cached per spring and starting speed)
+//   M.css(prop, spring)                a CSS transition on the spring: 'height 320ms linear(…)'
+//   M.move(node, dx, dy, o)            FLIP: from (dx, dy) px off to where it is. o: spring, v {x,y} px/s (default: the speed
+//                                      its running move had), s [sx, sy] scale to start from, op opacity to start from, delay ms
+//   M.enter(node, o) / M.exit(node, o) a new tile fades and scales in from 0.96; a removed one scales to 0.96 and fades out
+//                                      (exit holds its end: the caller removes the node, or passes o.done)
+//   M.lift(node, on)                   pressed: 1.02 and a shadow on snap; off: back
+//   M.stagger(i, n)                    the delay of the i-th of n in a fan: 25 ms each, the whole at most 250 ms
+//   M.speed(node) → {x, y}             the speed (px/s) of its running move now
+//   M.stop(node)                       cancel its move (it is at its place)
+//   M.rubber(over, limit, c)           rubber band: past the end a pull of `over` px shows as less and less
+//   M.settle(pos, v, a, b)             release (a < b): a flick over 400 px/s goes its way; slower, the end its momentum nears
+//   M.stats()                          {moves, interrupted, reduced}
+(function (root) {
+  'use strict';
+  const Z = 0.8, mk = ms => ({ ms, zeta: Z, omega: Math.log(500) / (Z * ms / 1000) });
+  const SPRINGS = { snap: mk(180), settle: mk(320), soft: mk(450) }, STEPS = 32;
+  const live = new WeakMap(), cache = new Map(), st = { moves: 0, interrupted: 0 };
+  const mq = root.matchMedia ? root.matchMedia('(prefers-reduced-motion: reduce)') : null;
+  const reduced = () => !!(root.luminaMotionOff || (mq && mq.matches));
+  const SP = o => SPRINGS[(o && o.spring) || 'settle'] || SPRINGS.settle;
+  function at(t, o) { const p = SP(o), v0 = (o && o.v0) || 0, z = p.zeta, w = p.omega, wd = w * Math.sqrt(1 - z * z), e = Math.exp(-z * w * t), c = Math.cos(wd * t), s = Math.sin(wd * t), B = (v0 - z * w) / wd;
+    return { x: 1 - e * (c - B * s), v: z * w * e * (c - B * s) + e * (wd * s + B * wd * c) }; }
+  const ms = o => SP(o).ms;
+  function easing(o) { const name = (o && o.spring) || 'settle', v0 = Math.max(-40, Math.min(40, (o && o.v0) || 0)), key = name + '|' + v0.toFixed(1); let e = cache.get(key); if (e) return e;
+    const T = ms(o) / 1000, pts = []; for (let i = 1; i <= STEPS; i++) pts.push(i === STEPS ? '1' : (Math.round(at(T * i / STEPS, { spring: name, v0 }).x * 10000) / 10000) + ' ' + (Math.round(i / STEPS * 10000) / 100) + '%');
+    e = 'linear(0, ' + pts.join(', ') + ')'; if (cache.size > 300) cache.clear(); cache.set(key, e); return e; }
+  const css = (prop, spring) => reduced() ? prop + ' 1ms' : prop + ' ' + ms({ spring }) + 'ms ' + easing({ spring });
+  function speed(n) { const L = live.get(n); if (!L || !L.a || L.a.playState !== 'running' || !L.d) return { x: 0, y: 0 }; const t = Math.max(0, ((L.a.currentTime || 0) - L.delay) / 1000); if (t >= L.T) return { x: 0, y: 0 };
+    const v = at(t, L.o).v; return { x: -L.dx * v, y: -L.dy * v }; }   // offset = d·(1 − x(t)) → speed = −d·x'(t)
+  function stop(n) { const L = live.get(n); if (L && L.a) { if (L.a.playState === 'running') st.interrupted++; try { L.a.cancel(); } catch (_) {} } live.delete(n); }
+  function run(n, kf, o, rec) { const a = n.animate(kf, { duration: ms(o), easing: easing(o), delay: o.delay || 0, fill: o.fill || (o.delay ? 'backwards' : 'none') }); st.moves++;
+    live.set(n, { a, T: ms(o) / 1000, delay: o.delay || 0, o, ...rec }); a.addEventListener('finish', () => { const L = live.get(n); if (L && L.a === a && !o.fill) live.delete(n); }); return a; }
+  function move(n, dx, dy, o) { o = { ...(o || {}) }; if (!n || !n.animate) return null; const v = o.v || speed(n); stop(n); const dist = Math.hypot(dx, dy);
+    if (reduced()) { if (o.op == null) return null; return run(n, [{ opacity: o.op }, { opacity: 1 }], { spring: 'snap' }, { d: false }); }   // reduced: no movement, a crossfade at most
+    if (dist < 0.5 && !o.s && o.op == null) return null;
+    o.v0 = dist > 0.5 ? -(v.x * dx + v.y * dy) / (dist * dist) : 0;   // its speed toward the place, in distances per second
+    const f = { transform: 'translate(' + dx + 'px,' + dy + 'px)' + (o.s ? ' scale(' + o.s[0] + ',' + o.s[1] + ')' : '') }, t = { transform: 'none' };
+    if (o.op != null) { f.opacity = o.op; t.opacity = 1; }
+    return run(n, [f, t], o, { dx, dy, d: true }); }
+  function enter(n, o) { o = o || {}; if (!n || !n.animate) return null; stop(n); return reduced() ? run(n, [{ opacity: 0 }, { opacity: 1 }], { spring: 'snap', delay: o.delay }, {}) : run(n, [{ opacity: 0, transform: 'scale(0.96)' }, { opacity: 1, transform: 'none' }], { spring: o.spring || 'settle', delay: o.delay }, {}); }
+  function exit(n, o) { o = o || {}; if (!n || !n.animate) return null; stop(n); const a = reduced() ? run(n, [{ opacity: 1 }, { opacity: 0 }], { spring: 'snap', fill: 'forwards' }, {}) : run(n, [{ opacity: 1, transform: o.from || 'none' }, { opacity: 0, transform: (o.to ? o.to + ' ' : '') + 'scale(0.96)' }], { spring: o.spring || 'settle', delay: o.delay, fill: 'forwards' }, {});
+    if (o.done) { a.onfinish = a.oncancel = o.done; } return a; }
+  function lift(n, on) { if (!n || !n.animate || reduced()) return null; const L = live.get(n), cur = !!(L && L.lift);
+    if (!!on === cur) return null; stop(n); const up = { transform: 'scale(1.02)', boxShadow: '0 6px 18px rgba(0,0,0,0.5)' }, dn = { transform: 'none', boxShadow: '0 0 0 rgba(0,0,0,0)' };
+    return run(n, on ? [dn, up] : [up, dn], { spring: 'snap', fill: on ? 'forwards' : undefined }, { lift: !!on }); }
+  const stagger = (i, n) => Math.round(i * Math.min(25, 250 / Math.max(1, n - 1)));
+  function rubber(over, limit, c) { c = c || 0.55; const s = over < 0 ? -1 : 1, a = Math.abs(over); return s * limit * (1 - 1 / (a * c / limit + 1)); }
+  function settle(pos, v, a, b) { v = v || 0; if (Math.abs(v) > 400) return v > 0 ? b : a; const proj = pos + v * 0.2; return Math.abs(proj - a) <= Math.abs(proj - b) ? a : b; }
+  root.LuminaMotion = { SPRINGS, at, ms, easing, css, move, enter, exit, lift, stagger, speed, stop, rubber, settle, reduced, stats: () => ({ ...st, reduced: reduced() }) };
+})(typeof window !== 'undefined' ? window : globalThis);

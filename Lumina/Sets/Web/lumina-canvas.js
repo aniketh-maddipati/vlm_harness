@@ -649,6 +649,76 @@ class Canvas {
     if(window.luminaCanvas) Object.assign(window.luminaCanvas,{view:(kind,set,o)=>this.tvOpen(kind,set,o),viewNow:()=>this.tvNow(),viewClose:all=>this.tvClose(all)});   // a temporary view on a set: view('strip', ids|'these'), view(null) backs out
     if(window.luminaCanvas) Object.assign(window.luminaCanvas,{jobs:()=>this.jbList(),job:id=>this.jbView(String(id)),cancel:id=>this.jbCancel(String(id))});   // ask jobs (SPEC §7b): jobs() for the dock's chips, job(id) = a click on one, cancel(id) = esc on one; 'luminaJobs' events on window   // a temporary view on a set: view('strip', ids|'these'), view(null) backs out
   }
+  // ——— elastic stacks (owner 2026-12-03: "manipulate stacks in spring like elastic fashion"), on window.LuminaMotion's spring.
+  // A folded stack's right edge pulled right fans its frames out of the cover and pushes the rest of its line aside; past the
+  // fan's length the pull rubber-bands. Release opens it, or springs it back, by where the pull's momentum would carry it.
+  // An open stack's last frame's edge pulled left draws the frames together onto the first; release folds it or they spring
+  // back. A pinch over a stack does the same (out opens a folded one, in folds an open one). Keys, clicks and asks open and
+  // fold on the same spring (stackFlip → flipTake {fan, fold}). Esc mid-pull springs it back; nothing changes.
+  stMotion(){ return window.LuminaMotion||null; }
+  stackFlip(from,to){ if(this._stFlip) return; this.flipTake({fan:to||null,fold:from||null}); }   /* held keys skip it (flipTake waits for the key queue); a fold mid-open takes the springs over where they are */
+  stBegin(c){ const M=this.stMotion(), el=this.scrollRef.current, g=c&&this.data.G[c.gid]; if(!M||!el||!g||this.state.view!=='cull'||this.state.large) return null;
+    const er=el.getBoundingClientRect(), D={c,g,gid:c.gid,M,el,er,opening:c.t==='stack',s:0,smp:[],neigh:[],cards:[],frames:[],m:0};
+    if(D.opening){ const cn=el.querySelector('[data-lumina="stack"][data-id="'+CSS.escape(c.gid)+'"]'); if(!cn) return null; const r=(cn.firstElementChild||cn).getBoundingClientRect(), top=cn.getBoundingClientRect().top; D.r=r;
+      const fr=g.frames.filter(f=>f.id!==cn.dataset.tile); D.m=Math.min(fr.length,6); if(!D.m) return null;
+      D.W=Math.max(r.width*0.9,Math.min(fr.length*(r.width+8),Math.max(r.width,er.right-r.right-16),r.width*4));   /* the fan's length: its frames side by side, at most to the line's end */
+      const ov=D.ov=document.createElement('div'); ov.setAttribute('aria-hidden','true'); ov.setAttribute('data-lumina','stack-stretch'); ov.style.cssText='position:fixed;left:'+er.left+'px;top:'+er.top+'px;width:'+er.width+'px;height:'+er.height+'px;overflow:hidden;pointer-events:none;z-index:4'; document.body.appendChild(ov);
+      for(let k=D.m-1;k>=0;k--){ const f=fr[k], im=document.createElement('div'), src=f.sm||f.src||''; im.setAttribute('data-peek',f.id); im.style.cssText='position:absolute;left:'+(r.left-er.left)+'px;top:'+(r.top-er.top)+'px;width:'+r.width+'px;height:'+r.height+'px;border-radius:3px;background:#3C3836 center/cover no-repeat;box-shadow:0 2px 10px rgba(0,0,0,0.45);opacity:0;will-change:transform'; if(src) im.style.backgroundImage='url("'+String(src).replace(/"/g,'%22')+'")'; ov.appendChild(im); D.cards[k]={n:im,id:f.id,k:k+1}; }
+      el.querySelectorAll('[data-tile]').forEach(n=>{ if(n===cn) return; const b=n.getBoundingClientRect(); if(Math.abs(b.top-top)<2&&b.left>=r.right-1){ n.style.willChange='transform'; D.neigh.push(n); } });   /* the rest of its line, pushed aside */
+    } else { const ids=new Set(g.frames.map(f=>f.id)), F=[]; el.querySelectorAll('[data-tile]').forEach(n=>{ if(!ids.has(n.dataset.tile)) return; const b=n.getBoundingClientRect(); F.push({n,x:b.left,y:b.top}); }); if(F.length<2) return null;
+      const f0=F.find(f=>f.n.dataset.tile===g.frames[0].id)||F[0];   /* drawn together onto the stack's first frame, where its cover will be */ D.frames=F.map(f=>({...f,dx:f0.x-f.x,dy:f0.y-f.y})); D.W=Math.max(60,...D.frames.map(f=>Math.hypot(f.dx,f.dy))); }
+    return D; }
+  // raw: the pointer's travel in px (right + opens a folded stack, left − folds an open one); shown rubber-banded
+  stSet(D,raw,t){ const M=D.M, W=D.W, pull=D.opening?raw:-raw, q=pull<=0?M.rubber(pull,18):pull<=W?pull:W+M.rubber(pull-W,W*0.35);
+    D.q=q; D.smp.push([q,t||performance.now()]); if(D.smp.length>6) D.smp.shift();
+    if(D.opening){ D.cards.forEach(cd=>{ const x=Math.max(0,q)*cd.k/D.m; cd.n.style.transform='translateX('+x+'px)'; cd.n.style.opacity=String(Math.max(0,Math.min(1,x/(D.r.width*0.35)))); }); D.neigh.forEach(n=>{ n.style.transform='translateX('+q+'px)'; }); }
+    else { const p=q/W; D.frames.forEach(f=>{ f.n.style.transform='translate('+(f.dx*p)+'px,'+(f.dy*p)+'px)'; }); } }
+  stSpeed(D){ const a=D.smp[0], b=D.smp[D.smp.length-1]; if(!a||!b||b[1]-a[1]<8) return 0; return (b[0]-a[0])/((b[1]-a[1])/1000); }   // px/s along the pull
+  stEnd(D,cancel){ if(!D||D.done) return; D.done=true; const M=D.M, q=D.q||0, v=cancel?0:this.stSpeed(D), to=cancel?0:M.settle(q,v,0,D.W), dir=D.opening?1:-1;
+    this._stLast={opening:D.opening,pull:Math.round(q),v:Math.round(v),W:Math.round(D.W),to:to?(D.opening?'open':'fold'):'back'};
+    if(to){ const from=new Map(); D.cards.forEach(cd=>{ const b=cd.n.getBoundingClientRect(); from.set(cd.id,{x:b.left,y:b.top,w:b.width,h:b.height}); });
+      this.flipTake({fan:D.opening?D.gid:null,fold:D.opening?null:D.gid,from,v:{x:v*dir,y:0}});
+      D.neigh.forEach(n=>{ n.style.transform=''; n.style.willChange=''; }); D.frames.forEach(f=>{ f.n.style.transform=''; }); if(D.ov) D.ov.remove();
+      this._stFlip=true; try{ if(D.opening) this.openStack(D.gid,false,true); else this.closeStack(); } finally { this._stFlip=false; } return; }
+    /* back as it was: each piece springs home from where it is, with the pull's speed */
+    D.neigh.forEach(n=>{ n.style.transform=''; n.style.willChange=''; M.move(n,q,0,{v:{x:v,y:0}}); });
+    D.frames.forEach(f=>{ const p=q/D.W; f.n.style.transform=''; M.move(f.n,f.dx*p,f.dy*p,{v:{x:f.dx/D.W*v,y:f.dy/D.W*v}}); });
+    if(D.ov){ const ov=D.ov; let left=D.cards.length; if(!left||M.reduced()){ ov.remove(); return; }
+      D.cards.forEach(cd=>{ const x=Math.max(0,q)*cd.k/D.m, a=cd.n.animate([{transform:'translateX('+x+'px)',opacity:cd.n.style.opacity||'0'},{transform:'none',opacity:0}],{duration:M.ms({spring:'settle'}),easing:M.easing({spring:'settle'}),fill:'forwards'}); a.onfinish=a.oncancel=()=>{ if(--left<=0) ov.remove(); }; }); setTimeout(()=>ov.remove(),700); } }
+  stretchDown(e,c){ e.stopPropagation(); e.preventDefault(); if(this._stD) return; const D=this.stBegin(c); if(!D) return; const x0=e.clientX; this._stD=D;
+    const mv=ev=>this.stSet(D,ev.clientX-x0,performance.now()), key=ev=>{ if(ev.key==='Escape'){ ev.preventDefault(); ev.stopPropagation(); fin(true); } }, up=()=>fin(false);
+    const fin=cancel=>{ window.removeEventListener('mousemove',mv); window.removeEventListener('mouseup',up); window.removeEventListener('keydown',key,true); this._stD=null;
+      if(Math.abs(D.q||0)>3){ const k=ev=>{ ev.stopPropagation(); ev.preventDefault(); }; window.addEventListener('click',k,true); setTimeout(()=>window.removeEventListener('click',k,true),0); }   /* the tile under the pointer was pulled along: the click its release makes is not a click */
+      this.stEnd(D,cancel); };
+    window.addEventListener('mousemove',mv); window.addEventListener('mouseup',up); window.addEventListener('keydown',key,true); }
+  // a pinch over a stack: the stretch follows the fingers (a pinch's whole scale ≈ the fan's length), a rest of 160 ms releases it
+  stPinch(delta){ const s=this.state; if(s.large||s.view!=='cull'||!this.stMotion()) return false; let P=this._stP; const nw=performance.now();
+    if(!P){ const pt=this._ptr, n=pt&&document.elementFromPoint(pt[0],pt[1]), t=n&&n.closest&&n.closest('[data-tile]'); if(!t) return false; const L=this.layout(), c=L.cells[L.at[t.dataset.tile]]; if(!c||!c.gid) return false;
+      const isStack=c.t==='stack', isOpen=c.t==='frame'&&s.open===c.gid; if(!(isStack&&delta>0)&&!(isOpen&&delta<0)) return false;   /* out over a folded stack, in over an open one; anything else is the grid's zoom */
+      const D=this.stBegin(isOpen?L.cells.filter(x=>x.gid===c.gid&&x.t==='frame').pop()||c:c); if(!D) return false; P=this._stP={D,acc:0}; }
+    P.acc+=delta; this.stSet(P.D,P.acc*P.D.W*2.6,nw);   /* out (+) pulls a folded stack open, in (−) an open one shut */ clearTimeout(P.tm); P.tm=setTimeout(()=>{ if(this._stP===P){ this._stP=null; this.stEnd(P.D,false); } },160); return true; }
+  springT(){ const M=window.LuminaMotion; if(!M||M.reduced()) return {ms:'0ms',e:'linear'}; return this._spT||(this._spT={ms:M.ms({spring:'settle'})+'ms',e:M.easing({spring:'settle'})}); }   // a CSS transition on the settle spring (row heights)
+  // ——— an open stack in place (owner 2026-12-03): one tray behind its frames, line by line, with "5 · 21 s" under its last line
+  static TRAY_P = 10; static TRAY_CAP = 18; static SIB = 0.86;
+  trays(o,Lo){ const og=this.state.open, out=[]; if(!og||this.state.bg||!o.cs||!o.cs.some(c=>c.gid===og&&c.t==='frame')) return out; const C=o.cs, gap=o.gap, tot=C.reduce((t,c)=>t+c.w+(c.mx||0),0)+(C.length-1)*gap; let x=Lo.oneRow?Math.max(0,(this.tileAvail()-tot)/2):0, a=null;
+    C.forEach(c=>{ const w=c.w+(c.mx||0); if(c.gid===og&&c.t==='frame'){ if(!a) a={l:x,r:x,end:false}; a.r=x+w; if(c.trZ) a.end=true; } else if(a){ out.push(a); a=null; } x+=w+gap; }); if(a) out.push(a);
+    const g=this.data.G[og]; return out.map(t=>({gid:og,l:Math.round(t.l),w:Math.round(t.r-t.l),cap:t.end&&g?this.trayCap(g):'',bb:4+(t.end?Component.TRAY_CAP:0)})); }
+  trayRel(g){ const k=this._trR; if(k&&k.g===g) return k.r; const r=this.times(g.frames).rel; this._trR={g,r}; return r; }
+  trayCap(g){ const r=this.trayRel(g), sp=r[r.length-1]||0; return g.frames.length+' · '+(sp<10?(Math.round(sp*10)/10):Math.round(sp))+' s'; }
+  trayDt(g,id){ if(!g) return ''; const i=g.frames.findIndex(f=>f.id===id), r=this.trayRel(g); return i<0?'':'+'+(r[i]||0).toFixed(1)+' s'; }
+  // ——— the bottom chrome hides while culling (owner 2026-12-03: "they take too much of the screen"): the wheel scrolling down
+  // slides the ask line's dock, the Picks dock and the key bar away on the settle spring; scrolling up, the bottom edge, a
+  // keep, a toast or a drag bring them back. Only the hand's scroll counts (a key's follow or a program's scroll does not).
+  chromeWatch(){ if(this._chW) return; this._chW=true; this._t0=Date.now();
+    window.addEventListener('wheel',e=>{ const el=this.scrollRef.current, s=this.state; if(!el||e.ctrlKey||s.view!=='cull'||!el.contains(e.target)) return; const d=e.deltaY||0; if(!d) return;
+      this._chAcc=(Math.sign(d)===Math.sign(this._chAcc||0)?this._chAcc:0)+d; if(this._chAcc>60&&!s.chromeOff&&Date.now()-(this._chShowT||0)>700&&!this._stD&&!this._cvD) this.setState({chromeOff:true}); else if(this._chAcc<-30&&s.chromeOff) this.chromeShow(); },{passive:true});
+    window.addEventListener('mousemove',e=>{ if(this.state.chromeOff&&e.clientY>window.innerHeight-28) this.chromeShow(); },{passive:true});
+    const cmd=on=>{ if(!!this.state.cmdH!==on) this.setState({cmdH:on}); }; window.addEventListener('keydown',e=>{ if(e.key==='Meta') cmd(true); },true); window.addEventListener('keyup',e=>{ if(e.key==='Meta') cmd(false); },true); window.addEventListener('blur',()=>cmd(false)); }
+  chromeShow(){ this._chK=this.kept().length; this._chShowT=Date.now(); this._chAcc=0; if(this.state.chromeOff) this.setState({chromeOff:false}); }
+  chromeVals(){ const s=this.state, M=window.LuminaMotion, off=!!s.chromeOff&&s.view==='cull'&&!s.ask&&!s.dov&&!s.pend, T=M?M.css('height','settle')+', '+M.css('padding','settle'):'none';
+    return {chromeT:T,chromeOv:off?'hidden':'visible',chromeAskH:off?0:112,trayH:off?0:56,trayPad:off?'0 20px':'8px 20px',keybarH:off&&!s.toast?0:34}; }
+  chromeAfter(){ const s=this.state, u=(s.undo||[]).length, was=this._chU; this._chU=u; if(!s.chromeOff||was===undefined||u===was) return; const k=this.kept().length; if(k>(this._chK||0)) this.chromeShow(); this._chK=k; }   // a keep brings the chrome back
+  hintsOn(){ return !!this.state.cmdH||Date.now()-(this._t0||Date.now())<180000; }   // key hints: a session's first 3 minutes, or while ⌘ is held
 }
 const own = (to, from, skip) => { for (const k of Object.getOwnPropertyNames(from)) { if (skip.includes(k)) continue;
   if (Object.prototype.hasOwnProperty.call(to, k)) throw new Error('lumina-canvas.js: the page already has ' + k);
