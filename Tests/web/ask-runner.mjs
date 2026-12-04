@@ -18,7 +18,7 @@ const script = m[1];
 const rel = i => 'Shoot/DSC0' + (1001 + i) + '.ARW';
 const SF = [1, 3, 4];
 const prep = b => { b.siglip = {}; b.tags = {}; for (let i = 0; i < 9; i++) { b.siglip[rel(i)] = { storefront: SF.includes(i) ? 0.6 : 0.001, storefronts: SF.includes(i) ? 0.6 : 0.001 }; b.tags[rel(i)] = { labels: SF.includes(i) ? ['storefront', 'street'] : ['street'] }; }
-  b.siglipQuick = { storefronts: { [rel(1)]: 0.6 } }; };   // the quick count finds 1, the checked one 3 (live loop B1)
+  b.siglipQuick = { storefronts: { [rel(1)]: 0.6 } }; };   // the quick count finds 1, the checked one 3: ⏎ shows the quick 1 (no 4B check on a found answer)
 const S = await start(true, { prep }), { page, L, wait } = S;
 await wait(1200);
 await L(s => { (0, eval)(s); }, script);
@@ -43,16 +43,17 @@ const di = process.argv.indexOf('--dump'); if (di > 0) fs.writeFileSync(process.
 ok(!R.error && R.rows.length === 6, 'run: one row per phrase', R.error || R.rows.length);
 const row = q => R.rows.find(r => r.q === q) || {};
 for (const r of R.rows) console.log('     ' + [r.i, r.q, r.kind, 'typed ' + r.typedN, '⏎ ' + r.goN, r.firstMs + '/' + r.settledMs + ' ms', r.notWord ? 'not-a-word' : '', r.errors.length ? r.errors.join(' | ') : '', '“' + r.text + '”'].join(' · '));
-ok(['view', 'arrange'].includes(row('storefronts').kind) && row('storefronts').goN === 3, 'storefronts: a view of the 3 the match kept (the canvas arranges it)', row('storefronts'));
-ok(row('storefronts').typedN === 3 && row('storefronts').b1 === false, 'storefronts: the count typed waits for the checked match (3, not the quick 1): no B1', row('storefronts'));
-ok(row('keep the storefronts').kind === 'keep' && row('keep the storefronts').changed === 3, 'keep the storefronts: a keep of 3', row('keep the storefronts'));
-ok(row('zorblax quuxes').notWord === true, 'an unknown word: "not a word it knows" noted', row('zorblax quuxes'));
+// ⏎ shows the quick match's answer at once (the speed rule, 2026-12-03): the count typed is the count shown, so no B1
+ok(['view', 'arrange'].includes(row('storefronts').kind) && row('storefronts').goN === 1, 'storefronts: a view of what the quick match found (the canvas arranges it)', row('storefronts'));
+ok(row('storefronts').typedN === row('storefronts').goN && row('storefronts').b1 === false, 'storefronts: the count typed is the count ⏎ shows: no B1', row('storefronts'));
+ok(row('keep the storefronts').kind === 'keep' && row('keep the storefronts').changed === 1, 'keep the storefronts: a keep of what was shown', row('keep the storefronts'));
+ok(row('zorblax quuxes').notWord === false && !/not a word it knows|can.t/.test(row('zorblax quuxes').text) && ['arrange', 'view'].includes(row('zorblax quuxes').kind), 'an unknown word: never "not a word it knows", never empty: every photo, the closest first (owner 2026-12-03)', row('zorblax quuxes'));
 ok(row('compare these side by side').kind === 'temp view' && row('compare these side by side').sub === 'compare', 'compare these side by side: a temporary view', row('compare these side by side'));
 ok(R.rows.every(r => r.restored), 'every phrase taken back before the next (decisions, undo, step)', R.rows.filter(r => !r.restored).map(r => r.q));
 ok(R.rows.every(r => typeof r.firstMs === 'number' && r.settledMs >= r.firstMs && !r.timeout), 'every phrase answered, first ≤ settled, no timeout', R.rows.map(r => [r.q, r.firstMs, r.settledMs, r.timeout]));
 ok(R.summary.errors === 0 && R.rows.every(r => !r.errors.length), 'no console errors', R.rows.flatMap(r => r.errors));
 ok(R.rows.every(r => typeof r.visibleMs === 'number' && r.visibleMs <= r.firstMs) && typeof R.summary.visibleP95Ms === 'number' && R.summary.hidden === false, 'visible: every ⏎ changed what the line shows, no later than its first answer; p95 and the window state in the summary', R.rows.map(r => [r.q, r.visibleMs, r.firstMs]));
-ok(row('storefronts').stages.some(c => c.stage === 'match checked' && typeof c.ms === 'number') && row('zorblax quuxes').stages.some(c => c.stage === 'askModel' && c.at != null), 'stages: the Mac calls per phrase, named and timed (match quick / checked, askModel at ⏎)', R.rows.map(r => [r.q, r.stages]));
+ok(row('storefronts').stages.some(c => /^match /.test(c.stage) && typeof c.ms === 'number') && row('zorblax quuxes').stages.some(c => c.stage === 'match checked' && typeof c.ms === 'number') && R.rows.every(r => r.stages.every(c => typeof c.stage === 'string' && typeof c.ms === 'number')), 'stages: the Mac calls per phrase, named and timed (the quick answer that found storefronts shows at once; zorblax is checked before the closest first)', R.rows.map(r => [r.q, r.stages]));
 { const own = await L(() => [Object.prototype.hasOwnProperty.call(__lumina.logic(), 'setState'), /STAGE_FNS|rec.stage|mine.push/.test(String(window.lumina.match)), /sh0|vis == null/.test(String(__lumina.logic().setState))]); ok(!own[1] && !own[2], 'the page\'s setState and lumina.match are their own again after the run', own); }
 ok(R.summary.decisionsSame && R.summary.undoSame && R.summary.viewSame, 'summary: decisions, undo and step as they were', R.summary);
 const after = await L(() => { const l = __lumina.logic(), s = l.state; return { marks: JSON.stringify(s.marks), undo: s.undo.length, view: s.view, hist: localStorage.getItem('lumina-ask-history'), uses: localStorage.getItem('lumina-ask-uses'), ask: s.ask, own: Object.prototype.hasOwnProperty.call(l, 'askHAdd') || Object.prototype.hasOwnProperty.call(l, 'askUse') }; });

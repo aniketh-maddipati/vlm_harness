@@ -302,6 +302,39 @@ final class SetsAskMatchTests: XCTestCase {
         }
     }
 
+    /// A shoot whose index is whole starts no fill, so before the warm-up nothing loaded the models until the first ask,
+    /// which then sat through the cold load (over 8 s, live-loop 47cd9865). A fill call warms them at .utility: loaded, the
+    /// text model run once, and the first ask after it neither loads again nor waits.
+    func testAWholeIndexStillWarmsTheModelsForTheFirstAsk() async throws {
+        try bundled()
+        let o = try oracle()
+        let items = try photos(o).prefix(4).map(\.1)
+        let m = SetsAskMatch(ingest: ingest)
+        await m.fill(items) {}
+        await wait(60) { let n = await m.indexed(items); return n == items.count }
+        await wait(60) { await m.stats.warms >= 1 }   // the fill's own warm (it runs the text model the fill doesn't)
+        await m.unload(cool: false)
+        await m.fill(items) {}                       // the index is whole: no fill runs, the warm still does
+        let running = await m.running
+        XCTAssertFalse(running)
+        await wait(60) { await m.stats.warms >= 2 }
+        let loaded = await m.loaded, loads = await m.stats.loads
+        XCTAssertTrue(loaded, "warmed without an ask")
+        XCTAssertEqual(loads, 2)
+        let t0 = ContinuousClock.now
+        let sc = await m.scores(["a red car"], items)
+        let ms = (ContinuousClock.now - t0) / .milliseconds(1)
+        XCTAssertEqual(sc?.count, items.count)
+        let loads2 = await m.stats.loads
+        XCTAssertEqual(loads2, 2, "the first ask finds the models loaded")
+        XCTAssertLessThan(ms, 1000, "the first ask after the warm answers in well under a second")
+        await m.unload()                             // memory pressure: no warm within the cool-down
+        await m.warm(after: .zero)
+        try? await Task.sleep(for: .milliseconds(300))
+        let cooled = await m.loaded
+        XCTAssertFalse(cooled)
+    }
+
     private nonisolated final class Saves: @unchecked Sendable {
         private let lock = NSLock(); private var n = 0
         func add() { lock.withLock { n += 1 } }

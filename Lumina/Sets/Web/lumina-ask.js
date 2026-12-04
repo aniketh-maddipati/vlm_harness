@@ -6,9 +6,10 @@
 // ---- the word list (data) ------------------------------------------------------------------------
 // w[0] is the word the line writes back (phrase, autocomplete); the rest are other ways to say it.
 const PICK={
-  stop:['me','the','from','on','of','and','or','with','in','that','are','were','is','ones','those','these','files','please','to','a',
+  stop:['everyone','everybody','candidates','candidate','yet','me','the','from','on','of','and','or','with','in','that','are','were','is','ones','those','these','files','please','to','a',
     'give','if','its','takes','pics','none','it\'s','whats','what\'s','for','each','you','can','then','so','i','let','lets','let\'s','subject','subjects','up','them','one','but','it','there','at','put','place','gather','pull','bring','line','rows','make','turn',
-    'her','him','his','she','he','they','their','we','us','our','my','mine','your','mark','set','got','get','all of','any','some','just show','see','view','display','want','need','would','like','could','should'], /* "make them warmer": make / turn only lead into the look; pronouns and "mark … as a keeper" (2026-12-03) only lead into who */
+    'her','him','his','she','he','they','their','we','us','our','my','mine','your','mark','set','got','get','all of','any','some','just show','see','view','display','want','need','would','like','could','should',
+    'uh','uhh','um','umm','hmm','er','pls','plz','very','really','kinda','sorta','literally','basically','maybe just'], /* spoken padding (owner-style asks, 2026-12-03): never what the photos show */ /* "make them warmer": make / turn only lead into the look; pronouns and "mark … as a keeper" (2026-12-03) only lead into who */
   not:['not','no','without','except','minus','isn\'t','isnt','aren\'t','arent','never','hide','exclude','skip','toss','ditch','lose','throw out','leave out','pass on',
     'haven\'t','havent','didn\'t','didnt','don\'t','dont','wasn\'t','wasnt','weren\'t','werent','nothing','get rid of','rid of','remove','filter out','take out','cut out','weed out','excluding','other than','apart from','besides','leave off','ignore'],
   scope:[
@@ -27,8 +28,13 @@ const PICK={
     {k:'part',v:'afternoon',w:['afternoon']},
     {k:'part',v:'evening',w:['evening']},
     {k:'part',v:'night',w:['night']},
-    {k:'keep',v:true,w:['kept','keepers','picks','did i keep','have i kept','i kept','i have kept','i\'ve kept','ive kept','did i pick','i picked','my picks','keeper','keeps','selects','my selects','picked','starred','favorites','favourites','the good ones','good ones','winners']},
+    {k:'stars',v:'any',w:['starred','rated','with stars','with a star','have stars','has stars']},   // owner 2026-12-03 "show me the 5 stars", "keepers not starred yet"
+    {k:'keep',v:true,w:['kept','keepers','picks','did i keep','have i kept','i kept','i have kept','i\'ve kept','ive kept','did i pick','i picked','my picks','keeper','keeps','selects','my selects','picked','favorites','favourites','the good ones','good ones','winners']},
     {k:'keep',v:false,w:['unkept','undecided','rejects','rejected','unpicked','losers','the bad ones','bad ones']},
+    // a pro's "anything I missed?": the rows not looked at yet (the page's unseen, ⇧U), and the rows that have no keeper yet (prosim 2026-12-03)
+    {k:'seen',v:false,w:['anything i missed','what i missed','i missed','missed','what\'s missing','whats missing','missing','unseen','not seen','not seen yet','haven\'t seen','havent seen','not looked at']},
+    {k:'rowkept',v:false,w:['rows with nothing kept','rows with no keepers','rows without keepers','rows without a keeper','rows with no picks','rows with nothing picked','rows not kept','empty rows','rows with no keeper']},
+    {k:'rowkept',v:true,w:['rows with keepers','rows with a keeper','rows with picks']},
     {k:'where',v:'row',w:['this row','row']},
     {k:'where',v:'stack',w:['this stack','stack']},
     {k:'where',v:'selection',w:['selected','selection']},
@@ -92,6 +98,8 @@ const PICK={
   // how the canvas lays out and works the result (the fluid canvas: window.luminaCanvas); any number of these ride along with the verb
   arr:[
     {k:'order',w:['rank by','order by','sort by','ranked by','ordered by','sorted by','rank based on','order based on','sort based on','ranked based on','ordered based on','sorted based on','rank','order','sort']},
+    {k:'order',v:'smile',w:['smiling first','smiles first','smile first','smiling ones first','smiles on top','smiling on top']},
+    {k:'order',v:'expo',w:['best exposed first','well exposed first','best exposure first','properly exposed first']},
     {k:'order',v:'sharp',w:['sharpest first','most detail first','sharpest on top','best first','sharpest at the top','sharpest to softest','crispest first']},
     {k:'order',v:'time',w:['in order','in time order','time order','oldest first','earliest first','chronological','chronologically','by time','in sequence','as shot','the order i shot them','in the order shot']},
     {k:'order',v:'newest',w:['newest first','latest first','most recent first','reverse order','backwards','reverse','last first','recent first','newest on top']},
@@ -114,7 +122,7 @@ const PICK={
     {k:'bv',v:'eyes',w:['eyes open first','open eyes first','eyes first','best eyes first','with eyes open first']},
     {k:'bv',v:'people',w:['only bursts with people','bursts with people','only the bursts with people','bursts with people in them','only bursts with faces','bursts with faces','only with people','with people only']},
     /* full screen is the page's own photo view (the canvas's 'photo' move, below); a view's own full screen is space inside it */
-    {k:'each',v:'row',w:['first pass','clear the deck','clear deck','proposed picks','proposed','each row','every row','per row','each scene','every scene','per scene']}
+    {k:'each',v:'row',w:['first pass','clear the deck','clear deck','proposed picks','proposed','each row','every row','per row','each scene','every scene','per scene','per location','each location','every location','per place','each place','per spot','each spot','per setup','each setup']}
   ],
   // the canvas's own moves, said (Pick only, owner 2026-12-03: "prompting … manipulate the fluid canvas like clicking would"): each is a click, key or pinch the
   // page runs as its own (luminaCanvas.do). stacks: every stack open / folded; stack1: this one; zoom: a step (= / −), reset; breaks: time breaks (sec: the gap, ⌥ − =);
@@ -157,7 +165,9 @@ const PICK={
   noop:['if none','if there are none','say so','let me know','tell me','if not','how many','which ones','what','which','do i have','have i got',
     'walk me through','walk through','go through','grouped together','grouped','together','anything','something','stuff',
     'can you','could you','would you','please show','i want','i\'d like','id like','i need','for me','right now','real quick','quickly','again','thanks','thank you','are there','is there','do we have','did i take','i took','i shot','did i shoot','in this shoot','from this shoot','in the shoot','on this card','on the card'],
-  orderBy:{focus:'sharp',sharpness:'sharp',sharp:'sharp',sharpest:'sharp',detail:'sharp',time:'time',newest:'newest',latest:'newest',oldest:'time'},
+  orderBy:{focus:'sharp',sharpness:'sharp',sharp:'sharp',sharpest:'sharp',detail:'sharp',time:'time',newest:'newest',latest:'newest',oldest:'time',
+    // owner 2026-12-03 "rank by smiles": a quality the photos' signals answer (smiles: the image match; eyes: the faces; exposure: the lift the RAW needs)
+    smiles:'smile',smile:'smile',smiling:'smile',smiley:'smile',smiliness:'smile',happiness:'smile',happy:'smile',eyes:'eyes',eye:'eyes',blinks:'eyes',exposure:'expo',exposed:'expo',expo:'expo',brightness:'bright',darkness:'dark'},
   months:['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
 };
 
@@ -676,12 +686,15 @@ const norm=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');
 const DAY=864e5, dayStart=ms=>{ const d=new Date(ms); d.setHours(0,0,0,0); return d.getTime(); };
 
 // ---- what the shoot offers: days, cameras, lenses, sources ---------------------------------------
+const median=a=>{ const v=a.filter(x=>x!=null&&isFinite(x)).sort((x,y)=>x-y); return v.length?v[(v.length-1)>>1]+(v.length%2?0:(v[v.length>>1]-v[(v.length-1)>>1])/2):null; };
 function context(items,extra){
   let first=Infinity,last=-Infinity; for(const it of items) if(it.date){ if(it.date<first) first=it.date; if(it.date>last) last=it.date; }
   const uniq=k=>[...new Set(items.map(i=>i[k]).filter(Boolean))], day0=first===Infinity?null:dayStart(first);
   const dayHas=day0==null?[]:[...new Set(items.filter(i=>i.date).map(i=>Math.round((dayStart(i.date)-day0)/DAY)+1))].sort((a,b)=>a-b);
   return Object.assign({day0,dayHas,days:day0==null?0:Math.round((dayStart(last)-day0)/DAY)+1,bodies:uniq('body'),lenses:uniq('lens'),sources:uniq('src'),tags:[...new Set(items.flatMap(i=>i.tags||[]))].sort(),read:[...new Set(items.flatMap(i=>i.text||[]))],
     hours:[...new Set(items.filter(i=>i.date).map(i=>new Date(i.date).getHours()))].sort((a,b)=>a-b),
+    keptRows:new Set(items.filter(i=>i.kept&&i.row!=null).map(i=>i.row)),
+    med:{lum:median(items.map(i=>i.lum)),sharp:median(items.map(i=>i.sharp)),date:median(items.map(i=>i.date))},
     sharpAt:0.55,step:1,cursor:null,selection:null,nightDark:clockOff(items)!=null},extra||{});
 }
 const dayOf=(it,ctx)=>it.date&&ctx.day0!=null?Math.round((dayStart(it.date)-ctx.day0)/DAY)+1:0;
@@ -696,6 +709,16 @@ function vocab(ctx,afterBy){
   return v;
 }
 const NUMW=['one','two','three','four','five','six','seven','eight','nine','ten'], EDGE={first:'first',earliest:'first',last:'last',latest:'last'};
+// comparatives and superlatives by rule, not by list (owner 2026-12-03: "give me the darker photos and rank by darkest first"): a word is cut to its base (-er, -est,
+// -ier, -iest, more / most / less / least X) and the base names a measure. A comparative is the photos past the shoot's median on it ("the darker photos": below the
+// median brightness); a superlative is an order on it ("darkest first": brightness, lowest first). [measure, the end the word points to]; the order names: lum low =
+// 'dark', lum high = 'bright', sharp high = 'sharp', sharp low = 'soft', time late = 'newest', time early = 'time'
+const DEG={dark:'dark',dim:'dark',gloomy:'dark',bright:'bright',light:'bright',sharp:'sharp',crisp:'sharp',clear:'sharp',soft:'soft',blurry:'soft',fuzzy:'soft',new:'newest',recent:'newest',late:'newest',old:'time',early:'time'},
+  DEGFLIP={dark:'bright',bright:'dark',sharp:'soft',soft:'sharp',newest:'time',time:'newest'};
+function degree(w){ w=String(w||''); if(DEG[w]) return {end:DEG[w],form:'base'};
+  for(const [suf,form,add] of [['iest','est','y'],['ier','er','y'],['est','est',''],['st','est',''],['er','er',''],['r','er','']]){ if(!w.endsWith(suf)||w.length<suf.length+2) continue;
+    let b=w.slice(0,-suf.length)+add; if(!DEG[b]&&/([bdgklmnprt])\1$/.test(b)&&DEG[b.slice(0,-1)]) b=b.slice(0,-1); if(DEG[b]) return {end:DEG[b],form}; }
+  return null; }
 // a clock time as minutes into the day: 9:30, 930? no; 9, 9am, 9pm, 21:30, 9.30
 const clockOf=w=>{ const m=/^(\d{1,2})(?:[:.](\d{2}))?(am|pm)?$/.exec(w||''); if(!m) return null; let h=+m[1]; const mi=+(m[2]||0); if(h>23||mi>59||(!m[2]&&!m[3]&&h>12)) return null; if(m[3]==='pm'&&h<12) h+=12; if(m[3]==='am'&&h===12) h=0; return h*60+mi; };
 const hm=n=>Math.floor(n/60)+':'+String(n%60).padStart(2,'0');
@@ -718,6 +741,25 @@ function canvasAt(words,i,prev){ const w=words[i];
 // Stars and colour labels (Pick only; written to the sidecar as xmp:Rating / xmp:Label): "5 stars to the best of each burst", "3-star these",
 // "label the family formals blue", "blue label the skyline", "no stars", "unlabel these". A star keeps the photo, as the 1–5 keys do.
 const COLOURS={red:'Red',yellow:'Yellow',green:'Green',blue:'Blue',purple:'Purple',violet:'Purple'};
+// Bands (owner 2026-12-03, "put all the people on top and non people below"): the photos named in one band, the rest in another, nothing hidden;
+// the canvas draws them with a divider each (luminaCanvas.arrange({bands}), Fable's). The parse passes the words' intent, say: 'split' when they place
+// the photos (on top, below, split, separate), null when they only order them (first, then the rest): the canvas picks split or highlight.
+// "… and non people below" after "people on top" is the same split said twice, read as one. "separate X from Y": Y is a band of its own (band2).
+const BANDREST=/^(the rest|rest|everything else|everything|the others|others|all the rest|all else|the remainder)$/, BANDLOW=/^(below|underneath|beneath|after|last|at the bottom|on the bottom|down below|at the end)$/;
+function bandsAt(words,i,prev){ const w=words[i], nx=words[i+1]||'', at=(k,n)=>words.slice(k,k+n).join(' '), sc=prev&&prev.t==='scope', bursts=words.some(x=>/^bursts?$/.test(x));
+  const tail=k=>{ /* "and non people below", "then the rest", ", the rest after": the other half said, taken in */ let j=k; if(/^(and|then|with|,)$/.test(words[j]||'')) j++; if(words[j]==='then') j++;
+    for(let L=1;L<=5&&j+L<=words.length;L++){ const lo=[2,1].find(n=>BANDLOW.test(at(j+L,n))); if(lo&&j>k) return j+L+lo-k; if(BANDREST.test(at(j,L))&&j+L===words.length&&j>k) return j+L-k; }
+    if(j>k&&[3,2,1].some(n=>BANDREST.test(at(j,n))&&j+n===words.length)) return words.length-k; return 0; };
+  const up=[['on','top'],['at','the','top'],['up','top'],['on','the','top'],['to','the','top'],['above','the','rest'],['above','everything','else'],['above','the','others']].find(p=>at(i,p.length)===p.join(' '));
+  if(up&&sc){ const n=up.length; return {tok:{t:'arr',k:'bands',v:{first:true,say:'split'},say:'on top'},len:n+tail(i+n)}; }
+  const dn=[['at','the','bottom'],['on','the','bottom'],['below','the','rest'],['under','the','rest'],['below'],['underneath']].find(p=>at(i,p.length)===p.join(' '));
+  if(dn&&sc&&(i+dn.length===words.length||/^(and|then)$/.test(words[i+dn.length]||''))){ const n=dn.length; return {tok:{t:'arr',k:'bands',v:{first:false,say:'split'},say:'at the bottom'},len:n+tail(i+n)}; }
+  if(w==='first'&&sc&&!bursts){ const t=tail(i+1); if(t||i+1===words.length) return {tok:{t:'arr',k:'bands',v:{first:true,say:null},say:'first'},len:1+t}; } // people first, then the rest
+  if(w==='last'&&sc&&!bursts&&(i+1===words.length||/^(and|then)$/.test(nx))) return {tok:{t:'arr',k:'bands',v:{first:false,say:null},say:'last'},len:1+tail(i+1)};
+  if((w==='split'||w==='divide')&&/^(by|into|on)$/.test(nx)&&!/^(day|days|camera|cameras|lens|lenses|time|hour|scene|scenes|source|similar|focus)$/.test(words[i+2]||'')) return {tok:{t:'arr',k:'bands',v:{first:true,say:'split'},say:'split'},len:2+(words[i+2]==='the'?1:0)};
+  if(w==='separate'||(w==='split'&&/^(out|off)$/.test(nx)&&words[i+2]!=='of')) return {tok:{t:'arr',k:'bands',v:{first:true,say:'split'},say:'split'},len:w==='separate'&&/^(out|off)$/.test(nx)?2:w==='split'?2:1};
+  if(prev&&(w==='from'||w==='and')&&words.slice(0,i).some(x=>x==='separate')){ const r=[3,2,1].find(n=>BANDREST.test(at(i+1,n))&&i+1+n===words.length); if(r) return {len:1+r}; if(w==='from') return {two:true,len:1}; } // separate X from the rest: X and the rest; from Y: Y a band too
+  return null; }
 function rateAt(words,i,eat){ const w=words[i], nx=words[i+1]||'', num=x=>/^[0-5]$/.test(x)?+x:x==='zero'||x==='no'?0:NUMW.indexOf(x)>=0&&NUMW.indexOf(x)<5?NUMW.indexOf(x)+1:-1;
   const one=/^([0-5])-?stars?$/.exec(w); if(one) return {tok:{t:'arr',k:'rate',v:+one[1],say:one[1]+' stars'},len:1};
   if(/^stars?$/.test(nx)&&num(w)>=0) return {tok:{t:'arr',k:'rate',v:num(w),say:num(w)?num(w)+' stars':'no stars'},len:2};
@@ -728,7 +770,7 @@ function rateAt(words,i,eat){ const w=words[i], nx=words[i+1]||'', num=x=>/^[0-5
   return null; }
 function parse(text,ctx){
   ctx=ctx||{}; const raw=String(text||''), open=raw.length>0&&!/\s$/.test(raw);
-  const words=raw.toLowerCase().replace(/[,;.!?]+(?=\s|$)/g,' ').replace(/[,;]+/g,' ').replace(/\b(lamp|street) (posts?|lights?)\b/g,(m,a,b)=>a==='lamp'?'lamppost':'streetlights').split(/\s+/).filter(Boolean).flatMap(w=>{ const m=/^(\d+|[a-z]{2,})(and|then)$/.exec(w); return m&&!KNOWN(ctx).has(w)&&(/^\d/.test(m[1])||KNOWN(ctx).has(m[1]))?[m[1],m[2]]:[w]; }) /* a word run into the next: towerand, 2and, itand */, toks=[]; let tail='', not=false, or=false;
+  const words=raw.toLowerCase().replace(/[,;.!?]+(?=\s|$)/g,' ').replace(/[,;]+/g,' ').replace(/\b(lamp|street) (posts?|lights?)\b/g,(m,a,b)=>a==='lamp'?'lamppost':'streetlights').split(/\s+/).filter(Boolean).flatMap(w=>{ const m=/^(\d+|[a-z]{2,})(and|then)$/.exec(w); return m&&!KNOWN(ctx).has(w)&&(/^\d/.test(m[1])||KNOWN(ctx).has(m[1]))?[m[1],m[2]]:[w]; }) /* a word run into the next: towerand, 2and, itand */, toks=[]; let tail='', not=false, or=false, band2=false;
   // a camera, lens or source by its name: the whole name (up to three words), or a part that fits only one
   const NAMES=[['bodies','body'],['lenses','lens'],['sources','src']].flatMap(([list,k])=>(ctx[list]||[]).map(x=>({k,v:x,n:norm(x)})));
   const tokOf=x=>({t:'scope',k:x.k,v:x.v,say:String(x.v).toLowerCase()});
@@ -745,11 +787,12 @@ function parse(text,ctx){
     if(/[:.]\d\d$|[ap]m$/.test(w)&&clockOf(w)!=null) return {...near(clk(w)),len:1}; // the 9:19 row
     if((w==='before'||w==='until'||w==='till')&&a!=null) return {v:[0,a],len:2};
     if((w==='after'||w==='since')&&a!=null) return {v:[a+1,1440],len:2};
+    if(w==='from'&&a!=null&&/^(on|onwards?)$/.test(words[i+2]||'')) return {v:[a,1440],len:3}; // from 9:30 on
     if((w==='between'||w==='from')&&a!=null&&(words[i+2]==='and'||words[i+2]==='to'||words[i+2]==='till')){ const b=clk(words[i+3]); if(b!=null&&b>a) return {v:[a,b+1],len:4}; }
     return null; };
   const TAGS=ctx.tags||[], tagAt=i=>{ for(const L of [3,2,1]){ if(i+L>words.length) continue; const p=words.slice(i,i+L).join(' '), t=TAGS.includes(p)?p:(/s$/.test(p)&&TAGS.includes(p.slice(0,-1))?p.slice(0,-1):/es$/.test(p)&&TAGS.includes(p.slice(0,-2))?p.slice(0,-2):null); if(t) return {tok:{t:'scope',k:'tag',v:t,say:t,w:p},len:L}; } return null; };
   const sceneAt=i=>{ const w=words[i], L=WORDS.scene[w]||WORDS.scene[w.replace(/s$/,'')]; if(!L) return null; const hit=L.filter(t=>TAGS.includes(t)); return hit.length?hit.map(t=>({t:'scope',k:'tag',v:t,say:t,w})):null; };
-  const scope=t=>{ const orw=t.orw, n=not; if(orw) delete (t=Object.assign({},t)).orw; toks.push(Object.assign({},t,{not:orw?toks[toks.length-1].not:n},(orw||or)&&toks.length&&toks[toks.length-1].t==='scope'?{or:true}:{})); if(!orw){ not=false; or=false; } };
+  const scope=t=>{ if(band2) t=Object.assign({},t,{band:2}); const orw=t.orw, n=not; if(orw) delete (t=Object.assign({},t)).orw; toks.push(Object.assign({},t,{not:orw?toks[toks.length-1].not:n},(orw||or)&&toks.length&&toks[toks.length-1].t==='scope'?{or:true}:{})); if(!orw){ not=false; or=false; } };
   // how each word was read, for the line to paint as it is typed: scope / verb / arr, 'fill' (a word that only joins), 'unknown', 'live' (still being typed)
   const kinds=words.map(()=>'fill'), own=words.map(()=>-1); let i0=0, n0=0, sig0=''; // own: which of toks each word went into (-1: none), so a part of the phrase can be taken out again
   const mark=i=>{ const L=toks[toks.length-1], sig=L?JSON.stringify(L):''; let k='fill'; if(toks.length>n0) k=L.t==='unknown'?(L.live?'live':'unknown'):L.t; else if(L&&toks.length===n0&&sig!==sig0) k=L.t; /* a number or a "by" word taken into the word before */ for(let j=i0;j<i;j++){ kinds[j]=k; own[j]=k==='fill'?-1:toks.length-1; } i0=i; n0=toks.length; sig0=sig; };
@@ -759,6 +802,7 @@ function parse(text,ctx){
     if(eat.has(i)){ i++; continue; }
     if(!S){ const rl=rateAt(words,i,eat); if(rl){ toks.push(rl.tok); i+=rl.len; continue; } } // stars and colour labels: 5 stars, 3-star, label … blue, blue label, unlabel
     if(S&&S.read){ const r=S.read(words,i,ctx); if(r){ scope(r.tok); i+=r.len; continue; } } // the surface's own readings: a length, a frame rate
+    if(!S){ const bd=bandsAt(words,i,prev); if(bd){ if(bd.tok) toks.push(bd.tok); if(bd.two) band2=true; i+=bd.len; continue; } } // X on top, X first then the rest, split by X, separate X from Y: bands (the canvas's split)
     if(!S){ const cr=canvasAt(words,i,prev); if(cr){ if(cr.tok) toks.push(cr.tok); else if(cr.into) Object.assign(prev,cr.into); i+=cr.len; continue; } } // the canvas's moves said with a number: 3 per row, every 20 minutes, go to 9:30
     if(/^[+-]?\d+(\.\d+)?$/.test(w)){ // a number belongs to the verb before it: best 5, warmer 300
       if(prev&&prev.t==='verb'&&(prev.k==='best'||prev.k==='look')&&prev.n==null){ prev.n=Math.abs(+w); i++; continue; } }
@@ -768,6 +812,7 @@ function parse(text,ctx){
     const tm=timeAt(i); if(tm){ scope({t:'scope',k:'time',v:tm.v,say:timeSay(tm.v)}); i+=tm.len; continue; } // before 9:30, after 9:40, between 9:20 and 9:30
     if(EDGE[w]){ const nx=words[i+1]||'', hh=nx==='half'&&/^(an? )?hour$/.test(words[i+2]||'')||(nx==='half'&&words[i+2]==='an'&&words[i+3]==='hour'), k=hh?30:/^\d+$/.test(nx)?+nx:NUMW.indexOf(nx)+1||(nx==='few'?3:nx==='couple'?2:0), u=words[i+(hh?(words[i+2]==='an'?3:2):k?2:1)]||'';
       if(hh||/^(min|mins|minutes?|m|hours?|hrs?|h)$/.test(u)){ const n=hh?30:(k||1)*(/^h/.test(u)?60:1); toks.push({t:'arr',k:'edge',v:{end:EDGE[w],min:n}}); i+=hh?(words[i+2]==='an'?4:3):k?3:2; continue; } } // the last 20 minutes, the first hour: by the clock, from the shoot's end or start
+    if(EDGE[w]&&(()=>{ const nx=words[i+1]; return nx&&![2,3,4].some(L=>i+L<=words.length&&TABLE.has(words.slice(i,i+L).join(' ')))&&!/^\d+$/.test(nx)&&!NUMW.includes(nx)&&!/^(few|couple)$/.test(nx)&&!TABLE.has(nx)&&!WORDS.stop.includes(nx)&&!WORDS.noop.includes(nx)&&!tagAt(i+1)&&!sceneAt(i+1)&&!['day','hour','minute','minutes','photo','photos','shot','shots','frame','frames','one','ones'].includes(nx); })()){ toks.push({t:'unknown',w,live:false}); i++; continue; } // "first dance": the first of nothing it reads is a phrase, not the first photo (prosim 2026-12-03)
     if(EDGE[w]&&words[i+1]!=='pass'){ const nx=words[i+1]||'', k=/^\d+$/.test(nx)?+nx:NUMW.indexOf(nx)+1||(nx==='few'||nx==='couple'?(nx==='few'?3:2):0); toks.push({t:'arr',k:'edge',v:{end:EDGE[w],n:k||1}}); i+=k?2:1; continue; } // the first photo, the last few
     if(w==='keep'&&/^\d+$/.test(words[i+1]||'')){ toks.push({t:'verb',k:'best',n:+words[i+1],say:'best'}); not=false; i+=2; continue; } // keep 2 of the westin: the best 2
     if((w==='clear'||w==='clean')&&/^(the rest|rest|everything else|all the rest|the others|others)\b/.test(words.slice(i+1).join(' '))){ toks.push({t:'verb',k:'drop',say:'drop'}); not=false; i++; continue; } // clear the rest: none of the others kept
@@ -775,22 +820,31 @@ function parse(text,ctx){
     const nw=NUMW.indexOf(w)+1; // best one, best three
     if(nw&&prev&&prev.t==='verb'&&prev.k==='best'&&prev.n==null){ prev.n=nw; i++; continue; }
     if(wantsBy&&WORDS.group[w]){ prev.by=WORDS.group[w]; prev.byWord=w; i++; continue; }
-    if(prev&&prev.t==='arr'&&prev.k==='order'&&prev.v==null&&WORDS.orderBy[w]){ prev.v=WORDS.orderBy[w]; i++; continue; }
+    if(prev&&prev.t==='arr'&&prev.k==='order'&&prev.v==null&&/^(them|these|those|it|all|everything|the|photos|pictures|shots|by)$/.test(w)&&words.slice(i+1).some(x=>WORDS.orderBy[x])){ i++; continue; } // order them by smiles, sort these by sharpness
+    if(prev&&prev.t==='arr'&&prev.k==='order'&&prev.v==null&&WORDS.orderBy[w]){ prev.v=WORDS.orderBy[w]; i++; if(prev.v==='eyes'&&/^(open|opened)$/.test(words[i]||'')) i++; if(/^(first|on top|at the top)$/.test(words[i]||'')) i++; continue; } // rank by smiles, sort by eyes open, order by exposure
+    if(!prev||prev.t!=='arr'||prev.k!=='order'){ const q2=/^(most|biggest|best|widest|brightest|happiest)$/.test(w)?words[i+1]:null, k2=w==='smiliest'||w==='happiest'||(q2&&/^(smiling|smiles|smile|smiley|smiliest)$/.test(q2))?'smile':null, L2=k2?(w==='smiliest'||w==='happiest'?1:2):0; if(k2&&/^(first|on top)$/.test(words[i+L2]||'')){ toks.push({t:'arr',k:'order',v:k2}); i+=L2+1; continue; } } // most smiling first, biggest smiles first, happiest first
     if(prev&&prev.t==='arr'&&prev.k==='tie'&&(w==='by'||w==='on'||w==='with'||w==='using')&&WORDS.orderBy[words[i+1]]){ i+=2; continue; } // tiebreak by time: ties already go to the earlier frame
     if(w==='day'&&/^\d+$/.test(words[i+1]||'')){ scope({t:'scope',k:'day',v:+words[i+1],say:'day '+(+words[i+1])}); i+=2; continue; }
     if(/^day\d+$/.test(w)){ scope({t:'scope',k:'day',v:+w.slice(3),say:'day '+(+w.slice(3))}); i++; continue; }
     { let nl=0; for(const L of [3,2]){ if(i+L<words.length&&WORDS.not.includes(words.slice(i,i+L).join(' '))){ nl=L; break; } } if(nl){ not=true; i+=nl; continue; } } // get rid of the dark ones, other than the westin
+    { const mm=/^(more|most|less|least)$/.test(w)?w:null, dg=mm?degree(words[i+1]):degree(w), dw=mm?2:1; // darker / darkest / most blurry / least sharp
+      if(![2,3,4].some(L=>i+L<=words.length&&TABLE.has(words.slice(i,i+L).join(' ')))&&dg&&(mm||dg.form!=='base')){ /* a phrase the table has ("sharpest first", "older relatives") is the table's */ const sup=mm?/^(most|least)$/.test(mm):dg.form==='est', end=mm&&/^l/.test(mm)?DEGFLIP[dg.end]:dg.end, nx=words[i+dw]||'', PN=/^(ones|one|photos?|shots?|pictures?|pics|frames?|images?|takes?)$/;
+        const tops=()=>{ const o=PN.test(words[i+dw]||'')&&/^(first|on|at)$/.test(words[i+dw+1]||'')?1:0; let k=0; const t=words.slice(i+dw+o,i+dw+o+3).join(' '); if(/^first\b/.test(t)) k=1; else if(/^(on top|at the top|at top)\b/.test(t)) k=/^at the/.test(t)?3:2; else if(!o&&words[i+dw]==='to'&&degree(words[i+dw+1])) k=2; return k?k+o:0; }, tk=tops(); /* the darkest ones first */
+        if(sup&&prev&&prev.t==='arr'&&prev.k==='order'&&prev.v==null){ prev.v=end; i+=dw+tk; continue; } // rank by darkest (first)
+        if(sup&&(tk||!TABLE.has(w)||mm)){ toks.push({t:'arr',k:'order',v:end}); i+=dw+tk; continue; } // darkest first, blurriest, most blurry first; "sharpest" alone stays the best
+        if(!sup&&(mm||PN.test(nx)||/^(the|any|some|all|only|just|a)$/.test(words[i-1]||'')||!TABLE.has(w))&&end!=='newest'&&end!=='time'||(!sup&&(end==='newest'||end==='time')&&(PN.test(nx)||/^(the|any|some|all|only|just)$/.test(words[i-1]||'')))){ scope({t:'scope',k:'than',v:end,say:SAY.than[end]}); i+=dw; continue; } } } // the darker photos, more blurry ones; "make them darker" stays a look
     let hit=null,len=0; for(const L of [4,3,2,1]){ if(i+L>words.length) continue; const p=words.slice(i,i+L).join(' '); if(TABLE.has(p)){ hit=TABLE.get(p); len=L; break; } }
     if(hit&&hit.t==='noop'){ i+=len; continue; }
     if(hit&&hit.cv&&hit.k==='stacks') while(i+len<words.length&&/^(the|all|every|each|of|them|these|those|stacks?|bursts?|back|up|out|again|frames)$/.test(words[i+len])) len++; // unfurl all the stacks, fold all of them back: one step
     if(hit){ if(hit.t==='scope') scope(hit); else { const t=Object.assign({},hit); if(t.by==null) delete t.by; if(t.k==='best'&&words[i-1]==='the'&&!/^(ones|shots|photos|pictures|pics|frames|images|takes|few)$/.test(words[i+len]||'')) t.one=true; /* keep the sharpest westin: the one */ toks.push(t); not=false; } i+=len; continue; }
+    if(w==='text'&&(i+1>=words.length||(WORDS.stop||PICK.stop).includes(words[i+1]))){ scope({t:'scope',k:'text',v:'*',say:'with text'}); i++; while(i<words.length&&/^(on|in|them|it)$/.test(words[i])) i++; continue; } // photos with text on them: any text
     if(WORDS.says.includes(w)&&i+1<words.length){ scope({t:'scope',k:'text',v:words[i+1],say:'says '+words[i+1]}); i+=2; continue; }
     const nm=named(i); if(nm&&nm.exact){ scope(nm.tok); i+=nm.len; continue; }
     const tg=tagAt(i), sc=(!tg||tg.len===1)&&sceneAt(i); // a word for a scene ("signs") reads as every label it may mean; a longer label said in full wins
     if(sc){ sc.forEach((t,j)=>scope(j?Object.assign({},t,{orw:true}):t)); i++; continue; }
     if(tg){ scope(tg.tok); i+=tg.len; continue; }
     const rest=words.slice(i).join(' ');
-    if(open&&vocab(ctx,wantsBy).some(v=>v.startsWith(rest)&&v!==rest)){ tail=rest; break; } // still being typed
+    if(open&&vocab(ctx,wantsBy).some(v=>v.startsWith(rest)&&v!==rest)&&!(rest.includes(' ')&&TABLE.has(words[words.length-1]))){ tail=rest; break; } // still being typed; words that end on a whole word it knows ("with people", though "with people only" starts so) are read as they are
     if(nm){ scope(nm.tok); i++; continue; }
     if(WORDS.not.includes(w)&&i+1<words.length){ not=true; i++; continue; }
     if(w==='or'&&prev&&prev.t==='scope'&&i+1<words.length){ or=true; i++; continue; } // people or food: either one, whatever their kinds
@@ -808,6 +862,7 @@ function paint(text,ctx){ const raw=String(text||''), P=parse(raw,ctx), parts=ra
 function statement(toks){
   const scope=[],unknown=[],arr={}; let verb=null;
   for(const t of toks){
+    if(t.t==='scope'&&t.band===2){ const B=arr.bands||(arr.bands={first:true,say:'split'}), O=B.other||(B.other=[]); O.push({k:t.k,v:t.v,not:!!t.not}); continue; }
     if(t.t==='scope'){ if(!scope.some(s=>s.k===t.k&&s.v===t.v&&s.not===!!t.not)) scope.push(t.or?{k:t.k,v:t.v,not:!!t.not,or:true}:{k:t.k,v:t.v,not:!!t.not}); }
     else if(t.t==='verb'){ const v={k:t.k}; if(t.v!==undefined) v.v=t.v;
       if(t.k==='best') v.n=t.n==null?(t.one?1:null):t.n; if(t.k==='group') v.by=t.by||null;
@@ -817,11 +872,12 @@ function statement(toks){
       if(verb&&verb.k==='group'&&v.k!=='show'&&v.k!=='group'){ if(verb.by) arr.groupBy=verb.by; verb=v; continue; }
       if(!verb||verb.k==='show'||t.k!=='show') verb=v; } // "show" never replaces a verb that changes something
     else if(t.t==='arr'&&t.cv){ const C=arr.canvas||(arr.canvas=[]), L=C[C.length-1]; if(t.k==='zoom'&&typeof t.v==='number'&&L&&L.k==='zoom'&&typeof L.v==='number') L.v+=t.v; else C.push({k:t.k,v:t.v===undefined?null:t.v}); } // the canvas's moves, in the order said: bigger bigger is two steps
-    else if(t.t==='arr'){ if(t.k==='each') arr.each=t.v==='row'?'row':true; else if(t.k==='group') arr.groupBy=t.v; else if(t.k==='order') arr.orderBy=t.v==null?null:t.v; else if(t.k==='mark') arr.mark=t.v; else if(t.k==='rate') arr.rate=t.v; else if(t.k==='label') arr.label=t.v; else if(t.k==='mode') arr.mode=t.v; else if(t.k==='lock') arr.lock=t.v; else if(t.k==='tie') arr.tie=true; else if(t.k==='edge') arr.edge=t.v; else if(t.k==='view') arr.view=t.v; else if(t.k==='bv'){ const B=arr.bv||(arr.bv=[]); if(!B.includes(t.v)) B.push(t.v); } }
+    else if(t.t==='arr'){ if(t.k==='each') arr.each=t.v==='row'?'row':true; else if(t.k==='group') arr.groupBy=t.v; else if(t.k==='order') arr.orderBy=t.v==null?null:t.v; else if(t.k==='mark') arr.mark=t.v; else if(t.k==='rate') arr.rate=t.v; else if(t.k==='label') arr.label=t.v; else if(t.k==='mode') arr.mode=t.v; else if(t.k==='lock') arr.lock=t.v; else if(t.k==='tie') arr.tie=true; else if(t.k==='edge') arr.edge=t.v; else if(t.k==='bands') arr.bands=Object.assign({},t.v,arr.bands&&arr.bands.other?{other:arr.bands.other}:{}); else if(t.k==='view') arr.view=t.v; else if(t.k==='bv'){ const B=arr.bv||(arr.bv=[]); if(!B.includes(t.v)) B.push(t.v); } }
     else unknown.push(t.w);
   }
   { const narrow=scope.some(c=>c.k==='hi'&&!c.not&&c.v!=='blown'); if(narrow) for(let k=scope.length-1;k>=0;k--) if(scope[k].k==='hi'&&!scope[k].not&&scope[k].v==='blown'){ const was=scope[k]; scope.splice(k,1); if(!was.or&&scope[k]&&scope[k].or) delete scope[k].or; } } // blown but fixable is fixable
-  const A2={}; for(const k of ['each','edge','groupBy','orderBy','tie','mark','mode','lock','canvas','view','bv','rate','label']) if(k in arr) A2[k]=arr[k]; // one key order, so a statement reads back equal
+  if(arr.rate>0&&!scope.length&&(!verb||verb.k==='show')&&!('label' in arr)){ scope.push({k:'stars',v:arr.rate,say:arr.rate+' star'+(arr.rate===1?'':'s')}); delete arr.rate; } // "show me the 5 stars", "5 stars" with nothing named: the photos with five stars (never "on which photos?")
+  const A2={}; for(const k of ['each','edge','groupBy','orderBy','tie','mark','mode','lock','canvas','view','bv','rate','label','bands']) if(k in arr) A2[k]=arr[k]; // one key order, so a statement reads back equal
   if(A2.each&&verb&&verb.k==='best'&&verb.n===1) verb.n=null;
   if(verb&&verb.k==='best'&&verb.n==null&&!A2.each){ verb={k:'show'}; if(!('orderBy' in A2)) A2.orderBy='sharp'; } // best takes for the bund: those, best first // the best one of each burst is one per burst, not one in all
   if((!verb||verb.k==='show')&&A2.groupBy){ verb={k:'group',by:A2.groupBy}; delete A2.groupBy; } // "no two alike" alone is the grouping itself
@@ -903,6 +959,8 @@ function propose(items,by){ const key=by==='alike'?(it=>it.alike!=null?it.alike:
 // a quality test answers true, false, or null (can't tell): null never matches, and a "not" never takes it either
 const Q3=(v,f)=>v==null?null:f(v);
 const TEST={
+  seen:(it,v)=>it.seen==null?null:!!it.seen===v,
+  rowkept:(it,v,ctx)=>it.row==null?null:!!(ctx.keptRows&&ctx.keptRows.has(it.row))===v,
   kind:(it,v)=>v==='photo'?it.kind!=='video':v==='phone'?/iphone|pixel|galaxy|phone/i.test(it.body||''):it.kind===v,
   state:(it,v)=>it.state===v,
   copy:(it,v)=>v==='ok'?it.copy!=='bad':it.copy==='bad',
@@ -911,6 +969,7 @@ const TEST={
     if(!it.date) return false; const h=hour(it); return v==='morning'?h>=5&&h<11:v==='midday'?h>=11&&h<15:v==='afternoon'?h>=15&&h<18:v==='evening'?h>=18&&h<21:h>=21||h<5; },
   body:(it,v)=>it.body===v, lens:(it,v)=>it.lens===v, src:(it,v)=>it.src===v,
   keep:(it,v)=>!!it.kept===v,
+  stars:(it,v)=>v==='any'?(it.stars||0)>0:(it.stars||0)===v,
   rest:(it,v,ctx)=>!!(ctx&&ctx.rest&&ctx.rest.has(it.id)), // the photos a step before left out (chain)
   where:(it,v,ctx)=>{ const c=ctx.cursor||{}; return v==='all'?true:v==='row'?c.row!=null&&it.row===c.row:v==='stack'?c.stack!=null&&it.stack===c.stack:!!ctx.selection&&[...ctx.selection].includes(it.id); },
   has:(it,v)=>v==='words'?Array.isArray(it.text)&&it.text.length>0:it[v]===true,
@@ -921,8 +980,9 @@ const TEST={
   eyes:(it,v)=>Q3(it.shut,x=>v==='shut'?x:!x),
   cut:(it,v)=>Q3(it.cutOff,x=>v==='off'?x:!x), // a person or animal running into the frame's side or top (the judged body; a tower is never cut off by its own ground)
   expo:(it,v)=>Q3(it.expo,x=>v==='lift'?x==='lift'||x==='grain':v==='clean'?x==='lift':x===v), // needs a lift: every frame that wants one, grain or not; clean lift: without grain
+  than:(it,v,ctx)=>{ const M=(ctx&&ctx.med)||{}, f=v==='dark'||v==='bright'?'lum':v==='sharp'||v==='soft'?'sharp':'date', x=it[f], m=M[f]; if(x==null||m==null) return null; return v==='dark'||v==='soft'||v==='time'?x<m:x>m; }, // past the shoot's median
   time:(it,v)=>{ if(!it.date) return false; const d=new Date(it.date), m=d.getHours()*60+d.getMinutes(); return m>=v[0]&&m<v[1]; },
-  text:(it,v,ctx)=>{ if(!Array.isArray(it.text)) return false; const R=readSet(ctx,v); return R?it.text.some(w=>R.has(fold(w))):it.text.some(w=>readAs(fold(w),v)); },
+  text:(it,v,ctx)=>{ if(!Array.isArray(it.text)) return false; if(v==='*') return it.text.length>0; const R=readSet(ctx,v); return R?it.text.some(w=>R.has(fold(w))):it.text.some(w=>readAs(fold(w),v)); },
   is:(it,v,ctx)=>v==='dark'?it.lum!=null&&it.lum<DARK:v==='bright'?it.lum!=null&&it.lum>=0.35:v==='retake'?it.retake===true:v==='tall'?it.tall===true:v==='wide'?it.tall===false:it.subSharp!=null?(v==='sharp'?it.subSharp>=JUDGE.soft:it.subSharp<JUDGE.soft):it.sharp==null?false:v==='sharp'?it.sharp>=ctx.sharpAt:it.sharp<ctx.sharpAt
 };
 if(S&&S.test) Object.assign(TEST,S.test);
@@ -933,7 +993,7 @@ function matches(it,scope,ctx){
   return true;
 }
 const SAY={kind:{photo:'photos',video:'clips',raw:'RAW',jpeg:'JPEG',phone:'phone'},state:{new:'new',here:'already here',unread:'unreadable'},copy:{ok:'copied',bad:'not copied'},
-  keep:{true:'kept',false:'not kept'},rest:{true:'the rest'},where:{row:'this row',stack:'this stack',selection:'selected',all:'everything'},has:{sky:'with sky',people:'with people',words:'with words'},is:{sharp:'sharp',soft:'soft',retake:'retakes',dark:'dark',bright:'bright',tall:'vertical',wide:'horizontal'},
+  keep:{true:'kept',false:'not kept'},stars:{any:'starred',1:'1 star',2:'2 stars',3:'3 stars',4:'4 stars',5:'5 stars'},than:{dark:'darker',bright:'brighter',sharp:'sharper',soft:'softer',newest:'newer',time:'older'},seen:{false:'not seen yet',true:'seen'},rowkept:{false:'rows with nothing kept',true:'rows with a keeper'},rest:{true:'the rest'},where:{row:'this row',stack:'this stack',selection:'selected',all:'everything'},has:{sky:'with sky',people:'with people',words:'with words'},is:{sharp:'sharp',soft:'soft',retake:'retakes',dark:'dark',bright:'bright',tall:'vertical',wide:'horizontal'},
   focus:{on:'in focus',behind:'focus missed'},hi:{blown:'blown',fixable:'blown, fixable',gone:'blown, gone'},sky:{blue:'blue sky',grey:'grey sky',white:'white sky',warm:'warm sky',dark:'dark sky'},eyes:{shut:'eyes shut',open:'eyes open'},cut:{off:'cut off'},expo:{lift:'needs a lift',clean:'clean lift',grain:'lift with grain',ok:'well exposed'}};
 if(S&&S.say) Object.assign(SAY,S.say);
 // how many photos can't say for a quality chip (null), so "none in focus" is never read as "all out of focus"
@@ -985,12 +1045,12 @@ function plan(st,items,ctx){
   if(st.unknown.length&&(!v||v.k==='keep'||v.k==='drop'||v.k==='best'||v.k==='look')) return no('"'+st.unknown[0]+'" is not a word it knows');
   if(st.scope.some(c=>c.k==='rest')&&!ctx.rest) return no('the rest of what? say it after a step: day 2, then keep the rest');
   if(!v) return no('');
-  if(v.k==='best'&&!v.n&&!(st.arr&&st.arr.each)) return no('best how many?');
-  if(v.k==='group'&&!v.by) return no('by what? day, camera, lens, source, similar, focus, highlights');
-  const A=st.arr||{}; if('orderBy' in A&&!A.orderBy) return no('rank by what? focus, time');
+  if(v.k==='best'&&!v.n&&!(st.arr&&st.arr.each)) v.n=1; // best: the best one (never "best how many?")
+  if(v.k==='group'&&!v.by) v.by='similar'; // grouped by what looks alike (never "by what?")
+  const A=st.arr||{}; if('orderBy' in A&&!A.orderBy) A.orderBy='sharp'; // ranked by focus (never "rank by what?")
   const xo=[],xu=[],xs=[]; // what the canvas does with the result: order, marks, a way of working, locks
   if(A.groupBy){ xo.push({op:'group',by:A.groupBy}); xu.push({op:'group',restore:true}); xs.push(A.groupBy==='none'?'one row':'by '+(A.groupBy==='body'?'camera':A.groupBy==='src'?'source':A.groupBy==='hi'?'highlights':A.groupBy)); }
-  if(A.orderBy){ xo.push({op:'order',by:A.orderBy==='newest'?'time':A.orderBy,dir:A.orderBy==='sharp'||A.orderBy==='newest'?'desc':'asc'}); xu.push({op:'order',restore:true}); xs.push(A.orderBy==='time'?'in time order':A.orderBy==='newest'?'newest first':'ranked by focus'+(A.tie?', ties by time':'')); }
+  if(A.orderBy){ const ob=A.orderBy; xo.push({op:'order',by:ob==='newest'?'time':ob==='dark'||ob==='bright'?'lum':ob==='soft'?'sharp':ob,dir:ob==='sharp'||ob==='newest'||ob==='bright'||ob==='smile'||ob==='eyes'||ob==='expo'?'desc':'asc'}); xu.push({op:'order',restore:true}); xs.push(ob==='smile'?'most smiling first':ob==='eyes'?'eyes open first':ob==='expo'?'best exposed first':ob==='time'?'in time order':ob==='newest'?'newest first':ob==='dark'?'darkest first':ob==='bright'?'brightest first':ob==='soft'?'softest first':'ranked by focus'+(A.tie?', ties by time':'')); }
   if(A.mark){ xo.push({op:'mark',what:A.mark}); xu.push({op:'mark',what:null}); xs.push('focus marks'); }
   if(A.mode){ xo.push({op:'mode',v:A.mode}); xu.push({op:'mode',v:null}); xs.push('pick one per row'); }
   if(A.lock!=null){ xo.push({op:'lock',v:A.lock}); xu.push({op:'lock',v:!A.lock}); xs.push(A.lock?'decided rows locked':'rows unlocked'); }
@@ -1010,7 +1070,7 @@ function plan(st,items,ctx){
     if(st.unknown.length) return no('"'+st.unknown[0]+'" is not a word it knows');
     if(A.label===null) return no('which colour? red, yellow, green, blue or purple');
     if(v.k==='drop'||v.k==='look'||v.k==='group') return no('stars and labels go on photos you keep or name: 5 stars to the best of each burst');
-    if(!st.scope.length&&!ctx.view&&v.k!=='best'&&v.k!=='keep'&&!(st.arr&&(st.arr.each||st.arr.edge))) return no('on which photos? name them, or show them first: 5 stars to the best of each burst');
+    // nobody said which (owner 2026-12-03: never "on which photos?"): the photos on screen, else the whole shoot, as r.set already is
     const ids=r.set.map(it=>it.id); if(!ids.length) return no(v.k==='best'?'no bursts here':'no photos match');
     const ops=[],undo=[], k=(v.k==='keep'||A.rate>0)?r.set.filter(it=>!it.kept).map(it=>it.id):[];
     if(k.length){ ops.push({op:'keep',ids:k}); undo.push({op:'unkeep',ids:k}); }
@@ -1031,7 +1091,15 @@ function plan(st,items,ctx){
     if(st.scope.length===1&&st.scope[0].k==='keep'&&st.scope[0].v===true&&!st.scope[0].not) return no('nothing kept yet');
     const grp=[]; for(const c of st.scope){ if(c.or&&grp.length) grp[grp.length-1].push(c); else grp.push([c]); } // people on the bund: what each part finds alone
     if(!d&&grp.length>1){ const each=grp.map(g=>chipText(Object.assign({},g[0],{or:false}))+(g.length>1?' …':'')+' '+items.filter(it=>matches(it,g,ctx)).length); return no(each.join(' and ')+' — no photo is '+(grp.length===2?'both':'all of these')); }
-    return no(d?(ctx.day0==null?'no photo has a date':d.v<1||d.v>ctx.days?'the shoot has '+ctx.days+' day'+(ctx.days===1?'':'s'):'day '+d.v+' is '+dateOf(ctx,d.v)+': no photos that day'):'no photos match'); }
+    return no(d?(ctx.day0==null?'no photo has a date':d.v<1||d.v>ctx.days?'the shoot has '+ctx.days+' day'+(ctx.days===1?'':'s'):'day '+d.v+' is '+dateOf(ctx,d.v)+': no photos that day'):st.scope.length&&st.scope.every(c=>c.k==='seen'&&c.v===false&&!c.not)?'nothing missed · every row seen':st.scope.length&&st.scope.every(c=>c.k==='rowkept'&&c.v===false&&!c.not)?'every row has a keeper':st.scope.length===1&&st.scope[0].k==='stars'&&!st.scope[0].not?(st.scope[0].v==='any'?'no photo is rated yet':'no photo has '+st.scope[0].v+' star'+(st.scope[0].v===1?'':'s')+' yet'):'no photos match'); } /* "show me the 5 stars" before any are rated: said as that */
+  if(A.bands&&(v.k==='show'||v.k==='group')){ // bands: the photos named, then (separate X from Y) Y's, then the rest; every photo on screen in one, none hidden
+    if(!st.scope.length) return no('on top: which photos? people on top, the dark ones first');
+    const B=A.bands, pool=ctx.view?items.filter(it=>ctx.view.has(it.id)):items, X=new Set(r.ids), xs1=pool.filter(it=>X.has(it.id)).map(it=>it.id);
+    const ys=B.other&&B.other.length?pool.filter(it=>!X.has(it.id)&&matches(it,B.other,ctx)).map(it=>it.id):[], Ys=new Set(ys), rest=pool.filter(it=>!X.has(it.id)&&!Ys.has(it.id)).map(it=>it.id);
+    if(!xs1.length) return no('none'); const sc1=st.scope.filter(c=>!(c.k==='where'&&c.v==='all'))||[], nm=(sc1.length?sc1:st.scope).map(chipText).join(', '), yw=B.other&&B.other.length?B.other.map(chipText).join(', '):'';
+    let bands=[{name:nm,ids:xs1}]; if(ys.length) bands.push({name:yw,ids:ys}); if(rest.length) bands.push({name:'the rest',ids:rest}); if(!B.first) bands=[...bands.slice(1),bands[0]];
+    xo.unshift({op:'bands',bands,say:B.say==null?null:B.say,first:!!B.first}); xu.unshift({op:'bands',restore:true});
+    xs.unshift(bands.map(b=>b.name+' · '+b.ids.length).join(' / ')); return plus({ok:true,why:'',ops:[],undo:[],n:xs1.length,report:''}); }
   if(v.k==='show'&&A.view&&!st.scope.length&&!(st.arr&&(st.arr.edge||st.arr.each==='row'))) return plus({ok:true,why:'',ops:[],undo:[],n,report:''}); // "slideshow of these": the view alone, on what shows
   if(v.k==='show') return plus(st.scope.length||(st.arr&&(st.arr.edge||st.arr.each==='row'))?{ok:true,why:'',ops:[{op:'view',ids:r.ids}],undo:[{op:'view',restore:true}],n,report:'show '+[st.scope.length?who:'',st.arr&&st.arr.edge?edgeSay(st.arr.edge):'',st.arr&&st.arr.each==='row'?'first pass':''].filter(Boolean).join(', ')+' · '+photos(n)}:{ok:true,why:'',ops:[],undo:[],n,report:''});
   if(v.k==='keep'||v.k==='best'||v.k==='drop'){ const want=v.k!=='drop', ids=r.set.filter(it=>!!it.kept!==want).map(it=>it.id);
@@ -1124,7 +1192,7 @@ function complete(text,ctx){
     if(anyScope&&!anyVerb) pool.sort((a,b)=>(a.t==='verb'?0:1)-(b.t==='verb'?0:1)); // then what: "day 2 ke" finishes as keep, not kept
   }
   const seen=new Set(), fit=pool.filter(p=>p.w.startsWith(tail)&&p.w!==tail&&!seen.has(p.say)&&seen.add(p.say)).slice(0,6), list=fit.map(p=>p.w);
-  const ready=!raw||/\s$/.test(raw)||!!tail;
+  const ready=!!tail;   // the ghost finishes the word being typed, never adds one (owner 2026-12-03: no "…focused" after a space)
   return {tail,list,kinds:fit.map(p=>p.t),ghost:ready&&list.length?list[0].slice(tail.length):''};   // kinds: each word's kind (scope, verb, arr, by), in the list's order
 }
 
@@ -1132,7 +1200,7 @@ const VIEWSAY={strip:'one at a time',compare:'side by side',grid:'in a grid',ful
 // the canvas steps of a statement as crumbs, in the order they run: rank, marks, a way of working, locks
 function arrSteps(st){ const A=st&&st.arr||{}, out=[];
   if(A.groupBy) out.push(A.groupBy==='none'?'one row':'by '+(A.groupBy==='body'?'camera':A.groupBy==='src'?'source':A.groupBy==='hi'?'highlights':A.groupBy));
-  if('orderBy' in A) out.push(A.orderBy==='time'?'time order':A.orderBy==='newest'?'newest first':A.orderBy?'rank by focus':'rank by ?'); if(A.tie) out.push('ties by time');
+  if('orderBy' in A) out.push(A.orderBy==='time'?'time order':A.orderBy==='newest'?'newest first':A.orderBy==='dark'?'darkest first':A.orderBy==='bright'?'brightest first':A.orderBy==='soft'?'softest first':A.orderBy==='smile'?'most smiling first':A.orderBy==='eyes'?'eyes open first':A.orderBy==='expo'?'best exposed first':A.orderBy?'rank by focus':'rank by ?'); if(A.tie) out.push('ties by time');
   if(A.mark) out.push('in or out'); if(A.mode) out.push('pick one'); if(A.lock!=null) out.push(A.lock?'lock rows':'unlock'); (A.canvas||[]).forEach(x=>out.push(cvSay(x))); if(A.view) out.push(VIEWSAY[A.view]);
   return out; }
 
@@ -1147,7 +1215,8 @@ const STEP_S=S&&S.starts?new RegExp(STEP.source.replace('keep|drop|unkeep|un-kee
 function clauses(text){ const raw=String(text||''), out=[]; let at=0; if(S&&S.one){ const r=[raw]; try{ Object.defineProperty(r,'soft',{value:[false],enumerable:false}); }catch(_){} return r; } /* a surface whose phrase is one statement (Export): no steps */
   const re=STEP_S||STEP; re.lastIndex=0; let m;
   const soft=[]; let sf=false; /* soft: the clause began after a sentence's end (. ? !), not after then / ; / a comma before a verb */
-  while((m=re.exec(raw))){ if(m.index>at||out.length){ out.push(raw.slice(at,m.index)); soft.push(sf); } sf=/^[.?!]/.test(m[0]); at=m.index+m[0].length; }
+  while((m=re.exec(raw))){ if(!S&&/(^|\s)(first|on top|at the top|up top)[\s,]*$/i.test(raw.slice(at,m.index))&&/^\s*(the rest|everything else|the others|all the rest|rest|everything)(\s+(below|after|underneath|last|at the bottom))?[\s.!?]*$/i.test(raw.slice(m.index+m[0].length))) continue; /* "people first, then the rest": one split (bands), not two steps */
+    if(m.index>at||out.length){ out.push(raw.slice(at,m.index)); soft.push(sf); } sf=/^[.?!]/.test(m[0]); at=m.index+m[0].length; }
   out.push(raw.slice(at)); soft.push(sf); const keep=out.map((c,i)=>!!c.trim()||i===out.length-1), r=out.filter((_,i)=>keep[i]);
   try{ Object.defineProperty(r,'soft',{value:soft.filter((_,i)=>keep[i]),enumerable:false}); }catch(_){} return r; }
 const REST_WHY=S&&S.restWhy||'the rest of what? say it after a step: day 2, then keep the rest';

@@ -548,7 +548,7 @@ class Component extends DCLogic {
   askOpen(){ if(!this.state.ask) this.setState({ask:{q:''}}); setTimeout(()=>{ const el=document.querySelector('[data-lumina="edit-ask-in"]'); if(el) el.focus(); },0); }
   askClose(){ const el=document.querySelector('[data-lumina="edit-ask-in"]'); if(el) el.blur(); this.setState({ask:null}); }
   askGo(){ const s=this.state, a=s.ask; if(!a||!a.q.trim()||!this.askHas()) return; const P=this.askCalc().done.plan;
-    if(!P.ok) return this.setState({ask:{q:a.q,why:P.why||'nothing to do'}});
+    if(!P.ok) return this.setState({ask:{q:a.q,why:/is not a word it knows/.test(P.why||'')?'':P.why||'nothing to do'}}); /* owner 2026-12-03: a word it doesn't know is never named in a sentence */
     if(s.crop) return this.setState({ask:{q:a.q,why:'finish the crop first: ⏎ on the photo applies it'}});
     let wrote=false; P.ops.forEach(o=>{ if(o.op==='looks'){ this.anim(); this.setLooks(o.set.map(x=>[this.data.byId[x.id],x.look])); wrote=true; } else if(o.op==='lookCopy') this._clip=o.look; });
     this._askH=a.q.trim(); this.setState({ask:{q:'',said:P.report}}); this.say('ask · '+P.report+(wrote?' · ⌘Z undoes it':'')); }
@@ -561,7 +561,7 @@ class Component extends DCLogic {
   askVals(){ const s=this.state, a=s.ask, h=Math.max(28,s.h<760?26:34), off={h,q:'',ph:'',ghost:'',say:'',sayC:'#9A958D',type:()=>{},key:()=>{}}; if(!a||!this.askHas()) return off;
     const c=this.askCalc(), P=c.CH.plan, q=a.q, on=!!q.trim(); if(/\bauto\b/i.test(q)) this.askAuto();
     return {h,q,ph:'a bit warmer · shadows up · contrast to 20 · sky darker, then same on the burst',ghost:on&&!/\s$/.test(q)&&c.comp.ghost?'tab · '+c.comp.tail+c.comp.ghost:'',
-      say:a.why?a.why:!on?(a.said?a.said+' · done':'⏎ applies · esc closes'):P.ok?P.report+' · ⏎':P.why, sayC:a.why?'#FF8A7A':on&&P.ok?'#EFECE6':'#9A958D',
+      say:a.why?a.why:!on?(a.said?a.said+' · done':'⏎ applies · esc closes'):P.ok?P.report+' · ⏎':/is not a word it knows/.test(P.why||'')?'':P.why, sayC:a.why?'#FF8A7A':on&&P.ok?'#EFECE6':'#9A958D',
       type:e=>this.setState({ask:{q:e.target.value}}), key:e=>this.askKey(e)}; }
   // The profile the look starts from: Camera (the camera's own look for the photo's Creative Style, the default, no key) or Adobe Color (prof:adobe).
   setProf(v){ const p=this.p(); if(!p) return; if((this.state.img||{})[p.id]==='err') return this.say('This photo didn’t load. Retry first.'); const L={...this.look(p)}; if(v==='adobe') L.prof='adobe'; else delete L.prof; this._auto=null; this.setLook(p,L,{}); }
