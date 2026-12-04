@@ -3,7 +3,7 @@
 
   worked   acted (a keep or reject inside the result, or Edit opened), refined (a follow-up built on it), kept (every build's
            record: applied, no ⌘Z within 10 s)
-  failed   undone (⌘Z / esc within 10 s), wrong (⇧⌘/, with his note), not applied (the line had no answer)
+  failed   undone (⌘Z / esc within 10 s), wrong (⌥⌘/, with his note), not applied (the line had no answer)
   retyped  a new ask sharing half the words came right after
   ignored  applied, then nothing done with it (neither worked nor failed)
 
@@ -47,7 +47,7 @@ def load(days):
 
 
 def fold(rows):
-    """One row per ask: a later ⇧⌘/ line (via flag) marks the ask it names wrong, with its note."""
+    """One row per ask: a later ⌥⌘/ line (via flag) marks the ask it names wrong, with its note."""
     flags = {r['id']: r for r in rows if r.get('via') == 'flag' and r.get('id')}
     out = []
     for r in rows:

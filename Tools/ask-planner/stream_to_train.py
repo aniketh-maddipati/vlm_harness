@@ -3,7 +3,7 @@
 
 Reads ~/LuminaEvidence/asks/stream.jsonl and the day files (collect-asks.py writes both) and keeps, in the same folder:
 
-  labels.jsonl  his labelled failures: an ask he marked wrong with ⇧⌘/ and a note → {ask, meant, wrong_program?}
+  labels.jsonl  his labelled failures: an ask he marked wrong with ⌥⌘/ and a note → {ask, meant, wrong_program?}
                 (the app already runs what he meant the next time he asks the same words: plumbing's askLabels)
   train.jsonl   the rolling set: worked pairs {ask, program, label "good"} (acted or refined, applied, never marked wrong,
                 a rephrase's first wording with the program he then kept) and the labelled failures {ask, meant, label
