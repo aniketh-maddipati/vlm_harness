@@ -733,7 +733,22 @@ def sheets():
         p = os.path.join(OUT, f"sweep-{base}.jpg")
         sh.save(p, quality=88)
         print(f"→ {p}")
-    # 3. Uday: log | base | sliders fitted to the shot | his grade (private: evidence folder only)
+    # 3. one scene, two profiles: each side as recorded and through its base
+    pairs = [(n, a, b) for n, a, b in BODY_PAIRS if os.path.exists(a[0]) and os.path.exists(b[0])]
+    if pairs:
+        sh = Image.new("RGB", (W * 4 + 50, (H + 18) * len(pairs) + 24), (18, 18, 18))
+        dr = ImageDraw.Draw(sh)
+        dr.text((10, 6), "first: as recorded | through its base     second: as recorded | through its base", fill="white")
+        for i, (name, (pa, ba, ra), (pb, bb, rb)) in enumerate(pairs):
+            ca, cb = clip_codes(pa, n=1, force_range=ra)[0], clip_codes(pb, n=1, force_range=rb)[0]
+            y = 24 + i * (H + 18)
+            for j, im in enumerate([ca, vs.render(ca, ba, LM.parse_look(""), R), cb, vs.render(cb, bb, LM.parse_look(""), R)]):
+                sh.paste(_tile(im, W), (10 + j * (W + 10), y + 14))
+            dr.text((10, y), f"{name} · {ba} | {bb}", fill=(255, 214, 120))
+        p = os.path.join(OUT, "bodies.jpg")
+        sh.save(p, quality=88)
+        print(f"→ {p}")
+    # 4. Uday: log | base | sliders fitted to the shot | his grade (private: evidence folder only)
     if os.path.exists(os.path.join(OUT, "reach.json")) and os.path.exists(UDAY):
         rch = load("reach")
         og, gr, shot, valid, mask = uday_frames()
