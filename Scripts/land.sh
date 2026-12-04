@@ -257,7 +257,7 @@ gates+=("trust ok")
 [[ -f Scripts/web_suites.sh ]] || refuse "Scripts/web_suites.sh is missing on this branch (merge hot/dev once it has landed there)"
 free="$(memory_pressure -Q 2>/dev/null | sed -n 's/.*free percentage: \([0-9]*\)%.*/\1/p')"
 jobs=4; [[ -n $free && $free -lt 20 ]] && jobs=2
-load1="$(sysctl -n vm.loadavg 2>/dev/null | awk '{print int($2)}')"; [[ -n $load1 && $load1 -gt 8 ]] && jobs=2
+# load: web_suites.sh itself drops to -j2 at a 1-min load of 20 or more (LUMINA_SUITES_LOAD_J2)
 # Per lane: a Video landing runs the suites its files select (no Stills design fixtures) under the video suite lock and
 # its own run name, so it never waits for a Stills gate's suites.
 fix=(--fixtures) sname=web-suites-land slane=""

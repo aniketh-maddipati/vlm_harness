@@ -27,7 +27,6 @@ from contextlib import contextmanager
 STILLS, VIDEO = "stills", "video"
 BOTH = frozenset((STILLS, VIDEO))
 ORDER = (STILLS, VIDEO)                  # lock order: a landing in both lanes takes stills, then video
-LOAD_HIGH = 8                            # 1-min load above this: each lane's suites at -j2
 
 # fnmatch's `*` crosses `/`. Checked in this order: shared, video, stills, no lane; anything else is shared.
 SHARED_FILES = ["Tests/web/lib.mjs", "Tests/web/mini-xml.mjs", "Tests/web/webkit*", "Tests/web/fixtures/*",
@@ -61,6 +60,13 @@ def lanes_of(files):
     for f in files:
         out |= lanes_of_file(f)
     return frozenset(out)
+
+
+def branch_lane(branch):
+    """The batch lane by branch name (the video lander, 3d10b993): video landings batch only with each other (the video
+    lander lands from land/<name>; a branch naming video), so a Stills or Scripts batch that selects a hundred suites
+    never holds a page-only video slice, and the reverse. land_batch's waiters() needs this AND file lanes ⊆ the holder's."""
+    return "video" if branch.startswith("land/") or "video" in branch else "other"
 
 
 def suite_lane(name):

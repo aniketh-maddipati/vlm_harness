@@ -198,6 +198,24 @@ class LastStep(unittest.TestCase):
         self.assertIn("this batch's lane", err)
 
 
+    def test_batch_waiters_need_both_filters(self):
+        """land_batch.waiters: a waiter joins only when its file lanes ⊆ the holder's AND its branch lane matches"""
+        land_batch.HOT = self.hot
+        land_batch.LANDQ = q = os.path.join(self.d, "landq")
+        os.makedirs(q)
+        for i, (br, ln) in enumerate([("claude/s2", "stills"),          # joins
+                                      ("land/v", "video"),              # neither
+                                      ("land/s", "stills"),             # file lanes fit, branch lane is video: out
+                                      ("claude/both", "stills video")], # branch lane fits, file lanes don't: out
+                                     1001):
+            sh("git", "branch", br, self.sha, cwd=self.hot)
+            json.dump({"pid": os.getpid(), "branch": br, "sha": self.sha, "lanes": ln, "since": str(i)},
+                      open(os.path.join(q, f"{i}.json"), "w"))
+        self.assertEqual([w["branch"] for w in land_batch.waiters(1, S, "claude/stills")], ["claude/s2"])
+        self.assertEqual([w["branch"] for w in land_batch.waiters(1, L.BOTH, "land/x")], ["land/v", "land/s"])
+        self.assertIs(land_batch.lane, L.branch_lane)     # one lane module
+
+
 class VerifyLanes(unittest.TestCase):
     def test_video_red_never_reverts_a_stills_landing(self):
         t = {"sha": "a" * 40, "base": "b" * 40, "branch": "claude/stills"}
