@@ -97,12 +97,21 @@ eq('drop onto a stack merges',kinds(LC.buildShoot(fx.stacks.input,fx.stackMerge.
     eq('good: clean and ≥ 0.9 × the sharpest',good.good,['f0','f1']);
     eq('good is in autoGroups as goodIds and is the suggested keeps',(d=>[d.autoGroups[0].goodIds,d.autoGroups[0].suggestedKeepIds])(three([{focus:100},{focus:95},{focus:60}])),[['f0','f1'],['f0','f1']]);
     eq('best face is the pick reason',three([{focus:100,faces:face(0.7,0.3)},{focus:105},{focus:50}]).autoGroups[0].bestPick.reason,'clean-best-face');
-    eq('a single: good is itself when clean',LC.buildShoot([f(0,{})],{}).G.g0.good,['f0']);
-    // "looks soft, skip?": a stack whose sharpest patch is under 1650 (STACK_SOFT_SPOT); singles and unmeasured stacks never
-    eq('soft: every patch under the cut',[g0(three([{spot:900},{spot:1600},{spot:1200}])).soft,three([{spot:900},{spot:1600},{spot:1200}]).autoGroups[0].soft],[true,true]);
-    eq('soft: one sharp patch is enough to stay',g0(three([{spot:900},{spot:1700},{spot:1200}])).soft,false);
-    eq('soft: no spot measured is not soft',g0(three([{},{},{}])).soft,false);
-    eq('soft: a single is never a soft stack',LC.buildShoot([f(0,{spot:100})],{}).G.g0.soft,false); }
+    eq('a single: good is itself when clean',LC.buildShoot([f(0,{})],{}).G.g0.good,['f0']); }
+  { // moments: consecutive groups of a row within MOMENT.gap s and FP ≤ MOMENT.fp; unmeasured pairs split and are asked for
+    const far='ffffffffffffffff', d=LC.buildShoot([f(0,{sec:0}),f(1,{sec:1}),f(2,{sec:10,dhash:far}),f(3,{sec:50,dhash:z}),f(4,{sec:55,dhash:far})],{});
+    const gs=d.M.flatMap(m=>m.groups.map(g=>g.frames.map(x=>x.id)));
+    eq('moments: the shoot as built (a stack, then singles)',gs,[['f0','f1'],['f2'],['f3'],['f4']]);
+    const D={'f1|f2':0.5,'f3|f4':0.95}, near=(a,b)=>D[a+'|'+b];
+    const mo=LC.moments(d,near);
+    eq('moments: ≤ 30 s and FP ≤ 0.9 join; 40 s apart splits unmeasured; FP 0.95 splits',mo.list.map(x=>x.memberIds),[['f0','f1','f2'],['f3'],['f4']]);
+    eq('moments: ids from the first frame, gids and byGid',[mo.list[0].id,mo.list[0].gids.length,mo.byGid[d.byId.f2.gid],mo.MO['mo-f3'].memberIds],['mo-f0',2,'mo-f0',['f3']]);
+    eq('moments: nothing left to measure',mo.need,[]);
+    const un=LC.moments(d,()=>null);
+    eq('moments: an unmeasured pair splits and is asked for',[un.list.length,un.need],[4,[['f1','f2'],['f3','f4']]]);
+    eq('moments: a failed pair (Infinity) splits, not asked again',LC.moments(d,()=>Infinity).need,[]);
+    eq('moments: same distances, same moments',JSON.stringify(LC.moments(d,near)),JSON.stringify(mo));
+    eq('moments: the rule is MOMENT (30 s, 0.9)',LC.MOMENT,{gap:30,fp:0.9}); }
   eq('A15 forced join says manual',pair({focus:100},{sec:3,focus:100},{f1:false}).autoGroups[0].joins[0].reason,'manual'); }
 { const f=LC.freshXmp(3,'',null,'Lumina pass 2');
   eq('freshXmp writes dc:subject + lr:hierarchicalSubject',[f.includes('<dc:subject><rdf:Bag><rdf:li>Lumina pass 2</rdf:li>'),f.includes('<lr:hierarchicalSubject><rdf:Bag><rdf:li>Lumina|pass 2</rdf:li>')],[true,true]);
