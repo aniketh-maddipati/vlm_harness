@@ -2339,12 +2339,14 @@ class Component extends DCLogic {
   rngIn(c, t) {
     const R = this.rngOf(c).map(x => ({...x})), s = R.find(x => x.s), m = Component.SB.minLen;
     if (s && t <= s.b - m && !R.some(x => x !== s && t >= x.a && t <= x.b)) s.a = t;
+    else if (s && Math.abs(t - s.b) < m) { s.a = Math.max(0, s.b - m); this.flash('in ' + m + ' s before out: a part is at least ' + m + ' s', 3200); }   // I at the out: the shortest part, not a new one joined onto it
     else { R.forEach(x => { x.s = false; }); const nx = R.filter(x => x.a > t).map(x => x.a); R.push({a:t, b:nx.length ? Math.min(...nx) : c.dur, s:true}); }
     this.rngSet(c, R);
   }
   rngOut(c, t) {
     const R = this.rngOf(c).map(x => ({...x})), s = R.find(x => x.s), m = Component.SB.minLen;
     if (s && t >= s.a + m && !R.some(x => x !== s && t >= x.a && t <= x.b)) s.b = t;
+    else if (s && Math.abs(t - s.a) < m) { s.b = Math.min(c.dur, s.a + m); this.flash('out ' + m + ' s after in: a part is at least ' + m + ' s', 3200); }   // O at the in: the shortest part, not a new one joined onto it
     else { R.forEach(x => { x.s = false; }); const pv = R.filter(x => x.b < t).map(x => x.b); R.push({a:pv.length ? Math.max(...pv) : 0, b:t, s:true}); }
     this.rngSet(c, R);
   }

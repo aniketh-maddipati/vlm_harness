@@ -268,6 +268,11 @@ const say = async (p, q) => { await p.keyboard.press('/'); await p.waitForTimeou
     ok(Object.keys(await rg()).length === n0 + 1, '…one ⌘Z brings it back');
     for (let k = 0; k < 2; k++) { await p.keyboard.press('Meta+z'); await p.waitForTimeout(300); }
     ok(Object.keys(await rg()).length === n0 && await pic(), 'and back to none, still in the Viewer');
+    await at(0.25); await p.keyboard.press('i'); await p.waitForTimeout(250); await p.keyboard.press('o'); await p.waitForTimeout(300);
+    L = Object.values(await rg()).find(x => x.length === 1);
+    ok(!!L && Math.abs(L[0][0] - 0.5) < 0.06 && Math.abs(L[0][1] - 1) < 0.06, 'O where I was: the shortest part (0.5 s), not one joined to the end (' + JSON.stringify(L) + ')');
+    for (let k = 0; k < 2; k++) { await p.keyboard.press('Meta+z'); await p.waitForTimeout(300); }
+    ok(Object.keys(await rg()).length === n0, '…two ⌘Z: none again');
     await p.keyboard.press('k'); await p.waitForTimeout(700);
     { const d1 = await decided(p); ok(Object.keys(await rg()).length === n0 && Math.abs(d1 - d0) <= 1, 'K makes no part: it is the clip’s mark (decided ' + d0 + ' → ' + d1 + ')'); } await p.keyboard.press('Meta+z'); await p.waitForTimeout(300); }
   ok(!errs.length, 'no page errors' + (errs.length ? ': ' + errs.join(' | ') : ''));
