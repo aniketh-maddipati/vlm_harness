@@ -28,8 +28,6 @@ html:not([data-full]) [data-lumina=drop-note],
 html:not([data-full]) [data-lumina=web-preview],
 html:not([data-full]) [data-lumina=report],
 html:not([data-full]) [data-lumina=tile-notes],
-html:not([data-full]) [data-bucket=maybe],
-html:not([data-full]) [data-bucket=cut],
 html:not([data-full]) [data-lumina=footer] [data-well],
 html:not([data-full]) [data-lumina=footer-cut],
 html:not([data-full]) [data-lumina=storage],
@@ -230,6 +228,9 @@ html:not([data-full]) [data-lumina=drop] { min-height:clamp(160px, calc(100vh - 
 html:not([data-full]) [data-lumina=drop] [data-lumina=drop-t] { font-family:'Iowan Old Style','Palatino',Georgia,serif !important; font-size:clamp(44px, 7vw, 68px) !important; line-height:1; }
 html:not([data-full]) [data-lumina=airdrop] { box-shadow:none !important; border:1.5px dashed rgba(239,236,230,0.32); }
 html:not([data-full]) [data-lumina=airdrop][aria-checked=true] { border-style:solid; border-color:rgba(239,236,230,0.6); }
+/* the dock: Maybe and Cut sit as their word and count until they hold a clip; Selected takes the room */
+html:not([data-full]) [data-lumina=dock] :is([data-bucket=maybe],[data-bucket=cut]):not(:has([data-dock])){flex:none!important;min-width:0!important}
+html:not([data-full]) [data-lumina=dock] :is([data-bucket=maybe],[data-bucket=cut]):not(:has([data-dock])) [data-lumina=dock-row]{display:none!important}
 /* the steps as Photos': one segmented control, each step with its key (owner 2026-12-04); the key is drawn, not text,
    so a step reads as its word */
 [data-lumina=steps] [role=tab]::after{content:attr(data-key);font-size:var(--fs-xs);font-weight:400;color:var(--ink-4)}
@@ -1066,7 +1067,7 @@ html :focus:not(:focus-visible){outline:none!important}
         </div>
       </div>
     </sc-for>
-    <sc-if value="{{ dockExOn }}" hint-placeholder-val="{{ true }}"><button type="button" data-lumina="dock-export" data-press="1" aria-disabled="{{ dockExNo }}" onClick="{{ dockEx }}" title="Export: the Final Cut file, the cut list and where they go (⌘E)" style="box-sizing:border-box;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;flex:none;align-self:stretch;min-width:96px;padding:8px 14px;border-radius:10px;background:{{ dockExBg }};color:{{ dockExFg }};cursor:{{ dockExCur }};display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px" style-hover="filter:brightness(1.06)" style-focus="outline:2px solid #FFD27A;outline-offset:2px"><span style="font-size:14px;font-weight:800">{{ dockExT }}</span><span data-kbd="1" style="padding:0 5px;border-radius:5px;background:rgba(30,29,27,0.14);font-weight:700;font-size:11px">⌘E</span><span style="font-size:11px;font-weight:600;opacity:0.75;white-space:nowrap">{{ dockExN }}</span></button></sc-if>
+    <sc-if value="{{ dockExOn }}" hint-placeholder-val="{{ true }}"><button type="button" data-lumina="dock-export" data-press="1" aria-disabled="{{ dockExNo }}" onClick="{{ dockEx }}" title="Export: the Final Cut file, the cut list and where they go (⌘E)" style="box-sizing:border-box;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;flex:none;align-self:center;height:var(--h-m);padding:0 var(--sp3);border-radius:var(--r-m);background:{{ dockExBg }};color:{{ dockExFg }};cursor:{{ dockExCur }};display:flex;align-items:center;gap:var(--sp2);white-space:nowrap" style-hover="filter:brightness(1.06)" style-focus="outline:2px solid #FFD27A;outline-offset:2px"><span style="font-size:var(--fs-m);font-weight:var(--fw-b)">{{ dockExT }}</span><span data-kbd="1" style="padding:0 5px;background:rgba(30,29,27,0.14)">⌘E</span><span style="font-size:var(--fs-s);opacity:0.75">{{ dockExN }}</span></button></sc-if>
   </div>
   </sc-if>
 
@@ -4925,7 +4926,7 @@ class Component extends DCLogic {
     out.dsecs = ['keep', 'maybe', 'cut'].map(m => {
       const tiles = out.dock.filter((t, k) => L[k].m === m), n = d.clips.reduce((a, c) => a + (st.marks[c.id] === m ? 1 : 0), 0), col = MK[m], drop = st.dropOn === m;
       const open = st.bk ? st.bk === m : m !== 'cut' || !!st.cutsOpen, pileOn = m === 'cut' && out.pileOn, hold = (open && !tiles.length) || (m === 'cut' && !n && !st.bk), sub = tiles.length ? this.fmtDur(tiles.reduce((a, t) => a + (this.byId[t.id].dur || 0), 0)) + ' · ' + this.fmtB(this.bytesOf(tiles.map(t => t.id))) : '';
-      return {m, l:Component.bare && m === 'keep' ? 'Keep' : this.W(m), n, dot:col, tiles, pileOn, hold, holdW:out.dockW, holdRing:drop ? col : 'rgba(239,236,230,0.12)', holdT:st.dragN ? 'drop to mark ' + this.W(m) : n ? '' : Component.bare ? 'Empty' : word[m] + ' or drag a clip here',
+      return {m, l:Component.wsCap(this.W(m)), n, dot:col, tiles, pileOn, hold, holdW:out.dockW, holdRing:drop ? col : 'rgba(239,236,230,0.12)', holdT:st.dragN ? 'drop to mark ' + this.W(m) : n ? '' : Component.bare ? 'Empty' : word[m] + ' or drag a clip here',
         flex:open ? '1 1 0' : 'none', minW:open ? Math.min(out.dockW + 12, 240) : 0, bg:drop ? col + '30' : st.bk === m ? col + '14' : 'rgba(239,236,230,0.03)', ring:drop ? '2px ' + col : '1px ' + col + (st.dragN ? '99' : '33'),
         hBg:st.bk === m ? col : col + '22', hFg:st.bk === m ? '#1E1D1B' : col, tip:st.bk === m ? 'Show all three · click or double-click' : 'Show ' + this.W(m) + ' on its own · click or double-click',
         sum:st.dragN ? 'drop here' : open ? sub : '', sumC:drop ? col : '#9A958D'};
