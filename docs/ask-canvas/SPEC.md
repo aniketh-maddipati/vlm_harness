@@ -116,7 +116,7 @@ own darkest third.
 
 | id | words (low ↔ high) | unit | read from | items field (992ebf6f) | shanghai-copy (58) | mehendi-copy (236) |
 |---|---|---|---|---|---|---|
-| grain | clean ↔ grainy, noisy | ISO after lift | EXIF ISO × 2^max(0, lift) (Mac `liftIso`); ISO alone until signals land | `iso`, `lift` | ISO 400–12800 | ISO 160–8000 |
+| grain | clean ↔ grainy, noisy | noise 0…1, else ISO after lift | ask-see measured noise when the shoot has it (grainy ≥ 0.22; 18/19 with the eye vs ISO ≥ 4000 15/19), else ISO × 2^max(0, lift); the reply says which | `noise`*, `iso`, `lift` | ISO 400–12800 | ISO 160–8000 |
 | iso | low ↔ high ISO | ISO | EXIF 0x8827 | `iso` | 400–12800 | 160–8000 |
 | shutter | fast ↔ slow shutter, long exposure | s | EXIF 0x829A | `exp` | 1/640–1/25 s | 1/800–1/50 s |
 | aperture | wide open, bokeh ↔ stopped down | f | EXIF 0x829D | `fnum` | f/2.8–7.1 | f/1.8–4 |
@@ -133,8 +133,8 @@ own darkest third.
 | smile | serious ↔ smiling | 0…1 | Mac eyes pass | `face.smile` | | |
 | contact | looking away, candid ↔ at the camera | −\|yaw\| ° | Mac eyes pass | `face.yaw` | | |
 | eyes | shut, blinking ↔ open | openness | Mac eyes pass / judge | `face.eyes`, `shut` | | |
-| busy | calm, minimal ↔ busy, cluttered | edge share | Mac `frame.detail` (not passed yet; proxy: colour) | `detail`* | | |
-| tilt | level ↔ tilted, crooked | ° | **missing**: a horizon measure (Vision `VNDetectHorizonRequest`, native: owner's OK) | `tilt`* | | |
+| busy | calm, minimal ↔ busy, cluttered | 0…1 | ask-see clutter (edge share at 512 px): busy ≥ 0.75, calm < 0.35 (18/20 held out); colour stands in until measured, said | `clutter`* | | |
+| tilt | level ↔ tilted, crooked | ° | ask-see `LuminaMeasure` (page, every build): straight lines on the preview, null = none; tilted at \|tilt\| ≥ 2° (18/20 held out) | `tilt`* | | |
 | time | early ↔ late | clock | EXIF DateTimeOriginal | `date` | 07:54–10:18 | 14:13–20:24 |
 | twins | one-off ↔ retakes | frames in stack | page stacks + `lumina.near` alike | `stack`, `alike` | | |
 | worth | safe to delete ↔ "I'd regret deleting" | 0…1 | composite: focus × no fatal flaw, + best of its stack, + faces, kept, stars | several | | |
@@ -166,9 +166,9 @@ The view spec is provisional until canvas-views' `luminaViews.schema`; the page 
 
 | signal | words | the measure wanted | field |
 |---|---|---|---|
-| tilt | tilted, crooked, level | horizon angle, signed ° | `tilt` |
-| busy | busy, cluttered, calm, minimal | clutter 0…1: edge density + saliency spread (colour stands in, said) | `clutter` |
-| grain (measured) | grainy | noise 0…1 beside ISO, if it beats ISO on lifted dark frames | `noise` |
+| tilt | tilted, crooked, level | measured (ask-see, 1ec983fe): signed °, cut 2° | `tilt` |
+| busy | busy, cluttered, calm, minimal | measured (ask-see): clutter 0…1, busy ≥ 0.75 / calm < 0.35 | `clutter` |
+| grain (measured) | grainy | measured (ask-see): 3×3 residual on the flattest blocks, grainy ≥ 0.22 | `noise` |
 | text | "the hotel sign", "the menu" | text boxes with their words and the object they sit on | regions |
 | worth | "the ones I'd regret deleting" | uniqueness among near-alike frames + the owner's keep history | `worth` |
 | motion | motion blur, streaky | the Mac's `frame.streak`, passed through askItems | `streak` |

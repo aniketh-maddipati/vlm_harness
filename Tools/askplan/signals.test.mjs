@@ -21,6 +21,12 @@ ok('a look move stays the grammar\'s; "the warmer ones" is ours', () => { assert
 ok('a word the table lacks reads through what the one call learned', () => { assert.equal(read('least dramatic'), null);
   const r = reason('least dramatic', items, [{ word: 'dramatic', sig: 'light', dir: -1 }]); assert.equal(r.ids[0], 'p8'); assert.match(r.reply, /^least dramatic first/); });
 ok('unmeasured is said, never guessed', () => assert.match(reason('tilted', items).reply, /^tilt not measured/));
+ok('ask-see measures: tilt ±2°, clutter cuts, measured noise beats ISO when the shoot has it, said', () => {
+  const S = items.map((it, i) => ({ ...it, tilt: [0.3, -2.5, 1, 4, null, -0.5, 2.2, 0, 1.9][i], clutter: i / 9, noise: [0.3, 0.05, 0.1, 0.02, 0.4, 0.01, 0.25, 0.12, 0.08][i] }));
+  assert.deepEqual(new Set(reason('tilted', S).ids), new Set(['p1', 'p3', 'p6']));
+  assert.deepEqual(new Set(reason('busy', S).ids), new Set(['p7', 'p8'])); assert.deepEqual(new Set(reason('calm', S).ids), new Set(['p0', 'p1', 'p2', 'p3']));
+  const g = reason('least grainy', S); assert.equal(g.ids[0], 'p5'); assert.match(g.reply, /least grainy first · by measured noise · grain 1–40 · ISO /);
+  assert.deepEqual(new Set(reason('grainy', S).ids), new Set(['p0', 'p4', 'p6'])); });
 ok('the card names every measured signal with its range', () => { const c = card(items); assert.match(c, /grain: ISO 400–12800/); assert.match(c, /focal: 28 mm–75 mm/); });
 ok('two senses with spread on both: the question card, never chips', () => { const its = items.map((it, i) => ({ ...it, clutter: i / 10 })); const r = reason('clean ones', its);
   assert.ok(r.ask); assert.deepEqual(r.ask.choices, ['less noise', 'less clutter']); assert.equal(r.ids, null); });

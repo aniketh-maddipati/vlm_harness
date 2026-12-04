@@ -41,9 +41,9 @@ export const CATALOGUE = {
   smile:   { say: 'smile', unit: '0…1', src: 'Mac eyes pass face.smile', hi: 'smiling', lo: 'serious', read: it => it.face && num(it.face.smile) ? it.face.smile : null, fmt: v => 'smile ' + Math.round(v * 100) },
   contact: { say: 'eye contact', unit: '−|yaw| degrees', src: 'Mac eyes pass face.yaw', hi: 'looking at the camera', lo: 'looking away', read: it => it.face && num(it.face.yaw) ? -Math.abs(it.face.yaw) : null, fmt: v => Math.round(-v) + '° off camera' },
   eyes:    { say: 'eyes', unit: '0…0.4 openness', src: 'Mac eyes pass face.eyes / judge shut', hi: 'eyes open', lo: 'eyes shut', read: it => it.face && num(it.face.eyes) ? it.face.eyes : it.shut === true ? 0 : it.shut === false ? 0.3 : null, fmt: v => 'eyes ' + r2(v), cut: { lt: 0.15, why: 'less open eye under 0.15' } },
-  busy:    { say: 'clutter', unit: 'edge share, else things', src: 'Mac frame.detail when passed through, else Vision labels + faces (proxy)', hi: 'busy', lo: 'calm', proxy: 'colour',
+  busy:    { say: 'clutter', unit: 'edge share, else things', src: 'ask-see clutter (edge share at 512 px; busy ≥ 0.75, calm < 0.35: 18/20 held out), else Mac frame.detail; colour stands in, said', hi: 'busy', lo: 'calm', proxy: 'colour', cut: { hi: 0.75, lo: 0.35, why: ['clutter 0.75 or more', 'clutter under 0.35'] },
              read: it => num(it.clutter) ? it.clutter : num(it.detail) ? it.detail : null, fmt: v => Math.round(v * 100) + ' % clutter' },
-  tilt:    { say: 'tilt', unit: 'degrees off level', src: 'MISSING: needs a horizon measure (Vision VNDetectHorizonRequest, native: owner OK)', hi: 'tilted', lo: 'level', read: it => num(it.tilt) ? Math.abs(it.tilt) : null, fmt: v => r2(v) + '°', cut: { gt: 1, why: 'over 1° off level' } },
+  tilt:    { say: 'tilt', unit: 'degrees off level', src: 'ask-see LuminaMeasure (page, every build): straight lines on the preview; null = none to read', hi: 'tilted', lo: 'level', read: it => num(it.tilt) ? Math.abs(it.tilt) : null, fmt: v => (Math.round(v * 10) / 10) + '°', cut: { gt: 2, why: '2° or more off level' } },
   time:    { say: 'time', unit: 'ms', src: 'EXIF DateTimeOriginal', hi: 'late', lo: 'early', read: it => num(it.date) ? it.date : null,
              fmt: v => { const d = new Date(v); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); } },
   twins:   { say: 'retakes', unit: 'frames in its stack', src: 'page stacks (bursts) + lumina.near alike', hi: 'retaken', lo: 'one-off', read: null, fmt: v => v + (v === 1 ? ' frame' : ' frames') },
@@ -56,7 +56,7 @@ export const CATALOGUE = {
 const BY = { grain: null, iso: 'by ISO', shutter: 'by shutter', aperture: 'by aperture', focal: 'by focal length', shake: 'by shutter × focal length', light: 'by brightness', lift: 'by the lift each needs',
   sharp: 'by focus', motion: 'by streak', warm: 'by warmth', colour: 'by colour', faces: 'by faces', close: 'by face size', smile: 'by smile', contact: 'by eye contact', eyes: 'by eyes',
   busy: 'by clutter', tilt: 'by tilt', time: 'by time', twins: 'by retakes', worth: 'by focus, flaws and best of its stack', stars: 'by stars', tags: 'by what the photo shows' };
-export const byOf = (sig, items) => { const c = CATALOGUE[sig]; if (c && c.by) { const f = items.find(it => c.read && c.read(it) != null); return c.by(f || {}); } return BY[sig] || ''; };
+export const byOf = (sig, items, R) => { if (sig === 'grain' && R && R.grainBy === 'noise') return 'by measured noise'; const c = CATALOGUE[sig]; if (c && c.by) { const f = items.find(it => c.read && c.read(it) != null); return c.by(f || {}); } return BY[sig] || ''; };
 
 // signals nobody measures yet (ask-see adds tilt, clutter, noise; a vision check for content): what each would need
 export const MISSING = [
@@ -75,6 +75,8 @@ function readers(items) {
   const groupOf = it => it.alike != null ? 'a' + it.alike : it.stack != null ? 's' + it.stack : null, size = new Map();
   for (const it of items) { const g = groupOf(it); if (g) size.set(g, (size.get(g) || 0) + 1); }
   R.twins = it => { const g = groupOf(it); return g ? size.get(g) : 1; };
+  const noisy = items.filter(it => num(it.noise)).length; R.grainBy = noisy >= Math.max(3, items.length / 3) ? 'noise' : 'iso';
+  if (R.grainBy === 'noise') R.grain = it => num(it.noise) ? it.noise : null;
   const best = new Map(); for (const it of items) { const g = groupOf(it), s = R.sharp(it); if (!g || s == null) continue; const b = best.get(g); if (!b || s > b.s) best.set(g, { id: it.id, s }); }
   R.worth = it => { const s = R.sharp(it); if (s == null) return null; let v = 0.5 * s;
     if (it.shut === true || it.focus === 'behind' || it.hi === 'gone') v *= 0.3;
@@ -191,16 +193,19 @@ export function read(text, learned) {
 }
 
 // a band of the shoot for one signal: the absolute cut where one exists, else the top third of the measured values (ties kept)
-function band(vals, sig, dir) {
-  const C = CATALOGUE[sig], cut = C.cut;
+function band(vals, sig, dir, R) {
+  const C = CATALOGUE[sig], cut = sig === 'grain' && R && R.grainBy === 'noise' ? { gt: 0.22, why: 'measured grain 0.22 or more' } : C.cut;
+  if (cut && cut.hi != null) return dir > 0 ? { test: v => v >= cut.hi, why: cut.why[0] } : { test: v => v < cut.lo, why: cut.why[1] };
   if (cut) { const hiSide = cut.gt != null; const thr = hiSide ? cut.gt : cut.lt; const inHigh = v => hiSide ? v > thr : v >= thr;
     return { test: v => dir > 0 === hiSide ? inHigh(v) : !inHigh(v), why: dir > 0 === hiSide ? cut.why : 'not ' + cut.why }; }
   const s = vals.filter(num).sort((a, b) => a - b); if (s.length < 3) return { test: () => true, why: 'too few measured' };
   const q = dir > 0 ? s[Math.floor(s.length * 2 / 3)] : s[Math.ceil(s.length / 3) - 1];
   return { test: v => dir > 0 ? v >= q && v > s[0] : v <= q && v < s[s.length - 1], why: (dir > 0 ? 'top' : 'bottom') + ' third of this shoot' };
 }
-const rangeTxt = (sig, vals) => { const s = vals.filter(num).sort((a, b) => a - b); if (!s.length) return ''; const C = CATALOGUE[sig], a = C.fmt(s[0]), b = C.fmt(s[s.length - 1]);
-  if (a === b) return a; const u = a.split(' ')[0]; return a.startsWith(u + ' ') && b.startsWith(u + ' ') && /^[A-Z]/.test(u) ? u + ' ' + a.slice(u.length + 1) + '–' + b.slice(u.length + 1) : a + '–' + b; };
+const NOISEFMT = v => 'grain ' + Math.round(v * 100);
+const fmtOf = (sig, R) => sig === 'grain' && R && R.grainBy === 'noise' ? NOISEFMT : CATALOGUE[sig].fmt;
+const rangeTxt = (sig, vals, R) => { const s = vals.filter(num).sort((a, b) => a - b); if (!s.length) return ''; const f = fmtOf(sig, R), a = f(s[0]), b = f(s[s.length - 1]);
+  if (a === b) return a; const u = a.split(' ')[0]; return a.startsWith(u + ' ') && b.startsWith(u + ' ') && /^[A-Za-z]/.test(u) ? u + ' ' + a.slice(u.length + 1) + '–' + b.slice(u.length + 1) : a + '–' + b; };
 const wordFor = (sig, dir) => dir > 0 ? CATALOGUE[sig].hi : CATALOGUE[sig].lo;
 
 // run the steps on a set of items: {ids (in the order shown), lit (the band, when one filtered), reply, steps, missing}
@@ -240,10 +245,10 @@ export function viewSpec(v, items, R, reply, onIds) {
   const val = new Map(pool.map(it => [it.id, rd(it)])), ranked = pool.filter(it => val.get(it.id) != null).sort((a, b) => asc ? val.get(a.id) - val.get(b.id) : val.get(b.id) - val.get(a.id));
   // each section's name carries its signal and span ("grainy · ISO 4000–12800"): a section is keyed by its name only
   const S = v.sections.names.map(name => ({ name, ids: [] })); for (const it of ranked) { const k = bin(val.get(it.id)); S[asc ? k : last - k].ids.push(it.id); }
-  for (const x of S) if (x.ids.length) x.name = (x.name + ' · ' + rangeTxt(sig, x.ids.map(id => val.get(id)))).slice(0, 40);
+  for (const x of S) if (x.ids.length) x.name = (x.name + ' · ' + rangeTxt(sig, x.ids.map(id => val.get(id)), R)).slice(0, 40);
   const sections = S.filter(x => x.ids.length), none = pool.filter(it => val.get(it.id) == null).map(it => it.id);
   if (none.length) sections.push({ name: 'not measured', ids: none, fold: true });
-  const words = {}; for (const it of ranked.slice(0, 2000)) words[it.id] = String(C.fmt(val.get(it.id))).slice(0, 16);   // the why word: this photo's own number
+  const words = {}; for (const it of ranked.slice(0, 2000)) words[it.id] = String(fmtOf(sig, R)(val.get(it.id))).slice(0, 16);   // the why word: this photo's own number
   const spec = { v: 1, layout: 'clusters', sections: sections.slice(0, 8), order: 'given', overlays: ['why', 'count'], words, caption: String(reply).slice(0, 60) };
   if (onIds && onIds.length !== items.length) spec.on = { ids: onIds.slice(0, 2000) };
   return spec;
@@ -257,7 +262,7 @@ export function reason(text, items, learned) {
   const out = run(R0, items); if (R0.assumed) out.reply += ' · ' + R0.assumed.join(' · ');
   const it = intent(text); out.intent = it;
   if (it !== 'filter') { const o = R0.steps.find(s => s.op === 'order'); const v = o && viewOf(o.sig, o.dir, items, R, text);
-    if (v) { out.view = v; out.reply = v.sections.names.join(' · ') + ', ' + (out.via ? out.via.join(', ') + ' (a stand-in)' : byOf(o.sig, items) || 'by ' + CATALOGUE[o.sig].say) + (v.time ? ' · time split' : '') + (it === 'both' && out.ids.length !== items.length ? ' · ' + out.ids.length + ' of ' + items.length : '') + (out.range ? ' · ' + out.range : '');
+    if (v) { out.view = v; out.reply = v.sections.names.join(' · ') + ', ' + (out.via ? out.via.join(', ') + ' (a stand-in)' : byOf(o.sig, items, R) || 'by ' + CATALOGUE[o.sig].say) + (v.time ? ' · time split' : '') + (it === 'both' && out.ids.length !== items.length ? ' · ' + out.ids.length + ' of ' + items.length : '') + (out.range ? ' · ' + out.range : '');
       out.spec = viewSpec(v, items, R, out.reply, it === 'both' || R0.steps.some(s => s.op === 'where' && !s.empty) ? out.ids : null); } }
   return out;
 }
@@ -270,7 +275,7 @@ export function run(R0, items) {
   for (const s of R0.steps) if (s.sig && measured(s.sig) < Math.max(3, items.length / 3) && CATALOGUE[s.sig].proxy && measured(CATALOGUE[s.sig].proxy) >= 3) { s.via = CATALOGUE[s.sig].proxy; out.via = [...new Set((out.via || []).concat('by ' + CATALOGUE[s.via].say))]; s.sig = s.via; }
   for (const s of R0.steps) if (s.sig && !measured(s.sig)) { out.unmeasured = [...new Set((out.unmeasured || []).concat(CATALOGUE[s.sig].say))]; }
   for (const s of R0.steps) {
-    if (s.op === 'where') { const rd = R[s.sig]; if (!rd) continue; const vals = set.map(rd), B = s.cutN ? { test: v => s.cutN.gt ? v > s.cutN.v : v < s.cutN.v, why: (s.cutN.gt ? 'over ' : 'under ') + s.cutN.v } : band(vals, s.sig, s.dir), next = set.filter((it, i) => vals[i] != null && B.test(vals[i]));
+    if (s.op === 'where') { const rd = R[s.sig]; if (!rd) continue; const vals = set.map(rd), B = s.cutN ? { test: v => s.cutN.gt ? v > s.cutN.v : v < s.cutN.v, why: (s.cutN.gt ? 'over ' : 'under ') + s.cutN.v } : band(vals, s.sig, s.dir, R), next = set.filter((it, i) => vals[i] != null && B.test(vals[i]));
       if (next.length) { said.push((s.not ? 'not ' : '') + s.word + ' (' + B.why + ')'); set = next; }
       else { said.push('none ' + (s.not ? 'not ' : '') + s.word + ' (' + B.why + '), so ordered'); s.empty = true; out.fallback = true; } }
   }
@@ -278,14 +283,14 @@ export function run(R0, items) {
   if (ordS) { const rd = R[ordS.sig]; if (rd) { const v = new Map(set.map(it => [it.id, rd(it)]));
     out.missing = set.filter(it => v.get(it.id) == null).length;
     set.sort((a, b) => { const x = v.get(a.id), y = v.get(b.id); if (x == null) return y == null ? 0 : 1; if (y == null) return -1; return ordS.dir > 0 ? y - x : x - y; });
-    out.range = rangeTxt(ordS.sig, [...v.values()]); } }
+    out.range = rangeTxt(ordS.sig, [...v.values()], R); if (ordS.sig === 'grain' && R.grainBy === 'noise') out.range += ' · ' + rangeTxt('iso', set.map(R.iso)); } }
   // with a band that emptied, the order runs over everything: never "none"
-  if (out.fallback && ordS && ordS.within) { const rd = R[ordS.sig]; set = items.slice().sort((a, b) => { const x = rd(a), y = rd(b); if (x == null) return 1; if (y == null) return -1; return ordS.dir > 0 ? y - x : x - y; }); out.range = rangeTxt(ordS.sig, items.map(rd)); }
+  if (out.fallback && ordS && ordS.within) { const rd = R[ordS.sig]; set = items.slice().sort((a, b) => { const x = rd(a), y = rd(b); if (x == null) return 1; if (y == null) return -1; return ordS.dir > 0 ? y - x : x - y; }); out.range = rangeTxt(ordS.sig, items.map(rd), R); }
   if (top) set = set.slice(0, top.n);
   out.ids = set.map(it => it.id);
   // the reply line: what it did · how many · the range it ordered over · what was not measured. Never "none".
   const ordW = ordS ? (ordS.within ? '' : (ordS.deg ? ordS.deg + ' ' : '') + ordS.word + ' first') : '';
-  out.by = ordS ? byOf(ordS.sig, items) : '';
+  out.by = ordS ? byOf(ordS.sig, items, R) : '';
   const cnt = top ? top.n + ' of ' + items.length : set.length !== items.length && !out.fallback ? set.length + ' of ' + items.length : '';
   if (out.unmeasured) { out.reply = out.unmeasured.join(', ') + ' not measured on this shoot yet · as shot'; out.ids = items.map(it => it.id); return out; }
   out.reply = [...said, ordW, ordW && !out.via ? out.by : '', cnt, out.range, out.via ? out.via.join(', ') : '', out.missing ? out.missing + ' not measured yet' : ''].filter(Boolean).join(' · ');
