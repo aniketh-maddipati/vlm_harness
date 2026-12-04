@@ -66,8 +66,75 @@ Exact-program scoring needs one gold form per ask. These rules pick it, and they
 6. Canon (`vlang.canon`) fills defaults and sorts keys. It reduces a `match` or `follow` phrase to its sorted content
    words (*the waves crashing* ≡ *waves crashing*). It inlines `let`. It compares `cant` and `ask` by kind, not wording.
 
-## Not built yet
+## Wiring the rules path (for the timeline and grade workers)
 
-The page has no Statement (timeline) or grade panel yet. These ops are a contract with no interpreter. `vlang.mjs`
-validates against them, and the eval measures planners against them. Wiring them into the page comes later, once the
-timeline and grade panel exist and the Skim page is free (a page worker, then live testing).
+The rules planner ships first: `Tools/videoeval/ask/rules.mjs` `plan(ask)` → a program, or null. It takes under 1 ms
+and gets 75.5 % of held-out asks exactly right. By what the ask needs:
+
+| needs | held-out asks | rules exact |
+|---|---|---|
+| the grid (today's Skim) | 51 | 38 |
+| a timeline | 31 | 26 |
+| a grade target | 12 | 7 |
+
+26 of the 94 use `match` (moment search).
+
+The page interprets the program; the planner never touches page state. Rules and models emit the same programs, so a
+model can replace the planner behind `plan` later without touching the interpreter.
+
+**1. Names.** Before planning, the page calls `setCard({people, places, songs, branches, bodies})` with its own names:
+tags, the song library and the branch names. `rules.mjs` holds the eval's card until then. Song names are also
+clause breaks ("…, lofi on lane 2"), so the song list must be complete.
+
+**2. Clip records.** Predicates read fields on records the page already builds for the ask line (`askItems` in
+`Lumina Skim v3.dc.html`). A field that is `null` means "not measured", and the step declines in one line, as Skim's
+words do today.
+
+| predicate | field | status |
+|---|---|---|
+| `num dur` / `fps`, `is:slowmo`, `is:accidental`, `take`, `motion` (shake · pan), `mark`, `day` / `time` / `part` | `dur` `fps` `accidental` `take` `motion` `pan` `mark` `date` | in askItems today |
+| `light`, `num sharp` | `ev`, `sharp` | measured today; light needs a word mapping (`ev` + clock → golden / blue / night) |
+| `is:log` | `gamma` | in askItems today |
+| `is:used` · `is:unused` | `used`: the clip has a shot on the Statement shown | new, from the timeline |
+| `motion` steady · walk · fast · still · drive | SkimShake's track | new words over an existing measure |
+| `sound`, `num loud` | the sound classifier's labels per second, loudness | new (`sounds.swift` is the eval's version) |
+| `says` | the transcript | new (on-device speech) |
+| `person`, `place`, `tag`, `body`, `num faces` | tags, metadata body name, face count | partly new |
+
+**3. The Statement.** The minimum the ops need:
+
+```
+{ name, shots: [{id, clip, in, out, lane, speed, mute, look}],
+  songs: [{name, lane, pin: 'bars'|'shots', at}],
+  branches: {name → Statement}, shown }
+```
+
+- `@timeline` is the shots of the Statement shown.
+- `@last` is what the step before touched, so `add` must return the shot ids it made.
+- `@here` is the playhead.
+- `@these` is the selection.
+- `@this` is the clip under the cursor.
+
+**4. Each op, and what it needs from the page:**
+
+| op | needs |
+|---|---|
+| `view` `order` `group` `tv` `keep` `mark` `count` `say` | today's grid (Skim's ask line already does view and mark) |
+| `add` `drop` `trim` `reorder` `speed` `mute` | shot edits on lane 0+. `trim to: moments` needs the match's ranges kept on the shot; `to: beats` needs the song's beat grid |
+| `branch` `use` `fold` | a Statement copy per branch, a switch, and adopt / drop |
+| `song` `sync` | audio lanes and a song library; `sync by: sound` needs waveform alignment |
+| `grade` `look` `copylook` | the grade panel. `grade` shows n look-string candidates side by side, and ⏎ takes one. The `toward` word → look-string table belongs to the grade worker (slider maths is not this doc's) |
+| `mask` | Skim's Follow (`lumina.video.follow` / `matte`, built), then a look inside the matte |
+| `caption` | `from: text` needs a text layer; `from: speech` needs the transcript |
+| `export` | `fcpxml` is Skim's Final Cut file (built); `mp4` needs a render |
+| `match` (any op's target) | a host call that returns moments (clip, in, out) for (phrase, aspect). Until it exists, the step declines: "moment search isn't on this Mac yet". `moments.py` measures SigLIP 2 + VLM verify for it |
+
+**5. One ask is one transaction.** Snapshot the Statement, the marks and the view before the first step; one ⌘Z
+restores all three. A step that declines stops the program, and the steps before it are undone.
+
+**6. Checks.**
+
+- `node Tools/videoeval/ask/phrases.mjs --split held` lists phrase → program → what should be visible (`page_now` =
+  runs on today's grid). This is the live checklist.
+- Once the interpreter exists, score execution match: the program run on fixture Statements and compared by the
+  Statement that results, not by program text.
