@@ -3,8 +3,8 @@ import CoreML
 import Foundation
 
 /// The learned beat tracker on the Mac (`SkimBeats.learned`): Beat This! small (CPJKU 2024; code and weights MIT, TRUST.md
-/// "Bundled models"), compiled into the app as `BeatThisSmall0.mlmodelc` by `Scripts/embed_ask_models.sh` from a folder
-/// outside the repo. Loaded for each song and let go after it (nothing held, so nothing to drop on memory pressure),
+/// "Bundled models"), compiled into the app as `BeatThisSmall0.mlmodelc` by `Scripts/embed_ask_models.sh` from the package
+/// vendored at `Models/BeatThisSmall0.mlpackage`. Loaded for each song and let go after it (nothing held, so nothing to drop on memory pressure),
 /// never at launch; run on the GPU with the CPU as fallback (not the Neural Engine: its first compile of this model took
 /// over 11 minutes on a busy Mac, 2026-12-04), from the caller's `.utility` task; nothing leaves the process. Without the file, or when it fails, the grid is `SkimBeats`' own.
 nonisolated final class SkimBeatModel: @unchecked Sendable {   // MLModel predictions are thread-safe; the rest is immutable

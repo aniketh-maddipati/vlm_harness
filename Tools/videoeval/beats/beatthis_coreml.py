@@ -7,7 +7,8 @@ Needs: the code at ~/LuminaEvidence/venv-beatthis/src/beat_this (CPJKU/beat_this
 fails in coremltools 9.0's converter): ~/LuminaEvidence/venv-beatthis/env-convert. One fixed shape, [1, 1500, 128]
 log-mel (30 s) -> beat and downbeat logits [1, 1500]; checked against torch on each compute unit. Two changes to the
 model's code for the trace, same numbers: the rotary embedding without its cache, the sum head without its autocast.
-Ship: copy BeatThisSmall0-f16.mlpackage to ~/LuminaEvidence/videoeval/beats/ship/BeatThisSmall0.mlpackage.
+Ship: copy BeatThisSmall0-f16.mlpackage over Models/BeatThisSmall0.mlpackage in the repo (without executorch_debug_handle_mapping.json)
+and update its sha256s in docs/release/TRUST.md "Bundled models".
 """
 import sys, glob
 sys.path.insert(0, '/Users/aniketh/LuminaEvidence/venv-beatthis/src/beat_this')

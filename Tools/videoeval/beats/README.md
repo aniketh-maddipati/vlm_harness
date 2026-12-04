@@ -2,7 +2,7 @@
 
 Measures `Lumina/Sets/Video/SkimBeats.swift` (the native beat, bar and phrase grid the Reel cuts on) against songs
 with a known grid, next to the page's own `beatsOf` (Skim page) and `Tools/films/beats.py` (the film branch). Measures
-only; nothing here ships. No downloads: the songs are click tracks and the Mac's own GarageBand Apple Loops.
+only; nothing here ships but the model `beatthis_coreml.py` converts (vendored at `Models/BeatThisSmall0.mlpackage`). No downloads: the songs are click tracks and the Mac's own GarageBand Apple Loops.
 
 ```bash
 python3 Tools/videoeval/beats/loops.py > ~/LuminaEvidence/videoeval/beats/loops.json      # index the Apple Loops

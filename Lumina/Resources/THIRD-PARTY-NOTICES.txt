@@ -1414,7 +1414,7 @@ Source:   https://github.com/CPJKU/beat_this, commit b95c8ab (code);
           small0.ckpt from the authors' model folder that the repository's README
           and inference code name (https://cloud.cp.jku.at/index.php/s/7ik4RrBKTS273gp),
           sha256 6074be2c4d490c5f6101fcc374a1ec72ae93456e23bb6019783b849f5dc7d47b
-Files:    BeatThisSmall0.mlmodelc (converted to Core ML with coremltools 9.0;
+Files:    BeatThisSmall0.mlmodelc (converted to Core ML at fp16 with coremltools 9.0;
           Lumina's own Swift computes the log-mel input and picks the peaks)
 Licence:  MIT. The README says: "The code and the published model weights are
           released under the MIT license". The licence text below is the
