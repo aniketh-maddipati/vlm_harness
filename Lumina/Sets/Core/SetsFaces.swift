@@ -1,5 +1,4 @@
 import CoreGraphics
-import CoreImage
 import Foundation
 import ImageIO
 import Vision
@@ -14,12 +13,7 @@ import Vision
 /// stored. The page crops its own preview to each box. No threshold and no blink rule here: the
 /// quality is the model's raw number, shown as it is. Each face also carries `eyes`, how open its
 /// eyes are (`SetsSignals.eyeOpen`, the same number `lumina.signals` gives: the less open of the
-/// two, height over width, about 0.3 open, under 0.15 shut); the page judges it. And `smile`, 0 … 1:
-/// at 0.6 and over when Core Image's face detector says the face smiles (`CIFaceFeature.hasSmile`,
-/// Apple's own on-device classifier: a mouth talking is not a smile), ordered within each side by
-/// how far the mouth's corners sit above its middle (Vision's outer-lip outline). Absent when Core
-/// Image did not find that face (most faces under a five-hundredth of the frame). Measured on 36
-/// portraits (2026-12-03): 48 of 51 Vision faces matched, about 15 ms a photo at `pixels`.
+/// two, height over width, about 0.3 open, under 0.15 shut); the page judges it.
 ///
 /// A whole shoot (`fill`, Debug builds): every photo in the background from the moment it is read,
 /// a few at a time, ahead of the full signals (faces and eyes alone are about 25 ms a photo; the
@@ -35,21 +29,19 @@ nonisolated final class SetsFaces: @unchecked Sendable {
     /// The preview's long edge when it is measured: a face a fiftieth of the frame is still found.
     static let pixels = 1536
     /// The version of what is kept; another version's file is measured again.
-    static let version = 3
+    static let version = 2
     /// Photos measured at once by `fill` (and the queue's width).
     static let workers = 3
 
     /// One face: `box` [x, y, w, h], fractions of the upright photo from its top left; `quality`
     /// Vision's capture quality (absent when Vision gave none); `roll` and `yaw` in degrees; `eyes`
-    /// how open the less open eye is (absent when Vision found no eye outline: a face too small or turned away);
-    /// `smile` as above.
+    /// how open the less open eye is (absent when Vision found no eye outline: a face too small or turned away).
     struct Face: Codable, Equatable, Sendable {
         var box: [Double]
         var quality: Double?
         var roll: Double?
         var yaw: Double?
         var eyes: Double?
-        var smile: Double?
 
         var dictionary: [String: Any] {
             var d: [String: Any] = ["box": box]
@@ -57,7 +49,6 @@ nonisolated final class SetsFaces: @unchecked Sendable {
             if let roll { d["roll"] = roll }
             if let yaw { d["yaw"] = yaw }
             if let eyes { d["eyes"] = eyes }
-            if let smile { d["smile"] = smile }
             return d
         }
     }
@@ -244,57 +235,16 @@ nonisolated final class SetsFaces: @unchecked Sendable {
         let rated = (try? handler.perform([quality])) == nil ? [] : (quality.results ?? [])
         let marked = (try? handler.perform([marks])) == nil ? [] : (marks.results ?? [])
         let size = CGSize(width: image.width, height: image.height)
-        let smiles = smiling(image)
         let faces = seen.map { f -> Face in
             let q = rated.first { $0.uuid == f.uuid } ?? rated.max { overlap($0.boundingBox, f.boundingBox) < overlap($1.boundingBox, f.boundingBox) }
             let m = marked.first { $0.uuid == f.uuid } ?? marked.max { overlap($0.boundingBox, f.boundingBox) < overlap($1.boundingBox, f.boundingBox) }
             let open = [m?.landmarks?.leftEye, m?.landmarks?.rightEye].compactMap { SetsSignals.eyeOpen($0, face: m?.boundingBox ?? f.boundingBox, image: size) }.min()
             let b = SetsSignals.box(f.boundingBox)
-            let centre = CGPoint(x: f.boundingBox.midX * size.width, y: f.boundingBox.midY * size.height)
-            let ci = smiles.first { $0.bounds.contains(centre) }
             return Face(box: [b.x, b.y, b.w, b.h].map(round4), quality: (q?.faceCaptureQuality).map { round4(Double($0)) },
                         roll: f.roll.map { round4(Double(truncating: $0) * 180 / .pi) }, yaw: f.yaw.map { round4(Double(truncating: $0) * 180 / .pi) },
-                        eyes: open.map(round4), smile: ci.map { round4(smile(hasSmile: $0.smiles, lift: lift(m?.landmarks?.outerLips))) })
+                        eyes: open.map(round4))
         }
         return faces.sorted { $0.box[2] * $0.box[3] > $1.box[2] * $1.box[3] }
-    }
-
-    // MARK: Smiles
-
-    /// 0.6 … 1 for a face Core Image calls smiling, 0 … 0.5 for one it does not; `lift` orders within each side.
-    static func smile(hasSmile: Bool, lift: Double?) -> Double {
-        let l = min(1, max(0, (lift ?? 0) / 0.25))
-        return hasSmile ? 0.6 + 0.4 * l : 0.5 * l
-    }
-
-    /// How far the mouth's corners sit above the middle of its outline, over its width (about 0 for a
-    /// straight mouth, 0.1 to 0.3 for a smile). Nil without an outline.
-    static func lift(_ lips: VNFaceLandmarkRegion2D?) -> Double? {
-        guard let pts = lips?.normalizedPoints, pts.count > 4 else { return nil }
-        return lift(pts.map { (Double($0.x), Double($0.y)) })
-    }
-
-    static func lift(_ pts: [(x: Double, y: Double)]) -> Double? {
-        guard pts.count > 4, let l = pts.min(by: { $0.x < $1.x }), let r = pts.max(by: { $0.x < $1.x }), r.x > l.x,
-              let lo = pts.map(\.y).min(), let hi = pts.map(\.y).max() else { return nil }
-        return ((l.y + r.y) / 2 - (lo + hi) / 2) / (r.x - l.x)
-    }
-
-    /// Core Image's faces with its smile flag, bottom-left pixel bounds like Vision's boxes.
-    private static func smiling(_ image: CGImage) -> [(bounds: CGRect, smiles: Bool)] {
-        let det = detectors.take() ?? CIDetector(ofType: CIDetectorTypeFace, context: nil, options: [CIDetectorAccuracy: CIDetectorAccuracyHigh])
-        defer { if let det { detectors.give(det) } }
-        let found = det?.features(in: CIImage(cgImage: image), options: [CIDetectorSmile: true]) ?? []
-        return found.compactMap { $0 as? CIFaceFeature }.map { ($0.bounds, $0.hasSmile) }
-    }
-
-    /// Core Image's detectors, one per worker at most (one is not safe on two threads; making one loads its model).
-    private static let detectors = Detectors()
-    private final class Detectors: @unchecked Sendable {
-        private let lock = NSLock()
-        private var idle: [CIDetector] = []
-        func take() -> CIDetector? { lock.withLock { idle.popLast() } }
-        func give(_ d: CIDetector) { lock.withLock { if idle.count < SetsFaces.workers + 1 { idle.append(d) } } }
     }
 
     private static func overlap(_ a: CGRect, _ b: CGRect) -> Double {

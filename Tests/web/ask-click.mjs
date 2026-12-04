@@ -3,7 +3,6 @@
 //   ⏎ on a find still looking, then a click on a tile, a key-bar control and the steps tabs (away and back): the job keeps running and finishes; the
 //   owner moved, so its result does not take the view: it waits as a chip (jobs(): done, parked), and job(id) opens it. With no click it shows itself.
 //   Esc in the line cancels a running ask; a click does not. The planner's late answer after a click is parked the same way, not dropped.
-//   A fast ask (the line's own grammar) answers at once while slow ones are still reading.
 //   node Tests/web/ask-click.mjs
 import { askSetup } from './ask-lib.mjs';
 const { ok, start, finish } = await askSetup('ask-click.mjs', 300);
@@ -58,13 +57,5 @@ ok(planned.j && planned.j.state === 'done' && planned.j.parked, 'the planner ans
 ok(!planned.cur || !planned.cur.ids, '…and it did not take the view', planned.cur);
 await L(id => id && window.luminaCanvas.job(id), planned.j && planned.j.id); await wait(400);
 ok(((await cur()).ids || '') === ids.slice(0, 2).sort().join(), 'its chip opens the planner\'s answer', await cur());
-// 5. two slow asks in flight (the model reading both), then a fast one (the line's own grammar, no model): it answers at once, and nothing runs into anything
-await reset();
-await L(() => { const Wl = window.lumina; window.__mq = []; Wl.askModel = q => { window.__mq.push(q); return new Promise(r => setTimeout(() => r({ q: null, cant: [], say: null }), 5000)); }; });
-await ask('the quiet ones'); await ask('those by the window');
-const fast = await L(async () => { const l = __lumina.logic(); l.askType('rows with nothing kept'); await new Promise(r => setTimeout(r, 60)); const t0 = performance.now(); l.askGo(); let a = l.state.ask; while (!(a && a.done) && performance.now() - t0 < 1000) { await new Promise(r => setTimeout(r, 5)); a = l.state.ask; } return { ms: Math.round(performance.now() - t0), rep: a && a.done ? a.done.report : null, mq: window.__mq.slice(), jobs: window.luminaCanvas.jobs().filter(j => !j.src).map(j => [j.q, j.state]) }; });
-ok(fast.rep && fast.ms <= 100, 'two slow asks reading, then "rows with nothing kept": answered in ≤ 100 ms (' + fast.ms + ' ms)', fast);
-ok(/not kept|nothing kept/.test(fast.rep) && fast.jobs.every(j => !/quiet ones.*window|window.*quiet ones|ones(rows|those)/.test(j[0])) && fast.mq.every(q => !/quiet ones.*window/.test(q)), 'no ask runs into another\'s words (each job, and each reading, is one ask)', fast);
-await L(() => { delete window.lumina.askModel; });
 await reset();
 await finish();

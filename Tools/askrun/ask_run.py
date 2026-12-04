@@ -187,29 +187,11 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('phrases', nargs='?')
     ap.add_argument('--collect', action='store_true')
-    ap.add_argument('--render', metavar='JSON', help="write the .md table beside a run's JSON (the probe's ask-latency scenario), nothing else")
     ap.add_argument('--bundle-id', default='com.lumina.app.dev')
     ap.add_argument('--timeout', type=int, default=240)
     ap.add_argument('--out', default=os.path.expanduser('~/LuminaEvidence/ask-runs'))
     ap.add_argument('--sha')
     a = ap.parse_args()
-    if a.render:
-        with open(a.render) as f:
-            res = json.load(f)
-        S = res['summary']
-        name = os.path.splitext(os.path.basename(a.render))[0]
-        head = (f"{name} · {S['phrases']} phrases · {S['photos']} photos · visible p50 {S.get('visibleMedMs')} / p95 {S.get('visibleP95Ms')} ms ({S.get('over100Visible')} over 100) · "
-                f"settled p50 {S['settledMedMs']} / p95 {S.get('settledP95Ms')} ms · first p50 {S['firstMedMs']} / p95 {S.get('firstP95Ms')} ms · errors {S['errors']} · timeouts {S['timeouts']}"
-                + (' · WINDOW HIDDEN' if S.get('hidden') else ''))
-        md = [f'# Ask run {name}', '', head, '', 'targets: visible ≤ 100 ms every ask · settled p50 ≤ 500 ms, p95 ≤ 1 s', ''] + table(res)
-        if any(r.get('stages') for r in res.get('rows', [])):
-            md += ['', '## Stages'] + stage_table(res)
-        out = os.path.splitext(a.render)[0] + '.md'
-        with open(out, 'w') as f:
-            f.write('\n'.join(md) + '\n')
-        print(head)
-        print(out)
-        return
     if not a.collect and not a.phrases:
         ap.error('a phrase file, or --collect')
     apps, other = running_app(a.bundle_id)

@@ -143,23 +143,7 @@ final class SetsFacesTests: XCTestCase {
         XCTAssertEqual(d["eyes"] as? Double, 0.31)
         let old = Data(#"{"box":[0.1,0.2,0.3,0.4],"quality":0.5}"#.utf8)
         XCTAssertNil(try JSONDecoder().decode(SetsFaces.Face.self, from: old).eyes, "a face without an eye outline has no eyes number, never 0")
-        XCTAssertEqual(SetsFaces.version, 3, "faces.json from before smiles is measured again")
-    }
-
-    func testASmileIsCoreImagesFlagOrderedByTheMouthsCorners() {
-        XCTAssertGreaterThanOrEqual(SetsFaces.smile(hasSmile: true, lift: nil), 0.6, "a smile Core Image sees is 0.6 or more, whatever the outline")
-        XCTAssertLessThan(SetsFaces.smile(hasSmile: false, lift: 0.9), 0.6, "a mouth Core Image does not call smiling stays under 0.6 (talking, open mouths)")
-        XCTAssertGreaterThan(SetsFaces.smile(hasSmile: true, lift: 0.2), SetsFaces.smile(hasSmile: true, lift: 0.05), "corners higher → ranked higher")
-        XCTAssertEqual(SetsFaces.smile(hasSmile: true, lift: 5), 1)
-        XCTAssertEqual(SetsFaces.smile(hasSmile: false, lift: -0.2), 0)
-        // An outline: corners at y 0.5, top 0.6, bottom 0.3 → middle 0.45, width 0.4 → lift 0.125; straight mouth ≈ 0.
-        let up: [(x: Double, y: Double)] = [(0.3, 0.5), (0.4, 0.6), (0.5, 0.6), (0.6, 0.6), (0.7, 0.5), (0.5, 0.3)]
-        XCTAssertEqual(SetsFaces.lift(up) ?? .nan, 0.125, accuracy: 1e-9)
-        let flat: [(x: Double, y: Double)] = [(0.3, 0.45), (0.4, 0.5), (0.5, 0.5), (0.7, 0.45), (0.5, 0.4)]
-        XCTAssertEqual(SetsFaces.lift(flat) ?? .nan, 0, accuracy: 1e-9)
-        XCTAssertNil(SetsFaces.lift([(0, 0), (1, 1)]))
-        XCTAssertEqual(SetsFaces.Face(box: [0, 0, 1, 1], smile: 0.8).dictionary["smile"] as? Double, 0.8)
-        XCTAssertNil(SetsFaces.Face(box: [0, 0, 1, 1]).dictionary["smile"], "no smile number when Core Image did not find the face")
+        XCTAssertEqual(SetsFaces.version, 2, "faces.json from before eyes is measured again")
     }
 
     private func waitFill(_ faces: SetsFaces, _ n: Int, seconds: Double = 20) async {

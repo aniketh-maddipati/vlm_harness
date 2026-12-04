@@ -8,15 +8,6 @@
   if (/Lumina Skim /.test(decodeURIComponent(location.pathname))) return;
   const cfg = Object.assign({}, window.__luminaConfig || {});
   const native = (op, args) => window.webkit.messageHandlers.lumina.postMessage(Object.assign({ op }, args || {}));
-  // The ask line's model (askModel, Debug): one answer per exact request (system, user, rewrite or plan) for 60 s, the newest
-  // sixteen kept, so the read-ahead at the typing rest (askTyping) and ⏎'s own call share one request; no answer is not kept.
-  const amLMs = new Map(), amLM = body => {
-    const k = (body.plan ? 'P' : 'R') + body.system + '\u0000' + body.user, hit = amLMs.get(k);
-    if (hit && Date.now() - hit.t < 60000) return hit.p;
-    const p = Promise.resolve(native('askModel', body)).then(r => { if (!r || typeof r !== 'object') amLMs.delete(k); return r; }, e => { amLMs.delete(k); throw e; });
-    amLMs.set(k, { p, t: Date.now() }); while (amLMs.size > 16) amLMs.delete(amLMs.keys().next().value);
-    return p;
-  };
   // The page's notices (CHANGES-v0.04 A4): its own words for a folder too big to be a shoot, a sidecar
   // the Mac did not read, a session the Mac refused.
   // Result reasons are the page's REASON keys (CHANGES-v0.04 D1/D2, PARITY-v0.05 §4). The Mac's
@@ -128,7 +119,7 @@
     HOOKS.filter(k => typeof window[k] !== 'function').map(k => 'window.' + k));
   // The native read (below) repeats the page's onDir and readOne step for step. When a design sync
   // changes either, the contract check reports it so the repeat gets reviewed; the app keeps working.
-  const ONDIR = 3096754345;   // readOne carries the colours (col, measure's hue shares + warmth); the native read does the same
+  const ONDIR = 1924482573;   // readOne carries the AF point (af, Sony 0x2027); the native read does the same
   const fnv = t => { let h = 0x811c9dc5; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 0x01000193); } return h >>> 0; };
   const readHash = logic => {
     const proto = logic && Object.getPrototypeOf(logic);
@@ -513,7 +504,7 @@
     // The faces in a photo, for the burst pass's close-ups (every build), on its embedded preview (never a RAW decode),
     // found by Vision on the Mac. Takes a photo path; resolves to a list, largest first: [{box: [x, y, w, h] (fractions of
     // the upright photo from its top left), quality (Vision's capture quality, 0 … 1, absent when it gave none), roll, yaw
-    // (degrees), eyes (how open), smile (0 … 1; 0.6 and over when Core Image calls it a smile)}]. An empty list is a photo with no face; null when the photo wasn't read here or its preview can't be read.
+    // (degrees)}]. An empty list is a photo with no face; null when the photo wasn't read here or its preview can't be read.
     // Nobody is recognised; the Mac keeps the boxes with the shoot (faces.json) so a burst seen once opens at once.
     faces: rel => {
       const P = previewAt.get(String(rel));
@@ -591,48 +582,6 @@
         return { photos, indexed: +r.indexed || 0, total: +r.total || list.length, running: !!r.running, ahead: +r.ahead || 0, model: r.model !== false };
       }, () => null);
     },
-    // Each face's age in the photos named, for asks that name people by age ("aunts and uncles", "the kids"; Debug builds:
-    // the op exists only there, and nothing is asked unless the host set window.luminaAsk). The Mac answers with what it holds
-    // and, when `opt.fill` is not false, ages the rest in the background (SetsAskAges: SetsFaces' boxes cropped from the embedded
-    // preview, six faces to a request to the vision model on the loopback, kept with the shoot as numbers). No names, no face
-    // prints. Resolves to { photos: {path: [{box, age, sure}]}, measured, total, running, model } or null (no such op).
-    ages: (rels, opt) => {
-      const list = [], o = opt && typeof opt === 'object' ? opt : {};
-      for (const r of (Array.isArray(rels) ? rels : [])) { const P = window.luminaAsk ? previewAt.get(String(r)) : null; if (P) list.push(P); }
-      if (!list.length) return Promise.resolve(null);
-      return native('askAges', { items: list, fill: o.fill !== false }).then(r => {
-        if (!r || typeof r !== 'object' || !r.photos || typeof r.photos !== 'object') return null;
-        const photos = {}, num = v => typeof v === 'number' && isFinite(v);
-        for (const P of list) { const f = r.photos[P.p]; if (!Array.isArray(f)) continue;
-          photos[P.p] = f.filter(x => x && typeof x === 'object').map(x => ({ box: Array.isArray(x.box) ? x.box.slice(0, 4) : null, age: num(x.age) ? x.age : null, sure: num(x.sure) ? x.sure : null })); }
-        return { photos, measured: +r.measured || 0, total: +r.total || list.length, running: !!r.running, model: r.model !== false };
-      }, () => null);
-    },
-    // Who is who (Debug builds: the op exists only there, and the page shows its view only when this is here): the people the
-    // photographer named (the bride, the groom, anyone important), each from one photo of their face, kept with the shoot in the
-    // app's own folder (`people.json`: name, role, side, one feature print, one small crop), found across the shoot's faces on the
-    // Mac (SetsAskPeople + PeopleMatch, Vision only, no model, nothing leaves the Mac). Every call resolves to the Mac's answer or null.
-    //   list() → {people}; add({name, role, side, image: dataURL | airdrop: name | item: path, box}) → {person, people} | {why};
-    //   remove(id) → {removed, people}; restore(person | [people]) → {people}; rename(id, {name, side}) → {people}; clear() → {removed, people};
-    //   match(paths, {fill, debug}) → {photos: {path: [{who, tier, d?} | null per face]}, measured, total, running, people};
-    //   peek(name) → a small data URL of a HEIC or JPEG that arrived by AirDrop.
-    people: (() => {
-      const ok = () => !!window.luminaAsk, call = b => (ok() ? native('askPeople', b).then(r => (r && typeof r === 'object' ? r : r || null), () => null) : Promise.resolve(null));
-      const item = r => previewAt.get(String(r)) || null;
-      return {
-        list: () => call({ do: 'list' }),
-        add: o => { o = o && typeof o === 'object' ? o : {}; const b = { do: 'add', name: String(o.name || '').slice(0, 60), role: ['bride', 'groom'].includes(o.role) ? o.role : 'other', side: o.side === 'bride' || o.side === 'groom' ? o.side : null };
-          if (typeof o.image === 'string') b.image = o.image; else if (typeof o.airdrop === 'string') b.airdrop = o.airdrop; else if (o.item != null) { const P = item(o.item); if (!P) return Promise.resolve({ why: 'that photo has no preview to read' }); b.item = P; if (Array.isArray(o.box) && o.box.length === 4) b.box = o.box.map(Number); }
-          return call(b); },
-        remove: id => call({ do: 'remove', id: String(id) }),
-        restore: p => call(Array.isArray(p) ? { do: 'restore', people: p } : { do: 'restore', person: p }),
-        rename: (id, o) => { const b = { do: 'rename', id: String(id) }; if (o && 'name' in o) b.name = String(o.name || '').slice(0, 60); if (o && 'side' in o) b.side = o.side === 'bride' || o.side === 'groom' ? o.side : null; return call(b); },
-        clear: () => call({ do: 'clear' }),
-        match: (rels, opt) => { const list = []; for (const r of (Array.isArray(rels) ? rels : [])) { const P = item(r); if (P) list.push(P); } if (!list.length) return Promise.resolve(null);
-          const o = opt && typeof opt === 'object' ? opt : {}; return call({ do: 'match', items: list, fill: o.fill !== false, debug: !!o.debug }); },
-        peek: name => call({ do: 'peek', airdrop: String(name) }).then(u => (typeof u === 'string' ? u : null)),
-      };
-    })(),
     // Where a thing the ask line named is in each photo, and how sharp it is there (Debug builds: the op exists
     // only there, and nothing is asked unless the host set window.luminaAsk): "clock tower sharpest first" ranks by
     // the tower, not by a passer-by in front of it. A vision model on the Mac (SetsAskModel.locate, LM Studio on the
@@ -820,7 +769,7 @@ ${EX.map(([s, steps, cant]) => s + ' → ' + JSON.stringify({ steps, cant })).jo
           return [...(wn.length > nums ? wn : []), ...(wa.length > names ? wa : [])].map(x => x.w);
         } catch (_) { return []; }
       };
-      const general = (q, user) => amLM({ system, user: user || q }).then(r => {
+      const general = (q, user) => native('askModel', { system, user: user || q }).then(r => {
         if (!r || typeof r !== 'object' || !Array.isArray(r.steps)) return null;
         const steps = [], cant = [];
         for (const s0 of r.steps) { const s1 = String(s0).trim(); if (!s1) continue;
@@ -863,7 +812,7 @@ ${EX.map(([s, steps, cant]) => s + ' → ' + JSON.stringify({ steps, cant })).jo
         const key = n => n.toLowerCase().replace(/^the\s+/, '').trim(), names = spans.map(x => q.slice(x.start, x.end)), asked = names.filter(n => !R.has(key(n)));
         const sys = `You place named places in a photo shoot's own words. For each place named, list 1 to 4 things from this list that a photo of it would most likely show, the most telling first: ${tags.join(', ')}.
 Write each as "PLACE: thing, thing" in steps, PLACE as written. A place you don't know, or one nothing in the list would show, goes in cant, as written. Only words from the list.`;
-        const go = asked.length && tags.length ? amLM({ system: sys, user: asked.join('; ') }) : Promise.resolve({ steps: [], cant: [], ms: 0 });
+        const go = asked.length && tags.length ? native('askModel', { system: sys, user: asked.join('; ') }) : Promise.resolve({ steps: [], cant: [], ms: 0 });
         return go.then(r => {
           const map = {}, st = (r && Array.isArray(r.steps)) ? r.steps : [];
           st.forEach(x => { const m = /^(.*?):\s*(.*)$/.exec(String(x)); const ws = (m ? m[2] : String(x)).split(/\s*(?:,|\bor\b)\s*/).map(w => w.toLowerCase().trim()).filter(w => T.has(w));
@@ -1002,21 +951,19 @@ ${GLOSS}`;
             if (!all.includes(v) && q.toLowerCase().includes(v)) { const t = steps.find(x => x.content) || steps[0]; t.content = t.content ? t.content + ' with ' + c.v : String(c.v); } } }
         return { request: 'do', steps, left: [...new Set(left)] };
       };
-      const planned = amLM({ system: psys, user: q, plan: true }).then(r => (r && typeof r === 'object' && Array.isArray(r.plan) ? { ...compile(r), ms: +r.ms || 0, model: String(r.model || '') } : null), () => null);
+      const planned = native('askModel', { system: psys, user: q, plan: true }).then(r => (r && typeof r === 'object' && Array.isArray(r.plan) ? { ...compile(r), ms: +r.ms || 0, model: String(r.model || '') } : null), () => null);
       const SAY = { question: 'a question, not a search', chat: 'not about these photos' };
-      // read in full, nothing seen: the line's own, whatever the plan says, so it is the answer as soon as the rewrite is in
-      // (~0.3 s) and the plan reading (~0.7-1 s, measured 2026-12-03) is not waited for
-      const own = r => { if (!(r && r.q && !r.cant.length && !r.note)) return false; let st0 = null; try { st0 = A.parse(r.q.split(/,\s*then\s+/).join(' , ') + ' ', ctx).st; } catch (_) {} return !(st0 && st0.scope.some(c => SEEN.has(c.k))); };
-      return Promise.resolve(rewrite).then(r => own(r) ? r : Promise.all([rewrite, planned]).then(([r, p]) => {
+      return Promise.all([rewrite, planned]).then(([r, p]) => {
         if (!p) return r;
         if (p.request !== 'do') return r && r.q ? r : { q: '', cant: [], say: SAY[p.request] || 'not sure what to look for', ms: p.ms, model: p.model };
-        if (own(r)) return r;
+        let st0 = null; try { st0 = r && r.q ? A.parse(r.q.split(/,\s*then\s+/).join(' , ') + ' ', ctx).st : null; } catch (_) {}
+        if (r && r.q && !r.cant.length && !r.note && !(st0 && st0.scope.some(c => SEEN.has(c.k)))) return r;   // read in full, nothing seen: the line's own
         const i = p.steps.findIndex(s => s.content || s.without);
         if (i < 0) return r || (p.steps.length ? { q: p.steps.map(s => s.line).filter(Boolean).join(', then '), cant: p.left.slice(0, 3), ms: p.ms, model: p.model } : { q: '', cant: p.left.slice(0, 3), ms: p.ms, model: p.model });
         const s = p.steps[i], lines = p.steps.map(x => x.line).filter(Boolean).filter(ok);
         const quote = '“' + (s.content || '') + '”' + (s.without ? ' without “' + s.without + '”' : '');
         return { q: (quote + ' ' + lines.join(', then ')).trim(), content: s.content, without: s.without, cant: p.left.slice(0, 3), ms: p.ms, model: p.model, plan: p };
-      }));
+      });
       }
     },
     // A question asked of the shoot's signals (Debug builds; a Release app answers null): which
@@ -1103,7 +1050,7 @@ ${GLOSS}`;
   const events = [];
   // A Release app (`loopback: false`) has no model on the Mac's loopback: no askModel, askLocate or askIndex op. The page
   // then sees no lumina.askModel / locate / askIndex, and sends a word it can't read to the image match instead.
-  if (cfg.loopback === false) { delete window.lumina.askModel; delete window.lumina.locate; delete window.lumina.askIndex; delete window.lumina.ages; delete window.lumina.people; /* who is who: a Debug op too */ }
+  if (cfg.loopback === false) { delete window.lumina.askModel; delete window.lumina.locate; delete window.lumina.askIndex; }
   // Nor, without `signals: true`, the signals ops (SetsSignals, SetsFaces' fill; Debug and the probe's builds): no lumina.signals / query / facesFill.
   if (cfg.signals === false) { delete window.lumina.signals; delete window.lumina.query; }
   if (cfg.signals === false || cfg.debug === false) delete window.lumina.facesFill;   // the eyes pass: Debug builds only (SetsBridge has no facesFill in Release)
@@ -1321,7 +1268,7 @@ ${GLOSS}`;
       // The large view gets the Mac's upright preview by URL: never held by the page.
       // sm / smPx: the small tier, for tiles that need no more than SMALL_W device px (the page's tile source).
       if (small) Object.assign(baseP, { sm: URL.createObjectURL(small), smPx: SMALL_W });
-      return Object.assign(baseP, { portrait, srcPx, dhash: me.dhash, lum: me.lum, col: me.col, focus: me.focus, spot: me.spot, clip: me.clip, hi: me.hi, src: URL.createObjectURL(tb), lg: pq ? media('preview', pq) : URL.createObjectURL(blob) });
+      return Object.assign(baseP, { portrait, srcPx, dhash: me.dhash, lum: me.lum, focus: me.focus, spot: me.spot, clip: me.clip, hi: me.hi, src: URL.createObjectURL(tb), lg: pq ? media('preview', pq) : URL.createObjectURL(blob) });
     };
 
     // Grid thumbnails (data, not UI). The page makes them 360 px wide at JPEG 0.82 for its own measure
@@ -1527,10 +1474,7 @@ ${GLOSS}`;
         // HEIC and JPEG arrivals by name (a count from an older Mac half still counts): each is shown once, not added.
         const told = new Set((logic.state.adNew || {}).lossyN || []);
         const lossy = Array.isArray(b && b.lossy) ? [...new Set(b.lossy.map(String))].filter(n => !told.has(n)) : Math.max(0, +(b && b.lossy) || 0);
-        // Who is who (Debug): a HEIC or JPEG that arrives while its card is open is offered there as a reference photo (the Mac reads it by
-        // name), and is not the Phone page's "came as HEIC" note.
-        const toPeople = Array.isArray(lossy) && lossy.length && typeof logic.pplArrived === 'function' && logic.pplArrived(lossy) === true;
-        if (!raws.length && (toPeople || !(Array.isArray(lossy) ? lossy.length : lossy))) return;
+        if (!raws.length && !(Array.isArray(lossy) ? lossy.length : lossy)) return;
         // A name that arrives again is another file: its old picture goes.
         for (const a of raws) if (logic._adTh) delete logic._adTh[a.name];
         logic.phoneArrived(raws.map(a => ({ name: a.name, size: +a.size || 0, lastModified: Date.now(), webkitRelativePath: 'AirDrop/' + a.name, __luminaAirdrop: true })), lossy);
@@ -2222,7 +2166,6 @@ ${GLOSS}`;
   window.lumina.askTyping = ask => {
     window.lumina.askWarmNow();
     const q = String(ask == null ? '' : ask).trim().slice(0, 400), l = current;
-    askModelAhead(q, l);
     if (!q || !planOn || !l || typeof l.askWhole !== 'function' || !l.state.ask || String(l.state.ask.q || '').trim() !== q || l.state.view !== 'cull') return false;
     let whole = null; try { whole = l.askWhole(l.state.ask); } catch (_) {}
     if (whole === true) return false;
@@ -2232,18 +2175,6 @@ ${GLOSS}`;
     const ex = typeof window.lumina.askExamples === 'function' ? Promise.resolve(window.lumina.askExamples(q)).catch(() => null) : Promise.resolve(null);
     ex.then(e => { const e0 = e && e.program && e.examples && e.examples[0]; if (e0 && (e0.src === 'shoot' || e0.src === 'learned')) return; const k = current && current.state.ask; if (k && String(k.q || '').trim() === q) planLM(user); });
     return true;
-  };
-  // The rewrite read ahead: a phrase with a word the line can't read is the one ⏎ hands to askModel (the page's askModelGo, same
-  // gate, same context, "showing" for a follow-up), so it is asked now and ⏎ finds the answer (amLM). Rewrite and plan reading
-  // take ~0.3 and ~0.5-1 s warm, ~1.4 s more when the shoot's words changed (measured 2026-12-03); the owner's rest before ⏎ hides it.
-  const askModelAhead = (q, l) => {
-    try {
-      if (!q || !l || typeof window.lumina.askModel !== 'function' || typeof l.askCalc !== 'function' || !l.state.ask || String(l.state.ask.q || '').trim() !== q) return false;
-      const c = l.askCalc(); if (!c || !(c.crumbs.some(x => x.kind === 'unk') || (c.st && c.st.unknown && c.st.unknown.length))) return false;   // askModelGo's own gate: a word the line can't read (⏎ asks the model then, read in part or not)
-      const bq = typeof l.askBaseOn === 'function' ? l.askBaseOn() : null, cx = bq && !q.startsWith(bq) ? { ...c.ctx, showing: bq } : c.ctx;
-      Promise.resolve(window.lumina.askModel(q, cx)).catch(() => null);
-      return true;
-    } catch (_) { return false; }
   };
   // a program from elsewhere (a learned example: an ask the owner kept before, lumina.askExamples' `program`) through the same gate and world
   window.lumina.askProgram = (ask, program) => {
