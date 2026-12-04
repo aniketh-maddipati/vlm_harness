@@ -46,3 +46,18 @@ Chromium); `python3 Tools/asksee/sheet.py …` draws blind judging sheets. Evide
 
 `node Tools/asksee/vision_eval.mjs <asks.src.txt> <previews> <out.json>`: P/R and latency on hand-judged asks
 (`~/LuminaEvidence/ask-see/vision/asks.src.txt`: 40 content asks, 8 candidates each).
+
+### First P/R (2026-12-04, 14:20, qwen3-vl-4b-instruct-mlx at 768 px, 2 in flight)
+
+40 content asks (28 mehendi-copy, 12 shanghai-copy), 8 candidates each, ~half true, judged from contact sheets
+before the run: **P 0.854, R 0.881** (320 photos; a timeout counts as "no"). Answered only (297): P 0.854, R 0.965.
+21 of 40 asks exact. Of the 23 wrong yeses about 6 read the photo literally where the label meant the subject
+(pink flowers on the dress's embroidery, a real P sign under a no-entry sign, people reflected in a door's glass);
+counted as wrong all the same. Weakest: shop / sign words on shanghai night frames (S01, S10, S12: any lit sign
+reads as "the hotel sign"), "a boat" on dark water, gaze ("looking at the camera" R 0.5).
+
+Latency in that run is not the model's own: the 4B was shared with another session's run and three landings were
+running (load 29): p50 5.2 s a photo answered, 23 of 320 past the 8 s cap. Measured 2026-12-02 on a quiet Mac:
+~1.8 s a photo with two in flight. A clean measure (768 vs 448 px, 1 / 2 / 4 in flight) waits for a quiet Mac.
+Budget until then: the canvas shows the measures' guess at once; the check runs on at most 4 candidates, 2 in flight,
+8 s cap per photo, and refines the view as answers land; never more than one check at a time.
