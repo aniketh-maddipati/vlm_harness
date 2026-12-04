@@ -29,6 +29,8 @@ never in the repo. Text only: no photo goes into a prompt.
 | `examples.json` | The worked programs W1–W17 of SPEC §8 |
 | `signals.mjs` | The signal catalogue (SPEC §1b): every per-photo number, its unit, source and words; `read` / `reason` turn attribute words ("least grainy", "dark and cleanest", "the 5 widest") into band / order / count steps over those numbers, never "none"; `card` is the planner's view of each signal's range on the shoot. Pure, ported into `lumina-ask.js` as the no-model path |
 | `signals.test.mjs` | Its tests on a synthetic shoot (Linux) |
+| `turns.mjs` | Typed turns (new / refine / replace / adjust / back) over base sets; loop-proof (a seq already applied returns the same state). Tests: `turns.test.mjs` |
+| `reason-eval.mjs` | The attribute-ask eval: 35 fixed asks, expected (signal, direction, form), one scorer for every runner (local, gloss, program), results in `~/LuminaEvidence/ask-reason/` |
 | `one.mjs` | One model call per ask: `--gloss` (the call only maps words the table lacks to a signal and direction; the local reasoner composes) and the whole-program form it was measured against. LM Studio `json_schema`; never loads a model |
 | `test.mjs` | The tools' own tests. Linux: the language on `synthetic()`. With `world-sample.json` also: W1–W17 against their result lines |
 

@@ -9,7 +9,7 @@ let n = 0; const ok = (name, f) => { f(); n++; };
 const ids = (q, L) => reason(q, items, L).ids;
 
 ok('least grainy: every photo, ISO ascending, the range on the line', () => { const r = reason('least grainy', items);
-  assert.deepEqual(r.ids.slice(0, 3), ['p0', 'p1', 'p2']); assert.equal(r.ids.length, 9); assert.equal(r.reply, 'least grainy first · ISO 400–12800'); });
+  assert.deepEqual(r.ids.slice(0, 3), ['p0', 'p1', 'p2']); assert.equal(r.ids.length, 9); assert.equal(r.reply, 'least grainy first · by ISO · ISO 400–12800'); });
 ok('grainiest / most grainy / cleanest turn the order', () => { assert.equal(ids('grainiest')[0], 'p7'); assert.equal(ids('most grainy')[0], 'p7'); assert.equal(ids('cleanest')[0], 'p0'); });
 ok('grainy alone is the fitted band (past ISO 3200), ordered within', () => { const r = reason('grainy', items); assert.deepEqual(new Set(r.ids), new Set(['p3', 'p4', 'p5', 'p6', 'p7', 'p8'])); assert.match(r.reply, /^grainy \(past ISO 3200/); });
 ok('not grainy is the other side', () => assert.deepEqual(new Set(ids('not grainy')), new Set(['p0', 'p1', 'p2'])));
@@ -22,4 +22,11 @@ ok('a word the table lacks reads through what the one call learned', () => { ass
   const r = reason('least dramatic', items, [{ word: 'dramatic', sig: 'light', dir: -1 }]); assert.equal(r.ids[0], 'p8'); assert.match(r.reply, /^least dramatic first/); });
 ok('unmeasured is said, never guessed', () => assert.match(reason('tilted', items).reply, /^tilt not measured/));
 ok('the card names every measured signal with its range', () => { const c = card(items); assert.match(c, /grain: ISO 400–12800/); assert.match(c, /focal: 28 mm–75 mm/); });
+ok('two senses with spread on both: the question card, never chips', () => { const its = items.map((it, i) => ({ ...it, clutter: i / 10 })); const r = reason('clean ones', its);
+  assert.ok(r.ask); assert.deepEqual(r.ask.choices, ['less noise', 'less clutter']); assert.equal(r.ids, null); });
+ok('two senses, the shoot supports one: take it and say so', () => { const r = reason('clean ones', items); assert.ok(!r.ask); assert.equal(r.ids[0], 'p0'); assert.match(r.reply, /assumed less noise/); });
+ok('sort / compare / survey is a view: sections by the deciding signal, named on the line', () => { const r = reason('sort them by noise level', items);
+  assert.equal(r.intent, 'view'); assert.equal(r.view.sections.by, 'grain'); assert.deepEqual(r.view.sections.names, ['clean', 'grainy']); assert.match(r.reply, /^clean · grainy, by ISO/);
+  assert.equal(reason('least grainy', items).intent, 'filter'); });
+ok('the reply names what it assumed', () => assert.match(reason('warmest', items).reply, /warmest first · by warmth/));
 console.log('signals: ' + n + ' pass');

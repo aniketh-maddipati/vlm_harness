@@ -148,6 +148,37 @@ chroma) tracks ISO at Spearman 0.19 (shanghai) and 0.21 (mehendi): the camera's 
 the grain the RAW will show. The grain a photo will show is its ISO pushed by the lift it needs, which the Mac already
 measures (`liftIso`); no new measure.
 
+**Tags are one signal** (owner 2026-12-04: "not rely on auto tagging and completing"): Vision labels and SigLIP scores are
+the `tags` signal, with their confidence, read only when the ask is about content (a thing, a place, a sign). Quality words
+never fall to a tag search, and no ask ends in "none · closest: …" chips: it gets its best reasoned reading on the canvas, and
+the reply line says what it assumed (`least grainy first · by ISO · ISO 400–12800`, `… · assumed less noise`).
+
+**Two senses** (`AMBIG`: clean = noise or clutter; soft = focus or colours; quiet = calm or few people; best): the 2–3 choice
+question card only when this shoot has real spread on both senses; otherwise the sense the shoot supports, said.
+
+**Find or sort.** show / find / only → a filter. sort / compare / survey / lay out / break down / "which is best" / "what do I
+have" → a view: sections by the deciding signal (its cut, else thirds), order inside, the signal on the tiles, the time axis
+split when asked; it sets aside, never decides. Both when asked ("show me the wide open ones, sorted by focus"). Opposite words
+on one signal are its axis ("darkest to brightest"). The reply names the view: `clean · grainy, by ISO · ISO 400–12800`.
+The view spec is provisional until canvas-views' `luminaViews.schema`; the page validates it with `luminaViews.validate`.
+
+**Missing measures** (`MISSING`; ask-see adds the first three and a local vision check, ask-reason reads its fields):
+
+| signal | words | the measure wanted | field |
+|---|---|---|---|
+| tilt | tilted, crooked, level | horizon angle, signed ° | `tilt` |
+| busy | busy, cluttered, calm, minimal | clutter 0…1: edge density + saliency spread (colour stands in, said) | `clutter` |
+| grain (measured) | grainy | noise 0…1 beside ISO, if it beats ISO on lifted dark frames | `noise` |
+| text | "the hotel sign", "the menu" | text boxes with their words and the object they sit on | regions |
+| worth | "the ones I'd regret deleting" | uniqueness among near-alike frames + the owner's keep history | `worth` |
+| motion | motion blur, streaky | the Mac's `frame.streak`, passed through askItems | `streak` |
+| framing | centred, rule of thirds | subject box position | `subjectBox` |
+
+**Turns** (`Tools/askplan/turns.mjs`): each turn keeps its typed words and runs them once over a base: new (everything),
+refine ("only …", "and …", "of those": the last result), replace ("no, …": the last turn's base), adjust ("more", "less",
+"flip it": the last order changed, nothing re-read), back ("undo that"). A follow-up is never written out and re-read as text
+(the React #185 loop), a seq already applied returns the same state object, and the chain is at most 8 turns.
+
 **The planner sees** `card(items)`: one line per signal with its range on this shoot and its two words, appended to the
 state card (§5), so one model call can reason any word onto it (§6, one call).
 

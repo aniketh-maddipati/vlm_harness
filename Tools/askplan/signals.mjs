@@ -20,7 +20,7 @@ const r2 = v => Math.round(v * 100) / 100;
 export const CATALOGUE = {
   grain:   { say: 'grain', unit: 'ISO after lift', src: 'EXIF ISO × 2^lift (lift: Mac lumina.signals; ISO alone until it lands)', hi: 'grainy', lo: 'clean',
              read: it => num(it.iso) ? it.iso * Math.pow(2, Math.max(0, num(it.lift) ? it.lift : 0)) : null,
-             fmt: v => 'ISO ' + Math.round(v), cut: { gt: 3200, why: 'past ISO 3200 once lifted' },
+             fmt: v => 'ISO ' + Math.round(v), cut: { gt: 3200, why: 'past ISO 3200 once lifted' }, by: it => num(it.lift) ? 'by ISO and the lift each needs' : 'by ISO',
              note: 'LookSignalQuery.cleanIso, fitted on the owner\'s 30 lifted frames (P 0.84 / R 0.80). Preview-measured noise was tried: Spearman 0.19 / 0.21 against ISO on shanghai / mehendi (the camera JPEG is noise-reduced), so it is not used' },
   iso:     { say: 'ISO', unit: 'ISO', src: 'EXIF 0x8827 (lumina-core readOne)', hi: 'high ISO', lo: 'low ISO', read: it => num(it.iso) ? it.iso : null, fmt: v => 'ISO ' + Math.round(v) },
   shutter: { say: 'shutter', unit: 's', src: 'EXIF 0x829A', hi: 'slow shutter', lo: 'fast shutter', read: it => num(it.exp) ? it.exp : null, fmt: shutterTxt },
@@ -42,14 +42,33 @@ export const CATALOGUE = {
   contact: { say: 'eye contact', unit: '−|yaw| degrees', src: 'Mac eyes pass face.yaw', hi: 'looking at the camera', lo: 'looking away', read: it => it.face && num(it.face.yaw) ? -Math.abs(it.face.yaw) : null, fmt: v => Math.round(-v) + '° off camera' },
   eyes:    { say: 'eyes', unit: '0…0.4 openness', src: 'Mac eyes pass face.eyes / judge shut', hi: 'eyes open', lo: 'eyes shut', read: it => it.face && num(it.face.eyes) ? it.face.eyes : it.shut === true ? 0 : it.shut === false ? 0.3 : null, fmt: v => 'eyes ' + r2(v), cut: { lt: 0.15, why: 'less open eye under 0.15' } },
   busy:    { say: 'clutter', unit: 'edge share, else things', src: 'Mac frame.detail when passed through, else Vision labels + faces (proxy)', hi: 'busy', lo: 'calm', proxy: 'colour',
-             read: it => num(it.detail) ? it.detail : Array.isArray(it.tags) ? it.tags.length + 2 * (num(it.faces) ? it.faces : 0) : null, fmt: v => v < 1 ? Math.round(v * 100) + ' % edges' : v + ' things' },
+             read: it => num(it.clutter) ? it.clutter : num(it.detail) ? it.detail : null, fmt: v => Math.round(v * 100) + ' % clutter' },
   tilt:    { say: 'tilt', unit: 'degrees off level', src: 'MISSING: needs a horizon measure (Vision VNDetectHorizonRequest, native: owner OK)', hi: 'tilted', lo: 'level', read: it => num(it.tilt) ? Math.abs(it.tilt) : null, fmt: v => r2(v) + '°', cut: { gt: 1, why: 'over 1° off level' } },
   time:    { say: 'time', unit: 'ms', src: 'EXIF DateTimeOriginal', hi: 'late', lo: 'early', read: it => num(it.date) ? it.date : null,
              fmt: v => { const d = new Date(v); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); } },
   twins:   { say: 'retakes', unit: 'frames in its stack', src: 'page stacks (bursts) + lumina.near alike', hi: 'retaken', lo: 'one-off', read: null, fmt: v => v + (v === 1 ? ' frame' : ' frames') },
   worth:   { say: 'worth', unit: '0…1', src: 'composite: focus, eyes, highlights, best of its stack, kept/stars', hi: 'worth keeping', lo: 'safe to delete', read: null, fmt: v => 'worth ' + Math.round(v * 100) },
+  // tags are one signal among many: the best Vision label / SigLIP score for the phrase, with its confidence; read only for content asks
+  tags:    { say: 'content', unit: 'match score 0…1', src: 'Vision labels (lumina.tags) + SigLIP (lumina.match): one signal, with confidence', hi: 'shows it', lo: 'does not', read: null, fmt: v => 'match ' + r2(v) },
   stars:   { say: 'stars', unit: '0…5', src: 'page state.stars', hi: 'starred', lo: 'unstarred', read: it => num(it.stars) ? it.stars : 0, fmt: v => v + '★' }
 };
+// what the reply says a word was read by (the assumption), when it is not plain from the word
+const BY = { grain: null, iso: 'by ISO', shutter: 'by shutter', aperture: 'by aperture', focal: 'by focal length', shake: 'by shutter × focal length', light: 'by brightness', lift: 'by the lift each needs',
+  sharp: 'by focus', motion: 'by streak', warm: 'by warmth', colour: 'by colour', faces: 'by faces', close: 'by face size', smile: 'by smile', contact: 'by eye contact', eyes: 'by eyes',
+  busy: 'by clutter', tilt: 'by tilt', time: 'by time', twins: 'by retakes', worth: 'by focus, flaws and best of its stack', stars: 'by stars', tags: 'by what the photo shows' };
+export const byOf = (sig, items) => { const c = CATALOGUE[sig]; if (c && c.by) { const f = items.find(it => c.read && c.read(it) != null); return c.by(f || {}); } return BY[sig] || ''; };
+
+// signals nobody measures yet (ask-see adds tilt, clutter, noise; a vision check for content): what each would need
+export const MISSING = [
+  { sig: 'tilt', words: 'tilted, crooked, level', want: 'horizon angle, signed degrees (Vision VNDetectHorizonRequest)', owner: 'ask-see', field: 'tilt' },
+  { sig: 'busy', words: 'busy, cluttered, calm, minimal', want: 'clutter 0…1: edge density + saliency spread', owner: 'ask-see', field: 'clutter' },
+  { sig: 'grain', words: 'grainy (measured)', want: 'measured noise 0…1 beside ISO; preview high-pass tried: Spearman 0.19/0.21 vs ISO', owner: 'ask-see', field: 'noise' },
+  { sig: 'text', words: '"the hotel sign", "the menu"', want: 'text boxes with their words + the object they sit on (sign, menu, shirt)', owner: 'ask-see', field: 'regions' },
+  { sig: 'worth', words: '"the ones I\'d regret deleting"', want: 'uniqueness among near-alike frames (lumina.near) + the owner\'s keep history per kind of frame', owner: 'open', field: 'worth' },
+  { sig: 'motion', words: 'motion blur, streaky', want: 'the Mac\'s frame.streak passed through askItems (measured, dropped today)', owner: 'ask-reason (askItems line)', field: 'streak' },
+  { sig: 'framing', words: 'centred, rule of thirds, off-centre', want: 'subject box position', owner: 'open', field: 'subjectBox' }
+];
+
 // shoot-relative signals: the read needs the whole set (stack sizes, best of stack)
 function readers(items) {
   const R = {}; for (const k in CATALOGUE) if (CATALOGUE[k].read) R[k] = CATALOGUE[k].read;
@@ -86,7 +105,7 @@ export const ATTR = [
   A('lift', 1, ['underexposed', 'under exposed', 'most underexposed', 'needs a lift', 'need a lift', 'needs lifting', 'too dark']),
   A('sharp', 1, ['sharp', 'sharper', 'sharpest', 'crisp', 'crisper', 'crispest', 'in focus', 'tack sharp', 'tack-sharp', 'focused', 'detailed']),
   A('sharp', -1, ['soft', 'softer', 'softest', 'blurry', 'blurrier', 'blurriest', 'blury', 'blurred', 'out of focus', 'fuzzy', 'fuzziest', 'mushiest']),
-  A('warm', 1, ['warm', 'warmer', 'warmest', 'golden', 'orangey', 'amber', 'tungsten', 'cozy', 'cosy', 'warm toned', 'warm tones']),
+  A('warm', 1, ['warm', 'warmer', 'warmest', 'golden tones', 'golden toned', 'orangey', 'amber', 'tungsten', 'cozy', 'cosy', 'warm toned', 'warm tones']),
   A('warm', -1, ['cool', 'cooler', 'coolest', 'cold', 'colder', 'coldest', 'blue toned', 'blue tones', 'icy', 'cool toned', 'cool tones']),
   A('colour', 1, ['colourful', 'colorful', 'most colourful', 'most colorful', 'vivid', 'vibrant', 'saturated', 'punchy', 'neon', 'poppy']),
   A('colour', -1, ['muted', 'dull', 'drab', 'desaturated', 'washed out', 'monochrome', 'black and white', 'b&w', 'grey', 'gray', 'colourless', 'colorless']),
@@ -99,7 +118,7 @@ export const ATTR = [
   A('contact', -1, ['looking away', 'candid', 'candids', 'not looking', 'looking off', 'profile', 'side on']),
   A('eyes', -1, ['eyes shut', 'eyes closed', 'closed eyes', 'blinking', 'blinks', 'blink', 'mid blink', 'sleepy']),
   A('eyes', 1, ['eyes open', 'open eyes', 'wide eyed', 'wide-eyed']),
-  A('busy', 1, ['busy', 'busier', 'busiest', 'cluttered', 'chaotic', 'messy', 'cluttery', 'complex', 'full frame of stuff', 'lots going on', 'hectic']),
+  A('busy', 1, ['cluttered composition', 'busy', 'busier', 'busiest', 'cluttered', 'chaotic', 'messy', 'cluttery', 'complex', 'full frame of stuff', 'lots going on', 'hectic']),
   A('busy', -1, ['calm', 'calmer', 'calmest', 'clean composition', 'minimal', 'minimalist', 'simple', 'simplest', 'sparse', 'serene', 'peaceful', 'quiet', 'negative space']),
   A('tilt', 1, ['tilted', 'tilt', 'crooked', 'wonky', 'slanted', 'not level', 'off level', 'dutch angle', 'skewed', 'uneven horizon']),
   A('tilt', -1, ['level', 'straight', 'straightest', 'square', 'level horizon']),
@@ -112,7 +131,7 @@ export const ATTR = [
   A('stars', 1, ['highest rated', 'top rated', 'best rated', 'most stars']),
   // the measures named as nouns ("sort by focal length", "focal under 50", "iso above 5000"): low first unless a cut or a degree says
   A('focal', -1, ['focal length', 'focal', 'mm']), A('shutter', -1, ['shutter speed', 'shutter']), A('aperture', -1, ['aperture', 'f-stop', 'f stop', 'fstop', 'f-number']),
-  A('light', -1, ['brightness', 'exposure level']), A('warm', 1, ['warmth', 'white balance', 'wb', 'colour temperature', 'color temperature']), A('grain', -1, ['noise level', 'grain level'])
+  A('light', -1, ['brightness', 'exposure level', 'exposure', 'exposures']), A('colour', 1, ['colour', 'color', 'colours', 'colors']), A('busy', 1, ['clutter', 'complexity']), A('close', 1, ['how close', 'closeness']), A('contact', 1, ['eye contact']), A('warm', 1, ['warmth', 'white balance', 'wb', 'colour temperature', 'color temperature']), A('grain', -1, ['noise level', 'grain level'])
 ];
 // a superlative or comparative form reads as an order; a degree word turns it; "first / on top / ranked" read as an order too
 const SUPER = /(est|ier|er)$/;
@@ -154,6 +173,7 @@ export function read(text, learned) {
   for (let i = terms.length - 1; i >= 0; i--) { const x = terms[i]; if (LOOKC.test(x.word) && !x.deg && (/ (make|turn|go|bit|little|slightly|tad|push|pull|lot) /.test(t) || !/ (the|ones?|photos?|shots?|first|than|which|are) /.test(t))) terms.splice(i, 1); }
   if (!terms.length) return null;
   terms.sort((x, y) => x.at - y.at);
+  for (let i = terms.length - 1; i > 0; i--) { const j = terms.findIndex((x, k) => k < i && x.sig === terms[i].sig && x.dir === -terms[i].dir); if (j >= 0) { terms[j].form = 'order'; terms.splice(i, 1); } } // dark and bright, darkest to brightest: the axis
   const ordered = ORDER_W.some(w => new RegExp(' ' + esc(w) + ' ').test(t)) && !/ by (hour|day|scene|camera|lens|time) /.test(t);
   // "the 5 least grainy", "top 3 sharpest", "the least grainy one": a count
   let n = null; const mN = / (?:the |top |best |first )?(\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|dozen|twenty) /.exec(' ' + rest.replace(/ {2,}/g, '  ') + ' '); /* a number a cut took is not a count */
@@ -184,7 +204,44 @@ const rangeTxt = (sig, vals) => { const s = vals.filter(num).sort((a, b) => a - 
 const wordFor = (sig, dir) => dir > 0 ? CATALOGUE[sig].hi : CATALOGUE[sig].lo;
 
 // run the steps on a set of items: {ids (in the order shown), lit (the band, when one filtered), reply, steps, missing}
-export function reason(text, items, learned) { const R0 = read(text, learned); return R0 ? run(R0, items) : null; }
+// words with two senses: the question card only when this shoot has real spread on both (coordinator D, 2026-12-04);
+// otherwise the sense the shoot supports, said on the reply line ("assumed less noise")
+export const AMBIG = {
+  clean: [{ sig: 'grain', dir: -1, say: 'less noise' }, { sig: 'busy', dir: -1, say: 'less clutter' }],
+  cleanest: [{ sig: 'grain', dir: -1, say: 'least noise' }, { sig: 'busy', dir: -1, say: 'least clutter' }],
+  soft: [{ sig: 'sharp', dir: -1, say: 'soft focus' }, { sig: 'colour', dir: -1, say: 'soft colours' }],
+  quiet: [{ sig: 'busy', dir: -1, say: 'calm composition' }, { sig: 'faces', dir: -1, say: 'few people' }],
+  empty: [{ sig: 'faces', dir: -1, say: 'no people' }, { sig: 'busy', dir: -1, say: 'little in the frame' }],
+  simple: [{ sig: 'busy', dir: -1, say: 'uncluttered' }, { sig: 'colour', dir: -1, say: 'few colours' }],
+  best: [{ sig: 'worth', dir: 1, say: 'best overall' }, { sig: 'sharp', dir: 1, say: 'sharpest' }, { sig: 'grain', dir: -1, say: 'cleanest' }]
+};
+const spread = (R, sig, items) => { const rd = R[sig]; if (!rd) return false; const v = items.map(rd).filter(num); if (v.length < Math.max(3, items.length / 3)) return false; return Math.max(...v) > Math.min(...v); };
+// intent: find / show me → a filter; sort / compare / survey / "which is best" / "what do I have" → a view (sections by the deciding
+// signal, order inside, the signal shown on the tiles); both when needed. The view spec is provisional until luminaViews.schema
+// (canvas-views) arrives: {sections: {by, cuts, names}, order: {by, dir}, overlay, time}
+const VIEW_W = / (sort|sorted|sort (?:them |it )?out|compare|comparing|survey|overview|lay (?:them |it )?out|layout|break (?:them |it )?down|breakdown|split|separate|spread (?:them )?out|grade|which (?:one |ones )?(?:is|are) (?:the )?best|what do i have|how do they compare|grade|tier|tiers|bucket) /;
+const FIND_W = / (show|find|only|just|give me|where are|pull up|filter) /;
+export function intent(text) { const t = ' ' + String(text || '').toLowerCase().replace(/[^a-z0-9' ]+/g, ' ').replace(/\s+/g, ' ').trim() + ' ';
+  return VIEW_W.test(t) ? (FIND_W.test(t) ? 'both' : 'view') : 'filter'; }
+function viewOf(sig, dir, items, R, text) {
+  const C = CATALOGUE[sig], rd = R[sig], v = items.map(rd).filter(num).sort((a, b) => a - b); if (!v.length) return null;
+  const cuts = C.cut ? [C.cut.gt != null ? C.cut.gt : C.cut.lt] : [v[Math.floor(v.length / 3)], v[Math.floor(v.length * 2 / 3)]];
+  const names = C.cut ? (C.cut.gt != null ? [C.lo, C.hi] : [C.hi, C.lo]) : [C.lo, 'between', C.hi];
+  const time = / (over (the )?time|through the day|by time|time split|across the day) /.test(' ' + String(text).toLowerCase() + ' ') ? 'split' : null;
+  return { sections: { by: sig, cuts, names: dir > 0 ? names.slice().reverse() : names }, order: { by: sig, dir: dir > 0 ? 'desc' : 'asc' }, overlay: sig, time };
+}
+export function reason(text, items, learned) {
+  const R0 = read(text, learned); if (!R0) return null; const R = readers(items);
+  for (const tm of R0.terms) { const A = AMBIG[tm.word]; if (!A) continue; const ok = A.filter(a => spread(R, a.sig, items));
+    if (ok.length >= 2) return { ask: { question: '“' + tm.word + '”: ' + ok.slice(0, 3).map(a => a.say).join(' or ') + '?', choices: ok.slice(0, 3).map(a => a.say) }, reply: '“' + tm.word + '”: ' + ok.slice(0, 3).map(a => a.say).join(' or ') + '?', ids: null, steps: [], terms: R0.terms };
+    const pick = ok[0] || A[0]; for (const st of R0.steps) if (st.word === tm.word) { st.sig = pick.sig; st.dir = pick.dir * (tm.not ? -1 : 1) * (tm.dir < 0 && A[0].dir > 0 ? -1 : 1); }
+    R0.assumed = (R0.assumed || []).concat('assumed ' + pick.say); }
+  const out = run(R0, items); if (R0.assumed) out.reply += ' · ' + R0.assumed.join(' · ');
+  const it = intent(text); out.intent = it;
+  if (it !== 'filter') { const o = R0.steps.find(s => s.op === 'order'); const v = o && viewOf(o.sig, o.dir, items, R, text);
+    if (v) { out.view = v; out.reply = v.sections.names.join(' · ') + ', ' + (out.via ? out.via.join(', ') + ' (a stand-in)' : byOf(o.sig, items) || 'by ' + CATALOGUE[o.sig].say) + (v.time ? ' · time split' : '') + (it === 'both' && out.ids.length !== items.length ? ' · ' + out.ids.length + ' of ' + items.length : '') + (out.range ? ' · ' + out.range : ''); } }
+  return out;
+}
 // run steps (from read, or from the one-call planner: {steps:[{op:'where'|'order'|'top', sig, dir, n, word?}]}) on the items
 export function run(R0, items) {
   R0.steps = R0.steps.map(s => ({ ...s, word: s.word || (s.sig && CATALOGUE[s.sig] ? (s.dir > 0 ? CATALOGUE[s.sig].hi : CATALOGUE[s.sig].lo) : '') }));
@@ -209,9 +266,10 @@ export function run(R0, items) {
   out.ids = set.map(it => it.id);
   // the reply line: what it did · how many · the range it ordered over · what was not measured. Never "none".
   const ordW = ordS ? (ordS.within ? '' : (ordS.deg ? ordS.deg + ' ' : '') + ordS.word + ' first') : '';
+  out.by = ordS ? byOf(ordS.sig, items) : '';
   const cnt = top ? top.n + ' of ' + items.length : set.length !== items.length && !out.fallback ? set.length + ' of ' + items.length : '';
   if (out.unmeasured) { out.reply = out.unmeasured.join(', ') + ' not measured on this shoot yet · as shot'; out.ids = items.map(it => it.id); return out; }
-  out.reply = [...said, ordW, cnt, out.range, out.via ? out.via.join(', ') : '', out.missing ? out.missing + ' not measured yet' : ''].filter(Boolean).join(' · ');
+  out.reply = [...said, ordW, ordW && !out.via ? out.by : '', cnt, out.range, out.via ? out.via.join(', ') : '', out.missing ? out.missing + ' not measured yet' : ''].filter(Boolean).join(' · ');
   return out;
 }
 
