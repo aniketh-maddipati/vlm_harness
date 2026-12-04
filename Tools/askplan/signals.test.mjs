@@ -30,3 +30,12 @@ ok('sort / compare / survey is a view: sections by the deciding signal, named on
   assert.equal(reason('least grainy', items).intent, 'filter'); });
 ok('the reply names what it assumed', () => assert.match(reason('warmest', items).reply, /warmest first · by warmth/));
 console.log('signals: ' + n + ' pass');
+// canvas-views' spec v1, checked against its schema when the shared file is there (keys, enums, sections ≤ 8)
+import fs from 'fs';
+{ const F = process.env.HOME + '/Library/Application Support/Claude/side-session-notes/local_64c9d701-5a4d-4e6b-8d5a-d26e56bf21fa/canvas-views-schema.json';
+  const r = reason('sort them by noise level', items), sp = r.spec;
+  assert.equal(sp.v, 1); assert.equal(sp.layout, 'clusters'); assert.deepEqual(sp.sections.map(s => s.name), ['clean', 'grainy']); assert.deepEqual(sp.sections[0].ids, ['p0', 'p1', 'p2']);
+  if (fs.existsSync(F)) { const S = JSON.parse(fs.readFileSync(F)).schema, P = S.properties;
+    for (const k of Object.keys(sp)) assert.ok(P[k], 'key ' + k); if (sp.order) assert.ok(P.order.enum.includes(sp.order)); assert.ok(P.layout.enum.includes(sp.layout));
+    sp.overlays.forEach(o => assert.ok(P.overlays.items.enum.includes(o))); assert.ok(sp.sections.length <= 8 && sp.caption.length <= 60);
+    console.log('views: spec fits luminaViews.schema'); } }
