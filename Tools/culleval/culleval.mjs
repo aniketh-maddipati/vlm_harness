@@ -118,6 +118,17 @@ async function shoot(sh) {
     kept = new Set(ids.filter(f => s.marks && s.marks[rel(f)] === 'keep'));
     scope = ids.filter(f => s.seen && s.seen[core.row.get(f)]); source = 'session'; r.truth = { source, rowsSeen: Object.keys(s.seen || {}).length };
   }
+  // --frames: every scored frame with its stack, rank, measures and whether it was kept (frames.json beside the report:
+  // file names, local only), for questions the report does not answer (what the extra keepers of a stack have in common).
+  if (kept && process.argv.includes('--frames')) {
+    const byPath = new Map(list.map(p => [p.path, p])), T = new Map(frames.map(f => [f.id, f]));
+    for (const st of core.stacks) for (const id of st.ids) if (scope.includes(id)) {
+      const p = byPath.get(id), fl = core.flags.get(id);
+      frameRows.push({ shoot: sh.id, name: name(id), t: T.get(id).t, shutter: T.get(id).shutter, stack: sh.id + ':' + core.stack.get(id), kind: st.kind, size: st.ids.length,
+        rank: st.ranked.indexOf(id) + 1, pick: st.pick === id, good: core.sug.has(id), kept: kept.has(id), focus: p.focus, spot: p.spot ?? null, dhash: p.dhash || null,
+        clip: p.clip, soft: fl.soft, blown: fl.blown, shake: fl.shake, eyes: fl.eyes });
+    }
+  }
   if (kept) {
     const inScope = new Set(scope), flagged = new Set(scope.filter(id => { const f = core.flags.get(id); return f.soft || f.blown || f.shake; }));
     r.truth.frames = scope.length; r.truth.kept = scope.filter(id => kept.has(id)).length; r.complete = sh.complete !== false;
@@ -183,6 +194,7 @@ if (missing.length) {
   if (!process.argv.includes('--allow-missing')) { log('Nothing was scored. To score only the shoots that are there: --allow-missing (make culleval ALLOW_MISSING=1).'); process.exit(3); }
   log('--allow-missing: scoring the rest; the report lists what was left out.');
 }
+const frameRows = [];   // --frames
 const stackOf = new Map();   // every scored frame's stack, for the hand-labelled pairs
 const shoots = []; for (const sh of config.shoots) { const r = await shoot(sh); shoots.push(r); if (r.skipped) log('skipped ' + sh.id + ': ' + r.skipped); }
 const done = shoots.filter(s => !s.skipped), withKeeps = done.filter(s => s.picks), full = withKeeps.filter(s => s.complete);
@@ -211,6 +223,7 @@ const local = Object.fromEntries(done.map(s => [s.id, s.local]));
 const dir = path.join(OUT, 'report', stamp); fs.mkdirSync(dir, { recursive: true });
 fs.writeFileSync(path.join(dir, 'report.json'), JSON.stringify(report, null, 1));
 fs.writeFileSync(path.join(dir, 'local-worst.json'), JSON.stringify(local, null, 1));
+if (frameRows.length) fs.writeFileSync(path.join(dir, 'frames.json'), JSON.stringify(frameRows));
 const md = markdown(report, local); fs.writeFileSync(path.join(dir, 'report.md'), md);
 if (GROUP_FILE === CORE_FILE) { fs.rmSync(path.join(OUT, 'report/latest'), { force: true }); fs.symlinkSync(stamp, path.join(OUT, 'report/latest')); }   // a candidate core's run leaves latest alone
 if (drift) log('NOTE: the page\'s readOne changed since lib/measure.mjs was written (' + readOneHash() + ' ≠ ' + READONE + '): review IN_PAGE there, then update READONE');
