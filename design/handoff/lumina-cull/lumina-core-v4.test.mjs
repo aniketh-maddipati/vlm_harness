@@ -85,6 +85,19 @@ eq('drop onto a stack merges',kinds(LC.buildShoot(fx.stacks.input,fx.stackMerge.
   eq('A15 autoGroups membership and pick',{id:contract.id,rowId:contract.rowId,kind:contract.kind,memberIds:contract.memberIds,bestPick:contract.bestPick,suggestedKeepIds:contract.suggestedKeepIds},{id:'g0',rowId:'m0',kind:'burst',memberIds:['f0','f1'],bestPick:{id:'f1',reason:'clean-sharpest',strength:1},suggestedKeepIds:['f1']});
   const bracket=LC.buildShoot([f(0,{releaseMode2:2}),f(1,{releaseMode2:2}),f(2,{releaseMode2:2})],{}).autoGroups[0];
   eq('A15 bracket keeps every frame and has no best pick',{kind:bracket.kind,bestPick:bracket.bestPick,suggestedKeepIds:bracket.suggestedKeepIds},{kind:'bracket',bestPick:null,suggestedKeepIds:['f0','f1','f2']});
+  { // the pick in a stack: eyes shut last, then face quality, then focus; G.good = the frames worth keeping (2+ → "N good")
+    const face=(q,eyes,a=0.1)=>[{box:[0.4,0.3,a,a],quality:q,eyes}], three=o=>LC.buildShoot([0,1,2].map(i=>f(i,{dhash:z,...o[i]})),{}), g0=d=>Object.values(d.G)[0];
+    eq('no faces: the sharpest first, as before',g0(three([{focus:100},{focus:300},{focus:200}])).ranked.map(x=>x.id),['f1','f2','f0']);
+    const shut=three([{focus:100,faces:face(0.5,0.3)},{focus:300,faces:face(0.6,0.1)},{focus:200,faces:face(0.5,0.3)}]);
+    eq('eyes shut never picked, even the sharpest',[g0(shut).ranked[0].id,g0(shut).ranked[2].id],['f2','f1']);
+    eq('eyes shut is not good',g0(shut).good.includes('f1'),false);
+    eq('the better face wins over a little more focus',g0(three([{focus:100,faces:face(0.7,0.3)},{focus:105,faces:face(0.4,0.3)},{focus:50}])).ranked.map(x=>x.id),['f0','f1','f2']);
+    eq('a tiny face (under 0.4 % of the frame) counts for nothing',g0(three([{focus:100,faces:face(0.9,0.05,0.05)},{focus:200},{focus:150}])).ranked[0].id,'f1');
+    const good=g0(three([{focus:100},{focus:95},{focus:60}]));
+    eq('good: clean and ≥ 0.9 × the sharpest',good.good,['f0','f1']);
+    eq('good is in autoGroups as goodIds and is the suggested keeps',(d=>[d.autoGroups[0].goodIds,d.autoGroups[0].suggestedKeepIds])(three([{focus:100},{focus:95},{focus:60}])),[['f0','f1'],['f0','f1']]);
+    eq('best face is the pick reason',three([{focus:100,faces:face(0.7,0.3)},{focus:105},{focus:50}]).autoGroups[0].bestPick.reason,'clean-best-face');
+    eq('a single: good is itself when clean',LC.buildShoot([f(0,{})],{}).G.g0.good,['f0']); }
   eq('A15 forced join says manual',pair({focus:100},{sec:3,focus:100},{f1:false}).autoGroups[0].joins[0].reason,'manual'); }
 { const f=LC.freshXmp(3,'',null,'Lumina pass 2');
   eq('freshXmp writes dc:subject + lr:hierarchicalSubject',[f.includes('<dc:subject><rdf:Bag><rdf:li>Lumina pass 2</rdf:li>'),f.includes('<lr:hierarchicalSubject><rdf:Bag><rdf:li>Lumina|pass 2</rdf:li>')],[true,true]);
@@ -124,5 +137,14 @@ eq('drop onto a stack merges',kinds(LC.buildShoot(fx.stacks.input,fx.stackMerge.
   const dark=LC.autoLook(LC.autoStatsOf(px(40))), mid=LC.autoLook(LC.autoStatsOf(px(118)));
   eq('auto: dark frame brightened',dark.ev>=0.3,true); eq('auto: mid grey untouched',[mid.ev,mid.hl,mid.sh,mid.tint],[0,0,0,0]);
   eq('auto: lookCss at rest',LC.lookCss({ev:0,wb:5500},5500),'none'); eq('auto: lookCss brightens',/^brightness\(1\.\d+\)/.test(LC.lookCss(dark,5500)),true); }
+// §10 the AF point: Sony 0x2027 FocusLocation (sensor width, height, x, y as stored) → 0–1, turned upright with the photo; 0x204A only where 0x2027 is missing
+{ const head=(orient,tags)=>{ const u=new Uint8Array(4096), dv=new DataView(u.buffer), w16=(o,v)=>dv.setUint16(o,v,true), w32=(o,v)=>dv.setUint32(o,v,true), ent=(e,t,ty,c,v)=>{ w16(e,t); w16(e+2,ty); w32(e+4,c); if(ty===3&&c===1) w16(e+8,v); else w32(e+8,v); };
+    u.set([0x49,0x49],0); w16(2,42); w32(4,8); w16(8,2); ent(10,0x0112,3,1,orient); ent(22,0x8769,4,1,100); w32(34,0);
+    w16(100,1); ent(102,0x927C,7,200,200); w32(114,0);
+    u.set([...'SONY DSC '].map(c=>c.charCodeAt(0)),200); w16(212,tags.length); tags.forEach(([t,v],i)=>{ const d=600+i*8; ent(214+i*12,t,3,4,d); v.forEach((x,k)=>w16(d+k*2,x)); }); w32(214+tags.length*12,0); return u; };
+  const af=(o,t)=>LC.parseHead(head(o,t),4096).af, L=[[0x2027,[3936,2624,2656,1568]]];
+  eq('af: 0x2027 as stored (1)',af(1,L),[0.6748,0.5976]); eq('af: turned 180 (3)',af(3,L),[0.3252,0.4024]); eq('af: turned 90 CW (6)',af(6,L),[0.4024,0.6748]); eq('af: turned 270 CW (8)',af(8,L),[0.5976,0.3252]);
+  eq('af: 0x2027 wins over 0x204A',af(1,[[0x2027,[100,100,10,20]],[0x204A,[100,100,90,90]]]),[0.1,0.2]); eq('af: 0x204A alone',af(1,[[0x204A,[100,100,90,90]]]),[0.9,0.9]);
+  eq('af: none, or out of the frame',[af(1,[[0x201B,[0,0,0,0]]]),af(1,[[0x2027,[100,100,150,20]]])],[null,null]); }
 // §9 end
 process.exit(bad?1:0);

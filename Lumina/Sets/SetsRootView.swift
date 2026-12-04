@@ -244,6 +244,7 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
         guard let webView, let host = webView.superview else { return }
         let v = devBusyView ?? SetsDevBusyView(frame: host.bounds)
         v.autoresizingMask = [.width, .height]
+        if let w = host.window { v.topInset = max(0, host.bounds.height - w.contentLayoutRect.height) }
         if v.superview !== host { host.addSubview(v, positioned: .above, relativeTo: nil) }
         v.text = text
         devBusyView = v
