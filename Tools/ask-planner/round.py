@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """One automatic training round of the ask planner on Tinker, from the owner's own asks (approved 2026-12-03; automatic
-rounds stop at $50 total, counted from the $13.9 spent before them).
+rounds stop at $50 total, counted from the $15.30 spent before them, per the Tinker console).
 
     TINKER_API_KEY=... python Tools/ask-planner/round.py --file ~/LuminaEvidence/asks/ready-3.jsonl [--dry-run]
 
@@ -11,7 +11,11 @@ rounds stop at $50 total, counted from the $13.9 spent before them).
 2. round_rows.mjs: kept / good / rephrase rows → chat rows (bad left out), each program validated, held / spare asks and
    their one-word neighbours dropped, so the held-out 300 stay unseen.
 3. Train set = the new rows × --repeat + --replay rows drawn from the base train set (so the round doesn't forget).
-   Estimated $ (training tokens + two held evals) must be ≤ --max-usd ($5) or nothing starts.
+   Estimated $ (training tokens + two held evals) must be ≤ --max-usd ($1; owner 2026-12-04, was $5) or nothing starts. Nor does it start while
+   the Tinker credit left is under --max-usd: Tinker's API has no balance call, so the credit is counted from
+   rounds/credit.json ({"usd": 4.70, "at": "2026-12-04T03:55:00Z"}, UTC, the console's balance; rewrite it after a top-up) minus the
+   rounds the ledger has after that date. It logs "waiting for credit" to rounds/rounds.log and leaves the file for later
+   (a round that runs out of credit mid-way wastes what it spent).
 4. LoRA SFT from the current model's Tinker state (rounds/current.json; first round: s1-r16), one pass, lr --lr.
 5. Held 300 scored after (heldeval.py), then through gate.mjs --meaning; adopted only if the gated program % is higher than
    the current model's and gated unsafe is not higher. The adopted state is saved; --local also downloads the LoRA,
@@ -29,7 +33,7 @@ RD = EV / 'rounds'
 LOOP = Path.home() / 'LuminaEvidence/loop'
 OFF = [Path.home() / 'LuminaEvidence/.tests-off', LOOP / 'rounds.off']
 PRICE = {'train': 0.737, 'prefill': 0.33, 'sample': 1.005}
-SPENT_BEFORE_ROUNDS = 13.9  # USD on Tinker before automatic rounds began (2026-12-03 session ledger)
+SPENT_BEFORE_ROUNDS = 15.30  # Tinker console, usage page 2026-12-04: $14.26 tokens + $1.04 storage (the session estimate was $13.9)
 FIRST = {'name': 's1-r16', 'state': 'tinker://01a97df9-7182-5f6c-bfb2-16bbd79476eb:train:0/weights/s1-r16-lr34-final-state',
          'held_gated': {'program': 51.3, 'unsafe': 6}, 'mlx': str(EV / 'mlx/s1-r16-4bit')}
 
@@ -50,6 +54,13 @@ def gated_score(name, preds):
 
 def off():
     return next((str(f) for f in OFF if f.exists()), None)
+
+
+def credit_left(past):
+    """Tinker credit left: rounds/credit.json (the console's balance on a date) minus the rounds after that date."""
+    f = RD / 'credit.json'
+    c = json.loads(f.read_text()) if f.exists() else {'usd': 4.70, 'at': '2026-12-04T03:55:00Z'}  # UTC, as the ledger's 'at'
+    return c['usd'] - sum(r.get('usd', 0) for r in past if r.get('at', '9999') >= c['at'])
 
 
 def inbox(name, obj):
@@ -73,7 +84,7 @@ def main():
     ap.add_argument('--replay', type=int, default=300)
     ap.add_argument('--lr', type=float, default=1e-4)
     ap.add_argument('--batch', type=int, default=16)
-    ap.add_argument('--max-usd', type=float, default=5)
+    ap.add_argument('--max-usd', type=float, default=1)  # owner 2026-12-04: use the $4.70 left; rounds estimate ~$0.2
     ap.add_argument('--stop-usd', type=float, default=50)
     ap.add_argument('--local', action='store_true', help='on adoption: download, merge, 4-bit MLX, point mlx/current at it')
     ap.add_argument('--dry-run', action='store_true', help='rows and the estimate only, no Tinker call')
@@ -112,10 +123,16 @@ def main():
     cur = json.loads((RD / 'current.json').read_text()) if (RD / 'current.json').exists() else FIRST
     est_tok = sum(len(json.dumps(r['messages'])) for r in mix) / 3.2  # ≈ chars per Qwen token on these prompts
     est = est_tok / 1e6 * PRICE['train'] + 0.06  # + one held eval
-    line = {'round': n, 'file': str(a.file), 'rows': stats, 'train_rows': len(mix), 'from': cur['name'], 'est_usd': round(est, 2), 'spent_before': round(spent, 2)}
+    line = {'round': n, 'at': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), 'file': str(a.file), 'rows': stats, 'train_rows': len(mix), 'from': cur['name'], 'est_usd': round(est, 2), 'spent_before': round(spent, 2)}
     print(json.dumps(line), flush=True)
     if est > a.max_usd:
         sys.exit(f'estimate ${est:.2f} > ${a.max_usd}: not starting')
+    left = credit_left(past)
+    if left < a.max_usd:
+        msg = f'waiting for credit: ${left:.2f} left on Tinker < --max-usd ${a.max_usd} (rounds/credit.json; the owner tops up): not starting'
+        with open(RD / 'rounds.log', 'a') as f:
+            f.write(time.strftime('%Y-%m-%dT%H:%M:%S') + ' ' + str(a.file) + ' ' + msg + '\n')
+        sys.exit(msg)
     if spent + est > a.stop_usd:
         stop(spent, f'spend ${spent:.2f} + this round ${est:.2f} would pass ${a.stop_usd}: automatic rounds stop here')
     if a.dry_run:

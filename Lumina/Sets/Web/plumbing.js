@@ -1120,7 +1120,9 @@ ${GLOSS}`;
       const first = logic.real.map(p => p.date).filter(Boolean).sort()[0] || '';
       // One RAW per body: the Mac measures each body's decoder map once (RAW 9 §1) for the shoot header.
       const bodies = {}; for (const p of logic.real) { const m = p.model || '?', k = keyOf(p); if (m && k && !bodies[m]) bodies[m] = (info.name || '') + '/' + k; }
-      const r = await native('shootOpened', { name: info.name, n: logic.real.length, date: first, bodies });
+      // the read's end → the saved session back on the page (ms since the page loaded): the decisions show only then
+      const tRead = performance.now();
+      const r = await native('shootOpened', { name: info.name, n: logic.real.length, date: first, bodies, sent: Date.now() });
       shootId = r && r.id; lastSaved = ''; base = null; savedKeepers = null;
       edit.header(r && r.header);
       // the ask line's planner (Debug): readied now, so the first ask after ⏎ doesn't wait for LM Studio's load (the Mac does it at .utility)
@@ -1132,6 +1134,7 @@ ${GLOSS}`;
       if (ed.rel) { const rel = ed.rel, look = ed.look; ed.rel = null; edit.enter(rel, look).then(() => { if (ed.rel === rel && ed.rect) edit.layout(ed.rect, ed.visible || ed.force, { holes: ed.holes, force: ed.force }); }).catch(() => {}); }
       const live = !!(logic._readEnd && logic._readEnd.stay);
       if (r && r.session) { try { restore(logic, JSON.parse(r.session), live); } catch (_) {} }
+      logic._openT = { readEnd: Math.round(tRead), restored: Math.round(performance.now()), session: !!(r && r.session) };
       // Decisions made while the folder was read aren't in the session yet: the next save sends them.
       lastSaved = live ? '' : JSON.stringify(snapshot(logic));
       // The page's landView(), now that a saved session's decisions count. A fresh read opens
@@ -1693,7 +1696,7 @@ ${GLOSS}`;
   // none, kept (applied) or none (not applied); the page going away first, left. One record per ask, sent once it is known.
   // Behaviour only: it reads the page's state and keys, never changes them.
   // Debug builds (a host with loopback) log every ask the owner's way ("log everything i ask", 2026-12-03): each ⏎ gets an id,
-  // the keystrokes that made it (typed, deleted, ghost offered and taken, pasted, ms), the paths that answered (grammar, word,
+  // the keystrokes that made it (typed, deleted, pasted, ms; no autocomplete since 2026-12-03, so no ghost counts), the paths that answered (grammar, word,
   // example, match, model, planner, gate), ms per stage, how the result showed (split: the canvas laid it out; highlight: marked
   // in place; temp: a temporary view), and the outcome 30 s on: acted (a keep or reject inside the result, or Edit opened),
   // refined (a follow-up stacked on it), undone (⌘Z or esc within 10 s), retyped (a new ask sharing half its words), ignored;
@@ -1726,8 +1729,8 @@ ${GLOSS}`;
     const STOP = new Set(['the', 'a', 'an', 'of', 'and', 'with', 'in', 'on', 'me', 'show', 'my', 'all', 'to', 'for', 'that', 'this', 'these', 'those', 'please', 'only']);
     const wordsOf = q => [...new Set(String(q).toLowerCase().match(/[a-z0-9']+/g) || [])].filter(w => !STOP.has(w));
     const shares = (a, b) => { const A = wordsOf(a), B = new Set(wordsOf(b)); return A.length > 0 && A.filter(w => B.has(w)).length / A.length >= 0.5; };
-    const fresh = () => ({ typed: 0, deleted: 0, ghost: 0, ghostSeen: 0, pasted: 0, t0: null });
-    let keys = fresh(), last = null, flagLater = null;   // last: the ask settled most recently (a ⌥⌘/ after it names it)
+    const fresh = () => ({ typed: 0, deleted: 0, pasted: 0, t0: null });
+    let keys = fresh(), last = null, flagLater = null;   // last: the ask settled most recently (a ⇧⌘/ after it names it)
     let rephrased = [];   // asks retyped since the last one kept (their first wording is labelled by the plan the owner kept, below)
     let open = null;
     const st = s => { try { return s ? JSON.parse(JSON.stringify({ verb: s.verb || null, scope: s.scope || [], arr: s.arr || {}, unknown: s.unknown || [] })) : null; } catch (_) { return null; } };
@@ -1763,7 +1766,7 @@ ${GLOSS}`;
       // a rephrase then kept: the kept plan labels the first wording too (its own record, via "rephrase", which joins the examples)
       if (FULL) {
         rec.id = r.id;
-        const ks = {}; for (const k of ['typed', 'deleted', 'ghost', 'ghostSeen', 'pasted']) if (r.keys[k]) ks[k] = r.keys[k]; if (r.keys.ms != null) ks.ms = r.keys.ms; rec.keys = ks;
+        const ks = {}; for (const k of ['typed', 'deleted', 'pasted']) if (r.keys[k]) ks[k] = r.keys[k]; if (r.keys.ms != null) ks.ms = r.keys.ms; rec.keys = ks;
         const path = ['grammar']; if (rec.fixes || r.level === 'word') path.push('word'); if (r.level === 'example') path.push('example');
         if (r.level === 'match' || rec.ran || r.paths.has('match')) path.push('match'); if (r.paths.has('model')) path.push('model');
         if (r.level === 'planner' || r.shadow || r.paths.has('planner')) path.push('planner');
@@ -1848,11 +1851,8 @@ ${GLOSS}`;
         const el = current && current.askRef && current.askRef.current;
         const inLine = el && (e.target === el || document.activeElement === el);
         if (FULL && inLine && e.key !== 'Enter') {   // the keystrokes that made the ask (counts only)
-          const gh = document.querySelector('[data-lumina="ask-ghost"]'), ghost = !!(gh && gh.textContent && gh.textContent.trim());
           if (keys.t0 == null) keys.t0 = Date.now();
-          if (ghost) keys.ghostSeen++;
           if (e.key === 'Backspace' || e.key === 'Delete') keys.deleted++;
-          else if ((e.key === 'Tab' || e.key === 'ArrowRight') && ghost) keys.ghost++;
           else if (e.key.length === 1 && !e.metaKey && !e.ctrlKey) keys.typed++;
         }
         if (e.key === 'Enter' && inLine) { const a = current.state.ask; if (a && typeof a.q === 'string' && a.q.trim()) begin(a.q); }
@@ -2194,7 +2194,7 @@ ${GLOSS}`;
   const askModelAhead = (q, l) => {
     try {
       if (!q || !l || typeof window.lumina.askModel !== 'function' || typeof l.askCalc !== 'function' || !l.state.ask || String(l.state.ask.q || '').trim() !== q) return false;
-      const c = l.askCalc(); if (!c || c.can || !(c.crumbs.some(x => x.kind === 'unk') || (c.st && c.st.unknown && c.st.unknown.length))) return false;
+      const c = l.askCalc(); if (!c || !(c.crumbs.some(x => x.kind === 'unk') || (c.st && c.st.unknown && c.st.unknown.length))) return false;   // askModelGo's own gate: a word the line can't read (⏎ asks the model then, read in part or not)
       const bq = typeof l.askBaseOn === 'function' ? l.askBaseOn() : null, cx = bq && !q.startsWith(bq) ? { ...c.ctx, showing: bq } : c.ctx;
       Promise.resolve(window.lumina.askModel(q, cx)).catch(() => null);
       return true;

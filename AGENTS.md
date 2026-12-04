@@ -93,6 +93,8 @@ node Tests/web/ask-canvas.mjs               # Stills: typed asks drive the canva
 node Tests/web/burst-compare.mjs            # Stills: the burst pass (V, or "go through the bursts, eyes open first"): best three side by side, the pick marked, faces close up (lumina.faces → SetsFaces), K / R / ⏎ / ⇧⏎ / esc, one ⌘Z each, ⏎ → next burst drawn p50 / p95 ≤ 100 ms
 node Tests/web/series-eyes.mjs              # Stills (Debug): Sort opens folded (neighbours ≤ 10 s that look alike to lumina.near, the pick on top), every photo's eyes from the read on (lumina.facesFill → SetsFaces.fill, held while keys are pressed), eyes shut never on top; Release unchanged
 node Tests/web/signals-release.mjs          # Stills (Release): lumina.signals / query ship (signals: true from the host), first pass measures every photo on the Mac, tiles carry its words, S ranks by its focus; no Debug-only op
+node Tests/web/faces-pick.mjs               # Stills (Debug): the eyes pass's faces go on the shoot's list and the shoot is built again: a burst's pick leaves eyes shut for the best face (the core's ranking), rows and ids stay, an open stack waits until closed, the cursor follows to the new cover
+node Tests/web/group-stable.mjs             # Stills (Debug): groups are stable per shoot: the home fold settles once (every pair it needs measured), late pairs and faces never split or merge a group, 3 reloads give the same group ids
 node Tests/web/stills-reversible.mjs        # Stills: every move has an inverse (= / −, Space / Esc, stack open / fold, ⇧P / ⌘Z) and Esc backs out of Open and Edit
 node Tests/web/ingest-sources.mjs            # Lumina Ingest (Debug): cards and usual folders under Drop, the C key, other kinds of file still copied, a lost library said; a stand-in for IngestHost
 node Tests/web/ingest-shoots.mjs             # Lumina Ingest (Debug): shoots proposed from gaps, split here / merge with next and undo, a shoot named, the folder pattern, the folders listed before the copy and copied as listed
@@ -288,7 +290,7 @@ after: the gate is fast, the full checks run right after and revert what they br
   canvas dock-dnd bursts-faces pro-basics speed native; remembered per branch; hot/dev's own land.sh decides). Merges hot/dev
   in, then `page_bytes.py`, `trust_check.py`, `web_suites.sh --fixtures` (the suites the change selects + the design fixtures;
   only reds not in `loop/baseline.json` refuse, ask-speed never), fast-forwards hot/dev and pushes. Red: one `land: REFUSED <why>`.
-  Others waiting in line land with it through one gate (`land_batch.py`; a red batch splits in halves).
+  Others waiting in line land with it through one gate (`land_batch.py`; a red batch runs each member alone through just its red suites, refuses the ones red alone and lands the rest through one more gate; halves only when no member is red alone).
 - **Verify, then revert:** every hot/dev move runs `Scripts/verify.py` (`web_suites.sh --all`, the XCTest classes the range
   picks). A new red is re-run once (a flake only reported), bisected over hot/dev's tips to its landing, and that landing is
   reverted on hot/dev (`Lumina-Revert-Branch:` trailer), with a `revert` issue to the lander and `inbox/reverted-<sha8>.json`.

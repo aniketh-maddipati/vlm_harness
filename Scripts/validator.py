@@ -150,7 +150,10 @@ def plists(env):
     return [
         (LABEL, {"Label": LABEL, "ProgramArguments": ["/usr/bin/python3", os.path.join(bin_dir, "validator.py"), "kick"],
                  "WatchPaths": watch, "RunAtLoad": False, "AbandonProcessGroup": True, "ThrottleInterval": 5,
-                 "ProcessType": "Background", "EnvironmentVariables": env, "StandardOutPath": log_, "StandardErrorPath": log_}),
+                 # Standard, not Background: everything the kick starts (the validator's probe, verify) inherits it, and
+                 # Background's timer coalescing held the probe page to one frame per ~200 ms (every validator run since
+                 # d6609701 read 206–211 ms on selftest key / large view; 15–16 ms from a terminal) and slowed verify past its limit
+                 "ProcessType": "Standard", "EnvironmentVariables": env, "StandardOutPath": log_, "StandardErrorPath": log_}),
         (HEART_LABEL, {"Label": HEART_LABEL, "ProgramArguments": ["/usr/bin/python3", os.path.join(bin_dir, "validator.py"), "heartbeat"],
                        "StartInterval": 300, "RunAtLoad": False, "ProcessType": "Background", "EnvironmentVariables": env,
                        "StandardOutPath": log_, "StandardErrorPath": log_}),
@@ -372,12 +375,13 @@ def slot_report(runs):
         try: os.kill(j["guard"], 0)
         except Exception: continue
         if j.get("name") == "land": land = j
-        elif j.get("name") == "web-suites-land": suites = j
+        elif j.get("name") in ("web-suites-land", "web-suites-verify"): suites = suites if (suites or {}).get("name") == "web-suites-land" else j
     if not land and not suites:
         return None, "no landing holds the slot: the waiters may be stuck (python3 Scripts/test_guard.py status)", 0
     h = land or suites
     m = re.search(r"--inner (\S+)", h.get("command", ""))
-    words = f"the land slot is held by {m[1] if m else h.get('cwd')} (since {h.get('started')})"
+    who = m[1] if m else ("verify of hot/dev (landings wait for it)" if "verify.py" in h.get("command", "") else h.get("cwd"))
+    words = f"the land slot is held by {who} (since {h.get('started')})"
     last = 0
     r = suites_run(suites) if suites else None
     if r:
@@ -390,6 +394,29 @@ def slot_report(runs):
         try: last = max(last, time.mktime(time.strptime(time.strftime("%Y-%m-%d ") + h["started"], "%Y-%m-%d %H:%M:%S")))
         except Exception: pass
     return h, words, last
+
+
+def cmd_verify_watch():
+    """Never a silent verify: every heartbeat, an unfinished verify is said in the log, and a hot/dev tip that moved
+    45 min ago with no verify running or done for it gets inbox/verify-behind-<sha8>.json (once per tip)."""
+    q = os.path.join(LOOP, "verify")
+    last, running = read(os.path.join(q, "last.json")) or {}, read(os.path.join(q, "running.json")) or {}
+    base = read(os.path.join(LOOP, "baseline.json")) or {}
+    vsha = (base.get("verified") or "")[:8] or "none"
+    if last.get("verdict") == "unfinished":
+        log(f"heartbeat: VERIFY UNFINISHED at {last.get('sha', '?')[:8]} ({last.get('why') or 'exit ' + str(last.get('exit', '?'))}); "
+            f"last verified tip {vsha}: landings since are NOT verified")
+    tip = git("rev-parse", "hot/dev").stdout.strip()
+    m = re.search(r"@\{(\d+)\}", git("reflog", "-1", "--date=unix", "--format=%gd", "hot/dev").stdout)
+    moved = int(m[1]) if m else time.time()
+    if tip and tip not in (last.get("sha"), running.get("sha")) and time.time() - moved > 45 * 60:
+        f = os.path.join(INBOX, f"verify-behind-{tip[:8]}.json")
+        if not os.path.exists(f):
+            write(f, {"at": now(), "tip": tip, "moved_min_ago": round((time.time() - moved) / 60), "last": last,
+                      "verified": vsha, "meaning": "hot/dev's tip has no verify running or done after 45 min"})
+        log(f"heartbeat: VERIFY BEHIND: hot/dev {tip[:8]} moved {round((time.time() - moved) / 60)} min ago, no verify for it "
+            f"(last {last.get('sha', '?')[:8]} {last.get('verdict', '?')}, verified {vsha})")
+    return 0
 
 
 def cmd_heartbeat():
@@ -714,7 +741,7 @@ if __name__ == "__main__":
     if cmd == "dispatch": sys.exit(cmd_dispatch())
     if cmd == "run": sys.exit(cmd_run())
     if cmd == "status": sys.exit(cmd_status())
-    if cmd == "heartbeat": cmd_ensure("heartbeat"); cmd_siglip_check(); sys.exit(cmd_heartbeat())
+    if cmd == "heartbeat": cmd_ensure("heartbeat"); cmd_siglip_check(); cmd_verify_watch(); sys.exit(cmd_heartbeat())
     if cmd == "siglip": sys.exit(cmd_siglip_check())
     if cmd == "ensure": sys.exit(cmd_ensure(a[1] if len(a) > 1 else "hand"))
     if cmd == "devwatch": sys.exit(cmd_devwatch())
