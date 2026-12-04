@@ -34,8 +34,8 @@ console.log('signals: ' + n + ' pass');
 import fs from 'fs';
 { const F = process.env.HOME + '/Library/Application Support/Claude/side-session-notes/local_64c9d701-5a4d-4e6b-8d5a-d26e56bf21fa/canvas-views-schema.json';
   const r = reason('sort them by noise level', items), sp = r.spec;
-  assert.equal(sp.v, 1); assert.equal(sp.layout, 'clusters'); assert.deepEqual(sp.sections.map(s => s.name), ['clean', 'grainy']); assert.deepEqual(sp.sections[0].ids, ['p0', 'p1', 'p2']);
+  assert.equal(sp.v, 1); assert.equal(sp.layout, 'clusters'); assert.deepEqual(sp.sections.map(s => s.name), ['clean · ISO 400–3200', 'grainy · ISO 4000–12800']); assert.deepEqual(sp.sections[0].ids, ['p0', 'p1', 'p2']); assert.equal(sp.order, 'given'); assert.equal(sp.words.p7, 'ISO 12800');
   if (fs.existsSync(F)) { const S = JSON.parse(fs.readFileSync(F)).schema, P = S.properties;
-    for (const k of Object.keys(sp)) assert.ok(P[k], 'key ' + k); if (sp.order) assert.ok(P.order.enum.includes(sp.order)); assert.ok(P.layout.enum.includes(sp.layout));
+    for (const k of Object.keys(sp)) assert.ok(P[k], 'key ' + k); if (sp.order) assert.ok(P.order.enum.includes(sp.order), 'order given'); assert.ok(Object.values(sp.words).every(w => w.length <= 16)); assert.ok(P.layout.enum.includes(sp.layout));
     sp.overlays.forEach(o => assert.ok(P.overlays.items.enum.includes(o))); assert.ok(sp.sections.length <= 8 && sp.caption.length <= 60);
     console.log('views: spec fits luminaViews.schema'); } }

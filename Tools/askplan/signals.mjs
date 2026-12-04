@@ -230,18 +230,21 @@ function viewOf(sig, dir, items, R, text) {
   const time = / (over (the )?time|through the day|by time|time split|across the day) /.test(' ' + String(text).toLowerCase() + ' ') ? 'split' : null;
   return { sections: { by: sig, cuts, names: dir > 0 ? names.slice().reverse() : names }, order: { by: sig, dir: dir > 0 ? 'desc' : 'asc' }, overlay: sig, time };
 }
-// a view as canvas-views' spec v1 (luminaViews.schema; validated and rendered by window.luminaViews): sections of ids by the deciding
-// signal (at most 8, unmeasured folded last), order where the page has the key, "why" shows the number, the reply as caption
-const VORDER = { sharp: 'sharpness', faces: 'faces', worth: 'score', time: 'time' };
+// a view as canvas-views' spec v1 (luminaViews.schema at fec4b788; validated and rendered by window.luminaViews): sections of ids by the
+// deciding signal, ranked (order 'given'; inside a section the page keeps time rows, the rank decides what survives n / per), unmeasured
+// folded last, each photo's own number as its why word, the reply as caption
 export function viewSpec(v, items, R, reply, onIds) {
-  const rd = R[v.sections.by]; if (!rd) return null; const cuts = v.sections.cuts, asc = v.order.dir === 'asc';
+  const sig = v.sections.by, C = CATALOGUE[sig], rd = R[sig]; if (!rd) return null; const cuts = v.sections.cuts, asc = v.order.dir === 'asc';
   const bin = x => { let k = 0; while (k < cuts.length && x > cuts[k]) k++; return k; };
-  const lowFirst = v.sections.names.length - 1; const S = v.sections.names.map(name => ({ name: String(name).slice(0, 40), ids: [] })), none = [];
-  const pool = onIds ? onIds.map(id => items.find(it => it.id === id)).filter(Boolean) : items;
-  for (const it of pool) { const x = rd(it); if (x == null) { none.push(it.id); continue; } const k = bin(x); S[asc ? k : lowFirst - k].ids.push(it.id); }
-  const sections = S.filter(s => s.ids.length); if (none.length) sections.push({ name: 'not measured', ids: none, fold: true });
-  const spec = { v: 1, layout: 'clusters', sections: sections.slice(0, 8), overlays: ['why', 'count'], caption: String(reply).slice(0, 60) };
-  if (VORDER[v.order.by]) { spec.order = VORDER[v.order.by]; spec.dir = v.order.dir; }
+  const last = v.sections.names.length - 1, pool = onIds ? onIds.map(id => items.find(it => it.id === id)).filter(Boolean) : items;
+  const val = new Map(pool.map(it => [it.id, rd(it)])), ranked = pool.filter(it => val.get(it.id) != null).sort((a, b) => asc ? val.get(a.id) - val.get(b.id) : val.get(b.id) - val.get(a.id));
+  // each section's name carries its signal and span ("grainy · ISO 4000–12800"): a section is keyed by its name only
+  const S = v.sections.names.map(name => ({ name, ids: [] })); for (const it of ranked) { const k = bin(val.get(it.id)); S[asc ? k : last - k].ids.push(it.id); }
+  for (const x of S) if (x.ids.length) x.name = (x.name + ' · ' + rangeTxt(sig, x.ids.map(id => val.get(id)))).slice(0, 40);
+  const sections = S.filter(x => x.ids.length), none = pool.filter(it => val.get(it.id) == null).map(it => it.id);
+  if (none.length) sections.push({ name: 'not measured', ids: none, fold: true });
+  const words = {}; for (const it of ranked.slice(0, 2000)) words[it.id] = String(C.fmt(val.get(it.id))).slice(0, 16);   // the why word: this photo's own number
+  const spec = { v: 1, layout: 'clusters', sections: sections.slice(0, 8), order: 'given', overlays: ['why', 'count'], words, caption: String(reply).slice(0, 60) };
   if (onIds && onIds.length !== items.length) spec.on = { ids: onIds.slice(0, 2000) };
   return spec;
 }
