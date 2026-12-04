@@ -97,6 +97,8 @@ const PICK={
   // how the canvas lays out and works the result (the fluid canvas: window.luminaCanvas); any number of these ride along with the verb
   arr:[
     {k:'order',w:['rank by','order by','sort by','ranked by','ordered by','sorted by','rank based on','order based on','sort based on','ranked based on','ordered based on','sorted based on','rank','order','sort']},
+    {k:'order',v:'smile',w:['smiling first','smiles first','smile first','smiling ones first','smiles on top','smiling on top']},
+    {k:'order',v:'expo',w:['best exposed first','well exposed first','best exposure first','properly exposed first']},
     {k:'order',v:'sharp',w:['sharpest first','most detail first','sharpest on top','best first','sharpest at the top','sharpest to softest','crispest first']},
     {k:'order',v:'time',w:['in order','in time order','time order','oldest first','earliest first','chronological','chronologically','by time','in sequence','as shot','the order i shot them','in the order shot']},
     {k:'order',v:'newest',w:['newest first','latest first','most recent first','reverse order','backwards','reverse','last first','recent first','newest on top']},
@@ -162,7 +164,9 @@ const PICK={
   noop:['if none','if there are none','say so','let me know','tell me','if not','how many','which ones','what','which','do i have','have i got',
     'walk me through','walk through','go through','grouped together','grouped','together','anything','something','stuff',
     'can you','could you','would you','please show','i want','i\'d like','id like','i need','for me','right now','real quick','quickly','again','thanks','thank you','are there','is there','do we have','did i take','i took','i shot','did i shoot','in this shoot','from this shoot','in the shoot','on this card','on the card'],
-  orderBy:{focus:'sharp',sharpness:'sharp',sharp:'sharp',sharpest:'sharp',detail:'sharp',time:'time',newest:'newest',latest:'newest',oldest:'time'},
+  orderBy:{focus:'sharp',sharpness:'sharp',sharp:'sharp',sharpest:'sharp',detail:'sharp',time:'time',newest:'newest',latest:'newest',oldest:'time',
+    // owner 2026-12-03 "rank by smiles": a quality the photos' signals answer (smiles: the image match; eyes: the faces; exposure: the lift the RAW needs)
+    smiles:'smile',smile:'smile',smiling:'smile',smiley:'smile',smiliness:'smile',happiness:'smile',happy:'smile',eyes:'eyes',eye:'eyes',blinks:'eyes',exposure:'expo',exposed:'expo',expo:'expo',brightness:'bright',darkness:'dark'},
   months:['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
 };
 
@@ -751,7 +755,7 @@ function bandsAt(words,i,prev){ const w=words[i], nx=words[i+1]||'', at=(k,n)=>w
   if(dn&&sc&&(i+dn.length===words.length||/^(and|then)$/.test(words[i+dn.length]||''))){ const n=dn.length; return {tok:{t:'arr',k:'bands',v:{first:false,say:'split'},say:'at the bottom'},len:n+tail(i+n)}; }
   if(w==='first'&&sc&&!bursts){ const t=tail(i+1); if(t||i+1===words.length) return {tok:{t:'arr',k:'bands',v:{first:true,say:null},say:'first'},len:1+t}; } // people first, then the rest
   if(w==='last'&&sc&&!bursts&&(i+1===words.length||/^(and|then)$/.test(nx))) return {tok:{t:'arr',k:'bands',v:{first:false,say:null},say:'last'},len:1+tail(i+1)};
-  if((w==='split'||w==='divide'||w==='sort')&&/^(by|into|on)$/.test(nx)&&!/^(day|days|camera|cameras|lens|lenses|time|hour|scene|scenes|source|similar|focus)$/.test(words[i+2]||'')) return {tok:{t:'arr',k:'bands',v:{first:true,say:'split'},say:'split'},len:2+(words[i+2]==='the'?1:0)};
+  if((w==='split'||w==='divide')&&/^(by|into|on)$/.test(nx)&&!/^(day|days|camera|cameras|lens|lenses|time|hour|scene|scenes|source|similar|focus)$/.test(words[i+2]||'')) return {tok:{t:'arr',k:'bands',v:{first:true,say:'split'},say:'split'},len:2+(words[i+2]==='the'?1:0)};
   if(w==='separate'||(w==='split'&&/^(out|off)$/.test(nx)&&words[i+2]!=='of')) return {tok:{t:'arr',k:'bands',v:{first:true,say:'split'},say:'split'},len:w==='separate'&&/^(out|off)$/.test(nx)?2:w==='split'?2:1};
   if(prev&&(w==='from'||w==='and')&&words.slice(0,i).some(x=>x==='separate')){ const r=[3,2,1].find(n=>BANDREST.test(at(i+1,n))&&i+1+n===words.length); if(r) return {len:1+r}; if(w==='from') return {two:true,len:1}; } // separate X from the rest: X and the rest; from Y: Y a band too
   return null; }
@@ -815,7 +819,8 @@ function parse(text,ctx){
     const nw=NUMW.indexOf(w)+1; // best one, best three
     if(nw&&prev&&prev.t==='verb'&&prev.k==='best'&&prev.n==null){ prev.n=nw; i++; continue; }
     if(wantsBy&&WORDS.group[w]){ prev.by=WORDS.group[w]; prev.byWord=w; i++; continue; }
-    if(prev&&prev.t==='arr'&&prev.k==='order'&&prev.v==null&&WORDS.orderBy[w]){ prev.v=WORDS.orderBy[w]; i++; continue; }
+    if(prev&&prev.t==='arr'&&prev.k==='order'&&prev.v==null&&WORDS.orderBy[w]){ prev.v=WORDS.orderBy[w]; i++; if(prev.v==='eyes'&&/^(open|opened)$/.test(words[i]||'')) i++; if(/^(first|on top|at the top)$/.test(words[i]||'')) i++; continue; } // rank by smiles, sort by eyes open, order by exposure
+    if(!prev||prev.t!=='arr'||prev.k!=='order'){ const q2=/^(most|biggest|best|widest|brightest|happiest)$/.test(w)?words[i+1]:null, k2=w==='smiliest'||w==='happiest'||(q2&&/^(smiling|smiles|smile|smiley|smiliest)$/.test(q2))?'smile':null, L2=k2?(w==='smiliest'||w==='happiest'?1:2):0; if(k2&&/^(first|on top)$/.test(words[i+L2]||'')){ toks.push({t:'arr',k:'order',v:k2}); i+=L2+1; continue; } } // most smiling first, biggest smiles first, happiest first
     if(prev&&prev.t==='arr'&&prev.k==='tie'&&(w==='by'||w==='on'||w==='with'||w==='using')&&WORDS.orderBy[words[i+1]]){ i+=2; continue; } // tiebreak by time: ties already go to the earlier frame
     if(w==='day'&&/^\d+$/.test(words[i+1]||'')){ scope({t:'scope',k:'day',v:+words[i+1],say:'day '+(+words[i+1])}); i+=2; continue; }
     if(/^day\d+$/.test(w)){ scope({t:'scope',k:'day',v:+w.slice(3),say:'day '+(+w.slice(3))}); i++; continue; }
@@ -1041,7 +1046,7 @@ function plan(st,items,ctx){
   const A=st.arr||{}; if('orderBy' in A&&!A.orderBy) return no('rank by what? focus, time');
   const xo=[],xu=[],xs=[]; // what the canvas does with the result: order, marks, a way of working, locks
   if(A.groupBy){ xo.push({op:'group',by:A.groupBy}); xu.push({op:'group',restore:true}); xs.push(A.groupBy==='none'?'one row':'by '+(A.groupBy==='body'?'camera':A.groupBy==='src'?'source':A.groupBy==='hi'?'highlights':A.groupBy)); }
-  if(A.orderBy){ const ob=A.orderBy; xo.push({op:'order',by:ob==='newest'?'time':ob==='dark'||ob==='bright'?'lum':ob==='soft'?'sharp':ob,dir:ob==='sharp'||ob==='newest'||ob==='bright'?'desc':'asc'}); xu.push({op:'order',restore:true}); xs.push(ob==='time'?'in time order':ob==='newest'?'newest first':ob==='dark'?'darkest first':ob==='bright'?'brightest first':ob==='soft'?'softest first':'ranked by focus'+(A.tie?', ties by time':'')); }
+  if(A.orderBy){ const ob=A.orderBy; xo.push({op:'order',by:ob==='newest'?'time':ob==='dark'||ob==='bright'?'lum':ob==='soft'?'sharp':ob,dir:ob==='sharp'||ob==='newest'||ob==='bright'||ob==='smile'||ob==='eyes'||ob==='expo'?'desc':'asc'}); xu.push({op:'order',restore:true}); xs.push(ob==='smile'?'most smiling first':ob==='eyes'?'eyes open first':ob==='expo'?'best exposed first':ob==='time'?'in time order':ob==='newest'?'newest first':ob==='dark'?'darkest first':ob==='bright'?'brightest first':ob==='soft'?'softest first':'ranked by focus'+(A.tie?', ties by time':'')); }
   if(A.mark){ xo.push({op:'mark',what:A.mark}); xu.push({op:'mark',what:null}); xs.push('focus marks'); }
   if(A.mode){ xo.push({op:'mode',v:A.mode}); xu.push({op:'mode',v:null}); xs.push('pick one per row'); }
   if(A.lock!=null){ xo.push({op:'lock',v:A.lock}); xu.push({op:'lock',v:!A.lock}); xs.push(A.lock?'decided rows locked':'rows unlocked'); }
@@ -1191,7 +1196,7 @@ const VIEWSAY={strip:'one at a time',compare:'side by side',grid:'in a grid',ful
 // the canvas steps of a statement as crumbs, in the order they run: rank, marks, a way of working, locks
 function arrSteps(st){ const A=st&&st.arr||{}, out=[];
   if(A.groupBy) out.push(A.groupBy==='none'?'one row':'by '+(A.groupBy==='body'?'camera':A.groupBy==='src'?'source':A.groupBy==='hi'?'highlights':A.groupBy));
-  if('orderBy' in A) out.push(A.orderBy==='time'?'time order':A.orderBy==='newest'?'newest first':A.orderBy==='dark'?'darkest first':A.orderBy==='bright'?'brightest first':A.orderBy==='soft'?'softest first':A.orderBy?'rank by focus':'rank by ?'); if(A.tie) out.push('ties by time');
+  if('orderBy' in A) out.push(A.orderBy==='time'?'time order':A.orderBy==='newest'?'newest first':A.orderBy==='dark'?'darkest first':A.orderBy==='bright'?'brightest first':A.orderBy==='soft'?'softest first':A.orderBy==='smile'?'most smiling first':A.orderBy==='eyes'?'eyes open first':A.orderBy==='expo'?'best exposed first':A.orderBy?'rank by focus':'rank by ?'); if(A.tie) out.push('ties by time');
   if(A.mark) out.push('in or out'); if(A.mode) out.push('pick one'); if(A.lock!=null) out.push(A.lock?'lock rows':'unlock'); (A.canvas||[]).forEach(x=>out.push(cvSay(x))); if(A.view) out.push(VIEWSAY[A.view]);
   return out; }
 
