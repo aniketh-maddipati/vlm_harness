@@ -235,6 +235,39 @@ html:not([data-full]) [data-lumina=steps] { background:transparent !important; g
 html:not([data-full]) [data-lumina=steps] > div { display:none; }
 html:not([data-full]) [data-lumina=steps] [role=tab] { background:transparent !important; font-size:13px !important; }
 html:not([data-full]) [data-lumina=steps] [role=tab][aria-selected=true] { text-decoration:underline; text-underline-offset:5px; text-decoration-thickness:1.5px; color:#EFECE6 !important; }
+
+/* ── Tokens (docs/video/POLISH.md, 2026-12-04): one spacing, type, colour, radius and motion scale for Skim, the same
+   values offered to Photos. New UI uses these; older inline values move onto them screen by screen. ── */
+:root{--sp1:4px;--sp2:8px;--sp3:12px;--sp4:16px;--sp5:24px;--sp6:32px;
+  --fs-xs:11px;--fs-s:12px;--fs-m:13px;--fs-l:15px;--fs-xl:21px;--fs-xxl:30px;--fw:400;--fw-b:600;
+  --r-s:4px;--r-m:6px;--r-l:10px;--h-s:28px;--h-m:32px;
+  --ink:#EFECE6;--ink-2:#B8B3AB;--ink-3:#9A958D;--ink-4:#5B5854;--bg:#1E1D1B;--bg-2:#262523;--bg-3:#2A2927;
+  --line:rgba(239,236,230,0.08);--fill:rgba(239,236,230,0.08);--fill-2:rgba(239,236,230,0.14);
+  --amber:#FFD27A;--mk-sel:#A9D18E;--mk-maybe:#FFD27A;--mk-cut:#FF8A7A;
+  --t1:120ms;--t2:180ms;--t3:240ms;--ease:cubic-bezier(0.2,0.8,0.2,1)}
+@media (prefers-reduced-motion:reduce){:root{--t1:0ms;--t2:0ms;--t3:0ms}}
+/* Buttons: .lm-primary (cream, one per screen, as Photos' Next), .lm-quiet, .lm-toggle (on = aria-pressed / -checked /
+   -selected); .lm-key a keycap. */
+.lm-primary,.lm-quiet,.lm-toggle{box-sizing:border-box;border:0;margin:0;font:inherit;font-size:var(--fs-m);-webkit-appearance:none;appearance:none;height:var(--h-s);padding:0 var(--sp3);border-radius:var(--r-m);display:inline-flex;align-items:center;justify-content:center;gap:var(--sp2);white-space:nowrap;cursor:pointer}
+.lm-primary{background:var(--ink);color:var(--bg);font-weight:var(--fw-b)}
+.lm-quiet{background:var(--fill);color:var(--ink)}
+.lm-toggle{background:transparent;color:var(--ink-3);box-shadow:inset 0 0 0 1px var(--line)}
+.lm-toggle:is([aria-pressed=true],[aria-checked=true],[aria-selected=true]){background:var(--ink-4);color:var(--ink);box-shadow:none}
+.lm-primary[aria-disabled=true],.lm-quiet[aria-disabled=true],.lm-toggle[aria-disabled=true]{opacity:0.45;cursor:default}
+.lm-key,[data-kbd]{font-size:var(--fs-xs)!important;font-weight:var(--fw-b)!important;border-radius:var(--r-s)!important}
+.lm-key{display:inline-grid;place-items:center;min-width:16px;height:16px;padding:0 4px;box-sizing:border-box;background:var(--fill-2);color:var(--ink-2);font-variant-numeric:tabular-nums}
+/* The focus ring is for the keyboard: a click leaves none (style-focus compiles to :focus). */
+html :focus:not(:focus-visible){outline:none!important}
+/* Motion: three durations, one easing. Opening plays at --t2, the strip's lift too; no springs. */
+@media (prefers-reduced-motion:no-preference){
+  [data-lumina=sides-pill],[data-lumina=steps]>div:first-child{transition:transform var(--t2) var(--ease)!important}
+  [data-lumina=ws-options],[data-lumina=export-summary],[data-lumina=ex-preview-text],[data-lumina=ws-led-text],[data-lumina=ex-details],[data-lumina=ws-new],[data-lumina=ws-plan],[data-lumina=memory],[data-lumina=storage-rows],[data-lumina=progress],[data-lumina=ws-find-list],[data-lumina=ws-menu]{animation-duration:var(--t2)!important;animation-timing-function:var(--ease)!important}
+  [data-rot],[data-knob],[data-press]{transition-duration:var(--t2)!important;transition-timing-function:var(--ease)!important}
+  [data-press]:active{transition-duration:var(--t1)!important}
+  html body [data-lumina=furled-takes] button[data-strip]{transition:transform var(--t2) var(--ease)!important}
+}
+/* Reduce motion: nothing moves; a loading loop rests as a still dot. */
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:1ms!important;animation-iteration-count:1!important;animation-delay:0ms!important}}
 </style>
 </helmet>
 <div data-screen-label="Skim" data-view="{{ viewName }}" style="position:relative;height:100vh;display:flex;flex-direction:column;overflow:hidden;background:#1E1D1B;color:#EFECE6;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Helvetica Neue',sans-serif;font-variant-numeric:tabular-nums;font-size:12px;user-select:none;-webkit-user-select:none">
