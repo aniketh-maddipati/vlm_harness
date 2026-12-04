@@ -66,6 +66,26 @@ eq('drop onto a stack merges',kinds(LC.buildShoot(fx.stacks.input,fx.stackMerge.
   eq('a bracket is never blown',fl(LC.buildShoot([0,1,2].map(i=>base(i,{sec:0,releaseMode2:2,clip:[20,0,1][i]})),{}),'blown'),[false,false,false]);
   eq('single at 6 % clip, row median 1 % → blown',fl(LC.buildShoot([0,1,2,3,4].map(i=>base(i,{clip:i===4?6:1})),{}),'blown')[4],true);
   eq('single at 6 % clip, row median 4 % → not blown',fl(LC.buildShoot([0,1,2,3,4].map(i=>base(i,{clip:i===4?6:4})),{}),'blown')[4],false); }
+{ // A15: the measured burst rule and the stable group contract consumed outside the core
+  const z='0000000000000000', bits=n=>(BigInt(2)**BigInt(n)-1n).toString(16).padStart(16,'0');
+  const f=(i,o={})=>({name:'DSC'+(11000+i)+'.ARW',path:'a15/'+i,date:'2026:12:03 10:00:'+String(o.sec??i).padStart(2,'0'),exp:0.004,fl:50,ev:null,iso:100,lens:'FE 50',lum:0.5,focus:100,clip:0,portrait:false,src:'',lg:'',dhash:z,...o});
+  const pair=(a,b,cuts={})=>LC.buildShoot([f(0,a),f(1,b)],cuts), grouped=d=>d.autoGroups.length===1&&d.autoGroups[0].memberIds.length===2;
+  const visual=pair({focus:100},{focus:50,dhash:bits(10)});
+  eq('A15 joins dHash 10 in 2 s',grouped(visual),true);
+  eq('A15 visual join contract',visual.autoGroups[0].joins,[{fromId:'f0',toId:'f1',reason:'visual-match',strength:1-10/28,gapSeconds:1,dHash:10,focusRatio:0.5}]);
+  const focus=pair({focus:100},{focus:85,dhash:bits(11)});
+  eq('A15 joins focus ratio 0.85 in 2 s',grouped(focus),true);
+  eq('A15 focus join reason',focus.autoGroups[0].joins[0].reason,'focus-match');
+  eq('A15 below both thresholds splits',grouped(pair({focus:100},{focus:84,dhash:bits(11)})),false);
+  eq('A15 three-second gap splits',grouped(pair({focus:100},{sec:3,focus:100,dhash:z})),false);
+  eq('A15 camera sequence joins',pair({focus:100,seqImage:4},{focus:20,dhash:bits(27),seqImage:5}).autoGroups[0].joins[0].reason,'camera-sequence');
+  eq('A15 dHash 28 hard-splits camera sequence',grouped(pair({focus:100,seqImage:4},{focus:100,dhash:bits(28),seqImage:5})),false);
+  eq('A15 focus alone cannot bypass an unknown hard split',grouped(pair({focus:100,dhash:null},{focus:90,dhash:null})),false);
+  const contract=pair({focus:100},{focus:200,dhash:bits(2)}).autoGroups[0];
+  eq('A15 autoGroups membership and pick',{id:contract.id,rowId:contract.rowId,kind:contract.kind,memberIds:contract.memberIds,bestPick:contract.bestPick,suggestedKeepIds:contract.suggestedKeepIds},{id:'g0',rowId:'m0',kind:'burst',memberIds:['f0','f1'],bestPick:{id:'f1',reason:'clean-sharpest',strength:1},suggestedKeepIds:['f1']});
+  const bracket=LC.buildShoot([f(0,{releaseMode2:2}),f(1,{releaseMode2:2}),f(2,{releaseMode2:2})],{}).autoGroups[0];
+  eq('A15 bracket keeps every frame and has no best pick',{kind:bracket.kind,bestPick:bracket.bestPick,suggestedKeepIds:bracket.suggestedKeepIds},{kind:'bracket',bestPick:null,suggestedKeepIds:['f0','f1','f2']});
+  eq('A15 forced join says manual',pair({focus:100},{sec:3,focus:100},{f1:false}).autoGroups[0].joins[0].reason,'manual'); }
 { const f=LC.freshXmp(3,'',null,'Lumina pass 2');
   eq('freshXmp writes dc:subject + lr:hierarchicalSubject',[f.includes('<dc:subject><rdf:Bag><rdf:li>Lumina pass 2</rdf:li>'),f.includes('<lr:hierarchicalSubject><rdf:Bag><rdf:li>Lumina|pass 2</rdf:li>')],[true,true]);
   const src='<x:xmpmeta><rdf:RDF><rdf:Description rdf:about="" xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:lr="http://ns.adobe.com/lightroom/1.0/" xmp:Rating="2"><dc:subject><rdf:Bag><rdf:li>Lumina pass 1</rdf:li><rdf:li>Family</rdf:li></rdf:Bag></dc:subject><lr:hierarchicalSubject><rdf:Bag><rdf:li>Lumina|pass 1</rdf:li><rdf:li>People|Family</rdf:li></rdf:Bag></lr:hierarchicalSubject></rdf:Description></rdf:RDF></x:xmpmeta>', m=LC.mergeXmp(src,3,null,'Lumina pass 3');

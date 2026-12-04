@@ -49,6 +49,7 @@ VIEW
 Space         hold: large view while held · tap: toggle · a stack opens at its first frame · ←→ within the stack, else the row
 Z hold        100% · in a stack the same region on every frame · drag moves it
 E             edit this photo where it is (the large view too): the sliders open over the grid, the filmstrip is its row · ← → the keepers · a keeper with no look of its own is offered the last one: ⏎ takes it and moves on, → passes · E or esc brings the grid back, the look on the tile
+\\             edited photos: tap shows the originals (tiles and large view) · again the edits · hold: the originals while held · a dot marks an edited tile, hollow while the originals show
 time axis     large view and open stacks · capture time per frame · gold: most detail · ≈: estimated
 − +           tile size: columns that fill the row · = at one per row opens the photo · smaller than the usual size, rows merge toward the whole day as the tiles shrink (20 min · 1 h · 3 h gaps), = brings them back by scene · 0 resets both
               large view: zoom in / out · − at Fit goes back to the grid

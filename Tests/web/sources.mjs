@@ -96,6 +96,21 @@ try {
   await L(() => __lumina.card(true, { name: 'Untitled', photos: 12, bytes: 1e6, sony: true, path: '/Volumes/Untitled', model: 'ILCE-7M4', range: '' })); await page.waitForTimeout(300);
   const cardBtn = () => text('[data-lumina="card"] [role="button"]');
   ok(JSON.stringify(await cardBtn()) === JSON.stringify(['⏎ Add to shoot']), 'with a shoot open the Card tile offers Add to shoot (no Edit)', await cardBtn());
+  // Going to Sort never adds the card (live-loop ccbb80ac: Sort on Open added a 58-photo card to a 236-photo shoot):
+  // the shoot line's Sort, ⌘2 and the Sort step all return to the shoot exactly as it was.
+  {
+    const was = await L(() => { const l = __lumina.logic(); return { n: l.real.length, kept: l.kept().length }; });
+    const back = () => L(() => __lumina.logic().setView('import')).then(() => page.waitForTimeout(250));
+    const same = async how => {
+      await page.waitForTimeout(600);
+      const now = await L(() => { const l = __lumina.logic(); return { view: l.state.view, n: l.real.length, kept: l.kept().length, inS: !!window.lumina.cardInShoot }; });
+      ok(now.view === 'cull' && now.n === was.n && now.kept === was.kept && !now.inS && !bridge.cardAsks.length, how + ' with a card in: Sort, the shoot as it was, the card not asked for', { was, now, asks: bridge.cardAsks });
+    };
+    await page.click('[data-lumina="open-shoot-pick"]'); await same('the shoot line\'s Sort'); await back();
+    await page.keyboard.press('Meta+2'); await same('⌘2'); await back();
+    await L(() => __lumina.logic().impStart('cull')); await same('the Sort step (impStart)'); await back();
+    await L(() => __lumina.logic().impStart()); await same('impStart()'); await back();
+  }
   await page.click('[data-lumina="card"] [role="button"]'); await read(36); await page.waitForTimeout(500);
   const cs = await L(() => { const l = __lumina.logic(); return { view: l.state.view, card: l.real.filter(p => /^tripA\/\+DCIM\//.test(p.path)).length, pic: l.real.filter(p => /\/\+DCIM\//.test(p.path)).every(p => p.src && !p.unread), kept: l.kept().map(id => l.data.byId[id].path).sort(), inS: window.lumina.cardInShoot }; });
   ok(bridge.cardAsks.length === 1 && bridge.cardAsks[0] === true && cs.card === 12, 'the card is asked for as an addition and its 12 photos join', { asks: bridge.cardAsks, cs });
@@ -105,6 +120,14 @@ try {
   ok(JSON.stringify(await cardBtn()) === JSON.stringify(['⏎ Sort']) && /in this shoot/.test((await text('[data-lumina="card"]'))[0]), 'the Card tile says it is in this shoot', await text('[data-lumina="card"]'));
   await page.click('[data-lumina="card"] [role="button"]'); await page.waitForTimeout(400);
   ok(await L(() => __lumina.logic().state.view) === 'cull' && bridge.cardAsks.length === 1 && await L(() => __lumina.logic().real.length) === 36, 'its button now goes to Sort; the card is not read again');
+  // ⌘Z takes the card back out: the shoot as it was before the add, what was kept still kept, the tile offers Add again.
+  await page.keyboard.press('Meta+z'); await read(24); await page.waitForTimeout(400);
+  const un = await L(() => { const l = __lumina.logic(); return { n: l.real.length, card: l.real.filter(p => /\/\+DCIM\//.test(p.path)).length, kept: l.kept().map(id => l.data.byId[id].path).sort(), inS: !!window.lumina.cardInShoot, say: l.state.toast || l.state.msg || '' }; });
+  ok(un.n === 24 && un.card === 0 && !un.inS && JSON.stringify(un.kept) === JSON.stringify(kept1), '⌘Z takes the card out: 24 photos, none from the card, what was kept still kept', un);
+  await L(() => __lumina.logic().setView('import')); await page.waitForTimeout(300);
+  ok(JSON.stringify(await cardBtn()) === JSON.stringify(['⏎ Add to shoot']), 'after ⌘Z the Card tile offers Add to shoot again', await cardBtn());
+  await page.click('[data-lumina="card"] [role="button"]'); await read(36); await page.waitForTimeout(500);
+  ok(bridge.cardAsks.length === 2 && await L(() => __lumina.logic().real.length) === 36, 'added again: 36');
   ok(!bridge.panels, 'no click here asked for the folder panel', bridge.panels);
   // The Folder tile and ⌘O, with a shoot open: the folder picked in the panel joins it; Cancel changes nothing.
   await L(() => __lumina.logic().setView('import')); await page.waitForTimeout(300);

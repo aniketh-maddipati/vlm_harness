@@ -562,7 +562,11 @@ class Canvas {
     J.push(j); if(J.length>40) J.splice(0,J.length-40); this._jbOn=null; this.jbEmit('job',j); return j; }
   jbDone(j,n){ if(!j||j.state==='cancelled'||j.state==='done') return; j.state='done'; if(n!=null) j.n=n; j.t1=Date.now(); this.jbEmit('done',j); }
   jbNewest(){ const J=this.jbAll().filter(x=>!x.src&&x.state!=='cancelled'); return J[J.length-1]||null; }
-  jbOnScreen(j){ return this._jbOn?this._jbOn===j.id:this.jbNewest()===j; }
+  jbOnScreen(j){ return this._jbOn?this._jbOn===j.id:this.jbNewest()===j&&!this.jbMoved(j); }
+  // the owner clicked or pressed a key outside the line since this ask's ⏎ (owner 2026-12-03: "if i click any button while a prompt is running it stops the prompt"):
+  // the ask keeps running, and its result waits as a chip instead of taking the view they moved to. Only Esc in the line or the chip's × cancels it.
+  jbMoved(j){ return !!j&&(this._uiAt||0)>(j.t0||j.at||0); }
+  jbPark(j,say){ j.parked=true; this.jbEmit('parked',j); this.say(say||('“'+j.q+'” · '+(j.n==null?'ready':j.n+(j.n===1?' photo':' photos'))+' · its chip opens it')); }
   // the line is free: it is empty and keeps the caret; it says what is still looking, in words
   // the line is free; it says what the ask is doing (loading… only while the models can still be loading, then looking for …), then a second later once more
   jbFree(j,again){ const run=this.jbAll().filter(x=>!x.src&&(x.state==='running'||x.state==='queued')), Q=this.askQ(j.q), M=Q&&this.askMatchOf(Q),
@@ -577,7 +581,7 @@ class Canvas {
     const j=this.jbAdd({q,kind:this.jbKind(q),mk}), W=this._amWt=this._amWt||{}, prev=W[mk]; W[mk]=()=>{ if(prev) prev(); this.jbMatched(j); };
     const sync=!(M&&M.busy)&&!this.askMatchGo(Q,()=>{}); /* the match first, so the line can say what it is doing */ if(sync){ delete W[mk]; this.jbMatched(j); } else if(j.state==='running'||j.state==='queued') this.jbFree(j); return true; }
   jbMatched(j){ if(j.state==='cancelled'||j.state==='done') return; const Q=this.askQ(j.q), M=Q&&this.askMatchOf(Q); j.matched=true; j.n=M&&M.ids?M.n:0;
-    if(j.kind==='write') return this.jbPump(); this.jbDone(j); if(this.jbOnScreen(j)) this.jbShow(j); }
+    if(j.kind==='write') return this.jbPump(); this.jbDone(j); if(this.jbOnScreen(j)) this.jbShow(j); else if(this.jbMoved(j)&&this.jbNewest()===j) this.jbPark(j); }
   // writes, one at a time in the order asked: the first unfinished write runs when its photos are settled, then the next
   jbPump(){ const W=this.jbAll().filter(x=>x.kind==='write'&&!x.src&&(x.state==='running'||x.state==='queued')); const j=W[0]; if(!j) return; if(j.state==='queued'){ j.state='running'; this.jbEmit('progress',j); } if(!j.matched) return;
     this.jbShow(j,()=>{ this.jbDone(j); setTimeout(()=>this.jbPump(),0); }); }
@@ -589,11 +593,12 @@ class Canvas {
     if(j.kind==='write') setTimeout(()=>this.jbPump(),0); return true; }
   // ⌘Z on an ask still looking (or queued) stops it, as Esc on its chip does: nothing of it was applied
   jbUndo(){ const J=this.jbAll().filter(x=>!x.src&&(x.state==='running'||x.state==='queued')); const j=J[J.length-1]; return j?this.jbCancel(j.id):false; }
-  jbInfo(j){ const Q=j.src?null:this.askQ(j.q), P=Q&&!j.matched?this.askMatchOf(Q,true):null; return {id:j.id,q:j.q,kind:j.kind,state:j.state,n:j.n,partial:P&&P.ids?P.n:null,onScreen:j.src?false:this.jbOnScreen(j),why:j.why||null,at:j.at}; }
+  jbInfo(j){ const Q=j.src?null:this.askQ(j.q), P=Q&&!j.matched?this.askMatchOf(Q,true):null; return {id:j.id,q:j.q,kind:j.kind,state:j.state,n:j.n,partial:P&&P.ids?P.n:null,onScreen:j.src?false:this.jbOnScreen(j),parked:!!j.parked,why:j.why||null,at:j.at}; }
   jbList(){ const W=(this.wkJobs?this.wkJobs():[]).map(w=>({id:w.id,q:w.kind==='free'?'clean up':'save '+w.n,kind:'write',state:w.run?'running':'queued',n:w.n,partial:null,onScreen:false,why:null,at:w.at,src:'save'}));
     return this.jbAll().map(j=>this.jbInfo(j)).concat(W); }
   // a click on a chip: that job is on screen; a find shows its set, a stopped write runs (in its turn)
-  jbView(id){ const j=this.jbAll().find(x=>x.id===id); if(!j) return null; this._jbOn=id;
+  jbView(id){ const j=this.jbAll().find(x=>x.id===id); if(!j) return null; this._jbOn=id; j.parked=false; if(this.state.view!=='cull'&&j.state==='done'){ this.setView('cull'); setTimeout(()=>{ if(!this._dead) this.jbView(id); },0); return this.jbInfo(j); }
+    if(j.state==='done'&&j.res){ const R=j.res; if(R.plan) this.askPlanApply(j.q,R.plan,R.ms||0); else if(R.q) this.setState({ask:{q:R.q}},()=>{ this._jbRun=j.id; try{ this.askGo(); }catch(e){ console.error(e); } this._jbRun=null; }); return this.jbInfo(j); }
     if(j.state==='stopped'){ j.state=this.jbAll().some(x=>x!==j&&x.kind==='write'&&(x.state==='running'||x.state==='queued'))?'queued':'running'; j.at=Date.now(); const Q=this.askQ(j.q); if(Q&&!this.askMatchOf(Q)){ const W=this._amWt=this._amWt||{}, mk=this.askMKey(Q), prev=W[mk]; j.mk=mk; W[mk]=()=>{ if(prev) prev(); this.jbMatched(j); }; this.askMatchGo(Q,()=>{}); } else { j.matched=true; } this.jbEmit('job',j); if(j.matched) this.jbPump(); }
     else if(j.state==='done'&&j.kind!=='write') this.jbShow(j);
     return this.jbInfo(j); }
@@ -605,6 +610,8 @@ class Canvas {
       if(kind==='write'){ const j={id:'j'+(++this._jbN||(this._jbN=1))+'r',q:u.q,kind,state:'stopped',n:null,at:u.at||Date.now(),why:'stopped · ⏎ runs it'}; this.jbAll().push(j); this.jbEmit('job',j); return; }
       const Q=this.askQ(u.q); if(!Q) return; const j=this.jbAdd({q:u.q,kind,mk:this.askMKey(Q)}), W=this._amWt=this._amWt||{}, prev=W[j.mk]; W[j.mk]=()=>{ if(prev) prev(); this.jbMatched(j); }; if(!this.askMatchGo(Q,()=>{})&&!(this.askMatchOf(Q)||{}).busy){ delete W[j.mk]; this.jbMatched(j); } }); }
   cvInstall(){
+    if(!this._uiL&&typeof window!=='undefined'){ const L=this._uiL=e=>{ const t=e.target, el=t&&t.closest?t:null; if(e.isTrusted===false&&e.type==='keydown') return; if(el&&el.closest('[data-lumina="ask-card"],[data-lumina="ask"],[data-lumina="ask-line"],[data-job]')) return; if(e.type==='keydown'&&(e.key==='Shift'||e.key==='Meta'||e.key==='Alt'||e.key==='Control')) return; this._uiAt=Date.now(); };
+      window.addEventListener('pointerdown',L,true); window.addEventListener('keydown',L,true); }
     if(Component.dbg()||window.luminaAsk) window.luminaCanvas={arrange:a=>this.cvArrange(a),reset:()=>{ this.cvGo(0,false,true); return true; },current:()=>{ const st=this.cvNow(), lk=this.cvLk(); return st||lk?{ids:st&&st.ids?st.ids.slice():null,groupBy:(st&&st.by)||null,orderBy:(st&&st.orderBy)||null,dir:(st&&st.dir)||null,newest:!!(st&&st.newest),alike:!!(st&&st.alike),hl:!!(st&&st.hl),split:st&&st.split?{label:st.split.label,n:st.split.ids.length}:null,ov:this.state.ov?{...this.state.ov}:null,label:st?st.label:'',mark:(st&&st.mark)||null,mode:this.cvPk()?'pickOne':this.cvFp()?'first':null,lock:!!lk,moves:st&&st.moves?st.moves.map(m=>({...m,ids:m.ids.slice()})):[]}:(this.cvFp()?{ids:null,groupBy:null,orderBy:null,dir:null,newest:false,label:'',mark:null,mode:'first',lock:false,moves:[]}:null); },propose:ids=>{ this._cvPr=Array.isArray(ids)&&ids.length?new Set(ids.map(String)):null; return true; },proposed:()=>{ const c=this.curCell(), r=c&&this.data.R[c.ri]; return r?this.cvProp(r):null; },judged:id=>{ const j=this.cvCache().S.get(id); return j?{...j}:j===null?null:undefined; },mode:m=>this.cvModeSet(m),lock:on=>this.cvLockSet(on),apply:(ops,label,opt)=>this.cvApply(ops,label,opt),back:()=>this.cvGo(-1,true),forward:()=>this.cvGo(1,true),home:()=>this.cvGo(0),items:()=>this.cvItems(),state:()=>{ const c=this.state.cv, L=this.layout(), s=this.state; return {at:c?c.at:0,steps:c?c.steps.map(x=>({label:x.label,by:x.by,n:x.ids?x.ids.length:null})):[],rows:L.rows.filter(r=>!r.hide).length,shown:L.cells.filter(x=>!this.cvDim(x.id)).length,all:L.cells.length,per:L.oneRow?1:this.perAt(s.tsz),tsz:s.tsz,td:this.td(),tdAuto:this.tdAuto(),unf:!!s.unf,open:s.open||null,large:!!s.large}; },do:o=>this.cvOp(o),can:o=>this.cvCan(o),preview:o=>this.cvPreview(o),ops:()=>this.cvOps(),regions:q=>this.cvRegions(q),run:(ops,cb)=>this.cvRun(ops,cb),eyes:()=>this.cvEyes(),homeFold:()=>this.cvFoldDef()&&!this.cvNow()};
     if(window.luminaCanvas) Object.assign(window.luminaCanvas,{bursts:o=>{ o=o||{}; return o.kind==='compare'||o.kind==='one'?this.bvOpen(o):this.bgOpen(o); },burstsNow:()=>this.state.bv?this.bvNow():this.bgNow(),burstsClose:()=>this.state.bv?this.bvClose():this.bgClose()});   // the burst pass: bursts({kind, order, only, ids}), burstsNow(), burstsClose(); faces(id) asks the Mac once
     if(window.luminaCanvas) Object.assign(window.luminaCanvas,{view:(kind,set,o)=>this.tvOpen(kind,set,o),viewNow:()=>this.tvNow(),viewClose:all=>this.tvClose(all)});   // a temporary view on a set: view('strip', ids|'these'), view(null) backs out

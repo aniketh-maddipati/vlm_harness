@@ -654,6 +654,14 @@ Context: `{"cursor": "#people:2"}` (a photo of Priya and Arjun)
 
 ---
 
+### Jobs survive clicks (as built 2026-12-03)
+Owner: "if i click any button while a prompt is running it stops the prompt". A running ask (the image match, the planner, the model's reading)
+keeps running whatever the owner clicks or presses outside the line (a tile, a key-bar control, the dock, a step tab). Only Esc in the line or
+the job chip's × cancels it; ⌘Z undoes and never cancels. When it finishes after such a click (`jbMoved`: a pointerdown or key outside the
+line and the job chips since ⏎), its result does not take the view: the job is `parked` (jobs(): done, parked) and the line says "… · its chip
+opens it"; `job(id)` goes back to Sort and shows it (a find's set, the planner's answer, the model's reading run as asked). With no click
+meanwhile it shows itself as before. Test: `Tests/web/ask-click.mjs`.
+
 ### W18 · the owner's compound ask, one view (as built 2026-12-03)
 “split by hour, separate out all mehendi or henna on hands from non and group them by similarity and rank by focus and overlay the focus squares and
 subjects; I just wanna know what's in and out and the scores for each and just toggle them on and off”

@@ -1,7 +1,7 @@
 // Ask jobs (docs/ask-canvas/SPEC.md §7b): an ask that waits for the image match is a job and the line is free at once, on the real Pick
 // page with the ask line, a 9-photo shoot and the image match stubbed with a delay per word:
 //   two finds at once both finish, and the one not on screen keeps its set for job(id); a cancel leaves nothing changed; ⌘Z on a running
-//   ask stops it; of two layouts the latest wins; two writes apply in the order asked (the first one's match slower) and ⌘Z undoes the
+//   ask no longer stops it (Esc in the line does); of two layouts the latest wins; two writes apply in the order asked (the first one's match slower) and ⌘Z undoes the
 //   second, then the first; typing more narrows the running find (no second job); the Save worker's queue is listed; jobs survive a reload.
 //   node Tests/web/canvas-jobs.mjs
 import { askSetup } from './ask-lib.mjs';
@@ -48,8 +48,8 @@ J = await jobs(); ok(J.length === 1 && J[0].kind === 'write', '"keep the storefr
 ok((await L(id => window.luminaCanvas.cancel(id), J[0].id)) === true, 'cancel(id)');
 await wait(1600); s = await st(); J = await jobs();
 ok(J[0].state === 'cancelled' && s.marks === s0.marks && s.undo === s0.undo, 'cancelled: nothing kept, no undo step', [J[0], s0, s]);
-await fresh(); await ask('keep the river'); await wait(100); await key('Meta+z', 300); await wait(1500); s = await st(); J = await jobs();
-ok(J.find(j => j.q === 'keep the river').state === 'cancelled' && s.marks === s0.marks && s.undo === s0.undo, '⌘Z on a write still looking stops it: nothing kept', [J, s]);
+await fresh(); await ask('keep the river'); await wait(100); await L(() => { const el = __lumina.logic().askRef.current; if (el) el.focus(); }); await key('Escape', 300); await wait(1500); s = await st(); J = await jobs();
+ok(J.find(j => j.q === 'keep the river').state === 'cancelled' && s.marks === s0.marks && s.undo === s0.undo, 'Esc in the line on a write still looking stops it: nothing kept (⌘Z and clicks never stop an ask, owner 2026-12-03)', [J, s]);
 
 // 3. two writes apply in the order asked (the first one's match is the slower) and ⌘Z undoes the second, then the first
 await reset(); await delay({ storefronts: 4000, river: 200 });   // the match starts while the words are typed (~1 s per ask)

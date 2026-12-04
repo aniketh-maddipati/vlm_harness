@@ -13,6 +13,7 @@
 //   - a small can't-tell band at the top of the image ranking, no verifier to second it: "3 maybe “storefront”" typing, ⏎ shows those 3 (each tile
 //     wears "maybe"), one undo, esc shows all; a band over the cap (ASK_MAYBE) or one a photo outside it outscores stays "none clearly … · N can't tell" (never "nothing here": photos are on screen).
 //   A Debug host (loopback absent) still sends a word it can't read to the model: ask-model.mjs, ask-match.mjs.
+//   signals: false here is a host without SetsSignals; the Release app has them since 2026-12-03 (signals-release.mjs).
 //   node Tests/web/ask-release.mjs
 import fs from 'fs'; import os from 'os'; import path from 'path';
 import { pw, open, deadline, tiff, Bridge } from './lib.mjs';
