@@ -95,6 +95,64 @@ regions, dust and match scores. They are written by rule, seeded on the photo, a
 
 ---
 
+## 1b. Signals: what an attribute word is reasoned onto (ask-reason, 2026-12-04)
+
+An attribute word is never a tag search. "least grainy", "dark", "warm", "wide", "busy", "the ones I'd regret deleting"
+each name a number every photo already has (or can be given). The line reasons the word onto that number and combines
+freely: a **band** (bare word: "grainy"), an **order** (a degree word or a superlative: "least grainy", "grainiest",
+"warmest first"), a **count** ("the 5 least grainy", "the least grainy one"), negation ("not grainy"), and several at once
+("dark and least grainy": the dark band, ordered by grain). **Never "none":** an empty band falls back to the order over
+everything, and the reply says so ("none shaky (slower than 2/focal), so ordered"). Code: `Tools/askplan/signals.mjs`
+(`CATALOGUE`, `ATTR`, `read`, `reason`, `card`); with AI off the page runs the same table (ported into `lumina-ask.js`).
+
+**The reply line** is what it did, how many, and the range it ordered over on what is shown:
+`least grainy first · ISO 400–12800` (shanghai-copy) · `grainy (past ISO 3200 once lifted) · 14 of 236 · ISO 4000–8000`
+(mehendi-copy) · `busy (top third of this shoot) · 20 of 58 · by colour` (a proxy, named).
+
+**Bands.** A signal with a fitted or physical cut uses it (grain: ISO after lift > 3200, `LookSignalQuery.cleanIso`;
+lift > 0.5 EV; eyes < 0.15; shake: shutter slower than 2/focal; tilt > 1°). Every other signal's band is the top or bottom
+third of *this shoot's* measured values, so "wide" on a 28–75 mm night walk is 28 mm, and "dark" on a lit wedding is its
+own darkest third.
+
+| id | words (low ↔ high) | unit | read from | items field (992ebf6f) | shanghai-copy (58) | mehendi-copy (236) |
+|---|---|---|---|---|---|---|
+| grain | clean ↔ grainy, noisy | ISO after lift | EXIF ISO × 2^max(0, lift) (Mac `liftIso`); ISO alone until signals land | `iso`, `lift` | ISO 400–12800 | ISO 160–8000 |
+| iso | low ↔ high ISO | ISO | EXIF 0x8827 | `iso` | 400–12800 | 160–8000 |
+| shutter | fast ↔ slow shutter, long exposure | s | EXIF 0x829A | `exp` | 1/640–1/25 s | 1/800–1/50 s |
+| aperture | wide open, bokeh ↔ stopped down | f | EXIF 0x829D | `fnum` | f/2.8–7.1 | f/1.8–4 |
+| focal | wide ↔ telephoto | mm | EXIF 0x920A | `fl` | 28–75 mm | 28–85 mm |
+| shake | steady ↔ shaky | shutter × mm | EXIF exp × fl (core's `shake`) | `exp`, `fl` | ×0.04–1.12 | ×0.11–0.98 |
+| light | dark ↔ bright | mean luma | page measure, 360 px | `lum` | 3–41 % | 14–54 % |
+| lift | well exposed ↔ underexposed | EV | Mac `LookSignals.lift` | `lift` | (signals) | (signals) |
+| sharp | soft, blurry ↔ sharp, crisp | 0…1 | Mac subject sharpness, else page Laplacian | `subSharp`, `sharp` | | |
+| motion | still ↔ motion blur | 0…1 | Mac `frame.streak` (not passed yet), else shake | `streak`* | | |
+| warm | cool ↔ warm | red − blue | page `col.w` | `col.w` | +1…+27 | −5…+19 |
+| colour | muted, b&w ↔ colourful | coloured share | page `col.h` (12 hues) | `col.h` | 1–69 % | 15–66 % |
+| faces | empty ↔ crowded | count | Mac Vision (`lumina.tags`) | `faces` | | |
+| close | wide shot ↔ close-up, tight | face share | Mac eyes pass `face.a` (proxy: focal) | `face.a` | | |
+| smile | serious ↔ smiling | 0…1 | Mac eyes pass | `face.smile` | | |
+| contact | looking away, candid ↔ at the camera | −\|yaw\| ° | Mac eyes pass | `face.yaw` | | |
+| eyes | shut, blinking ↔ open | openness | Mac eyes pass / judge | `face.eyes`, `shut` | | |
+| busy | calm, minimal ↔ busy, cluttered | edge share | Mac `frame.detail` (not passed yet; proxy: colour) | `detail`* | | |
+| tilt | level ↔ tilted, crooked | ° | **missing**: a horizon measure (Vision `VNDetectHorizonRequest`, native: owner's OK) | `tilt`* | | |
+| time | early ↔ late | clock | EXIF DateTimeOriginal | `date` | 07:54–10:18 | 14:13–20:24 |
+| twins | one-off ↔ retakes | frames in stack | page stacks + `lumina.near` alike | `stack`, `alike` | | |
+| worth | safe to delete ↔ "I'd regret deleting" | 0…1 | composite: focus × no fatal flaw, + best of its stack, + faces, kept, stars | several | | |
+| stars | unstarred ↔ starred | 0…5 | page `state.stars` | `stars` | | |
+
+\* not on the items yet: the Mac measures it (`LookSignals.Measure`), `judge` / `askItems` drop it. Blank cells: measured
+in the app as the shoot opens (Vision, eyes pass), not in the EXIF-only check above.
+
+**Grain, measured.** A noise estimate on the embedded preview (Immerkær's operator on flat pixels at 1536 px, luma and
+chroma) tracks ISO at Spearman 0.19 (shanghai) and 0.21 (mehendi): the camera's JPEG is noise-reduced, so the preview hides
+the grain the RAW will show. The grain a photo will show is its ISO pushed by the lift it needs, which the Mac already
+measures (`liftIso`); no new measure.
+
+**The planner sees** `card(items)`: one line per signal with its range on this shoot and its two words, appended to the
+state card (§5), so one model call can reason any word onto it (§6, one call).
+
+---
+
 ## 2. Primitives
 
 Seven kinds. Every op takes its target in `on` (a set expression, §4), or no target.

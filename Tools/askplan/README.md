@@ -27,6 +27,9 @@ never in the repo. Text only: no photo goes into a prompt.
 | `fm/plan.swift` | The Foundation Models runner (built by `eval.mjs --runner fm`) |
 | `mlx_plan.py` | The MLX runner for a local model with an optional LoRA adapter (a Tinker-trained Qwen3, exported). Local folders only |
 | `examples.json` | The worked programs W1–W17 of SPEC §8 |
+| `signals.mjs` | The signal catalogue (SPEC §1b): every per-photo number, its unit, source and words; `read` / `reason` turn attribute words ("least grainy", "dark and cleanest", "the 5 widest") into band / order / count steps over those numbers, never "none"; `card` is the planner's view of each signal's range on the shoot. Pure, ported into `lumina-ask.js` as the no-model path |
+| `signals.test.mjs` | Its tests on a synthetic shoot (Linux) |
+| `one.mjs` | One model call per ask: `--gloss` (the call only maps words the table lacks to a signal and direction; the local reasoner composes) and the whole-program form it was measured against. LM Studio `json_schema`; never loads a model |
 | `test.mjs` | The tools' own tests. Linux: the language on `synthetic()`. With `world-sample.json` also: W1–W17 against their result lines |
 
 ## Run
