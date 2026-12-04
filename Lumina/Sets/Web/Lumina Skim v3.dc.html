@@ -2588,8 +2588,10 @@ class Component extends DCLogic {
   static cutSids(V) { let m = parseInt(Component.cutSid(V).slice(1), 36); for (const v of V || []) for (const s of v.shots || []) if (!s.sid) s.sid = 's' + (m++).toString(36); return V; }
   // a lane as kept (clips by key) and back; shots whose clip is gone are dropped on the way in
   static cutOut(V, key) { return (V || []).map(v => ({id:v.id, name:v.name, song:v.song || null, layers:(v.layers || []).map(l => ({...l})), shots:(v.shots || []).map(s => s.photo != null ? {sid:s.sid, photo:s.photo, hold:s.hold} : Object.assign({sid:s.sid, k:key(s.id), a:s.a, b:s.b}, s.lead > 0 ? {lead:s.lead} : {}, s.tail > 0 ? {tail:s.tail} : {})).filter(s => s.photo != null || s.k)})); }
+  // a lane's song: a plain object copied whole with the lane ({name} here; sound-track adds sha, off, gain, in, out); a bare name reads as {name}
+  static songIn(x) { if (!x) return null; if (typeof x === 'string') return {name:x}; if (typeof x !== 'object') return null; const o = {}; for (const [k, v] of Object.entries(x)) if (/^[a-z][A-Za-z0-9]{0,23}$/.test(k) && (typeof v === 'string' ? v.length <= 512 : typeof v === 'number' ? isFinite(v) : typeof v === 'boolean')) o[k] = v; o.name = String(x.name || ''); return o.name || o.sha ? o : null; }
   static cutIn(L, id) {
-    const V = (Array.isArray(L) ? L : []).map((v, i) => ({id:String(v.id || 'L' + (i + 1)), name:String(v.name || '?'), song:v.song && typeof v.song === 'object' ? {name:String(v.song.name || '')} : null,
+    const V = (Array.isArray(L) ? L : []).map((v, i) => ({id:String(v.id || 'L' + (i + 1)), name:String(v.name || '?'), song:Component.songIn(v.song),
       layers:Array.isArray(v.layers) ? v.layers.filter(l => l && l.id && l.ref && l.from && l.to).map(l => ({id:String(l.id), ref:String(l.ref), from:String(l.from), to:String(l.to)})) : [],
       shots:(v.shots || []).map(s => s.photo != null ? {sid:s.sid, photo:String(s.photo), hold:Math.max(1, Math.round(+s.hold || 1))} : id(s.k) ? Object.assign({sid:s.sid, id:id(s.k), a:+s.a || 0, b:+s.b || 0}, +s.lead > 0 ? {lead:+s.lead} : {}, +s.tail > 0 ? {tail:+s.tail} : {}) : null).filter(Boolean)}));
     return Component.cutSids(V);
@@ -2795,7 +2797,7 @@ class Component extends DCLogic {
   // by hand: the op, and what it says on the line
   skHand(o) { const r = this.skOp(o); const w = r.ok === false ? r.why : (r.said && r.said[0]) || r.crumb; if (w) this.flash(w.charAt(0).toUpperCase() + w.slice(1), 2200); return r; }
   skDup(k) { const V = this.cutV || (this.cutV = []), src = k > 0 ? V[k - 1] : null, S = this.rlLaneShots(k), name = Component.cutName(V);
-    this.stmtDo(() => { V.push({id:'L' + Date.now().toString(36) + V.length, name, song:src && src.song ? {...src.song} : (k === 0 && this.stmtSongOf(0) ? {name:this.stmtSongOf(0)} : null), layers:src ? (src.layers || []).map(l => ({...l})) : [], shots:src ? src.shots.map(s => ({...s})) : S.map(s => ({id:s.id, a:s.a, b:s.b}))}); this.rlLane = V.length; }, 'copied ' + this.rlLaneName(k) + ' as ' + name);
+    this.stmtDo(() => { V.push({id:'L' + Date.now().toString(36) + V.length, name, song:src && src.song ? {...src.song} : (k === 0 ? Component.songIn((this.cutSong || {}).picks) : null), layers:src ? (src.layers || []).map(l => ({...l})) : [], shots:src ? src.shots.map(s => ({...s})) : S.map(s => ({id:s.id, a:s.a, b:s.b}))}); this.rlLane = V.length; }, 'copied ' + this.rlLaneName(k) + ' as ' + name);
     if (this.skCmp) this.skBack(true); this.cutChanged(null, true); return {ok:true, said:[name + ' · a copy of ' + this.rlLaneName(k) + ' · ⇧⌘D removes it']}; }
   // compare: two lanes side by side at the playhead (the Reel's two videos, half each); a seek moves both
   skCmpOpen(a, b) { if (this.rlPlaying) this.rlStop(); this.skCmp = {a, b}; this.rlLane = a; this.rlS = null; this.rlKey = null; this.rlS = this.rlShots(); this.rlPaint(); this.cmpShow(); this.rlUi(); }
@@ -2822,7 +2824,7 @@ class Component extends DCLogic {
     const d = this.d; if (!d || !d.clips) return; const k = this.stmtKey(d); if (this.cutK === k) return; this.cutK = k;
     let o = null; try { o = JSON.parse(localStorage.getItem(k) || 'null'); } catch (x) {}
     const ids = {}; d.clips.forEach(c => { ids[this.clipKey(c)] = c.id; });
-    if (o && Array.isArray(o.lanes)) { this.cutV = Component.cutIn(o.lanes, key => ids[key]); this.rlLane = Math.max(0, Math.min(this.cutV.length, +o.cur || 0)); this.cutSong = o.songs && typeof o.songs === 'object' ? o.songs : {}; }
+    if (o && Array.isArray(o.lanes)) { this.cutV = Component.cutIn(o.lanes, key => ids[key]); this.rlLane = Math.max(0, Math.min(this.cutV.length, +o.cur || 0)); this.cutSong = {picks:Component.songIn(o.songs && o.songs.picks)}; }
     else Component.cutSids(this.cutV || (this.cutV = []));
   }
   stmtSave() {
@@ -2843,11 +2845,11 @@ class Component extends DCLogic {
     try { return LC.print(Component.cutStmt(S2, ref, song, v ? v.layers : [], LC.micros)); } catch (x) { return null; }
   }
   // the lane on show names its song (Picks keeps its own in cutSong.picks); one undo step when it changes
-  stmtSongOf(k) { k = k == null ? this.rlLane || 0 : k; const v = k > 0 ? (this.cutV || [])[k - 1] : null; return k > 0 ? (v && v.song ? v.song.name : null) : (this.cutSong || {}).picks || null; }
+  stmtSongOf(k) { k = k == null ? this.rlLane || 0 : k; const v = k > 0 ? (this.cutV || [])[k - 1] : null; return k > 0 ? (v && v.song ? v.song.name : null) : ((Component.songIn((this.cutSong || {}).picks) || {}).name || null); }
   stmtSongSet(name) {
     const k = this.rlLane || 0; if (this.stmtSongOf(k) === (name || null)) return;
     if (k > 0) this.stmtDo(() => { this.cutV[k - 1].song = name ? {name} : null; }, name ? 'song ' + name : 'no song');
-    else { this.cutSong = {...(this.cutSong || {}), picks:name || null}; this.stmtSave(); }
+    else { this.cutSong = {...(this.cutSong || {}), picks:name ? {name} : null}; this.stmtSave(); }
   }
   // after the lane on show changed: its song plays (when this page still holds it)
   stmtSongGo() {
@@ -2902,7 +2904,7 @@ class Component extends DCLogic {
     this.tlMs = performance.now() - t0; this.tlSay(this.tlPrev.say + ' · ⏎ keeps it · esc lets it go', true); return this.tlPrev;
   }
   tlKeep() { const P = this.tlPrev; if (!P) return false; this.tlPrev = null; this.cutV = P.snap.V; this.rlLane = P.snap.lane;
-    this.stmtDo(() => { this.cutV = P.x.V; this.rlLane = P.x.lane; }, 'asked: ' + P.q); if ((P.x.picksSong || null) !== (P.picks0 || null)) { this.cutSong = {...(this.cutSong || {}), picks:P.x.picksSong || null}; this.stmtSave(); }
+    this.stmtDo(() => { this.cutV = P.x.V; this.rlLane = P.x.lane; }, 'asked: ' + P.q); if ((P.x.picksSong || null) !== (P.picks0 || null)) { this.cutSong = {...(this.cutSong || {}), picks:P.x.picksSong ? {name:P.x.picksSong} : null}; this.stmtSave(); }
     this.cutChanged(this.rlT || 0, true); this.tlSay(P.say, false); if (this.rlAskEl) this.rlAskEl.value = ''; return true; }
   tlDrop() { const P = this.tlPrev; if (!P) return false; this.tlPrev = null; this.cutV = P.snap.V; this.rlLane = P.snap.lane; this.cutChanged(this.rlT || 0); this.tlSay('', false); return true; }
   tlSay(t, live) { this.rlAskSay = t || ''; this.rlAskLive = !!live; this.rlUi(); }
@@ -3102,7 +3104,7 @@ class Component extends DCLogic {
     else if (op === 'move' || op === 'jl') {
       // Picks follows the Viewer's ranges, which have no order of their own: a move makes a variant (one step)
       const V = this.cutV || (this.cutV = []), name = Component.cutName(V);
-      this.stmtDo(() => { V.push({id:'L' + Date.now().toString(36), name, song:this.stmtSongOf(0) ? {name:this.stmtSongOf(0)} : null, layers:[], shots:lv.shots.map(s => { const x = keepSnd(s); delete x.sid; return x; })}); this.rlLane = V.length; }, verb + ' · variant ' + name);
+      this.stmtDo(() => { V.push({id:'L' + Date.now().toString(36), name, song:Component.songIn((this.cutSong || {}).picks), layers:[], shots:lv.shots.map(s => { const x = keepSnd(s); delete x.sid; return x; })}); this.rlLane = V.length; }, verb + ' · variant ' + name);
     } else {
       // trims and rolls on Picks are the ranges themselves: one ranges step for every clip it touched
       const all = this.ranges(), m = {...all}, prev = {}, next = {}, ids = [];

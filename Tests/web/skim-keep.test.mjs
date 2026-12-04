@@ -16,7 +16,7 @@ globalThis.window = globalThis.window || {};
 globalThis.Component = {TAB_KEEP:'lumina-skim-tab:keep', resumeGap:new Function('return function ' + extractMethod(src, 'resumeGap', 'static resumeGap(keys, found) {').replace(/^static /, ''))()};
 // the cut statement's lanes ride with the kept shoot (2026-12-04): cutOut / cutIn and the sids they keep
 const stat = name => new Function('return function ' + extractMethod(src, name, 'static ' + name + '(').replace(/^static /, ''))();
-['cutSid', 'cutSids', 'cutOut', 'cutIn'].forEach(n => { globalThis.Component[n] = stat(n); });
+['cutSid', 'cutSids', 'cutOut', 'cutIn', 'songIn'].forEach(n => { globalThis.Component[n] = stat(n); });
 const tab = new Map(); globalThis.sessionStorage = {getItem:k => tab.has(k) ? tab.get(k) : null, setItem:(k, v) => tab.set(k, String(v)), removeItem:k => tab.delete(k)};
 const clipKey = c => (c.name || '').toUpperCase() + '@' + (c.t || '').slice(0, 19);
 
@@ -177,4 +177,11 @@ test('a shoot picked up again on Export lands on Skim and offers Export; the app
   const r = page(['F0001', 'F0002', 'F0003']); r.hostStore = () => ({}); r.kept = JSON.parse(kept); r.keepApply();   // ⌘R in the app
   assert.equal(r.state.step, 'export'); assert.ok(!r.state.exAsk);
   assert.match(src, /setStep\(s\) \{ if \(s !== 'import' && !this\.hasShoot\(\)\) s = 'import'; if \(this\.state\.exAsk && s !== 'skim'\) this\.setState\(\{exAsk:false\}\);/);
+});
+
+test('a lane’s song travels whole: sound-track’s fields come back, nothing else', () => {
+  const V = [{id:'L1', name:'A', song:{name:'B', sha:'9f2c', off:0.25, gain:-3, junk:{x:1}}, layers:[], shots:[{sid:'s0', id:'F1', a:0, b:2}]}];
+  const out = Component.cutOut(V, id => 'K' + id), back = Component.cutIn(JSON.parse(JSON.stringify(out)), k => k.slice(1));
+  assert.deepEqual(back[0].song, {name:'B', sha:'9f2c', off:0.25, gain:-3});
+  assert.deepEqual(Component.songIn('B'), {name:'B'}); assert.equal(Component.songIn(null), null);
 });
