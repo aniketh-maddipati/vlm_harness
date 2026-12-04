@@ -355,9 +355,9 @@ ok((await L(() => window.luminaCanvas.lock(true))) === true && (await L(() => wi
   ok(two.every(id => v10.mi[id] === 1) && v10.undo === h0.undo + 1, 'a selection of two drags as one: both join the row, one undo step', [two.map(id => v10.mi[id]), v10.undo - h0.undo]);
   await page.keyboard.press('Meta+z'); await wait(450); { const vb = await view(); ok(two.every(id => vb.mi[id] === 0), '⌘Z brings both back'); }
   // 8. keys: M to the next row, ⇧M back, each one undo step
-  await L(id => __l().setState({ sel: {}, cur: id }), a); await wait(100); await page.keyboard.press('m'); await wait(450); const v11 = await view();
+  await L(id => __l().setState({ sel: {}, cur: id }), a); await wait(100); await page.keyboard.press('m'); await wait(200); await page.keyboard.press('Enter'); await wait(450); const v11 = await view();
   ok(v11.mi[a] === 1 && v11.undo === h0.undo + 1 && v11.cur === a, 'M: the cursor\'s photo to the next row, the cursor with it', [v11.mi[a], v11.undo - h0.undo]);
-  await page.keyboard.press('Shift+M'); await wait(450); const v12 = await view(); ok(v12.mi[a] === 0 && v12.undo === h0.undo + 2, '⇧M: back to the row before', [v12.mi[a]]);
+  await page.keyboard.press('Shift+M'); await wait(200); await page.keyboard.press('Enter'); await wait(450); const v12 = await view(); ok(v12.mi[a] === 0 && v12.undo === h0.undo + 2, '⇧M: back to the row before', [v12.mi[a]]);
   await page.keyboard.press('Meta+z'); await wait(300); await page.keyboard.press('Meta+z'); await wait(450); ok((await view()).undo === h0.undo && (await snap()).rows === hs.rows, '⌘Z twice: as before');
   // 9. in an arrangement the move belongs to the step: current().moves; ⌘Z / ⇧⌘Z; reset drops it
   const byLens = await L(() => { const it = window.luminaCanvas.items(), by = {}; it.forEach(i => { (by[i.lens] = by[i.lens] || []).push(i.id); }); const ls = Object.keys(by).filter(k => by[k].length >= 6).slice(0, 2); return ls.map(k => by[k].slice(0, 6)); });

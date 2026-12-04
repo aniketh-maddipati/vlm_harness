@@ -351,10 +351,12 @@ extension SetsAskModel {
 // is closed in the prompt, as training had it (Qwen3.5's chat endpoint thinks for every token it is allowed). Text in, text out.
 actor SetsAskPlannerLM {
     static let base = "http://127.0.0.1:1234"
-    /// The model LM Studio lists for the planner folder (`~/.lmstudio/models/lumina/ask-planner-s1-r16` → the LoRA's MLX export);
-    /// LUMINA_ASK_PLANNER_MODEL names another.
-    static let plannerKey = ProcessInfo.processInfo.environment["LUMINA_ASK_PLANNER_MODEL"] ?? "ask-planner-s1-r16"
-    static let aliases: Set<String> = ["ask-planner", plannerKey]
+    /// The model LM Studio lists for the planner folder: `~/.lmstudio/models/lumina/ask-planner-current` →
+    /// ~/LuminaEvidence/ask-planner/tinker/mlx/current, which an adopted training round moves to its own 4-bit MLX export;
+    /// `fallbackKey` (the first round, s1-r16) when that is missing. LUMINA_ASK_PLANNER_MODEL names another.
+    static let plannerKey = ProcessInfo.processInfo.environment["LUMINA_ASK_PLANNER_MODEL"] ?? "ask-planner-current"
+    static let fallbackKey = "ask-planner-s1-r16"
+    static let aliases: Set<String> = ["ask-planner", plannerKey, fallbackKey]
     static let maxSystem = 4000, maxUser = 6000, maxTokens = 300
     private let session: URLSession = {
         let c = URLSessionConfiguration.ephemeral
@@ -396,13 +398,15 @@ actor SetsAskPlannerLM {
             let t0 = Date()
             guard let now = await self.loadedNow() else { return ["ready": false, "why": "no LM Studio on 127.0.0.1:1234"] }
             if let id = now { await self.setLoaded(id); return ["ready": true, "model": id, "loaded": "found", "ms": Int(Date().timeIntervalSince(t0) * 1000)] }
-            // none loaded: one token through the just-in-time load
-            let body: [String: Any] = ["model": Self.plannerKey, "prompt": "<|im_start|>user\nhi<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n", "max_tokens": 1, "temperature": 0]
-            guard await self.json("/v1/completions", body: body) != nil, let again = await self.loadedNow(), let id = again else {
-                return ["ready": false, "why": "LM Studio has no \(Self.plannerKey) to load"]
+            // none loaded: one token through the just-in-time load (the current round's, else the first round's)
+            for key in [Self.plannerKey, Self.fallbackKey] {
+                let body: [String: Any] = ["model": key, "prompt": "<|im_start|>user\nhi<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n", "max_tokens": 1, "temperature": 0]
+                if await self.json("/v1/completions", body: body) != nil, let again = await self.loadedNow(), let id = again {
+                    await self.setLoaded(id)
+                    return ["ready": true, "model": id, "loaded": "loaded", "ms": Int(Date().timeIntervalSince(t0) * 1000)]
+                }
             }
-            await self.setLoaded(id)
-            return ["ready": true, "model": id, "loaded": "loaded", "ms": Int(Date().timeIntervalSince(t0) * 1000)]
+            return ["ready": false, "why": "LM Studio has no \(Self.plannerKey) to load"]
         }
         warming = t
         let r = await t.value

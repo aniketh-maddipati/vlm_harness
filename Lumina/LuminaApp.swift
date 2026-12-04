@@ -33,6 +33,11 @@ struct LuminaCommands: Commands {
             Button("About Lumina") { SetsMenuModel.showAbout() }
             #if DEBUG
             Button("Update Now (Dev)") { SetsMenuModel.updateNow() }
+            #else
+            // Testers update through TestFlight (owner 2026-12-03): this only opens the public link, after a click.
+            if SetsPage.current != .skim, let updates = SetsExternalLinks.updates {
+                Button("Check for Updates…") { SetsMenuModel.openLink(updates.absoluteString) }
+            }
             #endif
         }
         CommandGroup(replacing: .appSettings) {
@@ -71,6 +76,10 @@ struct LuminaCommands: Commands {
             // The dev app only: what lumina.query answers about the open shoot (SetsQueryList), over the page's right edge.
             if menu.page != .skim && !menu.pageError {
                 Button("Signals List") { send("signalsList") }.keyboardShortcut("l", modifiers: [.command, .control])
+            }
+            // The dev app only: the last ask was wrong (the ask log's one manual label, 2026-12-03); the page asks what was meant.
+            if menu.page != .skim && !menu.pageError {
+                Button("Last Ask Was Wrong…") { send("askWrong") }.keyboardShortcut("/", modifiers: [.command, .shift])
             }
             #endif
             // ⌥⌘R: Handoff's file view shows the row selected there in Finder (Prompt 27); on the other steps, the same as ⌘R.
