@@ -68,7 +68,7 @@ await key('Escape'); await key('Escape', 300);
 const tryIt = async (say, ans) => { if (ans !== undefined) bridge.askModel = ans; await key('Slash', 300); await type(say); await key('Enter', 600); const r = await st(); await key('Escape'); await key('Escape'); await key('Escape', 300); return r; };
 s = await tryIt('the crisp ones from the second afternoon', { steps: ['afternoon sharp'], cant: [] });
 ok(s.mq === 'afternoon sharp' && /can’t do second yet/.test(s.why), 'an ordinal the rewrite dropped ("second") is said as can\'t', s.why);
-s = await tryIt('the crisp ones from the second afternoon', { steps: ['day 2 afternoon sharp'], cant: [] });
+s = await tryIt('crisp ones from the second afternoon', { steps: ['day 2 afternoon sharp'], cant: [] });   // another request: the same one is one answer for 60 s (amLM)
 ok(s.mq === 'day 2 afternoon sharp' && !/can’t/.test(s.why), 'kept as a day, nothing said', s.why);
 s = await tryIt('shots of Priya after dark', { steps: ['night'], cant: [] });
 ok(s.mq === 'night' && /can’t do priya yet/i.test(s.why), 'a name the rewrite dropped is said', s.why);
@@ -129,6 +129,12 @@ bridge.askModel = { steps: [], cant: ['food'] }; await key('Escape', 200); await
 bridge.askModel = { steps: [], cant: ['make it pop'] }; await key('Escape', 200); await key('Escape', 200); await key('Escape', 300);
 { await key('Slash', 300); await page.keyboard.press('Meta+A'); await page.keyboard.press('Backspace'); await type('make it pop'); await key('Enter', 900); s = await st();
   ok(/can’t do make it pop yet/.test(s.why) && s.q === 'make it pop', 'a can\'t with words of its own stays said', s); }
+// read ahead (plumbing askTyping, 2026-12-03): at the typing rest the unread phrase is asked already; ⏎ takes that answer, no second request
+bridge.askModel = { steps: ['evening'], cant: [] }; await key('Escape', 200); await key('Escape', 200); await key('Escape', 300);
+{ await key('Slash', 300); await page.keyboard.press('Meta+A'); await page.keyboard.press('Backspace'); bridge.asked = [];
+  await page.keyboard.type('the after dark frames, read ahead', { delay: 15 }); await wait(1200); const n1 = asked();
+  await key('Enter', 700); s = await st(); const n2 = asked();
+  ok(n1 >= 1 && n2 === n1 && (bridge.asked || []).every(m => m.user === 'the after dark frames, read ahead') && s.mq === 'evening', 'the typing rest asks the model ahead; ⏎ uses that answer without asking again', [n1, n2, s]); }
 ok(errors.length === 0, 'no page errors', errors);
 await ctx.close(); fs.rmSync(tmp, { recursive: true, force: true }); await browser.close();
 console.log(fails.length ? `\n${fails.length} FAILED` : '\nall ok');

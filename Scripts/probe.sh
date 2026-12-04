@@ -31,6 +31,7 @@
 #                                                (CI runs scroll-quick / scroll-quick-2560: tile 216, warm-ahead on and off)
 #                                                then keys typed faster than the page takes them (keys-spam: grid and large view)
 #   bash Scripts/probe.sh ask                    ask latency on the shipped ask path: 32 phrases cold and warm on LUMINA_ASK_DIR
+#   bash Scripts/probe.sh ask-dev                the same on the Debug ask path (planner, 4B check, askModel through LM Studio on 127.0.0.1:1234; the probe built with DEBUG)
 #                                                (default mehendi-copy), visible / settled ms and stages, tables beside the JSON; reports only
 #   bash Scripts/probe.sh edit                   the Edit canvas (addendum §8): 2 s drags on exposure and shadows, look-event-to-
 #                                                presented-frame latency (p95 ≤ LUMINA_EDIT_P95, default 16 ms), dropped frames,
@@ -87,6 +88,9 @@ for a in "$@"; do [[ $a == --record ]] && record=1 || extra+=("$a"); done
 S=Tests/probe/scenarios
 
 PROBE="Tools/LuminaProbe/.build/release/lumina-probe"
+# ask-dev: the probe built with DEBUG too, so it has the Debug ask ops (planner, the 4B check, askModel, the wake) on LM Studio's loopback
+PBUILD=()
+[[ $suite == ask-dev ]] && { PROBE="Tools/LuminaProbe/.build/debug-ops/release/lumina-probe"; PBUILD=(--scratch-path Tools/LuminaProbe/.build/debug-ops -Xswiftc -DDEBUG); }
 OUT="${LUMINA_PROBE_OUT:-$HOME/LuminaEvidence/probe/$(date +%Y%m%d-%H%M%S)$([[ $sandbox == 1 ]] && echo -sandbox)}"
 mkdir -p "$OUT"
 
@@ -98,6 +102,7 @@ case "$suite" in
   contract|selftest)                            limit=120 ;;
   smoke|edge|ingest|edit-cold|raw9|zoom|slowdisk) limit=240 ;;
   ask)                                          limit=240 ;;
+  ask-dev)                                      limit=360 ;;
   screens|app|card|scroll|edit|readspeed)       limit=420 ;;
   reference)                                    limit=600 ;;
   fuzz|fault|consistency)                       limit=1200; long=1 ;;
@@ -127,7 +132,7 @@ if [[ -z ${LUMINA_PROBE_INNER:-} ]]; then
     exit 2
   fi
   GUARD=(python3 Scripts/test_guard.py run)
-  "${GUARD[@]}" --quiet --name "probe build $ROOT" --limit 900 -- swift build -c release --package-path Tools/LuminaProbe >/dev/null
+  "${GUARD[@]}" --quiet --name "probe build $ROOT" --limit 900 -- swift build -c release --package-path Tools/LuminaProbe ${PBUILD[@]+"${PBUILD[@]}"} >/dev/null
   rc=$?; [[ $rc == 75 ]] && exit 75          # refused: tests are switched off, or this build is already running
   [[ $rc == 0 ]] || { echo "probe build failed" >&2; exit 2; }
   export LUMINA_PROBE_OUT="$OUT" LUMINA_PROBE_INNER=1 LUMINA_PROBE_LIMIT="$limit"
@@ -433,6 +438,8 @@ case "$suite" in
              LUMINA_CANVAS=image run_out "$OUT/image-path" "$S/edit-canvas.json" ;;
   ask)       askdir; run "$S/ask-latency.json"
              for f in "$OUT"/ask-latency/ask-cold.json "$OUT"/ask-latency/ask-warm.json; do [[ -f $f ]] && python3 Tools/askrun/ask_run.py --render "$f"; done ;;
+  ask-dev)   askdir; run "$S/ask-latency-dev.json"
+             for f in "$OUT"/ask-latency-dev/ask-cold.json "$OUT"/ask-latency-dev/ask-warm.json; do [[ -f $f ]] && python3 Tools/askrun/ask_run.py --render "$f"; done ;;
   edit-cold) editdir; LUMINA_KERNEL_SALT="${LUMINA_KERNEL_SALT:-p$(date +%s)}" run "$S/edit-cold.json" ;;
   raw9)      editdir; run "$S/raw9.json" ;;
   zoom)      editdir; run "$S/edit-zoom.json" ;;

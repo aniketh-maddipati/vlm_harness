@@ -8,6 +8,15 @@
   if (/Lumina Skim /.test(decodeURIComponent(location.pathname))) return;
   const cfg = Object.assign({}, window.__luminaConfig || {});
   const native = (op, args) => window.webkit.messageHandlers.lumina.postMessage(Object.assign({ op }, args || {}));
+  // The ask line's model (askModel, Debug): one answer per exact request (system, user, rewrite or plan) for 60 s, the newest
+  // sixteen kept, so the read-ahead at the typing rest (askTyping) and ⏎'s own call share one request; no answer is not kept.
+  const amLMs = new Map(), amLM = body => {
+    const k = (body.plan ? 'P' : 'R') + body.system + '\u0000' + body.user, hit = amLMs.get(k);
+    if (hit && Date.now() - hit.t < 60000) return hit.p;
+    const p = Promise.resolve(native('askModel', body)).then(r => { if (!r || typeof r !== 'object') amLMs.delete(k); return r; }, e => { amLMs.delete(k); throw e; });
+    amLMs.set(k, { p, t: Date.now() }); while (amLMs.size > 16) amLMs.delete(amLMs.keys().next().value);
+    return p;
+  };
   // The page's notices (CHANGES-v0.04 A4): its own words for a folder too big to be a shoot, a sidecar
   // the Mac did not read, a session the Mac refused.
   // Result reasons are the page's REASON keys (CHANGES-v0.04 D1/D2, PARITY-v0.05 §4). The Mac's
@@ -769,7 +778,7 @@ ${EX.map(([s, steps, cant]) => s + ' → ' + JSON.stringify({ steps, cant })).jo
           return [...(wn.length > nums ? wn : []), ...(wa.length > names ? wa : [])].map(x => x.w);
         } catch (_) { return []; }
       };
-      const general = (q, user) => native('askModel', { system, user: user || q }).then(r => {
+      const general = (q, user) => amLM({ system, user: user || q }).then(r => {
         if (!r || typeof r !== 'object' || !Array.isArray(r.steps)) return null;
         const steps = [], cant = [];
         for (const s0 of r.steps) { const s1 = String(s0).trim(); if (!s1) continue;
@@ -812,7 +821,7 @@ ${EX.map(([s, steps, cant]) => s + ' → ' + JSON.stringify({ steps, cant })).jo
         const key = n => n.toLowerCase().replace(/^the\s+/, '').trim(), names = spans.map(x => q.slice(x.start, x.end)), asked = names.filter(n => !R.has(key(n)));
         const sys = `You place named places in a photo shoot's own words. For each place named, list 1 to 4 things from this list that a photo of it would most likely show, the most telling first: ${tags.join(', ')}.
 Write each as "PLACE: thing, thing" in steps, PLACE as written. A place you don't know, or one nothing in the list would show, goes in cant, as written. Only words from the list.`;
-        const go = asked.length && tags.length ? native('askModel', { system: sys, user: asked.join('; ') }) : Promise.resolve({ steps: [], cant: [], ms: 0 });
+        const go = asked.length && tags.length ? amLM({ system: sys, user: asked.join('; ') }) : Promise.resolve({ steps: [], cant: [], ms: 0 });
         return go.then(r => {
           const map = {}, st = (r && Array.isArray(r.steps)) ? r.steps : [];
           st.forEach(x => { const m = /^(.*?):\s*(.*)$/.exec(String(x)); const ws = (m ? m[2] : String(x)).split(/\s*(?:,|\bor\b)\s*/).map(w => w.toLowerCase().trim()).filter(w => T.has(w));
@@ -951,19 +960,21 @@ ${GLOSS}`;
             if (!all.includes(v) && q.toLowerCase().includes(v)) { const t = steps.find(x => x.content) || steps[0]; t.content = t.content ? t.content + ' with ' + c.v : String(c.v); } } }
         return { request: 'do', steps, left: [...new Set(left)] };
       };
-      const planned = native('askModel', { system: psys, user: q, plan: true }).then(r => (r && typeof r === 'object' && Array.isArray(r.plan) ? { ...compile(r), ms: +r.ms || 0, model: String(r.model || '') } : null), () => null);
+      const planned = amLM({ system: psys, user: q, plan: true }).then(r => (r && typeof r === 'object' && Array.isArray(r.plan) ? { ...compile(r), ms: +r.ms || 0, model: String(r.model || '') } : null), () => null);
       const SAY = { question: 'a question, not a search', chat: 'not about these photos' };
-      return Promise.all([rewrite, planned]).then(([r, p]) => {
+      // read in full, nothing seen: the line's own, whatever the plan says, so it is the answer as soon as the rewrite is in
+      // (~0.3 s) and the plan reading (~0.7-1 s, measured 2026-12-03) is not waited for
+      const own = r => { if (!(r && r.q && !r.cant.length && !r.note)) return false; let st0 = null; try { st0 = A.parse(r.q.split(/,\s*then\s+/).join(' , ') + ' ', ctx).st; } catch (_) {} return !(st0 && st0.scope.some(c => SEEN.has(c.k))); };
+      return Promise.resolve(rewrite).then(r => own(r) ? r : Promise.all([rewrite, planned]).then(([r, p]) => {
         if (!p) return r;
         if (p.request !== 'do') return r && r.q ? r : { q: '', cant: [], say: SAY[p.request] || 'not sure what to look for', ms: p.ms, model: p.model };
-        let st0 = null; try { st0 = r && r.q ? A.parse(r.q.split(/,\s*then\s+/).join(' , ') + ' ', ctx).st : null; } catch (_) {}
-        if (r && r.q && !r.cant.length && !r.note && !(st0 && st0.scope.some(c => SEEN.has(c.k)))) return r;   // read in full, nothing seen: the line's own
+        if (own(r)) return r;
         const i = p.steps.findIndex(s => s.content || s.without);
         if (i < 0) return r || (p.steps.length ? { q: p.steps.map(s => s.line).filter(Boolean).join(', then '), cant: p.left.slice(0, 3), ms: p.ms, model: p.model } : { q: '', cant: p.left.slice(0, 3), ms: p.ms, model: p.model });
         const s = p.steps[i], lines = p.steps.map(x => x.line).filter(Boolean).filter(ok);
         const quote = '“' + (s.content || '') + '”' + (s.without ? ' without “' + s.without + '”' : '');
         return { q: (quote + ' ' + lines.join(', then ')).trim(), content: s.content, without: s.without, cant: p.left.slice(0, 3), ms: p.ms, model: p.model, plan: p };
-      });
+      }));
       }
     },
     // A question asked of the shoot's signals (Debug builds; a Release app answers null): which
@@ -2166,6 +2177,7 @@ ${GLOSS}`;
   window.lumina.askTyping = ask => {
     window.lumina.askWarmNow();
     const q = String(ask == null ? '' : ask).trim().slice(0, 400), l = current;
+    askModelAhead(q, l);
     if (!q || !planOn || !l || typeof l.askWhole !== 'function' || !l.state.ask || String(l.state.ask.q || '').trim() !== q || l.state.view !== 'cull') return false;
     let whole = null; try { whole = l.askWhole(l.state.ask); } catch (_) {}
     if (whole === true) return false;
@@ -2175,6 +2187,18 @@ ${GLOSS}`;
     const ex = typeof window.lumina.askExamples === 'function' ? Promise.resolve(window.lumina.askExamples(q)).catch(() => null) : Promise.resolve(null);
     ex.then(e => { const e0 = e && e.program && e.examples && e.examples[0]; if (e0 && (e0.src === 'shoot' || e0.src === 'learned')) return; const k = current && current.state.ask; if (k && String(k.q || '').trim() === q) planLM(user); });
     return true;
+  };
+  // The rewrite read ahead: a phrase with a word the line can't read is the one ⏎ hands to askModel (the page's askModelGo, same
+  // gate, same context, "showing" for a follow-up), so it is asked now and ⏎ finds the answer (amLM). Rewrite and plan reading
+  // take ~0.3 and ~0.5-1 s warm, ~1.4 s more when the shoot's words changed (measured 2026-12-03); the owner's rest before ⏎ hides it.
+  const askModelAhead = (q, l) => {
+    try {
+      if (!q || !l || typeof window.lumina.askModel !== 'function' || typeof l.askCalc !== 'function' || !l.state.ask || String(l.state.ask.q || '').trim() !== q) return false;
+      const c = l.askCalc(); if (!c || c.can || !(c.crumbs.some(x => x.kind === 'unk') || (c.st && c.st.unknown && c.st.unknown.length))) return false;
+      const bq = typeof l.askBaseOn === 'function' ? l.askBaseOn() : null, cx = bq && !q.startsWith(bq) ? { ...c.ctx, showing: bq } : c.ctx;
+      Promise.resolve(window.lumina.askModel(q, cx)).catch(() => null);
+      return true;
+    } catch (_) { return false; }
   };
   // a program from elsewhere (a learned example: an ask the owner kept before, lumina.askExamples' `program`) through the same gate and world
   window.lumina.askProgram = (ask, program) => {
