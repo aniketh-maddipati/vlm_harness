@@ -124,7 +124,7 @@ await p.keyboard.press('j'); await p.keyboard.press('j'); await p.waitForTimeout
 // slice 2: the rows under the waveform. A switch each, beats and bars from the page's own beat, a bar's number plays it
 const rows = () => p.evaluate(() => [...document.querySelectorAll('[data-lumina="track-row"]')].map(b => ({id:b.getAttribute('data-row'), on:b.getAttribute('aria-checked'), t:b.innerText, h:b.getBoundingClientRect().height})));
 let rw = await rows();
-ok(rw.map(r => r.id).join() === 'beats,bars,phrases,loud,sounds,spec' && rw.every(r => r.h >= 28), 'six rows, each a visible switch: ' + rw.map(r => r.t + '=' + r.on).join(' | '));
+ok(rw.map(r => r.id).join() === 'beats,mine,bars,phrases,loud,sounds,spec' && rw.every(r => r.h >= 28), 'seven rows, each a visible switch: ' + rw.map(r => r.t + '=' + r.on).join(' | '));
 ok(rw.find(r => r.id === 'beats').on === 'true' && rw.find(r => r.id === 'bars').on === 'true' && /not measured/.test(rw.find(r => r.id === 'phrases').t), 'beats and bars on; the rest say they are not measured yet');
 const h0 = (await p.evaluate(() => document.querySelector('[data-lumina="track-wave"]').getBoundingClientRect().height));
 await p.click('[data-lumina="track-row"][data-row="loud"]'); await p.waitForTimeout(200);
@@ -142,7 +142,7 @@ const tt = ticks.xs.map(x => vv.a + x / ticks.W * (vv.b - vv.a)), gaps = tt.slic
 ok(tt.length >= 4 && gaps.every(g => Math.abs(g - 0.5) < 0.03), 'the beats row ticks every half second: ' + tt.length + ' ticks, gaps ' + gaps.map(g => g.toFixed(2)).join(' '));
 // a click on bar 3's number plays bar 3: the playhead walks it, then stops at its end
 const bars = await p.evaluate(() => window.luminaSkimDebug('track'));
-const barY = wave.y + 18 + 112 + 8 + 22 + 2 + 11, bar3 = 2 * 2;   // bars start on the first beat (≈0): bar 3 ≈ 4 s
+const barY = wave.y + 18 + 112 + 8 + 22 + 2 + 22 + 2 + 11, bar3 = 2 * 2;   // bars start on the first beat (≈0): bar 3 ≈ 4 s
 await p.click('[data-lumina="track-fit"]'); for (let i = 0; i < 5; i++) await p.click('[data-lumina="track-zoom-in"]');
 d = await dbg(); const vb = d.view; await p.mouse.click(wave.x + (4.6 - vb.a) / (vb.b - vb.a) * wave.w, barY); await p.waitForTimeout(400);
 d = await dbg(); const playingBar = d.bar;
@@ -202,6 +202,50 @@ ok(!(await dbg()).sel && await has('[data-lumina="reel"]'), 'esc clears it, stil
 const kept = JSON.parse(await p.evaluate(() => window.luminaSkimKeep.take()));
 ok(kept.tr0 && kept.tr0.name === 'Five Minutes' && kept.rv && kept.rv[0].tr.name === 'Faster' && kept.rv[0].shots[1].p === 1, 'the session keeps each lane’s song (by sha) and its pins: ' + JSON.stringify({tr0:kept.tr0 && kept.tr0.name, A:kept.rv && kept.rv[0].tr.name, pins:kept.rv && kept.rv[0].shots.map(x => x.p || 0)}));
 if (process.env.LUMINA_SHOT3) { await p.click('[data-lumina="track-fit"]'); for (let i = 0; i < 4; i++) await p.click('[data-lumina="track-zoom-in"]'); await p.waitForTimeout(400); await p.screenshot({path:process.env.LUMINA_SHOT3}); }
+
+// slice 4: your own beat. Drag a tick to move it (one ⌘Z), tap B while it plays to lay a grid, ⇧B goes back to the found
+// beats; each song's corrections are its answer key, saved as <sha>.json and filed by Scripts/beats_truth_pull.py
+d = await dbg(); const sha = d.sha, rowOf = id => d.lay.find(x => x.id === id);
+ok(sha && sha.length === 64 && !d.fix && rowOf('mine'), 'lane A’s song has no beats of yours yet; their row is under the found ones');
+ok(/your beats · none yet/.test((await rows()).find(x => x.id === 'mine').t), 'its switch says none yet');
+await p.click('[data-lumina="track-fit"]'); for (let i = 0; i < 6; i++) await p.click('[data-lumina="track-zoom-in"]');
+await p.keyboard.press('Home'); await p.waitForTimeout(250); d = await dbg();
+const vw = d.view, xOf = t => wave.x + (t - (d.song.off || 0) - vw.a) / (vw.b - vw.a) * wave.w, spp = (vw.b - vw.a) / wave.w;
+const bi = d.beats0.findIndex(t => t - (d.song.off || 0) > vw.a + (vw.b - vw.a) * 0.3), bt = d.beats0[bi], by = wave.y + rowOf('beats').y + rowOf('beats').h / 2;
+const u4 = d.undo; await p.mouse.move(xOf(bt), by); await p.mouse.down(); for (let i = 1; i <= 8; i++) { await p.mouse.move(xOf(bt) + i * 2.5, by); await p.waitForTimeout(16); } await p.mouse.up(); await p.waitForTimeout(300);
+d = await dbg(); const moved = d.fix && d.fix.beats[bi] - bt;
+ok(d.fix && Math.abs(moved - 20 * spp) < 3 * spp && d.fix.beats.length === d.found && d.undo === u4 + 1 && d.fix.by.drag === 1, 'a tick dragged 20 px moves beat ' + (bi + 1) + ' by ' + Math.round((moved || 0) * 1000) + ' ms (' + Math.round(20 * spp * 1000) + ' expected), the rest kept; one undo step');
+let key = await p.evaluate(s => window.luminaSkimTruth.all()[s], sha);
+ok(key && key.v === 1 && key.sha === sha && key.name === 'Faster' && Math.abs(key.beats[bi] - d.fix.beats[bi]) < 1e-3 && key.downbeats.length >= key.beats.length / 4 - 1, 'saved as the song’s answer key (' + (key ? key.beats.length + ' beats, ' + key.downbeats.length + ' downbeats' : 'none') + ')');
+ok(await has('[data-lumina="track-fix"]') && await has('[data-lumina="track-fix-clear"]') && await has('[data-lumina="track-fix-save"]'), 'the bar says so, with Use the found beats and Save answer key…');
+await p.keyboard.press('Meta+z'); await p.waitForTimeout(300); d = await dbg(); ok(!d.fix && !(await p.evaluate(s => window.luminaSkimTruth.all()[s], sha)), '⌘Z: the found beats again, the key gone');
+await p.keyboard.press('Meta+Shift+z'); await p.waitForTimeout(300); d = await dbg(); ok(d.fix && Math.abs(d.fix.beats[bi] - bt - moved) < 1e-4, '⇧⌘Z: the move again');
+// the file: <sha>.json, and the pull files it under the truth folder
+const [dl] = await Promise.all([p.waitForEvent('download', {timeout:5000}).catch(() => null), p.click('[data-lumina="track-fix-save"]')]);
+const dlDir = path.join(T, 'dl'), truth = path.join(T, 'truth'); fs.mkdirSync(dlDir, {recursive:true});
+if (dl) await dl.saveAs(path.join(dlDir, dl.suggestedFilename()));
+ok(dl && dl.suggestedFilename() === sha + '.json', 'Save answer key… gives ' + (dl ? dl.suggestedFilename().slice(0, 12) + '….json' : 'nothing'));
+let pulled = null; try { execFileSync('python3', [path.join(ROOT, 'Scripts/beats_truth_pull.py'), '--to', truth, dlDir], {stdio:'ignore'}); pulled = JSON.parse(fs.readFileSync(path.join(truth, sha + '.json'), 'utf8')); } catch (x) {}
+ok(pulled && pulled.beats.length === d.fix.beats.length && Math.abs(pulled.beats[bi] - d.fix.beats[bi]) < 1e-3, 'beats_truth_pull.py files it as truth/<sha>.json');
+// ⇧B: back to the found beats, one step
+const u5 = (await dbg()).undo; await p.keyboard.press('Shift+b'); await p.waitForTimeout(300); d = await dbg();
+ok(!d.fix && d.undo === u5 + 1 && !(await has('[data-lumina="track-fix"]')), '⇧B: the found beats again (one undo step)');
+// taps: B on each beat while it plays, from inside the page as the audio clock passes each beat (a loaded Mac keeps a
+// key waiting, so each tap's own lateness is noted); four or more steady ones make the grid when it stops
+await p.keyboard.press('Home'); await p.waitForTimeout(200); await p.keyboard.press('Space'); await p.waitForTimeout(300);
+const tapped = await p.evaluate(async () => {
+  const a = [...document.querySelectorAll('audio')].find(x => !x.paused); if (!a) return null; const late = [], t0 = Math.ceil((a.currentTime + 0.3) / 0.4) * 0.4;
+  for (let k = 0; k < 8; k++) { const m = t0 + k * 0.4; while (a.currentTime < m) await new Promise(r => setTimeout(r, 2)); late.push(a.currentTime - m); window.dispatchEvent(new KeyboardEvent('keydown', {key:'b', code:'KeyB', bubbles:true})); }
+  return {t0, late};
+});
+d = await dbg(); const nTaps = d.taps.length; await p.keyboard.press('Space'); await p.waitForTimeout(400); d = await dbg();
+const spread = tapped ? Math.max(...tapped.late) - Math.min(...tapped.late) : 1;
+if (tapped && spread < 0.04) ok(nTaps === 8 && d.fix && d.fix.by.tap === 8 && Math.abs(60 / ((d.fix.beats[d.fix.beats.length - 1] - d.fix.beats[0]) / (d.fix.beats.length - 1)) - 150) < 2, '8 taps at 150 bpm make your grid over the whole song (' + (d.fix ? d.fix.beats.length + ' beats' : 'none') + '; taps late by ' + tapped.late.map(x => Math.round(x * 1000)).join('/') + ' ms)');
+else ok(nTaps === 8, '8 taps noted (the Mac too busy to tap steadily: late by ' + (tapped ? tapped.late.map(x => Math.round(x * 1000)).join('/') : '?') + ' ms; grid ' + (d.fix ? 'made' : 'not made') + ', reported)');
+await p.keyboard.press('Space'); await p.waitForTimeout(300); await p.keyboard.press('b'); await p.keyboard.press('b'); await p.waitForTimeout(100);
+const tw = (await dbg()).taps.length; await p.keyboard.press('Escape'); await p.waitForTimeout(150); d = await dbg();
+ok(tw === 2 && d.taps.length === 0 && await has('[data-lumina="reel"]'), 'esc drops taps in progress and stays on the Reel'); await p.keyboard.press('Space'); await p.waitForTimeout(200);
+if (process.env.LUMINA_SHOT4) { await p.waitForTimeout(200); await p.screenshot({path:process.env.LUMINA_SHOT4}); }
 ok(!errs.length, 'no page errors' + (errs.length ? ': ' + errs.join(' | ') : ''));
 await b.close(); fs.rmSync(T, {recursive:true, force:true});
 process.exit(fails ? 1 : 0);

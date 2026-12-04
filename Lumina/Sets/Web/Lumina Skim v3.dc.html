@@ -534,6 +534,7 @@ html:not([data-full]) [data-lumina=steps] [role=tab][aria-selected=true] { text-
             <span style="color:#9A958D">{{ trCh }}</span>
             <span ref="{{ trAtRef }}" data-lumina="track-at" style="font-variant-numeric:tabular-nums"></span>
             <sc-if value="{{ trSelOn }}" hint-placeholder-val="{{ false }}"><span data-lumina="track-sel" style="color:#FFD27A;font-variant-numeric:tabular-nums">{{ trSelT }}</span></sc-if>
+            <sc-if value="{{ trFixOn }}" hint-placeholder-val="{{ false }}"><span data-lumina="track-fix" style="color:#FFD27A">{{ trFixT }}</span><button type="button" data-lumina="track-fix-clear" title="Back to the beats the page found for this song · ⇧B" onClick="{{ trFixGo }}" style="flex:none;display:inline-flex;align-items:center;height:28px;padding:0 10px;border-radius:6px;border:0;margin:0;font:inherit;font-size:12px;cursor:pointer;-webkit-appearance:none;appearance:none;background:rgba(239,236,230,0.06);color:#B8B3AB">Use the found beats</button><button type="button" data-lumina="track-fix-save" title="This song's beats as a file for the beat test set" onClick="{{ trFixSaveGo }}" style="flex:none;display:inline-flex;align-items:center;height:28px;padding:0 10px;border-radius:6px;border:0;margin:0;font:inherit;font-size:12px;cursor:pointer;-webkit-appearance:none;appearance:none;background:rgba(239,236,230,0.06);color:#B8B3AB">Save answer key…</button></sc-if>
             <span data-lumina="track-keys" style="margin-left:auto;overflow:hidden;text-overflow:ellipsis">{{ trKeys }}</span>
             <button type="button" data-lumina="track-zoom-out" aria-label="Zoom out" title="Zoom out · ⌘−" onClick="{{ trOutGo }}" style="flex:none;display:inline-flex;align-items:center;justify-content:center;height:28px;width:32px;padding:0;border-radius:6px;border:0;margin:0;font:inherit;font-size:14px;cursor:pointer;-webkit-appearance:none;appearance:none;background:rgba(239,236,230,0.06);color:#B8B3AB">−</button>
             <span ref="{{ trSpanRef }}" data-lumina="track-span" style="flex:none;min-width:84px;text-align:center;font-variant-numeric:tabular-nums"></span>
@@ -1524,6 +1525,7 @@ class Component extends DCLogic {
     window.luminaSkimAirdrop = {arrived:n => this.adArrived(n), changed:r => { this.ad = {...(this.ad || {}), on:!!(r && r.on), folder:(r && r.folder) || null, busy:false}; this.setState(s => ({tick:(s.tick || 0) + 1})); }, state:() => ({...(this.ad || {})})}; this.adRead();
     window.luminaSkimKeep = {take:() => this.keepTake(), reopen:kept => this.keepReopen(kept), offer:kept => this.keepOffer(kept), state:() => this.keepAt || 'idle'};
     // luminaSkimDebug() reports; luminaSkimDebug('panel') also opens the Working memory panel, luminaSkimDebug('off') hides it again, luminaSkimDebug('colour') saves the colour check frames, luminaSkimDebug('heat', 0…3) and luminaSkimDebug('memory', 0…2) pretend the Mac is warm or short of memory.
+    window.luminaSkimTruth = {all:() => { const o = {}; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.indexOf(Component.TRUTH) === 0) o[k.slice(Component.TRUTH.length)] = JSON.parse(localStorage.getItem(k)); } } catch (x) {} return o; }};
     window.luminaSkimDebug = (what, n) => { if (what === 'track') return this.trDebug(); if (what === 'ranges') return this.ranges(); if (what === 'usable') return this.d && this.d.clips ? this.d.clips.map(c => ({id:c.id, name:c.name, dur:c.dur, ...(Component.usable(c) || {in:null, out:null, why:'not measured', kind:null})})) : null; if (what === 'marks') return {...this.state.marks}; if (what === 'takes') return {...this.takesNow(), accidental:this.accidentalIds().map(id => ({id, name:(this.byId[id] || {}).name, why:Component.accidental(this.byId[id])}))}; if (what === 'facts') return this.d && this.d.clips ? this.d.clips.map(c => ({id:c.id, name:c.name, t:c.t, dur:c.dur, fps:c.fps, w:c.w, h:c.h, bytes:c.bytes, col:c.col || null, facts:c.facts || null, px:c._px || null, gap:this.gapBy ? this.gapBy[c.id] : null})) : null; if (what === 'shake') return this.d && this.d.clips ? this.d.clips.map(c => ({name:c.name, motion:(c.facts || {}).motion || null, shake:(c.facts || {}).shake || null})) : null; if (what === 'series') return this.readSeries(this.d && this.d.clips ? this.d.clips[n | 0] : null).then(S => S && S.state === 'ready' ? {...S, samples:Component.serSamples(S)} : S); if (what === 'panel') this.setState({dbg:true, memOn:true}); else if (what === 'off') this.setState({dbg:false, memOn:false}); else if (what === 'colour') this.colourCheck(); else if (what === 'heat') { this.simHeat = Math.max(0, Math.min(3, n | 0)); this.setState(s => ({tick:(s.tick || 0) + 1})); } else if (what === 'memory') { this.simMem = Math.max(0, Math.min(2, n | 0)); this.shed(this.simMem); this.setState(s => ({tick:(s.tick || 0) + 1})); } return {thumbs:this.thumbs.stats(), clips:this.d ? this.d.clips.length : 0, withCover:this.d ? this.d.clips.filter(c => c.frames && c.frames[this.firstIdx()]).length : 0}; };
     this._rs = () => { clearTimeout(this.rsT); this.rsT = setTimeout(() => this.setState({vw:this.vwNow(this.state.phone), vh:window.innerHeight}), 80); }; window.addEventListener('resize', this._rs);
     if (this.phoneSaved()) this.setPhone(true, false);
@@ -2628,8 +2630,10 @@ class Component extends DCLogic {
   // lane k's track (0 Picks, else variant k − 1), its song when it is here, its beats and bars in reel seconds
   rlTrOf(k) { if (k > 0) { const v = (this.cutV || [])[k - 1]; return v ? (v.tr || (v.tr = Component.trNew())) : Component.trNew(); } return this.rlTr0 || (this.rlTr0 = Component.trNew()); }
   rlSongOf(k) { const t = this.rlTrOf(k); return (t.song && this.songs && this.songs[t.song]) || null; }
-  rlBeatsOf(k, all) { const t = this.rlTrOf(k), so = this.rlSongOf(k); return so && so.beats && so.beats.length && (all || t.snap !== false) ? so.beats.map(b => b - (t.off || 0)).filter(b => b > 0) : null; }
-  rlBarsOf(k) { const t = this.rlTrOf(k), so = this.rlSongOf(k); if (!so || !so.beats || !so.beats.length) return null; const o = t.off || 0; return (so.bars || (so.bars = Component.trBars(so.beats, 4))).map(b => ({n:b.n, a:b.a - o, b:b.b - o})).filter(b => b.b > 0); }
+  rlBeatsOf(k, all) { const t = this.rlTrOf(k), so = this.rlSongOf(k), B = so && Component.trEff(so); return B && B.length && (all || t.snap !== false) ? B.map(b => b - (t.off || 0)).filter(b => b > 0) : null; }
+  static trEff(so) { return so.fix && so.fix.beats && so.fix.beats.length ? so.fix.beats : so.beats; }
+  static trBarsOf(so) { return so.bars || (so.bars = so.fix && so.fix.beats && so.fix.beats.length ? Component.trBarsAt(so.fix.beats, so.fix.d0 || 0) : Component.trBars(so.beats || [], 4)); }
+  rlBarsOf(k) { const t = this.rlTrOf(k), so = this.rlSongOf(k), B = so && Component.trEff(so); if (!B || !B.length) return null; const o = t.off || 0; return Component.trBarsOf(so).map(b => ({n:b.n, a:b.a - o, b:b.b - o})).filter(b => b.b > 0); }
   rlBeats() { return this.rlBeatsOf(this.rlLane || 0); }
   // this.rlMu is the lane on show's song as that lane hears it: the song's own fields, and the track's offset over them
   trUse(force) {
@@ -2770,7 +2774,7 @@ class Component extends DCLogic {
     };
     cancelAnimationFrame(this.rlRaf); this.rlRaf = requestAnimationFrame(tick); this.rlUi();
   }
-  rlStop() { this.rlPlaying = false; cancelAnimationFrame(this.rlRaf); for (const v of [this.rlVa, this.rlVb]) if (v) try { v.pause(); } catch (x) {} if (this.rlAu) try { this.rlAu.pause(); } catch (x) {} this.rlUi(); }
+  rlStop() { if (this.trTaps) setTimeout(() => this.trTapEnd(), 0); this.rlPlaying = false; cancelAnimationFrame(this.rlRaf); for (const v of [this.rlVa, this.rlVb]) if (v) try { v.pause(); } catch (x) {} if (this.rlAu) try { this.rlAu.pause(); } catch (x) {} this.rlUi(); }
   rlToggle = () => { this.rlTour = null; if (this.rlPlaying) return this.rlStop(); this.rlRate = 1; this.rlPlay(); };
   rlUi() { this.setState(x => ({tick:(x.tick || 0) + 1})); }
   rlSnapGo = () => { const k = this.rlLane || 0, on = this.rlSnapOn(); this.cutStep((on ? 'off the beat' : 'on the beat') + ' · ' + this.rlLaneName(k), () => { this.rlTrOf(k).snap = !on; }); this.cutChanged(); };
@@ -2783,7 +2787,7 @@ class Component extends DCLogic {
   // bars re-flow onto the new song's bars as soon as its beat is found
   async trSongTo(f, k) {
     const sha = await Component.trSha(f), S = this.songs || (this.songs = {}); let so = S[sha];
-    if (!so) { so = S[sha] = {sha, name:f.name.replace(/\.\w+$/, ''), file:f, url:URL.createObjectURL(f), state:'beats', beats:null, bpm:0}; this.trDecode(so); }
+    if (!so) { so = S[sha] = {sha, name:f.name.replace(/\.\w+$/, ''), file:f, url:URL.createObjectURL(f), state:'beats', beats:null, bpm:0}; this.trFixLoad(so); this.trDecode(so); }
     else if (!so.file) { so.file = f; so.url = URL.createObjectURL(f); }
     if (k >= this.rlLanes()) return; const t = this.rlTrOf(k), was = t.song && t.song !== sha ? t.name : null, pins = k > 0 && (this.cutV[k - 1].shots || []).some(x => x.bars > 0);
     this.rlStop(); this.cutStep('♪ ' + so.name + ' on ' + this.rlLaneName(k), () => { t.song = sha; t.name = so.name; t.off = 0; this.rlLane = k; });
@@ -2927,7 +2931,7 @@ class Component extends DCLogic {
     const cv = this.trCv, mu = this.rlMu; if (!cv) return; const t0 = performance.now();
     const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1, W = cv.clientWidth || 0, H = cv.clientHeight || 0; if (W < 2 || H < 2) return;
     const v = this.trView(), L = this.rlLen(this.rlS || []), sel = this.trSel;
-    const key = [W, H, dpr, v.a.toFixed(5), v.b.toFixed(5), L.toFixed(3), mu ? mu.name + mu.state + (mu.P ? 1 : 0) + (mu.off || 0) : '-', sel ? sel.a + ',' + sel.b : '-', this.trRowsOn().map(r => r.id).join(), this.trBarOn ? this.trBarOn.n : 0].join('|'); if (key === this.trKey) return this.trHead(); this.trKey = key;
+    const key = [W, H, dpr, v.a.toFixed(5), v.b.toFixed(5), L.toFixed(3), mu ? mu.name + mu.state + (mu.P ? 1 : 0) + (mu.off || 0) : '-', sel ? sel.a + ',' + sel.b : '-', this.trRowsOn().map(r => r.id).join(), this.trBarOn ? this.trBarOn.n : 0, this.trFixV || 0, this.trTaps ? this.trTaps.t.length : 0, this.trTick ? this.trTick.i + ':' + this.trTick.t : '-'].join('|'); if (key === this.trKey) return this.trHead(); this.trKey = key;
     const Wp = Math.round(W * dpr), Hp = Math.round(H * dpr); if (cv.width !== Wp) cv.width = Wp; if (cv.height !== Hp) cv.height = Hp;
     const g = cv.getContext('2d'); if (!g) return; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
     const T = Component.TR, R = T.ruler, X = t => (t - v.a) / (v.b - v.a) * W, font = '11px -apple-system,BlinkMacSystemFont,sans-serif';
@@ -2953,7 +2957,23 @@ class Component extends DCLogic {
   // The rows under the waveform (TRACKS.md): each a visible switch in the strip below it, its name drawn on its row.
   // Until sound-sync's skimSound answers, beats and bars come from the page's own beatsOf (four beats a bar from the first
   // beat); the rest say "not measured" when on.
-  static TRROWS = [{id:'beats', t:'beats', h:22}, {id:'bars', t:'bars', h:22}, {id:'phrases', t:'phrases', h:20}, {id:'loud', t:'loudness', h:30}, {id:'sounds', t:'sounds', h:20}, {id:'spec', t:'spectrogram', h:56}];
+  static TRROWS = [{id:'beats', t:'beats', h:22}, {id:'mine', t:'your beats', h:22}, {id:'bars', t:'bars', h:22}, {id:'phrases', t:'phrases', h:20}, {id:'loud', t:'loudness', h:30}, {id:'sounds', t:'sounds', h:20}, {id:'spec', t:'spectrogram', h:56}];
+  // Your own beat (TRACKS.md, slice 4): taps of B while the song plays, in song seconds. A run of at least four taps a
+  // steady time apart (each gap within 12 % of the median, a skipped beat allowed) is fitted by least squares to
+  // t = t0 + i·P and laid over the whole song; the first tap is a bar's first beat. null while the taps aren't steady.
+  static trTapGrid(taps, dur) {
+    const T = (taps || []).slice().sort((a, b) => a - b); if (T.length < 4) return null;
+    const g = T.slice(1).map((t, i) => t - T[i]).sort((a, b) => a - b), P0 = g[g.length >> 1]; if (!(P0 > 0.2 && P0 < 2)) return null;
+    const idx = [0]; for (let i = 1; i < T.length; i++) { const n = Math.round((T[i] - T[i - 1]) / P0); if (n < 1 || n > 2 || Math.abs(T[i] - T[i - 1] - n * P0) > 0.12 * P0 * n) return null; idx.push(idx[i - 1] + n); }
+    const m = T.length, mi = idx.reduce((a, b) => a + b, 0) / m, mt = T.reduce((a, b) => a + b, 0) / m; let sxy = 0, sxx = 0;
+    for (let i = 0; i < m; i++) { sxy += (idx[i] - mi) * (T[i] - mt); sxx += (idx[i] - mi) * (idx[i] - mi); }
+    const P = sxy / sxx, t0 = mt - P * mi, k0 = Math.ceil((0 - t0) / P - 1e-9), beats = [];
+    for (let k = k0; t0 + k * P <= (dur || T[m - 1] + P) + 1e-9; k++) beats.push(Math.round((t0 + k * P) * 1e4) / 1e4);
+    const d0 = ((0 - k0) % 4 + 4) % 4;   // the first tap's place in the grid: a bar starts there
+    return {beats, d0, bpm:60 / P, n:m};
+  }
+  // bars from beats starting at beat d0 (a beat or three before it make a part bar 0, left out)
+  static trBarsAt(beats, d0) { const B = beats || []; return d0 > 0 ? Component.trBars(B.slice(d0), 4) : Component.trBars(B, 4); }
   // bars from beats: [{n, a, b}] in the beats' own seconds, bar n from beat 4(n−1) to beat 4n (the last one as long as
   // the bar before it)
   static trBars(beats, per) {
@@ -2965,23 +2985,91 @@ class Component extends DCLogic {
   // where each row sits on the widget: [{id, t, y, h}] below the waveform, and the widget's height
   trLay() { const T = Component.TR; let y = T.ruler + T.wave + 8; const L = this.trRowsOn().map(r => { const o = {...r, y}; y += r.h + 2; return o; }); return {L, H:y + 2}; }
   trRowGo(id) { const o = this.trOff || (this.trOff = {}); o[id] = !o[id]; this.trKey = null; this.rlUi(); setTimeout(() => this.trPaint(), 0); }
-  trRowData(id) { const mu = this.rlMu; if (!mu) return null; if (id === 'beats') return mu.beats && mu.beats.length ? mu.beats : null; if (id === 'bars') { const so = mu.song || mu; return mu.beats && mu.beats.length ? (so.bars || (so.bars = Component.trBars(mu.beats, 4))) : null; } return null; }
+  trRowData(id) { const mu = this.rlMu; if (!mu) return null; if (id === 'beats') return mu.beats && mu.beats.length ? mu.beats : null; if (id === 'bars') { const so = mu.song || mu, B = Component.trEff(so); return B && B.length ? Component.trBarsOf(so) : null; } if (id === 'mine') { const so = mu.song || mu; return so.fix && so.fix.beats && so.fix.beats.length ? so.fix.beats : null; } return null; }
   trRowsPaint(g, v, W, X) {
     const mu = this.rlMu, off = (mu && mu.off) || 0, font = '11px -apple-system,BlinkMacSystemFont,sans-serif'; g.font = font;
     for (const r of this.trLay().L) {
       const y = r.y, h = r.h, D = this.trRowData(r.id); g.fillStyle = 'rgba(239,236,230,0.035)'; g.fillRect(0, y, W, h);
-      if (r.id === 'beats' && D) { g.fillStyle = 'rgba(239,236,230,0.6)'; for (let i = 0; i < D.length; i++) { const t = D[i] - off; if (t < v.a || t > v.b) continue; const x = Math.round(X(t)); g.fillRect(x, y + (i % 4 ? 7 : 3), 1, i % 4 ? h - 10 : h - 6); } }
+      if (r.id === 'mine') { const so = mu && (mu.song || mu), tp = this.trTaps && this.trTaps.so === so ? this.trTaps.t : [];
+        if (D) { g.fillStyle = '#FFD27A'; const d0 = (so.fix && so.fix.d0) || 0; for (let i = 0; i < D.length; i++) { const t = D[i] - off; if (t < v.a || t > v.b) continue; const x = Math.round(X(t)), dn = (i - d0) % 4 === 0; g.fillRect(x, y + (dn ? 3 : 7), this.trTick && this.trTick.i === i ? 3 : 1, dn ? h - 6 : h - 10); } }
+        g.fillStyle = '#EFECE6'; for (const s of tp) { const t = s - off; if (t >= v.a && t <= v.b) g.fillRect(Math.round(X(t)) - 1, y + 2, 3, h - 4); }
+        if (!D) { g.fillStyle = '#6F6B65'; g.fillText(tp.length ? this.plural(tp.length, 'tap') + ' · keep tapping B on the beat (four steady taps make a grid)' : 'play, then tap B on the beat · or drag a tick on the beats row', 78, y + 15); }
+      }
+      else if (r.id === 'beats' && D) { g.fillStyle = 'rgba(239,236,230,0.6)'; for (let i = 0; i < D.length; i++) { const t = D[i] - off; if (t < v.a || t > v.b) continue; const x = Math.round(X(t)); g.fillRect(x, y + (i % 4 ? 7 : 3), 1, i % 4 ? h - 10 : h - 6); } }
       else if (r.id === 'bars' && D) {
         const px = W / Math.max(1e-9, v.b - v.a), w = D.length > 1 ? (D[1].a - D[0].a) * px : W, every = w >= 22 ? 1 : Math.pow(2, Math.ceil(Math.log2(22 / Math.max(0.1, w))));
         for (const bar of D) { const a = bar.a - off, b = bar.b - off; if (b < v.a || a > v.b) continue; const x0 = Math.round(X(a)), x1 = Math.round(X(b));
           g.fillStyle = bar === this.trBarOn ? 'rgba(255,210,122,0.28)' : bar.n % 2 ? 'rgba(239,236,230,0.07)' : 'rgba(239,236,230,0.13)'; g.fillRect(x0, y, Math.max(1, x1 - x0), h); g.fillStyle = 'rgba(239,236,230,0.45)'; g.fillRect(x0, y, 1, h);
           if ((bar.n - 1) % every === 0) { g.fillStyle = bar === this.trBarOn ? '#FFD27A' : '#B8B3AB'; g.fillText(String(bar.n), x0 + 3, y + 15); } }
       }
-      else if (!D) { g.fillStyle = '#6F6B65'; g.fillText(mu && mu.state === 'beats' && (r.id === 'beats' || r.id === 'bars') ? 'finding the beat…' : 'not measured', 78, y + Math.min(15, h - 5)); }
+      else if (!D && r.id !== 'mine') { g.fillStyle = '#6F6B65'; g.fillText(mu && mu.state === 'beats' && (r.id === 'beats' || r.id === 'bars') ? 'finding the beat…' : 'not measured', 78, y + Math.min(15, h - 5)); }
       // the row's name, over its left end
-      const name = r.t + (r.id === 'beats' && D ? ' · page' : ''); g.font = '600 ' + font; const nw = g.measureText(name).width + 10; g.fillStyle = 'rgba(27,26,25,0.85)'; g.fillRect(0, y, nw, Math.min(h, 18)); g.fillStyle = '#9A958D'; g.fillText(name, 5, y + 13); g.font = font;
+      const name = r.t + (r.id === 'beats' && D ? ' · page' : '') + (r.id === 'mine' && D ? ' · answer key' : ''); g.font = '600 ' + font; const nw = g.measureText(name).width + 10; g.fillStyle = 'rgba(27,26,25,0.85)'; g.fillRect(0, y, nw, Math.min(h, 18)); g.fillStyle = '#9A958D'; g.fillText(name, 5, y + 13); g.font = font;
     }
   }
+  // Drag a tick (on the beats row or your beats row) to move it: your beats start as a copy of the found ones. One undo
+  // step when it is let go. A tick is caught within 5 px.
+  trTickHit(e) {
+    const cv = this.trCv, mu = this.rlMu; if (!cv || !mu) return false; const so = mu.song || mu, R = cv.getBoundingClientRect(), y = e.clientY - R.top;
+    const row = this.trLay().L.find(r => (r.id === 'beats' || r.id === 'mine') && y >= r.y && y <= r.y + r.h); if (!row) return false;
+    const B = row.id === 'mine' ? (so.fix && so.fix.beats) : so.beats; if (!B || !B.length) return false;
+    const v = this.trView(), px = (v.b - v.a) / Math.max(1, R.width), t = v.a + (e.clientX - R.left) * px + (mu.off || 0); let i = -1, best = 5 * px;
+    for (let j = 0; j < B.length; j++) { const d = Math.abs(B[j] - t); if (d <= best) { best = d; i = j; } } if (i < 0) return false;
+    const was = so.fix && so.fix.beats && so.fix.beats.length ? JSON.parse(JSON.stringify(so.fix)) : null, base = was || {beats:so.beats.slice(), d0:0, by:{tap:0, drag:0}};
+    if (row.id === 'beats' && was) { let k = -1, bd = 5 * px; for (let j = 0; j < base.beats.length; j++) { const d = Math.abs(base.beats[j] - B[i]); if (d <= bd) { bd = d; k = j; } } if (k < 0) return false; i = k; }
+    this.trTick = {so, i, t:base.beats[i], t0:base.beats[i], base, was, x0:e.clientX, px}; this.trKey = null; this.trPaint(); return true;
+  }
+  trTickMove(e) {
+    const k = this.trTick; if (!k) return; const lo = k.i > 0 ? k.base.beats[k.i - 1] + 0.05 : 0, hi = k.i + 1 < k.base.beats.length ? k.base.beats[k.i + 1] - 0.05 : Infinity;
+    k.t = Math.max(lo, Math.min(hi, k.t0 + (e.clientX - k.x0) * k.px)); const B = k.base.beats.slice(); B[k.i] = k.t; k.so.fix = {...k.base, beats:B}; k.so.bars = null; this.trKey = null; this.trPaint();
+    this.trGrain(k.t, e.timeStamp);   // the sound at the tick as it moves
+  }
+  trTickUp() {
+    const k = this.trTick; if (!k) return; this.trTick = null; const so = k.so;
+    if (Math.abs(k.t - k.t0) < 0.001) { so.fix = k.was; so.bars = null; this.trKey = null; return this.trPaint(); }
+    const by = k.base.by || {}, B = k.base.beats.slice(); B[k.i] = k.t;
+    this.trFixStep(so, k.was, {...k.base, beats:B, by:{tap:by.tap || 0, drag:(by.drag || 0) + 1}}, 'beat ' + (k.i + 1) + ' moved ' + (k.t >= k.t0 ? '+' : '−') + Math.round(Math.abs(k.t - k.t0) * 1000) + ' ms');
+  }
+  trFixStep(so, prev, next, say) {
+    so.fix = next; so.bars = null; this.trFixSave(so);
+    this.setState(st => ({undo:[...st.undo, {k:'beats', sha:so.sha, prev:prev ? JSON.parse(JSON.stringify(prev)) : null, next:next ? JSON.parse(JSON.stringify(next)) : null, say}], redo:[]}));
+    this.trFixed(); this.flash(say + (next ? ' · saved as this song’s answer key' : ''), 2000);
+  }
+  trFixed() { this.trFixV = (this.trFixV || 0) + 1; this.songV = (this.songV || 0) + 1; this.trUse(true); this.rlS = null; this.rlKey = null; this.trKey = null; this.rlPaint(); this.trPaint(); this.rlUi(); }
+  // the answer key: one entry per song in the page's own store (localStorage, and the Mac's skim/store.json through
+  // skimSave in the app); Scripts/beats_truth_pull.py copies them to ~/LuminaEvidence/videoeval/beats/truth/<sha>.json
+  static TRUTH = 'lumina-skim:beats-truth:';
+  trFixSave(so) {
+    const f = so.fix, B = f && f.beats; if (!so.sha) return;
+    this.persist(Component.TRUTH + so.sha, B && B.length ? JSON.stringify({v:1, sha:so.sha, name:so.name, dur:Math.round((so.dur || 0) * 1000) / 1000, beats:B.map(t => Math.round(t * 1e4) / 1e4), downbeats:B.filter((_, i) => i >= (f.d0 || 0) && (i - (f.d0 || 0)) % 4 === 0).map(t => Math.round(t * 1e4) / 1e4), d0:f.d0 || 0, by:f.by || {}, at:new Date().toISOString()}) : null);
+  }
+  // Save answer key: this song's entry as <sha>.json (a save panel in the app, Downloads in a browser); then
+  // python3 Scripts/beats_truth_pull.py files it under ~/LuminaEvidence/videoeval/beats/truth/
+  trFixExport = () => {
+    const mu = this.rlMu, so = mu && (mu.song || mu); if (!so || !so.sha) return null; let text = null; try { text = localStorage.getItem(Component.TRUTH + so.sha); } catch (x) {} if (!text) return null;
+    const name = so.sha + '.json', blob = new Blob([text], {type:'application/json'}), a = document.createElement('a'), u = URL.createObjectURL(blob);
+    a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000);
+    const host = !!(window.lumina && window.lumina.video); this.flash((host ? 'Choose where to save' : 'Saved to your downloads:') + ' the answer key for ' + so.name + ' · then python3 Scripts/beats_truth_pull.py', 4000); return name;
+  };
+  trFixLoad(so) { try { const r = JSON.parse(localStorage.getItem(Component.TRUTH + so.sha) || 'null'); if (r && Array.isArray(r.beats) && r.beats.length) { so.fix = {beats:r.beats.map(Number).filter(isFinite), d0:+r.d0 || 0, by:r.by || {}}; so.bars = null; } } catch (x) {} }
+  // B while the song plays: a tap at the song's time now (the key's own moment, the sound's output latency taken off);
+  // the run ends 2 s after the last tap, or when it stops playing, as one undo step. esc drops the taps.
+  trTap(e) {
+    const mu = this.rlMu, au = this.rlAu; if (!mu || !au || !this.rlPlaying) return false; const so = mu.song || mu, ac = this.trAC;
+    const late = Math.max(0, performance.now() - (e.timeStamp || performance.now())) / 1000, out = ac ? (ac.outputLatency || 0) : 0, t = au.currentTime - late * (this.rlRate || 1) - out;
+    const tp = this.trTaps && this.trTaps.so === so ? this.trTaps : (this.trTaps = {so, t:[]}); tp.t.push(t); clearTimeout(this.trTapT); this.trTapT = setTimeout(() => this.trTapEnd(), 2000);
+    const g = Component.trTapGrid(tp.t, so.dur); this.trKey = null; this.trPaint();
+    this.flash(g ? 'Your beat · ' + Math.round(g.bpm) + ' bpm from ' + this.plural(tp.t.length, 'tap') + ' · it becomes the grid when you stop' : this.plural(tp.t.length, 'tap') + (tp.t.length >= 4 ? ' · not steady yet' : ''), 1400); return true;
+  }
+  trTapEnd() {
+    clearTimeout(this.trTapT); const tp = this.trTaps; this.trTaps = null; if (!tp) return; const so = tp.so, g = Component.trTapGrid(tp.t, so.dur);
+    if (!g) { this.trKey = null; this.trPaint(); return this.flash(tp.t.length < 4 ? 'Taps dropped · four or more make a grid' : 'Taps dropped · they weren’t steady enough to make a grid', 2200); }
+    const prev = so.fix && so.fix.beats && so.fix.beats.length ? so.fix : null, next = {beats:g.beats, d0:g.d0, by:{tap:((prev && prev.by && prev.by.tap) || 0) + g.n, drag:0}};
+    this.trFixStep(so, prev, next, 'your beat · ' + Math.round(g.bpm) + ' bpm from ' + this.plural(g.n, 'tap'));
+  }
+  trTapDrop() { if (!this.trTaps) return false; clearTimeout(this.trTapT); this.trTaps = null; this.trKey = null; this.trPaint(); this.flash('Taps dropped', 1200); return true; }
+  // ⇧B, or the button: back to the found beats for this song (one undo step; the answer key entry goes)
+  trFixClear = () => { const mu = this.rlMu, so = mu && (mu.song || mu); if (!so || !so.fix) return; this.trFixStep(so, so.fix, null, 'your beats for ' + so.name + ' cleared'); };
   // a click on a bar's number plays that bar: the song alone, the playhead along it; again (or esc) stops it
   trBarHit(e) {
     const cv = this.trCv, mu = this.rlMu, r = this.trLay().L.find(x => x.id === 'bars'), D = this.trRowData('bars'); if (!cv || !mu || !r || !D) return false;
@@ -3033,10 +3121,11 @@ class Component extends DCLogic {
   }
   trDown = e => {
     if (e.button || !this.rlMu) return; const el = e.currentTarget; e.preventDefault(); this.trCtx(); if (this.trBarHit(e)) return; try { el.setPointerCapture(e.pointerId); } catch (x) {}
+    if (this.trTickHit(e)) return;
     this.trBarStop(); this.trWas = this.rlPlaying; if (this.rlPlaying) this.rlStop(); this.trDrag = true; this.trScrub(e);
   };
-  trMove = e => { if (this.trDrag && !this.trRaw) this.trScrub(e); };
-  trUp = () => { if (!this.trDrag) return; this.trDrag = false; this.trScrubT = null;  this.trGrain(-1); this.rlShow(); this.rlUi(); if (this.trWas) this.rlPlay(); this.trWas = false; };
+  trMove = e => { if (this.trTick) return this.trTickMove(e); if (this.trDrag && !this.trRaw) this.trScrub(e); };
+  trUp = () => { if (this.trTick) return this.trTickUp(); if (!this.trDrag) return; this.trDrag = false; this.trScrubT = null;  this.trGrain(-1); this.rlShow(); this.rlUi(); if (this.trWas) this.rlPlay(); this.trWas = false; };
   trScrub(e) {
     const h0 = performance.now(), cv = this.trCv, mu = this.rlMu; if (!cv || !mu) return; const r = cv.getBoundingClientRect(), v = this.trView(), t = v.a + Math.max(0, Math.min(1, (e.clientX - r.left) / Math.max(1, r.width))) * (v.b - v.a);
     this.trGrain(t + (mu.off || 0), e.timeStamp, h0); this.trScrubT = t; this.trHead();
@@ -3065,22 +3154,23 @@ class Component extends DCLogic {
     const mu = this.rlMu, S = this.trStats || {paint:[], zoom:[], lat:[], work:[], wait:[], base:[], out:[]}, v = this.trCv ? this.trView() : null;
     const lanes = Array.from({length:this.rlLanes()}, (_, k) => ({name:this.rlLaneName(k), tr:Component.trCopy(this.rlTrOf(k)), here:!!this.rlSongOf(k), shots:this.rlLaneShots(k).map(x => ({id:x.id, at:Math.round(x.at * 1000) / 1000, len:Math.round(x.len * 1000) / 1000, pin:x.pin || 0, bars:x.bars || 0}))}));
     return {lane:this.rlLane || 0, lanes, undo:this.state.undo.length, at:this.trVals().trAt, on:!!this.trCv, song:mu ? {name:mu.name, state:mu.state, dur:mu.dur || 0, rate:mu.rate || 0, ch:mu.chs ? mu.chs.length : 0, peaks:!!mu.P, peaksMs:mu.peaksMs || 0, decodeMs:mu.decodeMs || 0, off:mu.off || 0} : null,
-      view:v, full:this.trCv ? this.trFull() : null, sel:this.trSel || null, bar:this.trBarOn ? {...this.trBarOn} : null, rows:this.trRowsOn().map(r => r.id), t:this.rlT || 0, playing:!!this.rlPlaying, rate:this.rlRate || 1, stats:JSON.parse(JSON.stringify(S))};
+      view:v, full:this.trCv ? this.trFull() : null, sel:this.trSel || null, fix:mu && (mu.song || mu).fix ? JSON.parse(JSON.stringify((mu.song || mu).fix)) : null, taps:this.trTaps ? this.trTaps.t.slice() : [], found:mu && mu.beats ? mu.beats.length : 0, beats0:mu && mu.beats ? mu.beats.slice(0, 64) : [], sha:mu ? (mu.song || mu).sha || null : null, lay:this.trLay().L.map(r => ({id:r.id, y:r.y, h:r.h})), bar:this.trBarOn ? {...this.trBarOn} : null, rows:this.trRowsOn().map(r => r.id), t:this.rlT || 0, playing:!!this.rlPlaying, rate:this.rlRate || 1, stats:JSON.parse(JSON.stringify(S))};
   }
   trRowVals() {
     const on = new Set(this.trRowsOn().map(r => r.id));
     return Component.TRROWS.map(r => { const has = !!this.trRowData(r.id), o = on.has(r.id);
-      return {id:r.id, t:r.t + (has || !this.rlMu ? '' : ' · not measured'), on:o ? 'true' : 'false', go:() => this.trRowGo(r.id), bg:o ? 'rgba(239,236,230,0.16)' : 'rgba(239,236,230,0.04)', fg:o ? '#EFECE6' : '#9A958D',
+      return {id:r.id, t:r.t + (has || !this.rlMu ? '' : r.id === 'mine' ? ' · none yet' : ' · not measured'), on:o ? 'true' : 'false', go:() => this.trRowGo(r.id), bg:o ? 'rgba(239,236,230,0.16)' : 'rgba(239,236,230,0.04)', fg:o ? '#EFECE6' : '#9A958D',
         tip:(o ? 'Hide' : 'Show') + ' the ' + r.t + ' row' + (r.id === 'bars' ? ' · a click on a bar’s number plays that bar' : '')}; });
   }
   trVals() {
     const mu = this.rlMu, v = this.trCv ? this.trView() : this.trFull(), sel = this.trSel, off = (mu && mu.off) || 0, t = this.rlT || 0;
     const tk = this.rlTrOf(this.rlLane || 0), gone = !mu && tk.song ? tk.name : null;
-    return {trOn:!!mu, trNone:!mu, trNoneGo:this.rlMuPick, trNoneT:gone ? '♪ ' + gone + ' isn’t here since the reload · Music… finds it again (the same file)' : 'No music under ' + this.rlLaneName(this.rlLane || 0) + ' · Music… draws it here, wide, to hear and set the beat', trName:mu ? '♪ ' + mu.name + ' · ' + this.rlLaneName(this.rlLane || 0) : '', trCh:mu && mu.chs ? (mu.chs.length > 1 ? 'stereo' : 'mono') : '',
+    const sof = mu && (mu.song || mu), fx = sof && sof.fix && sof.fix.beats && sof.fix.beats.length ? sof.fix : null;
+    return {trFixOn:!!fx, trFixT:fx ? 'Your beats · ' + this.plural(fx.beats.length, 'beat') + ((fx.by && fx.by.tap) ? ' · ' + this.plural(fx.by.tap, 'tap') : '') + ((fx.by && fx.by.drag) ? ' · ' + fx.by.drag + ' moved' : '') + ' · saved' : '', trFixGo:this.trFixClear, trFixSaveGo:this.trFixExport, trOn:!!mu, trNone:!mu, trNoneGo:this.rlMuPick, trNoneT:gone ? '♪ ' + gone + ' isn’t here since the reload · Music… finds it again (the same file)' : 'No music under ' + this.rlLaneName(this.rlLane || 0) + ' · Music… draws it here, wide, to hear and set the beat', trName:mu ? '♪ ' + mu.name + ' · ' + this.rlLaneName(this.rlLane || 0) : '', trCh:mu && mu.chs ? (mu.chs.length > 1 ? 'stereo' : 'mono') : '',
       trAt:mu ? 'song ' + Component.trTime(t + off, 0.1) + (mu.dur ? ' of ' + Component.trTime(mu.dur, 1) : '') : '', trSelOn:!!sel, trSelT:sel ? 'loop ' + Component.trTime(sel.a, 0.1) + ' – ' + Component.trTime(sel.b, 0.1) + ' · esc clears' : '',
       trSpanT:this.trSpanSay(v), trInGo:this.trIn, trOutGo:this.trOut, trFitGo:this.trFit, trH:this.trLay().H, trRows:this.trRowVals(),
       trWrapRef:this.trWrapRef, trAtRef:this.trAtRef, trCvRef:this.trCvRef, trPhRef:this.trPhRef, trSpanRef:this.trSpanRef, trDown:this.trDown, trMove:this.trMove, trUp:this.trUp,
-      trKeys:'drag to hear · ⌃-scroll or pinch to zoom · ⌘= ⌘− · I O loop · J L'};
+      trKeys:'drag to hear · ⌃-scroll or pinch to zoom · ⌘= ⌘− · I O loop · J L · B taps the beat while it plays · drag a tick'};
   }
   rlDown = e => { if (e.button) return; const el = e.currentTarget, r0 = el.getBoundingClientRect(); if (this.rlLay && this.rlLanes() > 1) this.cutLaneGo(Component.cutHit(this.rlLay, e.clientY - r0.top)); const go = ev => { const r = el.getBoundingClientRect(), L = this.rlSpanL || this.rlLen(this.rlS || []); this.rlSeek(Math.max(0, Math.min(1, (ev.clientX - r.left) / Math.max(1, r.width))) * L); }; e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch (x) {} this.rlDrag = true; go(e); this.rlGo = go; };
   rlMove = e => { if (this.rlDrag && this.rlGo) this.rlGo(e); };
@@ -3105,8 +3195,9 @@ class Component extends DCLogic {
     if ((e.code === 'BracketLeft' || e.code === 'BracketRight') && !e.altKey) { e.preventDefault(); this.cutEditGo('trim', (e.code === 'BracketRight' ? 1 : -1) * (e.shiftKey ? 0.1 : Component.CUT.trim)); return true; }
     if (e.code === 'KeyV' && !e.altKey && !e.shiftKey && !e.repeat) { e.preventDefault(); this.cutNew(); return true; }
     if (k === 'Home') { e.preventDefault(); this.rlSeek(0); return true; }
-    if (e.code === 'KeyB' && !e.altKey && !e.shiftKey && !e.repeat) { e.preventDefault(); if (this.rlBeatsOf(this.rlLane || 0, true)) this.rlSnapGo(); return true; }
-    if (k === 'Escape') { e.preventDefault(); if (!this.trBarStop() && !this.trSelClear()) this.setStep('skim'); return true; }
+    if (e.code === 'KeyB' && !e.altKey && e.shiftKey && !e.repeat) { e.preventDefault(); this.trFixClear(); return true; }
+    if (e.code === 'KeyB' && !e.altKey && !e.shiftKey && !e.repeat) { e.preventDefault(); if (this.trTap(e)) return true; if (this.rlBeatsOf(this.rlLane || 0, true)) this.rlSnapGo(); return true; }
+    if (k === 'Escape') { e.preventDefault(); if (!this.trTapDrop() && !this.trBarStop() && !this.trSelClear()) this.setStep('skim'); return true; }
     return false;
   }
   // Render (2026-12-02): the Reel as one movie, made by the Mac (lumina.video.render, SkimRender): each shot through the
@@ -4120,6 +4211,7 @@ class Component extends DCLogic {
       return (back ? 'undid · ' : 'redid · ') + this.verb(step.next) + ' ' + this.plural(step.ids.length, 'clip');
     }
     if (step.k === 'marks') { const to = back ? step.prev : step.next, by = {}; this.setState({marks:Component.marksStep(st.marks, step, back)}); step.ids.forEach(id => { const v = to[id] || ''; (by[v] = by[v] || []).push(id); }); Object.keys(by).forEach(v => this.api('mark', by[v], v || null)); return (back ? 'undid · ' : 'redid · ') + step.say; }
+    if (step.k === 'beats') { const so = this.songs && this.songs[step.sha]; if (so) { so.fix = (back ? step.prev : step.next) ? JSON.parse(JSON.stringify(back ? step.prev : step.next)) : null; so.bars = null; this.trFixSave(so); this.trFixed(); } return (back ? 'undid · ' : 'redid · ') + step.say; }
     if (step.k === 'cut') { this.cutPut(back ? step.prev : step.next); return (back ? 'undid · ' : 'redid · ') + step.say; }
     if (step.k === 'ranges') { const m = {...this.ranges()}, to = back ? step.prev : step.next; step.ids.forEach(id => { if (to[id] && to[id].length) m[id] = to[id]; else delete m[id]; }); this.rangesPut(m); this.goClip(step.ids[0]); return (back ? 'undid · ' : 'redid · ') + step.say; }
     if (step.k === 'ask') { (back ? step.parts.slice().reverse() : step.parts).forEach(x => this.apply(x, back)); return (back ? 'undid · ' : 'redid · ') + step.say; }   // a phrase that marked and moved looks: one step

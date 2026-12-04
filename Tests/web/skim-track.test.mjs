@@ -10,7 +10,7 @@ import { PAGE, extractMethod } from './skim-export.mjs';
 const src = fs.readFileSync(PAGE, 'utf8');
 const S = name => extractMethod(src, name, 'static ' + name + '(');
 const tr = src.match(/\n  static TR = (\{[^;]*\});/); assert.ok(tr, 'in the page: TR');
-const C = new Function('return class Component {\n static RL = {near:0.6, music:0.9};\n static TR = ' + tr[1] + ';\n' + ['trPeaks', 'trCols', 'trTicks', 'trTime', 'trZoom', 'trPan', 'trBars', 'trNew', 'trCopy', 'cutFlow', 'reelSnap'].map(S).join('\n') + '\n}')();
+const C = new Function('return class Component {\n static RL = {near:0.6, music:0.9};\n static TR = ' + tr[1] + ';\n' + ['trPeaks', 'trCols', 'trTicks', 'trTime', 'trZoom', 'trPan', 'trBars', 'trTapGrid', 'trBarsAt', 'trEff', 'trNew', 'trCopy', 'cutFlow', 'reelSnap'].map(S).join('\n') + '\n}')();
 
 const rate = 22050, sine = (secs, f, amp, ph = 0) => { const x = new Float32Array(Math.round(secs * rate)); for (let i = 0; i < x.length; i++) x[i] = amp * Math.sin(2 * Math.PI * f * i / rate + ph); return x; };
 
@@ -97,4 +97,29 @@ test('pinned to bars: the shot starts on a bar and keeps whole bars of the song;
 test('a track copies as plain data, with the defaults filled in', () => {
   assert.deepEqual(C.trCopy(null), C.trNew());
   assert.deepEqual(C.trCopy({song:'ab', name:'Song', off:'1.5', snap:false}), {song:'ab', name:'Song', off:1.5, gain:0.9, snap:false});
+});
+
+test('taps make a grid: four steady taps at 120 bpm, a skipped beat allowed, laid over the whole song from the first tap', () => {
+  // a person a few ms off each time, one beat skipped
+  const taps = [10.004, 10.497, 11.003, 12.001, 12.498, 13.002], g = C.trTapGrid(taps, 30);
+  assert.ok(g, 'a grid'); assert.ok(Math.abs(g.bpm - 120) < 0.5, 'bpm ' + g.bpm); assert.equal(g.n, 6);
+  assert.ok(g.beats[0] >= 0 && g.beats[0] < 0.5, 'starts at the song\'s start: ' + g.beats[0]);
+  assert.ok(g.beats[g.beats.length - 1] <= 30 && g.beats[g.beats.length - 1] > 29.4, 'runs to the end');
+  const first = g.beats.findIndex(b => Math.abs(b - 10) < 0.02); assert.ok(first >= 0, 'a beat on the first tap');
+  assert.equal((first - g.d0) % 4, 0, 'the first tap starts a bar');
+  const bars = C.trBarsAt(g.beats, g.d0); assert.ok(bars.some(b => Math.abs(b.a - 10) < 0.02), 'a bar starts at the first tap');
+  for (let i = 1; i < g.beats.length; i++) assert.ok(Math.abs(g.beats[i] - g.beats[i - 1] - 0.5) < 0.01);
+});
+
+test('taps that are not a grid: fewer than four, unsteady, or too fast or slow', () => {
+  assert.equal(C.trTapGrid([1, 1.5, 2], 10), null);
+  assert.equal(C.trTapGrid([1, 1.5, 2.3, 2.6, 3.4], 10), null);
+  assert.equal(C.trTapGrid([1, 1.1, 1.2, 1.3, 1.4], 10), null);
+  assert.equal(C.trTapGrid([1, 4, 7, 10], 20), null);
+});
+
+test('your beats are the ones used when there are any', () => {
+  assert.deepEqual(C.trEff({beats:[1, 2]}), [1, 2]);
+  assert.deepEqual(C.trEff({beats:[1, 2], fix:{beats:[1.1, 2.1]}}), [1.1, 2.1]);
+  assert.deepEqual(C.trEff({beats:[1, 2], fix:{beats:[]}}), [1, 2]);
 });

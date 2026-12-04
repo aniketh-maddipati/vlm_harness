@@ -49,14 +49,20 @@ Full width, tall. The lane on show's track, in reel time, on the same playhead a
 
 - **Two beat rows:** `SkimBeats` and `Beat This!`, one above the other, from sound-sync's `skimSound` op, so you can
   see where they disagree. With no op (the browser preview), one row: the page's own `beatsOf`.
-- **Correct:** drag a tick to move it (one undo step). While the song plays, B taps your own beat: taps that keep a
-  steady time become a beat grid (corrected beats replace the found ones in the snap, the bars and the re-flow).
-  ⇧B removes the corrections for this song. esc during tapping drops the taps.
-- **Answer key:** the corrections per song are `{v:1, sha, name, dur, beats, downbeats, by, at}`, kept by the page's
-  own store under `lumina-skim:beats-truth:<sha>` (localStorage, and in the app `skimSave` → the container's
-  `skim/store.json`: no new bridge op). `python3 Scripts/beats_truth_pull.py` copies them to
-  `~/LuminaEvidence/videoeval/beats/truth/<sha>.json`, sound-sync's test set (`--from <json>` takes the browser
-  preview's `luminaSkimTruth.all()`). Never in the repo.
+- **Correct:** drag a tick on the beats row or on your beats row to move it; you hear the sound at the tick as it
+  moves, and letting go is one undo step (your beats start as a copy of the found ones). While the song plays, B taps
+  your own beat (the key's own moment, the sound's output latency taken off): four or more taps a steady time apart
+  (each gap within 12 %, a skipped beat allowed) are fitted to one tempo and laid over the whole song when the taps
+  stop (2 s after the last, or when it stops playing), the first tap a bar's first beat. While stopped, B is still the
+  beat snap. Your beats, gold on their own row, replace the found ones in the snap, the bars and the re-flow. ⇧B (or
+  Use the found beats) goes back to the found ones for this song; esc while tapping drops the taps.
+- **Answer key:** the corrections per song are `{v:1, sha, name, dur, beats, downbeats, d0, by:{tap, drag}, at}`
+  (seconds from the file's start, the sha SHA-256 of the file's bytes), kept by the page's own store under
+  `lumina-skim:beats-truth:<sha>` (localStorage, and in the app `skimSave` → the container's `skim/store.json`), so
+  a song read again has them back. Save answer key… writes `<sha>.json` through the page's download (the app's save
+  panel, a browser's Downloads: no new bridge op). `python3 Scripts/beats_truth_pull.py [paths]` (Downloads by default;
+  also a `luminaSkimTruth.all()` dump) files them as `~/LuminaEvidence/videoeval/beats/truth/<sha>.json`, sound-sync's
+  test set; a newer `at` wins. Never in the repo.
 
 ## Replicate to test
 
