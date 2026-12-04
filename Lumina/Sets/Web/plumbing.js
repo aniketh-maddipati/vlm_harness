@@ -1084,6 +1084,12 @@ ${GLOSS}`;
       logic[k] = () => { const app = C.app; C.app = () => false; try { return f(); } finally { C.app = app; } };
     }
 
+    // The ask line's open and typing rest wake the Mac's models and read ahead (askWarmNow / askTyping, Debug): the page's own
+    // methods run first and unchanged; these only start background work on the Mac.
+    // (until the page calls them itself: ask-query's askOpen / askCount hooks; then these step aside, so each runs once)
+    if (typeof logic.askOpen === 'function' && !/askWarmNow/.test(String(logic.askOpen))) { const f = logic.askOpen; logic.askOpen = function (...a) { const r = f.apply(this, a); try { if (typeof window.lumina.askWarmNow === 'function') window.lumina.askWarmNow(); } catch (_) {} return r; }; }
+    if (typeof logic.askCount === 'function' && !/askTyping/.test(String(logic.askCount))) { const f = logic.askCount; logic.askCount = function (...a) { const r = f.apply(this, a); try { const k = this.state.ask; if (k && !k.min && k.q && typeof window.lumina.askTyping === 'function') window.lumina.askTyping(k.q); } catch (_) {} return r; }; }
+
     // The Edit step's photos (Edit v22 reads them through window.luminaShoot = editShoot). The page
     // names a photo by its file name without the folder or extension, so the canvas could not find
     // it: give each one its path in the opened folder as `rel` (the page's rel(p) prefers it), and the
@@ -2111,7 +2117,10 @@ ${GLOSS}`;
     const want = new Set(); (function walk(o) { if (Array.isArray(o)) o.forEach(walk); else if (o && typeof o === 'object') { if (typeof o.match === 'string') want.add(o.match.toLowerCase()); Object.values(o).forEach(walk); } })(prog);
     const l = current, byP = {}; try { for (const [id, p] of Object.entries(l.data.byId)) if (p && p.path) byP[p.path] = id; } catch (_) {}
     const M = new Map();
-    return Promise.all([...want].slice(0, 4).map(w => (typeof window.lumina.match === 'function' ? Promise.resolve(window.lumina.match({ content: w })).catch(() => null) : Promise.resolve(null)).then(r => {
+    // without the 4B's found check: a program's match sets (up to four at once) each waited on ten photos through the one vision
+    // model, 1.3–4.2 s and once 13.9 s for the planner's answer on the owner's asks (2026-12-03); SigLIP with the labels and the
+    // index's words answers in milliseconds and keeps the precision within a point (the check's own gain, SetsAskMatch)
+    return Promise.all([...want].slice(0, 4).map(w => (typeof window.lumina.match === 'function' ? Promise.resolve(window.lumina.match({ content: w, check: false })).catch(() => null) : Promise.resolve(null)).then(r => {
       if (!r) return; const ids = L0 => new Set((Array.isArray(L0) ? L0 : []).map(p => byP[p] || p));
       M.set(w, { found: ids(r.keep), maybe: new Set([...ids(r.keep), ...ids(r.unsure)]) });
     }))).then(() => M);
@@ -2120,17 +2129,50 @@ ${GLOSS}`;
   let planOn = false;
   window.lumina.askPlannerWarm = () => Promise.resolve(native('askPlanWarm', {})).then(r => { planOn = !!(r && r.ready); return r && typeof r === 'object' ? r : null; }, () => { planOn = false; return null; });
   window.lumina.askPlannerOn = () => planOn;
+  // The model's answer per prompt: the planner run at the typing rest (`pre`, askTyping) and ⏎'s own call share one request when
+  // the ask and the card past its SCREEN part are the same (30 s, the newest eight kept); a call that got no answer is not kept.
+  // SCREEN is left out of the key: ⏎'s call is made after the line's own answer has drawn ("showing 2 of 5" where the typing
+  // rest saw "all photos"), and the screen the owner typed the ask on is the one it is about.
+  const planLMs = new Map(), planKey = user => user.replace(/^STATE\nSCREEN\n[\s\S]*?\n(?=LAST\n|SHOOT\n)/, 'STATE\n');
+  const planLM = user => {
+    const k = planKey(user), hit = planLMs.get(k); if (hit && Date.now() - hit.t < 30000) return hit.p;
+    const p = Promise.resolve(native('askPlanLoRA', { system: PLAN_SYS, user })).then(r => { if (!r || typeof r !== 'object') planLMs.delete(k); return r; }, e => { planLMs.delete(k); throw e; });
+    planLMs.set(k, { p, t: Date.now() }); while (planLMs.size > 8) planLMs.delete(planLMs.keys().next().value);
+    return p;
+  };
+  const planUser = (q, c) => 'STATE\n' + plannerCard(c.text) + '\n\nASK: ' + q;
   window.lumina.askPlanner = (ask, opt) => {
     const q = String(ask == null ? '' : ask).trim().slice(0, 400), t0 = Date.now(), o = opt || {};
     const c = askCard(); if (!q || !c) return Promise.resolve(null);
-    const user = 'STATE\n' + plannerCard(c.text) + '\n\nASK: ' + q, W0 = planWorld();   // the world as the ask saw it (the line's own answer may change the screen before the planner answers)
-    return Promise.resolve(native('askPlanLoRA', { system: PLAN_SYS, user })).then(r => {
+    const user = planUser(q, c), W0 = planWorld();   // the world as the ask saw it (the line's own answer may change the screen before the planner answers)
+    if (o.pre) { planLM(user); return Promise.resolve({ pre: true }); }
+    return planLM(user).then(r => r && typeof r === 'object' ? JSON.parse(JSON.stringify(r)) : r).then(r => {
       planOn = !!(r && typeof r === 'object');
       if (!r || typeof r !== 'object') return { ok: false, why: 'no planner answered', ms: Date.now() - t0 };
       const base = { model: String(r.model || ''), lm: +r.ms || 0, raw: r.program || null, text: r.program ? undefined : String(r.text || '').slice(0, 300), shadow: !!o.shadow };
       if (!r.program || r.valid === false) return Object.assign(base, { ok: false, why: 'invalid: ' + ((r.errs || [])[0] || 'no program'), ms: Date.now() - t0 });
       return planFrom(q, r.program, base, t0, W0);
     }, () => ({ ok: false, why: 'no planner answered', ms: Date.now() - t0 }));
+  };
+  // Waking and reading ahead (Debug, the loopback models). askWarmNow: one token through each ask model LM Studio has loaded (the
+  // Mac: at most once in 20 s), since a model unused for a minute or two answers its first prompt in ~5 s, not ~0.4 s (weights
+  // paged out; measured 2026-12-03). askTyping(q), at the line's typing rest: the same, and the planner's answer for q asked
+  // now when ⏎ would ask it (the line doesn't read q whole), so ⏎ finds it ready (planLM). Both are called from the line's own
+  // open and typing rest (patch, below); nothing is shown or applied.
+  let wokeAt = 0;
+  window.lumina.askWarmNow = () => { if (!window.luminaAsk || Date.now() - wokeAt < 20000) return false; wokeAt = Date.now(); Promise.resolve(native('askPlanWarm', { ping: true })).then(r => { if (r && r.planner != null) planOn = true; }, () => {}); return true; };
+  window.lumina.askTyping = ask => {
+    window.lumina.askWarmNow();
+    const q = String(ask == null ? '' : ask).trim().slice(0, 400), l = current;
+    if (!q || !planOn || !l || typeof l.askWhole !== 'function' || !l.state.ask || String(l.state.ask.q || '').trim() !== q || l.state.view !== 'cull') return false;
+    let whole = null; try { whole = l.askWhole(l.state.ask); } catch (_) {}
+    if (whole === true) return false;
+    const c = askCard(); if (!c) return false;
+    const user = planUser(q, c);
+    // a stored or learned example answers ⏎ without the planner (askPlanGo): then nothing is read ahead
+    const ex = typeof window.lumina.askExamples === 'function' ? Promise.resolve(window.lumina.askExamples(q)).catch(() => null) : Promise.resolve(null);
+    ex.then(e => { const e0 = e && e.program && e.examples && e.examples[0]; if (e0 && (e0.src === 'shoot' || e0.src === 'learned')) return; const k = current && current.state.ask; if (k && String(k.q || '').trim() === q) planLM(user); });
+    return true;
   };
   // a program from elsewhere (a learned example: an ask the owner kept before, lumina.askExamples' `program`) through the same gate and world
   window.lumina.askProgram = (ask, program) => {
@@ -2158,7 +2200,7 @@ ${GLOSS}`;
   }
   // the page ran a planner's (or a learned example's) steps: its last set is the next turn's @last
   window.lumina.askPlannerRan = ids => { planLast = Array.isArray(ids) ? ids.map(String).slice(0, 5000) : []; return true; };
-  if (cfg.loopback === false) { delete window.lumina.askPlanner; delete window.lumina.askPlannerWarm; delete window.lumina.askPlannerRan; delete window.lumina.askProgram; delete window.lumina.askPlannerOn; }
+  if (cfg.loopback === false) { delete window.lumina.askWarmNow; delete window.lumina.askTyping; delete window.lumina.askPlanner; delete window.lumina.askPlannerWarm; delete window.lumina.askPlannerRan; delete window.lumina.askProgram; delete window.lumina.askPlannerOn; }
 
   // Warm-ahead (BRIDGE-v0.03 §6): the page decides what, the Mac decides when. Sets sends its picks
   // (Pick, ⇧P, Save) and Edit its neighbours, as [{rel, pri, px: 'full' | 'screen'}]; each photo's

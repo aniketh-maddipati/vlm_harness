@@ -96,10 +96,22 @@ nonisolated final class SetsAskSiglipServer: SetsAskEmbedder, @unchecked Sendabl
 // The parts of a match that need the 4B (Debug builds only): the found check and what the 4B index says instead.
 extension SetsAskMatch {
     /// The found test: the `checkTop` best photos go to the 4B, `checkLanes` at a time, and the answers in by `checkWait` count
-    /// (8 s; a check takes about 1 s with the model to itself, 4 s with four in flight). A vision model busy with something
+    /// (8 s; a check takes about 1 s with the model to itself, 4 s with four in flight). Four, one round of the lanes (was ten:
+    /// 10.3 s for ten on the owner's Mac, so the cap cut it anyway; agreed with ask-query 2026-12-03). A vision model busy with something
     /// else (an index fill, another app) must not hold the ask: at the cap the rest are cancelled and what answered decides.
-    static let checkTop = 10, checkLanes = 4
+    static let checkTop = 4, checkLanes = 4
     static let checkWait: UInt64 = 8_000_000_000
+    /// The newest found check: one for another phrase takes no more photos once a newer one starts (latest wins). Typing
+    /// rests start a checked match each ("the r", "the rings"); two checks of ten at four lanes each put eight requests on the
+    /// one vision model and every answer took about 8 s (2026-12-03: one photo 1.2 s warm, ten at four lanes 10.3 s). The
+    /// photos already asked about still answer; the old check returns what it has (the word gate decides the rest).
+    final class Newest: @unchecked Sendable {
+        private let lock = NSLock(); private var gen = 0; private var content = ""
+        func start(_ c: String) -> Int { lock.withLock { gen += 1; content = c; return gen } }
+        /// True while `g` is the newest check, or the newest is for the same phrase.
+        func current(_ g: Int, _ c: String) -> Bool { lock.withLock { g == gen || content == c } }
+    }
+    static let newest = Newest()
     /// True for the first caller only: the found test's answer or its timeout, whichever comes first.
     final class Once: @unchecked Sendable {
         private let lock = NSLock(); private var done = false
@@ -118,14 +130,14 @@ extension SetsAskMatch {
     /// model answered in time (the word gate decides then, as with no model).
     static func check(_ top: [SetsIngest.Preview], _ content: String, model: SetsAskModel, ingest: SetsIngest) async -> [String: String] {
         guard !top.isEmpty else { return [:] }
-        let box = Answers(top)
+        let box = Answers(top), gen = newest.start(content)
         return await withCheckedContinuation { (c: CheckedContinuation<[String: String], Never>) in
             let once = Once()
             let work = Task {
                 await withTaskGroup(of: Void.self) { g in
                     for _ in 0..<min(checkLanes, top.count) {
                         g.addTask {
-                            while !Task.isCancelled, let p = box.next() {
+                            while !Task.isCancelled, newest.current(gen, content), let p = box.next() {
                                 guard let j = try? ingest.preview(p), let s = await model.locate(jpeg: j, thing: content)?["seen"] as? String else { continue }
                                 box.put(p.rel, s)
                             }
