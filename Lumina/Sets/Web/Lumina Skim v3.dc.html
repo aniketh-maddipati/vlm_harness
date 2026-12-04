@@ -2555,7 +2555,7 @@ class Component extends DCLogic {
   // a variant's shots as the Reel plays them, in its own order: shots of clips no longer here left out, each range kept
   // inside its clip and at least minLen long; k is the shot's place in the variant
   static cutShots(shots, byId, minLen) {
-    const out = []; (shots || []).forEach((s, k) => { const c = byId[s.id]; if (!c || !(c.dur > 0)) return; const m = Math.min(minLen, c.dur), a = Math.max(0, Math.min(s.a, c.dur - m)), b = Math.max(a + m, Math.min(s.b, c.dur)); out.push({id:s.id, a, b, dur:c.dur, i:c._i, k}); });
+    const out = []; (shots || []).forEach((s, k) => { const c = byId[s.id]; if (!c || !(c.dur > 0)) return; const m = Math.min(minLen, c.dur), a = Math.max(0, Math.min(s.a, c.dur - m)), b = Math.max(a + m, Math.min(s.b, c.dur)), x = {id:s.id, a, b, dur:c.dur, i:c._i, k}; if (s.lead > 0) x.lead = s.lead; if (s.tail > 0) x.tail = s.tail; out.push(x); });
     return out;
   }
   // one change to a variant's shots, a new list (the old one untouched): drop shot k, move it d places, or move its out
@@ -2586,11 +2586,11 @@ class Component extends DCLogic {
   // every shot of every lane with an sid (older sessions had none)
   static cutSids(V) { let m = parseInt(Component.cutSid(V).slice(1), 36); for (const v of V || []) for (const s of v.shots || []) if (!s.sid) s.sid = 's' + (m++).toString(36); return V; }
   // a lane as kept (clips by key) and back; shots whose clip is gone are dropped on the way in
-  static cutOut(V, key) { return (V || []).map(v => ({id:v.id, name:v.name, song:v.song || null, layers:(v.layers || []).map(l => ({...l})), shots:(v.shots || []).map(s => s.photo != null ? {sid:s.sid, photo:s.photo, hold:s.hold} : {sid:s.sid, k:key(s.id), a:s.a, b:s.b}).filter(s => s.photo != null || s.k)})); }
+  static cutOut(V, key) { return (V || []).map(v => ({id:v.id, name:v.name, song:v.song || null, layers:(v.layers || []).map(l => ({...l})), shots:(v.shots || []).map(s => s.photo != null ? {sid:s.sid, photo:s.photo, hold:s.hold} : Object.assign({sid:s.sid, k:key(s.id), a:s.a, b:s.b}, s.lead > 0 ? {lead:s.lead} : {}, s.tail > 0 ? {tail:s.tail} : {})).filter(s => s.photo != null || s.k)})); }
   static cutIn(L, id) {
     const V = (Array.isArray(L) ? L : []).map((v, i) => ({id:String(v.id || 'L' + (i + 1)), name:String(v.name || '?'), song:v.song && typeof v.song === 'object' ? {name:String(v.song.name || '')} : null,
       layers:Array.isArray(v.layers) ? v.layers.filter(l => l && l.id && l.ref && l.from && l.to).map(l => ({id:String(l.id), ref:String(l.ref), from:String(l.from), to:String(l.to)})) : [],
-      shots:(v.shots || []).map(s => s.photo != null ? {sid:s.sid, photo:String(s.photo), hold:Math.max(1, Math.round(+s.hold || 1))} : id(s.k) ? {sid:s.sid, id:id(s.k), a:+s.a || 0, b:+s.b || 0} : null).filter(Boolean)}));
+      shots:(v.shots || []).map(s => s.photo != null ? {sid:s.sid, photo:String(s.photo), hold:Math.max(1, Math.round(+s.hold || 1))} : id(s.k) ? Object.assign({sid:s.sid, id:id(s.k), a:+s.a || 0, b:+s.b || 0}, +s.lead > 0 ? {lead:+s.lead} : {}, +s.tail > 0 ? {tail:+s.tail} : {}) : null).filter(Boolean)}));
     return Component.cutSids(V);
   }
   // a deep copy of the lanes and the lane on show: what one undo step keeps on each side
@@ -2600,7 +2600,8 @@ class Component extends DCLogic {
   static cutStmt(S, ref, song, layers, us) {
     const shots = (S || []).map((s, i) => s.photo != null ? {id:s.sid || 'p' + i, photo:String(s.photo), hold:s.hold} : {id:s.sid || 'q' + i, clip:ref(s.id), in:us(s.a), out:Math.max(us(s.a) + 1, us(s.a + s.len))});
     const ids = new Set(shots.map(s => s.id));
-    return {fps:{num:24000, den:1001}, shots, audio:song && song.path ? [{id:'song', song:String(song.path), in:us(song.off || 0), at:0, bpm:song.bpm ? us(song.bpm) : null, beat:null, gain:0, mute:false}] : [],
+    const pins = (S || []).map((s, i) => s.photo == null && (s.lead > 0 || s.tail > 0) ? {id:(shots[i].id + 's').slice(0, 32), shot:shots[i].id, lead:us(s.lead || 0), tail:us(s.tail || 0), gain:0, mute:false} : null).filter(Boolean);
+    return {fps:{num:24000, den:1001}, shots, audio:(song && song.path ? [{id:'song', song:String(song.path), in:us(song.off || 0), at:0, bpm:song.bpm ? us(song.bpm) : null, beat:null, gain:0, mute:false}] : []).concat(pins),
       layers:(layers || []).filter(l => ids.has(l.from) && ids.has(l.to)), branches:[]};
   }
   // Mode-less editing (2026-12-04): where the pointer goes down on the lane on show decides the edit. On a cut between
@@ -2608,9 +2609,11 @@ class Component extends DCLogic {
   // keeps the rest where it is, the neighbour gives or takes the time). Anywhere else in a shot: move it. Shift at the grab
   // reverses roll and trim. Plain functions over the played shots S (at, len) on a band W px wide showing L seconds.
   static ED = {edge:4, inside:10, snapPx:8, minLen:0.25};
-  static cutGrab(S, x, W, L, shift) {
+  static cutGrab(S, x, W, L, shift, snd) {
     const E = Component.ED, X = t => t / Math.max(1e-6, L) * W; if (!S || !S.length) return null;
     let g = null;
+    // the sound strip (the lane's lower part): a cut there splits the sound from the picture, J (left) or L (right)
+    if (snd) { for (let i = 0; i + 1 < S.length; i++) if (Math.abs(x - X(S[i + 1].at)) <= E.edge * 1.5) return {op:'jl', i}; }
     for (let i = 0; i + 1 < S.length; i++) { const xc = X(S[i + 1].at); if (Math.abs(x - xc) <= E.edge) { g = {op:'roll', i}; break; } }
     if (!g) { const l = S[S.length - 1], xe = X(l.at + l.len); if (Math.abs(x - xe) <= E.edge) g = {op:'out', i:S.length - 1}; else if (Math.abs(x - X(S[0].at)) <= E.edge) g = {op:'in', i:0}; }
     if (!g) for (let i = 0; i < S.length; i++) {
@@ -2634,6 +2637,13 @@ class Component extends DCLogic {
       const sa = o[i], sb = o[j]; let d = dt;
       d = Math.min(d, D(i) - sa.b, sb.b - m - sb.a); d = Math.max(d, sa.a + m - sa.b, -sb.a);
       sa.b += d; sb.a += d; return o;
+    }
+    if (g.op === 'jl') {
+      // J / L at the cut between i and i + 1: left, the incoming shot's sound starts that much early (lead); right, the
+      // outgoing shot's sound runs on (tail). Never more sound than the clip has, nor past the other shot.
+      const sa = o[g.i], sb = o[g.i + 1]; if (!sb) return o; let net = (sa.tail || 0) - (sb.lead || 0) + dt;
+      net = Math.max(net, -Math.min(sb.a, sa.b - sa.a - m)); net = Math.min(net, Math.min(D(g.i) - sa.b, sb.b - sb.a - m));
+      net = Math.abs(net) < 0.02 ? 0 : Math.round(net * 1000) / 1000; delete sa.tail; delete sb.lead; if (net > 0) sa.tail = net; else if (net < 0) sb.lead = -net; return o;
     }
     if (g.op === 'out') out(g.i, dt); else if (g.op === 'in') inn(g.i, dt);
     return o;
@@ -3013,6 +3023,10 @@ class Component extends DCLogic {
         if (big && on > 0 && i === hi) { g.strokeStyle = '#FFD27A'; g.lineWidth = 2; g.strokeRect(x0 + 1, y0 + 1, Math.max(1, x1 - x0 - 3), y1 - y0 - 2); }
         if (big && x1 - x0 > 44 && c) { g.save(); g.beginPath(); g.rect(x0 + 6, y0, x1 - x0 - 12, y1 - y0); g.clip(); g.fillStyle = '#EFECE6'; g.font = font; g.fillText(c.name.replace(/\.\w+$/, ''), x0 + 7 + (i === 0 && n > 1 ? 44 : 0), y0 + 17); g.fillStyle = '#9A958D'; g.fillText(s.len.toFixed(1) + ' s', x0 + 7 + (i === 0 && n > 1 ? 44 : 0), y0 + 33); g.restore(); }
       });
+      if (big) { g.fillStyle = 'rgba(0,0,0,0.18)'; g.fillRect(0, y1 - Math.round((y1 - y0) * 0.3), W, 1); }   // the sound strip: drag a cut there for a J or L
+      // split sound (J / L), over the shots: a shot's sound reaching into the one before (lead) or after (tail), a thin line under its own
+      Sk.forEach(s => { if (!(s.lead > 0 || s.tail > 0)) return; const ys = big ? y1 - Math.round((y1 - y0) * 0.3) + 2 : y1 - 4, xs = Math.round(X(s.at)), xe = Math.round(X(s.at + s.len)); g.fillStyle = big ? 'rgba(127,178,255,0.85)' : 'rgba(127,178,255,0.5)';
+        if (s.lead > 0) { const xa = Math.round(X(s.at - s.lead)); g.fillRect(xa, ys, Math.max(1, xs - xa), y1 - ys - 1); } if (s.tail > 0) { const xb = Math.round(X(s.at + s.len + s.tail)); g.fillRect(xe - 1, ys, Math.max(1, xb - xe + 1), y1 - ys - 1); } g.fillRect(xs, y1 - 3, Math.max(1, xe - xs - 1), 2); });
       if (n > 1) { const t = this.rlLaneName(k); g.font = (big ? '700 ' : '') + font; const w = Math.ceil(g.measureText(t).width) + 10; g.fillStyle = big ? '#FFD27A' : 'rgba(20,19,18,0.8)'; g.fillRect(2, y0 + 3, w, 16); g.fillStyle = big ? '#1E1D1B' : '#B8B3AB'; g.fillText(t, 7, y0 + 15); }
     }
     const by = lay.H - Component.CUT.beats + 2;
@@ -3027,7 +3041,7 @@ class Component extends DCLogic {
     const lay = this.rlLay, k = lay && this.rlLanes() > 1 ? Component.cutHit(lay, y) : 0, lr = lay && lay.L[k];
     // on the lane on show, inside its height: where the pointer went down decides the edit (a click without a drag seeks)
     if (k === (this.rlLane || 0) && lr && y >= lr.y && y <= lr.y + lr.h) {
-      const S = this.rlS || (this.rlS = this.rlShots()), W = r0.width, L = this.rlSpanL || this.rlLen(S), g = Component.cutGrab(S, x, W, L, e.shiftKey);
+      const S = this.rlS || (this.rlS = this.rlShots()), W = r0.width, L = this.rlSpanL || this.rlLen(S), g = Component.cutGrab(S, x, W, L, e.shiftKey, y > lr.y + lr.h * 0.66);
       if (g) { this.edDrag = {g, k, x0:x, W, L, S0:S, shots0:this.edShots(k, S), keep:e.altKey, altGrab:e.altKey, moved:false, seek, el, ms:[], t0:this.rlT || 0}; this.rlDrag = true; this.rlGo = null; return; }
     }
     if (k !== (this.rlLane || 0)) this.cutLaneGo(k);
@@ -3037,9 +3051,9 @@ class Component extends DCLogic {
   // what a press would do there, shown before it is pressed: the pointer over an edge, a cut or a shot
   edHover(e) {
     const el = e.currentTarget, lay = this.rlLay; if (!el || !lay) return; const r = el.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, k = this.rlLanes() > 1 ? Component.cutHit(lay, y) : 0, lr = lay.L[k];
-    let g = null; if (k === (this.rlLane || 0) && lr && y >= lr.y && y <= lr.y + lr.h) g = Component.cutGrab(this.rlS || [], x, r.width, this.rlSpanL || 1, e.shiftKey);
-    const c = !g ? 'pointer' : g.op === 'roll' ? 'col-resize' : g.op === 'move' ? 'grab' : g.op === 'in' ? 'w-resize' : 'e-resize'; if (el.style.cursor !== c) el.style.cursor = c;
-    const t = !g ? '' : g.op === 'roll' ? 'Drag: roll the cut · ⇧ trim' : g.op === 'move' ? 'Drag: move the shot · click: play from here' : 'Drag: trim (the rest follows) · ⌥ keep the rest · ⇧ roll · ⌥ while dragging: past the bars';
+    let g = null; if (k === (this.rlLane || 0) && lr && y >= lr.y && y <= lr.y + lr.h) g = Component.cutGrab(this.rlS || [], x, r.width, this.rlSpanL || 1, e.shiftKey, y > lr.y + lr.h * 0.66);
+    const c = !g ? 'pointer' : g.op === 'roll' || g.op === 'jl' ? 'col-resize' : g.op === 'move' ? 'grab' : g.op === 'in' ? 'w-resize' : 'e-resize'; if (el.style.cursor !== c) el.style.cursor = c;
+    const t = !g ? '' : g.op === 'jl' ? 'Drag the sound: left, the next shot’s sound starts early (J) · right, this one’s runs on (L)' : g.op === 'roll' ? 'Drag: roll the cut · ⇧ trim' : g.op === 'move' ? 'Drag: move the shot · click: play from here' : 'Drag: trim (the rest follows) · ⌥ keep the rest · ⇧ roll · ⌥ while dragging: past the bars';
     if (el.title !== t) el.title = t;
   }
   rlUp = e => { if (this.edDrag) this.edEnd(e); this.rlDrag = false; this.rlGo = null; };
@@ -3059,12 +3073,12 @@ class Component extends DCLogic {
     let shots;
     if (g.op === 'move') shots = Component.cutMoveTo(d.shots0, S0, g.i, S0[g.i].at + S0[g.i].len / 2 + raw).shots;
     else {
-      const edge = g.op === 'roll' ? S0[g.i + 1].at : g.op === 'in' ? S0[g.i].at : S0[g.i].at + S0[g.i].len, free = e.altKey && !d.altGrab;
+      const edge = g.op === 'roll' || g.op === 'jl' ? S0[g.i + 1].at : g.op === 'in' ? S0[g.i].at : S0[g.i].at + S0[g.i].len, free = e.altKey && !d.altGrab;
       const to = free ? edge + raw : Component.cutSnapT(edge + raw, d.T || (d.T = this.edTargets(d)), d.W, d.L); d.snapped = !free && Math.abs(to - (edge + raw)) > 1e-9;
       shots = Component.cutDrag(d.shots0, g, to - edge, dur, d.keep);
     }
     this.edLive = {k:d.k, shots}; this.rlS = null; this.rlKey = null; this.rlS = this.rlShots(); this.rlPaint();
-    if (g.op !== 'move') this.edTwoUp(true); d.ms.push(performance.now() - t0);
+    if (g.op !== 'move' && g.op !== 'jl') this.edTwoUp(true); d.ms.push(performance.now() - t0);
   }
   // the two frames either side of the edit while trimming or rolling: outgoing on the left, incoming on the right
   edTwoUp(on) {
@@ -3080,12 +3094,13 @@ class Component extends DCLogic {
     const d = this.edDrag; this.edDrag = null; this.edTwoUp(false); const lv = this.edLive; this.edLive = null;
     this.edMs = (this.edMs || []).concat(d.ms).slice(-2000);
     if (!d.moved || !lv) { this.rlS = null; this.rlKey = null; d.seek(e); return; }
-    const op = d.g.op, verb = op === 'move' ? 'moved a shot' : op === 'roll' ? 'rolled a cut' : (d.keep ? 'trimmed a shot (the rest kept)' : 'trimmed a shot') + (d.snapped ? ' to the bar' : '');
-    if (d.k > 0) { this.stmtDo(() => { this.cutV[d.k - 1].shots = lv.shots.map(s => ({id:s.id, a:s.a, b:s.b, sid:s.sid})); }, verb); }
-    else if (op === 'move') {
+    const op = d.g.op, jl = op === 'jl' ? lv.shots[d.g.i + 1] && lv.shots[d.g.i + 1].lead ? 'J cut · ' + lv.shots[d.g.i + 1].lead.toFixed(2) + ' s of sound early' : lv.shots[d.g.i] && lv.shots[d.g.i].tail ? 'L cut · ' + lv.shots[d.g.i].tail.toFixed(2) + ' s of sound on' : 'sound back on the cut' : null, verb = jl || (op === 'move' ? 'moved a shot' : op === 'roll' ? 'rolled a cut' : (d.keep ? 'trimmed a shot (the rest kept)' : 'trimmed a shot') + (d.snapped ? ' to the bar' : ''));
+    const keepSnd = s => { const x = {id:s.id, a:s.a, b:s.b, sid:s.sid}; if (s.lead > 0) x.lead = s.lead; if (s.tail > 0) x.tail = s.tail; return x; };
+    if (d.k > 0) { this.stmtDo(() => { this.cutV[d.k - 1].shots = lv.shots.map(keepSnd); }, verb); }
+    else if (op === 'move' || op === 'jl') {
       // Picks follows the Viewer's ranges, which have no order of their own: a move makes a variant (one step)
       const V = this.cutV || (this.cutV = []), name = Component.cutName(V);
-      this.stmtDo(() => { V.push({id:'L' + Date.now().toString(36), name, song:this.stmtSongOf(0) ? {name:this.stmtSongOf(0)} : null, layers:[], shots:lv.shots.map(s => ({id:s.id, a:s.a, b:s.b}))}); this.rlLane = V.length; }, verb + ' · variant ' + name);
+      this.stmtDo(() => { V.push({id:'L' + Date.now().toString(36), name, song:this.stmtSongOf(0) ? {name:this.stmtSongOf(0)} : null, layers:[], shots:lv.shots.map(s => { const x = keepSnd(s); delete x.sid; return x; })}); this.rlLane = V.length; }, verb + ' · variant ' + name);
     } else {
       // trims and rolls on Picks are the ranges themselves: one ranges step for every clip it touched
       const all = this.ranges(), m = {...all}, prev = {}, next = {}, ids = [];
@@ -3234,7 +3249,7 @@ class Component extends DCLogic {
       tip:k ? 'Variant ' + this.rlLaneName(k) + ' · ↑ ↓ switch at the playhead' : 'Picks: the ranges picked in the Viewer · ↑ ↓ switch at the playhead', bg:k === on ? '#B8B3AB' : 'rgba(239,236,230,0.06)', fg:k === on ? '#1E1D1B' : '#B8B3AB'}));
     return {rlCuts, rlCutsOn:n > 1, rlH:Component.cutLay(n, on).H, rlVarGo:this.cutNew, rlVarOn:n < Component.CUT.max && !!(this.rlS && this.rlS.length),
       rlFoldOn:n - 1 > (on > 0 ? 1 : 0), rlFoldT:'Fold into ' + this.rlLaneName(on), rlFoldGo:this.cutFold, rlUnfoldOn:!!this.cutGone, rlUnfoldGo:this.cutUnfold,
-      rlCutKeys:(n < 2 ? 'V or ⌘D makes a variant of this cut to try another order' : on ? '↑ ↓ cut · ⌫ drop · ⌥← ⌥→ move · [ ] trim · ⇧↑ ⇧↓ copy the shot to the lane above or below' : '↑ ↓ cut · ⇧↓ copies the shot into the lane below · V a new variant') + ' · drag a shot\u2019s edge to trim, a cut to roll, a shot to move' + (n > 1 ? ' · ⌘D copies a lane, ⇧⌘D removes it · ⇧-click a lane to compare · drag a lane to reorder' : ''),
+      rlCutKeys:(n < 2 ? 'V or ⌘D makes a variant of this cut to try another order' : on ? '↑ ↓ cut · ⌫ drop · ⌥← ⌥→ move · [ ] trim · ⇧↑ ⇧↓ copy the shot to the lane above or below' : '↑ ↓ cut · ⇧↓ copies the shot into the lane below · V a new variant') + ' · drag a shot\u2019s edge to trim, a cut to roll, a shot to move, a cut low on the lane for J / L' + (n > 1 ? ' · ⌘D copies a lane, ⇧⌘D removes it · ⇧-click a lane to compare · drag a lane to reorder' : ''),
       rlCmpOn:!!cmp, rlCmpA:cmp ? this.rlLaneName(cmp.a) + ' · ' + this.skCmpAt(cmp.a) : '', rlCmpB:cmp ? this.rlLaneName(cmp.b) + ' · ' + this.skCmpAt(cmp.b) : '', rlCmpSay:cmp ? 'Side by side at the playhead · ← → step the shots, click the band to move · esc goes back' : ''};
   }
   // the start of the next (d 1) or last (d −1) stretch worth a look from the frame on show; false when there is none
