@@ -213,6 +213,17 @@ nonisolated enum VideoPolicy {
         case unknown                 // no sidecar, or a value this list does not know
     }
 
+    /// The look's base a clip goes through before its sliders (`LookMath.VideoBase`); nil = no base
+    /// known (S-Log2, the wide S-Gamut3, no sidecar): the clip is not converted and says so.
+    static func lookBase(_ t: Transform) -> LookMath.VideoBase? {
+        switch t {
+        case .slog3SGamut3Cine: return .slog3
+        case .hlg: return .hlg
+        case .display: return .rec709
+        case .slog3SGamut3, .slog2SGamut3, .unknown: return nil
+        }
+    }
+
     static func transform(gamma: String?, primaries: String?) -> Transform {
         guard let g = gamma?.lowercased() else { return .unknown }
         let p = primaries?.lowercased() ?? ""

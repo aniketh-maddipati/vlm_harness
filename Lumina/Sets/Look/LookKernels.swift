@@ -348,6 +348,38 @@ nonisolated final class LookKernels: @unchecked Sendable {
     /// compiles and runs exactly the programs it did before.
     static let moreSource = """
 
+    // video bases (LookMath.videoBase): a clip's code values into the working space. S-Log3 / HLG to scene
+    // light, the gamut matrix (rows m0, m1, m2), the gain, the shared tone map (Skim's SL3T at the S-Log3 code
+    // of scene light, sRGB-decoded); Rec.709: the OETF undone, the gain, the OETF again, sRGB-decoded.
+    // k = (mode 0 slog3 · 1 hlg · 2 rec709, gain 2^ev, narrow range 0/1, HLG grey scale)
+    static float lk_s3lin(float v) { float c = v * 1023.0f; return c >= 171.2102946929f ? pow(10.0f, (c - 420.0f) / 261.5f) * 0.19f - 0.01f : (c - 95.0f) * 0.01125f / (171.2102946929f - 95.0f); }
+    static float lk_lins3(float x) { return x >= 0.01125f ? (420.0f + log10((x + 0.01f) / 0.19f) * 261.5f) / 1023.0f : (x * (171.2102946929f - 95.0f) / 0.01125f + 95.0f) / 1023.0f; }
+    static float lk_hlglin(float e) { return e <= 0.5f ? max(0.0f, e) * max(0.0f, e) / 3.0f : (exp((e - 0.55991073f) / 0.17883277f) + 0.28466892f) / 12.0f; }
+    static float lk_709enc(float l) { return l < 0.018f ? 4.5f * l : 1.099f * pow(l, 0.45f) - 0.099f; }
+    static float lk_709dec(float e) { return e < 0.081f ? e / 4.5f : pow((e + 0.099f) / 1.099f, 1.0f / 0.45f); }
+    static float lk_vtone(float x) {
+        const float t[33] = {0.0000f, 0.0225f, 0.0459f, 0.0709f, 0.0984f, 0.1292f, 0.1631f, 0.1996f, 0.2387f, 0.2810f, 0.3268f,
+                             0.3766f, 0.4301f, 0.4876f, 0.5500f, 0.6167f, 0.6851f, 0.7530f, 0.8170f, 0.8740f, 0.9223f, 0.9604f,
+                             0.9866f, 1.0000f, 1.0000f, 1.0000f, 1.0000f, 1.0000f, 1.0000f, 1.0000f, 1.0000f, 1.0000f, 1.0000f};
+        float p = clamp(lk_lins3(x), 0.0f, 1.0f) * 32.0f;
+        int i = min(31, int(floor(p)));
+        float f = p - float(i);
+        return lk_srgbDec(t[i] + (t[i + 1] - t[i]) * f);
+    }
+    [[ stitchable ]] float4 lookVideoBase(coreimage::sample_t s, float4 m0, float4 m1, float4 m2, float4 k) {
+        float3 v = s.rgb;
+        if (k.x > 0.5f && k.z > 0.5f) v = (v * 1023.0f - 64.0f) / 876.0f;
+        float3 o;
+        if (k.x > 1.5f) {
+            for (int i = 0; i < 3; i++) o[i] = lk_srgbDec(lk_709enc(lk_709dec(v[i]) * k.y));
+        } else {
+            float3 x = k.x < 0.5f ? float3(lk_s3lin(v.r), lk_s3lin(v.g), lk_s3lin(v.b)) : float3(lk_hlglin(v.r), lk_hlglin(v.g), lk_hlglin(v.b)) * k.w;
+            float3 y = float3(dot(x, m0.rgb), dot(x, m1.rgb), dot(x, m2.rgb)) * k.y;
+            o = float3(lk_vtone(y.r), lk_vtone(y.g), lk_vtone(y.b));
+        }
+        return float4(o, s.a);
+    }
+
     // sky blue (LookMath.skyBlue, the `blu` key inside a mask; LookSky). In Oklab, L held: the hue turned
     // toward the target, then chroma raised toward a cap along the target hue.
     // k1 = (amount 0…1, target hue in degrees, capShare, 0), k2 = (cuspL, cuspC, turnFull, turnNone), k3 = (greyFull, greyNone, 0, 0)

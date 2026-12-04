@@ -942,6 +942,86 @@ def apply_image(img, look, as_shot, rules, sigma_scale=None, linear_base=False):
     return c
 
 
+# ---- video bases (LookMath.videoBase): a clip's code values into the working space -------------
+
+VIDEO_BASES = ("slog3", "hlg", "rec709")
+SGAMUT3CINE_TO_709 = np.array([[1.626947409729, -0.54013853887, -0.086808870859],
+                               [-0.178515527115, 1.417940927464, -0.239425400349],
+                               [-0.044436115009, -0.195919966172, 1.240356081181]])
+BT2020_TO_709 = np.array([[1.660491002108, -0.587641138789, -0.07284986332],
+                          [-0.124550474522, 1.132899897126, -0.008349422604],
+                          [-0.018150763355, -0.100578898008, 1.118729661363]])
+# the shared tone map: display value (sRGB-encoded) at S-Log3 code i/32, Skim's SL3T
+VIDEO_TONE = np.array([0.0000, 0.0225, 0.0459, 0.0709, 0.0984, 0.1292, 0.1631, 0.1996, 0.2387, 0.2810, 0.3268,
+                       0.3766, 0.4301, 0.4876, 0.5500, 0.6167, 0.6851, 0.7530, 0.8170, 0.8740, 0.9223, 0.9604,
+                       0.9866, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000])
+SLOG3_CUT = 171.2102946929
+HLG_GREY_SCALE = 0.18 / (0.38 * 0.38 / 3)
+HLG_A, HLG_B, HLG_C = 0.17883277, 0.28466892, 0.55991073
+
+
+def slog3_to_linear(v):
+    c = np.asarray(v, dtype=np.float64) * 1023
+    return np.where(c >= SLOG3_CUT, 10 ** ((c - 420) / 261.5) * 0.19 - 0.01, (c - 95) * 0.01125 / (SLOG3_CUT - 95))
+
+
+def linear_to_slog3(x):
+    x = np.asarray(x, dtype=np.float64)
+    return np.where(x >= 0.01125, (420 + np.log10((np.maximum(x, 0.01125) + 0.01) / 0.19) * 261.5) / 1023,
+                    (x * (SLOG3_CUT - 95) / 0.01125 + 95) / 1023)
+
+
+def hlg_to_linear(e):
+    e = np.asarray(e, dtype=np.float64)
+    return np.where(e <= 0.5, np.maximum(e, 0) ** 2 / 3, (np.exp((np.maximum(e, 0.5) - HLG_C) / HLG_A) + HLG_B) / 12)
+
+
+def rec709_encode(l):
+    l = np.asarray(l, dtype=np.float64)
+    return np.where(l < 0.018, 4.5 * l, 1.099 * np.power(np.maximum(l, 0.018), 0.45) - 0.099)
+
+
+def rec709_decode(e):
+    e = np.asarray(e, dtype=np.float64)
+    return np.where(e < 0.081, e / 4.5, np.power((np.maximum(e, 0.081) + 0.099) / 1.099, 1 / 0.45))
+
+
+def narrow_range(v):
+    return (np.asarray(v, dtype=np.float64) * 1023 - 64) / 876
+
+
+def video_tone_map(x):
+    """The shared tone map, per channel: scene light (grey 0.18) → working space."""
+    p = np.clip(linear_to_slog3(x), 0.0, 1.0) * (len(VIDEO_TONE) - 1)
+    i = np.minimum(np.floor(p).astype(int), len(VIDEO_TONE) - 2)
+    f = p - i
+    return srgb_decode(VIDEO_TONE[i] + (VIDEO_TONE[i + 1] - VIDEO_TONE[i]) * f)
+
+
+def video_scene(code, base, narrow=True):
+    """Scene light (Rec.709 primaries, grey 0.18) of a clip's code values (..., 3), before the gain; for
+    rec709, the inverse OETF."""
+    v = np.asarray(code, dtype=np.float64)
+    if base == "slog3":
+        return slog3_to_linear(v) @ SGAMUT3CINE_TO_709.T
+    e = narrow_range(v) if narrow else v
+    if base == "hlg":
+        return (hlg_to_linear(e) * HLG_GREY_SCALE) @ BT2020_TO_709.T
+    if base == "rec709":
+        return rec709_decode(e)
+    raise ValueError(base)
+
+
+def video_render(x, base):
+    """Scene light (after the gain) → the working space: the shared tone map, or for rec709 the OETF + sRGB decode."""
+    return srgb_decode(rec709_encode(x)) if base == "rec709" else video_tone_map(x)
+
+
+def video_base(code, base, ev=0.0, narrow=True):
+    """LookMath.videoBase: code values (code/1023, ..., 3) → the working space, Exposure as a gain on scene light."""
+    return video_render(video_scene(code, base, narrow) * 2.0 ** float(ev), base)
+
+
 # ---- the check against lumina-render ramp -----------------------------------------------------
 
 def check(path, tolerance=0.02):
@@ -972,6 +1052,13 @@ def check(path, tolerance=0.02):
     # sky blue alone (LookSky's `blu`), on sky-like colours
     for row in dump.get("skyBlue", []):
         mine = sky_blue(np.array(row["in"]), row["amount"])
+        e_graph = float(np.max(np.abs(mine - np.array(row["graph"]))))
+        e_swift = float(np.max(np.abs(mine - np.array(row["math"]))))
+        worst = max(worst, e_graph, e_swift)
+        rows.append((row["in"], list(mine), row["graph"], row["math"], e_graph, e_swift))
+    # the video bases alone (LookMath.videoBase), code values through each camera's base
+    for row in dump.get("videoBase", []):
+        mine = video_base(np.array(row["in"]), row["base"], row["ev"])
         e_graph = float(np.max(np.abs(mine - np.array(row["graph"]))))
         e_swift = float(np.max(np.abs(mine - np.array(row["math"]))))
         worst = max(worst, e_graph, e_swift)

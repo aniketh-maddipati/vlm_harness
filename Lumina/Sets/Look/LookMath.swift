@@ -1040,6 +1040,97 @@ nonisolated enum LookMath {
         return RGB(r: out[0], g: out[1], b: out[2])
     }
 
+    // MARK: video bases (a camera's code values → the working space)
+
+    /// What a video clip goes through before the look's stages, so the look's sliders mean the same on
+    /// a clip as on a photo: the camera's code values into the working space (linear, sRGB / Rec.709
+    /// primaries, white 1). Published formulas, nothing fitted, except `tone`:
+    /// - `slog3`: Sony S-Log3 (Technical Summary, code/1023 → reflectance, 18 % grey at code 420) and
+    ///   S-Gamut3.Cine → Rec.709 (3×3, linear, from the primaries, D65).
+    /// - `hlg`: ARIB STD-B67 / BT.2100 HLG inverse OETF (scene light 0…1), scaled so BT.2408's 18 % grey
+    ///   (signal 0.38) is 0.18, and BT.2020 → Rec.709.
+    /// - `rec709`: already a display picture. The BT.709 OETF is undone (scene light, grey 0.18) and done
+    ///   again after the gain, then the sRGB decode: at Exposure 0 the clip is as shot.
+    /// The two scene-referred bases (S-Log3, HLG) share one tone map, `tone`: Skim's S-Log3 → Rec.709
+    /// table (`SL3T` in the Skim page, fitted to Final Cut's Sony conversion, ΔE 1.3–1.7 to its stills),
+    /// indexed by the S-Log3 code of scene light and read through the sRGB decode, per channel after the
+    /// gamut matrix (median ΔE 0.65 / p95 2.6 to the page's own SL3T·SL3M on Uday's clips). Exposure is
+    /// a gain on scene light before the tone map: one stop is ×2 on every base, as on the RAW.
+    /// `LookKernels.lookVideoBase` and `Tools/parity/lookmath.py` (`video_base`) repeat it; `lumina-render
+    /// ramp` + `lookmath.py --check` and `VideoBaseTests` hold the three equal.
+    enum VideoBase: String, Sendable, CaseIterable {
+        case slog3, hlg, rec709
+
+        /// The kernel's mode number.
+        var mode: Int { switch self { case .slog3: return 0; case .hlg: return 1; case .rec709: return 2 } }
+    }
+
+    static let sGamut3CineTo709: [[Double]] = [[1.626947409729, -0.54013853887, -0.086808870859],
+                                               [-0.178515527115, 1.417940927464, -0.239425400349],
+                                               [-0.044436115009, -0.195919966172, 1.240356081181]]
+    static let bt2020To709: [[Double]] = [[1.660491002108, -0.587641138789, -0.07284986332],
+                                          [-0.124550474522, 1.132899897126, -0.008349422604],
+                                          [-0.018150763355, -0.100578898008, 1.118729661363]]
+    /// The shared tone map: display value (sRGB-encoded) at S-Log3 code i/32. Skim's SL3T.
+    static let videoTone: [Double] = [0.0000, 0.0225, 0.0459, 0.0709, 0.0984, 0.1292, 0.1631, 0.1996, 0.2387, 0.2810, 0.3268,
+                                      0.3766, 0.4301, 0.4876, 0.5500, 0.6167, 0.6851, 0.7530, 0.8170, 0.8740, 0.9223, 0.9604,
+                                      0.9866, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000]
+    static let slog3Cut = 171.2102946929
+    /// BT.2408: an 18 % grey card at HLG signal 0.38 → scene light 0.38² / 3; scaled to 0.18.
+    static let hlgGreyScale = 0.18 / (0.38 * 0.38 / 3)
+    static let hlgA = 0.17883277, hlgB = 0.28466892, hlgC = 0.55991073
+
+    /// S-Log3 code (0…1 of the 10-bit code value, full scale) → scene light, 18 % grey = 0.18.
+    static func slog3ToLinear(_ v: Double) -> Double {
+        let c = v * 1023
+        return c >= slog3Cut ? pow(10, (c - 420) / 261.5) * 0.19 - 0.01 : (c - 95) * 0.01125 / (slog3Cut - 95)
+    }
+    /// Scene light → S-Log3 code (0…1).
+    static func linearToSlog3(_ x: Double) -> Double {
+        x >= 0.01125 ? (420 + log10((x + 0.01) / 0.19) * 261.5) / 1023 : (x * (slog3Cut - 95) / 0.01125 + 95) / 1023
+    }
+    /// HLG signal E' → scene light E (0…1), ARIB STD-B67's inverse OETF.
+    static func hlgToLinear(_ e: Double) -> Double {
+        e <= 0.5 ? max(0, e) * max(0, e) / 3 : (exp((e - hlgC) / hlgA) + hlgB) / 12
+    }
+    /// BT.709 OETF and its inverse (scene light ↔ signal).
+    static func rec709Encode(_ l: Double) -> Double { l < 0.018 ? 4.5 * l : 1.099 * pow(l, 0.45) - 0.099 }
+    static func rec709Decode(_ e: Double) -> Double { e < 0.081 ? e / 4.5 : pow((e + 0.099) / 1.099, 1 / 0.45) }
+    /// A narrow-range signal (code 64 … 940 of 1023) read as 0 … 1.
+    static func narrowRange(_ v: Double) -> Double { (v * 1023 - 64) / 876 }
+
+    /// The shared tone map on one channel of scene light (grey 0.18) → working space.
+    static func videoToneMap(_ x: Double) -> Double {
+        let n = Double(videoTone.count - 1)
+        let p = min(1, max(0, linearToSlog3(x))) * n
+        let i = min(videoTone.count - 2, Int(p.rounded(.down))), f = p - Double(i)
+        return srgbDecode(videoTone[i] + (videoTone[i + 1] - videoTone[i]) * f)
+    }
+
+    private static func mul(_ m: [[Double]], _ c: RGB) -> RGB {
+        RGB(r: m[0][0] * c.r + m[0][1] * c.g + m[0][2] * c.b, g: m[1][0] * c.r + m[1][1] * c.g + m[1][2] * c.b, b: m[2][0] * c.r + m[2][1] * c.g + m[2][2] * c.b)
+    }
+
+    /// A pixel's code values (R'G'B' as code/1023, no range expansion: S-Log3's own scale) through its
+    /// camera's base, with the look's Exposure `ev` (stops of scene light). `narrow`: the HLG / Rec.709
+    /// signal is narrow range (code 64 = 0, 940 = 1), as phones and cameras record it.
+    static func videoBase(_ code: RGB, _ base: VideoBase, ev: Double = 0, narrow: Bool = true) -> RGB {
+        let g = pow(2, ev)
+        switch base {
+        case .slog3:
+            let x = mul(sGamut3CineTo709, RGB(r: slog3ToLinear(code.r), g: slog3ToLinear(code.g), b: slog3ToLinear(code.b)))
+            return RGB(r: videoToneMap(x.r * g), g: videoToneMap(x.g * g), b: videoToneMap(x.b * g))
+        case .hlg:
+            let e = narrow ? RGB(r: narrowRange(code.r), g: narrowRange(code.g), b: narrowRange(code.b)) : code
+            let x = mul(bt2020To709, RGB(r: hlgToLinear(e.r) * hlgGreyScale, g: hlgToLinear(e.g) * hlgGreyScale, b: hlgToLinear(e.b) * hlgGreyScale))
+            return RGB(r: videoToneMap(x.r * g), g: videoToneMap(x.g * g), b: videoToneMap(x.b * g))
+        case .rec709:
+            let e = narrow ? RGB(r: narrowRange(code.r), g: narrowRange(code.g), b: narrowRange(code.b)) : code
+            let f = { (v: Double) -> Double in srgbDecode(rec709Encode(rec709Decode(v) * g)) }
+            return RGB(r: f(e.r), g: f(e.g), b: f(e.b))
+        }
+    }
+
     // MARK: the whole chain on a flat patch
 
     /// Every stage on one colour, where blur(x) == x (a flat patch) and the pixel is at the frame's

@@ -326,7 +326,23 @@ do {
                 sky.append(["in": [c.r, c.g, c.b], "amount": amount, "graph": [got.r, got.g, got.b], "math": [want.r, want.g, want.b], "err": err])
             }
         }
-        let report: [String: Any] = ["look": look.format(), "skyBlue": sky, "asShot": ["kelvin": asShot.kelvin, "tint": asShot.tint],
+        // the video bases alone (LookMath.videoBase): code values through each camera's base, Exposure on scene light
+        var video: [[String: Any]] = []
+        let codes: [LookMath.RGB] = (0...20).map { .gray(Double($0) / 20) } + [LookMath.RGB(r: 0.55, g: 0.42, b: 0.38), LookMath.RGB(r: 0.30, g: 0.45, b: 0.60),
+                                                                              LookMath.RGB(r: 0.62, g: 0.58, b: 0.20), LookMath.RGB(r: 0.72, g: 0.70, b: 0.66)]
+        for base in LookMath.VideoBase.allCases {
+            for ev in [0.0, 1.0, -1.5] {
+                for c in codes {
+                    guard let img = pipe.videoBase(pipe.flat(c, size: 16).image, base: base, ev: ev) else { fail("lookVideoBase did not compile") }
+                    let got = pipe.pixel(img, x: 8, y: 8)
+                    let want = LookMath.videoBase(c, base, ev: ev)
+                    let err = max(abs(got.r - want.r), abs(got.g - want.g), abs(got.b - want.b))
+                    worst = max(worst, err)
+                    video.append(["in": [c.r, c.g, c.b], "base": base.rawValue, "ev": ev, "graph": [got.r, got.g, got.b], "math": [want.r, want.g, want.b], "err": err])
+                }
+            }
+        }
+        let report: [String: Any] = ["look": look.format(), "skyBlue": sky, "videoBase": video, "asShot": ["kelvin": asShot.kelvin, "tint": asShot.tint],
                                      "rules": rules.stages.mapValues { $0.coefficients }, "perceptualGamma": rules.perceptualGamma,
                                      "order": rules.order, "patches": rows, "mapper": rules.mapper.rawValue, "display": display, "worstGraphVsMath": worst]
         let text = json(report)
