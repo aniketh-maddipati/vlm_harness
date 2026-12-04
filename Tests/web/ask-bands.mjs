@@ -26,9 +26,10 @@ for (const [q, want] of Object.entries(R)) { const p = await plan(q); ok(p.ok &&
 { const p = await plan('people on top'); ok(p.bands && p.bands.say === 'split', '"on top" places the photos: intent split', p); const f = await plan('people first'); ok(f.bands && f.bands.say === null, '"first" only orders: intent null (the canvas picks)', f); }
 for (const q of ['newest first', 'eyes open first', 'split them up', 'the last 3']) { const p = await plan(q); ok(!p.bands, `"${q}": not bands (as before)`, p); }
 
-// 1. a canvas without bands: put back, said, nothing to undo
-{ await ask('put all the people on top and non people below'); const s = await read();
-  ok(s.undo === 0 && /bands are not here yet/.test(s.why) && /4/.test(s.why), 'a canvas without bands: nothing applied, the line says what the split would be', s); }
+// 1. the real canvas (bands since 7dd35c77): the split drawn, one undo step, ⌘Z takes it back
+{ await ask('put all the people on top and non people below'); const s = await read(), b = (s.cur && s.cur.bands) || [];
+  ok(s.undo === 1 && b.length >= 2 && b[0].name === 'with people' && b[0].n === 4 && /split/.test(s.note || ''), 'the canvas draws the bands: people (4), then the rest; one undo step; the note says split', s);
+  await key('Meta+z', 400); const u = await read(); ok(u.undo === 0, '⌘Z takes it back', u); }
 
 // 2. a canvas with bands (a stand-in for Fable's arrange({bands}), recording the call)
 await L(() => { const C = window.luminaCanvas, ar = C.arrange.bind(C), cu = C.current.bind(C); let on = null; window.__bands = [];

@@ -10,7 +10,8 @@ const prep = b => { b.siglip = {}; b.tags = {}; for (let i = 0; i < 9; i++) { b.
 const { ctx, page, st, L, key, type, wait, bridge } = await start(true, { prep });
 await wait(1200);
 const NUM = `id => { const p = String((__lumina.logic().data.byId[id] || {}).path || ''), m = /DSC0(\\d+)/.exec(p); return m ? +m[1] - 1001 : -1; }`;   // by file name: newest first reverses the order the page keeps
-const idx = () => L(f => { const l = __lumina.logic(), n = (0, eval)(f); return l.layout().cells.map(c => n(c.id)); }, NUM);
+// what the ask found: since split or mark (Fable, 2026-12-03) no ask hides a photo, so the found set is the canvas's first band or its marked ids, else the cells
+const idx = () => L(f => { const l = __lumina.logic(), n = (0, eval)(f), A = l._acvA && l._acvA[l.state.askCv]; const ids = A && A.bands ? A.bands[0].ids : A && A.ids ? A.ids : null; return (ids || l.layout().cells.map(c => c.id)).map(n); }, NUM);
 const kept = () => L(f => { const l = __lumina.logic(), n = (0, eval)(f); return l.kept().map(n).sort((a, b) => a - b); }, NUM);
 const home = async () => { for (let i = 0; i < 4; i++) await key('Escape', 120); await L(() => { const l = __lumina.logic(); l._aQ = []; l._aRun = null; }); await wait(200); };
 const ask = async (q, ms = 900) => { await key('Slash', 150); await type(q); await key('Enter', ms); };
