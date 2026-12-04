@@ -5037,7 +5037,13 @@ class Component extends DCLogic {
   exPrep(force) {
     const d = this.d, st = this.state; if (!d) return; const x = this.buildX(); if (!x.n) return;
     const markN = {keep:0, maybe:0, cut:0}; d.clips.forEach(c => { const m = st.marks[c.id]; if (m) markN[m]++; });
-    this.checkSoon(x.text, Component.exGate(markN, d.clips.length, st.ex).n, x.kws); this.verifySoon(x.text, force);
+    this.checkSoon(x.text, Component.exGate(markN, d.clips.length, st.ex, this.exRngN()).n, x.kws); this.verifySoon(x.text, force);
+  }
+  // Clips not selected that go to Final Cut for a kept part (buildX takes them with the selected ones), by their own mark.
+  exRngN() {
+    const RG = (this.ranges && this.ranges()) || {}, st = this.state, o = {und:0, maybe:0, cut:0};
+    (this.d ? this.d.clips : []).forEach(c => { const m = st.marks[c.id]; if (m !== 'keep' && (RG[c.id] || []).some(r => r[2] === 'keep')) o[m || 'und']++; });
+    return o;
   }
   // Export's choices that are not about one shoot (ratings, keyword, scenes, LUT, Open in Final Cut, Clear working memory)
   // are kept for the next export. Move cut to Trash never is: it is chosen for each shoot.
@@ -8177,10 +8183,12 @@ void main() {
   }
   // What the Final Cut download would hold under the options, and what its button says. n is the number of clips in the
   // .fcpxml (the same clips buildX takes); 0 means there is nothing to write, so the button is off and no file is made.
-  static exGate(markN, total, ex) {
-    const k = markN.keep || 0, m = markN.maybe || 0, n = ex.all ? total : k + (ex.maybes ? m : 0), s = c => c === 1 ? '' : 's';
+  // rp: clips with a kept part, by their own mark (und / maybe / cut); buildX takes them with the selected ones.
+  static exGate(markN, total, ex, rp) {
+    const R = rp || {}, k = (markN.keep || 0) + (R.und || 0) + (R.cut || 0) + (ex.maybes ? 0 : R.maybe || 0), m = (markN.maybe || 0) - (ex.maybes ? 0 : R.maybe || 0);
+    const n = ex.all ? total : k + (ex.maybes ? m : 0), s = c => c === 1 ? '' : 's';
     const what = ex.all ? n + ' clip' + s(n) : k ? k + ' selected' : m + ' maybe' + s(m) + ' only';
-    return {n, label:n ? 'Download for Final Cut · ' + what : 'Nothing selected yet'};
+    return {n, k, m, und:Math.max(0, total - (markN.keep || 0) - (markN.maybe || 0) - (markN.cut || 0) - (R.und || 0)), label:n ? 'Download for Final Cut · ' + what : 'Nothing selected yet'};
   }
   // A check of the .fcpxml's structure before it is handed over: well-formed, the parts buildX writes and nothing else, every
   // clip pointing at media that is in the file, lengths in whole frames, n clips. A browser has no DTD, so this is not Final
@@ -8620,7 +8628,7 @@ void main() {
         v.exTitle = 'Export'; v.exBack = () => this.setStep('skim'); v.exBackT = 'Back to Skim';
         // Clips: three cards, each saying how many clips it puts in the file
         const scope = (id, t, n, on, patch) => ({id, t, n:this.plural(n, 'clip'), on:String(on), bg:on ? 'rgba(255,210,122,0.14)' : '#1E1D1B', ring:on ? '1.5px #FFD27A' : '1px rgba(239,236,230,0.08)', sc:on ? '#FFD27A' : '#9A958D', go:() => this.setState(s => ({exDone:null, exRes:null, ex:{...s.ex, ...patch}}))});
-        v.exScope = [scope('ex-scope-sel', 'Selected', markN.keep, !ex.all && !ex.maybes, {all:false, maybes:false}), scope('ex-scope-maybes', '+ Maybes', markN.keep + markN.maybe, !ex.all && !!ex.maybes, {all:false, maybes:true}), scope('ex-scope-all', 'Everything', d.clips.length, !!ex.all, {all:true})];
+        v.exScope = [scope('ex-scope-sel', 'Selected', Component.exGate(markN, d.clips.length, {all:false, maybes:false}, this.exRngN()).n, !ex.all && !ex.maybes, {all:false, maybes:false}), scope('ex-scope-maybes', '+ Maybes', Component.exGate(markN, d.clips.length, {all:false, maybes:true}, this.exRngN()).n, !ex.all && !!ex.maybes, {all:false, maybes:true}), scope('ex-scope-all', 'Everything', d.clips.length, !!ex.all, {all:true})];
         v.exScopeSub = ex.all ? 'Every clip; selected ones as Favorites, cut ones marked as not wanted.' : ex.maybes ? 'Selected clips, and maybes ' + ((ex.kw == null ? 'maybe' : String(ex.kw).trim()) ? 'tagged \u201c' + (ex.kw == null ? 'maybe' : String(ex.kw).trim()) + '\u201d.' : 'with no keyword.') : 'Only the selected clips.';
         v.exChips = (v.exOpts2 || []).filter(o => o.id === 'ex-openfc').concat(v.exAfter || []).map(chip);
         v.exOpts2W = (v.exOpts2 || []).filter(o => o.id !== 'ex-openfc');
@@ -8632,7 +8640,7 @@ void main() {
       v.exRoot = ex.root || ''; v.exRootIn = e => { const val = e.target.value; this.rootSave(val); this.setState(s => ({exDone:null, ex:{...s.ex, root:val, rootFor:this.d ? this.d.shoot.name : ''}})); };
       { const r = Component.rootSay(ex.root, this.d ? Array.from(new Set(this.d.clips.map(c => { const p = c.path || c.name || '', i = p.indexOf('/'); return p[0] !== '/' && i > 0 ? p.slice(0, i) : ''; }).filter(Boolean))) : [], this.exHost && d.shoot.real && this.exHost.clips ? this.tilde(this.exHost.clips) : ''); v.exRootSay = r.t; v.exRootC = r.bad ? '#FFD27A' : '#9A958D'; }
       v.exKwIn = e => this.exSet('kw', e.target.value);
-      const gate = Component.exGate(markN, d.clips.length, ex);
+      const rpN = this.exRngN(), gate = Component.exGate(markN, d.clips.length, ex, rpN);
       const chk = x.n && st.exChk && st.exChk.text === x.text && st.exChk.n === gate.n ? st.exChk : null, pass = !!(chk && chk.ok);
       if (x.n && !chk) this.checkSoon(x.text, gate.n, x.kws);
       if (x.n) this.verifySoon(x.text);
@@ -8641,10 +8649,11 @@ void main() {
       v.exOkOn = pass; v.exOkLine = 'File checked: ' + this.plural(x.n, 'clip') + ', well formed';
       v.exBadOn = !!(chk && !chk.ok); v.exBad = v.exBadOn ? chk.problems.map(t => ({t})) : [];
       // The three parts (LOCAL-CHANGES 290): 1 whether there is anything to export, 2 what Final Cut gets, 3 the files
-      { const W = m => this.W(m), parts = [markN.keep ? markN.keep + ' ' + W('keep') : '', (ex.all || ex.maybes) && markN.maybe ? this.plural(markN.maybe, 'maybe') : '', ex.all && markN.cut ? markN.cut + ' ' + W('cut') : '', ex.all && und ? und + ' undecided' : ''].filter(Boolean);
+      const und0 = und;
+      { const W = m => this.W(m), und = ex.all ? und0 : gate.und, kN = ex.all ? markN.keep : gate.k, parts = [kN ? kN + ' ' + W('keep') : '', (ex.all || ex.maybes) && markN.maybe ? this.plural(markN.maybe, 'maybe') : '', ex.all && markN.cut ? markN.cut + ' ' + W('cut') : '', ex.all && und ? und + ' undecided' : ''].filter(Boolean);
         v.exReadyT = x.n ? this.plural(x.n, 'clip') + ' to export' : 'Nothing to export yet'; v.exReadyC = x.n ? '#EFECE6' : '#B8B3AB'; v.exReadyDot = x.n ? '#FFD27A' : 'rgba(239,236,230,0.22)';
         v.exReadySub = !x.n ? 'Mark clips ' + Component.wsCap(W('keep')) + ' (K) or Maybe (M) in Skim and they show here.' + (und ? ' ' + this.plural(und, 'clip') + ' still undecided.' : '')
-          : parts.join(parts.length > 2 ? ', ' : ' and ').replace(/, ([^,]+)$/, ' and $1') + '.' + (!ex.all && und ? ' ' + this.plural(und, 'clip') + (und === 1 ? ' is' : ' are') + ' still undecided and ' + (und === 1 ? 'stays' : 'stay') + ' out.' : '') + (!ex.all && !ex.maybes && markN.maybe ? ' Maybes are left out.' : '');
+          : (parts.length ? parts.join(parts.length > 2 ? ', ' : ' and ').replace(/, ([^,]+)$/, ' and $1') + '.' : '') + (!ex.all && und ? ' ' + this.plural(und, 'clip') + (und === 1 ? ' is' : ' are') + ' still undecided and ' + (und === 1 ? 'stays' : 'stay') + ' out.' : '') + (!ex.all && !ex.maybes && gate.m ? ' Maybes are left out.' : '');
         v.exFcpSub = (this.exHostApi() ? 'What Save writes.' : 'What Download gives you.') + ' The clip files are never copied or changed.'; }
       v.cutOn = markN.cut > 0; v.cutLine = v.cutOn ? this.plural(markN.cut, 'cut clip') + ' · ' + this.fmtB(markB.cut) + ' you can free' : 'no cut clips yet'; v.cutFg = v.cutOn ? '#EFECE6' : '#5B5854'; v.cutDot = v.cutOn ? MK.cut : 'rgba(239,236,230,0.18)';
       v.cutCopy = this.cutCopy; v.cutSave = this.cutSave; v.cutSayOn = !!st.cutSay; v.cutSay = st.cutSay ? st.cutSay.t : ''; v.cutSayC = st.cutSay && st.cutSay.bad ? '#FFD27A' : '#A9D18E';
