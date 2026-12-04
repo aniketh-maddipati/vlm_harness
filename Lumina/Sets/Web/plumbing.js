@@ -128,7 +128,7 @@
     HOOKS.filter(k => typeof window[k] !== 'function').map(k => 'window.' + k));
   // The native read (below) repeats the page's onDir and readOne step for step. When a design sync
   // changes either, the contract check reports it so the repeat gets reviewed; the app keeps working.
-  const ONDIR = 1924482573;   // readOne carries the AF point (af, Sony 0x2027); the native read does the same
+  const ONDIR = 3096754345;   // readOne carries the colours (col, measure's hue shares + warmth); the native read does the same
   const fnv = t => { let h = 0x811c9dc5; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 0x01000193); } return h >>> 0; };
   const readHash = logic => {
     const proto = logic && Object.getPrototypeOf(logic);
@@ -513,7 +513,7 @@
     // The faces in a photo, for the burst pass's close-ups (every build), on its embedded preview (never a RAW decode),
     // found by Vision on the Mac. Takes a photo path; resolves to a list, largest first: [{box: [x, y, w, h] (fractions of
     // the upright photo from its top left), quality (Vision's capture quality, 0 … 1, absent when it gave none), roll, yaw
-    // (degrees)}]. An empty list is a photo with no face; null when the photo wasn't read here or its preview can't be read.
+    // (degrees), eyes (how open), smile (0 … 1; 0.6 and over when Core Image calls it a smile)}]. An empty list is a photo with no face; null when the photo wasn't read here or its preview can't be read.
     // Nobody is recognised; the Mac keeps the boxes with the shoot (faces.json) so a burst seen once opens at once.
     faces: rel => {
       const P = previewAt.get(String(rel));
@@ -1279,7 +1279,7 @@ ${GLOSS}`;
       // The large view gets the Mac's upright preview by URL: never held by the page.
       // sm / smPx: the small tier, for tiles that need no more than SMALL_W device px (the page's tile source).
       if (small) Object.assign(baseP, { sm: URL.createObjectURL(small), smPx: SMALL_W });
-      return Object.assign(baseP, { portrait, srcPx, dhash: me.dhash, lum: me.lum, focus: me.focus, spot: me.spot, clip: me.clip, hi: me.hi, src: URL.createObjectURL(tb), lg: pq ? media('preview', pq) : URL.createObjectURL(blob) });
+      return Object.assign(baseP, { portrait, srcPx, dhash: me.dhash, lum: me.lum, col: me.col, focus: me.focus, spot: me.spot, clip: me.clip, hi: me.hi, src: URL.createObjectURL(tb), lg: pq ? media('preview', pq) : URL.createObjectURL(blob) });
     };
 
     // Grid thumbnails (data, not UI). The page makes them 360 px wide at JPEG 0.82 for its own measure
