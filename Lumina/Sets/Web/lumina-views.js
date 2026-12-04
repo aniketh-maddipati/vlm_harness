@@ -176,6 +176,9 @@
     clipped: p => p.clip == null ? 'not measured' : pct(p.clip) + ' clipped'
   };
   const ONLYF = { blown: p => !!p.blown, soft: p => !!p.soft, sharp: p => p.sharp != null && !p.soft && p.sharp >= 0.5, people: p => !!p.people || (p.faces || 0) > 0, 'eyes-shut': p => !!p.shut, kept: p => !!p.kept, unkept: p => !p.kept, stacked: p => p.burst != null };
+  // an ask that finds nothing still answers, with a count of what was looked at (never a match it did not find): which photos a filter could judge
+  const READ = { blown: p => p.clip != null || p.blown, soft: p => p.sharp != null || p.soft, sharp: p => p.sharp != null || p.soft, people: p => p.faces != null || p.people, 'eyes-shut': p => !!p.eyesRead || p.shut };
+  const NONE = { blown: 'nothing blown found', soft: 'nothing soft found', sharp: 'nothing sharp found', people: 'no one found', 'eyes-shut': 'no closed eyes found', kept: 'no keepers yet', unkept: 'everything here is kept', stacked: 'no stacks found' };
   const ONLY_WORD = { blown: 'blown', soft: 'soft', sharp: 'sharp', people: 'with people', 'eyes-shut': 'eyes shut', kept: 'kept', unkept: 'not kept', stacked: 'in stacks' };
   function groupKey(g, p) {
     if (g === 'hour') { const h = hourOf(p.t); return h == null ? ['?', 'no time'] : [h, hh(h) + '–' + hh((h + 1) % 24)]; }
@@ -196,7 +199,7 @@
 
   // one group's sections over ids (kept in the order given): ranked groups in their fixed order, hours by the clock, the rest by their first photo
   function groupBy(g, ids, byM, L, inner) { const M = new Map(); ids.forEach(id => { const [k, name] = groupKey(g, byM.get(id)); const key = String(k); if (!M.has(key)) M.set(key, { name, ids: [], k }); M.get(key).ids.push(id); });
-    const G = [...M.values()]; if (g === 'hour' || L === 'timeline' || RANKED.includes(g)) G.sort((a, b) => (a.k === '?') - (b.k === '?') || (a.k < b.k ? -1 : a.k > b.k ? 1 : 0));
+    const G = [...M.values()]; const t0 = x => Math.min(...x.ids.map(id => KEY.time(byM.get(id)))); if (g === 'moment' || g === 'burst' || g === 'place') G.sort((a, b) => t0(a) - t0(b)); else if (g === 'hour' || L === 'timeline' || RANKED.includes(g)) G.sort((a, b) => (a.k === '?') - (b.k === '?') || (a.k < b.k ? -1 : a.k > b.k ? 1 : 0));
     return G.map(x => ({ name: x.name, ids: x.ids })); }
   // a section's own time span: the break in the time axis says where each section sits in the day
   const spanOf = (ids, byM) => { const T = ids.map(id => byM.get(id).t).filter(t => t != null).sort((a, b) => a - b); if (!T.length) return ''; const a = clock(T[0]), b = clock(T[T.length - 1]); return a === b ? a : a + '–' + b; };
@@ -212,6 +215,7 @@
     else base = (W.shown && W.shown.length ? W.shown : P.map(p => p.id)).map(String).filter(id => byM.has(id));
     let ids = base.slice();
     { const G = isObj(on) ? on.ids : s.sections ? s.sections.flatMap(x => x.ids) : null; const at = new Map((G || []).map((id, i) => [String(id), i])); byM.forEach((p, id) => { p._at = at.has(id) ? at.get(id) : null; }); }
+    const looked = base.length, read = s.only && READ[s.only] ? base.filter(id => READ[s.only](byM.get(id))).length : looked;
     if (s.only) ids = ids.filter(id => ONLYF[s.only](byM.get(id)));
     const order = s.order || DEF_ORDER[L] || (s.only === 'blown' ? 'clipped' : 'time'), dir = s.dir || (order === 'time' || order === 'given' ? 'asc' : 'desc');
     const pos = new Map(ids.map((id, i) => [id, i]));
@@ -222,10 +226,15 @@
     let sections = null;
     if (s.sections) { const seen = new Set(); sections = s.sections.map(x => ({ name: x.name, ids: x.ids.map(String).filter(id => byM.has(id) && !seen.has(id) && (seen.add(id), true)), fold: !!x.fold })).filter(x => x.ids.length); ids = sections.flatMap(x => x.ids); }
     else if (s.group && L !== 'pairs') { sections = groupBy(s.group, ids, byM, L);
-      if (s.sub) sections = sections.flatMap(x => { const G = groupBy(s.sub, x.ids, byM, 'clusters', true); return G.length < 2 ? [x] : G.map(y => ({ name: x.name + ' · ' + y.name, ids: y.ids })); });
-      if (sections.length > LIMIT.sections) { const keep = new Set(sections.slice().sort((a, b) => b.ids.length - a.ids.length).slice(0, LIMIT.sections - 1)), rest = sections.filter(g => !keep.has(g)); sections = sections.filter(g => keep.has(g)); sections.push({ name: 'the rest · ' + rest.length + ' more ' + GROUP_WORD[s.sub || s.group] + (rest.length === 1 ? '' : 's'), ids: rest.flatMap(g => g.ids) }); } }
-    // per: the best few of each section (by the order), the others set aside with the photos the view does not show
-    if (sections && s.per && L !== 'pairs') { sections = sections.map(x => ({ ...x, ids: x.ids.slice().sort((a, b) => { const u = KEY[order](byM.get(a)), w = KEY[order](byM.get(b)); return u === w ? 0 : dir === 'asc' ? u - w : w - u; }).slice(0, s.per) })); }
+      if (s.sub) sections = sections.flatMap(x => { const G = groupBy(s.sub, x.ids, byM, 'clusters', true); return G.length < 2 ? [x] : G.map(y => ({ name: x.name + ' · ' + y.name, ids: y.ids })); }); }
+    // per: the best few shots of each section (by the order). A burst is one shot: the page shows a stack whole, so its frames come
+    // with it and are counted as shown; the others are set aside with the photos the view does not show
+    if (sections && s.per && L !== 'pairs') { const BF = new Map(); P.forEach(p => { if (p.burst != null) { const k = String(p.burst); if (!BF.has(k)) BF.set(k, []); BF.get(k).push(String(p.id)); } });
+      const better = (a, b) => { const u = KEY[order](byM.get(a)), w = KEY[order](byM.get(b)); return u === w ? 0 : dir === 'asc' ? u - w : w - u; };
+      sections = sections.map(x => { const U = new Map(); x.ids.forEach(id => { const b = byM.get(id).burst, k = b != null ? 'b' + b : id; if (!U.has(k) || better(id, U.get(k).top) < 0) U.set(k, { top: id, ids: b != null ? BF.get(String(b)) : [id] }); });
+        const take = [...U.values()].sort((a, b) => better(a.top, b.top)).slice(0, s.per), keep = new Set(take.flatMap(u => u.ids)); return { ...x, ids: x.ids.concat(take.flatMap(u => u.ids)).filter((id, j, A) => keep.has(id) && A.indexOf(id) === j).sort((a, b) => KEY.time(byM.get(a)) - KEY.time(byM.get(b))), shots: take.length }; }); }
+    // at most 8 sections: the smallest join "the rest" (each keeping its own best few under per)
+    if (sections && s.group && L !== 'pairs' && sections.length > LIMIT.sections) { const keep = new Set(sections.slice().sort((a, b) => b.ids.length - a.ids.length).slice(0, LIMIT.sections - 1)), rest = sections.filter(g => !keep.has(g)); sections = sections.filter(g => keep.has(g)); sections.push({ name: rest.length + ' more ' + GROUP_WORD[s.sub || s.group] + (rest.length === 1 ? '' : 's') + (s.per ? ' · the best of each' : ''), ids: rest.flatMap(g => g.ids) }); }
     if (sections && L !== 'pairs') ids = sections.flatMap(x => x.ids);
     if (L === 'pairs') { const g = s.group || 'burst', M = new Map(); ids.forEach(id => { const p = byM.get(id), k = g === 'moment' ? 'm' + p.moment : p.burst != null ? 'b' + p.burst : null; if (k == null) return; if (!M.has(k)) M.set(k, []); M.get(k).push(id); });
       const pr = [...M.values()].filter(a => a.length >= 2).slice(0, LIMIT.pairs).map((a, i) => { const two = a.slice().sort((x, y) => KEY.score(byM.get(y)) - KEY.score(byM.get(x))).slice(0, 2); return { name: 'pair ' + (i + 1) + ' · ' + clock(byM.get(two[0]).t), ids: two }; });
@@ -240,13 +249,13 @@
     // the reply line: what is shown, how, and the answer when the view answers a question (the first photo is the answer)
     const first = ids.length ? byM.get(ids[0]) : null, nm = p => p && p.name ? p.name : '';
     const head = L === 'pairs' ? sections.length + (sections.length === 1 ? ' pair' : ' pairs') + ' from ' + GROUP_WORD[s.group || 'burst'] + 's'
-      : sections ? (sections.length <= 4 && (RANKED.includes(s.group) || s.sections) ? sections.map(x => x.name + ' ' + x.ids.length).join(' · ') : sections.length + (sections.length === 1 ? ' group' : ' groups') + (s.group ? ' by ' + GROUP_WORD[s.group] + (s.sub ? ', then ' + GROUP_WORD[s.sub] : '') : '') + ' · ' + ids.length + (ids.length === 1 ? ' photo' : ' photos')) + (s.per ? ' · the best ' + (s.per === 1 ? 'one' : s.per) + ' of each' : '')
+      : sections ? (sections.length <= 4 && (RANKED.includes(s.group) || s.sections) ? sections.map(x => x.name + ' ' + x.ids.length).join(' · ') : sections.length + (sections.length === 1 ? ' group' : ' groups') + (s.group ? ' by ' + GROUP_WORD[s.group] + (s.sub ? ', then ' + GROUP_WORD[s.sub] : '') : '') + ' · ' + ids.length + (ids.length === 1 ? ' photo' : ' photos')) + (s.per ? ' · the best ' + (s.per === 1 ? 'shot' : s.per + ' shots') + ' of each' : '')
       : ids.length + (ids.length === 1 ? ' photo' : ' photos') + (s.only ? ' ' + ONLY_WORD[s.only] : '') + ' · ' + LAYOUT_WORD[L];
     const ans = !first || L === 'pairs' ? '' : order === 'sharpness' && first.sharp != null ? nm(first) + (dir === 'asc' ? ' softest' : ' sharpest') + ' · focus ' + Math.round(first.sharp * 100)
       : order === 'clipped' && first.clip != null && dir === 'desc' ? nm(first) + ' most clipped · ' + pct(first.clip) : order === 'faces' && first.faces != null ? nm(first) + ' · ' + WHY.faces(first)
       : order === 'score' && L === 'compare' ? nm(first) + ' first' : '';
     const note = s.group === 'person' ? 'no names yet: by faces' : s.group === 'place' ? 'places by scene' : '';
-    const say = !ids.length ? 'no photos ' + (s.only ? ONLY_WORD[s.only] : 'for this view') + ' · nothing changed' : [head, (order !== 'time' || L === 'timeline' || dir === 'desc') && !(sections && L !== 'pairs' && !s.per) ? orderWord(order, dir) : '', sections ? '' : ans, note, aside ? aside + ' set aside' : ''].filter(Boolean).join(' · ');
+    const say = !ids.length ? (s.only ? NONE[s.only] : 'no photos for this view') + ' · ' + (read === looked ? looked + ' checked' : read + ' of ' + looked + ' checked') + ' · the canvas as it was' : [head, (order !== 'time' || L === 'timeline' || dir === 'desc') && !(sections && L !== 'pairs' && !s.per) ? orderWord(order, dir) : '', sections ? '' : ans, note, aside ? aside + ' set aside' : ''].filter(Boolean).join(' · ');
     return { spec: s, fixed: R.fixed, layout: L, ids, sections, order, dir, overlays: ov, draw, words, flaws, caption: s.caption || '', count: ov.includes('count'), aside, say, empty: !ids.length };
   }
 
@@ -356,7 +365,7 @@
         const sc = LA && LA.pickScore ? LA.pickScore({ ...a, ...(j ? { focus: j.focus, hi: j.hi, shut: j.shut, subSharp: j.s, expo: j.expo } : {}) }) : null;
         return { id, name: (root.LuminaV4 && LuminaV4.fmt ? LuminaV4.fmt.base(p.file) : p.file), t: p.notime || isNaN(t) ? null : t, sharp: a.sharp != null ? a.sharp : null, faces: a.faces != null ? a.faces : null, clip: p.nopv || p.unread ? null : p.clip != null ? p.clip : null,
           score: sc, lens: p.lens || (p.fl ? p.fl + ' mm' : null), row: p.mi, rowName: r && r.m ? String(r.m.time || '').slice(0, 40) : '', burst: g && g.frames.length > 1 ? p.gid : null, kept: s.marks[id] === 'keep' && !s.flags[id],
-          people: !!a.people, tags: a.tags || [], dark: !!(j && (j.expo === 'lift' || j.expo === 'grain')), shut: j ? j.shut === true : false, soft: !!(p.soft || (j && j.focus === 'behind') || (a.sharp != null && a.sharp < SOFT)), blown: !!((j && j.hi && j.hi !== 'none') || (!p.nopv && !p.unread && (p.clip || 0) >= BLOWN)), flaws: words.length ? words : pageFlaws(p, a) }; });
+          people: !!a.people, eyesRead: !!(j && (j.shut === true || j.shut === false)), tags: a.tags || [], dark: !!(j && (j.expo === 'lift' || j.expo === 'grain')), shut: j ? j.shut === true : false, soft: !!(p.soft || (j && j.focus === 'behind') || (a.sharp != null && a.sharp < SOFT)), blown: !!((j && j.hi && j.hi !== 'none') || (!p.nopv && !p.unread && (p.clip || 0) >= BLOWN)), flaws: words.length ? words : pageFlaws(p, a) }; });
       return { photos, shown, these, here }; },
     // the view: an arrangement of the page (bands, or one ordered set), or its side-by-side pane, or its one-at-a-time view; and one element
     // with the overlays. One undo entry holds the arrangement and the elements as they were; esc takes the view away in one press.
@@ -372,10 +381,10 @@
       // and is whole again on esc; a set the view picks out in time order is one band; the photos it leaves out fold into the last band, set aside
       const flat = !plan.sections && (L === 'strip' || plan.order !== 'time' || plan.dir !== 'asc'), bands = plan.sections ? plan.sections : !flat && plan.aside ? [{ name: lab, ids: plan.ids, span: spanOfIds(this, plan.ids) }] : null;
       if (L === 'big' || L === 'compare') {}
-      else if (bands) ok = this.cvArrange({ bands: bands.map(x => ({ name: x.name, ids: x.ids })), label: lab });
+      else if (bands) ok = this.cvArrange({ bands: bands.map(x => ({ name: x.name, ids: x.ids, loud: true })), label: lab });
       else ok = this.cvArrange(!flat ? { ids: plan.ids, label: lab } : { ids: plan.ids, groupBy: 'none', orderBy: 'sharp', label: lab });
       let step = null; if (ok && arranged) { const c = this._cvP || this.state.cv; step = c && c.steps[c.at]; if (step) { Object.defineProperty(step, '_vw', { value: tag, configurable: true }); Object.defineProperty(step, '_vwOrd', { value: !bands, configurable: true });
-        const B = step.bands, last = B && B[B.length - 1], off = {}; (bands || []).forEach((x, k) => { if (x.fold && B && B[k]) off[k] = true; }); if (last && last.rest) { last.name = 'set aside'; off[B.length - 1] = true; } if (Object.keys(off).length) { step.bandOff = { ...(step.bandOff || {}), ...off }; this.cvSet(this.state.cv, true); } } }
+        const B = step.bands, last = B && B[B.length - 1], off = {}; (bands || []).forEach((x, k) => { if (x.fold && B && B[k]) off[k] = true; }); if (last && last.rest) { last.name = 'set aside'; last.loud = true; off[B.length - 1] = true; }   /* loud in its quiet grey: seen at a glance, read as the rest */ if (Object.keys(off).length) { step.bandOff = { ...(step.bandOff || {}), ...off }; this.cvSet(this.state.cv, true); } } }
       if (!ok) { const why = 'that view does not fit here'; this.say(why); return { ok: false, why, said: [why] }; }
       if (bands) bands.slice(0, LIMIT.sections).forEach((x, k) => { if (x.span && !String(x.name).includes(x.span)) els.push({ op: 'el', kind: 'pill', id: 'vw-n' + k, tag, at: 'band:' + k, text: x.span }); });
       else if (flat && plan.aside && arranged) els.push({ op: 'el', kind: 'pill', id: 'vw-aside', tag, at: 'row:' + plan.ids[0], text: plan.aside + ' set aside · esc brings them back' });
@@ -383,7 +392,7 @@
       if (plan.draw.length) els.push({ op: 'el', kind: 'view', id: 'vw-ov', tag, ids: plan.draw, ov: plan.overlays.filter(o => PIXEL.includes(o)), words: plan.words, flaws: plan.flaws });
       this._elFor = this.real || this._sample || null; (this._vwT = this._vwT || {})[tag] = { tag, arranged, spec: plan.spec, layout: L, prev, base }; this._vwTv = L === 'big' ? tag : null;
       const c0 = arranged && this.cellIdOf ? this.cellIdOf(plan.ids[0]) || plan.ids[0] : null;
-      this.setState(S => ({ els: EL.concat(els).length ? EL.concat(els) : null, sel: {}, ...(arranged ? { unf: true, open: null, ...(c0 ? { cur: plan.ids[0] } : {}) } : {}), undo: [...S.undo.slice(-99), { label: plan.say.slice(0, 60), st: { els: prev.els, cv: prev.cv, unf: prev.unf, sel: prev.sel } }], redo: [] }), () => { this.elTick && this.elTick(); if (arranged) { const el = this.scrollRef && this.scrollRef.current; if (el) el.scrollTop = 0; } });
+      this.setState(S => ({ els: EL.concat(els).length ? EL.concat(els) : null, sel: {}, ...(arranged ? { unf: !plan.spec.per /* per: a shot is one tile, a burst its folded stack */, open: null, ...(c0 ? { cur: plan.ids[0] } : {}) } : {}), undo: [...S.undo.slice(-99), { label: plan.say.slice(0, 60), st: { els: prev.els, cv: prev.cv, unf: prev.unf, sel: prev.sel } }], redo: [] }), () => { this.elTick && this.elTick(); if (arranged) { const el = this.scrollRef && this.scrollRef.current; if (el) el.scrollTop = 0; } });
       this.say(plan.say); return { ok: true, said: [plan.say], plan }; },
     // esc: the view goes in one press (its elements and its arrangement), before esc does anything else; not a step
     // the view on screen now, or null: by its elements' tag, else the arrangement's step, else the one-at-a-time view it opened

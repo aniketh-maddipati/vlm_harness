@@ -81,7 +81,9 @@ ok('timeline: by hour, in time order',c.sections.map(s=>s.name).join('|')==='14:
 c=V.compile({v:1,layout:'pairs',on:'all'},W);
 ok('pairs: the best two of each burst',c.sections.length===1&&c.ids.join()==='p4,p5',c);
 c=V.compile({v:1,layout:'grid',on:'all',only:'eyes-shut'},W);
-ok('nothing to show: no view, said so',c.empty&&/nothing changed/.test(c.say),c);
+ok('nothing found: no view, a counted reply (only what could be read counts as checked)',c.empty&&c.say==='no closed eyes found · 0 of 12 checked · the canvas as it was',c.say);
+c=V.compile({v:1,layout:'grid',on:'all',only:'eyes-shut'},{...W,photos:P.map(p=>({...p,eyesRead:true}))});
+ok('…every photo read: "no closed eyes found · 12 checked"',c.empty&&/^no closed eyes found · 12 checked/.test(c.say),c.say);
 c=V.compile({v:1,layout:'grid',on:'all',order:'sharpness',dir:'asc',n:3,overlays:['why']},W);
 ok('softest first, the first 3',c.ids.join()==='p7,p3,p9'&&/softest first/.test(c.say),c);
 c=V.compile({v:1,layout:'clusters',on:'all',group:'hour',n:4},W);
@@ -100,7 +102,9 @@ ok('a sort of these: the others are set aside (counted, never dropped)',c.ids.le
 c=V.compile({v:1,layout:'clusters',on:'all',group:'subject'},{...W,photos:P.map((p,i)=>({...p,tags:i===0?['interior_room']:i===4?['hand','textile']:[]}))});
 ok('people · details · venue: faces make people, Vision labels make the venue',c.sections.map(s=>s.name+':'+s.ids.join('+')).join('|').startsWith('people:')&&c.sections.some(s=>s.name==='venue'&&s.ids.join()==='p0')&&c.sections.some(s=>s.name==='details'&&s.ids.includes('p4')),c.sections);
 c=V.compile({v:1,layout:'clusters',on:'all',group:'hour',order:'score',per:2},W);
-ok('per: the best 2 of each hour, the rest set aside',c.sections.every(s=>s.ids.length===2)&&c.aside===8&&/the best 2 of each/.test(c.say),c);
+ok('per: the best 2 shots of each hour (a burst is one shot and comes whole), the rest set aside',c.sections.map(s=>s.ids.join('+')).join('|')==='p0+p3+p4+p5|p8+p10'&&c.sections.every(s=>s.shots===2)&&c.aside===6&&/the best 2 shots of each/.test(c.say),c);
+c=V.compile({v:1,layout:'clusters',on:'all',group:'moment',order:'score',per:1},{...W,photos:P.map((p,i)=>({...p,row:i}))});
+ok('moments in time order, per before the 8-section merge: the rest keeps the best of each',c.sections.length===8&&c.sections[0].ids[0]==='p0'&&/the best of each/.test(c.sections[7].name)&&c.sections[7].ids.length>1,c.sections.map(s=>s.name+':'+s.ids.join('+')));
 c=V.compile({v:1,layout:'clusters',on:'all',group:'lens',sub:'focus'},W);
 ok('nested once: lens · focus',c.sections.map(s=>s.name).join('|')==='24 mm · sharp|24 mm · soft|85 mm · sharp|85 mm · soft'||c.sections.every(s=>/mm( · (sharp|soft))?$/.test(s.name)),c.sections.map(s=>s.name));
 ok('a sub with no group, or the same as the group, is mended',V.nearest({v:1,layout:'grid',sub:'focus'}).spec.group==='focus'&&!V.nearest({v:1,layout:'clusters',group:'hour',sub:'hour'}).spec.sub,[V.nearest({v:1,layout:'grid',sub:'focus'}),V.nearest({v:1,layout:'clusters',group:'hour',sub:'hour'})]);

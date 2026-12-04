@@ -13,12 +13,15 @@ const shoot = process.argv[2]; if (!shoot || !fs.existsSync(shoot)) { console.er
 const out = process.argv[3] || path.join(os.homedir(), 'LuminaEvidence/canvas-views/gallery'); fs.mkdirSync(out, { recursive: true });
 for (const f of fs.readdirSync(out)) if (/\.png$|\.json$/.test(f)) fs.rmSync(path.join(out, f));
 const facesFile = process.argv[4] || [path.join(os.homedir(), 'LuminaEvidence/canvas-views/mehendi-tags.json'), path.join(os.homedir(), 'LuminaEvidence/canvas-views/mehendi-faces.json')].find(f => fs.existsSync(f));
-const W = 1440, H = 900, browser = await pw.chromium.launch(), bridge = new Bridge();
+// CV_ONLY=04,05,… (numbers or names) renders just those, CV_H=<px> a taller window, CV_ZOOM=<n> smaller tiles (a whole sorted view: CV_H=3200 CV_ZOOM=3), no contact sheet
+const ONLY = process.env.CV_ONLY ? new Set(process.env.CV_ONLY.split(',').map(x => x.trim()).filter(Boolean)) : null;
+const W = 1440, H = +process.env.CV_H || 900, browser = await pw.chromium.launch(), bridge = new Bridge();
 const files = fs.readdirSync(shoot).filter(f => /\.arw$/i.test(f) && !f.startsWith('._')).sort();
 if (facesFile && fs.existsSync(facesFile)) { const F = JSON.parse(fs.readFileSync(facesFile, 'utf8')), base = path.basename(shoot); bridge.tags = {};
   // {file: faces} or {file: {faces, labels}} (Vision's face rectangles and scene labels, as SetsTags gives them)
   for (const f of files) if (F[f] != null) { const o = typeof F[f] === 'number' ? { faces: F[f], labels: [] } : F[f]; bridge.tags[base + '/' + f] = { labels: o.faces > 0 ? [...new Set(o.labels.concat(['people']))] : o.labels, faces: o.faces, text: [] }; } }
 const { page, errors } = await open(browser, bridge, { ask: true, size: [W, H] });
+page.setDefaultTimeout(+process.env.CV_TIMEOUT || 30000);   // CV_TIMEOUT=<ms>: at background priority on a busy Mac a screenshot can wait
 bridge.pending = shoot; await page.evaluate(() => __lumina.openFolder());
 await page.waitForFunction(n => { const l = __lumina.logic(); return l.real && l.real.length === n && !l.state.realLoad; }, files.length, { timeout: 240000 });
 await page.evaluate(() => { const l = __lumina.logic(); l.setView('cull'); l.setState({ tour: null }); });
@@ -26,6 +29,8 @@ const L = (f, a) => page.evaluate(f, a), wait = ms => page.waitForTimeout(ms);
 // let the page measure (sharpness, clipping) and read tags before the first view
 await page.waitForFunction(() => { const l = __lumina.logic(); return l.data.order.filter(id => l.data.byId[id].sharp != null).length >= l.data.order.length * 0.9; }, null, { timeout: 240000 }).catch(() => console.log('  (not every photo measured yet)'));
 await wait(3000);
+// CV_ZOOM=<n>: the grid's − key n times first (smaller tiles: a whole sorted view in one tall picture)
+for (let z = 0; z < (+process.env.CV_ZOOM || 0); z++) { await page.keyboard.press('Minus'); await wait(250); }
 const D = await L(() => { const l = __lumina.logic(), G = Object.values(l.data.G), B = l.data.byId; return { order: l.data.order.slice(), stacks: G.filter(g => g.frames.length > 1).sort((a, b) => b.frames.length - a.frames.length).map(g => g.frames.map(f => f.id)),
   faces: Object.fromEntries((l.askItems() || []).map(a => [a.id, a.faces])), name: Object.fromEntries(l.data.order.map(id => [id, B[id].file])) }; });
 console.log(files.length + ' photos · ' + D.stacks.length + ' stacks · faces read on ' + Object.values(D.faces).filter(v => v != null).length);
@@ -97,7 +102,7 @@ const V = [
 const rows = [];
 let i = 0;
 for (const [name, what, sel] of V) {
-  i++; const nn = String(i).padStart(2, '0');
+  i++; const nn = String(i).padStart(2, '0'); if (ONLY && !ONLY.has(nn) && !ONLY.has(name)) continue;
   await L(() => { const l = __lumina.logic(); if (l.state.tv) l.tvClose(true); if (l.vwEsc) l.vwEsc(); if (l.elEsc) l.elEsc(); try { window.luminaCanvas.reset(); } catch (_) {} l.setState({ sel: {}, ov: null }); }); await wait(400);
   if (sel && sel.length) await L(ids => { const l = __lumina.logic(); l.setState({ sel: Object.fromEntries(ids.map(id => [id, true])), cur: l.cellIdOf(ids[0]) || ids[0] }); }, sel);
   const r = await L(([what]) => { const LV = window.LuminaViews, l = __lumina.logic();
@@ -115,6 +120,7 @@ for (const [name, what, sel] of V) {
   rows.push({ n: nn, name, via: r.via, spec: r.spec || null, fixed: r.fixed || [], ok: r.ok, say: r.say || r.ask || (r.none ? 'no view read' : ''), ...st, escBack: back, file });
   console.log(nn + ' ' + name.padEnd(28) + (r.ok ? 'ok ' : '-- ') + (back ? 'esc ok  ' : 'ESC LEFT ') + (r.say || r.ask || (r.none ? 'no view read' : '')).slice(0, 90) + (r.fixed && r.fixed.length ? '  [' + r.fixed.join('; ') + ']' : ''));
 }
+if (ONLY) { console.log(rows.length + ' views · ' + rows.map(r => path.join(out, r.file)).join('\n  ')); await browser.close(); process.exit(0); }
 fs.writeFileSync(path.join(out, 'index.json'), JSON.stringify({ shoot: path.basename(shoot), photos: files.length, at: new Date().toISOString(), rows, errors }, null, 1));
 // the contact sheet: 5 across, each with its number, name and the line's reply, drawn by the browser (this ffmpeg has no text)
 const cell = r => `<figure><img src="${r.file}"><figcaption><b>${r.n} ${r.name}</b><br>${String(r.say || '').replace(/[<>&]/g, '')}</figcaption></figure>`;

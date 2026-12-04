@@ -86,7 +86,7 @@ the line's question cards offer.
 | overlay **histogram** | a 32-bin luminance histogram, bottom left | the `view` element |
 | overlay **why** | one word for the photo's place in the order ("focus 95", "8.4 % clipped", "3 faces", "14:41") | the `view` element |
 | overlay **flaws** | the judged words that are faults (focus missed, eyes shut, blown), else the page's (clipped %, soft) | the `view` element |
-| overlay **count** | each section's divider carries its count ("sharp · 14"); a pill beside it gives the section's time span | the page's band divider; `pill` elements at `band:k` |
+| overlay **count** | each section's divider (loud: 15 px, weight 600, a 24 px gap above, so a section reads at a quarter size) carries its count ("sharp · 14"); a pill beside it gives the section's time span | the page's band divider; `pill` elements at `band:k` |
 | overlay **caption** | one line on the first band or photo | a `caption` element |
 | **sections** | named bands, each folds on its divider's click | `cvArrange({bands})` |
 | **set aside** | the photos the view leaves out: the last band, renamed "set aside" and folded (`step.bandOff`); for a view in its own order a pill "N set aside · esc brings them back" | `cvArrange({bands})` · `pill` at `row:` |
@@ -119,7 +119,9 @@ once from the photo's own preview (`LuminaMeasure.measure(img, 360, {masks: true
 lists each repair (`fixed`); it always returns a valid view, `{v:1, layout:'grid'}` at worst (not an object, an array, a
 string of HTML). The gallery's last two views show it.
 
-An empty view (nothing blown, no eyes shut) changes nothing and says so: "no photos blown · nothing changed".
+An empty view changes nothing on the canvas but always answers, with a count of what it looked at and never a match it did
+not find: "no closed eyes found · 236 checked · the canvas as it was" ("· 120 of 236 checked" when only 120 photos' eyes
+were read). The ask stays in the line's history.
 
 ---
 
@@ -153,10 +155,10 @@ new arrangement by hand (a group, a move, a find) drops the overlays and leaves 
 
 | file | lines | what |
 |---|---|---|
-| `Lumina Sets v12.dc.html` | 2 | `<script src="./lumina-views.js">` after lumina-canvas.js; `vwGo(a)` before `cpGo(a)` in `askGo` |
+| `Lumina Sets v12.dc.html` | 2 + 4 changed | `<script src="./lumina-views.js">` after lumina-canvas.js; `vwGo(a)` before `cpGo(a)` in `askGo`; a **loud** band divider (a view's sections): the two divider templates take `divH` / `divFs` / `divFw`, the row height (`dv` 60 instead of 36), the row's fields (15 px, weight 600, `#EFECE6`: the page's own header style). A band without `loud` draws as before |
 | `Lumina/Sets/Core/SetsSchemeHandler.swift` · `LuminaLogicTests/SetsPageBytesTests.swift` | 1 + 1 (+1 doc line) | `lumina-views.js` in both `pageFiles` lists and the byte test (coordinator's OK 2026-12-04) |
 | `Scripts/page_files.sh` | 2 | `VIEWS=lumina-views.js` in the page files |
-| `lumina-canvas.js` | 4 | `escBack`: `vwEsc` first · `elNode`: a kind with `node()` draws itself · `elPlaceAll`: a kind with `place()` places itself · `cvOrd`: a step with `_vwOrd` keeps its ids' order |
+| `lumina-canvas.js` | 4 + 2 changed | `cvBands` and `cvRows` carry a band's `loud` flag to its divider; and | `escBack`: `vwEsc` first · `elNode`: a kind with `node()` draws itself · `elPlaceAll`: a kind with `place()` places itself · `cvOrd`: a step with `_vwOrd` keeps its ids' order |
 
 lumina-views.js installs itself by wrapping `LuminaCanvas.install`: it adds `CV_OPS.vw`, `CV_ELEMS.view` (not enumerable: only `vw` lays it, so it stays off the element catalogue) and five methods
 (`vwRender`, `vwGo`, `vwEsc`, `vwCur`, `vwWorld`), refusing a name the page already has.
