@@ -3,7 +3,7 @@
 // view is always valid; compile is pure (ids, sections, the reply line); the rule table reads the asks that name a view and leaves
 // the rest to the line.
 import {createRequire} from 'node:module';
-const V=createRequire(import.meta.url)('./lumina-views.js');
+const V=createRequire(import.meta.url)('./lumina-views.js'); V.all=true;   // every view on (the gallery's dev flag); the ship gate is tested at the end
 const canon=x=>JSON.stringify(x,(k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(q=>[q,v[q]])):v);
 let bad=0, n=0; const ok=(name,c,got)=>{ n++; console.log(c?'ok  ':'FAIL',name); if(!c){ bad++; console.log('  got',JSON.stringify(got)); } };
 
@@ -164,4 +164,22 @@ const LV=globalThis.luminaViews;
 ok('luminaViews: schema, validate, render, catalog',!!LV&&LV.schema===V.SCHEMA&&typeof LV.render==='function'&&LV.catalog().length>=12,Object.keys(LV||{}));
 ok('every catalogue view is valid and says what it is for',LV.catalog().every(x=>V.validate(x.spec).ok&&x.name&&x.use),LV.catalog().filter(x=>!V.validate(x.spec).ok));
 ok('luminaViews.validate: an invalid spec gets its nearest valid view',(r=>!r.ok&&r.errs.length&&V.validate(r.nearest).ok&&r.fixed.length)(LV.validate({v:1,layout:'compare',group:'hour'})),LV.validate({v:1,layout:'compare',group:'hour'}));
+// ——— the ship gate (owner 2026-12-04: 04 and 05 first): with the flag off only the sorts by focus and by subject read, list and render
+V.all=false;
+const G=q=>V.fromText(q,{these:[]});
+ok('shipped: "sort these by how sharp", "people vs details vs venue"',G('sort these by how sharp').spec.group==='focus'&&G('people vs details vs venue').spec.group==='subject',[G('sort these by how sharp'),G('people vs details vs venue')]);
+['which is sharpest?',"what's blown?",'did I get every aunt?','show them by lens','best of each moment side by side','the retakes side by side','make a view','group by person then by focus','top 2 of each burst'].forEach(q=>ok('off: "'+q+'" reads nothing (the line\'s)',G(q)===null,G(q)));
+ok('"sort these" asks between the two shipped sorts only',G('sort these').choices.join()==='sharp · soft,people · details · venue',G('sort these'));
+ok('catalogue: the two shipped views only',LV.catalog().map(x=>x.name).join()==='sharp · soft,people · details · venue',LV.catalog());
+ok('validate: an off view is not ok and has no nearest',(r=>!r.ok&&r.nearest===null&&!r.shipped)(LV.validate({v:1,layout:'compare',order:'sharpness'})),LV.validate({v:1,layout:'compare'}));
+ok('validate: a shipped view is ok',LV.validate({v:1,layout:'clusters',group:'focus',order:'sharpness',overlays:['count'],on:'these'}).ok);
+const sf={v:1,layout:'clusters',group:'focus',order:'sharpness',overlays:['count']}, GF=(q,l)=>(V.fromText(q,{these:[],last:l||sf})||{}).spec;
+ok('follow-up "only the sharp ones" / "just the soft" / "only people": one section, the rest set aside',GF('only the sharp ones').only==='sharp'&&GF('just the soft').only==='soft'&&GF('only people',{...sf,group:'subject'}).only==='people'&&V.shipped(GF('only the sharp ones')),[GF('only the sharp ones'),GF('just the soft')]);
+ok('follow-up "flip it": soft first, focus not measured still last',(c=>c.sections[0].name==='soft'&&c.sections[c.sections.length-1].name!=='sharp')(V.compile(GF('flip it'),{photos:P.map((p,i)=>i===11?{...p,sharp:null,soft:false}:p),shown:[],these:[]})),V.compile(GF('flip it'),W).sections.map(s=>s.name));
+ok('off follow-ups read nothing: "now by lens", "then by focus", "as a grid"',['now by lens','then by faces','as a grid','add histograms too'].every(q=>V.fromText(q,{these:[],last:sf})===null||V.shipped(V.fromText(q,{these:[],last:sf}).spec)),['now by lens','then by faces','as a grid'].map(q=>V.fromText(q,{these:[],last:sf})));
+{ const sb={v:1,layout:'clusters',group:'subject',overlays:['count']}, PS={...W,photos:P.map((p,i)=>({...p,tags:i===0?['interior_room']:i===4?['hand','textile']:[]}))}, f=GF('flip it',sb), n0=V.compile(sb,PS).sections.map(s=>s.name), n1=V.compile(f,PS).sections.map(s=>s.name);
+  ok('follow-up "flip it" on people · details · venue: the sections the other way round',f.dir==='desc'&&n1.join()===n0.slice().reverse().join()&&V.shipped(f),[n0,n1]); }
+c=V.compile({...sf,on:'all',only:'soft'},{photos:P.map(p=>({...p,soft:false})),shown:[],these:[]});
+ok('an empty sort answers with a count: "nothing soft found · 12 checked"',c.empty&&/^nothing soft found · 12 checked/.test(c.say),c.say);
+V.all=true;
 console.log(bad?bad+' of '+n+' FAILED':'all '+n+' ok'); process.exit(bad?1:0);

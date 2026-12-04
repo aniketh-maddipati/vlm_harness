@@ -16,6 +16,22 @@ or a diagram for an answer:
 | people vs details vs venue | three sections, the time axis broken per section |
 | best of each moment side by side | a section per moment with its best 3; the other frames set aside |
 
+**What ships** (owner 2026-12-04: "04 and 05 look right, ship those first"). Two views only, both sorts into sections:
+
+| view | typed, for example | follow-ups |
+|---|---|---|
+| sharp · soft (`group: focus`, `order: sharpness`) | sort these by how sharp · sharp vs soft · split them by focus · are any of these soft? | only the sharp ones · just the soft · all of them · flip it · back |
+| people · details · venue (`group: subject`) | people vs details vs venue · sort by subject · how much of this is venue? · any people in these? | only people · all of them · flip it · back |
+
+Every other view stays in the code, off: `shipped(spec)` holds the line (layout `clusters`, group `focus` or `subject`, no
+`sub` / `per` / `n` / `sections` / `caption` / `words`, `only` sharp / soft / people, overlays `count` / `why`). With it off,
+the rule table reads no other phrase (`fromText` answers null and the line goes on as before; "sort these" asks between the
+two only), `luminaViews.catalog()` lists the two, `luminaViews.validate` answers `ok: false` with no nearest for anything
+else, and `render` refuses it ("that view is not in this build yet"). `window.LUMINA_VIEWS_ALL = true` (or `LV.all`) turns
+every view back on: the gallery sets it, the fixture tests both. "back" / "go back" / "never mind" with a view up takes it
+away as esc does. An empty answer is counted: "nothing soft found · 3 checked · the canvas as it was". Battery:
+`~/LuminaEvidence/live-check/batteries/canvas-views.tsv`, 52 rows on these two.
+
 **Rules it keeps.**
 
 - The model (phase 2) emits a **typed view spec**: JSON checked against the grammar below. Never HTML, never code. Every

@@ -21,7 +21,8 @@ if (facesFile && fs.existsSync(facesFile)) { const F = JSON.parse(fs.readFileSyn
   // {file: faces} or {file: {faces, labels}} (Vision's face rectangles and scene labels, as SetsTags gives them)
   for (const f of files) if (F[f] != null) { const o = typeof F[f] === 'number' ? { faces: F[f], labels: [] } : F[f]; bridge.tags[base + '/' + f] = { labels: o.faces > 0 ? [...new Set(o.labels.concat(['people']))] : o.labels, faces: o.faces, text: [] }; } }
 const { page, errors } = await open(browser, bridge, { ask: true, size: [W, H] });
-page.setDefaultTimeout(+process.env.CV_TIMEOUT || 30000);   // CV_TIMEOUT=<ms>: at background priority on a busy Mac a screenshot can wait
+page.setDefaultTimeout(+process.env.CV_TIMEOUT || 30000);
+await page.evaluate(() => { window.LUMINA_VIEWS_ALL = true; });   // every view, shipped or not (the dev flag: the build ships only the two sorts, VIEWS.md "What ships")   // CV_TIMEOUT=<ms>: at background priority on a busy Mac a screenshot can wait
 bridge.pending = shoot; await page.evaluate(() => __lumina.openFolder());
 await page.waitForFunction(n => { const l = __lumina.logic(); return l.real && l.real.length === n && !l.state.realLoad; }, files.length, { timeout: 240000 });
 await page.evaluate(() => { const l = __lumina.logic(); l.setView('cull'); l.setState({ tour: null }); });

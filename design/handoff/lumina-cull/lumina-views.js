@@ -16,6 +16,7 @@
 // Motion: lumina-motion.js's springs when loaded (soft for the view coming in, snap for its words), else a short fade.
 (function (root) {
   'use strict';
+  const LV = { all: false };   // LuminaViews, filled in at the end
   const LAYOUTS = ['grid', 'strip', 'compare', 'pairs', 'timeline', 'clusters', 'big'];
   const GROUPS = ['moment', 'burst', 'person', 'lens', 'hour', 'place', 'focus', 'exposure', 'subject'];
   const ORDERS = ['time', 'sharpness', 'faces', 'score', 'clipped', 'given'];
@@ -175,7 +176,7 @@
     faces: p => p.faces == null ? 'faces ?' : p.faces === 1 ? '1 face' : p.faces + ' faces', score: p => p.score == null ? (p.sharp == null ? '' : 'focus ' + Math.round(p.sharp * 100)) : 'score ' + Math.round(p.score),
     clipped: p => p.clip == null ? 'not measured' : pct(p.clip) + ' clipped'
   };
-  const ONLYF = { blown: p => !!p.blown, soft: p => !!p.soft, sharp: p => p.sharp != null && !p.soft && p.sharp >= 0.5, people: p => !!p.people || (p.faces || 0) > 0, 'eyes-shut': p => !!p.shut, kept: p => !!p.kept, unkept: p => !p.kept, stacked: p => p.burst != null };
+  const ONLYF = { blown: p => !!p.blown, soft: p => !!p.soft, sharp: p => p.sharp != null && !p.soft, people: p => p.faces != null ? p.faces > 0 : !!p.people,   /* the same as the focus and subject sections */ 'eyes-shut': p => !!p.shut, kept: p => !!p.kept, unkept: p => !p.kept, stacked: p => p.burst != null };
   // an ask that finds nothing still answers, with a count of what was looked at (never a match it did not find): which photos a filter could judge
   const READ = { blown: p => p.clip != null || p.blown, soft: p => p.sharp != null || p.soft, sharp: p => p.sharp != null || p.soft, people: p => p.faces != null || p.people, 'eyes-shut': p => !!p.eyesRead || p.shut };
   const NONE = { blown: 'nothing blown found', soft: 'nothing soft found', sharp: 'nothing sharp found', people: 'no one found', 'eyes-shut': 'no closed eyes found', kept: 'no keepers yet', unkept: 'everything here is kept', stacked: 'no stacks found' };
@@ -188,7 +189,7 @@
     if (g === 'moment') return [p.moment, 'moment · ' + clock(p.t)];
     if (g === 'focus') return p.soft ? [1, 'soft'] : p.sharp == null ? [2, 'focus not measured'] : [0, 'sharp'];
     if (g === 'exposure') return p.blown ? [0, 'blown'] : p.dark ? [1, 'dark'] : p.clip == null && p.sharp == null ? [3, 'not measured'] : [2, 'well exposed'];
-    if (g === 'subject') { if (p.faces != null ? p.faces > 0 : p.people) return [0, 'people'];   /* a face, not Vision's people label (it names hands at work too: those are details) */ const T = p.tags || []; if (T.some(x => VENUE.test(x))) return [2, 'venue']; return T.length || p.faces === 0 ? [1, T.length ? 'details' : 'no one in frame'] : [3, 'not read yet']; }
+    if (g === 'subject') { if (p.faces != null ? p.faces > 0 : p.people) return [0, 'people'];   /* a face, not Vision's people label (it names hands at work too: those are details) */ const T = p.tags || []; if (T.some(x => VENUE.test(x))) return [2, 'venue']; return T.length ? [1, 'details'] : p.faces === 0 ? [1.5, 'no one in frame'] : [3, 'not read yet']; }   /* one name per key, so the order never renames a section */
     if (g === 'person') { const f = p.faces; return f == null ? ['?', 'faces not read'] : f === 0 ? [0, 'no one'] : f === 1 ? [1, 'one person'] : f === 2 ? [2, 'two people'] : [3, 'groups of 3+']; }
     return ['all', 'all'];
   }
@@ -227,6 +228,8 @@
     if (s.sections) { const seen = new Set(); sections = s.sections.map(x => ({ name: x.name, ids: x.ids.map(String).filter(id => byM.has(id) && !seen.has(id) && (seen.add(id), true)), fold: !!x.fold })).filter(x => x.ids.length); ids = sections.flatMap(x => x.ids); }
     else if (s.group && L !== 'pairs') { sections = groupBy(s.group, ids, byM, L);
       if (s.sub) sections = sections.flatMap(x => { const G = groupBy(s.sub, x.ids, byM, 'clusters', true); return G.length < 2 ? [x] : G.map(y => ({ name: x.name + ' · ' + y.name, ids: y.ids })); }); }
+    // flip: a ranked sort's sections the other way round (soft before sharp), the ones not measured or read still last
+    if (sections && RANKED.includes(s.group) && !s.sub && (order === 'time' ? s.dir === 'desc' : s.dir === 'asc')) { const z = x => /not measured|not read/.test(x.name); sections = sections.filter(x => !z(x)).reverse().concat(sections.filter(z)); }
     // per: the best few shots of each section (by the order). A burst is one shot: the page shows a stack whole, so its frames come
     // with it and are counted as shown; the others are set aside with the photos the view does not show
     if (sections && s.per && L !== 'pairs') { const BF = new Map(); P.forEach(p => { if (p.burst != null) { const k = String(p.burst); if (!BF.has(k)) BF.set(k, []); BF.get(k).push(String(p.id)); } });
@@ -276,15 +279,21 @@
   // an ask that sorts into sections by a quality: which group it names, or null
   function secOf(t) {
     if (/\b(sort|split|separate|divide|group|arrange|order|sections?)\b.*\b(by )?(how sharp|sharp(ness)?|focus|in focus)\b|\bsharp (ones )?(vs|versus|from|and|or) (the )?(soft|blurry)( ones)?\b|\bin focus (vs|versus|from|or) (out of focus|not)\b|\bsoft (ones )?(vs|versus) (the )?sharp\b/.test(t) && !/\bwhich\b|\bfirst\b/.test(t)) return 'focus';
+    if (/\bwhich (ones |photos |of (these|them) )?(are|is) (sharp|in focus)\b.*\bwhich\b|\bhow many (of (these|them) )?(are|is) (sharp|in focus|soft|blurry)\b|\bhow sharp (are|is) (these|they|it|the shoot)\b/.test(t)) return 'focus';
+    if (/\bpeople\b.*\bdetails?\b.*\bvenue\b|\bwhat'?s (people|venue|details?) and what'?s\b|\bhow (much|many) (of (this|these|it|them|the shoot) )?(is|are) (the )?(venue|details?|people)\b/.test(t)) return 'subject';
     if (/\bpeople (vs|versus|or|and|from|,) ?(the )?(details?|venue|decor|places?|things)\b|\bdetails? (vs|versus|and|or|from|,) ?(the )?(venue|people|decor)\b|\bvenue (vs|versus|and|or) (the )?(people|details?)\b|\bby (subject|what'?s in (it|them))\b|\b(sort|split|separate|group)\b.*\binto people\b/.test(t)) return 'subject';
     if (/\b(sort|split|separate|divide|group)\b.*\bby (exposure|brightness|how (bright|exposed))\b|\bblown (ones )?(vs|versus|from|and) (the )?(rest|fine|ok|good)( ones)?\b|\b(too )?(bright|dark) (vs|versus|and) (the )?(dark|bright|rest)\b/.test(t)) return 'exposure';
     return null; }
-  function norm(text) { return ' ' + String(text || '').toLowerCase().replace(/[’`]/g, "'").replace(/\bwhats\b/g, "what's").replace(/\bwich\b|\bwhihc\b/g, 'which').replace(/\bsharpst\b|\bsharpes\b/g, 'sharpest').replace(/\bsidebyside\b|\bside-by-side\b/g, 'side by side').replace(/\bblwon\b|\bbloen\b/g, 'blown').replace(/\bevry\b|\bevery1\b/g, 'every').replace(/\bem\b/g, 'them').replace(/\bppl\b/g, 'people').replace(/ (v|vs|v\.s|v\.|vs\.|v\.s\.) /g, ' vs ').replace(/\bhistogramm?s?\b/g, 'histogram').replace(/[!?.,;:]+/g, ' ').replace(/\s+/g, ' ') + ' '; }
+  function norm(text) { return ' ' + String(text || '').toLowerCase().replace(/[’`]/g, "'").replace(/\bwhats\b/g, "what's").replace(/\bwich\b|\bwhihc\b/g, 'which').replace(/\bsharpst\b|\bsharpes\b/g, 'sharpest').replace(/\bsidebyside\b|\bside-by-side\b/g, 'side by side').replace(/\bblwon\b|\bbloen\b/g, 'blown').replace(/\bevry\b|\bevery1\b/g, 'every').replace(/\bem\b/g, 'them').replace(/\bseperate\b/g, 'separate').replace(/\bsharpnes\b/g, 'sharpness').replace(/\bvenu\b/g, 'venue').replace(/\bppl\b/g, 'people').replace(/ (v|vs|v\.s|v\.|vs\.|v\.s\.) /g, ' vs ').replace(/\bhistogramm?s?\b/g, 'histogram').replace(/[!?.,;:]+/g, ' ').replace(/\s+/g, ' ') + ' '; }
   // follow-ups on the last view: change one thing, keep the rest
   function follow(t, last, ctx) {
     if (!last) return null; const s = JSON.parse(JSON.stringify(last)); let hit = false; const set = (k, v) => { s[k] = v; hit = true; };
     if (/^\s*(no|drop|hide|remove|without|clear|lose)( the)? (overlays?|marks|peaks|clipping|histograms?|words|scores|it)\s*$/.test(t)) { const o = ovOf(t); s.overlays = o.length ? (s.overlays || []).filter(x => !o.includes(x)) : []; if (!s.overlays.length) delete s.overlays; return { spec: s, follow: true }; }
     if (/^\s*(and |also |plus |add |with |now |show )*(the )?(focus peaks?|peaking|peaks|clipping( map)?|histograms?|flaws|scores|why|counts?)( too| as well| on (them|it|these))?\s*$/.test(t)) { set('overlays', add(s.overlays, ovOf(t))); }
+    // a sort narrowed to one of its sections: "only the sharp ones", "just the soft", "only people"; the rest set aside
+    { const m = (s.group === 'focus' || s.group === 'subject') && /^\s*(only|just|show( me)?|keep showing)( the)? (sharp|in focus|soft|blurry|out of focus|people|ones with people)( ones| photos| shots)?( please| pls)?\s*$/.exec(t);
+      if (m) { const w = m[4]; s.only = /sharp|in focus/.test(w) ? 'sharp' : /soft|blurry|out of focus/.test(w) ? 'soft' : 'people'; return { spec: s, follow: true }; } }
+    if ((s.group === 'focus' || s.group === 'subject') && s.only && /^\s*(all of them|everything|show (them )?all|all again|the rest too|show the rest)\s*$/.test(t)) { delete s.only; return { spec: s, follow: true }; }
     // a sorted view: "then by focus" nests once; "just the best one" / "best 2 of each" keeps the best few of each section
     if ((s.group || s.sections) && /^\s*(and |then |and then )+(split |sort |group )?(each |them |it )?(by |into )?\S/.test(t)) { const b = groupOf(t.replace(/^\s*(and |then |and then )+(split |sort |group )?(each |them |it )?(by |into )?/, ' by ')) || bare(t.replace(/^\s*(and |then |and then )+/, ''));
       if (b && s.group && b !== s.group && !s.sections) { s.sub = b; if (s.layout === 'pairs' || s.layout === 'timeline') s.layout = 'clusters'; return { spec: s, follow: true }; } }
@@ -303,7 +312,7 @@
     if (/^\s*(reverse( it)?|the other way( round)?|flip (it|the order))\s*$/.test(t)) set('dir', (s.dir || (s.order === 'time' || !s.order ? 'asc' : 'desc')) === 'asc' ? 'desc' : 'asc');
     return hit ? { spec: s, follow: true } : null;
   }
-  function fromText(text, ctx) {
+  function fromTextAll(text, ctx) {
     ctx = ctx || {}; const t = norm(text); if (t.trim().length < 3 || t.length > 220) return null;
     const f = follow(t, ctx.last, ctx); if (f) return f;
     const ov = ovOf(t), on = onOf(t, ctx), n = nOf(t), g = groupOf(t), sp = (o) => { const s = { v: 1, ...o }; if (on && !s.on) s.on = on; if (n && !s.n && s.layout !== 'compare') s.n = n; return { spec: s }; };
@@ -312,6 +321,9 @@
     const act = /\b(keep|keeps|reject|delete|remove|bin|mark|flag|pick|star|rate|export|copy|move)\b/.test(t);   // a sort that also acts is the line's
     const sec = (g, o) => { const r = sp({ layout: 'clusters', group: g, ...o, overlays: add(add(['count'], (o && o.overlays) || []), ov.filter(x => x !== 'count')) }); if (o && o.per) delete r.spec.n; return r; };
     const thenM = !act && /^(.*)\bthen\b(.*)$/.exec(t); if (thenM) { const g1 = groupOf(thenM[1]) || secOf(thenM[1]) || bare(thenM[1]), g2 = groupOf(thenM[2]) || secOf(thenM[2]) || bare(thenM[2]); if (g1 && g2 && g1 !== g2) return sec(g1, { sub: g2 }); }
+    // "are any of these soft?" / "anyone in these?": the sort narrowed to that section (or a counted "nothing … found")
+    if (!act && /^\s*(are )?(there )?any (of (these|them|those) )?(soft|blurry|out of focus)( ones| photos)?( here| in (these|them|here))?\s*$/.test(t)) return sec('focus', { order: 'sharpness', only: 'soft' });
+    if (!act && /^\s*(is there )?(anyone|any people|anybody) (in (these|them|those|here|this))\s*$/.test(t)) return sec('subject', { only: 'people' });
     if (!act) { const g1 = secOf(t); if (g1) return sec(g1, g1 === 'focus' ? { order: 'sharpness' } : {}); }
     if (!act) { const m = /\b(?:the )?(best|top|sharpest|strongest)(?: (\d|one|two|three|four))?(?: (?:one|ones|shot|shots|photo|photos|frame|frames))? (?:of|from|in|for) (?:each|every|the) (moment|burst|hour|scene|place|lens|person)s?\b/.exec(t);
       if (m) { const G = { moment: 'moment', burst: 'burst', hour: 'hour', scene: 'place', place: 'place', lens: 'lens', person: 'person' }[m[3]], k = m[2] ? N_WORDS[m[2]] || +m[2] : /\bside by side\b|\bcompare\b|\bnext to each other\b/.test(t) ? 3 : 1;
@@ -348,6 +360,18 @@
     return null;
   }
 
+  // ——— what ships (owner 2026-12-04: "04 and 05 look right, ship those first"): sort these by how sharp (sharp · soft, by focus) and
+  // people · details · venue. Every other view stays in the code, off: the rule table reads no phrase into it, the catalogue does not list
+  // it, render refuses it. LuminaViews.all = true (or window.LUMINA_VIEWS_ALL, the gallery's dev flag) turns them all on.
+  const SHIP = { layout: ['clusters'], group: ['focus', 'subject'], only: ['sharp', 'soft', 'people'], overlays: ['count', 'why'], order: ['sharpness', 'time'] };
+  const allOn = () => !!(LV.all || root.LUMINA_VIEWS_ALL);
+  function shipped(spec) { if (allOn()) return true; const s = nearest(spec).spec; return SHIP.layout.includes(s.layout) && SHIP.group.includes(s.group) && !s.sub && s.per == null && s.n == null && !s.sections && !s.caption && !s.words
+      && (s.only == null || SHIP.only.includes(s.only)) && (s.order == null || SHIP.order.includes(s.order)) && (s.overlays || []).every(o => SHIP.overlays.includes(o)); }
+  function fromText(text, ctx) { const r = fromTextAll(text, ctx); if (!r || allOn()) return r;
+    if (r.spec) return shipped(r.spec) ? r : null;
+    if (r.ask) { const k = r.specs.map((x, i) => shipped(x) ? i : -1).filter(i => i >= 0); if (k.length < 2) return k.length ? { spec: r.specs[k[0]] } : null; return { ...r, choices: k.map(i => r.choices[i]), specs: k.map(i => r.specs[i]) }; }
+    return null; }
+
   // ——— the page: one op, one element kind, four methods (installed onto the page's class beside lumina-canvas.js's)
   const Mo = () => root.LuminaMotion;
   // the page's own words where the Mac has not judged a photo: lumina-measure's clip (% of the 360 px preview at 250+) and sharpness
@@ -369,7 +393,7 @@
       return { photos, shown, these, here }; },
     // the view: an arrangement of the page (bands, or one ordered set), or its side-by-side pane, or its one-at-a-time view; and one element
     // with the overlays. One undo entry holds the arrangement and the elements as they were; esc takes the view away in one press.
-    vwRender(spec) { const s = this.state; if (s.view !== 'cull' || !this.data.order.length) return { ok: false, why: 'views are on Sort' }; if (s.tv) this.tvClose(true);
+    vwRender(spec) { const s = this.state; if (s.view !== 'cull' || !this.data.order.length) return { ok: false, why: 'views are on Sort' }; if (!shipped(spec)) return { ok: false, why: 'that view is not in this build yet', said: ['that view is not in this build yet'] }; if (s.tv) this.tvClose(true);
       const W = this.vwWorld(), plan = compile(spec, W); this._vwW = new Map(W.photos.map(p => [String(p.id), p])); if (plan.empty) { this.say(plan.say); return { ok: false, why: plan.say, said: [plan.say] }; }
       const prev = { cv: s.cv || null, els: s.els || null, unf: !!s.unf, sel: s.sel || {} }, tag = 'vw' + (++this._vwN || (this._vwN = 1)), L = plan.layout, EL = (s.els || []).filter(e => !String(e.id).startsWith('vw-'));
       const lab = describe(plan.spec), arranged = L !== 'compare' && L !== 'big';
@@ -404,6 +428,7 @@
       if (on) this.cvGo(-1, true, true); this.say('view taken away'); return true; },
     // the line: a phrase that names a view runs as one (after the line's own spelling); the rest is the line's
     vwGo(a) { const q = a && a.q; if (!q) return false; const s = this.state; if (s.view !== 'cull' || !this.data.order.length || s.large) return false;
+      if (/^\s*(back|go back|step back|take it away|never mind)\s*[.!]?\s*$/i.test(q) && this.vwCur() && this.vwEsc()) { this._askLast = q.trim(); if (this.askHAdd) this.askHAdd(this._askLast); if (this.askUse) this.askUse(); this.setState({ ask: { q: '', done: { vw: true, crumbs: [], k: 0, n: 0, fin: true, report: 'view taken away · the canvas as it was', st: null, plan: null, u: Math.min(100, this.state.undo.length) } } }, () => this.askMin && this.askMin()); return true; }   /* the view goes whole (its pills, stacks, selection), not just the arrangement step */
       const W = this.vwWorld(), r = fromText(q, { these: W.these, last: (this.vwCur() || {}).spec || null }); if (!r) return false;
       const fin = rep => { this._askLast = q.trim(); if (this.askHAdd) this.askHAdd(this._askLast); if (this.askUse) this.askUse(); const el = this.askRef && this.askRef.current; if (el && document.activeElement === el) el.blur();
         this.setState({ ask: { q: '', done: { vw: true, crumbs: [], k: 0, n: 0, fin: true, report: rep, st: null, plan: null, u: Math.min(100, this.state.undo.length + 1) } } }, () => this.askMin && this.askMin()); };
@@ -473,8 +498,8 @@
     { name: 'by lens', use: 'show them by lens', spec: { v: 1, layout: 'clusters', group: 'lens', overlays: ['count'] } },
     { name: 'one large', use: 'one big with a filmstrip', spec: { v: 1, layout: 'big' } }];
   const renderView = spec => root.luminaCanvas ? root.luminaCanvas.do({ op: 'vw', spec }) : { ok: false, why: 'no canvas' };
-  const LuminaViews = { GRAMMAR, SCHEMA, CATALOG, validate, nearest, compile, fromText, install, renderView };
+  const LuminaViews = LV; Object.assign(LV, { GRAMMAR, SCHEMA, CATALOG, validate, nearest, compile, fromText, fromTextAll, shipped, install, renderView });
   root.LuminaViews = LuminaViews;
   // the contract with the ask line's planner (ask-reason): it reads schema and catalog, checks a spec, renders it; it never builds a view itself
-  root.luminaViews = { schema: SCHEMA, validate: spec => { const v = validate(spec), m = v.ok ? { spec, fixed: [] } : nearest(spec); return { ok: v.ok, errs: v.errs, nearest: m.spec, fixed: m.fixed }; }, render: renderView, catalog: () => CATALOG.map(x => ({ ...x, spec: JSON.parse(JSON.stringify(x.spec)) })) }; if (typeof module !== 'undefined' && module.exports) module.exports = LuminaViews;
+  root.luminaViews = { schema: SCHEMA, validate: spec => { const v = validate(spec), m = v.ok ? { spec, fixed: [] } : nearest(spec), on = shipped(m.spec); return { ok: v.ok && on, errs: on ? v.errs : v.errs.concat(['not in this build yet: the sorts by focus and by subject are']), nearest: on ? m.spec : null, fixed: m.fixed, shipped: on }; }, render: renderView, catalog: () => CATALOG.filter(x => shipped(x.spec)).map(x => ({ ...x, spec: JSON.parse(JSON.stringify(x.spec)) })) }; if (typeof module !== 'undefined' && module.exports) module.exports = LuminaViews;
 })(typeof window !== 'undefined' ? window : globalThis);
