@@ -308,7 +308,7 @@ export class Bridge {
         if (this.plannerMs) await new Promise(r => setTimeout(r, this.plannerMs));
         const text = typeof a === 'string' ? a : a.text != null ? String(a.text) : JSON.stringify(a.program); let program = null; try { program = JSON.parse(text); } catch (_) {}
         return { text, model: a.model || 'ask-planner-stub', ms: a.ms != null ? a.ms : this.plannerMs || 5, tokens: 20, program, valid: !!(program && Array.isArray(program.do)), errs: program ? [] : ['no JSON'] }; }
-      case 'askPlanWarm': { this.plannerWarm = (this.plannerWarm || 0) + 1; return { ready: this.planner != null, model: 'ask-planner-stub', loaded: 'found', ms: 1 }; }
+      case 'askPlanWarm': { if (msg && msg.ping) { this.pings = (this.pings || 0) + 1; return { ping: true, planner: this.planner != null ? 1 : undefined }; } this.plannerWarm = (this.plannerWarm || 0) + 1; return { ready: this.planner != null, model: 'ask-planner-stub', loaded: 'found', ms: 1 }; }
       // SetsAskLog: one ask and the owner's next move, appended to the open shoot's asks.jsonl. Here: kept in bridge.askLogs.
       // SetsAskLog: msg.ev (Debug) is the ⏎ to the stream only (askEvents); a record goes to the shoot's log (askLogs) and, Debug, the learned store
       case 'askLog': { const r = msg.rec; if (!r || typeof r.q !== 'string' || !r.outcome) return false;

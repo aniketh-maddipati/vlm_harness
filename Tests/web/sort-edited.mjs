@@ -139,8 +139,11 @@ ok(t.ed && t.ed.op < 0.01 && t.orig.op >= 0.99, 'reopen: \\ still shows the orig
 await key('Backslash', 350);
 
 // ——— a photo without a look asks for nothing; the prototype (no Mac) keeps its CSS stand-in
-const asked = new Set(bridge.edited.map(r => r.rel));
-ok(asked.size === 1, 'only the edited photo is rendered', [...asked]);
+// (a look on a stack is on every frame of it: the core's grouping decides how many photos that is, so compare with the page's own list)
+const asked = [...new Set(bridge.edited.map(r => r.rel))].sort();
+const withLook = (await L(() => { const l = __l(); return Object.keys(l._edLook || {}).map(id => l.data.byId[id] && l.data.byId[id].path).filter(Boolean); }));
+const tail2 = p => p.split('/').slice(-2).join('/');
+ok(withLook.length >= 1 && JSON.stringify(asked.map(tail2)) === JSON.stringify(withLook.map(tail2).sort()), 'only the photos that carry a look are rendered (the edited photo, or every frame of an edited stack)', { asked, withLook });
 ok(!errors.length, 'no page errors', errors);
 
 await browser.close();
