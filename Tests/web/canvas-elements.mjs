@@ -45,6 +45,8 @@ r = await el({ kind: 'pill', id: 'p2', at: 'row:' + ids[5], text: 'burst · 3' }
 N = await nodes(); const p2 = N.find(n => n.id === 'p2');
 ok(p2 && p2.t === 'burst · 3' && p2.y + p2.h <= T.y, 'a row\'s pill sits over its row', [p2, T]);
 ok((await over()).length === 0, 'no caption lies over a photo', await over());
+const pres = await L(() => { const f = k => { const n = document.querySelector('[data-lumina="el"][data-kind="' + k + '"]'); return n ? { fs: parseFloat(getComputedStyle(n).fontSize), h: n.offsetHeight } : null; }; return { caption: f('caption'), pill: f('pill') }; });
+ok(pres.caption && pres.caption.fs >= 15 && pres.caption.h >= 28 && (!pres.pill || (pres.pill.fs >= 14 && pres.pill.h >= 26)), 'presence: a caption\'s words ≥ 15 px on a plate, a pill\'s number ≥ 14 px', pres);
 const cur = await els();
 ok(cur.length === 3 && cur.filter(e => e.shown && e.box).length >= 2 && cur.find(e => e.id === 'p1').shown, 'els() names what shows, with its box (out of the canvas: shown false)', cur);
 
@@ -89,9 +91,9 @@ ok((await els()).length === 0, 'one ⌘Z takes the whole program away', await el
 await see('[data-tile="' + ids[4] + '"]');
 r = await el({ kind: 'badge', id: 'g1', at: ids[4], n: 2 }); await wait(450);
 N = await nodes(); T = await tile(ids[4]); const g1 = N.find(n => n.id === 'g1');
-ok(r.ok && r.crumb === '2 good' && g1 && g1.t === '2 good' && Math.abs(g1.x + g1.w - (T.r - 6)) <= 2 && Math.abs(g1.y - (T.y + 6)) <= 2, 'a badge sits top right on its photo, "2 good"', [r, g1, T]);
-const col = await L(() => getComputedStyle(document.querySelector('[data-el="g1"]')).color);
-ok(col === 'rgb(158, 215, 176)', 'a good word is green', col);
+ok(r.ok && r.crumb === '2 good' && g1 && g1.t === '2 good' && Math.abs(g1.x + g1.w - (T.r - 8)) <= 2 && Math.abs(g1.y - (T.y + 8)) <= 2, 'a badge sits top right on its photo, "2 good"', [r, g1, T]);
+const col = await L(() => { const c = getComputedStyle(document.querySelector('[data-el="g1"]')); return { bg: c.backgroundColor, fs: parseFloat(c.fontSize), h: document.querySelector('[data-el="g1"]').offsetHeight }; });
+ok(col.bg === 'rgb(158, 215, 176)' && col.fs >= 14 && col.h >= 26, 'a good word is a filled green chip, its words ≥ 14 px', col);
 r = await el({ kind: 'badge', id: 'g2', at: ids[3], n: 1, word: 'blurred' }); await wait(450);
 ok(r.ok && (await nodes()).find(n => n.id === 'g2').t === '1 blurred' && await L(() => getComputedStyle(document.querySelector('[data-el="g2"]')).color) !== 'rgb(158, 215, 176)', 'another word, not green', await nodes());
 if (REC) await wait(1500);
@@ -103,8 +105,9 @@ const before = await L(() => { const l = __lumina.logic(); return { aw: l.state.
 r = await el({ kind: 'pane', ids: [ids[0], ids[3], ids[5]], title: 'the walker' }); await wait(800);
 const pn = await L(() => { const n = document.querySelector('[data-lumina="el"][data-kind="pane"]'), sc = document.querySelector('[data-screen-label="1 Cull"]'); if (!n) return null; const r = n.getBoundingClientRect(), b = sc.getBoundingClientRect(), T = [...document.querySelectorAll('[data-tile]')].map(t => t.getBoundingClientRect());
   return { x: r.x, r: r.right, w: r.width, h: r.height, scR: b.right, pad: getComputedStyle(sc).paddingRight, imgs: n.querySelectorAll('img[data-pane]').length, title: n.textContent, under: T.filter(t => t.right > r.x + 1 && t.left < r.right && t.bottom > r.y && t.top < r.bottom).length, aw: __lumina.logic().state.availW, n: __lumina.logic().layout().cells.length }; });
-ok(r.ok && r.crumb === 'the walker · 3' && pn && pn.imgs === 3 && /the walker/.test(pn.title) && Math.abs(pn.r - (pn.scR - 6)) <= 3 && pn.w <= 232, 'a pane at the right holds copies of the three photos, titled', [r, pn]);
-ok(pn && pn.pad === '232px' && pn.aw < before.aw && pn.under === 0 && pn.n === before.n, 'the canvas narrows beside it: no photo under the pane, every photo still there', [before, pn]);
+ok(r.ok && r.crumb === 'the walker · 3' && pn && pn.imgs === 3 && /the walker/.test(pn.title) && Math.abs(pn.r - (pn.scR - 6)) <= 3 && pn.w + 12 === parseInt(pn.pad) && /^set aside · 3 photos/.test(pn.title), 'a pane at the right holds copies of the three photos, headed "set aside · 3 photos" and titled', [r, pn]);
+const sideW = await L(() => __lumina.logic().elSideW());
+ok(pn && pn.pad === sideW + 'px' && sideW >= 260 && sideW <= 380 && pn.aw < before.aw && pn.under === 0 && pn.n === before.n, 'the canvas narrows beside it: no photo under the pane, every photo still there', [before, pn]);
 await L(I => document.querySelector('[data-lumina="el"][data-kind="pane"] img[data-pane="' + I[3] + '"]').click(), ids); await wait(500);
 ok(await L(I => __lumina.logic().state.cur === I[3] || __lumina.logic().cellIdOf(I[3]) === __lumina.logic().state.cur, ids), 'a click on a photo in the pane moves the cursor to it');
 r = await el({ kind: 'pane', ids: [ids[8]], title: 'last' }); await wait(500);
@@ -142,8 +145,8 @@ if (REC) await wait(1200);
 await blur(); await key('Escape', 400);
 r = await el({ kind: 'loupe', id: 'lp', at: ids[1], x: 0.3, y: 0.4, z: 4 }); await wait(500);
 const lp = await L(I => { const n = document.querySelector('[data-kind="loupe"]'), t = document.querySelector('[data-tile="' + I[1] + '"]').getBoundingClientRect(); if (!n) return null; const a = n.getBoundingClientRect(), im = n.querySelector('img'), ir = im.getBoundingClientRect();
-  return { cx: a.x + a.width / 2, cy: a.y + a.height / 2, sx: t.x + 0.3 * t.width, sy: t.y + 0.4 * t.height, D: a.width, inside: a.x >= t.x - 1 && a.right <= t.right + 1 && a.y >= t.y - 1 && a.bottom <= t.bottom + 1, iw: ir.width, tw: t.width, spotX: ir.x + 0.3 * ir.width, spotY: ir.y + 0.4 * ir.height, z: n.textContent }; }, ids);
-ok(r.ok && lp && lp.inside && Math.abs(lp.cx - lp.sx) <= 2 && Math.abs(lp.cy - lp.sy) <= 2 && Math.abs(lp.iw - 4 * lp.tw) <= 2 && Math.abs(lp.spotX - lp.cx) <= 2 && Math.abs(lp.spotY - lp.cy) <= 2 && /4×/.test(lp.z), 'the loupe sits on the spot inside its tile, the photo 4× under it with the spot at its middle', lp);
+  return { cx: a.x + a.width / 2, cy: a.y + a.height / 2, sx: t.x + 0.3 * t.width, sy: t.y + 0.4 * t.height, D: a.width, sc: (b => a.x >= b.x && a.right <= b.right && a.y >= b.y && a.bottom <= b.bottom)(document.querySelector('[data-screen-label="1 Cull"]').getBoundingClientRect()), iw: ir.width, tw: Math.max(t.width, 320), spotX: ir.x + 0.3 * ir.width, spotY: ir.y + 0.4 * ir.height, z: n.textContent }; }, ids);
+ok(r.ok && lp && lp.sc && lp.D >= 170 && Math.abs(lp.cx - lp.sx) <= 2 && Math.abs(lp.cy - lp.sy) <= 2 && Math.abs(lp.iw - 4 * lp.tw) <= 2 && Math.abs(lp.spotX - lp.cx) <= 2 && Math.abs(lp.spotY - lp.cy) <= 2 && /4×/.test(lp.z), 'the loupe (≥ 170 px, inside the canvas) sits on the spot, the photo 4× under it with the spot at its middle', lp);
 r = await el({ kind: 'loupe', id: 'lp', at: ids[1], on: 'eyes' }); await wait(500);
 ok(r.ok && await L(() => document.querySelector('[data-kind="loupe"]').dataset.spot) === 'no eyes found · centre', 'no face measured: the loupe says so and looks at the centre', await L(() => document.querySelector('[data-kind="loupe"]').textContent));
 if (REC) await wait(1200);
@@ -157,7 +160,7 @@ const Q = { kind: 'ask', q: 'Keep one per burst, or every sharp one?', choices: 
 r = await el(Q); await wait(700);
 const qc = await L(() => { const n = document.querySelector('[data-kind="ask"]'), sc = document.querySelector('[data-screen-label="1 Cull"]'); if (!n) return null; const a = n.getBoundingClientRect(), b = sc.getBoundingClientRect(), T = [...document.querySelectorAll('[data-tile]')].map(t => t.getBoundingClientRect());
   return { right: Math.abs(a.right - (b.right - 6)) <= 3, top: Math.abs(a.y - (b.y + 8)) <= 3, pad: getComputedStyle(sc).paddingRight, under: T.filter(t => t.right > a.x + 1 && t.left < a.right && t.bottom > a.y && t.top < a.bottom).length, btn: [...n.querySelectorAll('[data-choice]')].map(b => b.textContent) }; });
-ok(r.ok && /^asks · Keep one per burst/.test(r.crumb) && qc && qc.right && qc.top && qc.pad === '232px' && qc.under === 0 && qc.btn.length === 2 && /^one per burst⏎$/.test(qc.btn[0]) && /^every sharp one2$/.test(qc.btn[1]), 'the question sits at the top right, the canvas narrowed beside it, answers with their keys', [r, qc]);
+ok(r.ok && /^asks · Keep one per burst/.test(r.crumb) && qc && qc.right && qc.top && qc.pad === sideW + 'px' && qc.under === 0 && qc.btn.length === 2 && /^one per burst⏎$/.test(qc.btn[0]) && /^every sharp one2$/.test(qc.btn[1]), 'the question sits at the top right, the canvas narrowed beside it, answers with their keys', [r, qc]);
 await blur(); await key('Enter', 700);
 ok(!(await els()).some(e => e.kind === 'ask') && JSON.stringify(await kept([ids[0], ids[1]])) === '[true,false]' && (await L(() => window.__elAns))[0].i === 0, '⏎ takes the first answer: its program ran, the card went, the asker was told', [await els(), await kept([ids[0], ids[1]])]);
 await key('Meta+z', 600);
