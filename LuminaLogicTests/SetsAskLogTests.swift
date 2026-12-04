@@ -43,6 +43,30 @@ final class SetsAskLogTests: XCTestCase {
         XCTAssertNil(bad["level"], "a level it doesn't know"); XCTAssertNil(bad["ops"], "ops past 4 KB are left out")
     }
 
+    /// Debug's fuller record ("log everything i ask"): id, shoot hash, paths, stages, keys, how it showed, the owner's flag and note.
+    func testTheDebugRecordsFieldsAreKeptAndBounded() throws {
+        let r = try XCTUnwrap(SetsAskLog.record([
+            "q": "first dance", "outcome": "wrong", "applied": true, "id": "k3x9a1b2", "shoot": "a1b2c3d4e5f6",
+            "path": ["grammar", "match", "planner", "gate", "elsewhere", 7], "stages": ["type": 1800, "apply": 42, "planner": 790, "disk": 9, "line": -3],
+            "keys": ["typed": 11, "deleted": 2, "ghost": 1, "ghostSeen": 4, "ms": 2100, "secret": 5], "shown": "split",
+            "flag": "wrong", "note": "  the couple dancing  ", "label": "bad", "via": "flag"
+        ], build: "debug"))
+        XCTAssertEqual(r["outcome"] as? String, "wrong")
+        XCTAssertEqual(r["id"] as? String, "k3x9a1b2"); XCTAssertEqual(r["shoot"] as? String, "a1b2c3d4e5f6")
+        XCTAssertEqual(r["path"] as? [String], ["grammar", "match", "planner", "gate"], "known paths only")
+        XCTAssertEqual(r["stages"] as? [String: Int], ["type": 1800, "apply": 42, "planner": 790], "known stages, counts only")
+        XCTAssertEqual(r["keys"] as? [String: Int], ["typed": 11, "deleted": 2, "ghost": 1, "ghostSeen": 4, "ms": 2100])
+        XCTAssertEqual(r["shown"] as? String, "split"); XCTAssertEqual(r["flag"] as? String, "wrong")
+        XCTAssertEqual(r["note"] as? String, "the couple dancing"); XCTAssertEqual(r["label"] as? String, "bad"); XCTAssertEqual(r["via"] as? String, "flag")
+        for o in ["acted", "refined", "undone", "ignored"] { XCTAssertNotNil(SetsAskLog.record(["q": "x", "outcome": o], build: "debug"), o) }
+        let bad = try XCTUnwrap(SetsAskLog.record(["q": "x", "outcome": "acted", "id": "../../etc", "shoot": "not hex!", "shown": "everywhere", "flag": "meh"], build: "debug"))
+        XCTAssertNil(bad["id"]); XCTAssertNil(bad["shoot"]); XCTAssertNil(bad["shown"]); XCTAssertNil(bad["flag"])
+        // the unified log's parts: each at most 700 UTF-8 bytes, joined back to the line
+        let long = String(repeating: "é ask ", count: 400)
+        let parts = SetsAskLog.logParts(long)
+        XCTAssertTrue(parts.count > 1 && parts.allSatisfy { $0.utf8.count <= 700 }); XCTAssertEqual(parts.joined(), long)
+    }
+
     func testNotARecord() {
         XCTAssertNil(SetsAskLog.record(["outcome": "kept"], build: "debug"), "no text")
         XCTAssertNil(SetsAskLog.record(["q": "   ", "outcome": "kept"], build: "debug"))

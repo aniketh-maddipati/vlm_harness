@@ -190,7 +190,7 @@ export class Bridge {
   async serve(msg) {
     const { op } = msg; this.calls.push(op); (this.last = this.last || {})[op] = msg;
     // A Release app (bridge.release): the Debug-only ops are not there, so the call fails as an unknown op does in SetsBridge.
-    if (this.release && ['askModel', 'askLocate', 'askIndex', 'askPlanLoRA', 'askPlanWarm', 'askAges', 'askPeople', 'signals', 'signalsQuery'].includes(op)) { (this.refused = this.refused || []).push(op); throw new Error('unknown op ' + op); }
+    if (this.release && ['askModel', 'askLocate', 'askIndex', 'askPlanLoRA', 'askPlanWarm', 'askLabels', 'askAges', 'askPeople', 'signals', 'signalsQuery'].includes(op)) { (this.refused = this.refused || []).push(op); throw new Error('unknown op ' + op); }
     switch (op) {
       case 'ready': this.readyMsg = msg; return !(msg.missing && msg.missing.length);
       case 'recents': return this.index.map(s => ({ id: s.id, d: s.d, n: s.n, dec: s.dec || 0, kp: s.kp || 0, last: s.last || '', where: s.path }));
@@ -268,7 +268,11 @@ export class Bridge {
           out[w] = { lemma: l, fix: fix ? fix[0] : null, how: fix ? fix[1] : null, hint: !fix && near[0] && near[0].d <= 0.5 ? near[0].to : null, spell, near }; }
         return { words: out, ms: 1 }; }
       // SetsAskExamples (level 2): bridge.examples = {ask: answer}; anything else: ready, nothing near
-      case 'askExamples': { (this.exampleAsks = this.exampleAsks || []).push(msg); const a = (this.examples || {})[msg.ask];
+      case 'askExamples': { (this.exampleAsks = this.exampleAsks || []).push(msg); let a = (this.examples || {})[msg.ask];
+        // Debug's learned store (SetsAskExamples.worked over every shoot's lines): an ask that worked answers the same words again
+        if (!a && !this.release) { const n = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(), L = this.askLogs || [], wrong = new Set(L.filter(r => r.flag === 'wrong' && r.id).map(r => r.id));
+          const w = L.filter(r => ['acted', 'refined', 'kept'].includes(r.outcome) && r.applied && r.program && !r.flag && !wrong.has(r.id) && n(r.q) === n(msg.ask)).pop();
+          if (w) a = { program: w.program, d: 0, examples: [{ ask: w.q, program: w.program, d: 0, domain: 'find', src: 'learned' }] }; }
         return Object.assign({ ready: true, program: null, d: null, domain: 'find', share: 0, ops: [], examples: [], ms: 1 }, a || {}); }
       // SetsAskPrompt / SetsAskPlanner: the small prompt and the planner (off unless bridge.plan is set: {program, valid, …} | (msg => answer)).
       case 'askPrompt': { (this.promptAsks = this.promptAsks || []).push(msg); return { system: 'OPS\n{"op":"view","on":SET}', user: 'STATE\n' + (msg.card || '') + '\n\nASK: ' + msg.ask, ops: ['view'], examples: [], tokens: Math.ceil(((msg.card || '').length + msg.ask.length + 40) / 3.6), ms: 1 }; }
@@ -282,7 +286,12 @@ export class Bridge {
         return { text, model: a.model || 'ask-planner-stub', ms: a.ms != null ? a.ms : this.plannerMs || 5, tokens: 20, program, valid: !!(program && Array.isArray(program.do)), errs: program ? [] : ['no JSON'] }; }
       case 'askPlanWarm': { this.plannerWarm = (this.plannerWarm || 0) + 1; return { ready: this.planner != null, model: 'ask-planner-stub', loaded: 'found', ms: 1 }; }
       // SetsAskLog: one ask and the owner's next move, appended to the open shoot's asks.jsonl. Here: kept in bridge.askLogs.
-      case 'askLog': { const r = msg.rec; if (!r || typeof r.q !== 'string' || !r.outcome) return false; (this.askLogs = this.askLogs || []).push(r); return true; }
+      // SetsAskLog: msg.ev (Debug) is the ⏎ to the stream only (askEvents); a record goes to the shoot's log (askLogs) and, Debug, the learned store
+      case 'askLog': { const r = msg.rec; if (!r || typeof r.q !== 'string' || !r.outcome) return false;
+        if (msg.ev) { if (this.release || r.outcome !== 'open') return false; (this.askEvents = this.askEvents || []).push(Object.assign({ at: Date.now() }, r)); return true; }
+        if (r.outcome === 'open') return false; (this.askLogs = this.askLogs || []).push(r); return true; }
+      // SetsAskExamples.labels over the learned store (Debug): asks marked wrong with a note, newest per ask; bridge.labels adds some from before
+      case 'askLabels': { const m = new Map(); for (const r of (this.labels || []).concat(this.askLogs || [])) if (r && r.flag === 'wrong' && r.note) m.set(r.q.toLowerCase(), { q: r.q, meant: r.note }); else if (r && r.meant && r.q && !r.flag) m.set(r.q.toLowerCase(), { q: r.q, meant: r.meant }); return [...m.values()]; }
       // the ask line's model (Debug: SetsAskModel on the loopback): bridge.askModel = {steps, cant} | (msg => answer) | null
       case 'askModel': { (this.asked = this.asked || []).push(msg); const a = typeof this.askModel === 'function' ? this.askModel(msg) : this.askModel; return a ? Object.assign({ ms: 12, model: 'stub' }, a) : null; }
       // where a named thing is in one photo (Debug: SetsAskModel.locate on the loopback): bridge.locate = {rel: {seen, subject, box}} | (msg => answer); null for a photo it does not name
