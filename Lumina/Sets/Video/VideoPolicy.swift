@@ -210,6 +210,9 @@ nonisolated enum VideoPolicy {
         case slog3SGamut3            // S-Log3 with the wide S-Gamut3
         case slog2SGamut3            // PP7
         case hlg                     // HLG: a display transform of its own, shown as is in v1
+        case appleLog                // iPhone 15 Pro and later, Apple Log (BT.2020)
+        case fLog, fLog2             // Fujifilm, F-Gamut
+        case vLog                    // Panasonic, V-Gamut
         case unknown                 // no sidecar, or a value this list does not know
     }
 
@@ -220,8 +223,84 @@ nonisolated enum VideoPolicy {
         case .slog3SGamut3Cine: return .slog3
         case .hlg: return .hlg
         case .display: return .rec709
+        case .appleLog: return .appleLog
+        case .fLog: return .fLog
+        case .fLog2: return .fLog2
+        case .vLog: return .vLog
         case .slog3SGamut3, .slog2SGamut3, .unknown: return nil
         }
+    }
+
+    // MARK: Which base, with no user step
+
+    /// What a clip says about itself, as read from its container and sidecar (any may be missing).
+    /// `transfer` / `primaries`: the stream's colour tags (ffprobe's `arib-std-b67`, `bt2020`, or Core
+    /// Video's `ITU_R_2100_HLG`, `ITU_R_2020`); `make`: the container's maker (`com.apple.quicktime.make`,
+    /// Sony, FUJIFILM, Panasonic, DJI); `logTag`: a maker's own gamma name where it writes one.
+    struct ClipTags: Equatable, Sendable {
+        var sidecarGamma: String?, sidecarPrimaries: String?
+        var transfer: String?, primaries: String?
+        var make: String?, logTag: String?
+        init(sidecarGamma: String? = nil, sidecarPrimaries: String? = nil, transfer: String? = nil, primaries: String? = nil,
+             make: String? = nil, logTag: String? = nil) {
+            self.sidecarGamma = sidecarGamma; self.sidecarPrimaries = sidecarPrimaries
+            self.transfer = transfer; self.primaries = primaries; self.make = make; self.logTag = logTag
+        }
+    }
+
+    /// A few frames' recorded codes (code/1023, as written, no range expansion): the 0.1th percentile
+    /// of each pixel's smallest channel and the 99.9th of its largest.
+    struct CodeStats: Equatable, Sendable {
+        var floor: Double, ceiling: Double
+    }
+
+    /// The base a clip goes through, and whether it is a guess the page must say (never silent).
+    struct Detected: Equatable, Sendable {
+        var transform: Transform
+        var guess: Bool
+        var why: String
+    }
+
+    /// A log clip never reaches the top of the code range and never goes under its black: measured on
+    /// the fixtures (2026-12-04, `Tools/videoeval/sliders` detect), every S-Log3 / V-Log clip tops out at
+    /// ≤ 826 of 1023 and every display clip at ≥ 882 (most at 940, the clipped white).
+    static let logCeiling = 860.0 / 1023, logFloor = 87.0 / 1023
+
+    /// The clip's base from what it says, else from its codes (a guess, flagged), else unknown.
+    /// Sony's MP4 tags say bt709 whatever was shot, and a re-export keeps the tag, so a bt709 tag alone
+    /// is never trusted over codes that look like log.
+    static func detect(_ tags: ClipTags, codes: CodeStats? = nil) -> Detected {
+        let low = { (s: String?) in s?.lowercased() ?? "" }
+        if tags.sidecarGamma != nil {
+            let t = transform(gamma: tags.sidecarGamma, primaries: tags.sidecarPrimaries)
+            if t != .unknown { return Detected(transform: t, guess: false, why: "sidecar \(low(tags.sidecarGamma))") }
+        }
+        let transfer = low(tags.transfer), primaries = low(tags.primaries), make = low(tags.make), tag = low(tags.logTag)
+        if transfer.contains("b67") || transfer.contains("hlg") { return Detected(transform: .hlg, guess: false, why: "transfer \(transfer)") }
+        if transfer.contains("2084") || transfer.contains("pq") { return Detected(transform: .unknown, guess: false, why: "PQ: no base") }
+        if !tag.isEmpty {
+            let t: Transform? = tag.contains("f-log2") || tag.contains("flog2") ? .fLog2
+                : tag.contains("f-log") || tag.contains("flog") ? .fLog
+                : tag.contains("v-log") || tag.contains("vlog") ? .vLog
+                : tag.contains("apple log") || tag.contains("applelog") ? .appleLog
+                : tag.contains("s-log3") || tag.contains("slog3") ? .slog3SGamut3Cine : nil
+            if let t { return Detected(transform: t, guess: false, why: "tag \(tag)") }
+            if tag.contains("d-log") || tag.contains("dlog") { return Detected(transform: .unknown, guess: false, why: "D-Log: no published curve") }
+        }
+        // Apple Log: an iPhone clip in BT.2020 that is neither HLG nor PQ (no Apple Log sample measured yet).
+        if make.contains("apple") && primaries.contains("2020") {
+            return Detected(transform: .appleLog, guess: true, why: "Apple, BT.2020, no HLG / PQ transfer: Apple Log (rule not yet checked on a clip)")
+        }
+        if let c = codes {
+            if c.ceiling <= logCeiling && c.floor >= logFloor {
+                let byMake: Transform = make.contains("fuji") ? .fLog : make.contains("panasonic") ? .vLog
+                    : make.contains("apple") ? .appleLog : .slog3SGamut3Cine
+                return Detected(transform: byMake, guess: true, why: String(format: "codes look log (top %.0f, floor %.0f of 1023)", c.ceiling * 1023, c.floor * 1023))
+            }
+            let tagged = transfer.contains("709") || transfer.contains("601")
+            return Detected(transform: .display, guess: !tagged, why: String(format: "codes reach %.0f of 1023: a display picture", c.ceiling * 1023))
+        }
+        return Detected(transform: .unknown, guess: false, why: "no sidecar, no tags, no frames read")
     }
 
     static func transform(gamma: String?, primaries: String?) -> Transform {
@@ -254,6 +333,10 @@ nonisolated enum VideoPolicy {
         case "s-log3", "slog3": return .slog3SGamut3Cine
         case "s-log2", "slog2": return .slog2SGamut3
         case "hlg": return .hlg
+        case "apple log", "applelog": return .appleLog
+        case "f-log", "flog": return .fLog
+        case "f-log2", "flog2": return .fLog2
+        case "v-log", "vlog": return .vLog
         case "none", "rec709", "rec.709": return .display
         default: return .unknown
         }

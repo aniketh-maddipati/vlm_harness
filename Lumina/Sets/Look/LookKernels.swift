@@ -348,10 +348,11 @@ nonisolated final class LookKernels: @unchecked Sendable {
     /// compiles and runs exactly the programs it did before.
     static let moreSource = """
 
-    // video bases (LookMath.videoBase): a clip's code values into the working space. S-Log3 / HLG to scene
-    // light, the gamut matrix (rows m0, m1, m2), the gain, the shared tone map (Skim's SL3T at the S-Log3 code
-    // of scene light, sRGB-decoded); Rec.709: the OETF undone, the gain, the OETF again, sRGB-decoded.
-    // k = (mode 0 slog3 · 1 hlg · 2 rec709, gain 2^ev, narrow range 0/1, HLG grey scale)
+    // video bases (LookMath.videoBase): a clip's code values into the working space. The base's curve to scene
+    // light, the gamut matrix (rows m0, m1, m2), the gains (white balance × 2^ev, per channel, g), the shared
+    // tone map (Skim's SL3T at the S-Log3 code of scene light, sRGB-decoded); Rec.709: the OETF undone, the
+    // gain, the OETF again, sRGB-decoded.
+    // k = (mode 0 slog3 · 1 hlg · 2 rec709 · 3 appleLog · 4 fLog · 5 fLog2 · 6 vLog, 0, narrow range 0/1, HLG grey scale)
     static float lk_s3lin(float v) { float c = v * 1023.0f; return c >= 171.2102946929f ? pow(10.0f, (c - 420.0f) / 261.5f) * 0.19f - 0.01f : (c - 95.0f) * 0.01125f / (171.2102946929f - 95.0f); }
     static float lk_lins3(float x) { return x >= 0.01125f ? (420.0f + log10((x + 0.01f) / 0.19f) * 261.5f) / 1023.0f : (x * (171.2102946929f - 95.0f) / 0.01125f + 95.0f) / 1023.0f; }
     static float lk_hlglin(float e) { return e <= 0.5f ? max(0.0f, e) * max(0.0f, e) / 3.0f : (exp((e - 0.55991073f) / 0.17883277f) + 0.28466892f) / 12.0f; }
@@ -366,15 +367,30 @@ nonisolated final class LookKernels: @unchecked Sendable {
         float f = p - float(i);
         return lk_srgbDec(t[i] + (t[i + 1] - t[i]) * f);
     }
-    [[ stitchable ]] float4 lookVideoBase(coreimage::sample_t s, float4 m0, float4 m1, float4 m2, float4 k) {
+    static float lk_alog(float p) { return p < 0.2085553f ? sqrt(max(0.0f, p) / 47.28711236f) - 0.05641088f : pow(2.0f, (p - 0.69336945f) / 0.08550479f) - 0.00964052f; }
+    static float lk_flog(float v, bool two) {
+        float a = two ? 5.555556f : 0.555556f, b = two ? 0.064829f : 0.009468f, c = two ? 0.245281f : 0.344676f, d = two ? 0.384316f : 0.790453f;
+        float e = two ? 8.799461f : 8.735631f, f = 0.092864f, cut1 = two ? 0.000889f : 0.00089f;
+        return v >= e * cut1 + f ? (pow(10.0f, (v - d) / c) - b) / a : (v - f) / e;
+    }
+    static float lk_vlog(float v) { return v < 0.181f ? (v - 0.125f) / 5.6f : pow(10.0f, (v - 0.598206f) / 0.241514f) - 0.00873f; }
+    static float lk_scene(float v, float mode, float hlgScale) {
+        if (mode < 0.5f) return lk_s3lin(v);
+        if (mode < 1.5f) return lk_hlglin(v) * hlgScale;
+        if (mode < 3.5f) return lk_alog(v);
+        if (mode < 4.5f) return lk_flog(v, false);
+        if (mode < 5.5f) return lk_flog(v, true);
+        return lk_vlog(v);
+    }
+    [[ stitchable ]] float4 lookVideoBase(coreimage::sample_t s, float4 m0, float4 m1, float4 m2, float4 k, float4 g) {
         float3 v = s.rgb;
-        if (k.x > 0.5f && k.z > 0.5f) v = (v * 1023.0f - 64.0f) / 876.0f;
+        if (k.z > 0.5f) v = (v * 1023.0f - 64.0f) / 876.0f;
         float3 o;
-        if (k.x > 1.5f) {
-            for (int i = 0; i < 3; i++) o[i] = lk_srgbDec(lk_709enc(lk_709dec(v[i]) * k.y));
+        if (k.x > 1.5f && k.x < 2.5f) {
+            for (int i = 0; i < 3; i++) o[i] = lk_srgbDec(lk_709enc(lk_709dec(v[i]) * g[i]));
         } else {
-            float3 x = k.x < 0.5f ? float3(lk_s3lin(v.r), lk_s3lin(v.g), lk_s3lin(v.b)) : float3(lk_hlglin(v.r), lk_hlglin(v.g), lk_hlglin(v.b)) * k.w;
-            float3 y = float3(dot(x, m0.rgb), dot(x, m1.rgb), dot(x, m2.rgb)) * k.y;
+            float3 x = float3(lk_scene(v.r, k.x, k.w), lk_scene(v.g, k.x, k.w), lk_scene(v.b, k.x, k.w));
+            float3 y = float3(dot(x, m0.rgb), dot(x, m1.rgb), dot(x, m2.rgb)) * g.rgb;
             o = float3(lk_vtone(y.r), lk_vtone(y.g), lk_vtone(y.b));
         }
         return float4(o, s.a);
