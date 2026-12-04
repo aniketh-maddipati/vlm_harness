@@ -1,0 +1,105 @@
+// Canvas elements (docs/ask-canvas/CATALOGUE.html), on the real Pick page with the ask line and the 9-photo shoot over two days:
+//   the checker: el {kind, id, at, …} draws only kinds on the catalogue with the args their kind takes, and says why otherwise (nothing drawn);
+//   caption (one line under a photo / a row / beside a band's divider) and count pill (a photo's corner, over a row, beside a divider):
+//   anchored to what `at` names, never over another photo, ≤ 10 % of the canvas, the same id replaces, off takes away;
+//   ⌘Z takes away the step that made one, ⇧⌘Z brings it back; an ask's program of several is one ⌘Z; esc takes every one away in one press first.
+//   node Tests/web/canvas-elements.mjs        LUMINA_REC=<dir>: also a recording (mp4) of the run into <dir>
+import fs from 'fs'; import path from 'path'; import { execFileSync } from 'child_process';
+import { askSetup } from './ask-lib.mjs';
+const { ok, start, finish } = await askSetup('canvas-elements.mjs', 240);
+const REC = process.env.LUMINA_REC || null; if (REC) fs.mkdirSync(REC, { recursive: true });
+const { page, L, key, wait } = await start(true, REC ? { video: REC, size: [1280, 800] } : {});
+await wait(800);
+const ids = await L(() => { const d = __lumina.logic().data; return d.order.slice().sort((a, b) => d.byId[a].file.localeCompare(d.byId[b].file)); });
+const el = o => L(o => window.luminaCanvas.el(o), o);
+const els = () => L(() => window.luminaCanvas.els());
+const nodes = () => L(() => [...document.querySelectorAll('[data-lumina="el"]')].filter(n => n.style.visibility !== 'hidden' && getComputedStyle(n).opacity !== '0').map(n => { const r = n.getBoundingClientRect(); return { id: n.dataset.el, kind: n.dataset.kind, t: n.textContent, x: r.x, y: r.y, w: r.width, h: r.height }; }));
+const tile = id => L(id => { const n = document.querySelector('[data-tile="' + id + '"]'); if (!n) return null; const r = n.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, b: r.bottom, r: r.right }; }, id);
+const over = () => L(() => { const T = [...document.querySelectorAll('[data-tile]')].map(n => n.getBoundingClientRect()), hit = []; [...document.querySelectorAll('[data-lumina="el"]')].forEach(n => { if (n.style.visibility === 'hidden') return; const r = n.getBoundingClientRect(); if (n.dataset.kind === 'pill') return; /* a pill sits in its own photo's corner */ T.forEach(t => { if (r.left < t.right - 1 && r.right > t.left + 1 && r.top < t.bottom - 1 && r.bottom > t.top + 1) hit.push(n.dataset.el); }); }); return hit; });
+const see = sel => L(sel => { const n = document.querySelector(sel); if (n) n.scrollIntoView({ block: 'center' }); }, sel).then(() => wait(350));
+const blur = () => L(() => document.activeElement && document.activeElement.blur());
+
+// 1. the catalogue and the checker
+ok(JSON.stringify(await L(() => window.luminaCanvas.elements())) === JSON.stringify(['caption', 'pill']), 'the catalogue lists what is built: caption, pill');
+const no = [[{ kind: 'balloon', at: ids[0] }, /not on the catalogue: balloon/], [{ kind: 'caption', at: ids[0], text: 'x', n: 3 }, /a caption takes no n/], [{ kind: 'caption', at: ids[0] }, /a caption needs text/],
+  [{ kind: 'pill', at: ids[0] }, /a pill needs n or text/], [{ kind: 'pill', at: 'nope', n: 1 }, /nothing at nope/], [{ kind: 'pill', at: ids[0], n: 1, colour: 'red' }, /el takes no colour/], [{ at: ids[0], text: 'x' }, /el needs kind/], [{ kind: 'caption', at: ids[0], text: 7 }, /text is not str/]];
+for (const [o, re] of no) { const r = await el(o); ok(r && r.ok === false && re.test(r.why), 'refused: ' + JSON.stringify(o) + ' → ' + (r && r.why), r); }
+await wait(200);
+ok((await els()).length === 0 && (await nodes()).length === 0, 'a refused element draws nothing');
+const ops = await L(() => window.luminaCanvas.ops().find(o => o.name === 'el'));
+ok(ops && ops.change === false && ops.cost === 'view', 'el is in the op table (planner sees it), a view step', ops);
+
+// 2. caption under a photo, a count pill in a photo's corner
+let r = await el({ kind: 'caption', id: 'c1', at: ids[3], text: 'eyes closed in this one' }); await wait(450);
+ok(r.ok && r.crumb && /^caption/.test(r.crumb), 'a caption draws, its crumb says so', r);
+let N = await nodes(), T = await tile(ids[3]); const c1 = N.find(n => n.id === 'c1');
+ok(c1 && c1.t === 'eyes closed in this one' && c1.y >= T.b - 1 && c1.y <= T.b + 12 && Math.abs(c1.x - T.x) < 2, 'the caption sits right under its photo, left-aligned with it', [c1, T]);
+await see('[data-tile="' + ids[5] + '"]'); r = await el({ kind: 'pill', id: 'p1', at: ids[5], n: 3, of: 9 }); await wait(450);
+N = await nodes(); T = await tile(ids[5]); const p1 = N.find(n => n.id === 'p1');
+ok(p1 && p1.t === '3 of 9' && p1.x >= T.x && p1.y >= T.y && p1.x + p1.w <= T.r && p1.y + p1.h <= T.b && p1.w * p1.h < T.w * T.h * 0.1, 'the pill sits in its photo\'s corner, small', [p1, T]);
+r = await el({ kind: 'pill', id: 'p2', at: 'row:' + ids[5], text: 'burst · 3' }); await wait(450);
+N = await nodes(); const p2 = N.find(n => n.id === 'p2');
+ok(p2 && p2.t === 'burst · 3' && p2.y + p2.h <= T.y, 'a row\'s pill sits over its row', [p2, T]);
+ok((await over()).length === 0, 'no caption lies over a photo', await over());
+const cur = await els();
+ok(cur.length === 3 && cur.filter(e => e.shown && e.box).length >= 2 && cur.find(e => e.id === 'p1').shown, 'els() names what shows, with its box (out of the canvas: shown false)', cur);
+
+// 3. the same id replaces; off takes one away, or a kind
+await el({ kind: 'caption', id: 'c1', at: ids[3], text: 'sharpest of the row' }); await wait(450);
+N = await nodes(); ok(N.filter(n => n.id === 'c1').length === 1 && N.find(n => n.id === 'c1').t === 'sharpest of the row', 'the same id replaces the element', N);
+r = await el({ id: 'p1', off: true }); await wait(500);
+ok(r.ok && !(await nodes()).some(n => n.id === 'p1') && (await els()).length === 2, 'off with an id takes that one away', await els());
+r = await el({ id: 'zz', off: true }); ok(r.ok === false && /no element zz/.test(r.why), 'off on an id that is not there is refused', r);
+
+// 4. ⌘Z / ⇧⌘Z: one step each
+await blur(); await key('Meta+z', 500);
+ok((await els()).some(e => e.id === 'p1'), '⌘Z brings back what off took away', await els());
+await key('Meta+z', 500);
+ok((await els()).find(e => e.id === 'c1').text === 'eyes closed in this one', '⌘Z again: the caption before it was replaced', await els());
+await key('Meta+Shift+z', 500);
+ok((await els()).find(e => e.id === 'c1').text === 'sharpest of the row', '⇧⌘Z redoes', await els());
+
+// 5. esc: every element away in one press, before the arrangement steps back; then esc goes on as before
+const P = [ids[0], ids[2], ids[5]];
+await L(P => window.luminaCanvas.arrange({ bands: [{ name: 'people', ids: P }] }), P); await wait(500);
+await see('[data-lumina="band-divider"][data-band="0"]'); await el({ kind: 'pill', id: 'b0', at: 'band:0', n: 3 }); await el({ kind: 'caption', id: 'b1', at: 'band:1', text: 'no one in these' }); await wait(500);
+const b0 = (await nodes()).find(n => n.id === 'b0'), dv0 = await L(() => { const d = document.querySelector('[data-lumina="band-divider"]'), r = d.getBoundingClientRect(), s = d.querySelector('span').getBoundingClientRect(); return { y: r.y, b: r.bottom, sr: s.right }; });
+await see('[data-lumina="band-divider"][data-band="1"]'); N = await nodes(); const dv = await L(() => [...document.querySelectorAll('[data-lumina="band-divider"]')].map(d => { const r = d.getBoundingClientRect(), s = d.querySelector('span').getBoundingClientRect(); return { y: r.y, b: r.bottom, sr: s.right }; }));
+const b1 = N.find(n => n.id === 'b1'); dv[0] = dv0;
+ok(b0 && b1 && b0.x > dv[0].sr && b0.y >= dv[0].y && b0.y + b0.h <= dv[0].b + 4 && b1.x > dv[1].sr && b1.y >= dv[1].y - 2 && b1.y + b1.h <= dv[1].b + 4, 'a band\'s pill and caption sit on its divider, after its name', [b0, b1, dv]);
+if (REC) await wait(1200);
+await blur(); await key('Escape', 500);
+ok((await els()).length === 0 && (await nodes()).length === 0, 'esc takes every element away in one press', await els());
+ok(await L(() => !!(window.luminaCanvas.current() || {}).bands), 'that esc left the arrangement as it was');
+await key('Escape', 400); await key('Escape', 400);
+ok(await L(() => !window.luminaCanvas.current()), 'the next esc steps back as before');
+
+// 6. an ask's program of several elements is one ⌘Z
+await L(I => new Promise(res => { const l = __lumina.logic(); l.cvRun([{ op: 'el', kind: 'pill', at: I[0], n: 1, of: 2 }, { op: 'el', kind: 'caption', at: I[0], text: 'the keeper' }, { op: 'el', kind: 'pill', at: I[8], text: 'last' }], x => { l.undoJoin(x.u0, 'ask: mark them'); res(); }); }), ids); await wait(700);
+ok((await els()).length === 3, 'a program draws its three elements', await els());
+if (REC) await wait(1200);
+await blur(); await key('Meta+z', 600);
+ok((await els()).length === 0, 'one ⌘Z takes the whole program away', await els());
+
+// 7. chrome ≤ 10 %: a pill on every photo and a caption under every row
+await L(I => { I.forEach((id, k) => window.luminaCanvas.el({ kind: 'pill', at: id, n: k + 1, of: I.length })); }, ids);
+const rows = await L(() => __lumina.logic().layout().rows.filter(r => !r.hide && r.cells.length).map(r => r.r.ids[0]));
+await L(R => R.forEach(id => window.luminaCanvas.el({ kind: 'caption', at: id, text: 'a row of alike photos' })), rows); await wait(700);
+const area = await L(() => { const sc = document.querySelector('[data-screen-label="1 Cull"]').getBoundingClientRect(); let a = 0; document.querySelectorAll('[data-lumina="el"]').forEach(n => { if (n.style.visibility === 'hidden') return; const r = n.getBoundingClientRect(); const w = Math.max(0, Math.min(r.right, sc.right) - Math.max(r.left, sc.left)), h = Math.max(0, Math.min(r.bottom, sc.bottom) - Math.max(r.top, sc.top)); a += w * h; }); return a / (sc.width * sc.height); });
+ok(area > 0 && area <= 0.10, 'a pill on every photo and a caption under each row cover ≤ 10 % of the canvas (' + (area * 100).toFixed(1) + ' %)', area);
+if (REC) await wait(1500);
+await blur(); await key('Escape', 400);
+ok((await nodes()).length === 0, 'esc clears them all');
+
+// 8. elements follow the scroll; out of the canvas they hide
+await L(I => window.luminaCanvas.el({ kind: 'caption', id: 'last', at: I[8], text: 'the last one' }), ids); await wait(400);
+await see('[data-tile="' + ids[8] + '"]');
+const s0 = (await els()).find(e => e.id === 'last'), t0 = await tile(ids[8]);
+await L(() => { document.querySelector('[data-screen-label="1 Cull"]').scrollTop -= 120; }); await wait(400);
+const s1 = (await els()).find(e => e.id === 'last'), t1 = await tile(ids[8]);
+ok(t0 && t1 && s0.shown && s1.shown && Math.abs((s0.box.y - s1.box.y) - (t0.y - t1.y)) <= 2 && Math.abs(s1.box.y - t1.b) <= 6, 'a caption moves with its photo when the canvas scrolls', [s0, s1, t0, t1]);
+const errs = await L(() => (window.__luminaErrors || []).length);
+ok(!errs, 'no page errors');
+
+if (REC) { const v = page.video(), p = v && await v.path(); await page.context().close(); if (p && fs.existsSync(p)) { const out = path.join(REC, 'caption-pill.mp4'); try { execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', p, '-vf', 'fps=30,scale=1280:-2', '-pix_fmt', 'yuv420p', out]); fs.rmSync(p); console.log('recording → ' + out); } catch (e) { console.log('recording (webm) → ' + p); } } }
+await finish();
