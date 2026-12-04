@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <script src="./lumina-cut.js"></script>
+<script src="./lumina-video-ask.js"></script>
 <script src="./support.js"></script>
 </head>
 <body>
@@ -2693,7 +2694,7 @@ class Component extends DCLogic {
       if (!Component.TL_OPS.includes(x.op)) { notes.push(x.op + ' is not a timeline step here'); continue; }
       if (x.op === 'use' || (x.op === 'fold' && x.name)) { const i = find(x.name); if (i < 0 && !made.map(low).includes(low(x.name))) { notes.push('no cut named ' + x.name); continue; } }
       if (x.op === 'branch') made = made.concat([x.name || '?']);
-      if (x.op === 'song') { if (!x.name) { notes.push('which song? name one from Music…'); continue; } const hit = (songs || []).find(n => low(n) === low(x.name)) || (songs || []).find(n => low(n).startsWith(low(x.name))); if (hit) x.name = hit; else notes.push('song ' + x.name + ' is not loaded: Music… picks it'); if (x.to && !made.map(low).includes(low(x.to))) { steps.push({op:'branch', name:x.to}); made = made.concat([x.to]); } }
+      if (x.op === 'song') { if (!x.name) { notes.push('which song? name one from Music…'); continue; } const hit = (songs || []).find(n => low(n) === low(x.name)) || (songs || []).find(n => low(n).startsWith(low(x.name))); if (hit) x.name = hit; else { if (x.name.length === 1) x.name = x.name.toUpperCase(); } if (!hit) notes.push('song ' + x.name + ' is not loaded: Music… picks it'); if (x.to && !made.map(low).includes(low(x.to))) { steps.push({op:'branch', name:x.to}); made = made.concat([x.to]); } }
       if (x.op === 'add' && !x.on) { notes.push('add what?'); continue; }
       steps.push({...x});
     }
@@ -2703,7 +2704,8 @@ class Component extends DCLogic {
   static tlInsert(shots, add, at, here) { const o = shots.slice(), k = at === 'start' ? 0 : at === 'here' && here != null ? Math.min(o.length, here + 1) : o.length; o.splice(k, 0, ...add); return o; }
   // each shot cut to sec seconds, keeping its head, middle or tail (inside its range)
   // the words an ask's filter names ("elk", "river at golden"), for the line
-  static tlWord(on) { if (!on || typeof on !== 'object') return ''; if (on.match) return String(on.match); if (on.light) return 'at ' + on.light; return (on.and || []).map(Component.tlWord).filter(Boolean).join(' '); }
+  static tlOn(on) { const w = [], o = {light:null}; const go = x => { if (!x || typeof x !== 'object') return; if (x.match) w.push(...String(x.match).toLowerCase().split(/\s+/)); if (x.light) o.light = x.light; if (x.where && x.where.light) o.light = x.where.light; (x.and || []).forEach(go); }; go(on); return {words:w.filter(t => t.length > 2), light:o.light}; }
+  static tlWord(on) { if (!on || typeof on !== 'object') return ''; if (on.match) return String(on.match); const l = on.light || (on.where && on.where.light); if (l) return 'at ' + l; return (on.and || []).map(Component.tlWord).filter(Boolean).join(' '); }
   static tlTrimSec(shots, sec, keep) { return shots.map(s => { const len = s.b - s.a; if (!(sec > 0) || len <= sec) return {...s}; const a = keep === 'tail' ? s.b - sec : keep === 'middle' || keep === 'best' ? s.a + (len - sec) / 2 : s.a; return {...s, a, b:a + sec}; }); }
   // Beats in a piece of music (mono samples at `rate`): onsets of its log energy a hundred a second, the tempo from
   // their autocorrelation between 60 and 180 bpm leaning toward 120, then the beats that best sit on onsets one tempo
@@ -2855,14 +2857,14 @@ class Component extends DCLogic {
   // ——— prompt → timeline
   tlNames() { return ['Picks'].concat((this.cutV || []).map(v => v.name)); }
   tlSongs() { return Object.keys(this.songs || {}); }
-  tlPlan(q) { const P = typeof window !== 'undefined' && window.LuminaVideoAsk; if (!P || !P.plan) return null; try { return P.plan(q, {songs:this.tlSongs(), branches:this.tlNames().slice(1), people:[], places:[]}); } catch (x) { return null; } }
+  tlPlan(q) { const P = typeof window !== 'undefined' && window.LuminaVideoAsk; if (!P || !P.plan) return null; const low = a => a.map(n => String(n).toLowerCase()); try { return P.plan(q, {songs:low(this.tlSongs()), branches:['main'].concat(low(this.tlNames().slice(1))), people:[], places:[], surface:'timeline'}); } catch (x) { return null; } }
   // moments for an add: the Mac's moment search when the host has it, else the clips' own words (name, light by the
   // clock); each clip as its kept range, else its usable part, else its first four seconds
   async tlMoments(on) {
     const api = window.lumina && window.lumina.video; let M = null;
     if (api && api.moments) { try { M = await api.moments(on); } catch (x) { M = null; } }
     if (Array.isArray(M)) return M.filter(m => m && this.byId[m.id]).map(m => ({id:m.id, a:+m.a || 0, b:+m.b || 0})).filter(m => m.b > m.a);
-    const d = this.d; if (!d) return []; const words = String((on && on.match) || '').toLowerCase().split(/\s+/).filter(w => w.length > 2), light = on && on.light;
+    const d = this.d; if (!d) return []; const {words, light} = Component.tlOn(on);
     const C = d.clips.filter(c => c.dur && this.state.marks[c.id] !== 'cut' && (!words.length || words.some(w => (c.name || '').toLowerCase().includes(w) || (c.tags || []).some(t => String(t).toLowerCase().includes(w)))) && (!light || (() => { const h = new Date(c.t).getHours(); return light === 'golden' ? (h >= 17 && h < 20) || (h >= 6 && h < 8) : light === 'night' ? h >= 20 || h < 5 : light === 'blue' ? h === 20 || h === 5 : true; })()));
     if (!words.length && !light) return [];
     return C.flatMap(c => { const R = this.rngOf(c); if (R.length) return R.map(r => ({id:c.id, a:r.a, b:r.b})); const U = Component.usableCut && Component.usableCut(c); return U ? [{id:c.id, a:U.in, b:U.out}] : [{id:c.id, a:0, b:Math.min(c.dur, 4)}]; });
@@ -2878,7 +2880,7 @@ class Component extends DCLogic {
       if (st.op === 'use') { const k = laneOf(st.name); if (k >= 0) { x.lane = k; said.push('on ' + st.name); } return; }
       if (st.op === 'fold') { const k = st.name ? laneOf(st.name) : x.lane; if (k < 0) return; if (st.v === 'drop') { if (k > 0) { x.V.splice(k - 1, 1); if (x.lane >= k) x.lane = Math.max(0, x.lane - 1); said.push('dropped ' + st.name); } return; } const keep = k > 0 ? [x.V[k - 1]] : []; x.V = keep; x.lane = keep.length; said.push('folded into ' + (k > 0 ? keep[0].name : 'Picks')); return; }
       if (st.op === 'song') { if (x.lane > 0) x.V[x.lane - 1].song = {name:st.name}; else x.picksSong = st.name; said.push('song ' + st.name); return; }
-      if (st.op === 'add') { const M = moments[i] || []; if (!M.length) { said.push('found nothing for ' + (st.on && (st.on.match || st.on.light) || 'that')); return; } const v = mine(), h = st.at === 'here' ? here() : null; const add = M.map(m => ({id:m.id, a:m.a, b:m.b})); v.shots = Component.tlInsert(v.shots, add, st.at, h); last = add; const w = Component.tlWord(st.on); said.push('added ' + M.length + ' shot' + (M.length === 1 ? '' : 's') + (w ? ' of ' + w : '')); return; }
+      if (st.op === 'add') { const M = moments[i] || []; if (!M.length) { said.push('found nothing for ' + (Component.tlWord(st.on) || 'that')); return; } const v = mine(), h = st.at === 'here' ? here() : null; const add = M.map(m => ({id:m.id, a:m.a, b:m.b})); v.shots = Component.tlInsert(v.shots, add, st.at, h); last = add; const w = Component.tlWord(st.on); said.push('added ' + M.length + ' shot' + (M.length === 1 ? '' : 's') + (w ? ' of ' + w : '')); return; }
       if (st.op === 'drop') { const v = mine(); if (st.on === '@last') v.shots = v.shots.filter(s => !last.includes(s)); else { const h = here(); if (h != null) v.shots = v.shots.filter((s, j) => j !== h); } said.push('dropped'); return; }
       if (st.op === 'reorder') { const v = mine(), at = s => { const c = this.byId[s.id]; return (c ? this.rlAt(c) : 0) + s.a; }; v.shots = v.shots.slice().sort((p, q) => st.dir === 'desc' ? at(q) - at(p) : at(p) - at(q)); said.push('in time order'); return; }
       if (st.op === 'trim') { const v = mine(), on = st.on === '@last' ? new Set(last) : null;
