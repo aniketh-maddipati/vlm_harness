@@ -682,13 +682,20 @@ class Canvas {
     ba:{args:['at','look','split'],need:['at'],can(o){ if(this.elAt(o.at).t!=='photo') return 'before / after goes on a photo'; return o.look==null||o.look==='auto'?true:'before / after shows the auto look'; },say:o=>'before / after'},
     // a round magnifier on one spot of a photo (the face, the AF point, the subject, a place x y in 0…1, else the centre), z times; drawn on the spot, inside its tile
     loupe:{args:['at','on','x','y','z'],need:['at'],can(o){ if(this.elAt(o.at).t!=='photo') return 'a loupe goes on a photo'; if(o.on!=null&&!Component.EL_SPOTS.includes(o.on)) return 'a loupe looks at '+Component.EL_SPOTS.join(', '); if((o.x==null)!==(o.y==null)) return 'a loupe takes x and y together'; return true; },
-      say:o=>'loupe · '+(o.on||(o.x!=null?'there':'centre'))+' · '+(o.z||3)+'×'}
+      say:o=>'loupe · '+(o.on||(o.x!=null?'there':'centre'))+' · '+(o.z||3)+'×'},
+    // when an ask can mean two things: one question, 2 or 3 answers, at the top of the side column (the canvas narrows beside it). ⏎ takes the first, 1 2 3 or a click
+    // one; then[i] (op programs, by answer) runs as one ⌘Z; without then, 'luminaElAnswer' tells the asker. Esc drops it, as every element. One at a time.
+    ask:{args:['q','choices','then'],need:['q','choices'],can(o){ const C=o.choices; if(C.length<2||C.length>3) return 'a question takes 2 or 3 answers'; if(C.some(c=>typeof c!=='string'||!c.trim()||c.length>40)) return 'an answer is a few words';
+        if(o.then){ for(const k of Object.keys(o.then)){ const P=o.then[k]; if(!/^[0-2]$/.test(k)||+k>=C.length) return 'then is by answer: 0 to '+(C.length-1); if(!Array.isArray(P)||P.some(x=>!x||!Component.CV_OPS[x.op]||(x.op==='el'&&x.kind==='ask'))) return 'then['+k+'] is not a program of canvas steps'; } } return true; },
+      say:o=>'asks · '+String(o.q).slice(0,30)},
+    // holds a place for an answer still being measured (a photo, a row, a band): a dashed outline and "measuring…"; with job, it goes when that ask job ends, and then (an el) takes its place
+    pending:{args:['at','text','job','then'],need:['at'],can(o){ if(o.job!=null&&!(this.jbAll&&this.jbAll().some(j=>j.id===o.job))) return 'no ask job '+String(o.job).slice(0,20); if(o.then&&(!o.then.kind||o.then.kind==='pending'||o.then.kind==='ask')) return 'then is the element that takes its place'; return true; },say:o=>(o.text||'measuring…').slice(0,30)}
   };
   static EL_SPOTS = ['eyes','face','af','subject','centre'];
   static EL_PANE_W = 232; static EL_PANE_MOST = 12;
   static EL_GOOD = /^(good|sharp|keepers?|eyes open|in focus|worth a look|best)$/;
   static EL_OPS = Object.assign(Canvas.CV_OPS,{
-    el:{target:null,change:false,cost:'view',args:{kind:'str',id:'str',at:'id',text:'str',n:'int:0..100000',of:'int:1..100000',word:'str',ids:'ids',title:'str',look:'str',split:'int:5..95',on:'str',x:'num:0..1',y:'num:0..1',z:'int:2..8',off:'bool'},need:[],
+    el:{target:null,change:false,cost:'view',args:{kind:'str',id:'str',at:'id',text:'str',n:'int:0..100000',of:'int:1..100000',word:'str',ids:'ids',title:'str',q:'str',choices:'ids',then:'obj',job:'str',look:'str',split:'int:5..95',on:'str',x:'num:0..1',y:'num:0..1',z:'int:2..8',off:'bool'},need:[],
       can(o){ return this.elCan(o); },apply(o){ return this.elApply(o); },describe(o){ return this.elSay(o); }}
   });
   // the elements are page state (els: their specs, in order), so ⌘Z / ⇧⌘Z and an ask's one ⌘Z (undoJoin) carry them like any step; _elM holds their nodes
@@ -697,21 +704,22 @@ class Canvas {
   elCan(o){ const M=this.elMap();
     if(o.off){ if(o.id!=null) return M.has(o.id)?true:'no element '+o.id; if(o.kind!=null) return [...M.values()].some(e=>e.kind===o.kind)?true:'no '+o.kind+' showing'; return M.size?true:'nothing to take away'; }
     if(o.kind==null) return 'el needs kind'; const K=Component.CV_ELEMS[o.kind]; if(!K) return 'not on the catalogue: '+String(o.kind).slice(0,30);
-    for(const k of Object.keys(o)) if(k!=='op'&&k!=='kind'&&k!=='id'&&o[k]!=null&&!K.args.includes(k)) return 'a '+o.kind+' takes no '+k;
-    for(const k of K.need) if(o[k]==null||o[k]==='') return 'a '+o.kind+' needs '+k;
+    const nm={ask:'question',ba:'before / after',pending:'pending place'}[o.kind]||o.kind, an=(/^[aeiou]/.test(nm)?'an ':'a ')+nm;
+    for(const k of Object.keys(o)) if(k!=='op'&&k!=='kind'&&k!=='id'&&o[k]!=null&&!K.args.includes(k)) return an+' takes no '+k;
+    for(const k of K.need) if(o[k]==null||o[k]==='') return an+' needs '+k;
     if(o.at!=null&&!this.elAt(o.at)) return 'nothing at '+String(o.at).slice(0,40);
-    if((o.kind==='pane'||o.kind==='compare')&&o.at!=null) return 'a '+o.kind+' takes no at';
+
     if(K.can){ const c=K.can.call(this,o); if(c!==true) return c; }
     return M.size>=Component.EL_MOST&&!(o.id!=null&&M.has(o.id))?'too much on the canvas · esc clears it':true; }
   elSay(o){ if(o.off) return o.id!=null?'took away '+o.id:o.kind?'took away the '+o.kind+'s':'took the elements away'; const K=Component.CV_ELEMS[o.kind]; return K&&K.say?K.say(o):o.kind; }
   // what `at` names, or null: {t:'photo', id} · {t:'row', id} · {t:'band', k}
   // the width the pane takes from the canvas (the page's measure() and its scroll padding ask this; 0 without one)
-  elPad(){ if(this.state.bg) return 0; const S=this.elSpecs(); return S.some(e=>e.kind==='compare')?Math.round((this.state.cullW||1200)*0.5):S.some(e=>e.kind==='pane')?Component.EL_PANE_W:0; }
+  elPad(){ if(this.state.bg) return 0; const S=this.elSpecs(); return S.some(e=>e.kind==='compare')?Math.round((this.state.cullW||1200)*0.5):S.some(e=>e.kind==='pane'||e.kind==='ask')?Component.EL_PANE_W:0; }
   elAt(at){ at=String(at); const B=this.data.byId; if(at==='here'){ const c=this.curCell(); return c?{t:'photo',id:c.id}:null; }
     let m=/^row:(.+)$/.exec(at); if(m) return B[m[1]]?{t:'row',id:m[1]}:null; m=/^band:(\d+)$/.exec(at); if(m){ const st=this.cvNow(); return st&&st.bands&&st.bands[+m[1]]?{t:'band',k:+m[1]}:null; } return B[at]?{t:'photo',id:at}:null; }
   elApply(o){ const L=this.elSpecs(), prev=this.state.els||null; let nx, n;
     if(o.off){ nx=L.filter(e=>!(o.id!=null?e.id===o.id:o.kind!=null?e.kind===o.kind:true)); n=L.length-nx.length; }
-    else { const side=k=>k==='pane'||k==='compare', pn=side(o.kind)&&L.find(e=>side(e.kind)), id=o.id!=null?o.id:pn?pn.id:o.kind+(this._elN=(this._elN||0)+1), spec={op:'el',...o,id}; if(o.ids) spec.ids=this.cvIds(o.ids); delete spec.off; const L1=pn&&pn.id!==id?L.filter(e=>e!==pn):L, i=L1.findIndex(e=>e.id===id); nx=i<0?[...L1,spec]:L1.map((e,k)=>k===i?spec:e); n=1; if(i>=0&&this._elM&&this._elM.get(id)) this.elGone(this._elM.get(id),true); }
+    else { const side=k=>k==='pane'||k==='compare', pn=side(o.kind)?L.find(e=>side(e.kind)):o.kind==='ask'?L.find(e=>e.kind==='ask'):null, id=o.id!=null?o.id:pn?pn.id:o.kind+(this._elN=(this._elN||0)+1), spec={op:'el',...o,id}; if(o.ids) spec.ids=this.cvIds(o.ids); delete spec.off; const L1=pn&&pn.id!==id?L.filter(e=>e!==pn):L, i=L1.findIndex(e=>e.id===id); nx=i<0?[...L1,spec]:L1.map((e,k)=>k===i?spec:e); n=1; if(i>=0&&this._elM&&this._elM.get(id)) this.elGone(this._elM.get(id),true); }
     const lab=this.elSay(o); this._elFor=this.real||this._sample||null; this.setState(S=>({els:nx.length?nx:null,undo:[...S.undo.slice(-99),{label:lab,st:{els:prev}}],redo:[]})); this.elTick(); return {ok:true,said:[lab],n}; }
   elGone(e,now){ if(this._elM) this._elM.delete(e.id); const n=e.node; if(!n) return; const Mo=window.LuminaMotion; if(!now&&Mo&&Mo.exit&&n.isConnected) Mo.exit(n,{done:()=>n.remove()}); else if(!now&&n.animate&&n.isConnected){ const a=n.animate([{opacity:1},{opacity:0}],{duration:120,fill:'forwards'}); a.onfinish=()=>n.remove(); } else n.remove(); }
   // esc: every element goes at once (one press), before esc does anything else; not a step (esc cancels)
@@ -748,12 +756,23 @@ class Canvas {
     if(e.kind==='loupe'){ const pid=e.a&&e.a.id, f=this.data.byId[pid], im=document.createElement('img'), z=document.createElement('span'); n.style.pointerEvents='none';
       Object.assign(n.style,{borderRadius:'50%',overflow:'hidden',background:'#1E1D1B',boxShadow:'0 0 0 2px #EFECE6, 0 8px 24px rgba(0,0,0,0.5)'}); im.src=(f&&(f.lg||f.src))||''; im.alt=''; im.draggable=false; im.style.cssText='position:absolute;max-width:none;pointer-events:none';
       z.dataset.lumina='el-loupe-z'; z.style.cssText='position:absolute;left:50%;bottom:6px;transform:translateX(-50%);font-size:11px;line-height:18px;padding:0 6px;border-radius:9px;color:#EFECE6;background:rgba(22,21,20,0.8)'; n.append(im,z); n._im=im; n._z=z; }
+    if(e.kind==='ask'){ n.dataset.lumina='el'; n.style.whiteSpace='normal'; n.style.pointerEvents='auto'; Object.assign(n.style,{boxSizing:'border-box',padding:'12px',borderRadius:'12px',background:'#262523',boxShadow:'0 0 0 1px rgba(255,210,122,0.35), 0 10px 30px rgba(0,0,0,0.4)',display:'flex',flexDirection:'column',gap:'10px'});
+      const q=document.createElement('div'); q.textContent=String(o.q); q.style.cssText='font-size:13px;line-height:18px;color:#EFECE6'; const row=document.createElement('div'); row.style.cssText='display:flex;flex-direction:column;gap:6px';
+      o.choices.forEach((c,i)=>{ const b=document.createElement('div'); b.setAttribute('role','button'); b.dataset.choice=String(i); b.textContent=String(c); b.title=(i===0?'⏎ or ':'')+(i+1);
+        b.style.cssText='display:flex;justify-content:space-between;align-items:center;height:26px;padding:0 10px;border-radius:13px;font-size:12px;cursor:pointer;'+(i===0?'background:#EFECE6;color:#1E1D1B':'background:rgba(239,236,230,0.08);color:#EFECE6');
+        const k=document.createElement('span'); k.textContent=i===0?'⏎':String(i+1); k.style.cssText='font-size:11px;opacity:0.6;margin-left:8px'; b.appendChild(k); b.onclick=ev=>{ ev.stopPropagation(); this.elAnswer(e.id,i); }; row.appendChild(b); });
+      n.append(q,row); }
+    if(e.kind==='pending'){ n.style.pointerEvents='none'; if(e.a.t==='photo'){ Object.assign(n.style,{border:'1.5px dashed rgba(239,236,230,0.55)',borderRadius:'4px',boxSizing:'border-box'}); }
+      const c=document.createElement('span'); c.dataset.lumina='el-pending'; c.textContent=String(o.text||'measuring…'); c.style.cssText='position:absolute;'+(e.a.t==='photo'?'left:6px;bottom:6px;':'left:0;top:0;')+'height:20px;line-height:20px;padding:0 8px;border-radius:10px;font-size:11px;color:#EFECE6;white-space:nowrap;background:linear-gradient(100deg,rgba(38,37,35,0.9) 30%,rgba(70,67,62,0.95) 50%,rgba(38,37,35,0.9) 70%);background-size:300% 100%';
+      if(c.animate&&!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)) c.animate([{backgroundPosition:'100% 0'},{backgroundPosition:'0 0'}],{duration:1400,iterations:Infinity}); n.appendChild(c); }
     if(e.kind==='badge'){ const w=String(o.word||'good').slice(0,24); n.textContent=o.n+' '+w; Object.assign(n.style,{height:'20px',lineHeight:'20px',padding:'0 8px',borderRadius:'10px',fontSize:'11px',fontWeight:'500',color:Component.EL_GOOD.test(w)?'#9ED7B0':'#EFECE6',background:'rgba(22,21,20,0.82)',boxShadow:'0 0 0 1px rgba(239,236,230,0.12)'}); }
     e.node=n; return n; }
   // each frame while any shows: anchors move with the scroll, zoom and arrangement, so the layer follows them (a few rects a frame)
   elTick(){ if(this._elR) return; const go=()=>{ this._elR=0; const S=this._dead?[]:this.elSpecs(), M=this._elM||(this._elM=new Map());
       [...M.values()].forEach(e=>{ const o=S.find(x=>x.id===e.id); if(!o) this.elGone(e); else if(o!==e.o){ e.o=o; e.kind=o.kind; if(e.node){ e.node.remove(); e.node=null; } } });   /* gone: exits; the same id with a new spec: drawn again */
-      S.forEach(o=>{ let e=M.get(o.id); if(!e){ e={id:o.id,kind:o.kind,o,node:null}; M.set(o.id,e); } e.a=o.kind==='pane'||o.kind==='compare'?{t:'side'}:this.elAt(o.at); });
+      S.forEach(o=>{ let e=M.get(o.id); if(!e){ e={id:o.id,kind:o.kind,o,node:null}; M.set(o.id,e); } e.a=o.kind==='pane'||o.kind==='compare'||o.kind==='ask'?{t:'side'}:this.elAt(o.at); });
+      if(S.some(o=>o.kind==='ask')&&!this._elKeyL&&typeof window!=='undefined'){ window.addEventListener('keydown',this._elKeyL=ev=>this.elKey(ev),true); }
+      S.forEach(o=>{ if(o.kind!=='pending'||!o.job||!this.jbAll) return; const j=this.jbAll().find(x=>x.id===o.job); if(!j||j.state!=='running') this.elSettle(o); });
       const pad=this.elPad(); if(pad!==this._elPadW){ this._elPadW=pad; this.measure(); this.forceUpdate(); }   /* the pane came or went: the canvas narrows or widens (the page's own measure) */
       if(!M.size){ if(this._elY) this._elY.style.display='none'; return; } this.elPlaceAll(); this._elR=requestAnimationFrame(go); }; this._elR=requestAnimationFrame(go); }
   elPlaceAll(){ const s=this.state, sc=document.querySelector('[data-screen-label="1 Cull"]'); if(!sc||s.view!=='cull'||s.large||s.tv||s.bv){ if(this._elY) this._elY.style.display='none'; return; }
@@ -763,7 +782,9 @@ class Canvas {
       const x0=r.left-box.left, y0=r.top-box.top, k=e.kind, a=e.a.t; let L=x0, T=y0, W=null;
       if(k==='caption'){ if(a==='band'){ L=r.textRight-box.left+10; T=r.mid-box.top-9; } else { T=r.bottom-box.top+4; W=r.width; } }
       if(k==='pill'){ if(a==='photo'){ L=x0+6; T=y0+6; } else if(a==='row'){ L=x0; T=y0-24; } else { L=r.textRight-box.left+10; T=r.mid-box.top-10; } }
-      if(k==='pane'||k==='compare'){ L=box.width-(k==='compare'?this.elPad():Component.EL_PANE_W)+6; if(k==='compare') n.style.width=(this.elPad()-12)+'px'; T=8; n.style.height=Math.max(120,box.height-16)+'px'; const cur=this.state.cur; n.querySelectorAll('img[data-pane]').forEach(im=>{ const pid=im.dataset.pane, on=pid===cur||(!document.querySelector('[data-tile="'+(window.CSS&&CSS.escape?CSS.escape(pid):pid)+'"]')&&this.cellIdOf(pid)===cur), kp=this.state.marks[im.dataset.pane]==='keep'; im.style.boxShadow=on?'0 0 0 2px #EFECE6':kp?'inset 3px 0 0 #9ED7B0':'none'; }); }
+      if(k==='ask'){ L=box.width-this.elPad()+6; T=8; n.style.width=(this.elPad()-12)+'px'; this._elAskH=n.offsetHeight; }
+      if(k==='pending'){ if(a==='photo'){ L=x0; T=y0; n.style.width=Math.round(r.width)+'px'; n.style.height=Math.round(r.height)+'px'; } else if(a==='row'){ L=x0; T=y0-24; n.style.width='200px'; n.style.height='20px'; } else { L=r.textRight-box.left+10; T=r.mid-box.top-10; n.style.width='200px'; n.style.height='20px'; } }
+      if(k==='pane'||k==='compare'){ const aq=this.elSpecs().some(x=>x.kind==='ask')&&this._elAskH?this._elAskH+8:0; L=box.width-(k==='compare'?this.elPad():Component.EL_PANE_W)+6; if(k==='compare') n.style.width=(this.elPad()-12)+'px'; T=8+aq; n.style.height=Math.max(120,box.height-16-aq)+'px'; const cur=this.state.cur; n.querySelectorAll('img[data-pane]').forEach(im=>{ const pid=im.dataset.pane, on=pid===cur||(!document.querySelector('[data-tile="'+(window.CSS&&CSS.escape?CSS.escape(pid):pid)+'"]')&&this.cellIdOf(pid)===cur), kp=this.state.marks[im.dataset.pane]==='keep'; im.style.boxShadow=on?'0 0 0 2px #EFECE6':kp?'inset 3px 0 0 #9ED7B0':'none'; }); }
       if(k==='ba'){ L=x0; T=y0; n.style.width=Math.round(r.width)+'px'; n.style.height=Math.round(r.height)+'px'; }
       if(k==='loupe'){ const o=e.o, f=this.data.byId[e.a.id], Z=o.z||3, sp=this.elSpot(f,o), D=Math.round(Math.max(90,Math.min(180,Math.min(r.width,r.height)*0.6))), cx=Math.max(D/2,Math.min(r.width-D/2,sp.p[0]*r.width)), cy=Math.max(D/2,Math.min(r.height-D/2,sp.p[1]*r.height));
         L=x0+cx-D/2; T=y0+cy-D/2; n.style.width=n.style.height=D+'px'; const im=n._im; im.style.width=Math.round(r.width*Z)+'px'; im.style.height=Math.round(r.height*Z)+'px'; im.style.left=Math.round(D/2-sp.p[0]*r.width*Z)+'px'; im.style.top=Math.round(D/2-sp.p[1]*r.height*Z)+'px';
@@ -778,6 +799,14 @@ class Canvas {
   elLookOf(id,cb){ const C=this._elLk||(this._elLk=new Map()), f=this.data.byId[id]; if(!f) return; if(C.has(id)){ const v=C.get(id); if(v!=null) cb(v); else (this._elLkW=this._elLkW||{})[id]=cb; return; } C.set(id,null); (this._elLkW=this._elLkW||{})[id]=cb;
     const im=new Image(), src=f.src||f.lg||''; if(/^https?:/.test(src)) im.crossOrigin='anonymous'; const done=css=>{ C.set(id,css); const w=this._elLkW[id]; delete this._elLkW[id]; if(w&&!this._dead) w(css); };
     im.onload=()=>{ let css='none'; try{ const K=window.LuminaCore, st=K.autoStats(im); if(st){ const dng=/\.dng$/i.test(f.file||'')||/iPhone|Pixel|Galaxy/i.test(f.model||f.body||''); css=K.lookCss(K.autoLook(st,{dng,wb0:f.wbShot||5500}),f.wbShot||5500); } }catch(_){ css='none'; } done(css); }; im.onerror=()=>done('none'); im.src=src; }
+  // the question's answer i: the card goes (not a step), then[i] runs as one ⌘Z, and 'luminaElAnswer' says which
+  elAnswer(id,i){ const S=this.elSpecs(), o=S.find(x=>x.id===id&&x.kind==='ask'); if(!o||!o.choices[i]) return false; const P=o.then&&o.then[i], u0=this.state.undo[this.state.undo.length-1]||null, c=String(o.choices[i]);
+    this.setState({els:S.filter(x=>x!==o).length?S.filter(x=>x!==o):null}); try{ window.dispatchEvent(new CustomEvent('luminaElAnswer',{detail:{id,q:o.q,i,choice:c}})); }catch(_){}
+    if(Array.isArray(P)&&P.length) this.cvRun(P,x=>{ this.undoJoin(x.u0||u0,c); if(x.said&&x.said.length) this.say(c+' · '+x.said[x.said.length-1]); }); else this.say(c); return true; }
+  elKey(ev){ const o=this.elSpecs().find(x=>x.kind==='ask'); if(!o||ev.metaKey||ev.ctrlKey||ev.altKey||this.state.view!=='cull') return; const t=ev.target; if(t&&(t.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName||''))) return;
+    const i=ev.key==='Enter'&&!ev.shiftKey?0:/^Digit[1-3]$/.test(ev.code)&&!ev.shiftKey?+ev.code.slice(5)-1:-1; if(i<0||!o.choices[i]) return; ev.preventDefault(); ev.stopImmediatePropagation(); if(!ev.repeat) this.elAnswer(o.id,i); }
+  // a pending element's job ended: it goes, and its then takes its place (the same ask's step: no step of its own)
+  elSettle(o){ const S=this.elSpecs(), i=S.indexOf(o); if(i<0) return; const nx=S.slice(); if(o.then&&this.cvCan({...o.then,op:'el',id:o.id})===true) nx[i]={op:'el',...o.then,id:o.id}; else nx.splice(i,1); this.setState({els:nx.length?nx:null}); }
   // a click on a photo in the pane: the cursor goes to it on the canvas, scrolled into view
   elGo(id){ const c=this.cellIdOf(id)||id; this.setState({cur:c},()=>requestAnimationFrame(()=>{ const t=document.querySelector('[data-tile="'+(window.CSS&&CSS.escape?CSS.escape(c):c)+'"]'); if(t) t.scrollIntoView({block:'nearest'}); })); }
   elList(){ this.elTick(); const M=this._elM||new Map(); return this.elSpecs().map(o=>{ const e=M.get(o.id); return {...o,shown:!!(e&&e.shown&&e.o===o),box:e&&e.box&&e.o===o?{...e.box}:null}; }); }
