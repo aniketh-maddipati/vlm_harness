@@ -6,7 +6,8 @@
   python3 -I Tools/videoeval/sliders/run.py cross      # (a) one virtual chart through each camera's base
   python3 -I Tools/videoeval/sliders/run.py units      # (b) Exposure in stops, Temperature in Kelvin
   python3 -I Tools/videoeval/sliders/run.py even       # (c) ΔE per step across each slider, on the T7 clips
-  python3 -I Tools/videoeval/sliders/run.py reach      # (d) sliders fitted per shot to Uday's grade (private, T7)
+  python3 -I Tools/videoeval/sliders/run.py reach [n…] # (d) sliders fitted per shot to Uday's grade (private, T7); n = only these shots
+  python3 -I Tools/videoeval/sliders/run.py reach-merge # reach.json from the shots done
   python3 -I Tools/videoeval/sliders/run.py calibrate  # (e) calibration.json from (c) and (d)
   python3 -I Tools/videoeval/sliders/run.py sheets     # contact sheets
   python3 -I Tools/videoeval/sliders/run.py all
@@ -310,8 +311,7 @@ def detect():
 
 BODY_PAIRS = [("GH6 Standard ~ V-Log (picture profiles)", (f"{GH6}/PictureProfile_Standard.mov", "rec709", None),
                (f"{GH6}/PictureProfile_Vlog.mov", "vLog", None)),
-              ("GH6 Standard ~ V-Log (low light, ISO 6400)", (f"{GH6}/LowLight_iso6400_Standard.mov", "rec709", None),
-               (f"{GH6}/LowLight_iso6400_Vlog.mov", "vLog", None)),
+              # (the gallery's LowLight_iso6400 Standard and V-Log clips are two different scenes: not a pair)
               ("GH6 Standard ~ CinelikeD2", (f"{GH6}/PictureProfile_Standard.mov", "rec709", None),
                (f"{GH6}/PictureProfile_CinelikeD2.mov", "rec709", None))]
 
@@ -540,7 +540,9 @@ class Fit:
         return r.x
 
 
-def reach():
+def reach(only=None):
+    """Every shot, or `only` (shot numbers from 1): each shot is saved as reach-shot-<n>.json when done, and
+    reach.json is built from all of them (`reach-merge`), so shots can run as separate processes."""
     R = vs.rules()
     og, gr, shot, valid, mask = uday_frames()
     rng = np.random.default_rng(0)
@@ -571,12 +573,15 @@ def reach():
     per = {}
     t0 = time.time()
     for k in shots:
+        if only and int(k) + 1 not in only:
+            continue
+        rng = np.random.default_rng(int(k))
         test = np.where((shot == k) & valid)[0]
         ev_i, fit_i = test[::2], test[1::2]
-        trn = np.where((shot != k) & valid)[0][::2]
+        trn = np.where((shot != k) & valid)[0][::4]
         row = {"base": score(ev_i, rest, np.zeros(0))}
         # one set of slider values for the film, fitted on the other shots (as the 17³ LUT was)
-        G, T = groups(trn, 250)
+        G, T = groups(trn, 150)
         p_sh = full.fit(G, T, nfev=40)
         row["shared"] = score(ev_i, full, p_sh)
         shared_look = full.look(p_sh)
@@ -596,8 +601,20 @@ def reach():
         row["touch_values"] = {kk: round(1e6 / v if kk == "wb" else float(v), 2) for kk, v in zip(touch.keys, p_t)}
         row["grading"] = [round(float(v), 3) for v in p_g[len(full.keys):]]
         per[int(k)] = row
+        save(f"reach-shot-{int(k) + 1}", {m: (list(v) if isinstance(v, tuple) else v) for m, v in row.items()})
         print(f"  shot {k + 1}: " + " · ".join(f"{m} {row[m][0]:.2f}" for m in row if isinstance(row[m], tuple)) + f"  ({time.time() - t0:.0f} s)", flush=True)
-    metrics = [m for m in per[shots[0]] if isinstance(per[shots[0]][m], tuple)]
+    if only:
+        return None
+    return reach_merge()
+
+
+def reach_merge():
+    per = {}
+    for name in sorted(os.listdir(OUT)):
+        if name.startswith("reach-shot-") and name.endswith(".json"):
+            per[int(name[len("reach-shot-"):-5]) - 1] = load(name[:-5])
+    first = per[min(per)]
+    metrics = [m for m in first if isinstance(first[m], list) and len(first[m]) == 2 and m not in ("grading",)]
     med = {m: dict(median=round(float(np.median([per[k][m][0] for k in per])), 2), p95=round(float(np.median([per[k][m][1] for k in per])), 2)) for m in metrics}
     # which slider matters: drop each core slider from the shot fit (refit without it) on the median shot
     out = dict(note="Uday's Saratoga edit (S-Log3 ProRes ↔ his grade, frames as the earlier fits read them: 8 shots, borders and "
@@ -606,7 +623,7 @@ def reach():
                     "no LUT. Earlier fits on the same frames: log as shot 13.36, Sony s709 LUT 10.67, one shared 17³ LUT 8.74, LUT + "
                     "per-shot 3 gains + 3×3 5.95.",
                earlier=dict(log=13.36, sony_s709=10.67, lut17_shared=8.74, lut_plus_touch=5.95),
-               median_over_shots=med, per_shot={str(k + 1): {m: (list(v) if isinstance(v, tuple) else v) for m, v in r.items()} for k, r in per.items()})
+               shots=len(per), median_over_shots=med, per_shot={str(k + 1): r for k, r in sorted(per.items())})
     save("reach", out)
     return out
 
@@ -614,6 +631,7 @@ def reach():
 # ---- (e) calibration ----------------------------------------------------------------------------------
 
 JND = 1.0           # ΔE2000 of one key step: one just-noticeable step
+MAX_KEY_STEP = 1 / 40
 
 
 def calibrate():
@@ -643,9 +661,11 @@ def calibrate():
         if key in used:
             u_lo, u_hi = min(u_lo, float(np.min(used[key]))), max(u_hi, float(np.max(used[key])))
         qlo, qhi = float(np.interp(u_lo, vals, q)), float(np.interp(u_hi, vals, q))
-        de_per_q = [float((from_rest[ri] - 0 + np.sum(steps[:ri])) / max(q[ri] - q[0], 1e-9)),
+        de_per_q = [float(np.sum(steps[:ri]) / max(q[ri] - q[0], 1e-9)),
                     float(np.sum(steps[ri:]) / max(q[-1] - q[ri], 1e-9))]
-        step_q = JND / max(de_per_q)
+        # one just-noticeable step; ΔE here is the frame's mean, which understates a slider that moves only some
+        # pixels (the HSL sliders: a whole track is ~1.5), so a key step is never more than 1/40 of the track
+        step_q = min(JND / max(de_per_q), MAX_KEY_STEP)
         # ticks at real units: a stop; 10 mired (labelled K); 25 otherwise
         if key == "ev":
             tv = np.arange(np.ceil(s["lo"]), np.floor(s["hi"]) + 1e-9, 1.0)
@@ -668,7 +688,7 @@ def calibrate():
         about=("Video and photo sliders, measured (Tools/videoeval/sliders). Per slider: `curve` = [track position 0…1, value] "
                "knots, linear between them: equal ΔE2000 per track distance on each side of rest (rest keeps today's place); "
                "`useful` = the values one full drag covers, `dragGain` = the track distance that is (multiply the drag's "
-               "dx / width by it); `keyStep` = one just-noticeable step (ΔE2000 1) in track distance, `keyStepAtRest` the same "
+               "dx / width by it); `keyStep` = one just-noticeable step (ΔE2000 1 on the frame mean, at most 1/40 of the track) in track distance, `keyStepAtRest` the same "
                "in the slider's units at rest; `ticks` = [position, value] at real units (a stop; 10 mired, shown in K; 25); "
                "`dEPerTrack` = ΔE2000 per full track below and above rest. Temperature's value is kelvin; its curve is even in "
                "ΔE, which is near even in mired."),
@@ -777,6 +797,10 @@ def main():
     if what == "all":
         for name in ("detect", "bodies", "cross", "units", "even", "reach", "calibrate", "sheets"):
             steps[name]()
+    elif what == "reach" and len(sys.argv) > 2:
+        reach(only={int(a) for a in sys.argv[2:]})
+    elif what == "reach-merge":
+        reach_merge()
     elif what in steps:
         steps[what]()
     else:
