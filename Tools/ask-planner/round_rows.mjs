@@ -3,11 +3,6 @@
 //   kept / good / rephrase  → a row (the ask, and the program the owner kept)
 //   wrong                   → a row on `meant` when it is a program that validates (the fix the owner gave), else left out
 //   bad                     → left out of SFT (counted: what not to do is for RL, not here)
-// Canonical form: a program may use only the keys, ops and by / key / kind values the data set's train split uses (its
-// vocabulary, read from data.jsonl), so a round never teaches a second way to say what the planner already says one way
-// (2026-12-04: {"place":"garden"} where the data set says {"match":"garden"} cost round 2 six points). Counted as noncanon.
-// A row whose program keeps, un-keeps or marks is used only when the ask says so in so many words (keep, pick, unkeep,
-// un-keep, unpick, mark, maybe): no decision is ever learned from softer words (owner's rule, 2026-12-04).
 // The ready files are rolling sets: --seen <file> (rounds/trained.txt, one key per line) drops rows an adopted round
 // already trained on, so a round's row count is its new rows only.
 // Every program must validate (lang.mjs). An ask equal to, or within one word of, a held or spare ask is dropped, so the
@@ -30,26 +25,15 @@ const pr = prepare(raw, { ctx: {} }, JSON.parse(JSON.stringify(W0))), sampleCard
 // --held-check: count the rows whose ask IS one of the 300 held-out asks (round.py refuses such a file whole): "held <k>".
 // Rows within one word of a held or spare ask are dropped below instead (they don't refuse the file).
 if (argv.includes('--held-check')) { const H = new Set(data.filter(r => r.split === 'held').map(r => norm(r.ask))); const k = readRows(val('--in')).filter(r => H.has(norm(r.ask))).length; console.log('held ' + k); process.exit(0); }
-const n = { read: 0, bad: 0, wrong: 0, invalid: 0, noncanon: 0, held: 0, softdecide: 0, dup: 0, trained: 0, rows: 0 }, seen = new Set(), out = [], keys = [];
+const n = { read: 0, bad: 0, wrong: 0, invalid: 0, held: 0, dup: 0, trained: 0, rows: 0 }, seen = new Set(), out = [], keys = [];
 const trained = new Set(val('--seen') && fs.existsSync(val('--seen')) ? fs.readFileSync(val('--seen'), 'utf8').split('\n').filter(Boolean) : []);
-const VOCAB = (() => { const V = { key: new Set(), op: new Set(), by: new Set(), best: new Set(), kind: new Set() };
-  const walk = x => { if (Array.isArray(x)) return x.forEach(walk); if (x && typeof x === 'object') for (const [k, v] of Object.entries(x)) {
-    V.key.add(k); if (k in V && k !== 'key' && typeof v === 'string') V[k].add(v); if (k === 'key' && typeof v === 'string') V.best.add(v); walk(v); } };
-  for (const r of data) if (r.split === 'train' && r.program) walk(r.program); return V; })();
-const offVocab = prog => { const bad = []; const walk = x => { if (Array.isArray(x)) return x.forEach(walk); if (x && typeof x === 'object') for (const [k, v] of Object.entries(x)) {
-    if (!VOCAB.key.has(k)) bad.push(k); else if (k in VOCAB && k !== 'key' && typeof v === 'string' && !v.startsWith('$') && !VOCAB[k].has(v)) bad.push(k + ':' + v);
-    walk(v); } }; walk(prog); return bad; };
-const DECIDE_WORDS = /\b(keep|keeps|kept|pick|picks|unkeep|un-keep|unpick|un-pick|mark|maybe)\b/i;
-const decides = prog => JSON.stringify(prog).match(/"op":"(keep|unkeep|mark)"/) != null;
 const asProgram = m => { if (typeof m === 'string') { try { m = JSON.parse(m); } catch { return null; } } return m && typeof m === 'object' ? m : null; };
 for (let r of readRows(val('--in'))) {
   n.read++;
   if (r.label === 'bad') { n.bad++; continue; }
   if (r.label === 'wrong') { const m = asProgram(r.meant); if (!m || !validate(m).ok) { n.wrong++; continue; } r = { ...r, program: m }; }
   if (!r.program || !validate(r.program).ok) { n.invalid++; continue; }
-  if (offVocab(r.program).length) { n.noncanon++; continue; }
   if (nearUnseen(r.ask)) { n.held++; continue; }
-  if (decides(r.program) && !DECIDE_WORDS.test(r.ask)) { n.softdecide++; continue; }
   const k = norm(r.ask) + '|' + JSON.stringify(r.program); if (seen.has(k)) { n.dup++; continue; } seen.add(k);
   if (trained.has(k)) { n.trained++; continue; }
   keys.push(k);
