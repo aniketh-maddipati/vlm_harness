@@ -695,6 +695,10 @@ class Canvas {
     shelf:{args:['name','ids'],need:['name'],can(o){ return this.elHoldCan(o); },say:o=>'shelf · '+String(o.name).slice(0,24)},
     pile:{args:['name','ids'],need:[],can(o){ return this.elHoldCan(o); },say:o=>'pile · '+String(o.name||'maybe').slice(0,24)},
     bin:{args:['name','ids','does'],need:['does'],can(o){ if(!['keep','out','collect'].includes(o.does)) return 'a bin keeps, marks not kept, or collects'; return this.elHoldCan(o); },say:o=>'bin · '+String(o.name||{keep:'keep',out:'not kept',collect:'collect'}[o.does]).slice(0,24)},
+    // a strip of ticks under a stack (a burst or alike frames), one per frame in time order: slide across it and the stack's cover shows that frame in place,
+    // like scrubbing a clip, without opening it; the pick's tick is taller, a kept frame's green; a click goes to that frame (the stack opens on it if folded)
+    scrub:{args:['at'],need:['at'],can(o){ if(this.elAt(o.at).t!=='photo') return 'a scrubber goes on a stack'; const p=this.data.byId[o.at], g=p&&this.data.G[p.gid]; return g&&g.frames.length>1?true:'a scrubber goes on a stack (a burst or alike frames)'; },
+      say(o){ const p=this.data.byId[o.at], g=p&&this.data.G[p.gid]; return 'scrub · '+(g?g.frames.length:0)+' frames'; }},
     pending:{args:['at','text','job','then'],need:['at'],can(o){ if(o.job!=null&&!(this.jbAll&&this.jbAll().some(j=>j.id===o.job))) return 'no ask job '+String(o.job).slice(0,20); if(o.then&&(!o.then.kind||o.then.kind==='pending'||o.then.kind==='ask')) return 'then is the element that takes its place'; return true; },say:o=>(o.text||'measuring…').slice(0,30)}
   };
   static EL_SPOTS = ['eyes','face','af','subject','centre'];
@@ -718,7 +722,7 @@ class Canvas {
 
     if(K.can){ const c=K.can.call(this,o); if(c!==true) return c; }
     return M.size>=Component.EL_MOST&&!(o.id!=null&&M.has(o.id))?'too much on the canvas · esc clears it':true; }
-  elSay(o){ if(o.off) return o.id!=null?'took away '+o.id:o.kind?'took away the '+o.kind+'s':'took the elements away'; const K=Component.CV_ELEMS[o.kind]; return K&&K.say?K.say(o):o.kind; }
+  elSay(o){ if(o.off) return o.id!=null?'took away '+o.id:o.kind?'took away the '+o.kind+'s':'took the elements away'; const K=Component.CV_ELEMS[o.kind]; return K&&K.say?K.say.call(this,o):o.kind; }
   // what `at` names, or null: {t:'photo', id} · {t:'row', id} · {t:'band', k}
   // the width the pane takes from the canvas (the page's measure() and its scroll padding ask this; 0 without one)
   elPad(){ if(this.state.bg) return 0; const S=this.elSpecs(); return S.some(e=>e.kind==='compare')?Math.round((this.state.cullW||1200)*0.5):S.some(e=>Component.EL_SIDE.includes(e.kind))?Component.EL_PANE_W:0; }
@@ -787,6 +791,13 @@ class Canvas {
         I.slice(-3).forEach((id,j,A)=>{ const f=B[id], im=document.createElement('img'); im.src=f.src||f.lg||''; im.alt=''; im.draggable=false; im.style.cssText='position:absolute;left:'+(18+j*8)+'px;top:'+(6+j*2)+'px;width:120px;height:80px;object-fit:cover;border-radius:4px;box-shadow:0 2px 8px rgba(0,0,0,0.5);transform:rotate('+[-6,4,-1][(j+3-A.length)%3]+'deg)'; hp.appendChild(im); });
         hp.onclick=ev=>{ ev.stopPropagation(); if(I.length) this.tvOpen('strip',I.slice(),{}); }; n.appendChild(hp); }
       if(K==='bin'){ const h=document.createElement('div'); h.textContent=I.length?(o.does==='keep'?'kept ':o.does==='out'?'not kept ':'')+I.length:'+ or drop here'; h.style.cssText='font-size:11px;color:#7D7971'; n.appendChild(h); } }
+    if(e.kind==='scrub'){ const p=this.data.byId[o.at], g=p&&this.data.G[p.gid], F=g?g.frames.slice():[], pick=g&&g.ranked[0].id, M=this.state.marks; n.style.pointerEvents='auto'; n.style.whiteSpace='nowrap';
+      Object.assign(n.style,{height:'18px',display:'flex',alignItems:'flex-end',gap:'8px',cursor:'ew-resize',touchAction:'none'}); const bar=document.createElement('div'); bar.dataset.lumina='el-ticks'; bar.style.cssText='flex:1;min-width:0;height:18px;display:flex;align-items:flex-end;gap:2px';
+      const ts=F.map(f=>{ const t=document.createElement('span'); t._c=M[f.id]==='keep'?'#9ED7B0':'rgba(239,236,230,0.55)'; t.dataset.tick=f.id; t.style.cssText='flex:1;min-width:2px;border-radius:1px;height:'+(f.id===pick?14:8)+'px;background:'+t._c; bar.appendChild(t); return t; });
+      const l=document.createElement('span'); l.dataset.lumina='el-scrub-at'; l.style.cssText='flex:none;box-sizing:border-box;overflow:hidden;text-overflow:ellipsis;font-size:11px;line-height:16px;color:#B8B3AB;padding:0 6px;border-radius:8px;background:rgba(22,21,20,0.8)';
+      const pk=document.createElement('img'); pk.dataset.lumina='el-peek'; pk.alt=''; pk.draggable=false; pk.style.cssText='position:absolute;left:0;object-fit:cover;border-radius:2px;pointer-events:none;display:none;box-shadow:0 0 0 2px #EFECE6';
+      n.append(bar,l,pk); n._F=F; n._t=ts; n._l=l; n._pk=pk; const at=ev=>{ const r=bar.getBoundingClientRect(); return Math.floor(Math.max(0,Math.min(0.9999,(ev.clientX-r.left)/Math.max(1,r.width)))*F.length); };
+      n.onpointermove=ev=>this.elScrubTo(n,at(ev)); n.onpointerleave=()=>this.elScrubTo(n,null); n.onclick=ev=>{ ev.stopPropagation(); this.elScrubGo(n,at(ev)); }; this.elScrubTo(n,null); }
     if(e.kind==='pending'){ n.style.pointerEvents='none'; if(e.a.t==='photo'){ Object.assign(n.style,{border:'1.5px dashed rgba(239,236,230,0.55)',borderRadius:'4px',boxSizing:'border-box'}); }
       const c=document.createElement('span'); c.dataset.lumina='el-pending'; c.textContent=String(o.text||'measuring…'); c.style.cssText='position:absolute;'+(e.a.t==='photo'?'left:6px;bottom:6px;':'left:0;top:0;')+'height:20px;line-height:20px;padding:0 8px;border-radius:10px;font-size:11px;color:#EFECE6;white-space:nowrap;background:linear-gradient(100deg,rgba(38,37,35,0.9) 30%,rgba(70,67,62,0.95) 50%,rgba(38,37,35,0.9) 70%);background-size:300% 100%';
       if(c.animate&&!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)) c.animate([{backgroundPosition:'100% 0'},{backgroundPosition:'0 0'}],{duration:1400,iterations:Infinity}); n.appendChild(c); }
@@ -795,7 +806,7 @@ class Canvas {
   // each frame while any shows: anchors move with the scroll, zoom and arrangement, so the layer follows them (a few rects a frame)
   elTick(){ if(this._elR) return; const go=()=>{ this._elR=0; const S=this._dead?[]:this.elSpecs(), M=this._elM||(this._elM=new Map());
       [...M.values()].forEach(e=>{ const o=S.find(x=>x.id===e.id); if(!o) this.elGone(e); else if(o!==e.o){ e.o=o; e.kind=o.kind; if(e.node){ e.node.remove(); e.node=null; } } });   /* gone: exits; the same id with a new spec: drawn again */
-      S.forEach(o=>{ let e=M.get(o.id); if(!e){ e={id:o.id,kind:o.kind,o,node:null}; M.set(o.id,e); } e.a=Component.EL_SIDE.includes(o.kind)?{t:'side'}:this.elAt(o.at); });
+      S.forEach(o=>{ let e=M.get(o.id); if(!e){ e={id:o.id,kind:o.kind,o,node:null}; M.set(o.id,e); } e.a=Component.EL_SIDE.includes(o.kind)?{t:'side'}:o.kind==='scrub'?this.elScrubAt(o.at):this.elAt(o.at); });
       if(S.some(o=>o.kind==='ask')&&!this._elKeyL&&typeof window!=='undefined'){ window.addEventListener('keydown',this._elKeyL=ev=>this.elKey(ev),true); }
       S.forEach(o=>{ if(o.kind!=='pending'||!o.job||!this.jbAll) return; const j=this.jbAll().find(x=>x.id===o.job); if(!j||j.state!=='running') this.elSettle(o); });
       const pad=this.elPad(); if(pad!==this._elPadW){ this._elPadW=pad; this.measure(); this.forceUpdate(); }   /* the pane came or went: the canvas narrows or widens (the page's own measure) */
@@ -810,6 +821,7 @@ class Canvas {
       if(k==='pill'){ if(a==='photo'){ L=x0+6; T=y0+6; } else if(a==='row'){ L=x0; T=y0-24; } else { L=r.textRight-box.left+10; T=r.mid-box.top-10; } }
       if(a==='side'){ L=box.width-this.elPad()+6; n.style.left=Math.round(L)+'px'; n.style.width=(this.elPad()-12)+'px'; n.style.visibility=''; e.shown=true; side.push(e); if(k==='pane'||k==='compare'){ const cur=this.state.cur; n.querySelectorAll('img[data-pane]').forEach(im=>{ const pid=im.dataset.pane, on=pid===cur||(!document.querySelector('[data-tile="'+(window.CSS&&CSS.escape?CSS.escape(pid):pid)+'"]')&&this.cellIdOf(pid)===cur), kp=this.state.marks[im.dataset.pane]==='keep'; im.style.boxShadow=on?'0 0 0 2px #EFECE6':kp?'inset 3px 0 0 #9ED7B0':'none'; }); } return; }
       if(k==='pending'){ if(a==='photo'){ L=x0; T=y0; n.style.width=Math.round(r.width)+'px'; n.style.height=Math.round(r.height)+'px'; } else if(a==='row'){ L=x0; T=y0-24; n.style.width='200px'; n.style.height='20px'; } else { L=r.textRight-box.left+10; T=r.mid-box.top-10; n.style.width='200px'; n.style.height='20px'; } }
+      if(k==='scrub'){ L=x0; T=r.bottom-box.top+3; n.style.width=Math.round(r.width)+'px'; if(n._l) n._l.style.width=Math.round(Math.min(130,r.width*0.42))+'px'; /* fixed, so the ticks never move under the pointer */ const pk=n._pk; if(pk){ pk.style.width=Math.round(r.width)+'px'; pk.style.height=Math.round(r.height)+'px'; pk.style.top=-Math.round(r.height+3)+'px'; } }
       if(k==='ba'){ L=x0; T=y0; n.style.width=Math.round(r.width)+'px'; n.style.height=Math.round(r.height)+'px'; }
       if(k==='loupe'){ const o=e.o, f=this.data.byId[e.a.id], Z=o.z||3, sp=this.elSpot(f,o), D=Math.round(Math.max(90,Math.min(180,Math.min(r.width,r.height)*0.6))), cx=Math.max(D/2,Math.min(r.width-D/2,sp.p[0]*r.width)), cy=Math.max(D/2,Math.min(r.height-D/2,sp.p[1]*r.height));
         L=x0+cx-D/2; T=y0+cy-D/2; n.style.width=n.style.height=D+'px'; const im=n._im; im.style.width=Math.round(r.width*Z)+'px'; im.style.height=Math.round(r.height*Z)+'px'; im.style.left=Math.round(D/2-sp.p[0]*r.width*Z)+'px'; im.style.top=Math.round(D/2-sp.p[1]*r.height*Z)+'px';
@@ -836,6 +848,12 @@ class Canvas {
   // a pending element's job ended: it goes, and its then takes its place (the same ask's step: no step of its own)
   elSettle(o){ const S=this.elSpecs(), i=S.indexOf(o); if(i<0) return; const nx=S.slice(); if(o.then&&this.cvCan({...o.then,op:'el',id:o.id})===true) nx[i]={op:'el',...o.then,id:o.id}; else nx.splice(i,1); this.setState({els:nx.length?nx:null}); }
   // a click on a photo in the pane: the cursor goes to it on the canvas, scrolled into view
+  // a scrubber sits on the stack's cover, wherever the stack is drawn (folded: the one tile; open: its pick's)
+  elScrubAt(at){ const p=this.data.byId[at], g=p&&this.data.G[p.gid]; if(!g) return this.elAt(at); const c=this.cellIdOf(at), cv=document.querySelector('[data-tile="'+(window.CSS&&CSS.escape?CSS.escape(c):c)+'"]')?c:g.ranked[0].id; return {t:'photo',id:cv}; }
+  elScrubTo(n,i){ const F=n&&n._F; if(!F) return; const k=i==null?-1:Math.max(0,Math.min(F.length-1,i)), f=k<0?null:F[k]; n.dataset.at=k<0?'':String(k);
+    n._pk.style.display=f?'':'none'; if(f){ const src=f.lg||f.src||''; if(n._pk.getAttribute('src')!==src) n._pk.src=src; } n._t.forEach((t,j)=>{ t.style.opacity=k<0||j===k?'1':'0.45'; t.style.background=j===k?'#EFECE6':t._c; });
+    n._l.textContent=f?(k+1)+' / '+F.length+' · '+LuminaV4.fmt.base(f.file):F.length+' frames · slide to look'; }
+  elScrubGo(n,i){ const F=n&&n._F, f=F&&F[i]; if(!f) return; const has=document.querySelector('[data-tile="'+(window.CSS&&CSS.escape?CSS.escape(f.id):f.id)+'"]'); if(!has&&f.gid&&this.state.open!==f.gid&&this.openStack){ this.openStack(f.gid); requestAnimationFrame(()=>this.elGo(f.id)); } else this.elGo(f.id); this.say(LuminaV4.fmt.base(f.file)+' · '+(i+1)+' of '+F.length); }
   elGo(id){ const c=this.cellIdOf(id)||id; this.setState({cur:c},()=>requestAnimationFrame(()=>{ const t=document.querySelector('[data-tile="'+(window.CSS&&CSS.escape?CSS.escape(c):c)+'"]'); if(t) t.scrollIntoView({block:'nearest'}); })); }
   elList(){ this.elTick(); const M=this._elM||new Map(); return this.elSpecs().map(o=>{ const e=M.get(o.id); return {...o,shown:!!(e&&e.shown&&e.o===o),box:e&&e.box&&e.o===o?{...e.box}:null}; }); }
   cvInstall(){

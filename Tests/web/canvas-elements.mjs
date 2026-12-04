@@ -24,7 +24,7 @@ const see = sel => L(sel => { const n = document.querySelector(sel); if (n) n.sc
 const blur = () => L(() => document.activeElement && document.activeElement.blur());
 
 // 1. the catalogue and the checker
-ok(JSON.stringify(await L(() => window.luminaCanvas.elements())) === JSON.stringify(['caption', 'pill', 'badge', 'pane', 'compare', 'ba', 'loupe', 'ask', 'shelf', 'pile', 'bin', 'pending']), 'the catalogue lists what is built: caption, pill, badge, pane, compare, ba, loupe, ask, shelf, pile, bin, pending');
+ok(JSON.stringify(await L(() => window.luminaCanvas.elements())) === JSON.stringify(['caption', 'pill', 'badge', 'pane', 'compare', 'ba', 'loupe', 'ask', 'shelf', 'pile', 'bin', 'scrub', 'pending']), 'the catalogue lists what is built: caption, pill, badge, pane, compare, ba, loupe, ask, shelf, pile, bin, scrub, pending');
 const no = [[{ kind: 'balloon', at: ids[0] }, /not on the catalogue: balloon/], [{ kind: 'caption', at: ids[0], text: 'x', n: 3 }, /a caption takes no n/], [{ kind: 'caption', at: ids[0] }, /a caption needs text/],
   [{ kind: 'pill', at: ids[0] }, /a pill needs n or text/], [{ kind: 'pill', at: 'nope', n: 1 }, /nothing at nope/], [{ kind: 'pill', at: ids[0], n: 1, colour: 'red' }, /el takes no colour/], [{ at: ids[0], text: 'x' }, /el needs kind/], [{ kind: 'caption', at: ids[0], text: 7 }, /text is not str/], [{ kind: 'badge', at: ids[0] }, /a badge needs n/], [{ kind: 'badge', at: 'row:' + ids[0], n: 2 }, /a badge goes on a photo or a stack/], [{ kind: 'badge', at: ids[0], n: 2, text: 'x' }, /a badge takes no text/], [{ kind: 'pane' }, /a pane needs ids/], [{ kind: 'pane', ids: ['nope'] }, /a pane needs photos/], [{ kind: 'pane', ids: [ids[0]], at: ids[0] }, /a pane takes no at/], [{ kind: 'compare', ids: [ids[0]] }, /compare takes 2 to 4/], [{ kind: 'compare', ids: ids.slice(0, 5) }, /compare takes 4 at most/], [{ kind: 'ba', at: ids[0], look: 'warm' }, /shows the auto look/], [{ kind: 'ba', at: 'row:' + ids[0] }, /goes on a photo/], [{ kind: 'loupe', at: ids[0], on: 'toes' }, /a loupe looks at eyes/], [{ kind: 'loupe', at: ids[0], x: 0.2 }, /x and y together/], [{ kind: 'loupe', at: ids[0], z: 20 }, /z is not int:2..8/], [{ kind: 'ask', q: 'which?', choices: ['a'] }, /2 or 3 answers/], [{ kind: 'ask', q: 'which?', choices: ['a', 'b', 'c', 'd'] }, /2 or 3 answers/], [{ kind: 'ask', q: 'which?', choices: ['a', 'b'], then: { 0: [{ op: 'explode' }] } }, /then\[0\] is not a program/], [{ kind: 'ask', q: 'which?', choices: ['a', 'b'], at: ids[0] }, /a question takes no at/], [{ kind: 'pending', at: ids[0], job: 'j999' }, /no ask job j999/], [{ kind: 'pending', at: ids[0], then: { kind: 'ask' } }, /then is the element/]];
 for (const [o, re] of no) { const r = await el(o); ok(r && r.ok === false && re.test(r.why), 'refused: ' + JSON.stringify(o) + ' → ' + (r && r.why), r); }
@@ -212,6 +212,30 @@ await blur(); await key('Escape', 500);
 ok(!(await L(() => window.luminaCanvas.viewNow())) && (await els()).length === 3, 'esc leaves the walk first, the holders stay');
 await key('Escape', 500);
 ok((await els()).length === 0 && await L(() => __lumina.logic().elPad()) === 0, 'esc again takes them away, the canvas full width again');
+
+// 6j. the scrubber: ticks under a stack's cover, one per frame in time order; sliding across shows that frame on the cover in place; a click goes to it
+const stk = await L(() => { const l = __lumina.logic(), g = Object.values(l.data.G).find(g => g.frames.length > 2); return g ? { f: g.frames.map(f => f.id), pick: g.ranked[0].id, srcs: g.frames.map(f => f.lg || f.src) } : null; });
+const lone = await L(() => { const l = __lumina.logic(); return Object.values(l.data.G).find(g => g.frames.length === 1).frames[0].id; });
+r = await el({ kind: 'scrub', at: lone });
+ok(r.ok === false && /a scrubber goes on a stack/.test(r.why), 'a scrubber on a lone photo is refused', r);
+await see('[data-tile="' + stk.pick + '"]');
+r = await el({ kind: 'scrub', id: 'sc', at: stk.f[stk.f.length - 1] }); await wait(500);
+const sb = await L(P => { const n = document.querySelector('[data-kind="scrub"]'), t = document.querySelector('[data-tile="' + P + '"]').getBoundingClientRect(); if (!n) return null; const a = n.getBoundingClientRect(), T = [...n.querySelectorAll('[data-tick]')];
+  return { under: a.y >= t.bottom && a.y - t.bottom <= 6 && Math.abs(a.x - t.x) <= 1 && Math.abs(a.width - t.width) <= 1, h: a.height, ticks: T.map(x => x.dataset.tick), tall: T.map(x => x.offsetHeight), l: n.querySelector('[data-lumina="el-scrub-at"]').textContent, bar: (b => ({ x: b.x, y: b.y + b.height / 2, w: b.width }))(n.querySelector('[data-lumina="el-ticks"]').getBoundingClientRect()), t: { x: t.x, y: t.y, w: t.width, h: t.height } }; }, stk.pick);
+ok(r.ok && sb && sb.under && sb.h <= 20 && JSON.stringify(sb.ticks) === JSON.stringify(stk.f) && sb.tall[stk.f.indexOf(stk.pick)] > Math.min(...sb.tall) && /^\d+ frames/.test(sb.l), 'a scrubber: one tick per frame in time order under the stack\'s cover, the pick\'s taller', [r, sb, stk]);
+ok((await over()).length === 0, 'the scrubber covers no photo');
+const NF = stk.f.length; let seen = [];
+for (let i = 0; i < NF; i++) { await page.mouse.move(sb.bar.x + sb.bar.w * (i + 0.5) / NF, sb.bar.y); await wait(REC ? 450 : 120);
+  seen.push(await L(t => { const n = document.querySelector('[data-kind="scrub"]'), pk = n.querySelector('[data-lumina="el-peek"]'), a = pk.getBoundingClientRect(); return { at: n.dataset.at, src: pk.getAttribute('src'), shown: pk.style.display !== 'none', on: Math.abs(a.x - t.x) <= 1 && Math.abs(a.y - t.y) <= 1 && Math.abs(a.width - t.w) <= 1, l: n.querySelector('[data-lumina="el-scrub-at"]').textContent }; }, sb.t)); }
+ok(seen.every((v, i) => v.shown && v.on && v.at === String(i) && v.src === stk.srcs[i] && v.l.startsWith((i + 1) + ' / ' + NF)), 'sliding across shows each frame in turn on the cover, in place, with "i / N"', seen);
+await page.mouse.move(sb.bar.x, sb.bar.y - 300); await wait(200);
+ok(await L(() => document.querySelector('[data-kind="scrub"] [data-lumina="el-peek"]').style.display) === 'none', 'leaving the strip puts the cover back');
+await page.mouse.click(sb.bar.x + sb.bar.w * 1.5 / NF, sb.bar.y); await wait(500);
+const scCur = await L(() => __lumina.logic().state.cur);
+ok(scCur === stk.f[1] || scCur === await L(id => __lumina.logic().cellIdOf(id), stk.f[1]), 'a click on the second tick goes to the second frame', [scCur, stk.f[1]]);
+if (REC) await wait(1000);
+await blur(); await key('Escape', 400);
+ok(!(await els()).length, 'esc takes the scrubber away');
 
 // 7. chrome ≤ 10 %: a pill on every photo and a caption under every row
 await L(I => { I.forEach((id, k) => window.luminaCanvas.el({ kind: 'pill', at: id, n: k + 1, of: I.length })); }, ids);
