@@ -206,11 +206,12 @@ def load_cache():
     return out
 
 
-# Post-processing, fixed from a 2-fold cross-validation over the 51 queries on the k96 run (scratch study, 2026-12-04):
-# scores smoothed over 5 grid frames (10 s) inside a clip; verified frames grown into neighbours (±4 s) the smoothed score
-# keeps (p ≥ 0.002) and the VLM didn't say no to; frames 16 s apart or closer merge into one moment. SigLIP-only: smoothed
-# p ≥ 0.01, the same merge.
-POST = {'w': 5, 'grow_p': 0.002, 'gap': 16, 'sig_p': 0.01}
+# Post-processing, fixed by 2-fold cross-validation over the 51 queries (both folds chose the same values; the scratch
+# studies of 2026-12-04, on the k96 run and then on the clip-top 2 + expand run). A yes counts when its own SigLIP prob is
+# ≥ max(yes_abs, yes_rel × the query's best frame); verified frames grow into neighbours (±4 s) whose 5-frame smoothed
+# prob is ≥ grow_p and that the VLM didn't say no to; frames ≤ gap s apart merge; a moment needs min_yes verified frames.
+# SigLIP-only: smoothed prob ≥ sig_p, merged at sig_gap.
+POST = {'w': 5, 'yes_abs': 0.002, 'yes_rel': 0.01, 'grow_p': 0.002, 'gap': 8, 'min_yes': 2, 'sig_p': 0.01, 'sig_gap': 16}
 
 
 def smooth(p, C, S, w):
@@ -336,12 +337,14 @@ def score(a):
     sig, ver, raw = {}, {}, {}
     for j, r in enumerate(run['rows']):
         ps = smooth(prob[:, j], C, S, POST['w'])
-        sig[r['q']] = merge([key(i) for i in np.where(ps >= POST['sig_p'])[0]], POST['gap'])
-        yes = {tuple(x) for x in r['yes']}; no = {tuple(x) for x in r.get('no', [])}
+        sig[r['q']] = merge([key(i) for i in np.where(ps >= POST['sig_p'])[0]], POST['sig_gap'])
+        yes0 = {tuple(x) for x in r['yes']}; no = {tuple(x) for x in r.get('no', [])}
+        pos = {key(i): i for i in range(len(C))}; bar = max(POST['yes_abs'], POST['yes_rel'] * prob[:, j].max())
+        yes = {f for f in yes0 if prob[pos[f], j] >= bar}
         grow = {key(i) for i in np.where(ps >= POST['grow_p'])[0]} - no
         grow = {f for f in grow if any((f[0], f[1] + d) in yes for d in (-4, -2, 2, 4))}
-        ver[r['q']] = merge(yes | grow, POST['gap'])
-        raw[r['q']] = merge(yes, STRIDE - 1)  # verified frames alone, no smoothing or merging (the first report's form)
+        ver[r['q']] = [m for m in merge(yes | grow, POST['gap']) if sum(1 for f in yes if f[0] == m[0] and m[1] <= f[1] < m[2]) >= POST['min_yes']]
+        raw[r['q']] = merge(yes0, STRIDE - 1)  # every yes alone, no filter, smoothing or merging (the first report's form)
 
     def pr(pred, truth):
         tp = fp = found = total = 0; per = []

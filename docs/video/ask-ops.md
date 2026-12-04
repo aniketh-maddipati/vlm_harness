@@ -40,13 +40,15 @@ expression heads), the same budgets and the same rule that one ask is one transa
 | `song` | — | `name`, `lane` 1–8, `pin` bars·shots, `to` branch | song X on audio lane N; `bars` = cuts follow the music, `shots` = music follows the cuts |
 | `sync` | clips | `by` sound·time | lines up their audio (waveform, or clock) |
 | `mute` | shots | `v` | mutes (or unmutes) a shot's own sound |
-| `grade` | shots | `toward` word, or `delta` look string, or `like` a shot; `n` 1–6 | grade candidates: n look-string deltas side by side, ⏎ takes one |
+| `grade` | shots | `toward` word or up to 3 words, or `away` word, or `delta` look string, or `like` a shot; `zone` sh·mid·hi; `n` 1–6 | grade candidates: n look-string deltas side by side, ⏎ takes one. *less teal in the shadows* → `away: tealorange, zone: sh`; *match the first shot* → `like: {edge: first, in: @timeline}` |
 | `look` | shots | `key`, `by` · `to` · `auto` | one look key, as on Stills (only when the ask gives a number) |
 | `mask` | shots | `follow` shape, then `key`+`by` or `toward`+`n` | Skim's Follow (a shape followed through the clip) and a look inside it |
 | `caption` | shots | `from` speech·text, `text`, `style` plain·title·lower | captions from the transcript, or a typed line |
 | `export` | — | `as` fcpxml·mp4·stills, `name` branch | writes the statement shown |
 
-`toward` words: warm · cool · bright · dark · punchy · flat · faded · filmic · natural · tealorange · bw · moody · clean.
+`toward` / `away` words: warm · cool · bright · dark · punchy · flat · faded · filmic · natural · tealorange · bw · moody · clean ·
+golden · calm · soft · crisp. A list (*golden and calm*) is a set: canon sorts it. The grade panel (Skim) turns each op into
+candidates with `Component.gsCands(op, look)`; the word → slider table is the grade panel's.
 
 ## Choosing between two right answers
 
