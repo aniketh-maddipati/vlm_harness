@@ -24,9 +24,9 @@ const see = sel => L(sel => { const n = document.querySelector(sel); if (n) n.sc
 const blur = () => L(() => document.activeElement && document.activeElement.blur());
 
 // 1. the catalogue and the checker
-ok(JSON.stringify(await L(() => window.luminaCanvas.elements())) === JSON.stringify(['caption', 'pill', 'badge']), 'the catalogue lists what is built: caption, pill, badge');
+ok(JSON.stringify(await L(() => window.luminaCanvas.elements())) === JSON.stringify(['caption', 'pill', 'badge', 'pane']), 'the catalogue lists what is built: caption, pill, badge, pane');
 const no = [[{ kind: 'balloon', at: ids[0] }, /not on the catalogue: balloon/], [{ kind: 'caption', at: ids[0], text: 'x', n: 3 }, /a caption takes no n/], [{ kind: 'caption', at: ids[0] }, /a caption needs text/],
-  [{ kind: 'pill', at: ids[0] }, /a pill needs n or text/], [{ kind: 'pill', at: 'nope', n: 1 }, /nothing at nope/], [{ kind: 'pill', at: ids[0], n: 1, colour: 'red' }, /el takes no colour/], [{ at: ids[0], text: 'x' }, /el needs kind/], [{ kind: 'caption', at: ids[0], text: 7 }, /text is not str/], [{ kind: 'badge', at: ids[0] }, /a badge needs n/], [{ kind: 'badge', at: 'row:' + ids[0], n: 2 }, /a badge goes on a photo or a stack/], [{ kind: 'badge', at: ids[0], n: 2, text: 'x' }, /a badge takes no text/]];
+  [{ kind: 'pill', at: ids[0] }, /a pill needs n or text/], [{ kind: 'pill', at: 'nope', n: 1 }, /nothing at nope/], [{ kind: 'pill', at: ids[0], n: 1, colour: 'red' }, /el takes no colour/], [{ at: ids[0], text: 'x' }, /el needs kind/], [{ kind: 'caption', at: ids[0], text: 7 }, /text is not str/], [{ kind: 'badge', at: ids[0] }, /a badge needs n/], [{ kind: 'badge', at: 'row:' + ids[0], n: 2 }, /a badge goes on a photo or a stack/], [{ kind: 'badge', at: ids[0], n: 2, text: 'x' }, /a badge takes no text/], [{ kind: 'pane' }, /a pane needs ids/], [{ kind: 'pane', ids: ['nope'] }, /a pane needs photos/], [{ kind: 'pane', ids: [ids[0]], at: ids[0] }, /a pane takes no at/]];
 for (const [o, re] of no) { const r = await el(o); ok(r && r.ok === false && re.test(r.why), 'refused: ' + JSON.stringify(o) + ' → ' + (r && r.why), r); }
 await wait(200);
 ok((await els()).length === 0 && (await nodes()).length === 0, 'a refused element draws nothing');
@@ -97,6 +97,22 @@ ok(r.ok && (await nodes()).find(n => n.id === 'g2').t === '1 blurred' && await L
 if (REC) await wait(1500);
 await blur(); await key('Escape', 400);
 ok((await nodes()).length === 0, 'esc takes the badges away');
+
+// 6c. the pane: a side panel at the right with copies of a few photos; the canvas narrows beside it, so no photo is under it; a click goes to the photo
+const before = await L(() => { const l = __lumina.logic(); return { aw: l.state.availW, n: l.layout().cells.length }; });
+r = await el({ kind: 'pane', ids: [ids[0], ids[3], ids[5]], title: 'the walker' }); await wait(800);
+const pn = await L(() => { const n = document.querySelector('[data-lumina="el"][data-kind="pane"]'), sc = document.querySelector('[data-screen-label="1 Cull"]'); if (!n) return null; const r = n.getBoundingClientRect(), b = sc.getBoundingClientRect(), T = [...document.querySelectorAll('[data-tile]')].map(t => t.getBoundingClientRect());
+  return { x: r.x, r: r.right, w: r.width, h: r.height, scR: b.right, pad: getComputedStyle(sc).paddingRight, imgs: n.querySelectorAll('img[data-pane]').length, title: n.textContent, under: T.filter(t => t.right > r.x + 1 && t.left < r.right && t.bottom > r.y && t.top < r.bottom).length, aw: __lumina.logic().state.availW, n: __lumina.logic().layout().cells.length }; });
+ok(r.ok && r.crumb === 'the walker · 3' && pn && pn.imgs === 3 && /the walker/.test(pn.title) && Math.abs(pn.r - (pn.scR - 6)) <= 3 && pn.w <= 232, 'a pane at the right holds copies of the three photos, titled', [r, pn]);
+ok(pn && pn.pad === '232px' && pn.aw < before.aw && pn.under === 0 && pn.n === before.n, 'the canvas narrows beside it: no photo under the pane, every photo still there', [before, pn]);
+await L(I => document.querySelector('[data-lumina="el"][data-kind="pane"] img[data-pane="' + I[3] + '"]').click(), ids); await wait(500);
+ok(await L(I => __lumina.logic().state.cur === I[3] || __lumina.logic().cellIdOf(I[3]) === __lumina.logic().state.cur, ids), 'a click on a photo in the pane moves the cursor to it');
+r = await el({ kind: 'pane', ids: [ids[8]], title: 'last' }); await wait(500);
+ok((await els()).filter(e => e.kind === 'pane').length === 1 && (await L(() => document.querySelectorAll('[data-kind="pane"]').length)) === 1, 'a new pane replaces the one showing', await els());
+if (REC) await wait(1500);
+await blur(); await key('Escape', 700);
+const after = await L(() => ({ aw: __lumina.logic().state.availW, pad: getComputedStyle(document.querySelector('[data-screen-label="1 Cull"]')).paddingRight, n: document.querySelectorAll('[data-kind="pane"]').length }));
+ok(after.n === 0 && after.pad === '0px' && after.aw === before.aw, 'esc: the pane goes, the canvas widens back', [before, after]);
 
 // 7. chrome ≤ 10 %: a pill on every photo and a caption under every row
 await L(I => { I.forEach((id, k) => window.luminaCanvas.el({ kind: 'pill', at: id, n: k + 1, of: I.length })); }, ids);

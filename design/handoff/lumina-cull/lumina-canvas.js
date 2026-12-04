@@ -668,11 +668,15 @@ class Canvas {
     caption:{args:['at','text'],need:['at','text'],say:o=>'caption · '+String(o.text).slice(0,24)},
     pill:{args:['at','n','of','text'],need:['at'],can:o=>o.n!=null||o.text?true:'a pill needs n or text',say:o=>'count · '+(o.text||(o.n+(o.of!=null?' of '+o.of:'')))},
     // on a stack (any of its frames names it) or a photo, top right: how many are worth a look ("2 good"); green for a good word
-    badge:{args:['at','n','word'],need:['at','n'],can(o){ return this.elAt(o.at).t==='photo'?true:'a badge goes on a photo or a stack'; },say:o=>(o.n+' '+(o.word||'good')).slice(0,40)}
+    badge:{args:['at','n','word'],need:['at','n'],can(o){ return this.elAt(o.at).t==='photo'?true:'a badge goes on a photo or a stack'; },say:o=>(o.n+' '+(o.word||'good')).slice(0,40)},
+    // a side panel at the right holding copies of a few photos to look at together; the canvas narrows beside it (nothing under it), one at a time; a click on one goes to it
+    pane:{args:['ids','title'],need:['ids'],can(o){ const n=this.cvIds(o.ids).length; if(!n) return 'a pane needs photos'; if(n>Component.EL_PANE_MOST) return 'a pane holds '+Component.EL_PANE_MOST+' at most'; if(this.state.bg) return 'the burst pass has that side'; return true; },
+      say:o=>(o.title?String(o.title):'a pane')+' · '+o.ids.length}
   };
+  static EL_PANE_W = 232; static EL_PANE_MOST = 12;
   static EL_GOOD = /^(good|sharp|keepers?|eyes open|in focus|worth a look|best)$/;
   static EL_OPS = Object.assign(Canvas.CV_OPS,{
-    el:{target:null,change:false,cost:'view',args:{kind:'str',id:'str',at:'id',text:'str',n:'int:0..100000',of:'int:1..100000',word:'str',off:'bool'},need:[],
+    el:{target:null,change:false,cost:'view',args:{kind:'str',id:'str',at:'id',text:'str',n:'int:0..100000',of:'int:1..100000',word:'str',ids:'ids',title:'str',off:'bool'},need:[],
       can(o){ return this.elCan(o); },apply(o){ return this.elApply(o); },describe(o){ return this.elSay(o); }}
   });
   // the elements are page state (els: their specs, in order), so ⌘Z / ⇧⌘Z and an ask's one ⌘Z (undoJoin) carry them like any step; _elM holds their nodes
@@ -684,15 +688,18 @@ class Canvas {
     for(const k of Object.keys(o)) if(k!=='op'&&k!=='kind'&&k!=='id'&&o[k]!=null&&!K.args.includes(k)) return 'a '+o.kind+' takes no '+k;
     for(const k of K.need) if(o[k]==null||o[k]==='') return 'a '+o.kind+' needs '+k;
     if(o.at!=null&&!this.elAt(o.at)) return 'nothing at '+String(o.at).slice(0,40);
+    if(o.kind==='pane'&&o.at!=null) return 'a pane takes no at';
     if(K.can){ const c=K.can.call(this,o); if(c!==true) return c; }
     return M.size>=Component.EL_MOST&&!(o.id!=null&&M.has(o.id))?'too much on the canvas · esc clears it':true; }
   elSay(o){ if(o.off) return o.id!=null?'took away '+o.id:o.kind?'took away the '+o.kind+'s':'took the elements away'; const K=Component.CV_ELEMS[o.kind]; return K&&K.say?K.say(o):o.kind; }
   // what `at` names, or null: {t:'photo', id} · {t:'row', id} · {t:'band', k}
+  // the width the pane takes from the canvas (the page's measure() and its scroll padding ask this; 0 without one)
+  elPad(){ return this.elSpecs().some(e=>e.kind==='pane')&&!this.state.bg?Component.EL_PANE_W:0; }
   elAt(at){ at=String(at); const B=this.data.byId; if(at==='here'){ const c=this.curCell(); return c?{t:'photo',id:c.id}:null; }
     let m=/^row:(.+)$/.exec(at); if(m) return B[m[1]]?{t:'row',id:m[1]}:null; m=/^band:(\d+)$/.exec(at); if(m){ const st=this.cvNow(); return st&&st.bands&&st.bands[+m[1]]?{t:'band',k:+m[1]}:null; } return B[at]?{t:'photo',id:at}:null; }
   elApply(o){ const L=this.elSpecs(), prev=this.state.els||null; let nx, n;
     if(o.off){ nx=L.filter(e=>!(o.id!=null?e.id===o.id:o.kind!=null?e.kind===o.kind:true)); n=L.length-nx.length; }
-    else { const id=o.id!=null?o.id:o.kind+(this._elN=(this._elN||0)+1), spec={op:'el',...o,id}; delete spec.off; const i=L.findIndex(e=>e.id===id); nx=i<0?[...L,spec]:L.map((e,k)=>k===i?spec:e); n=1; if(i>=0&&this._elM&&this._elM.get(id)) this.elGone(this._elM.get(id),true); }
+    else { const pn=o.kind==='pane'&&L.find(e=>e.kind==='pane'), id=o.id!=null?o.id:pn?pn.id:o.kind+(this._elN=(this._elN||0)+1), spec={op:'el',...o,id}; if(o.ids) spec.ids=this.cvIds(o.ids); delete spec.off; const i=L.findIndex(e=>e.id===id); nx=i<0?[...L,spec]:L.map((e,k)=>k===i?spec:e); n=1; if(i>=0&&this._elM&&this._elM.get(id)) this.elGone(this._elM.get(id),true); }
     const lab=this.elSay(o); this._elFor=this.real||this._sample||null; this.setState(S=>({els:nx.length?nx:null,undo:[...S.undo.slice(-99),{label:lab,st:{els:prev}}],redo:[]})); this.elTick(); return {ok:true,said:[lab],n}; }
   elGone(e,now){ if(this._elM) this._elM.delete(e.id); const n=e.node; if(!n) return; const Mo=window.LuminaMotion; if(!now&&Mo&&Mo.exit&&n.isConnected) Mo.exit(n,{done:()=>n.remove()}); else if(!now&&n.animate&&n.isConnected){ const a=n.animate([{opacity:1},{opacity:0}],{duration:120,fill:'forwards'}); a.onfinish=()=>n.remove(); } else n.remove(); }
   // esc: every element goes at once (one press), before esc does anything else; not a step (esc cancels)
@@ -702,6 +709,7 @@ class Canvas {
     const r=sc.getBoundingClientRect(); Object.assign(y.style,{left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px'}); return y; }
   // where an anchor is on screen now (viewport px), or null when it is scrolled out or not drawn
   elRect(a){ const q=s=>document.querySelector(s), esc=s=>window.CSS&&CSS.escape?CSS.escape(s):s;
+    if(a.t==='side'){ const sc=q('[data-screen-label="1 Cull"]'); return sc?sc.getBoundingClientRect():null; }
     if(a.t==='band'){ const d=q('[data-lumina="band-divider"][data-band="'+a.k+'"]'); if(!d) return null; const r=d.getBoundingClientRect(), sp=d.querySelector('span'), t=sp?sp.getBoundingClientRect():r; return {left:r.left,top:r.top,right:r.right,bottom:r.bottom,width:r.width,height:r.height,textRight:t.right,mid:t.top+t.height/2}; }
     const cid=this.cellIdOf(a.id)||a.id, tile=id=>q('[data-tile="'+esc(String(id))+'"]');
     if(a.t==='photo'){ const n=tile(a.id)||tile(cid); return n?n.getBoundingClientRect():null; }
@@ -710,22 +718,34 @@ class Canvas {
   elNode(e){ if(e.node) return e.node; const n=document.createElement('div'), o=e.o; n.dataset.lumina='el'; n.dataset.kind=e.kind; n.dataset.el=e.id; n.style.position='absolute'; n.style.whiteSpace='nowrap';
     if(e.kind==='caption'){ n.textContent=String(o.text); Object.assign(n.style,{fontSize:'12px',lineHeight:'18px',color:'#EFECE6',padding:'0 7px',borderRadius:'6px',background:'rgba(22,21,20,0.86)',boxShadow:'0 0 0 1px rgba(239,236,230,0.1)',overflow:'hidden',textOverflow:'ellipsis'}); }
     if(e.kind==='pill'){ n.textContent=o.text||(o.n+(o.of!=null?' of '+o.of:'')); Object.assign(n.style,{height:'20px',lineHeight:'20px',padding:'0 8px',borderRadius:'10px',fontSize:'11px',color:'#EFECE6',background:'rgba(22,21,20,0.82)',boxShadow:'0 0 0 1px rgba(239,236,230,0.12)'}); }
+    if(e.kind==='pane'){ const W=Component.EL_PANE_W, B=this.data.byId, I=(o.ids||[]).filter(id=>B[id]); n.style.whiteSpace='normal'; n.style.pointerEvents='auto';
+      Object.assign(n.style,{width:(W-12)+'px',boxSizing:'border-box',padding:'12px',borderRadius:'12px',background:'#262523',boxShadow:'0 0 0 1px rgba(239,236,230,0.1)',display:'flex',flexDirection:'column',gap:'8px',overflow:'hidden'});
+      const hd=document.createElement('div'); hd.style.cssText='display:flex;align-items:baseline;gap:8px;flex:none'; const t=document.createElement('span'); t.textContent=o.title?String(o.title):'these'; t.style.cssText="font-family:'Iowan Old Style','Palatino',Georgia,serif;font-size:15px;color:#EFECE6;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap";
+      const c=document.createElement('span'); c.textContent=String(I.length); c.style.cssText='font-size:11px;color:#7D7971'; const x=document.createElement('span'); x.textContent='esc'; x.dataset.lumina='el-close'; x.title='take the pane away · esc'; x.style.cssText='font-size:11px;color:#7D7971;cursor:pointer'; x.onclick=ev=>{ ev.stopPropagation(); this.cvOp({op:'el',id:e.id,off:true}); };
+      hd.append(t,c,x); const ls=document.createElement('div'); ls.style.cssText='flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:6px';
+      I.forEach(id=>{ const f=B[id], im=document.createElement('img'); im.src=f.lg||f.src||''; im.alt=LuminaV4.fmt.base(f.file); im.draggable=false; im.decoding='async'; im.dataset.pane=id; im.title=LuminaV4.fmt.base(f.file)+' · go to it';
+        im.style.cssText='width:100%;aspect-ratio:3/2;object-fit:cover;border-radius:4px;background:#3C3836;cursor:pointer;flex:none'; im.onclick=ev=>{ ev.stopPropagation(); this.elGo(id); }; ls.appendChild(im); });
+      n.append(hd,ls); }
     if(e.kind==='badge'){ const w=String(o.word||'good').slice(0,24); n.textContent=o.n+' '+w; Object.assign(n.style,{height:'20px',lineHeight:'20px',padding:'0 8px',borderRadius:'10px',fontSize:'11px',fontWeight:'500',color:Component.EL_GOOD.test(w)?'#9ED7B0':'#EFECE6',background:'rgba(22,21,20,0.82)',boxShadow:'0 0 0 1px rgba(239,236,230,0.12)'}); }
     e.node=n; return n; }
   // each frame while any shows: anchors move with the scroll, zoom and arrangement, so the layer follows them (a few rects a frame)
   elTick(){ if(this._elR) return; const go=()=>{ this._elR=0; const S=this._dead?[]:this.elSpecs(), M=this._elM||(this._elM=new Map());
       [...M.values()].forEach(e=>{ const o=S.find(x=>x.id===e.id); if(!o) this.elGone(e); else if(o!==e.o){ e.o=o; e.kind=o.kind; if(e.node){ e.node.remove(); e.node=null; } } });   /* gone: exits; the same id with a new spec: drawn again */
-      S.forEach(o=>{ let e=M.get(o.id); if(!e){ e={id:o.id,kind:o.kind,o,node:null}; M.set(o.id,e); } e.a=this.elAt(o.at); });
+      S.forEach(o=>{ let e=M.get(o.id); if(!e){ e={id:o.id,kind:o.kind,o,node:null}; M.set(o.id,e); } e.a=o.kind==='pane'?{t:'side'}:this.elAt(o.at); });
+      const pad=this.elPad(); if(pad!==this._elPadW){ this._elPadW=pad; this.measure(); this.forceUpdate(); }   /* the pane came or went: the canvas narrows or widens (the page's own measure) */
       if(!M.size){ if(this._elY) this._elY.style.display='none'; return; } this.elPlaceAll(); this._elR=requestAnimationFrame(go); }; this._elR=requestAnimationFrame(go); }
   elPlaceAll(){ const s=this.state, sc=document.querySelector('[data-screen-label="1 Cull"]'); if(!sc||s.view!=='cull'||s.large||s.tv||s.bv){ if(this._elY) this._elY.style.display='none'; return; }
     const y=this.elLayer(sc); y.style.display=''; const box=sc.getBoundingClientRect(), Mo=window.LuminaMotion;
     (this._elM||new Map()).forEach(e=>{ if(!e.o||!this.elSpecs().includes(e.o)) return; const r=e.a&&this.elRect(e.a), n=this.elNode(e); if(!r||r.bottom<box.top||r.top>box.bottom){ n.style.visibility='hidden'; e.shown=false; return; }
-      if(!n.isConnected){ y.appendChild(n); if(Mo&&Mo.enter) Mo.enter(n); else if(n.animate) n.animate([{opacity:0},{opacity:1}],{duration:120}); }
+      if(!n.isConnected){ y.appendChild(n); if(Mo&&Mo.enter) Mo.enter(n,e.kind==='pane'?{spring:'soft'}:undefined); else if(n.animate) n.animate([{opacity:0},{opacity:1}],{duration:120}); }
       const x0=r.left-box.left, y0=r.top-box.top, k=e.kind, a=e.a.t; let L=x0, T=y0, W=null;
       if(k==='caption'){ if(a==='band'){ L=r.textRight-box.left+10; T=r.mid-box.top-9; } else { T=r.bottom-box.top+4; W=r.width; } }
       if(k==='pill'){ if(a==='photo'){ L=x0+6; T=y0+6; } else if(a==='row'){ L=x0; T=y0-24; } else { L=r.textRight-box.left+10; T=r.mid-box.top-10; } }
+      if(k==='pane'){ L=box.width-Component.EL_PANE_W+6; T=8; n.style.height=Math.max(120,box.height-16)+'px'; const cur=this.state.cur; n.querySelectorAll('img[data-pane]').forEach(im=>{ const on=im.dataset.pane===cur||this.cellIdOf(im.dataset.pane)===cur, kp=this.state.marks[im.dataset.pane]==='keep'; im.style.boxShadow=on?'0 0 0 2px #EFECE6':kp?'inset 3px 0 0 #9ED7B0':'none'; }); }
       if(k==='badge'){ n.style.visibility='hidden'; if(!n.isConnected) y.appendChild(n); L=r.right-box.left-6-n.offsetWidth; T=y0+6; }
       n.style.left=Math.round(L)+'px'; n.style.top=Math.round(T)+'px'; n.style.maxWidth=W!=null?Math.max(60,Math.round(W))+'px':''; n.style.visibility=''; e.shown=true; e.box={x:Math.round(L+box.left),y:Math.round(T+box.top),w:n.offsetWidth,h:n.offsetHeight}; }); }
+  // a click on a photo in the pane: the cursor goes to it on the canvas, scrolled into view
+  elGo(id){ const c=this.cellIdOf(id)||id; this.setState({cur:c},()=>requestAnimationFrame(()=>{ const t=document.querySelector('[data-tile="'+(window.CSS&&CSS.escape?CSS.escape(c):c)+'"]'); if(t) t.scrollIntoView({block:'nearest'}); })); }
   elList(){ this.elTick(); const M=this._elM||new Map(); return this.elSpecs().map(o=>{ const e=M.get(o.id); return {...o,shown:!!(e&&e.shown&&e.o===o),box:e&&e.box&&e.o===o?{...e.box}:null}; }); }
   cvInstall(){
     if(!this._uiL&&typeof window!=='undefined'){ const L=this._uiL=e=>{ const t=e.target, el=t&&t.closest?t:null; if(e.isTrusted===false&&e.type==='keydown') return; if(el&&el.closest('[data-lumina="ask-card"],[data-lumina="ask"],[data-lumina="ask-line"],[data-job]')) return; if(e.type==='keydown'&&(e.key==='Shift'||e.key==='Meta'||e.key==='Alt'||e.key==='Control')) return; this._uiAt=Date.now(); };
