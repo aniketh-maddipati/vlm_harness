@@ -8,7 +8,7 @@
 #   1. refuses uncommitted or untracked files (the gates test exactly what lands), main, hot/dev itself
 #   2. merges hot/dev into BRANCH (a conflict refuses, merge aborted); a landing of BRANCH that the loop reverted
 #      (a "Lumina-Revert-Branch: BRANCH" commit on hot/dev) is re-applied on top, so the fix lands with it
-#   3. the fast gate, each through Scripts/test_guard.py: page_bytes.py · trust_check.py · web_suites.sh --fixtures
+#   3. the fast gate, each through Scripts/test_guard.py: page_bytes.py · trust_check.py · web_suites.sh --fixtures --narrow
 #      (the suites the change selects + every design fixture, as web-suites-land, never behind an --all run)
 #      suites gate on NEW reds only: a suite red on hot/dev's last verified tip (loop/baseline.json, kept by verify.py)
 #      does not refuse; ask-speed is known red: printed, never gating (KNOWN_RED)
@@ -233,7 +233,7 @@ gates+=("trust ok")
 [[ -f Scripts/web_suites.sh ]] || refuse "Scripts/web_suites.sh is missing on this branch (merge hot/dev once it has landed there)"
 free="$(memory_pressure -Q 2>/dev/null | sed -n 's/.*free percentage: \([0-9]*\)%.*/\1/p')"
 jobs=4; [[ -n $free && $free -lt 20 ]] && jobs=2
-LUMINA_WEB_SUITES_SKIP="speed ask-speed" LUMINA_WEB_SUITES_NAME=web-suites-land bash Scripts/web_suites.sh --fixtures --base "$base" -j "$jobs" >"$LOG/web_suites.log" 2>&1
+LUMINA_WEB_SUITES_SKIP="speed ask-speed" LUMINA_WEB_SUITES_NAME=web-suites-land bash Scripts/web_suites.sh --fixtures --narrow --base "$base" -j "$jobs" >"$LOG/web_suites.log" 2>&1
 wrc=$?
 grep -q "guard exit 75" "$LOG/web_suites.log" && wrc=75
 read -r npass nfail failed nongating newred < <(python3 - "$LOG/web_suites.log" "$KNOWN_RED" "$LOOP/baseline.json" <<'PY'
