@@ -36,11 +36,11 @@ export function run(list, cuts = {}) {
   for (const g of Object.values(d.G)) {
     const ids = g.frames.map(f => f.path), bracket = g.kind === 'bracket';
     const pick = bracket ? null : g.ranked[0].path, s = g.frames.filter(f => d.sugKeep[f.id]).map(f => f.path);
-    stacks.push({ ids, kind: g.kind, pick, sug: s });
+    stacks.push({ ids, kind: g.kind, pick, sug: s, ranked: g.ranked.map(f => f.path) });
     (bracket ? ids : [pick]).forEach(p => pagePick.add(p));
     for (const f of g.frames) {
       stack.set(f.path, g.gid);
-      flags.set(f.path, { soft: !!f.soft, nothingSharp: !!f.nothingSharp, spot: f.spot ?? null, blown: !!f.blown, shake: !!f.shake, dark: !!f.dark, sharp: f.sharp, focus: f.focus, rank: f.rank, bn: f.bn, kind: g.kind });
+      flags.set(f.path, { eyes: f.eyes || null, soft: !!f.soft, nothingSharp: !!f.nothingSharp, spot: f.spot ?? null, blown: !!f.blown, shake: !!f.shake, dark: !!f.dark, sharp: f.sharp, focus: f.focus, rank: f.rank, bn: f.bn, kind: g.kind });
     }
   }
   Object.keys(d.sugKeep).forEach(id => sug.add(P(id)));

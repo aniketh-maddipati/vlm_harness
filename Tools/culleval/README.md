@@ -7,6 +7,7 @@ it finds is fixed in the page (AGENTS.md, "The rule").
 
 ```bash
 make culleval          # every shoot in ~/LuminaEvidence/culleval/shoots.json → report (0.2 s once cached)
+node Tools/culleval/culleval.mjs --frames   # also report/<run>/frames.json: every keep-scored frame with its stack, rank, measures, kept (file names, local)
 CULLEVAL_CORE=<file> make culleval   # group and pick with a candidate core (a threshold, a keep rule); measures stay the shipped core's, latest/ is left alone
 make culleval-test     # the scoring tests, synthetic data, Linux too (CI runs the node ones)
 make culleval-app DUMPS="<run>/dump-decisions/decisions.json …" EXPORTS=exports.csv OUT=report.md   # the keeps question through the app, see below

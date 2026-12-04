@@ -677,11 +677,18 @@ subjects; I just wanna know what's in and out and the scores for each and just t
 - The line's chip: “by hour · alike stacked · sharpest first · 4 mehendi / henna on hands · 5 not · AF point, subject, scores (I W N) · in place”.
 - Test: `Tests/web/compound-view.mjs` (21 checks).
 
-### The temp-view rule (as built 2026-12-03)
-A found set shows alone (a temp view) only when it is under 30 % of the shoot, its photos wait on one kind of decision (all undecided, all kept or
-all not kept) and the ask has no order. Otherwise it stays in place: the shoot in its sequence, the rest dimmed (`hl`, tile opacity 0.3); an order
-ranks the set. 0 or 1 photos: no view, in place, the cursor on the one. The chip ends “temp view” or “in place” (`cvPlace`). Explicit views
-(“one at a time”, “side by side”, bursts) are unchanged.
+### Split or mark (as built 2026-12-03; replaces the temp-view rule)
+Owner: "no query should hide what isn't relevant, just push to below and create divider so that the rails are separate, or if there are limited results
+or results all over the place, then keep the main view and highlight". A find ends in one of two answers, `cvRule` (lumina-canvas.js) picking the first
+rule that fires: 1 the words (on top / first / separate / split / below → split; mark / highlight / show me where → mark); 2 none → nothing; 3 at most one
+screen of photos (`cvScreenN`) → mark; 4 ≥ 85 % of the shoot → mark; 5 ≥ 60 % of the time rows touched with ≤ 25 % of each → mark; 6 otherwise split.
+The numbers are `CV_SCREEN`, `CV_MOST`, `CV_SPREAD_ROWS`, `CV_SPREAD_EACH`; current().rule and Debug's line name the rule.
+- **Split** = `arrange({bands:[{name, ids, quiet}]})`: each band keeps the page's time rows for its photos (its rail starts again), a divider over each
+  band with its name and count (a quiet band, "maybe", shows no count in Release), the rest as a last band, every photo once; a divider's click folds
+  its band to bars and back; the cursor crosses bands in reading order. people-age's `groupBy:'tier', tiers:[{label, ids}]` is the same op.
+- **Mark** = the main view as it was, the matches outlined (tile outline, gold), ⌘↓ / ⌘↑ jump between them, the count in the line.
+- A ranked set ("best of this row", "sharpest first") keeps its ranked view and lands on the best. Explicit views ("one at a time", "side by side",
+  bursts) are unchanged. Tests: `Tests/web/bands.mjs`, `compound-view.mjs` §3.
 
 ## 9. Data and eval
 

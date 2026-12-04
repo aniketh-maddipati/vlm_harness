@@ -3,6 +3,7 @@
 // What Lumina shows (rows, stacks, proposed picks, flags) is the page's own core on the real RAWs (load.mjs);
 // what the ask line understands is what page-probe.mjs measured on the real page; the person is a cost
 // model + a noisy eye (seeded). Numbers are a model: they rank features, they don't predict a stopwatch.
+// Persona D (group → pick → sweep) and its what-ifs: dPass / dCeiling below.
 //   node Tools/prosim/sim.mjs [--probe ~/LuminaEvidence/prosim/2026-12-03/page-probe.json] [--seeds 40] [--out <dir>]
 import fs from 'node:fs';
 import path from 'node:path';
@@ -28,8 +29,10 @@ export const EYE = { look: { t: 0.92, f: 0.05 }, glance: { t: 0.70, f: 0.02 }, p
 const PERSONAS = {
   wedding: { shoots: ['mehendi', 'bridal-shower', 'grad'], scale: 5000,
     // what this person would type for the exceptions, in order; class = which frames the rescue view re-shows
+    sectionAsk: { q: 'portraits one at a time', side: 'tall' },
     asks: [{ q: 'anything I missed?' }, { q: 'family formals, one at a time', rescue: 'portrait' }, { q: 'everyone with eyes open' }, { q: 'best of each burst', rescue: 'rowBest' }, { q: 'show me the 5 stars' }] },
   travel: { shoots: ['death-valley', 'pier'], scale: 1000,
+    sectionAsk: { q: 'landscapes only', side: 'wide' },
     asks: [{ q: 'best per location' }, { q: 'best of each row', rescue: 'rowBest' }, { q: 'anything I missed?' }, { q: 'panorama candidates' }, { q: 'landscapes only', rescue: 'wide' }, { q: 'rows with nothing kept' }] },
 };
 
@@ -69,8 +72,8 @@ function pass(sh, cond, persona, r) {
   const core = cond === 'B-scene' ? (sh.sceneCore ||= run(sh.list, cutsFor(sh.core, sh.truth.scene, sh.core.order)))
     : cond === 'B-fold' ? (sh.foldCore ||= foldCore(sh, { eyes: false })) : cond === 'B-fold-eyes' || cond === 'C-trust-fold-eyes' ? (sh.foldEyes ||= foldCore(sh, { eyes: true })) : sh.core;
   const { kept: K, list } = sh, byPath = new Map(list.map(p => [p.path, p]));
-  const keep = new Set(); let t = 0, keys = 0, shown = 0, wait = 0;
-  const T = (s, k = 0, w = 0) => { t += s + k * COST.key + w; keys += k; wait += w; };
+  const keep = new Set(); let t = 0, keys = 0, shown = 0, wait = 0, looks = 0; const split = { look: 0, keys: 0, wait: 0, asks: 0 };
+  const T = (s, k = 0, w = 0, kind = 'look') => { t += s + k * COST.key + w; keys += k; wait += w; split.wait += w; if (kind === 'ask') split.asks += s + k * COST.key; else { split.look += s; split.keys += k * COST.key; if (s >= COST.look) looks++; } };
   const decide = (id, eye, bias = false) => { const p = K.has(id) ? EYE[eye].t : (bias ? EYE.proposedF : EYE[eye].f); if (r() < p) keep.add(id); };
   const flagged = id => { const f = core.flags.get(id); return f.soft || f.blown || f.shake; };
   const order = core.order, stackOf = new Map(core.stacks.map(s => [s.ids[0], s]));
@@ -98,18 +101,18 @@ function pass(sh, cond, persona, r) {
   if (cond === 'C' || cond === 'C-trust' || cond === 'C-trust-fold-eyes') {
     for (const a of persona.asks) {
       const p = parsed.get(a.q) || { works: false };
-      T(a.q.length * COST.char, 2, WAIT.ask);                       // '/', the phrase, ⏎
-      if (!p.works) { T(COST.read, 1); continue; }                  // reads "not a word it knows", esc
+      T(a.q.length * COST.char, 2, WAIT.ask, 'ask');                // '/', the phrase, ⏎
+      if (!p.works) { T(COST.read, 1, 0, 'ask'); continue; }        // reads "not a word it knows", esc
       let set = [];
       if (a.rescue === 'rowBest') { const rowsKept = new Set([...keep].map(id => core.row.get(id))); const best = new Map(); for (const s of core.stacks) { const id = s.pick || s.ids[0], rw = core.row.get(id); if (rowsKept.has(rw)) continue; const f = core.flags.get(id); if (!best.has(rw) || (f.rank ?? 9) < (core.flags.get(best.get(rw)).rank ?? 9) || (f.sharp || 0) > (core.flags.get(best.get(rw)).sharp || 0)) best.set(rw, id); } set = [...best.values()]; }
       else if (a.rescue === 'portrait') set = order.filter(id => !keep.has(id) && byPath.get(id).portrait);
       else if (a.rescue === 'wide') set = order.filter(id => !keep.has(id) && !byPath.get(id).portrait);
       T(0, 0, WAIT.view);
       for (const id of set) { shown++; T(COST.look, 1, WAIT.advance); if (!keep.has(id)) decide(id, 'look'); }
-      T(0, 1);                                                      // esc back to the canvas
+      T(0, 1, 0, 'ask');                                            // esc back to the canvas
     }
   }
-  return { t, keys, shown, wait, keep, rescued: [...keep].filter(id => !pre.has(id)).length };
+  return { t, keys, shown, wait, split, keep, looks, rescued: [...keep].filter(id => !pre.has(id)).length };
 }
 
 function score(sh, keep) {
@@ -123,6 +126,99 @@ function score(sh, keep) {
   return { tp, kp, kt, moments: want.length, momentsHit: want.filter(ids => ids.some(id => keep.has(id))).length, rows: wantR.length, rowsHit: wantR.filter(ids => ids.some(id => keep.has(id))).length };
 }
 
+// ——— persona D, "group → pick → sweep" (owner, 2026-12-03): no stars. Walk the shoot one group at a time (the core's stacks, G[gid];
+// a single is a group of 1): one full look at the group side by side (1.2 s + 0.3 s per extra frame), then one of three one-key
+// moves (coordinator, 2026-12-03): keep the pick and sweep the rest · keep several (+1 key per extra frame; a frame past the 5th
+// costs an arrow too) · skip the group. Swept frames are not kept, not deleted. Where Lumina says there is a choice,
+// G[gid].good.length ≥ 2, he looks again (one more full look) and judges every frame as well as the pick; elsewhere he looks at
+// the pick and only glances at the rest (EYE.glance). D-good adds a "keep all good" key: where good ≥ 2 and he wants 2+ of
+// them, one key keeps all of G.good (unwanted good frames stay kept: that's the sweep), +1 key per wanted frame outside it.
+// D-1, the first charter: one pick per group, a second (+1 key) only where good ≥ 2, nowhere a third; a wrong pick is
+// overridden only where good ≥ 2. D-ask: one ask first splits the shoot into sections (each row × the ask's side); a section
+// of 3+ groups gets a glance at its strip (one full look + 1 key) and is swept whole when it holds nothing he'd keep; then D
+// inside the sections he enters.
+export const DEYE = { sectionEmptySwept: 0.70, sectionKeptSwept: 0.05, sectionMin: 3 };
+const SIDE = 0.3, SLOTS = 5, HITS = [0.65, 0.73, 0.85];
+// G[gid].good, best first: the core's own (its suggested keeps in its ranking); for a folded stack (no core G) the same rule
+// over the core's per-photo flags: clean (not soft / blown / shaken / eyes shut) and ≥ 0.9 × the sharpest, the first clean always.
+function groupsOf(core, sh) {
+  const fl = id => core.flags.get(id) || {}, foc = id => fl(id).focus || 0, eyesOn = core === sh.foldEyes; sh.byPath ||= new Map(sh.list.map(p => [p.path, p]));
+  return core.stacks.map(s => {
+    const ids = s.ids, pick = s.pick || ids[0];
+    const ranked = [pick, ...ids.filter(x => x !== pick).sort((a, b) => s.kind === 'alike' ? foc(b) - foc(a) : (fl(a).rank ?? 0) - (fl(b).rank ?? 0))];
+    let good;
+    if (s.kind === 'alike') { const mx = Math.max(...ids.map(foc)), c = ranked.filter(id => { const f = fl(id); return !f.soft && !f.blown && !f.shake && !(eyesOn && shutOf(id) === true); }); good = c.length ? c.filter((id, i) => i === 0 || foc(id) >= 0.9 * mx) : [ranked[0]]; }
+    else good = ranked.filter(id => (s.sug || []).includes(id));
+    return { ids, n: ids.length, pick, ranked, good, row: core.row.get(pick), tall: !!(sh.byPath.get(pick) || {}).portrait };
+  });
+}
+// The pick, replaced to hit a given rate (the ceiling rows): in a group of 2+ holding a real keep, a real keep with probability hit.
+function withHit(g, K, hit, r) {
+  if (hit == null || g.n < 2) return g; const ks = g.ranked.filter(id => K.has(id)), no = g.ranked.filter(id => !K.has(id)); if (!ks.length) return g;
+  const pick = r() < hit || !no.length ? ks[0] : no[0]; return { ...g, pick, ranked: [pick, ...g.ranked.filter(x => x !== pick)] };
+}
+// 'D', 'D-good', 'D-1', 'D-ask', 'D-fold-good', 'D-scene-1@73', … → { grp, mode, sections, hit }
+export const dOpt = c => { const [b, h] = c.split('@'), tk = new Set(b.split('-').slice(1));
+  return { grp: tk.has('fold') ? 'fold' : tk.has('scene') ? 'scene' : 'core', mode: tk.has('1') ? 'one' : tk.has('good') ? 'good' : 'multi', sections: tk.has('ask'), hit: h ? +h / 100 : null }; };
+function dPass(sh, core, persona, r, { sections = false, hit = null, mode = 'multi' } = {}) {
+  const K = sh.kept, keep = new Set(); let t = 0, keys = 0, shown = 0, wait = 0, looks = 0; const split = { look: 0, keys: 0, wait: 0, asks: 0 }, moves = { skip: 0, pick: 0, several: 0, good: 0 };
+  const T = (s, k = 0, w = 0, kind = 'look') => { t += s + k * COST.key + w; keys += k; wait += w; split.wait += w; if (kind === 'ask') split.asks += s + k * COST.key; else { split.look += s; split.keys += k * COST.key; } };
+  const one = g0 => {
+    const g = withHit(g0, K, hit, r), extra = id => (g.ranked.indexOf(id) >= SLOTS ? 1 : 0); shown += g.n; looks++;
+    if (g.n === 1) { T(COST.look, 1, WAIT.advance); const p = K.has(g.pick) ? EYE.look.t : EYE.look.f; if (r() < p) keep.add(g.pick); return; }
+    T(COST.look + (g.n - 1) * SIDE, 1, WAIT.openStack + WAIT.advance);        // the side by side + the move's one key
+    const ks = g.ranked.filter(id => K.has(id)), ov = g.good.length >= 2;
+    if (ov) { T(COST.look); looks++; }
+    if (mode === 'one') {
+      let got = null;
+      if (K.has(g.pick)) { if (r() < EYE.look.t) got = g.pick; }
+      else if (ov && ks.length) { if (r() < EYE.look.t) { got = ks[0]; T(0, extra(got)); } }
+      else if (r() < (ov ? EYE.look.f : EYE.proposedF)) keep.add(g.pick);   // a reject kept: the pick he trusted
+      if (got) { keep.add(got); const nx = ks.find(id => id !== got); if (ov && nx && r() < EYE.look.t) { keep.add(nx); T(0, 1 + extra(nx)); } }
+      return;
+    }
+    // three moves: what he wants from the side by side (the pick looked at, a reject pick pulls; the rest looked at only where good ≥ 2)
+    const want = g.ranked.filter(id => r() < (id === g.pick ? (K.has(id) ? EYE.look.t : EYE.proposedF) : ov ? (K.has(id) ? EYE.look.t : EYE.look.f) : (K.has(id) ? EYE.glance.t : EYE.glance.f)));
+    if (!want.length) { moves.skip++; return; }                                 // skip the group
+    if (want.length === 1 && want[0] === g.pick) { moves.pick++; keep.add(g.pick); return; }   // keep the pick, sweep the rest
+    const inGood = want.filter(id => g.good.includes(id));
+    if (mode === 'good' && ov && inGood.length >= 2) {                         // keep all good, then the wanted ones outside it
+      moves.good++; g.good.forEach(id => keep.add(id)); for (const id of want) if (!g.good.includes(id)) { keep.add(id); T(0, 1 + extra(id)); } return;
+    }
+    moves.several++; want.forEach((id, i) => { keep.add(id); T(0, (i ? 1 : 0) + extra(id)); });      // keep several: +1 key per extra frame
+  };
+  const G = groupsOf(core, sh);
+  const ask = persona.sectionAsk, works = sections && (parsed.get(ask.q) || {}).works;
+  if (sections) { T(ask.q.length * COST.char, 2, WAIT.ask, 'ask'); if (!works) T(COST.read, 1, 0, 'ask'); }
+  if (!works) G.forEach(one);
+  else {
+    const sec = new Map(); for (const g of G) { const k = g.row + '|' + (ask.side === 'tall' ? g.tall : !g.tall); if (!sec.has(k)) sec.set(k, []); sec.get(k).push(g); }
+    T(0, 0, WAIT.view);
+    for (const gs of sec.values()) {
+      if (gs.length < DEYE.sectionMin) { gs.forEach(one); continue; }
+      T(COST.look, 1, WAIT.view); looks++;                        // the section's strip, then sweep it or go in
+      const has = gs.some(g => g.ids.some(id => K.has(id)));
+      if (r() < (has ? DEYE.sectionKeptSwept : DEYE.sectionEmptySwept)) { shown += gs.reduce((n, g) => n + g.n, 0); continue; }
+      gs.forEach(one);
+    }
+  }
+  return { t, keys, shown, wait, split, keep, looks, moves, rescued: 0 };
+}
+// The groups as they are (counts), and D-1's structural ceiling (a perfect eye, one pick, two where good ≥ 2): per group holding
+// real keeps, what D-1 could keep at most and where the rest go. D (three moves) with a perfect eye keeps every real keep.
+function dCeiling(sh, core, hit) {
+  const S = sh.scope, K = new Set([...sh.kept].filter(id => S.has(id))); let total = 0, can = 0, wrongNoOv = 0, cap = 0, groups = 0, multi = 0, keepGroups = 0, multiKeep = 0, inMulti = 0, noKeep = 0, ov = 0;
+  for (const g of groupsOf(core, sh)) {
+    groups++; if (g.n > 1) multi++; if (g.good.length >= 2 && g.n > 1) ov++;
+    const k = g.ids.filter(id => K.has(id)).length; if (!k) { if (g.n > 1) noKeep++; continue; } total += k; keepGroups++; if (k >= 2) multiKeep++, inMulti += k;
+    if (g.n === 1) { can += 1; continue; }
+    const o = g.good.length >= 2, pHit = hit == null ? (K.has(g.pick) ? 1 : 0) : (g.ids.length > k ? hit : 1);
+    const got = o ? Math.min(k, 2) : pHit;
+    can += got; if (!o) wrongNoOv += (1 - pHit) * k, cap += pHit * (k - 1); else cap += k - got;
+  }
+  return { total, ceiling: can / total, lostWrongPick: wrongNoOv / total, lostCap: cap / total, groups, multi, keepGroups, multiKeep, keepsInMulti: inMulti / total, noKeep, overrideGroups: ov };
+}
+
 const shoots = {}, out = { when: new Date().toISOString(), cost: COST, wait: WAIT, eye: EYE, seeds: SEEDS, personas: {} };
 for (const [who, P] of Object.entries(PERSONAS)) {
   const sh = []; for (const id of P.shoots) { try { sh.push(shoots[id] ||= await loadShoot(id)); } catch (e) { console.error(id + ': ' + e.message); } }
@@ -130,18 +226,27 @@ for (const [who, P] of Object.entries(PERSONAS)) {
   const stacks = sh.reduce((n, s) => n + s.core.stacks.filter(x => x.ids.length > 1).length, 0), inStacks = sh.reduce((n, s) => n + s.core.stacks.filter(x => x.ids.length > 1).reduce((m, x) => m + x.ids.length, 0), 0);
   const flaggedN = sh.reduce((n, s) => n + [...s.core.flags.values()].filter(f => f.soft || f.blown || f.shake).length, 0);
   const res = {};
-  for (const cond of ['A', 'B', 'B-scene', ...(MAC ? ['B-fold', 'B-fold-eyes'] : []), 'C', 'C-trust', ...(MAC ? ['C-trust-fold-eyes'] : [])]) {
-    const acc = { t: 0, keys: 0, shown: 0, wait: 0, tp: 0, kp: 0, kt: 0, moments: 0, momentsHit: 0, rows: 0, rowsHit: 0, rescued: 0 };
+  const H = c => HITS.map(h => c + '@' + Math.round(h * 100));
+  const DC = ['D', 'D-good', 'D-1', 'D-ask', ...H('D'), ...H('D-1'), 'D-scene', 'D-scene-good', 'D-scene-1', ...(MAC ? ['D-fold', 'D-fold-good', 'D-fold-1', 'D-fold-ask', ...H('D-fold'), ...H('D-fold-1')] : [])];
+  const dCore = (s, c) => { const g = dOpt(c).grp; return g === 'fold' ? (s.foldEyes ||= foldCore(s, { eyes: true })) : g === 'scene' ? (s.sceneCore ||= run(s.list, cutsFor(s.core, s.truth.scene, s.core.order))) : s.core; };
+  for (const cond of ['A', 'B', 'B-scene', ...(MAC ? ['B-fold', 'B-fold-eyes'] : []), 'C', 'C-trust', ...(MAC ? ['C-trust-fold-eyes'] : []), ...DC]) {
+    const acc = { t: 0, keys: 0, shown: 0, wait: 0, looks: 0, tp: 0, kp: 0, kt: 0, moments: 0, momentsHit: 0, rows: 0, rowsHit: 0, rescued: 0, look: 0, keysT: 0, waitT: 0, asks: 0, skip: 0, pick: 0, several: 0, good: 0 };
     for (let seed = 1; seed <= SEEDS; seed++) for (const s of sh) {
-      const r = rng(seed * 7919 + s.ids.length), p = pass(s, cond, P, r), q = score(s, p.keep);
-      for (const k of ['t', 'keys', 'shown', 'wait', 'rescued']) acc[k] += p[k] / SEEDS;
+      const r = rng(seed * 7919 + s.ids.length), q0 = cond.startsWith('D');
+      const p = q0 ? dPass(s, dCore(s, cond), P, r, dOpt(cond)) : pass(s, cond, P, r), q = score(s, p.keep);
+      if (p.moves) for (const k in p.moves) acc[k] += p.moves[k] / SEEDS;
+      for (const k of ['t', 'keys', 'shown', 'wait', 'rescued', 'looks']) acc[k] += (p[k] || 0) / SEEDS;
+      acc.look += p.split.look / SEEDS; acc.keysT += p.split.keys / SEEDS; acc.waitT += p.split.wait / SEEDS; acc.asks += p.split.asks / SEEDS;
       for (const k of Object.keys(q)) acc[k] += q[k] / SEEDS;
     }
     const fc = cond === 'B-fold' ? 'foldCore' : cond === 'B-fold-eyes' || cond === 'C-trust-fold-eyes' ? 'foldEyes' : null;
     { const cs = s => fc ? s[fc] : cond === 'B' ? s.core : null; if (cs(sh[0])) { let w = 0, h = 0; for (const s of sh) for (const x of cs(s).stacks) if (x.ids.length > 1 && x.pick && x.ids.some(id => s.kept.has(id))) { w++; if (s.kept.has(x.pick)) h++; } res[cond + ':pickHit'] = w ? h / w : null; } }
     if (cond === 'B-fold-eyes') { let ch = 0, shutPick = 0, n = 0, faces = 0, shutAll = 0; for (const s of sh) { const a = s.foldCore || foldCore(s, { eyes: false }), b = s.foldEyes; a.stacks.forEach((x, i) => { if (x.ids.length < 2) return; n++; if (shutOf(x.pick) === true) shutPick++; if (b.stacks[i] && b.stacks[i].pick !== x.pick) ch++; }); for (const id of s.ids) { const v = shutOf(id); if (v != null) faces++; if (v === true) shutAll++; } } res['eyes:stats'] = { stacks: n, focusPickShut: shutPick, picksChanged: ch, photosWithEyes: faces, photosShut: shutAll }; }
     if (fc) res[cond + ':stacked'] = sh.reduce((n, s) => n + (s[fc] ? s[fc].stacks.filter(x => x.ids.length > 1).reduce((m, x) => m + x.ids.length, 0) : 0), 0) / N;
-    res[cond] = { minPer1000: acc.t / N * 1000 / 60, minAtScale: acc.t / N * P.scale / 60, keysPer1000: acc.keys / N * 1000, shownPer1000: acc.shown / N * 1000, waitPct: acc.wait / acc.t,
+    if (cond.startsWith('D') && !dOpt(cond).sections && dOpt(cond).mode !== 'good') { const h = dOpt(cond).hit, c = sh.map(s => dCeiling(s, dCore(s, cond), h)), T = c.reduce((n, x) => n + x.total, 0), w = k => c.reduce((n, x) => n + x[k] * x.total, 0) / T, sm = k => c.reduce((n, x) => n + x[k], 0);
+      res[cond + ':ceiling'] = { keeps: T, ceiling: w('ceiling'), lostWrongPick: w('lostWrongPick'), lostCap: w('lostCap'), keepsInMulti: w('keepsInMulti'), groups: sm('groups'), multi: sm('multi'), keepGroups: sm('keepGroups'), multiKeep: sm('multiKeep'), noKeep: sm('noKeep'), overrideGroups: sm('overrideGroups') }; }
+    if (cond.startsWith('D')) res[cond + ':moves'] = { skip: acc.skip, pick: acc.pick, several: acc.several, good: acc.good };
+    res[cond] = { minPer1000: acc.t / N * 1000 / 60, minPer500: acc.t / N * 500 / 60, looksPer500: acc.looks / N * 500, split: { look: acc.look / N * 500 / 60, keys: acc.keysT / N * 500 / 60, wait: acc.waitT / N * 500 / 60, asks: acc.asks / N * 500 / 60 }, minAtScale: acc.t / N * P.scale / 60, keysPer1000: acc.keys / N * 1000, shownPer1000: acc.shown / N * 1000, waitPct: acc.wait / acc.t,
       precision: acc.tp / acc.kp, recall: acc.tp / acc.kt, keptPer1000: acc.kp / N * 1000, moments: acc.momentsHit / acc.moments, rows: acc.rowsHit / acc.rows, rescued: acc.rescued };
   }
   const asks = P.asks.map(a => ({ q: a.q, ...(parsed.get(a.q) || {}) }));
@@ -158,6 +263,22 @@ for (const [who, p] of Object.entries(out.personas)) {
   const st = Object.entries(p.res).filter(([k, v]) => k.endsWith(':stacked')); if (st.length) lines.push('', 'stacked share: B ' + pc(p.framesInStacks / p.frames) + ' · ' + st.map(([k, v]) => k.replace(':stacked', '') + ' ' + pc(v)).join(' · '));
   if (p.res['eyes:stats']) lines.push('', 'eyes: ' + JSON.stringify(p.res['eyes:stats']));
   const ph = Object.entries(p.res).filter(([k, v]) => k.endsWith(':pickHit')); if (ph.length) lines.push('', 'pick on top is a real keep (stacks of 2+ holding one): ' + ph.map(([k, v]) => k.replace(':pickHit', '') + ' ' + pc(v)).join(' · '));
+  // persona D (group → pick → sweep), per 500
+  const R = p.res, D = R.D;
+  if (D) {
+    lines.push('', `#### ${who}: D (group → pick → sweep) per 500 — section ask "${PERSONAS[who].sectionAsk.q}" ${(parsed.get(PERSONAS[who].sectionAsk.q) || {}).works ? 'works' : 'FAILS'}`);
+    lines.push('| cond | groups | min / 500 | recall | precision | full looks / 500 | looking | keys | waiting | asks |', '|---|---|---|---|---|---|---|---|---|---|');
+    const WI = { D: 'three moves', 'D-good': '+ keep all good', 'D-1': 'one pick (charter v1)', 'D-ask': 'three moves, ask sections', 'D-scene': 'three moves', 'D-scene-good': '+ keep all good', 'D-scene-1': 'one pick', 'D-fold': 'three moves', 'D-fold-good': '+ keep all good', 'D-fold-1': 'one pick', 'D-fold-ask': 'three moves, ask sections' };
+    const GR = c => c.startsWith('D') ? { core: 'core stacks', fold: 'Debug fold (what-if)', scene: 'his real tries (what-if)' }[dOpt(c).grp] : 'every photo';
+    for (const c of ['A', 'C', 'D', 'D-good', 'D-1', 'D-ask', 'D-fold', 'D-fold-good', 'D-fold-1', 'D-fold-ask', 'D-scene', 'D-scene-good', 'D-scene-1']) { const x = R[c]; if (x) lines.push(`| ${c}${WI[c] ? ' · ' + WI[c] : ''} | ${GR(c)} | ${f1(x.minPer500)} | ${pc(x.recall)} | ${pc(x.precision)} | ${f1(x.looksPer500, 0)} | ${f1(x.split.look)} | ${f1(x.split.keys)} | ${f1(x.split.wait)} | ${f1(x.split.asks)} |`); }
+    lines.push('', 'moves per run (three moves; keep all good where offered): ' + ['D', 'D-good', 'D-fold', 'D-fold-good'].filter(c => R[c + ':moves']).map(c => { const m = R[c + ':moves']; return `${c} skip ${f1(m.skip, 0)} · pick ${f1(m.pick, 0)} · several ${f1(m.several, 0)}${m.good ? ' · all good ' + f1(m.good, 0) : ''}`; }).join(' | '));
+    for (const c of ['D', 'D-fold', 'D-scene']) { const y = R[c + ':ceiling']; if (y) lines.push('', `${GR(c)}: ${y.groups} groups, ${y.multi} of 2+ (${y.noKeep} of them hold no real keep); ${y.keepGroups} hold a real keep, ${y.multiKeep} hold 2+, and those hold ${pc(y.keepsInMulti)} of his ${y.keeps} keeps; ${y.overrideGroups} have good ≥ 2`); }
+    lines.push('', '| groups, pick is a real keep | D min / 500 | D recall | D-1 recall | D-1 ceiling (perfect eye) | D-1 lost: wrong pick, good < 2 | D-1 lost: one pick (two where good ≥ 2) |', '|---|---|---|---|---|---|---|');
+    for (const g of ['', '-fold']) for (const h of ['', ...HITS.map(x => '@' + Math.round(x * 100))]) { const x = R['D' + g + h], x1 = R['D' + g + '-1' + h], y = R['D' + g + '-1' + h + ':ceiling']; if (!x || !x1) continue;
+      lines.push(`| ${g ? 'fold' : 'core'}, ${h ? h.slice(1) + ' %' : 'as ' + (g ? 'the fold' : 'the core') + ' picks (' + pc(R[g ? 'B-fold-eyes:pickHit' : 'B:pickHit']) + ')'} | ${f1(x.minPer500)} | ${pc(x.recall)} | ${pc(x1.recall)} | ${pc(y.ceiling)} | ${pc(y.lostWrongPick)} | ${pc(y.lostCap)} |`); }
+    const perLook = D.minPer500 * 60 / D.looksPer500, c0 = R['D:ceiling'];
+    lines.push('', `to reach 5 min / 500 at D's cost per full look (${f1(perLook, 2)} s, keys and waits included) D may take ${f1(300 / perLook, 0)} full looks; it takes ${f1(D.looksPer500, 0)} (${c0.groups} groups over ${p.frames} frames → ${f1(c0.groups / p.frames * 500, 0)} groups / 500)`);
+  }
   lines.push('', 'asks: ' + p.asks.map(a => `"${a.q}" ${a.works ? 'works' + (a.view ? ' (' + a.view + ')' : '') : 'FAILS (' + (a.unknown || []).join(', ') + ')'}`).join(' · '));
 }
 fs.writeFileSync(path.join(OUT, 'sim.md'), lines.join('\n') + '\n');
