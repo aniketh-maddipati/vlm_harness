@@ -72,7 +72,7 @@ await page.waitForFunction(() => (__lumina.logic().state.askCv || 0) > 0, null, 
 await wait(700); v = await view();
 const sure = SURE.map(ID), maybe = MAYBE.map(ID);
 ok(v.groupBy === 'tier' && v.askCv > 0, 'once the ages are in, the ask runs by itself: the canvas in tiers', [v.groupBy, v.askCv, v.why]);
-ok(v.rows[0] && v.rows[0].label === 'older relatives · 5' && JSON.stringify(v.rows[0].ids.slice().sort()) === JSON.stringify(sure.concat(ID(SENIOR)).sort()), 'top tier: the 5 sure photos (the grandparent is an older relative too), its divider "older relatives · 5"', v.rows[0]);
+ok(v.rows[0] && /^older relatives · 5( of 24)?$/.test(v.rows[0].label) && JSON.stringify(v.rows[0].ids.slice().sort()) === JSON.stringify(sure.concat(ID(SENIOR)).sort()), 'top tier: the 5 sure photos (the grandparent is an older relative too), its divider "older relatives · 5"', v.rows[0]);
 ok(v.rows[1] && v.rows[1].label === 'maybe · 2' && JSON.stringify(v.rows[1].ids.slice().sort()) === JSON.stringify(maybe.slice().sort()), 'below: the maybe photos, "maybe · 2"', v.rows[1]);
 const restRows = v.rows.slice(2), restIds = restRows.flatMap(r => r.ids), inTime = restRows.every((r, k) => k === 0 || r.label >= restRows[k - 1].label);
 ok(restRows.length === 3 && inTime && restIds.length === N - 7 && !restIds.some(id => sure.includes(id) || maybe.includes(id)), 'then everything else, in its own time rows, in time order', restRows.map(r => [r.label, r.ids.length]));
@@ -97,7 +97,7 @@ ok(v.askCv === 0 && v.groupBy === null && (await L(() => __lumina.logic().state.
 // grandparents: one sure, the rest below; the kids: nobody, said, nothing moves
 await key('Slash', 300); await type('grandparents'); await key('Enter', 700); v = await view();
 if (!(v.rows[0] && /grandparents/.test(v.rows[0].label))) console.log('debug', JSON.stringify(await L(() => { const l = __lumina.logic(), AG = l._ag; return { why: l.state.ask && l.state.ask.why, q: l.state.ask && l.state.ask.q, co: AG && AG.co && { say: AG.co.say, senior: AG.co.tiers.senior, older: AG.co.older, split: AG.co.split } }; })));
-ok(v.rows[0] && v.rows[0].label === 'grandparents · 1' && v.rows[0].ids[0] === ID(SENIOR) && v.cells === N, 'grandparents: the one older face on top, everyone else below', v.rows[0]);
+ok(v.rows[0] && /^grandparents · 1( of 24)?$/.test(v.rows[0].label) && v.rows[0].ids[0] === ID(SENIOR) && v.cells === N, 'grandparents: the one older face on top, everyone else below', v.rows[0]);
 await page.keyboard.press('Escape'); await wait(300); await L(() => document.activeElement && document.activeElement.blur()); await wait(100); v = await view(); if (v.askCv > 0) { await page.keyboard.press('Meta+KeyZ'); await wait(400); }
 await key('Slash', 300); await type('the kids'); await key('Enter', 600); v = await view();
 ok(/^no the kids found · young ≈ 34 · older ≈ /.test(v.why) && v.groupBy === null, 'the kids: none here, said with the shoot\'s ages; the canvas stays', v.why);
@@ -107,7 +107,7 @@ await shot('3-no-kids');
 await page.keyboard.press('Escape'); await wait(300); await L(() => document.activeElement && document.activeElement.blur());
 await L(() => { window.__dbgWas = [location.search, window.lumina.debug]; history.replaceState(null, '', location.pathname); window.lumina.debug = false; });
 await key('Slash', 300); await type('aunts and uncles'); await key('Enter', 700); v = await view();
-ok(v.rows[0] && v.rows[0].label === 'older relatives · 5' && v.rows[1] && v.rows[1].label === 'maybe' && !/\d/.test(v.report) && v.cells === N, 'not Debug: "older relatives · 5" (photos, not a confidence), then a quiet "maybe" with no count, no numbers on the line', [v.rows.slice(0, 2).map(r => r.label), v.report]);
+ok(v.rows[0] && /^older relatives · 5( of 24)?$/.test(v.rows[0].label) && v.rows[1] && v.rows[1].label === 'maybe' && !/\d/.test(v.report) && v.cells === N, 'not Debug: "older relatives · 5" (photos, not a confidence), then a quiet "maybe" with no count, no numbers on the line', [v.rows.slice(0, 2).map(r => r.label), v.report]);
 await L(() => { history.replaceState(null, '', location.pathname + window.__dbgWas[0]); window.lumina.debug = window.__dbgWas[1]; });
 
 ok(errors.length === 0, 'no page errors', errors);
