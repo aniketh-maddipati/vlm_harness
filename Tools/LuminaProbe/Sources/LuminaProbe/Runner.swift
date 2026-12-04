@@ -80,7 +80,8 @@ final class Runner {
                                             vendorRoot: path("vendorRoot", default: app ? "Lumina/Sets/Web" : "design/handoff/vendor"),
                                             plumbing: app ? path("plumbing", default: "Lumina/Sets/Web/plumbing.js") : nil,
                                             supportDir: containerSupport ?? path("supportDir", default: outDir.appendingPathComponent("support", isDirectory: true).path),
-                                            outDir: outDir, config: config, appConfig: spec["app"] as? [String: Any] ?? [:])
+                                            outDir: outDir, config: config, appConfig: spec["app"] as? [String: Any] ?? [:],
+                                            askLine: spec["ask"] as? Bool ?? false)   // "ask": true = the app's window.luminaAsk (every Lumina build sets it)
             host.echo = echo
             sampler.start(interval: ((spec["sampleMs"] as? Double) ?? 250) / 1000) { [host] in
                 [(getpid(), "probe"), (host!.webProcessID, "web")]

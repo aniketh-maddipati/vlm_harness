@@ -152,7 +152,7 @@ await L(() => window.luminaCanvas.do({ op: 'tv', close: true })); await wait(300
 { await L(() => { const W = window.lumina, m = W.match; W.__m0 = m; W.match = o => new Promise(r => setTimeout(() => r(m(o)), 3500)); const l = __lumina.logic(); l._amC = {}; l._amWP = {}; if (l._amR) l._amR.loaded = false; });
   await key('Slash', 300); await type('storefronts, one at a time'); await wait(200); await L(() => { const l = __lumina.logic(); if (l._amR) l._amR.loaded = false; }); await key('Enter', 300);
   const w0 = await L(() => (__lumina.logic().state.ask || {}).why); await wait(1900); const w1 = await L(() => (__lumina.logic().state.ask || {}).why);
-  ok(w0 === 'loading…' && w1 === 'looking for “storefronts”…', 'after ⏎ the line says loading…, then looking for “storefronts”… while the answer is still coming', [w0, w1]);
+  ok(/^loading…( · ask the next)?$/.test(w0) && /^looking for “storefronts”…( · ask the next)?$/.test(w1), 'after ⏎ the line says loading…, then looking for “storefronts”… while the answer is still coming (the line free meanwhile: · ask the next)', [w0, w1]);
   await wait(2500); await L(() => { window.lumina.match = window.lumina.__m0; delete window.lumina.__m0; }); await key('Escape', 400); await key('Escape', 400); }
 // another shoot: the line and its view start empty (pro sim 2026-12-03: the last shoot's "arranged · all" stayed on the bar)
 { await ask('storefronts', 1400); const v0 = await L(() => { const s = __lumina.logic().state; return !!s.askView || (s.askCv || 0) > 0; });

@@ -119,7 +119,7 @@
     HOOKS.filter(k => typeof window[k] !== 'function').map(k => 'window.' + k));
   // The native read (below) repeats the page's onDir and readOne step for step. When a design sync
   // changes either, the contract check reports it so the repeat gets reviewed; the app keeps working.
-  const ONDIR = 760314595;   // onDir resets labels with stars (sort-pro); the native read does the same
+  const ONDIR = 1924482573;   // readOne carries the AF point (af, Sony 0x2027); the native read does the same
   const fnv = t => { let h = 0x811c9dc5; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 0x01000193); } return h >>> 0; };
   const readHash = logic => {
     const proto = logic && Object.getPrototypeOf(logic);
@@ -1136,13 +1136,28 @@ ${GLOSS}`;
     const openFolder0 = logic.openFolder.bind(logic);
     // A source added to the open shoot (a folder, or AirDrop's arrivals): its listing and the shoot's are read as
     // one, and the step stays where it is.
+    // ⌘Z takes the source back out: the shoot is read again as it was before the add (decisions come back from the
+    // session, written first), as long as nothing else was added since. Nothing on disk changes either way.
     joinSource = async L => {
+      const before = lastL;
       const had = logic.real.length, join = k => { const seen = new Set((L[k] || []).map(x => (x && x.rel) || x)); return (lastL[k] || []).filter(x => !seen.has((x && x.rel) || x)).concat(L[k] || []); };
       const U = Object.assign({}, lastL, { files: join('files'), xmp: join('xmp'), others: join('others'), skippedXmp: join('skippedXmp'), unreadableXmp: join('unreadableXmp') });
       lastL = U; stayOpen = true;
       try { await ingest(U); await afterRead(); } finally { stayOpen = false; }
       const n = (logic.real || []).length - had;
       logic.say(n > 0 ? 'added ' + n + ' photo' + (n === 1 ? '' : 's') + ' from ' + (L.source || 'that folder') : 'nothing new · those photos are in this shoot');
+      if (n <= 0) return;
+      const added = lastL, label = 'add ' + n + ' from ' + (L.source || 'that folder');
+      const fn = async () => {
+        if (lastL !== added) return logic.say('can’t take ' + (L.source || 'that folder') + ' out · more was added since');
+        if (reading) return logic.say('Still reading · try again in a moment');
+        saveNow(true);
+        lastL = before; stayOpen = true;
+        try { await ingest(before); await afterRead(); } finally { stayOpen = false; }
+        if (L.source === 'the card') cardIn = false;   // added only when it was not in (lumina.addCard)
+        logic.say('undid · ' + label + ' · ' + (logic.real || []).length + ' photos');
+      };
+      logic.setState({ undo: [...(logic.state.undo || []).slice(-99), { label, fn }], redo: [] });
     };
     logic.openFolder = async (force, at, opt) => {
       if (!force && window.lumina.willPromptAccess) {
@@ -1211,7 +1226,7 @@ ${GLOSS}`;
       const ph = LuminaCore.phoneOf(m); if (ph) { m.flReal = m.fl; if (m.fl35) m.fl = m.fl35; m.model = ph.short; m.lens = ph.zoom ? ph.zoom + ' camera' : m.lens; }
       const xk = rel.replace(/\.[^.\/]+$/, '').toLowerCase(), xo = xmpMap[xk] || null, xpath = xo ? xo.path : rel.replace(/\.[^.\/]+$/, '') + '.xmp';
       const baseP = { lowpv: !!m._lowpv, wbK: m.wbK ?? null, wbTint: m.wbTint ?? null, model: m.model || null, make: m.make || null, fnum: m.fnum || null, w: m.w || null, h: m.h || null, bytes: f.size, lens: m.lens || null, serial: m.serial || null,
-        program: m.program ?? null, wb: m.wb ?? null, flash: m.flash ?? null, seqImage: m.seqImage ?? null, seqLength: m.seqLength ?? null, style: m.style || null, releaseMode2: m.releaseMode2 ?? null,
+        program: m.program ?? null, wb: m.wb ?? null, flash: m.flash ?? null, seqImage: m.seqImage ?? null, seqLength: m.seqLength ?? null, style: m.style || null, af: m.af || null, releaseMode2: m.releaseMode2 ?? null,
         fileObj: fileRef(rel), xpath, xmp: xo && xo.tx, lrEd: LuminaCore.hasDevelop(xo && xo.tx), name, path: rel, date: m.date || '', exp: m.exp, fl: m.fl, ev: m.ev, iso: m.iso };
       let me = null, portrait = false, tb = null, srcPx = null, small = null;
       try {
@@ -1585,20 +1600,25 @@ ${GLOSS}`;
     // "Cull This Card": the card's DCIM folder, read in place.
     const impStart = logic.impStart.bind(logic);
     Object.defineProperty(window.lumina, 'cardInShoot', { configurable: true, get: () => !!(cardIn && lastL && logic.real && logic.real.length) });
+    // Another shoot is open (Open's sources add up): the card joins it only through its tile's Add to shoot
+    // (lumina.addCard), as a tether's folder does, and Open stays up; ⌘Z takes it out again.
+    window.lumina.addCard = () => {
+      if (cfg.parity || !(lastL && logic.real && logic.real.length)) return logic.impStart();
+      if (cardIn) return logic.setView('cull');   // the card is this shoot already
+      if (reading) return logic.say('Still reading · try again in a moment');
+      saveNow(true);
+      return native('cullCard', { add: true }).then(L => {
+        if (L && L.refused) return logic.say(L.why || 'the card could not be added');
+        if (!L || !L.add) return;                // the card's panel cancelled, or the card went
+        if (!(L.files || []).length) return logic.say('no ARW or DNG on the card');
+        cardIn = true;
+        return joinSource(Object.assign({}, L, { source: 'the card' }));
+      });
+    };
     logic.impStart = v => {
-      // Another shoot is open (Open's sources add up): the card joins it, as a tether's folder does, and Open stays up.
-      if (v !== 'edit' && !cfg.parity && lastL && logic.real && logic.real.length && cardIn) return logic.setView('cull');   // the card is this shoot already
-      if (v !== 'edit' && !cfg.parity && lastL && logic.real && logic.real.length && !cardIn) {
-        if (reading) return logic.say('Still reading · try again in a moment');
-        saveNow(true);
-        return native('cullCard', { add: true }).then(L => {
-          if (L && L.refused) return logic.say(L.why || 'the card could not be added');
-          if (!L || !L.add) return;                // the card's panel cancelled, or the card went
-          if (!(L.files || []).length) return logic.say('no ARW or DNG on the card');
-          cardIn = true;
-          return joinSource(Object.assign({}, L, { source: 'the card' }));
-        });
-      }
+      // A shoot is open: Sort and Edit (⌘2, ⌘3, the steps, the shoot line's Sort) go back to it exactly as it was.
+      // A card in the slot is never added, and never opened in its place, on the way to a step.
+      if (!cfg.parity && lastL && logic.real && logic.real.length) return impStart(v);
       openInto = v === 'edit' ? 'edit' : 'cull';
       return native('cullCard', {}).then(opened => {
         if (opened) return;                       // the read lands on openInto
