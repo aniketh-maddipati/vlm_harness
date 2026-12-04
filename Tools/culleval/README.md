@@ -64,6 +64,9 @@ folder is listed as skipped, one without its exports or session is scored for gr
 missing folder is never read as "nothing kept". The reader skips dot files, so the `._*` AppleDouble
 stubs macOS writes on exFAT drives are not counted.
 
+`faces: [{dir, jsonl}]` (top level) gives the photos in `dir` the faces and eyes the Mac measured (`SetsFaces`, one
+`{name, faces}` line per photo), so the in-stack pick is scored as the app makes it once eyes are in.
+
 `complete: false` marks a shoot whose frames or keeps are known to be partial; the headline pools
 the complete ones and shows the rest beside them. `dates` / `datesExclude` pick days out of a
 folder, `from` / `to` (`"2026-02-08 14:00:00"`) a stretch of capture time within them. A frame that appears twice in a folder (a card copy) is counted once, by shutter count.

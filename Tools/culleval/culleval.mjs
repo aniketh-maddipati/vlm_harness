@@ -27,6 +27,11 @@ const log = s => console.error(s);
 
 if (!fs.existsSync(CONFIG)) { log('no config at ' + CONFIG + '\ncopy Tools/culleval/shoots.example.json there and point it at your shoots'); process.exit(2); }
 const config = JSON.parse(fs.readFileSync(CONFIG, 'utf8'));
+// Faces and eyes the Mac measured (SetsFaces, as lumina.faces gives them), one JSON line per photo {name, faces}:
+// config "faces": [{"dir": <the photos' folder>, "jsonl": <file>}]. A photo in that folder gets them as the page would.
+const FACES = new Map();
+for (const e of config.faces || []) { const dir = home(e.dir); if (!fs.existsSync(home(e.jsonl))) { log('faces: ' + e.jsonl + ' not found, left out'); continue; }
+  for (const l of fs.readFileSync(home(e.jsonl), 'utf8').split('\n')) if (l.trim()) { const r = JSON.parse(l); if (Array.isArray(r.faces)) FACES.set(path.join(dir, r.name), r.faces); } }
 fs.mkdirSync(path.join(OUT, 'cache'), { recursive: true });
 
 // ——— files and metadata (exiftool once per file, cached by path, size and mtime)
@@ -64,14 +69,14 @@ async function shoot(sh) {
   });
   if (!files.length) return { id: sh.id, skipped: 'no frames' };
   const measured = await measureAll(files, path.join(OUT, 'cache/measure.json'), { jobs: +arg('jobs', 4), log });
-  const list = files.map(f => measured.get(f)).filter(p => !p.err), ids = list.map(p => p.path), name = p => path.basename(p);
+  const list = files.map(f => measured.get(f)).filter(p => !p.err).map(p => (FACES.has(p.path) ? { ...p, faces: FACES.get(p.path) } : p)), ids = list.map(p => p.path), name = p => path.basename(p);
 
   // Truth groups from the camera's metadata.
   const frames = ids.map(f => { const e = ex.get(f); return { id: f, name: name(f), date: e.DateTimeOriginal, t: seconds(e.DateTimeOriginal), seq: e.SequenceImageNumber ?? null, shutter: e.ShutterCount ?? null, lens: e.LensModel || '', fl: e.FocalLength || 0, orient: e.Orientation || 1, exp: e.ExposureTime, fnum: e.FNumber, iso: e.ISO }; });
   const truth = truthGroups(frames, GAPS), core = run(list);
   for (const [p, g] of core.stack) if (!stackOf.has(p)) stackOf.set(p, sh.id + ':' + g);
   const counted = inOrder(frames).map(f => f.shutter).filter(x => x != null);
-  const r = { id: sh.id, note: sh.note || '', frames: ids.length, files: all.length, unreadable: files.length - list.length, noPreview: list.filter(p => p.nopv).length, days: new Set(frames.map(f => day(f.date))).size,
+  const r = { id: sh.id, note: sh.note || '', frames: ids.length, facesRead: list.filter(p => p.faces).length, files: all.length, unreadable: files.length - list.length, noPreview: list.filter(p => p.nopv).length, days: new Set(frames.map(f => day(f.date))).size,
     shot: counted.length ? counted[counted.length - 1] - counted[0] + 1 : null, rows: core.rows, grouping: {}, rowsWhole: {}, local: { worst: [] } };
 
   // Grouping: Lumina's stacks against each truth level; rows must not cut a truth group.
