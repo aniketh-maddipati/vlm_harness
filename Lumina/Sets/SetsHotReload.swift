@@ -239,6 +239,9 @@ final class SetsDevBusyView: NSView {
         get { label.stringValue }
         set { label.stringValue = newValue; needsLayout = true }
     }
+    /// The title bar's height over this view (the window's content runs under it): the line runs along its bottom edge,
+    /// just above the page, and the words sit in the title bar on the right.
+    var topInset: CGFloat = 0 { didSet { if topInset != oldValue { laidWidth = -1; needsLayout = true } } }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -261,15 +264,16 @@ final class SetsDevBusyView: NSView {
 
     override func layout() {
         super.layout()
-        let w = bounds.width, top = bounds.height
+        let w = bounds.width, top = bounds.height, edge = top - topInset
         CATransaction.begin(); CATransaction.setDisableActions(true)
-        track.frame = CGRect(x: 0, y: top - 2, width: w, height: 2)
+        track.frame = CGRect(x: 0, y: edge - 2, width: w, height: 2)
         let seg = max(80, w * 0.22)
         run.bounds = CGRect(x: 0, y: 0, width: seg, height: 2)
-        run.position = CGPoint(x: -seg / 2, y: top - 1)
+        run.position = CGPoint(x: -seg / 2, y: edge - 1)
         CATransaction.commit()
         label.sizeToFit()
-        label.frame.origin = CGPoint(x: w - label.frame.width - 14, y: top - label.frame.height - 8)
+        let h = label.frame.height
+        label.frame.origin = CGPoint(x: w - label.frame.width - 14, y: topInset > h ? top - topInset / 2 - h / 2 : edge - h - 8)
         guard w != laidWidth else { return }
         laidWidth = w
         let a = CABasicAnimation(keyPath: "position.x")
