@@ -49,4 +49,33 @@ if (rail) await shot('band-rail', { x: rail.x, y: rail.y, width: rail.width + 42
 await L(() => window.luminaCanvas.reset()); await wait(500);
 await L(P => window.luminaCanvas.view && window.luminaCanvas.view('compare', P.slice(0, 4)), ids.slice(6)); await wait(900);
 await shot('compare-grid');
+
+// the canvas elements (el {kind, …}, lumina-canvas.js), each drawn by the page on the painted shoot; a clip about the card's shape (1.8 : 1) around it.
+// The painted shoot may group no stack: then el-scrub.jpg is a frame of canvas-elements.mjs's recording (LUMINA_REC), cropped.
+await L(() => window.luminaCanvas.view && window.luminaCanvas.view(null)); await L(() => window.luminaCanvas.reset()); await L(() => window.luminaCanvas.do({ op: 'zoom', per: 4 })); await wait(800);
+const VW = 1280, VH = 800, AR = 1.8;
+const fit = (b, pad = 30) => { let w = Math.max(b.width + 2 * pad, (b.height + 2 * pad) * AR), h = w / AR; if (w > VW) { w = VW; h = w / AR; } if (h > VH) { h = VH; w = h * AR; } const cx = b.x + b.width / 2, cy = b.y + b.height / 2; return { x: Math.max(0, Math.min(VW - w, cx - w / 2)), y: Math.max(0, Math.min(VH - h, cy - h / 2)), width: Math.round(w), height: Math.round(h) }; };
+const union = async sels => { const B = []; for (const s of sels) { const b = await box(s); if (b) B.push(b); } if (!B.length) return null; const x = Math.min(...B.map(b => b.x)), y = Math.min(...B.map(b => b.y)); return { x, y, width: Math.max(...B.map(b => b.x + b.width)) - x, height: Math.max(...B.map(b => b.y + b.height)) - y }; };
+const T = id => '[data-tile="' + id + '"]';
+const scene = async (name, at, specs, sels, side) => { await L(() => { const l = __lumina.logic(); l.elEsc && l.elEsc(); }); await wait(300);
+  if (at) { await L(s => { const n = document.querySelector(s); if (n) n.scrollIntoView({ block: 'center' }); }, T(at)); await wait(500); }
+  for (const o of specs) { const r = await L(o => window.luminaCanvas.el(o), o); if (!r || !r.ok) console.log('refused', name, r && r.why); }
+  await wait(900); if (side) return shot(name, side === 'full' ? { x: 0, y: 0, width: VW, height: Math.round(VW / AR) } : { x: VW - 520, y: 50, width: 520, height: Math.round(520 / AR) });
+  const u = await union(sels); if (u) await shot(name, fit(u)); else console.log('nothing to shoot for', name); };
+await scene('el-caption-pill', ids[3], [{ kind: 'caption', at: ids[3], text: 'the sharpest of the three' }, { kind: 'pill', at: ids[3], n: 1, of: 3 }, { kind: 'pill', at: ids[4], n: 2, of: 3 }, { kind: 'pill', at: ids[5], n: 3, of: 3 }], [T(ids[3]), T(ids[4]), T(ids[5]), '[data-kind="caption"]']);
+await scene('el-badge', ids[7], [{ kind: 'badge', at: ids[7], n: 2, word: 'good' }], [T(ids[6]), T(ids[7])]);
+await scene('el-pane', ids[9], [{ kind: 'pane', ids: ids.slice(9, 15), title: 'the walker' }], [], 'side');
+await scene('el-compare', ids[9], [{ kind: 'compare', ids: ids.slice(12, 15), title: 'which jump' }], [], 'full');
+await scene('el-ba', ids[6], [{ kind: 'ba', at: ids[6], split: 50 }], [T(ids[6])]);
+await scene('el-loupe', ids[0], [{ kind: 'loupe', at: ids[0], x: 0.5, y: 0.66, z: 3 }], [T(ids[0])]);
+await scene('el-ask', ids[3], [{ kind: 'ask', q: 'Keep one per burst, or every sharp one?', choices: ['one per burst', 'every sharp one'] }], [], 'side');
+const jid = await L(() => __lumina.logic().jbAdd({ q: 'eyes closed', kind: 'find' }).id);
+await scene('el-pending', ids[9], [{ kind: 'pending', at: ids[9], text: 'finding eyes…', job: jid }], [T(ids[9])]);
+await L(J => { const l = __lumina.logic(), j = l.jbAll().find(x => x.id === J); if (j) { j.state = 'done'; l.jbEmit('done', j); } }, jid);
+await scene('el-shelf-pile-bin', ids[3], [{ kind: 'shelf', name: 'for the album', ids: [ids[0], ids[4], ids[8], ids[12]] }, { kind: 'pile', name: 'maybe', ids: [ids[15], ids[16], ids[17]] }, { kind: 'bin', does: 'keep' }], [], 'side');
+const stk = await L(() => { const l = __lumina.logic(), g = Object.values(l.data.G).sort((a, b) => b.frames.length - a.frames.length)[0]; return g && g.frames.length > 1 ? g.ranked[0].id : null; });
+if (stk) await scene('el-scrub', stk, [{ kind: 'scrub', id: 'sc', at: stk }], []);
+const bar = await box('[data-kind="scrub"] [data-lumina="el-ticks"]');
+if (bar) { const n = await L(() => document.querySelectorAll('[data-kind="scrub"] [data-tick]').length); await page.mouse.move(bar.x + bar.width * (n - 0.5) / n, bar.y + bar.height / 2); await wait(500);
+  const u = await union([T(stk), '[data-kind="scrub"]']); if (u) await shot('el-scrub', fit(u)); }
 await browser.close(); fs.rmSync(tmp, { recursive: true, force: true });
