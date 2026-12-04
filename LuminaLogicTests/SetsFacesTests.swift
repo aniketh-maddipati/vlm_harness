@@ -136,6 +136,70 @@ final class SetsFacesTests: XCTestCase {
         XCTAssertEqual(faces.kept().photos.map(\.p), ["shoot/DSC1.ARW"])
     }
 
+    // MARK: A whole shoot (the eyes pass)
+
+    func testAFaceKeepsItsEyesAndAnOldFaceReadsBack() throws {
+        let d = SetsFaces.Face(box: [0.1, 0.2, 0.3, 0.4], quality: 0.62, eyes: 0.31).dictionary
+        XCTAssertEqual(d["eyes"] as? Double, 0.31)
+        let old = Data(#"{"box":[0.1,0.2,0.3,0.4],"quality":0.5}"#.utf8)
+        XCTAssertNil(try JSONDecoder().decode(SetsFaces.Face.self, from: old).eyes, "a face without an eye outline has no eyes number, never 0")
+        XCTAssertEqual(SetsFaces.version, 2, "faces.json from before eyes is measured again")
+    }
+
+    private func waitFill(_ faces: SetsFaces, _ n: Int, seconds: Double = 20) async {
+        let t0 = Date()
+        while Date().timeIntervalSince(t0) < seconds {
+            let p = faces.progress
+            if p.measured >= n && !p.running { return }
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+    }
+
+    func testTheFillMeasuresEveryPhotoAndSinceHandsOnlyTheNewOnes() async throws {
+        try needVision()
+        let faces = SetsFaces(ingest: ingest)
+        let seeded = SetsIngest.Preview(rel: "shoot/SEEN.ARW", offset: 64, length: 100, orientation: 1)
+        faces.seed(SetsFaces.Kept(photos: [.init(p: seeded.rel, o: 64, l: 100, r: 1, f: [])]))
+        let all = faces.since(0)
+        XCTAssertEqual(all.photos.map(\.0.rel), [seeded.rel], "since 0: everything held, seeded photos too")
+        var items = [seeded]
+        for i in 0..<9 { items.append(try put("DSC\(i).ARW", picture(face: i % 3 == 0))) }
+        faces.fill(items)
+        await waitFill(faces, items.count)
+        let p = faces.progress
+        XCTAssertEqual(p.measured, 10); XCTAssertEqual(p.total, 10); XCTAssertFalse(p.running)
+        XCTAssertEqual(faces.measured, 9, "the seeded photo is not measured again")
+        let new = faces.since(all.seq)
+        XCTAssertEqual(Set(new.photos.map(\.0.rel)), Set(items.dropFirst().map(\.rel)), "after the seq it answered: the nine measured since")
+        XCTAssertEqual(new.photos.filter { !$0.1.isEmpty }.count, 3, "faces where they were drawn")
+        XCTAssertTrue(faces.since(new.seq).photos.isEmpty, "nothing new: nothing handed again")
+        XCTAssertEqual(ingest.snapshot.sensorReads, 0, "the eyes pass reads previews only, never a RAW's photosites")
+        XCTAssertLessThanOrEqual(ingest.snapshot.largestRead, 16 << 20, "no read the probe would call a whole RAW")
+    }
+
+    func testAHeldFillWaitsThenGoesOn() async throws {
+        try needVision()
+        let faces = SetsFaces(ingest: ingest)
+        let items = try (0..<4).map { try put("DSC\($0).ARW", picture(face: true)) }
+        faces.hold(1.0)
+        faces.fill(items)
+        try? await Task.sleep(nanoseconds: 500_000_000)
+        XCTAssertEqual(faces.measured, 0, "held: nothing measured while keys are pressed")
+        XCTAssertTrue(faces.progress.running)
+        await waitFill(faces, 4)
+        XCTAssertEqual(faces.measured, 4, "then every photo")
+    }
+
+    func testANewShootStopsTheFill() async throws {
+        let faces = SetsFaces(ingest: ingest)
+        faces.hold(0.3)
+        faces.fill((0..<50).map { SetsIngest.Preview(rel: "shoot/N\($0).ARW", offset: 64, length: 10, orientation: 1) })
+        faces.clear()
+        try? await Task.sleep(nanoseconds: 1_200_000_000)
+        XCTAssertEqual(faces.progress.total, 0)
+        XCTAssertFalse(faces.progress.running, "the lanes stop at a new shoot")
+    }
+
     func testAPulledCardStopsTheMeasure() async throws {
         let faces = SetsFaces(ingest: ingest)
         let p = try put("DSC1.ARW", picture(face: true))
