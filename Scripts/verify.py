@@ -9,7 +9,8 @@ landing that turned a suite red is reverted on hot/dev at once (owner, 2026-12-0
   verify.py status         queue, last result, baseline
 
 A run, in ~/Library/Caches/com.lumina.dev/verify (a detached worktree; the hot checkout is never tested in):
-  1. web_suites.sh --all (as web-suites: one --all on the Mac at a time) · the XCTest classes ci_changes.py picks for
+  1. web_suites.sh --all under its own name (web-suites-verify: never the slot a landing's gate or anyone's --all waits
+     for), at nice 10, started only once no landing is in the slot or waiting in loop/landq (15 min at most) · the XCTest classes ci_changes.py picks for
      the files changed since the last verified tip (loop/baseline.json)
   2. a suite red here and not in the baseline is run once more (a flake passes and is only reported); a suite still
      red is bisected over the hot/dev tips since the baseline (hot/dev's reflog: every landing, by land.sh or not) to
@@ -38,7 +39,7 @@ RUNS = os.path.join(Q, "runs")
 BASELINE = os.path.join(LOOP, "baseline.json")
 LIMIT = int(os.environ.get("LUMINA_VERIFY_LIMIT", "3600"))
 KNOWN_RED = {"ask-speed"}            # timing-sensitive, reported, never reverted
-SUITES_LIMIT, ONE_LIMIT, XCT_LIMIT = 1800, 600, 2400
+SUITES_LIMIT, ONE_LIMIT, XCT_LIMIT = 3600, 600, 2400
 PUSH = os.environ.get("LUMINA_VERIFY_PUSH", "1") == "1"
 
 
@@ -115,7 +116,9 @@ def sh(cmd, limit, logpath, env=None):
 
 def suites(args, logpath):
     """web_suites.sh ARGS → (rc, seconds, {suite: PASS|FAIL})"""
-    rc, secs = sh(["bash", "Scripts/web_suites.sh", *args], SUITES_LIMIT, logpath)
+    # Its own guard name and nice 10: a landing's gate (web-suites-land) and someone's --all (web-suites) never wait for it.
+    rc, secs = sh(["nice", "-n", "10", "bash", "Scripts/web_suites.sh", *args], SUITES_LIMIT, logpath,
+                  env=dict(os.environ, LUMINA_WEB_SUITES_NAME="web-suites-verify"))
     res = {}
     for l in open(logpath, errors="replace"):
         m = re.match(r"(PASS|FAIL)\s+(\S+)", l)
@@ -167,7 +170,8 @@ def bisect(suite, tips, out):
 
 # ——— revert
 
-def wait_land_slot(limit=1800):
+def wait_land_slot(limit=1800, queue=False):
+    """True once no "land" guard runs (and, with queue, nobody waits in loop/landq); False after limit seconds."""
     runs = os.path.join(os.environ.get("LUMINA_GUARD_DIR") or os.path.join(HOME, "LuminaEvidence"), ".runs")
     t0 = time.time()
     while time.time() - t0 < limit:
@@ -175,10 +179,17 @@ def wait_land_slot(limit=1800):
         for f in os.listdir(runs) if os.path.isdir(runs) else []:
             try:
                 r = json.load(open(os.path.join(runs, f)))
-                os.kill(r["guard"], 0)
-                busy = busy or r.get("name") == "land"
+                os.kill(int(r["guard"]), 0)
+                busy = busy or r.get("name") in ("land", "web-suites-land")
             except Exception:
                 pass
+        if queue and not busy:
+            q = os.path.join(LOOP, "landq")
+            for f in os.listdir(q) if os.path.isdir(q) else []:
+                try:
+                    busy = busy or (re.fullmatch(r"\d+\.json", f) is not None and os.kill(int(f[:-5]), 0) is None)
+                except OSError:
+                    pass
         if not busy:
             return True
         time.sleep(5)
@@ -268,7 +279,10 @@ def cmd_run():
         os.remove(RUNNING)
         return 1
     free = wait_memory(f"verify {sha[:8]}")
-    rc, secs, res = suites(["--all", "-j2" if free is not None and free < 25 else "-j4"], os.path.join(out, "web_suites.log"))
+    # Landings first: the run waits (15 min at most) while one is in the slot or waiting in line.
+    if not wait_land_slot(900, queue=True):
+        say("landings kept the slot 15 min; verifying alongside them")
+    rc, secs, res = suites(["--all", "--limit", "3300", "-j2" if free is not None and free < 25 else "-j4"], os.path.join(out, "web_suites.log"))
     fails = {n for n, v in res.items() if v == "FAIL" and n not in KNOWN_RED}
     note = {"sha": sha, "short": sha[:8], "at": now(), "baseline": bsha, "suites": {"exit": rc, "seconds": secs,
             "pass": sum(1 for v in res.values() if v == "PASS"), "fail": sorted(fails),
