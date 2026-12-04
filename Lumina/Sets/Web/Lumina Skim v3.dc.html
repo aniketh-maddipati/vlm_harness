@@ -267,7 +267,15 @@ html :focus:not(:focus-visible){outline:none!important}
   [data-rot],[data-knob],[data-press]{transition-duration:var(--t2)!important;transition-timing-function:var(--ease)!important}
   [data-press]:active{transition-duration:var(--t1)!important}
   html body [data-lumina=furled-takes] button[data-strip]{transition:transform var(--t2) var(--ease)!important}
+  /* fade and rise were named inline but never defined: a notice, a dialog or a card now comes in at --t1 / --t2. */
+  [style*="animation:fade"]{animation-duration:var(--t1)!important;animation-timing-function:var(--ease)!important}
+  [style*="animation:rise"]{animation-duration:var(--t2)!important;animation-timing-function:var(--ease)!important}
+  /* A step change fades the main area in at --t1 (the top bar stays still); the Viewer opens at --t2. */
+  :is([data-screen-label=Open],[data-screen-label=Grid],[data-screen-label=Chapters],[data-screen-label=Takes],[data-screen-label=Reel],[data-screen-label="Skim empty"]){animation:fade var(--t1) var(--ease) backwards!important}
+  [data-screen-label=Clip]{animation:fade var(--t2) var(--ease) backwards!important}
 }
+@keyframes fade{from{opacity:0}}
+@keyframes rise{from{opacity:0;transform:translateY(4px)}}
 /* Reduce motion: nothing moves; a loading loop rests as a still dot. */
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:1ms!important;animation-iteration-count:1!important;animation-delay:0ms!important}}
 </style>
