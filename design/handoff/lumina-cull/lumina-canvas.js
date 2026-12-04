@@ -666,10 +666,13 @@ class Canvas {
   static EL_MOST = 40;   // at most this many at once (chrome ≤ 10 % of the screen: Tests/web/canvas-elements.mjs measures it)
   static CV_ELEMS = {
     caption:{args:['at','text'],need:['at','text'],say:o=>'caption · '+String(o.text).slice(0,24)},
-    pill:{args:['at','n','of','text'],need:['at'],can:o=>o.n!=null||o.text?true:'a pill needs n or text',say:o=>'count · '+(o.text||(o.n+(o.of!=null?' of '+o.of:'')))}
+    pill:{args:['at','n','of','text'],need:['at'],can:o=>o.n!=null||o.text?true:'a pill needs n or text',say:o=>'count · '+(o.text||(o.n+(o.of!=null?' of '+o.of:'')))},
+    // on a stack (any of its frames names it) or a photo, top right: how many are worth a look ("2 good"); green for a good word
+    badge:{args:['at','n','word'],need:['at','n'],can(o){ return this.elAt(o.at).t==='photo'?true:'a badge goes on a photo or a stack'; },say:o=>(o.n+' '+(o.word||'good')).slice(0,40)}
   };
+  static EL_GOOD = /^(good|sharp|keepers?|eyes open|in focus|worth a look|best)$/;
   static EL_OPS = Object.assign(Canvas.CV_OPS,{
-    el:{target:null,change:false,cost:'view',args:{kind:'str',id:'str',at:'id',text:'str',n:'int:0..100000',of:'int:1..100000',off:'bool'},need:[],
+    el:{target:null,change:false,cost:'view',args:{kind:'str',id:'str',at:'id',text:'str',n:'int:0..100000',of:'int:1..100000',word:'str',off:'bool'},need:[],
       can(o){ return this.elCan(o); },apply(o){ return this.elApply(o); },describe(o){ return this.elSay(o); }}
   });
   // the elements are page state (els: their specs, in order), so ⌘Z / ⇧⌘Z and an ask's one ⌘Z (undoJoin) carry them like any step; _elM holds their nodes
@@ -707,6 +710,7 @@ class Canvas {
   elNode(e){ if(e.node) return e.node; const n=document.createElement('div'), o=e.o; n.dataset.lumina='el'; n.dataset.kind=e.kind; n.dataset.el=e.id; n.style.position='absolute'; n.style.whiteSpace='nowrap';
     if(e.kind==='caption'){ n.textContent=String(o.text); Object.assign(n.style,{fontSize:'12px',lineHeight:'18px',color:'#EFECE6',padding:'0 7px',borderRadius:'6px',background:'rgba(22,21,20,0.86)',boxShadow:'0 0 0 1px rgba(239,236,230,0.1)',overflow:'hidden',textOverflow:'ellipsis'}); }
     if(e.kind==='pill'){ n.textContent=o.text||(o.n+(o.of!=null?' of '+o.of:'')); Object.assign(n.style,{height:'20px',lineHeight:'20px',padding:'0 8px',borderRadius:'10px',fontSize:'11px',color:'#EFECE6',background:'rgba(22,21,20,0.82)',boxShadow:'0 0 0 1px rgba(239,236,230,0.12)'}); }
+    if(e.kind==='badge'){ const w=String(o.word||'good').slice(0,24); n.textContent=o.n+' '+w; Object.assign(n.style,{height:'20px',lineHeight:'20px',padding:'0 8px',borderRadius:'10px',fontSize:'11px',fontWeight:'500',color:Component.EL_GOOD.test(w)?'#9ED7B0':'#EFECE6',background:'rgba(22,21,20,0.82)',boxShadow:'0 0 0 1px rgba(239,236,230,0.12)'}); }
     e.node=n; return n; }
   // each frame while any shows: anchors move with the scroll, zoom and arrangement, so the layer follows them (a few rects a frame)
   elTick(){ if(this._elR) return; const go=()=>{ this._elR=0; const S=this._dead?[]:this.elSpecs(), M=this._elM||(this._elM=new Map());
@@ -720,6 +724,7 @@ class Canvas {
       const x0=r.left-box.left, y0=r.top-box.top, k=e.kind, a=e.a.t; let L=x0, T=y0, W=null;
       if(k==='caption'){ if(a==='band'){ L=r.textRight-box.left+10; T=r.mid-box.top-9; } else { T=r.bottom-box.top+4; W=r.width; } }
       if(k==='pill'){ if(a==='photo'){ L=x0+6; T=y0+6; } else if(a==='row'){ L=x0; T=y0-24; } else { L=r.textRight-box.left+10; T=r.mid-box.top-10; } }
+      if(k==='badge'){ n.style.visibility='hidden'; if(!n.isConnected) y.appendChild(n); L=r.right-box.left-6-n.offsetWidth; T=y0+6; }
       n.style.left=Math.round(L)+'px'; n.style.top=Math.round(T)+'px'; n.style.maxWidth=W!=null?Math.max(60,Math.round(W))+'px':''; n.style.visibility=''; e.shown=true; e.box={x:Math.round(L+box.left),y:Math.round(T+box.top),w:n.offsetWidth,h:n.offsetHeight}; }); }
   elList(){ this.elTick(); const M=this._elM||new Map(); return this.elSpecs().map(o=>{ const e=M.get(o.id); return {...o,shown:!!(e&&e.shown&&e.o===o),box:e&&e.box&&e.o===o?{...e.box}:null}; }); }
   cvInstall(){

@@ -3,7 +3,7 @@
 //   caption (one line under a photo / a row / beside a band's divider) and count pill (a photo's corner, over a row, beside a divider):
 //   anchored to what `at` names, never over another photo, ≤ 10 % of the canvas, the same id replaces, off takes away;
 //   ⌘Z takes away the step that made one, ⇧⌘Z brings it back; an ask's program of several is one ⌘Z; esc takes every one away in one press first.
-//   node Tests/web/canvas-elements.mjs        LUMINA_REC=<dir>: also a recording (mp4) of the run into <dir>
+//   node Tests/web/canvas-elements.mjs        LUMINA_REC=<dir> [LUMINA_REC_NAME=<name>]: also a recording (<name>.mp4) of the run into <dir>
 import fs from 'fs'; import path from 'path'; import { execFileSync } from 'child_process';
 import { askSetup } from './ask-lib.mjs';
 const { ok, start, finish } = await askSetup('canvas-elements.mjs', 240);
@@ -24,9 +24,9 @@ const see = sel => L(sel => { const n = document.querySelector(sel); if (n) n.sc
 const blur = () => L(() => document.activeElement && document.activeElement.blur());
 
 // 1. the catalogue and the checker
-ok(JSON.stringify(await L(() => window.luminaCanvas.elements())) === JSON.stringify(['caption', 'pill']), 'the catalogue lists what is built: caption, pill');
+ok(JSON.stringify(await L(() => window.luminaCanvas.elements())) === JSON.stringify(['caption', 'pill', 'badge']), 'the catalogue lists what is built: caption, pill, badge');
 const no = [[{ kind: 'balloon', at: ids[0] }, /not on the catalogue: balloon/], [{ kind: 'caption', at: ids[0], text: 'x', n: 3 }, /a caption takes no n/], [{ kind: 'caption', at: ids[0] }, /a caption needs text/],
-  [{ kind: 'pill', at: ids[0] }, /a pill needs n or text/], [{ kind: 'pill', at: 'nope', n: 1 }, /nothing at nope/], [{ kind: 'pill', at: ids[0], n: 1, colour: 'red' }, /el takes no colour/], [{ at: ids[0], text: 'x' }, /el needs kind/], [{ kind: 'caption', at: ids[0], text: 7 }, /text is not str/]];
+  [{ kind: 'pill', at: ids[0] }, /a pill needs n or text/], [{ kind: 'pill', at: 'nope', n: 1 }, /nothing at nope/], [{ kind: 'pill', at: ids[0], n: 1, colour: 'red' }, /el takes no colour/], [{ at: ids[0], text: 'x' }, /el needs kind/], [{ kind: 'caption', at: ids[0], text: 7 }, /text is not str/], [{ kind: 'badge', at: ids[0] }, /a badge needs n/], [{ kind: 'badge', at: 'row:' + ids[0], n: 2 }, /a badge goes on a photo or a stack/], [{ kind: 'badge', at: ids[0], n: 2, text: 'x' }, /a badge takes no text/]];
 for (const [o, re] of no) { const r = await el(o); ok(r && r.ok === false && re.test(r.why), 'refused: ' + JSON.stringify(o) + ' → ' + (r && r.why), r); }
 await wait(200);
 ok((await els()).length === 0 && (await nodes()).length === 0, 'a refused element draws nothing');
@@ -85,6 +85,19 @@ if (REC) await wait(1200);
 await blur(); await key('Meta+z', 600);
 ok((await els()).length === 0, 'one ⌘Z takes the whole program away', await els());
 
+// 6b. the "2 good" badge: top right on a photo (a frame of a folded stack names its stack: the stack's cover tile), green for a good word
+await see('[data-tile="' + ids[4] + '"]');
+r = await el({ kind: 'badge', id: 'g1', at: ids[4], n: 2 }); await wait(450);
+N = await nodes(); T = await tile(ids[4]); const g1 = N.find(n => n.id === 'g1');
+ok(r.ok && r.crumb === '2 good' && g1 && g1.t === '2 good' && Math.abs(g1.x + g1.w - (T.r - 6)) <= 2 && Math.abs(g1.y - (T.y + 6)) <= 2, 'a badge sits top right on its photo, "2 good"', [r, g1, T]);
+const col = await L(() => getComputedStyle(document.querySelector('[data-el="g1"]')).color);
+ok(col === 'rgb(158, 215, 176)', 'a good word is green', col);
+r = await el({ kind: 'badge', id: 'g2', at: ids[3], n: 1, word: 'blurred' }); await wait(450);
+ok(r.ok && (await nodes()).find(n => n.id === 'g2').t === '1 blurred' && await L(() => getComputedStyle(document.querySelector('[data-el="g2"]')).color) !== 'rgb(158, 215, 176)', 'another word, not green', await nodes());
+if (REC) await wait(1500);
+await blur(); await key('Escape', 400);
+ok((await nodes()).length === 0, 'esc takes the badges away');
+
 // 7. chrome ≤ 10 %: a pill on every photo and a caption under every row
 await L(I => { I.forEach((id, k) => window.luminaCanvas.el({ kind: 'pill', at: id, n: k + 1, of: I.length })); }, ids);
 const rows = await L(() => __lumina.logic().layout().rows.filter(r => !r.hide && r.cells.length).map(r => r.r.ids[0]));
@@ -105,5 +118,5 @@ ok(t0 && t1 && s0.shown && s1.shown && Math.abs((s0.box.y - s1.box.y) - (t0.y - 
 const errs = await L(() => (window.__luminaErrors || []).length);
 ok(!errs, 'no page errors');
 
-if (REC) { recOn = false; await grabbing; const out = path.join(REC, 'caption-pill.mp4'); try { execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', '10', '-i', path.join(fdir, '%05d.jpg'), '-vf', 'scale=1280:-2', '-pix_fmt', 'yuv420p', out]); console.log('recording → ' + out); } catch (e) { console.log('no recording: ' + e.message); } fs.rmSync(fdir, { recursive: true, force: true }); }
+if (REC) { recOn = false; await grabbing; const out = path.join(REC, (process.env.LUMINA_REC_NAME || 'canvas-elements') + '.mp4'); try { execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', '10', '-i', path.join(fdir, '%05d.jpg'), '-vf', 'scale=1280:-2', '-pix_fmt', 'yuv420p', out]); console.log('recording → ' + out); } catch (e) { console.log('no recording: ' + e.message); } fs.rmSync(fdir, { recursive: true, force: true }); }
 await finish();
