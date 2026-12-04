@@ -677,12 +677,18 @@ class Canvas {
     // 2–4 photos large, side by side, on the right half; the canvas narrows to the left half beside it (nothing under it); the cursor's photo is ringed; a click goes to one.
     // Same side as the pane: one of the two at a time.
     compare:{args:['ids','title'],need:['ids'],can(o){ const n=this.cvIds(o.ids).length; if(n<2) return 'compare takes 2 to 4 photos'; if(n>4) return 'compare takes 4 at most'; if(this.state.bg) return 'the burst pass has that side'; return true; },
-      say:o=>(o.title?String(o.title)+' · ':'')+o.ids.length+' side by side'}
+      say:o=>(o.title?String(o.title)+' · ':'')+o.ids.length+' side by side'},
+    // a wipe across one photo, on its own tile: the left is the photo as it is, the right the same photo with lumina-core's auto look (the A preview's); drag the line
+    ba:{args:['at','look','split'],need:['at'],can(o){ if(this.elAt(o.at).t!=='photo') return 'before / after goes on a photo'; return o.look==null||o.look==='auto'?true:'before / after shows the auto look'; },say:o=>'before / after'},
+    // a round magnifier on one spot of a photo (the face, the AF point, the subject, a place x y in 0…1, else the centre), z times; drawn on the spot, inside its tile
+    loupe:{args:['at','on','x','y','z'],need:['at'],can(o){ if(this.elAt(o.at).t!=='photo') return 'a loupe goes on a photo'; if(o.on!=null&&!Component.EL_SPOTS.includes(o.on)) return 'a loupe looks at '+Component.EL_SPOTS.join(', '); if((o.x==null)!==(o.y==null)) return 'a loupe takes x and y together'; return true; },
+      say:o=>'loupe · '+(o.on||(o.x!=null?'there':'centre'))+' · '+(o.z||3)+'×'}
   };
+  static EL_SPOTS = ['eyes','face','af','subject','centre'];
   static EL_PANE_W = 232; static EL_PANE_MOST = 12;
   static EL_GOOD = /^(good|sharp|keepers?|eyes open|in focus|worth a look|best)$/;
   static EL_OPS = Object.assign(Canvas.CV_OPS,{
-    el:{target:null,change:false,cost:'view',args:{kind:'str',id:'str',at:'id',text:'str',n:'int:0..100000',of:'int:1..100000',word:'str',ids:'ids',title:'str',off:'bool'},need:[],
+    el:{target:null,change:false,cost:'view',args:{kind:'str',id:'str',at:'id',text:'str',n:'int:0..100000',of:'int:1..100000',word:'str',ids:'ids',title:'str',look:'str',split:'int:5..95',on:'str',x:'num:0..1',y:'num:0..1',z:'int:2..8',off:'bool'},need:[],
       can(o){ return this.elCan(o); },apply(o){ return this.elApply(o); },describe(o){ return this.elSay(o); }}
   });
   // the elements are page state (els: their specs, in order), so ⌘Z / ⇧⌘Z and an ask's one ⌘Z (undoJoin) carry them like any step; _elM holds their nodes
@@ -733,6 +739,15 @@ class Canvas {
       I.forEach(id=>{ const f=B[id], im=document.createElement('img'); im.src=f.lg||f.src||''; im.alt=LuminaV4.fmt.base(f.file); im.draggable=false; im.decoding='async'; im.dataset.pane=id; im.title=LuminaV4.fmt.base(f.file)+' · go to it';
         im.style.cssText=cmp?'width:100%;height:100%;min-height:0;object-fit:contain;border-radius:4px;background:#1E1D1B;cursor:pointer':'width:100%;aspect-ratio:3/2;object-fit:cover;border-radius:4px;background:#3C3836;cursor:pointer;flex:none'; im.onclick=ev=>{ ev.stopPropagation(); this.elGo(id); }; ls.appendChild(im); });
       n.append(hd,ls); }
+    if(e.kind==='ba'){ const pid=e.a&&e.a.id, f=this.data.byId[pid], im=document.createElement('img'), ln=document.createElement('div'), hd=document.createElement('div'), lab=(t,side)=>{ const l=document.createElement('span'); l.textContent=t; l.style.cssText='position:absolute;bottom:6px;'+side+':6px;font-size:11px;line-height:18px;padding:0 6px;border-radius:5px;color:#EFECE6;background:rgba(22,21,20,0.78)'; return l; };
+      n.style.overflow='hidden'; n.style.borderRadius='3px'; n.style.pointerEvents='none'; im.src=(f&&(f.src||f.lg))||''; im.alt=''; im.draggable=false; im.dataset.lumina='el-after'; const t0=document.querySelector('[data-tile="'+(window.CSS&&CSS.escape?CSS.escape(String(pid)):pid)+'"] img'); im.style.cssText='position:absolute;inset:0;width:100%;height:100%;object-fit:'+(t0?getComputedStyle(t0).objectFit:'cover')+';pointer-events:none';
+      ln.style.cssText='position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:#EFECE6;box-shadow:0 0 4px rgba(0,0,0,0.5);pointer-events:none'; hd.dataset.lumina='el-wipe'; hd.title='drag: before | after'; hd.style.cssText='position:absolute;top:0;bottom:0;width:18px;margin-left:-9px;cursor:ew-resize;pointer-events:auto';
+      const set=v=>{ v=Math.max(5,Math.min(95,v)); n._split=v; im.style.clipPath='inset(0 0 0 '+v+'%)'; ln.style.left=v+'%'; hd.style.left=v+'%'; n.dataset.split=String(Math.round(v)); }; set(o.split!=null?o.split:50);
+      hd.onpointerdown=ev=>{ ev.preventDefault(); ev.stopPropagation(); const R=n.getBoundingClientRect(); try{ hd.setPointerCapture(ev.pointerId); }catch(_){} const mv=m=>set((m.clientX-R.left)/R.width*100), up=()=>{ hd.removeEventListener('pointermove',mv); hd.removeEventListener('pointerup',up); hd.removeEventListener('pointercancel',up); }; hd.addEventListener('pointermove',mv); hd.addEventListener('pointerup',up); hd.addEventListener('pointercancel',up); };
+      n.append(im,ln,hd,lab('before','left'),lab('after','right')); this.elLookOf(pid,css=>{ im.style.filter=css; n.dataset.look=css; }); }
+    if(e.kind==='loupe'){ const pid=e.a&&e.a.id, f=this.data.byId[pid], im=document.createElement('img'), z=document.createElement('span'); n.style.pointerEvents='none';
+      Object.assign(n.style,{borderRadius:'50%',overflow:'hidden',background:'#1E1D1B',boxShadow:'0 0 0 2px #EFECE6, 0 8px 24px rgba(0,0,0,0.5)'}); im.src=(f&&(f.lg||f.src))||''; im.alt=''; im.draggable=false; im.style.cssText='position:absolute;max-width:none;pointer-events:none';
+      z.dataset.lumina='el-loupe-z'; z.style.cssText='position:absolute;left:50%;bottom:6px;transform:translateX(-50%);font-size:11px;line-height:18px;padding:0 6px;border-radius:9px;color:#EFECE6;background:rgba(22,21,20,0.8)'; n.append(im,z); n._im=im; n._z=z; }
     if(e.kind==='badge'){ const w=String(o.word||'good').slice(0,24); n.textContent=o.n+' '+w; Object.assign(n.style,{height:'20px',lineHeight:'20px',padding:'0 8px',borderRadius:'10px',fontSize:'11px',fontWeight:'500',color:Component.EL_GOOD.test(w)?'#9ED7B0':'#EFECE6',background:'rgba(22,21,20,0.82)',boxShadow:'0 0 0 1px rgba(239,236,230,0.12)'}); }
     e.node=n; return n; }
   // each frame while any shows: anchors move with the scroll, zoom and arrangement, so the layer follows them (a few rects a frame)
@@ -749,8 +764,20 @@ class Canvas {
       if(k==='caption'){ if(a==='band'){ L=r.textRight-box.left+10; T=r.mid-box.top-9; } else { T=r.bottom-box.top+4; W=r.width; } }
       if(k==='pill'){ if(a==='photo'){ L=x0+6; T=y0+6; } else if(a==='row'){ L=x0; T=y0-24; } else { L=r.textRight-box.left+10; T=r.mid-box.top-10; } }
       if(k==='pane'||k==='compare'){ L=box.width-(k==='compare'?this.elPad():Component.EL_PANE_W)+6; if(k==='compare') n.style.width=(this.elPad()-12)+'px'; T=8; n.style.height=Math.max(120,box.height-16)+'px'; const cur=this.state.cur; n.querySelectorAll('img[data-pane]').forEach(im=>{ const pid=im.dataset.pane, on=pid===cur||(!document.querySelector('[data-tile="'+(window.CSS&&CSS.escape?CSS.escape(pid):pid)+'"]')&&this.cellIdOf(pid)===cur), kp=this.state.marks[im.dataset.pane]==='keep'; im.style.boxShadow=on?'0 0 0 2px #EFECE6':kp?'inset 3px 0 0 #9ED7B0':'none'; }); }
+      if(k==='ba'){ L=x0; T=y0; n.style.width=Math.round(r.width)+'px'; n.style.height=Math.round(r.height)+'px'; }
+      if(k==='loupe'){ const o=e.o, f=this.data.byId[e.a.id], Z=o.z||3, sp=this.elSpot(f,o), D=Math.round(Math.max(90,Math.min(180,Math.min(r.width,r.height)*0.6))), cx=Math.max(D/2,Math.min(r.width-D/2,sp.p[0]*r.width)), cy=Math.max(D/2,Math.min(r.height-D/2,sp.p[1]*r.height));
+        L=x0+cx-D/2; T=y0+cy-D/2; n.style.width=n.style.height=D+'px'; const im=n._im; im.style.width=Math.round(r.width*Z)+'px'; im.style.height=Math.round(r.height*Z)+'px'; im.style.left=Math.round(D/2-sp.p[0]*r.width*Z)+'px'; im.style.top=Math.round(D/2-sp.p[1]*r.height*Z)+'px';
+        const zt=Z+'× · '+sp.w; if(n._z.textContent!==zt) n._z.textContent=zt; n.dataset.spot=sp.w; }
       if(k==='badge'){ n.style.visibility='hidden'; if(!n.isConnected) y.appendChild(n); L=r.right-box.left-6-n.offsetWidth; T=y0+6; }
       n.style.left=Math.round(L)+'px'; n.style.top=Math.round(T)+'px'; n.style.maxWidth=W!=null?Math.max(60,Math.round(W))+'px':''; n.style.visibility=''; e.shown=true; e.box={x:Math.round(L+box.left),y:Math.round(T+box.top),w:n.offsetWidth,h:n.offsetHeight}; }); }
+  // the spot a loupe looks at, [x, y] in 0…1 of the photo, and its word: the place asked for, the face (eyes a little above its middle), the AF point, the subject; else the centre
+  elSpot(f,o){ if(o.x!=null&&o.y!=null) return {p:[o.x,o.y],w:'there'}; const g=f&&this.cvCache().B.get(f.id), on=o.on||'centre';
+    if((on==='eyes'||on==='face')&&g&&g.face){ const b=g.face; return {p:[b[0]+b[2]/2,b[1]+b[3]*(on==='eyes'?0.4:0.5)],w:on}; } if(on==='af'){ const a=f&&this.afOf(f); if(a) return {p:a,w:'AF point'}; } if(on==='subject'&&g&&g.sub){ const b=g.sub; return {p:[b[0]+b[2]/2,b[1]+b[3]/2],w:'subject'}; }
+    return {p:[0.5,0.5],w:on==='centre'?'centre':'no '+on+' found · centre'}; }
+  // lumina-core's auto look for a photo as a CSS filter (the A preview's maths), measured once on its preview, then kept
+  elLookOf(id,cb){ const C=this._elLk||(this._elLk=new Map()), f=this.data.byId[id]; if(!f) return; if(C.has(id)){ const v=C.get(id); if(v!=null) cb(v); else (this._elLkW=this._elLkW||{})[id]=cb; return; } C.set(id,null); (this._elLkW=this._elLkW||{})[id]=cb;
+    const im=new Image(), src=f.src||f.lg||''; if(/^https?:/.test(src)) im.crossOrigin='anonymous'; const done=css=>{ C.set(id,css); const w=this._elLkW[id]; delete this._elLkW[id]; if(w&&!this._dead) w(css); };
+    im.onload=()=>{ let css='none'; try{ const K=window.LuminaCore, st=K.autoStats(im); if(st){ const dng=/\.dng$/i.test(f.file||'')||/iPhone|Pixel|Galaxy/i.test(f.model||f.body||''); css=K.lookCss(K.autoLook(st,{dng,wb0:f.wbShot||5500}),f.wbShot||5500); } }catch(_){ css='none'; } done(css); }; im.onerror=()=>done('none'); im.src=src; }
   // a click on a photo in the pane: the cursor goes to it on the canvas, scrolled into view
   elGo(id){ const c=this.cellIdOf(id)||id; this.setState({cur:c},()=>requestAnimationFrame(()=>{ const t=document.querySelector('[data-tile="'+(window.CSS&&CSS.escape?CSS.escape(c):c)+'"]'); if(t) t.scrollIntoView({block:'nearest'}); })); }
   elList(){ this.elTick(); const M=this._elM||new Map(); return this.elSpecs().map(o=>{ const e=M.get(o.id); return {...o,shown:!!(e&&e.shown&&e.o===o),box:e&&e.box&&e.o===o?{...e.box}:null}; }); }

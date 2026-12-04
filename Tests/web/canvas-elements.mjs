@@ -24,9 +24,9 @@ const see = sel => L(sel => { const n = document.querySelector(sel); if (n) n.sc
 const blur = () => L(() => document.activeElement && document.activeElement.blur());
 
 // 1. the catalogue and the checker
-ok(JSON.stringify(await L(() => window.luminaCanvas.elements())) === JSON.stringify(['caption', 'pill', 'badge', 'pane', 'compare']), 'the catalogue lists what is built: caption, pill, badge, pane, compare');
+ok(JSON.stringify(await L(() => window.luminaCanvas.elements())) === JSON.stringify(['caption', 'pill', 'badge', 'pane', 'compare', 'ba', 'loupe']), 'the catalogue lists what is built: caption, pill, badge, pane, compare, ba, loupe');
 const no = [[{ kind: 'balloon', at: ids[0] }, /not on the catalogue: balloon/], [{ kind: 'caption', at: ids[0], text: 'x', n: 3 }, /a caption takes no n/], [{ kind: 'caption', at: ids[0] }, /a caption needs text/],
-  [{ kind: 'pill', at: ids[0] }, /a pill needs n or text/], [{ kind: 'pill', at: 'nope', n: 1 }, /nothing at nope/], [{ kind: 'pill', at: ids[0], n: 1, colour: 'red' }, /el takes no colour/], [{ at: ids[0], text: 'x' }, /el needs kind/], [{ kind: 'caption', at: ids[0], text: 7 }, /text is not str/], [{ kind: 'badge', at: ids[0] }, /a badge needs n/], [{ kind: 'badge', at: 'row:' + ids[0], n: 2 }, /a badge goes on a photo or a stack/], [{ kind: 'badge', at: ids[0], n: 2, text: 'x' }, /a badge takes no text/], [{ kind: 'pane' }, /a pane needs ids/], [{ kind: 'pane', ids: ['nope'] }, /a pane needs photos/], [{ kind: 'pane', ids: [ids[0]], at: ids[0] }, /a pane takes no at/], [{ kind: 'compare', ids: [ids[0]] }, /compare takes 2 to 4/], [{ kind: 'compare', ids: ids.slice(0, 5) }, /compare takes 4 at most/]];
+  [{ kind: 'pill', at: ids[0] }, /a pill needs n or text/], [{ kind: 'pill', at: 'nope', n: 1 }, /nothing at nope/], [{ kind: 'pill', at: ids[0], n: 1, colour: 'red' }, /el takes no colour/], [{ at: ids[0], text: 'x' }, /el needs kind/], [{ kind: 'caption', at: ids[0], text: 7 }, /text is not str/], [{ kind: 'badge', at: ids[0] }, /a badge needs n/], [{ kind: 'badge', at: 'row:' + ids[0], n: 2 }, /a badge goes on a photo or a stack/], [{ kind: 'badge', at: ids[0], n: 2, text: 'x' }, /a badge takes no text/], [{ kind: 'pane' }, /a pane needs ids/], [{ kind: 'pane', ids: ['nope'] }, /a pane needs photos/], [{ kind: 'pane', ids: [ids[0]], at: ids[0] }, /a pane takes no at/], [{ kind: 'compare', ids: [ids[0]] }, /compare takes 2 to 4/], [{ kind: 'compare', ids: ids.slice(0, 5) }, /compare takes 4 at most/], [{ kind: 'ba', at: ids[0], look: 'warm' }, /shows the auto look/], [{ kind: 'ba', at: 'row:' + ids[0] }, /goes on a photo/], [{ kind: 'loupe', at: ids[0], on: 'toes' }, /a loupe looks at eyes/], [{ kind: 'loupe', at: ids[0], x: 0.2 }, /x and y together/], [{ kind: 'loupe', at: ids[0], z: 20 }, /z is not int:2..8/]];
 for (const [o, re] of no) { const r = await el(o); ok(r && r.ok === false && re.test(r.why), 'refused: ' + JSON.stringify(o) + ' → ' + (r && r.why), r); }
 await wait(200);
 ok((await els()).length === 0 && (await nodes()).length === 0, 'a refused element draws nothing');
@@ -125,6 +125,30 @@ ok(await L(I => { const l = __lumina.logic(); return l.state.cur === I[6] || l.c
 if (REC) await wait(1500);
 await blur(); await key('Escape', 700);
 ok(await L(() => !document.querySelector('[data-kind="compare"]') && getComputedStyle(document.querySelector('[data-screen-label="1 Cull"]')).paddingRight === '0px'), 'esc: compare goes, the canvas is whole again');
+
+// 6e. before / after: on the photo's own tile, the right side the auto look; drag the line
+await see('[data-tile="' + ids[1] + '"]');
+r = await el({ kind: 'ba', id: 'w', at: ids[1] }); await wait(900);
+const ba = await L(I => { const n = document.querySelector('[data-kind="ba"]'), t = document.querySelector('[data-tile="' + I[1] + '"]'); if (!n) return null; const a = n.getBoundingClientRect(), b = t.getBoundingClientRect(), im = n.querySelector('[data-lumina="el-after"]');
+  return { dx: Math.abs(a.x - b.x), dy: Math.abs(a.y - b.y), dw: Math.abs(a.width - b.width), dh: Math.abs(a.height - b.height), look: n.dataset.look, clip: im.style.clipPath, split: n.dataset.split, txt: n.textContent }; }, ids);
+ok(r.ok && r.crumb === 'before / after' && ba && ba.dx < 2 && ba.dy < 2 && ba.dw < 2 && ba.dh < 2 && ba.split === '50' && /before/.test(ba.txt) && /after/.test(ba.txt), 'before / after lies on its photo, split in the middle, labelled', ba);
+ok(ba && typeof ba.look === 'string' && ba.look.length > 0, 'the after side carries the auto look (' + (ba && ba.look) + ')', ba);
+const hb = await L(() => { const h = document.querySelector('[data-lumina="el-wipe"]').getBoundingClientRect(); return { x: h.x + h.width / 2, y: h.y + h.height / 2, w: document.querySelector('[data-kind="ba"]').getBoundingClientRect().width, x0: document.querySelector('[data-kind="ba"]').getBoundingClientRect().x }; });
+await page.mouse.move(hb.x, hb.y); await page.mouse.down(); await page.mouse.move(hb.x0 + hb.w * 0.25, hb.y, { steps: 6 }); await page.mouse.up(); await wait(300);
+ok(await L(() => document.querySelector('[data-kind="ba"]').dataset.split) === '25', 'dragging the line moves the split', await L(() => document.querySelector('[data-kind="ba"]').dataset.split));
+if (REC) await wait(1200);
+
+// 6f. loupe: a circle on the spot, z times; a spot not found says so and looks at the centre
+await blur(); await key('Escape', 400);
+r = await el({ kind: 'loupe', id: 'lp', at: ids[1], x: 0.3, y: 0.4, z: 4 }); await wait(500);
+const lp = await L(I => { const n = document.querySelector('[data-kind="loupe"]'), t = document.querySelector('[data-tile="' + I[1] + '"]').getBoundingClientRect(); if (!n) return null; const a = n.getBoundingClientRect(), im = n.querySelector('img'), ir = im.getBoundingClientRect();
+  return { cx: a.x + a.width / 2, cy: a.y + a.height / 2, sx: t.x + 0.3 * t.width, sy: t.y + 0.4 * t.height, D: a.width, inside: a.x >= t.x - 1 && a.right <= t.right + 1 && a.y >= t.y - 1 && a.bottom <= t.bottom + 1, iw: ir.width, tw: t.width, spotX: ir.x + 0.3 * ir.width, spotY: ir.y + 0.4 * ir.height, z: n.textContent }; }, ids);
+ok(r.ok && lp && lp.inside && Math.abs(lp.cx - lp.sx) <= 2 && Math.abs(lp.cy - lp.sy) <= 2 && Math.abs(lp.iw - 4 * lp.tw) <= 2 && Math.abs(lp.spotX - lp.cx) <= 2 && Math.abs(lp.spotY - lp.cy) <= 2 && /4×/.test(lp.z), 'the loupe sits on the spot inside its tile, the photo 4× under it with the spot at its middle', lp);
+r = await el({ kind: 'loupe', id: 'lp', at: ids[1], on: 'eyes' }); await wait(500);
+ok(r.ok && await L(() => document.querySelector('[data-kind="loupe"]').dataset.spot) === 'no eyes found · centre', 'no face measured: the loupe says so and looks at the centre', await L(() => document.querySelector('[data-kind="loupe"]').textContent));
+if (REC) await wait(1200);
+await blur(); await key('Escape', 400);
+ok((await nodes()).length === 0, 'esc takes the wipe and the loupe away');
 
 // 7. chrome ≤ 10 %: a pill on every photo and a caption under every row
 await L(I => { I.forEach((id, k) => window.luminaCanvas.el({ kind: 'pill', at: id, n: k + 1, of: I.length })); }, ids);
