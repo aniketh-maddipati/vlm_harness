@@ -6,7 +6,7 @@ together through one fast gate instead of one gate each.
     exit 10  nobody else is waiting: land.sh lands this branch alone, as before
     exit 0   this branch landed (in the batch); 1 refused (one "land: REFUSED …" line); 75 tests are off
 
-Members: this landing + every waiter in loop/landq/<pid>.json (written by land.sh while it waits) whose pid is alive,
+Members: this landing + every waiter in the same lane (lane(): video or other) in loop/landq/<pid>.json (written by land.sh while it waits) whose pid is alive,
 whose branch tip is still the sha it queued, and whose branch has no loop revert to keep its change over (those land
 alone, through land.sh's own path). In a temporary worktree at hot/dev each member is merged in order (a conflict
 leaves that member out: it lands again alone), then one gate: page_bytes.py · trust_check.py · web_suites.sh --fixtures
@@ -35,7 +35,13 @@ def now():
     return time.strftime("%Y-%m-%dT%H:%M:%S")
 
 
-def waiters(self_pid):
+def lane(branch):
+    """Video landings batch only with each other (the video lander lands from land/<name>; a branch naming video):
+    a Stills or Scripts batch that selects a hundred suites never holds a page-only video slice, and the reverse."""
+    return "video" if branch.startswith("land/") or "video" in branch else "other"
+
+
+def waiters(self_pid, branch=""):
     out = []
     for f in sorted(os.listdir(LANDQ)) if os.path.isdir(LANDQ) else []:
         if not re.fullmatch(r"\d+\.json", f) or int(f[:-5]) == self_pid:
@@ -45,6 +51,8 @@ def waiters(self_pid):
             os.kill(int(w["pid"]), 0)
         except Exception:
             continue
+        if branch and lane(w.get("branch", "")) != lane(branch):
+            continue                     # the other lane's waiter: its own batch
         if not w.get("sha") or git("rev-parse", "-q", "--verify", f"refs/heads/{w['branch']}").stdout.strip() != w["sha"]:
             continue
         if git("log", "-1", "--since=21.days", "--format=%H", f"--grep=^Lumina-Revert-Branch: {w['branch']}$", "hot/dev").stdout.strip():
@@ -196,7 +204,7 @@ def main():
     a = ap.parse_args()
     if os.environ.get("LUMINA_LAND_SOLO"):
         return 10
-    ws = waiters(a.pid)
+    ws = waiters(a.pid, a.branch)
     if not ws:
         return 10
     t0 = time.time()
