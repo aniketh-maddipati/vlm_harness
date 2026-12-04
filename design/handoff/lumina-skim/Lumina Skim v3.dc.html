@@ -7297,10 +7297,15 @@ class Component extends DCLogic {
     const vals = {}, cl = (v, m) => Math.max(-m, Math.min(m, v));
     for (const x of items) {
       if (x.id === refId || !x.s) continue;
-      const t = T.get(x.id), d = {}; K.forEach(k => { d[k] = ok(x) || k === 'y' || k === 'k' ? t[k] - x.s[k] + off[x.cam][k] + dRef[k] : 0; });
+      // the cast: the shot's own neutral against its camera's course through the day, trusted as far as it has neutral
+      // pixels (w), at most ±0.3 stop of its own; then the camera's offset and the reference's own deviation, as they are
+      const t = T.get(x.id), w = ok(x) ? x.s.n / (x.s.n + 30) : 0, d = {}; ['a', 'c'].forEach(k => { d[k] = cl((t[k] - x.s[k]) * w, 0.3) + off[x.cam][k] + dRef[k]; });
       // the page's white balance in linear light: log2 R/G += 0.35 T + 0.375 Ti, log2 B/G += −0.35 T + 0.375 Ti (lkPx)
       const T0 = (d.a - d.c) / 0.7, Ti = (d.a + d.c) / 0.75, kk = Math.max(0.02, Math.min(0.5, x.s.k));
-      vals[x.id] = {temp:Math.round(cl(T0 * 100, 60)), tint:Math.round(cl(Ti * 100, 60)), ev:Math.round(cl(d.y, 1.5) * 100) / 100, bl:Math.round(cl(100 * d.k / (0.12 * Math.pow(1 - kk, 4)), 40))};
+      // brightness and the black point only toward the reference, and only for shots of its scene (same camera, within GS_MX):
+      // a shot of another place is as bright as it was (its light is content, not a cast)
+      const near = x.cam === ref.cam && Math.abs((x.t || 0) - (ref.t || 0)) <= Component.GS_MX, dy = near ? rf.y - x.s.y : 0, dk = near ? rf.k - x.s.k : 0;
+      vals[x.id] = {temp:Math.round(cl(T0 * 100, 60)), tint:Math.round(cl(Ti * 100, 60)), ev:Math.round(cl(dy, 1) * 100) / 100, bl:Math.round(cl(100 * dk / (0.12 * Math.pow(1 - kk, 4)), 20))};
     }
     return {vals, notes};
   }
