@@ -34,7 +34,7 @@ if (!process.argv.includes('--only-big')) { const { page, errors, tmp } = await 
   const sp = await L(() => { const M = window.LuminaMotion, over = k => { let mx = 0; for (let t = 0; t < 1; t += 0.001) mx = Math.max(mx, M.at(t, { spring: k }).x); return +((mx - 1) * 100).toFixed(2); };
     return { names: Object.keys(M.SPRINGS).join(), ms: ['snap', 'settle', 'soft'].map(k => M.ms({ spring: k })), over: ['snap', 'settle', 'soft'].map(over), end: M.at(0.32, { spring: 'settle' }).x, v0: M.at(0, { v0: 7 }).v, stag: [M.stagger(1, 5), M.stagger(4, 5), M.stagger(19, 20)],
       rub: [M.rubber(50, 100), M.rubber(400, 100)], settle: [M.settle(20, 900, 0, 100), M.settle(70, -900, 0, 100), M.settle(30, 0, 0, 100)] }; });
-  ok(sp.names === 'snap,settle,soft' && sp.ms.join() === '180,320,450', 'one formula, three springs: snap 180, settle 320, soft 450 ms', sp);
+  ok(sp.names === 'snap,settle,soft' && sp.ms.join() === '120,320,450', 'one formula, three springs: snap 120, settle 320, soft 450 ms', sp);
   ok(sp.over.every(o => o > 0.5 && o < 3) && Math.abs(sp.end - 1) < 0.005, 'each a slight overshoot (~1.5 %), at its place by its time', sp);
   ok(sp.stag.join() === '25,100,250', 'a fan: 25 ms a card, at most 250 ms in all', sp.stag);
   ok(Math.abs(sp.v0 - 7) < 1e-9, 'a spring starts with the speed it is given (retargeting keeps the speed)');

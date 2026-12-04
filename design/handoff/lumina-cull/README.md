@@ -27,7 +27,7 @@ Open `Lumina Sets v12.dc.html` in Chrome to run everything, sample shoot include
 | lumina-core-v4.js | ARW/DNG/JPEG parsing (incl. phone preview pieces and RGB thumbnails), Sony MakerNote, grouping, soft/blown, sidecars with pass keywords, zip. **Port as is** |
 | lumina-core-v4.test.mjs + .fixtures.json | `node lumina-core-v4.test.mjs`, must print no FAIL. Includes the CHANGES-v0.02 §9 cases and the look string (19 cases) |
 | lumina-measure.js | Pixel measures for the large view |
-| lumina-motion.js | The canvas's one motion (window.LuminaMotion, 2026-12-03): three named springs (snap 180, settle 320, soft 450 ms), FLIP moves that keep their speed when retargeted, enter / exit at 0.96, the stack's press lift and 25 ms fan stagger, the rubber band, reduced motion as crossfades. Loaded before lumina-canvas.js. In-repo only |
+| lumina-motion.js | The canvas's one motion (window.LuminaMotion, 2026-12-03): three named springs (snap 120, settle 320, soft 450 ms), FLIP moves that keep their speed when retargeted, enter / exit at 0.96, the stack's press lift and 25 ms fan stagger, the rubber band, reduced motion as crossfades. Loaded before lumina-canvas.js. In-repo only |
 | lumina-canvas.js | Pick's canvas ops (window.luminaCanvas, the op table CV_OPS, drag and drop), the page's own methods in a file of their own (2026-12-03): edit canvas ops here. In-repo only, not in a handoff zip |
 | lumina-v4-data.js | ? sheet grammar (shown word for word), FAQ, formatters, sample shoot |
 | GRAMMAR.md | The grammar, generated from lumina-v4-data.js |

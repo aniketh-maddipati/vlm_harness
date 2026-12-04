@@ -1,6 +1,6 @@
 // lumina-motion.js: the canvas's one motion formula (owner 2026-12-03: "manipulate stacks in spring like elastic fashion";
 // "it feels jerkey and not very formulaic"). One damped spring, three named stiffnesses and nothing else:
-//   snap    ≈ 180 ms   a press, a lift, a hover: small things that answer the hand
+//   snap    ≈ 120 ms   a press, a lift, a hover, a ring in or out: small things that answer the hand (the page's 120 ms before the springs)
 //   settle  ≈ 320 ms   layout: tiles and rows moving to new places (FLIP), stacks fanning and folding, the sweep
 //   soft    ≈ 450 ms   big or far things: a group sliding in, a pane, a band
 // Each is ζ = 0.8 (≈ 1.5 % overshoot), its time the time to be within 0.2 % of the place. Interruptible: a new move starts
@@ -28,7 +28,7 @@
 (function (root) {
   'use strict';
   const Z = 0.8, mk = ms => ({ ms, zeta: Z, omega: Math.log(500) / (Z * ms / 1000) });
-  const SPRINGS = { snap: mk(180), settle: mk(320), soft: mk(450) }, STEPS = 32;
+  const SPRINGS = { snap: mk(120), settle: mk(320), soft: mk(450) }, STEPS = 32;
   const live = new WeakMap(), cache = new Map(), st = { moves: 0, interrupted: 0 };
   const mq = root.matchMedia ? root.matchMedia('(prefers-reduced-motion: reduce)') : null;
   const reduced = () => !!(root.luminaMotionOff || (mq && mq.matches));
