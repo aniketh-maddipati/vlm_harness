@@ -50,6 +50,9 @@ actor SetsAskExamples {
     private var shoot: [Example] = []
     private var shootVectors: [[Double]] = []
     private var shootKey: String?
+    private var learned: [Example] = []
+    private var learnedVectors: [[Double]] = []
+    private var learnedKey: String?
     private var building: Task<Void, Never>?
 
     init(examples: [Example] = []) { base = Array(examples.prefix(Self.maxExamples)) }
@@ -128,30 +131,72 @@ actor SetsAskExamples {
 
     private func store(_ vs: [[Double]]) { baseVectors = vs }
 
+    /// Ask-log lines (SetsAskLog) → the asks that worked and carry a program: kept (every build), or Debug's acted / refined
+    /// when applied; never one the owner marked wrong (⇧⌘/, on its own line or a later one naming its id) or took back.
+    static func worked(_ text: String, src: String, last: Int = 2000) -> [Example] {
+        let rows = text.split(separator: "\n").suffix(last).compactMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
+        let wrong = Set(rows.filter { $0["outcome"] as? String == "wrong" || $0["flag"] as? String == "wrong" }.compactMap { $0["id"] as? String })
+        var ex: [Example] = []
+        for o in rows {
+            let out = o["outcome"] as? String ?? "", applied = o["applied"] as? Bool ?? false
+            guard out == "kept" || (["acted", "refined"].contains(out) && applied), o["flag"] == nil,
+                  !((o["id"] as? String).map(wrong.contains) ?? false),
+                  let q = o["q"] as? String, let p = o["program"], let t = programText(p) else { continue }
+            ex.append(Example(ask: q, program: t, domain: domain(of: t), src: src))
+        }
+        return ex
+    }
+
+    /// Ask-log lines → the owner's labels: an ask he marked wrong (⇧⌘/) with a note of what he meant, the newest note per ask.
+    static func labels(_ text: String, last: Int = 4000) -> [(q: String, meant: String)] {
+        var out: [String: (q: String, meant: String)] = [:], order: [String] = []
+        for l in text.split(separator: "\n").suffix(last) {
+            guard let o = try? JSONSerialization.jsonObject(with: Data(l.utf8)) as? [String: Any], o["flag"] as? String == "wrong",
+                  let q = o["q"] as? String, let n = o["note"] as? String, !n.isEmpty else { continue }
+            let k = q.lowercased().trimmingCharacters(in: .whitespaces)
+            if out[k] == nil { order.append(k) }
+            out[k] = (String(q.prefix(maxAsk)), String(n.prefix(maxAsk)))
+        }
+        return order.compactMap { out[$0] }
+    }
+
+    /// A file's text with its older half before it (`asks-learned.1.jsonl` then `asks-learned.jsonl`), and a key that changes with either.
+    static func read(_ urls: [URL]) -> (String, String) {
+        var text = "", key = ""
+        for u in urls {
+            let a = try? u.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
+            key += u.path + "|\(a?.contentModificationDate?.timeIntervalSince1970 ?? 0)|\(a?.fileSize ?? 0);"
+            if let t = try? String(contentsOf: u, encoding: .utf8) { text += t + (t.hasSuffix("\n") || t.isEmpty ? "" : "\n") }
+        }
+        return (text, key)
+    }
+
     /// The open shoot's kept asks that carry a program (its `asks.jsonl`), joined to the index; read again when the file changes.
     func useShoot(log url: URL?) {
         guard let url else { shoot = []; shootVectors = []; shootKey = nil; return }
-        let a = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
-        let key = url.path + "|\(a?.contentModificationDate?.timeIntervalSince1970 ?? 0)|\(a?.fileSize ?? 0)"
+        let (text, key) = Self.read([url])
         guard key != shootKey else { return }
         shootKey = key
-        var ex: [Example] = []
-        if let text = try? String(contentsOf: url, encoding: .utf8) {
-            for line in text.split(separator: "\n").suffix(2000) {
-                guard let o = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any], o["outcome"] as? String == "kept",
-                      let q = o["q"] as? String, let p = o["program"], let t = Self.programText(p) else { continue }
-                ex.append(Example(ask: q, program: t, domain: Self.domain(of: t), src: "shoot"))
-            }
-        }
-        shoot = ex
-        shootVectors = ex.map { vector($0.ask) ?? [] }
+        shoot = Self.worked(text, src: "shoot")
+        shootVectors = shoot.map { vector($0.ask) ?? [] }
+    }
+
+    /// Debug: every shoot's worked asks (SetsAskLog.learned), so one that worked is an example in any shoot the moment its line
+    /// is written; read again when the file changes.
+    func useLearned(log url: URL?) {
+        guard let url else { learned = []; learnedVectors = []; learnedKey = nil; return }
+        let (text, key) = Self.read([url.deletingLastPathComponent().appendingPathComponent(SetsAskLog.learnedOlder), url])
+        guard key != learnedKey else { return }
+        learnedKey = key
+        learned = Self.worked(text, src: "learned", last: 4000)
+        learnedVectors = learned.map { vector($0.ask) ?? [] }
     }
 
     /// The `k` nearest examples to the ask, nearest first (an empty list until the vectors are ready).
     func nearest(_ ask: String, k: Int = 5) -> [Hit] {
         guard baseVectors.count == base.count, let q = vector(String(ask.prefix(Self.maxAsk))) else { return [] }
         var hits: [Hit] = []
-        for (list, vs) in [(base, baseVectors), (shoot, shootVectors)] {
+        for (list, vs) in [(base, baseVectors), (shoot, shootVectors), (learned, learnedVectors)] {
             for (i, v) in vs.enumerated() where v.count == q.count {
                 var dot = 0.0
                 vDSP_dotprD(v, 1, q, 1, &dot, vDSP_Length(q.count))

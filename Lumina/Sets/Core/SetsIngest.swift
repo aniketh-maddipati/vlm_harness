@@ -52,6 +52,12 @@ nonisolated final class SetsIngest: @unchecked Sendable {
         var bytesFromHead: Int64 = 0
         /// The longest single read. A head or a preview: never a whole RAW.
         var largestRead = 0
+        /// The RAW's photosites, read for `LookSensor` (how a blown area clipped) when a photo's
+        /// preview has white in it: labelled apart, because one is most of the file (w × h bytes,
+        /// about 24 MB on a 24 MP body). Never a preview's or a head's read, never the eyes pass.
+        var sensorReads = 0
+        var sensorBytes: Int64 = 0
+        var largestSensorRead = 0
         /// Files opened on a root after it was marked gone: must stay 0.
         var opensAfterGone = 0
         var failures = 0
@@ -59,6 +65,7 @@ nonisolated final class SetsIngest: @unchecked Sendable {
 
         var dictionary: [String: Any] {
             ["workers": workers, "inFlight": inFlight, "maxInFlight": maxInFlight, "heads": heads, "previews": previews, "thumbs": thumbs, "cacheHits": cacheHits, "prefetched": prefetched, "bytesRead": bytesRead, "bytesFromHead": bytesFromHead, "largestRead": largestRead,
+             "sensorReads": sensorReads, "sensorBytes": sensorBytes, "largestSensorRead": largestSensorRead,
              "opensAfterGone": opensAfterGone, "failures": failures, "gone": gone]
         }
     }
@@ -376,7 +383,9 @@ nonisolated final class SetsIngest: @unchecked Sendable {
             guard v.isRegularFile == true else { continue }
             let inside = String(url.standardizedFileURL.path.dropFirst(prefix.count))
             let rel = out.name + "/" + inside
-            if ext != "arw" && ext != "dng" && ext != "xmp" {
+            if Self.tetherJpeg(inside: inside, ext: ext) {
+                out.files.append((rel, v.fileSize ?? 0))             // Tether iPhone's copies (Debug builds only)
+            } else if ext != "arw" && ext != "dng" && ext != "xmp" {
                 out.others.append(rel)
             } else if ext == "arw" || ext == "dng" {
                 out.files.append((rel, v.fileSize ?? 0))
@@ -407,6 +416,19 @@ nonisolated final class SetsIngest: @unchecked Sendable {
 
     // MARK: Reads (called off the main thread)
 
+    /// A JPEG directly inside the shoot's iPhone/ folder (`PhoneTether.folderName`) is a photo: the copies Tether
+    /// iPhone made. Debug builds only; Release reads ARW and DNG alone. Anywhere else a JPEG is one of `others`.
+    static func tetherJpeg(inside: String, ext: String) -> Bool {
+        #if DEBUG
+        let parts = inside.split(separator: "/", omittingEmptySubsequences: false)
+        return parts.count == 2 && parts[0] == "iPhone" && (ext == "jpg" || ext == "jpeg")
+        #else
+        return false
+        #endif
+    }
+
+    static func isJpegName(_ rel: String) -> Bool { ["jpg", "jpeg"].contains((rel as NSString).pathExtension.lowercased()) }
+
     /// The first 256 KB of a file (less if the file is shorter).
     func head(_ rel: String) throws -> Data {
         let data = try read(rel, offset: 0, length: Self.headBytes, allowShort: true)
@@ -419,7 +441,7 @@ nonisolated final class SetsIngest: @unchecked Sendable {
     /// other read here (read-only, no link followed, stopped when the card goes), never cached.
     func bytes(_ rel: String, offset: Int, length: Int) throws -> Data {
         guard offset >= 0, length > 0 else { throw Failure(.bad, "nothing to read") }
-        return try read(rel, offset: offset, length: length, allowShort: false)
+        return try read(rel, offset: offset, length: length, allowShort: false, sensor: true)
     }
 
     /// The embedded preview, upright: as stored, or turned and saved again as a 0.92 JPEG when the
@@ -479,7 +501,8 @@ nonisolated final class SetsIngest: @unchecked Sendable {
     private func previewBytes(_ p: Preview, cache: Bool) throws -> Data {
         let key = Self.key(p, upright: false) as NSString
         if let hit = previewCache.object(forKey: key) { lock.withLock { stats.cacheHits += 1 }; return hit as Data }
-        guard p.offset > 0, p.length > 0, p.length <= 64 << 20 else { throw Failure(.bad, "no preview range") }
+        // A JPEG is its own preview, from its first byte (Tether iPhone's copies); a RAW's never starts at 0.
+        guard p.offset > 0 || (p.offset == 0 && Self.isJpegName(p.rel)), p.length > 0, p.length <= 64 << 20 else { throw Failure(.bad, "no preview range") }
         // The start of the preview usually came with the head: only the rest is read from the card.
         var data = Data()
         if p.offset < Self.headBytes, let head = headCache.object(forKey: p.rel as NSString) as Data?, head.count > p.offset {
@@ -500,7 +523,7 @@ nonisolated final class SetsIngest: @unchecked Sendable {
     }
 
     /// One positioned read, uncached by the OS. A missing root means the card went away.
-    private func read(_ rel: String, offset: Int, length: Int, allowShort: Bool) throws -> Data {
+    private func read(_ rel: String, offset: Int, length: Int, allowShort: Bool, sensor: Bool = false) throws -> Data {
         if isGone(rel) { throw Failure(.gone, "card removed") }
         guard let (url, real) = locate(rel) else { throw Failure(.notFound, "not in an opened folder: \(rel)") }
         lock.withLock {
@@ -532,7 +555,11 @@ nonisolated final class SetsIngest: @unchecked Sendable {
             guard allowShort else { lock.withLock { stats.failures += 1 }; throw Failure(.bad, "file ends inside the preview") }
             buf.count = got
         }
-        lock.withLock { stats.bytesRead += Int64(got); stats.largestRead = max(stats.largestRead, got) }
+        lock.withLock {
+            stats.bytesRead += Int64(got)
+            if sensor { stats.sensorReads += 1; stats.sensorBytes += Int64(got); stats.largestSensorRead = max(stats.largestSensorRead, got) }
+            else { stats.largestRead = max(stats.largestRead, got) }
+        }
         return buf
     }
 

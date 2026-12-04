@@ -80,12 +80,12 @@ kind_of() { local s; for s in "${SUITES[@]}"; do [[ ${s% *} == "$1" ]] && { echo
 if [[ $LIST == 1 ]]; then for s in "${SUITES[@]}"; do echo "$s"; done; exit 0; fi
 
 # ——— which suites a file touches (the map). Groups:
-STILLS_RE='^(ask-[a-z-]+|canvas-ops|edit-[a-z]+|grid-zoom|ingest-[a-z]+|inputs|parity|phone-airdrop|plumbing-harness|selftest|sources|stills-[a-z]+|tethers|time-rail)$'
+STILLS_RE='^(ask-[a-z-]+|canvas-ops|series-eyes|edit-[a-z]+|grid-zoom|ingest-[a-z]+|inputs|parity|phone-airdrop|phone-tether|plumbing-harness|selftest|sources|stills-[a-z]+|tethers|time-rail)$'
 SKIM_RE='^skim-'
 ASK_RE='^(ask-[a-z-]+|canvas-ops|skim-ask.*|lumina-ask.*\.test)$'
-CANVAS_RE='^(canvas-ops|ask-canvas|ask-views|ask-line|ask-live|ask-bar|ask-plan|grid-zoom|stills-reversible|stills-preview|time-rail|inputs|selftest)$'
+CANVAS_RE='^(series-eyes|canvas-ops|ask-canvas|ask-views|ask-line|ask-live|ask-bar|ask-plan|grid-zoom|stills-reversible|stills-preview|time-rail|inputs|selftest)$'
 EDIT_RE='^(edit-[a-z]+|ask-edit|selftest|plumbing-harness|stills-preview|parity)$'
-PLUMB_RE='^(plumbing-harness|sources|tethers|phone-airdrop|ingest-[a-z]+|parity|selftest|grid-zoom|inputs|stills-reversible|edit-[a-z]+)$'
+PLUMB_RE='^(plumbing-harness|series-eyes|sources|tethers|phone-airdrop|phone-tether|ingest-[a-z]+|parity|selftest|grid-zoom|inputs|stills-reversible|edit-[a-z]+)$'
 touches() {
   local f="$1" b; b="$(basename "$f")"
   case "$f" in
@@ -100,6 +100,7 @@ touches() {
     design/handoff/lumina-skim/*|*/"Lumina Skim v3.dc.html"|*/lumina-video-*.js) names_where "$SKIM_RE" ;;
     design/handoff/lumina-ingest/*|*/lumina-ingest-*.js|*/"Lumina Ingest v1.html") names_where '^ingest-' ;;
     design/handoff/lumina-cull/*.test.mjs) echo "${b%.mjs}" ;;
+    Lumina/Sets/SetsTourRunner.swift)   echo stills-tour ;;
     design/handoff/vendor/*)            names_where "$STILLS_RE"; names_where "$SKIM_RE" ;;
     Tests/web/*.mjs)
       local n="${b%.mjs}"
@@ -128,6 +129,14 @@ else
   while IFS= read -r n; do [[ -n $n ]] && SEL+=("$n"); done < <(for f in "${FILES[@]}"; do touches "$f"; done | sort -u)
   [[ $FIX == 1 ]] && while IFS= read -r n; do [[ " ${SEL[*]-} " == *" $n "* ]] || SEL+=("$n"); done < <(for s in "${SUITES[@]}"; do [[ ${s#* } == fixture ]] && echo "${s% *}"; done)
   echo "web_suites: ${#FILES[@]} changed files${BASE:+ vs $BASE} → ${#SEL[@]} suites"
+fi
+# LUMINA_WEB_SUITES_SKIP="a b": left out of a selection (not of --only), said once. The land gate leaves out the
+# long measuring suites (speed, ask-speed); verify.py's --all after the landing still runs them.
+if [[ -n ${LUMINA_WEB_SUITES_SKIP:-} && -z $ONLY ]]; then
+  keep=() left=()
+  for n in ${SEL[@]+"${SEL[@]}"}; do if [[ " $LUMINA_WEB_SUITES_SKIP " == *" $n "* ]]; then left+=("$n"); else keep+=("$n"); fi; done
+  (( ${#left[@]} )) && echo "web_suites: not in this gate (verify.py runs them after landing): ${left[*]}"
+  SEL=(${keep[@]+"${keep[@]}"})
 fi
 [[ ${#SEL[@]} == 0 ]] && { echo "web_suites: no suite touched (--all runs every one)"; exit 0; }
 

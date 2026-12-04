@@ -36,6 +36,17 @@ final class SetsExternalLinksTests: XCTestCase {
                        .external(SetsExternalLinks.x))
     }
 
+    func testTestFlightOnlyItsOwnPublicLinkAndOnlyOnceSet() {
+        if let updates = SetsExternalLinks.updates {
+            XCTAssertEqual(SetsExternalLinks.verdict(for: updates, userClicked: true), .external(updates))
+            assertRefused(updates.absoluteString, userClicked: false)
+            assertRefused("https://testflight.apple.com/join/someoneelse")
+        } else {
+            assertRefused("https://testflight.apple.com/join/ABCDEFGH")
+        }
+        assertRefused("https://testflight.apple.com/")
+    }
+
     func testThePageBugReportKeepsItsSubjectAndBody() {
         let decodedMail = url(bugReportHTML.replacingOccurrences(of: "&amp;", with: "&"))
         guard case .external(let output) = SetsExternalLinks.verdict(for: decodedMail, userClicked: true) else {
