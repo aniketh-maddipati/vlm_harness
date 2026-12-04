@@ -8,7 +8,7 @@ Sony ARW shooters.
 **The page is the product, and it is edited here** (ruled 2026-10-14: "no more design asks, just make
 the ui"). Lumina's UI is the page in `design/handoff/lumina-cull/` (`Lumina Sets v12.dc.html`, with
 `Lumina Edit v23.dc.html` mounted inside it, + `support.js` + `lumina-core-v4.js` + `lumina-v4-data.js` +
-`lumina-measure.js` + `lumina-canvas.js` (the canvas ops: `window.luminaCanvas`, the op table, drag and drop) +
+`lumina-measure.js` + `lumina-motion.js` (the canvas's springs: `window.LuminaMotion`) + `lumina-canvas.js` (the canvas ops: `window.luminaCanvas`, the op table, drag and drop) +
 `lumina-selftest.js`; the names live in `Scripts/page_files.sh`). The app ships
 those files **byte for byte** inside a native window.
 
@@ -88,6 +88,8 @@ node Tests/web/plumbing-harness.mjs          # contract, native read, sessions, 
 node Tests/web/speed.mjs --sizes 400           # the speed bar (Photo Mechanic): key → photo drawn, Z → 100 %, scroll, open, memory per shoot size (reported); Mac: probe.sh scenarios speed-keys
 node Tests/web/grid-zoom.mjs                 # Cull grid zoom: finer steps up to one photo per row, a pinch past it opens the photo, 0 / Reset zoom
 node Tests/web/inputs.mjs                    # input devices: letters follow the printed key (AZERTY, QWERTZ, Dvorak), IME ⏎ is the input method's, pinch = ⌃-wheel (coarse notch = one step), swipe / force / smart zoom / back button in the app, pen ≠ long press, pixel ratio change
+node Tests/web/stack-spring.mjs             # Stills: stacks on the spring (lumina-motion.js): open in place in a tray, fan 25 ms apart, fold back into the cover, an edge pulled like a rubber band, pinch, interrupted moves keep their speed, reduced motion; --big 5000 frame p95
+node Tests/web/chrome-hide.mjs              # Stills: the bottom chrome while culling: compact Picks dock, the wheel down hides it on the settle spring, up / bottom edge / a keep bring it back, key hints first 3 minutes or ⌘ held
 node Tests/web/canvas-ops.mjs               # Stills: window.luminaCanvas (the ask line's view / group ops on Pick's own rows): inert at home, slides, esc steps back, ⇧esc home, home is the page as it was
 node Tests/web/ask-canvas.mjs               # Stills: typed asks drive the canvas as the click / key does (stacks open / fold, zoom, N per row, time breaks, go to a time, moves, group / ungroup, select, back): same state, one ⌘Z
 node Tests/web/burst-compare.mjs            # Stills: the burst pass (V, or "go through the bursts, eyes open first"): best three side by side, the pick marked, faces close up (lumina.faces → SetsFaces), K / R / ⏎ / ⇧⏎ / esc, one ⌘Z each, ⏎ → next burst drawn p50 / p95 ≤ 100 ms
