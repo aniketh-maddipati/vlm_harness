@@ -127,8 +127,8 @@ function parseLook(s){ const o={}; if(!s) return o; let ratio=null; String(s).tr
   if(o.crop&&ratio!=null) o.crop.ratio=ratio; return o; }
 
 // Photos → rows (weighted change score, see rowScore; cuts[id]='row' | 'join' override), stacks
-// (Sony SequenceImageNumber runs when present; else gap ≤ 2 s and dHash distance ≤ 6; dHash ≥ 28 always splits;
-// no dHash: gap ≤ 1 s), brackets (ReleaseMode2 2/3, or 3+ frames spanning −/+ EV), cuts[id]=true|false stack override,
+// (gap ≤ 2 s and Sony SequenceImageNumber consecutive, dHash distance ≤ 10, or focus ratio ≥ 0.85;
+// dHash ≥ 28 always splits), brackets (ReleaseMode2 2/3, or 3+ frames spanning −/+ EV), cuts[id]=true|false stack override,
 // flags (soft / blown / shake), ranks, suggested keeps, navigation nodes.
 // Time detail (opt.detail, -3 … 5): 0 = rows by scene (rowScore). Above 0 a gap at least as long as the level's also
 // starts a row (5 min … 10 s; bursts sit ≤ 2 s apart, so stacks never split); below 0 only such a gap does (20 min … 3 h).
@@ -141,13 +141,21 @@ function buildShoot(list,cuts,opt){ const td=Math.max(TIME_DETAIL.min,Math.min(T
     // v0.04 (Prompt 3 A4): a photo without a capture time sits right after the photo with the nearest lower file number
     const P0=list.map(p=>({...p,t:ts(p)})), dated=P0.filter(p=>p.t).sort((a,b)=>fno(a)-fno(b)); P0.forEach(p=>{ if(p.t) return; const n=fno(p); let anc=null; for(const d of dated){ if(fno(d)<=n) anc=d; else break; } anc=anc||dated[0]||null; p._nt=true; p.t=anc?anc.t+0.5:0; });
     const P=P0.sort((a,b)=>a.t-b.t||String(a.serial||'').localeCompare(String(b.serial||''))||fno(a)-fno(b)||String(a.path).localeCompare(String(b.path)));
+    const stackEdge=(a,b,gap)=>{ const h=a.dhash&&b.dhash?ham(a.dhash,b.dhash):null, fr=a.focus>0&&b.focus>0?Math.min(a.focus,b.focus)/Math.max(a.focus,b.focus):null, detail={gapSeconds:+gap.toFixed(3),dHash:h,focusRatio:fr};
+      if(h!=null&&h>=28||gap>2) return {start:true,join:null};
+      if((a.releaseMode2===2||a.releaseMode2===3)&&(b.releaseMode2===2||b.releaseMode2===3)) return {start:false,join:{reason:'camera-sequence',strength:1,...detail}};
+      if(a.seqImage!=null&&b.seqImage!=null){ if(b.seqImage===a.seqImage+1) return {start:false,join:{reason:'camera-sequence',strength:1,...detail}}; if(h==null) return {start:true,join:null}; }
+      if(h!=null&&h<=10) return {start:false,join:{reason:'visual-match',strength:1-h/28,...detail}};
+      if(h!=null&&fr!=null&&fr>=0.85) return {start:false,join:{reason:'focus-match',strength:fr,...detail}};
+      return {start:true,join:null}; };
     const fs=P.map(p=>p.focus).slice().sort((a,b)=>a-b), pct=v=>{ let lo=0,hi=fs.length; while(lo<hi){ const m=(lo+hi)>>1; if(fs[m]<v) lo=m+1; else hi=m; } return Math.round(100*lo/Math.max(1,fs.length-1)); };
-    const byId={}, G={}, M=[]; let cur=null, n=0;
+    const byId={}, G={}, M=[], edgeById={}, timeById={}; let cur=null, n=0;
     const gaps=[]; let lastD=null; P.forEach((q,idx)=>{ const prev=P[idx-1], pd=q._nt?null:lastD, gap=pd?(q.t-pd.t)/1000:prev?0:1e9; let rs=!prev?null:q._nt?{start:false}:pd?rowScore(pd,q,gap,gaps):{start:false}; if(rs&&pd&&tdG){ if(gap>=tdG) rs={start:true,reason:gapTxt(gap)}; else if(td<0) rs={start:false}; } if(pd&&gap>2) gaps.push(gap); if(!q._nt) lastD=q; const rc=cuts['f'+n]; if(rs&&(rc==='row'||rc==='moved')) rs={start:true,reason:rc==='moved'?'you moved this':'you split here'}; else if(rs&&rc==='join') rs={start:false}; if(!cur||rs.start){ const d=new Date(q.t), hh=d.getUTCHours(); cur={hh,time:String(hh).padStart(2,'0')+':'+String(d.getUTCMinutes()).padStart(2,'0')+(tdSec?':'+String(d.getUTCSeconds()).padStart(2,'0'):''),fr:[],reason:rs?rs.reason:''}; M.push(cur); }
       const id='f'+n, hh=new Date(q.t).getUTCHours(), fl=q.fl||0, shake=!!(q.exp&&fl&&q.exp>2/fl);
       const d2=new Date(q.t), p2=x=>String(x).padStart(2,'0');
-      const p={exp:q.exp??null,iso:q.iso??null,model:q.model||null,make:q.make||null,wbK:q.wbK??null,wbTint:q.wbTint??null,fnum:q.fnum||null,pw:q.w||null,ph:q.h||null,bytes:q.bytes||null,seqLen:q.seqLength??null,evc:q.ev??null,sec:q._nt?'':p2(d2.getUTCHours())+':'+p2(d2.getUTCMinutes())+':'+p2(d2.getUTCSeconds()),date10:d2.getUTCFullYear()+'-'+p2(d2.getUTCMonth()+1)+'-'+p2(d2.getUTCDate()),dark:!q.nopv&&q.lum!=null&&q.lum<0.08,nopv:!!q.nopv,path:q.path,lens:q.lens||null,serial:q.serial||null,program:q.program??null,wb:q.wb??null,flash:q.flash??null,dhash:q.dhash||null,hist:q.hist||null,id,n,jpg:!!q.jpg,mi:M.length-1,fileObj:q.fileObj,xpath:q.xpath,xmp:q.xmp||null,lrEd:!!q.lrEd,portrait:!!q.portrait,src:q.src,srcPx:q.srcPx||null,lg:q.lg,zsrc:q.lg,ev:0,time:cur.time,hh,light:light(hh),h:q.lum,sharp:pct(q.focus),focus:q.focus,spot:q.spot??null,style:q.style||null,fx:q.focusLoc?Math.round(q.focusLoc.x*100):50,fy:q.focusLoc?Math.round(q.focusLoc.y*100):50,subj:q.focusLoc||null,seq:q.seqImage??null,rm2:q.releaseMode2??null,unread:!!q.unread,notime:!!q._nt,start:!prev||cur.fr.length===0||!!(q._nt||q.unread||prev._nt||prev.unread)||(()=>{ const sq=q.seqImage, ps=prev.seqImage; const h=prev.dhash&&q.dhash?ham(prev.dhash,q.dhash):null; if(h!=null&&h>=28) return true; if(sq!=null&&ps!=null) return !(sq===ps+1&&gap<=2); if(h!=null) return !(gap<=2&&h<=6); return gap>1; })(),bk:false,evs:q.ev,seed:0,sug:null,bl:0,clip:+q.clip.toFixed(1),hi:q.hi!=null?+(+q.hi).toFixed(1):null,blown:false,lowpv:!!q.lowpv,shake,ss:q.exp?(q.exp>=1?q.exp.toFixed(1)+'s':'1/'+Math.round(1/q.exp)):'',fl:fl?Math.round(fl):0,file:q.name};
-      byId[id]=p; cur.fr.push(p); n++; });
+      const edge=!prev||q._nt||q.unread||prev._nt||prev.unread?{start:true,join:null}:stackEdge(prev,q,gap);
+      const p={exp:q.exp??null,iso:q.iso??null,model:q.model||null,make:q.make||null,wbK:q.wbK??null,wbTint:q.wbTint??null,fnum:q.fnum||null,pw:q.w||null,ph:q.h||null,bytes:q.bytes||null,seqLen:q.seqLength??null,evc:q.ev??null,sec:q._nt?'':p2(d2.getUTCHours())+':'+p2(d2.getUTCMinutes())+':'+p2(d2.getUTCSeconds()),date10:d2.getUTCFullYear()+'-'+p2(d2.getUTCMonth()+1)+'-'+p2(d2.getUTCDate()),dark:!q.nopv&&q.lum!=null&&q.lum<0.08,nopv:!!q.nopv,path:q.path,lens:q.lens||null,serial:q.serial||null,program:q.program??null,wb:q.wb??null,flash:q.flash??null,dhash:q.dhash||null,hist:q.hist||null,id,n,jpg:!!q.jpg,mi:M.length-1,fileObj:q.fileObj,xpath:q.xpath,xmp:q.xmp||null,lrEd:!!q.lrEd,portrait:!!q.portrait,src:q.src,srcPx:q.srcPx||null,lg:q.lg,zsrc:q.lg,ev:0,time:cur.time,hh,light:light(hh),h:q.lum,sharp:pct(q.focus),focus:q.focus,spot:q.spot??null,style:q.style||null,fx:q.focusLoc?Math.round(q.focusLoc.x*100):50,fy:q.focusLoc?Math.round(q.focusLoc.y*100):50,subj:q.focusLoc||null,seq:q.seqImage??null,rm2:q.releaseMode2??null,unread:!!q.unread,notime:!!q._nt,start:!prev||cur.fr.length===0||edge.start,bk:false,evs:q.ev,seed:0,sug:null,bl:0,clip:+q.clip.toFixed(1),hi:q.hi!=null?+(+q.hi).toFixed(1):null,blown:false,lowpv:!!q.lowpv,shake,ss:q.exp?(q.exp>=1?q.exp.toFixed(1)+'s':'1/'+Math.round(1/q.exp)):'',fl:fl?Math.round(fl):0,file:q.name};
+      byId[id]=p; edgeById[id]=edge.join; timeById[id]=q.t; cur.fr.push(p); n++; });
     // Manual moves (drag tiles onto a row header / a stack / between rows): cuts[id] = {to|stack|newAfter: anchor frame id}.
     const mv=Object.entries(cuts).filter(([,v])=>v&&typeof v==='object');
     if(mv.length){ const rowOf=new Map(); M.forEach(m=>m.fr.forEach(p=>rowOf.set(p.id,m))); const news=[];
@@ -174,7 +182,12 @@ function buildShoot(list,cuts,opt){ const td=Math.max(TIME_DETAIL.min,Math.min(T
     R.forEach(r=>r.ids=r.m.subs.flatMap(x=>x.ids));
     const N=[], sub={}, sugKeep={}; R.forEach(r=>{ N.push({id:r.id,type:'moment',mi:r.m.mi,ids:r.ids}); r.m.subs.forEach(sb=>{ N.push({id:sb.id,type:'sub',mi:r.m.mi,ids:sb.ids,kind:sb.kind}); sb.ids.forEach(i=>sub[i]=sb.id); }); });
     Object.values(G).forEach(g=>{ if(g.kind==='bracket') g.frames.forEach(f=>sugKeep[f.id]=true); else if(g.kind==='burst'){ const k=g.ranked.find(f=>!f.blown&&!f.shake&&!f.soft)||g.ranked[0]; sugKeep[k.id]=true; } else { const f=g.frames[0]; if(!f.soft&&!f.blown&&!f.shake) sugKeep[f.id]=true; } });
-    return {M,G,R,byId,N,sub,sugKeep,order:R.flatMap(r=>r.ids)}; }
+    const autoGroups=M.flatMap(m=>m.groups.map(g=>{ const joins=g.frames.slice(1).map((to,i)=>{ const from=g.frames[i], auto=to.n===from.n+1&&!from._moved&&!to._moved&&!to._stackTo&&edgeById[to.id]; if(auto) return {fromId:from.id,toId:to.id,...auto};
+        const gap=Math.abs((timeById[to.id]||0)-(timeById[from.id]||0))/1000, h=from.dhash&&to.dhash?ham(from.dhash,to.dhash):null, fr=from.focus>0&&to.focus>0?Math.min(from.focus,to.focus)/Math.max(from.focus,to.focus):null;
+        return {fromId:from.id,toId:to.id,reason:'manual',strength:1,gapSeconds:+gap.toFixed(3),dHash:h,focusRatio:fr}; });
+      const clean=g.kind==='bracket'?null:g.ranked.find(f=>!f.blown&&!f.shake&&!f.soft), best=g.kind==='bracket'?null:(clean||g.ranked[0]), mx=Math.max(...g.frames.map(f=>f.focus||0));
+      return {id:g.gid,rowId:m.id,kind:g.kind,memberIds:g.frames.map(f=>f.id),joins,bestPick:best?{id:best.id,reason:clean?'clean-sharpest':'sharpest-fallback',strength:mx?best.focus/mx:1}:null,suggestedKeepIds:g.frames.filter(f=>sugKeep[f.id]).map(f=>f.id)}; }));
+    return {M,G,R,byId,N,sub,sugKeep,autoGroups,order:R.flatMap(r=>r.ids)}; }
 
 // New sidecar. dev = {Exposure, Contrast, Highlights, Shadows, Temp} or null for ratings only.
 function freshXmp(rating,label,dev,kw){
