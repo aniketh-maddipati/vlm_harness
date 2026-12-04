@@ -57,6 +57,10 @@ function eyesOf(F){ const L=(Array.isArray(F)?F:[]).filter(x=>x&&Array.isArray(x
 // A stack's frames that look worth keeping (G[gid].good, best first): clean (not soft, blown, shaken, eyes shut) and at least
 // GOOD_FOCUS of the stack's sharpest. The first clean frame always is. Measured on culleval 2026-12-03 (A15 stacks).
 const GOOD_FOCUS=0.9;
+// A stack looks soft ("looks soft, skip?") when even its sharpest patch is under STACK_SOFT_SPOT: the strict cut,
+// measured on culleval 2026-12-03 (spot was the only signal that told skipped stacks apart; at this cut the stacks it
+// names were skipped, mehendi 3 named, 0 of them kept). Owner, 2026-12-03: strict, a hint that pre-selects skip.
+const STACK_SOFT_SPOT=1650;
 function measure(bmp){ const W=bmp.width,H=bmp.height, c=document.createElement('canvas'); c.width=W; c.height=H; const x=c.getContext('2d',{willReadFrequently:true}); x.drawImage(bmp,0,0); const d=x.getImageData(0,0,W,H).data, g=new Float32Array(W*H); let sum=0,clip=0,hi=0,rb=0; const hb=new Float64Array(12);
     for(let i=0,j=0;i<d.length;i+=4,j++){ const r=d[i],gg=d[i+1],b=d[i+2], y=0.299*r+0.587*gg+0.114*b; g[j]=y; sum+=y; rb+=r-b; if(r>=250||gg>=250||b>=250){ hi++; if(r>=250&&gg>=250&&b>=250) clip++; }
       const mx=Math.max(r,gg,b), mn=Math.min(r,gg,b); if(mx>=40&&mx-mn>=0.3*mx){ const c=mx-mn, h=mx===r?((gg-b)/c+6)%6:mx===gg?(b-r)/c+2:(r-gg)/c+4; hb[Math.floor(((h*60+15)%360)/30)]++; } }
@@ -222,12 +226,13 @@ function buildShoot(list,cuts,opt){ const td=Math.max(TIME_DETAIL.min,Math.min(T
     R.forEach(r=>r.ids=r.m.subs.flatMap(x=>x.ids));
     const N=[], sub={}, sugKeep={}; R.forEach(r=>{ N.push({id:r.id,type:'moment',mi:r.m.mi,ids:r.ids}); r.m.subs.forEach(sb=>{ N.push({id:sb.id,type:'sub',mi:r.m.mi,ids:sb.ids,kind:sb.kind}); sb.ids.forEach(i=>sub[i]=sb.id); }); });
     Object.values(G).forEach(g=>{ if(g.kind==='bracket') g.frames.forEach(f=>sugKeep[f.id]=true); else if(g.kind==='burst'){ const mx=Math.max(...g.frames.map(f=>f.focus||0)), c=g.ranked.filter(f=>!f.blown&&!f.shake&&!f.soft&&!(f.eyes&&f.eyes.shut)); (c.length?c.filter((f,i)=>i===0||(f.focus||0)>=GOOD_FOCUS*mx):[g.ranked[0]]).forEach(f=>sugKeep[f.id]=true); } else { const f=g.frames[0]; if(!f.soft&&!f.blown&&!f.shake) sugKeep[f.id]=true; }
-      g.good=g.ranked.filter(f=>sugKeep[f.id]).map(f=>f.id); });
+      g.good=g.ranked.filter(f=>sugKeep[f.id]).map(f=>f.id);
+      const sp=g.frames.map(f=>f.spot).filter(v=>v!=null&&isFinite(v)); g.soft=g.kind==='burst'&&sp.length>0&&Math.max(...sp)<STACK_SOFT_SPOT; });
     const autoGroups=M.flatMap(m=>m.groups.map(g=>{ const joins=g.frames.slice(1).map((to,i)=>{ const from=g.frames[i], auto=to.n===from.n+1&&!from._moved&&!to._moved&&!to._stackTo&&edgeById[to.id]; if(auto) return {fromId:from.id,toId:to.id,...auto};
         const gap=Math.abs((timeById[to.id]||0)-(timeById[from.id]||0))/1000, h=from.dhash&&to.dhash?ham(from.dhash,to.dhash):null, fr=from.focus>0&&to.focus>0?Math.min(from.focus,to.focus)/Math.max(from.focus,to.focus):null;
         return {fromId:from.id,toId:to.id,reason:'manual',strength:1,gapSeconds:+gap.toFixed(3),dHash:h,focusRatio:fr}; });
       const clean=g.kind==='bracket'?null:g.ranked.find(f=>!f.blown&&!f.shake&&!f.soft&&!(f.eyes&&f.eyes.shut)), best=g.kind==='bracket'?null:(clean||g.ranked[0]), mx=Math.max(...g.frames.map(f=>f.focus||0));
-      return {id:g.gid,rowId:m.id,kind:g.kind,memberIds:g.frames.map(f=>f.id),joins,bestPick:best?{id:best.id,reason:clean?(clean.eyes?'clean-best-face':'clean-sharpest'):'sharpest-fallback',strength:mx?best.focus/mx:1}:null,suggestedKeepIds:g.frames.filter(f=>sugKeep[f.id]).map(f=>f.id),goodIds:G[g.gid].good}; }));
+      return {id:g.gid,rowId:m.id,kind:g.kind,memberIds:g.frames.map(f=>f.id),joins,bestPick:best?{id:best.id,reason:clean?(clean.eyes?'clean-best-face':'clean-sharpest'):'sharpest-fallback',strength:mx?best.focus/mx:1}:null,suggestedKeepIds:g.frames.filter(f=>sugKeep[f.id]).map(f=>f.id),goodIds:G[g.gid].good,soft:G[g.gid].soft}; }));
     return {M,G,R,byId,N,sub,sugKeep,autoGroups,order:R.flatMap(r=>r.ids)}; }
 
 // New sidecar. dev = {Exposure, Contrast, Highlights, Shadows, Temp} or null for ratings only.

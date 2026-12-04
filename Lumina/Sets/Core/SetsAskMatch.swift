@@ -26,6 +26,26 @@ actor SetsAskMatch {
     /// Defaults agreed with loose-phrasing (shared notes ask-plan-format.md): the cut is rel × the best
     /// photo's probability, never under `floor`; 0.1 is the owner's "show more, I'll remove some".
     static let rel = 0.1, floor = 0.003, strong = 0.1
+    /// A18 (owner, 2026-12-03: "only together with Vision labels, never a band on SigLIP alone"). Once Vision's labels are
+    /// read, a word is found at a best photo of `foundWithLabels` (not only `strong`), and a kept photo whose own labels are
+    /// read is shown on its score alone at `alone` × the best. Thing-word truth (8B, 24 words, card + November, release-band/
+    /// a18_check.py): with labels P 0.978 R 0.194 → P 0.940 R 0.272, no photo shown for an absent word; fitted on one shoot,
+    /// it holds on the other (P 0.92 / 1.00). On SigLIP alone the same band fell to P 0.44 on the other shoot, so a photo
+    /// whose labels are not read keeps `strong`.
+    static let alone = 0.25, foundWithLabels = 0.02
+    /// Whether the phrase is found before any check: a sure label or index word on a kept photo, a strong photo, or (labels
+    /// read) a best photo at `foundWithLabels`; never under the word's floor `found`.
+    static func isFound(best: Double, sure: Bool, labelsRead: Bool) -> Bool {
+        best >= found && (sure || best >= strong || (labelsRead && best >= foundWithLabels))
+    }
+    /// Where a photo the image match kept goes: shown, can't tell, or out. `voice`: something else says it shows the phrase
+    /// (a Vision label it may mean; Debug: the 4B index's words). `check`: the 4B's answer on it (Debug), nil if not asked.
+    enum Place: String, Sendable { case shown, unsure }
+    static func place(score v: Double, best: Double, isFound: Bool, voice: Bool, labelsRead: Bool, check: String?) -> Place? {
+        if check == "no" { return nil }
+        if isFound, check != "can't tell", check == "yes" || voice || v >= strong || (labelsRead && v >= alone * best) { return .shown }
+        return best >= found ? .unsure : nil
+    }
     /// A word is found only when its best photo scores at least this, whatever the 4B says: the word's floor. On the 96
     /// phrasings (2026-12-02) it lets 4 of 61 junk phrasings through instead of 7, 0 of 6 absent things instead of 1,
     /// and every real one the 4B found (18 of 27); "motorcycle" on a card with none says 0 instead of its nearest photos.
