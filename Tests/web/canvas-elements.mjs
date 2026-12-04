@@ -8,7 +8,11 @@ import fs from 'fs'; import path from 'path'; import { execFileSync } from 'chil
 import { askSetup } from './ask-lib.mjs';
 const { ok, start, finish } = await askSetup('canvas-elements.mjs', 240);
 const REC = process.env.LUMINA_REC || null; if (REC) fs.mkdirSync(REC, { recursive: true });
-const { page, L, key, wait } = await start(true, REC ? { video: REC, size: [1280, 800] } : {});
+const { page, L, key, wait } = await start(true, {});
+// the recording: frames grabbed while the test runs (10 a second), made an mp4 at the end
+let recOn = !!REC, frames = 0; const fdir = REC ? fs.mkdtempSync(path.join(REC, '.frames-')) : null;
+const grab = async () => { while (recOn) { try { await page.screenshot({ path: path.join(fdir, String(frames++).padStart(5, '0') + '.jpg'), type: 'jpeg', quality: 80 }); } catch (_) {} await new Promise(r => setTimeout(r, 100)); } };
+const grabbing = REC ? grab() : null;
 await wait(800);
 const ids = await L(() => { const d = __lumina.logic().data; return d.order.slice().sort((a, b) => d.byId[a].file.localeCompare(d.byId[b].file)); });
 const el = o => L(o => window.luminaCanvas.el(o), o);
@@ -101,5 +105,5 @@ ok(t0 && t1 && s0.shown && s1.shown && Math.abs((s0.box.y - s1.box.y) - (t0.y - 
 const errs = await L(() => (window.__luminaErrors || []).length);
 ok(!errs, 'no page errors');
 
-if (REC) { const v = page.video(), p = v && await v.path(); await page.context().close(); if (p && fs.existsSync(p)) { const out = path.join(REC, 'caption-pill.mp4'); try { execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', p, '-vf', 'fps=30,scale=1280:-2', '-pix_fmt', 'yuv420p', out]); fs.rmSync(p); console.log('recording → ' + out); } catch (e) { console.log('recording (webm) → ' + p); } } }
+if (REC) { recOn = false; await grabbing; const out = path.join(REC, 'caption-pill.mp4'); try { execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', '10', '-i', path.join(fdir, '%05d.jpg'), '-vf', 'scale=1280:-2', '-pix_fmt', 'yuv420p', out]); console.log('recording → ' + out); } catch (e) { console.log('no recording: ' + e.message); } fs.rmSync(fdir, { recursive: true, force: true }); }
 await finish();
