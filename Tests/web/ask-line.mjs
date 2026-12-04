@@ -180,8 +180,9 @@ const { ok, start, D1, D2, days, same, finish, path } = await askSetup('ask-line
     await key('Escape', 200); await key('Escape', 200); if (!(await st()).line) await key('Slash', 250);
     await type('keeprs day 1'); s = await st();
     ok(/not used: keeprs/.test(s.notes) && !/try “/.test(s.notes) && !s.chips.some(x => /^try/.test(x)) && s.say === '5 photos', 'a word it can\'t read beside a view: named as not used on askCalc, no other word offered, and the view can run', [s.notes, s.chips, s.say]);
-    const u3 = s.undo; await key('Enter', 250); s = await st();
-    ok(s.undo === u3 + 1 && s.kept === (await st()).kept, '…⏎ shows day 1; the word is left out', [s.undo, u3]);
+    const u3 = s.undo; await key('Enter', 700); s = await st();
+    // ⏎ reads a word one letter off a grammar word as that word (askSpellQ, live-loop 889a4b75): keepers of day 1, none here, nothing applied, the line keeps what was typed
+    ok(s.undo === u3 && /kept 0 and day 1/.test(s.say) && s.ask === 'keeprs day 1', '…⏎ reads keeprs as keepers: none on day 1, nothing applied, the words stay', [s.undo, u3, s.say, s.ask]);
     await key('Meta+KeyZ', 300); await key('Escape', 200); await key('Escape', 200); if (!(await st()).line) await key('Slash', 250);
     await type('day 1 keeprs keep'); s = await st(); const u3b = s.undo; await key('Enter', 250); s = await st();
     ok(s.undo === u3b && !/not a word it knows/.test(s.say) && !/try “/.test(s.say), '…but beside a change to the picks it stops the phrase (no sentence about the word)', [s.undo, s.say]);

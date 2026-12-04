@@ -320,8 +320,13 @@ export class Bridge {
         if (!this.siglip) return { indexed: 0, total: items.length, running: false, model: false };
         // SetsAskMatch.warm: asking for the index loads the models in the background (bridge.matchWarm = false: an ask before that load)
         if (this.matchLoadMs && !this.matchLoaded && this.matchWarm !== false) this.matchLoading = this.matchLoading || new Promise(r => setTimeout(() => { this.matchLoaded = true; r(); }, this.matchLoadMs));
-        return { indexed: items.filter(q => this.siglip[q.p]).length, total: items.length, running: false, model: 'stub-siglip', loaded: !this.matchLoadMs || !!this.matchLoaded }; }
+        // bridge.matchDown ('refused' | 'hung'): the server is down (SetsAskSiglipServer.connect fails at once, or after its 1 s health timeout once an ask
+        // is waiting); the kept index still counts, and askSiglip says model false from the next call (SetsBridge reads noModel before the fill)
+        const down = this.matchDown && (this.matchDown === 'refused' ? this.matchDownSeen : this.matchDownAt && Date.now() - this.matchDownAt >= 1000);
+        return { indexed: items.filter(q => this.siglip[q.p]).length, total: items.length, running: false, model: down ? false : 'stub-siglip', loaded: down ? false : !this.matchLoadMs || !!this.matchLoaded }; }
       case 'askMatch': { (this.matchAsks = this.matchAsks || []).push(msg); if (!this.siglip) return null;
+        if (this.matchDown === 'refused') { this.matchDownSeen = true; return null; }
+        if (this.matchDown === 'hung') { this.matchDownAt = this.matchDownAt || Date.now(); await new Promise(r => setTimeout(r, 30000)); return null; }
         if (this.matchMs) await new Promise(r => setTimeout(r, this.matchMs));   // bridge.matchMs: every answer takes this long (ask-queue.mjs: typing while an ask runs)
         // bridge.matchLoadMs: the models are not in memory yet; every ask waits for the one load (SetsAskMatch.engine), none answers null
         if (this.matchLoadMs && !this.matchLoaded) { this.matchLoading = this.matchLoading || new Promise(r => setTimeout(() => { this.matchLoaded = true; r(); }, this.matchLoadMs)); await this.matchLoading; }

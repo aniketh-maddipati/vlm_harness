@@ -19,10 +19,11 @@ nonisolated final class SetsAskSiglipServer: SetsAskEmbedder, @unchecked Sendabl
 
     private init(name: String, dim: Int, scale: Double, bias: Double) { self.name = name; self.dim = dim; self.scale = scale; self.bias = bias }
 
-    /// The server's `/health`, or nil when none answers within 3 s.
+    /// The server's `/health`, or nil when none answers within 1 s (it answers on the loopback in milliseconds; a server
+    /// that is down must not hold an ask).
     static func connect() async -> SetsAskSiglipServer? {
         var req = URLRequest(url: base.appendingPathComponent("health"))
-        req.timeoutInterval = 3
+        req.timeoutInterval = 1
         guard let (d, r) = try? await session.data(for: req), (r as? HTTPURLResponse)?.statusCode == 200,
               let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
               let m = j["model"] as? String, let dim = j["dim"] as? Int, dim > 0, dim <= 4096,
