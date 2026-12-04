@@ -8,16 +8,24 @@
 #   SiglipImage.mlpackage  → Resources/SiglipImage.mlmodelc   (coremlcompiler; skipped when the copy is newer)
 #   SiglipText.mlpackage   → Resources/SiglipText.mlmodelc
 #   siglip-tokenizer.bin   → Resources/siglip-tokenizer.bin
+# And Skim's learned beat tracker, in both apps (Beat This! small, MIT, CPJKU; TRUST.md "Bundled models"), from
+# LUMINA_BEATS_DIR (default ~/LuminaEvidence/videoeval/beats/ship); without it SkimBeats finds the grid itself:
+#   BeatThisSmall0.mlpackage → Resources/BeatThisSmall0.mlmodelc
 set -eu
 ROOT="${SRCROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
 MODELS="${LUMINA_MODELS_DIR:-$HOME/LuminaEvidence/vision-router/ship}"
 DEST="${TARGET_BUILD_DIR:-$ROOT/build}/${UNLOCALIZED_RESOURCES_FOLDER_PATH:-}"
 mkdir -p "$DEST"
+newest() { find "$1" -type f -newer "$2" 2>/dev/null | head -1; }
+BEATS="${LUMINA_BEATS_DIR:-$HOME/LuminaEvidence/videoeval/beats/ship}"
+if [ -d "$BEATS/BeatThisSmall0.mlpackage" ]; then
+  if [ -d "$DEST/BeatThisSmall0.mlmodelc" ] && [ -z "$(newest "$BEATS/BeatThisSmall0.mlpackage" "$DEST/BeatThisSmall0.mlmodelc/coremldata.bin")" ]; then echo "beat model: BeatThisSmall0.mlmodelc up to date"
+  else rm -rf "$DEST/BeatThisSmall0.mlmodelc"; xcrun coremlcompiler compile "$BEATS/BeatThisSmall0.mlpackage" "$DEST" >/dev/null; echo "beat model: BeatThisSmall0.mlpackage compiled → BeatThisSmall0.mlmodelc"; fi
+else rm -rf "$DEST/BeatThisSmall0.mlmodelc"; echo "note: no beat model in $BEATS: Skim's beat grid is SkimBeats' own"; fi
 # The Skim app ships no Pick page and no match (Config/Skim.xcconfig sets LUMINA_SKIM_APP).
 case " ${SWIFT_ACTIVE_COMPILATION_CONDITIONS:-} " in *" LUMINA_SKIM_APP "*)
   rm -rf "$DEST/SiglipImage.mlmodelc" "$DEST/SiglipText.mlmodelc" "$DEST/siglip-tokenizer.bin"; echo "note: Lumina Skim: no ask models"; exit 0 ;;
 esac
-newest() { find "$1" -type f -newer "$2" 2>/dev/null | head -1; }
 missing=""
 for m in SiglipImage SiglipText; do
   src="$MODELS/$m.mlpackage"; out="$DEST/$m.mlmodelc"
