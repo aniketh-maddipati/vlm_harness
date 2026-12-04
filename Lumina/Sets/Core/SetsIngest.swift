@@ -52,6 +52,12 @@ nonisolated final class SetsIngest: @unchecked Sendable {
         var bytesFromHead: Int64 = 0
         /// The longest single read. A head or a preview: never a whole RAW.
         var largestRead = 0
+        /// The RAW's photosites, read for `LookSensor` (how a blown area clipped) when a photo's
+        /// preview has white in it: labelled apart, because one is most of the file (w × h bytes,
+        /// about 24 MB on a 24 MP body). Never a preview's or a head's read, never the eyes pass.
+        var sensorReads = 0
+        var sensorBytes: Int64 = 0
+        var largestSensorRead = 0
         /// Files opened on a root after it was marked gone: must stay 0.
         var opensAfterGone = 0
         var failures = 0
@@ -59,6 +65,7 @@ nonisolated final class SetsIngest: @unchecked Sendable {
 
         var dictionary: [String: Any] {
             ["workers": workers, "inFlight": inFlight, "maxInFlight": maxInFlight, "heads": heads, "previews": previews, "thumbs": thumbs, "cacheHits": cacheHits, "prefetched": prefetched, "bytesRead": bytesRead, "bytesFromHead": bytesFromHead, "largestRead": largestRead,
+             "sensorReads": sensorReads, "sensorBytes": sensorBytes, "largestSensorRead": largestSensorRead,
              "opensAfterGone": opensAfterGone, "failures": failures, "gone": gone]
         }
     }
@@ -434,7 +441,7 @@ nonisolated final class SetsIngest: @unchecked Sendable {
     /// other read here (read-only, no link followed, stopped when the card goes), never cached.
     func bytes(_ rel: String, offset: Int, length: Int) throws -> Data {
         guard offset >= 0, length > 0 else { throw Failure(.bad, "nothing to read") }
-        return try read(rel, offset: offset, length: length, allowShort: false)
+        return try read(rel, offset: offset, length: length, allowShort: false, sensor: true)
     }
 
     /// The embedded preview, upright: as stored, or turned and saved again as a 0.92 JPEG when the
@@ -516,7 +523,7 @@ nonisolated final class SetsIngest: @unchecked Sendable {
     }
 
     /// One positioned read, uncached by the OS. A missing root means the card went away.
-    private func read(_ rel: String, offset: Int, length: Int, allowShort: Bool) throws -> Data {
+    private func read(_ rel: String, offset: Int, length: Int, allowShort: Bool, sensor: Bool = false) throws -> Data {
         if isGone(rel) { throw Failure(.gone, "card removed") }
         guard let (url, real) = locate(rel) else { throw Failure(.notFound, "not in an opened folder: \(rel)") }
         lock.withLock {
@@ -548,7 +555,11 @@ nonisolated final class SetsIngest: @unchecked Sendable {
             guard allowShort else { lock.withLock { stats.failures += 1 }; throw Failure(.bad, "file ends inside the preview") }
             buf.count = got
         }
-        lock.withLock { stats.bytesRead += Int64(got); stats.largestRead = max(stats.largestRead, got) }
+        lock.withLock {
+            stats.bytesRead += Int64(got)
+            if sensor { stats.sensorReads += 1; stats.sensorBytes += Int64(got); stats.largestSensorRead = max(stats.largestSensorRead, got) }
+            else { stats.largestRead = max(stats.largestRead, got) }
+        }
         return buf
     }
 

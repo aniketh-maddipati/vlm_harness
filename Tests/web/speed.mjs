@@ -7,7 +7,7 @@
 //   memory: JS heap and the renderer's RSS once read, and after the scroll
 // With --profile, a CPU profile of the slowest key path (top self time per function) is written too.
 //
-//   node Tests/web/speed.mjs [--src <folder of ARWs>] [--sizes 400,2000,5000] [--out <dir>] [--profile]
+//   node Tests/web/speed.mjs [--src <folder of ARWs>] [--sizes 400,2000,5000] [--out <dir>] [--profile] [--config '{"debug":true}']
 //
 // --src (default ~/LuminaEvidence/fixtures/scale/folder-5000): the first N files are linked into
 // <out>/shoot-N, so one set of files serves every size. Not the Mac pipeline: there is no native
@@ -25,6 +25,8 @@ const SRC = path.resolve(arg('--src', path.join(os.homedir(), 'LuminaEvidence/fi
 const SIZES = arg('--sizes', '400,2000,5000').split(',').map(Number);
 const OUT = path.resolve(arg('--out', path.join(os.homedir(), 'LuminaEvidence/speed', new Date().toISOString().slice(0, 10), 'chromium')));
 const PROFILE = process.argv.includes('--profile');
+// --config '{"debug":true}': the app's config for the page (Debug: Sort folded at home, every photo's eyes in the background)
+const CONFIG = arg('--config', null) ? JSON.parse(arg('--config')) : null;
 fs.mkdirSync(OUT, { recursive: true });
 const PROBE = fs.readFileSync(path.join(ROOT, 'Tools/LuminaProbe/Sources/LuminaProbe/probe.js'), 'utf8');
 const files = fs.readdirSync(SRC).filter(f => /\.arw$/i.test(f) && !f.startsWith('.')).sort();
@@ -62,7 +64,7 @@ const bpid = process.pid;   // Chromium runs under this node process
 for (const n of SIZES) {
   if (files.length < n) { console.log(`skip ${n}: ${SRC} has ${files.length}`); continue; }
   const dir = shootOf(n), bridge = new Bridge();
-  const { ctx, page, errors } = await open(browser, bridge, { size: [1440, 900] });
+  const { ctx, page, errors } = await open(browser, bridge, { size: [1440, 900], config: CONFIG });
   // a returning user, as the probe starts: no first-run tour (it takes every key) and no landing
   await page.evaluate(() => { localStorage.setItem('lumina-v4-toured', '1'); localStorage.setItem('lumina-land-off', '1'); });
   await page.reload(); await page.waitForFunction(() => window.__lumina && __lumina.logic() && __lumina.logic().__luminaPlumbed, null, { timeout: 30000 });

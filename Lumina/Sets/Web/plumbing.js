@@ -483,6 +483,20 @@
       if (!P) return Promise.resolve(null);
       return native('faces', { preview: P }).then(m => (Array.isArray(m) ? m : null), () => null);
     },
+    // Faces and how open their eyes are for a whole shoot (Debug builds: the op exists only there, and so does this),
+    // in the background from the moment it is read, a few photos at a time on the Mac, ahead of lumina.signals. opt:
+    // { rels: [photo path, …] } starts (or takes over) the fill in that order; { hold: ms } holds it that long (keys are
+    // being pressed; ≤ 10 s); { since: n } asks for the photos measured after the answer's seq n (0: everything held).
+    // Resolves to { measured, total, running, seq, photos: { path: [faces as lumina.faces gives them, each with eyes:
+    // the less open eye, height over width, about 0.3 open, under 0.15 shut, absent when unreadable] } }; null when the
+    // Mac can't answer. Kept with the shoot (faces.json), as lumina.faces is.
+    facesFill: opt => {
+      const o = opt && typeof opt === 'object' ? opt : {}, body = {};
+      if (Array.isArray(o.rels)) body.items = o.rels.map(r => previewAt.get(String(r))).filter(Boolean);
+      if (+o.hold > 0) body.hold = Math.min(10000, +o.hold);
+      if (o.since != null) body.since = Math.max(0, Math.floor(+o.since) || 0);
+      return native('facesFill', body).then(r => (r && typeof r === 'object' && !Array.isArray(r) ? r : null), () => null);
+    },
     // What a photo measures, for ranking and fuzzy filters, on its embedded preview (never a RAW
     // decode; for a photo with white in it the RAW's photosites are also read, as stored). Debug builds: the op exists only there, so a Release app answers null. Takes a photo path; resolves to { v, size: [w, h], frame, grid: { columns, rows, sharp },
     // things: [...], focusOn }. `frame` and each thing carry { sharp, lead, peak, detail, exposure,
@@ -1051,8 +1065,8 @@ ${GLOSS}`;
   // A Release app (`loopback: false`) has no model on the Mac's loopback: no askModel, askLocate or askIndex op. The page
   // then sees no lumina.askModel / locate / askIndex, and sends a word it can't read to the image match instead.
   if (cfg.loopback === false) { delete window.lumina.askModel; delete window.lumina.locate; delete window.lumina.askIndex; delete window.lumina.ages; delete window.lumina.people; /* who is who: a Debug op too */ }
-  // Nor, without `signals: true`, the signals ops (SetsSignals, Debug and the probe's builds): no lumina.signals / query.
-  if (cfg.signals === false) { delete window.lumina.signals; delete window.lumina.query; }
+  // Nor, without `signals: true`, the signals ops (SetsSignals, SetsFaces' fill; Debug and the probe's builds): no lumina.signals / query / facesFill.
+  if (cfg.signals === false) { delete window.lumina.signals; delete window.lumina.query; delete window.lumina.facesFill; }
   // Parity mode (test only): the storage meter is measured the prototype's way (see patch), so the page
   // must not ask the Mac for its working files either; it asks on mount, before patch runs.
   // The Save-to dock, too: with no `files`, the page shows the prototype's demo destinations in both twins.
@@ -1568,7 +1582,13 @@ ${GLOSS}`;
       }
       const r = reasons(await native('writeSidecars', { root, files: list, dir: typeof dir === 'string' ? dir : '', ask: dir === null }));
       if (r && r.aborted) return r;
-      if (r && !(r.errors || []).length && (r.n || 0) > 0) savedKeepers = keepersOf(logic);
+      // Saved keepers: every keeper whose sidecar is on disk, added up over saves (⌘S saves a row, a stack, a selection at a time).
+      if (r && (r.n || 0) > 0) {
+        const bad = new Set((r.errors || []).map(x => String((x && (x.name || x.file)) || x).split('/').pop()));
+        const S = new Set(String(savedKeepers || '').split('\n').filter(Boolean)), kept = new Set(logic.kept());
+        for (const f of files) { const id = owner[f.name]; if (id != null && kept.has(id) && !bad.has(f.name.split('/').pop())) S.add(pathOf(logic, id)); }
+        savedKeepers = [...S].sort().join('\n');
+      }
       if (r) setTimeout(saveNow, 0);
       return r;
     };
@@ -2789,8 +2809,8 @@ ${GLOSS}`;
     unsaved() {
       const l = window.__lumina.logic();
       if (!l || !l.real || !l.real.length) return 0;
-      const k = l.kept().length;
-      return k && keepersOf(l) !== savedKeepers ? k : 0;
+      const k = l.kept().length, S = new Set(String(savedKeepers || '').split('\n').filter(Boolean));
+      return k && l.kept().some(id => !S.has(pathOf(l, id))) ? k : 0;
     },
     closeShoot(opt) {
       const l = window.__lumina.logic(); if (!l) return;

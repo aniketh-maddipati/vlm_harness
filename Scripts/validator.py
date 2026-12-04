@@ -50,6 +50,12 @@ PLIST = os.path.join(HOME, "Library/LaunchAgents", LABEL + ".plist")
 LIMIT = int(os.environ.get("LUMINA_VALIDATOR_LIMIT", "3600"))      # the whole run
 MEM_FREE_MIN, MEM_WAIT = 20, 900       # heavy runs wait (bounded) while under 20 % of memory is free
 HEART_LABEL, DEV_LABEL = "com.lumina.loop.heartbeat", "com.lumina.dev.watch"
+# Automatic Tinker rounds of the ask planner (owner-approved 2026-12-03; dev Mac only, text only, never app users' asks):
+# hot/dev's Tools/ask-planner/round_watch.sh, one pass each time ~/LuminaEvidence/asks changes. Its scope lives in
+# round.py / round_watch.sh: ≥ 50 rows, ≤ $5 a round, held-out asks refused, a stop for good at $50 (rounds/STOPPED).
+ROUNDS_LABEL = "com.lumina.loop.rounds"
+ROUNDS_OFF = os.path.join(LOOP, "rounds.off")
+ASKS = os.path.join(HOME, "LuminaEvidence/asks")
 DEV_LOG = os.path.join(HOME, "Library/Caches/com.lumina.dev/hot-watch.log")   # one line per hot/dev push
 STALL_MIN = 20
 LOCK_WAIT = int(os.environ.get("LUMINA_VALIDATOR_LOCK_WAIT", "1800"))  # waiting for the screen, in the queue
@@ -129,6 +135,7 @@ BIN_FILES = ("validator.py", "verify.py", "issue.py", "scoreboard.py")
 
 
 def plists(env):
+    os.makedirs(ASKS, exist_ok=True)                 # launchd watches it
     bin_dir = os.path.join(LOOP, "bin")
     r = repo()
     watch = [os.path.join(r, ".git/logs/refs/heads/hot/dev"), os.path.join(r, ".git/refs/heads/hot")]
@@ -143,6 +150,13 @@ def plists(env):
         (DEV_LABEL, {"Label": DEV_LABEL, "ProgramArguments": ["/usr/bin/python3", os.path.join(bin_dir, "validator.py"), "devwatch"],
                      "RunAtLoad": True, "KeepAlive": True, "ThrottleInterval": 30, "ProcessType": "Interactive", "EnvironmentVariables": env,
                      "StandardOutPath": DEV_LOG, "StandardErrorPath": DEV_LOG}),
+        # Off switches before anything runs: loop/rounds.off, .tests-off (the script checks them again, and STOPPED).
+        (ROUNDS_LABEL, {"Label": ROUNDS_LABEL, "ProgramArguments": ["/bin/sh", "-c",
+                        f"[ -e '{ROUNDS_OFF}' ] || [ -e '{OFF}' ] || [ ! -f '{os.path.join(HOT, 'Tools/ask-planner/round_watch.sh')}' ] "
+                        f"|| exec /bin/bash '{os.path.join(HOT, 'Tools/ask-planner/round_watch.sh')}'"],
+                        "WatchPaths": [ASKS], "RunAtLoad": False, "ThrottleInterval": 60, "ProcessType": "Background",
+                        "EnvironmentVariables": env, "StandardOutPath": os.path.join(LOOP, "rounds.log"),
+                        "StandardErrorPath": os.path.join(LOOP, "rounds.log")}),
     ]
 
 
@@ -232,7 +246,7 @@ def cmd_ensure(who):
 
 
 def cmd_uninstall():
-    for label in (LABEL, HEART_LABEL, DEV_LABEL):   # bootout stops the dev watcher's dev.sh too
+    for label in (LABEL, HEART_LABEL, DEV_LABEL, ROUNDS_LABEL):   # bootout stops the dev watcher's dev.sh too
         subprocess.run(["launchctl", "bootout", f"gui/{os.getuid()}/{label}"], capture_output=True)
         path = os.path.join(HOME, "Library/LaunchAgents", label + ".plist")
         if os.path.exists(path): os.remove(path)
