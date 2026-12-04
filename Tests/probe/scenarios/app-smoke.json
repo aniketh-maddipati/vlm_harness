@@ -122,6 +122,28 @@
    "name": "save"
   },
   {
+   "do": "mkdir",
+   "path": "${OUT}/saved"
+  },
+  {
+   "do": "destinations",
+   "paths": [
+    "${OUT}/saved"
+   ],
+   "why": "the JPEGs' folder panel (TRUST I3: a folder the user picks, never the shoot folder): its answer"
+  },
+  {
+   "do": "click",
+   "text": "Beside the RAWs",
+   "settleMs": 600,
+   "why": "Save asks where each time until a place is chosen (the Save dock's Save to, 2026-12-02): the scenario picks Beside the RAWs, the probe's own copy of the shoot"
+  },
+  {
+   "do": "expect",
+   "js": "const T=Object.values(__probe.logic().hoTethers()); return T.length>0 && T.every(t=>t.to==='')",
+   "why": "every source is tethered beside its RAWs"
+  },
+  {
    "do": "key",
    "k": "Enter",
    "cmd": true,
@@ -129,8 +151,8 @@
   },
   {
    "do": "js",
-   "src": "const l = __probe.logic(); if (l.state.armed === 'save') window.luminaCommand('save'); return true",
-   "why": "v8's Save guard: rows not looked at arm ⌘⏎ once; the second ⌘⏎ saves"
+   "src": "const l = __probe.logic(); if (l.state.armed === 'save' && l.saveGuard()) l.runExport(); return true",
+   "why": "v8's Save guard: rows not looked at arm the export once; the second press exports (the button's own path, priGo). Not luminaCommand('save'): File \u25b8 Save becomes \u2318S, Sort's local save (local-save, claude/local-save-c6b298)"
   },
   {
    "do": "wait",
@@ -143,8 +165,9 @@
   },
   {
    "do": "expect",
-   "js": "return __probe.logic().state.ex.result.t",
-   "equals": "2 saved \u00b7 2 JPEGs \u00b7 JPEG/"
+   "js": "return __probe.logic().state.ex.result.t.replace(/ \u00b7 rendered with .*$/, '')",
+   "equals": "2 saved \u00b7 2 JPEGs \u00b7 JPEG",
+   "why": "the result names the JPEG folder by its name, no trailing slash (Handoff as one page, 57f71add: Component.hoBase); the decoder suffix depends on the Mac (RAW 8 / 9)"
   },
   {
    "do": "expect",
@@ -155,6 +178,12 @@
    "path": "${OUT}/shoot/two-bodies",
    "count": 2,
    "glob": "*.xmp"
+  },
+  {
+   "do": "fs",
+   "path": "${OUT}/shoot/two-bodies/A_DSC00001.xmp",
+   "contains": "xmp:Rating=\"3\"",
+   "why": "the keep's stars land in its sidecar"
   },
   {
    "do": "fs",
@@ -187,21 +216,24 @@
   {
    "do": "expect",
    "js": "return __probe.logic().recents().length",
-   "equals": 1
+   "equals": 1,
+   "why": "the Mac's shoot store still holds the shoot (Open no longer lists it, 717674a8)"
   },
   {
    "do": "expect",
    "js": "return __probe.logic().recents()[0].kp",
-   "equals": 2
+   "equals": 2,
+   "why": "the Mac's shoot store still holds the shoot (Open no longer lists it, 717674a8)"
   },
   {
    "do": "snap",
    "name": "open-recent"
   },
   {
-   "do": "key",
-   "k": "Enter",
-   "settleMs": 300
+   "do": "openFolder",
+   "path": "${OUT}/shoot/two-bodies",
+   "timeoutMs": 120000,
+   "why": "Open lists input sources only, no shoots opened before (717674a8, kept by the 2026-12-03 tile import); the same folder opened again comes back with its decisions"
   },
   {
    "do": "waitFor",
@@ -217,13 +249,14 @@
   {
    "do": "writeFile",
    "path": "${OUT}/shoot/two-bodies/A_DSC00001.xmp",
-   "text": "<?xpacket begin=\"﻿\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">\n <rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">\n  <rdf:Description rdf:about=\"\" xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\" xmp:Rating=\"5\" xmp:Label=\"edited in Lightroom\"/>\n </rdf:RDF>\n</x:xmpmeta>\n<?xpacket end=\"w\"?>\n",
-   "why": "Lightroom edits the sidecars between two Lumina saves"
+   "text": "<?xpacket begin=\"\ufeff\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">\n <rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">\n  <rdf:Description rdf:about=\"\" xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\" xmp:Label=\"edited in Lightroom\"/>\n </rdf:RDF>\n</x:xmpmeta>\n<?xpacket end=\"w\"?>\n",
+   "why": "Lightroom edits A's sidecar between two Lumina saves and leaves it unrated: Lumina's keep (3 stars) is merged into Lightroom's file, Lightroom's version kept as .lumina-bak"
   },
   {
    "do": "writeFile",
    "path": "${OUT}/shoot/two-bodies/B_DSC00001.xmp",
-   "text": "<?xpacket begin=\"﻿\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">\n <rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">\n  <rdf:Description rdf:about=\"\" xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\" xmp:Rating=\"5\" xmp:Label=\"edited in Lightroom\"/>\n </rdf:RDF>\n</x:xmpmeta>\n<?xpacket end=\"w\"?>\n"
+   "text": "<?xpacket begin=\"\ufeff\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">\n <rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">\n  <rdf:Description rdf:about=\"\" xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\" xmp:Rating=\"5\" xmp:Label=\"edited in Lightroom\"/>\n </rdf:RDF>\n</x:xmpmeta>\n<?xpacket end=\"w\"?>\n",
+   "why": "Lightroom gives B 5 stars: a keep with no stars of its own takes the sidecar's (stars round-trip, e7c54c73), so B's file is already what Lumina would write and stays as it is"
   },
   {
    "do": "js",
@@ -236,6 +269,28 @@
    "settleMs": 1000
   },
   {
+   "do": "mkdir",
+   "path": "${OUT}/saved"
+  },
+  {
+   "do": "destinations",
+   "paths": [
+    "${OUT}/saved"
+   ],
+   "why": "the JPEGs' folder panel (TRUST I3: a folder the user picks, never the shoot folder): its answer"
+  },
+  {
+   "do": "click",
+   "text": "Beside the RAWs",
+   "settleMs": 600,
+   "why": "Save asks where each time until a place is chosen (the Save dock's Save to, 2026-12-02): the scenario picks Beside the RAWs, the probe's own copy of the shoot"
+  },
+  {
+   "do": "expect",
+   "js": "const T=Object.values(__probe.logic().hoTethers()); return T.length>0 && T.every(t=>t.to==='')",
+   "why": "every source is tethered beside its RAWs"
+  },
+  {
    "do": "key",
    "k": "Enter",
    "cmd": true,
@@ -243,8 +298,8 @@
   },
   {
    "do": "js",
-   "src": "const l = __probe.logic(); if (l.state.armed === 'save') window.luminaCommand('save'); return true",
-   "why": "v8's Save guard: rows not looked at arm ⌘⏎ once; the second ⌘⏎ saves"
+   "src": "const l = __probe.logic(); if (l.state.armed === 'save' && l.saveGuard()) l.runExport(); return true",
+   "why": "v8's Save guard: rows not looked at arm the export once; the second press exports (the button's own path, priGo). Not luminaCommand('save'): File \u25b8 Save becomes \u2318S, Sort's local save (local-save, claude/local-save-c6b298)"
   },
   {
    "do": "wait",
@@ -258,8 +313,9 @@
   {
    "do": "fs",
    "path": "${OUT}/shoot/two-bodies",
-   "count": 2,
-   "glob": "*.xmp.lumina-bak"
+   "count": 1,
+   "glob": "*.xmp.lumina-bak",
+   "why": "only A's file changes; B's bytes are already Lumina's answer, and nothing is backed up that isn't replaced"
   },
   {
    "do": "fs",
@@ -271,6 +327,17 @@
    "do": "fs",
    "path": "${OUT}/shoot/two-bodies/A_DSC00001.xmp",
    "contains": "xmp:Rating=\"3\""
+  },
+  {
+   "do": "fs",
+   "path": "${OUT}/shoot/two-bodies/B_DSC00001.xmp",
+   "contains": "xmp:Rating=\"5\"",
+   "why": "Lightroom's 5 stars stay (stars round-trip, e7c54c73)"
+  },
+  {
+   "do": "fs",
+   "path": "${OUT}/shoot/two-bodies/B_DSC00001.xmp.lumina-bak",
+   "exists": false
   },
   {
    "do": "invariants"

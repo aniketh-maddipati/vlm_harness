@@ -178,6 +178,8 @@ jobs:
         run: NODE_PATH="$(npm root -g)" node Tests/web/stills-reversible.mjs
       - name: AirDrop into Photos (the Phone photos page, arrivals named by the Mac)
         run: NODE_PATH="$(npm root -g)" node Tests/web/phone-airdrop.mjs
+      - name: Tether iPhone (Debug; the Phone photos page's switch, the Mac's copies joining the shoot)
+        run: NODE_PATH="$(npm root -g)" node Tests/web/phone-tether.mjs
       - name: the Stills web preview, built and opened (what lumina-still.pages.dev serves)
         run: NODE_PATH="$(npm root -g)" node Tests/web/stills-preview.mjs
       - name: ask line on Pick (Debug only; no flag, no line)

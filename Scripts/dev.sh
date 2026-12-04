@@ -15,6 +15,14 @@
 #   anything else (Swift, rules-v1.json, the project)     the app is relaunched
 # A page reload returns to the shoot that was open; a relaunch starts on Open.
 #
+# --watch also follows the checkout's commits: every new HEAD gets one line, a commit that changes nothing the
+# app is built from included ("no app change · skipped"), and a failed build says so and keeps the last good app.
+# Each outcome is written into the app's Resources (lumina-dev-update.json, as dev-skim.sh writes page files there),
+# which the running dev app (Debug, SetsHotReload) shows as a one-line notice: "updated · <sha8> · <subject>". The
+# app's Update Now (⇧⌘R) posts the Darwin notification com.lumina.dev.updateNow; the watcher waits on it
+# (notifyutil, no polling) and builds at once ("up to date · <sha8>" when nothing changed).
+# On the hot checkout the watcher runs under launchd (com.lumina.dev.watch, Scripts/validator.py devwatch).
+#
 # The dev app has its own bundle id (com.lumina.app.dev), so its sandbox container, sessions and
 # folder grants are its own: it never reads or writes the real app's sessions. It is a Debug build:
 # Edit latency and anything the sandbox or the release settings decide are measured on the Release
@@ -110,27 +118,53 @@ if [[ "${LUMINA_DEV_SIGN:-1}" != 0 ]]; then
   fi
 fi
 
+# What the running dev app reads (its own bundle: the sandbox lets it read nothing else of ours): the last outcome.
+UPDATE="$APP/Contents/Resources/lumina-dev-update.json"
+OUTCOME="" ERR=""
+when() { date '+%H:%M:%S'; }
+# Seconds since the checkout's branch last moved (its reflog), for the log line: how long a push took to show.
+since_push() {
+  local b t; b="$(git -C "$SRC" symbolic-ref -q --short HEAD)" || return 0
+  t="$(git -C "$SRC" reflog -1 --date=unix --format=%gd "$b" 2>/dev/null | sed -n 's/.*@{\([0-9]*\)}.*/\1/p')"
+  [[ -n $t ]] && echo " · $(( $(date +%s) - t )) s after the push"
+  return 0
+}
+tell_app() {   # outcome [1 when Update Now asked for it]
+  [[ -d "$APP/Contents/Resources" ]] || return 0
+  local sha subj; sha="$(git -C "$SRC" rev-parse --short=8 HEAD)"; subj="$(git -C "$SRC" log -1 --format=%s | cut -c1-50)"
+  python3 - "$UPDATE" "$1" "$sha" "$subj" "${2:-}" "$ERR" <<'PY' 2>/dev/null || true
+import json, os, sys, time, uuid
+p, outcome, sha, subj, poke, err = sys.argv[1:7]
+d = {"id": uuid.uuid4().hex[:12], "outcome": outcome, "sha": sha, "subject": subj, "poke": poke, "error": err[:160], "at": time.time()}
+json.dump(d, open(p + ".tmp", "w")); os.replace(p + ".tmp", p)
+PY
+}
+
 build() {
   touch "$STAMP"
+  OUTCOME="" ERR=""
   local t0=$SECONDS
   xcodebuild -project "$SRC/Lumina.xcodeproj" -scheme Lumina -configuration Debug -derivedDataPath "$DD" \
     -destination 'platform=macOS,arch=arm64' PRODUCT_BUNDLE_IDENTIFIER="$ID" INFOPLIST_KEY_CFBundleDisplayName="$NAME" \
     ${SIGN[@]+"${SIGN[@]}"} ${OPT[@]+"${OPT[@]}"} build -quiet > "$CACHE/build.log" 2>&1 \
-    || { grep -E '(error|failed)\b' "$CACHE/build.log" | sort -u | head -30; echo "  full log: $CACHE/build.log"; return 1; }
+    || { grep -E '(error|failed)\b' "$CACHE/build.log" | sort -u | head -30; echo "  full log: $CACHE/build.log"
+         ERR="$(grep -E 'error\b' "$CACHE/build.log" | head -1 | sed 's/^.*error: *//' | cut -c1-120 || true)"; OUTCOME=failed; return 1; }
   local native web; native="$(native_hash) ${OPT[*]-}"; web="$(web_hash)"  # the build flags too: a flag change (LUMINA_DEV_OPT) relaunches like a source change
   local name; name="$(git -C "$SRC" rev-parse --abbrev-ref HEAD)"; [[ "$name" == HEAD && -n "$WHAT" ]] && name="$WHAT"
   local what="$name $(git -C "$SRC" rev-parse --short HEAD)"
   # A checkout from before SetsHotReload has nothing watching the page files: relaunch it every time.
   [[ -f "$SRC/Lumina/Sets/SetsHotReload.swift" ]] || native="no-hot-reload $RANDOM"
   if running && [[ "$(cat "$CACHE/running" 2>/dev/null)" == "$native" ]]; then
-    if [[ "$(cat "$CACHE/running.web" 2>/dev/null)" == "$web" ]]; then echo "✓ $what · $((SECONDS - t0)) s · nothing changed"
-    else echo "✓ $what · $((SECONDS - t0)) s · page reloaded"; fi
+    if [[ "$(cat "$CACHE/running.web" 2>/dev/null)" == "$web" ]]; then OUTCOME=nothing; echo "$(when) ✓ $what · $((SECONDS - t0)) s · nothing changed$(since_push)"
+    else OUTCOME=reloaded; echo "$(when) ✓ $what · $((SECONDS - t0)) s · page reloaded$(since_push)"; fi
   else
     local front=(); running && front=(-g)          # a relaunch stays behind the editor
+    OUTCOME="$([[ ${#front[@]} == 0 ]] && echo launched || echo relaunched)"
+    tell_app "$OUTCOME" "${POKE_ID:-}"             # before the new app starts: it shows it once its page is ready
     quit_app
     open -n ${front[@]+"${front[@]}"} "$APP" "${APP_ENV[@]}"
     echo "$native" > "$CACHE/running"
-    echo "✓ $what · $((SECONDS - t0)) s · app $([[ ${#front[@]} == 0 ]] && echo launched || echo relaunched)"
+    echo "$(when) ✓ $what · $((SECONDS - t0)) s · app $OUTCOME$(since_push)"
   fi
   echo "$web" > "$CACHE/running.web"
 }
@@ -138,9 +172,39 @@ build() {
 echo "→ $SRC"
 if [[ $WATCH == 0 ]]; then build; exit; fi
 
-build || echo "✗ build failed; waiting for a change"
-echo "watching ${INPUTS[*]} · Ctrl-C to stop (the app stays open)"
+POKE="$CACHE/poke" POKE_ID=""
+head_now() { git -C "$SRC" rev-parse HEAD 2>/dev/null || true; }
+poke_id() { [[ -f $POKE ]] && cat "$POKE" 2>/dev/null; return 0; }
+# Update Now: the app posts com.lumina.dev.updateNow; notifyutil waits for it (blocking, no polling) and leaves a stamp.
+if [[ $ID == com.lumina.app.dev ]] && command -v notifyutil >/dev/null; then
+  ( while notifyutil -1 com.lumina.dev.updateNow >/dev/null 2>&1; do echo "$(date +%s)-$RANDOM" > "$POKE"; done ) &
+  NOTIFY_PID=$!
+  trap '[[ "$(cut -d" " -f1 "$LOCK" 2>/dev/null)" == "$$" ]] && rm -f "$LOCK"; pkill -P $NOTIFY_PID 2>/dev/null; kill $NOTIFY_PID 2>/dev/null' EXIT
+fi
+# One build, its outcome told to the app (a relaunch tells it itself, before the new app starts).
+follow() {
+  if build; then
+    [[ $OUTCOME == launched || $OUTCOME == relaunched ]] || tell_app "$OUTCOME" "$POKE_ID"
+  else
+    tell_app failed "$POKE_ID"
+    echo "$(when) ✗ $(git -C "$SRC" rev-parse --short=8 HEAD) · build failed: ${ERR:-see $CACHE/build.log} · the last good app keeps running$(since_push)"
+  fi
+}
+follow
+HEAD_SEEN="$(head_now)" POKE_SEEN="$(poke_id)"
+echo "watching ${INPUTS[*]}, new commits and Update Now · Ctrl-C to stop (the app stays open)"
 while sleep 1; do
-  [[ -n "$(cd "$SRC" && find "${INPUTS[@]}" -type f -newer "$STAMP" -not -name '.*' -not -path '*/xcuserdata/*' 2>/dev/null | head -1)" ]] || continue
-  build || echo "✗ build failed; waiting for a change"
+  POKE_ID=""
+  p="$(poke_id)"; if [[ -n $p && $p != "$POKE_SEEN" ]]; then POKE_SEEN="$p" POKE_ID="$p"; fi
+  h="$(head_now)"
+  changed="$(cd "$SRC" && find "${INPUTS[@]}" -type f -newer "$STAMP" -not -name '.*' -not -path '*/xcuserdata/*' 2>/dev/null | head -1 || true)"
+  if [[ -n $changed || -n $POKE_ID ]]; then
+    HEAD_SEEN="$h"; [[ -n $POKE_ID ]] && echo "$(when) · Update Now"; [[ -n $POKE_ID ]] && POKE_ID=1
+    follow
+  elif [[ $h != "$HEAD_SEEN" ]]; then
+    # A commit that touches nothing the app is built from: said, not built.
+    HEAD_SEEN="$h"
+    echo "$(when) ✓ $(git -C "$SRC" rev-parse --abbrev-ref HEAD) $(git -C "$SRC" rev-parse --short=8 HEAD) · no app change · skipped$(since_push)"
+    tell_app skipped
+  fi
 done
