@@ -37,7 +37,7 @@ const st = () => L(() => {
     rootH: root ? root.getBoundingClientRect().height : null, editTop: !!(host && [...host.querySelectorAll('[role="tab"]')].some(t => /^Edit/.test(t.textContent))),
     canvas: !!q('[data-lumina="canvas"]'), strip: E ? E.strip(E.p()).map(g => g.items.length) : null,
     ecur: E ? E.state.cur : null, eundo: E ? E.state.undo.length : null, ev: E && E.p() ? E.val('ev') : null,
-    tileF: img ? img.style.filter : null, dot: !!(tile && tile.querySelector('[data-lumina="edited"]')), flush: typeof l.flushKeys === 'function' };
+    tileF: img ? img.style.filter : null, edSrc: (e => e ? e.getAttribute('src') : null)(tile && tile.querySelector('[data-lumina="edited-tile"]')), dot: !!(tile && tile.querySelector('[data-lumina="edited"]')), flush: typeof l.flushKeys === 'function' };
 });
 
 // ——— the grid: Open · Pick · Export, no Edit tab
@@ -69,9 +69,11 @@ await snap(page, '2b-edit-slider');
 
 // ——— Esc: the grid is back on the same tile, the look on it, no Pick undo step
 await key('Escape', 1200);
-const b1 = await st();
+let b1 = await st();
+for (let k = 0; k < 40 && !b1.edSrc; k++) { await wait(50); b1 = await st(); }
 ok(b1.view === 'cull' && b1.cur === g0.cur && !b1.large, 'Esc brings the grid back on the same tile', { view: b1.view, cur: b1.cur, was: g0.cur });
-ok(b1.tileF && /brightness\(1\.\d+\)/.test(b1.tileF) && b1.dot && b1.edited.includes(g0.cur), 'the tile shows the look (brightness up) and the edited dot', { tileF: b1.tileF, dot: b1.dot, edited: b1.edited });
+// With the Mac the tile shows its render of the look over the original (Sort's edited tiles, sort-edited.mjs), not the CSS stand-in.
+ok(b1.edSrc && /base=jpeg/.test(b1.edSrc) && /look=[^&]*ev%3A%2B/.test(b1.edSrc) && !/brightness/.test(b1.tileF || '') && b1.dot && b1.edited.includes(g0.cur), 'the tile shows the look (the Mac\'s render, exposure up) and the edited dot', { edSrc: b1.edSrc, tileF: b1.tileF, dot: b1.dot, edited: b1.edited });
 ok(b1.undo === g0.undo, 'leaving Edit is not a Pick undo step', [g0.undo, b1.undo]);
 const last = bridge.canvas.layouts[bridge.canvas.layouts.length - 1];
 ok(last && last.visible === false && !(await st()).canvas, 'the last canvasLayout hides the canvas; no Edit canvas element is left', last);

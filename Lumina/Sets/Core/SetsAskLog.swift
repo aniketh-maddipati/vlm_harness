@@ -12,7 +12,7 @@ import Foundation
 enum SetsAskLog {
     static let file = "asks.jsonl", older = "asks.1.jsonl"
     /// Debug: every shoot's lines in one more file beside `shoots/` (the stream's learn-at-once store: worked asks become
-    /// examples in any shoot, ⇧⌘/ notes become labels; `SetsAskExamples.useLearned` / `labels`), rotated at `learnedCap`.
+    /// examples in any shoot, ⌥⌘/ notes become labels; `SetsAskExamples.useLearned` / `labels`), rotated at `learnedCap`.
     static let learned = "asks-learned.jsonl", learnedOlder = "asks-learned.1.jsonl", learnedCap = 1024 * 1024
     /// The most a shoot's current log holds before it is rotated.
     static let cap = 256 * 1024
@@ -21,7 +21,7 @@ enum SetsAskLog {
     /// What the next move was. `none`: 10 s passed after an ask that was not applied; `left`: the page went away first.
     /// Debug builds watch 30 s and say it the owner's way (2026-12-03): acted (kept or rejected inside the result, or opened
     /// Edit), refined (a follow-up stacked on it), undone (⌘Z or esc within 10 s), retyped (a new ask sharing at least half
-    /// its words), ignored, wrong (⇧⌘/: the owner said so).
+    /// its words), ignored, wrong (⌥⌘/: the owner said so).
     static let outcomes: Set<String> = ["kept", "undo", "esc", "retyped", "none", "left", "acted", "refined", "undone", "ignored", "wrong", "open"]
     static let maxCard = 6000
     static let maxText = 400, maxWhy = 200, maxParsed = 4096, maxFixes = 16, maxWord = 64, maxOps = 4096, maxLooks = 8192
@@ -71,7 +71,7 @@ enum SetsAskLog {
         // rephrase, recorded for the first wording) and the planner's shadow answer (Debug: what it would have done; never run)
         if let l = body["label"] as? String, labels.contains(l) { r["label"] = l }
         if let v = body["via"] as? String, v == "rephrase" || v == "flag" { r["via"] = v }
-        // Debug's fuller record: the ask's own id (a later ⇧⌘/ line names it), the shoot (a hash of its id, never its name),
+        // Debug's fuller record: the ask's own id (a later ⌥⌘/ line names it), the shoot (a hash of its id, never its name),
         // the paths that answered, ms per stage, the keystroke counts, how the result showed, the owner's flag and note
         if let i = body["id"] as? String, i.count <= 16, i.allSatisfy({ $0.isLetter || $0.isNumber }) { r["id"] = i }
         if let h = body["shoot"] as? String, h.count <= 16, h.allSatisfy({ $0.isHexDigit }) { r["shoot"] = h }

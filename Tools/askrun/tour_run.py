@@ -8,10 +8,10 @@
 The app (SetsTourRunner.swift, Debug only) walks live-loop's 17 steps through the page's own handlers, snapshots its web view
 after each one and takes every decision back. No key events, no screen: the window may be behind others or on another Space.
 `notifyutil -s/-p <bundle id>.tour` starts it (the state value is the sha8, which names the run); the result comes back through
-the unified log (`tour <id> i/n <part>`). The app is sandboxed and its container is closed to this process, so it writes the PNGs
+the unified log (`tour <id> i/n <part>`, read back with `log show`). The app is sandboxed and its container is closed to this process, so it writes the PNGs
 and tour.json to its own system cache folder (`getconf DARWIN_USER_CACHE_DIR`/<bundle id>/tour/<sha8>/), which this copies.
 """
-import argparse, json, os, plistlib, shutil, subprocess, sys, threading, time
+import argparse, json, os, plistlib, shutil, subprocess, sys, time
 
 SUBSYSTEM = 'com.aniketh.lumina'
 PRED = f'subsystem == "{SUBSYSTEM}" AND eventMessage BEGINSWITH "tour "'
@@ -53,42 +53,36 @@ def assemble(messages, rid):
     return None
 
 
-def run_tour(bundle_id, sha8, timeout):
-    proc = subprocess.Popen(['/usr/bin/log', 'stream', '--style', 'ndjson', '--predicate', PRED], stdout=subprocess.PIPE, text=True)
-    msgs, lock = [], threading.Lock()
+def log_lines(since):
+    out = subprocess.run(['/usr/bin/log', 'show', '--start', since, '--style', 'ndjson', '--predicate', PRED], capture_output=True, text=True).stdout
+    msgs = []
+    for line in out.splitlines():
+        try:
+            msgs.append(json.loads(line).get('eventMessage', ''))
+        except ValueError:
+            pass
+    return msgs
 
-    def reader():
-        for line in proc.stdout:
-            try:
-                m = json.loads(line).get('eventMessage', '')
-            except ValueError:
-                continue
-            with lock:
-                msgs.append(m)
-    threading.Thread(target=reader, daemon=True).start()
-    time.sleep(1.5)  # the stream is listening
+
+def run_tour(bundle_id, sha8, timeout):
+    # `log show` from the moment it was asked, every 2 s (a `log stream` into a pipe holds short lines back)
+    since = time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(time.time() - 1))
     name = bundle_id + '.tour'
     subprocess.run(['notifyutil', '-s', name, str(int(sha8, 16))], check=True)
     subprocess.run(['notifyutil', '-p', name], check=True)
     t0, started = time.time(), False
-    try:
-        while time.time() - t0 < timeout:
-            time.sleep(0.5)
-            with lock:
-                cur = list(msgs)
-            if not started:
-                started = any(m == f'tour {sha8} start' for m in cur)
-                if not started and time.time() - t0 > 15:
-                    sys.exit('tour_run: the app did not start the tour in 15 s (a Debug build with the tour, Pick showing a shoot?)')
-                continue
-            got = assemble(cur, sha8)
-            if got is not None:
-                return got
-            print(f'\r  tour {sha8}: {int(time.time() - t0)} s', end='', file=sys.stderr, flush=True)
-        sys.exit(f'tour_run: no result in {timeout} s')
-    finally:
-        proc.terminate()
-        print('', file=sys.stderr)
+    while time.time() - t0 < timeout:
+        time.sleep(2)
+        cur = log_lines(since)
+        started = started or f'tour {sha8} start' in cur
+        if not started and time.time() - t0 > 15:
+            sys.exit('tour_run: the app did not start the tour in 15 s (a Debug build with the tour, Pick showing a shoot?)')
+        got = assemble(cur, sha8)
+        if got is not None:
+            print('', file=sys.stderr)
+            return got
+        print(f'\r  tour {sha8}: {int(time.time() - t0)} s', end='', file=sys.stderr, flush=True)
+    sys.exit(f'tour_run: no result in {timeout} s')
 
 
 def main():
