@@ -190,7 +190,7 @@ export class Bridge {
   async serve(msg) {
     const { op } = msg; this.calls.push(op); (this.last = this.last || {})[op] = msg;
     // A Release app (bridge.release): the Debug-only ops are not there, so the call fails as an unknown op does in SetsBridge.
-    if (this.release && ['askModel', 'askLocate', 'askIndex', 'askPlanLoRA', 'askPlanWarm', 'askLabels', 'signals', 'signalsQuery'].includes(op)) { (this.refused = this.refused || []).push(op); throw new Error('unknown op ' + op); }
+    if (this.release && ['askModel', 'askLocate', 'askIndex', 'askPlanLoRA', 'askPlanWarm', 'askLabels', 'signals', 'signalsQuery', 'facesFill'].includes(op)) { (this.refused = this.refused || []).push(op); throw new Error('unknown op ' + op); }
     switch (op) {
       case 'ready': this.readyMsg = msg; return !(msg.missing && msg.missing.length);
       case 'recents': return this.index.map(s => ({ id: s.id, d: s.d, n: s.n, dec: s.dec || 0, kp: s.kp || 0, last: s.last || '', where: s.path }));
@@ -235,7 +235,7 @@ export class Bridge {
       case 'near': {
         (this.nears = this.nears || []).push({ a: msg.a, b: msg.b });
         const okP = q => q && q.p && +q.o > 0 && +q.l > 0 && this.resolve(q.p) && !this.gone.has(q.p.split('/')[0]);
-        return okP(msg.a) && okP(msg.b) ? (msg.a.p === msg.b.p ? 0 : 0.25) : null;
+        return okP(msg.a) && okP(msg.b) ? (msg.a.p === msg.b.p ? 0 : this.nearOf ? this.nearOf(msg.a.p, msg.b.p) : 0.25) : null;   // bridge.nearOf(relA, relB): a test's own distances
       }
       // SetsTags (Debug builds): what Vision says is in each preview named. Here: from the table a test
       // sets (bridge.tags = {rel: {labels, faces, text}}), null for a photo it does not name.
@@ -253,6 +253,19 @@ export class Bridge {
         if (this.facesDelayMs) await new Promise(r => setTimeout(r, this.facesDelayMs));
         if (!q || !q.p || !this.resolve(q.p) || this.gone.has(q.p.split('/')[0])) return null;
         return (this.faces && this.faces[q.p]) || [];
+      }
+      // SetsFaces.fill (Debug builds): items start the fill, hold holds it, since answers what landed after seq. Here: every
+      // readable item is measured at once (or bridge.fillRate photos per answer), faces from bridge.eyes = {rel: [{box, eyes, quality}]}
+      // (none: no face); every ask is kept in bridge.fillAsks.
+      case 'facesFill': {
+        (this.fillAsks = this.fillAsks || []).push(msg);
+        const F = this.fill || (this.fill = { items: [], done: new Map(), seq: 0 });
+        if (Array.isArray(msg.items)) F.items = msg.items.filter(q => q && q.p && this.resolve(q.p) && !this.gone.has(q.p.split('/')[0]));
+        const held = +msg.hold > 0 && (this.fillHolds = (this.fillHolds || 0) + 1);
+        if (!held || !this.fillHonoursHold) { let n = this.fillRate ?? Infinity; for (const q of F.items) { if (n <= 0) break; if (!F.done.has(q.p)) { F.done.set(q.p, ++F.seq); n--; } } }
+        const since = msg.since == null ? Infinity : +msg.since, photos = {};
+        for (const [p, k] of F.done) if (k > since) photos[p] = (this.eyes && this.eyes[p]) || [];
+        return { measured: F.items.filter(q => F.done.has(q.p)).length, total: F.items.length, running: F.items.some(q => !F.done.has(q.p)), seq: F.seq, photos };
       }
       // SetsMasks: the selections found in a photo's preview, null when it can't be read. Here: a
       // subject and the background for any readable preview.
@@ -348,7 +361,7 @@ export class Bridge {
         const rows = items.slice(0, Math.ceil(items.length / 2)).map(q => ({ path: q.p, of: 'subject', values: { sharp: 0.82 }, focus: 'on', highlights: 'none' }));
         return { rows, passed: rows.length, failed: 0, without: 0, unknown: 0, measured: rows.length, total: items.length };
       }
-      case 'ingestStats': return { workers: 4, inFlight: 0, maxInFlight: 4, heads: 0, previews: 0, largestRead: 0, opensAfterGone: 0, failures: 0, gone: [...this.gone] };
+      case 'ingestStats': return { workers: 4, inFlight: 0, maxInFlight: 4, heads: 0, previews: 0, largestRead: 0, sensorReads: 0, largestSensorRead: 0, opensAfterGone: 0, failures: 0, gone: [...this.gone] };
       case 'setPrefs': this.prefs = msg.prefs; return true;
       case 'reveal': this.revealed.push(msg.path); return true;
       case 'cullCard': return false;
