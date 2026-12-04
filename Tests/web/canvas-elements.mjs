@@ -24,9 +24,9 @@ const see = sel => L(sel => { const n = document.querySelector(sel); if (n) n.sc
 const blur = () => L(() => document.activeElement && document.activeElement.blur());
 
 // 1. the catalogue and the checker
-ok(JSON.stringify(await L(() => window.luminaCanvas.elements())) === JSON.stringify(['caption', 'pill', 'badge', 'pane', 'compare']), 'the catalogue lists what is built: caption, pill, badge, pane, compare');
+ok(JSON.stringify(await L(() => window.luminaCanvas.elements())) === JSON.stringify(['caption', 'pill', 'badge', 'pane', 'compare', 'ba', 'loupe', 'ask', 'shelf', 'pile', 'bin', 'scrub', 'pending']), 'the catalogue lists what is built: caption, pill, badge, pane, compare, ba, loupe, ask, shelf, pile, bin, scrub, pending');
 const no = [[{ kind: 'balloon', at: ids[0] }, /not on the catalogue: balloon/], [{ kind: 'caption', at: ids[0], text: 'x', n: 3 }, /a caption takes no n/], [{ kind: 'caption', at: ids[0] }, /a caption needs text/],
-  [{ kind: 'pill', at: ids[0] }, /a pill needs n or text/], [{ kind: 'pill', at: 'nope', n: 1 }, /nothing at nope/], [{ kind: 'pill', at: ids[0], n: 1, colour: 'red' }, /el takes no colour/], [{ at: ids[0], text: 'x' }, /el needs kind/], [{ kind: 'caption', at: ids[0], text: 7 }, /text is not str/], [{ kind: 'badge', at: ids[0] }, /a badge needs n/], [{ kind: 'badge', at: 'row:' + ids[0], n: 2 }, /a badge goes on a photo or a stack/], [{ kind: 'badge', at: ids[0], n: 2, text: 'x' }, /a badge takes no text/], [{ kind: 'pane' }, /a pane needs ids/], [{ kind: 'pane', ids: ['nope'] }, /a pane needs photos/], [{ kind: 'pane', ids: [ids[0]], at: ids[0] }, /a pane takes no at/], [{ kind: 'compare', ids: [ids[0]] }, /compare takes 2 to 4/], [{ kind: 'compare', ids: ids.slice(0, 5) }, /compare takes 4 at most/]];
+  [{ kind: 'pill', at: ids[0] }, /a pill needs n or text/], [{ kind: 'pill', at: 'nope', n: 1 }, /nothing at nope/], [{ kind: 'pill', at: ids[0], n: 1, colour: 'red' }, /el takes no colour/], [{ at: ids[0], text: 'x' }, /el needs kind/], [{ kind: 'caption', at: ids[0], text: 7 }, /text is not str/], [{ kind: 'badge', at: ids[0] }, /a badge needs n/], [{ kind: 'badge', at: 'row:' + ids[0], n: 2 }, /a badge goes on a photo or a stack/], [{ kind: 'badge', at: ids[0], n: 2, text: 'x' }, /a badge takes no text/], [{ kind: 'pane' }, /a pane needs ids/], [{ kind: 'pane', ids: ['nope'] }, /a pane needs photos/], [{ kind: 'pane', ids: [ids[0]], at: ids[0] }, /a pane takes no at/], [{ kind: 'compare', ids: [ids[0]] }, /compare takes 2 to 4/], [{ kind: 'compare', ids: ids.slice(0, 5) }, /compare takes 4 at most/], [{ kind: 'ba', at: ids[0], look: 'warm' }, /shows the auto look/], [{ kind: 'ba', at: 'row:' + ids[0] }, /goes on a photo/], [{ kind: 'loupe', at: ids[0], on: 'toes' }, /a loupe looks at eyes/], [{ kind: 'loupe', at: ids[0], x: 0.2 }, /x and y together/], [{ kind: 'loupe', at: ids[0], z: 20 }, /z is not int:2..8/], [{ kind: 'ask', q: 'which?', choices: ['a'] }, /2 or 3 answers/], [{ kind: 'ask', q: 'which?', choices: ['a', 'b', 'c', 'd'] }, /2 or 3 answers/], [{ kind: 'ask', q: 'which?', choices: ['a', 'b'], then: { 0: [{ op: 'explode' }] } }, /then\[0\] is not a program/], [{ kind: 'ask', q: 'which?', choices: ['a', 'b'], at: ids[0] }, /a question takes no at/], [{ kind: 'pending', at: ids[0], job: 'j999' }, /no ask job j999/], [{ kind: 'pending', at: ids[0], then: { kind: 'ask' } }, /then is the element/]];
 for (const [o, re] of no) { const r = await el(o); ok(r && r.ok === false && re.test(r.why), 'refused: ' + JSON.stringify(o) + ' → ' + (r && r.why), r); }
 await wait(200);
 ok((await els()).length === 0 && (await nodes()).length === 0, 'a refused element draws nothing');
@@ -125,6 +125,117 @@ ok(await L(I => { const l = __lumina.logic(); return l.state.cur === I[6] || l.c
 if (REC) await wait(1500);
 await blur(); await key('Escape', 700);
 ok(await L(() => !document.querySelector('[data-kind="compare"]') && getComputedStyle(document.querySelector('[data-screen-label="1 Cull"]')).paddingRight === '0px'), 'esc: compare goes, the canvas is whole again');
+
+// 6e. before / after: on the photo's own tile, the right side the auto look; drag the line
+await see('[data-tile="' + ids[1] + '"]');
+r = await el({ kind: 'ba', id: 'w', at: ids[1] }); await wait(900);
+const ba = await L(I => { const n = document.querySelector('[data-kind="ba"]'), t = document.querySelector('[data-tile="' + I[1] + '"]'); if (!n) return null; const a = n.getBoundingClientRect(), b = t.getBoundingClientRect(), im = n.querySelector('[data-lumina="el-after"]');
+  return { dx: Math.abs(a.x - b.x), dy: Math.abs(a.y - b.y), dw: Math.abs(a.width - b.width), dh: Math.abs(a.height - b.height), look: n.dataset.look, clip: im.style.clipPath, split: n.dataset.split, txt: n.textContent }; }, ids);
+ok(r.ok && r.crumb === 'before / after' && ba && ba.dx < 2 && ba.dy < 2 && ba.dw < 2 && ba.dh < 2 && ba.split === '50' && /before/.test(ba.txt) && /after/.test(ba.txt), 'before / after lies on its photo, split in the middle, labelled', ba);
+ok(ba && typeof ba.look === 'string' && ba.look.length > 0, 'the after side carries the auto look (' + (ba && ba.look) + ')', ba);
+const hb = await L(() => { const h = document.querySelector('[data-lumina="el-wipe"]').getBoundingClientRect(); return { x: h.x + h.width / 2, y: h.y + h.height / 2, w: document.querySelector('[data-kind="ba"]').getBoundingClientRect().width, x0: document.querySelector('[data-kind="ba"]').getBoundingClientRect().x }; });
+await page.mouse.move(hb.x, hb.y); await page.mouse.down(); await page.mouse.move(hb.x0 + hb.w * 0.25, hb.y, { steps: 6 }); await page.mouse.up(); await wait(300);
+ok(await L(() => document.querySelector('[data-kind="ba"]').dataset.split) === '25', 'dragging the line moves the split', await L(() => document.querySelector('[data-kind="ba"]').dataset.split));
+if (REC) await wait(1200);
+
+// 6f. loupe: a circle on the spot, z times; a spot not found says so and looks at the centre
+await blur(); await key('Escape', 400);
+r = await el({ kind: 'loupe', id: 'lp', at: ids[1], x: 0.3, y: 0.4, z: 4 }); await wait(500);
+const lp = await L(I => { const n = document.querySelector('[data-kind="loupe"]'), t = document.querySelector('[data-tile="' + I[1] + '"]').getBoundingClientRect(); if (!n) return null; const a = n.getBoundingClientRect(), im = n.querySelector('img'), ir = im.getBoundingClientRect();
+  return { cx: a.x + a.width / 2, cy: a.y + a.height / 2, sx: t.x + 0.3 * t.width, sy: t.y + 0.4 * t.height, D: a.width, inside: a.x >= t.x - 1 && a.right <= t.right + 1 && a.y >= t.y - 1 && a.bottom <= t.bottom + 1, iw: ir.width, tw: t.width, spotX: ir.x + 0.3 * ir.width, spotY: ir.y + 0.4 * ir.height, z: n.textContent }; }, ids);
+ok(r.ok && lp && lp.inside && Math.abs(lp.cx - lp.sx) <= 2 && Math.abs(lp.cy - lp.sy) <= 2 && Math.abs(lp.iw - 4 * lp.tw) <= 2 && Math.abs(lp.spotX - lp.cx) <= 2 && Math.abs(lp.spotY - lp.cy) <= 2 && /4×/.test(lp.z), 'the loupe sits on the spot inside its tile, the photo 4× under it with the spot at its middle', lp);
+r = await el({ kind: 'loupe', id: 'lp', at: ids[1], on: 'eyes' }); await wait(500);
+ok(r.ok && await L(() => document.querySelector('[data-kind="loupe"]').dataset.spot) === 'no eyes found · centre', 'no face measured: the loupe says so and looks at the centre', await L(() => document.querySelector('[data-kind="loupe"]').textContent));
+if (REC) await wait(1200);
+await blur(); await key('Escape', 400);
+ok((await nodes()).length === 0, 'esc takes the wipe and the loupe away');
+
+// 6g. the question card: top of the side column, the canvas narrowed beside it; ⏎ takes the first answer, 2 the second, each answer's program one ⌘Z; esc drops it
+await L(() => { window.__elAns = []; window.addEventListener('luminaElAnswer', e => window.__elAns.push(e.detail)); });
+const kept = I => L(I => I.map(id => __lumina.logic().state.marks[id] === 'keep'), I);
+const Q = { kind: 'ask', q: 'Keep one per burst, or every sharp one?', choices: ['one per burst', 'every sharp one'], then: { 0: [{ op: 'keep', ids: [ids[0]] }], 1: [{ op: 'keep', ids: [ids[1]] }, { op: 'keep', ids: [ids[2]] }] } };
+r = await el(Q); await wait(700);
+const qc = await L(() => { const n = document.querySelector('[data-kind="ask"]'), sc = document.querySelector('[data-screen-label="1 Cull"]'); if (!n) return null; const a = n.getBoundingClientRect(), b = sc.getBoundingClientRect(), T = [...document.querySelectorAll('[data-tile]')].map(t => t.getBoundingClientRect());
+  return { right: Math.abs(a.right - (b.right - 6)) <= 3, top: Math.abs(a.y - (b.y + 8)) <= 3, pad: getComputedStyle(sc).paddingRight, under: T.filter(t => t.right > a.x + 1 && t.left < a.right && t.bottom > a.y && t.top < a.bottom).length, btn: [...n.querySelectorAll('[data-choice]')].map(b => b.textContent) }; });
+ok(r.ok && /^asks · Keep one per burst/.test(r.crumb) && qc && qc.right && qc.top && qc.pad === '232px' && qc.under === 0 && qc.btn.length === 2 && /^one per burst⏎$/.test(qc.btn[0]) && /^every sharp one2$/.test(qc.btn[1]), 'the question sits at the top right, the canvas narrowed beside it, answers with their keys', [r, qc]);
+await blur(); await key('Enter', 700);
+ok(!(await els()).some(e => e.kind === 'ask') && JSON.stringify(await kept([ids[0], ids[1]])) === '[true,false]' && (await L(() => window.__elAns))[0].i === 0, '⏎ takes the first answer: its program ran, the card went, the asker was told', [await els(), await kept([ids[0], ids[1]])]);
+await key('Meta+z', 600);
+ok(JSON.stringify(await kept([ids[0]])) === '[false]' && !(await els()).some(e => e.kind === 'ask'), '⌘Z undoes the answer (the card stays gone)', await kept([ids[0]]));
+await el(Q); await wait(500); await blur(); await key('Digit2', 700);
+ok(JSON.stringify(await kept([ids[0], ids[1], ids[2]])) === '[false,true,true]', '2 takes the second answer: both its keeps', await kept([ids[0], ids[1], ids[2]]));
+await key('Meta+z', 600);
+ok(JSON.stringify(await kept([ids[1], ids[2]])) === '[false,false]', 'one ⌘Z undoes the whole answer', await kept([ids[1], ids[2]]));
+await el(Q); await el({ kind: 'pane', ids: [ids[3], ids[4]], title: 'these' }); await wait(700);
+const qp = await L(() => { const a = document.querySelector('[data-kind="ask"]').getBoundingClientRect(), p = document.querySelector('[data-kind="pane"]').getBoundingClientRect(); return { below: p.y >= a.bottom + 4, x: Math.abs(p.x - a.x) <= 1 }; });
+ok(qp.below && qp.x, 'a pane shown with the question sits under it in the side column', qp);
+if (REC) await wait(1500);
+await blur(); await key('Escape', 600);
+ok((await els()).length === 0 && JSON.stringify(await kept([ids[0], ids[1]])) === '[false,false]', 'esc drops the question and the pane; nothing ran', await els());
+
+// 6h. pending: a dashed place and "measuring…" while an ask job runs; when it ends, the element it waited for takes its place
+await see('[data-tile="' + ids[2] + '"]');
+const jid = await L(() => __lumina.logic().jbAdd({ q: 'eyes closed', kind: 'find' }).id);
+r = await el({ kind: 'pending', id: 'pd', at: ids[2], text: 'finding eyes…', job: jid, then: { kind: 'badge', at: ids[2], n: 2 } }); await wait(500);
+const pd = await L(I => { const n = document.querySelector('[data-kind="pending"]'), t = document.querySelector('[data-tile="' + I[2] + '"]').getBoundingClientRect(); if (!n) return null; const a = n.getBoundingClientRect(); return { on: Math.abs(a.x - t.x) < 2 && Math.abs(a.width - t.width) < 2, txt: n.textContent, dash: getComputedStyle(n).borderTopStyle }; }, ids);
+ok(r.ok && pd && pd.on && pd.txt === 'finding eyes…' && pd.dash === 'dashed', 'pending: a dashed outline on the photo and its words', pd);
+await L(J => { const l = __lumina.logic(), j = l.jbAll().find(x => x.id === J); j.state = 'done'; j.n = 2; l.jbEmit('done', j); }, jid); await wait(700);
+const af = await els();
+ok(af.length === 1 && af[0].id === 'pd' && af[0].kind === 'badge' && (await nodes()).find(n => n.id === 'pd' && n.kind === 'badge' && n.t === '2 good'), 'the job ended: the badge it waited for takes its place (same id)', af);
+if (REC) await wait(1200);
+await blur(); await key('Escape', 400);
+
+// 6i. shelf, pile and bin: the side column's holders, stacked under each other; + puts the cursor's photo in, elPut a list; a bin keeps or marks not kept as it takes
+for (const [o, re] of [[{ kind: 'bin', id: 'b' }, /a bin needs does/], [{ kind: 'bin', does: 'delete' }, /a bin keeps, marks not kept, or collects/], [{ kind: 'shelf', ids: [ids[0]] }, /a shelf needs name/], [{ kind: 'shelf', name: 'x', ids: ['nope'] }, /none of these photos are here/]]) { const r = await el(o); ok(r && r.ok === false && re.test(r.why), 'refused: ' + JSON.stringify(o) + ' → ' + (r && r.why), r); }
+await L(P => new Promise(res => { const l = __lumina.logic(); l.cvRun([{ op: 'el', kind: 'shelf', id: 'sh', name: 'for the album', ids: [P[0], P[1]] }, { op: 'el', kind: 'pile', id: 'pl', name: 'maybe', ids: [P[3], P[4], P[5]] }, { op: 'el', kind: 'bin', id: 'b', does: 'keep' }], x => { l.undoJoin(x.u0, 'ask: holders'); res(); }); }), ids); await wait(700);
+const hc = await L(() => ['shelf', 'pile', 'bin'].map(k => { const n = document.querySelector('[data-kind="' + k + '"]'); if (!n) return null; const a = n.getBoundingClientRect(); return { k, x: a.x, y: a.y, b: a.bottom, n: n.querySelector('[data-lumina="el-count"]').textContent, im: n.querySelectorAll('img').length }; }));
+const pad = await L(() => __lumina.logic().elPad()), cw = await L(() => document.querySelector('[data-screen-label="1 Cull"]').getBoundingClientRect().right);
+ok(hc.every(Boolean) && hc[0].y < hc[1].y && hc[0].b <= hc[1].y && hc[1].b <= hc[2].y && hc.every(c => Math.abs(c.x - hc[0].x) <= 1 && c.x >= cw - pad) && hc[0].n === '2' && hc[0].im === 2 && hc[1].n === '3' && hc[2].n === '0', 'shelf, pile, bin stacked in the side column with their counts, the canvas narrowed beside them', [hc, pad, cw]);
+ok((await over()).length === 0, 'no photo under the side column');
+await L(I => __lumina.logic().setState({ cur: I[6] }), ids); await wait(200);
+await L(() => document.querySelector('[data-kind="shelf"] [data-lumina="el-put"]').click()); await wait(500);
+ok((await els()).find(e => e.id === 'sh').ids.length === 3 && await L(() => document.querySelector('[data-kind="shelf"] [data-lumina="el-count"]').textContent) === '3', '+ puts the photo under the cursor on the shelf');
+await blur(); await key('Meta+z', 500);
+ok((await els()).find(e => e.id === 'sh').ids.length === 2, '⌘Z takes it off the shelf again');
+r = await L(I => window.luminaCanvas.elPut('b', [I[6], I[7]]), ids); await wait(500);
+ok(r.ok && r.n === 2 && JSON.stringify(await kept([ids[6], ids[7]])) === '[true,true]' && await L(() => document.querySelector('[data-kind="bin"] [data-lumina="el-count"]').textContent) === '2', 'a keep bin keeps what is put in it (elPut, the seam a drop calls)', r);
+await key('Meta+z', 500);
+ok(JSON.stringify(await kept([ids[6], ids[7]])) === '[false,false]' && (await els()).find(e => e.id === 'b').ids.length === 0, 'one ⌘Z takes both out of the bin and undoes their keeps');
+r = await L(() => window.luminaCanvas.elPut('nope', []));
+ok(r.ok === false && /no shelf, pile or bin nope/.test(r.why), 'elPut into nothing is refused', r);
+if (REC) await wait(1200);
+await L(() => document.querySelector('[data-kind="pile"] [data-lumina="el-walk"]').click()); await wait(600);
+const tv = await L(() => window.luminaCanvas.viewNow());
+ok(tv && tv.kind === 'strip' && JSON.stringify(tv.ids) === JSON.stringify([ids[3], ids[4], ids[5]]), 'a click on the pile walks through it one at a time', tv);
+if (REC) await wait(1200);
+await blur(); await key('Escape', 500);
+ok(!(await L(() => window.luminaCanvas.viewNow())) && (await els()).length === 3, 'esc leaves the walk first, the holders stay');
+await key('Escape', 500);
+ok((await els()).length === 0 && await L(() => __lumina.logic().elPad()) === 0, 'esc again takes them away, the canvas full width again');
+
+// 6j. the scrubber: ticks under a stack's cover, one per frame in time order; sliding across shows that frame on the cover in place; a click goes to it
+const stk = await L(() => { const l = __lumina.logic(), g = Object.values(l.data.G).find(g => g.frames.length > 2); return g ? { f: g.frames.map(f => f.id), pick: g.ranked[0].id, srcs: g.frames.map(f => f.lg || f.src) } : null; });
+const lone = await L(() => { const l = __lumina.logic(); return Object.values(l.data.G).find(g => g.frames.length === 1).frames[0].id; });
+r = await el({ kind: 'scrub', at: lone });
+ok(r.ok === false && /a scrubber goes on a stack/.test(r.why), 'a scrubber on a lone photo is refused', r);
+await see('[data-tile="' + stk.pick + '"]');
+r = await el({ kind: 'scrub', id: 'sc', at: stk.f[stk.f.length - 1] }); await wait(500);
+const sb = await L(P => { const n = document.querySelector('[data-kind="scrub"]'), t = document.querySelector('[data-tile="' + P + '"]').getBoundingClientRect(); if (!n) return null; const a = n.getBoundingClientRect(), T = [...n.querySelectorAll('[data-tick]')];
+  return { under: a.y >= t.bottom && a.y - t.bottom <= 6 && Math.abs(a.x - t.x) <= 1 && Math.abs(a.width - t.width) <= 1, h: a.height, ticks: T.map(x => x.dataset.tick), tall: T.map(x => x.offsetHeight), l: n.querySelector('[data-lumina="el-scrub-at"]').textContent, bar: (b => ({ x: b.x, y: b.y + b.height / 2, w: b.width }))(n.querySelector('[data-lumina="el-ticks"]').getBoundingClientRect()), t: { x: t.x, y: t.y, w: t.width, h: t.height } }; }, stk.pick);
+ok(r.ok && sb && sb.under && sb.h <= 20 && JSON.stringify(sb.ticks) === JSON.stringify(stk.f) && sb.tall[stk.f.indexOf(stk.pick)] > Math.min(...sb.tall) && /^\d+ frames/.test(sb.l), 'a scrubber: one tick per frame in time order under the stack\'s cover, the pick\'s taller', [r, sb, stk]);
+ok((await over()).length === 0, 'the scrubber covers no photo');
+const NF = stk.f.length; let seen = [];
+for (let i = 0; i < NF; i++) { await page.mouse.move(sb.bar.x + sb.bar.w * (i + 0.5) / NF, sb.bar.y); await wait(REC ? 450 : 120);
+  seen.push(await L(t => { const n = document.querySelector('[data-kind="scrub"]'), pk = n.querySelector('[data-lumina="el-peek"]'), a = pk.getBoundingClientRect(); return { at: n.dataset.at, src: pk.getAttribute('src'), shown: pk.style.display !== 'none', on: Math.abs(a.x - t.x) <= 1 && Math.abs(a.y - t.y) <= 1 && Math.abs(a.width - t.w) <= 1, l: n.querySelector('[data-lumina="el-scrub-at"]').textContent }; }, sb.t)); }
+ok(seen.every((v, i) => v.shown && v.on && v.at === String(i) && v.src === stk.srcs[i] && v.l.startsWith((i + 1) + ' / ' + NF)), 'sliding across shows each frame in turn on the cover, in place, with "i / N"', seen);
+await page.mouse.move(sb.bar.x, sb.bar.y - 300); await wait(200);
+ok(await L(() => document.querySelector('[data-kind="scrub"] [data-lumina="el-peek"]').style.display) === 'none', 'leaving the strip puts the cover back');
+await page.mouse.click(sb.bar.x + sb.bar.w * 1.5 / NF, sb.bar.y); await wait(500);
+const scCur = await L(() => __lumina.logic().state.cur);
+ok(scCur === stk.f[1] || scCur === await L(id => __lumina.logic().cellIdOf(id), stk.f[1]), 'a click on the second tick goes to the second frame', [scCur, stk.f[1]]);
+if (REC) await wait(1000);
+await blur(); await key('Escape', 400);
+ok(!(await els()).length, 'esc takes the scrubber away');
 
 // 7. chrome ≤ 10 %: a pill on every photo and a caption under every row
 await L(I => { I.forEach((id, k) => window.luminaCanvas.el({ kind: 'pill', at: id, n: k + 1, of: I.length })); }, ids);
