@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """One automatic training round of the ask planner on Tinker, from the owner's own asks (approved 2026-12-03; automatic
-rounds stop at $50 total, counted from the $13.9 spent before them).
+rounds stop at $50 total, counted from the $15.30 spent before them, per the Tinker console).
 
     TINKER_API_KEY=... python Tools/ask-planner/round.py --file ~/LuminaEvidence/asks/ready-3.jsonl [--dry-run]
 
@@ -29,7 +29,7 @@ RD = EV / 'rounds'
 LOOP = Path.home() / 'LuminaEvidence/loop'
 OFF = [Path.home() / 'LuminaEvidence/.tests-off', LOOP / 'rounds.off']
 PRICE = {'train': 0.737, 'prefill': 0.33, 'sample': 1.005}
-SPENT_BEFORE_ROUNDS = 13.9  # USD on Tinker before automatic rounds began (2026-12-03 session ledger)
+SPENT_BEFORE_ROUNDS = 15.30  # Tinker console, usage page 2026-12-04: $14.26 tokens + $1.04 storage (the session estimate was $13.9)
 FIRST = {'name': 's1-r16', 'state': 'tinker://01a97df9-7182-5f6c-bfb2-16bbd79476eb:train:0/weights/s1-r16-lr34-final-state',
          'held_gated': {'program': 51.3, 'unsafe': 6}, 'mlx': str(EV / 'mlx/s1-r16-4bit')}
 
