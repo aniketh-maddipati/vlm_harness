@@ -287,6 +287,13 @@ def cmd_run(argv):
         open(os.path.join(RUNS, ".suites-holder"), "w").write(f"'{name}' pid {os.getpid()} since {time.strftime('%H:%M:%S')} in {os.getcwd()}\n")
     env = dict(os.environ, LUMINA_GUARDED=name, LUMINA_GUARD_LIMIT=str(int(limit)))
     if suites: env["LUMINA_SUITES_HELD"] = str(os.getpid())
+    # A suite set runs at normal QoS (coordinator 2026-12-04): under `taskpolicy -b` or a Background launchd job the page
+    # got ~50 frames per ask and the timing suites (ask-typed) failed on time, not code. Out of Darwin's background band
+    # before the child starts (taskpolicy -B -p on itself leaves the thread in it); the child inherits that.
+    if suites and sys.platform == "darwin":
+        import ctypes
+        libc = ctypes.CDLL(None)
+        libc.setpriority(4, 0, 0); libc.setpriority(3, 0, 0)   # PRIO_DARWIN_PROCESS, PRIO_DARWIN_THREAD → 0
     if screen: env[HELD] = os.environ.get(HELD) or str(os.getpid())
     t0 = time.time()
     child = subprocess.Popen(native(command), env=env, start_new_session=True)
