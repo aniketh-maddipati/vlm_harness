@@ -125,7 +125,7 @@ const T = {
   afternoon: c => c.t >= '15:00' && c.t < '18:00', evening: c => c.t >= '18:00',
   kept: c => c.mark === 'keep', out: c => c.mark === 'out', maybe: c => c.mark === 'maybe', unmarked: c => !c.mark, notkept: c => c.mark !== 'keep',
   burst: c => ['14:05', '16:30', '20:10'].includes(c.t.slice(0, 5)),
-  red: c => c.hue === 0 || c.hue === 320, warm: c => c.hue >= 20 && c.hue <= 50, cool: c => c.hue >= 200 && c.hue <= 240,
+  red: c => c.hue === 0, pink: c => c.hue === 320, green: c => c.hue >= 90 && c.hue <= 150, warm: c => c.hue <= 50, cool: c => c.hue >= 200 && c.hue <= 240,
   words: c => !!(c.text && c.text.length), sky: c => c.tags.includes('sky'), outdoor: c => c.tags.includes('outdoor'), indoor: c => c.tags.includes('interior room')
 };
 const truth = w => { const ps = String(w).split(/\s*&\s*/).map(k => { const n = k.startsWith('!'), t = T[n ? k.slice(1) : k] || (x => (NOUN[k] || []).includes(CARD.indexOf(x))); if (!T[n ? k.slice(1) : k] && !NOUN[k]) throw new Error('no truth ' + k); return c => n ? !t(c) : t(c); });

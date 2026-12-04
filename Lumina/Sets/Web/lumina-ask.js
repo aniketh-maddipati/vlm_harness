@@ -84,6 +84,18 @@ const PICK={
     {k:'iso',v:[6400,1e9],w:['high iso','high-iso','noisy','noise','very noisy','iso noise','lots of noise','noisy ones','noisy shots']},
     {k:'iso',v:[0,200],w:['low iso','base iso','low-iso','clean iso']},
     {k:'flash',v:true,w:['flash','with flash','flash shots','flash on','flash fired','on camera flash','on-camera flash','used flash','bounce flash','strobe','strobes','speedlight','flashed','with the flash']},
+    /* colour (ask-capabilities 2026-12-03, the page's own measure: col.h, the share of the frame in each 30° hue; col.w, red minus blue) */
+    {k:'col',v:'red',w:['red','reds','red ones','in red','red photos','red dress','red dresses','red flowers','red outfit','with red','lots of red','something red','reddish']},
+    {k:'col',v:'orange',w:['orange','oranges','orange ones','orangey','with orange']},
+    {k:'col',v:'yellow',w:['yellow','yellows','yellow ones','with yellow','yellowish']},
+    {k:'col',v:'green',w:['green','greens','green ones','greenery','with green','lots of green','greenish']},
+    {k:'col',v:'blue',w:['blue','blues','blue ones','with blue','lots of blue','bluish','blue photos']},
+    {k:'col',v:'purple',w:['purple','purples','violet','lilac','lavender','with purple','purplish']},
+    {k:'col',v:'pink',w:['pink','pinks','pink ones','magenta','with pink','pinkish','fuchsia']},
+    {k:'col',v:'warm',w:['warm tones','warm toned','warm-toned','warm colours','warm colors','warm palette','warm ones','warm photos','warm shots','warm light','warm looking','warm','warmish','orange tones','amber','tungsten']},
+    {k:'col',v:'cool',w:['cool tones','cool toned','cool-toned','cool colours','cool colors','cold tones','cold colours','cold colors','blue tones','blue toned','blue-toned','cool ones','cool light','cold light','cool','cold','blueish','teal tones']},
+    {k:'col',v:'vivid',w:['colourful','colorful','vivid colours','vivid colors','lots of colour','lots of color','bright colours','bright colors','saturated ones','very colourful','very colorful','full of colour','full of color']},
+    {k:'col',v:'muted',w:['muted colours','muted colors','muted tones','washed out colours','washed out colors','desaturated','monochrome','black and white','b&w','b/w','grey tones','gray tones','colourless','colorless']},
     {k:'flash',v:false,w:['no flash','without flash','natural light','available light','ambient light','ambient','flash off']},
     {k:'is',v:'retake',w:['retakes','retake','near duplicates','near-duplicates','near dupes','almost identical','almost the same','similar frames','repeats','same shot','same shots']},
     {k:'is',v:'dark',w:['dark','low light','lowlight','the dark ones','very dark','really dark']},
@@ -846,6 +858,8 @@ function parse(text,ctx){
     if(nw&&prev&&prev.t==='verb'&&prev.k==='best'&&prev.n==null){ prev.n=nw; i++; continue; }
     if(wantsBy&&WORDS.group[w]){ prev.by=WORDS.group[w]; prev.byWord=w; i++; continue; }
     if(prev&&prev.t==='arr'&&prev.k==='order'&&prev.v==null&&WORDS.orderBy[w]){ prev.v=WORDS.orderBy[w]; i++; continue; }
+    if(prev&&prev.t==='arr'&&prev.k==='order'&&prev.v!=null&&WORDS.orderBy[w]===prev.v){ i++; continue; } // warmest wb, smiliest smiles: a second word for the same ranking
+    if(prev&&prev.t==='arr'&&prev.k==='order'&&prev.v==='warm'&&w==='white'&&words[i+1]==='balance'){ i+=2; continue; }
     if(prev&&prev.t==='arr'&&prev.k==='tie'&&(w==='by'||w==='on'||w==='with'||w==='using')&&WORDS.orderBy[words[i+1]]){ i+=2; continue; } // tiebreak by time: ties already go to the earlier frame
     if(w==='day'&&/^\d+$/.test(words[i+1]||'')){ scope({t:'scope',k:'day',v:+words[i+1],say:'day '+(+words[i+1])}); i+=2; continue; }
     if(/^day\d+$/.test(w)){ scope({t:'scope',k:'day',v:+w.slice(3),say:'day '+(+w.slice(3))}); i++; continue; }
@@ -919,7 +933,7 @@ const LIGHTW={golden:[-70,-5],blue:[-10,20]};
 const lightSpan=(ctx,v)=>ctx&&ctx.dusk?[ctx.dusk.at+LIGHTW[v][0],ctx.dusk.at+LIGHTW[v][1]]:null;
 // a photo's number for a ranking (rank by smiles, sort by iso, most people first); null: not measured, it goes last
 const RANK={smile:it=>it.face?it.face.smile!=null?it.face.smile:null:it.face===false?-1:null,faces:it=>it.faces!=null?it.faces:null,iso:it=>it.iso!=null?it.iso:null,fl:it=>it.fl!=null?it.fl:null,
-  fnum:it=>it.fnum!=null?it.fnum:null,exp:it=>it.exp!=null?it.exp:null,light:it=>it.lum!=null?it.lum:null,warm:it=>it.warm!=null?it.warm:null,
+  fnum:it=>it.fnum!=null?it.fnum:null,exp:it=>it.exp!=null?it.exp:null,light:it=>it.lum!=null?it.lum:null,warm:it=>it.col&&it.col.w!=null?it.col.w:it.warm!=null?it.warm:null,
   camera:it=>it.face?it.face.yaw!=null?-Math.abs(it.face.yaw):null:it.face===false?-999:null,eyes:it=>it.face&&it.face.eyes!=null?it.face.eyes:it.shut!=null?(it.shut?0:0.3):null,close:it=>it.face?it.face.a:it.face===false?0:null};
 const RANKSAY={sharp:'focus',smile:'smiles',faces:'people',iso:'ISO',fl:'focal length',fnum:'aperture',exp:'shutter',light:'brightness',warm:'warmth',camera:'eye contact',eyes:'open eyes',close:'face size'};
 const rank=(it,by)=>RANK[by]?RANK[by](it):null;
@@ -987,6 +1001,8 @@ function propose(items,by){ const key=by==='alike'?(it=>it.alike!=null?it.alike:
   return {ids:[...best.values()].map(x=>x.id),rows:seen.size,duds:dud.size}; }
 // a quality test answers true, false, or null (can't tell): null never matches, and a "not" never takes it either
 const Q3=(v,f)=>v==null?null:f(v);
+// colour: the 30° hue bins of col.h (0 = red around 0°), a colour said = that share of the frame or more; ranked warmth = the mean red minus blue (col.w)
+const COL={hue:{red:[0],orange:[1],yellow:[2],green:[3,4,5],blue:[7,8],purple:[9,10],pink:[11]},share:0.06,tones:0.2,vivid:0.35,muted:0.05}; // tones: warm = reds, oranges and yellows that much of the frame and more than greens and blues (cool the other way round)
 const FACE={camera:20,away:30,smile:0.6,close:0.05}; // degrees of yaw for at the camera / away, the Mac's smile number, the share of the frame a close-up's face takes
 const TEST={
   kind:(it,v)=>v==='photo'?it.kind!=='video':v==='phone'?/iphone|pixel|galaxy|phone/i.test(it.body||''):it.kind===v,
@@ -1018,6 +1034,9 @@ const TEST={
   fnum:(it,v)=>{ if(it.fnum==null) return null; if(v==='open'){ const m=/F\s?(\d+(?:\.\d+)?)/i.exec(it.lens||''); return m?it.fnum<=+m[1]+0.05:it.fnum<=2; } return it.fnum>=v[0]&&it.fnum<=v[1]; }, // wide open: the lens's own widest (its name says F1.8), else f/2 or wider
   exp:(it,v)=>it.exp==null?null:it.exp>=v[0]&&it.exp<=v[1],
   iso:(it,v)=>it.iso==null?null:it.iso>=v[0]&&it.iso<=v[1],
+  col:(it,v)=>{ const c=it.col; if(!c||!Array.isArray(c.h)) return null; const h=c.h, sum=a=>a.reduce((x,i)=>x+(h[i]||0),0), all=sum([0,1,2,3,4,5,6,7,8,9,10,11]);
+    const wm=sum([0,1,2]), cl=sum([6,7,8]), gr=sum([3,4,5]); if(v==='warm') return wm>=COL.tones&&wm>cl+gr; if(v==='cool') return cl>=COL.tones&&cl>wm; if(v==='vivid') return all>=COL.vivid; if(v==='muted') return all<COL.muted;
+    return COL.hue[v]?sum(COL.hue[v])>=COL.share:false; },
   flash:(it,v)=>it.flash==null?null:!!it.flash===v,
   time:(it,v)=>{ if(!it.date) return false; const d=new Date(it.date), m=d.getHours()*60+d.getMinutes(); return m>=v[0]&&m<v[1]; },
   text:(it,v,ctx)=>{ if(!Array.isArray(it.text)) return false; const R=readSet(ctx,v); return R?it.text.some(w=>R.has(fold(w))):it.text.some(w=>readAs(fold(w),v)); },
@@ -1033,7 +1052,8 @@ function matches(it,scope,ctx){
 const SAY={kind:{photo:'photos',video:'clips',raw:'RAW',jpeg:'JPEG',phone:'phone'},state:{new:'new',here:'already here',unread:'unreadable'},copy:{ok:'copied',bad:'not copied'},
   keep:{true:'kept',false:'not kept'},rest:{true:'the rest'},where:{row:'this row',stack:'this stack',selection:'selected',all:'everything'},has:{sky:'with sky',people:'with people',words:'with words'},is:{sharp:'sharp',soft:'soft',retake:'retakes',dark:'dark',bright:'bright',tall:'vertical',wide:'horizontal'},
   focus:{on:'in focus',behind:'focus missed'},hi:{blown:'blown',fixable:'blown, fixable',gone:'blown, gone'},sky:{blue:'blue sky',grey:'grey sky',white:'white sky',warm:'warm sky',dark:'dark sky'},eyes:{shut:'eyes shut',open:'eyes open'},cut:{off:'cut off'},expo:{lift:'needs a lift',clean:'clean lift',grain:'lift with grain',ok:'well exposed'},
-  dec:{out:'rejected',maybe:'maybes',none:'undecided'},face:{close:'close-ups'},gaze:{camera:'looking at the camera',away:'looking away'},smile:{smile:'smiling',nosmile:'not smiling'},light:{golden:'golden hour',blue:'blue hour'},flash:{true:'flash',false:'no flash'}};
+  dec:{out:'rejected',maybe:'maybes',none:'undecided'},face:{close:'close-ups'},gaze:{camera:'looking at the camera',away:'looking away'},smile:{smile:'smiling',nosmile:'not smiling'},light:{golden:'golden hour',blue:'blue hour'},flash:{true:'flash',false:'no flash'},
+  col:{red:'red',orange:'orange',yellow:'yellow',green:'green',blue:'blue',purple:'purple',pink:'pink',warm:'warm tones',cool:'cool tones',vivid:'colourful',muted:'muted colours'}};
 if(S&&S.say) Object.assign(SAY,S.say);
 // how many photos can't say for a quality chip (null), so "none in focus" is never read as "all out of focus"
 function cantTell(it,scope,ctx){ return scope.some(c=>QK.includes(c.k)&&TEST[c.k](it,c.v,ctx)===null); }
@@ -1058,7 +1078,7 @@ function resolve(st,items,ctx){
   let set=items.filter(it=>matches(it,st.scope,ctx));
   const E=st.arr&&st.arr.edge; if(E){ const byT=set.filter(it=>it.date).sort((a,b)=>a.date-b.date||a.id-b.id); if(E.min){ const all=items.filter(it=>it.date).map(it=>it.date), t1=Math.max(...all), t0=Math.min(...all), w=E.min*6e4; set=E.end==='first'?byT.filter(it=>it.date<t0+w):byT.filter(it=>it.date>t1-w); } else set=E.end==='first'?byT.slice(0,E.n):byT.slice(-E.n); steps.push({k:'edge',v:E,not:false,text:edgeSay(E),n:set.length}); } // the first photo of the night: by the clock
   // a measured word nobody has measured yet says so; it never quietly matches nothing
-  const field=c=>S&&S.field?S.field(c):c.k==='has'?(c.v==='words'?'text':c.v):c.k==='is'?(c.v==='retake'?null:c.v==='dark'||c.v==='bright'?'lum':c.v==='tall'||c.v==='wide'?'tall':'sharp'):c.k==='tag'?'tags':c.k==='text'?'text':c.k==='time'||c.k==='light'?'date':c.k==='ppl'?'faces':c.k==='face'||c.k==='gaze'||c.k==='smile'?'face':['fl','fnum','exp','iso','flash'].includes(c.k)?c.k:QK.includes(c.k)?'sig':null;
+  const field=c=>S&&S.field?S.field(c):c.k==='has'?(c.v==='words'?'text':c.v):c.k==='is'?(c.v==='retake'?null:c.v==='dark'||c.v==='bright'?'lum':c.v==='tall'||c.v==='wide'?'tall':'sharp'):c.k==='tag'?'tags':c.k==='text'?'text':c.k==='time'||c.k==='light'?'date':c.k==='ppl'?'faces':c.k==='face'||c.k==='gaze'||c.k==='smile'?'face':['fl','fnum','exp','iso','flash','col'].includes(c.k)?c.k:QK.includes(c.k)?'sig':null;
   const missing=[...new Set(st.scope.map(field).filter(f=>f&&!items.some(it=>it[f]!=null)))];
   if(st.arr&&st.arr.each==='row'&&(!st.verb||st.verb.k!=='best'||!st.verb.n)){ const P=propose(set), keep=new Set(P.ids); set=set.filter(it=>keep.has(it.id)); steps.push({k:'pick',v:'row',not:false,text:'best of each row',n:set.length}); } // the first pass: one proposed pick per row
   else if(st.verb&&st.verb.k==='best'&&!st.verb.n&&st.arr&&st.arr.each){ const top={}; // the sharpest of each stack; photos on their own are left as they are
@@ -1344,7 +1364,7 @@ function suggest(text,ctx){ ctx=ctx||{}; const P=parse(String(text||'').replace(
   q=q.replace(/\s{2,}/g,' ').trim(); const ok=q&&q!==String(text||'').trim()&&(known||Object.values(fix).some(Boolean));
   return ok?{q,word:U[0].w,to:fix[U[0].w]||null}:null; }
 
-return {rank,RANKSAY,FACE,duskOf,lightSpan,CVO,cvSay,judge,judgeWords,pickScore,propose,JUDGE,unknowns,WORDS,context,parse,paint,statement,matches,resolve,plan,glimpse,phrase,complete,chipText,arrSteps,clockOff,clauses,chain,unread,next,suggest};
+return {rank,RANKSAY,FACE,COL,duskOf,lightSpan,CVO,cvSay,judge,judgeWords,pickScore,propose,JUDGE,unknowns,WORDS,context,parse,paint,statement,matches,resolve,plan,glimpse,phrase,complete,chipText,arrSteps,clockOff,clauses,chain,unread,next,suggest};
 }
 // LuminaAsk is Pick's line, as before; LuminaAsk.surface('skim') is the same engine over clips, 'edit' over the look, 'export' over the Save and Export steps (each built once, when first asked for)
 const SURFACES={skim:SKIM,edit:EDIT,export:EXPORT}, BUILT={}, LuminaAsk=build(null);

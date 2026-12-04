@@ -711,6 +711,48 @@
 }
 },
 {
+"q": "pink",
+"fam": "colour",
+"want": {
+"where": "pink"
+}
+},
+{
+"q": "the green ones",
+"fam": "colour",
+"want": {
+"where": "green"
+}
+},
+{
+"q": "show me warm colours",
+"fam": "colour",
+"want": {
+"where": "warm"
+}
+},
+{
+"q": "cool toned photos",
+"fam": "colour",
+"want": {
+"where": "cool"
+}
+},
+{
+"q": "photos with lots of red",
+"fam": "colour",
+"want": {
+"where": "red"
+}
+},
+{
+"q": "sort by warmth",
+"fam": "colour",
+"want": {
+"first": "warm"
+}
+},
+{
 "q": "says congratulations",
 "fam": "text",
 "want": {

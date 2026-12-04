@@ -780,8 +780,8 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             return (found.map(\.dictionary), nil)
         case "faces":
             // The faces in one photo's preview, for the burst pass (every build): each face's box ([x, y, w, h], fractions of
-            // the upright photo from its top left), Vision's capture quality (0 … 1, as Vision gives it) and roll / yaw in
-            // degrees, largest first. An empty list for a photo with none; null when the preview can't be read. Nobody is
+            // the upright photo from its top left), Vision's capture quality (0 … 1, as Vision gives it), roll / yaw in
+            // degrees, eyes (how open) and smile (0.6 and over: Core Image calls it a smile), largest first. An empty list for a photo with none; null when the preview can't be read. Nobody is
             // recognised, no pixels are kept; the boxes are kept with the shoot (`faces.json`).
             guard let p = Self.ingestPreview(body["preview"]), let found = await faces.faces(p) else { return (NSNull(), nil) }
             saveFacesSoon()
