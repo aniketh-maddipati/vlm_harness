@@ -25,7 +25,7 @@ ROOT="$PWD"
 
 ALONE=" ask-speed "
 # Not suites: helpers the suites import, a public-site check, card makers.
-NOT_SUITES=" lib ask-lib mini-xml skim-export skim-layout make-shoot webkit-server skim-live catalogue-shots "
+NOT_SUITES=" lib ask-lib mini-xml skim-export skim-layout make-shoot webkit-server skim-live catalogue-shots canvas-elements-reel "
 
 JOBS=4 BASE="" ALL=0 DRY=0 LIST=0 LIMIT=1800 ONLY="" FIX=0 FILES=() REMOTE=""
 GNAME="${LUMINA_WEB_SUITES_NAME:-web-suites}"
