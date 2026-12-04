@@ -13,7 +13,8 @@ const keepTake = method('keepTake', 'keepTake(any) {'), keepApply = method('keep
 const tabKeepSave = method('tabKeepSave', 'tabKeepSave() {'), tabKeepLoad = method('tabKeepLoad', 'tabKeepLoad() {'), tabKeepDrop = method('tabKeepDrop', 'tabKeepDrop() {'), resumeDrop = method('resumeDrop', 'resumeDrop() {');
 // the stand-ins the tab keep reaches: the page's class constant and the tab's storage
 globalThis.window = globalThis.window || {};
-globalThis.Component = {TAB_KEEP:'lumina-skim-tab:keep', resumeGap:new Function('return function ' + extractMethod(src, 'resumeGap', 'static resumeGap(keys, found) {').replace(/^static /, ''))()};
+const stat = (name, head) => new Function('return function ' + extractMethod(src, name, head).replace(/^static /, ''))();
+globalThis.Component = {TAB_KEEP:'lumina-skim-tab:keep', RL:{music:0.9}, resumeGap:stat('resumeGap', 'static resumeGap(keys, found) {'), trNew:stat('trNew', 'static trNew() {'), trCopy:stat('trCopy', 'static trCopy(t) {')};   // a lane's track, kept with the session (TRACKS.md)
 const tab = new Map(); globalThis.sessionStorage = {getItem:k => tab.has(k) ? tab.get(k) : null, setItem:(k, v) => tab.set(k, String(v)), removeItem:k => tab.delete(k)};
 const clipKey = c => (c.name || '').toUpperCase() + '@' + (c.t || '').slice(0, 19);
 

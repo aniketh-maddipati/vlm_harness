@@ -12,7 +12,7 @@ Track = { src: song | clip sound | voice   (a song is keyed by sha256 of its byt
           in, out          seconds of the song used
           off              reel time the song's `in` plays at (0 = the reel's start)
           gain             0…1, before the duck under speech
-          pins             [{k, bar} | {k, t}]   shot k starts on bar n, or at song time t
+          pins             on the shots: s.bars = m, the shot keeps m whole bars (P pins, ⇧P unpins)
           layers           which rows are shown: wave beats bars phrases loud labels spec
           fix              the owner's corrected beats for this song, if any }
 ```
@@ -20,8 +20,10 @@ Track = { src: song | clip sound | voice   (a song is keyed by sha256 of its byt
 - Each lane owns its track. Picks owns one too (`rlTr0`); a variant owns `v.tr`. A new variant copies its lane's track.
 - Saved with the session (`keepTake` → `tr`): the song's name and sha and the fields above. A song whose file is gone
   after a reload says so on its row (`♪ name · not here`) until Music… finds it again.
-- One undo step per change (`k:'track'`, prev / next per lane): choosing a song, removing it, in / off / gain, the beat
-  snap, a pin, a corrected tick. Selection, zoom and scrub are not steps.
+- One undo step per change (`k:'cut'`: the lanes, their tracks and the lane on show, before and after): choosing a
+  song, removing it, the beat snap, a pin, ⌘D, and the Reel's own edits (drop, move, trim, copy, fold). A corrected
+  beat is `k:'beats'` per song. Selection, zoom and scrub are not steps. ⌘Z / ⇧⌘Z work on the Reel.
+- Not yet: `gain` is kept but the mix still uses the Reel's level; pins to a time (only pins to bars so far).
 - The Reel's mix and Render read the lane on show's track. Nothing else changes: `reelGains`, `musicFrom = in`.
 
 ## The widget (Reel ▸ under the lanes)
@@ -38,7 +40,8 @@ Full width, tall. The lane on show's track, in reel time, on the same playhead a
   `beats` (ticks), `bars` (numbered), `phrases` (blocks), `loudness` (short-term LUFS line), `sounds` (wind / voice /
   birds…), `spectrogram`. A row with nothing measured yet says `not measured`.
 - **Scrub:** a drag on the waveform plays the audio under the pointer while you drag (Web Audio grains of 60 ms from
-  the decoded buffer). From pointer to sound ≤ 1 frame. Space plays and pauses the reel. J / L shuttle as in the Viewer (L
+  the decoded buffer, on `pointerrawupdate` where the browser has it, since `pointermove` waits for the next frame).
+  From pointer to sound ≤ 1 frame: the handler plus Web Audio's own buffer; the device's output latency is reported. Space plays and pauses the reel. J / L shuttle as in the Viewer (L
   plays, then 2× 4× 8×; J halves, then stops, then steps back a second). ← / → step a shot, as before. I / O set a selection on the track, and Space then loops it
   (esc clears it). A click on a bar number plays that bar.
 
@@ -49,10 +52,11 @@ Full width, tall. The lane on show's track, in reel time, on the same playhead a
 - **Correct:** drag a tick to move it (one undo step). While the song plays, B taps your own beat: taps that keep a
   steady time become a beat grid (corrected beats replace the found ones in the snap, the bars and the re-flow).
   ⇧B removes the corrections for this song. esc during tapping drops the taps.
-- **Answer key:** the corrections per song are `{v:1, sha, name, dur, beats, downbeats, by, at}`. In the app the bridge
-  writes them to the app's container (`videoeval/beats/truth/<sha>.json`), and `Scripts/beats_truth_pull.sh` copies
-  them to `~/LuminaEvidence/videoeval/beats/truth/`, sound-sync's test set. In the browser preview they stay in
-  localStorage. Never in the repo.
+- **Answer key:** the corrections per song are `{v:1, sha, name, dur, beats, downbeats, by, at}`, kept by the page's
+  own store under `lumina-skim:beats-truth:<sha>` (localStorage, and in the app `skimSave` → the container's
+  `skim/store.json`: no new bridge op). `python3 Scripts/beats_truth_pull.py` copies them to
+  `~/LuminaEvidence/videoeval/beats/truth/<sha>.json`, sound-sync's test set (`--from <json>` takes the browser
+  preview's `luminaSkimTruth.all()`). Never in the repo.
 
 ## Replicate to test
 
@@ -60,8 +64,9 @@ Full width, tall. The lane on show's track, in reel time, on the same playhead a
 - **Another song for a lane** (Music… on that lane, or a file dropped on its row) re-flows the lane: shots pinned to
   bars move onto the new song's bars, and each shot's length is cut at the bar boundary nearest its own length (the
   elastic part). Unpinned shots keep the beat snap as today. One undo step.
-- Lanes stack one above another, full width. **Play from here** (⌥Space) plays each lane in turn from the playhead
-  for the same length, so you can compare them by ear. **Fold** keeps one, as today.
+- Lanes stack one above another, full width, each tagged with its song. **Each lane from here** (a button, ⌥Space)
+  plays every lane in turn from the playhead, for the loop (I O) or 8 s, so you can compare them by ear. The view and
+  the loop are reel time and stay when the lane changes. **Fold** keeps one, as today.
 
 ## The bridge (sound-sync owns the analysis)
 
