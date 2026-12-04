@@ -93,5 +93,10 @@
       if(seen.has(x.src)) return done(seen.get(x.src));
       return load(x.src).then(im=>{ let r=null; if(im){ try{ r=see(im); }catch(_){ r=null; } } if(r) seen.set(x.src,r); return done(r); }); };
     return next(); }
-  window.LuminaMeasure={measure,T,motionClass,see,seeL,seeMany,SEE};
+  // fields(r): a see() result as the ask line's catalogue reads it on askItems (ask-reason's names): tilt (signed degrees, null = can't say),
+  // clutter (0 … 1), noise (0 … 1: grain 0.4 → 0, 2.4 → 1; grainy ≥ 0.22, i.e. grain 0.85), seeConf {tilt, noise} (0 … 1). cached(src): the
+  // fields of a preview seeMany already measured, else null (synchronous, for askItems).
+  const fields=r=>r?{tilt:r.tilt,clutter:r.clutter,noise:r.grain==null?null:Math.round(Math.min(1,Math.max(0,(r.grain-0.4)/2))*1000)/1000,seeConf:{tilt:r.tilt==null?0:Math.min(1,r.tiltConf/0.5),noise:r.grain==null?0:Math.min(1,r.flat/200)}}:null;
+  const cached=src=>fields(seen.get(src)||null);
+  window.LuminaMeasure={measure,T,motionClass,see,seeL,seeMany,fields,cached,SEE};
 })();

@@ -40,4 +40,8 @@ for(const sg of [0,1,3]){ const L=plane((x,y)=>128+(sg?sg*gauss():0)), r=M.seeL(
 // texture on part of the frame does not read as grain (a lawn beside a wall)
 { const L=plane((x,y)=>x<W*0.35?128+40*Math.sin(x*2.1)*Math.sin(y*1.7):128+0.6*gauss()), r=M.seeL(L,W,H);
   ok('texture on a third of the frame, the rest σ 0.6: grain < 1',r.grain!=null&&r.grain<1,r); }
+// the catalogue's names (ask-reason): noise 0 … 1 from grain, tilt kept signed, null passes through
+{ const f=M.fields({tilt:-2.3,tiltConf:0.3,clutter:0.81,grain:0.85,flat:400}), g=M.fields({tilt:null,tiltConf:0,clutter:0.1,grain:null,flat:0});
+  ok('fields: tilt, clutter, noise (grain 0.85 → 0.225), seeConf',f.tilt===-2.3&&f.clutter===0.81&&f.noise===0.225&&f.seeConf.tilt===0.6&&f.seeConf.noise===1,f);
+  ok('fields: nothing measured stays null',g.tilt===null&&g.noise===null&&g.seeConf.tilt===0&&M.fields(null)===null&&M.cached('nope')===null,g); }
 console.log(bad?`${bad} FAILED`:'all ok'); process.exit(bad?1:0);
