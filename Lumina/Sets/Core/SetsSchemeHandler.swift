@@ -511,6 +511,7 @@ nonisolated enum SetsPage: String, Sendable {
         trackPoll: (id, from) => post('skimTrackPoll', { id: String(id), from: Number(from) || 0 }),
         signals: (path, median) => post('skimSignals', { path: String(path), median: median && typeof median === 'object' ? median : {} }),
         sync: (a, b, reach) => post('skimSync', { a: String(a), b: String(b), reach: +reach || 300 }),
+        sound: (src) => post('skimSound', src && typeof src === 'object' && typeof src.b64 === 'string' ? { name: String(src.name || ''), b64: src.b64 } : { path: String(src && typeof src === 'object' ? src.path : src) }),
         render: (job) => post('skimRender', job && typeof job === 'object' ? job : {}),
         renderPoll: (id) => post('skimRenderPoll', { id: String(id) }),
         renderStop: (id) => post('skimRenderStop', { id: String(id) }),
