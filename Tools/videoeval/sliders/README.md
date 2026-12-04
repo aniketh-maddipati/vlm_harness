@@ -66,3 +66,15 @@ trusted over codes that look like log.
 - `reach`: per shot of Uday's Saratoga edit, slider values fitted to his grade (no LUT), scored on frames
   the fit never saw; compared with the earlier LUT fits (shared 17³ 8.74, + per-shot touch 5.95).
 - `calibrate`: `calibration.json` (format in its `about`).
+
+## Results, 2026-12-04 (evidence `~/LuminaEvidence/videoeval/sliders/2026-12-04/`)
+
+- Bases: Metal ≡ Swift ≤ 2.4e-6, numpy ≡ Swift; the six scene-referred bases agree on a virtual chart to median
+  ΔE 0.11–0.13; Rec.709 (as shot) sits 7.5 from them; Temperature = K leaves a K-lit grey at C* ≤ 0.6 (photos: 4.6 at 3000 K).
+- Detection: log vs display from codes alone 17/17 clips; right base with metadata 15/17 (GH6 re-encodes carry no maker).
+- Across bodies: GH6 Standard ~ V-Log ΔE 5.99 (one body, two looks); Standard ~ CinelikeD2 2.85.
+- Evenness (max/min ΔE per track distance, today → calibrated, held-out frames): Blacks 16.6 → 1.7, Dehaze 11.2 → 3.2
+  (4 jumps → 0), Vibrance 4.0 → 2.5, Exposure 3.2 → 1.1, Temperature 3.2 → 1.8; every slider ≤ 3.2, no dead zones, no jumps.
+- Reach (Uday, 8 shots, median of per-shot medians): base 14.9, one shared look 8.05 (17³ LUT 8.74), shared + Exposure /
+  Temperature / Tint per shot 6.94 (LUT + 12 numbers 5.95), every slider per shot 4.23, + colour grading 4.11: no slider
+  missing. Shot 1 is a title over a fade; shot 3's fit sticks flat (the optimiser, not the sliders).

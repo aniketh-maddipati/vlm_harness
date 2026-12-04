@@ -640,7 +640,10 @@ def calibrate():
     used = {}
     if rch:
         for r in rch["per_shot"].values():
-            for src in ("values", "shared_values"):
+            # a shot's own fit counts only when it beats the shared look + Exposure / Temperature / Tint (else it
+            # stuck: Uday's shot 1, a title over a fade, came back at Exposure −4.7, Blacks +79)
+            trusted = r["shot all sliders"][0] <= r["shared+touch"][0]
+            for src in (("values", "shared_values") if trusted else ("shared_values",)):
                 for k, v in r[src].items():
                     used.setdefault(k, []).append(v)
     sliders = {}
