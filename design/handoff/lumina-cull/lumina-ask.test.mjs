@@ -367,7 +367,7 @@ eq('multi-word completes',co('alr').ghost,'eady here');
 // the canvas's focus marks ride through steps in a row (its op is 'mark'; Skim's marks are 'markAs', a different op)
 { const p=A.chain('day 2 in or out, then lock rows',P,C).plan; eq('chain: focus marks and a lock in two steps',[p.ok,p.ops.filter(o=>o.op==='mark'||o.op==='lock')],[true,[{op:'mark',what:'focus'},{op:'lock',v:true}]]); }
 // realistic phrasing (owner 2026-12-03, "these dont really work"): synonyms, contractions, multi-word nots, the stacks, clocks without am / pm, minutes
-eq('phrasing: rejects are the ones marked out (not kept when nothing is); hide them is the keepers',[st('hide the rejects').scope,st('the ones i haven\'t kept').scope],[[{k:'dec',v:'out',not:true}],[{k:'keep',v:true,not:true}]]);
+eq('phrasing: rejects are the ones not kept; hide them is the keepers',[st('hide the rejects').scope,st('the ones i haven\'t kept').scope],[[{k:'keep',v:false,not:true}],[{k:'keep',v:true,not:true}]]);
 eq('phrasing: get rid of / filter out / other than are a not',['get rid of the dark ones','filter out the soft ones','everything other than day 2'].map(t=>st(t).scope.map(c=>(c.not?'!':'')+c.k).join(' ')),['!is','!is','where !day']);
 eq('phrasing: mark … as a keeper is keep; pick the best 3 is best 3; unstar takes stars off (the keep stays: owner 2026-12-03)',[st('mark day 2 as a keeper').verb,st('pick the best 3').verb,st('unstar day 1').arr.rate,st('un-star day 1').arr.rate],[{k:'keep'},{k:'best',n:3},0,0]);
 eq('phrasing: pronouns lead into who',st('show me her photos from day 3').unknown,[]);

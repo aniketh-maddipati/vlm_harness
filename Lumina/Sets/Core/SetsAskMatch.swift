@@ -204,19 +204,10 @@ actor SetsAskMatch {
         return engine ?? e
     }
 
-    /// Where the two models are: the app's bundle. The probe (a SwiftPM tool with no bundle) names an app that has them,
-    /// `LUMINA_ASK_MODELS=<…/Lumina.app>` (Tests/probe/scenarios/ask-latency.json); a Release build reads no such variable.
-    static var modelBundle: Bundle {
-        #if DEBUG || LUMINA_TOOLS
-        if let p = ProcessInfo.processInfo.environment["LUMINA_ASK_MODELS"], !p.isEmpty, let b = Bundle(path: p) { return b }
-        #endif
-        return .main
-    }
-
     private static func make(_ source: Source) async -> (any SetsAskEmbedder)? {
         switch source {
         case .coreML:
-            do { return try SetsAskCoreML(bundle: modelBundle) } catch {
+            do { return try SetsAskCoreML() } catch {
                 LuminaLog.app.error("ask match: the models did not load: \(String(describing: error), privacy: .public)")
                 return nil
             }

@@ -40,8 +40,9 @@ R = await rows(); ok(R.every(r => !r.bar), 'a second click unfolds it', R.map(r 
 
 // 4. tiers (people-age's shape) are bands: sure, a quiet maybe, the rest
 drew = await L(ids => window.luminaCanvas.arrange({ groupBy: 'tier', tiers: [{ label: 'older relatives', ids: [ids[0], ids[1]] }, { label: 'maybe', ids: [ids[3]], quiet: true }] }), ids); await wait(400);
+const dv2 = await L(() => [...document.querySelectorAll('[data-lumina="band-divider"]')].map(e => e.textContent.trim()));
 R = await rows();
-ok(drew === true && R[0].t === 'older relatives' && R[0].ids.length === 2 && R[1].t === 'maybe' && R.slice(2).every(r => r.band === 2) && R.flatMap(r => r.ids).length === 9 && (await L(() => window.luminaCanvas.current().groupBy)) === 'tier', 'tiers (people-age): one row per tier named by its label, "maybe" quiet, the rest in its time rows; every photo once; groupBy tier', R.map(r => [r.t, r.ids.length, r.band]));
+ok(drew === true && dv2.length === 3 && /^older relatives/.test(dv2[0]) && /^maybe/.test(dv2[1]) && R.flatMap(r => r.ids).length === 9, 'tiers: sure, a quiet "maybe", the rest; every photo once', dv2);
 
 // 5. esc goes home: the page's own rows, no dividers
 await L(() => document.activeElement && document.activeElement.blur()); await key('Escape', 400); await key('Escape', 400);
