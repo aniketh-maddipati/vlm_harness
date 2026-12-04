@@ -4,7 +4,7 @@
 Which lane a file takes, which suites are whose, when a move of hot/dev during a gate needs a new gate, the lock order,
 and the last step on a scratch hot/dev: unmoved → fast-forward; moved in the other lane → merged in, no new gate;
 moved in this lane → refused (land again). No suite runs, nothing on the real hot/dev or loop folder."""
-import atexit, json, os, shutil, subprocess, sys, tempfile, threading, time, unittest
+import atexit, json, os, shutil, subprocess, sys, tempfile, threading, time, types, unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 TMP = tempfile.mkdtemp(prefix="land-lanes-")
@@ -197,6 +197,44 @@ class LastStep(unittest.TestCase):
         self.assertIsNone(new)
         self.assertIn("this batch's lane", err)
 
+
+    def land_batch_through_records(self, moved):
+        """land_batch.land, the whole last step: onto (if hot/dev moved), fast-forward, landings row, inbox note, push"""
+        land_batch.HOT = self.hot
+        land_batch.LOOP = loop = os.path.join(self.d, "loop")
+        os.makedirs(loop)
+        origin = os.path.join(self.d, "origin.git")
+        sh("git", "init", "-q", "--bare", origin, cwd=self.d)
+        sh("git", "remote", "add", "origin", origin, cwd=self.hot)
+        steps = [({"branch": "claude/stills", "sha": self.sha, "by": "t", "area": "a"}, self.sha)]
+        err = land_batch.land(steps, self.base, "suites 7/0", types.SimpleNamespace(log="L"), S)
+        self.assertIsNone(err)
+        tip = sh("git", "rev-parse", "hot/dev", cwd=self.hot)
+        self.assertEqual(sh("git", "rev-parse", "refs/heads/hot/dev", cwd=origin), tip)   # pushed
+        rows = [json.loads(l) for l in open(os.path.join(loop, "landings.jsonl"))]
+        self.assertEqual(len(rows), 1)
+        r = rows[0]
+        self.assertEqual((r["sha"], r["branch"], r["batch"]), (tip, "claude/stills", 1))
+        self.assertRegex(r["at"], r"^\d{4}-\d\d-\d\dT")                           # the clock, not a sha
+        note = json.load(open(os.path.join(loop, "inbox", f"landed-{tip[:8]}.json")))
+        self.assertEqual(note["branch"], "claude/stills")
+        self.assertEqual(steps[0][0]["landed"], tip)
+        self.assertEqual(sh("git", "show", f"{tip}:design/handoff/lumina-cull/a.js", cwd=self.hot), "a\nstills change")
+        return r, tip
+
+    def test_batch_land_records_unmoved(self):
+        r, tip = self.land_batch_through_records(None)
+        self.assertEqual((tip, r["base"], r["gate"]), (self.sha, self.base, "suites 7/0"))
+
+    def test_batch_land_records_onto_the_other_lane(self):
+        """the lanes' main path (hot/dev moved in the other lane while the batch gated): 39bb54f3 crashed here,
+        `now` the sha shadowing now() the clock"""
+        moved = self.move_hot("design/handoff/lumina-skim/v.js", "v\nvideo change\n")
+        r, tip = self.land_batch_through_records(moved)
+        self.assertEqual(r["base"], moved)
+        self.assertIn(f"onto the other lane's {moved[:8]}, no new gate", r["gate"])
+        self.assertEqual(sh("git", "rev-parse", f"{tip}^1", cwd=self.hot), moved)
+        self.assertEqual(sh("git", "show", f"{tip}:design/handoff/lumina-skim/v.js", cwd=self.hot), "v\nvideo change")
 
     def test_batch_waiters_need_both_filters(self):
         """land_batch.waiters: a waiter joins only when its file lanes ⊆ the holder's AND its branch lane matches"""
