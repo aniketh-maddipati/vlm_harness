@@ -1310,6 +1310,7 @@ class Component extends DCLogic {
   coverVer() { return this.covVer || (this.covVer = 'v1-' + this.frameIdx().length + '-' + Component.SL3T.length + '-' + Component.SL3T.reduce((s, x, i) => s + x * (i + 1), 0).toFixed(4)); }
   async coverLoad(d) {
     if (!d || d.__mock || d.__sample || this.covers.off) return; const C = d.clips, f = this.firstIdx(), ver = this.coverVer(), t0 = performance.now();
+    if (this.covCleared) this.covCleared.delete(this.storeKey(d));
     let hits = 0;
     for (let a = 0; a < C.length; a += 60) {
       const part = C.slice(a, a + 60), others = this.frameIdx().filter(i => i !== f), m = await this.covers.get(part.flatMap(c => { const k = Component.coverKey(c.name, c.t, c.bytes); return [k, ...others.map(i => k + '~' + i)]; }));
@@ -1327,7 +1328,7 @@ class Component extends DCLogic {
   }
   // coverNote: a clip read in the first pass is saved with the next batch (every 1.5 s), off the reading's path.
   coverNote(c) {
-    if (!this.d || this.d.__mock || this.d.__sample || c._mock || this.covers.off || this.covers.full) return;
+    if (!this.d || this.d.__mock || this.d.__sample || c._mock || this.covers.off || this.covers.full || (this.covCleared && this.covCleared.has(this.storeKey(this.d)))) return;
     if (c._saved && !this.frameIdx().some(i => i !== this.firstIdx() && c.frames[i] && !(c._strip && c._strip[i]))) return;
     (this.covQ || (this.covQ = new Map())).set(c, {k:this.storeKey(this.d), name:this.d.shoot.name, n:this.d.clips.length}); if (!this.covT) this.covT = setTimeout(() => this.coverFlush(), 1500);
   }
@@ -1353,6 +1354,8 @@ class Component extends DCLogic {
     const st = this.covSt; if (!st || !st.ok || !st.shoots.length || this.cacheBusy) return;
     if (!this.state.cacheConfirm) { clearTimeout(this.cacheCT); this.setState({cacheConfirm:true, cachePin:true}); this.cacheCT = setTimeout(() => this.setState({cacheConfirm:false}), 4000); return; }
     clearTimeout(this.cacheCT); const b = st.bytes, n = st.shoots.length; this.cacheBusy = true;
+    // what was cleared stays cleared while it is open: no poster or strip of it is saved again until it is opened again
+    (this.covCleared || (this.covCleared = new Set())); st.shoots.forEach(s => this.covCleared.add(s.k)); this.covQ = new Map();
     this.covers.drop(st.shoots.map(s => s.k)).then(ok => { this.cacheBusy = false; this.cacheSaid = ok ? 'Cleared ' + this.fmtB(b) + ' from ' + this.plural(n, 'shoot') + '. Your clips and marks are untouched; those clips read again the next time they are opened.' : 'Could not clear here.'; this.setState({cacheConfirm:false}); this.coverStat(); });
   };
   cacheVals(has) {
