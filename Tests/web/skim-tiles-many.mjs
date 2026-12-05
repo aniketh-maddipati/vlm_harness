@@ -9,7 +9,7 @@
 //      top the first tiles are graded again.
 //   4. The scroll handler stays the grid's: after a scroll the tiles now on screen are drawn (graded or counted dropped).
 //   5. Speed (only with LUMINA_TILES_SPEED=1; the coordinator's heavy slot): a slider drag over ~80 tiles on screen,
-//      pointer move → tiles drawn, p95 ≤ LUMINA_GRADE_P95 (16 ms).
+//      pointer move → tiles drawn, p95 ≤ LUMINA_GRADE_P95 (16 ms); on a Mac on its GPU (ANGLE on Metal), 2560 × 1600.
 //
 //   node Tests/web/skim-tiles-many.mjs        # needs ffmpeg and Playwright's Chromium
 import fs from 'node:fs';
@@ -32,8 +32,8 @@ for (let i = 1; i <= N; i++) execFileSync('ffmpeg', ['-loglevel', 'error', '-y',
 
 const b = await pw.chromium.launch({executablePath:process.env.CHROMIUM || undefined, args:['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']});
 const errs = [];
-async function open(atlas) {
-  const ctx = await b.newContext({viewport:{width:1440, height:1000}}), p = await ctx.newPage();
+async function open(atlas, o = {}) {
+  const ctx = await (o.b || b).newContext({viewport:o.vp || {width:1440, height:1000}}), p = await ctx.newPage();
   if (atlas) await p.addInitScript(a => { window.luminaSkimAtlas = a; }, atlas);
   p.on('pageerror', e => errs.push(String(e))); ctx.setDefaultTimeout(90000); await p.goto('file://' + page, {timeout:120000}); await p.waitForTimeout(800);
   await p.setInputFiles('input[type=file]', dir);
@@ -86,19 +86,6 @@ const check = async (p, where) => { const all = (await onScreen(p)).filter(r => 
   // 4. the scroll handler: halfway down, the tiles now on screen are drawn
   await scrollTo(p, 0.5); const c1 = await check(p, 'default atlas, halfway');
   ok(c1.J.length > 0 && c1.J.every(x => x === 'graded'), 'after a scroll, the tiles now on screen are graded: ' + c1.J.filter(x => x === 'graded').length + ' / ' + c1.J.length);
-  // 5. speed (asked for by name only)
-  if (process.env.LUMINA_TILES_SPEED === '1') {
-    for (let k = 0; k < 6 && (await onScreen(p)).length < Math.min(N, 70); k++) { await p.keyboard.press('Minus'); await p.waitForTimeout(500); }
-    const n = (await onScreen(p)).length, P95 = +process.env.LUMINA_GRADE_P95 || 16;
-    const el = await p.$('[data-lumina="sort-grade"] [data-slider="con"]'); await el.scrollIntoViewIfNeeded(); const r = await el.boundingBox(), y = r.y + r.height / 2, x0 = r.x + r.width * 0.3;
-    await p.mouse.move(x0, y); await p.mouse.down(); const ms = [];
-    for (let i = 1; i <= 40; i++) { const t = await p.evaluate(([x, y, sel]) => new Promise(res => { const c = document.querySelector(sel), d0 = c.dataset.drawn, t0 = performance.now();
-        const mo = new MutationObserver(() => { if (c.dataset.drawn !== d0) { mo.disconnect(); res(performance.now() - t0); } }); mo.observe(c, {attributes:true}); setTimeout(() => { mo.disconnect(); res(-1); }, 500);
-        window.dispatchEvent(new PointerEvent('pointermove', {clientX:x, clientY:y, pointerId:1, bubbles:true})); }), [x0 + i * 4, y, CV]); if (t >= 0) ms.push(t); }
-    await p.mouse.up(); ms.sort((a, b) => a - b); const q = f => ms[Math.min(ms.length - 1, Math.floor(f * ms.length))];
-    console.log('info  drag over ' + n + ' tiles: ' + ms.length + ' samples, p50 ' + (q(0.5) || 0).toFixed(1) + ' ms, p95 ' + (q(0.95) || 0).toFixed(1) + ' ms');
-    ok(n >= Math.min(N, 70) && ms.length >= 30 && q(0.95) <= P95, 'drag p95 ≤ ' + P95 + ' ms over ' + n + ' tiles');
-  } else console.log('skip  speed (LUMINA_TILES_SPEED=1, the heavy slot)');
   await ctx.close();
 }
 
@@ -118,6 +105,33 @@ const check = async (p, where) => { const all = (await onScreen(p)).filter(r => 
   ok(gb === Math.min(cells, back.J.length), 'back at the top every cell goes to a tile on screen again: ' + gb + ' graded of ' + back.J.length + ', ' + cells + ' cells');
   await ctx.close();
 }
+
+// 5. speed (asked for by name only: the coordinator's heavy slot). On a Mac the GPU draws (ANGLE on Metal; SwiftShader, the CPU,
+// measures the Mac's load, not the tiles: LUMINA_TILES_GL=swiftshader asks for it anyway), in a window large enough for about
+// 80 tiles at once (− and = change the grid's interval, not its tile size).
+if (process.env.LUMINA_TILES_SPEED === '1') {
+  const gpu = process.platform === 'darwin' && process.env.LUMINA_TILES_GL !== 'swiftshader';
+  const bs = gpu ? await pw.chromium.launch({executablePath:process.env.CHROMIUM || undefined, args:['--use-gl=angle', '--use-angle=metal']}) : b;
+  const {ctx, p} = await open(null, {b:bs, vp:{width:2560, height:1600}});
+  await grade(p); for (let k = 0; k < 40 && !(+(await cvData(p)).frames > 0); k++) await p.waitForTimeout(250); await p.waitForTimeout(800);
+  const ren = await p.evaluate(sel => { const gl = document.querySelector(sel)?.getContext('webgl'), e = gl && gl.getExtension('WEBGL_debug_renderer_info'); return gl ? (e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)) : 'no webgl'; }, CV);
+  const n = (await onScreen(p)).length, P95 = +process.env.LUMINA_GRADE_P95 || 16;
+  const el = await p.$('[data-lumina="sort-grade"] [data-slider="con"]'); await el.scrollIntoViewIfNeeded(); const r = await el.boundingBox(), y = r.y + r.height / 2, x0 = r.x + r.width * 0.3;
+  await p.mouse.move(x0, y); await p.mouse.down(); const ms = [];
+  // each sample: the move's handler (to the microtask after it), the wait for the next frame (a frame callback asked for
+  // before the move runs first in it), and the tiles drawn in that frame (the page draws them in its own frame callback)
+  const H = [], W = [], D = [];
+  for (let i = 1; i <= 40; i++) { const t = await p.evaluate(([x, y, sel]) => new Promise(res => { const c = document.querySelector(sel), d0 = c.dataset.drawn; let tf = 0, th = 0; requestAnimationFrame(() => { tf = performance.now(); }); const t0 = performance.now();
+      const mo = new MutationObserver(() => { if (c.dataset.drawn !== d0) { mo.disconnect(); const t1 = performance.now(); res([t1 - t0, th - t0, (tf || t1) - t0, t1 - (tf || t1)]); } }); mo.observe(c, {attributes:true}); setTimeout(() => { mo.disconnect(); res(null); }, 500);
+      window.dispatchEvent(new PointerEvent('pointermove', {clientX:x, clientY:y, pointerId:1, bubbles:true})); queueMicrotask(() => { th = performance.now(); }); }), [x0 + i * 4, y, CV]);
+    if (t) { ms.push(t[0]); H.push(t[1]); W.push(t[2]); D.push(t[3]); } }
+  await p.mouse.up(); const qq = (A, f) => { const B = [...A].sort((a, b) => a - b); return B[Math.min(B.length - 1, Math.floor(f * B.length))] || 0; }, q = f => qq(ms, f);
+  console.log('info  ' + ren + ' · drag over ' + n + ' tiles: ' + ms.length + ' samples, move → tiles drawn p50 ' + q(0.5).toFixed(1) + ' ms, p95 ' + q(0.95).toFixed(1) + ' ms');
+  console.log('info  of which: the move\'s handler p50 ' + qq(H, 0.5).toFixed(1) + ' / p95 ' + qq(H, 0.95).toFixed(1) + ' ms · to the next frame p50 ' + qq(W, 0.5).toFixed(1) + ' / p95 ' + qq(W, 0.95).toFixed(1)
+    + ' ms · the tiles drawn in it p50 ' + qq(D, 0.5).toFixed(1) + ' / p95 ' + qq(D, 0.95).toFixed(1) + ' ms (the GPU\'s own time after that is not in these)');
+  ok(n >= Math.min(N, 70) && ms.length >= 30 && q(0.95) <= P95, 'drag p95 ≤ ' + P95 + ' ms over ' + n + ' tiles');
+  await ctx.close(); if (bs !== b) await bs.close();
+} else console.log('skip  speed (LUMINA_TILES_SPEED=1, the heavy slot)');
 
 ok(!errs.length, 'no page errors' + (errs.length ? ': ' + errs.slice(0, 3).join(' | ') : ''));
 await b.close();
