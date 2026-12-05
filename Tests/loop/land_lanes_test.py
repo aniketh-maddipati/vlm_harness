@@ -40,9 +40,20 @@ class Files(unittest.TestCase):
             "Config/Skim.xcconfig": V,
             "Lumina/Sets/Web/plumbing.js": L.BOTH,
             "Lumina/Sets/Web/support.js": L.BOTH,
-            "Lumina/Sets/Core/SetsBridge.swift": L.BOTH,
-            "Lumina/Sets/Core/SetsOffline.swift": L.BOTH,
-            "Lumina/Sets/Look/LookMath.swift": L.BOTH,
+            # native Swift and its XCTests: no lane for the web gate (verify.py's XCTest checks them), Skim's are video
+            "Lumina/Sets/Core/SetsBridge.swift": frozenset(),
+            "Lumina/Sets/Core/SetsSchemeHandler.swift": frozenset(),
+            "Lumina/Sets/SetsHotReload.swift": frozenset(),
+            "Lumina/Sets/Look/LookMath.swift": frozenset(),
+            "LuminaLogicTests/SetsDevBusyTests.swift": frozenset(),
+            "Tests/linux-swift/run.sh": frozenset(),
+            "LuminaLogicTests/SkimSoundTests.swift": V,
+            "LuminaLogicTests/SkimSkyTests.swift": V,
+            "Lumina/Sets/SetsTourRunner.swift": S,      # selects stills-tour
+            "Lumina/Sets/SetsAskRunner.swift": S,       # selects ask-runner
+            "Lumina/Sets/SetsRootView.swift": S,        # stills-tour reads it
+            "Lumina/Sets/Core/SetsOffline.swift": L.BOTH,   # webkit.py's offline test reads it
+            "docs/release/TRUST.md": L.BOTH,
             "Scripts/land.sh": L.BOTH,
             "Config/Lumina-Sets.entitlements": L.BOTH,
             "Tests/web/lib.mjs": L.BOTH,
@@ -90,6 +101,27 @@ class Files(unittest.TestCase):
         py = open(os.path.join(ROOT, "Scripts/land_batch.py")).read()
         self.assertNotIn('"web-suites-land"', py)
         self.assertNotIn('"web-suites-land-video" if video', py)
+
+    def test_web_copy_takes_its_sources_lane(self):
+        """land/timeline: Lumina/Sets/Web/lumina-cut.js (new, from design/handoff/lumina-skim) matched the stills pattern"""
+        self.assertEqual(L.lanes_of(["design/handoff/lumina-skim/lumina-cut.js", "Lumina/Sets/Web/lumina-cut.js"]), V)
+        self.assertEqual(L.lanes_of(["Lumina/Sets/Web/lumina-cut.js"]),
+                         V if os.path.exists(os.path.join(ROOT, "design/handoff/lumina-skim/lumina-cut.js")) else S)
+        self.assertEqual(L.lanes_of(["design/handoff/lumina-cull/lumina-new.js", "Lumina/Sets/Web/lumina-new.js"]), S)
+        self.assertEqual(L.lanes_of(["Lumina/Sets/Web/lumina-video-data-mvp.js"]), V)
+        self.assertEqual(L.lanes_of(["Lumina/Sets/Web/Lumina Sets v12.dc.html"]), S)
+
+    def test_slot_limit_scales_with_load(self):
+        """motion-fix's land-stills was stopped at 1,204 s of a 1,200 s limit under load 20-49 (2026-12-04)"""
+        self.assertEqual(L.slot_limit(4, 1), 1200)          # quiet Mac: 20 min, as before
+        self.assertEqual(L.slot_limit(4, 3), 2400)          # +10 min per other waiter
+        self.assertEqual(L.slot_limit(12, 1), 1800)         # load 12: × 1.5
+        self.assertEqual(L.slot_limit(20, 1), 2700)         # today's load: the 45 min cap
+        self.assertEqual(L.slot_limit(49, 9), 2700)
+        out = subprocess.run([sys.executable, os.path.join(ROOT, "Scripts/land_lanes.py"), "slot-limit", "16", "0"],
+                             capture_output=True, text=True).stdout.strip()
+        self.assertEqual(out, "2400")
+        self.assertIn('slot_limit="$(python3 "$LANES_PY" slot-limit', open(os.path.join(ROOT, "Scripts/land.sh")).read())
 
     def test_slots_lock_order(self):
         self.assertEqual(L.slots(L.BOTH), ["land-stills", "land-video"])
