@@ -1504,6 +1504,19 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
                 return SkimSync.match(a, b, reach: reach)
             }).value
             return (SkimSync.json(m), nil)
+        case "skimSound":
+            // The sound track: one file's beat rows, bars, phrases and loudness (SkimSoundWork, SkimSound): a clip or song
+            // in the opened folder named by its path there, or a song the page picked, sent as bytes (`b64`, read from a
+            // temporary copy removed after). Decoded once at 22 050 Hz, one file at a time at `.utility`; the answer is
+            // kept in the app's own Caches (`skim-sound/`), the sound never.
+            if let b64 = body["b64"] as? String {
+                guard b64.utf8.count <= 128 << 20, let data = Data(base64Encoded: b64) else { return (["v": 1, "error": "The music couldn’t be read."], nil) }
+                let name = (body["name"] as? String).map { String($0.prefix(255)) } ?? ""
+                return (SkimSoundWork.object(await SkimSoundWork.shared.answer(bytes: data, name: name)), nil)
+            }
+            guard let root = lastOpened, let rel = body["path"] as? String, rel.utf8.count <= 4096,
+                  let url = SkimTrash.resolve(root: root, rel: rel) else { return (["v": 1, "error": "The file is not in the opened folder."], nil) }
+            return (SkimSoundWork.object(await SkimSoundWork.shared.answer(url), key: SkimSoundWork.key(url)), nil)
         case "skimRender":
             // Render: the Reel as one movie (SkimRender): the clips in the opened folder the page names, read only, each shot
             // through the colour cube the page made of its look, the clips' sound and the music mixed by the page's volumes,
