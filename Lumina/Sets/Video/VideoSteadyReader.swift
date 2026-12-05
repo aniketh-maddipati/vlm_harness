@@ -251,10 +251,32 @@ nonisolated enum VideoSteadyWarp {
     static func apply(_ img: CIImage, _ plan: VideoSteady.Plan, at t: Double) -> CIImage {
         let e = img.extent
         guard e.width > 1, e.height > 1, e.width.isFinite, e.height.isFinite else { return img }
-        let p = plan.warp(at: t).pixels(width: Double(e.width), height: Double(e.height))
-        let m = CGAffineTransform(translationX: -e.minX, y: -e.minY)
-            .concatenating(CGAffineTransform(a: p.a, b: p.b, c: p.c, d: p.d, tx: p.tx, ty: p.ty))
-            .concatenating(CGAffineTransform(translationX: e.minX, y: e.minY))
-        return img.clampedToExtent().transformed(by: m).cropped(to: e)
+        return apply(img, transform(plan, at: t, width: e.width, height: e.height))
+    }
+
+    /// The plan's warp at clip time `t` as a transform of a `width × height` frame's pixels (origin at its corner), and,
+    /// for a frame shown turned, the same warp as the turned picture sees it (`orientation` is the turn `oriented` makes).
+    static func transform(_ plan: VideoSteady.Plan, at t: Double, width: CGFloat, height: CGFloat,
+                          orientation: CGImagePropertyOrientation = .up, image: CIImage? = nil) -> CGAffineTransform {
+        let p = plan.warp(at: t).pixels(width: Double(width), height: Double(height))
+        let m = CGAffineTransform(a: p.a, b: p.b, c: p.c, d: p.d, tx: p.tx, ty: p.ty)
+        guard orientation != .up, let image else { return m }
+        let o = image.orientationTransform(for: orientation)
+        return o.inverted().concatenating(m).concatenating(o)
+    }
+
+    /// `img` drawn through `m` (a transform of its pixels with the origin at its extent's corner): the edges held, cut to
+    /// its extent. The canvas calls this after fitting the frame to the drawable (`scaled(m, by:)`), so the warp works on
+    /// drawable-sized pixels, not the source's: the same picture, a quarter of the work on a 4K source.
+    static func apply(_ img: CIImage, _ m: CGAffineTransform) -> CIImage {
+        let e = img.extent
+        guard e.width > 1, e.height > 1, e.width.isFinite, e.height.isFinite else { return img }
+        let r = CGAffineTransform(translationX: -e.minX, y: -e.minY).concatenating(m).concatenating(CGAffineTransform(translationX: e.minX, y: e.minY))
+        return img.clampedToExtent().transformed(by: r).cropped(to: e)
+    }
+
+    /// A warp of a frame's pixels as the same frame scaled by `s` sees it.
+    static func scaled(_ m: CGAffineTransform, by s: CGFloat) -> CGAffineTransform {
+        CGAffineTransform(a: m.a, b: m.b, c: m.c, d: m.d, tx: m.tx * s, ty: m.ty * s)
     }
 }

@@ -39,6 +39,10 @@ final class VideoEngine {
         var target: CMTime
         var fromProxy: Bool
         var segment: Segment?
+        /// Steady's warp for this frame, as a transform of `image`'s pixels (origin at its corner), turned with it: the
+        /// canvas draws it after fitting the frame to the drawable (`VideoSteadyWarp.scaled`). Nil when the shot isn't
+        /// steadied or its plan hasn't landed yet (drawn as shot meanwhile).
+        var steady: CGAffineTransform? = nil
     }
 
     struct Stats: Codable {
@@ -215,12 +219,15 @@ final class VideoEngine {
         guard let (pb, t) = lane.latest(at: mode == .playing ? lane.output.itemTime(forHostTime: CACurrentMediaTime()) : asked) else { return nil }
         var img = CIImage(cvPixelBuffer: pb)
         let seg = segment(at: t)
+        let turn = seg.map { Self.orientation($0.rotation) } ?? .up
+        var warp: CGAffineTransform?
         if let seg, let plan = steadyPlan(seg) {
-            img = VideoSteadyWarp.apply(img, plan, at: seg.sourceStart.seconds + CMTimeSubtract(t, seg.film.start).seconds)
+            warp = VideoSteadyWarp.transform(plan, at: seg.sourceStart.seconds + CMTimeSubtract(t, seg.film.start).seconds,
+                                             width: img.extent.width, height: img.extent.height, orientation: turn, image: img)
         }
-        if let r = seg?.rotation, r != 0 { img = img.oriented(Self.orientation(r)) }
+        if turn != .up { img = img.oriented(turn) }
         account(t, lane: lane, at: hostTime)
-        return Frame(image: img, time: t, target: asked, fromProxy: lane === proxy, segment: seg)
+        return Frame(image: img, time: t, target: asked, fromProxy: lane === proxy, segment: seg, steady: warp)
     }
 
     private func account(_ t: CMTime, lane: Lane, at host: Double) {

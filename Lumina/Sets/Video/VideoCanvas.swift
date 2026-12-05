@@ -112,6 +112,7 @@ final class VideoCanvasController: NSObject {
         guard e.width > 0, e.height > 0 else { return }
         let s = min(w / e.width, h / e.height)
         img = img.transformed(by: CGAffineTransform(translationX: -e.minX, y: -e.minY).scaledBy(x: s, y: s))
+        if let m = f.steady { img = VideoSteadyWarp.apply(img, VideoSteadyWarp.scaled(m, by: s)) }
         img = img.transformed(by: CGAffineTransform(translationX: ((w - e.width * s) / 2).rounded(), y: ((h - e.height * s) / 2).rounded()))
         let dest = CIRenderDestination(mtlTexture: drawable.texture, commandBuffer: cb)
         dest.colorSpace = space

@@ -224,14 +224,20 @@ case "render":
     var srcs: [(CVPixelBuffer, Double)] = []
     frames(u, w: Int(nat.width), h: Int(nat.height), from: from, to: to) { b, ct in if srcs.count < nmax, let c = VideoSteadyStore.copy(b) { srcs.append((c, ct)) } }
     var res: [String: Any] = ["clip": u.lastPathComponent, "canvas": "\(cw)x\(ch)", "source": "\(Int(nat.width))x\(Int(nat.height))", "frames": srcs.count]
-    for steady in [false, true] {
+    // off; calm as the app draws it; calm without the edge clamp; calm drawn after the fit (at canvas size)
+    for variant in ["off", "calm", "calm-noclamp", "calm-fit"] {
         var cpu: [Double] = [], gpu: [Double] = []
         for (i, (b, ct)) in srcs.enumerated() {
             let t0 = now()
             var img = CIImage(cvPixelBuffer: b)
-            if steady { img = VideoSteadyWarp.apply(img, plan, at: ct) }
+            if variant == "calm" { img = VideoSteadyWarp.apply(img, plan, at: ct) }
+            if variant == "calm-noclamp" {
+                let e = img.extent, p = plan.warp(at: ct).pixels(width: Double(e.width), height: Double(e.height))
+                img = img.transformed(by: CGAffineTransform(a: p.a, b: p.b, c: p.c, d: p.d, tx: p.tx, ty: p.ty)).cropped(to: e)
+            }
             let e = img.extent, s = min(Double(cw) / e.width, Double(ch) / e.height)
             img = img.transformed(by: CGAffineTransform(translationX: -e.minX, y: -e.minY).scaledBy(x: s, y: s))
+            if variant == "calm-fit" { img = VideoSteadyWarp.apply(img, plan, at: ct) }
             let cb = q.makeCommandBuffer()!
             let dst = CIRenderDestination(mtlTexture: tex, commandBuffer: cb)
             _ = try? mctx.startTask(toRender: img, to: dst)
@@ -240,7 +246,7 @@ case "render":
             cb.waitUntilCompleted()
             if i >= 5 { cpu.append((t1 - t0) * 1000); gpu.append((now() - t0) * 1000) }
         }
-        res[steady ? "calm" : "off"] = ["encodeP95Ms": pct(cpu, 0.95), "completeP50Ms": pct(gpu, 0.5), "completeP95Ms": pct(gpu, 0.95)]
+        res[variant] = ["encodeP95Ms": pct(cpu, 0.95), "completeP50Ms": pct(gpu, 0.5), "completeP95Ms": pct(gpu, 0.95)]
     }
     emit(res)
 

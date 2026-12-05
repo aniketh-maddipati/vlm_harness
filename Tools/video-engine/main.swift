@@ -198,7 +198,8 @@ case "play":
         func render(_ f: VideoEngine.Frame) {
             let t0 = now()
             let e = f.image.extent, s = min(Double(cw) / e.width, Double(ch) / e.height)
-            let img = f.image.transformed(by: CGAffineTransform(translationX: -e.minX, y: -e.minY).scaledBy(x: s, y: s))
+            var img = f.image.transformed(by: CGAffineTransform(translationX: -e.minX, y: -e.minY).scaledBy(x: s, y: s))
+            if let m = f.steady { img = VideoSteadyWarp.apply(img, VideoSteadyWarp.scaled(m, by: s)) }
             let cb = q.makeCommandBuffer()!
             let dst = CIRenderDestination(mtlTexture: tex, commandBuffer: cb)
             _ = try? ctx.startTask(toRender: img, to: dst)

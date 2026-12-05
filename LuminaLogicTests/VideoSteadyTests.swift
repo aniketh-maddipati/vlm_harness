@@ -1,4 +1,5 @@
 import XCTest
+import CoreImage
 @testable import Lumina
 
 /// Steady's maths (`VideoSteady`) on synthetic camera paths: the similarity algebra, the fit from a homography, the
@@ -147,6 +148,22 @@ final class VideoSteadyTests: XCTestCase {
         close(plan.warp(at: 1.0 + 0.6 / 24), z * plan.corrections[25])
         close(plan.warp(at: -3), z * plan.corrections[0])
         close(plan.warp(at: 99), z * plan.corrections.last!)
+    }
+
+    func testTheCanvasWarpIsTheSamePictureAfterTheFitAndTurned() throws {
+        let plan = try XCTUnwrap(VideoSteady.plan(track(), from: 0, to: 8, mode: .calm))
+        let w: CGFloat = 1920, h: CGFloat = 1080, s: CGFloat = 0.25
+        let m = VideoSteadyWarp.transform(plan, at: 3, width: w, height: h)
+        // fit then warp (scaled) = warp then fit, at every point
+        let F = CGAffineTransform(scaleX: s, y: s), p = CGPoint(x: 300, y: 800)
+        let a = p.applying(m).applying(F), b = p.applying(F).applying(VideoSteadyWarp.scaled(m, by: s))
+        XCTAssertEqual(a.x, b.x, accuracy: 1e-9); XCTAssertEqual(a.y, b.y, accuracy: 1e-9)
+        // a frame shown turned: turn then the turned warp = warp then turn
+        let img = CIImage(color: .red).cropped(to: CGRect(x: 0, y: 0, width: w, height: h))
+        let o = img.orientationTransform(for: .right)
+        let mt = VideoSteadyWarp.transform(plan, at: 3, width: w, height: h, orientation: .right, image: img)
+        let c = p.applying(m).applying(o), d = p.applying(o).applying(mt)
+        XCTAssertEqual(c.x, d.x, accuracy: 1e-6); XCTAssertEqual(c.y, d.y, accuracy: 1e-6)
     }
 
     func testStabilityScores() {
