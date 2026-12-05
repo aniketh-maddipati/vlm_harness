@@ -53,4 +53,10 @@ eq('photos one by one: still the one-at-a-time view',run('photos one by one').pl
   eq('in V: is this burst blurry? a reply, nothing moves',[V('is this burst blurry?').ok,V('is this burst blurry?').done,V('is this burst blurry?').ops.length],[false,true,0]);
   eq('in V: anything else is the grammar\'s',V('keep the night shots').ops.some(o=>o.op==='burstPick'),false); }
 eq('next one outside V: not a move',run('next one').plan.ops.some(o=>o.op==='burstGo'),false);
+// soft-41: soft bursts are the burst's own verdict (askItems' softStack, every frame of a burst the core calls soft), not each photo's focus
+{ const it=items.map(o=>({...o,inStack:o.stack!=null||undefined,softStack:o.stack==='s1'||undefined,sharp:o.id==='p0'?0.01:0.6})), R=q=>A.chain(q,it,A.context(it)), V=q=>(R(q).plan.ops.find(o=>o.op==='view')||{}).ids;
+  eq('which bursts are soft? / soft bursts / the soft stacks / those soft bursts: the soft burst only, no soft single',['which bursts are soft?','soft bursts','the soft stacks','those soft bursts'].map(V),[['p6','p7'],['p6','p7'],['p6','p7'],['p6','p7']]);
+  eq('bursts that are not soft / sharp bursts: the other bursts, no photo on its own',['bursts that are not soft','sharp bursts'].map(V),[['p2','p3','p9','p10','p11','p15','p16'],['p2','p3','p9','p10','p11','p15','p16']]);
+  eq('go through bursts and skip the soft ones: V on the bursts that are not soft, nothing set aside',[V('go through bursts and skip the soft ones').length,R('go through bursts and skip the soft ones').plan.ops.map(o=>o.op)],[7,['view','bursts']]);
+  eq('soft photos: still each photo\'s focus',R('soft photos').st.scope.map(c=>c.k+':'+c.v),['is:soft','kind:photo']); }
 console.log(bad?bad+' FAILED':'all ok'); if(bad) process.exitCode=1;
