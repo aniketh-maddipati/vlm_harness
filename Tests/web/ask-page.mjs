@@ -78,6 +78,12 @@ ok(s.rmd.length === G.non.length - 1 && /1 you kept stay/.test(said), '… the o
 await undo(); s = await snap(); ok(s.kept.length === 1 && s.kept[0] === hand && s.rmd.length === 0, '… one ⌘Z: back to the hand keep alone', s.kept);
 await home0(); await ask('the bursts'); await end(); said = await ask('sweep the ones that arent the pick'); s = await snap();
 ok(s.rmd.length === G.non.length && s.kept.length === 0, '"the bursts; sweep the ones that arent the pick": the non-picks aside, the picks left as they are', [s.rmd.length, s.kept.length]);
+ok(/the picks stay/.test(said), '… the reply line says the picks stay (live-check pa-24)', said);
+// live-check pa-25: "best of each stack" can keep a frame that is not the stack's cover; "sweep the rest" then sets aside every frame not kept, that cover too
+await home0(); { const K = await L(() => { const l = __l(), G2 = l.askStacks(), m = {}; G2.forEach((g, i) => { const f = i === 0 ? g.frames.find(x => x.id !== (g.ranked[0] || g.frames[0]).id) : (g.ranked[0] || g.frames[0]); m[f.id] = 'keep'; }); l.commit(m, 'ask · best of each stack', false); return Object.keys(m).length; }); await wait(300);
+  said = await ask('sweep the rest'); s = await snap();
+  ok(s.kept.length === K && s.rmd.length === G.non.length, '"sweep the rest" after a best-of that kept a non-cover: every frame not kept set aside, its cover too', [s.kept.length, K, s.rmd.length, G.non.length]);
+  ok(/the keepers stay/.test(said) && new RegExp('^' + G.non.length + ' set aside').test(said), '… the reply counts them and says the keepers stay', said); }
 await home0(); said = await ask('keep the best of each burst, put the rest aside'); s = await snap(); ok(s.kept.length === G.stacks && s.rmd.length === G.non.length, '"keep the best of each burst, put the rest aside"', [said, s.kept.length, s.rmd.length]);
 
 // ——— 4. and the rest? ———
@@ -155,6 +161,7 @@ await home0(); await L(() => __l().bvOpen({ kind: 'compare' })); await wait(500)
 said = await vask('skip'); v = await V(); ok(v.at === c0 + 1, '"skip" in compare: the next burst', [said, v.at, c0]);
 said = await vask('aside'); v = await V(); ok(v.at === c0 + 2 && v.rmd.length > 0, '"aside" in compare: this burst aside, the next one', [said, v.at, v.rmd.length]);
 said = await vask('take that back'); v = await V(); ok(v.rmd.length === 0, '9: "take that back" in compare: undone', [said, v.rmd.length]);
+{ const bo = await L(() => { const bv = __l().state.bv; return bv ? Object.keys(bv.out || {}).length : -1; }); ok(v.bv && bo === 0, '… compare as it was: back on that burst, no "not kept" rings left (live-check pa-57)', [v.bv, bo]); }
 await L(() => { const l = __l(); if (l.state.bv) l.bvClose(); if (l.state.bg) l.bgClose(); }); await wait(300);
 
 ok(!errors.length, 'no page errors', errors.slice(0, 3));
