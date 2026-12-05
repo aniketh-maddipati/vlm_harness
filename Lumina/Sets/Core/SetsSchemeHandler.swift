@@ -503,6 +503,7 @@ nonisolated enum SetsPage: String, Sendable {
         exportCheck: (text) => post('skimExportCheck', { text: String(text) }),
         openInFinalCut: (path) => post('skimOpenInFinalCut', { path: String(path) }),
         shake: (path) => post('skimShake', { path: String(path) }),
+        steady: (o) => post('skimSteady', o && typeof o === 'object' ? { path: String(o.path), a: Number(o.a) || 0, len: Number(o.len) || 0, mode: String(o.mode || 'off'), frames: !!o.frames } : {}),
         masks: (frame) => post('skimMasks', { frame: typeof frame === 'string' ? frame : '' }),
         promptReady: () => post('skimPromptReady'),
         prompt: (key, frame, points, stroke) => post('skimPrompt', { key: String(key), frame: typeof frame === 'string' ? frame : '', points: (points || []).map(p => ({ x: Number(p.x), y: Number(p.y), in: !!p.in })), ...(Array.isArray(stroke) ? { stroke: stroke.map(p => ({ x: Number(p.x), y: Number(p.y) })) } : {}) }),
