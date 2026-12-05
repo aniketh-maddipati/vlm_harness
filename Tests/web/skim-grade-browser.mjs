@@ -31,7 +31,13 @@ let fails = 0; const ok = (c, what) => { console.log((c ? 'ok    ' : 'FAIL  ') +
   const diff = names.filter(n => { const e = method(edit, n), s = method('\n' + blk, n); return !e || e !== s; });
   ok(!diff.length, 'the slider methods are Edit v23\'s byte for byte' + (diff.length ? ': differ ' + diff.join(' ') : ' (' + names.length + ')'));
   const mk = src => { const a = src.indexOf('<div data-lumina="slider" data-slider="{{ s.k }}"'); return a < 0 ? null : src.slice(a, src.indexOf('              </sc-for>', a)); };
-  ok(mk(skim) && mk(skim) === mk(edit), 'the slider\'s markup is Edit v23\'s byte for byte');
+  // Skim's copy carries declared changes: SVG geometry under data-svg* (svgSync sets it after the render, so the page logs no
+  // SVG parse errors), the value as a real <button> (skim-mobile: every onClick on a button), and no pick white (Skim has no wb)
+  const skimForm = h => h && h.replace(/(<path\b[^>]*?) d="\{\{/g, '$1 data-svgd="{{').replace('<rect x="{{ s.bx }}" y="0" width="{{ s.bw }}"', '<rect data-svgx="{{ s.bx }}" y="0" data-svgw="{{ s.bw }}"')
+    .replace(/<sc-if value="\{\{ s\.pickOn \}\}"[^\n]*?<\/svg><\/span><\/sc-if>/, '')
+    .replace('<span data-lumina="slider-value" onClick="{{ s.edit }}" onPointerDown="{{ s.numDown }}" style="box-sizing:border-box;', '<button type="button" data-lumina="slider-value" onClick="{{ s.edit }}" onPointerDown="{{ s.numDown }}" style="box-sizing:border-box;padding:0;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;')
+    .replace('{{ s.vu }}</span></span></sc-if>', '{{ s.vu }}</span></button></sc-if>');
+  ok(mk(skim) && mk(skim) === skimForm(mk(edit)), 'the slider\'s markup is Edit v23\'s byte for byte (but data-svg*, the value button, no pick white)');
   const gone = ['<div data-lumina="look-hub"', 'data-lumina="look-more" aria', 'data-lumina="look-compare" title', "code === 'KeyG') { e.preventDefault(); this.cmpOpen", "e.code === 'KeyE' || kl === 'e') && !st.held"].filter(x => skim.includes(x));
   ok(!gone.length, 'no Color pad, no More, no G compare in the page' + (gone.length ? ': ' + gone.join(' · ') : ''));
 }
