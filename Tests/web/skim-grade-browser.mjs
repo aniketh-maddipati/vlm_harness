@@ -1,5 +1,6 @@
 // Skim's grade panel (docs/video/SLIDERS.md): the web preview build in headless Chromium over clips made here with ffmpeg.
 // Bounded (LUMINA_WEB_LIMIT, 420 s: the Mac this runs on is often loaded).
+//   (Compare films: the Color card's button opens salvage's films side by side; G is gone, no hidden controls.)
 //   1. One slider: the slider methods between GS-SLIDER-BEGIN / -END and the slider's markup are Edit v23's, byte for byte.
 //   2. The panel shows the sliders in Edit's order and names; Applies to (This shot · Range · All shots), the base line with
 //      its switch, Before / After; no Color pad, no hidden E or G.
@@ -112,6 +113,12 @@ await p.click('[data-lumina="look-before"]'); await p.waitForTimeout(300);
 ok(await lookOn() === 'as shot' && /before/.test(await say()) && /\+0\.00|^0\.00/.test((await val('ev')) || ''), 'Before: the picture and the sliders as shot: ' + await lookOn() + ' · ' + await val('ev'));
 await p.click('[data-lumina="look-before"]'); await p.waitForTimeout(300);
 ok(await lookOn() === lk1 && /\+0\.50/.test(await val('ev')), 'After: the look again');
+// Compare films (salvage's, once on G): a visible button in the Color card opens it; esc closes it
+ok(!!(await p.$('[data-lumina="look-films"]')), 'Compare films is a visible button in the Color card');
+await p.click('[data-lumina="look-films"]'); await p.waitForTimeout(500);
+ok(!!(await p.$('[data-lumina="compare"]')) && (await p.$$('[data-lumina="compare-cell"]')).length === 4, 'Compare films opens the four films side by side: ' + (await p.$$('[data-lumina="compare-cell"]')).length);
+await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+ok(!(await p.$('[data-lumina="compare"]')), 'esc closes it');
 
 // 4. All shots, then Range
 await p.click('[data-lkto="all"]'); await p.waitForTimeout(150);

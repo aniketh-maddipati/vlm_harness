@@ -427,7 +427,7 @@ class Canvas {
   // ids: the photos the ask named (else the selection, else the cursor's), as the keys take them. A step records what it changed as one undo step (a move or a stack
   // records its own); cvRun runs a phrase's steps one after another, each on the state the last one left, and joins their undo steps into one: one ⌘Z undoes the ask.
   // The words a step says (the page's own toast) are what the line reports.
-  static CVO = ['stacks','stack1','zoom','breaks','goto','move','join','split','select','photo','back','done','export'];
+  static CVO = ['burstGo','burstPick','stacks','stack1','zoom','breaks','goto','move','join','split','select','photo','back','done','export']; /* burstGo / burstPick: the burst pass's own keys, applied when an ask names them (page-ask 8) */
   // The op table (docs/ask-canvas/SPEC.md §3): every canvas op's contract, so a click, a key, a phrase and a planner's program reach the page one way.
   // args: the keys an op takes ('enum:a|b', 'int:lo..hi', 'num:lo..hi', 'ids', 'id', 'str', 'bool', 'obj', or a list of those: any one fits); need: the keys it must have.
   // target 'photos': it takes ids, else the selection, else the cursor's photo (as M, B, ⏎ take them). change: on the shoot (rows, stacks, decisions), not the view only.
