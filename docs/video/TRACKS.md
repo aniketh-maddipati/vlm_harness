@@ -41,7 +41,8 @@ Full width, tall. The lane on show's track, in reel time, on the same playhead a
   draws in ≤ 150 ms.
 - **Ruler:** time with ticks that fit the zoom (m:ss, then s, then 0.1 s).
 - **Zoom:** from the whole song down to single beats (≥ 1 s across). ⌃-wheel (pinch) zooms about the pointer, a plain
-  wheel / two-finger swipe pans, ⌘= / ⌘− zoom about the playhead. Visible `−  +  Fit` buttons do the same. p95 ≤ 16 ms a frame.
+  wheel / two-finger swipe pans. = / − / 0 zoom (about the playhead) whatever the pointer is on, the band or the song, else
+  the one last clicked; that one has a faint outline while both show (one gesture per move: no ⌘= / ⌘−). Visible `−  +  Fit` buttons do the same. p95 ≤ 16 ms a frame.
 - **Rows under the waveform,** each with its label on the left, which a click turns on or off (no hidden rows):
   `beats` (ticks), `bars` (numbered), `phrases` (blocks), `loudness` (short-term LUFS line), `sounds` (wind / voice /
   birds…), `spectrogram`. A row with nothing measured yet says `not measured`.

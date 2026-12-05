@@ -573,7 +573,7 @@ html :focus:not(:focus-visible){outline:none!important}
           <input ref="{{ rlAskRef }}" type="text" data-lumina="reel-ask" aria-label="Ask the cut" placeholder="Ask the cut · “the elk, then the river at golden hour” · “try it with song B” · / here, ⏎ shows it, ⏎ again keeps it" onKeyDown="{{ rlAskKey }}" style="flex:1 1 auto;min-width:0;height:30px;padding:0 10px;border-radius:6px;border:0;margin:0;font:inherit;font-size:13px;background:rgba(239,236,230,0.06);color:#EFECE6;outline:none;box-shadow:inset 0 0 0 1px rgba(239,236,230,0.12)"></input>
           <span data-lumina="reel-ask-say" data-live="{{ rlAskLive }}" style="flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:{{ rlAskC }}">{{ rlAskSay }}</span>
         </div>
-        <div data-lumina="reel-strip" role="slider" tabindex="-1" aria-label="Position in the reel" onDragOver="{{ rlDragOver }}" onDrop="{{ rlDropIn }}" onPointerDown="{{ rlDown }}" onPointerMove="{{ rlMove }}" onPointerUp="{{ rlUp }}" onPointerCancel="{{ rlUp }}" style="flex:none;position:relative;height:{{ rlH }}px;touch-action:none;user-select:none;-webkit-user-select:none;outline:none;cursor:pointer">
+        <div data-lumina="reel-strip" role="slider" tabindex="-1" aria-label="Position in the reel" onDragOver="{{ rlDragOver }}" onDrop="{{ rlDropIn }}" onPointerDown="{{ rlDown }}" onPointerMove="{{ rlMove }}" onPointerUp="{{ rlUp }}" onPointerCancel="{{ rlUp }}" onPointerEnter="{{ zBandIn }}" onPointerLeave="{{ zBandOut }}" style="flex:none;position:relative;height:{{ rlH }}px;touch-action:none;user-select:none;-webkit-user-select:none;outline:{{ zBandOl }};outline-offset:-1px;cursor:pointer">
           <canvas ref="{{ rlCvRef }}" data-lumina="reel-band" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"></canvas>
           <div ref="{{ rlPhRef }}" data-lumina="reel-head" style="position:absolute;top:0;bottom:0;left:0;width:2px;margin-left:-1px;background:#EFECE6;pointer-events:none"></div>
         </div>
@@ -586,12 +586,12 @@ html :focus:not(:focus-visible){outline:none!important}
             <sc-if value="{{ trSelOn }}" hint-placeholder-val="{{ false }}"><span data-lumina="track-sel" style="color:#FFD27A;font-variant-numeric:tabular-nums">{{ trSelT }}</span></sc-if>
             <sc-if value="{{ trFixOn }}" hint-placeholder-val="{{ false }}"><span data-lumina="track-fix" style="color:#FFD27A">{{ trFixT }}</span><button type="button" data-lumina="track-fix-clear" title="Back to the beats the page found for this song · ⇧B" onClick="{{ trFixGo }}" style="flex:none;display:inline-flex;align-items:center;height:28px;padding:0 10px;border-radius:6px;border:0;margin:0;font:inherit;font-size:12px;cursor:pointer;-webkit-appearance:none;appearance:none;background:rgba(239,236,230,0.06);color:#B8B3AB">Use the found beats</button><button type="button" data-lumina="track-fix-save" title="This song's beats as a file for the beat test set" onClick="{{ trFixSaveGo }}" style="flex:none;display:inline-flex;align-items:center;height:28px;padding:0 10px;border-radius:6px;border:0;margin:0;font:inherit;font-size:12px;cursor:pointer;-webkit-appearance:none;appearance:none;background:rgba(239,236,230,0.06);color:#B8B3AB">Save answer key…</button></sc-if>
             <span data-lumina="track-keys" style="margin-left:auto;overflow:hidden;text-overflow:ellipsis">{{ trKeys }}</span>
-            <button type="button" data-lumina="track-zoom-out" aria-label="Zoom out" title="Zoom out · ⌘−" onClick="{{ trOutGo }}" style="flex:none;display:inline-flex;align-items:center;justify-content:center;height:28px;width:32px;padding:0;border-radius:6px;border:0;margin:0;font:inherit;font-size:14px;cursor:pointer;-webkit-appearance:none;appearance:none;background:rgba(239,236,230,0.06);color:#B8B3AB">−</button>
+            <button type="button" data-lumina="track-zoom-out" aria-label="Zoom out" title="Zoom out · − with the pointer on the song" onClick="{{ trOutGo }}" style="flex:none;display:inline-flex;align-items:center;justify-content:center;height:28px;width:32px;padding:0;border-radius:6px;border:0;margin:0;font:inherit;font-size:14px;cursor:pointer;-webkit-appearance:none;appearance:none;background:rgba(239,236,230,0.06);color:#B8B3AB">−</button>
             <span ref="{{ trSpanRef }}" data-lumina="track-span" style="flex:none;min-width:84px;text-align:center;font-variant-numeric:tabular-nums"></span>
-            <button type="button" data-lumina="track-zoom-in" aria-label="Zoom in" title="Zoom in · ⌘=" onClick="{{ trInGo }}" style="flex:none;display:inline-flex;align-items:center;justify-content:center;height:28px;width:32px;padding:0;border-radius:6px;border:0;margin:0;font:inherit;font-size:14px;cursor:pointer;-webkit-appearance:none;appearance:none;background:rgba(239,236,230,0.06);color:#B8B3AB">+</button>
-            <button type="button" data-lumina="track-fit" title="The whole song" onClick="{{ trFitGo }}" style="flex:none;display:inline-flex;align-items:center;height:28px;padding:0 12px;border-radius:6px;border:0;margin:0;font:inherit;font-size:12px;cursor:pointer;-webkit-appearance:none;appearance:none;background:rgba(239,236,230,0.06);color:#B8B3AB">Fit</button>
+            <button type="button" data-lumina="track-zoom-in" aria-label="Zoom in" title="Zoom in · = with the pointer on the song" onClick="{{ trInGo }}" style="flex:none;display:inline-flex;align-items:center;justify-content:center;height:28px;width:32px;padding:0;border-radius:6px;border:0;margin:0;font:inherit;font-size:14px;cursor:pointer;-webkit-appearance:none;appearance:none;background:rgba(239,236,230,0.06);color:#B8B3AB">+</button>
+            <button type="button" data-lumina="track-fit" title="The whole song · 0 with the pointer on the song" onClick="{{ trFitGo }}" style="flex:none;display:inline-flex;align-items:center;height:28px;padding:0 12px;border-radius:6px;border:0;margin:0;font:inherit;font-size:12px;cursor:pointer;-webkit-appearance:none;appearance:none;background:rgba(239,236,230,0.06);color:#B8B3AB">Fit</button>
           </div>
-          <div ref="{{ trWrapRef }}" data-lumina="track-wave" role="slider" tabindex="-1" aria-label="The music under this cut: drag to hear it" onPointerDown="{{ trDown }}" onPointerMove="{{ trMove }}" onPointerUp="{{ trUp }}" onPointerCancel="{{ trUp }}" style="position:relative;height:{{ trH }}px;border-radius:6px;overflow:hidden;background:#1B1A19;touch-action:none;user-select:none;-webkit-user-select:none;outline:none;cursor:text">
+          <div ref="{{ trWrapRef }}" data-lumina="track-wave" role="slider" tabindex="-1" aria-label="The music under this cut: drag to hear it" onPointerDown="{{ trDown }}" onPointerMove="{{ trMove }}" onPointerUp="{{ trUp }}" onPointerCancel="{{ trUp }}" onPointerEnter="{{ zSongIn }}" onPointerLeave="{{ zSongOut }}" style="position:relative;height:{{ trH }}px;border-radius:6px;overflow:hidden;background:#1B1A19;touch-action:none;user-select:none;-webkit-user-select:none;outline:{{ zSongOl }};outline-offset:-1px;cursor:text">
             <canvas ref="{{ trCvRef }}" data-lumina="track-canvas" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"></canvas>
             <div ref="{{ trPhRef }}" data-lumina="track-head" style="position:absolute;top:0;bottom:0;left:0;width:2px;margin-left:-1px;background:#EFECE6;pointer-events:none"></div>
           </div>
@@ -3540,6 +3540,17 @@ class Component extends DCLogic {
   trZoomBy(f, at) { const v = this.trView(), t0 = performance.now(); this.trV = Component.trZoom(v, at == null ? Math.max(v.a, Math.min(v.b, this.rlT || 0)) : at, f, this.trFull()); this.trPaint(); this.trStat('zoom', performance.now() - t0); }
   trFit = () => { this.trV = null; this.trPaint(); };
   trIn = () => this.trZoomBy(0.5);
+  // One zoom (owner's rule, 2026-12-04: one gesture per move): = − 0 and pinch zoom the band or the song, whichever the pointer
+  // is on, else the one last clicked. The one the keys will zoom has a faint outline while both are on show.
+  zoomOn() { const w = this.zOver || this.zLast || 'band'; return w === 'song' && this.rlMu ? 'song' : 'band'; }
+  zoomAim(w, over) { const was = this.zoomOn(); if (over === true) this.zOver = w; else if (over === false) { if (this.zOver === w) this.zOver = null; } else this.zLast = w; if (this.zoomOn() !== was) this.rlUi(); }
+  zoomByKey(k) {
+    const song = this.zoomOn() === 'song', inn = k === '=' || k === '+';
+    if (k === '0') { if (song) this.trFit(); else { this.rlZ = 1; this.rlT0 = 0; this.rlView(); } return; }
+    if (song) this.trZoomBy(inn ? 0.5 : 2); else this.rlZoomAt(inn ? Component.RLZ.step : 1 / Component.RLZ.step, this.rlT || 0);
+  }
+  zBandIn = () => this.zoomAim('band', true); zBandOut = () => this.zoomAim('band', false);
+  zSongIn = () => this.zoomAim('song', true); zSongOut = () => this.zoomAim('song', false);
   trOut = () => this.trZoomBy(2);
   // ⌃-wheel (a pinch on the trackpad) zooms about the pointer; a plain wheel or a two-finger swipe pans
   trWheel(e) {
@@ -3565,6 +3576,7 @@ class Component extends DCLogic {
     if (ts != null) { const n = performance.now(); this.trStat('lat', n - ts); if (h0 != null) { this.trStat('work', n - h0); this.trStat('wait', h0 - ts); } this.trStat('base', (ac.baseLatency || 0) * 1000); this.trStat('out', (ac.outputLatency || 0) * 1000); }
   }
   trDown = e => {
+    this.zoomAim('song');
     if (e.button || !this.rlMu) return; const el = e.currentTarget; e.preventDefault(); this.trCtx(); if (this.trBarHit(e)) return; try { el.setPointerCapture(e.pointerId); } catch (x) {}
     if (this.trTickHit(e)) return;
     this.trBarStop(); this.trWas = this.rlPlaying; if (this.rlPlaying) this.rlStop(); this.trDrag = true; this.trScrub(e);
@@ -3614,10 +3626,11 @@ class Component extends DCLogic {
     return {trFixOn:!!fx, trFixT:fx ? 'Your beats · ' + this.plural(fx.beats.length, 'beat') + ((fx.by && fx.by.tap) ? ' · ' + this.plural(fx.by.tap, 'tap') : '') + ((fx.by && fx.by.drag) ? ' · ' + fx.by.drag + ' moved' : '') + ' · saved' : '', trFixGo:this.trFixClear, trFixSaveGo:this.trFixExport, trOn:!!mu, trNone:!mu, trNoneGo:this.rlMuPick, trNoneT:gone ? '♪ ' + gone + ' isn’t here since the reload · Music… finds it again (the same file)' : 'No music under ' + this.rlLaneName(this.rlLane || 0) + ' · Music… draws it here, wide, to hear and set the beat', trName:mu ? '♪ ' + mu.name + ' · ' + this.rlLaneName(this.rlLane || 0) : '', trCh:mu && mu.chs ? (mu.chs.length > 1 ? 'stereo' : 'mono') : '',
       trAt:mu ? 'song ' + Component.trTime(t + off, 0.1) + (mu.dur ? ' of ' + Component.trTime(mu.dur, 1) : '') : '', trSelOn:!!sel, trSelT:sel ? 'loop ' + Component.trTime(sel.a, 0.1) + ' – ' + Component.trTime(sel.b, 0.1) + ' · esc clears' : '',
       trSpanT:this.trSpanSay(v), trInGo:this.trIn, trOutGo:this.trOut, trFitGo:this.trFit, trH:this.trLay().H, trRows:this.trRowVals(),
-      trWrapRef:this.trWrapRef, trAtRef:this.trAtRef, trCvRef:this.trCvRef, trPhRef:this.trPhRef, trSpanRef:this.trSpanRef, trDown:this.trDown, trMove:this.trMove, trUp:this.trUp,
-      trKeys:'drag to hear · ⌃-scroll or pinch to zoom · ⌘= ⌘− · I O loop · J L · B taps the beat while it plays · drag a tick'};
+      trWrapRef:this.trWrapRef, trAtRef:this.trAtRef, zBandIn:this.zBandIn, zBandOut:this.zBandOut, zSongIn:this.zSongIn, zSongOut:this.zSongOut, zBandOl:mu && this.zoomOn() === 'band' ? '1px solid var(--fill-2)' : 'none', zSongOl:mu && this.zoomOn() === 'song' ? '1px solid var(--fill-2)' : 'none', trCvRef:this.trCvRef, trPhRef:this.trPhRef, trSpanRef:this.trSpanRef, trDown:this.trDown, trMove:this.trMove, trUp:this.trUp,
+      trKeys:'drag to hear · = − 0 or pinch zoom what the pointer is on, else what you last clicked · I O loop · J L · B taps the beat while it plays · drag a tick'};
   }
   rlDown = e => {
+    this.zoomAim('band');
     if (e.button) return; if (this.tlPrev) this.tlDrop(); const el = e.currentTarget, r0 = el.getBoundingClientRect(), x = e.clientX - r0.left + (this.rlX0 || 0), y = e.clientY - r0.top;
     const seek = ev => { const r = el.getBoundingClientRect(), L = this.rlSpanL || this.rlLen(this.rlS || []); this.rlSeek((this.rlT0v || 0) + Math.max(0, Math.min(1, (ev.clientX - r.left) / Math.max(1, r.width))) * L); };
     e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch (x) {}
@@ -3702,7 +3715,6 @@ class Component extends DCLogic {
     if (this.state.step === 'reel' && (e.metaKey || e.ctrlKey) && !e.altKey && !inText && e.code === 'KeyD') { e.preventDefault(); if (!e.repeat) this.skHand(e.shiftKey ? {op:'remove'} : {op:'dup'}); return true; }
     if (this.state.step !== 'reel' || e.metaKey || e.ctrlKey || (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable))) return false;
     const k = e.key;
-    if (e.metaKey && !e.ctrlKey && !e.altKey && this.rlMu && (k === '=' || k === '+' || k === '-' || k === '_')) { e.preventDefault(); if (k === '=' || k === '+') this.trIn(); else this.trOut(); return true; }
     if (e.metaKey && !e.ctrlKey && !e.altKey && e.code === 'KeyZ') { e.preventDefault(); if (e.shiftKey) this.redo(); else this.undo(); return true; }
     if (e.metaKey || e.ctrlKey) return false;
     if (!e.shiftKey && !e.repeat && (e.code === 'KeyI' || e.code === 'KeyO')) { e.preventDefault(); if (e.altKey) { const L = this.rlLen(this.rlS || []); if (this.trSel) this.trSelAt(e.code === 'KeyI' ? 'a' : 'b', e.code === 'KeyI' ? 0 : L); } else this.trSelAt(e.code === 'KeyI' ? 'a' : 'b', this.rlT || 0); return true; }
@@ -3718,8 +3730,7 @@ class Component extends DCLogic {
     if ((e.code === 'BracketLeft' || e.code === 'BracketRight') && !e.altKey) { e.preventDefault(); this.cutEditGo('trim', (e.code === 'BracketRight' ? 1 : -1) * (e.shiftKey ? 0.1 : Component.CUT.trim)); return true; }
     if (e.code === 'KeyV' && !e.altKey && !e.shiftKey && !e.repeat) { e.preventDefault(); this.skHand({op:'dup'}); return true; }
     if (k === 'Home') { e.preventDefault(); this.rlSeek(0); return true; }
-    if ((k === '=' || k === '+' || k === '-' || k === '_') && !e.altKey) { e.preventDefault(); this.rlZoomAt(k === '=' || k === '+' ? Component.RLZ.step : 1 / Component.RLZ.step, this.rlT || 0); return true; }
-    if (k === '0' && !e.altKey && !e.shiftKey) { e.preventDefault(); this.rlZ = 1; this.rlT0 = 0; this.rlView(); return true; }
+    if ((k === '=' || k === '+' || k === '-' || k === '_' || k === '0' && !e.shiftKey) && !e.altKey && !e.metaKey && !e.ctrlKey) { e.preventDefault(); this.zoomByKey(k); return true; }
     if (e.code === 'KeyB' && !e.altKey && e.shiftKey && !e.repeat) { e.preventDefault(); this.trFixClear(); return true; }
     if (e.code === 'KeyB' && !e.altKey && !e.shiftKey && !e.repeat) { e.preventDefault(); if (this.trTap(e)) return true; if (this.rlMu && Component.trEff(this.rlMu)) this.rlSnapGo(); return true; }
     if (k === 'Escape' && this.edDrag) { e.preventDefault(); this.edCancel(); return true; }

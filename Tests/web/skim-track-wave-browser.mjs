@@ -1,6 +1,7 @@
 // Skim's sound track, slice 1 (docs/video/TRACKS.md), in a real browser: the web preview build in headless Chromium over
 // clips made here with ffmpeg and a 5 min stereo song. On the Reel the song draws under the lanes, wide, with a ruler;
-// ⌃-wheel (a pinch) zooms about the pointer, a wheel pans, ⌘= ⌘− and the − + Fit buttons zoom; a drag on it plays the
+// ⌃-wheel (a pinch) zooms about the pointer, a wheel pans, = − 0 and the − + Fit buttons zoom (= − 0 go to the band or the
+// song, whichever the pointer is on, else the one last clicked; it has a faint outline; ⌘= ⌘− are not a second way); a drag on it plays the
 // sound under the pointer; I and O set a loop that Space plays round; J and L shuttle. The numbers the owner set:
 // the waveform of a 5 min song draws in ≤ 150 ms, zoom / pan p95 ≤ 16 ms, pointer → sound ≤ 1 frame. Bounded (360 s: the land gate runs it on a loaded Mac).
 //
@@ -60,7 +61,7 @@ ok(Math.abs(d.view.a - d.full.a) < 1e-6 && Math.abs(d.view.b - 300) < 0.5, 'it o
 const spanT = () => p.evaluate(() => document.querySelector('[data-lumina="track-span"]').textContent);
 ok(/^5:00 across$/.test(await spanT()), 'it says how much is across: ' + await spanT());
 
-// zoom: ⌃-wheel about the pointer, then a plain wheel pans; ⌘= ⌘− and the buttons
+// zoom: ⌃-wheel about the pointer, then a plain wheel pans; = − 0 and the buttons
 const cx = wave.x + wave.w * 0.25, cy = wave.y + 60, before = (await dbg()).view, under = before.a + 0.25 * (before.b - before.a);
 await p.mouse.move(cx, cy); await p.keyboard.down('Control');
 for (let i = 0; i < 40; i++) { await p.mouse.wheel(0, -40); }
@@ -75,8 +76,23 @@ const zs = d.stats.zoom.slice(-80), p95 = pct(zs, 0.95);
 ok(zs.length >= 80 && p95 <= 16, 'zoom / pan p95 ' + p95.toFixed(2) + ' ms ≤ 16 (p50 ' + pct(zs, 0.5).toFixed(2) + ', ' + zs.length + ' moves)');
 await p.click('[data-lumina="track-fit"]'); d = await dbg(); ok(Math.abs((d.view.b - d.view.a) - (d.full.b - d.full.a)) < 1e-6, 'Fit shows the whole song again');
 await p.click('[data-lumina="track-zoom-in"]'); d = await dbg(); ok(Math.abs((d.view.b - d.view.a) - (d.full.b - d.full.a) / 2) < 1e-6, '+ halves what is across');
-await p.keyboard.press('Meta+Equal'); d = await dbg(); ok(Math.abs((d.view.b - d.view.a) - (d.full.b - d.full.a) / 4) < 1e-6, '⌘= zooms in again');
-await p.keyboard.press('Meta+Minus'); await p.click('[data-lumina="track-zoom-out"]'); d = await dbg(); ok(Math.abs((d.view.b - d.view.a) - (d.full.b - d.full.a)) < 1e-6, '⌘− and − zoom back out');
+const band = () => p.evaluate(() => window.luminaSkimDebug('band').z), ol = () => p.evaluate(() => ['reel-strip', 'track-wave'].map(n => getComputedStyle(document.querySelector('[data-lumina="' + n + '"]')).outlineStyle).join(' / '));
+const across = () => dbg().then(d => (d.view.b - d.view.a) / (d.full.b - d.full.a));
+await p.mouse.move(cx, cy); await p.keyboard.press('Equal'); await p.waitForTimeout(60);
+ok(Math.abs(await across() - 0.25) < 1e-6 && await band() === 1, '= with the pointer on the song zooms the song, not the band');
+ok(await ol() === 'none / solid', 'the song, the one = zooms, has the outline: ' + await ol());
+await p.keyboard.press('Meta+Equal'); await p.waitForTimeout(60);
+ok(Math.abs(await across() - 0.25) < 1e-6 && await band() === 1, '⌘= is not a second way to zoom');
+await p.keyboard.press('Minus'); await p.click('[data-lumina="track-zoom-out"]'); await p.waitForTimeout(60);
+ok(Math.abs(await across() - 1) < 1e-6, '− and the − button zoom back out');
+const bandAt = await p.evaluate(() => { const r = document.querySelector('[data-lumina="reel-strip"]').getBoundingClientRect(); return {x:r.x + r.width * 0.5, y:r.y + r.height * 0.5}; });
+await p.mouse.move(bandAt.x, bandAt.y); await p.keyboard.press('Equal'); await p.waitForTimeout(60);
+ok(await band() > 1 && Math.abs(await across() - 1) < 1e-6, '= with the pointer on the band zooms the band, not the song');
+ok(await ol() === 'solid / none', 'the band has the outline now: ' + await ol());
+await p.keyboard.press('Digit0'); await p.waitForTimeout(60); ok(await band() === 1, '0 fits the band again');
+await p.mouse.click(cx, cy); await p.mouse.move(wave.x + wave.w / 2, wave.y + wave.h + 400); await p.keyboard.press('Equal'); await p.waitForTimeout(60);
+ok(Math.abs(await across() - 0.5) < 1e-6 && await band() === 1, 'with the pointer on neither, = zooms the one last clicked (the song)');
+await p.keyboard.press('Digit0'); await p.waitForTimeout(60); ok(Math.abs(await across() - 1) < 1e-6, '0 shows the whole song again');
 // a frame-by-frame timing of zoom: 60 pinch steps, each to the next frame
 const frames = await p.evaluate(async () => { const el = document.querySelector('[data-lumina="track-wave"]'), r = el.getBoundingClientRect(), out = []; let last = performance.now();
   for (let i = 0; i < 60; i++) { el.dispatchEvent(new WheelEvent('wheel', {deltaY:i < 30 ? -20 : 20, ctrlKey:true, clientX:r.x + r.width * 0.6, clientY:r.y + 50, bubbles:true, cancelable:true})); await new Promise(f => requestAnimationFrame(f)); const t = performance.now(); out.push(t - last); last = t; } return out; });
