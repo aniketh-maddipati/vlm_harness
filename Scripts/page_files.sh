@@ -14,4 +14,6 @@ DEBUG_PAGE_FILES=(lumina-ask.js)
 CANVAS="lumina-canvas.js"
 # The canvas's one motion (window.LuminaMotion: the spring, FLIP, rubber band), loaded before the canvas (2026-12-03). In-repo only.
 MOTION="lumina-motion.js"
-PAGE_FILES=("$PAGE" "$EDIT_PAGE" support.js "$CORE" lumina-v4-data.js lumina-measure.js "$MOTION" "$CANVAS" lumina-selftest.js)
+# Temporary views the ask line composes on the canvas (a typed view spec, docs/ask-canvas/VIEWS.md): loaded after the canvas, installs through it.
+VIEWS="lumina-views.js"
+PAGE_FILES=("$PAGE" "$EDIT_PAGE" support.js "$CORE" lumina-v4-data.js lumina-measure.js "$MOTION" "$CANVAS" "$VIEWS" lumina-selftest.js)
