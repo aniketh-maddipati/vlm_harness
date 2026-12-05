@@ -69,7 +69,8 @@ nonisolated enum SkimRender {
         vc.frameDuration = CMTime(value: fl.0, timescale: fl.1)
         vc.colorPrimaries = AVVideoColorPrimaries_ITU_R_709_2; vc.colorTransferFunction = AVVideoTransferFunction_ITU_R_709_2; vc.colorYCbCrMatrix = AVVideoYCbCrMatrix_ITU_R_709_2
         var params = [AVMutableAudioMixInputParameters]()
-        let clip = AVMutableAudioMixInputParameters(track: at); ramp(clip, p.clipGain); params.append(clip)
+        // A reel of clips with no sound has an empty sound track, which the export refuses (−11838): leave it out.
+        if at.segments.isEmpty { comp.removeTrack(at) } else { let clip = AVMutableAudioMixInputParameters(track: at); ramp(clip, p.clipGain); params.append(clip) }
         // The song's asset is held until its sound is in: a track whose asset is gone can't be inserted (−12780).
         let song = music.map { AVURLAsset(url: $0) }
         if let song, let ma = try await song.loadTracks(withMediaType: .audio).first, let mt = comp.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) {

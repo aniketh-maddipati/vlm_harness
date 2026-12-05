@@ -73,6 +73,13 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     private(set) lazy var askIndex = SetsAskIndex(ingest: ingest)
     /// The most photos one `askIndex` call may name `first` (the rows on screen and an ask's candidates).
     static let maxFirst = 240
+    /// Each face's age for asks that name people by age (`lumina.ages`). Debug builds only.
+    private(set) lazy var askAges = SetsAskAges(ingest: ingest)
+    /// Who is who (`lumina.people`): the people the photographer named, found across the shoot's faces. Debug builds only.
+    private(set) lazy var askPeople = SetsAskPeople(ingest: ingest)
+    /// HEIC and JPEG files that arrived by AirDrop while the Downloads watch was on: the only ones `askPeople` may read
+    /// from the watched folder, by name (a reference photo of the bride sent from a phone).
+    private var peopleArrivals: Set<String> = []
     #endif
     /// SigLIP 2's embedding of each photo, for wide search (`lumina.match`, `lumina.matchIndex`): the bundled Core ML models
     /// in every build; a Debug build with `LUMINA_ASK_SIGLIP=server` uses the research server on the loopback instead.
@@ -780,8 +787,8 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             return (found.map(\.dictionary), nil)
         case "faces":
             // The faces in one photo's preview, for the burst pass (every build): each face's box ([x, y, w, h], fractions of
-            // the upright photo from its top left), Vision's capture quality (0 … 1, as Vision gives it) and roll / yaw in
-            // degrees, largest first. An empty list for a photo with none; null when the preview can't be read. Nobody is
+            // the upright photo from its top left), Vision's capture quality (0 … 1, as Vision gives it), roll / yaw in
+            // degrees, eyes (how open) and smile (0.6 and over: Core Image calls it a smile), largest first. An empty list for a photo with none; null when the preview can't be read. Nobody is
             // recognised, no pixels are kept; the boxes are kept with the shoot (`faces.json`).
             guard let p = Self.ingestPreview(body["preview"]), let found = await faces.faces(p) else { return (NSNull(), nil) }
             saveFacesSoon()
@@ -882,7 +889,11 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             // op): plumbing's prompt and the phrase go to a model on the Mac's loopback
             // (127.0.0.1:1234, LM Studio); its steps come back as words for the page to validate and
             // show. Null when no model answers. Nothing is applied and nothing leaves the Mac.
+            // The 4B index fill starts no request while it answers (as for the planner): measured in probe.sh ask-dev 2026-12-03,
+            // the rewrite took 3-5 s beside the fill against 0.2-1 s alone.
             let askT0 = Date()
+            askModel.hold()
+            defer { askModel.release() }
             let answer = await askModel.ask(system: body["system"] as? String ?? "", user: body["user"] as? String ?? "", plan: body["plan"] as? Bool ?? false)
             if answer == nil { report.fallback(what: "ask line · askModel", from: "model on the loopback", to: "no answer", reason: "timeout, no model, or an answer of the wrong shape", duration: Date().timeIntervalSince(askT0)) }
             return (answer ?? NSNull(), nil)
@@ -925,6 +936,13 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             // preview can't be read or no model answers. Nothing is written and nothing leaves the Mac.
             guard let p = Self.ingestPreview(body["preview"]), !ingest.isGone(p.rel), let jpeg = try? ingest.preview(p) else { return (NSNull(), nil) }
             return (await askModel.locate(jpeg: jpeg, thing: body["thing"] as? String ?? "") ?? NSNull(), nil)
+        case "askSee":
+            // A yes/no question about one photo (Debug builds only; Release has no such op): the photo's embedded preview
+            // at 768 px and the question (≤ 120 characters) go to the vision model on the Mac's loopback (127.0.0.1:1234,
+            // LM Studio, a model the developer loaded); it answers yes / no and why in a few words, which the page uses only
+            // to refine a guess it made from the measures. Null when the preview can't be read or no model answers.
+            guard let p = Self.ingestPreview(body["preview"]), !ingest.isGone(p.rel), let jpeg = try? ingest.preview(p) else { return (NSNull(), nil) }
+            return (await askModel.see(jpeg: jpeg, question: body["question"] as? String ?? "") ?? NSNull(), nil)
         case "askIndex":
             // The 4B's index of the photos named, for the ask line's words (Debug builds only; Release
             // has no such op): answered at once with what has been indexed ({path: {tags, subject}});
@@ -944,6 +962,31 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             let held = askIndex.held(items)
             for (p, e) in held { out[p.rel] = ["tags": e.tags, "subject": e.subject] }
             return (["photos": out, "indexed": held.count, "total": items.count, "running": askIndex.running > 0, "ahead": askIndex.ahead, "model": !askIndex.noModel], nil)
+        case "askAges":
+            // Each face's age in the photos named, for asks that name people by age ("aunts and uncles", "the kids";
+            // Debug builds only, Release has no such op): answered at once with what is held ({path: [{box, age,
+            // sure}]}); with `fill`, the rest is asked in the background: SetsFaces' boxes cropped from the embedded
+            // preview, six faces to a request to the vision model on the Mac's loopback (127.0.0.1:1234, LM Studio),
+            // two in flight, none while the line's own question runs, kept with the shoot (`ages.json`: boxes and
+            // numbers, no names, no pixels). `measured`, `total`, `running` and `model` say how far it is.
+            let items = (body["items"] as? [[String: Any]] ?? []).compactMap(Self.ingestPreview)
+            if let id = shootId, body["fill"] as? Bool ?? true {
+                let shoots = shoots, ag = askAges, fc = faces
+                askAges.fill(items, faces: { p in await fc.faces(p)?.map(\.box) }, model: askModel) {
+                    if let json = ag.kept(items) { try? shoots.saveAskAges(id, json) }
+                }
+            }
+            var out: [String: Any] = [:]
+            let held = askAges.held(items)
+            for (p, f) in held { out[p.rel] = f.map { x -> [String: Any] in var d: [String: Any] = ["box": x.b]; if let a = x.a { d["age"] = a }; if let s = x.s { d["sure"] = s }; return d } }
+            return (["photos": out, "measured": held.count, "total": items.count, "running": askAges.running, "model": !askAges.noModel], nil)
+        case "askPeople":
+            // Who is who (Debug builds only, Release has no such op; owner 2026-12-03: names + matching, kept in the app's own
+            // shoot folder, one button deletes them). `do`: list, add (a picture's bytes `image`, a name that arrived by
+            // AirDrop `airdrop`, or a face of the shoot `item` + `box`), remove, restore, rename, clear, match, peek. Kept in
+            // `people.json` (names, roles, sides, one feature print and one small crop per person); the shoot's own faces'
+            // prints are made in memory, nothing leaves the Mac, no model.
+            return (await askPeopleOp(body), nil)
         #endif
         case "askSiglip":
             // Wide search's index of the photos named: each photo's embedded preview at 768 px goes through the bundled
@@ -1158,6 +1201,10 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             if let kept = shoots.signals(id).flatMap(SetsSignals.Kept.decode) { signals.seed(kept) }
             #if DEBUG
             if let kept = shoots.askIndex(id) { askIndex.seed(kept) }
+            askAges.clear()
+            if let kept = shoots.askAges(id) { askAges.seed(kept) }
+            askPeople.clear()
+            if let kept = shoots.askPeople(id) { askPeople.seed(kept) }
             #endif
             faces.clear()
             if let kept = shoots.faces(id).flatMap(SetsFaces.Kept.decode) { faces.seed(kept) }
@@ -1481,17 +1528,30 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             let m = medians[t.camera.key] ?? SkimTracks.medianSharp([t])[t.camera.key]
             return (SkimTracks.json(t, picture: SkimTracks.picture(t, medianSharp: m), sound: SkimTracks.sound(t)), nil)
         case "skimSync":
-            // Sound sync: two clips in the opened folder read as mono sound (SkimSignals.onsets) and slid over each other
-            // within ± `reach` seconds (SkimSync.match): how long after clip `a` clip `b` started, and how sure. In the
-            // background; nothing written.
+            // Sound sync: two clips in the opened folder read as mono sound (SkimSignals.sound) and matched within
+            // ± `reach` seconds (SkimSync.match): how long after clip `a` clip `b` started, their clocks' drift, and
+            // whether to believe it (`sure`; otherwise refused, never guessed). In the background; nothing written.
             guard let root = lastOpened, let ra = body["a"] as? String, let rb = body["b"] as? String, ra.utf8.count <= 4096, rb.utf8.count <= 4096,
                   let ua = SkimTrash.resolve(root: root, rel: ra), let ub = SkimTrash.resolve(root: root, rel: rb) else { return (["ok": false], nil) }
             let reach = (body["reach"] as? NSNumber).map { max(1, min(1800, $0.doubleValue.isFinite ? $0.doubleValue : 300)) } ?? 300
             let m = await Task.detached(priority: .utility, operation: { () -> SkimSync.Match? in
-                guard let a = try? await SkimSignals.onsets(ua), let b = try? await SkimSignals.onsets(ub) else { return nil }
+                guard let a = try? await SkimSignals.sound(ua), let b = try? await SkimSignals.sound(ub) else { return nil }
                 return SkimSync.match(a, b, reach: reach)
             }).value
             return (SkimSync.json(m), nil)
+        case "skimSound":
+            // The sound track: one file's beat rows, bars, phrases and loudness (SkimSoundWork, SkimSound): a clip or song
+            // in the opened folder named by its path there, or a song the page picked, sent as bytes (`b64`, read from a
+            // temporary copy removed after). Decoded once at 22 050 Hz, one file at a time at `.utility`; the answer is
+            // kept in the app's own Caches (`skim-sound/`), the sound never.
+            if let b64 = body["b64"] as? String {
+                guard b64.utf8.count <= 128 << 20, let data = Data(base64Encoded: b64) else { return (["v": 1, "error": "The music couldn’t be read."], nil) }
+                let name = (body["name"] as? String).map { String($0.prefix(255)) } ?? ""
+                return (SkimSoundWork.object(await SkimSoundWork.shared.answer(bytes: data, name: name)), nil)
+            }
+            guard let root = lastOpened, let rel = body["path"] as? String, rel.utf8.count <= 4096,
+                  let url = SkimTrash.resolve(root: root, rel: rel) else { return (["v": 1, "error": "The file is not in the opened folder."], nil) }
+            return (SkimSoundWork.object(await SkimSoundWork.shared.answer(url), key: SkimSoundWork.key(url)), nil)
         case "skimRender":
             // Render: the Reel as one movie (SkimRender): the clips in the opened folder the page names, read only, each shot
             // through the colour cube the page made of its look, the clips' sound and the music mixed by the page's volumes,
@@ -1926,6 +1986,76 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
         }
     }
 
+    #if DEBUG
+    // MARK: Who is who (askPeople)
+
+    private func askPeopleOp(_ body: [String: Any]) async -> Any {
+        let what = body["do"] as? String ?? "list", P = askPeople
+        let save = { [shoots, shootId] in
+            guard let id = shootId else { return }
+            if let json = P.kept() { try? shoots.saveAskPeople(id, json) } else { shoots.removeAskPeople(id) }
+        }
+        switch what {
+        case "add":
+            guard shootId != nil else { return ["why": "open a shoot first"] }
+            let role = body["role"] as? String ?? "other", name = SetsAskPeople.clean(body["name"])
+            guard SetsAskPeople.roles.contains(role) else { return ["why": "bride, groom or someone else"] }
+            let box = (body["box"] as? [Any])?.compactMap { ($0 as? NSNumber)?.doubleValue }
+            var from = "file", image: CGImage?
+            if let b64 = body["image"] as? String, let data = Data(base64Encoded: b64.components(separatedBy: ",").last ?? "") {
+                image = await Task.detached(priority: .userInitiated) { SetsAskPeople.image(data) }.value
+            } else if let n = body["airdrop"] as? String, peopleArrivals.contains(n), let folder = phoneAirdropFolder {
+                from = "airdrop"; let url = folder.appendingPathComponent(n)
+                image = await Task.detached(priority: .userInitiated) { SetsAskPeople.image(url: url) }.value
+            } else if let p = Self.ingestPreview(body["item"]), !ingest.isGone(p.rel) {
+                from = "shoot"; let ing = ingest
+                image = await Task.detached(priority: .userInitiated) { (try? ing.preview(p)).flatMap(SetsAskPeople.image) }.value
+            }
+            guard let image else { return ["why": "that picture can’t be read"] }
+            guard let ref = await Task.detached(priority: .userInitiated, operation: { SetsAskPeople.reference(image: image, box: box?.count == 4 ? box : nil) }).value else {
+                return ["why": "no face found in that picture"]
+            }
+            guard let p = P.add(name: name, role: role, side: body["side"] as? String, print: ref.print, face: ref.face, from: from) else { return ["why": "too many people named"] }
+            save(); LuminaLog.app.notice("ask people: one added (\(from, privacy: .public))")
+            return ["person": SetsAskPeople.full(p), "people": P.list]
+        case "remove":
+            guard let id = body["id"] as? String, let p = P.remove(id) else { return ["people": P.list] }
+            save(); return ["removed": SetsAskPeople.full(p), "people": P.list]
+        case "restore":
+            let back = (body["people"] as? [Any] ?? [body["person"] as Any]).compactMap(SetsAskPeople.person)
+            for p in back { _ = P.restore(p) }
+            save(); return ["people": P.list]
+        case "rename":
+            guard let id = body["id"] as? String else { return ["people": P.list] }
+            let side: String?? = body.keys.contains("side") ? .some(body["side"] as? String) : .none
+            let p = P.rename(id, name: body["name"] == nil ? nil : SetsAskPeople.clean(body["name"]), side: side)
+            if p != nil { save() }
+            return ["people": P.list]
+        case "clear":
+            let all = P.list.isEmpty ? [] : (try? JSONDecoder().decode(SetsAskPeople.Kept.self, from: P.kept() ?? Data()))?.people.map(SetsAskPeople.full) ?? []
+            P.removeAll(); save(); LuminaLog.app.notice("ask people: all removed")
+            return ["removed": all, "people": [] as [Any]]
+        case "match":
+            let items = (body["items"] as? [[String: Any]] ?? []).compactMap(Self.ingestPreview)
+            if body["fill"] as? Bool ?? true {
+                let fc = faces
+                P.fill(items, faces: { p in await fc.faces(p)?.map(\.box) }, done: {})
+            }
+            let m = P.match(items, debug: body["debug"] as? Bool == true)
+            return ["photos": m.photos, "measured": m.measured, "total": items.count, "running": P.running, "people": P.list]
+        case "peek":
+            guard let n = body["airdrop"] as? String, peopleArrivals.contains(n), let folder = phoneAirdropFolder else { return NSNull() }
+            let url = folder.appendingPathComponent(n)
+            return await Task.detached(priority: .utility) { () -> Any in
+                guard let img = SetsAskPeople.image(url: url), let j = SetsAskPeople.jpeg(img, pixels: 240) else { return NSNull() }
+                return "data:image/jpeg;base64," + j.base64EncodedString()
+            }.value
+        default:
+            return ["people": P.list, "airdrop": phoneAirdropFolder != nil]
+        }
+    }
+    #endif
+
     // MARK: Skim's live AirDrop (SkimAirdrop)
 
     /// The bridge, held weakly by the watch's callbacks (they run on the watch's queue).
@@ -2138,6 +2268,9 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     private func phoneAirdropArrived(_ batch: SetsDownloadsWatcher.Batch, in folder: URL) {
         guard phoneAirdropFolder == folder else { return }
         phoneAirdrop.arrived(batch.raws)
+        #if DEBUG
+        peopleArrivals.formUnion(batch.lossyNames.filter { !$0.hasPrefix(".") && !$0.contains("/") })
+        #endif
         LuminaLog.app.notice("phone airdrop: \(batch.raws.count, privacy: .public) RAW, \(batch.lossy, privacy: .public) HEIC or JPEG arrived")
         let told: [String: Any] = ["raws": batch.raws.map { ["name": $0.name, "size": $0.size] as [String: Any] }, "lossy": batch.lossyNames]
         push("__lumina.phoneAirdrop && __lumina.phoneAirdrop(\(Self.json(told)))")
@@ -2552,7 +2685,17 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
         let shoot = body["shoot"] as? [String: Any] ?? [:], k = shoot["k"] as? String ?? "", name = shoot["name"] as? String ?? "", n = (shoot["n"] as? NSNumber)?.intValue ?? 0
         let keys = body["keys"] as? [String] ?? [], recs = body["recs"] as? [[String: String]] ?? []
         switch op {
-        case "skimCoverGet": return await Task.detached(priority: .utility) { covers.get(keys) }.value
+        case "skimCoverGet":
+            let got = await Task.detached(priority: .utility) { covers.get(keys) }.value
+            // One line per clip the page will read again for want of a saved poster, so a re-ingest (a reload, a relaunch, a
+            // hot build) can be counted from the log: `skim read <n> <reason>`. A poster saved for another page version is
+            // found here and still read by the page (it checks the version itself).
+            // Posters are `<key>`, the other frames of a clip's strip `<key>~<i>`: a missing poster is a clip read again.
+            let posters = keys.filter { !$0.contains("~") }, miss = posters.filter { got[$0] == nil }
+            let strip = keys.count - posters.count, stripMiss = keys.filter { $0.contains("~") && got[$0] == nil }.count
+            for (i, key) in miss.enumerated() { LuminaLog.app.notice("skim read \(i + 1, privacy: .public) no saved poster \(key, privacy: .private)") }
+            LuminaLog.app.notice("skim covers \(posters.count - miss.count, privacy: .public) saved of \(posters.count, privacy: .public) · \(miss.count, privacy: .public) to read · strip frames \(strip - stripMiss, privacy: .public) of \(strip, privacy: .public)")
+            return got
         case "skimCoverPut": return await Task.detached(priority: .utility) { covers.put(k: k, name: name, n: n, recs: recs).rawValue }.value
         case "skimCoverTouch": return await Task.detached(priority: .utility) { covers.touch(k: k, name: name, n: n) }.value
         case "skimCoverDrop": return await Task.detached(priority: .utility) { covers.drop(keys) }.value

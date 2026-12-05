@@ -9,7 +9,8 @@ Video's grade panel uses it as it is. Nothing gets a second slider, a second fee
 ## What it already does (keep all of it)
 - **The whole row is the handle.** A drag moves the value from where it is; it never jumps to the pointer.
 - **Rest point.** A soft snap with one haptic tick at rest (0 or as shot). ⌥ drags without the snap and moves at a tenth of the speed.
-- **Reset.** Double-click resets; on touch, a long press does.
+- **Reset.** Double-click gives Auto's value for that one slider, and double-click again exactly rest, each one ⌘Z
+  (owner 2026-11-13, #366); 0 (the slider under the pointer) or ⌫ (the focused one) resets; on touch, a long press does.
 - **Cancel.** esc during a drag puts the value back.
 - **Typed values.** Click the value to type one, shown in its unit (`+0.70 EV`, `5200 K`).
 - **Trackpad and keys.** A horizontal trackpad swipe nudges by one step; the arrow keys step through the focused slider.

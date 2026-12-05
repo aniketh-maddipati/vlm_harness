@@ -8,7 +8,7 @@ Sony ARW shooters.
 **The page is the product, and it is edited here** (ruled 2026-10-14: "no more design asks, just make
 the ui"). Lumina's UI is the page in `design/handoff/lumina-cull/` (`Lumina Sets v12.dc.html`, with
 `Lumina Edit v23.dc.html` mounted inside it, + `support.js` + `lumina-core-v4.js` + `lumina-v4-data.js` +
-`lumina-measure.js` + `lumina-canvas.js` (the canvas ops: `window.luminaCanvas`, the op table, drag and drop) +
+`lumina-measure.js` + `lumina-motion.js` (the canvas's springs: `window.LuminaMotion`) + `lumina-canvas.js` (the canvas ops: `window.luminaCanvas`, the op table, drag and drop) +
 `lumina-selftest.js`; the names live in `Scripts/page_files.sh`). The app ships
 those files **byte for byte** inside a native window.
 
@@ -88,9 +88,13 @@ node Tests/web/plumbing-harness.mjs          # contract, native read, sessions, 
 node Tests/web/speed.mjs --sizes 400           # the speed bar (Photo Mechanic): key → photo drawn, Z → 100 %, scroll, open, memory per shoot size (reported); Mac: probe.sh scenarios speed-keys
 node Tests/web/grid-zoom.mjs                 # Cull grid zoom: finer steps up to one photo per row, a pinch past it opens the photo, 0 / Reset zoom
 node Tests/web/inputs.mjs                    # input devices: letters follow the printed key (AZERTY, QWERTZ, Dvorak), IME ⏎ is the input method's, pinch = ⌃-wheel (coarse notch = one step), swipe / force / smart zoom / back button in the app, pen ≠ long press, pixel ratio change
+node Tests/web/stack-spring.mjs             # Stills: stacks on the spring (lumina-motion.js): open in place in a tray, fan 25 ms apart, fold back into the cover, an edge pulled like a rubber band, pinch, interrupted moves keep their speed, reduced motion; --big 5000 frame p95
+node Tests/web/chrome-hide.mjs              # Stills: the bottom chrome while culling: compact Picks dock, the wheel down hides it on the settle spring, up / bottom edge / a keep bring it back, key hints first 3 minutes or ⌘ held
 node Tests/web/canvas-ops.mjs               # Stills: window.luminaCanvas (the ask line's view / group ops on Pick's own rows): inert at home, slides, esc steps back, ⇧esc home, home is the page as it was
 node Tests/web/ask-canvas.mjs               # Stills: typed asks drive the canvas as the click / key does (stacks open / fold, zoom, N per row, time breaks, go to a time, moves, group / ungroup, select, back): same state, one ⌘Z
 node Tests/web/burst-compare.mjs            # Stills: the burst pass (V, or "go through the bursts, eyes open first"): best three side by side, the pick marked, faces close up (lumina.faces → SetsFaces), K / R / ⏎ / ⇧⏎ / esc, one ⌘Z each, ⏎ → next burst drawn p50 / p95 ≤ 100 ms
+node Tests/web/people-age.mjs               # Stills (Debug): people by age (lumina.ages → SetsAskAges, Qwen3-VL on the loopback): "aunts and uncles", "grandparents", "the kids" read against the shoot's own young cohort (LuminaAsk.cohort), the canvas in tiers (sure, maybe, the rest), nothing hidden, one ⌘Z; numbers: Tools/peopleage/REPORT.md
+node Tests/web/people-who.mjs               # Stills (Debug): who's who (lumina.people → SetsAskPeople, Vision feature prints, PeopleMatch): the card asks for the bride, the groom and anyone important (drop, choose, this photo, AirDrop), names kept in shoots/<id>/people.json, "the bride's family" / "the couple" in tiers, "aunts and uncles" read against the couple's own ages, nothing hidden, esc, one ⌘Z each
 node Tests/web/series-eyes.mjs              # Stills (Debug): Sort opens folded (neighbours ≤ 10 s that look alike to lumina.near, the pick on top), every photo's eyes from the read on (lumina.facesFill → SetsFaces.fill, held while keys are pressed), eyes shut never on top; Release unchanged
 node Tests/web/signals-release.mjs          # Stills (Release): lumina.signals / query ship (signals: true from the host), first pass measures every photo on the Mac, tiles carry its words, S ranks by its focus; no Debug-only op
 node Tests/web/faces-pick.mjs               # Stills (Debug): the eyes pass's faces go on the shoot's list and the shoot is built again: a burst's pick leaves eyes shut for the best face (the core's ranking), rows and ids stay, an open stack waits until closed, the cursor follows to the new cover
@@ -296,7 +300,7 @@ after: the gate is fast, the full checks run right after and revert what they br
   overnight sleep stretched every limit 3 to 15 times (`LUMINA_GUARD_AWAKE=0` leaves sleep alone).
 - **One suite set on the Mac at a time** (2026-12-04): `web_suites.sh` runs under `test_guard --suites`, one shared lock for
   land gates, verify and every worker's own run; a second set waits (`LUMINA_SUITES_WAIT`, default 1 h; a gate 15 min), and
-  above a 1-min load of 8 a set runs two browsers at once. A landing holds the slot at most 45 min, a waiter waits 60.
+  at a 1-min load of 20 or more a set runs two browsers at once. Land batches have two lanes (`land_batch.lane`): video (land/…, branches naming video) and the rest. A landing holds the slot at most 45 min, a waiter waits 60.
   A gate red that ran out of time again alone is reported, never blamed on a branch.
 - **Verify, then revert:** every hot/dev move runs `Scripts/verify.py` (`web_suites.sh --all`, the XCTest classes the range
   picks). A new red is re-run once (a flake only reported), bisected over hot/dev's tips to its landing, and that landing is

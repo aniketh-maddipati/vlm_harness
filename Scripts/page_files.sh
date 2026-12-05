@@ -12,4 +12,6 @@ DEBUG_PAGE_FILES=(lumina-ask.js)
 # The canvas ops (window.luminaCanvas, the op table, drag and drop): the page's own logic moved to a file of its own
 # (2026-12-03), loaded by the page's head in every build. In-repo only: a handoff zip has none (sets_sync_design.sh stops at step 1).
 CANVAS="lumina-canvas.js"
-PAGE_FILES=("$PAGE" "$EDIT_PAGE" support.js "$CORE" lumina-v4-data.js lumina-measure.js "$CANVAS" lumina-selftest.js)
+# The canvas's one motion (window.LuminaMotion: the spring, FLIP, rubber band), loaded before the canvas (2026-12-03). In-repo only.
+MOTION="lumina-motion.js"
+PAGE_FILES=("$PAGE" "$EDIT_PAGE" support.js "$CORE" lumina-v4-data.js lumina-measure.js "$MOTION" "$CANVAS" lumina-selftest.js)

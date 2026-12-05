@@ -174,6 +174,56 @@ overlay per photo (the sky the app would offer tinted blue, every other shape ou
 score, the sky offered and the finder's area with the gate open), contact sheets of twelve, and `report.json` with each
 photo's top scene labels. Nothing is written next to the photos. Same guard as the tracker test.
 
+## Sky on a clip (`sky/clip/`, `masklab-skyclip`)
+
+The sky held steady through a whole clip (`Lumina/Sets/Video/SkimSky.swift`): the stills finder on every frame, then one
+decision per half second (a frame has sky when 40 % of the frames within ±12 pass Vision's sky label with a sky found,
+so a pan down onto water loses it and a frame whose label failed keeps it), then each frame's mask the Gaussian mean of
+its neighbours' (±8 frames) moved into place by the camera's motion (Vision's translational registration between
+consecutive frames) and made firm around one half. `bash Tools/skyeval/video_sky.sh slog3|709 <clip> …` builds it from
+the app's own files, writes the frames in the clip's display rendition and runs it; per frame it writes `raw/` (the
+finder as Skim's Follow uses it today, found again in each frame behind the gate), `open/` (gate open) and `steady/`.
+`python Tools/skyeval/video_sky.py score <clip> …` scores the three against hand labels in
+`~/LuminaEvidence/video/sky/labels/<clip>/` (made with `video_sky.py label` from seeds drawn by eye: clouds are sky;
+distant hills in haze, water and buildings are not): IoU, boundary F (3 px), drift (IoU slope per 100 frames), leak
+(share of the mask that is not sky), haze taken (share of the bright, nearly grey not-sky pixels the mask takes),
+miss, and flicker along the camera's motion (share of the frame whose side changes between consecutive frames, and
+that change over the sky's area). Same guard and evidence rules as the tracker test.
+
+## EdgeTAM on Core ML (`edgetam_coreml.py`)
+
+EdgeTAM (Apache-2.0, a SAM 2 with a spatial perceiver: 512 memory tokens a frame) with its four heavy parts on Core ML
+(`/Volumes/LuminaFactory/models/edgetam-coreml`: the image encoder, memory attention, memory encoder and the video mask
+decoder, which `edgetam_export_decoder.py` exports again because the first package's IoU heads were wrong) and the
+rest (prompt encoder, memory bank, object pointers) in the reference PyTorch. Runs in `venv-edgetam` against
+`/Volumes/LuminaFactory/ref/EdgeTAM`. The memory attention package takes a fixed bank (7 frames, 16 pointers): until a
+clip has that many the bank is repeated cyclically (`--pad repeat`) or attention falls back to torch (`--pad torch`).
+
+    taskpolicy -b nice -n 10 venv-edgetam/bin/python edgetam_coreml.py davis --davis datasets/davis2017/DAVIS --out RUN --prompt mask
+    taskpolicy -b nice -n 10 venv-edgetam/bin/python edgetam_coreml.py clips --frames-root FRAMES --prompts prompts.json --out RUN [--fixes]
+
+`clips` reads `FRAMES/<clip>/<n:06d>.jpg` and a prompts file (`{"clip": {"start": n, "box": [x, y, w, h]}}`, fractions),
+propagates from the start frame forward and back, and writes `RUN/edgetam-coreml/<clip>/<n:06d>.png` + `timing.json`.
+`--fixes` adds each prompt's `"fixes": [{"frame": n, "point": [x, y], "label": 1|0}]`, the one-click correction: the
+click joins the clip's prompts and the whole clip is propagated again both ways.
+
+## Healing a moving camera (`align_plate.py`)
+
+SkimPlate's clean plate holds only for a still camera. `align_plate.py FRAMES HOLES OUT` gives each frame its own plate
+from other frames warped onto it (ORB off the holes, RANSAC homography, median of the first `--take` that show each
+pixel; FGVC's idea, none of its code), and leaves what no frame shows in `OUT/left/` for LaMa (IOPaint) and the flag.
+`heal_score.py` scores it like the other healers (RORD-50's real removals are the truth; DAVIS's synthetic holes cover
+moving foreground and are the wrong test for removal).
+
+## Masks as layers through the render (`render/`, `masklab-render`)
+
+`masklab-render CLIP MASKS_DIR OUT.mov [--from s] [--length s] [--inside warm|none] [--outside mute|none] [--patch p.mov]`
+turns a run's masks into the followed outlines the bridge hands Skim's render and renders through the app's own
+`SkimRender` (the shot's cube outside, the inside cube through the feathered matte, the Remove patch under both):
+
+    swiftc -O -swift-version 5 -o masklab-render Lumina/Sets/Look/LookMasks.swift Lumina/Sets/Video/SkimFollow.swift \
+      Lumina/Sets/Video/SkimRenderPlan.swift Lumina/Sets/Core/SkimRender.swift Tools/masklab/render/Stub.swift Tools/masklab/render/main.swift
+
 ## Rules
 
 - Numbers only: no clip, frame, mask or label is committed. Clip names appear in the reports.

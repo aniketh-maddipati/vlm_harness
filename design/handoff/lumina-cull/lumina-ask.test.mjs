@@ -187,6 +187,14 @@ eq('multi-word completes',co('alr').ghost,'eady here');
   eq('a scene word with no label in the shoot is unknown',s2('mountains ').unknown,['mountains']);
   const B=[{id:0,sharp:.3,alike:'a'},{id:1,sharp:.8,alike:'a'},{id:2,sharp:.5,alike:'b'},{id:3,sharp:.4,alike:'b',stack:'s'},{id:4,sharp:.9}].map(p=>({...p,kind:'raw'})), CB=A.context(B);
   eq('each burst follows the canvas rows that look alike',A.resolve(A.parse('best of each burst',CB).st,B,CB).ids,[1,2]);
+  // best of each stack = the stacks only (live-check 2026-12-04: 33 kept = 23 covers + 10 singles): the page sends alike only while Sort is grouped by it
+  { const T=(i,o)=>({id:i,kind:'raw',row:0,date:Date.UTC(2026,4,19,20,i),sharp:(i*37%100)/100,...o}), S=[T(0,{stack:'g0'}),T(1,{stack:'g0'}),T(2,{stack:'g2'}),T(3,{stack:'g2'}),T(4),T(5),T(6)], CS=A.context(S), ps=(t,X,CX)=>A.plan(A.parse(t,CX||CS).st,X||S,CX||CS);
+    eq('best of each stack keeps one per stack, no single',ps('best of each stack').ops,[{op:'keep',ids:[1,2]}]);
+    const H=S.map(it=>it.id===2?{...it,rmd:true}:it), CH=A.context(H);
+    eq('…a stack set aside by hand (R) stays so',ps('best of each stack',H,CH).ops,[{op:'keep',ids:[1]}]);
+    eq('biggest first is an order, not the first photo',[A.parse('bursts only biggest first best one each',CS).st.arr.edge,A.parse('biggest stacks first',CS).st.arr],[undefined,undefined]);
+    eq('…the first 5 is still an edge',A.parse('the first 5',CS).st.arr.edge,{end:'first',n:5});
+    eq('the edge cut the bursts away: said so, never "none is in a burst"',[ps('best of each burst last photo').why,ps('best of each burst',S.slice(4),A.context(S.slice(4))).why],['the last photo is not in a burst · 4 of these 7 are','none of these 3 photos is in a burst']); }
   eq('signs and storefronts is a list: either one',i2('signs and storefronts'),[1,2]);
   eq('…and toss covers the whole list',i2('toss the signs and storefronts'),[0,3]);
   eq('…but people and sky still means both',s2('people and cityscape').scope.map(c=>!!c.or),[false,false,true]);
@@ -367,7 +375,7 @@ eq('multi-word completes',co('alr').ghost,'eady here');
 // the canvas's focus marks ride through steps in a row (its op is 'mark'; Skim's marks are 'markAs', a different op)
 { const p=A.chain('day 2 in or out, then lock rows',P,C).plan; eq('chain: focus marks and a lock in two steps',[p.ok,p.ops.filter(o=>o.op==='mark'||o.op==='lock')],[true,[{op:'mark',what:'focus'},{op:'lock',v:true}]]); }
 // realistic phrasing (owner 2026-12-03, "these dont really work"): synonyms, contractions, multi-word nots, the stacks, clocks without am / pm, minutes
-eq('phrasing: rejects are the ones not kept; hide them is the keepers',[st('hide the rejects').scope,st('the ones i haven\'t kept').scope],[[{k:'keep',v:false,not:true}],[{k:'keep',v:true,not:true}]]);
+eq('phrasing: rejects are the ones marked out (not kept when nothing is); hide them is the keepers',[st('hide the rejects').scope,st('the ones i haven\'t kept').scope],[[{k:'dec',v:'out',not:true}],[{k:'keep',v:true,not:true}]]);
 eq('phrasing: get rid of / filter out / other than are a not',['get rid of the dark ones','filter out the soft ones','everything other than day 2'].map(t=>st(t).scope.map(c=>(c.not?'!':'')+c.k).join(' ')),['!is','!is','where !day']);
 eq('phrasing: mark … as a keeper is keep; pick the best 3 is best 3; unstar takes stars off (the keep stays: owner 2026-12-03)',[st('mark day 2 as a keeper').verb,st('pick the best 3').verb,st('unstar day 1').arr.rate,st('un-star day 1').arr.rate],[{k:'keep'},{k:'best',n:3},0,0]);
 eq('phrasing: pronouns lead into who',st('show me her photos from day 3').unknown,[]);

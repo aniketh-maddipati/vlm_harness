@@ -127,7 +127,7 @@ for f in "${PAGE_FILES[@]}"; do
   cmp -s "$ROOT/design/handoff/lumina-cull/$f" "$RES/$f" && ok "$f = the design, byte for byte" || fail "$f differs from design/handoff/lumina-cull"
 done
 cmp -s "$ROOT/Lumina/Sets/Web/plumbing.js" "$RES/plumbing.js" && ok "plumbing.js" || fail "plumbing.js differs from Lumina/Sets/Web"
-for f in "Lumina Skim v3.dc.html" lumina-video-data-mvp.js; do
+for f in "Lumina Skim v3.dc.html" lumina-video-data-mvp.js lumina-cut.js lumina-video-ask.js; do
   cmp -s "$ROOT/design/handoff/lumina-skim/$f" "$RES/$f" && ok "$f = Skim's design, byte for byte" || fail "$f differs from design/handoff/lumina-skim"
 done
 for f in react.production.min.js react-dom.production.min.js; do
@@ -143,6 +143,10 @@ ASKM=0; for f in SiglipImage.mlmodelc SiglipText.mlmodelc siglip-tokenizer.bin; 
 if (( ASKM == 3 )); then ok "ask models: SiglipImage.mlmodelc $(du -sh "$RES/SiglipImage.mlmodelc" | cut -f1), SiglipText.mlmodelc $(du -sh "$RES/SiglipText.mlmodelc" | cut -f1), tokenizer tables"
 elif (( ASKM == 0 )); then [[ "$KIND" == skim ]] && ok "no ask models (Skim has no Pick page)" || warn models "no ask models in the bundle: the line says no image match running (Scripts/embed_ask_models.sh found none; siglip_ship.py makes them)"
 else fail "ask models: $ASKM of 3 files in the bundle (SiglipImage.mlmodelc, SiglipText.mlmodelc, siglip-tokenizer.bin go together)"; fi
+# Skim's beat model (TRUST.md "Bundled models"), both apps, compiled from the repo's Models/ by embed_ask_models.sh.
+# The app still runs without it (SkimBeats' own grid, downbeats 63 → 41 %), so only a shipped build must have it.
+if [[ -d "$RES/BeatThisSmall0.mlmodelc" ]]; then ok "beat model: BeatThisSmall0.mlmodelc $(du -sh "$RES/BeatThisSmall0.mlmodelc" | cut -f1)"
+else fail "no beat model: BeatThisSmall0.mlmodelc missing (embed_ask_models.sh compiles it from Models/BeatThisSmall0.mlpackage)"; fi
 if [[ -f "$RES/PrivacyInfo.xcprivacy" ]] && plutil -lint "$RES/PrivacyInfo.xcprivacy" >/dev/null; then ok "privacy manifest"; else fail "PrivacyInfo.xcprivacy missing or invalid"; fi
 # Each "required reason" API the binary names needs its category in the manifest, or App Store
 # Connect answers the upload with ITMS-91053. Selectors and imported symbols show as text.
