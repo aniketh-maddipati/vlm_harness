@@ -10,7 +10,7 @@ import { PAGE, extractMethod } from './skim-export.mjs';
 const src = fs.readFileSync(PAGE, 'utf8');
 const S = name => extractMethod(src, name, 'static ' + name + '(');
 const films = src.slice(src.indexOf('  static FILMS = '), src.indexOf('];\n', src.indexOf('  static FILMS = ')) + 3);
-const C = new Function('return class Component {\n' + films + ['lkDef', 'lkRange', 'lkGet', 'lkClean', 'lkFlat', 'lkStack', 'camOf', 'filmPre'].map(S).join('\n') + '\n}')();
+const C = new Function('return class Component {\n' + films + ['lkDef', 'lkRange', 'lkGet', 'lkClean', 'lkFlat', 'lkStack', 'lkPts', 'lkCvClean', 'lkMaster', 'lkChain', 'lkSpline', 'camOf', 'filmPre'].map(S).join('\n') + '\n}')();
 
 test('layers add up, clamped; nothing moved is no look', () => {
   assert.deepEqual(C.lkStack({temp:20, con:10}, {temp:15}, {con:-10, ev:0.5}), {temp:35, ev:0.5});
