@@ -225,7 +225,7 @@ const { ok, start, D1, D2, days, same, finish, path } = await askSetup('ask-line
   // prefix: the ghost is the word that fits what is typed, grey, after the caret; the candidates each carry how many photos the line would then name
   await type('da'); s = await st(); let g = await ghost(), c = await cands();
   ok(s.ghost === 'da' && (!g || g.t !== 'y') && (await above()).up === '0', '"da": no ghost after the caret (owner 2026-12-03), nothing above the text', [s.ghost, g]);
-  ok(c[0] === 'day 1:scope:5' && c[1] === 'day 2:scope:4' && !c.some(x => /^dark:/.test(x)) && c.includes('darker:verb:9'), 'the candidates: day 1 (5 photos) before day 2 (4), a word naming no photo (dark) not offered; darker, a look that runs since 2026-12-03, after them', c);
+  ok(c[0] === 'day 1:scope:5' && c[1] === 'day 2:scope:4' && c.includes('dark:scope:3') && c.includes('darker:verb:9'), 'the candidates: day 1 (5 photos) before day 2 (4); dark names the darkest third of the shoot when none is dark by the grammar\'s cut (ask-reason 2026-12-04: never none), so it is offered with its 3; darker, a look that runs since 2026-12-03, after them', c);
   await shot('ghost-1-prefix');
   // ⇥ and ⇧⇥ take nothing, cycle nothing, and the key bar offers no swap (owner 2026-12-03)
   await key('Tab', 250); s = await st();
