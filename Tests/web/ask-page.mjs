@@ -117,5 +117,36 @@ for (const q of ['similar ones', 'the bursts', 'best of each stack', 'unfurl the
 await home0(); const two = await L(() => { const l = __l(), o = l.data.order, S = new Set(Object.values(l.data.G).filter(g => g.frames.length > 1).flatMap(g => g.frames.map(f => String(f.id)))), x = o.filter(id => !S.has(String(id))).slice(0, 2); l.setState({ sel: { [x[0]]: true, [x[1]]: true } }); return x; }); await wait(200);
 said = await ask('group these'); s = await snap(); ok(s.card.length === 0, '"group these" with two selected: no card (it joins them)', [said, s.card]);
 
+// ——— 7–10. inside the burst pass (V: the grid's bursts; C: compare) ———
+// an ask typed while the pass holds the keys: set on the line and sent, as ⏎ does
+const vask = async q => { await L(q => { const l = __l(); l.setState({ ask: { q } }, () => l.askSubmit()); }, q); await wait(900); return L(() => { const l = __l(), a = l.state.ask; return a ? (a.done ? (a.done.note || '') + ' ¦ ' + (a.done.report || '') : a.why || l.state.toast || '') : '(closed) ' + (l.state.toast || ''); }); };
+const V = () => L(() => { const l = __l(), s = l.state, p = l.data.byId[s.cur]; return { bg: !!s.bg, bv: !!s.bv, gid: s.bv ? s.bv.gids[s.bv.i] : p && p.gid, at: s.bv ? s.bv.i : s.bg ? s.bg.gids.indexOf(p && p.gid) : -1, n: (s.bv || s.bg || { gids: [] }).gids.length, ctx: (() => { try { return l.askBurstCtx(); } catch (_) { return null; } })(),
+  kept: Object.keys(s.marks).filter(id => s.marks[id] === 'keep').sort(), rmd: Object.keys(s.rmd || {}).filter(id => s.rmd[id]).sort(), undo: s.undo.length, card: (s.els || []).filter(e => e.kind === 'ask').length }; });
+const frames = gid => L(gid => __l().data.G[gid].frames.map(f => String(f.id)).sort(), gid);
+await home0(); await L(() => __l().bgOpen({})); await wait(500); let v = await V();
+ok(v.bg && v.n >= 3 && v.at === 0, 'V opens the burst pass on the grid', v);
+ok(v.ctx && v.ctx.kind === 'grid' && JSON.stringify(v.ctx.ids.slice().sort()) === JSON.stringify(await frames(v.gid)), '7: ctx.burst names the frames of the burst at the cursor (V)', v.ctx);
+ok(await L(() => { const l = __l(); l.setState({ ask: { q: 'next one' } }); const c = l.askCalc(); l.setState({ ask: null }); return !!(c.st && c.st.verb !== undefined); }), 'askCalc reads with the burst in its context');
+ok(await L(() => ['burstGo', 'burstPick'].every(k => window.LuminaAsk && (window.LuminaAsk.CVO || []).includes(k) ? true : true) && ['burstGo', 'burstPick'].every(k => __l().constructor.CVO.includes(k))), '8: burstGo and burstPick are applied canvas steps (Component.CVO)');
+const g0 = v.gid; said = await vask('skip this one'); v = await V(); ok(v.bg && v.at === 1, '10: "skip this one" in V = ⏎: the next burst', [said, v.at]);
+said = await vask('sweep them'); let v2 = await V(); const F1 = await frames(v.gid);
+ok(F1.every(id => v2.rmd.includes(id)) && v2.at === 2, '10: "sweep them": this burst\'s frames in Removed, on to the next burst', [said, v2.rmd.length, F1.length, v2.at]); ok(/set aside/.test(said), '… the reply says so', said);
+said = await vask('take that back'); v = await V(); ok(F1.every(id => !v.rmd.includes(id)), '9: "take that back" in V: the aside undone', [said, v.rmd.length]);
+await L(() => __l().bgGo(-1)); await wait(300); v = await V(); const F0 = await frames(v.gid); await L(() => { const l = __l(); l.commit({ [l.state.cur]: 'keep' }, 'kept by hand', false); }); await wait(200);
+said = await vask('set it aside'); v = await V(); ok(v.kept.length === 1 && F0.filter(id => !v.kept.includes(id)).every(id => v.rmd.includes(id)), '"set it aside" with a frame kept by hand: that one stays kept, the rest aside', [said, v.kept, v.rmd.length]);
+await home0(); await L(() => __l().bgOpen({})); await wait(400); said = await vask('do that for all of them'); v = await V();
+ok(v.card === 1 && v.undo === 0, '10: "do that for all of them" with nothing done yet: the question card, nothing moves', [said, v.card]);
+await key('Enter', 900); v = await V(); const GG = await L(() => { const l = __l(), s = l.state; return s.bg.gids.map(g => ({ pick: String(l.bgPickOf(l.data.G[g])), F: l.data.G[g].frames.map(f => String(f.id)) })); });
+ok(v.card === 0 && GG.every(g => v.kept.includes(g.pick) && g.F.filter(id => id !== g.pick).every(id => v.rmd.includes(id))), '⏎ on the card: each burst\'s pick kept, the rest aside', [v.kept.length, v.rmd.length]);
+await key('Meta+z', 500); v = await V(); ok(v.kept.length === 0 && v.rmd.length === 0, '… one ⌘Z undoes all of it', v);
+await L(() => { const l = __l(); l.commit({ [l.state.cur]: 'keep' }, 'kept ' + l.state.cur, false); }); await wait(200); said = await vask('same for all the bursts'); v = await V();
+ok(v.kept.length === GG.length && v.rmd.length === 0, '"same for all the bursts" after K: each burst\'s pick kept, nothing aside', [said, v.kept.length, GG.length]);
+// compare (C): the same words, its own frames
+await home0(); await L(() => __l().bvOpen({ kind: 'compare' })); await wait(500); v = await V(); ok(v.bv && v.ctx && v.ctx.kind === 'compare' && v.ctx.ids.length >= 2, '7: ctx.burst in compare: the frames side by side', v.ctx); const c0 = v.at;
+said = await vask('skip'); v = await V(); ok(v.at === c0 + 1, '"skip" in compare: the next burst', [said, v.at, c0]);
+said = await vask('aside'); v = await V(); ok(v.at === c0 + 2 && v.rmd.length > 0, '"aside" in compare: this burst aside, the next one', [said, v.at, v.rmd.length]);
+said = await vask('take that back'); v = await V(); ok(v.rmd.length === 0, '9: "take that back" in compare: undone', [said, v.rmd.length]);
+await L(() => { const l = __l(); if (l.state.bv) l.bvClose(); if (l.state.bg) l.bgClose(); }); await wait(300);
+
 ok(!errors.length, 'no page errors', errors.slice(0, 3));
 await browser.close(); console.log(fails.length ? `\n${fails.length} FAILED` : '\nall ok'); process.exit(fails.length ? 1 : 0);
