@@ -34,7 +34,8 @@ lumina-render — render an ARW through the app's LookPipeline (Tools/parity)
 
   render / batch take --sky (batch: "sky": true per job): the sky mask is found and attached, so
   `mask:sky/…` adjustments render (without it every mask: token is left out, as before). With
-  LUMINA_SKY=1, `blu` (sky blue) is a key inside a mask.
+  LUMINA_SKY=1, `blu` (sky blue) is a key inside a mask. A batch job's "skyMask": "<png>" attaches that mask (8-bit, white = sky)
+  instead of finding one.
 
 Rules: --rules, else $LUMINA_RULES, else Lumina/Sets/Look/rules-v1.json found from this checkout.
 """
@@ -155,7 +156,13 @@ do {
                     if developed.count > 2 { for k in developed.keys where k != key { developed[k] = nil } }
                 }
                 var dev = developed[key]!
-                if job["sky"] as? Bool == true {
+                if let maskPath = job["skyMask"] as? String {
+                    // A sky mask given as an 8-bit PNG (a clip's steady mask, Tools/skyeval/video_sky.py): attached as the app attaches
+                    // a found one, through its outline, so `mask:sky/…` renders exactly where the mask says.
+                    let found = try SkyMask.given(maskPath)
+                    dev = dev.withMasks(found, key: LookPipeline.PhotoMasks.key(rel: maskPath, found))
+                    line["sky"] = !found.isEmpty
+                } else if job["sky"] as? Bool == true {
                     if skies[key] == nil { skies = [key: try SkyMask.find(pipe, dev).found] }
                     let found = skies[key]!
                     dev = dev.withMasks(found, key: LookPipeline.PhotoMasks.key(rel: key, found))

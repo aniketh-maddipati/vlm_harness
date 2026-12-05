@@ -32,6 +32,20 @@ enum SkyMask {
         return Result(found: LookMasks.name(people: [], objects: [], sky: region).filter { $0.id == "sky" }, plane: mask, gate: score.map(Float.init), labels: labels)
     }
 
+    /// A sky mask given as an 8-bit grey image (white = sky), as the app's found sky: its outline, id "sky". Empty when the
+    /// mask is under the finder's least area.
+    static func given(_ path: String) throws -> [LookMasks.Found] {
+        guard let src = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil), let cg = CGImageSourceCreateImageAtIndex(src, 0, nil),
+              let ctx = CGContext(data: nil, width: cg.width, height: cg.height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceGray(),
+                                  bitmapInfo: CGImageAlphaInfo.none.rawValue) else { throw LookPipeline.Failure("sky mask unreadable: \(path)") }
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
+        guard let data = ctx.data else { throw LookPipeline.Failure("sky mask unreadable: \(path)") }
+        let bytes = data.assumingMemoryBound(to: UInt8.self), row = ctx.bytesPerRow
+        var p = LookMasks.Plane(width: cg.width, height: cg.height)
+        for y in 0..<cg.height { for x in 0..<cg.width { p.values[y * cg.width + x] = Float(bytes[y * row + x]) / 255 } }
+        return LookMasks.name(people: [], objects: [], sky: LookMasks.Region(mask: p, score: 1, saliency: nil)).filter { $0.id == "sky" }
+    }
+
     static func scene(_ image: CGImage) -> [String: Float]? {
         let request = VNClassifyImageRequest()
         guard (try? VNImageRequestHandler(cgImage: image, options: [:]).perform([request])) != nil else { return nil }
