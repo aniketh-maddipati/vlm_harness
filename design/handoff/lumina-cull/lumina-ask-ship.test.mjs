@@ -38,4 +38,9 @@ eq('keep the best two: still a keep',ids(run('keep the best two',items),'keep').
   eq('eyes closed / not eyes closed through SIG: the shut frame / the open one (an lt cut was read upside down)',['eyes closed','not eyes closed'].map(q=>A.SIG.run(A.SIG.read(q),it).ids),[['b0'],['b1']]); }
 // live91 mine-20: split by hour is a row per hour, not similar groups
 eq('split by hour / group by hour / split into hours: rows at 1 h',['split by hour','group by hour','split into hours'].map(q=>run(q,items).plan.ops.map(o=>o.op+':'+(o.sec||''))),[['breaks:3600'],['breaks:3600'],['breaks:3600']]);
+// motion q01: a count question about decisions answers on the line and changes nothing (no filter, no undo step)
+{ const it=items.map((o,i)=>({...o,kept:i<3})); const c=run('how many did I keep',it);
+  eq('how many did I keep: answered (3), nothing filtered, no undo step',[c.plan.ok,c.plan.done,c.plan.why,c.plan.ops.length],[false,true,'3 photos · kept',0]);
+  eq('how many keepers / how many kept: the same answer',['how many keepers','how many kept'].map(q=>run(q,it).plan.why),['3 photos · kept','3 photos · kept']);
+  eq('show me the kept ones / what did i keep: still a view',['show me the kept ones','what did i keep'].map(q=>ids(run(q,it),'view')),[['p0','p1','p2'],['p0','p1','p2']]); }
 console.log(bad?bad+' FAILED':'all ok'); if(bad) process.exitCode=1;
