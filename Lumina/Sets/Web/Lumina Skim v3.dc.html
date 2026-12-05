@@ -1179,7 +1179,7 @@ class Component extends DCLogic {
     async stat() {
       const by = new Map(), meta = new Map(); let bytes = 0;
       try { await this.tx(['clip', 'shoot'], 'readonly', t => {
-        const c = t.objectStore('clip').openCursor(); c.onsuccess = () => { const cu = c.result; if (!cu) return; const r = cu.value, b = Component.recBytes(r), o = by.get(r.shoot) || {bytes:0, n:0}; o.bytes += b; o.n++; by.set(r.shoot, o); bytes += b; cu.continue(); };
+        const c = t.objectStore('clip').openCursor(); c.onsuccess = () => { const cu = c.result; if (!cu) return; const r = cu.value, b = Component.recBytes(r), o = by.get(r.shoot) || {bytes:0, n:0}; o.bytes += b; if (!r.strip) o.n++; by.set(r.shoot, o); bytes += b; cu.continue(); };
         const g = t.objectStore('shoot').getAll(); g.onsuccess = () => g.result.forEach(o => meta.set(o.k, o)); }); } catch (x) { return {bytes:0, shoots:[], ok:false}; }
       const shoots = [...new Set([...by.keys(), ...meta.keys()])].map(k => ({k, name:(meta.get(k) || {}).name || '', at:(meta.get(k) || {}).at || 0, ...(by.get(k) || {bytes:0, n:0})}));
       return {bytes, shoots, ok:true};
@@ -1318,12 +1318,17 @@ class Component extends DCLogic {
   coverVer() { return this.covVer || (this.covVer = 'v1-' + this.frameIdx().length + '-' + Component.SL3T.length + '-' + Component.SL3T.reduce((s, x, i) => s + x * (i + 1), 0).toFixed(4)); }
   async coverLoad(d) {
     if (!d || d.__mock || d.__sample || this.covers.off) return; const C = d.clips, f = this.firstIdx(), ver = this.coverVer(), t0 = performance.now();
+    if (this.covCleared) this.covCleared.delete(this.storeKey(d));
     let hits = 0;
     for (let a = 0; a < C.length; a += 60) {
-      const part = C.slice(a, a + 60), m = await this.covers.get(part.map(c => Component.coverKey(c.name, c.t, c.bytes)));
+      const part = C.slice(a, a + 60), others = this.frameIdx().filter(i => i !== f), m = await this.covers.get(part.flatMap(c => { const k = Component.coverKey(c.name, c.t, c.bytes); return [k, ...others.map(i => k + '~' + i)]; }));
       for (const c of part) { const r = m.get(Component.coverKey(c.name, c.t, c.bytes)); if (!r || r.ver !== ver || r.f !== f || !(r.cover || r.coverB64) || c.frames[f]) continue;
         let cover = r.cover; try { if (!cover) cover = Component.HostCovers.fromB64(r.coverB64); } catch (x) { continue; }
-        c.dur = r.dur; c.w = r.w; c.h = r.h; c.short = !!r.short; c.col = r.col; c._px = {[f]:r.px}; c.facts = r.facts; c.first = !!r.first; c._saved = true; this.setFrame(c, f, cover); hits++; }
+        c.dur = r.dur; c.w = r.w; c.h = r.h; c.short = !!r.short; c.col = r.col; c._px = {[f]:r.px}; c.facts = r.facts; c.first = !!r.first; c._saved = true; this.setFrame(c, f, cover); hits++;
+        // the rest of its strip, as far as it was filled in: nothing of it is read again (I056)
+        for (const i of others) { const s = m.get(Component.coverKey(c.name, c.t, c.bytes) + '~' + i); if (!s || s.ver !== ver || s.f !== i || !(s.cover || s.coverB64) || c.frames[i]) continue;
+          let b = s.cover; try { if (!b) b = Component.HostCovers.fromB64(s.coverB64); } catch (x) { continue; }
+          c._px[i] = s.px; if (s.raw) (c._raw || (c._raw = {}))[i] = s.raw; (c._strip || (c._strip = {}))[i] = true; this.setFrame(c, i, b); } }
       this.bump(); await new Promise(res => setTimeout(res, 0));
     }
     this.covHits = {n:hits, of:C.length, ms:Math.round(performance.now() - t0)}; if (this.clock) { this.clock.saved = hits; }
@@ -1331,13 +1336,18 @@ class Component extends DCLogic {
   }
   // coverNote: a clip read in the first pass is saved with the next batch (every 1.5 s), off the reading's path.
   coverNote(c) {
-    if (!this.d || this.d.__mock || this.d.__sample || c._saved || c._mock || this.covers.off || this.covers.full) return;
+    if (!this.d || this.d.__mock || this.d.__sample || c._mock || this.covers.off || this.covers.full || (this.covCleared && this.covCleared.has(this.storeKey(this.d)))) return;
+    if (c._saved && !this.frameIdx().some(i => i !== this.firstIdx() && c.frames[i] && !(c._strip && c._strip[i]))) return;
     (this.covQ || (this.covQ = new Map())).set(c, {k:this.storeKey(this.d), name:this.d.shoot.name, n:this.d.clips.length}); if (!this.covT) this.covT = setTimeout(() => this.coverFlush(), 1500);
   }
   async coverFlush() {
     this.covT = null; const q = [...(this.covQ || new Map())], f = this.firstIdx(), ver = this.coverVer(), by = new Map(); this.covQ = new Map(); if (!q.length) return;
     for (const [c, sh] of q) { const u = c.frames[f]; if (!u || !c.facts || c.facts.state === 'pending' || !c._px || !c._px[f]) continue;
-      try { const cover = await (await fetch(u)).blob(), g = by.get(sh.k) || {sh, recs:[]}; g.recs.push({k:Component.coverKey(c.name, c.t, c.bytes), shoot:sh.k, ver, f, cover, dur:c.dur, w:c.w, h:c.h, short:!!c.short, col:c.col, px:c._px[f], facts:c.facts, first:!!c.first}); by.set(sh.k, g); c._saved = true; } catch (x) {} }
+      const k = Component.coverKey(c.name, c.t, c.bytes), g = by.get(sh.k) || {sh, recs:[]}; by.set(sh.k, g);
+      if (!c._saved) try { const cover = await (await fetch(u)).blob(); g.recs.push({k, shoot:sh.k, ver, f, cover, dur:c.dur, w:c.w, h:c.h, short:!!c.short, col:c.col, px:c._px[f], facts:c.facts, first:!!c.first}); c._saved = true; } catch (x) {}
+      // the strip's other frames, each once (strip: the Storage line counts clips, not these)
+      for (const i of this.frameIdx()) { if (i === f || !c.frames[i] || !c._px[i] || (c._strip && c._strip[i])) continue;
+        try { const b = await (await fetch(c.frames[i])).blob(); g.recs.push({k:k + '~' + i, shoot:sh.k, ver, f:i, strip:true, cover:b, px:c._px[i], raw:c._raw && c._raw[i] || null}); (c._strip || (c._strip = {}))[i] = true; } catch (x) {} } }
     for (const g of by.values()) await this.covers.put(g.sh, g.recs); this.coverStat();
   }
   coverStat() { if (this.covers.off) return; clearTimeout(this.covStatT); this.covStatT = setTimeout(() => this.covers.stat().then(st => { this.covSt = st; this.setState(s => ({tick:(s.tick || 0) + 1})); }), 250); }
@@ -1352,6 +1362,8 @@ class Component extends DCLogic {
     const st = this.covSt; if (!st || !st.ok || !st.shoots.length || this.cacheBusy) return;
     if (!this.state.cacheConfirm) { clearTimeout(this.cacheCT); this.setState({cacheConfirm:true, cachePin:true}); this.cacheCT = setTimeout(() => this.setState({cacheConfirm:false}), 4000); return; }
     clearTimeout(this.cacheCT); const b = st.bytes, n = st.shoots.length; this.cacheBusy = true;
+    // what was cleared stays cleared while it is open: no poster or strip of it is saved again until it is opened again
+    (this.covCleared || (this.covCleared = new Set())); st.shoots.forEach(s => this.covCleared.add(s.k)); this.covQ = new Map();
     this.covers.drop(st.shoots.map(s => s.k)).then(ok => { this.cacheBusy = false; this.cacheSaid = ok ? 'Cleared ' + this.fmtB(b) + ' from ' + this.plural(n, 'shoot') + '. Your clips and marks are untouched; those clips read again the next time they are opened.' : 'Could not clear here.'; this.setState({cacheConfirm:false}); this.coverStat(); });
   };
   cacheVals(has) {
@@ -1505,7 +1517,16 @@ class Component extends DCLogic {
     this._ur = e => this.noteErr('unhandled: ' + (e && e.reason && e.reason.message || (e && e.reason) || '?'), ''); window.addEventListener('unhandledrejection', this._ur);
     window.luminaSkimReport = {text:() => Component.reportText(this.reportInfo()), save:() => this.reportSave()};
     window.luminaSkimAirdrop = {arrived:n => this.adArrived(n), changed:r => { this.ad = {...(this.ad || {}), on:!!(r && r.on), folder:(r && r.folder) || null, busy:false}; this.setState(s => ({tick:(s.tick || 0) + 1})); }, state:() => ({...(this.ad || {})})}; this.adRead();
-    window.luminaSkimKeep = {take:() => this.keepTake(), reopen:kept => this.keepReopen(kept), offer:kept => this.keepOffer(kept), state:() => this.keepAt || 'idle'};
+    window.luminaSkimKeep = {take:() => this.keepTake(), reopen:kept => this.keepReopen(kept), offer:kept => this.keepOffer(kept), state:() => this.keepAt || 'idle',
+      // before a reload or a quit (the app awaits it, then takes): the posters still waiting for their batch are saved now
+      flush:() => { clearTimeout(this.covT); return Promise.race([this.coverFlush(), new Promise(r => setTimeout(r, 600))]).then(() => true, () => false); }};
+    // What a reload must keep, read and set by the checks (Tests/web/skim-reload-stay.mjs): the Viewer's time and the Reel's.
+    window.luminaSkimView = o => { if (o && typeof o === 'object') { const c = this.byId && this.byId[this.state.cur];
+        if (typeof o.vt === 'number' && c && c.dur) this.setState({fx:Component.fxAt(o.vt, c.dur), hv:null});
+        if (typeof o.rt === 'number' && this.state.step === 'reel') this.rlSeek(o.rt); }
+      const C = this.d && this.d.clips || [], all = this.frameIdx();
+      return {step:this.state.step, fx:this.state.fx, vt:this.viewT(), rt:this.rlT || 0, n:C.length, full:C.filter(c => all.every(i => c.frames[i])).length}; };
+    window.luminaSkimReads = window.luminaSkimReads || {n:0};
     // luminaSkimDebug() reports; luminaSkimDebug('panel') also opens the Working memory panel, luminaSkimDebug('off') hides it again, luminaSkimDebug('colour') saves the colour check frames, luminaSkimDebug('heat', 0…3) and luminaSkimDebug('memory', 0…2) pretend the Mac is warm or short of memory.
     // the Reel's canvas ops (SK_OPS), the same seam as Photos' window.luminaCanvas: do / can / preview / ops / run (one ⌘Z) / back / home / state
     window.luminaCanvas = {do:o => this.skOp(o || {}), can:o => this.skCan(o || {}), preview:o => this.skPreview(o || {}), ops:() => this.skOps(), run:ops => this.skRun(ops), back:() => this.skBack(false), home:() => this.skBack(true), state:() => this.skState()};
@@ -4708,6 +4729,7 @@ class Component extends DCLogic {
     this.paintVid(); this.setState(s => ({tick:(s.tick || 0) + 1}));
   }
   dropVid() { this.playing = false; const v = this.vidEl; if (this.vidUrl) URL.revokeObjectURL(this.vidUrl); if (this.vidFor) this.vOpen = Math.max(0, (this.vOpen || 0) - 1); this.vidUrl = null; this.vidFor = null; this.vidWant = null; clearTimeout(this.vidT); this.vidT = 0; this.vidAsk = 0; this.vidUp = null; if (v) { v.style.opacity = '0'; v.removeAttribute('src'); try { v.load(); } catch (x) {} } }
+  viewT() { const c = this.byId && this.byId[this.state.cur]; return c && c.dur ? Math.round(Math.max(0, Math.min(c.dur, (this.state.fx + 0.5) / 8 * c.dur)) * 1000) / 1000 : null; }
   skimF(c) { const st = this.state; return st.hv && st.hv.id === c.id ? st.hv.f : c.id === st.cur ? (st.fx + 0.5) / 8 : 0.5; }
   syncVid() {
     const v = this.vidEl, st = this.state; if (!v) return;
@@ -5123,16 +5145,21 @@ class Component extends DCLogic {
   keepTake(any) {
     // still coming back from the last reload: the shoot as it was kept, not the half-read one
     if (this.kept) return JSON.stringify(this.kept);
-    const d = this.d, st = this.state; if (!d || !d.shoot || !d.shoot.real || !d.clips.length) return null;
+    const d = this.d, st = this.state; if (!d || !d.shoot || !d.clips.length) return null;
+    // a sample card (I056): no files to hand back, so the card itself is named and opened again
+    const sample = !d.shoot.real && d.__sample && this.sampleKey ? this.sampleKey : null; if (!d.shoot.real && !sample) return null;
     // dropped clips can't be handed back (the app never learns where they are): the app doesn't reload
-    if ((this.picked === false || this.addDropped) && !any) return JSON.stringify({dropped:true});
+    if (!sample && (this.picked === false || this.addDropped) && !any) return JSON.stringify({dropped:true});
     const K = id => this.byId[id] ? this.clipKey(this.byId[id]) : null, by = o => { const out = {}; Object.keys(o || {}).forEach(id => { const k = K(id); if (k) out[k] = o[id]; }); return out; };
-    return JSON.stringify({name:d.shoot.name, marks:by(st.marks), dis:by(st.dis), cuts:st.cuts ? st.cuts.map(K).filter(Boolean) : null, nCut:st.nCut, userCut:!!this.userCut, cur:K(st.cur), step:st.step, lv:st.lv, gi:st.gi, zl:st.zl, ex:st.ex, n:d.clips.length, cap:d.shoot.cap || 0,
+    return JSON.stringify({...(sample ? {sample} : {}), name:d.shoot.name, marks:by(st.marks), dis:by(st.dis), cuts:st.cuts ? st.cuts.map(K).filter(Boolean) : null, nCut:st.nCut, userCut:!!this.userCut, cur:K(st.cur), step:st.step, lv:st.lv, gi:st.gi, zl:st.zl, ex:st.ex, n:d.clips.length, cap:d.shoot.cap || 0,
+      // the exact view (ingest item 1): the Viewer's frame, the Reel's time, where the grid was scrolled
+      fx:st.fx, vt:(c => c && c.dur ? Math.round(Math.max(0, Math.min(c.dur, (st.fx + 0.5) / 8 * c.dur)) * 1000) / 1000 : null)(this.byId && this.byId[st.cur]), rt:this.rlT || 0, sct:this.sc ? Math.round(this.sc.scrollTop) : 0,
       // which clips the shoot holds (a folder pruned on Open, clips added), and where added clips are when the app said (282)
       ks:d.clips.map(c => this.clipKey(c)), clk:this.clk || {}, rv:Component.cutOut(this.cutV, K), rl:this.rlLane || 0, ap:d.clips.reduce((o, c) => { if (String(c.path || '')[0] === '/') o[this.clipKey(c)] = c.path; return o; }, {})});
   }
   keepReopen(kept) {
     let k = null; try { k = typeof kept === 'string' ? JSON.parse(kept) : kept; } catch (x) {}
+    if (k && k.sample && window.LuminaVideoSamples && window.LuminaVideoSamples[k.sample]) { this.kept = k; this.openSample(k.sample); this.keepApply(); this.keepAt = 'done'; return true; }
     if (!k || !this.fileEl) { this.keepAt = 'done'; return false; }
     this.kept = k; this.keepAt = 'opening'; this.fileEl.click(); return true;
   }
@@ -5151,8 +5178,12 @@ class Component extends DCLogic {
     const cuts = k.cuts ? k.cuts.map(key => ids[key]).filter(Boolean) : null, cur = ids[k.cur] || this.state.cur;
     // A shoot picked up again (Resume, the app's last shoot) lands on Skim, never on Export: a note at the top offers Export
     // in one click (LOCAL-CHANGES 291). ⌘R and the hot build keep the step they were on.
+    if (typeof k.rt === 'number') this.rlT = Math.max(0, k.rt);   // the Reel's time, for now or the next ⌘3
     const back = k.offered || !this.hostStore(), ask = back && k.step === 'export', step = d.clips.length ? (ask ? 'skim' : k.step || 'skim') : 'import';
-    this.setState({marks:by(k.marks), dis:by(k.dis), cuts, nCut:k.nCut || this.state.nCut, cur, step, lv:k.lv ?? this.state.lv, gi:k.gi || 0, zl:k.zl ?? this.state.zl, ex:{...this.state.ex, ...(k.ex || {})}, exAsk:ask && d.clips.length > 0}, () => { this.keepAt = 'done'; if (this.addAfter) { this.addAfter = false; if (k.offered) this.setStep('skim'), setTimeout(() => this.addClips(), 0); } });
+    this.setState({marks:by(k.marks), dis:by(k.dis), cuts, nCut:k.nCut || this.state.nCut, cur, step, lv:k.lv ?? this.state.lv, gi:k.gi || 0, zl:k.zl ?? this.state.zl, fx:typeof k.fx === 'number' && isFinite(k.fx) ? k.fx : this.state.fx, ex:{...this.state.ex, ...(k.ex || {})}, exAsk:ask && d.clips.length > 0}, () => { this.keepAt = 'done';
+      // the same view, not just the same step: the Reel entered as setStep enters it (its shots, its time), the grid at its scroll
+      if (step === 'reel') { this.rlT = Math.max(0, +k.rt || 0); this.rlEnter(); this.rlSeek(this.rlT); }
+      if (k.sct > 0 && (this.state.lv || 0) < 2) { this.wantScroll = ['@top', k.sct]; this.setState({}); } if (this.addAfter) { this.addAfter = false; if (k.offered) this.setStep('skim'), setTimeout(() => this.addClips(), 0); } });
   }
   // Safari (LOCAL-CHANGES 266): a reload loses the files, and the browser can't open them again by itself. The marks and the
   // view are kept for this tab only (sessionStorage, gone with the tab), and Open offers them back: Resume opens the picker (the one
@@ -7316,7 +7347,7 @@ class Component extends DCLogic {
         if (tok !== this.qTok) return; await this.paceWait(tok); if (tok !== this.qTok) return;
         while (this.prio && this.prio.length) { const x = this.prio.shift(); if (x.thin) await this.readClip(x, tok); if (tok !== this.qTok) return; }
         const c = pass === 2 ? this.pickNear(left) : pass === 1 ? this.pickFirst(left, list) : list[k++]; if (!c) return; const idx = idxOf(c);
-        if (idx.length) { const a = performance.now(); await this.readClip(c, tok, idx);
+        if (idx.length) { const a = performance.now(); if (pass === 1 && window.luminaSkimReads) window.luminaSkimReads.n++; await this.readClip(c, tok, idx);
           if (c.why === 'hidden') { c.why = null; if (c.facts && c.facts.state === 'unreliable') c.facts = {state:'pending'}; if (left) left.add(c); else list.push(c); continue; } if (this.clock) (this.clock['ms' + pass] || (this.clock['ms' + pass] = [])).push(Math.round(performance.now() - a));
           if (c.why === 'unsupported') { this.unsup = (this.unsup || 0) + 1; } else if (c.why) { c.tries = (c.tries || 0) + 1; this.failRun = (this.failRun || 0) + 1; if (this.failRun >= 3 && !this.halt) { this.halt = true; if (this.clock) this.clock.halts = (this.clock.halts || 0) + 1; this.setState(s => ({tick:(s.tick || 0) + 1})); } } else this.failRun = 0; }
         while (this.halt && tok === this.qTok) await new Promise(r => setTimeout(r, 400));
@@ -7331,7 +7362,7 @@ class Component extends DCLogic {
   // Every clip once (one frame, its length, its place in the day, its measures from that frame), and reading is done.
   // The other frames are not a pass over the card: they are read for what is looked at (fillStart), the rest quietly.
   async runQueue(list, tok) {
-    const f = this.firstIdx(); this.halt = false; this.failRun = 0;
+    const f = this.firstIdx(); this.halt = false; this.failRun = 0; window.luminaSkimReads = {n:0, strip:0};
     await this.runPass(this.coverOrder(list), tok, c => c.frames[f] ? [] : [f], 1); if (tok !== this.qTok) return;
     // the ones that timed out get one more go, with three times the patience
     const again = list.filter(c => c.why && c.why !== 'no video' && c.why !== 'unsupported'); if (again.length) { this.tmul = 3; await this.runPass(again, tok, c => [f], 1.5); this.tmul = 1; if (tok !== this.qTok) return; }
@@ -7467,9 +7498,12 @@ class Component extends DCLogic {
           if (this.blank(im)) c._dark = true;   // a clip known to hold dark frames is not looked at three times for each
           if (!this.prof(c) || c.profile.source === 'picture') (c._raw || (c._raw = {}))[i] = Component.rawSpread(im);
           const fb = await this.frameBlob(cv); this.setFrame(c, i, fb); this.enforce(); { const pp = this.pix(this.toDisplay(im, c)); pp.sl = this.sceneSl(im, c); pp.th = Component.serThumb(im); px.push(pp); (c._px || (c._px = {}))[i] = pp; if (!c.col || i === this.firstIdx()) { c.col = pp.col; c.th = pp.th; } }
+          if (i !== this.firstIdx() && window.luminaSkimReads) window.luminaSkimReads.strip = (window.luminaSkimReads.strip || 0) + 1;
           this.bump();
         }
         if (px.length) this.noteSpeed((performance.now() - t0) / px.length); c.facts = this.factsAll(c); c.why = null; c.tries = 0;
+        // a strip filled in: its frames and the facts all of them give are saved with the poster (I056)
+        if (px.length && c._saved && (idx || this.frameIdx()).some(i => i !== this.firstIdx())) { c._saved = false; this.coverNote(c); }
         this.senseNear(c); this.shakePump();
       } catch (x) { if (x !== 'stopped') { c.why = document.hidden || this.wasHidden ? 'hidden' : typeof x === 'string' ? x : 'error'; this.wasHidden = false; if (c.facts.state === 'pending') c.facts = {state:'unreliable'}; } }
       URL.revokeObjectURL(url); v.removeAttribute('src'); try { v.load(); } catch (x) {} this.vOpen--; this.reading.delete(c.id); this.readMs = performance.now() - t0;

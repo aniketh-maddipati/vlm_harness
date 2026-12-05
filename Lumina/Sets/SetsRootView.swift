@@ -320,13 +320,11 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
     func switchPage(to page: SetsPage) {
         guard SetsPage.switchable, page != SetsPage.current, let webView else { return }
         if SetsPage.current == .skim {
-            webView.evaluateJavaScript("window.luminaSkimKeep ? luminaSkimKeep.take() : null") { [weak self] kept, _ in
-                MainActor.assumeIsolated {
-                    guard let self else { return }
-                    // Clips dropped on the page have no file locations: they can't be handed back.
-                    self.skimAway = (kept as? String).flatMap { self.skimURLs == nil || $0.contains("\"dropped\":true") ? nil : $0 }
-                    self.showPage(page)
-                }
+            skimTake { [weak self] kept in
+                guard let self else { return }
+                // Clips dropped on the page have no file locations: they can't be handed back.
+                self.skimAway = kept.flatMap { (self.skimURLs == nil && !Self.skimSample($0)) || $0.contains("\"dropped\":true") ? nil : $0 }
+                self.showPage(page)
             }
             return
         }
@@ -505,30 +503,37 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
     private var skimNote = "Refreshed"
     private var skimBadge: NSView?
 
+    /// `luminaSkimKeep.take()` once the page has saved the posters it still holds (`flush`, at most 0.6 s), so the shoot
+    /// that comes back reads none of its clips again.
+    private func skimTake(_ done: @escaping @MainActor (String?) -> Void) {
+        guard let webView else { done(nil); return }
+        let js = "const k = window.luminaSkimKeep; if (!k) return null; if (k.flush) { try { await k.flush(); } catch (e) {} } return k.take();"
+        webView.callAsyncJavaScript(js, arguments: [:], in: nil, in: .page) { result in
+            MainActor.assumeIsolated { done((try? result.get()) as? String) }
+        }
+    }
+
     /// Reloads the page from the app's files and puts the open shoot back: the same clips, marks and view.
     /// The old picture stays over the window, dims to half while the page reloads, and fades out once the
     /// shoot is back (or after 8 s, whatever the page says). Clips dropped on the page have no file locations, so then
     /// it doesn't reload at all.
     func reloadSkimKeeping(note: String = "Refreshed") {
-        guard let webView else { return }
-        webView.evaluateJavaScript("window.luminaSkimKeep ? luminaSkimKeep.take() : null") { [weak self] kept, _ in
-            MainActor.assumeIsolated {
-                guard let self, let webView = self.webView else { return }
-                let fresh = (kept as? String).flatMap { self.skimURLs == nil ? nil : $0 }
-                // Clips dropped on the page can't be handed back: no reload, the work stays.
-                if let fresh, fresh.contains("\"dropped\":true") {
-                    LuminaLog.app.notice("skim: no reload, the open clips were dropped on the page")
-                    self.showSkimBadge("Not refreshed · dropped clips can't be reopened", ok: false)
-                    return
-                }
-                self.skimNote = note
-                // A reload while the last one is still coming back, before the page holds the kept shoot: keep that one.
-                if fresh != nil || self.skimCurtain == nil { self.skimKept = fresh }
-                webView.takeSnapshot(with: nil) { image, _ in
-                    MainActor.assumeIsolated {
-                        self.raiseSkimCurtain(image)
-                        webView.reloadPageFresh()
-                    }
+        skimTake { [weak self] kept in
+            guard let self, let webView = self.webView else { return }
+            let fresh = kept.flatMap { self.skimURLs == nil && !Self.skimSample($0) ? nil : $0 }
+            // Clips dropped on the page can't be handed back: no reload, the work stays.
+            if let fresh, fresh.contains("\"dropped\":true") {
+                LuminaLog.app.notice("skim: no reload, the open clips were dropped on the page")
+                self.showSkimBadge("Not refreshed · dropped clips can't be reopened", ok: false)
+                return
+            }
+            self.skimNote = note
+            // A reload while the last one is still coming back, before the page holds the kept shoot: keep that one.
+            if fresh != nil || self.skimCurtain == nil { self.skimKept = fresh }
+            webView.takeSnapshot(with: nil) { image, _ in
+                MainActor.assumeIsolated {
+                    self.raiseSkimCurtain(image)
+                    webView.reloadPageFresh()
                 }
             }
         }
@@ -629,22 +634,34 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in MainActor.assumeIsolated { self?.lowerSlide() } }
         }
         if SetsPage.current == .skim, skimCurtain == nil, skimLastKept != nil { offerSkimLast(tries: 0) }
-        guard SetsPage.current == .skim, skimCurtain != nil else { return }
-        guard skimKept != nil, skimURLs != nil else { lowerSkimCurtain(); return }
+        // A kept shoot is put back even when the curtain has already faded (it gives up after 8 s; a loaded Mac takes longer).
+        guard SetsPage.current == .skim, skimCurtain != nil || skimKept != nil else { return }
+        guard let kept = skimKept, skimURLs != nil || Self.skimSample(kept) else { lowerSkimCurtain(); return }
         reopenSkimShoot(tries: 0)
     }
+
+    /// A kept Skim shoot that is one of the page's sample cards: no clips to hand back, the page opens the card again (I056).
+    private static func skimSample(_ kept: String?) -> Bool { kept?.contains("\"sample\":\"") == true }
+
+    /// How long the app looks for the page's hooks, every 100 ms: 45 s.
+    private static let skimHookTries = 450
 
     /// The page mounts after its scripts are compiled, a moment after the load finishes: looks every 100 ms
     /// for its hook, then hands it the kept shoot. Run from the app, the reopen counts as the person's click:
     /// the page's file input opens and is answered with the same clips (`skimReopenURLs`).
     private func reopenSkimShoot(tries: Int) {
-        guard skimCurtain != nil, let webView, let kept = skimKept, let urls = skimURLs,
+        guard let webView, let kept = skimKept, let urls = skimURLs ?? (Self.skimSample(kept) ? [] : nil),
               let arg = try? JSONSerialization.data(withJSONObject: [kept]), let list = String(data: arg, encoding: .utf8) else { lowerSkimCurtain(); return }
         webView.evaluateJavaScript("window.luminaSkimKeep ? luminaSkimKeep.reopen(\(list)[0]) : 'wait'") { [weak self] opened, _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
                 if (opened as? String) == "wait" {
-                    guard tries < 60 else { self.skimKept = nil; self.lowerSkimCurtain(); return }
+                    // The page compiles its own scripts before it mounts: seconds on a loaded Mac (I056 gave up at 6 s
+                    // and showed Open with a Resume card). The curtain holds the old picture meanwhile.
+                    guard tries < Self.skimHookTries else {
+                        LuminaLog.app.notice("skim: the page never mounted, the kept shoot is offered on Open")
+                        self.skimKept = nil; self.lowerSkimCurtain(); return
+                    }
                     self.skimReopenURLs = nil
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { MainActor.assumeIsolated { self.reopenSkimShoot(tries: tries + 1) } }
                     return
@@ -681,9 +698,9 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
         guard let saved = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], let kept = saved["kept"] as? String,
               let at = saved["at"] as? Double, Date().timeIntervalSince1970 - at < 600, let marks = saved["bookmarks"] as? [String] else { return }
         let urls = Self.resolveBookmarks(marks)
-        guard !urls.isEmpty else { return }
+        guard !urls.isEmpty || Self.skimSample(kept) else { return }
         LuminaLog.app.notice("skim: reopening the shoot the last run left")
-        skimURLs = urls
+        skimURLs = urls.isEmpty ? nil : urls
         skimAddedURLs = Self.resolveBookmarks((saved["added"] as? [String]) ?? [])
         skimNoFolder = (saved["noFolder"] as? Bool) ?? false
         skimKept = kept
@@ -757,39 +774,48 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
               let arg = try? JSONSerialization.data(withJSONObject: [kept]), let list = String(data: arg, encoding: .utf8) else { return }
         webView.evaluateJavaScript("window.luminaSkimKeep && luminaSkimKeep.offer ? luminaSkimKeep.offer(\(list)[0]) : 'wait'") { [weak self] r, _ in
             MainActor.assumeIsolated {
-                guard let self, (r as? String) == "wait", tries < 60 else { return }
+                guard let self, (r as? String) == "wait", tries < Self.skimHookTries else { return }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { MainActor.assumeIsolated { self.offerSkimLast(tries: tries + 1) } }
             }
         }
     }
 
     #if DEBUG
-    /// SIGTERM: the open shoot to disk, then exit. At most 1.5 s; dev.sh waits 5 s before a kill -9.
+    /// SIGTERM: the open shoot to disk, then exit. At most 4 s; dev.sh waits 5 s before a kill -9. A page that doesn't
+    /// answer in time (busy on a loaded Mac) leaves the last shoot written down (`saveSkimLast`, every 15 s) instead.
     private func saveSkimAndExit() {
-        guard SetsPage.current == .skim, let webView, let urls = skimURLs, let file = Self.skimKeptFile else { exit(0) }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { exit(0) }
-        webView.evaluateJavaScript("window.luminaSkimKeep ? luminaSkimKeep.take() : null") { kept, _ in
+        guard SetsPage.current == .skim, webView != nil, let file = Self.skimKeptFile else { exit(0) }
+        let urls = skimURLs ?? []
+        let write = { (kept: String) in
+            guard !urls.isEmpty || Self.skimSample(kept) else { return }
+            let mark = { (u: URL) in try? u.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil).base64EncodedString() }
+            let marks = urls.compactMap(mark), added = self.skimAddedURLs.compactMap(mark)
+            if let data = try? JSONSerialization.data(withJSONObject: ["kept": kept, "at": Date().timeIntervalSince1970, "bookmarks": marks, "added": added, "noFolder": self.skimNoFolder] as [String: Any]) {
+                try? data.write(to: file, options: .atomic)
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
             MainActor.assumeIsolated {
-                if let kept = kept as? String, !kept.contains("\"dropped\":true") {
-                    let mark = { (u: URL) in try? u.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil).base64EncodedString() }
-                    let marks = urls.compactMap(mark), added = self.skimAddedURLs.compactMap(mark)
-                    if let data = try? JSONSerialization.data(withJSONObject: ["kept": kept, "at": Date().timeIntervalSince1970, "bookmarks": marks, "added": added, "noFolder": self.skimNoFolder] as [String: Any]) {
-                        try? data.write(to: file, options: .atomic)
-                    }
-                }
+                LuminaLog.app.notice("skim: the page did not answer on quit, the last kept shoot goes instead")
+                if let last = self.skimLastKept, !last.contains("\"dropped\":true") { write(last) }
                 exit(0)
             }
+        }
+        // The posters the page still holds are saved first (at most 0.6 s), so the relaunched app reads none of them again.
+        skimTake { kept in
+            if let kept, !kept.contains("\"dropped\":true") { write(kept) }
+            exit(0)
         }
     }
     #endif
 
     /// Looks every 100 ms until the page says the shoot is back.
     private func waitForSkimShoot(tries: Int) {
-        guard skimCurtain != nil, let webView else { return }
+        guard let webView else { return }
         webView.evaluateJavaScript("window.luminaSkimKeep ? luminaSkimKeep.state() : 'done'") { [weak self] state, _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                if (state as? String) == "done" || tries > 80 { self.skimReopenURLs = nil; self.lowerSkimCurtain(); return }
+                if (state as? String) == "done" || tries > Self.skimHookTries { self.skimReopenURLs = nil; self.lowerSkimCurtain(); return }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { MainActor.assumeIsolated { self.waitForSkimShoot(tries: tries + 1) } }
             }
         }
