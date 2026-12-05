@@ -91,6 +91,7 @@
       else t.push('photo:' + quote(s.photo), 'hold:' + s.hold);
       if (s.look != null) t.push('look:' + quote(s.look));
       if (s.branch != null) t.push('branch:' + s.branch);
+      if (s.steady != null) t.push('steady:' + s.steady);
       L.push(t.join(' '));
     }
     for (const a of c.audio) {
@@ -180,9 +181,13 @@
         if (!(s.clip ?? s.photo)) return fail(n, 'empty path');
         const look = take('look'), br = take('branch');
         if (br !== null && !isID(br)) return fail(n, 'bad branch');
+        const steady = take('steady');
+        if (steady !== null && steady !== 'calm' && steady !== 'locked') return fail(n, 'bad steady');
+        if (steady !== null && s.clip == null) return fail(n, 'steady on a photo');
         const w = leftover(); if (w) return fail(n, w);
         if (look !== null) s.look = look;
         if (br !== null) s.branch = br;
+        if (steady !== null) s.steady = steady;
         c.shots.push(s);
       } else if (head.key === 'audio') {
         const [id, e] = newID('audio'); if (!id) return fail(n, e);

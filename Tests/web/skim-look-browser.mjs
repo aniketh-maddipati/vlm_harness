@@ -1,10 +1,9 @@
 // Color in the Skim Viewer: the web preview build in headless Chromium over clips made here with ffmpeg.
 // Bounded (LUMINA_WEB_LIMIT, 180 s).
-//   1. The Viewer has the Color card, its hub on five targets (Light · Color · Shadows · Mids · Highs, LOCAL-CHANGES 325);
-//      dragging the Light pad up (Exposure) grades the real picture
-//      (a WebGL canvas over the video, brighter than the clip as shot).
+//   1. The Viewer has the Color card: Edit v23's sliders in Tone · Curve · Balance · Mixer · Grade (docs/video/SLIDERS.md; skim-grade-browser
+//      checks the slider itself); Exposure up grades the real picture (a WebGL canvas over the video, brighter than as shot).
 //   2. ⌘C on one clip and ⌘V on the next gives it the same look; ⌘Z takes the paste back.
-//   3. More ▸ Mix opens on Blue; a move there marks the chip. The Shadows wheel tints. Looks outlast a reload.
+//   3. Mix opens on Blue; a move there marks the chip. Grade's Shadows wheel tints. Looks are kept with the shoot.
 //
 //   node Tests/web/skim-look-browser.mjs        # needs ffmpeg and Playwright's Chromium
 import fs from 'node:fs';
@@ -48,33 +47,23 @@ const drag = async (sel, dx) => { await (await p.$(sel)).scrollIntoViewIfNeeded(
   await p.mouse.move(x, y); await p.mouse.down(); for (let i = 1; i <= 6; i++) await p.mouse.move(x + dx * i / 6, y); await p.mouse.up(); await p.waitForTimeout(250); };
 
 ok(!!(await p.$('[data-lumina="look"]')), 'the Viewer has the Color card');
-ok((await p.$$eval('[data-lkt]', b => b.map(x => x.innerText.trim()))).join(' ') === 'Light Color Shadows Mids Highs', 'Light · Color · Shadows · Mids · Highs');
+ok((await p.$$eval('[data-gssec]', b => b.map(x => x.innerText.trim().replace(/ · \d+$/, '')))).join(' ') === 'Tone Curve Balance Mixer Grade', 'Tone · Curve · Balance · Mixer · Grade, Edit v23\'s sections');
 ok(await say() === 'as shot', 'a clip starts as shot: ' + JSON.stringify(await say()));
 ok(await lookOp() === '0', 'no grade canvas while the clip is as shot');
 const m0 = await mean();
-{ const h = await (await p.$('[data-lumina="look-hub"]')).boundingBox(); ok(h.width >= 220, 'the hub is large: ' + Math.round(h.width) + ' px');
-  await p.mouse.move(h.x + h.width / 2, h.y + h.height / 2); await p.mouse.down(); await p.mouse.move(h.x + h.width / 2, h.y + h.height * 0.28, {steps:6}); await p.mouse.up(); await p.waitForTimeout(250); }
+// Exposure typed into the slider (Edit v23's: click the value, type, ⏎)
+await p.click('[data-slider="ev"] [data-lumina="slider-value"]'); await p.waitForTimeout(150); await p.keyboard.press('Meta+a'); await p.keyboard.type('1.8'); await p.keyboard.press('Enter'); await p.waitForTimeout(250);
 const s1 = await say();
-ok(/^Exposure \+1\.\d\d$/.test(s1), 'the Light pad up from the middle: Exposure about +1.8, Contrast left alone: ' + JSON.stringify(s1));
+ok(s1 === 'Exposure +1.80', 'Exposure +1.80: ' + JSON.stringify(s1));
 await p.waitForTimeout(400);
 ok(await lookOp() === '1', 'the grade canvas is on the picture: ' + await p.evaluate(() => document.querySelector('[data-lumina="viewer-look"]')?.dataset.look));
 const m1 = await mean();
 ok(m1 > m0 + 12, 'the picture is brighter: ' + m0.toFixed(1) + ' → ' + m1.toFixed(1));
-await p.dblclick('[data-lumina="look-hub"]'); await p.waitForTimeout(250);
-ok(await say() === 'as shot', 'double-click resets Light');
+await p.dblclick('[data-slider="ev"]'); await p.waitForTimeout(250);
+ok(await say() === 'as shot', 'double-click resets Exposure');
 await p.keyboard.press('Meta+z'); await p.waitForTimeout(250);
 ok(await say() === s1, '⌘Z brings the exposure back');
-
-// keys (326): 2 picks Color and gives the hub the keys; arrows step it, the burst is one ⌘Z; esc gives the keys back
-await p.keyboard.press('2'); await p.waitForTimeout(200);
-ok(await p.$eval('[data-lkt="color"]', b => b.getAttribute('aria-selected')) === 'true' && await p.evaluate(() => document.activeElement?.getAttribute('data-lumina')) === 'look-hub', '2: Color, the hub has the keys');
-for (let i = 0; i < 3; i++) await p.keyboard.press('ArrowRight'); await p.waitForTimeout(150);
-ok(/^Temp \+15 · Tint 0$/.test(await p.$eval('[data-lumina="look-hub-say"]', e => e.innerText)), 'three → warm it 15: ' + await p.$eval('[data-lumina="look-hub-say"]', e => e.innerText));
-await p.waitForTimeout(600); await p.keyboard.press('Meta+z'); await p.waitForTimeout(250);
-ok(await say() === s1, 'the arrows were one ⌘Z step: ' + JSON.stringify(await say()));
 await p.keyboard.press('Escape'); await p.waitForTimeout(150);
-ok(await p.evaluate(() => document.activeElement?.getAttribute('data-lumina')) !== 'look-hub' && !!(await p.$('[data-lumina="viewer-top"]')), 'esc gives the keys back and stays in the Viewer');
-await p.keyboard.press('1'); await p.waitForTimeout(150); await p.keyboard.press('Escape'); await p.waitForTimeout(150);
 
 // copy here, paste on the next clip
 await p.keyboard.press('Meta+c'); await p.waitForTimeout(200);
@@ -89,20 +78,33 @@ await p.keyboard.press('Meta+z'); await p.waitForTimeout(250);
 ok(await say() === 'as shot', '⌘Z takes the paste back');
 await p.keyboard.press('Meta+Shift+z'); await p.waitForTimeout(250);
 
-// More ▸ Mix: blue first
-await p.click('[data-lumina="look-more"]'); await p.waitForTimeout(150);
-await p.click('[data-lksec="mix"]'); await p.waitForTimeout(200);
+// Curve: Edit v23's three points (Dark tones · Midtones · Light tones); Midtones up bends the drawn curve and brightens the picture
+await p.click('[data-gssec="curve"]'); await p.waitForTimeout(200);
+ok((await p.$$eval('[data-lumina="look-sliders"] [data-slider]', r => r.map(x => x.getAttribute('data-slider')))).join(' ') === 'cDark cMid cLight', 'Dark tones · Midtones · Light tones');
+const d0 = await p.$eval('[data-lumina="curve-line"]', x => x.getAttribute('d'));
+const mc0 = await mean();
+await p.click('[data-slider="cMid"] [data-lumina="slider-value"]'); await p.waitForTimeout(150); await p.keyboard.press('Meta+a'); await p.keyboard.type('40'); await p.keyboard.press('Enter'); await p.waitForTimeout(600);
+ok(/Midtones \+40/.test(await say()), 'Midtones +40: ' + JSON.stringify(await say()));
+ok(await p.$eval('[data-lumina="curve-line"]', x => x.getAttribute('d')) !== d0, 'the curve is drawn bent');
+if (process.env.SHOT_C) await p.screenshot({path:process.env.SHOT_C});
+const mc1 = await mean();
+ok(mc1 > mc0 + 4, 'the picture is brighter in the mids: ' + mc0.toFixed(1) + ' → ' + mc1.toFixed(1));
+await p.dblclick('[data-slider="cMid"]'); await p.waitForTimeout(250);
+
+// Mix: blue first
+await p.click('[data-gssec="mix"]'); await p.waitForTimeout(200);
 ok(await p.$eval('[data-lkhue="blue"]', b => b.getAttribute('aria-pressed')) === 'true', 'Mix opens on Blue');
-ok((await p.$$eval('[data-lkp]', r => r.map(x => x.getAttribute('data-lkp')))).join(' ') === 'mix.blue.h mix.blue.s mix.blue.l', 'hue · saturation · luminance of blue');
-await drag('[data-lkp="mix.blue.s"]', -80);
+ok((await p.$$eval('[data-lumina="look-sliders"] [data-slider]', r => r.map(x => x.getAttribute('data-slider')))).join(' ') === 'mix.blue.h mix.blue.s mix.blue.l', 'hue · saturation · luminance of blue');
+await drag('[data-slider="mix.blue.s"]', -80);
 ok(/Blue saturation -\d+/.test(await say()), 'blue saturation down: ' + JSON.stringify(await say()));
 ok(await p.$eval('[data-lkhue="blue"]', b => b.children.length > 1), 'the Blue chip shows it is moved');
 
-// the Shadows wheel tints the shadows
-await p.click('[data-lkt="sh"]'); await p.waitForTimeout(200);
-const w = await (await p.$('[data-lumina="look-hub"]')).boundingBox();
+// Grade: the Shadows wheel tints the shadows
+await p.click('[data-gssec="grade"]'); await p.waitForTimeout(200);
+await p.click('[data-gszone="sh"]'); await p.waitForTimeout(200);
+const w = await (await p.$('[data-lumina="look-wheel"]')).boundingBox();
 await p.mouse.move(w.x + w.width * 0.5, w.y + w.height * 0.5); await p.mouse.down(); await p.mouse.move(w.x + w.width * 0.2, w.y + w.height * 0.8, {steps:5}); await p.mouse.up(); await p.waitForTimeout(250);
-ok(/^Hue 2\d\d° · strength \d+$/.test(await p.$eval('[data-lumina="look-hub-say"]', e => e.innerText)), 'the wheel reads a hue and a strength: ' + await p.$eval('[data-lumina="look-hub-say"]', e => e.innerText));
+ok(/shadows tint \d+°/i.test(await say()), 'the wheel tints the shadows: ' + await say());
 
 // looks are kept per shoot (and outlast a reload)
 await p.waitForTimeout(500);

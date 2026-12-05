@@ -78,10 +78,18 @@ nonisolated final class SkimShakeReader: @unchecked Sendable {
             guard let frame = copied(buffer) else { continue }
             if let previous {
                 let req = VNTranslationalImageRegistrationRequest(targetedCVPixelBuffer: frame, options: handlerOptions)
+                let hom = VNHomographicImageRegistrationRequest(targetedCVPixelBuffer: frame, options: handlerOptions)
                 var shift = SkimShake.Shift(t: t, dx: .nan, dy: .nan)
-                if (try? VNImageRequestHandler(cvPixelBuffer: previous, options: handlerOptions).perform([req])) != nil,
+                if (try? VNImageRequestHandler(cvPixelBuffer: previous, options: handlerOptions).perform([req, hom])) != nil,
                    let o = req.results?.first as? VNImageTranslationAlignmentObservation {
-                    shift = SkimShake.Shift(t: t, dx: Double(o.alignmentTransform.tx) / Double(size.width), dy: Double(o.alignmentTransform.ty) / Double(size.width))
+                    // the scale from the homography (0 when it has none that is plausible: the shift alone, as before)
+                    var ds = 0.0
+                    if let h = hom.results?.first as? VNImageHomographicAlignmentObservation {
+                        let H = h.warpTransform
+                        ds = SkimShake.logScale(homography: [H.columns.0.x, H.columns.1.x, H.columns.2.x, H.columns.0.y, H.columns.1.y, H.columns.2.y,
+                                                             H.columns.0.z, H.columns.1.z, H.columns.2.z].map(Double.init)) ?? 0
+                    }
+                    shift = SkimShake.Shift(t: t, dx: Double(o.alignmentTransform.tx) / Double(size.width), dy: Double(o.alignmentTransform.ty) / Double(size.width), ds: ds)
                 }
                 shifts.append(shift)
             }

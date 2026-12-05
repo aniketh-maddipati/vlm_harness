@@ -11,7 +11,7 @@ import Foundation
 ///     cut v:1 fps:24000/1001
 ///     shot id:s1 clip:C0001.MP4 in:12.5 out:18.25 look:"ev:+0.30 con:+12"
 ///     shot id:s2 photo:IMG_0042.HEIC hold:48
-///     shot id:s3 clip:C0007.MP4 in:1 out:4 branch:b1
+///     shot id:s3 clip:C0007.MP4 in:1 out:4 branch:b1 steady:calm
 ///     audio id:a1 song:"Song one.m4a" at:0 bpm:120 beat:0.512 gain:-6
 ///     audio id:a2 shot:s1 lead:0.5 gain:-3
 ///     layer id:l1 ref:"mask:7" from:s1 to:s2
@@ -49,6 +49,8 @@ nonisolated struct CutStatement: Equatable, Sendable {
         var look: String?
         /// The branch it belongs to, or nil: the main line.
         var branch: String?
+        /// Steady (`VideoSteady.Mode`): `calm` or `locked`; nil is off. Clips only.
+        var steady: String? = nil
 
         var path: String {
             switch source { case let .clip(p, _, _): return p; case let .photo(p, _): return p }
@@ -199,6 +201,7 @@ nonisolated struct CutStatement: Equatable, Sendable {
             }
             if let l = s.look { t.append("look:" + Self.quote(l)) }
             if let b = s.branch { t.append("branch:" + b) }
+            if let st = s.steady { t.append("steady:" + st) }
             lines.append(t.joined(separator: " "))
         }
         for a in audio {
@@ -363,8 +366,13 @@ nonisolated struct CutStatement: Equatable, Sendable {
                 let look = take("look")
                 let br = take("branch")
                 if let br, !isID(br) { return fail("bad branch") }
+                let steady = take("steady")
+                if let steady {
+                    guard steady == "calm" || steady == "locked" else { return fail("bad steady") }
+                    guard case .clip = source else { return fail("steady on a photo") }
+                }
                 if let w = leftover() { return fail(w) }
-                c.shots.append(Shot(id: id, source: source, look: look, branch: br))
+                c.shots.append(Shot(id: id, source: source, look: look, branch: br, steady: steady))
             case "audio":
                 let (id, e) = newID("audio"); guard let id else { return fail(e!) }
                 let pin: Lane.Pin

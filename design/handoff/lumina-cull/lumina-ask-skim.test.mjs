@@ -18,7 +18,7 @@ const st=t=>A.parse(t,X).st, ids=t=>A.resolve(st(t),C0,X).ids, pl=(t,x)=>A.plan(
 
 // Pick's line is not changed by the surface
 eq('pick: keep is still pick’s verb',P0.parse('day 2 keep',P0.context([])).st.verb,{k:'keep'});
-eq('pick: no skim words',P0.parse('shaky',P0.context([])).st.unknown,['shaky']);
+eq('pick: no skim words',P0.parse('handheld',P0.context([])).st.unknown,['handheld']); /* shaky is Pick's too since ask-reason (shake risk: shutter × focal length) */
 eq('an unknown surface is null',P0.surface('nope'),null);
 
 // who
