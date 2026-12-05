@@ -17,6 +17,8 @@ nonisolated struct SkimCovers: Sendable {
     static let maxMeta = 16 << 10
     static let maxCover = 1 << 20
     static let maxClips = 4000
+    /// Records per shoot: a clip's poster and the seven other frames of its strip (`<key>~<i>`, I056).
+    static let maxRecs = maxClips * 8
     static let defaultCap = 200_000_000
 
     let dir: URL
@@ -47,7 +49,7 @@ nonisolated struct SkimCovers: Sendable {
     func folder(_ shoot: String) -> URL { dir.appendingPathComponent(Self.hashName(shoot), isDirectory: true) }
 
     func load(_ folder: URL) -> Shoot? {
-        guard let d = try? Data(contentsOf: folder.appendingPathComponent("shoot.json")), d.count <= Self.maxClips * (Self.maxMeta + Self.maxKey) else { return nil }
+        guard let d = try? Data(contentsOf: folder.appendingPathComponent("shoot.json")), d.count <= Self.maxRecs * (Self.maxMeta + Self.maxKey) else { return nil }
         return try? JSONDecoder().decode(Shoot.self, from: d)
     }
 
@@ -95,7 +97,7 @@ nonisolated struct SkimCovers: Sendable {
             for r in recs {
                 guard let ck = r["k"], Self.valid(key: ck), let meta = r["meta"], meta.utf8.count <= Self.maxMeta,
                       let b64 = r["cover"], let jpg = Data(base64Encoded: b64), !jpg.isEmpty, jpg.count <= Self.maxCover,
-                      s.recs[ck] != nil || s.recs.count < Self.maxClips else { continue }
+                      s.recs[ck] != nil || s.recs.count < Self.maxRecs else { continue }
                 try jpg.write(to: f.appendingPathComponent(Self.hashName(ck) + ".jpg"), options: .atomic)
                 s.recs[ck] = meta
             }
@@ -117,7 +119,8 @@ nonisolated struct SkimCovers: Sendable {
             if let names = try? FileManager.default.contentsOfDirectory(atPath: u.path) {
                 for n in names { b += (try? FileManager.default.attributesOfItem(atPath: u.appendingPathComponent(n).path)[.size] as? Int) ?? 0 }
             }
-            all.append(Held(k: s.k, name: s.name, at: s.at, bytes: b, n: s.recs.count)); tot += b
+            // clips, not the frames of their strips (`<key>~<i>`)
+            all.append(Held(k: s.k, name: s.name, at: s.at, bytes: b, n: s.recs.keys.filter { !$0.contains("~") }.count)); tot += b
         }
         return (tot, all)
     }

@@ -72,6 +72,10 @@ eq('drop onto a stack merges',kinds(LC.buildShoot(fx.stacks.input,fx.stackMerge.
   const pair=(a,b,cuts={})=>LC.buildShoot([f(0,a),f(1,b)],cuts), grouped=d=>d.autoGroups.length===1&&d.autoGroups[0].memberIds.length===2;
   const visual=pair({focus:100},{focus:50,dhash:bits(10)});
   eq('A15 joins dHash 10 in 2 s',grouped(visual),true);
+  { // live-check 2026-12-04 (shanghai DSC01648–51): a single, a stack whose cover is its second frame, a single after; dropping both other frames onto the cover keeps the single before out
+    const L=[f(0,{sec:0,dhash:bits(40)}),f(1,{sec:27,focus:80}),f(2,{sec:28,focus:100}),f(3,{sec:50,dhash:bits(60)})], st=d=>Object.values(d.G).filter(g=>g.frames.length>1).map(g=>g.frames.map(x=>x.id).join('+'));
+    eq('drop onto a stack: the stack as it was',st(LC.buildShoot(L,{})),['f1+f2']);
+    eq('…its first frame and a single dropped onto the cover: 3, never the photo before',st(LC.buildShoot(L,{f1:{stack:'f2'},f3:{stack:'f2'}})),['f1+f2+f3']); }
   eq('A15 visual join contract',visual.autoGroups[0].joins,[{fromId:'f0',toId:'f1',reason:'visual-match',strength:1-10/28,gapSeconds:1,dHash:10,focusRatio:0.5}]);
   const focus=pair({focus:100},{focus:85,dhash:bits(11)});
   eq('A15 joins focus ratio 0.85 in 2 s',grouped(focus),true);

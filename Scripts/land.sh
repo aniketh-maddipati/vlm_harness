@@ -142,9 +142,12 @@ if [[ $INNER == 0 ]]; then
       (( wrc >= 100 )) && exit $(( wrc - 100 ))       # landed (or refused) in another landing's batch
       [[ $wrc == 0 ]] || refuse "another landing kept the $s slot past ${LUMINA_LAND_WAIT:-3600} s" 75
     done
-    # The slot's limit: 20 min for one landing, 10 more per other waiter a batch may take (halves gate again), 60 at most.
+    # The slot's limit (land_lanes.py slot-limit): 20 min for one landing, 10 more per other waiter a batch may take
+    # (halves gate again), scaled by the 1-min load past 8 (the clock covers the suite lock's wait too), 45 min at most.
     nq=$(find "$LOOP/landq" -maxdepth 1 -name '[0-9]*.json' 2>/dev/null | wc -l | tr -d ' ')
-    slot_limit=$(( 1200 + 600 * (nq > 0 ? nq - 1 : 0) )); (( slot_limit > 2700 )) && slot_limit=2700   # a landing holds the slot at most 45 min
+    load1="$(sysctl -n vm.loadavg 2>/dev/null | awk '{print $2}')"
+    slot_limit="$(python3 "$LANES_PY" slot-limit "${load1:-0}" "$nq" 2>/dev/null)"
+    [[ $slot_limit =~ ^[0-9]+$ ]] || slot_limit=2700
     # The inner takes this waiter out of landq once it holds the slot (no batch takes a landing that is in the slot).
     # One guard per lane slot, nested in lock order (stills outside video): the innermost runs the landing.
     cmd=(bash "$LUMINA_LAND_FROZEN" --inner "$BRANCH" ${extra[@]+"${extra[@]}"})
