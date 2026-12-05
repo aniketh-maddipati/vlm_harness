@@ -9,7 +9,9 @@
 //      top the first tiles are graded again.
 //   4. The scroll handler stays the grid's: after a scroll the tiles now on screen are drawn (graded or counted dropped).
 //   5. Speed (only with LUMINA_TILES_SPEED=1; the coordinator's heavy slot): a slider drag over ~80 tiles on screen,
-//      pointer move → tiles drawn, p95 ≤ LUMINA_GRADE_P95 (16 ms); on a Mac on its GPU (ANGLE on Metal), 2560 × 1600.
+//      every move drawn in the first frame after it (0 frames skipped over the run) and the drawing p95 ≤ 4 ms
+//      (LUMINA_TILES_DRAW_P95); move → drawn and the wait for the frame are reported, not gated (the coordinator, 2026-12-04).
+//      On a Mac on its GPU (ANGLE on Metal), 2560 × 1600.
 //
 //   node Tests/web/skim-tiles-many.mjs        # needs ffmpeg and Playwright's Chromium
 import fs from 'node:fs';
@@ -115,21 +117,26 @@ if (process.env.LUMINA_TILES_SPEED === '1') {
   const {ctx, p} = await open(null, {b:bs, vp:{width:2560, height:1600}});
   await grade(p); for (let k = 0; k < 40 && !(+(await cvData(p)).frames > 0); k++) await p.waitForTimeout(250); await p.waitForTimeout(800);
   const ren = await p.evaluate(sel => { const gl = document.querySelector(sel)?.getContext('webgl'), e = gl && gl.getExtension('WEBGL_debug_renderer_info'); return gl ? (e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)) : 'no webgl'; }, CV);
-  const n = (await onScreen(p)).length, P95 = +process.env.LUMINA_GRADE_P95 || 16;
+  const n = (await onScreen(p)).length, P95 = +process.env.LUMINA_TILES_DRAW_P95 || 4;
   const el = await p.$('[data-lumina="sort-grade"] [data-slider="con"]'); await el.scrollIntoViewIfNeeded(); const r = await el.boundingBox(), y = r.y + r.height / 2, x0 = r.x + r.width * 0.3;
   await p.mouse.move(x0, y); await p.mouse.down(); const ms = [];
   // each sample: the move's handler (to the microtask after it), the wait for the next frame (a frame callback asked for
-  // before the move runs first in it), and the tiles drawn in that frame (the page draws them in its own frame callback)
-  const H = [], W = [], D = [];
-  for (let i = 1; i <= 40; i++) { const t = await p.evaluate(([x, y, sel]) => new Promise(res => { const c = document.querySelector(sel), d0 = c.dataset.drawn; let tf = 0, th = 0; requestAnimationFrame(() => { tf = performance.now(); }); const t0 = performance.now();
-      const mo = new MutationObserver(() => { if (c.dataset.drawn !== d0) { mo.disconnect(); const t1 = performance.now(); res([t1 - t0, th - t0, (tf || t1) - t0, t1 - (tf || t1)]); } }); mo.observe(c, {attributes:true}); setTimeout(() => { mo.disconnect(); res(null); }, 500);
+  // before the move runs first in it), the tiles drawn in that frame (the page draws them in its own frame callback), and
+  // which frame after the move they were drawn in (the first callback counts the frames; 1 = the first, none skipped)
+  const H = [], W = [], D = []; let skipped = 0;
+  for (let i = 1; i <= 40; i++) { const t = await p.evaluate(([x, y, sel]) => new Promise(res => { const c = document.querySelector(sel), d0 = c.dataset.drawn; let tf = 0, th = 0, fr = 0;
+      const tick = () => { fr++; if (!tf) tf = performance.now(); if (fr < 30) requestAnimationFrame(tick); }; requestAnimationFrame(tick); const t0 = performance.now();
+      const mo = new MutationObserver(() => { if (c.dataset.drawn !== d0) { mo.disconnect(); const t1 = performance.now(); res([t1 - t0, th - t0, (tf || t1) - t0, t1 - (tf || t1), fr]); } }); mo.observe(c, {attributes:true}); setTimeout(() => { mo.disconnect(); res(null); }, 500);
       window.dispatchEvent(new PointerEvent('pointermove', {clientX:x, clientY:y, pointerId:1, bubbles:true})); queueMicrotask(() => { th = performance.now(); }); }), [x0 + i * 4, y, CV]);
-    if (t) { ms.push(t[0]); H.push(t[1]); W.push(t[2]); D.push(t[3]); } }
+    // frame 0: drawn by a frame callback the page had already asked for, in the first frame too
+    if (!t || t[4] > 1) skipped++; if (t) { ms.push(t[0]); H.push(t[1]); W.push(t[2]); D.push(t[3]); } }
   await p.mouse.up(); const qq = (A, f) => { const B = [...A].sort((a, b) => a - b); return B[Math.min(B.length - 1, Math.floor(f * B.length))] || 0; }, q = f => qq(ms, f);
   console.log('info  ' + ren + ' · drag over ' + n + ' tiles: ' + ms.length + ' samples, move → tiles drawn p50 ' + q(0.5).toFixed(1) + ' ms, p95 ' + q(0.95).toFixed(1) + ' ms');
   console.log('info  of which: the move\'s handler p50 ' + qq(H, 0.5).toFixed(1) + ' / p95 ' + qq(H, 0.95).toFixed(1) + ' ms · to the next frame p50 ' + qq(W, 0.5).toFixed(1) + ' / p95 ' + qq(W, 0.95).toFixed(1)
     + ' ms · the tiles drawn in it p50 ' + qq(D, 0.5).toFixed(1) + ' / p95 ' + qq(D, 0.95).toFixed(1) + ' ms (the GPU\'s own time after that is not in these)');
-  ok(n >= Math.min(N, 70) && ms.length >= 30 && q(0.95) <= P95, 'drag p95 ≤ ' + P95 + ' ms over ' + n + ' tiles');
+  ok(n >= Math.min(N, 70) && ms.length >= 30, 'the drag over ' + n + ' tiles on screen gave ' + ms.length + ' samples');
+  ok(!skipped, 'every move drawn in the first frame after it: ' + skipped + ' of 40 skipped a frame or more');
+  ok(qq(D, 0.95) <= P95, 'drawing the tiles p95 ≤ ' + P95 + ' ms: ' + qq(D, 0.95).toFixed(1));
   await ctx.close(); if (bs !== b) await bs.close();
 } else console.log('skip  speed (LUMINA_TILES_SPEED=1, the heavy slot)');
 
