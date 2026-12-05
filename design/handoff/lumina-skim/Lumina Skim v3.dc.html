@@ -276,6 +276,8 @@ html :focus:not(:focus-visible){outline:none!important}
   :is([data-screen-label=Open],[data-screen-label=Grid],[data-screen-label=Chapters],[data-screen-label=Takes],[data-screen-label=Reel],[data-screen-label='Skim empty']){animation:fade var(--t1) var(--ease) backwards!important}
   [data-screen-label=Clip]{animation:fade var(--t2) var(--ease) backwards!important}
 }
+/* The Reel while empty: nothing to play, trim or switch, so ▶, the key line and the strip's lone playhead are not shown. */
+[data-lumina=reel]:has([data-lumina=reel-empty]) :is([data-lumina=reel-play],[data-lumina=reel-cut-keys],[data-lumina=reel-strip]){display:none!important}
 @keyframes fade{from{opacity:0}}
 @keyframes rise{from{opacity:0;transform:translateY(4px)}}
 /* Reduce motion: nothing moves; a loading loop rests as a still dot. */
@@ -552,6 +554,7 @@ html :focus:not(:focus-visible){outline:none!important}
         <div data-lumina="reel-bar" style="flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;font-size:13px">
           <button type="button" data-lumina="reel-play" aria-label="{{ rlPlayL }}" title="{{ rlPlayL }} · space" onClick="{{ rlGo }}" style="display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;border-radius:6px;border:0;margin:0;font:inherit;font-size:13px;cursor:pointer;-webkit-appearance:none;appearance:none;width:40px;justify-content:center;padding:0;background:rgba(239,236,230,0.08);color:#EFECE6">{{ rlPlayT }}</button>
           <span data-lumina="reel-line" style="flex:1 1 280px;min-width:0;color:#EFECE6;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ rlLine }}</span>
+          <sc-if value="{{ stOn }}" hint-placeholder-val="{{ false }}"><span data-lumina="reel-steady" role="radiogroup" aria-label="Steady" title="{{ stTip }}" style="display:inline-flex;align-items:center;gap:4px;white-space:nowrap"><span style="color:#9A958D;margin-right:2px">Steady</span><sc-for list="{{ stModes }}" as="sm" hint-placeholder-count="3"><button type="button" role="radio" data-lumina="{{ sm.dl }}" aria-checked="{{ sm.on }}" onClick="{{ sm.go }}" style="display:inline-flex;align-items:center;height:28px;padding:0 10px;border-radius:6px;border:0;margin:0;font:inherit;font-size:13px;cursor:pointer;-webkit-appearance:none;appearance:none;background:{{ sm.bg }};color:{{ sm.fg }}">{{ sm.t }}</button></sc-for><span data-lumina="reel-steady-say" style="color:{{ stSayC }};font-variant-numeric:tabular-nums;margin-left:4px">{{ stSay }}</span></span></sc-if>
           <span data-lumina="reel-music" style="color:#9A958D;white-space:nowrap">{{ rlMuSay }}</span>
           <sc-if value="{{ rlSnapOn }}" hint-placeholder-val="{{ false }}"><button type="button" role="switch" data-lumina="reel-snap" aria-checked="{{ rlSnapA }}" title="Each shot ends on the beat nearest its out point · B" onClick="{{ rlSnapGo }}" style="display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;border-radius:6px;border:0;margin:0;font:inherit;font-size:13px;cursor:pointer;-webkit-appearance:none;appearance:none;background:{{ rlSnapBg }};color:{{ rlSnapFg }}">On the beat</button></sc-if>
           <button type="button" data-lumina="reel-music-pick" onClick="{{ rlMuGo }}" style="display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;border-radius:6px;border:0;margin:0;font:inherit;font-size:13px;cursor:pointer;-webkit-appearance:none;appearance:none;background:rgba(239,236,230,0.06);color:#B8B3AB">{{ rlMuT }}</button>
@@ -562,7 +565,7 @@ html :focus:not(:focus-visible){outline:none!important}
         <sc-if value="{{ rlSaidOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="reel-sync-said" role="status" style="flex:none;color:#9A958D;font-size:12px">{{ rlSaid }}</div></sc-if>
         <div data-lumina="reel-cuts" style="flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;font-size:13px">
           <sc-if value="{{ rlCutsOn }}" hint-placeholder-val="{{ false }}"><div role="radiogroup" aria-label="Cuts" style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{ rlCuts }}" as="cu" hint-placeholder-count="2"><button type="button" role="radio" aria-checked="{{ cu.on }}" data-cut="{{ cu.k }}" data-lumina="reel-cut" data-drop="{{ cu.dropOn }}" title="{{ cu.tip }}" onClick="{{ cu.go }}" draggable="{{ cu.drag }}" onDragStart="{{ cu.start }}" onDragOver="{{ cu.over }}" onDragLeave="{{ cu.leave }}" onDrop="{{ cu.drop }}" onDragEnd="{{ cu.end }}" style="box-shadow:{{ cu.ring }};display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;border-radius:6px;border:0;margin:0;font:inherit;font-size:13px;cursor:pointer;-webkit-appearance:none;appearance:none;font-variant-numeric:tabular-nums;background:{{ cu.bg }};color:{{ cu.fg }}">{{ cu.t }}</button></sc-for></div></sc-if>
-          <sc-if value="{{ rlVarOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="reel-variant" title="A copy of the cut on show to change on the Reel · V" onClick="{{ rlVarGo }}" style="display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;border-radius:6px;border:0;margin:0;font:inherit;font-size:13px;cursor:pointer;-webkit-appearance:none;appearance:none;background:rgba(239,236,230,0.06);color:#B8B3AB">+ Variant</button></sc-if>
+          <sc-if value="{{ rlVarOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="reel-variant" title="A copy of the cut on show to change on the Reel · V" onClick="{{ rlVarGo }}" style="display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;border-radius:6px;border:0;margin:0;font:inherit;font-size:13px;cursor:pointer;-webkit-appearance:none;appearance:none;background:rgba(239,236,230,0.06);color:#B8B3AB">+ Variant<span class="lm-key">V</span></button></sc-if>
           <sc-if value="{{ rlFoldOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="reel-fold" title="Keep this cut; the other variants fold away" onClick="{{ rlFoldGo }}" style="display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;border-radius:6px;border:0;margin:0;font:inherit;font-size:13px;cursor:pointer;-webkit-appearance:none;appearance:none;background:rgba(255,210,122,0.14);color:#FFD27A">{{ rlFoldT }}</button></sc-if>
           <sc-if value="{{ rlUnfoldOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="reel-unfold" onClick="{{ rlUnfoldGo }}" style="display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;border-radius:6px;border:0;margin:0;font:inherit;font-size:13px;cursor:pointer;-webkit-appearance:none;appearance:none;background:rgba(239,236,230,0.06);color:#B8B3AB">Unfold</button></sc-if>
           <span data-lumina="reel-cut-keys" style="color:#9A958D;font-size:12px">{{ rlCutKeys }}</span>
@@ -3093,7 +3096,7 @@ class Component extends DCLogic {
   // The Reel's picture goes through the same looks as the Viewer (camera base, film, the clip's own, and the log preview):
   // the shot on show is drawn on one WebGL canvas every frame; without WebGL the videos show as they are.
   rlGlRef = el => { this.rlGlCv = el || null; this.rlGlOk = false; if (this.rlOn) this.rlFront(this.rlOn); if (el) this.rlDraw(); };
-  rlDraw() { if (this.edTwo) return; const cv = this.rlGlCv, v = this.rlOn, s = v && v.rlShot, c = s && this.byId && this.byId[s.id]; if (!cv || !v || !c || v.readyState < 2 || !(v.videoWidth > 0)) return; const g = this.glOn(cv, 'rlGl'); this.rlGlOk = !!g && this.gradeRun(g, c, this.lookFull(c, s.a + (s.len || 0) / 2) || {}, v, 1); cv.style.opacity = this.rlGlOk ? '1' : '0'; this.rlFront(v); }
+  rlDraw() { this.stApply(); if (this.edTwo) return; const cv = this.rlGlCv, v = this.rlOn, s = v && v.rlShot, c = s && this.byId && this.byId[s.id]; if (!cv || !v || !c || v.readyState < 2 || !(v.videoWidth > 0)) return; const g = this.glOn(cv, 'rlGl'); this.rlGlOk = !!g && this.gradeRun(g, c, this.lookFull(c, s.a + (s.len || 0) / 2) || {}, v, 1); cv.style.opacity = this.rlGlOk ? '1' : '0'; this.rlFront(v); }
   rlLook() { if (this.state.step === 'reel') this.rlDraw(); }
   rlAuRef = el => { this.rlAu = el || null; if (el && this.rlMu) el.src = this.rlMu.url; };
   rlMuRef = el => { this.rlMuEl = el || null; };
@@ -3312,6 +3315,56 @@ class Component extends DCLogic {
     if (k === 'Escape') { e.preventDefault(); this.setStep('skim'); return true; }
     return false;
   }
+  // Steady (2026-12-04): a clip's shots on the Reel drawn along a calm camera path by the Mac (lumina.video.steady, the
+  // bridge's skimSteady, VideoSteady): Off · Calm (the camera's own slow movement kept, the shake taken out) · Locked
+  // (held still as far as the crop allows). The Mac reads the clip's motion once, in the background; the shot's crop is
+  // shown beside the buttons. The Reel's picture is drawn through the plan's own warp per frame (a CSS matrix on the
+  // videos and the look canvas: the numbers the render draws through), and Render sends `steady` per shot.
+  static ST = [{m:'off', t:'Off'}, {m:'calm', t:'Calm'}, {m:'locked', t:'Locked'}];
+  stApi() { const v = typeof window !== 'undefined' && window.lumina && window.lumina.video; return v && v.steady ? v : null; }
+  stMode(c) { const m = c && (this.stBy || {})[this.clipKey(c)]; return m === 'calm' || m === 'locked' ? m : null; }
+  stKey(s, c) { return c.id + '|' + Math.round(s.a * 1000) + '|' + Math.round(s.len * 1000) + '|' + this.stMode(c); }
+  stSet(c, m) {
+    if (!c) return; const by = this.stBy || (this.stBy = {}), k = this.clipKey(c);
+    if (m === 'off') delete by[k]; else by[k] = m;
+    this.tabKeepSave(); this.stApply(); this.rlUi();
+  }
+  // the plan of shot s (clip c) from the Mac, asked once and again while the clip is being read
+  stPlan(s, c) {
+    const api = this.stApi(), m = this.stMode(c); if (!api || !s || !c || !m) return null;
+    const P = this.stPlans || (this.stPlans = new Map()), k = this.stKey(s, c), have = P.get(k);
+    if (have && (have.state === 'ready' || have.state === 'failed' || have.state === 'short' || have.busy)) return have;
+    if (have && have.at && performance.now() - have.at < 500) return have;
+    const o = {...(have || {state:'reading', done:0}), busy:true}; P.set(k, o);
+    Promise.resolve(api.steady({path:c.path, a:s.a, len:s.len, mode:m, frames:true})).then(r => { P.set(k, {...(r || {state:'failed'}), at:performance.now()}); this.stApply(); this.rlUi(); if (r && r.state === 'reading') setTimeout(() => { this.stApply(); this.rlUi(); }, 600); },
+      () => P.set(k, {state:'failed', why:'the Mac didn’t answer', at:performance.now()}));
+    return o;
+  }
+  // the warp at clip time ct as a CSS matrix on element el (its video's frame fitted inside it); '' when none
+  stCss(p, ct, el, vid) {
+    if (!p || p.state !== 'ready' || !p.t || !p.t.length || !el || !vid || !(vid.videoWidth > 0)) return '';
+    let lo = 0, hi = p.t.length - 1; while (lo < hi) { const mid = (lo + hi) >> 1; if (p.t[mid] < ct) lo = mid + 1; else hi = mid; }
+    if (lo > 0 && Math.abs(p.t[lo - 1] - ct) <= Math.abs(p.t[lo] - ct)) lo--;
+    const w = el.clientWidth, h = el.clientHeight, r = vid.videoHeight / vid.videoWidth; if (!(w > 0) || !(h > 0)) return '';
+    const vw = Math.min(w, h / r), a = p.m[lo * 4], b = p.m[lo * 4 + 1], tx = p.m[lo * 4 + 2], ty = p.m[lo * 4 + 3];
+    return 'matrix(' + [a, -b, b, a, tx * vw, -ty * vw].map(x => Math.round(x * 1e5) / 1e5).join(',') + ')';
+  }
+  stApply() {
+    if (!this.stApi()) return; const S = this.rlS || [];
+    const css = v => { const s = v && v.rlShot, c = s && this.byId && this.byId[s.id]; if (!s || !c || !this.stMode(c) || S.indexOf(s) < 0) return '';
+      return this.stCss(this.stPlan(s, c), v.currentTime, v, v); };
+    for (const v of [this.rlVa, this.rlVb]) if (v) { const t = css(v); if (v.style.transform !== t) v.style.transform = t; }
+    if (this.rlGlCv) { const t = css(this.rlOn); if (this.rlGlCv.style.transform !== t) this.rlGlCv.style.transform = t; }
+  }
+  stVals(s, c) {
+    if (!this.stApi() || !s || !c) return {stOn:false};
+    const m = this.stMode(c) || 'off', p = m === 'off' ? null : this.stPlan(s, c), pc = x => Math.round(x * 100) + ' %';
+    const say = !p ? '' : p.state === 'ready' ? (p.helps === false ? 'too much motion to steady · drawn as shot' : p.unread >= 0.5 ? 'motion not readable · drawn as shot' : 'crop ' + pc(p.crop) + (p.source === 'gyro' ? ' · from the camera’s gyro' : '') + (p.unread > 0.05 ? ' · ' + pc(p.unread) + ' as shot' : ''))
+      : p.state === 'reading' ? 'reading the motion · ' + pc(p.done || 0) : p.state === 'short' ? 'too short to steady' : p.state === 'failed' ? (p.why || 'can’t read this clip') : '';
+    return {stOn:true, stSay:say, stSayC:p && p.state === 'failed' ? '#FF8A7A' : '#9A958D',
+      stTip:'Steady for ' + c.name.replace(/\.\w+$/, '') + '’s shots: Calm keeps the camera’s slow movement and takes out the shake; Locked holds it still as far as the crop allows. The crop is what the shot loses at its edges. Only shake between frames comes out: blur inside a frame stays.',
+      stModes:Component.ST.map(x => ({t:x.t, dl:'reel-steady-' + x.m, on:x.m === m ? 'true' : 'false', go:() => this.stSet(c, x.m), bg:x.m === m ? '#B8B3AB' : 'rgba(239,236,230,0.06)', fg:x.m === m ? '#1E1D1B' : '#B8B3AB'}))};
+  }
   // Render (2026-12-02): the Reel as one movie, made by the Mac (lumina.video.render, SkimRender): each shot through the
   // cube of what the page shows it as (lkCubeData: the log preview, the camera base, the film, the clip's own look), the
   // clips' sound and the music mixed by reelGains, into the Save to folder. Polled until it is done.
@@ -3351,6 +3404,7 @@ class Component extends DCLogic {
       if (mode || !Component.lkFlat(L)) o.cube = cube(L, mode);
       if (i.track && !Component.lkFlat(i.loc)) { o.inside = cube(Component.lkLocStack(L, i.loc) || {}, mode); o.matte = i.track; const e = i.edge || {}; if (e.grow) o.grow = e.grow; if (e.soft) o.soft = e.soft; }
       if (i.patch) o.patch = i.patch;
+      if (i.steady) o.steady = i.steady;
       return o;
     });
     return {shots, cubes};
@@ -3378,7 +3432,7 @@ class Component extends DCLogic {
     if (job0.cancel || this.rlJob !== job0) return;
     const PT = this.patches ? this.patches() : {};
     const {shots, cubes} = Component.reelShots(S, s => { const c = this.byId[s.id], r = this.folOf(c), p = PT[c.id];
-      return {path:c.path, L:this.lookFull(c, s.a + (s.len || 0) / 2) || {}, mode:this.rlMode(c), loc:this.lkLocLook(c), track:r && r.state === 'done' ? r.track : null, edge:this.olEdgeOf(c.id), patch:p && p.path ? p.path : null}; });
+      return {path:c.path, L:this.lookFull(c, s.a + (s.len || 0) / 2) || {}, mode:this.rlMode(c), loc:this.lkLocLook(c), track:r && r.state === 'done' ? r.track : null, edge:this.olEdgeOf(c.id), patch:p && p.path ? p.path : null, steady:this.stMode(c)}; });
     const mu = this.rlMu, g = Component.reelGains(S, (s, ct) => this.rlVoice(s, ct), !!(mu && mu.file));
     let music = null;
     if (mu && mu.file) { try { const u = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = no; r.readAsDataURL(mu.file); }); music = {name:mu.file.name, b64:u.slice(u.indexOf(',') + 1)}; } catch (x) { this.rlJob = {state:'failed', why:'The music couldn’t be read.'}; return this.rlUi(); } }
@@ -3411,7 +3465,7 @@ class Component extends DCLogic {
       rlSnapOn:!!(mu && mu.beats && mu.beats.length), rlSnapA:this.rlSnapOn() ? 'true' : 'false', rlSnapGo:this.rlSnapGo, rlSnapFg:this.rlSnapOn() ? '#1E1D1B' : '#B8B3AB', rlSnapBg:this.rlSnapOn() ? '#FFD27A' : 'rgba(239,236,230,0.06)',
       rlSyncOn:!!api, rlSyncGo:this.rlSyncGo, rlSyncT:this.rlSyncing ? 'Syncing sound…' : 'Sync sound', rlSaid:this.rlSaid || '', rlSaidOn:!!this.rlSaid,
       rlAskRef:this.rlAskRef, rlAskKey:this.rlAskKey, rlAskSay:this.rlAskSay || '', rlAskLive:this.rlAskLive ? 'true' : 'false', rlAskC:this.rlAskLive ? '#FFD27A' : '#9A958D', rlVaRef:this.rlVaRef, rlVbRef:this.rlVbRef, rlGlRef:this.rlGlRef, rlAuRef:this.rlAuRef, rlMuRef:this.rlMuRef, rlMuIn:this.rlMuIn, rlCvRef:this.rlCvRef, rlPhRef:this.rlPhRef, rlDown:this.rlDown, rlMove:this.rlMove, rlUp:this.rlUp,
-      rlBack:() => this.setStep('skim'), rlBackT:Component.bare ? 'Back to Sort' : 'Back to Skim', ...this.rlCutVals(), ...this.rlRenderVals()};
+      rlBack:() => this.setStep('skim'), rlBackT:Component.bare ? 'Back to Sort' : 'Back to Skim', ...this.rlCutVals(), ...this.rlRenderVals(), ...this.stVals(s, c)};
   }
   rlCutVals() {
     const n = this.rlLanes(), on = this.rlLane || 0, tc = x => Component.tcF(x, 30).replace(/:\d\d$/, '');
@@ -3425,7 +3479,7 @@ class Component extends DCLogic {
       tip:k ? 'Variant ' + this.rlLaneName(k) + ' · ↑ ↓ switch at the playhead' : 'Picks: the ranges picked in the Viewer · ↑ ↓ switch at the playhead', bg:k === on ? '#B8B3AB' : 'rgba(239,236,230,0.06)', fg:k === on ? '#1E1D1B' : '#B8B3AB'}));
     return {rlCuts, rlCutsOn:n > 1, rlH:Component.cutLay(n, on).H, rlVarGo:this.cutNew, rlVarOn:n < Component.CUT.max && !!(this.rlS && this.rlS.length),
       rlFoldOn:n - 1 > (on > 0 ? 1 : 0), rlFoldT:'Fold into ' + this.rlLaneName(on), rlFoldGo:this.cutFold, rlUnfoldOn:!!this.cutGone, rlUnfoldGo:this.cutUnfold,
-      rlCutKeys:(n < 2 ? 'V or ⌘D makes a variant of this cut to try another order' : on ? '↑ ↓ cut · ⌫ drop · ⌥← ⌥→ move · [ ] trim · ⇧↑ ⇧↓ copy the shot to the lane above or below' : '↑ ↓ cut · ⇧↓ copies the shot into the lane below · V a new variant') + ' · drag a shot\u2019s edge to trim, a cut to roll, a shot to move, a cut low on the lane for J / L' + (n > 1 ? ' · ⌘D copies a lane, ⇧⌘D removes it · ⇧-click a lane to compare · drag a lane to reorder' : ''),
+      rlCutKeys:(n < 2 ? 'Drag' : on ? '↑ ↓ cut · ⌫ drop · ⌥← ⌥→ move · [ ] trim · ⇧↑ ⇧↓ copy the shot to the lane above or below' : '↑ ↓ cut · ⇧↓ copies the shot into the lane below · V a new variant') + (n < 2 ? '' : ' · drag') + ' a shot\u2019s edge to trim, a cut to roll, a shot to move, a cut low on the lane for J / L' + (n > 1 ? ' · ⌘D copies a lane, ⇧⌘D removes it · ⇧-click a lane to compare · drag a lane to reorder' : ''),
       rlCmpOn:!!cmp, rlCmpA:cmp ? this.rlLaneName(cmp.a) + ' · ' + this.skCmpAt(cmp.a) : '', rlCmpB:cmp ? this.rlLaneName(cmp.b) + ' · ' + this.skCmpAt(cmp.b) : '', rlCmpSay:cmp ? 'Side by side at the playhead · ← → step the shots, click the band to move · esc goes back' : ''};
   }
   // the start of the next (d 1) or last (d −1) stretch worth a look from the frame on show; false when there is none
@@ -5293,7 +5347,7 @@ class Component extends DCLogic {
       // the exact view (ingest item 1): the Viewer's frame, the Reel's time, where the grid was scrolled
       fx:st.fx, vt:(c => c && c.dur ? Math.round(Math.max(0, Math.min(c.dur, (st.fx + 0.5) / 8 * c.dur)) * 1000) / 1000 : null)(this.byId && this.byId[st.cur]), rt:this.rlT || 0, sct:this.sc ? Math.round(this.sc.scrollTop) : 0,
       // which clips the shoot holds (a folder pruned on Open, clips added), and where added clips are when the app said (282)
-      ks:d.clips.map(c => this.clipKey(c)), clk:this.clk || {}, rv:Component.cutOut(this.cutV, K), rl:this.rlLane || 0, ap:d.clips.reduce((o, c) => { if (String(c.path || '')[0] === '/') o[this.clipKey(c)] = c.path; return o; }, {})});
+      ks:d.clips.map(c => this.clipKey(c)), clk:this.clk || {}, rv:Component.cutOut(this.cutV, K), rl:this.rlLane || 0, sty:{...(this.stBy || {})}, ap:d.clips.reduce((o, c) => { if (String(c.path || '')[0] === '/') o[this.clipKey(c)] = c.path; return o; }, {})});
   }
   keepReopen(kept) {
     let k = null; try { k = typeof kept === 'string' ? JSON.parse(kept) : kept; } catch (x) {}
@@ -5310,6 +5364,7 @@ class Component extends DCLogic {
     if (k.name) d.shoot.name = k.name; this.userCut = !!k.userCut;
     // ranges and the cameras' clocks (the Reel) come back with the clips
     if (k.clk && typeof k.clk === 'object') this.clk = {...k.clk};
+    if (k.sty && typeof k.sty === 'object') { this.stBy = {}; for (const key of Object.keys(k.sty)) if (ids[key] && (k.sty[key] === 'calm' || k.sty[key] === 'locked')) this.stBy[key] = k.sty[key]; }
     if (Array.isArray(k.rv)) { this.cutV = Component.cutIn(k.rv, key => ids[key]); this.rlLane = Math.max(0, Math.min(this.cutV.length, +k.rl || 0)); }
     const ks = k.ks || k.files; if (ks && (!this.hostStore() || k.offered)) { const g = Component.resumeGap(ks, ids), more = d.clips.length - g.found; this.resumeGap = g; window.luminaSkimResumeGap = g;
       if (more > 0 && !g.missing.length) this.flash('Picked up where you were · ' + this.plural(g.n, 'clip') + ' · ' + more + ' added', 3000); else this.flash(g.missing.length ? 'Picked up ' + g.found + ' of ' + this.plural(g.n, 'clip') + ' · not in that folder: ' + g.missing.slice(0, 3).map(m => m.name).join(', ') + (g.missing.length > 3 ? ' and ' + (g.missing.length - 3) + ' more' : '') : 'Picked up where you were · ' + this.plural(g.n, 'clip'), g.missing.length ? 6000 : 2200); }
