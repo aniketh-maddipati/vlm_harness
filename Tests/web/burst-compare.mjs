@@ -129,6 +129,28 @@ await page.keyboard.press('KeyV'); await drawn(); const vt = await L(() => __lum
 await page.keyboard.press('Escape'); await page.evaluate(() => new Promise(r => requestAnimationFrame(() => r()))); const et = await L(() => ({ t: __lumina.logic().state.toast || '', foot: (document.querySelector('[data-lumina="footer"]') || {}).textContent || '' }));
 ok(/^Bursts · \d+/.test(vt) && !et.t && !/Bursts ·/.test(et.foot), 'V then esc at once: the pass and its toast go together (no "Bursts · N" left in the footer)', { vt, et });
 
+// 6b. "looks soft, skip?" (owner 2026-12-04, option 1): a burst the core names soft (G[gid].soft) arrives with skip already chosen: "looks soft"
+// under its pick, ⏎ sweeps it aside (nothing kept, never R) and goes on, one ⌘Z back; any other move in it first, or a keep, and ⏎ is the plain ⏎.
+{ const S = G[4], soft0 = await L(gid => { const G = __lumina.logic().data.G, o = {}; Object.values(G).forEach(g => { o[g.gid] = !!g.soft; g.soft = g.gid === gid; }); return o; }, S.gid);
+  const word = () => L(() => [...document.querySelectorAll('[data-row] [data-tile]')].filter(n => [...n.querySelectorAll('div')].some(d => d.textContent === 'looks soft')).map(n => n.dataset.tile));
+  const undoN = () => L(() => __lumina.logic().state.undo.length), sm = async () => { const m = await marks(); return S.ids.map(id => m[id] || null); };
+  const toSoft = async () => { await L(gid => { const l = __lumina.logic(), g = l.data.G[gid]; l.setState({ cur: l.bgPickOf(g) }); }, S.gid); await wait(200); await drawn(); };
+  await key('KeyV', 0); await drawn(); await toSoft(); b = await bn(); const at = b.cur, u1 = await undoN(), m1 = await sm(); let W = await word();
+  ok(b.i === 4 && b.soft && W.length === 1 && W[0] === b.pick && m1.every(v => v === null), 'soft: the soft burst arrives with skip chosen, "looks soft" under its pick only', [b.i, b.soft, W, b.pick]);
+  await key('Enter', 0); await drawn(); b = await bn();
+  ok(b.i === 5 && (await undoN()) === u1 + 1 && (await sm()).every(v => v === null) && /looks soft · aside/i.test(await toast()), 'soft: ⏎ sweeps it aside (nothing kept, nothing rejected) and goes to the next burst', [b.i, await toast()]);
+  await key('Meta+z', 300); b = await bn(); W = await word();
+  ok(b.i === 4 && b.cur === at && (await undoN()) === u1 && (await sm()).every(v => v === null) && W.length === 1, 'soft: one ⌘Z back to it, as it arrived (skip still chosen)', [b.i, b.cur, at]);
+  await key('ArrowRight'); await key('Enter', 0); await drawn(); b = await bn();
+  ok(b.i === 5 && (await undoN()) === u1, 'soft: a move in it first (→) and ⏎ is the plain ⏎ (no sweep step)', [b.i, await undoN(), u1]);
+  await key('Escape', 300); await key('KeyV', 0); await drawn(); await toSoft(); const kk = (await bn()).cur; await key('KeyK', 200); const u2 = await undoN(); W = await word();
+  await key('Enter', 0); await drawn(); b = await bn();
+  ok((await marks())[kk] === 'keep' && W.length === 0 && b.i === 5 && (await undoN()) === u2, 'soft: K on a frame wins (kept, the word goes, ⏎ sweeps nothing)', [kk, W, b.i]);
+  await key('Shift+Enter', 0); await drawn(); await key('Meta+z', 300); await toSoft(); await key('Shift+Enter', 0); await drawn(); b = await bn();
+  ok(b.i === 3 && (await undoN()) === u2 - 1 && (await sm()).every(v => v === null), 'soft: ⇧⏎ from it goes back, sweeping nothing', [b.i]);
+  await shot('5b-soft'); await key('Escape', 300);
+  await L(o => Object.values(__lumina.logic().data.G).forEach(g => { g.soft = !!o[g.gid]; }), soft0); await wait(150); }
+
 // 7. instant: ⏎ → the next burst drawn (its tile in view with its picture, the faces in) on a slow card (40 ms a preview read, 30 ms a faces answer)
 bridge.delayMs = 40; bridge.facesDelayMs = 30;
 await L(() => { const l = __lumina.logic(); l._fc = {}; l.setState({ cur: l.data.order[0] }); }); await wait(200);
