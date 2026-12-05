@@ -132,6 +132,8 @@ ok(/^Bursts · \d+/.test(vt) && !et.t && !/Bursts ·/.test(et.foot), 'V then esc
 // 6b. "looks soft, skip?" (owner 2026-12-04, option 1): a burst the core names soft (G[gid].soft) arrives with skip already chosen: "looks soft"
 // under its pick, ⏎ sweeps it aside (nothing kept, never R) and goes on, one ⌘Z back; any other move in it first, or a keep, and ⏎ is the plain ⏎.
 { const S = G[4], soft0 = await L(gid => { const G = __lumina.logic().data.G, o = {}; Object.values(G).forEach(g => { o[g.gid] = !!g.soft; g.soft = g.gid === gid; }); return o; }, S.gid);
+  { const ss = await L(gid => { const l = __lumina.logic(); l._aiK = null; const it = l.askItems(), F = new Set(l.data.G[gid].frames.map(f => f.id)); return { on: it.filter(x => x.softStack).map(x => x.id).sort(), want: [...F].sort() }; }, S.gid);
+    ok(ss.on.length > 0 && JSON.stringify(ss.on) === JSON.stringify(ss.want), 'soft: the ask reads it, softStack on the soft burst\'s frames only', ss); }
   const word = () => L(() => [...document.querySelectorAll('[data-row] [data-tile]')].filter(n => [...n.querySelectorAll('div')].some(d => d.textContent === 'looks soft')).map(n => n.dataset.tile));
   const undoN = () => L(() => __lumina.logic().state.undo.length), sm = async () => { const m = await marks(); return S.ids.map(id => m[id] || null); };
   const toSoft = async () => { await L(gid => { const l = __lumina.logic(), g = l.data.G[gid]; l.setState({ cur: l.bgPickOf(g) }); }, S.gid); await wait(200); await drawn(); };

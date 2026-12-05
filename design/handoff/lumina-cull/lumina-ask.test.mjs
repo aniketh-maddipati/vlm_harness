@@ -187,6 +187,14 @@ eq('multi-word completes',co('alr').ghost,'eady here');
   eq('a scene word with no label in the shoot is unknown',s2('mountains ').unknown,['mountains']);
   const B=[{id:0,sharp:.3,alike:'a'},{id:1,sharp:.8,alike:'a'},{id:2,sharp:.5,alike:'b'},{id:3,sharp:.4,alike:'b',stack:'s'},{id:4,sharp:.9}].map(p=>({...p,kind:'raw'})), CB=A.context(B);
   eq('each burst follows the canvas rows that look alike',A.resolve(A.parse('best of each burst',CB).st,B,CB).ids,[1,2]);
+  // best of each stack = the stacks only (live-check 2026-12-04: 33 kept = 23 covers + 10 singles): the page sends alike only while Sort is grouped by it
+  { const T=(i,o)=>({id:i,kind:'raw',row:0,date:Date.UTC(2026,4,19,20,i),sharp:(i*37%100)/100,...o}), S=[T(0,{stack:'g0'}),T(1,{stack:'g0'}),T(2,{stack:'g2'}),T(3,{stack:'g2'}),T(4),T(5),T(6)], CS=A.context(S), ps=(t,X,CX)=>A.plan(A.parse(t,CX||CS).st,X||S,CX||CS);
+    eq('best of each stack keeps one per stack, no single',ps('best of each stack').ops,[{op:'keep',ids:[1,2]}]);
+    const H=S.map(it=>it.id===2?{...it,rmd:true}:it), CH=A.context(H);
+    eq('…a stack set aside by hand (R) stays so',ps('best of each stack',H,CH).ops,[{op:'keep',ids:[1]}]);
+    eq('biggest first is an order, not the first photo',[A.parse('bursts only biggest first best one each',CS).st.arr.edge,A.parse('biggest stacks first',CS).st.arr],[undefined,undefined]);
+    eq('…the first 5 is still an edge',A.parse('the first 5',CS).st.arr.edge,{end:'first',n:5});
+    eq('the edge cut the bursts away: said so, never "none is in a burst"',[ps('best of each burst last photo').why,ps('best of each burst',S.slice(4),A.context(S.slice(4))).why],['the last photo is not in a burst · 4 of these 7 are','none of these 3 photos is in a burst']); }
   eq('signs and storefronts is a list: either one',i2('signs and storefronts'),[1,2]);
   eq('…and toss covers the whole list',i2('toss the signs and storefronts'),[0,3]);
   eq('…but people and sky still means both',s2('people and cityscape').scope.map(c=>!!c.or),[false,false,true]);

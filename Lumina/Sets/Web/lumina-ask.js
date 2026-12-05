@@ -1294,7 +1294,7 @@ function parse0(text,ctx,G){
     if(EDGE[w]){ const nx=words[i+1]||'', hh=nx==='half'&&/^(an? )?hour$/.test(words[i+2]||'')||(nx==='half'&&words[i+2]==='an'&&words[i+3]==='hour'), k=hh?30:/^\d+$/.test(nx)?+nx:NUMW.indexOf(nx)+1||(nx==='few'?3:nx==='couple'?2:0), u=words[i+(hh?(words[i+2]==='an'?3:2):k?2:1)]||'';
       if(hh||/^(min|mins|minutes?|m|hours?|hrs?|h)$/.test(u)){ const n=hh?30:(k||1)*(/^h/.test(u)?60:1); toks.push({t:'arr',k:'edge',v:{end:EDGE[w],min:n}}); i+=hh?(words[i+2]==='an'?4:3):k?3:2; continue; } } // the last 20 minutes, the first hour: by the clock, from the shoot's end or start
     if(EDGE[w]&&(()=>{ const nx=words[i+1]; return nx&&![2,3,4].some(L=>i+L<=words.length&&TABLE.has(words.slice(i,i+L).join(' ')))&&!/^\d+$/.test(nx)&&!NUMW.includes(nx)&&!/^(few|couple)$/.test(nx)&&!TABLE.has(nx)&&!WORDS.stop.includes(nx)&&!WORDS.noop.includes(nx)&&!tagAt(i+1)&&!sceneAt(i+1)&&!['day','hour','minute','minutes','photo','photos','shot','shots','frame','frames','one','ones'].includes(nx); })()){ toks.push({t:'unknown',w,live:false}); i++; continue; } // "first dance": the first of nothing it reads is a phrase, not the first photo (prosim 2026-12-03)
-    if(EDGE[w]&&words[i+1]!=='pass'){ const nx=words[i+1]||'', k=/^\d+$/.test(nx)?+nx:NUMW.indexOf(nx)+1||(nx==='few'||nx==='couple'?(nx==='few'?3:2):0); toks.push({t:'arr',k:'edge',v:{end:EDGE[w],n:k||1}}); i+=k?2:1; continue; } // the first photo, the last few
+    if(EDGE[w]&&words[i+1]!=='pass'&&!(w==='first'&&[words[i-1],words[i-2]].some(x=>/^\w{3,}est$/.test(x||'')&&!EDGE[x]))){ /* biggest first, biggest stacks first: an order, not the first photo */ const nx=words[i+1]||'', k=/^\d+$/.test(nx)?+nx:NUMW.indexOf(nx)+1||(nx==='few'||nx==='couple'?(nx==='few'?3:2):0); toks.push({t:'arr',k:'edge',v:{end:EDGE[w],n:k||1}}); i+=k?2:1; continue; } // the first photo, the last few
     if(w==='keep'&&/^\d+$/.test(words[i+1]||'')){ toks.push({t:'verb',k:'best',n:+words[i+1],say:'best'}); not=false; i+=2; continue; } // keep 2 of the westin: the best 2
     if((w==='clear'||w==='clean')&&/^(the rest|rest|everything else|all the rest|the others|others)\b/.test(words.slice(i+1).join(' '))){ toks.push({t:'verb',k:'drop',say:'drop'}); not=false; i++; continue; } // clear the rest: none of the others kept
     if(w==='but'&&prev&&prev.t==='scope'&&prev.k==='where'&&prev.v==='all'){ toks.pop(); not=true; i++; continue; } // everything but the skyline
@@ -1570,7 +1570,8 @@ function resolve(st,items,ctx){
   if(st.arr&&st.arr.each==='row'&&(!st.verb||st.verb.k!=='best'||!st.verb.n)){ const P=propose(set), keep=new Set(P.ids); set=set.filter(it=>keep.has(it.id)); steps.push({k:'pick',v:'row',not:false,text:'best of each row',n:set.length}); } // the first pass: one proposed pick per row
   else if(st.verb&&st.verb.k==='best'&&!st.verb.n&&st.arr&&st.arr.each){ const top={}; // the sharpest of each stack; photos on their own are left as they are
     const bu=it=>it.alike!=null?it.alike:it.stack; // alike: the canvas's rows of photos that look alike (measured by the Mac), else the page's stacks
-    set.forEach(it=>{ const k=bu(it); if(k==null) return; const b=top[k]; if(!b||(it.sharp||0)>(b.sharp||0)) top[k]=it; }); set=set.filter(it=>bu(it)!=null&&top[bu(it)]===it); }
+    const hand=new Set(items.filter(it=>it.rmd&&bu(it)!=null).map(bu)); // a stack you set aside by hand (R) stays so: the hand wins over a sweep
+    set.forEach(it=>{ const k=bu(it); if(k==null||hand.has(k)) return; const b=top[k]; if(!b||(it.sharp||0)>(b.sharp||0)) top[k]=it; }); set=set.filter(it=>bu(it)!=null&&top[bu(it)]===it); }
   else if(st.verb&&st.verb.k==='best'&&st.verb.n){ const seen=new Set(); // most detail first, one frame per stack
     set=set.slice().sort((a,b)=>(b.sharp||0)-(a.sharp||0)).filter(it=>{ if(it.stack==null) return true; if(seen.has(it.stack)) return false; seen.add(it.stack); return true; }).slice(0,st.verb.n); }
   return sgo?{ids:set.map(it=>it.id),set,steps,missing,sig:sgo}:{ids:set.map(it=>it.id),set,steps,missing};
@@ -1638,7 +1639,10 @@ function plan(st,items,ctx){
     if(st.scope.length){ ops.unshift({op:'view',ids:r.ids}); undo.push({op:'view',restore:true}); }
     return plus({ok:true,why:'',ops,undo,n,report:(st.scope.length?who+' · ':'')+(v.by==='none'?'one row':'by '+(v.by==='body'?'camera':v.by==='src'?'source':v.by==='hi'?'highlights':v.by))}); }
   if(!n&&st.arr&&st.arr.each==='row') return no('every row is all duds: focus missed, blown and gone, or eyes shut');
-  if(!n&&v.k==='best'&&st.arr&&st.arr.each===true){ const m=items.filter(it=>matches(it,st.scope,ctx)).length; if(m) return no(m===1?'that photo is not in a burst':'none of these '+m+' photos is in a burst'); } // the scope found photos; only the bursts are missing
+  if(!n&&v.k==='best'&&st.arr&&st.arr.each===true){ const sc=items.filter(it=>matches(it,st.scope,ctx)), m=sc.length, inB=sc.filter(it=>it.alike!=null||it.stack!=null).length, E=st.arr.edge; // the scope found photos; only the bursts are missing
+    if(m&&!inB) return no(m===1?'that photo is not in a burst':'none of these '+m+' photos is in a burst');
+    if(m&&E) return no('the '+edgeSay(E).replace(/^(first|last) 1$/,'$1 photo')+' '+(E.n===1?'is':'are')+' not in a burst · '+inB+' of these '+m+' are'); /* never "none is in a burst" when the edge cut the bursts away */
+    if(m&&sc.some(it=>it.rmd)) return no('every burst here was set aside by hand'); }
   if(!n&&st.scope.some(c=>QK.includes(c.k))){ const q=st.scope.filter(c=>QK.includes(c.k)), rest=st.scope.filter(c=>!QK.includes(c.k)), m=items.filter(it=>matches(it,rest,ctx)).length, U=cantSay(unknowns(st,items,ctx));
     if(m) return no('none '+q.map(c=>chipText(Object.assign({},c,{or:false}))).join(', ')+(rest.length?' of the '+m+' '+rest.map(c=>chipText(Object.assign({},c,{or:false}))).join(', '):'')+(U?' · '+U:'')); } // best bund, none in focus: say so, never fall back
   if(!n){ const d0=st.scope.find(c=>c.k==='day'&&!c.not&&(ctx.day0==null||c.v<1||c.v>ctx.days)); // a day the shoot doesn't have, beside other words: said, and the rest answered (live-check ask-ship as16)
