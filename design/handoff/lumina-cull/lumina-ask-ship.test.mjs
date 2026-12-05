@@ -1,0 +1,41 @@
+// node lumina-ask-ship.test.mjs — live-check ask-ship on 9cce33bc (2026-12-04): a hand decision wins over a change to all of a set (as44, as45);
+// "all" is how many, never the filter "everything" intersected away (as34, as44); a follow-up on "those" narrows what is on screen, never widens (as25)
+import {createRequire} from 'node:module';
+const A=createRequire(import.meta.url)('./lumina-ask.js');
+let bad=0; const eq=(name,got,want)=>{ const g=JSON.stringify(got), w=JSON.stringify(want); console.log(g===w?'ok  ':'FAIL',name); if(g!==w){ bad++; console.log(' got ',g,'\n want',w); } };
+// ten photos: p0–p5 at night (21:00), p6–p9 by day; p0, p1 sharp
+const items=Array.from({length:10},(_,i)=>({id:'p'+i,date:new Date(2026,0,1,i<6?21:12,i).getTime(),lum:i<6?0.08:0.5,sharp:i<2?0.9:0.2,kept:false}));
+const run=(q,its,view)=>{ const ctx=A.context(its,view?{view:new Set(view)}:{}); return A.chain(q,its,ctx); }, ids=(p,op)=>((p.plan.ops.find(o=>o.op===op)||{}).ids||[]);
+
+// 3. a hand decision wins
+{ const it=items.map(o=>o.id==='p1'||o.id==='p2'?{...o,mark:'out'}:o); const c=run('keep all night shots',it);
+  eq('keep all night shots: the 2 rejected by hand stay out, the other night shots kept',[ids(c,'keep'),/2 you rejected left as they are/.test(c.plan.report)],[['p0','p3','p4','p5'],true]); }
+{ const it=items.map(o=>o.id==='p1'||o.id==='p2'?{...o,mark:'out'}:o); eq('keep the rejects: named, so kept',ids(run('keep the rejects',it),'keep'),['p1','p2']); }
+{ const it=items.map(o=>o.id==='p0'||o.id==='p3'?{...o,kept:true}:o); const c=run('mark all night shots rejects',it);
+  eq('mark all night shots rejects: the 2 kept by hand stay kept (nothing else is kept to reject), said',[c.plan.ops.some(o=>o.op==='unkeep'),/2 kept by hand left as they are/.test(c.plan.why)],[false,true]); }
+{ const it=items.map(o=>({...o,kept:o.id==='p0'||o.id==='p3'})); eq('reject these (no "all"): what is named is un-kept',ids(run('reject these',it,['p0','p3']),'unkeep'),['p0','p3']); }
+// 4. all is how many
+{ const it=items.map(o=>o.id==='p0'?{...o,kept:true}:o); const c=run('mark them all keepers',it,['p0','p1','p2']);
+  eq('mark them all keepers: the photos on screen kept (not "everything and kept 0")',[c.plan.ok,ids(c,'keep')],[true,['p1','p2']]); }
+eq('keep all night shots: all is not a filter',run('keep all night shots',items).st.scope.map(c=>c.k),['part','kind']);
+eq('mark all dancing photos rejects: rejects is the verb',run('mark all night photos rejects',items).st.verb,{k:'drop',rej:true});
+eq('show all: everything still',run('show all',items).st.scope,[{k:'where',v:'all',not:false}]);
+// 5. a follow-up on those narrows
+{ const c=run('those but only the sharp ones',items,['p0','p1','p2','p6']); eq('those but only the sharp ones: of the 4 on screen, never the whole shoot',[(ids(c,'view')),c.plan.n],[['p0','p1'],2]); }
+{ const c=run('only the sharp ones',items,['p0','p1','p2','p6']); eq('only the sharp ones (no those): the line\'s own view rule, as before',c.plan.ok,true); }
+// live91 mine-27: an ask that names no decision writes none
+{ const c=run('find the night shots then compare the best two side by side and tell me which is sharper',items);
+  eq('compare the best two, which is sharper: no keep, the two night shots shown sharpest first',[c.plan.ok,c.plan.ops.some(o=>o.op==='keep'),ids(c,'view'),(c.plan.ops.find(o=>o.op==='order')||{}).by],[true,false,['p0','p1'],'sharp']); }
+eq('which one is darker: an order, never a look',run('which one is darker',items).plan.ops.map(o=>o.op+':'+(o.by||'')),['order:lum']);
+eq('keep the best two: still a keep',ids(run('keep the best two',items),'keep').length,2);
+// live91 hard-8: "but keep …" is an exception on the whole shoot, "even if soft" a concession, never a filter
+{ const it=items.map(o=>({...o,kept:true})); const c=run('drop the dark ones but keep the sharp ones even if dark',it);
+  eq('drop the dark ones but keep the sharp ones even if dark: the dark ones un-kept except the sharp two, which stay kept',[c.plan.ok,ids(c,'unkeep')],[true,['p2','p3','p4','p5']]); }
+{ const c=run('not the dark ones but keep the sharp ones',items); eq('not the dark ones but keep the sharp ones: the sharp ones of the whole shoot, not dark ∩ sharp',[c.plan.ok,ids(c,'keep')],[true,['p0','p1']]); }
+// live91 hard-20: "not eyes closed" drops the frames read as shut, never the ones with no eyes read
+{ const it=Array.from({length:9},(_,i)=>({id:'b'+i,date:Date.UTC(2026,0,1,10,0,i),stack:Math.floor(i/3),sharp:[0.9,0.5,0.4,0.8,0.7,0.1,0.6,0.3,0.2][i],shut:i===0?true:i===1?false:null,sig:{},kept:false}));
+  eq('best of each burst but not eyes closed: one per burst (3), the shut frame passed over',ids(run('best of each burst but not eyes closed',it),'keep'),['b1','b3','b6']);
+  eq('eyes closed / not eyes closed through SIG: the shut frame / the open one (an lt cut was read upside down)',['eyes closed','not eyes closed'].map(q=>A.SIG.run(A.SIG.read(q),it).ids),[['b0'],['b1']]); }
+// live91 mine-20: split by hour is a row per hour, not similar groups
+eq('split by hour / group by hour / split into hours: rows at 1 h',['split by hour','group by hour','split into hours'].map(q=>run(q,items).plan.ops.map(o=>o.op+':'+(o.sec||''))),[['breaks:3600'],['breaks:3600'],['breaks:3600']]);
+console.log(bad?bad+' FAILED':'all ok'); if(bad) process.exitCode=1;
