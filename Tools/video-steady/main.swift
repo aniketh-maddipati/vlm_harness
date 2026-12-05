@@ -260,26 +260,15 @@ case "gyro":
     // gyro <clip>: the camera's turn per frame (gyro, its own x, y, z) against Vision's registration of the same frames;
     // per Vision term the gyro axis that explains it, its sign and gain (shift: the focal length in widths), at lags −1…1.
     let u = URL(fileURLWithPath: rest[0])
-    let asset = AVURLAsset(url: u)
     guard let g = gyroTrack(u) else { print("no gyro"); exit(1) }
     // the raw turns, again (the track holds them as motions on the default axes)
-    let sem = DispatchSemaphore(value: 0)
-    nonisolated(unsafe) var turns: [SIMD3<Double>] = [], f35: Double = 0
-    Task.detached {
-        defer { sem.signal() }
-        guard let m = try? await asset.loadTracks(withMediaType: .metadata).first, let r = try? AVAssetReader(asset: asset) else { return }
-        let o = AVAssetReaderTrackOutput(track: m, outputSettings: nil); r.add(o); r.startReading()
-        var fr: [VideoGyro.Frame] = []
-        while let sb = o.copyNextSampleBuffer() {
-            guard let b = CMSampleBufferGetDataBuffer(sb) else { continue }
-            let n = CMBlockBufferGetDataLength(b); var bytes = [UInt8](repeating: 0, count: n)
-            _ = CMBlockBufferCopyDataBytes(b, atOffset: 0, dataLength: n, destination: &bytes)
-            if let f = VideoGyro.parse(bytes) { fr.append(f) }
-            if fr.count >= g.times.count { break }
-        }
-        turns = VideoGyro.turns(fr); f35 = fr.first?.focal35 ?? 0
+    let fh = try! FileHandle(forReadingFrom: u)
+    let smp = VideoGyro.samples(in: fh)!
+    var fr: [VideoGyro.Frame] = []
+    for i in smp.times.indices.prefix(g.times.count) {
+        try! fh.seek(toOffset: smp.offsets[i]); fr.append(VideoGyro.parse([UInt8](try! fh.read(upToCount: smp.sizes[i])!))!)
     }
-    sem.wait()
+    let turns = VideoGyro.turns(fr), f35 = fr.first?.focal35 ?? 0
     var vs = store.track(u)
     if vs == nil {
         let t0 = now(); vs = try! VideoSteadyStore.read(u)
@@ -303,6 +292,18 @@ case "gyro":
             if abs(r) > abs(bestR) { bestR = r; best = ["axis": axis, "lag": lag, "r": r3(r), "gain": r3(sxy / max(1e-30, sxx)), "pairs": xs.count] }
         } }
         out[name] = best
+        // every axis at lag 0: r, and the slope corrected for the gyro's own noise (OLS / |r|)
+        var row: [String] = []
+        for axis in 0..<3 {
+            var xs: [Double] = [], ys: [Double] = []
+            for i in 1..<n { guard let m = v.motions[i], !m.isJump else { continue }; xs.append(turns[i][axis]); ys.append(get(m)) }
+            let mx = xs.reduce(0, +) / Double(max(1, xs.count)), my = ys.reduce(0, +) / Double(max(1, ys.count))
+            var sxy = 0.0, sxx = 0.0, syy = 0.0
+            for k in xs.indices { sxy += (xs[k] - mx) * (ys[k] - my); sxx += (xs[k] - mx) * (xs[k] - mx); syy += (ys[k] - my) * (ys[k] - my) }
+            let r = sxy / max(1e-30, (sxx * syy).squareRoot())
+            row.append("a\(axis) r \(r3(r)) slope \(r3(sxy / max(1e-30, sxx) / max(1e-9, abs(r))))")
+        }
+        out[name + "Lag0"] = row
     }
     emit(out)
 

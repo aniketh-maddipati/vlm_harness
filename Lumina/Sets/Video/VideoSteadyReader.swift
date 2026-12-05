@@ -202,43 +202,31 @@ nonisolated final class VideoSteadyStore: @unchecked Sendable {
     /// The clip's track from the camera's own gyro (`VideoGyro`), when the clip carries Sony's realtime metadata with one:
     /// only that track's samples are read (11 KB a frame), no frame is decoded. Nil when the clip has none.
     static func readGyro(_ url: URL, edge: Int = edge) throws -> VideoSteady.Track? {
+        // AVFoundation lists no track for Sony's realtime metadata: its samples are found in the file's own tables
+        guard let f = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? f.close() }
+        guard let s = VideoGyro.samples(in: f), s.times.count > 1 else { return nil }
         let asset = AVURLAsset(url: url)
         let sem = DispatchSemaphore(value: 0)
-        nonisolated(unsafe) var info: (AVAssetTrack, CGSize, Double, Double)?
+        nonisolated(unsafe) var info: (CGSize, Double)?
         Task.detached {
             defer { sem.signal() }
-            guard let v = try? await asset.loadTracks(withMediaType: .video).first, let (nat, fps) = try? await v.load(.naturalSize, .nominalFrameRate),
-                  let dur = try? await asset.load(.duration), let metas = try? await asset.loadTracks(withMediaType: .metadata) else { return }
-            for m in metas {
-                guard let fds = try? await m.load(.formatDescriptions) else { continue }
-                if fds.contains(where: { CMFormatDescriptionGetMediaSubType($0) == 0x72746d64 /* rtmd */ }) { info = (m, nat, Double(fps), dur.seconds); return }
-            }
+            if let v = try? await asset.loadTracks(withMediaType: .video).first, let (nat, fps) = try? await v.load(.naturalSize, .nominalFrameRate) { info = (nat, Double(fps)) }
         }
         sem.wait()
-        guard let (track, nat, fps0, dur) = info, nat.width > 0, nat.height > 0, dur.isFinite, dur > 0 else { return nil }
-        let reader = try AVAssetReader(asset: asset)
-        let out = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
-        out.alwaysCopiesSampleData = false
-        guard reader.canAdd(out) else { return nil }
-        reader.add(out)
-        reader.timeRange = CMTimeRange(start: .zero, end: CMTime(seconds: min(dur, maxSeconds), preferredTimescale: 600_000))
-        guard reader.startReading() else { return nil }
-        defer { reader.cancelReading() }
+        guard let (nat, fps0) = info, nat.width > 0, nat.height > 0 else { return nil }
         var times: [Double] = [], frames: [VideoGyro.Frame] = []
-        while let sample = out.copyNextSampleBuffer() {
-            let t = CMSampleBufferGetPresentationTimeStamp(sample).seconds
-            guard t.isFinite, t >= -1e-4, let block = CMSampleBufferGetDataBuffer(sample) else { continue }
-            let n = CMBlockBufferGetDataLength(block)
-            var bytes = [UInt8](repeating: 0, count: n)
-            guard CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: n, destination: &bytes) == kCMBlockBufferNoErr else { continue }
-            guard let f = VideoGyro.parse(bytes) else { return nil }   // a clip whose metadata has no gyro: Vision reads it
-            times.append(t); frames.append(f)
+        for i in s.times.indices where s.times[i] < maxSeconds {
+            guard s.sizes[i] > 0x1c, s.sizes[i] <= 1 << 20, (try? f.seek(toOffset: s.offsets[i])) != nil,
+                  let d = try? f.read(upToCount: s.sizes[i]), d.count == s.sizes[i] else { return nil }
+            guard let g = VideoGyro.parse([UInt8](d)) else { return nil }   // metadata with no gyro: Vision reads the clip
+            times.append(s.times[i]); frames.append(g)
         }
         guard times.count > 1, frames.contains(where: { $0.focal35 != nil }) else { return nil }
         let k = min(1, Double(edge) / Double(max(nat.width, nat.height)))
         let w = max(2, Int((nat.width * k / 2).rounded()) * 2), h = max(2, Int((nat.height * k / 2).rounded()) * 2)
-        let motions = VideoGyro.motions(frames, aspect: Double(h) / Double(w))
-        return VideoSteady.Track(width: w, height: h, fps: fps0 > 0 ? fps0 : 30, times: times, motions: motions, source: "gyro")
+        return VideoSteady.Track(width: w, height: h, fps: fps0 > 0 ? fps0 : 30, times: times,
+                                 motions: VideoGyro.motions(frames, aspect: Double(h) / Double(w)), source: "gyro")
     }
 
     /// A frame's own copy (the reader reuses its pool, and the frame before must stay as it was).

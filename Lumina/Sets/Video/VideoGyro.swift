@@ -11,6 +11,7 @@ import Foundation
 ///   12-bit mantissa, in metres; 634 / 600 mm on a 600 mm lens, the 16:9 picture's diagonal against full frame's).
 /// From the gyro and the focal length, a turn of the camera between two frames is the picture's shift (yaw, pitch) and
 /// turn (roll) between them, with no frame decoded. Rolling shutter is not corrected: the files carry no readout time.
+/// AVFoundation lists no track for it, so its samples are found through the file's own sample tables (`samples(in:)`).
 nonisolated enum VideoGyro {
     /// One frame's sample.
     struct Frame: Equatable, Sendable {
@@ -25,8 +26,10 @@ nonisolated enum VideoGyro {
     }
 
     /// The camera's axes as the picture sees them: which gyro axis turns the picture sideways (yaw), up and down (pitch)
-    /// and about its centre (roll), and its sign. Measured on the a7S III against Vision's registration of the same frames
-    /// (`Tools/video-steady` `gyro`).
+    /// and about its centre (roll), and its sign (0: not used). Measured on the a7S III against Vision's registration of
+    /// the same frames (`Tools/video-steady` `gyro`, 2026-12-04): sideways is axis 1 (r −0.89 on C0054 at 600 mm, −0.47 on
+    /// C0094 at 70 mm), up and down axis 0 (−0.69, −0.55). Roll showed nothing on these tripod clips (|r| < 0.05), so its
+    /// sign is unknown and it is left out until a handheld clip measures it: the gyro path corrects shift, not turn.
     struct Axes: Equatable, Sendable {
         var yaw: (axis: Int, sign: Double)
         var pitch: (axis: Int, sign: Double)
@@ -35,8 +38,13 @@ nonisolated enum VideoGyro {
             l.yaw.axis == r.yaw.axis && l.yaw.sign == r.yaw.sign && l.pitch.axis == r.pitch.axis && l.pitch.sign == r.pitch.sign
                 && l.roll.axis == r.roll.axis && l.roll.sign == r.roll.sign
         }
-        static let sony = Axes(yaw: (1, 1), pitch: (0, 1), roll: (2, 1))
+        static let sony = Axes(yaw: (1, -1), pitch: (0, -1), roll: (2, 0))
     }
+
+    /// The picture moves this share of what the stored scale and the focal length predict: 0.49 and 0.47 on the 600 mm
+    /// and 70 mm clips (Vision's slope over the gyro's, corrected for the gyro's noise). The readings behave as 131 LSB a
+    /// degree a second, twice the stored 65.5.
+    static let gain = 0.5
 
     /// The full-frame diagonal, millimetres (what a 35 mm equivalent focal length is measured against).
     static let fullFrameDiagonal = (36.0 * 36.0 + 24.0 * 24.0).squareRoot()
@@ -123,9 +131,117 @@ nonisolated enum VideoGyro {
         let d = turns(frames)
         return frames.indices.map { i -> VideoSteady.Sim? in
             guard i > 0, let f35 = frames[i].focal35 ?? frames[i - 1].focal35 else { return nil }
-            let f = focalWidths(focal35: f35, aspect: r), t = d[i]
+            let f = focalWidths(focal35: f35, aspect: r) * gain, t = d[i]
             return VideoSteady.Sim(x: axes.yaw.sign * f * t[axes.yaw.axis], y: axes.pitch.sign * f * t[axes.pitch.axis],
-                                   turn: axes.roll.sign * t[axes.roll.axis], logScale: 0)
+                                   turn: gain * axes.roll.sign * t[axes.roll.axis], logScale: 0)
         }
+    }
+
+    // MARK: The track in the file (AVFoundation does not list it)
+
+    /// Where a clip's `rtmd` samples are: their byte offsets, sizes and times (seconds), from the file's own sample
+    /// tables. Only box headers and the `moov` box are read.
+    struct Samples: Equatable, Sendable {
+        var offsets: [UInt64]
+        var sizes: [Int]
+        var times: [Double]
+    }
+
+    /// The largest `moov` read (Sony's is well under a megabyte an hour).
+    static let maxMoov = 64 << 20
+
+    /// The `rtmd` track's samples in an MP4 / MOV, or nil when it has none.
+    static func samples(in f: FileHandle) -> Samples? {
+        guard let size = try? f.seekToEnd() else { return nil }
+        var at: UInt64 = 0
+        while at + 8 <= size {
+            try? f.seek(toOffset: at)
+            guard let h = try? f.read(upToCount: 16), h.count >= 8 else { return nil }
+            let b = [UInt8](h)
+            var len = UInt64(be32(b, 0)), head: UInt64 = 8
+            if len == 1, b.count >= 16 { len = be64(b, 8); head = 16 } else if len == 0 { len = size - at }
+            guard len >= head, at + len <= size else { return nil }
+            if b[4] == 0x6d, b[5] == 0x6f, b[6] == 0x6f, b[7] == 0x76 {   // moov
+                guard len - head <= UInt64(maxMoov) else { return nil }
+                try? f.seek(toOffset: at + head)
+                guard let m = try? f.read(upToCount: Int(len - head)), UInt64(m.count) == len - head else { return nil }
+                return samples(moov: [UInt8](m))
+            }
+            at += len
+        }
+        return nil
+    }
+
+    /// The `rtmd` track's samples from a `moov` box's body.
+    static func samples(moov b: [UInt8]) -> Samples? {
+        for trak in boxes(b, 0, b.count) where trak.type == "trak" {
+            guard let mdia = boxes(b, trak.lo, trak.hi).first(where: { $0.type == "mdia" }) else { continue }
+            let md = boxes(b, mdia.lo, mdia.hi)
+            guard let mdhd = md.first(where: { $0.type == "mdhd" }), let minf = md.first(where: { $0.type == "minf" }),
+                  let stbl = boxes(b, minf.lo, minf.hi).first(where: { $0.type == "stbl" }) else { continue }
+            let st = boxes(b, stbl.lo, stbl.hi)
+            func box(_ t: String) -> (lo: Int, hi: Int)? { st.first { $0.type == t }.map { ($0.lo, $0.hi) } }
+            // the sample description's format: full box (4), entry count (4), entry size (4), format (4)
+            guard let stsd = box("stsd"), stsd.lo + 16 <= stsd.hi, fourcc(b, stsd.lo + 12) == "rtmd" else { continue }
+            // the timescale: version 0 at 12, version 1 at 20
+            let v1 = b[mdhd.lo] == 1, tsAt = mdhd.lo + (v1 ? 20 : 12)
+            guard tsAt + 4 <= mdhd.hi else { return nil }
+            let scale = Double(be32(b, tsAt))
+            guard scale > 0, let stts = box("stts"), let stsc = box("stsc"), let stsz = box("stsz") else { return nil }
+            let chunks: [UInt64]
+            if let co = box("stco") {
+                let n = Int(be32(b, co.lo + 4)); guard co.lo + 8 + 4 * n <= co.hi else { return nil }
+                chunks = (0..<n).map { UInt64(be32(b, co.lo + 8 + 4 * $0)) }
+            } else if let co = box("co64") {
+                let n = Int(be32(b, co.lo + 4)); guard co.lo + 8 + 8 * n <= co.hi else { return nil }
+                chunks = (0..<n).map { be64(b, co.lo + 8 + 8 * $0) }
+            } else { return nil }
+            // sizes: one for all, or one each
+            let fixed = Int(be32(b, stsz.lo + 4)), count = Int(be32(b, stsz.lo + 8))
+            guard count > 0, count < 10_000_000, fixed > 0 || stsz.lo + 12 + 4 * count <= stsz.hi else { return nil }
+            let sizes = fixed > 0 ? Array(repeating: fixed, count: count) : (0..<count).map { Int(be32(b, stsz.lo + 12 + 4 * $0)) }
+            // times from the deltas
+            var times: [Double] = [], t: UInt64 = 0
+            let ne = Int(be32(b, stts.lo + 4)); guard stts.lo + 8 + 8 * ne <= stts.hi else { return nil }
+            for e in 0..<ne where times.count < count {
+                let n = Int(be32(b, stts.lo + 8 + 8 * e)), d = UInt64(be32(b, stts.lo + 12 + 8 * e))
+                for _ in 0..<min(n, count - times.count) { times.append(Double(t) / scale); t += d }
+            }
+            // offsets: chunks hold runs of samples (first chunk, samples per chunk)
+            let nc = Int(be32(b, stsc.lo + 4)); guard nc > 0, stsc.lo + 8 + 12 * nc <= stsc.hi else { return nil }
+            var offsets: [UInt64] = []; offsets.reserveCapacity(count)
+            for e in 0..<nc {
+                let first = Int(be32(b, stsc.lo + 8 + 12 * e)) - 1, per = Int(be32(b, stsc.lo + 12 + 12 * e))
+                let last = e + 1 < nc ? Int(be32(b, stsc.lo + 8 + 12 * (e + 1))) - 1 : chunks.count
+                guard first >= 0, per > 0 else { return nil }
+                for c in first..<min(last, chunks.count) {
+                    var o = chunks[c]
+                    for _ in 0..<per where offsets.count < count { offsets.append(o); o += UInt64(sizes[offsets.count - 1]) }
+                }
+            }
+            guard offsets.count == count, times.count == count else { return nil }
+            return Samples(offsets: offsets, sizes: sizes, times: times)
+        }
+        return nil
+    }
+
+    private static func be32(_ b: [UInt8], _ i: Int) -> UInt32 {
+        guard i + 4 <= b.count else { return 0 }
+        return UInt32(b[i]) << 24 | UInt32(b[i + 1]) << 16 | UInt32(b[i + 2]) << 8 | UInt32(b[i + 3])
+    }
+    private static func be64(_ b: [UInt8], _ i: Int) -> UInt64 { UInt64(be32(b, i)) << 32 | UInt64(be32(b, i + 4)) }
+    private static func fourcc(_ b: [UInt8], _ i: Int) -> String {
+        i + 4 <= b.count ? String(decoding: b[i..<(i + 4)], as: UTF8.self) : ""
+    }
+    /// The boxes directly inside b[lo..<hi]: their type and body.
+    private static func boxes(_ b: [UInt8], _ lo: Int, _ hi: Int) -> [(type: String, lo: Int, hi: Int)] {
+        var out: [(type: String, lo: Int, hi: Int)] = [], i = lo
+        while i + 8 <= hi {
+            var len = Int(be32(b, i)), head = 8
+            if len == 1 { len = Int(clamping: be64(b, i + 8)); head = 16 } else if len == 0 { len = hi - i }
+            guard len >= head, i + len <= hi else { break }
+            out.append((fourcc(b, i + 4), i + head, i + len)); i += len
+        }
+        return out
     }
 }

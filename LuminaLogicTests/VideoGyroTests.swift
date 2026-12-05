@@ -56,7 +56,7 @@ final class VideoGyroTests: XCTestCase {
         XCTAssertEqual(f, 634 / VideoGyro.fullFrameDiagonal * (1 + 81.0 / 256).squareRoot(), accuracy: 1e-12)
         let turn = 66 / 65.5 * .pi / 180 * Double(per) / 2000
         let s = try XCTUnwrap(m[3])
-        XCTAssertEqual(abs(s.tx), f * turn, accuracy: 1e-12)
+        XCTAssertEqual(abs(s.tx), f * VideoGyro.gain * turn, accuracy: 1e-12)
         XCTAssertEqual(s.ty, 0, accuracy: 1e-15); XCTAssertEqual(s.turn, 0, accuracy: 1e-15); XCTAssertEqual(s.scale, 1, accuracy: 1e-12)
     }
 
@@ -64,5 +64,53 @@ final class VideoGyroTests: XCTestCase {
         let t = VideoSteady.Track(width: 480, height: 270, fps: 24, times: [0, 1 / 24.0], motions: [nil, .identity], source: "gyro")
         XCTAssertEqual(try XCTUnwrap(VideoSteady.Track.parse(t.text)).source, "gyro")
         XCTAssertEqual(try XCTUnwrap(VideoSteady.Track.parse(VideoSteady.Track(width: 2, height: 2, fps: 24, times: [0], motions: [nil]).text)).source, "vision")
+    }
+
+    func box(_ type: String, _ body: [UInt8]) -> [UInt8] { be32(UInt32(8 + body.count)) + Array(type.utf8) + body }
+
+    /// A `moov` with a video track and an `rtmd` track: 3 samples of 100 bytes, two chunks (2 + 1), 1001 / 24000 each.
+    func moov(format: String = "rtmd") -> [UInt8] {
+        func trak(_ fmt: String, _ handler: String) -> [UInt8] {
+            let mdhd = box("mdhd", [0, 0, 0, 0] + be32(0) + be32(0) + be32(24000) + be32(3003) + [0, 0, 0, 0])
+            let hdlr = box("hdlr", [0, 0, 0, 0] + be32(0) + Array(handler.utf8) + [UInt8](repeating: 0, count: 13))
+            let stsd = box("stsd", [0, 0, 0, 0] + be32(1) + be32(16) + Array(fmt.utf8) + [0, 0, 0, 0, 0, 0, 0, 1])
+            let stts = box("stts", [0, 0, 0, 0] + be32(1) + be32(3) + be32(1001))
+            let stsc = box("stsc", [0, 0, 0, 0] + be32(2) + be32(1) + be32(2) + be32(1) + be32(2) + be32(1) + be32(1))
+            let stsz = box("stsz", [0, 0, 0, 0] + be32(100) + be32(3))
+            let stco = box("stco", [0, 0, 0, 0] + be32(2) + be32(5000) + be32(9000))
+            let stbl = box("stbl", stsd + stts + stsc + stsz + stco)
+            return box("trak", box("mdia", mdhd + hdlr + box("minf", stbl)))
+        }
+        return trak("avc1", "vide") + trak(format, "meta")
+    }
+
+    func testTheRtmdSamplesInTheFile() throws {
+        let s = try XCTUnwrap(VideoGyro.samples(moov: moov()))
+        XCTAssertEqual(s.offsets, [5000, 5100, 9000])
+        XCTAssertEqual(s.sizes, [100, 100, 100])
+        XCTAssertEqual(s.times[2], 2002 / 24000, accuracy: 1e-12)
+        XCTAssertNil(VideoGyro.samples(moov: moov(format: "tmcd")), "no rtmd track: none")
+        XCTAssertNil(VideoGyro.samples(moov: Array(moov().prefix(120))), "cut short: none, no crash")
+        // in a file: ftyp, mdat, then moov at the end, as the camera writes it
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("gyro-\(UUID().uuidString).mp4")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try Data(box("ftyp", Array("XAVC".utf8) + be32(0)) + box("mdat", [UInt8](repeating: 0, count: 64)) + box("moov", moov())).write(to: url)
+        let f = try FileHandle(forReadingFrom: url); defer { try? f.close() }
+        XCTAssertEqual(VideoGyro.samples(in: f), s)
+    }
+
+    func testAGyroTracksBiasIsTakenOut() throws {
+        // a tripod shot read by a gyro with a bias: every frame "moves" 0.2 % of the width. Locked must not follow it.
+        let n = 240
+        let t = VideoSteady.Track(width: 480, height: 270, fps: 24, times: (0..<n).map { Double($0) / 24 },
+                                  motions: (0..<n).map { $0 == 0 ? nil : VideoSteady.Sim(tx: 0.002) }, source: "gyro")
+        let plan = try XCTUnwrap(VideoSteady.plan(t, from: 0, to: 10, mode: .locked))
+        for c in plan.corrections { XCTAssertEqual(c.tx, 0, accuracy: 1e-12) }
+        XCTAssertEqual(plan.crop, 0, accuracy: 1e-12)
+        XCTAssertEqual(try XCTUnwrap(VideoSteady.debiased(t, 0..<n).motions[5]).tx, 0, accuracy: 1e-15)
+        // the same numbers from Vision are a real pan, kept as they are (a pan with no shake: nothing to take out)
+        var v = t; v.source = "vision"
+        let pv = try XCTUnwrap(VideoSteady.plan(v, from: 0, to: 10, mode: .locked))
+        XCTAssertFalse(pv.helps); XCTAssertEqual(pv.crop, 0)
     }
 }

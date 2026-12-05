@@ -315,6 +315,7 @@ nonisolated enum VideoSteady {
         guard mode != .off else { return nil }
         let range = track.frames(from: from, to: to)
         guard range.count >= 3 else { return nil }
+        let track = track.source == "gyro" ? debiased(track, range) : track
         let C = poses(track, range), fps = max(1, track.fps), n = C.count, r = track.aspect
         let P = C.map(Params.init)
         let turns = unwrap(P.map(\.turn))
@@ -363,6 +364,19 @@ nonisolated enum VideoSteady {
                         unread: unread, helps: false)
         }
         return Plan(mode: mode, times: times, corrections: W, zoom: zoom, aspect: r, kept: k.min() ?? 1, unread: unread)
+    }
+
+    /// A gyro track with its bias taken out over `range`: the shot's mean motion a frame. A gyro reads a little turn when
+    /// there is none, and summed over a shot that is a drift Locked would follow (measured on C0094, a tripod shot: Locked
+    /// on the raw gyro made it move, frame difference 0.27 → 0.61). A shot's steady pan goes with it; Calm keeps any
+    /// constant movement anyway, and Locked is for shots meant to stand still.
+    static func debiased(_ track: Track, _ range: Range<Int>) -> Track {
+        let known = range.dropFirst().compactMap { track.motions[$0] }.filter { !$0.isJump }
+        guard !known.isEmpty else { return track }
+        let mx = known.map(\.tx).reduce(0, +) / Double(known.count), my = known.map(\.ty).reduce(0, +) / Double(known.count)
+        var t = track
+        for i in range { if let m = t.motions[i], !m.isJump { t.motions[i] = Sim(a: m.a, b: m.b, tx: m.tx - mx, ty: m.ty - my) } }
+        return t
     }
 
     /// Steadying must leave at most this share of the shake as shot (seen through the zoom), or the shot is drawn as shot.
