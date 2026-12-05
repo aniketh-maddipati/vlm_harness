@@ -23,6 +23,16 @@ final class SkimCoversTests: XCTestCase {
         XCTAssertEqual(Data(base64Encoded: got["C0001.MP4@2026-10-01T10:00:00#100"]?["cover"] ?? "")?.count, 2000)
     }
 
+    /// I056: a clip's strip is saved beside its poster (`<key>~<i>`), comes back with it, and is not counted as clips.
+    func testAStripComesBackWithItsPosterAndCountsAsOneClip() {
+        let k = "C0001.MP4@2026-10-01T10:00:00#100", c = SkimCovers(dir: dir)
+        XCTAssertEqual(c.put(k: "a", name: "A", n: 1, recs: [rec(k)] + (0..<8).filter { $0 != 3 }.map { rec(k + "~\($0)", bytes: 500) }), .saved)
+        let got = SkimCovers(dir: dir).get([k] + (0..<8).filter { $0 != 3 }.map { k + "~\($0)" })
+        XCTAssertEqual(got.count, 8, "the poster and seven strip frames")
+        XCTAssertEqual(c.stat().shoots.first?.n, 1, "one clip, not eight records")
+        XCTAssertGreaterThanOrEqual(SkimCovers.maxRecs, SkimCovers.maxClips * 8, "room for every clip's whole strip")
+    }
+
     func testTheSumsAreTheFilesOnDisk() {
         let c = SkimCovers(dir: dir)
         c.put(k: "a", name: "A", n: 3, recs: [rec("1", bytes: 3000), rec("2", bytes: 3000), rec("3", bytes: 3000)])

@@ -4,6 +4,7 @@ added, and measure sky-pixel ΔE2000, ΔL*, ΔC* and hue to the export. Also the
 Tells whether the sky features move toward or away from what the photographer did.
 
   python f34ref.py --root ~/LuminaEvidence/parity-dv-edits --rows ~/LuminaEvidence/skyeval/f1/rows.jsonl --out ~/LuminaEvidence/skyeval/f34ref
+  python f34ref.py … --out ~/LuminaEvidence/video/sky/dv --set grade --label grade     # the video sky grade
 """
 import argparse
 import json
@@ -21,6 +22,11 @@ import delta_e  # noqa: E402
 RENDER = os.path.join(HERE, "..", "parity", "lumina-render", ".build", "release", "lumina-render")
 VARIANTS = {"base": "", "ref": "{look}", "ref+f3": "{look} mask:sky/ev=-1.00", "ref+f3half": "{look} mask:sky/ev=-0.50",
             "ref+f4": "{look} mask:sky/blu=60", "ref+all": "{look} mask:sky/ev=-0.50,blu=40"}
+# --set grade: the video sky grade (Tools/skyeval/video_sky.py) as a layer over the sky, with ordinary sliders: on the
+# look-free base with the photographer's own typical global numbers moved inside the sky ("sky-grade"), and on top of
+# their own sliders, saturation alone at the sky's own hue ("ref+sat") and the light grade ("ref+grade").
+GRADE = {"base": "", "ref": "{look}", "sky-grade": "mask:sky/hl=-68,dhz=+14,sat=+14", "ref+sat": "{look} mask:sky/sat=+20",
+         "ref+grade": "{look} mask:sky/hl=-20,dhz=+10,sat=+20"}
 
 
 def main():
@@ -30,7 +36,11 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--rules")
     ap.add_argument("--label", default="clamp")
+    ap.add_argument("--set", choices=["features", "grade"], default="features")
     a = ap.parse_args()
+    global VARIANTS
+    if a.set == "grade":
+        VARIANTS = GRADE
     root, out = os.path.expanduser(a.root), os.path.join(os.path.expanduser(a.out), a.label)
     os.makedirs(os.path.join(out, "render"), exist_ok=True)
     cfg = json.load(open(os.path.join(root, "config.json")))

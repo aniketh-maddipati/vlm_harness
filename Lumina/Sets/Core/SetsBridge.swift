@@ -936,6 +936,13 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             // preview can't be read or no model answers. Nothing is written and nothing leaves the Mac.
             guard let p = Self.ingestPreview(body["preview"]), !ingest.isGone(p.rel), let jpeg = try? ingest.preview(p) else { return (NSNull(), nil) }
             return (await askModel.locate(jpeg: jpeg, thing: body["thing"] as? String ?? "") ?? NSNull(), nil)
+        case "askSee":
+            // A yes/no question about one photo (Debug builds only; Release has no such op): the photo's embedded preview
+            // at 768 px and the question (≤ 120 characters) go to the vision model on the Mac's loopback (127.0.0.1:1234,
+            // LM Studio, a model the developer loaded); it answers yes / no and why in a few words, which the page uses only
+            // to refine a guess it made from the measures. Null when the preview can't be read or no model answers.
+            guard let p = Self.ingestPreview(body["preview"]), !ingest.isGone(p.rel), let jpeg = try? ingest.preview(p) else { return (NSNull(), nil) }
+            return (await askModel.see(jpeg: jpeg, question: body["question"] as? String ?? "") ?? NSNull(), nil)
         case "askIndex":
             // The 4B's index of the photos named, for the ask line's words (Debug builds only; Release
             // has no such op): answered at once with what has been indexed ({path: {tags, subject}});
@@ -1370,6 +1377,16 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             // One Skim shoot's entry, or its removal when `value` is null.
             guard let key = body["key"] as? String else { return (false, nil) }
             return (SkimStore(dir: supportDir.appendingPathComponent("skim", isDirectory: true)).set(key, body["value"] as? String), nil)
+        #if DEBUG
+        // The video engine (Debug builds, the Skim page): the cut statement saved per shoot, ingest tiers 0–2, and a
+        // statement played on the video canvas over the page (VideoEngine, VideoCanvasController). videoOp answers.
+        case "skimCutGet": return (await videoOp(op, body), nil)
+        case "skimCutPut": return (await videoOp(op, body), nil)
+        case "skimIngest": return (await videoOp(op, body), nil)
+        case "skimProxies": return (await videoOp(op, body), nil)
+        case "skimEngine": return (await videoOp(op, body), nil)
+        case "skimCanvas": return (await videoOp(op, body), nil)
+        #endif
         case "skimCoverGet":
             // Skim's saved covers and first measures (SkimCovers, `skim/covers/` in the container), off the main thread.
             return (await skimCover(op, body), nil)
@@ -1487,6 +1504,19 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
                 return SkimSync.match(a, b, reach: reach)
             }).value
             return (SkimSync.json(m), nil)
+        case "skimSound":
+            // The sound track: one file's beat rows, bars, phrases and loudness (SkimSoundWork, SkimSound): a clip or song
+            // in the opened folder named by its path there, or a song the page picked, sent as bytes (`b64`, read from a
+            // temporary copy removed after). Decoded once at 22 050 Hz, one file at a time at `.utility`; the answer is
+            // kept in the app's own Caches (`skim-sound/`), the sound never.
+            if let b64 = body["b64"] as? String {
+                guard b64.utf8.count <= 128 << 20, let data = Data(base64Encoded: b64) else { return (["v": 1, "error": "The music couldn’t be read."], nil) }
+                let name = (body["name"] as? String).map { String($0.prefix(255)) } ?? ""
+                return (SkimSoundWork.object(await SkimSoundWork.shared.answer(bytes: data, name: name)), nil)
+            }
+            guard let root = lastOpened, let rel = body["path"] as? String, rel.utf8.count <= 4096,
+                  let url = SkimTrash.resolve(root: root, rel: rel) else { return (["v": 1, "error": "The file is not in the opened folder."], nil) }
+            return (SkimSoundWork.object(await SkimSoundWork.shared.answer(url), key: SkimSoundWork.key(url)), nil)
         case "skimRender":
             // Render: the Reel as one movie (SkimRender): the clips in the opened folder the page names, read only, each shot
             // through the colour cube the page made of its look, the clips' sound and the music mixed by the page's volumes,
@@ -2413,6 +2443,91 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     }
 
     /// Every folder Skim may look inside from the workshop: the kept ones, the Save to folder, the shoot's folder.
+    #if DEBUG
+    // MARK: The video engine (Debug)
+
+    private var videoHost: NSView?
+    private var videoCanvas: VideoCanvasController?
+    private var videoProxies: VideoProxyJobs?
+
+    /// Where the video canvas goes: the window's host view, above the web view (SetsRootView, Skim's page).
+    func attachVideoHost(_ host: NSView?) { videoHost = host }
+
+    private func videoClip(_ rel: Any?) -> URL? {
+        guard let root = lastOpened, let rel = rel as? String, rel.utf8.count <= 4096 else { return nil }
+        return SkimTrash.resolve(root: root, rel: rel)
+    }
+
+    private func videoOp(_ op: String, _ body: [String: Any]) async -> Any {
+        let dir = supportDir.appendingPathComponent("skim", isDirectory: true)
+        switch op {
+        case "skimCutGet":
+            guard let key = body["key"] as? String else { return NSNull() }
+            return CutStore(dir: dir).get(key, prev: body["prev"] as? Bool ?? false) ?? NSNull()
+        case "skimCutPut":
+            guard let key = body["key"] as? String, let text = body["cut"] as? String else { return ["ok": false, "why": "key and cut"] }
+            switch CutStore(dir: dir).put(key, text) {
+            case .success: return ["ok": true]
+            case let .failure(f): return ["ok": false, "why": f.description]
+            }
+        case "skimIngest":
+            guard let root = lastOpened else { return NSNull() }
+            if (body["tier"] as? NSNumber)?.intValue ?? 0 == 0 {
+                let t0 = Date()
+                let es = await Task.detached(priority: .userInitiated) { VideoIngest.t0(root) }.value
+                let list = (try? JSONSerialization.jsonObject(with: JSONEncoder().encode(es))) ?? []
+                return ["entries": list, "ms": Int(Date().timeIntervalSince(t0) * 1000)]
+            }
+            // Tier 1: first frames for the clips named (visible first), at `edge` px, as JPEG data URLs.
+            let rels = (body["paths"] as? [String] ?? []).prefix(256)
+            let urls = rels.compactMap { r in videoClip(r).map { (r, $0) } }
+            let edge = min(1024, max(64, (body["edge"] as? NSNumber)?.intValue ?? VideoFrames.edge))
+            let fs = await VideoFrames.firsts(urls.map(\.1), edge: edge)
+            var out: [String: Any] = [:]
+            for (i, f) in fs.enumerated() { if let f, let j = VideoFrames.jpeg(f.image) { out[urls[i].0] = "data:image/jpeg;base64," + j.base64EncodedString() } }
+            return out
+        case "skimProxies":
+            let jobs = videoProxies ?? VideoProxyJobs()
+            videoProxies = jobs
+            if body["stop"] as? Bool == true { jobs.stop() }
+            if let rels = body["paths"] as? [String] { jobs.add(rels.prefix(4096).compactMap { r in videoClip(r).map { (r, $0) } }) }
+            return (try? JSONSerialization.jsonObject(with: JSONEncoder().encode(jobs.states))) ?? [:]
+        case "skimEngine":
+            guard let c = videoCanvas ?? { let v = VideoCanvasController(host: videoHost); videoCanvas = v; return v }() else { return NSNull() }
+            let t = (body["t"] as? NSNumber)?.doubleValue ?? 0
+            switch body["do"] as? String ?? "" {
+            case "load":
+                guard let text = body["cut"] as? String, case let .success(cut) = CutStatement.parse(text) else { return ["ok": false, "why": "not a cut statement"] }
+                let jobs = videoProxies ?? VideoProxyJobs()
+                videoProxies = jobs
+                do {
+                    try await c.engine.load(cut, resolve: { [weak self] in self?.videoClip($0) }, proxyFor: { [weak self] rel in
+                        self?.videoClip(rel).flatMap { jobs.proxy(rel: rel, url: $0) }
+                    })
+                } catch { return ["ok": false, "why": "\(error)"] }
+                c.engine.seek(to: t)
+                return ["ok": true, "film": c.engine.duration.seconds, "shots": c.engine.segments.count]
+            case "play": c.engine.play(rate: Float((body["rate"] as? NSNumber)?.doubleValue ?? 1))
+            case "pause": c.engine.pause()
+            case "seek": c.engine.seek(to: t)
+            case "scrub": c.engine.scrub(to: t)
+            case "stop": c.stop()
+            default: break
+            }
+            return c.snapshot()
+        case "skimCanvas":
+            let c = videoCanvas ?? VideoCanvasController(host: videoHost)
+            videoCanvas = c
+            guard let rect = SetsNumber.canvasRect(body) else { c.hide(); return c.snapshot() }
+            c.layout(rect: rect, visible: body["visible"] as? Bool ?? false, dpr: CGFloat(SetsNumber.dpr(body["dpr"])),
+                     viewportHeight: SetsNumber.viewportHeight(body["vh"]).map { CGFloat($0) })
+            return c.snapshot()
+        default:
+            return NSNull()
+        }
+    }
+    #endif
+
     private func skimRoots() -> [URL] {
         var roots = skimPlaceRoots()
         if let d = skimExportFolder() {
@@ -2535,7 +2650,17 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
         let shoot = body["shoot"] as? [String: Any] ?? [:], k = shoot["k"] as? String ?? "", name = shoot["name"] as? String ?? "", n = (shoot["n"] as? NSNumber)?.intValue ?? 0
         let keys = body["keys"] as? [String] ?? [], recs = body["recs"] as? [[String: String]] ?? []
         switch op {
-        case "skimCoverGet": return await Task.detached(priority: .utility) { covers.get(keys) }.value
+        case "skimCoverGet":
+            let got = await Task.detached(priority: .utility) { covers.get(keys) }.value
+            // One line per clip the page will read again for want of a saved poster, so a re-ingest (a reload, a relaunch, a
+            // hot build) can be counted from the log: `skim read <n> <reason>`. A poster saved for another page version is
+            // found here and still read by the page (it checks the version itself).
+            // Posters are `<key>`, the other frames of a clip's strip `<key>~<i>`: a missing poster is a clip read again.
+            let posters = keys.filter { !$0.contains("~") }, miss = posters.filter { got[$0] == nil }
+            let strip = keys.count - posters.count, stripMiss = keys.filter { $0.contains("~") && got[$0] == nil }.count
+            for (i, key) in miss.enumerated() { LuminaLog.app.notice("skim read \(i + 1, privacy: .public) no saved poster \(key, privacy: .private)") }
+            LuminaLog.app.notice("skim covers \(posters.count - miss.count, privacy: .public) saved of \(posters.count, privacy: .public) · \(miss.count, privacy: .public) to read · strip frames \(strip - stripMiss, privacy: .public) of \(strip, privacy: .public)")
+            return got
         case "skimCoverPut": return await Task.detached(priority: .utility) { covers.put(k: k, name: name, n: n, recs: recs).rawValue }.value
         case "skimCoverTouch": return await Task.detached(priority: .utility) { covers.touch(k: k, name: name, n: n) }.value
         case "skimCoverDrop": return await Task.detached(priority: .utility) { covers.drop(keys) }.value

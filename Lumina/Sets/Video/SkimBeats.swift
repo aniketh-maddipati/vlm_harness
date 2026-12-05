@@ -198,13 +198,25 @@ nonisolated enum SkimBeats {
 
     /// The grid of `x` (mono, 22 050 Hz) from the learned tracker, on this file's onsets, with its phrases; this file's
     /// own grid when `model` is nil or fails. Nil for under 4 s or silence.
-    static func learned(_ x: [Float], rate: Double, model: Model?) -> Grid? {
+    static func learned(_ x: [Float], rate: Double, model: Model?) -> Grid? { rows(x, rate: rate, model: model)?.grid }
+
+    /// Every beat row of one song, so the page can show where they disagree: this file's own grid (`skim`), the learned
+    /// tracker's own beats and downbeats as it gives them (`beatthis`: not snapped, no tempo guard; nil when it didn't
+    /// run) and the grid made of both (`grid`, what `learned` answers).
+    struct Rows {
+        var skim: Grid
+        var beatthis: (beats: [Double], downbeats: [Double])?
+        var grid: Grid
+    }
+
+    static func rows(_ x: [Float], rate: Double, model: Model?) -> Rows? {
         guard let dsp = analysed(x, rate: rate) else { return nil }
-        guard let model, rate == SkimMel.rate else { return dsp.grid }
+        let own = Rows(skim: dsp.grid, beatthis: nil, grid: dsp.grid)
+        guard let model, rate == SkimMel.rate else { return own }
         let s = SkimMel.spect(x)
-        guard s.frames > 2 * border, let lg = logits(s.values, frames: s.frames, model: model) else { return dsp.grid }
+        guard s.frames > 2 * border, let lg = logits(s.values, frames: s.frames, model: model) else { return own }
         let raw = peaks(lg.beat)
-        guard raw.count >= 4 else { return dsp.grid }
+        guard raw.count >= 4 else { return own }
         let onsets = dsp.grid.beats
         func snap(_ t: Double) -> Double {
             guard let j = onsets.indices.min(by: { abs(onsets[$0] - t) < abs(onsets[$1] - t) }) else { return t }
@@ -227,7 +239,8 @@ nonisolated enum SkimBeats {
             let half = on(1) > on(0) ? 1 : 0
             kept = stride(from: half, to: beats.count, by: 2).map { beats[$0] }
         }
-        return Grid(bpm: 60 / max(1e-3, period(kept)), beats: kept, downbeats: bars.map { beats[$0] }, phrases: phr, learned: true)
+        return Rows(skim: dsp.grid, beatthis: (raw, bars.map { raw[$0] }),
+                    grid: Grid(bpm: 60 / max(1e-3, period(kept)), beats: kept, downbeats: bars.map { beats[$0] }, phrases: phr, learned: true))
     }
 
     /// The song's logits, chunked as Beat This! does: chunks overlapping by `border`, the first and last padded with
@@ -269,7 +282,6 @@ nonisolated enum SkimBeats {
         return out.map { $0 / SkimMel.fps }
     }
 
-    /// The JSON the page gets.
     /// The JSON the page gets.
     static func json(_ g: Grid?) -> [String: Any] {
         guard let g else { return ["ok": false] }
