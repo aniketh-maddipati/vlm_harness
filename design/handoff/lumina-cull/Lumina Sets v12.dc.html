@@ -3270,7 +3270,9 @@ class Component extends DCLogic {
   askVBurst(){ const s=this.state; if(s.bv) return this.data.G[s.bv.gids[s.bv.i]]||null; if(s.bg){ const p=this.data.byId[s.cur]; return p&&s.bg.gids.includes(p.gid)?this.data.G[p.gid]:null; } return null; }
   askVAllG(){ const s=this.state, P=s.bv||s.bg; return P?P.gids.map(g=>this.data.G[g]).filter(Boolean):[]; }
   askVNext(a){ const s=this.state, P=s.bv||s.bg, of=()=>{ const t=this.state.bv||this.state.bg, i=this.state.bv?this.state.bv.i:this.bgIdx(); return t&&i>=0?' · '+(i+1)+' of '+t.gids.length:''; }; this._vLast={kind:'next',p:P.gids}; /* where it landed, said (live-check pa-60: V opens at the cursor's burst, so "the next" is not always the 2nd) */
-    if(s.bv){ const r=this.bvGo(1); return this.askVSay(a,r.ok?'the next burst'+of():r.why); } const soft=this.bgSoft(); if(soft) return this.askVSay(a,'looks soft · aside · the next burst'+of()); const r=this.bgGo(1); return this.askVSay(a,r.ok?'the next burst'+of():r.why); }
+    if(s.bv){ const r=this.bvGo(1); return this.askVSay(a,r.ok?'the next burst'+of():r.why); } const soft=this.bgSoft(); if(soft) return this.askVSay(a,'skipped = set aside, not kept (it looks soft, nothing kept in it) · the next burst'+of()+' · ⌘Z brings it back');
+    /* "skip them" on a soft burst (live-check soft-43): one reading, the pass's own: a soft burst arrives with skip already chosen and its ⏎ sets it aside (bgSoft), so the
+       ask runs it and the reply names what skip meant (owner 2026-12-03: a clear-enough ask runs its best reading and names its assumption; no card) */ const r=this.bgGo(1); return this.askVSay(a,r.ok?'the next burst'+of():r.why); }
   // this burst's frames he hasn't kept → Removed (the files stay), and on to the next burst; one ⌘Z
   askVAside(a){ const s=this.state, g=this.askVBurst(); if(!g) return this.askVSay(a,'no burst here'); const kk=id=>s.marks[id]==='keep'&&!s.flags[id], R=s.rmd||{}, t=Date.now(), gn={}, ids=g.frames.map(f=>String(f.id)), out=ids.filter(id=>!kk(id)), held=ids.length-out.length;
     out.forEach(id=>{ if(!R[id]) gn[id]=t; }); this._vLast={kind:'aside',p:(s.bv||s.bg).gids}; const lab='ask · '+this.askSaid(a);

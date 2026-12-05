@@ -138,6 +138,11 @@ const g0 = v.gid; said = await vask('skip this one'); v = await V(); ok(v.bg && 
 said = await vask('sweep them'); let v2 = await V(); const F1 = await frames(v.gid);
 ok(F1.every(id => v2.rmd.includes(id)) && v2.at === 2, '10: "sweep them": this burst\'s frames in Removed, on to the next burst', [said, v2.rmd.length, F1.length, v2.at]); ok(/set aside/.test(said), '… the reply says so', said);
 said = await vask('take that back'); v = await V(); ok(F1.every(id => !v.rmd.includes(id)), '9: "take that back" in V: the aside undone', [said, v.rmd.length]);
+// live-check soft-43: "skip them" on a burst that looks soft runs the pass's own skip (aside, as its ⏎ does) and names it; no question card (owner 2026-12-03)
+{ const sv = await V(), sg = sv.gid, SF = await frames(sg); await L(gid => { const l = __l(); l._bgT = new Set(); l.data.G[gid].soft = true; }, sg);
+  said = await vask('skip them'); v = await V();
+  ok(v.undo === sv.undo + 1 && SF.every(id => !v.kept.includes(id)) && v.at === sv.at + 1 && v.card === 0 && /skipped = set aside/.test(said), '"skip them" on a soft burst: swept aside as its ⏎ does (one undo step, nothing kept), on to the next burst, the reply says what skip meant, no card', [said, v.undo, sv.undo, v.at, sv.at, v.card]);
+  await L(() => __l().undo()); await wait(300); await L(gid => { delete __l().data.G[gid].soft; }, sg); await L(gid => __l().bgOpen({}), null); await wait(300); }
 await L(() => __l().bgGo(-1)); await wait(300); v = await V(); const F0 = await frames(v.gid); await L(() => { const l = __l(); l.commit({ [l.state.cur]: 'keep' }, 'kept by hand', false); }); await wait(200);
 said = await vask('set it aside'); v = await V(); ok(v.kept.length === 1 && F0.filter(id => !v.kept.includes(id)).every(id => v.rmd.includes(id)), '"set it aside" with a frame kept by hand: that one stays kept, the rest aside', [said, v.kept, v.rmd.length]);
 await home0(); await L(() => __l().bgOpen({})); await wait(400); said = await vask('do that for all of them'); v = await V();
