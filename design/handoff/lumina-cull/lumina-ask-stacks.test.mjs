@@ -65,4 +65,9 @@ eq('next one outside V: not a move',run('next one').plan.ops.some(o=>o.op==='bur
   eq('biggest stacks first ⏎ just the first two: the two biggest',F('biggest stacks first','just the first two').ops[0].ids,['p9','p10','p11','p2','p3']);
   eq('the bursts ⏎ open the second one',F('the bursts','open the second one').ops,[{op:'stack1',v:'open',ids:['p6']}]);
   eq('after an ask that is not about stacks: still the first photos',[F('the night ones','just the first two').ops[0].ids,F(null,'just the first two').ops[0].ids],[['p0','p1'],['p0','p1']]); }
+// mine-23 (48ed37bf): "…, dim the rest" lights and dims, never decides; with stacks, "pick sharpest" is the sharpest of each stack (photos on their own stay lit)
+{ const P=q=>run(q).plan, kinds=q=>P(q).ops.map(o=>o.op);
+  eq('group by similarity, pick sharpest, dim the rest: the sharpest of each stack and the photos on their own lit, the rest dimmed; no keep',[kinds('group by similarity, pick sharpest, dim the rest'),op(run('group by similarity, pick sharpest, dim the rest'),'view').ids.filter(id=>ST[+id.slice(1)]),/the rest dimmed$/.test(P('group by similarity, pick sharpest, dim the rest').report)],[['view','group'],['p3','p11','p16'].concat(['p6']).sort((a,b)=>+a.slice(1)-+b.slice(1)),true]);
+  eq('pick the sharpest, dim the rest: shown, not kept',kinds('pick the sharpest, dim the rest').includes('keep'),false);
+  eq('keep the sharpest of each burst, dim the rest: the keep the ask names stays',kinds('keep the sharpest of each burst, dim the rest'),['keep']); }
 console.log(bad?bad+' FAILED':'all ok'); if(bad) process.exitCode=1;
