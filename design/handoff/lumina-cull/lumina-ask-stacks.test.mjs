@@ -30,6 +30,10 @@ eq('biggest stacks first: the triple first, then the pairs in time order, then t
 eq('stacks!!! biggest on top: the same',order(run('stacks!!! biggest on top'))[0],'p9');
 eq('biggest stacks first; only the ones with 3',op(run('biggest stacks first; only the ones with 3'),'view').ids,['p9','p10','p11']);
 eq('biggest stack first then open it',op(run('biggest stack first then open it'),'stack1'),{op:'stack1',v:'open',ids:['p9']});
+// keep the bursts: the best of each burst, never every frame
+eq('keep the bursts / keep each burst: one per stack, the sharpest (never all 20)',['keep the bursts','keep each burst'].map(q=>op(run(q),'keep').ids),[['p3','p6','p11','p16'],['p3','p6','p11','p16']]);
+eq('keep the bursts then show them side by side: still the keep, the view beside it',[op(run('keep the bursts then show them side by side'),'keep').ids.length,!!op(run('keep the bursts then show them side by side'),'tv')],[4,true]);
+eq('keep the best two side by side: a keep the ask names; compare the best two side by side: none',[!!op(run('keep the best two side by side'),'keep'),!!op(run('compare the best two side by side'),'keep')],[true,false]);
 // anything else is the grammar's
 eq('keep the sharpest of each burst: still the grammar',P(run('keep the sharpest of each burst')).ops.map(o=>o.op),['keep']);
 // motion: more of the set, never only
