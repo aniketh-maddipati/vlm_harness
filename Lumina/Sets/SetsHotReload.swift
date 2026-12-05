@@ -151,6 +151,7 @@ final class SetsHotReload {
         switch u.outcome {
         case "failed": return "update failed · \(u.sha) · \(u.error.isEmpty ? "see build.log" : u.error)"
         case "nothing", "skipped": return "up to date · \(u.sha)"
+        case "ready": return "update ready · \(u.sha) · ⇧⌘R"      // Skim's gate holds it while the owner works in front
         default: return "updated · \(u.sha) · \(u.subject)"
         }
     }
@@ -165,7 +166,9 @@ final class SetsHotReload {
         applyBusy()
         switch u.outcome {
         case "building":
-            if u.poke { pokedAt = nil }     // the watcher answered: no fallback reload under a long build
+            pokedAt = nil                   // a watcher or gate answered: no fallback reload under a long build
+        case "ready":
+            notify?(text)                   // an update waits; ⇧⌘R applies it (no reload here)
         case "reloaded":
             // The page files changed too: the reload is under way or done. Said now, and again once the page is ready.
             pokedAt = nil
