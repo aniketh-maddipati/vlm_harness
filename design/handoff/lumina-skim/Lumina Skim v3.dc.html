@@ -2209,7 +2209,7 @@ class Component extends DCLogic {
       const r = await api.trackPoll(id, from); if (!r || typeof r !== 'object') throw 'lost';
       const fs = Array.isArray(r.frames) ? r.frames : [];
       for (const f of fs) rec.samples.push({t:f.t, box:f.box || null, outline:f.outline || null, held:!!f.held, sure:f.sure || 'lost'});
-      from = (r.from || 0) + fs.length; rec.done = Math.max(0, Math.min(1, r.done || 0)); if (Array.isArray(r.strip)) rec.strip = r.strip; tell();
+      from = (r.from || 0) + fs.length; rec.done = Math.max(0, Math.min(1, r.done || 0)); if (Array.isArray(r.strip)) rec.strip = r.strip; rec.note = typeof r.note === 'string' ? r.note : ''; tell();
       if (r.state !== 'run' && from >= (r.n || 0)) { if (r.state === 'failed') throw {why:r.why || 'the clip couldn’t be read'}; if (r.state === 'stopped') throw 'stopped'; break; }
       if (!fs.length) await new Promise(res => setTimeout(res, 300));
     }
@@ -2952,8 +2952,8 @@ class Component extends DCLogic {
     if (r && r.fixing) return {folOn:true, folGoOn:false, folStopOn:false, folSaveOn:false, folDropOn:false, folFixOn:false, folSay:'following ' + r.shape.name + ' again through ' + this.tc(r.fixing.from) + '–' + this.tc(r.fixing.to) + ' · ' + pc(r.fixing.done)};
     const p = this.patches()[c.id];
     return {folOn:true, folRemoveOn:!!r && !!r.track && r.state === 'done' && !r.saving && !!api.remove && !r.patch, folFixOn:!!here && here.sure && here.sure !== 'sure' && chosen === 1, folGoOn:can && chosen === 1 && !(here && here.sure && here.sure !== 'sure'), folStopOn:!!r && r.state === 'run', folSaveOn:!!r && r.state === 'done' && !r.saving, folDropOn:!!r && r.state !== 'run',
-      folSay:r ? r.state === 'run' ? 'following ' + r.shape.name + ' · ' + pc(r.done) : r.state === 'failed' ? 'not followed: ' + r.why
-        : r.saving ? 'saving the matte…' : r.why ? r.why : r.patch ? 'removed · ' + r.patch.name + ' · over its clip in the next .fcpxml and the Reel’s render' : r.matte ? 'matte saved · ' + r.matte.name + ' · in the next .fcpxml' : r.shape.name + ' followed' + (r.track ? ' · every frame' : '') + (r.inside ? ' · in ' + r.inside.seen + '% of the clip' + (r.inside.shaky ? ' · ' + r.inside.shaky + '% worth a look' : '') : ' · not found in the clip')
+      folSay:r ? r.state === 'run' ? 'following ' + r.shape.name + ' · ' + pc(r.done) + (r.note ? ' · ' + r.note : '') : r.state === 'failed' ? 'not followed: ' + r.why
+        : r.saving ? 'saving the matte…' : r.why ? r.why : r.patch ? 'removed · ' + r.patch.name + ' · over its clip in the next .fcpxml and the Reel’s render' : r.matte ? 'matte saved · ' + r.matte.name + ' · in the next .fcpxml' : r.shape.name + ' followed' + (r.track ? ' · every frame' : '') + (r.inside ? ' · in ' + r.inside.seen + '% of the clip' + (r.inside.shaky ? ' · ' + r.inside.shaky + '% worth a look' : '') : ' · not found in the clip') + (r.note ? ' · ' + r.note : '')
         : m ? 'matte saved · ' + m.name : p ? 'removed · ' + p.name : ''};
   }
   // Only the profiles the preview converts (S-Log3, S-Log2, HLG) change with the switch; a clip that is already

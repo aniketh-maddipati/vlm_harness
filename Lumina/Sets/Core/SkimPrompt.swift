@@ -61,22 +61,28 @@ nonisolated enum SkimPrompt {
     }
 
     /// While following a shape outlined by clicks (SkimTracker): the thing in `box` (fractions from the top left) of
-    /// `image`, prompted by the box alone, as one shape; nil before macOS 27 or when nothing is there. Blocks its
-    /// thread (the track's own, in the background) for the request, about 150 ms.
-    static func outlineSync(_ image: CGImage, box: LookMasks.Box) -> LookMasks.Found? {
+    /// `image`, prompted by the box alone, as one shape. `found` nil and `why` nil: nothing is there. `why` set: the
+    /// segmenter could not answer (before macOS 27, the model not on this Mac, or the request failed), never silently.
+    /// Blocks its thread (the track's own, in the background) for the request, about 150 ms.
+    static func outlineSync(_ image: CGImage, box: LookMasks.Box) -> (found: LookMasks.Found?, why: String?) {
         #if compiler(>=6.4)
-        guard #available(macOS 27.0, *) else { return nil }
+        guard #available(macOS 27.0, *) else { return (nil, "it needs macOS 27") }
         let done = DispatchSemaphore(value: 0), held = Held(image)
         Task.detached(priority: .utility) {
             let r = GenerateIterativeSegmentationRequest(seedBox: NormalizedRect(x: box.x, y: 1 - box.y - box.h, width: box.w, height: box.h))
             r.qualityLevel = .balanced
-            held.out = try? await Session.found(r, held.image)
+            // notReady is not a refusal: the request still answers then (measured 2026-12-04), so it is only named
+            // when the request fails.
+            do { held.out = try await Session.found(r, held.image) } catch {
+                let status = await Session.assetState(r)
+                held.why = SkimFollow.promptWhy(error: (error as NSError).localizedDescription, model: status)
+            }
             done.signal()
         }
         done.wait()
-        return held.out
+        return (held.out, held.why)
         #else
-        return nil
+        return (nil, "this build has no outline model")
         #endif
     }
 
@@ -84,6 +90,7 @@ nonisolated enum SkimPrompt {
     private final class Held: @unchecked Sendable {
         let image: CGImage
         var out: LookMasks.Found?
+        var why: String?
         init(_ image: CGImage) { self.image = image }
     }
 
@@ -107,6 +114,9 @@ nonisolated enum SkimPrompt {
             let s = await Self.assets(GenerateIterativeSegmentationRequest(seedPoint: NormalizedPoint(x: 0.5, y: 0.5)))
             return s == "ready" ? "ready" : s.hasPrefix("notReady") || s.hasPrefix("downloading") ? "download" : "no"
         }
+
+        /// The model's state as Vision names it, for a failure's reason.
+        static func assetState(_ r: GenerateIterativeSegmentationRequest) async -> String { await assets(r) }
 
         /// The model's state as Vision names it (ready, notReady, downloading, …), its case name only.
         private static func assets(_ r: GenerateIterativeSegmentationRequest) async -> String {

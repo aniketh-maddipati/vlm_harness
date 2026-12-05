@@ -4,7 +4,8 @@
 // in pages, the last quarter second shaky. Bounded (LUMINA_WEB_LIMIT, 180 s).
 //   1. ⏎ on the draft (Follow through the clip) starts one track, with the clip's path in the shoot, the shape's kind and box and the
 //      time on show, and sends no frame from the page (no .follow).
-//   2. The page fetches every followed frame, page by page; the line says every frame and how much is worth a look;
+//   2. The page fetches every followed frame, page by page; the line says every frame and how much is worth a look,
+//      and why when the Mac couldn't outline some frames (the track's note);
 //      the outline is drawn; the facts say where the shape is.
 //   3. Save matte names the track and sends no outlines.
 //   4. The strip under the scrub bar shows the shaky stretch; } goes to it; with the shape chosen there, Fix this
@@ -49,7 +50,8 @@ await ctx.addInitScript(shapes => {
       if (fx) { const fr = frames.filter(f => f.t >= fx.fix.from - 1e-6 && f.t <= fx.fix.to + 1e-6).map(f => ({...f, sure:'sure'})), page = fr.slice(from, from + 16);
         return later({state:from + page.length >= fr.length ? 'done' : 'run', done:(from + page.length) / fr.length, n:fr.length, from, frames:page}); } window.__poll.push({id, from}); polls++; const n = Math.min(48, polls * 20), page = frames.slice(from, Math.min(n, from + 16));
       return later({state:n >= 48 && from + page.length >= 48 ? 'done' : 'run', done:n / 48, n, from, frames:page,
-        strip:n >= 48 ? [{t0:0, t1:41 / 24, sure:'sure'}, {t0:42 / 24, t1:47 / 24, sure:'shaky'}] : undefined}); },
+        strip:n >= 48 ? [{t0:0, t1:41 / 24, sure:'sure'}, {t0:42 / 24, t1:47 / 24, sure:'shaky'}] : undefined,
+        note:n >= 48 ? 'can’t outline · the outline model isn’t ready on this Mac · 6 of 48 frames followed without it' : undefined}); },
     trackEnd:id => { window.__end.push(id); return later(true); },
     remove:m => { window.__remove = (window.__remove || []).concat([m]); return later(window.__remove.length === 1 ? {ok:false, why:'The camera moves in this clip. Removing from the clip\'s own frames needs a still camera.'}
       : {ok:true, path:'/Users/me/Export/C0001 patch.mov', name:'C0001 patch.mov'}); },
@@ -76,6 +78,7 @@ ok(Tr.length === 1 && /C0001\.MP4$/.test(Tr[0].path) && Tr[0].start.kind === 'su
 ok(Fo.length === 0, 'no frame sent from the page: ' + Fo.length);
 ok(Po.length >= 3 && Po.every(q => q.id === Tr[0].id) && Po[Po.length - 1].from >= 32, 'polled page by page: ' + Po.map(q => q.from).join(' '));
 ok(/Subject followed · every frame · in 100% of the clip · 13% worth a look/.test(await say()), 'the line: ' + JSON.stringify(await say()));
+ok(/· can’t outline · the outline model isn’t ready on this Mac · 6 of 48 frames followed without it/.test(await say()), 'a frame the Mac couldn’t outline is said, never silent: ' + JSON.stringify(await say()));
 const lit = await p.evaluate(() => { const c = document.querySelector('[data-lumina="viewer-outlines"]'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] && d[i] > 200 && d[i + 1] > 150 && d[i + 2] < 160) n++; return n; });
 ok(lit > 200, 'the followed outline is drawn: ' + lit + ' pixels');
 const shapeLine = await p.evaluate(() => document.body.innerText.match(/shape\s*\n?\s*Subject · [^\n]+/)?.[0] || '');

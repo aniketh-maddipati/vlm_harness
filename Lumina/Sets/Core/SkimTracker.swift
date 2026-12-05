@@ -32,6 +32,9 @@ nonisolated final class SkimTracker: @unchecked Sendable {
         var span: (from: Double, to: Double)?
         var state = "run"          // run, done, stopped, failed
         var why = ""
+        /// Frames the prompted segmenter failed on (they took Vision's own shapes), and why it said it failed.
+        var missed = 0
+        var missedWhy: String?
         var frames: [SkimFollow.Tracked] = []
         var expected = 0
         var stop = false
@@ -96,6 +99,7 @@ nonisolated final class SkimTracker: @unchecked Sendable {
             var o: [String: Any] = ["state": j.state, "done": (done * 1000).rounded() / 1000, "n": n, "from": a,
                                     "frames": j.frames[a..<b].map(\.json)]
             if !j.why.isEmpty { o["why"] = j.why }
+            if let note = SkimFollow.promptNote(missed: j.missed, of: n, why: j.missedWhy) { o["note"] = note }
             if j.state != "run" || b == n { o["strip"] = SkimFollow.strip(j.frames.map { ($0.t, $0.sure) }).map(\.json) }
             return o
         }
@@ -141,6 +145,8 @@ nonisolated final class SkimTracker: @unchecked Sendable {
         var startArea: Double?
         /// This frame's prompted outline jumped or ran away: followed, but shaky.
         var promptJumped = false
+        /// This frame the prompted segmenter failed (nil: it answered), and why.
+        var missed: String?
         init(_ t: SkimFollower.Trail, prompted: Bool = false) { trail = t; self.prompted = prompted }
     }
 
@@ -166,6 +172,7 @@ nonisolated final class SkimTracker: @unchecked Sendable {
         try read(track: track, asset: asset, size: size, from: start, to: span.to) { t, image in
             if self.stopped(j) { return false }
             let found = self.shapes(fwd, image)
+            self.noteMiss(fwd, j)
             let f = self.follow(fwd, image: image, t: t, found: found, first: first, print: print)
             if first {
                 if let s = f.step.shape { startBox = s.box }
@@ -189,6 +196,7 @@ nonisolated final class SkimTracker: @unchecked Sendable {
             for (t, image) in frames.reversed() {
                 guard !stopped(j) else { return }
                 let found = shapes(back, image)
+                noteMiss(back, j)
                 guard add(follow(back, image: image, t: t, found: found, first: false, print: print), to: j) else { return }
             }
         }
@@ -205,14 +213,15 @@ nonisolated final class SkimTracker: @unchecked Sendable {
         // Vision's shapes, which the feature print can find it among again. A frame the segmenter gives nothing for
         // (it failed, or was busy: measured 2026-12-04 under load, every frame of two clips, which then read as lost
         // and the track empty for 60–80 % of the clip) takes Vision's own shapes too, marked shaky.
-        w.promptJumped = false
+        w.promptJumped = false; w.missed = nil
         if w.prompted, w.lost < SkimFollow.lostFor, let box = w.trail.box {
-            if let s = SkimPrompt.outlineSync(image, box: SkimFollow.grown(box, by: SkimFollow.promptGrow)) {
+            let a = SkimPrompt.outlineSync(image, box: SkimFollow.grown(box, by: SkimFollow.promptGrow))
+            if let s = a.found {
                 w.promptJumped = !SkimFollow.promptHolds(area: s.area, last: w.area, start: w.startArea)
                 if w.startArea == nil { w.startArea = s.area }
                 return [s]
             }
-            w.promptJumped = true
+            w.promptJumped = true; w.missed = a.why
         }
         if SkimFollow.boxed(w.trail.kind), w.lost == 0, !w.wavered, w.sinceFull < SkimFollow.fullEvery,
            let box = w.trail.box, let window = SkimFollow.window(around: box),
@@ -222,6 +231,12 @@ nonisolated final class SkimTracker: @unchecked Sendable {
         }
         w.sinceFull = 0
         return SetsMasks.masks(image) ?? []
+    }
+
+    /// A frame the prompted segmenter failed on, counted on the job for the Follow line's note (`SkimFollow.promptNote`).
+    private func noteMiss(_ w: Way, _ j: Job) {
+        guard let why = w.missed else { return }
+        lock.withLock { j.missed += 1; if j.missedWhy == nil { j.missedWhy = why } }
     }
 
     /// One frame of one direction: the trail's step, the shape found again by its feature print when it has been lost

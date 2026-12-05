@@ -65,8 +65,10 @@ purpose in a lab build (a scratch copy of `SkimPrompt`, not committed), car clip
 | 50 % of frames | 0.635 | 0.954 | 78 of 161 | 0 | 1.02 → 0.03 |
 | every frame | 0.000 | 0.942 | 121 of 161 | 0 | 1.00 → 0.02 |
 
-Still open: `outlineSync` neither checks the model's `assetStatus` nor downloads it, unlike `SkimPrompt.outline`, and
-it swallows the error. A count of failed frames in the track's cues would make this visible in the next measure.
+Never silent (follow-up): `outlineSync` now returns why it failed (the model's state when it isn't ready, else the
+error), the track counts those frames, and the Follow line says so: "can’t outline · <why> · 12 of 300 frames followed
+without it" (`SkimFollow.promptNote`, `SkimFollowTests.testAFailedOutlineSaysWhy`, `skim-track-browser.mjs`). A
+`notReady` model is not a refusal: the request still answers then (measured), so it is named only when the request fails.
 
 Not yet measured: the kayaker and heron for skim, and EdgeTAM on all four. The run was stopped before it wrote a clip
 (the land gates' pauses counted against its limit, then the video side paused). It needs one heavy slot of about an
