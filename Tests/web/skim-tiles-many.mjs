@@ -20,7 +20,7 @@ import { pw, ROOT, deadline } from './lib.mjs';
 
 deadline('skim-tiles-many', 600);
 let fails = 0; const ok = (c, what) => { console.log((c ? 'ok    ' : 'FAIL  ') + what); if (!c) fails++; };
-const N = +process.env.LUMINA_TILES_N || 80, SMALL = {w:1024, h:576}, CAP = 64 * 1024 * 1024;
+const N = +process.env.LUMINA_TILES_N || 80, SMALL = {w:512, h:288}, CAP = 64 * 1024 * 1024;
 
 const T = fs.mkdtempSync(path.join(os.tmpdir(), 'skim-many-')), page = path.join(T, 'preview.html'), dir = path.join(T, 'shoot');
 execFileSync('python3', [path.join(ROOT, 'Scripts/build-skim-preview.py'), page], {stdio:'ignore'});
@@ -44,10 +44,12 @@ async function open(atlas) {
 }
 const CV = '[data-lumina="sort-tiles-gl"]';
 const cvData = p => p.$eval(CV, c => ({...c.dataset})).catch(() => ({}));
-// the tiles whose picture is on screen (inside the grid's scroller), their posters loaded
+// the tiles whose picture is on screen (any part of it inside the grid's scroller, as the page counts them), cut to the part
+// on screen; tiny: under 12 px of it shows, too little to judge
 const onScreen = p => p.evaluate(() => { const sc = document.querySelector('[data-lumina="fused"]'), s = sc.getBoundingClientRect();
-  return [...document.querySelectorAll('[data-lumina="tile-poster"]')].map(e => { const r = e.getBoundingClientRect(); return {id:e.getAttribute('data-tclip'), x:r.x, y:r.y, w:r.width, h:r.height, url:/url\(/.test(e.style.background || '')}; })
-    .filter(r => r.y >= s.top && r.y + r.h <= s.bottom && r.w > 8); });
+  return [...document.querySelectorAll('[data-lumina="tile-poster"]')].map(e => { const r = e.getBoundingClientRect(), y = Math.max(r.y, s.top), y2 = Math.min(r.y + r.height, s.bottom);
+    return {id:e.getAttribute('data-tclip'), x:r.x, y, w:r.width, h:y2 - y, full:r.height, url:/url\(/.test(e.style.background || '')}; })
+    .filter(r => r.h > 0 && r.w > 8).map(r => ({...r, tiny:r.h < 12})); });
 const scrollTo = async (p, f) => { await p.evaluate(f => { const sc = document.querySelector('[data-lumina="fused"]'); sc.scrollTop = f * (sc.scrollHeight - sc.clientHeight); }, f); await p.waitForTimeout(1200); };
 const means = async (p, R) => { const png = await p.screenshot(); return p.evaluate(async ([b64, R]) => { const im = new Image(); im.src = 'data:image/png;base64,' + b64; await im.decode();
   const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const x = c.getContext('2d'); x.drawImage(im, 0, 0); const k = c.width / innerWidth;
@@ -63,11 +65,11 @@ const grade = async p => { await p.click('[data-gi]'); await p.waitForTimeout(25
   await p.click('[data-lumina="sort-grade"] [data-lkto="all"]'); await p.waitForTimeout(200);
   await p.click('[data-lumina="sort-grade"] [data-slider="ev"] [data-lumina="slider-value"]'); await p.waitForTimeout(150); await p.keyboard.press('Meta+a'); await p.keyboard.type('1'); await p.keyboard.press('Enter'); await p.waitForTimeout(800); };
 const before = async (p, on) => { const pr = await p.$eval('[data-lumina="sort-grade"] [data-lumina="look-before"]', x => x.getAttribute('aria-pressed')); if ((pr === 'true') !== on) { await p.click('[data-lumina="sort-grade"] [data-lumina="look-before"]'); await p.waitForTimeout(600); } };
-const check = async (p, where) => { const R = (await onScreen(p)).filter(r => r.url); await before(p, true); const P = await means(p, R); await before(p, false); await p.waitForTimeout(500);
+const check = async (p, where) => { const all = (await onScreen(p)).filter(r => r.url), R = all.filter(r => !r.tiny), tiny = all.length - R.length; await before(p, true); const P = await means(p, R); await before(p, false); await p.waitForTimeout(500);
   const G = await means(p, R), J = R.map((r, i) => judge(P[i], G[i])), d = await cvData(p), n = k => J.filter(x => x === k).length;
   if (process.env.DBG) J.forEach((j, i) => { if (j === 'wrong') { const A = lab(P[i]), Z = lab(G[i]); console.log('DBG wrong', R[i].id, A.map(v => v.toFixed(1)).join(','), '→', Z.map(v => v.toFixed(1)).join(',')); } });
   ok(!n('wrong'), where + ': no tile shows another clip\'s picture (' + n('graded') + ' graded, ' + n('plain') + ' plain, ' + n('wrong') + ' wrong of ' + R.length + ')');
-  ok(d.dropped != null && +d.dropped === n('plain'), where + ': data-dropped says how many are plain: ' + d.dropped + ' vs ' + n('plain'));
+  ok(d.dropped != null && +d.dropped >= n('plain') && +d.dropped <= n('plain') + tiny, where + ': data-dropped says how many are plain: ' + d.dropped + ' vs ' + n('plain') + (tiny ? ' (+ up to ' + tiny + ' showing under 12 px)' : ''));
   return {J, d}; };
 
 // 2a. the default atlas: its size, said on the canvases, and the cap
@@ -112,7 +114,8 @@ const check = async (p, where) => { const R = (await onScreen(p)).filter(r => r.
   const e1 = +(await cvData(p)).evicted || 0;
   ok(e1 > e0, 'scrolling evicts the least recently used frames: data-evicted ' + e0 + ' → ' + e1);
   await scrollTo(p, 0); const back = await check(p, 'small atlas, back at the top');
-  ok(back.J.filter(x => x === 'graded').length >= Math.ceil(back.J.length * 0.8), 'back at the top the first tiles are graded again: ' + back.J.filter(x => x === 'graded').length + ' / ' + back.J.length);
+  const cells = Math.floor(SMALL.w / 128) * Math.floor(SMALL.h / 72), gb = back.J.filter(x => x === 'graded').length;   // the smallest cell is 128 × 72
+  ok(gb === Math.min(cells, back.J.length), 'back at the top every cell goes to a tile on screen again: ' + gb + ' graded of ' + back.J.length + ', ' + cells + ' cells');
   await ctx.close();
 }
 

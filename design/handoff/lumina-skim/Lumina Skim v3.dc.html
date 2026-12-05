@@ -8658,10 +8658,16 @@ void main() {
   // The grade on the picture: a WebGL canvas over the Viewer's video, only while the clip has a look.
   gdCvRef = el => { if (this.gdRv && this.gdV && this.gdV.cancelVideoFrameCallback) this.gdV.cancelVideoFrameCallback(this.gdRv); this.gdRv = 0; this.gdCv = el || null; this.gdGl = null; if (el) this.gradeDraw(); };
   gradeGl() { return this.glOn(this.gdCv, 'gdGl'); }
+  glBack() { this.gsTilesSoon(); this.gradeDraw(); if (this.rlLook) this.rlLook(); if (this.state.cmp && this.cmpPaint) this.cmpPaint(); }
   // a WebGL program for the look on canvas cv, kept in this[slot] (the Viewer's, the Reel's, the compare's)
   glOn(cv, slot, vs) {
-    if (!cv) return null; if (this[slot] && this[slot].cv === cv) return this[slot];
-    const gl = cv.getContext('webgl', {premultipliedAlpha:false, antialias:false, preserveDrawingBuffer:!!vs}); if (!gl) return null;
+    if (!cv || cv.dataset.glLost) return null; const o = this[slot]; if (o && o.cv === cv && !o.gl.isContextLost()) return o;
+    const gl = cv.getContext('webgl', {premultipliedAlpha:false, antialias:false, preserveDrawingBuffer:!!vs}); if (!gl || gl.isContextLost()) return null;
+    // A lost context (the GPU reset, memory taken back): the canvas is hidden, so what is under it shows (the plain posters,
+    // the <video>), and says so; restored, the program is built again on the new context and everything is drawn again.
+    if (!cv.lkLoss) { cv.lkLoss = 1;
+      cv.addEventListener('webglcontextlost', e => { e.preventDefault(); cv.dataset.glLost = '1'; cv.style.visibility = 'hidden'; if (this[slot] && this[slot].cv === cv) this[slot] = null; if (cv.dataset.tiles != null) cv.dataset.tiles = 'lost'; });
+      cv.addEventListener('webglcontextrestored', () => { delete cv.dataset.glLost; cv.style.visibility = ''; if (this[slot] && this[slot].cv === cv) this[slot] = null; this.glBack(); }); }
     const sh = (t, src) => { const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
     const pr = gl.createProgram();
     try { gl.attachShader(pr, sh(gl.VERTEX_SHADER, vs || 'attribute vec2 p; varying vec2 vUv; void main() { vUv = vec2(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5); gl_Position = vec4(p, 0.0, 1.0); }')); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, Component.LK_FS)); }
@@ -8764,11 +8770,14 @@ void main() {
     const list = []; host.querySelectorAll('[data-lumina="tile-poster"],[data-lumina="tile-frames"]').forEach(el => {
       const c = this.byId[el.getAttribute('data-tclip')]; if (!c || !c.frames) return; const q = el.getBoundingClientRect(), r = {x:q.left - hr.left, y:q.top - hr.top, w:q.width, h:q.height};
       if (r.w < 4 || r.y + r.h < y0 || r.y > y1) return; const L = look(c); if (Component.lkFlat(L)) return;
-      const one = el.getAttribute('data-lumina') === 'tile-poster', u = one ? url(el) : null; if (one && !u) return; list.push({c, L, r, u}); });
+      const one = el.getAttribute('data-lumina') === 'tile-poster', u = one ? url(el) : null; if (one && !u) return; list.push({c, L, r, u, vis:r.y + r.h > v0 && r.y < v0 + H}); });
+    // the tiles on screen first, then outward: they get the atlas's cells first when there are fewer cells than frames
+    const mid = v0 + H / 2; list.sort((a, b) => (b.vis - a.vis) || Math.abs(a.r.y + a.r.h / 2 - mid) - Math.abs(b.r.y + b.r.h / 2 - mid));
     if (!list.length && !this.gsTileGl) { cv.dataset.tiles = '0'; return; }
-    const r0 = this.gsPaint(cv, 'gsTileGl', Component.AT, list, W, ch, y0, () => this.gsTilesSoon()); if (!r0) { cv.dataset.tiles = 'no webgl' + (this.gdErr ? ': ' + this.gdErr : ''); return; }
+    const r0 = this.gsPaint(cv, 'gsTileGl', this.gsAtlas(), list, W, ch, y0, () => this.gsTilesSoon()); if (!r0) { cv.dataset.tiles = cv.dataset.glLost ? 'lost' : 'no webgl' + (this.gdErr ? ': ' + this.gdErr : ''); return; }
     this.gsTileStat = {clips:list.length, frames:r0.frames, ms:+(performance.now() - t0).toFixed(2), top:y0};
-    cv.dataset.tiles = String(list.length); cv.dataset.frames = String(r0.frames); cv.dataset.drawn = String(this.gsTN = (this.gsTN || 0) + 1);
+    cv.dataset.tiles = String(list.length); cv.dataset.frames = String(r0.frames); cv.dataset.dropped = String(r0.dropped); cv.dataset.droppedFrames = String(r0.droppedFrames);
+    cv.dataset.waiting = String(r0.waiting); cv.dataset.evicted = String(r0.evicted); cv.dataset.drawn = String(this.gsTN = (this.gsTN || 0) + 1);
   }
   // Pictures through their looks on canvas cv (its WebGL in this[slot], an atlas of A.w × A.h): each item a clip c, its look L, a box
   // r (in cv's coordinates, from y0, W × ch) and either one picture u (cover) or the clip's eight frames. redraw: when a frame arrives.
@@ -8780,34 +8789,45 @@ void main() {
     // the cell: as wide as the widest frame drawn (a 64 px step), then smaller until the frames on screen fit a quarter over
     let need = 0, tw = 0; list.forEach(({r, u}) => { need += u ? 1 : 8; tw = Math.max(tw, u ? r.w : (r.w - 6) / 4); });
     let cw = Math.max(128, Math.min(1024, Math.ceil(tw * dpr / 64) * 64)); while (cw > 128 && Math.floor(A.w / cw) * Math.floor(A.h / Math.round(cw * 9 / 16)) < need * 1.25) cw -= 64;
-    if (!g.atTex) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, g.vid); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, A.w, A.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); g.atTex = true; }
-    if (!g.at || g.at.cw !== cw) { const chh0 = Math.round(cw * 9 / 16), cols = Math.floor(A.w / cw), N = cols * Math.floor(A.h / chh0);
-      g.at = {cw, ch:chh0, cols, map:new Map(), free:Array.from({length:N}, (_, i) => N - 1 - i), wait:new Set(), tick:0}; }
-    const at = g.at, tick = ++at.tick, cell = url => { const e = at.map.get(url); if (e) { e.used = tick; return e; } if (!at.wait.has(url)) this.gsAtLoad(g, url, redraw); return null; };
+    // the atlas: one texture of A.w × A.h, allocated once per context (its size said on the canvas: data-atlas-bytes)
+    if (!g.atTex) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, g.vid); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, A.w, A.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); g.atTex = true; g.atBytes = A.w * A.h * 4; }
+    cv.dataset.atlasBytes = String(g.atBytes);
+    if (!g.at || g.at.cw !== cw) { const chh0 = Math.round(cw * 9 / 16), cols = Math.floor(A.w / cw), N = cols * Math.floor(A.h / chh0); if (g.at) g.evicted = (g.evicted || 0) + g.at.map.size;
+      g.at = {cw, ch:chh0, cols, map:new Map(), free:Array.from({length:N}, (_, i) => N - 1 - i), bad:new Set(), tick:0}; }
+    // A frame's cell is taken when its load starts: a free one, or else the least recently drawn frame's (never one drawn in this
+    // pass). With none to give, the frame is dropped: its tile shows its plain poster, and the drop is counted (never silent).
+    const at = g.at, tick = ++at.tick; let nDrop = 0, nWait = 0;
+    const cell = url => { const e = at.map.get(url); if (e) { e.used = tick; if (e.ready) return e; nWait++; return null; } if (at.bad.has(url)) return null;
+      let i = at.free.pop(); if (i == null) { let old = null; at.map.forEach((x, k) => { if (x.used < tick && (!old || x.used < old[1].used)) old = [k, x]; }); if (!old) { nDrop++; return null; }
+        at.map.delete(old[0]); i = old[1].i; g.evicted = (g.evicted || 0) + 1; }
+      const ne = {i, used:tick, ready:false, uw:0, uh:0}; at.map.set(url, ne); this.gsAtLoad(g, url, ne, redraw); nWait++; return null; };
     gl.viewport(0, 0, pw, ph); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
-    let frames = 0; const iu = 0.5 / A.w, iv = 0.5 / A.h, CW = at.cw, CH = at.ch;
-    list.forEach(({c, L, r, u}) => {
-      this.lkUni(g, c, L); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, g.vid);
+    let frames = 0, dropped = 0; const iu = 0.5 / A.w, iv = 0.5 / A.h, CW = at.cw, CH = at.ch;
+    list.forEach(({c, L, r, u, vis}) => {
+      this.lkUni(g, c, L); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, g.vid); const d0 = nDrop;
       const quad = (url, x, y, w, h) => { const e = url && cell(url); if (!e) return; const ar = w / h, k = e.uw / e.uh, fu = ar < k ? ar / k : 1, fv = ar > k ? k / ar : 1, cu = e.uw / A.w - 2 * iu, cvv = e.uh / A.h - 2 * iv;
         gl.uniform4f(U('uR'), x / W * 2 - 1, 1 - (y - y0 + h) / ch * 2, w / W * 2, h / ch * 2);
         gl.uniform4f(U('uA'), (e.i % at.cols) * CW / A.w + iu + cu * (1 - fu) / 2, Math.floor(e.i / at.cols) * CH / A.h + iv + cvv * (1 - fv) / 2, cu * fu, cvv * fv);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); frames++; };
-      if (u) return quad(u, r.x, r.y, r.w, r.h);
-      const cw = (r.w - 6) / 4, chh = cw * 9 / 16; for (let i = 0; i < 8; i++) quad(this.gsTileUrl(c, i), r.x + (i % 4) * (cw + 2), r.y + Math.floor(i / 4) * (chh + 2), cw, chh);
+      if (u) quad(u, r.x, r.y, r.w, r.h);
+      else { const cw = (r.w - 6) / 4, chh = cw * 9 / 16; for (let i = 0; i < 8; i++) quad(this.gsTileUrl(c, i), r.x + (i % 4) * (cw + 2), r.y + Math.floor(i / 4) * (chh + 2), cw, chh); }
+      if (nDrop > d0 && vis !== false) dropped++;
     });
-    return {frames};
+    return {frames, dropped, droppedFrames:nDrop, waiting:nWait, evicted:g.evicted || 0};
   }
-  // one frame into g's atlas: decoded once from the tile's own image, drawn at the cell's size or smaller (cover) and put in its cell
-  gsAtLoad(g, url, redraw) {
-    const at = g.at; if (!at || typeof Image === 'undefined') return; at.wait.add(url); const im = new Image();
-    const done = ok => { if (g.at !== at) return; at.wait.delete(url); if (!ok || !g.gl || g.gl.isContextLost()) return; const A = {cw:at.cw, ch:at.ch}, gl = g.gl;
-      let i = at.free.pop(); if (i == null) { let old = null; at.map.forEach((e, k) => { if (e.used < at.tick && (!old || e.used < old[1].used)) old = [k, e]; }); if (!old) return; at.map.delete(old[0]); i = old[1].i; }
-      const sc = this.gsAtC || (this.gsAtC = document.createElement('canvas')); sc.width = A.cw; sc.height = A.ch; const x = sc.getContext('2d');
+  // The atlas's size: Component.AT, or window.luminaSkimAtlas = {w, h} when a test sets it before the page loads (a small one,
+  // to see eviction and the drop-off with a few dozen clips; skim-tiles-many).
+  gsAtlas() { const o = typeof window !== 'undefined' && window.luminaSkimAtlas; return o && o.w >= 128 && o.h >= 72 ? {w:Math.round(o.w), h:Math.round(o.h)} : Component.AT; }
+  // one frame into its cell e of g's atlas: decoded once from the tile's own image, drawn at the cell's size or smaller (cover)
+  gsAtLoad(g, url, e, redraw) {
+    const at = g.at; if (!at || typeof Image === 'undefined') return; const im = new Image();
+    const done = ok => { if (g.at !== at || at.map.get(url) !== e) return; if (!ok || !g.gl || g.gl.isContextLost()) { at.map.delete(url); at.free.push(e.i); if (!ok) at.bad.add(url); return; }
+      const A = {cw:at.cw, ch:at.ch}, gl = g.gl, i = e.i, sc = this.gsAtC || (this.gsAtC = document.createElement('canvas')); sc.width = A.cw; sc.height = A.ch; const x = sc.getContext('2d');
       // never enlarged here (the tile's own picture is enlarged once, by the GPU, as the browser does): a smaller frame fills the cell's corner
       const iw = im.naturalWidth || A.cw, ih = im.naturalHeight || A.ch, k = Math.min(1, Math.max(A.cw / iw, A.ch / ih)), dw = iw * k, dh = ih * k, uw = Math.min(A.cw, Math.round(dw)), uh = Math.min(A.ch, Math.round(dh));
       x.clearRect(0, 0, A.cw, A.ch); x.drawImage(im, (uw - dw) / 2, (uh - dh) / 2, dw, dh);
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, g.vid); gl.texSubImage2D(gl.TEXTURE_2D, 0, (i % at.cols) * A.cw, Math.floor(i / at.cols) * A.ch, gl.RGBA, gl.UNSIGNED_BYTE, sc);
-      at.map.set(url, {i, used:at.tick, uw, uh}); clearTimeout(g.atT); g.atT = setTimeout(redraw, 16); };
+      e.uw = uw; e.uh = uh; e.ready = true; clearTimeout(g.atT); g.atT = setTimeout(redraw, 16); };
     im.onload = () => done(true); im.onerror = () => done(false); im.src = url;
   }
   // The look's uniforms on g's program for clip c (its base, the S-Log3 table at its exposure, look L): gradeRun and the tiles.
