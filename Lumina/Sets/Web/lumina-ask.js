@@ -9,7 +9,7 @@ const PICK={
   stop:['everyone','everybody','candidates','candidate','yet','me','the','from','on','of','and','or','with','in','that','are','were','is','ones','those','these','files','please','to','a','quality','level','levels',
     'give','if','its','takes','pics','none','it\'s','whats','what\'s','for','each','you','can','then','so','i','let','lets','let\'s','subject','subjects','up','them','one','but','it','there','at','put','place','gather','pull','bring','line','rows','make','turn',
     'her','him','his','she','he','they','their','we','us','our','my','mine','your','mark','set','got','get','all of','any','some','just show','see','view','display','want','need','would','like','could','should',
-    'guess','also','anyway','anyways','uh','uhh','um','umm','hmm','er','pls','plz','very','really','kinda','sorta','literally','basically','maybe just'], /* spoken padding (owner-style asks, 2026-12-03): never what the photos show */ /* "make them warmer": make / turn only lead into the look; pronouns and "mark … as a keeper" (2026-12-03) only lead into who */
+    'guess','lemme','let','lets',"let's",'wanna','gonna','gotta','ill',"i'll",'also','anyway','anyways','uh','uhh','um','umm','hmm','er','pls','plz','very','really','kinda','sorta','literally','basically','maybe just'], /* spoken padding (owner-style asks, 2026-12-03): never what the photos show */ /* "make them warmer": make / turn only lead into the look; pronouns and "mark … as a keeper" (2026-12-03) only lead into who */
   not:['not','no','without','except','minus','isn\'t','isnt','aren\'t','arent','never','hide','exclude','skip','toss','ditch','lose','throw out','leave out','pass on',
     'haven\'t','havent','didn\'t','didnt','don\'t','dont','wasn\'t','wasnt','weren\'t','werent','nothing','get rid of','rid of','remove','filter out','take out','cut out','weed out','excluding','other than','apart from','besides','leave off','ignore'],
   scope:[
@@ -1244,7 +1244,7 @@ function parse(text,ctx){ ctx=ctx||{}; const P=parse0(text,ctx,null); if(S||!P.w
   if(P.kinds.includes('live')){ const Q=parse0(String(text)+' ',ctx,null); if(Q.words.length===P.words.length) Q.kinds.forEach((k,j)=>{ if(k==='unknown'&&P.kinds[j]==='live') U.add(j); }); } // a word still being typed counts once it would be unknown finished
   if(!U.size&&!ctx._sigAll) return P;
   const G=sigSpans(P.words,U,!!ctx._sigAll,P.kinds); return G?parse0(text,ctx,G):P; }
-const SHORT={'w/':'with','w/o':'without','w':'with','ppl':'people','peeps':'people','1st':'first','teh':'the','hte':'the','u':'you','ur':'your','pics':'pics','thru':'through'};
+const SHORT={'w/':'with','w/o':'without','w':'with','burts':'bursts','brusts':'bursts','burst':'burst','frist':'first','fisrt':'first','stak':'stack','staks':'stacks','ppl':'people','peeps':'people','1st':'first','teh':'the','hte':'the','u':'you','ur':'your','pics':'pics','thru':'through'};
 function parse0(text,ctx,G){
   ctx=ctx||{}; const raw=String(text||''), open=raw.length>0&&!/\s$/.test(raw);
   const words=raw.toLowerCase().replace(/[,;.!?]+(?=\s|$)/g,' ').replace(/[,;]+/g,' ').replace(/\b(lamp|street) (posts?|lights?)\b/g,(m,a,b)=>a==='lamp'?'lamppost':'streetlights').split(/\s+/).filter(Boolean).flatMap(w=>{ const m=/^(\d+|[a-z]{2,})(and|then)$/.exec(w); return m&&!KNOWN(ctx).has(w)&&(/^\d/.test(m[1])||KNOWN(ctx).has(m[1]))?[m[1],m[2]]:[w]; }) /* a word run into the next: towerand, 2and, itand */.map(w=>SHORT[w]||w) /* w/ eyes open, biggest groups 1st, teh (live-check ask-ship as16, as24) */, toks=[]; let tail='', not=false, or=false, band2=false;
@@ -1586,7 +1586,7 @@ function cvSay(x){ const v=x.v; switch(x.k){ case 'stacks': return v==='open'?'e
 function cvOp(x,ids){ const o={op:x.k}; if(x.k==='zoom'){ if(x.v&&x.v.per) o.per=x.v.per; else o.v=x.v; } else if(x.k==='breaks'){ if(typeof x.v==='number') o.sec=x.v; else if(x.v==='scene') o.sec=0; else o.v=x.v; } else if(x.k==='goto') o.min=x.v; else if(x.k==='export') o.as=x.v; else if(x.k==='move'&&x.v&&typeof x.v==='object') o.to=Object.assign({},x.v); else if(x.v!=null) o.v=x.v;
   if(x.k==='select'&&x.v){ o.row=x.v==='row'?'here':x.v==='rowNext'?'next':'prev'; delete o.v; return o; } /* a row: the cursor's, or one more */
   if(ids&&['stack1','move','join','split','select','photo','export'].includes(x.k)) o.ids=ids.slice(); return o; }
-const CVO=['stacks','stack1','zoom','breaks','goto','move','join','split','select','photo','back','done','export'];
+const CVO=['burstGo','burstPick','stacks','stack1','zoom','breaks','goto','move','join','split','select','photo','back','done','export'];
 
 // ---- statement → ordinary edits ------------------------------------------------------------------
 // ops: view (which photos show), group (rows by), keep / unkeep (ids), look (ids, key, by: a relative move the Edit step solves per photo).
@@ -1616,9 +1616,9 @@ function plan(st,items,ctx){
   if(r.sig){ if(r.sig.rankBy){ xo.unshift({op:'order',by:r.sig.rankBy,dir:'desc'}); xu.unshift({op:'order',restore:true}); } xs.unshift(r.sig.reply); } // attribute words: ordered by the signal (LuminaAsk.rank('sig:…')), the reply line said
   // the burst pass, only when the words say bursts ("go through the bursts", "eyes open first", "bursts with people", "compare this burst"): Sort's own grid on the
   // bursts, or with "compare" / side by side each burst's best three side by side. A find with "one at a time" or "compare" is a temporary view (the tv op), not this.
-  { const BV=A.bv||[];
-    if(BV.length){ const o={op:'bursts',kind:BV.includes('cmp')||A.view==='compare'?'compare':A.view==='strip'?'one':'grid'}; if(BV.includes('eyes')) o.order='eyes'; if(BV.includes('people')) o.only='people';
-      const say=('bursts'+(o.kind==='compare'?' side by side':o.kind==='one'?' one at a time':'')+(o.order?' · eyes open first':'')+(o.only?' · with people':'')).slice(0,40), ti=xo.findIndex(x=>x.op==='tv');
+  { const BV=(A.bv||[]).slice(); if(!S&&!BV.length&&A.each===true&&A.view==='strip'&&(!v||v.k==='show')){ BV.push('go'); BV.v=true; if(A.orderBy==='sharp'){ delete A.orderBy; const oi=xo.findIndex(x=>x.op==='order'); if(oi>=0){ xo.splice(oi,1); const ui=xu.findIndex(x=>x.op==='order'); if(ui>=0) xu.splice(ui,1); const si=xs.findIndex(x=>/^ranked by/.test(x)); if(si>=0) xs.splice(si,1); } } } // bursts one by one: the burst pass (V), not the one-at-a-time view (soft-walk soft-19, 25, 26)
+    if(BV.length){ const o={op:'bursts',kind:BV.includes('cmp')||A.view==='compare'?'compare':A.view==='strip'&&!BV.v?'one':'grid'}; if(BV.includes('eyes')) o.order='eyes'; if(BV.includes('people')) o.only='people';
+      const say=((BV.v?'burst pass':'bursts')+(o.kind==='compare'?' side by side':o.kind==='one'?' one at a time':'')+(o.order?' · eyes open first':'')+(o.only?' · with people':'')).slice(0,40), ti=xo.findIndex(x=>x.op==='tv');
       if(ti>=0){ xo.splice(ti,1,o); const ui=xu.findIndex(x=>x.op==='tv'); if(ui>=0) xu.splice(ui,1,{op:'bursts',kind:null}); const si=xs.indexOf(VIEWSAY[A.view]); if(si>=0) xs.splice(si,1,say); else xs.push(say); }
       else { xo.push(o); xu.push({op:'bursts',kind:null}); xs.push(say); } } }
   const who=st.scope.length?st.scope.map(chipText).join(', '):ctx.view?'these':'everything', n=r.ids.length, photos=k=>k+' photo'+(k===1?'':'s');
@@ -1795,6 +1795,27 @@ function unread(P,done){ const T=(P&&P.toks||[]).filter(t=>t.t!=='space'&&t.t!==
 function clauseSay(st,inherit){ const v=st.verb, w=st.scope.map(chipText); if(inherit&&!w.length&&CHANGE(v)) w.push('these');
   if(v&&v.k!=='show') w.push(v.k==='drop'?(S?'unmark':'un-keep'):v.k==='group'?(v.by==='none'?'one row':phrase({scope:[],verb:v,unknown:[]})):phrase({scope:[],verb:v,unknown:[]}));
   arrSteps(st).forEach(t=>w.push(t)); return w.join(' · ')||'…'; }
+// ---- inside the burst pass (V): the pass's own keys by name, when the page says it is open (ctx.burst = {ids: the frames of the burst at the
+// cursor}; soft-walk 9cce33bc). next one / on to the next burst = ⏎'s move without the aside (burstGo +1), go back one / the one before = ⇧⏎
+// (burstGo −1), keep this one = K (burstPick), keep all three = K on each frame, the sharpest of this burst, compare this burst = C. Anything
+// else goes to the grammar; nothing here sets a burst aside.
+function burstChain(text,items,ctx){
+  const B=ctx&&ctx.burst; if(!B) return null; const ids=(B.ids||[]).map(String), parts=String(text).split(/\s*;\s*|\s*,?\s+then\s+|\s*\.\s+/).map(q=>q.toLowerCase().replace(/[!?.,]+/g,' ').split(/\s+/).map(w=>SHORT[w]||w).filter(w=>w&&!/^(pls|please|plz|now|ok|okay)$/.test(w)).join(' ')).filter(Boolean);
+  if(!parts.length) return null; const ops=[], rep=[]; const by=new Map(items.map(it=>[String(it.id),it]));
+  for(const q of parts){ let m;
+    if(/^(?:(?:on |go |move )?(?:on )?(?:to |onto )?(?:the )?next(?: one| burst| stack)?|next|on to the next(?: one| burst)?)$/.test(q)){ ops.push({op:'burstGo',v:1}); rep.push('the next burst'); continue; }
+    if(/^(?:go )?back(?: one)?$|^(?:the )?(?:one|burst) before(?: this| that)?$|^(?:the |go to the )?(?:previous|last|prior)(?: one| burst)$/.test(q)){ ops.push({op:'burstGo',v:-1}); rep.push('the burst before'); continue; }
+    if(/^keep (?:this|this one|it|that|that one|this photo|this frame)$/.test(q)){ ops.push({op:'burstPick',v:'keep'}); rep.push('keep this photo'); continue; }
+    if((m=/^keep (?:all (?:three|two|four|five|of them|of this burst)|them all|all|the whole burst|this whole burst|every frame|all the frames)$/.exec(q))){ if(!ids.length) return null; ids.forEach(id=>ops.push({op:'burstPick',v:'keep',id})); rep.push('keep all '+ids.length); continue; }
+    if(/^keep the (?:sharpest|best)(?: one)?(?: of (?:this|the) burst| here)?$/.test(q)){ const its=ids.map(id=>by.get(id)).filter(Boolean); if(!its.length) return null; const b=its.slice().sort((x,y)=>(y.sharp||0)-(x.sharp||0))[0]; ops.push({op:'burstPick',v:'keep',id:String(b.id)}); rep.push('keep the sharpest of this burst'); continue; }
+    if(/^(?:not this one|pass on this(?: one)?|drop (?:this|this one|it)|un-?keep (?:this|this one|it))$/.test(q)){ ops.push({op:'burstPick',v:'out'}); rep.push('not kept'); continue; }
+    if(/^(?:why (?:does it say|is it|is this|does this)|is (?:this|this one|this burst|it) (?:blurry|soft|sharp|in focus|out of focus))\b/.test(q)){ const its=ids.map(id=>by.get(id)).filter(Boolean), sh=its.filter(it=>TEST.is(it,'sharp',ctx)), so=its.filter(it=>TEST.is(it,'soft',ctx));
+      const ans=!its.length?'this burst is not measured yet':so.length===its.length?'every frame of this burst reads soft ('+its.length+' of '+its.length+') · K keeps one anyway':sh.length?sh.length+' of '+its.length+' frames read sharp':'focus not measured on this burst yet';
+      const Ps=[parse(q+' ',ctx)]; return {parts:[q],Ps,steps:[],segs:[],skipped:[],st:Ps[0].st,burst:true,plan:{ok:false,done:true,why:ans,ops:[],undo:[],n:0,report:ans}}; } // a question in V: a reply, nothing moves (soft-38, 39)
+    if(/^compare (?:this|this one|this burst|it|them|these)(?: side by side)?$|^(?:this burst |these )?side by side$/.test(q)){ ops.push({op:'bursts',kind:'compare',ids}); rep.push('this burst side by side'); continue; }
+    return null; }
+  const Ps=parts.map(q=>parse(q+' ',ctx)), one={parts,Ps,steps:parts.map((q,i)=>({q,st:Ps[i].st,say:q})),skipped:[],st:Ps[Ps.length-1].st,burst:true};
+  one.plan={ok:true,why:'',ops,undo:ops.map(o=>({op:o.op,restore:true})).reverse(),n:ids.length,report:rep.join(' · ')}; one.segs=[{st:one.st,plan:one.plan}]; return one; }
 // ---- stacks by place and size (Pick; live-check grouping 9cce33bc): "the bursts", "open the third stack", "fold it back", "biggest stacks first",
 // "the bursts; the 2nd of those", "how many stacks?", "which stack is the biggest?". A phrase whose every clause is one of these is read here;
 // anything else goes to the grammar. Questions answer on the line (done: nothing changes); the canvas's own ops open and fold.
@@ -1836,7 +1857,7 @@ function stackChain(text,items,ctx){
   one.segs=[{st:one.st,plan:one.plan}]; return one; }
 function chain(text,items,ctx){
   if(S&&S.chain) return S.chain(text,items,ctx||context(items),{parse,resolve,matches,chipText,dayOf,dateOf}); // a surface whose steps fold its own way (Edit: looks)
-  ctx=ctx||context(items); if(!S){ const K=stackChain(text,items,ctx); if(K&&K.fail){ const P=parse(text,ctx); return {parts:[text],Ps:[P],steps:[],segs:[],skipped:[],st:P.st,plan:{ok:false,why:K.fail,ops:[],undo:[],n:0,report:''}}; } if(K) return K; }
+  ctx=ctx||context(items); if(!S){ const V=burstChain(text,items,ctx); if(V) return V; } if(!S){ const K=stackChain(text,items,ctx); if(K&&K.fail){ const P=parse(text,ctx); return {parts:[text],Ps:[P],steps:[],segs:[],skipped:[],st:P.st,plan:{ok:false,why:K.fail,ops:[],undo:[],n:0,report:''}}; } if(K) return K; }
   let parts=clauses(text), soft=parts.soft||parts.map(()=>false), but=parts.but||parts.map(()=>false); const rd=(q,i,L)=>parse(i<L.length-1||/[.?!]$/.test(q.trim())?q+' ':q,ctx); let Ps=parts.map(rd); const skipped=[]; /* a sentence that ends in . ? ! is finished, not still being typed */
   // a sentence that says nothing the line can do (a question, an aside) is left out and named, when another one does
   { const says=P=>!!P.st.verb||P.st.scope.length>0||Object.keys(P.st.arr||{}).length>0, live=P=>P.toks.some(t=>t.t==='unknown'&&t.live); if(parts.length>1&&Ps.some(says)&&!Ps.some(P=>CHANGE(P.st.verb))){ /* never beside a step that changes the picks: there every word must be read */ const yn=q=>/^\s*(?:is|are|was|were|do|does|did|can|could|will|would|should|has|have|am)\b[^?]*\?\s*$/i.test(q), /* a yes / no question: asked of the photos, not a step */ keep=Ps.map((P,i)=>(says(P)&&!yn(parts[i]))||(i===Ps.length-1&&live(P)&&!yn(parts[i]))); parts.forEach((q,i)=>{ if(!keep[i]&&q.trim()) skipped.push(q.trim()); }); parts=parts.filter((_,i)=>keep[i]); Ps=Ps.filter((_,i)=>keep[i]); soft=soft.filter((_,i)=>keep[i]); } }

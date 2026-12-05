@@ -42,4 +42,15 @@ eq('night and the river too: either, not both',op(run('night and the river too')
 eq('night and the river (no too): both, as before',op(run('night and the river'),'view').ids,['p0','p4','p8']);
 eq('ppl w eyes shut: people with eyes shut',A.parse('ppl w eyes shut',A.context(items)).st.scope.map(c=>c.k+':'+c.v),['has:people','eyes:shut']);
 { const c=run('shopfronts and also crispest on top'); eq('shopfronts and also crispest on top: storefronts, sharpest first, no burst view',[op(c,'view').ids,op(c,'order').by,c.plan.ops.some(o=>o.op==='bursts'||o.op==='tv')],[['p5','p10','p15'],'sharp',false]); }
+// soft-walk: typed asks open the burst pass (V) and, inside it (the page says so: ctx.burst, the frames of the burst at the cursor), map to V's keys
+eq('go thru the bursts / lemme go through the burts / burst pass, eyes open frist: V',['go thru the bursts','lemme go through the burts','burst pass, eyes open frist'].map(q=>op(run(q),'bursts')),[{op:'bursts',kind:'grid'},{op:'bursts',kind:'grid'},{op:'bursts',kind:'grid',order:'eyes'}]);
+eq('bursts pls one by one / bursts, one by one, sharpest first: V, not the one-at-a-time view',['bursts pls one by one','bursts, one by one, sharpest first'].map(q=>run(q).plan.ops.map(o=>o.op+':'+(o.kind||''))),[['bursts:grid'],['bursts:grid']]);
+eq('photos one by one: still the one-at-a-time view',run('photos one by one').plan.ops.some(o=>o.op==='tv'),true);
+{ const V=q=>A.chain(q,items,A.context(items,{burst:{ids:['p9','p10','p11']}})).plan;
+  eq('in V: next one / on to the next burst = burstGo +1; go back one / the one before = −1',['next one','on to the next burst','go back one','the one before'].map(q=>V(q).ops),[[{op:'burstGo',v:1}],[{op:'burstGo',v:1}],[{op:'burstGo',v:-1}],[{op:'burstGo',v:-1}]]);
+  eq('in V: keep this one = K; keep all three = K on each; keep the sharpest of this burst',[V('keep this one').ops,V('keep all three').ops.map(o=>o.id),V('keep the sharpest of this burst').ops],[[{op:'burstPick',v:'keep'}],['p9','p10','p11'],[{op:'burstPick',v:'keep',id:'p11'}]]);
+  eq('in V: compare this burst = C on this burst (a move, never an aside)',V('compare this burst').ops,[{op:'bursts',kind:'compare',ids:['p9','p10','p11']}]);
+  eq('in V: is this burst blurry? a reply, nothing moves',[V('is this burst blurry?').ok,V('is this burst blurry?').done,V('is this burst blurry?').ops.length],[false,true,0]);
+  eq('in V: anything else is the grammar\'s',V('keep the night shots').ops.some(o=>o.op==='burstPick'),false); }
+eq('next one outside V: not a move',run('next one').plan.ops.some(o=>o.op==='burstGo'),false);
 console.log(bad?bad+' FAILED':'all ok'); if(bad) process.exitCode=1;
