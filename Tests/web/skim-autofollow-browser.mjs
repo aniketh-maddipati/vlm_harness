@@ -60,19 +60,21 @@ await p.waitForTimeout(1200);
 const tracks = () => p.evaluate(() => window.__track.filter(x => !x.fix));
 await p.keyboard.press('s');
 const cv = await (await p.$('[data-lumina="viewer-outlines"]')).boundingBox(), at = (fx, fy) => p.mouse.click(cv.x + cv.width * fx, cv.y + cv.height * fy);
-for (let k = 0; k < 20 && !(await p.evaluate(() => /Point at a thing/.test(document.querySelector('[data-lumina="viewer-selections"]')?.innerText || ''))); k++) await p.waitForTimeout(250);
+for (let k = 0; k < 60 && !(await p.evaluate(() => /Point at a thing/.test(document.querySelector('[data-lumina="viewer-selections"]')?.innerText || ''))); k++) await p.waitForTimeout(250);
 // 1. a click, then nothing: following starts by itself, prompted
 await at(0.3, 0.5); await p.waitForTimeout(120);
 ok((await tracks()).length === 0, 'not straight away');
-await p.waitForTimeout(1300);
+// waits on what it checks, up to 10 s (a loaded Mac: the land gate runs four suites at once)
+const until = async (f, n = 40) => { for (let k = 0; k < n; k++) { if (await f()) return true; await p.waitForTimeout(250); } return false; };
+await until(async () => (await tracks()).length >= 1);
 let tr = await tracks();
 ok(tr.length === 1 && tr[0].start && tr[0].start.prompted === true, 'then by itself, prompted: ' + JSON.stringify(tr.map(x => x.start)));
 // 2. on the next clip, quick clicks restart the wait
 await p.keyboard.press('ArrowRight'); await p.waitForTimeout(1500);
-for (let k = 0; k < 20 && !(await p.evaluate(() => /Point at a thing/.test(document.querySelector('[data-lumina="viewer-selections"]')?.innerText || ''))); k++) await p.waitForTimeout(250);
+for (let k = 0; k < 60 && !(await p.evaluate(() => /Point at a thing/.test(document.querySelector('[data-lumina="viewer-selections"]')?.innerText || ''))); k++) await p.waitForTimeout(250);
 await at(0.3, 0.5); await p.waitForTimeout(200); await at(0.8, 0.5); await p.waitForTimeout(200); await at(0.8, 0.2); await p.waitForTimeout(150);
 ok((await tracks()).length === 1, 'clicks in quick succession keep it waiting: ' + (await tracks()).length);
-await p.waitForTimeout(1000);
+await until(async () => (await tracks()).length >= 2);
 tr = await tracks();
 ok(tr.length === 2 && (await p.evaluate(() => window.__prompts)) >= 4, 'one track after the last click: ' + tr.length);
 ok(errs.length === 0, 'no page errors: ' + errs.join(' | '));
