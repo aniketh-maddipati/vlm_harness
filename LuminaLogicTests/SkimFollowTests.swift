@@ -338,4 +338,17 @@ final class SkimFollowTests: XCTestCase {
         XCTAssertFalse(SkimFollow.promptHolds(area: 0.105, last: 0.1, start: 0.05), "grown past twice the clicked one")
         XCTAssertFalse(SkimFollow.promptHolds(area: 0, last: 0.05, start: 0.05))
     }
+
+    /// A frame the prompted segmenter can't outline is never silent: the Follow line says why and how many frames.
+    func testAFailedOutlineSaysWhy() {
+        XCTAssertNil(SkimFollow.promptNote(missed: 0, of: 300, why: nil))
+        XCTAssertEqual(SkimFollow.promptNote(missed: 12, of: 300, why: "the outline model isn’t ready on this Mac"),
+                       "can’t outline · the outline model isn’t ready on this Mac · 12 of 300 frames followed without it")
+        XCTAssertEqual(SkimFollow.promptNote(missed: 3, of: 0, why: ""), "can’t outline · the outline model failed · 3 of 3 frames followed without it")
+        XCTAssertEqual(SkimFollow.promptWhy(error: "Request failed\nunderlying ANE error", model: "ready"), "Request failed")
+        XCTAssertEqual(SkimFollow.promptWhy(error: "x", model: "notReady"), "the outline model isn’t ready on this Mac")
+        XCTAssertEqual(SkimFollow.promptWhy(error: "x", model: "downloading"), "the outline model is still downloading")
+        XCTAssertEqual(SkimFollow.promptWhy(error: "", model: ""), "the outline model failed")
+        XCTAssertEqual(SkimFollow.promptWhy(error: String(repeating: "e", count: 200), model: "ready").count, 80)
+    }
 }

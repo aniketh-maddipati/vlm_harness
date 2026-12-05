@@ -755,6 +755,20 @@ nonisolated final class LookPipeline: @unchecked Sendable {
         return Self.atOriginPlaced(out.cropped(to: rect), after: t)
     }
 
+    // MARK: video bases
+
+    /// A video frame's code values (R'G'B' as code/1023 in the image's numbers, no colour management)
+    /// through its camera's base into the working space (`LookMath.videoBase`), Exposure on scene light.
+    /// The look's other stages then run on it as on a photo, with `ev` 0. Nil when the kernel won't compile.
+    func videoBase(_ img: CIImage, base: LookMath.VideoBase, ev: Double = 0, gains wb: LookMath.RGB = .gray(1), narrow: Bool = true) -> CIImage? {
+        var args: [Any] = [img]
+        for row in base.gamutTo709 { args.append(CIVector(x: row[0], y: row[1], z: row[2], w: 0)) }
+        args.append(CIVector(x: CGFloat(base.mode), y: 0, z: narrow && base.narrowSignal ? 1 : 0, w: LookMath.hlgGreyScale))
+        let e2 = pow(2, ev)
+        args.append(CIVector(x: wb.r * e2, y: wb.g * e2, z: wb.b * e2, w: 0))
+        return kernels.apply("lookVideoBase", extent: img.extent, args)
+    }
+
     // MARK: outputTransform
 
     /// Brought into 0…1 in the working space by the rules' mapper (`LookRules.mapper`): the clamp,

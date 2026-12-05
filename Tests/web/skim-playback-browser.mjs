@@ -87,6 +87,15 @@ ok(x2 != null && Math.abs(x2 - want) < 0.08, 'and the outline is the one at that
 ok(/▶|Play/.test(await p.evaluate(() => document.querySelector('[data-lumina="viewer-play"]')?.innerText || '')), 'the button says Play (▶) again');
 await p.keyboard.press('l'); await p.waitForTimeout(2600);
 ok((await vid()).paused && /▶|Play/.test(await p.evaluate(() => document.querySelector('[data-lumina="viewer-play"]')?.innerText || '')), 'played to its end, the button says Play (▶)');
+// 4. J L shuttle (cu-evals I052): L plays, L again 2×; J back to 1×, J again pauses, J once more steps back a second
+{ const rv = () => p.evaluate(() => { const v = document.querySelector('video'); return v ? {r:v.playbackRate, paused:v.paused, t:v.currentTime} : null; });
+  await p.keyboard.press('l'); await p.waitForTimeout(150); const a = await rv();
+  await p.keyboard.press('l'); await p.waitForTimeout(100); const b2 = await rv();
+  await p.keyboard.press('j'); await p.waitForTimeout(100); const c1 = await rv();
+  await p.keyboard.press('j'); await p.waitForTimeout(200); const d0 = await rv();
+  await p.keyboard.press('j'); await p.waitForTimeout(400); const e0 = await rv();
+  ok(a && !a.paused && a.r === 1 && b2.r === 2 && !b2.paused && c1.r === 1 && !c1.paused, 'L plays, L again 2×, J back to 1×: ' + JSON.stringify([a, b2, c1]));
+  ok(d0.paused && e0.paused && e0.t < d0.t - 0.3, 'J again pauses, J once more steps back: ' + JSON.stringify([d0, e0])); }
 await p.screenshot({path:path.join(T, 'playback.png')});
 ok(errs.length === 0, 'no page errors: ' + errs.join(' | '));
 console.log('screenshot ' + path.join(T, 'playback.png'));
