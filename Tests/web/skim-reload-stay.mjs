@@ -1,6 +1,7 @@
 // Skim never navigates on its own (ingest charter item 1): a reload in place, as the app does it (luminaSkimKeep.take,
 // reload, luminaSkimKeep.reopen answered with the same clips), lands on the same step, clip, level and frame, within
-// 1 s of the page asking for the clips, and reads no clip again whose first frame was already read.
+// 1 s of the page asking for the clips, and reads no clip again whose first frame was already read, nor any frame of a
+// strip that was filled in (I056: ⌘R refilled every clip's detail from 0).
 // Headless Chromium on the Skim web preview with a stand-in host store (as the app's, so ⌘R's rules apply).
 //
 //   node Tests/web/skim-reload-stay.mjs [--clips DIR] [--json]
@@ -39,7 +40,7 @@ const until = async (fn, ms, what, arg) => {
 };
 const view = () => page.evaluate(() => {
   const k = JSON.parse(window.luminaSkimKeep.take() || 'null') || {}, v = window.luminaSkimView ? window.luminaSkimView() : {};
-  return {step: k.step, lv: k.lv, cur: k.cur, gi: k.gi, vt: k.vt == null ? null : Math.round(k.vt * 100) / 100, rt: k.rt == null ? null : Math.round(k.rt * 100) / 100, reads: window.luminaSkimReads ? window.luminaSkimReads.n : null, ...v};
+  return {step: k.step, lv: k.lv, cur: k.cur, gi: k.gi, vt: k.vt == null ? null : Math.round(k.vt * 100) / 100, rt: k.rt == null ? null : Math.round(k.rt * 100) / 100, reads: window.luminaSkimReads ? window.luminaSkimReads.n : null, strip: window.luminaSkimReads ? window.luminaSkimReads.strip || 0 : null, ...v};
 });
 const out = {cases: []};
 let fail = 0;
@@ -49,6 +50,9 @@ try {
   await page.setInputFiles('input[type=file]', clipsDir);
   await until(() => { try { const c = JSON.parse(localStorage.getItem('lumina-skim:clock') || '[]')[0]; return !!(c && c.done != null); } catch (e) { return false; } }, 90000, 'the clips to be read');
   await until(() => document.querySelectorAll('[data-gi]').length > 0, 10000, 'clip tiles');
+  // every clip's strip filled in (the quiet fill), so a reload has a whole strip per clip to keep
+  await until(() => { const v = window.luminaSkimView(); return v.n > 0 && v.full === v.n; }, 90000, 'every strip filled in');
+  await wait(1800);   // past the poster batch (1.5 s)
   const reload = async (name, setup, noFiles) => {
     await setup();
     await wait(400);
@@ -64,10 +68,11 @@ try {
     await wait(2500);   // past the first pass's end: anything that moves the view when the reading finishes has run
     const after = await view();
     const same = ['step', 'lv', 'cur', 'gi', 'vt', 'rt'].filter(k => before[k] !== after[k] && !(k.endsWith('t') && before[k] != null && after[k] != null && Math.abs(before[k] - after[k]) < 0.05));
-    const ok = !same.length && before.step && after.reads === 0 && t1 - t0 <= BACK_MS;
+    // a sample card's frames are drawn, not read: only real clips count their strip frames
+    const ok = !same.length && before.step && after.reads === 0 && (noFiles || after.strip === 0) && t1 - t0 <= BACK_MS;
     if (!ok) fail++;
-    out.cases.push({name, ok, backMs: t1 - t0, reads: after.reads, before, after, moved: same});
-    console.log(`${ok ? 'PASS' : 'FAIL'}  ${name.padEnd(16)} back ${t1 - t0} ms · clips read again ${after.reads} · ${same.length ? 'moved: ' + same.map(k => k + ' ' + before[k] + ' → ' + after[k]).join(', ') : 'same view'}`);
+    out.cases.push({name, ok, backMs: t1 - t0, reads: after.reads, strip: after.strip, before, after, moved: same});
+    console.log(`${ok ? 'PASS' : 'FAIL'}  ${name.padEnd(16)} back ${t1 - t0} ms · clips read again ${after.reads} · strip frames read again ${noFiles ? '–' : after.strip} · ${same.length ? 'moved: ' + same.map(k => k + ' ' + before[k] + ' → ' + after[k]).join(', ') : 'same view'}`);
   };
   await reload('sort', async () => { await page.mouse.click(2, 600); });
   await reload('viewer frame', async () => {
