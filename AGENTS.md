@@ -93,6 +93,8 @@ node Tests/web/chrome-hide.mjs              # Stills: the bottom chrome while cu
 node Tests/web/canvas-ops.mjs               # Stills: window.luminaCanvas (the ask line's view / group ops on Pick's own rows): inert at home, slides, esc steps back, ⇧esc home, home is the page as it was
 node Tests/web/ask-canvas.mjs               # Stills: typed asks drive the canvas as the click / key does (stacks open / fold, zoom, N per row, time breaks, go to a time, moves, group / ungroup, select, back): same state, one ⌘Z
 node Tests/web/burst-compare.mjs            # Stills: the burst pass (V, or "go through the bursts, eyes open first"): best three side by side, the pick marked, faces close up (lumina.faces → SetsFaces), K / R / ⏎ / ⇧⏎ / esc, one ⌘Z each, ⏎ → next burst drawn p50 / p95 ≤ 100 ms
+node Tests/web/people-age.mjs               # Stills (Debug): people by age (lumina.ages → SetsAskAges, Qwen3-VL on the loopback): "aunts and uncles", "grandparents", "the kids" read against the shoot's own young cohort (LuminaAsk.cohort), the canvas in tiers (sure, maybe, the rest), nothing hidden, one ⌘Z; numbers: Tools/peopleage/REPORT.md
+node Tests/web/people-who.mjs               # Stills (Debug): who's who (lumina.people → SetsAskPeople, Vision feature prints, PeopleMatch): the card asks for the bride, the groom and anyone important (drop, choose, this photo, AirDrop), names kept in shoots/<id>/people.json, "the bride's family" / "the couple" in tiers, "aunts and uncles" read against the couple's own ages, nothing hidden, esc, one ⌘Z each
 node Tests/web/series-eyes.mjs              # Stills (Debug): Sort opens folded (neighbours ≤ 10 s that look alike to lumina.near, the pick on top), every photo's eyes from the read on (lumina.facesFill → SetsFaces.fill, held while keys are pressed), eyes shut never on top; Release unchanged
 node Tests/web/signals-release.mjs          # Stills (Release): lumina.signals / query ship (signals: true from the host), first pass measures every photo on the Mac, tiles carry its words, S ranks by its focus; no Debug-only op
 node Tests/web/faces-pick.mjs               # Stills (Debug): the eyes pass's faces go on the shoot's list and the shoot is built again: a burst's pick leaves eyes shut for the best face (the core's ranking), rows and ids stay, an open stack waits until closed, the cursor follows to the new cover
@@ -298,7 +300,7 @@ after: the gate is fast, the full checks run right after and revert what they br
   overnight sleep stretched every limit 3 to 15 times (`LUMINA_GUARD_AWAKE=0` leaves sleep alone).
 - **One suite set on the Mac at a time** (2026-12-04): `web_suites.sh` runs under `test_guard --suites`, one shared lock for
   land gates, verify and every worker's own run; a second set waits (`LUMINA_SUITES_WAIT`, default 1 h; a gate 15 min), and
-  above a 1-min load of 8 a set runs two browsers at once. A landing holds the slot at most 45 min, a waiter waits 60.
+  at a 1-min load of 20 or more a set runs two browsers at once. Land batches have two lanes (`land_batch.lane`): video (land/…, branches naming video) and the rest. A landing holds the slot at most 45 min, a waiter waits 60.
   A gate red that ran out of time again alone is reported, never blamed on a branch.
 - **Verify, then revert:** every hot/dev move runs `Scripts/verify.py` (`web_suites.sh --all`, the XCTest classes the range
   picks). A new red is re-run once (a flake only reported), bisected over hot/dev's tips to its landing, and that landing is

@@ -889,35 +889,40 @@
   {
    "q": "put all the people on top and non people below",
    "want": {
-    "say": "with people( ·)? \\d+ (/|·) the rest"
+    "say": "with people( ·)? \\d+ (/|·) the rest",
+    "step": "bands"
    },
    "kind": "flex"
   },
   {
    "q": "people first, then the rest",
    "want": {
-    "say": "with people( ·)? \\d+ (/|·) the rest"
+    "say": "with people( ·)? \\d+ (/|·) the rest",
+    "step": "bands"
    },
    "kind": "flex"
   },
   {
    "q": "split by people",
    "want": {
-    "say": "with people( ·)? \\d+ (/|·) the rest"
+    "say": "with people( ·)? \\d+ (/|·) the rest",
+    "step": "bands"
    },
    "kind": "flex"
   },
   {
    "q": "separate people from the rest",
    "want": {
-    "say": "with people( ·)? \\d+ (/|·) the rest"
+    "say": "with people( ·)? \\d+ (/|·) the rest",
+    "step": "bands"
    },
    "kind": "flex"
   },
   {
    "q": "people at the bottom",
    "want": {
-    "say": "the rest( ·)? \\d+ (/|·) with people"
+    "say": "the rest( ·)? \\d+ (/|·) with people",
+    "step": "bands"
    },
    "kind": "flex"
   },

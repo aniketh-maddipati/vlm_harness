@@ -1,11 +1,11 @@
 // Outlines in the Skim Viewer (O): the web preview build in headless Chromium over clips made here with ffmpeg,
 // with a stand-in for the app's lumina.video.masks (the bridge's skimMasks) that answers a disc in the middle of
 // the frame, the subject, and the rest of the frame. Bounded (LUMINA_WEB_LIMIT, 180 s).
-//   1. Without lumina.video.masks (Safari, Chrome) there is no Outlines switch and O does nothing.
-//   2. O reads the frame on show once: a JPEG of it goes to masks, and the chips say what is there.
+//   1. Without lumina.video.masks (Safari, Chrome) there is no Outlines switch and S does nothing.
+//   2. S reads the frame on show once: a JPEG of it goes to masks, and the chips say what is there.
 //   3. The pointer holds the frame while outlines are on and names the shape under it; a click on the disc chooses
 //      the subject, a click beside it the background alone, ⇧-click adds, ⌥-click takes away, a chip turns one on and
-//      off. Scroll on the picture grows the chosen edge, ⇧-scroll softens it; esc lets the draft go. O again puts
+//      off. Scroll on the picture grows the chosen edge, ⇧-scroll softens it; esc lets the draft go. S again puts
 //      them away.
 //
 //   node Tests/web/skim-outlines-browser.mjs        # needs ffmpeg and Playwright's Chromium
@@ -49,15 +49,15 @@ const pressed = p => p.evaluate(() => [...document.querySelectorAll('[data-ol]')
   const {b, p, errs} = await open(false);
   ok(!!(await p.$('[data-lumina="viewer-top"]')), 'the Viewer is open');
   ok(!(await p.$('[data-lumina="outlines"]')), 'no Outlines switch without the app');
-  await p.keyboard.press('o'); await p.waitForTimeout(400);
-  ok(!(await p.$('[data-lumina="viewer-outlines"]')) && !(await p.$('[data-lumina="viewer-selections"]')), 'O does nothing');
+  await p.keyboard.press('s'); await p.waitForTimeout(400);
+  ok(!(await p.$('[data-lumina="viewer-outlines"]')) && !(await p.$('[data-lumina="viewer-selections"]')), 'S does nothing');
   ok(errs.length === 0, 'no page errors: ' + errs.join(' | '));
   await b.close();
 }
 { // 2, 3. the app's way
   const {b, p, errs} = await open(true);
   ok(!!(await p.$('[data-lumina="outlines"]')), 'the Outlines switch is there');
-  await p.keyboard.press('o');
+  await p.keyboard.press('s');
   for (let k = 0; k < 20 && !/click a shape/.test(await say(p)); k++) await p.waitForTimeout(250);
   ok(/click a shape to choose it/.test(await say(p)), 'the line under the picture: ' + JSON.stringify(await say(p)));
   ok(await pressed(p) === 'subject:false background:false', 'one chip per shape: ' + await pressed(p));
@@ -100,8 +100,8 @@ const pressed = p => p.evaluate(() => [...document.querySelectorAll('[data-ol]')
   ok(await pressed(p) === 'subject:false background:false' && !/edge/.test(await say(p)), 'esc lets the draft go: ' + await pressed(p) + ' ' + JSON.stringify(await say(p)));
   ok(await tc() === t0, 'the frame never moved: ' + await tc());
   ok(await p.evaluate(() => window.__asks.length) === 1, 'nothing was read again');
-  await p.keyboard.press('o'); await p.waitForTimeout(400);
-  ok(!(await p.$('[data-lumina="viewer-outlines"]')), 'O again puts them away');
+  await p.keyboard.press('s'); await p.waitForTimeout(400);
+  ok(!(await p.$('[data-lumina="viewer-outlines"]')), 'S again puts them away');
   ok(errs.length === 0, 'no page errors: ' + errs.join(' | '));
   console.log('screenshot ' + path.join(T, 'outlines.png'));
   await b.close();
