@@ -557,7 +557,8 @@ html :focus:not(:focus-visible){outline:none!important}
           <sc-if value="{{ stOn }}" hint-placeholder-val="{{ false }}"><span data-lumina="reel-steady" role="radiogroup" aria-label="Steady" title="{{ stTip }}" style="display:inline-flex;align-items:center;gap:4px;white-space:nowrap"><span style="color:#9A958D;margin-right:2px">Steady</span><sc-for list="{{ stModes }}" as="sm" hint-placeholder-count="3"><button type="button" role="radio" data-lumina="{{ sm.dl }}" aria-checked="{{ sm.on }}" onClick="{{ sm.go }}" style="display:inline-flex;align-items:center;height:28px;padding:0 10px;border-radius:6px;border:0;margin:0;font:inherit;font-size:13px;cursor:pointer;-webkit-appearance:none;appearance:none;background:{{ sm.bg }};color:{{ sm.fg }}">{{ sm.t }}</button></sc-for><span data-lumina="reel-steady-say" style="color:{{ stSayC }};font-variant-numeric:tabular-nums;margin-left:4px">{{ stSay }}</span></span></sc-if>
           <span data-lumina="reel-music" style="color:#9A958D;white-space:nowrap">{{ rlMuSay }}</span>
           <sc-if value="{{ rlSnapOn }}" hint-placeholder-val="{{ false }}"><button type="button" role="switch" data-lumina="reel-snap" aria-checked="{{ rlSnapA }}" title="Each shot ends on the beat nearest its out point · B" onClick="{{ rlSnapGo }}" style="display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;border-radius:6px;border:0;margin:0;font:inherit;font-size:13px;cursor:pointer;-webkit-appearance:none;appearance:none;background:{{ rlSnapBg }};color:{{ rlSnapFg }}">On the beat</button></sc-if>
-          <button type="button" data-lumina="reel-music-pick" onClick="{{ rlMuGo }}" style="display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;border-radius:6px;border:0;margin:0;font:inherit;font-size:13px;cursor:pointer;-webkit-appearance:none;appearance:none;background:rgba(239,236,230,0.06);color:#B8B3AB">{{ rlMuT }}</button>
+          <sc-if value="{{ rlMuOffOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="reel-music-off" onClick="{{ rlMuOffGo }}" style="display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;border-radius:6px;border:0;margin:0;font:inherit;font-size:13px;cursor:pointer;-webkit-appearance:none;appearance:none;background:rgba(239,236,230,0.06);color:#B8B3AB">{{ rlMuOffT }}</button></sc-if>
+          <button type="button" data-lumina="reel-music-pick" title="A song under the lane on show (a song file dropped on a lane goes under that lane)" onClick="{{ rlMuGo }}" style="display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;border-radius:6px;border:0;margin:0;font:inherit;font-size:13px;cursor:pointer;-webkit-appearance:none;appearance:none;background:rgba(239,236,230,0.06);color:#B8B3AB">{{ rlMuT }}</button>
           <sc-if value="{{ rlRenderOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="reel-render" title="{{ rlRenderTip }}" onClick="{{ rlRenderGo }}" style="display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;border-radius:6px;border:0;margin:0;font:inherit;font-size:13px;cursor:pointer;-webkit-appearance:none;appearance:none;background:#FFD27A;color:#1E1D1B;font-weight:700">{{ rlRenderT }}</button></sc-if>
           <sc-if value="{{ rlSyncOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="reel-sync" title="Each camera's clock set from the sound it shares with the phone" onClick="{{ rlSyncGo }}" style="display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;border-radius:6px;border:0;margin:0;font:inherit;font-size:13px;cursor:pointer;-webkit-appearance:none;appearance:none;background:rgba(239,236,230,0.06);color:#B8B3AB">{{ rlSyncT }}</button></sc-if>
         </div>
@@ -566,6 +567,8 @@ html :focus:not(:focus-visible){outline:none!important}
         <div data-lumina="reel-cuts" style="flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;font-size:13px">
           <sc-if value="{{ rlCutsOn }}" hint-placeholder-val="{{ false }}"><div role="radiogroup" aria-label="Cuts" style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{ rlCuts }}" as="cu" hint-placeholder-count="2"><button type="button" role="radio" aria-checked="{{ cu.on }}" data-cut="{{ cu.k }}" data-lumina="reel-cut" data-drop="{{ cu.dropOn }}" title="{{ cu.tip }}" onClick="{{ cu.go }}" draggable="{{ cu.drag }}" onDragStart="{{ cu.start }}" onDragOver="{{ cu.over }}" onDragLeave="{{ cu.leave }}" onDrop="{{ cu.drop }}" onDragEnd="{{ cu.end }}" style="box-shadow:{{ cu.ring }};display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;border-radius:6px;border:0;margin:0;font:inherit;font-size:13px;cursor:pointer;-webkit-appearance:none;appearance:none;font-variant-numeric:tabular-nums;background:{{ cu.bg }};color:{{ cu.fg }}">{{ cu.t }}</button></sc-for></div></sc-if>
           <sc-if value="{{ rlVarOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="reel-variant" title="A copy of the cut on show to change on the Reel · V" onClick="{{ rlVarGo }}" style="display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;border-radius:6px;border:0;margin:0;font:inherit;font-size:13px;cursor:pointer;-webkit-appearance:none;appearance:none;background:rgba(239,236,230,0.06);color:#B8B3AB">+ Variant<span class="lm-key">V</span></button></sc-if>
+          <sc-if value="{{ rlPinOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="reel-pin" title="The shot under the playhead keeps whole bars when the lane gets another song · P (⇧P unpins)" onClick="{{ rlPinGo }}" style="display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;border-radius:6px;border:0;margin:0;font:inherit;font-size:13px;cursor:pointer;-webkit-appearance:none;appearance:none;background:rgba(239,236,230,0.06);color:#B8B3AB">Pin to bars</button></sc-if>
+          <sc-if value="{{ rlTourOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="reel-tour" title="Every lane plays in turn from the playhead, for the loop (I O) or 8 s · ⌥Space" onClick="{{ rlTourGo }}" style="display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;border-radius:6px;border:0;margin:0;font:inherit;font-size:13px;cursor:pointer;-webkit-appearance:none;appearance:none;background:rgba(239,236,230,0.06);color:#B8B3AB">{{ rlTourT }}</button></sc-if>
           <sc-if value="{{ rlFoldOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="reel-fold" title="Keep this cut; the other variants fold away" onClick="{{ rlFoldGo }}" style="display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;border-radius:6px;border:0;margin:0;font:inherit;font-size:13px;cursor:pointer;-webkit-appearance:none;appearance:none;background:rgba(255,210,122,0.14);color:#FFD27A">{{ rlFoldT }}</button></sc-if>
           <sc-if value="{{ rlUnfoldOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="reel-unfold" onClick="{{ rlUnfoldGo }}" style="display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;border-radius:6px;border:0;margin:0;font:inherit;font-size:13px;cursor:pointer;-webkit-appearance:none;appearance:none;background:rgba(239,236,230,0.06);color:#B8B3AB">Unfold</button></sc-if>
           <span data-lumina="reel-cut-keys" style="color:#9A958D;font-size:12px">{{ rlCutKeys }}</span>
@@ -574,10 +577,33 @@ html :focus:not(:focus-visible){outline:none!important}
           <input ref="{{ rlAskRef }}" type="text" data-lumina="reel-ask" aria-label="Ask the cut" placeholder="Ask the cut · “the elk, then the river at golden hour” · “try it with song B” · / here, ⏎ shows it, ⏎ again keeps it" onKeyDown="{{ rlAskKey }}" style="flex:1 1 auto;min-width:0;height:30px;padding:0 10px;border-radius:6px;border:0;margin:0;font:inherit;font-size:13px;background:rgba(239,236,230,0.06);color:#EFECE6;outline:none;box-shadow:inset 0 0 0 1px rgba(239,236,230,0.12)"></input>
           <span data-lumina="reel-ask-say" data-live="{{ rlAskLive }}" style="flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:{{ rlAskC }}">{{ rlAskSay }}</span>
         </div>
-        <div data-lumina="reel-strip" role="slider" tabindex="-1" aria-label="Position in the reel" onPointerDown="{{ rlDown }}" onPointerMove="{{ rlMove }}" onPointerUp="{{ rlUp }}" onPointerCancel="{{ rlUp }}" style="flex:none;position:relative;height:{{ rlH }}px;touch-action:none;user-select:none;-webkit-user-select:none;outline:none;cursor:pointer">
+        <div data-lumina="reel-strip" role="slider" tabindex="-1" aria-label="Position in the reel" onDragOver="{{ rlDragOver }}" onDrop="{{ rlDropIn }}" onPointerDown="{{ rlDown }}" onPointerMove="{{ rlMove }}" onPointerUp="{{ rlUp }}" onPointerCancel="{{ rlUp }}" onPointerEnter="{{ zBandIn }}" onPointerLeave="{{ zBandOut }}" style="flex:none;position:relative;height:{{ rlH }}px;touch-action:none;user-select:none;-webkit-user-select:none;outline:{{ zBandOl }};outline-offset:-1px;cursor:pointer">
           <canvas ref="{{ rlCvRef }}" data-lumina="reel-band" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"></canvas>
           <div ref="{{ rlPhRef }}" data-lumina="reel-head" style="position:absolute;top:0;bottom:0;left:0;width:2px;margin-left:-1px;background:#EFECE6;pointer-events:none"></div>
         </div>
+        <sc-if value="{{ trNone }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="track-none" onClick="{{ trNoneGo }}" style="flex:none;box-sizing:border-box;margin:0;font:inherit;-webkit-appearance:none;appearance:none;height:44px;border-radius:6px;border:1px dashed rgba(239,236,230,0.22);background:transparent;color:#9A958D;font-size:13px;cursor:pointer;text-align:left;padding:0 14px">{{ trNoneT }}</button></sc-if>
+        <sc-if value="{{ trOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="reel-track" style="flex:none;display:flex;flex-direction:column;gap:6px;font-size:12px">
+          <div data-lumina="track-bar" style="display:flex;align-items:center;gap:8px 12px;color:#9A958D;white-space:nowrap;overflow:hidden">
+            <span data-lumina="track-name" style="color:#EFECE6;font-size:13px;overflow:hidden;text-overflow:ellipsis">{{ trName }}</span>
+            <span style="color:#9A958D">{{ trCh }}</span>
+            <span ref="{{ trAtRef }}" data-lumina="track-at" style="font-variant-numeric:tabular-nums"></span>
+            <sc-if value="{{ trSelOn }}" hint-placeholder-val="{{ false }}"><span data-lumina="track-sel" style="color:#FFD27A;font-variant-numeric:tabular-nums">{{ trSelT }}</span></sc-if>
+            <sc-if value="{{ trFixOn }}" hint-placeholder-val="{{ false }}"><span data-lumina="track-fix" style="color:#FFD27A">{{ trFixT }}</span><button type="button" data-lumina="track-fix-clear" title="Back to the beats the page found for this song · ⇧B" onClick="{{ trFixGo }}" style="flex:none;display:inline-flex;align-items:center;height:28px;padding:0 10px;border-radius:6px;border:0;margin:0;font:inherit;font-size:12px;cursor:pointer;-webkit-appearance:none;appearance:none;background:rgba(239,236,230,0.06);color:#B8B3AB">Use the found beats</button><button type="button" data-lumina="track-fix-save" title="This song's beats as a file for the beat test set" onClick="{{ trFixSaveGo }}" style="flex:none;display:inline-flex;align-items:center;height:28px;padding:0 10px;border-radius:6px;border:0;margin:0;font:inherit;font-size:12px;cursor:pointer;-webkit-appearance:none;appearance:none;background:rgba(239,236,230,0.06);color:#B8B3AB">Save answer key…</button></sc-if>
+            <span data-lumina="track-keys" style="margin-left:auto;overflow:hidden;text-overflow:ellipsis">{{ trKeys }}</span>
+            <button type="button" data-lumina="track-zoom-out" aria-label="Zoom out" title="Zoom out · − with the pointer on the song" onClick="{{ trOutGo }}" style="flex:none;display:inline-flex;align-items:center;justify-content:center;height:28px;width:32px;padding:0;border-radius:6px;border:0;margin:0;font:inherit;font-size:14px;cursor:pointer;-webkit-appearance:none;appearance:none;background:rgba(239,236,230,0.06);color:#B8B3AB">−</button>
+            <span ref="{{ trSpanRef }}" data-lumina="track-span" style="flex:none;min-width:84px;text-align:center;font-variant-numeric:tabular-nums"></span>
+            <button type="button" data-lumina="track-zoom-in" aria-label="Zoom in" title="Zoom in · = with the pointer on the song" onClick="{{ trInGo }}" style="flex:none;display:inline-flex;align-items:center;justify-content:center;height:28px;width:32px;padding:0;border-radius:6px;border:0;margin:0;font:inherit;font-size:14px;cursor:pointer;-webkit-appearance:none;appearance:none;background:rgba(239,236,230,0.06);color:#B8B3AB">+</button>
+            <button type="button" data-lumina="track-fit" title="The whole song · 0 with the pointer on the song" onClick="{{ trFitGo }}" style="flex:none;display:inline-flex;align-items:center;height:28px;padding:0 12px;border-radius:6px;border:0;margin:0;font:inherit;font-size:12px;cursor:pointer;-webkit-appearance:none;appearance:none;background:rgba(239,236,230,0.06);color:#B8B3AB">Fit</button>
+          </div>
+          <div ref="{{ trWrapRef }}" data-lumina="track-wave" role="slider" tabindex="-1" aria-label="The music under this cut: drag to hear it" onPointerDown="{{ trDown }}" onPointerMove="{{ trMove }}" onPointerUp="{{ trUp }}" onPointerCancel="{{ trUp }}" onPointerEnter="{{ zSongIn }}" onPointerLeave="{{ zSongOut }}" style="position:relative;height:{{ trH }}px;border-radius:6px;overflow:hidden;background:#1B1A19;touch-action:none;user-select:none;-webkit-user-select:none;outline:{{ zSongOl }};outline-offset:-1px;cursor:text">
+            <canvas ref="{{ trCvRef }}" data-lumina="track-canvas" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"></canvas>
+            <div ref="{{ trPhRef }}" data-lumina="track-head" style="position:absolute;top:0;bottom:0;left:0;width:2px;margin-left:-1px;background:#EFECE6;pointer-events:none"></div>
+          </div>
+          <div data-lumina="track-rows" role="group" aria-label="Rows under the waveform" style="display:flex;flex-wrap:wrap;align-items:center;gap:6px">
+            <span style="color:#9A958D;margin-right:2px">Rows</span>
+            <sc-for list="{{ trRows }}" as="tw" hint-placeholder-count="6"><button type="button" role="switch" aria-checked="{{ tw.on }}" data-row="{{ tw.id }}" data-lumina="track-row" title="{{ tw.tip }}" onClick="{{ tw.go }}" style="display:inline-flex;align-items:center;height:28px;padding:0 10px;border-radius:6px;border:0;margin:0;font:inherit;font-size:12px;cursor:pointer;-webkit-appearance:none;appearance:none;background:{{ tw.bg }};color:{{ tw.fg }}">{{ tw.t }}</button></sc-for>
+          </div>
+        </div></sc-if>
         <audio ref="{{ rlAuRef }}" data-lumina="reel-audio" preload="auto"></audio>
         <input ref="{{ rlMuRef }}" type="file" data-lumina="reel-music-input" accept="audio/*,.mp3,.m4a,.wav,.aif,.aiff,.aac,.flac" onChange="{{ rlMuIn }}" style="display:none"></input>
       </div>
@@ -1667,9 +1693,10 @@ class Component extends DCLogic {
       return {step:this.state.step, fx:this.state.fx, vt:this.viewT(), rt:this.rlT || 0, n:C.length, full:C.filter(c => all.every(i => c.frames[i])).length}; };
     window.luminaSkimReads = window.luminaSkimReads || {n:0};
     // luminaSkimDebug() reports; luminaSkimDebug('panel') also opens the Working memory panel, luminaSkimDebug('off') hides it again, luminaSkimDebug('colour') saves the colour check frames, luminaSkimDebug('heat', 0…3) and luminaSkimDebug('memory', 0…2) pretend the Mac is warm or short of memory.
+    window.luminaSkimTruth = {all:() => { const o = {}; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.indexOf(Component.TRUTH) === 0) o[k.slice(Component.TRUTH.length)] = JSON.parse(localStorage.getItem(k)); } } catch (x) {} return o; }};
     // the Reel's canvas ops (SK_OPS), the same seam as Photos' window.luminaCanvas: do / can / preview / ops / run (one ⌘Z) / back / home / state
     window.luminaCanvas = {do:o => this.skOp(o || {}), can:o => this.skCan(o || {}), preview:o => this.skPreview(o || {}), ops:() => this.skOps(), run:ops => this.skRun(ops), back:() => this.skBack(false), home:() => this.skBack(true), state:() => this.skState()};
-    window.luminaSkimDebug = (what, n) => { if (what === 'ask') return {ms:this.tlMs == null ? null : this.tlMs, prev:!!this.tlPrev, say:this.rlAskSay || ''}; if (what === 'band') { const cv = this.rlCv, r = cv && cv.getBoundingClientRect(); const mu = this.rlMu, zs = (this.rlZms || []).slice().sort((a, b) => a - b); return {t0:this.rlT0v || 0, z:this.rlZ || 1, zp95:zs.length ? zs[Math.min(zs.length - 1, Math.floor(zs.length * 0.95))] : null, zn:zs.length, lay:this.rlLay, lane:this.rlLane || 0, L:this.rlSpanL, song:mu ? mu.name : null, bars:mu && mu.beats ? mu.beats.filter((_, i) => i % 4 === 0).map(b => b - (mu.off || 0)).filter(b => b > 0) : [], box:r ? {x:r.left, y:r.top, w:r.width, h:r.height} : null, t:this.rlT || 0, S:(this.rlS || []).map(s => ({id:s.id, a:s.a, b:s.b, at:s.at, len:s.len}))}; } if (what === 'edit') { const a = (this.edMs || []).slice().sort((x, y) => x - y); return {n:a.length, p95:a.length ? a[Math.min(a.length - 1, Math.floor(a.length * 0.95))] : null, max:a.length ? a[a.length - 1] : null, live:!!this.edLive, drag:this.edDrag ? this.edDrag.g : null}; } if (what === 'cut') { this.stmtLoad(); const K = id => this.byId[id] ? this.clipKey(this.byId[id]) : null; return {cur:this.rlLane || 0, lanes:Component.cutOut(this.cutV, K), text:this.stmtText()}; } if (what === 'rangesSet' && n && typeof n === 'object') { this.rangesPut({...n}); return true; } if (what === 'ranges') return this.ranges(); if (what === 'usable') return this.d && this.d.clips ? this.d.clips.map(c => ({id:c.id, name:c.name, dur:c.dur, ...(Component.usable(c) || {in:null, out:null, why:'not measured', kind:null})})) : null; if (what === 'marks') return {...this.state.marks}; if (what === 'takes') return {...this.takesNow(), accidental:this.accidentalIds().map(id => ({id, name:(this.byId[id] || {}).name, why:Component.accidental(this.byId[id])}))}; if (what === 'facts') return this.d && this.d.clips ? this.d.clips.map(c => ({id:c.id, name:c.name, t:c.t, dur:c.dur, fps:c.fps, w:c.w, h:c.h, bytes:c.bytes, col:c.col || null, facts:c.facts || null, px:c._px || null, gap:this.gapBy ? this.gapBy[c.id] : null})) : null; if (what === 'shake') return this.d && this.d.clips ? this.d.clips.map(c => ({name:c.name, motion:(c.facts || {}).motion || null, shake:(c.facts || {}).shake || null})) : null; if (what === 'series') return this.readSeries(this.d && this.d.clips ? this.d.clips[n | 0] : null).then(S => S && S.state === 'ready' ? {...S, samples:Component.serSamples(S)} : S); if (what === 'panel') this.setState({dbg:true, memOn:true}); else if (what === 'off') this.setState({dbg:false, memOn:false}); else if (what === 'colour') this.colourCheck(); else if (what === 'heat') { this.simHeat = Math.max(0, Math.min(3, n | 0)); this.setState(s => ({tick:(s.tick || 0) + 1})); } else if (what === 'memory') { this.simMem = Math.max(0, Math.min(2, n | 0)); this.shed(this.simMem); this.setState(s => ({tick:(s.tick || 0) + 1})); } return {thumbs:this.thumbs.stats(), clips:this.d ? this.d.clips.length : 0, withCover:this.d ? this.d.clips.filter(c => c.frames && c.frames[this.firstIdx()]).length : 0}; };
+    window.luminaSkimDebug = (what, n) => { if (what === 'track') return this.trDebug(); if (what === 'ask') return {ms:this.tlMs == null ? null : this.tlMs, prev:!!this.tlPrev, say:this.rlAskSay || ''}; if (what === 'band') { const cv = this.rlCv, r = cv && cv.getBoundingClientRect(); const mu = this.rlMu, zs = (this.rlZms || []).slice().sort((a, b) => a - b); return {t0:this.rlT0v || 0, z:this.rlZ || 1, zp95:zs.length ? zs[Math.min(zs.length - 1, Math.floor(zs.length * 0.95))] : null, zn:zs.length, lay:this.rlLay, lane:this.rlLane || 0, L:this.rlSpanL, song:mu ? mu.name : null, bars:mu && mu.beats ? mu.beats.filter((_, i) => i % 4 === 0).map(b => b - (mu.off || 0)).filter(b => b > 0) : [], box:r ? {x:r.left, y:r.top, w:r.width, h:r.height} : null, t:this.rlT || 0, S:(this.rlS || []).map(s => ({id:s.id, a:s.a, b:s.b, at:s.at, len:s.len}))}; } if (what === 'edit') { const a = (this.edMs || []).slice().sort((x, y) => x - y); return {n:a.length, p95:a.length ? a[Math.min(a.length - 1, Math.floor(a.length * 0.95))] : null, max:a.length ? a[a.length - 1] : null, live:!!this.edLive, drag:this.edDrag ? this.edDrag.g : null}; } if (what === 'cut') { this.stmtLoad(); const K = id => this.byId[id] ? this.clipKey(this.byId[id]) : null; return {cur:this.rlLane || 0, lanes:Component.cutOut(this.cutV, K), text:this.stmtText()}; } if (what === 'rangesSet' && n && typeof n === 'object') { this.rangesPut({...n}); return true; } if (what === 'ranges') return this.ranges(); if (what === 'usable') return this.d && this.d.clips ? this.d.clips.map(c => ({id:c.id, name:c.name, dur:c.dur, ...(Component.usable(c) || {in:null, out:null, why:'not measured', kind:null})})) : null; if (what === 'marks') return {...this.state.marks}; if (what === 'takes') return {...this.takesNow(), accidental:this.accidentalIds().map(id => ({id, name:(this.byId[id] || {}).name, why:Component.accidental(this.byId[id])}))}; if (what === 'facts') return this.d && this.d.clips ? this.d.clips.map(c => ({id:c.id, name:c.name, t:c.t, dur:c.dur, fps:c.fps, w:c.w, h:c.h, bytes:c.bytes, col:c.col || null, facts:c.facts || null, px:c._px || null, gap:this.gapBy ? this.gapBy[c.id] : null})) : null; if (what === 'shake') return this.d && this.d.clips ? this.d.clips.map(c => ({name:c.name, motion:(c.facts || {}).motion || null, shake:(c.facts || {}).shake || null})) : null; if (what === 'series') return this.readSeries(this.d && this.d.clips ? this.d.clips[n | 0] : null).then(S => S && S.state === 'ready' ? {...S, samples:Component.serSamples(S)} : S); if (what === 'panel') this.setState({dbg:true, memOn:true}); else if (what === 'off') this.setState({dbg:false, memOn:false}); else if (what === 'colour') this.colourCheck(); else if (what === 'heat') { this.simHeat = Math.max(0, Math.min(3, n | 0)); this.setState(s => ({tick:(s.tick || 0) + 1})); } else if (what === 'memory') { this.simMem = Math.max(0, Math.min(2, n | 0)); this.shed(this.simMem); this.setState(s => ({tick:(s.tick || 0) + 1})); } return {thumbs:this.thumbs.stats(), clips:this.d ? this.d.clips.length : 0, withCover:this.d ? this.d.clips.filter(c => c.frames && c.frames[this.firstIdx()]).length : 0}; };
     this._rs = () => { clearTimeout(this.rsT); this.rsT = setTimeout(() => this.setState({vw:this.vwNow(this.state.phone), vh:window.innerHeight}), 80); }; window.addEventListener('resize', this._rs);
     if (this.phoneSaved()) this.setPhone(true, false);
     // S-Log3 / S-Gamut3.Cine → Rec.709: the curve per channel, then the gamut, fitted to the full transform in display space.
@@ -2703,6 +2730,28 @@ class Component extends DCLogic {
     }
     return out;
   }
+  // A lane's shots on the reel, as reelSnap lays them, except a shot pinned to bars (s.bars = m, sound-track's P): it starts
+  // on a bar and plays m bars of the lane's song (fewer when its clip hasn't the frames, at least one), and the shot before
+  // it is stretched or cut to that bar where its clip allows. Another song under the lane re-flows the pinned shots onto
+  // its own bars. bars: [{n, a, b}] in reel seconds. Without a pinned shot or bars it is reelSnap.
+  static cutFlow(S, beats, bars, minLen) {
+    const R = Component.RL, B = bars && bars.length > 1 ? bars.map(b => b.a).concat([bars[bars.length - 1].b]) : null, out = []; let p = 0;
+    if (!B || !(S || []).some(s => s.bars > 0)) return Component.reelSnap(S, beats, minLen);
+    for (const s0 of S) {
+      const room = s0.dur - s0.a;
+      if (s0.bars > 0) {
+        const q = out[out.length - 1];
+        if (q) { let best = null; for (const x of B) if (x >= q.at + minLen - 1e-6 && x <= q.at + (q.dur - q.a) + 1e-6 && (best == null || Math.abs(x - p) <= Math.abs(best - p) + 1e-9)) best = x; if (best != null) { q.len = best - q.at; q.on = true; p = best; } }
+        let j = -1; for (let i = 0; i < B.length; i++) if (Math.abs(B[i] - p) < 0.1 && (j < 0 || Math.abs(B[i] - p) < Math.abs(B[j] - p))) j = i;
+        if (j >= 0) { let m = s0.bars; while (m > 1 && (j + m >= B.length || B[j + m] - p > room + 1e-6)) m--; const e = j + m < B.length ? B[j + m] : null;
+          if (e != null && e - p <= room + 1e-6 && e - p >= minLen - 1e-6) { out.push({...s0, at:p, len:e - p, on:true, pin:m}); p = e; continue; } }
+      }
+      const len0 = s0.b - s0.a; let len = len0, on = false;
+      if (beats && beats.length) { let best = null; for (const bt of beats) { const L = bt - p; if (L < minLen) continue; if (L > room + 1e-6 || L > len0 + Math.max(R.near, len0 * 0.25)) break; if (best == null || Math.abs(L - len0) < Math.abs(best - len0)) best = L; } if (best != null) { len = best; on = true; } }
+      out.push({...s0, at:p, len, on}); p += len;
+    }
+    return out;
+  }
   // Cuts (2026-12-02, step 5): the Reel holds more than one cut, stacked as lanes on its band. Picks is the cut the Viewer's
   // ranges make, always as they are now; a variant (A, B, …) is a copy of a cut frozen as a list of shots, changed on the
   // Reel itself (a shot dropped, moved or trimmed, a shot copied in from the lane above or below). ↑ ↓ switch lanes at the
@@ -2718,7 +2767,7 @@ class Component extends DCLogic {
   // a variant's shots as the Reel plays them, in its own order: shots of clips no longer here left out, each range kept
   // inside its clip and at least minLen long; k is the shot's place in the variant
   static cutShots(shots, byId, minLen) {
-    const out = []; (shots || []).forEach((s, k) => { const c = byId[s.id]; if (!c || !(c.dur > 0)) return; const m = Math.min(minLen, c.dur), a = Math.max(0, Math.min(s.a, c.dur - m)), b = Math.max(a + m, Math.min(s.b, c.dur)), x = {id:s.id, a, b, dur:c.dur, i:c._i, k}; if (s.lead > 0) x.lead = s.lead; if (s.tail > 0) x.tail = s.tail; out.push(x); });
+    const out = []; (shots || []).forEach((s, k) => { const c = byId[s.id]; if (!c || !(c.dur > 0)) return; const m = Math.min(minLen, c.dur), a = Math.max(0, Math.min(s.a, c.dur - m)), b = Math.max(a + m, Math.min(s.b, c.dur)), x = {id:s.id, a, b, dur:c.dur, i:c._i, k}; if (s.lead > 0) x.lead = s.lead; if (s.tail > 0) x.tail = s.tail; if (s.bars > 0) x.bars = s.bars; out.push(x); });
     return out;
   }
   // one change to a variant's shots, a new list (the old one untouched): drop shot k, move it d places, or move its out
@@ -2749,13 +2798,13 @@ class Component extends DCLogic {
   // every shot of every lane with an sid (older sessions had none)
   static cutSids(V) { let m = parseInt(Component.cutSid(V).slice(1), 36); for (const v of V || []) for (const s of v.shots || []) if (!s.sid) s.sid = 's' + (m++).toString(36); return V; }
   // a lane as kept (clips by key) and back; shots whose clip is gone are dropped on the way in
-  static cutOut(V, key) { return (V || []).map(v => ({id:v.id, name:v.name, song:v.song || null, layers:(v.layers || []).map(l => ({...l})), shots:(v.shots || []).map(s => s.photo != null ? {sid:s.sid, photo:s.photo, hold:s.hold} : Object.assign({sid:s.sid, k:key(s.id), a:s.a, b:s.b}, s.lead > 0 ? {lead:s.lead} : {}, s.tail > 0 ? {tail:s.tail} : {})).filter(s => s.photo != null || s.k)})); }
+  static cutOut(V, key) { return (V || []).map(v => ({id:v.id, name:v.name, song:v.song || null, layers:(v.layers || []).map(l => ({...l})), shots:(v.shots || []).map(s => s.photo != null ? {sid:s.sid, photo:s.photo, hold:s.hold} : Object.assign({sid:s.sid, k:key(s.id), a:s.a, b:s.b}, s.lead > 0 ? {lead:s.lead} : {}, s.tail > 0 ? {tail:s.tail} : {}, s.bars > 0 ? {bars:s.bars} : {})).filter(s => s.photo != null || s.k)})); }
   // a lane's song: a plain object copied whole with the lane ({name} here; sound-track adds sha, off, gain, in, out); a bare name reads as {name}
   static songIn(x) { if (!x) return null; if (typeof x === 'string') return {name:x}; if (typeof x !== 'object') return null; const o = {}; for (const [k, v] of Object.entries(x)) if (/^[a-z][A-Za-z0-9]{0,23}$/.test(k) && (typeof v === 'string' ? v.length <= 512 : typeof v === 'number' ? isFinite(v) : typeof v === 'boolean')) o[k] = v; o.name = String(x.name || ''); return o.name || o.sha ? o : null; }
   static cutIn(L, id) {
     const V = (Array.isArray(L) ? L : []).map((v, i) => ({id:String(v.id || 'L' + (i + 1)), name:String(v.name || '?'), song:Component.songIn(v.song),
       layers:Array.isArray(v.layers) ? v.layers.filter(l => l && l.id && l.ref && l.from && l.to).map(l => ({id:String(l.id), ref:String(l.ref), from:String(l.from), to:String(l.to)})) : [],
-      shots:(v.shots || []).map(s => s.photo != null ? {sid:s.sid, photo:String(s.photo), hold:Math.max(1, Math.round(+s.hold || 1))} : id(s.k) ? Object.assign({sid:s.sid, id:id(s.k), a:+s.a || 0, b:+s.b || 0}, +s.lead > 0 ? {lead:+s.lead} : {}, +s.tail > 0 ? {tail:+s.tail} : {}) : null).filter(Boolean)}));
+      shots:(v.shots || []).map(s => s.photo != null ? {sid:s.sid, photo:String(s.photo), hold:Math.max(1, Math.round(+s.hold || 1))} : id(s.k) ? Object.assign({sid:s.sid, id:id(s.k), a:+s.a || 0, b:+s.b || 0}, +s.lead > 0 ? {lead:+s.lead} : {}, +s.tail > 0 ? {tail:+s.tail} : {}, +s.bars > 0 ? {bars:Math.round(+s.bars)} : {}) : null).filter(Boolean)}));
     return Component.cutSids(V);
   }
   // a deep copy of the lanes and the lane on show: what one undo step keeps on each side
@@ -2895,12 +2944,37 @@ class Component extends DCLogic {
   rlEnter() { this.stmtLoad(); if (this.playing) this.vidPause(); this.rlS = null; this.rlKey = null; this.rlOn = null; const d = this.d; if (d) for (const c of d.clips) if (this.rngOf(c).length && this.state.marks[c.id] !== 'cut') this.sgWant(c); }
   rlApi() { const v = typeof window !== 'undefined' && window.lumina && window.lumina.video; return v && v.sync ? v : null; }
   rlAt(c) { const s = Component.tiSec(c.t), r = this.sgOf(c), k = r && r.data && r.data.camera && r.data.camera.key; return (isFinite(s) ? s : 0) + ((k && this.clk && this.clk[k]) || 0); }
-  rlBeats() { const mu = this.rlMu; return mu && mu.beats && this.rlSnapOn() ? mu.beats.map(b => b - (mu.off || 0)).filter(b => b > 0) : null; }
+  // lane k's song (timeline's lane.song, Picks' in cutSong.picks) when this page holds it: songs by name (this.songs),
+  // the same objects by sha (this.songBy); this.rlMu is the lane on show's (stmtSongGo)
+  rlSongOf(k) { const n = this.stmtSongOf(k); return (n && this.songs && this.songs[n]) || null; }
+  // The Mac's reading of a song (lumina.video.sound, sound-sync's skimSound, slice 5): beat rows {skim, beatthis, grid}
+  // and their downbeats, bars, phrases, loudness. The beats shown and used are the grid's (both trackers), else Beat
+  // This!'s, else the Mac's own, else the page's; your beats (the answer key) win over all of them.
+  static trSndSrc(snd) { const B = snd && snd.beats; if (!B) return null; for (const k of ['grid', 'beatthis', 'skim']) if (Array.isArray(B[k]) && B[k].length > 3) return k; return null; }
+  static trFound(so) { const k = Component.trSndSrc(so.snd); return k ? so.snd.beats[k] : so.beats; }
+  // the found beats' first downbeat (an index into them), for a copy that becomes your beats
+  static trFoundD0(so) { const k = Component.trSndSrc(so.snd), D = k && so.snd.downbeats && so.snd.downbeats[k]; if (!D || !D.length) return 0; const B = so.snd.beats[k]; let i = 0, bd = Infinity; for (let j = 0; j < Math.min(B.length, 16); j++) { const d = Math.abs(B[j] - D[0]); if (d < bd) { bd = d; i = j; } } return i % 4; }
+  // bars from downbeats: [{n, a, b}], the last as long as the one before
+  static trBarsDn(D) { const out = []; for (let i = 0; i < D.length; i++) { const a = D[i], b = i + 1 < D.length ? D[i + 1] : a + (i ? a - D[i - 1] : 2); out.push({n:i + 1, a, b}); } return out; }
+  // the parts of an answer the page keeps (with the song in its cache): numbers only, nothing else carried over
+  static trSndKeep(a) {
+    const arr = x => Array.isArray(x) ? x.map(Number).filter(Number.isFinite) : null, rows = o => o && typeof o === 'object' ? {skim:arr(o.skim), beatthis:arr(o.beatthis), grid:arr(o.grid)} : null;
+    return {v:1, bpm:+a.bpm || 0, learned:!!a.learned, beats:rows(a.beats), downbeats:rows(a.downbeats), upTo:+a.beatsUpTo || 0,
+      phrases:Array.isArray(a.phrases) ? a.phrases.filter(q => Array.isArray(q) && q.length === 2 && isFinite(q[0]) && isFinite(q[1])).map(q => [+q[0], +q[1]]) : null,
+      lufs:a.lufs && Array.isArray(a.lufs.short) && a.lufs.short.length ? {step:+a.lufs.step || 0.1, short:a.lufs.short.map(x => isFinite(x) ? Math.round(x * 10) / 10 : -70), integrated:a.lufs.integrated == null || !isFinite(a.lufs.integrated) ? null : Math.round(a.lufs.integrated * 10) / 10} : null};
+  }
+  static trEff(so) { return so.fix && so.fix.beats && so.fix.beats.length ? so.fix.beats : Component.trFound(so); }
+  static trBarsOf(so) { if (so.bars) return so.bars; const k = !(so.fix && so.fix.beats && so.fix.beats.length) && Component.trSndSrc(so.snd), D = k && so.snd.downbeats && so.snd.downbeats[k];
+    return so.bars = so.fix && so.fix.beats && so.fix.beats.length ? Component.trBarsAt(so.fix.beats, so.fix.d0 || 0) : D && D.length > 1 ? Component.trBarsDn(D) : Component.trBars(so.beats || [], 4); }
+  // lane k's bars in reel seconds, from its own song (the answer key's when there is one); null without a beat
+  rlBarsOf(k) { const so = this.rlSongOf(k); if (!so || !Component.trEff(so)) return null; const off = so.off || 0, B = Component.trBarsOf(so).map(b => ({n:b.n, a:b.a - off, b:b.b - off})).filter(b => b.a >= 0); return B.length > 1 ? B : null; }
+  rlBeats() { const mu = this.rlMu, B = mu && Component.trEff(mu); return B && B.length && this.rlSnapOn() ? B.map(b => b - (mu.off || 0)).filter(b => b > 0) : null; }
+
   // the cut on lane k: 0 Picks (from the Viewer's ranges), else variant k − 1
   rlLaneShots(k) {
     const d = this.d, st = this.state; if (!d) return [];
     const lv = this.edLive; if (lv && lv.k === k) return Component.reelSnap(Component.cutShots(lv.shots, this.byId, Component.ED.minLen), this.rlBeats(), Component.ED.minLen);
-    if (k > 0) { const v = (this.cutV || [])[k - 1]; return v ? Component.reelSnap(Component.cutShots(v.shots, this.byId, Component.SB.minLen), this.rlBeats(), Component.SB.minLen) : []; }
+    if (k > 0) { const v = (this.cutV || [])[k - 1]; return v ? Component.cutFlow(Component.cutShots(v.shots, this.byId, Component.SB.minLen), this.rlBeats(), this.rlBarsOf(k), Component.SB.minLen) : []; }
     const C = d.clips.filter(c => c.dur && st.marks[c.id] !== 'cut' && this.rngOf(c).length);
     return Component.reelSnap(Component.reelOrder(C.map(c => ({id:c.id, at:this.rlAt(c), i:c._i, dur:c.dur, R:this.rngOf(c).map(r => [r.a, r.b])}))), this.rlBeats(), Component.SB.minLen);
   }
@@ -2935,6 +3009,27 @@ class Component extends DCLogic {
   };
   // the shot under the playhead on the lane on show, and what's left of the variant if it can be changed
   cutHere() { const S = this.rlS || (this.rlS = this.rlShots()); if (!S.length) return null; const i = this.rlIdx(S, (this.rlT || 0) + 0.02); return {S, i, s:S[i], v:this.rlLane > 0 ? this.cutV[this.rlLane - 1] : null}; }
+  // P pins the shot under the playhead to the whole bars it covers on this lane's song, ⇧P unpins it: one undo step
+  cutPinGo(on) {
+    const h = this.cutHere(); if (!h) return; if (!h.v) return this.flash('Picks follows the Viewer · ⌘D makes a lane you can pin', 3000);
+    const lane = this.rlLane, B = this.rlBarsOf(lane), sh = h.v.shots[h.s.k]; if (!sh) return; if (on && !B) return this.flash('Pinning to bars needs a song with a beat under this lane', 2600);
+    let m = 0; if (on) { const bl = B[1].a - B[0].a; m = Math.max(1, Math.round(h.s.len / bl)); }
+    if ((sh.bars || 0) === m) return this.flash(m ? 'Already pinned to ' + this.plural(m, 'bar') : 'Not pinned', 1400);
+    const c = this.byId[h.s.id], nm = c ? c.name.replace(/\.\w+$/, '') : 'the shot', k = h.s.k;
+    this.stmtDo(() => { const x = this.cutV[lane - 1].shots[k]; if (m) x.bars = m; else delete x.bars; }, m ? nm + ' pinned to ' + this.plural(m, 'bar') : nm + ' unpinned'); this.cutChanged(h.s.at, true);
+    this.flash(m ? nm + ' pinned to ' + this.plural(m, 'bar') + ' · another song re-flows it onto its bars · ⇧P unpins' : nm + ' unpinned', 2400);
+  }
+  // ⌥Space: every lane plays in turn from the same point, for the loop (I O) or 8 s, so they are heard side by side
+  rlTourGo = () => {
+    const n = this.rlLanes(); if (this.rlTour) { this.rlTour = null; this.rlStop(); return this.rlUi(); } if (n < 2) return;
+    if (this.skCmp) this.skBack(true);
+    const sel = this.trSel, t0 = sel ? sel.a : (this.rlT || 0), d = sel ? sel.b - sel.a : Component.TR.tour; this.rlTour = {t0, d, k:0, n};
+    this.rlStop(); this.rlLane = 0; this.cutChanged(t0); this.rlRate = 1; this.rlPlay(); this.flash(this.rlLaneName(0) + ' · 1 of ' + n + ' from ' + Component.trTime(t0, 0.1), 1600);
+  };
+  rlTourNext() {
+    const tr = this.rlTour; tr.k++; this.rlStop(); if (tr.k >= tr.n) { this.rlTour = null; this.rlT = tr.t0; this.rlShow(); this.rlUi(); return this.flash('Every lane played from ' + Component.trTime(tr.t0, 0.1), 1800); }
+    this.rlLane = tr.k; this.cutChanged(tr.t0); this.rlPlay(); this.flash(this.rlLaneName(tr.k) + ' · ' + (tr.k + 1) + ' of ' + tr.n, 1400);
+  }
   cutEditGo(op, d) {
     const h = this.cutHere(); if (!h) return; if (!h.v) return this.flash('Picks follows the Viewer · V makes a variant you can change here', 3000);
     const c = this.byId[h.s.id], o = Component.cutEdit(h.v.shots, op, h.s.k, d, c ? c.dur : h.s.dur, Component.SB.minLen); if (!o) return;
@@ -3091,7 +3186,7 @@ class Component extends DCLogic {
     if (k === 'Escape') { e.preventDefault(); if (this.tlPrev) this.tlDrop(); else { e.target.value = ''; this.tlSay(''); e.target.blur(); } }
   };
   stmtPut() { const api = typeof window !== 'undefined' && window.lumina && window.lumina.video; if (!api || !api.cutPut || !this.d) return; const t = this.stmtText(); if (t) try { api.cutPut(this.storeKey().replace(/^lumina-skim:/, ''), t); } catch (x) {} }
-  rlSnapOn() { return this.rlSnap !== false && !!(this.rlMu && this.rlMu.beats && this.rlMu.beats.length); }
+  rlSnapOn() { const B = this.rlMu && Component.trEff(this.rlMu); return this.rlSnap !== false && !!(B && B.length); }
   rlLen(S) { const l = S[S.length - 1]; return l ? l.at + l.len : 0; }
   rlIdx(S, t) { for (let i = S.length - 1; i >= 0; i--) if (t >= S[i].at - 1e-6) return i; return 0; }
   rlUrl(c) { const m = this.rlUrls || (this.rlUrls = new Map()); if (!m.has(c.id) && c._file) m.set(c.id, URL.createObjectURL(c._file)); return m.get(c.id) || null; }
@@ -3129,14 +3224,17 @@ class Component extends DCLogic {
   rlPlay() {
     const S = this.rlS || (this.rlS = this.rlShots()); if (!S.length || !this.rlVa || !this.rlVb) return;
     if ((this.rlT || 0) >= this.rlLen(S) - 0.05) this.rlT = 0;
+    const sel = this.trSel; if (sel && ((this.rlT || 0) < sel.a - 0.01 || (this.rlT || 0) >= sel.b - 0.05)) this.rlT = sel.a;
     this.rlShow(); const au = this.rlAu, mu = this.rlMu; this.rlPlaying = true; this.rlVol = this.rlVol || {m:Component.RL.music, c:1};
-    const start = v => { v.muted = false; return Promise.resolve(v.play()).catch(() => {}); };
-    start(this.rlOn); if (au && mu) { au.currentTime = (this.rlT || 0) + (mu.off || 0); au.volume = this.rlVol.m; Promise.resolve(au.play()).catch(() => {}); }
+    const start = v => { v.muted = false; try { v.playbackRate = this.rlRate || 1; } catch (x) {} return Promise.resolve(v.play()).catch(() => {}); };
+    start(this.rlOn); if (au && mu) { au.currentTime = (this.rlT || 0) + (mu.off || 0); au.volume = this.rlVol.m; try { au.playbackRate = this.rlRate || 1; } catch (x) {} Promise.resolve(au.play()).catch(() => {}); }
     const tick = () => {
       if (!this.rlPlaying) return; const v = this.rlOn, s = v && v.rlShot; if (!s) return this.rlStop();
       const t = s.at + Math.max(0, v.currentTime - s.a); this.rlT = t;
+      if (this.rlTour && t >= this.rlTour.t0 + this.rlTour.d) return this.rlTourNext();
+      if (sel && t >= sel.b) { this.rlStop(); this.rlT = sel.a; return this.rlPlay(); }
       if (t >= s.at + s.len - 0.02 || v.ended) {
-        const i = S.indexOf(s), nx = S[i + 1]; if (!nx) { this.rlT = this.rlLen(S); return this.rlStop(); }
+        const i = S.indexOf(s), nx = S[i + 1]; if (!nx) { if (this.rlTour) return this.rlTourNext(); this.rlT = this.rlLen(S); return this.rlStop(); }
         const o = v === this.rlVa ? this.rlVb : this.rlVa; this.rlLoad(o, nx, nx.at); start(o); this.rlFront(o); v.pause();
         const n2 = S[i + 2]; if (n2) setTimeout(() => { if (this.rlOn === o) this.rlLoad(v, n2, n2.at); }, 60);
       }
@@ -3148,21 +3246,93 @@ class Component extends DCLogic {
     };
     cancelAnimationFrame(this.rlRaf); this.rlRaf = requestAnimationFrame(tick); this.rlUi();
   }
-  rlStop() { this.rlPlaying = false; cancelAnimationFrame(this.rlRaf); for (const v of [this.rlVa, this.rlVb]) if (v) try { v.pause(); } catch (x) {} if (this.rlAu) try { this.rlAu.pause(); } catch (x) {} this.rlUi(); }
-  rlToggle = () => { if (this.skCmp && !this.rlPlaying) return this.flash('Side by side holds the frame at the playhead · esc goes back to play', 2400); return this.rlPlaying ? this.rlStop() : this.rlPlay(); };
+  rlStop() { if (this.trTaps) setTimeout(() => this.trTapEnd(), 0); this.rlPlaying = false; cancelAnimationFrame(this.rlRaf); for (const v of [this.rlVa, this.rlVb]) if (v) try { v.pause(); } catch (x) {} if (this.rlAu) try { this.rlAu.pause(); } catch (x) {} this.rlUi(); }
+  rlToggle = () => { this.rlTour = null; if (this.skCmp && !this.rlPlaying) return this.flash('Side by side holds the frame at the playhead · esc goes back to play', 2400); if (this.rlPlaying) return this.rlStop(); this.rlRate = 1; this.rlPlay(); };
   rlUi() { this.setState(x => ({tick:(x.tick || 0) + 1})); }
-  rlSnapGo = () => { this.rlSnap = !this.rlSnapOn(); this.rlS = null; this.rlKey = null; this.rlSeek(this.rlT || 0); this.rlPaint(); };
+  rlSnapGo = () => { this.rlSnap = !this.rlSnapOn(); this.cutChanged(); this.rlUi(); };
   // Music: a file read here (decoded by the page's own audio, never sent anywhere), its beats found once.
-  rlMuPick = () => { if (this.rlMu) { this.rlStop(); this.stmtSongSet(null); this.rlMu = null; if (this.rlAu) this.rlAu.removeAttribute('src'); this.rlS = null; this.rlKey = null; this.rlPaint(); return this.rlUi(); } if (this.rlMuEl) { this.rlMuEl.value = ''; this.rlMuEl.click(); } };
-  rlMuIn = async e => {
-    const f = e.target.files && e.target.files[0]; if (!f) return; const AC = window.AudioContext || window.webkitAudioContext;
-    const mu = {name:f.name.replace(/\.\w+$/, ''), file:f, url:URL.createObjectURL(f), state:'beats', beats:null, bpm:0, off:0}; (this.songs || (this.songs = {}))[mu.name] = mu; this.rlMu = mu; this.stmtSongSet(mu.name); if (this.rlAu) this.rlAu.src = mu.url; this.rlUi();
+  rlMuPick = () => { if (this.rlMuEl) { this.trPickFor = this.rlLane || 0; this.rlMuEl.value = ''; this.rlMuEl.click(); } };
+  rlMuOff = () => { const k = this.rlLane || 0, name = this.stmtSongOf(k); if (!name) return; this.rlStop(); this.trSongSet(k, null); this.flash('♪ ' + name + ' off ' + this.rlLaneName(k), 1600); };
+  rlMuIn = async e => { const f = e.target.files && e.target.files[0]; if (!f) return; const k = this.trPickFor == null ? (this.rlLane || 0) : this.trPickFor; this.trPickFor = null; await this.trSongTo(f, k); };
+  // A song is read once (TRACKS.md: computed once, keyed by content, kept across reloads): its pyramid from 1024 samples a
+  // bin up, a byte per value, and its beat, in the page's store under lumina-skim:song:<sha> (the Mac's store in the app).
+  // Read again, the song draws and snaps at once from the cache while its samples decode for the sound and the finest zoom.
+  static SONGC = 'lumina-skim:song:';
+  static trPack(so) {
+    const b64 = a => { const u = new Uint8Array(a.length); for (let i = 0; i < a.length; i++) u[i] = Math.max(-127, Math.min(127, Math.round(a[i] * 127))) & 255; let s = ''; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode.apply(null, u.subarray(i, i + 8192)); return btoa(s); };
+    let lv = so.P.lv.filter(l => l.bin >= 1024); const size = () => lv.reduce((t, l) => t + l.mn.length * l.mn[0].length * 2, 0); while (lv.length > 1 && size() > 160000) lv = lv.slice(1);
+    return JSON.stringify({v:1, sha:so.sha, name:so.name, dur:so.dur, rate:so.rate, n:so.P.n, bpm:so.bpm || 0, beats:(so.beats || []).map(t => Math.round(t * 1e4) / 1e4), snd:so.snd || null, lv:lv.map(l => ({bin:l.bin, mn:l.mn.map(b64), mx:l.mx.map(b64)}))});
+  }
+  static trUnpack(text) {
+    const o = JSON.parse(text), un = s => { const b = atob(s), f = new Float32Array(b.length); for (let i = 0; i < b.length; i++) { const v = b.charCodeAt(i); f[i] = (v > 127 ? v - 256 : v) / 127; } return f; };
+    if (!o || o.v !== 1 || !Array.isArray(o.lv) || !o.lv.length) return null;
+    return {dur:+o.dur, rate:+o.rate, bpm:+o.bpm || 0, beats:Array.isArray(o.beats) ? o.beats.map(Number) : [], snd:o.snd && o.snd.v === 1 ? o.snd : null, P:{n:+o.n, lv:o.lv.map(l => ({bin:l.bin, mn:l.mn.map(un), mx:l.mx.map(un)}))}};
+  }
+  trCacheLoad(so) {
+    try { const t0 = performance.now(), text = localStorage.getItem(Component.SONGC + so.sha); if (!text) return false; const c = Component.trUnpack(text); if (!c) return false;
+      Object.assign(so, {P:c.P, rate:c.rate, dur:c.dur, bpm:c.bpm, beats:c.beats.length ? c.beats : null, snd:so.snd || c.snd, bars:null, state:c.beats.length ? 'done' : 'beats', cached:true, cacheMs:performance.now() - t0}); return true; } catch (x) { return false; }
+  }
+  trCacheSave(so) { try { if (so.sha && so.P && so.state === 'done' && so.sha.length === 64) this.persist(Component.SONGC + so.sha, Component.trPack(so)); } catch (x) {} }
+  static async trSha(f) { try { const h = await crypto.subtle.digest('SHA-256', await f.arrayBuffer()); return [...new Uint8Array(h)].map(x => x.toString(16).padStart(2, '0')).join(''); } catch (x) { return 'f' + f.size + '-' + f.name; } }
+  // a song for lane k (Music…, or a song file dropped on the lane): the lane's song in the cut statement (timeline's
+  // `song`, with its sha so the cache and the answer key find it again; Picks' in cutSong.picks),
+  // one undo step; the song decodes once for every lane that names it (this.songs by name, this.songBy by sha)
+  async trSongTo(f, k) {
+    const tIn = performance.now(), sha = await Component.trSha(f), B = this.songBy || (this.songBy = {}), name = f.name.replace(/\.\w+$/, ''); let so = B[sha];
+    if (!so) { so = B[sha] = {sha, name, file:f, url:URL.createObjectURL(f), state:'beats', beats:null, bpm:0, off:0}; this.trFixLoad(so); this.trCacheLoad(so); this.trDecode(so); }
+    else if (!so.file) { so.file = f; so.url = URL.createObjectURL(f); }
+    (this.songs || (this.songs = {}))[so.name] = so;
+    so.tIn = tIn; so.openMs = null; so.shaMs = performance.now() - tIn;   // the chosen file to its waveform drawn (trPaint notes it)
+    if (k >= this.rlLanes()) return; const was = this.stmtSongOf(k); this.rlStop(); if (k !== (this.rlLane || 0)) { this.rlLane = k; }
+    this.trSongSet(k, so); this.cutChanged(0); if (so.P) { this.trKey = null; this.trPaint(); }   // drawn now when it's known (the cache, or read before); the Mac's reading follows the drawing (trPaint)
+    this.flash('♪ ' + so.name + ' under ' + this.rlLaneName(k) + (was && was !== so.name ? ' instead of ' + was : ''), 2600);
+  }
+  // the lane's song set (so) or taken off (null): timeline's lane.song for a variant (one 'cut' step), cutSong.picks for
+  // Picks (one 'picks' step); a plain object {name, sha, …} that travels whole with the lane (songIn keeps the fields)
+  trSongObj(k) { return k > 0 ? ((this.cutV || [])[k - 1] || {}).song || null : Component.songIn((this.cutSong || {}).picks); }
+  trSongSet(k, so) {
+    const cur = this.trSongObj(k), name = so ? so.name : null, next = so ? {...(cur && cur.name === name ? cur : {}), name, sha:so.sha} : null;
+    if (cur && so && cur.name === name && cur.sha === so.sha || !cur && !so) this.stmtSave();
+    else if (k > 0) this.stmtDo(() => { this.cutV[k - 1].song = next; }, name ? 'song ' + name : 'no song');
+    else { const prev = cur ? {...cur} : null; this.cutSong = {...(this.cutSong || {}), picks:next}; this.stmtSave(); this.setState(st => ({undo:[...st.undo, {k:'picks', prev, next:next ? {...next} : null, say:name ? 'song ' + name + ' under Picks' : 'no song under Picks'}], redo:[]})); }
+    this.rlMu = null; this.stmtSongGo(); this.songV = (this.songV || 0) + 1; this.trKey = null; this.rlUi();
+  }
+  // the Mac's reading of a song (skimSound), asked once: the file's bytes go as base64 (the op reads them from a temporary
+  // copy and keeps only the answer); an answer for other bytes (sha) is not taken. Nothing waits on it: the rows fill in.
+  async trSound(so) {
+    const v = typeof window !== 'undefined' && window.lumina && window.lumina.video; if (!v || typeof v.sound !== 'function' || !so.file || so.snd || so.sndAsk) return;
+    if (so.file.size > 96 * 1048576) { so.sndErr = 'over 96 MB'; return; }
+    so.sndAsk = true; const t0 = performance.now();
     try {
-      if (!AC) throw new Error('no audio'); const ac = new AC(); let ab; try { ab = await ac.decodeAudioData(await f.arrayBuffer()); } finally { try { ac.close(); } catch (x) {} }
-      const n = ab.length, x = new Float32Array(n); for (let ch = 0; ch < ab.numberOfChannels; ch++) { const d = ab.getChannelData(ch); for (let i = 0; i < n; i++) x[i] += d[i] / ab.numberOfChannels; }
-      const b = Component.beatsOf(x, ab.sampleRate); if (this.rlMu !== mu) return; mu.beats = b.beats; mu.bpm = b.bpm; mu.dur = ab.duration; mu.state = 'done';
-    } catch (x) { if (this.rlMu === mu) mu.state = 'none'; }
-    this.rlS = null; this.rlKey = null; this.rlPaint(); this.rlSeek(this.rlT || 0);
+      const b64 = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => { const x = String(r.result); res(x.slice(x.indexOf(',') + 1)); }; r.onerror = () => rej(r.error); r.readAsDataURL(so.file); });
+      const a = await v.sound({name:so.file.name, b64});
+      if (!a || a.error) { so.sndErr = (a && a.error) || 'no answer'; return; }
+      if (a.sha && so.sha && so.sha.length === 64 && a.sha !== so.sha) { so.sndErr = 'an answer for other bytes'; return; }
+      so.snd = Component.trSndKeep(a); so.sndMs = performance.now() - t0; so.bars = null; this.trCacheSave(so);
+      this.songV = (this.songV || 0) + 1; this.trKey = null; if (this.rlCv) this.cutChanged(); this.trPaint(); this.rlUi();
+    } catch (x) { so.sndErr = String((x && x.message) || x); } finally { so.sndAsk = false; }
+  }
+  async trDecode(so) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    try {
+      if (!AC) throw new Error('no audio'); const t0 = performance.now(); let ac; try { ac = new AC({sampleRate:Component.TR.rate}); } catch (x) { ac = new AC(); } let ab; try { ab = await ac.decodeAudioData(await so.file.arrayBuffer()); } finally { try { ac.close(); } catch (x) {} }
+      const chs = []; for (let ch = 0; ch < Math.min(2, ab.numberOfChannels); ch++) chs.push(ab.getChannelData(ch));
+      so.ab = ab; so.chs = chs; so.rate = ab.sampleRate; so.dur = ab.duration; so.decodeMs = performance.now() - t0; const t1 = performance.now(); so.P = Component.trPeaks(chs); so.peaksMs = performance.now() - t1;
+      this.songV = (this.songV || 0) + 1; this.trKey = null; this.trPaint();   // drawn; the Mac's reading follows the drawing (trPaint)
+      if (!(so.cached && so.beats)) {
+        await new Promise(r => setTimeout(r, 30));   // the waveform on screen first
+        const t2 = performance.now(), n = ab.length, x = new Float32Array(n); for (let ch = 0; ch < ab.numberOfChannels; ch++) { const d = ab.getChannelData(ch); for (let i = 0; i < n; i++) x[i] += d[i] / ab.numberOfChannels; }
+        const b = Component.beatsOf(x, ab.sampleRate); so.beats = b.beats; so.bpm = b.bpm; so.bars = null; so.beatsMs = performance.now() - t2;
+      }
+      so.state = 'done'; this.trCacheSave(so);
+    } catch (x) { if (!so.cached) so.state = 'none'; }
+    this.songV = (this.songV || 0) + 1; this.rlS = null; this.rlKey = null; this.trKey = null; this.rlPaint(); this.trPaint(); this.rlSeek(this.rlT || 0);
+  }
+  // a song file dropped on a lane goes under that lane
+  rlDragOver = e => { const dt = e.dataTransfer; if (dt && [...(dt.types || [])].includes('Files')) { e.preventDefault(); e.stopPropagation(); try { dt.dropEffect = 'copy'; } catch (x) {} } };
+  rlDropIn = e => {
+    const f = [...((e.dataTransfer && e.dataTransfer.files) || [])].find(x => /^audio\//.test(x.type) || /\.(mp3|m4a|wav|aiff?|aac|flac|ogg|opus)$/i.test(x.name)); if (!f) return; e.preventDefault(); e.stopPropagation();
+    const r = e.currentTarget.getBoundingClientRect(), k = this.rlLay ? Component.cutHit(this.rlLay, e.clientY - r.top) : (this.rlLane || 0); this.trSongTo(f, k);
   };
   // Sound sync: each camera's clock against the phone's (or the camera with the most clips), from the clips the two
   // shot at about the same time by their own clocks; up to three pairs a camera, the agreeing answers' median kept.
@@ -3191,23 +3361,25 @@ class Component extends DCLogic {
     const cv = this.rlCv, S = this.rlS || (this.rlS = this.rlShots()); if (!cv) return;
     const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1, W = cv.clientWidth || 0, H = cv.clientHeight || 0; if (W < 2 || H < 2) return;
     const n = this.rlLanes(), on = this.rlLane, hi = this.rlHi = S.length ? this.rlIdx(S, (this.rlT || 0) + 0.02) : -1, span = this.rlSpan(), lay = this.rlLay = Component.cutLay(n, on);
-    const vw = this.rlViewOf(span), mu = this.rlMu, key = [W, H, dpr, n, on, this.cutVer || 0, on > 0 ? hi : -1, S.length, span.toFixed(3), vw.t0.toFixed(4), vw.L.toFixed(4), mu ? mu.state + mu.name : '-', this.rlSnapOn()].join('|'); if (key === this.rlKey) return; this.rlKey = key;
+    const vw = this.rlViewOf(span), mu = this.rlMu, key = [W, H, dpr, n, on, this.cutVer || 0, on > 0 ? hi : -1, S.length, span.toFixed(3), vw.t0.toFixed(4), vw.L.toFixed(4), mu ? mu.state + mu.name : '-', this.rlSnapOn(), this.songV || 0, Array.from({length:n}, (_, k) => this.stmtSongOf(k) || '-').join()].join('|'); if (key === this.rlKey) return; this.rlKey = key;
     cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); const g = cv.getContext('2d'); if (!g) return; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
     const L = this.rlSpanL = vw.L, T0 = this.rlT0v = vw.t0, X = t => (t - T0) / L * W, font = '12px -apple-system,BlinkMacSystemFont,sans-serif'; this.rlX0 = T0 / L * W; this.rlSpanAll = vw.span;
     for (let k = 0; k < n; k++) {
-      const Sk = k === on ? S : this.rlLaneShots(k), y0 = lay.L[k].y, y1 = y0 + lay.L[k].h, big = k === on;
+      const Sk = k === on ? S : this.rlLaneShots(k), y0 = lay.L[k].y, y1 = y0 + lay.L[k].h, big = k === on, tk = this.stmtSongOf(k);
+      const tagT = this.rlLaneName(k) + (tk ? ' · ♪ ' + (tk.length > 18 ? tk.slice(0, 17) + '…' : tk) + (this.rlSongOf(k) ? '' : ' (not here)') : ''); g.font = (big ? '700 ' : '') + font; const tagW = n > 1 ? Math.ceil(g.measureText(tagT).width) + 18 : 0; g.font = font;
       Sk.forEach((s, i) => {
         if (s.at > T0 + L || s.at + s.len < T0) return;   // off the band at this zoom
         const x0 = Math.round(X(s.at)), x1 = Math.round(X(s.at + s.len)), c = this.byId[s.id];
         g.fillStyle = big ? (i % 2 ? '#3A3835' : '#4A4743') : (i % 2 ? '#2E2D2A' : '#383633'); g.fillRect(x0, y0, Math.max(1, x1 - x0 - 1), y1 - y0);
         if (s.on) { g.fillStyle = big ? '#FFD27A' : 'rgba(255,210,122,0.5)'; g.fillRect(x1 - 2, y0, 2, y1 - y0); }
         if (big && on > 0 && i === hi) { g.strokeStyle = '#FFD27A'; g.lineWidth = 2; g.strokeRect(x0 + 1, y0 + 1, Math.max(1, x1 - x0 - 3), y1 - y0 - 2); }
-        if (big && x1 - x0 > 44 && c) { g.save(); g.beginPath(); g.rect(x0 + 6, y0, x1 - x0 - 12, y1 - y0); g.clip(); g.fillStyle = '#EFECE6'; g.font = font; g.fillText(c.name.replace(/\.\w+$/, ''), x0 + 7 + (i === 0 && n > 1 ? 44 : 0), y0 + 17); g.fillStyle = '#9A958D'; g.fillText(s.len.toFixed(1) + ' s', x0 + 7 + (i === 0 && n > 1 ? 44 : 0), y0 + 33); g.restore(); }
+        if (big && x1 - x0 > 44 && c) { g.save(); g.beginPath(); g.rect(x0 + 6, y0, x1 - x0 - 12, y1 - y0); g.clip(); g.fillStyle = '#EFECE6'; g.font = font; g.fillText(c.name.replace(/\.\w+$/, ''), x0 + 7 + (i === 0 ? tagW : 0), y0 + 17); g.fillStyle = '#9A958D'; g.fillText(s.len.toFixed(1) + ' s', x0 + 7 + (i === 0 ? tagW : 0), y0 + 33); g.restore(); }
       });
       if (big) { g.fillStyle = 'rgba(0,0,0,0.18)'; g.fillRect(0, y1 - Math.round((y1 - y0) * 0.3), W, 1); }   // the sound strip: drag a cut there for a J or L
       // split sound (J / L), over the shots: a shot's sound reaching into the one before (lead) or after (tail), a thin line under its own
       Sk.forEach(s => { if (!(s.lead > 0 || s.tail > 0)) return; const ys = big ? y1 - Math.round((y1 - y0) * 0.3) + 2 : y1 - 4, xs = Math.round(X(s.at)), xe = Math.round(X(s.at + s.len)); g.fillStyle = big ? 'rgba(127,178,255,0.85)' : 'rgba(127,178,255,0.5)';
         if (s.lead > 0) { const xa = Math.round(X(s.at - s.lead)); g.fillRect(xa, ys, Math.max(1, xs - xa), y1 - ys - 1); } if (s.tail > 0) { const xb = Math.round(X(s.at + s.len + s.tail)); g.fillRect(xe - 1, ys, Math.max(1, xb - xe + 1), y1 - ys - 1); } g.fillRect(xs, y1 - 3, Math.max(1, xe - xs - 1), 2); });
+      Sk.forEach(s => { if (!(s.pin > 0)) return; const x0 = Math.round(X(s.at)), x1 = Math.round(X(s.at + s.len)); g.fillStyle = big ? '#FFD27A' : 'rgba(255,210,122,0.6)'; g.fillRect(x0, y0, Math.max(1, x1 - x0 - 1), 3); if (big && x1 - x0 > 60) { g.font = font; g.fillText('▮ ' + this.plural(s.pin, 'bar'), x1 - 52, y0 + 33); } });   // pinned to bars (P): a gold rule along the top
       if (n > 1) { const t = this.rlLaneName(k); g.font = (big ? '700 ' : '') + font; const w = Math.ceil(g.measureText(t).width) + 10; g.fillStyle = big ? '#FFD27A' : 'rgba(20,19,18,0.8)'; g.fillRect(2, y0 + 3, w, 16); g.fillStyle = big ? '#1E1D1B' : '#B8B3AB'; g.fillText(t, 7, y0 + 15); }
     }
     const by = lay.H - Component.CUT.beats + 2;
@@ -3216,8 +3388,347 @@ class Component extends DCLogic {
   }
   rlHead() { const el = this.rlPh, cv = this.rlCv, S = this.rlS || []; if (!el || !cv) return; if (this.rlLane > 0 && S.length && this.rlIdx(S, (this.rlT || 0) + 0.02) !== this.rlHi) return this.rlPaint(); const L = this.rlSpanL || this.rlLen(S), T0 = this.rlT0v || 0, W = cv.clientWidth || 0, dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1, f = L ? ((this.rlT || 0) - T0) / L : 0;
     if (this.rlPlaying && !this.rlTurning && (this.rlZ || 1) > 1 && ((f > 0.92 && T0 < (this.rlSpanAll || 0) - L - 1e-6) || f < 0)) { this.rlTurning = true; try { this.rlPanTo((this.rlT || 0) - L * 0.1); } finally { this.rlTurning = false; } return; }   // playing past the view: the band turns the page
-    el.style.display = f < -0.001 || f > 1.001 ? 'none' : ''; el.style.left = Math.round(Math.max(0, Math.min(1, f)) * W * dpr) / dpr + 'px'; }
+    el.style.display = f < -0.001 || f > 1.001 ? 'none' : ''; el.style.left = Math.round(Math.max(0, Math.min(1, f)) * W * dpr) / dpr + 'px'; this.trHead(); }
+  // Sound tracks (docs/video/TRACKS.md, 2026-12-04): the music under the lane on show, wide like Audacity, on the reel's
+  // own playhead. A peak pyramid is built once when the song is decoded (min and max per 256 samples a channel, then ×4 a
+  // level), so any zoom draws from the level nearest one bin a pixel; a drag on it plays the sound under the pointer
+  // (60 ms grains from the decoded buffer). Times on the widget are reel seconds; the song plays `off` seconds ahead.
+  // Plain functions here; skim-track.test.mjs.
+  static TR = {bin:256, lv:4, rate:22050, grain:0.06, minSpan:0.25, ruler:18, wave:112, tour:8};
+  // {n, lv:[{bin, mn:[per channel], mx:[…]}]}: level 0 is 256 samples a bin, each next one 4 bins of the last
+  static trPeaks(chs) {
+    const T = Component.TR, n = chs[0] ? chs[0].length : 0, lv = []; let bin = T.bin;
+    let mn = [], mx = [];
+    for (const x of chs) {
+      const k = Math.max(1, Math.ceil(x.length / bin)), a = new Float32Array(k), b = new Float32Array(k);
+      for (let i = 0; i < k; i++) { let lo = 0, hi = 0; for (let j = i * bin, e = Math.min(x.length, j + bin); j < e; j++) { const v = x[j]; if (v < lo) lo = v; else if (v > hi) hi = v; } a[i] = lo; b[i] = hi; }
+      mn.push(a); mx.push(b);
+    }
+    lv.push({bin, mn, mx});
+    const up = (A, f, pick) => A.map(a => { const k = Math.ceil(a.length / f), o = new Float32Array(k); for (let i = 0; i < k; i++) { let m = a[i * f]; for (let j = i * f + 1, e = Math.min(a.length, i * f + f); j < e; j++) m = pick(m, a[j]); o[i] = m; } return o; });
+    while (mn[0] && mn[0].length > 64) { bin *= T.lv; mn = up(mn, T.lv, Math.min); mx = up(mx, T.lv, Math.max); lv.push({bin, mn, mx}); }
+    return {n, lv};
+  }
+  // per channel, W columns of {mn, mx} for song seconds s0 … s1 (NaN where there is no sound): from the coarsest level
+  // with four bins or more a column (so a column's envelope reaches at most a quarter column past its edges), or from
+  // the samples themselves when zoomed in further
+  static trCols(P, chs, rate, s0, s1, W) {
+    const spp = (s1 - s0) * rate / W, n = P.n; let L = null; for (const l of P.lv) if (l.bin * 4 <= spp) L = l;
+    if (!chs) { chs = P.lv[0].mn; if (!L) L = P.lv[0]; }   // a song read from the cache, its samples not decoded yet
+    return chs.map((x, c) => {
+      const mn = new Float32Array(W).fill(NaN), mx = new Float32Array(W).fill(NaN), A = L && L.mn[c], B = L && L.mx[c];
+      for (let i = 0; i < W; i++) {
+        let a = Math.floor((s0 + (s1 - s0) * i / W) * rate), b = Math.max(a + 1, Math.floor((s0 + (s1 - s0) * (i + 1) / W) * rate)); if (b <= 0 || a >= n) continue; a = Math.max(0, a); b = Math.min(n, b);
+        let lo = 0, hi = 0;
+        if (L) { for (let j = Math.floor(a / L.bin), e = Math.min(A.length, Math.max(j + 1, Math.ceil(b / L.bin))); j < e; j++) { if (A[j] < lo) lo = A[j]; if (B[j] > hi) hi = B[j]; } }
+        else if (b - a === 1) { lo = hi = x[a]; }
+        else for (let j = a; j < b; j++) { const v = x[j]; if (v < lo) lo = v; else if (v > hi) hi = v; }
+        mn[i] = lo; mx[i] = hi;
+      }
+      return {mn, mx};
+    });
+  }
+  // the ruler's step (about one label every 90 px) and the times it marks
+  static trTicks(a, b, W) {
+    const want = (b - a) / Math.max(1, W / 90), st = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600].find(s => s >= want) || 600, ts = [];
+    for (let i = Math.ceil(a / st - 1e-9); i * st <= b + 1e-9; i++) ts.push(Math.round(i * st * 1000) / 1000);
+    return {st, ts};
+  }
+  static trTime(t, st) { const s = Math.abs(t), m = Math.floor(s / 60), d = st < 0.1 ? 2 : st < 1 ? 1 : 0, r = (s - m * 60).toFixed(d); return (t < -1e-9 ? '−' : '') + m + ':' + r.padStart(d ? 3 + d : 2, '0'); }
+  // a view {a, b} zoomed by f about time `at` (at stays under the pointer), and panned by d seconds; both kept inside full
+  static trZoom(v, at, f, full) {
+    const span = Math.max(Component.TR.minSpan, Math.min(full.b - full.a, (v.b - v.a) * f)), k = (at - v.a) / Math.max(1e-9, v.b - v.a);
+    const a = Math.max(full.a, Math.min(full.b - span, at - k * span)); return {a, b:a + span};
+  }
+  static trPan(v, d, full) { const s = Math.min(full.b - full.a, v.b - v.a), a = Math.max(full.a, Math.min(full.b - s, v.a + d)); return {a, b:a + s}; }
+  // the whole song and the whole reel, in reel seconds
+  trFull() { const mu = this.rlMu, off = (mu && mu.off) || 0, L = this.rlLen(this.rlS || (this.rlS = this.rlShots())); return {a:Math.min(0, -off), b:Math.max(1, L, mu && mu.dur ? mu.dur - off : 0)}; }
+  trView() { const f = this.trFull(), v = this.trV; if (!v) return f; const s = Math.min(f.b - f.a, v.b - v.a), a = Math.max(f.a, Math.min(f.b - s, v.a)); return {a, b:a + s}; }
+  trWrapRef = el => {
+    if (this.trWrap === el) return; if (this.trWrap && this.trWh) this.trWrap.removeEventListener('wheel', this.trWh); this.trWrap = el || null;
+    // pointermove waits for the next frame in Chromium; pointerrawupdate, where there is one, comes as the pointer moves
+    if (el) { el.addEventListener('wheel', this.trWh = e => this.trWheel(e), {passive:false}); if (typeof window !== 'undefined' && 'onpointerrawupdate' in window) { this.trRaw = true; el.addEventListener('pointerrawupdate', e => { if (this.trDrag) this.trScrub(e); }); } if (typeof ResizeObserver !== 'undefined') { if (this.trRO) this.trRO.disconnect(); this.trRO = new ResizeObserver(() => this.trPaint()); this.trRO.observe(el); } }
+  };
+  trCvRef = el => { this.trCv = el || null; this.trKey = null; if (el) this.trPaint(); };
+  trPhRef = el => { this.trPh = el || null; if (el) this.trHead(); };
+  trSpanRef = el => { this.trSpanEl = el || null; if (el) Component.trText(el, this.trSpanSay(this.trView())); };
+  trAtRef = el => { this.trAtEl = el || null; if (el) this.trHead(); };
+  // a word changed between the page's own draws: in its own text node, which the page keeps drawing into
+  static trText(el, t) { if (!el) return; const n = el.firstChild; if (n && n.nodeType === 3 && !n.nextSibling) { if (n.nodeValue !== t) n.nodeValue = t; } else el.textContent = t; }
+  trStat(k, ms) { const S = this.trStats || (this.trStats = {paint:[], zoom:[], lat:[], work:[], wait:[], base:[], out:[]}), A = S[k]; A.push(Math.round(ms * 100) / 100); if (A.length > 400) A.shift(); }
+  trSpanSay(v) { const s = v.b - v.a; return (s >= 60 ? Component.trTime(s, 1) : s >= 10 ? s.toFixed(0) + ' s' : s.toFixed(s >= 1 ? 1 : 2) + ' s') + ' across'; }
+  trPaint() {
+    const cv = this.trCv, mu = this.rlMu; if (!cv) return; const t0 = performance.now();
+    const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1, W = cv.clientWidth || 0, H = cv.clientHeight || 0; if (W < 2 || H < 2) return;
+    const v = this.trView(), L = this.rlLen(this.rlS || []), sel = this.trSel;
+    const key = [W, H, dpr, v.a.toFixed(5), v.b.toFixed(5), L.toFixed(3), mu ? mu.name + mu.state + (mu.P ? 1 : 0) + (mu.chs ? 1 : 0) + (mu.off || 0) : '-', sel ? sel.a + ',' + sel.b : '-', this.trRowsOn().map(r => r.id).join(), this.trBarOn ? this.trBarOn.n : 0, this.trFixV || 0, this.trTaps ? this.trTaps.t.length : 0, this.trTick ? this.trTick.i + ':' + this.trTick.t : '-'].join('|'); if (key === this.trKey) return this.trHead(); this.trKey = key;
+    const Wp = Math.round(W * dpr), Hp = Math.round(H * dpr); if (cv.width !== Wp) cv.width = Wp; if (cv.height !== Hp) cv.height = Hp;
+    const g = cv.getContext('2d'); if (!g) return; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+    const T = Component.TR, R = T.ruler, X = t => (t - v.a) / (v.b - v.a) * W, font = '11px -apple-system,BlinkMacSystemFont,sans-serif';
+    g.fillStyle = '#232220'; g.fillRect(0, 0, W, R); g.font = font;
+    const tk = Component.trTicks(v.a, v.b, W); for (const t of tk.ts) { const x = Math.round(X(t)); g.fillStyle = 'rgba(239,236,230,0.3)'; g.fillRect(x, R - 6, 1, 6); const say = Component.trTime(t, tk.st); if (x + 3 + g.measureText(say).width < W) { g.fillStyle = '#9A958D'; g.fillText(say, x + 3, 12); } }
+    if (L > 0) { g.fillStyle = 'rgba(239,236,230,0.045)'; g.fillRect(X(0), R, X(L) - X(0), H - R); g.fillStyle = 'rgba(239,236,230,0.25)'; g.fillRect(Math.round(X(0)), R, 1, H - R); g.fillRect(Math.round(X(L)), R, 1, H - R); }
+    if (sel) { const x0 = X(sel.a), x1 = X(sel.b); g.fillStyle = 'rgba(255,210,122,0.14)'; g.fillRect(x0, R, x1 - x0, H - R); g.fillStyle = '#FFD27A'; g.fillRect(Math.round(x0), R, 1, H - R); g.fillRect(Math.round(x1), R, 1, H - R); }
+    const wy = R + 4, wh = Math.min(T.wave, H - R - 8);
+    if (mu && mu.P) {
+      const so = mu.song || mu; if (so && so.tIn && so.openMs == null) setTimeout(() => { if (so.openMs == null) { so.openMs = performance.now() - so.tIn; this.trSound(so); } }, 0);   // drawn: now the Mac's reading, once per song
+      const off = mu.off || 0, n = mu.chs ? mu.chs.length : mu.P.lv[0].mn.length, each = wh / n, cols = Component.trCols(mu.P, mu.chs, mu.rate, v.a + off, v.b + off, Wp), px = 1 / dpr;
+      cols.forEach((c, k) => {
+        const mid = wy + each * (k + 0.5), A = each / 2 - 1; g.fillStyle = 'rgba(239,236,230,0.12)'; g.fillRect(0, mid, W, px);
+        for (const inReel of [true, false]) {
+          g.fillStyle = inReel ? '#B8B3AB' : 'rgba(184,179,171,0.4)';
+          for (let i = 0; i < Wp; i++) { const lo = c.mn[i]; if (lo !== lo) continue; const t = v.a + (v.b - v.a) * (i + 0.5) / Wp; if ((t >= 0 && t <= L) !== inReel) continue; const y0 = mid - c.mx[i] * A; g.fillRect(i * px, y0, px, Math.max(px, (c.mx[i] - lo) * A)); }
+        }
+      });
+    } else { g.fillStyle = '#9A958D'; g.fillText(mu && mu.state === 'none' ? 'This file’s sound couldn’t be read.' : 'Reading the sound…', 8, wy + 20); }
+    this.trRowsPaint(g, v, W, X);
+    Component.trText(this.trSpanEl, this.trSpanSay(v));
+    this.trStat('paint', performance.now() - t0); this.trHead();
+  }
+  // The rows under the waveform (TRACKS.md): each a visible switch in the strip below it, its name drawn on its row.
+  // Until sound-sync's skimSound answers, beats and bars come from the page's own beatsOf (four beats a bar from the first
+  // beat); the rest say "not measured" when on.
+  static TRROWS = [{id:'beats', t:'beats', h:22}, {id:'mine', t:'your beats', h:22}, {id:'bars', t:'bars', h:22}, {id:'phrases', t:'phrases', h:20}, {id:'loud', t:'loudness', h:30}, {id:'sounds', t:'sounds', h:20}, {id:'spec', t:'spectrogram', h:56}];
+  // Your own beat (TRACKS.md, slice 4): taps of B while the song plays, in song seconds. A run of at least four taps a
+  // steady time apart (each gap within 12 % of the median, a skipped beat allowed) is fitted by least squares to
+  // t = t0 + i·P and laid over the whole song; the first tap is a bar's first beat. null while the taps aren't steady.
+  static trTapGrid(taps, dur) {
+    const T = (taps || []).slice().sort((a, b) => a - b); if (T.length < 4) return null;
+    const g = T.slice(1).map((t, i) => t - T[i]).sort((a, b) => a - b), P0 = g[g.length >> 1]; if (!(P0 > 0.2 && P0 < 2)) return null;
+    const idx = [0]; for (let i = 1; i < T.length; i++) { const n = Math.round((T[i] - T[i - 1]) / P0); if (n < 1 || n > 2 || Math.abs(T[i] - T[i - 1] - n * P0) > 0.12 * P0 * n) return null; idx.push(idx[i - 1] + n); }
+    const m = T.length, mi = idx.reduce((a, b) => a + b, 0) / m, mt = T.reduce((a, b) => a + b, 0) / m; let sxy = 0, sxx = 0;
+    for (let i = 0; i < m; i++) { sxy += (idx[i] - mi) * (T[i] - mt); sxx += (idx[i] - mi) * (idx[i] - mi); }
+    const P = sxy / sxx, t0 = mt - P * mi, k0 = Math.ceil((0 - t0) / P - 1e-9), beats = [];
+    for (let k = k0; t0 + k * P <= (dur || T[m - 1] + P) + 1e-9; k++) beats.push(Math.round((t0 + k * P) * 1e4) / 1e4);
+    const d0 = ((0 - k0) % 4 + 4) % 4;   // the first tap's place in the grid: a bar starts there
+    return {beats, d0, bpm:60 / P, n:m};
+  }
+  // bars from beats starting at beat d0 (a beat or three before it make a part bar 0, left out)
+  static trBarsAt(beats, d0) { const B = beats || []; return d0 > 0 ? Component.trBars(B.slice(d0), 4) : Component.trBars(B, 4); }
+  // bars from beats: [{n, a, b}] in the beats' own seconds, bar n from beat 4(n−1) to beat 4n (the last one as long as
+  // the bar before it)
+  static trBars(beats, per) {
+    const B = beats || [], k = per || 4, out = []; if (B.length < 2) return out;
+    for (let i = 0, n = 1; i < B.length; i += k, n++) { const a = B[i], b = i + k < B.length ? B[i + k] : a + (out.length ? out[out.length - 1].b - out[out.length - 1].a : (B[B.length - 1] - B[0]) / (B.length - 1) * k); out.push({n, a, b}); }
+    return out;
+  }
+  trRowsOn() { const off = this.trOff || (this.trOff = {phrases:true, loud:true, sounds:true, spec:true}); return Component.TRROWS.filter(r => !off[r.id]); }
+  // where each row sits on the widget: [{id, t, y, h}] below the waveform, and the widget's height
+  trLay() { const T = Component.TR; let y = T.ruler + T.wave + 8; const L = this.trRowsOn().map(r => { const o = {...r, y}; y += r.h + 2; return o; }); return {L, H:y + 2}; }
+  trRowGo(id) { const o = this.trOff || (this.trOff = {}); o[id] = !o[id]; this.trKey = null; this.rlUi(); setTimeout(() => this.trPaint(), 0); }
+  trRowData(id) { const mu = this.rlMu; if (!mu) return null; if (id === 'beats') { const B = Component.trFound(mu.song || mu); return B && B.length ? B : null; } if (id === 'phrases') { const q = ((mu.song || mu).snd || {}).phrases; return q && q.length ? q : null; } if (id === 'loud') { const l = ((mu.song || mu).snd || {}).lufs; return l && l.short.length ? l : null; } if (id === 'bars') { const so = mu.song || mu, B = Component.trEff(so); return B && B.length ? Component.trBarsOf(so) : null; } if (id === 'mine') { const so = mu.song || mu; return so.fix && so.fix.beats && so.fix.beats.length ? so.fix.beats : null; } return null; }
+  trRowsPaint(g, v, W, X) {
+    const mu = this.rlMu, off = (mu && mu.off) || 0, font = '11px -apple-system,BlinkMacSystemFont,sans-serif'; g.font = font;
+    for (const r of this.trLay().L) {
+      const y = r.y, h = r.h, D = this.trRowData(r.id); g.fillStyle = 'rgba(239,236,230,0.035)'; g.fillRect(0, y, W, h);
+      if (r.id === 'mine') { const so = mu && (mu.song || mu), tp = this.trTaps && this.trTaps.so === so ? this.trTaps.t : [];
+        if (D) { g.fillStyle = '#FFD27A'; const d0 = (so.fix && so.fix.d0) || 0; for (let i = 0; i < D.length; i++) { const t = D[i] - off; if (t < v.a || t > v.b) continue; const x = Math.round(X(t)), dn = (i - d0) % 4 === 0; g.fillRect(x, y + (dn ? 3 : 7), this.trTick && this.trTick.i === i ? 3 : 1, dn ? h - 6 : h - 10); } }
+        g.fillStyle = '#EFECE6'; for (const s of tp) { const t = s - off; if (t >= v.a && t <= v.b) g.fillRect(Math.round(X(t)) - 1, y + 2, 3, h - 4); }
+        if (!D) { g.fillStyle = '#6F6B65'; g.fillText(tp.length ? this.plural(tp.length, 'tap') + ' · keep tapping B on the beat (four steady taps make a grid)' : 'play, then tap B on the beat · or drag a tick on the beats row', 78, y + 15); }
+      }
+      else if (r.id === 'beats' && D) { g.fillStyle = 'rgba(239,236,230,0.6)'; for (let i = 0; i < D.length; i++) { const t = D[i] - off; if (t < v.a || t > v.b) continue; const x = Math.round(X(t)); g.fillRect(x, y + (i % 4 ? 7 : 3), 1, i % 4 ? h - 10 : h - 6); } }
+      else if (r.id === 'phrases' && D) {
+        for (let i = 0; i < D.length; i++) { const a = D[i][0] - off, b = D[i][1] - off; if (b < v.a || a > v.b) continue; const x0 = Math.round(X(a)), x1 = Math.round(X(b));
+          g.fillStyle = i % 2 ? 'rgba(127,178,255,0.10)' : 'rgba(127,178,255,0.20)'; g.fillRect(x0, y, Math.max(1, x1 - x0), h); g.fillStyle = 'rgba(127,178,255,0.7)'; g.fillRect(x0, y, 1, h);
+          if (x1 - x0 > 16) { g.fillStyle = '#B8B3AB'; g.fillText(String(i + 1), x0 + 3, y + 14); } }
+      }
+      else if (r.id === 'loud' && D) {   // short-term loudness (3 s), −40 LUFS at the floor to 0 at the top; −70 is silence
+        const S = D.short, st = D.step || 0.1, Y = l => y + h - 1 - Math.max(0, Math.min(1, (l + 40) / 40)) * (h - 2);
+        g.fillStyle = 'rgba(239,236,230,0.28)'; g.beginPath(); g.moveTo(0, y + h);
+        for (let x = 0; x <= W; x += 2) { const t = v.a + (x / W) * (v.b - v.a) + off, l = S[Math.max(0, Math.min(S.length - 1, Math.round(t / st)))]; g.lineTo(x, l <= -69 ? y + h : Y(l)); }
+        g.lineTo(W, y + h); g.closePath(); g.fill();
+        if (D.integrated != null) { g.fillStyle = 'rgba(255,210,122,0.7)'; g.fillRect(0, Math.round(Y(D.integrated)), W, 1); }
+      }
+      else if (r.id === 'bars' && D) {
+        const px = W / Math.max(1e-9, v.b - v.a), w = D.length > 1 ? (D[1].a - D[0].a) * px : W, every = w >= 22 ? 1 : Math.pow(2, Math.ceil(Math.log2(22 / Math.max(0.1, w))));
+        for (const bar of D) { const a = bar.a - off, b = bar.b - off; if (b < v.a || a > v.b) continue; const x0 = Math.round(X(a)), x1 = Math.round(X(b));
+          g.fillStyle = bar === this.trBarOn ? 'rgba(255,210,122,0.28)' : bar.n % 2 ? 'rgba(239,236,230,0.07)' : 'rgba(239,236,230,0.13)'; g.fillRect(x0, y, Math.max(1, x1 - x0), h); g.fillStyle = 'rgba(239,236,230,0.45)'; g.fillRect(x0, y, 1, h);
+          if ((bar.n - 1) % every === 0) { g.fillStyle = bar === this.trBarOn ? '#FFD27A' : '#B8B3AB'; g.fillText(String(bar.n), x0 + 3, y + 15); } }
+      }
+      else if (!D && r.id !== 'mine') { g.fillStyle = '#6F6B65'; g.fillText(mu && mu.state === 'beats' && (r.id === 'beats' || r.id === 'bars') ? 'finding the beat…' : mu && (mu.song || mu).sndAsk ? 'the Mac is listening…' : 'not measured', 78, y + Math.min(15, h - 5)); }
+      // the row's name, over its left end
+      const sk = mu && Component.trSndSrc((mu.song || mu).snd), name = r.t + (r.id === 'beats' && D ? ' · ' + ({grid:'Mac grid', beatthis:'Beat This!', skim:'Mac'}[sk] || 'page') : '') + (r.id === 'mine' && D ? ' · answer key' : '') + (r.id === 'loud' && D && D.integrated != null ? ' · ' + D.integrated.toFixed(1) + ' LUFS' : ''); g.font = '600 ' + font; const nw = g.measureText(name).width + 10; g.fillStyle = 'rgba(27,26,25,0.85)'; g.fillRect(0, y, nw, Math.min(h, 18)); g.fillStyle = '#9A958D'; g.fillText(name, 5, y + 13); g.font = font;
+    }
+  }
+  // Drag a tick (on the beats row or your beats row) to move it: your beats start as a copy of the found ones. One undo
+  // step when it is let go. A tick is caught within 5 px.
+  trTickHit(e) {
+    const cv = this.trCv, mu = this.rlMu; if (!cv || !mu) return false; const so = mu.song || mu, R = cv.getBoundingClientRect(), y = e.clientY - R.top;
+    const row = this.trLay().L.find(r => (r.id === 'beats' || r.id === 'mine') && y >= r.y && y <= r.y + r.h); if (!row) return false;
+    const B = row.id === 'mine' ? (so.fix && so.fix.beats) : Component.trFound(so); if (!B || !B.length) return false;
+    const v = this.trView(), px = (v.b - v.a) / Math.max(1, R.width), t = v.a + (e.clientX - R.left) * px + (mu.off || 0); let i = -1, best = 5 * px;
+    for (let j = 0; j < B.length; j++) { const d = Math.abs(B[j] - t); if (d <= best) { best = d; i = j; } } if (i < 0) return false;
+    const was = so.fix && so.fix.beats && so.fix.beats.length ? JSON.parse(JSON.stringify(so.fix)) : null, base = was || {beats:Component.trFound(so).slice(), d0:Component.trFoundD0(so), by:{tap:0, drag:0}};
+    if (row.id === 'beats' && was) { let k = -1, bd = 5 * px; for (let j = 0; j < base.beats.length; j++) { const d = Math.abs(base.beats[j] - B[i]); if (d <= bd) { bd = d; k = j; } } if (k < 0) return false; i = k; }
+    this.trTick = {so, i, t:base.beats[i], t0:base.beats[i], base, was, x0:e.clientX, px}; this.trKey = null; this.trPaint(); return true;
+  }
+  trTickMove(e) {
+    const k = this.trTick; if (!k) return; const lo = k.i > 0 ? k.base.beats[k.i - 1] + 0.05 : 0, hi = k.i + 1 < k.base.beats.length ? k.base.beats[k.i + 1] - 0.05 : Infinity;
+    k.t = Math.max(lo, Math.min(hi, k.t0 + (e.clientX - k.x0) * k.px)); const B = k.base.beats.slice(); B[k.i] = k.t; k.so.fix = {...k.base, beats:B}; k.so.bars = null; this.trKey = null; this.trPaint();
+    this.trGrain(k.t, e.timeStamp);   // the sound at the tick as it moves
+  }
+  trTickUp() {
+    const k = this.trTick; if (!k) return; this.trTick = null; const so = k.so;
+    if (Math.abs(k.t - k.t0) < 0.001) { so.fix = k.was; so.bars = null; this.trKey = null; return this.trPaint(); }
+    const by = k.base.by || {}, B = k.base.beats.slice(); B[k.i] = k.t;
+    this.trFixStep(so, k.was, {...k.base, beats:B, by:{tap:by.tap || 0, drag:(by.drag || 0) + 1}}, 'beat ' + (k.i + 1) + ' moved ' + (k.t >= k.t0 ? '+' : '−') + Math.round(Math.abs(k.t - k.t0) * 1000) + ' ms');
+  }
+  trFixStep(so, prev, next, say) {
+    so.fix = next; so.bars = null; this.trFixSave(so);
+    this.setState(st => ({undo:[...st.undo, {k:'beats', sha:so.sha, prev:prev ? JSON.parse(JSON.stringify(prev)) : null, next:next ? JSON.parse(JSON.stringify(next)) : null, say}], redo:[]}));
+    this.trFixed(); this.flash(say + (next ? ' · saved as this song’s answer key' : ''), 2000);
+  }
+  trFixed() { this.trFixV = (this.trFixV || 0) + 1; this.songV = (this.songV || 0) + 1; this.rlS = null; this.rlKey = null; this.trKey = null; this.rlPaint(); this.trPaint(); this.rlUi(); }
+  // the answer key: one entry per song in the page's own store (localStorage, and the Mac's skim/store.json through
+  // skimSave in the app); Scripts/beats_truth_pull.py copies them to ~/LuminaEvidence/videoeval/beats/truth/<sha>.json
+  static TRUTH = 'lumina-skim:beats-truth:';
+  trFixSave(so) {
+    const f = so.fix, B = f && f.beats; if (!so.sha) return;
+    this.persist(Component.TRUTH + so.sha, B && B.length ? JSON.stringify({v:1, sha:so.sha, name:so.name, dur:Math.round((so.dur || 0) * 1000) / 1000, beats:B.map(t => Math.round(t * 1e4) / 1e4), downbeats:B.filter((_, i) => i >= (f.d0 || 0) && (i - (f.d0 || 0)) % 4 === 0).map(t => Math.round(t * 1e4) / 1e4), d0:f.d0 || 0, by:f.by || {}, at:new Date().toISOString()}) : null);
+  }
+  // Save answer key: this song's entry as <sha>.json (a save panel in the app, Downloads in a browser); then
+  // python3 Scripts/beats_truth_pull.py files it under ~/LuminaEvidence/videoeval/beats/truth/
+  trFixExport = () => {
+    const mu = this.rlMu, so = mu && (mu.song || mu); if (!so || !so.sha) return null; let text = null; try { text = localStorage.getItem(Component.TRUTH + so.sha); } catch (x) {} if (!text) return null;
+    const name = so.sha + '.json', blob = new Blob([text], {type:'application/json'}), a = document.createElement('a'), u = URL.createObjectURL(blob);
+    a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000);
+    const host = !!(window.lumina && window.lumina.video); this.flash((host ? 'Choose where to save' : 'Saved to your downloads:') + ' the answer key for ' + so.name + ' · then python3 Scripts/beats_truth_pull.py', 4000); return name;
+  };
+  trFixLoad(so) { try { const r = JSON.parse(localStorage.getItem(Component.TRUTH + so.sha) || 'null'); if (r && Array.isArray(r.beats) && r.beats.length) { so.fix = {beats:r.beats.map(Number).filter(isFinite), d0:+r.d0 || 0, by:r.by || {}}; so.bars = null; } } catch (x) {} }
+  // B while the song plays: a tap at the song's time now (the key's own moment, the sound's output latency taken off);
+  // the run ends 2 s after the last tap, or when it stops playing, as one undo step. esc drops the taps.
+  trTap(e) {
+    const mu = this.rlMu, au = this.rlAu; if (!mu || !au || !this.rlPlaying) return false; const so = mu.song || mu, ac = this.trAC;
+    const late = Math.max(0, performance.now() - (e.timeStamp || performance.now())) / 1000, out = ac ? (ac.outputLatency || 0) : 0, t = au.currentTime - late * (this.rlRate || 1) - out;
+    const tp = this.trTaps && this.trTaps.so === so ? this.trTaps : (this.trTaps = {so, t:[]}); tp.t.push(t); clearTimeout(this.trTapT); this.trTapT = setTimeout(() => this.trTapEnd(), 2000);
+    const g = Component.trTapGrid(tp.t, so.dur); this.trKey = null; this.trPaint();
+    this.flash(g ? 'Your beat · ' + Math.round(g.bpm) + ' bpm from ' + this.plural(tp.t.length, 'tap') + ' · it becomes the grid when you stop' : this.plural(tp.t.length, 'tap') + (tp.t.length >= 4 ? ' · not steady yet' : ''), 1400); return true;
+  }
+  trTapEnd() {
+    clearTimeout(this.trTapT); const tp = this.trTaps; this.trTaps = null; if (!tp) return; const so = tp.so, g = Component.trTapGrid(tp.t, so.dur);
+    if (!g) { this.trKey = null; this.trPaint(); return this.flash(tp.t.length < 4 ? 'Taps dropped · four or more make a grid' : 'Taps dropped · they weren’t steady enough to make a grid', 2200); }
+    const prev = so.fix && so.fix.beats && so.fix.beats.length ? so.fix : null, next = {beats:g.beats, d0:g.d0, by:{tap:((prev && prev.by && prev.by.tap) || 0) + g.n, drag:0}};
+    this.trFixStep(so, prev, next, 'your beat · ' + Math.round(g.bpm) + ' bpm from ' + this.plural(g.n, 'tap'));
+  }
+  trTapDrop() { if (!this.trTaps) return false; clearTimeout(this.trTapT); this.trTaps = null; this.trKey = null; this.trPaint(); this.flash('Taps dropped', 1200); return true; }
+  // ⇧B, or the button: back to the found beats for this song (one undo step; the answer key entry goes)
+  trFixClear = () => { const mu = this.rlMu, so = mu && (mu.song || mu); if (!so || !so.fix) return; this.trFixStep(so, so.fix, null, 'your beats for ' + so.name + ' cleared'); };
+  // a click on a bar's number plays that bar: the song alone, the playhead along it; again (or esc) stops it
+  trBarHit(e) {
+    const cv = this.trCv, mu = this.rlMu, r = this.trLay().L.find(x => x.id === 'bars'), D = this.trRowData('bars'); if (!cv || !mu || !r || !D) return false;
+    const R = cv.getBoundingClientRect(), y = e.clientY - R.top; if (y < r.y || y > r.y + r.h) return false;
+    const v = this.trView(), t = v.a + (e.clientX - R.left) / Math.max(1, R.width) * (v.b - v.a) + (mu.off || 0), bar = D.find(x => t >= x.a && t < x.b); if (!bar) return false;
+    if (this.trBarOn === bar) { this.trBarStop(); return true; } this.trBarPlay(bar); return true;
+  }
+  trBarPlay(bar) {
+    const mu = this.rlMu, ab = mu && mu.ab, ac = this.trCtx(); if (!ab || !ac) return; if (ac.state === 'suspended') ac.resume(); this.trBarStop(true); if (this.rlPlaying) this.rlStop();
+    const src = ac.createBufferSource(), g = ac.createGain(), t0 = ac.currentTime + 0.005, d = Math.max(0.05, bar.b - bar.a), lvl = Component.RL.music; src.buffer = ab; src.connect(g); g.connect(ac.destination);
+    g.gain.setValueAtTime(lvl, t0); g.gain.setValueAtTime(lvl, t0 + d - 0.01); g.gain.linearRampToValueAtTime(0, t0 + d); src.start(t0, Math.max(0, bar.a), d);
+    this.trBarOn = bar; this.trBarSrc = src; this.trKey = null; this.trPaint(); const off = mu.off || 0;
+    const tick = () => { if (this.trBarOn !== bar) return; const s = bar.a + Math.max(0, ac.currentTime - t0); if (s >= bar.b) return this.trBarStop(); this.trScrubT = s - off; this.trHead(); this.trBarRaf = requestAnimationFrame(tick); };
+    this.trBarRaf = requestAnimationFrame(tick); this.flash('Bar ' + bar.n + ' · ' + Component.trTime(bar.a, 0.1) + ' to ' + Component.trTime(bar.b, 0.1) + ' of the song', 1600);
+  }
+  trBarStop(quiet) { const s = this.trBarSrc; if (s) try { s.stop(); } catch (x) {} this.trBarSrc = null; cancelAnimationFrame(this.trBarRaf); const was = !!this.trBarOn; this.trBarOn = null; this.trScrubT = null; if (was && !quiet) { this.trKey = null; this.trPaint(); } return was; }
+  trHead() {
+    const el = this.trPh, cv = this.trCv; if (!el || !cv) return; const v = this.trView(), t = this.trScrubT != null ? this.trScrubT : (this.rlT || 0), W = cv.clientWidth || 0;
+    if (this.rlPlaying && !this.trDrag && (t > v.b || t < v.a)) { const s = v.b - v.a; this.trV = Component.trPan(v, t - s * 0.1 - v.a, this.trFull()); return this.trPaint(); }
+    const on = t >= v.a && t <= v.b; el.style.display = on ? '' : 'none'; if (on) el.style.left = Math.round((t - v.a) / (v.b - v.a) * W) + 'px';
+    const mu = this.rlMu; if (mu) Component.trText(this.trAtEl, 'song ' + Component.trTime(t + (mu.off || 0), 0.1) + (mu.dur ? ' of ' + Component.trTime(mu.dur, 1) : ''));
+  }
+  trZoomBy(f, at) { const v = this.trView(), t0 = performance.now(); this.trV = Component.trZoom(v, at == null ? Math.max(v.a, Math.min(v.b, this.rlT || 0)) : at, f, this.trFull()); this.trPaint(); this.trStat('zoom', performance.now() - t0); }
+  trFit = () => { this.trV = null; this.trPaint(); };
+  trIn = () => this.trZoomBy(0.5);
+  // One zoom (owner's rule, 2026-12-04: one gesture per move): = − 0 and pinch zoom the band or the song, whichever the pointer
+  // is on, else the one last clicked. The one the keys will zoom has a faint outline while both are on show.
+  zoomOn() { const w = this.zOver || this.zLast || 'band'; return w === 'song' && this.rlMu ? 'song' : 'band'; }
+  zoomAim(w, over) { const was = this.zoomOn(); if (over === true) this.zOver = w; else if (over === false) { if (this.zOver === w) this.zOver = null; } else this.zLast = w; if (this.zoomOn() !== was) this.rlUi(); }
+  zoomByKey(k) {
+    const song = this.zoomOn() === 'song', inn = k === '=' || k === '+';
+    if (k === '0') { if (song) this.trFit(); else { this.rlZ = 1; this.rlT0 = 0; this.rlView(); } return; }
+    if (song) this.trZoomBy(inn ? 0.5 : 2); else this.rlZoomAt(inn ? Component.RLZ.step : 1 / Component.RLZ.step, this.rlT || 0);
+  }
+  zBandIn = () => this.zoomAim('band', true); zBandOut = () => this.zoomAim('band', false);
+  zSongIn = () => this.zoomAim('song', true); zSongOut = () => this.zoomAim('song', false);
+  trOut = () => this.trZoomBy(2);
+  // ⌃-wheel (a pinch on the trackpad) zooms about the pointer; a plain wheel or a two-finger swipe pans
+  trWheel(e) {
+    const cv = this.trCv; if (!cv || !this.rlMu) return; e.preventDefault(); const t0 = performance.now(), r = cv.getBoundingClientRect(), v = this.trView();
+    const k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1, dy = e.deltaY * k, dx = e.deltaX * k;
+    if (e.ctrlKey) this.trV = Component.trZoom(v, v.a + (e.clientX - r.left) / Math.max(1, r.width) * (v.b - v.a), Math.exp(Math.max(-50, Math.min(50, dy)) * 0.01), this.trFull());
+    else this.trV = Component.trPan(v, (Math.abs(dx) > Math.abs(dy) ? dx : dy) / Math.max(1, r.width) * (v.b - v.a), this.trFull());
+    this.trPaint(); this.trStat('zoom', performance.now() - t0);
+  }
+  // Scrub: the sound under the pointer as it moves, 60 ms at a time, the picture following on the next frame
+  trCtx() {
+    if (this.trAC) return this.trAC; const AC = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext); if (!AC) return null;
+    try { this.trAC = new AC({latencyHint:'interactive'}); } catch (x) { try { this.trAC = new AC(); } catch (y) { return null; } } return this.trAC;
+  }
+  // ts: the pointer event's time, h0: when the handler began (the wait between them is the Mac's queue, not the page's)
+  trGrain(s, ts, h0) {
+    const mu = this.rlMu, ab = mu && mu.ab, ac = this.trCtx(); if (!ab || !ac) return; if (ac.state === 'suspended') ac.resume();
+    const t0 = ac.currentTime, d = Component.TR.grain, p = this.trSrc; if (p) { try { p.g.gain.cancelScheduledValues(t0); p.g.gain.setTargetAtTime(0, t0, 0.004); p.src.stop(t0 + 0.02); } catch (x) {} this.trSrc = null; }
+    if (!(s >= 0 && s < ab.duration)) return;
+    const src = ac.createBufferSource(), g = ac.createGain(), lvl = Component.RL.music; src.buffer = ab; src.connect(g); g.connect(ac.destination);
+    g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(lvl, t0 + 0.004); g.gain.setValueAtTime(lvl, t0 + d - 0.012); g.gain.linearRampToValueAtTime(0, t0 + d);
+    src.start(t0, s, d); this.trSrc = {src, g};
+    if (ts != null) { const n = performance.now(); this.trStat('lat', n - ts); if (h0 != null) { this.trStat('work', n - h0); this.trStat('wait', h0 - ts); } this.trStat('base', (ac.baseLatency || 0) * 1000); this.trStat('out', (ac.outputLatency || 0) * 1000); }
+  }
+  trDown = e => {
+    this.zoomAim('song');
+    if (e.button || !this.rlMu) return; const el = e.currentTarget; e.preventDefault(); this.trCtx(); if (this.trBarHit(e)) return; try { el.setPointerCapture(e.pointerId); } catch (x) {}
+    if (this.trTickHit(e)) return;
+    this.trBarStop(); this.trWas = this.rlPlaying; if (this.rlPlaying) this.rlStop(); this.trDrag = true; this.trScrub(e);
+  };
+  trMove = e => { if (this.trTick) return this.trTickMove(e); if (this.trDrag && !this.trRaw) this.trScrub(e); };
+  trUp = () => { if (this.trTick) return this.trTickUp(); if (!this.trDrag) return; this.trDrag = false; this.trScrubT = null;  this.trGrain(-1); this.rlShow(); this.rlUi(); if (this.trWas) this.rlPlay(); this.trWas = false; };
+  trScrub(e) {
+    const h0 = performance.now(), cv = this.trCv, mu = this.rlMu; if (!cv || !mu) return; const r = cv.getBoundingClientRect(), v = this.trView(), t = v.a + Math.max(0, Math.min(1, (e.clientX - r.left) / Math.max(1, r.width))) * (v.b - v.a);
+    this.trGrain(t + (mu.off || 0), e.timeStamp, h0); this.trScrubT = t; this.trHead();
+    this.rlT = Math.max(0, Math.min(this.rlLen(this.rlS || []), t));
+    // the picture follows a frame later; the page itself is drawn again only when the drag ends, so no move waits behind it
+    if (!this.trRaf) this.trRaf = requestAnimationFrame(() => { this.trRaf = 0; this.rlShow(); });
+  }
+  // I and O on the Reel: a selection on the track (from the playhead); Space then plays it round. ⌥X or esc clears it.
+  trSelAt(side, t) {
+    const L = this.rlLen(this.rlS || (this.rlS = this.rlShots())); if (!(L > 0)) return; const s = {...(this.trSel || {a:0, b:L})}, m = 0.05; t = Math.max(0, Math.min(L, t));
+    if (side === 'a') { s.a = t; if (s.b < s.a + m) s.b = L; } else { s.b = t; if (s.a > s.b - m) s.a = 0; }
+    if (s.b - s.a < m) return; this.trSel = s; this.trPaint(); this.rlUi();
+    this.flash((side === 'a' ? 'In' : 'Out') + ' · ' + Component.trTime(s.a, 0.1) + ' to ' + Component.trTime(s.b, 0.1) + ' · space plays it round', 2000);
+  }
+  trSelClear() { if (!this.trSel) return false; this.trSel = null; this.trPaint(); this.rlUi(); return true; }
+  // J and L as in the Viewer: L plays, then 2× 4× 8×; J halves, then stops, then steps back a second
+  rlJL(d) {
+    if (d > 0) { if (!this.rlPlaying) { this.rlRate = 1; this.rlPlay(); } else this.rlRate = Math.min(8, (this.rlRate || 1) * 2); }
+    else if (this.rlPlaying && (this.rlRate || 1) > 1) this.rlRate = this.rlRate / 2;
+    else if (this.rlPlaying) { this.rlStop(); this.rlRate = 1; }
+    else this.rlSeek(Math.max(0, (this.rlT || 0) - 1));
+    this.rlRateSet(); this.rlUi();
+  }
+  rlRateSet() { const r = this.rlRate || 1; for (const v of [this.rlVa, this.rlVb, this.rlAu]) if (v) try { v.playbackRate = r; } catch (x) {} }
+  trDebug() {
+    const mu = this.rlMu, S = this.trStats || {paint:[], zoom:[], lat:[], work:[], wait:[], base:[], out:[]}, v = this.trCv ? this.trView() : null;
+    const lanes = Array.from({length:this.rlLanes()}, (_, k) => ({name:this.rlLaneName(k), tr:{name:this.stmtSongOf(k) || '', song:(this.trSongObj(k) || {}).sha || (this.rlSongOf(k) || {}).sha || null}, here:!!this.rlSongOf(k), shots:this.rlLaneShots(k).map(x => ({id:x.id, at:Math.round(x.at * 1000) / 1000, len:Math.round(x.len * 1000) / 1000, pin:x.pin || 0, bars:x.bars || 0}))}));
+    return {lane:this.rlLane || 0, lanes, undo:this.state.undo.length, at:this.trVals().trAt, on:!!this.trCv, song:mu ? {name:mu.name, state:mu.state, dur:mu.dur || 0, rate:mu.rate || 0, ch:mu.chs ? mu.chs.length : 0, peaks:!!mu.P, peaksMs:mu.peaksMs || 0, decodeMs:mu.decodeMs || 0, beatsMs:mu.beatsMs || 0, cached:!!mu.cached, cacheMs:mu.cacheMs || 0, decoded:!!mu.chs, openMs:mu.openMs == null ? null : mu.openMs, shaMs:mu.shaMs || 0, off:mu.off || 0} : null,
+      view:v, full:this.trCv ? this.trFull() : null, sel:this.trSel || null, fix:mu && (mu.song || mu).fix ? JSON.parse(JSON.stringify((mu.song || mu).fix)) : null, taps:this.trTaps ? this.trTaps.t.slice() : [], found:mu && mu.beats ? mu.beats.length : 0, snd:mu && (mu.song || mu).snd ? (sn => ({src:Component.trSndSrc(sn), beats:(Component.trFound(mu.song || mu) || []).length, bars:Component.trBarsOf(mu.song || mu).length, phrases:(sn.phrases || []).length, lufs:sn.lufs ? sn.lufs.short.length : 0, integrated:sn.lufs ? sn.lufs.integrated : null, ms:(mu.song || mu).sndMs || 0}))((mu.song || mu).snd) : null, sndErr:mu ? (mu.song || mu).sndErr || null : null, beats0:mu && mu.beats ? mu.beats.slice(0, 64) : [], sha:mu ? (mu.song || mu).sha || null : null, lay:this.trLay().L.map(r => ({id:r.id, y:r.y, h:r.h})), bar:this.trBarOn ? {...this.trBarOn} : null, rows:this.trRowsOn().map(r => r.id), t:this.rlT || 0, playing:!!this.rlPlaying, rate:this.rlRate || 1, stats:JSON.parse(JSON.stringify(S))};
+  }
+  trRowVals() {
+    const on = new Set(this.trRowsOn().map(r => r.id));
+    return Component.TRROWS.map(r => { const has = !!this.trRowData(r.id), o = on.has(r.id);
+      return {id:r.id, t:r.t + (has || !this.rlMu ? '' : r.id === 'mine' ? ' · none yet' : ' · not measured'), on:o ? 'true' : 'false', go:() => this.trRowGo(r.id), bg:o ? 'rgba(239,236,230,0.16)' : 'rgba(239,236,230,0.04)', fg:o ? '#EFECE6' : '#9A958D',
+        tip:(o ? 'Hide' : 'Show') + ' the ' + r.t + ' row' + (r.id === 'bars' ? ' · a click on a bar’s number plays that bar' : '')}; });
+  }
+  trVals() {
+    const mu = this.rlMu, v = this.trCv ? this.trView() : this.trFull(), sel = this.trSel, off = (mu && mu.off) || 0, t = this.rlT || 0;
+    const tk = this.stmtSongOf(this.rlLane || 0), gone = !mu && tk ? tk : null;
+    const sof = mu && (mu.song || mu), fx = sof && sof.fix && sof.fix.beats && sof.fix.beats.length ? sof.fix : null;
+    return {trFixOn:!!fx, trFixT:fx ? 'Your beats · ' + this.plural(fx.beats.length, 'beat') + ((fx.by && fx.by.tap) ? ' · ' + this.plural(fx.by.tap, 'tap') : '') + ((fx.by && fx.by.drag) ? ' · ' + fx.by.drag + ' moved' : '') + ' · saved' : '', trFixGo:this.trFixClear, trFixSaveGo:this.trFixExport, trOn:!!mu, trNone:!mu, trNoneGo:this.rlMuPick, trNoneT:gone ? '♪ ' + gone + ' isn’t here since the reload · Music… finds it again (the same file)' : 'No music under ' + this.rlLaneName(this.rlLane || 0) + ' · Music… draws it here, wide, to hear and set the beat', trName:mu ? '♪ ' + mu.name + ' · ' + this.rlLaneName(this.rlLane || 0) : '', trCh:mu && mu.chs ? (mu.chs.length > 1 ? 'stereo' : 'mono') : '',
+      trAt:mu ? 'song ' + Component.trTime(t + off, 0.1) + (mu.dur ? ' of ' + Component.trTime(mu.dur, 1) : '') : '', trSelOn:!!sel, trSelT:sel ? 'loop ' + Component.trTime(sel.a, 0.1) + ' – ' + Component.trTime(sel.b, 0.1) + ' · esc clears' : '',
+      trSpanT:this.trSpanSay(v), trInGo:this.trIn, trOutGo:this.trOut, trFitGo:this.trFit, trH:this.trLay().H, trRows:this.trRowVals(),
+      trWrapRef:this.trWrapRef, trAtRef:this.trAtRef, zBandIn:this.zBandIn, zBandOut:this.zBandOut, zSongIn:this.zSongIn, zSongOut:this.zSongOut, zBandOl:mu && this.zoomOn() === 'band' ? '1px solid var(--fill-2)' : 'none', zSongOl:mu && this.zoomOn() === 'song' ? '1px solid var(--fill-2)' : 'none', trCvRef:this.trCvRef, trPhRef:this.trPhRef, trSpanRef:this.trSpanRef, trDown:this.trDown, trMove:this.trMove, trUp:this.trUp,
+      trKeys:'drag to hear · = − 0 or pinch zoom what the pointer is on, else what you last clicked · I O loop · J L · B taps the beat while it plays · drag a tick'};
+  }
   rlDown = e => {
+    this.zoomAim('band');
     if (e.button) return; if (this.tlPrev) this.tlDrop(); const el = e.currentTarget, r0 = el.getBoundingClientRect(), x = e.clientX - r0.left + (this.rlX0 || 0), y = e.clientY - r0.top;
     const seek = ev => { const r = el.getBoundingClientRect(), L = this.rlSpanL || this.rlLen(this.rlS || []); this.rlSeek((this.rlT0v || 0) + Math.max(0, Math.min(1, (ev.clientX - r.left) / Math.max(1, r.width))) * L); };
     e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch (x) {}
@@ -3302,6 +3813,13 @@ class Component extends DCLogic {
     if (this.state.step === 'reel' && (e.metaKey || e.ctrlKey) && !e.altKey && !inText && e.code === 'KeyD') { e.preventDefault(); if (!e.repeat) this.skHand(e.shiftKey ? {op:'remove'} : {op:'dup'}); return true; }
     if (this.state.step !== 'reel' || e.metaKey || e.ctrlKey || (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable))) return false;
     const k = e.key;
+    if (e.metaKey && !e.ctrlKey && !e.altKey && e.code === 'KeyZ') { e.preventDefault(); if (e.shiftKey) this.redo(); else this.undo(); return true; }
+    if (e.metaKey || e.ctrlKey) return false;
+    if (!e.shiftKey && !e.repeat && (e.code === 'KeyI' || e.code === 'KeyO')) { e.preventDefault(); if (e.altKey) { const L = this.rlLen(this.rlS || []); if (this.trSel) this.trSelAt(e.code === 'KeyI' ? 'a' : 'b', e.code === 'KeyI' ? 0 : L); } else this.trSelAt(e.code === 'KeyI' ? 'a' : 'b', this.rlT || 0); return true; }
+    if (e.code === 'KeyX' && e.altKey && !e.shiftKey) { e.preventDefault(); this.trSelClear(); return true; }
+    if ((e.code === 'KeyJ' || e.code === 'KeyL') && !e.altKey && !e.shiftKey && !e.repeat) { e.preventDefault(); this.rlJL(e.code === 'KeyL' ? 1 : -1); return true; }
+    if (e.code === 'Space' && e.altKey) { e.preventDefault(); if (!e.repeat) this.rlTourGo(); return true; }   // ⌥Space types a no-break space on a Mac
+    if (e.code === 'KeyP' && !e.altKey && !e.repeat) { e.preventDefault(); this.cutPinGo(!e.shiftKey); return true; }
     if (k === ' ') { e.preventDefault(); if (!e.repeat) this.rlToggle(); return true; }
     if ((k === 'ArrowLeft' || k === 'ArrowRight') && e.altKey) { e.preventDefault(); this.cutEditGo('move', k === 'ArrowRight' ? 1 : -1); return true; }
     if (k === 'ArrowLeft' || k === 'ArrowRight') { e.preventDefault(); this.rlStep(k === 'ArrowRight' ? 1 : -1); return true; }
@@ -3310,15 +3828,15 @@ class Component extends DCLogic {
     if ((e.code === 'BracketLeft' || e.code === 'BracketRight') && !e.altKey) { e.preventDefault(); this.cutEditGo('trim', (e.code === 'BracketRight' ? 1 : -1) * (e.shiftKey ? 0.1 : Component.CUT.trim)); return true; }
     if (e.code === 'KeyV' && !e.altKey && !e.shiftKey && !e.repeat) { e.preventDefault(); this.skHand({op:'dup'}); return true; }
     if (k === 'Home') { e.preventDefault(); this.rlSeek(0); return true; }
-    if ((k === '=' || k === '+' || k === '-' || k === '_') && !e.altKey) { e.preventDefault(); this.rlZoomAt(k === '=' || k === '+' ? Component.RLZ.step : 1 / Component.RLZ.step, this.rlT || 0); return true; }
-    if (k === '0' && !e.altKey && !e.shiftKey) { e.preventDefault(); this.rlZ = 1; this.rlT0 = 0; this.rlView(); return true; }
-    if (e.code === 'KeyB' && !e.altKey && !e.shiftKey && !e.repeat) { e.preventDefault(); if (this.rlMu && this.rlMu.beats) this.rlSnapGo(); return true; }
+    if ((k === '=' || k === '+' || k === '-' || k === '_' || k === '0' && !e.shiftKey) && !e.altKey && !e.metaKey && !e.ctrlKey) { e.preventDefault(); this.zoomByKey(k); return true; }
+    if (e.code === 'KeyB' && !e.altKey && e.shiftKey && !e.repeat) { e.preventDefault(); this.trFixClear(); return true; }
+    if (e.code === 'KeyB' && !e.altKey && !e.shiftKey && !e.repeat) { e.preventDefault(); if (this.trTap(e)) return true; if (this.rlMu && Component.trEff(this.rlMu)) this.rlSnapGo(); return true; }
     if (k === 'Escape' && this.edDrag) { e.preventDefault(); this.edCancel(); return true; }
     if (k === 'Escape' && this.tlPrev) { e.preventDefault(); this.tlDrop(); return true; }
     if (k === 'Enter' && this.tlPrev) { e.preventDefault(); this.tlKeep(); return true; }
     if (k === '/' && this.rlAskEl) { e.preventDefault(); this.rlAskEl.focus(); return true; }
     if (k === 'Escape' && this.skCmp) { e.preventDefault(); this.skBack(e.shiftKey); return true; }
-    if (k === 'Escape') { e.preventDefault(); this.setStep('skim'); return true; }
+    if (k === 'Escape') { e.preventDefault(); if (!this.trTapDrop() && !this.trBarStop() && !this.trSelClear()) this.setStep('skim'); return true; }
     return false;
   }
   // Steady (2026-12-04): a clip's shots on the Reel drawn along a calm camera path by the Mac (lumina.video.steady, the
@@ -3467,23 +3985,23 @@ class Component extends DCLogic {
     const tc = x => Component.tcF(x, 30), n = S.filter(x => x.on).length;
     return {rlEmpty:!S.length, rlHas:S.length > 0, rlPlayT:this.rlPlaying ? '❚❚' : '▶', rlPlayL:this.rlPlaying ? 'Pause' : 'Play', rlGo:this.rlToggle,
       rlLine:S.length ? tc(t) + ' / ' + tc(L) + ' · shot ' + (i + 1) + ' of ' + S.length + (c ? ' · ' + c.name.replace(/\.\w+$/, '') + ' ' + Component.tcF(s.a + (t - s.at), this.fpsOf(c)) : '') : '',
-      rlMuT:mu ? 'Remove ' + mu.name : 'Music…', rlMuGo:this.rlMuPick, rlMuSay:!mu ? 'No music' : mu.state === 'beats' ? '♪ ' + mu.name + ' · finding the beat…' : mu.state === 'none' ? '♪ ' + mu.name + ' · no beat found' : '♪ ' + mu.name + ' · ' + Math.round(mu.bpm) + ' bpm' + (this.rlSnapOn() ? ' · ' + n + ' of ' + this.plural(S.length, 'cut') + ' on the beat' : ''),
+      rlMuT:mu ? 'Another song…' : 'Music…', rlMuGo:this.rlMuPick, rlMuOffOn:!!mu, rlMuOffT:mu ? 'Remove ' + mu.name : '', rlMuOffGo:this.rlMuOff, rlMuSay:!mu ? 'No music' : mu.state === 'beats' ? '♪ ' + mu.name + ' · finding the beat…' : mu.state === 'none' ? '♪ ' + mu.name + ' · no beat found' : '♪ ' + mu.name + ' · ' + Math.round(mu.bpm) + ' bpm' + (this.rlSnapOn() ? ' · ' + n + ' of ' + this.plural(S.length, 'cut') + ' on the beat' : ''),
       rlSnapOn:!!(mu && mu.beats && mu.beats.length), rlSnapA:this.rlSnapOn() ? 'true' : 'false', rlSnapGo:this.rlSnapGo, rlSnapFg:this.rlSnapOn() ? '#1E1D1B' : '#B8B3AB', rlSnapBg:this.rlSnapOn() ? '#FFD27A' : 'rgba(239,236,230,0.06)',
       rlSyncOn:!!api, rlSyncGo:this.rlSyncGo, rlSyncT:this.rlSyncing ? 'Syncing sound…' : 'Sync sound', rlSaid:this.rlSaid || '', rlSaidOn:!!this.rlSaid,
-      rlAskRef:this.rlAskRef, rlAskKey:this.rlAskKey, rlAskSay:this.rlAskSay || '', rlAskLive:this.rlAskLive ? 'true' : 'false', rlAskC:this.rlAskLive ? '#FFD27A' : '#9A958D', rlVaRef:this.rlVaRef, rlVbRef:this.rlVbRef, rlGlRef:this.rlGlRef, rlAuRef:this.rlAuRef, rlMuRef:this.rlMuRef, rlMuIn:this.rlMuIn, rlCvRef:this.rlCvRef, rlPhRef:this.rlPhRef, rlDown:this.rlDown, rlMove:this.rlMove, rlUp:this.rlUp,
-      rlBack:() => this.setStep('skim'), rlBackT:Component.bare ? 'Back to Sort' : 'Back to Skim', ...this.rlCutVals(), ...this.rlRenderVals(), ...this.stVals(s, c)};
+      rlAskRef:this.rlAskRef, rlAskKey:this.rlAskKey, rlAskSay:this.rlAskSay || '', rlAskLive:this.rlAskLive ? 'true' : 'false', rlAskC:this.rlAskLive ? '#FFD27A' : '#9A958D', rlVaRef:this.rlVaRef, rlVbRef:this.rlVbRef, rlGlRef:this.rlGlRef, rlAuRef:this.rlAuRef, rlMuRef:this.rlMuRef, rlMuIn:this.rlMuIn, rlCvRef:this.rlCvRef, rlDragOver:this.rlDragOver, rlDropIn:this.rlDropIn, rlPhRef:this.rlPhRef, rlDown:this.rlDown, rlMove:this.rlMove, rlUp:this.rlUp,
+      rlBack:() => this.setStep('skim'), rlBackT:Component.bare ? 'Back to Sort' : 'Back to Skim', ...this.rlCutVals(), ...this.rlRenderVals(), ...this.trVals(), ...this.stVals(s, c)};
   }
   rlCutVals() {
     const n = this.rlLanes(), on = this.rlLane || 0, tc = x => Component.tcF(x, 30).replace(/:\d\d$/, '');
     const cmp = this.skCmp, dr = this.skDrag;
-    const rlCuts = Array.from({length:n}, (_, k) => ({k, t:this.rlLaneName(k) + ' · ' + tc(this.rlLen(k === on ? (this.rlS || []) : this.rlLaneShots(k))), on:k === on || (cmp && (cmp.a === k || cmp.b === k)) ? 'true' : 'false',
+    const rlCuts = Array.from({length:n}, (_, k) => ({k, t:this.rlLaneName(k) + ' · ' + tc(this.rlLen(k === on ? (this.rlS || []) : this.rlLaneShots(k))) + (this.stmtSongOf(k) ? ' · ♪ ' + this.stmtSongOf(k) : ''), on:k === on || (cmp && (cmp.a === k || cmp.b === k)) ? 'true' : 'false',
       go:e => { if (e && e.shiftKey) this.skHand({op:'compare', a:on, b:k}); else { if (cmp) this.skBack(true); this.cutLaneGo(k); } },
       drag:k > 0 ? 'true' : 'false', start:e => { this.skDrag = {k, over:null}; try { e.dataTransfer.setData('text/plain', 'lane ' + this.rlLaneName(k)); e.dataTransfer.effectAllowed = 'move'; } catch (x) {} },
       over:e => { if (!this.skDrag || k < 1) return; e.preventDefault(); if (this.skDrag.over !== k) { this.skDrag.over = k; this.rlUi(); } }, leave:() => { if (this.skDrag && this.skDrag.over === k) { this.skDrag.over = null; this.rlUi(); } },
       drop:e => { const d = this.skDrag; this.skDrag = null; if (!d) return; e.preventDefault(); if (d.k !== k && k > 0) this.skHand({op:'order', lane:d.k, to:k}); else this.rlUi(); }, end:() => { if (this.skDrag) { this.skDrag = null; this.rlUi(); } },
       dropOn:dr && dr.over === k && dr.k !== k ? 'true' : 'false', ring:dr && dr.over === k && dr.k !== k ? 'inset 0 0 0 2px #FFD27A' : 'none',
       tip:k ? 'Variant ' + this.rlLaneName(k) + ' · ↑ ↓ switch at the playhead' : 'Picks: the ranges picked in the Viewer · ↑ ↓ switch at the playhead', bg:k === on ? '#B8B3AB' : 'rgba(239,236,230,0.06)', fg:k === on ? '#1E1D1B' : '#B8B3AB'}));
-    return {rlCuts, rlCutsOn:n > 1, rlH:Component.cutLay(n, on).H, rlVarGo:this.cutNew, rlVarOn:n < Component.CUT.max && !!(this.rlS && this.rlS.length),
+    return {rlCuts, rlCutsOn:n > 1, rlH:Component.cutLay(n, on).H, rlVarGo:this.cutNew, rlPinGo:() => this.cutPinGo(true), rlPinOn:on > 0 && !!this.rlBarsOf(on), rlTourOn:n > 1, rlTourT:this.rlTour ? 'Stop' : 'Each lane from here', rlTourGo:this.rlTourGo, rlVarOn:n < Component.CUT.max && !!(this.rlS && this.rlS.length),
       rlFoldOn:n - 1 > (on > 0 ? 1 : 0), rlFoldT:'Fold into ' + this.rlLaneName(on), rlFoldGo:this.cutFold, rlUnfoldOn:!!this.cutGone, rlUnfoldGo:this.cutUnfold,
       rlCutKeys:(n < 2 ? 'Drag' : on ? '↑ ↓ cut · ⌫ drop · ⌥← ⌥→ move · [ ] trim · ⇧↑ ⇧↓ copy the shot to the lane above or below' : '↑ ↓ cut · ⇧↓ copies the shot into the lane below · V a new variant') + (n < 2 ? '' : ' · drag') + ' a shot\u2019s edge to trim, a cut to roll, a shot to move, a cut low on the lane for J / L' + (n > 1 ? ' · ⌘D copies a lane, ⇧⌘D removes it · ⇧-click a lane to compare · drag a lane to reorder' : ''),
       rlCmpOn:!!cmp, rlCmpA:cmp ? this.rlLaneName(cmp.a) + ' · ' + this.skCmpAt(cmp.a) : '', rlCmpB:cmp ? this.rlLaneName(cmp.b) + ' · ' + this.skCmpAt(cmp.b) : '', rlCmpSay:cmp ? 'Side by side at the playhead · ← → step the shots, click the band to move · esc goes back' : ''};
@@ -4395,9 +4913,11 @@ class Component extends DCLogic {
       return (back ? 'undid · ' : 'redid · ') + this.verb(step.next) + ' ' + this.plural(step.ids.length, 'clip');
     }
     if (step.k === 'marks') { const to = back ? step.prev : step.next, by = {}; this.setState({marks:Component.marksStep(st.marks, step, back)}); step.ids.forEach(id => { const v = to[id] || ''; (by[v] = by[v] || []).push(id); }); Object.keys(by).forEach(v => this.api('mark', by[v], v || null)); return (back ? 'undid · ' : 'redid · ') + step.say; }
+    if (step.k === 'beats') { const so = this.songBy && this.songBy[step.sha]; if (so) { so.fix = (back ? step.prev : step.next) ? JSON.parse(JSON.stringify(back ? step.prev : step.next)) : null; so.bars = null; this.trFixSave(so); this.trFixed(); } return (back ? 'undid · ' : 'redid · ') + step.say; }
     if (step.k === 'ranges') { const m = {...this.ranges()}, to = back ? step.prev : step.next; step.ids.forEach(id => { if (to[id] && to[id].length) m[id] = to[id]; else delete m[id]; }); this.rangesPut(m); if (this.state.step !== 'reel') this.goClip(step.ids[0]); return (back ? 'undid · ' : 'redid · ') + step.say; }
     if (step.k === 'ask') { (back ? step.parts.slice().reverse() : step.parts).forEach(x => this.apply(x, back)); return (back ? 'undid · ' : 'redid · ') + step.say; }   // a phrase that marked and moved looks: one step
     if (step.k === 'look') { const m = {...this.looks()}; step.ids.forEach(id => { const L = (back ? step.prev : step.next)[id]; if (L && !Component.lkFlat(L)) m[id] = L; else delete m[id]; }); this.looksPut(m); this.evMoved(step.ids, step.prev, step.next); this.goClip(step.ids[0]); return (back ? 'undid · ' : 'redid · ') + step.say; }
+    if (step.k === 'picks') { const to = back ? step.prev : step.next; this.cutSong = {...(this.cutSong || {}), picks:to ? {...to} : null}; this.stmtSave(); this.rlMu = null; this.stmtSongGo(); this.songV = (this.songV || 0) + 1; this.trKey = null; this.rlKey = null; this.rlS = null; this.rlPaint(); this.rlUi(); return (back ? 'undid · ' : 'redid · ') + step.say; }
     if (step.k === 'cut') { this.stmtRestore(back ? step.prev : step.next); return (back ? 'undid · ' : 'redid · ') + step.say; }
     if (step.k === 'remove') { this.clipsOut(step, back); return (back ? 'put back · ' : 'took out again · ') + this.plural(step.ids.length, 'clip'); }
   }
@@ -5336,7 +5856,9 @@ class Component extends DCLogic {
     return vals;
   }
   // A stored entry that holds marks: a shoot's entry ('lumina-skim:<shoot>'), not the read clock or the folder locations.
-  static isMarkKey(k) { return typeof k === 'string' && k.indexOf('lumina-skim:') === 0 && k !== 'lumina-skim:clock'; }
+  static isMarkKey(k) { return typeof k === 'string' && k.indexOf('lumina-skim:') === 0 && k !== 'lumina-skim:clock' && !Component.isSongKey(k); }
+  // the sound track's own entries (a song's cache, a song's answer key): per song, not per shoot, so never a shoot's marks
+  static isSongKey(k) { return typeof k === 'string' && (k.indexOf('lumina-skim:song:') === 0 || k.indexOf('lumina-skim:beats-truth:') === 0); }
   // The Photos / Video switch (Debug): the same control as the steps beside it. Its pill slides to the other side first (the steps'
   // 180 ms), then the window changes page and slides it in; this shoot comes back where it was (luminaSkimKeep).
   sideGo(id) { if (id === 'video' || !window.luminaSwitch || this.state.sideTo) return; this.setState({sideTo: id}); clearTimeout(this._sideT); this._sideT = setTimeout(() => { try { window.luminaSwitch.go(id); } catch (x) {} setTimeout(() => { if (!this._dead) this.setState({sideTo: null}); }, 1500); }, 180); }
@@ -5556,7 +6078,7 @@ class Component extends DCLogic {
   storeKey(d) { d = d || this.d; if (d.shoot && d.shoot.key) return d.shoot.key; return 'lumina-skim:' + (d.__sample ? 'sample-' + (this.sampleKey || 'host') : d.shoot.fp ? (d.shoot.base || d.shoot.name) + '-' + d.clips.length + '-' + d.shoot.fp : d.shoot.name + '-' + d.clips.length); }
   // Which clips a shoot is: the first and last clip's names and times, so two shoots with the same folder name stay apart.
   shootFp(clips) { const a = clips[0], b = clips[clips.length - 1], t = a.name + a.t + b.name + b.t + clips.length; let h = 5381; for (let i = 0; i < t.length; i++) h = ((h * 33) ^ t.charCodeAt(i)) >>> 0; return h.toString(36); }
-  savedAll() { const out = []; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (!k || k.indexOf('lumina-skim:') !== 0 || k.indexOf('lumina-skim:sample-') === 0) continue; let v = null; try { v = JSON.parse(localStorage.getItem(k)); } catch (x) {} if (v && v.name) out.push({key:k, ...v}); } } catch (x) {} return out; }
+  savedAll() { const out = []; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (!k || k.indexOf('lumina-skim:') !== 0 || k.indexOf('lumina-skim:sample-') === 0 || Component.isSongKey(k)) continue; let v = null; try { v = JSON.parse(localStorage.getItem(k)); } catch (x) {} if (v && v.name) out.push({key:k, ...v}); } } catch (x) {} return out; }
   // "Imported clips", "Imported clips 2", … : the first free name.
   freeName(base, skipKey) { const used = new Set(this.savedAll().filter(r => r.key !== skipKey).map(r => r.name)); if (!used.has(base)) return base; for (let k = 2; ; k++) if (!used.has(base + ' ' + k)) return base + ' ' + k; }
   // Shoots saved before numbering: the later of two with one name gets the next number.
@@ -9750,7 +10272,7 @@ void main() {
     if (v.isSkim && has && st.evHeld) { v.hints = [{k:'← →', t:'a third of a stop'}, {k:'⇧← →', t:'a stop'}, {k:'scroll', t:'freely'}, {k:'let go', t:'done'}, {k:'⌥E', t:'back to 0'}]; v.hintLead = 'Exposure · ' + this.plural(this.evS ? this.evS.ids.length : 0, 'clip'); }
     else if (v.isSkim && has && !st.held) { const nh = this.cvGrid() ? this.cvHints() : this.navHints(); v.hints = nh.list; v.hintLead = nh.lead; }
     Object.assign(v, this.cmpVals());
-    if (v.isReel) { Object.assign(v, this.rlVals()); v.hints = [{k:'space', t:'play'}, {k:'← →', t:'shot'}, ...(v.rlSnapOn ? [{k:'B', t:'on the beat'}] : []), {k:'esc', t:'back to Skim'}]; v.hintLead = 'Reel'; }
+    if (v.isReel) { Object.assign(v, this.rlVals()); v.hints = [{k:'space', t:'play'}, {k:'← →', t:'shot'}, ...(v.trOn ? [{k:'I O', t:'loop'}, {k:'J L', t:'shuttle'}] : []), {k:'⌘D', t:'copy lane'}, ...(v.rlTourOn ? [{k:'⌥space', t:'each lane'}] : []), ...(v.rlPinOn ? [{k:'P', t:'pin to bars'}] : []), ...(v.rlSnapOn ? [{k:'B', t:'on the beat'}] : []), {k:'esc', t:'back to Skim'}]; v.hintLead = 'Reel'; }
     if (v.isExport) {
       const x = this.buildX(), ex = st.ex, G = this.G || [];
       v.exRows = [
