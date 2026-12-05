@@ -436,6 +436,23 @@ nonisolated enum SkimFollow {
         return true
     }
 
+    /// Why the prompted segmenter failed, for the Follow line: the model's state when it isn't ready, else the error,
+    /// one line, at most 80 characters.
+    static func promptWhy(error: String, model: String) -> String {
+        let e = error.split(whereSeparator: \.isNewline).first.map(String.init)?.trimmingCharacters(in: .whitespaces) ?? ""
+        let why = model == "ready" || model.isEmpty ? (e.isEmpty ? "the outline model failed" : e)
+            : model.hasPrefix("downloading") ? "the outline model is still downloading" : "the outline model isn’t ready on this Mac"
+        return why.count > 80 ? String(why.prefix(79)) + "…" : why
+    }
+
+    /// The Follow line's note when the prompted segmenter failed on some of the `frames` followed so far (those took
+    /// Vision's own shapes, marked shaky): "can’t outline · <why> · 12 of 300 frames followed without it". Nil when it failed on none.
+    static func promptNote(missed: Int, of frames: Int, why: String?) -> String? {
+        guard missed > 0 else { return nil }
+        let w = (why?.isEmpty == false ? why! : "the outline model failed")
+        return "can’t outline · \(w) · \(missed) of \(max(missed, frames)) frames followed without it"
+    }
+
     /// A brush stroke over the thing meant (Lightroom's Brush select): the cursor's path, fractions from the top left,
     /// drawn `strokeWidth` of the frame's long edge wide as the model's seed. On DAVIS's merged objects a stroke
     /// outlines better than a click: 0.92 IoU against 0.86 (OUTLINING.md, the scribble row).
