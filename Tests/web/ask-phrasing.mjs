@@ -61,7 +61,7 @@ await page.waitForFunction(() => { __lumina.logic().askMReady(); return __lumina
 const idx = await L(nm => { const l = __lumina.logic(), o = {}; l.data.order.forEach(id => { const p = l.data.byId[id]; o[id] = nm.findIndex(n => p.path && p.path.endsWith(n)); }); return o; }, names);
 const ix = ids => ids == null ? null : [...new Set(ids.map(id => idx[id]))].sort((a, b) => a - b);
 const look = () => L(() => { const l = __lumina.logic(), s = l.state, a = s.ask, c = window.luminaCanvas, cur = c && c.current ? c.current() : null, st = c && c.state ? c.state() : null, q = x => document.querySelector('[data-lumina="' + x + '"]');
-  return { why: a ? a.why || '' : '', rep: a && a.done ? a.done.report || '' : '', say: q('ask-say') ? q('ask-say').textContent : '', ids: (() => { const A = (s.askCv || 0) > 0 && l._acvA ? l._acvA[s.askCv] : null; if (A && A.bands && A.bands[0]) return A.bands[0].ids; return cur && cur.ids ? cur.ids : null; })(),   /* split (Fable 2026-12-03): what the ask found is its first band */ by: cur ? cur.groupBy : null, order: cur ? cur.orderBy || (cur.newest ? 'newest' : null) : null,
+  return { why: a ? a.why || '' : '', rep: a && a.done ? a.done.report || '' : '', say: q('ask-say') ? q('ask-say').textContent : '', ids: (() => { const A = (s.askCv || 0) > 0 && l._acvA ? l._acvA[s.askCv] : null; if (A && A.bands && A.bands[0]) return A.bands[0].ids; return cur && cur.ids ? cur.ids : null; })(),   /* split (Fable 2026-12-03): what the ask found is its first band */ by: cur ? cur.groupBy : null, bands: (() => { const A = (s.askCv || 0) > 0 && l._acvA ? l._acvA[s.askCv] : null; return A && A.bands ? A.bands.map(x => x.ids.length) : null; })(), order: cur ? cur.orderBy || (cur.newest ? 'newest' : null) : null,
     steps: st ? st.at : 0, unf: st ? !!st.unf : null, kept: l.kept(), undo: s.undo.length, view: s.askView || null }; });
 const reset = async u0 => { for (let k = 0; k < 6; k++) { const u = await L(() => __lumina.logic().state.undo.length); if (u <= u0) break; await L(() => __lumina.logic().undo()); await page.waitForTimeout(250); }
   await L(() => { const el = document.activeElement; if (el) el.blur(); }); await page.keyboard.press('Escape'); await page.waitForTimeout(150); await page.keyboard.press('Escape');
@@ -93,6 +93,7 @@ for (const [n, A] of FX.asks.entries()) {
   if ('unf' in W && (o.unf !== W.unf || /looks like/.test(words))) miss.push('stacks ' + (o.unf ? 'open' : 'folded') + (/looks like/.test(words) ? ', sent to the image match' : ''));
   if (W.step === 'group' && !o.by) miss.push('no group');
   if (W.step === 'order' && !o.order) miss.push('no order');
+  if (W.step === 'bands' && !(o.bands && o.bands.length >= 2)) miss.push('no bands');   // since the canvas draws bands (7dd35c77) the split is shown, not only said
   if (W.smiles) { const want = [1, 8, 3, 9, 5, 11, 6, 2, 10, 0, 7, 4], got = (o.ids || []).map(id => idx[id]); if (got.length !== N || !same(got, want)) miss.push('not every photo most smiling first ' + JSON.stringify(got)); }   // every photo, none hidden
   if (W.say && !new RegExp(W.say, 'i').test(words)) miss.push('says ' + JSON.stringify(words.slice(0, 160)));
   if (W.say && !W.ids && !W.kept && !W.keptN && !W.step && !W.same && (shown || !same(kept, k0))) miss.push('changed something');
