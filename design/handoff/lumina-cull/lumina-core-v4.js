@@ -211,8 +211,10 @@ function buildShoot(list,cuts,opt){ const td=Math.max(TIME_DETAIL.min,Math.min(T
       for(let i=M.length-1;i>=0;i--) if(!M[i].fr.length) M.splice(i,1); }
     M.forEach((m,mi)=>{ m.mi=mi; m.reason=m.reason||''; m.id='m'+mi; m.light=light(m.hh); m.fr.forEach(p=>{ p.mi=mi; });
       const cs=m.fr.map(f=>f.clip).sort((a,b)=>a-b), rowClip=Math.max(5,(cs[cs.length>>1]||0)*2.5), fs=m.fr.map(f=>f.focus||0).sort((a,b)=>a-b), rowFocus=fs[fs.length>>1]||0;
-      const gs=[], late=[]; m.fr.forEach((p,i)=>{ if(p._stackTo&&m.fr.some(x=>x.id===p._stackTo)){ late.push(p); return; } const cv=cuts[p.id], pv=m.fr[i-1];
-        const st=!gs.length?true:typeof cv==='boolean'?cv:(p._moved||(pv&&pv._moved))?!(pv&&pv.n===p.n-1&&!p.start&&!!pv._moved===!!p._moved):p.start; if(st) gs.push([]); gs[gs.length-1].push(p); });
+      // a photo stacked onto another by hand (_stackTo) leaves the sequence and joins its anchor's group last; the edge before it (start) passes to the photo after it,
+      // whose own start was measured against the one that left: a stack's first frame dropped onto its cover must not join the stack to the photo before it
+      const gs=[], late=[]; let carry=false; m.fr.forEach((p,i)=>{ if(p._stackTo&&m.fr.some(x=>x.id===p._stackTo)){ late.push(p); carry=carry||!!p.start; return; } const cv=cuts[p.id], pv=m.fr[i-1];
+        const st=!gs.length?true:typeof cv==='boolean'?cv:(p._moved||(pv&&pv._moved))?!(pv&&pv.n===p.n-1&&!p.start&&!!pv._moved===!!p._moved):(p.start||carry); carry=false; if(st) gs.push([]); gs[gs.length-1].push(p); });
       late.forEach(p=>{ const g=gs.find(x=>x.some(f=>f.id===p._stackTo)); if(g){ g.push(p); g.sort((a,b)=>a.n-b.n); } else gs.push([p]); });
       let groups=gs.map(g=>{ const evs=g.map(f=>f.evs), br=g.length>=2&&g.every(f=>f.rm2===2||f.rm2===3)||g.length>=3&&evs.every(v=>v!=null)&&new Set(evs.map(v=>v.toFixed(1))).size===g.length&&Math.min(...evs)<0&&Math.max(...evs)>0;
         const kind=g.length<2?'single':br?'bracket':'burst'; g.forEach(f=>{ f.bk=kind==='bracket'; });
