@@ -142,18 +142,19 @@ func main() throws {
     if o.prompted {
         let seed = o.box ?? LookMasks.Box(x: max(0, o.point!.x - 0.05), y: max(0, o.point!.y - 0.05), w: 0.1, h: 0.1)
         // Nothing found (a speck of a few pixels): start from the box or Vision's shape, as the page does.
-        if let s = SkimPrompt.outlineSync(first, box: seed) { kind = s.kind; box = s.box }
-        else { FileHandle.standardError.write(Data("masklab-skim: --prompted: the prompted segmenter found nothing; starting from the box\n".utf8)) }
+        let a = SkimPrompt.outlineSync(first, box: seed)
+        if let s = a.found { kind = s.kind; box = s.box }
+        else { FileHandle.standardError.write(Data("masklab-skim: --prompted: the prompted segmenter gave nothing (\(a.why ?? "nothing there")); starting from the box\n".utf8)) }
     }
 
     let started = Date()
     let id = "masklab"
     SkimTracker.logsLook = true
     SkimTracker.shared.start(id: id, url: url, kind: kind, box: box, t0: t0, prompted: o.prompted)
-    var state = "run", why = "", got: [SkimFollow.Tracked] = []
+    var state = "run", why = "", note = "", got: [SkimFollow.Tracked] = []
     while true {
         guard let p = SkimTracker.shared.poll(id, from: Int.max) else { throw Usage(description: "the track went away") }
-        state = p["state"] as? String ?? "failed"; why = p["why"] as? String ?? ""
+        state = p["state"] as? String ?? "failed"; why = p["why"] as? String ?? ""; note = p["note"] as? String ?? note
         got = SkimTracker.shared.tracked(id) ?? []
         // Forward frames come first: once the last one asked for is in, the rest is not needed.
         if o.start == 0 || o.frames != nil, let t = got.last?.t, t >= pts[last] - 1e-4 { break }
@@ -194,7 +195,7 @@ func main() throws {
         "tracker": "skim", "clip": url.deletingPathExtension().lastPathComponent, "start_frame": o.start, "frames": frames,
         "total_ms": totalMs, "per_frame_ms": [Double](), "lost": lost, "proxy": [size.width, size.height],
         "source": [Int(natural.width), Int(natural.height)], "chosen": ["kind": kind.rawValue, "picked": pick != nil],
-        "sure": counts, "sure_frames": states, "cues_frames": cues, "refind": SkimFollow.refind,
+        "sure": counts, "sure_frames": states, "cues_frames": cues, "refind": SkimFollow.refind, "note": note,
         "device": ["model": machine, "os": ProcessInfo.processInfo.operatingSystemVersionString,
                    "cores": ProcessInfo.processInfo.activeProcessorCount,
                    "memory_gb": Double(ProcessInfo.processInfo.physicalMemory) / 1_073_741_824],

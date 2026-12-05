@@ -22,6 +22,9 @@ Run from the factory's venv-edgetam with `source /Volumes/LuminaFactory/env.sh`.
 import argparse, json, os, platform, sys, time
 
 os.environ.setdefault("TQDM_DISABLE", "1")
+# Nothing leaves the Mac: no Hugging Face Hub, and the backbone is built without its ImageNet weights (the checkpoint
+# replaces them; timm would otherwise fetch them).
+os.environ["HF_HUB_OFFLINE"] = "1"
 
 import numpy as np
 import torch
@@ -58,6 +61,9 @@ def build(backend, units, pad):
     sys.path.insert(0, EDGETAM)
     import sam2.sam2_video_predictor as svp
     from sam2.build_sam import build_sam2_video_predictor
+    import sam2.modeling.backbones.timm as _tb
+    _create = _tb.create_model
+    _tb.create_model = lambda *a, **k: _create(*a, **{**k, "pretrained": False})
 
     def load_frames(video_path, image_size, offload_video_to_cpu, **_):
         paths = sorted(os.path.join(video_path, f) for f in os.listdir(video_path) if f.lower().endswith(".jpg"))
