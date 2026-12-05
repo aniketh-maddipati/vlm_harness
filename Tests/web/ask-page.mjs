@@ -86,6 +86,15 @@ await home0(); { const K = await L(() => { const l = __l(), G2 = l.askStacks(), 
   ok(/the keepers stay/.test(said) && new RegExp('^' + G.non.length + ' set aside').test(said), '… the reply counts them and says the keepers stay', said); }
 await home0(); said = await ask('keep the best of each burst, put the rest aside'); s = await snap(); ok(s.kept.length === G.stacks && s.rmd.length === G.non.length, '"keep the best of each burst, put the rest aside"', [said, s.kept.length, s.rmd.length]);
 
+// ——— as44: a reject the ask names sets aside what isn't kept, as R does (ctx.aside; ask-reason's op aside), one ⌘Z; a hand keep stays ———
+await home0(); { const A0 = await L(() => { const l = __l(); l.setState({ ask: { q: 'reject the soft ones' } }); const c = l.askCalc(), o = c.plan.ops.find(x => x.op === 'aside'); l.setState({ ask: null }); return { ctx: !!(c.ctx && c.ctx.aside), ids: o ? o.ids.map(String).sort() : null }; });
+  ok(A0.ctx, 'as44: the ask\'s context says the page can set aside (ctx.aside)', A0);
+  if (A0.ids) { said = await ask('reject the soft ones'); s = await snap(); ok(JSON.stringify(s.rmd) === JSON.stringify(A0.ids) && s.undo === 1, '"reject the soft ones": those photos set aside (rmd, as R does), one undo step', [s.rmd.length, A0.ids.length, s.undo, said]);
+    await undo(); s = await snap(); ok(s.rmd.length === 0 && s.undo === 0, '… one ⌘Z gives them back', [s.rmd.length, s.undo]);
+    await home0(); const hk = A0.ids[0]; await L(id => __l().commit({ [id]: 'keep' }, 'kept by hand', false), hk); await wait(300); said = await ask('mark all the soft ones rejects'); s = await snap();
+    ok(s.kept.includes(hk) && !s.rmd.includes(hk) && s.rmd.length === A0.ids.length - 1, '"mark all the soft ones rejects": the hand keep stays kept, the rest set aside', [s.kept.includes(hk), s.rmd.includes(hk), s.rmd.length, A0.ids.length, said]); }
+  else console.log('     (as44: this lumina-ask has no op aside yet: the apply checks wait for ask-reason 175fd356)'); }
+
 // ——— 4. and the rest? ———
 await home0(); await ask('similar ones'); await end(); s = await snap(); ok(s.cur && s.cur.groupBy === 'similar', '"similar ones" groups by likeness', s.cur);
 said = await ask('and the rest?'); s = await snap(); await shot('4-the-rest');
