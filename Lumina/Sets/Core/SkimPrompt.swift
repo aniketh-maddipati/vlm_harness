@@ -107,6 +107,9 @@ nonisolated enum SkimPrompt {
         private var stroke: [LookMasks.Point]?
         private var request: GenerateIterativeSegmentationRequest?
         private var used = Date.distantPast
+        /// Counts the calls: a call a newer one has overtaken (the page points or clicks again while Vision is busy;
+        /// the actor lets the newer one in at the await) neither starts its request nor leaves its state behind.
+        private var gen = 0
         /// How long an outline is held with no click.
         static let idle: TimeInterval = 120
 
@@ -126,6 +129,8 @@ nonisolated enum SkimPrompt {
         func outline(key k: String, frame: Any?, points p: [SkimFollow.PromptPoint], stroke st: [LookMasks.Point]? = nil) async -> LookMasks.Found? {
             if Date().timeIntervalSince(used) > Self.idle { drop() }
             used = Date()
+            gen &+= 1
+            let g = gen
             // The same frame, stroke and clicks so far and more: only the new clicks go to the request.
             if k == key, st == stroke, let request, let image, let added = SkimFollow.promptAdded(points, p, seeded: st != nil) {
                 do {
@@ -148,9 +153,10 @@ nonisolated enum SkimPrompt {
             r.qualityLevel = .balanced
             do {
                 if await Self.assets(r) != "ready" { try await r.downloadAssets() }
+                guard g == gen else { return nil }
                 for q in rest { try q.include ? r.addIncludedPoint(Self.vision(q)) : r.addExcludedPoint(Self.vision(q)) }
                 let f = try await Self.found(r, cg)
-                key = k; image = cg; points = p; stroke = st; request = r
+                if g == gen { key = k; image = cg; points = p; stroke = st; request = r }
                 return f
             } catch { return nil }
         }

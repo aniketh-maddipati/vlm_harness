@@ -147,7 +147,46 @@ nonisolated final class SkimTracker: @unchecked Sendable {
         var promptJumped = false
         /// This frame the prompted segmenter failed (nil: it answered), and why.
         var missed: String?
-        init(_ t: SkimFollower.Trail, prompted: Bool = false) { trail = t; self.prompted = prompted }
+        /// Outlining every few frames (`SkimFollow.stride`): the shape outlined last, frames carried since, and what an
+        /// outlined frame and a carried one cost (ms, averaged), with the clip's frame time.
+        var carry: LookMasks.Found?
+        var since = 0
+        var outlineMs = 0.0, carryMs = 8.0, readMs = 0.0
+        var lastEnd: UInt64 = 0
+        let frameMs: Double
+        init(_ t: SkimFollower.Trail, prompted: Bool = false, fps: Double = 30) { trail = t; self.prompted = prompted; frameMs = 1000 / max(1, fps) }
+        func average(_ old: Double, _ v: Double) -> Double { old > 0 ? old * 0.8 + v * 0.2 : v }
+    }
+
+    /// One frame of one direction: carried from the last outline when the stride allows and the tracker holds the box,
+    /// else outlined (the shapes in the frame, then `follow`).
+    private func frame(_ w: Way, _ j: Job, image: CGImage, t: Double, first: Bool, print: VNFeaturePrintObservation?) -> SkimFollow.Tracked {
+        let t0 = DispatchTime.now().uptimeNanoseconds
+        let ms = { Double(DispatchTime.now().uptimeNanoseconds - t0) / 1e6 }
+        // the time since the last frame's work ended is the reader's (decode), part of every frame's cost
+        if w.lastEnd > 0, t0 > w.lastEnd { w.readMs = w.average(w.readMs, Double(t0 - w.lastEnd) / 1e6) }
+        defer { w.lastEnd = DispatchTime.now().uptimeNanoseconds }
+        if !first, let carry = w.carry, w.lost == 0, !w.wavered, SkimFollow.boxed(w.trail.kind),
+           w.since + 1 < SkimFollow.stride(outlineMs: w.outlineMs, frameMs: w.frameMs, otherMs: w.carryMs + w.readMs) {
+            let (step, figure, _, _) = w.trail.step(image, found: [], first: false)
+            if let figure, figure >= SkimFollow.steady, step.held, let box = step.box, let s = SkimFollow.carried(carry, to: box) {
+                w.since += 1
+                let last = w.area
+                let sure = SkimFollow.sureness(tracker: figure, found: true, area: s.area, last: last, refound: false)
+                w.wavered = false; w.area = s.area
+                w.carryMs = w.average(w.carryMs, ms())
+                return SkimFollow.Tracked(t: t, step: SkimFollow.Step(box: box, held: true, shape: s), sure: sure,
+                                          cues: SkimFollow.Cues(tracker: figure, agree: nil, area: s.area, last: last, refound: false, score: s.score, rivals: 0, lost: 0, look: nil))
+            }
+            // the tracker wavered, or the box changed size: put the trail back on the last outline and outline this frame
+            w.trail.place(carry)
+        }
+        let found = shapes(w, image)
+        noteMiss(w, j)
+        let f = follow(w, image: image, t: t, found: found, first: first, print: print)
+        w.carry = f.step.shape; w.since = 0
+        if !first { w.outlineMs = w.average(w.outlineMs, ms()) }
+        return f
     }
 
     private func run(_ j: Job, url: URL, kind: LookMasks.Kind, box: LookMasks.Box, t0: Double, prompted: Bool) async throws {
@@ -167,13 +206,11 @@ nonisolated final class SkimTracker: @unchecked Sendable {
         var startBox = box
 
         // Forward from the frame it was chosen on.
-        let fwd = Way(SkimFollower.Trail(kind: kind, box: box), prompted: prompted)
+        let fwd = Way(SkimFollower.Trail(kind: kind, box: box), prompted: prompted, fps: fps)
         var first = true
         try read(track: track, asset: asset, size: size, from: start, to: span.to) { t, image in
             if self.stopped(j) { return false }
-            let found = self.shapes(fwd, image)
-            self.noteMiss(fwd, j)
-            let f = self.follow(fwd, image: image, t: t, found: found, first: first, print: print)
+            let f = self.frame(fwd, j, image: image, t: t, first: first, print: print)
             if first {
                 if let s = f.step.shape { startBox = s.box }
                 if SkimFollow.boxed(kind) { print = Self.featurePrint(image, box: f.step.shape?.box ?? box) }
@@ -184,7 +221,7 @@ nonisolated final class SkimTracker: @unchecked Sendable {
         guard !stopped(j) else { return }
 
         // Back to the start, a second at a time, each stretch from its end to its start.
-        let back = Way(SkimFollower.Trail(kind: kind, box: startBox), prompted: prompted)
+        let back = Way(SkimFollower.Trail(kind: kind, box: startBox), prompted: prompted, fps: fps)
         back.startArea = fwd.startArea
         for c0 in SkimFollow.backChunks(from: start, chunk: 1) where c0.to > span.from {
             let c = (from: max(c0.from, span.from), to: c0.to)
@@ -195,9 +232,7 @@ nonisolated final class SkimTracker: @unchecked Sendable {
             }
             for (t, image) in frames.reversed() {
                 guard !stopped(j) else { return }
-                let found = shapes(back, image)
-                noteMiss(back, j)
-                guard add(follow(back, image: image, t: t, found: found, first: false, print: print), to: j) else { return }
+                guard add(frame(back, j, image: image, t: t, first: false, print: print), to: j) else { return }
             }
         }
     }

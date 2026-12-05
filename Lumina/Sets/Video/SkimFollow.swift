@@ -497,4 +497,42 @@ nonisolated enum SkimFollow {
         guard seeded || !old.isEmpty, new.count >= old.count, Array(new.prefix(old.count)) == old else { return nil }
         return Array(new.dropFirst(old.count))
     }
+
+    // MARK: Outlining every few frames (outline UX, 2026-12-04)
+
+    /// The Mac's track (SkimTracker) outlines the shape on every `stride`-th frame only, and carries that outline by
+    /// Vision's tracker in between (`carried`), so a follow keeps up with the clip: the stride is the fewest frames that
+    /// bring the outline's cost under the clip's frame time with the rest of each frame's work, at most `maxStride`. A
+    /// frame where the tracker wavers, loses the box or finds it grown or shrunk by more than `carryJump` since the last
+    /// outline is outlined anyway. `maxStride` 1 outlines every frame (the track before 2026-12-04). Measured at 6
+    /// (docs/masking/OUTLINING.md, "Latency"): a follow on C0005 (4K, 24p, prompted) 6.1 → 24.8 fps, 1080p 6.1 → 25.5;
+    /// on the labelled clips J 0.868 → 0.879 prompted, 0.865 → 0.861 by Vision's shapes.
+    nonisolated(unsafe) static var maxStride = 6
+    static let carryJump = 0.15
+
+    /// Frames per outline: the fewest that fit one outline (`outlineMs`) and every frame's own work (`otherMs`: decode
+    /// and the tracker) into the clip's frame time `frameMs`, between 1 and `cap`.
+    static func stride(outlineMs: Double, frameMs: Double, otherMs: Double, cap: Int = maxStride) -> Int {
+        guard cap > 1, outlineMs > 0, frameMs > 0 else { return 1 }
+        let room = frameMs - otherMs
+        guard room > 1 else { return cap }
+        return min(cap, max(1, Int(((outlineMs + otherMs) / room).rounded(.up))))
+    }
+
+    /// An outline drawn round `from`, moved and scaled with its box onto `to` (fractions from the top left).
+    static func carried(_ outline: [[Point]], from a: Box, to b: Box) -> [[Point]] {
+        guard a.w > 0, a.h > 0 else { return outline }
+        let sx = b.w / a.w, sy = b.h / a.h
+        return outline.map { $0.map { Point(x: b.x + ($0.x - a.x) * sx, y: b.y + ($0.y - a.y) * sy) } }
+    }
+
+    /// The shape outlined last, carried onto the tracker's box `to`; nil when the box grew or shrank too much for the
+    /// old outline to stand for it (then the frame is outlined).
+    static func carried(_ s: LookMasks.Found, to b: Box) -> LookMasks.Found? {
+        let a = s.box, r = a.w * a.h > 0 ? (b.w * b.h) / (a.w * a.h) : 0
+        guard r > 0, max(r, 1 / r) <= 1 + carryJump else { return nil }
+        var f = s
+        f.outline = carried(s.outline, from: a, to: b); f.box = b; f.area = s.area * r
+        return f
+    }
 }

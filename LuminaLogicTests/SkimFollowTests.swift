@@ -351,4 +351,27 @@ final class SkimFollowTests: XCTestCase {
         XCTAssertEqual(SkimFollow.promptWhy(error: "", model: ""), "the outline model failed")
         XCTAssertEqual(SkimFollow.promptWhy(error: String(repeating: "e", count: 200), model: "ready").count, 80)
     }
+
+    /// Outlining every few frames: the stride fits one outline and every frame's own work into the clip's frame time,
+    /// and the outline carried between follows its box.
+    func testTheStrideKeepsUpWithTheClip() {
+        XCTAssertEqual(SkimFollow.stride(outlineMs: 200, frameMs: 41.7, otherMs: 10, cap: 1), 1, "cap 1: every frame")
+        XCTAssertEqual(SkimFollow.stride(outlineMs: 20, frameMs: 41.7, otherMs: 10, cap: 8), 1, "cheap outlines: every frame")
+        XCTAssertEqual(SkimFollow.stride(outlineMs: 200, frameMs: 41.7, otherMs: 10, cap: 8), 7, "200 ms outlines at 24p: one in 7")
+        XCTAssertEqual(SkimFollow.stride(outlineMs: 200, frameMs: 41.7, otherMs: 10, cap: 4), 4, "never past the cap")
+        XCTAssertEqual(SkimFollow.stride(outlineMs: 200, frameMs: 8, otherMs: 10, cap: 6), 6, "no room: the cap")
+        XCTAssertEqual(SkimFollow.stride(outlineMs: 0, frameMs: 41.7, otherMs: 10, cap: 6), 1, "not measured yet: every frame")
+    }
+
+    func testACarriedOutlineFollowsItsBox() {
+        let s = LookMasks.Found(id: "pick", kind: .object, score: 1, box: .init(x: 0.2, y: 0.2, w: 0.2, h: 0.4), area: 0.05,
+                                outline: [[.init(x: 0.2, y: 0.2), .init(x: 0.4, y: 0.2), .init(x: 0.4, y: 0.6), .init(x: 0.2, y: 0.6)]])
+        let moved = SkimFollow.carried(s, to: .init(x: 0.3, y: 0.25, w: 0.21, h: 0.42))
+        XCTAssertNotNil(moved)
+        XCTAssertEqual(moved!.outline[0][0].x, 0.3, accuracy: 1e-9)
+        XCTAssertEqual(moved!.outline[0][2].x, 0.51, accuracy: 1e-9)
+        XCTAssertEqual(moved!.outline[0][2].y, 0.67, accuracy: 1e-9)
+        XCTAssertEqual(moved!.area, 0.05 * 1.1025, accuracy: 1e-9)
+        XCTAssertNil(SkimFollow.carried(s, to: .init(x: 0.2, y: 0.2, w: 0.3, h: 0.4)), "grown by half: outlined again, not carried")
+    }
 }
