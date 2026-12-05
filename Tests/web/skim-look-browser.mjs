@@ -86,6 +86,7 @@ const mc0 = await mean();
 await p.click('[data-slider="cMid"] [data-lumina="slider-value"]'); await p.waitForTimeout(150); await p.keyboard.press('Meta+a'); await p.keyboard.type('40'); await p.keyboard.press('Enter'); await p.waitForTimeout(600);
 ok(/Midtones \+40/.test(await say()), 'Midtones +40: ' + JSON.stringify(await say()));
 ok(await p.$eval('[data-lumina="curve-line"]', x => x.getAttribute('d')) !== d0, 'the curve is drawn bent');
+if (process.env.SHOT_C) await p.screenshot({path:process.env.SHOT_C});
 const mc1 = await mean();
 ok(mc1 > mc0 + 4, 'the picture is brighter in the mids: ' + mc0.toFixed(1) + ' → ' + mc1.toFixed(1));
 await p.dblclick('[data-slider="cMid"]'); await p.waitForTimeout(250);
