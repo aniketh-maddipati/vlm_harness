@@ -32,6 +32,27 @@ LANDQ = os.path.join(LOOP, "landq")
 KNOWN_RED = {"ask-speed"}
 
 
+class Busy(Exception):
+    """A gate's web_suites run was refused with exit 75 while tests are on: another run holds its name or its suite lock.
+    Not a red: the whole batch waits and is gated again, never split on it."""
+
+
+BUSY_SLEEP = int(os.environ.get("LUMINA_LAND_BUSY_SLEEP", "30"))   # between tries of a busy batch
+BUSY_WAIT = int(os.environ.get("LUMINA_LAND_BUSY_WAIT", "1800"))   # then: refused (75), land again; never red
+
+
+def tests_off():
+    return os.path.exists(os.path.join(os.environ.get("LUMINA_GUARD_DIR") or os.path.join(HOME, "LuminaEvidence"), ".tests-off"))
+
+
+def refused_75(rc, text):
+    return rc == 75 or "guard exit 75" in text
+
+
+def last_line(text, rc):
+    return text.strip().splitlines()[-1] if text.strip() else f"exit {rc}"
+
+
 def git(*a, cwd=None, **kw):
     return subprocess.run(["git", *a], cwd=cwd or HOT, capture_output=True, text=True, **kw)
 
@@ -90,7 +111,7 @@ def gate(members, logdir, tag, lanes=land_lanes.BOTH):
             return False, "no member merged", [], out, base, base
         tip = steps[-1][1]
         video = frozenset(lanes) == {land_lanes.VIDEO}
-        sname = "web-suites-land-video" if video else ("web-suites-land" if lanes else "web-suites-land-none")
+        sname = land_lanes.run_name(lanes)   # per lane, never a pre-lanes land.sh's bare web-suites-land
 
         def run(name, cmd, limit):
             p = os.path.join(logdir, f"batch-{tag}-{name}.log")
@@ -112,8 +133,10 @@ def gate(members, logdir, tag, lanes=land_lanes.BOTH):
         narrow = ["--narrow"] if "--narrow)" in open(os.path.join(tmp, "Scripts/web_suites.sh")).read() else []   # as land.sh's gate
         rc, p = run("web-suites", ["bash", "Scripts/web_suites.sh", *([] if video else ["--fixtures"]), *narrow, "--base", base, "-j", jobs], 2700)
         text = open(p, errors="replace").read()
-        if rc == 75 or "guard exit 75" in text:
-            return False, "web_suites.sh refused (tests off or busy)", steps, out, tip, base
+        if refused_75(rc, text):
+            if tests_off():
+                return False, "web_suites.sh refused: tests are off", steps, out, tip, base
+            raise Busy(last_line(text, rc))
         res = {m[2]: m[1] for m in re.finditer(r"(?m)^(PASS|FAIL)\s+([A-Za-z0-9][\w.-]*)(?=\s|$)", text) if m[2] != "web_suites:"}
         was = set((json.load(open(os.path.join(LOOP, "baseline.json"))) if os.path.exists(os.path.join(LOOP, "baseline.json")) else {}).get("failed", []))
         new = sorted(n for n, v in res.items() if v == "FAIL" and n not in was and n not in KNOWN_RED)
@@ -122,6 +145,8 @@ def gate(members, logdir, tag, lanes=land_lanes.BOTH):
         if new:                          # once more, alone: a suite red only under the batch's load is a flake
             rc2, p2 = run("again", ["bash", "Scripts/web_suites.sh", "--only", ",".join(new), "-j", "1"], 1800)
             text2 = open(p2, errors="replace").read()
+            if refused_75(rc2, text2) and not tests_off():
+                raise Busy(last_line(text2, rc2))
             again = {m[2]: m[1] for m in re.finditer(r"(?m)^(PASS|FAIL)\s+(\S+)", text2)}
             flaky = [n for n in new if again.get(n) == "PASS"]
             # a suite that ran out of time again, alone, is the Mac's load, not the branch: reported, never blamed
@@ -156,14 +181,16 @@ def blame(members, suites, logdir, tag, lanes=land_lanes.BOTH):
             with open(p, "w") as f:
                 try:
                     video = frozenset(lanes) == {land_lanes.VIDEO}
-                    subprocess.run(["bash", "Scripts/web_suites.sh", "--only", ",".join(suites), "-j", "2"], cwd=tmp, stdout=f,
-                                   stderr=subprocess.STDOUT, timeout=900,
-                                   env=dict(os.environ, LUMINA_WEB_SUITES_NAME="web-suites-land-video" if video else "web-suites-land",
-                                            LUMINA_SUITES_LANE="video" if video else ""))
+                    brc = subprocess.run(["bash", "Scripts/web_suites.sh", "--only", ",".join(suites), "-j", "2"], cwd=tmp, stdout=f,
+                                         stderr=subprocess.STDOUT, timeout=900,
+                                         env=dict(os.environ, LUMINA_WEB_SUITES_NAME=land_lanes.run_name(lanes),
+                                                  LUMINA_SUITES_LANE="video" if video else "")).returncode
                 except subprocess.TimeoutExpired:
                     continue
-            res = {x[2]: x[1] for x in re.finditer(r"(?m)^(PASS|FAIL)\s+(\S+)", open(p, errors="replace").read())}
             text = open(p, errors="replace").read()
+            if refused_75(brc, text) and not tests_off():
+                raise Busy(last_line(text, brc))
+            res = {x[2]: x[1] for x in re.finditer(r"(?m)^(PASS|FAIL)\s+(\S+)", text)}
             bad = [n for n in suites if res.get(n) == "FAIL" and not re.search(rf"(?m)^FAIL\s+{re.escape(n)}\s.*exit 124", text)]
             if bad:
                 red.append((m, bad, p))
@@ -266,7 +293,20 @@ def main():
     print(f"land: batch of {len(members)}: " + ", ".join(m["branch"] for m in members), flush=True)
     outcome = {}
 
-    def attempt(group, tag):
+    def attempt(group, tag, t_busy=None):
+        try:
+            return _attempt(group, tag)
+        except Busy as e:                # exit 75 with tests on: busy, not red; the whole group again, never split on it
+            t_busy = t_busy or time.time()
+            if time.time() - t_busy > BUSY_WAIT:
+                for m in group:
+                    outcome[id(m)] = (f"land: REFUSED  the gate stayed busy {BUSY_WAIT} s ({e}); land again", 75)
+                return
+            print(f"land: gate busy ({e}); the whole batch again in {BUSY_SLEEP} s", flush=True)
+            time.sleep(BUSY_SLEEP)
+            return attempt(group, tag, t_busy)
+
+    def _attempt(group, tag):
         ok, why, steps, left, tip, base = gate(group, a.log, tag, lanes)
         for m, w in left:
             outcome[id(m)] = (f"land: REFUSED  {w}", 1)

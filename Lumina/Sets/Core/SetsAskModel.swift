@@ -5,6 +5,7 @@
 // where LM Studio serves a local model (`lms load qwen3-4b-instruct-2507-mlx`); nothing goes further.
 // The answer is only a suggestion: the page validates every step against the grammar and shows it to
 // be taken with tab; nothing runs from here. Research: Tools/loose-phrasing/REPORT.md.
+import CoreGraphics
 import Foundation
 import ImageIO
 
@@ -338,6 +339,197 @@ extension SetsAskModel {
             return SetsAskIndex.Entry(tags: Array(tags), subject: word((o["subject"] as? String) ?? ""), caption: caption)
         } catch {
             LuminaLog.app.info("ask index: no answer (\(error.localizedDescription, privacy: .private))")
+            return nil
+        }
+    }
+}
+// The age of each face in the shoot, for asks that name people by age ("aunts and uncles", "the kids",
+// "grandparents"): SetsFaces' boxes (Vision, kept in faces.json) cropped from the embedded preview, a square
+// of 1.8 × the face at 256 px, six faces to a request to the vision model on the Mac's loopback (LM Studio,
+// `qwen3-vl-4b-instruct-mlx`), which answers an age in years and how sure it is. Only the numbers are kept
+// (`ages.json`, with the shoot): no names, no face prints, no pixels. Nobody is recognised: a face is a box and
+// an age. The page reads the ages relative to the shoot (`LuminaAsk.cohort`), never as absolute bands.
+// Measured on mehendi (236 photos, 188 faces, Tools/peopleage/REPORT.md): 36 s per 100 faces with two
+// requests in flight; six to a request separates the older faces from the younger ones better than one at a
+// time (AUC 0.87 vs 0.80): the model compares the faces it sees together.
+nonisolated final class SetsAskAges: @unchecked Sendable {
+    /// One face: `b` its box [x, y, w, h] (fractions of the upright photo from its top left), `a` the age the
+    /// model gave (nil when it gave none), `s` how sure it said it was (0 … 1).
+    struct Face: Codable, Equatable { var b: [Double]; var a: Int?; var s: Double? }
+    struct Kept: Codable {
+        struct Photo: Codable { var p: String, o: Int, l: Int, r: Int; var f: [Face] }
+        var model: String
+        var v: Int
+        var photos: [Photo]
+    }
+    /// The prompt's version: ages asked another way are asked again.
+    static let version = 1
+    /// Faces per request, at least (a photo's faces stay in one request), and the most from one photo.
+    static let batch = 6, perPhoto = 8
+    static let lanes = 2
+    static let cropPixels = 256, margin = 1.8
+    static let holdPoll: UInt64 = 100_000_000
+
+    private let ingest: SetsIngest
+    private let lock = NSLock()
+    private var found: [SetsIngest.Preview: [Face]] = [:]
+    private var queue: [SetsIngest.Preview] = []
+    private var inFlight: Set<SetsIngest.Preview> = []
+    private var live = 0
+    private var save: (@Sendable () -> Void)?
+    private(set) var noModel = false
+
+    init(ingest: SetsIngest) { self.ingest = ingest }
+
+    var running: Bool { lock.withLock { live > 0 } }
+
+    func seed(_ data: Data) {
+        guard let k = try? JSONDecoder().decode(Kept.self, from: data), k.model == SetsAskModel.visionModel, k.v == Self.version else { return }
+        lock.withLock { for x in k.photos { let p = SetsIngest.Preview(rel: x.p, offset: x.o, length: x.l, orientation: x.r); if found[p] == nil { found[p] = x.f } } }
+    }
+
+    func clear() { lock.withLock { found = [:]; queue = [] } }
+
+    func held(_ items: [SetsIngest.Preview]) -> [(SetsIngest.Preview, [Face])] { lock.withLock { items.compactMap { p in found[p].map { (p, $0) } } } }
+
+    func kept(_ items: [SetsIngest.Preview]) -> Data? {
+        try? JSONEncoder().encode(Kept(model: SetsAskModel.visionModel, v: Self.version,
+                                       photos: held(items).map { Kept.Photo(p: $0.0.rel, o: $0.0.offset, l: $0.0.length, r: $0.0.orientation, f: $0.1) }))
+    }
+
+    /// Ages every face of `items` not held yet, in the order given, `lanes` requests in flight; `save` every
+    /// ten requests per lane and at the end. Waits while the ask line's own question to the model runs.
+    /// `faces` gives a photo's boxes, `ask` stands in for the model in tests.
+    func fill(_ items: [SetsIngest.Preview], faces: @escaping @Sendable (SetsIngest.Preview) async -> [[Double]]?, model: SetsAskModel,
+              save: @escaping @Sendable () -> Void, ask: (@Sendable ([Data]) async -> [(Int, Double)?]?)? = nil) {
+        let answer: @Sendable ([Data]) async -> [(Int, Double)?]? = ask ?? { await model.ages(jpegs: $0) }
+        let spawn: Int = lock.withLock {
+            noModel = false; self.save = save
+            var seen = Set<SetsIngest.Preview>()
+            queue = items.filter { found[$0] == nil && !inFlight.contains($0) && seen.insert($0).inserted }
+            guard !queue.isEmpty else { return 0 }
+            let n = max(0, Self.lanes - live); live += n; return n
+        }
+        for _ in 0..<spawn {
+            Task.detached(priority: .utility) { [weak self] in
+                guard let self else { return }
+                var since = 0
+                defer {
+                    let s = self.lock.withLock { self.live -= 1; return self.save }
+                    if since > 0 { s?() }
+                }
+                while true {
+                    while model.held { try? await Task.sleep(nanoseconds: Self.holdPoll); if self.lock.withLock({ self.noModel }) { return } }
+                    // Whole photos until the request has `batch` faces; a photo with none is done at once.
+                    var group: [(SetsIngest.Preview, [[Double]], [Data])] = [], n = 0
+                    while n < Self.batch, let p = self.take() {
+                        guard !self.ingest.isGone(p.rel), let boxes = await faces(p), let jpeg = try? self.ingest.preview(p) else { self.drop(p); continue }
+                        let bs = Array(boxes.prefix(Self.perPhoto))
+                        if bs.isEmpty { self.put(p, []); continue }
+                        let crops = Self.crops(jpeg: jpeg, boxes: bs)
+                        guard crops.count == bs.count else { self.drop(p); continue }
+                        group.append((p, bs, crops)); n += bs.count
+                    }
+                    if group.isEmpty { return }
+                    let got = await answer(group.flatMap(\.2))
+                    guard let got, got.count == n else {
+                        self.lock.withLock { self.noModel = got == nil; for g in group { self.inFlight.remove(g.0) } }
+                        if got == nil { return } else { continue }
+                    }
+                    var k = 0
+                    for (p, bs, _) in group {
+                        self.put(p, bs.map { b in defer { k += 1 }; return Face(b: b, a: got[k]?.0, s: got[k]?.1) })
+                    }
+                    since += 1
+                    if since >= 10 { since = 0; self.lock.withLock { self.save }?() }
+                }
+            }
+        }
+    }
+
+    private func take() -> SetsIngest.Preview? {
+        lock.withLock { guard !noModel, !queue.isEmpty else { return nil }; let p = queue.removeFirst(); inFlight.insert(p); return p }
+    }
+    private func drop(_ p: SetsIngest.Preview) { lock.withLock { _ = inFlight.remove(p) } }
+    private func put(_ p: SetsIngest.Preview, _ f: [Face]) { lock.withLock { inFlight.remove(p); found[p] = f } }
+
+    /// The square around a face box (fractions, from the top left) that takes in the head: `margin` × the box's
+    /// long side, centred on it, inside the frame; in pixels of a `w` × `h` image.
+    static func cropRect(_ b: [Double], w: Int, h: Int) -> CGRect? {
+        guard b.count == 4, b.allSatisfy(\.isFinite), b[2] > 0, b[3] > 0, w > 0, h > 0 else { return nil }
+        let W = Double(w), H = Double(h), side = max(b[2] * W, b[3] * H) * margin
+        let cx = (b[0] + b[2] / 2) * W, cy = (b[1] + b[3] / 2) * H
+        let r = CGRect(x: cx - side / 2, y: cy - side / 2, width: side, height: side).intersection(CGRect(x: 0, y: 0, width: W, height: H)).integral
+        return r.width >= 8 && r.height >= 8 ? r : nil
+    }
+
+    /// Each box cropped from the preview (upright, 1536 px on the long edge, as SetsFaces measured it) as a JPEG of
+    /// at most `cropPixels`; empty when the preview doesn't decode, shorter when a box falls outside.
+    static func crops(jpeg: Data, boxes: [[Double]]) -> [Data] {
+        guard let src = CGImageSourceCreateWithData(jpeg as CFData, [kCGImageSourceShouldCache: false] as CFDictionary) else { return [] }
+        let o: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+                                  kCGImageSourceThumbnailMaxPixelSize: SetsFaces.pixels]
+        guard let img = CGImageSourceCreateThumbnailAtIndex(src, 0, o as CFDictionary) else { return [] }
+        return boxes.compactMap { b in
+            guard let r = cropRect(b, w: img.width, h: img.height), let cut = img.cropping(to: r) else { return nil }
+            let k = min(1, Double(cropPixels) / Double(max(cut.width, cut.height)))
+            let W = max(1, Int(Double(cut.width) * k)), H = max(1, Int(Double(cut.height) * k))
+            guard let cs = CGColorSpace(name: CGColorSpace.sRGB),
+                  let ctx = CGContext(data: nil, width: W, height: H, bitsPerComponent: 8, bytesPerRow: 0, space: cs, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+            ctx.interpolationQuality = .high
+            ctx.draw(cut, in: CGRect(x: 0, y: 0, width: W, height: H))
+            guard let small = ctx.makeImage() else { return nil }
+            let out = NSMutableData()
+            guard let d = CGImageDestinationCreateWithData(out, "public.jpeg" as CFString, 1, nil) else { return nil }
+            CGImageDestinationAddImage(d, small, [kCGImageDestinationLossyCompressionQuality: 0.88] as CFDictionary)
+            return CGImageDestinationFinalize(d) ? out as Data : nil
+        }
+    }
+
+    /// The question, the same as `Tools/peopleage/classify.mjs` asks (what was measured).
+    static func prompt(_ n: Int) -> String {
+        "You see \(n) face photos, numbered 1 to \(n) in order. For each, estimate the person's age in years from the face, skin, hair and build. Answer only JSON: [{\"i\":1,\"age\":34,\"sure\":0.8}, …] with one entry per photo. \"sure\" is 0 to 1: low when the face is blurred, turned away, small or hidden."
+    }
+
+    /// The model's answer as one (age, sure) per face in order, nil for a face it skipped; nil when it isn't a list.
+    /// Ages outside 0 … 110 are none; sure is clamped to 0 … 1 (0.5 when it gave none).
+    static func parse(_ text: String, count n: Int) -> [(Int, Double)?]? {
+        guard let a = text.firstIndex(of: "["), let z = text.lastIndex(of: "]"), a < z,
+              let d = String(text[a...z]).data(using: .utf8), let arr = (try? JSONSerialization.jsonObject(with: d)) as? [Any] else { return nil }
+        let rows = arr.compactMap { $0 as? [String: Any] }
+        var out = [(Int, Double)?](repeating: nil, count: n)
+        for (k, r) in rows.enumerated() {
+            let i = ((r["i"] as? NSNumber)?.intValue).map { $0 - 1 } ?? k
+            guard i >= 0, i < n, let age = (r["age"] as? NSNumber)?.doubleValue, age.isFinite, age >= 0, age <= 110 else { continue }
+            let s = (r["sure"] as? NSNumber)?.doubleValue ?? 0.5
+            out[i] = (Int(age.rounded()), min(1, max(0, s.isFinite ? s : 0.5)))
+        }
+        return out
+    }
+}
+
+extension SetsAskModel {
+    /// Ages for face crops (JPEGs) from the vision model, one per crop in order; nil when no model answers.
+    nonisolated func ages(jpegs: [Data]) async -> [(Int, Double)?]? {
+        guard !jpegs.isEmpty else { return [] }
+        var content: [[String: Any]] = [["type": "text", "text": SetsAskAges.prompt(jpegs.count)]]
+        for j in jpegs { content.append(["type": "image_url", "image_url": ["url": "data:image/jpeg;base64," + j.base64EncodedString()]]) }
+        let body: [String: Any] = ["model": Self.visionModel, "temperature": 0, "max_tokens": 40 * jpegs.count + 40,
+                                   "messages": [["role": "user", "content": content]]]
+        var req = URLRequest(url: Self.loopback)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        guard let data = try? JSONSerialization.data(withJSONObject: body) else { return nil }
+        req.httpBody = data
+        do {
+            let (d, r) = try await Self.locateSession.data(for: req)
+            guard (r as? HTTPURLResponse)?.statusCode == 200, d.count < 200_000,
+                  let j = try JSONSerialization.jsonObject(with: d) as? [String: Any],
+                  let ch = (j["choices"] as? [[String: Any]])?.first, let msg = ch["message"] as? [String: Any],
+                  let out = msg["content"] as? String else { return nil }
+            return SetsAskAges.parse(out, count: jpegs.count) ?? Array(repeating: nil, count: jpegs.count)
+        } catch {
+            LuminaLog.app.info("ask ages: no answer (\(error.localizedDescription, privacy: .private))")
             return nil
         }
     }
