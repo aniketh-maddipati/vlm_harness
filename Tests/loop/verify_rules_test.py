@@ -97,6 +97,30 @@ class Decide(unittest.TestCase):
         self.assertIn("no landing", d["unblamed"]["canvas-ops"])
 
 
+class Reruns(unittest.TestCase):
+    """Only a second FAIL counts; a red by its own time limit is rerun alone and reverts only when the Mac was quiet."""
+
+    def test_timed_out(self):
+        log = ("FAIL  ask-phrasing                  301s  ok 97   FAIL 1   exit 124 · /x/ask-phrasing.log\n"
+               "FAIL  ask-typed                      16s  ok 7    FAIL 2   exit 1 · /x/ask-typed.log\n"
+               "FAIL  'web-suites-verify' reached its limit of 1200 s and was stopped\n")
+        self.assertEqual(verify.timed_out(log), {"ask-phrasing"})
+
+    def test_verdicts(self):
+        new = ["a-pass", "a-fail", "a-none", "t-pass", "t-assert", "t-again-busy", "t-again-quiet"]
+        tout = {"t-pass", "t-assert", "t-again-busy", "t-again-quiet"}
+        again = {"a-pass": "PASS", "a-fail": "FAIL"}
+        alone = {"t-pass": "PASS", "t-assert": "FAIL", "t-again-busy": "FAIL", "t-again-quiet": "FAIL"}
+        still, flaky, unconf, under = verify.classify_reruns(new, tout, again, alone, {"t-again-busy", "t-again-quiet"}, 30.0)
+        self.assertEqual(still, ["a-fail", "t-assert"])
+        self.assertEqual(flaky, ["a-pass", "t-pass"])
+        self.assertEqual(unconf, ["a-none"])
+        self.assertEqual(under, ["t-again-busy", "t-again-quiet"])
+        still, _, _, under = verify.classify_reruns(new, tout, again, alone, {"t-again-busy", "t-again-quiet"}, 2.5)
+        self.assertEqual(still, ["a-fail", "t-assert", "t-again-busy", "t-again-quiet"])   # quiet Mac: a real red
+        self.assertEqual(under, [])
+
+
 @unittest.skipUnless(sys.platform == "darwin", "Darwin's background band")
 class Qos(unittest.TestCase):
     def test_out_of_the_background_band(self):

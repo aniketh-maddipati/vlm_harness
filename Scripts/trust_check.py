@@ -129,13 +129,13 @@ for f in glob.glob(os.path.join(ROOT, '.github/workflows/*.yml')):
         u = re.match(r'\s*-?\s*uses:\s*([^\s#]+)', line)
         if u and not u.group(1).startswith('./') and not re.search(r'@[0-9a-f]{40}$', u.group(1)):
             FAILS.append('%s:%d: an Action not pinned by commit: %s (TRUST.md I9)' % (os.path.relpath(f, ROOT), n, u.group(1)))
-# Bundled models: what Scripts/embed_ask_models.sh puts in Resources must be the table, and Core ML is reached from one file.
+# Bundled models: what Scripts/embed_ask_models.sh puts in Resources must be the table, and Core ML is reached from two named files.
 embed = read('Scripts/embed_ask_models.sh')
 models = set(re.findall(r'\$DEST/([\w.-]+\.(?:mlmodelc|bin))', embed))
 compare('Bundled models', table('Bundled models'), models, 'bundled model files')
 for f, t in SWIFT.items():
-    if re.search(r'\bMLModel\b|^import CoreML', t, re.M) and f != 'Lumina/Sets/Core/SetsAskMatch.swift':
-        FAILS.append('%s: Core ML outside SetsAskMatch.swift (TRUST.md "Bundled models": one loader, SetsAskCoreML)' % f)
+    if re.search(r'\bMLModel\b|^import CoreML', t, re.M) and f not in ('Lumina/Sets/Core/SetsAskMatch.swift', 'Lumina/Sets/Core/SkimBeatModel.swift'):
+        FAILS.append('%s: Core ML outside SetsAskMatch.swift and SkimBeatModel.swift (TRUST.md "Bundled models": one loader each, SetsAskCoreML and SkimBeatModel)' % f)
 if 'XCRemoteSwiftPackageReference' in read('Lumina.xcodeproj/project.pbxproj'):
     FAILS.append('Lumina.xcodeproj: a Swift package reference; TRUST.md I9 says the build fetches nothing')
 print(('ok   ' if not any('networking API' in x or 'NSLog' in x or 'plumbing.js' in x or 'Action' in x or 'package' in x for x in FAILS) else 'FAIL ') + 'checked rules: no networking API, no NSLog/print, plumbing offline, Actions pinned, no packages')
