@@ -91,6 +91,18 @@ class Files(unittest.TestCase):
         self.assertNotIn('"web-suites-land"', py)
         self.assertNotIn('"web-suites-land-video" if video', py)
 
+    def test_slot_limit_scales_with_load(self):
+        """motion-fix's land-stills was stopped at 1,204 s of a 1,200 s limit under load 20-49 (2026-12-04)"""
+        self.assertEqual(L.slot_limit(4, 1), 1200)          # quiet Mac: 20 min, as before
+        self.assertEqual(L.slot_limit(4, 3), 2400)          # +10 min per other waiter
+        self.assertEqual(L.slot_limit(12, 1), 1800)         # load 12: × 1.5
+        self.assertEqual(L.slot_limit(20, 1), 2700)         # today's load: the 45 min cap
+        self.assertEqual(L.slot_limit(49, 9), 2700)
+        out = subprocess.run([sys.executable, os.path.join(ROOT, "Scripts/land_lanes.py"), "slot-limit", "16", "0"],
+                             capture_output=True, text=True).stdout.strip()
+        self.assertEqual(out, "2400")
+        self.assertIn('slot_limit="$(python3 "$LANES_PY" slot-limit', open(os.path.join(ROOT, "Scripts/land.sh")).read())
+
     def test_slots_lock_order(self):
         self.assertEqual(L.slots(L.BOTH), ["land-stills", "land-video"])
         self.assertEqual(L.slots(V), ["land-video"])

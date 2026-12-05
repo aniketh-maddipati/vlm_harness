@@ -5,6 +5,7 @@ is under one short lock.
 
   land_lanes.py lanes FILE…        the lanes these files take: "stills", "video", "stills video" (shared) or "" (none)
   land_lanes.py slots [LANE…]      the guard names a landing in these lanes holds while it gates, in lock order
+  land_lanes.py slot-limit LOAD N   a lane slot's limit (s): 1200 + 600 per other waiter, × load/8 past load 8, ≤ 2700
   land_lanes.py run-name [LANE…]   the gate's web_suites run name: web-suites-land-stills / -video / -both / -none
   land_lanes.py ff --sha S --base B --lanes "L…" --worktree DIR [--branch B] [--push]
                                    the last step, under loop/.land-ff.lock: hot/dev unmoved → fast-forward to S; moved
@@ -83,6 +84,20 @@ def needs_regate(lanes, moved_files):
 def slots(lanes):
     """The guard names held while gating, in lock order; a landing of no lane gates under land-none."""
     return [f"land-{l}" for l in ORDER if l in lanes] or ["land-none"]
+
+
+SLOT_BASE, SLOT_PER_WAITER, SLOT_MAX = 1200, 600, 2700   # s; a landing holds a slot at most 45 min (AGENTS.md)
+SLOT_LOAD = 8                                             # 1-min load the base was measured at
+
+
+def slot_limit(load, waiters):
+    """A lane slot's guard limit: 20 min for one landing, 10 more per other waiter a batch may take, scaled by the 1-min
+    load past 8, at most 45 min. The slot's clock covers the gate and the wait for the suite lock, which grow with load:
+    at load 20-49 (2026-12-04) gates took 1,200-1,400 s and motion-fix's land-stills was stopped at 1,204 s."""
+    t = SLOT_BASE + SLOT_PER_WAITER * max(0, waiters - 1)
+    if load > SLOT_LOAD:
+        t = t * load / SLOT_LOAD
+    return int(min(SLOT_MAX, t))
 
 
 def run_name(lanes):
@@ -169,6 +184,8 @@ def main(a):
     cmd = a[0] if a else ""
     if cmd == "lanes":
         print(fmt(lanes_of(a[1:]))); return 0
+    if cmd == "slot-limit":              # 1-min load, waiters in landq → the slot's guard limit in seconds
+        print(slot_limit(float(a[1]), int(a[2]))); return 0
     if cmd == "run-name":                # lane names → the gate's web_suites run name
         print(run_name(parse(" ".join(a[1:])))); return 0
     if cmd == "slots":                   # lane names ("stills video", "video", nothing) → guard names
