@@ -140,28 +140,49 @@ nonisolated enum SkimShake {
         return i % per == 0
     }
 
+    /// Whether each shift is part of a whip: its own speed (the scale term counted at the edge) at `whipPan` or over, with
+    /// a neighbour that is too. A lone fast frame is a jolt and stays shake; a run of them is the camera swinging.
+    static func whipping(_ shifts: [Shift], fps: Double) -> [Bool] {
+        let n = shifts.count, line = whipPan / (max(1, fps) * 100)
+        let fast = shifts.map { s -> Bool in
+            !s.jump && (s.dx * s.dx + s.dy * s.dy + s.ds * scaleEdge * s.ds * scaleEdge).squareRoot() >= line
+        }
+        return (0..<n).map { i in fast[i] && ((i > 0 && fast[i - 1]) || (i + 1 < n && fast[i + 1])) }
+    }
+
     /// The camera's own movement at each shift: the mean of the shifts within `window / 2` seconds of it, jumps left out
-    /// (nil at a jump). Shifts must be in time order.
-    static func pan(of shifts: [Shift], window: Double = panWindow) -> [(dx: Double, dy: Double, ds: Double)?] {
+    /// (nil at a jump), and only shifts on the same side of a whip (`whipping`): a whip is averaged with itself and the
+    /// steady frames beside it with themselves, so a swing does not spill into the calm seconds around it as shake.
+    /// Shifts must be in time order.
+    static func pan(of shifts: [Shift], fps: Double = 24, window: Double = panWindow) -> [(dx: Double, dy: Double, ds: Double)?] {
         let n = shifts.count
         guard n > 0 else { return [] }
-        let half = window / 2
+        let half = window / 2, w = whipping(shifts, fps: fps)
         var out = [(dx: Double, dy: Double, ds: Double)?](repeating: nil, count: n)
-        var a = 0, b = 0, sx = 0.0, sy = 0.0, ss = 0.0, k = 0
+        // running sums of the non-jumps in the window, one set per side (0 steady, 1 whipping)
+        var a = 0, b = 0, sx = [0.0, 0.0], sy = [0.0, 0.0], ss = [0.0, 0.0], k = [0, 0]
         for i in 0..<n {
-            // widen the window's end to t + half, narrow its start to t − half, keeping the running sums of the non-jumps
-            while b < n, shifts[b].t <= shifts[i].t + half { if !shifts[b].jump { sx += shifts[b].dx; sy += shifts[b].dy; ss += shifts[b].ds; k += 1 }; b += 1 }
-            while a < i, shifts[a].t < shifts[i].t - half { if !shifts[a].jump { sx -= shifts[a].dx; sy -= shifts[a].dy; ss -= shifts[a].ds; k -= 1 }; a += 1 }
-            if !shifts[i].jump, k > 0 { out[i] = (sx / Double(k), sy / Double(k), ss / Double(k)) }
+            while b < n, shifts[b].t <= shifts[i].t + half {
+                if !shifts[b].jump { let c = w[b] ? 1 : 0; sx[c] += shifts[b].dx; sy[c] += shifts[b].dy; ss[c] += shifts[b].ds; k[c] += 1 }
+                b += 1
+            }
+            while a < i, shifts[a].t < shifts[i].t - half {
+                if !shifts[a].jump { let c = w[a] ? 1 : 0; sx[c] -= shifts[a].dx; sy[c] -= shifts[a].dy; ss[c] -= shifts[a].ds; k[c] -= 1 }
+                a += 1
+            }
+            let c = w[i] ? 1 : 0
+            if !shifts[i].jump, k[c] > 0 { out[i] = (sx[c] / Double(k[c]), sy[c] / Double(k[c]), ss[c] / Double(k[c])) }
         }
         return out
     }
 
     /// The measure of a clip from its shifts (time order) and looks.
     static func measure(shifts: [Shift], looks: [Look], fps: Double, dur: Double, frames: Int, capped: Bool) -> Measure {
-        let P = pan(of: shifts)
-        let span = max(dur, shifts.last.map { $0.t + 1 / max(1, fps) } ?? 0)
-        let nSec = max(0, min(Int(maxSeconds) + 1, Int(span.rounded(.up))))
+        let P = pan(of: shifts, fps: fps)
+        // a second exists when the clip reaches into it or a shift lies in it: never a sliver from rounding (a 2 s clip
+        // read at 23.976 whose last shift sits a hair under 2 s has two seconds, not three)
+        let span = max((dur - 1e-6).rounded(.up), (shifts.last?.t).map { $0.rounded(.down) + 1 } ?? 0)
+        let nSec = max(0, min(Int(maxSeconds) + 1, Int(span)))
         var acc = [(n: Int, jumps: Int, pan: Double, sq: Double, sharp: Double, luma: Double, looks: Int)](repeating: (0, 0, 0, 0, 0, 0, 0), count: nSec)
         for (i, s) in shifts.enumerated() {
             let k = Int(s.t.rounded(.down))

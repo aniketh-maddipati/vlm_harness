@@ -80,6 +80,22 @@ final class SkimShakeTests: XCTestCase {
         let mid = SkimShake.measure(shifts: s, looks: [], fps: 24, dur: 4, frames: 96, capped: false)
         XCTAssertFalse(mid.seconds[1].calm); XCTAssertTrue(mid.seconds[0].calm && mid.seconds[2].calm)
         XCTAssertLessThan(mid.shake ?? 9, 0.5); XCTAssertEqual(mid.json["calm"] as? Int, 3)
+        XCTAssertLessThan(mid.seconds[0].shake ?? 9, 0.5, "the whip does not spill into the second before it")
+        XCTAssertLessThan(mid.seconds[2].shake ?? 9, 0.5, "nor the one after it")
+    }
+
+    func testALoneJoltIsShakeNotAWhip() {
+        // one frame thrown 8 % of the width (whip speed, under a jump) in a steady clip: shake in its second, not a whip
+        var s = shifts(fps: 24, seconds: 4, jitter: 0.002)
+        s[60].dx += 0.08
+        XCTAssertEqual(SkimShake.whipping(s, fps: 24).filter { $0 }.count, 0)
+        let m = SkimShake.measure(shifts: s, looks: [], fps: 24, dur: 4, frames: 96, capped: false)
+        XCTAssertTrue(m.seconds[2].calm)
+        XCTAssertGreaterThan(m.seconds[2].shake ?? 0, 1)
+        // three such frames in a row are the camera swinging
+        var r = shifts(fps: 24, seconds: 4, jitter: 0.002)
+        for i in 30..<33 { r[i].dx += 0.08 }
+        XCTAssertEqual(SkimShake.whipping(r, fps: 24).enumerated().filter { $0.1 }.map(\.0), [30, 31, 32])
     }
 
     func testAShortLastSecondHasNoShakeOfItsOwn() {
