@@ -5429,8 +5429,10 @@ class Component extends DCLogic {
   memShut() { this.foldShut('[data-lumina="memory"]', () => this.setState({memOn:false}), 'lmDropOut', 120); }
   storeShut() { this.foldShut('[data-lumina="storage-rows"]', () => { this.storeSaid = null; this.setState({storeOn:false}); }, 'lmRiseOut', 120); }
   progShut() { this.foldShut('[data-lumina="progress"]', () => { this.sesSaid = null; this.setState({progOn:false}); }, 'lmSlideOut', 140); }
-  // Export's choices for the open shoot: the kept preferences, the event named after the shoot, its clips' folder.
-  exFor(ex) { const nm = this.d ? this.d.shoot.name : ''; return {...ex, ...(this.exPrefsIn ? {} : this.exPrefs()), event:ex.event || nm, trash:ex.rootFor === nm ? ex.trash : false, ...(ex.rootFor === nm ? {} : {root:this.rootSaved(nm), rootFor:nm})}; }
+  // Export's choices for the open shoot: the kept preferences, the event named after the shoot, its clips' folder. A name
+  // typed for one shoot stays with it (eventFor); another shoot's Export starts from its own name (I059: the sample's name
+  // was left on a real shoot's .fcpxml).
+  exFor(ex) { const nm = this.d ? this.d.shoot.name : ''; return {...ex, ...(this.exPrefsIn ? {} : this.exPrefs()), event:ex.eventFor === nm ? ex.event || nm : nm, eventFor:nm, trash:ex.rootFor === nm ? ex.trash : false, ...(ex.rootFor === nm ? {} : {root:this.rootSaved(nm), rootFor:nm})}; }
   // ---- Export, made ready before it opens (LOCAL-CHANGES 267). A moment after the marks last changed in Skim, when the page is
   // idle: the app's Save to and the shoot's folder, the places and drives, the saved files, Arrange's runs, the folders one
   // level in (wsAhead), and the Final Cut file built and checked (page and app). So ⌘3 shows a finished page, not "Checking…"
@@ -5439,7 +5441,7 @@ class Component extends DCLogic {
   exWarm = () => {
     if (!this.hasShoot() || !this.d || this.state.step === 'export') return;
     const ex = this.state.ex, nm = this.d.shoot.name, w = this.state.ws, r = {};
-    if (ex.rootFor !== nm || !this.exPrefsIn) r.ex = this.exFor(ex);
+    if (ex.rootFor !== nm || ex.eventFor !== nm || !this.exPrefsIn) r.ex = this.exFor(ex);
     if (w && w.for !== this.wsFor()) r.ws = this.wsNew(w);
     this.setState(r, () => { if (this.exHostApi()) { this.exPlaceRead(null, () => this.exPrep()); this.wsLoad(); } else this.exPrep(); });
   };
@@ -9046,7 +9048,7 @@ void main() {
         this.wsVals(v, {host:!!this.exHostApi(), btn:(id, t, tip, on, go) => ({id, t, tip, off:!on, op:on ? 1 : 0.45, cur:on ? 'pointer' : 'default', go:on ? go : () => {}}),
           fname:fname + '.fcpxml', n:x.n, fsize:this.fmtB(new Blob([x.text]).size), cname:fname + ' cut clips.txt', cutN:cutX.n, cutB:cutX.bytes, markN, markB}); }
       v.exEvent = ex.event;
-      v.exEventIn = e => { const val = e.target.value; this.setState(s => ({ex:{...s.ex, event:val}})); };
+      v.exEventIn = e => { const val = e.target.value; this.setState(s => ({ex:{...s.ex, event:val, eventFor:this.d ? this.d.shoot.name : ''}})); };
       v.exRoot = ex.root || ''; v.exRootIn = e => { const val = e.target.value; this.rootSave(val); this.setState(s => ({exDone:null, ex:{...s.ex, root:val, rootFor:this.d ? this.d.shoot.name : ''}})); };
       { const r = Component.rootSay(ex.root, this.d ? Array.from(new Set(this.d.clips.map(c => { const p = c.path || c.name || '', i = p.indexOf('/'); return p[0] !== '/' && i > 0 ? p.slice(0, i) : ''; }).filter(Boolean))) : [], this.exHost && d.shoot.real && this.exHost.clips ? this.tilde(this.exHost.clips) : ''); v.exRootSay = r.t; v.exRootC = r.bad ? '#FFD27A' : '#9A958D'; }
       v.exKwIn = e => this.exSet('kw', e.target.value);
