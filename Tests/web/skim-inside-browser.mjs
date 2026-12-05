@@ -68,10 +68,11 @@ await p.click('[data-ol="subject"]'); await p.waitForTimeout(300);
 await p.click('[data-lumina="follow-go"]');
 for (let k = 0; k < 120 && !/ followed/.test(await say()); k++) await p.waitForTimeout(250);
 ok(/Subject followed/.test(await say()), 'the shape is followed: ' + JSON.stringify(await say()));
+await p.click('[data-lumina="tab-color"]'); await p.waitForTimeout(250);   // Outline's rail holds the shapes (I053): Color shows Applies to
 ok(/^This shot · Range · All shots · Inside$/.test((await tabs()).join(' · ')), 'followed: the inside tab, in the page\'s words: ' + (await tabs()).join(' · '));
 const m0 = await means();
 await p.click('[data-lkto="in"]'); await p.waitForTimeout(250);
-ok(await p.$eval('[data-lkto="in"]', b => b.getAttribute('aria-selected')) === 'true', 'Inside is chosen');
+ok(await p.$eval('[data-lkto="in"]', b => b.getAttribute('aria-checked')) === 'true', 'Inside is chosen');
 await typeEv('1.8');
 const hs = await p.evaluate(() => document.querySelector('[data-lumina="look-say"]')?.innerText || '');
 ok(/^Exposure \+1\.80$/.test(hs), 'Exposure +1.80 inside: ' + JSON.stringify(hs));

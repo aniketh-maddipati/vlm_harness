@@ -1,6 +1,6 @@
 // Color in the Skim Viewer: the web preview build in headless Chromium over clips made here with ffmpeg.
 // Bounded (LUMINA_WEB_LIMIT, 180 s).
-//   1. The Viewer has the Color card: Edit v23's sliders in Basic · Mix · Grade (docs/video/SLIDERS.md; skim-grade-browser
+//   1. The Viewer has the Color card: Edit v23's sliders in Tone · Curve · Balance · Mixer · Grade (docs/video/SLIDERS.md; skim-grade-browser
 //      checks the slider itself); Exposure up grades the real picture (a WebGL canvas over the video, brighter than as shot).
 //   2. ⌘C on one clip and ⌘V on the next gives it the same look; ⌘Z takes the paste back.
 //   3. Mix opens on Blue; a move there marks the chip. Grade's Shadows wheel tints. Looks are kept with the shoot.
@@ -47,7 +47,7 @@ const drag = async (sel, dx) => { await (await p.$(sel)).scrollIntoViewIfNeeded(
   await p.mouse.move(x, y); await p.mouse.down(); for (let i = 1; i <= 6; i++) await p.mouse.move(x + dx * i / 6, y); await p.mouse.up(); await p.waitForTimeout(250); };
 
 ok(!!(await p.$('[data-lumina="look"]')), 'the Viewer has the Color card');
-ok((await p.$$eval('[data-gssec]', b => b.map(x => x.innerText.trim().replace(/ · \d+$/, '')))).join(' ') === 'Basic Mix Grade', 'Basic · Mix · Grade, the sliders on show');
+ok((await p.$$eval('[data-gssec]', b => b.map(x => x.innerText.trim().replace(/ · \d+$/, '')))).join(' ') === 'Tone Curve Balance Mixer Grade', 'Tone · Curve · Balance · Mixer · Grade, Edit v23\'s sections');
 ok(await say() === 'as shot', 'a clip starts as shot: ' + JSON.stringify(await say()));
 ok(await lookOp() === '0', 'no grade canvas while the clip is as shot');
 const m0 = await mean();
@@ -77,6 +77,18 @@ ok(await say() === s1, '⌘V gives it the same look: ' + JSON.stringify(await sa
 await p.keyboard.press('Meta+z'); await p.waitForTimeout(250);
 ok(await say() === 'as shot', '⌘Z takes the paste back');
 await p.keyboard.press('Meta+Shift+z'); await p.waitForTimeout(250);
+
+// Curve: Edit v23's three points (Dark tones · Midtones · Light tones); Midtones up bends the drawn curve and brightens the picture
+await p.click('[data-gssec="curve"]'); await p.waitForTimeout(200);
+ok((await p.$$eval('[data-lumina="look-sliders"] [data-slider]', r => r.map(x => x.getAttribute('data-slider')))).join(' ') === 'cDark cMid cLight', 'Dark tones · Midtones · Light tones');
+const d0 = await p.$eval('[data-lumina="curve-line"]', x => x.getAttribute('d'));
+const mc0 = await mean();
+await p.click('[data-slider="cMid"] [data-lumina="slider-value"]'); await p.waitForTimeout(150); await p.keyboard.press('Meta+a'); await p.keyboard.type('40'); await p.keyboard.press('Enter'); await p.waitForTimeout(600);
+ok(/Midtones \+40/.test(await say()), 'Midtones +40: ' + JSON.stringify(await say()));
+ok(await p.$eval('[data-lumina="curve-line"]', x => x.getAttribute('d')) !== d0, 'the curve is drawn bent');
+const mc1 = await mean();
+ok(mc1 > mc0 + 4, 'the picture is brighter in the mids: ' + mc0.toFixed(1) + ' → ' + mc1.toFixed(1));
+await p.dblclick('[data-slider="cMid"]'); await p.waitForTimeout(250);
 
 // Mix: blue first
 await p.click('[data-gssec="mix"]'); await p.waitForTimeout(200);

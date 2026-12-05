@@ -68,6 +68,7 @@ if (ref) {
 
 // 2. the ask
 const own = async () => { const L = await looks(), id = await p.evaluate(() => document.querySelector('[data-lumina="clip-row"] [data-pic="1"]')?.getAttribute('data-clip')); return L[id] || null; };
+await p.click('[data-gssec="bal"]'); await p.waitForTimeout(200);   // Temperature sits in Balance (Edit v23)
 const tvRest = await val('temp');
 await ask('warm');
 let C = await chips();
@@ -93,6 +94,7 @@ await ask('warm');
 await p.keyboard.press('Enter'); await p.waitForTimeout(400);
 const s1 = await say();
 ok(/Temp(erature)? \+\d+/.test(s1) && ((await own()) || {}).temp > 0 && !(await chips()).length, '⏎ takes the first chip: ' + s1);
+await p.click('[data-gssec="tone"]'); await p.waitForTimeout(200);
 await drag0(); // the sliders stay editable after an ask
 async function drag0() { const el = await p.$('[data-slider="ev"]'); await el.scrollIntoViewIfNeeded(); const r = await el.boundingBox(), y = r.y + r.height / 2, x = r.x + r.width * 0.3;
   await p.mouse.move(x, y); await p.mouse.down(); for (let i = 1; i <= 6; i++) await p.mouse.move(x + 60 * i / 6, y); await p.mouse.up(); await p.waitForTimeout(800); }

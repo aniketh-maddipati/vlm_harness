@@ -64,7 +64,7 @@ const drag = async (k, dx, opts = {}) => { const r = await box(k), y = r.y + r.h
 if (process.env.DBG) { console.log('errs', errs); await p.screenshot({path:path.join(T, 'open.png')}); console.log(path.join(T, 'open.png')); }
 ok(!!(await p.$('[data-lumina="look"]')), 'the Viewer has the grade panel');
 const names = await p.$$eval('[data-lumina="look-sliders"] [data-lumina="slider"]', r => r.map(x => x.getAttribute('aria-label')));
-ok(names.join(' · ') === 'Temperature · Tint · Exposure · Contrast · Whites · Highlights · Shadows · Blacks · Vibrance · Saturation', 'Edit\'s names and order: ' + names.join(' · '));
+ok(names.join(' · ') === 'Exposure · Temperature · Contrast · Highlights · Shadows · Saturation · Whites · Blacks', 'Edit\'s names and order: ' + names.join(' · '));
 ok((await p.$$eval('[data-lumina="look-applies"] [data-lkto]', r => r.map(x => x.innerText.trim()))).join(' · ') === 'This shot · Range · All shots', 'Applies to: This shot · Range · All shots');
 ok(await p.$eval('[data-lkto="rng"]', x => x.getAttribute('aria-disabled')) === 'true', 'Range is off while the clip has no range');
 ok(/nothing to convert|→ Rec\.709/.test(await p.$eval('[data-lumina="look-base-say"]', x => x.innerText)), 'the base line says what the base does: ' + await p.$eval('[data-lumina="look-base-say"]', x => x.innerText));
@@ -83,17 +83,19 @@ await p.waitForTimeout(800); await p.keyboard.press('Meta+z'); await p.waitForTi
 ok(await say() === 'as shot', 'one ⌘Z takes the whole drag back: ' + JSON.stringify(await say()));
 await drag('con', 100, {esc:true});
 ok(await say() === 'as shot', 'esc during a drag puts it back: ' + JSON.stringify(await say()));
+await p.click('[data-gssec="bal"]'); await p.waitForTimeout(200);   // Edit v23's Balance: Temperature · Tint · Saturation (+ Vibrance)
 await drag('sat', 80); await p.waitForTimeout(800);
 ok(/Saturation \+\d+/.test(await say()), 'Saturation moved: ' + await say());
 await p.dblclick('[data-slider="sat"]'); await p.waitForTimeout(300);
 ok(await say() === 'as shot', 'a double-click resets: ' + JSON.stringify(await say()));
 await p.focus('[data-slider="tint"]'); for (let i = 0; i < 3; i++) await p.keyboard.press('ArrowRight'); await p.waitForTimeout(200);
 ok(/^Tint \+\d+$/.test(await say()), '→ on a focused slider steps it: ' + await say());
-await p.keyboard.press('ArrowDown'); ok(await p.evaluate(() => document.activeElement?.getAttribute('data-slider')) === 'ev', '↓ goes to the next slider (Exposure)');
+await p.keyboard.press('ArrowDown'); ok(await p.evaluate(() => document.activeElement?.getAttribute('data-slider')) === 'sat', '↓ goes to the next slider (Saturation)');
 await p.keyboard.press('Escape'); await p.waitForTimeout(800);
 ok(!!(await p.$('[data-lumina="viewer-top"]')), 'esc lets go of the slider and stays in the Viewer');
 await p.keyboard.press('Meta+z'); await p.waitForTimeout(300);
 ok(await say() === 'as shot', 'the arrows were one ⌘Z: ' + JSON.stringify(await say()));
+await p.click('[data-gssec="tone"]'); await p.waitForTimeout(200);
 await p.click('[data-slider="ev"] [data-lumina="slider-value"]'); await p.waitForTimeout(150);
 await p.keyboard.press('Meta+a'); await p.keyboard.type('0.5'); await p.keyboard.press('Enter'); await p.waitForTimeout(300);
 ok(/^Exposure \+0\.50$/.test(await say()), 'a typed value lands: ' + await say());
@@ -107,6 +109,7 @@ ok(await lookOn() === lk1 && /\+0\.50/.test(await val('ev')), 'After: the look a
 
 // 4. All shots, then Range
 await p.click('[data-lkto="all"]'); await p.waitForTimeout(150);
+await p.click('[data-gssec="bal"]'); await p.waitForTimeout(200);
 await drag('temp', 90); await p.waitForTimeout(800);
 let L = await looks(); ok(L['@all'] && L['@all'].temp > 0, 'All shots writes the shared layer: ' + JSON.stringify(L['@all']));
 const name0 = await p.evaluate(() => document.querySelector('[data-lumina="info-head"] span')?.innerText);
@@ -124,6 +127,7 @@ ok(rgOn === 'false', 'with a range marked, Range can be chosen');
 if (rgOn === 'false') {
   await p.click('[data-lkto="rng"]'); await p.waitForTimeout(150);
   await p.evaluate(() => { const v = document.querySelector('video'); if (v) v.currentTime = 2; }); await p.waitForTimeout(400);
+  await p.click('[data-gssec="tone"]'); await p.waitForTimeout(200);
   await drag('sh', 90); await p.waitForTimeout(800);
   L = await looks(); const rk = Object.keys(L).find(k => k.indexOf('@rng:') === 0);
   ok(rk && L[rk].sh > 0, 'Range writes a layer of its own: ' + rk + ' ' + JSON.stringify(rk && L[rk]));

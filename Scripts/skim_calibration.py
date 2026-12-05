@@ -6,7 +6,7 @@
   python3 Scripts/skim_calibration.py --check [file]          # exit 1 when the page's block differs from the file
 
 The page has no network, so the numbers live in the page between // GS-CAL-BEGIN and // GS-CAL-END (static GS_CAL),
-keyed as the look string keys them (ev, con, …, hue_red, sat_red, lum_red); the page maps its own keys onto them and
+keyed as the look string keys them (ev, con, …, cDark, cMid, cLight, hue_red, sat_red, lum_red); the page maps its own keys onto them and
 fits each curve to its own range (cal(k)). Temperature and Tint are not taken: the page's preview moves them in its own
 units, not kelvin. Only the fields the slider reads are kept: curve, dragGain, keyStep, ticks, min, max.
 """
@@ -14,7 +14,7 @@ import glob, json, os, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PAGE = os.path.join(ROOT, 'design/handoff/lumina-skim/Lumina Skim v3.dc.html')
-KEYS = ['ev', 'con', 'wh', 'hl', 'sh', 'bl', 'vib', 'sat'] + [p + '_' + h for p in ('hue', 'sat', 'lum') for h in ('red', 'orange', 'yellow', 'green', 'aqua', 'blue', 'purple', 'magenta')]
+KEYS = ['ev', 'con', 'wh', 'hl', 'sh', 'bl', 'vib', 'sat', 'cDark', 'cMid', 'cLight'] + [p + '_' + h for p in ('hue', 'sat', 'lum') for h in ('red', 'orange', 'yellow', 'green', 'aqua', 'blue', 'purple', 'magenta')]
 
 
 def source(arg):
