@@ -3092,13 +3092,13 @@ class Component extends DCLogic {
   rlLen(S) { const l = S[S.length - 1]; return l ? l.at + l.len : 0; }
   rlIdx(S, t) { for (let i = S.length - 1; i >= 0; i--) if (t >= S[i].at - 1e-6) return i; return 0; }
   rlUrl(c) { const m = this.rlUrls || (this.rlUrls = new Map()); if (!m.has(c.id) && c._file) m.set(c.id, URL.createObjectURL(c._file)); return m.get(c.id) || null; }
-  rlDrop() { this.rlStop(); for (const u of (this.rlUrls || new Map()).values()) URL.revokeObjectURL(u); this.rlUrls = null; for (const v of [this.rlVa, this.rlVb]) if (v) { v.removeAttribute('src'); try { v.load(); } catch (x) {} v.rlFor = null; } }
+  rlDrop() { this.rlStop(); this.rlGlOk = false; if (this.rlGlCv) this.rlGlCv.style.opacity = '0'; for (const u of (this.rlUrls || new Map()).values()) URL.revokeObjectURL(u); this.rlUrls = null; for (const v of [this.rlVa, this.rlVb]) if (v) { v.removeAttribute('src'); try { v.load(); } catch (x) {} v.rlFor = null; } }
   rlVid(el) { el.playsInline = true; el.preload = 'auto'; ['seeked', 'loadeddata'].forEach(k => el.addEventListener(k, () => { if (el === this.rlOn) this.rlDraw(); })); }
   rlVaRef = el => { this.rlVa = el || null; if (el) { this.rlVid(el); this.rlShow(); } };
   rlVbRef = el => { this.rlVb = el || null; if (el) this.rlVid(el); };
   // The Reel's picture goes through the same looks as the Viewer (camera base, film, the clip's own, and the log preview):
   // the shot on show is drawn on one WebGL canvas every frame; without WebGL the videos show as they are.
-  rlGlRef = el => { this.rlGlCv = el || null; if (el) this.rlDraw(); };
+  rlGlRef = el => { this.rlGlCv = el || null; this.rlGlOk = false; if (this.rlOn) this.rlFront(this.rlOn); if (el) this.rlDraw(); };
   rlDraw() { if (this.edTwo) return; const cv = this.rlGlCv, v = this.rlOn, s = v && v.rlShot, c = s && this.byId && this.byId[s.id]; if (!cv || !v || !c || v.readyState < 2 || !(v.videoWidth > 0)) return; const g = this.glOn(cv, 'rlGl'); this.rlGlOk = !!g && this.gradeRun(g, c, this.lookFull(c) || {}, v, 1); cv.style.opacity = this.rlGlOk ? '1' : '0'; this.rlFront(v); }
   rlLook() { if (this.state.step === 'reel') this.rlDraw(); }
   rlAuRef = el => { this.rlAu = el || null; if (el && this.rlMu) el.src = this.rlMu.url; };
@@ -4748,15 +4748,17 @@ class Component extends DCLogic {
     }
     if (step.k === 'marks') { const to = back ? step.prev : step.next, by = {}; this.setState({marks:Component.marksStep(st.marks, step, back)}); step.ids.forEach(id => { const v = to[id] || ''; (by[v] = by[v] || []).push(id); }); Object.keys(by).forEach(v => this.api('mark', by[v], v || null)); return (back ? 'undid · ' : 'redid · ') + step.say; }
     if (step.k === 'beats') { const so = this.songBy && this.songBy[step.sha]; if (so) { so.fix = (back ? step.prev : step.next) ? JSON.parse(JSON.stringify(back ? step.prev : step.next)) : null; so.bars = null; this.trFixSave(so); this.trFixed(); } return (back ? 'undid · ' : 'redid · ') + step.say; }
-    if (step.k === 'ranges') { const m = {...this.ranges()}, to = back ? step.prev : step.next; step.ids.forEach(id => { if (to[id] && to[id].length) m[id] = to[id]; else delete m[id]; }); this.rangesPut(m); this.goClip(step.ids[0]); return (back ? 'undid · ' : 'redid · ') + step.say; }
+    if (step.k === 'ranges') { const m = {...this.ranges()}, to = back ? step.prev : step.next; step.ids.forEach(id => { if (to[id] && to[id].length) m[id] = to[id]; else delete m[id]; }); this.rangesPut(m); if (this.state.step !== 'reel') this.goClip(step.ids[0]); return (back ? 'undid · ' : 'redid · ') + step.say; }
     if (step.k === 'ask') { (back ? step.parts.slice().reverse() : step.parts).forEach(x => this.apply(x, back)); return (back ? 'undid · ' : 'redid · ') + step.say; }   // a phrase that marked and moved looks: one step
     if (step.k === 'look') { const m = {...this.looks()}; step.ids.forEach(id => { const L = (back ? step.prev : step.next)[id]; if (L && !Component.lkFlat(L)) m[id] = L; else delete m[id]; }); this.looksPut(m); this.evMoved(step.ids, step.prev, step.next); this.goClip(step.ids[0]); return (back ? 'undid · ' : 'redid · ') + step.say; }
     if (step.k === 'picks') { const to = back ? step.prev : step.next; this.cutSong = {...(this.cutSong || {}), picks:to ? {...to} : null}; this.stmtSave(); this.rlMu = null; this.stmtSongGo(); this.songV = (this.songV || 0) + 1; this.trKey = null; this.rlKey = null; this.rlS = null; this.rlPaint(); this.rlUi(); return (back ? 'undid · ' : 'redid · ') + step.say; }
     if (step.k === 'cut') { this.stmtRestore(back ? step.prev : step.next); return (back ? 'undid · ' : 'redid · ') + step.say; }
     if (step.k === 'remove') { this.clipsOut(step, back); return (back ? 'put back · ' : 'took out again · ') + this.plural(step.ids.length, 'clip'); }
   }
-  undo() { if (this.lkBu) { this.lkBurstEnd(); return setTimeout(() => this.undo(), 0); } const st = this.state; if (!st.undo.length) return; const step = st.undo[st.undo.length - 1]; this.setState({undo:st.undo.slice(0, -1), redo:[...st.redo, step]}); this.flash(this.apply(step, true)); }
-  redo() { if (this.lkBu) { this.lkBurstEnd(); return setTimeout(() => this.redo(), 0); } const st = this.state; if (!st.redo.length) return; const step = st.redo[st.redo.length - 1]; this.setState({redo:st.redo.slice(0, -1), undo:[...st.undo, step]}); this.flash(this.apply(step, false)); }
+  undo() { if (this.lkBu) { this.lkBurstEnd(); return setTimeout(() => this.undo(), 0); } const st = this.state; if (!st.undo.length) return; const step = st.undo[st.undo.length - 1]; this.setState({undo:st.undo.slice(0, -1), redo:[...st.redo, step]}); this.flash(this.apply(step, true)); this.rlAfterUndo(step); }
+  redo() { if (this.lkBu) { this.lkBurstEnd(); return setTimeout(() => this.redo(), 0); } const st = this.state; if (!st.redo.length) return; const step = st.redo[st.redo.length - 1]; this.setState({redo:st.redo.slice(0, -1), undo:[...st.undo, step]}); this.flash(this.apply(step, false)); this.rlAfterUndo(step); }
+  // ⌘Z on the Reel: a ranges or marks step changes Picks, so the band and the picture follow at once (I058); the cut's own steps redraw in stmtRestore
+  rlAfterUndo(step) { if (this.state.step === 'reel' && step && step.k !== 'cut') this.cutChanged(this.rlT || 0); }
   flash(t, ms) { clearTimeout(this.flT); this.setState({flash:t}); this.flT = setTimeout(() => this.setState({flash:null}), ms || 2200); }
   // navigation
   // Clips grid geometry, worked out rather than measured, so only the rows near the screen are built.
