@@ -23,4 +23,19 @@ eq('show all: everything still',run('show all',items).st.scope,[{k:'where',v:'al
 // 5. a follow-up on those narrows
 { const c=run('those but only the sharp ones',items,['p0','p1','p2','p6']); eq('those but only the sharp ones: of the 4 on screen, never the whole shoot',[(ids(c,'view')),c.plan.n],[['p0','p1'],2]); }
 { const c=run('only the sharp ones',items,['p0','p1','p2','p6']); eq('only the sharp ones (no those): the line\'s own view rule, as before',c.plan.ok,true); }
+// live91 mine-27: an ask that names no decision writes none
+{ const c=run('find the night shots then compare the best two side by side and tell me which is sharper',items);
+  eq('compare the best two, which is sharper: no keep, the two night shots shown sharpest first',[c.plan.ok,c.plan.ops.some(o=>o.op==='keep'),ids(c,'view'),(c.plan.ops.find(o=>o.op==='order')||{}).by],[true,false,['p0','p1'],'sharp']); }
+eq('which one is darker: an order, never a look',run('which one is darker',items).plan.ops.map(o=>o.op+':'+(o.by||'')),['order:lum']);
+eq('keep the best two: still a keep',ids(run('keep the best two',items),'keep').length,2);
+// live91 hard-8: "but keep …" is an exception on the whole shoot, "even if soft" a concession, never a filter
+{ const it=items.map(o=>({...o,kept:true})); const c=run('drop the dark ones but keep the sharp ones even if dark',it);
+  eq('drop the dark ones but keep the sharp ones even if dark: the dark ones un-kept except the sharp two, which stay kept',[c.plan.ok,ids(c,'unkeep')],[true,['p2','p3','p4','p5']]); }
+{ const c=run('not the dark ones but keep the sharp ones',items); eq('not the dark ones but keep the sharp ones: the sharp ones of the whole shoot, not dark ∩ sharp',[c.plan.ok,ids(c,'keep')],[true,['p0','p1']]); }
+// live91 hard-20: "not eyes closed" drops the frames read as shut, never the ones with no eyes read
+{ const it=Array.from({length:9},(_,i)=>({id:'b'+i,date:Date.UTC(2026,0,1,10,0,i),stack:Math.floor(i/3),sharp:[0.9,0.5,0.4,0.8,0.7,0.1,0.6,0.3,0.2][i],shut:i===0?true:i===1?false:null,sig:{},kept:false}));
+  eq('best of each burst but not eyes closed: one per burst (3), the shut frame passed over',ids(run('best of each burst but not eyes closed',it),'keep'),['b1','b3','b6']);
+  eq('eyes closed / not eyes closed through SIG: the shut frame / the open one (an lt cut was read upside down)',['eyes closed','not eyes closed'].map(q=>A.SIG.run(A.SIG.read(q),it).ids),[['b0'],['b1']]); }
+// live91 mine-20: split by hour is a row per hour, not similar groups
+eq('split by hour / group by hour / split into hours: rows at 1 h',['split by hour','group by hour','split into hours'].map(q=>run(q,items).plan.ops.map(o=>o.op+':'+(o.sec||''))),[['breaks:3600'],['breaks:3600'],['breaks:3600']]);
 console.log(bad?bad+' FAILED':'all ok'); if(bad) process.exitCode=1;

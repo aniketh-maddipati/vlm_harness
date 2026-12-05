@@ -941,7 +941,7 @@ function band(vals, sig, dir, R) {
   const C = CATALOGUE[sig], cut = sig === 'grain' && R && R.grainBy === 'noise' ? { gt: 0.22, why: 'measured grain 0.22 or more' } : C.cut;
   if (cut && cut.hi != null) return dir > 0 ? { test: v => v >= cut.hi, why: cut.why[0] } : { test: v => v < cut.lo, why: cut.why[1] };
   if (cut) { const hiSide = cut.gt != null; const thr = hiSide ? cut.gt : cut.lt; const inHigh = v => hiSide ? v > thr : v >= thr;
-    return { test: v => dir > 0 === hiSide ? inHigh(v) : !inHigh(v), why: dir > 0 === hiSide ? cut.why : 'not ' + cut.why }; }
+    return { test: v => dir > 0 ? inHigh(v) : !inHigh(v), why: dir > 0 === hiSide ? cut.why : 'not ' + cut.why }; }
   const s = vals.filter(num).sort((a, b) => a - b); if (s.length < 3) return { test: () => true, why: 'too few measured' };
   const q = dir > 0 ? s[Math.floor(s.length * 2 / 3)] : s[Math.ceil(s.length / 3) - 1];
   return { test: v => dir > 0 ? v >= q && v > s[0] : v <= q && v < s[s.length - 1], why: (dir > 0 ? 'top' : 'bottom') + ' third of this shoot' };
@@ -1215,7 +1215,7 @@ function camAt(words,i,ctx){ const two=words.slice(i,i+2).join(' '); let cmp=0,c
 // or where the line asks for it (ctx._sigAll: the grammar's plan found nothing to do), SIG takes the clause's attribute words, each
 // with its degree word, cut, count and "first"; the grammar keeps the rest ("dark frames only, least grainy": frames and only are its)
 const SIG_CMP=/^(above|over|more|greater|than|at|least|most|past|under|below|less)$/, SIG_NUM=/^(\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|dozen|twenty)$/;
-function sigSpans(words,U,all){
+function sigSpans(words,U,all,kinds){
   const fw=words.map(w=>SIG.TYPO[w]||w), q=fw.join(' '), R0=SIG.read(q); if(!R0) return null;
   const used=fw.map(()=>false), span=new Map();
   for(const tm of R0.terms){ const pw=String(tm.word).split(' '); let j=-1;
@@ -1232,7 +1232,7 @@ function sigSpans(words,U,all){
   const claim=fw.map(()=>-1), at=new Map(); let n=0;
   const take=(s,e,tok)=>{ for(let k=s;k<e;k++) claim[k]=n; at.set(s,{e,tok}); n++; };
   for(const tm of R1.terms){ const [s,e]=span.get(tm.at); take(s,e,n?{t:'sig'}:{t:'sig',steps:R1.steps,terms:R1.terms,q}); }
-  const top=R1.steps.find(x=>x.op==='top'); if(top){ const k=fw.findIndex((w,i)=>claim[i]<0&&SIG_NUM.test(w)); if(k>=0) take(fw[k-1]==='top'&&claim[k-1]<0?k-1:k,k+1,{t:'sig'}); }
+  const top=R1.steps.find(x=>x.op==='top'); if(top){ const k=fw.findIndex((w,i)=>claim[i]<0&&SIG_NUM.test(w)); if(k>=0&&!(kinds&&kinds[k]==='verb')) take(fw[k-1]==='top'&&claim[k-1]<0?k-1:k,k+1,{t:'sig'}); else R1.steps.splice(R1.steps.indexOf(top),1); } // "the best two": the count is the verb's, not SIG's
   return {at,claim}; }
 // SIG run on the photos the rest of the statement found (bands are this set's thirds); kept per set, since the line resolves one
 // statement many times a keystroke
@@ -1243,7 +1243,7 @@ function parse(text,ctx){ ctx=ctx||{}; const P=parse0(text,ctx,null); if(S||!P.w
   const U=new Set(); P.kinds.forEach((k,j)=>{ if(k==='unknown') U.add(j); });
   if(P.kinds.includes('live')){ const Q=parse0(String(text)+' ',ctx,null); if(Q.words.length===P.words.length) Q.kinds.forEach((k,j)=>{ if(k==='unknown'&&P.kinds[j]==='live') U.add(j); }); } // a word still being typed counts once it would be unknown finished
   if(!U.size&&!ctx._sigAll) return P;
-  const G=sigSpans(P.words,U,!!ctx._sigAll); return G?parse0(text,ctx,G):P; }
+  const G=sigSpans(P.words,U,!!ctx._sigAll,P.kinds); return G?parse0(text,ctx,G):P; }
 const SHORT={'w/':'with','w/o':'without','1st':'first','teh':'the','hte':'the','u':'you','ur':'your','pics':'pics','thru':'through'};
 function parse0(text,ctx,G){
   ctx=ctx||{}; const raw=String(text||''), open=raw.length>0&&!/\s$/.test(raw);
@@ -1278,6 +1278,7 @@ function parse0(text,ctx,G){
     if(G&&G.at.has(i)){ const g=G.at.get(i); toks.push(g.tok); i=g.e; continue; } // attribute words: SIG's (sigSpans)
     const w=words[i], prev=toks[toks.length-1], wantsBy=!!(prev&&prev.t==='verb'&&prev.k==='group'&&prev.by==null);
     if(eat.has(i)){ i++; continue; }
+    if(!S&&/^(split|group|break|divide|separate|sort|arrange)$/.test(w)){ const r=words.slice(i+1,i+4).join(' '), m=/^(?:(?:up )?(?:by|into|per) (?:the )?(?:hour|hours)|(?:it |them |these )?hourly)\b/.exec(r); if(m){ toks.push({t:'arr',k:'breaks',v:3600,say:'by the hour',cv:true}); i+=1+m[0].split(' ').length; continue; } } // split by hour: a row per hour on the canvas, not similar groups (live91 mine-20)
     if(!S){ const rl=rateAt(words,i,eat); if(rl){ toks.push(rl.tok); i+=rl.len; continue; } } // stars and colour labels: 5 stars, 3-star, label … blue, blue label, unlabel
     if(S&&S.read){ const r=S.read(words,i,ctx); if(r){ scope(r.tok); i+=r.len; continue; } } // the surface's own readings: a length, a frame rate
     if(!S){ const bd=bandsAt(words,i,prev); if(bd){ if(bd.tok) toks.push(bd.tok); if(bd.two) band2=true; i+=bd.len; continue; } } // X on top, X first then the rest, split by X, separate X from Y: bands (the canvas's split)
@@ -1338,6 +1339,11 @@ function parse0(text,ctx,G){
     const last=i===words.length-1; toks.push({t:'unknown',w,live:open&&last}); if(open&&last) tail=w; i++;
   }
   for(let j=i0;j<words.length;j++) kinds[j]='live'; // the loop stopped at a word still being typed
+  // "keep the tower even if soft": what follows even if / even though / even when is a concession, not a filter (live91 hard-8)
+  if(!S) for(let j=0;j<words.length-1;j++) if(words[j]==='even'&&/^(if|though|when)$/.test(words[j+1])){ for(let k=j;k<words.length;k++){ const o=own[k]; if(o>=0&&toks[o]){ const t=toks[o]; toks[o]={t:'gone'}; kinds[k]='fill'; if(t.t==='scope'||t.t==='sig') break; } else kinds[k]='fill'; } break; }
+  // "tell me which is sharper", "which one looks darker": a question of order, the comparative first, never a filter (live91 mine-27)
+  if(!S) for(let j=0;j<words.length;j++) if(words[j]==='which'){ let k=j+1; if(/^(one|ones)$/.test(words[k]||'')) k++; else if(words[k]==='of'&&/^(them|these|those|the)$/.test(words[k+1]||'')){ k+=2; if(words[j+2]==='the'&&/^(two|three|both)$/.test(words[k]||'')) k++; }
+    if(!/^(is|are|looks|look|seems|'s)$/.test(words[k]||'')) continue; k++; const o=own[k], CMPW={darker:'dark',brighter:'bright',lighter:'bright',sharper:'sharp',softer:'soft',blurrier:'soft'}; if(o>=0&&toks[o]&&(toks[o].t==='scope'&&toks[o].k==='than'||toks[o].t==='verb'&&toks[o].k==='look'&&CMPW[words[k]])){ toks[o]={t:'arr',k:'order',v:toks[o].t==='scope'?toks[o].v:CMPW[words[k]]}; kinds[k]='arr'; } } // "which one is darker" asks, it never darkens
   // "mark them all keepers", "mark all dancing photos rejects": keepers / rejects after mark (make, set, flag) are what to do, not who (live-check ask-ship as34, as44)
   { const m=S?-1:words.findIndex(w=>/^(mark|make|set|flag|call)$/.test(w)); if(m>=0&&!toks.some(t=>t.t==='verb'&&t.k!=='show')) for(let j=m+1;j<words.length;j++){ const o=own[j], t=toks[o]; if(!t||t.t!=='scope'||t.not) continue;
       if(t.k==='keep'&&t.v===true){ toks[o]={t:'verb',k:'keep',say:'keep'}; kinds[j]='verb'; break; } if(t.k==='dec'&&t.v==='out'){ toks[o]={t:'verb',k:'drop',say:'drop',rej:true}; kinds[j]='verb'; break; } } }
@@ -1366,6 +1372,7 @@ function statement(toks){
     else if(t.t==='arr'&&t.cv){ const C=arr.canvas||(arr.canvas=[]), L=C[C.length-1]; if(t.k==='zoom'&&typeof t.v==='number'&&L&&L.k==='zoom'&&typeof L.v==='number') L.v+=t.v; else C.push({k:t.k,v:t.v===undefined?null:t.v}); } // the canvas's moves, in the order said: bigger bigger is two steps
     else if(t.t==='arr'){ if(t.k==='each') arr.each=t.v==='row'?'row':true; else if(t.k==='group') arr.groupBy=t.v; else if(t.k==='order') arr.orderBy=t.v==null?null:t.v; else if(t.k==='mark') arr.mark=t.v; else if(t.k==='rate') arr.rate=t.v; else if(t.k==='label') arr.label=t.v; else if(t.k==='mode') arr.mode=t.v; else if(t.k==='lock') arr.lock=t.v; else if(t.k==='tie') arr.tie=true; else if(t.k==='edge') arr.edge=t.v; else if(t.k==='bands') arr.bands=Object.assign({},t.v,arr.bands&&arr.bands.other?{other:arr.bands.other}:{}); else if(t.k==='view') arr.view=t.v; else if(t.k==='bv'){ const B=arr.bv||(arr.bv=[]); if(!B.includes(t.v)) B.push(t.v); } }
     else if(t.t==='sig'){ if(t.steps) sg={steps:t.steps,terms:t.terms,q:t.q}; }
+    else if(t.t==='gone'){} // a word taken back (even if …)
     else unknown.push(t.w);
   }
   { const narrow=scope.some(c=>c.k==='hi'&&!c.not&&c.v!=='blown'); if(narrow) for(let k=scope.length-1;k>=0;k--) if(scope[k].k==='hi'&&!scope[k].not&&scope[k].v==='blown'){ const was=scope[k]; scope.splice(k,1); if(!was.or&&scope[k]&&scope[k].or) delete scope[k].or; } } // blown but fixable is fixable
@@ -1519,7 +1526,7 @@ if(S&&S.test) Object.assign(TEST,S.test);
 // chips of one kind are "or", different kinds are "and", a "not" chip removes (the Ingest ask bar's rule); a chip said with "or" joins the one before it
 function matches(it,scope,ctx){
   const by={}; let key=''; for(const c of scope){ if(!c.or) key=c.k+(c.not?'!':''); (by[key] ||= []).push(c); }
-  for(const k in by){ const neg=k.endsWith('!'), r=by[k].map(c=>TEST[c.k](it,c.v,ctx)), yes=r.some(x=>x===true); if(neg?(yes||r.includes(null)):!yes) return false; }
+  for(const k in by){ const neg=k.endsWith('!'), r=by[k].map(c=>TEST[c.k](it,c.v,ctx)), yes=r.some(x=>x===true); if(neg?(yes||(r.includes(null)&&!(k==='eyes!'&&by[k].every(c=>c.v==='shut')))):!yes) return false; } // not eyes shut: a frame with no eyes read (no face, not yet read) has none shut (live91 hard-20)
   return true;
 }
 const SAY={kind:{photo:'photos',video:'clips',raw:'RAW',jpeg:'JPEG',phone:'phone'},state:{new:'new',here:'already here',unread:'unreadable'},copy:{ok:'copied',bad:'not copied'},
@@ -1646,6 +1653,7 @@ function plan(st,items,ctx){
     xs.unshift(bands.map(b=>b.name+' · '+b.ids.length).join(' / ')); return plus({ok:true,why:'',ops:[],undo:[],n:xs1.length,report:''}); }
   if(v.k==='show'&&A.view&&!st.scope.length&&!(st.arr&&(st.arr.edge||st.arr.each==='row'))) return plus({ok:true,why:'',ops:[],undo:[],n,report:''}); // "slideshow of these": the view alone, on what shows
   if(v.k==='show') return plus(st.scope.length||(st.arr&&(st.arr.edge||st.arr.each==='row'))||(r.sig&&r.sig.narrow)?{ok:true,why:'',ops:[{op:'view',ids:r.ids}],undo:[{op:'view',restore:true}],n,report:'show '+[st.scope.length?who:'',r.sig&&r.sig.narrow?r.sig.short:'',st.arr&&st.arr.edge?edgeSay(st.arr.edge):'',st.arr&&st.arr.each==='row'?'first pass':''].filter(Boolean).join(', ')+' · '+photos(n)}:{ok:true,why:'',ops:[],undo:[],n,report:''});
+  if(v.k==='best'&&A.view) return plus({ok:true,why:'',ops:[{op:'view',ids:r.ids}],undo:[{op:'view',restore:true}],n,report:'show '+(v.n?'the best '+v.n:'the best')+(r.sig&&r.sig.short?' · '+r.sig.short:'')+' · '+photos(n)}); // "compare the best two side by side": a look, never a keep the ask didn't name (live91 mine-27)
   if(v.k==='keep'||v.k==='best'||v.k==='drop'){ const want=v.k!=='drop', cand=r.set.filter(it=>!!it.kept!==want);
     // a hand decision wins (live-check ask-ship as44, as45): a keep leaves the photos rejected by hand unless the rejects are named; a reject
     // of all of a set ("mark all dancing photos rejects") leaves the ones kept by hand when the set has others to reject
@@ -1763,15 +1771,15 @@ function arrSteps(st){ const A=st&&st.arr||{}, out=[];
 // the step before left out. Clauses that only arrange read as one statement with the one before (same as saying it in one breath).
 // The steps fold into one plan: one view (the last one shown), the last word on each arrangement, the net keep / un-keep: one undo step.
 const STARTS=['then','and then','after that','keep','drop','unkeep','un-keep','reject','clear','show','put','only'];
-const STEP=/(?:\s*[;]\s*|[.?!]+\s+(?=\S)|\s*,?\s+(?:and\s+then|then|after\s+that),?\s+|\s*,\s+(?=(?:keep|drop|unkeep|un-keep|reject|clear|show|put|only)\b))/gi;
+const STEP=/(?:\s*[;]\s*|[.?!]+\s+(?=\S)|\s*,?\s+(?:and\s+then|then|after\s+that),?\s+|\s*,\s+(?=(?:keep|drop|unkeep|un-keep|reject|clear|show|put|only)\b)|\s*,?\s+but\s+(?=(?:keep|drop|unkeep|un-keep|reject|show|leave)\b))/gi;
 const STEP_S=S&&S.starts?new RegExp(STEP.source.replace('keep|drop|unkeep|un-keep|reject|clear|show|put|only',S.starts.join('|')),'gi'):null; // a comma before one of the surface's own verbs starts a step too
 function clauses(text){ const raw=String(text||''), out=[]; let at=0; if(S&&S.one){ const r=[raw]; try{ Object.defineProperty(r,'soft',{value:[false],enumerable:false}); }catch(_){} return r; } /* a surface whose phrase is one statement (Export): no steps */
   const re=STEP_S||STEP; re.lastIndex=0; let m;
-  const soft=[]; let sf=false; /* soft: the clause began after a sentence's end (. ? !), not after then / ; / a comma before a verb */
+  const soft=[], bt=[]; let sf=false, bf=false; /* but: the clause began after "but" (an exception: it works on the whole shoot); soft: the clause began after a sentence's end (. ? !), not after then / ; / a comma before a verb */
   while((m=re.exec(raw))){ if(!S&&/(^|\s)(first|on top|at the top|up top)[\s,]*$/i.test(raw.slice(at,m.index))&&/^\s*(the rest|everything else|the others|all the rest|rest|everything)(\s+(below|after|underneath|last|at the bottom))?[\s.!?]*$/i.test(raw.slice(m.index+m[0].length))) continue; /* "people first, then the rest": one split (bands), not two steps */
-    if(m.index>at||out.length){ out.push(raw.slice(at,m.index)); soft.push(sf); } sf=/^[.?!]/.test(m[0]); at=m.index+m[0].length; }
-  out.push(raw.slice(at)); soft.push(sf); const keep=out.map((c,i)=>!!c.trim()||i===out.length-1), r=out.filter((_,i)=>keep[i]);
-  try{ Object.defineProperty(r,'soft',{value:soft.filter((_,i)=>keep[i]),enumerable:false}); }catch(_){} return r; }
+    if(m.index>at||out.length){ out.push(raw.slice(at,m.index)); soft.push(sf); bt.push(bf); } sf=/^[.?!]/.test(m[0]); bf=/\bbut\b/i.test(m[0]); at=m.index+m[0].length; }
+  out.push(raw.slice(at)); soft.push(sf); bt.push(bf); const keep=out.map((c,i)=>!!c.trim()||i===out.length-1), r=out.filter((_,i)=>keep[i]);
+  try{ Object.defineProperty(r,'soft',{value:soft.filter((_,i)=>keep[i]),enumerable:false}); Object.defineProperty(r,'but',{value:bt.filter((_,i)=>keep[i]),enumerable:false}); }catch(_){} return r; }
 const REST_WHY=S&&S.restWhy||'the rest of what? say it after a step: day 2, then keep the rest';
 const CHANGE=v=>!!v&&(v.k==='keep'||v.k==='drop'||v.k==='best'||v.k==='look'||v.k==='mark');
 // the words a phrase leaves unread that carry meaning of their own: not one that only qualifies the next word it does read
@@ -1782,11 +1790,11 @@ function clauseSay(st,inherit){ const v=st.verb, w=st.scope.map(chipText); if(in
   arrSteps(st).forEach(t=>w.push(t)); return w.join(' · ')||'…'; }
 function chain(text,items,ctx){
   if(S&&S.chain) return S.chain(text,items,ctx||context(items),{parse,resolve,matches,chipText,dayOf,dateOf}); // a surface whose steps fold its own way (Edit: looks)
-  ctx=ctx||context(items); let parts=clauses(text), soft=parts.soft||parts.map(()=>false); const rd=(q,i,L)=>parse(i<L.length-1||/[.?!]$/.test(q.trim())?q+' ':q,ctx); let Ps=parts.map(rd); const skipped=[]; /* a sentence that ends in . ? ! is finished, not still being typed */
+  ctx=ctx||context(items);  let parts=clauses(text), soft=parts.soft||parts.map(()=>false), but=parts.but||parts.map(()=>false); const rd=(q,i,L)=>parse(i<L.length-1||/[.?!]$/.test(q.trim())?q+' ':q,ctx); let Ps=parts.map(rd); const skipped=[]; /* a sentence that ends in . ? ! is finished, not still being typed */
   // a sentence that says nothing the line can do (a question, an aside) is left out and named, when another one does
   { const says=P=>!!P.st.verb||P.st.scope.length>0||Object.keys(P.st.arr||{}).length>0, live=P=>P.toks.some(t=>t.t==='unknown'&&t.live); if(parts.length>1&&Ps.some(says)&&!Ps.some(P=>CHANGE(P.st.verb))){ /* never beside a step that changes the picks: there every word must be read */ const yn=q=>/^\s*(?:is|are|was|were|do|does|did|can|could|will|would|should|has|have|am)\b[^?]*\?\s*$/i.test(q), /* a yes / no question: asked of the photos, not a step */ keep=Ps.map((P,i)=>(says(P)&&!yn(parts[i]))||(i===Ps.length-1&&live(P)&&!yn(parts[i]))); parts.forEach((q,i)=>{ if(!keep[i]&&q.trim()) skipped.push(q.trim()); }); parts=parts.filter((_,i)=>keep[i]); Ps=Ps.filter((_,i)=>keep[i]); soft=soft.filter((_,i)=>keep[i]); } }
   // sentences kept are one statement again, as before the split: only "then", ";" and a comma before a verb make steps
-  { const P2=[]; parts.forEach((q,i)=>{ if(i>0&&soft[i]&&P2.length) P2[P2.length-1]+=' '+q; else P2.push(q); }); if(P2.length<parts.length){ parts=P2; Ps=parts.map(rd); } }
+  { const P2=[], B2=[]; parts.forEach((q,i)=>{ if(i>0&&soft[i]&&P2.length) P2[P2.length-1]+=' '+q; else { P2.push(q); B2.push(!!but[i]); } }); if(P2.length<parts.length){ parts=P2; but=B2; Ps=parts.map(rd); } }
   const one={parts,Ps,steps:[],segs:[],skipped};
   if(parts.length===1&&!Ps[0].st.scope.some(c=>c.k==='rest')){ let st=Ps[0].st, p=plan(st,items,ctx);
     if(!p.ok&&!S){ const q0=parts[0], P2=parse(/[.?!]$/.test(q0.trim())?q0+' ':q0,Object.assign({},ctx,{_sigAll:true})); if(P2.st.sig){ const p2=plan(P2.st,items,ctx); if(p2.ok){ Ps[0]=P2; st=P2.st; p=p2; } } } // the grammar found nothing to do, the attribute words can: "cool tones", "close-ups" on a shoot without faces
@@ -1795,11 +1803,11 @@ function chain(text,items,ctx){
   one.st=Ps[Ps.length-1].st; one.steps=parts.map((q,i)=>({q,st:Ps[i].st,say:clauseSay(Ps[i].st,i>0||!!ctx.view),n:null}));
   // fold clauses into segments: a clause that names no one and changes nothing new rides with the one before
   const segs=[]; Ps.forEach((P,i)=>{ const st=P.st, S=segs[segs.length-1], named=st.scope.length>0, ch=CHANGE(st.verb);
-    if(S&&!named&&!(ch&&S.toks.some(t=>t.t==='verb'&&CHANGE(t)))&&!S.rest){ S.toks=S.toks.concat(P.toks); S.idx.push(i); return; }
-    segs.push({toks:P.toks.slice(),idx:[i],rest:st.scope.some(c=>c.k==='rest')}); });
+    if(S&&!named&&!but[i]&&!(ch&&S.toks.some(t=>t.t==='verb'&&CHANGE(t)))&&!S.rest){ S.toks=S.toks.concat(P.toks); S.idx.push(i); return; }
+    segs.push({toks:P.toks.slice(),idx:[i],rest:st.scope.some(c=>c.k==='rest'),but:!!but[i]}); });
   let work=items.map(it=>Object.assign({},it)), cur=ctx.view||null; const hist=[], kept0=new Map(items.map(it=>[it.id,!!it.kept])), mark0=new Map(items.map(it=>[it.id,it.mark||null])), arr={}, rng=[], AO=['group','order','mark','mode','lock','tv','bursts'];
   let view=null, viewOp='view', n=0; const carried=[], cvs=[], cvSaid=[], reports=[], fail=(k,why)=>{ one.plan={ok:false,why:(segs.length>1?'step '+(segs[k].idx[0]+1)+': ':'')+why,ops:[],undo:[],n:0,report:''}; return one; };
-  for(let k=0;k<segs.length;k++){ const S=segs[k], st=statement(S.toks), all=st.scope.some(c=>c.k==='where'&&c.v==='all'&&!c.not);
+  for(let k=0;k<segs.length;k++){ const S=segs[k], st=statement(S.toks), all=!!S.but||st.scope.some(c=>c.k==='where'&&c.v==='all'&&!c.not);
     let base=work, c2=Object.assign({},ctx,{view:null,rest:null});
     if(S.rest){ let h=null; for(let j=hist.length-1;j>=0&&!h;j--){ const H=hist[j]; for(const [from,out] of [[H.found,H.set],[H.base||new Set(work.map(it=>it.id)),H.found]]){ const r=[...from].filter(id=>!out.has(id)); if(r.length){ h=new Set(r); break; } } } // the rest of what the step found (best 2 of these: the others), else of what it looked at
       if(!h&&cur) h=new Set(work.filter(it=>!cur.has(it.id)).map(it=>it.id)); if(!h) return fail(k,REST_WHY); c2.rest=h; }
