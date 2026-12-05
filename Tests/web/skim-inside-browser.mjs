@@ -1,7 +1,8 @@
 // Inside the shape in the Skim Viewer: the web preview build in headless Chromium over clips made here with ffmpeg, with
 // stand-ins for the app's lumina.video.masks, .follow, .followEnd and .matte that answer a disc in the middle of the frame.
 // Bounded (LUMINA_WEB_LIMIT, 180 s).
-//   1. With no shape followed the Color card has no "Inside" tab; once the shape is followed it has one (inside the shape).
+//   1. With no shape followed the Color card has no "Inside" tab; once the shape is followed (on the Outline tab), back on
+//      the Color tab it has one (inside the shape).
 //   2. The Light pad up on "Inside" grades the real picture inside the disc, and leaves the corner as shot;
 //      the layer is kept with the looks, with the shape followed.
 //   3. "This clip" is still the whole clip's look: a move there brightens the corner too.
@@ -66,6 +67,8 @@ await p.click('[data-ol="subject"]'); await p.waitForTimeout(300);
 await p.click('[data-lumina="follow-go"]');
 for (let k = 0; k < 120 && !/ followed/.test(await say()); k++) await p.waitForTimeout(250);
 ok(/Subject followed/.test(await say()), 'the shape is followed: ' + JSON.stringify(await say()));
+// the Outline tab's rail holds the shapes; the grade is on the Color tab
+await p.click('[data-lumina="tab-color"]'); await p.waitForTimeout(300);
 ok(/^This clip · Inside · All \w+ clips · Film$/.test((await tabs()).join(' · ')), 'followed: the inside tab, in the page\'s words: ' + (await tabs()).join(' · '));
 const m0 = await means();
 await p.click('[data-lkto="in"]'); await p.waitForTimeout(250);

@@ -217,6 +217,12 @@ const say = async (p, q) => { await p.keyboard.press('/'); await p.waitForTimeou
     { await p.keyboard.press('Meta+3'); await p.waitForTimeout(600);
       const line = await text(p, '[data-lumina="reel-line"]') || '';
       ok(/ · shot 1 of 2 · /.test(line) && !(await has(p, '[data-lumina="reel-empty"]')), '⌘3: the Reel holds the 2 parts the line kept (' + line + ')');
+      // Export: the card and the button count the same clips (a clip with only a kept part goes with the selected ones)
+      await p.keyboard.press('Meta+4'); await p.waitForTimeout(600);
+      for (let k = 0; k < 12 && await has(p, '[data-lumina="export-why"]'); k++) await p.waitForTimeout(250);
+      const card = await text(p, '[data-lumina="ex-ready"]') || '', sub = await text(p, '[data-lumina="ex-ready-sub"]') || '', bt = await text(p, '[data-lumina="download"]') || '', why = await text(p, '[data-lumina="export-why"]') || '';
+      ok(/^\d+ clips? to export/.test(card) && !/Nothing selected yet/.test(bt) && !/but the button says/.test(why), '⌘4: the card and the button agree (' + card + ' · ' + bt + (why ? ' · ' + why : '') + ')');
+      ok(!/^\s*\./.test(sub), '…and the card’s line starts with what goes, no stray dot (' + sub + ')');
       await p.keyboard.press('Meta+2'); await p.waitForTimeout(600); }
     // a tile with no part shows its usable range in the same strip (P7.3, SKIM-USABLE.md, 96800651): data-part "usable", not a part
     { const T = await p.evaluate(() => [...document.querySelectorAll('[data-lumina="tile-parts"]')].filter(e => !e.querySelector('[data-part="usable"]')).map(e => ({n:e.querySelectorAll('[data-part="keep"]').length, w:e.querySelector('[data-part]') ? e.querySelector('[data-part]').style.width : '', h:e.getBoundingClientRect().height, tip:e.getAttribute('title')})));

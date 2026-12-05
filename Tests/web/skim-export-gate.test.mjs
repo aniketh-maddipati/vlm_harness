@@ -9,8 +9,12 @@ import fs from 'node:fs';
 import { PAGE, extractMethod, loadBuildX } from './skim-export.mjs';
 
 const src = fs.readFileSync(PAGE, 'utf8');
-const exGate = new Function('return function ' + extractMethod(src, 'exGate', 'static exGate(markN, total, ex) {').replace(/^static /, ''))();
+const exGate = new Function('return function ' + extractMethod(src, 'exGate', 'static exGate(markN, total, ex, rp) {').replace(/^static /, ''))();
 const buildX = loadBuildX().fn;
+// buildX names Component.rateSegs (a clip's kept and cut parts as ratings) and Component.usableCut (none here)
+{ const C = globalThis.Component = Object.assign(globalThis.Component || {}, {usableCut: () => null});
+  for (const [name, args] of [['rngPut', 'list, spans, v'], ['rngStrip', 'list, dur'], ['rateSegs', 'nf, fps, mark, list']])
+    C[name] = new Function('Component', 'return ' + extractMethod(src, name, 'static ' + name + '(' + args + ') {').replace(/^static /, 'function '))(C); }
 // download is an arrow property in the page; run it with a stand-in component and a stand-in browser
 const downloadSrc = extractMethod(src, 'download', 'download = () => {').replace(/^download = /, '');
 const exSent = new Function('return function ' + extractMethod(src, 'exSent', 'exSent(x, name, bytes) {'))();
@@ -23,11 +27,11 @@ const shoot = marks => {            // five clips, marked as given: e.g. 'cc...'
   return { clips, marks: Object.fromEntries(clips.filter(c => c.mark).map(c => [c.id, c.mark])) };
 };
 /** Press the button (or ⌘⏎) on a stand-in page: the files it would have written. */
-function press(sh, ex, checked = 'passed'){
+function press(sh, ex, checked = 'passed', ranges = {}){
   const saved = [], said = [];
   const comp = {
     d: { shoot: { name: 'card', rate: 24 }, clips: sh.clips }, state: { marks: sh.marks, ex: { event: 'card', kw: 'maybe', ...ex } },
-    buildX, api(){}, plural: (n, w) => n + ' ' + w + (n === 1 ? '' : 's'), setState(s){ said.push(s); },
+    buildX, ranges: () => ranges, api(){}, plural: (n, w) => n + ' ' + w + (n === 1 ? '' : 's'), setState(s){ said.push(s); },
     sentKey: () => 'lumina-skim:sent:card', persist(k, v){ said.push({sent:k}); },   // the storage line's note that this shoot went to Final Cut
     exHostApi: () => null, exSent,                                                     // the browser: no app to save through
   };
@@ -38,7 +42,9 @@ function press(sh, ex, checked = 'passed'){
   const doc = { createElement: () => a, body: { appendChild(){} } };
   runDownload.call(comp, doc, class { constructor(p){ this.p = p; } }, { createObjectURL: () => 'blob:x', revokeObjectURL(){} }, () => {});
   const markN = { keep: 0, maybe: 0, cut: 0 }; Object.values(sh.marks).forEach(m => markN[m]++);
-  return { saved, said, n: buildX.call(comp).n, gate: exGate(markN, sh.clips.length, comp.state.ex) };
+  const rp = { und: 0, maybe: 0, cut: 0 };     // the page's exRngN: clips not selected with a kept part, by their mark
+  sh.clips.forEach(c => { const m = sh.marks[c.id]; if (m !== 'keep' && (ranges[c.id] || []).some(r => r[2] === 'keep')) rp[m || 'und']++; });
+  return { saved, said, n: buildX.call(comp).n, gate: exGate(markN, sh.clips.length, comp.state.ex, rp) };
 }
 
 test('exGate and download come out of the page', () => {
@@ -94,6 +100,25 @@ test('across every combination the button, the file and buildX agree', () => {
       assert.doesNotMatch(r.gate.label, /· 0 /, at);
     }
   assert.equal(press(shoot(''), OPTS.everything).saved.length, 0, 'no clips at all: nothing, even with Everything on');
+});
+
+test('a clip with only a kept part: the button counts it as the file does (one count, cu-evals audit)', () => {
+  const part = [[0.5, 1.5, 'keep']];
+  const r = press(shoot('.....'), OPTS.default, 'passed', { F0: part });
+  assert.equal(r.n, 1, 'buildX takes the clip for its part');
+  assert.equal(r.gate.n, 1, 'and so does the button');
+  assert.equal(r.gate.label, 'Download for Final Cut · 1 selected');
+  assert.equal(r.gate.und, 4, 'the other four are the undecided ones');
+  assert.deepEqual(r.saved, ['card.fcpxml']);
+  for (const marks of ['.....', 'mc...', 'kmc..', 'ccmm.'])
+    for (const [name, ex] of Object.entries(OPTS))
+      for (const id of ['F0', 'F1', 'F3']) {
+        const q = press(shoot(marks), ex, 'passed', { [id]: part }), at = marks + ' / ' + name + ' / part on ' + id;
+        assert.equal(q.gate.n, q.n, 'the gate counts the clips buildX takes: ' + at);
+        assert.equal(q.gate.label === 'Nothing selected yet', q.n === 0, at);
+      }
+  const cutOnly = [[0, 1, 'cut']];
+  assert.equal(press(shoot('.....'), OPTS.default, 'passed', { F0: cutOnly }).gate.n, 0, 'a cut part alone sends nothing');
 });
 
 test('no file until the check has passed for the file as it stands', () => {
