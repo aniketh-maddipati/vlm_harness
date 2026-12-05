@@ -10,7 +10,7 @@ import VideoToolbox
 // a clip without the app, so the mask lab scores it next to the other trackers, and so the sure / shaky / lost strip
 // can be checked against the truth: how well a frame the app calls "sure" really holds the shape.
 //
-//   masklab-skim <clip> --start N (--box x,y,w,h | --point x,y) [--frames N] [--prompted] --out DIR
+//   masklab-skim <clip> --start N (--box x,y,w,h | --point x,y) [--frames N] [--prompted] [--stride N] --out DIR
 //
 // --prompted: the start is outlined by Vision's prompted segmenter (SkimPrompt, macOS 27) on the box, or on a box
 // around the point, as a click outlines it in the app, and the track keeps outlining it with the followed box as the
@@ -43,6 +43,7 @@ func parse(_ a: [String]) throws -> (clip: String, start: Int, box: LookMasks.Bo
         case "--point": let v = try nums(try next(), 2); point = LookMasks.Point(x: v[0], y: v[1])
         case "--out": out = try next()
         case "--prompted": prompted = true
+        case "--stride": guard let v = Int(try next()), v >= 1 else { throw Usage(description: "--stride wants a count") }; SkimFollow.maxStride = v   // outline every frame (1) or up to every v-th, carried between
         case "--tracker", "--proxy", "--model", "--save-frames": _ = try next()     // masklab-track's, not used here
         default:
             guard clip == nil, !a[i].hasPrefix("--") else { throw Usage(description: "unknown argument \(a[i])") }
@@ -195,7 +196,7 @@ func main() throws {
         "tracker": "skim", "clip": url.deletingPathExtension().lastPathComponent, "start_frame": o.start, "frames": frames,
         "total_ms": totalMs, "per_frame_ms": [Double](), "lost": lost, "proxy": [size.width, size.height],
         "source": [Int(natural.width), Int(natural.height)], "chosen": ["kind": kind.rawValue, "picked": pick != nil],
-        "sure": counts, "sure_frames": states, "cues_frames": cues, "refind": SkimFollow.refind, "note": note,
+        "sure": counts, "sure_frames": states, "cues_frames": cues, "refind": SkimFollow.refind, "note": note, "max_stride": SkimFollow.maxStride,
         "device": ["model": machine, "os": ProcessInfo.processInfo.operatingSystemVersionString,
                    "cores": ProcessInfo.processInfo.activeProcessorCount,
                    "memory_gb": Double(ProcessInfo.processInfo.physicalMemory) / 1_073_741_824],

@@ -1490,8 +1490,12 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             if let stroke, stroke == nil { return (NSNull(), nil) }
             guard let key = SkimFollow.trackID(body["key"]), let points = SkimFollow.promptPoints(body["points"], seeded: stroke != nil),
                   let frame = body["frame"] as? String, !frame.isEmpty else { return (NSNull(), nil) }
-            guard let found = await SkimPrompt.outline(key: key, frame: frame, points: points, stroke: stroke ?? nil) else { return (NSNull(), nil) }
-            return (found.dictionary, nil)
+            // `quick`: the outline before its edge is snapped, marked so; the same call without it snaps that one.
+            let quick = (body["quick"] as? Bool) == true
+            guard let found = await SkimPrompt.outline(key: key, frame: frame, points: points, stroke: stroke ?? nil, quick: quick) else { return (NSNull(), nil) }
+            var d = found.dictionary
+            if quick { d["quick"] = true }
+            return (d, nil)
         case "skimFollow":
             // Follow: one chosen shape followed through a clip (SkimFollower, Vision's object tracker on the Mac), one frame
             // the page drew from its own <video> at a time, in and out of memory. `end` lets the follow go; nothing is kept.

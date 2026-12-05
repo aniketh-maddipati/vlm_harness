@@ -159,28 +159,33 @@ nonisolated enum LookMasks {
     static func boxMean(_ p: Plane, radius r: Int) -> Plane {
         guard r > 0, !p.isEmpty else { return p }
         let w = p.width, h = p.height
+        // Rows, then columns a row at a time (a running sum per column), so both passes read memory in order: the
+        // same sums in the same order as a column at a time, about 4× faster (outline-ux 2026-12-04).
         var rows = [Float](repeating: 0, count: w * h)
-        for y in 0..<h {
-            var sum: Double = 0
-            for x in 0...min(r, w - 1) { sum += Double(p.values[y * w + x]) }
-            for x in 0..<w {
-                let lo = max(0, x - r), hi = min(w - 1, x + r)
-                rows[y * w + x] = Float(sum / Double(hi - lo + 1))
-                if x + r + 1 < w { sum += Double(p.values[y * w + x + r + 1]) }
-                if x - r >= 0 { sum -= Double(p.values[y * w + x - r]) }
-            }
-        }
-        var out = Plane(width: w, height: h)
-        for x in 0..<w {
-            var sum: Double = 0
-            for y in 0...min(r, h - 1) { sum += Double(rows[y * w + x]) }
+        p.values.withUnsafeBufferPointer { src in rows.withUnsafeMutableBufferPointer { dst in
             for y in 0..<h {
-                let lo = max(0, y - r), hi = min(h - 1, y + r)
-                out.values[y * w + x] = Float(sum / Double(hi - lo + 1))
-                if y + r + 1 < h { sum += Double(rows[(y + r + 1) * w + x]) }
-                if y - r >= 0 { sum -= Double(rows[(y - r) * w + x]) }
+                let o = y * w
+                var sum: Double = 0
+                for x in 0...min(r, w - 1) { sum += Double(src[o + x]) }
+                for x in 0..<w {
+                    let lo = max(0, x - r), hi = min(w - 1, x + r)
+                    dst[o + x] = Float(sum / Double(hi - lo + 1))
+                    if x + r + 1 < w { sum += Double(src[o + x + r + 1]) }
+                    if x - r >= 0 { sum -= Double(src[o + x - r]) }
+                }
             }
-        }
+        } }
+        var out = Plane(width: w, height: h)
+        var sums = [Double](repeating: 0, count: w)
+        rows.withUnsafeBufferPointer { R in out.values.withUnsafeMutableBufferPointer { O in sums.withUnsafeMutableBufferPointer { S in
+            for y in 0...min(r, h - 1) { let o = y * w; for x in 0..<w { S[x] += Double(R[o + x]) } }
+            for y in 0..<h {
+                let lo = max(0, y - r), hi = min(h - 1, y + r), n = Double(hi - lo + 1), o = y * w
+                for x in 0..<w { O[o + x] = Float(S[x] / n) }
+                if y + r + 1 < h { let a = (y + r + 1) * w; for x in 0..<w { S[x] += Double(R[a + x]) } }
+                if y - r >= 0 { let d = (y - r) * w; for x in 0..<w { S[x] -= Double(R[d + x]) } }
+            }
+        } } }
         return out
     }
 
@@ -191,20 +196,34 @@ nonisolated enum LookMasks {
         precondition(mask.width == guide.width && mask.height == guide.height, "mask and guide must be the same size")
         guard radius > 0, !mask.isEmpty else { return mask }
         let n = mask.values.count
-        var ii = guide, ip = guide
-        for i in 0..<n { ii.values[i] = guide.values[i] * guide.values[i]; ip.values[i] = guide.values[i] * mask.values[i] }
+        var ii = Plane(width: guide.width, height: guide.height), ip = ii
+        guide.values.withUnsafeBufferPointer { G in mask.values.withUnsafeBufferPointer { M in
+            ii.values.withUnsafeMutableBufferPointer { II in ip.values.withUnsafeMutableBufferPointer { IP in
+                for i in 0..<n { II[i] = G[i] * G[i]; IP[i] = G[i] * M[i] }
+            } }
+        } }
         let mI = boxMean(guide, radius: radius), mP = boxMean(mask, radius: radius)
         let mII = boxMean(ii, radius: radius), mIP = boxMean(ip, radius: radius)
-        var a = guide, b = guide
-        for i in 0..<n {
-            let varI = mII.values[i] - mI.values[i] * mI.values[i]
-            let cov = mIP.values[i] - mI.values[i] * mP.values[i]
-            a.values[i] = cov / (varI + eps)
-            b.values[i] = mP.values[i] - a.values[i] * mI.values[i]
-        }
+        var a = Plane(width: guide.width, height: guide.height), b = a
+        mI.values.withUnsafeBufferPointer { MI in mP.values.withUnsafeBufferPointer { MP in
+            mII.values.withUnsafeBufferPointer { MII in mIP.values.withUnsafeBufferPointer { MIP in
+                a.values.withUnsafeMutableBufferPointer { A in b.values.withUnsafeMutableBufferPointer { B in
+                    for i in 0..<n {
+                        let varI = MII[i] - MI[i] * MI[i]
+                        let cov = MIP[i] - MI[i] * MP[i]
+                        A[i] = cov / (varI + eps)
+                        B[i] = MP[i] - A[i] * MI[i]
+                    }
+                } }
+            } }
+        } }
         let mA = boxMean(a, radius: radius), mB = boxMean(b, radius: radius)
         var out = mask
-        for i in 0..<n { out.values[i] = min(1, max(0, mA.values[i] * guide.values[i] + mB.values[i])) }
+        guide.values.withUnsafeBufferPointer { G in mA.values.withUnsafeBufferPointer { MA in mB.values.withUnsafeBufferPointer { MB in
+            out.values.withUnsafeMutableBufferPointer { O in
+                for i in 0..<n { O[i] = min(1, max(0, MA[i] * G[i] + MB[i])) }
+            }
+        } } }
         return out
     }
 

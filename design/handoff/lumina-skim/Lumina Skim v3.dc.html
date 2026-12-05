@@ -932,7 +932,7 @@ html :focus:not(:focus-visible){outline:none!important}
 <sc-if value="{{ lk.on }}" hint-placeholder-val="{{ false }}"><div data-lumina="look" style="order:1;grid-column:1 / -1;align-self:start;display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:9px;background:#161514;box-shadow:inset 0 0 0 1px rgba(239,236,230,0.08);user-select:none;-webkit-user-select:none">
             <div data-lumina="rail-tabs" role="tablist" aria-label="Edit" style="display:flex;padding:3px;border-radius:10px;box-shadow:inset 0 0 0 1px rgba(239,236,230,0.14)"><button type="button" role="tab" aria-selected="{{ lk.colorOn }}" data-lumina="tab-color" onClick="{{ lk.colorGo }}" style="box-sizing:border-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;flex:1;height:34px;border-radius:7px;text-align:center;font-weight:700;background:{{ lk.colorBg }};color:{{ lk.colorFg }}">Color</button><sc-if value="{{ lk.olTab }}" hint-placeholder-val="{{ false }}"><button type="button" role="tab" aria-selected="{{ lk.olOn }}" data-lumina="tab-outline" title="S" onClick="{{ lk.olGo }}" style="box-sizing:border-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;flex:1;height:34px;border-radius:7px;text-align:center;font-weight:700;background:{{ lk.olBg }};color:{{ lk.olFg }}">Outline</button></sc-if></div>
             <!-- the Outline tab (cu-evals I053): what outlines are chosen and what can follow them, in the rail in place of Color -->
-            <sc-if value="{{ lk.olsOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="viewer-selections" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-height:30px"><span style="flex:1 1 100%;color:#9A958D;margin-right:4px">{{ lk.olSay }}</span><sc-for list="{{ lk.olChips }}" as="oc" hint-placeholder-count="2"><button type="button" data-ol="{{ oc.id }}" aria-pressed="{{ oc.on }}" title="{{ oc.l }} · choose / let go" onClick="{{ olChip }}" style="box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;height:28px;box-sizing:border-box;padding:0 10px;border-radius:7px;white-space:nowrap;font-size:13px;background:{{ oc.bg }};color:{{ oc.fg }};box-shadow:inset 0 0 0 1px {{ oc.ring }};cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">{{ oc.l }}</button></sc-for><sc-if value="{{ lk.folOn }}" hint-placeholder-val="{{ false }}"><span data-lumina="follow" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-left:6px"><sc-if value="{{ lk.folGoOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="follow-go" title="Track this: follow the chosen shape through the whole clip, from this frame · ⏎" onClick="{{ folGo }}" style="box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;height:28px;box-sizing:border-box;padding:0 10px;border-radius:7px;white-space:nowrap;font-size:13px;background:rgba(255,210,122,0.16);color:#FFD27A;box-shadow:inset 0 0 0 1px rgba(255,210,122,0.5);cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Follow through the clip</button></sc-if><sc-if value="{{ lk.folStopOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="follow-stop" title="Stop following" onClick="{{ folStop }}" style="box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;height:28px;box-sizing:border-box;padding:0 10px;border-radius:7px;white-space:nowrap;font-size:13px;background:transparent;color:#EFECE6;box-shadow:inset 0 0 0 1px rgba(239,236,230,0.3);cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Stop</button></sc-if><sc-if value="{{ lk.folSaveOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="follow-matte" title="Save the followed shape as a black-and-white movie for Final Cut, next to the .fcpxml" onClick="{{ folMatte }}" style="box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;height:28px;box-sizing:border-box;padding:0 10px;border-radius:7px;white-space:nowrap;font-size:13px;background:rgba(255,210,122,0.16);color:#FFD27A;box-shadow:inset 0 0 0 1px rgba(255,210,122,0.5);cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Save matte</button></sc-if><sc-if value="{{ lk.folFixOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="follow-fix" title="Follow the chosen shape again from this frame, through the stretch that is worth a look" onClick="{{ folFix }}" style="box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;height:28px;box-sizing:border-box;padding:0 10px;border-radius:7px;white-space:nowrap;font-size:13px;background:rgba(255,210,122,0.16);color:#FFD27A;box-shadow:inset 0 0 0 1px rgba(255,210,122,0.5);cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Fix this stretch</button></sc-if><sc-if value="{{ lk.folRemoveOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="follow-remove" title="Take the shape out of the clip, filled with the scene from the clip's own frames where it isn't (still camera only), as a layer for Final Cut next to the .fcpxml, and in the Reel’s render" onClick="{{ folRemove }}" style="box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;height:28px;box-sizing:border-box;padding:0 10px;border-radius:7px;white-space:nowrap;font-size:13px;background:rgba(255,210,122,0.16);color:#FFD27A;box-shadow:inset 0 0 0 1px rgba(255,210,122,0.5);cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Remove from the clip</button></sc-if><sc-if value="{{ lk.folDropOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="follow-drop" title="Let the followed shape go" onClick="{{ folDrop }}" style="box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;height:28px;box-sizing:border-box;padding:0 10px;border-radius:7px;white-space:nowrap;font-size:13px;background:transparent;color:#EFECE6;box-shadow:inset 0 0 0 1px rgba(239,236,230,0.3);cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Let go</button></sc-if><span data-lumina="follow-say" style="color:#9A958D">{{ lk.folSay }}</span></span></sc-if></div></sc-if>
+            <sc-if value="{{ lk.olsOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="viewer-selections" style="display:flex;align-items:center;gap:var(--sp2);flex-wrap:wrap;min-height:30px"><button type="button" data-lumina="outline-say" title="{{ lk.olSayTip }}" onClick="{{ olSayGo }}" style="flex:1 1 100%;box-sizing:border-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;text-align:left;color:var(--ink-2);font-size:var(--fs-m);cursor:{{ lk.olSayCur }}" style-focus="outline:2px solid #FFD27A;outline-offset:2px">{{ lk.olSay }}</button><sc-for list="{{ lk.olChips }}" as="oc" hint-placeholder-count="2"><button type="button" data-ol="{{ oc.id }}" aria-pressed="{{ oc.on }}" title="{{ oc.l }} · choose / let go" onClick="{{ olChip }}" style="box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;height:28px;box-sizing:border-box;padding:0 10px;border-radius:7px;white-space:nowrap;font-size:13px;background:{{ oc.bg }};color:{{ oc.fg }};box-shadow:inset 0 0 0 1px {{ oc.ring }};cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">{{ oc.l }}</button></sc-for><sc-if value="{{ lk.folOn }}" hint-placeholder-val="{{ false }}"><span data-lumina="follow" style="flex:1 1 100%;display:flex;align-items:center;gap:var(--sp2);flex-wrap:wrap"><sc-if value="{{ lk.folSaveOn }}" hint-placeholder-val="{{ false }}"><button type="button" class="lm-primary" data-lumina="follow-matte" title="Save the followed shape as a black-and-white movie for Final Cut, next to the .fcpxml" onClick="{{ folMatte }}" style="cursor:pointer" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Save matte</button></sc-if><sc-if value="{{ lk.folFixOn }}" hint-placeholder-val="{{ false }}"><button type="button" class="lm-quiet" data-lumina="follow-fix" title="Follow the chosen shape again from this frame, through the stretch that is worth a look" onClick="{{ folFix }}" style="cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Fix this stretch</button></sc-if><sc-if value="{{ lk.folRemoveOn }}" hint-placeholder-val="{{ false }}"><button type="button" class="lm-quiet" data-lumina="follow-remove" title="Take the shape out of the clip, filled with the scene from the clip's own frames where it isn't (still camera only), as a layer for Final Cut next to the .fcpxml, and in the Reel’s render" onClick="{{ folRemove }}" style="cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Remove from the clip</button></sc-if><sc-if value="{{ lk.folStopOn }}" hint-placeholder-val="{{ false }}"><button type="button" class="lm-quiet" data-lumina="follow-stop" title="Stop following" onClick="{{ folStop }}" style="cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Stop</button></sc-if><sc-if value="{{ lk.folDropOn }}" hint-placeholder-val="{{ false }}"><button type="button" class="lm-quiet" data-lumina="follow-drop" title="Let the shape go · esc" onClick="{{ folDrop }}" style="cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Let go</button></sc-if></span></sc-if><sc-if value="{{ lk.olMoreOn }}" hint-placeholder-val="{{ false }}"><span data-lumina="follow-say" style="flex:1 1 100%;color:var(--ink-3);font-size:var(--fs-s)">{{ lk.olMore }}</span></sc-if></div></sc-if>
             <sc-if value="{{ lk.colorOn }}" hint-placeholder-val="{{ true }}"><div data-lumina="look-head" style="display:flex;align-items:center;gap:10px;min-width:0"><span data-lumina="look-title" style="font-size:11px;letter-spacing:0.08em;text-transform:uppercase;font-weight:700;color:#EFECE6">Color</span><button type="button" data-lumina="look-before" aria-pressed="{{ lk.befOn }}" title="{{ lk.befTip }}" onClick="{{ lkBeforeGo }}" style="box-sizing:border-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;flex:none;height:28px;padding:0 9px;border-radius:6px;font-size:12px;white-space:nowrap;background:{{ lk.befBg }};box-shadow:inset 0 0 0 1px rgba(239,236,230,0.16);color:#9A958D"><span style="color:{{ lk.bC }};font-weight:{{ lk.bW }}">Before</span> / <span style="color:{{ lk.aC }};font-weight:{{ lk.aW }}">After</span></button><span data-lumina="look-say" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#9A958D">{{ lk.say }}</span>
               <span style="margin-left:auto;display:flex;gap:4px;flex:none">
                 <button type="button" data-lumina="look-copy" title="Copy this clip's look · ⌘C" onClick="{{ lkCopy }}" style="box-sizing:border-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;height:28px;padding:0 9px;border-radius:6px;background:rgba(239,236,230,0.08);color:#EFECE6">Copy look</button>
@@ -1114,7 +1114,7 @@ html :focus:not(:focus-visible){outline:none!important}
 <sc-if value="{{ lk.on }}" hint-placeholder-val="{{ false }}"><div data-lumina="look" style="order:1;grid-column:1 / -1;align-self:start;display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:9px;background:#161514;box-shadow:inset 0 0 0 1px rgba(239,236,230,0.08);user-select:none;-webkit-user-select:none">
             <div data-lumina="rail-tabs" role="tablist" aria-label="Edit" style="display:flex;padding:3px;border-radius:10px;box-shadow:inset 0 0 0 1px rgba(239,236,230,0.14)"><button type="button" role="tab" aria-selected="{{ lk.colorOn }}" data-lumina="tab-color" onClick="{{ lk.colorGo }}" style="box-sizing:border-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;flex:1;height:34px;border-radius:7px;text-align:center;font-weight:700;background:{{ lk.colorBg }};color:{{ lk.colorFg }}">Color</button><sc-if value="{{ lk.olTab }}" hint-placeholder-val="{{ false }}"><button type="button" role="tab" aria-selected="{{ lk.olOn }}" data-lumina="tab-outline" title="S" onClick="{{ lk.olGo }}" style="box-sizing:border-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;flex:1;height:34px;border-radius:7px;text-align:center;font-weight:700;background:{{ lk.olBg }};color:{{ lk.olFg }}">Outline</button></sc-if></div>
             <!-- the Outline tab (cu-evals I053): what outlines are chosen and what can follow them, in the rail in place of Color -->
-            <sc-if value="{{ lk.olsOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="viewer-selections" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-height:30px"><span style="flex:1 1 100%;color:#9A958D;margin-right:4px">{{ lk.olSay }}</span><sc-for list="{{ lk.olChips }}" as="oc" hint-placeholder-count="2"><button type="button" data-ol="{{ oc.id }}" aria-pressed="{{ oc.on }}" title="{{ oc.l }} · choose / let go" onClick="{{ olChip }}" style="box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;height:28px;box-sizing:border-box;padding:0 10px;border-radius:7px;white-space:nowrap;font-size:13px;background:{{ oc.bg }};color:{{ oc.fg }};box-shadow:inset 0 0 0 1px {{ oc.ring }};cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">{{ oc.l }}</button></sc-for><sc-if value="{{ lk.folOn }}" hint-placeholder-val="{{ false }}"><span data-lumina="follow" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-left:6px"><sc-if value="{{ lk.folGoOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="follow-go" title="Track this: follow the chosen shape through the whole clip, from this frame · ⏎" onClick="{{ folGo }}" style="box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;height:28px;box-sizing:border-box;padding:0 10px;border-radius:7px;white-space:nowrap;font-size:13px;background:rgba(255,210,122,0.16);color:#FFD27A;box-shadow:inset 0 0 0 1px rgba(255,210,122,0.5);cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Follow through the clip</button></sc-if><sc-if value="{{ lk.folStopOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="follow-stop" title="Stop following" onClick="{{ folStop }}" style="box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;height:28px;box-sizing:border-box;padding:0 10px;border-radius:7px;white-space:nowrap;font-size:13px;background:transparent;color:#EFECE6;box-shadow:inset 0 0 0 1px rgba(239,236,230,0.3);cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Stop</button></sc-if><sc-if value="{{ lk.folSaveOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="follow-matte" title="Save the followed shape as a black-and-white movie for Final Cut, next to the .fcpxml" onClick="{{ folMatte }}" style="box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;height:28px;box-sizing:border-box;padding:0 10px;border-radius:7px;white-space:nowrap;font-size:13px;background:rgba(255,210,122,0.16);color:#FFD27A;box-shadow:inset 0 0 0 1px rgba(255,210,122,0.5);cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Save matte</button></sc-if><sc-if value="{{ lk.folFixOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="follow-fix" title="Follow the chosen shape again from this frame, through the stretch that is worth a look" onClick="{{ folFix }}" style="box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;height:28px;box-sizing:border-box;padding:0 10px;border-radius:7px;white-space:nowrap;font-size:13px;background:rgba(255,210,122,0.16);color:#FFD27A;box-shadow:inset 0 0 0 1px rgba(255,210,122,0.5);cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Fix this stretch</button></sc-if><sc-if value="{{ lk.folRemoveOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="follow-remove" title="Take the shape out of the clip, filled with the scene from the clip's own frames where it isn't (still camera only), as a layer for Final Cut next to the .fcpxml, and in the Reel’s render" onClick="{{ folRemove }}" style="box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;height:28px;box-sizing:border-box;padding:0 10px;border-radius:7px;white-space:nowrap;font-size:13px;background:rgba(255,210,122,0.16);color:#FFD27A;box-shadow:inset 0 0 0 1px rgba(255,210,122,0.5);cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Remove from the clip</button></sc-if><sc-if value="{{ lk.folDropOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="follow-drop" title="Let the followed shape go" onClick="{{ folDrop }}" style="box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;height:28px;box-sizing:border-box;padding:0 10px;border-radius:7px;white-space:nowrap;font-size:13px;background:transparent;color:#EFECE6;box-shadow:inset 0 0 0 1px rgba(239,236,230,0.3);cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Let go</button></sc-if><span data-lumina="follow-say" style="color:#9A958D">{{ lk.folSay }}</span></span></sc-if></div></sc-if>
+            <sc-if value="{{ lk.olsOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="viewer-selections" style="display:flex;align-items:center;gap:var(--sp2);flex-wrap:wrap;min-height:30px"><button type="button" data-lumina="outline-say" title="{{ lk.olSayTip }}" onClick="{{ olSayGo }}" style="flex:1 1 100%;box-sizing:border-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;text-align:left;color:var(--ink-2);font-size:var(--fs-m);cursor:{{ lk.olSayCur }}" style-focus="outline:2px solid #FFD27A;outline-offset:2px">{{ lk.olSay }}</button><sc-for list="{{ lk.olChips }}" as="oc" hint-placeholder-count="2"><button type="button" data-ol="{{ oc.id }}" aria-pressed="{{ oc.on }}" title="{{ oc.l }} · choose / let go" onClick="{{ olChip }}" style="box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;height:28px;box-sizing:border-box;padding:0 10px;border-radius:7px;white-space:nowrap;font-size:13px;background:{{ oc.bg }};color:{{ oc.fg }};box-shadow:inset 0 0 0 1px {{ oc.ring }};cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">{{ oc.l }}</button></sc-for><sc-if value="{{ lk.folOn }}" hint-placeholder-val="{{ false }}"><span data-lumina="follow" style="flex:1 1 100%;display:flex;align-items:center;gap:var(--sp2);flex-wrap:wrap"><sc-if value="{{ lk.folSaveOn }}" hint-placeholder-val="{{ false }}"><button type="button" class="lm-primary" data-lumina="follow-matte" title="Save the followed shape as a black-and-white movie for Final Cut, next to the .fcpxml" onClick="{{ folMatte }}" style="cursor:pointer" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Save matte</button></sc-if><sc-if value="{{ lk.folFixOn }}" hint-placeholder-val="{{ false }}"><button type="button" class="lm-quiet" data-lumina="follow-fix" title="Follow the chosen shape again from this frame, through the stretch that is worth a look" onClick="{{ folFix }}" style="cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Fix this stretch</button></sc-if><sc-if value="{{ lk.folRemoveOn }}" hint-placeholder-val="{{ false }}"><button type="button" class="lm-quiet" data-lumina="follow-remove" title="Take the shape out of the clip, filled with the scene from the clip's own frames where it isn't (still camera only), as a layer for Final Cut next to the .fcpxml, and in the Reel’s render" onClick="{{ folRemove }}" style="cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Remove from the clip</button></sc-if><sc-if value="{{ lk.folStopOn }}" hint-placeholder-val="{{ false }}"><button type="button" class="lm-quiet" data-lumina="follow-stop" title="Stop following" onClick="{{ folStop }}" style="cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Stop</button></sc-if><sc-if value="{{ lk.folDropOn }}" hint-placeholder-val="{{ false }}"><button type="button" class="lm-quiet" data-lumina="follow-drop" title="Let the shape go · esc" onClick="{{ folDrop }}" style="cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Let go</button></sc-if></span></sc-if><sc-if value="{{ lk.olMoreOn }}" hint-placeholder-val="{{ false }}"><span data-lumina="follow-say" style="flex:1 1 100%;color:var(--ink-3);font-size:var(--fs-s)">{{ lk.olMore }}</span></sc-if></div></sc-if>
             <sc-if value="{{ lk.colorOn }}" hint-placeholder-val="{{ true }}"><div data-lumina="look-head" style="display:flex;align-items:center;gap:10px;min-width:0"><span data-lumina="look-title" style="font-size:11px;letter-spacing:0.08em;text-transform:uppercase;font-weight:700;color:#EFECE6">Color</span><button type="button" data-lumina="look-before" aria-pressed="{{ lk.befOn }}" title="{{ lk.befTip }}" onClick="{{ lkBeforeGo }}" style="box-sizing:border-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;flex:none;height:28px;padding:0 9px;border-radius:6px;font-size:12px;white-space:nowrap;background:{{ lk.befBg }};box-shadow:inset 0 0 0 1px rgba(239,236,230,0.16);color:#9A958D"><span style="color:{{ lk.bC }};font-weight:{{ lk.bW }}">Before</span> / <span style="color:{{ lk.aC }};font-weight:{{ lk.aW }}">After</span></button><span data-lumina="look-say" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#9A958D">{{ lk.say }}</span>
               <span style="margin-left:auto;display:flex;gap:4px;flex:none">
                 <button type="button" data-lumina="look-copy" title="Copy this clip's look · ⌘C" onClick="{{ lkCopy }}" style="box-sizing:border-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;height:28px;padding:0 9px;border-radius:6px;background:rgba(239,236,230,0.08);color:#EFECE6">Copy look</button>
@@ -1968,29 +1968,100 @@ class Component extends DCLogic {
   }
   // The frame's name for the Mac (at most 64 characters): the same frame and clicks so far add to the outline there.
   static prKey(k) { let h = 2166136261; for (let i = 0; i < k.length; i++) { h ^= k.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return 'f' + h.toString(36) + '-' + k.length; }
-  // A click on the frame: the first starts the outline, a later one outside it adds and inside it takes away.
-  static prNext(pts, shape, x, y, seeded) { const inside = !!(shape && Component.olInside(shape.outline, x, y)); return (pts || []).concat({x, y, in:(!seeded && !(pts && pts.length)) || !inside}); }
-  prClick(p) {
+  // One gesture per move (outline UX, 2026-12-04): pointing shows the outline a click would pick, a click picks it, a
+  // later click adds what is under it, ⇧-click takes away, esc lets go, and each of those is one ⌘Z.
+  static prNext(pts, x, y, out) { return (pts || []).concat({x, y, in:!out}); }
+  // performance marks for the outline's latency (Tests/web/skim-outline-ux-browser.mjs reads them): the click, the first
+  // outline drawn after it (the hovered one, or Vision's shape standing in), and the Mac's own outline drawn.
+  olMark(n) { if (n === 'click') this.olMk = {}; else if (!this.olMk || this.olMk[n]) return; else this.olMk[n] = 1; try { performance.mark('lumina-outline-' + n); } catch (e) {} }
+  prClick(p, out) {
     clearTimeout(this.prAutoT);
     const st = this.state, api = this.prApi(), k = this.olKey(), j = this.olJpg; if (!api || !k || !j || j.k !== k || p.x < 0 || p.x > 1 || p.y < 0 || p.y > 1) return;
     let pr = this.olPr; if (!pr || pr.k !== k) pr = this.olPr = {k, pts:[], hist:[]};
     if (pr.pts.length >= 12) return;   // Vision takes 13 points on one outline
-    const pts = Component.prNext(pr.pts, pr.hist[pr.hist.length - 1], p.x, p.y, !!pr.stroke), seq = this.prSeq = (this.prSeq || 0) + 1;
-    this.prBusy = this.prState === 'download' && !pr.hist.length ? 'getting the outliner ready (the first time only)…' : 'outlining…'; this.prWhy = '';
+    if (out && !pr.hist.length) return;   // nothing outlined to take away from
+    this.olMark('click'); clearTimeout(this.hvT);
+    const before = this.olSnap();
+    // Nothing outlined yet and the pointer had already shown an outline here: that outline is the pick, at once.
+    if (!pr.hist.length && !pr.stroke) { const h = this.hvHit(k, p.x, p.y); if (h) {
+      this.prSeq = (this.prSeq || 0) + 1; this.prBusy = ''; this.prWhy = ''; this.olHv = null;
+      pr.pts = [{x:h.p.x, y:h.p.y, in:true}]; pr.hist.push({...h.f, n:1}); return this.prShow(pr, h.f, before); } }
+    const pts = Component.prNext(pr.pts, p.x, p.y, out), seq = this.prSeq = (this.prSeq || 0) + 1;
+    // Until the Mac answers a first click, Vision's own shape under it stands in, dashed.
+    if (!pr.hist.length) { const f = this.olFor(), s = Array.isArray(f) ? Component.olHit(f.filter(x => x.id !== 'pick' && x.kind !== 'background'), p.x, p.y) : null;
+      this.olHv = s ? {k, p, f:s, prov:true} : null; this.olPainted = null; this.olPaint(); if (s) this.olMark('first'); }
+    this.prBusy = this.prState === 'download' && !pr.hist.length ? 'Getting the outliner ready (the first time only)…' : 'Outlining…'; this.prWhy = '';
     this.setState(x => ({tick:(x.tick || 0) + 1}));
-    Promise.resolve().then(() => api.prompt(Component.prKey(k), j.b64, pts, pr.stroke)).then(f => f, () => null).then(f => {
+    // Asked quick: the Mac answers before it snaps the edge (marked quick), drawn at once; the same clicks asked again
+    // snap that outline's edge, which replaces it in place (no second ⌘Z step).
+    Promise.resolve().then(() => api.prompt(Component.prKey(k), j.b64, pts, pr.stroke, true)).then(f => f, () => null).then(f => {
       if (seq !== this.prSeq || this.olPr !== pr) return;
-      this.prBusy = '';
-      if (!f || !Array.isArray(f.outline) || !f.outline.length) { this.prWhy = 'nothing to outline there'; return this.setState(x => ({tick:(x.tick || 0) + 1})); }
+      this.prBusy = ''; this.olHv = null;
+      if (!f || !Array.isArray(f.outline) || !f.outline.length) { this.prWhy = 'nothing to outline there'; this.olPainted = null; this.olPaint(); return this.setState(x => ({tick:(x.tick || 0) + 1})); }
       if (this.prState === 'download') this.prState = 'ready';
-      pr.pts = pts; pr.hist.push({...f, n:pts.length}); this.prShow(pr, f);
+      const quick = f.quick === true;
+      if (!quick && !pr.hist.length && !pr.stroke) this.hvPut(k, p, f);
+      pr.pts = pts; pr.hist.push({...f, n:pts.length}); this.prShow(pr, f, before, quick);
+      if (quick) this.prRefine(api, pr, k, j.b64, pts, seq, p);
     });
   }
-  // Esc: the last click undone (the outline before it, held here, so nothing is asked again); the first lets the shape go.
-  prUndo() {
-    const pr = this.olPr; if (!pr || pr.hist.length < 2 || pr.k !== this.olKey()) return false;
-    this.prSeq = (this.prSeq || 0) + 1; this.prBusy = ''; this.prWhy = '';
-    pr.hist.pop(); const top = pr.hist[pr.hist.length - 1]; pr.pts = pr.pts.slice(0, top.n || 0); this.prShow(pr, top); return true;
+  prRefine(api, pr, k, b64, pts, seq, p) {
+    const first = !pr.stroke && pr.hist.length === 1, h = pr.hist[pr.hist.length - 1];
+    Promise.resolve().then(() => api.prompt(Component.prKey(k), b64, pts, pr.stroke)).then(f => f, () => null).then(f => {
+      if (seq !== this.prSeq || this.olPr !== pr || pr.hist[pr.hist.length - 1] !== h || !f || !Array.isArray(f.outline) || !f.outline.length) return;
+      pr.hist[pr.hist.length - 1] = {...f, n:h.n}; if (first) this.hvPut(k, p, f);
+      const m = this.olMap, now = m && m.get(k), old = Array.isArray(now) ? now.find(s => s.id === 'pick') : null, pick = {...f, id:'pick'};
+      if (Array.isArray(now)) m.set(k, now.filter(s => s.id !== 'pick').concat(pick));
+      // the ⌘Z step that drew the quick outline redoes the snapped one
+      const u = this.state.undo, last = u && u[u.length - 1];
+      if (old && last && last.k === 'ol' && last.next && last.next.pick === old) { last.next.pick = pick; if (last.next.pr && last.next.pr.hist.length) last.next.pr.hist[last.next.pr.hist.length - 1] = pr.hist[pr.hist.length - 1]; }
+      this.olPainted = null; this.olPaint(); this.olMark('refined');
+    });
+  }
+  // Pointing (clicks on, nothing outlined): once the pointer rests, the Mac outlines what is under it, the newest
+  // point only (one asked at a time, the rest wait for it and only the last is asked), and the outline is drawn dashed
+  // while the pointer stays inside it. Outlines are kept per frame (a few), so pointing back, or a click inside one,
+  // asks nothing. When the frame has been read, its subject is outlined ahead the same way. Only once the model is on
+  // this Mac: its first download waits for a click.
+  static hvRestMs = 70;
+  prHoverAt(p) {
+    clearTimeout(this.hvT); const k = this.olKey(); this.hvPt = p;
+    if (!p || !k || this.drS || this.olSel().length || p.x < 0 || p.x > 1 || p.y < 0 || p.y > 1) { if (this.olHv && !this.olHv.prov) { this.olHv = null; this.olPainted = null; this.olPaint(); } return; }
+    const h = this.hvHit(k, p.x, p.y);
+    if (h) { if (!this.olHv || this.olHv.f !== h.f) { this.olHv = {k, p:h.p, f:h.f}; this.olPainted = null; this.olPaint(); } return; }
+    if (this.olHv && !this.olHv.prov) { this.olHv = null; this.olPainted = null; this.olPaint(); }
+    this.hvT = setTimeout(() => this.prHover(k, p), Component.hvRestMs);
+  }
+  prHover(k, p) {
+    const api = this.prApi(), j = this.olJpg; if (!api || this.prState !== 'ready' || !j || j.k !== k || k !== this.olKey() || this.olSel().length || this.prBusy || this.hvHit(k, p.x, p.y)) return;   // a click being outlined goes first
+    if (this.hvBusy) { this.hvNext = {k, p}; return; }
+    this.hvBusy = true;
+    Promise.resolve().then(() => api.prompt(Component.prKey(k), j.b64, [{x:p.x, y:p.y, in:true}])).then(f => f, () => null).then(f => {
+      this.hvBusy = false;
+      if (f && Array.isArray(f.outline) && f.outline.length) {
+        if (this.prState === 'download') this.prState = 'ready';
+        this.hvPut(k, p, f); const q = this.hvPt;
+        if (k === this.olKey() && !this.olSel().length && !this.prBusy && q && Component.olInside(f.outline, q.x, q.y)) { this.olHv = {k, p, f}; this.olPainted = null; this.olPaint(); }
+      }
+      const n = this.hvNext; this.hvNext = null; if (n) this.prHover(n.k, n.p);
+    });
+  }
+  hvPut(k, p, f) { const m = this.hvC || (this.hvC = new Map()), a = (m.get(k) || []).filter(x => x.f !== f); a.unshift({p, f}); m.delete(k); m.set(k, a.slice(0, 8)); while (m.size > 16) m.delete(m.keys().next().value); }
+  hvHit(k, x, y) { const a = this.hvC && this.hvC.get(k); let best = null; for (const h of a || []) if (Component.olInside(h.f.outline, x, y) && (!best || (h.f.area || 1) < (best.f.area || 1))) best = h; return best; }
+  // What the outline is on a clip, for ⌘Z: the selection, the clicks and their outlines, and the outline itself.
+  olSnap() {
+    const st = this.state, pr = this.olPr, m = this.olMap, now = pr && m ? m.get(pr.k) : null, pick = Array.isArray(now) ? now.find(s => s.id === 'pick') || null : null;
+    return {id:st.cur, sel:this.olSel().slice(), pr:pr ? {k:pr.k, pts:pr.pts.slice(), hist:pr.hist.slice(), stroke:pr.stroke} : null, pick};
+  }
+  olStep(before, say) { const after = this.olSnap(); if (JSON.stringify(before.sel) === JSON.stringify(after.sel) && (before.pick || null) === (after.pick || null)) return; this.pushStep({k:'ol', id:after.id, prev:before, next:after, say}); }
+  olRestore(s) {
+    const st = this.state, m = this.olMap || (this.olMap = new Map()), drop = k => { const now = k && m.get(k); if (Array.isArray(now)) m.set(k, now.filter(x => x.id !== 'pick')); };
+    if (this.olPr) drop(this.olPr.k); if (s.pr) drop(s.pr.k);
+    this.olPr = s.pr ? {k:s.pr.k, pts:s.pr.pts.slice(), hist:s.pr.hist.slice(), stroke:s.pr.stroke} : null;
+    if (s.pr && s.pick) { const now = m.get(s.pr.k); if (Array.isArray(now)) m.set(s.pr.k, now.concat(s.pick)); }
+    this.prSeq = (this.prSeq || 0) + 1; this.prBusy = ''; this.prWhy = ''; this.olHv = null; clearTimeout(this.prAutoT);
+    this.folReset(this.byId && this.byId[s.id]);
+    this.setState({olSel:{...(st.olSel || {}), [s.id]:s.sel.slice()}}, () => { this.olPainted = null; this.olPaint(); if (s.sel.length === 1) this.prAutoSoon(); });
   }
   // Drawing by hand (clicks on): a drag. With an outline on the frame, the drag's ends join the outline where they
   // are nearest and the drag takes the place of the stretch between them (out from the edge adds, in takes away); with
@@ -2062,15 +2133,15 @@ class Component extends DCLogic {
   static drThin(raw, n) { if (raw.length <= n) return raw.map(([x, y]) => ({x:Math.round(x * 1e4) / 1e4, y:Math.round(y * 1e4) / 1e4})); const out = []; for (let i = 0; i < n; i++) { const [x, y] = raw[Math.round(i * (raw.length - 1) / (n - 1))]; out.push({x:Math.round(x * 1e4) / 1e4, y:Math.round(y * 1e4) / 1e4}); } return out; }
   prBrush(k, stroke) {
     const api = this.prApi(), j = this.olJpg; if (!api || !j || j.k !== k) { this.olPainted = null; this.olPaint(); return; }
-    const pr = this.olPr = {k, pts:[], hist:[], stroke}, seq = this.prSeq = (this.prSeq || 0) + 1;
-    this.prBusy = this.prState === 'download' ? 'getting the outliner ready (the first time only)…' : 'outlining…'; this.prWhy = ''; this.olPainted = null; this.olPaint();
+    const before = this.olSnap(), pr = this.olPr = {k, pts:[], hist:[], stroke}, seq = this.prSeq = (this.prSeq || 0) + 1;
+    this.prBusy = this.prState === 'download' ? 'Getting the outliner ready (the first time only)…' : 'Outlining…'; this.prWhy = ''; this.olHv = null; this.olPainted = null; this.olPaint();
     this.setState(x => ({tick:(x.tick || 0) + 1}));
     Promise.resolve().then(() => api.prompt(Component.prKey(k), j.b64, [], stroke)).then(f => f, () => null).then(f => {
       if (seq !== this.prSeq || this.olPr !== pr) return;
       this.prBusy = '';
       if (!f || !Array.isArray(f.outline) || !f.outline.length) { this.olPr = null; this.prWhy = 'nothing to outline there'; return this.setState(x => ({tick:(x.tick || 0) + 1})); }
       if (this.prState === 'download') this.prState = 'ready';
-      pr.hist.push({...f, n:0}); this.prShow(pr, f);
+      pr.hist.push({...f, n:0}); this.prShow(pr, f, before);
     });
   }
   static drShape(loops) {
@@ -2113,23 +2184,27 @@ class Component extends DCLogic {
       else loops.push(path);   // ends on two different loops: kept as a shape of its own
     } else if (Component.drOpen(s.raw)) return this.prBrush(s.k, Component.drThin(s.raw, 256)), true;   // a stroke over the thing: the model outlines it
     else loops = [path];
+    const before = this.olSnap();
     let pr = this.olPr; if (!pr || pr.k !== s.k) pr = this.olPr = {k:s.k, pts:[], hist:[]};
-    const f = Component.drShape(loops); pr.hist.push({...f, n:pr.pts.length, hand:true}); this.prShow(pr, f);
+    const f = Component.drShape(loops); pr.hist.push({...f, n:pr.pts.length, hand:true}); this.prShow(pr, f, before);
     return true;
   }
-  prShow(pr, f) {
+  // The outline on the frame changed (a click, a stroke, a line drawn): drawn, one ⌘Z step from `before`, and the
+  // follow of the old outline let go, so the new one is followed.
+  prShow(pr, f, before, quick) {
     const st = this.state, m = this.olMap || (this.olMap = new Map()), now = m.get(pr.k), list = Array.isArray(now) ? now.filter(s => s.id !== 'pick') : [];
-    m.set(pr.k, list.concat({...f, id:'pick'})); this.olPainted = null;
-    this.setState({olSel:{...(st.olSel || {}), [st.cur]:['pick']}}, () => { this.olPaint(); this.prAutoSoon(); });
+    m.set(pr.k, list.concat({...f, id:'pick'})); this.olPainted = null; this.olHv = null;
+    this.folReset(this.byId && this.byId[st.cur]);
+    this.setState({olSel:{...(st.olSel || {}), [st.cur]:['pick']}}, () => { this.olPaint(); this.olMark('first'); if (!quick) this.olMark('refined'); if (before) this.olStep(before, 'outline'); this.prAutoSoon(); });
   }
-  // Following starts by itself once the outline has been left alone a moment (a click, a stroke or a fix restarts the
-  // wait), the first time on a clip; ⏎ starts it at once. A clip already followed is followed again by ⏎ or Fix.
+  // Following starts by itself a moment after a pick (a click, a stroke or a fix restarts the wait, so a second click
+  // in quick succession is followed once); ⏎ starts it at once. A changed outline is followed again.
   prAutoSoon() {
     clearTimeout(this.prAutoT); const k = this.olKey(), cur = this.state.cur;
     this.prAutoT = setTimeout(() => { const c = this.byId && this.byId[this.state.cur];
       if (this.state.cur === cur && this.olKey() === k && !this.drS && !this.prBusy && this.olDraft() && !this.folOf(c)) this.folGo(); }, Component.prAutoMs);
   }
-  static prAutoMs = 1200;
+  static prAutoMs = 450;
   olClick = () => this.olToggle();
   olCvRef = el => { this.olCv = el || null; this.olPainted = null; if (el) { this.olPaint(); this.olSoon(); } };
   // The frame on show: its clip and the time the video was asked for.
@@ -2150,9 +2225,12 @@ class Component extends DCLogic {
     new Promise(r => o.toBlob(r, 'image/jpeg', 0.85))
       .then(b => b ? new Promise((r, j) => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).replace(/^data:[^,]*,/, '')); fr.onerror = j; fr.readAsDataURL(b); }) : '')
       .then(b64 => { if (!b64) return null; this.olJpg = {k, b64, cv:o}; if (!this.prOk()) return api.masks(b64);
+        // outlined ahead: what the pointer is over, else (once Vision's shapes are in) the frame's subject
+        if (this.hvPt) this.prHover(k, this.hvPt);
         // clicks outline, so the frame is ready at once; Vision's own shapes follow for the one-tap chips (Subject, Sky, People, Background)
         Promise.resolve().then(() => api.masks(b64)).then(r => { const now = m.get(k); if (!Array.isArray(r) || !Array.isArray(now)) return;
-          m.set(k, now.filter(x => x.id === 'pick').concat(r)); this.olPainted = null; this.olPaint(); this.setState(x => ({tick:(x.tick || 0) + 1})); }, () => {});
+          m.set(k, now.filter(x => x.id === 'pick').concat(r)); this.olPainted = null; this.olPaint(); this.setState(x => ({tick:(x.tick || 0) + 1}));
+          const sub = r.find(x => x.kind === 'subject' && Array.isArray(x.box)); if (sub && !this.hvPt) this.prHover(k, {x:sub.box[0] + sub.box[2] / 2, y:sub.box[1] + sub.box[3] / 2}); }, () => {});
         return []; })
       .then(done, () => done(null));
   }
@@ -2163,7 +2241,8 @@ class Component extends DCLogic {
     const fr = this.folOf(this.byId && this.byId[st.cur]), at = fr && fr.samples.length ? Component.folAt(fr.samples, this.vidShown()) : null;
     const ed = this.olEdgeOf(st.cur), hov = this.olHov && !sel.includes(this.olHov) ? list.find(s => s.id === this.olHov) : null;
     const pr = this.prOk() && this.olPr && this.olPr.k === this.olKey() ? this.olPr : null, pick = list.find(s => s.id === 'pick');
-    const key = this.olKey() + '|' + (Array.isArray(f) ? f.length : String(f)) + '|' + sel.join(',') + '|' + w + 'x' + h + '|' + (at ? at.t + ':' + fr.samples.length : '') + '|' + (hov ? hov.id : '') + '|' + ed.grow + ',' + ed.soft + '|' + (pr ? pr.pts.length + ':' + pr.hist.length : '') + '|' + (pick ? pick.area : '') + '|' + this.prOk();
+    const hvo = this.prOk() && this.olHv && this.olHv.k === this.olKey() && !(pick && sel.includes('pick')) ? this.olHv : null;
+    const key = this.olKey() + '|' + (Array.isArray(f) ? f.length : String(f)) + '|' + sel.join(',') + '|' + w + 'x' + h + '|' + (at ? at.t + ':' + fr.samples.length : '') + '|' + (hov ? hov.id : '') + '|' + ed.grow + ',' + ed.soft + '|' + (pr ? pr.pts.length + ':' + pr.hist.length : '') + '|' + (pick ? pick.area : '') + '|' + this.prOk() + '|' + (hvo ? (hvo.prov ? 'p' : 'h') + hvo.f.area + ':' + hvo.p.x : '');
     if (key === this.olPainted) return; this.olPainted = key;
     if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
     const x = cv.getContext('2d'); x.clearRect(0, 0, w, h); x.lineJoin = 'round';
@@ -2175,6 +2254,12 @@ class Component extends DCLogic {
       const hv = hov && hov.id === s.id;
       x.setLineDash(on ? [] : [6 * dpr, 4 * dpr]); x.lineWidth = (on ? 2.5 : hv ? 3 : 1.5) * dpr; x.strokeStyle = 'rgba(22,21,20,0.6)'; x.stroke(p);
       x.setLineDash(on ? [] : [6 * dpr, 4 * dpr]); x.lineWidth = (on ? 1.5 : hv ? 2 : 1) * dpr; x.strokeStyle = on ? '#FFD27A' : hv ? '#FFFFFF' : 'rgba(239,236,230,0.9)'; x.stroke(p);
+    }
+    // the outline a click would pick (pointing, clicks on), or Vision's shape standing in for a click's first outline: dashed
+    if (hvo && Array.isArray(hvo.f.outline)) {
+      const p = new Path2D(); for (const L of hvo.f.outline) { L.forEach(([a, b], i) => i ? p.lineTo(a * w, b * h) : p.moveTo(a * w, b * h)); p.closePath(); }
+      x.setLineDash([]); x.fillStyle = 'rgba(239,236,230,0.10)'; x.fill(p, 'evenodd');
+      x.setLineDash([6 * dpr, 4 * dpr]); x.lineWidth = 3 * dpr; x.strokeStyle = 'rgba(22,21,20,0.6)'; x.stroke(p); x.lineWidth = 1.5 * dpr; x.strokeStyle = '#FFFFFF'; x.stroke(p);
     }
     // the shape under the pointer, named
     if (hov && hov.box) {
@@ -2217,15 +2302,16 @@ class Component extends DCLogic {
     if (this.playing) this.vidPause();
     const cv = this.olCv, v = this.vidEl, f = this.olFor(); if (!cv || !v || !Array.isArray(f)) return;
     const p = Component.olPoint(cv.getBoundingClientRect(), v.videoWidth, v.videoHeight, e.clientX, e.clientY);
-    if (p && this.prOk()) { const r = this.folOf(this.byId && this.byId[this.state.cur]); if (!(r && (r.state === 'run' || r.fixing))) this.prClick(p); return; }
-    const s = p && Component.olHit(f, p.x, p.y);
-    if (s) this.olChoose(s.id, e.altKey ? 'out' : e.shiftKey ? 'add' : 'only');
+    if (p && this.prOk()) return this.prClick(p, e.shiftKey);
+    const s = p && Component.olHit(f, p.x, p.y), now = this.olSel();
+    if (s && (e.shiftKey ? now.includes(s.id) : !now.includes(s.id))) this.olChoose(s.id, e.shiftKey ? 'out' : 'add', this.olSnap());
   }
-  // A click chooses the shape alone (a draft: nothing is followed until ⏎), ⇧-click adds it, ⌥-click takes it away;
-  // a chip turns its shape on and off.
-  olChoose(id, how) {
+  // A click picks the shape (with others picked, adds it), ⇧-click takes it away; a chip turns its shape on and off.
+  // Each is one ⌘Z, and one shape picked is followed a moment later.
+  olChoose(id, how, before) {
     const st = this.state, now = this.olSel(), next = Component.olNext(now, id, how);
-    this.setState({olSel:{...(st.olSel || {}), [st.cur]:next}});
+    this.folReset(this.byId && this.byId[st.cur]);
+    this.setState({olSel:{...(st.olSel || {}), [st.cur]:next}}, () => { this.olPainted = null; this.olPaint(); if (before) this.olStep(before, next.length ? 'picked' : 'let go'); if (next.length === 1) this.prAutoSoon(); });
   }
   static olNext(now, id, how) {
     const has = (now || []).includes(id);
@@ -2233,7 +2319,8 @@ class Component extends DCLogic {
   }
   // The shape under the pointer, outlined and named on the picture (outlines on).
   olHover(e) {
-    const cv = this.olCv, v = this.vidEl, f = this.olFor(); if (!cv || !v || !Array.isArray(f) || this.prOk()) return;
+    const cv = this.olCv, v = this.vidEl, f = this.olFor(); if (!cv || !v || !Array.isArray(f)) return;
+    if (this.prOk()) return this.prHoverAt(Component.olPoint(cv.getBoundingClientRect(), v.videoWidth, v.videoHeight, e.clientX, e.clientY));
     const p = Component.olPoint(cv.getBoundingClientRect(), v.videoWidth, v.videoHeight, e.clientX, e.clientY), s = p && Component.olHit(f, p.x, p.y), id = s && s.kind !== 'background' ? s.id : null;
     if (id !== this.olHov) { this.olHov = id; this.olPaint(); }
   }
@@ -2249,11 +2336,18 @@ class Component extends DCLogic {
     m.set(st.cur, Component.olEdgeBy(this.olEdgeOf(st.cur), d, e.shiftKey)); this.olPaint(); this.setState(x => ({tick:(x.tick || 0) + 1}));
   }
   static olEdgeSay(e, long) { const px = v => Math.round(v * (long || 1920)); return !e || (!e.grow && !e.soft) ? '' : 'edge ' + (e.grow > 0 ? '+' : e.grow < 0 ? '−' : '') + Math.abs(px(e.grow)) + ' px' + (e.soft ? ' · soft ' + px(e.soft) + ' px' : ''); }
-  // ⏎ follows the draft (one shape chosen); esc lets the draft go.
+  // ⏎ follows the pick at once (one shape chosen); esc lets it go, and its follow with it (one ⌘Z brings both back).
   olDraft() { const st = this.state, c = this.byId && this.byId[st.cur], r = this.folOf(c); return st.lv >= 2 && !!st.ol && this.olSel().length === 1 && !!this.folApi() && !(r && (r.state === 'run' || r.fixing)); }
-  olDrop() { clearTimeout(this.prAutoT); const st = this.state, m = this.olMap, pk = this.olPr && m && m.get(this.olPr.k); if (Array.isArray(pk)) m.set(this.olPr.k, pk.filter(s => s.id !== 'pick')); if (this.olEdge) this.olEdge.delete(st.cur); this.olPr = null; this.prSeq = (this.prSeq || 0) + 1; this.prBusy = ''; this.prWhy = ''; this.setState({olSel:{...(st.olSel || {}), [st.cur]:[]}}, () => { this.olPainted = null; this.olPaint(); }); }
+  olDrop(step) { clearTimeout(this.prAutoT); const st = this.state, before = step ? this.olSnap() : null, m = this.olMap, pk = this.olPr && m && m.get(this.olPr.k); if (Array.isArray(pk)) m.set(this.olPr.k, pk.filter(s => s.id !== 'pick')); if (this.olEdge) this.olEdge.delete(st.cur); this.olPr = null; this.olHv = null; this.prSeq = (this.prSeq || 0) + 1; this.prBusy = ''; this.prWhy = ''; this.folReset(this.byId && this.byId[st.cur]); this.setState({olSel:{...(st.olSel || {}), [st.cur]:[]}}, () => { this.olPainted = null; this.olPaint(); if (before) this.olStep(before, 'let go'); }); }
+  // A pick changed: the follow of the old one stops, or (done) is let go on the Mac, so the new pick is followed.
+  // A matte or a removal already saved stays saved.
+  folReset(c) {
+    const r = this.folOf(c), api = this.folApi(); if (!r || r.removing || r.saving) return;
+    if (r.state === 'run') r.tok.stop = true; else if (r.track && api && api.trackEnd) { try { api.trackEnd(r.track); } catch (e) {} }
+    this.fol.delete(c.id); this.gradeDraw();
+  }
   // A chip turns its shape in or out; ⇧-click solos it (that shape alone), the grammar of Edit's Masks rail (prompt 14).
-  olChip = e => { const id = e.currentTarget.getAttribute('data-ol'); if (!id) return; if (id.startsWith('q:')) return this.prQuick(id.slice(2)); this.olChoose(id, e.shiftKey ? 'only' : undefined); };
+  olChip = e => { const id = e.currentTarget.getAttribute('data-ol'); if (!id) return; if (id.startsWith('q:')) return this.prQuick(id.slice(2)); this.olChoose(id, e.shiftKey ? 'only' : undefined, this.olSnap()); };
   // One tap, as Lightroom's Select buttons (clicks on): Vision's Subject, Sky, People (every person) or Background chosen
   // in place of the clicked outline; the same chip again lets it go. A click on the frame then outlines by clicks again.
   static prQuickIds(list, q) { return (list || []).filter(s => s.id !== 'pick' && (q === 'people' ? s.kind === 'person' : s.kind === q)).map(s => s.id); }
@@ -2266,19 +2360,22 @@ class Component extends DCLogic {
   }
   prQuick(q) {
     const st = this.state, f = this.olFor(), ids = Component.prQuickIds(Array.isArray(f) ? f : [], q), now = this.olSel(); if (!ids.length) return;
-    const same = ids.length === now.length && ids.every(i => now.includes(i)), m = this.olMap, pk = this.olPr && m && m.get(this.olPr.k);
-    if (Array.isArray(pk)) m.set(this.olPr.k, pk.filter(s => s.id !== 'pick')); this.olPr = null; this.prSeq = (this.prSeq || 0) + 1; this.prBusy = ''; this.prWhy = '';
-    this.setState({olSel:{...(st.olSel || {}), [st.cur]:same ? [] : ids}}, () => { this.olPainted = null; this.olPaint(); if (!same && ids.length === 1) this.prAutoSoon(); });
+    const same = ids.length === now.length && ids.every(i => now.includes(i)), before = this.olSnap(), m = this.olMap, pk = this.olPr && m && m.get(this.olPr.k);
+    if (Array.isArray(pk)) m.set(this.olPr.k, pk.filter(s => s.id !== 'pick')); this.olPr = null; this.olHv = null; this.prSeq = (this.prSeq || 0) + 1; this.prBusy = ''; this.prWhy = '';
+    this.folReset(this.byId && this.byId[st.cur]);
+    this.setState({olSel:{...(st.olSel || {}), [st.cur]:same ? [] : ids}}, () => { this.olPainted = null; this.olPaint(); this.olStep(before, same ? 'let go' : 'picked'); if (!same && ids.length === 1) this.prAutoSoon(); });
   }
   olVals(c) {
     const st = this.state, on = !!st.ol && st.lv >= 2 && !!this.olApi() && !!c._file && !this.vidNew; if (!on) return {olOn:false};
     const f = this.olFor(), list = Array.isArray(f) ? f : [], sel = this.olSel();
     const n = list.filter(s => sel.includes(s.id)).length, es = n ? Component.olEdgeSay(this.olEdgeOf(st.cur), Math.max(c.w || 0, c.h || 0)) : '';
     const pk = this.prOk(), say = pk ? Component.prSay(f, n, this.prBusy, this.prWhy, this.olPr && this.olPr.k === this.olKey() ? this.olPr.pts.length : 0, this.olDraft() && !this.folOf(c), n && !sel.includes('pick') ? Component.olName(list.find(s => sel.includes(s.id))) : '')
-      : Component.olSay(f, n) + (n === 1 && this.olDraft() && !this.folOf(c) ? ' · ⏎ to follow, esc to let go' : '');
+      : Component.olSay(f, n);
     const fv = this.folVals(c, list.filter(s => sel.includes(s.id)).length), fg = this.fgVals(c);
-    if (fg.fgOn && fg.fgSay && fv.folSay && !/^(removing|following)/.test(fv.folSay)) fv.folSay += ' · ' + fg.fgSay;
-    return {olOn:true, olSay:say + (es ? ' · ' + es : ''), ...fv,
+    if (fg.fgOn && fg.fgSay && fv.folMore) fv.folMore += ' · ' + fg.fgSay;
+    // one sentence: the follow's once there is one (busy outlining says so first); the rest is under it on a click
+    const one = this.prBusy || !fv.folSay ? say + (es ? ' · ' + es : '') : fv.folSay, more = this.olMore && !!fv.folMore;
+    return {olOn:true, olSay:one, olSayTip:fv.folMore ? (more ? 'Hide the details' : 'Details') : '', olMoreOn:more, olMore:fv.folMore || '', olSayCur:fv.folMore ? 'pointer' : 'default', ...fv,
       olChips:(pk ? Component.prChips(list, sel) : list.map(s => ({id:s.id, l:Component.olName(s), on:sel.includes(s.id)}))).map(c => ({...c, bg:c.on ? '#FFD27A' : 'transparent', fg:c.on ? '#1E1D1B' : '#EFECE6', ring:c.on ? '#FFD27A' : 'rgba(239,236,230,0.3)'}))};
   }
   // Where a click lands in the frame, 0 … 1 of its width and height, for a picture drawn object-fit: cover in the box r.
@@ -2299,14 +2396,14 @@ class Component extends DCLogic {
     return best || (list || []).find(s => s.kind === 'background' && Component.olInside(s.outline, x, y)) || null;
   }
   static olName(s) { const n = /-(\d+)$/.exec(s.id || ''); return s.id === 'pick' ? 'Outlined' : s.kind === 'subject' ? 'Subject' : s.kind === 'background' ? 'Background' : s.kind === 'sky' ? 'Sky' : (s.kind === 'person' ? 'Person' : 'Object') + (n ? ' ' + n[1] : ''); }
+  // One plain sentence: what the outline is, or what to do; the follow's own sentence takes its place once it starts.
   static prSay(f, n, busy, why, clicks, draft, quick) {
-    if (f === undefined || f === 'wait') return 'reading this frame…'; if (f === null) return 'this frame couldn’t be read';
+    if (f === undefined || f === 'wait') return 'Reading this frame…'; if (f === null) return 'This frame couldn’t be read';
     if (busy) return busy;
-    if (quick) return (n > 1 && quick.startsWith('Person') ? 'People' : quick) + ' chosen · click the picture to outline something else instead' + (draft ? ' · follows in a moment (⏎ now)' : '') + ' · esc to let go';
-    const tail = n ? ' · click outside to add, inside to take away · drag along the edge to redraw it' + (draft ? ' · follows in a moment (⏎ now)' : '') + ' · esc to undo' : '';
-    return (why ? why + ' · ' : '') + (n ? 'outlined' + tail : 'click or brush over the thing you mean');
+    if (n) return (quick ? (n > 1 && quick.startsWith('Person') ? 'People' : quick) : 'Outlined') + ' · click adds, ⇧-click takes away, esc lets go';
+    return (why ? why.charAt(0).toUpperCase() + why.slice(1) + ' · ' : '') + 'Point at a thing to see its outline, click to pick it';
   }
-  static olSay(f, n) { return f === undefined || f === 'wait' ? 'reading this frame…' : f === null ? 'this frame couldn’t be read' : !f.length ? 'nothing to choose in this frame' : n ? n + ' chosen' : 'click a shape to choose it'; }
+  static olSay(f, n) { return f === undefined || f === 'wait' ? 'Reading this frame…' : f === null ? 'This frame couldn’t be read' : !f.length ? 'Nothing to pick in this frame' : n ? (n === 1 ? 'Picked' : n + ' picked') + ' · ⇧-click takes away, esc lets go' : 'Click a shape to pick it'; }
   // Follow (with the app): the one shape chosen, followed through the whole clip from the frame on show, forward to the
   // end and back to the start, eight frames a second (fewer in a clip over 75 s, at most 600 frames). Each frame is drawn
   // from a <video> of its own, so the Viewer stays where it is, and sent to the Mac, which follows the shape's box and
@@ -2324,7 +2421,8 @@ class Component extends DCLogic {
     this.folRun(c, s, Math.max(0, Math.min(c.dur || 0, this.vidWant || 0)), api);
   };
   folStop = () => { const c = this.byId && this.byId[this.state.cur], r = this.folOf(c); if (r && r.state === 'run') r.tok.stop = true; };
-  folDrop = () => { const c = this.byId && this.byId[this.state.cur], r = this.folOf(c), api = this.folApi(); if (!r || r.state === 'run') return; if (r.track && api && api.trackEnd) { try { api.trackEnd(r.track); } catch (e) {} } this.fol.delete(c.id); this.olPainted = null; this.olPaint(); this.setState(s => ({tick:(s.tick || 0) + 1})); this.gradeDraw(); };
+  folDrop = () => this.olDrop(true);   // Let go: as esc, one ⌘Z brings the outline back (and follows it again)
+  olSayGo = () => { this.olMore = !this.olMore; this.setState(x => ({tick:(x.tick || 0) + 1})); };
   // the times followed from t0: forward to the end, then back from t0 to the start, `step` apart
   static folTimes(t0, dur, step) {
     const end = Math.max(0, (dur || 0) - 0.02), fwd = [], back = [], st = step > 0 ? step : 0.125; t0 = Math.max(0, Math.min(end, t0 || 0));
@@ -2465,7 +2563,7 @@ class Component extends DCLogic {
   }
   fgClick = e => { const cv = this.fgCv, c = this.byId && this.byId[this.state.cur]; if (!cv || !c || !c.dur) return; const b = cv.getBoundingClientRect(); this.folSeek(Math.max(0, Math.min(c.dur, (e.clientX - b.left) / Math.max(1, b.width) * c.dur))); };
   folStripVals(c) {
-    const r = this.folOf(c); if (!r || !r.track || r.state !== 'done' || !c.dur) return {stripOn:false};
+    const r = this.folOf(c); if (!r || !r.track || !(r.state === 'done' || r.state === 'run') || !c.dur) return {stripOn:false};   // live: it fills as the track goes
     const st = Component.folStrip(r.samples, c.dur), n = st.filter(x => x.sure !== 'sure').length;
     return {stripOn:st.length > 0, strip:st, stripTip:n ? n + (n === 1 ? ' stretch' : ' stretches') + ' worth a look · { } to go to them' : 'every frame sure'};
   }
@@ -4082,18 +4180,36 @@ class Component extends DCLogic {
     else r.why = (o && o.why) || 'The app did not answer.';
     this.setState(x => ({tick:(x.tick || 0) + 1}));
   };
-  // The follow's line under the picture, and its buttons
+  // The follow under the picture: one sentence ("Following · 62% · 2 spots to check"), the details (the old long line)
+  // on a click, one primary action (Save matte) and the rest as plain words. A spot to check is a stretch the track was
+  // not sure of (the strip's amber and red); { } go to them.
+  static folSent(r, spots, pc) {
+    const sp = spots ? spots + (spots === 1 ? ' spot' : ' spots') + ' to check' : '';
+    if (r.removing) return 'Removing ' + r.shape.name + '…';
+    if (r.fixing) return 'Following again · ' + pc(r.fixing.done);
+    if (r.state === 'run') return 'Following · ' + pc(r.done) + (sp ? ' · ' + sp : '');
+    if (r.state === 'failed') return 'Couldn’t follow · ' + r.why;
+    if (r.saving) return 'Saving the matte…';
+    if (r.why) return r.why;
+    if (r.patch) return 'Removed · ' + r.patch.name;
+    if (r.matte) return 'Matte saved · ' + r.matte.name;
+    if (!r.track) return r.inside ? 'Followed · in ' + r.inside.seen + '% of the clip' : 'Followed · not found in the clip';
+    return r.inside ? 'Followed · ' + (sp || 'every frame sure') : 'Followed · not found in the clip';
+  }
+  folSpots(c, r) { if (!r || !r.track || !c.dur) return 0; const k = r.samples.length + ':' + r.state; if (r.spotsK !== k) { r.spotsK = k; r.spots = Component.folStrip(r.samples, c.dur).filter(x => x.sure !== 'sure').length; } return r.spots; }
   folVals(c, chosen) {
     const r = this.folOf(c), m = this.mattes()[c.id], api = this.folApi(); if (!api) return {folOn:false};
-    const can = !r || r.state !== 'run', pc = v => Math.round(v * 100) + '%';
+    const pc = v => Math.round(v * 100) + '%', none = {folOn:true, folStopOn:false, folSaveOn:false, folDropOn:false, folFixOn:false, folRemoveOn:false, folMore:''};
     const here = r && r.track && r.state === 'done' && !r.fixing && api.track ? Component.folAt(r.samples, this.vidWant || 0) : null;
-    if (r && r.removing) return {folOn:true, folGoOn:false, folStopOn:false, folSaveOn:false, folDropOn:false, folFixOn:false, folRemoveOn:false, folSay:'removing ' + r.shape.name + ' · rebuilding the scene from the clip’s own frames…'};
-    if (r && r.fixing) return {folOn:true, folGoOn:false, folStopOn:false, folSaveOn:false, folDropOn:false, folFixOn:false, folSay:'following ' + r.shape.name + ' again through ' + this.tc(r.fixing.from) + '–' + this.tc(r.fixing.to) + ' · ' + pc(r.fixing.done)};
     const p = this.patches()[c.id];
-    return {folOn:true, folRemoveOn:!!r && !!r.track && r.state === 'done' && !r.saving && !!api.remove && !r.patch, folFixOn:!!here && here.sure && here.sure !== 'sure' && chosen === 1, folGoOn:can && chosen === 1 && !(here && here.sure && here.sure !== 'sure'), folStopOn:!!r && r.state === 'run', folSaveOn:!!r && r.state === 'done' && !r.saving, folDropOn:!!r && r.state !== 'run',
-      folSay:r ? r.state === 'run' ? 'following ' + r.shape.name + ' · ' + pc(r.done) + (r.note ? ' · ' + r.note : '') : r.state === 'failed' ? 'not followed: ' + r.why
-        : r.saving ? 'saving the matte…' : r.why ? r.why : r.patch ? 'removed · ' + r.patch.name + ' · over its clip in the next .fcpxml and the Reel’s render' : r.matte ? 'matte saved · ' + r.matte.name + ' · in the next .fcpxml' : r.shape.name + ' followed' + (r.track ? ' · every frame' : '') + (r.inside ? ' · in ' + r.inside.seen + '% of the clip' + (r.inside.shaky ? ' · ' + r.inside.shaky + '% worth a look' : '') : ' · not found in the clip') + (r.note ? ' · ' + r.note : '')
-        : m ? 'matte saved · ' + m.name : p ? 'removed · ' + p.name : ''};
+    if (!r) return {...none, folSay:m ? 'Matte saved · ' + m.name : p ? 'Removed · ' + p.name : ''};
+    const sent = Component.folSent(r, this.folSpots(c, r), pc);
+    if (r.removing || r.fixing) return {...none, folSay:sent};
+    const more = r.state === 'run' ? 'following ' + r.shape.name + ' · ' + pc(r.done) + (r.note ? ' · ' + r.note : '') : r.state === 'failed' ? ''
+      : r.shape.name + ' followed' + (r.track ? ' · every frame' : '') + (r.inside ? ' · in ' + r.inside.seen + '% of the clip' + (r.inside.shaky ? ' · ' + r.inside.shaky + '% worth a look' : '') : ' · not found in the clip') + (r.note ? ' · ' + r.note : '')
+        + (r.matte ? ' · the matte is in the next .fcpxml' : '') + (r.patch ? ' · over its clip in the next .fcpxml and the Reel’s render' : '');
+    return {folOn:true, folRemoveOn:!!r.track && r.state === 'done' && !r.saving && !!api.remove && !r.patch, folFixOn:!!here && here.sure && here.sure !== 'sure' && chosen === 1,
+      folStopOn:r.state === 'run', folSaveOn:r.state === 'done' && !r.saving, folDropOn:r.state !== 'run', folSay:sent + (r.note && r.state !== 'failed' ? ' · some frames without the outliner' : ''), folMore:more};
   }
   // Only the profiles the preview converts (S-Log3, S-Log2, HLG) change with the switch; a clip that is already
   // Rec.709, or whose profile is some other name or not known, is shown as it is, switch on or off.
@@ -4919,6 +5035,7 @@ class Component extends DCLogic {
     if (step.k === 'look') { const m = {...this.looks()}; step.ids.forEach(id => { const L = (back ? step.prev : step.next)[id]; if (L && !Component.lkFlat(L)) m[id] = L; else delete m[id]; }); this.looksPut(m); this.evMoved(step.ids, step.prev, step.next); this.goClip(step.ids[0]); return (back ? 'undid · ' : 'redid · ') + step.say; }
     if (step.k === 'picks') { const to = back ? step.prev : step.next; this.cutSong = {...(this.cutSong || {}), picks:to ? {...to} : null}; this.stmtSave(); this.rlMu = null; this.stmtSongGo(); this.songV = (this.songV || 0) + 1; this.trKey = null; this.rlKey = null; this.rlS = null; this.rlPaint(); this.rlUi(); return (back ? 'undid · ' : 'redid · ') + step.say; }
     if (step.k === 'cut') { this.stmtRestore(back ? step.prev : step.next); return (back ? 'undid · ' : 'redid · ') + step.say; }
+    if (step.k === 'ol') { if (this.state.cur !== step.id) this.goClip(step.id); this.olRestore(back ? step.prev : step.next); return (back ? 'undid · ' : 'redid · ') + step.say; }
     if (step.k === 'remove') { this.clipsOut(step, back); return (back ? 'put back · ' : 'took out again · ') + this.plural(step.ids.length, 'clip'); }
   }
   undo() { if (this.lkBu) { this.lkBurstEnd(); return setTimeout(() => this.undo(), 0); } const st = this.state; if (!st.undo.length) return; const step = st.undo[st.undo.length - 1]; this.setState({undo:st.undo.slice(0, -1), redo:[...st.redo, step]}); this.flash(this.apply(step, true)); this.rlAfterUndo(step); }
@@ -5090,7 +5207,7 @@ class Component extends DCLogic {
     const st = this.state;
     if (st.noKeep) return this.setState({noKeep:false});
     if (st.progOn) return this.progShut();
-    if (st.lv >= 2 && st.ol && this.olSel().length) { const r = this.folOf(this.byId && this.byId[st.cur]); if (!(r && (r.state === 'run' || r.fixing))) return this.prUndo() || this.olDrop(); }
+    if (st.lv >= 2 && st.ol && this.olSel().length) { const r = this.folOf(this.byId && this.byId[st.cur]); if (!(r && (r.fixing || r.removing || r.saving))) return this.olDrop(true); }
     if (st.lv >= 2 && st.zc > 1.01) return this.setState({zc:1});
     if (st.prop) { clearTimeout(this.propT); this.propFn = null; return this.setState({prop:null}); }
     if (this.dockFoc()) return this.dockLeave();
@@ -5376,7 +5493,7 @@ class Component extends DCLogic {
     if (!e.button && !st.held && this.olHold(id) && this.prOk()) { const r = this.folOf(this.byId && this.byId[st.cur]); if (!(r && (r.state === 'run' || r.fixing)) && this.drStart(e)) { e.preventDefault(); return; } }
     if (e.button || st.held || Component.pointerScrubs(st.zc, id === st.cur)) return;
     const r = e.currentTarget.firstElementChild.getBoundingClientRect(); e.preventDefault(); this.panS = {x:e.clientX, y:e.clientY, zo:st.zo, w:r.width, h:r.height, moved:false}; };
-  picLeave = () => { if (this.olHov) { this.olHov = null; this.olPaint(); } if (this.state.hv) this.setState({hv:null}); };
+  picLeave = () => { clearTimeout(this.hvT); this.hvPt = null; if (this.olHv && !this.olHv.prov) { this.olHv = null; this.olPainted = null; this.olPaint(); } if (this.olHov) { this.olHov = null; this.olPaint(); } if (this.state.hv) this.setState({hv:null}); };
   picClick = e => {
     const st = this.state, id = e.currentTarget.getAttribute('data-clip'), f = this.picF(e);
     if (st.held) { this.heldTapped = true; this.doMark([id], st.held); return; }
@@ -5648,7 +5765,7 @@ class Component extends DCLogic {
       scRef:this.scRef, scScroll:this.scScroll, scrubRef:this.scrubRef, panRef:this.panRef, gridDown:this.gridDown,
       tEnter:this.tEnter, tClick:this.tClick, tDbl:this.tDbl, gEnter:this.gEnter, gClick:this.gClick, gDbl:this.gDbl, sClick:this.sClick, tsGo:this.tsGo, tsBack:false, tsFwd:false, backClick:this.backClick, tPos:'', tPosW:0, nbOn:false, nbrs:[], skimBarD:'flex', infoPos:'static', lv2Rows:'auto', topCol:'1', picRow:'2', infoCol:'1', infoRow:'3',
       wClick:this.wClick, gdCvRef:this.gdCvRef, lk:{on:false, secs:[], hues:[], rows:[], tgts:[], tos:[], films:[], sliders:[], zones:[]}, lkToGo:this.lkToGo, gsMatchGo:this.gsMatchGo, cmpOpen:this.cmpOpen, crvAdd:this.crvAdd, lkBeforeGo:this.lkBeforeGo, gsAskType:this.gsAskType, gsAskKeyDown:this.gsAskKeyDown, gsSecGo:this.gsSecGo, gsZoneGo:this.gsZoneGo, gsSideGo:this.gsSideGo, gsTileRef:this.gsTileRef, vsKeep:this.vsKeep, vsRowGo:this.vsRowGo, vsCellGo:this.vsCellGo, vsRef:this.vsRef, vsOn:false, vsN:0, vsCols:[], vsRows:[], vsSay:'', gsSideOn:false, gsSortOn:false, gsSideA:'false', gsSideBg:'rgba(239,236,230,0.08)', gsSideT:'Grade', gsSideTip:'', gsSideWho:'', filmGo:this.filmGo, cmpPick:this.cmpPick, lkSec:this.lkSec, lkHue:this.lkHue, lkTgt:this.lkTgt, lkHubRef:this.lkHubRef, lkHubDown:this.lkHubDown, lkHubDbl:this.lkHubDbl, lkStripDown:this.lkStripDown, lkStripDbl:this.lkStripDbl, lkMoreGo:this.lkMoreGo, lkDown:this.lkDown, lkDbl:this.lkDbl, lkWheelDown:this.lkWheelDown, lkWheelDbl:this.lkWheelDbl, lkCopy:this.lkCopy, lkPaste:this.lkPaste, lkReset:this.lkReset,
-      scrubMove:this.scrubMove, viewTap:this.viewTap, viewDbl:this.viewDbl, gridDbl:this.gridDbl, picMove:this.picMove, picDown:this.picDown, picLeave:this.picLeave, picClick:this.picClick, vidRef:this.vidRef, fgCvRef:this.fgCvRef, fgClick:this.fgClick, sbCvRef:this.sbCvRef, sbSkRef:this.sbSkRef, sbLbRef:this.sbLbRef, sbPhRef:this.sbPhRef, sbDown:this.sbDown, sbMove:this.sbMove, sbUp:this.sbUp, sbLeave:this.sbLeave, sbDbl:this.sbDbl, playGo:this.playGo, pvCvRef:this.pvCvRef, olCvRef:this.olCvRef, olChip:this.olChip, olClick:this.olClick, folGo:this.folGo, folStop:this.folStop, folMatte:this.folMatte, folDrop:this.folDrop, folFix:this.folFix, folSeg:this.folSeg, folRemove:this.folRemove,
+      scrubMove:this.scrubMove, olSayGo:this.olSayGo, viewTap:this.viewTap, viewDbl:this.viewDbl, gridDbl:this.gridDbl, picMove:this.picMove, picDown:this.picDown, picLeave:this.picLeave, picClick:this.picClick, vidRef:this.vidRef, fgCvRef:this.fgCvRef, fgClick:this.fgClick, sbCvRef:this.sbCvRef, sbSkRef:this.sbSkRef, sbLbRef:this.sbLbRef, sbPhRef:this.sbPhRef, sbDown:this.sbDown, sbMove:this.sbMove, sbUp:this.sbUp, sbLeave:this.sbLeave, sbDbl:this.sbDbl, playGo:this.playGo, pvCvRef:this.pvCvRef, olCvRef:this.olCvRef, olChip:this.olChip, olClick:this.olClick, folGo:this.folGo, folStop:this.folStop, folMatte:this.folMatte, folDrop:this.folDrop, folFix:this.folFix, folSeg:this.folSeg, folRemove:this.folRemove,
       grid42:true,
       boxOn:!!st.box && (st.box.w + st.box.h > 6), box:st.box || base.box,
       undoN:st.undo.length, redoN:st.redo.length, undoC:st.undo.length ? '#EFECE6' : '#6E6A64', redoC:st.redo.length ? '#EFECE6' : '#6E6A64',

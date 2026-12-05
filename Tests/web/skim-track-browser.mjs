@@ -65,12 +65,12 @@ for (let k = 0; k < 60; k++) { await p.waitForTimeout(500); if (await p.evaluate
 await p.waitForTimeout(800);
 for (let k = 0; k < 4 && !(await p.$('[data-lumina="viewer-top"]')); k++) { await p.keyboard.press('Enter'); await p.waitForTimeout(600); }
 await p.waitForTimeout(1200);
-const say = () => p.evaluate(() => document.querySelector('[data-lumina="follow"]')?.innerText || '');
+const say = () => p.evaluate(() => { const s = document.querySelector('[data-lumina="outline-say"]'); if (s && s.getAttribute('title') === 'Details') s.click(); return document.querySelector('[data-lumina="viewer-selections"]')?.innerText || ''; });   // the sentence, and the details under it (opened once)
 
 await p.keyboard.press('s');
 for (let k = 0; k < 20 && !(await p.$('[data-ol="subject"]')); k++) await p.waitForTimeout(250);
 await p.click('[data-ol="subject"]'); await p.waitForTimeout(300);
-{ const sel = await p.evaluate(() => document.querySelector('[data-lumina="viewer-selections"]')?.innerText || ''); ok(/⏎ to follow, esc to let go/.test(sel), 'the draft says how to go on: ' + JSON.stringify(sel)); }
+{ const sel = await p.evaluate(() => document.querySelector('[data-lumina="viewer-selections"]')?.innerText || ''); ok(/Picked · ⇧-click takes away, esc lets go|^Following/.test(sel), 'the pick says how to go on: ' + JSON.stringify(sel)); }
 await p.keyboard.press('Enter');
 for (let k = 0; k < 120 && !/ followed/.test(await say()); k++) await p.waitForTimeout(250);
 const Tr = await p.evaluate(() => window.__track), Po = (await p.evaluate(() => window.__poll)), Fo = await p.evaluate(() => window.__f);
@@ -84,10 +84,10 @@ ok(lit > 200, 'the followed outline is drawn: ' + lit + ' pixels');
 const shapeLine = await p.evaluate(() => document.body.innerText.match(/shape\s*\n?\s*Subject · [^\n]+/)?.[0] || '');
 ok(/Subject · in 100% of the clip · 13% worth a look/.test(shapeLine), 'the facts: ' + JSON.stringify(shapeLine));
 await p.click('[data-lumina="follow-matte"]');
-for (let k = 0; k < 20 && !/matte saved/.test(await say()); k++) await p.waitForTimeout(150);
+for (let k = 0; k < 20 && !/Matte saved/.test(await say()); k++) await p.waitForTimeout(150);
 const M = await p.evaluate(() => window.__matte);
 ok(M.length === 1 && M[0].track === Tr[0].id && !('samples' in M[0]) && M[0].frames === 48, 'the matte names the track: ' + JSON.stringify(M));
-ok(/matte saved · C0001 matte\.mov/.test(await say()), 'the line: ' + JSON.stringify(await say()));
+ok(/Matte saved · C0001 matte\.mov/.test(await say()), 'the line: ' + JSON.stringify(await say()));
 ok((await p.evaluate(() => window.__end)).length === 0, 'the track is kept while the follow is');
 const strip = await p.evaluate(() => [...document.querySelectorAll('[data-lumina="follow-strip"] [data-sure]')].map(e => e.getAttribute('data-sure')));
 ok(strip.join() === 'sure,shaky', 'the strip under the scrub bar: ' + strip.join());
@@ -112,10 +112,10 @@ await p.click('[data-lumina="follow-remove"]');
 for (let k = 0; k < 20 && !/camera moves/.test(await say()); k++) await p.waitForTimeout(150);
 ok(/The camera moves in this clip/.test(await say()), 'a refusal is said: ' + JSON.stringify(await say()));
 await p.click('[data-lumina="follow-remove"]');
-for (let k = 0; k < 20 && !/removed ·/.test(await say()); k++) await p.waitForTimeout(150);
+for (let k = 0; k < 20 && !/Removed ·/.test(await say()); k++) await p.waitForTimeout(150);
 const R = await p.evaluate(() => window.__remove);
 ok(R.length === 2 && R[1].track === Tr[0].id && /C0001\.MP4$/.test(R[1].path) && R[1].frames === 48 && R[1].name === 'C0001.MP4', 'the removal asked for: ' + JSON.stringify(R[1]));
-ok(/removed · C0001 patch\.mov · over its clip in the next \.fcpxml and the Reel’s render/.test(await say()), 'the line: ' + JSON.stringify(await say()));
+ok(/^Removed · C0001 patch\.mov/.test(await say()) && /over its clip in the next \.fcpxml and the Reel’s render/.test(await say()), 'the line: ' + JSON.stringify(await say()));
 ok(!(await p.$('[data-lumina="follow-remove"]')), 'removed once');
 const kp = await p.evaluate(() => { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.indexOf('lumina-skim:patches:') === 0) return localStorage.getItem(k); } return ''; });
 ok(/C0001 patch\.mov/.test(kp), 'the patch is kept for the .fcpxml: ' + kp);
