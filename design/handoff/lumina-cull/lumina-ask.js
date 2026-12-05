@@ -1351,6 +1351,8 @@ function parse0(text,ctx,G){
   let add=false; if(!S&&words.length>1){ const L=words.length; add=/^(and|also|plus)$/.test(words[0])||words[L-1]==='too'||(words[L-2]==='as'&&words[L-1]==='well');
     if(add){ for(let j=0;j<L;j++){ const o=own[j]; if(!((words[j]==='too'&&j===L-1)||(j>=L-2&&words[L-2]==='as'&&words[L-1]==='well')||(j===0&&/^(and|also|plus)$/.test(words[j])))) continue; if(o>=0&&toks[o]&&toks[o].t==='unknown') toks[o]={t:'gone'}; kinds[j]='fill'; }
       let seen=false, last=-1; for(let j=0;j<L;j++){ const o=own[j]; if(o<0||o<=last) continue; const f=last+1, t=toks[f]; last=o; if(!t||t.t!=='scope') continue; /* a word's first token: "river" also brings water, already an or */ if(seen&&!t.or&&!t.not&&words.slice(0,j).some(w=>/^(and|also|plus)$/.test(w))) toks[f]=Object.assign({},t,{or:true}); seen=true; } } }
+  // "show me the best 10 for instagram": a look at them; a Save runs only when the ask says save, export or send (live91 on ask-ship 18d35d2f)
+  if(!S&&!words.some(w=>/^(save|saved|saving|export|exported|exporting|send|sent|sending|share|post|upload|write|copy)$/.test(w))) toks.forEach((t,o)=>{ if(t&&t.t==='arr'&&t.k==='export'){ toks[o]={t:'gone'}; words.forEach((w,j)=>{ if(own[j]===o) kinds[j]='fill'; }); } });
   const st=statement(toks); if(add) st.add=true; if(!S&&/^(how many|how much)$/.test(words.slice(0,2).join(' '))) st.count=true; // a count question (q01)
   // soft bursts, which bursts are soft, the soft stacks: the burst's own verdict (softStack), not each photo's focus (soft-41)
   if(!S&&words.some(w=>/^(bursts?|stacks?|sequences?)$/.test(w))){ const k=st.scope.findIndex(c=>c.k==='is'&&(c.v==='soft'||c.v==='sharp')&&!c.or); if(k>=0){ const c=st.scope[k]; st.scope.splice(k,1,{k:'softStack',v:(c.v==='sharp')===!!c.not,not:false}); st.unknown=st.unknown.filter(w=>!/^(stacks?|sequences?)$/.test(w)); words.forEach((w,j)=>{ if(/^(stacks?|sequences?)$/.test(w)&&kinds[j]==='unknown') kinds[j]='scope'; }); if(st.arr&&st.arr.each===true&&(!st.verb||st.verb.k==='show')){ delete st.arr.each; if(!Object.keys(st.arr).length) delete st.arr; } } }
@@ -1385,6 +1387,7 @@ function statement(toks){
   if(arr.rate>0&&!scope.length&&(!verb||verb.k==='show')&&!('label' in arr)){ scope.push({k:'stars',v:arr.rate,say:arr.rate+' star'+(arr.rate===1?'':'s')}); delete arr.rate; } // "show me the 5 stars", "5 stars" with nothing named: the photos with five stars (never "on which photos?")
   if(sg&&('orderBy' in arr)&&(arr.orderBy==null||sg.steps.some(x=>x.op==='order'&&!x.within))) delete arr.orderBy; // sort by focal length: SIG's order
   if(!S&&verb&&verb.k==='keep'&&(arr.each===true||arr.bv)){ verb={k:'best',n:null}; arr.each=true; }
+  if(!S&&verb&&verb.k==='best'&&verb.n!=null&&!toks.some(t=>t.t==='verb'&&t.k==='keep')&&toks.some(t=>t.t==='verb'&&t.k==='show')){ try{ Object.defineProperty(verb,'said',{value:'show',enumerable:false}); }catch(_){} if(!('orderBy' in arr)&&!arr.view) arr.orderBy='sharp'; } // "show me the best 10": the ten, best first; never a keep the ask didn't name (live91)
   if(!S&&verb&&verb.k==='best'&&toks.some(t=>t.t==='verb'&&t.k==='keep')) try{ Object.defineProperty(verb,'said',{value:'keep',enumerable:false}); }catch(_){} // a keep the ask names, beside a view ("keep the best two, side by side"): still a keep // keep the bursts: the best of each burst, never every frame (live-check grouping)
   const A2={}; for(const k of ['each','edge','groupBy','orderBy','tie','mark','mode','lock','canvas','view','bv','rate','label','bands']) if(k in arr) A2[k]=arr[k]; // one key order, so a statement reads back equal
   if(A2.each&&verb&&verb.k==='best'&&verb.n===1) verb.n=null;
@@ -1668,11 +1671,11 @@ function plan(st,items,ctx){
   if(st.count&&v.k==='show'&&st.scope.length&&st.scope.every(c=>['keep','dec','stars','mark','rowkept','seen'].includes(c.k))&&!Object.keys(A).length&&!r.sig){ const say=n+' '+(n===1?'photo':'photos')+' · '+who; return {ok:false,done:true,why:say,ops:[],undo:[],n,report:say}; } // how many did I keep: answered on the line, nothing filtered, no undo step (motion q01)
   if(v.k==='show'&&A.view&&!st.scope.length&&!(st.arr&&(st.arr.edge||st.arr.each==='row'))) return plus({ok:true,why:'',ops:[],undo:[],n,report:''}); // "slideshow of these": the view alone, on what shows
   if(v.k==='show') return plus(st.scope.length||(st.arr&&(st.arr.edge||st.arr.each==='row'))||(r.sig&&r.sig.narrow)?{ok:true,why:'',ops:[{op:'view',ids:r.ids}],undo:[{op:'view',restore:true}],n,report:'show '+[st.scope.length?who:'',r.sig&&r.sig.narrow?r.sig.short:'',st.arr&&st.arr.edge?edgeSay(st.arr.edge):'',st.arr&&st.arr.each==='row'?'first pass':''].filter(Boolean).join(', ')+' · '+photos(n)}:{ok:true,why:'',ops:[],undo:[],n,report:''});
-  if(v.k==='best'&&A.view&&!v.said) return plus({ok:true,why:'',ops:[{op:'view',ids:r.ids}],undo:[{op:'view',restore:true}],n,report:'show '+(v.n?'the best '+v.n:'the best')+(r.sig&&r.sig.short?' · '+r.sig.short:'')+' · '+photos(n)}); // "compare the best two side by side": a look, never a keep the ask didn't name (live91 mine-27)
+  if(v.k==='best'&&(A.view&&!v.said||v.said==='show')) return plus({ok:true,why:'',ops:[{op:'view',ids:r.ids}],undo:[{op:'view',restore:true}],n,report:'show '+(v.n?'the best '+v.n:'the best')+(r.sig&&r.sig.short?' · '+r.sig.short:'')+' · '+photos(n)}); // "compare the best two side by side": a look, never a keep the ask didn't name (live91 mine-27)
   if(v.k==='keep'||v.k==='best'||v.k==='drop'){ const want=v.k!=='drop', cand=r.set.filter(it=>!!it.kept!==want);
     // a hand decision wins (live-check ask-ship as44, as45): a keep leaves the photos rejected by hand unless the rejects are named; a reject
     // of all of a set ("mark all dancing photos rejects") leaves the ones kept by hand, even when they are all of it (ask-ship 18d35d2f as44)
-    const named=st.scope.some(c=>!c.not&&((c.k==='dec'&&c.v==='out')||(c.k==='keep'&&c.v===true))), hand=it=>!named&&(want?it.mark==='out':!!(st.bulk&&v.rej&&it.kept)), held=cand.filter(hand).length, ids=cand.filter(it=>!hand(it)).map(it=>it.id), left=held?' · '+held+(want?' you rejected':' kept by hand')+' left as '+(held===1?'it is':'they are'):'';
+    const named=st.scope.some(c=>!c.not&&((c.k==='dec'&&c.v==='out')||(c.k==='keep'&&c.v===true))), hand=it=>!named&&(want?it.mark==='out'||!!it.rmd:!!(st.bulk&&v.rej&&it.kept)), held=cand.filter(hand).length, ids=cand.filter(it=>!hand(it)).map(it=>it.id), left=held?' · '+held+(want?' you rejected':' kept by hand')+' left as '+(held===1?'it is':'they are'):'';
     if(!ids.length) return no((want?'already kept':'none of these are kept')+left);
     return plus({ok:true,why:'',ops:[{op:want?'keep':'unkeep',ids}],undo:[{op:want?'unkeep':'keep',ids}],n:ids.length,
       report:who+' · '+(v.k==='best'?(v.n?'keep the best '+v.n:st.arr&&st.arr.each==='row'?'keep the best of each row':'keep the sharpest of each burst'):want?'keep':'un-keep')+' · '+photos(ids.length)+left}); }
@@ -1838,6 +1841,8 @@ function stackChain(text,items,ctx){
   const parts=String(text).split(/\s*;\s*|\s*,?\s+then\s+|\s*\.\s+/).map(q=>q.toLowerCase().replace(/[!?.,]+/g,' ').split(/\s+/).map(w=>w in STK_FIX?STK_FIX[w]:w).filter(Boolean).join(' ')).filter(Boolean);
   if(!parts.length) return null;
   const photosIn=gs=>gs.reduce((s,g)=>s+g.length,0), ops=[], undo=[], rep=[]; let list=null, opened=null, answer=null;
+  // a follow-up on a stack ask ("the bursts", then "just the first five"): the page names the ask before (ctx.lastAsk); its stacks are the list (live-check grp-25, grp-26)
+  if(ctx&&ctx.lastAsk&&!ctx._stkPrev){ const K=stackChain(ctx.lastAsk,items,Object.assign({},ctx,{_stkPrev:true,view:null})); if(K&&!K.fail&&K.plan&&K.plan.ok&&K.list) list=K.list; }
   const big=()=>L.slice().sort((a,b)=>b.length-a.length||(a[0].date||0)-(b[0].date||0));
   const nth=(gs,n)=>n<0?gs[gs.length-1]:gs[n-1];
   const open=g=>{ const i=ops.findIndex(o=>o.op==='stack1'&&o.v==='open'); const o={op:'stack1',v:'open',ids:[g[0].id]}; if(i>=0){ ops[i]=o; const j=rep.findIndex(x=>/ open$/.test(x)); if(j>=0) rep.splice(j,1); } else { ops.push(o); undo.unshift({op:'stack1',restore:true}); } opened=g; rep.push(stackSay(g)+' open'); };
@@ -1862,7 +1867,7 @@ function stackChain(text,items,ctx){
   if(answer&&!ops.length) one.plan={ok:false,done:true,why:answer,ops:[],undo:[],n:0,report:answer};
   else if(answer) return null;
   else one.plan={ok:true,why:'',ops,undo,n:ops.some(o=>o.op==='view')?ops.find(o=>o.op==='view').ids.length:photosIn(list||L),report:rep.join(' · ')};
-  one.segs=[{st:one.st,plan:one.plan}]; return one; }
+  one.segs=[{st:one.st,plan:one.plan}]; if(list) Object.defineProperty(one,'list',{value:list,enumerable:false}); return one; }
 function chain(text,items,ctx){
   if(S&&S.chain) return S.chain(text,items,ctx||context(items),{parse,resolve,matches,chipText,dayOf,dateOf}); // a surface whose steps fold its own way (Edit: looks)
   ctx=ctx||context(items); if(!S){ const V=burstChain(text,items,ctx); if(V) return V; } if(!S){ const K=stackChain(text,items,ctx); if(K&&K.fail){ const P=parse(text,ctx); return {parts:[text],Ps:[P],steps:[],segs:[],skipped:[],st:P.st,plan:{ok:false,why:K.fail,ops:[],undo:[],n:0,report:''}}; } if(K) return K; }
@@ -1888,6 +1893,8 @@ function chain(text,items,ctx){
   let work=items.map(it=>Object.assign({},it)), cur=ctx.view||null; const hist=[], kept0=new Map(items.map(it=>[it.id,!!it.kept])), mark0=new Map(items.map(it=>[it.id,it.mark||null])), arr={}, rng=[], AO=['group','order','mark','mode','lock','tv','bursts'];
   let view=null, viewOp='view', n=0; const carried=[], cvs=[], cvSaid=[], reports=[], fail=(k,why)=>{ one.plan={ok:false,why:(segs.length>1?'step '+(segs[k].idx[0]+1)+': ':'')+why,ops:[],undo:[],n:0,report:''}; return one; };
   for(let k=0;k<segs.length;k++){ const S=segs[k], st=statement(S.toks), all=!!S.but||st.scope.some(c=>c.k==='where'&&c.v==='all'&&!c.not);
+    // "not the blurry ones but keep the tower": after a step that decides nothing, "but keep …" keeps those in what shows (more of the view), never a keep (live91 hard-8)
+    const addTo=!S.but?false:k>0&&st.verb&&st.verb.k==='keep'&&!segs.slice(0,k).some(g=>g.toks.some(t=>t.t==='verb'&&CHANGE(t))); if(addTo) st.verb={k:'show'}; const v0=addTo?(view||(cur?[...cur]:null)):null;
     let base=work, c2=Object.assign({},ctx,{view:null,rest:null});
     if(S.rest){ let h=null; for(let j=hist.length-1;j>=0&&!h;j--){ const H=hist[j]; for(const [from,out] of [[H.found,H.set],[H.base||new Set(work.map(it=>it.id)),H.found]]){ const r=[...from].filter(id=>!out.has(id)); if(r.length){ h=new Set(r); break; } } } // the rest of what the step found (best 2 of these: the others), else of what it looked at
       if(!h&&cur) h=new Set(work.filter(it=>!cur.has(it.id)).map(it=>it.id)); if(!h) return fail(k,REST_WHY); c2.rest=h; }
@@ -1899,6 +1906,7 @@ function chain(text,items,ctx){
     const pool=c2.view?base.filter(it=>c2.view.has(it.id)):base, set=new Set(st.scope.length||(st.arr&&(st.arr.edge||st.arr.each))||(st.verb&&st.verb.k==='best')?resolve(st,pool,c2).ids:pool.map(it=>it.id));
     for(const o of p.ops){ if(o.op==='view'||o.op==='select'||o.op==='narrow'){ view=o.ids.slice(); viewOp=o.op; } else if(o.op==='lookBy'||o.op==='look') carried.push(o); /* a look step (Pick's goes to Edit, Skim's lookBy) rides through */ else if(o.op==='markAs') o.ids.forEach(id=>{ const it=work.find(x=>x.id===id); if(it) it.mark=o.v; }); else if(o.op==='keep'||o.op==='unkeep'){ const want=o.op==='keep'; o.ids.forEach(id=>{ const it=work.find(x=>x.id===id); if(it) it.kept=want; }); } else if(o.op==='range') rng.push(o); else if(CVO.includes(o.op)) cvs.push(o); else if(AO.includes(o.op)) arr[o.op]=o; } if(p.canvasSay) cvSaid.push(...p.canvasSay);
     const found=st.scope.length?new Set(pool.filter(it=>matches(it,st.scope,c2)).map(it=>it.id)):new Set(pool.map(it=>it.id));
+    if(addTo&&v0&&view){ const u=new Set(v0.concat(view)); view=work.filter(it=>u.has(it.id)).map(it=>it.id); set.clear(); view.forEach(id=>set.add(id)); p=Object.assign({},p,{n:view.length,report:String(p.report||'').replace(/^show /,'and ').replace(/ · \d+ photos?$/,'')+' · '+view.length+(view.length===1?' photo':' photos')}); }
     hist.push({base:cur&&!all?new Set(cur):null,found,set}); cur=set; n=p.n; if(p.report) reports.push(p.report);
     S.idx.forEach(i=>one.steps[i]={q:parts[i],st:Ps[i].st,say:clauseSay(Ps[i].st,i>0||!!ctx.view)}); one.steps[S.idx[S.idx.length-1]].n=p.n; one.segs.push({st,plan:p}); }
   // one plan from the steps

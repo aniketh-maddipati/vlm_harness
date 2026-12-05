@@ -31,7 +31,7 @@ eq('keep the best two: still a keep',ids(run('keep the best two',items),'keep').
 // live91 hard-8: "but keep …" is an exception on the whole shoot, "even if soft" a concession, never a filter
 { const it=items.map(o=>({...o,kept:true})); const c=run('drop the dark ones but keep the sharp ones even if dark',it);
   eq('drop the dark ones but keep the sharp ones even if dark: the dark ones un-kept except the sharp two, which stay kept',[c.plan.ok,ids(c,'unkeep')],[true,['p2','p3','p4','p5']]); }
-{ const c=run('not the dark ones but keep the sharp ones',items); eq('not the dark ones but keep the sharp ones: the sharp ones of the whole shoot, not dark ∩ sharp',[c.plan.ok,ids(c,'keep')],[true,['p0','p1']]); }
+{ const c=run('not the dark ones but keep the sharp ones',items); eq('not the dark ones but keep the sharp ones: what shows is the bright ones and the sharp ones of the whole shoot; nothing kept (live91 18d35d2f)',[c.plan.ok,ids(c,'view'),c.plan.ops.some(o=>o.op==='keep'),c.plan.report],[true,['p0','p1','p6','p7','p8','p9'],false,'show not dark · 4 photos → and sharp · 6 photos']); }
 // live91 hard-20: "not eyes closed" drops the frames read as shut, never the ones with no eyes read
 { const it=Array.from({length:9},(_,i)=>({id:'b'+i,date:Date.UTC(2026,0,1,10,0,i),stack:Math.floor(i/3),sharp:[0.9,0.5,0.4,0.8,0.7,0.1,0.6,0.3,0.2][i],shut:i===0?true:i===1?false:null,sig:{},kept:false}));
   eq('best of each burst but not eyes closed: one per burst (3), the shut frame passed over',ids(run('best of each burst but not eyes closed',it),'keep'),['b1','b3','b6']);
@@ -51,4 +51,20 @@ eq('split by hour / group by hour / split into hours: rows at 1 h',['split by ho
   eq('are any of the night ones blurry? / are any sharp?',[run('are any of the night ones blurry?',it).plan.why,run('are any sharp?',it).plan.why],['yes · 4 of 6 are soft','yes · 2 of 10 are sharp']);
   eq('any lanterns? (no quality named): not answered here',run('any lanterns?',it).plan.done,undefined); }
 eq('rainy, snowy, foggy: never spelled into grainy or anything else',['the rainy ones','snowy','foggy shots'].map(q=>A.suggest(q,A.context(items))),[null,null,null]);
+// live91 on 18d35d2f: "show me" never decides or saves; for instagram is a Save only when the ask says save, export or send
+{ const ops=q=>run(q,items).plan.ops.map(o=>o.op+(o.by?':'+o.by:'')+(o.kind?':'+o.kind:'')+(o.as?':'+o.as:'')+(o.ids?'('+o.ids.length+')':''));
+  eq('show me teh best 10 for instagram / show me the best 3: those shown, best first; no keep, no Save',[ops('show me teh best 10 for instagram'),ops('show me the best 3')],[['view(10)','order:sharp'],['view(3)','order:sharp']]);
+  eq('show me the best 3: report says show',run('show me the best 3',items).plan.report.split(' · ')[0],'show the best 3');
+  eq('save / export / send the best 3 for instagram: the keep and the Save, said',['save the best 3 for instagram','export the best 3 to instagram','send the best 3 to insta'].map(ops),Array(3).fill(['keep(3)','export:instagram']));
+  eq('keep the best 3 for instagram: a keep, no Save',ops('keep the best 3 for instagram'),['keep(3)']);
+  eq('the night ones for instagram: shown, no Save',ops('the night ones for instagram'),['view(6)']);
+  eq('compare the best two side by side: still the view (no order added)',ops('compare the best two side by side'),['view(2)','tv:compare']); }
+{ const it=items.map((o,i)=>({...o,people:i%3===0})), ops=(q,v)=>run(q,it,v).plan.ops.map(o=>o.op+(o.kind?':'+o.kind:'')+(o.ids?'('+o.ids.length+')':''));
+  eq('compare these: side by side, on what shows (page)',[ops('compare these'),ops('compare these',['p1','p2'])],[['tv:compare'],['tv:compare']]);
+  eq('people one at a time: the people, one at a time',ops('people one at a time'),['view(4)','tv:strip']); }
+// full rerun on 18d35d2f: as45/h02 a hand R (rmd: set aside, never marked out) stays out of a bulk keep; hard-8 "but keep" after a filter is more of the view
+{ const it=items.map(o=>o.id==='p1'||o.id==='p2'?{...o,rmd:true}:o); const c=run('keep all night shots',it);
+  eq('keep all night shots: the 2 set aside by hand (R) stay out',[ids(c,'keep'),/2 you rejected left as they are/.test(c.plan.report)],[['p0','p3','p4','p5'],true]); }
+{ const it=items.map(o=>({...o,tags:o.id==='p3'||o.id==='p7'?['tower']:['street']})), c=run('not the blurry ones but keep the tower',it);
+  eq('not the blurry ones but keep the tower: the sharp ones and the tower shown; nothing kept',[ids(c,'view'),c.plan.ops.map(o=>o.op)],[['p0','p1','p3','p7'],['view']]); }
 console.log(bad?bad+' FAILED':'all ok'); if(bad) process.exitCode=1;
