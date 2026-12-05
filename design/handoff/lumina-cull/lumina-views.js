@@ -394,7 +394,7 @@
       // was before the first view, never the view's result ("just the soft" after a sort, "flip it", "all of them", a second sort replacing the first)
       const live = this.vwCur ? this.vwCur() : null, st = this.cvNow ? this.cvNow() : null, shown = live && live.base && live.base.shown ? live.base.shown.slice() : this.layout().cells.filter(c => !(this.cvDim && this.cvDim(c.id))).flatMap(c => { const g = G[(B[c.id] || {}).gid]; return c.t === 'stack' && g ? g.frames.map(f => f.id) : [c.id]; });
       const sel = Object.keys(s.sel || {}).filter(id => s.sel[id] && B[id]), cur = this.curCell && this.curCell(), cg = cur && B[cur.id] && G[B[cur.id].gid];
-      const these = sel.length ? sel : cg && cg.frames.length > 1 ? cg.frames.map(f => f.id) : [], row = cur && d.R[cur.ri], here = row ? row.ids.slice() : [];
+      const these = sel.length ? sel : live && live.base && live.base.these && live.base.these.length ? live.base.these.slice() : cg && cg.frames.length > 1 ? cg.frames.map(f => f.id) : [], row = cur && d.R[cur.ri], here = row ? row.ids.slice() : [];
       const photos = d.order.map(id => { const p = B[id], a = AI.get(id) || {}, j = C.get(id) || null, g = G[p.gid], t = Date.parse((p.date10 || '1970-01-01') + 'T' + (p.sec || '00:00:00')), r = d.R[p.mi];
         const words = j && LA && LA.judgeWords ? LA.judgeWords(j).filter(w => !w.on).map(w => w.t) : [];
         const sc = LA && LA.pickScore ? LA.pickScore({ ...a, ...(j ? { focus: j.focus, hi: j.hi, shut: j.shut, subSharp: j.s, expo: j.expo } : {}) }) : null;
@@ -406,7 +406,7 @@
     // with the overlays. One undo entry holds the arrangement and the elements as they were; esc takes the view away in one press.
     vwRender(spec) { const s = this.state; if (s.view !== 'cull' || !this.data.order.length) return { ok: false, why: 'views are on Sort' }; if (!shipped(spec)) return { ok: false, why: 'that view is not in this build yet', said: ['that view is not in this build yet'] }; if (s.tv) this.tvClose(true);
       const W = this.vwWorld(), plan = compile(spec, W); this._vwW = new Map(W.photos.map(p => [String(p.id), p])); if (plan.empty) { this.say(plan.say); return { ok: false, why: plan.say, said: [plan.say] }; }
-      const prev = { cv: s.cv || null, els: s.els || null, unf: !!s.unf, sel: s.sel || {}, shown: W.shown.slice() }, tag = 'vw' + (++this._vwN || (this._vwN = 1)), L = plan.layout, EL = (s.els || []).filter(e => !String(e.id).startsWith('vw-'));
+      const prev = { cv: s.cv || { steps: [{ label: '', ids: null, by: null }], at: 0 }, els: s.els || null, unf: !!s.unf, sel: s.sel || {}, shown: W.shown.slice(), these: W.these.slice() }   /* cv: home spelled out, never null (⌘Z rebuilds the rows from it; null rebuilt the view's) */, tag = 'vw' + (++this._vwN || (this._vwN = 1)), L = plan.layout, EL = (s.els || []).filter(e => !String(e.id).startsWith('vw-'));
       const lab = describe(plan.spec), arranged = L !== 'compare' && L !== 'big';
       const live = this.vwCur(), base = live ? live.base : prev; if (live && live.arranged && !arranged) { const st0 = this.cvNow && this.cvNow(); if (st0 && st0._vw) this.cvGo(-1, true, true); }
       let ok = true; const els = [];
@@ -419,7 +419,8 @@
       else if (bands) ok = this.cvArrange({ bands: bands.map(x => ({ name: x.name, ids: x.ids, loud: true })), label: lab });
       else ok = this.cvArrange(!flat ? { ids: plan.ids, label: lab } : { ids: plan.ids, groupBy: 'none', orderBy: 'sharp', label: lab });
       let step = null; if (ok && arranged) { const c = this._cvP || this.state.cv; step = c && c.steps[c.at]; if (step) { Object.defineProperty(step, '_vw', { value: tag, configurable: true }); Object.defineProperty(step, '_vwOrd', { value: !bands, configurable: true });
-        const B = step.bands, last = B && B[B.length - 1], off = {}; (bands || []).forEach((x, k) => { if (x.fold && B && B[k]) off[k] = true; }); if (last && last.rest) { last.name = 'set aside'; last.loud = true; off[B.length - 1] = true; }   /* loud in its quiet grey: seen at a glance, read as the rest */ if (Object.keys(off).length) { step.bandOff = { ...(step.bandOff || {}), ...off }; this.cvSet(this.state.cv, true); } } }
+        const B = step.bands, last = B && B[B.length - 1], off = {}; (bands || []).forEach((x, k) => { if (x.fold && B && B[k]) off[k] = true; }); if (last && last.rest) { last.name = 'set aside'; last.loud = true; off[B.length - 1] = true; }   /* loud in its quiet grey: seen at a glance, read as the rest */ if (Object.keys(off).length) { step.bandOff = { ...(step.bandOff || {}), ...off }; this.cvSet(this.state.cv, true); }
+        if (step._z0) this.setState({ tsz: step._z0.tsz });   /* the hand's zoom stays: zoom-to-answer leaves a view at the tile size it was asked at */ } }
       if (!ok) { const why = 'that view does not fit here'; this.say(why); return { ok: false, why, said: [why] }; }
       if (bands) bands.slice(0, LIMIT.sections).forEach((x, k) => { if (x.span && !String(x.name).includes(x.span)) els.push({ op: 'el', kind: 'pill', id: 'vw-n' + k, tag, at: 'band:' + k, text: x.span }); });
       else if (flat && plan.aside && arranged) els.push({ op: 'el', kind: 'pill', id: 'vw-aside', tag, at: 'row:' + plan.ids[0], text: plan.aside + ' set aside · esc brings them back' });
@@ -441,6 +442,8 @@
     vwGo(a) { const q = a && a.q; if (!q) return false; const s = this.state; if (s.view !== 'cull' || !this.data.order.length || s.large) return false;
       if (/^\s*(back|go back|step back|take it away|never mind)\s*[.!]?\s*$/i.test(q) && this.vwCur() && this.vwEsc()) { this._askLast = q.trim(); if (this.askHAdd) this.askHAdd(this._askLast); if (this.askUse) this.askUse(); this.setState({ ask: { q: '', done: { vw: true, crumbs: [], k: 0, n: 0, fin: true, report: 'view taken away · the canvas as it was', st: null, plan: null, u: Math.min(100, this.state.undo.length) } } }, () => this.askMin && this.askMin()); return true; }   /* the view goes whole (its pills, stacks, selection), not just the arrangement step */
       const W = this.vwWorld(), r = fromText(q, { these: W.these, last: (this.vwCur() || {}).spec || null }); if (!r) return false;
+      // photos picked by hand (2 or more) are what a sort with no scope of its own sorts: "people vs details vs venue" after shift-clicking 40
+      if (!r.follow && Object.keys(s.sel || {}).filter(id => s.sel[id]).length >= 2) { if (r.spec && r.spec.on == null) r.spec.on = 'these'; if (r.specs) r.specs.forEach(x => { if (x.on == null) x.on = 'these'; }); }
       const fin = rep => { this._askLast = q.trim(); if (this.askHAdd) this.askHAdd(this._askLast); if (this.askUse) this.askUse(); const el = this.askRef && this.askRef.current; if (el && document.activeElement === el) el.blur();
         this.setState({ ask: { q: '', done: { vw: true, crumbs: [], k: 0, n: 0, fin: true, report: rep, st: null, plan: null, u: Math.min(100, this.state.undo.length + 1) } } }, () => this.askMin && this.askMin()); };
       if (r.ask) { const res = this.cvOp({ op: 'el', kind: 'ask', id: 'vw-ask', q: r.ask, choices: r.choices, then: Object.fromEntries(r.specs.map((x, i) => [String(i), [{ op: 'vw', spec: x }]])) }); fin(res && res.ok !== false ? r.ask : (res && res.why) || r.ask); return true; }
