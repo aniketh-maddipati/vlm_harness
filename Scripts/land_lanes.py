@@ -15,11 +15,12 @@ is under one short lock.
 
 Lanes, by file (the same in land.sh, land_batch.py and verify.py; Tests/loop/land_lanes_test.py holds them):
   video   design/handoff/lumina-skim, Lumina/Sets/Video, Skim*.swift, Skim's page copies in Lumina/Sets/Web,
-          Tests/web/skim-* (with its helpers skim-export / skim-layout), Skim's scripts and xcconfig
+          Tests/web/skim-* (with its helpers skim-export / skim-layout), Skim's scripts and xcconfig, LuminaLogicTests/Skim*
   stills  design/handoff/lumina-cull and lumina-ingest, their copies in Lumina/Sets/Web, every other Tests/web suite,
-          Tests/core
-  none    docs (but TRUST.md, which every gate's trust_check reads), Tools (but the probe), Markdown
-  both    everything else: native Swift, plumbing.js, support.js, vendor, Scripts, SetsOffline, TRUST.md, entitlements,
+          Tests/core, the Swift a web suite reads (SetsTourRunner, SetsAskRunner, SetsRootView)
+  none    docs (but TRUST.md, which every gate's trust_check reads), Tools (but the probe), Markdown, native Swift
+          (Lumina/**/*.swift), its XCTests and Tests/linux-swift: no web suite reads them; verify.py's XCTest checks them
+  both    everything else: plumbing.js, support.js, vendor, Scripts, SetsOffline, TRUST.md, entitlements, the probe,
           the shared test helpers (lib.mjs, mini-xml.mjs, webkit-server, fixtures)
 Suites: skim-* are video; every other suite (and every design fixture) is stills.
 """
@@ -33,21 +34,47 @@ ORDER = (STILLS, VIDEO)                  # lock order: a landing in both lanes t
 # fnmatch's `*` crosses `/`. Checked in this order: shared, video, stills, no lane; anything else is shared.
 SHARED_FILES = ["Tests/web/lib.mjs", "Tests/web/mini-xml.mjs", "Tests/web/webkit*", "Tests/web/fixtures/*",
                 "Lumina/Sets/Web/plumbing.js", "Lumina/Sets/Web/support.js", "Lumina/Sets/Web/react*",
-                "design/handoff/vendor/*", "Tools/LuminaProbe/*", "docs/release/TRUST.md"]
+                "design/handoff/vendor/*", "Tools/LuminaProbe/*", "docs/release/TRUST.md",
+                "Lumina/Sets/Core/SetsOffline.swift"]          # the page's offline layers: webkit.py reads them
 VIDEO_FILES = ["design/handoff/lumina-skim/*", "Lumina/Sets/Video/*", "Lumina/*Skim*.swift", "Lumina/Sets/Web/Lumina Skim *",
                "Lumina/Sets/Web/lumina-video-*", "Lumina/Sets/Web/skim*", "Tests/web/skim-*", "Config/Skim.xcconfig",
                "Scripts/dev-skim.sh", "Scripts/build-skim-preview.py", "Scripts/skim-*", "Tests/probe/scenarios/skim-*",
-               "Tests/probe/scenarios/video-*"]
+               "Tests/probe/scenarios/video-*", "LuminaLogicTests/Skim*"]
 STILLS_FILES = ["design/handoff/lumina-cull/*", "design/handoff/lumina-ingest/*", "Lumina/Sets/Web/Lumina Sets *",
                 "Lumina/Sets/Web/Lumina Edit *", "Lumina/Sets/Web/Lumina Ingest *", "Lumina/Sets/Web/lumina-*",
-                "Tests/web/*", "Tests/core/*"]
-NO_LANE = ["docs/*", "Tools/*", "*.md"]
+                "Tests/web/*", "Tests/core/*",
+                "Lumina/Sets/SetsTourRunner.swift", "Lumina/Sets/SetsAskRunner.swift",   # select stills-tour / ask-runner
+                "Lumina/Sets/SetsRootView.swift"]                                         # stills-tour reads it
+# Native Swift and its XCTests (but Skim's) select no web suite: no lane for the web gate; verify.py's XCTest classes
+# after the landing are their check (coordinator 2026-12-04).
+NO_LANE = ["docs/*", "Tools/*", "*.md", "Lumina/*.swift", "LuminaLogicTests/*", "Tests/linux-swift/*"]
 
 
-def lanes_of_file(f):
-    """→ frozenset of the lanes one path takes."""
+HANDOFF = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "design/handoff")
+
+
+def web_source_lane(f, files=()):
+    """A page copy in Lumina/Sets/Web takes its source's lane: in design/handoff/lumina-skim only → video (lumina-cut.js
+    matched the stills pattern lumina-*), in lumina-cull or lumina-ingest only → stills; else None (the patterns decide).
+    The source is looked for in this checkout and among `files` (a new page file lands with its source)."""
+    if not f.startswith("Lumina/Sets/Web/") or "/" in f[len("Lumina/Sets/Web/"):]:
+        return None
+    b = f[len("Lumina/Sets/Web/"):]
+    has = lambda d: f"design/handoff/{d}/{b}" in files or os.path.exists(os.path.join(HANDOFF, d, b))
+    skim = has("lumina-skim")
+    stills = has("lumina-cull") or has("lumina-ingest")
+    if skim != stills:
+        return frozenset((VIDEO,)) if skim else frozenset((STILLS,))
+    return None
+
+
+def lanes_of_file(f, files=()):
+    """→ frozenset of the lanes one path takes (files: the change's other paths, for a Web copy's new source)."""
     if any(fnmatch.fnmatch(f, p) for p in SHARED_FILES):
         return BOTH
+    src = web_source_lane(f, files)
+    if src is not None:
+        return src
     if any(fnmatch.fnmatch(f, p) for p in VIDEO_FILES):
         return frozenset((VIDEO,))
     if any(fnmatch.fnmatch(f, p) for p in STILLS_FILES):
@@ -58,9 +85,10 @@ def lanes_of_file(f):
 
 
 def lanes_of(files):
-    out = set()
+    out, files = set(), list(files)
+    every = frozenset(files)
     for f in files:
-        out |= lanes_of_file(f)
+        out |= lanes_of_file(f, every)
     return frozenset(out)
 
 
