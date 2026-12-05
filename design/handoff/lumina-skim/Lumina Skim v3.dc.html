@@ -1866,13 +1866,30 @@ class Component extends DCLogic {
       this.olHv = s ? {k, p, f:s, prov:true} : null; this.olPainted = null; this.olPaint(); if (s) this.olMark('first'); }
     this.prBusy = this.prState === 'download' && !pr.hist.length ? 'Getting the outliner ready (the first time only)…' : 'Outlining…'; this.prWhy = '';
     this.setState(x => ({tick:(x.tick || 0) + 1}));
-    Promise.resolve().then(() => api.prompt(Component.prKey(k), j.b64, pts, pr.stroke)).then(f => f, () => null).then(f => {
+    // Asked quick: the Mac answers before it snaps the edge (marked quick), drawn at once; the same clicks asked again
+    // snap that outline's edge, which replaces it in place (no second ⌘Z step).
+    Promise.resolve().then(() => api.prompt(Component.prKey(k), j.b64, pts, pr.stroke, true)).then(f => f, () => null).then(f => {
       if (seq !== this.prSeq || this.olPr !== pr) return;
       this.prBusy = ''; this.olHv = null;
       if (!f || !Array.isArray(f.outline) || !f.outline.length) { this.prWhy = 'nothing to outline there'; this.olPainted = null; this.olPaint(); return this.setState(x => ({tick:(x.tick || 0) + 1})); }
       if (this.prState === 'download') this.prState = 'ready';
-      if (!pr.hist.length && !pr.stroke) this.hvPut(k, p, f);
-      pr.pts = pts; pr.hist.push({...f, n:pts.length}); this.prShow(pr, f, before);
+      const quick = f.quick === true;
+      if (!quick && !pr.hist.length && !pr.stroke) this.hvPut(k, p, f);
+      pr.pts = pts; pr.hist.push({...f, n:pts.length}); this.prShow(pr, f, before, quick);
+      if (quick) this.prRefine(api, pr, k, j.b64, pts, seq, p);
+    });
+  }
+  prRefine(api, pr, k, b64, pts, seq, p) {
+    const first = !pr.stroke && pr.hist.length === 1, h = pr.hist[pr.hist.length - 1];
+    Promise.resolve().then(() => api.prompt(Component.prKey(k), b64, pts, pr.stroke)).then(f => f, () => null).then(f => {
+      if (seq !== this.prSeq || this.olPr !== pr || pr.hist[pr.hist.length - 1] !== h || !f || !Array.isArray(f.outline) || !f.outline.length) return;
+      pr.hist[pr.hist.length - 1] = {...f, n:h.n}; if (first) this.hvPut(k, p, f);
+      const m = this.olMap, now = m && m.get(k), old = Array.isArray(now) ? now.find(s => s.id === 'pick') : null, pick = {...f, id:'pick'};
+      if (Array.isArray(now)) m.set(k, now.filter(s => s.id !== 'pick').concat(pick));
+      // the ⌘Z step that drew the quick outline redoes the snapped one
+      const u = this.state.undo, last = u && u[u.length - 1];
+      if (old && last && last.k === 'ol' && last.next && last.next.pick === old) { last.next.pick = pick; if (last.next.pr && last.next.pr.hist.length) last.next.pr.hist[last.next.pr.hist.length - 1] = pr.hist[pr.hist.length - 1]; }
+      this.olPainted = null; this.olPaint(); this.olMark('refined');
     });
   }
   // Pointing (clicks on, nothing outlined): once the pointer rests, the Mac outlines what is under it, the newest
@@ -2048,11 +2065,11 @@ class Component extends DCLogic {
   }
   // The outline on the frame changed (a click, a stroke, a line drawn): drawn, one ⌘Z step from `before`, and the
   // follow of the old outline let go, so the new one is followed.
-  prShow(pr, f, before) {
+  prShow(pr, f, before, quick) {
     const st = this.state, m = this.olMap || (this.olMap = new Map()), now = m.get(pr.k), list = Array.isArray(now) ? now.filter(s => s.id !== 'pick') : [];
     m.set(pr.k, list.concat({...f, id:'pick'})); this.olPainted = null; this.olHv = null;
     this.folReset(this.byId && this.byId[st.cur]);
-    this.setState({olSel:{...(st.olSel || {}), [st.cur]:['pick']}}, () => { this.olPaint(); this.olMark('first'); this.olMark('refined'); if (before) this.olStep(before, 'outline'); this.prAutoSoon(); });
+    this.setState({olSel:{...(st.olSel || {}), [st.cur]:['pick']}}, () => { this.olPaint(); this.olMark('first'); if (!quick) this.olMark('refined'); if (before) this.olStep(before, 'outline'); this.prAutoSoon(); });
   }
   // Following starts by itself a moment after a pick (a click, a stroke or a fix restarts the wait, so a second click
   // in quick succession is followed once); ⏎ starts it at once. A changed outline is followed again.

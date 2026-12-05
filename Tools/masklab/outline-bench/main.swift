@@ -48,9 +48,12 @@ func pct(_ v: [Double], _ p: Double) -> Double {
     let s = v.sorted(); return s[min(s.count - 1, Int((Double(s.count - 1) * p).rounded()))]
 }
 
-func summary(_ v: [Double]) -> [String: Any] {
-    ["n": v.count, "p50": (pct(v, 0.5) * 10).rounded() / 10, "p95": (pct(v, 0.95) * 10).rounded() / 10,
-     "mean": v.isEmpty ? 0 : ((v.reduce(0, +) / Double(v.count)) * 10).rounded() / 10]
+func summary(_ v: [Double], fine: Bool = false) -> [String: Any] {
+    // times to 0.1 ms; an IoU (`fine`) to 0.001, with its worst 5 % (p05) and its least
+    let q = fine ? 1000.0 : 10.0, r = { ($0 * q).rounded() / q }
+    var s: [String: Any] = ["n": v.count, "p50": r(pct(v, 0.5)), "p95": r(pct(v, 0.95)), "mean": v.isEmpty ? 0 : r(v.reduce(0, +) / Double(v.count))]
+    if fine { s["p05"] = r(pct(v, 0.05)); s["min"] = r(v.min() ?? .nan) }
+    return s
 }
 
 func load(_ path: String) throws -> (AVURLAsset, AVAssetTrack, CGSize, Double, Double) {
@@ -206,14 +209,33 @@ func click(_ a: [String]) throws {
             _ = try wait { await SkimPrompt.outline(key: key, frame: b64, points: [SkimFollow.PromptPoint(x: p.x, y: p.y, include: true),
                                                                                    SkimFollow.PromptPoint(x: min(1, p.x + 0.02), y: min(1, p.y + 0.02), include: true)]) }
             put("app.secondClick", ms(t0))
+            // The click as the page now asks it: quick (no edge snap), then the same clicks again to snap that one.
+            let key2 = "bench-q-\(i)-\(UUID().uuidString.prefix(6))", one = [SkimFollow.PromptPoint(x: p.x, y: p.y, include: true)]
+            t0 = ContinuousClock.now
+            _ = try wait { await SkimPrompt.outline(key: key2, frame: b64, points: one, quick: true) }
+            put("app.quickClick", ms(t0))
+            t0 = ContinuousClock.now
+            _ = try wait { await SkimPrompt.outline(key: key2, frame: b64, points: one) }
+            put("app.snapAfterQuick", ms(t0))
+            let two = one + [SkimFollow.PromptPoint(x: min(1, p.x + 0.02), y: min(1, p.y + 0.02), include: true)]
+            t0 = ContinuousClock.now
+            _ = try wait { await SkimPrompt.outline(key: key2, frame: b64, points: two, quick: true) }
+            put("app.secondQuick", ms(t0))
+            t0 = ContinuousClock.now
+            _ = try wait { await SkimPrompt.outline(key: key2, frame: b64, points: two) }
+            put("app.secondSnap", ms(t0))
             FileHandle.standardError.write(Data("\(URL(fileURLWithPath: path).lastPathComponent) t=\(String(format: "%.1f", t)) done\n".utf8))
         }
     }
     var sum: [String: Any] = [:]
-    for (k, v) in col { sum[k] = summary(v) }
+    for (k, v) in col { sum[k] = summary(v, fine: k.hasSuffix("iou")) }
     try JSONSerialization.data(withJSONObject: ["summary": sum, "rows": rows, "clips": clips], options: [.prettyPrinted, .sortedKeys])
         .write(to: URL(fileURLWithPath: out))
-    for k in col.keys.sorted() { let s = summary(col[k]!); print(String(format: "%-24@ p50 %7.1f  p95 %7.1f  n %d", k as NSString, s["p50"] as! Double, s["p95"] as! Double, s["n"] as! Int)) }
+    for k in col.keys.sorted() {
+        let f = k.hasSuffix("iou"), s = summary(col[k]!, fine: f)
+        print(String(format: f ? "%-24@ p50 %7.3f  p95 %7.3f  n %d  p05 %.3f  min %.3f" : "%-24@ p50 %7.1f  p95 %7.1f  n %d", k as NSString, s["p50"] as! Double, s["p95"] as! Double, s["n"] as! Int,
+                     (s["p05"] as? Double) ?? 0, (s["min"] as? Double) ?? 0))
+    }
 }
 
 func follow(_ a: [String]) throws {

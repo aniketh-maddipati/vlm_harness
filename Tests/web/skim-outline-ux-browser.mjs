@@ -32,7 +32,7 @@ const SHAPES = [{id:'subject', kind:'subject', score:0.9, area:0.1, box:[0.65, 0
 
 const b = await pw.chromium.launch({executablePath:process.env.CHROMIUM || undefined}), ctx = await b.newContext({viewport:{width:1440, height:900}}), errs = [];
 await ctx.addInitScript(shapes => {
-  window.__prompts = []; window.__track = []; window.__end = []; window.__matte = [];
+  window.__prompts = []; window.__snaps = []; window.__track = []; window.__end = []; window.__matte = [];
   const later = (v, ms) => new Promise(r => setTimeout(() => r(v), ms || 5));
   const disc = (cx, cy, r) => [Array.from({length:24}, (_, i) => [cx + r * Math.cos(i / 24 * 2 * Math.PI) * 9 / 16, cy + r * Math.sin(i / 24 * 2 * Math.PI)])];
   const frames = Array.from({length:48}, (_, k) => ({t:k / 24, box:[0.2, 0.3, 0.2, 0.4], held:true, sure:k >= 42 ? 'shaky' : 'sure', outline:disc(0.3, 0.5, 0.12)}));
@@ -40,10 +40,14 @@ await ctx.addInitScript(shapes => {
   window.lumina = {video:{
     masks:frame => later(/^\/9j\//.test(frame) ? shapes : null, 20),
     promptReady:() => later('ready'),
-    prompt:(key, frame, points, stroke) => {
-      window.__prompts.push({key, points:points.map(p => ({x:+p.x.toFixed(3), y:+p.y.toFixed(3), in:p.in})), at:performance.now()});
-      const c = points[0], r = Math.max(0.05, 0.12 - 0.04 * points.filter(p => !p.in).length);
-      return later({id:'pick', kind:'object', score:1, area:Math.PI * r * r * 9 / 16, box:[c.x - r * 9 / 16, c.y - r, r * 9 / 8, 2 * r], outline:disc(c.x, c.y, r)}, 40);
+    // As the Mac: asked quick, the outline before its edge is snapped (a little wider, marked quick) in 25 ms; the
+    // same clicks asked again snap it in 15 ms without asking Vision (logged apart, in __snaps).
+    prompt:(key, frame, points, stroke, quick) => {
+      const pts = points.map(p => ({x:+p.x.toFixed(3), y:+p.y.toFixed(3), in:p.in})), sig = key + JSON.stringify(pts);
+      const snap = !quick && window.__quick === sig; window.__quick = quick ? sig : null;
+      if (snap) window.__snaps.push({key, at:performance.now()}); else window.__prompts.push({key, points:pts, quick:!!quick, at:performance.now()});
+      const c = points[0], r = Math.max(0.05, 0.12 - 0.04 * points.filter(p => !p.in).length) + (quick ? 0.015 : 0);
+      return later({id:'pick', kind:'object', score:1, area:Math.PI * r * r * 9 / 16, box:[c.x - r * 9 / 16, c.y - r, r * 9 / 8, 2 * r], outline:disc(c.x, c.y, r), ...(quick ? {quick:true} : {})}, quick ? 25 : snap ? 15 : 40);
     },
     follow:() => later(null), followEnd:() => later(true),
     track:(id, path, start, t) => { window.__track.push({id, start, t}); return later(true); },
@@ -112,9 +116,10 @@ ok(prim.length === 1 && prim[0] === 'Save matte', 'one primary action, Save matt
 const words = await p.$$eval('[data-lumina="follow"] button:not(.lm-primary)', els => els.map(e => e.innerText + ':' + e.className));
 ok(words.length >= 1 && words.every(w => /:lm-quiet\b/.test(w)), 'the rest are quiet buttons: ' + JSON.stringify(words));
 ok(!(await p.$('[data-lumina="follow-say"]')), 'details folded');
+await shot('after-3-followed');
 await p.click('[data-lumina="outline-say"]');
 ok(await until(async () => /followed · every frame · in \d+% of the clip/.test(await p.evaluate(() => document.querySelector('[data-lumina="follow-say"]')?.innerText || '')), 10), 'details on a click');
-await shot('after-3-followed');
+await shot('after-3b-details-on-click');
 await p.click('[data-lumina="outline-say"]');
 
 // 5. ⇧-click takes away, and the new outline is followed
@@ -154,7 +159,15 @@ await until(async () => await pick() === 'true', 20);
 const m7 = await marks();
 ok(await pick() === 'true', 'a click with no pointing picks too');
 ok(m7.first >= 0 && m7.first <= 100, 'click → first outline (cached ahead, or Vision\'s shape standing in) ≤ 100 ms: ' + m7.first.toFixed(1) + ' ms');
-console.log('      click → refined (no pointing): ' + m7.refined.toFixed(1) + ' ms · prompts asked by the click: ' + ((await prompts()).length - n7));
+const asked7 = (await prompts()).slice(n7);
+ok(asked7.length === 1 && asked7[0].quick === true, 'the click asks the Mac once, quick: ' + JSON.stringify(asked7));
+ok(await until(async () => (await p.evaluate(() => window.__snaps.length)) >= 1, 10), 'then its edge is snapped, Vision not asked again');
+const m7b = await marks();
+ok(m7b.refined > 0 && m7b.refined <= 300, 'click → refined (no pointing, quick then snapped) ≤ 300 ms: ' + m7b.refined.toFixed(1) + ' ms');
+await p.keyboard.press('Meta+z');
+ok(await until(async () => await pick() !== 'true', 10), 'one ⌘Z takes the snapped outline back, not the quick one first: ' + JSON.stringify(await pick()));
+await p.keyboard.press('Meta+Shift+z');
+ok(await until(async () => await pick() === 'true', 10), '⇧⌘Z: picked again');
 await shot('after-4-second-clip');
 ok(errs.length === 0, 'no page errors: ' + errs.join(' | '));
 await b.close();

@@ -164,6 +164,18 @@ frame's state, from the start frame) and `refind`.
 each state (`iou_by_sure` in `report.json`, and the run's line under the table), and a line per run with J, F, J&F,
 fps and the sure share. The strip can be trusted when "sure" frames score high and "shaky" and "lost" ones low.
 
+`--stride N` sets `SkimFollow.maxStride` (outline every Nth frame at most, the outline carried by the tracker between;
+the app's default is 6, `timing.json` records `max_stride`).
+
+## Where a click's time goes (`outline-bench/`, `masklab-outline-bench`)
+
+Built like `masklab-skim` (the same app files plus `outline-bench/main.swift`). `click CLIP… --frames N --points K --out
+F.json` times a click on Skim's Viewer in its parts: the frame decoded at 1024, the JPEG there and back, Vision's
+shapes, the prompted request (cold, a new seed, an added point), the edge snap and the outline, the app's own call
+(first and second click, quick and then snapped), and the IoU of the cheaper variants (no snap, `.fast`, half size)
+against the snapped outline. `follow CLIP --seconds S --out F.json` splits a follow frame: decode at 720, Vision's
+tracker, Vision's shapes near the box and whole, the prompted outline. Numbers for docs/masking/OUTLINING.md, "Latency".
+
 ## Sky (`sky/`, `masklab-sky`)
 
 The app's sky mask on stills, for checking it on real photos: `bash Tools/masklab/sky/run-sky-test.sh [folder]` (default
