@@ -22,4 +22,7 @@ eq('the best ones still means best first (a word still being typed is not taken)
 eq('dark and least grainy: the grammar’s dark, SIG’s order',[ch('dark and least grainy').st.scope.map(c=>c.k+':'+c.v),ch('dark and least grainy').plan.ops.find(o=>o.op==='order').by],[['is:dark'],'sig:grain:-1:iso']);
 eq('the words paint as read',A.paint('least grainy',ctx).map(x=>x.k),['scope','space','scope']);
 eq('an unknown word is still unknown',ch('zorbly').st.unknown,['zorbly']);
+// the second reading (SIG over every word, when the grammar's fails) only when it does something and reads every word (ask-pushback, ask-planner)
+eq('eyes closed with no eyes read: the grammar\'s why, not an empty "nothing to apply"',[ch('eyes closed').plan.ok,/measured/.test(ch('eyes closed').plan.why)],[false,true]);
+{ const mid=items.map(o=>({...o,lum:0.5})), c=A.chain('the after dark frames',mid,A.context(mid)); eq('the after dark frames, nothing dark: a word it can\'t read stays the planner\'s, no SIG answer over it',[c.plan.ok,c.st.unknown],[false,['after']]); }
 console.log(bad?bad+' FAILED':'all ok'); if(bad) process.exitCode=1;
