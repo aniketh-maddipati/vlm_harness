@@ -30,7 +30,7 @@ nonisolated final class SetsSchemeHandler: NSObject, WKURLSchemeHandler {
     /// It reads clips through WebKit's own `<video>` from a folder the user picks, with no plumbing yet.
     /// support.js is Pick's, byte for byte.
     static let skimPageFile = "Lumina Skim v3.dc.html"
-    static let skimFiles = [skimPageFile, "lumina-video-data-mvp.js"]
+    static let skimFiles = [skimPageFile, "lumina-video-data-mvp.js", "lumina-cut.js", "lumina-video-ask.js"]
     static let vendorFiles = ["react.production.min.js", "react-dom.production.min.js"]
     /// A Debug-only prototype: the minimal ingest (drop anything, one line, counts as sets). Scripts/dev-ingest.sh's
     /// "Lumina Ingest" app (`LUMINA_PAGE=ingest`) shows it on Skim's side, so no plumbing and no Edit canvas.
@@ -509,6 +509,12 @@ nonisolated enum SetsPage: String, Sendable {
         matte: (m) => post('skimMatte', m && typeof m === 'object' ? Object.assign({ name: String(m.name), w: Number(m.w), h: Number(m.h), frames: Number(m.frames), fd: m.fd, dir: m.dir ? String(m.dir) : '', grow: Number(m.grow) || 0, soft: Number(m.soft) || 0 }, m.track ? { track: String(m.track) } : { samples: m.samples }) : {}),
         track: (id, path, start, t, fix) => post('skimTrack', Object.assign({ id: String(id), path: String(path), kind: start ? String(start.kind) : '', box: start ? start.box : null, t: Number(t) || 0, prompted: !!(start && start.prompted) }, fix && typeof fix === 'object' ? { patch: String(fix.patch), from: Number(fix.from) || 0, to: Number(fix.to) || 0 } : {})),
         trackPoll: (id, from) => post('skimTrackPoll', { id: String(id), from: Number(from) || 0 }),
+        signals: (path, median) => post('skimSignals', { path: String(path), median: median && typeof median === 'object' ? median : {} }),
+        sync: (a, b, reach) => post('skimSync', { a: String(a), b: String(b), reach: +reach || 300 }),
+        sound: (src) => post('skimSound', src && typeof src === 'object' && typeof src.b64 === 'string' ? { name: String(src.name || ''), b64: src.b64 } : { path: String(src && typeof src === 'object' ? src.path : src) }),
+        render: (job) => post('skimRender', job && typeof job === 'object' ? job : {}),
+        renderPoll: (id) => post('skimRenderPoll', { id: String(id) }),
+        renderStop: (id) => post('skimRenderStop', { id: String(id) }),
         trackEnd: (id) => post('skimTrack', { id: String(id), end: true }),
         remove: (m) => post('skimRemove', m && typeof m === 'object' ? { name: String(m.name), path: String(m.path), frames: Number(m.frames), fd: m.fd, track: String(m.track), dir: m.dir ? String(m.dir) : '', grow: Number(m.grow) || 0, soft: Number(m.soft) || 0 } : {}),
         mark() {}, preview() {}, handoff() {}

@@ -65,5 +65,12 @@ final class SetsDevBusyTests: XCTestCase {
         XCTAssertTrue(b.tick(t0.addingTimeInterval(DevBusy.limit + 1)))
         XCTAssertNil(b.text)
     }
+
+    func testAnUpdateHeldBySkimsGateSaysReadyAndLeavesTheLineAlone() {
+        XCTAssertEqual(SetsHotReload.line(rec("ready")), "update ready · ccbb80ac · ⇧⌘R")
+        var b = DevBusy()
+        b.record(rec("ready"), asked: false, now: Date())
+        XCTAssertNil(b.text, "waiting is not updating: no moving line")
+    }
 }
 #endif

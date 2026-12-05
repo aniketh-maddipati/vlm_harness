@@ -298,7 +298,7 @@ after: the gate is fast, the full checks run right after and revert what they br
   overnight sleep stretched every limit 3 to 15 times (`LUMINA_GUARD_AWAKE=0` leaves sleep alone).
 - **One suite set on the Mac at a time** (2026-12-04): `web_suites.sh` runs under `test_guard --suites`, one shared lock for
   land gates, verify and every worker's own run; a second set waits (`LUMINA_SUITES_WAIT`, default 1 h; a gate 15 min), and
-  above a 1-min load of 8 a set runs two browsers at once. A landing holds the slot at most 45 min, a waiter waits 60.
+  at a 1-min load of 20 or more a set runs two browsers at once. Land batches have two lanes (`land_batch.lane`): video (land/…, branches naming video) and the rest. A landing holds the slot at most 45 min, a waiter waits 60.
   A gate red that ran out of time again alone is reported, never blamed on a branch.
 - **Verify, then revert:** every hot/dev move runs `Scripts/verify.py` (`web_suites.sh --all`, the XCTest classes the range
   picks). A new red is re-run once (a flake only reported), bisected over hot/dev's tips to its landing, and that landing is

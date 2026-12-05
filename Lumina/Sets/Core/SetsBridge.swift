@@ -936,6 +936,13 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             // preview can't be read or no model answers. Nothing is written and nothing leaves the Mac.
             guard let p = Self.ingestPreview(body["preview"]), !ingest.isGone(p.rel), let jpeg = try? ingest.preview(p) else { return (NSNull(), nil) }
             return (await askModel.locate(jpeg: jpeg, thing: body["thing"] as? String ?? "") ?? NSNull(), nil)
+        case "askSee":
+            // A yes/no question about one photo (Debug builds only; Release has no such op): the photo's embedded preview
+            // at 768 px and the question (≤ 120 characters) go to the vision model on the Mac's loopback (127.0.0.1:1234,
+            // LM Studio, a model the developer loaded); it answers yes / no and why in a few words, which the page uses only
+            // to refine a guess it made from the measures. Null when the preview can't be read or no model answers.
+            guard let p = Self.ingestPreview(body["preview"]), !ingest.isGone(p.rel), let jpeg = try? ingest.preview(p) else { return (NSNull(), nil) }
+            return (await askModel.see(jpeg: jpeg, question: body["question"] as? String ?? "") ?? NSNull(), nil)
         case "askIndex":
             // The 4B's index of the photos named, for the ask line's words (Debug builds only; Release
             // has no such op): answered at once with what has been indexed ({path: {tags, subject}});
@@ -1370,6 +1377,16 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             // One Skim shoot's entry, or its removal when `value` is null.
             guard let key = body["key"] as? String else { return (false, nil) }
             return (SkimStore(dir: supportDir.appendingPathComponent("skim", isDirectory: true)).set(key, body["value"] as? String), nil)
+        #if DEBUG
+        // The video engine (Debug builds, the Skim page): the cut statement saved per shoot, ingest tiers 0–2, and a
+        // statement played on the video canvas over the page (VideoEngine, VideoCanvasController). videoOp answers.
+        case "skimCutGet": return (await videoOp(op, body), nil)
+        case "skimCutPut": return (await videoOp(op, body), nil)
+        case "skimIngest": return (await videoOp(op, body), nil)
+        case "skimProxies": return (await videoOp(op, body), nil)
+        case "skimEngine": return (await videoOp(op, body), nil)
+        case "skimCanvas": return (await videoOp(op, body), nil)
+        #endif
         case "skimCoverGet":
             // Skim's saved covers and first measures (SkimCovers, `skim/covers/` in the container), off the main thread.
             return (await skimCover(op, body), nil)
@@ -1463,6 +1480,83 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
                 fix = (into, a, b)
             }
             SkimTracker.shared.start(id: id, url: url, kind: start.kind, box: start.box, t0: t0, fix: fix, prompted: (body["prompted"] as? Bool) == true)
+            return (true, nil)
+        case "skimSignals":
+            // Signals: a clip in the opened folder read once at 256 px and as mono sound (SkimSignals), into its signal
+            // tracks (detail, levels, pan, shake, loudness, the speech band) and the runs made from them, with the camera
+            // it came from. `soft` is judged against the medians the page sends per camera (`median`: {key: value}).
+            // In the background; nothing written, no frame kept.
+            guard let root = lastOpened, let rel = body["path"] as? String, rel.utf8.count <= 4096,
+                  let url = SkimTrash.resolve(root: root, rel: rel) else { return (NSNull(), nil) }
+            let medians = (body["median"] as? [String: Any])?.compactMapValues { ($0 as? NSNumber).map { Float(truncating: $0) } } ?? [:]
+            guard let t = try? await Task.detached(priority: .utility, operation: { try await SkimSignals.read(url) }).value else { return (NSNull(), nil) }
+            let m = medians[t.camera.key] ?? SkimTracks.medianSharp([t])[t.camera.key]
+            return (SkimTracks.json(t, picture: SkimTracks.picture(t, medianSharp: m), sound: SkimTracks.sound(t)), nil)
+        case "skimSync":
+            // Sound sync: two clips in the opened folder read as mono sound (SkimSignals.sound) and matched within
+            // ± `reach` seconds (SkimSync.match): how long after clip `a` clip `b` started, their clocks' drift, and
+            // whether to believe it (`sure`; otherwise refused, never guessed). In the background; nothing written.
+            guard let root = lastOpened, let ra = body["a"] as? String, let rb = body["b"] as? String, ra.utf8.count <= 4096, rb.utf8.count <= 4096,
+                  let ua = SkimTrash.resolve(root: root, rel: ra), let ub = SkimTrash.resolve(root: root, rel: rb) else { return (["ok": false], nil) }
+            let reach = (body["reach"] as? NSNumber).map { max(1, min(1800, $0.doubleValue.isFinite ? $0.doubleValue : 300)) } ?? 300
+            let m = await Task.detached(priority: .utility, operation: { () -> SkimSync.Match? in
+                guard let a = try? await SkimSignals.sound(ua), let b = try? await SkimSignals.sound(ub) else { return nil }
+                return SkimSync.match(a, b, reach: reach)
+            }).value
+            return (SkimSync.json(m), nil)
+        case "skimSound":
+            // The sound track: one file's beat rows, bars, phrases and loudness (SkimSoundWork, SkimSound): a clip or song
+            // in the opened folder named by its path there, or a song the page picked, sent as bytes (`b64`, read from a
+            // temporary copy removed after). Decoded once at 22 050 Hz, one file at a time at `.utility`; the answer is
+            // kept in the app's own Caches (`skim-sound/`), the sound never.
+            if let b64 = body["b64"] as? String {
+                guard b64.utf8.count <= 128 << 20, let data = Data(base64Encoded: b64) else { return (["v": 1, "error": "The music couldn’t be read."], nil) }
+                let name = (body["name"] as? String).map { String($0.prefix(255)) } ?? ""
+                return (SkimSoundWork.object(await SkimSoundWork.shared.answer(bytes: data, name: name)), nil)
+            }
+            guard let root = lastOpened, let rel = body["path"] as? String, rel.utf8.count <= 4096,
+                  let url = SkimTrash.resolve(root: root, rel: rel) else { return (["v": 1, "error": "The file is not in the opened folder."], nil) }
+            return (SkimSoundWork.object(await SkimSoundWork.shared.answer(url), key: SkimSoundWork.key(url)), nil)
+        case "skimRender":
+            // Render: the Reel as one movie (SkimRender): the clips in the opened folder the page names, read only, each shot
+            // through the colour cube the page made of its look, the clips' sound and the music mixed by the page's volumes,
+            // written as a new HEVC file into the Save to folder, never over one and never on a card. The music comes from the
+            // page (a file the user chose there) and is kept in the app's own temporary folder until the render ends.
+            guard let id = SkimFollow.trackID(body["id"]) else { return (["ok": false, "why": "Nothing to render."], nil) }
+            guard let plan = SkimRenderPlan.plan(body) else { return (["ok": false, "why": "Nothing to render."], nil) }
+            guard let root = lastOpened else { return (["ok": false, "why": "Open the shoot again first."], nil) }
+            var urls = [URL]()
+            for s in plan.shots { guard let u = SkimTrash.resolve(root: root, rel: s.path) else { return (["ok": false, "why": "A clip in the reel is not in the opened folder."], nil) }; urls.append(u) }
+            guard let dir = skimExportFolder() else { return (["ok": false, "why": "Choose a Save to folder in Export first: the reel goes there."], nil) }
+            let scoped = dir.startAccessingSecurityScopedResource()
+            if SetsFileOps.isCard(dir) { if scoped { dir.stopAccessingSecurityScopedResource() }; return (["ok": false, "why": Self.skimCardRefusal], nil) }
+            // Inside the shape and healing (2026-12-02): a shot's inside look is mixed by the followed frames of the Mac's own
+            // track it names (held by skimTrack); its Remove patch is read only from the Save to folder or a folder Skim was let into.
+            var extras = [SkimRender.Extras]()
+            for s in plan.shots {
+                var x = SkimRender.Extras()
+                if let id = s.matte {
+                    guard let f = SkimTracker.shared.samples(id) else { if scoped { dir.stopAccessingSecurityScopedResource() }; return (["ok": false, "why": "The shape in \((s.path as NSString).lastPathComponent) isn’t followed any more. Open it in the Viewer, follow it again, then render."], nil) }
+                    x.matte = f
+                }
+                if let pp = s.patch {
+                    guard SkimPlaces.inside(pp, root: dir) || skimGranted(pp), FileManager.default.fileExists(atPath: pp) else { if scoped { dir.stopAccessingSecurityScopedResource() }; return (["ok": false, "why": "The patch for \((s.path as NSString).lastPathComponent) is not in the Save to folder any more."], nil) }
+                    x.patch = URL(fileURLWithPath: pp)
+                }
+                extras.append(x)
+            }
+            var music: URL?
+            if let m = body["music"] as? [String: Any], let b64 = m["b64"] as? String, b64.utf8.count <= 96 << 20, let data = Data(base64Encoded: b64) {
+                let ext = ((m["name"] as? String ?? "") as NSString).pathExtension.lowercased()
+                let u = FileManager.default.temporaryDirectory.appendingPathComponent("lumina-reel-\(UUID().uuidString).\(["mp3", "m4a", "wav", "aif", "aiff", "aac", "caf"].contains(ext) ? ext : "m4a")")
+                do { try data.write(to: u, options: .atomic); music = u } catch { if scoped { dir.stopAccessingSecurityScopedResource() }; return (["ok": false, "why": "The music couldn’t be read."], nil) }
+            }
+            return (SkimRenders.shared.start(id: id, plan: plan, urls: urls, extras: extras, music: music, into: dir, scoped: scoped) { [weak self] path in self?.skimSaved.insert(path); self?.onEvent?("skim reel saved \(path)") }, nil)
+        case "skimRenderPoll":
+            guard let id = SkimFollow.trackID(body["id"]) else { return (NSNull(), nil) }
+            return (SkimRenders.shared.poll(id) ?? NSNull(), nil)
+        case "skimRenderStop":
+            if let id = SkimFollow.trackID(body["id"]) { SkimRenders.shared.stop(id) }
             return (true, nil)
         case "skimTrackPoll":
             // How a track is going, and its followed frames from `from` (SkimTracker.poll).
@@ -2349,6 +2443,91 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     }
 
     /// Every folder Skim may look inside from the workshop: the kept ones, the Save to folder, the shoot's folder.
+    #if DEBUG
+    // MARK: The video engine (Debug)
+
+    private var videoHost: NSView?
+    private var videoCanvas: VideoCanvasController?
+    private var videoProxies: VideoProxyJobs?
+
+    /// Where the video canvas goes: the window's host view, above the web view (SetsRootView, Skim's page).
+    func attachVideoHost(_ host: NSView?) { videoHost = host }
+
+    private func videoClip(_ rel: Any?) -> URL? {
+        guard let root = lastOpened, let rel = rel as? String, rel.utf8.count <= 4096 else { return nil }
+        return SkimTrash.resolve(root: root, rel: rel)
+    }
+
+    private func videoOp(_ op: String, _ body: [String: Any]) async -> Any {
+        let dir = supportDir.appendingPathComponent("skim", isDirectory: true)
+        switch op {
+        case "skimCutGet":
+            guard let key = body["key"] as? String else { return NSNull() }
+            return CutStore(dir: dir).get(key, prev: body["prev"] as? Bool ?? false) ?? NSNull()
+        case "skimCutPut":
+            guard let key = body["key"] as? String, let text = body["cut"] as? String else { return ["ok": false, "why": "key and cut"] }
+            switch CutStore(dir: dir).put(key, text) {
+            case .success: return ["ok": true]
+            case let .failure(f): return ["ok": false, "why": f.description]
+            }
+        case "skimIngest":
+            guard let root = lastOpened else { return NSNull() }
+            if (body["tier"] as? NSNumber)?.intValue ?? 0 == 0 {
+                let t0 = Date()
+                let es = await Task.detached(priority: .userInitiated) { VideoIngest.t0(root) }.value
+                let list = (try? JSONSerialization.jsonObject(with: JSONEncoder().encode(es))) ?? []
+                return ["entries": list, "ms": Int(Date().timeIntervalSince(t0) * 1000)]
+            }
+            // Tier 1: first frames for the clips named (visible first), at `edge` px, as JPEG data URLs.
+            let rels = (body["paths"] as? [String] ?? []).prefix(256)
+            let urls = rels.compactMap { r in videoClip(r).map { (r, $0) } }
+            let edge = min(1024, max(64, (body["edge"] as? NSNumber)?.intValue ?? VideoFrames.edge))
+            let fs = await VideoFrames.firsts(urls.map(\.1), edge: edge)
+            var out: [String: Any] = [:]
+            for (i, f) in fs.enumerated() { if let f, let j = VideoFrames.jpeg(f.image) { out[urls[i].0] = "data:image/jpeg;base64," + j.base64EncodedString() } }
+            return out
+        case "skimProxies":
+            let jobs = videoProxies ?? VideoProxyJobs()
+            videoProxies = jobs
+            if body["stop"] as? Bool == true { jobs.stop() }
+            if let rels = body["paths"] as? [String] { jobs.add(rels.prefix(4096).compactMap { r in videoClip(r).map { (r, $0) } }) }
+            return (try? JSONSerialization.jsonObject(with: JSONEncoder().encode(jobs.states))) ?? [:]
+        case "skimEngine":
+            guard let c = videoCanvas ?? { let v = VideoCanvasController(host: videoHost); videoCanvas = v; return v }() else { return NSNull() }
+            let t = (body["t"] as? NSNumber)?.doubleValue ?? 0
+            switch body["do"] as? String ?? "" {
+            case "load":
+                guard let text = body["cut"] as? String, case let .success(cut) = CutStatement.parse(text) else { return ["ok": false, "why": "not a cut statement"] }
+                let jobs = videoProxies ?? VideoProxyJobs()
+                videoProxies = jobs
+                do {
+                    try await c.engine.load(cut, resolve: { [weak self] in self?.videoClip($0) }, proxyFor: { [weak self] rel in
+                        self?.videoClip(rel).flatMap { jobs.proxy(rel: rel, url: $0) }
+                    })
+                } catch { return ["ok": false, "why": "\(error)"] }
+                c.engine.seek(to: t)
+                return ["ok": true, "film": c.engine.duration.seconds, "shots": c.engine.segments.count]
+            case "play": c.engine.play(rate: Float((body["rate"] as? NSNumber)?.doubleValue ?? 1))
+            case "pause": c.engine.pause()
+            case "seek": c.engine.seek(to: t)
+            case "scrub": c.engine.scrub(to: t)
+            case "stop": c.stop()
+            default: break
+            }
+            return c.snapshot()
+        case "skimCanvas":
+            let c = videoCanvas ?? VideoCanvasController(host: videoHost)
+            videoCanvas = c
+            guard let rect = SetsNumber.canvasRect(body) else { c.hide(); return c.snapshot() }
+            c.layout(rect: rect, visible: body["visible"] as? Bool ?? false, dpr: CGFloat(SetsNumber.dpr(body["dpr"])),
+                     viewportHeight: SetsNumber.viewportHeight(body["vh"]).map { CGFloat($0) })
+            return c.snapshot()
+        default:
+            return NSNull()
+        }
+    }
+    #endif
+
     private func skimRoots() -> [URL] {
         var roots = skimPlaceRoots()
         if let d = skimExportFolder() {
