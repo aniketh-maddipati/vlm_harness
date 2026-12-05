@@ -95,6 +95,105 @@ regions, dust and match scores. They are written by rule, seeded on the photo, a
 
 ---
 
+## 1b. Signals: what an attribute word is reasoned onto (ask-reason, 2026-12-04)
+
+An attribute word is never a tag search. "least grainy", "dark", "warm", "wide", "busy", "the ones I'd regret deleting"
+each name a number every photo already has (or can be given). The line reasons the word onto that number and combines
+freely: a **band** (bare word: "grainy"), an **order** (a degree word or a superlative: "least grainy", "grainiest",
+"warmest first"), a **count** ("the 5 least grainy", "the least grainy one"), negation ("not grainy"), and several at once
+("dark and least grainy": the dark band, ordered by grain). **Never "none":** an empty band falls back to the order over
+everything, and the reply says so ("none shaky (slower than 2/focal), so ordered"). Code: `Tools/askplan/signals.mjs`
+(`CATALOGUE`, `ATTR`, `read`, `reason`, `card`); with AI off the page runs the same table (ported into `lumina-ask.js`).
+
+On the page (2026-12-04): the reasoner is `LuminaAsk.SIG` in `lumina-ask.js` (`Tools/askplan/signals.mjs` re-exports it). `parse`
+hands it a clause's attribute words only where the grammar would leave a word unknown ("least", "warmest", "iso above 5000"), each
+with its degree word, cut, count, "first" and "here"; the grammar keeps everything it reads ("dark and least grainy": the grammar's
+dark, SIG's order; "keep the sharpest westin" stays the best one). When the grammar's plan finds nothing to do and SIG reads the
+words ("cool tones", "close-ups" without faces measured), `chain` reads the clause again with SIG taking every attribute word.
+`resolve` runs the steps on the set the rest of the statement found; `plan` adds `{op:'order', by:'sig:<signal>:<dir>:<basis>'}`,
+which the page's canvas ranks through `askRankVal` → `LuminaAsk.rank` (highest first, unmeasured last), plus a view when a band or
+count narrowed the set; `glimpse` leads with the reply line. A word with two senses takes the one the shoot supports and says so
+(the line has no question card yet).
+
+**The reply line** is what it did, how many, and the range it ordered over on what is shown:
+`least grainy first · ISO 400–12800` (shanghai-copy) · `grainy (past ISO 3200 once lifted) · 14 of 236 · ISO 4000–8000`
+(mehendi-copy) · `busy (top third of this shoot) · 20 of 58 · by colour` (a proxy, named).
+
+**Bands.** A signal with a fitted or physical cut uses it (grain: ISO after lift > 3200, `LookSignalQuery.cleanIso`;
+lift > 0.5 EV; eyes < 0.15; shake: shutter slower than 2/focal; tilt > 1°). Every other signal's band is the top or bottom
+third of *this shoot's* measured values, so "wide" on a 28–75 mm night walk is 28 mm, and "dark" on a lit wedding is its
+own darkest third.
+
+| id | words (low ↔ high) | unit | read from | items field (992ebf6f) | shanghai-copy (58) | mehendi-copy (236) |
+|---|---|---|---|---|---|---|
+| grain | clean ↔ grainy, noisy | noise 0…1, else ISO after lift | ask-see measured noise when the shoot has it (grainy ≥ 0.22; 18/19 with the eye vs ISO ≥ 4000 15/19), else ISO × 2^max(0, lift); the reply says which | `noise`*, `iso`, `lift` | ISO 400–12800 | ISO 160–8000 |
+| iso | low ↔ high ISO | ISO | EXIF 0x8827 | `iso` | 400–12800 | 160–8000 |
+| shutter | fast ↔ slow shutter, long exposure | s | EXIF 0x829A | `exp` | 1/640–1/25 s | 1/800–1/50 s |
+| aperture | wide open, bokeh ↔ stopped down | f | EXIF 0x829D | `fnum` | f/2.8–7.1 | f/1.8–4 |
+| focal | wide ↔ telephoto | mm | EXIF 0x920A | `fl` | 28–75 mm | 28–85 mm |
+| shake | steady ↔ shaky | shutter × mm | EXIF exp × fl (core's `shake`) | `exp`, `fl` | ×0.04–1.12 | ×0.11–0.98 |
+| light | dark ↔ bright | mean luma | page measure, 360 px | `lum` | 3–41 % | 14–54 % |
+| lift | well exposed ↔ underexposed | EV | Mac `LookSignals.lift` | `lift` | (signals) | (signals) |
+| sharp | soft, blurry ↔ sharp, crisp | 0…1 | Mac subject sharpness, else page Laplacian | `subSharp`, `sharp` | | |
+| motion | still ↔ motion blur | 0…1 | Mac `frame.streak` (not passed yet), else shake | `streak`* | | |
+| warm | cool ↔ warm | red − blue | page `col.w` | `col.w` | +1…+27 | −5…+19 |
+| colour | muted, b&w ↔ colourful | coloured share | page `col.h` (12 hues) | `col.h` | 1–69 % | 15–66 % |
+| faces | empty ↔ crowded | count | Mac Vision (`lumina.tags`) | `faces` | | |
+| close | wide shot ↔ close-up, tight | face share | Mac eyes pass `face.a` (proxy: focal) | `face.a` | | |
+| smile | serious ↔ smiling | 0…1 | Mac eyes pass | `face.smile` | | |
+| contact | looking away, candid ↔ at the camera | −\|yaw\| ° | Mac eyes pass | `face.yaw` | | |
+| eyes | shut, blinking ↔ open | openness | Mac eyes pass / judge | `face.eyes`, `shut` | | |
+| busy | calm, minimal ↔ busy, cluttered | 0…1 | ask-see clutter (edge share at 512 px): busy ≥ 0.75, calm < 0.35 (18/20 held out); colour stands in until measured, said | `clutter`* | | |
+| tilt | level ↔ tilted, crooked | ° | ask-see `LuminaMeasure` (page, every build): straight lines on the preview, null = none; tilted at \|tilt\| ≥ 2° (18/20 held out) | `tilt`* | | |
+| time | early ↔ late | clock | EXIF DateTimeOriginal | `date` | 07:54–10:18 | 14:13–20:24 |
+| twins | one-off ↔ retakes | frames in stack | page stacks + `lumina.near` alike | `stack`, `alike` | | |
+| worth | safe to delete ↔ "I'd regret deleting" | 0…1 | composite: focus × no fatal flaw, + best of its stack, + faces, kept, stars | several | | |
+| stars | unstarred ↔ starred | 0…5 | page `state.stars` | `stars` | | |
+
+\* not on the items yet: the Mac measures it (`LookSignals.Measure`), `judge` / `askItems` drop it. Blank cells: measured
+in the app as the shoot opens (Vision, eyes pass), not in the EXIF-only check above.
+
+**Grain, measured.** A noise estimate on the embedded preview (Immerkær's operator on flat pixels at 1536 px, luma and
+chroma) tracks ISO at Spearman 0.19 (shanghai) and 0.21 (mehendi): the camera's JPEG is noise-reduced, so the preview hides
+the grain the RAW will show. The grain a photo will show is its ISO pushed by the lift it needs, which the Mac already
+measures (`liftIso`); no new measure.
+
+**Tags are one signal** (owner 2026-12-04: "not rely on auto tagging and completing"): Vision labels and SigLIP scores are
+the `tags` signal, with their confidence, read only when the ask is about content (a thing, a place, a sign). Quality words
+never fall to a tag search, and no ask ends in "none · closest: …" chips: it gets its best reasoned reading on the canvas, and
+the reply line says what it assumed (`least grainy first · by ISO · ISO 400–12800`, `… · assumed less noise`).
+
+**Two senses** (`AMBIG`: clean = noise or clutter; soft = focus or colours; quiet = calm or few people; best): the 2–3 choice
+question card only when this shoot has real spread on both senses; otherwise the sense the shoot supports, said.
+
+**Find or sort.** show / find / only → a filter. sort / compare / survey / lay out / break down / "which is best" / "what do I
+have" → a view: sections by the deciding signal (its cut, else thirds), order inside, the signal on the tiles, the time axis
+split when asked; it sets aside, never decides. Both when asked ("show me the wide open ones, sorted by focus"). Opposite words
+on one signal are its axis ("darkest to brightest"). The reply names the view: `clean · grainy, by ISO · ISO 400–12800`.
+The view spec is provisional until canvas-views' `luminaViews.schema`; the page validates it with `luminaViews.validate`.
+
+**Missing measures** (`MISSING`; ask-see adds the first three and a local vision check, ask-reason reads its fields):
+
+| signal | words | the measure wanted | field |
+|---|---|---|---|
+| tilt | tilted, crooked, level | measured (ask-see, 1ec983fe): signed °, cut 2° | `tilt` |
+| busy | busy, cluttered, calm, minimal | measured (ask-see): clutter 0…1, busy ≥ 0.75 / calm < 0.35 | `clutter` |
+| grain (measured) | grainy | measured (ask-see): 3×3 residual on the flattest blocks, grainy ≥ 0.22 | `noise` |
+| text | "the hotel sign", "the menu" | text boxes with their words and the object they sit on | regions |
+| worth | "the ones I'd regret deleting" | uniqueness among near-alike frames + the owner's keep history | `worth` |
+| motion | motion blur, streaky | the Mac's `frame.streak`, passed through askItems | `streak` |
+| framing | centred, rule of thirds | subject box position | `subjectBox` |
+
+**Turns** (`Tools/askplan/turns.mjs`): each turn keeps its typed words and runs them once over a base: new (everything),
+refine ("only …", "and …", "of those": the last result), replace ("no, …": the last turn's base), adjust ("more", "less",
+"flip it": the last order changed, nothing re-read), back ("undo that"). A follow-up is never written out and re-read as text
+(the React #185 loop), a seq already applied returns the same state object, and the chain is at most 8 turns.
+
+**The planner sees** `card(items)`: one line per signal with its range on this shoot and its two words, appended to the
+state card (§5), so one model call can reason any word onto it (§6, one call).
+
+---
+
 ## 2. Primitives
 
 Seven kinds. Every op takes its target in `on` (a set expression, §4), or no target.
