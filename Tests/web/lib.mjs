@@ -29,16 +29,17 @@ export const VENDOR = {
 };
 
 // ——— synthetic ARWs
-export function tiff({ date, exp = [1, 250], fl = [50, 1], iso = 400, model = 'ILCE-7M4', orient = 1, jpeg, pad = 300_000 }) {
-  // IFD0: Make/Model, Orientation, JPEGInterchangeFormat(+Length), ExifIFD. Exif IFD: DateTimeOriginal, ExposureTime, FocalLength, ISO.
+export function tiff({ date, exp = [1, 250], fl = [50, 1], iso = 400, model = 'ILCE-7M4', orient = 1, jpeg, pad = 300_000, fnum = null, lens = null, flash = null }) {
+  // IFD0: Make/Model, Orientation, JPEGInterchangeFormat(+Length), ExifIFD. Exif IFD: ExposureTime, [FNumber], ISO, DateTimeOriginal, [Flash], FocalLength, [LensModel].
   const buf = Buffer.alloc(Math.max(pad, 4096 + jpeg.length + 16));
   buf.write('II', 0); buf.writeUInt16LE(42, 2); buf.writeUInt32LE(8, 4);
-  const ifd0 = 8, n0 = 5, exif = ifd0 + 2 + n0 * 12 + 4, n1 = 4, data = exif + 2 + n1 * 12 + 4;
+  const n1 = 4 + (fnum ? 1 : 0) + (flash != null ? 1 : 0) + (lens ? 1 : 0);
+  const ifd0 = 8, n0 = 5, exif = ifd0 + 2 + n0 * 12 + 4, data = exif + 2 + n1 * 12 + 4;
   let dp = data;
   const put = (s) => { const o = dp; buf.write(s + '\0', o, 'latin1'); dp += s.length + 1; if (dp % 2) dp++; return o; };
   const rat = ([a, b]) => { const o = dp; buf.writeUInt32LE(a, o); buf.writeUInt32LE(b, o + 4); dp += 8; return o; };
   const ent = (base, i, tag, type, cnt, val) => { const e = base + 2 + i * 12; buf.writeUInt16LE(tag, e); buf.writeUInt16LE(type, e + 2); buf.writeUInt32LE(cnt, e + 4); if (type === 3 && cnt === 1) buf.writeUInt16LE(val, e + 8); else buf.writeUInt32LE(val, e + 8); };
-  const mo = put(model), dto = put(date), eo = rat(exp), fo = rat(fl);
+  const mo = put(model), dto = put(date), eo = rat(exp), fo = rat(fl), no = fnum ? rat(fnum) : 0, lo = lens ? put(lens) : 0;
   const jo = 4096;
   buf.writeUInt16LE(n0, ifd0);
   ent(ifd0, 0, 0x0110, 2, model.length + 1, mo);
@@ -48,10 +49,14 @@ export function tiff({ date, exp = [1, 250], fl = [50, 1], iso = 400, model = 'I
   ent(ifd0, 4, 0x8769, 4, 1, exif);
   buf.writeUInt32LE(0, ifd0 + 2 + n0 * 12);
   buf.writeUInt16LE(n1, exif);
-  ent(exif, 0, 0x829A, 5, 1, eo);
-  ent(exif, 1, 0x8827, 3, 1, iso);
-  ent(exif, 2, 0x9003, 2, date.length + 1, dto);
-  ent(exif, 3, 0x920A, 5, 1, fo);
+  let k = 0;   // tags in ascending order, as TIFF wants
+  ent(exif, k++, 0x829A, 5, 1, eo);
+  if (fnum) ent(exif, k++, 0x829D, 5, 1, no);
+  ent(exif, k++, 0x8827, 3, 1, iso);
+  ent(exif, k++, 0x9003, 2, date.length + 1, dto);
+  if (flash != null) ent(exif, k++, 0x9209, 3, 1, flash);
+  ent(exif, k++, 0x920A, 5, 1, fo);
+  if (lens) ent(exif, k++, 0xA434, 2, lens.length + 1, lo);
   buf.writeUInt32LE(0, exif + 2 + n1 * 12);
   jpeg.copy(buf, jo);
   return buf;
@@ -201,7 +206,7 @@ export class Bridge {
     const { op } = msg; this.calls.push(op); (this.last = this.last || {})[op] = msg;
     // A Release app (bridge.release): the Debug-only ops are not there, so the call fails as an unknown op does in SetsBridge.
     // signals / signalsQuery ship in Release since 2026-12-03 (Pick's first pass graduated); facesFill stays Debug.
-    if (this.release && ['askModel', 'askLocate', 'askIndex', 'askPlanLoRA', 'askPlanWarm', 'askLabels', 'facesFill'].includes(op)) { (this.refused = this.refused || []).push(op); throw new Error('unknown op ' + op); }
+    if (this.release && ['askModel', 'askLocate', 'askIndex', 'askPlanLoRA', 'askPlanWarm', 'askLabels', 'askAges', 'askPeople', 'facesFill'].includes(op)) { (this.refused = this.refused || []).push(op); throw new Error('unknown op ' + op); }
     switch (op) {
       case 'ready': this.readyMsg = msg; return !(msg.missing && msg.missing.length);
       case 'recents': return this.index.map(s => ({ id: s.id, d: s.d, n: s.n, dec: s.dec || 0, kp: s.kp || 0, last: s.last || '', where: s.path }));
@@ -326,6 +331,30 @@ export class Bridge {
       case 'askIndex': { (this.indexAsks = this.indexAsks || []).push(msg); if (!this.index4b) return null; const items = (msg.items || []).filter(q => q && q.p), photos = {}; let n = 0;
         for (const q of items) { const e = this.index4b[q.p]; if (e && (this.indexHeld == null || n < this.indexHeld)) { photos[q.p] = e; n++; } }
         return { photos, indexed: n, total: items.length, running: msg.fill !== false && this.indexHeld != null && n < items.length, ahead: 0, model: true }; }
+      // each face's age (Debug: SetsAskAges on the loopback): bridge.ages = {rel: [{box, age, sure}]}; bridge.agesHeld = how many photos it has aged so far
+      // (all when unset); bridge.agesModel false = no model answered. msg.fill false reads only.
+      case 'askAges': { (this.agesAsks = this.agesAsks || []).push(msg); if (!this.ages) return null; const items = (msg.items || []).filter(q => q && q.p), photos = {}; let n = 0;
+        for (const q of items) { if (this.agesHeld != null && n >= this.agesHeld) break; photos[q.p] = this.ages[q.p] || []; n++; }
+        return { photos, measured: n, total: items.length, running: msg.fill !== false && n < items.length, model: this.agesModel !== false }; }
+      // who is who (Debug: SetsAskPeople, Vision on the Mac): bridge.who = {people: [...], faces: {rel: [{who: role | name, tier} | null]}, held: photos matched so far (all when
+      // unset), noFace: an added picture has no face}. People get ids p1, p2 …; a face names a person by role (bride, groom) or by name. Unset bridge.who: no such op (null).
+      case 'askPeople': { (this.peopleAsks = this.peopleAsks || []).push(msg); const W = this.who; if (!W) return null; W.people = W.people || []; W.n = W.n || 0;
+        const page = () => W.people.map(p => ({ ...p })), full = p => ({ ...p, print: Array.from({ length: 768 }, (_, i) => (i === 0 ? 1 : 0)) }), by = id => W.people.findIndex(p => p.id === id);
+        switch (msg.do) {
+          case 'add': { if (W.noFace) return { why: 'no face found in that picture' }; const from = msg.image ? 'file' : msg.airdrop ? 'airdrop' : msg.item ? 'shoot' : null; if (!from) return { why: 'that picture can’t be read' };
+            (W.added = W.added || []).push({ role: msg.role, name: msg.name, side: msg.side, from, src: msg.image ? 'image' : msg.airdrop || (msg.item && msg.item.p) });
+            const p = { id: 'p' + (++W.n), name: String(msg.name || ''), role: msg.role, side: msg.role === 'other' ? msg.side || null : msg.role, face: 'data:image/jpeg;base64,' + (W.face || ''), from };
+            if (p.role !== 'other') W.people = W.people.filter(x => x.role !== p.role); W.people.push(p); return { person: full(p), people: page() }; }
+          case 'remove': { const i = by(msg.id); if (i < 0) return { people: page() }; const [p] = W.people.splice(i, 1); return { removed: full(p), people: page() }; }
+          case 'restore': { for (const p of (msg.people || [msg.person])) if (p && by(p.id) < 0) { const { print, ...q } = p; W.people.push(q); } return { people: page() }; }
+          case 'rename': { const i = by(msg.id); if (i >= 0) { if ('name' in msg) W.people[i].name = msg.name; if ('side' in msg && W.people[i].role === 'other') W.people[i].side = msg.side; } return { people: page() }; }
+          case 'clear': { const removed = W.people.map(full); W.people = []; return { removed, people: [] }; }
+          case 'peek': return W.peek ? W.peek[msg.airdrop] || null : null;
+          case 'match': { const items = (msg.items || []).filter(q => q && q.p), photos = {}; let n = 0;
+            for (const q of items) { if (W.held != null && n >= W.held) break; photos[q.p] = (W.faces && W.faces[q.p] || []).map(f => { const p = f && W.people.find(x => x.role === f.who || x.name === f.who); return p ? { who: p.id, tier: f.tier } : null; }); n++; }
+            return { photos, measured: n, total: items.length, running: n < items.length, people: page() }; }
+          default: return { people: page(), airdrop: false };
+        } }
       // wide search (Debug: SetsAskSiglip, SigLIP 2 on the loopback): bridge.siglip = {rel: {phrase: p}}; no bridge.siglip = no server
       case 'askSiglip': { (this.siglipAsks = this.siglipAsks || []).push(msg); const items = (msg.items || []).filter(q => q && q.p);
         if (!this.siglip) return { indexed: 0, total: items.length, running: false, model: false };
