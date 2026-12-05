@@ -273,7 +273,7 @@ html :focus:not(:focus-visible){outline:none!important}
   [style*="animation:fade"]{animation-duration:var(--t1)!important;animation-timing-function:var(--ease)!important}
   [style*="animation:rise"]{animation-duration:var(--t2)!important;animation-timing-function:var(--ease)!important}
   /* A step change fades the main area in at --t1 (the top bar stays still); the Viewer opens at --t2. */
-  :is([data-screen-label=Open],[data-screen-label=Grid],[data-screen-label=Chapters],[data-screen-label=Takes],[data-screen-label=Reel],[data-screen-label="Skim empty"]){animation:fade var(--t1) var(--ease) backwards!important}
+  :is([data-screen-label=Open],[data-screen-label=Grid],[data-screen-label=Chapters],[data-screen-label=Takes],[data-screen-label=Reel],[data-screen-label='Skim empty']){animation:fade var(--t1) var(--ease) backwards!important}
   [data-screen-label=Clip]{animation:fade var(--t2) var(--ease) backwards!important}
 }
 @keyframes fade{from{opacity:0}}
