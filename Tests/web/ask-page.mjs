@@ -141,6 +141,15 @@ ok(v.card === 0 && GG.every(g => v.kept.includes(g.pick) && g.F.filter(id => id 
 await key('Meta+z', 500); v = await V(); ok(v.kept.length === 0 && v.rmd.length === 0, '… one ⌘Z undoes all of it', v);
 await L(() => { const l = __l(); l.commit({ [l.state.cur]: 'keep' }, 'kept ' + l.state.cur, false); }); await wait(200); said = await vask('same for all the bursts'); v = await V();
 ok(v.kept.length === GG.length && v.rmd.length === 0, '"same for all the bursts" after K: each burst\'s pick kept, nothing aside', [said, v.kept.length, GG.length]);
+// the grammar's V asks (lumina-ask.js burstChain on ctx.burst) applied as the pass's own keys: one ⌘Z each
+await home0(); await L(() => __l().bgOpen({})); await wait(400); v = await V(); const a0 = v.at;
+said = await vask('next one'); v = await V(); ok(v.at === a0 + 1, '8: "next one" in V: burstGo, the next burst', [said, v.at]);
+said = await vask('go back one'); v = await V(); ok(v.at === a0, '8: "go back one": the burst before', [said, v.at]);
+said = await vask('keep this one'); v = await V(); const cur1 = await L(() => __l().state.cur); ok(v.kept.length === 1 && v.kept[0] === String(cur1), '8: "keep this one": burstPick, the cursor\'s frame kept', [said, v.kept]);
+await key('Meta+z', 500); v = await V(); ok(v.kept.length === 0, '… one ⌘Z', v.kept);
+said = await vask('keep the sharpest of this burst'); v = await V(); ok(v.kept.length === 1, '8: "keep the sharpest of this burst": one kept', [said, v.kept]);
+said = await vask('do that for all of them'); v = await V(); ok(v.kept.length === v.n && v.rmd.length === 0, '10: "do that for all of them" after the sharpest: the sharpest of each burst kept', [said, v.kept.length, v.n]);
+await key('Meta+z', 500); v = await V(); ok(v.kept.length === 1, '… one ⌘Z takes the repeat back, the first keep stays', v.kept.length);
 // compare (C): the same words, its own frames
 await home0(); await L(() => __l().bvOpen({ kind: 'compare' })); await wait(500); v = await V(); ok(v.bv && v.ctx && v.ctx.kind === 'compare' && v.ctx.ids.length >= 2, '7: ctx.burst in compare: the frames side by side', v.ctx); const c0 = v.at;
 said = await vask('skip'); v = await V(); ok(v.at === c0 + 1, '"skip" in compare: the next burst', [said, v.at, c0]);
