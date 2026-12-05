@@ -206,6 +206,32 @@ nonisolated struct SetsShootStore {
         try SetsFileOps.replaceOwn(json, at: try dir(id).appendingPathComponent("askindex.json"))
     }
 
+    /// Each face's age from the ask line's vision model (`ages.json`, Debug builds: `SetsAskAges.Kept`): boxes and
+    /// numbers only, no names, no pixels. Nil when none were kept; removed with the shoot.
+    func askAges(_ id: String) -> Data? {
+        try? Data(contentsOf: dir(id).appendingPathComponent("ages.json"))
+    }
+
+    func saveAskAges(_ id: String, _ json: Data) throws {
+        try SetsFileOps.replaceOwn(json, at: try dir(id).appendingPathComponent("ages.json"))
+    }
+
+    /// Who is who (`people.json`, Debug builds: `SetsAskPeople.Kept`): the people the photographer named, each a name, a
+    /// role, a side, one face feature print and one small crop. In the app's own shoot folder, never beside the photos;
+    /// removed by the page's delete, with the shoot, and by Remove Working Files.
+    func askPeople(_ id: String) -> Data? {
+        try? Data(contentsOf: dir(id).appendingPathComponent("people.json"))
+    }
+
+    func saveAskPeople(_ id: String, _ json: Data) throws {
+        try SetsFileOps.replaceOwn(json, at: try dir(id).appendingPathComponent("people.json"))
+    }
+
+    func removeAskPeople(_ id: String) {
+        guard let url = try? dir(id).appendingPathComponent("people.json") else { return }
+        try? FileManager.default.removeItem(at: url)
+    }
+
     /// Wide search's SigLIP 2 index of the shoot (`siglip.json`, `SetsAskMatch.Kept`: one vector per photo, no pixels).
     func askSiglip(_ id: String) -> Data? {
         try? Data(contentsOf: dir(id).appendingPathComponent("siglip.json"))

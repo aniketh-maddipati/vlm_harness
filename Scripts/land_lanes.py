@@ -5,6 +5,7 @@ is under one short lock.
 
   land_lanes.py lanes FILE…        the lanes these files take: "stills", "video", "stills video" (shared) or "" (none)
   land_lanes.py slots [LANE…]      the guard names a landing in these lanes holds while it gates, in lock order
+  land_lanes.py run-name [LANE…]   the gate's web_suites run name: web-suites-land-stills / -video / -both / -none
   land_lanes.py ff --sha S --base B --lanes "L…" --worktree DIR [--branch B] [--push]
                                    the last step, under loop/.land-ff.lock: hot/dev unmoved → fast-forward to S; moved
                                    only in the other lane's areas (or areas of no lane) → merge it into DIR's branch
@@ -84,6 +85,16 @@ def slots(lanes):
     return [f"land-{l}" for l in ORDER if l in lanes] or ["land-none"]
 
 
+def run_name(lanes):
+    """The gate's web_suites run (test_guard name, unique per running copy) for a landing in these lanes:
+    web-suites-land-stills / -video / -both / -none. Never the bare web-suites-land: that is the pre-lanes land.sh's
+    (a branch not yet merged with hot/dev), which runs beside the lanes, so the two must not share a name (15:08:20,
+    a lane gate and ask-185's pre-lanes gate both named web-suites-land: the second got exit 75)."""
+    if not lanes:
+        return "web-suites-land-none"
+    return "web-suites-land-" + ("both" if frozenset(lanes) >= BOTH else next(iter(lanes)))
+
+
 def fmt(lanes):
     return " ".join(l for l in ORDER if l in lanes)
 
@@ -158,6 +169,8 @@ def main(a):
     cmd = a[0] if a else ""
     if cmd == "lanes":
         print(fmt(lanes_of(a[1:]))); return 0
+    if cmd == "run-name":                # lane names → the gate's web_suites run name
+        print(run_name(parse(" ".join(a[1:])))); return 0
     if cmd == "slots":                   # lane names ("stills video", "video", nothing) → guard names
         print(" ".join(slots(parse(" ".join(a[1:]))))); return 0
     if cmd == "ff":

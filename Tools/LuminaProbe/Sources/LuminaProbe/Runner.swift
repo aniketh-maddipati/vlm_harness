@@ -230,6 +230,26 @@ final class Runner {
             let text = try (r as? String) ?? String(data: try JSONSerialization.data(withJSONObject: r ?? NSNull(), options: [.prettyPrinted, .sortedKeys, .fragmentsAllowed]), encoding: .utf8)!
             let to = outDir.appendingPathComponent("\(try str(s, "name")).json")
             try ProbeSandbox.harness { try text.write(to: to, atomically: true, encoding: .utf8) }
+        case "askRun":
+            // The ask phrase runner's page script (Lumina/Sets/SetsAskRunner.swift between its askrun.js markers: the text Lumina Dev runs)
+            // over a phrase list on the shoot that is open: per phrase visible / first / settled ms after ⏎ and each call to the Mac, saved
+            // as <name>.json (`python3 Tools/askrun/ask_run.py --render <name>.json` writes the table). Reports against the ask targets,
+            // never gates: visible ≤ 100 ms, settled p50 ≤ 500 ms, p95 ≤ 1 s.
+            let swift = try String(contentsOfFile: s["runner"] as? String ?? "Lumina/Sets/SetsAskRunner.swift", encoding: .utf8)
+            guard let a = swift.range(of: "// BEGIN askrun.js\n"), let b = swift.range(of: "// END askrun.js") else { throw ProbeError("askRun: no askrun.js in SetsAskRunner.swift") }
+            let text = try String(contentsOfFile: try str(s, "phrases"), encoding: .utf8)
+            let lit = { (v: Any) throws -> String in String(data: try JSONSerialization.data(withJSONObject: v, options: [.fragmentsAllowed]), encoding: .utf8) ?? "null" }
+            let body = String(swift[a.upperBound..<b.lowerBound]) + "\nreturn JSON.stringify(await window.__luminaAskRun.run(\(try lit(text)), \(try lit(s["opt"] ?? [String: Any]()))));"
+            let r = try await host.js(body, timeout: (s["timeoutMs"] as? Double ?? 150000) / 1000)
+            guard let json = r as? String, let d = json.data(using: .utf8), let o = try JSONSerialization.jsonObject(with: d) as? [String: Any] else { throw ProbeError("askRun: no result") }
+            if let e = o["error"] as? String { throw ProbeError("askRun: the page said: \(e)") }
+            let name = try str(s, "name")
+            try ProbeSandbox.harness { try json.write(to: outDir.appendingPathComponent("\(name).json"), atomically: true, encoding: .utf8) }
+            let S = o["summary"] as? [String: Any] ?? [:], n = { (k: String) in (S[k] as? NSNumber).map { "\($0.intValue)" } ?? "–" }
+            let ok = { (k: String, cap: Int) in ((S[k] as? NSNumber)?.intValue).map { $0 <= cap ? "ok" : "over" } ?? "–" }
+            return "\(name): \(n("phrases")) phrases · visible p50 \(n("visibleMedMs")) / p95 \(n("visibleP95Ms")) ms (\(n("over100Visible")) over 100, target ≤ 100: \(ok("visibleP95Ms", 100)))"
+                + " · settled p50 \(n("settledMedMs")) (≤ 500: \(ok("settledMedMs", 500))) / p95 \(n("settledP95Ms")) ms (≤ 1000: \(ok("settledP95Ms", 1000)))"
+                + " · first p50 \(n("firstMedMs")) / p95 \(n("firstP95Ms")) ms\((S["hidden"] as? Bool) == true ? " · WINDOW HIDDEN" : "")"
         case "compare":
             return try await compare(s)
         case "openFolder":
