@@ -1671,8 +1671,8 @@ function plan(st,items,ctx){
   if(v.k==='best'&&A.view&&!v.said) return plus({ok:true,why:'',ops:[{op:'view',ids:r.ids}],undo:[{op:'view',restore:true}],n,report:'show '+(v.n?'the best '+v.n:'the best')+(r.sig&&r.sig.short?' · '+r.sig.short:'')+' · '+photos(n)}); // "compare the best two side by side": a look, never a keep the ask didn't name (live91 mine-27)
   if(v.k==='keep'||v.k==='best'||v.k==='drop'){ const want=v.k!=='drop', cand=r.set.filter(it=>!!it.kept!==want);
     // a hand decision wins (live-check ask-ship as44, as45): a keep leaves the photos rejected by hand unless the rejects are named; a reject
-    // of all of a set ("mark all dancing photos rejects") leaves the ones kept by hand when the set has others to reject
-    const named=st.scope.some(c=>!c.not&&((c.k==='dec'&&c.v==='out')||(c.k==='keep'&&c.v===true))), hand=it=>!named&&(want?it.mark==='out':!!(st.bulk&&v.rej&&it.kept&&r.set.some(x=>!x.kept))), held=cand.filter(hand).length, ids=cand.filter(it=>!hand(it)).map(it=>it.id), left=held?' · '+held+(want?' you rejected':' kept by hand')+' left as '+(held===1?'it is':'they are'):'';
+    // of all of a set ("mark all dancing photos rejects") leaves the ones kept by hand, even when they are all of it (ask-ship 18d35d2f as44)
+    const named=st.scope.some(c=>!c.not&&((c.k==='dec'&&c.v==='out')||(c.k==='keep'&&c.v===true))), hand=it=>!named&&(want?it.mark==='out':!!(st.bulk&&v.rej&&it.kept)), held=cand.filter(hand).length, ids=cand.filter(it=>!hand(it)).map(it=>it.id), left=held?' · '+held+(want?' you rejected':' kept by hand')+' left as '+(held===1?'it is':'they are'):'';
     if(!ids.length) return no((want?'already kept':'none of these are kept')+left);
     return plus({ok:true,why:'',ops:[{op:want?'keep':'unkeep',ids}],undo:[{op:want?'unkeep':'keep',ids}],n:ids.length,
       report:who+' · '+(v.k==='best'?(v.n?'keep the best '+v.n:st.arr&&st.arr.each==='row'?'keep the best of each row':'keep the sharpest of each burst'):want?'keep':'un-keep')+' · '+photos(ids.length)+left}); }
@@ -1872,6 +1872,10 @@ function chain(text,items,ctx){
   // sentences kept are one statement again, as before the split: only "then", ";" and a comma before a verb make steps
   { const P2=[], B2=[]; parts.forEach((q,i)=>{ if(i>0&&soft[i]&&P2.length) P2[P2.length-1]+=' '+q; else { P2.push(q); B2.push(!!but[i]); } }); if(P2.length<parts.length){ parts=P2; but=B2; Ps=parts.map(rd); } }
   const one={parts,Ps,steps:[],segs:[],skipped};
+  if(!S&&parts.length===1&&/^\s*(?:are|is|was|were|do|does|did|has|have|any)\b/i.test(parts[0])){ const st=Ps[0].st, QK2=['is','focus','hi','eyes','expo','cut','smile','gaze'], qs=st.scope.filter(c=>QK2.includes(c.k)&&!c.or), rest=st.scope.filter(c=>!qs.includes(c)); // "are any of the kids photos blurry?": yes or no, how many of how many (ask-ship as37)
+    if(qs.length&&(!st.verb||st.verb.k==='show')){ const r=resolve(Object.assign({},st,{verb:null,arr:null,sig:null}),items,ctx); if(!r.missing.length){ const base=ctx.view&&!rest.length?items.filter(it=>ctx.view.has(it.id)):items, whole=base.filter(it=>matches(it,rest,ctx)), hit=whole.filter(it=>matches(it,qs,ctx));
+      if(whole.length){ const what=qs.map(chipText).join(', '), say=(hit.length?'yes · ':'no · ')+(whole.length===1?(hit.length?'it is ':'it is not ')+what:(hit.length===whole.length&&whole.length>2?'all ':'')+hit.length+' of '+whole.length+' '+(hit.length===1?'is ':'are ')+what);
+        one.st=st; one.plan={ok:false,done:true,why:say,ops:[],undo:[],n:hit.length,report:say,answer:hit.map(it=>it.id)}; one.steps=[{q:parts[0],st,say:clauseSay(st,!!ctx.view),n:hit.length}]; one.segs=[{st,plan:one.plan}]; return one; } } } }
   if(parts.length===1&&!Ps[0].st.scope.some(c=>c.k==='rest')){ let st=Ps[0].st, p=plan(st,items,ctx);
     if(!p.ok&&!S){ const q0=parts[0], P2=parse(/[.?!]$/.test(q0.trim())?q0+' ':q0,Object.assign({},ctx,{_sigAll:true})); if(P2.st.sig){ const p2=plan(P2.st,items,ctx); if(p2.ok&&p2.ops.length&&!P2.st.unknown.length){ Ps[0]=P2; st=P2.st; p=p2; } } } /* only a reading that does something and reads every word: "eyes closed" with no eyes read says why (ask-pushback); "the after dark frames" is the planner's (ask-planner) */ // the grammar found nothing to do, the attribute words can: "cool tones", "close-ups" on a shoot without faces
  one.st=st; one.plan=p; one.steps=[{q:parts[0],st,say:clauseSay(st,!!ctx.view),n:p.ok?p.n:null}]; one.segs=[{st,plan:p}]; return one; }
@@ -1931,8 +1935,9 @@ function next(st,items,ctx,can,p){ ctx=ctx||context(items); can=can||{}; if(S&&S
   return out.slice(0,3); }
 
 // ---- a word it doesn't know: the nearest word it does (a Vision label the shoot has first), never acted on ----------------------
+const NOFIX=/^(rain|rains|rainy|raining|rained|wet|snow|snowy|snowing|fog|foggy|mist|misty|sunny|cloudy|overcast|windy|stormy|storm|drizzle|hazy)$/; // weather: real words with no measure; never "fixed" into one (rainy is not grainy: ask-ship as23)
 const lev=(a,b)=>{ let p=[...Array(b.length+1).keys()]; for(let i=1;i<=a.length;i++){ const c=[i]; for(let j=1;j<=b.length;j++) c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1)); p=c; } return p[b.length]; };
-function suggest(text,ctx){ ctx=ctx||{}; const P=parse(String(text||'').replace(/\s*$/,' '),ctx), U=P.toks.filter(t=>t.t==='unknown'); if(!U.length) return null;
+function suggest(text,ctx){ ctx=ctx||{}; const P=parse(String(text||'').replace(/\s*$/,' '),ctx), U=P.toks.filter(t=>t.t==='unknown'); if(!U.length||U.some(u=>NOFIX.test(u.w))) return null; /* a weather word is neither fixed nor dropped: the image match looks for it */
   const tags=(ctx.tags||[]).map(String), words=[...new Set(tags.concat(Object.keys(WORDS.scene).filter(k=>WORDS.scene[k].some(t=>tags.includes(t))),[...TABLE.keys()].filter(w=>!WORDS.stop.includes(w)&&w.length>2&&!TABLE.get(w).cv),(ctx.bodies||[]).concat(ctx.lenses||[]).map(x=>String(x).toLowerCase())))];
   const near=w=>{ const fx=ctx.fixes&&ctx.fixes[w]; if(typeof fx==='string'&&fx) return fx; /* the Mac's fix (lumina.askWords: lemma or spelling), when the page has asked for it */ const lim=w.length<=4?1:w.length<=7?2:3; let best=null,d0=99; for(const x of words){ if(Math.abs(x.length-w.length)>lim) continue; const d=lev(w,x)-(tags.includes(x)?0.5:0); if(d<d0){ d0=d; best=x; } } return d0<=lim?best:null; };
   const known=P.toks.some(t=>t.t!=='unknown'), fix={}; let q=String(text||'');

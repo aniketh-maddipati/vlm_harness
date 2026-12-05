@@ -43,4 +43,12 @@ eq('split by hour / group by hour / split into hours: rows at 1 h',['split by ho
   eq('how many did I keep: answered (3), nothing filtered, no undo step',[c.plan.ok,c.plan.done,c.plan.why,c.plan.ops.length],[false,true,'3 photos · kept',0]);
   eq('how many keepers / how many kept: the same answer',['how many keepers','how many kept'].map(q=>run(q,it).plan.why),['3 photos · kept','3 photos · kept']);
   eq('show me the kept ones / what did i keep: still a view',['show me the kept ones','what did i keep'].map(q=>ids(run(q,it),'view')),[['p0','p1','p2'],['p0','p1','p2']]); }
+// ask-ship 18d35d2f: (1) as44 the hand keeps are all of the set: still left; (2) as37 a yes / no question answers; (3) as23 rainy is never "fixed" to grainy
+{ const it=items.map(o=>({...o,kept:o.id==='p0'||o.id==='p1'||o.id==='p2'})), c=run('mark all night shots rejects',it.filter(o=>['p0','p1','p2'].includes(o.id)));
+  eq('mark all … rejects when every one is kept by hand: none un-kept, said',[c.plan.ops.some(o=>o.op==='unkeep'),/3 kept by hand left as they are/.test(c.plan.why)],[false,true]); }
+{ const it=items.map(o=>({...o,ageTier:o.id==='p0'||o.id==='p6'?{child:'sure'}:{adult:'sure'}})), c=run('Are any of the kids photos blurry?',it);
+  eq('are any of the kids photos blurry?: answered on the line, nothing moves',[c.plan.ok,c.plan.done,c.plan.why,c.plan.ops.length],[false,true,'yes · 1 of 2 is soft',0]);
+  eq('are any of the night ones blurry? / are any sharp?',[run('are any of the night ones blurry?',it).plan.why,run('are any sharp?',it).plan.why],['yes · 4 of 6 are soft','yes · 2 of 10 are sharp']);
+  eq('any lanterns? (no quality named): not answered here',run('any lanterns?',it).plan.done,undefined); }
+eq('rainy, snowy, foggy: never spelled into grainy or anything else',['the rainy ones','snowy','foggy shots'].map(q=>A.suggest(q,A.context(items))),[null,null,null]);
 console.log(bad?bad+' FAILED':'all ok'); if(bad) process.exitCode=1;
