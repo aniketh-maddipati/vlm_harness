@@ -3298,6 +3298,7 @@ class Component extends DCLogic {
     if (so.file.size > 96 * 1048576) { so.sndErr = 'over 96 MB'; return; }
     so.sndAsk = true; const t0 = performance.now();
     try {
+      for (let i = 0; i < 125 && so.tIn && so.openMs == null; i++) await new Promise(r => setTimeout(r, 16));   // the waveform drawn first (≤ 2 s), then the Mac
       const b64 = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => { const x = String(r.result); res(x.slice(x.indexOf(',') + 1)); }; r.onerror = () => rej(r.error); r.readAsDataURL(so.file); });
       const a = await v.sound({name:so.file.name, b64});
       if (!a || a.error) { so.sndErr = (a && a.error) || 'no answer'; return; }
@@ -3465,7 +3466,7 @@ class Component extends DCLogic {
     if (sel) { const x0 = X(sel.a), x1 = X(sel.b); g.fillStyle = 'rgba(255,210,122,0.14)'; g.fillRect(x0, R, x1 - x0, H - R); g.fillStyle = '#FFD27A'; g.fillRect(Math.round(x0), R, 1, H - R); g.fillRect(Math.round(x1), R, 1, H - R); }
     const wy = R + 4, wh = Math.min(T.wave, H - R - 8);
     if (mu && mu.P) {
-      const so = mu.song; if (so && so.tIn && so.openMs == null) setTimeout(() => { if (so.openMs == null) so.openMs = performance.now() - so.tIn; }, 0);
+      const so = mu.song || mu; if (so && so.tIn && so.openMs == null) setTimeout(() => { if (so.openMs == null) so.openMs = performance.now() - so.tIn; }, 0);
       const off = mu.off || 0, n = mu.chs ? mu.chs.length : mu.P.lv[0].mn.length, each = wh / n, cols = Component.trCols(mu.P, mu.chs, mu.rate, v.a + off, v.b + off, Wp), px = 1 / dpr;
       cols.forEach((c, k) => {
         const mid = wy + each * (k + 0.5), A = each / 2 - 1; g.fillStyle = 'rgba(239,236,230,0.12)'; g.fillRect(0, mid, W, px);
