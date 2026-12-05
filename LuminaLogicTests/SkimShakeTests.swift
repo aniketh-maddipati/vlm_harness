@@ -20,6 +20,27 @@ final class SkimShakeTests: XCTestCase {
         XCTAssertEqual(m.seconds[0].n, 23, "the first frame has no shift")
     }
 
+    func testDrivingForwardIsMovementAndItsBumpsAreShake() {
+        // through a windscreen: the picture grows 1 % a frame, no shift; bumps along the lens add ±3 % of scale every frame.
+        // Before the scale term, both read as a still, calm camera.
+        let smooth = (1..<96).map { i in SkimShake.Shift(t: Double(i) / 24, dx: 0, dy: 0, ds: 0.01) }
+        let m = SkimShake.measure(shifts: smooth, looks: [], fps: 24, dur: 4, frames: 96, capped: false)
+        XCTAssertEqual(m.shake ?? -1, 0, accuracy: 1e-9)
+        XCTAssertEqual(m.pan, 0.01 * SkimShake.scaleEdge * 24 * 100, accuracy: 0.5, "moving forward is the camera's own movement")
+        let bumpy = (1..<96).map { i in SkimShake.Shift(t: Double(i) / 24, dx: 0, dy: 0, ds: 0.01 + (i % 2 == 0 ? 0.03 : -0.03)) }
+        let b = SkimShake.measure(shifts: bumpy, looks: [], fps: 24, dur: 4, frames: 96, capped: false)
+        XCTAssertEqual(b.shake ?? 0, 0.03 * SkimShake.scaleEdge * 100, accuracy: 0.2)
+        XCTAssertTrue(b.shaky)
+    }
+
+    func testTheScaleOfAHomography() {
+        XCTAssertEqual(SkimShake.logScale(homography: [1.02, 0, 3, 0, 1.02, -2, 0, 0, 1]) ?? 0, log(1.02), accuracy: 1e-12)
+        XCTAssertEqual(SkimShake.logScale(homography: [2.04, 0, 6, 0, 2.04, -4, 0, 0, 2]) ?? 0, log(1.02), accuracy: 1e-12, "up to its scale")
+        XCTAssertNil(SkimShake.logScale(homography: [-1, 0, 0, 0, 1, 0, 0, 0, 1]), "flipped")
+        XCTAssertNil(SkimShake.logScale(homography: [1.3, 0, 0, 0, 1.3, 0, 0, 0, 1]), "a cut, not a zoom")
+        XCTAssertTrue(SkimShake.Shift(t: 0, dx: 0, dy: 0, ds: 0.2).jump)
+    }
+
     func testJitterIsShakeWhateverThePan() {
         // the same pan with ±1.5 % of jitter on both axes: the shake is the jitter's RMS, about 1.2 % (two uniform axes)
         let still = SkimShake.measure(shifts: shifts(fps: 24, seconds: 6, jitter: 0.015), looks: [], fps: 24, dur: 6, frames: 144, capped: false)
@@ -59,6 +80,22 @@ final class SkimShakeTests: XCTestCase {
         let mid = SkimShake.measure(shifts: s, looks: [], fps: 24, dur: 4, frames: 96, capped: false)
         XCTAssertFalse(mid.seconds[1].calm); XCTAssertTrue(mid.seconds[0].calm && mid.seconds[2].calm)
         XCTAssertLessThan(mid.shake ?? 9, 0.5); XCTAssertEqual(mid.json["calm"] as? Int, 3)
+        XCTAssertLessThan(mid.seconds[0].shake ?? 9, 0.5, "the whip does not spill into the second before it")
+        XCTAssertLessThan(mid.seconds[2].shake ?? 9, 0.5, "nor the one after it")
+    }
+
+    func testALoneJoltIsShakeNotAWhip() {
+        // one frame thrown 8 % of the width (whip speed, under a jump) in a steady clip: shake in its second, not a whip
+        var s = shifts(fps: 24, seconds: 4, jitter: 0.002)
+        s[60].dx += 0.08
+        XCTAssertEqual(SkimShake.whipping(s, fps: 24).filter { $0 }.count, 0)
+        let m = SkimShake.measure(shifts: s, looks: [], fps: 24, dur: 4, frames: 96, capped: false)
+        XCTAssertTrue(m.seconds[2].calm)
+        XCTAssertGreaterThan(m.seconds[2].shake ?? 0, 1)
+        // three such frames in a row are the camera swinging
+        var r = shifts(fps: 24, seconds: 4, jitter: 0.002)
+        for i in 30..<33 { r[i].dx += 0.08 }
+        XCTAssertEqual(SkimShake.whipping(r, fps: 24).enumerated().filter { $0.1 }.map(\.0), [30, 31, 32])
     }
 
     func testAShortLastSecondHasNoShakeOfItsOwn() {

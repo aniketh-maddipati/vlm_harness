@@ -691,23 +691,43 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
         source.setEventHandler { [weak self] in MainActor.assumeIsolated { self?.saveSkimAndExit() } }
         source.resume()
         skimTermSource = source
-        guard let file = Self.skimKeptFile, let data = try? Data(contentsOf: file) else { return }
+        // Every way out says why in the log (I056: a relaunch came up on Open and nothing said which step let go).
+        guard let file = Self.skimKeptFile else { LuminaLog.app.notice("skim relaunch: no caches folder"); return }
+        guard let data = try? Data(contentsOf: file) else { LuminaLog.app.notice("skim relaunch: no shoot kept by the last run"); return }
         try? FileManager.default.removeItem(at: file)
         // Relaunched on Photos (both pages in one window): Video's shoot is offered on its Open card instead.
-        guard SetsPage.current == .skim else { return }
-        guard let saved = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], let kept = saved["kept"] as? String,
-              let at = saved["at"] as? Double, Date().timeIntervalSince1970 - at < 600, let marks = saved["bookmarks"] as? [String] else { return }
+        guard SetsPage.current == .skim else { LuminaLog.app.notice("skim relaunch: on Photos, the kept shoot is left"); return }
+        let saved: SkimKeptFile.Shoot
+        switch SkimKeptFile.decode(data, now: Date().timeIntervalSince1970) {
+        case .failure(let why): LuminaLog.app.notice("skim relaunch: \(why.description, privacy: .public)"); return
+        case .success(let s): saved = s
+        }
+        let kept = saved.kept, marks = saved.bookmarks
         let urls = Self.resolveBookmarks(marks)
-        guard !urls.isEmpty || Self.skimSample(kept) else { return }
-        LuminaLog.app.notice("skim: reopening the shoot the last run left")
+        guard !urls.isEmpty || Self.skimSample(kept) else {
+            LuminaLog.app.notice("skim relaunch: none of the \(marks.count) clips' bookmarks resolve"); return
+        }
+        LuminaLog.app.notice("skim: reopening the shoot the last run left (\(urls.count) of \(marks.count) clips)")
         skimURLs = urls.isEmpty ? nil : urls
-        skimAddedURLs = Self.resolveBookmarks((saved["added"] as? [String]) ?? [])
-        skimNoFolder = (saved["noFolder"] as? Bool) ?? false
+        skimAddedURLs = Self.resolveBookmarks(saved.added)
+        skimNoFolder = saved.noFolder
         skimKept = kept
         skimNote = "Picked up where you were"
         skimRestoring = true
     }
     #endif
+
+    /// The kept shoot to disk (`SkimKeptFile`), saying why when it can't be. `quiet` logs only failures (the 15 s save).
+    private static func writeSkimShoot(_ shoot: SkimKeptFile.Shoot, to file: URL, what: String, quiet: Bool) -> Bool {
+        let data: Data
+        do { data = try SkimKeptFile.encode(shoot) } catch {
+            LuminaLog.app.error("skim: the \(what, privacy: .public) can't be written as JSON: \(error.localizedDescription, privacy: .public)"); return false
+        }
+        let r = SkimKeptFile.write(data, to: file)
+        for e in r.errors { LuminaLog.app.error("skim: writing the \(what, privacy: .public) (\(data.count) bytes) was refused: \(e, privacy: .public)") }
+        if r.ok, !quiet || !r.errors.isEmpty { LuminaLog.app.notice("skim: the \(what, privacy: .public) is kept (\(data.count) bytes, \(shoot.bookmarks.count) clips)") }
+        return r.ok
+    }
 
     nonisolated private static func resolveBookmarks(_ marks: [String]) -> [URL] {
         marks.compactMap { b in
@@ -761,8 +781,7 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
                 guard let self, let kept = kept as? String, !kept.contains("\"dropped\":true"), kept != self.skimLastSaved else { return }
                 let mark = { (u: URL) in try? u.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil).base64EncodedString() }
                 let marks = urls.compactMap(mark), added = self.skimAddedURLs.compactMap(mark)
-                guard !marks.isEmpty, let data = try? JSONSerialization.data(withJSONObject: ["kept": kept, "at": Date().timeIntervalSince1970, "bookmarks": marks, "added": added, "noFolder": self.skimNoFolder] as [String: Any]) else { return }
-                try? data.write(to: file, options: .atomic)
+                guard !marks.isEmpty, Self.writeSkimShoot(.init(kept: kept, bookmarks: marks, added: added, noFolder: self.skimNoFolder, at: Date().timeIntervalSince1970), to: file, what: "last shoot", quiet: true) else { return }
                 self.skimLastSaved = kept; self.skimLastKept = kept; self.skimLastURLs = urls; self.skimLastAdded = self.skimAddedURLs; self.skimLastNoFolder = self.skimNoFolder
             }
         }
@@ -787,12 +806,11 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
         guard SetsPage.current == .skim, webView != nil, let file = Self.skimKeptFile else { exit(0) }
         let urls = skimURLs ?? []
         let write = { (kept: String) in
-            guard !urls.isEmpty || Self.skimSample(kept) else { return }
+            guard !urls.isEmpty || Self.skimSample(kept) else { LuminaLog.app.notice("skim quit: no clips to keep for the relaunch"); return }
             let mark = { (u: URL) in try? u.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil).base64EncodedString() }
             let marks = urls.compactMap(mark), added = self.skimAddedURLs.compactMap(mark)
-            if let data = try? JSONSerialization.data(withJSONObject: ["kept": kept, "at": Date().timeIntervalSince1970, "bookmarks": marks, "added": added, "noFolder": self.skimNoFolder] as [String: Any]) {
-                try? data.write(to: file, options: .atomic)
-            }
+            if marks.count < urls.count { LuminaLog.app.notice("skim quit: \(urls.count - marks.count) of \(urls.count) clips gave no bookmark") }
+            _ = Self.writeSkimShoot(.init(kept: kept, bookmarks: marks, added: added, noFolder: self.skimNoFolder, at: Date().timeIntervalSince1970), to: file, what: "shoot for the relaunch", quiet: false)
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
             MainActor.assumeIsolated {
@@ -804,6 +822,7 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
         // The posters the page still holds are saved first (at most 0.6 s), so the relaunched app reads none of them again.
         skimTake { kept in
             if let kept, !kept.contains("\"dropped\":true") { write(kept) }
+            else { LuminaLog.app.notice("skim quit: \(kept == nil ? "no shoot open" : "dropped clips"), nothing kept for the relaunch") }
             exit(0)
         }
     }

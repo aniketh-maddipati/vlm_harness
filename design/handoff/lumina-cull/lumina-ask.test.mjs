@@ -31,7 +31,7 @@ eq('two-word phrases',st('this row already here').scope,[{k:'where',v:'row',not:
 eq('day2 and commas',st('day2, day3').scope,[{k:'day',v:2,not:false},{k:'day',v:3,not:false}]);
 eq('cameras, lenses and sources by name',st('7m4 85 card b').scope,[{k:'body',v:'ILCE-7M4',not:false},{k:'lens',v:'FE 85',not:false},{k:'src',v:'CARD B',not:false}]);
 eq('group by',st('day 2 by lens').verb,{k:'group',by:'lens'});
-eq('unknown word is kept as unknown',st('day 3 moody ').unknown,['moody']);
+eq('unknown word is kept as unknown',st('day 3 zorbly ').unknown,['zorbly']); /* moody reads as dark since ask-reason (LuminaAsk.SIG) */
 eq('a bare number is unknown',st('day 1 7 ').unknown,['7']);
 eq('same chip twice is one chip',st('sky sky').scope.length,1);
 
@@ -311,7 +311,7 @@ eq('multi-word completes',co('alr').ghost,'eady here');
     eq('…after a number or a short word too, never a word it knows',[A.parse('day 2and ',A.context(G)).words,A.parse('band ',A.context(G)).words],[['day','2','and'],['band']]);
     eq('a sentence that reads stays with the one before (only then / ; / a comma before a verb make steps)',ch('tower ranked by focus. lock rows ').parts,['tower ranked by focus lock rows ']);
     eq('order / sort / rank, by / based on',['order based on sharpness ','sorted by focus ','rank by sharpest '].map(q=>ch('tower '+q).plan.ops.some(o=>o.op==='order'&&o.by==='sharp')),[true,true,true]); }
-  eq('a step that fails says which',ch('tower then moody').plan.why,'step 2: "moody" is not a word it knows');
+  eq('a step that fails says which',ch('tower then zorbly').plan.why,'step 2: "zorbly" is not a word it knows');
   eq('the rest with nothing before asks',ch('clear the rest').plan.why,'the rest of what? say it after a step: day 2, then keep the rest');
   eq('clear the rest when nothing is left out: a step with nothing to do, the rest of the chain runs',ch('everything in a row, then clear the rest').plan.ops,[{op:'view',ids:[0,1,2,3,4,5,6,7,8,9]},{op:'group',by:'none'}]);
   eq('a chain that changes nothing says so',ch('kept, then keep these').plan.ok,false);
