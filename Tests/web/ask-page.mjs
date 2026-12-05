@@ -161,6 +161,7 @@ await home0(); await L(() => __l().bvOpen({ kind: 'compare' })); await wait(500)
 said = await vask('skip'); v = await V(); ok(v.at === c0 + 1, '"skip" in compare: the next burst', [said, v.at, c0]);
 said = await vask('aside'); v = await V(); ok(v.at === c0 + 2 && v.rmd.length > 0, '"aside" in compare: this burst aside, the next one', [said, v.at, v.rmd.length]);
 said = await vask('take that back'); v = await V(); ok(v.rmd.length === 0, '9: "take that back" in compare: undone', [said, v.rmd.length]);
+{ const bo = await L(() => { const bv = __l().state.bv; return bv ? Object.keys(bv.out || {}).length : -1; }); ok(v.bv && bo === 0, '… compare as it was: back on that burst, no "not kept" rings left (live-check pa-57)', [v.bv, bo]); }
 await L(() => { const l = __l(); if (l.state.bv) l.bvClose(); if (l.state.bg) l.bgClose(); }); await wait(300);
 
 ok(!errors.length, 'no page errors', errors.slice(0, 3));
