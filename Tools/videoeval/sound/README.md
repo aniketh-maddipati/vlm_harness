@@ -42,3 +42,14 @@ each other (Sony clips end on 12-frame GOP lines, so length differences are mult
 (2) clock drift over 100 ppm blurs the phase above ~1 kHz across a 15 s overlap (oracle de-drift: 93.8 → 98.8 %
 right): hence the 2 s pieces summed over a drift search; (3) a reverb tail 17 dB over the direct sound moves the peak
 15–40 ms: the model's direct-to-reverberant ratio is −6…+10 dB.
+
+## Real pairs (phone + camera, measured in place)
+
+`bash Tools/videoeval/sound/realrun.sh PAIRS SONY_INDEX [--reach 1800] [--truth TRUTH.json]`: `realsync` reads each
+clip's sound as the app does (`SkimSignals.sound`) where it sits (read only, nothing copied) and runs `SkimSync.match`;
+`realreport.py` reports sure / refused, z, time per pair, and the self-check without an answer key: the camera clock's
+error (sound offset minus clock offset, UTC; the a7 III stayed on −05:00 for the SG/JP trip) should be one number per
+day, so a sure pair more than 2 s from its day's median is a suspect. With `--truth` ({id: offset s} from a clap or the
+owner's own sync): within one frame / wrong / refused. Heavy: under the guard as `video-realsync` on the efficiency
+cores, so land gates pause it. Evidence: `~/LuminaEvidence/videoeval/sync/<date>/`.
+
