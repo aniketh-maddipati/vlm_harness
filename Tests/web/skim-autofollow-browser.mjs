@@ -3,7 +3,7 @@
 // skimTrack, skimTrackPoll and skimMatte). The stand-in track answers every frame of a 2 s clip at 24p (48), a disc,
 // in pages, the last quarter second shaky. Bounded (LUMINA_WEB_LIMIT, 180 s).
 //   1. A click outlines the thing (stand-in .prompt), and the track starts by itself a moment later, prompted, once.
-//   2. Clicks in quick succession restart the wait: one track, after the last click.
+//   2. Clicks in quick succession (under the page's prAutoMs, 450 ms) restart the wait: one track, after the last click.
 //   node Tests/web/skim-autofollow-browser.mjs        # needs ffmpeg and Playwright's Chromium
 import fs from 'node:fs';
 import os from 'node:os';
@@ -60,18 +60,18 @@ await p.waitForTimeout(1200);
 const tracks = () => p.evaluate(() => window.__track.filter(x => !x.fix));
 await p.keyboard.press('s');
 const cv = await (await p.$('[data-lumina="viewer-outlines"]')).boundingBox(), at = (fx, fy) => p.mouse.click(cv.x + cv.width * fx, cv.y + cv.height * fy);
-for (let k = 0; k < 20 && !(await p.evaluate(() => /click or brush/.test(document.querySelector('[data-lumina="viewer-selections"]')?.innerText || ''))); k++) await p.waitForTimeout(250);
+for (let k = 0; k < 20 && !(await p.evaluate(() => /Point at a thing/.test(document.querySelector('[data-lumina="viewer-selections"]')?.innerText || ''))); k++) await p.waitForTimeout(250);
 // 1. a click, then nothing: following starts by itself, prompted
-await at(0.3, 0.5); await p.waitForTimeout(500);
+await at(0.3, 0.5); await p.waitForTimeout(120);
 ok((await tracks()).length === 0, 'not straight away');
 await p.waitForTimeout(1300);
 let tr = await tracks();
 ok(tr.length === 1 && tr[0].start && tr[0].start.prompted === true, 'then by itself, prompted: ' + JSON.stringify(tr.map(x => x.start)));
 // 2. on the next clip, quick clicks restart the wait
 await p.keyboard.press('ArrowRight'); await p.waitForTimeout(1500);
-for (let k = 0; k < 20 && !(await p.evaluate(() => /click or brush/.test(document.querySelector('[data-lumina="viewer-selections"]')?.innerText || ''))); k++) await p.waitForTimeout(250);
-await at(0.3, 0.5); await p.waitForTimeout(600); await at(0.8, 0.5); await p.waitForTimeout(600); await at(0.8, 0.2); await p.waitForTimeout(700);
-ok((await tracks()).length === 1, 'clicks a moment apart keep it waiting: ' + (await tracks()).length);
+for (let k = 0; k < 20 && !(await p.evaluate(() => /Point at a thing/.test(document.querySelector('[data-lumina="viewer-selections"]')?.innerText || ''))); k++) await p.waitForTimeout(250);
+await at(0.3, 0.5); await p.waitForTimeout(200); await at(0.8, 0.5); await p.waitForTimeout(200); await at(0.8, 0.2); await p.waitForTimeout(150);
+ok((await tracks()).length === 1, 'clicks in quick succession keep it waiting: ' + (await tracks()).length);
 await p.waitForTimeout(1000);
 tr = await tracks();
 ok(tr.length === 2 && (await p.evaluate(() => window.__prompts)) >= 4, 'one track after the last click: ' + tr.length);

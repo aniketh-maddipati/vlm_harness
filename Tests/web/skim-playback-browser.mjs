@@ -56,7 +56,7 @@ for (let k = 0; k < 60; k++) { await p.waitForTimeout(500); if (await p.evaluate
 await p.waitForTimeout(800);
 for (let k = 0; k < 4 && !(await p.$('[data-lumina="viewer-top"]')); k++) { await p.keyboard.press('Enter'); await p.waitForTimeout(600); }
 await p.waitForTimeout(1200);
-const say = () => p.evaluate(() => document.querySelector('[data-lumina="follow"]')?.innerText || '');
+const say = () => p.evaluate(() => { const s = document.querySelector('[data-lumina="outline-say"]'); if (s && s.getAttribute('title') === 'Details') s.click(); return document.querySelector('[data-lumina="viewer-selections"]')?.innerText || ''; });   // the sentence, and the details under it (opened once)
 // where the drawn outline's middle is: the mean x of its gold pixels, 0 … 1
 const mid = () => p.evaluate(() => { const c = document.querySelector('[data-lumina="viewer-outlines"]'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0, sx = 0;
   for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200 && d[i] > 230 && d[i + 1] > 190 && d[i + 2] < 150) { n++; sx += (i / 4) % c.width; } return n ? sx / n / c.width : null; });

@@ -4,8 +4,8 @@
 //   1. Without lumina.video.masks (Safari, Chrome) there is no Outlines switch and S does nothing.
 //   2. S reads the frame on show once: a JPEG of it goes to masks, and the chips say what is there.
 //   3. The pointer holds the frame while outlines are on and names the shape under it; a click on the disc chooses
-//      the subject, a click beside it the background alone, ⇧-click adds, ⌥-click takes away, a chip turns one on and
-//      off. Scroll on the picture grows the chosen edge, ⇧-scroll softens it; esc lets the draft go. S again puts
+//      the subject, a click beside it adds the background, ⇧-click takes one away, a chip turns one on and off.
+//      Scroll on the picture grows the chosen edge, ⇧-scroll softens it; esc lets the draft go. S again puts
 //      them away.
 //
 //   node Tests/web/skim-outlines-browser.mjs        # needs ffmpeg and Playwright's Chromium
@@ -62,7 +62,7 @@ const pressed = p => p.evaluate(() => [...document.querySelectorAll('[data-ol]')
   await p.keyboard.press('Meta+z'); await p.waitForTimeout(300);   // the part O made
   await p.keyboard.press('s');
   for (let k = 0; k < 20 && !/click a shape/.test(await say(p)); k++) await p.waitForTimeout(250);
-  ok(/click a shape to choose it/.test(await say(p)), 'the line under the picture: ' + JSON.stringify(await say(p)));
+  ok(/^Click a shape to pick it/.test(await say(p)), 'the line under the picture: ' + JSON.stringify(await say(p)));
   ok(await pressed(p) === 'subject:false background:false', 'one chip per shape: ' + await pressed(p));
   const rail = () => p.evaluate(() => { const L = document.querySelector('[data-lumina="look"]'); return {shapes:!!(L && L.querySelector('[data-lumina="viewer-selections"]')), pad:!!(L && L.querySelector('[data-lumina="look-hub"]')), tab:document.querySelector('[data-lumina="tab-outline"]')?.getAttribute('aria-selected') || null}; });
   { const R = await rail(); ok(R.shapes && !R.pad && R.tab === 'true', 'the Outline tab: the rail holds the shapes, not the Color pad: ' + JSON.stringify(R)); }
@@ -79,13 +79,15 @@ const pressed = p => p.evaluate(() => [...document.querySelectorAll('[data-ol]')
   ok(await tc() === t0, 'the pointer holds the frame: ' + t0 + ' → ' + await tc());
   await p.mouse.click(r.x + r.width * 0.5, r.y + r.height * 0.5); await p.waitForTimeout(300);
   ok(await pressed(p) === 'subject:true background:false', 'a click on the disc chooses the subject: ' + await pressed(p));
-  ok(/1 chosen/.test(await say(p)), 'and says so: ' + JSON.stringify(await say(p)));
+  ok(/^Picked · ⇧-click takes away, esc lets go/.test(await say(p)), 'and says so: ' + JSON.stringify(await say(p)));
   await p.mouse.click(r.x + r.width * 0.1, r.y + r.height * 0.15); await p.waitForTimeout(300);
-  ok(await pressed(p) === 'subject:false background:true', 'a click beside it chooses the background alone: ' + await pressed(p));
+  ok(await pressed(p) === 'subject:true background:true', 'a click beside it adds the background: ' + await pressed(p));
+  await p.keyboard.down('Shift'); await p.mouse.click(r.x + r.width * 0.1, r.y + r.height * 0.15); await p.keyboard.up('Shift'); await p.waitForTimeout(300);
+  ok(await pressed(p) === 'subject:true background:false', '⇧-click takes the background away: ' + await pressed(p));
   await p.keyboard.down('Shift'); await p.mouse.click(r.x + r.width * 0.5, r.y + r.height * 0.5); await p.keyboard.up('Shift'); await p.waitForTimeout(300);
-  ok(await pressed(p) === 'subject:true background:true', '⇧-click adds the subject: ' + await pressed(p));
-  await p.keyboard.down('Alt'); await p.mouse.click(r.x + r.width * 0.1, r.y + r.height * 0.15); await p.keyboard.up('Alt'); await p.waitForTimeout(300);
-  ok(await pressed(p) === 'subject:true background:false', '⌥-click takes the background away: ' + await pressed(p));
+  ok(await pressed(p) === 'subject:false background:false', '⇧-click takes the subject away: ' + await pressed(p));
+  await p.click('[data-ol="subject"]'); await p.waitForTimeout(300);
+  ok(await pressed(p) === 'subject:true background:false', 'a chip picks one: ' + await pressed(p));
   await p.click('[data-ol="subject"]'); await p.waitForTimeout(300);
   ok(await pressed(p) === 'subject:false background:false', 'a chip lets one go: ' + await pressed(p));
   await p.click('[data-ol="subject"]'); await p.waitForTimeout(300);

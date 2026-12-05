@@ -45,7 +45,7 @@ await p.waitForTimeout(800);
 for (let k = 0; k < 4 && !(await p.$('[data-lumina="viewer-top"]')); k++) { await p.keyboard.press('Enter'); await p.waitForTimeout(600); }
 await p.waitForTimeout(1200);
 
-const say = () => p.evaluate(() => document.querySelector('[data-lumina="follow"]')?.innerText || '');
+const say = () => p.evaluate(() => { const s = document.querySelector('[data-lumina="outline-say"]'); if (s && s.getAttribute('title') === 'Details') s.click(); return document.querySelector('[data-lumina="viewer-selections"]')?.innerText || ''; });   // the sentence, and the details under it (opened once)
 const tabs = () => p.$$eval('[data-lkto]', b => b.map(x => x.innerText.trim()));
 const lookOn = () => p.evaluate(() => document.querySelector('[data-lumina="viewer-look"]')?.dataset.look || '');
 // Mean brightness of two boxes of the picture as composited (a screenshot, decoded in the page): the middle of the disc and
@@ -63,8 +63,7 @@ const means = async () => {
 ok(!(await tabs()).includes('Inside the shape'), 'no shape followed: no Inside tab: ' + (await tabs()).join(' · '));
 await p.click('[data-lumina="tab-outline"]');
 for (let k = 0; k < 20 && !(await p.$('[data-ol="subject"]')); k++) await p.waitForTimeout(250);
-await p.click('[data-ol="subject"]'); await p.waitForTimeout(300);
-await p.click('[data-lumina="follow-go"]');
+await p.click('[data-ol="subject"]'); await p.waitForTimeout(300);   // followed by itself a moment later
 for (let k = 0; k < 120 && !/ followed/.test(await say()); k++) await p.waitForTimeout(250);
 ok(/Subject followed/.test(await say()), 'the shape is followed: ' + JSON.stringify(await say()));
 // the Outline tab's rail holds the shapes; the grade is on the Color tab

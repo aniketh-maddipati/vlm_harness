@@ -44,16 +44,16 @@ for (let k = 0; k < 60; k++) { await p.waitForTimeout(500); if (await p.evaluate
 await p.waitForTimeout(800);
 for (let k = 0; k < 4 && !(await p.$('[data-lumina="viewer-top"]')); k++) { await p.keyboard.press('Enter'); await p.waitForTimeout(600); }
 await p.waitForTimeout(1200);
-const say = () => p.evaluate(() => document.querySelector('[data-lumina="follow"]')?.innerText || '');
+const say = () => p.evaluate(() => { const s = document.querySelector('[data-lumina="outline-say"]'); if (s && s.getAttribute('title') === 'Details') s.click(); return document.querySelector('[data-lumina="viewer-selections"]')?.innerText || ''; });   // the sentence, and the details under it (opened once)
 const tc = () => p.evaluate(() => document.querySelector('[data-lumina="clip-row"]')?.innerText.match(/\d+:\d+[:.]\d+ of/)?.[0] || '');
 
 await p.keyboard.press('s');
 for (let k = 0; k < 20 && !(await p.$('[data-ol="subject"]')); k++) await p.waitForTimeout(250);
-ok(!(await p.$('[data-lumina="follow-go"]')), 'no Follow before a shape is chosen');
-await p.click('[data-ol="subject"]'); await p.waitForTimeout(300);
-ok(!!(await p.$('[data-lumina="follow-go"]')), 'one shape chosen: Follow through the clip');
 const t0 = await tc();
-await p.click('[data-lumina="follow-go"]');
+await p.click('[data-ol="subject"]');
+for (let k = 0; k < 40 && !(await p.evaluate(() => window.__f.length)); k++) await p.waitForTimeout(100);
+ok((await p.evaluate(() => window.__f.length)) > 0, 'one shape chosen: it is followed by itself');
+ok(!(await p.$('[data-lumina="follow-go"]')), 'no Follow button');
 for (let k = 0; k < 120 && !/ followed/.test(await say()); k++) await p.waitForTimeout(250);
 const F = await p.evaluate(() => window.__f), E = await p.evaluate(() => window.__end);
 ok(/Subject followed · in 100% of the clip/.test(await say()), 'the line says it is followed: ' + JSON.stringify(await say()));
@@ -69,12 +69,12 @@ const shapeLine = await p.evaluate(() => document.body.innerText.match(/shape\s*
 ok(/Subject · [+−]?\d\.\d stops · (soft|sharp) \d\.\d\d lowest · clipped [\d.]+% · crushed [\d.]+% · in 100% of the clip/.test(shapeLine), 'the facts: ' + JSON.stringify(shapeLine));
 ok(!!(await p.$('[data-lumina="follow-matte"]')), 'Save matte is offered');
 await p.click('[data-lumina="follow-matte"]');
-for (let k = 0; k < 20 && !/matte saved/.test(await say()); k++) await p.waitForTimeout(150);
+for (let k = 0; k < 20 && !/Matte saved/.test(await say()); k++) await p.waitForTimeout(150);
 const M = await p.evaluate(() => window.__matte);
 ok(M.length === 1 && M[0].name === 'C0001.MP4' && M[0].frames === 48 && Math.abs(M[0].fd[1] / M[0].fd[0] - 24) < 0.1 && M[0].w === 640 && M[0].h === 360, 'the matte asked for: ' + JSON.stringify(M.map(m => ({...m, samples:m.samples.length}))));
 ok(M.length === 1 && M[0].samples.length === F.length && M[0].samples.every(s => typeof s.t === 'number' && Array.isArray(s.outline) && s.outline.length === 1), 'every followed outline, in time order: ' + (M[0] && M[0].samples.map(s => s.t).join(' ')));
 ok(M.length === 1 && M[0].samples.every((s, i, a) => !i || a[i - 1].t <= s.t), 'in time order');
-ok(/matte saved · C0001 matte\.mov · in the next \.fcpxml/.test(await say()), 'the line: ' + JSON.stringify(await say()));
+ok(/^Matte saved · C0001 matte\.mov/.test(await say()) && /the matte is in the next \.fcpxml/.test(await say()), 'the line: ' + JSON.stringify(await say()));
 const kept = await p.evaluate(() => { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.indexOf('lumina-skim:mattes:') === 0) return localStorage.getItem(k); } return ''; });
 ok(/C0001 matte\.mov/.test(kept) && /"shape":"Subject"/.test(kept), 'the path is kept for the .fcpxml: ' + kept);
 await p.screenshot({path:path.join(T, 'follow.png')});
