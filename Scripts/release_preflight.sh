@@ -127,7 +127,7 @@ for f in "${PAGE_FILES[@]}"; do
   cmp -s "$ROOT/design/handoff/lumina-cull/$f" "$RES/$f" && ok "$f = the design, byte for byte" || fail "$f differs from design/handoff/lumina-cull"
 done
 cmp -s "$ROOT/Lumina/Sets/Web/plumbing.js" "$RES/plumbing.js" && ok "plumbing.js" || fail "plumbing.js differs from Lumina/Sets/Web"
-for f in "Lumina Skim v3.dc.html" lumina-video-data-mvp.js; do
+for f in "Lumina Skim v3.dc.html" lumina-video-data-mvp.js lumina-cut.js lumina-video-ask.js; do
   cmp -s "$ROOT/design/handoff/lumina-skim/$f" "$RES/$f" && ok "$f = Skim's design, byte for byte" || fail "$f differs from design/handoff/lumina-skim"
 done
 for f in react.production.min.js react-dom.production.min.js; do

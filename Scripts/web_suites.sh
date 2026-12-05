@@ -61,7 +61,8 @@ NODE_GLOBAL="$(npm root -g 2>/dev/null)"
 if [[ ${exec_one:-0} == 1 ]]; then
   name="$1" kind="$2" log="$3" t0=$SECONDS rc=0
   case "$kind" in
-    fixture) ( cd design/handoff/lumina-cull && node "$name.mjs" ) >"$log" 2>&1; rc=$?
+    fixture) fd=design/handoff/lumina-cull; [[ -f design/handoff/lumina-skim/$name.mjs ]] && fd=design/handoff/lumina-skim
+             ( cd "$fd" && node "$name.mjs" ) >"$log" 2>&1; rc=$?
              [[ $rc == 0 ]] && grep -q '^FAIL' "$log" && rc=1 ;;
     unit)    node --test "Tests/web/$name.mjs" >"$log" 2>&1; rc=$? ;;
     page)    NODE_PATH="$NODE_GLOBAL" node "Tests/web/$name.mjs" >"$log" 2>&1; rc=$? ;;
@@ -75,6 +76,7 @@ fi
 # ——— every suite and its kind
 SUITES=()   # "name kind"
 for f in design/handoff/lumina-cull/*.test.mjs; do SUITES+=("$(basename "$f" .mjs) fixture"); done
+for f in design/handoff/lumina-skim/*.test.mjs; do SUITES+=("$(basename "$f" .mjs) fixture"); done   # the cut statement's page twin
 for f in Tests/web/*.mjs; do
   n="$(basename "$f" .mjs)"
   [[ $NOT_SUITES == *" $n "* ]] && continue
@@ -90,13 +92,13 @@ STILLS_RE='^(ask-[a-z-]+|canvas-ops|series-eyes|signals-release|faces-pick|group
 SKIM_RE='^skim-'
 SKIM_SMOKE="skim-playback-browser"   # --narrow keeps it on every Skim page change: the page opens, reads clips, plays
 ASK_RE='^(ask-[a-z-]+|canvas-ops|skim-ask.*|lumina-ask.*\.test)$'
-CANVAS_RE='^(canvas-elements|bands|series-eyes|signals-release|faces-pick|group-stable|canvas-ops|canvas-jobs|compound-view|ask-canvas|ask-views|ask-line|ask-live|ask-bar|ask-plan|grid-zoom|stills-reversible|stills-preview|time-rail|inputs|selftest)$'
+CANVAS_RE='^(canvas-elements|bands|series-eyes|signals-release|faces-pick|group-stable|canvas-ops|canvas-jobs|compound-view|canvas-dnd|ask-canvas|ask-views|ask-line|ask-live|ask-bar|ask-plan|grid-zoom|grid-justify|stills-reversible|stills-preview|time-rail|inputs|selftest|stack-spring|chrome-hide|removed-dock|burst-compare)$'
 EDIT_RE='^(edit-[a-z]+|ask-edit|selftest|plumbing-harness|stills-preview|parity)$'
 PLUMB_RE='^(plumbing-harness|series-eyes|signals-release|faces-pick|group-stable|sources|tethers|phone-airdrop|phone-tether|ingest-[a-z]+|parity|selftest|grid-zoom|inputs|stills-reversible|edit-[a-z]+)$'
 touches() {
   local f="$1" b; b="$(basename "$f")"
   case "$f" in
-    */lumina-canvas.js)                 names_where "$CANVAS_RE" ;;
+    */lumina-canvas.js|*/lumina-motion.js) names_where "$CANVAS_RE" ;;
     */lumina-ask.js)                    names_where "$ASK_RE" ;;
     */"Lumina Sets v12.dc.html")        names_where "$STILLS_RE" ;;
     */"Lumina Edit v23.dc.html")        names_where "$EDIT_RE" ;;
@@ -104,6 +106,7 @@ touches() {
     */support.js)                       names_where "$STILLS_RE"; names_where "$SKIM_RE" ;;
     */lumina-selftest.js)               echo selftest ;;
     */plumbing.js)                      names_where "$PLUMB_RE" ;;
+    */lumina-cut.js|*/lumina-cut.cases.json|*/lumina-cut.test.mjs|Lumina/Sets/Video/CutStatement.swift) echo lumina-cut.test ;;
     design/handoff/lumina-skim/*|*/"Lumina Skim v3.dc.html"|*/lumina-video-*.js) names_where "$SKIM_RE" ;;
     design/handoff/lumina-ingest/*|*/lumina-ingest-*.js|*/"Lumina Ingest v1.html") names_where '^ingest-' ;;
     design/handoff/lumina-cull/*.test.mjs) echo "${b%.mjs}" ;;

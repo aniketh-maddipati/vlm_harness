@@ -30,7 +30,7 @@ nonisolated final class SetsSchemeHandler: NSObject, WKURLSchemeHandler {
     /// It reads clips through WebKit's own `<video>` from a folder the user picks, with no plumbing yet.
     /// support.js is Pick's, byte for byte.
     static let skimPageFile = "Lumina Skim v3.dc.html"
-    static let skimFiles = [skimPageFile, "lumina-video-data-mvp.js"]
+    static let skimFiles = [skimPageFile, "lumina-video-data-mvp.js", "lumina-cut.js", "lumina-video-ask.js"]
     static let vendorFiles = ["react.production.min.js", "react-dom.production.min.js"]
     /// A Debug-only prototype: the minimal ingest (drop anything, one line, counts as sets). Scripts/dev-ingest.sh's
     /// "Lumina Ingest" app (`LUMINA_PAGE=ingest`) shows it on Skim's side, so no plumbing and no Edit canvas.
@@ -44,17 +44,18 @@ nonisolated final class SetsSchemeHandler: NSObject, WKURLSchemeHandler {
     /// binary has no name for it, so `?selftest` gets "not served" and the page runs as usual.
     /// The Lumina app's Release build serves both pages (Photos / Video in one window); the Lumina Skim app's serves
     /// Skim's page and support.js, nothing of Pick's.
-    /// lumina-canvas.js (the canvas ops, moved out of the page) is loaded by the page's head in every build of Lumina.
+    /// lumina-canvas.js (the canvas ops, moved out of the page) is loaded by the page's head in every build of Lumina,
+    /// after lumina-motion.js (the canvas's one spring).
     /// lumina-ask.js (Pick's ask line: the grammar and the image match, in every build of Lumina since the match runs
     /// in-process) is asked for by the page when the host sets `window.luminaAsk` (`SetsPage.askScript`). Its
     /// language-model parts (`askModel`, `askLocate`, `askIndex`, `tags`) are Debug-only bridge ops: the line reads as
     /// the grammar and the image match alone without them.
     #if DEBUG || LUMINA_TOOLS
-    static let pageFiles = [pageFile, editPageFile, "support.js", "lumina-core-v4.js", "lumina-v4-data.js", "lumina-measure.js", "lumina-canvas.js", "lumina-selftest.js", "lumina-ask.js"] + skimFiles + ingestFiles
+    static let pageFiles = [pageFile, editPageFile, "support.js", "lumina-core-v4.js", "lumina-v4-data.js", "lumina-measure.js", "lumina-motion.js", "lumina-canvas.js", "lumina-selftest.js", "lumina-ask.js"] + skimFiles + ingestFiles
     #elseif LUMINA_SKIM_APP
     static let pageFiles = skimFiles + ["support.js"]
     #else
-    static let pageFiles = [pageFile, editPageFile, "support.js", "lumina-core-v4.js", "lumina-v4-data.js", "lumina-measure.js", "lumina-canvas.js", "lumina-ask.js"] + skimFiles
+    static let pageFiles = [pageFile, editPageFile, "support.js", "lumina-core-v4.js", "lumina-v4-data.js", "lumina-measure.js", "lumina-motion.js", "lumina-canvas.js", "lumina-ask.js"] + skimFiles
     #endif
 
     /// The page's own files are never kept by WebKit's cache. A reload asks only for the page itself again;

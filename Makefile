@@ -22,6 +22,8 @@
 #   make lookeval-test     its tests (synthetic data; the numpy port against the page in node)
 # The grade model loop (Tools/grademodel/README.md): one frozen evaluator for Skim's balance + look
 #   make grademodel-test   its tests (synthetic data, Linux too)
+# The video slider eval (Tools/videoeval/sliders/README.md): per-camera bases, slider evenness, calibration.json
+#   make videoeval-test    its tests (synthetic data, Linux too)
 
 PARITY   := Tools/parity
 RENDER   := $(PARITY)/lumina-render/.build/release/lumina-render
@@ -105,6 +107,10 @@ culleval-app:
 .PHONY: masklab-test
 masklab-test:
 	$(PY) -m unittest discover -s Tools/masklab/tests
+
+.PHONY: videoeval-test
+videoeval-test:
+	$(PY) -m unittest discover -s Tools/videoeval/sliders -p 'test_*.py'
 
 .PHONY: exposeval-test
 exposeval-test:
