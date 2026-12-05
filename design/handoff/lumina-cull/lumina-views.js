@@ -189,7 +189,7 @@
     if (g === 'moment') return [p.moment, 'moment · ' + clock(p.t)];
     if (g === 'focus') return p.soft ? [1, 'soft'] : p.sharp == null ? [2, 'focus not measured'] : [0, 'sharp'];
     if (g === 'exposure') return p.blown ? [0, 'blown'] : p.dark ? [1, 'dark'] : p.clip == null && p.sharp == null ? [3, 'not measured'] : [2, 'well exposed'];
-    if (g === 'subject') { if (p.faces != null ? p.faces > 0 : p.people) return [0, 'people'];   /* a face, not Vision's people label (it names hands at work too: those are details) */ const T = p.tags || []; if (T.some(x => VENUE.test(x))) return [2, 'venue']; return T.length ? [1, 'details'] : p.faces === 0 ? [1.5, 'no one in frame'] : [3, 'not read yet']; }   /* one name per key, so the order never renames a section */
+    if (g === 'subject') { if (p.faces != null ? p.faces > 0 : p.people) return [0, 'people'];   /* a face, not Vision's people label (it names hands at work too: those are details) */ const T = p.tags || []; if (T.some(x => VENUE.test(x))) return [2, 'venue']; return T.length || p.faces === 0 ? [1, 'details'] : [3, 'not read yet']; }   /* no one in it, no scene word: a detail; one name per key, so the order never renames a section */
     if (g === 'person') { const f = p.faces; return f == null ? ['?', 'faces not read'] : f === 0 ? [0, 'no one'] : f === 1 ? [1, 'one person'] : f === 2 ? [2, 'two people'] : [3, 'groups of 3+']; }
     return ['all', 'all'];
   }
@@ -258,7 +258,7 @@
       : order === 'clipped' && first.clip != null && dir === 'desc' ? nm(first) + ' most clipped · ' + pct(first.clip) : order === 'faces' && first.faces != null ? nm(first) + ' · ' + WHY.faces(first)
       : order === 'score' && L === 'compare' ? nm(first) + ' first' : '';
     const note = s.group === 'person' ? 'no names yet: by faces' : s.group === 'place' ? 'places by scene' : '';
-    const say = !ids.length ? (s.only ? NONE[s.only] : 'no photos for this view') + ' · ' + (read === looked ? looked + ' checked' : read + ' of ' + looked + ' checked') + ' · the canvas as it was' : [head, (order !== 'time' || L === 'timeline' || dir === 'desc') && !(sections && L !== 'pairs' && !s.per) ? orderWord(order, dir) : '', sections ? '' : ans, note, aside ? aside + ' set aside' : ''].filter(Boolean).join(' · ');
+    const say = !ids.length ? (s.only ? NONE[s.only] : 'no photos for this view') + ' · ' + (read === looked ? looked + ' checked' : read + ' of ' + looked + ' checked') + ' · the canvas as it was' : [head, (order !== 'time' || L === 'timeline' || dir === 'desc') && !(sections && L !== 'pairs' && !s.per) ? orderWord(order, dir) : '', sections ? '' : ans, note, s.only && read < looked ? (looked - read) + ' not read yet' : '', aside ? aside + ' set aside' : ''].filter(Boolean).join(' · ');   /* "only people" while faces are still being read: the count says how many it could not judge yet */
     return { spec: s, fixed: R.fixed, layout: L, ids, sections, order, dir, overlays: ov, draw, words, flaws, caption: s.caption || '', count: ov.includes('count'), aside, say, empty: !ids.length };
   }
 
@@ -390,7 +390,9 @@
   const P = {
     // the world: the page's own measures and the judged signals, nothing new is measured to compile a view
     vwWorld() { const s = this.state, d = this.data, B = d.byId, G = d.G, C = this.cvCache ? this.cvCache().S : new Map(), A = this.askItems ? this.askItems() : [], AI = new Map(A.map(a => [a.id, a])), LA = root.LuminaAsk;
-      const st = this.cvNow ? this.cvNow() : null, shown = this.layout().cells.filter(c => !(this.cvDim && this.cvDim(c.id))).flatMap(c => { const g = G[(B[c.id] || {}).gid]; return c.t === 'stack' && g ? g.frames.map(f => f.id) : [c.id]; });
+      // while a view is up, what shows is the view's own (its sections, the rest set aside and dimmed): a follow-up or another sort reads the canvas as it
+      // was before the first view, never the view's result ("just the soft" after a sort, "flip it", "all of them", a second sort replacing the first)
+      const live = this.vwCur ? this.vwCur() : null, st = this.cvNow ? this.cvNow() : null, shown = live && live.base && live.base.shown ? live.base.shown.slice() : this.layout().cells.filter(c => !(this.cvDim && this.cvDim(c.id))).flatMap(c => { const g = G[(B[c.id] || {}).gid]; return c.t === 'stack' && g ? g.frames.map(f => f.id) : [c.id]; });
       const sel = Object.keys(s.sel || {}).filter(id => s.sel[id] && B[id]), cur = this.curCell && this.curCell(), cg = cur && B[cur.id] && G[B[cur.id].gid];
       const these = sel.length ? sel : cg && cg.frames.length > 1 ? cg.frames.map(f => f.id) : [], row = cur && d.R[cur.ri], here = row ? row.ids.slice() : [];
       const photos = d.order.map(id => { const p = B[id], a = AI.get(id) || {}, j = C.get(id) || null, g = G[p.gid], t = Date.parse((p.date10 || '1970-01-01') + 'T' + (p.sec || '00:00:00')), r = d.R[p.mi];
@@ -404,7 +406,7 @@
     // with the overlays. One undo entry holds the arrangement and the elements as they were; esc takes the view away in one press.
     vwRender(spec) { const s = this.state; if (s.view !== 'cull' || !this.data.order.length) return { ok: false, why: 'views are on Sort' }; if (!shipped(spec)) return { ok: false, why: 'that view is not in this build yet', said: ['that view is not in this build yet'] }; if (s.tv) this.tvClose(true);
       const W = this.vwWorld(), plan = compile(spec, W); this._vwW = new Map(W.photos.map(p => [String(p.id), p])); if (plan.empty) { this.say(plan.say); return { ok: false, why: plan.say, said: [plan.say] }; }
-      const prev = { cv: s.cv || null, els: s.els || null, unf: !!s.unf, sel: s.sel || {} }, tag = 'vw' + (++this._vwN || (this._vwN = 1)), L = plan.layout, EL = (s.els || []).filter(e => !String(e.id).startsWith('vw-'));
+      const prev = { cv: s.cv || null, els: s.els || null, unf: !!s.unf, sel: s.sel || {}, shown: W.shown.slice() }, tag = 'vw' + (++this._vwN || (this._vwN = 1)), L = plan.layout, EL = (s.els || []).filter(e => !String(e.id).startsWith('vw-'));
       const lab = describe(plan.spec), arranged = L !== 'compare' && L !== 'big';
       const live = this.vwCur(), base = live ? live.base : prev; if (live && live.arranged && !arranged) { const st0 = this.cvNow && this.cvNow(); if (st0 && st0._vw) this.cvGo(-1, true, true); }
       let ok = true; const els = [];
