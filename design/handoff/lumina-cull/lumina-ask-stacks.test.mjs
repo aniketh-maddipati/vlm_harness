@@ -70,4 +70,8 @@ eq('next one outside V: not a move',run('next one').plan.ops.some(o=>o.op==='bur
   eq('group by similarity, pick sharpest, dim the rest: the sharpest of each stack and the photos on their own lit, the rest dimmed; no keep',[kinds('group by similarity, pick sharpest, dim the rest'),op(run('group by similarity, pick sharpest, dim the rest'),'view').ids.filter(id=>ST[+id.slice(1)]),/the rest dimmed$/.test(P('group by similarity, pick sharpest, dim the rest').report)],[['view','group'],['p3','p11','p16'].concat(['p6']).sort((a,b)=>+a.slice(1)-+b.slice(1)),true]);
   eq('pick the sharpest, dim the rest: shown, not kept',kinds('pick the sharpest, dim the rest').includes('keep'),false);
   eq('keep the sharpest of each burst, dim the rest: the keep the ask names stays',kinds('keep the sharpest of each burst, dim the rest'),['keep']); }
+// mine-23 as typed on 23cdad2a: "take … as the pick", "show me the rest dimmed so i can sweep": still a view; "group them by" is a grouping, never one stack
+{ const q='group them by similarity, take the sharpest of each group as the pick and show me the rest dimmed so i can sweep', c=run(q);
+  eq(q+': view + group by similar, no keep, no join',[c.plan.ops.map(o=>o.op+':'+(o.by||'')),/the rest dimmed$/.test(c.plan.report)],[['view:','group:similar'],true]);
+  eq('group them by similarity: by similar; group them: one stack',[run('group them by similarity').plan.ops,run('group them').plan.ops.map(o=>o.op)],[[{op:'group',by:'similar'}],['join']]); }
 console.log(bad?bad+' FAILED':'all ok'); if(bad) process.exitCode=1;

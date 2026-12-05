@@ -71,9 +71,9 @@ eq('rainy, snowy, foggy: never spelled into grainy or anything else',['the rainy
 { const it=Array.from({length:12},(_,i)=>({id:'p'+i,date:Date.UTC(2026,0,1,10,i),sharp:0.5,kept:false,people:i<6,tags:i>=8?['street']:['market']})), C=q=>A.chain(q,it,A.context(it)), V=q=>(C(q).plan.ops.find(o=>o.op==='view')||{}).ids, U=q=>A.parse(q,A.context(it)).words;
   eq('lil / smol / pix / kiddos: the words they stand for (lil kids = little kids)',[U('show me the lil kids'),U('smol kiddos'),U('the pix plz')],[['show','me','the','little','kids'],['small','kids'],['the','pics','pls']]);
   eq('the pix with people: photos with people',V('the pix with people'),['p0','p1','p2','p3','p4','p5']);
-  { const c=C('anything with people in it one at a time, then the empty streets as a grid after');
-    eq('… one at a time, then the empty streets as a grid after: the streets, a new set, in a grid (not people ∩ streets)',[c.plan.ok,V('anything with people in it one at a time, then the empty streets as a grid after'),c.plan.ops.filter(o=>o.op==='tv').map(o=>o.kind)],[true,['p8','p9','p10','p11'],['grid']]); }
-  eq('people one at a time then the streets in a grid: the streets',V('people one at a time then the streets in a grid'),['p8','p9','p10','p11']);
+  { const c=C('anything with people in it one at a time, then the empty streets as a grid after'), T=(c.plan.then||[])[0]||{ops:[]};
+    eq('… one at a time, then the empty streets as a grid after: the people one at a time, then (plan.then) the streets in a grid, a new set',[c.plan.ok,V('anything with people in it one at a time, then the empty streets as a grid after'),c.plan.ops.filter(o=>o.op==='tv').map(o=>o.kind),(T.ops.find(o=>o.op==='view')||{}).ids,T.ops.filter(o=>o.op==='tv').map(o=>o.kind)],[true,['p0','p1','p2','p3','p4','p5'],['strip'],['p8','p9','p10','p11'],['grid']]); }
+  eq('people one at a time then the streets in a grid: the streets next',(C('people one at a time then the streets in a grid').plan.then[0].ops.find(o=>o.op==='view')||{}).ids,['p8','p9','p10','p11']);
   eq('people one at a time, then just the market ones: narrows (the people at the market)',V('people one at a time, then just the market ones'),['p0','p1','p2','p3','p4','p5']);
   eq('people, then the street ones (no view before): narrows, as before',C('people, then the street ones').plan.why,'step 2: no photos match'); }
 // as44 (48ed37bf): a reject the ask names sets aside what is not kept (R), where the page can (ctx.aside); the hand keeps stay
@@ -82,4 +82,6 @@ eq('rainy, snowy, foggy: never spelled into grainy or anything else',['the rainy
   eq('reject the night shots (no "all"): un-keep the kept, set aside the rest',R('reject the night shots',{aside:true}).ops,[{op:'unkeep',ids:['p0','p1']},{op:'aside',ids:['p2','p3','p4','p5'],v:true}]);
   eq('a page without set aside: as before',R('mark all night shots rejects',{}).why,'none of these are kept · 2 kept by hand left as they are');
   eq('un-keep the night shots: un-keep only, never aside',R('un-keep the night shots',{aside:true}).ops.map(o=>o.op),['unkeep']); }
+// 23cdad2a: pa-21 "lil kids" reads as the kids (the age words, where the Mac has the age model; askAgeWord's reading elsewhere)
+{ const I=items.slice(); I.ages=true; const c=A.context(I), sc=q=>A.parse(q,c).st; eq('show me the lil kids / the little ones / smol kiddos: the kids, nothing left over',['show me the lil kids','the little ones','smol kiddos','show me the kids'].map(q=>[JSON.stringify(sc(q).scope),sc(q).unknown.length]),Array(4).fill(['[{"k":"age","v":"child","not":false}]',0])); }
 console.log(bad?bad+' FAILED':'all ok'); if(bad) process.exitCode=1;
