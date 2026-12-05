@@ -91,7 +91,7 @@ await p.click('[data-gssec="grade"]'); await p.waitForTimeout(200);
 await p.click('[data-gszone="sh"]'); await p.waitForTimeout(200);
 const w = await (await p.$('[data-lumina="look-wheel"]')).boundingBox();
 await p.mouse.move(w.x + w.width * 0.5, w.y + w.height * 0.5); await p.mouse.down(); await p.mouse.move(w.x + w.width * 0.2, w.y + w.height * 0.8, {steps:5}); await p.mouse.up(); await p.waitForTimeout(250);
-ok(/Shadows/.test(await say()), 'the wheel tints the shadows: ' + await say());
+ok(/shadows tint \d+°/i.test(await say()), 'the wheel tints the shadows: ' + await say());
 
 // looks are kept per shoot (and outlast a reload)
 await p.waitForTimeout(500);

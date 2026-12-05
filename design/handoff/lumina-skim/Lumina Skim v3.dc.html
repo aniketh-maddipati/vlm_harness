@@ -7921,22 +7921,6 @@ void main() {
     if (strip) return this.lkLBy(c, t, dy / 3);
     this.lkHubBy(c, t, dx / 250, dy / 250);
   }
-  // Keys for the hub: 1–5 pick a target and give the hub the keys, wherever the Viewer shows it (Skim has no other bare
-  // digits). With the keys, the arrows step the dot (⇧ a tenth), PageUp / PageDown a wheel's luminance, ⌫ puts the target
-  // back, esc gives the keys back; on the strip ↑ ↓ step its luminance.
-  lkKey(e) {
-    if (e.metaKey || e.ctrlKey || e.altKey) return false; const t = e.target, k = e.key;
-    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return false;
-    const c = this.byId && this.byId[this.state.cur]; if (!c) return false;
-    if (/^[1-5]$/.test(k)) { if (!this.lkHubEl || !this.lkHubEl.isConnected) return false; e.preventDefault(); this.lkBurstEnd(); this.setState({lkT:Component.LK_TGTS[+k - 1][0]}); this.lkHubFocus(); return true; }
-    const hub = t && t.closest && t.closest('[data-lumina="look-hub"]'), strip = t && t.closest && t.closest('[data-lumina="look-hub-l"]'); if (!hub && !strip) return false;
-    if (k === 'Escape') { e.preventDefault(); this.lkBurstEnd(); t.blur(); return true; }
-    const tg = this.lkHubT(), f = e.shiftKey ? 0.1 : 1;
-    if (hub && (k === 'Backspace' || k === 'Delete')) { e.preventDefault(); this.lkHubReset(c, tg); return true; }
-    if ((strip && (k === 'ArrowUp' || k === 'ArrowDown')) || k === 'PageUp' || k === 'PageDown') { e.preventDefault(); this.lkLBy(c, tg, (k === 'ArrowUp' || k === 'PageUp' ? 5 : -5) * f); return true; }
-    if (hub && /^Arrow(Up|Down|Left|Right)$/.test(k)) { e.preventDefault(); const s = 0.05 * f; this.lkHubBy(c, tg, k === 'ArrowRight' ? s : k === 'ArrowLeft' ? -s : 0, k === 'ArrowUp' ? s : k === 'ArrowDown' ? -s : 0); return true; }
-    return false;
-  }
   // A row: drag anywhere on it (Exposure a stop per 120 px, the others a step per 2 px; ⌥ a quarter of that).
   lkDown = e => {
     if (e.button !== 0) return; const c = this.byId && this.byId[this.state.cur], el = e.currentTarget, p = el.getAttribute('data-lkp'); if (!c || !p) return;
@@ -8008,12 +7992,12 @@ void main() {
   gdCvRef = el => { if (this.gdRv && this.gdV && this.gdV.cancelVideoFrameCallback) this.gdV.cancelVideoFrameCallback(this.gdRv); this.gdRv = 0; this.gdCv = el || null; this.gdGl = null; if (el) this.gradeDraw(); };
   gradeGl() { return this.glOn(this.gdCv, 'gdGl'); }
   // a WebGL program for the look on canvas cv, kept in this[slot] (the Viewer's, the Reel's, the compare's)
-  glOn(cv, slot) {
+  glOn(cv, slot, vs) {
     if (!cv) return null; if (this[slot] && this[slot].cv === cv) return this[slot];
-    const gl = cv.getContext('webgl', {premultipliedAlpha:false, antialias:false, preserveDrawingBuffer:false}); if (!gl) return null;
+    const gl = cv.getContext('webgl', {premultipliedAlpha:false, antialias:false, preserveDrawingBuffer:!!vs}); if (!gl) return null;
     const sh = (t, src) => { const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
     const pr = gl.createProgram();
-    try { gl.attachShader(pr, sh(gl.VERTEX_SHADER, 'attribute vec2 p; varying vec2 vUv; void main() { vUv = vec2(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5); gl_Position = vec4(p, 0.0, 1.0); }')); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, Component.LK_FS)); }
+    try { gl.attachShader(pr, sh(gl.VERTEX_SHADER, vs || 'attribute vec2 p; varying vec2 vUv; void main() { vUv = vec2(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5); gl_Position = vec4(p, 0.0, 1.0); }')); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, Component.LK_FS)); }
     catch (x) { this.gdErr = String(x && x.message || x); return null; }
     gl.bindAttribLocation(pr, 0, 'p'); gl.linkProgram(pr); if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) { this.gdErr = gl.getProgramInfoLog(pr); return null; }
     gl.useProgram(pr); const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
@@ -8038,13 +8022,9 @@ void main() {
     // While it plays, every new frame of the video is graded as it arrives.
     if (!v.paused && !this.gdRv) { const next = () => { this.gdRv = 0; this.gradeDraw(); }; this.gdRv = v.requestVideoFrameCallback ? v.requestVideoFrameCallback(next) : requestAnimationFrame(next); }
   }
-  // One frame of video v drawn on g's canvas through clip c's preview mode and look L (gradeDraw, the Reel, the compare).
-  gradeRun(g, c, L, v, zoom) {
-    const gl = g.gl, U = g.U, cv = g.cv;
-    const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
-    const w = Math.max(2, Math.min(v.videoWidth, Math.round((cv.clientWidth || 320) * dpr * zoom))), h = Math.max(2, Math.round(w * v.videoHeight / v.videoWidth));
-    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
-    gl.viewport(0, 0, w, h);
+  // The look's uniforms on g's program for clip c (its base, the S-Log3 table at its exposure, look L): gradeRun and the tiles.
+  lkUni(g, c, L) {
+    const gl = g.gl, U = g.U;
     const pv = this.pvOn(c), flt = pv ? this.pvFlt(c) : 'none', mode = !pv ? 0 : flt.indexOf('url(') === 0 ? 1 : 2;
     // Exposure on S-Log3 is the shift of the code (evOf's note): with the preview on it is in the table, as the tiles' filter
     // has it; with it off a shift of the log picture; the gain in linear light below is for every other clip.
@@ -8059,6 +8039,16 @@ void main() {
       [['uEv', 'ev'], ['uTemp', 'temp'], ['uTint', 'tint'], ['uCon', 'con'], ['uHl', 'hl'], ['uSh', 'sh'], ['uWh', 'wh'], ['uBl', 'bl'], ['uVib', 'vib'], ['uSat', 'sat'], ['uBlend', 'blend'], ['uBal', 'bal']].forEach(([n, k]) => gl.uniform1f(U(n), u[k]));
       [['uMixC', 'mixC'], ['uMixH', 'mixH'], ['uMixS', 'mixS'], ['uMixL', 'mixL'], ['uGH', 'gH'], ['uGS', 'gS'], ['uGL', 'gL']].forEach(([n, k]) => gl.uniform1fv(U(n + '[0]') || U(n), new Float32Array(u[k]))); };
     put(L); gl.uniform1f(U('uShift'), sl && mode === 0 ? ek / 100 * Component.EV_CODE : 0); gl.uniform1i(U('uMaskOn'), 0); gl.disable(gl.BLEND);
+    return put;
+  }
+  // One frame of video v drawn on g's canvas through clip c's preview mode and look L (gradeDraw, the Reel, the compare).
+  gradeRun(g, c, L, v, zoom) {
+    const gl = g.gl, U = g.U, cv = g.cv;
+    const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
+    const w = Math.max(2, Math.min(v.videoWidth, Math.round((cv.clientWidth || 320) * dpr * zoom))), h = Math.max(2, Math.round(w * v.videoHeight / v.videoWidth));
+    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+    gl.viewport(0, 0, w, h);
+    const put = this.lkUni(g, c, L);
     try { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, g.vid); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, v); } catch (x) { return false; }
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     // Inside the shape (lkLocal): the frame drawn again through the clip's look with its inside layer on top, blended over
