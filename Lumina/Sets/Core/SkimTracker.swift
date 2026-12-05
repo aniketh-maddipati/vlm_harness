@@ -202,13 +202,17 @@ nonisolated final class SkimTracker: @unchecked Sendable {
         // Outlined by clicks: the prompted segmenter, prompted with the box followed so far a little grown. An outline
         // that jumps or runs away (SkimFollow.promptHolds) is still followed, but its frame is marked shaky, so the strip
         // shows where to look. (Dropping those frames cost J&F .61 → .46 on DAVIS val.) Lost a while, it falls back to
-        // Vision's shapes, which the feature print can find it among again.
+        // Vision's shapes, which the feature print can find it among again. A frame the segmenter gives nothing for
+        // (it failed, or was busy: measured 2026-12-04 under load, every frame of two clips, which then read as lost
+        // and the track empty for 60–80 % of the clip) takes Vision's own shapes too, marked shaky.
         w.promptJumped = false
         if w.prompted, w.lost < SkimFollow.lostFor, let box = w.trail.box {
-            guard let s = SkimPrompt.outlineSync(image, box: SkimFollow.grown(box, by: SkimFollow.promptGrow)) else { return [] }
-            w.promptJumped = !SkimFollow.promptHolds(area: s.area, last: w.area, start: w.startArea)
-            if w.startArea == nil { w.startArea = s.area }
-            return [s]
+            if let s = SkimPrompt.outlineSync(image, box: SkimFollow.grown(box, by: SkimFollow.promptGrow)) {
+                w.promptJumped = !SkimFollow.promptHolds(area: s.area, last: w.area, start: w.startArea)
+                if w.startArea == nil { w.startArea = s.area }
+                return [s]
+            }
+            w.promptJumped = true
         }
         if SkimFollow.boxed(w.trail.kind), w.lost == 0, !w.wavered, w.sinceFull < SkimFollow.fullEvery,
            let box = w.trail.box, let window = SkimFollow.window(around: box),

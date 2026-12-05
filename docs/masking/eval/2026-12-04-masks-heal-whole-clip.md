@@ -47,6 +47,27 @@ own footage. The car (`cc-C0237`) is driven behind; the truck (`cc-C0338`) leave
 | skim-prompted | cc-C0338 truck | 0.289 | +0.112 | 1.000 | 0.290 | 726 of 913 |
 | EdgeTAM Core ML | all four | pending | | | | |
 
+### Why the prompted mode lost the object, and the fix
+
+Both prompted runs logged "the prompted segmenter found nothing" on frame 0 and then gave nothing on almost every
+frame. Three other GPU / Neural Engine jobs were running at the time. Run alone afterwards, the same request outlines the
+car at once, and the prompted track scores IoU 0.953 over the first 160 frames (3.7 fps), better than the plain track.
+So the segmenter fails under load, and the tracker turned that failure into a lost object: `SkimTracker.shapes`
+returned no shapes when `SkimPrompt.outlineSync` gave nil. The frame counted as lost; after `lostFor` frames the
+feature print found the object again among Vision's shapes, and the next frame went back to the failing segmenter.
+
+Fix (`SkimTracker.shapes`): a frame the segmenter gives nothing for takes Vision's own shapes, the plain path that held
+0.82 / 0.91 under the same load, and is marked shaky so the strip shows it. Measured by making the segmenter fail on
+purpose in a lab build (a scratch copy of `SkimPrompt`, not committed), car clip, frames 0–160:
+
+| segmenter fails on | before: IoU | after: IoU | before: empty frames | after: empty frames | flicker before → after |
+|---|---:|---:|---:|---:|---:|
+| 50 % of frames | 0.635 | 0.954 | 78 of 161 | 0 | 1.02 → 0.03 |
+| every frame | 0.000 | 0.942 | 121 of 161 | 0 | 1.00 → 0.02 |
+
+Still open: `outlineSync` neither checks the model's `assetStatus` nor downloads it, unlike `SkimPrompt.outline`, and
+it swallows the error. A count of failed frames in the track's cues would make this visible in the next measure.
+
 Not yet measured: the kayaker and heron for skim, and EdgeTAM on all four. The run was stopped before it wrote a clip
 (the land gates' pauses counted against its limit, then the video side paused). It needs one heavy slot of about an
 hour: `masklab-drift2`.
