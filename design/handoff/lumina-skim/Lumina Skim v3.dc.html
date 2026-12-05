@@ -2997,13 +2997,13 @@ class Component extends DCLogic {
   rlLen(S) { const l = S[S.length - 1]; return l ? l.at + l.len : 0; }
   rlIdx(S, t) { for (let i = S.length - 1; i >= 0; i--) if (t >= S[i].at - 1e-6) return i; return 0; }
   rlUrl(c) { const m = this.rlUrls || (this.rlUrls = new Map()); if (!m.has(c.id) && c._file) m.set(c.id, URL.createObjectURL(c._file)); return m.get(c.id) || null; }
-  rlDrop() { this.rlStop(); for (const u of (this.rlUrls || new Map()).values()) URL.revokeObjectURL(u); this.rlUrls = null; for (const v of [this.rlVa, this.rlVb]) if (v) { v.removeAttribute('src'); try { v.load(); } catch (x) {} v.rlFor = null; } }
+  rlDrop() { this.rlStop(); this.rlGlOk = false; if (this.rlGlCv) this.rlGlCv.style.opacity = '0'; for (const u of (this.rlUrls || new Map()).values()) URL.revokeObjectURL(u); this.rlUrls = null; for (const v of [this.rlVa, this.rlVb]) if (v) { v.removeAttribute('src'); try { v.load(); } catch (x) {} v.rlFor = null; } }
   rlVid(el) { el.playsInline = true; el.preload = 'auto'; ['seeked', 'loadeddata'].forEach(k => el.addEventListener(k, () => { if (el === this.rlOn) this.rlDraw(); })); }
   rlVaRef = el => { this.rlVa = el || null; if (el) { this.rlVid(el); this.rlShow(); } };
   rlVbRef = el => { this.rlVb = el || null; if (el) this.rlVid(el); };
   // The Reel's picture goes through the same looks as the Viewer (camera base, film, the clip's own, and the log preview):
   // the shot on show is drawn on one WebGL canvas every frame; without WebGL the videos show as they are.
-  rlGlRef = el => { this.rlGlCv = el || null; if (el) this.rlDraw(); };
+  rlGlRef = el => { this.rlGlCv = el || null; this.rlGlOk = false; if (this.rlOn) this.rlFront(this.rlOn); if (el) this.rlDraw(); };
   rlDraw() { if (this.edTwo) return; const cv = this.rlGlCv, v = this.rlOn, s = v && v.rlShot, c = s && this.byId && this.byId[s.id]; if (!cv || !v || !c || v.readyState < 2 || !(v.videoWidth > 0)) return; const g = this.glOn(cv, 'rlGl'); this.rlGlOk = !!g && this.gradeRun(g, c, this.lookFull(c) || {}, v, 1); cv.style.opacity = this.rlGlOk ? '1' : '0'; this.rlFront(v); }
   rlLook() { if (this.state.step === 'reel') this.rlDraw(); }
   rlAuRef = el => { this.rlAu = el || null; if (el && this.rlMu) el.src = this.rlMu.url; };
@@ -4240,14 +4240,16 @@ class Component extends DCLogic {
       return (back ? 'undid · ' : 'redid · ') + this.verb(step.next) + ' ' + this.plural(step.ids.length, 'clip');
     }
     if (step.k === 'marks') { const to = back ? step.prev : step.next, by = {}; this.setState({marks:Component.marksStep(st.marks, step, back)}); step.ids.forEach(id => { const v = to[id] || ''; (by[v] = by[v] || []).push(id); }); Object.keys(by).forEach(v => this.api('mark', by[v], v || null)); return (back ? 'undid · ' : 'redid · ') + step.say; }
-    if (step.k === 'ranges') { const m = {...this.ranges()}, to = back ? step.prev : step.next; step.ids.forEach(id => { if (to[id] && to[id].length) m[id] = to[id]; else delete m[id]; }); this.rangesPut(m); this.goClip(step.ids[0]); return (back ? 'undid · ' : 'redid · ') + step.say; }
+    if (step.k === 'ranges') { const m = {...this.ranges()}, to = back ? step.prev : step.next; step.ids.forEach(id => { if (to[id] && to[id].length) m[id] = to[id]; else delete m[id]; }); this.rangesPut(m); if (this.state.step !== 'reel') this.goClip(step.ids[0]); return (back ? 'undid · ' : 'redid · ') + step.say; }
     if (step.k === 'ask') { (back ? step.parts.slice().reverse() : step.parts).forEach(x => this.apply(x, back)); return (back ? 'undid · ' : 'redid · ') + step.say; }   // a phrase that marked and moved looks: one step
     if (step.k === 'look') { const m = {...this.looks()}; step.ids.forEach(id => { const L = (back ? step.prev : step.next)[id]; if (L && !Component.lkFlat(L)) m[id] = L; else delete m[id]; }); this.looksPut(m); this.evMoved(step.ids, step.prev, step.next); this.goClip(step.ids[0]); return (back ? 'undid · ' : 'redid · ') + step.say; }
     if (step.k === 'cut') { this.stmtRestore(back ? step.prev : step.next); return (back ? 'undid · ' : 'redid · ') + step.say; }
     if (step.k === 'remove') { this.clipsOut(step, back); return (back ? 'put back · ' : 'took out again · ') + this.plural(step.ids.length, 'clip'); }
   }
-  undo() { if (this.lkBu) { this.lkBurstEnd(); return setTimeout(() => this.undo(), 0); } const st = this.state; if (!st.undo.length) return; const step = st.undo[st.undo.length - 1]; this.setState({undo:st.undo.slice(0, -1), redo:[...st.redo, step]}); this.flash(this.apply(step, true)); }
-  redo() { if (this.lkBu) { this.lkBurstEnd(); return setTimeout(() => this.redo(), 0); } const st = this.state; if (!st.redo.length) return; const step = st.redo[st.redo.length - 1]; this.setState({redo:st.redo.slice(0, -1), undo:[...st.undo, step]}); this.flash(this.apply(step, false)); }
+  undo() { if (this.lkBu) { this.lkBurstEnd(); return setTimeout(() => this.undo(), 0); } const st = this.state; if (!st.undo.length) return; const step = st.undo[st.undo.length - 1]; this.setState({undo:st.undo.slice(0, -1), redo:[...st.redo, step]}); this.flash(this.apply(step, true)); this.rlAfterUndo(step); }
+  redo() { if (this.lkBu) { this.lkBurstEnd(); return setTimeout(() => this.redo(), 0); } const st = this.state; if (!st.redo.length) return; const step = st.redo[st.redo.length - 1]; this.setState({redo:st.redo.slice(0, -1), undo:[...st.undo, step]}); this.flash(this.apply(step, false)); this.rlAfterUndo(step); }
+  // ⌘Z on the Reel: a ranges or marks step changes Picks, so the band and the picture follow at once (I058); the cut's own steps redraw in stmtRestore
+  rlAfterUndo(step) { if (this.state.step === 'reel' && step && step.k !== 'cut') this.cutChanged(this.rlT || 0); }
   flash(t, ms) { clearTimeout(this.flT); this.setState({flash:t}); this.flT = setTimeout(() => this.setState({flash:null}), ms || 2200); }
   // navigation
   // Clips grid geometry, worked out rather than measured, so only the rows near the screen are built.
@@ -5503,8 +5505,10 @@ class Component extends DCLogic {
   memShut() { this.foldShut('[data-lumina="memory"]', () => this.setState({memOn:false}), 'lmDropOut', 120); }
   storeShut() { this.foldShut('[data-lumina="storage-rows"]', () => { this.storeSaid = null; this.setState({storeOn:false}); }, 'lmRiseOut', 120); }
   progShut() { this.foldShut('[data-lumina="progress"]', () => { this.sesSaid = null; this.setState({progOn:false}); }, 'lmSlideOut', 140); }
-  // Export's choices for the open shoot: the kept preferences, the event named after the shoot, its clips' folder.
-  exFor(ex) { const nm = this.d ? this.d.shoot.name : ''; return {...ex, ...(this.exPrefsIn ? {} : this.exPrefs()), event:ex.event || nm, trash:ex.rootFor === nm ? ex.trash : false, ...(ex.rootFor === nm ? {} : {root:this.rootSaved(nm), rootFor:nm})}; }
+  // Export's choices for the open shoot: the kept preferences, the event named after the shoot, its clips' folder. A name
+  // typed for one shoot stays with it (eventFor); another shoot's Export starts from its own name (I059: the sample's name
+  // was left on a real shoot's .fcpxml).
+  exFor(ex) { const nm = this.d ? this.d.shoot.name : ''; return {...ex, ...(this.exPrefsIn ? {} : this.exPrefs()), event:ex.eventFor === nm ? ex.event || nm : nm, eventFor:nm, trash:ex.rootFor === nm ? ex.trash : false, ...(ex.rootFor === nm ? {} : {root:this.rootSaved(nm), rootFor:nm})}; }
   // ---- Export, made ready before it opens (LOCAL-CHANGES 267). A moment after the marks last changed in Skim, when the page is
   // idle: the app's Save to and the shoot's folder, the places and drives, the saved files, Arrange's runs, the folders one
   // level in (wsAhead), and the Final Cut file built and checked (page and app). So ⌘3 shows a finished page, not "Checking…"
@@ -5513,7 +5517,7 @@ class Component extends DCLogic {
   exWarm = () => {
     if (!this.hasShoot() || !this.d || this.state.step === 'export') return;
     const ex = this.state.ex, nm = this.d.shoot.name, w = this.state.ws, r = {};
-    if (ex.rootFor !== nm || !this.exPrefsIn) r.ex = this.exFor(ex);
+    if (ex.rootFor !== nm || ex.eventFor !== nm || !this.exPrefsIn) r.ex = this.exFor(ex);
     if (w && w.for !== this.wsFor()) r.ws = this.wsNew(w);
     this.setState(r, () => { if (this.exHostApi()) { this.exPlaceRead(null, () => this.exPrep()); this.wsLoad(); } else this.exPrep(); });
   };
@@ -9123,7 +9127,7 @@ void main() {
         this.wsVals(v, {host:!!this.exHostApi(), btn:(id, t, tip, on, go) => ({id, t, tip, off:!on, op:on ? 1 : 0.45, cur:on ? 'pointer' : 'default', go:on ? go : () => {}}),
           fname:fname + '.fcpxml', n:x.n, fsize:this.fmtB(new Blob([x.text]).size), cname:fname + ' cut clips.txt', cutN:cutX.n, cutB:cutX.bytes, markN, markB}); }
       v.exEvent = ex.event;
-      v.exEventIn = e => { const val = e.target.value; this.setState(s => ({ex:{...s.ex, event:val}})); };
+      v.exEventIn = e => { const val = e.target.value; this.setState(s => ({ex:{...s.ex, event:val, eventFor:this.d ? this.d.shoot.name : ''}})); };
       v.exRoot = ex.root || ''; v.exRootIn = e => { const val = e.target.value; this.rootSave(val); this.setState(s => ({exDone:null, ex:{...s.ex, root:val, rootFor:this.d ? this.d.shoot.name : ''}})); };
       { const r = Component.rootSay(ex.root, this.d ? Array.from(new Set(this.d.clips.map(c => { const p = c.path || c.name || '', i = p.indexOf('/'); return p[0] !== '/' && i > 0 ? p.slice(0, i) : ''; }).filter(Boolean))) : [], this.exHost && d.shoot.real && this.exHost.clips ? this.tilde(this.exHost.clips) : ''); v.exRootSay = r.t; v.exRootC = r.bad ? '#FFD27A' : '#9A958D'; }
       v.exKwIn = e => this.exSet('kw', e.target.value);
