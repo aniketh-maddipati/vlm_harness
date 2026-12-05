@@ -29,6 +29,8 @@ nonisolated enum SkimRenderPlan {
         /// Healing: the Remove patch over this clip (`skimRemove`'s `<clip> patch.mov`, alpha), by its path; the bridge
         /// takes only one inside a folder Skim may read.
         var patch: String?
+        /// Steady (2026-12-04): the shot drawn along a calm camera path (`VideoSteady`), `calm` or `locked`; nil is off.
+        var steady: String?
     }
 
     /// The feather of the inside look's edge, a fraction of the long edge (the page's LK_LOC.feather): wider than a
@@ -124,7 +126,9 @@ nonisolated enum SkimRenderPlan {
             let e = SkimFollow.edge(grow: o["grow"], soft: o["soft"])
             var patch: String?
             if o["patch"] != nil { guard let pp = o["patch"] as? String, !pp.isEmpty, pp.utf8.count <= 4096, pp.lowercased().hasSuffix(".mov") else { return nil }; patch = pp }
-            shots.append(Shot(path: path, from: a, length: len, cube: k, inside: inside, matte: matte, grow: e.grow, soft: e.soft, patch: patch))
+            var steady: String?
+            if let st = o["steady"] { guard let v = st as? String, v == "calm" || v == "locked" || v == "off" else { return nil }; steady = v == "off" ? nil : v }
+            shots.append(Shot(path: path, from: a, length: len, cube: k, inside: inside, matte: matte, grow: e.grow, soft: e.soft, patch: patch, steady: steady))
         }
         let total = shots.reduce(0) { $0 + $1.length }
         guard total <= longest, let cg = keys(body["clipGain"], length: total), let mg = keys(body["musicGain"], length: total) else { return nil }

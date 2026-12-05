@@ -9,7 +9,7 @@ import { PAGE, extractMethod } from './skim-export.mjs';
 
 const src = fs.readFileSync(PAGE, 'utf8');
 const S = name => extractMethod(src, name, 'static ' + name + '(');
-const statics = ['lkDef', 'lkGet', 'lkClean', 'lkFlat', 'lkRange', 'lkU', 'lkHsv', 'lkRgb', 'lkTone', 'lkPx', 'lkSl3', 'lkIn', 'lkPreview', 'lkCubeData', 'lkStack', 'lkLocStack', 'lkBoxMean', 'lkLocPlane', 'reelShots'];
+const statics = ['lkDef', 'lkGet', 'lkClean', 'lkFlat', 'lkRange', 'lkU', 'lkHsv', 'lkRgb', 'lkTone', 'lkSpline', 'lkPts', 'lkCvClean', 'lkMaster', 'lkCvOf', 'lkChain', 'lkCurve', 'lkPx', 'lkSl3', 'lkIn', 'lkPreview', 'lkCubeData', 'lkStack', 'lkLocStack', 'lkBoxMean', 'lkLocPlane', 'reelShots'];
 const C = new Function('return class Component {\n static LK_LOC = {feather:0.012, edge:320};\n' + statics.map(S).join('\n')
   + '\n static LK_HUES = ' + /static LK_HUES = (\[.*?\]);/.exec(src)[1] + ';\n static SL3T = ' + /static SL3T = (\[.*?\]);/.exec(src)[1] + ';\n static SL3M = ' + /static SL3M = (\[.*?\]);/.exec(src)[1] + ';\n}')();
 

@@ -46,16 +46,17 @@ nonisolated final class SetsSchemeHandler: NSObject, WKURLSchemeHandler {
     /// Skim's page and support.js, nothing of Pick's.
     /// lumina-canvas.js (the canvas ops, moved out of the page) is loaded by the page's head in every build of Lumina,
     /// after lumina-motion.js (the canvas's one spring).
+    /// lumina-views.js (the ask line's temporary views on the canvas: a typed spec, never code) is loaded right after lumina-canvas.js.
     /// lumina-ask.js (Pick's ask line: the grammar and the image match, in every build of Lumina since the match runs
     /// in-process) is asked for by the page when the host sets `window.luminaAsk` (`SetsPage.askScript`). Its
     /// language-model parts (`askModel`, `askLocate`, `askIndex`, `tags`) are Debug-only bridge ops: the line reads as
     /// the grammar and the image match alone without them.
     #if DEBUG || LUMINA_TOOLS
-    static let pageFiles = [pageFile, editPageFile, "support.js", "lumina-core-v4.js", "lumina-v4-data.js", "lumina-measure.js", "lumina-motion.js", "lumina-canvas.js", "lumina-selftest.js", "lumina-ask.js"] + skimFiles + ingestFiles
+    static let pageFiles = [pageFile, editPageFile, "support.js", "lumina-core-v4.js", "lumina-v4-data.js", "lumina-measure.js", "lumina-motion.js", "lumina-canvas.js", "lumina-views.js", "lumina-selftest.js", "lumina-ask.js"] + skimFiles + ingestFiles
     #elseif LUMINA_SKIM_APP
     static let pageFiles = skimFiles + ["support.js"]
     #else
-    static let pageFiles = [pageFile, editPageFile, "support.js", "lumina-core-v4.js", "lumina-v4-data.js", "lumina-measure.js", "lumina-motion.js", "lumina-canvas.js", "lumina-ask.js"] + skimFiles
+    static let pageFiles = [pageFile, editPageFile, "support.js", "lumina-core-v4.js", "lumina-v4-data.js", "lumina-measure.js", "lumina-motion.js", "lumina-canvas.js", "lumina-views.js", "lumina-ask.js"] + skimFiles
     #endif
 
     /// The page's own files are never kept by WebKit's cache. A reload asks only for the page itself again;
@@ -502,6 +503,7 @@ nonisolated enum SetsPage: String, Sendable {
         exportCheck: (text) => post('skimExportCheck', { text: String(text) }),
         openInFinalCut: (path) => post('skimOpenInFinalCut', { path: String(path) }),
         shake: (path) => post('skimShake', { path: String(path) }),
+        steady: (o) => post('skimSteady', o && typeof o === 'object' ? { path: String(o.path), a: Number(o.a) || 0, len: Number(o.len) || 0, mode: String(o.mode || 'off'), frames: !!o.frames } : {}),
         masks: (frame) => post('skimMasks', { frame: typeof frame === 'string' ? frame : '' }),
         promptReady: () => post('skimPromptReady'),
         prompt: (key, frame, points, stroke, quick) => post('skimPrompt', { key: String(key), frame: typeof frame === 'string' ? frame : '', points: (points || []).map(p => ({ x: Number(p.x), y: Number(p.y), in: !!p.in })), ...(Array.isArray(stroke) ? { stroke: stroke.map(p => ({ x: Number(p.x), y: Number(p.y) })) } : {}), ...(quick === true ? { quick: true } : {}) }),

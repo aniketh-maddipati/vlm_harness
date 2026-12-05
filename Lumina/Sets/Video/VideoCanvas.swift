@@ -38,7 +38,7 @@ final class VideoCanvasController: NSObject {
     private let context: CIContext?
     private var link: CADisplayLink?
     private var placed: (rect: CGRect, dpr: CGFloat, vh: CGFloat?)?
-    private var lastShown: (time: CMTime, proxy: Bool, image: ObjectIdentifier?)?
+    private var lastShown: (time: CMTime, proxy: Bool, image: ObjectIdentifier?, steady: Int)?
     private let space = CGColorSpace(name: CGColorSpace.displayP3) ?? CGColorSpaceCreateDeviceRGB()
 
     init(host: NSView?) {
@@ -98,9 +98,9 @@ final class VideoCanvasController: NSObject {
         guard let f = engine.frame() else { return }
         // The same picture as last time: nothing to draw (a paused frame stays on the drawable).
         let id = ObjectIdentifier(f.image)
-        if let s = lastShown, s.time == f.time, s.proxy == f.fromProxy, s.image == id { return }
+        if let s = lastShown, s.time == f.time, s.proxy == f.fromProxy, s.image == id, s.steady == engine.steadyGeneration { return }
         draw(f)
-        lastShown = (f.time, f.fromProxy, id)
+        lastShown = (f.time, f.fromProxy, id, engine.steadyGeneration)
     }
 
     private func draw(_ f: VideoEngine.Frame) {
@@ -112,6 +112,7 @@ final class VideoCanvasController: NSObject {
         guard e.width > 0, e.height > 0 else { return }
         let s = min(w / e.width, h / e.height)
         img = img.transformed(by: CGAffineTransform(translationX: -e.minX, y: -e.minY).scaledBy(x: s, y: s))
+        if let m = f.steady { img = VideoSteadyWarp.apply(img, VideoSteadyWarp.scaled(m, by: s)) }
         img = img.transformed(by: CGAffineTransform(translationX: ((w - e.width * s) / 2).rounded(), y: ((h - e.height * s) / 2).rounded()))
         let dest = CIRenderDestination(mtlTexture: drawable.texture, commandBuffer: cb)
         dest.colorSpace = space
@@ -134,7 +135,8 @@ final class VideoCanvasController: NSObject {
         return ["visible": stats.visible, "canvas": stats.canvas, "ticks": stats.ticks, "renders": stats.renders, "fromProxy": stats.fromProxy,
                 "renderP95Ms": p(stats.renderMs, 0.95), "mode": engine.mode.rawValue, "film": engine.duration.seconds,
                 "scrubs": e.scrubs, "scrubLatencyP95Ms": p(e.scrubLatencyMs, 0.95), "scrubTicksBehindP95": p(e.scrubTicksBehind.map(Double.init), 0.95),
-                "played": e.played, "dropped": e.dropped, "droppedBy": e.droppedBy, "restMs": e.restMs.suffix(8).map { ($0 * 10).rounded() / 10 }]
+                "played": e.played, "dropped": e.dropped, "droppedBy": e.droppedBy, "restMs": e.restMs.suffix(8).map { ($0 * 10).rounded() / 10 },
+                "steady": engine.steadyFacts()]
     }
 
     func stop() { engine.stop(); hide() }

@@ -64,8 +64,8 @@ const pressed = p => p.evaluate(() => [...document.querySelectorAll('[data-ol]')
   for (let k = 0; k < 20 && !/click a shape/.test(await say(p)); k++) await p.waitForTimeout(250);
   ok(/^Click a shape to pick it/.test(await say(p)), 'the line under the picture: ' + JSON.stringify(await say(p)));
   ok(await pressed(p) === 'subject:false background:false', 'one chip per shape: ' + await pressed(p));
-  const rail = () => p.evaluate(() => { const L = document.querySelector('[data-lumina="look"]'); return {shapes:!!(L && L.querySelector('[data-lumina="viewer-selections"]')), pad:!!(L && L.querySelector('[data-lumina="look-hub"]')), tab:document.querySelector('[data-lumina="tab-outline"]')?.getAttribute('aria-selected') || null}; });
-  { const R = await rail(); ok(R.shapes && !R.pad && R.tab === 'true', 'the Outline tab: the rail holds the shapes, not the Color pad: ' + JSON.stringify(R)); }
+  const rail = () => p.evaluate(() => { const L = document.querySelector('[data-lumina="look"]'); return {shapes:!!(L && L.querySelector('[data-lumina="viewer-selections"]')), pad:!!(L && L.querySelector('[data-lumina="look-sliders"]')), tab:document.querySelector('[data-lumina="tab-outline"]')?.getAttribute('aria-selected') || null}; });
+  { const R = await rail(); ok(R.shapes && !R.pad && R.tab === 'true', 'the Outline tab: the rail holds the shapes, not the Color sliders: ' + JSON.stringify(R)); }
   const asks = await p.evaluate(() => window.__asks.length);
   ok(asks === 1, 'the frame was read once: ' + asks);
   ok(await p.evaluate(() => /^\/9j\//.test(window.__asks[0]) && window.__asks[0].length > 2000), 'it went as a JPEG, base64');

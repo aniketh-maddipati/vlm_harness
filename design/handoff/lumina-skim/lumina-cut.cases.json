@@ -6,7 +6,8 @@
   "cut v:1 fps:30000/1001\nshot id:a clip:\"Café ☕.mov\" in:0 out:1\n",
   "cut v:1 fps:25/1\nshot id:a clip:\"tab\\there\\\\back\\\"quote\" in:0 out:1\n",
   "cut v:1 fps:60000/1001\nshot id:x photo:\"a b.jpg\" hold:1\naudio id:m song:s.wav at:10.000001\n",
-  "cut v:1 fps:24000/1001\nshot id:a clip:a.mp4 in:0 out:1 look:\"\"\n"
+  "cut v:1 fps:24000/1001\nshot id:a clip:a.mp4 in:0 out:1 look:\"\"\n",
+  "cut v:1 fps:24000/1001\nshot id:s1 clip:C0018.MP4 in:2 out:9.5 steady:calm\nshot id:s2 clip:C0007.MP4 in:0 out:4 look:\"ev:+0.30 con:+12\" steady:locked\n"
  ],
  "normalize": [
   {
@@ -138,6 +139,14 @@
   {
    "text": "cut v:1\nshot id:s1 photo:a.jpg hold:1000000\nshot id:s2 photo:a.jpg hold:1000000\nshot id:s3 photo:a.jpg hold:1000000\nshot id:s4 photo:a.jpg hold:1000000\n",
    "error": "line 0: longer than four hours"
+  },
+  {
+   "text": "cut v:1\nshot id:s1 clip:a in:0 out:1 steady:wobbly\n",
+   "error": "line 2: bad steady"
+  },
+  {
+   "text": "cut v:1\nshot id:s1 photo:a.HEIC hold:24 steady:calm\n",
+   "error": "line 2: steady on a photo"
   }
  ],
  "timeline": [

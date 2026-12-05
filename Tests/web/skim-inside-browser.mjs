@@ -1,11 +1,10 @@
 // Inside the shape in the Skim Viewer: the web preview build in headless Chromium over clips made here with ffmpeg, with
 // stand-ins for the app's lumina.video.masks, .follow, .followEnd and .matte that answer a disc in the middle of the frame.
 // Bounded (LUMINA_WEB_LIMIT, 180 s).
-//   1. With no shape followed the Color card has no "Inside" tab; once the shape is followed (on the Outline tab), back on
-//      the Color tab it has one (inside the shape).
-//   2. The Light pad up on "Inside" grades the real picture inside the disc, and leaves the corner as shot;
+//   1. With no shape followed the Color card has no "Inside" tab; once the shape is followed it has one (inside the shape).
+//   2. Exposure up on "Inside" (the grade panel's slider) grades the real picture inside the disc, and leaves the corner as shot;
 //      the layer is kept with the looks, with the shape followed.
-//   3. "This clip" is still the whole clip's look: a move there brightens the corner too.
+//   3. "This shot" is still the whole clip's look: a move there brightens the corner too.
 //
 //   node Tests/web/skim-inside-browser.mjs        # needs ffmpeg and Playwright's Chromium
 import fs from 'node:fs';
@@ -47,6 +46,8 @@ await p.waitForTimeout(1200);
 
 const say = () => p.evaluate(() => { const s = document.querySelector('[data-lumina="outline-say"]'); if (s && s.getAttribute('title') === 'Details') s.click(); return document.querySelector('[data-lumina="viewer-selections"]')?.innerText || ''; });   // the sentence, and the details under it (opened once)
 const tabs = () => p.$$eval('[data-lkto]', b => b.map(x => x.innerText.trim()));
+// Exposure typed into the grade panel's slider (Edit v23's: click the value, type, ⏎)
+const typeEv = async v => { await p.click('[data-slider="ev"] [data-lumina="slider-value"]'); await p.waitForTimeout(150); await p.keyboard.press('Meta+a'); await p.keyboard.type(v); await p.keyboard.press('Enter'); await p.waitForTimeout(600); };
 const lookOn = () => p.evaluate(() => document.querySelector('[data-lumina="viewer-look"]')?.dataset.look || '');
 // Mean brightness of two boxes of the picture as composited (a screenshot, decoded in the page): the middle of the disc and
 // the top-left corner, without the EV badge over it.
@@ -66,16 +67,14 @@ for (let k = 0; k < 20 && !(await p.$('[data-ol="subject"]')); k++) await p.wait
 await p.click('[data-ol="subject"]'); await p.waitForTimeout(300);   // followed by itself a moment later
 for (let k = 0; k < 120 && !/ followed/.test(await say()); k++) await p.waitForTimeout(250);
 ok(/Subject followed/.test(await say()), 'the shape is followed: ' + JSON.stringify(await say()));
-// the Outline tab's rail holds the shapes; the grade is on the Color tab
-await p.click('[data-lumina="tab-color"]'); await p.waitForTimeout(300);
-ok(/^This clip · Inside · All \w+ clips · Film$/.test((await tabs()).join(' · ')), 'followed: the inside tab, in the page\'s words: ' + (await tabs()).join(' · '));
+await p.click('[data-lumina="tab-color"]'); await p.waitForTimeout(250);   // Outline's rail holds the shapes (I053): Color shows Applies to
+ok(/^This shot · Range · All shots · Inside$/.test((await tabs()).join(' · ')), 'followed: the inside tab, in the page\'s words: ' + (await tabs()).join(' · '));
 const m0 = await means();
 await p.click('[data-lkto="in"]'); await p.waitForTimeout(250);
-ok(await p.$eval('[data-lkto="in"]', b => b.getAttribute('aria-selected')) === 'true', 'Inside is chosen');
-{ const h = await (await p.$('[data-lumina="look-hub"]')).boundingBox();
-  await p.mouse.move(h.x + h.width / 2, h.y + h.height / 2); await p.mouse.down(); await p.mouse.move(h.x + h.width / 2, h.y + h.height * 0.28, {steps:6}); await p.mouse.up(); await p.waitForTimeout(600); }
-const hs = await p.$eval('[data-lumina="look-hub-say"]', e => e.innerText);
-ok(/^Exposure \+1\.\d\d · Contrast 0$/.test(hs), 'the Light pad up: Exposure about +1.8 inside: ' + JSON.stringify(hs));
+ok(await p.$eval('[data-lkto="in"]', b => b.getAttribute('aria-checked')) === 'true', 'Inside is chosen');
+await typeEv('1.8');
+const hs = await p.evaluate(() => document.querySelector('[data-lumina="look-say"]')?.innerText || '');
+ok(/^Exposure \+1\.80$/.test(hs), 'Exposure +1.80 inside: ' + JSON.stringify(hs));
 ok(await lookOn() === 'on', 'the grade canvas is on the picture: ' + await lookOn());
 const m1 = await means();
 ok(m1.mid > m0.mid + 25, 'the middle of the disc is brighter: ' + m0.mid.toFixed(1) + ' → ' + m1.mid.toFixed(1));
@@ -84,10 +83,9 @@ ok(m1.corner <= m0.corner + 4 && m1.mid - m1.corner > m0.mid - m0.corner + 30, '
 const kept = await p.evaluate(() => { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.indexOf('lumina-skim:looks:') === 0) return localStorage.getItem(k); } return ''; });
 ok(/"@in:[^"]+":\{[^}]*"ev":1\.\d+/.test(kept) && /"@shape:[^"]+":\{"kind":"subject","box":\[0\.4,0\.3,0\.2,0\.4\]/.test(kept), 'the inside layer and its shape are kept with the looks: ' + kept.slice(0, 200));
 await p.click('[data-lkto="clip"]'); await p.waitForTimeout(250);
-{ const h = await (await p.$('[data-lumina="look-hub"]')).boundingBox();
-  await p.mouse.move(h.x + h.width / 2, h.y + h.height / 2); await p.mouse.down(); await p.mouse.move(h.x + h.width / 2, h.y + h.height * 0.35, {steps:6}); await p.mouse.up(); await p.waitForTimeout(600); }
+await typeEv('1.4');
 const m2 = await means();
-ok(m2.corner > m0.corner + 15, 'This clip brightens the corner too: ' + m0.corner.toFixed(1) + ' → ' + m2.corner.toFixed(1));
+ok(m2.corner > m0.corner + 15, 'This shot brightens the corner too: ' + m0.corner.toFixed(1) + ' → ' + m2.corner.toFixed(1));
 ok(m2.mid >= m1.mid - 2, 'and the disc keeps its own lift on top: ' + m1.mid.toFixed(1) + ' → ' + m2.mid.toFixed(1));
 await p.screenshot({path:path.join(T, 'inside.png')});
 ok(errs.length === 0, 'no page errors: ' + errs.join(' | '));
