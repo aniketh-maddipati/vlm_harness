@@ -693,7 +693,11 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
         skimTermSource = source
         // Every way out says why in the log (I056: a relaunch came up on Open and nothing said which step let go).
         guard let file = Self.skimKeptFile else { LuminaLog.app.notice("skim relaunch: no caches folder"); return }
-        guard let data = try? Data(contentsOf: file) else { LuminaLog.app.notice("skim relaunch: no shoot kept by the last run"); return }
+        guard let data = try? Data(contentsOf: file) else {
+            // said by the app showing Video only: the Photos+Video app relaunching on Photos has nothing to say here
+            if SetsPage.current == .skim { LuminaLog.app.notice("skim relaunch: no shoot kept by the last run") }
+            return
+        }
         try? FileManager.default.removeItem(at: file)
         // Relaunched on Photos (both pages in one window): Video's shoot is offered on its Open card instead.
         guard SetsPage.current == .skim else { LuminaLog.app.notice("skim relaunch: on Photos, the kept shoot is left"); return }
@@ -822,7 +826,7 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
         // The posters the page still holds are saved first (at most 0.6 s), so the relaunched app reads none of them again.
         skimTake { kept in
             if let kept, !kept.contains("\"dropped\":true") { write(kept) }
-            else { LuminaLog.app.notice("skim quit: \(kept == nil ? "no shoot open" : "dropped clips"), nothing kept for the relaunch") }
+            else { LuminaLog.app.notice("skim quit: \(kept == nil ? "no shoot open" : "dropped clips", privacy: .public), nothing kept for the relaunch") }
             exit(0)
         }
     }
