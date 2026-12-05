@@ -70,13 +70,13 @@ ok(!c || !c.groupBy, '⌘Z puts the view back as it was', c);
 // 3. split or mark (cvRule, owner 2026-12-03): no ask hides a photo; the first rule that fires
 const find = async q => { await reset(); await open(); await type(q); await wait(300); await key('Enter', 900); return L(() => { const l = __lumina.logic(), c = window.luminaCanvas.current(); return { cur: c, cells: l.layout().cells.length, rep: l.state.ask && l.state.ask.done ? l.state.ask.done.report : '', at: l.state.cur, out: [...document.querySelectorAll('[data-tile]')].filter(e => /255, 210, 122/.test(getComputedStyle(e.firstElementChild).outlineColor) && getComputedStyle(e.firstElementChild).outlineStyle === 'solid').map(e => e.dataset.tile) }; }); };
 let r = await find('river');
-ok(r.cur && r.cur.hl && !r.cur.bands && r.cells === 9 && /marked/.test(r.rep) && r.cur.rule === 3, 'a few photos (one screen or less): marked on the main view, nothing hidden, the rule named (Debug)', r);
+ok(r.cur && r.cur.hl && !r.cur.bands && r.cells === 9 && !/marked|rule|split/.test(r.rep) && r.cur.rule === 3, 'a few photos (one screen or less): marked on the main view, nothing hidden, no internal words in the line (rule in current())', r);
 ok(r.out.length === 2 && r.out.every(id => [3, 4].map(i => ids[i]).includes(id)) && r.at === ids[3], '…the two outlined, the cursor on the first', r.out);
 await L(() => document.activeElement && document.activeElement.blur()); await key('Meta+ArrowDown', 300);
 ok((await L(() => __lumina.logic().state.cur)) === ids[4], '⌘↓ jumps to the next marked photo', await L(() => __lumina.logic().state.cur));
 await L(() => { const l = __lumina.logic(); l.__sn = l.cvScreenN; l.cvScreenN = () => 2; }); r = await find('street'); await L(() => { const l = __lumina.logic(); l.cvScreenN = l.__sn; });
 const dv = await L(() => [...document.querySelectorAll('[data-lumina="band-divider"]')].map(e => e.textContent.trim()));
-ok(r.cur && r.cur.bands && r.cur.bands.length === 2 && r.cells >= 8 && /split/.test(r.rep) && r.cur.rule === 6 && dv.length === 2, 'more than a screen, in a few rows: split into bands with a divider each, nothing hidden (rule 6)', [r, dv]);
+ok(r.cur && r.cur.bands && r.cur.bands.length === 2 && r.cells >= 8 && !/rule/.test(r.rep) && r.cur.rule === 6 && dv.length === 2, 'more than a screen, in a few rows: split into bands with a divider each, nothing hidden (rule 6)', [r, dv]);
 const R4 = await L(ids => { const l = __lumina.logic(), sn = l.cvScreenN; l.cvScreenN = () => 2; const o = { most: l.cvRule(ids.slice(0, 8), 'x'), split: l.cvRule([ids[5], ids[6], ids[7]], 'x'), spread: l.cvRule([ids[0], ids[5], ids[8]], 'x'), none: l.cvRule([], 'x'), say: l.cvRule(ids.slice(0, 8), 'mark the street'), top: l.cvRule(ids.slice(0, 2), 'people on top') }; l.cvScreenN = sn; return o; }, ids);
 ok(R4.most.kind === 'mark' && R4.most.rule === 4, 'nearly everything (≥ 85 %): marked (rule 4)', R4.most);
 ok(R4.none.kind === 'none' && R4.say.kind === 'mark' && R4.say.rule === 1 && R4.top.kind === 'split' && R4.top.rule === 1, 'none: nothing changes (rule 2); "mark …" marks and "… on top" splits whatever the count (rule 1)', R4);

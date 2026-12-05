@@ -1,0 +1,18 @@
+{
+ "mode": "app",
+ "page": "Lumina Sets v12.dc.html",
+ "size": [1440, 900],
+ "app": {"loopback": false},
+ "ask": true,
+ "stopOnFailure": true,
+ "deadline": 180,
+ "checklist": "Ask latency on the shipped ask path (Release host config: grammar, Vision tags, SigLIP 2 on Core ML; no loopback models, so no planner and no 4B check: those are Debug-only and measured in Lumina Dev): a shoot (LUMINA_ASK_DIR, mehendi-copy) opened, SigLIP's index built, then the 32 fast-lane phrases through the ask runner's own page script (SetsAskRunner.swift) twice: cold (the first asks after the open) and warm. Per phrase visible / first / settled ms after ⏎ and every call to the Mac, in ask-cold.json / ask-warm.json; the step notes print p50 / p95 against the targets (visible ≤ 100 ms, settled p50 ≤ 500 ms, p95 ≤ 1 s). Reports only. Models: LUMINA_ASK_MODELS names an app bundle that has SiglipText/SiglipImage (probe.sh defaults to Lumina Dev's build).",
+ "steps": [
+  {"do": "openFolder", "path": "${LUMINA_ASK_DIR}", "via": "js", "timeoutMs": 60000},
+  {"do": "js", "src": "const l=__lumina.logic(); l.setView('cull'); l.setState({tour:null}); return true"},
+  {"do": "js", "name": "index", "timeoutMs": 75000, "src": "const t0=Date.now(), log=[]; let r=null; while(Date.now()-t0<70000){ r=await Promise.resolve(lumina.matchIndex&&lumina.matchIndex()).catch(e=>({err:String(e)})); if(log.length<6||!(log.length%10)) log.push([Date.now()-t0, r&&r.indexed, r&&r.total, r&&r.model, r&&r.loaded, r&&r.running]); if(r&&r.model!==false&&r.indexed>=r.total) break; await new Promise(f=>setTimeout(f,500)); } return JSON.stringify({ms:Date.now()-t0, luminaAsk:!!window.luminaAsk, last:r, log})"},
+  {"do": "dump", "name": "index", "js": "return Promise.resolve(lumina.matchIndex()).then(r=>Object.assign({photos:__lumina.logic().data.order.length},r))"},
+  {"do": "askRun", "name": "ask-cold", "phrases": "Tools/askrun/phrases/fast-lane.md", "opt": {"settle": 350, "typedMax": 3000, "goMax": 5000}, "timeoutMs": 75000},
+  {"do": "askRun", "name": "ask-warm", "phrases": "Tools/askrun/phrases/fast-lane.md", "opt": {"settle": 350, "typedMax": 3000, "goMax": 5000}, "timeoutMs": 75000}
+ ]
+}
