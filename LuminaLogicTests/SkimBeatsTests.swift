@@ -145,5 +145,15 @@ final class SkimBeatsTests: XCTestCase {
         for (a, b) in zip(g.downbeats, downs) { XCTAssertEqual(a, b, accuracy: 0.035) }
         XCTAssertEqual(g.phrases.first, g.downbeats.first)
         XCTAssertEqual(B.json(g)["learned"] as? Bool, true)
+        // Every row: this file's own, the model's own (not moved onto the onsets: still late), and the grid of both.
+        order = Array(starts.reversed())
+        let r = try XCTUnwrap(B.rows(x, rate: rate, model: knows))
+        XCTAssertEqual(r.grid, g)
+        XCTAssertEqual(r.skim, B.find(x, rate: rate))
+        let raw = try XCTUnwrap(r.beatthis)
+        let late = beats.dropFirst().dropLast().map { b in raw.beats.min { abs($0 - b) < abs($1 - b) }! - b }.sorted()
+        XCTAssertEqual(late[late.count / 2], 0.012, accuracy: 0.011)
+        XCTAssertEqual(raw.downbeats.count, downs.count)
+        XCTAssertNil(B.rows(x, rate: rate, model: nil)?.beatthis)
     }
 }

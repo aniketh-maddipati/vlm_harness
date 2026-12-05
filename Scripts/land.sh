@@ -9,7 +9,7 @@
 #   2. merges hot/dev into BRANCH (a conflict refuses, merge aborted); a landing of BRANCH that the loop reverted
 #      (a "Lumina-Revert-Branch: BRANCH" commit on hot/dev) is re-applied on top, so the fix lands with it
 #   3. the fast gate, each through Scripts/test_guard.py: page_bytes.py · trust_check.py · web_suites.sh --fixtures --narrow
-#      (the suites the change selects + every design fixture, as web-suites-land, never behind an --all run)
+#      (the suites the change selects + every design fixture, as web-suites-land-<lane>, never behind an --all run)
 #      suites gate on NEW reds only: a suite red on hot/dev's last verified tip (loop/baseline.json, kept by verify.py)
 #      does not refuse; ask-speed is known red: printed, never gating (KNOWN_RED)
 #   4. all green: git -C <hot> merge --ff-only, push hot/dev:refs/heads/hot/dev, a row in loop/landings.jsonl and
@@ -142,9 +142,12 @@ if [[ $INNER == 0 ]]; then
       (( wrc >= 100 )) && exit $(( wrc - 100 ))       # landed (or refused) in another landing's batch
       [[ $wrc == 0 ]] || refuse "another landing kept the $s slot past ${LUMINA_LAND_WAIT:-3600} s" 75
     done
-    # The slot's limit: 20 min for one landing, 10 more per other waiter a batch may take (halves gate again), 60 at most.
+    # The slot's limit (land_lanes.py slot-limit): 20 min for one landing, 10 more per other waiter a batch may take
+    # (halves gate again), scaled by the 1-min load past 8 (the clock covers the suite lock's wait too), 45 min at most.
     nq=$(find "$LOOP/landq" -maxdepth 1 -name '[0-9]*.json' 2>/dev/null | wc -l | tr -d ' ')
-    slot_limit=$(( 1200 + 600 * (nq > 0 ? nq - 1 : 0) )); (( slot_limit > 2700 )) && slot_limit=2700   # a landing holds the slot at most 45 min
+    load1="$(sysctl -n vm.loadavg 2>/dev/null | awk '{print $2}')"
+    slot_limit="$(python3 "$LANES_PY" slot-limit "${load1:-0}" "$nq" 2>/dev/null)"
+    [[ $slot_limit =~ ^[0-9]+$ ]] || slot_limit=2700
     # The inner takes this waiter out of landq once it holds the slot (no batch takes a landing that is in the slot).
     # One guard per lane slot, nested in lock order (stills outside video): the innermost runs the landing.
     cmd=(bash "$LUMINA_LAND_FROZEN" --inner "$BRANCH" ${extra[@]+"${extra[@]}"})
@@ -260,9 +263,11 @@ jobs=4; [[ -n $free && $free -lt 20 ]] && jobs=2
 # load: web_suites.sh itself drops to -j2 at a 1-min load of 20 or more (LUMINA_SUITES_LOAD_J2)
 # Per lane: a Video landing runs the suites its files select (no Stills design fixtures) under the video suite lock and
 # its own run name, so it never waits for a Stills gate's suites.
-fix=(--fixtures) sname=web-suites-land slane=""
-[[ $LANES == video ]] && { fix=(); sname=web-suites-land-video; slane=video; }
-[[ -z $LANES ]] && sname=web-suites-land-none
+# The run name is per lane (land_lanes.py run-name: web-suites-land-stills / -video / -both / -none), never the bare
+# web-suites-land of a pre-lanes land.sh that may be gating beside this one.
+fix=(--fixtures) slane=""
+[[ $LANES == video ]] && { fix=(); slane=video; }
+sname="$(python3 "$LANES_PY" run-name $LANES 2>/dev/null)"; [[ $sname == web-suites-land-* ]] || sname=web-suites-land-both
 LUMINA_SUITES_LANE="$slane" LUMINA_WEB_SUITES_SKIP="speed ask-speed" LUMINA_WEB_SUITES_NAME=$sname bash Scripts/web_suites.sh ${fix[@]+"${fix[@]}"} --narrow --base "$base" -j "$jobs" >"$LOG/web_suites.log" 2>&1
 wrc=$?
 grep -q "guard exit 75" "$LOG/web_suites.log" && wrc=75

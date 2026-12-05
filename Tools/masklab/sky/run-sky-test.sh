@@ -17,7 +17,8 @@ DIR="$2"; N="${SKY_N:-240}"; EVID="$HOME/LuminaEvidence/skymask"; RUN="$EVID/$(d
 [ -d "$DIR" ] || { echo "skymask: no folder $DIR" >&2; exit 3; }
 mkdir -p "$RUN" "$EVID/build"
 BIN="$EVID/build/masklab-sky"
-swiftc -O -swift-version 5 -o "$BIN" "$ROOT/Lumina/Sets/Look/LookMasks.swift" "$ROOT/Lumina/Sets/Core/SetsMasks.swift" "$HERE/Stub.swift" "$HERE/main.swift"
+swiftc -O -swift-version 5 -o "$BIN" "$ROOT/Lumina/Sets/Look/LookMasks.swift" "$ROOT/Lumina/Sets/Core/SetsMasks.swift" \
+  "$ROOT/Lumina/Sets/Video/SkimFollow.swift" "$ROOT/Lumina/Sets/Video/SkimExport.swift" "$HERE/Stub.swift" "$HERE/main.swift"
 find "$DIR" -type f \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.heic' -o -iname '*.arw' -o -iname '*.dng' -o -iname '*.cr3' -o -iname '*.nef' -o -iname '*.raf' \) \
   -not -name '._*' | sort > "$RUN/all.txt"
 TOTAL=$(wc -l < "$RUN/all.txt" | tr -d ' ')
