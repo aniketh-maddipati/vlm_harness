@@ -38,7 +38,7 @@ const see = s => {
     case 'use': return `the “${s.name}” timeline shown`; case 'fold': return `branch “${s.name}” ${s.v === 'adopt' ? 'becomes main' : 'dropped'}`;
     case 'song': return `song “${s.name}” on audio lane ${s.lane || 1}${s.pin === 'shots' ? ', following the cuts' : ''}${s.to ? ' of ' + s.to : ''}`;
     case 'sync': return `${on} audio lined up by ${s.by || 'sound'}`; case 'mute': return `${on} ${s.v === false ? 'unmuted' : 'muted'}`;
-    case 'grade': return `${s.n || 1} grade candidate${(s.n || 1) > 1 ? 's' : ''} on ${on}: ${s.toward ? 'toward ' + s.toward : s.delta ? s.delta : 'like ' + ex(s.like)}`;
+    case 'grade': return `${s.n || 1} grade candidate${(s.n || 1) > 1 ? 's' : ''} on ${on}: ${s.toward ? 'toward ' + [].concat(s.toward).join(' + ') : s.away ? 'away from ' + s.away : s.delta ? s.delta : 'like ' + ex(s.like)}${s.zone ? ' in the ' + {sh: 'shadows', mid: 'midtones', hi: 'highlights'}[s.zone] : ''}`;
     case 'look': return `${on}: ${s.key} ${s.by > 0 ? '+' : ''}${s.by}`; case 'copylook': return `${on} take the look of ${ex(s.from)}`;
     case 'mask': return `${s.follow} followed in ${on}, ${s.key ? s.key + ' ' + s.by : (s.n || 1) + '× toward ' + s.toward}`;
     case 'caption': return `captions on ${on}${s.text ? ': “' + s.text + '” (' + s.style + ')' : ' from speech'}`;
