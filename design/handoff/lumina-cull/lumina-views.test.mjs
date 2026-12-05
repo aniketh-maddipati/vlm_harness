@@ -181,5 +181,6 @@ ok('off follow-ups read nothing: "now by lens", "then by focus", "as a grid"',['
   ok('follow-up "flip it" on people · details · venue: the sections the other way round',f.dir==='desc'&&n1.join()===n0.slice().reverse().join()&&V.shipped(f),[n0,n1]); }
 c=V.compile({...sf,on:'all',only:'soft'},{photos:P.map(p=>({...p,soft:false})),shown:[],these:[]});
 ok('an empty sort answers with a count: "nothing soft found · 12 checked"',c.empty&&/^nothing soft found · 12 checked/.test(c.say),c.say);
+ok('a thing to find is the line\'s (locate), never the sort: "the night photos with the clock tower … order based on sharpness", "sort the tower shots by how sharp"',['show me the night photos with the clock towerand order based on sharpness. is it a subject any of them?','sort the tower shots by how sharp','sort the night ones by how sharp','people vs details at the reception'].every(q=>V.fromText(q,{these:[]})===null)&&V.fromText('sort these by how sharp',{these:[]}).spec.group==='focus',['sort the tower shots by how sharp'].map(q=>V.fromText(q,{these:[]})));
 V.all=true;
 console.log(bad?bad+' of '+n+' FAILED':'all '+n+' ok'); process.exit(bad?1:0);

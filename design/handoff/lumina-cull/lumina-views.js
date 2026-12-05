@@ -367,7 +367,16 @@
   const allOn = () => !!(LV.all || root.LUMINA_VIEWS_ALL);
   function shipped(spec) { if (allOn()) return true; const s = nearest(spec).spec; return SHIP.layout.includes(s.layout) && SHIP.group.includes(s.group) && !s.sub && s.per == null && s.n == null && !s.sections && !s.caption && !s.words
       && (s.only == null || SHIP.only.includes(s.only)) && (s.order == null || SHIP.order.includes(s.order)) && (s.overlays || []).every(o => SHIP.overlays.includes(o)); }
+  // the words a shipped sort is asked in. An ask with any other word names something to find or filter by ("the clock tower",
+  // "the night photos", "the tower shots"): that is the line's (locate, filters), never the sort's, so the rule table reads nothing
+  const SORT_WORDS = new Set(('sort sorts sorted sorting split separate divide group arrange order organise organize lay out break up section sections ' +
+    'by how into the a an and or vs versus v from to with based on up them these those they it its this that all everything whole shoot ' +
+    'photo photos pics pictures shots shot ones one images frames please pls me show can you could would i want let lets let\'s hmm ok okay so just now then ' +
+    'which what what\'s how many much is are aren\'t arent isn\'t isnt any of in not out there anyone anybody here selected selection kept keepers keeps ' +
+    'focus focused sharp sharpness crisp soft blurry blur blurred fuzzy people ppl person details detail decor venue place places things subject subjects').split(/\s+/));
+  const onlySortWords = text => (norm(text).match(/[a-z]+(?:'[a-z]+)?/g) || []).every(w => SORT_WORDS.has(w));
   function fromText(text, ctx) { const r = fromTextAll(text, ctx); if (!r || allOn()) return r;
+    if (!r.follow && !onlySortWords(text)) return null;
     if (r.spec) return shipped(r.spec) ? r : null;
     if (r.ask) { const k = r.specs.map((x, i) => shipped(x) ? i : -1).filter(i => i >= 0); if (k.length < 2) return k.length ? { spec: r.specs[k[0]] } : null; return { ...r, choices: k.map(i => r.choices[i]), specs: k.map(i => r.specs[i]) }; }
     return null; }

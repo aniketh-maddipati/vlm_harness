@@ -9,7 +9,10 @@
 import fs from 'fs'; import os from 'os'; import path from 'path'; import { pw, open, deadline, Bridge } from './lib.mjs';
 
 deadline('canvas-views-gallery.mjs', 900);
-const shoot = process.argv[2]; if (!shoot || !fs.existsSync(shoot)) { console.error('usage: node Tests/web/canvas-views-gallery.mjs <shoot dir> [out] [faces.json]'); process.exit(2); }
+const shoot = process.argv[2] || process.env.CV_SHOOT;
+// web_suites runs every Tests/web/*.mjs with no arguments: with no shoot asked for, the gallery skips (exit 0), it is never a gate
+if (!shoot) { console.log('SKIP canvas-views-gallery: no shoot given (node Tests/web/canvas-views-gallery.mjs <shoot dir> [out] [faces.json], or CV_SHOOT=<dir>)'); process.exit(0); }
+if (!fs.existsSync(shoot)) { console.error('no such shoot: ' + shoot); process.exit(2); }
 const out = process.argv[3] || path.join(os.homedir(), 'LuminaEvidence/canvas-views/gallery'); fs.mkdirSync(out, { recursive: true });
 for (const f of fs.readdirSync(out)) if (/\.png$|\.json$/.test(f)) fs.rmSync(path.join(out, f));
 const facesFile = process.argv[4] || [path.join(os.homedir(), 'LuminaEvidence/canvas-views/mehendi-tags.json'), path.join(os.homedir(), 'LuminaEvidence/canvas-views/mehendi-faces.json')].find(f => fs.existsSync(f));
