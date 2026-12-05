@@ -105,6 +105,16 @@ freely: a **band** (bare word: "grainy"), an **order** (a degree word or a super
 everything, and the reply says so ("none shaky (slower than 2/focal), so ordered"). Code: `Tools/askplan/signals.mjs`
 (`CATALOGUE`, `ATTR`, `read`, `reason`, `card`); with AI off the page runs the same table (ported into `lumina-ask.js`).
 
+On the page (2026-12-04): the reasoner is `LuminaAsk.SIG` in `lumina-ask.js` (`Tools/askplan/signals.mjs` re-exports it). `parse`
+hands it a clause's attribute words only where the grammar would leave a word unknown ("least", "warmest", "iso above 5000"), each
+with its degree word, cut, count, "first" and "here"; the grammar keeps everything it reads ("dark and least grainy": the grammar's
+dark, SIG's order; "keep the sharpest westin" stays the best one). When the grammar's plan finds nothing to do and SIG reads the
+words ("cool tones", "close-ups" without faces measured), `chain` reads the clause again with SIG taking every attribute word.
+`resolve` runs the steps on the set the rest of the statement found; `plan` adds `{op:'order', by:'sig:<signal>:<dir>:<basis>'}`,
+which the page's canvas ranks through `askRankVal` → `LuminaAsk.rank` (highest first, unmeasured last), plus a view when a band or
+count narrowed the set; `glimpse` leads with the reply line. A word with two senses takes the one the shoot supports and says so
+(the line has no question card yet).
+
 **The reply line** is what it did, how many, and the range it ordered over on what is shown:
 `least grainy first · ISO 400–12800` (shanghai-copy) · `grainy (past ISO 3200 once lifted) · 14 of 236 · ISO 4000–8000`
 (mehendi-copy) · `busy (top third of this shoot) · 20 of 58 · by colour` (a proxy, named).
