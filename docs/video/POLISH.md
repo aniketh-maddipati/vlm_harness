@@ -107,3 +107,29 @@ open / close 180 ms, the tile it came from stays scrolled into view and outlined
 **Order of slices:** tokens + focus + motion (CSS only) → top bar → Sort + dock → Viewer rail → Reel → Export → Import.
 Each slice: before / after shots, `page_bytes.py`, the Skim suites through the guard, WebKit frame times.
 Panels owned by others (grade panel, timeline, track widget, ask referents): tokens only, after a word to the owner.
+
+## 6. What landed (hot/dev 359df917, Batch B, 2026-12-04)
+
+The owner's go: "Yes, segmented steps and show Maybe/Cut". Seven slices, landed together at 70d77ef4 on top of
+salvage3 and timeline. Before / after per slice: `~/LuminaEvidence/skim-polish/s1…s7/pairs`.
+
+| Slice | What changed |
+|---|---|
+| 1 tokens | `:root` spacing, type, radius, height, colour and motion variables (§5); `.lm-primary` / `.lm-quiet` / `.lm-toggle` / `.lm-key`; no focus ring after a click (`:focus:not(:focus-visible)`); the sides pill and steps thumb slide again at `--t2`; folds, menus, chevrons, knobs and presses on `--t2` / `--t1` with one easing, no springs; Reduce motion stops all of it |
+| 2 top bar | Steps are one segmented control like Photos', 88 px each, the key drawn after the word (`::after{content:attr(data-key)}`, so the step still reads as its word), ⌘1–4 as before; the Photos / Video switch 72 × 28 at 13 px; the ask pill keeps one key (`/`) |
+| 3 dock | Maybe and Cut shown again (compact while empty); one word for the mark (Selected); Export a 32 px row `Export… ⌘E N` |
+| 4 Export | One text size (13 px; 21 / 15 for titles); Back to Sort; the download is the one cream primary; no stray full stop when nothing is listed |
+| 5 Viewer | The rail's foot: `Selected K · Maybe M · Cut C`, each a click (same as its key); the one-tab Color row hidden until Outline adds a second tab; ▶ a 28 px button; `I in · O out` named beside the time |
+| 6 Import, Reel | Sort now one 32 px row `Sort now ⏎`; the Reel's empty card on the tokens with Back to Sort |
+| 7 motion | `fade` and `rise` were named 15 times and never defined: now defined (`--t1` / `--t2`); a step change fades the main area in at `--t1`, the top bar stays still; the Viewer opens at `--t2`. Measured: no animation restarts on a mark, an arrow, a scroll or a scrub drag (only screen mounts animate) |
+
+Checks before the ready: `page_bytes.py` 16 / 16, `design_audit.py` clean, the 43 `Tests/web/skim-*.test.mjs` and 20
+Skim browser suites. Frame times, Chromium (`requestAnimationFrame` during the animations): p95 16.7 ms for five step
+changes, the Export folds, the strip lift and idle; WebKit not yet measured (the probe, when the screen is free).
+
+**Not done:**
+- the Reel bar while empty (hide ▶, the cut chips and the V sentence; `V ⌘D` keycaps on `+ Variant`), agreed with
+  timeline, built after its I058 lands;
+- the Viewer closing has no fade (the grid underneath was never unmounted, so nothing new mounts);
+- Sort's status line into the dock, and Export as one card (§5) are not started;
+- the grade panel's colour targets carried 1–5 only in tooltips; grade-panel replaced the pad, so they go with it.
