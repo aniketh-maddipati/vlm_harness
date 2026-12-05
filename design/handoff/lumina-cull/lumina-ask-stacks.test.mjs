@@ -59,4 +59,10 @@ eq('next one outside V: not a move',run('next one').plan.ops.some(o=>o.op==='bur
   eq('bursts that are not soft / sharp bursts: the other bursts, no photo on its own',['bursts that are not soft','sharp bursts'].map(V),[['p2','p3','p9','p10','p11','p15','p16'],['p2','p3','p9','p10','p11','p15','p16']]);
   eq('go through bursts and skip the soft ones: V on the bursts that are not soft, nothing set aside',[V('go through bursts and skip the soft ones').length,R('go through bursts and skip the soft ones').plan.ops.map(o=>o.op)],[7,['view','bursts']]);
   eq('soft photos: still each photo\'s focus',R('soft photos').st.scope.map(c=>c.k+':'+c.v),['is:soft','kind:photo']); }
+// grp-25, grp-26 (18d35d2f): a follow-up typed as its own ask after a stack ask (the page names the ask before: ctx.lastAsk) picks stacks, not photos
+{ const F=(last,q)=>A.chain(q,items,A.context(items,{lastAsk:last})).plan;
+  eq('the bursts ⏎ just the first five / only the first two / those but only the first two: stacks',[F('the bursts','just the first five').ops,F('the bursts','only the first two').ops,F('the bursts','those but only the first two').report],[[{op:'view',ids:['p2','p3','p6','p7','p9','p10','p11','p15','p16']}],[{op:'view',ids:['p2','p3','p6','p7']}],'2 stacks · 4 photos']);
+  eq('biggest stacks first ⏎ just the first two: the two biggest',F('biggest stacks first','just the first two').ops[0].ids,['p9','p10','p11','p2','p3']);
+  eq('the bursts ⏎ open the second one',F('the bursts','open the second one').ops,[{op:'stack1',v:'open',ids:['p6']}]);
+  eq('after an ask that is not about stacks: still the first photos',[F('the night ones','just the first two').ops[0].ids,F(null,'just the first two').ops[0].ids],[['p0','p1'],['p0','p1']]); }
 console.log(bad?bad+' FAILED':'all ok'); if(bad) process.exitCode=1;
