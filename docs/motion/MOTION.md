@@ -21,10 +21,20 @@ snap 120 / settle 320 / soft 450 ms; the charter's 120–250 ms range makes sett
 
 | Page | rows | on tokens | raw (live) | js | loop | dead* |
 |---|---|---|---|---|---|---|
-| Skim v3 | 141 | 13 | 37 | 3 | 15 | 51 |
+| Skim v3 | 131 | 49 | **0** (was 37) | **0** (was 3) | 15 | 49 |
 | Sets v12 (Stills) | 190 | 156 | 8 | 2 | 2 | 0 |
 | Edit v23 | 67 | 0 | 58 | 0 | 3 | 0 |
 | lumina-canvas.js | 10 | 8 | 0 | 2 | 0 | 0 |
+
+Skim (slice M2): every live duration is a token. The 400–450 ms springs on folds, the menu, chevrons, the switch knob
+and presses are `--t2` / `--t1` on the one ease; the strip's 450 ms lift spring is gone (it was already `--t2` above it);
+`press`, `cutIn` (its wave now ends within `--t1`, was up to 600 ms), `rise`, `lmFoldIn` and the grid's Web Animations
+(off: `Component.MOTION` is false) read the tokens. `LUMINA_MOTION_CHECKED="Lumina Skim v3.dc.html" node
+Tests/web/motion-inventory.mjs --check` holds it there.
+
+**Reduce Motion** (`node Tests/web/skim-reduced-motion.mjs`): the same walk (clips, every step, the Viewer, a mark, the ask
+card, Export's folds) with it off and on. Off: 19 animations end, every one 120 / 180 ms, no delay; one loading loop.
+On: 6 start, each 1 ms, once, no delay; no transition runs.
 
 \* Skim switches every transition off (`*{transition:none!important}`) unless it is marked `!important`: 51 inline
 transitions never run. They stay listed so nobody thinks they do.
