@@ -93,7 +93,7 @@ eq('rainy, snowy, foggy: never spelled into grainy or anything else',['the rainy
   eq('q02: why are these blurry: the measure, nothing moves',[C('why are these blurry',{view:new Set(['f0','f1'])}).why,C('why are these blurry',v).ops.length],['1 of 2 is soft by the focus measure (detail in the sharpest part of the frame)',0]);
   eq('q04: what day was this shot (cursor) / with no cursor',[C('what day was this shot',{cursor:{id:'f3'}}).why,C('what day was this shot').why],['day 1 · 1 Nov · 22:03 by the camera’s clock','all on day 1 · 1 Nov']);
   eq('q05: is this one sharp: the photo at the cursor',[C('is this one sharp',{cursor:{id:'f1'}}).why,C('is this one sharp',{cursor:{id:'f0'}}).why],['yes · it is sharp','no · it is not sharp']);
-  eq('a02 / a04: fix it, make it better: Edit\'s, said; nothing moves',[C('fix it').done,C('make it better').done,C('fix it').ops.length],[true,true,0]);
+  eq('a02 / a04: fix it, make it better, make it pop: never pushed back here (the page\'s best reading runs: owner 2026-12-03)',['fix it','make it better','make it pop'].map(q=>C(q).done),[undefined,undefined,undefined]);
   eq('as36: which day has more night shots / as39 what time did the night shots start',[C('which day has more night shots?').why,C('what time did the night shots start?').why],['the shoot has 1 day · 6 night shots','from 22:00 · DSC01001']);
   eq('as41: the ones from before: the ask before, again',O(C('the ones from before',{lastAsk:'the river'})),['view(f6,f7)']);
   eq('as41: an ask before the line cannot run again (the image match\'s): said, ↑ named',C('the ones from before',{lastAsk:'boats'}).why,'the ask before was “boats” · ↑ brings it back');
