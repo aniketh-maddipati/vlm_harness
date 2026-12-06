@@ -3322,13 +3322,21 @@ class Component extends DCLogic {
   rlIdx(S, t) { for (let i = S.length - 1; i >= 0; i--) if (t >= S[i].at - 1e-6) return i; return 0; }
   rlUrl(c) { const m = this.rlUrls || (this.rlUrls = new Map()); if (!m.has(c.id) && c._file) m.set(c.id, URL.createObjectURL(c._file)); return m.get(c.id) || null; }
   rlDrop() { this.rlStop(); this.rlOvClear(); this.rlGlOk = false; if (this.rlGlCv) this.rlGlCv.style.opacity = '0'; for (const u of (this.rlUrls || new Map()).values()) URL.revokeObjectURL(u); this.rlUrls = null; for (const v of [this.rlVa, this.rlVb]) if (v) { v.removeAttribute('src'); try { v.load(); } catch (x) {} v.rlFor = null; } }
-  rlVid(el) { el.playsInline = true; el.preload = 'auto'; ['seeked', 'loadeddata'].forEach(k => el.addEventListener(k, () => { if (el === this.rlOn) this.rlDraw(); })); }
+  // A seek or a new clip is drawn once its frame is presented (requestVideoFrameCallback), never straight from seeked or
+  // loadeddata: there WebKit's texImage2D waits on the main thread for a frame not yet decoded (1 s in the Reel's seek and
+  // the song's scrub, skim-polish 2026-12-06). The canvas keeps the last picture until then; 150 ms without a presented
+  // frame (an engine that presents none for a hidden video) draws anyway, by then decoded.
+  rlVid(el) { el.playsInline = true; el.preload = 'auto';
+    const go = () => { el.rlVf = 0; clearTimeout(el.rlVt); if (el === this.rlOn) this.rlDraw(); };
+    const soon = () => { if (el.rlVf) return; el.rlVf = el.requestVideoFrameCallback ? el.requestVideoFrameCallback(go) : requestAnimationFrame(go);
+      clearTimeout(el.rlVt); el.rlVt = setTimeout(() => { if (!el.rlVf) return; if (el.cancelVideoFrameCallback && el.requestVideoFrameCallback) el.cancelVideoFrameCallback(el.rlVf); requestAnimationFrame(go); }, 150); };
+    ['seeked', 'loadeddata'].forEach(k => el.addEventListener(k, soon)); }
   rlVaRef = el => { this.rlVa = el || null; if (el) { this.rlVid(el); this.rlShow(); } };
   rlVbRef = el => { this.rlVb = el || null; if (el) this.rlVid(el); };
   // The Reel's picture goes through the same looks as the Viewer (camera base, film, the clip's own, and the log preview):
   // the shot on show is drawn on one WebGL canvas every frame; without WebGL the videos show as they are.
   rlGlRef = el => { this.rlGlCv = el || null; this.rlGlOk = false; if (this.rlOn) this.rlFront(this.rlOn); if (el) this.rlDraw(); };
-  rlDraw() { this.stApply(); if (this.edTwo) return; const cv = this.rlGlCv, v = this.rlOn, s = v && v.rlShot, c = s && this.byId && this.byId[s.id]; if (!cv || !v || !c || v.readyState < 2 || !(v.videoWidth > 0)) return; const g = this.glOn(cv, 'rlGl'); this.rlGlOk = !!g && this.gradeRun(g, c, this.lookFull(c, s.a + (s.len || 0) / 2) || {}, v, 1); cv.style.opacity = this.rlGlOk ? '1' : '0'; this.rlFront(v); }
+  rlDraw() { this.stApply(); if (this.edTwo) return; const cv = this.rlGlCv, v = this.rlOn, s = v && v.rlShot, c = s && this.byId && this.byId[s.id]; if (!cv || !v || !c || v.readyState < 2 || !(v.videoWidth > 0)) return; const g = this.glOn(cv, 'rlGl'); this.rlGlOk = !!g && this.gradeRun(g, c, this.lookFull(c, s.a + (s.len || 0) / 2) || {}, v, 1); cv.style.opacity = this.rlGlOk ? '1' : '0'; if (this.rlGlOk) cv.dataset.at = (v.currentTime || 0).toFixed(2); this.rlFront(v); }
   rlLook() { if (this.state.step === 'reel') this.rlDraw(); }
   rlAuRef = el => { this.rlAu = el || null; if (el && this.rlMu) el.src = this.rlMu.url; };
   rlMuRef = el => { this.rlMuEl = el || null; };
@@ -8825,8 +8833,10 @@ void main() {
   looksPut(m) {
     this.lookM = m; clearTimeout(this.lookT); const k = this.lookKey();
     this.lookT = setTimeout(() => this.persist(k, Object.keys(this.lookM).length ? JSON.stringify(this.lookM) : null), 300);
-    this.setState(s => ({lkTick:(s.lkTick || 0) + 1})); this.gradeDraw();
+    this.setState(s => ({lkTick:(s.lkTick || 0) + 1})); this.gradeSoon();
   }
+  // the Viewer (and the tiles) redrawn on the next frame, once: a slider's moves come faster than frames in WebKit at 120 Hz
+  gradeSoon() { if (this.gdSoon) return; if (typeof requestAnimationFrame === 'undefined') return this.gradeDraw(); this.gdSoon = requestAnimationFrame(() => { this.gdSoon = 0; this.gradeDraw(); }); }
   lookOf(id) { const m = this.looks(); return m[id] || (String(id).indexOf('@film:') === 0 ? Component.filmPre(id) : null); }
   // Layers (2026-12-02): every clip is drawn through its camera's base look (one per camera: the phone matched to the Sony,
   // say), then the shoot's film look (one of four, Neutral at first), then its own. The Color panel edits one layer at a
@@ -9646,7 +9656,10 @@ void main() {
     if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
     gl.viewport(0, 0, w, h);
     const put = this.lkUni(g, c, L);
-    try { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, g.vid); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, v); } catch (x) { return false; }
+    // A paused frame already in this canvas's texture is not uploaded again: WebKit copies a paused <video> slowly, and a
+    // Color slider's move re-graded it (60–100 ms a move, skim-polish 2026-12-06). A playing video, a seek, a new clip are.
+    const fk = v.paused && !v.seeking && v.readyState >= 2 ? (v.currentSrc || v.src) + '|' + v.currentTime + '|' + v.videoWidth + 'x' + v.videoHeight : '';
+    try { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, g.vid); if (!fk || g.vidKey !== fk) { g.vidKey = ''; gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, v); g.vidKey = fk; } } catch (x) { g.vidKey = ''; return false; }
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     // Inside the shape (lkLocal): the frame drawn again through the clip's look with its inside layer on top, blended over
     // the first pass by the followed outline at this time, feathered (lkLocPlane). The S-Log3 shift stays the clip's own.

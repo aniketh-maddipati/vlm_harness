@@ -1,0 +1,93 @@
+// The two WebKit stalls skim-polish measured (2026-12-06, ~/LuminaEvidence/motion/webkit/after-pace16), checked by what the
+// page does, in headless Chromium (no timings: WebKit's own numbers come from Tests/web/skim-webkit-frames.py on the Mac).
+//   1. The Reel's seek and the song's scrub: WebKit's texImage2D of a frame not yet decoded waited 1 s inside 'loadeddata'.
+//      The Reel now uploads a frame only once it is presented (requestVideoFrameCallback): no video upload from inside a
+//      'seeked' or 'loadeddata', and after a seek the picture is still the new frame.
+//   2. A Color slider's move: each re-uploaded the paused frame (twice) and drew at once. Now a paused frame already in the
+//      texture is not uploaded again, the redraw waits for the next frame (once however many moves), and a seek of the
+//      paused Viewer still uploads its new frame.
+// Bounded (LUMINA_WEB_LIMIT, 240 s).
+//   node Tests/web/skim-webkit-stalls-browser.mjs        # needs ffmpeg and Playwright's Chromium
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { pw, ROOT, deadline } from './lib.mjs';
+
+deadline('skim-webkit-stalls-browser', 240);
+let fails = 0; const ok = (c, what) => { console.log((c ? 'ok    ' : 'FAIL  ') + what); if (!c) fails++; };
+const T = fs.mkdtempSync(path.join(os.tmpdir(), 'skim-stalls-')), page = path.join(T, 'preview.html'), dir = path.join(T, 'shoot');
+execFileSync('python3', [path.join(ROOT, 'Scripts/build-skim-preview.py'), page], {stdio:'ignore'});
+fs.mkdirSync(dir, {recursive:true});
+[0, 1].forEach(i => execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=24:duration=6', '-vf', 'hue=h=' + (i + 1) * 90,
+  '-c:v', 'libvpx-vp9', '-deadline', 'realtime', '-cpu-used', '8', '-b:v', '150k', path.join(dir, 'C000' + (i + 1) + '.MP4')]));
+
+const b = await pw.chromium.launch({executablePath:process.env.CHROMIUM || undefined, args:['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']});
+const ctx = await b.newContext({viewport:{width:1440, height:900}});
+// every video upload, with whether it ran inside a video's 'seeked' / 'loadeddata' listener and which canvas it went to
+await ctx.addInitScript(() => {
+  window.__up = []; let inEv = 0;
+  const add = EventTarget.prototype.addEventListener; EventTarget.prototype.addEventListener = function (k, f, o) {
+    if (this instanceof HTMLVideoElement && (k === 'seeked' || k === 'loadeddata') && typeof f === 'function') { const g = f; f = function (e) { inEv++; try { return g.call(this, e); } finally { inEv--; } }; }
+    return add.call(this, k, f, o); };
+  const P = WebGLRenderingContext.prototype, ti = P.texImage2D;
+  P.texImage2D = function (...a) { const s = a[a.length - 1]; if (s && s.tagName === 'VIDEO') window.__up.push({cv:this.canvas.getAttribute('data-lumina') || '?', inEv:inEv > 0, v:s.getAttribute('data-lumina') || 'viewer'}); return ti.apply(this, a); };
+});
+const p = await ctx.newPage(), errs = []; p.on('pageerror', e => errs.push(String(e)));
+await p.goto('file://' + page); await p.waitForTimeout(800);
+await p.setInputFiles('input[type=file]', dir);
+for (let k = 0; k < 60; k++) { await p.waitForTimeout(400); if (await p.evaluate(() => { try { const a = JSON.parse(localStorage.getItem('lumina-skim:clock') || '[]')[0]; return !!(a && a.done != null); } catch (x) { return false; } })) break; }
+await p.waitForTimeout(600);
+const ups = () => p.evaluate(() => window.__up.slice());
+
+// 2. the Color slider, in the Viewer
+for (let k = 0; k < 4 && !(await p.$('[data-lumina="viewer-top"]')); k++) { await p.keyboard.press('Enter'); await p.waitForTimeout(600); }
+await p.waitForTimeout(1200);
+{ const el = await p.$('[data-slider="con"]'); await el.scrollIntoViewIfNeeded(); const r = await el.boundingBox(), y = r.y + r.height / 2, x = r.x + r.width * 0.3;
+  await p.mouse.move(x, y); await p.mouse.down(); for (let i = 1; i <= 4; i++) await p.mouse.move(x + i * 4, y); await p.waitForTimeout(300);
+  const n0 = (await ups()).length;
+  // twenty moves, ten of them in one task (faster than frames)
+  for (let i = 1; i <= 10; i++) await p.mouse.move(x + 16 + i * 6, y);
+  await p.evaluate(([x, y]) => { for (let i = 1; i <= 10; i++) window.dispatchEvent(new PointerEvent('pointermove', {clientX:x + i * 5, clientY:y, pointerId:1, bubbles:true})); }, [x + 76, y]);
+  await p.waitForTimeout(300); const U = (await ups()).slice(n0);
+  ok(U.filter(u => u.v === 'viewer').length === 0, 'twenty slider moves on a paused clip upload its frame no more: ' + U.length + ' uploads');
+  ok(await p.$eval('[data-lumina="viewer-look"]', c => c.dataset.look) === 'on' && /Contrast/.test(await p.evaluate(() => document.querySelector('[data-lumina="look-say"]')?.innerText || '')), 'the picture is graded with the new Contrast');
+  // ten moves in one task: drawn once, on the next frame (the canvas is drawn by gradeRun's drawArrays: count them)
+  const draws = await p.evaluate(([x, y]) => new Promise(res => { const cv = document.querySelector('[data-lumina="viewer-look"]'), gl = cv.getContext('webgl'), da = gl.drawArrays; let n = 0, n1 = -1;
+    gl.drawArrays = function (...a) { n++; return da.apply(this, a); };
+    for (let i = 1; i <= 10; i++) window.dispatchEvent(new PointerEvent('pointermove', {clientX:x - i * 5, clientY:y, pointerId:1, bubbles:true}));
+    n1 = n; requestAnimationFrame(() => requestAnimationFrame(() => { gl.drawArrays = da; res([n1, n]); })); }), [x + 120, y]);
+  await p.mouse.up(); await p.waitForTimeout(900);
+  ok(draws[0] === 0 && draws[1] >= 1 && draws[1] <= 2, 'ten moves in one task: nothing drawn inside them, drawn on the next frame (' + draws.join(' → ') + ' draws)');
+  // a paused seek still uploads its new frame
+  const n1 = (await ups()).length; const t0 = await p.evaluate(() => document.querySelector('video:not([data-lumina])').currentTime);
+  { const S = await p.$eval('[data-lumina="scrub"]', e => { const r = e.getBoundingClientRect(); return {x:r.x, y:r.y, w:r.width, h:r.height}; }); await p.mouse.click(S.x + S.w * 0.6, S.y + S.h / 2); } await p.waitForTimeout(900);
+  const t1 = await p.evaluate(() => document.querySelector('video:not([data-lumina])').currentTime);
+  if (process.env.DBG) console.log('DBG videos', JSON.stringify(await p.evaluate(() => [...document.querySelectorAll('video')].map(v => ({dl:v.getAttribute('data-lumina'), t:v.currentTime, paused:v.paused, rs:v.readyState, src:!!v.src, op:v.style.opacity})))), await p.$eval('[data-lumina="viewer-look"]', c => c.dataset.look));
+  ok(Math.abs(t1 - t0) > 0.5 && (await ups()).slice(n1).some(u => u.v === 'viewer'), 'a seek of the paused Viewer (' + t0.toFixed(2) + ' → ' + t1.toFixed(2) + ' s) uploads its new frame');
+}
+
+// 1. the Reel's seek
+await p.keyboard.press('Escape'); await p.waitForTimeout(400);
+{ const F = await p.evaluate(() => window.luminaSkimDebug('facts')), R = {}; F.forEach(c => { R[c.id] = [[0.5, 5.5, 'keep']]; });
+  await p.evaluate(R => window.luminaSkimDebug('rangesSet', R), R); }
+await p.keyboard.press('Meta+3'); await p.waitForTimeout(1200);
+ok(!!(await p.$('[data-lumina="reel-strip"]')), 'on the Reel');
+const at = () => p.$eval('[data-lumina="reel-look"]', c => ({at:c.dataset.at, op:c.style.opacity})).catch(() => ({}));
+const B = await p.$eval('[data-lumina="reel-strip"]', e => { const r = e.getBoundingClientRect(); return {x:r.x, y:r.y, w:r.width}; });
+const m0 = (await ups()).length, seen = [];
+const pic = async () => { const r = await p.$eval('[data-lumina="reel-look"]', e => { const r = e.getBoundingClientRect(); return {x:r.x + r.width * 0.2, y:r.y + r.height * 0.2, width:r.width * 0.6, height:r.height * 0.6}; });
+  return (await p.screenshot({clip:r})).toString('base64'); };
+for (const f of [0.2, 0.45, 0.7, 0.3]) { await p.mouse.click(B.x + B.w * f, B.y + 2); await p.waitForTimeout(700);
+  const r = await at(), v = await p.evaluate(() => { const on = ['reel-a', 'reel-b'].map(n => document.querySelector('[data-lumina="' + n + '"]')); return on.map(x => x && x.currentTime.toFixed(2)); });
+  seen.push({f, at:r.at, op:r.op, v, pic:await pic()}); }
+const RU = (await ups()).slice(m0).filter(u => u.cv === 'reel-look');
+ok(RU.length > 0 && !RU.some(u => u.inEv), 'the Reel uploads its frames, none from inside seeked / loadeddata (' + RU.length + ' uploads, ' + RU.filter(u => u.inEv).length + ' inside)');
+ok(seen.every(s => s.op === '1' && s.v.includes(s.at)), 'after each seek the Reel shows the frame it went to: ' + seen.map(s => s.at + ' of ' + s.v.join('/')).join(' · '));
+ok(seen.every((s, i) => !i || s.pic !== seen[i - 1].pic), 'each seek draws a new picture on the Reel');
+
+ok(!errs.length, 'no page errors' + (errs.length ? ': ' + errs.join(' | ') : ''));
+await b.close();
+fs.rmSync(T, {recursive:true, force:true});
+console.log(fails ? fails + ' failed' : 'all ok');
+process.exit(fails ? 1 : 0);
