@@ -103,10 +103,21 @@ fitted on the owner's own Death Valley edits (`fit_edits.py`, `docs/masking/eval
 the sweep, once exported, is the check that they generalise to one-slider moves.
 
 **Colour grading** (`grade.*`, the `grade` stage, 2026-12-06; `docs/editing/COLOUR-GRADING.md`) has no
-development set yet: its coefficients are first numbers, unfitted, and `lr_to_look` does not read
-Lightroom's Color Grading settings. The sweep it needs (wheels × 4 hues × 2 amounts, luminance,
-Blending, Balance, 10 combos) is that document's step 2. `lumina-render ramp` and
-`lookmath.py --check` already hold its three copies equal.
+development set yet: its coefficients are first numbers, unfitted. Its sweep is sweep 6 ("Lumina
+sweep 6 Grade", 55 presets on the 20 photos of `sweeps/photos/sweep06.txt`); once exported and
+ingested (`lr_cc_sweep.py ingest-sweeps`):
+
+```bash
+python3 Tools/parity/grade_fit.py                 # fit on Lightroom's base export → its graded export, every 5th photo held out
+python3 Tools/parity/grade_fit.py --write         # the same, written to rules-v1.json if the held-out photos agree
+python3 Tools/parity/grade_fit.py --selftest      # the procedure on a made-up Lightroom (no exports needed)
+python3 Tools/parity/grade_fit.py --consistency ~/LuminaEvidence/parity-dv-tone/refs.json   # one grade across a shoot: fixed regions vs the photo's own
+```
+
+`parity.lr_to_look` reads Lightroom's Color Grading into the grade keys (fixed regions, skin
+protection off). The report marks the coefficients the sweep does not pin (`weak`, `atBound`); after
+`--write` the fallbacks in `LookMath.GradeForm`, `lookmath.grade_form` and `grade_fit.start_of` must
+follow the file. `lumina-render ramp` and `lookmath.py --check` hold the three copies equal.
 
 ### 3. Build the renderer and run
 

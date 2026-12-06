@@ -198,9 +198,47 @@ it yet: the page has no Grade section, Skim's GLSL is not ported, and the number
   relative regions, a numpy fixture to 1e-6), `LookPipelineTests` (Metal ≡ `LookMath`, 0.06 × tolerance),
   `LookStringTests`, `LookCanvasTests` (the warm plan), `Tools/parity/tests`, and `lumina-render ramp` →
   `lookmath.py --check` (170 grade rows).
-- Not done: grade keys inside `mask:` tokens; the relative centres are recomputed on every graph build
-  (three scalar passes, not memoised); `fit.py` and `lr_to_look` do not know Lightroom's Color Grading
-  settings yet (step 2 needs them).
+- Not done: grade keys inside `mask:` tokens.
+- The relative centres are recomputed on every graph build (three scalar passes). Measured, optimised
+  build: 4 µs for a grade alone, 24 µs behind a busy look, 136 µs on a linear base with Exposure (through
+  the profile). Not worth a cache.
+
+**Step 2, the part that needs no export (2026-12-06).** There is no Lightroom Color Grading reference
+yet: `~/LuminaEvidence/parity/sweeps/exports` is empty, and none of the 1,614 references or the 717
+edited photos in the catalog index uses Color Grading. So the stage's numbers are still unfitted.
+What is ready and what was measured without them:
+
+- `parity.lr_to_look` reads Lightroom's Color Grading (`LR_GRADE`) into the grade keys, with fixed
+  regions and the skin protection off (Lightroom has neither).
+- `Tools/parity/grade_fit.py` fits the stage on Lightroom's own base export → its graded export, every
+  5th photo held out, and writes nothing unless the held-out photos agree. Run on a made-up Lightroom
+  (this stage with other numbers, sweep 6's 55 presets, 8-bit exports): held out 1.72 / 5.47 → 0.15 /
+  0.46, which is the 8-bit floor. Sweep 6 pins 16 of the 19 coefficients. It does **not** pin
+  `blendAt0` (Blending is only at 25 and 75) nor `hueAt180` / `hueAt240` (its hues, 30 / 120 / 210 /
+  300, see only their mix); the report marks them `weak`. Tried on the same made-up Lightroom: with
+  four more presets (Global hue 0, 180 and 240 at amount 40, and the split at Blending 0) every wheel
+  angle comes back within 0.2° and `blendAt0` at 0.241 for 0.25 (0.192 without them; still marked
+  `weak`, the mark is cautious). They are not in the sweep: adding them is the owner's call, cheapest
+  before sweep 6 is exported.
+  - That test says the procedure works **if Lightroom's form is this one**. It says nothing about
+    whether it is. A different form will show as a held-out error well above the floor.
+- One grade (teal shadows, orange highlights) on Lightroom's base exports, fixed regions against the
+  photo's own (`grade_fit.py --consistency`, evidence in `~/LuminaEvidence/grade`):
+
+  | Set | Regions | Shadows' share of the picture, median (5th … 95th pct) | Spread of the cast across photos |
+  |---|---|---|---|
+  | Death Valley, 156 | fixed | 0.21 (0.01 … 0.60) | 1.01 |
+  | | relative | 0.30 (0.17 … 0.39) | 0.61 |
+  | Portraits, 36 | fixed | 0.40 (0.26 … 0.76) | 0.86 |
+  | | relative | 0.32 (0.26 … 0.37) | 0.34 |
+
+  The same grade lands 40 % (landscapes) and 60 % (portraits) more alike with relative regions. That
+  is the case for `grade.rel:1` when a grade is repeated across a row; the key's own default stays
+  off until the fixed mode is fitted.
+- Skin-hued pixels under that grade turn by 0.9° with the protection and 4.7° without (portraits, 31
+  photos), 2.6° against 12.4° on Death Valley, where "skin-hued" is sand and rock: the band is a hue
+  band, not a face, so the protection also holds a grade off warm ground. Whether that is wanted on a
+  landscape is an owner call.
 
 ## Not known yet
 
