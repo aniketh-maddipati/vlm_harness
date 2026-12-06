@@ -3,28 +3,57 @@
 One set of timings and curves for both pages; every animation interruptible; nothing tweens under the hand; throws
 that keep their speed; transform and opacity only while dragging; Reduce Motion respected; gain changes ramped.
 
-## Tokens (proposed; Stills changes wait for its owner)
+## Tokens (agreed 2026-12-06; one source: `lumina-motion.js`, loaded by Stills and Skim)
 
 | Token | Value | For |
 |---|---|---|
 | `--t1` | 120 ms | press, hover, small fades, exits |
 | `--t2` | 180 ms | panels, folds, menus, a step change |
 | `--t3` | 240 ms | big things: the Viewer, panes, layout moves |
-| arrival | critically damped spring (ζ 1) sampled to `linear()`; CSS fallback `cubic-bezier(0.2,0.8,0.2,1)` | everything that arrives: an ease-out that keeps its speed when redirected |
-| release | one spring, ζ 0.8, settles in 240 ms | throws and releases (a flicked lane, a dropped tile) |
-| loop | unchanged (breathe, shimmer, dots) | loading only; a still dot under Reduce Motion |
+| ease | `cubic-bezier(0.2,0.8,0.2,1)` (CSS) | what arrives and is never redirected: a fade, a fold, a menu |
+| `arrive` | spring, ζ 1 (no overshoot), 180 ms | what slides to a place and can be sent elsewhere mid-way: thumbs, knobs. Keeps its speed |
+| `snap` / `settle` / `soft` | springs, ζ 0.8: 120 / 240 / 240 ms (were 120 / 320 / 450) | throws and releases, stacks fanning and folding, tiles and rows (FLIP), panes |
+| `glide` | friction 4 /s, the arrive spring past an end | a throw: a flicked lane keeps its speed, slows, stretches a little at an end |
+| loop | unchanged (breathe, shimmer, dots) | loading only; one 1 ms frame under Reduce Motion |
 
-One source: `lumina-motion.js` (Stills loads it already; Skim would load the same file). Today Stills' springs are
-snap 120 / settle 320 / soft 450 ms; the charter's 120–250 ms range makes settle and soft 240.
+`lumina-motion.js` is one file in two places (`design/handoff/lumina-cull/`, `design/handoff/lumina-skim/`), both held
+equal to the bundle's copy by `SetsPageBytesTests` (and `Scripts/page_bytes.py`), as `support.js` is.
+
+## Interruptible (`node Tests/web/skim-interrupt.mjs`): a move redirected a third of the way in
+
+Animations slowed 20× (CDP `Animation.setPlaybackRate`), one sample per 0.8 ms of animation time. Speed change at the
+redirect as a share of the move's own peak speed; gate ≤ 35 %, and no step larger than twice the clean run's.
+
+| Case | before (CSS transition, M2) | after (arrive spring, M3) |
+|---|---|---|
+| steps thumb sent back (⌘2 → ⌘4, then ⌘1) | **134 %** (5322 px/s), step 4.5 px | 16 % (494 px/s), step 1.3 px |
+| steps thumb sent further (⌘1 → ⌘3, then ⌘4) | **63 %** (2515 px/s) | 4 % (130 px/s) |
+| Export switch flipped twice | **94 %** (299 px/s) | 12 % (29 px/s) |
+
+A CSS transition redirected keeps its place but starts its ease again: the speed jumps. The spring starts from the
+place and speed it had (`LuminaMotion.move`). Two fixes in the shared file made that hold: its `linear()` curves are
+sampled closer together at the start (40 points on a 1.6 power; a reversal on `arrive` turns in ~3 ms, which 32 even
+points lost), and a new move starts on the current frame's clock, so no frame holds still between the old and the new.
+Evidence: `~/LuminaEvidence/motion/interrupt-{before,after}.json`.
 
 ## Inventory (`node Tests/web/motion-inventory.mjs`, full list in INVENTORY.md)
 
 | Page | rows | on tokens | raw (live) | js | loop | dead* |
 |---|---|---|---|---|---|---|
-| Skim v3 | 141 | 13 | 37 | 3 | 15 | 51 |
+| Skim v3 | 131 | 49 | **0** (was 37) | **0** (was 3) | 15 | 49 |
 | Sets v12 (Stills) | 190 | 156 | 8 | 2 | 2 | 0 |
 | Edit v23 | 67 | 0 | 58 | 0 | 3 | 0 |
 | lumina-canvas.js | 10 | 8 | 0 | 2 | 0 | 0 |
+
+Skim (slice M2): every live duration is a token. The 400–450 ms springs on folds, the menu, chevrons, the switch knob
+and presses are `--t2` / `--t1` on the one ease; the strip's 450 ms lift spring is gone (it was already `--t2` above it);
+`press`, `cutIn` (its wave now ends within `--t1`, was up to 600 ms), `rise`, `lmFoldIn` and the grid's Web Animations
+(off: `Component.MOTION` is false) read the tokens. `LUMINA_MOTION_CHECKED="Lumina Skim v3.dc.html" node
+Tests/web/motion-inventory.mjs --check` holds it there.
+
+**Reduce Motion** (`node Tests/web/skim-reduced-motion.mjs`): the same walk (clips, every step, the Viewer, a mark, the ask
+card, Export's folds) with it off and on. Off: 19 animations end, every one 120 / 180 ms, no delay; one loading loop.
+On: 6 start, each 1 ms, once, no delay; no transition runs.
 
 \* Skim switches every transition off (`*{transition:none!important}`) unless it is marked `!important`: 51 inline
 transitions never run. They stay listed so nobody thinks they do.
@@ -49,10 +78,28 @@ fix, theirs to take (timeline, sound-track). WebKit numbers (60 / 120 Hz) after 
 
 ## Audio
 
-Filed with sound-track: a bar's play starts at full level (no attack); scrub grains attack in 4 ms; the Reel's ducking
-steps `media.volume` once a frame. The fix: a GainNode and `setTargetAtTime`, 10–20 ms.
+Found: a bar's play started at full level (no attack); scrub grains attacked in 4 ms; the Reel's ducking stepped
+`media.volume` once a frame. sound-track fixed all three (wip/audio-ramps c3196503): a 12 ms attack, 10 ms grain attacks,
+the music through a GainNode ducked by `setTargetAtTime` (τ 15 ms). Left: the clip's own `volume` in the Reel's play
+steps once a frame (timeline's).
 
 ## Not yet done
 
-Interrupt test (needs the shared spring in Skim), throws on the Reel / song lane, the tokens on Edit v23 and Stills
-(their owner's yes), WebKit frame times.
+Throws on the Reel / song lane: sound-track builds the song lane's, timeline has the spec for the Reel's (glide and
+rubber are in the shared file); WebKit frame times (after the heavy slot frees).
+
+## Stills, slice 2 (the Stills coordinator's yes, 2026-12-06)
+
+Every duration left on Sets v12 and Edit v23 is on the springs (`--m-snap` 120, `--m-arrive` 180, `--m-settle` 240):
+
+| What | before | after |
+|---|---|---|
+| Edit v23: 41 rows of `120ms ease-out` (fades, borders, backgrounds, `born`) | 120 ms ease-out | 120 ms snap spring |
+| Edit v23: 80 / 90 / 100 / 140 / 150 ms rows (9) | 80–150 ms | 120 ms snap |
+| Edit v23: 160 / 180 ms rows (8) | 160–180 ms ease-out | 180 ms arrive |
+| Edit v23: a 220 ms move | 220 ms | 240 ms settle |
+| Edit v23, under the hand (charter item 3): the straighten axis, the canvas zoom scale (×2), the curve's line while its point is dragged | 80 / 90 / 120 ms tween behind the hand | none: drawn where the hand is |
+| Sets v12: the result card's actions and save strip | 420 / 520 ms spring | 180 ms arrive |
+| Sets v12: askRise (the people card) | 200 ms | 180 ms arrive |
+| Sets v12: a people slot's ring | 120 ms ease-out | 120 ms snap |
+| Kept: the landing's 650 ms pause (wordmark + Enter, not a move); the load bar's `width 400ms linear` (follows the read) | | |

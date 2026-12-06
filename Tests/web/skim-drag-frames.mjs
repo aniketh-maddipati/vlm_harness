@@ -59,7 +59,7 @@ async function measure(name, setup, o) {
   const m0 = await metrics(); await p.evaluate(() => { window.__drag.rebind(); Object.assign(window.__drag, {on:true, frames:[], h:[], moves:[]}); });
   for (let i = 1; i <= N; i++) {
     await p.evaluate(() => new Promise(r => requestAnimationFrame(() => r())));
-    if (s.wheel) await p.mouse.wheel(0, s.wheel(i)); else await p.mouse.move(s.x0 + (s.x1 - s.x0) * i / N, s.y0 + ((s.y1 ?? s.y0) - s.y0) * i / N);
+    if (s.wheel) { const w = s.wheel(i); await p.mouse.wheel(Array.isArray(w) ? w[0] : 0, Array.isArray(w) ? w[1] : w); } else await p.mouse.move(s.x0 + (s.x1 - s.x0) * i / N, s.y0 + ((s.y1 ?? s.y0) - s.y0) * i / N);
   }
   await p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
   const R = await p.evaluate(() => { const R = window.__drag; R.on = false; return {frames:R.frames.slice(), h:R.h.slice(), moves:R.moves.slice()}; }), m1 = await metrics();
@@ -111,6 +111,12 @@ rows.push(await measure('reel-trim', async () => {
   const B = await p.evaluate(() => window.luminaSkimDebug('band')); if (!B || !B.S || !B.S.length) return null;
   const s = B.S[1], x = B.box.x + (s.at + s.len) / B.L * B.box.w, y = B.box.y + B.lay.L[B.lane].y + B.lay.L[B.lane].h / 2;
   return {what:'Reel, a shot’s out edge (trim)', x0:x - 1, x1:x - B.box.w * 0.08, y0:y, after:async () => { await p.keyboard.press('Meta+z'); await wait(200); }};
+}));
+rows.push(await measure('reel-pan', async () => {
+  reelOn = reelOn || await reel(); if (!reelOn) return null; const B = await box('[data-lumina="reel-strip"]'); if (!B) return null;
+  await p.mouse.move(B.x + B.w / 2, B.y + B.h / 2); for (let k = 0; k < 3; k++) await p.keyboard.press('='); await wait(150);
+  return {what:'Reel band, two-finger pan into the end (rubber band)', x0:B.x + B.w / 2, y0:B.y + B.h / 2, wheel:() => [80, 0],
+    after:async () => { await wait(600); await p.keyboard.press('0'); await wait(200); }};
 }));
 rows.push(await measure('song-scrub', async () => {
   reelOn = reelOn || await reel(); if (!reelOn) return null;

@@ -66,6 +66,7 @@ for (const rel of FILES) {
   lines.forEach((L, i) => {
     // CSS (in <style>, inline style="", or CSS built in JS strings)
     for (const m of L.matchAll(/\b(animation|transition)(-duration|-timing-function|-name)?\s*:\s*([^;"}\n]*)/g)) {
+      if (/\[style\*="$/.test(L.slice(0, m.index))) continue;   // a selector that matches an inline animation, not one
       const val = m[3].replace(/!important/, '').trim(); if (!val || /^\{\{/.test(val) && !/ms/.test(val)) { if (/\{\{/.test(val)) rows.push({ file: base, line: i + 1, what: context(lines, i, m.index), prop: m[1], val, kind: 'bound' }); continue; }
       const c = classify(val), imp = /!important/.test(m[3]);
       // Skim switches off every transition not marked !important (*{transition:none!important}): those never run
@@ -76,24 +77,26 @@ for (const rel of FILES) {
     for (const m of L.matchAll(/'((?:fade|rise|lm[A-Z]\w*|breathe|press|cutIn|[a-z]+In|[a-z]+Out) [\d.]+m?s[^']*)'/g))
       rows.push({ file: base, line: i + 1, what: context(lines, i, m.index), prop: 'animation (js value)', val: m[1], ...classify(m[1]) });
     // Web Animations, smooth scrolls, LuminaMotion
-    for (const m of L.matchAll(/\.animate\(/g)) rows.push({ file: base, line: i + 1, what: context(lines, i, m.index), prop: 'Element.animate', val: L.slice(m.index, m.index + 90).trim(), kind: /M\.|LuminaMotion|ms\(\{|easing\(/.test(L) ? 'token' : 'js' });
+    for (const m of L.matchAll(/\.animate\(/g)) rows.push({ file: base, line: i + 1, what: context(lines, i, m.index), prop: 'Element.animate', val: L.slice(m.index, m.index + 90).trim(), kind: /M\.|LuminaMotion|ms\(\{|easing\(|Component\.T\./.test(L) ? 'token' : 'js' });
     for (const m of L.matchAll(/behavior\s*:\s*'smooth'/g)) rows.push({ file: base, line: i + 1, what: context(lines, i, m.index), prop: 'smooth scroll', val: 'smooth', kind: 'js' });
     for (const m of L.matchAll(/\bM\.(move|enter|exit|lift|css)\(/g)) rows.push({ file: base, line: i + 1, what: context(lines, i, m.index), prop: 'LuminaMotion.' + m[1], val: L.slice(m.index, m.index + 70).trim(), kind: 'token' });
   });
 }
 
 const by = k => rows.reduce((o, r) => ((o[r[k]] = (o[r[k]] || 0) + 1), o), {});
-if (process.argv.includes('--json')) { console.log(JSON.stringify({ counts: by('kind'), rows }, null, 1)); process.exit(0); }
-if (process.argv.includes('--check')) {
+if (process.argv.includes('--json')) console.log(JSON.stringify({ counts: by('kind'), rows }, null, 1));
+else if (process.argv.includes('--check')) {
   const bad = rows.filter(r => CHECKED.includes(r.file) && (r.kind === 'raw' || r.kind === 'js'));
   for (const r of bad) console.log(`off the tokens: ${r.file}:${r.line} ${r.what} · ${r.prop}: ${r.val}`);
   console.log(bad.length ? `FAIL ${bad.length} motion declarations off the tokens` : `ok ${rows.length} rows, none off the tokens in ${CHECKED.join(', ') || '(no page checked)'}`);
-  process.exit(bad.length ? 1 : 0);
-}
+  process.exitCode = bad.length ? 1 : 0;
+} else table();
+function table() {
 const files = [...new Set(rows.map(r => r.file))];
 console.log('| file | rows | token | raw | js | loop | off | bound | dead |\n|---|---|---|---|---|---|---|---|---|');
 for (const f of files) { const c = rows.filter(r => r.file === f).reduce((o, r) => ((o[r.kind] = (o[r.kind] || 0) + 1), o), {}); console.log(`| ${f} | ${rows.filter(r => r.file === f).length} | ${c.token || 0} | ${c.raw || 0} | ${c.js || 0} | ${c.loop || 0} | ${c.off || 0} | ${c.bound || 0} | ${c.dead || 0} |`); }
 for (const f of files) {
   console.log(`\n### ${f}\n\n| line | what | property | as written | kind | → token |\n|---|---|---|---|---|---|`);
   for (const r of rows.filter(r => r.file === f)) console.log(`| ${r.line} | ${String(r.what).replace(/\|/g, '\\|')} | ${r.prop} | \`${String(r.val).replace(/\|/g, '\\|').replace(/`/g, "'")}\` | ${r.kind} | ${r.to || (r.kind === 'token' ? '(on tokens)' : r.kind === 'loop' ? 'loop: stays, still under Reduce Motion' : '')} |`);
+}
 }
