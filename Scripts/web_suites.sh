@@ -98,7 +98,8 @@ PLUMB_RE='^(plumbing-harness|series-eyes|signals-release|faces-pick|group-stable
 touches() {
   local f="$1" b; b="$(basename "$f")"
   case "$f" in
-    */lumina-canvas.js|*/lumina-motion.js) names_where "$CANVAS_RE" ;;
+    */lumina-canvas.js)                 names_where "$CANVAS_RE" ;;
+    */lumina-motion.js)                 names_where "$CANVAS_RE"; echo skim-grade-browser; echo skim-interrupt; echo skim-reduced-motion ;;   # Skim loads it too (docs/motion/MOTION.md)
     */lumina-ask.js)                    names_where "$ASK_RE" ;;
     */"Lumina Sets v12.dc.html")        names_where "$STILLS_RE" ;;
     */"Lumina Edit v23.dc.html")        names_where "$EDIT_RE" ;;
