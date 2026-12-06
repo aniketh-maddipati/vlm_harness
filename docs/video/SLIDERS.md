@@ -51,6 +51,9 @@ Video's grade panel uses it as it is. Nothing gets a second slider, a second fee
 - **Adopted only where it is more even.** A slider takes its v2 curve only when, on the held-out set, its worst context
   is at least as even as today's track and it adds no dead end or jump; otherwise today's track stays (Skim: v1's curve,
   Edit: straight). Rest is pinned exactly even when it falls between measured values (Sharpening's 40).
+- **Keys.** Skim steps by the measured step (`keyStep`). Edit's keys keep their own units (0.05 EV, 2 % of Kelvin,
+  2 points; ⇧ × 5, ⌥ ÷ 10, as Lightroom's): calibration moves Edit's track, drag and ticks, not its keys
+  (`Tests/web/edit-zoom.mjs` holds ⇧. = +0.25 EV).
 
 ### Results (2026-12-06, held out; max/min of ΔE2000 per track distance, worst of the four contexts; 1 = even)
 Full table: `~/LuminaEvidence/videoeval/sliders/2026-12-06/cal2-table.md` (numbers only).
