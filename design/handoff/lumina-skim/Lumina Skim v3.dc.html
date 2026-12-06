@@ -1051,7 +1051,7 @@ html :focus:not(:focus-visible){outline:none!important}
                   <div style="position:absolute;inset:0;background:{{ it.bg }};filter:{{ it.flt }};animation:{{ it.anim }};transform:{{ it.zt }};transform-origin:{{ it.zo }}"></div>
                   <sc-if value="{{ it.vid }}" hint-placeholder-val="{{ false }}"><video ref="{{ vidRef }}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:{{ it.vflt }};opacity:0;transition:opacity 120ms;transform:{{ it.zt }};transform-origin:{{ it.zo }}"></video></sc-if>
                   <sc-if value="{{ it.vid }}" hint-placeholder-val="{{ false }}"><canvas ref="{{ pvCvRef }}" data-lumina="viewer-preview" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:{{ it.vflt }};opacity:0;transition:opacity 120ms ease-out;transform:{{ it.zt }};transform-origin:{{ it.zo }}"></canvas></sc-if>
-                  <sc-if value="{{ it.vid }}" hint-placeholder-val="{{ false }}"><canvas ref="{{ gdCvRef }}" data-lumina="viewer-look" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity 120ms ease-out;transform:{{ it.zt }};transform-origin:{{ it.zo }};pointer-events:none"></canvas></sc-if>
+                  <sc-if value="{{ it.vid }}" hint-placeholder-val="{{ false }}"><canvas ref="{{ gdCvRef }}" data-lumina="viewer-look" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;will-change:opacity;transition:opacity 120ms ease-out;transform:{{ it.zt }};transform-origin:{{ it.zo }};pointer-events:none"></canvas></sc-if>
                   <sc-if value="{{ it.olOn }}" hint-placeholder-val="{{ false }}"><canvas ref="{{ olCvRef }}" data-lumina="viewer-outlines" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:{{ it.zt }};transform-origin:{{ it.zo }};pointer-events:none"></canvas></sc-if>
                   <sc-if value="{{ it.zOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="zoom" style="position:absolute;left:8px;bottom:8px;padding:2px 8px;border-radius:5px;background:rgba(22,21,20,0.82);color:#EFECE6;pointer-events:none">{{ it.zT }}</div></sc-if>
                   <sc-if value="{{ it.hvOn }}" hint-placeholder-val="{{ false }}"><div style="position:absolute;top:0;bottom:0;left:{{ it.hx }};width:1px;background:rgba(239,236,230,0.6);pointer-events:none"></div></sc-if>
@@ -1855,13 +1855,21 @@ class Component extends DCLogic {
   // light. The Viewer's look canvas (gradeDraw) does it with the rest of the look; the tiles, which show no other part of
   // the look, take it here, one SVG filter per value (to 1/100 stop), made when first shown.
   evOf(c) { return Component.lkGet(this.lookOf(c.id), 'ev'); }
-  shFlt(c) {
+  shFlt(c, quick) {
     const pv = this.pvOn(c), base = pv ? this.pvFlt(c) : 'none', k = Math.round(this.evOf(c) * 100); if (!k) return base;
+    if (quick && this.state.dragging === 'ev') return this.evQuick(k / 100, base);
     const p = this.prof(c), sl = !!p && p.g === 'S-Log3', id = 'lumina-ev' + (sl ? (pv ? 'p' : 's') : 'g') + (k < 0 ? 'm' + -k : k); this.evFilter(id, sl ? (pv ? 'p' : 's') : 'g', k / 100);
     return 'url(#' + id + ')' + (sl || base === 'none' ? '' : ' ' + base);
   }
   // the picture with no preview of its own (the stand-in tiles): the gain alone, in front of what it has
-  evGain(c, rest) { const k = Math.round(this.evOf(c) * 100); if (!k) return rest; const id = 'lumina-evg' + (k < 0 ? 'm' + -k : k); this.evFilter(id, 'g', k / 100); return 'url(#' + id + ')' + (rest === 'none' ? '' : ' ' + rest); }
+  evGain(c, rest) { const k = Math.round(this.evOf(c) * 100); if (!k) return rest; if (this.state.dragging === 'ev') return this.evQuick(k / 100, rest); const id = 'lumina-evg' + (k < 0 ? 'm' + -k : k); this.evFilter(id, 'g', k / 100); return 'url(#' + id + ')' + (rest === 'none' ? '' : ' ' + rest); }
+  // While Exposure's slider is dragged the thumbnails, and the Viewer's picture while its look canvas fades in over it, take it
+  // as brightness() (about 2^x in linear light), which WebKit draws on the GPU: a new SVG filter each 1/100 stop is drawn on the
+  // CPU and cost 40 ms a move there (Contrast, no filter: 17 ms; skim-webkit-frames, 2026-12-06). The exact filter comes back
+  // on release. The Viewer's look canvas is exact throughout.
+  evQuick(x, rest) { return 'brightness(' + Math.pow(2, x / 2.2).toFixed(3) + ')' + (rest === 'none' ? '' : ' ' + rest); }
+  // whether shFlt(c) would be an SVG filter (so the preview canvas is the picture), without making one
+  shUrl(c) { return Math.round(this.evOf(c) * 100) !== 0 || (this.pvOn(c) && this.pvVia(this.pvFlt(c)) === 'canvas'); }
   evFilter(id, kind, x) {
     if (typeof document === 'undefined' || document.getElementById(id)) return; const box = document.getElementById('lumina-pv-filters'); if (!box) return;
     const fn = a => ['R', 'G', 'B'].map(ch => '<feFunc' + ch + ' ' + a + '/>').join(''), mx = document.querySelector('#lumina-slog3 feColorMatrix');
@@ -3322,13 +3330,21 @@ class Component extends DCLogic {
   rlIdx(S, t) { for (let i = S.length - 1; i >= 0; i--) if (t >= S[i].at - 1e-6) return i; return 0; }
   rlUrl(c) { const m = this.rlUrls || (this.rlUrls = new Map()); if (!m.has(c.id) && c._file) m.set(c.id, URL.createObjectURL(c._file)); return m.get(c.id) || null; }
   rlDrop() { this.rlStop(); this.rlOvClear(); this.rlGlOk = false; if (this.rlGlCv) this.rlGlCv.style.opacity = '0'; for (const u of (this.rlUrls || new Map()).values()) URL.revokeObjectURL(u); this.rlUrls = null; for (const v of [this.rlVa, this.rlVb]) if (v) { v.removeAttribute('src'); try { v.load(); } catch (x) {} v.rlFor = null; } }
-  rlVid(el) { el.playsInline = true; el.preload = 'auto'; ['seeked', 'loadeddata'].forEach(k => el.addEventListener(k, () => { if (el === this.rlOn) this.rlDraw(); })); }
+  // A seek or a new clip is drawn once its frame is presented (requestVideoFrameCallback), never straight from seeked or
+  // loadeddata: there WebKit's texImage2D waits on the main thread for a frame not yet decoded (1 s in the Reel's seek and
+  // the song's scrub, skim-polish 2026-12-06). The canvas keeps the last picture until then; 150 ms without a presented
+  // frame (an engine that presents none for a hidden video) draws anyway, by then decoded.
+  rlVid(el) { el.playsInline = true; el.preload = 'auto';
+    const go = () => { el.rlVf = 0; clearTimeout(el.rlVt); if (el === this.rlOn) this.rlDraw(); };
+    const soon = () => { if (el.rlVf) return; el.rlVf = el.requestVideoFrameCallback ? el.requestVideoFrameCallback(go) : requestAnimationFrame(go);
+      clearTimeout(el.rlVt); el.rlVt = setTimeout(() => { if (!el.rlVf) return; if (el.cancelVideoFrameCallback && el.requestVideoFrameCallback) el.cancelVideoFrameCallback(el.rlVf); requestAnimationFrame(go); }, 150); };
+    ['seeked', 'loadeddata'].forEach(k => el.addEventListener(k, soon)); }
   rlVaRef = el => { this.rlVa = el || null; if (el) { this.rlVid(el); this.rlShow(); } };
   rlVbRef = el => { this.rlVb = el || null; if (el) this.rlVid(el); };
   // The Reel's picture goes through the same looks as the Viewer (camera base, film, the clip's own, and the log preview):
   // the shot on show is drawn on one WebGL canvas every frame; without WebGL the videos show as they are.
   rlGlRef = el => { this.rlGlCv = el || null; this.rlGlOk = false; if (this.rlOn) this.rlFront(this.rlOn); if (el) this.rlDraw(); };
-  rlDraw() { this.stApply(); if (this.edTwo) return; const cv = this.rlGlCv, v = this.rlOn, s = v && v.rlShot, c = s && this.byId && this.byId[s.id]; if (!cv || !v || !c || v.readyState < 2 || !(v.videoWidth > 0)) return; const g = this.glOn(cv, 'rlGl'); this.rlGlOk = !!g && this.gradeRun(g, c, this.lookFull(c, s.a + (s.len || 0) / 2) || {}, v, 1); cv.style.opacity = this.rlGlOk ? '1' : '0'; this.rlFront(v); }
+  rlDraw() { this.stApply(); if (this.edTwo) return; const cv = this.rlGlCv, v = this.rlOn, s = v && v.rlShot, c = s && this.byId && this.byId[s.id]; if (!cv || !v || !c || v.readyState < 2 || !(v.videoWidth > 0)) return; const g = this.glOn(cv, 'rlGl'); this.rlGlOk = !!g && this.gradeRun(g, c, this.lookFull(c, s.a + (s.len || 0) / 2) || {}, v, 1); cv.style.opacity = this.rlGlOk ? '1' : '0'; if (this.rlGlOk) cv.dataset.at = (v.currentTime || 0).toFixed(2); this.rlFront(v); }
   rlLook() { if (this.state.step === 'reel') this.rlDraw(); }
   rlAuRef = el => { this.rlAu = el || null; if (el && this.rlMu) el.src = this.rlMu.url; };
   rlMuRef = el => { this.rlMuEl = el || null; };
@@ -4300,16 +4316,19 @@ class Component extends DCLogic {
   // the file as shot. Says whether the canvas is the picture.
   vidShow() {
     const v = this.vidEl, c = this.vidFor && this.byId ? this.byId[this.vidFor] : null; if (!v) return false;
-    const up = !!c && this.vidUp === v, via = up && this.pvVia(this.shFlt(c)) === 'canvas';
+    const up = !!c && this.vidUp === v, via = up && this.shUrl(c);
     v.style.opacity = up && !via ? '1' : '0';
     return via;
   }
   // WebKit says a seek is over, and readyState 4, before it has a frame to hand a canvas: drawImage then draws
   // nothing and says so nowhere. One pixel of the frame is looked at first; an empty one is not drawn.
+  // A paused frame that was there once stays there: the answer is kept per source and time, so a Color slider's moves (a
+  // gradeDraw each) don't read the video back to the CPU every time, which WebKit does on its main thread.
   vidHas(v) {
+    const k = v.paused && !v.seeking ? (v.currentSrc || v.src) + '|' + v.currentTime : ''; if (k && v.lmHas === k) return true;
     try {
       const p = this.pvPr || (this.pvPr = Object.assign(document.createElement('canvas'), {width:2, height:2})), x = p.getContext('2d', {willReadFrequently:true});
-      x.clearRect(0, 0, 2, 2); x.drawImage(v, 0, 0, 2, 2); return x.getImageData(0, 0, 1, 1).data[3] > 0;
+      x.clearRect(0, 0, 2, 2); x.drawImage(v, 0, 0, 2, 2); const has = x.getImageData(0, 0, 1, 1).data[3] > 0; v.lmHas = has ? k : ''; return has;
     } catch (e) { return true; }
   }
   paintVid(again) {
@@ -4385,7 +4404,7 @@ class Component extends DCLogic {
     const h = c.look ? c.look.hue : 40, ev = this.frameEv(c), pv = this.pvOn(c);
     const sl = slot || ((c._sl || (c._sl = {}))[i] || (c._sl[i] = {}));
     if (c.frames && !c.frames[i]) { let j = -1; for (let k = 1; k < 8 && j < 0; k++) { if (c.frames[i - k]) j = i - k; else if (c.frames[i + k]) j = i + k; } if (j >= 0) i = j; }
-    if (c.frames && c.frames[i]) return {bg:this.pic(sl, c, i), flt:this.shFlt(c), anim:this.pvAn && this.needsPv(c) ? this.pvAn : 'none'};
+    if (c.frames && c.frames[i]) return {bg:this.pic(sl, c, i), flt:this.shFlt(c, true), anim:this.pvAn && this.needsPv(c) ? this.pvAn : 'none'};
     if (c._file || c._mock) { sl.url = null; sl.pu = null; return {bg:Component.PH, flt:'none', anim:'none'}; }
     let L = 0.5 + ev * 0.085 + Math.sin((i + 1) * 1.7 + c._i) * 0.035 + (f.clip || 0) / 40;
     if (f.bump === i) L += 0.28;
@@ -6029,7 +6048,7 @@ class Component extends DCLogic {
         const isC = cc.id === c.id, w = isC ? fit.wc : fit.wo, ff = this.skimF(cc), ti = this.tone(cc, Math.min(7, Math.floor(ff * 8)), isC), mm = st.marks[cc.id] || null, g2 = isC ? gm : null, hvOn = !!(st.hv && st.hv.id === cc.id);
         centers.push(x + w / 2); x += w + fit.gap;
         const zz = isC && st.zc > 1.01, say = Component.skimSay((cc.frames || []).filter(Boolean).length, isC, this.vidOff === cc.id);
-        return {id:cc.id, w, op:isC || hvOn ? 1 : 0.82, bg:ti.bg, flt:ti.flt, vflt:this.shFlt(cc), ...this.evChip([cc]), anim:ti.anim, vid:isC && !!cc._file && !this.vidNew, drag:!zz && !(isC && this.olHold(cc.id) && this.prOk()) ? 'true' : 'false', hvOn:hvOn && !zz, hx:(ff * 100).toFixed(2) + '%', zt:zz ? 'scale(' + st.zc.toFixed(3) + ')' : 'none', zo:(st.zo.x * 100).toFixed(1) + '% ' + (st.zo.y * 100).toFixed(1) + '%', zOn:isC && Component.zoomHeld(st.zc), zT:'zoomed · Z to fit', cur:isC && Component.zoomHeld(st.zc) ? (this.panS ? 'grabbing' : 'grab') : 'ew-resize',
+        return {id:cc.id, w, op:isC || hvOn ? 1 : 0.82, bg:ti.bg, flt:isC && this.gdOn === cc.id ? 'none' : ti.flt, vflt:isC && this.gdOn === cc.id ? 'none' : this.shFlt(cc, true), ...this.evChip([cc]), anim:ti.anim, vid:isC && !!cc._file && !this.vidNew, drag:!zz && !(isC && this.olHold(cc.id) && this.prOk()) ? 'true' : 'false', hvOn:hvOn && !zz, hx:(ff * 100).toFixed(2) + '%', zt:zz ? 'scale(' + st.zc.toFixed(3) + ')' : 'none', zo:(st.zo.x * 100).toFixed(1) + '% ' + (st.zo.y * 100).toFixed(1) + '%', zOn:isC && Component.zoomHeld(st.zc), zT:'zoomed · Z to fit', cur:isC && Component.zoomHeld(st.zc) ? (this.panS ? 'grabbing' : 'grab') : 'ew-resize',
           edge:g2 ? 'inset 0 0 0 3px ' + MK[g2] + '99' : mm ? 'inset 0 0 0 ' + (isC ? 3 : 2) + 'px ' + MK[mm] : 'none', markOn:!!mm && !g2 && !isC, mark:this.W(mm), markC:mm ? MK[mm] : '', ghost:!!g2, ghostT:this.W(g2), ghostC:g2 ? MK[g2] : '',
           name:cc.name.replace(/\.\w+$/, ''), nameC:isC ? '#EFECE6' : '#B8B3AB', barVis:isC ? 'visible' : 'hidden', ph:(ff * 100).toFixed(2) + '%',
           sub:isC ? Component.tcF(this.playing && this.vidNow != null ? this.vidNow : ff * cc.dur, this.fpsOf(cc)) + ' / ' + Component.tcF(cc.dur, this.fpsOf(cc)) + (this.playing && (this.jlR || 1) > 1 ? ' · ' + this.jlR + '×' : '') + (this.rngOf(cc).length ? ' · ' + Component.rngSay(this.rngOf(cc), cc.dur, this.fpsOf(cc)) : '') + (say ? ' · ' + say : '') : this.hm(cc.t) + ' · ' + (cc.dur ? this.fmtDur(cc.dur) : '—') + (say ? ' · ' + say : ''), subC:isC ? '#B8B3AB' : '#9A958D',
@@ -8825,7 +8844,15 @@ void main() {
   looksPut(m) {
     this.lookM = m; clearTimeout(this.lookT); const k = this.lookKey();
     this.lookT = setTimeout(() => this.persist(k, Object.keys(this.lookM).length ? JSON.stringify(this.lookM) : null), 300);
-    this.setState(s => ({lkTick:(s.lkTick || 0) + 1})); this.gradeDraw();
+    this.lkTickSoon();
+  }
+  // The page drawn again once a frame, not once a move: a slider's moves come at 120 Hz, faster than frames, and each render is
+  // the whole page. Rendered inside the frame (flushSync in its callback), so the thumb and the picture (componentDidUpdate's
+  // gradeDraw) move on the frame the move arrived for. A hidden page (no frames) renders at once.
+  lkTickSoon() {
+    const go = () => this.setState(s => ({lkTick:(s.lkTick || 0) + 1}));
+    if (typeof requestAnimationFrame === 'undefined' || (typeof document !== 'undefined' && document.hidden)) return go();
+    if (this.lkTR) return; this.lkTR = requestAnimationFrame(() => { this.lkTR = 0; const fs = window.ReactDOM && window.ReactDOM.flushSync; if (fs) fs(go); else go(); });
   }
   lookOf(id) { const m = this.looks(); return m[id] || (String(id).indexOf('@film:') === 0 ? Component.filmPre(id) : null); }
   // Layers (2026-12-02): every clip is drawn through its camera's base look (one per camera: the phone matched to the Sony,
@@ -9472,6 +9499,27 @@ void main() {
     gl.uniform1i(U('uVid'), 0); gl.uniform1i(U('uLut'), 1); gl.uniform1i(U('uMask'), 2); gl.uniform1i(U('uCurve'), 3); gl.uniform1i(U('uMaskOn'), 0); gl.uniform1i(U('uCurveOn'), 0);
     this[slot] = {cv, gl, vid, lut, mask, curve, U, lutFor:null, maskFor:null, cvFor:''}; return this[slot];
   }
+  // While the look canvas is the picture, what lies under it (the video, its preview canvas, the still) carries no filter: the
+  // canvas already draws the whole look, Exposure included, and Exposure's SVG filter (one per 1/100 stop) is drawn on the CPU in
+  // WebKit, on a picture nobody sees (see evQuick). Taken off once the canvas has faded in (its 120 ms), put back at once when
+  // the canvas goes.
+  gdUnder(id) {
+    if (id && id === this.gdUId) return; clearTimeout(this.gdUT); this.gdUId = null; if (id === this.gdOn) return;
+    const set = () => { this.gdUId = null; this.gdOn = id; this.setState(s => ({tick:(s.tick || 0) + 1})); };
+    if (id) { this.gdUId = id; this.gdUT = setTimeout(set, 140); } else set();
+  }
+  // The look canvas made ready while it is still transparent, once the Viewer shows a clip with no look: its program compiled
+  // and the frame on show drawn through the clip's (flat) look. WebKit compiles a program, sizes the canvas and copies the
+  // first frame on the draw that needs them, which was the first frames of the first slider drag (51, 38, 38 ms;
+  // skim-webkit-frames 2026-12-06). Again for each clip shown (gradeDraw runs on its seeked / loadeddata), never while drawn.
+  gdWarmSoon() { if (this.gdWT) return; this.gdWT = setTimeout(() => { this.gdWT = 0; this.gdWarm(); }, 250); }
+  gdWarm() {
+    const cv = this.gdCv, v = this.vidEl, st = this.state; if (!cv || !cv.isConnected || cv.dataset.look === 'on') return;
+    const c = st.step === 'skim' && st.lv >= 2 && this.byId ? this.byId[st.cur] : null;
+    if (!c || !v || this.vidFor !== c.id || this.vidUp !== v || v.readyState < 2 || !(v.videoWidth > 0) || !this.vidHas(v)) return;
+    const g = this.gradeGl(); if (!g || !this.gradeRun(g, c, this.lookFull(c, this.curT(c)), v, Math.max(1, st.zc || 1))) return;
+    cv.dataset.warmFor = c.id;
+  }
   gradeDraw() {
     this.gsTilesSoon(); const cv = this.gdCv, v = this.vidEl, st = this.state; if (!cv) return;
     const c = st.step === 'skim' && st.lv >= 2 && this.byId ? this.byId[st.cur] : null, L = c && !st.before ? this.lookFull(c, this.curT(c), this.gsHov ? {...this.looks(), [this.gsHov.id]:this.gsHov.L} : null) : null;
@@ -9480,10 +9528,10 @@ void main() {
     if (v && this.gdV !== v) { this.gdV = v; ['seeked', 'play', 'loadeddata'].forEach(k => v.addEventListener(k, () => this.gradeDraw())); }
     // Why the picture is (not) graded, on the canvas for tests: on · as shot · no video · no frame · no webgl.
     const why = !c ? 'no clip' : flat ? 'as shot' : !v || this.vidFor !== c.id || this.vidUp !== v || v.readyState < 2 || !(v.videoWidth > 0) ? 'no video' : !this.vidHas(v) ? 'no frame' : 'on';
-    if (why !== 'on') { cv.dataset.look = why; if (!on) cv.style.opacity = '0'; return; }
-    const g = this.gradeGl(); if (!g) { cv.dataset.look = 'no webgl' + (this.gdErr ? ': ' + this.gdErr : ''); cv.style.opacity = '0'; return; }
-    if (!this.gradeRun(g, c, L, v, Math.max(1, st.zc || 1))) { cv.dataset.look = 'no upload'; cv.style.opacity = '0'; return; }
-    cv.style.opacity = '1'; cv.dataset.look = 'on';
+    if (why !== 'on') { cv.dataset.look = why; if (!on) { cv.style.opacity = '0'; this.gdUnder(null); } if (why === 'as shot' && cv.dataset.warmFor !== c.id) this.gdWarmSoon(); return; }
+    const g = this.gradeGl(); if (!g) { cv.dataset.look = 'no webgl' + (this.gdErr ? ': ' + this.gdErr : ''); cv.style.opacity = '0'; this.gdUnder(null); return; }
+    if (!this.gradeRun(g, c, L, v, Math.max(1, st.zc || 1))) { cv.dataset.look = 'no upload'; cv.style.opacity = '0'; this.gdUnder(null); return; }
+    cv.style.opacity = '1'; cv.dataset.look = 'on'; this.gdUnder(c.id);
     // While it plays, every new frame of the video is graded as it arrives.
     if (!v.paused && !this.gdRv) { const next = () => { this.gdRv = 0; this.gradeDraw(); }; this.gdRv = v.requestVideoFrameCallback ? v.requestVideoFrameCallback(next) : requestAnimationFrame(next); }
   }
@@ -9651,7 +9699,10 @@ void main() {
     if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
     gl.viewport(0, 0, w, h);
     const put = this.lkUni(g, c, L);
-    try { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, g.vid); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, v); } catch (x) { return false; }
+    // A paused frame already in this canvas's texture is not uploaded again: WebKit copies a paused <video> slowly, and a
+    // Color slider's move re-graded it (60–100 ms a move, skim-polish 2026-12-06). A playing video, a seek, a new clip are.
+    const fk = v.paused && !v.seeking && v.readyState >= 2 ? (v.currentSrc || v.src) + '|' + v.currentTime + '|' + v.videoWidth + 'x' + v.videoHeight : '';
+    try { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, g.vid); if (!fk || g.vidKey !== fk) { g.vidKey = ''; gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, v); g.vidKey = fk; } } catch (x) { g.vidKey = ''; return false; }
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     // Inside the shape (lkLocal): the frame drawn again through the clip's look with its inside layer on top, blended over
     // the first pass by the followed outline at this time, feathered (lkLocPlane). The S-Log3 shift stays the clip's own.
