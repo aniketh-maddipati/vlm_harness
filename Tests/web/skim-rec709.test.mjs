@@ -23,7 +23,7 @@ function method(name){
   throw new Error('unbalanced braces in ' + name);
 }
 
-const names = ['prof', 'needsPv', 'pvFlt', 'pvOn', 'shFlt', 'evOf', 'pvVia', 'pvDisabled', 'gammaName', 'vidShow', 'vidHas'];
+const names = ['prof', 'needsPv', 'pvFlt', 'pvOn', 'shFlt', 'shUrl', 'evQuick', 'evOf', 'pvVia', 'pvDisabled', 'gammaName', 'vidShow', 'vidHas'];
 // evOf reads the clip's look Exposure (LOCAL-CHANGES 322): no look here, so 0 and the plain filter
 const Skim = new Function('Component', 'return class {\n' + names.map(method).join('\n') + '\n}')({ lkGet:(L, p) => L && typeof L[p] === 'number' ? L[p] : 0 });
 const page = (pv, clips = []) => Object.assign(new Skim(), { state:{pv}, d:{clips}, lookOf:() => null });
@@ -89,8 +89,8 @@ test('the Viewer\'s canvas and video take the clip\'s filter, and are wired up',
   assert.match(cv[0], /filter:\{\{ it\.vflt \}\}/);
   assert.match(cv[0], /transform:\{\{ it\.zt \}\}/);
   assert.match(src, /<video ref="\{\{ vidRef \}\}"[^>]*filter:\{\{ it\.vflt \}\}/);
-  // the clip's own filter, whether or not a still of it has been made yet
-  assert.match(src, /vflt:this\.shFlt\(cc\),/);
+  // the clip's own filter, whether or not a still of it has been made yet (brightness() while Exposure is dragged); none while the look canvas over them is the picture
+  assert.match(src, /vflt:isC && this\.gdOn === cc\.id \? 'none' : this\.shFlt\(cc, true\),/);
   assert.match(src, /pvCvRef:this\.pvCvRef/);
   assert.match(src, /this\.syncVid\(\); this\.paintVid\(\);/);
 });

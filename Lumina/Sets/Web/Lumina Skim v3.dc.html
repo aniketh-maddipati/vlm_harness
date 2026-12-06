@@ -1051,7 +1051,7 @@ html :focus:not(:focus-visible){outline:none!important}
                   <div style="position:absolute;inset:0;background:{{ it.bg }};filter:{{ it.flt }};animation:{{ it.anim }};transform:{{ it.zt }};transform-origin:{{ it.zo }}"></div>
                   <sc-if value="{{ it.vid }}" hint-placeholder-val="{{ false }}"><video ref="{{ vidRef }}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:{{ it.vflt }};opacity:0;transition:opacity 120ms;transform:{{ it.zt }};transform-origin:{{ it.zo }}"></video></sc-if>
                   <sc-if value="{{ it.vid }}" hint-placeholder-val="{{ false }}"><canvas ref="{{ pvCvRef }}" data-lumina="viewer-preview" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:{{ it.vflt }};opacity:0;transition:opacity 120ms ease-out;transform:{{ it.zt }};transform-origin:{{ it.zo }}"></canvas></sc-if>
-                  <sc-if value="{{ it.vid }}" hint-placeholder-val="{{ false }}"><canvas ref="{{ gdCvRef }}" data-lumina="viewer-look" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity 120ms ease-out;transform:{{ it.zt }};transform-origin:{{ it.zo }};pointer-events:none"></canvas></sc-if>
+                  <sc-if value="{{ it.vid }}" hint-placeholder-val="{{ false }}"><canvas ref="{{ gdCvRef }}" data-lumina="viewer-look" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;will-change:opacity;transition:opacity 120ms ease-out;transform:{{ it.zt }};transform-origin:{{ it.zo }};pointer-events:none"></canvas></sc-if>
                   <sc-if value="{{ it.olOn }}" hint-placeholder-val="{{ false }}"><canvas ref="{{ olCvRef }}" data-lumina="viewer-outlines" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:{{ it.zt }};transform-origin:{{ it.zo }};pointer-events:none"></canvas></sc-if>
                   <sc-if value="{{ it.zOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="zoom" style="position:absolute;left:8px;bottom:8px;padding:2px 8px;border-radius:5px;background:rgba(22,21,20,0.82);color:#EFECE6;pointer-events:none">{{ it.zT }}</div></sc-if>
                   <sc-if value="{{ it.hvOn }}" hint-placeholder-val="{{ false }}"><div style="position:absolute;top:0;bottom:0;left:{{ it.hx }};width:1px;background:rgba(239,236,230,0.6);pointer-events:none"></div></sc-if>
@@ -1855,17 +1855,18 @@ class Component extends DCLogic {
   // light. The Viewer's look canvas (gradeDraw) does it with the rest of the look; the tiles, which show no other part of
   // the look, take it here, one SVG filter per value (to 1/100 stop), made when first shown.
   evOf(c) { return Component.lkGet(this.lookOf(c.id), 'ev'); }
-  shFlt(c, thumb) {
+  shFlt(c, quick) {
     const pv = this.pvOn(c), base = pv ? this.pvFlt(c) : 'none', k = Math.round(this.evOf(c) * 100); if (!k) return base;
-    if (thumb && this.state.dragging === 'ev') return this.evQuick(k / 100, base);
+    if (quick && this.state.dragging === 'ev') return this.evQuick(k / 100, base);
     const p = this.prof(c), sl = !!p && p.g === 'S-Log3', id = 'lumina-ev' + (sl ? (pv ? 'p' : 's') : 'g') + (k < 0 ? 'm' + -k : k); this.evFilter(id, sl ? (pv ? 'p' : 's') : 'g', k / 100);
     return 'url(#' + id + ')' + (sl || base === 'none' ? '' : ' ' + base);
   }
   // the picture with no preview of its own (the stand-in tiles): the gain alone, in front of what it has
   evGain(c, rest) { const k = Math.round(this.evOf(c) * 100); if (!k) return rest; if (this.state.dragging === 'ev') return this.evQuick(k / 100, rest); const id = 'lumina-evg' + (k < 0 ? 'm' + -k : k); this.evFilter(id, 'g', k / 100); return 'url(#' + id + ')' + (rest === 'none' ? '' : ' ' + rest); }
-  // While Exposure's slider is dragged the thumbnails take it as brightness() (about 2^x in linear light), which WebKit draws on
-  // the GPU: a new SVG filter each 1/100 stop is drawn on the CPU and cost 40 ms a move there (Contrast, no filter: 17 ms;
-  // skim-webkit-frames, 2026-12-06). The exact filter comes back on release. The Viewer's look canvas is exact throughout.
+  // While Exposure's slider is dragged the thumbnails, and the Viewer's picture while its look canvas fades in over it, take it
+  // as brightness() (about 2^x in linear light), which WebKit draws on the GPU: a new SVG filter each 1/100 stop is drawn on the
+  // CPU and cost 40 ms a move there (Contrast, no filter: 17 ms; skim-webkit-frames, 2026-12-06). The exact filter comes back
+  // on release. The Viewer's look canvas is exact throughout.
   evQuick(x, rest) { return 'brightness(' + Math.pow(2, x / 2.2).toFixed(3) + ')' + (rest === 'none' ? '' : ' ' + rest); }
   // whether shFlt(c) would be an SVG filter (so the preview canvas is the picture), without making one
   shUrl(c) { return Math.round(this.evOf(c) * 100) !== 0 || (this.pvOn(c) && this.pvVia(this.pvFlt(c)) === 'canvas'); }
@@ -6047,7 +6048,7 @@ class Component extends DCLogic {
         const isC = cc.id === c.id, w = isC ? fit.wc : fit.wo, ff = this.skimF(cc), ti = this.tone(cc, Math.min(7, Math.floor(ff * 8)), isC), mm = st.marks[cc.id] || null, g2 = isC ? gm : null, hvOn = !!(st.hv && st.hv.id === cc.id);
         centers.push(x + w / 2); x += w + fit.gap;
         const zz = isC && st.zc > 1.01, say = Component.skimSay((cc.frames || []).filter(Boolean).length, isC, this.vidOff === cc.id);
-        return {id:cc.id, w, op:isC || hvOn ? 1 : 0.82, bg:ti.bg, flt:isC && this.gdOn === cc.id ? 'none' : ti.flt, vflt:isC && this.gdOn === cc.id ? 'none' : this.shFlt(cc), ...this.evChip([cc]), anim:ti.anim, vid:isC && !!cc._file && !this.vidNew, drag:!zz && !(isC && this.olHold(cc.id) && this.prOk()) ? 'true' : 'false', hvOn:hvOn && !zz, hx:(ff * 100).toFixed(2) + '%', zt:zz ? 'scale(' + st.zc.toFixed(3) + ')' : 'none', zo:(st.zo.x * 100).toFixed(1) + '% ' + (st.zo.y * 100).toFixed(1) + '%', zOn:isC && Component.zoomHeld(st.zc), zT:'zoomed · Z to fit', cur:isC && Component.zoomHeld(st.zc) ? (this.panS ? 'grabbing' : 'grab') : 'ew-resize',
+        return {id:cc.id, w, op:isC || hvOn ? 1 : 0.82, bg:ti.bg, flt:isC && this.gdOn === cc.id ? 'none' : ti.flt, vflt:isC && this.gdOn === cc.id ? 'none' : this.shFlt(cc, true), ...this.evChip([cc]), anim:ti.anim, vid:isC && !!cc._file && !this.vidNew, drag:!zz && !(isC && this.olHold(cc.id) && this.prOk()) ? 'true' : 'false', hvOn:hvOn && !zz, hx:(ff * 100).toFixed(2) + '%', zt:zz ? 'scale(' + st.zc.toFixed(3) + ')' : 'none', zo:(st.zo.x * 100).toFixed(1) + '% ' + (st.zo.y * 100).toFixed(1) + '%', zOn:isC && Component.zoomHeld(st.zc), zT:'zoomed · Z to fit', cur:isC && Component.zoomHeld(st.zc) ? (this.panS ? 'grabbing' : 'grab') : 'ew-resize',
           edge:g2 ? 'inset 0 0 0 3px ' + MK[g2] + '99' : mm ? 'inset 0 0 0 ' + (isC ? 3 : 2) + 'px ' + MK[mm] : 'none', markOn:!!mm && !g2 && !isC, mark:this.W(mm), markC:mm ? MK[mm] : '', ghost:!!g2, ghostT:this.W(g2), ghostC:g2 ? MK[g2] : '',
           name:cc.name.replace(/\.\w+$/, ''), nameC:isC ? '#EFECE6' : '#B8B3AB', barVis:isC ? 'visible' : 'hidden', ph:(ff * 100).toFixed(2) + '%',
           sub:isC ? Component.tcF(this.playing && this.vidNow != null ? this.vidNow : ff * cc.dur, this.fpsOf(cc)) + ' / ' + Component.tcF(cc.dur, this.fpsOf(cc)) + (this.playing && (this.jlR || 1) > 1 ? ' · ' + this.jlR + '×' : '') + (this.rngOf(cc).length ? ' · ' + Component.rngSay(this.rngOf(cc), cc.dur, this.fpsOf(cc)) : '') + (say ? ' · ' + say : '') : this.hm(cc.t) + ' · ' + (cc.dur ? this.fmtDur(cc.dur) : '—') + (say ? ' · ' + say : ''), subC:isC ? '#B8B3AB' : '#9A958D',
@@ -9502,6 +9503,18 @@ void main() {
     const set = () => { this.gdUId = null; this.gdOn = id; this.setState(s => ({tick:(s.tick || 0) + 1})); };
     if (id) { this.gdUId = id; this.gdUT = setTimeout(set, 140); } else set();
   }
+  // The look canvas made ready while it is still transparent, once the Viewer shows a clip with no look: its program compiled
+  // and the frame on show drawn through the clip's (flat) look. WebKit compiles a program, sizes the canvas and copies the
+  // first frame on the draw that needs them, which was the first frames of the first slider drag (51, 38, 38 ms;
+  // skim-webkit-frames 2026-12-06). Again for each clip shown (gradeDraw runs on its seeked / loadeddata), never while drawn.
+  gdWarmSoon() { if (this.gdWT) return; this.gdWT = setTimeout(() => { this.gdWT = 0; this.gdWarm(); }, 250); }
+  gdWarm() {
+    const cv = this.gdCv, v = this.vidEl, st = this.state; if (!cv || !cv.isConnected || cv.dataset.look === 'on') return;
+    const c = st.step === 'skim' && st.lv >= 2 && this.byId ? this.byId[st.cur] : null;
+    if (!c || !v || this.vidFor !== c.id || this.vidUp !== v || v.readyState < 2 || !(v.videoWidth > 0) || !this.vidHas(v)) return;
+    const g = this.gradeGl(); if (!g || !this.gradeRun(g, c, this.lookFull(c, this.curT(c)), v, Math.max(1, st.zc || 1))) return;
+    cv.dataset.warmFor = c.id;
+  }
   gradeDraw() {
     this.gsTilesSoon(); const cv = this.gdCv, v = this.vidEl, st = this.state; if (!cv) return;
     const c = st.step === 'skim' && st.lv >= 2 && this.byId ? this.byId[st.cur] : null, L = c && !st.before ? this.lookFull(c, this.curT(c), this.gsHov ? {...this.looks(), [this.gsHov.id]:this.gsHov.L} : null) : null;
@@ -9510,7 +9523,7 @@ void main() {
     if (v && this.gdV !== v) { this.gdV = v; ['seeked', 'play', 'loadeddata'].forEach(k => v.addEventListener(k, () => this.gradeDraw())); }
     // Why the picture is (not) graded, on the canvas for tests: on · as shot · no video · no frame · no webgl.
     const why = !c ? 'no clip' : flat ? 'as shot' : !v || this.vidFor !== c.id || this.vidUp !== v || v.readyState < 2 || !(v.videoWidth > 0) ? 'no video' : !this.vidHas(v) ? 'no frame' : 'on';
-    if (why !== 'on') { cv.dataset.look = why; if (!on) { cv.style.opacity = '0'; this.gdUnder(null); } return; }
+    if (why !== 'on') { cv.dataset.look = why; if (!on) { cv.style.opacity = '0'; this.gdUnder(null); } if (why === 'as shot' && cv.dataset.warmFor !== c.id) this.gdWarmSoon(); return; }
     const g = this.gradeGl(); if (!g) { cv.dataset.look = 'no webgl' + (this.gdErr ? ': ' + this.gdErr : ''); cv.style.opacity = '0'; this.gdUnder(null); return; }
     if (!this.gradeRun(g, c, L, v, Math.max(1, st.zc || 1))) { cv.dataset.look = 'no upload'; cv.style.opacity = '0'; this.gdUnder(null); return; }
     cv.style.opacity = '1'; cv.dataset.look = 'on'; this.gdUnder(c.id);
