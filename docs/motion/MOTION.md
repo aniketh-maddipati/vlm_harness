@@ -85,6 +85,21 @@ steps once a frame (timeline's).
 
 ## Not yet done
 
-Throws on the Reel / song lane (glide is ready; the lanes are timeline's and sound-track's); Stills' last raw values (Sets v12:
-the handoff result's 420 / 520 ms springs, the landing's 650 ms delay, askRise 200 ms; Edit v23: 58, mostly `120ms
-ease-out` not yet written as a token), for the Stills coordinator's yes; WebKit frame times.
+Throws on the Reel / song lane: sound-track builds the song lane's, timeline has the spec for the Reel's (glide and
+rubber are in the shared file); WebKit frame times (after the heavy slot frees).
+
+## Stills, slice 2 (the Stills coordinator's yes, 2026-12-06)
+
+Every duration left on Sets v12 and Edit v23 is on the springs (`--m-snap` 120, `--m-arrive` 180, `--m-settle` 240):
+
+| What | before | after |
+|---|---|---|
+| Edit v23: 41 rows of `120ms ease-out` (fades, borders, backgrounds, `born`) | 120 ms ease-out | 120 ms snap spring |
+| Edit v23: 80 / 90 / 100 / 140 / 150 ms rows (9) | 80–150 ms | 120 ms snap |
+| Edit v23: 160 / 180 ms rows (8) | 160–180 ms ease-out | 180 ms arrive |
+| Edit v23: a 220 ms move | 220 ms | 240 ms settle |
+| Edit v23, under the hand (charter item 3): the straighten axis, the canvas zoom scale (×2), the curve's line while its point is dragged | 80 / 90 / 120 ms tween behind the hand | none: drawn where the hand is |
+| Sets v12: the result card's actions and save strip | 420 / 520 ms spring | 180 ms arrive |
+| Sets v12: askRise (the people card) | 200 ms | 180 ms arrive |
+| Sets v12: a people slot's ring | 120 ms ease-out | 120 ms snap |
+| Kept: the landing's 650 ms pause (wordmark + Enter, not a move); the load bar's `width 400ms linear` (follows the read) | | |

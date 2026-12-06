@@ -3,8 +3,8 @@
 | file | rows | token | raw | js | loop | off | bound | dead |
 |---|---|---|---|---|---|---|---|---|
 | Lumina Skim v3.dc.html | 127 | 48 | 0 | 0 | 15 | 3 | 15 | 46 |
-| Lumina Sets v12.dc.html | 190 | 156 | 8 | 2 | 2 | 6 | 13 | 0 |
-| Lumina Edit v23.dc.html | 67 | 0 | 58 | 0 | 3 | 2 | 4 | 0 |
+| Lumina Sets v12.dc.html | 190 | 160 | 4 | 2 | 2 | 6 | 13 | 0 |
+| Lumina Edit v23.dc.html | 63 | 54 | 0 | 0 | 3 | 2 | 4 | 0 |
 | lumina-canvas.js | 10 | 8 | 0 | 2 | 0 | 0 | 0 | 0 |
 | lumina-views.js | 2 | 2 | 0 | 0 | 0 | 0 | 0 | 0 |
 | lumina-motion.js | 7 | 7 | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -236,8 +236,8 @@
 | 335 | dest-tile (inline) | transition | `border-color var(--m-snap), background var(--m-snap)` | token | (on tokens) |
 | 337 | dest-choose (inline) | transition | `border-color var(--m-snap), background var(--m-snap)` | token | (on tokens) |
 | 341 | handoff-result (inline) | animation | `hoWait var(--m-settle)` | token | (on tokens) |
-| 343 | result-actions (inline) | transition | `opacity var(--m-snap), transform 420ms var(--ho-spring)` | raw | t3 (was 420 ms) |
-| 345 | span (inline) | transition | `opacity var(--m-snap), transform 520ms var(--ho-spring)` | raw | t3 (was 520 ms) |
+| 343 | result-actions (inline) | transition | `opacity var(--m-snap), transform var(--m-arrive)` | token | (on tokens) |
+| 345 | span (inline) | transition | `opacity var(--m-snap), transform var(--m-arrive)` | token | (on tokens) |
 | 345 | strip-stars (inline) | transition | `opacity var(--m-snap)` | token | (on tokens) |
 | 348 | ho-say (inline) | animation | `hoWait var(--m-settle)` | token | (on tokens) |
 | 349 | cleanup (inline) | animation | `fade var(--m-snap)` | token | (on tokens) |
@@ -295,8 +295,8 @@
 | 624 | div (inline) | animation | `fade var(--m-snap)` | token | (on tokens) |
 | 642 | sort-dock-card (inline) | animation | `sdkRise var(--m-settle) both` | token | (on tokens) |
 | 644 | hot (inline) | transition | `background var(--m-snap),border-color var(--m-snap)` | token | (on tokens) |
-| 649 | people (inline) | animation | `askRise 200ms cubic-bezier(0.2,0.7,0.2,1) both` | raw | t2 |
-| 652 | people-slot (inline) | transition | `box-shadow 120ms ease-out` | raw | t1 |
+| 649 | people (inline) | animation | `askRise var(--m-arrive) both` | token | (on tokens) |
+| 652 | people-slot (inline) | transition | `box-shadow var(--m-snap)` | token | (on tokens) |
 | 672 | [data-lumina="ask-card"] | transition | `opacity var(--m-snap)` | token | (on tokens) |
 | 675 | @media (prefers-reduced-motion:reduce){[data-lumina="ask-card"] | animation | `none` | off |  |
 | 676 | [data-lumina="ask-rest"] | transition | `box-shadow var(--m-snap), background var(--m-snap)` | token | (on tokens) |
@@ -342,71 +342,67 @@
 |---|---|---|---|---|---|
 | 17 | @media (prefers-reduced-motion: reduce){* | animation-duration | `1ms` | off |  |
 | 17 | @media (prefers-reduced-motion: reduce){* | transition-duration | `1ms` | off |  |
-| 22 | div (inline) | transition | `opacity 120ms ease-out` | raw | t1 |
-| 37 | div (inline) | animation | `rise 160ms ease-out` | raw | t2 |
-| 42 | div (inline) | animation | `rise 120ms ease-out` | raw | t1 |
+| 22 | div (inline) | transition | `opacity var(--m-snap)` | token | (on tokens) |
+| 37 | div (inline) | animation | `rise var(--m-arrive)` | token | (on tokens) |
+| 42 | div (inline) | animation | `rise var(--m-snap)` | token | (on tokens) |
 | 55 | div (inline) | transition | `{{ zTr` | bound |  |
-| 56 | div (inline) | transition | `transform 220ms cubic-bezier(0.2,0.8,0.2,1)` | raw | t3 |
-| 58 | img (inline) | transition | `opacity 150ms ease-out` | raw | t1 |
-| 59 | img (inline) | transition | `opacity 150ms ease-out` | raw | t1 |
+| 56 | div (inline) | transition | `transform var(--m-settle)` | token | (on tokens) |
+| 58 | img (inline) | transition | `opacity var(--m-snap)` | token | (on tokens) |
+| 59 | img (inline) | transition | `opacity var(--m-snap)` | token | (on tokens) |
 | 70 | span (inline) | animation | `spin 800ms linear infinite` | loop | loop: stays, still under Reduce Motion |
 | 73 | div (inline) | transition | `{{ zTr` | bound |  |
-| 80 | rot (inline) | transition | `border-color 120ms ease-out` | raw | t1 |
-| 81 | rot (inline) | transition | `border-color 120ms ease-out` | raw | t1 |
-| 82 | rot (inline) | transition | `border-color 120ms ease-out` | raw | t1 |
-| 83 | rot (inline) | transition | `border-color 120ms ease-out` | raw | t1 |
-| 86 | div (inline) | animation | `born 120ms ease-out` | raw | t1 |
-| 88 | div (inline) | animation | `born 120ms ease-out` | raw | t1 |
-| 100 | div (inline) | transition | `transform 80ms linear` | raw | t1 |
-| 102 | div (inline) | animation | `born 120ms ease-out` | raw | t1 |
-| 103 | mask-rail (inline) | animation | `born 120ms ease-out` | raw | t1 |
-| 104 | mask (inline) | transition | `opacity 120ms ease-out,box-shadow 160ms ease-out` | raw | t1 |
+| 80 | rot (inline) | transition | `border-color var(--m-snap)` | token | (on tokens) |
+| 81 | rot (inline) | transition | `border-color var(--m-snap)` | token | (on tokens) |
+| 82 | rot (inline) | transition | `border-color var(--m-snap)` | token | (on tokens) |
+| 83 | rot (inline) | transition | `border-color var(--m-snap)` | token | (on tokens) |
+| 86 | div (inline) | animation | `born var(--m-snap)` | token | (on tokens) |
+| 88 | div (inline) | animation | `born var(--m-snap)` | token | (on tokens) |
+| 102 | div (inline) | animation | `born var(--m-snap)` | token | (on tokens) |
+| 103 | mask-rail (inline) | animation | `born var(--m-snap)` | token | (on tokens) |
+| 104 | mask (inline) | transition | `opacity var(--m-snap),box-shadow var(--m-arrive)` | token | (on tokens) |
 | 105 | div (inline) | animation | `spin 800ms linear infinite` | loop | loop: stays, still under Reduce Motion |
-| 108 | handle (inline) | animation | `born 120ms ease-out` | raw | t1 |
-| 111 | div (inline) | animation | `bloom 120ms ease-out` | raw | t1 |
-| 111 | div (inline) | transition | `transform 120ms ease-out,box-shadow 120ms ease-out` | raw | t1 |
-| 116 | scene-review (inline) | animation | `born 120ms ease-out` | raw | t1 |
-| 122 | tile (inline) | transition | `opacity 160ms` | raw | t2 |
-| 123 | img (inline) | transition | `transform 90ms linear` | raw | t1 |
-| 133 | spectrum (inline) | animation | `born 120ms ease-out` | raw | t1 |
-| 140 | img (inline) | transition | `transform 90ms linear` | raw | t1 |
-| 150 | contact-sheet (inline) | animation | `born 120ms ease-out` | raw | t1 |
-| 170 | div (inline) | transition | `opacity 100ms ease-out` | raw | t1 |
-| 179 | facts (inline) | transition | `opacity 120ms ease-out` | raw | t1 |
-| 187 | Controls (inline) | transition | `opacity 120ms ease-out` | raw | t1 |
-| 193 | div (inline) | animation | `born 120ms ease-out` | raw | t1 |
-| 199 | div (inline) | animation | `born 120ms ease-out` | raw | t1 |
-| 200 | div (inline) | animation | `born 120ms ease-out` | raw | t1 |
-| 204 | path (inline) | transition | `d 90ms linear` | raw | t1 |
-| 205 | div (inline) | transition | `opacity 160ms ease-out` | raw | t2 |
-| 206 | div (inline) | transition | `opacity 160ms ease-out` | raw | t2 |
-| 208 | div (inline) | transition | `background 120ms ease-out` | raw | t1 |
-| 211 | div (inline) | transition | `transform 120ms ease-out` | raw | t1 |
+| 108 | handle (inline) | animation | `born var(--m-snap)` | token | (on tokens) |
+| 111 | div (inline) | animation | `bloom var(--m-snap)` | token | (on tokens) |
+| 111 | div (inline) | transition | `transform var(--m-snap),box-shadow var(--m-snap)` | token | (on tokens) |
+| 116 | scene-review (inline) | animation | `born var(--m-snap)` | token | (on tokens) |
+| 122 | tile (inline) | transition | `opacity var(--m-arrive)` | token | (on tokens) |
+| 133 | spectrum (inline) | animation | `born var(--m-snap)` | token | (on tokens) |
+| 150 | contact-sheet (inline) | animation | `born var(--m-snap)` | token | (on tokens) |
+| 170 | div (inline) | transition | `opacity var(--m-snap)` | token | (on tokens) |
+| 179 | facts (inline) | transition | `opacity var(--m-snap)` | token | (on tokens) |
+| 187 | Controls (inline) | transition | `opacity var(--m-snap)` | token | (on tokens) |
+| 193 | div (inline) | animation | `born var(--m-snap)` | token | (on tokens) |
+| 199 | div (inline) | animation | `born var(--m-snap)` | token | (on tokens) |
+| 200 | div (inline) | animation | `born var(--m-snap)` | token | (on tokens) |
+| 204 | path (inline) | transition | `d var(--m-snap)` | token | (on tokens) |
+| 205 | div (inline) | transition | `opacity var(--m-arrive)` | token | (on tokens) |
+| 206 | div (inline) | transition | `opacity var(--m-arrive)` | token | (on tokens) |
+| 208 | div (inline) | transition | `background var(--m-snap)` | token | (on tokens) |
+| 211 | div (inline) | transition | `transform var(--m-snap)` | token | (on tokens) |
 | 220 | span (inline) | animation | `spin 700ms linear infinite` | loop | loop: stays, still under Reduce Motion |
-| 220 | span (inline) | transition | `background 120ms ease-out` | raw | t1 |
-| 220 | span (inline) | transition | `transform 140ms cubic-bezier(0.2,0.8,0.2,1)` | raw | t1 |
-| 224 | task (inline) | transition | `color 120ms ease-out` | raw | t1 |
-| 232 | div (inline) | animation | `born 120ms ease-out` | raw | t1 |
-| 233 | span (inline) | transition | `box-shadow 120ms ease-out` | raw | t1 |
-| 239 | path (inline) | transition | `d 120ms ease-out` | raw | t1 |
-| 240 | div (inline) | transition | `background 120ms ease-out` | raw | t1 |
-| 242 | div (inline) | transition | `transform 120ms ease-out` | raw | t1 |
-| 253 | slider (inline) | transition | `background 120ms ease-out` | raw | t1 |
-| 259 | slider-value (inline) | transition | `color 120ms ease-out` | raw | t1 |
-| 262 | path (inline) | transition | `fill 120ms ease-out` | raw | t1 |
-| 264 | div (inline) | transition | `background 120ms ease-out` | raw | t1 |
+| 220 | span (inline) | transition | `background var(--m-snap)` | token | (on tokens) |
+| 220 | span (inline) | transition | `transform var(--m-snap)` | token | (on tokens) |
+| 224 | task (inline) | transition | `color var(--m-snap)` | token | (on tokens) |
+| 232 | div (inline) | animation | `born var(--m-snap)` | token | (on tokens) |
+| 233 | span (inline) | transition | `box-shadow var(--m-snap)` | token | (on tokens) |
+| 240 | div (inline) | transition | `background var(--m-snap)` | token | (on tokens) |
+| 242 | div (inline) | transition | `transform var(--m-snap)` | token | (on tokens) |
+| 253 | slider (inline) | transition | `background var(--m-snap)` | token | (on tokens) |
+| 259 | slider-value (inline) | transition | `color var(--m-snap)` | token | (on tokens) |
+| 262 | path (inline) | transition | `fill var(--m-snap)` | token | (on tokens) |
+| 264 | div (inline) | transition | `background var(--m-snap)` | token | (on tokens) |
 | 265 | div (inline) | transition | `{{ s.tr` | bound |  |
-| 266 | slider-detent (inline) | transition | `left 120ms ease-out` | raw | t1 |
+| 266 | slider-detent (inline) | transition | `left var(--m-snap)` | token | (on tokens) |
 | 267 | div (inline) | transition | `{{ s.tr` | bound |  |
-| 267 | slider-thumb (inline) | transition | `background 80ms ease-out,box-shadow 80ms ease-out` | raw | t1 |
-| 273 | span (inline) | transition | `background 160ms ease-out` | raw | t2 |
-| 273 | span (inline) | transition | `transform 160ms ease-out` | raw | t2 |
-| 298 | div (inline) | transition | `background 120ms ease-out,color 120ms ease-out` | raw | t1 |
-| 319 | div (inline) | animation | `born 120ms ease-out` | raw | t1 |
-| 332 | div (inline) | animation | `born 120ms ease-out` | raw | t1 |
-| 333 | div (inline) | animation | `rise 180ms ease-out` | raw | t2 |
-| 354 | photo-menu (inline) | animation | `born 120ms ease-out` | raw | t1 |
-| 360 | div (inline) | transition | `background 120ms, box-shadow 120ms` | raw | t1 |
+| 267 | slider-thumb (inline) | transition | `background var(--m-snap),box-shadow var(--m-snap)` | token | (on tokens) |
+| 273 | span (inline) | transition | `background var(--m-arrive)` | token | (on tokens) |
+| 273 | span (inline) | transition | `transform var(--m-arrive)` | token | (on tokens) |
+| 298 | div (inline) | transition | `background var(--m-snap),color var(--m-snap)` | token | (on tokens) |
+| 319 | div (inline) | animation | `born var(--m-snap)` | token | (on tokens) |
+| 332 | div (inline) | animation | `born var(--m-snap)` | token | (on tokens) |
+| 333 | div (inline) | animation | `rise var(--m-arrive)` | token | (on tokens) |
+| 354 | photo-menu (inline) | animation | `born var(--m-snap)` | token | (on tokens) |
+| 360 | div (inline) | transition | `background var(--m-snap), box-shadow var(--m-snap)` | token | (on tokens) |
 
 ### lumina-canvas.js
 
@@ -434,10 +430,10 @@
 
 | line | what | property | as written | kind | → token |
 |---|---|---|---|---|---|
-| 18 | ? | LuminaMotion.css | `M.css(prop, spring)                a CSS transition on the spring: 'he` | token | (on tokens) |
-| 19 | ? | LuminaMotion.move | `M.move(node, dx, dy, o)            FLIP: from (dx, dy) px off to where` | token | (on tokens) |
-| 21 | ? | LuminaMotion.enter | `M.enter(node, o) / M.exit(node, o) a new tile fades and scales in from` | token | (on tokens) |
-| 21 | enter (js) | LuminaMotion.exit | `M.exit(node, o) a new tile fades and scales in from 0.96; a removed on` | token | (on tokens) |
-| 23 | ? | LuminaMotion.lift | `M.lift(node, on)                   pressed: 1.02 and a shadow on snap;` | token | (on tokens) |
-| 60 | function run(n, kf, o, rec) | Element.animate | `.animate(kf, { duration: ms(o), easing: easing(o), delay: o.delay \|\| 0, fill: o.fill \|\| (o` | token | (on tokens) |
-| 95 | transitions (js) | transition | `transform var(--m-settle)` | token | (on tokens) |
+| 19 | ? | LuminaMotion.css | `M.css(prop, spring)                a CSS transition on the spring: 'he` | token | (on tokens) |
+| 20 | ? | LuminaMotion.move | `M.move(node, dx, dy, o)            FLIP: from (dx, dy) px off to where` | token | (on tokens) |
+| 22 | ? | LuminaMotion.enter | `M.enter(node, o) / M.exit(node, o) a new tile fades and scales in from` | token | (on tokens) |
+| 22 | enter (js) | LuminaMotion.exit | `M.exit(node, o) a new tile fades and scales in from 0.96; a removed on` | token | (on tokens) |
+| 24 | ? | LuminaMotion.lift | `M.lift(node, on)                   pressed: 1.02 and a shadow on snap;` | token | (on tokens) |
+| 61 | function run(n, kf, o, rec) | Element.animate | `.animate(kf, { duration: ms(o), easing: easing(o), delay: o.delay \|\| 0, fill: o.fill \|\| (o` | token | (on tokens) |
+| 96 | transitions (js) | transition | `transform var(--m-settle)` | token | (on tokens) |
