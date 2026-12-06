@@ -12,7 +12,7 @@ that keep their speed; transform and opacity only while dragging; Reduce Motion 
 | `--t3` | 240 ms | big things: the Viewer, panes, layout moves |
 | ease | `cubic-bezier(0.2,0.8,0.2,1)` (CSS) | what arrives and is never redirected: a fade, a fold, a menu |
 | `arrive` | spring, ζ 1 (no overshoot), 180 ms | what slides to a place and can be sent elsewhere mid-way: thumbs, knobs. Keeps its speed |
-| `snap` / `settle` / `soft` | springs, ζ 0.8: 120 / 320 → 240 / 450 → 240 ms | throws and releases, stacks, tiles (Stills: the 240s are the stills-lane slice) |
+| `snap` / `settle` / `soft` | springs, ζ 0.8: 120 / 240 / 240 ms (were 120 / 320 / 450) | throws and releases, stacks fanning and folding, tiles and rows (FLIP), panes |
 | `glide` | friction 4 /s, the arrive spring past an end | a throw: a flicked lane keeps its speed, slows, stretches a little at an end |
 | loop | unchanged (breathe, shimmer, dots) | loading only; one 1 ms frame under Reduce Motion |
 
@@ -85,5 +85,6 @@ steps once a frame (timeline's).
 
 ## Not yet done
 
-Throws on the Reel / song lane (glide is ready; the lanes are timeline's and sound-track's), Stills' 320 / 450 → 240
-(stills lane), Edit v23's 58 raw durations, WebKit frame times.
+Throws on the Reel / song lane (glide is ready; the lanes are timeline's and sound-track's); Stills' last raw values (Sets v12:
+the handoff result's 420 / 520 ms springs, the landing's 650 ms delay, askRise 200 ms; Edit v23: 58, mostly `120ms
+ease-out` not yet written as a token), for the Stills coordinator's yes; WebKit frame times.

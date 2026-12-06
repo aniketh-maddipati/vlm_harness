@@ -32,9 +32,9 @@ const load = async (n, opts = {}) => { const { tmp, dir } = await shootDir(n); c
 if (!process.argv.includes('--only-big')) { const { page, errors, tmp } = await load(60);
   const L = (f, a) => page.evaluate(f, a), wait = ms => page.waitForTimeout(ms);
   const sp = await L(() => { const M = window.LuminaMotion, over = k => { let mx = 0; for (let t = 0; t < 1; t += 0.001) mx = Math.max(mx, M.at(t, { spring: k }).x); return +((mx - 1) * 100).toFixed(2); };
-    return { names: Object.keys(M.SPRINGS).join(), ms: ['snap', 'settle', 'soft'].map(k => M.ms({ spring: k })), arrive: { ms: M.ms({ spring: 'arrive' }), over: over('arrive'), end: M.at(0.18, { spring: 'arrive' }).x }, over: ['snap', 'settle', 'soft'].map(over), end: M.at(0.32, { spring: 'settle' }).x, v0: M.at(0, { v0: 7 }).v, stag: [M.stagger(1, 5), M.stagger(4, 5), M.stagger(19, 20)],
+    return { names: Object.keys(M.SPRINGS).join(), ms: ['snap', 'settle', 'soft'].map(k => M.ms({ spring: k })), arrive: { ms: M.ms({ spring: 'arrive' }), over: over('arrive'), end: M.at(0.18, { spring: 'arrive' }).x }, over: ['snap', 'settle', 'soft'].map(over), end: M.at(0.24, { spring: 'settle' }).x, v0: M.at(0, { v0: 7 }).v, stag: [M.stagger(1, 5), M.stagger(4, 5), M.stagger(19, 20)],
       rub: [M.rubber(50, 100), M.rubber(400, 100)], settle: [M.settle(20, 900, 0, 100), M.settle(70, -900, 0, 100), M.settle(30, 0, 0, 100)] }; });
-  ok(sp.names === 'snap,settle,soft,arrive' && sp.ms.join() === '120,320,450', 'one formula, three springs: snap 120, settle 320, soft 450 ms (and arrive, the motion tokens\' slide)', sp);
+  ok(sp.names === 'snap,settle,soft,arrive' && sp.ms.join() === '120,240,240', 'one formula, three springs: snap 120, settle 240, soft 240 ms (and arrive, the motion tokens\' slide)', sp);
   ok(sp.arrive.ms === 180 && sp.arrive.over === 0 && Math.abs(sp.arrive.end - 1) < 0.005, 'arrive: 180 ms, no overshoot (ζ 1), at its place by its time', sp.arrive);
   ok(sp.over.every(o => o > 0.5 && o < 3) && Math.abs(sp.end - 1) < 0.005, 'each a slight overshoot (~1.5 %), at its place by its time', sp);
   ok(sp.stag.join() === '25,100,250', 'a fan: 25 ms a card, at most 250 ms in all', sp.stag);

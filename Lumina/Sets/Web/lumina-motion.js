@@ -1,8 +1,9 @@
 // lumina-motion.js: the canvas's one motion formula (owner 2026-12-03: "manipulate stacks in spring like elastic fashion";
 // "it feels jerkey and not very formulaic"). One damped spring, three named stiffnesses and nothing else:
 //   snap    ≈ 120 ms   a press, a lift, a hover, a ring in or out: small things that answer the hand (the page's 120 ms before the springs)
-//   settle  ≈ 320 ms   layout: tiles and rows moving to new places (FLIP), stacks fanning and folding, the sweep
-//   soft    ≈ 450 ms   big or far things: a group sliding in, a pane, a band
+//   settle  ≈ 240 ms   layout: tiles and rows moving to new places (FLIP), stacks fanning and folding, the sweep
+//   soft    ≈ 240 ms   big or far things: a group sliding in, a pane, a band (was 320 / 450: the motion tokens hold every
+//                      move to 120–250 ms, docs/motion/MOTION.md; soft keeps its name for the places that ask for it)
 //   arrive  ≈ 180 ms   ζ = 1, no overshoot: a thumb or knob arriving at its place (the motion tokens' ease-out, which keeps
 //                      its speed when redirected; docs/motion/MOTION.md)
 // The others are ζ = 0.8 (≈ 1.5 % overshoot), each one's time the time to be within 0.2 % of the place. Interruptible: a new move starts
@@ -37,7 +38,7 @@
   'use strict';
   // ζ < 1: within 0.2 % when e^(−ζωt) = 1/500; ζ = 1: (1 + ωt)·e^(−ωt) < 0.2 % at ωt = 8.6
   const Z = 0.8, mk = (ms, zeta) => (zeta = zeta || Z, { ms, zeta, omega: zeta >= 1 ? 8.6 / (ms / 1000) : Math.log(500) / (zeta * ms / 1000) });
-  const SPRINGS = { snap: mk(120), settle: mk(320), soft: mk(450), arrive: mk(180, 1) }, STEPS = 40;
+  const SPRINGS = { snap: mk(120), settle: mk(240), soft: mk(240), arrive: mk(180, 1) }, STEPS = 40;
   const live = new WeakMap(), cache = new Map(), st = { moves: 0, interrupted: 0 };
   const mq = root.matchMedia ? root.matchMedia('(prefers-reduced-motion: reduce)') : null;
   const reduced = () => !!(root.luminaMotionOff || (mq && mq.matches));
