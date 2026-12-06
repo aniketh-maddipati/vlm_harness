@@ -3,7 +3,9 @@
 //   snap    ≈ 120 ms   a press, a lift, a hover, a ring in or out: small things that answer the hand (the page's 120 ms before the springs)
 //   settle  ≈ 320 ms   layout: tiles and rows moving to new places (FLIP), stacks fanning and folding, the sweep
 //   soft    ≈ 450 ms   big or far things: a group sliding in, a pane, a band
-// Each is ζ = 0.8 (≈ 1.5 % overshoot), its time the time to be within 0.2 % of the place. Interruptible: a new move starts
+//   arrive  ≈ 180 ms   ζ = 1, no overshoot: a thumb or knob arriving at its place (the motion tokens' ease-out, which keeps
+//                      its speed when redirected; docs/motion/MOTION.md)
+// The others are ζ = 0.8 (≈ 1.5 % overshoot), each one's time the time to be within 0.2 % of the place. Interruptible: a new move starts
 // from where the old one is, with its speed (retargeting, never stacking). Reduced motion: no movement, crossfades only.
 // It runs on the compositor (Web Animations, a CSS linear() easing sampled from the spring, transform and opacity only).
 // Nothing else on the canvas animates with its own duration or ease: use these.
@@ -24,26 +26,39 @@
 //   M.stop(node)                       cancel its move (it is at its place)
 //   M.rubber(over, limit, c)           rubber band: past the end a pull of `over` px shows as less and less
 //   M.settle(pos, v, a, b)             release (a < b): a flick over 400 px/s goes its way; slower, the end its momentum nears
+//   M.glide(o) → {stop, pos, speed}    a throw: from o.from at o.v px/s it slows with friction (o.k per s, default 4: a flick
+//                                      of 1000 px/s travels 250 px) and rests; past o.min / o.max it stretches a little and comes
+//                                      back on the arrive spring with the speed it had (2000 px/s past an end ≈ 15 px). o.set(x)
+//                                      each frame, o.done(x) at rest; stop() leaves it where it is (a grab mid-glide).
+//                                      Reduced motion: no glide, set at once where it would have come to rest.
+//   M.tracker() → {add(x, t), v(now)}  a pointer's speed (px/s) over its last 100 ms; 0 if it was held still 60 ms before release
 //   M.stats()                          {moves, interrupted, reduced}
 (function (root) {
   'use strict';
-  const Z = 0.8, mk = ms => ({ ms, zeta: Z, omega: Math.log(500) / (Z * ms / 1000) });
-  const SPRINGS = { snap: mk(120), settle: mk(320), soft: mk(450) }, STEPS = 32;
+  // ζ < 1: within 0.2 % when e^(−ζωt) = 1/500; ζ = 1: (1 + ωt)·e^(−ωt) < 0.2 % at ωt = 8.6
+  const Z = 0.8, mk = (ms, zeta) => (zeta = zeta || Z, { ms, zeta, omega: zeta >= 1 ? 8.6 / (ms / 1000) : Math.log(500) / (zeta * ms / 1000) });
+  const SPRINGS = { snap: mk(120), settle: mk(320), soft: mk(450), arrive: mk(180, 1) }, STEPS = 40;
   const live = new WeakMap(), cache = new Map(), st = { moves: 0, interrupted: 0 };
   const mq = root.matchMedia ? root.matchMedia('(prefers-reduced-motion: reduce)') : null;
   const reduced = () => !!(root.luminaMotionOff || (mq && mq.matches));
   const SP = o => SPRINGS[(o && o.spring) || 'settle'] || SPRINGS.settle;
-  function at(t, o) { const p = SP(o), v0 = (o && o.v0) || 0, z = p.zeta, w = p.omega, wd = w * Math.sqrt(1 - z * z), e = Math.exp(-z * w * t), c = Math.cos(wd * t), s = Math.sin(wd * t), B = (v0 - z * w) / wd;
+  function at(t, o) { const p = SP(o), v0 = (o && o.v0) || 0, z = p.zeta, w = p.omega;
+    if (z >= 1) { const B = w - v0, e = Math.exp(-w * t); return { x: 1 - e * (1 + B * t), v: e * (v0 + w * B * t) }; }   // critically damped
+    const wd = w * Math.sqrt(1 - z * z), e = Math.exp(-z * w * t), c = Math.cos(wd * t), s = Math.sin(wd * t), B = (v0 - z * w) / wd;
     return { x: 1 - e * (c - B * s), v: z * w * e * (c - B * s) + e * (wd * s + B * wd * c) }; }
   const ms = o => SP(o).ms;
   function easing(o) { const name = (o && o.spring) || 'settle', v0 = Math.max(-40, Math.min(40, (o && o.v0) || 0)), key = name + '|' + v0.toFixed(1); let e = cache.get(key); if (e) return e;
-    const T = ms(o) / 1000, pts = []; for (let i = 1; i <= STEPS; i++) pts.push(i === STEPS ? '1' : (Math.round(at(T * i / STEPS, { spring: name, v0 }).x * 10000) / 10000) + ' ' + (Math.round(i / STEPS * 10000) / 100) + '%');
+    // points closer together at the start, where a spring that keeps a speed turns (a reversal on arrive takes ~3 ms)
+    const T = ms(o) / 1000, pts = []; for (let i = 1; i <= STEPS; i++) { const f = Math.pow(i / STEPS, 1.6); pts.push(i === STEPS ? '1' : (Math.round(at(T * f, { spring: name, v0 }).x * 10000) / 10000) + ' ' + (Math.round(f * 10000) / 100) + '%'); }
     e = 'linear(0, ' + pts.join(', ') + ')'; if (cache.size > 300) cache.clear(); cache.set(key, e); return e; }
   const css = (prop, spring) => reduced() ? prop + ' 1ms' : prop + ' ' + ms({ spring }) + 'ms ' + easing({ spring });
   function speed(n) { const L = live.get(n); if (!L || !L.a || L.a.playState !== 'running' || !L.d) return { x: 0, y: 0 }; const t = Math.max(0, ((L.a.currentTime || 0) - L.delay) / 1000); if (t >= L.T) return { x: 0, y: 0 };
     const v = at(t, L.o).v; return { x: -L.dx * v, y: -L.dy * v }; }   // offset = d·(1 − x(t)) → speed = −d·x'(t)
   function stop(n) { const L = live.get(n); if (L && L.a) { if (L.a.playState === 'running') st.interrupted++; try { L.a.cancel(); } catch (_) {} } live.delete(n); }
+  // a new move starts on this frame's clock, not the next frame's: the move it replaces was drawn at this time too, so no
+  // frame holds still between them
   function run(n, kf, o, rec) { const a = n.animate(kf, { duration: ms(o), easing: easing(o), delay: o.delay || 0, fill: o.fill || (o.delay ? 'backwards' : 'none') }); st.moves++;
+    const tl = root.document && root.document.timeline; if (tl && tl.currentTime != null) try { a.startTime = tl.currentTime; } catch (_) {}
     live.set(n, { a, T: ms(o) / 1000, delay: o.delay || 0, o, ...rec }); a.addEventListener('finish', () => { const L = live.get(n); if (L && L.a === a && !o.fill) live.delete(n); }); return a; }
   function move(n, dx, dy, o) { o = { ...(o || {}) }; if (!n || !n.animate) return null; const v = o.v || speed(n); stop(n); const dist = Math.hypot(dx, dy);
     if (reduced()) { if (o.op == null) return null; return run(n, [{ opacity: o.op }, { opacity: 1 }], { spring: 'snap' }, { d: false }); }   // reduced: no movement, a crossfade at most
@@ -61,8 +76,24 @@
   const stagger = (i, n) => Math.round(i * Math.min(25, 250 / Math.max(1, n - 1)));
   function rubber(over, limit, c) { c = c || 0.55; const s = over < 0 ? -1 : 1, a = Math.abs(over); return s * limit * (1 - 1 / (a * c / limit + 1)); }
   function settle(pos, v, a, b) { v = v || 0; if (Math.abs(v) > 400) return v > 0 ? b : a; const proj = pos + v * 0.2; return Math.abs(proj - a) <= Math.abs(proj - b) ? a : b; }
+  function glide(o) {
+    const k = o.k || 4, lo = o.min == null ? -Infinity : o.min, hi = o.max == null ? Infinity : o.max, w = SPRINGS.arrive.omega, raf = root.requestAnimationFrame;
+    let x = o.from, v = o.v || 0, last = 0, id = 0, back = null; const H = { stop() { if (id) root.cancelAnimationFrame(id); id = 0; }, pos: () => x, speed: () => v };
+    const rest = () => { id = 0; o.set(x); if (o.done) o.done(x); return H; };
+    if (reduced() || !raf) { x = Math.max(lo, Math.min(hi, x + v / k)); v = 0; return rest(); }
+    // past an end: y = (y0 + (v0 + ω·y0)·t)·e^(−ωt), the offset from the end on the critically damped spring
+    const over = () => { if (x < lo || x > hi) back = { to: x < lo ? lo : hi, y0: x - (x < lo ? lo : hi), v0: v, t: 0 }; };
+    over();
+    const step = t => { const dt = last ? Math.min(0.05, (t - last) / 1000) : 1 / 60; last = t;
+      if (!back) { const e = Math.exp(-k * dt); x += v * (1 - e) / k; v *= e; over(); if (!back && Math.abs(v) < 8) return rest(); }
+      if (back) { const b = back; b.t += dt; const B = b.v0 + w * b.y0, e = Math.exp(-w * b.t), y = (b.y0 + B * b.t) * e; v = (B - w * (b.y0 + B * b.t)) * e; x = b.to + y;
+        if (Math.abs(y) < 0.3 && Math.abs(v) < 10) { x = b.to; v = 0; return rest(); } }
+      o.set(x); id = raf(step); };
+    id = raf(step); return H; }
+  function tracker() { const S = []; return { add(x, t) { t = t == null ? Date.now() : t; S.push([x, t]); while (S.length > 2 && t - S[0][1] > 100) S.shift(); },
+    v(now) { if (S.length < 2) return 0; const a = S[0], b = S[S.length - 1]; if (now != null && now - b[1] > 60) return 0; const dt = (b[1] - a[1]) / 1000; return dt > 0 ? (b[0] - a[0]) / dt : 0; } }; }
   // the springs as CSS variables, for the page's own transitions: transition: transform var(--m-settle)
   function vars() { const d = root.document && root.document.documentElement; if (!d) return; for (const k in SPRINGS) { d.style.setProperty('--m-' + k, reduced() ? '1ms linear' : SPRINGS[k].ms + 'ms ' + easing({ spring: k })); d.style.setProperty('--m-' + k + '-e', reduced() ? 'linear' : easing({ spring: k })); } }
   vars(); if (mq && mq.addEventListener) mq.addEventListener('change', vars);
-  root.LuminaMotion = { SPRINGS, at, ms, easing, css, move, enter, exit, lift, stagger, speed, stop, rubber, settle, reduced, stats: () => ({ ...st, reduced: reduced() }) };
+  root.LuminaMotion = { SPRINGS, at, ms, easing, css, move, enter, exit, lift, stagger, speed, stop, rubber, settle, glide, tracker, reduced, stats: () => ({ ...st, reduced: reduced() }) };
 })(typeof window !== 'undefined' ? window : globalThis);

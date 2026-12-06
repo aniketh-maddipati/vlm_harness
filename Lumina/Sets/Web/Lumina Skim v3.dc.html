@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <script src="./lumina-cut.js"></script>
 <script src="./lumina-video-ask.js"></script>
+<script src="./lumina-motion.js"></script>
 <script src="./support.js"></script>
 </head>
 <body>
@@ -104,7 +105,6 @@ a{color:#EFECE6}a:hover{color:#B8B3AB}
 @media (prefers-reduced-motion:no-preference){
   [data-lumina=ws-menu]{animation:lmPop var(--t2) var(--ease) backwards}
   [data-rot]{transition:transform var(--t2) var(--ease)!important}
-  [data-knob]{transition:left var(--t2) var(--ease)!important}
   [data-press]{transition:transform var(--t2) var(--ease)!important}
   [data-press]:active{transform:scale(0.97);transition:transform var(--t1) var(--ease)!important}
 }
@@ -254,9 +254,8 @@ html:not([data-full]) [data-lumina=dock] :is([data-bucket=maybe],[data-bucket=cu
 html :focus:not(:focus-visible){outline:none!important}
 /* Motion: three durations, one easing. Opening plays at --t2, the strip's lift too; no springs. */
 @media (prefers-reduced-motion:no-preference){
-  [data-lumina=sides-pill],[data-lumina=steps]>div:first-child{transition:transform var(--t2) var(--ease)!important}
   [data-lumina=ws-options],[data-lumina=export-summary],[data-lumina=ex-preview-text],[data-lumina=ws-led-text],[data-lumina=ex-details],[data-lumina=ws-new],[data-lumina=ws-plan],[data-lumina=memory],[data-lumina=storage-rows],[data-lumina=progress],[data-lumina=ws-find-list],[data-lumina=ws-menu]{animation-duration:var(--t2)!important;animation-timing-function:var(--ease)!important}
-  [data-rot],[data-knob],[data-press]{transition-duration:var(--t2)!important;transition-timing-function:var(--ease)!important}
+  [data-rot],[data-press]{transition-duration:var(--t2)!important;transition-timing-function:var(--ease)!important}
   [data-press]:active{transition-duration:var(--t1)!important}
   html body [data-lumina=furled-takes] button[data-strip]{transition:transform var(--t2) var(--ease)!important}
   /* fade and rise were named inline but never defined: a notice, a dialog or a card now comes in at --t1 / --t2. */
@@ -293,9 +292,9 @@ html :focus:not(:focus-visible){outline:none!important}
 
   <div data-lumina="topbar" style="flex:none;min-height:52px;box-sizing:border-box;padding:10px 20px;display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;background:#262523;border-bottom:1px solid rgba(239,236,230,0.08)">
     <div data-lumina="brand" style="font-family:'Iowan Old Style','Palatino',Georgia,serif;font-weight:400;font-size:21px">Lumina</div>
-    <sc-if value="{{ sideOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="sides" role="tablist" aria-label="Photos or video" style="flex:none;position:relative;display:grid;grid-template-columns:repeat(2,72px);padding:2px;border-radius:var(--r-m);background:rgba(239,236,230,0.06);font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Helvetica Neue',sans-serif;white-space:nowrap"><div data-lumina="sides-pill" style="position:absolute;left:2px;top:2px;bottom:2px;width:72px;border-radius:var(--r-s);background:#5B5854;box-shadow:0 0.5px 1px rgba(0,0,0,0.4);transform:translateX({{ sideX }}px);transition:transform 180ms ease-out"></div><sc-for list="{{ sides }}" as="sd" hint-placeholder-count="2"><button type="button" role="tab" data-lumina="{{ sd.id }}" aria-selected="{{ sd.on }}" onClick="{{ sd.go }}" style="box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;position:relative;height:28px;display:grid;place-items:center;font-size:var(--fs-m);color:{{ sd.fg }};font-weight:{{ sd.fw }};cursor:pointer;border-radius:var(--r-s)" style-hover="color:#EFECE6" style-focus="outline:2px solid #FFD27A;outline-offset:1px">{{ sd.t }}</button></sc-for></div></sc-if>
+    <sc-if value="{{ sideOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="sides" role="tablist" aria-label="Photos or video" style="flex:none;position:relative;display:grid;grid-template-columns:repeat(2,72px);padding:2px;border-radius:var(--r-m);background:rgba(239,236,230,0.06);font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Helvetica Neue',sans-serif;white-space:nowrap"><div data-lumina="sides-pill" style="position:absolute;left:2px;top:2px;bottom:2px;width:72px;border-radius:var(--r-s);background:#5B5854;box-shadow:0 0.5px 1px rgba(0,0,0,0.4);translate:{{ sideX }}px 0" data-glide="{{ sideX }}"></div><sc-for list="{{ sides }}" as="sd" hint-placeholder-count="2"><button type="button" role="tab" data-lumina="{{ sd.id }}" aria-selected="{{ sd.on }}" onClick="{{ sd.go }}" style="box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;position:relative;height:28px;display:grid;place-items:center;font-size:var(--fs-m);color:{{ sd.fg }};font-weight:{{ sd.fw }};cursor:pointer;border-radius:var(--r-s)" style-hover="color:#EFECE6" style-focus="outline:2px solid #FFD27A;outline-offset:1px">{{ sd.t }}</button></sc-for></div></sc-if>
     <div data-lumina="steps" role="tablist" aria-label="steps" style="flex:none;position:relative;display:grid;grid-template-columns:repeat(4,88px);padding:2px;border-radius:var(--r-m);background:rgba(239,236,230,0.06)">
-      <div style="position:absolute;left:2px;top:2px;bottom:2px;width:88px;border-radius:var(--r-s);background:#5B5854;box-shadow:0 0.5px 1px rgba(0,0,0,0.4);transform:translateX({{ stX }}px);transition:transform 180ms ease-out"></div>
+      <div style="position:absolute;left:2px;top:2px;bottom:2px;width:88px;border-radius:var(--r-s);background:#5B5854;box-shadow:0 0.5px 1px rgba(0,0,0,0.4);translate:{{ stX }}px 0" data-glide="{{ stX }}"></div>
       <sc-for list="{{ stepTabs }}" as="sp" hint-placeholder-count="3"><button type="button" role="tab" aria-selected="{{ sp.on }}" onClick="{{ sp.go }}" style="box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;position:relative;height:28px;display:flex;align-items:center;justify-content:center;gap:6px;font-size:var(--fs-m);color:{{ sp.fg }};font-weight:{{ sp.fw }};cursor:pointer;border-radius:var(--r-s)" data-key="{{ sp.k }}" style-focus="outline:2px solid #FFD27A;outline-offset:1px">{{ sp.t }}</button></sc-for>
     </div>
     <div style="flex:1 1 0;min-width:110px;display:flex;align-items:center;gap:10px;overflow:hidden;white-space:nowrap">
@@ -342,7 +341,7 @@ html :focus:not(:focus-visible){outline:none!important}
     <div style="flex:1;min-width:0;display:flex;align-items:center">
       <sc-if value="{{ lvTabsOn }}" hint-placeholder-val="{{ false }}">
       <div data-lumina="levels" role="tablist" aria-label="levels" style="position:relative;display:grid;grid-template-columns:repeat({{ lvN }},68px);padding:2px;border-radius:7px;background:rgba(239,236,230,0.06)">
-        <div style="position:absolute;left:2px;top:2px;bottom:2px;width:68px;border-radius:5px;background:#5B5854;box-shadow:0 0.5px 1px rgba(0,0,0,0.4);transform:translateX({{ lvX }}px);transition:transform 180ms ease-out"></div>
+        <div style="position:absolute;left:2px;top:2px;bottom:2px;width:68px;border-radius:5px;background:#5B5854;box-shadow:0 0.5px 1px rgba(0,0,0,0.4);translate:{{ lvX }}px 0" data-glide="{{ lvX }}"></div>
         <sc-for list="{{ lvTabs }}" as="lt" hint-placeholder-count="4">
           <button type="button" role="tab" aria-selected="{{ lt.on }}" onClick="{{ lt.go }}" style="text-align:left;box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;position:relative;height:28px;display:grid;place-items:center;font-size:12px;color:{{ lt.fg }};cursor:pointer;border-radius:5px" style-focus="outline:2px solid #FFD27A;outline-offset:1px">{{ lt.t }}</button>
         </sc-for>
@@ -644,7 +643,7 @@ html :focus:not(:focus-visible){outline:none!important}
                 <span></span><span style="color:#9A958D;font-size:13px;line-height:1.45">{{ exScopeSub }}</span>
               </div>
               <div data-lumina="export-after" style="display:grid;grid-template-columns:76px minmax(0,1fr);gap:4px 10px;align-items:center">
-                <span style="align-self:start;padding-top:12px;font-size:12px;letter-spacing:0.06em;text-transform:uppercase;color:#9A958D">After saving</span><div style="display:flex;flex-direction:column;gap:2px;margin:0 -10px"><sc-for list="{{ exChips }}" as="eo" hint-placeholder-count="3"><button type="button" role="switch" data-press="1" data-lumina="{{ eo.id }}" aria-checked="{{ eo.on }}" onClick="{{ eo.go }}" style="text-align:left;color:inherit;box-sizing:border-box;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;width:100%;min-height:44px;padding:8px 10px;border-radius:10px;background:{{ eo.rowBg }};display:flex;align-items:flex-start;gap:12px;cursor:{{ eo.cur }};opacity:{{ eo.op }}" style-hover="background:rgba(239,236,230,0.06)" style-focus="outline:2px solid #FFD27A;outline-offset:1px"><span style="flex:none;position:relative;width:34px;height:20px;margin-top:1px;border-radius:10px;background:{{ eo.track }}"><span data-knob="1" style="position:absolute;top:2px;left:{{ eo.knob }};width:16px;height:16px;border-radius:50%;background:#EFECE6;box-shadow:0 1px 2px rgba(0,0,0,0.35)"></span></span><span style="display:flex;flex-direction:column;gap:2px;min-width:0"><span style="font-size:var(--fs-m);color:#EFECE6">{{ eo.t }}</span><span style="font-size:13px;color:#9A958D;line-height:1.4">{{ eo.sub }}</span></span></button></sc-for></div>
+                <span style="align-self:start;padding-top:12px;font-size:12px;letter-spacing:0.06em;text-transform:uppercase;color:#9A958D">After saving</span><div style="display:flex;flex-direction:column;gap:2px;margin:0 -10px"><sc-for list="{{ exChips }}" as="eo" hint-placeholder-count="3"><button type="button" role="switch" data-press="1" data-lumina="{{ eo.id }}" aria-checked="{{ eo.on }}" onClick="{{ eo.go }}" style="text-align:left;color:inherit;box-sizing:border-box;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;width:100%;min-height:44px;padding:8px 10px;border-radius:10px;background:{{ eo.rowBg }};display:flex;align-items:flex-start;gap:12px;cursor:{{ eo.cur }};opacity:{{ eo.op }}" style-hover="background:rgba(239,236,230,0.06)" style-focus="outline:2px solid #FFD27A;outline-offset:1px"><span style="flex:none;position:relative;width:34px;height:20px;margin-top:1px;border-radius:10px;background:{{ eo.track }}"><span data-knob="1" data-glide="{{ eo.knobX }}" style="position:absolute;top:2px;left:2px;translate:{{ eo.knobX }}px 0;width:16px;height:16px;border-radius:50%;background:#EFECE6;box-shadow:0 1px 2px rgba(0,0,0,0.35)"></span></span><span style="display:flex;flex-direction:column;gap:2px;min-width:0"><span style="font-size:var(--fs-m);color:#EFECE6">{{ eo.t }}</span><span style="font-size:13px;color:#9A958D;line-height:1.4">{{ eo.sub }}</span></span></button></sc-for></div>
               </div>
                 <sc-if value="{{ sumVerOn }}" hint-placeholder-val="{{ false }}"><span data-lumina="sum-verify" role="status" style="display:flex;gap:8px;align-items:baseline;color:{{ sumVerC }};line-height:1.45;min-height:2.9em"><span style="flex:none;width:8px;height:8px;border-radius:50%;background:{{ sumVerC }}"></span><span style="overflow-wrap:anywhere">{{ sumVer }}</span></span></sc-if>
             </div>
@@ -752,7 +751,7 @@ html :focus:not(:focus-visible){outline:none!important}
               <div data-lumina="ws-options" style="display:flex;flex-direction:column;gap:16px;padding:16px;border-radius:10px;background:#2A2927">
               <div data-lumina="export-fcp" style="display:flex;flex-direction:column;gap:8px">
                 <span style="font-size:12px;letter-spacing:0.06em;text-transform:uppercase;color:#9A958D">In Final Cut</span>
-                <sc-for list="{{ exOpts2W }}" as="eo" hint-placeholder-count="3"><div style="margin:0 -10px"><button type="button" role="switch" data-press="1" data-lumina="{{ eo.id }}" aria-checked="{{ eo.on }}" onClick="{{ eo.go }}" style="text-align:left;color:inherit;box-sizing:border-box;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;width:100%;min-height:44px;padding:8px 10px;border-radius:10px;background:{{ eo.rowBg }};display:flex;align-items:flex-start;gap:12px;cursor:{{ eo.cur }};opacity:{{ eo.op }}" style-hover="background:rgba(239,236,230,0.06)" style-focus="outline:2px solid #FFD27A;outline-offset:1px"><span style="flex:none;position:relative;width:34px;height:20px;margin-top:1px;border-radius:10px;background:{{ eo.track }}"><span data-knob="1" style="position:absolute;top:2px;left:{{ eo.knob }};width:16px;height:16px;border-radius:50%;background:#EFECE6;box-shadow:0 1px 2px rgba(0,0,0,0.35)"></span></span><span style="display:flex;flex-direction:column;gap:2px;min-width:0"><span style="font-size:var(--fs-m);color:#EFECE6">{{ eo.t }}</span><span style="font-size:13px;color:#9A958D;line-height:1.4">{{ eo.sub }}</span></span></button></div></sc-for>
+                <sc-for list="{{ exOpts2W }}" as="eo" hint-placeholder-count="3"><div style="margin:0 -10px"><button type="button" role="switch" data-press="1" data-lumina="{{ eo.id }}" aria-checked="{{ eo.on }}" onClick="{{ eo.go }}" style="text-align:left;color:inherit;box-sizing:border-box;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;width:100%;min-height:44px;padding:8px 10px;border-radius:10px;background:{{ eo.rowBg }};display:flex;align-items:flex-start;gap:12px;cursor:{{ eo.cur }};opacity:{{ eo.op }}" style-hover="background:rgba(239,236,230,0.06)" style-focus="outline:2px solid #FFD27A;outline-offset:1px"><span style="flex:none;position:relative;width:34px;height:20px;margin-top:1px;border-radius:10px;background:{{ eo.track }}"><span data-knob="1" data-glide="{{ eo.knobX }}" style="position:absolute;top:2px;left:2px;translate:{{ eo.knobX }}px 0;width:16px;height:16px;border-radius:50%;background:#EFECE6;box-shadow:0 1px 2px rgba(0,0,0,0.35)"></span></span><span style="display:flex;flex-direction:column;gap:2px;min-width:0"><span style="font-size:var(--fs-m);color:#EFECE6">{{ eo.t }}</span><span style="font-size:13px;color:#9A958D;line-height:1.4">{{ eo.sub }}</span></span></button></div></sc-for>
                 <sc-if value="{{ kwOn }}" hint-placeholder-val="{{ true }}"><div style="display:grid;grid-template-columns:120px minmax(0,1fr);gap:10px 12px;align-items:center;padding-left:0"><span style="color:#9A958D">Maybe keyword</span><input type="text" data-lumina="export-kw" aria-label="Keyword for maybes" placeholder="maybe" value="{{ exKw }}" onChange="{{ exKwIn }}" style="height:30px;box-sizing:border-box;padding:0 10px;border-radius:8px;border:none;background:#161514;color:#EFECE6;font:inherit;font-size:var(--fs-m);box-shadow:inset 0 0 0 1px rgba(239,236,230,0.14);user-select:text;-webkit-user-select:text;outline:none;min-width:0;max-width:240px" style-focus="box-shadow:inset 0 0 0 1.5px #FFD27A"></input></div></sc-if>
               </div>
               </div>
@@ -1642,7 +1641,7 @@ class Component extends DCLogic {
   // as SVG before the page renders and log errors (the slider's markup is Edit v23's, with these three names moved; skim-grade-browser).
   svgSync() { if (typeof document === 'undefined') return; for (const el of document.querySelectorAll('[data-svgd],[data-svgx],[data-svgw]')) for (const [k, a] of [['svgd', 'd'], ['svgx', 'x'], ['svgw', 'width']]) {
     const v = el.getAttribute('data-' + k); if (v == null) continue; if (!v) { if (el.hasAttribute(a)) el.removeAttribute(a); } else if (el.getAttribute(a) !== v) el.setAttribute(a, v); } }
-  componentDidMount() { this.svgSync();
+  componentDidMount() { this.svgSync(); this.glideAll();
     if (/[?&]full=1\b/.test(location.search)) document.documentElement.setAttribute('data-full', '');
     this.load(); this.askLoad();
     this._kd = e => this.kd(e); this._ku = e => this.ku(e); this._mm = e => this.mm(e); this._mu = e => this.mu(e); this._wh = e => this.wheel(e); this._bl = () => { this.panS = null; this.evUp(); this.setState({held:null}); };
@@ -1785,7 +1784,7 @@ class Component extends DCLogic {
   navGrid = () => this.furl();
   navPrev = () => this.takeStep(-1);
   navNext = () => this.takeStep(1);
-  componentDidUpdate(pp, ps) { this.svgSync();
+  componentDidUpdate(pp, ps) { this.svgSync(); this.glideAll();
     this.gsTilesSoon();
     if (this.state.step === 'export') this.wsMapView();
     // a slider's typed value (Edit v23's startEdit): the field takes the keys as it opens (the row had them from the click)
@@ -2702,6 +2701,15 @@ class Component extends DCLogic {
     this.sbHeadX(t / c.dur * W);
   }
   // The head at x px from the band's left, on whole device pixels, by transform: moving it costs no layout (docs/motion/MOTION.md).
+  // What slides to a new place (the steps' and sides' thumbs, switch knobs: data-glide = its x in px, drawn by the
+  // translate property) goes there on the arrive spring (lumina-motion.js) from where it is now, with the speed it has:
+  // a second ⌘-step mid-slide turns it without a jump or a stop. Reduce Motion: it is there at once.
+  glideAll() { const M = typeof window !== 'undefined' && window.LuminaMotion; if (!M || typeof document === 'undefined') return;
+    const at = this._glide || (this._glide = new WeakMap());
+    for (const el of document.querySelectorAll('[data-glide]')) { const x = parseFloat(el.getAttribute('data-glide')) || 0, was = at.get(el); at.set(el, x);
+      if (was == null || was === x) continue;
+      const tr = getComputedStyle(el).transform, off = tr && tr !== 'none' ? new DOMMatrixReadOnly(tr).m41 : 0;
+      M.move(el, was + off - x, 0, {spring:'arrive'}); } }
   sbHeadX(x) { const el = this.sbPh; if (!el) return; const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1, t = 'translateX(' + (Math.round(x * dpr) / dpr) + 'px)'; if (el.style.transform !== t) el.style.transform = t; }
   sbPos(e) { const b = e.currentTarget.getBoundingClientRect(); return {x:Math.max(0, Math.min(b.width, e.clientX - b.left)), w:Math.max(1, b.width)}; }
   // Snap targets: run edges, range edges and the playhead, within snapPx; nil when none is near.
@@ -10393,7 +10401,7 @@ void main() {
         {k:'maybe', c:MK.maybe, n:this.plural(markN.maybe, 'clip'), size:this.fmtB(markB.maybe), to:ex.all || ex.maybes ? 'tagged “maybe”' : 'left out'},
         {k:'cut', c:MK.cut, n:this.plural(markN.cut, 'clip'), size:this.fmtB(markB.cut), to:ex.all ? 'marked as not wanted in Final Cut' : 'stay on the card'},
         {k:'undecided', c:'rgba(239,236,230,0.3)', n:this.plural(und, 'clip'), size:this.fmtB(Math.max(0, d.shoot.bytes - markB.keep - markB.maybe - markB.cut)), to:ex.all ? 'unrated' : 'stay on the card'}];
-      const sw = (id, t, sub, on, key, dis) => ({id, t, sub, on, op:dis ? 0.45 : 1, cur:dis ? 'default' : 'pointer', track:on ? '#FFD27A' : 'rgba(239,236,230,0.18)', knob:on ? '16px' : '2px', rowBg:'transparent', go:() => { if (!dis) this.exSet(key, !this.state.ex[key]); }});
+      const sw = (id, t, sub, on, key, dis) => ({id, t, sub, on, op:dis ? 0.45 : 1, cur:dis ? 'default' : 'pointer', track:on ? '#FFD27A' : 'rgba(239,236,230,0.18)', knob:on ? '16px' : '2px', knobX:on ? 14 : 0, rowBg:'transparent', go:() => { if (!dis) this.exSet(key, !this.state.ex[key]); }});
       const btn = (id, t, tip, on, go) => ({id, t, tip, off:!on, op:on ? 1 : 0.45, cur:on ? 'pointer' : 'default', go:on ? go : () => {}}), fb = b => this.fmtB(b);
       const host = this.exHostApi(), H = this.exHost, fcOk = !!(H && H.finalCut), kwM = ex.kw == null ? 'maybe' : String(ex.kw).trim(), slogN = d.clips.filter(c => c.profile && c.profile.gamma === 'S-Log3' && c.profile.primaries === 'S-Gamut3.Cine').length, lookN = d.clips.filter(c => { const m = st.marks[c.id]; return (ex.all || m === 'keep' || (ex.maybes && m === 'maybe')) && !Component.lkFlat(this.lookOf(c.id)); }).length;
       v.exOpts = [sw('ex-all', 'Everything', ex.all ? 'Every clip; selected ones as Favorites, cut ones marked as not wanted.' : 'Only selected clips' + (ex.maybes ? ' and maybes.' : '.'), ex.all, 'all'),

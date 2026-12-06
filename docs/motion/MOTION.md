@@ -3,19 +3,38 @@
 One set of timings and curves for both pages; every animation interruptible; nothing tweens under the hand; throws
 that keep their speed; transform and opacity only while dragging; Reduce Motion respected; gain changes ramped.
 
-## Tokens (proposed; Stills changes wait for its owner)
+## Tokens (agreed 2026-12-06; one source: `lumina-motion.js`, loaded by Stills and Skim)
 
 | Token | Value | For |
 |---|---|---|
 | `--t1` | 120 ms | press, hover, small fades, exits |
 | `--t2` | 180 ms | panels, folds, menus, a step change |
 | `--t3` | 240 ms | big things: the Viewer, panes, layout moves |
-| arrival | critically damped spring (ζ 1) sampled to `linear()`; CSS fallback `cubic-bezier(0.2,0.8,0.2,1)` | everything that arrives: an ease-out that keeps its speed when redirected |
-| release | one spring, ζ 0.8, settles in 240 ms | throws and releases (a flicked lane, a dropped tile) |
-| loop | unchanged (breathe, shimmer, dots) | loading only; a still dot under Reduce Motion |
+| ease | `cubic-bezier(0.2,0.8,0.2,1)` (CSS) | what arrives and is never redirected: a fade, a fold, a menu |
+| `arrive` | spring, ζ 1 (no overshoot), 180 ms | what slides to a place and can be sent elsewhere mid-way: thumbs, knobs. Keeps its speed |
+| `snap` / `settle` / `soft` | springs, ζ 0.8: 120 / 320 → 240 / 450 → 240 ms | throws and releases, stacks, tiles (Stills: the 240s are the stills-lane slice) |
+| `glide` | friction 4 /s, the arrive spring past an end | a throw: a flicked lane keeps its speed, slows, stretches a little at an end |
+| loop | unchanged (breathe, shimmer, dots) | loading only; one 1 ms frame under Reduce Motion |
 
-One source: `lumina-motion.js` (Stills loads it already; Skim would load the same file). Today Stills' springs are
-snap 120 / settle 320 / soft 450 ms; the charter's 120–250 ms range makes settle and soft 240.
+`lumina-motion.js` is one file in two places (`design/handoff/lumina-cull/`, `design/handoff/lumina-skim/`), both held
+equal to the bundle's copy by `SetsPageBytesTests` (and `Scripts/page_bytes.py`), as `support.js` is.
+
+## Interruptible (`node Tests/web/skim-interrupt.mjs`): a move redirected a third of the way in
+
+Animations slowed 20× (CDP `Animation.setPlaybackRate`), one sample per 0.8 ms of animation time. Speed change at the
+redirect as a share of the move's own peak speed; gate ≤ 35 %, and no step larger than twice the clean run's.
+
+| Case | before (CSS transition, M2) | after (arrive spring, M3) |
+|---|---|---|
+| steps thumb sent back (⌘2 → ⌘4, then ⌘1) | **134 %** (5322 px/s), step 4.5 px | 16 % (494 px/s), step 1.3 px |
+| steps thumb sent further (⌘1 → ⌘3, then ⌘4) | **63 %** (2515 px/s) | 4 % (130 px/s) |
+| Export switch flipped twice | **94 %** (299 px/s) | 12 % (29 px/s) |
+
+A CSS transition redirected keeps its place but starts its ease again: the speed jumps. The spring starts from the
+place and speed it had (`LuminaMotion.move`). Two fixes in the shared file made that hold: its `linear()` curves are
+sampled closer together at the start (40 points on a 1.6 power; a reversal on `arrive` turns in ~3 ms, which 32 even
+points lost), and a new move starts on the current frame's clock, so no frame holds still between the old and the new.
+Evidence: `~/LuminaEvidence/motion/interrupt-{before,after}.json`.
 
 ## Inventory (`node Tests/web/motion-inventory.mjs`, full list in INVENTORY.md)
 
@@ -59,10 +78,12 @@ fix, theirs to take (timeline, sound-track). WebKit numbers (60 / 120 Hz) after 
 
 ## Audio
 
-Filed with sound-track: a bar's play starts at full level (no attack); scrub grains attack in 4 ms; the Reel's ducking
-steps `media.volume` once a frame. The fix: a GainNode and `setTargetAtTime`, 10–20 ms.
+Found: a bar's play started at full level (no attack); scrub grains attacked in 4 ms; the Reel's ducking stepped
+`media.volume` once a frame. sound-track fixed all three (wip/audio-ramps c3196503): a 12 ms attack, 10 ms grain attacks,
+the music through a GainNode ducked by `setTargetAtTime` (τ 15 ms). Left: the clip's own `volume` in the Reel's play
+steps once a frame (timeline's).
 
 ## Not yet done
 
-Interrupt test (needs the shared spring in Skim), throws on the Reel / song lane, the tokens on Edit v23 and Stills
-(their owner's yes), WebKit frame times.
+Throws on the Reel / song lane (glide is ready; the lanes are timeline's and sound-track's), Stills' 320 / 450 → 240
+(stills lane), Edit v23's 58 raw durations, WebKit frame times.
