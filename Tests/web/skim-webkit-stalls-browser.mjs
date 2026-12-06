@@ -6,6 +6,8 @@
 //   2. A Color slider's move: each re-uploaded the paused frame (twice) and drew at once. Now a paused frame already in the
 //      texture is not uploaded again, the redraw waits for the next frame (once however many moves), and a seek of the
 //      paused Viewer still uploads its new frame.
+//   3. Exposure's slider (Contrast's was clean in WebKit, Exposure's 40 ms a move): its SVG filter, one per 1/100 stop, kept
+//      off the picture under the look canvas and off the thumbnails while dragged (brightness() then, exact on release).
 // Bounded (LUMINA_WEB_LIMIT, 240 s).
 //   node Tests/web/skim-webkit-stalls-browser.mjs        # needs ffmpeg and Playwright's Chromium
 import fs from 'node:fs';
@@ -65,6 +67,22 @@ await p.waitForTimeout(1200);
   const t1 = await p.evaluate(() => document.querySelector('video:not([data-lumina])').currentTime);
   if (process.env.DBG) console.log('DBG videos', JSON.stringify(await p.evaluate(() => [...document.querySelectorAll('video')].map(v => ({dl:v.getAttribute('data-lumina'), t:v.currentTime, paused:v.paused, rs:v.readyState, src:!!v.src, op:v.style.opacity})))), await p.$eval('[data-lumina="viewer-look"]', c => c.dataset.look));
   ok(Math.abs(t1 - t0) > 0.5 && (await ups()).slice(n1).some(u => u.v === 'viewer'), 'a seek of the paused Viewer (' + t0.toFixed(2) + ' → ' + t1.toFixed(2) + ' s) uploads its new frame');
+}
+
+// 3. Exposure's slider: its SVG filter (one per 1/100 stop) is drawn on the CPU in WebKit. While the look canvas is the picture
+// nothing under it carries one; while the slider is dragged the thumbnails take brightness() and no filter is made; on
+// release the thumbnails have the exact filter again.
+{ const F = () => p.evaluate(() => { const fl = [...document.querySelectorAll('*')].filter(e => e.style && e.style.filter && e.style.filter !== 'none' && !e.closest('svg'));
+    return {n:document.querySelectorAll('#lumina-pv-filters filter[data-ev]').length, url:fl.filter(e => /lumina-ev/.test(e.style.filter)).length, br:fl.filter(e => /brightness/.test(e.style.filter)).length,
+      under:['video:not([data-lumina])', '[data-lumina="viewer-preview"]'].map(q => (document.querySelector(q) || {style:{}}).style.filter || 'none'), look:document.querySelector('[data-lumina="viewer-look"]').dataset.look}; });
+  const el = await p.$('[data-slider="ev"]'); await el.scrollIntoViewIfNeeded(); const r = await el.boundingBox(), y = r.y + r.height / 2, x = r.x + r.width * 0.5;
+  await p.mouse.move(x, y); await p.mouse.down(); for (let i = 1; i <= 4; i++) await p.mouse.move(x + i * 4, y); await p.waitForTimeout(300);
+  const f0 = await F(); for (let i = 1; i <= 12; i++) { await p.mouse.move(x + 16 + i * 5, y); await p.waitForTimeout(20); } await p.waitForTimeout(200); const f1 = await F();
+  ok(f1.n === f0.n && f1.url === 0 && f1.br >= 1, 'an Exposure drag makes no SVG filter: thumbnails on brightness() (' + f1.br + '), none on an ev filter, ' + (f1.n - f0.n) + ' filters made in 12 moves');
+  ok(f1.look === 'on' && f1.under.every(q => q === 'none'), 'under the look canvas the video and its preview canvas carry no filter (' + f1.under.join(', ') + ')');
+  await p.mouse.up(); await p.waitForTimeout(500); const f2 = await F();
+  ok(f2.br === 0 && f2.url >= 1, 'on release the thumbnails have the exact Exposure filter again (' + f2.url + ' on it, ' + f2.br + ' on brightness())');
+  await p.keyboard.press('Meta+z'); await p.waitForTimeout(300);
 }
 
 // 1. the Reel's seek
