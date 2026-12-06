@@ -317,7 +317,7 @@ def stills_render(img, look, R, spatial, anchor=None):
 SPATIAL_PHOTOS = 8        # per split: a blur stage on 256 px (or a 384 px crop) costs ~10× a per-pixel one
 
 
-def stills_measure(keys=None, splits=("fit", "held"), stem="cal2-stills-raw"):
+def stills_measure(keys=None, splits=("fit", "held"), raw_name="cal2-stills-raw"):
     S = stills_sliders()
     keys = keys or list(S)
     R = vs.rules()
@@ -325,7 +325,7 @@ def stills_measure(keys=None, splits=("fit", "held"), stem="cal2-stills-raw"):
     Rd = json.loads(json.dumps(R))
     Rd["stages"]["sharpen"]["coefficients"]["refPx"] = R["stages"]["sharpen"]["coefficients"].get("refPx", 2048) * 384 / 1024
     photos = {sp: stills_photos(sp, R) for sp in splits}
-    done = _done(stem)
+    done = _done(raw_name)
     res = {}
     t0 = time.time()
     for key in keys:
@@ -340,7 +340,7 @@ def stills_measure(keys=None, splits=("fit", "held"), stem="cal2-stills-raw"):
         if s.get("spatial") in (None, False, "vig") and key not in ANCHORED:
             rec["frames"] = _stills_batched(key, s, vals, ctxs, photos, R)
             res[key] = rec
-            _keep(stem, key, rec)
+            _keep(raw_name, key, rec)
             print(f"  stills {key:12s} {len(vals)} values × {len(ctxs)} contexts · {time.time() - t0:.0f} s", flush=True)
             continue
         for sp, ph in photos.items():
@@ -364,7 +364,7 @@ def stills_measure(keys=None, splits=("fit", "held"), stem="cal2-stills-raw"):
                     d["ctx"][cname] = dict(steps=np.round(st, 5).tolist(), from_rest=np.round(fr, 4).tolist())
                 rec["frames"].append(d)
         res[key] = rec
-        _keep(stem, key, rec)
+        _keep(raw_name, key, rec)
         print(f"  stills {key:12s} {len(vals)} values × {len(ctxs)} contexts · {time.time() - t0:.0f} s", flush=True)
     return res
 
@@ -856,7 +856,7 @@ def mehendi_index():
 def mehendi(keys=None):
     """Each Edit slider on the mehendi photos (measured as the held-out set is), scored on the track calibration.json
     gives it against the straight track it had before v2. Numbers only: cal2-mehendi.json / .md."""
-    stills_measure(keys, splits=("mehendi",), stem="cal2-stills-mehendi")
+    stills_measure(keys, splits=("mehendi",), raw_name="cal2-stills-mehendi")
     raw = load_parts("cal2-stills-mehendi")
     cal = json.load(open(CAL))["pages"]["stills"]["sliders"]
     S = stills_sliders()

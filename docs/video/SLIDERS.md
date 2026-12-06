@@ -78,8 +78,11 @@ Full table: `~/LuminaEvidence/videoeval/sliders/2026-12-06/cal2-table.md` (numbe
 - **Skim page vs the app's look, same values** (median / p95 ΔE2000, `cal2-copies.json`): S-Log3 0.45 / 1.17 at rest,
   0.5–1.7 per slider, 2.2 / 3.2 combined; Rec.709 0.0 at rest, 2.1–2.9 for Exposure ±1 and Shadows +50, 3.3 / 7.8
   combined; HLG 10.5 at rest (Skim's generic log filter, not an HLG decode). The two copies are not one maths yet.
-- Not measured: the owner's mehendi set (on the T7, not mounted); Edit is fitted on portraits + the sweep and scored
-  on Death Valley.
+- **The owner's mehendi shoot** (held out of everything: 32 of its 94 RAWs, nothing fitted; `cal2.py mehendi`,
+  `cal2-mehendi.md`), Edit's 44 sliders, straight track → v2, worst context: median 1.61 → 1.32, p95 6.70 → 2.77,
+  max 20.7 → 5.4 (Exposure), ≤ 1.5 on 21 → 28 sliders, dead ends and jumps 6 → 0. Worse on one: Sharpening
+  1.05 → 1.16. Still above 1.5: Exposure 5.4, Vibrance 3.4, vignette 2.8, Saturation red 2.5, Shadows / Blacks /
+  Curve and a few HSL 1.5–1.9.
 - **Open: HLG, Skim page vs the app, ΔE 10.5 median at rest** (16.4 p95; 9.9–15.4 per slider). Cause: Skim previews
   HLG (and S-Log2) through one generic log filter (contrast 1.35, saturation 1.45, × 0.96: LK_FS mode 2), not an HLG
   decode, so the page shows a different picture from the one the app renders before any slider moves. HLG's curves
