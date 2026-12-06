@@ -85,11 +85,18 @@ const cs0 = await p.evaluate(() => window.__cs);
 { const F = () => p.evaluate(() => { const fl = [...document.querySelectorAll('*')].filter(e => e.style && e.style.filter && e.style.filter !== 'none' && !e.closest('svg'));
     return {n:document.querySelectorAll('#lumina-pv-filters filter[data-ev]').length, url:fl.filter(e => /lumina-ev/.test(e.style.filter)).length, br:fl.filter(e => /brightness/.test(e.style.filter)).length,
       under:['video:not([data-lumina])', '[data-lumina="viewer-preview"]'].map(q => (document.querySelector(q) || {style:{}}).style.filter || 'none'), look:document.querySelector('[data-lumina="viewer-look"]').dataset.look}; });
-  const el = await p.$('[data-slider="ev"]'); await el.scrollIntoViewIfNeeded(); const r = await el.boundingBox(), y = r.y + r.height / 2, x = r.x + r.width * 0.5;
   for (let k = 0; k < 4 && (await F()).look !== 'as shot'; k++) { await p.keyboard.press('Meta+z'); await p.waitForTimeout(400); }   // from no look, as a first drag is
+  // the clip's thumbnail has its picture (frames are made in the background, later under load): only a picture takes a filter
+  const thumb = () => p.evaluate(id => [...document.querySelectorAll('[data-strip="' + id + '"], [data-strip="' + id + '"] *')].some(e => /url\(/.test(e.style.background || e.style.backgroundImage || '')), W0.warm);
+  for (let k = 0; k < 120 && !(await thumb()); k++) await p.waitForTimeout(250);
+  ok(await thumb(), 'the clip\'s own thumbnail (' + W0.warm + ') has its picture before Exposure is dragged');
+  // where the slider is now (the undos and the thumbnails' pictures move the panel), and what it says before the drag
+  const el = await p.$('[data-slider="ev"]'); await el.scrollIntoViewIfNeeded(); const r = await el.boundingBox(), y = r.y + r.height / 2, x = r.x + r.width * 0.5;
+  const ev0 = await el.getAttribute('aria-valuetext');
   const fB = await F(); ok(fB.look === 'as shot', 'Exposure is dragged from no look (' + fB.look + ')'); await p.mouse.move(x, y); await p.mouse.down(); for (let i = 1; i <= 4; i++) await p.mouse.move(x + i * 4, y); const fA = await F(); await p.waitForTimeout(300);
   ok(!fA.under.some(q => /url\(/.test(q)), 'while the look canvas fades in, the picture under it carries no SVG filter either (' + fA.under.join(', ') + ')');
   const f0 = await F(); for (let i = 1; i <= 12; i++) { await p.mouse.move(x + 16 + i * 5, y); await p.waitForTimeout(20); } await p.waitForTimeout(200); const f1 = await F();
+  const ev1 = await el.getAttribute('aria-valuetext'); ok(ev1 !== ev0, 'the drag moved Exposure (' + ev0 + ' → ' + ev1 + ')');
   ok(f1.n === fB.n && f1.url === 0 && f1.br >= 1, 'an Exposure drag makes no SVG filter: thumbnails on brightness() (' + f1.br + '), none on an ev filter, ' + (f1.n - fB.n) + ' filters made from the press through 16 moves');
   ok(f1.look === 'on' && f1.under.every(q => q === 'none'), 'under the look canvas the video and its preview canvas carry no filter (' + f1.under.join(', ') + ')');
   await p.mouse.up(); await p.waitForTimeout(500); const f2 = await F();
