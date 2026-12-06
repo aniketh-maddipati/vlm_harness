@@ -597,7 +597,7 @@ html :focus:not(:focus-visible){outline:none!important}
           </div>
           <div ref="{{ trWrapRef }}" data-lumina="track-wave" role="slider" tabindex="-1" aria-label="The music under this cut: drag to hear it" onPointerDown="{{ trDown }}" onPointerMove="{{ trMove }}" onPointerUp="{{ trUp }}" onPointerCancel="{{ trUp }}" onPointerEnter="{{ zSongIn }}" onPointerLeave="{{ zSongOut }}" style="position:relative;height:{{ trH }}px;border-radius:6px;overflow:hidden;background:#1B1A19;touch-action:none;user-select:none;-webkit-user-select:none;outline:{{ zSongOl }};outline-offset:-1px;cursor:text">
             <canvas ref="{{ trCvRef }}" data-lumina="track-canvas" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"></canvas>
-            <div ref="{{ trPhRef }}" data-lumina="track-head" style="position:absolute;top:0;bottom:0;left:0;width:2px;margin-left:-1px;background:#EFECE6;pointer-events:none"></div>
+            <div ref="{{ trPhRef }}" data-lumina="track-head" style="position:absolute;top:0;bottom:0;left:0;width:2px;margin-left:-1px;background:#EFECE6;pointer-events:none;will-change:transform"></div>
           </div>
           <div data-lumina="track-rows" role="group" aria-label="Rows under the waveform" style="display:flex;flex-wrap:wrap;align-items:center;gap:6px">
             <span style="color:#9A958D;margin-right:2px">Rows</span>
@@ -3329,7 +3329,8 @@ class Component extends DCLogic {
     const sel = this.trSel; if (sel && ((this.rlT || 0) < sel.a - 0.01 || (this.rlT || 0) >= sel.b - 0.05)) this.rlT = sel.a;
     this.rlShow(); const au = this.rlAu, mu = this.rlMu; this.rlPlaying = true; this.rlVol = this.rlVol || {m:Component.RL.music, c:1};
     const start = v => { v.muted = false; try { v.playbackRate = this.rlRate || 1; } catch (x) {} return Promise.resolve(v.play()).catch(() => {}); };
-    const mg = au && mu ? this.rlMusicGain(au) : null; this.rlVol.mWant = null;
+    const mg = au && mu ? this.rlGain(au) : null; this.rlVol.mWant = null; { const ac = this.trCtx(); if (ac && ac.state === 'suspended') ac.resume(); }
+    for (const v of [this.rlVa, this.rlVb]) { const g = this.rlGain(v); if (g) { const n = g.context.currentTime; v.rlGw = null; g.gain.cancelScheduledValues(n); g.gain.setValueAtTime(this.rlVol.c, n); } }   // the clips' sound through gain nodes too
     start(this.rlOn); if (au && mu) { au.currentTime = (this.rlT || 0) + (mu.off || 0); if (mg) { const ac = mg.context, n = ac.currentTime; if (ac.state === 'suspended') ac.resume(); mg.gain.cancelScheduledValues(n); mg.gain.setValueAtTime(this.rlVol.m, n); } else au.volume = this.rlVol.m; try { au.playbackRate = this.rlRate || 1; } catch (x) {} Promise.resolve(au.play()).catch(() => {}); }
     const tick = () => {
       if (!this.rlPlaying) return; const v = this.rlOn, s = v && v.rlShot; if (!s) return this.rlStop();
@@ -3345,7 +3346,7 @@ class Component extends DCLogic {
       const want = {m:mu ? (voice ? Component.RL.duck : Component.RL.music) : 0, c:mu ? (voice ? 1 : 0.55) : 1};
       vol.m += (want.m - vol.m) * 0.12; vol.c += (want.c - vol.c) * 0.12;
       if (mg && vol.mWant !== want.m) { vol.mWant = want.m; mg.gain.setTargetAtTime(want.m, mg.context.currentTime, 0.015); }   // the duck glides on the audio clock (τ 15 ms), never a step a frame
-      if (au && mu) { if (!mg) au.volume = Math.max(0, Math.min(1, vol.m)); if (Math.abs(au.currentTime - (t + (mu.off || 0))) > 0.15) au.currentTime = t + (mu.off || 0); } this.rlOn.volume = Math.max(0, Math.min(1, vol.c));
+      if (au && mu) { if (!mg) au.volume = Math.max(0, Math.min(1, vol.m)); if (Math.abs(au.currentTime - (t + (mu.off || 0))) > 0.15) au.currentTime = t + (mu.off || 0); } { const on = this.rlOn, cg = this.rlGain(on); if (cg) { if (on.rlGw !== want.c) { on.rlGw = want.c; cg.gain.setTargetAtTime(want.c, cg.context.currentTime, 0.015); } } else on.volume = Math.max(0, Math.min(1, vol.c)); }   // the clip's level glides the same way (τ 15 ms)
       this.rlDraw(); this.rlHead(); const ms = performance.now(); if (ms - (this.rlUiAt || 0) > 200) { this.rlUiAt = ms; this.rlUi(); }
       this.rlRaf = requestAnimationFrame(tick);
     };
@@ -3353,9 +3354,9 @@ class Component extends DCLogic {
   }
   // the Reel's music through a GainNode (once per element: createMediaElementSource takes it over), so ducking ramps on the
   // audio clock instead of stepping the element's volume once a frame; null where there's no Web Audio (then au.volume)
-  rlMusicGain(au) {
-    const ac = this.trCtx(); if (!ac || !au) return null; if (au.rlG && au.rlG.context === ac) return au.rlG;
-    try { const n = ac.createMediaElementSource(au), g = ac.createGain(), an = ac.createAnalyser(); an.fftSize = 2048; n.connect(g); g.connect(ac.destination); g.connect(an); au.volume = 1; au.rlG = g; g.rlAn = an; return g; } catch (x) { return null; }
+  rlGain(el) {
+    const ac = this.trCtx(); if (!ac || !el) return null; if (el.rlG && el.rlG.context === ac) return el.rlG;
+    try { const n = ac.createMediaElementSource(el), g = ac.createGain(), an = ac.createAnalyser(); an.fftSize = 2048; n.connect(g); g.connect(ac.destination); g.connect(an); el.volume = 1; el.rlG = g; g.rlAn = an; return g; } catch (x) { return null; }
   }
   rlStop() { if (this.trTaps) setTimeout(() => this.trTapEnd(), 0); this.rlPlaying = false; cancelAnimationFrame(this.rlRaf); for (const v of [this.rlVa, this.rlVb]) if (v) try { v.pause(); } catch (x) {} if (this.rlAu) try { this.rlAu.pause(); } catch (x) {} this.rlUi(); }
   rlToggle = () => { this.rlTour = null; if (this.skCmp && !this.rlPlaying) return this.flash('Side by side holds the frame at the playhead · esc goes back to play', 2400); if (this.rlPlaying) return this.rlStop(); this.rlRate = 1; this.rlPlay(); };
@@ -3560,7 +3561,7 @@ class Component extends DCLogic {
     // pointermove waits for the next frame in Chromium; pointerrawupdate, where there is one, comes as the pointer moves
     if (el) { el.addEventListener('wheel', this.trWh = e => this.trWheel(e), {passive:false}); if (typeof window !== 'undefined' && 'onpointerrawupdate' in window) { this.trRaw = true; el.addEventListener('pointerrawupdate', e => { if (this.trDrag) this.trScrub(e); }); } if (typeof ResizeObserver !== 'undefined') { if (this.trRO) this.trRO.disconnect(); this.trRO = new ResizeObserver(() => this.trPaint()); this.trRO.observe(el); } }
   };
-  trCvRef = el => { this.trCv = el || null; this.trKey = null; if (el) this.trPaint(); };
+  trCvRef = el => { this.trCv = el || null; this.trKey = null; this.trWH = null; if (this.trRO) { this.trRO.disconnect(); this.trRO = null; } if (el) { this.trPaint(); if (typeof ResizeObserver !== 'undefined') { this.trRO = new ResizeObserver(es => { const r = es[es.length - 1].contentRect; this.trWH = {w:r.width, h:r.height}; this.trKey = null; this.trPaint(); }); this.trRO.observe(el); } } };   // its size from a ResizeObserver, so the head and the paint read no layout per move
   trPhRef = el => { this.trPh = el || null; if (el) this.trHead(); };
   trSpanRef = el => { this.trSpanEl = el || null; if (el) Component.trText(el, this.trSpanSay(this.trView())); };
   trAtRef = el => { this.trAtEl = el || null; if (el) this.trHead(); };
@@ -3570,7 +3571,7 @@ class Component extends DCLogic {
   trSpanSay(v) { const s = v.b - v.a; return (s >= 60 ? Component.trTime(s, 1) : s >= 10 ? s.toFixed(0) + ' s' : s.toFixed(s >= 1 ? 1 : 2) + ' s') + ' across'; }
   trPaint() {
     const cv = this.trCv, mu = this.rlMu; if (!cv) return; const t0 = performance.now();
-    const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1, W = cv.clientWidth || 0, H = cv.clientHeight || 0; if (W < 2 || H < 2) return;
+    const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1, W = cv.clientWidth || 0, H = cv.clientHeight || 0; this.trWH = {w:W, h:H}; if (W < 2 || H < 2) return;   // read fresh here (rows change its height); the head reuses it per move
     const v = this.trView(), L = this.rlLen(this.rlS || []), sel = this.trSel;
     const key = [W, H, dpr, v.a.toFixed(5), v.b.toFixed(5), L.toFixed(3), mu ? mu.name + mu.state + (mu.P ? 1 : 0) + (mu.chs ? 1 : 0) + (mu.off || 0) : '-', sel ? sel.a + ',' + sel.b : '-', this.trRowsOn().map(r => r.id).join(), this.trBarOn ? this.trBarOn.n : 0, this.trFixV || 0, this.trTaps ? this.trTaps.t.length : 0, this.trTick ? this.trTick.i + ':' + this.trTick.t : '-'].join('|'); if (key === this.trKey) return this.trHead(); this.trKey = key;
     const Wp = Math.round(W * dpr), Hp = Math.round(H * dpr); if (cv.width !== Wp) cv.width = Wp; if (cv.height !== Hp) cv.height = Hp;
@@ -3741,9 +3742,9 @@ class Component extends DCLogic {
   }
   trBarStop(quiet) { const s = this.trBarSrc; if (s) try { s.stop(); } catch (x) {} this.trBarSrc = null; cancelAnimationFrame(this.trBarRaf); const was = !!this.trBarOn; this.trBarOn = null; this.trScrubT = null; if (was && !quiet) { this.trKey = null; this.trPaint(); } return was; }
   trHead() {
-    const el = this.trPh, cv = this.trCv; if (!el || !cv) return; const v = this.trView(), t = this.trScrubT != null ? this.trScrubT : (this.rlT || 0), W = cv.clientWidth || 0;
+    const el = this.trPh, cv = this.trCv; if (!el || !cv) return; const v = this.trView(), t = this.trScrubT != null ? this.trScrubT : (this.rlT || 0), W = (this.trWH || (this.trWH = {w:cv.clientWidth || 0, h:cv.clientHeight || 0})).w;
     if (this.rlPlaying && !this.trDrag && (t > v.b || t < v.a)) { const s = v.b - v.a; this.trV = Component.trPan(v, t - s * 0.1 - v.a, this.trFull()); return this.trPaint(); }
-    const on = t >= v.a && t <= v.b; el.style.display = on ? '' : 'none'; if (on) el.style.left = Math.round((t - v.a) / (v.b - v.a) * W) + 'px';
+    const on = t >= v.a && t <= v.b; el.style.display = on ? '' : 'none'; if (on) { const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1; el.style.transform = 'translateX(' + Math.round((t - v.a) / (v.b - v.a) * W * dpr) / dpr + 'px)'; }   // a transform, not left: no layout per scrub move
     const mu = this.rlMu; if (mu) Component.trText(this.trAtEl, 'song ' + Component.trTime(t + (mu.off || 0), 0.1) + (mu.dur ? ' of ' + Component.trTime(mu.dur, 1) : ''));
   }
   trZoomBy(f, at) { const v = this.trView(), t0 = performance.now(); this.trV = Component.trZoom(v, at == null ? Math.max(v.a, Math.min(v.b, this.rlT || 0)) : at, f, this.trFull()); this.trPaint(); this.trStat('zoom', performance.now() - t0); }
@@ -3788,12 +3789,12 @@ class Component extends DCLogic {
     this.zoomAim('song');
     if (e.button || !this.rlMu) return; const el = e.currentTarget; e.preventDefault(); this.trCtx(); if (this.trBarHit(e)) return; try { el.setPointerCapture(e.pointerId); } catch (x) {}
     if (this.trTickHit(e)) return;
-    this.trBarStop(); this.trWas = this.rlPlaying; if (this.rlPlaying) this.rlStop(); this.trDrag = true; this.trScrub(e);
+    this.trBarStop(); this.trWas = this.rlPlaying; if (this.rlPlaying) this.rlStop(); this.trDrag = true; this.trR = this.trCv ? this.trCv.getBoundingClientRect() : null; this.trScrub(e);   // the lane's box read once a drag, not per move
   };
   trMove = e => { if (this.trTick) return this.trTickMove(e); if (this.trDrag && !this.trRaw) this.trScrub(e); };
-  trUp = () => { if (this.trTick) return this.trTickUp(); if (!this.trDrag) return; this.trDrag = false; this.trScrubT = null;  this.trGrain(-1); this.rlShow(); this.rlUi(); if (this.trWas) this.rlPlay(); this.trWas = false; };
+  trUp = () => { if (this.trTick) return this.trTickUp(); if (!this.trDrag) return; this.trDrag = false; this.trR = null; this.trScrubT = null; this.trGrain(-1); this.rlShow(); this.rlUi(); if (this.trWas) this.rlPlay(); this.trWas = false; };
   trScrub(e) {
-    const h0 = performance.now(), cv = this.trCv, mu = this.rlMu; if (!cv || !mu) return; const r = cv.getBoundingClientRect(), v = this.trView(), t = v.a + Math.max(0, Math.min(1, (e.clientX - r.left) / Math.max(1, r.width))) * (v.b - v.a);
+    const h0 = performance.now(), cv = this.trCv, mu = this.rlMu; if (!cv || !mu) return; const r = (this.trDrag && this.trR) || cv.getBoundingClientRect(), v = this.trView(), t = v.a + Math.max(0, Math.min(1, (e.clientX - r.left) / Math.max(1, r.width))) * (v.b - v.a);
     this.trGrain(t + (mu.off || 0), e.timeStamp, h0); this.trScrubT = t; this.trHead();
     this.rlT = Math.max(0, Math.min(this.rlLen(this.rlS || []), t));
     // the picture follows a frame later; the page itself is drawn again only when the drag ends, so no move waits behind it
@@ -3820,7 +3821,7 @@ class Component extends DCLogic {
     const mu = this.rlMu, S = this.trStats || {paint:[], zoom:[], lat:[], work:[], wait:[], base:[], out:[]}, v = this.trCv ? this.trView() : null;
     const lanes = Array.from({length:this.rlLanes()}, (_, k) => ({name:this.rlLaneName(k), tr:{name:this.stmtSongOf(k) || '', song:(this.trSongObj(k) || {}).sha || (this.rlSongOf(k) || {}).sha || null}, here:!!this.rlSongOf(k), shots:this.rlLaneShots(k).map(x => ({id:x.id, at:Math.round(x.at * 1000) / 1000, len:Math.round(x.len * 1000) / 1000, pin:x.pin || 0, bars:x.bars || 0}))}));
     return {lane:this.rlLane || 0, lanes, undo:this.state.undo.length, at:this.trVals().trAt, on:!!this.trCv, song:mu ? {name:mu.name, state:mu.state, dur:mu.dur || 0, rate:mu.rate || 0, ch:mu.chs ? mu.chs.length : 0, peaks:!!mu.P, peaksMs:mu.peaksMs || 0, decodeMs:mu.decodeMs || 0, beatsMs:mu.beatsMs || 0, cached:!!mu.cached, cacheMs:mu.cacheMs || 0, decoded:!!mu.chs, openMs:mu.openMs == null ? null : mu.openMs, shaMs:mu.shaMs || 0, off:mu.off || 0} : null,
-      music:(g => { if (!g) return {gain:null, vol:this.rlAu ? this.rlAu.volume : null}; const A = new Float32Array(g.rlAn.fftSize); g.rlAn.getFloatTimeDomainData(A); let e = 0; for (const x of A) e += x * x; return {gain:g.gain.value, vol:this.rlAu.volume, rms:Math.sqrt(e / A.length), ctx:g.context.state}; })(this.rlAu && this.rlAu.rlG),
+      ...(lv => ({music:lv(this.rlAu), clip:lv(this.rlOn)}))(el => { const g = el && el.rlG; if (!g) return {gain:null, vol:el ? el.volume : null}; const A = new Float32Array(g.rlAn.fftSize); g.rlAn.getFloatTimeDomainData(A); let e = 0; for (const x of A) e += x * x; return {gain:g.gain.value, vol:el.volume, rms:Math.sqrt(e / A.length), ctx:g.context.state}; }),
       view:v, full:this.trCv ? this.trFull() : null, sel:this.trSel || null, fix:mu && (mu.song || mu).fix ? JSON.parse(JSON.stringify((mu.song || mu).fix)) : null, taps:this.trTaps ? this.trTaps.t.slice() : [], found:mu && mu.beats ? mu.beats.length : 0, snd:mu && (mu.song || mu).snd ? (sn => ({src:Component.trSndSrc(sn), beats:(Component.trFound(mu.song || mu) || []).length, bars:Component.trBarsOf(mu.song || mu).length, phrases:(sn.phrases || []).length, lufs:sn.lufs ? sn.lufs.short.length : 0, integrated:sn.lufs ? sn.lufs.integrated : null, ms:(mu.song || mu).sndMs || 0}))((mu.song || mu).snd) : null, sndErr:mu ? (mu.song || mu).sndErr || null : null, beats0:mu && mu.beats ? mu.beats.slice(0, 64) : [], sha:mu ? (mu.song || mu).sha || null : null, lay:this.trLay().L.map(r => ({id:r.id, y:r.y, h:r.h})), bar:this.trBarOn ? {...this.trBarOn} : null, rows:this.trRowsOn().map(r => r.id), t:this.rlT || 0, playing:!!this.rlPlaying, rate:this.rlRate || 1, stats:JSON.parse(JSON.stringify(S))};
   }
   trRowVals() {
