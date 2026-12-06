@@ -568,7 +568,7 @@ html :focus:not(:focus-visible){outline:none!important}
         </div>
         <div data-lumina="reel-strip" role="slider" tabindex="-1" aria-label="Position in the reel" onDragOver="{{ rlDragOver }}" onDrop="{{ rlDropIn }}" onPointerDown="{{ rlDown }}" onPointerMove="{{ rlMove }}" onPointerUp="{{ rlUp }}" onPointerCancel="{{ rlUp }}" onPointerEnter="{{ zBandIn }}" onPointerLeave="{{ zBandOut }}" style="flex:none;position:relative;height:{{ rlH }}px;touch-action:none;user-select:none;-webkit-user-select:none;outline:{{ zBandOl }};outline-offset:-1px;cursor:pointer">
           <canvas ref="{{ rlCvRef }}" data-lumina="reel-band" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"></canvas>
-          <div ref="{{ rlPhRef }}" data-lumina="reel-head" style="position:absolute;top:0;bottom:0;left:0;width:2px;margin-left:-1px;background:#EFECE6;pointer-events:none"></div>
+          <div ref="{{ rlPhRef }}" data-lumina="reel-head" style="position:absolute;top:0;bottom:0;left:0;width:2px;margin-left:-1px;background:#EFECE6;pointer-events:none;will-change:transform"></div>
         </div>
         <sc-if value="{{ trNone }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="track-none" onClick="{{ trNoneGo }}" style="flex:none;box-sizing:border-box;margin:0;font:inherit;-webkit-appearance:none;appearance:none;height:44px;border-radius:6px;border:1px dashed rgba(239,236,230,0.22);background:transparent;color:#9A958D;font-size:13px;cursor:pointer;text-align:left;padding:0 14px">{{ trNoneT }}</button></sc-if>
         <sc-if value="{{ trOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="reel-track" style="flex:none;display:flex;flex-direction:column;gap:6px;font-size:12px">
@@ -3311,7 +3311,7 @@ class Component extends DCLogic {
     if (Math.abs(v.currentTime - ct) > 0.03) { if (v.readyState >= 1) v.currentTime = ct; else v.addEventListener('loadedmetadata', () => { if (v.rlShot === s) v.currentTime = ct; }, {once:true}); }
     return true;
   }
-  rlFront(v) { if (this.edTwo) return; this.rlOn = v; for (const x of [this.rlVa, this.rlVb]) if (x) x.style.opacity = x === v && !this.rlGlOk ? '1' : '0'; }
+  rlFront(v) { if (this.edTwo) return; this.rlOn = v; for (const x of [this.rlVa, this.rlVb]) if (x) { const o = x === v && !this.rlGlOk ? '1' : '0'; if (x.style.opacity !== o) x.style.opacity = o; } }
   rlShow() {
     if (this.skCmp) return this.cmpShow();
     const S = this.rlS || (this.rlS = this.rlShots()); if (!S.length || !this.rlVa) return;
@@ -3327,7 +3327,8 @@ class Component extends DCLogic {
     const sel = this.trSel; if (sel && ((this.rlT || 0) < sel.a - 0.01 || (this.rlT || 0) >= sel.b - 0.05)) this.rlT = sel.a;
     this.rlShow(); const au = this.rlAu, mu = this.rlMu; this.rlPlaying = true; this.rlVol = this.rlVol || {m:Component.RL.music, c:1};
     const start = v => { v.muted = false; try { v.playbackRate = this.rlRate || 1; } catch (x) {} return Promise.resolve(v.play()).catch(() => {}); };
-    start(this.rlOn); if (au && mu) { au.currentTime = (this.rlT || 0) + (mu.off || 0); au.volume = this.rlVol.m; try { au.playbackRate = this.rlRate || 1; } catch (x) {} Promise.resolve(au.play()).catch(() => {}); }
+    const mg = au && mu ? this.rlMusicGain(au) : null; this.rlVol.mWant = null;
+    start(this.rlOn); if (au && mu) { au.currentTime = (this.rlT || 0) + (mu.off || 0); if (mg) { const ac = mg.context, n = ac.currentTime; if (ac.state === 'suspended') ac.resume(); mg.gain.cancelScheduledValues(n); mg.gain.setValueAtTime(this.rlVol.m, n); } else au.volume = this.rlVol.m; try { au.playbackRate = this.rlRate || 1; } catch (x) {} Promise.resolve(au.play()).catch(() => {}); }
     const tick = () => {
       if (!this.rlPlaying) return; const v = this.rlOn, s = v && v.rlShot; if (!s) return this.rlStop();
       const t = s.at + Math.max(0, v.currentTime - s.a); this.rlT = t;
@@ -3340,11 +3341,19 @@ class Component extends DCLogic {
       }
       const ct = (this.rlOn.rlShot || s).a + Math.max(0, t - (this.rlOn.rlShot || s).at), voice = this.rlVoice(this.rlOn.rlShot || s, ct), vol = this.rlVol;
       const want = {m:mu ? (voice ? Component.RL.duck : Component.RL.music) : 0, c:mu ? (voice ? 1 : 0.55) : 1};
-      vol.m += (want.m - vol.m) * 0.12; vol.c += (want.c - vol.c) * 0.12; if (au && mu) { au.volume = Math.max(0, Math.min(1, vol.m)); if (Math.abs(au.currentTime - (t + (mu.off || 0))) > 0.15) au.currentTime = t + (mu.off || 0); } this.rlOn.volume = Math.max(0, Math.min(1, vol.c));
+      vol.m += (want.m - vol.m) * 0.12; vol.c += (want.c - vol.c) * 0.12;
+      if (mg && vol.mWant !== want.m) { vol.mWant = want.m; mg.gain.setTargetAtTime(want.m, mg.context.currentTime, 0.015); }   // the duck glides on the audio clock (τ 15 ms), never a step a frame
+      if (au && mu) { if (!mg) au.volume = Math.max(0, Math.min(1, vol.m)); if (Math.abs(au.currentTime - (t + (mu.off || 0))) > 0.15) au.currentTime = t + (mu.off || 0); } this.rlOn.volume = Math.max(0, Math.min(1, vol.c));
       this.rlDraw(); this.rlHead(); const ms = performance.now(); if (ms - (this.rlUiAt || 0) > 200) { this.rlUiAt = ms; this.rlUi(); }
       this.rlRaf = requestAnimationFrame(tick);
     };
     cancelAnimationFrame(this.rlRaf); this.rlRaf = requestAnimationFrame(tick); this.rlUi();
+  }
+  // the Reel's music through a GainNode (once per element: createMediaElementSource takes it over), so ducking ramps on the
+  // audio clock instead of stepping the element's volume once a frame; null where there's no Web Audio (then au.volume)
+  rlMusicGain(au) {
+    const ac = this.trCtx(); if (!ac || !au) return null; if (au.rlG && au.rlG.context === ac) return au.rlG;
+    try { const n = ac.createMediaElementSource(au), g = ac.createGain(), an = ac.createAnalyser(); an.fftSize = 2048; n.connect(g); g.connect(ac.destination); g.connect(an); au.volume = 1; au.rlG = g; g.rlAn = an; return g; } catch (x) { return null; }
   }
   rlStop() { if (this.trTaps) setTimeout(() => this.trTapEnd(), 0); this.rlPlaying = false; cancelAnimationFrame(this.rlRaf); for (const v of [this.rlVa, this.rlVb]) if (v) try { v.pause(); } catch (x) {} if (this.rlAu) try { this.rlAu.pause(); } catch (x) {} this.rlUi(); }
   rlToggle = () => { this.rlTour = null; if (this.skCmp && !this.rlPlaying) return this.flash('Side by side holds the frame at the playhead · esc goes back to play', 2400); if (this.rlPlaying) return this.rlStop(); this.rlRate = 1; this.rlPlay(); };
@@ -3459,7 +3468,7 @@ class Component extends DCLogic {
   };
   rlPaint() {
     const cv = this.rlCv, S = this.rlS || (this.rlS = this.rlShots()); if (!cv) return;
-    const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1, W = cv.clientWidth || 0, H = cv.clientHeight || 0; if (W < 2 || H < 2) return;
+    const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1, W = cv.clientWidth || 0, H = cv.clientHeight || 0; this.rlCvW = W; if (W < 2 || H < 2) return;
     const n = this.rlLanes(), on = this.rlLane, hi = this.rlHi = S.length ? this.rlIdx(S, (this.rlT || 0) + 0.02) : -1, span = this.rlSpan(), lay = this.rlLay = Component.cutLay(n, on);
     const vw = this.rlViewOf(span), mu = this.rlMu, key = [W, H, dpr, n, on, this.cutVer || 0, on > 0 ? hi : -1, S.length, span.toFixed(3), vw.t0.toFixed(4), vw.L.toFixed(4), mu ? mu.state + mu.name : '-', this.rlSnapOn(), this.songV || 0, Array.from({length:n}, (_, k) => this.stmtSongOf(k) || '-').join()].join('|'); if (key === this.rlKey) return; this.rlKey = key;
     cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); const g = cv.getContext('2d'); if (!g) return; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
@@ -3486,9 +3495,9 @@ class Component extends DCLogic {
     if (mu && mu.beats) { g.fillStyle = 'rgba(239,236,230,0.10)'; g.fillRect(0, by, W, 16); mu.beats.forEach((b, i) => { const t = b - (mu.off || 0); if (t < 0 || t > L) return; const x = Math.round(X(t)); g.fillStyle = i % 4 ? 'rgba(239,236,230,0.35)' : '#B8B3AB'; g.fillRect(x, i % 4 ? by + 6 : by + 2, 1, i % 4 ? 6 : 12); }); }
     this.rlHead();
   }
-  rlHead() { const el = this.rlPh, cv = this.rlCv, S = this.rlS || []; if (!el || !cv) return; if (this.rlLane > 0 && S.length && this.rlIdx(S, (this.rlT || 0) + 0.02) !== this.rlHi) return this.rlPaint(); const L = this.rlSpanL || this.rlLen(S), T0 = this.rlT0v || 0, W = cv.clientWidth || 0, dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1, f = L ? ((this.rlT || 0) - T0) / L : 0;
+  rlHead() { const el = this.rlPh, cv = this.rlCv, S = this.rlS || []; if (!el || !cv) return; if (this.rlLane > 0 && S.length && this.rlIdx(S, (this.rlT || 0) + 0.02) !== this.rlHi) return this.rlPaint(); const L = this.rlSpanL || this.rlLen(S), T0 = this.rlT0v || 0, W = this.rlCvW || cv.clientWidth || 0, dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1, f = L ? ((this.rlT || 0) - T0) / L : 0;
     if (this.rlPlaying && !this.rlTurning && (this.rlZ || 1) > 1 && ((f > 0.92 && T0 < (this.rlSpanAll || 0) - L - 1e-6) || f < 0)) { this.rlTurning = true; try { this.rlPanTo((this.rlT || 0) - L * 0.1); } finally { this.rlTurning = false; } return; }   // playing past the view: the band turns the page
-    el.style.display = f < -0.001 || f > 1.001 ? 'none' : ''; el.style.left = Math.round(Math.max(0, Math.min(1, f)) * W * dpr) / dpr + 'px'; this.trHead(); }
+    const dsp = f < -0.001 || f > 1.001 ? 'none' : '', tf = 'translateX(' + Math.round(Math.max(0, Math.min(1, f)) * W * dpr) / dpr + 'px)'; if (el.style.display !== dsp) el.style.display = dsp; if (el.style.transform !== tf) el.style.transform = tf; this.trHead(); }
   // Sound tracks (docs/video/TRACKS.md, 2026-12-04): the music under the lane on show, wide like Audacity, on the reel's
   // own playhead. A peak pyramid is built once when the song is decoded (min and max per 256 samples a channel, then ×4 a
   // level), so any zoom draws from the level nearest one bin a pixel; a drag on it plays the sound under the pointer
@@ -3723,7 +3732,7 @@ class Component extends DCLogic {
   trBarPlay(bar) {
     const mu = this.rlMu, ab = mu && mu.ab, ac = this.trCtx(); if (!ab || !ac) return; if (ac.state === 'suspended') ac.resume(); this.trBarStop(true); if (this.rlPlaying) this.rlStop();
     const src = ac.createBufferSource(), g = ac.createGain(), t0 = ac.currentTime + 0.005, d = Math.max(0.05, bar.b - bar.a), lvl = Component.RL.music; src.buffer = ab; src.connect(g); g.connect(ac.destination);
-    g.gain.setValueAtTime(lvl, t0); g.gain.setValueAtTime(lvl, t0 + d - 0.01); g.gain.linearRampToValueAtTime(0, t0 + d); src.start(t0, Math.max(0, bar.a), d);
+    g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(lvl, t0 + 0.012); g.gain.setValueAtTime(lvl, t0 + d - 0.01); g.gain.linearRampToValueAtTime(0, t0 + d); src.start(t0, Math.max(0, bar.a), d);   // in over 12 ms, out over 10: no click
     this.trBarOn = bar; this.trBarSrc = src; this.trKey = null; this.trPaint(); const off = mu.off || 0;
     const tick = () => { if (this.trBarOn !== bar) return; const s = bar.a + Math.max(0, ac.currentTime - t0); if (s >= bar.b) return this.trBarStop(); this.trScrubT = s - off; this.trHead(); this.trBarRaf = requestAnimationFrame(tick); };
     this.trBarRaf = requestAnimationFrame(tick); this.flash('Bar ' + bar.n + ' · ' + Component.trTime(bar.a, 0.1) + ' to ' + Component.trTime(bar.b, 0.1) + ' of the song', 1600);
@@ -3769,7 +3778,7 @@ class Component extends DCLogic {
     const t0 = ac.currentTime, d = Component.TR.grain, p = this.trSrc; if (p) { try { p.g.gain.cancelScheduledValues(t0); p.g.gain.setTargetAtTime(0, t0, 0.004); p.src.stop(t0 + 0.02); } catch (x) {} this.trSrc = null; }
     if (!(s >= 0 && s < ab.duration)) return;
     const src = ac.createBufferSource(), g = ac.createGain(), lvl = Component.RL.music; src.buffer = ab; src.connect(g); g.connect(ac.destination);
-    g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(lvl, t0 + 0.004); g.gain.setValueAtTime(lvl, t0 + d - 0.012); g.gain.linearRampToValueAtTime(0, t0 + d);
+    g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(lvl, t0 + 0.01); g.gain.setValueAtTime(lvl, t0 + d - 0.012);   // a 60 ms grain: in over 10 ms, out over 12 g.gain.linearRampToValueAtTime(0, t0 + d);
     src.start(t0, s, d); this.trSrc = {src, g};
     if (ts != null) { const n = performance.now(); this.trStat('lat', n - ts); if (h0 != null) { this.trStat('work', n - h0); this.trStat('wait', h0 - ts); } this.trStat('base', (ac.baseLatency || 0) * 1000); this.trStat('out', (ac.outputLatency || 0) * 1000); }
   }
@@ -3809,6 +3818,7 @@ class Component extends DCLogic {
     const mu = this.rlMu, S = this.trStats || {paint:[], zoom:[], lat:[], work:[], wait:[], base:[], out:[]}, v = this.trCv ? this.trView() : null;
     const lanes = Array.from({length:this.rlLanes()}, (_, k) => ({name:this.rlLaneName(k), tr:{name:this.stmtSongOf(k) || '', song:(this.trSongObj(k) || {}).sha || (this.rlSongOf(k) || {}).sha || null}, here:!!this.rlSongOf(k), shots:this.rlLaneShots(k).map(x => ({id:x.id, at:Math.round(x.at * 1000) / 1000, len:Math.round(x.len * 1000) / 1000, pin:x.pin || 0, bars:x.bars || 0}))}));
     return {lane:this.rlLane || 0, lanes, undo:this.state.undo.length, at:this.trVals().trAt, on:!!this.trCv, song:mu ? {name:mu.name, state:mu.state, dur:mu.dur || 0, rate:mu.rate || 0, ch:mu.chs ? mu.chs.length : 0, peaks:!!mu.P, peaksMs:mu.peaksMs || 0, decodeMs:mu.decodeMs || 0, beatsMs:mu.beatsMs || 0, cached:!!mu.cached, cacheMs:mu.cacheMs || 0, decoded:!!mu.chs, openMs:mu.openMs == null ? null : mu.openMs, shaMs:mu.shaMs || 0, off:mu.off || 0} : null,
+      music:(g => { if (!g) return {gain:null, vol:this.rlAu ? this.rlAu.volume : null}; const A = new Float32Array(g.rlAn.fftSize); g.rlAn.getFloatTimeDomainData(A); let e = 0; for (const x of A) e += x * x; return {gain:g.gain.value, vol:this.rlAu.volume, rms:Math.sqrt(e / A.length), ctx:g.context.state}; })(this.rlAu && this.rlAu.rlG),
       view:v, full:this.trCv ? this.trFull() : null, sel:this.trSel || null, fix:mu && (mu.song || mu).fix ? JSON.parse(JSON.stringify((mu.song || mu).fix)) : null, taps:this.trTaps ? this.trTaps.t.slice() : [], found:mu && mu.beats ? mu.beats.length : 0, snd:mu && (mu.song || mu).snd ? (sn => ({src:Component.trSndSrc(sn), beats:(Component.trFound(mu.song || mu) || []).length, bars:Component.trBarsOf(mu.song || mu).length, phrases:(sn.phrases || []).length, lufs:sn.lufs ? sn.lufs.short.length : 0, integrated:sn.lufs ? sn.lufs.integrated : null, ms:(mu.song || mu).sndMs || 0}))((mu.song || mu).snd) : null, sndErr:mu ? (mu.song || mu).sndErr || null : null, beats0:mu && mu.beats ? mu.beats.slice(0, 64) : [], sha:mu ? (mu.song || mu).sha || null : null, lay:this.trLay().L.map(r => ({id:r.id, y:r.y, h:r.h})), bar:this.trBarOn ? {...this.trBarOn} : null, rows:this.trRowsOn().map(r => r.id), t:this.rlT || 0, playing:!!this.rlPlaying, rate:this.rlRate || 1, stats:JSON.parse(JSON.stringify(S))};
   }
   trRowVals() {
@@ -3830,7 +3840,7 @@ class Component extends DCLogic {
   rlDown = e => {
     this.zoomAim('band');
     if (e.button) return; if (this.tlPrev) this.tlDrop(); const el = e.currentTarget, r0 = el.getBoundingClientRect(), x = e.clientX - r0.left + (this.rlX0 || 0), y = e.clientY - r0.top;
-    const seek = ev => { const r = el.getBoundingClientRect(), L = this.rlSpanL || this.rlLen(this.rlS || []); this.rlSeek((this.rlT0v || 0) + Math.max(0, Math.min(1, (ev.clientX - r.left) / Math.max(1, r.width))) * L); };
+    const seek = ev => { const r = r0, L = this.rlSpanL || this.rlLen(this.rlS || []); this.rlSeek((this.rlT0v || 0) + Math.max(0, Math.min(1, (ev.clientX - r.left) / Math.max(1, r.width))) * L); };
     e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch (x) {}
     const lay = this.rlLay, k = lay && this.rlLanes() > 1 ? Component.cutHit(lay, y) : 0, lr = lay && lay.L[k];
     // on the lane on show, inside its height: where the pointer went down decides the edit (a click without a drag seeks)
