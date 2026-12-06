@@ -126,10 +126,13 @@ d = await dbg();
 ok(d.sel && d.sel.b - d.sel.a > 0.3 && Math.abs(d.sel.a - a0) < 0.05, 'I then O: a loop on the track (' + JSON.stringify(d.sel) + ')');
 ok(await has('[data-lumina="track-sel"]'), 'the loop is said in the track’s bar');
 const sel = d.sel; await p.keyboard.press('Space');
-let seen = [], wrapped = false; for (let k = 0; k < 40; k++) { await p.waitForTimeout(100); const x = await dbg(); seen.push(x.t); if (k > 0 && x.t < seen[k - 1] - 0.2) wrapped = true; }
+let seen = [], wrapped = false, mus = []; for (let k = 0; k < 40; k++) { await p.waitForTimeout(100); const x = await dbg(); seen.push(x.t); mus.push(x.music); if (k > 0 && x.t < seen[k - 1] - 0.2) wrapped = true; }
 await p.keyboard.press('Space'); await p.waitForTimeout(150);
 ok(seen.every(t => t >= sel.a - 0.05 && t <= sel.b + 0.1), 'Space plays inside the loop only (' + Math.min(...seen).toFixed(2) + ' … ' + Math.max(...seen).toFixed(2) + ')');
 ok(wrapped || sel.b - sel.a > 3.5, 'and round again at its end');
+{ // the music plays through its GainNode (the duck ramps on the audio clock, not the element's volume once a frame)
+  const m = mus.filter(x => x && x.gain != null), peak = Math.max(0, ...m.map(x => x.rms));
+  ok(m.length >= 30 && m.every(x => x.vol === 1 && x.gain > 0.2 && x.gain <= 1 && x.ctx === 'running') && peak > 0.01, 'the music plays through a gain node, the element at full volume (gain ' + (m.length ? m[m.length - 1].gain.toFixed(2) : '-') + ', level peak ' + peak.toFixed(3) + ')'); }
 await p.keyboard.press('Escape'); await p.waitForTimeout(200);
 ok(!(await dbg()).sel && await has('[data-lumina="reel"]'), 'esc clears the loop and stays on the Reel');
 // J / L
