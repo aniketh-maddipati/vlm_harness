@@ -25,6 +25,58 @@ Video's grade panel uses it as it is. Nothing gets a second slider, a second fee
 4. **Drag gain.** One full drag across the track covers the range people use (measured from the T7 clips and Uday's grade, not the whole numeric range). The outer ends stay reachable by typing or by ⌥ plus more drag.
 5. **Keys step by the measured step** (one just-noticeable step), not by a fixed 1 or 0.05. Nothing to learn.
 
+## Calibration v2 (2026-12-06): every slider, measured through what draws it
+- **Two pages, two maths, one method.** Skim draws a clip's look with its own maths (the page's LOOK block: `lkSl3`, `lkPx`,
+  which the shader `LK_FS` follows); Edit draws through `LookPipeline`. So Skim's sliders are measured by running the page's
+  own block on clip frames (`Tools/videoeval/sliders/skim_px.mjs`), Edit's with `lookmath` through the camera profile on
+  the owner's ARW linear decodes. v1 had measured both on the app's look stages over video, which is not what Skim draws.
+- **Every slider either page shows**: Skim's Temperature, Tint, Light, Curve, Mixer (8 × H/S/L); Edit's Light, Balance, Curve, Mixer (8 × H/S/L),
+  Vignette and its four shape sliders, Sharpening, and the masks' Vibrance and Clarity. A mask's sliders are the same keys,
+  so they take the same track (checked on the region, through each page's mask path).
+- **Per base.** One curve holds across S-Log3, HLG and Rec.709 when no eighth of the track moves them more than 1.5× apart
+  (relative to each one's own mean); where it doesn't, the slider carries per-base curves and Skim picks by the clip's
+  detected base, as its preview draws it (S-Log3 through the table, HLG / S-Log2 through the log filter, else as shot).
+- **In context.** Each slider is measured at rest and with Exposure +1, Exposure −1 and Contrast +30 (Saturation +30 when
+  the context is the slider itself; the vignette's shape sliders under a −50 and a +50 vignette); the curve is fitted on
+  all four together, and the table reports the worst of them.
+- **Held out.** Curves are fitted on some clips and photos and scored on others: Skim on clips it never saw (the one HLG
+  clip by alternate frames), Edit fitted on portraits + the sweep and scored on Death Valley.
+- **Not sliders** (`calibration.json` `notSliders`): Steady is a three-way switch; neither page has an audio gain or fade
+  control; Edit's crop angle is a drawn line and ←/→ at 0.1° a press, already even in degrees. Skim's grade controls
+  (wheels, per-zone Luminance, Blending, Balance) belong to the colour-grading session (its maths moves to Oklab), which
+  writes their entries.
+- **One generator, both pages**: `python3 Scripts/slider_calibration.py` writes `static CAL` into Edit v23 and
+  `static GS_CAL` into Skim v3 from `calibration.json`; `--check` fails when either differs.
+  `node --test Tests/web/slider-cal.test.mjs` runs both pages' own `cal(k)` on every slider they show.
+- **Adopted only where it is more even.** A slider takes its v2 curve only when, on the held-out set, its worst context
+  is at least as even as today's track and it adds no dead end or jump; otherwise today's track stays (Skim: v1's curve,
+  Edit: straight). Rest is pinned exactly even when it falls between measured values (Sharpening's 40).
+
+### Results (2026-12-06, held out; max/min of ΔE2000 per track distance, worst of the four contexts; 1 = even)
+Full table: `~/LuminaEvidence/videoeval/sliders/2026-12-06/cal2-table.md` (numbers only).
+
+| page | sliders | median | worst | jumps | dead ends | v2 adopted / kept |
+|---|---|---|---|---|---|---|
+| Skim (× 3 bases) | 37 | 1.45 → 1.31 | 46.5 → 12.8 | 15 → 0 | 25 → 0 | 31 / 6 (wh, cDark, cMid, mix.red.h, mix.aqua.s, mix.aqua.l) |
+| Edit (ARW) | 44 | 1.50 → 1.32 | 11.3 → 4.2 | 5 → 0 | 0 → 0 | 35 / 9 (con, vHl, hue_red, hue_blue, hue_magenta, sat_purple, sat_magenta, lum_red, lum_green) |
+
+- Largest gains: Skim Blacks 15.5 → 1.9, Saturation red 46.5 → 12.8, green 14.1 → 8.6, Vibrance 9.3 → 5.7; Edit Exposure
+  11.3 → 4.2 (its ends clip: what is left), Blacks 10.3 → 2.1, Roundness 6.9 → 1.4, Tint 3.5 → 1.6.
+- **Per base** (one curve did not hold): Skim Exposure, Blacks, and Saturation for red, orange, yellow, green, blue, purple
+  and magenta. The worst numbers left are HLG's: one clip, held out by alternate frames, where those hues barely
+  appear, so they are noise-limited.
+- **v1 measured the wrong maths** (its curves came from the app's look stages over video, not Skim's LOOK block): the
+  Skim sliders whose v2 track moves a value by ≥ 3 % of the track are Exposure (0.04), Blacks (0.15) and Saturation for
+  red (0.22), orange (0.04), yellow (0.04), green (0.07), blue (0.09) and purple (0.08). The rest moved < 3 %.
+- **Masks**: Edit's local sliders on a subject and a sky region, straight → v2: Exposure 4.2 → 1.3–1.6 (sky 6.1 → 3.2),
+  Blacks 8.1–9.1 → 1.8–1.9, Vibrance 3.6–3.9 → 2.6–2.8, Saturation 2.3 → 1.6. Layer opacity (`mAmt`) stays straight:
+  1.04–1.70 depending on the layer's look.
+- **Skim page vs the app's look, same values** (median / p95 ΔE2000, `cal2-copies.json`): S-Log3 0.45 / 1.17 at rest,
+  0.5–1.7 per slider, 2.2 / 3.2 combined; Rec.709 0.0 at rest, 2.1–2.9 for Exposure ±1 and Shadows +50, 3.3 / 7.8
+  combined; HLG 10.5 at rest (Skim's generic log filter, not an HLG decode). The two copies are not one maths yet.
+- Not measured: the owner's mehendi set (on the T7, not mounted); Edit is fitted on portraits + the sweep and scored
+  on Death Valley.
+
 ## Video panel, the additions (all visible, nothing behind a held key)
 - **Applies to:** `This shot · Range · All shots`, a three-part control above the sliders. It picks the layer the sliders write.
 - **Base line:** read only, e.g. `S-Log3 → working`, with its own on/off for comparing.

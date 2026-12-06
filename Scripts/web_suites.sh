@@ -101,13 +101,14 @@ touches() {
     */lumina-canvas.js|*/lumina-motion.js) names_where "$CANVAS_RE" ;;
     */lumina-ask.js)                    names_where "$ASK_RE" ;;
     */"Lumina Sets v12.dc.html")        names_where "$STILLS_RE" ;;
-    */"Lumina Edit v23.dc.html")        names_where "$EDIT_RE" ;;
+    */"Lumina Edit v23.dc.html")        names_where "$EDIT_RE"; echo slider-cal.test ;;
     */lumina-core-v4.js|*/lumina-v4-data.js|*/lumina-measure.js) names_where "$STILLS_RE"; echo lumina-core-v4.test ;;
     */support.js)                       names_where "$STILLS_RE"; names_where "$SKIM_RE" ;;
     */lumina-selftest.js)               echo selftest ;;
     */plumbing.js)                      names_where "$PLUMB_RE" ;;
     */lumina-cut.js|*/lumina-cut.cases.json|*/lumina-cut.test.mjs|Lumina/Sets/Video/CutStatement.swift) echo lumina-cut.test ;;
-    design/handoff/lumina-skim/*|*/"Lumina Skim v3.dc.html"|*/lumina-video-*.js) names_where "$SKIM_RE" ;;
+    design/handoff/lumina-skim/*|*/"Lumina Skim v3.dc.html"|*/lumina-video-*.js) names_where "$SKIM_RE"; echo slider-cal.test ;;
+    Scripts/slider_calibration.py|Tools/videoeval/sliders/calibration.json) echo slider-cal.test ;;
     design/handoff/lumina-ingest/*|*/lumina-ingest-*.js|*/"Lumina Ingest v1.html") names_where '^ingest-' ;;
     design/handoff/lumina-cull/*.test.mjs) echo "${b%.mjs}" ;;
     Lumina/Sets/SetsTourRunner.swift)   echo stills-tour ;;
