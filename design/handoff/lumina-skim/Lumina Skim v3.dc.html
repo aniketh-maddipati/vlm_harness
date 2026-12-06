@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <script src="./lumina-cut.js"></script>
 <script src="./lumina-video-ask.js"></script>
+<script src="./lumina-motion.js"></script>
 <script src="./support.js"></script>
 </head>
 <body>
@@ -99,19 +100,13 @@ a{color:#EFECE6}a:hover{color:#B8B3AB}
 @keyframes lmRowOut{to{opacity:0;transform:translateY(-4px)}}
 @keyframes lmPop{from{opacity:0;transform:scale(0.92)}to{opacity:1;transform:none}}
 @keyframes lmPopOut{to{opacity:0;transform:scale(0.95)}}
-/* Physics (LOCAL-CHANGES 269): what opens settles like a spring, sampled from a damped spring (damping 0.8, response 0.32 s;
-   the menu 0.72 / 0.38 s, a little more give), so it overshoots a hair and comes to rest instead of stopping dead. What
-   closes falls away quickly and does not bounce. A switch's knob, a chevron and a pressed control spring the same way.
-   Where linear() easing is missing the old curves stay. */
-@supports (animation-timing-function:linear(0,1)){
-  @media (prefers-reduced-motion:no-preference){
-    [data-lumina=ws-options],[data-lumina=export-summary],[data-lumina=ex-preview-text],[data-lumina=ws-led-text],[data-lumina=ex-details],[data-lumina=ws-new],[data-lumina=ws-plan],[data-lumina=memory],[data-lumina=storage-rows],[data-lumina=progress],[data-lumina=ws-find-list]{animation-duration:400ms!important;animation-timing-function:linear(0,0.0351,0.1203,0.2315,0.3521,0.4706,0.5801,0.6768,0.7591,0.8268,0.881,0.923,0.9546,0.9776,0.9936,1.0041,1.0105,1.0139,1.0151,1.0149,1.0138,1.0122,1.0104,1.0086,1.0068,1.0053,1.004,1.0029,1)!important}
-    [data-lumina=ws-menu]{animation:lmPop 450ms linear(0,0.0314,0.11,0.216,0.3343,0.4542,0.5679,0.6708,0.7603,0.8353,0.896,0.9435,0.9791,1.0046,1.0216,1.032,1.0371,1.0384,1.037,1.0339,1.0298,1.0252,1.0206,1.0163,1.0124,1.009,1.0061,1.0038,1) backwards}
-    [data-rot]{transition:transform 400ms linear(0,0.0351,0.1203,0.2315,0.3521,0.4706,0.5801,0.6768,0.7591,0.8268,0.881,0.923,0.9546,0.9776,0.9936,1.0041,1.0105,1.0139,1.0151,1.0149,1.0138,1.0122,1.0104,1.0086,1.0068,1.0053,1.004,1.0029,1)!important}
-    [data-knob]{transition:left 400ms linear(0,0.0314,0.11,0.216,0.3343,0.4542,0.5679,0.6708,0.7603,0.8353,0.896,0.9435,0.9791,1.0046,1.0216,1.032,1.0371,1.0384,1.037,1.0339,1.0298,1.0252,1.0206,1.0163,1.0124,1.009,1.0061,1.0038,1)!important}
-    [data-press]{transition:transform 400ms linear(0,0.0314,0.11,0.216,0.3343,0.4542,0.5679,0.6708,0.7603,0.8353,0.896,0.9435,0.9791,1.0046,1.0216,1.032,1.0371,1.0384,1.037,1.0339,1.0298,1.0252,1.0206,1.0163,1.0124,1.009,1.0061,1.0038,1)!important}
-    [data-press]:active{transform:scale(0.97);transition:transform 90ms ease-out!important}
-  }
+/* Motion (docs/motion/MOTION.md): what opens, turns or is pressed eases on the tokens, one curve; the springs that were
+   here (400–450 ms) are past the 120–250 ms the owner set. */
+@media (prefers-reduced-motion:no-preference){
+  [data-lumina=ws-menu]{animation:lmPop var(--t2) var(--ease) backwards}
+  [data-rot]{transition:transform var(--t2) var(--ease)!important}
+  [data-press]{transition:transform var(--t2) var(--ease)!important}
+  [data-press]:active{transform:scale(0.97);transition:transform var(--t1) var(--ease)!important}
 }
 /* The strip above the Viewer (LOCAL-CHANGES 273): a frame under the pointer lifts out of the strip and grows over the
    picture on a spring, so it can be read without the strip taking height from the picture. Reduce motion: it only lights. */
@@ -126,11 +121,6 @@ a{color:#EFECE6}a:hover{color:#B8B3AB}
   [data-lumina=furled-takes] button[data-strip]:hover{transform:translateY(-3px) scale(1.6)}
   [data-lumina=furled-takes] button[data-strip]:active{transform:translateY(-3px) scale(1.5);transition-duration:90ms}
 }
-@supports (transition-timing-function:linear(0,1)){
-  @media (hover:hover) and (prefers-reduced-motion:no-preference){
-    [data-lumina=furled-takes] button[data-strip]{transition:transform 450ms linear(0,0.0314,0.11,0.216,0.3343,0.4542,0.5679,0.6708,0.7603,0.8353,0.896,0.9435,0.9791,1.0046,1.0216,1.032,1.0371,1.0384,1.037,1.0339,1.0298,1.0252,1.0206,1.0163,1.0124,1.009,1.0061,1.0038,1)}
-  }
-}
 /* Fetching (LOCAL-CHANGES 268): a line runs along the top of the list while a folder is read or a search runs, a folder being
    read shimmers, the search's dots bounce, and a folder found and shown in the list glows once. */
 @keyframes lmBar{0%{transform:translateX(-100%)}100%{transform:translateX(290%)}}
@@ -139,25 +129,25 @@ a{color:#EFECE6}a:hover{color:#B8B3AB}
 @keyframes lmFlash{0%{box-shadow:inset 0 0 0 1.5px #FFD27A;background-color:rgba(255,210,122,0.28)}100%{box-shadow:inset 0 0 0 1.5px rgba(255,210,122,0);background-color:rgba(255,210,122,0.1)}}
 [data-lumina=ws-row][data-loading=true]{position:relative}
 [data-lumina=ws-row][data-loading=true]::after{content:'';position:absolute;top:5px;bottom:5px;left:var(--lm-pad,22px);width:min(220px,50%);border-radius:4px;background:linear-gradient(90deg,rgba(239,236,230,0.03) 25%,rgba(239,236,230,0.12) 50%,rgba(239,236,230,0.03) 75%);background-size:200% 100%;animation:lmShimmer 1.1s linear infinite;pointer-events:none}
-[data-lumina=ws-find-list]{animation:lmDrop 150ms cubic-bezier(0.2,0.8,0.2,1) backwards;transform-origin:top left}
+[data-lumina=ws-find-list]{animation:lmDrop var(--t1) var(--ease) backwards;transform-origin:top left}
 @media (prefers-reduced-motion:reduce){
   [data-lumina=ws-load] span,[data-lumina=ws-find-dots] span{animation:breathe 1.6s ease-in-out infinite!important;transform:none!important}
   [data-lumina=ws-row][data-loading=true]::after,[data-lumina=ws-find-list]{animation:none}
 }
 @media (prefers-reduced-motion:no-preference){
-  [data-lumina=ws-options],[data-lumina=export-summary],[data-lumina=ex-preview-text],[data-lumina=ws-led-text],[data-lumina=ex-details],[data-lumina=ws-new],[data-lumina=ws-plan]{animation:lmFoldIn 160ms cubic-bezier(0.2,0.8,0.2,1) backwards}
-  [data-lumina=memory]{transform-origin:top right;animation:lmDrop 170ms cubic-bezier(0.2,0.8,0.2,1) backwards}
-  [data-lumina=storage-rows]{transform-origin:bottom right;animation:lmRise 170ms cubic-bezier(0.2,0.8,0.2,1) backwards}
-  [data-lumina=progress]{animation:lmSlide 200ms cubic-bezier(0.2,0.8,0.2,1) backwards}
-  [data-lumina=session]{animation:fade 180ms ease-out backwards;transition:background-color 120ms ease-out}
+  [data-lumina=ws-options],[data-lumina=export-summary],[data-lumina=ex-preview-text],[data-lumina=ws-led-text],[data-lumina=ex-details],[data-lumina=ws-new],[data-lumina=ws-plan]{animation:lmFoldIn var(--t2) var(--ease) backwards}
+  [data-lumina=memory]{transform-origin:top right;animation:lmDrop var(--t2) var(--ease) backwards}
+  [data-lumina=storage-rows]{transform-origin:bottom right;animation:lmRise var(--t2) var(--ease) backwards}
+  [data-lumina=progress]{animation:lmSlide var(--t2) var(--ease) backwards}
+  [data-lumina=session]{animation:fade var(--t2) var(--ease) backwards;transition:background-color 120ms ease-out}
   [data-lumina=session][data-level="2"] [data-lumina=session-dot]{animation:breathe 1.2s ease-in-out infinite;will-change:opacity}
   [data-lumina=session-dot]{transition:background-color 200ms ease-out}
   [data-lumina=session-fill],[data-lumina=session-bar]{transition:width 320ms cubic-bezier(0.2,0.8,0.2,1),background-color 200ms ease-out}
   [data-lumina=session-free]{transition:background-color 120ms ease-out,color 200ms ease-out}
-  [data-held]{animation:fade 200ms ease-out backwards}
+  [data-held]{animation:fade var(--t2) var(--ease) backwards}
   [data-lumina=session-fig]{transition:color 200ms ease-out}
-  [data-lumina=session-said]:not(:empty){animation:fade 200ms ease-out}
-  [data-rot]{transition:transform 180ms cubic-bezier(0.2,0.8,0.2,1)!important}
+  [data-lumina=session-said]:not(:empty){animation:fade var(--t2) var(--ease)}
+  [data-rot]{transition:transform var(--t2) var(--ease)!important}
 }
 [data-lumina=nav-back]:active,[data-well]:active{transform:scale(0.95)}
 input[type=range]{accent-color:#B8B3AB}
@@ -264,9 +254,8 @@ html:not([data-full]) [data-lumina=dock] :is([data-bucket=maybe],[data-bucket=cu
 html :focus:not(:focus-visible){outline:none!important}
 /* Motion: three durations, one easing. Opening plays at --t2, the strip's lift too; no springs. */
 @media (prefers-reduced-motion:no-preference){
-  [data-lumina=sides-pill],[data-lumina=steps]>div:first-child{transition:transform var(--t2) var(--ease)!important}
   [data-lumina=ws-options],[data-lumina=export-summary],[data-lumina=ex-preview-text],[data-lumina=ws-led-text],[data-lumina=ex-details],[data-lumina=ws-new],[data-lumina=ws-plan],[data-lumina=memory],[data-lumina=storage-rows],[data-lumina=progress],[data-lumina=ws-find-list],[data-lumina=ws-menu]{animation-duration:var(--t2)!important;animation-timing-function:var(--ease)!important}
-  [data-rot],[data-knob],[data-press]{transition-duration:var(--t2)!important;transition-timing-function:var(--ease)!important}
+  [data-rot],[data-press]{transition-duration:var(--t2)!important;transition-timing-function:var(--ease)!important}
   [data-press]:active{transition-duration:var(--t1)!important}
   html body [data-lumina=furled-takes] button[data-strip]{transition:transform var(--t2) var(--ease)!important}
   /* fade and rise were named inline but never defined: a notice, a dialog or a card now comes in at --t1 / --t2. */
@@ -286,14 +275,14 @@ html :focus:not(:focus-visible){outline:none!important}
 </helmet>
 <div data-screen-label="Skim" data-view="{{ viewName }}" style="position:relative;height:100vh;display:flex;flex-direction:column;overflow:hidden;background:#1E1D1B;color:#EFECE6;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Helvetica Neue',sans-serif;font-variant-numeric:tabular-nums;font-size:12px;user-select:none;-webkit-user-select:none">
   <sc-if value="{{ exAskOn }}" hint-placeholder-val="{{ false }}">
-    <div data-lumina="ex-ask" role="status" style="position:fixed;left:50%;top:{{ exAskTop }};transform:translateX(-50%);z-index:2147483645;display:flex;align-items:center;gap:12px;padding:8px 8px 8px 16px;border-radius:12px;background:#33312E;color:#EFECE6;box-shadow:0 8px 28px rgba(0,0,0,0.45),inset 0 0 0 1px rgba(255,210,122,0.4);font-size:13px;white-space:nowrap;animation:lmFoldIn 220ms ease-out">
+    <div data-lumina="ex-ask" role="status" style="position:fixed;left:50%;top:{{ exAskTop }};transform:translateX(-50%);z-index:2147483645;display:flex;align-items:center;gap:12px;padding:8px 8px 8px 16px;border-radius:12px;background:#33312E;color:#EFECE6;box-shadow:0 8px 28px rgba(0,0,0,0.45),inset 0 0 0 1px rgba(255,210,122,0.4);font-size:13px;white-space:nowrap;animation:lmFoldIn var(--t3) var(--ease)">
       <span>{{ exAskT }}</span>
       <button type="button" data-lumina="ex-ask-go" onClick="{{ exAskGo }}" style="box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;min-height:28px;padding:5px 12px;border-radius:8px;background:#FFD27A;color:#1E1D1B;font-weight:800;cursor:pointer;display:flex;align-items:center;gap:6px" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Go to Export <span data-kbd="1" style="padding:0 5px;border-radius:5px;background:rgba(30,29,27,0.14);font-weight:700;font-size:11px">⌘E</span></button>
       <button type="button" data-lumina="ex-ask-x" onClick="{{ exAskX }}" aria-label="Stay on Skim" style="box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;min-height:28px;padding:5px 10px;border-radius:8px;color:#B8B3AB;cursor:pointer" style-hover="background:rgba(239,236,230,0.1)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Not now</button>
     </div>
   </sc-if>
   <sc-if value="{{ staleOn }}" hint-placeholder-val="{{ false }}">
-    <div data-lumina="stale" role="status" style="position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:2147483646;display:flex;align-items:center;gap:12px;padding:8px 8px 8px 16px;border-radius:12px;background:#33312E;color:#EFECE6;box-shadow:0 8px 28px rgba(0,0,0,0.45),inset 0 0 0 1px rgba(255,210,122,0.4);font-size:13px;white-space:nowrap;animation:lmFoldIn 220ms ease-out">
+    <div data-lumina="stale" role="status" style="position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:2147483646;display:flex;align-items:center;gap:12px;padding:8px 8px 8px 16px;border-radius:12px;background:#33312E;color:#EFECE6;box-shadow:0 8px 28px rgba(0,0,0,0.45),inset 0 0 0 1px rgba(255,210,122,0.4);font-size:13px;white-space:nowrap;animation:lmFoldIn var(--t3) var(--ease)">
       <span style="width:8px;height:8px;border-radius:50%;background:#FFD27A;animation:breathe 1.6s ease-in-out infinite"></span>
       <span>A newer Skim is ready</span>
       <button type="button" data-lumina="stale-go" onClick="{{ staleGo }}" style="box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;min-height:28px;padding:5px 12px;border-radius:8px;background:#FFD27A;color:#1E1D1B;font-weight:800;cursor:pointer" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Refresh</button>
@@ -303,9 +292,9 @@ html :focus:not(:focus-visible){outline:none!important}
 
   <div data-lumina="topbar" style="flex:none;min-height:52px;box-sizing:border-box;padding:10px 20px;display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;background:#262523;border-bottom:1px solid rgba(239,236,230,0.08)">
     <div data-lumina="brand" style="font-family:'Iowan Old Style','Palatino',Georgia,serif;font-weight:400;font-size:21px">Lumina</div>
-    <sc-if value="{{ sideOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="sides" role="tablist" aria-label="Photos or video" style="flex:none;position:relative;display:grid;grid-template-columns:repeat(2,72px);padding:2px;border-radius:var(--r-m);background:rgba(239,236,230,0.06);font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Helvetica Neue',sans-serif;white-space:nowrap"><div data-lumina="sides-pill" style="position:absolute;left:2px;top:2px;bottom:2px;width:72px;border-radius:var(--r-s);background:#5B5854;box-shadow:0 0.5px 1px rgba(0,0,0,0.4);transform:translateX({{ sideX }}px);transition:transform 180ms ease-out"></div><sc-for list="{{ sides }}" as="sd" hint-placeholder-count="2"><button type="button" role="tab" data-lumina="{{ sd.id }}" aria-selected="{{ sd.on }}" onClick="{{ sd.go }}" style="box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;position:relative;height:28px;display:grid;place-items:center;font-size:var(--fs-m);color:{{ sd.fg }};font-weight:{{ sd.fw }};cursor:pointer;border-radius:var(--r-s)" style-hover="color:#EFECE6" style-focus="outline:2px solid #FFD27A;outline-offset:1px">{{ sd.t }}</button></sc-for></div></sc-if>
+    <sc-if value="{{ sideOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="sides" role="tablist" aria-label="Photos or video" style="flex:none;position:relative;display:grid;grid-template-columns:repeat(2,72px);padding:2px;border-radius:var(--r-m);background:rgba(239,236,230,0.06);font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Helvetica Neue',sans-serif;white-space:nowrap"><div data-lumina="sides-pill" style="position:absolute;left:2px;top:2px;bottom:2px;width:72px;border-radius:var(--r-s);background:#5B5854;box-shadow:0 0.5px 1px rgba(0,0,0,0.4);translate:{{ sideX }}px 0" data-glide="{{ sideX }}"></div><sc-for list="{{ sides }}" as="sd" hint-placeholder-count="2"><button type="button" role="tab" data-lumina="{{ sd.id }}" aria-selected="{{ sd.on }}" onClick="{{ sd.go }}" style="box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;position:relative;height:28px;display:grid;place-items:center;font-size:var(--fs-m);color:{{ sd.fg }};font-weight:{{ sd.fw }};cursor:pointer;border-radius:var(--r-s)" style-hover="color:#EFECE6" style-focus="outline:2px solid #FFD27A;outline-offset:1px">{{ sd.t }}</button></sc-for></div></sc-if>
     <div data-lumina="steps" role="tablist" aria-label="steps" style="flex:none;position:relative;display:grid;grid-template-columns:repeat(4,88px);padding:2px;border-radius:var(--r-m);background:rgba(239,236,230,0.06)">
-      <div style="position:absolute;left:2px;top:2px;bottom:2px;width:88px;border-radius:var(--r-s);background:#5B5854;box-shadow:0 0.5px 1px rgba(0,0,0,0.4);transform:translateX({{ stX }}px);transition:transform 180ms ease-out"></div>
+      <div style="position:absolute;left:2px;top:2px;bottom:2px;width:88px;border-radius:var(--r-s);background:#5B5854;box-shadow:0 0.5px 1px rgba(0,0,0,0.4);translate:{{ stX }}px 0" data-glide="{{ stX }}"></div>
       <sc-for list="{{ stepTabs }}" as="sp" hint-placeholder-count="3"><button type="button" role="tab" aria-selected="{{ sp.on }}" onClick="{{ sp.go }}" style="box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;position:relative;height:28px;display:flex;align-items:center;justify-content:center;gap:6px;font-size:var(--fs-m);color:{{ sp.fg }};font-weight:{{ sp.fw }};cursor:pointer;border-radius:var(--r-s)" data-key="{{ sp.k }}" style-focus="outline:2px solid #FFD27A;outline-offset:1px">{{ sp.t }}</button></sc-for>
     </div>
     <div style="flex:1 1 0;min-width:110px;display:flex;align-items:center;gap:10px;overflow:hidden;white-space:nowrap">
@@ -352,7 +341,7 @@ html :focus:not(:focus-visible){outline:none!important}
     <div style="flex:1;min-width:0;display:flex;align-items:center">
       <sc-if value="{{ lvTabsOn }}" hint-placeholder-val="{{ false }}">
       <div data-lumina="levels" role="tablist" aria-label="levels" style="position:relative;display:grid;grid-template-columns:repeat({{ lvN }},68px);padding:2px;border-radius:7px;background:rgba(239,236,230,0.06)">
-        <div style="position:absolute;left:2px;top:2px;bottom:2px;width:68px;border-radius:5px;background:#5B5854;box-shadow:0 0.5px 1px rgba(0,0,0,0.4);transform:translateX({{ lvX }}px);transition:transform 180ms ease-out"></div>
+        <div style="position:absolute;left:2px;top:2px;bottom:2px;width:68px;border-radius:5px;background:#5B5854;box-shadow:0 0.5px 1px rgba(0,0,0,0.4);translate:{{ lvX }}px 0" data-glide="{{ lvX }}"></div>
         <sc-for list="{{ lvTabs }}" as="lt" hint-placeholder-count="4">
           <button type="button" role="tab" aria-selected="{{ lt.on }}" onClick="{{ lt.go }}" style="text-align:left;box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;position:relative;height:28px;display:grid;place-items:center;font-size:12px;color:{{ lt.fg }};cursor:pointer;border-radius:5px" style-focus="outline:2px solid #FFD27A;outline-offset:1px">{{ lt.t }}</button>
         </sc-for>
@@ -360,13 +349,13 @@ html :focus:not(:focus-visible){outline:none!important}
       </sc-if>
       <sc-if value="{{ unsupOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="unsupported" role="status" style="margin-left:16px;flex:none;color:#FFD27A;white-space:nowrap">{{ unsupLine }}</div></sc-if>
       <sc-if value="{{ busyBarOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="busy" role="status" aria-live="polite" aria-busy="true" style="margin-left:16px;min-width:0;display:flex;align-items:center;gap:8px;color:#EFECE6;white-space:nowrap;overflow:hidden"><span style="flex:none;width:7px;height:7px;border-radius:50%;background:#FFD27A;animation:breathe 1.2s ease-in-out infinite;will-change:opacity"></span><span style="overflow:hidden;text-overflow:ellipsis">{{ impMsg }}</span></div></sc-if>
-      <sc-if value="{{ recNoteOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="marks-back" role="status" style="margin-left:16px;flex:none;color:#A9D18E;white-space:nowrap;animation:fade 160ms ease-out">{{ recNote }}</div></sc-if>
+      <sc-if value="{{ recNoteOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="marks-back" role="status" style="margin-left:16px;flex:none;color:#A9D18E;white-space:nowrap;animation:fade var(--t2) var(--ease)">{{ recNote }}</div></sc-if>
       <sc-if value="{{ loadOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="load-status" role="status" aria-live="polite" onClick="{{ progToggle }}" title="P" style="margin-left:16px;min-width:0;display:flex;align-items:center;gap:8px;color:#EFECE6;cursor:pointer;white-space:nowrap;overflow:hidden"><span style="flex:none;width:7px;height:7px;border-radius:50%;background:{{ loadDot }};animation:{{ loadAnim }}"></span><span style="overflow:hidden;text-overflow:ellipsis">{{ loadLine }}</span><span data-lumina="fill-note" style="flex:none;color:#9A958D">{{ fillNote }}</span></div></sc-if>
       <div data-lumina="session-live" role="status" aria-live="polite" style="min-width:0;display:flex"><sc-if value="{{ sesOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="session" data-level="{{ sesLv }}" aria-expanded="{{ sesOpen }}" onClick="{{ progToggle }}" title="What Lumina holds and how hard it is working · P" style="box-sizing:content-box;padding:0;background:transparent;text-align:left;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;margin-left:12px;min-width:0;height:32px;padding:0 12px;border-radius:6px;display:flex;align-items:center;gap:8px;background:rgba(239,236,230,0.06);color:#EFECE6;cursor:pointer;white-space:nowrap;overflow:hidden" style-hover="background:rgba(239,236,230,0.12)" style-focus="outline:2px solid #FFD27A;outline-offset:2px"><span data-lumina="session-dot" aria-hidden="true" style="flex:none;width:7px;height:7px;border-radius:50%;background:{{ sesC }}"></span><span style="min-width:0;overflow:hidden;text-overflow:ellipsis">{{ sesLine }}</span></button></sc-if></div>
       <sc-if value="{{ pauseOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="read-pause" aria-pressed="{{ pauseA }}" onClick="{{ pauseGo }}" style="text-align:left;box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;margin-left:12px;flex:none;height:32px;padding:0 14px;border-radius:6px;display:flex;align-items:center;background:{{ pauseBg }};color:{{ pauseFg }};font-weight:{{ pauseFw }};cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">{{ pauseT }}</button></sc-if>
       <sc-if value="{{ stopOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="read-stop" onClick="{{ readStop }}" title="{{ stopTip }}" style="text-align:left;box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;margin-left:12px;flex:none;height:32px;padding:0 14px;border-radius:6px;display:flex;align-items:center;background:rgba(239,236,230,0.08);color:#EFECE6;cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Stop here</button></sc-if>
       <sc-if value="{{ cancelOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="read-cancel" onClick="{{ readCancel }}" title="Throw this upload away and go back to Open" style="text-align:left;box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;margin-left:12px;flex:none;height:32px;padding:0 14px;border-radius:6px;display:flex;align-items:center;background:rgba(239,236,230,0.08);color:#FF8A7A;cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Cancel</button></sc-if>
-      <sc-if value="{{ cancelAsk }}" hint-placeholder-val="{{ false }}"><div data-lumina="cancel-ask" role="alertdialog" aria-label="Throw away this upload" style="margin-left:12px;flex:none;display:flex;align-items:center;gap:8px;height:40px;padding:0 4px 0 16px;border-radius:9px;background:#262523;box-shadow:inset 0 0 0 1px rgba(255,138,122,0.45);white-space:nowrap;animation:fade 140ms ease-out"><span style="color:#EFECE6">{{ cancelQ }}</span><button type="button" data-lumina="cancel-yes" onClick="{{ cancelYes }}" style="text-align:left;box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;height:32px;padding:0 14px;border-radius:7px;display:flex;align-items:center;background:#FF8A7A;color:#1E1D1B;font-weight:800;cursor:pointer" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Throw away</button><button type="button" data-lumina="cancel-no" onClick="{{ cancelNo }}" style="text-align:left;box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;height:32px;padding:0 14px;border-radius:7px;display:flex;align-items:center;background:rgba(239,236,230,0.08);color:#EFECE6;cursor:pointer" style-hover="background:rgba(239,236,230,0.14)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Keep loading</button></div></sc-if>
+      <sc-if value="{{ cancelAsk }}" hint-placeholder-val="{{ false }}"><div data-lumina="cancel-ask" role="alertdialog" aria-label="Throw away this upload" style="margin-left:12px;flex:none;display:flex;align-items:center;gap:8px;height:40px;padding:0 4px 0 16px;border-radius:9px;background:#262523;box-shadow:inset 0 0 0 1px rgba(255,138,122,0.45);white-space:nowrap;animation:fade var(--t1) var(--ease)"><span style="color:#EFECE6">{{ cancelQ }}</span><button type="button" data-lumina="cancel-yes" onClick="{{ cancelYes }}" style="text-align:left;box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;height:32px;padding:0 14px;border-radius:7px;display:flex;align-items:center;background:#FF8A7A;color:#1E1D1B;font-weight:800;cursor:pointer" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Throw away</button><button type="button" data-lumina="cancel-no" onClick="{{ cancelNo }}" style="text-align:left;box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;height:32px;padding:0 14px;border-radius:7px;display:flex;align-items:center;background:rgba(239,236,230,0.08);color:#EFECE6;cursor:pointer" style-hover="background:rgba(239,236,230,0.14)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Keep loading</button></div></sc-if>
       <sc-if value="{{ haltOn }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ resumeRead }}" style="text-align:left;box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;margin-left:12px;flex:none;height:32px;padding:0 14px;border-radius:6px;display:flex;align-items:center;background:#FFD27A;color:#1E1D1B;font-weight:800;cursor:pointer" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Proceed</button></sc-if>
     </div>
   </div>
@@ -400,11 +389,11 @@ html :focus:not(:focus-visible){outline:none!important}
       </div>
     </sc-if>
     <sc-if value="{{ addHot }}" hint-placeholder-val="{{ false }}">
-      <div data-lumina="add-drop" style="position:absolute;inset:8px;z-index:44;border-radius:16px;box-shadow:inset 0 0 0 2px #FFD27A;background:rgba(255,210,122,0.08);display:grid;place-items:center;pointer-events:none;animation:fade 120ms ease-out"><span style="padding:10px 18px;border-radius:12px;background:#33312E;color:#EFECE6;font-size:15px;box-shadow:0 8px 28px rgba(0,0,0,0.45)">{{ addHotT }}</span></div>
+      <div data-lumina="add-drop" style="position:absolute;inset:8px;z-index:44;border-radius:16px;box-shadow:inset 0 0 0 2px #FFD27A;background:rgba(255,210,122,0.08);display:grid;place-items:center;pointer-events:none;animation:fade var(--t1) var(--ease)"><span style="padding:10px 18px;border-radius:12px;background:#33312E;color:#EFECE6;font-size:15px;box-shadow:0 8px 28px rgba(0,0,0,0.45)">{{ addHotT }}</span></div>
     </sc-if>
     <sc-if value="{{ bigAddOn }}" hint-placeholder-val="{{ false }}">
-      <div data-lumina="too-big-add" role="dialog" aria-modal="true" aria-label="{{ bigAddH }}" style="position:absolute;inset:0;z-index:46;box-sizing:border-box;padding:clamp(12px,4vh,48px) clamp(12px,3vw,40px);background:rgba(20,19,18,0.72);display:flex;align-items:flex-start;justify-content:center;animation:fade 140ms ease-out">
-        <div role="alert" style="width:min(680px,100%);box-sizing:border-box;display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:14px 16px;border-radius:12px;background:#262523;box-shadow:inset 0 0 0 1px rgba(255,210,122,0.35),0 18px 48px rgba(0,0,0,0.55);animation:rise 160ms ease-out">
+      <div data-lumina="too-big-add" role="dialog" aria-modal="true" aria-label="{{ bigAddH }}" style="position:absolute;inset:0;z-index:46;box-sizing:border-box;padding:clamp(12px,4vh,48px) clamp(12px,3vw,40px);background:rgba(20,19,18,0.72);display:flex;align-items:flex-start;justify-content:center;animation:fade var(--t1) var(--ease)">
+        <div role="alert" style="width:min(680px,100%);box-sizing:border-box;display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:14px 16px;border-radius:12px;background:#262523;box-shadow:inset 0 0 0 1px rgba(255,210,122,0.35),0 18px 48px rgba(0,0,0,0.55);animation:rise var(--t2) var(--ease)">
           <div style="flex:1;min-width:220px;display:flex;flex-direction:column;gap:3px"><span style="color:#FFD27A">{{ bigAddH }}</span><span style="font-size:14px;color:#EFECE6">{{ bigAddName }}</span><span data-lumina="too-big-add-line" style="color:#B8B3AB;line-height:1.45">{{ bigAddLine }}</span></div>
           <button type="button" data-lumina="too-big-add-pick" onClick="{{ bigAddPick }}" style="text-align:left;box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;min-height:28px;padding:9px 14px;border-radius:10px;background:#FFD27A;color:#1E1D1B;font-weight:800;cursor:pointer;display:flex;align-items:center;gap:6px" style-focus="outline:2px solid #FFD27A;outline-offset:2px">{{ bigAddPickT }}</button>
           <sc-if value="{{ bigAddGoOn }}" hint-placeholder-val="{{ true }}"><button type="button" data-lumina="too-big-add-go" onClick="{{ bigAddGo }}" style="text-align:left;box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;min-height:28px;padding:9px 14px;border-radius:10px;background:rgba(239,236,230,0.08);color:#EFECE6;cursor:pointer;display:flex;align-items:center;gap:6px" style-hover="background:rgba(239,236,230,0.14)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">{{ bigAddGoT }}</button></sc-if>
@@ -413,8 +402,8 @@ html :focus:not(:focus-visible){outline:none!important}
       </div>
     </sc-if>
     <sc-if value="{{ mixOn }}" hint-placeholder-val="{{ false }}">
-      <div data-lumina="mix" role="dialog" aria-modal="true" aria-label="Clips from several places" style="position:absolute;inset:0;z-index:46;box-sizing:border-box;padding:clamp(12px,4vh,48px) clamp(12px,3vw,40px);background:rgba(20,19,18,0.72);display:flex;align-items:flex-start;justify-content:center;animation:fade 140ms ease-out">
-        <div style="width:min(880px,100%);max-height:100%;box-sizing:border-box;border-radius:14px;background:#262523;box-shadow:0 0 0 1px rgba(255,210,122,0.35),0 18px 48px rgba(0,0,0,0.55);display:flex;flex-direction:column;font-size:14px;animation:lmFoldIn 180ms ease-out">
+      <div data-lumina="mix" role="dialog" aria-modal="true" aria-label="Clips from several places" style="position:absolute;inset:0;z-index:46;box-sizing:border-box;padding:clamp(12px,4vh,48px) clamp(12px,3vw,40px);background:rgba(20,19,18,0.72);display:flex;align-items:flex-start;justify-content:center;animation:fade var(--t1) var(--ease)">
+        <div style="width:min(880px,100%);max-height:100%;box-sizing:border-box;border-radius:14px;background:#262523;box-shadow:0 0 0 1px rgba(255,210,122,0.35),0 18px 48px rgba(0,0,0,0.55);display:flex;flex-direction:column;font-size:14px;animation:lmFoldIn var(--t2) var(--ease)">
           <div style="flex:none;padding:20px 22px 14px;display:flex;flex-direction:column;gap:6px">
             <div style="display:flex;align-items:center;gap:10px"><span style="flex:none;width:8px;height:8px;border-radius:50%;background:#FFD27A"></span><span data-lumina="mix-head" style="font-family:'Iowan Old Style','Palatino',Georgia,serif;font-size:22px;color:#EFECE6">{{ mixHead }}</span></div>
             <span data-lumina="mix-sub" style="color:#B8B3AB;line-height:1.45">{{ mixSub }}</span>
@@ -440,13 +429,13 @@ html :focus:not(:focus-visible){outline:none!important}
       </div>
     </sc-if>
     <sc-if value="{{ isImport }}" hint-placeholder-val="{{ false }}">
-      <div data-screen-label="Open" onDragOver="{{ dropOver }}" onDragLeave="{{ dropLeave }}" onDrop="{{ dropIn }}" style="flex:1;min-height:0;overflow-y:auto;animation:rise 160ms ease-out">
+      <div data-screen-label="Open" onDragOver="{{ dropOver }}" onDragLeave="{{ dropLeave }}" onDrop="{{ dropIn }}" style="flex:1;min-height:0;overflow-y:auto;animation:rise var(--t2) var(--ease)">
         <div style="max-width:min(1000px,100%);box-sizing:border-box;margin:0 auto;padding:clamp(24px,5vh,56px) clamp(16px,4vw,48px) 40px;display:flex;flex-direction:column;gap:24px">
           <div data-lumina="open-head" style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap"><span style="font-family:'Iowan Old Style','Palatino',Georgia,serif;font-size:30px;color:#EFECE6">Open clips</span><span style="color:#9A958D">MP4 · MOV · MXF · M4V</span><span style="flex:1"></span>
             <sc-if value="{{ cacheOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="cache" onMouseEnter="{{ cacheEnter }}" onMouseLeave="{{ cacheLeave }}" style="position:relative;align-self:center">
               <button type="button" data-lumina="cache-chip" aria-expanded="{{ cacheOpen }}" onClick="{{ cacheToggle }}" title="What Lumina keeps to open clips faster" style="box-sizing:content-box;padding:0;background:transparent;text-align:left;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;height:28px;padding:0 10px;border-radius:14px;display:flex;align-items:center;gap:6px;color:#B8B3AB;background:{{ cacheBg }};cursor:pointer;white-space:nowrap" style-hover="background:rgba(239,236,230,0.14)" style-focus="outline:2px solid #FFD27A;outline-offset:2px"><span style="width:6px;height:6px;border-radius:50%;background:#9A958D"></span>{{ cacheChip }}<span style="color:#9A958D">{{ cacheArrow }}</span></button>
               <sc-if value="{{ cacheOpen }}" hint-placeholder-val="{{ false }}">
-                <div data-lumina="cache-pop" role="dialog" aria-label="{{ cacheH }}" style="position:absolute;right:0;top:34px;z-index:35;width:min(360px,calc(100vw - 32px));max-height:min(60vh,420px);overflow-y:auto;box-sizing:border-box;padding:14px 16px;border-radius:12px;background:#2A2927;box-shadow:0 0 0 1px rgba(239,236,230,0.12),0 12px 32px rgba(0,0,0,0.5);display:flex;flex-direction:column;gap:10px;animation:rise 160ms ease-out">
+                <div data-lumina="cache-pop" role="dialog" aria-label="{{ cacheH }}" style="position:absolute;right:0;top:34px;z-index:35;width:min(360px,calc(100vw - 32px));max-height:min(60vh,420px);overflow-y:auto;box-sizing:border-box;padding:14px 16px;border-radius:12px;background:#2A2927;box-shadow:0 0 0 1px rgba(239,236,230,0.12),0 12px 32px rgba(0,0,0,0.5);display:flex;flex-direction:column;gap:10px;animation:rise var(--t2) var(--ease)">
                   <div style="display:flex;justify-content:space-between;gap:12px"><span style="color:#EFECE6;font-weight:600">{{ cacheH }}</span><span data-lumina="cache-figure" style="color:#B8B3AB;white-space:nowrap">{{ cacheFig }}</span></div>
                   <span style="color:#9A958D;line-height:1.45">{{ cacheSub }}</span>
                   <div style="display:flex;flex-direction:column;gap:2px"><sc-for list="{{ cacheRows }}" as="cr" hint-placeholder-count="2"><div data-lumina="cache-row" style="display:flex;justify-content:space-between;gap:12px;min-height:24px;align-items:center"><span style="color:#EFECE6;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ cr.name }}</span><span style="color:#9A958D;white-space:nowrap">{{ cr.line }}</span></div></sc-for></div>
@@ -482,7 +471,7 @@ html :focus:not(:focus-visible){outline:none!important}
           <input ref="{{ clipRef }}" type="file" accept="video/*,.mp4,.mov,.m4v,.mxf,.3gp" multiple="" onChange="{{ filesIn }}" style="display:none"></input>
           <sc-if value="{{ impMsgOn }}" hint-placeholder-val="{{ false }}"><div role="status" data-lumina="imp-msg" aria-busy="{{ impBusy }}" style="color:#FFD27A;display:flex;align-items:center;gap:9px"><sc-if value="{{ impBusy }}" hint-placeholder-val="{{ false }}"><span style="flex:none;width:7px;height:7px;border-radius:50%;background:#FFD27A;animation:breathe 1.2s ease-in-out infinite;will-change:opacity"></span></sc-if><span>{{ impMsg }}</span></div></sc-if>
           <sc-if value="{{ bigOn }}" hint-placeholder-val="{{ false }}">
-            <div data-lumina="too-big" role="alert" style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:14px 16px;border-radius:12px;background:#262523;box-shadow:inset 0 0 0 1px rgba(255,210,122,0.35);animation:rise 160ms ease-out">
+            <div data-lumina="too-big" role="alert" style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:14px 16px;border-radius:12px;background:#262523;box-shadow:inset 0 0 0 1px rgba(255,210,122,0.35);animation:rise var(--t2) var(--ease)">
               <div style="flex:1;min-width:220px;display:flex;flex-direction:column;gap:3px"><span style="color:#FFD27A">{{ bigH }}</span><span style="font-size:14px;color:#EFECE6">{{ bigName }}</span><span data-lumina="too-big-line" style="color:#B8B3AB;line-height:1.45">{{ bigLine }}</span></div>
               <button type="button" data-lumina="too-big-pick" onClick="{{ bigPick }}" style="text-align:left;box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;min-height:28px;padding:9px 14px;border-radius:10px;background:#FFD27A;color:#1E1D1B;font-weight:800;cursor:pointer;display:flex;align-items:center;gap:6px" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Pick a smaller folder</button>
               <button type="button" data-lumina="too-big-go" onClick="{{ bigGo }}" style="text-align:left;box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;min-height:28px;padding:9px 14px;border-radius:10px;background:rgba(239,236,230,0.08);color:#EFECE6;cursor:pointer;display:flex;align-items:center;gap:6px" style-hover="background:rgba(239,236,230,0.14)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">{{ bigGoT }}</button>
@@ -577,9 +566,9 @@ html :focus:not(:focus-visible){outline:none!important}
           <input ref="{{ rlAskRef }}" type="text" data-lumina="reel-ask" aria-label="Ask the cut" placeholder="Ask the cut · “the elk, then the river at golden hour” · “try it with song B” · / here, ⏎ shows it, ⏎ again keeps it" onKeyDown="{{ rlAskKey }}" style="flex:1 1 auto;min-width:0;height:30px;padding:0 10px;border-radius:6px;border:0;margin:0;font:inherit;font-size:13px;background:rgba(239,236,230,0.06);color:#EFECE6;outline:none;box-shadow:inset 0 0 0 1px rgba(239,236,230,0.12)"></input>
           <span data-lumina="reel-ask-say" data-live="{{ rlAskLive }}" style="flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:{{ rlAskC }}">{{ rlAskSay }}</span>
         </div>
-        <div data-lumina="reel-strip" role="slider" tabindex="-1" aria-label="Position in the reel" onDragOver="{{ rlDragOver }}" onDrop="{{ rlDropIn }}" onPointerDown="{{ rlDown }}" onPointerMove="{{ rlMove }}" onPointerUp="{{ rlUp }}" onPointerCancel="{{ rlUp }}" onPointerEnter="{{ zBandIn }}" onPointerLeave="{{ zBandOut }}" style="flex:none;position:relative;height:{{ rlH }}px;touch-action:none;user-select:none;-webkit-user-select:none;outline:{{ zBandOl }};outline-offset:-1px;cursor:pointer">
-          <canvas ref="{{ rlCvRef }}" data-lumina="reel-band" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"></canvas>
-          <div ref="{{ rlPhRef }}" data-lumina="reel-head" style="position:absolute;top:0;bottom:0;left:0;width:2px;margin-left:-1px;background:#EFECE6;pointer-events:none"></div>
+        <div data-lumina="reel-strip" role="slider" tabindex="-1" aria-label="Position in the reel" onDragOver="{{ rlDragOver }}" onDrop="{{ rlDropIn }}" onPointerDown="{{ rlDown }}" onPointerMove="{{ rlMove }}" onPointerUp="{{ rlUp }}" onPointerCancel="{{ rlUp }}" onPointerEnter="{{ zBandIn }}" onPointerLeave="{{ zBandOut }}" style="flex:none;position:relative;height:{{ rlH }}px;touch-action:none;user-select:none;-webkit-user-select:none;outline:{{ zBandOl }};outline-offset:-1px;cursor:pointer;overflow:clip">
+          <canvas ref="{{ rlCvRef }}" data-lumina="reel-band" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;will-change:transform"></canvas>
+          <div ref="{{ rlPhRef }}" data-lumina="reel-head" style="position:absolute;top:0;bottom:0;left:0;width:2px;margin-left:-1px;background:#EFECE6;pointer-events:none;will-change:transform"></div>
         </div>
         <sc-if value="{{ trNone }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="track-none" onClick="{{ trNoneGo }}" style="flex:none;box-sizing:border-box;margin:0;font:inherit;-webkit-appearance:none;appearance:none;height:44px;border-radius:6px;border:1px dashed rgba(239,236,230,0.22);background:transparent;color:#9A958D;font-size:13px;cursor:pointer;text-align:left;padding:0 14px">{{ trNoneT }}</button></sc-if>
         <sc-if value="{{ trOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="reel-track" style="flex:none;display:flex;flex-direction:column;gap:6px;font-size:12px">
@@ -597,7 +586,7 @@ html :focus:not(:focus-visible){outline:none!important}
           </div>
           <div ref="{{ trWrapRef }}" data-lumina="track-wave" role="slider" tabindex="-1" aria-label="The music under this cut: drag to hear it" onPointerDown="{{ trDown }}" onPointerMove="{{ trMove }}" onPointerUp="{{ trUp }}" onPointerCancel="{{ trUp }}" onPointerEnter="{{ zSongIn }}" onPointerLeave="{{ zSongOut }}" style="position:relative;height:{{ trH }}px;border-radius:6px;overflow:hidden;background:#1B1A19;touch-action:none;user-select:none;-webkit-user-select:none;outline:{{ zSongOl }};outline-offset:-1px;cursor:text">
             <canvas ref="{{ trCvRef }}" data-lumina="track-canvas" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"></canvas>
-            <div ref="{{ trPhRef }}" data-lumina="track-head" style="position:absolute;top:0;bottom:0;left:0;width:2px;margin-left:-1px;background:#EFECE6;pointer-events:none"></div>
+            <div ref="{{ trPhRef }}" data-lumina="track-head" style="position:absolute;top:0;bottom:0;left:0;width:2px;margin-left:-1px;background:#EFECE6;pointer-events:none;will-change:transform"></div>
           </div>
           <div data-lumina="track-rows" role="group" aria-label="Rows under the waveform" style="display:flex;flex-wrap:wrap;align-items:center;gap:6px">
             <span style="color:#9A958D;margin-right:2px">Rows</span>
@@ -626,7 +615,7 @@ html :focus:not(:focus-visible){outline:none!important}
               </div>
               <sc-if value="{{ exPlanOn }}" hint-placeholder-val="{{ true }}"><span data-lumina="export-then" style="color:#EFECE6;line-height:1.45">{{ exPlan }}</span></sc-if>
               <sc-if value="{{ exResOn }}" hint-placeholder-val="{{ false }}">
-                <div data-lumina="export-result" role="status" style="display:flex;flex-direction:column;gap:8px;padding:14px 16px;border-radius:10px;background:{{ exResBg }};box-shadow:inset 0 0 0 1px {{ exResRing }};animation:fade 140ms ease-out">
+                <div data-lumina="export-result" role="status" style="display:flex;flex-direction:column;gap:8px;padding:14px 16px;border-radius:10px;background:{{ exResBg }};box-shadow:inset 0 0 0 1px {{ exResRing }};animation:fade var(--t1) var(--ease)">
                   <span style="font-size:var(--fs-m);font-weight:600;color:#EFECE6">{{ exResHead }}</span>
                   <sc-for list="{{ exRes }}" as="r" hint-placeholder-count="3"><span style="display:flex;gap:8px;align-items:baseline;color:#EFECE6;line-height:1.45"><span style="flex:none;width:14px;color:{{ r.c }}">{{ r.k }}</span><span style="overflow-wrap:anywhere">{{ r.t }}</span></span></sc-for>
                   <sc-if value="{{ exResBtnsOn }}" hint-placeholder-val="{{ true }}"><div style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{ exResBtns }}" as="sb" hint-placeholder-count="2"><button type="button" data-lumina="{{ sb.id }}" aria-disabled="{{ sb.off }}" onClick="{{ sb.go }}" title="{{ sb.tip }}" style="box-sizing:content-box;padding:0;background:transparent;text-align:left;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;min-height:28px;padding:4px 9px;border-radius:6px;background:rgba(239,236,230,0.08);color:#EFECE6;opacity:{{ sb.op }};cursor:{{ sb.cur }};white-space:nowrap" style-hover="filter:brightness(1.25)" style-focus="outline:2px solid #FFD27A;outline-offset:1px">{{ sb.t }}</button></sc-for></div></sc-if>
@@ -654,7 +643,7 @@ html :focus:not(:focus-visible){outline:none!important}
                 <span></span><span style="color:#9A958D;font-size:13px;line-height:1.45">{{ exScopeSub }}</span>
               </div>
               <div data-lumina="export-after" style="display:grid;grid-template-columns:76px minmax(0,1fr);gap:4px 10px;align-items:center">
-                <span style="align-self:start;padding-top:12px;font-size:12px;letter-spacing:0.06em;text-transform:uppercase;color:#9A958D">After saving</span><div style="display:flex;flex-direction:column;gap:2px;margin:0 -10px"><sc-for list="{{ exChips }}" as="eo" hint-placeholder-count="3"><button type="button" role="switch" data-press="1" data-lumina="{{ eo.id }}" aria-checked="{{ eo.on }}" onClick="{{ eo.go }}" style="text-align:left;color:inherit;box-sizing:border-box;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;width:100%;min-height:44px;padding:8px 10px;border-radius:10px;background:{{ eo.rowBg }};display:flex;align-items:flex-start;gap:12px;cursor:{{ eo.cur }};opacity:{{ eo.op }}" style-hover="background:rgba(239,236,230,0.06)" style-focus="outline:2px solid #FFD27A;outline-offset:1px"><span style="flex:none;position:relative;width:34px;height:20px;margin-top:1px;border-radius:10px;background:{{ eo.track }}"><span data-knob="1" style="position:absolute;top:2px;left:{{ eo.knob }};width:16px;height:16px;border-radius:50%;background:#EFECE6;box-shadow:0 1px 2px rgba(0,0,0,0.35)"></span></span><span style="display:flex;flex-direction:column;gap:2px;min-width:0"><span style="font-size:var(--fs-m);color:#EFECE6">{{ eo.t }}</span><span style="font-size:13px;color:#9A958D;line-height:1.4">{{ eo.sub }}</span></span></button></sc-for></div>
+                <span style="align-self:start;padding-top:12px;font-size:12px;letter-spacing:0.06em;text-transform:uppercase;color:#9A958D">After saving</span><div style="display:flex;flex-direction:column;gap:2px;margin:0 -10px"><sc-for list="{{ exChips }}" as="eo" hint-placeholder-count="3"><button type="button" role="switch" data-press="1" data-lumina="{{ eo.id }}" aria-checked="{{ eo.on }}" onClick="{{ eo.go }}" style="text-align:left;color:inherit;box-sizing:border-box;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;width:100%;min-height:44px;padding:8px 10px;border-radius:10px;background:{{ eo.rowBg }};display:flex;align-items:flex-start;gap:12px;cursor:{{ eo.cur }};opacity:{{ eo.op }}" style-hover="background:rgba(239,236,230,0.06)" style-focus="outline:2px solid #FFD27A;outline-offset:1px"><span style="flex:none;position:relative;width:34px;height:20px;margin-top:1px;border-radius:10px;background:{{ eo.track }}"><span data-knob="1" data-glide="{{ eo.knobX }}" style="position:absolute;top:2px;left:2px;translate:{{ eo.knobX }}px 0;width:16px;height:16px;border-radius:50%;background:#EFECE6;box-shadow:0 1px 2px rgba(0,0,0,0.35)"></span></span><span style="display:flex;flex-direction:column;gap:2px;min-width:0"><span style="font-size:var(--fs-m);color:#EFECE6">{{ eo.t }}</span><span style="font-size:13px;color:#9A958D;line-height:1.4">{{ eo.sub }}</span></span></button></sc-for></div>
               </div>
                 <sc-if value="{{ sumVerOn }}" hint-placeholder-val="{{ false }}"><span data-lumina="sum-verify" role="status" style="display:flex;gap:8px;align-items:baseline;color:{{ sumVerC }};line-height:1.45;min-height:2.9em"><span style="flex:none;width:8px;height:8px;border-radius:50%;background:{{ sumVerC }}"></span><span style="overflow-wrap:anywhere">{{ sumVer }}</span></span></sc-if>
             </div>
@@ -762,7 +751,7 @@ html :focus:not(:focus-visible){outline:none!important}
               <div data-lumina="ws-options" style="display:flex;flex-direction:column;gap:16px;padding:16px;border-radius:10px;background:#2A2927">
               <div data-lumina="export-fcp" style="display:flex;flex-direction:column;gap:8px">
                 <span style="font-size:12px;letter-spacing:0.06em;text-transform:uppercase;color:#9A958D">In Final Cut</span>
-                <sc-for list="{{ exOpts2W }}" as="eo" hint-placeholder-count="3"><div style="margin:0 -10px"><button type="button" role="switch" data-press="1" data-lumina="{{ eo.id }}" aria-checked="{{ eo.on }}" onClick="{{ eo.go }}" style="text-align:left;color:inherit;box-sizing:border-box;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;width:100%;min-height:44px;padding:8px 10px;border-radius:10px;background:{{ eo.rowBg }};display:flex;align-items:flex-start;gap:12px;cursor:{{ eo.cur }};opacity:{{ eo.op }}" style-hover="background:rgba(239,236,230,0.06)" style-focus="outline:2px solid #FFD27A;outline-offset:1px"><span style="flex:none;position:relative;width:34px;height:20px;margin-top:1px;border-radius:10px;background:{{ eo.track }}"><span data-knob="1" style="position:absolute;top:2px;left:{{ eo.knob }};width:16px;height:16px;border-radius:50%;background:#EFECE6;box-shadow:0 1px 2px rgba(0,0,0,0.35)"></span></span><span style="display:flex;flex-direction:column;gap:2px;min-width:0"><span style="font-size:var(--fs-m);color:#EFECE6">{{ eo.t }}</span><span style="font-size:13px;color:#9A958D;line-height:1.4">{{ eo.sub }}</span></span></button></div></sc-for>
+                <sc-for list="{{ exOpts2W }}" as="eo" hint-placeholder-count="3"><div style="margin:0 -10px"><button type="button" role="switch" data-press="1" data-lumina="{{ eo.id }}" aria-checked="{{ eo.on }}" onClick="{{ eo.go }}" style="text-align:left;color:inherit;box-sizing:border-box;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;width:100%;min-height:44px;padding:8px 10px;border-radius:10px;background:{{ eo.rowBg }};display:flex;align-items:flex-start;gap:12px;cursor:{{ eo.cur }};opacity:{{ eo.op }}" style-hover="background:rgba(239,236,230,0.06)" style-focus="outline:2px solid #FFD27A;outline-offset:1px"><span style="flex:none;position:relative;width:34px;height:20px;margin-top:1px;border-radius:10px;background:{{ eo.track }}"><span data-knob="1" data-glide="{{ eo.knobX }}" style="position:absolute;top:2px;left:2px;translate:{{ eo.knobX }}px 0;width:16px;height:16px;border-radius:50%;background:#EFECE6;box-shadow:0 1px 2px rgba(0,0,0,0.35)"></span></span><span style="display:flex;flex-direction:column;gap:2px;min-width:0"><span style="font-size:var(--fs-m);color:#EFECE6">{{ eo.t }}</span><span style="font-size:13px;color:#9A958D;line-height:1.4">{{ eo.sub }}</span></span></button></div></sc-for>
                 <sc-if value="{{ kwOn }}" hint-placeholder-val="{{ true }}"><div style="display:grid;grid-template-columns:120px minmax(0,1fr);gap:10px 12px;align-items:center;padding-left:0"><span style="color:#9A958D">Maybe keyword</span><input type="text" data-lumina="export-kw" aria-label="Keyword for maybes" placeholder="maybe" value="{{ exKw }}" onChange="{{ exKwIn }}" style="height:30px;box-sizing:border-box;padding:0 10px;border-radius:8px;border:none;background:#161514;color:#EFECE6;font:inherit;font-size:var(--fs-m);box-shadow:inset 0 0 0 1px rgba(239,236,230,0.14);user-select:text;-webkit-user-select:text;outline:none;min-width:0;max-width:240px" style-focus="box-shadow:inset 0 0 0 1.5px #FFD27A"></input></div></sc-if>
               </div>
               </div>
@@ -866,7 +855,7 @@ html :focus:not(:focus-visible){outline:none!important}
     </sc-if>
 
     <sc-if value="{{ lvF }}" hint-placeholder-val="{{ false }}">
-      <sc-if value="{{ tiSayOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="time-step" role="status" aria-live="polite" style="position:absolute;left:50%;top:14px;z-index:6;transform:translateX(-50%);padding:5px 12px;border-radius:8px;background:rgba(22,21,20,0.9);box-shadow:0 0 0 1px rgba(239,236,230,0.12),0 6px 18px rgba(0,0,0,0.4);color:#EFECE6;font-weight:600;white-space:nowrap;pointer-events:none;animation:fade 100ms ease-out">{{ tiSay }}</div></sc-if>
+      <sc-if value="{{ tiSayOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="time-step" role="status" aria-live="polite" style="position:absolute;left:50%;top:14px;z-index:6;transform:translateX(-50%);padding:5px 12px;border-radius:8px;background:rgba(22,21,20,0.9);box-shadow:0 0 0 1px rgba(239,236,230,0.12),0 6px 18px rgba(0,0,0,0.4);color:#EFECE6;font-weight:600;white-space:nowrap;pointer-events:none;animation:fade var(--t1) var(--ease)">{{ tiSay }}</div></sc-if>
       <div data-lumina="sort-body" style="flex:1;min-height:0;display:flex;position:relative">
       <div data-lumina="sort-main" style="flex:1;min-width:0;min-height:0;display:flex;flex-direction:column">
       <div data-screen-label="Grid" data-lumina="fused" ref="{{ scRef }}" onMouseDown="{{ gridDown }}" onDoubleClick="{{ gridDbl }}" onScroll="{{ scScroll }}" style="flex:1;min-width:0;min-height:0;overflow:auto;position:relative;padding:14px clamp(16px,2.2vw,40px) 0">
@@ -957,21 +946,21 @@ html :focus:not(:focus-visible){outline:none!important}
               <div style="display:flex;flex-direction:column;gap:4px;min-width:0"><span style="color:#EFECE6">{{ lk.zoneT }}</span><span data-lumina="look-wheel-say" style="color:#9A958D;font-variant-numeric:tabular-nums">{{ lk.wSay }}</span></div></div></sc-if>
             <div data-lumina="look-sliders" style="display:flex;flex-direction:column">
               <sc-for list="{{ lk.sliders }}" as="s" hint-placeholder-count="10">
-              <div data-lumina="slider" data-slider="{{ s.k }}" role="slider" tabIndex="0" aria-label="{{ s.label }}" aria-valuetext="{{ s.val }}" onPointerDown="{{ s.down }}" onPointerEnter="{{ s.hin }}" onPointerLeave="{{ s.hout }}" onWheel="{{ s.wheel }}" onDoubleClick="{{ s.reset }}" style="height:{{ rowH }}px;display:grid;grid-template-columns:{{ rowCols }};grid-template-rows:{{ rowRows }};column-gap:10px;row-gap:{{ rowGap }}px;align-content:center;align-items:center;margin:0 -8px;padding:0 8px;border-radius:7px;background:{{ s.bg }};cursor:ew-resize;touch-action:none;outline:none;transition:background 120ms ease-out" style-hover="background:rgba(239,236,230,0.045)" style-focus="box-shadow:inset 0 0 0 1.5px #FFD27A">
+              <div data-lumina="slider" data-slider="{{ s.k }}" role="slider" tabIndex="0" aria-label="{{ s.label }}" aria-valuetext="{{ s.val }}" onPointerDown="{{ s.down }}" onPointerEnter="{{ s.hin }}" onPointerLeave="{{ s.hout }}" onWheel="{{ s.wheel }}" onDoubleClick="{{ s.reset }}" style="height:{{ rowH }}px;display:grid;grid-template-columns:{{ rowCols }};grid-template-rows:{{ rowRows }};column-gap:10px;row-gap:{{ rowGap }}px;align-content:center;align-items:center;margin:0 -8px;padding:0 8px;border-radius:7px;background:{{ s.bg }};cursor:ew-resize;touch-action:none;outline:none;transition:background var(--m-snap)" style-hover="background:rgba(239,236,230,0.045)" style-focus="box-shadow:inset 0 0 0 1.5px #FFD27A">
                 <span style="grid-column:1;grid-row:1;display:flex;align-items:center;gap:6px;min-width:0;font-size:{{ lblFs }}px;color:{{ s.lc }};white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><sc-if value="{{ s.dot }}" hint-placeholder-val="{{ false }}"><span style="flex:none;width:8px;height:8px;border-radius:50%;background:{{ s.dot }}"></span></sc-if>{{ s.label }}</span>
                 <span style="grid-column:{{ valCol }};grid-row:1;justify-self:end;display:flex;align-items:center;gap:8px">
                   
                   
                   <sc-if value="{{ s.editing }}" hint-placeholder-val="{{ false }}"><input value="{{ editV }}" onChange="{{ editChange }}" onKeyDown="{{ editKey }}" onBlur="{{ editCommit }}" onPointerDown="{{ stop }}" autoFocus="{{ true }}" style="width:{{ editW }}px;box-sizing:border-box;height:{{ numH }}px;padding:0 6px;border:0;border-radius:5px;background:#1E1D1B;box-shadow:inset 0 0 0 1px #FFD27A;color:#EFECE6;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Helvetica Neue',sans-serif;font-variant-numeric:tabular-nums;font-size:{{ lblFs }}px;text-align:right;outline:none"></sc-if>
-                  <sc-if value="{{ s.show }}" hint-placeholder-val="{{ true }}"><button type="button" data-lumina="slider-value" onClick="{{ s.edit }}" onPointerDown="{{ s.numDown }}" style="box-sizing:border-box;padding:0;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;min-width:{{ numW }}px;height:{{ numH }}px;display:inline-flex;align-items:center;justify-content:flex-end;padding:0 5px;border-radius:4px;background:rgba(0,0,0,0.12);box-shadow:inset 0 0 0 1px rgba(239,236,230,0.06);font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Helvetica Neue',sans-serif;font-variant-numeric:tabular-nums;font-size:{{ lblFs }}px;font-weight:{{ s.vw }};color:{{ s.vc }};cursor:ew-resize;white-space:nowrap;touch-action:none;transition:color 120ms ease-out" style-hover="background:#1E1D1B;box-shadow:inset 0 0 0 1px rgba(239,236,230,0.3)"><span>{{ s.vn }}</span><span style="flex:none;width:{{ unW }}px;padding-left:3px;box-sizing:border-box;text-align:left;font-size:0.8em;font-weight:400;color:#9A958D">{{ s.vu }}</span></button></sc-if>
+                  <sc-if value="{{ s.show }}" hint-placeholder-val="{{ true }}"><button type="button" data-lumina="slider-value" onClick="{{ s.edit }}" onPointerDown="{{ s.numDown }}" style="box-sizing:border-box;padding:0;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;min-width:{{ numW }}px;height:{{ numH }}px;display:inline-flex;align-items:center;justify-content:flex-end;padding:0 5px;border-radius:4px;background:rgba(0,0,0,0.12);box-shadow:inset 0 0 0 1px rgba(239,236,230,0.06);font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Helvetica Neue',sans-serif;font-variant-numeric:tabular-nums;font-size:{{ lblFs }}px;font-weight:{{ s.vw }};color:{{ s.vc }};cursor:ew-resize;white-space:nowrap;touch-action:none;transition:color var(--m-snap)" style-hover="background:#1E1D1B;box-shadow:inset 0 0 0 1px rgba(239,236,230,0.3)"><span>{{ s.vn }}</span><span style="flex:none;width:{{ unW }}px;padding-left:3px;box-sizing:border-box;text-align:left;font-size:0.8em;font-weight:400;color:#9A958D">{{ s.vu }}</span></button></sc-if>
                 </span>
                 <div style="grid-column:{{ trkCol }};grid-row:{{ trkRow }};position:relative;height:{{ trkH }}px">
-                  <sc-if value="{{ s.hbOn }}" hint-placeholder-val="{{ false }}"><svg viewBox="0 0 176 52" preserveAspectRatio="none" style="position:absolute;left:0;top:{{ hbTop }}px;width:100%;height:6px;pointer-events:none;overflow:visible"><defs><clipPath id="{{ s.cid }}"><rect data-svgx="{{ s.bx }}" y="0" data-svgw="{{ s.bw }}" height="52"></rect></clipPath></defs><path data-svgd="{{ s.hd }}" fill="rgba(239,236,230,0.1)"></path><path data-svgd="{{ s.hd }}" fill="{{ s.hbc }}" clip-path="{{ s.cu }}" style="transition:fill 120ms ease-out"></path></svg></sc-if>
+                  <sc-if value="{{ s.hbOn }}" hint-placeholder-val="{{ false }}"><svg viewBox="0 0 176 52" preserveAspectRatio="none" style="position:absolute;left:0;top:{{ hbTop }}px;width:100%;height:6px;pointer-events:none;overflow:visible"><defs><clipPath id="{{ s.cid }}"><rect data-svgx="{{ s.bx }}" y="0" data-svgw="{{ s.bw }}" height="52"></rect></clipPath></defs><path data-svgd="{{ s.hd }}" fill="rgba(239,236,230,0.1)"></path><path data-svgd="{{ s.hd }}" fill="{{ s.hbc }}" clip-path="{{ s.cu }}" style="transition:fill var(--m-snap)"></path></svg></sc-if>
                   <svg data-lumina="slider-scale" viewBox="0 0 1000 10" preserveAspectRatio="none" style="position:absolute;left:0;top:{{ tkTop }}px;width:100%;height:{{ tkH }}px;overflow:visible;pointer-events:none"><path data-svgd="{{ s.tkMin }}" stroke="rgba(239,236,230,0.2)" stroke-width="1" fill="none" vector-effect="non-scaling-stroke" shape-rendering="crispEdges"></path><path data-svgd="{{ s.tkMaj }}" stroke="rgba(239,236,230,0.42)" stroke-width="1" fill="none" vector-effect="non-scaling-stroke" shape-rendering="crispEdges"></path></svg>
-                  <div style="position:absolute;left:0;right:0;top:{{ tkLy }}px;height:2px;background:{{ s.tbg }};transition:background 120ms ease-out"></div>
+                  <div style="position:absolute;left:0;right:0;top:{{ tkLy }}px;height:2px;background:{{ s.tbg }};transition:background var(--m-snap)"></div>
                   <div style="position:absolute;left:0;right:0;top:{{ tkLy }}px;height:2px;background:{{ s.fc }};transform-origin:left center;transform:{{ s.fillT }};transition:{{ s.tr }}"></div>
-                  <div data-lumina="slider-detent" style="position:absolute;left:{{ s.z }}%;top:{{ tkZt }}px;width:1px;height:{{ tkZh }}px;margin-left:-0.5px;background:{{ s.zc }};transition:left 120ms ease-out"></div>
-                  <div style="position:absolute;left:0;right:0;top:0;height:{{ trkH }}px;transform:{{ s.thumbT }};transition:{{ s.tr }};pointer-events:none"><div style="position:absolute;left:-0.5px;top:{{ tkNt }}px;width:1px;height:{{ tkNh }}px;background:{{ s.cap }}"></div><div data-lumina="slider-thumb" style="position:absolute;left:{{ thL }}px;top:{{ thTop }}px;width:{{ thW }}px;height:{{ thD }}px;box-sizing:border-box;border-radius:2px;background:{{ s.cap }};box-shadow:{{ s.tsh }};transition:background 80ms ease-out,box-shadow 80ms ease-out"><div style="position:absolute;left:50%;top:3px;bottom:3px;width:1px;margin-left:-0.5px;background:rgba(30,29,27,0.85)"></div></div></div>
+                  <div data-lumina="slider-detent" style="position:absolute;left:{{ s.z }}%;top:{{ tkZt }}px;width:1px;height:{{ tkZh }}px;margin-left:-0.5px;background:{{ s.zc }};transition:left var(--m-snap)"></div>
+                  <div style="position:absolute;left:0;right:0;top:0;height:{{ trkH }}px;transform:{{ s.thumbT }};transition:{{ s.tr }};pointer-events:none"><div style="position:absolute;left:-0.5px;top:{{ tkNt }}px;width:1px;height:{{ tkNh }}px;background:{{ s.cap }}"></div><div data-lumina="slider-thumb" style="position:absolute;left:{{ thL }}px;top:{{ thTop }}px;width:{{ thW }}px;height:{{ thD }}px;box-sizing:border-box;border-radius:2px;background:{{ s.cap }};box-shadow:{{ s.tsh }};transition:background var(--m-snap),box-shadow var(--m-snap)"><div style="position:absolute;left:50%;top:3px;bottom:3px;width:1px;margin-left:-0.5px;background:rgba(30,29,27,0.85)"></div></div></div>
                 </div>
               </div>
               </sc-for>
@@ -981,7 +970,7 @@ html :focus:not(:focus-visible){outline:none!important}
       </div>
     </sc-if>
     <sc-if value="{{ lv0 }}" hint-placeholder-val="{{ false }}">
-      <div data-screen-label="Chapters" ref="{{ scRef }}" onMouseDown="{{ gridDown }}" onDoubleClick="{{ gridDbl }}" style="flex:1;min-height:0;overflow:auto;position:relative;padding:18px clamp(16px,2.2vw,40px) 40px;animation:unfurl 180ms ease-out">
+      <div data-screen-label="Chapters" ref="{{ scRef }}" onMouseDown="{{ gridDown }}" onDoubleClick="{{ gridDbl }}" style="flex:1;min-height:0;overflow:auto;position:relative;padding:18px clamp(16px,2.2vw,40px) 40px;animation:unfurl var(--t2) var(--ease)">
         <sc-if value="{{ sliderOn }}" hint-placeholder-val="{{ true }}">
           <div data-nobox="1" data-lumina="gap-slider" style="display:flex;align-items:center;gap:12px;margin-bottom:22px;color:#9A958D;flex-wrap:wrap">
             <span>fewer scenes</span>
@@ -1013,7 +1002,7 @@ html :focus:not(:focus-visible){outline:none!important}
     </sc-if>
 
     <sc-if value="{{ lv1 }}" hint-placeholder-val="{{ false }}">
-      <div data-screen-label="Takes" ref="{{ scRef }}" onMouseDown="{{ gridDown }}" onDoubleClick="{{ gridDbl }}" onScroll="{{ scScroll }}" style="flex:1;min-height:0;overflow:auto;position:relative;padding:10px clamp(16px,2.2vw,40px) 40px;animation:unfurl 180ms ease-out">
+      <div data-screen-label="Takes" ref="{{ scRef }}" onMouseDown="{{ gridDown }}" onDoubleClick="{{ gridDbl }}" onScroll="{{ scScroll }}" style="flex:1;min-height:0;overflow:auto;position:relative;padding:10px clamp(16px,2.2vw,40px) 40px;animation:unfurl var(--t2) var(--ease)">
         <sc-for list="{{ secs }}" as="s" hint-placeholder-count="2">
           <sc-if value="{{ s.bnd }}" hint-placeholder-val="{{ false }}">
             <div data-nobox="1" data-lumina="boundary" data-bi="{{ s.gi }}" style="height:30px;display:flex;align-items:center;gap:12px;margin:10px 0 4px;color:{{ s.bFg }}"><div style="flex:1;height:1px;background:{{ s.bLine }}"></div><span>{{ s.why }}</span><div style="flex:1;height:1px;background:{{ s.bLine }}"></div></div>
@@ -1046,7 +1035,7 @@ html :focus:not(:focus-visible){outline:none!important}
     </sc-if>
 
     <sc-if value="{{ lv2 }}" hint-placeholder-val="{{ false }}">
-      <div data-screen-label="Clip" style="flex:1;min-height:0;overflow:auto;display:grid;grid-template-columns:{{ lv2Cols }};grid-template-rows:{{ lv2Rows }};align-content:start;gap:12px 28px;padding:12px clamp(16px,2.2vw,40px) 28px;animation:unfurl 180ms ease-out" onDoubleClick="{{ viewDbl }}">
+      <div data-screen-label="Clip" style="flex:1;min-height:0;overflow:auto;display:grid;grid-template-columns:{{ lv2Cols }};grid-template-rows:{{ lv2Rows }};align-content:start;gap:12px 28px;padding:12px clamp(16px,2.2vw,40px) 28px;animation:unfurl var(--t2) var(--ease)" onDoubleClick="{{ viewDbl }}">
         <div data-lumina="viewer-top" style="grid-column:{{ topCol }};grid-row:1;align-self:start;display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap">
             <button type="button" data-lumina="nav-back" title="Back to the grid · ⏎ · esc · 2×click" onClick="{{ backClick }}" style="box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;flex:none;height:40px;box-sizing:border-box;padding:0 14px;border-radius:9px;display:flex;align-items:center;gap:8px;white-space:nowrap;font-size:14px;font-weight:600;background:{{ backBg }};color:#EFECE6;cursor:pointer;animation:{{ backAnim }}" style-hover="background:rgba(239,236,230,0.16)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">‹ Grid<span data-kbd="1" style="min-width:22px;height:22px;box-sizing:border-box;padding:0 5px;border-radius:6px;background:rgba(239,236,230,0.12);display:grid;place-items:center;font-size:11px;font-weight:700">esc</span></button>
             <span style="flex:none;width:8px"></span>
@@ -1075,7 +1064,7 @@ html :focus:not(:focus-visible){outline:none!important}
                   <sc-if value="{{ it.sbOn }}" hint-placeholder-val="{{ false }}"><canvas ref="{{ sbCvRef }}" data-lumina="scrub-band" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"></canvas></sc-if>
                   <div style="position:absolute;left:0;right:0;top:4px;height:14px"><sc-if value="{{ it.fgOn }}" hint-placeholder-val="{{ false }}"><canvas ref="{{ fgCvRef }}" data-lumina="follow-graph" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"></canvas><button type="button" tabindex="-1" aria-label="{{ it.fgSay }} · click to go there" title="{{ it.fgSay }} · the line is the mask's size, red a jump · click to go there" onClick="{{ fgClick }}" style="box-sizing:border-box;padding:0;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;position:absolute;inset:0;background:transparent;cursor:pointer"></button></sc-if></div>
                   <div ref="{{ sbSkRef }}" data-lumina="scrub-skim" style="position:absolute;top:0;bottom:0;left:0;width:1px;background:rgba(239,236,230,0.6);pointer-events:none;opacity:0;transition:opacity 0.1s"><span ref="{{ sbLbRef }}" style="position:absolute;bottom:100%;margin-bottom:4px;left:4px;padding:1px 6px;border-radius:4px;background:#161514;color:#EFECE6;font-size:11px;line-height:16px;white-space:nowrap;font-variant-numeric:tabular-nums;box-shadow:0 0 0 1px rgba(239,236,230,0.12)"></span></div>
-                  <div ref="{{ sbPhRef }}" data-lumina="scrub-head" style="position:absolute;top:0;bottom:0;left:{{ it.ph }};width:2px;margin-left:-1px;background:#EFECE6;pointer-events:none"><div style="position:absolute;top:0;left:-4px;width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-top:6px solid #EFECE6"></div></div>
+                  <div ref="{{ sbPhRef }}" data-lumina="scrub-head" style="position:absolute;top:0;bottom:0;left:0;will-change:transform;width:2px;margin-left:-1px;background:#EFECE6;pointer-events:none"><div style="position:absolute;top:0;left:-4px;width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-top:6px solid #EFECE6"></div></div>
                 </div>
                 <sc-if value="{{ it.rgOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="parts-strip" title="{{ it.rgTip }}" style="position:relative;height:5px;margin-top:-4px;border-radius:2px;overflow:hidden;background:rgba(239,236,230,0.06)"><sc-for list="{{ it.rg }}" as="rp" hint-placeholder-count="2"><div data-part="{{ rp.v }}" style="position:absolute;top:0;bottom:0;left:{{ rp.l }};width:{{ rp.w }};background:{{ rp.bg }}"></div></sc-for></div></sc-if>
                 <sc-if value="{{ it.stripOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="follow-strip" title="{{ it.stripTip }}" style="position:relative;height:5px;margin-top:-4px;border-radius:2px;overflow:hidden;background:rgba(239,236,230,0.06)"><sc-for list="{{ it.strip }}" as="sg" hint-placeholder-count="3"><button type="button" tabindex="-1" data-sure="{{ sg.sure }}" data-t="{{ sg.t }}" aria-label="{{ sg.tip }}" onClick="{{ folSeg }}" style="box-sizing:border-box;padding:0;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;position:absolute;top:0;bottom:0;left:{{ sg.l }};width:{{ sg.w }};background:{{ sg.bg }};cursor:{{ sg.cur }}"></button></sc-for></div></sc-if>
@@ -1092,7 +1081,7 @@ html :focus:not(:focus-visible){outline:none!important}
           </sc-if>
           <sc-if value="{{ row.oneOn }}" hint-placeholder-val="{{ false }}"><div style="color:#9A958D">{{ row.one }}</div></sc-if>
           <sc-if value="{{ noKeepOn }}" hint-placeholder-val="{{ false }}">
-            <div data-lumina="no-keep" role="alertdialog" aria-label="Nothing selected yet" style="align-self:flex-start;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 12px;border-radius:10px;background:#2A2927;box-shadow:0 0 0 1px rgba(255,210,122,0.4);animation:fade 100ms ease-out">
+            <div data-lumina="no-keep" role="alertdialog" aria-label="Nothing selected yet" style="align-self:flex-start;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 12px;border-radius:10px;background:#2A2927;box-shadow:0 0 0 1px rgba(255,210,122,0.4);animation:fade var(--t1) var(--ease)">
               <span style="color:#FFD27A;font-weight:600">Nothing selected yet</span><span style="color:#B8B3AB">Export would be empty.</span>
               <button type="button" onClick="{{ noKeepBack }}" style="text-align:left;box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;height:28px;padding:0 10px;border-radius:7px;display:flex;align-items:center;gap:7px;background:#FFD27A;color:#1E1D1B;font-weight:800;cursor:pointer" style-focus="outline:2px solid #FFD27A;outline-offset:2px"><span data-kbd="1" style="min-width:18px;height:18px;padding:0 5px;border-radius:5px;background:rgba(30,29,27,0.14);display:grid;place-items:center;font-size:11px">⏎</span>Back to Clips</button>
               <button type="button" onClick="{{ noKeepStay }}" style="text-align:left;box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;height:28px;padding:0 10px;border-radius:7px;display:flex;align-items:center;gap:7px;background:rgba(239,236,230,0.08);color:#EFECE6;cursor:pointer" style-focus="outline:2px solid #FFD27A;outline-offset:2px"><span data-kbd="1" style="min-width:18px;height:18px;padding:0 5px;border-radius:5px;background:rgba(239,236,230,0.12);display:grid;place-items:center;font-size:11px">esc</span>Stay</button>
@@ -1139,21 +1128,21 @@ html :focus:not(:focus-visible){outline:none!important}
               <div style="display:flex;flex-direction:column;gap:4px;min-width:0"><span style="color:#EFECE6">{{ lk.zoneT }}</span><span data-lumina="look-wheel-say" style="color:#9A958D;font-variant-numeric:tabular-nums">{{ lk.wSay }}</span></div></div></sc-if>
             <div data-lumina="look-sliders" style="display:flex;flex-direction:column">
               <sc-for list="{{ lk.sliders }}" as="s" hint-placeholder-count="10">
-              <div data-lumina="slider" data-slider="{{ s.k }}" role="slider" tabIndex="0" aria-label="{{ s.label }}" aria-valuetext="{{ s.val }}" onPointerDown="{{ s.down }}" onPointerEnter="{{ s.hin }}" onPointerLeave="{{ s.hout }}" onWheel="{{ s.wheel }}" onDoubleClick="{{ s.reset }}" style="height:{{ rowH }}px;display:grid;grid-template-columns:{{ rowCols }};grid-template-rows:{{ rowRows }};column-gap:10px;row-gap:{{ rowGap }}px;align-content:center;align-items:center;margin:0 -8px;padding:0 8px;border-radius:7px;background:{{ s.bg }};cursor:ew-resize;touch-action:none;outline:none;transition:background 120ms ease-out" style-hover="background:rgba(239,236,230,0.045)" style-focus="box-shadow:inset 0 0 0 1.5px #FFD27A">
+              <div data-lumina="slider" data-slider="{{ s.k }}" role="slider" tabIndex="0" aria-label="{{ s.label }}" aria-valuetext="{{ s.val }}" onPointerDown="{{ s.down }}" onPointerEnter="{{ s.hin }}" onPointerLeave="{{ s.hout }}" onWheel="{{ s.wheel }}" onDoubleClick="{{ s.reset }}" style="height:{{ rowH }}px;display:grid;grid-template-columns:{{ rowCols }};grid-template-rows:{{ rowRows }};column-gap:10px;row-gap:{{ rowGap }}px;align-content:center;align-items:center;margin:0 -8px;padding:0 8px;border-radius:7px;background:{{ s.bg }};cursor:ew-resize;touch-action:none;outline:none;transition:background var(--m-snap)" style-hover="background:rgba(239,236,230,0.045)" style-focus="box-shadow:inset 0 0 0 1.5px #FFD27A">
                 <span style="grid-column:1;grid-row:1;display:flex;align-items:center;gap:6px;min-width:0;font-size:{{ lblFs }}px;color:{{ s.lc }};white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><sc-if value="{{ s.dot }}" hint-placeholder-val="{{ false }}"><span style="flex:none;width:8px;height:8px;border-radius:50%;background:{{ s.dot }}"></span></sc-if>{{ s.label }}</span>
                 <span style="grid-column:{{ valCol }};grid-row:1;justify-self:end;display:flex;align-items:center;gap:8px">
                   
                   
                   <sc-if value="{{ s.editing }}" hint-placeholder-val="{{ false }}"><input value="{{ editV }}" onChange="{{ editChange }}" onKeyDown="{{ editKey }}" onBlur="{{ editCommit }}" onPointerDown="{{ stop }}" autoFocus="{{ true }}" style="width:{{ editW }}px;box-sizing:border-box;height:{{ numH }}px;padding:0 6px;border:0;border-radius:5px;background:#1E1D1B;box-shadow:inset 0 0 0 1px #FFD27A;color:#EFECE6;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Helvetica Neue',sans-serif;font-variant-numeric:tabular-nums;font-size:{{ lblFs }}px;text-align:right;outline:none"></sc-if>
-                  <sc-if value="{{ s.show }}" hint-placeholder-val="{{ true }}"><button type="button" data-lumina="slider-value" onClick="{{ s.edit }}" onPointerDown="{{ s.numDown }}" style="box-sizing:border-box;padding:0;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;min-width:{{ numW }}px;height:{{ numH }}px;display:inline-flex;align-items:center;justify-content:flex-end;padding:0 5px;border-radius:4px;background:rgba(0,0,0,0.12);box-shadow:inset 0 0 0 1px rgba(239,236,230,0.06);font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Helvetica Neue',sans-serif;font-variant-numeric:tabular-nums;font-size:{{ lblFs }}px;font-weight:{{ s.vw }};color:{{ s.vc }};cursor:ew-resize;white-space:nowrap;touch-action:none;transition:color 120ms ease-out" style-hover="background:#1E1D1B;box-shadow:inset 0 0 0 1px rgba(239,236,230,0.3)"><span>{{ s.vn }}</span><span style="flex:none;width:{{ unW }}px;padding-left:3px;box-sizing:border-box;text-align:left;font-size:0.8em;font-weight:400;color:#9A958D">{{ s.vu }}</span></button></sc-if>
+                  <sc-if value="{{ s.show }}" hint-placeholder-val="{{ true }}"><button type="button" data-lumina="slider-value" onClick="{{ s.edit }}" onPointerDown="{{ s.numDown }}" style="box-sizing:border-box;padding:0;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;min-width:{{ numW }}px;height:{{ numH }}px;display:inline-flex;align-items:center;justify-content:flex-end;padding:0 5px;border-radius:4px;background:rgba(0,0,0,0.12);box-shadow:inset 0 0 0 1px rgba(239,236,230,0.06);font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Helvetica Neue',sans-serif;font-variant-numeric:tabular-nums;font-size:{{ lblFs }}px;font-weight:{{ s.vw }};color:{{ s.vc }};cursor:ew-resize;white-space:nowrap;touch-action:none;transition:color var(--m-snap)" style-hover="background:#1E1D1B;box-shadow:inset 0 0 0 1px rgba(239,236,230,0.3)"><span>{{ s.vn }}</span><span style="flex:none;width:{{ unW }}px;padding-left:3px;box-sizing:border-box;text-align:left;font-size:0.8em;font-weight:400;color:#9A958D">{{ s.vu }}</span></button></sc-if>
                 </span>
                 <div style="grid-column:{{ trkCol }};grid-row:{{ trkRow }};position:relative;height:{{ trkH }}px">
-                  <sc-if value="{{ s.hbOn }}" hint-placeholder-val="{{ false }}"><svg viewBox="0 0 176 52" preserveAspectRatio="none" style="position:absolute;left:0;top:{{ hbTop }}px;width:100%;height:6px;pointer-events:none;overflow:visible"><defs><clipPath id="{{ s.cid }}"><rect data-svgx="{{ s.bx }}" y="0" data-svgw="{{ s.bw }}" height="52"></rect></clipPath></defs><path data-svgd="{{ s.hd }}" fill="rgba(239,236,230,0.1)"></path><path data-svgd="{{ s.hd }}" fill="{{ s.hbc }}" clip-path="{{ s.cu }}" style="transition:fill 120ms ease-out"></path></svg></sc-if>
+                  <sc-if value="{{ s.hbOn }}" hint-placeholder-val="{{ false }}"><svg viewBox="0 0 176 52" preserveAspectRatio="none" style="position:absolute;left:0;top:{{ hbTop }}px;width:100%;height:6px;pointer-events:none;overflow:visible"><defs><clipPath id="{{ s.cid }}"><rect data-svgx="{{ s.bx }}" y="0" data-svgw="{{ s.bw }}" height="52"></rect></clipPath></defs><path data-svgd="{{ s.hd }}" fill="rgba(239,236,230,0.1)"></path><path data-svgd="{{ s.hd }}" fill="{{ s.hbc }}" clip-path="{{ s.cu }}" style="transition:fill var(--m-snap)"></path></svg></sc-if>
                   <svg data-lumina="slider-scale" viewBox="0 0 1000 10" preserveAspectRatio="none" style="position:absolute;left:0;top:{{ tkTop }}px;width:100%;height:{{ tkH }}px;overflow:visible;pointer-events:none"><path data-svgd="{{ s.tkMin }}" stroke="rgba(239,236,230,0.2)" stroke-width="1" fill="none" vector-effect="non-scaling-stroke" shape-rendering="crispEdges"></path><path data-svgd="{{ s.tkMaj }}" stroke="rgba(239,236,230,0.42)" stroke-width="1" fill="none" vector-effect="non-scaling-stroke" shape-rendering="crispEdges"></path></svg>
-                  <div style="position:absolute;left:0;right:0;top:{{ tkLy }}px;height:2px;background:{{ s.tbg }};transition:background 120ms ease-out"></div>
+                  <div style="position:absolute;left:0;right:0;top:{{ tkLy }}px;height:2px;background:{{ s.tbg }};transition:background var(--m-snap)"></div>
                   <div style="position:absolute;left:0;right:0;top:{{ tkLy }}px;height:2px;background:{{ s.fc }};transform-origin:left center;transform:{{ s.fillT }};transition:{{ s.tr }}"></div>
-                  <div data-lumina="slider-detent" style="position:absolute;left:{{ s.z }}%;top:{{ tkZt }}px;width:1px;height:{{ tkZh }}px;margin-left:-0.5px;background:{{ s.zc }};transition:left 120ms ease-out"></div>
-                  <div style="position:absolute;left:0;right:0;top:0;height:{{ trkH }}px;transform:{{ s.thumbT }};transition:{{ s.tr }};pointer-events:none"><div style="position:absolute;left:-0.5px;top:{{ tkNt }}px;width:1px;height:{{ tkNh }}px;background:{{ s.cap }}"></div><div data-lumina="slider-thumb" style="position:absolute;left:{{ thL }}px;top:{{ thTop }}px;width:{{ thW }}px;height:{{ thD }}px;box-sizing:border-box;border-radius:2px;background:{{ s.cap }};box-shadow:{{ s.tsh }};transition:background 80ms ease-out,box-shadow 80ms ease-out"><div style="position:absolute;left:50%;top:3px;bottom:3px;width:1px;margin-left:-0.5px;background:rgba(30,29,27,0.85)"></div></div></div>
+                  <div data-lumina="slider-detent" style="position:absolute;left:{{ s.z }}%;top:{{ tkZt }}px;width:1px;height:{{ tkZh }}px;margin-left:-0.5px;background:{{ s.zc }};transition:left var(--m-snap)"></div>
+                  <div style="position:absolute;left:0;right:0;top:0;height:{{ trkH }}px;transform:{{ s.thumbT }};transition:{{ s.tr }};pointer-events:none"><div style="position:absolute;left:-0.5px;top:{{ tkNt }}px;width:1px;height:{{ tkNh }}px;background:{{ s.cap }}"></div><div data-lumina="slider-thumb" style="position:absolute;left:{{ thL }}px;top:{{ thTop }}px;width:{{ thW }}px;height:{{ thD }}px;box-sizing:border-box;border-radius:2px;background:{{ s.cap }};box-shadow:{{ s.tsh }};transition:background var(--m-snap),box-shadow var(--m-snap)"><div style="position:absolute;left:50%;top:3px;bottom:3px;width:1px;margin-left:-0.5px;background:rgba(30,29,27,0.85)"></div></div></div>
                 </div>
               </div>
               </sc-for>
@@ -1229,7 +1218,7 @@ html :focus:not(:focus-visible){outline:none!important}
 
   <div data-lumina="footer" style="flex:none;height:48px;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:16px;padding:0 20px;background:#262523;border-top:1px solid rgba(239,236,230,0.08);white-space:nowrap">
     <div role="status" aria-live="polite" style="min-width:0;display:flex;align-items:center;gap:10px;overflow:hidden">
-      <sc-if value="{{ propOn }}" hint-placeholder-val="{{ false }}"><span style="color:#FFD27A;font-weight:600;animation:fade 100ms ease-out">{{ prop }}</span><span data-kbd="1" style="min-width:20px;height:20px;padding:0 5px;border-radius:5px;background:rgba(239,236,230,0.12);display:grid;place-items:center;font-weight:700">esc</span></sc-if>
+      <sc-if value="{{ propOn }}" hint-placeholder-val="{{ false }}"><span style="color:#FFD27A;font-weight:600;animation:fade var(--t1) var(--ease)">{{ prop }}</span><span data-kbd="1" style="min-width:20px;height:20px;padding:0 5px;border-radius:5px;background:rgba(239,236,230,0.12);display:grid;place-items:center;font-weight:700">esc</span></sc-if>
       <sc-if value="{{ countsOn }}" hint-placeholder-val="{{ true }}"><span data-lumina="counts" style="flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;color:#EFECE6">{{ counts }}</span></sc-if>
       <sc-if value="{{ handOffer }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ handOpen }}" style="text-align:left;box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;height:28px;padding:0 10px;border-radius:7px;display:flex;align-items:center;gap:7px;background:#FFD27A;color:#1E1D1B;font-weight:800;cursor:pointer" style-hover="filter:brightness(1.05)" style-focus="outline:2px solid #FFD27A;outline-offset:2px"><span data-kbd="1" style="min-width:20px;height:18px;padding:0 5px;border-radius:5px;background:rgba(30,29,27,0.14);display:grid;place-items:center;font-weight:700;font-size:11px">⌘⏎</span>Export</button></sc-if>
     </div>
@@ -1652,7 +1641,7 @@ class Component extends DCLogic {
   // as SVG before the page renders and log errors (the slider's markup is Edit v23's, with these three names moved; skim-grade-browser).
   svgSync() { if (typeof document === 'undefined') return; for (const el of document.querySelectorAll('[data-svgd],[data-svgx],[data-svgw]')) for (const [k, a] of [['svgd', 'd'], ['svgx', 'x'], ['svgw', 'width']]) {
     const v = el.getAttribute('data-' + k); if (v == null) continue; if (!v) { if (el.hasAttribute(a)) el.removeAttribute(a); } else if (el.getAttribute(a) !== v) el.setAttribute(a, v); } }
-  componentDidMount() { this.svgSync();
+  componentDidMount() { this.svgSync(); this.glideAll();
     if (/[?&]full=1\b/.test(location.search)) document.documentElement.setAttribute('data-full', '');
     this.load(); this.askLoad();
     this._kd = e => this.kd(e); this._ku = e => this.ku(e); this._mm = e => this.mm(e); this._mu = e => this.mu(e); this._wh = e => this.wheel(e); this._bl = () => { this.panS = null; this.evUp(); this.setState({held:null}); };
@@ -1696,7 +1685,7 @@ class Component extends DCLogic {
     window.luminaSkimTruth = {all:() => { const o = {}; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.indexOf(Component.TRUTH) === 0) o[k.slice(Component.TRUTH.length)] = JSON.parse(localStorage.getItem(k)); } } catch (x) {} return o; }};
     // the Reel's canvas ops (SK_OPS), the same seam as Photos' window.luminaCanvas: do / can / preview / ops / run (one ⌘Z) / back / home / state
     window.luminaCanvas = {do:o => this.skOp(o || {}), can:o => this.skCan(o || {}), preview:o => this.skPreview(o || {}), ops:() => this.skOps(), run:ops => this.skRun(ops), back:() => this.skBack(false), home:() => this.skBack(true), state:() => this.skState()};
-    window.luminaSkimDebug = (what, n) => { if (what === 'track') return this.trDebug(); if (what === 'ask') return {ms:this.tlMs == null ? null : this.tlMs, prev:!!this.tlPrev, say:this.rlAskSay || ''}; if (what === 'band') { const cv = this.rlCv, r = cv && cv.getBoundingClientRect(); const mu = this.rlMu, zs = (this.rlZms || []).slice().sort((a, b) => a - b); return {t0:this.rlT0v || 0, z:this.rlZ || 1, zp95:zs.length ? zs[Math.min(zs.length - 1, Math.floor(zs.length * 0.95))] : null, zn:zs.length, lay:this.rlLay, lane:this.rlLane || 0, L:this.rlSpanL, song:mu ? mu.name : null, bars:mu && mu.beats ? mu.beats.filter((_, i) => i % 4 === 0).map(b => b - (mu.off || 0)).filter(b => b > 0) : [], box:r ? {x:r.left, y:r.top, w:r.width, h:r.height} : null, t:this.rlT || 0, S:(this.rlS || []).map(s => ({id:s.id, a:s.a, b:s.b, at:s.at, len:s.len}))}; } if (what === 'edit') { const a = (this.edMs || []).slice().sort((x, y) => x - y); return {n:a.length, p95:a.length ? a[Math.min(a.length - 1, Math.floor(a.length * 0.95))] : null, max:a.length ? a[a.length - 1] : null, live:!!this.edLive, drag:this.edDrag ? this.edDrag.g : null}; } if (what === 'cut') { this.stmtLoad(); const K = id => this.byId[id] ? this.clipKey(this.byId[id]) : null; return {cur:this.rlLane || 0, lanes:Component.cutOut(this.cutV, K), text:this.stmtText()}; } if (what === 'rangesSet' && n && typeof n === 'object') { this.rangesPut({...n}); return true; } if (what === 'ranges') return this.ranges(); if (what === 'usable') return this.d && this.d.clips ? this.d.clips.map(c => ({id:c.id, name:c.name, dur:c.dur, ...(Component.usable(c) || {in:null, out:null, why:'not measured', kind:null})})) : null; if (what === 'marks') return {...this.state.marks}; if (what === 'takes') return {...this.takesNow(), accidental:this.accidentalIds().map(id => ({id, name:(this.byId[id] || {}).name, why:Component.accidental(this.byId[id])}))}; if (what === 'facts') return this.d && this.d.clips ? this.d.clips.map(c => ({id:c.id, name:c.name, t:c.t, dur:c.dur, fps:c.fps, w:c.w, h:c.h, bytes:c.bytes, col:c.col || null, facts:c.facts || null, px:c._px || null, gap:this.gapBy ? this.gapBy[c.id] : null})) : null; if (what === 'shake') return this.d && this.d.clips ? this.d.clips.map(c => ({name:c.name, motion:(c.facts || {}).motion || null, shake:(c.facts || {}).shake || null})) : null; if (what === 'series') return this.readSeries(this.d && this.d.clips ? this.d.clips[n | 0] : null).then(S => S && S.state === 'ready' ? {...S, samples:Component.serSamples(S)} : S); if (what === 'panel') this.setState({dbg:true, memOn:true}); else if (what === 'off') this.setState({dbg:false, memOn:false}); else if (what === 'colour') this.colourCheck(); else if (what === 'heat') { this.simHeat = Math.max(0, Math.min(3, n | 0)); this.setState(s => ({tick:(s.tick || 0) + 1})); } else if (what === 'memory') { this.simMem = Math.max(0, Math.min(2, n | 0)); this.shed(this.simMem); this.setState(s => ({tick:(s.tick || 0) + 1})); } return {thumbs:this.thumbs.stats(), clips:this.d ? this.d.clips.length : 0, withCover:this.d ? this.d.clips.filter(c => c.frames && c.frames[this.firstIdx()]).length : 0}; };
+    window.luminaSkimDebug = (what, n) => { if (what === 'track') return this.trDebug(); if (what === 'ask') return {ms:this.tlMs == null ? null : this.tlMs, prev:!!this.tlPrev, say:this.rlAskSay || ''}; if (what === 'band') { const cv = this.rlCv, r = cv && cv.getBoundingClientRect(); const mu = this.rlMu, zs = (this.rlZms || []).slice().sort((a, b) => a - b); return {ov:this.rlOv || 0, tx:this.rlOvTx || 0, gliding:!!this.rlGlide, t0:this.rlT0v || 0, z:this.rlZ || 1, zp95:zs.length ? zs[Math.min(zs.length - 1, Math.floor(zs.length * 0.95))] : null, zn:zs.length, lay:this.rlLay, lane:this.rlLane || 0, L:this.rlSpanL, song:mu ? mu.name : null, bars:mu && mu.beats ? mu.beats.filter((_, i) => i % 4 === 0).map(b => b - (mu.off || 0)).filter(b => b > 0) : [], box:r ? {x:r.left, y:r.top, w:r.width, h:r.height} : null, t:this.rlT || 0, S:(this.rlS || []).map(s => ({id:s.id, a:s.a, b:s.b, at:s.at, len:s.len}))}; } if (what === 'edit') { const a = (this.edMs || []).slice().sort((x, y) => x - y); return {n:a.length, p95:a.length ? a[Math.min(a.length - 1, Math.floor(a.length * 0.95))] : null, max:a.length ? a[a.length - 1] : null, live:!!this.edLive, drag:this.edDrag ? this.edDrag.g : null}; } if (what === 'cut') { this.stmtLoad(); const K = id => this.byId[id] ? this.clipKey(this.byId[id]) : null; return {cur:this.rlLane || 0, lanes:Component.cutOut(this.cutV, K), text:this.stmtText()}; } if (what === 'rangesSet' && n && typeof n === 'object') { this.rangesPut({...n}); return true; } if (what === 'ranges') return this.ranges(); if (what === 'usable') return this.d && this.d.clips ? this.d.clips.map(c => ({id:c.id, name:c.name, dur:c.dur, ...(Component.usable(c) || {in:null, out:null, why:'not measured', kind:null})})) : null; if (what === 'marks') return {...this.state.marks}; if (what === 'takes') return {...this.takesNow(), accidental:this.accidentalIds().map(id => ({id, name:(this.byId[id] || {}).name, why:Component.accidental(this.byId[id])}))}; if (what === 'facts') return this.d && this.d.clips ? this.d.clips.map(c => ({id:c.id, name:c.name, t:c.t, dur:c.dur, fps:c.fps, w:c.w, h:c.h, bytes:c.bytes, col:c.col || null, facts:c.facts || null, px:c._px || null, gap:this.gapBy ? this.gapBy[c.id] : null})) : null; if (what === 'shake') return this.d && this.d.clips ? this.d.clips.map(c => ({name:c.name, motion:(c.facts || {}).motion || null, shake:(c.facts || {}).shake || null})) : null; if (what === 'series') return this.readSeries(this.d && this.d.clips ? this.d.clips[n | 0] : null).then(S => S && S.state === 'ready' ? {...S, samples:Component.serSamples(S)} : S); if (what === 'panel') this.setState({dbg:true, memOn:true}); else if (what === 'off') this.setState({dbg:false, memOn:false}); else if (what === 'colour') this.colourCheck(); else if (what === 'heat') { this.simHeat = Math.max(0, Math.min(3, n | 0)); this.setState(s => ({tick:(s.tick || 0) + 1})); } else if (what === 'memory') { this.simMem = Math.max(0, Math.min(2, n | 0)); this.shed(this.simMem); this.setState(s => ({tick:(s.tick || 0) + 1})); } return {thumbs:this.thumbs.stats(), clips:this.d ? this.d.clips.length : 0, withCover:this.d ? this.d.clips.filter(c => c.frames && c.frames[this.firstIdx()]).length : 0}; };
     this._rs = () => { clearTimeout(this.rsT); this.rsT = setTimeout(() => this.setState({vw:this.vwNow(this.state.phone), vh:window.innerHeight}), 80); }; window.addEventListener('resize', this._rs);
     if (this.phoneSaved()) this.setPhone(true, false);
     // S-Log3 / S-Gamut3.Cine → Rec.709: the curve per channel, then the gamut, fitted to the full transform in display space.
@@ -1795,7 +1784,7 @@ class Component extends DCLogic {
   navGrid = () => this.furl();
   navPrev = () => this.takeStep(-1);
   navNext = () => this.takeStep(1);
-  componentDidUpdate(pp, ps) { this.svgSync();
+  componentDidUpdate(pp, ps) { this.svgSync(); this.glideAll();
     this.gsTilesSoon();
     if (this.state.step === 'export') this.wsMapView();
     // a slider's typed value (Edit v23's startEdit): the field takes the keys as it opens (the row had them from the click)
@@ -2709,8 +2698,19 @@ class Component extends DCLogic {
   sbHead() {
     const el = this.sbPh, c = this.byId && this.byId[this.state.cur]; if (!el || !c || !c.dur || !el.parentNode) return;
     const W = el.parentNode.clientWidth || 0, dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1, t = this.playing && this.vidNow != null ? this.vidNow : this.skimF(c) * c.dur;
-    el.style.left = (Math.round(t / c.dur * W * dpr) / dpr) + 'px';
+    this.sbHeadX(t / c.dur * W);
   }
+  // The head at x px from the band's left, on whole device pixels, by transform: moving it costs no layout (docs/motion/MOTION.md).
+  // What slides to a new place (the steps' and sides' thumbs, switch knobs: data-glide = its x in px, drawn by the
+  // translate property) goes there on the arrive spring (lumina-motion.js) from where it is now, with the speed it has:
+  // a second ⌘-step mid-slide turns it without a jump or a stop. Reduce Motion: it is there at once.
+  glideAll() { const M = typeof window !== 'undefined' && window.LuminaMotion; if (!M || typeof document === 'undefined') return;
+    const at = this._glide || (this._glide = new WeakMap());
+    for (const el of document.querySelectorAll('[data-glide]')) { const x = parseFloat(el.getAttribute('data-glide')) || 0, was = at.get(el); at.set(el, x);
+      if (was == null || was === x) continue;
+      const tr = getComputedStyle(el).transform, off = tr && tr !== 'none' ? new DOMMatrixReadOnly(tr).m41 : 0;
+      M.move(el, was + off - x, 0, {spring:'arrive'}); } }
+  sbHeadX(x) { const el = this.sbPh; if (!el) return; const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1, t = 'translateX(' + (Math.round(x * dpr) / dpr) + 'px)'; if (el.style.transform !== t) el.style.transform = t; }
   sbPos(e) { const b = e.currentTarget.getBoundingClientRect(); return {x:Math.max(0, Math.min(b.width, e.clientX - b.left)), w:Math.max(1, b.width)}; }
   // Snap targets: run edges, range edges and the playhead, within snapPx; nil when none is near.
   sbSnap(c, t, w, skip) {
@@ -2756,7 +2756,9 @@ class Component extends DCLogic {
       this.sbSkim(c, at / c.dur * p.w, p.w, at, (D.g.edge === 'a' ? 'in ' : 'out ') + Component.tcF(at, fps) + ' · ' + (r.b - r.a).toFixed(1) + ' s' + (s != null ? ' · snapped' : ''));
       return;
     }
-    this.sbHv = {id:c.id, t}; this.sbSkim(c, p.x, p.w, t, Component.tcF(t, fps)); this.sbSeek(c, t);
+    // a seek drag: the head is under the pointer on this frame; the page follows once a frame, with the newest time
+    this.sbHv = {id:c.id, t}; this.sbSkim(c, p.x, p.w, t, Component.tcF(t, fps)); this.sbHeadX(p.x); if (this.playing) this.vidPause();
+    this.sbSeekT = t; if (!this.sbRaf) this.sbRaf = requestAnimationFrame(() => { this.sbRaf = 0; const c2 = this.byId && this.byId[this.state.cur]; if (c2 === c) this.sbSeek(c, this.sbSeekT); });
   };
   sbUp = e => {
     const D = this.sbDrag; this.sbDrag = null; try { e.currentTarget.releasePointerCapture(e.pointerId); } catch (x) {}
@@ -3086,14 +3088,45 @@ class Component extends DCLogic {
   // rlZ ≥ 1, rlT0 the view's start; rlViewOf(span) clamps both. Paint and press read it through rlSpanL / rlT0v / rlX0.
   static RLZ = {max:400, step:1.5, minSpan:0.5};
   rlViewOf(span) { span = Math.max(0.001, span); const z = Math.max(1, Math.min(Component.RLZ.max, this.rlZ || 1, span / Component.RLZ.minSpan || 1)), L = span / z, t0 = Math.max(0, Math.min(span - L, this.rlT0 || 0)); this.rlZ = z; this.rlT0 = t0; return {t0, L, z, span}; }
-  rlZoomAt(f, t) { const span = this.rlSpan(), v = this.rlViewOf(span), z = Math.max(1, Math.min(Component.RLZ.max, v.z * f)); if (z === v.z) return false; const a = (t - v.t0) / v.L, L = span / z; this.rlZ = z; this.rlT0 = t - a * L; this.rlView(); return true; }
-  rlPanTo(t0) { this.rlT0 = t0; this.rlView(); }
-  rlView() { const t = performance.now(); this.rlKey = null; this.rlPaint(); (this.rlZms || (this.rlZms = [])).push(performance.now() - t); if (this.rlZms.length > 2000) this.rlZms.splice(0, 1000); this.rlUi(); }
+  rlZoomAt(f, t) { const span = this.rlSpan(), v = this.rlViewOf(span), z = Math.max(1, Math.min(Component.RLZ.max, v.z * f)); if (z === v.z) return false; this.rlOvClear(); const a = (t - v.t0) / v.L, L = span / z; this.rlZ = z; this.rlT0 = t - a * L; this.rlView(); return true; }
+  rlPanTo(t0) { this.rlOvClear(); this.rlT0 = t0; this.rlView(); }
+  // Panning past an end (motion charter item 4, 2026-12-06): the band stretches (LuminaMotion.rubber, at most RLOV.limit px)
+  // and, when the wheel goes quiet (RLOV.quiet ms) or a momentum event pushes further out, comes back on LuminaMotion.glide
+  // with the speed of the last two events. rlOv is the pull in px past the end (> 0) or the start (< 0); rlOvTx what is drawn,
+  // a transform on the band (and the playhead with it): no layout. A momentum event is told by its size: outward and smaller
+  // than the one before (the trackpad's flick decays; a hand pulling doesn't).
+  static RLOV = {limit:40, quiet:80, c:0.55, vmax:2000};
+  rlPanBy(dx, W, v) {
+    const M = typeof window !== 'undefined' && window.LuminaMotion, O = Component.RLOV, now = performance.now(), hi = Math.max(0, v.span - v.L), pxs = v.L / Math.max(1, W), last = this.rlOvDx;
+    this.rlOvDx = {dx, t:now}; clearTimeout(this.rlOvTm);
+    let over = this.rlOv || 0;
+    if (this.rlGlide) { if (over && Math.sign(dx) === Math.sign(over)) return; this.rlGlide.stop(); this.rlGlide = null; }   // coming back: further out is the flick's tail, ignored; back in takes it from where it is
+    if (over && Math.sign(dx) === Math.sign(over)) {
+      if (M && last && now - last.t < 100 && Math.sign(last.dx) === Math.sign(dx) && Math.abs(dx) < Math.abs(last.dx)) return this.rlOvBack();
+      over += dx;
+    } else if (over) { over += dx; if (Math.sign(over) !== Math.sign(over - dx)) { const rest = over; over = 0; this.rlT0 = Math.max(0, Math.min(hi, v.t0 + rest * pxs)); } }
+    else { const t = v.t0 + dx * pxs; if (t > hi) over = (t - hi) / pxs; else if (t < 0) over = t / pxs; this.rlT0 = Math.max(0, Math.min(hi, t)); }
+    this.rlOv = M ? over : 0; if (this.rlT0 !== v.t0) this.rlView();
+    this.rlOvSet(this.rlOv ? -M.rubber(this.rlOv, O.limit, O.c) : 0, now);
+    if (this.rlOv) this.rlOvTm = setTimeout(() => this.rlOvBack(), O.quiet);
+  }
+  rlOvSet(tx, now) { this.rlOvTx = tx; const cv = this.rlCv, dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1, t = tx ? 'translateX(' + Math.round(tx * dpr) / dpr + 'px)' : '';
+    if (now != null) { const H = this.rlOvH || (this.rlOvH = []); H.push([tx, now]); if (H.length > 2) H.shift(); }
+    if (cv && cv.style.transform !== t) cv.style.transform = t; this.rlHead(); }
+  rlOvBack() { clearTimeout(this.rlOvTm); const M = typeof window !== 'undefined' && window.LuminaMotion, O = Component.RLOV; if (!this.rlOv || this.rlGlide) return;
+    if (!M) return this.rlOvClear();
+    const H = this.rlOvH || [], v = H.length === 2 ? Math.max(-O.vmax, Math.min(O.vmax, (H[1][0] - H[0][0]) / (Math.max(16, H[1][1] - H[0][1]) / 1000))) : 0;   // over a frame at least, at most vmax (≈ 15 px further)
+    const inv = x => { const a = Math.min(Math.abs(x), O.limit * 0.999); return -Math.sign(x) * O.limit / O.c * (1 / (1 - a / O.limit) - 1); };
+    const g = M.glide({from:this.rlOvTx || 0, v, min:0, max:0, set:x => { this.rlOv = inv(x); this.rlOvSet(x); }, done:() => { this.rlGlide = null; this.rlOv = 0; this.rlOvH = null; this.rlOvSet(0); }});
+    if (this.rlOv) this.rlGlide = g;   // under Reduce Motion it is already at rest
+  }
+  rlOvClear() { clearTimeout(this.rlOvTm); if (this.rlGlide) { this.rlGlide.stop(); this.rlGlide = null; } this.rlOv = 0; this.rlOvH = null; if (this.rlOvTx) this.rlOvSet(0); }
+  rlView() { const t = performance.now(); this.rlKey = null; this.rlPaint(); (this.rlZms || (this.rlZms = [])).push(performance.now() - t); if (this.rlZms.length > 2000) this.rlZms.splice(0, 1000); }   // the view is the band's alone (canvas + playhead): nothing the page renders reads it, so no re-render
   rlWheel(e) {
     const el = this.rlCv && this.rlCv.parentNode, r = el && el.getBoundingClientRect(); if (!r || !(e.target && e.target.closest && e.target.closest('[data-lumina="reel-strip"]'))) return;
     e.preventDefault(); const u = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1, v = this.rlViewOf(this.rlSpan());
     if (e.ctrlKey) { const t = v.t0 + Math.max(0, Math.min(1, (e.clientX - r.left) / Math.max(1, r.width))) * v.L; return this.rlZoomAt(Math.exp(-e.deltaY * u / 200), t); }
-    const dx = e.shiftKey && !e.deltaX ? e.deltaY * u : e.deltaX * u; if (dx) this.rlPanTo(v.t0 + dx / Math.max(1, r.width) * v.L);
+    const dx = e.shiftKey && !e.deltaX ? e.deltaY * u : e.deltaX * u; if (dx) this.rlPanBy(dx, r.width, v);
   }
   // after any change to the cuts: drawn again, the playhead kept where it was (inside the cut on show)
   cutChanged(t, edit) { this.cutVer = (this.cutVer || 0) + 1; this.stmtSongGo(); if (edit) this.cutGone = null; this.rlS = null; this.rlKey = null; const S = this.rlS = this.rlShots(); this.rlPaint(); this.rlSeek(Math.max(0, Math.min(Math.max(0, this.rlLen(S) - 0.001), t ?? (this.rlT || 0)))); }
@@ -3288,7 +3321,7 @@ class Component extends DCLogic {
   rlLen(S) { const l = S[S.length - 1]; return l ? l.at + l.len : 0; }
   rlIdx(S, t) { for (let i = S.length - 1; i >= 0; i--) if (t >= S[i].at - 1e-6) return i; return 0; }
   rlUrl(c) { const m = this.rlUrls || (this.rlUrls = new Map()); if (!m.has(c.id) && c._file) m.set(c.id, URL.createObjectURL(c._file)); return m.get(c.id) || null; }
-  rlDrop() { this.rlStop(); this.rlGlOk = false; if (this.rlGlCv) this.rlGlCv.style.opacity = '0'; for (const u of (this.rlUrls || new Map()).values()) URL.revokeObjectURL(u); this.rlUrls = null; for (const v of [this.rlVa, this.rlVb]) if (v) { v.removeAttribute('src'); try { v.load(); } catch (x) {} v.rlFor = null; } }
+  rlDrop() { this.rlStop(); this.rlOvClear(); this.rlGlOk = false; if (this.rlGlCv) this.rlGlCv.style.opacity = '0'; for (const u of (this.rlUrls || new Map()).values()) URL.revokeObjectURL(u); this.rlUrls = null; for (const v of [this.rlVa, this.rlVb]) if (v) { v.removeAttribute('src'); try { v.load(); } catch (x) {} v.rlFor = null; } }
   rlVid(el) { el.playsInline = true; el.preload = 'auto'; ['seeked', 'loadeddata'].forEach(k => el.addEventListener(k, () => { if (el === this.rlOn) this.rlDraw(); })); }
   rlVaRef = el => { this.rlVa = el || null; if (el) { this.rlVid(el); this.rlShow(); } };
   rlVbRef = el => { this.rlVb = el || null; if (el) this.rlVid(el); };
@@ -3309,7 +3342,7 @@ class Component extends DCLogic {
     if (Math.abs(v.currentTime - ct) > 0.03) { if (v.readyState >= 1) v.currentTime = ct; else v.addEventListener('loadedmetadata', () => { if (v.rlShot === s) v.currentTime = ct; }, {once:true}); }
     return true;
   }
-  rlFront(v) { if (this.edTwo) return; this.rlOn = v; for (const x of [this.rlVa, this.rlVb]) if (x) x.style.opacity = x === v && !this.rlGlOk ? '1' : '0'; }
+  rlFront(v) { if (this.edTwo) return; this.rlOn = v; for (const x of [this.rlVa, this.rlVb]) if (x) { const o = x === v && !this.rlGlOk ? '1' : '0'; if (x.style.opacity !== o) x.style.opacity = o; } }
   rlShow() {
     if (this.skCmp) return this.cmpShow();
     const S = this.rlS || (this.rlS = this.rlShots()); if (!S.length || !this.rlVa) return;
@@ -3325,7 +3358,9 @@ class Component extends DCLogic {
     const sel = this.trSel; if (sel && ((this.rlT || 0) < sel.a - 0.01 || (this.rlT || 0) >= sel.b - 0.05)) this.rlT = sel.a;
     this.rlShow(); const au = this.rlAu, mu = this.rlMu; this.rlPlaying = true; this.rlVol = this.rlVol || {m:Component.RL.music, c:1};
     const start = v => { v.muted = false; try { v.playbackRate = this.rlRate || 1; } catch (x) {} return Promise.resolve(v.play()).catch(() => {}); };
-    start(this.rlOn); if (au && mu) { au.currentTime = (this.rlT || 0) + (mu.off || 0); au.volume = this.rlVol.m; try { au.playbackRate = this.rlRate || 1; } catch (x) {} Promise.resolve(au.play()).catch(() => {}); }
+    const mg = au && mu ? this.rlGain(au) : null; this.rlVol.mWant = null; { const ac = this.trCtx(); if (ac && ac.state === 'suspended') ac.resume(); }
+    for (const v of [this.rlVa, this.rlVb]) { const g = this.rlGain(v); if (g) { const n = g.context.currentTime; v.rlGw = null; g.gain.cancelScheduledValues(n); g.gain.setValueAtTime(this.rlVol.c, n); } }   // the clips' sound through gain nodes too
+    start(this.rlOn); if (au && mu) { au.currentTime = (this.rlT || 0) + (mu.off || 0); if (mg) { const ac = mg.context, n = ac.currentTime; if (ac.state === 'suspended') ac.resume(); mg.gain.cancelScheduledValues(n); mg.gain.setValueAtTime(this.rlVol.m, n); } else au.volume = this.rlVol.m; try { au.playbackRate = this.rlRate || 1; } catch (x) {} Promise.resolve(au.play()).catch(() => {}); }
     const tick = () => {
       if (!this.rlPlaying) return; const v = this.rlOn, s = v && v.rlShot; if (!s) return this.rlStop();
       const t = s.at + Math.max(0, v.currentTime - s.a); this.rlT = t;
@@ -3338,11 +3373,19 @@ class Component extends DCLogic {
       }
       const ct = (this.rlOn.rlShot || s).a + Math.max(0, t - (this.rlOn.rlShot || s).at), voice = this.rlVoice(this.rlOn.rlShot || s, ct), vol = this.rlVol;
       const want = {m:mu ? (voice ? Component.RL.duck : Component.RL.music) : 0, c:mu ? (voice ? 1 : 0.55) : 1};
-      vol.m += (want.m - vol.m) * 0.12; vol.c += (want.c - vol.c) * 0.12; if (au && mu) { au.volume = Math.max(0, Math.min(1, vol.m)); if (Math.abs(au.currentTime - (t + (mu.off || 0))) > 0.15) au.currentTime = t + (mu.off || 0); } this.rlOn.volume = Math.max(0, Math.min(1, vol.c));
+      vol.m += (want.m - vol.m) * 0.12; vol.c += (want.c - vol.c) * 0.12;
+      if (mg && vol.mWant !== want.m) { vol.mWant = want.m; mg.gain.setTargetAtTime(want.m, mg.context.currentTime, 0.015); }   // the duck glides on the audio clock (τ 15 ms), never a step a frame
+      if (au && mu) { if (!mg) au.volume = Math.max(0, Math.min(1, vol.m)); if (Math.abs(au.currentTime - (t + (mu.off || 0))) > 0.15) au.currentTime = t + (mu.off || 0); } { const on = this.rlOn, cg = this.rlGain(on); if (cg) { if (on.rlGw !== want.c) { on.rlGw = want.c; cg.gain.setTargetAtTime(want.c, cg.context.currentTime, 0.015); } } else on.volume = Math.max(0, Math.min(1, vol.c)); }   // the clip's level glides the same way (τ 15 ms)
       this.rlDraw(); this.rlHead(); const ms = performance.now(); if (ms - (this.rlUiAt || 0) > 200) { this.rlUiAt = ms; this.rlUi(); }
       this.rlRaf = requestAnimationFrame(tick);
     };
     cancelAnimationFrame(this.rlRaf); this.rlRaf = requestAnimationFrame(tick); this.rlUi();
+  }
+  // the Reel's music through a GainNode (once per element: createMediaElementSource takes it over), so ducking ramps on the
+  // audio clock instead of stepping the element's volume once a frame; null where there's no Web Audio (then au.volume)
+  rlGain(el) {
+    const ac = this.trCtx(); if (!ac || !el) return null; if (el.rlG && el.rlG.context === ac) return el.rlG;
+    try { const n = ac.createMediaElementSource(el), g = ac.createGain(), an = ac.createAnalyser(); an.fftSize = 2048; n.connect(g); g.connect(ac.destination); g.connect(an); el.volume = 1; el.rlG = g; g.rlAn = an; return g; } catch (x) { return null; }
   }
   rlStop() { if (this.trTaps) setTimeout(() => this.trTapEnd(), 0); this.rlPlaying = false; cancelAnimationFrame(this.rlRaf); for (const v of [this.rlVa, this.rlVb]) if (v) try { v.pause(); } catch (x) {} if (this.rlAu) try { this.rlAu.pause(); } catch (x) {} this.rlUi(); }
   rlToggle = () => { this.rlTour = null; if (this.skCmp && !this.rlPlaying) return this.flash('Side by side holds the frame at the playhead · esc goes back to play', 2400); if (this.rlPlaying) return this.rlStop(); this.rlRate = 1; this.rlPlay(); };
@@ -3457,7 +3500,7 @@ class Component extends DCLogic {
   };
   rlPaint() {
     const cv = this.rlCv, S = this.rlS || (this.rlS = this.rlShots()); if (!cv) return;
-    const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1, W = cv.clientWidth || 0, H = cv.clientHeight || 0; if (W < 2 || H < 2) return;
+    const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1, W = cv.clientWidth || 0, H = cv.clientHeight || 0; this.rlCvW = W; if (W < 2 || H < 2) return;
     const n = this.rlLanes(), on = this.rlLane, hi = this.rlHi = S.length ? this.rlIdx(S, (this.rlT || 0) + 0.02) : -1, span = this.rlSpan(), lay = this.rlLay = Component.cutLay(n, on);
     const vw = this.rlViewOf(span), mu = this.rlMu, key = [W, H, dpr, n, on, this.cutVer || 0, on > 0 ? hi : -1, S.length, span.toFixed(3), vw.t0.toFixed(4), vw.L.toFixed(4), mu ? mu.state + mu.name : '-', this.rlSnapOn(), this.songV || 0, Array.from({length:n}, (_, k) => this.stmtSongOf(k) || '-').join()].join('|'); if (key === this.rlKey) return; this.rlKey = key;
     cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); const g = cv.getContext('2d'); if (!g) return; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
@@ -3484,9 +3527,9 @@ class Component extends DCLogic {
     if (mu && mu.beats) { g.fillStyle = 'rgba(239,236,230,0.10)'; g.fillRect(0, by, W, 16); mu.beats.forEach((b, i) => { const t = b - (mu.off || 0); if (t < 0 || t > L) return; const x = Math.round(X(t)); g.fillStyle = i % 4 ? 'rgba(239,236,230,0.35)' : '#B8B3AB'; g.fillRect(x, i % 4 ? by + 6 : by + 2, 1, i % 4 ? 6 : 12); }); }
     this.rlHead();
   }
-  rlHead() { const el = this.rlPh, cv = this.rlCv, S = this.rlS || []; if (!el || !cv) return; if (this.rlLane > 0 && S.length && this.rlIdx(S, (this.rlT || 0) + 0.02) !== this.rlHi) return this.rlPaint(); const L = this.rlSpanL || this.rlLen(S), T0 = this.rlT0v || 0, W = cv.clientWidth || 0, dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1, f = L ? ((this.rlT || 0) - T0) / L : 0;
+  rlHead() { const el = this.rlPh, cv = this.rlCv, S = this.rlS || []; if (!el || !cv) return; if (this.rlLane > 0 && S.length && this.rlIdx(S, (this.rlT || 0) + 0.02) !== this.rlHi) return this.rlPaint(); const L = this.rlSpanL || this.rlLen(S), T0 = this.rlT0v || 0, W = this.rlCvW || cv.clientWidth || 0, dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1, f = L ? ((this.rlT || 0) - T0) / L : 0;
     if (this.rlPlaying && !this.rlTurning && (this.rlZ || 1) > 1 && ((f > 0.92 && T0 < (this.rlSpanAll || 0) - L - 1e-6) || f < 0)) { this.rlTurning = true; try { this.rlPanTo((this.rlT || 0) - L * 0.1); } finally { this.rlTurning = false; } return; }   // playing past the view: the band turns the page
-    el.style.display = f < -0.001 || f > 1.001 ? 'none' : ''; el.style.left = Math.round(Math.max(0, Math.min(1, f)) * W * dpr) / dpr + 'px'; this.trHead(); }
+    const dsp = f < -0.001 || f > 1.001 ? 'none' : '', tf = 'translateX(' + Math.round((Math.max(0, Math.min(1, f)) * W + (this.rlOvTx || 0)) * dpr) / dpr + 'px)'; if (el.style.display !== dsp) el.style.display = dsp; if (el.style.transform !== tf) el.style.transform = tf; this.trHead(); }
   // Sound tracks (docs/video/TRACKS.md, 2026-12-04): the music under the lane on show, wide like Audacity, on the reel's
   // own playhead. A peak pyramid is built once when the song is decoded (min and max per 256 samples a channel, then ×4 a
   // level), so any zoom draws from the level nearest one bin a pixel; a drag on it plays the sound under the pointer
@@ -3547,7 +3590,7 @@ class Component extends DCLogic {
     // pointermove waits for the next frame in Chromium; pointerrawupdate, where there is one, comes as the pointer moves
     if (el) { el.addEventListener('wheel', this.trWh = e => this.trWheel(e), {passive:false}); if (typeof window !== 'undefined' && 'onpointerrawupdate' in window) { this.trRaw = true; el.addEventListener('pointerrawupdate', e => { if (this.trDrag) this.trScrub(e); }); } if (typeof ResizeObserver !== 'undefined') { if (this.trRO) this.trRO.disconnect(); this.trRO = new ResizeObserver(() => this.trPaint()); this.trRO.observe(el); } }
   };
-  trCvRef = el => { this.trCv = el || null; this.trKey = null; if (el) this.trPaint(); };
+  trCvRef = el => { this.trCv = el || null; this.trKey = null; this.trWH = null; if (this.trRO) { this.trRO.disconnect(); this.trRO = null; } if (el) { this.trPaint(); if (typeof ResizeObserver !== 'undefined') { this.trRO = new ResizeObserver(es => { const r = es[es.length - 1].contentRect; this.trWH = {w:r.width, h:r.height}; this.trKey = null; this.trPaint(); }); this.trRO.observe(el); } } };   // its size from a ResizeObserver, so the head and the paint read no layout per move
   trPhRef = el => { this.trPh = el || null; if (el) this.trHead(); };
   trSpanRef = el => { this.trSpanEl = el || null; if (el) Component.trText(el, this.trSpanSay(this.trView())); };
   trAtRef = el => { this.trAtEl = el || null; if (el) this.trHead(); };
@@ -3557,7 +3600,7 @@ class Component extends DCLogic {
   trSpanSay(v) { const s = v.b - v.a; return (s >= 60 ? Component.trTime(s, 1) : s >= 10 ? s.toFixed(0) + ' s' : s.toFixed(s >= 1 ? 1 : 2) + ' s') + ' across'; }
   trPaint() {
     const cv = this.trCv, mu = this.rlMu; if (!cv) return; const t0 = performance.now();
-    const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1, W = cv.clientWidth || 0, H = cv.clientHeight || 0; if (W < 2 || H < 2) return;
+    const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1, W = cv.clientWidth || 0, H = cv.clientHeight || 0; this.trWH = {w:W, h:H}; if (W < 2 || H < 2) return;   // read fresh here (rows change its height); the head reuses it per move
     const v = this.trView(), L = this.rlLen(this.rlS || []), sel = this.trSel;
     const key = [W, H, dpr, v.a.toFixed(5), v.b.toFixed(5), L.toFixed(3), mu ? mu.name + mu.state + (mu.P ? 1 : 0) + (mu.chs ? 1 : 0) + (mu.off || 0) : '-', sel ? sel.a + ',' + sel.b : '-', this.trRowsOn().map(r => r.id).join(), this.trBarOn ? this.trBarOn.n : 0, this.trFixV || 0, this.trTaps ? this.trTaps.t.length : 0, this.trTick ? this.trTick.i + ':' + this.trTick.t : '-'].join('|'); if (key === this.trKey) return this.trHead(); this.trKey = key;
     const Wp = Math.round(W * dpr), Hp = Math.round(H * dpr); if (cv.width !== Wp) cv.width = Wp; if (cv.height !== Hp) cv.height = Hp;
@@ -3721,20 +3764,20 @@ class Component extends DCLogic {
   trBarPlay(bar) {
     const mu = this.rlMu, ab = mu && mu.ab, ac = this.trCtx(); if (!ab || !ac) return; if (ac.state === 'suspended') ac.resume(); this.trBarStop(true); if (this.rlPlaying) this.rlStop();
     const src = ac.createBufferSource(), g = ac.createGain(), t0 = ac.currentTime + 0.005, d = Math.max(0.05, bar.b - bar.a), lvl = Component.RL.music; src.buffer = ab; src.connect(g); g.connect(ac.destination);
-    g.gain.setValueAtTime(lvl, t0); g.gain.setValueAtTime(lvl, t0 + d - 0.01); g.gain.linearRampToValueAtTime(0, t0 + d); src.start(t0, Math.max(0, bar.a), d);
+    g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(lvl, t0 + 0.012); g.gain.setValueAtTime(lvl, t0 + d - 0.01); g.gain.linearRampToValueAtTime(0, t0 + d); src.start(t0, Math.max(0, bar.a), d);   // in over 12 ms, out over 10: no click
     this.trBarOn = bar; this.trBarSrc = src; this.trKey = null; this.trPaint(); const off = mu.off || 0;
     const tick = () => { if (this.trBarOn !== bar) return; const s = bar.a + Math.max(0, ac.currentTime - t0); if (s >= bar.b) return this.trBarStop(); this.trScrubT = s - off; this.trHead(); this.trBarRaf = requestAnimationFrame(tick); };
     this.trBarRaf = requestAnimationFrame(tick); this.flash('Bar ' + bar.n + ' · ' + Component.trTime(bar.a, 0.1) + ' to ' + Component.trTime(bar.b, 0.1) + ' of the song', 1600);
   }
   trBarStop(quiet) { const s = this.trBarSrc; if (s) try { s.stop(); } catch (x) {} this.trBarSrc = null; cancelAnimationFrame(this.trBarRaf); const was = !!this.trBarOn; this.trBarOn = null; this.trScrubT = null; if (was && !quiet) { this.trKey = null; this.trPaint(); } return was; }
   trHead() {
-    const el = this.trPh, cv = this.trCv; if (!el || !cv) return; const v = this.trView(), t = this.trScrubT != null ? this.trScrubT : (this.rlT || 0), W = cv.clientWidth || 0;
+    const el = this.trPh, cv = this.trCv; if (!el || !cv) return; const v = this.trView(), t = this.trScrubT != null ? this.trScrubT : (this.rlT || 0), W = (this.trWH || (this.trWH = {w:cv.clientWidth || 0, h:cv.clientHeight || 0})).w;
     if (this.rlPlaying && !this.trDrag && (t > v.b || t < v.a)) { const s = v.b - v.a; this.trV = Component.trPan(v, t - s * 0.1 - v.a, this.trFull()); return this.trPaint(); }
-    const on = t >= v.a && t <= v.b; el.style.display = on ? '' : 'none'; if (on) el.style.left = Math.round((t - v.a) / (v.b - v.a) * W) + 'px';
+    const on = t >= v.a && t <= v.b; el.style.display = on ? '' : 'none'; if (on) { const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1; el.style.transform = 'translateX(' + Math.round(((t - v.a) / (v.b - v.a) * W + (this.trOvTx || 0)) * dpr) / dpr + 'px)'; }   // a transform, not left: no layout per scrub move
     const mu = this.rlMu; if (mu) Component.trText(this.trAtEl, 'song ' + Component.trTime(t + (mu.off || 0), 0.1) + (mu.dur ? ' of ' + Component.trTime(mu.dur, 1) : ''));
   }
-  trZoomBy(f, at) { const v = this.trView(), t0 = performance.now(); this.trV = Component.trZoom(v, at == null ? Math.max(v.a, Math.min(v.b, this.rlT || 0)) : at, f, this.trFull()); this.trPaint(); this.trStat('zoom', performance.now() - t0); }
-  trFit = () => { this.trV = null; this.trPaint(); };
+  trZoomBy(f, at) { this.trOvClear(); const v = this.trView(), t0 = performance.now(); this.trV = Component.trZoom(v, at == null ? Math.max(v.a, Math.min(v.b, this.rlT || 0)) : at, f, this.trFull()); this.trPaint(); this.trStat('zoom', performance.now() - t0); }
+  trFit = () => { this.trOvClear(); this.trV = null; this.trPaint(); };
   trIn = () => this.trZoomBy(0.5);
   // One zoom (owner's rule, 2026-12-04: one gesture per move): = − 0 and pinch zoom the band or the song, whichever the pointer
   // is on, else the one last clicked. The one the keys will zoom has a faint outline while both are on show.
@@ -3752,9 +3795,40 @@ class Component extends DCLogic {
   trWheel(e) {
     const cv = this.trCv; if (!cv || !this.rlMu) return; e.preventDefault(); const t0 = performance.now(), r = cv.getBoundingClientRect(), v = this.trView();
     const k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1, dy = e.deltaY * k, dx = e.deltaX * k;
-    if (e.ctrlKey) this.trV = Component.trZoom(v, v.a + (e.clientX - r.left) / Math.max(1, r.width) * (v.b - v.a), Math.exp(Math.max(-50, Math.min(50, dy)) * 0.01), this.trFull());
-    else this.trV = Component.trPan(v, (Math.abs(dx) > Math.abs(dy) ? dx : dy) / Math.max(1, r.width) * (v.b - v.a), this.trFull());
-    this.trPaint(); this.trStat('zoom', performance.now() - t0);
+    if (e.ctrlKey) { this.trOvClear(); this.trV = Component.trZoom(v, v.a + (e.clientX - r.left - (this.trOvTx || 0)) / Math.max(1, r.width) * (v.b - v.a), Math.exp(Math.max(-50, Math.min(50, dy)) * 0.01), this.trFull()); this.trPaint(); }
+    else this.trPanBy(Math.abs(dx) > Math.abs(dy) ? dx : dy, r.width, v);
+    this.trStat('zoom', performance.now() - t0);
+  }
+  // Panning the song past an end (motion charter item 4): as the Reel band does (rlPanBy, the same RLOV numbers), the lane
+  // stretches (LuminaMotion.rubber) and comes back on LuminaMotion.glide when the wheel goes quiet or a momentum event pushes
+  // further out. trOv is the pull in px past the end (> 0) or the start (< 0); trOvTx what is drawn, a transform on the
+  // canvas (the playhead with it): no layout.
+  trPanBy(dx, W, v) {
+    const M = typeof window !== 'undefined' && window.LuminaMotion, O = Component.RLOV, now = performance.now(), full = this.trFull(), s = Math.min(full.b - full.a, v.b - v.a), lo = full.a, hi = full.b - s, pxs = (v.b - v.a) / Math.max(1, W), last = this.trOvDx;
+    const to = a => { a = Math.max(lo, Math.min(hi, a)); this.trV = {a, b:a + s}; };
+    this.trOvDx = {dx, t:now}; clearTimeout(this.trOvTm);
+    let over = this.trOv || 0;
+    if (this.trGlide) { if (over && Math.sign(dx) === Math.sign(over)) return; this.trGlide.stop(); this.trGlide = null; }   // coming back: further out is the flick's tail; back in takes it from where it is
+    if (over && Math.sign(dx) === Math.sign(over)) {
+      if (M && last && now - last.t < 100 && Math.sign(last.dx) === Math.sign(dx) && Math.abs(dx) < Math.abs(last.dx)) return this.trOvBack();
+      over += dx;
+    } else if (over) { over += dx; if (Math.sign(over) !== Math.sign(over - dx)) { const rest = over; over = 0; to(v.a + rest * pxs); } }
+    else { const a = v.a + dx * pxs; if (a > hi) over = (a - hi) / pxs; else if (a < lo) over = (a - lo) / pxs; to(a); }
+    this.trOv = M ? over : 0; this.trPaint();
+    this.trOvSet(this.trOv ? -M.rubber(this.trOv, O.limit, O.c) : 0, now);
+    if (this.trOv) this.trOvTm = setTimeout(() => this.trOvBack(), O.quiet);
+  }
+  trOvSet(tx, now) { this.trOvTx = tx; const cv = this.trCv, dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1, t = tx ? 'translateX(' + Math.round(tx * dpr) / dpr + 'px)' : '';
+    if (now != null) { const H = this.trOvH || (this.trOvH = []); H.push([tx, now]); if (H.length > 2) H.shift(); }
+    if (cv && cv.style.transform !== t) cv.style.transform = t; this.trHead(); }
+  trOvBack() { clearTimeout(this.trOvTm); const M = typeof window !== 'undefined' && window.LuminaMotion, O = Component.RLOV; if (!this.trOv || this.trGlide) return;
+    if (!M) return this.trOvClear();
+    const H = this.trOvH || [], v = H.length === 2 ? Math.max(-O.vmax, Math.min(O.vmax, (H[1][0] - H[0][0]) / (Math.max(16, H[1][1] - H[0][1]) / 1000))) : 0;
+    const inv = x => { const a = Math.min(Math.abs(x), O.limit * 0.999); return -Math.sign(x) * O.limit / O.c * (1 / (1 - a / O.limit) - 1); };
+    const g = M.glide({from:this.trOvTx || 0, v, min:0, max:0, set:x => { this.trOv = inv(x); this.trOvSet(x); }, done:() => { this.trGlide = null; this.trOv = 0; this.trOvH = null; this.trOvSet(0); }});
+    if (this.trOv) this.trGlide = g;   // under Reduce Motion it is already at rest
+  }
+  trOvClear() { clearTimeout(this.trOvTm); if (this.trGlide) { this.trGlide.stop(); this.trGlide = null; } this.trOv = 0; this.trOvH = null; if (this.trOvTx) this.trOvSet(0);
   }
   // Scrub: the sound under the pointer as it moves, 60 ms at a time, the picture following on the next frame
   trCtx() {
@@ -3767,20 +3841,20 @@ class Component extends DCLogic {
     const t0 = ac.currentTime, d = Component.TR.grain, p = this.trSrc; if (p) { try { p.g.gain.cancelScheduledValues(t0); p.g.gain.setTargetAtTime(0, t0, 0.004); p.src.stop(t0 + 0.02); } catch (x) {} this.trSrc = null; }
     if (!(s >= 0 && s < ab.duration)) return;
     const src = ac.createBufferSource(), g = ac.createGain(), lvl = Component.RL.music; src.buffer = ab; src.connect(g); g.connect(ac.destination);
-    g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(lvl, t0 + 0.004); g.gain.setValueAtTime(lvl, t0 + d - 0.012); g.gain.linearRampToValueAtTime(0, t0 + d);
+    g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(lvl, t0 + 0.01); g.gain.setValueAtTime(lvl, t0 + d - 0.012);   // a 60 ms grain: in over 10 ms, out over 12 g.gain.linearRampToValueAtTime(0, t0 + d);
     src.start(t0, s, d); this.trSrc = {src, g};
     if (ts != null) { const n = performance.now(); this.trStat('lat', n - ts); if (h0 != null) { this.trStat('work', n - h0); this.trStat('wait', h0 - ts); } this.trStat('base', (ac.baseLatency || 0) * 1000); this.trStat('out', (ac.outputLatency || 0) * 1000); }
   }
   trDown = e => {
-    this.zoomAim('song');
+    this.zoomAim('song'); this.trOvClear();
     if (e.button || !this.rlMu) return; const el = e.currentTarget; e.preventDefault(); this.trCtx(); if (this.trBarHit(e)) return; try { el.setPointerCapture(e.pointerId); } catch (x) {}
     if (this.trTickHit(e)) return;
-    this.trBarStop(); this.trWas = this.rlPlaying; if (this.rlPlaying) this.rlStop(); this.trDrag = true; this.trScrub(e);
+    this.trBarStop(); this.trWas = this.rlPlaying; if (this.rlPlaying) this.rlStop(); this.trDrag = true; this.trR = this.trCv ? this.trCv.getBoundingClientRect() : null; this.trScrub(e);   // the lane's box read once a drag, not per move
   };
   trMove = e => { if (this.trTick) return this.trTickMove(e); if (this.trDrag && !this.trRaw) this.trScrub(e); };
-  trUp = () => { if (this.trTick) return this.trTickUp(); if (!this.trDrag) return; this.trDrag = false; this.trScrubT = null;  this.trGrain(-1); this.rlShow(); this.rlUi(); if (this.trWas) this.rlPlay(); this.trWas = false; };
+  trUp = () => { if (this.trTick) return this.trTickUp(); if (!this.trDrag) return; this.trDrag = false; this.trR = null; this.trScrubT = null; this.trGrain(-1); this.rlShow(); this.rlUi(); if (this.trWas) this.rlPlay(); this.trWas = false; };
   trScrub(e) {
-    const h0 = performance.now(), cv = this.trCv, mu = this.rlMu; if (!cv || !mu) return; const r = cv.getBoundingClientRect(), v = this.trView(), t = v.a + Math.max(0, Math.min(1, (e.clientX - r.left) / Math.max(1, r.width))) * (v.b - v.a);
+    const h0 = performance.now(), cv = this.trCv, mu = this.rlMu; if (!cv || !mu) return; const r = (this.trDrag && this.trR) || cv.getBoundingClientRect(), v = this.trView(), t = v.a + Math.max(0, Math.min(1, (e.clientX - r.left) / Math.max(1, r.width))) * (v.b - v.a);
     this.trGrain(t + (mu.off || 0), e.timeStamp, h0); this.trScrubT = t; this.trHead();
     this.rlT = Math.max(0, Math.min(this.rlLen(this.rlS || []), t));
     // the picture follows a frame later; the page itself is drawn again only when the drag ends, so no move waits behind it
@@ -3806,7 +3880,8 @@ class Component extends DCLogic {
   trDebug() {
     const mu = this.rlMu, S = this.trStats || {paint:[], zoom:[], lat:[], work:[], wait:[], base:[], out:[]}, v = this.trCv ? this.trView() : null;
     const lanes = Array.from({length:this.rlLanes()}, (_, k) => ({name:this.rlLaneName(k), tr:{name:this.stmtSongOf(k) || '', song:(this.trSongObj(k) || {}).sha || (this.rlSongOf(k) || {}).sha || null}, here:!!this.rlSongOf(k), shots:this.rlLaneShots(k).map(x => ({id:x.id, at:Math.round(x.at * 1000) / 1000, len:Math.round(x.len * 1000) / 1000, pin:x.pin || 0, bars:x.bars || 0}))}));
-    return {lane:this.rlLane || 0, lanes, undo:this.state.undo.length, at:this.trVals().trAt, on:!!this.trCv, song:mu ? {name:mu.name, state:mu.state, dur:mu.dur || 0, rate:mu.rate || 0, ch:mu.chs ? mu.chs.length : 0, peaks:!!mu.P, peaksMs:mu.peaksMs || 0, decodeMs:mu.decodeMs || 0, beatsMs:mu.beatsMs || 0, cached:!!mu.cached, cacheMs:mu.cacheMs || 0, decoded:!!mu.chs, openMs:mu.openMs == null ? null : mu.openMs, shaMs:mu.shaMs || 0, off:mu.off || 0} : null,
+    return {lane:this.rlLane || 0, lanes, undo:this.state.undo.length, at:this.trVals().trAt, on:!!this.trCv, ov:this.trOv || 0, tx:this.trOvTx || 0, gliding:!!this.trGlide, song:mu ? {name:mu.name, state:mu.state, dur:mu.dur || 0, rate:mu.rate || 0, ch:mu.chs ? mu.chs.length : 0, peaks:!!mu.P, peaksMs:mu.peaksMs || 0, decodeMs:mu.decodeMs || 0, beatsMs:mu.beatsMs || 0, cached:!!mu.cached, cacheMs:mu.cacheMs || 0, decoded:!!mu.chs, openMs:mu.openMs == null ? null : mu.openMs, shaMs:mu.shaMs || 0, off:mu.off || 0} : null,
+      ...(lv => ({music:lv(this.rlAu), clip:lv(this.rlOn)}))(el => { const g = el && el.rlG; if (!g) return {gain:null, vol:el ? el.volume : null}; const A = new Float32Array(g.rlAn.fftSize); g.rlAn.getFloatTimeDomainData(A); let e = 0; for (const x of A) e += x * x; return {gain:g.gain.value, vol:el.volume, rms:Math.sqrt(e / A.length), ctx:g.context.state}; }),
       view:v, full:this.trCv ? this.trFull() : null, sel:this.trSel || null, fix:mu && (mu.song || mu).fix ? JSON.parse(JSON.stringify((mu.song || mu).fix)) : null, taps:this.trTaps ? this.trTaps.t.slice() : [], found:mu && mu.beats ? mu.beats.length : 0, snd:mu && (mu.song || mu).snd ? (sn => ({src:Component.trSndSrc(sn), beats:(Component.trFound(mu.song || mu) || []).length, bars:Component.trBarsOf(mu.song || mu).length, phrases:(sn.phrases || []).length, lufs:sn.lufs ? sn.lufs.short.length : 0, integrated:sn.lufs ? sn.lufs.integrated : null, ms:(mu.song || mu).sndMs || 0}))((mu.song || mu).snd) : null, sndErr:mu ? (mu.song || mu).sndErr || null : null, beats0:mu && mu.beats ? mu.beats.slice(0, 64) : [], sha:mu ? (mu.song || mu).sha || null : null, lay:this.trLay().L.map(r => ({id:r.id, y:r.y, h:r.h})), bar:this.trBarOn ? {...this.trBarOn} : null, rows:this.trRowsOn().map(r => r.id), t:this.rlT || 0, playing:!!this.rlPlaying, rate:this.rlRate || 1, stats:JSON.parse(JSON.stringify(S))};
   }
   trRowVals() {
@@ -3826,9 +3901,9 @@ class Component extends DCLogic {
       trKeys:'drag to hear · = − 0 or pinch zoom what the pointer is on, else what you last clicked · I O loop · J L · B taps the beat while it plays · drag a tick'};
   }
   rlDown = e => {
-    this.zoomAim('band');
+    this.zoomAim('band'); this.rlOvClear();
     if (e.button) return; if (this.tlPrev) this.tlDrop(); const el = e.currentTarget, r0 = el.getBoundingClientRect(), x = e.clientX - r0.left + (this.rlX0 || 0), y = e.clientY - r0.top;
-    const seek = ev => { const r = el.getBoundingClientRect(), L = this.rlSpanL || this.rlLen(this.rlS || []); this.rlSeek((this.rlT0v || 0) + Math.max(0, Math.min(1, (ev.clientX - r.left) / Math.max(1, r.width))) * L); };
+    const seek = ev => { const r = r0, L = this.rlSpanL || this.rlLen(this.rlS || []); this.rlSeek((this.rlT0v || 0) + Math.max(0, Math.min(1, (ev.clientX - r.left) / Math.max(1, r.width))) * L); };
     e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch (x) {}
     const lay = this.rlLay, k = lay && this.rlLanes() > 1 ? Component.cutHit(lay, y) : 0, lr = lay && lay.L[k];
     // on the lane on show, inside its height: where the pointer went down decides the edit (a click without a drag seeks)
@@ -4550,6 +4625,8 @@ class Component extends DCLogic {
   // No transitions (LOCAL-CHANGES 161): a regroup lands at once and a pinch let go snaps back. The pinch itself still
   // follows the fingers; true brings back the glide, the fade and the spring.
   static MOTION = false;
+  // the motion tokens for Web Animations (the CSS has --t1 / --t2 / --t3 / --ease; docs/motion/MOTION.md)
+  static T = {t1:120, t2:180, t3:240, ease:'cubic-bezier(0.2,0.8,0.2,1)'};
   static tiWord(s) { return s < 60 ? s + ' s' : s < 3600 ? s / 60 + ' min' : s < 86400 ? s / 3600 + ' h' : 'day'; }
   // A clip’s start in seconds, read from its capture time as written (local time, no zone), so intervals line up with
   // the camera’s clock: a minute starts at :00, a day at midnight. NaN when the time can’t be read.
@@ -4648,9 +4725,9 @@ class Component extends DCLogic {
         const o = flip.get(el.getAttribute('data-first')); if (!o) return; const n = el.getBoundingClientRect(); if (!n.width) return;
         const dx = (o.left - n.left) / s1, dy = (o.top - n.top) / s1, sw = o.width / n.width;
         if (Math.abs(dy) > vh * 1.5 || (Math.abs(dx) + Math.abs(dy) < 1 && Math.abs(sw - 1) < 0.01)) return;
-        try { el.animate([{transformOrigin:'0 0', transform:'translate(' + dx + 'px,' + dy + 'px) scale(' + sw + ')'}, {transformOrigin:'0 0', transform:'none'}], {duration:240, easing:'cubic-bezier(0.2, 0.8, 0.2, 1)'}); } catch (x) {}
+        try { el.animate([{transformOrigin:'0 0', transform:'translate(' + dx + 'px,' + dy + 'px) scale(' + sw + ')'}, {transformOrigin:'0 0', transform:'none'}], {duration:Component.T.t3, easing:Component.T.ease}); } catch (x) {}
       });
-      else if (fade) { try { inner.animate([{opacity:0.3}, {opacity:1}], {duration:200, easing:'ease-out'}); } catch (x) {} }
+      else if (fade) { try { inner.animate([{opacity:0.3}, {opacity:1}], {duration:Component.T.t2, easing:Component.T.ease}); } catch (x) {} }
     });
   }
   // The pinch in the one grid moves along the time axis. The grid follows the fingers (a scale about them, pz its log);
@@ -4673,7 +4750,7 @@ class Component extends DCLogic {
   cvPinchEnd(now) {
     clearTimeout(this.pzT); const inner = this.fIn, P = this.pzOn, pz = this.pz || 0; this.pzOn = null; this.pz = 0; if (!inner || !P) return;
     const s = Math.exp(this.cvRub(pz)); inner.style.transform = '';
-    if (Component.MOTION && !now && Math.abs(s - 1) > 0.004) { try { inner.animate([{transform:'scale(' + s + ')'}, {transform:'scale(1)'}], {duration:280, easing:'cubic-bezier(0.25, 1, 0.5, 1)'}); } catch (x) {} }
+    if (Component.MOTION && !now && Math.abs(s - 1) > 0.004) { try { inner.animate([{transform:'scale(' + s + ')'}, {transform:'scale(1)'}], {duration:Component.T.t3, easing:Component.T.ease}); } catch (x) {} }
   }
   // K M C on a tile: one clip toggles at once; a scene tile asks first with the count, then sets or clears them all.
   cvMark(m, gi) {
@@ -5936,7 +6013,7 @@ class Component extends DCLogic {
         vals.nbrs = [P && nb(P, '1', '←'), N && nb(N, '2', '→')].filter(Boolean); vals.nbOn = st.vw > 640 && vals.nbrs.length > 0; }
       vals.lk = this.lkVals(c); Object.assign(vals, this.gsGeo());
       vals.clipOutGo = () => this.removeClips([c.id]);
-      vals.backBg = st.backHit ? 'rgba(255,210,122,0.4)' : 'rgba(239,236,230,0.1)'; vals.backAnim = st.backHit ? 'press 140ms ease-out' : 'none';
+      vals.backBg = st.backHit ? 'rgba(255,210,122,0.4)' : 'rgba(239,236,230,0.1)'; vals.backAnim = st.backHit ? 'press var(--t1) var(--ease)' : 'none';
       vals.ticks = [0, 1, 2, 3, 4, 5, 6, 7].map(i => ({l:((i + 0.5) / 8 * 100).toFixed(2) + '%'}));
       // the row: this clip and as many of its chapter as fit, joined by a bracket
       const gq = G[curGi], list = gq ? (gq.vis.length ? gq.vis : gq.clips) : [c], ci = Math.max(0, list.findIndex(x => x.id === c.id));
@@ -6164,7 +6241,7 @@ class Component extends DCLogic {
     out.dock = L.map(x => {
       const c = this.byId[x.id], t = this.tone(c, this.firstIdx(), false, slot[x.id] || (slot[x.id] = {})), isF = foc === x.id, isC = st.cur === x.id;
       const mc = MK[x.m] || MK.keep, ci = x.m === 'cut' ? L.length - 1 - L.indexOf(x) : 0;
-      return {id:x.id, ml:x.brk ? 18 : 0, ring:'inset 0 0 0 3px ' + mc + ', inset 0 0 16px ' + mc + '66', mk:this.W(x.m), mc, op:x.m === 'cut' ? 0.82 : 1, anim:x.m === 'cut' ? 'cutIn 220ms ease-out ' + Math.min(600, ci * 35) + 'ms both' : 'none', pic:t.bg, flt:t.flt, phOn:this.waiting(c), name:nm(c), nameC:isF || isC ? '#EFECE6' : '#B8B3AB', sub:[c.t ? this.hm(c.t) : '', c.dur ? this.fmtDur(c.dur) : ''].filter(Boolean).join(' · '),
+      return {id:x.id, ml:x.brk ? 18 : 0, ring:'inset 0 0 0 3px ' + mc + ', inset 0 0 16px ' + mc + '66', mk:this.W(x.m), mc, op:x.m === 'cut' ? 0.82 : 1, anim:x.m === 'cut' ? 'cutIn var(--t3) var(--ease) ' + Math.min(120, ci * 20) + 'ms both' : 'none', pic:t.bg, flt:t.flt, phOn:this.waiting(c), name:nm(c), nameC:isF || isC ? '#EFECE6' : '#B8B3AB', sub:[c.t ? this.hm(c.t) : '', c.dur ? this.fmtDur(c.dur) : ''].filter(Boolean).join(' · '),
         out:isF ? '2px solid #FFD27A' : isC ? '1.5px solid rgba(239,236,230,0.65)' : 'none', bg:isF ? 'rgba(255,210,122,0.07)' : 'transparent', tip:nm(c) + (st.lv === 2 && isC ? ' · double-click to go back to the clips' : ' · double-click to view large')};
     });
     for (const id in slot) if (!ids.includes(id) && !(cutL.length && st.marks[id] === 'cut')) delete slot[id];
@@ -10401,7 +10478,7 @@ void main() {
         {k:'maybe', c:MK.maybe, n:this.plural(markN.maybe, 'clip'), size:this.fmtB(markB.maybe), to:ex.all || ex.maybes ? 'tagged “maybe”' : 'left out'},
         {k:'cut', c:MK.cut, n:this.plural(markN.cut, 'clip'), size:this.fmtB(markB.cut), to:ex.all ? 'marked as not wanted in Final Cut' : 'stay on the card'},
         {k:'undecided', c:'rgba(239,236,230,0.3)', n:this.plural(und, 'clip'), size:this.fmtB(Math.max(0, d.shoot.bytes - markB.keep - markB.maybe - markB.cut)), to:ex.all ? 'unrated' : 'stay on the card'}];
-      const sw = (id, t, sub, on, key, dis) => ({id, t, sub, on, op:dis ? 0.45 : 1, cur:dis ? 'default' : 'pointer', track:on ? '#FFD27A' : 'rgba(239,236,230,0.18)', knob:on ? '16px' : '2px', rowBg:'transparent', go:() => { if (!dis) this.exSet(key, !this.state.ex[key]); }});
+      const sw = (id, t, sub, on, key, dis) => ({id, t, sub, on, op:dis ? 0.45 : 1, cur:dis ? 'default' : 'pointer', track:on ? '#FFD27A' : 'rgba(239,236,230,0.18)', knob:on ? '16px' : '2px', knobX:on ? 14 : 0, rowBg:'transparent', go:() => { if (!dis) this.exSet(key, !this.state.ex[key]); }});
       const btn = (id, t, tip, on, go) => ({id, t, tip, off:!on, op:on ? 1 : 0.45, cur:on ? 'pointer' : 'default', go:on ? go : () => {}}), fb = b => this.fmtB(b);
       const host = this.exHostApi(), H = this.exHost, fcOk = !!(H && H.finalCut), kwM = ex.kw == null ? 'maybe' : String(ex.kw).trim(), slogN = d.clips.filter(c => c.profile && c.profile.gamma === 'S-Log3' && c.profile.primaries === 'S-Gamut3.Cine').length, lookN = d.clips.filter(c => { const m = st.marks[c.id]; return (ex.all || m === 'keep' || (ex.maybes && m === 'maybe')) && !Component.lkFlat(this.lookOf(c.id)); }).length;
       v.exOpts = [sw('ex-all', 'Everything', ex.all ? 'Every clip; selected ones as Favorites, cut ones marked as not wanted.' : 'Only selected clips' + (ex.maybes ? ' and maybes.' : '.'), ex.all, 'all'),
@@ -10520,7 +10597,7 @@ void main() {
       v.exGroups = (this.SC || G).map(g => { const k = g.clips.filter(c => st.marks[c.id] === 'keep').length, m = g.clips.filter(c => st.marks[c.id] === 'maybe').length; return {title:g.title, k:k + ' selected', m:ex.maybes ? m + ' maybe' : '', on:ex.all || k + (ex.maybes ? m : 0) > 0}; }).filter(g => g.on);
       v.backSkim = () => this.setStep('skim');
       v.exDbg = !!st.dbg;
-      Object.assign(v, {exPos:'relative', exScrim:'transparent', exAnim:'rise 160ms ease-out', exMaxW:'min(1200px,100%)', exMinH:'0', exMr:'auto', exPanel:'transparent', exShadow:'none', exOut:() => {}});
+      Object.assign(v, {exPos:'relative', exScrim:'transparent', exAnim:'rise var(--t2) var(--ease)', exMaxW:'min(1200px,100%)', exMinH:'0', exMr:'auto', exPanel:'transparent', exShadow:'none', exOut:() => {}});
     }
     return v;
   }

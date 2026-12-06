@@ -28,6 +28,8 @@ final class SetsPageBytesTests: XCTestCase {
             ("design/handoff/lumina-skim/lumina-cut.js", "Lumina/Sets/Web/lumina-cut.js"),
             ("design/handoff/lumina-skim/lumina-video-ask.js", "Lumina/Sets/Web/lumina-video-ask.js"),
             ("design/handoff/lumina-skim/support.js", "Lumina/Sets/Web/support.js"),
+            // The one motion formula, shared with Pick (docs/motion/MOTION.md): Skim's copy equals Pick's, both equal the bundle's.
+            ("design/handoff/lumina-skim/lumina-motion.js", "Lumina/Sets/Web/lumina-motion.js"),
             ("design/handoff/vendor/react.production.min.js", "Lumina/Sets/Web/react.production.min.js"),
             ("design/handoff/vendor/react-dom.production.min.js", "Lumina/Sets/Web/react-dom.production.min.js"),
         ]

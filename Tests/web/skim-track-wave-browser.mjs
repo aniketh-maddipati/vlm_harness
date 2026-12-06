@@ -103,7 +103,7 @@ await p.click('[data-lumina="track-fit"]'); await p.click('[data-lumina="track-z
 d = await dbg(); const v = d.view, nLat = d.stats.lat.length, nW = d.stats.work.length;
 await p.mouse.move(wave.x + 40, wave.y + 60); await p.mouse.down();
 for (let i = 1; i <= 30; i++) { await p.mouse.move(wave.x + 40 + i * 12, wave.y + 60); await p.waitForTimeout(16); }
-const mid = await p.evaluate(() => { const h = document.querySelector('[data-lumina="track-head"]'); return {left:parseFloat(h.style.left), shown:h.style.display !== 'none'}; });
+const mid = await p.evaluate(() => { const h = document.querySelector('[data-lumina="track-head"]'); return {left:new DOMMatrixReadOnly(getComputedStyle(h).transform).m41, shown:h.style.display !== 'none'}; });
 await p.mouse.up(); await p.waitForTimeout(150); d = await dbg();
 const lat = d.stats.lat.slice(nLat), work = d.stats.work.slice(nW), wait = d.stats.wait.slice(nW), base = d.stats.base.slice(nLat), out = d.stats.out.slice(nLat);
 ok(lat.length >= 25, 'each move plays a grain: ' + lat.length + ' grains');
@@ -126,10 +126,15 @@ d = await dbg();
 ok(d.sel && d.sel.b - d.sel.a > 0.3 && Math.abs(d.sel.a - a0) < 0.05, 'I then O: a loop on the track (' + JSON.stringify(d.sel) + ')');
 ok(await has('[data-lumina="track-sel"]'), 'the loop is said in the track’s bar');
 const sel = d.sel; await p.keyboard.press('Space');
-let seen = [], wrapped = false; for (let k = 0; k < 40; k++) { await p.waitForTimeout(100); const x = await dbg(); seen.push(x.t); if (k > 0 && x.t < seen[k - 1] - 0.2) wrapped = true; }
+let seen = [], wrapped = false, mus = [], cls = []; for (let k = 0; k < 40; k++) { await p.waitForTimeout(100); const x = await dbg(); seen.push(x.t); mus.push(x.music); cls.push(x.clip); if (k > 0 && x.t < seen[k - 1] - 0.2) wrapped = true; }
 await p.keyboard.press('Space'); await p.waitForTimeout(150);
 ok(seen.every(t => t >= sel.a - 0.05 && t <= sel.b + 0.1), 'Space plays inside the loop only (' + Math.min(...seen).toFixed(2) + ' … ' + Math.max(...seen).toFixed(2) + ')');
 ok(wrapped || sel.b - sel.a > 3.5, 'and round again at its end');
+{ // the music plays through its GainNode (the duck ramps on the audio clock, not the element's volume once a frame)
+  const m = mus.filter(x => x && x.gain != null), peak = Math.max(0, ...m.map(x => x.rms));
+  ok(m.length >= 30 && m.every(x => x.vol === 1 && x.gain > 0.2 && x.gain <= 1 && x.ctx === 'running') && peak > 0.01, 'the music plays through a gain node, the element at full volume (gain ' + (m.length ? m[m.length - 1].gain.toFixed(2) : '-') + ', level peak ' + peak.toFixed(3) + ')'); }
+{ const c = cls.filter(x => x && x.gain != null);
+  ok(c.length >= 30 && c.every(x => x.vol === 1 && x.gain >= 0 && x.gain <= 1 && x.ctx === 'running'), 'and the clip’s own sound through one too, its element at full volume (gain ' + (c.length ? c[c.length - 1].gain.toFixed(2) : '-') + ')'); }
 await p.keyboard.press('Escape'); await p.waitForTimeout(200);
 ok(!(await dbg()).sel && await has('[data-lumina="reel"]'), 'esc clears the loop and stays on the Reel');
 // J / L
@@ -163,7 +168,7 @@ await p.click('[data-lumina="track-fit"]'); for (let i = 0; i < 5; i++) await p.
 d = await dbg(); const vb = d.view; await p.mouse.click(wave.x + (4.6 - vb.a) / (vb.b - vb.a) * wave.w, barY); await p.waitForTimeout(400);
 d = await dbg(); const playingBar = d.bar;
 ok(playingBar && playingBar.n === 3, 'a click on bar 3 plays bar 3: ' + JSON.stringify(playingBar));
-const hd = await p.evaluate(() => { const h = document.querySelector('[data-lumina="track-head"]'); return parseFloat(h.style.left); }), hx = (hd / wave.w) * (vb.b - vb.a) + vb.a;
+const hd = await p.evaluate(() => { const h = document.querySelector('[data-lumina="track-head"]'); return new DOMMatrixReadOnly(getComputedStyle(h).transform).m41; }), hx = (hd / wave.w) * (vb.b - vb.a) + vb.a;
 ok(playingBar && hx > playingBar.a && hx < playingBar.b, 'the playhead walks it (' + hx.toFixed(2) + ' s)');
 await p.waitForTimeout(2200); d = await dbg(); ok(!d.bar, 'and it stops at the bar’s end');
 await p.mouse.click(wave.x + (4.6 - vb.a) / (vb.b - vb.a) * wave.w, barY); await p.waitForTimeout(200); await p.keyboard.press('Escape'); await p.waitForTimeout(150);

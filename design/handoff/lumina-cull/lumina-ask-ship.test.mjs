@@ -84,4 +84,21 @@ eq('rainy, snowy, foggy: never spelled into grainy or anything else',['the rainy
   eq('un-keep the night shots: un-keep only, never aside',R('un-keep the night shots',{aside:true}).ops.map(o=>o.op),['unkeep']); }
 // 23cdad2a: pa-21 "lil kids" reads as the kids (the age words, where the Mac has the age model; askAgeWord's reading elsewhere)
 { const I=items.slice(); I.ages=true; const c=A.context(I), sc=q=>A.parse(q,c).st; eq('show me the lil kids / the little ones / smol kiddos: the kids, nothing left over',['show me the lil kids','the little ones','smol kiddos','show me the kids'].map(q=>[JSON.stringify(sc(q).scope),sc(q).unknown.length]),Array(4).fill(['[{"k":"age","v":"child","not":false}]',0])); }
+// live-check 380e0c18 (ask-ship) and 215ba151 (motion): follow-ups on what shows, questions answered on the line, slang and corrections
+{ const it=Array.from({length:9},(_,i)=>({id:'f'+i,file:'DSC0'+(1001+i)+'.ARW',date:new Date(2026,10,1,i<6?22:12,i).getTime(),lum:i<6?0.08:0.5,sharp:i%3?0.7:0.1,kept:false,tags:[6,7].includes(i)?['river','water']:['structure']})),
+    C=(q,c)=>A.chain(q,it,A.context(it,c||{})).plan, v={view:new Set(['f0','f2','f4'])}, O=p=>p.ops.map(o=>o.op+(o.v!=null?':'+o.v:'')+(o.ids?'('+o.ids.join(',')+')':''));
+  eq('as29 / f02: open the 2nd one, that 2nd photo: the 2nd photo showing, large',[O(C('open the 2nd one',v)),O(C('that 2nd photo',v)),C('open the 2nd one',v).report],[['photo(f2)'],['photo(f2)'],'the 2nd · DSC01003 · large view']);
+  { const st=it.map((o,i)=>({...o,stack:i<2?'s0':i<4?'s1':null})); eq('open the 2nd one after a stack ask: the 2nd stack (stackChain), not a photo',A.chain('open the 2nd one',st,A.context(st,Object.assign({lastAsk:'the bursts'},v))).plan.ops,[{op:'stack1',v:'open',ids:['f2']}]); }
+  eq('a01 / a05: those, them: the ones showing, said',[O(C('those',v)),C('them',v).report],[['view(f0,f2,f4)'],'the 3 showing']);
+  eq('q02: why are these blurry: the measure, nothing moves',[C('why are these blurry',{view:new Set(['f0','f1'])}).why,C('why are these blurry',v).ops.length],['1 of 2 is soft by the focus measure (detail in the sharpest part of the frame)',0]);
+  eq('q04: what day was this shot (cursor) / with no cursor',[C('what day was this shot',{cursor:{id:'f3'}}).why,C('what day was this shot').why],['day 1 · 1 Nov · 22:03 by the camera’s clock','all on day 1 · 1 Nov']);
+  eq('q05: is this one sharp: the photo at the cursor',[C('is this one sharp',{cursor:{id:'f1'}}).why,C('is this one sharp',{cursor:{id:'f0'}}).why],['yes · it is sharp','no · it is not sharp']);
+  eq('a02 / a04: fix it, make it better, make it pop: never pushed back here (the page\'s best reading runs: owner 2026-12-03)',['fix it','make it better','make it pop'].map(q=>C(q).done),[undefined,undefined,undefined]);
+  eq('as36: which day has more night shots / as39 what time did the night shots start',[C('which day has more night shots?').why,C('what time did the night shots start?').why],['the shoot has 1 day · 6 night shots','from 22:00 · DSC01001']);
+  eq('as41: the ones from before: the ask before, again',O(C('the ones from before',{lastAsk:'the river'})),['view(f6,f7)']);
+  eq('as41: an ask before the line cannot run again (the image match\'s): said, ↑ named',C('the ones from before',{lastAsk:'boats'}).why,'the ask before was “boats” · ↑ brings it back');
+  eq('as18 / as40: the good ones, nothing kept: the sharpest first, said',[O(C('the good ones')).map(x=>x.split('(')[0]),C('the good ones').report.split(' · ').slice(0,2).join(' · ')],[['order'],'nothing kept yet · the sharpest first']);
+  eq('x02 / x03 / x07 / x09: nite, crispst on topp, 3 a row pls thx',[O(C('nite stuff'))[0].split('(')[0],O(C('crispst on topp')),C('3 a row pls thx').report],['view',['order'],'3 per row']);
+  eq('f03: no, the river: a correction, the river shown (not "not the river")',O(C('no, the river')),['view(f6,f7)']);
+  eq('f04: a few more per row / a couple more per row: that many steps',[C('a few more per row').ops,C('a couple more per row').ops],[[{op:'zoom',v:-3}],[{op:'zoom',v:-2}]]); }
 console.log(bad?bad+' FAILED':'all ok'); if(bad) process.exitCode=1;

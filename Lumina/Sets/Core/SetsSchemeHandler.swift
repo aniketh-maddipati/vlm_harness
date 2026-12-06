@@ -28,9 +28,9 @@ nonisolated final class SetsSchemeHandler: NSObject, WKURLSchemeHandler {
     /// The video step's page (design/handoff/lumina-skim), shown by the Lumina Skim app (`LUMINA_SKIM_APP`,
     /// Config/Skim.xcconfig) and by a Debug build run with `LUMINA_PAGE=skim` (Scripts/dev-skim.sh): `SetsPage`.
     /// It reads clips through WebKit's own `<video>` from a folder the user picks, with no plumbing yet.
-    /// support.js is Pick's, byte for byte.
+    /// support.js is Pick's, byte for byte; so is lumina-motion.js (the one motion formula, docs/motion/MOTION.md).
     static let skimPageFile = "Lumina Skim v3.dc.html"
-    static let skimFiles = [skimPageFile, "lumina-video-data-mvp.js", "lumina-cut.js", "lumina-video-ask.js"]
+    static let skimFiles = [skimPageFile, "lumina-video-data-mvp.js", "lumina-cut.js", "lumina-video-ask.js", "lumina-motion.js"]
     static let vendorFiles = ["react.production.min.js", "react-dom.production.min.js"]
     /// A Debug-only prototype: the minimal ingest (drop anything, one line, counts as sets). Scripts/dev-ingest.sh's
     /// "Lumina Ingest" app (`LUMINA_PAGE=ingest`) shows it on Skim's side, so no plumbing and no Edit canvas.
