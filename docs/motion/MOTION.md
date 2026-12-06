@@ -60,33 +60,42 @@ transitions never run. They stay listed so nobody thinks they do.
 
 ## Draggables, Skim (`node Tests/web/skim-drag-frames.mjs`): Chromium, this Mac, 60 Hz, 48 moves each
 
-| Draggable | owner | before: under pointer · layout/move | after | handler p95 | skipped |
-|---|---|---|---|---|---|
-| Viewer band, seek | polish | **0/48 (one move behind, 17.7 px)** · 3.0 | **48/48 (0.5 px)** · 2.0 (0.18 ms) | 0.2 ms | 0 |
-| Viewer band, range edge | polish | canvas · 1.0 | — | 0.5 ms | 0 |
-| Reel strip, seek | timeline | 48/48 · 2.1 (0.12 ms) | — | 0.4 ms | 0 |
-| Reel, trim an edge | timeline | canvas · 0.0 | — | 1.0 ms | 0 |
-| Song lane, scrub | sound-track | 48/48 · 1.5 (0.14 ms) | — | 0.2 ms | 0 |
-| Sort grid, pinch | polish | — · 0.3 | — | 0.6 ms | 0 |
-| Sort grid, drag-select | polish | — · 0.1 | — | 0.4 ms | 0 |
-| Color panel, slider | grade-panel | — · 0.9 | — | 0.5 ms | 1 |
+Before: 2026-12-06 morning (`~/LuminaEvidence/motion/drag-chromium-before.json`); after: hot/dev 380e0c18
+(`…/drag-chromium-after.json`). Layout per move is a count and a time: what is left is a readout's text changing
+(a timecode), not the moved thing.
 
-Fixed: the Viewer's head followed a seek drag only after the whole page drew again (a frame late, 3 layouts a move);
-now it moves under the pointer by transform on the same frame and the page follows once a frame with the newest time.
-Left: the playheads of the Reel and the song lane move by `left` (a layout each move, ~0.1 ms here): transform is the
-fix, theirs to take (timeline, sound-track). WebKit numbers (60 / 120 Hz) after the heavy slot frees.
+| Draggable | owner | before: under pointer · layout/move | after: under pointer · layout/move (ms) | frame p95 | skipped |
+|---|---|---|---|---|---|
+| Viewer band, seek | polish | **0/48 (a frame late, 17.7 px)** · 3.0 | 48/48 (0.5 px) · 2.0 (0.17) | 16.7 | 0 |
+| Viewer band, range edge | polish | canvas · 1.0 | canvas · 1.0 (0.07) | 16.7 | 0 |
+| Reel strip, seek | timeline | 48/48 · 2.1 | 48/48 (0.3 px) · 1.1 (0.10) | 16.8 | 0 |
+| Reel, trim an edge | timeline | canvas · 0.0 | canvas · 0.0 | 16.7 | 0 |
+| Reel, pan past an end (new) | timeline | hard stop | rubber, back on glide · 0.0 | 16.7 | 0 |
+| Song lane, scrub | sound-track | 48/48 · 1.5 | 48/48 (0.5 px) · 1.0 (0.11) | 16.7 | 0 |
+| Sort grid, pinch | polish | — · 0.3 | — · 0.3 (0.03) | 16.7 | 0 |
+| Sort grid, drag-select | polish | — · 0.1 | — · 0.1 | 16.7 | 0 |
+| Color panel, slider | grade-panel | — · 0.9 | — · 0.9 (0.18) | 16.8 | **1** |
+
+Fixed: the Viewer's head by transform on the same frame (polish, 627f6bd3); the Reel's head (timeline, bf81e4e6) and the
+song lane's (sound-track, 380e0c18) by transform, the lane's box read once per drag. Edit v23 (Stills): no tween under
+the hand on the straighten axis, the canvas zoom and the curve's line (a42c1f30).
+
+**Throws** (charter item 4): a trackpad flick already keeps its speed (macOS sends the momentum as wheel events); the
+ends were hard stops. Both lanes now stretch past an end (`LuminaMotion.rubber`, at most ~40 px) and come back on
+`glide` with the speed they had, by transform; Reduce Motion: back in one step. Reel: timeline 51b4c056
+(`skim-pan-rubber-browser`); song lane: sound-track f23eacf0 (`skim-song-rubber-browser`); same constants
+(`Component.RLOV`), the same numbers (pulls 14.2 → 32.6 px, back in 9 frames).
 
 ## Audio
 
-Found: a bar's play started at full level (no attack); scrub grains attacked in 4 ms; the Reel's ducking stepped
-`media.volume` once a frame. sound-track fixed all three (wip/audio-ramps c3196503): a 12 ms attack, 10 ms grain attacks,
-the music through a GainNode ducked by `setTargetAtTime` (τ 15 ms). Left: the clip's own `volume` in the Reel's play
-steps once a frame (timeline's).
+A bar's play started at full level, scrub grains attacked in 4 ms, the Reel's ducking and the clip's own level stepped
+`media.volume` once a frame. Now (sound-track, c3196503 and 380e0c18): a 12 ms attack, 10 ms grain attacks, the music
+and the clip each through a GainNode, levels moved by `setTargetAtTime` (τ 15 ms).
 
 ## Not yet done
 
-Throws on the Reel / song lane: sound-track builds the song lane's, timeline has the spec for the Reel's (glide and
-rubber are in the shared file); WebKit frame times (after the heavy slot frees).
+WebKit frame times at 60 / 120 Hz (the probe, when the heavy slot frees); the Color panel slider's one skipped frame
+(grade-panel's, to look at with WebKit's numbers).
 
 ## Stills, slice 2 (the Stills coordinator's yes, 2026-12-06)
 

@@ -3773,11 +3773,11 @@ class Component extends DCLogic {
   trHead() {
     const el = this.trPh, cv = this.trCv; if (!el || !cv) return; const v = this.trView(), t = this.trScrubT != null ? this.trScrubT : (this.rlT || 0), W = (this.trWH || (this.trWH = {w:cv.clientWidth || 0, h:cv.clientHeight || 0})).w;
     if (this.rlPlaying && !this.trDrag && (t > v.b || t < v.a)) { const s = v.b - v.a; this.trV = Component.trPan(v, t - s * 0.1 - v.a, this.trFull()); return this.trPaint(); }
-    const on = t >= v.a && t <= v.b; el.style.display = on ? '' : 'none'; if (on) { const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1; el.style.transform = 'translateX(' + Math.round((t - v.a) / (v.b - v.a) * W * dpr) / dpr + 'px)'; }   // a transform, not left: no layout per scrub move
+    const on = t >= v.a && t <= v.b; el.style.display = on ? '' : 'none'; if (on) { const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1; el.style.transform = 'translateX(' + Math.round(((t - v.a) / (v.b - v.a) * W + (this.trOvTx || 0)) * dpr) / dpr + 'px)'; }   // a transform, not left: no layout per scrub move
     const mu = this.rlMu; if (mu) Component.trText(this.trAtEl, 'song ' + Component.trTime(t + (mu.off || 0), 0.1) + (mu.dur ? ' of ' + Component.trTime(mu.dur, 1) : ''));
   }
-  trZoomBy(f, at) { const v = this.trView(), t0 = performance.now(); this.trV = Component.trZoom(v, at == null ? Math.max(v.a, Math.min(v.b, this.rlT || 0)) : at, f, this.trFull()); this.trPaint(); this.trStat('zoom', performance.now() - t0); }
-  trFit = () => { this.trV = null; this.trPaint(); };
+  trZoomBy(f, at) { this.trOvClear(); const v = this.trView(), t0 = performance.now(); this.trV = Component.trZoom(v, at == null ? Math.max(v.a, Math.min(v.b, this.rlT || 0)) : at, f, this.trFull()); this.trPaint(); this.trStat('zoom', performance.now() - t0); }
+  trFit = () => { this.trOvClear(); this.trV = null; this.trPaint(); };
   trIn = () => this.trZoomBy(0.5);
   // One zoom (owner's rule, 2026-12-04: one gesture per move): = − 0 and pinch zoom the band or the song, whichever the pointer
   // is on, else the one last clicked. The one the keys will zoom has a faint outline while both are on show.
@@ -3795,9 +3795,40 @@ class Component extends DCLogic {
   trWheel(e) {
     const cv = this.trCv; if (!cv || !this.rlMu) return; e.preventDefault(); const t0 = performance.now(), r = cv.getBoundingClientRect(), v = this.trView();
     const k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1, dy = e.deltaY * k, dx = e.deltaX * k;
-    if (e.ctrlKey) this.trV = Component.trZoom(v, v.a + (e.clientX - r.left) / Math.max(1, r.width) * (v.b - v.a), Math.exp(Math.max(-50, Math.min(50, dy)) * 0.01), this.trFull());
-    else this.trV = Component.trPan(v, (Math.abs(dx) > Math.abs(dy) ? dx : dy) / Math.max(1, r.width) * (v.b - v.a), this.trFull());
-    this.trPaint(); this.trStat('zoom', performance.now() - t0);
+    if (e.ctrlKey) { this.trOvClear(); this.trV = Component.trZoom(v, v.a + (e.clientX - r.left - (this.trOvTx || 0)) / Math.max(1, r.width) * (v.b - v.a), Math.exp(Math.max(-50, Math.min(50, dy)) * 0.01), this.trFull()); this.trPaint(); }
+    else this.trPanBy(Math.abs(dx) > Math.abs(dy) ? dx : dy, r.width, v);
+    this.trStat('zoom', performance.now() - t0);
+  }
+  // Panning the song past an end (motion charter item 4): as the Reel band does (rlPanBy, the same RLOV numbers), the lane
+  // stretches (LuminaMotion.rubber) and comes back on LuminaMotion.glide when the wheel goes quiet or a momentum event pushes
+  // further out. trOv is the pull in px past the end (> 0) or the start (< 0); trOvTx what is drawn, a transform on the
+  // canvas (the playhead with it): no layout.
+  trPanBy(dx, W, v) {
+    const M = typeof window !== 'undefined' && window.LuminaMotion, O = Component.RLOV, now = performance.now(), full = this.trFull(), s = Math.min(full.b - full.a, v.b - v.a), lo = full.a, hi = full.b - s, pxs = (v.b - v.a) / Math.max(1, W), last = this.trOvDx;
+    const to = a => { a = Math.max(lo, Math.min(hi, a)); this.trV = {a, b:a + s}; };
+    this.trOvDx = {dx, t:now}; clearTimeout(this.trOvTm);
+    let over = this.trOv || 0;
+    if (this.trGlide) { if (over && Math.sign(dx) === Math.sign(over)) return; this.trGlide.stop(); this.trGlide = null; }   // coming back: further out is the flick's tail; back in takes it from where it is
+    if (over && Math.sign(dx) === Math.sign(over)) {
+      if (M && last && now - last.t < 100 && Math.sign(last.dx) === Math.sign(dx) && Math.abs(dx) < Math.abs(last.dx)) return this.trOvBack();
+      over += dx;
+    } else if (over) { over += dx; if (Math.sign(over) !== Math.sign(over - dx)) { const rest = over; over = 0; to(v.a + rest * pxs); } }
+    else { const a = v.a + dx * pxs; if (a > hi) over = (a - hi) / pxs; else if (a < lo) over = (a - lo) / pxs; to(a); }
+    this.trOv = M ? over : 0; this.trPaint();
+    this.trOvSet(this.trOv ? -M.rubber(this.trOv, O.limit, O.c) : 0, now);
+    if (this.trOv) this.trOvTm = setTimeout(() => this.trOvBack(), O.quiet);
+  }
+  trOvSet(tx, now) { this.trOvTx = tx; const cv = this.trCv, dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1, t = tx ? 'translateX(' + Math.round(tx * dpr) / dpr + 'px)' : '';
+    if (now != null) { const H = this.trOvH || (this.trOvH = []); H.push([tx, now]); if (H.length > 2) H.shift(); }
+    if (cv && cv.style.transform !== t) cv.style.transform = t; this.trHead(); }
+  trOvBack() { clearTimeout(this.trOvTm); const M = typeof window !== 'undefined' && window.LuminaMotion, O = Component.RLOV; if (!this.trOv || this.trGlide) return;
+    if (!M) return this.trOvClear();
+    const H = this.trOvH || [], v = H.length === 2 ? Math.max(-O.vmax, Math.min(O.vmax, (H[1][0] - H[0][0]) / (Math.max(16, H[1][1] - H[0][1]) / 1000))) : 0;
+    const inv = x => { const a = Math.min(Math.abs(x), O.limit * 0.999); return -Math.sign(x) * O.limit / O.c * (1 / (1 - a / O.limit) - 1); };
+    const g = M.glide({from:this.trOvTx || 0, v, min:0, max:0, set:x => { this.trOv = inv(x); this.trOvSet(x); }, done:() => { this.trGlide = null; this.trOv = 0; this.trOvH = null; this.trOvSet(0); }});
+    if (this.trOv) this.trGlide = g;   // under Reduce Motion it is already at rest
+  }
+  trOvClear() { clearTimeout(this.trOvTm); if (this.trGlide) { this.trGlide.stop(); this.trGlide = null; } this.trOv = 0; this.trOvH = null; if (this.trOvTx) this.trOvSet(0);
   }
   // Scrub: the sound under the pointer as it moves, 60 ms at a time, the picture following on the next frame
   trCtx() {
@@ -3815,7 +3846,7 @@ class Component extends DCLogic {
     if (ts != null) { const n = performance.now(); this.trStat('lat', n - ts); if (h0 != null) { this.trStat('work', n - h0); this.trStat('wait', h0 - ts); } this.trStat('base', (ac.baseLatency || 0) * 1000); this.trStat('out', (ac.outputLatency || 0) * 1000); }
   }
   trDown = e => {
-    this.zoomAim('song');
+    this.zoomAim('song'); this.trOvClear();
     if (e.button || !this.rlMu) return; const el = e.currentTarget; e.preventDefault(); this.trCtx(); if (this.trBarHit(e)) return; try { el.setPointerCapture(e.pointerId); } catch (x) {}
     if (this.trTickHit(e)) return;
     this.trBarStop(); this.trWas = this.rlPlaying; if (this.rlPlaying) this.rlStop(); this.trDrag = true; this.trR = this.trCv ? this.trCv.getBoundingClientRect() : null; this.trScrub(e);   // the lane's box read once a drag, not per move
@@ -3849,7 +3880,7 @@ class Component extends DCLogic {
   trDebug() {
     const mu = this.rlMu, S = this.trStats || {paint:[], zoom:[], lat:[], work:[], wait:[], base:[], out:[]}, v = this.trCv ? this.trView() : null;
     const lanes = Array.from({length:this.rlLanes()}, (_, k) => ({name:this.rlLaneName(k), tr:{name:this.stmtSongOf(k) || '', song:(this.trSongObj(k) || {}).sha || (this.rlSongOf(k) || {}).sha || null}, here:!!this.rlSongOf(k), shots:this.rlLaneShots(k).map(x => ({id:x.id, at:Math.round(x.at * 1000) / 1000, len:Math.round(x.len * 1000) / 1000, pin:x.pin || 0, bars:x.bars || 0}))}));
-    return {lane:this.rlLane || 0, lanes, undo:this.state.undo.length, at:this.trVals().trAt, on:!!this.trCv, song:mu ? {name:mu.name, state:mu.state, dur:mu.dur || 0, rate:mu.rate || 0, ch:mu.chs ? mu.chs.length : 0, peaks:!!mu.P, peaksMs:mu.peaksMs || 0, decodeMs:mu.decodeMs || 0, beatsMs:mu.beatsMs || 0, cached:!!mu.cached, cacheMs:mu.cacheMs || 0, decoded:!!mu.chs, openMs:mu.openMs == null ? null : mu.openMs, shaMs:mu.shaMs || 0, off:mu.off || 0} : null,
+    return {lane:this.rlLane || 0, lanes, undo:this.state.undo.length, at:this.trVals().trAt, on:!!this.trCv, ov:this.trOv || 0, tx:this.trOvTx || 0, gliding:!!this.trGlide, song:mu ? {name:mu.name, state:mu.state, dur:mu.dur || 0, rate:mu.rate || 0, ch:mu.chs ? mu.chs.length : 0, peaks:!!mu.P, peaksMs:mu.peaksMs || 0, decodeMs:mu.decodeMs || 0, beatsMs:mu.beatsMs || 0, cached:!!mu.cached, cacheMs:mu.cacheMs || 0, decoded:!!mu.chs, openMs:mu.openMs == null ? null : mu.openMs, shaMs:mu.shaMs || 0, off:mu.off || 0} : null,
       ...(lv => ({music:lv(this.rlAu), clip:lv(this.rlOn)}))(el => { const g = el && el.rlG; if (!g) return {gain:null, vol:el ? el.volume : null}; const A = new Float32Array(g.rlAn.fftSize); g.rlAn.getFloatTimeDomainData(A); let e = 0; for (const x of A) e += x * x; return {gain:g.gain.value, vol:el.volume, rms:Math.sqrt(e / A.length), ctx:g.context.state}; }),
       view:v, full:this.trCv ? this.trFull() : null, sel:this.trSel || null, fix:mu && (mu.song || mu).fix ? JSON.parse(JSON.stringify((mu.song || mu).fix)) : null, taps:this.trTaps ? this.trTaps.t.slice() : [], found:mu && mu.beats ? mu.beats.length : 0, snd:mu && (mu.song || mu).snd ? (sn => ({src:Component.trSndSrc(sn), beats:(Component.trFound(mu.song || mu) || []).length, bars:Component.trBarsOf(mu.song || mu).length, phrases:(sn.phrases || []).length, lufs:sn.lufs ? sn.lufs.short.length : 0, integrated:sn.lufs ? sn.lufs.integrated : null, ms:(mu.song || mu).sndMs || 0}))((mu.song || mu).snd) : null, sndErr:mu ? (mu.song || mu).sndErr || null : null, beats0:mu && mu.beats ? mu.beats.slice(0, 64) : [], sha:mu ? (mu.song || mu).sha || null : null, lay:this.trLay().L.map(r => ({id:r.id, y:r.y, h:r.h})), bar:this.trBarOn ? {...this.trBarOn} : null, rows:this.trRowsOn().map(r => r.id), t:this.rlT || 0, playing:!!this.rlPlaying, rate:this.rlRate || 1, stats:JSON.parse(JSON.stringify(S))};
   }
