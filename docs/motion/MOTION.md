@@ -92,10 +92,39 @@ A bar's play started at full level, scrub grains attacked in 4 ms, the Reel's du
 `media.volume` once a frame. Now (sound-track, c3196503 and 380e0c18): a 12 ms attack, 10 ms grain attacks, the music
 and the clip each through a GainNode, levels moved by `setTargetAtTime` (τ 15 ms).
 
+## Draggables, Skim, in WebKit (`python3 Tests/web/skim-webkit-frames.py`): the probe's WKWebView, 2026-12-06
+
+The app's files in the probe's window (app mode), real AppKit mouse and wheel events, 48 moves, clips cut from the T7
+fixtures. Run guarded and under nice, not `taskpolicy -b`: background QoS throttled rAF to about 2.5 fps and moves to
+about 100 ms apart. **120 Hz is not reachable**: WKWebView renders the page near 60 FPS on the 120 Hz panel (WebKit's
+default; the app leaves it), so frames are 60 Hz; the moves came every 16 ms (60 Hz) and every 8 ms (120 Hz).
+Gate: move → frame p95 (a move to the frame that draws it) ≤ 1 frame + 1 ms (WebKit's clock is whole ms), 0 skipped.
+
+| draggable | move → frame p95, 60 / 120 Hz input | skipped | handler p95 | |
+|---|---|---|---|---|
+| viewer-seek | 17 / 16 ms | 0 / 0 | 1 ms | ok; the head is one move behind on 3 of 47 frames at 60 Hz input |
+| viewer-range-edge | 16 / 16 | 0 / 0 | 1 | ok |
+| reel-seek | 1009 / 1019 | 1 / 1 | 1 | **one 1.0 s block**, see below |
+| reel-trim | 16 / 18 | 0 / 0 | 1 | ok |
+| reel-pan (wheel) | 17 / 16 | 0 / 0 | 1 | ok |
+| song-scrub | 9 / 1009 | 1 / 1 | 1 | the same block |
+| grid-zoom (⌃-wheel) | 16 / 16 | 0 / 0 | 1 | ok |
+| grid-select | 16 / 15 | 0 / 0 | 1 | ok |
+| look-slider (Color panel, reported only) | 106 / 107 | 8 / 3 | 99–100 | about 100 ms of page work per move (Chromium: 1 skipped) |
+
+The block (`--diag` times every media, audio, canvas, WebGL and DOM call): `gl.texImage2D(video)` takes 1002 ms in the
+Reel's `loadeddata` → `rlDraw` → `gradeRun`, a WebGL upload of a frame WebKit has not decoded yet. It is grade-panel's
+code, and so is the slider; both were passed to them through the coordinator. Evidence:
+`~/LuminaEvidence/motion/webkit/after-pace16`, `after-pace8`.
+
+The probe's wheel events were placed at the vertical mirror of their point (CGEvent locations start at the top left,
+Cocoa's at the bottom left), so only the window's middle row was right. Fixed in `Host.scrollWheel`, which also takes
+`dx` and `ctrl` now.
+
 ## Not yet done
 
-WebKit frame times at 60 / 120 Hz (the probe, when the heavy slot frees); the Color panel slider's one skipped frame
-(grade-panel's, to look at with WebKit's numbers).
+The Viewer head one move behind on a few frames in WebKit (mine). The Reel's 1 s `texImage2D` block and the Color
+panel slider's work per move (grade-panel's).
 
 ## Stills, slice 2 (the Stills coordinator's yes, 2026-12-06)
 

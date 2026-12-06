@@ -260,9 +260,13 @@ final class ProbeHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate, W
         }
     }
 
-    func scrollWheel(at p: CGPoint, dy: Int32) {
-        guard let cg = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: -dy, wheel2: 0, wheel3: 0) else { return }
-        cg.location = window.convertPoint(toScreen: CGPoint(x: p.x, y: webView.bounds.height - p.y))
+    func scrollWheel(at p: CGPoint, dy: Int32, dx: Int32 = 0, ctrl: Bool = false) {
+        guard let cg = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: -dy, wheel2: -dx, wheel3: 0) else { return }
+        // CGEvent locations are global with the origin at the top left; convertPoint(toScreen:) is Cocoa's, bottom left.
+        // Without the flip a wheel landed on the mirror of its point (right only at the window's middle).
+        let s = window.convertPoint(toScreen: CGPoint(x: p.x, y: webView.bounds.height - p.y))
+        cg.location = CGPoint(x: s.x, y: (NSScreen.screens.first?.frame.height ?? 0) - s.y)
+        if ctrl { cg.flags = .maskControl }   // ⌃-wheel: the page's pinch
         if let ev = NSEvent(cgEvent: cg) { webView.scrollWheel(with: ev) }
     }
 
