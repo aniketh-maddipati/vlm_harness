@@ -87,7 +87,8 @@ final class Runner {
                 [(getpid(), "probe"), (host!.webProcessID, "web")]
             }
             try await host.load((spec["page"] as? String) ?? "Lumina Sets v12.dc.html", query: spec["query"] as? String)
-            try await waitFor("return window.__probe && __probe.ready()", timeout: 30, what: "page ready")
+            // "ready": the page's own ready check, for a page that is not Pick (Skim: no __probe.logic())
+            try await waitFor((spec["ready"] as? String) ?? "return window.__probe && __probe.ready()", timeout: 30, what: "page ready")
 
             for (i, step) in ((spec["steps"] as? [[String: Any]]) ?? []).enumerated() {
                 let op = step["do"] as? String ?? "?"
@@ -166,27 +167,35 @@ final class Runner {
             }
             try await settle(s["settleMs"] as? Double ?? 80)
         case "drag":
-            let from = try pt(s["from"]), to = try pt(s["to"])
-            let n = s["steps"] as? Int ?? 12
+            // "js": the page gives the path, [fromX, fromY, toX, toY] (a target found at run time); "paceMs": the wait
+            // between moves (default 16, one move a frame at 60 Hz)
+            var from: CGPoint, to: CGPoint
+            if let src = s["js"] as? String {
+                guard let a = try await host.js(src) as? [Double], a.count == 4 else { throw ProbeError("drag js must return [fromX, fromY, toX, toY]") }
+                from = CGPoint(x: a[0], y: a[1]); to = CGPoint(x: a[2], y: a[3])
+            } else { from = try pt(s["from"]); to = try pt(s["to"]) }
+            let n = s["steps"] as? Int ?? 12, pace = s["paceMs"] as? Double ?? 16
             host.mouse(.leftMouseDown, at: from)
             for i in 1...n {
                 let t = Double(i) / Double(n)
                 host.mouse(.leftMouseDragged, at: CGPoint(x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t))
-                try await settle(16)
+                try await settle(pace)
             }
             host.mouse(.leftMouseUp, at: to)
             try await settle(80)
         case "wheel":
             let p = try await point(s)
             let frames = s["frames"] as? Int ?? 120
-            let dy = Int32(s["dy"] as? Int ?? 40)
+            let dy = Int32(s["dy"] as? Int ?? 40), dx = Int32(s["dx"] as? Int ?? 0), ctrl = s["ctrl"] as? Bool ?? false
+            let flip = s["flipEvery"] as? Int ?? 0   // the wheel turns back every n frames (a pinch in and out)
             let name = s["name"] as? String ?? "wheel"
             // tiles: also sample Cull's tiles every frame (blank on screen, thumbnail upscale ratio).
             // snapAt: frame numbers to snapshot mid-scroll (<name>-f<n>.png; the snapshot pauses the wheel).
             let tiles = s["tiles"] as? Bool ?? false, snapAt = Set(s["snapAt"] as? [Int] ?? [])
             _ = try await host.js("__probe.framesStart()" + (tiles ? "; __probe.tilesStart()" : ""))
             for f in 0..<frames {
-                host.scrollWheel(at: p, dy: dy); try await settle(16)
+                let sign: Int32 = flip > 0 && (f / flip) % 2 == 1 ? -1 : 1
+                host.scrollWheel(at: p, dy: dy * sign, dx: dx * sign, ctrl: ctrl); try await settle(s["paceMs"] as? Double ?? 16)
                 if snapAt.contains(f) { try await snap("\(name)-f\(f)") }
             }
             let r = try await host.js("return __probe.framesStop()") as? [String: Double] ?? [:]
@@ -335,7 +344,7 @@ final class Runner {
             for line in ProbeSandbox.relaunch() { host.log("sandbox", "relaunch: panel grant dropped · \(line)") }
             launchedAt = host.events.count
             try await host.load((spec["page"] as? String) ?? "Lumina Sets v12.dc.html", query: spec["query"] as? String)
-            try await waitFor("return window.__probe && __probe.ready()", timeout: 30, what: "page ready after reload")
+            try await waitFor((spec["ready"] as? String) ?? "return window.__probe && __probe.ready()", timeout: 30, what: "page ready after reload")
             try await settle(s["settleMs"] as? Double ?? 600)
         case "logged":
             // Something the page or bridge reported, e.g. a toast that has already faded.
