@@ -1075,7 +1075,7 @@ html :focus:not(:focus-visible){outline:none!important}
                   <sc-if value="{{ it.sbOn }}" hint-placeholder-val="{{ false }}"><canvas ref="{{ sbCvRef }}" data-lumina="scrub-band" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"></canvas></sc-if>
                   <div style="position:absolute;left:0;right:0;top:4px;height:14px"><sc-if value="{{ it.fgOn }}" hint-placeholder-val="{{ false }}"><canvas ref="{{ fgCvRef }}" data-lumina="follow-graph" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"></canvas><button type="button" tabindex="-1" aria-label="{{ it.fgSay }} · click to go there" title="{{ it.fgSay }} · the line is the mask's size, red a jump · click to go there" onClick="{{ fgClick }}" style="box-sizing:border-box;padding:0;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;position:absolute;inset:0;background:transparent;cursor:pointer"></button></sc-if></div>
                   <div ref="{{ sbSkRef }}" data-lumina="scrub-skim" style="position:absolute;top:0;bottom:0;left:0;width:1px;background:rgba(239,236,230,0.6);pointer-events:none;opacity:0;transition:opacity 0.1s"><span ref="{{ sbLbRef }}" style="position:absolute;bottom:100%;margin-bottom:4px;left:4px;padding:1px 6px;border-radius:4px;background:#161514;color:#EFECE6;font-size:11px;line-height:16px;white-space:nowrap;font-variant-numeric:tabular-nums;box-shadow:0 0 0 1px rgba(239,236,230,0.12)"></span></div>
-                  <div ref="{{ sbPhRef }}" data-lumina="scrub-head" style="position:absolute;top:0;bottom:0;left:{{ it.ph }};width:2px;margin-left:-1px;background:#EFECE6;pointer-events:none"><div style="position:absolute;top:0;left:-4px;width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-top:6px solid #EFECE6"></div></div>
+                  <div ref="{{ sbPhRef }}" data-lumina="scrub-head" style="position:absolute;top:0;bottom:0;left:0;will-change:transform;width:2px;margin-left:-1px;background:#EFECE6;pointer-events:none"><div style="position:absolute;top:0;left:-4px;width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-top:6px solid #EFECE6"></div></div>
                 </div>
                 <sc-if value="{{ it.rgOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="parts-strip" title="{{ it.rgTip }}" style="position:relative;height:5px;margin-top:-4px;border-radius:2px;overflow:hidden;background:rgba(239,236,230,0.06)"><sc-for list="{{ it.rg }}" as="rp" hint-placeholder-count="2"><div data-part="{{ rp.v }}" style="position:absolute;top:0;bottom:0;left:{{ rp.l }};width:{{ rp.w }};background:{{ rp.bg }}"></div></sc-for></div></sc-if>
                 <sc-if value="{{ it.stripOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="follow-strip" title="{{ it.stripTip }}" style="position:relative;height:5px;margin-top:-4px;border-radius:2px;overflow:hidden;background:rgba(239,236,230,0.06)"><sc-for list="{{ it.strip }}" as="sg" hint-placeholder-count="3"><button type="button" tabindex="-1" data-sure="{{ sg.sure }}" data-t="{{ sg.t }}" aria-label="{{ sg.tip }}" onClick="{{ folSeg }}" style="box-sizing:border-box;padding:0;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;position:absolute;top:0;bottom:0;left:{{ sg.l }};width:{{ sg.w }};background:{{ sg.bg }};cursor:{{ sg.cur }}"></button></sc-for></div></sc-if>
@@ -2709,8 +2709,10 @@ class Component extends DCLogic {
   sbHead() {
     const el = this.sbPh, c = this.byId && this.byId[this.state.cur]; if (!el || !c || !c.dur || !el.parentNode) return;
     const W = el.parentNode.clientWidth || 0, dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1, t = this.playing && this.vidNow != null ? this.vidNow : this.skimF(c) * c.dur;
-    el.style.left = (Math.round(t / c.dur * W * dpr) / dpr) + 'px';
+    this.sbHeadX(t / c.dur * W);
   }
+  // The head at x px from the band's left, on whole device pixels, by transform: moving it costs no layout (docs/motion/MOTION.md).
+  sbHeadX(x) { const el = this.sbPh; if (!el) return; const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1, t = 'translateX(' + (Math.round(x * dpr) / dpr) + 'px)'; if (el.style.transform !== t) el.style.transform = t; }
   sbPos(e) { const b = e.currentTarget.getBoundingClientRect(); return {x:Math.max(0, Math.min(b.width, e.clientX - b.left)), w:Math.max(1, b.width)}; }
   // Snap targets: run edges, range edges and the playhead, within snapPx; nil when none is near.
   sbSnap(c, t, w, skip) {
@@ -2756,7 +2758,9 @@ class Component extends DCLogic {
       this.sbSkim(c, at / c.dur * p.w, p.w, at, (D.g.edge === 'a' ? 'in ' : 'out ') + Component.tcF(at, fps) + ' · ' + (r.b - r.a).toFixed(1) + ' s' + (s != null ? ' · snapped' : ''));
       return;
     }
-    this.sbHv = {id:c.id, t}; this.sbSkim(c, p.x, p.w, t, Component.tcF(t, fps)); this.sbSeek(c, t);
+    // a seek drag: the head is under the pointer on this frame; the page follows once a frame, with the newest time
+    this.sbHv = {id:c.id, t}; this.sbSkim(c, p.x, p.w, t, Component.tcF(t, fps)); this.sbHeadX(p.x); if (this.playing) this.vidPause();
+    this.sbSeekT = t; if (!this.sbRaf) this.sbRaf = requestAnimationFrame(() => { this.sbRaf = 0; const c2 = this.byId && this.byId[this.state.cur]; if (c2 === c) this.sbSeek(c, this.sbSeekT); });
   };
   sbUp = e => {
     const D = this.sbDrag; this.sbDrag = null; try { e.currentTarget.releasePointerCapture(e.pointerId); } catch (x) {}
