@@ -6,6 +6,7 @@
   $PY Tools/videoeval/sliders/cal2.py build           # calibration.json v2 + the v1 → v2 table (cal2-table.json / .md)
   $PY Tools/videoeval/sliders/cal2.py copies          # the same look through Skim's LOOK block and through the app's look, ΔE2000
   $PY Tools/videoeval/sliders/cal2.py masks           # sliders inside a mask (Edit's path, Skim's inside pass) and Layer opacity
+  $PY Tools/videoeval/sliders/cal2.py mehendi [keys] # Edit's adopted tracks on the owner's mehendi shoot (T7 mounted), nothing fitted
 
 Skim draws a clip's look with its own maths (LOOK-BEGIN … LOOK-END: lkPx, after lkSl3 for S-Log3), not with the
 app's look stages, so its sliders are measured on that: the page's block run in Node on the cached clip frames,
@@ -272,9 +273,12 @@ def _set(look, key, v):
 def stills_photos(split, R):
     """(stem, set, {"small": 85 px, "mid": 256 px, "crop": a 384 px crop at 1024 px, "anchor"}) for the fit set
     (portraits + sweep) or the held-out one (every 12th Death Valley photo). Working-linear decodes."""
-    with open(os.path.join(PROFILE, "index.json")) as f:
-        idx = json.load(f)
-    rows = [e for e in idx if e["set"] in ("portraits", "sweep")] if split == "fit" else [e for e in idx if e["set"] == "dv"][::12]
+    if split == "mehendi":
+        rows = mehendi_index()
+    else:
+        with open(os.path.join(PROFILE, "index.json")) as f:
+            idx = json.load(f)
+        rows = [e for e in idx if e["set"] in ("portraits", "sweep")] if split == "fit" else [e for e in idx if e["set"] == "dv"][::12]
     out = []
     for e in rows:
         if not os.path.exists(e["linear"]):
@@ -313,7 +317,7 @@ def stills_render(img, look, R, spatial, anchor=None):
 SPATIAL_PHOTOS = 8        # per split: a blur stage on 256 px (or a 384 px crop) costs ~10× a per-pixel one
 
 
-def stills_measure(keys=None, splits=("fit", "held")):
+def stills_measure(keys=None, splits=("fit", "held"), stem="cal2-stills-raw"):
     S = stills_sliders()
     keys = keys or list(S)
     R = vs.rules()
@@ -321,7 +325,7 @@ def stills_measure(keys=None, splits=("fit", "held")):
     Rd = json.loads(json.dumps(R))
     Rd["stages"]["sharpen"]["coefficients"]["refPx"] = R["stages"]["sharpen"]["coefficients"].get("refPx", 2048) * 384 / 1024
     photos = {sp: stills_photos(sp, R) for sp in splits}
-    done = _done("cal2-stills-raw")
+    done = _done(stem)
     res = {}
     t0 = time.time()
     for key in keys:
@@ -336,7 +340,7 @@ def stills_measure(keys=None, splits=("fit", "held")):
         if s.get("spatial") in (None, False, "vig") and key not in ANCHORED:
             rec["frames"] = _stills_batched(key, s, vals, ctxs, photos, R)
             res[key] = rec
-            _keep("cal2-stills-raw", key, rec)
+            _keep(stem, key, rec)
             print(f"  stills {key:12s} {len(vals)} values × {len(ctxs)} contexts · {time.time() - t0:.0f} s", flush=True)
             continue
         for sp, ph in photos.items():
@@ -360,7 +364,7 @@ def stills_measure(keys=None, splits=("fit", "held")):
                     d["ctx"][cname] = dict(steps=np.round(st, 5).tolist(), from_rest=np.round(fr, 4).tolist())
                 rec["frames"].append(d)
         res[key] = rec
-        _keep("cal2-stills-raw", key, rec)
+        _keep(stem, key, rec)
         print(f"  stills {key:12s} {len(vals)} values × {len(ctxs)} contexts · {time.time() - t0:.0f} s", flush=True)
     return res
 
@@ -820,6 +824,63 @@ def masks():
     return out
 
 
+# ---- the owner's own shoot (mehendi), held out of everything: the adopted tracks scored, nothing fitted -------
+
+MEHENDI_RAWS = os.path.expanduser(os.environ.get("LUMINA_MEHENDI_RAWS", "~/Pictures/lumina-harness/mehendi-94"))
+MEHENDI_EVERY = 3
+RENDER = os.path.join(vs.HERE, "..", "..", "parity", "lumina-render", ".build", "release", "lumina-render")
+
+
+def mehendi_index():
+    """Every MEHENDI_EVERY'th RAW of the owner's mehendi shoot, decoded linear at 1024 px as the profile set's are
+    (lumina-render with rules-v1.json minus the profile stage: the decoder's linear output, boostAmount 0, the base
+    match at identity), into ~/LuminaEvidence/profile/linear-1024-mehendi. Private data stays where it is."""
+    raws = sorted(f for f in os.listdir(MEHENDI_RAWS) if f.upper().endswith(".ARW") and not f.startswith("._"))[::MEHENDI_EVERY]
+    dst = os.path.join(PROFILE, "linear-1024-mehendi")
+    os.makedirs(dst, exist_ok=True)
+    rows = [dict(set="mehendi", stem=os.path.splitext(f)[0], raw=os.path.join(MEHENDI_RAWS, f),
+                 linear=os.path.join(dst, os.path.splitext(f)[0] + ".tif")) for f in raws]
+    todo = [r for r in rows if not os.path.exists(r["linear"])]
+    if todo:
+        import subprocess, tempfile
+        rules = json.load(open(os.path.join(vs.HERE, "..", "..", "..", "Lumina", "Sets", "Look", "rules-v1.json")))
+        rules["stages"].pop("profile", None)
+        with tempfile.TemporaryDirectory() as td:
+            rp, jp = os.path.join(td, "rules.json"), os.path.join(td, "jobs.json")
+            json.dump(rules, open(rp, "w"))
+            json.dump([dict(image=r["raw"], look="", px=1024, out=r["linear"], space="prophoto") for r in todo], open(jp, "w"))
+            subprocess.run([RENDER, "batch", jp, "--rules", rp, "--no-cache"], check=True, stdout=subprocess.DEVNULL)
+    return rows
+
+
+def mehendi(keys=None):
+    """Each Edit slider on the mehendi photos (measured as the held-out set is), scored on the track calibration.json
+    gives it against the straight track it had before v2. Numbers only: cal2-mehendi.json / .md."""
+    stills_measure(keys, splits=("mehendi",), stem="cal2-stills-mehendi")
+    raw = load_parts("cal2-stills-mehendi")
+    cal = json.load(open(CAL))["pages"]["stills"]["sliders"]
+    S = stills_sliders()
+    out = {}
+    for key, d in raw.items():
+        s, vals = S[key], np.array(d["values"])
+        q_new, q_old = _q(cal[key], vals), track_today("stills", key, s, vals)
+        cell = {c: dict(v1=evenness(_mean(d["frames"], c), np.diff(q_old)), v2=evenness(_mean(d["frames"], c), np.diff(q_new)))
+                for c in d["contexts"] if _mean(d["frames"], c) is not None}
+        out[key] = dict(photos=len(d["frames"]), worst=dict(v1=max(x["v1"]["maxOverMin"] for x in cell.values()),
+                                                           v2=max(x["v2"]["maxOverMin"] for x in cell.values())), ctx=cell)
+        print(f"  mehendi {key:12s} worst ctx {out[key]['worst']['v1']} → {out[key]['worst']['v2']}", flush=True)
+    save("cal2-mehendi", out)
+    w1, w2 = [o["worst"]["v1"] for o in out.values()], [o["worst"]["v2"] for o in out.values()]
+    lines = ["# Slider calibration v2 on the owner's mehendi shoot (held out of everything)", "",
+             f"{DATE}. {len(raw and next(iter(raw.values()))['frames'])} photos. Straight track (before v2) → calibration.json's track; "
+             f"worst context max/min. Median {np.median(w1):.2f} → {np.median(w2):.2f}, worst {max(w1)} → {max(w2)}.", "",
+             "| slider | before | v2 |", "|---|---|---|"] + [f"| {k} | {o['worst']['v1']} | {o['worst']['v2']} |" for k, o in out.items()]
+    with open(os.path.join(OUT, "cal2-mehendi.md"), "w") as f:
+        f.write("\n".join(lines) + "\n")
+    print(f"→ {os.path.join(OUT, 'cal2-mehendi.md')}")
+    return out
+
+
 def main():
     a = sys.argv[1:]
     if not a:
@@ -836,6 +897,8 @@ def main():
         masks()
     elif cmd == "copies":
         copies()
+    elif cmd == "mehendi":
+        mehendi(keys)
     else:
         sys.exit(f"unknown {cmd}")
 

@@ -76,6 +76,10 @@ Full table: `~/LuminaEvidence/videoeval/sliders/2026-12-06/cal2-table.md` (numbe
   combined; HLG 10.5 at rest (Skim's generic log filter, not an HLG decode). The two copies are not one maths yet.
 - Not measured: the owner's mehendi set (on the T7, not mounted); Edit is fitted on portraits + the sweep and scored
   on Death Valley.
+- **Open: HLG, Skim page vs the app, ΔE 10.5 median at rest** (16.4 p95; 9.9–15.4 per slider). Cause: Skim previews
+  HLG (and S-Log2) through one generic log filter (contrast 1.35, saturation 1.45, × 0.96: LK_FS mode 2), not an HLG
+  decode, so the page shows a different picture from the one the app renders before any slider moves. HLG's curves
+  are measured on what Skim draws today; they need measuring again once the page decodes HLG. Not fixed here.
 
 ## Video panel, the additions (all visible, nothing behind a held key)
 - **Applies to:** `This shot · Range · All shots`, a three-part control above the sliders. It picks the layer the sliders write.
