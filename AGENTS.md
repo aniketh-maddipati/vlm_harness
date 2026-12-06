@@ -372,6 +372,8 @@ tolerance is the owner's to change. The full procedure is `Tools/parity/README.m
   the anchor by every `Developed`). Unfitted first numbers, no page control yet, not inside masks.
   Its fit is `Tools/parity/grade_fit.py` on sweep 6 (Lightroom's base export → its graded export,
   held-out photos decide; `--consistency` measures fixed against relative regions on any shoot).
+  Its canvas probe is `probe.sh scenarios edit-grade` (drags, the first frame with the stage in the
+  graph, canvas against export).
 - **Vibrance is not Saturation with a mask.** Measured on Lightroom's own exports: above 0 it adds
   most to dull colours, still a share (`vibranceFloor`) to vivid ones, and about a fifth as much to
   skin hues (a narrow band, `skinHue` / `skinWidth` / `skinProtect`); below 0 it takes colour away

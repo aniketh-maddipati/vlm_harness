@@ -240,6 +240,32 @@ What is ready and what was measured without them:
   band, not a face, so the protection also holds a grade off warm ground. Whether that is wanted on a
   landscape is an owner call.
 
+**On the Edit canvas (2026-12-06, the probe on real ARWs).** The page has no Grade control, so nothing
+on screen can reach the stage yet: a computer-use pass has nothing to press until step 3. What can
+be measured is the app's own canvas, driven through `lumina.edit` the way the page's sliders will
+drive it: `LUMINA_EDIT_DIR=<ARWs> bash Scripts/probe.sh scenarios edit-grade` (20 s; with
+`LUMINA_KERNEL_SALT=<word>` every kernel is compiled fresh). On `card-clean-200` (ILCE-7M3), dev Mac,
+other test runs busy on the machine at the time:
+
+| Drag (1 s, 120 values/s) | p50 | p95 | dropped | rest |
+|---|---|---|---|---|
+| shadows' amount from 0 (the stage enters the graph) | 7.5 ms | 10.6 ms | 0 | 15 ms |
+| highlights' amount | 7.1 ms | 11.2 ms | 0 | 17 ms |
+| midtones' lightness | 7.5 ms | 10.5 ms | 0 | 11 ms |
+
+- The first frame with the grade in the graph took 2.3 ms on the main thread, 1.6 ms with every
+  kernel compiled fresh: `LookWarmPlan` had already compiled that set in the background (the gate is
+  8 ms).
+- Canvas against the export of the same look at the same size: ΔE2000 median 0.000, p95 0.000 for
+  the split, relative regions with lift, a global tint with Balance, Blending and skin off over
+  other stages, and the split on a second photo (largest single pixel 1.52).
+- Canvas (RAW 8) against the full-size export (RAW 9), 3 photos: the grade looks 0.45 to 0.53
+  median, the neutral look 0.54. The grade adds nothing to what the two decoders already differ by.
+  The three grade looks are now in the consistency suite's own list.
+
+This says the stage is fast enough to drag and that preview and export agree. It says nothing
+about whether the picture is the one Lightroom makes: that is still the sweep.
+
 ## Not known yet
 
 - How Lightroom computes Color Grading internally: its tone coordinate, region shapes, space, and
