@@ -332,6 +332,65 @@ final class LookPipelineTests: XCTestCase {
         }
     }
 
+    /// Colour grading on the GPU equals `LookMath.grade` on greys and colours (fixed regions and the
+    /// photo's own, lightness, lift, Blending and Balance at both ends, the skin switch both ways),
+    /// and on a grey ramp it keeps the order of the tones: grey and rising with no amount set,
+    /// Oklab L rising with one.
+    func testGradeKernelEqualsLookMathAndKeepsARampInOrder() throws {
+        let looks = try ["grade.sh.h:200 grade.sh.s:60 grade.hi.h:40 grade.hi.s:50", "grade.mid.h:120 grade.mid.s:100 grade.blend:100 grade.bal:+40 grade.skin:0",
+                         "grade.sh.l:+60 grade.mid.l:-30 grade.hi.l:+20 grade.all.h:300 grade.all.s:30", "grade.sh.h:240 grade.sh.s:100 grade.blend:10 grade.bal:-60 grade.lift:60",
+                         "grade.all.h:30 grade.all.s:100 grade.all.l:-40 grade.lift:20", "grade.sh.h:200 grade.sh.s:80 grade.mid.l:+25 grade.hi.h:50 grade.hi.s:40 grade.rel:1",
+                         "ev:+0.30 con:+20 tc:+10,0,-8 sat:+15 mixs:0,-50,0,0,+30,0,0,0 grade.sh.h:185 grade.sh.s:70 grade.hi.h:35 grade.hi.s:60 grade.bal:+20 grade.rel:1"].map(Look.parse)
+        var colours: [LookMath.RGB] = [.gray(0), .gray(0.004), .gray(0.05), .gray(0.18), .gray(0.5), .gray(0.9), .gray(1.1), LookMath.RGB(r: 0.5, g: 0.2, b: 0.2), LookMath.RGB(r: 0.2, g: 0.5, b: 0.2),
+                                       LookMath.RGB(r: 0.15, g: 0.2, b: 0.6), LookMath.RGB(r: 0.6, g: 0.35, b: 0.25), LookMath.RGB(r: 0.7, g: 0.6, b: 0.1), LookMath.RGB(r: 0.02, g: 0.03, b: 0.05), LookMath.RGB(r: 0.05, g: 0.3, b: 0.9),
+                                       LookMath.RGB(r: 0.95, g: 0.85, b: 0.8), LookMath.RGB(r: 1.1, g: 0.9, b: 0.5)]
+        for hue in stride(from: 0.0, to: 360, by: 40) { colours.append(LookMath.fromOklab(0.7, 0.08 * cos(hue * .pi / 180), 0.08 * sin(hue * .pi / 180))) }
+        let photo = LookMath.ToneAnchor(mean: 0.1, tones: [0.02, 0.12, 0.6])
+        var worst = 0.0
+        for c in colours {
+            let dev = LookPipeline.Developed(image: pipe.flat(c, size: 16).image, asShot: asShot, anchor: photo, linear: false)
+            for look in looks {
+                let got = pipe.pixel(pipe.apply(look, to: dev), x: 8, y: 8), want = LookMath.flat(c, look: look, asShot: asShot, rules: rules, anchor: photo)
+                for (g, w) in [(got.r, want.r), (got.g, want.g), (got.b, want.b)] {
+                    let tol = max(0.006, 0.02 * abs(w))
+                    worst = max(worst, abs(g - w) / tol)
+                    XCTAssertEqual(g, w, accuracy: tol, "\(look.format()) on \(c): graph \(got) vs maths \(want)")
+                }
+            }
+        }
+        print("LookPipelineTests: grade graph vs LookMath worst error = \(String(format: "%.2f", worst)) × tolerance")
+        // The relative regions read the photo: the same look on the same pixels with other tones is another picture.
+        let rel = looks[5], grey = pipe.flat(.gray(0.05), size: 16).image
+        let night = pipe.pixel(pipe.apply(rel, to: LookPipeline.Developed(image: grey, asShot: asShot, anchor: LookMath.ToneAnchor(mean: 0.01, tones: [0.002, 0.01, 0.05]), linear: false)), x: 8, y: 8)
+        let day = pipe.pixel(pipe.apply(rel, to: LookPipeline.Developed(image: grey, asShot: asShot, anchor: LookMath.ToneAnchor(mean: 0.4, tones: [0.05, 0.4, 0.9]), linear: false)), x: 8, y: 8)
+        XCTAssertGreaterThan(night.r - night.b, 0.002, "a highlight of the night photo: warm (\(night))"); XCTAssertLessThan(day.r - day.b, -0.002, "a shadow of the bright one: cool (\(day))")
+        // A grey ramp, black to above white.
+        let width = 256
+        let ramp = pipe.ramp(steps: width, columnWidth: 1, height: 8, lo: 0, hi: 1.2)
+        for look in try ["grade.sh.l:+60 grade.mid.l:-30 grade.hi.l:+20", "grade.all.l:-100 grade.lift:100", "grade.sh.l:-100 grade.hi.l:+100 grade.blend:0 grade.bal:+100"].map(Look.parse) {
+            XCTAssertEqual(rules.lookStages.filter(look.runs), ["grade"])
+            let row = pipe.row(pipe.apply(look, to: ramp), y: 4, width: width)
+            var last = -1.0
+            for x in 0..<width {
+                XCTAssertTrue(row[x].isNeutral(tolerance: 2e-3), "\(look.format()) x=\(x) tinted a grey: \(row[x])")
+                XCTAssertGreaterThanOrEqual(luma(row[x]), last - 2e-3, "\(look.format()) x=\(x)"); last = max(last, luma(row[x]))
+            }
+            XCTAssertGreaterThan(last, 0.5, "\(look.format()) flattened the ramp")
+        }
+        for look in looks.prefix(5) {
+            let row = pipe.row(pipe.apply(look, to: ramp), y: 4, width: width)
+            var last = -1.0
+            for x in 0..<width {
+                let L = LookMath.toOklab(row[x]).L
+                XCTAssertTrue(L.isFinite && min(row[x].r, row[x].g, row[x].b) >= -1e-4, "\(look.format()) x=\(x): \(row[x])")
+                XCTAssertGreaterThanOrEqual(L, last - 3e-3, "\(look.format()) x=\(x): lightness folds"); last = max(last, L)
+            }
+        }
+        // Black stays black without a lift, and the darkest step takes no colour to speak of.
+        let dark = pipe.pixel(pipe.apply(looks[0], to: pipe.flat(.gray(0), size: 16)), x: 8, y: 8)
+        XCTAssertEqual(dark.r, 0, accuracy: 1e-5); XCTAssertEqual(dark.g, 0, accuracy: 1e-5); XCTAssertEqual(dark.b, 0, accuracy: 1e-5)
+    }
+
     /// A look that uses none of the added keys (and no vignette amount) builds the graph it built before them: the same
     /// kernels with the same arguments (written out here as they were), so the same pixels, bit
     /// for bit. This is what keeps every earlier render, and the parity numbers, where they were.
@@ -356,7 +415,7 @@ final class LookPipelineTests: XCTestCase {
                                 CIVector(x: r.k("colour", "skinHue", 60), y: max(1e-6, r.k("colour", "skinWidth", 25)), z: r.k("colour", "skinProtect", 0.7), w: 0)])
         XCTAssertEqual(floats(pipe.apply(look, to: dev)), floats(img))
         // The kernels those stages run are in the source that shipped, which the added ones do not share.
-        for name in ["lookVignette", "lookCurve", "lookMixer"] {
+        for name in ["lookVignette", "lookCurve", "lookMixer", "lookGrade"] {
             XCTAssertFalse(LookKernels.source.contains(name)); XCTAssertTrue(LookKernels.moreSource.contains("float4 \(name)("))
         }
         XCTAssertFalse(LookKernels.moreSource.contains("static "), "no helper is added to the shared header")

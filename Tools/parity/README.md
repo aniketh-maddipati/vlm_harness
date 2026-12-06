@@ -102,6 +102,12 @@ one-slider development set is the Dehaze rows of sweep 4 ("Lumina sweep 4 Presen
 fitted on the owner's own Death Valley edits (`fit_edits.py`, `docs/masking/eval/2026-10-29-dehaze.md`);
 the sweep, once exported, is the check that they generalise to one-slider moves.
 
+**Colour grading** (`grade.*`, the `grade` stage, 2026-12-06; `docs/editing/COLOUR-GRADING.md`) has no
+development set yet: its coefficients are first numbers, unfitted, and `lr_to_look` does not read
+Lightroom's Color Grading settings. The sweep it needs (wheels × 4 hues × 2 amounts, luminance,
+Blending, Balance, 10 combos) is that document's step 2. `lumina-render ramp` and
+`lookmath.py --check` already hold its three copies equal.
+
 ### 3. Build the renderer and run
 
 ```bash

@@ -169,6 +169,39 @@ so the outliers (a frame under different light) are flagged instead of silently 
 
 Total about 12 days. Steps 1–3 alone give a Lightroom-compatible grade; 4–6 are what make it better.
 
+## Status
+
+**Step 1 is built (2026-12-06): the `grade` stage, after the mixer, in the three copies.** Nothing shows
+it yet: the page has no Grade section, Skim's GLSL is not ported, and the numbers are first guesses
+(`locked: false`), not a fit.
+
+- Keys (`Look.Grade`, `LookString.swift`): `grade.<sh|mid|hi|all>.<h|s|l>`, `grade.blend` (50),
+  `grade.bal`, `grade.rel:1`, `grade.lift`, `grade.skin:0`. Each is written only when off its reset. A
+  hue with no amount, Blending, Balance and the two switches alone do not run the stage.
+- Form (`LookMath.grade`, kernel `lookGrade`, numpy `grade`), in Oklab on the working space:
+  - regions: w = (1 − s₁, s₁·(1 − s₂), s₁·s₂), each s a raised-cosine step between two centres; Blending is
+    the steps' width, Balance a gamma on L before them. Sums to 1 for any centres.
+  - colour: the wheels' (a, b) offsets by those weights, plus the global wheel, times the envelope
+    (4L(1 − L))^γ. L is not touched.
+  - wheel degrees are Lightroom's and Skim's (0 red … 300 magenta), mapped to Oklab's angles for those
+    six colours (`hueAt0` … `hueAt300`).
+  - lightness: one monotone curve through the three centres (`CurveSpline`), a and b following L.
+  - `grade.lift`: L + lift·(1 − L)^p, the only thing that raises black.
+  - skin: inside vibrance's skin band the offset keeps only its part along the skin line.
+  - gamut: a colour carried toward the boundary rolls off before it, hue and L kept; never past it, so
+    no channel is clamped.
+  - `grade.rel:1`: the centres are the photo's 10th / 50th / 90th percentile of luma
+    (`ToneAnchor.tones`, measured with the rest of the anchor) pushed through the look's stages before
+    the grade. Off (the default until it is measured): fixed centres, the Lightroom-parity mode.
+- Tests: `LookMathTests` (identity at rest, weights sum to 1, colour keeps L at every hue, L rises on a
+  grey ramp for 40 seeded grades, greys grey with no amount, black lifted only by `grade.lift`, skin,
+  relative regions, a numpy fixture to 1e-6), `LookPipelineTests` (Metal ≡ `LookMath`, 0.06 × tolerance),
+  `LookStringTests`, `LookCanvasTests` (the warm plan), `Tools/parity/tests`, and `lumina-render ramp` →
+  `lookmath.py --check` (170 grade rows).
+- Not done: grade keys inside `mask:` tokens; the relative centres are recomputed on every graph build
+  (three scalar passes, not memoised); `fit.py` and `lr_to_look` do not know Lightroom's Color Grading
+  settings yet (step 2 needs them).
+
 ## Not known yet
 
 - How Lightroom computes Color Grading internally: its tone coordinate, region shapes, space, and

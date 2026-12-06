@@ -326,7 +326,22 @@ do {
                 sky.append(["in": [c.r, c.g, c.b], "amount": amount, "graph": [got.r, got.g, got.b], "math": [want.r, want.g, want.b], "err": err])
             }
         }
-        let report: [String: Any] = ["look": look.format(), "skyBlue": sky, "asShot": ["kelvin": asShot.kelvin, "tint": asShot.tint],
+        // colour grading (the `grade` stage): its kernel next to LookMath.grade, each look on every patch
+        var graded: [[String: Any]] = []
+        let grades = ["grade.sh.h:200 grade.sh.s:60 grade.hi.h:40 grade.hi.s:50", "grade.mid.h:120 grade.mid.s:100 grade.blend:100 grade.bal:+40 grade.skin:0",
+                      "grade.sh.l:+60 grade.mid.l:-30 grade.hi.l:+20 grade.all.h:300 grade.all.s:30", "grade.sh.h:240 grade.sh.s:100 grade.blend:10 grade.bal:-60 grade.lift:60",
+                      "ev:+0.30 con:+20 sat:+15 grade.all.h:30 grade.all.s:100 grade.all.l:-40 grade.lift:20"]
+        for text in grades {
+            let g = try Look.parse(text)
+            for c in patches {
+                let got = pipe.pixel(pipe.apply(g, to: pipe.flat(c, size: 64)), x: 32, y: 32)
+                let want = LookMath.flat(c, look: g, asShot: asShot, rules: rules)
+                let err = max(abs(got.r - want.r), abs(got.g - want.g), abs(got.b - want.b))
+                worst = max(worst, err)
+                graded.append(["in": [c.r, c.g, c.b], "look": g.format(), "graph": [got.r, got.g, got.b], "math": [want.r, want.g, want.b], "err": err])
+            }
+        }
+        let report: [String: Any] = ["look": look.format(), "skyBlue": sky, "grade": graded, "asShot": ["kelvin": asShot.kelvin, "tint": asShot.tint],
                                      "rules": rules.stages.mapValues { $0.coefficients }, "perceptualGamma": rules.perceptualGamma,
                                      "order": rules.order, "patches": rows, "mapper": rules.mapper.rawValue, "display": display, "worstGraphVsMath": worst]
         let text = json(report)
