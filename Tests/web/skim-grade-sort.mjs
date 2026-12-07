@@ -59,6 +59,10 @@ ok(ids.length >= 4, 'four tiles: ' + ids.length);
 const go = await p.$('[data-lumina="sort-grade-go"]');
 ok(!!go, 'a Grade button in the bar: ' + (go ? await go.innerText() : '-'));
 
+// The grid's fit follows the room: since the reading line moved into the top bar (2026-12-07) four clips sit 2 × 2 in a
+// 1440 × 1000 window, and a box takes a row, not three of four. So: the tallest window whose first row is three across.
+for (const h of [1000, 900, 820, 740]) { await p.setViewportSize({width:1440, height:h}); await p.waitForTimeout(700); TL = await tiles(); if (TL.filter(t => Math.abs(t.y - TL[0].y) < 4).length >= 3) break; }
+ok(TL.filter(t => Math.abs(t.y - TL[0].y) < 4).length >= 3, 'a window with three tiles across: ' + JSON.stringify(await p.viewportSize()) + ' · ' + TL.map(t => Math.round(t.x) + ',' + Math.round(t.y)).join(' '));
 // 2. three selected (⌘-drag a box over the first three), the button says so, the panel opens
 const bx = TL.slice(0, 3); await p.keyboard.down('Meta'); await p.mouse.move(bx[0].x + 5, bx[0].y + 5); await p.mouse.down();
 await p.mouse.move(bx[2].x + bx[2].w - 5, bx[2].y + 10, {steps:6}); await p.mouse.up(); await p.keyboard.up('Meta'); await p.waitForTimeout(300);
