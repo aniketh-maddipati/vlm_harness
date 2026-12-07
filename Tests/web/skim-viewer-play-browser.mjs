@@ -1,5 +1,5 @@
 // The Viewer plays as YouTube does (charter 2026-12-06, the owner's): the web preview in headless Chromium over 12 s clips
-// made here with ffmpeg. Bounded (LUMINA_WEB_LIMIT, 180 s).
+// made here with ffmpeg. Bounded (LUMINA_WEB_LIMIT, 240 s).
 //   keys   Space plays and pauses (it stays in the Viewer); J 5 s back, L 5 s on, paused or playing (playing goes on
 //          playing); L held plays at 2× while held, back to 1× on release and paused again if it was paused; 0–9 go to
 //          0–90 % of the clip; , and . do nothing (no second way); ← → the clip before and after, ⇧→ one frame.
@@ -7,6 +7,8 @@
 //          fades out 2 s after the pointer stops while playing (not with the pointer on it); a click on the time shows
 //          the time left; the speed chip 1 → 1.5 → 2 → 0.5×, ⇧-click back, L held 2× then back to the chip's; volume
 //          through a gain node (squared), mute; a click on the picture plays / pauses, a double-click goes back; full screen.
+//   peek   hover on the bar: the frame there from the clip's strip, no seek; a drag seeks once on release (playing goes on
+//          playing); without a strip the clip's own frames, and a drag seeks with the hand.
 //   node Tests/web/skim-viewer-play-browser.mjs        # needs ffmpeg and Playwright's Chromium
 import fs from 'node:fs';
 import os from 'node:os';
@@ -14,7 +16,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { pw, ROOT, deadline } from './lib.mjs';
 
-deadline('skim-viewer-play-browser', 180);
+deadline('skim-viewer-play-browser', 240);
 const DUR = 12, FPS = 24;
 const T = fs.mkdtempSync(path.join(os.tmpdir(), 'skim-vplay-')), page = path.join(T, 'preview.html'), dir = path.join(T, 'shoot');
 execFileSync('python3', [path.join(ROOT, 'Scripts/build-skim-preview.py'), page], {stdio:'ignore'});
@@ -26,6 +28,9 @@ let fails = 0; const ok = (c, what) => { console.log((c ? 'ok    ' : 'FAIL  ') +
 const b = await pw.chromium.launch({executablePath:process.env.CHROMIUM || undefined});
 const p = await (await b.newContext({viewport:{width:1440, height:900}})).newPage(), errs = [];
 p.on('pageerror', e => errs.push(String(e)));
+// every seek the page makes on a <video> is counted (the hover over the bar must make none)
+await p.addInitScript(() => { const d = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime'); window.__seeks = 0;
+  Object.defineProperty(HTMLMediaElement.prototype, 'currentTime', {configurable:true, get() { return d.get.call(this); }, set(x) { window.__seeks++; d.set.call(this, x); }}); });
 const wait = ms => p.waitForTimeout(ms);
 await p.goto('file://' + page); await wait(800);
 await p.setInputFiles('input[type=file][webkitdirectory]', dir);
@@ -148,6 +153,36 @@ if (await p.$('[data-lumina="viewer-full"]')) {
   ok(!!fs, 'full screen: the clip and its bar (' + fs + ')');
   await p.click('[data-lumina="viewer-full"]'); await wait(500); ok(!(await p.evaluate(() => !!document.fullscreenElement)), 'and back');
 } else ok(true, 'full screen: not offered here (no fullscreenEnabled)');
+// hover on the bar: that moment's frame above the pointer, from the clip's strip (c.story), with no seek; a drag shows the
+// strip's frames and seeks once, on release; playing, a click on the bar goes on playing from there
+const strip = await p.evaluate(() => { const cv = document.createElement('canvas'); cv.width = 640; cv.height = 270; const g = cv.getContext('2d');
+  for (let i = 0; i < 12; i++) { g.fillStyle = 'hsl(' + i * 30 + ',70%,50%)'; g.fillRect(i % 4 * 160, Math.floor(i / 4) * 90, 160, 90); }
+  return {src:cv.toDataURL('image/png'), cols:4, rows:3, n:12, tw:160, th:90, dt:1}; });
+await p.evaluate(s => window.luminaSkimDebug('story', {story:s}), strip);
+const band = () => p.evaluate(() => { const e = [...document.querySelectorAll('[data-lumina="scrub"]')].find(x => x.getBoundingClientRect().width > 0 && getComputedStyle(x).visibility !== 'hidden');
+  const r = e.getBoundingClientRect(); return {x:r.x, y:r.y + r.height / 2, w:r.width}; });
+const peek = () => p.evaluate(() => new Promise(res => requestAnimationFrame(() => { const e = document.querySelector('[data-lumina="scrub-peek"]'), d = window.luminaSkimDebug('story');
+  res({k:d.peek, on:d.on, show:!!e && getComputedStyle(e).display !== 'none' && +getComputedStyle(e.parentElement).opacity > 0, pos:e && e.style.backgroundPosition, seeks:window.__seeks}); })));
+await p.keyboard.press('0'); await settled(); let sb2 = await band(), s0k = await p.evaluate(() => window.__seeks), t0 = (await vid()).t;
+await p.mouse.move(sb2.x + sb2.w * 0.25, sb2.y); let P = await peek();
+ok(P.on && P.show && P.k === 's3' && P.pos === '-480px 0px', 'hover at 25 %: the strip\'s frame for 3 s above the pointer, drawn on the next frame: ' + JSON.stringify(P));
+await p.mouse.move(sb2.x + sb2.w * 0.6, sb2.y); P = await peek(); await wait(200);
+ok(P.k === 's7' && P.seeks === s0k && near((await vid()).t, t0, 0.01), 'moved on: frame 7, and no seek while hovering (' + (P.seeks - s0k) + ' seeks)');
+await p.mouse.down(); for (let k = 1; k <= 8; k++) await p.mouse.move(sb2.x + sb2.w * (0.6 + k * 0.02), sb2.y); P = await peek(); await wait(200);
+ok(P.k === 's9' && P.seeks === s0k && near((await vid()).t, t0, 0.01), 'dragging: the strip\'s frames, the picture waits (' + (P.seeks - s0k) + ' seeks): ' + P.k);
+await p.mouse.up(); v = await settled(); ok(v.paused && near(v.t, 0.76 * 12, 0.1), 'let go: one seek there, still paused: ' + r2(v.t));
+await p.mouse.move(sb2.x + sb2.w * 0.5, sb2.y - 200); P = await peek(); ok(!P.show, 'off the bar: no frame above it');
+await p.keyboard.press('Space'); await wait(300); await p.mouse.click(sb2.x + sb2.w * 0.25, sb2.y); await wait(400); v = await vid();
+ok(!v.paused && v.t > 3 && v.t < 4, 'playing, a click on the bar goes on playing from there: ' + r2(v.t));
+await p.mouse.move(sb2.x + sb2.w * 0.5, sb2.y); await p.mouse.down(); await p.mouse.move(sb2.x + sb2.w * 0.7, sb2.y, {steps:4}); await wait(150); const vd = await vid();
+await p.mouse.up(); await wait(400); v = await vid(); ok(vd.paused && !v.paused && v.t > 8.4 && v.t < 9.4, 'playing, a drag holds the picture and plays on from where it lets go: ' + r2(v.t));
+await p.keyboard.press('Space'); await wait(150);
+// no strip yet: the hover shows the nearest of the clip's own frames, a drag seeks as the hand moves (as before)
+await p.evaluate(() => window.luminaSkimDebug('story', {story:null})); sb2 = await band();
+await p.mouse.move(sb2.x + sb2.w * 0.3, sb2.y); P = await peek(); ok(!P.on && (P.k == null || /^f[0-7]$/.test(P.k)), 'no strip: the nearest of the clip\'s frames: ' + P.k);
+const s1k = await p.evaluate(() => window.__seeks); await p.mouse.down(); for (let k = 1; k <= 6; k++) { await p.mouse.move(sb2.x + sb2.w * (0.3 + k * 0.05), sb2.y); await wait(40); }
+await wait(200); const vs = await vid(); await p.mouse.up(); ok(vs.paused && vs.t > 5 && (await p.evaluate(() => window.__seeks)) > s1k, 'no strip: a drag moves the picture with the hand: ' + r2(vs.t));
+await p.evaluate(s => window.luminaSkimDebug('story', {story:s}), strip);
 // a double-click on the picture goes back to the grid
 await p.mouse.dblclick(pic.x, pic.y - pic.h * 0.2); await wait(700); ok(!(await viewer()), 'a double-click on the picture goes back to the grid');
 ok(!errs.length, 'no page errors ' + errs.slice(0, 2).join(' | '));
