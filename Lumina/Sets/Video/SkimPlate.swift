@@ -3,8 +3,9 @@ import Foundation
 /// Removing a followed shape from a still-camera clip (Skim ▸ Viewer ▸ Remove), the parts that are plain maths: the
 /// **clean plate**. For each pixel, the median of the clip's own frames where the shape does not cover it, so what
 /// fills the hole is the scene as the camera saw it, with its own grain, and nothing is invented. It holds only when
-/// the camera did not move (the pixels outside the shape agree from frame to frame: `shake`) and the scene behind the
-/// shape shows in some frame (`unseen`); otherwise the removal says so and is not made. The patch file is `SkimPatch`
+/// the camera did not move (the pixels outside the shape agree from frame to frame: `shake`); otherwise the removal
+/// says so and is not made. What no frame shows behind the shape (`unseen`: someone who never moves) is filled from the
+/// scene around it (`fill`), and the answer says how much was. The patch file is `SkimPatch`
 /// (Mac). Foundation only: it runs in the Linux Swift sandbox too.
 nonisolated enum SkimPlate {
     typealias Box = LookMasks.Box
@@ -108,11 +109,224 @@ nonisolated enum SkimPlate {
         return per[per.count / 2]
     }
 
-    /// Why a removal is not made, in the user's words; nil when it can be.
+    /// Why a removal is not made, in the user's words; nil when it can be. `unseen`: the share of the hole no frame
+    /// shows that could not be filled from around it either (0 when `fill` made it).
     static func refusal(shake: Double, unseen: Double) -> String? {
         if shake > steadyMax { return "The camera moves in this clip. Removing from the clip's own frames needs a still camera." }
         if unseen > unseenMax { return "Not enough of the scene shows behind it: \(Int((unseen * 100).rounded()))% of it is never seen. Save the matte instead." }
         return nil
+    }
+
+    // MARK: Filling what no frame shows
+
+    // Someone who stands in one place the whole clip hides the same scene in every frame, so the plate has nothing
+    // there. Those pixels are filled from the scene around them: for each, the place elsewhere in the plate whose
+    // surroundings look most like its own, found coarse to fine (the idea of Wexler, Shechtman and Irani, "Space-time
+    // video completion", 2004, searched as Barnes et al., "PatchMatch", 2009; written from the papers). Nothing is
+    // taken from a kept shape (the plant in front of the person taken out), so it is the scene behind that grows in,
+    // not the plant. It is a fill, not the scene: the answer says how much of the hole was made this way.
+
+    /// Half the side of the square of surroundings compared (7 × 7 pixels), and the most pixels searched at one size
+    /// (finer sizes take their places from the coarser one).
+    static let fillRadius = 3
+    static let fillSearch = 20_000
+
+    private struct FillLevel { var w: Int, h: Int; var rgb: [UInt8]; var hole: [Bool]; var avoid: [Bool] }
+
+    /// Fills `rgb` (`width × height`, 3 bytes a pixel) where `hole` is on from the picture where it is off, never from
+    /// where `avoid` is on. False, with `rgb` as it was, when the sizes do not agree or there is nowhere to take from.
+    static func fill(rgb: inout [UInt8], hole: [Bool], avoid: [Bool]? = nil, width: Int, height: Int) -> Bool {
+        let n = width * height
+        guard n > 0, rgb.count == n * 3, hole.count == n, avoid.map({ $0.count == n }) ?? true else { return false }
+        guard hole.contains(true) else { return true }
+        var levels = [FillLevel(w: width, h: height, rgb: rgb, hole: hole, avoid: avoid ?? [Bool](repeating: false, count: n))]
+        // Halve until the hole is a few pixels deep, so the coarsest guess is near the scene around it.
+        var depth = fillDepth(hole, width, height)
+        while depth > 4, min(levels[levels.count - 1].w, levels[levels.count - 1].h) >= 48, levels.count < 8 {
+            levels.append(fillHalf(levels[levels.count - 1])); depth = (depth + 1) / 2
+        }
+        var rng: UInt64 = 0x9E3779B97F4A7C15
+        var nnf: [Int32] = []
+        for k in stride(from: levels.count - 1, through: 0, by: -1) {
+            let coarser: (nnf: [Int32], w: Int, h: Int)? = k < levels.count - 1 ? (nnf, levels[k + 1].w, levels[k + 1].h) : nil
+            guard fillSolve(&levels[k], from: coarser, nnf: &nnf, last: k == 0, rng: &rng) else { return false }
+        }
+        rgb = levels[0].rgb
+        return true
+    }
+
+    /// How deep the hole is: the most steps (left, right, up, down) from one of its pixels to a pixel outside it.
+    private static func fillDepth(_ hole: [Bool], _ w: Int, _ h: Int) -> Int {
+        var d = [Int32](repeating: 0, count: w * h)
+        let far = Int32(w + h)
+        for y in 0..<h { for x in 0..<w where hole[y * w + x] {
+            let i = y * w + x
+            d[i] = min(x > 0 ? d[i - 1] + 1 : far, y > 0 ? d[i - w] + 1 : far)
+        } }
+        var most: Int32 = 0
+        for y in stride(from: h - 1, through: 0, by: -1) { for x in stride(from: w - 1, through: 0, by: -1) where hole[y * w + x] {
+            let i = y * w + x
+            d[i] = min(d[i], x < w - 1 ? d[i + 1] + 1 : far, y < h - 1 ? d[i + w] + 1 : far)
+            most = max(most, d[i])
+        } }
+        return Int(most)
+    }
+
+    /// The level at half the size: a pixel is hole (or avoided) when any of its four is; its colour is the mean of the
+    /// ones outside the hole.
+    private static func fillHalf(_ f: FillLevel) -> FillLevel {
+        let w = (f.w + 1) / 2, h = (f.h + 1) / 2
+        var c = FillLevel(w: w, h: h, rgb: [UInt8](repeating: 0, count: w * h * 3), hole: [Bool](repeating: false, count: w * h), avoid: [Bool](repeating: false, count: w * h))
+        for y in 0..<h { for x in 0..<w {
+            var sum = [0, 0, 0], count = 0, all = [0, 0, 0], total = 0
+            for dy in 0..<2 { for dx in 0..<2 {
+                let fx = 2 * x + dx, fy = 2 * y + dy
+                guard fx < f.w, fy < f.h else { continue }
+                let i = fy * f.w + fx
+                if f.hole[i] { c.hole[y * w + x] = true }
+                if f.avoid[i] { c.avoid[y * w + x] = true }
+                for ch in 0..<3 { let v = Int(f.rgb[i * 3 + ch]); all[ch] += v; if !f.hole[i] { sum[ch] += v } }
+                total += 1; if !f.hole[i] { count += 1 }
+            } }
+            for ch in 0..<3 { c.rgb[(y * w + x) * 3 + ch] = UInt8(count > 0 ? sum[ch] / count : all[ch] / max(1, total)) }
+        } }
+        return c
+    }
+
+    private static func fillRandom(_ rng: inout UInt64, _ below: Int) -> Int {
+        rng ^= rng << 13; rng ^= rng >> 7; rng ^= rng << 17
+        return Int(rng % UInt64(max(1, below)))
+    }
+
+    /// One size: every hole pixel gets the place its surroundings match best (`nnf`, started from the coarser size's,
+    /// or from a first guess grown in from the hole's edge) and takes its colour from there.
+    private static func fillSolve(_ f: inout FillLevel, from coarser: (nnf: [Int32], w: Int, h: Int)?, nnf: inout [Int32], last: Bool, rng: inout UInt64) -> Bool {
+        let w = f.w, h = f.h, n = w * h, r = fillRadius
+        // Places a colour may come from: the whole square in the picture, none of it hole or avoided.
+        var bad = [Int32](repeating: 0, count: (w + 1) * (h + 1))
+        for y in 0..<h { for x in 0..<w {
+            bad[(y + 1) * (w + 1) + x + 1] = (f.hole[y * w + x] || f.avoid[y * w + x] ? 1 : 0) + bad[y * (w + 1) + x + 1] + bad[(y + 1) * (w + 1) + x] - bad[y * (w + 1) + x]
+        } }
+        var ok = [Bool](repeating: false, count: n), sources: [Int32] = []
+        if w > 2 * r, h > 2 * r {
+            for y in r..<(h - r) { for x in r..<(w - r) {
+                let a = (y - r) * (w + 1) + x - r, b = (y + r + 1) * (w + 1) + x - r
+                if bad[b + 2 * r + 1] - bad[b] - bad[a + 2 * r + 1] + bad[a] == 0 { ok[y * w + x] = true; sources.append(Int32(y * w + x)) }
+            } }
+        }
+        guard !sources.isEmpty else { return false }
+        let targets = (0..<n).filter { f.hole[$0] }
+        var field = [Int32](repeating: -1, count: n)
+        if let coarser {
+            // The coarser size's places, twice as far, and their colours as the first guess.
+            for p in targets {
+                let x = p % w, y = p / w, c = coarser.nnf[min(coarser.h - 1, y / 2) * coarser.w + min(coarser.w - 1, x / 2)]
+                var q = -1
+                if c >= 0 { let qx = min(w - 1, 2 * (Int(c) % coarser.w) + x % 2), qy = min(h - 1, 2 * (Int(c) / coarser.w) + y % 2); if ok[qy * w + qx] { q = qy * w + qx } }
+                if q < 0 { q = Int(sources[fillRandom(&rng, sources.count)]) }
+                field[p] = Int32(q)
+                for ch in 0..<3 { f.rgb[p * 3 + ch] = f.rgb[q * 3 + ch] }
+            }
+        } else {
+            // The first guess: colours grown in from the hole's edge, a ring at a time (the kept shapes last).
+            var known = f.hole.map { !$0 }, left = targets, strict = true
+            while !left.isEmpty {
+                var ring: [(Int, [Int])] = [], rest: [Int] = []
+                for p in left {
+                    let x = p % w, y = p / w
+                    var sum = [0, 0, 0], count = 0
+                    for (dx, dy) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
+                        let qx = x + dx, qy = y + dy
+                        guard qx >= 0, qy >= 0, qx < w, qy < h else { continue }
+                        let q = qy * w + qx
+                        guard known[q], !(strict && f.avoid[q]) else { continue }
+                        for ch in 0..<3 { sum[ch] += Int(f.rgb[q * 3 + ch]) }
+                        count += 1
+                    }
+                    if count > 0 { ring.append((p, sum.map { $0 / count })) } else { rest.append(p) }
+                }
+                if ring.isEmpty { if strict { strict = false; continue } else { break } }
+                for (p, c) in ring { known[p] = true; for ch in 0..<3 { f.rgb[p * 3 + ch] = UInt8(c[ch]) } }
+                left = rest
+            }
+            for p in targets { field[p] = sources[fillRandom(&rng, sources.count)] }
+        }
+        let search = targets.count <= fillSearch
+        let rounds = search ? (coarser == nil ? 4 : 2) : 1
+        var cost = [Int32](repeating: Int32.max, count: n)
+        for round in 0..<rounds {
+            f.rgb.withUnsafeBufferPointer { px in
+                // How unlike the surroundings of `p` and `q` are: the mean squared difference over the square, leaving
+                // out what is past the picture's edge and what is avoided (a kept shape never steers the match).
+                func unlike(_ p: Int, _ q: Int, under limit: Int32) -> Int32 {
+                    let x = p % w, y = p / w, shift = q - p
+                    var sum = 0, count = 0
+                    for dy in -r...r {
+                        let py = y + dy
+                        guard py >= 0, py < h else { continue }
+                        for dx in -r...r {
+                            let qx = x + dx
+                            guard qx >= 0, qx < w else { continue }
+                            let i = py * w + qx
+                            if f.avoid[i] { continue }
+                            let a = i * 3, b = (i + shift) * 3
+                            let d0 = Int(px[a]) - Int(px[b]), d1 = Int(px[a + 1]) - Int(px[b + 1]), d2 = Int(px[a + 2]) - Int(px[b + 2])
+                            sum += d0 * d0 + d1 * d1 + d2 * d2; count += 1
+                        }
+                        if limit < Int32.max, count > 0, sum > Int(limit) * (2 * r + 1) * (2 * r + 1) { return Int32.max }
+                    }
+                    return count > 0 ? Int32(min(Int(Int32.max) - 1, sum / count)) : Int32.max - 1
+                }
+                for p in targets { cost[p] = unlike(p, Int(field[p]), under: Int32.max) }
+                guard search else { return }
+                for pass in 0..<4 {
+                    let forward = pass % 2 == 0, step = forward ? -1 : 1
+                    for k in (forward ? targets : Array(targets.reversed())) {
+                        let x = k % w, y = k / w
+                        func attempt(_ q: Int) {
+                            guard q >= 0, q < n, ok[q], q != Int(field[k]) else { return }
+                            let c = unlike(k, q, under: cost[k])
+                            if c < cost[k] { cost[k] = c; field[k] = Int32(q) }
+                        }
+                        // The neighbours' places, one step on: what is beside a good match is likely a good match.
+                        if x + step >= 0, x + step < w, field[k + step] >= 0 { attempt(Int(field[k + step]) - step) }
+                        if y + step >= 0, y + step < h, field[k + step * w] >= 0 { attempt(Int(field[k + step * w]) - step * w) }
+                        // Then anywhere, nearer each time.
+                        var reach = max(w, h)
+                        while reach >= 1 {
+                            let bx = Int(field[k]) % w, by = Int(field[k]) / w
+                            let qx = bx + fillRandom(&rng, 2 * reach + 1) - reach, qy = by + fillRandom(&rng, 2 * reach + 1) - reach
+                            if qx >= 0, qy >= 0, qx < w, qy < h { attempt(qy * w + qx) }
+                            reach /= 2
+                        }
+                    }
+                }
+            }
+            // Each hole pixel's colour from the squares that cover it: their mean while still searching; at the end,
+            // on the picture's own size, the one from the best-matching square, so the grain is the scene's own.
+            let sharp = last && round == rounds - 1
+            var sum = [Int](repeating: 0, count: sharp ? 0 : n * 3), count = [Int32](repeating: 0, count: sharp ? 0 : n)
+            var best = [Int32](repeating: Int32.max, count: sharp ? n : 0), out = f.rgb
+            for p in targets {
+                let x = p % w, y = p / w, q = Int(field[p])
+                for dy in -r...r { for dx in -r...r {
+                    let tx = x + dx, ty = y + dy
+                    guard tx >= 0, ty >= 0, tx < w, ty < h else { continue }
+                    let t = ty * w + tx
+                    guard f.hole[t] else { continue }
+                    let s = (q + dy * w + dx) * 3
+                    if sharp {
+                        if cost[p] < best[t] { best[t] = cost[p]; out[t * 3] = f.rgb[s]; out[t * 3 + 1] = f.rgb[s + 1]; out[t * 3 + 2] = f.rgb[s + 2] }
+                    } else {
+                        sum[t * 3] += Int(f.rgb[s]); sum[t * 3 + 1] += Int(f.rgb[s + 1]); sum[t * 3 + 2] += Int(f.rgb[s + 2]); count[t] += 1
+                    }
+                } }
+            }
+            if !sharp { for t in targets where count[t] > 0 { for ch in 0..<3 { out[t * 3 + ch] = UInt8(sum[t * 3 + ch] / Int(count[t])) } } }
+            f.rgb = out
+        }
+        nnf = field
+        return true
     }
 
     /// The patch's file name for a clip: the clip's name (without its extension) and " patch.mov".

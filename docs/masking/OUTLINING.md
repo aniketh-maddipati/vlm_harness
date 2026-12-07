@@ -176,6 +176,40 @@ worst) is not used. A follow frame at 4K: decode 15 at 720 px, Vision's tracker
   Follow button. One sentence under the picture ("Following · 62% · 2 spots to check"), the details on a click; Save
   matte the one primary action, the rest quiet buttons. Checked headlessly: `Tests/web/skim-outline-ux-browser.mjs`.
 
+## Layers: found without a click (2026-12-06)
+
+Owner, 2026-12-06: outlining should depend less on drawing, with "many identified layers", and "if it identifies a
+person behind the plant, keep the plant and take out the person behind".
+
+```mermaid
+flowchart LR
+  A[frame on show] --> B[people: Vision's human boxes]
+  A --> C[60 points, the middle first]
+  B --> D[prompted segmenter, one ask each]
+  C --> D
+  D --> E{new? IoU under 0.8, 0.2% to 60% of the frame}
+  E -->|yes| F[edge snapped, listed at once]
+  F --> G[point: outlined · click or its picture: picked]
+  G --> H[layers that touch the pick: stay in front]
+  H --> I[Remove: hole = followed shape − kept layers]
+```
+
+- **Why.** Vision's instance finders give one shape for things that touch (the plant and the person behind it). The
+  prompted segmenter gives just the one under a point, so the Mac asks it about a spread of points and about each
+  person the human detector boxes (`SkimLayers`, `SkimLayerFinder`, bridge op `skimLayers`).
+- **Measured** on 1280 px frames of the owner's clips (T7 `clips/sd-20261023`, M-series, macOS 27): about 70 ms a
+  point; a frame's search 5.3 s for 26 to 31 layers, the first after 0.3 s (3.5 s on the first frame of a session,
+  the model loading). A fence is one layer and each person behind it another; single trees; each bottle on a table.
+  Grid alone missed two people standing between points; the human boxes found three of the four.
+- **Names.** Vision's classifier on a layer's cut-out says "people" at 0.71 to 0.86 for people and under 0.35 for
+  everything else; its other labels (document, structure, art …) do not name layers, so only people are named and
+  every layer is shown as its own small picture.
+- **In front or behind** has no measure (no depth on a clip). The page lists the layers that touch the pick and are
+  things of their own; things start kept, people start not (a kept shape stands still, as the camera must). Kept
+  either way is harmless: a layer behind the pick shares no pixels with it.
+- **Open.** A kept thing that moves needs its own follow. Leaves the person shows through stay (the plant's layer is
+  a blob). The fourth person in a tight group is still missed sometimes: more seeds inside a person's box.
+
 ## Order
 
 1. B and B2, with the SAM 2.1 speed fix (1.6 fps today).
