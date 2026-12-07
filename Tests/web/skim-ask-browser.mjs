@@ -262,7 +262,7 @@ const TIME = 'C0001 C0002 C0003 C0004 C0005 C0006';
     await at(0.75); await p.keyboard.press('o'); await p.waitForTimeout(300);
     R = await rg(); L = Object.values(R).find(x => x.length === 1 && x[0][2] === 'keep');
     ok(!!L && Math.abs(L[0][0] - 0.5) < 0.06 && Math.abs(L[0][1] - 1.5) < 0.06, 'O: its end moves to three quarters (' + JSON.stringify(R) + ')');
-    ok(await decided(p) === d0 && (await strip()).includes('keep'), '…the clip’s own mark is as it was, and the strip shows the part');
+    { const d1 = await decided(p); ok(d1 === d0 + 1 && (await strip()).includes('keep'), '…a part selects its clip in the same step (LOCAL-CHANGES 341), and the strip shows the part (' + d0 + ' → ' + d1 + ')'); }
     if (process.env.LUMINA_SHOT) await p.screenshot({path:process.env.LUMINA_SHOT.replace(/\.png$/, '-viewer.png')});
     await p.keyboard.press('Meta+z'); await p.waitForTimeout(400);
     L = Object.values(await rg()).find(x => x.length === 1); ok(!!L && Math.abs(L[0][1] - 2) < 0.06, '⌘Z: the end goes back');
