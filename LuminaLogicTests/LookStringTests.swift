@@ -222,6 +222,9 @@ final class LookStringTests: XCTestCase {
         let crop = try Look.parse("nr:20 bw:1 crop:0.1,0.2,0.5,0.6/-1.5 cropRatio:4%3A5")
         XCTAssertEqual(crop.crop, Look.Crop(x: 0.1, y: 0.2, w: 0.5, h: 0.6, rotate: -1.5))
         XCTAssertEqual(crop.nr, 20); XCTAssertTrue(crop.bw); XCTAssertFalse(crop.dust)
+        // Denoise runs either side of the decoder's own (0): −100 … 100, clamped, and survives a round trip
+        XCTAssertEqual(try Look.parse("nr:-40").nr, -40); XCTAssertEqual(try Look.parse("nr:-250").nr, -100); XCTAssertEqual(try Look.parse("nr:140").nr, 100)
+        XCTAssertTrue(try Look.parse("nr:-40").format().contains("nr:-40")); XCTAssertEqual(try Look.parse(try Look.parse("nr:-40").format()).nr, -40)
         let dust = try Look.parse("nr:20 dust:1 bw:1")
         XCTAssertTrue(dust.dust); XCTAssertTrue(dust.format().contains("nr:20 bw:1 dust:1")); XCTAssertEqual(try Look.parse(dust.format()), dust)
         XCTAssertTrue(dust.isNeutral == (try Look.parse("bw:1")).isNeutral, "a develop parameter, like nr")
