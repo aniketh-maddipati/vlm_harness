@@ -914,6 +914,7 @@ class Component extends DCLogic {
     ].filter(Boolean).filter((x,j,a)=>x.kind!=='sep'||(j>0&&j<a.length-1&&a[j-1].kind!=='sep'));
     const H=L.reduce((a,x)=>a+(x.kind==='sep'?14:x.kind==='note'?50:36),0)+68, W=280, vw=s.w||window.innerWidth, vh=window.innerHeight||s.h, x=Math.max(8,Math.min(c.x,vw-W-8)), y=c.y+H>vh-8?Math.max(8,c.y-H):c.y;
     return {x,y,w:W,file:q.file,st:kept?'Picked':'Not picked',stC:kept?'#9ED7B0':'#9A958D',stBg:kept?'rgba(158,215,176,0.14)':'rgba(239,236,230,0.07)',items:L.map(x=>({...x,isItem:x.kind==='item',isSep:x.kind==='sep',isNote:x.kind==='note'}))}; }
+  keepNow(){ const p=this.p(); if(!p) return; const s=this.state; if(s.keep[p.id]===true) return this.say('Kept already · '+p.file); this.setState({keep:{...s.keep,[p.id]:true},...this.push()}); this.say('Kept '+p.file+' · esc goes back to Sort'); }   // explicit, even where nothing in Sort is kept yet (then every photo counts as kept here): Sort takes it on the way back (syncFromEdit), one ⌘Z
   keepT(){ const p=this.p(); if(!p) return; const s=this.state, k=!this.isKept(p); this.setState({keep:{...s.keep,[p.id]:k},...this.push()}); this.say((k?'Kept ':'Un-kept ')+p.file); }
   undo(){ if(this.state.crop) return this.cropUndo(); const s=this.state, u=s.undo; if(!u.length) return this.say('Nothing to undo'); this._auto=null; const e=u[u.length-1], to=e.cur&&this.data.byId[e.cur]?e.cur:s.cur, moved=to!==s.cur, rs={...this.snap(),cur:to}; this.lastBack(e); this.setState({...e,cur:to,done:e.done||{},spec:null,verOpen:false,stMode:false,pick:false,offer:this.offerFor(this.data.byId[to],e.looks||s.looks,e.tags||s.tags),undo:u.slice(0,-1),redo:[...s.redo,rs]}); this.say(moved?'Undone on '+to+'. Moved there so you can see it.':'Undone'); }
   redo(){ if(this.state.crop) return this.cropRedo(); const s=this.state, r=s.redo; if(!r.length) return this.say('Nothing to redo'); this._auto=null; const e=r[r.length-1], to=e.cur&&this.data.byId[e.cur]?e.cur:s.cur, moved=to!==s.cur, us={...this.snap(),cur:to}; this.lastBack(e); this.setState({...e,cur:to,spec:null,verOpen:false,stMode:false,pick:false,offer:this.offerFor(this.data.byId[to],e.looks||s.looks,e.tags||s.tags),redo:r.slice(0,-1),undo:[...s.undo,us]}); this.say(moved?'Redone on '+to+'.':'Redone'); }
@@ -976,7 +977,7 @@ class Component extends DCLogic {
     this.setState(st); if(!first) this.say(''); }
   onKey(e){ const s=this.state, k=e.key, c=e.code, cmd=e.metaKey||e.ctrlKey, sh=e.shiftKey, ae=document.activeElement; this._alt=e.altKey; if(ae&&(ae.tagName==='INPUT'||ae.tagName==='TEXTAREA')) return;
     if(k==='/'&&!cmd&&!e.altKey&&!s.intro&&!s.help&&!s.verOpen&&this.askHas()){ e.preventDefault(); return this.askOpen(); }
-    if(s.intro){ if(k==='Escape'||k==='Enter'){ e.preventDefault(); this.closeIntro(); } return; }
+    if(s.intro){ if(k==='Escape'||k==='Enter'){ e.preventDefault(); this.closeIntro(); } else if(c==='KeyK'&&sh&&!cmd){ e.preventDefault(); this.closeIntro(); this.keepNow(); } return; }   /* ⇧K keeps through the first-visit card (and puts it away) */
     if(k==='Alt'&&s.sec==='colour'&&this.p()&&!this.p().bw&&!s.alt){ this.setState({alt:true}); this.ensureSample(); if(this._mp) this.colourHoverAt(this._mp.cx,this._mp.cy); return; }
     if(s.verOpen){ if(k==='Escape'||c==='KeyV'){ e.preventDefault(); return this.setState({verOpen:false}); } if(/^Digit[1-4]$/.test(c)){ e.preventDefault(); return this.switchVer(+c.slice(5)-1); } if(c==='KeyN'){ e.preventDefault(); return this.addVer(); } if(k!=='Tab') e.preventDefault(); return; }
     if(s.ctx){ this.setState({ctx:null}); if(k==='Escape'){ e.preventDefault(); return; } }
@@ -1015,6 +1016,7 @@ class Component extends DCLogic {
     if(c==='Digit0'){ return sh?this.resetAll():this.resetK(this._hk||this.slider()[0]); }
     if(k==='Escape'&&(s.mLift||s.mSolo)){ e.preventDefault(); const was=s.mLift; this.setState({mLift:null,mSolo:null}); return this.say(was?this.mName(was)+' put down':'Solo off'); }
     if(k==='Escape'){ if(s.hide){ this.setState({hide:false,large:false}); return; } if((s.zm||1)!==1){ this.zoomTo(1); return; } if(s.before){ this.setState({before:false}); return; } if(s.sg){ this.setState({sg:false}); return; } if(s.pick){ this.setState({pick:false}); return this.say('Picker off'); } e.preventDefault(); if(s.large){ this.setState({large:false}); return; } if(Object.keys(s.sel||{}).length){ this.setState({sel:{}}); return this.say('Only this photo'); } this.emit('step',{view:'back'}); return; }
+    if(c==='KeyK'&&sh&&!cmd){ e.preventDefault(); return this.keepNow(); }   // ⇧K keeps this photo, as in Sort (owner 2026-12-06: edit, keep, back)
     if(c==='KeyX') return this.reject();
     if(c==='KeyQ') return sh?this.redo():this.undo();
     if(c==='KeyA') return this.auto();
