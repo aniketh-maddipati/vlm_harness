@@ -864,12 +864,20 @@ html :focus:not(:focus-visible){outline:none!important}
     </sc-if>
     <sc-if value="{{ takeStripOn }}" hint-placeholder-val="{{ false }}">
       <div data-lumina="furled-takes" style="flex:none;height:60px;display:flex;align-items:center;gap:4px;padding:0 20px;border-bottom:1px solid rgba(239,236,230,0.06);overflow:visible;position:relative;z-index:4">
-        <span data-lumina="strip-where" style="flex:none;width:{{ tPosW }}px;color:#B8B3AB;white-space:nowrap">{{ tPos }}</span>
+        <div data-lumina="strip-head" style="flex:none;width:{{ tPosW }}px;display:flex;flex-direction:column;gap:3px;white-space:nowrap;overflow:hidden">
+          <div role="radiogroup" aria-label="The strip shows" style="display:flex;gap:2px">
+            <button type="button" role="radio" data-lumina="strip-all" tabIndex="-1" aria-checked="{{ tsAllA }}" title="Every clip of the shoot · F" onClick="{{ tsAllGo }}" style="box-sizing:border-box;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;flex:none;height:28px;padding:0 8px;border-radius:6px 0 0 6px;background:{{ tsAllBg }};color:{{ tsAllFg }};cursor:pointer;font-variant-numeric:tabular-nums" style-hover="filter:brightness(1.2)" style-focus="outline:2px solid #FFD27A;outline-offset:1px">All <span style="opacity:0.7">{{ tsAllN }}</span></button>
+            <button type="button" role="radio" data-lumina="strip-film" tabIndex="-1" aria-checked="{{ tsFilmA }}" title="Only what is in the film, in the film’s order · F" onClick="{{ tsFilmGo }}" style="box-sizing:border-box;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;flex:none;height:28px;padding:0 8px;border-radius:0 6px 6px 0;background:{{ tsFilmBg }};color:{{ tsFilmFg }};cursor:pointer;font-variant-numeric:tabular-nums" style-hover="filter:brightness(1.2)" style-focus="outline:2px solid #FFD27A;outline-offset:1px">Film <span style="opacity:0.7">{{ tsFilmN }}</span></button>
+          </div>
+          <span data-lumina="strip-where" style="color:#B8B3AB;overflow:hidden;text-overflow:ellipsis">{{ tPos }}</span>
+        </div>
         <sc-if value="{{ tsBack }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="strip-back" aria-label="Earlier clips" title="Earlier clips" onClick="{{ tsGo }}" data-d="-1" style="flex:none;width:28px;height:45px;margin:0 Mback;border-radius:6px;display:grid;place-items:center;background:rgba(239,236,230,0.06);color:#EFECE6;font-size:15px;line-height:1;cursor:pointer" style-hover="background:rgba(239,236,230,0.14)" style-focus="outline:2px solid #FFD27A;outline-offset:1px">‹</button></sc-if>
         <sc-for list="{{ tstrip }}" as="ts" hint-placeholder-count="8">
-          <button type="button" data-strip="{{ ts.id }}" aria-label="{{ ts.tip }}" title="{{ ts.tip }}" onClick="{{ sClick }}" draggable="true" onDragStart="{{ dragStart }}" onDragEnd="{{ dragEnd }}" style="text-align:left;color:inherit;box-sizing:content-box;padding:0;background:transparent;border:0;margin:0 0 0 {{ ts.ml }}px;font:inherit;-webkit-appearance:none;appearance:none;flex:none;width:96px;height:54px;border-radius:3px;background:{{ ts.bg }};filter:{{ ts.flt }};opacity:{{ ts.op }};animation:{{ ts.anim }};box-shadow:{{ ts.edge }};outline:{{ ts.out }};outline-offset:2px;cursor:pointer"></button>
+          <button type="button" data-strip="{{ ts.id }}" data-shot="{{ ts.sh }}" aria-label="{{ ts.tip }}" title="{{ ts.tip }}" onClick="{{ sClick }}" draggable="true" onDragStart="{{ dragStart }}" onDragEnd="{{ dragEnd }}" style="text-align:left;color:inherit;box-sizing:content-box;padding:0;background:transparent;border:0;margin:0 0 0 {{ ts.ml }}px;font:inherit;-webkit-appearance:none;appearance:none;flex:none;width:96px;height:54px;border-radius:3px;background:{{ ts.bg }};filter:{{ ts.flt }};opacity:{{ ts.op }};animation:{{ ts.anim }};box-shadow:{{ ts.edge }};outline:{{ ts.out }};outline-offset:2px;cursor:pointer"><span style="display:{{ ts.dD }};position:absolute;left:4px;bottom:3px;padding:0 5px;border-radius:4px;background:rgba(30,29,27,0.78);color:#EFECE6;font-size:11px;line-height:16px;font-variant-numeric:tabular-nums;pointer-events:none">{{ ts.d }}</span></button>
         </sc-for>
         <sc-if value="{{ tsFwd }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="strip-forward" aria-label="Later clips" title="Later clips" onClick="{{ tsGo }}" data-d="1" style="flex:none;width:28px;height:45px;margin:0 Mforward;border-radius:6px;display:grid;place-items:center;background:rgba(239,236,230,0.06);color:#EFECE6;font-size:15px;line-height:1;cursor:pointer" style-hover="background:rgba(239,236,230,0.14)" style-focus="outline:2px solid #FFD27A;outline-offset:1px">›</button></sc-if>
+        <sc-if value="{{ tsNoneOn }}" hint-placeholder-val="{{ false }}"><span data-lumina="strip-none" style="flex:none;color:#9A958D;white-space:nowrap">Nothing in the film yet · <span data-kbd="1" style="padding:0 5px;background:rgba(239,236,230,0.12);color:#EFECE6">K</span> puts this clip in · <span data-kbd="1" style="padding:0 5px;background:rgba(239,236,230,0.12);color:#EFECE6">I</span> <span data-kbd="1" style="padding:0 5px;background:rgba(239,236,230,0.12);color:#EFECE6">O</span> a part of it</span></sc-if>
+        <sc-if value="{{ tsNextOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="strip-next" data-press="1" tabIndex="-1" title="{{ tsNextTip }}" onClick="{{ tsNextGo }}" style="box-sizing:border-box;border:0;margin:0 0 0 auto;font:inherit;-webkit-appearance:none;appearance:none;flex:none;align-self:center;height:var(--h-m);padding:0 var(--sp3);border-radius:var(--r-m);background:{{ tsNextBg }};color:{{ tsNextFg }};cursor:pointer;display:flex;align-items:center;gap:var(--sp2);white-space:nowrap" style-hover="filter:brightness(1.06)" style-focus="outline:2px solid #FFD27A;outline-offset:2px"><span style="font-size:var(--fs-m);font-weight:var(--fw-b)">Create</span><span data-kbd="1" style="padding:0 5px;background:rgba(30,29,27,0.14)">⌘3</span><span style="font-size:var(--fs-s);opacity:0.75">{{ tsNextN }}</span></button></sc-if>
       </div>
     </sc-if>
 
@@ -3228,7 +3236,7 @@ class Component extends DCLogic {
   // shots in shot order: [{id, a, b, dur, w, i}], w the wall time the range starts
   // What of a clip is in the film (the dock's Selected section, Create's Picks, Export): nothing of a cut clip; its parts
   // (I / O) when it has any; else all of it when it is Selected.
-  static filmParts(dur, mark, R) { if (!(dur > 0) || mark === 'cut') return []; if (R && R.length) return R.map(r => [r.a, r.b]); return mark === 'keep' ? [[0, dur]] : []; }
+  static filmParts(dur, mark, R) { if (!(dur > 0) || mark === 'cut' || mark === 'maybe') return []; if (R && R.length) return R.map(r => [r.a, r.b]); return mark === 'keep' ? [[0, dur]] : []; }
   static reelOrder(L) {
     const out = []; for (const c of L) for (const [a, b] of c.R) out.push({id:c.id, a, b, dur:c.dur, w:c.at + a, i:c.i});
     return out.sort((p, q) => p.w - q.w || p.i - q.i || p.a - q.a);
@@ -3778,10 +3786,10 @@ class Component extends DCLogic {
   // Create where it was (rlRet), not to Sort. Any other step lets go of the way back.
   rlToEdit() {
     const S = this.rlS || [], s = S[this.rlIdx(S, (this.rlT || 0) + 0.02)], c = s && this.byId && this.byId[s.id]; if (!c || !c.dur) return false;
-    const t = Math.max(0, Math.min(c.dur - 0.04, s.a + Math.max(0, (this.rlT || 0) - s.at))), back = {t:this.rlT || 0};
-    this.setStep('skim'); this.rlRet = back; this.kbAt = Date.now(); this.setState({cur:c.id, lv:2, fx:Component.fxAt(t, c.dur), hv:null, sel:[], box:null, pan:[0.5, 0.5]}); return true;
+    const t = Math.max(0, Math.min(c.dur - 0.04, s.a + Math.max(0, (this.rlT || 0) - s.at))), back = {t:this.rlT || 0, tsF:!!this.state.tsF};
+    this.setStep('skim'); this.rlRet = back; this.kbAt = Date.now(); this.setState({cur:c.id, lv:2, fx:Component.fxAt(t, c.dur), hv:null, sel:[], box:null, pan:[0.5, 0.5], tsF:true, tsP:null}); return true;
   }
-  rlBackIf() { const st = this.state, r = this.rlRet; if (!r || st.step !== 'skim' || st.lv < 2) return false; this.setState({lv:0, sel:[], box:null}); this.rlT = r.t; this.setStep('reel'); this.rlSeek(r.t); return true; }
+  rlBackIf() { const st = this.state, r = this.rlRet; if (!r || st.step !== 'skim' || st.lv < 2) return false; this.setState({lv:0, sel:[], box:null, tsF:!!r.tsF}); this.rlT = r.t; this.setStep('reel'); this.rlSeek(r.t); return true; }
   rlStep(d) { const S = this.rlS || []; if (!S.length) return; const i = this.rlIdx(S, (this.rlT || 0) + 0.05), j = Math.max(0, Math.min(S.length - 1, d < 0 && (this.rlT || 0) - S[i].at > 0.4 ? i : i + d)); this.rlSeek(S[j].at); }
   rlVoice(s, ct) { const c = this.byId && this.byId[s.id], r = this.sgOf(c), D = r && r.data; return !!D && (D.spans || []).some(x => x.kind === 'voice' && ct >= x.from && ct < x.to); }
   rlPlay() {
@@ -5519,7 +5527,11 @@ class Component extends DCLogic {
     if (!ids.length) return;
     const st = this.state, prev = {}, marks = {...st.marks};
     ids.forEach(id => { prev[id] = st.marks[id] || null; if (m) marks[id] = m; else delete marks[id]; });
-    const step = {k:'mark', ids, prev, next:m};
+    // a part selects its clip (rngSet), so a clip unselected has no part: it goes with the mark, and one ⌘Z brings both back
+    const R0 = this.ranges(), drop = m ? [] : ids.filter(id => R0[id] && R0[id].length), ms = {k:'mark', ids, prev, next:m};
+    let step = ms;
+    if (drop.length) { const was = {}, now = {}, R1 = {...R0}; drop.forEach(id => { was[id] = R0[id]; now[id] = null; delete R1[id]; });
+      const say = 'out of the film · ' + this.plural(drop.length, 'clip'); step = {k:'ask', ids, say, parts:[ms, {k:'ranges', ids:drop, prev:was, next:now, say}]}; this.rangesPut(R1); }
     this.lastMark = {step, at:Date.now()};
     // the first selection brings the dock up and the grid reflows under a pointer that has not moved: the tile that
     // lands under it must not take the place of the clip just marked
@@ -5688,7 +5700,24 @@ class Component extends DCLogic {
     const at = this.pvAt; this.pvAt = null; this.setLv(from);
     if (at && from === 0 && this.state.cv && this.state.cur === at.cur) this.wantScroll = ['@top', at.top];
   }
-  takeStep(d) { const n = Component.clipAt(this.flat, this.state.cur, d); if (n) this.setState({cur:n, fx:0, hv:null}); }
+  takeStep(d) { if (this.state.tsF && this.state.lv >= 2) return this.tsShotStep(d); const n = Component.clipAt(this.flat, this.state.cur, d); if (n) this.setState({cur:n, fx:0, hv:null}); }
+  // The Viewer's strip on Film: the film's shots (Create's Picks, in its order), the one the playhead is in, and the moves along them.
+  tsShots() { return this.d ? this.rlLaneShots(0) : []; }
+  tsShotAt(S) { const st = this.state, c = this.byId && this.byId[st.cur]; if (!c) return -1; const t = this.curT(c), j = S.findIndex(x => x.id === st.cur && t >= x.a - 0.05 && t <= x.b + 0.05); return j >= 0 ? j : S.findIndex(x => x.id === st.cur); }
+  tsShotGo(j) { const x = this.tsShots()[j], c = x && this.byId[x.id]; if (!c || !c.dur) return; if (this.playing) this.vidPause(); this.setState({cur:x.id, fx:Component.fxAt(Math.min(c.dur - 0.04, x.a + 0.02), c.dur), hv:null, tsP:null}, () => this.sbHead()); }
+  // ← → on Film: the shot before and after. From a clip that is not in the film, the nearest shot that way in the shoot.
+  tsShotStep(d) {
+    const S = this.tsShots(); if (!S.length) return; const j = this.tsShotAt(S); let n = j + d;
+    if (j < 0) { const fl = this.flat, at = fl.indexOf(this.state.cur), I = S.map(x => fl.indexOf(x.id)); n = -1;
+      if (d > 0) n = I.findIndex(i => i > at); else for (let k = S.length - 1; k >= 0; k--) if (I[k] < at) { n = k; break; }
+      if (n < 0) n = d > 0 ? 0 : S.length - 1; }
+    if (n >= 0 && n < S.length) this.tsShotGo(n);
+  }
+  tsFilmSet(on) { this.setState({tsF:!!on, tsP:null}); }
+  tsAllGo = () => this.tsFilmSet(false);
+  tsFilmGo = () => this.tsFilmSet(true);
+  // The strip's gold button is the next step. Come from Create (⏎ on a shot), it goes back to where you were there.
+  tsNextGo = () => { if (!this.rlBackIf()) this.setStep('reel'); };
   chapJump(d) {
     const st = this.state;
     if (st.lv === 0) return this.move(d);
@@ -5816,6 +5845,7 @@ class Component extends DCLogic {
     if (this.gridIO(e)) return;
     if (this.sbKeys(e)) return;
     if (kl === 'p' && !e.altKey) { e.preventDefault(); return st.progOn ? this.progShut() : this.setState({progOn:true}); }
+    if (kl === 'f' && !e.altKey && !e.metaKey && !e.ctrlKey && st.lv >= 2) { e.preventDefault(); if (!e.repeat) this.tsFilmSet(!st.tsF); return; }   // F: the strip shows the film, or every clip
     if (!this.d.clips.length) return;
     switch (k) {
       case 'ArrowDown': e.preventDefault(); if (this.cvGrid()) return this.cvMoveRow(1); return e.shiftKey ? this.chapJump(1) : this.unfurl();
@@ -5997,7 +6027,7 @@ class Component extends DCLogic {
     this.tsAcc = (this.tsAcc || 0) + d * (e.deltaMode === 1 ? 33 : 1); const k = Math.trunc(this.tsAcc / 48); if (!k) return; this.tsAcc -= k * 48;
     const s0 = Math.max(0, Math.min(w.len - w.n, w.s0 + k)); if (s0 !== w.s0) { this.tsWin = {...w, s0}; this.setState({tsP:{cur:this.state.cur, s0}}); }
   }
-  sClick = e => { this.setState({cur:e.currentTarget.getAttribute('data-strip'), fx:0}); };
+  sClick = e => { const sh = e.currentTarget.getAttribute('data-shot'); if (sh) return this.tsShotGo(+sh); this.setState({cur:e.currentTarget.getAttribute('data-strip'), fx:0}); };
   wM(e) { return e.currentTarget.getAttribute('data-well'); }
   wClick = e => { const m = this.wM(e), st = this.state; if (!this.isTouch() && e.currentTarget.closest && e.currentTarget.closest('[data-lumina="footer"]')) { Component.letGo(e); return this.bkSet(m); } if (this.cvGrid() && !st.sel.length) return this.cvMark(m); if (st.sel.length || st.lv === 0) return this.areaMark(this.targets(), m); this.quick(m); };
   scrubMove = e => { const r = e.currentTarget.getBoundingClientRect(); this.setState({fx:Math.max(0, Math.min(7, (e.clientX - r.left) / r.width * 7))}); };
@@ -6348,7 +6378,7 @@ class Component extends DCLogic {
       stripOn:sk && !empty && st.lv === 1, takeStripOn:sk && !empty && st.lv >= 2,
       lv0:sk && !empty && !st.cv && st.lv === 0, lv1:sk && !empty && !st.cv && st.lv === 1, lv2:sk && !empty && st.lv === 2 && !!curC,
       scRef:this.scRef, scScroll:this.scScroll, scrubRef:this.scrubRef, panRef:this.panRef, gridDown:this.gridDown,
-      tEnter:this.tEnter, tClick:this.tClick, tDbl:this.tDbl, gEnter:this.gEnter, gClick:this.gClick, gDbl:this.gDbl, sClick:this.sClick, tsGo:this.tsGo, tsBack:false, tsFwd:false, backClick:this.backClick, tPos:'', tPosW:0, nbOn:false, nbrs:[], skimBarD:'flex', infoPos:'static', lv2Rows:'auto', topCol:'1', picRow:'2', infoCol:'1', infoRow:'3',
+      tEnter:this.tEnter, tClick:this.tClick, tDbl:this.tDbl, gEnter:this.gEnter, gClick:this.gClick, gDbl:this.gDbl, sClick:this.sClick, tsGo:this.tsGo, tsBack:false, tsFwd:false, tsAllGo:this.tsAllGo, tsFilmGo:this.tsFilmGo, tsNextGo:this.tsNextGo, tsAllA:'true', tsFilmA:'false', tsAllN:'', tsFilmN:'', tsAllBg:'transparent', tsAllFg:'#B8B3AB', tsFilmBg:'transparent', tsFilmFg:'#B8B3AB', tsNoneOn:false, tsNextOn:false, tsNextN:'', tsNextTip:'', tsNextBg:'transparent', tsNextFg:'#9A958D', backClick:this.backClick, tPos:'', tPosW:0, nbOn:false, nbrs:[], skimBarD:'flex', infoPos:'static', lv2Rows:'auto', topCol:'1', picRow:'2', infoCol:'1', infoRow:'3',
       wClick:this.wClick, gdCvRef:this.gdCvRef, lk:{on:false, secs:[], hues:[], rows:[], tgts:[], tos:[], films:[], sliders:[], zones:[]}, lkToGo:this.lkToGo, gsMatchGo:this.gsMatchGo, cmpOpen:this.cmpOpen, crvAdd:this.crvAdd, lkBeforeGo:this.lkBeforeGo, gsAskType:this.gsAskType, gsAskKeyDown:this.gsAskKeyDown, gsSecGo:this.gsSecGo, gsZoneGo:this.gsZoneGo, gsSideGo:this.gsSideGo, gsTileRef:this.gsTileRef, vsKeep:this.vsKeep, vsRowGo:this.vsRowGo, vsCellGo:this.vsCellGo, vsRef:this.vsRef, vsOn:false, vsN:0, vsCols:[], vsRows:[], vsSay:'', gsSideOn:false, gsSortOn:false, gsSideA:'false', gsSideBg:'rgba(239,236,230,0.08)', gsSideT:'Grade', gsSideTip:'', gsSideWho:'', filmGo:this.filmGo, cmpPick:this.cmpPick, lkSec:this.lkSec, lkHue:this.lkHue, lkTgt:this.lkTgt, lkHubRef:this.lkHubRef, lkHubDown:this.lkHubDown, lkHubDbl:this.lkHubDbl, lkStripDown:this.lkStripDown, lkStripDbl:this.lkStripDbl, lkMoreGo:this.lkMoreGo, lkDown:this.lkDown, lkDbl:this.lkDbl, lkWheelDown:this.lkWheelDown, lkWheelDbl:this.lkWheelDbl, lkCopy:this.lkCopy, lkPaste:this.lkPaste, lkReset:this.lkReset,
       scrubMove:this.scrubMove, olSayGo:this.olSayGo, needMatte:this.needMatte, needRemove:this.needRemove, needClose:this.needClose, needEat:this.needEat, viewTap:this.viewTap, viewDbl:this.viewDbl, gridDbl:this.gridDbl, picMove:this.picMove, picDown:this.picDown, picLeave:this.picLeave, picClick:this.picClick, vidRef:this.vidRef, fgCvRef:this.fgCvRef, fgClick:this.fgClick, sbCvRef:this.sbCvRef, sbSkRef:this.sbSkRef, sbLbRef:this.sbLbRef, sbPhRef:this.sbPhRef, sbPgRef:this.sbPgRef, sbPvRef:this.sbPvRef, tmGo:this.tmGo, ioInGo:this.ioInGo, ioOutGo:this.ioOutGo, spdGo:this.spdGo, muteGo:this.muteGo, volIn:this.volIn, volUp:this.volUp, fullGo:this.fullGo, sbDown:this.sbDown, sbMove:this.sbMove, sbUp:this.sbUp, sbLeave:this.sbLeave, sbDbl:this.sbDbl, playGo:this.playGo, sdCvRef:this.sdCvRef, sdLnRef:this.sdLnRef, sdPhRef:this.sdPhRef, sdDbRef:this.sdDbRef, sdDown:this.sdDown, sdDbl:this.sdDbl, pvCvRef:this.pvCvRef, olCvRef:this.olCvRef, olChip:this.olChip, olClick:this.olClick, folGo:this.folGo, folStop:this.folStop, folMatte:this.folMatte, folDrop:this.folDrop, folFix:this.folFix, folSeg:this.folSeg, folRemove:this.folRemove,
       grid42:true,
@@ -6414,7 +6444,19 @@ class Component extends DCLogic {
     // The strip above the Viewer: the clips of the whole shoot around the one you are on (a gap where the scene
     // changes), marks as coloured edges, cut clips dimmed, and where you are in the shoot.
     if (st.lv >= 2 && curGi != null) {
-      const fl = this.flat, at = Math.max(0, fl.indexOf(st.cur)), room = st.vw - 40 - 96 - 64, paged = st.tsP && st.tsP.cur === st.cur;
+      // One strip, two lists (2026-12-07): every clip of the shoot, or only what is in the film, in the film's order.
+      // The switch is at its head (F), ← → walk the list on show, and the strip ends in the next step: Create.
+      const S = this.tsShots(), film = !!st.tsF, wide = st.vw >= 760, headW = 132, nextW = wide ? 168 : 0, secs = S.reduce((a, x) => a + (x.len != null ? x.len : x.b - x.a), 0), on = '#5B5854', off = 'rgba(239,236,230,0.06)';
+      Object.assign(vals, {tsAllA:film ? 'false' : 'true', tsFilmA:film ? 'true' : 'false', tsAllN:this.flat.length, tsFilmN:S.length, tsAllBg:film ? off : on, tsAllFg:film ? '#B8B3AB' : '#EFECE6', tsFilmBg:film ? on : off, tsFilmFg:film ? '#EFECE6' : '#B8B3AB',
+        tsNextOn:wide, tsNextN:S.length ? this.fmtDur(Math.max(1, secs)) : '', tsNextTip:(S.length ? 'Create: the film, ' + this.plural(S.length, 'shot') + ', ' + this.fmtDur(Math.max(1, secs)) : 'Create: nothing is in the film yet') + ' (⌘3)', tsNextBg:S.length ? '#FFD27A' : 'rgba(239,236,230,0.08)', tsNextFg:S.length ? '#1E1D1B' : '#9A958D'});
+      const fl = this.flat, at = Math.max(0, fl.indexOf(st.cur)), room = st.vw - 40 - headW - 4 - 64 - nextW, paged = st.tsP && st.tsP.cur === st.cur;
+      if (film) {
+        const si = this.tsShotAt(S), n = Math.max(3, Math.floor((room + 4) / 100)), s0 = Math.max(0, Math.min(S.length - n, paged ? st.tsP.s0 : Math.max(0, si) - Math.floor(n / 2)));
+        this.tsWin = {s0, n, len:S.length}; vals.tsBack = s0 > 0; vals.tsFwd = s0 + n < S.length; vals.tsNoneOn = !S.length;
+        vals.tstrip = S.slice(s0, s0 + n).map((x, j) => { const c = this.byId[x.id], t0 = this.tone(c, Math.max(0, Math.min(7, Math.round(Component.fxAt(x.a, c.dur))))), len = x.len != null ? x.len : x.b - x.a;
+          return {id:x.id, sh:String(s0 + j), ml:0, op:1, tip:'shot ' + (s0 + j + 1) + ' of ' + S.length + ' · ' + c.name.replace(/\.\w+$/, '') + ' · ' + len.toFixed(1) + ' s', bg:t0.bg, flt:t0.flt, anim:t0.anim, edge:'inset 0 0 0 3px ' + MK.keep, out:s0 + j === si ? '2px solid #EFECE6' : 'none', d:this.fmtDur(Math.max(1, len)), dD:'block'}; });
+        vals.tPos = !S.length ? 'the film is empty' : si < 0 ? 'this clip is not in it' : 'shot ' + (si + 1) + ' of ' + S.length; vals.tPosW = headW;
+      } else {
       // as many frames as fit with the gaps where the scene changes (10 px each), the arrows kept in view
       let n = Math.max(5, Math.floor(room / 100)), s0 = 0;
       for (; ; n--) { s0 = Math.max(0, Math.min(fl.length - n, paged ? st.tsP.s0 : at - Math.floor(n / 2))); let w = -4;
@@ -6423,8 +6465,9 @@ class Component extends DCLogic {
       this.tsWin = {s0, n, len:fl.length}; vals.tsBack = s0 > 0; vals.tsFwd = s0 + n < fl.length;
       let pgG = null;
       vals.tstrip = fl.slice(s0, s0 + n).map((id, j) => { const c = this.byId[id], m = st.marks[id], t0 = this.tone(c, 0), g = this.gOfAll[id], brk = j > 0 && g !== pgG; pgG = g;
-        return {id, ml:brk ? 10 : 0, op:m === 'cut' ? 0.45 : 1, tip:c.name.replace(/\.\w+$/, '') + (m ? ' · ' + this.W(m) : ''), bg:t0.bg, flt:t0.flt, anim:t0.anim, edge:m ? 'inset 0 0 0 3px ' + MK[m] : 'none', out:id === st.cur ? '2px solid #EFECE6' : 'none'}; });
-      vals.tPos = (at + 1) + ' of ' + fl.length; vals.tPosW = 92;
+        return {id, sh:'', d:'', dD:'none', ml:brk ? 10 : 0, op:m === 'cut' ? 0.45 : 1, tip:c.name.replace(/\.\w+$/, '') + (m ? ' · ' + this.W(m) : ''), bg:t0.bg, flt:t0.flt, anim:t0.anim, edge:m ? 'inset 0 0 0 3px ' + MK[m] : 'none', out:id === st.cur ? '2px solid #EFECE6' : 'none'}; });
+      vals.tPos = (at + 1) + ' of ' + fl.length; vals.tPosW = headW;
+      }
     }
     if (vals.lvF) this.cvVals(vals, selSet);
     // chapters level
