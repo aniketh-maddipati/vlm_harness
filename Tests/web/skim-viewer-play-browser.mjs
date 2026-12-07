@@ -9,6 +9,7 @@
 //          through a gain node (squared), mute; a click on the picture plays / pauses, a double-click goes back; full screen.
 //   peek   hover on the bar: the frame there from the clip's strip, no seek; a drag seeks once on release (playing goes on
 //          playing); without a strip the clip's own frames, and a drag seeks with the hand.
+//   resume each clip opens again where it was left (not in its first or last second), kept with the session.
 //   node Tests/web/skim-viewer-play-browser.mjs        # needs ffmpeg and Playwright's Chromium
 import fs from 'node:fs';
 import os from 'node:os';
@@ -183,6 +184,24 @@ await p.mouse.move(sb2.x + sb2.w * 0.3, sb2.y); P = await peek(); ok(!P.on && (P
 const s1k = await p.evaluate(() => window.__seeks); await p.mouse.down(); for (let k = 1; k <= 6; k++) { await p.mouse.move(sb2.x + sb2.w * (0.3 + k * 0.05), sb2.y); await wait(40); }
 await wait(200); const vs = await vid(); await p.mouse.up(); ok(vs.paused && vs.t > 5 && (await p.evaluate(() => window.__seeks)) > s1k, 'no strip: a drag moves the picture with the hand: ' + r2(vs.t));
 await p.evaluate(s => window.luminaSkimDebug('story', {story:s}), strip);
+// the heat line: with only a strip, how much each frame differs from the one before; with the analysis's series, the
+// largest of them at each time, drawn as a low area along the ruler
+const heatSig = async () => { for (let k = 0; k < 20; k++) { const d = await p.evaluate(() => window.luminaSkimDebug('story')); if (d.heat) return d.heat; await wait(100); } return null; };
+ok(await heatSig() === 's11', 'heat from the strip: 11 differences between 12 frames');
+await p.evaluate(() => window.luminaSkimDebug('story', {heat:{motion:[{t:0, v:0}, {t:6, v:1}, {t:12, v:0}], sound:[{t:0, v:0.3}, {t:12, v:0.3}]}}));
+const hs = await heatSig(), hx = await p.evaluate(() => { const cv = [...document.querySelectorAll('[data-lumina="scrub-band"]')].find(x => x.getBoundingClientRect().width > 0), g = cv.getContext('2d'), dpr = cv.width / cv.clientWidth;
+  const a = f => { let m = 0; for (let y = 5; y < 15; y++) if (g.getImageData(Math.round(cv.width * f) + 1, Math.round(y * dpr), 1, 1).data[3] > 0) m++; return m; }; return {mid:a(0.5), edge:a(0.02)}; });
+ok(hs === 'h200' && hx.mid > hx.edge && hx.edge > 0, 'heat from the analysis: the largest series at each time, high in the middle: ' + JSON.stringify({hs, ...hx}));
+await p.evaluate(() => window.luminaSkimDebug('story', {heat:null}));
+// each clip opens again where it was left: another clip and back, the grid and back; kept with the session
+await p.keyboard.press('5'); await settled(); const rc = await clip(); await p.keyboard.press('ArrowRight'); await wait(900);
+await p.keyboard.press('ArrowLeft'); await wait(900); v = await settled(); ok(await clip() === rc && near(v.t, 6, 0.1), 'another clip and back: where it was left (6 s): ' + r2(v.t));
+await p.keyboard.press('9'); await settled(); await p.keyboard.press('ArrowRight'); await wait(900); v = await settled(); ok(v.t < 1, 'a clip not seen yet opens at its start: ' + r2(v.t));
+await p.keyboard.press('ArrowLeft'); await wait(900); v = await settled(); ok(near(v.t, 10.8, 0.1), 'left at 90 %: back at 10.8 s: ' + r2(v.t));
+await p.keyboard.press('ArrowRight'); await wait(600); await p.keyboard.press('ArrowLeft'); await wait(900); await p.keyboard.press('Escape'); await wait(700); const inGrid = !(await viewer());
+await p.keyboard.press('Space'); await wait(1200); v = await settled(); ok(inGrid && await clip() === rc && near(v.t, 10.8, 0.1), 'the grid and back: where it was left: ' + r2(v.t));
+const kept = await p.evaluate(() => JSON.parse(window.luminaSkimKeep.take() || 'null'));
+ok(kept && kept.at && Object.values(kept.at).some(t => Math.abs(t - 10.8) < 0.1), 'the times go with the session, by clip: ' + JSON.stringify(kept && kept.at));
 // a double-click on the picture goes back to the grid
 await p.mouse.dblclick(pic.x, pic.y - pic.h * 0.2); await wait(700); ok(!(await viewer()), 'a double-click on the picture goes back to the grid');
 ok(!errs.length, 'no page errors ' + errs.slice(0, 2).join(' | '));
