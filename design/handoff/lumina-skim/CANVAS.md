@@ -92,7 +92,7 @@ mark and short rod, tiles at the size the stacked layout gave them or larger. Th
 the first run of every row; time reads left to right, then down.
 
 ## Status (2026-12-06, views: the fluid canvas on the one grid)
-LOCAL-CHANGES 339. The one grid takes temporary views from the ask line and `window.luminaCanvas.arrange`: sections under
+LOCAL-CHANGES 343. The one grid takes temporary views from the ask line and `window.luminaCanvas.arrange`: sections under
 bands (on top / an order / groups; `tvStep`, `tvSecs`) or the time grid with the clips asked for outlined. A view replaces
 the time runs in `index()` (one tile per clip in the view's order, `SC` the view's sections) and the stacked layout
 (`laySecs`, a 58 px band per section, no rod, no shared rows); every clip is in it once and none is hidden. The time runs

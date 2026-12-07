@@ -58,7 +58,7 @@ test('chips and the line say what is there in plain words', () => {
 });
 
 test('the page: a held frame for clicks, one read per frame, the app only', () => {
-  assert.match(src, /if \(!Component\.pointerScrubs\(this\.state\.zc, id === this\.state\.cur\) \|\| this\.olHold\(id\)\)/, 'picMove holds the frame');
+  assert.match(src, /if \(!Component\.pointerScrubs\(this\.state\.zc, id === this\.state\.cur\) \|\| this\.olHold\(id\) \|\| /, 'picMove holds the frame');
   assert.match(src, /if \(this\.olHold\(id\)\) return this\.olPick\(e\);/, 'picClick chooses');
   assert.match(src, /olApi\(\) \{ const v = typeof window !== 'undefined' && window\.lumina && window\.lumina\.video; return v && v\.masks \? v : null; \}/);
   assert.match(src, /const m = this\.olMap \|\| \(this\.olMap = new Map\(\)\); if \(m\.has\(k\)\) return;/, 'each frame once');

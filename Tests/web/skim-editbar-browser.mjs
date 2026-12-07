@@ -53,12 +53,12 @@ const box = sel => p.evaluate(s => { const e = document.querySelector(s); if (!e
 
 // 1. the step row
 { const T0 = await tabs();
-  ok(T0.map(t => t.t).join(' ') === 'Import Sort Edit Reel Export' && T0.map(t => t.k).join(' ') === '⌘1 ⌘2 ⏎ ⌘3 ⌘4', 'the step row: ' + T0.map(t => t.t + ' ' + t.k).join(' · '));
+  ok(T0.map(t => t.t).join(' ') === 'Import Sort Edit Create Export' && T0.map(t => t.k).join(' ') === '⌘1 ⌘2 ⏎ ⌘3 ⌘4', 'the step row: ' + T0.map(t => t.t + ' ' + t.k).join(' · '));
   ok(await lit() === 'Sort' && !(await viewer()), 'in the grid Sort is lit');
   await tab('Edit'); ok(await lit() === 'Edit' && await viewer(), 'a click on Edit opens the Viewer and lights Edit');
   await tab('Sort'); ok(await lit() === 'Sort' && !(await viewer()), 'a click on Sort goes back to the grid');
   await press('Enter', 500); ok(await lit() === 'Edit' && await viewer(), '⏎ opens it too: the tab is the control for that key');
-  await press('Meta+3', 700); ok(await lit() === 'Reel', '⌘3 is still the Reel');
+  await press('Meta+3', 700); ok(await lit() === 'Create', '⌘3 is still Create (the step that was called Reel)');
   await tab('Edit'); ok(await lit() === 'Edit' && await viewer(), 'from the Reel, Edit opens the Viewer');
 }
 
@@ -101,7 +101,7 @@ const lane = () => p.evaluate(() => { const cv = document.querySelector('[data-l
   for (let i = 0; i < cv.width; i++) for (let y = 0; y < cv.height; y++) if (Math.abs(y - mid) > 2 && D[(y * cv.width + i) * 4 + 3] > 40) { ink++; break; }
   let red = false; for (let i = 0; i < D.length && !red; i += 4) red = D[i] > 240 && D[i + 1] < 160 && D[i + 3] > 200;
   return {ink, red, w:cv.width, say:document.querySelector('[data-lumina="sound-say"]').textContent, db:document.querySelector('[data-lumina="sound-db"]').textContent, now:document.querySelector('[data-lumina="sound"]').getAttribute('aria-valuenow'),
-    line:document.querySelector('[data-lumina="sound-level"]').style.transform, on:document.querySelector('[data-lumina="sound-on"]').getAttribute('aria-checked'), name:(document.querySelector('[data-lumina="info-head"]') || {}).innerText || ''}; });
+    line:document.querySelector('[data-lumina="sound-level"]').style.transform, on:document.querySelector('[data-lumina="viewer-mute"]').getAttribute('aria-pressed') === 'true' ? 'false' : 'true', name:(document.querySelector('[data-lumina="info-head"]') || {}).innerText || ''}; });
 // the lane at rest: read and drawn, or saying why there is nothing to draw (bounded: 40 looks, 150 ms apart)
 const settled = async () => { for (let k = 0; k < 40; k++) { const L = await lane(); if (L.say !== 'reading' && (L.ink > 0 || L.say !== '')) return L; await wait(150); } return lane(); };
 // the clip named, whichever way the three sorted (made in the same second): → up to twice, then ← up to twice
@@ -131,14 +131,14 @@ const drag = async (dy, o = {}) => { await p.mouse.move(sx, sy); await p.mouse.d
   ok(K1 && K1.length === 1 && K1[0] === 6 && K0 && !K0.length, 'kept with the shoot: ' + JSON.stringify(K1) + ', and nothing once back at 0 dB: ' + JSON.stringify(K0));
 }
 
-// 6. heard
+// 6. heard (Space plays and pauses in the Viewer; the bar's mute button is the Sound switch)
 // the level the element plays at: its own volume, or its gain node once it has one (past 0 dB it needs one, and keeps it)
 const vid = () => p.evaluate(() => { const v = document.querySelector('[data-pic] video'); return v ? {paused:v.paused, muted:v.muted, vol:Math.round((v.rlG ? v.rlG.gain.value : v.volume) * 1000) / 1000, node:!!v.rlG} : null; });
-{ await press('l', 900); const V = await vid(); ok(V && !V.paused && !V.muted && V.vol === 1, 'playing is heard: ' + JSON.stringify(V));
-  await p.click('[data-lumina="sound-on"]'); await wait(200); const V1 = await vid(), L = await lane(); ok(V1.muted && L.on === 'false', 'Sound off: muted, the switch says so');
-  await p.click('[data-lumina="sound-on"]'); await wait(200); ok(!(await vid()).muted && (await lane()).on === 'true', 'Sound on again');
-  await press('l', 300); await drag(24); const V2 = await vid(); ok(Math.abs(V2.vol - 0.501) < 0.01, '−6 dB plays at half: ' + JSON.stringify(V2));
-  await drag(200); const L2 = await lane(); await press('l', 600); const V3 = await vid(); ok(L2.db === 'silent' && V3.muted, 'all the way down: "' + L2.db + '", played muted'); await press('l', 300);
+{ await press('Space', 900); const V = await vid(); ok(V && !V.paused && !V.muted && V.vol === 1, 'playing is heard: ' + JSON.stringify(V));
+  await p.click('[data-lumina="viewer-mute"]'); await wait(200); const V1 = await vid(), L = await lane(); ok(V1.muted && L.on === 'false', 'Sound off: muted, the switch says so');
+  await p.click('[data-lumina="viewer-mute"]'); await wait(200); ok(!(await vid()).muted && (await lane()).on === 'true', 'Sound on again');
+  await press('Space', 300); await drag(24); const V2 = await vid(); ok(Math.abs(V2.vol - 0.501) < 0.01, '−6 dB plays at half: ' + JSON.stringify(V2));
+  await drag(200); const L2 = await lane(); await press('Space', 600); const V3 = await vid(); ok(L2.db === 'silent' && V3.muted, 'all the way down: "' + L2.db + '", played muted'); await press('Space', 300);
   await press('Meta+z'); await press('Meta+z');
 }
 
