@@ -15,7 +15,7 @@ import sys
 
 import numpy as np
 
-STAGES = ["exposure", "whiteBalance", "whitesBlacks", "tone", "contrast", "dehaze", "curve", "colour", "mixer", "clarity", "sharpen", "vignette"]
+STAGES = ["exposure", "whiteBalance", "whitesBlacks", "tone", "contrast", "dehaze", "curve", "colour", "mixer", "grade", "clarity", "sharpen", "vignette"]
 LR_SLIDERS = ["Exposure", "Temperature", "Tint", "Contrast", "Highlights", "Shadows", "Whites", "Blacks",
               "Vibrance", "Saturation", "Clarity", "Sharpness", "Dehaze"]
 # which stage a Lightroom slider exercises
@@ -101,6 +101,17 @@ MIXER_HUES = (("hueRed", 29.0), ("hueOrange", 55.0), ("hueYellow", 105.0), ("hue
               ("hueBlue", 262.0), ("huePurple", 296.0), ("hueMagenta", 335.0))
 
 
+# colour grading (Look.Grade): grade.<sh|mid|hi|all>.<h|s|l>, grade.blend, grade.bal, grade.rel, grade.lift, grade.skin
+GRADE_REGIONS = ("sh", "mid", "hi", "all")
+GRADE_PARTS = (("h", (0.0, 360.0), False), ("s", (0.0, 100.0), False), ("l", (-100.0, 100.0), True))    # key, range, signed
+GRADE_SLIDERS = (("blend", (0.0, 100.0), 50.0, False), ("bal", (-100.0, 100.0), 0.0, True), ("lift", (0.0, 100.0), 0.0, False))
+GRADE_RESET = {**{f"grade.{r}.{part}": 0.0 for r in GRADE_REGIONS for part, _, _ in GRADE_PARTS},
+               "grade.blend": 50.0, "grade.bal": 0.0, "grade.rel": False, "grade.lift": 0.0, "grade.skin": True}
+GRADE_HUES = (("hueAt0", 29.23), ("hueAt60", 109.77), ("hueAt120", 142.50), ("hueAt180", 194.77), ("hueAt240", 264.05), ("hueAt300", 328.36))
+GRADE_PERCENTILES = (10.0, 50.0, 90.0)       # ToneAnchor.tones: a photo's dark, middle and bright tones
+GRADE_GAMUT_STEPS = 12
+
+
 def _numbers(key, raw, ranges):
     """`a,b,c`: exactly len(ranges) numbers, each clamped into its range (Look.parse's `list`)."""
     parts = raw.split(",")
@@ -120,7 +131,8 @@ def parse_look(s):
     """The look string → dict (the twelve sliders + bw). Mirrors Look.parse, without clamping."""
     look = {"ev": 0.0, "wb": None, "con": 0.0, "hl": 0.0, "sh": 0.0, "wh": 0.0, "bl": 0.0, "vib": 0.0, "sat": 0.0,
             "clr": 0.0, "dhz": 0.0, "shp": 0.0, "vig": 0.0, "vigs": VIGNETTE_SHAPE, "tc": (0.0, 0.0, 0.0),
-            "crv": None, "crvr": None, "crvg": None, "crvb": None, "mixh": (0.0,) * 8, "mixs": (0.0,) * 8, "mixl": (0.0,) * 8, "bw": False, "prof": "adobe", "crop": None, "nr": None, "rot": 0}
+            "crv": None, "crvr": None, "crvg": None, "crvb": None, "mixh": (0.0,) * 8, "mixs": (0.0,) * 8, "mixl": (0.0,) * 8, "bw": False, "prof": "adobe", "crop": None, "nr": None, "rot": 0,
+            **GRADE_RESET}
     s = (s or "").strip()
     if s in ("", "none"):
         return look
@@ -147,6 +159,19 @@ def parse_look(s):
                 raise ValueError(f"{key} wants 2 to {CURVE_MAX_POINTS} points with x increasing, got {raw!r}")
             identity = pts[0][0] == 0 and pts[-1][0] == 1 and all(x == y for x, y in pts)
             look[key] = None if identity else tuple(pts)
+        elif key.startswith("grade."):
+            if key not in GRADE_RESET:
+                raise ValueError(f"unknown look key {key!r}")
+            name = key.split(".")[-1]
+            if key == "grade.rel":
+                look[key] = raw in ("1", "true")
+            elif key == "grade.skin":
+                look[key] = raw not in ("0", "false")
+            elif name == "h" and key.count(".") == 2:
+                look[key] = float(raw) % 360.0                       # an angle: it wraps
+            else:
+                lo, hi = next(r for n, r, *_ in GRADE_PARTS + GRADE_SLIDERS if n == name)
+                look[key] = min(hi, max(lo, float(raw)))
         elif key == "bw":
             look["bw"] = raw in ("1", "true")
         elif key == "prof":
@@ -220,6 +245,20 @@ def format_look(look):
     for key in MIXER_KEYS:
         if any(look.get(key) or ()):
             out.append(f"{key}:" + ",".join(signed(v, 0) for v in look[key]))
+    plain = lambda v: signed(v, 0).lstrip("+")
+    for r in GRADE_REGIONS:
+        for part, _, is_signed in GRADE_PARTS:
+            v = look.get(f"grade.{r}.{part}", 0.0)
+            if v:
+                out.append(f"grade.{r}.{part}:" + (signed(v, 0) if is_signed else plain(v)))
+    for name, _, reset, is_signed in GRADE_SLIDERS:
+        if name == "lift" and look.get("grade.rel"):
+            out.append("grade.rel:1")
+        v = look.get(f"grade.{name}", reset)
+        if v != reset:
+            out.append(f"grade.{name}:" + (signed(v, 0) if is_signed else plain(v)))
+    if look.get("grade.skin", True) is False:
+        out.append("grade.skin:0")
     if look.get("prof") == "camera":
         out.append("prof:camera")
     if look.get("nr") is not None:
@@ -336,18 +375,20 @@ def blacks(c, curve):
 TONE_REFERENCE = 0.18
 BRIGHT_Y = 0.5668          # relative luminance of L* 80
 TONE_HIGH_PERCENTILE = 95.0
-REFERENCE_ANCHOR = {"mean": TONE_REFERENCE, "spread": None, "bright": None, "high": None}
+REFERENCE_ANCHOR = {"mean": TONE_REFERENCE, "spread": None, "bright": None, "high": None, "tones": None}
 
 
 def tone_anchor(img, rules):
     """LookMath.toneAnchor: what the tone stage reads a photo against. mean = 2^(mean(log2(max(luma,
     1e-4)))) in [0.001, 4], spread = the standard deviation of log2 luma, bright = the share of
-    pixels above L* 80, high = the 95th percentile of luma (linear interpolation) in [0.001, 4]."""
+    pixels above L* 80, high = the 95th percentile of luma (linear interpolation) in [0.001, 4],
+    tones = its 10th, 50th and 90th percentile in [0, 4] (the grade's relative regions)."""
     y = luma(np.asarray(img, dtype=np.float64), rules)
     l = np.log2(np.maximum(1e-4, y))
-    high = float(np.percentile(np.where(np.isfinite(y), y, 0.0), TONE_HIGH_PERCENTILE))
+    finite = np.where(np.isfinite(y), y, 0.0)
+    high = float(np.percentile(finite, TONE_HIGH_PERCENTILE))
     return {"mean": float(min(4.0, max(1e-3, 2.0 ** l.mean()))), "spread": float(l.std()), "bright": float((y > BRIGHT_Y).mean()),
-            "high": min(4.0, max(1e-3, high))}
+            "high": min(4.0, max(1e-3, high)), "tones": [min(4.0, max(0.0, float(np.percentile(finite, q)))) for q in GRADE_PERCENTILES]}
 
 
 def tone_normalisers(anchor, rules):
@@ -672,6 +713,145 @@ def mixer(rgb, look, rules):
     return np.where((C > np.maximum(1e-9, 1e-6 * np.abs(lab[..., 0])))[..., None], np.maximum(0.0, out), rgb)
 
 
+# ---- grade (colour grading: a colour per tone; LookMath.grade) -------------------------------------
+
+def grade_runs(look):
+    """Look.Grade.isNeutral, negated: a wheel has an amount or a lightness, or something is lifted."""
+    return bool(look.get("grade.lift")) or any(look.get(f"grade.{r}.{part}") for r in GRADE_REGIONS for part in ("s", "l"))
+
+
+def grade_hue(wheel, rules):
+    """LookMath.gradeHue: the wheel's degrees → an Oklab hue angle in degrees, linear between the six hues' own."""
+    v = [k(rules, "grade", name, default) for name, default in GRADE_HUES]
+    if any(a >= b for a, b in zip(v, v[1:])) or v[5] >= v[0] + 360:
+        v = [default for _, default in GRADE_HUES]
+    x = (float(wheel) % 360.0) / 60.0
+    i = min(5, int(np.floor(x)))
+    lo, hi = v[i], (v[0] + 360.0 if i == 5 else v[i + 1])
+    return lo + (hi - lo) * (x - i)
+
+
+def grade_separated(c, rules):
+    """LookMath.gradeSeparated: three centres inside 0.05 … 0.97, in order, at least minGap apart."""
+    if len(c) != 3 or not all(np.isfinite(c)):
+        return [0.25, 0.55, 0.85]
+    gap = min(0.2, max(0.02, k(rules, "grade", "minGap", 0.08)))
+    a = sorted(float(v) for v in c)
+    lo = min(0.95 - 2 * gap, max(0.05, a[0]))
+    hi = min(0.97, max(lo + 2 * gap, a[2]))
+    return [lo, min(hi - gap, max(lo + gap, a[1])), hi]
+
+
+def grade_fixed_centres(rules):
+    return grade_separated([k(rules, "grade", "shadowsAt", 0.25), k(rules, "grade", "midtonesAt", 0.55), k(rules, "grade", "highlightsAt", 0.85)], rules)
+
+
+def grade_centres(look, anchor, as_shot, rules, linear_base=False):
+    """LookMath.gradeCentres(look:anchor:…): the fixed regions, or with grade.rel the photo's own dark,
+    middle and bright tones (anchor["tones"], luma percentiles of the developed frame) as greys through
+    the stages before the grade, as Oklab L. `anchor` is the photo's as measured."""
+    fixed = grade_fixed_centres(rules)
+    tones = (anchor or {}).get("tones")
+    if not look.get("grade.rel") or not tones or len(tones) != 3:
+        return fixed
+    l, a, greys = dict(look), dict(anchor), [float(t) for t in tones]
+    if linear_base and look["ev"] != 0 and "profile" in rules.get("stages", {}):
+        greys = [exposure_through_profile(t, look["ev"], rules) for t in greys]
+        a["mean"] = exposure_through_profile(a["mean"], look["ev"], rules)
+        if a.get("high") is not None:
+            a["high"] = exposure_through_profile(a["high"], look["ev"], rules)
+        l["ev"] = 0.0
+    at = [float(to_oklab(flat(np.full(3, max(0.0, g)), l, as_shot, rules, anchor=a, up_to="grade"))[0]) for g in greys]
+    return grade_separated(at, rules) if all(np.isfinite(at)) else fixed
+
+
+def grade_form(look, centres, rules):
+    """LookMath.GradeForm: the stage's numbers for one look and its regions' centres."""
+    kk = lambda n, d: k(rules, "grade", n, d)
+    c = grade_separated(centres, rules)
+    b = min(100.0, max(0.0, look.get("grade.blend", 50.0)))
+    at0, at50, at100 = kk("blendAt0", 0.1), kk("blendAt50", 1.0), kk("blendAt100", 2.5)
+    wide = max(0.02, at0 + (at50 - at0) * b / 50 if b <= 50 else at50 + (at100 - at50) * (b - 50) / 50)
+    f = {"centres": c, "edge1": (c[0] + c[1]) / 2, "inv_width1": 1 / max(1e-3, wide * (c[1] - c[0])),
+         "edge2": (c[1] + c[2]) / 2, "inv_width2": 1 / max(1e-3, wide * (c[2] - c[1])),
+         "balance_gamma": 2.0 ** (-look.get("grade.bal", 0.0) / 100 * kk("balanceStops", 1.0)), "envelope_gamma": max(0.05, kk("envelopeGamma", 1.0))}
+    f["lift_power"] = max(1.0, kk("liftPower", 3.0))
+    f["lift"] = min(0.9 / f["lift_power"], max(0.0, look.get("grade.lift", 0.0) * kk("liftPerUnit", 0.0012)))
+    per = kk("chromaPerUnit", 0.001)
+    for r, name in zip(GRADE_REGIONS, ("shadows", "midtones", "highlights", "global")):
+        amount = look.get(f"grade.{r}.s", 0.0) * per * max(0.0, kk(name + "Chroma", 1.0))
+        h = np.radians(grade_hue(look.get(f"grade.{r}.h", 0.0), rules))
+        f[name] = (amount * np.cos(h), amount * np.sin(h))
+    lums = [look.get(f"grade.{r}.l", 0.0) + look.get("grade.all.l", 0.0) for r in ("sh", "mid", "hi")]
+    f["lum"] = None
+    if any(lums):
+        per_l = kk("luminancePerUnit", 0.005)
+        xs = [x ** (1 / f["balance_gamma"]) for x in c]
+        f["lum"] = curve_spline([(0.0, 0.0)] + [(x, x ** (2.0 ** (-l * per_l))) for x, l in zip(xs, lums)] + [(1.0, 1.0)])
+    f["skin_protect"] = min(1.0, max(0.0, kk("skinProtect", 0.8))) if look.get("grade.skin", True) else 0.0
+    f["skin_hue"] = kk("skinHue", k(rules, "colour", "skinHue", 60.0))
+    f["skin_width"] = max(1e-6, kk("skinWidth", k(rules, "colour", "skinWidth", 25.0)))
+    f["skin_lo"] = max(0.0, kk("skinChromaLo", 0.02))
+    f["skin_hi"] = max(f["skin_lo"] + 1e-6, kk("skinChromaHi", 0.05))
+    f["knee"] = min(0.98, max(0.5, kk("gamutKnee", 0.8)))
+    return f
+
+
+def grade_step(x):
+    return 0.5 - 0.5 * np.cos(np.pi * np.clip(x + 0.5, 0.0, 1.0))
+
+
+def grade_weights(L, f):
+    """LookMath.gradeWeights: (shadows, midtones, highlights), never negative, summing to 1."""
+    t = np.power(np.clip(L, 0.0, 1.0), f["balance_gamma"])
+    s1, s2 = grade_step((t - f["edge1"]) * f["inv_width1"]), grade_step((t - f["edge2"]) * f["inv_width2"])
+    return 1 - s1, s1 * (1 - s2), s1 * s2
+
+
+def grade_in_gamut(L, a, b):
+    return from_oklab(np.stack([L, a, b], axis=-1)).min(axis=-1) >= 0
+
+
+def grade(rgb, f):
+    """LookMath.grade on colours (..., 3) in the linear working space."""
+    rgb = np.asarray(rgb, dtype=np.float64)
+    lab = to_oklab(rgb)
+    L, a, b = lab[..., 0], lab[..., 1], lab[..., 2]
+    ws, wm, wh = grade_weights(L, f)
+    L1 = np.where((L > 0) & (L < 1), f["lum"](L), L) if f["lum"] is not None else L
+    ratio = np.where(L > 1e-6, L1 / np.where(L > 1e-6, L, 1.0), 1.0)
+    a, b = a * ratio, b * ratio
+    L2 = L1 + f["lift"] * np.power(1 - np.clip(L1, 0.0, 1.0), f["lift_power"]) if f["lift"] > 0 else L1
+    dx = f["global"][0] + ws * f["shadows"][0] + wm * f["midtones"][0] + wh * f["highlights"][0]
+    dy = f["global"][1] + ws * f["shadows"][1] + wm * f["midtones"][1] + wh * f["highlights"][1]
+    C0 = np.hypot(a, b)
+    if f["skin_protect"] > 0:
+        dh = np.mod(np.abs(np.degrees(np.arctan2(b, a)) - f["skin_hue"]), 360.0)
+        dh = np.where(dh > 180.0, 360.0 - dh, dh)
+        m = np.where(C0 > 1e-9, f["skin_protect"] * np.exp(-np.power(dh / f["skin_width"], 2)) * smoothstep(f["skin_lo"], f["skin_hi"], C0), 0.0)
+        ux, uy = np.cos(np.radians(f["skin_hue"])), np.sin(np.radians(f["skin_hue"]))
+        along = np.maximum(0.0, dx * ux + dy * uy)
+        dx, dy = (1 - m) * dx + m * along * ux, (1 - m) * dy + m * along * uy
+    Lc = np.clip(L2, 0.0, 1.0)
+    envelope = np.power(np.maximum(0.0, 4 * Lc * (1 - Lc)), f["envelope_gamma"])
+    dx, dy = dx * envelope, dy * envelope
+    same = (dx == 0) & (dy == 0) & (L2 == L)
+    a1, b1 = a + dx, b + dy
+    C1 = np.hypot(a1, b1)
+    knee = f["knee"]
+    squeeze = (C1 > 1e-9) & ~grade_in_gamut(L2, a1 / knee, b1 / knee)
+    lo, hi = np.zeros_like(C1), np.full_like(C1, 1 / knee)
+    for _ in range(GRADE_GAMUT_STEPS):
+        mid = (lo + hi) / 2
+        inside = grade_in_gamut(L2, a1 * mid, b1 * mid)
+        lo, hi = np.where(inside, mid, lo), np.where(inside, hi, mid)
+    u = 1 / np.maximum(1e-6, lo)
+    soft = knee + (1 - knee) * (1 - np.exp(-(u - knee) / (1 - knee)))
+    s = np.where(squeeze, np.minimum(lo, np.maximum(lo * soft, np.minimum(1.0, C0 / np.maximum(C1, 1e-12)))), 1.0)
+    out = np.maximum(0.0, from_oklab(np.stack([L2, a1 * s, b1 * s], axis=-1)))
+    return np.where(same[..., None], rgb, out)
+
+
 def clarity(q, base, amount, rules):
     mid = 1.0 - np.power(np.abs(2.0 * np.clip(q, 0.0, 1.0) - 1.0), k(rules, "clarity", "midtonePower", 2.0))
     return np.maximum(0.0, q + amount * k(rules, "clarity", "amountPerUnit", 0.01) * (q - base) * mid)
@@ -831,16 +1011,20 @@ def exposed_profile(rules, ev):
     return stage
 
 
-def flat(rgb, look, as_shot, rules, vignette_r=0.0, anchor=None, aspect=1.5, linear_base=False):
+def flat(rgb, look, as_shot, rules, vignette_r=0.0, anchor=None, aspect=1.5, linear_base=False, up_to=None):
     """Every stage on colours (..., 3) where blur(x) == x (LookMath.flat). linear_base: rgb is the linear
-    decode; the profile runs first carrying Exposure, and the exposure stage is skipped."""
+    decode; the profile runs first carrying Exposure, and the exposure stage is skipped. up_to: stop
+    before that stage."""
     c = np.array(rgb, dtype=np.float64)
     anchor = dict(anchor or REFERENCE_ANCHOR)
+    photo = dict(anchor)                 # as measured: the grade's relative regions start from it
     exposed = bool(linear_base and "profile" in rules.get("stages", {}))
     if exposed:
         c = profile_with_ev(c, look["ev"], rules)
     order = [s for s in rules.get("order", ["rawDevelop"] + STAGES + ["outputTransform"]) if s in STAGES]
     for stage in order:
+        if stage == up_to:
+            return c
         if stage == "exposure":
             if look["ev"] != 0 and exposed:
                 anchor["mean"] = exposure_through_profile(anchor["mean"], look["ev"], rules)
@@ -879,6 +1063,9 @@ def flat(rgb, look, as_shot, rules, vignette_r=0.0, anchor=None, aspect=1.5, lin
             c = colour(c, look["vib"], look["sat"], look["bw"], rules)
         elif stage == "mixer":
             c = mixer(c, look, rules)
+        elif stage == "grade":
+            if grade_runs(look):
+                c = grade(c, grade_form(look, grade_centres(look, photo, as_shot, rules, linear_base), rules))
         elif stage == "vignette":
             if look["vig"] != 0:
                 shape = tuple(look.get("vigs") or VIGNETTE_SHAPE)
@@ -896,6 +1083,7 @@ def apply_image(img, look, as_shot, rules, sigma_scale=None, linear_base=False):
     exposed = bool(linear_base and "profile" in rules.get("stages", {}))
     if exposed:
         anchor = tone_anchor(profile_with_ev(c, 0.0, rules), rules)     # of the profiled frame, as the app measures it
+        photo, given = dict(anchor), look                                # as measured, and the look with its Exposure: the grade's regions
         c = profile_with_ev(c, look["ev"], rules)
         if look["ev"] != 0:
             anchor["mean"] = exposure_through_profile(anchor["mean"], look["ev"], rules)
@@ -903,6 +1091,7 @@ def apply_image(img, look, as_shot, rules, sigma_scale=None, linear_base=False):
         look = {**look, "ev": 0.0}
     else:
         anchor = tone_anchor(c, rules)        # of the developed frame, before any stage
+        photo, given = dict(anchor), look
     order = [s for s in rules.get("order", ["rawDevelop"] + STAGES + ["outputTransform"]) if s in STAGES]
     for stage in order:
         if stage in ("exposure", "whiteBalance", "whitesBlacks", "contrast", "curve", "colour", "mixer"):
@@ -913,6 +1102,8 @@ def apply_image(img, look, as_shot, rules, sigma_scale=None, linear_base=False):
             if stage == "exposure" and look["ev"] != 0:
                 anchor["mean"] = float(exposure(anchor["mean"], look["ev"], rules))
                 anchor["high"] = float(exposure(anchor["high"], look["ev"], rules))
+        elif stage == "grade" and grade_runs(look):
+            c = grade(c, grade_form(look, grade_centres(given, photo, as_shot, rules, exposed), rules))
         elif stage == "tone" and (look["hl"] != 0 or look["sh"] != 0):
             y = luma(c, rules)
             base = gaussian_filter(y, k(rules, "tone", "radiusFraction", 0.03) * long_edge, mode="nearest")
@@ -965,6 +1156,13 @@ def check(path, tolerance=0.02):
     # outputTransform alone (the dump's mapper), on colours up to far above white
     for row in dump.get("display", []):
         mine = output_transform(np.array(row["in"]), rules)
+        e_graph = float(np.max(np.abs(mine - np.array(row["graph"]))))
+        e_swift = float(np.max(np.abs(mine - np.array(row["math"]))))
+        worst = max(worst, e_graph, e_swift)
+        rows.append((row["in"], list(mine), row["graph"], row["math"], e_graph, e_swift))
+    # colour grading (the `grade` stage), each row with its own look, on greys and colours
+    for row in dump.get("grade", []):
+        mine = flat(np.array(row["in"]), parse_look(row["look"]), as_shot, rules)
         e_graph = float(np.max(np.abs(mine - np.array(row["graph"]))))
         e_swift = float(np.max(np.abs(mine - np.array(row["math"]))))
         worst = max(worst, e_graph, e_swift)

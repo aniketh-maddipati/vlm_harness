@@ -125,7 +125,7 @@ final class LookMathTests: XCTestCase {
 
     func testRulesFileLoadsAndIsCanonical() throws {
         XCTAssertEqual(rules.order, LookRules.canonicalOrder)
-        XCTAssertEqual(rules.lookStages, ["camera", "exposure", "whiteBalance", "whitesBlacks", "tone", "contrast", "dehaze", "curve", "colour", "mixer", "clarity", "sharpen", "vignette"])
+        XCTAssertEqual(rules.lookStages, ["camera", "exposure", "whiteBalance", "whitesBlacks", "tone", "contrast", "dehaze", "curve", "colour", "mixer", "grade", "clarity", "sharpen", "vignette"])
         for s in rules.lookStages { XCTAssertNotNil(rules.stages[s], s) }
         XCTAssertNoThrow(try rules.validate())
         var bad = rules!; bad.order = ["exposure", "rawDevelop", "outputTransform"]
@@ -144,7 +144,8 @@ final class LookMathTests: XCTestCase {
         for (name, _) in LookRules.addedStages { XCTAssertEqual(loaded.stages[name], LookRules.Stage()) }
         XCTAssertEqual(loaded.stages["tone"], rules.stages["tone"]); XCTAssertEqual(loaded.stages["vignette"], rules.stages["vignette"])
         // The code's fallbacks are the shipped numbers: the same render with or without the entries.
-        for text in ["tc:+30,-10,+20", "crv:0,0.05/0.4,0.5/1,0.95 crvb:0,0/0.5,0.4/1,1", "ev:+0.50 con:+20 tc:-40,+25,0 sat:+10"] {
+        for text in ["tc:+30,-10,+20", "crv:0,0.05/0.4,0.5/1,0.95 crvb:0,0/0.5,0.4/1,1", "ev:+0.50 con:+20 tc:-40,+25,0 sat:+10",
+                     "grade.sh.h:200 grade.sh.s:60 grade.sh.l:-20 grade.mid.l:+20 grade.hi.h:40 grade.hi.s:50 grade.blend:70 grade.bal:+20 grade.lift:20"] {
             let look = try Look.parse(text)
             for c in [LookMath.RGB.gray(0.18), LookMath.RGB(r: 0.6, g: 0.35, b: 0.25)] {
                 XCTAssertEqual(LookMath.flat(c, look: look, asShot: asShot, rules: loaded), LookMath.flat(c, look: look, asShot: asShot, rules: rules), text)
@@ -167,7 +168,7 @@ final class LookMathTests: XCTestCase {
         // before on purpose. With vig:0 the stage does not run and everything here holds.
         for i in looks.indices { looks[i].vignette = 0 }
         for look in looks {
-            XCTAssertFalse(look.runs("curve")); XCTAssertFalse(look.runs("mixer")); XCTAssertFalse(look.runs("vignette"))
+            XCTAssertFalse(look.runs("curve")); XCTAssertFalse(look.runs("mixer")); XCTAssertFalse(look.runs("grade")); XCTAssertFalse(look.runs("vignette"))
             for c in colours {
                 let a = LookMath.flat(c, look: look, asShot: asShot, rules: rules, vignetteR: 0.8), b = LookMath.flat(c, look: look, asShot: asShot, rules: before, vignetteR: 0.8)
                 XCTAssertTrue(a.r == b.r && a.g == b.g && a.b == b.b, "\(look.format()) on \(c): \(a) vs \(b)")
@@ -403,6 +404,312 @@ final class LookMathTests: XCTestCase {
         }
         XCTAssertEqual(LookMath.mixer(LookMath.RGB(r: 0.6, g: 0.35, b: 0.25), mixer: Look.Mixer(), rules), LookMath.RGB(r: 0.6, g: 0.35, b: 0.25), "reset: the colour itself")
     }
+
+    // MARK: grade (colour grading, docs/editing/COLOUR-GRADING.md)
+
+    private func graded(_ text: String, _ c: LookMath.RGB, anchor: LookMath.ToneAnchor = .reference, rules r: LookRules? = nil) throws -> LookMath.RGB {
+        LookMath.flat(c, look: try Look.parse(text), asShot: asShot, rules: r ?? rules, anchor: anchor)
+    }
+    private func form(_ text: String, centres: [Double]? = nil) throws -> LookMath.GradeForm {
+        LookMath.GradeForm(try Look.parse(text).grade, centres: centres ?? LookMath.gradeCentres(rules), rules)
+    }
+    /// Colours inside the gamut, dark to bright, and greys from black to above white.
+    private let gradeColours: [LookMath.RGB] = [.gray(0), .gray(0.004), .gray(0.18), .gray(0.9), .gray(1.2), LookMath.RGB(r: 0.5, g: 0.2, b: 0.2), LookMath.RGB(r: 0.15, g: 0.2, b: 0.6),
+                                                LookMath.RGB(r: 0.6, g: 0.35, b: 0.25), LookMath.RGB(r: 0.02, g: 0.03, b: 0.05), LookMath.RGB(r: 0.05, g: 0.3, b: 0.9), LookMath.RGB(r: 0.7, g: 0.6, b: 0.1), LookMath.RGB(r: 0.95, g: 0.85, b: 0.8)]
+    /// A deterministic spread of grades, some at the ends of their ranges.
+    private func grades(_ n: Int = 40, colour: Bool = true) -> [Look.Grade] {
+        var seed: UInt64 = 0x9E3779B97F4A7C15
+        func next() -> Double { seed = seed &* 6364136223846793005 &+ 1442695040888963407; return Double(seed >> 11) / Double(1 << 53) }
+        func pick(_ lo: Double, _ hi: Double) -> Double { let u = next(); return u < 0.15 ? lo : u > 0.85 ? hi : (lo + (hi - lo) * next()).rounded() }
+        return (0..<n).map { i in
+            var g = Look.Grade()
+            for region in Look.Grade.regions {
+                var w = Look.Grade.Wheel(); w.hue = (next() * 359).rounded(); w.sat = colour ? pick(0, 100) : 0; w.lum = pick(-100, 100)
+                g[keyPath: region.field] = w
+            }
+            g.blend = pick(0, 100); g.balance = pick(-100, 100); g.lift = i % 3 == 0 ? pick(0, 100) : 0; g.skin = i % 2 == 0
+            return g
+        }
+    }
+
+    /// Every key at rest is nothing: a hue with no amount, Blending, Balance, the relative switch and
+    /// the skin switch alone do not run the stage, and the stage with nothing set gives the colour back.
+    func testGradeAtRestIsNothing() throws {
+        for text in ["grade.sh.h:200", "grade.all.h:359", "grade.blend:80", "grade.bal:-40", "grade.rel:1", "grade.skin:0", "grade.mid.h:120 grade.hi.h:30 grade.blend:10 grade.bal:+70 grade.rel:1 grade.skin:0"] {
+            let look = try Look.parse(text)
+            XCTAssertTrue(look.grade.isNeutral, text); XCTAssertFalse(look.runs("grade"), text)
+            let anchor = LookMath.ToneAnchor(mean: 0.1, tones: [0.02, 0.12, 0.6])
+            for c in gradeColours {
+                XCTAssertEqual(LookMath.flat(c, look: look, asShot: asShot, rules: rules, anchor: anchor), LookMath.flat(c, look: Look(), asShot: asShot, rules: rules, anchor: anchor), text)
+                XCTAssertEqual(LookMath.grade(c, form: LookMath.GradeForm(look.grade, centres: LookMath.gradeCentres(rules), rules)), c, "\(text): the colour itself")
+            }
+        }
+        for text in ["grade.sh.s:1", "grade.mid.l:-1", "grade.hi.l:+1", "grade.all.s:1", "grade.all.l:+1", "grade.lift:1"] {
+            let look = try Look.parse(text)
+            XCTAssertTrue(look.runs("grade"), text); XCTAssertFalse(look.isNeutral, text)
+            XCTAssertEqual(rules.lookStages.filter(look.runs), ["grade"], text)
+        }
+    }
+
+    /// The regions are a partition of unity on Oklab L: never negative, summing to 1 for every
+    /// Blending, Balance and set of centres, shadows falling and highlights rising with L. Blending
+    /// widens the overlap, Balance moves the split, and three equal wheels are the global wheel.
+    func testGradeRegionsSumToOne() throws {
+        let sets: [[Double]] = [LookMath.gradeCentres(rules), [0.05, 0.13, 0.21], [0.4, 0.9, 0.97], [0.3, 0.3, 0.3]]
+        for centres in sets {
+            for blend in [0.0, 10, 50, 85, 100] {
+                for balance in [-100.0, -40, 0, 40, 100] {
+                    var g = Look.Grade(); g.blend = blend; g.balance = balance
+                    let f = LookMath.GradeForm(g, centres: centres, rules)
+                    var lastS = 2.0, lastH = -1.0
+                    for i in -20...240 {
+                        let w = LookMath.gradeWeights(L: Double(i) / 200, form: f)
+                        XCTAssertTrue(w.shadows >= 0 && w.midtones >= 0 && w.highlights >= 0, "\(centres) blend \(blend) bal \(balance) at \(i): \(w)")
+                        XCTAssertEqual(w.shadows + w.midtones + w.highlights, 1, accuracy: 1e-12)
+                        XCTAssertLessThanOrEqual(w.shadows, lastS + 1e-12); XCTAssertGreaterThanOrEqual(w.highlights, lastH - 1e-12)
+                        lastS = w.shadows; lastH = w.highlights
+                    }
+                }
+            }
+        }
+        // At rest (Blending 50, Balance 0): black is all shadows, white all highlights, each centre mostly its own region, and no step.
+        let rest = try form(""), c = LookMath.gradeCentres(rules)
+        XCTAssertEqual(LookMath.gradeWeights(L: 0, form: rest).shadows, 1, accuracy: 1e-12); XCTAssertEqual(LookMath.gradeWeights(L: 1, form: rest).highlights, 1, accuracy: 1e-12)
+        XCTAssertGreaterThan(LookMath.gradeWeights(L: c[0], form: rest).shadows, 0.99); XCTAssertGreaterThan(LookMath.gradeWeights(L: c[1], form: rest).midtones, 0.99); XCTAssertGreaterThan(LookMath.gradeWeights(L: c[2], form: rest).highlights, 0.99)
+        var last = LookMath.gradeWeights(L: 0, form: rest)
+        for i in 1...200 {
+            let w = LookMath.gradeWeights(L: Double(i) / 200, form: rest)
+            XCTAssertLessThan(max(abs(w.shadows - last.shadows), abs(w.midtones - last.midtones), abs(w.highlights - last.highlights)), 0.03, "a step at \(i)")
+            last = w
+        }
+        // Blending: the midtones reach into the shadows' centre only when it is wide.
+        XCTAssertEqual(LookMath.gradeWeights(L: c[0], form: try form("grade.blend:0")).midtones, 0, accuracy: 1e-12)
+        XCTAssertGreaterThan(LookMath.gradeWeights(L: c[0], form: try form("grade.blend:100")).midtones, 0.05)
+        // Balance: above 0 more of the picture counts as highlights, below 0 as shadows.
+        let at = (c[1] + c[2]) / 2
+        XCTAssertGreaterThan(LookMath.gradeWeights(L: at, form: try form("grade.bal:+50")).highlights, LookMath.gradeWeights(L: at, form: rest).highlights + 0.1)
+        XCTAssertLessThan(LookMath.gradeWeights(L: at, form: try form("grade.bal:-50")).highlights, LookMath.gradeWeights(L: at, form: rest).highlights - 0.1)
+        XCTAssertGreaterThan(LookMath.gradeWeights(L: 0.4, form: try form("grade.bal:-50")).shadows, LookMath.gradeWeights(L: 0.4, form: rest).shadows + 0.1)
+        // Equal wheels are a global shift (with the wheels' own strengths equal).
+        var even = rules!
+        for n in ["shadowsChroma", "midtonesChroma", "highlightsChroma", "globalChroma"] { even.stages["grade"]?.coefficients[n] = 1 }
+        for colour in gradeColours {
+            let three = try graded("grade.sh.h:200 grade.sh.s:40 grade.mid.h:200 grade.mid.s:40 grade.hi.h:200 grade.hi.s:40 grade.bal:+30 grade.blend:20", colour, rules: even)
+            let one = try graded("grade.all.h:200 grade.all.s:40", colour, rules: even)
+            XCTAssertEqual(three.r, one.r, accuracy: 1e-12); XCTAssertEqual(three.g, one.g, accuracy: 1e-12); XCTAssertEqual(three.b, one.b, accuracy: 1e-12)
+        }
+    }
+
+    /// A colour move never changes brightness: hue and amount leave Oklab L where it was, for every
+    /// hue at full amount (so no channel was clamped either: the roll-off kept it inside), a grey
+    /// takes the wheel's own hue, and the amount grows the colour steadily.
+    func testGradeColourKeepsLightness() throws {
+        for hue in stride(from: 0.0, to: 360, by: 30) {
+            for region in ["sh", "mid", "hi", "all"] {
+                let text = "grade.\(region).h:\(Int(hue)) grade.\(region).s:100 grade.skin:0"
+                for c in gradeColours where c.r <= 1 {
+                    let out = try graded(text, c)
+                    XCTAssertEqual(LookMath.toOklab(out).L, LookMath.toOklab(c).L, accuracy: 1e-6, "\(text) on \(c): \(out)")
+                    XCTAssertTrue(out.r.isFinite && out.g.isFinite && out.b.isFinite && min(out.r, out.g, out.b) >= 0, "\(text) on \(c): \(out)")
+                }
+            }
+            // A mid grey under the global wheel: the wheel's hue, more colour with more amount, never a jump.
+            var last = 0.0
+            for s in stride(from: 0, through: 100, by: 5) {
+                let out = hueChroma(try graded("grade.all.h:\(Int(hue)) grade.all.s:\(s)", .gray(0.18)))
+                if s > 0 { XCTAssertEqual(hueGap(out.h, LookMath.gradeHue(hue, rules)), 0, accuracy: 0.05, "hue \(hue) amount \(s)") }
+                XCTAssertGreaterThanOrEqual(out.C, last - 1e-9, "hue \(hue) amount \(s)"); XCTAssertLessThan(out.C - last, 0.012, "a jump at hue \(hue) amount \(s)")
+                last = out.C
+            }
+            XCTAssertGreaterThan(last, 0.03, "hue \(hue): full amount is a clear colour")
+        }
+        // The amount fades to nothing at black and at white (the envelope): no coloured blacks, no coloured whites.
+        for text in ["grade.all.h:200 grade.all.s:100", "grade.sh.h:240 grade.sh.s:100 grade.hi.h:40 grade.hi.s:100"] {
+            XCTAssertEqual(try graded(text, .gray(0)), .gray(0), text); XCTAssertTrue(try graded(text, .gray(1)).isNeutral(tolerance: 1e-6), text)
+            XCTAssertEqual(try graded(text, .gray(1.2)), .gray(1.2), "\(text): past white is the output transform's")
+            // against the colour each wheel gives its own region's centre (grey = L cubed)
+            let c = LookMath.gradeCentres(rules), dark = hueChroma(try graded(text, .gray(0.0001))).C, bright = hueChroma(try graded(text, .gray(0.97))).C
+            XCTAssertLessThan(dark, 0.4 * hueChroma(try graded(text, .gray(pow(c[0], 3)))).C, text); XCTAssertLessThan(bright, 0.4 * hueChroma(try graded(text, .gray(pow(c[2], 3)))).C, text)
+        }
+    }
+
+    /// Lightness never folds: Oklab L rises with the grey for any grade (wheels, lightness, lift,
+    /// Blending, Balance), and with no amount on any wheel a grey stays grey and its luma rises too.
+    func testGradeLightnessNeverFallsOnAGreyRamp() throws {
+        for (i, g) in grades().enumerated() {
+            var look = Look(); look.grade = g
+            var last = -1.0
+            for v in ((0...40).map { Double($0) / 2000 } + ramp).sorted() {
+                let out = LookMath.flat(.gray(v), look: look, asShot: asShot, rules: rules)
+                let L = LookMath.toOklab(out).L
+                XCTAssertTrue(out.r.isFinite && out.g.isFinite && out.b.isFinite && min(out.r, out.g, out.b) >= 0, "grade \(i) (\(look.format())) at grey \(v): \(out)")
+                XCTAssertGreaterThanOrEqual(L, last - 1e-7, "grade \(i) (\(look.format())) at grey \(v)")
+                last = L
+            }
+        }
+        for (i, g) in grades(colour: false).enumerated() {
+            var look = Look(); look.grade = g
+            var last = -1.0
+            for v in ramp {
+                let out = LookMath.flat(.gray(v), look: look, asShot: asShot, rules: rules)
+                XCTAssertTrue(out.isNeutral(tolerance: 1e-6), "grade \(i) (\(look.format())) at grey \(v): \(out)")       // Oklab there and back: its matrices' own rounding
+                XCTAssertGreaterThanOrEqual(luma(out), last - 1e-9, "grade \(i) (\(look.format())) at grey \(v)"); last = luma(out)
+            }
+        }
+        // A region's lightness moves that region: shadows up brightens a dark grey more than a bright one, and the ends stay.
+        let up = try form("grade.sh.l:+60"), down = try form("grade.hi.l:-60"), c = LookMath.gradeCentres(rules)
+        XCTAssertGreaterThan(LookMath.gradeLuminance(c[0], form: up) - c[0], 0.03); XCTAssertEqual(LookMath.gradeLuminance(c[2], form: up), c[2], accuracy: 1e-9)
+        XCTAssertLessThan(LookMath.gradeLuminance(c[2], form: down) - c[2], -0.03); XCTAssertEqual(LookMath.gradeLuminance(c[0], form: down), c[0], accuracy: 1e-9)
+        for f in [up, down] { XCTAssertEqual(LookMath.gradeLuminance(0, form: f), 0); XCTAssertEqual(LookMath.gradeLuminance(1, form: f), 1); XCTAssertEqual(LookMath.gradeLuminance(1.1, form: f), 1.1) }
+        // A lightness move keeps the colour's hue and its saturation (a and b follow L).
+        let skin = LookMath.RGB(r: 0.6, g: 0.35, b: 0.25), lit = hueChroma(try graded("grade.all.l:+50", skin)), was = hueChroma(skin)
+        XCTAssertGreaterThan(lit.L, was.L + 0.02); XCTAssertEqual(hueGap(lit.h, was.h), 0, accuracy: 1e-3); XCTAssertEqual(lit.C / lit.L, was.C / was.L, accuracy: 1e-6)
+    }
+
+    /// Black is lifted only by `grade.lift`. Without it black stays black under any grade and the
+    /// darkest tones keep their lightness; with it black rises, takes the shadows' colour, and
+    /// white stays where it was.
+    func testGradeLiftsBlackOnlyWhenAsked() throws {
+        for (i, g) in grades().enumerated() where g.lift == 0 {
+            var look = Look(); look.grade = g
+            XCTAssertEqual(LookMath.flat(.gray(0), look: look, asShot: asShot, rules: rules), .gray(0), "grade \(i) (\(look.format()))")
+        }
+        for text in ["grade.sh.h:200 grade.sh.s:100", "grade.all.h:30 grade.all.s:100 grade.blend:100 grade.bal:-100", "grade.sh.h:240 grade.sh.s:100 grade.mid.h:120 grade.mid.s:100 grade.hi.h:40 grade.hi.s:100"] {
+            for v in [1e-6, 1e-5, 1e-4, 1e-3] {
+                let out = try graded(text, .gray(v))
+                XCTAssertEqual(LookMath.toOklab(out).L, LookMath.toOklab(.gray(v)).L, accuracy: 1e-7, "\(text) at \(v): \(out)")
+                XCTAssertLessThan(max(out.r, out.g, out.b), 12 * v, "\(text) at \(v): \(out)")
+            }
+        }
+        let lifted = try graded("grade.lift:60", .gray(0))
+        XCTAssertTrue(lifted.isNeutral(tolerance: 1e-6)); XCTAssertEqual(LookMath.toOklab(lifted).L, 60 * rules.k("grade", "liftPerUnit", 0.0012), accuracy: 1e-9)
+        XCTAssertEqual(try graded("grade.lift:100", .gray(1)), .gray(1)); XCTAssertEqual(try graded("grade.lift:100", .gray(1.2)), .gray(1.2))
+        for v in ramp where v < 1 { XCTAssertGreaterThan(luma(try graded("grade.lift:40", .gray(v))), v, "lift at \(v)") }
+        XCTAssertLessThan(luma(try graded("grade.lift:40", .gray(0.5))) - 0.5, luma(try graded("grade.lift:40", .gray(0.01))) - 0.01, "the lift fades toward white")
+        // Matte with a colour: the lifted black takes the shadows' hue.
+        let matte = hueChroma(try graded("grade.sh.h:200 grade.sh.s:80 grade.lift:80", .gray(0)))
+        XCTAssertGreaterThan(matte.C, 0.005); XCTAssertEqual(hueGap(matte.h, LookMath.gradeHue(200, rules)), 0, accuracy: 0.5)
+    }
+
+    /// The wheel's degrees are Lightroom's and Skim's (0 red, 60 yellow, … 300 magenta), mapped to
+    /// Oklab's own angles for those colours: rising all the way round, wrapping at 360.
+    func testGradeHueWheel() throws {
+        for (wheel, oklab) in zip([0.0, 60, 120, 180, 240, 300], LookMath.gradeHueDefaults) { XCTAssertEqual(LookMath.gradeHue(wheel, rules), rules.k("grade", LookMath.gradeHueNames[Int(wheel) / 60], oklab), accuracy: 1e-12) }
+        XCTAssertEqual(LookMath.gradeHue(360, rules), LookMath.gradeHue(0, rules), accuracy: 1e-12); XCTAssertEqual(LookMath.gradeHue(-60, rules), LookMath.gradeHue(300, rules), accuracy: 1e-12)
+        XCTAssertEqual(LookMath.gradeHue(330, rules), (LookMath.gradeHue(300, rules) + LookMath.gradeHue(0, rules) + 360) / 2, accuracy: 1e-9)
+        var last = -1.0
+        for i in 0..<720 { let h = LookMath.gradeHue(Double(i) / 2, rules); XCTAssertGreaterThan(h, last, "\(i)"); XCTAssertLessThan(last < 0 ? 0 : h - last, 1.5, "a jump at \(i)"); last = h }
+        // The defaults are the working space's own primaries and secondaries.
+        let named: [LookMath.RGB] = [.init(r: 1, g: 0, b: 0), .init(r: 1, g: 1, b: 0), .init(r: 0, g: 1, b: 0), .init(r: 0, g: 1, b: 1), .init(r: 0, g: 0, b: 1), .init(r: 1, g: 0, b: 1)]
+        for (c, h) in zip(named, LookMath.gradeHueDefaults) { XCTAssertEqual(hueGap(hueChroma(c).h, h), 0, accuracy: 0.01, "\(c)") }
+        // Numbers that do not rise fall back to the defaults.
+        var broken = rules!; broken.stages["grade"]?.coefficients["hueAt120"] = 20
+        XCTAssertEqual(LookMath.gradeHue(120, broken), LookMath.gradeHueDefaults[2], accuracy: 1e-12)
+        // The wheel looks like its name: a grey under the red wheel is redder, under the blue one bluer.
+        let red = try graded("grade.all.h:0 grade.all.s:60", .gray(0.18)), blue = try graded("grade.all.h:240 grade.all.s:60", .gray(0.18))
+        XCTAssertTrue(red.r > red.g && red.r > red.b, "\(red)"); XCTAssertTrue(blue.b > blue.r && blue.b > blue.g, "\(blue)")
+    }
+
+    /// Skin keeps to its own line (on by default): a cool grade turns a skin tone far less than it
+    /// turns a grey of the same tone, a warm one along the line passes in full, colours away from
+    /// the band are untouched by the switch, and `grade.skin:0` gives the plain offset.
+    func testGradeProtectsSkin() throws {
+        let line = rules.k("grade", "skinHue", rules.k("colour", "skinHue", 60))
+        let skin = colour(hue: line, L: 0.7, C: 0.08), sky = colour(hue: line + 180, L: 0.6, C: 0.08)        // across the wheel from skin
+        let teal = "grade.all.h:185 grade.all.s:80"
+        let on = hueChroma(try graded(teal, skin)), off = hueChroma(try graded(teal + " grade.skin:0", skin)), was = hueChroma(skin)
+        XCTAssertGreaterThan(hueGap(off.h, was.h), 5, "the plain offset turns skin: \(off)")
+        XCTAssertLessThan(hueGap(on.h, was.h), 0.4 * hueGap(off.h, was.h), "protected: \(on) vs \(off)")
+        XCTAssertGreaterThan(on.C, off.C, "and it keeps its colour"); XCTAssertEqual(on.L, was.L, accuracy: 1e-6)
+        let a = try graded(teal, sky), b = try graded(teal + " grade.skin:0", sky)
+        XCTAssertEqual(a.r, b.r, accuracy: 1e-6); XCTAssertEqual(a.g, b.g, accuracy: 1e-6); XCTAssertEqual(a.b, b.b, accuracy: 1e-6)
+        // A grey has no hue to protect: the grade colours it as asked.
+        XCTAssertEqual(try graded(teal, .gray(0.3)), try graded(teal + " grade.skin:0", .gray(0.3)))
+        // An offset along the skin line passes in full; one against it is held back by `skinProtect`.
+        var along = try form(""), against = along
+        XCTAssertGreaterThan(along.skinProtect, 0)
+        along.global = [0.03 * cos(line * .pi / 180), 0.03 * sin(line * .pi / 180)]; against.global = along.global.map { -$0 }
+        var plain = along; plain.skinProtect = 0
+        let kept = LookMath.grade(skin, form: along), free = LookMath.grade(skin, form: plain)
+        XCTAssertEqual(kept.r, free.r, accuracy: 1e-12); XCTAssertEqual(kept.g, free.g, accuracy: 1e-12); XCTAssertEqual(kept.b, free.b, accuracy: 1e-12)
+        var plainAgainst = against; plainAgainst.skinProtect = 0
+        let held = was.C - hueChroma(LookMath.grade(skin, form: against)).C, drained = was.C - hueChroma(LookMath.grade(skin, form: plainAgainst)).C
+        XCTAssertEqual(held / drained, 1 - along.skinProtect, accuracy: 1e-6)
+        XCTAssertEqual(try form("grade.skin:0").skinProtect, 0)
+    }
+
+    /// Relative regions (`grade.rel:1`) sit at the photo's own dark, middle and bright tones as the
+    /// stages before the grade leave them, so the same grade means the same on a night photo and a
+    /// bright one. Without tones measured, or with the switch off, the regions are the fixed ones.
+    func testGradeRelativeRegionsFollowThePhoto() throws {
+        let fixed = LookMath.gradeCentres(rules)
+        XCTAssertEqual(fixed, [rules.k("grade", "shadowsAt", 0.25), rules.k("grade", "midtonesAt", 0.55), rules.k("grade", "highlightsAt", 0.85)])
+        let rel = try Look.parse("grade.sh.h:240 grade.sh.s:80 grade.hi.h:60 grade.hi.s:80 grade.rel:1")
+        var abs = rel; abs.grade.relative = false
+        let photo = LookMath.ToneAnchor(mean: 0.1, tones: [0.02, 0.12, 0.6])
+        XCTAssertEqual(LookMath.gradeCentres(look: rel, anchor: .reference, asShot: asShot, rules: rules), fixed, "no tones measured")
+        XCTAssertEqual(LookMath.gradeCentres(look: abs, anchor: photo, asShot: asShot, rules: rules), fixed, "the switch off")
+        XCTAssertEqual(LookMath.gradeCentres(look: rel, anchor: LookMath.ToneAnchor(mean: 0.1, tones: [0.1, 0.2]), asShot: asShot, rules: rules), fixed)
+        let own = LookMath.gradeCentres(look: rel, anchor: photo, asShot: asShot, rules: rules)
+        for (c, t) in zip(own, [0.02, 0.12, 0.6]) { XCTAssertEqual(c, LookMath.toOklab(.gray(t)).L, accuracy: 1e-9) }
+        // The stages before the grade move the tones, and the regions with them.
+        var brighter = rel; brighter.ev = 1
+        let pushed = LookMath.gradeCentres(look: brighter, anchor: photo, asShot: asShot, rules: rules)
+        for (a, b) in zip(pushed, own) { XCTAssertGreaterThan(a, b) }
+        for (c, t) in zip(pushed, [0.02, 0.12, 0.6]) { XCTAssertEqual(c, LookMath.toOklab(LookMath.flat(.gray(t), look: brighter, asShot: asShot, rules: rules, anchor: photo, upTo: "grade")).L, accuracy: 1e-9) }
+        // A flat photo's tones sit on one another: the regions still stand apart, in order.
+        let flat = LookMath.gradeCentres(look: rel, anchor: LookMath.ToneAnchor(mean: 0.18, tones: [0.18, 0.18, 0.18]), asShot: asShot, rules: rules)
+        let gap = rules.k("grade", "minGap", 0.08)
+        XCTAssertGreaterThanOrEqual(flat[1] - flat[0], gap - 1e-12); XCTAssertGreaterThanOrEqual(flat[2] - flat[1], gap - 1e-12)
+        for odd in [[0.0, 0, 0], [4.0, 4, 4], [0.9, 0.1, 0.5], [Double.nan, 0.1, 0.2]] {
+            let c = LookMath.gradeSeparated(odd, rules)
+            XCTAssertTrue(c[0] >= 0.05 && c[2] <= 0.97 && c[1] - c[0] >= gap - 1e-12 && c[2] - c[1] >= gap - 1e-12, "\(odd) → \(c)")
+        }
+        // The same pixel is a highlight in a night photo and a shadow in a bright one.
+        let night = LookMath.ToneAnchor(mean: 0.01, tones: [0.002, 0.01, 0.05]), day = LookMath.ToneAnchor(mean: 0.4, tones: [0.05, 0.4, 0.9])
+        let inNight = LookMath.toOklab(LookMath.flat(.gray(0.05), look: rel, asShot: asShot, rules: rules, anchor: night)), inDay = LookMath.toOklab(LookMath.flat(.gray(0.05), look: rel, asShot: asShot, rules: rules, anchor: day))
+        XCTAssertGreaterThan(inNight.b, 0.01, "yellow, the highlights' colour"); XCTAssertLessThan(inDay.b, -0.01, "blue, the shadows' colour")
+        let fixedOut = LookMath.flat(.gray(0.05), look: abs, asShot: asShot, rules: rules, anchor: night)
+        XCTAssertEqual(fixedOut, LookMath.flat(.gray(0.05), look: abs, asShot: asShot, rules: rules, anchor: day), "fixed regions do not read the photo")
+        // The tones themselves, from pixels: the 10th, 50th and 90th percentile of luma.
+        let measured = LookMath.toneAnchor(pixels: (0...100).flatMap { i -> [Float] in let v = Float(i) / 100; return [v, v, v, 1] }, luma: rules.luma)
+        for (t, p) in zip(measured.tones ?? [], LookMath.gradePercentiles) { XCTAssertEqual(t, p, accuracy: 1e-6) }
+        XCTAssertEqual(measured.tones?.count, 3); XCTAssertNil(LookMath.ToneAnchor.reference.tones)
+    }
+
+    /// The numpy copy (Tools/parity/lookmath.py) on twelve colours and five grades, with its own
+    /// coefficients so no default hides a difference: fixed and relative regions, lightness, lift,
+    /// Blending and Balance at both ends, the skin switch both ways. To 1e-6.
+    func testGradeMatchesTheNumpyMirror() throws {
+        let f = Self.gradeFixture
+        var r = rules!
+        var stage = r.stages["grade"] ?? LookRules.Stage(); stage.coefficients = f.coefficients; r.stages["grade"] = stage
+        let anchor = LookMath.ToneAnchor(mean: 0.1, tones: f.tones)
+        for (text, rows) in zip(f.looks, f.output) {
+            let look = try Look.parse(text)
+            XCTAssertTrue(look.format().hasSuffix(" " + text), "the two copies write the same string: \(look.format())")
+            for (c, want) in zip(f.input, rows) {
+                let out = LookMath.flat(LookMath.RGB(r: c[0], g: c[1], b: c[2]), look: look, asShot: asShot, rules: r, anchor: anchor)
+                XCTAssertEqual(out.r, want[0], accuracy: 1e-6, "\(text) on \(c)"); XCTAssertEqual(out.g, want[1], accuracy: 1e-6, "\(text) on \(c)"); XCTAssertEqual(out.b, want[2], accuracy: 1e-6, "\(text) on \(c)")
+            }
+        }
+    }
+
+    /// What the numpy copy gives (`Tools/parity/lookmath.py`, `flat` with these grade coefficients, the
+    /// anchor's tones below, as shot 5500 / 0), rounded to 10 decimals.
+    static let gradeFixture: (coefficients: [String: Double], looks: [String], input: [[Double]], tones: [Double], output: [[[Double]]]) = {
+        let coefficients: [String: Double] = ["shadowsAt": 0.22, "midtonesAt": 0.5, "highlightsAt": 0.8, "minGap": 0.06, "blendAt0": 0.15, "blendAt50": 0.9, "blendAt100": 2.0, "balanceStops": 1.2, "chromaPerUnit": 0.0015, "shadowsChroma": 1.1, "midtonesChroma": 0.9, "highlightsChroma": 0.8, "globalChroma": 1.2, "envelopeGamma": 0.8, "luminancePerUnit": 0.004, "liftPerUnit": 0.001, "liftPower": 2.5, "skinProtect": 0.7, "skinHue": 45, "skinWidth": 30, "skinChromaLo": 0.015, "skinChromaHi": 0.06, "gamutKnee": 0.85, "hueAt0": 25, "hueAt60": 105, "hueAt120": 140, "hueAt180": 200, "hueAt240": 260, "hueAt300": 330]
+        let looks = ["grade.sh.h:200 grade.sh.s:60 grade.hi.h:40 grade.hi.s:50", "grade.mid.h:130 grade.mid.s:100 grade.mid.l:-35 grade.blend:85 grade.bal:+40 grade.skin:0", "grade.sh.h:250 grade.sh.s:100 grade.sh.l:+70 grade.hi.l:-50 grade.all.h:310 grade.all.s:25 grade.all.l:+10 grade.blend:15 grade.bal:-55", "grade.sh.h:185 grade.sh.s:90 grade.hi.h:35 grade.hi.s:70 grade.lift:60", "grade.sh.h:200 grade.sh.s:80 grade.mid.l:+25 grade.hi.h:50 grade.hi.s:40 grade.rel:1"]
+        let input: [[Double]] = [[0, 0, 0], [0.004, 0.004, 0.004], [0.18, 0.18, 0.18], [0.9, 0.9, 0.9], [1.2, 1.2, 1.2], [0.5, 0.2, 0.2], [0.15, 0.2, 0.6], [0.6, 0.35, 0.25], [0.02, 0.03, 0.05], [0.05, 0.3, 0.9], [0.7, 0.6, 0.1], [0.95, 0.85, 0.8]]
+        let output: [[[Double]]] = [
+            [[0.0, 0.0, 0.0], [1.2829e-06, 0.0050542955, 0.0077421281], [0.1853938011, 0.1792828377, 0.1703215977], [0.9394264028, 0.894685717, 0.8297814269], [1.2, 1.2, 1.2], [0.5541657837, 0.1872735488, 0.1450919652], [0.1658191504, 0.201821217, 0.5437421062], [0.7224414239, 0.3161083451, 0.1590756926], [4.60768e-05, 0.0354697104, 0.0676294491], [0.0843957121, 0.3071161991, 0.7532067229], [0.7933884779, 0.5745986081, 0.0247033933], [0.9984375814, 0.8427846872, 0.7189330337]],
+            [[0.0, 0.0, 0.0], [0.002200877, 0.0044743324, 0.0025667041], [0.0932859853, 0.1961497278, 0.1099125266], [0.9005495281, 0.9005494477, 0.9005492301], [1.2, 1.2, 1.2], [0.4304069844, 0.2179289766, 0.1597542485], [0.0789436582, 0.22207711, 0.4877013199], [0.5801103823, 0.3603043405, 0.2371565035], [9.09675e-05, 0.0308865681, 0.0176822619], [0.0049710263, 0.3180151041, 0.815917733], [0.7038436824, 0.604826881, 0.100116217], [0.9509555815, 0.8508549223, 0.8008044298]],
+            [[0.0, 0.0, 0.0], [0.0080422094, 0.0003790982, 0.062590999], [0.282240908, 0.1780917381, 0.248719896], [0.929670638, 0.8685597235, 0.9066702825], [1.2, 1.2, 1.2], [0.5910774668, 0.175788288, 0.2177125607], [0.2391517407, 0.1789116691, 0.7054922735], [0.6491530587, 0.3169891806, 0.2321457257], [0.0427215495, 0.0099280993, 0.4234168815], [0.1302658089, 0.2649731644, 0.9827078242], [0.7581699125, 0.5311877386, 0.1219249036], [0.9831547913, 0.811343397, 0.807242709]],
+            [[1.397e-07, 0.0002843038, 0.0003379423], [6.2799e-06, 0.0101683075, 0.0120863265], [0.1962998104, 0.1856796914, 0.1738245286], [0.9645529497, 0.8885149102, 0.8049234557], [1.2, 1.2, 1.2], [0.5948365091, 0.182579139, 0.1287746494], [0.182174174, 0.2064367942, 0.5358720548], [0.793952998, 0.2989252552, 0.1251972835], [2.08244e-05, 0.0469023785, 0.0668589324], [0.1122244428, 0.3096948686, 0.7136481633], [0.8421013783, 0.5594162756, 0.0147929893], [1.0292307059, 0.835015436, 0.6904613602]],
+            [[0.0, 0.0, 0.0], [2.91e-07, 0.0048586933, 0.0074432931], [0.2050312903, 0.2025765083, 0.1952095037], [0.9193577918, 0.8998675398, 0.8421772994], [1.2, 1.2, 1.2], [0.5638680517, 0.2104615901, 0.1785121688], [0.1711182806, 0.2234624952, 0.6211250626], [0.6850533968, 0.343254817, 0.19747471], [9.388e-07, 0.0370797235, 0.0659305414], [0.0653668974, 0.3303361083, 0.8599899122], [0.7515771857, 0.5908333356, 0.0326631035], [0.9737048814, 0.8490616204, 0.7329972038]],
+        ]
+        return (coefficients, looks, input, [0.02, 0.12, 0.6], output)
+    }()
 
     func testResetIsIdentity() {
         for v in ramp {

@@ -48,7 +48,10 @@ nonisolated struct LookRules: Codable, Equatable, Sendable {
     /// - `dehaze` follows `contrast`: like Highlights and Contrast it sets the tones (and the
     ///   colour that comes with taking the airlight out), so the curve, colour and the local
     ///   stages work on what it leaves, as in Lightroom, where Dehaze sits in the Basic panel.
-    static let canonicalOrder = ["rawDevelop", "camera", "exposure", "whiteBalance", "whitesBlacks", "tone", "contrast", "dehaze", "curve", "colour", "mixer",
+    /// - `grade` (colour grading) follows `mixer`: it reads the tones every stage before it left
+    ///   (its regions are tones of the finished picture) and the colours the mixer left, and adds
+    ///   its own; clarity, sharpening and the vignette then work on the graded picture.
+    static let canonicalOrder = ["rawDevelop", "camera", "exposure", "whiteBalance", "whitesBlacks", "tone", "contrast", "dehaze", "curve", "colour", "mixer", "grade",
                                  "clarity", "sharpen", "vignette", "outputTransform"]
     static let fileName = "rules-v1.json"
 
@@ -71,7 +74,7 @@ nonisolated struct LookRules: Codable, Equatable, Sendable {
     /// loads: the stage is put at its canonical place with no coefficients, i.e. the code's
     /// fallbacks, which are the shipped numbers. It changes nothing for a look that does not
     /// use the stage.
-    static let addedStages: [(name: String, after: String)] = [("curve", "contrast"), ("mixer", "colour"), ("camera", "rawDevelop"), ("dehaze", "contrast")]
+    static let addedStages: [(name: String, after: String)] = [("curve", "contrast"), ("mixer", "colour"), ("camera", "rawDevelop"), ("dehaze", "contrast"), ("grade", "mixer")]
 
     func upgraded() -> LookRules {
         var r = self

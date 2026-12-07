@@ -362,6 +362,20 @@ tolerance is the owner's to change. The full procedure is `Tools/parity/README.m
   export, the two-sided power curve reproduces its Contrast ±25 / ±50 at 0.86 / 2.81, the same as
   a scene-referred or a two-lobe form (leave-one-photo-out 0.91 / 3.88 for all three), per channel
   (`lumaMix` 0). What is left of Contrast's error in a render comes from the base it is applied to.
+- **Colour grading is the `grade` stage, after the mixer** (2026-12-06, `docs/editing/COLOUR-GRADING.md`
+  step 1; keys `grade.<sh|mid|hi|all>.<h|s|l>`, `grade.blend`, `grade.bal`, `grade.rel`, `grade.lift`,
+  `grade.skin`, Skim's names). In Oklab: the wheels' (a, b) offsets by three region weights that sum
+  to 1, times an envelope that is 0 at black and white, so hue and amount never change L and black
+  is raised only by `grade.lift`; lightness is one monotone curve through the regions' centres; skin
+  hues keep to their line; a colour carried to the gamut's edge rolls off before it and is never
+  clamped. `grade.rel:1` puts the regions at the photo's own tones (`ToneAnchor.tones`, carried with
+  the anchor by every `Developed`). Unfitted first numbers, no page control yet, not inside masks.
+  Its fit is `Tools/parity/grade_fit.py` on sweep 6 (Lightroom's base export → its graded export,
+  held-out photos decide; `--consistency` measures fixed against relative regions on any shoot,
+  `--quality` skin against the preferred skin colour, the lightness a tint is seen to add, and hue
+  held through an exposure sweep).
+  Its canvas probe is `probe.sh scenarios edit-grade` (drags, the first frame with the stage in the
+  graph, canvas against export).
 - **Vibrance is not Saturation with a mask.** Measured on Lightroom's own exports: above 0 it adds
   most to dull colours, still a share (`vibranceFloor`) to vivid ones, and about a fifth as much to
   skin hues (a narrow band, `skinHue` / `skinWidth` / `skinProtect`); below 0 it takes colour away
