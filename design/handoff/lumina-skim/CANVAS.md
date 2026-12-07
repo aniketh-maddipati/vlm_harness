@@ -90,3 +90,11 @@ empty; filling that needs runs to share a row beside the rod (a time-axis layout
 LOCAL-CHANGES 283 solves the sparse shoot above: runs that fit beside the run before them share its row, each with its own
 mark and short rod, tiles at the size the stacked layout gave them or larger. The rod in the left gutter still marks
 the first run of every row; time reads left to right, then down.
+
+## Status (2026-12-06, views: the fluid canvas on the one grid)
+LOCAL-CHANGES 343. The one grid takes temporary views from the ask line and `window.luminaCanvas.arrange`: sections under
+bands (on top / an order / groups; `tvStep`, `tvSecs`) or the time grid with the clips asked for outlined. A view replaces
+the time runs in `index()` (one tile per clip in the view's order, `SC` the view's sections) and the stacked layout
+(`laySecs`, a 58 px band per section, no rod, no shared rows); every clip is in it once and none is hidden. The time runs
+stay beside it (`runOf`, `runs`) for the ask line's "this scene" and for `tvRule`. Views stack in `state.tvs` (esc back,
+⇧esc home), are not undo steps, and belong to Sort alone: Export and the Reel read the shoot in time order.

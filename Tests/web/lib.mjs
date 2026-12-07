@@ -246,6 +246,13 @@ export class Bridge {
       }
       case 'saveSession': { this.sessions[msg.id] = msg.json; const s = this.index.find(x => x.id === msg.id); if (s) Object.assign(s, msg.summary || {}); this.saves = (this.saves || 0) + 1; return true; }
       case 'prefetch': if (this.prefetches) this.prefetches.push(...(msg.items || [])); return (msg.items || []).length;
+      // SetsAuto: Auto's look from the RAW itself, null for anything it can't resolve or that is not a RAW.
+      // Here: a fixed look (no white balance in it, as on the Mac).
+      case 'auto': {
+        (this.autos = this.autos || []).push(msg.rel);
+        const ok = msg.rel && /\.arw$/i.test(msg.rel) && this.resolve(msg.rel) && !this.gone.has(String(msg.rel).split('/')[0]);
+        return ok ? { ev: 0.35, hl: -70, sh: 54, wh: 13, bl: -20, con: 6, vib: 15 } : null;
+      }
       // SetsNear: the distance between two photos' previews, null when either can't be measured
       // (card out, no preview range). Here: 0 for the same photo, else a fixed 0.25.
       case 'near': {
