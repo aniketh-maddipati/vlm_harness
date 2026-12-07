@@ -3,6 +3,10 @@
 //   keys   Space plays and pauses (it stays in the Viewer); J 5 s back, L 5 s on, paused or playing (playing goes on
 //          playing); L held plays at 2× while held, back to 1× on release and paused again if it was paused; 0–9 go to
 //          0–90 % of the clip; , and . do nothing (no second way); ← → the clip before and after, ⇧→ one frame.
+//   bar    a thin line of how far it has played, always there; the rest shows on a pointer move and while paused and
+//          fades out 2 s after the pointer stops while playing (not with the pointer on it); a click on the time shows
+//          the time left; the speed chip 1 → 1.5 → 2 → 0.5×, ⇧-click back, L held 2× then back to the chip's; volume
+//          through a gain node (squared), mute; a click on the picture plays / pauses, a double-click goes back; full screen.
 //   node Tests/web/skim-viewer-play-browser.mjs        # needs ffmpeg and Playwright's Chromium
 import fs from 'node:fs';
 import os from 'node:os';
@@ -35,7 +39,7 @@ const near = (a, b, tol = 0.15) => a != null && Math.abs(a - b) <= tol;
 // the video settled (a paused seek lands once the page has drawn it)
 const settled = async () => { let v = await vid(); for (let k = 0; k < 20; k++) { await wait(100); const w = await vid(); if (w && v && Math.abs(w.t - v.t) < 0.01) return w; v = w; } return v; };
 const r2 = x => x == null ? x : Math.round(x * 100) / 100;
-const clip = () => p.evaluate(() => { const e = document.querySelector('[data-pic]'); return e && e.getAttribute('data-clip'); });
+const clip = () => p.evaluate(() => window.luminaSkimDebug('viewer').cur);
 let v;
 
 // Space right as the Viewer opens (before its video can play): it plays as soon as it can
@@ -96,6 +100,56 @@ const s0 = await clip(); await p.keyboard.press('ArrowRight'); await wait(900);
 const s1 = await clip(); ok(await viewer() && s1 && s1 !== s0, '→ the next clip, in the Viewer: ' + s0 + ' → ' + s1);
 await p.keyboard.press('ArrowLeft'); await wait(900); ok(await clip() === s0, '← back to the clip before');
 
+
+// the bar: a thin line of how far it has played, always there; the rest shows on a pointer move and while paused, and
+// fades out 2 s after the pointer stops while it plays (opacity only), unless the pointer is on the bar
+const bar = () => p.evaluate(() => { const b = document.querySelector('[data-lumina="viewer-bar"]'), g = document.querySelector('[data-lumina="scrub-progress"]'), m = g && new DOMMatrixReadOnly(getComputedStyle(g).transform);
+  return {op:b ? +getComputedStyle(b).opacity : null, line:m ? m.a : null, hid:window.luminaSkimDebug('viewer').barHid, tm:(document.querySelector('[data-lumina="viewer-time"]') || {}).textContent || ''}; });
+const dbg = () => p.evaluate(() => window.luminaSkimDebug('viewer'));
+const box = sel => p.evaluate(sel => { const e = document.querySelector(sel); if (!e) return null; const r = e.getBoundingClientRect(); return {x:r.x + r.width / 2, y:r.y + r.height / 2, w:r.width, h:r.height}; }, sel);
+await p.keyboard.press('0'); await settled();
+let B = await bar(); ok(B.op === 1 && !B.hid, 'paused: the bar shows');
+await p.mouse.move(700, 300); await p.keyboard.press('Space'); await wait(2700); B = await bar();
+ok(B.hid && B.op === 0, 'playing, the pointer still 2 s: the bar fades out: ' + JSON.stringify(B));
+ok(B.line > 0.05, 'and the line of how far it has played stays: ' + B.line);
+const L1 = B.line; await wait(400); B = await bar(); ok(B.line > L1, 'the line moves on: ' + L1 + ' → ' + B.line);
+await p.mouse.move(720, 320); await wait(300); B = await bar(); ok(!B.hid && B.op === 1, 'a pointer move brings it back');
+const sb = await box('[data-lumina="viewer-bar"]'); await p.mouse.move(sb.x, sb.y); await wait(2600); B = await bar(); ok(!B.hid, 'the pointer on the bar keeps it');
+await p.keyboard.press('Space'); await wait(200); B = await bar(); ok(!B.hid && B.op === 1, 'paused: it shows');
+// time: how far in, or how much is left
+const tm0 = B.tm; await p.click('[data-lumina="viewer-time"]'); await wait(150); B = await bar();
+ok(/ \/ /.test(tm0) && /^−/.test(B.tm), 'a click on the time shows the time left: ' + tm0 + ' → ' + B.tm);
+await p.click('[data-lumina="viewer-time"]'); await wait(150); ok(/ \/ /.test((await bar()).tm), 'and again the time in');
+// speed: 1 → 1.5 → 2 → 0.5 → 1, ⇧-click back; L held is 2× and lets go to the chip's speed
+const spd = () => p.evaluate(() => document.querySelector('[data-lumina="viewer-speed"]').textContent.trim());
+const seen = [await spd()]; for (let k = 0; k < 4; k++) { await p.click('[data-lumina="viewer-speed"]'); await wait(80); seen.push(await spd()); }
+ok(seen.join(' ') === '1× 1.5× 2× 0.5× 1×', 'the speed chip goes round: ' + seen.join(' '));
+await p.click('[data-lumina="viewer-speed"]', {modifiers:['Shift']}); await wait(80); ok(await spd() === '0.5×', '⇧-click goes back: ' + await spd());
+await p.click('[data-lumina="viewer-speed"]'); await p.click('[data-lumina="viewer-speed"]'); await wait(80);
+await p.keyboard.press('Space'); await wait(400); v = await vid(); ok(v.r === 1.5 && !v.paused && await spd() === '1.5×', 'plays at the chip’s 1.5×: ' + JSON.stringify([v, await spd(), await dbg()]));
+await p.keyboard.down('l'); await wait(500); const q1 = await vid(); await p.keyboard.up('l'); await wait(150); const q2 = await vid();
+ok(q1.r === 2 && q2.r === 1.5 && !q2.paused, 'L held 2×, let go back to 1.5×: ' + JSON.stringify([q1, q2]));
+await p.keyboard.press('Space'); await wait(100); await p.click('[data-lumina="viewer-speed"]', {modifiers:['Shift']}); await wait(80); ok(await spd() === '1×', 'back to 1×');
+// sound: the level through a gain node, squared; mute and back
+await p.evaluate(() => { const r = document.querySelector('[data-lumina="viewer-volume"]'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(r, '50'); r.dispatchEvent(new Event('input', {bubbles:true})); });
+await wait(80); let D = await dbg(); ok(D.vol === 0.5 && Math.abs(D.gain - 0.25) < 1e-6 && !D.mute, 'volume 50: level 0.5, gain 0.25: ' + JSON.stringify(D));
+await p.click('[data-lumina="viewer-mute"]'); await wait(80); D = await dbg();
+ok(D.mute && D.gain === 0 && await p.getAttribute('[data-lumina="viewer-mute"]', 'aria-pressed') === 'true', 'mute: gain 0, the button says so');
+await p.click('[data-lumina="viewer-mute"]'); await wait(80); D = await dbg(); ok(!D.mute && Math.abs(D.gain - 0.25) < 1e-6, 'unmute: back to 0.25');
+// a click on the picture plays and pauses; a click on the bar's buttons does not
+const pic = await box('[data-pic][data-clip="' + await clip() + '"] > div'); await p.mouse.click(pic.x, pic.y - pic.h * 0.2); await wait(400);
+ok(!(await vid()).paused, 'a click on the picture plays');
+await p.mouse.click(pic.x, pic.y - pic.h * 0.2); await wait(200); ok((await vid()).paused, 'a click on the picture again pauses');
+await p.click('[data-lumina="viewer-time"]'); await wait(200); ok((await vid()).paused, 'a click on the time does not play'); await p.click('[data-lumina="viewer-time"]');
+// full screen: the clip and its bar
+if (await p.$('[data-lumina="viewer-full"]')) {
+  await p.click('[data-lumina="viewer-full"]'); await wait(500);
+  const fs = await p.evaluate(() => { const e = document.fullscreenElement; return e ? e.getAttribute('data-clip') : null; });
+  ok(!!fs, 'full screen: the clip and its bar (' + fs + ')');
+  await p.click('[data-lumina="viewer-full"]'); await wait(500); ok(!(await p.evaluate(() => !!document.fullscreenElement)), 'and back');
+} else ok(true, 'full screen: not offered here (no fullscreenEnabled)');
+// a double-click on the picture goes back to the grid
+await p.mouse.dblclick(pic.x, pic.y - pic.h * 0.2); await wait(700); ok(!(await viewer()), 'a double-click on the picture goes back to the grid');
 ok(!errs.length, 'no page errors ' + errs.slice(0, 2).join(' | '));
 await b.close();
 console.log(fails ? fails + ' failed' : 'all ok');
