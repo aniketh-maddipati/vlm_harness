@@ -3774,6 +3774,14 @@ class Component extends DCLogic {
     this.rlLoad(v, S[i], t); this.rlFront(v); if (S[i + 1]) this.rlLoad(o, S[i + 1], S[i + 1].at); this.rlHead();
   }
   rlSeek(t) { const was = this.rlPlaying; if (was) this.rlStop(); this.rlT = Math.max(0, t); this.rlShow(); if (this.rlAu && this.rlMu) this.rlAu.currentTime = this.rlT + (this.rlMu.off || 0); this.rlUi(); if (was) this.rlPlay(); }
+  // ⏎ on Create opens the shot at the playhead in Edit, on the frame it is at; esc or ⏎ there comes straight back to
+  // Create where it was (rlRet), not to Sort. Any other step lets go of the way back.
+  rlToEdit() {
+    const S = this.rlS || [], s = S[this.rlIdx(S, (this.rlT || 0) + 0.02)], c = s && this.byId && this.byId[s.id]; if (!c || !c.dur) return false;
+    const t = Math.max(0, Math.min(c.dur - 0.04, s.a + Math.max(0, (this.rlT || 0) - s.at))), back = {t:this.rlT || 0};
+    this.setStep('skim'); this.rlRet = back; this.kbAt = Date.now(); this.setState({cur:c.id, lv:2, fx:Component.fxAt(t, c.dur), hv:null, sel:[], box:null, pan:[0.5, 0.5]}); return true;
+  }
+  rlBackIf() { const st = this.state, r = this.rlRet; if (!r || st.step !== 'skim' || st.lv < 2) return false; this.setState({lv:0, sel:[], box:null}); this.rlT = r.t; this.setStep('reel'); this.rlSeek(r.t); return true; }
   rlStep(d) { const S = this.rlS || []; if (!S.length) return; const i = this.rlIdx(S, (this.rlT || 0) + 0.05), j = Math.max(0, Math.min(S.length - 1, d < 0 && (this.rlT || 0) - S[i].at > 0.4 ? i : i + d)); this.rlSeek(S[j].at); }
   rlVoice(s, ct) { const c = this.byId && this.byId[s.id], r = this.sgOf(c), D = r && r.data; return !!D && (D.spans || []).some(x => x.kind === 'voice' && ct >= x.from && ct < x.to); }
   rlPlay() {
@@ -4431,6 +4439,7 @@ class Component extends DCLogic {
     if (k === 'Escape' && this.edDrag) { e.preventDefault(); this.edCancel(); return true; }
     if (k === 'Escape' && this.tlPrev) { e.preventDefault(); this.tlDrop(); return true; }
     if (k === 'Enter' && this.tlPrev) { e.preventDefault(); this.tlKeep(); return true; }
+    if (k === 'Enter' && !inText && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) { e.preventDefault(); if (!e.repeat) this.rlToEdit(); return true; }
     if (k === '/' && this.rlAskEl) { e.preventDefault(); this.rlAskEl.focus(); return true; }
     if (k === 'Escape' && this.skCmp) { e.preventDefault(); this.skBack(e.shiftKey); return true; }
     if (k === 'Escape') { e.preventDefault(); if (!this.trTapDrop() && !this.trBarStop() && !this.trSelClear()) this.setStep('skim'); return true; }
@@ -4600,7 +4609,7 @@ class Component extends DCLogic {
       tip:k ? 'Variant ' + this.rlLaneName(k) + ' · ↑ ↓ switch at the playhead' : 'Picks: the ranges picked in the Viewer · ↑ ↓ switch at the playhead', bg:k === on ? '#B8B3AB' : 'rgba(239,236,230,0.06)', fg:k === on ? '#1E1D1B' : '#B8B3AB'}));
     return {rlCuts, rlCutsOn:n > 1, rlH:Component.cutLay(n, on).H, rlVarGo:this.cutNew, rlPinGo:() => this.cutPinGo(true), rlPinOn:on > 0 && !!this.rlBarsOf(on), rlTourOn:n > 1, rlTourT:this.rlTour ? 'Stop' : 'Each lane from here', rlTourGo:this.rlTourGo, rlVarOn:n < Component.CUT.max && !!(this.rlS && this.rlS.length),
       rlFoldOn:n - 1 > (on > 0 ? 1 : 0), rlFoldT:'Fold into ' + this.rlLaneName(on), rlFoldGo:this.cutFold, rlUnfoldOn:!!this.cutGone, rlUnfoldGo:this.cutUnfold,
-      rlCutKeys:(n < 2 ? 'Drag' : on ? '↑ ↓ cut · ⌫ drop · ⌥← ⌥→ move · [ ] trim · ⇧↑ ⇧↓ copy the shot to the lane above or below' : '↑ ↓ cut · ⇧↓ copies the shot into the lane below · V a new variant') + (n < 2 ? '' : ' · drag') + ' a shot\u2019s edge to trim, a cut to roll, a shot to move, a cut low on the lane for J / L' + (n > 1 ? ' · ⌘D copies a lane, ⇧⌘D removes it · ⇧-click a lane to compare · drag a lane to reorder' : ''),
+      rlCutKeys:'⏎ edit this shot · ' + (n < 2 ? 'Drag' : on ? '↑ ↓ cut · ⌫ drop · ⌥← ⌥→ move · [ ] trim · ⇧↑ ⇧↓ copy the shot to the lane above or below' : '↑ ↓ cut · ⇧↓ copies the shot into the lane below · V a new variant') + (n < 2 ? '' : ' · drag') + ' a shot\u2019s edge to trim, a cut to roll, a shot to move, a cut low on the lane for J / L' + (n > 1 ? ' · ⌘D copies a lane, ⇧⌘D removes it · ⇧-click a lane to compare · drag a lane to reorder' : ''),
       rlCmpOn:!!cmp, rlCmpA:cmp ? this.rlLaneName(cmp.a) + ' · ' + this.skCmpAt(cmp.a) : '', rlCmpB:cmp ? this.rlLaneName(cmp.b) + ' · ' + this.skCmpAt(cmp.b) : '', rlCmpSay:cmp ? 'Side by side at the playhead · ← → step the shots, click the band to move · esc goes back' : ''};
   }
   // the start of the next (d 1) or last (d −1) stretch worth a look from the frame on show; false when there is none
@@ -5623,12 +5632,14 @@ class Component extends DCLogic {
   }
   furl() {
     const st = this.state; if (st.lv === 0) return;
+    if (this.rlBackIf()) return;   // opened from Create: back to it
     if (st.cv) { this.pinchHold = true; this.wantScroll = ['@cur']; return this.setState({lv:0, sel:[], box:null}); }
     if (st.lv === 1) { const gi = this.gOfAll[st.cur] ?? st.gi; this.wantScroll = ['[data-gi="' + gi + '"]']; this.setState({lv:0, gi, sel:[], box:null}); }
     else { if (st.lv === 2) this.wantScroll = ['[data-clip="' + st.cur + '"]']; this.setState({lv:st.lv - 1}); }
   }
   setLv(n) {
     const st = this.state; if (!this.d.clips.length || n === st.lv) return;
+    if (n < st.lv && this.rlBackIf()) return;
     if (st.cv) { if (n < 2) { if (st.lv === 0) return; this.wantScroll = ['@cur']; return this.setState({lv:0, sel:[], box:null}); } return this.setState({lv:2, fx:0, sel:[], box:null, pan:[0.5, 0.5]}); }
     if (n === 0) { const gi = this.gOfAll[st.cur] ?? st.gi; this.wantScroll = ['[data-gi="' + gi + '"]']; this.setState({lv:0, gi, sel:[], box:null}); return; }
     if (n === 1) { if (st.lv === 0) return this.unfurl(); this.wantScroll = ['[data-clip="' + st.cur + '"]']; this.setState({lv:1}); return; }
@@ -6871,7 +6882,7 @@ class Component extends DCLogic {
     if (!this.hasShoot() || !this.d || !this.d.clips.length) return; if (this.state.step !== 'skim') this.setStep('skim');
     setTimeout(() => { const st = this.state; if (st.step !== 'skim' || st.lv >= 2) return; const cur = this.byId && this.byId[st.cur] ? st.cur : this.d.clips[0].id; this.kbAt = Date.now(); this.setState({lv:2, cur, fx:0, hv:null, sel:[], box:null, pan:[0.5, 0.5]}); }, 0);
   };
-  setStep(s) { if (s !== 'import' && !this.hasShoot()) s = 'import'; if (this.state.exAsk && s !== 'skim') this.setState({exAsk:false}); if (s !== 'reel' && this.state.step === 'reel') this.rlDrop(); if (s === 'reel') this.rlEnter(); const w = this.state.ws; if (s === 'import') this.coverStat(); else this.cacheShut();
+  setStep(s) { if (s !== 'import' && !this.hasShoot()) s = 'import'; if (this.state.exAsk && s !== 'skim') this.setState({exAsk:false}); this.rlRet = null; if (s !== 'reel' && this.state.step === 'reel') this.rlDrop(); if (s === 'reel') this.rlEnter(); const w = this.state.ws; if (s === 'import') this.coverStat(); else this.cacheShut();
     // Export opens on what exWarm prepared while you were in Skim (the places, the folders, the file and its checks); each
     // is read again in the background and the screen changes only where something did. The app's verdict on the file
     // stays until the new one lands (it is kept with the text it was for).
@@ -11021,7 +11032,7 @@ void main() {
     if (v.isSkim && has && st.evHeld) { v.hints = [{k:'← →', t:'a third of a stop'}, {k:'⇧← →', t:'a stop'}, {k:'scroll', t:'freely'}, {k:'let go', t:'done'}, {k:'⌥E', t:'back to 0'}]; v.hintLead = 'Exposure · ' + this.plural(this.evS ? this.evS.ids.length : 0, 'clip'); }
     else if (v.isSkim && has && !st.held) { const nh = this.cvGrid() ? this.cvHints() : this.navHints(); v.hints = nh.list; v.hintLead = nh.lead; }
     Object.assign(v, this.cmpVals());
-    if (v.isReel) { Object.assign(v, this.rlVals()); v.hints = [{k:'space', t:'play'}, {k:'← →', t:'shot'}, ...(v.trOn ? [{k:'I O', t:'loop'}, {k:'J L', t:'shuttle'}] : []), {k:'⌘D', t:'copy lane'}, ...(v.rlTourOn ? [{k:'⌥space', t:'each lane'}] : []), ...(v.rlPinOn ? [{k:'P', t:'pin to bars'}] : []), ...(v.rlSnapOn ? [{k:'B', t:'on the beat'}] : []), {k:'esc', t:'back to Skim'}]; v.hintLead = 'Create'; }
+    if (v.isReel) { Object.assign(v, this.rlVals()); v.hints = [{k:'space', t:'play'}, {k:'← →', t:'shot'}, {k:'⏎', t:'edit this shot'}, ...(v.trOn ? [{k:'I O', t:'loop'}, {k:'J L', t:'shuttle'}] : []), {k:'⌘D', t:'copy lane'}, ...(v.rlTourOn ? [{k:'⌥space', t:'each lane'}] : []), ...(v.rlPinOn ? [{k:'P', t:'pin to bars'}] : []), ...(v.rlSnapOn ? [{k:'B', t:'on the beat'}] : []), {k:'esc', t:'back to Skim'}]; v.hintLead = 'Create'; }
     if (v.isExport) {
       const x = this.buildX(), ex = st.ex, G = this.G || [];
       v.exRows = [
