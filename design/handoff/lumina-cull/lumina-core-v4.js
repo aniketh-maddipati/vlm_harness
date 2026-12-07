@@ -284,12 +284,25 @@ function autoWb(st,wb0){ wb0=wb0||5500; if(!st) return {wb:wb0,tint:0}; const rb
 function autoLook(st,o){ o=o||{}; if(!st) return {ev:0,hl:0,sh:0}; if(o.dng||st.p75==null) return autoTails(st,!!o.dng);
   const F=AUTO_FIT, at=k=>Math.max(F[k][3],Math.min(F[k][4],F[k][0]+F[k][1]*st[F[k][2]]));
   return {ev:+(Math.round(at('ev')/0.05)*0.05).toFixed(2),hl:Math.round(at('hl')),sh:Math.round(at('sh')),wh:F.wh,bl:Math.round(at('bl')),con:F.con,vib:F.vib}; }
+// Per-shoot carry (2026-12-07): Auto follows the shoot. Every photo of the shoot whose look carries the recipe says where the
+// owner's finished look sits beyond it: look − Auto's recipe for that photo, per slider. The carry is the weighted median of those
+// (weight e^(−d / 5), d = how many edited photos away, 1 = the nearest on that side), pulled toward 0 by one photo's worth of
+// doubt (× W / (W + 1)), so one edit moves Auto a little and a run of edits moves it most of the way. Measured on the owner's own
+// edits in capture order (Tools/parity/auto_fit.py carry, the mehendi day held out): Exposure off by 0.29 → 0.19 stops, Whites
+// 14.9 → 9.7, Blacks 5.6 → 5.3, Contrast 1.6 → 1.7, the rest as they were. pairs: [{d, look, rec}]. autoAdd puts a carry on a recipe (Exposure in 0.05 steps, the rest whole).
+const AUTO_KEYS=['ev','hl','sh','wh','bl','con','vib'], CARRY_SCALE=5, CARRY_DOUBT=1;
+function autoCarries(L){ return !!L&&AUTO_KEYS.filter(k=>+L[k]).length>=4; }
+function autoCarry(pairs){ const P=(pairs||[]).filter(x=>x&&x.look&&x.rec&&x.d>0), off={}; if(!P.length) return {n:0,off};
+  const w=P.map(x=>Math.exp(-x.d/CARRY_SCALE)), W=w.reduce((a,b)=>a+b,0);
+  AUTO_KEYS.forEach(k=>{ const r=P.map((x,i)=>[(+x.look[k]||0)-(+x.rec[k]||0),w[i]]).sort((a,b)=>a[0]-b[0]); let c=0, m=r[r.length-1][0]; for(const [v,wi] of r){ c+=wi; if(c>=W/2){ m=v; break; } } off[k]=m*W/(W+CARRY_DOUBT); });
+  return {n:P.length,off}; }
+function autoAdd(look,off){ const o={...look}; AUTO_KEYS.forEach(k=>{ if(!off||!off[k]) return; const v=(+o[k]||0)+off[k]; o[k]=k==='ev'?+(Math.round(v/0.05)*0.05).toFixed(2):Math.round(v); }); return o; }
 // Edit's "match" stand-in (cssF0 with the tone map off) for the keys Auto sets. wb0 = the white balance the preview was shot at.
 function lookCss(L,wb0){ if(!L) return 'none'; const ev=L.ev||0, hl=L.hl||0, sh=L.sh||0, tint=L.tint||0, b=Math.pow(2,ev*0.7+sh*0.0025+hl*0.001), c=(1-sh*0.0015+hl*0.001)*(1+(L.con||0)*0.004), f=[];
   if(Math.abs(b-1)>0.002) f.push('brightness('+b.toFixed(3)+')'); if(Math.abs(c-1)>0.002) f.push('contrast('+c.toFixed(3)+')');
   if(L.vib) f.push('saturate('+(1+L.vib*0.005).toFixed(3)+')'); const d=L.wb&&wb0?Math.log(L.wb/wb0)/Math.log(1.6):0; if(d>0.005) f.push('sepia('+Math.min(0.6,d*0.5).toFixed(3)+')'); else if(d<-0.005) f.push('hue-rotate('+(d*22).toFixed(1)+'deg) saturate('+(1+d*0.2).toFixed(3)+')'); if(tint) f.push('hue-rotate('+(tint*0.25).toFixed(1)+'deg)');
   return f.length?f.join(' '):'none'; }
 
-const LuminaCore={TIME_DETAIL,phoneOf,ham,peakOf,rowScore,sweep,undoSweep,rowDone,paint,jpegTiff,editFilter,parseHead,assemblePreview,measure,crc32,zip,mergeXmp,freshXmp,retouchXmp,hasDevelop,buildShoot,exportPlan,lookString,parseLook,autoStats,autoStatsOf,autoLook,autoWb,lookCss};
+const LuminaCore={TIME_DETAIL,phoneOf,ham,peakOf,rowScore,sweep,undoSweep,rowDone,paint,jpegTiff,editFilter,parseHead,assemblePreview,measure,crc32,zip,mergeXmp,freshXmp,retouchXmp,hasDevelop,buildShoot,exportPlan,lookString,parseLook,autoStats,autoStatsOf,autoLook,autoWb,AUTO_KEYS,autoCarries,autoCarry,autoAdd,lookCss};
 g.LuminaCore=LuminaCore; if(typeof module!=='undefined'&&module.exports) module.exports=LuminaCore;
 })(typeof window!=='undefined'?window:globalThis);

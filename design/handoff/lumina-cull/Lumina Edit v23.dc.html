@@ -816,15 +816,27 @@ class Component extends DCLogic {
   autoOf(p,st=(this._st||{})[p.id]){ const dng=/\.dng$/i.test(p.file||'')||/iPhone|Pixel|Galaxy/i.test(p.body||''); return LuminaCore.autoLook(st,{dng,wb0:p.wbShot||5500}); }
   wbOf(p,st=(this._st||{})[p.id]){ return LuminaCore.autoWb(st,p.wbShot||5500).wb; }
   async auto(){ const p=this.p(); if(!p) return; const key=this.key(p);
-    if(this._auto&&this._auto.key===key){ const prev=this._auto.prev; this._auto=null; this.anim(); this.setLook(p,prev,{noLast:true}); return this.say('Auto undone'); }
-    const rec=await this.autoRecipe(p); if(this.p()!==p) return; if(rec){ const prev={...this.look(p)}; this.anim(); this.setLook(p,{...prev,...rec.look},{tag:'auto'}); this._auto={key,prev}; const a=rec.look; return this.say('Auto'+(rec.src==='raw'?'':' · '+rec.src)+' · '+(a.ev>0?'+':'')+(a.ev||0)+' EV'+(a.wb?' · '+a.wb+' K':'')+(a.hl?' · highlights '+a.hl:'')+(a.sh?' · shadows +'+a.sh:'')+' · A again undoes'); }
+    if(this._auto&&this._auto.key===key){ const prev=this._auto.prev, tag=this._auto.tag; this._auto=null; this.anim(); this.setLook(p,prev,{noLast:true,tag}); return this.say('Auto undone'); }
+    const rec=await this.autoRecipe(p); if(this.p()!==p) return; if(rec){ const cy=await this.carried(p,rec.look); if(this.p()!==p) return; const prev={...this.look(p)}, was=this.state.tags[key]; this.anim(); this.setLook(p,{...prev,...cy.look},{tag:'auto'}); this._auto={key,prev,tag:was}; const a=cy.look; return this.say('Auto'+(rec.src==='raw'?'':' · '+rec.src)+' · '+(a.ev>0?'+':'')+(a.ev||0)+' EV'+(a.wb?' · '+a.wb+' K':'')+(a.hl?' · highlights '+a.hl:'')+(a.sh?' · shadows +'+a.sh:'')+this.carryT(cy)+' · A again undoes'); }
     const st=await this.stats(p); if(this.p()!==p) return; if(!st) this.say('Auto needs the preview to load first');
-    const prev={...this.look(p)}, a=this.autoOf(p,st); this.anim(); this.setLook(p,{...prev,...a},{tag:'auto'}); this._auto={key,prev};
-    this.say(st?'Auto (estimate) · '+(a.ev>0?'+':'')+a.ev+' EV'+(a.hl?' · highlights '+a.hl:'')+(a.sh?' · shadows +'+a.sh:'')+' · white balance as shot · A again undoes':'Auto applied. Press A again to undo.'); }
+    const cy=await this.carried(p,this.autoOf(p,st)); if(this.p()!==p) return; const prev={...this.look(p)}, was=this.state.tags[key], a=cy.look; this.anim(); this.setLook(p,{...prev,...a},{tag:'auto'}); this._auto={key,prev,tag:was};
+    this.say(st?'Auto (estimate) · '+(a.ev>0?'+':'')+a.ev+' EV'+(a.hl?' · highlights '+a.hl:'')+(a.sh?' · shadows +'+a.sh:'')+' · white balance as shot'+this.carryT(cy)+' · A again undoes':'Auto applied. Press A again to undo.'); }
+  // Per-shoot carry (owner, 2026-12-07): Auto follows this shoot. The photos here the owner finished by hand (a look that carries the
+  // recipe and is neither an untouched Auto nor a scene's copy: the same looks `arrival` trusts; the nearest eight on each side, in the
+  // shoot's order) each say where the finished look sits beyond Auto's recipe for that photo; LuminaCore.autoCarry weighs them, the
+  // nearest most, and the result is added to this photo's recipe. Nothing is stored: it is read from the looks as they are, so
+  // changing or resetting an edit changes what the next Auto carries. A phone DNG's small nudge carries nothing.
+  async autoBase(q){ try{ const rec=await this.autoRecipe(q); if(rec) return rec.look; const st=await this.stats(q); return st?this.autoOf(q,st):null; }catch(_){ return null; } }
+  async carried(p,a){ const C=LuminaCore, P=this.data.P, i=P.indexOf(p), looks=this.state.looks, seen=new Set([this.key(p)]), near=[]; if(i<0||!a||!C.autoCarries(a)) return {look:a,n:0};
+    [-1,1].forEach(dir=>{ for(let j=i+dir, d=0; j>=0&&j<P.length&&d<8; j+=dir){ const q=P[j], k=this.key(q), L=looks[k], tg=this.state.tags[k]||''; if(seen.has(k)||tg==='auto'||tg.startsWith('scene:')||!C.autoCarries(L)) continue; seen.add(k); near.push({q,d:++d,look:L}); } });
+    if(!near.length) return {look:a,n:0}; const recs=await Promise.all(near.map(x=>this.autoBase(x.q))), cy=C.autoCarry(near.map((x,n)=>({d:x.d,look:x.look,rec:recs[n]}))), look=C.autoAdd(a,cy.off);
+    C.AUTO_KEYS.forEach(k=>{ if(look[k]!=null) look[k]=this.clampV(k,look[k]); }); return {look,n:C.AUTO_KEYS.some(k=>look[k]!==a[k])?cy.n:0}; }
+  carryT(cy){ return cy&&cy.n?' · follows '+cy.n+' edit'+(cy.n>1?'s':'')+' here':''; }
   // Double-click on a slider (owner, 2026-11-13): Auto's value for that one slider, the others untouched. A second double-click, or a slider Auto has no value for,
   // resets it as before; ⌘Z undoes either. A mask's own sliders only reset.
   async autoK(k){ const p=this.p(); if(!p) return; if(this.mKey(k)) return this.resetK(k); const key=this.key(p), was=this._autoK; if(was&&was.key===key&&was.k===k&&this.val(k)===was.v){ this._autoK=null; return this.resetK(k); }
     let a=null; const rec=await this.autoRecipe(p); if(this.p()!==p) return; if(rec) a=rec.look; else { const st=await this.stats(p); if(this.p()!==p) return; if(st) a=this.autoOf(p,st); }
+    if(a){ a=(await this.carried(p,a)).look; if(this.p()!==p) return; }
     if(!a||a[k]==null||!isFinite(+a[k])) return this.resetK(k); const v=this.clampV(k,+a[k]); if(v===this.val(k)){ this._autoK=null; return this.resetK(k); } this.anim(); this.setVal(k,v); this._autoK={key,k,v:this.val(k)}; this.say(this.spec(k)[1]+' · auto '+this.fmt(k,this.val(k))+' · double-click again resets'); }
   // Auto comes from the app's RAW-based AutoDevelop when present (lumina.auto), else from a recorded fixture of it (window.LuminaAutoFixtures, keyed by file name). Only with neither does the preview-JPEG estimate (autoOf) run, and the footer says so.
   async autoRecipe(p){ const K=['ev','wb','tint','hl','sh','wh','bl','con','sat','vib']; const pick=o=>{ const l={}; K.forEach(k=>{ if(o&&o[k]!=null&&isFinite(+o[k])) l[k]=+o[k]; }); return Object.keys(l).length?l:null; };
