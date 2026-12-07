@@ -37,7 +37,8 @@ eq('keep the best two: still a keep',ids(run('keep the best two',items),'keep').
   eq('best of each burst but not eyes closed: one per burst (3), the shut frame passed over',ids(run('best of each burst but not eyes closed',it),'keep'),['b1','b3','b6']);
   eq('eyes closed / not eyes closed through SIG: the shut frame / the open one (an lt cut was read upside down)',['eyes closed','not eyes closed'].map(q=>A.SIG.run(A.SIG.read(q),it).ids),[['b0'],['b1']]); }
 // live91 mine-20: split by hour is a row per hour, not similar groups
-eq('split by hour / group by hour / split into hours: rows at 1 h',['split by hour','group by hour','split into hours'].map(q=>run(q,items).plan.ops.map(o=>o.op+':'+(o.sec||''))),[['breaks:3600'],['breaks:3600'],['breaks:3600']]);
+eq('split by hour / group by hour / split into hours: a row per clock hour (live91 mine-20 on e418d537: breaks at 1 h gaps left a 07:54–10:18 shoot in one row)',['split by hour','group by hour','split into hours'].map(q=>run(q,items).plan.ops.map(o=>o.op+':'+(o.by||o.sec||''))),[['group:hour'],['group:hour'],['group:hour']]);
+eq('rows at 1 h gaps: still breaks at hour-long gaps',run('rows at 1 h gaps',items).plan.ops.map(o=>o.op+':'+(o.sec||'')),['breaks:3600']);
 // motion q01: a count question about decisions answers on the line and changes nothing (no filter, no undo step)
 { const it=items.map((o,i)=>({...o,kept:i<3})); const c=run('how many did I keep',it);
   eq('how many did I keep: answered (3), nothing filtered, no undo step',[c.plan.ok,c.plan.done,c.plan.why,c.plan.ops.length],[false,true,'3 photos · kept',0]);

@@ -312,7 +312,7 @@ eq('multi-word completes',co('alr').ghost,'eady here');
     eq('a sentence that reads stays with the one before (only then / ; / a comma before a verb make steps)',ch('tower ranked by focus. lock rows ').parts,['tower ranked by focus lock rows ']);
     eq('order / sort / rank, by / based on',['order based on sharpness ','sorted by focus ','rank by sharpest '].map(q=>ch('tower '+q).plan.ops.some(o=>o.op==='order'&&o.by==='sharp')),[true,true,true]); }
   eq('a step that fails says which',ch('tower then zorbly').plan.why,'step 2: "zorbly" is not a word it knows');
-  eq('the rest with nothing before asks',ch('clear the rest').plan.why,'the rest of what? say it after a step: day 2, then keep the rest');
+  { const c=ch('clear the rest'); eq('the rest with nothing before: every photo shown, nothing decided, never asked back (owner 2026-12-03; live91 pane-long)',[c.plan.ok,c.plan.ops.map(o=>o.op).join(),/nothing changed/.test(c.plan.report)],[true,'view',true]); }
   eq('clear the rest when nothing is left out: a step with nothing to do, the rest of the chain runs',ch('everything in a row, then clear the rest').plan.ops,[{op:'view',ids:[0,1,2,3,4,5,6,7,8,9]},{op:'group',by:'none'}]);
   eq('a chain that changes nothing says so',ch('kept, then keep these').plan.ok,false);
   eq('one clause is the plan as before',ch('day 1 tower').plan,A.plan(A.parse('day 1 tower',CG).st,G,CG));
