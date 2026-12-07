@@ -339,27 +339,37 @@ function phoneOf(m){ const mk=(m&&m.make||'').trim(), md=(m&&m.model||'').trim()
   if(!ph) return null; const short=/^apple|^google/i.test(mk)||md.toLowerCase().startsWith(mk.toLowerCase())?md:(mk.charAt(0).toUpperCase()+mk.slice(1).toLowerCase()+' '+md);
   let zoom=''; if(m.fl35){ const r=m.fl35/24, Z=[0.5,1,2,3,5,10]; let best=Z[0]; Z.forEach(z=>{ if(Math.abs(Math.log(r/z))<Math.abs(Math.log(r/best))) best=z; }); zoom=best+'×'; } return {short,zoom}; }
 // Auto look from the pixels of a preview (Edit's A, and Pick's "with auto" preview, Debug). autoStats reads a drawn image
-// (an <img>, bitmap or canvas) at 160 px wide; autoLook turns the stats into the look Edit's Auto applies without a RAW recipe:
-// exposure puts the median at middle grey without pushing the top 1% into clipping, highlights/shadows only when those tails are
-// clipped/blocked, white balance from grey-world on mid-tone pixels. DNG previews (phone ProRAW) are already tone-mapped, so their
-// exposure move is smaller. lookCss is a CSS stand-in for that look on a display-referred preview (Pick's tiles; never exported).
+// (an <img>, bitmap or canvas) at 160 px wide; autoLook turns the stats into the look Edit's Auto applies without a RAW recipe.
+// Since 2026-12-06 it is the owner's own recipe, fitted to their finished Lightroom edits (199 edits on 11 capture days, scored
+// leaving one day out, then on a held-out shoot; Tools/parity/auto_fit.py prints AUTO_FIT): white balance is left as shot (it
+// was in 62 to 76 % of the edits, so Auto sets no wb and no tint), Highlights come down by the bright end (p95), Shadows open by
+// the dark end (p10), Blacks by p05, Whites / Contrast / Vibrance are the recipe's constants, and Exposure follows the upper
+// mid-tones (p75). With the owner's own Exposure that tone recipe lands within 0.3 to 0.5 ΔE2000 of their own sliders; Exposure is
+// the part still off (about a quarter stop). A phone DNG's preview is already tone-mapped and has no edits to fit: it keeps the
+// older rule (autoTails: a small exposure nudge on a clear miss, Highlights / Shadows only when a tail is clipped).
+// autoWb is the grey-world estimate Auto used to apply; it is kept only to carry a look between two scenes (Edit's match).
+// lookCss is a CSS stand-in for that look on a display-referred preview (Pick's tiles; never exported).
 function autoStats(im){ const W=160, w0=im.naturalWidth||im.width, h0=im.naturalHeight||im.height; if(!w0||!h0) return null; const H=Math.max(1,Math.round(W*h0/w0)), c=document.createElement('canvas'); c.width=W; c.height=H; const x=c.getContext('2d',{willReadFrequently:true}); x.drawImage(im,0,0,W,H); return autoStatsOf(x.getImageData(0,0,W,H).data); }
 function autoStatsOf(d){ const N=d.length>>2, Y=new Float32Array(N); let r=0,g=0,b=0,n=0;
   for(let i=0;i<N;i++){ const R=d[i*4]/255,G=d[i*4+1]/255,B=d[i*4+2]/255, y=0.2126*R+0.7152*G+0.0722*B; Y[i]=y; if(y>0.15&&y<0.85&&Math.max(R,G,B)<0.97){ r+=R; g+=G; b+=B; n++; } }
   const S=Array.from(Y).sort((a,b)=>a-b), q=f=>S[Math.min(N-1,Math.floor(f*N))]; let hi=0,lo=0; for(let i=0;i<N;i++){ if(S[i]>=0.985) hi++; if(S[i]<=0.02) lo++; }
-  return {med:q(0.5),p01:q(0.01),p05:q(0.05),p99:q(0.99),clipHi:hi/N,clipLo:lo/N,r:n?r/n:0.5,g:n?g/n:0.5,b:n?b/n:0.5}; }
-function autoLook(st,o){ o=o||{}; const dng=!!o.dng, wb0=o.wb0||5500; if(!st) return {ev:0,wb:wb0,hl:0,sh:0};
-  const lin=v=>v<=0.04045?v/12.92:Math.pow((v+0.055)/1.055,2.4), mL=Math.max(0.002,lin(st.med)), hiL=Math.max(0.002,lin(st.p99)); // the embedded JPEG is already exposed by the camera: treat it as the baseline and only nudge clear misses
+  return {med:q(0.5),p01:q(0.01),p05:q(0.05),p10:q(0.10),p25:q(0.25),p75:q(0.75),p95:q(0.95),p99:q(0.99),clipHi:hi/N,clipLo:lo/N,r:n?r/n:0.5,g:n?g/n:0.5,b:n?b/n:0.5}; }
+// slider = a + b · stat (encoded 0 … 1), kept inside the range the edits cover (their 2nd to 98th percentile); a bare number is a constant of the recipe
+const AUTO_FIT={ev:[1.4275,-2.2188,'p75',-1.25,1.25],hl:[-27.8764,-48.1315,'p95',-90,-35],sh:[56.07,-28.9935,'p10',25,75],bl:[-17.701,-41.7373,'p05',-50,-10],wh:13,con:6,vib:15};
+function autoTails(st,dng){ const lin=v=>v<=0.04045?v/12.92:Math.pow((v+0.055)/1.055,2.4), mL=Math.max(0.002,lin(st.med)), hiL=Math.max(0.002,lin(st.p99)); // the preview is already exposed by the camera: treat it as the baseline and only nudge clear misses
   let ev=0; if(st.med<0.30) ev=Math.min(dng?0.4:0.6,Math.log2(0.18/mL)*0.5, Math.max(0,Math.log2(0.995/hiL))+0.2); else if(st.med>0.62&&st.clipHi>0.01) ev=-Math.min(0.5,Math.log2(mL/0.18)*0.5); ev=Math.max(-0.5,Math.min(0.6,ev)); if(Math.abs(ev)<0.1) ev=0;
   const hl=st.clipHi>0.003||st.p99>0.97?-Math.round(Math.min(60,20+st.clipHi*800)):0, sh=st.clipLo>0.01||st.p05<0.05?Math.round(Math.min(40,10+st.clipLo*400)):0;
-  const rb=Math.log(Math.max(0.02,st.b)/Math.max(0.02,st.r)), wb=Math.round(Math.max(2500,Math.min(10000,wb0*(1+Math.max(-0.3,Math.min(0.3,rb*0.55)))))/50)*50, gm=st.g-(st.r+st.b)/2, tint=Math.round(Math.max(-40,Math.min(40,-gm*300)));
-  return {ev:+(Math.round(ev/0.05)*0.05).toFixed(2),wb,tint,hl,sh}; }
+  return {ev:+(Math.round(ev/0.05)*0.05).toFixed(2),hl,sh}; }
+function autoWb(st,wb0){ wb0=wb0||5500; if(!st) return {wb:wb0,tint:0}; const rb=Math.log(Math.max(0.02,st.b)/Math.max(0.02,st.r)), wb=Math.round(Math.max(2500,Math.min(10000,wb0*(1+Math.max(-0.3,Math.min(0.3,rb*0.55)))))/50)*50, gm=st.g-(st.r+st.b)/2, tint=Math.round(Math.max(-40,Math.min(40,-gm*300))); return {wb,tint}; }
+function autoLook(st,o){ o=o||{}; if(!st) return {ev:0,hl:0,sh:0}; if(o.dng||st.p75==null) return autoTails(st,!!o.dng);
+  const F=AUTO_FIT, at=k=>Math.max(F[k][3],Math.min(F[k][4],F[k][0]+F[k][1]*st[F[k][2]]));
+  return {ev:+(Math.round(at('ev')/0.05)*0.05).toFixed(2),hl:Math.round(at('hl')),sh:Math.round(at('sh')),wh:F.wh,bl:Math.round(at('bl')),con:F.con,vib:F.vib}; }
 // Edit's "match" stand-in (cssF0 with the tone map off) for the keys Auto sets. wb0 = the white balance the preview was shot at.
-function lookCss(L,wb0){ if(!L) return 'none'; const ev=L.ev||0, hl=L.hl||0, sh=L.sh||0, tint=L.tint||0, b=Math.pow(2,ev*0.7+sh*0.0025+hl*0.001), c=1-sh*0.0015+hl*0.001, f=[];
+function lookCss(L,wb0){ if(!L) return 'none'; const ev=L.ev||0, hl=L.hl||0, sh=L.sh||0, tint=L.tint||0, b=Math.pow(2,ev*0.7+sh*0.0025+hl*0.001), c=(1-sh*0.0015+hl*0.001)*(1+(L.con||0)*0.004), f=[];
   if(Math.abs(b-1)>0.002) f.push('brightness('+b.toFixed(3)+')'); if(Math.abs(c-1)>0.002) f.push('contrast('+c.toFixed(3)+')');
-  const d=L.wb&&wb0?Math.log(L.wb/wb0)/Math.log(1.6):0; if(d>0.005) f.push('sepia('+Math.min(0.6,d*0.5).toFixed(3)+')'); else if(d<-0.005) f.push('hue-rotate('+(d*22).toFixed(1)+'deg) saturate('+(1+d*0.2).toFixed(3)+')'); if(tint) f.push('hue-rotate('+(tint*0.25).toFixed(1)+'deg)');
+  if(L.vib) f.push('saturate('+(1+L.vib*0.005).toFixed(3)+')'); const d=L.wb&&wb0?Math.log(L.wb/wb0)/Math.log(1.6):0; if(d>0.005) f.push('sepia('+Math.min(0.6,d*0.5).toFixed(3)+')'); else if(d<-0.005) f.push('hue-rotate('+(d*22).toFixed(1)+'deg) saturate('+(1+d*0.2).toFixed(3)+')'); if(tint) f.push('hue-rotate('+(tint*0.25).toFixed(1)+'deg)');
   return f.length?f.join(' '):'none'; }
 
-const LuminaCore={TIME_DETAIL,phoneOf,ham,peakOf,rowScore,sweep,undoSweep,rowDone,paint,jpegTiff,editFilter,parseHead,assemblePreview,measure,crc32,zip,mergeXmp,freshXmp,retouchXmp,xmpRead,labelXmp,LABELS,copyName,copyProblem,hasDevelop,buildShoot,STACK_SOFT_PCT,pctOf,MOMENT,moments,exportPlan,lookString,parseLook,autoStats,autoStatsOf,autoLook,lookCss};
+const LuminaCore={TIME_DETAIL,phoneOf,ham,peakOf,rowScore,sweep,undoSweep,rowDone,paint,jpegTiff,editFilter,parseHead,assemblePreview,measure,crc32,zip,mergeXmp,freshXmp,retouchXmp,xmpRead,labelXmp,LABELS,copyName,copyProblem,hasDevelop,buildShoot,STACK_SOFT_PCT,pctOf,MOMENT,moments,exportPlan,lookString,parseLook,autoStats,autoStatsOf,autoLook,autoWb,lookCss};
 g.LuminaCore=LuminaCore; if(typeof module!=='undefined'&&module.exports) module.exports=LuminaCore;
 })(typeof window!=='undefined'?window:globalThis);

@@ -391,7 +391,7 @@ def tone_chroma_params(highlights, rules):
 def tone_chroma(c, base, highlights, rules):
     """LookMath.toneChroma: after the tone curve, chroma around luma scaled by 2^(a·smoothstep(lo, hi, p)),
     p the base's perceptual luma (absolute, not the photo-relative mask: fitted both ways, absolute won);
-    capped so no channel goes below 0. Luma is kept."""
+    capped so no channel goes below (1 − highlightsChromaSatMax) of the luma (1: down to 0). Luma is kept."""
     q = tone_chroma_params(highlights, rules)
     if q is None:
         return c
@@ -400,7 +400,8 @@ def tone_chroma(c, base, highlights, rules):
     c = np.asarray(c, dtype=np.float64)
     y = luma(c, rules)
     spread = y - c.min(axis=-1)
-    cap = np.where(spread > 1e-9, np.maximum(y, 0.0) / np.where(spread > 1e-9, spread, 1.0), np.inf)
+    sat_max = min(1.0, max(0.0, k(rules, "tone", "highlightsChromaSatMax", 1.0)))
+    cap = np.where(spread > 1e-9, sat_max * np.maximum(y, 0.0) / np.where(spread > 1e-9, spread, 1.0), np.inf)
     s = np.minimum(s, np.maximum(cap, 1.0))
     return y[..., None] + (c - y[..., None]) * s[..., None]
 
