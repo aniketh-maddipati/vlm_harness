@@ -78,14 +78,15 @@ export async function makeJpegs(browser, n) {
   return out.map(b => Buffer.from(b, 'base64'));
 }
 
-export function makeShoot(dir, jpegs, { others = [], sidecars = {} } = {}) {
+// `exif(i)`: more of tiff()'s fields for the i-th photo (exp, iso, fnum).
+export function makeShoot(dir, jpegs, { others = [], sidecars = {}, exif = null } = {}) {
   fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(path.join(dir, 'sub'), { recursive: true });
   // Two rows 20 minutes apart; a 5-frame burst in the first.
   const times = ['10:00:00', '10:00:01', '10:00:01', '10:00:02', '10:00:02', '10:03:00', '10:07:30', '10:30:00', '10:31:00', '10:33:10', '10:35:00', '10:36:40'];
   jpegs.slice(0, times.length).forEach((j, i) => {
     const name = (i >= 10 ? 'sub/' : '') + 'DSC0' + (1001 + i) + '.ARW';
-    fs.writeFileSync(path.join(dir, name), tiff({ date: '2026:09:01 ' + times[i], jpeg: j, orient: i === 6 ? 6 : 1 }));
+    fs.writeFileSync(path.join(dir, name), tiff({ date: '2026:09:01 ' + times[i], jpeg: j, orient: i === 6 ? 6 : 1, ...(exif ? exif(i) : {}) }));
   });
   for (const o of others) fs.writeFileSync(path.join(dir, o), 'x');
   for (const [n, t] of Object.entries(sidecars)) fs.writeFileSync(path.join(dir, n), t);
