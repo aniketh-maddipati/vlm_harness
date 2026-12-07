@@ -235,6 +235,14 @@ html:not([data-full]) [data-lumina=dock] :is([data-bucket=maybe],[data-bucket=cu
 [data-lumina=steps] [role=tab]::after{content:attr(data-key);font-size:var(--fs-xs);font-weight:400;color:var(--ink-4)}
 [data-lumina=steps] [role=tab][aria-selected=true]::after{color:var(--ink-3)}
 @media (max-width:499px){[data-lumina=steps] [role=tab]::after{display:none}}
+/* In the Viewer the status line ("Reading 3 of 6", "6 clips ready", a pause) takes no room: it floats over the picture's
+   corner as a chip, so the picture and the sliders stay where they are when it comes and when it goes (it was a 56 px row:
+   a drag started as it left landed one slider down). The 4 px read bar under it likewise. LOCAL-CHANGES 336. */
+@media (hover:hover){
+html:not([data-full]) [data-screen-label=Skim]:not([data-view=phone]):has([data-screen-label=Clip]) > div[data-lumina=skim-bar][data-busy=true]{height:0!important;padding:0 40px!important;border:0!important;position:relative;z-index:6;overflow:visible;align-items:flex-start!important;pointer-events:none}
+html:not([data-full]) [data-screen-label=Skim]:not([data-view=phone]):has([data-screen-label=Clip]) > div[data-lumina=skim-bar][data-busy=true] > div{flex:none!important;max-width:100%;box-sizing:border-box;margin-top:20px;height:40px;padding:0 14px 0 0;border-radius:10px;background:rgba(30,29,27,0.88);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:0 6px 20px rgba(0,0,0,0.4),inset 0 0 0 1px rgba(239,236,230,0.1);pointer-events:auto;animation:fade var(--t2) var(--ease)}
+html:not([data-full]) [data-screen-label=Skim]:not([data-view=phone]):has([data-screen-label=Clip]) > [data-lumina=load-bar]{margin-bottom:-4px;position:relative;z-index:6}
+}
 
 /* ── Tokens (docs/video/POLISH.md, 2026-12-04): one spacing, type, colour, radius and motion scale for Skim, the same
    values offered to Photos. New UI uses these; older inline values move onto them screen by screen. ── */
