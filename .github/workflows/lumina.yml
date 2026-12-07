@@ -68,7 +68,7 @@ jobs:
           source Scripts/page_files.sh
           cd design/handoff/lumina-cull && node "$CORE_TEST" | tee /tmp/fixtures.txt && ! grep -q '^FAIL' /tmp/fixtures.txt
       - name: ask grammar (phrase to statement to edits)
-        run: cd design/handoff/lumina-cull && node lumina-ask.test.mjs && node lumina-ask-skim.test.mjs && node lumina-ask-span.test.mjs && node lumina-ask-range.test.mjs && node lumina-ask-edit.test.mjs && node lumina-ask-export.test.mjs
+        run: cd design/handoff/lumina-cull && node lumina-ask.test.mjs && node lumina-ask-skim.test.mjs && node lumina-ask-skim-loose.test.mjs && node lumina-ask-span.test.mjs && node lumina-ask-range.test.mjs && node lumina-ask-edit.test.mjs && node lumina-ask-export.test.mjs
       - name: culling eval scoring (synthetic data) + the readOne guard
         run: node --test Tools/culleval/tests/culleval.test.mjs
       - name: app ships the design byte for byte

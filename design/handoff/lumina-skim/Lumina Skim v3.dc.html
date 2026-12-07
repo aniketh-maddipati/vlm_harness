@@ -15,6 +15,7 @@
 <style>
 /* The ask line (Debug): the typed words are painted behind a see-through input. */
 [data-lumina=ask-q]::placeholder{color:#6B6760}
+[data-lumina=ask-q][data-said="1"]::placeholder{color:#EFECE6}
 [data-lumina=ask-q]::selection{background:rgba(255,210,122,0.3);color:transparent}
 /* The Color hub (LOCAL-CHANGES 326): a ring when it has the keys. */
 [data-lumina=look-hub]:focus,[data-lumina=look-hub-l]:focus{outline:1px solid rgba(239,236,230,0.35);outline-offset:3px}
@@ -320,7 +321,7 @@ html :focus:not(:focus-visible){outline:none!important}
       <sc-if value="{{ forgetOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="shoot-forget" onClick="{{ forgetGo }}" title="Deletes this shoot’s marks for good. Clips are not touched." style="text-align:left;box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;min-height:28px;flex:none;padding:1px 7px;border-radius:5px;background:{{ forgetBg }};color:{{ forgetFg }};cursor:pointer" style-hover="filter:brightness(1.3)" style-focus="outline:2px solid #FFD27A;outline-offset:1px">{{ forgetT }}</button></sc-if>
     </div>
   <div data-lumina="look-controls" style="flex:0 1 auto;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:6px;white-space:nowrap">
-    <sc-if value="{{ askPill }}" hint-placeholder-val="{{ false }}"><div data-lumina="ask-bar" style="flex:0 1 auto;min-width:0;display:flex;align-items:center;gap:6px;overflow:hidden;white-space:nowrap"><button type="button" data-lumina="ask-rest" data-state="{{ askPState }}" onClick="{{ askPOpen }}" title="Say which clips and what to do · / or ⌘K" style="box-sizing:content-box;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;flex:0 1 auto;min-width:0;max-width:440px;height:28px;padding:0 10px;border-radius:14px;display:flex;align-items:center;gap:8px;background:rgba(239,236,230,0.06);box-shadow:inset 0 0 0 1px rgba(239,236,230,0.1);color:{{ askPC }};cursor:text;overflow:hidden" style-hover="background:rgba(239,236,230,0.12)" style-focus="outline:2px solid #FFD27A;outline-offset:1px"><span aria-hidden="true" style="flex:none;color:#FFD27A;font-weight:700">/</span><span data-lumina="ask-rest-t" style="min-width:0;overflow:hidden;text-overflow:ellipsis">{{ askPT }}</span></button><sc-if value="{{ askUndoOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="ask-undo" onClick="{{ askUndo }}" title="Undo this step · ⌘Z" style="box-sizing:content-box;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;flex:none;height:28px;padding:0 9px;border-radius:14px;display:inline-flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;background:rgba(239,236,230,0.06);color:#B8B3AB" style-hover="background:rgba(239,236,230,0.12)" style-focus="outline:2px solid #FFD27A;outline-offset:1px"><span aria-hidden="true">↶</span>undo</button></sc-if><sc-if value="{{ askInOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="ask-in" onClick="{{ askViewX }}" title="Show every clip again · esc" style="box-sizing:content-box;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;flex:none;height:28px;padding:0 9px;border-radius:14px;display:inline-flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;background:rgba(255,210,122,0.12);color:#FFD27A;font-weight:600" style-hover="background:rgba(255,210,122,0.2)" style-focus="outline:2px solid #FFD27A;outline-offset:1px">{{ askInT }}<span aria-hidden="true" style="color:#B8B3AB;font-weight:400">×</span></button></sc-if><sc-if value="{{ askThenOn }}" hint-placeholder-val="{{ false }}"><sc-for list="{{ askThen }}" as="at" hint-placeholder-count="0"><button type="button" data-lumina="ask-then" onClick="{{ at.go }}" title="Apply this next" style="box-sizing:content-box;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;flex:none;height:28px;padding:0 9px;border-radius:14px;display:inline-flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;background:rgba(239,236,230,0.06);color:#EFECE6" style-hover="background:rgba(239,236,230,0.12)" style-focus="outline:2px solid #FFD27A;outline-offset:1px"><span data-lumina="ask-then-w">{{ at.w }}</span><span data-lumina="ask-then-n" style="color:#7D7971">{{ at.n }}</span></button></sc-for></sc-if></div></sc-if>
+    <sc-if value="{{ askPill }}" hint-placeholder-val="{{ false }}"><div data-lumina="ask-bar" style="flex:0 1 auto;min-width:0;display:flex;align-items:center;gap:6px;overflow:hidden;white-space:nowrap"><button type="button" data-lumina="ask-rest" data-state="{{ askPState }}" onClick="{{ askPOpen }}" title="Type anything · / or ⌘K" style="box-sizing:content-box;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;flex:0 1 auto;min-width:0;max-width:440px;height:28px;padding:0 10px;border-radius:14px;display:flex;align-items:center;gap:8px;background:rgba(239,236,230,0.06);box-shadow:inset 0 0 0 1px rgba(239,236,230,0.1);color:{{ askPC }};cursor:text;overflow:hidden" style-hover="background:rgba(239,236,230,0.12)" style-focus="outline:2px solid #FFD27A;outline-offset:1px"><span aria-hidden="true" style="flex:none;color:#FFD27A;font-weight:700">/</span><span data-lumina="ask-rest-t" style="min-width:0;overflow:hidden;text-overflow:ellipsis">{{ askPT }}</span></button><sc-if value="{{ askPNoteOn }}" hint-placeholder-val="{{ false }}"><span data-lumina="ask-note" role="status" style="flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;color:#B8B3AB;font-size:12px">{{ askPNote }}</span></sc-if><sc-if value="{{ askUndoOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="ask-undo" onClick="{{ askUndo }}" title="Undo this step · ⌘Z" style="box-sizing:content-box;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;flex:none;height:28px;padding:0 9px;border-radius:14px;display:inline-flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;background:rgba(239,236,230,0.06);color:#B8B3AB" style-hover="background:rgba(239,236,230,0.12)" style-focus="outline:2px solid #FFD27A;outline-offset:1px"><span aria-hidden="true">↶</span>undo</button></sc-if><sc-for list="{{ askCr }}" as="cr" hint-placeholder-count="0"><button type="button" data-lumina="ask-crumb" data-quiet="{{ cr.quiet }}" onClick="{{ cr.go }}" title="{{ cr.tip }}" aria-label="{{ cr.tip }}" style="box-sizing:content-box;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;flex:0 1 auto;min-width:0;height:28px;padding:0 9px;border-radius:14px;display:inline-flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;background:{{ cr.bg }};color:{{ cr.fg }};font-weight:600;overflow:hidden" style-hover="filter:brightness(1.25)" style-focus="outline:2px solid #FFD27A;outline-offset:1px"><span data-lumina="ask-crumb-t" style="min-width:0;max-width:170px;overflow:hidden;text-overflow:ellipsis">{{ cr.t }}</span><sc-if value="{{ cr.hasN }}" hint-placeholder-val="{{ false }}"><span data-lumina="ask-crumb-n" style="flex:0 1 auto;min-width:0;max-width:170px;overflow:hidden;text-overflow:ellipsis;color:#B8B3AB;font-weight:400">{{ cr.n }}</span></sc-if><sc-if value="{{ cr.hasX }}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" style="flex:none;color:#B8B3AB;font-weight:400">×</span></sc-if></button></sc-for></div></sc-if>
     <sc-if value="{{ phoneViewOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="phone-view" aria-pressed="{{ phoneA }}" onClick="{{ phoneToggle }}" title="Phone view: the page at an iPhone’s width (?phone=1)" style="box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;flex:none;height:32px;min-width:44px;padding:0 12px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:12px;cursor:pointer;background:{{ phoneBg }};color:#EFECE6;font-weight:600" style-hover="filter:brightness(1.2)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Phone</button></sc-if>
     <sc-if value="{{ gsSortOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="sort-grade-go" aria-pressed="{{ gsSideA }}" onClick="{{ gsSideGo }}" title="{{ gsSideTip }}" style="box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;flex:none;height:32px;min-width:44px;padding:0 12px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:12px;cursor:pointer;background:{{ gsSideBg }};color:#EFECE6;font-weight:600" style-hover="filter:brightness(1.2)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">{{ gsSideT }}</button></sc-if>
     <button type="button" data-lumina="preview" role="switch" aria-checked="{{ pvA }}" aria-disabled="{{ pvDis }}" onClick="{{ pvToggle }}" title="{{ pvTip }}" style="box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;flex:none;height:32px;min-width:44px;padding:0 12px;border-radius:8px;display:flex;align-items:center;justify-content:center;gap:8px;font-size:12px;cursor:{{ pvCur }};opacity:{{ pvOp }};background:{{ pvBg }};color:#EFECE6;font-weight:600" style-hover="filter:brightness({{ pvHov }})" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Rec.709<span style="position:relative;width:28px;height:16px;border-radius:8px;background:{{ pvTrack }};transition:background 120ms ease-out"><span style="position:absolute;top:2px;left:{{ pvKnob }};width:12px;height:12px;border-radius:50%;background:#EFECE6;transition:left 120ms ease-out"></span></span></button>
@@ -879,6 +880,12 @@ html :focus:not(:focus-visible){outline:none!important}
           <sc-for list="{{ fd }}" as="d" hint-placeholder-count="1"><div data-lumina="time-day" style="position:absolute;left:{{ d.x }}px;top:{{ d.y }}px;width:{{ d.w }}px;height:2px;background:linear-gradient(90deg,rgba(255,210,122,0.8),rgba(255,210,122,0.35) 40%,rgba(255,210,122,0));pointer-events:none"></div></sc-for>
           <div data-lumina="time-rod" style="position:absolute;left:{{ fRodX }}px;top:{{ fRodT }}px;width:5px;height:{{ fRodH }}px;border-radius:3px;background:#8E8A83;pointer-events:none"></div>
           <sc-for list="{{ fr }}" as="r" hint-placeholder-count="1"><div data-lumina="time-rod-run" style="position:absolute;left:{{ r.rodX }}px;top:{{ r.rodY }}px;width:5px;height:{{ r.rodH }}px;border-radius:3px;background:{{ r.rodC }};pointer-events:none"></div></sc-for>
+          <sc-for list="{{ fv }}" as="v" hint-placeholder-count="0">
+            <button type="button" data-scene="{{ v.s }}" data-nobox="1" onClick="{{ hClick }}" data-lumina="view-band" data-quiet="{{ v.quiet }}" title="{{ v.tip }}" aria-label="{{ v.tip }}" style="position:absolute;left:{{ v.x }}px;top:{{ v.y }}px;width:{{ v.w }}px;height:{{ v.h }}px;box-sizing:border-box;margin:0;padding:0 8px 2px {{ v.pad }}px;border:0;font:inherit;color:inherit;text-align:left;-webkit-appearance:none;appearance:none;display:flex;align-items:flex-end;gap:12px;white-space:nowrap;cursor:pointer;border-radius:0;background:{{ v.bg }};box-shadow:{{ v.rule }}" style-hover="background:rgba(239,236,230,0.05)" style-focus="outline:2px solid #FFD27A;outline-offset:-2px">
+              <span data-lumina="view-band-name" style="min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:{{ v.size }};font-weight:{{ v.wt }};line-height:30px;letter-spacing:-0.01em;color:{{ v.c }}">{{ v.name }}</span>
+              <span data-lumina="view-band-n" style="flex:none;color:#9A958D;font-size:12px;line-height:26px;font-variant-numeric:tabular-nums">{{ v.line }}</span>
+            </button>
+          </sc-for>
           <sc-for list="{{ fh }}" as="h" hint-placeholder-count="2">
             <button type="button" data-scene="{{ h.s }}" data-nobox="1" onClick="{{ hClick }}" data-lumina="time-mark" title="{{ h.tip }}" aria-label="{{ h.tip }}" style="position:absolute;left:{{ h.x }}px;top:{{ h.y }}px;width:{{ fMarkW }}px;min-height:48px;margin:0;padding:0 0 0 6px;border:0;font:inherit;color:inherit;text-align:right;-webkit-appearance:none;appearance:none;display:flex;align-items:flex-start;white-space:nowrap;cursor:pointer;border-radius:8px;background:{{ h.bg }}" style-hover="background:rgba(239,236,230,0.07)" style-focus="outline:2px solid #FFD27A;outline-offset:1px">
               <span style="flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-end;padding:3px 0 5px;overflow:hidden">
@@ -891,7 +898,7 @@ html :focus:not(:focus-visible){outline:none!important}
             </button>
           </sc-for>
           <sc-for list="{{ ft }}" as="g" hint-placeholder-count="8">
-            <button type="button" data-gi="{{ g.i }}" data-fold="{{ g.n }}" aria-label="{{ g.aria }}" data-first="{{ g.first }}" onMouseEnter="{{ fEnter }}" onMouseMove="{{ fMove }}" onMouseLeave="{{ fLeave }}" onClick="{{ fClick }}" onDoubleClick="{{ fDbl }}" draggable="true" onDragStart="{{ dragStart }}" onDragEnd="{{ dragEnd }}" style="color:inherit;text-align:left;cursor:pointer;box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;position:absolute;left:{{ g.x }}px;top:{{ g.y }}px;width:{{ g.w }}px;height:{{ fTh }}px;display:flex;flex-direction:column;gap:6px;padding:8px;margin:-8px;border-radius:10px;background:{{ g.bg }};outline:{{ g.out }};outline-offset:1px;overflow:hidden">
+            <button type="button" data-gi="{{ g.i }}" data-fold="{{ g.n }}" data-hl="{{ g.hl }}" aria-label="{{ g.aria }}" data-first="{{ g.first }}" onMouseEnter="{{ fEnter }}" onMouseMove="{{ fMove }}" onMouseLeave="{{ fLeave }}" onClick="{{ fClick }}" onDoubleClick="{{ fDbl }}" draggable="true" onDragStart="{{ dragStart }}" onDragEnd="{{ dragEnd }}" style="color:inherit;text-align:left;cursor:pointer;box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;position:absolute;left:{{ g.x }}px;top:{{ g.y }}px;width:{{ g.w }}px;height:{{ fTh }}px;display:flex;flex-direction:column;gap:6px;padding:8px;margin:-8px;border-radius:10px;background:{{ g.bg }};outline:{{ g.out }};outline-offset:1px;overflow:hidden">
               <div style="position:relative;flex:none;height:{{ fPh }}px;border-radius:3px;overflow:hidden;background:#2A2826">
                 <div data-lumina="tile-poster" data-tclip="{{ g.pcid }}" style="position:absolute;inset:0;background:{{ g.thumb }};filter:{{ g.flt }}"></div>
                 <sc-if value="{{ g.phOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="tile-wait" style="position:absolute;z-index:2;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:0 10px;text-align:center;white-space:nowrap;overflow:hidden;pointer-events:none"><span style="max-width:100%;overflow:hidden;text-overflow:ellipsis;color:#B8B3AB">{{ g.phName }}</span><span style="max-width:100%;overflow:hidden;text-overflow:ellipsis;color:#9A958D">{{ g.phSub }}</span></div></sc-if>
@@ -1271,21 +1278,13 @@ html :focus:not(:focus-visible){outline:none!important}
 
 
   <sc-if value="{{ askOn }}" hint-placeholder-val="{{ false }}">
-    <div data-lumina="ask" role="dialog" aria-label="Say which clips and what to do" style="position:fixed;left:50%;top:72px;transform:translateX(-50%);z-index:60;width:min(760px,calc(100vw - 48px));box-sizing:border-box;padding:12px 16px;border-radius:14px;background:#2A2927;box-shadow:0 0 0 1px rgba(239,236,230,0.12),0 16px 40px rgba(0,0,0,0.55);display:flex;flex-direction:column;gap:8px;white-space:normal;line-height:1.45">
-      <div style="display:flex;align-items:center;gap:10px">
-        <span aria-hidden="true" style="flex:none;color:#FFD27A;font-size:18px;font-weight:600">/</span>
-        <div style="position:relative;flex:1 1 auto;min-width:0;height:34px;font-size:18px;color:#EFECE6">
-          <div ref="{{ askPtRef }}" aria-hidden="true" style="position:absolute;inset:0;display:flex;align-items:center;overflow:hidden;pointer-events:none"><span data-lumina="ask-paint" style="white-space:pre"><sc-for list="{{ askPaint }}" as="pw" hint-placeholder-count="0"><span data-k="{{ pw.k }}" style="color:{{ pw.c }};text-decoration:{{ pw.td }};text-underline-offset:5px">{{ pw.s }}</span></sc-for><span data-lumina="ask-ghost" style="color:#7D7971">{{ askGhost }}</span></span></div>
-          <input ref="{{ askRef }}" type="text" data-lumina="ask-q" aria-label="Which clips, and what to do with them" autocomplete="off" spellcheck="false" placeholder="{{ askHint }}" value="{{ askQ }}" onChange="{{ askType }}" onScroll="{{ askScroll }}" style="position:relative;display:block;width:100%;height:34px;box-sizing:border-box;border:0;padding:0;margin:0;background:transparent;color:transparent;caret-color:#FFD27A;font:inherit;outline:none;user-select:text;-webkit-user-select:text">
-        </div>
-        <span data-lumina="ask-n" role="status" style="flex:none;color:#9A958D;font-size:12px;white-space:nowrap">{{ askN }}</span>
+    <div data-lumina="ask" role="dialog" aria-label="Ask" style="position:fixed;left:50%;top:72px;transform:translateX(-50%);z-index:60;width:min(760px,calc(100vw - 48px));box-sizing:border-box;padding:12px 16px;border-radius:14px;background:#2A2927;box-shadow:0 0 0 1px rgba(239,236,230,0.12),0 16px 40px rgba(0,0,0,0.55);display:flex;flex-direction:column;gap:6px;white-space:normal;line-height:1.45">
+      <div style="display:flex;align-items:flex-start;gap:10px">
+        <span aria-hidden="true" style="flex:none;color:#FFD27A;font-size:18px;font-weight:600;line-height:28px">/</span>
+        <textarea ref="{{ askRef }}" data-lumina="ask-q" data-said="{{ askSaid }}" rows="1" aria-label="Type anything" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="{{ askHint }}" value="{{ askQ }}" onChange="{{ askType }}" style="flex:1 1 auto;min-width:0;display:block;height:28px;max-height:84px;box-sizing:border-box;border:0;padding:0;margin:0;resize:none;overflow:hidden;background:transparent;color:#EFECE6;caret-color:#FFD27A;font:inherit;font-size:18px;line-height:28px;outline:none;user-select:text;-webkit-user-select:text"></textarea>
+        <span data-lumina="ask-n" role="status" style="flex:none;color:#9A958D;font-size:12px;line-height:28px;white-space:nowrap">{{ askN }}</span>
       </div>
-      <sc-if value="{{ askNextOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="ask-next" style="display:flex;flex-wrap:wrap;align-items:center;gap:6px"><sc-for list="{{ askNext }}" as="aw" hint-placeholder-count="4"><button type="button" data-lumina="ask-word" data-on="{{ aw.on }}" data-kind="{{ aw.kind }}" onClick="{{ aw.go }}" style="box-sizing:content-box;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;height:28px;padding:0 9px;border-radius:6px;display:inline-flex;align-items:center;gap:6px;background:{{ aw.bg }};box-shadow:{{ aw.sh }};color:#B8B3AB;font-size:12px;cursor:pointer" style-hover="filter:brightness(1.2)" style-focus="outline:2px solid #FFD27A;outline-offset:2px"><sc-if value="{{ aw.rec }}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" style="color:#7D7971">↺</span></sc-if><span data-lumina="ask-word-w"><span style="color:#EFECE6">{{ aw.a }}</span><span>{{ aw.b }}</span></span><sc-if value="{{ aw.hasN }}" hint-placeholder-val="{{ false }}"><span data-lumina="ask-word-n" style="color:#7D7971">{{ aw.n }}</span></sc-if><sc-if value="{{ aw.tab }}" hint-placeholder-val="{{ false }}"><span data-kbd="1" style="height:18px;padding:0 5px;border-radius:5px;background:rgba(239,236,230,0.12);display:grid;place-items:center;font-size:10px;font-weight:700;color:#FFD27A">tab</span></sc-if></button></sc-for></div></sc-if>
-      <sc-if value="{{ askSayOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="ask-say" style="display:flex;flex-wrap:wrap;align-items:center;gap:6px"><sc-if value="{{ askInOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="ask-in" onClick="{{ askViewX }}" title="Look in every clip again" style="box-sizing:content-box;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;height:28px;padding:0 9px;border-radius:6px;display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;cursor:pointer;background:rgba(239,236,230,0.08);color:#EFECE6" style-hover="filter:brightness(1.2)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">in the {{ askInT }}<span aria-hidden="true" style="color:#9A958D;font-weight:400">×</span></button></sc-if><sc-for list="{{ askSay }}" as="ac" hint-placeholder-count="2"><button type="button" data-lumina="ask-crumb" onClick="{{ ac.out }}" title="Take this step out of the phrase" style="box-sizing:content-box;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;height:28px;padding:0 9px;border-radius:6px;display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;cursor:pointer;background:rgba(255,210,122,0.12);color:#FFD27A" style-hover="filter:brightness(1.2)" style-focus="outline:2px solid #FFD27A;outline-offset:2px"><span data-lumina="ask-crumb-t">{{ ac.t }}</span><sc-if value="{{ ac.hasN }}" hint-placeholder-val="{{ false }}"><span data-lumina="ask-crumb-n" style="color:#B8B3AB;font-weight:400">{{ ac.n }}</span></sc-if><span aria-hidden="true" style="color:#9A958D;font-weight:400">×</span></button></sc-for></div></sc-if>
-      <sc-if value="{{ askWhyOn }}" hint-placeholder-val="{{ false }}"><span data-lumina="ask-why" role="status" style="color:#EFECE6;font-size:13px">{{ askWhy }}</span></sc-if>
-      <sc-if value="{{ askNearOn }}" hint-placeholder-val="{{ false }}"><div style="display:flex;align-items:center;gap:8px;color:#9A958D;font-size:12px">nearest word it reads<button type="button" data-lumina="ask-near" onClick="{{ askNearGo }}" style="box-sizing:content-box;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;height:28px;padding:0 9px;border-radius:6px;display:inline-flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;background:rgba(239,236,230,0.06);box-shadow:inset 0 0 0 1px rgba(239,236,230,0.14);color:#EFECE6" style-hover="filter:brightness(1.2)" style-focus="outline:2px solid #FFD27A;outline-offset:2px"><span data-lumina="ask-near-w">{{ askNearW }}</span><sc-if value="{{ askNearHasN }}" hint-placeholder-val="{{ false }}"><span data-lumina="ask-near-n" style="color:#7D7971">{{ askNearN }}</span></sc-if></button></div></sc-if>
-      <sc-if value="{{ askNoteOn }}" hint-placeholder-val="{{ false }}"><span data-lumina="ask-note" style="color:#9A958D;font-size:12px">{{ askNote }}</span></sc-if>
-      <div data-lumina="ask-keys" aria-hidden="true" style="display:flex;flex-wrap:wrap;align-items:center;gap:12px;color:#7D7971;font-size:11px"><sc-for list="{{ askKeys }}" as="ak" hint-placeholder-count="3"><span style="display:inline-flex;align-items:center;gap:5px"><span data-kbd="1" style="height:18px;padding:0 5px;border-radius:5px;background:rgba(239,236,230,0.1);display:grid;place-items:center;font-weight:700;color:#B8B3AB">{{ ak.k }}</span>{{ ak.t }}</span></sc-for></div>
+      <sc-if value="{{ askWhyOn }}" hint-placeholder-val="{{ false }}"><span data-lumina="ask-why" role="status" style="color:#B8B3AB;font-size:13px">{{ askWhy }}</span></sc-if>
     </div>
   </sc-if>
 
@@ -1397,7 +1396,7 @@ class Component extends DCLogic {
   static VERB = {keep:'select', maybe:'maybe', cut:'cut'};
   W(m) { return m ? Component.WORD[m] || m : ''; }
   static LV = ['Scenes','Clips','Viewer'];
-  state = {progOn:false,zl:3,skim:null,z1:1,zc:1,zo:{x:0.5,y:0.5},noKeep:false,ready:false,lv:0,gi:0,cur:null,fx:0,nCut:0,cuts:null,pv:true,sel:[],box:null,held:null,dk:null,bk:null,cutsOpen:false,dragN:0,dropOn:null,backHit:false,prop:null,marks:{},dis:{},evHeld:false,evHot:null,undo:[],redo:[],flash:null,step:'import',dbg:typeof window !== 'undefined' && Component.isDebug(location.search, location.hash),cv:typeof window !== 'undefined' && Component.isCanvas(location.search, location.hash),memOn:false,memConfirm:false,ex:{event:'',kw:'maybe',maybes:true,all:false,root:'',rate:true,scenes:false,lut:true,looks:true,openFc:false,trash:false,mem:false,sorted:true},exDone:null,dropHot:false,impMsg:null,imp:null,hv:null,vw:typeof window !== 'undefined' ? window.innerWidth : 1440,vh:typeof window !== 'undefined' ? window.innerHeight : 900};
+  state = {tvs:[],progOn:false,zl:3,skim:null,z1:1,zc:1,zo:{x:0.5,y:0.5},noKeep:false,ready:false,lv:0,gi:0,cur:null,fx:0,nCut:0,cuts:null,pv:true,sel:[],box:null,held:null,dk:null,bk:null,cutsOpen:false,dragN:0,dropOn:null,backHit:false,prop:null,marks:{},dis:{},evHeld:false,evHot:null,undo:[],redo:[],flash:null,step:'import',dbg:typeof window !== 'undefined' && Component.isDebug(location.search, location.hash),cv:typeof window !== 'undefined' && Component.isCanvas(location.search, location.hash),memOn:false,memConfirm:false,ex:{event:'',kw:'maybe',maybes:true,all:false,root:'',rate:true,scenes:false,lut:true,looks:true,openFc:false,trash:false,mem:false,sorted:true},exDone:null,dropHot:false,impMsg:null,imp:null,hv:null,vw:typeof window !== 'undefined' ? window.innerWidth : 1440,vh:typeof window !== 'undefined' ? window.innerHeight : 900};
   mk = {k:'keep',m:'maybe',c:'cut',x:'cut'};
   thumbs = new Component.ThumbCache((src, s) => this.makeBmp(src, s), 128 * 1048576);
   covers = (() => { const v = typeof window !== 'undefined' && window.lumina && window.lumina.video; return v && v.coverGet ? new Component.HostCovers(v, 200e6) : new Component.CoverCache('lumina-skim-covers', 200e6); })();
@@ -1708,7 +1707,11 @@ class Component extends DCLogic {
     // luminaSkimDebug() reports; luminaSkimDebug('panel') also opens the Working memory panel, luminaSkimDebug('off') hides it again, luminaSkimDebug('colour') saves the colour check frames, luminaSkimDebug('heat', 0…3) and luminaSkimDebug('memory', 0…2) pretend the Mac is warm or short of memory.
     window.luminaSkimTruth = {all:() => { const o = {}; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.indexOf(Component.TRUTH) === 0) o[k.slice(Component.TRUTH.length)] = JSON.parse(localStorage.getItem(k)); } } catch (x) {} return o; }};
     // the Reel's canvas ops (SK_OPS), the same seam as Photos' window.luminaCanvas: do / can / preview / ops / run (one ⌘Z) / back / home / state
-    window.luminaCanvas = {do:o => this.skOp(o || {}), can:o => this.skCan(o || {}), preview:o => this.skPreview(o || {}), ops:() => this.skOps(), run:ops => this.skRun(ops), back:() => this.skBack(false), home:() => this.skBack(true), state:() => this.skState()};
+    // On the Sort grid the same seam arranges the clips (the tv* functions): arrange({bands | ids, how, label}) / reset / current, and back / home / state read the views there.
+    window.luminaCanvas = {do:o => this.skOp(o || {}), can:o => this.skCan(o || {}), preview:o => this.skPreview(o || {}), ops:() => this.skOps(), run:ops => this.skRun(ops),
+      arrange:a => this.tvArrange(a || {}), reset:() => this.tvBack(true), current:() => this.tvCurrent(),
+      back:() => this.state.step === 'skim' ? this.tvBack(false) : this.skBack(false), home:() => this.state.step === 'skim' ? this.tvBack(true) : this.skBack(true),
+      state:() => { const s = this.skState(); if (this.state.step !== 'skim') return s; const v = this.tvCurrent(); return {...s, view:v || {kind:'time'}, depth:(this.state.tvs || []).length}; }};
     window.luminaSkimDebug = (what, n) => { if (what === 'track') return this.trDebug(); if (what === 'ask') return {ms:this.tlMs == null ? null : this.tlMs, prev:!!this.tlPrev, say:this.rlAskSay || ''}; if (what === 'band') { const cv = this.rlCv, r = cv && cv.getBoundingClientRect(); const mu = this.rlMu, zs = (this.rlZms || []).slice().sort((a, b) => a - b); return {ov:this.rlOv || 0, tx:this.rlOvTx || 0, gliding:!!this.rlGlide, t0:this.rlT0v || 0, z:this.rlZ || 1, zp95:zs.length ? zs[Math.min(zs.length - 1, Math.floor(zs.length * 0.95))] : null, zn:zs.length, lay:this.rlLay, lane:this.rlLane || 0, L:this.rlSpanL, song:mu ? mu.name : null, bars:mu && mu.beats ? mu.beats.filter((_, i) => i % 4 === 0).map(b => b - (mu.off || 0)).filter(b => b > 0) : [], box:r ? {x:r.left, y:r.top, w:r.width, h:r.height} : null, t:this.rlT || 0, S:(this.rlS || []).map(s => ({id:s.id, a:s.a, b:s.b, at:s.at, len:s.len}))}; } if (what === 'edit') { const a = (this.edMs || []).slice().sort((x, y) => x - y); return {n:a.length, p95:a.length ? a[Math.min(a.length - 1, Math.floor(a.length * 0.95))] : null, max:a.length ? a[a.length - 1] : null, live:!!this.edLive, drag:this.edDrag ? this.edDrag.g : null}; } if (what === 'cut') { this.stmtLoad(); const K = id => this.byId[id] ? this.clipKey(this.byId[id]) : null; return {cur:this.rlLane || 0, lanes:Component.cutOut(this.cutV, K), text:this.stmtText()}; } if (what === 'rangesSet' && n && typeof n === 'object') { this.rangesPut({...n}); return true; } if (what === 'ranges') return this.ranges(); if (what === 'usable') return this.d && this.d.clips ? this.d.clips.map(c => ({id:c.id, name:c.name, dur:c.dur, ...(Component.usable(c) || {in:null, out:null, why:'not measured', kind:null})})) : null; if (what === 'marks') return {...this.state.marks}; if (what === 'takes') return {...this.takesNow(), accidental:this.accidentalIds().map(id => ({id, name:(this.byId[id] || {}).name, why:Component.accidental(this.byId[id])}))}; if (what === 'facts') return this.d && this.d.clips ? this.d.clips.map(c => ({id:c.id, name:c.name, t:c.t, dur:c.dur, fps:c.fps, w:c.w, h:c.h, bytes:c.bytes, col:c.col || null, facts:c.facts || null, px:c._px || null, gap:this.gapBy ? this.gapBy[c.id] : null})) : null; if (what === 'shake') return this.d && this.d.clips ? this.d.clips.map(c => ({name:c.name, motion:(c.facts || {}).motion || null, shake:(c.facts || {}).shake || null})) : null; if (what === 'series') return this.readSeries(this.d && this.d.clips ? this.d.clips[n | 0] : null).then(S => S && S.state === 'ready' ? {...S, samples:Component.serSamples(S)} : S); if (what === 'panel') this.setState({dbg:true, memOn:true}); else if (what === 'off') this.setState({dbg:false, memOn:false}); else if (what === 'colour') this.colourCheck(); else if (what === 'heat') { this.simHeat = Math.max(0, Math.min(3, n | 0)); this.setState(s => ({tick:(s.tick || 0) + 1})); } else if (what === 'memory') { this.simMem = Math.max(0, Math.min(2, n | 0)); this.shed(this.simMem); this.setState(s => ({tick:(s.tick || 0) + 1})); } return {thumbs:this.thumbs.stats(), clips:this.d ? this.d.clips.length : 0, withCover:this.d ? this.d.clips.filter(c => c.frames && c.frames[this.firstIdx()]).length : 0}; };
     this._rs = () => { clearTimeout(this.rsT); this.rsT = setTimeout(() => this.setState({vw:this.vwNow(this.state.phone), vh:window.innerHeight}), 80); }; window.addEventListener('resize', this._rs);
     if (this.phoneSaved()) this.setPhone(true, false);
@@ -1849,7 +1852,7 @@ class Component extends DCLogic {
     const nCut = this.fitCut(d.clips.length); this.userCut = false;
     const lv = {Chapters:0, Takes:1, Clip:2, Frame:3}[this.props.startLevel] || 0;
     this.lastMark = null;
-    this.setState({askView:null, askDone:null, hv:null, ready:true, marks, dis, nCut, cuts:(saved && saved.cuts) || null, pv:true, lv:d.clips.length ? (this.state.cv && lv === 1 ? 0 : lv) : 0, gi:0, cur:d.clips[0] ? d.clips[0].id : null, fx:0, undo:[], redo:[], sel:[], box:null, step:step || ({Open:'import', Skim:'skim', Export:'export'}[this.props.startStep ?? 'Open'] || 'import'), memOn:false, memConfirm:false, exDone:null, prop:null});
+    this.setState({tvs:[], askDone:null, hv:null, ready:true, marks, dis, nCut, cuts:(saved && saved.cuts) || null, pv:true, lv:d.clips.length ? (this.state.cv && lv === 1 ? 0 : lv) : 0, gi:0, cur:d.clips[0] ? d.clips[0].id : null, fx:0, undo:[], redo:[], sel:[], box:null, step:step || ({Open:'import', Skim:'skim', Export:'export'}[this.props.startStep ?? 'Open'] || 'import'), memOn:false, memConfirm:false, exDone:null, prop:null});
   }
   api(name, ...a) { try { const v = window.lumina && window.lumina.video; if (v && v[name]) v[name](...a); } catch (e) {} }
 
@@ -4724,10 +4727,8 @@ class Component extends DCLogic {
   buildGroups(cutIn) {
     const st = this.state, d = this.d, C = d.clips, out = [];
     const cut = cutIn || this.cutSet(); let g0 = null, why = '';
-    // the ask line's "show" (Debug): the Sort grid holds only the clips it named. The breaks stay where the whole shoot has them;
-    // a run keeps the clips shown and one with none is left out. Export and every other step read the whole shoot.
-    let gapS = null, V = st.step === 'skim' && st.askView && st.askView.length ? new Set(st.askView) : null; if (V && !C.some(c => V.has(c.id))) V = null;
-    Component.foldTiles(C.map(c => c.id), cut).forEach(([a, b]) => { const p = a > 0 ? C[a - 1] : null; if (p) { gapS = this.gapBy[p.id] || 0; why = (this.whyBy && this.whyBy[p.id]) || 'gap of ' + this.fmtGap(gapS); } const cl = V ? C.slice(a, b).filter(c => V.has(c.id)) : C.slice(a, b); if (cl.length) out.push({key:'t' + a, clips:cl, why, gapS}); });
+    let gapS = null;
+    Component.foldTiles(C.map(c => c.id), cut).forEach(([a, b]) => { const p = a > 0 ? C[a - 1] : null; if (p) { gapS = this.gapBy[p.id] || 0; why = (this.whyBy && this.whyBy[p.id]) || 'gap of ' + this.fmtGap(gapS); } const cl = C.slice(a, b); if (cl.length) out.push({key:'t' + a, clips:cl, why, gapS}); });
     out.forEach(g => { const a = g.clips[0], e = this.endIso(g.clips[g.clips.length - 1]); g.title = this.hm(a.t) + ' – ' + this.hm(e) + (e.slice(0, 10) !== a.t.slice(0, 10) ? ' next day' : ''); });
     out.forEach((g, i) => {
       g.i = i; g.bytes = g.clips.reduce((s, c) => s + c.bytes, 0);
@@ -4988,7 +4989,7 @@ class Component extends DCLogic {
   // run that fits beside the one before it shares its row (flow, layFlow).
   // Few clips: the tiles grow to fill the screen (zlFit); an explicit zl is a size asked for and stays as it is.
   cvGeo(zl) { const st = this.state, sc = this.sc, g = Component.zlGeo({vw:st.vw, cw:(sc && sc.clientWidth ? sc.clientWidth : st.vw) - Component.tiGut(st.vw), zl:zl != null ? zl : st.zl > 0 ? Component.TI[this.cvTi()][1] : 0}); if (!g.zl) return g;
-    const t = {...g, hh:Component.TI_GAP, flow:true}; return zl != null ? t : Component.zlFit(t, this.cvSecs(), st.scH || (sc && sc.clientHeight) || 0); }
+    const tv = !!this.tvLay(), t = {...g, hh:tv ? Component.TV_HH : Component.TI_GAP, flow:!tv}; return zl != null ? t : Component.zlFit(t, this.cvSecs(), st.scH || (sc && sc.clientHeight) || 0); }
   cvTi() { const t = this.state.ti; return t == null ? Component.TI_DEF : t; }
   cvRub(pz) { const top = Component.TI.length - 1; return Component.rubber(pz, top - this.cvTi(), top); }
   cvG(gi) { const G = this.G || []; return G[gi != null ? gi : (this.gOfAll ? this.gOfAll[this.state.cur] : 0) ?? 0] || null; }
@@ -5121,7 +5122,7 @@ class Component extends DCLogic {
     return {pending:false, notes};
   }
   cvVals(vals, selSet) {
-    const st = this.state, MK = Component.MK, G = this.G, C = this.d.clips, gs = this.gapsSorted || [], geo = this.cvGeo(), zl = geo.zl, secs = this.cvSecs(), cg = this.cvG(), SC = (zl > 0 && this.SC) || G;
+    const st = this.state, MK = Component.MK, G = this.G, C = this.d.clips, gs = this.gapsSorted || [], geo = this.cvGeo(), zl = geo.zl, secs = this.cvSecs(), cg = this.cvG(), SC = (zl > 0 && this.SC) || G, TV = this.cvClips() ? this.tvLay() : null, HL = this.cvClips() ? this.tvHl() : null;
     const L = Component.laySecs({geo, secs, top:Math.max(0, (st.scTop || 0) - 14), h:st.scH || st.vh, cur:cg ? cg.i : null});
     this.fGeo = geo; this.fSecs = secs;
     const nm = c => c.name.replace(/\.\w+$/, ''), ncut = st.nCutUi != null ? st.nCutUi : st.nCut, compact = zl > 0 && zl < 3;
@@ -5142,8 +5143,8 @@ class Component extends DCLogic {
     vals.ft = L.items.filter(it => it.kind === 't').map(it => {
       const g = G[it.g]; if (!g) return null;
       const n = g.clips.length, one = n === 1, c0 = g.clips[0], isCur = !!cg && cg.i === g.i, anySel = g.clips.some(c => selSet.has(c.id)), skI = sk && sk.gi === g.i ? sk.i : null;
-      const gm = st.held ? (st.sel.length ? (anySel ? st.held : null) : (isCur ? st.held : null)) : null;
-      const base = {i:g.i, n, first:c0.id, pcid:c0.id, x:it.x, y:it.y, w:it.w, fold:!one, one, why:one ? '' : g.why || '', bg:anySel ? 'rgba(255,210,122,0.07)' : 'transparent', out:isCur ? '1.5px solid rgba(239,236,230,0.65)' : 'none', ghost:!!gm, ghostT:this.W(gm), ghostC:gm ? MK[gm] : '#B8B3AB',
+      const gm = st.held ? (st.sel.length ? (anySel ? st.held : null) : (isCur ? st.held : null)) : null, hl = !!HL && g.clips.some(c => HL.has(c.id));
+      const base = {i:g.i, n, first:c0.id, pcid:c0.id, x:it.x, y:it.y, w:it.w, fold:!one, one, why:one ? '' : g.why || '', bg:anySel ? 'rgba(255,210,122,0.07)' : hl ? 'rgba(255,210,122,0.06)' : 'transparent', out:isCur ? (hl ? '2.5px solid #FFE9BD' : '1.5px solid rgba(239,236,230,0.65)') : hl ? '2px solid rgba(255,210,122,0.9)' : 'none', hl:hl ? '1' : '0', ghost:!!gm, ghostT:this.W(gm), ghostC:gm ? MK[gm] : '#B8B3AB',
         cell:'', durOn:false, dots:[], dotsOn:false, barOn:false, rgOn:false, segs:[], cnt:[], cntT:'', note:'', noteT:'', noteC:'#9A958D', chips:[], chipNone:'', state:'', stateC:'#9A958D', badgeOn:false, badge:'', markOn:false, mark:'', markC:'', thumb:Component.PH, flt:'none', phName:nm(c0), skOn:false, sk:[], l2:true, l3:false, tH:'24px', rightC:'#9A958D', nmOn:false, gamOn:false, gam:'', gamR:'5px', gamRing:'transparent', aria:nm(c0) + ' · ' + this.hm(c0.t) + (one ? '' : ' · ' + this.plural(n, 'clip'))};
       if (one) {
         const m = st.marks[c0.id] || null, ch = this.chips(c0), t = this.tone(c0, skI != null ? skI : fi), pc0 = compact && this.profChip(c0);   // compact tiles have no chip row: the profile goes on the line
@@ -5170,7 +5171,15 @@ class Component extends DCLogic {
         dotsOn:few, dots:few ? g.clips.map(c => ({c:st.marks[c.id] ? MK[st.marks[c.id]] : 'rgba(239,236,230,0.2)'})) : [], barOn:!few, segs:few ? [] : ['keep', 'maybe', 'cut'].map(m => ({w:(S[m] / n * 100).toFixed(1) + '%', c:MK[m]})),
         cnt, cntT:cnt.map(k => k.t).join(' · '), note, noteT:note, noteC:S.noted ? '#FFD27A' : '#9A958D', ...this.evChip(g.clips)};
     }).filter(Boolean);
-    vals.fh = L.items.filter(it => it.kind === 'h').map(it => {
+    // a view's sections (the ask line, luminaCanvas.arrange): a band over each, its name in his words, what was read, how many and how long; a line across between them
+    vals.fv = !TV ? [] : L.items.filter(it => it.kind === 'h').map(it => {
+      const s = SC[it.s]; if (!s) return null; const ids = s.clips.map(c => c.id), S = Component.foldSum(s.clips.map(c => ({id:c.id, dur:c.dur, bytes:c.bytes, notes:[], pending:false})), st.marks), all = ids.length > 0 && ids.every(id => selSet.has(id));
+      const line = (s.read && s.read !== s.name ? s.read + ' · ' : '') + this.plural(S.n, 'clip') + ' · ' + this.fmtDur(S.dur);
+      return {s:it.s, x:-gut + 8, y:it.y, w:geo.W + gut - 8, h:geo.hh - 12, pad:gut - 8, name:s.name, line, quiet:s.quiet ? '1' : '0', c:s.quiet ? '#9A958D' : '#EFECE6', size:s.quiet ? '17px' : '22px', wt:s.quiet ? 600 : 700,
+        rule:it.s > 0 ? 'inset 0 1px 0 rgba(239,236,230,0.2)' : 'none', bg:all ? 'rgba(255,210,122,0.07)' : 'transparent', tip:s.name + ' · ' + line + ': click to select them, then K M C'};
+    }).filter(Boolean);
+    if (TV) vals.fRodH = 0;
+    vals.fh = TV ? [] : L.items.filter(it => it.kind === 'h').map(it => {
       const s = SC[it.s]; if (!s) return null; const ids = s.clips.map(c => c.id), S = Component.foldSum(s.clips.map(c => ({id:c.id, dur:c.dur, bytes:c.bytes, notes:[], pending:false})), st.marks);
       const lab = Component.tiLabel(s.clips[0].t, iv, it.s > 0 && SC[it.s - 1] ? SC[it.s - 1].clips[0].t : null), allM = ['keep', 'maybe', 'cut'].find(m => S[m] === S.n) || null;
       const all = ids.length > 0 && ids.every(id => selSet.has(id)), when = lab.time ? (lab.date ? lab.date + ' ' : '') + lab.time : lab.date;
@@ -5190,20 +5199,133 @@ class Component extends DCLogic {
     add('space', 'preview');
     return {lead:(one ? nm : g.title), list:out};
   }
+  // ——— Temporary views: the fluid canvas on the Sort grid (the ask line and window.luminaCanvas.arrange; the rules are those of Photos,
+  // docs/ask-canvas/SPEC.md). A view arranges the clips and never hides one: sections under bands ('split': what was asked
+  // on top, the rest below a line; 'rank': in an order; 'group': one band per kind), or the grid as it is with the clips
+  // asked for outlined ('mark', ⌘↓ ⌘↑ between them). Tiles keep their times, the keys work in the view's order, a mark made
+  // there is a real mark. Views stack (state.tvs): esc steps back one, ⇧esc is the time grid again. A view is not an undo step.
+  static TV_HH = 58;
+  // The tiles glide to their new places (FLIP on the settle spring of lumina-motion.js; Reduce Motion: at once). false: at once.
+  static TV_MOTION = true;
+  // tvSecs: sections over the clips that are there now (all: every clip id in capture order). Each clip once, in the first
+  // section that names it; a clip no section names (one read in since) joins "the rest"; a section left empty goes.
+  static tvSecs(secs, all) {
+    const known = new Set(all), seen = new Set(), out = [];
+    (secs || []).forEach(x => { const ids = (x.ids || []).filter(id => known.has(id) && !seen.has(id)); ids.forEach(id => seen.add(id)); out.push({...x, ids}); });
+    const miss = all.filter(id => !seen.has(id));
+    if (miss.length) { const r = out.find(x => x.rest), R = new Set((r ? r.ids : []).concat(miss)), ids = all.filter(id => R.has(id)); if (r) r.ids = ids; else out.push({name:'the rest', ids, quiet:true, rest:true}); }
+    return out.filter(x => x.ids.length);
+  }
+  // tvStep: one view. a.bands [{name, ids, quiet, read}] top to bottom, a.how 'split' | 'rank' | 'group' | 'mark', a.label
+  // (his words), a.note. found: the clips the view is about, which is what "those" means in the next ask; null when it is
+  // about every clip. null when no band names a clip that is there.
+  static tvStep(a, all) {
+    a = a || {}; const known = new Set(all), how = ['split', 'rank', 'group', 'mark'].includes(a.how) ? a.how : 'split', label = String(a.label || ''), note = String(a.note || ''), B = (a.bands || []).filter(Boolean);
+    if (how === 'mark') { const seen = new Set(), hl = []; B.forEach(b => (b.ids || []).forEach(id => { if (known.has(id) && !seen.has(id)) { seen.add(id); hl.push(id); } })); return hl.length ? {how, label, note, secs:null, hl, found:hl.slice()} : null; }
+    const seen = new Set();
+    const mine = B.map(b => ({name:String(b.name == null ? '' : b.name), read:b.read ? String(b.read) : '', ids:(b.ids || []).filter(id => known.has(id) && !seen.has(id) && (seen.add(id), true)), quiet:!!b.quiet, rest:false})).filter(x => x.ids.length);
+    if (!mine.length) return null;
+    const secs = Component.tvSecs(mine, all), about = mine.filter(x => !x.quiet).flatMap(x => x.ids);
+    return {how, label, note, secs, hl:[], found:about.length && about.length < all.length ? about : null};
+  }
+  // tvRule: on top or outlined, when the words did not say (cvRule in Photos): 2 none found: nothing; 3 no more than a
+  // screen of them: outlined; 4 nearly every clip (85 %): outlined; 5 all over the place (at least 60 % of the runs on the
+  // time axis hold one, none more than a quarter of its run): outlined; 6 else on top. ids: the clips found, N: how many
+  // clips there are, runs: the time runs as lists of ids, screen: how many tiles a screen holds.
+  static tvRule(ids, N, runs, screen) {
+    const n = (ids || []).length; if (!n) return {kind:'none', rule:2}; if (n <= Math.max(1, screen || 0)) return {kind:'mark', rule:3}; if (N && n >= 0.85 * N) return {kind:'mark', rule:4};
+    const S = new Set(ids), R = runs || [], hit = R.filter(r => r.some(id => S.has(id)));
+    if (R.length >= 3 && hit.length >= 0.6 * R.length && hit.every(r => r.filter(id => S.has(id)).length <= 0.25 * r.length)) return {kind:'mark', rule:5};
+    return {kind:'split', rule:6};
+  }
+  // tvTurn: a view the other way round. An order is reversed inside its band; groups come in the reverse order; the rest stays last.
+  static tvTurn(v) {
+    if (!v || !v.secs) return null; const rest = v.secs.filter(x => x.rest), own = v.secs.filter(x => !x.rest);
+    return {...v, turned:!v.turned, secs:(v.how === 'group' ? own.slice().reverse() : own.map(x => ({...x, ids:x.ids.slice().reverse()}))).concat(rest)};
+  }
+  tvTop() { const S = this.state.tvs; return S && S.length ? S[S.length - 1] : null; }
+  // the sections the grid is in: the newest view that has any (an outlined view leaves the grid under it as it is)
+  tvLay() { const st = this.state, S = st.tvs; if (!S || !S.length || st.step !== 'skim') return null; for (let i = S.length - 1; i >= 0; i--) if (S[i].secs) return S[i]; return null; }
+  tvHl() { const t = this.state.step === 'skim' ? this.tvTop() : null; if (!t || t.how !== 'mark') return null; if (!t._hl) Object.defineProperty(t, '_hl', {value:new Set(t.hl)}); return t._hl; }
+  // how many tiles a screen of the grid holds
+  tvScreen() { const geo = this.fGeo || this.cvGeo(), h = this.state.scH || (this.sc && this.sc.clientHeight) || 700; return Math.max(4, (geo.cols || 4) * Math.max(1, Math.floor(h / (geo.pitch || 200)))); }
+  // The views as they are now. o.cur: where the cursor goes; o.top: the grid starts at its top; o.patch: state set with them.
+  // Tiles on the screen before and after glide from their old places.
+  tvSet(tvs, o) {
+    o = o || {}; const st = this.state, flip = Component.TV_MOTION && this.cvClips() ? this.cvRects() : null, patch = {tvs, sel:[], box:null, skim:null, ...(o.patch || {})};
+    if (st.step === 'skim' && (!st.cv || st.lv !== 0 || !(st.zl > 0))) Object.assign(patch, {cv:true, lv:0, zl:st.zl > 0 ? st.zl : Component.ZL_DEF});
+    if (o.cur != null && this.byId && this.byId[o.cur]) patch.cur = o.cur;
+    this.kbAt = Date.now(); this.anchor = null; this.wantScroll = o.top ? ['@top', 0] : ['@cur'];
+    this.setState(patch, () => this.tvLand(flip));
+  }
+  tvLand(flip) {
+    const M = typeof window !== 'undefined' && window.LuminaMotion, sc = this.sc; if (!flip || !flip.size || !M || !M.move || !sc) return; const vh = window.innerHeight || 900;
+    sc.querySelectorAll('[data-gi][data-first]').forEach(el => { const o = flip.get(el.getAttribute('data-first')); if (!o) return; const n = el.getBoundingClientRect(), dx = o.left - n.left, dy = o.top - n.top;
+      if (Math.abs(dx) + Math.abs(dy) < 1 || Math.abs(dy) > vh * 1.5) return; try { M.move(el, dx, dy, {spring:'settle'}); } catch (x) {} });
+  }
+  // arrange (window.luminaCanvas.arrange, and what the ask line calls): a.bands [{name, ids, quiet}] or a.ids (one band,
+  // named a.label), a.how ('split' | 'rank' | 'group' | 'mark'; a.hl and a.split say mark and split as in Photos; none:
+  // tvRule decides for one band, several are groups). Returns {ok, kind, n} and, with o.patch, sets that state with the view.
+  tvArrange(a, o) {
+    const st = this.state, d = this.d; if (st.step !== 'skim' || !d || !d.clips || !d.clips.length) return {ok:false, why:'not on the Sort grid'};
+    const all = d.clips.map(c => c.id), known = new Set(all), label = String(a.label || a.name || '');
+    const B = Array.isArray(a.bands) && a.bands.length ? a.bands.filter(Boolean) : Array.isArray(a.ids) ? [{name:label || 'these', ids:a.ids}] : [];
+    const ids = [...new Set(B.filter(b => !b.quiet).flatMap(b => b.ids || []).filter(id => known.has(id)))];
+    let how = a.how || (a.hl ? 'mark' : a.split ? 'split' : null), rule = how ? 1 : null;
+    if (!how) { if (B.filter(b => !b.quiet).length > 1) how = 'group'; else { const r = Component.tvRule(ids, all.length, this.runs || [], this.tvScreen()); how = r.kind; rule = r.rule; } }
+    const step = how === 'none' ? null : Component.tvStep({bands:B, how, label, note:a.note}, all); if (!step) return {ok:false, n:0, kind:'none', rule};
+    const S = st.tvs || [], fl = this.flat || [], H = new Set(step.hl), i0 = Math.max(0, fl.indexOf(st.cur));
+    // the cursor: on the first clip of the first band; outlined, it stays if it is on one, else the next one on (the first when none is)
+    const cur = step.secs ? step.secs[0].ids[0] : H.has(st.cur) ? st.cur : fl.slice(i0).find(id => H.has(id)) || fl.find(id => H.has(id)) || step.hl[0];
+    this.tvSet([...S, step].slice(-8), {cur, top:!!step.secs, patch:o && o.patch ? o.patch(step) : null});
+    return {ok:true, kind:step.how, n:ids.length, rule};
+  }
+  // esc: one view back; ⇧esc (home): the time grid. The cursor stays on its clip.
+  tvBack(home) {
+    const S = this.state.tvs || []; if (!S.length || this.state.step !== 'skim') return false; const next = home ? [] : S.slice(0, -1), to = next[next.length - 1];
+    this.tvSet(next); this.flash(to ? 'back to “' + (to.label || 'the view before') + '”' : 'in time order', 1400); return true;
+  }
+  // the view the other way round (the ask line's "flip it")
+  tvFlip() { const S = this.state.tvs || [], i = S.map(v => !!v.secs).lastIndexOf(true), t = i < 0 ? null : Component.tvTurn(S[i]); if (!t) return false; const next = S.slice(); next[i] = t; this.tvSet(next, {top:true, cur:t.secs[0].ids[0]}); return true; }
+  // ⌘↓ ⌘↑ in an outlined view: the next and the last outlined clip
+  tvJump(d) {
+    const H = this.tvHl(); if (!H) return false; const fl = this.flat || [], L = fl.filter(id => H.has(id)), i0 = fl.indexOf(this.state.cur);
+    for (let i = i0 + d; i >= 0 && i < fl.length; i += d) if (H.has(fl[i])) { this.kbAt = Date.now(); this.goClip(fl[i]); this.flash((L.indexOf(fl[i]) + 1) + ' of ' + L.length + ' outlined', 1400); return true; }
+    this.flash(d > 0 ? 'the last outlined clip' : 'the first outlined clip', 1400); return true;
+  }
+  // what is on the grid, for window.luminaCanvas.current(): null on the time grid
+  tvCurrent() {
+    const st = this.state, t = st.step === 'skim' ? this.tvTop() : null; if (!t) return null; const lay = this.tvLay(), all = this.d ? this.d.clips.map(c => c.id) : [];
+    return {kind:t.how, label:t.label, note:t.note, depth:st.tvs.length, hl:t.how === 'mark' ? t.hl.slice() : [], found:t.found ? t.found.slice() : null,
+      bands:lay ? Component.tvSecs(lay.secs, all).map(x => ({name:x.name, read:x.read || '', n:x.ids.length, ids:x.ids.slice(), quiet:!!x.quiet, rest:!!x.rest})) : [], order:(this.flat || []).slice()};
+  }
   index() {
-    this.G = this.buildGroups(); this.flat = []; this.gOf = {};
+    const C = this.d.clips; this.G = this.buildGroups(); this.SC = null; this.scOf = null; this.runOf = null; this.runs = null;
+    // the one grid: runs of clips that start in the same interval of capture time (state.ti on Component.TI)
+    if (this.cvClips()) {
+      const ts = C.map(c => Component.tiSec(c.t)), T = this.buildGroups(new Set(Component.tiCuts(ts, Component.TI[this.cvTi()][0]).map(i => C[i].id)));
+      this.runOf = {}; T.forEach(x => x.clips.forEach(c => { this.runOf[c.id] = x.i; })); this.runs = T.map(x => x.clips.map(c => c.id));
+      // a view: its sections in place of the runs, one tile per clip in its order
+      const tv = this.tvLay(), V = tv ? Component.tvSecs(tv.secs, C.map(c => c.id)) : null, by = this.byId || {};
+      if (V && V.length) {
+        this.SC = V.map((x, i) => { const cl = x.ids.map(id => by[id]).filter(Boolean); return {key:'v' + i, i, clips:cl, vis:cl, why:'', gapS:null, title:x.name, name:x.name, read:x.read || '', quiet:!!x.quiet, rest:!!x.rest, bytes:cl.reduce((n, c) => n + c.bytes, 0)}; });
+        this.G = this.SC.flatMap(x => x.clips).map((c, i) => ({key:'c' + c.id, i, clips:[c], vis:[c], why:'', gapS:null, title:this.hm(c.t), bytes:c.bytes}));
+      } else this.SC = T;
+      this.scOf = {}; this.SC.forEach(x => x.clips.forEach(c => { this.scOf[c.id] = x.i; }));
+    }
+    this.flat = []; this.gOf = {};
     this.G.forEach(g => g.vis.forEach(c => { this.gOf[c.id] = g.i; this.flat.push(c.id); }));
     this.gOfAll = {}; this.G.forEach(g => g.clips.forEach(c => this.gOfAll[c.id] = g.i));
-    // the one grid: runs of clips that start in the same interval of capture time (state.ti on Component.TI)
-    if (this.cvClips()) { const C = this.d.clips, ts = C.map(c => Component.tiSec(c.t)); this.SC = this.buildGroups(new Set(Component.tiCuts(ts, Component.TI[this.cvTi()][0]).map(i => C[i].id))); this.scOf = {}; this.SC.forEach(s => s.clips.forEach(c => this.scOf[c.id] = s.i)); }
-    else { this.SC = null; this.scOf = null; }
   }
 
-  // ——— The ask line (Debug only). A phrase says which clips and what to do: "soft, then cut", "shaky day 2 maybe", "over 30s".
-  // It is here only when the host sets window.luminaAsk and serves lumina-ask.js (Debug builds; Release and the web preview do
-  // neither, so they load no script and show no line). The reading is LuminaAsk.surface('skim'): this page gives it plain clip
-  // records and applies the plan it gets back. A phrase that names clips and no mark selects them (K M C then mark them);
-  // one with a mark is a single undo step over every clip it changed. Every word it says back is a measure.
+  // ——— The ask line (Debug only). He types anything: "the soft ones", "cut the shaky stuff from day 2", "longest first",
+  // "by day", "kept vs cut", "how many are vertical?", "the dog". It is here only when the host sets window.luminaAsk and
+  // serves lumina-ask.js (Debug builds; Release and the web preview do neither, so they load no script and show no line).
+  // The reading is LuminaAsk.surface('skim').loose: this page gives it plain clip records and does what comes back.
+  // The rules are Photos' (owner, 2026-12-03 / 04): the line holds only his keystrokes (nothing is completed, offered or
+  // painted; tab does nothing); it never asks back or refuses, what it could not do it says in a few words; after ⏎ the line
+  // is put away with his words kept as he typed them beside a few words on what was done; no ask hides a clip (what was
+  // asked goes on top with the rest below a line, or is outlined in place: the tv* views); a mark is one undo step.
   askLoad() { try { if (!window.luminaAsk || window.LuminaAsk || this._askL) return; this._askL = true; const sc = document.createElement('script'); sc.src = './lumina-ask.js'; sc.onload = () => this.setState(x => ({tick:(x.tick || 0) + 1})); document.body.appendChild(sc); } catch (e) {} }
   askApi() { const L = typeof window !== 'undefined' && window.LuminaAsk; return L && L.surface ? L.surface('skim') : null; }
   // askItems: the page's clips as the records the line reads (Tests/web/skim-ask.test.mjs reads this and marksStep out of the page).
@@ -5211,73 +5333,60 @@ class Component extends DCLogic {
   // map (the clip's place in its take group, GROUPING.md 4; false on its own); accidental: the bin's word, false once measured and not.
   static askItems(clips, marks, gOf, by) {
     return clips.map(c => { const f = c.facts || {}, ok = f.state === 'ready', p = c.profile || {}, t = Date.parse(c.t), acc = Component.accidental(c), T = by && by[c.id];
-      return {id:c.id, accidental:acc != null ? acc : ok ? false : null, take:T ? {k:T.k, n:T.n, best:!!T.best} : false, date:isFinite(t) ? t : null, mark:(marks && marks[c.id]) || null, dur:c.dur == null ? null : c.dur, fps:c.fps || null, w:c.w || null, h:c.h || null, tall:c.w && c.h ? c.h > c.w : null,
+      return {id:c.id, accidental:acc != null ? acc : ok ? false : null, take:T ? {k:T.k, n:T.n, best:!!T.best} : false, date:isFinite(t) ? t : null, mark:(marks && marks[c.id]) || null, dur:c.dur == null ? null : c.dur, bytes:c.bytes == null ? null : c.bytes, fps:c.fps || null, w:c.w || null, h:c.h || null, tall:c.w && c.h ? c.h > c.w : null,
         gamma:p.gamma == null ? null : p.gamma, measured:ok ? true : null, sharp:ok && f.sharp != null ? f.sharp : null, ev:ok && f.ev != null ? f.ev : null, crush:ok && f.crush != null ? f.crush : null,
         motion:ok && f.shake ? (f.motion ? 'shake' : null) : null, shake:ok && f.shake ? f.shake.clip : null, pan:ok && f.shake ? f.shake.pan : null, bump:ok && f.bump != null, bumpAt:ok && f.bump != null && f.idx && f.idx[f.bump] != null && c.fps ? Math.round(f.idx[f.bump] / c.fps * 100) / 100 : null, series:c.series && c.series.state === 'ready' ? Component.serSamples(c.series) : null, chapter:gOf && gOf[c.id] != null ? gOf[c.id] : null}; });
   }
   // marksStep: the marks after a step over clips that end on different marks is redone (back false) or undone (back true).
   static marksStep(marks, step, back) { const out = {...marks}, to = back ? step.prev : step.next; step.ids.forEach(id => { const v = to[id]; if (v) out[id] = v; else delete out[id]; }); return out; }
   askRef = el => { this.askEl = el; };
-  askPtRef = el => { this.askPt = el; };
-  askType = e => this.askSet(e.target.value);
-  askScroll = e => { if (this.askPt) this.askPt.scrollLeft = e.target.scrollLeft; };
-  askFocus() { setTimeout(() => { try { if (this.askEl) this.askEl.focus(); } catch (e) {} }, 0); }
-  askSet(q, hi) { this.setState({ask:{q:String(q), why:'', hi:hi == null ? null : hi}}); }
+  // the field: a paste's line breaks become spaces; it grows to three lines and no further
+  askType = e => { const v = String(e.target.value).replace(/\s*[\r\n]+\s*/g, ' '); this.askSet(v); };
+  askFit = () => { const el = this.askEl; if (!el || !el.style) return; el.style.height = '28px'; const h = el.scrollHeight; if (h > 30) el.style.height = Math.min(84, h) + 'px'; };
+  askFocus() { setTimeout(() => { try { if (this.askEl) { this.askEl.focus(); this.askFit(); } } catch (e) {} }, 0); }
+  askSet(q, hi) { this.setState({ask:{q:String(q), why:'', hi:hi == null ? null : hi}}, this.askFit); }
   // The line rests as a pill in the key bar (ask null, or ask.min: put away with its text kept). / , ⌘K or a click on the
   // pill opens the card; esc clears the text, esc on the empty line closes it; a click elsewhere puts it away.
   askOpen() { const a = this.state.ask; if (!a || a.min) this.setState({ask:{q:a ? a.q : '', why:''}}); this.askFocus(); }
-  askShut() { this._askM = null; this.setState({ask:null}); try { if (this.askEl) this.askEl.blur(); } catch (e) {} }
+  askShut() { this._askM = null; this._askF = null; this.setState({ask:null}); try { if (this.askEl) this.askEl.blur(); } catch (e) {} }
   askAway() { const a = this.state.ask; if (!a || a.min) return; if (!a.q.trim()) return this.askShut(); try { if (this.askEl) this.askEl.blur(); } catch (e) {} this.setState({ask:{q:a.q, why:'', min:true}}); }
   askDown(e) { const a = this.state.ask; if (!a || a.min) return; const t = e.target; if (t && t.closest && t.closest('[data-lumina="ask"],[data-lumina="ask-rest"]')) return; this.askAway(); }
   // What was asked in this shoot, oldest first: 30 phrases a shoot, 40 shoots, by the shoot's name, kept in this browser's
-  // own storage (nothing leaves it). ↑ on the empty line walks it; the empty line leads with the newest three.
+  // own storage (nothing leaves it). ↑ on the empty line walks it.
   askHKey() { const s = this.d && this.d.shoot; return s ? String(s.key || s.base || s.name || '') : ''; }
   askHAll() { if (!this._askH) { let H = null; try { H = JSON.parse(localStorage.getItem('lumina-ask-history:skim') || '{}'); } catch (e) {} this._askH = H && typeof H === 'object' && !Array.isArray(H) ? H : {}; } return this._askH; }
   askHist() { const L = this.askHAll()[this.askHKey()]; return Array.isArray(L) ? L.filter(x => typeof x === 'string') : []; }
   askHAdd(q) { if (!q) return; const A = this.askHAll(), k = this.askHKey(), L = this.askHist().filter(x => x !== q); L.push(q); delete A[k]; A[k] = L.slice(-30); const ks = Object.keys(A); if (ks.length > 40) delete A[ks[0]]; this._askHV = (this._askHV || 0) + 1; try { localStorage.setItem('lumina-ask-history:skim', JSON.stringify(A)); } catch (e) {} }
-  // askStarts: where an empty line may start, from what a shoot holds (the page offers those that name some clips, not all).
+  // askStarts: asks a shoot may answer, from what it holds; the resting line shows the first that names some clips, not all.
   static askStarts(ctx, items) { const out = []; if (ctx.days > 1) (ctx.dayHas || []).slice(0, 3).forEach(d => out.push('day ' + d)); if (items.some(it => it.mark)) out.push('undecided', 'kept'); return out.concat(['accidental', 'best take', 'soft', 'dark', 'crushed', 'slow motion', 'vertical', 'long takes', 'short']); }
-  // What the line reads over: the clips as plain records, what the shoot offers, and run(phrase), the reading.
-  // A narrowed grid is where a phrase looks ("everything" is the whole shoot again); a mark or a look with no one named is for
-  // the clips selected, else for the clips the grid shows. Motion is not measured on this page, so the line says so (noMotion).
+  // What the line reads over: the clips as plain records, what the shoot offers, and read(phrase), the loose reading.
+  // "those", "them" and "the rest" are about the clips the view on the grid found; a mark with no one named is for the
+  // clips selected, else for those, else for the clip the cursor is on. Motion is not measured on this page (noMotion).
   askEnv() {
-    const A = this.askApi(), st = this.state, d = this.d; if (!A || !d || !d.clips) return null;
-    const TK = this.takesNow(), key = [st.cur, st.sel.join(','), d.clips.length, d.clips.reduce((n, c) => n + (c.facts && c.facts.state === 'ready' ? 1 : 0), 0), this._serTick || 0, TK.key || ''].join('\n'), E0 = this._askE;
-    if (E0 && E0.key === key && E0.marks === st.marks && E0.view === st.askView && E0.d === d) return E0;
-    const gOf = this.gOfAll || {}, items = Component.askItems(d.clips, st.marks, gOf, TK.by), V = st.askView && st.askView.length ? new Set(st.askView) : null, pool = V ? items.filter(it => V.has(it.id)) : items;
+    const A = this.askApi(), st = this.state, d = this.d; if (!A || !A.loose || !d || !d.clips) return null;
+    const TK = this.takesNow(), key = [st.cur, st.sel.join(','), d.clips.length, d.clips.reduce((n, c) => n + (c.facts && c.facts.state === 'ready' ? 1 : 0), 0), this._serTick || 0, TK.key || '', this.cvTi()].join('\n'), E0 = this._askE;
+    if (E0 && E0.key === key && E0.marks === st.marks && E0.view === st.tvs && E0.d === d) return E0;
+    const gOf = this.runOf || this.gOfAll || {}, items = Component.askItems(d.clips, st.marks, gOf, TK.by), T = this.tvTop(), found = T && T.found && T.found.length ? new Set(T.found) : null;
     const ctx = A.context(items, {rate:(d.shoot && d.shoot.rate) || null, cursor:{chapter:st.cur != null && gOf[st.cur] != null ? gOf[st.cur] : null}, selection:new Set(st.sel), noMotion:!items.some(it => it.pan != null)});
-    const ctxSel = st.sel.length ? {...ctx, view:new Set(st.sel)} : null, ctxView = V ? {...ctx, view:V} : null;
-    const all = c => c.Ps.some(P => P.st.scope.some(x => x.k === 'where' && x.v === 'all' && !x.not));
-    const run = t => { let c = A.chain(t, pool, ctx); if (V && all(c)) c = A.chain(t, items, ctx);
-      if (!c.plan.ok && /^which clips\?/.test(c.plan.why || '')) { if (ctxSel) c = A.chain(t, items, ctxSel); else if (ctxView) c = A.chain(t, pool, ctxView); } return c; };
-    return this._askE = {key, marks:st.marks, view:st.askView, d, A, items, pool, ctx, run};
+    const read = q => A.loose(q, items, ctx, {view:found, cur:st.cur});
+    return this._askE = {key, marks:st.marks, view:st.tvs, d, A, items, pool:items, ctx, read};
   }
+  // the reading of what is on the line as he types: it only feeds the quiet count beside it
   askCalc() {
-    const st = this.state, a = st.ask, E = this.askEnv(); if (!E || !a) return null;
-    const key = [a.q, this._askHV || 0, this.askHKey()].join('\n'); if (this._askC && this._askC.E === E && this._askC.key === key) return this._askC.v;
-    const {A, items, pool, ctx, run} = E, q = a.q, c = run(q), comp = A.complete(c.parts[c.parts.length - 1], ctx), multi = c.parts.length > 1;
-    // the next words it would take, each with how many clips the phrase would then name or change; a word that would name none is not offered
-    const cnt = (to, whole) => { let n = null; try { const c2 = run(to); if (c2.plan.ok) n = c2.plan.n; else if (whole) n = 0; else if (c2.st && !c2.st.unknown.length) { const r = A.resolve(c2.st, pool, ctx).steps; if (r.length) n = r[r.length - 1].n; } } catch (e) {} return n; };
-    const nb = q.slice(0, q.length - comp.tail.length), sep = q && !/\s$/.test(q) && !comp.tail ? ' ' : ''; let nx;
-    if (q.trim()) nx = comp.list.slice(0, 5).map(w => { const to = nb + sep + w + ' '; return {w, n:cnt(to), to, kind:'word'}; }).filter(x => x.n !== 0);
-    else {   // an empty line: up to three phrases asked before in this shoot (newest first), then where to start
-      const N = pool.length, seen = {}, rec = [], st0 = [], add = (arr, w, kind) => { const k = String(w).toLowerCase(); if (seen[k]) return; const n = cnt(w + ' ', kind !== 'word'); if (kind === 'word' ? n === 0 : !(n > 0)) return; if (kind !== 'recent' && n === N) return; seen[k] = 1; arr.push({w, n, to:w + ' ', kind}); };
-      this.askHist().slice().reverse().forEach(w => { if (rec.length < 3) add(rec, w, 'recent'); });
-      Component.askStarts(ctx, pool).forEach(w => { if (st0.length < 5) add(st0, w, 'start'); }); comp.list.forEach(w => { if (rec.length + st0.length < 3) add(st0, w, 'word'); });
-      nx = rec.concat(st0).slice(0, 6);
-    }
-    // each word with how it was read; "then" and the like between steps are joins, not words left unread
-    let paint = null; try { paint = A.paint(q, ctx); } catch (e) {} if (!paint) paint = q ? [{s:q, k:'plain'}] : [];
-    const unk = new Set(c.Ps.flatMap(P => P.st.unknown)); paint = paint.map(x => x.k === 'unknown' && multi && !unk.has(x.s.toLowerCase().replace(/[,;.!?]+$/, '')) ? {s:x.s, k:'fill'} : x);
-    // a word it can't read: the nearest word it does read is offered with what the phrase would then name; never taken for you
-    let near = null; if (!c.plan.ok && unk.size) try { const s = A.suggest(q, ctx); if (s && s.to) { const c2 = run(s.q + ' '); near = {q:s.q + ' ', word:s.word, to:s.to, n:c2.plan.ok ? c2.plan.n : null}; } } catch (e) {}
-    // each step as it was read (the crumbs); out(i) is the phrase without step i
-    const steps = (c.steps || []).map((x, i) => ({i, say:x.say, n:x.n})).filter(x => x.say && x.say !== '…'), out = i => c.parts.filter((_, j) => j !== i).map(t => t.trim()).filter(Boolean).join(', then ');
-    const v = {plan:c.plan, st:c.st, multi, steps, out, note:q.trim() && c.st ? A.glimpse(c.st, pool, ctx) : '', comp, nx, paint, near};
-    this._askC = {E, key, v}; return v;
+    const a = this.state.ask, E = this.askEnv(); if (!E || !a) return null; const C0 = this._askC; if (C0 && C0.E === E && C0.q === a.q) return C0.v;
+    let R = null; if (a.q.trim()) try { R = E.read(a.q); } catch (e) {}
+    const v = {R}; this._askC = {E, q:a.q, v}; return v;
   }
-  // ⏎ (or a next-step chip, which passes its own phrase): the plan's ops, applied. Marks and looks are one undo step; "show"
-  // narrows the grid; "select" selects. What was applied stays as a chip in the bar while it is the last thing done.
+  askLive(R) {
+    if (!R) return ''; if (R.kind === 'marks') { const n = R.plan && R.plan.n; return n > 0 ? this.plural(n, 'clip') : ''; }
+    if (R.kind === 'view') return R.how === 'rank' || R.how === 'group' ? R.note || '' : R.n > 0 ? this.plural(R.n, 'clip') : ''; return '';
+  }
+  // the resting line's words: one ask this shoot can answer, else "type anything"
+  askHint() {
+    const E = this.askEnv(); if (!E) return 'type anything'; const k = E.d.clips.length + ':' + E.items.reduce((n, it) => n + (it.measured ? 1 : 0), 0) + ':' + (E.ctx.days || 0), H = this._askHn; if (H && H.d === E.d && H.k === k) return H.h;
+    let h = 'type anything'; try { const N = E.items.length; for (const w of Component.askStarts(E.ctx, E.items)) { const R = E.read(w); if (R && R.kind === 'view' && R.n > 0 && R.n < N) { h = w; break; } } } catch (e) {}
+    this._askHn = {d:E.d, k, h}; return h;
+  }
   // The clips a phrase asks a measured part of ("the sharp parts", "after the jump") that have not been measured along yet.
   askNeed(ch, E) {
     const sts = (ch.Ps || []).map(P => P.st).concat(ch.st ? [ch.st] : []), out = new Map(), meas = c => c.k === 'span' && !c.not && (c.v.how === 'where' || (c.v.how === 'bump' && c.v.what === 'jump'));
@@ -5286,101 +5395,129 @@ class Component extends DCLogic {
       ids.forEach(id => { const c = this.byId && this.byId[id]; if (c && c._file && c.dur > 0 && !(c.series && (c.series.state === 'ready' || c.series.state === 'unreliable'))) out.set(id, c); }); });
     return [...out.values()];
   }
-  // Measure along those clips, one at a time, saying how far it is; then the phrase again. Over about two minutes of measuring it asks first.
-  askMeasure(need, q, q0, fail) {
+  // Measure along those clips, one at a time, saying how far it is; then the phrase again. Over about two minutes of
+  // measuring it waits for a second ⏎. esc stops it.
+  askMeasure(need, q) {
     if (this._askM) return; const mom = need.reduce((n, c) => n + Component.serTimes(c.dur).length, 0), min = Math.max(1, Math.round(mom * 0.25 / 60)), cl = this.plural(need.length, 'clip');
-    if (mom > 480 && this._askMok !== q) { this._askMok = q; return fail(cl + ' to measure along, about ' + min + ' min: say fewer (selected, kept, day 2), or ⏎ again to measure these'); }
-    const tok = this._askM = {}, say = why => q0 != null ? this.flash(why, 60000) : this.setState(s => s.ask ? {ask:{...s.ask, sim:false, why}} : null);
+    const say = why => { if (this.state.ask && !this.state.ask.min) this.setState(s => s.ask ? {ask:{...s.ask, why}} : null); else this.flash(why, 60000); };
+    if (mom > 480 && this._askMok !== q) { this._askMok = q; return say(cl + ' to measure along first, about ' + min + ' min · ⏎ again starts it'); }
+    const tok = this._askM = {};
     (async () => { let i = 0;
       for (const c of need) { if (this._askM !== tok) return; say('measuring along ' + cl + ' · ' + (++i) + ' of ' + need.length + ' · esc stops'); try { await this.readSeries(c); } catch (e) {} }
       if (this._askM !== tok) return; this._askM = null; this._askMok = null; this._serTick = (this._serTick || 0) + 1;
       const left = this.d && this.d.clips ? need.filter(c => !(c.series && c.series.state === 'ready')).length : need.length;
-      if (left === need.length) return say('could not measure along ' + (left === 1 ? 'that clip' : 'those clips'));
-      if (q0 != null || (this.state.ask && this.state.ask.q.trim() === q)) this.askGo(q0);
+      if (left === need.length) return this.askEnd(q, {note:'could not measure along ' + (left === 1 ? 'that clip' : 'those clips') + ' · nothing changed'});
+      this.askGo(q);
     })();
   }
+  // ⏎: the reading, done. Marks, parts and looks are one undo step; a view arranges the grid; words it has no measure for go
+  // to the moment search. It never asks back: the line is put away, and what was done (or could not be) is said beside his words.
   askGo(q0) {
-    const st = this.state, E = this.askEnv(), d = this.d; if (!E) return; const a = q0 != null ? {q:q0, why:''} : st.ask; if (!a) return;
-    const q = a.q.trim(); if (!q) return; const ch = q0 != null ? E.run(q + ' ') : this.askCalc(); if (!ch) return;
-    const p = ch.plan, fail = why => q0 != null ? this.flash(why, 3200) : this.setState({ask:{...a, sim:false, why}});
-    { const need = this.askNeed(ch, E); if (need.length) return this.askMeasure(need, q, q0, fail); }   // a part that is measured ("the sharp parts") is asked of clips not measured along yet: measure those first, then this again
-    if (!p.ok) return fail(p.why || 'nothing to do');
-    const M = p.ops.filter(o => o.op === 'markAs'), L = p.ops.filter(o => o.op === 'lookBy'), S = p.ops.find(o => o.op === 'select'), N = p.ops.find(o => o.op === 'narrow');
-    const parts = [], patch = {sel:[], box:null, ask:null}; let lk = null, rg = null;
-    const R = p.ops.filter(o => o.op === 'range');
-    if (R.length) { const m0 = this.ranges(), m = {...m0}, ids = [...new Set(R.flatMap(o => o.parts.map(x => x.id)))], prev = {}, next = {}; ids.forEach(id => { prev[id] = m0[id] || null; });
-      R.forEach(o => o.parts.forEach(x => { const now = Component.rngPut(m[x.id], x.spans, o.v); if (now.length) m[x.id] = now; else delete m[x.id]; }));
+    const st = this.state, E = this.askEnv(); if (!E) return; const a = q0 != null ? {q:String(q0)} : st.ask; if (!a) return;
+    const q = a.q.trim(); if (!q) return; let R = null; try { R = E.read(q); } catch (e) {} if (!R) R = {kind:'none', note:'nothing changed'};
+    if (R.ch) { const need = this.askNeed(R.ch, E); if (need.length) return this.askMeasure(need, q); }   // a measured part ("the sharp parts") asked of clips not measured along yet: measure those, then this again
+    this.askHAdd(q); this.kbAt = Date.now();
+    if (R.kind === 'marks') return this.askMarks(q, R);
+    if (R.kind === 'view') return this.askShow(q, R);
+    if (R.kind === 'find') return this.askFind(q, R);
+    if (R.kind === 'back') return this.askEnd(q, {note:this.tvBack(false) ? 'one view back' : 'in time order already'});
+    if (R.kind === 'home') return this.askEnd(q, {note:this.tvBack(true) ? 'in time order' : 'in time order already'});
+    if (R.kind === 'flip') return this.askEnd(q, {note:this.tvFlip() ? 'the other way round' : 'no order to turn round'});
+    return this.askEnd(q, {note:R.note || 'nothing changed'});
+  }
+  // what stays after ⏎: his words as typed, a few words on what was done, and what it stands on (an undo step, a view, a selection)
+  askDoneOf(q, o) { o = o || {}; return {q, note:o.note || '', step:o.step || null, view:o.view || null, sel:o.sel || null, marks:(o.patch && o.patch.marks) || this.state.marks}; }
+  askEnd(q, o) {
+    o = o || {}; const done = this.askDoneOf(q, o); this._askM = null; this._askF = null;
+    this.setState({...(o.patch || {}), ask:null, askDone:done}); try { if (this.askEl) this.askEl.blur(); } catch (e) {}
+    if (done.note) this.flash(done.note, 3200); return done;
+  }
+  // marks, parts of clips, looks, a selection
+  askMarks(q, R) {
+    const st = this.state, p = R.plan, none = why => this.askEnd(q, {note:why});
+    const M = p.ops.filter(o => o.op === 'markAs'), L = p.ops.filter(o => o.op === 'lookBy'), S = p.ops.find(o => o.op === 'select'), Rg = p.ops.filter(o => o.op === 'range');
+    const parts = [], patch = {sel:[], box:null}; let lk = null, rg = null, mk = null;
+    if (Rg.length) { const m0 = this.ranges(), m = {...m0}, ids = [...new Set(Rg.flatMap(o => o.parts.map(x => x.id)))], prev = {}, next = {}; ids.forEach(id => { prev[id] = m0[id] || null; });
+      Rg.forEach(o => o.parts.forEach(x => { const now = Component.rngPut(m[x.id], x.spans, o.v); if (now.length) m[x.id] = now; else delete m[x.id]; }));
       ids.forEach(id => { next[id] = m[id] || null; }); const moved = ids.filter(id => JSON.stringify(prev[id]) !== JSON.stringify(next[id]));
       if (moved.length) { rg = {m, step:{k:'ranges', ids:moved, prev, next, say:p.report}}; parts.push(rg.step); }
-      else if (!p.ops.some(o => o.op === 'markAs' || o.op === 'lookBy')) return fail('nothing changes: those parts are already marked that way'); }
+      else if (!M.length && !L.length) return none('nothing changed · those parts are marked that way already'); }
     if (M.length) { const prev = {}, next = {}, ids = []; M.forEach(o => o.ids.forEach(id => { prev[id] = st.marks[id] || null; next[id] = o.v || null; ids.push(id); }));
-      const step = {k:'marks', ids, prev, next, say:p.report}; parts.push(step); patch.marks = Component.marksStep(st.marks, step, false); }
+      if (ids.some(id => prev[id] !== next[id])) { mk = {k:'marks', ids, prev, next, say:p.report}; parts.push(mk); patch.marks = Component.marksStep(st.marks, mk, false); }
+      else if (!rg && !L.length) return none('nothing changed · ' + (M.length === 1 ? (M[0].v ? 'already ' + this.W(M[0].v) : 'none of them is marked') : 'they are marked that way already')); }
     if (L.length) { const m0 = this.looks(), m = {...m0}, ids = [...new Set(L.flatMap(o => o.ids))], snap = M0 => Object.fromEntries(ids.map(id => [id, M0[id] ? {...M0[id]} : null])), prev = snap(m0);
       L.forEach(o => o.ids.forEach(id => { const X = {...(m[id] || {})}, v = Component.lkClean(o.key, Component.lkGet(X, o.key) + o.by); if (v === Component.lkDef(o.key)) delete X[o.key]; else X[o.key] = v; if (Component.lkFlat(X)) delete m[id]; else m[id] = X; }));
       const next = snap(m), moved = ids.filter(id => JSON.stringify(prev[id]) !== JSON.stringify(next[id]));
       if (moved.length) { lk = {m, step:{k:'look', ids:moved, prev, next, say:p.report}}; parts.push(lk.step); }
-      else if (!M.length) return fail('nothing moves: these are at the end of that value’s range'); }
-    if (!parts.length && !(S && S.ids.length) && !(N && N.ids.length)) return fail('nothing to do: say which clips, then keep, maybe or cut');
-    this.askHAdd(q); this.kbAt = Date.now();
-    const step = parts.length > 1 ? {k:'ask', parts, say:p.report} : parts[0] || null, done = {q, say:p.report, step, next:[]};
-    if (N && N.ids.length) { const view = N.ids.length >= d.clips.length ? null : N.ids.slice(); patch.askView = view; done.view = view; if (N.ids.indexOf(st.cur) < 0) this.goClip(N.ids[0]); }
-    if (S && S.ids.length) { patch.sel = S.ids.slice(); done.sel = patch.sel; this.goClip(S.ids[0]); }
+      else if (!mk && !rg) return none('nothing moved · that value is at the end of its range'); }
+    if (!parts.length && !(S && S.ids.length)) return none('nothing changed');
+    const step = parts.length > 1 ? {k:'ask', parts, say:p.report} : parts[0] || null, len = ids => this.fmtDur(ids.reduce((n, id) => n + ((this.byId[id] && this.byId[id].dur) || 0), 0));
+    if (S && S.ids.length) { patch.sel = S.ids.slice(); this.goClip(S.ids[0]); }
     if (step) { patch.undo = [...st.undo, step]; patch.redo = []; }
-    try { done.next = E.A.next(ch.st, E.items, E.ctx, {}, p) || []; } catch (e) {}
-    patch.askDone = step || done.view || done.sel ? done : null;
-    this.setState(patch); try { if (this.askEl) this.askEl.blur(); } catch (e) {}
+    const note = mk && !lk && !rg ? M.map(o => o.ids.length + ' ' + (o.v ? this.W(o.v) : 'unmarked')).join(' · ') + (M.length === 1 ? ' · ' + len(M[0].ids) : '') : S && S.ids.length && !step ? this.plural(S.ids.length, 'clip') + ' selected' : p.report;
+    this.askEnd(q, {note, step, sel:!step && patch.sel.length ? patch.sel : null, patch});
     if (lk) { this.looksPut(lk.m); this.evMoved(lk.step.ids, lk.step.prev, lk.step.next); }
-    if (rg) { this.rangesPut(rg.m); if (!(N && N.ids.length) && !(S && S.ids.length)) this.goClip(rg.step.ids[0]); }
-    M.forEach(o => this.api('mark', o.ids, o.v || null));
-    return this.flash(p.report + (S && !step ? ' · selected' : N && !step ? (patch.askView ? ' · shown' : ' · every clip shown') : ''), 3200);
+    if (rg) { this.rangesPut(rg.m); if (!(S && S.ids.length)) this.goClip(rg.step.ids[0]); }
+    if (mk) M.forEach(o => this.api('mark', o.ids, o.v || null));
   }
-  // the whole grid again (esc at the grid, × on the "shown" chip, or "everything")
-  askAll() { if (!this.state.askView) return; this.setState({askView:null}); this.flash('every clip shown'); }
-  // what was applied, while it is still the last thing done: its undo step on top, its view the grid's, its selection the page's
-  askDoneOn() { const st = this.state, D = st.askDone; if (!D) return null; if (D.step) return st.undo[st.undo.length - 1] === D.step ? D : null; if (D.view) return st.askView === D.view ? D : null; if (D.sel) return st.sel === D.sel ? D : null; return null; }
+  // a view: what was asked on top, outlined, in an order or in groups (tvArrange). One band takes his words as its name,
+  // with what was read beside its count; several keep the names they were read as.
+  askShow(q, R) {
+    const d = this.d, all = d.clips.map(c => c.id), known = new Set(all), B = (R.bands || []).map(b => ({...b, ids:(b.ids || []).filter(id => known.has(id))})).filter(b => b.ids.length), own = B.filter(b => !b.quiet), ids = [...new Set(own.flatMap(b => b.ids))];
+    if (!ids.length) return this.askEnd(q, {note:R.note || 'none found · the grid as it was'});
+    const how = R.how || (own.length > 1 ? 'group' : Component.tvRule(ids, all.length, this.runs || [], this.tvScreen()).kind);
+    const say = q.length > 64 ? q.slice(0, 63).trimEnd() + '…' : q, low = x => String(x == null ? '' : x).trim().toLowerCase();
+    const bands = own.length === 1 ? B.map(b => b === own[0] ? {...b, name:say, read:low(b.name) === low(say) ? '' : b.name} : b) : B;
+    const note = (R.note || this.plural(ids.length, 'clip')) + (how === 'split' ? ' · on top' : how === 'mark' ? ' · outlined' : '');
+    const r = this.tvArrange({bands, how, label:say, note}, {patch:step => ({ask:null, askDone:this.askDoneOf(q, {note, view:step})})});
+    if (!r.ok) return this.askEnd(q, {note:'none found · the grid as it was'});
+    this._askM = null; try { if (this.askEl) this.askEl.blur(); } catch (e) {} this.flash(note, 3200);
+  }
+  // words it has no measure for ("the dog", "the river"): the moment search (the Mac's when the host has it, else the clips'
+  // names and tags). What it finds is a view; nothing is ever marked on words it could not read.
+  askFind(q, R) {
+    const words = (R.words || []).join(' '), tok = this._askF = {};
+    this.setState(s => s.ask ? {ask:{...s.ask, why:'looking for “' + words + '”'}} : null);
+    Promise.resolve().then(() => this.tlMoments({match:words})).catch(() => []).then(M => {
+      if (this._askF !== tok) return; this._askF = null; const seen = new Set(), by = this.byId || {};
+      const ids = (M || []).map(m => m.id).filter(id => by[id] && !seen.has(id) && (seen.add(id), true)).sort((x, y) => by[x]._i - by[y]._i);
+      if (!ids.length) return this.askEnd(q, {note:'nothing found for “' + words + '” · the grid as it was'});
+      this.askShow(q, {bands:[{name:words, ids}], note:this.plural(ids.length, 'clip')});
+    });
+  }
+  // what was done, while it still stands: its undo step on top, its view on the grid, its selection the page's; else until a mark changes
+  askDoneOn() { const st = this.state, D = st.askDone; if (!D) return null; if (D.step) return st.undo[st.undo.length - 1] === D.step ? D : null; if (D.view) return (st.tvs || []).indexOf(D.view) >= 0 ? D : null; if (D.sel) return st.sel === D.sel ? D : null; return D.marks === st.marks ? D : null; }
   askKey(e) {
     const st = this.state, a = st.ask, k = e.key, t = e.target, meta = e.metaKey || e.ctrlKey, inText = !!(t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')), mine = !!(t && t.getAttribute && t.getAttribute('data-lumina') === 'ask-q');
     const opens = !mine && this.askApi() && ((k === '/' && !meta && !e.altKey && !inText) || ((k === 'k' || k === 'K') && meta && !e.shiftKey && !e.altKey));
     if (opens) { e.preventDefault(); this.askOpen(); return true; }
     if (!a || a.min) return false;                       // away, or resting in the pill: the keys are the page's
     if (!mine) { if (k === 'Escape') { e.preventDefault(); this.askAway(); return true; } return false; }
+    if (e.isComposing || e.keyCode === 229) return true;  // an input method's own ⏎ and esc
     const q = a.q;
-    if (k === 'Escape') { e.preventDefault(); if (q) this.askSet(''); else this.askShut(); return true; }
-    const c = this.askCalc(), sg = c ? c.nx : [], si = Math.min(a.si || 0, Math.max(0, sg.length - 1));
-    if (k === 'Enter' && !meta) { e.preventDefault(); if (e.repeat) return true; if (a.sim && sg[si]) this.askSet(sg[si].to); else this.askGo(); return true; }
-    if (k === 'ArrowUp' && a.sim && si > 0) { e.preventDefault(); this.setState({ask:{...a, si:si - 1}}); return true; }
-    // history: ↑ on the empty line is the last phrase, ↑ again the one before; ↓ comes back, and past the newest the line is empty again
+    if (k === 'Escape') { e.preventDefault(); if (this._askM || this._askF) { this._askM = null; this._askF = null; this.setState({ask:{...a, why:''}}); } else if (q) this.askSet(''); else this.askShut(); return true; }
+    if (k === 'Enter') { e.preventDefault(); if (!e.repeat && !meta) this.askGo(); return true; }
+    // history: ↑ on the empty line is the last ask, ↑ again the one before; ↓ comes back, and past the newest the line is empty again
     const H = this.askHist(), hi = a.hi != null && H[a.hi] === q ? a.hi : null;
     if (k === 'ArrowUp' && (hi != null || !q)) { e.preventDefault(); if (hi != null) { if (hi > 0) this.askSet(H[hi - 1], hi - 1); } else if (H.length) this.askSet(H[H.length - 1], H.length - 1); return true; }
     if (k === 'ArrowDown' && hi != null) { e.preventDefault(); if (hi < H.length - 1) this.askSet(H[hi + 1], hi + 1); else this.askSet(''); return true; }
-    if (k === 'ArrowDown' && sg.length > 1) { e.preventDefault(); this.setState({ask:{...a, si:(si + 1) % sg.length, sim:true}}); return true; }
-    if (k === 'Tab' && !e.shiftKey) { e.preventDefault(); if (sg[si]) this.askSet(sg[si].to); else if (c && c.near) this.askSet(c.near.q); return true; }
-    if (k === 'ArrowRight' && q && t.selectionStart === q.length && t.selectionEnd === q.length && c && c.comp.ghost && sg[si]) { e.preventDefault(); this.askSet(sg[si].to); return true; }
+    if (k === 'Tab') { e.preventDefault(); return true; }   // tab completes nothing, and the line keeps the keys
     if (meta && (k === 'z' || k === 'Z') && !q) return false;   // an empty line: ⌘Z is the page's undo
     return true;
   }
   askVals() {
-    const st = this.state, a = st.ask, api = st.step === 'skim' ? this.askApi() : null, d = this.d; if (!api || !d || !d.clips) return {askOn:false, askPill:false};
-    const V = st.askView && st.askView.length ? st.askView : null, viewT = V ? V.length + ' of ' + this.plural(d.clips.length, 'clip') + ' shown' : '', viewX = () => { this.askAll(); if (this.state.ask && !this.state.ask.min) this.askFocus(); };
-    if (!a || a.min) { const q0 = a ? a.q.trim() : '', D = q0 ? null : this.askDoneOn(); let nx = [];
-      if (D && D.next.length) { const E = this.askEnv(), T = this._askT; if (T && T.E === E && T.D === D) nx = T.nx; else if (E) { nx = D.next.map(w => { let n = 0; try { const c = E.run(w + ' '); if (c.plan.ok) n = c.plan.n; } catch (e) {} return n > 0 ? {w, n:String(n), go:() => this.askGo(w)} : null; }).filter(Boolean).slice(0, 3); this._askT = {E, D, nx}; } }
-      return {askOn:false, askPill:true, askPState:q0 ? 'text' : D ? 'done' : 'rest', askPT:q0 || (D ? D.say : 'say which clips · soft · over 30s · cut'), askPC:q0 || D ? '#EFECE6' : '#9A958D', askPKeys:!q0 && !D, askPOpen:() => this.askOpen(),
-        askUndoOn:!!(D && D.step), askUndo:() => this.undo(), askInOn:!!V, askInT:viewT, askViewX:viewX, askThenOn:nx.length > 0, askThen:nx}; }
+    const st = this.state, a = st.ask, api = st.step === 'skim' ? this.askApi() : null, d = this.d; if (!api || !api.loose || !d || !d.clips) return {askOn:false, askPill:false};
+    if (!a || a.min) { const q0 = a ? a.q.trim() : '', D = q0 ? null : this.askDoneOn(), T = st.tvs || [], own = D && !D.view ? D : null;
+      // the newest view is a crumb in his words with what was done (× or esc leaves it); the views under it are one quiet count (⇧esc)
+      const top = T[T.length - 1], low = x => String(x || '').trim().toLowerCase(), cr = [];
+      if (T.length > 1) cr.push({t:'+' + (T.length - 1), n:'', hasN:false, hasX:false, quiet:'1', bg:'rgba(239,236,230,0.06)', fg:'#B8B3AB', tip:this.plural(T.length - 1, 'view') + ' under this one · ⇧esc is the time grid again', go:() => this.tvBack(true)});
+      if (top) { const t = top.label || (top.how === 'mark' ? 'outlined' : 'a view'); let n = top.note || ''; if (low(n) === low(t)) n = ''; else if (low(n).indexOf(low(t) + ' · ') === 0) n = n.slice(t.length + 3);
+        cr.push({t, n, hasN:!!n, hasX:true, quiet:'0', bg:'rgba(255,210,122,0.12)', fg:'#FFD27A', tip:'Leave this view · esc', go:() => this.tvBack(false)}); }
+      return {askOn:false, askPill:true, askPState:q0 ? 'text' : own ? 'done' : 'rest', askPT:q0 || (own ? own.q : this.askHint()), askPC:q0 || own ? '#EFECE6' : '#9A958D', askPOpen:() => this.askOpen(),
+        askPNoteOn:!!(own && own.note), askPNote:own ? own.note : '', askUndoOn:!!(own && own.step), askUndo:() => this.undo(), askCr:cr}; }
     const c = this.askCalc(); if (!c) return {askOn:false, askPill:false};
-    const q = a.q, has = !!q.trim(), p = c.plan, sg = c.nx, si = Math.min(a.si || 0, Math.max(0, sg.length - 1)), tl = c.comp.tail.length, nearOn = !!c.near && (!sg.length || !!a.why);
-    const PC = {scope:'#EFECE6', verb:'#FFD27A', arr:'#FFD27A', fill:'#9A958D', unknown:'#FF8A7A', live:'#EFECE6', plain:'#EFECE6', space:'inherit'};
-    const keys = (has ? [['tab', sg.length ? 'complete' : 'take the nearest word'], ['↓ ↑', 'choose'], ['⏎', a.sim && sg[si] ? 'take' : 'apply'], ['esc', 'clear']] : [['tab', 'complete'], ['↓', 'choose'], ['↑', 'asked before'], ['esc', 'close']])
-      .filter(x => x[0] === 'tab' ? sg.length > 0 || nearOn : x[0] === '↓ ↑' || x[0] === '↓' ? sg.length > 1 : x[0] !== '↑' || this.askHist().length > 0);
-    return {askOn:true, askPill:false, askQ:q, askRef:this.askRef, askPtRef:this.askPtRef, askType:this.askType, askScroll:this.askScroll, askHint:'soft, then cut  ·  dark day 2 maybe  ·  over 30s  ·  keep the sharpest 3  ·  selected warmer',
-      askPaint:c.paint.map(x => ({s:x.s, k:x.k, c:x.k === 'unknown' && p.ok ? '#9A958D' : PC[x.k] || '#EFECE6', td:x.k === 'unknown' ? (p.ok ? 'underline dotted rgba(154,149,141,0.8)' : 'underline wavy rgba(255,138,122,0.75)') : 'none'})),
-      askGhost:has && c.comp.ghost && sg[si] ? sg[si].w.slice(tl) : '',
-      askN:has && p.ok && p.n ? this.plural(p.n, 'clip') + ' · ⏎' : '', askInOn:!!V, askInT:viewT, askViewX:viewX,
-      askSayOn:(has && c.steps.length > 0) || !!V, askSay:has ? c.steps.map(x => ({t:x.say, n:x.n == null ? '' : String(x.n), hasN:x.n != null, out:() => { this.askSet(c.out(x.i)); this.askFocus(); }})) : [],
-      askWhyOn:!!a.why, askWhy:a.why || '', askNoteOn:has && !!c.note, askNote:has ? c.note : '',
-      askNearOn:nearOn, askNearW:c.near ? c.near.to : '', askNearN:c.near && c.near.n != null ? String(c.near.n) : '', askNearHasN:!!(c.near && c.near.n != null), askNearGo:() => { this.askSet(c.near.q); this.askFocus(); },
-      askNextOn:sg.length > 0, askNext:sg.map((x, i) => { const on = i === si; return {on:on ? '1' : '0', kind:x.kind, rec:x.kind === 'recent', a:x.w.slice(0, tl), b:x.w.slice(tl), n:x.n == null ? '' : String(x.n), hasN:x.n != null, tab:on,
-        bg:on ? 'rgba(255,210,122,0.14)' : 'rgba(239,236,230,0.06)', sh:on ? 'inset 0 0 0 1px rgba(255,210,122,0.5)' : 'inset 0 0 0 1px rgba(239,236,230,0)', go:() => { this.askSet(x.to); this.askFocus(); }}; }),
-      askKeys:keys.map(([k, t]) => ({k, t}))};
+    const D = a.q ? null : this.askDoneOn();
+    return {askOn:true, askPill:false, askQ:a.q, askRef:this.askRef, askType:this.askType, askHint:D ? D.q : this.askHint(), askSaid:D ? '1' : '0', askN:this.askLive(c.R), askWhyOn:!!a.why, askWhy:a.why || ''};
   }
 
   // marks + undo
@@ -5615,7 +5752,7 @@ class Component extends DCLogic {
     if (st.sel.length || st.box) { this.anchor = null; return this.setState({sel:[], box:null}); }
     const lm = this.lastMark, top = st.undo[st.undo.length - 1];
     if (lm && top === lm.step && Date.now() - lm.at < 8000 && (lm.step.ids.includes(st.cur) || st.lv === 0)) { this.lastMark = null; return this.undo(); }
-    if (st.askView && st.lv < 2) return this.askAll();
+    if (st.tvs && st.tvs.length && st.step === 'skim' && st.lv < 2) return this.tvBack(false);
     if (st.lv > 0) this.setLv(0);
   }
 
@@ -5661,12 +5798,14 @@ class Component extends DCLogic {
     if (this.askKey(e)) return;   // the ask line (Debug): / opens it, and while it has the focus the keys are its own
     if (st.gsPick && k === 'Escape') { e.preventDefault(); return this.gsPickEnd('Match: let go'); }
     if (this.gsKey(e)) return;   // a focused slider (the grade panel) takes ← → ↑ ↓ ⌫ ⏎ esc first
-    if (k === 'Escape') { e.preventDefault(); return this.esc(); }
+    if (k === 'Escape') { e.preventDefault(); if (e.shiftKey && st.tvs && st.tvs.length && st.lv < 2) return this.tvBack(true); return this.esc(); }
     if (st.noKeep && k === 'Enter' && !meta) { e.preventDefault(); return this.noKeepBack(); }
     if (meta && (k === 'Enter' || kl === 'e')) { e.preventDefault(); return this.setStep('export'); }
     if (meta && kl === 'z') { e.preventDefault(); return e.shiftKey ? this.redo() : this.undo(); }
     if (meta && (kl === 'c' || kl === 'v') && !e.shiftKey && !e.altKey && !(t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) && !String((window.getSelection && window.getSelection()) || '')) { e.preventDefault(); return kl === 'c' ? this.lkCopy() : this.lkPaste(); }
     if (meta && (k === 'Backspace' || k === 'Delete') && !(t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA'))) { e.preventDefault(); if (!e.repeat) this.removeClips(this.removeIds()); return; }
+    // ⌘↓ ⌘↑ in an outlined view: the next and the last outlined clip
+    if (meta && !e.shiftKey && !e.altKey && (k === 'ArrowDown' || k === 'ArrowUp') && this.cvGrid() && this.tvHl()) { e.preventDefault(); return this.tvJump(k === 'ArrowDown' ? 1 : -1); }
     if (meta) return;
     if (t && t.tagName === 'INPUT' && k.startsWith('Arrow')) return;
     // Tab is the next clip and ⇧Tab the one before, as → and ← are (scenes on Scenes, frames' clips in the Viewer);
@@ -10270,7 +10409,7 @@ void main() {
     this.qTok = {}; this.rel = null; this.dropFrames(this.d && this.d.clips && this.d.clips.filter(c => c._file));
     this.d = {__sample:true, shoot:{name:'', days:0, bytes:0, free:null, rate:24}, clips:[], gaps:[]}; this.byId = {}; this.gapBy = {}; this.gapsSorted = [];
     if (this.parked) { this.dropFrames(this.parked.d.clips); this.parked = null; }
-    this.setState({askView:null, askDone:null, step:'import', memOn:false, memConfirm:false, closeConfirm:false, marks:{}, dis:{}, cuts:null,  undo:[], redo:[], sel:[], box:null, cur:null, lv:0, gi:0, imp:null, impMsg:null, exDone:null});
+    this.setState({tvs:[], askDone:null, step:'import', memOn:false, memConfirm:false, closeConfirm:false, marks:{}, dis:{}, cuts:null,  undo:[], redo:[], sel:[], box:null, cur:null, lv:0, gi:0, imp:null, impMsg:null, exDone:null});
   };
   // The .fcpxml is built once per change (marks, choices, the clips' facts, the folder), not on every render of the page.
   buildX() {

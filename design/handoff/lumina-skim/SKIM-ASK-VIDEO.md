@@ -8,9 +8,9 @@ phrases; two more name the page's own bins (GROUPING.md 2 and 4, SKIM-TAKES.md).
 | phrase | reads as | the step |
 |---|---|---|
 | cut everything under 2 seconds | `where:all` + `dur < 2` + `mark:cut` | the clips under 2 s cut, one undo |
-| slow-mo only | `rate:high` (1.9 × the shoot's rate or more) + show | the grid narrowed to them; esc shows every clip |
-| dark clips from the afternoon | `is:dark` (a stop or more under) + `part:afternoon` (15:00–18:00 by the clip's time) | narrowed |
-| shaky ones | `motion:shake` (the Mac's SkimShake answer) | narrowed; in a browser, or before the Mac answers: `motion is not measured yet: shaky, pans and steady name no clips` |
+| slow-mo only | `rate:high` (1.9 × the shoot's rate or more) + show | outlined in place, or on top with the rest below a line (LOCAL-CHANGES 339: no ask hides a clip); esc is the time grid |
+| dark clips from the afternoon | `is:dark` (a stop or more under) + `part:afternoon` (15:00–18:00 by the clip's time) | outlined or on top |
+| shaky ones | `motion:shake` (the Mac's SkimShake answer) | outlined or on top; in a browser, or before the Mac answers, the pill says `motion is not measured yet` and nothing changes |
 | cut the accidental ones | `acc` (the page's bin: under 2 s, dark or blurred throughout) + cut | the bin cut, as ⌥C does; `junk`, `pocket shots`, `accidents` are the same word |
 | keep the best take of each | `take:best` (the best of each group of takes) + keep | the best takes kept, as ⌥K does; `cut the other takes` cuts the rest, `takes` names every clip in a group |
 
@@ -30,10 +30,10 @@ offers `accidental` and `best take` as starts when the shoot has some.
 
 `Tests/web/skim-ask-video.mjs` (Google Chrome, nine clips made with ffmpeg: two of 1.5 s, one 60p in a 24p shoot, two
 dark ones shot at 16:10 and 16:12, one handed SkimShake's real answer for the T7 clip C0014, two of one view 30 s
-apart): 41 checks, all pass. Each phrase names the right clips as typed (2, 1, 2, 1, 3, 1, 1), ⏎ marks or narrows
-exactly those, ⌘Z / esc puts them back; without the Mac, `shaky ones` declines in one line and the bins still answer.
+apart): 38 checks, all pass (2026-12-06, after LOCAL-CHANGES 339; 41 before it). Each phrase names the right clips as typed (2, 1, 2, 1, 3, 1, 1), ⏎ marks or arranges
+exactly those, ⌘Z / esc puts them back; without the Mac, `shaky ones` ends in a few words (motion is not measured) and the bins still answer.
 Evidence `~/LuminaEvidence/skimlab/ask/20261202/` (a screenshot per phrase, typed and applied; `ask-sheet.jpg`).
-Reading: `design/handoff/lumina-cull/lumina-ask-skim.test.mjs` (117), `Tests/web/skim-ask.test.mjs` (9).
+Reading: `design/handoff/lumina-cull/lumina-ask-skim.test.mjs` (117), `Tests/web/skim-ask.test.mjs` (16); the loose reading: `lumina-ask-skim-loose.test.mjs`.
 
 Not measured: the running Lumina Skim app (the harness is the web preview with the Debug host's flag), WebKit
 (`skim-engine.py webkitgtk` needs `gi`), and the four phrases over the 56 T7 clips themselves (their words are the
