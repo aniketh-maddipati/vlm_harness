@@ -83,6 +83,6 @@ test('⌥C cuts the accidental ones and ⌥K keeps the best takes, one undo step
   assert.match(src, /e\.code === 'KeyK' && e\.altKey && !meta && !e\.shiftKey[^\n]*this\.keepBestTakes\(\)/);
   assert.match(src, /add\('accidental', acc \? acc \+ ' · probably accidental' : '', 95, !!acc\)/); assert.match(src, /add\('take', T \? 'take ' \+ T\.k \+ ' of ' \+ T\.n \+ \(T\.best \? ' · best' : ''\) : '', 45, !!T\)/);
   assert.match(src, /facts\.push\(\{k:'shot', v:'probably accidental · ' \+ acc/); assert.match(src, /facts\.push\(\{k:'take', v:T\.k \+ ' of ' \+ T\.n/);
-  assert.match(src, /look:\['exposure', 'crushed', 'sharpness', 'motion', 'bump', 'shot', 'take'/);
+  assert.match(src, /look:\['exposure', 'crushed', 'sharpness', 'motion', 'steady', 'bump', 'shot', 'take'/);
   assert.match(src, /vals\.counts = st\.flash \|\| \(Component\.countsLine\(decided, und, st\.vw\) \+ this\.accWord\(\)\)/);
 });

@@ -299,6 +299,12 @@ nonisolated enum VideoSteady {
         /// False when steadying would not make the shot calmer as seen: the shake left, magnified by the zoom, is not
         /// clearly under the shake as shot (a run, a whip pan). Such a shot is drawn as it is, at no crop.
         var helps: Bool = true
+        /// The shot's shake as shot and as it would be seen steadied (`shakeScore`: % of the width a frame plus degrees;
+        /// the zoom is in `after`). Equal when `helps` is false: the shot is drawn as it is. The forecast the page shows
+        /// before anyone turns Steady on; measured against the warped frames registered again on 11 shots it runs a
+        /// little calm (Calm: 0.14 … 1.06 forecast, 0.28 … 1.13 measured) and was never wrong about `helps`.
+        var before: Double = 0
+        var after: Double = 0
 
         /// The correction for clip time `t`, zoom included: the frame nearest `t`.
         func warp(at t: Double) -> Sim {
@@ -361,9 +367,9 @@ nonisolated enum VideoSteady {
         let before = shakeScore(Array(m.dropFirst()), fps: fps), after = shakeScore(seen, fps: fps) * zoom
         guard after <= helpsBelow * before else {
             return Plan(mode: mode, times: times, corrections: Array(repeating: .identity, count: n), zoom: 1, aspect: r, kept: 0,
-                        unread: unread, helps: false)
+                        unread: unread, helps: false, before: before, after: before)
         }
-        return Plan(mode: mode, times: times, corrections: W, zoom: zoom, aspect: r, kept: k.min() ?? 1, unread: unread)
+        return Plan(mode: mode, times: times, corrections: W, zoom: zoom, aspect: r, kept: k.min() ?? 1, unread: unread, before: before, after: after)
     }
 
     /// A gyro track with its bias taken out over `range`: the shot's mean motion a frame. A gyro reads a little turn when

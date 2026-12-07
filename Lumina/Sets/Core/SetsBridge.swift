@@ -1466,6 +1466,7 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
                 }
                 guard let p = store.plan(url, from: a, to: a + len, mode: mode) else { return ["state": "short"] }
                 var o: [String: Any] = ["state": "ready", "mode": mode.rawValue, "crop": (p.crop * 1000).rounded() / 1000, "unread": (p.unread * 100).rounded() / 100, "helps": p.helps,
+                                        "before": (p.before * 100).rounded() / 100, "after": (p.after * 100).rounded() / 100,   // the shake as shot and as it would be seen steadied
                                         "source": store.track(url)?.source ?? "vision"]
                 if frames {
                     var t: [Double] = [], m: [Double] = []
