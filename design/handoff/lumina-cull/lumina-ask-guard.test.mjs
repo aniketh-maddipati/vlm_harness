@@ -43,4 +43,16 @@ for(const [q,set,extra,max] of NAMED){ const c=run(q,extra), d=decided(c.plan), 
 { const c=run('show me the best 3'); const o=c.plan.ops.find(x=>x.op==='order'); ok(o&&!('land' in o),'the best 3: the page may still land on the best and compare',c.plan.ops); }
 { const P=A.parse('the bund at nite',A.context(items)); const t=P.toks.find(x=>x.k==='part'); ok(t&&t.v==='night'&&t.typed==='nite'&&!Object.keys(t).includes('typed'),'x02: "nite" read as night keeps the word as typed (not enumerable), for the page\'s cut',t); }
 
+// live-check f2ced8aa (live91): best readings where the page's image match drew "none" from the words the line left
+{ const it=items.map(o=>({...o})); const c=A.chain("hide everything ive already kept and show what's left sorted by focus with the subjects outlined",it,A.context(it));
+  ok(c.plan.ok&&JSON.stringify(c.st.unknown)==='[]'&&c.plan.ops[0].op==='view'&&c.plan.ops[0].ids.length===27&&c.plan.ops.some(o=>o.op==='order'&&o.by==='sharp'),'mine-28: hide what i kept, the rest by focus: the 27 not kept, ranked; no word left for the image match',[c.plan.report,c.st.unknown]); }
+{ const V2=['p0','p1','p2','p13','p14']; const c=run('people only',{view:new Set(V2)}), d=c.plan.ops.find(o=>o.op==='view'); ok(!d||d.ids.every(id=>V2.includes(id)),'hard-23: "people only" after a view narrows it, never the whole shoot',c.plan.ops); }
+{ const V2=['p0','p1']; const c=run('night shots too',{view:new Set(V2)}), d=c.plan.ops.find(o=>o.op==='view'); ok(c.plan.ok&&d&&V2.every(id=>d.ids.includes(id))&&d.ids.length===12,'"night shots too" adds to what shows',c.plan.ops); }
+{ const P=A.parse('how many have eyes shut',A.context(items)); ok(!P.st.unknown.length,'hard-17: "have" is no word for the image match',P.st.unknown); }
+{ const c=run('show me the five best for instagram'); ok(c.plan.ok&&c.plan.ops[0].op==='view'&&c.plan.ops[0].ids.length===5&&!decided(c.plan).length,'mine-39: the five best = best 5, shown, nothing kept',c.plan.report); }
+{ const c=run('show stars'), it2=items.map((o,i)=>({...o,stars:i<2?4:0})), c2=A.chain('show stars',it2,A.context(it2)); ok(c.plan.why==='no photo is rated yet'&&c2.plan.ok&&c2.plan.ops[0].ids.length===2,'mine-10: show stars = the rated ones (none rated: said)',[c.plan.why,c2.plan.report]); }
+{ const c=run('why is this one bad',{cursor:{row:0,stack:null,id:'p0'}}); ok(c.plan.done&&/by the measures/.test(c.plan.why)&&!c.plan.ops.length,'caption: why is this one bad: what the measures say about it, nothing changed',c.plan.why); }
+
+{ const P=A.parse('show me the five best for instagram from different places not all the tower',A.context(items)); ok(!P.st.unknown.includes('different')&&!P.st.unknown.includes('places')&&P.st.verb&&P.st.verb.k==='best'&&P.st.verb.n===5,'mine-39: "from different places" is no word for the image match; five best = best 5',[P.st.unknown,P.st.verb]); }
+
 console.log(bad?`\n${bad} FAILED`:'\nall ok'); process.exit(bad?1:0);
