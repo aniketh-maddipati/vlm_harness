@@ -62,7 +62,7 @@ const undo = async p => { await p.keyboard.press('Meta+z'); await p.waitForTimeo
   // 6: the pointer says what a press would do
   { const y = laneY(B), hov = async x => { await p.mouse.move(x, y); await p.waitForTimeout(60); return p.evaluate(() => { const e = document.querySelector('[data-lumina="reel-strip"]'); return e.style.cursor + ' | ' + e.title; }); };
     const h1 = await hov(at(B, B.S[1].at)), h2 = await hov(at(B, B.S[0].at + B.S[0].len / 2)), h3 = await hov(at(B, B.S[0].at + B.S[0].len) - 12);
-    ok(/^col-resize \| Drag: roll/.test(h1) && /^grab \| Drag: move/.test(h2) && /^e-resize \| Drag: trim/.test(h3), 'hover: the cut says roll, the middle move, the edge trim (' + [h1, h2, h3].map(h => h.split(' | ')[0]).join(', ') + ')'); }
+    ok(/^col-resize \| Drag: roll/.test(h1) && /^grab \| Click: out of the film.* · Drag: move/.test(h2) && /^e-resize \| Click: out of the film.* · Drag: trim/.test(h3), 'hover: the cut says roll, the middle move, the edge trim (' + [h1, h2, h3].map(h => h.split(' | ')[0]).join(', ') + ')'); }
 
   // 1: ripple trim of shot 0's out edge
   const dx = 30;
@@ -92,9 +92,13 @@ const undo = async p => { await p.keyboard.press('Meta+z'); await p.waitForTimeo
   await drag(p, at(B, B.S[0].at + B.S[0].len / 2), at(B, B.S[2].at + B.S[2].len * 0.8));
   c = await cut(p); ok(c.lanes[0].shots.map(s => s.sid).join(',') === 's1,s2,s0,s3', 'the middle of shot 0 dragged past shot 2: moved there (' + c.lanes[0].shots.map(s => s.sid) + ')');
   await undo(p); ok(shots(await cut(p)) === base, '⌘Z');
-  { const t0 = (await band(p)).t, x = at(B, B.S[2].at + B.S[2].len / 2);
-    await p.mouse.click(x, laneY(B)); await p.waitForTimeout(250);
-    const B2 = await band(p); ok(shots(await cut(p)) === base && Math.abs(B2.t - (B.S[2].at + B.S[2].len / 2)) < 0.1, 'a click is not an edit: the playhead goes there (' + r2(t0) + ' → ' + r2(B2.t) + ')'); }
+  // (2026-12-07, Create as Import: a click on a shot takes it out of the film; the row at the lane's foot is where the playhead moves)
+  { const x = at(B, B.S[2].at + B.S[2].len / 2);
+    await p.mouse.click(x, laneY(B)); await p.waitForTimeout(600);
+    c = await cut(p); ok(c.lanes[0].shots.map(s => s.sid).join(',') === 's0,s1,s3', 'a click on a shot takes it out of the film (' + c.lanes[0].shots.map(s => s.sid) + ')');
+    await undo(p); ok(shots(await cut(p)) === base, '⌘Z: back in, one step');
+    const t0 = (await band(p)).t; await p.mouse.click(x, B.box.y + B.lay.H - 6); await p.waitForTimeout(250);
+    const B2 = await band(p); ok(shots(await cut(p)) === base && Math.abs(B2.t - (B.S[2].at + B.S[2].len / 2)) < 0.1, 'a click on the row at the lane’s foot is not an edit: the playhead goes there (' + r2(t0) + ' → ' + r2(B2.t) + ')'); }
   { await drag(p, at(B, B.S[0].at + B.S[0].len) - 12, at(B, B.S[0].at + B.S[0].len) + 40, {esc:true});
     ok(shots(await cut(p)) === base, 'esc mid-drag: nothing changed');
     await undo(p); c = await cut(p); ok(c.lanes.length === 0, '…and it left no step behind (⌘Z takes the variant, the step before it)'); await p.keyboard.press('Meta+Shift+z'); await p.waitForTimeout(300); }
