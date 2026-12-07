@@ -509,6 +509,14 @@ tolerance is the owner's to change. The full procedure is `Tools/parity/README.m
   is the one that shows. Replayed as a workflow where no slider is ever touched, only the nearest of the three taken
   (`auto_fit.py three`): Exposure off by 0.28 → 0.10 stops on the other shoots (0.25 and 0.30 tie, wider or narrower loses), 0.19
   → 0.08 held out, Auto itself the pick about half the time; held-out pixels 3.88 / 9.49 → 2.84 / 7.33.
+- **What is changed after Auto is remembered** (2026-12-07; lumina-core `autoWas` / `autoWasOf` / `autoLog`, Edit's `setLook` and
+  `autoLog()`). An untouched Auto is the tag `auto`. The first change after it turns the tag into `auto>ev,hl,sh,wh,bl,con,vib`
+  (what Auto set, with the carry) and a pick from Auto's three adds `;pick=1` or `;pick=-1`; later changes keep it; reset, a
+  scene's copy and an explicit tag replace it. It rides on the tags, so it is saved, undone and redone with the look, and
+  nothing new is stored or sent. `autoLog(looks, tags)` reads a shoot: Autos kept as set, Autos changed, the three's picks,
+  and per slider the mean move and the mean signed move from what Auto set. It has no way out of the page yet (the page's
+  store is in the app's container): no file is written, and a tool cannot read it. The carry is unchanged: an `auto>` photo is
+  a finished photo, as an untagged one was.
 - **Criteria are edited only by a human.** `criteria.json` and `golden.json` never change inside the
   loop. Changing the golden set means a new sweep and every stage unlocked.
 - **Add a golden image:** copy the ARW to `~/LuminaEvidence/parity/golden/`, run
