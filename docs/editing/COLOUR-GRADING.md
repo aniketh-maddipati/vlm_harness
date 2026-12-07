@@ -238,7 +238,55 @@ What is ready and what was measured without them:
 - Skin-hued pixels under that grade turn by 0.9° with the protection and 4.7° without (portraits, 31
   photos), 2.6° against 12.4° on Death Valley, where "skin-hued" is sand and rock: the band is a hue
   band, not a face, so the protection also holds a grade off warm ground. Whether that is wanted on a
-  landscape is an owner call.
+  landscape is an owner call. These two numbers flatter the protection: the pixels were picked with
+  the stage's own skin band, where it is strongest. The measure below picks them where skin is.
+
+**Three measures with a published yardstick (2026-12-06, `grade_fit.py --quality <refs.json>`).**
+Research has no one score for a grade; it has yardsticks for parts of it. Three of them, on the same
+grade (teal shadows 60, orange highlights 50) and the same base exports:
+
+1. *Skin against the preferred skin colour.* Zeng's thesis (Leeds 2011) puts real skin at one CIELAB
+   hue for every lightness, 47.35°, and the skin people prefer at a*, b* about (21, 24) under D50: hue
+   49°, C*ab 32, the same within 1.3° for African, Caucasian and Oriental skin and observers, with
+   hue held far tighter than chroma. Pixels within 15° of real skin's hue:
+
+   | | mean hue | C*ab | each pixel turned |
+   |---|---|---|---|
+   | Portraits (34 photos), before the grade | 48.3° | 18.1 | |
+   | graded, protection on | 51.2° | 17.5 | 4.5° |
+   | graded, protection off | 55.4° | 15.9 | 10.3° |
+   | Death Valley (75 photos: sand and rock), before | 54.9° | 13.8 | |
+   | graded, protection on | 58.5° | 17.7 | 4.7° |
+   | graded, protection off | 61.7° | 18.4 | 9.8° |
+
+   Lightroom's base export already has skin on the preferred hue (48.3° against 48.8°). This grade
+   moves it 2.9° toward yellow with the protection and 7.1° without: the protection halves the
+   damage, it does not remove it. The stage's skin line (Oklab 31.4°, borrowed from vibrance) is
+   12° from real skin (43.8°) and preferred skin (45.3°), but moving it there was tried and buys
+   0.5° (4.5° → 4.0°); full strength (`skinProtect` 1) gives 3.3°. So the strength, not the line,
+   is what is left, and whether 3° on skin under a strong split is acceptable is for the A/B page.
+2. *The lightness a tint is seen to add.* The stage holds Oklab L, but a colourful pixel looks
+   brighter than a grey of the same luminance (Helmholtz–Kohlrausch), most in blue and red, least in
+   yellow. With Nayatani's 1997 estimate (the constants as colour-science has them; its doctest
+   values are in the tests), a global tint of 50 at the six wheel hues changes L* by −0.5 … +0.5
+   and the lightness seen by +0.3 … +0.8 on the portraits, +0.4 … +1.1 on Death Valley (most at
+   wheel 180° and 240°). About one L* unit at most: no compensation is worth building for it.
+3. *The asked colour against the display, through an exposure sweep.* Hue held across exposure and
+   no clipping at the gamut's edge are ACES 2's stated goals for an output rendering. For the six
+   tints at −2 … +2 EV, the colour the tint asks for against what is shown:
+
+   | Portraits | hue off | pixels off by > 2° | asked chroma shown |
+   |---|---|---|---|
+   | the stage's roll-off | 0.00° | 0 % | 96.5 … 98.3 % |
+   | the offset added and clamped | 0.20 … 0.60° | 1.7 … 7.9 % | 98.2 … 99.3 % |
+
+   The roll-off scales toward grey, so 0.00° is what its form promises; the measure shows that
+   nothing after it (the clamp at 0, the display mapper) bends it on real pixels, and what it
+   costs: under 2 % of the chroma asked. On Death Valley almost no pixel reaches the gamut's edge
+   either way.
+
+What this does not say: whether the grade is the one Lightroom makes (the sweep), and whether it
+looks good (CIE 156:2004 judges gamut mapping by paired comparison for a reason).
 
 **On the Edit canvas (2026-12-06, the probe on real ARWs).** The page has no Grade control, so nothing
 on screen can reach the stage yet: a computer-use pass has nothing to press until step 3. What can

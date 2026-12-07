@@ -371,7 +371,9 @@ tolerance is the owner's to change. The full procedure is `Tools/parity/README.m
   clamped. `grade.rel:1` puts the regions at the photo's own tones (`ToneAnchor.tones`, carried with
   the anchor by every `Developed`). Unfitted first numbers, no page control yet, not inside masks.
   Its fit is `Tools/parity/grade_fit.py` on sweep 6 (Lightroom's base export → its graded export,
-  held-out photos decide; `--consistency` measures fixed against relative regions on any shoot).
+  held-out photos decide; `--consistency` measures fixed against relative regions on any shoot,
+  `--quality` skin against the preferred skin colour, the lightness a tint is seen to add, and hue
+  held through an exposure sweep).
   Its canvas probe is `probe.sh scenarios edit-grade` (drags, the first frame with the stage in the
   graph, canvas against export).
 - **Vibrance is not Saturation with a mask.** Measured on Lightroom's own exports: above 0 it adds

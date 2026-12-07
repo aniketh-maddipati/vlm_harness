@@ -112,6 +112,7 @@ python3 Tools/parity/grade_fit.py                 # fit on Lightroom's base expo
 python3 Tools/parity/grade_fit.py --write         # the same, written to rules-v1.json if the held-out photos agree
 python3 Tools/parity/grade_fit.py --selftest      # the procedure on a made-up Lightroom (no exports needed)
 python3 Tools/parity/grade_fit.py --consistency ~/LuminaEvidence/parity-dv-tone/refs.json   # one grade across a shoot: fixed regions vs the photo's own
+python3 Tools/parity/grade_fit.py --quality ~/LuminaEvidence/parity-portraits/refs.json     # skin against the preferred skin colour, the lightness a tint is seen to add, hue held through an exposure sweep
 ```
 
 `parity.lr_to_look` reads Lightroom's Color Grading into the grade keys (fixed regions, skin

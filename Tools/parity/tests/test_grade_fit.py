@@ -137,6 +137,66 @@ class GradeFitTests(unittest.TestCase):
         self.assertLess(c["relative"]["cast"]["spread"], 0.7 * c["fixed"]["cast"]["spread"])
         self.assertIn("relative", grade_fit.consistency_text(c))
 
+    def test_nayatani_matches_the_published_implementations_values(self):
+        # colour-science's doctests for colour.appearance.hke (Nayatani 1997): K_Br, and Γ for the
+        # spectral colours at 430 … 630 nm against D65 with a 65 cd/m² adapting field (its default, VCC).
+        np.testing.assert_allclose(grade_fit.nayatani_k_br(np.array([10.0, 30.0, 50.0, 70.0, 90.0])), [0.7134481, 0.8781172, 0.9606248, 1.0156689, 1.0567008], atol=1e-6)
+        self.assertAlmostEqual(float(grade_fit.nayatani_k_br(63.66)), 1.0001284, places=6)
+        xy = np.array([[0.1689, 0.0069], [0.0913, 0.1327], [0.1547, 0.8059], [0.5125, 0.4866], [0.7079, 0.2920]])       # CIE 1931 2°, the spectral locus
+        d = -2 * xy[:, 0] + 12 * xy[:, 1] + 3
+        uv = np.stack([4 * xy[:, 0] / d, 9 * xy[:, 1] / d], axis=-1)
+        np.testing.assert_allclose(grade_fit.nayatani_gamma(uv, adapting=65, method="VCC"), [2.2468383, 1.4619799, 1.1801658, 0.9031318, 1.7999376], atol=5e-4)
+        np.testing.assert_allclose(grade_fit.D65_UV, [0.19783, 0.46832], atol=1e-5)
+
+    def test_a_colour_looks_lighter_than_a_grey_of_its_luminance(self):
+        grey, blue, red, green, yellow = np.array([[0.5, 0.5, 0.5], [0, 0, 1], [1, 0, 0], [0, 1, 0], [1, 1, 0]], dtype=float)
+        gap = lambda c: float(np.subtract(*grade_fit.equivalent_lightness(c)[::-1]))        # L*eq − L*
+        self.assertAlmostEqual(gap(grey), 0.0, delta=0.02)
+        self.assertAlmostEqual(float(grade_fit.equivalent_lightness(np.zeros(3))[1]), 0.0, delta=1e-6)
+        # Strong in blue and red, weakest in yellow (High, Green & Nussbaum 2023 report the same order on displays).
+        self.assertGreater(gap(blue), 10); self.assertGreater(gap(red), 10)
+        self.assertLess(gap(yellow), gap(green)); self.assertLess(gap(green), gap(blue)); self.assertGreater(gap(yellow), 0)
+
+    def test_cielab_at_d50_and_the_preferred_skin_colour(self):
+        lab = grade_fit.lab_d50(np.array([[1, 1, 1], [1, 0, 0], [0, 0, 1]], dtype=float))
+        np.testing.assert_allclose(lab[0], [100, 0, 0], atol=0.05)
+        np.testing.assert_allclose(lab[1], [54.29, 80.81, 69.89], atol=0.05)        # sRGB red, Bradford-adapted (Lindbloom's table)
+        np.testing.assert_allclose(lab[2], [29.57, 68.30, -112.03], atol=0.05)
+        a, b = grade_fit.PREFERRED_SKIN
+        self.assertAlmostEqual(float(np.degrees(np.arctan2(b, a))), 49.0, delta=0.7)      # the thesis: "a hue angle of 49° in D50"
+        self.assertTrue(29.3 <= float(np.hypot(a, b)) <= 32.8)
+
+    def test_three_measures_of_a_grade(self):
+        rng = np.random.default_rng(4)
+        n = 6000
+        L, C, h = rng.uniform(0.15, 0.9, n), rng.uniform(0, 0.16, n), rng.uniform(0, 2 * np.pi, n)
+        h[: n // 4] = np.radians(rng.normal(45.0, 4.0, n // 4))      # a quarter of it at real skin's hue (Oklab 45°, CIELAB 47°)
+        C[: n // 4] = rng.uniform(0.05, 0.10, n // 4); L[: n // 4] = rng.uniform(0.5, 0.8, n // 4)
+        scene = np.clip(lm.from_oklab(np.stack([L, C * np.cos(h), C * np.sin(h)], axis=-1)), 0.0, 1.0)
+        q = grade_fit.quality([("a", scene), ("b", np.clip(scene * 0.7, 0.0, 1.0))], self.rules)
+        s = q["skin"]
+        self.assertEqual(s["photos"], 2)
+        self.assertLess(s["on"]["turn"], s["off"]["turn"], "the protection holds skin's hue better than none")
+        self.assertAlmostEqual(s["line"]["real"], 43.8, delta=1.0); self.assertAlmostEqual(s["line"]["preferred"], 45.3, delta=1.0)
+        np.testing.assert_allclose(grade_fit.lab_d50(grade_fit.from_lab_d50([65.0, 21.0, 24.0])), [65.0, 21.0, 24.0], atol=1e-6)
+        self.assertEqual(sorted(q["lightness"]), sorted(f"{x:g}" for x in grade_fit.QUALITY_HUES))
+        for v in q["lightness"].values():
+            self.assertLess(abs(v["lstar"]), 1.5, "a tint holds lightness (Oklab L; L* within a little of it)")
+        # On greys every tint adds colour, so every tint looks lighter than the L* it holds, blue more than yellow.
+        ramp = np.repeat(np.linspace(0.03, 0.8, 2000)[:, None], 3, axis=1)
+        grey = grade_fit.quality([("g", ramp)], self.rules)
+        self.assertEqual(grey["skin"]["photos"], 0)
+        seen = {h: v["equivalent"] - v["lstar"] for h, v in grey["lightness"].items()}
+        self.assertTrue(all(v > 0 for v in seen.values()), seen)
+        self.assertGreater(seen["240"], seen["60"])
+        self.assertIn("EV", grade_fit.quality_text(grey))
+        self.assertEqual(list(q["hold"]), ["-2", "-1", "+0", "+1", "+2"])
+        for ev, v in q["hold"].items():
+            self.assertLessEqual(v["rolloff"]["hue"], v["clamp"]["hue"] + 0.05, f"{ev} EV: the roll-off keeps the asked hue at least as well as a clamp")
+            self.assertLess(v["rolloff"]["hue"], 1.0)
+            self.assertLessEqual(v["rolloff"]["chroma"], 1.0 + 1e-6)
+        self.assertIn("preferred", grade_fit.quality_text(q))
+
 
 if __name__ == "__main__":
     unittest.main()
