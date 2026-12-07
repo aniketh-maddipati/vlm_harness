@@ -71,7 +71,14 @@ class Canvas {
   cvItems(){ const s=this.state, B=this.data.byId, G=this.data.G; return this.data.order.map(id=>{ const p=B[id], g=G[p.gid], t=Date.parse((p.date10||'1970-01-01')+'T'+(p.sec||'00:00:00')); return {id,kind:'photo',date:isNaN(t)?null:t,body:p.model||null,lens:p.lens||(p.fl?p.fl+' mm':null),src:this.srcOfP(p),kept:s.marks[id]==='keep',sharp:p.sharp!=null?p.sharp/100:null,stack:g&&g.kind!=='single'?g.gid:null,retake:!!(g&&g.kind==='burst'),row:p.mi}; }); }
   // similar: the Mac's likeness measure (lumina.near, 0 = one picture), read at 1.5 × its retake limit. Only neighbours in time are measured, one at a time; rows are redrawn at most every 600 ms, sliding.
   cvLim(){ const L=window.lumina; return L&&typeof L.near==='function'&&typeof L.nearLimit==='number'?L.nearLimit*1.5:null; }
-  cvCache(){ const k=this.real||this._sample||null; if(!this._cvC||this._cvC.k!==k){ if(this._cvC&&this._cvC.zu) this._cvC.zu.forEach(o=>{ try{ URL.revokeObjectURL(o); }catch(_){} }); this._cvC={k,D:new Map(),F:new Map(),q:[],S:new Map(),B:new Map(),Z:new Map(),zq:[],zu:[],W:[],Wk:new Set()}; } return this._cvC; }
+  // The canvas layer's cache: what is measured per photo (focus, alike distances, signals, flaw masks), by photo id. Ids are
+  // places in time order, so a new set of photos starts it again, except while a folder is read: rows grow as photos come
+  // in, and when every id still names the same file it is kept (cvSameIds), so nothing measured is measured or drawn again
+  // and a row lock holds.
+  cvIdPaths(d){ const m=new Map(); if(d&&d.order) d.order.forEach(id=>{ const f=d.byId[id]; if(f) m.set(id,f.path); }); return m; }
+  cvSameIds(a,d){ if(!a||!d||!d.byId) return false; for(const [id,p] of a){ const f=d.byId[id]; if(!f||f.path!==p) return false; } return true; }
+  cvCache(){ const k=this.real||this._sample||null, C0=this._cvC; if(C0&&C0.k!==k&&C0.k&&k&&C0.k!==this._sample&&k!==this._sample&&this._cvB0&&this._cvB0k===k&&this.cvSameIds(C0.ids,this._cvB0)){ if(this._cvLkFor===C0.k) this._cvLkFor=k; C0.k=k; C0.ids=this.cvIdPaths(this._cvB0); C0.al=null; C0.dk=null; }
+    if(!this._cvC||this._cvC.k!==k){ if(this._cvC&&this._cvC.zu) this._cvC.zu.forEach(o=>{ try{ URL.revokeObjectURL(o); }catch(_){} }); this._cvC={k,ids:this.cvIdPaths(this._cvB0),D:new Map(),F:new Map(),q:[],S:new Map(),B:new Map(),Z:new Map(),zq:[],zu:[],W:[],Wk:new Set()}; } return this._cvC; }
   // For the ask line: the alike run each photo falls in (a key per run of more than one photo), over the whole shoot in time order, by the same rule as the rows above. Null until the Mac has measured a pair.
   cvAlike(){ const C=this.cvCache(), D=C.D, lim=this.cvLim(), b=this._cvB0; if(!b||lim==null||!D.size) return null; if(C.al&&C.al.n===D.size&&C.al.b===b) return C.al.m; const U=[], m=new Map(); b.R.forEach(r=>r.m.subs.forEach(sb=>{ if(sb.kind==='singles') sb.frames.forEach(f=>U.push([f])); else U.push(sb.frames); }));
     let run=[]; const flush=()=>{ if(run.length>1){ const k='a'+run[0].id; run.forEach(f=>m.set(f.id,k)); } run=[]; }; U.forEach((fr,i)=>{ if(i){ const a=U[i-1], v=D.get(a[a.length-1].id+'|'+fr[0].id); if(!(v!=null&&v<=lim)) flush(); } run.push(...fr); }); flush(); C.al={n:D.size,b,m}; return m; }
@@ -578,7 +585,7 @@ class Canvas {
   eyRepick(){ this._eyRp=true; if(this._eyRt) return; const go=()=>{ this._eyRt=0; if(this._dead||!this._eyRp||!this.real) return; const s=this.state, k=Date.now()-(this._keyT||0); if(k<1000){ this._eyRt=setTimeout(go,1000-k+50); return; } if(s.large||s.bv||s.bg||s.realLoad){ this._eyRt=setTimeout(go,1500); return; }
       const o=this.data, f0=s.cur&&o.byId[s.cur], g0=f0&&o.G[f0.gid], top0=g0&&g0.frames.length>1&&!g0.frames.some(f=>s.marks[f.id]==='keep')?g0.ranked[0].id:null;
       /* build0 + cvRows: _cvB0 (what the fold redraws from) takes the faces only when the new pick is shown */ const b0=this.build0(s.cuts||{}), nd=this.cvRows(b0), og=s.open&&o.G[s.open], ng=s.open&&nd.G[s.open]; /* an open stack whose cover would change: its frames would move, so it waits until it is closed */ if(og&&ng&&og.ranked[0].id!==ng.ranked[0].id&&!og.frames.some(f=>s.marks[f.id]==='keep')){ this._eyRt=setTimeout(go,1500); return; }
-      this._eyRp=false; this._cvB0=b0; this.data=nd; this._lk=null; const g1=top0&&nd.byId[s.cur]&&nd.G[nd.byId[s.cur].gid], top1=g1?g1.ranked[0].id:null; this._eyRn=(this._eyRn||0)+1;
+      this._eyRp=false; this._cvB0=b0; this._cvB0k=this.real||this._sample||null; this.data=nd; this._lk=null; const g1=top0&&nd.byId[s.cur]&&nd.G[nd.byId[s.cur].gid], top1=g1?g1.ranked[0].id:null; this._eyRn=(this._eyRn||0)+1;
       if(top0&&top0===s.cur&&top1&&top1!==top0) this.setState({cur:top1}); else this.forceUpdate(); }; this._eyRt=setTimeout(go,1500); }
   // a key pressed in Sort: the Mac's background work (eyes) waits 1.5 s, asked at most twice a second
   eyKey(){ this._keyT=Date.now(); const L=window.lumina, C=this._cvC, ey=C&&C.ey; if(!ey||!ey.running||!L||typeof L.facesFill!=='function'||Date.now()-(this._eyH||0)<500) return; this._eyH=Date.now(); try{ Promise.resolve(L.facesFill({hold:1500})).catch(()=>null); }catch(_){} }
@@ -941,7 +948,7 @@ class Canvas {
     P.acc+=delta; this.stSet(P.D,P.acc*P.D.W*2.6,nw);   /* out (+) pulls a folded stack open, in (−) an open one shut */ clearTimeout(P.tm); P.tm=setTimeout(()=>{ if(this._stP===P){ this._stP=null; this.stEnd(P.D,false); } },160); return true; }
   springT(){ const M=window.LuminaMotion; if(!M||M.reduced()) return {ms:'0ms',e:'linear'}; return this._spT||(this._spT={ms:M.ms({spring:'settle'})+'ms',e:M.easing({spring:'settle'})}); }   // a CSS transition on the settle spring (row heights)
   // ——— an open stack in place (owner 2026-12-03): one tray behind its frames, line by line, with "5 · 21 s" under its last line
-  static TRAY_P = 10; static TRAY_CAP = 18; static SIB = 0.86;
+  static TRAY_P = 10; static TRAY_G = 6; static TRAY_CAP = 18; static SIB = 0.86;   // TRAY_G: an open stack's frames sit 8 + 6 px apart (owner 2026-12-06: "slightly more separation")
   trays(o,Lo){ const og=this.state.open, out=[]; if(!og||this.state.bg||!o.cs||!o.cs.some(c=>c.gid===og&&c.t==='frame')) return out; const C=o.cs, gap=o.gap, tot=C.reduce((t,c)=>t+c.w+(c.mx||0),0)+(C.length-1)*gap; let x=Lo.oneRow?Math.max(0,(this.tileAvail()-tot)/2):0, a=null;
     C.forEach(c=>{ const w=c.w+(c.mx||0); if(c.gid===og&&c.t==='frame'){ if(!a) a={l:x,r:x,end:false}; a.r=x+w; if(c.trZ) a.end=true; } else if(a){ out.push(a); a=null; } x+=w+gap; }); if(a) out.push(a);
     const g=this.data.G[og]; return out.map(t=>({gid:og,l:Math.round(t.l),w:Math.round(t.r-t.l),cap:t.end&&g?this.trayCap(g):'',bb:4+(t.end?Component.TRAY_CAP:0)})); }
