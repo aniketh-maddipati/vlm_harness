@@ -489,6 +489,38 @@ const SKIM={
   //   {kind:'none', note}                       nothing changes, said in a few words (none found, a measure that is not there yet)
   // env: {view: Set of the clips the view up found (null: no view), cur: the clip under the cursor}. said: how it was read, in the line's
   // own words. A mark is only ever made when every word that could name clips was read: "cut the dog clips" finds, it never cuts.
+  // why it was read that way, where his word did not mean its usual line: said under his words after ⏎ (the page's reasoning line). Never a hint of what to type.
+  why(text,items,ctx,R){ const t=String(text||'').toLowerCase(), A=SKIM_AT, L=SKIM.lenFit(items), w=[], has=s=>JSON.stringify([R&&R.said,R&&R.bands&&R.bands.map(b=>b.name),R&&R.plan&&R.plan.report]).indexOf(s)>=0;
+    if(/\blong\b/.test(t)&&L.long!==A.long&&has('over '+L.long)) w.push('no clip here reaches '+(A.long>=60?(A.long/60)+' min':A.long+' s')+', so long is the longest third');
+    if(/\bshort\b/.test(t)&&L.short!==A.short&&has('under '+L.short)) w.push('no clip here is under '+A.short+' s, so short is the shortest third');
+    if(/\b(?:selected|selection)\b/.test(t)&&!(ctx&&ctx.selection&&ctx.selection.size)&&R&&R.kind==='view') w.push('nothing is selected in the grid, so selected is the Selected mark');
+    return w.join(' · '); },
+  // what the Mac's own model is told (Debug builds, the loopback; nothing leaves the Mac): the reader's words that read on this shoot, the shoot's
+  // facts, and how to answer. Its answer is steps in those words; the page reads every step again and runs only the ones that read.
+  brief(items,ctx,read){ const L=SKIM.lenFit(items), n=items.length, D=items.map(it=>it.dur).filter(d=>d>0).sort((a,b)=>a-b), mk=k=>items.filter(it=>(it.mark||null)===k).length, days=(ctx&&ctx.days)||1;
+    const ok=p=>{ try{ const R=read(p); return !!R&&R.kind!=='find'; }catch(_){ return false; } }, keep=a=>a.filter(ok);
+    const who=keep((days>1?((ctx&&ctx.dayHas)||[]).slice(0,4).map(d=>'day '+d):[]).concat(['undecided','kept','maybe','cut','long takes','short','shaky','steady','soft','sharp','dark','bright','crushed','slow motion','vertical','best take','accidental']));
+    const ord=keep(['longest first','shortest first','newest first','oldest first','sharpest first','softest first','brightest first','darkest first','by day','by length']);
+    const sec=x=>Math.max(1,Math.round(x))+' s';
+    return ['You help a film editor sort video clips. Turn the editor\'s sentence into short steps an app can read.',
+      'Answer with JSON only: {"steps":["..."],"cant":["..."]}.',
+      'Rules:',
+      '- A step is one short phrase made only of the words listed below. Use no other words.',
+      '- Steps run in order. "those" means the clips the step before it showed.',
+      '- To change clips, first a step that names them, then a step that acts on "those".',
+      '- Only change what the sentence asks to change. When unsure, show the clips and change nothing.',
+      '- Anything the listed words cannot say goes in "cant", in the editor\'s own words. Never guess a word.',
+      'Words that name clips: '+who.join(' · ')+'. Two can be joined: "day 1 shaky".',
+      'Orders and groups: '+ord.join(' · ')+'.',
+      'Actions on the clips just shown: keep those · maybe those · cut those · unmark those · those warmer · those cooler · those brighter · those darker.',
+      'Views: show everything · flip it · go back.',
+      'This shoot: '+n+' clips over '+days+' day'+(days===1?'':'s')+(D.length?', from '+sec(D[0])+' to '+sec(D[D.length-1]):'')+'. Here "long takes" is over '+L.long+' s and "short" is under '+L.short+' s. Marked now: '+mk('keep')+' kept, '+mk('maybe')+' maybe, '+mk('cut')+' cut.',
+      'Examples:',
+      '"get rid of the wobbly stuff" -> {"steps":["shaky","cut those"],"cant":[]}',
+      '"put my longest shots up top, then which of them are blurry" -> {"steps":["longest first","long takes soft"],"cant":[]}',
+      '"keep the good long ones and bin the accidents" -> {"steps":["long takes best take","keep those","accidental","cut those"],"cant":[]}',
+      '"find the clips with the dog" -> {"steps":[],"cant":["the dog"]}',
+      '"make it look like a wes anderson film" -> {"steps":[],"cant":["look like a wes anderson film"]}'].join('\n'); },
   loose(text,items,ctx,env,H){ env=env||{}; const L=SKIM_LOOSE, N=items.length, raw=String(text||'');
     let t=' '+raw.toLowerCase().replace(/[’‘]/g,"'").replace(/[?!]+/g,' ').replace(/\.(?=\s|$)/g,' ')+' ';
     const CNT=/\bhow (?:many|much)\b|\bhow long (?:is|are|was|were)\b|\btotal (?:length|time|duration)(?: of)?\b|\bcount\b/g, count=CNT.test(t); t=t.replace(CNT,' '); // a question about how many or how long: the same find, the note leads with the count
@@ -2246,8 +2278,8 @@ function suggest(text,ctx){ ctx=ctx||{}; const P=parse(String(text||'').replace(
   return ok?{q,word:U[0].w,to:fix[U[0].w]||null}:null; }
 
 // a surface that reads loosely (Skim): any phrase → marks, a view of the grid, a find, or a few words on why nothing changes; never a question back
-let VOC=null; const loose=S&&S.loose?(text,items,ctx,env)=>S.loose(text,items,ctx||context(items),env||{},{parse,chain,resolve,matches,chipText,dayOf,dateOf,vocab:()=>VOC||(VOC=[...TABLE.keys()].filter(w=>!WORDS.stop.includes(w)))}):null;
-return Object.assign({rank,RANKSAY,FACE,COL,duskOf,lightSpan,CVO,cvSay,judge,judgeWords,pickScore,propose,JUDGE,unknowns,WORDS,context,parse,paint,statement,matches,resolve,plan,glimpse,phrase,complete,chipText,arrSteps,clockOff,clauses,chain,unread,next,suggest},loose?{loose,lenFit:S.lenFit}:{});
+let VOC=null; const loose=S&&S.loose?(text,items,ctx,env)=>{ const C=ctx||context(items), R=S.loose(text,items,C,env||{},{parse,chain,resolve,matches,chipText,dayOf,dateOf,vocab:()=>VOC||(VOC=[...TABLE.keys()].filter(w=>!WORDS.stop.includes(w)))}); if(R&&S.why) try{ const w=S.why(text,items,C,R); if(w) R.why=w; }catch(_){} return R; }:null;
+return Object.assign({rank,RANKSAY,FACE,COL,duskOf,lightSpan,CVO,cvSay,judge,judgeWords,pickScore,propose,JUDGE,unknowns,WORDS,context,parse,paint,statement,matches,resolve,plan,glimpse,phrase,complete,chipText,arrSteps,clockOff,clauses,chain,unread,next,suggest},loose?{loose,lenFit:S.lenFit,brief:S.brief}:{});
 }
 // LuminaAsk is Pick's line, as before; LuminaAsk.surface('skim') is the same engine over clips, 'edit' over the look, 'export' over the Save and Export steps (each built once, when first asked for)
 const SURFACES={skim:SKIM,edit:EDIT,export:EXPORT}, BUILT={}, LuminaAsk=build(null);

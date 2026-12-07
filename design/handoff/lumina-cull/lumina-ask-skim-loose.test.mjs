@@ -175,7 +175,22 @@ for(const [q,env,want] of CASES) eq(q+(env===V?'  (a view up)':''),sum(A.loose(q
    ["cut the selected ones","none | none selected"],
    ["selected warmer","none | none selected"],
   ]) eq('live · '+q,rd(q),want);
-  eq('live · with clips selected the word is the selection',sum(A.loose('cut the selected ones',S,A.context(S,{rate:23.976,sharpAt:0.35,selection:new Set([1,2])}),{cur:0})).split(' | ').slice(0,2).join(' | '),'marks | markAs:cut [1,2]'); }
+  eq('live · with clips selected the word is the selection',sum(A.loose('cut the selected ones',S,A.context(S,{rate:23.976,sharpAt:0.35,selection:new Set([1,2])}),{cur:0})).split(' | ').slice(0,2).join(' | '),'marks | markAs:cut [1,2]');
+  // WHAT A READING STANDS ON (owner, 2026-12-07: "show reasoning but not use that as an autocorrect or keyword matcher"):
+  // `why` is said after the answer, about how a word was read on this shoot; a reading on the usual lines has none.
+  const why=(q,items,ctx)=>A.loose(q,items,ctx,{cur:0}).why||'';
+  eq('why · "long" off its usual line says so',why('where are the long ones',S,XS),'no clip here reaches 1 min, so long is the longest third');
+  eq('why · a shoot the fixed lines fit says nothing',why('the long ones',C0,X),'');
+  eq('why · "selected" with nothing selected says which it took',why('the selected ones',S,XS),'nothing is selected in the grid, so selected is the Selected mark');
+  eq('why · a plain order says nothing',why('longest first',S,XS),'');
+  // THE BRIEF for the Mac's own model (lumina.video.askModel, loopback): this shoot's facts and only phrases the reader reads.
+  const B=A.brief(S,XS,q=>A.loose(q,S,XS,{cur:0}));
+  eq('brief · this shoot’s facts',[/This shoot: 24 clips/.test(B),/"long takes" is over 11 s/.test(B),/"short" is under 5 s/.test(B),/Marked now: /.test(B)],[true,true,true,true]);
+  eq('brief · one day: no day words offered',/\bday 2\b/.test(B),false);
+  eq('brief · the answer’s form is steps and cant',/"steps"/.test(B)&&/"cant"/.test(B),true);
+  eq('brief · under the bridge’s 20 000 characters',B.length<20000,true);
+  { const m=/Words that name clips: ([^\n]*)/.exec(B), W=m?m[1].split('. ')[0].split(' · ').map(w=>w.replace(/\.$/,'').trim()).filter(Boolean):[];
+    eq('brief · every phrase it offers is one the reader reads',[W.length>5,W.filter(w=>A.loose(w,S,XS,{cur:0}).kind==='find')],[true,[]]); } }
 
 // what every reading holds
 { const all=CASES.map(([q,env])=>[q,A.loose(q,C0,X,env)]);
