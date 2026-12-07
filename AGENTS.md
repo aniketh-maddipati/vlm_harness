@@ -81,6 +81,7 @@ node Tests/web/grid-zoom.mjs                 # Cull grid zoom: finer steps up to
 node Tests/web/canvas-ops.mjs               # Stills: window.luminaCanvas (the ask line's view / group ops on Pick's own rows): inert at home, slides, esc steps back, ⇧esc home, home is the page as it was
 node Tests/web/stills-reversible.mjs        # Stills: every move has an inverse (= / −, Space / Esc, stack open / fold, ⇧P / ⌘Z) and Esc backs out of Open and Edit
 node Tests/web/edit-auto-carry.mjs          # Edit: Auto follows the shoot (per-shoot carry): hand-finished photos move the next Auto, the nearest most; A again and reset undo it
+node Tests/web/edit-auto-three.mjs          # Edit: hold A opens Auto's three (darker, Auto, brighter), ← → and let go takes one, a tap is Auto / undo as before, a side pick feeds the carry
 python3 Scripts/trust_check.py               # docs/release/TRUST.md's inventory against the code (CI: design handoff)
 node Tests/web/parity.mjs                    # screens-* in prototype vs app parity mode, every snapshot diffed
 node Tests/web/stills-preview.mjs             # the Stills web preview (Scripts/build-stills-preview.sh → lumina-still.pages.dev) built and opened: draws, Edit mounts, no other host, its content policy refuses nothing; main deploys it (.github/workflows/previews.yml)
@@ -414,6 +415,14 @@ tolerance is the owner's to change. The full procedure is `Tools/parity/README.m
   15.4 → 11.4, and in pixels against the owner's exports there (`auto_fit.py pixels`, 50 edits) 3.88 / 9.49 → 3.40 / 8.37
   (their own sliders: 2.00 / 6.51). A mean instead of the median let one odd edit move Contrast and Vibrance; learning from the first few
   photos only and then freezing lost to carrying from every finished photo.
+- **Hold A is Auto's three** (2026-12-07; Edit's `autoDown` / `autoThree` / `autoUp`, on the Variations view V already has). A tap
+  is Auto as before (applied on the press; on a photo Auto already set, the tap undoes it on the way up). Held past 280 ms: darker,
+  Auto, brighter (Exposure ∓ 0.30 on Auto with the carry), ← → or the pointer, let go to take one, esc closes. A side pick is the
+  owner's finish (no tag), so the carry learns from it; A again still undoes the whole Auto. Why Exposure only: after the carry the
+  owner's edits differ from Auto slider by slider with nothing shared between sliders (every correlation under 0.35), and Exposure
+  is the one that shows. Replayed as a workflow where no slider is ever touched, only the nearest of the three taken
+  (`auto_fit.py three`): Exposure off by 0.28 → 0.10 stops on the other shoots (0.25 and 0.30 tie, wider or narrower loses), 0.19
+  → 0.08 held out, Auto itself the pick about half the time; held-out pixels 3.88 / 9.49 → 2.84 / 7.33.
 - **Criteria are edited only by a human.** `criteria.json` and `golden.json` never change inside the
   loop. Changing the golden set means a new sweep and every stage unlocked.
 - **Add a golden image:** copy the ARW to `~/LuminaEvidence/parity/golden/`, run

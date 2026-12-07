@@ -115,6 +115,20 @@ class AutoTests(unittest.TestCase):
         self.assertLess(carried["ev"][-1], carried["ev"][0])
         self.assertEqual(max(carried["hl"]), 0)
 
+    def test_three(self):
+        # a shoot the owner wants 0.45 stops over the recipe, taking only the nearest of Auto's three (±0.30)
+        rec = {"ev": 0.2, "hl": -70, "sh": 54, "wh": 13, "bl": -20, "con": 6, "vib": 15}
+        rows = [{auto_fit.TARGETS[k]: rec[k] + (0.45 if k == "ev" else 0) for k in rec} for _ in range(8)]
+        plain, picked, picks = auto_fit.replay_three(rows, [rec] * 8, 0.3)
+        self.assertEqual(picks[0], 1)                      # the first photo: brighter
+        self.assertAlmostEqual(picked[0], 0.15)            # … which leaves 0.15
+        self.assertAlmostEqual(float(np.mean(plain)), 0.45)
+        self.assertLess(float(np.mean(picked)), 0.12)      # the picks alone teach the carry
+        self.assertIn(0, picks[3:])                        # and soon Auto itself is the nearest
+        # a photo right on Auto: the middle, and nothing is learnt from it
+        plain, picked, picks = auto_fit.replay_three([{auto_fit.TARGETS[k]: rec[k] for k in rec}] * 3, [rec] * 3, 0.3)
+        self.assertEqual((picks, picked), ([0, 0, 0], [0.0, 0.0, 0.0]))
+
     def test_recipe_filter(self):
         self.assertFalse(auto_fit.carries_recipe({"Contrast2012": 0, "Vibrance": 0, "Highlights2012": 0}))
         self.assertTrue(auto_fit.carries_recipe({"Contrast2012": 6, "Vibrance": 0, "Highlights2012": 0}))

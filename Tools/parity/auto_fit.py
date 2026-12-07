@@ -6,6 +6,7 @@
     python3 Tools/parity/auto_fit.py fit    --table <table.json> [--source preview|base] [--held-day 2026:05:19] [--out fit.json] [--rules-out auto.json]
     python3 Tools/parity/auto_fit.py pixels --table <table.json> --fit fit.json --refs <parity-personal>/refs.json --root <evidence dir>
     python3 Tools/parity/auto_fit.py carry  --table <table.json> --fit fit.json [--source preview|base] [--held-day 2026:05:19]
+    python3 Tools/parity/auto_fit.py three  --table <table.json> --fit fit.json [--source preview|base] [--step 0.3]
 
 What it is. The owner's finished Lightroom edits (the catalog's and the mehendi exports) are nearly one recipe:
 white balance as shot, Highlights down, Shadows up, a little Whites, Blacks down, Contrast +6, Vibrance +15 and a
@@ -23,6 +24,11 @@ Per-shoot carry (`carry`, lumina-core `autoCarry`): Auto follows the shoot. Each
 finished says where the finished look sits beyond Auto's recipe for it; the next Auto adds the weighted median of
 those (weight e^(−d / 5), d = how many finished photos away) × W / (W + 1). `carry` replays a capture day in order,
 each photo's Auto carrying from the ones before it, with the recipe fitted on the other days.
+
+Auto's three (`three`, Edit's hold A): darker, Auto, brighter, Exposure ∓ step. After the carry the owner's edits
+differ from Auto slider by slider with nothing in common between sliders (correlations under 0.3), and Exposure is the
+one that shows, so the three differ in Exposure only. `three` replays a day where the owner never touches a slider and
+only takes the nearest of the three; a side pick is a finished photo, so the carry learns from picks alone.
 
 Rules: the held-out shoot (the mehendi day, in either source) is never fitted. A photo counts only if it carries
 the recipe (Contrast, Vibrance or Highlights moved): the untouched frames say nothing about Auto. Photos, labels
@@ -226,7 +232,7 @@ def cmd_pixels(a):
         refs = refs[: a.limit]
     variants = {"untouched": lambda st: "shp:40", "auto-before": lambda st: look_text(page_auto_v1(st)),
                 "recipe-constant": lambda st: look_text(apply_fit(const, st)), "auto-preview": lambda st: look_text(apply_fit(fit, st)),
-                "auto-raw": "app", "auto-raw-carry": "carry", "owner-sliders": None}
+                "auto-raw": "app", "auto-raw-carry": "carry", "auto-three": "three", "owner-sliders": None}
     os.makedirs(os.path.join(a.root, "render"), exist_ok=True)
     # the app's own Auto (lumina.auto): the Swift measure and the rules' auto stage, through `lumina-render auto`
     app, recipe, shoot = {}, {}, {}  # by file stem: the table and the refs name the same RAW by different paths
@@ -240,6 +246,7 @@ def cmd_pixels(a):
         print("lumina-render auto gave no looks (no auto stage in the rules?): auto-raw is skipped", file=sys.stderr)
         variants.pop("auto-raw")
         variants.pop("auto-raw-carry")
+        variants.pop("auto-three")
     # the same with the shoot's carry: the day replayed in capture order, each photo carrying from the finished photos before it
     # (the owner's own sliders on them, as the page reads its looks), rounded as the page's autoAdd rounds
     done = []
@@ -254,15 +261,30 @@ def cmd_pixels(a):
                                               for k in TARGETS}))
         if carries(own):
             done.append((r["stem"], own, rec))
+    # … and where the owner never touches a slider and only takes the nearest of Auto's three (hold A: Exposure ∓ 0.30): the day
+    # replayed once more, the carry learning from the side picks only (`replay_three`, here on the app's rounded recipes)
+    three, picks = {}, []
+    for r in sorted(held, key=lambda r: int("".join(c for c in r["stem"] if c.isdigit()) or 0)):
+        rec = recipe.get(r["stem"])
+        if rec is None or r["stem"] in three:
+            continue
+        off = carry([(d + 1, lk, rc) for d, (lk, rc) in enumerate(reversed(picks[-CARRY_NEAR:]))])
+        half_away = lambda x: math.floor(abs(x) + 0.5) * (1 if x >= 0 else -1)  # noqa: E731
+        auto = {k: (half_away((rec[k] + off.get(k, 0)) / 0.05) * 5 / 100 if k == "ev" else float(half_away(rec[k] + off.get(k, 0)))) for k in TARGETS}
+        p = min((-1, 0, 1), key=lambda d: (abs(r[TARGETS["ev"]] - (auto["ev"] + d * 0.3)), abs(d)))
+        look = {**auto, "ev": round(auto["ev"] + p * 0.3, 2)}
+        three[r["stem"]] = look_text(look)
+        if p:
+            picks.append((look, rec))
     jobs, pairs = [], []
     for r in refs:
         st = by[r["stem"]]["f"]
         for name, f in variants.items():
-            if f in ("app", "carry") and r["stem"] not in app:
+            if f in ("app", "carry", "three") and r["stem"] not in app:
                 continue
             out = os.path.join(a.root, "render", f"{r['id']}__{name}.tif")
             pairs.append((r, name, out))
-            jobs.append({"image": r["raw"], "look": r["look"] if f is None else app[r["stem"]] if f == "app" else shoot[r["stem"]] if f == "carry" else f(st), "px": r["renderPx"], "out": out, "space": "srgb"})
+            jobs.append({"image": r["raw"], "look": r["look"] if f is None else app[r["stem"]] if f == "app" else shoot[r["stem"]] if f == "carry" else three[r["stem"]] if f == "three" else f(st), "px": r["renderPx"], "out": out, "space": "srgb"})
     plan = os.path.join(a.root, "render", "jobs.json")
     json.dump(jobs, open(plan, "w"))
     print(f"rendering {len(jobs)} looks of {len(refs)} edits …", file=sys.stderr)
@@ -332,6 +354,52 @@ def replay(rows, recipes):
     return plain, carried
 
 
+def replay_three(rows, recipes, step):
+    """A shoot in capture order where the owner only ever takes one of Auto's three (Exposure −step, 0, +step on Auto with the
+    carry): the nearest to their own Exposure. A side pick is a finished photo and feeds the carry; the middle is an untouched
+    Auto and does not. Returns the |Exposure error| of plain Auto and of the pick, and the picks (−1, 0, 1)."""
+    plain, picked, picks, done = [], [], [], []
+    for r, rec in zip(rows, recipes):
+        own = r[TARGETS["ev"]]
+        off = carry([(d + 1, look, rc) for d, (look, rc) in enumerate(reversed(done[-CARRY_NEAR:]))])
+        auto = {k: rec[k] + off.get(k, 0) for k in AUTO_KEYS}
+        p = min((-1, 0, 1), key=lambda d: (abs(own - (auto["ev"] + d * step)), abs(d)))
+        plain.append(abs(own - rec["ev"]))
+        picked.append(abs(own - (auto["ev"] + p * step)))
+        picks.append(p)
+        if p:
+            done.append(({**auto, "ev": auto["ev"] + p * step}, rec))
+    return plain, picked, picks
+
+
+def cmd_three(a):
+    global SRC
+    SRC = "b" if a.source == "base" else "f"
+    rows = [r for r in json.load(open(a.table)) if SRC in r]
+    dev, held = split(rows, a.held_day)
+    order = lambda t: sorted(t, key=lambda r: int("".join(c for c in r["stem"] if c.isdigit()) or 0))  # noqa: E731
+    names = {k: f["from"] for k, f in json.load(open(a.fit)).items()}
+
+    def recipes(train, test):
+        P = {k: predict(solve(train, names[k], k), test, names[k], k) for k in TARGETS}
+        return [{k: float(P[k][i]) for k in TARGETS} for i in range(len(test))]
+
+    days = [order([r for r in dev if r["day"] == d]) for d in sorted({r["day"] for r in dev})]
+    sets = {"other shoots, leave one day out": [(t, recipes([r for r in dev if r["day"] != t[0]["day"]], t)) for t in days],
+            "held-out": [(order(held), recipes(dev, order(held)))]}
+    out = {}
+    print("mean |Exposure error| in stops: Auto alone → the nearest of Auto's three, the carry learning from the picks only")
+    for name, runs in sets.items():
+        print(name)
+        for step in ([a.step] if a.step else [0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.5]):
+            res = [replay_three(t, rec, step) for t, rec in runs]
+            plain, picked = np.concatenate([x[0] for x in res]), np.concatenate([x[1] for x in res])
+            picks = np.concatenate([x[2] for x in res])
+            out[(name, step)] = (float(plain.mean()), float(picked.mean()))
+            print(f"  ±{step:.2f}: {plain.mean():.3f} → {picked.mean():.3f}   darker {np.mean(picks < 0):.0%} · Auto {np.mean(picks == 0):.0%} · brighter {np.mean(picks > 0):.0%}")
+    return out
+
+
 def cmd_carry(a):
     global SRC
     SRC = "b" if a.source == "base" else "f"
@@ -389,8 +457,14 @@ def main(argv):
     c.add_argument("--fit", required=True, help="`fit --out` of the same source")
     c.add_argument("--held-day", default="2026:05:19")
     c.add_argument("--source", choices=["preview", "base"], default="base")
+    t3 = sub.add_parser("three")
+    t3.add_argument("--table", required=True)
+    t3.add_argument("--fit", required=True, help="`fit --out` of the same source")
+    t3.add_argument("--held-day", default="2026:05:19")
+    t3.add_argument("--source", choices=["preview", "base"], default="base")
+    t3.add_argument("--step", type=float, help="one step only (the page's is 0.3)")
     a = ap.parse_args(argv)
-    r = {"table": cmd_table, "fit": cmd_fit, "pixels": cmd_pixels, "carry": cmd_carry}[a.cmd](a)
+    r = {"table": cmd_table, "fit": cmd_fit, "pixels": cmd_pixels, "carry": cmd_carry, "three": cmd_three}[a.cmd](a)
     return r if isinstance(r, int) else 0
 
 

@@ -142,6 +142,7 @@ if [[ $A_web == true ]]; then
     step "chromium: grid zoom" 300 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/grid-zoom.mjs"
     step "chromium: Stills reversible" 300 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/stills-reversible.mjs"
     step "chromium: Auto follows the shoot" 300 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/edit-auto-carry.mjs"
+    step "chromium: hold A, Auto's three" 300 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/edit-auto-three.mjs"
     step "chromium: Stills web preview" 300 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/stills-preview.mjs"
   else
     skip "chromium: harness, grid zoom, preview" "no playwright@1.56.1 + Chromium (npm i -g playwright@1.56.1 && npx playwright install chromium)"
