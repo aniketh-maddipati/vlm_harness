@@ -146,6 +146,7 @@ if [[ $A_web == true ]]; then
     step "chromium: Stills reversible" 300 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/stills-reversible.mjs"
     step "chromium: AirDrop into Photos" 300 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/phone-airdrop.mjs"
     step "chromium: Tether iPhone" 300 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/phone-tether.mjs"
+    step "chromium: Auto follows the shoot" 300 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/edit-auto-carry.mjs"
     step "chromium: Stills web preview" 300 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/stills-preview.mjs"
     step "chromium: ask line (Pick)" 540 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/ask-line.mjs"
     step "chromium: ask line's canvas ops" 300 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/canvas-ops.mjs"

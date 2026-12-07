@@ -5,6 +5,7 @@
                                             [--base <lumina-render auto --list raws.txt, its JSON lines>]
     python3 Tools/parity/auto_fit.py fit    --table <table.json> [--source preview|base] [--held-day 2026:05:19] [--out fit.json] [--rules-out auto.json]
     python3 Tools/parity/auto_fit.py pixels --table <table.json> --fit fit.json --refs <parity-personal>/refs.json --root <evidence dir>
+    python3 Tools/parity/auto_fit.py carry  --table <table.json> --fit fit.json [--source preview|base] [--held-day 2026:05:19]
 
 What it is. The owner's finished Lightroom edits (the catalog's and the mehendi exports) are nearly one recipe:
 white balance as shot, Highlights down, Shadows up, a little Whites, Blacks down, Contrast +6, Vibrance +15 and a
@@ -17,6 +18,11 @@ Two sources of the numbers. `preview`: the camera's embedded JPEG at 160 px, wha
 (lumina-core `autoLook`, the web preview and the fallback). `base`: Lumina's own render of the RAW at 256 px with no
 look (`lumina-render auto`, the Swift the app runs for `lumina.auto`), which is what Lightroom's Auto looks at too;
 `fit --source base --rules-out` writes the `auto` stage for rules-v1.json.
+
+Per-shoot carry (`carry`, lumina-core `autoCarry`): Auto follows the shoot. Each photo of the shoot the owner
+finished says where the finished look sits beyond Auto's recipe for it; the next Auto adds the weighted median of
+those (weight e^(−d / 5), d = how many finished photos away) × W / (W + 1). `carry` replays a capture day in order,
+each photo's Auto carrying from the ones before it, with the recipe fitted on the other days.
 
 Rules: the held-out shoot (the mehendi day, in either source) is never fitted. A photo counts only if it carries
 the recipe (Contrast, Vibrance or Highlights moved): the untouched frames say nothing about Auto. Photos, labels
@@ -220,27 +226,43 @@ def cmd_pixels(a):
         refs = refs[: a.limit]
     variants = {"untouched": lambda st: "shp:40", "auto-before": lambda st: look_text(page_auto_v1(st)),
                 "recipe-constant": lambda st: look_text(apply_fit(const, st)), "auto-preview": lambda st: look_text(apply_fit(fit, st)),
-                "auto-raw": "app", "owner-sliders": None}
+                "auto-raw": "app", "auto-raw-carry": "carry", "owner-sliders": None}
     os.makedirs(os.path.join(a.root, "render"), exist_ok=True)
     # the app's own Auto (lumina.auto): the Swift measure and the rules' auto stage, through `lumina-render auto`
-    app = {}
-    p = subprocess.run([a.render_bin, "auto"] + sorted({r["raw"] for r in refs}), capture_output=True, text=True)
+    app, recipe, shoot = {}, {}, {}  # by file stem: the table and the refs name the same RAW by different paths
+    stem_of = lambda p: os.path.splitext(os.path.basename(p))[0]  # noqa: E731
+    p = subprocess.run([a.render_bin, "auto"] + sorted({r["raw"] for r in held}), capture_output=True, text=True)
     for line in p.stdout.splitlines():
         j = json.loads(line)
         if j.get("ok") and j.get("look"):
-            app[j["image"]] = look_text(j["look"])
+            app[stem_of(j["image"])], recipe[stem_of(j["image"])] = look_text(j["look"]), j["look"]
     if not app:
         print("lumina-render auto gave no looks (no auto stage in the rules?): auto-raw is skipped", file=sys.stderr)
         variants.pop("auto-raw")
+        variants.pop("auto-raw-carry")
+    # the same with the shoot's carry: the day replayed in capture order, each photo carrying from the finished photos before it
+    # (the owner's own sliders on them, as the page reads its looks), rounded as the page's autoAdd rounds
+    done = []
+    for r in sorted(held, key=lambda r: int("".join(c for c in r["stem"] if c.isdigit()) or 0)):
+        rec = recipe.get(r["stem"])
+        if rec is None:
+            continue
+        own = {k: r[TARGETS[k]] for k in TARGETS}
+        off = carry([(d + 1, lk, rc) for d, (lk, rc) in enumerate(reversed([x[1:] for x in done if x[0] != r["stem"]][-CARRY_NEAR:]))])
+        half_away = lambda x: math.floor(abs(x) + 0.5) * (1 if x >= 0 else -1)  # noqa: E731
+        shoot.setdefault(r["stem"], look_text({k: (half_away((rec[k] + off.get(k, 0)) / 0.05) * 5 / 100 if k == "ev" else float(half_away(rec[k] + off.get(k, 0))))
+                                              for k in TARGETS}))
+        if carries(own):
+            done.append((r["stem"], own, rec))
     jobs, pairs = [], []
     for r in refs:
         st = by[r["stem"]]["f"]
         for name, f in variants.items():
-            if f == "app" and r["raw"] not in app:
+            if f in ("app", "carry") and r["stem"] not in app:
                 continue
             out = os.path.join(a.root, "render", f"{r['id']}__{name}.tif")
             pairs.append((r, name, out))
-            jobs.append({"image": r["raw"], "look": r["look"] if f is None else app[r["raw"]] if f == "app" else f(st), "px": r["renderPx"], "out": out, "space": "srgb"})
+            jobs.append({"image": r["raw"], "look": r["look"] if f is None else app[r["stem"]] if f == "app" else shoot[r["stem"]] if f == "carry" else f(st), "px": r["renderPx"], "out": out, "space": "srgb"})
     plan = os.path.join(a.root, "render", "jobs.json")
     json.dump(jobs, open(plan, "w"))
     print(f"rendering {len(jobs)} looks of {len(refs)} edits …", file=sys.stderr)
@@ -266,6 +288,81 @@ def cmd_pixels(a):
     return 0
 
 
+AUTO_KEYS = tuple(TARGETS)
+CARRY_SCALE, CARRY_DOUBT, CARRY_NEAR = 5.0, 1.0, 8
+
+
+def carries(look):
+    """lumina-core `autoCarries`: a look counts when at least four of Auto's seven sliders are set."""
+    return sum(1 for k in AUTO_KEYS if look.get(k)) >= 4
+
+
+def carry(pairs):
+    """lumina-core `autoCarry`. pairs: (d, look, recipe), d = 1 for the nearest finished photo. Returns the offsets."""
+    P = [x for x in pairs if x[0] > 0]
+    if not P:
+        return {}
+    w = [math.exp(-d / CARRY_SCALE) for d, _, _ in P]
+    W, off = sum(w), {}
+    for k in AUTO_KEYS:
+        r = sorted(((look.get(k) or 0) - (rec.get(k) or 0), wi) for (_, look, rec), wi in zip(P, w))
+        c, m = 0.0, r[-1][0]
+        for v, wi in r:
+            c += wi
+            if c >= W / 2:
+                m = v
+                break
+        off[k] = m * W / (W + CARRY_DOUBT)
+    return off
+
+
+def replay(rows, recipes):
+    """A shoot in capture order: each photo's Auto with the carry of the finished photos before it.
+    Returns per slider the |error| without and with the carry, the first photo (nothing to carry) left out."""
+    plain, carried, done = {k: [] for k in AUTO_KEYS}, {k: [] for k in AUTO_KEYS}, []
+    for r, rec in zip(rows, recipes):
+        own = {k: r[TARGETS[k]] for k in AUTO_KEYS}
+        if done:
+            off = carry([(d + 1, look, rc) for d, (look, rc) in enumerate(reversed(done[-CARRY_NEAR:]))])
+            for k in AUTO_KEYS:
+                plain[k].append(abs(own[k] - rec[k]))
+                carried[k].append(abs(own[k] - (rec[k] + off[k])))
+        if carries(own):
+            done.append((own, rec))
+    return plain, carried
+
+
+def cmd_carry(a):
+    global SRC
+    SRC = "b" if a.source == "base" else "f"
+    rows = [r for r in json.load(open(a.table)) if SRC in r]
+    dev, held = split(rows, a.held_day)
+    order = lambda t: sorted(t, key=lambda r: int("".join(c for c in r["stem"] if c.isdigit()) or 0))  # noqa: E731
+    names = {k: f["from"] for k, f in json.load(open(a.fit)).items()}  # which stats each slider follows: `fit`'s choice
+
+    def recipes(train, test):
+        P = {k: predict(solve(train, names[k], k), test, names[k], k) for k in TARGETS}
+        return [{k: float(P[k][i]) for k in TARGETS} for i in range(len(test))]
+
+    sets = {"other shoots, leave one day out": [], "held-out": []}
+    for day in sorted({r["day"] for r in dev}):
+        t = order([r for r in dev if r["day"] == day])
+        sets["other shoots, leave one day out"].append(replay(t, recipes([r for r in dev if r["day"] != day], t)))
+    h = order(held)
+    sets["held-out"].append(replay(h, recipes(dev, h)))
+    out = {}
+    print("mean |error| per slider, Auto → Auto with the shoot's carry (each photo carries from the finished ones before it)")
+    for name, runs in sets.items():
+        n = sum(len(p["ev"]) for p, _ in runs)
+        line = f"{name} ({n} edits): "
+        for k in AUTO_KEYS:
+            p, c = np.mean([v for pl, _ in runs for v in pl[k]]), np.mean([v for _, ca in runs for v in ca[k]])
+            out[(name, k)] = (float(p), float(c))
+            line += f"{k} {p:.2f} → {c:.2f}   "
+        print(line)
+    return out
+
+
 def main(argv):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -287,8 +384,13 @@ def main(argv):
     p.add_argument("--held-day", default="2026:05:19")
     p.add_argument("--limit", type=int)
     p.add_argument("--render-bin", default=os.path.join(HERE, "lumina-render", ".build", "release", "lumina-render"))
+    c = sub.add_parser("carry")
+    c.add_argument("--table", required=True)
+    c.add_argument("--fit", required=True, help="`fit --out` of the same source")
+    c.add_argument("--held-day", default="2026:05:19")
+    c.add_argument("--source", choices=["preview", "base"], default="base")
     a = ap.parse_args(argv)
-    r = {"table": cmd_table, "fit": cmd_fit, "pixels": cmd_pixels}[a.cmd](a)
+    r = {"table": cmd_table, "fit": cmd_fit, "pixels": cmd_pixels, "carry": cmd_carry}[a.cmd](a)
     return r if isinstance(r, int) else 0
 
 
