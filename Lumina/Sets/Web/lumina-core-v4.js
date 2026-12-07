@@ -303,6 +303,19 @@ function autoCarry(pairs){ const P=(pairs||[]).filter(x=>x&&x.look&&x.rec&&x.d>0
   const w=P.map(x=>Math.exp(-(x.d+CARRY_LIGHT*Math.abs(+x.light||0))/CARRY_SCALE)), W=w.reduce((a,b)=>a+b,0);
   AUTO_KEYS.forEach(k=>{ const r=P.map((x,i)=>[(+x.look[k]||0)-(+x.rec[k]||0),w[i]]).sort((a,b)=>a[0]-b[0]); let c=0, m=r[r.length-1][0]; for(const [v,wi] of r){ c+=wi; if(c>=W/2){ m=v; break; } } off[k]=m*W/(W+CARRY_DOUBT); });
   return {n:P.length,off}; }
+// What Auto set, remembered once the owner moves on from it (2026-12-07). An untouched Auto is the tag 'auto'; the first change after
+// it turns the tag into autoWas: 'auto>' + Auto's seven sliders (AUTO_KEYS' order) + ';pick=±1' when the change was one of Auto's
+// three. autoLog reads a shoot's looks and tags: how many Autos were kept as set, how many were changed, which of the three was
+// taken, and how far each slider was moved from what Auto set (mean |move| over the changed ones, and the mean signed move: where
+// Auto keeps landing wrong). Nothing leaves the page: the tags are saved, undone and redone with the looks they belong to.
+function autoWas(L,pick){ return 'auto>'+AUTO_KEYS.map(k=>+(L&&L[k])||0).join(',')+(pick?';pick='+(pick>0?1:-1):''); }
+function autoWasOf(tag){ if(typeof tag!=='string'||!tag.startsWith('auto>')) return null; const [v,...r]=tag.slice(5).split(';'), n=v.split(',').map(Number); if(n.length!==AUTO_KEYS.length||n.some(x=>!isFinite(x))) return null;
+  const pk=r.map(x=>/^pick=(-?1)$/.exec(x)).find(Boolean); return {auto:Object.fromEntries(AUTO_KEYS.map((k,i)=>[k,n[i]])),pick:pk?+pk[1]:0}; }
+function autoLog(looks,tags){ const out={n:0,kept:0,changed:0,picks:{darker:0,auto:0,brighter:0},move:{},lean:{},rows:[]}, sum={}, sgn={};
+  Object.keys(tags||{}).sort().forEach(key=>{ const t=tags[key], L=(looks||{})[key]; if(!L) return; if(t==='auto'){ out.n++; out.kept++; out.picks.auto++; out.rows.push({key,kept:true,pick:0,d:{}}); return; }
+    const w=autoWasOf(t); if(!w) return; const d={}; AUTO_KEYS.forEach(k=>{ const v=+((+L[k]||0)-w.auto[k]).toFixed(2); if(v) d[k]=v; }); const kept=!Object.keys(d).length; out.n++;
+    out.picks[w.pick>0?'brighter':w.pick<0?'darker':'auto']++; if(kept) out.kept++; else { out.changed++; AUTO_KEYS.forEach(k=>{ sum[k]=(sum[k]||0)+Math.abs(d[k]||0); sgn[k]=(sgn[k]||0)+(d[k]||0); }); } out.rows.push({key,kept,pick:w.pick,d}); });
+  AUTO_KEYS.forEach(k=>{ out.move[k]=out.changed?+(sum[k]/out.changed).toFixed(2):0; out.lean[k]=out.changed?+(sgn[k]/out.changed).toFixed(2):0; }); return out; }
 function autoAdd(look,off){ const o={...look}; AUTO_KEYS.forEach(k=>{ if(!off||!off[k]) return; const v=(+o[k]||0)+off[k]; o[k]=k==='ev'?+(Math.round(v/0.05)*0.05).toFixed(2):Math.round(v); }); return o; }
 // Edit's "match" stand-in (cssF0 with the tone map off) for the keys Auto sets. wb0 = the white balance the preview was shot at.
 function lookCss(L,wb0){ if(!L) return 'none'; const ev=L.ev||0, hl=L.hl||0, sh=L.sh||0, tint=L.tint||0, b=Math.pow(2,ev*0.7+sh*0.0025+hl*0.001), c=(1-sh*0.0015+hl*0.001)*(1+(L.con||0)*0.004), f=[];
@@ -310,6 +323,6 @@ function lookCss(L,wb0){ if(!L) return 'none'; const ev=L.ev||0, hl=L.hl||0, sh=
   if(L.vib) f.push('saturate('+(1+L.vib*0.005).toFixed(3)+')'); const d=L.wb&&wb0?Math.log(L.wb/wb0)/Math.log(1.6):0; if(d>0.005) f.push('sepia('+Math.min(0.6,d*0.5).toFixed(3)+')'); else if(d<-0.005) f.push('hue-rotate('+(d*22).toFixed(1)+'deg) saturate('+(1+d*0.2).toFixed(3)+')'); if(tint) f.push('hue-rotate('+(tint*0.25).toFixed(1)+'deg)');
   return f.length?f.join(' '):'none'; }
 
-const LuminaCore={TIME_DETAIL,phoneOf,ham,peakOf,rowScore,sweep,undoSweep,rowDone,paint,jpegTiff,editFilter,parseHead,assemblePreview,measure,crc32,zip,mergeXmp,freshXmp,retouchXmp,hasDevelop,buildShoot,exportPlan,lookString,parseLook,autoStats,autoStatsOf,autoLook,autoWb,AUTO_KEYS,autoCarries,autoCarry,autoAdd,lightValue,lookCss};
+const LuminaCore={TIME_DETAIL,phoneOf,ham,peakOf,rowScore,sweep,undoSweep,rowDone,paint,jpegTiff,editFilter,parseHead,assemblePreview,measure,crc32,zip,mergeXmp,freshXmp,retouchXmp,hasDevelop,buildShoot,exportPlan,lookString,parseLook,autoStats,autoStatsOf,autoLook,autoWb,AUTO_KEYS,autoCarries,autoCarry,autoAdd,lightValue,autoWas,autoWasOf,autoLog,lookCss};
 g.LuminaCore=LuminaCore; if(typeof module!=='undefined'&&module.exports) module.exports=LuminaCore;
 })(typeof window!=='undefined'?window:globalThis);
