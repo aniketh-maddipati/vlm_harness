@@ -179,10 +179,14 @@ test('Viewer in a narrow window: the facts go under the picture when that makes 
   for (const [vw, vh] of [[1024, 640], [1180, 760], [1280, 800], [1440, 900], [1920, 1080], [2560, 1440], [800, 600]]) { assert.equal(viewPlan(vw, vh).stack, false, vw + 'x' + vh); assert.equal(viewPlan(vw, vh).cols, 'minmax(0,1fr) minmax(240px,300px)'); }
   assert.equal(pic(800, 600), 391, 'a short window is limited by its height either way');
   assert.equal(pic(1440, 900), 924, 'full size: no neighbour takes width from it');
+  // the rail's share grows with the window (300 px up to 1070 wide, 400 from 1430): where the width is what limits the
+  // picture, it gives that strip to the sliders
+  assert.ok(Math.abs(viewPlan(1440, 964).W - (1440 - 2 * 1440 * 0.022 - 28 - 400)) < 0.01, '1440: the rail takes 400'); assert.equal(pic(1440, 964), 948, 'the Viewer at 1440 × 900 (the page adds the dock\'s 64): 948 wide, it was 1038');
+  assert.ok(Math.abs(viewPlan(1024, 640).W - (1024 - 2 * 1024 * 0.022 - 28 - 300)) < 0.01, '1024: 300, as it was');
   // under the picture, 100 px of height are kept for the name and the mark buttons
   assert.equal(viewPlan(720, 900).H, 900 - 480); assert.equal(viewPlan(1440, 900).H, 900 - 380);
   // never smaller than it would be beside the facts
-  for (let vw = 640; vw <= 1600; vw += 20) for (const vh of [600, 800, 900, 1100]) { const p = viewPlan(vw, vh), padX = Math.min(40, Math.max(16, vw * 0.022)); const side = Math.min(Math.max(280, vw - 2 * padX - 328), Math.max(160, vh - 380) * 16 / 9); assert.ok(Math.min(p.W, Math.max(160, p.H) * 16 / 9) >= side - 0.01, vw + 'x' + vh); }
+  for (let vw = 640; vw <= 1600; vw += 20) for (const vh of [600, 800, 900, 1100]) { const p = viewPlan(vw, vh), padX = Math.min(40, Math.max(16, vw * 0.022)); const rail = Math.round(Math.max(300, Math.min(400, vw * 0.28))), side = Math.min(Math.max(280, vw - 2 * padX - 28 - rail), Math.max(160, vh - 380) * 16 / 9); assert.ok(Math.min(p.W, Math.max(160, p.H) * 16 / 9) >= side - 0.01, vw + 'x' + vh); }
   assert.match(pageSrc, /data-screen-label="Clip" style="[^"]*grid-template-columns:\{\{ lv2Cols \}\};(?:grid-template-rows:\{\{ lv2Rows \}\};)?align-content:start;/);
   // the three levels and mvp: the plan alone; the one grid (video/skim-condensed): the phone layout at 640 and under,
   // the plan above it with the dock's height taken from the picture's room

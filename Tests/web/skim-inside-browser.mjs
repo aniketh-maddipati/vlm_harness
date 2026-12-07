@@ -27,6 +27,7 @@ const SHAPES = [{id:'subject', kind:'subject', score:0.9, area:0.1, box:[0.4, 0.
 
 const b = await pw.chromium.launch({executablePath:process.env.CHROMIUM || undefined, args:['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']});
 const ctx = await b.newContext({viewport:{width:1440, height:900}}), errs = [];
+await ctx.addInitScript(() => { try { localStorage.setItem('lumina-skimrail', 'more'); } catch (x) {} });   // the rail's More open (2026-12-06): these checks use what it holds
 await ctx.addInitScript(shapes => {
   const later = v => new Promise(r => setTimeout(() => r(v), 5));
   window.lumina = {video:{
