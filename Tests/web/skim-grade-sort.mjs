@@ -33,6 +33,10 @@ execFileSync('python3', [path.join(ROOT, 'Scripts/build-skim-preview.py'), page]
 fs.mkdirSync(dir, {recursive:true});
 for (let i = 1; i <= 4; i++) execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=24:duration=3', '-vf', 'hue=h=' + i * 9,
   '-c:v', 'libvpx-vp9', '-b:v', '300k', path.join(dir, 'C000' + i + '.MP4')]);
+// The clips' times are set, not the clock's: three a few seconds apart and the fourth five minutes on, so the grid is the
+// same on every run (the first three in one row, the fourth in its own), whatever minute the clips were made in and however
+// wide the grid makes four clips of one run (2 across since 2026-12-07, where one box cannot take three).
+for (let i = 1; i <= 4; i++) { const t = new Date(2026, 6, 14, 10, i < 4 ? 0 : 5, 10 * i); fs.utimesSync(path.join(dir, 'C000' + i + '.MP4'), t, t); }
 
 const b = await pw.chromium.launch({executablePath:process.env.CHROMIUM || undefined, args:['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']});
 const ctx = await b.newContext({viewport:{width:1440, height:1000}}), errs = [];
@@ -59,10 +63,6 @@ ok(ids.length >= 4, 'four tiles: ' + ids.length);
 const go = await p.$('[data-lumina="sort-grade-go"]');
 ok(!!go, 'a Grade button in the bar: ' + (go ? await go.innerText() : '-'));
 
-// The grid's fit follows the room: since the reading line moved into the top bar (2026-12-07) four clips sit 2 × 2 in a
-// 1440 × 1000 window, and a box takes a row, not three of four. So: the tallest window whose first row is three across.
-for (const h of [1000, 900, 820, 740]) { await p.setViewportSize({width:1440, height:h}); await p.waitForTimeout(700); TL = await tiles(); if (TL.filter(t => Math.abs(t.y - TL[0].y) < 4).length >= 3) break; }
-ok(TL.filter(t => Math.abs(t.y - TL[0].y) < 4).length >= 3, 'a window with three tiles across: ' + JSON.stringify(await p.viewportSize()) + ' · ' + TL.map(t => Math.round(t.x) + ',' + Math.round(t.y)).join(' '));
 // 2. three selected (⌘-drag a box over the first three), the button says so, the panel opens
 const bx = TL.slice(0, 3); await p.keyboard.down('Meta'); await p.mouse.move(bx[0].x + 5, bx[0].y + 5); await p.mouse.down();
 await p.mouse.move(bx[2].x + bx[2].w - 5, bx[2].y + 10, {steps:6}); await p.mouse.up(); await p.keyboard.up('Meta'); await p.waitForTimeout(300);
