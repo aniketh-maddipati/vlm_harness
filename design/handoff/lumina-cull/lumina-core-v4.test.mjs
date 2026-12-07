@@ -178,6 +178,15 @@ eq('drop onto a stack merges',kinds(LC.buildShoot(fx.stacks.input,fx.stackMerge.
   eq('auto: look of the formula picture',LC.autoLook(st),AUTO_LOOK);
   const ph=LC.autoLook(LC.autoStatsOf(px(118)),{dng:true}); eq('auto: a phone DNG keeps the older rule',[ph.ev,ph.hl,ph.sh,'con' in ph,'wb' in ph],[0,0,0,false,false]);
   eq('auto: autoWb is neutral on grey',LC.autoWb(LC.autoStatsOf(px(118)),5200),{wb:5200,tint:0});
+  // per-shoot carry: the numbers Tools/parity/tests/test_auto.py holds the numpy copy to
+  const R={ev:0.2,hl:-70,sh:54,wh:13,bl:-20,con:6,vib:15}, E=(d,o)=>({d,look:{...R,...o},rec:R}), r4=o=>Object.fromEntries(Object.entries(o).map(([k,v])=>[k,+v.toFixed(4)]));
+  eq('carry: nothing edited, nothing carried',LC.autoCarry([]),{n:0,off:{}});
+  eq('carry: a look counts when it carries the recipe',[LC.autoCarries(R),LC.autoCarries({ev:0.5,crop:[0,0,1,1]}),LC.autoCarries(null)],[true,false,false]);
+  const one=LC.autoCarry([E(1,{ev:0.6})]); eq('carry: one edit moves Auto under half way',r4(one.off),{ev:0.1801,hl:0,sh:0,wh:0,bl:0,con:0,vib:0});
+  const run=LC.autoCarry([E(1,{ev:0.6,wh:30}),E(2,{ev:0.55,wh:30}),E(3,{ev:0.6,wh:28}),E(4,{ev:-0.4,vib:40}),E(5,{ev:0.65,wh:30})]);
+  eq('carry: a run of edits, the odd one out ignored',[run.n,r4(run.off)],[5,{ev:0.2962,hl:0,sh:0,wh:12.5902,bl:0,con:0,vib:0}]);
+  eq('carry: on a recipe',LC.autoAdd(R,run.off),{ev:0.5,hl:-70,sh:54,wh:26,bl:-20,con:6,vib:15});
+  eq('carry: the nearest edits weigh most',LC.autoCarry([E(1,{ev:0.7}),E(1,{ev:0.7}),E(8,{ev:-0.3}),E(9,{ev:-0.3}),E(10,{ev:-0.3})]).off.ev>0.25,true);
   eq('auto: lookCss at rest',LC.lookCss({ev:0,wb:5500},5500),'none'); eq('auto: lookCss brightens',/^brightness\(1\.\d+\)/.test(LC.lookCss(dark,5500)),true); }
 // §10 the AF point: Sony 0x2027 FocusLocation (sensor width, height, x, y as stored) → 0–1, turned upright with the photo; 0x204A only where 0x2027 is missing
 { const head=(orient,tags)=>{ const u=new Uint8Array(4096), dv=new DataView(u.buffer), w16=(o,v)=>dv.setUint16(o,v,true), w32=(o,v)=>dv.setUint32(o,v,true), ent=(e,t,ty,c,v)=>{ w16(e,t); w16(e+2,ty); w32(e+4,c); if(ty===3&&c===1) w16(e+8,v); else w32(e+8,v); };

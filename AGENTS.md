@@ -104,6 +104,8 @@ node Tests/web/ingest-sources.mjs            # Lumina Ingest (Debug): cards and 
 node Tests/web/ingest-shoots.mjs             # Lumina Ingest (Debug): shoots proposed from gaps, split here / merge with next and undo, a shoot named, the folder pattern, the folders listed before the copy and copied as listed
 node Tests/web/phone-airdrop.mjs            # AirDrop into Photos: Watch Downloads in the app, arrivals on the Phone tile and page, one click into Pick, more join the shoot (the Mac's half: PhoneAirdropTests, PhoneAirdropBridgeTests)
 node Tests/web/phone-tether.mjs            # Tether iPhone (Debug): the Phone page's switch, "iPhone · N arrived" in the key bar, the Mac's copies (shoot/iPhone/) joining the shoot in time order, phone JPEGs read upright (the Mac's half: PhoneTetherTests; the device half needs a phone)
+node Tests/web/edit-auto-carry.mjs          # Edit: Auto follows the shoot (per-shoot carry): hand-finished photos move the next Auto, the nearest most; A again and reset undo it
+node Tests/web/edit-auto-three.mjs          # Edit: hold A opens Auto's three (darker, Auto, brighter), ← → and let go takes one, a tap is Auto / undo as before, a side pick feeds the carry
 python3 Scripts/trust_check.py               # docs/release/TRUST.md's inventory against the code (CI: design handoff)
 node Tests/web/parity.mjs                    # screens-* in prototype vs app parity mode, every snapshot diffed
 node Tests/web/stills-preview.mjs             # the Stills web preview (Scripts/build-stills-preview.sh → lumina-still.pages.dev) built and opened: draws, Edit mounts, no other host, its content policy refuses nothing; main deploys it (.github/workflows/previews.yml)
@@ -479,6 +481,24 @@ tolerance is the owner's to change. The full procedure is `Tools/parity/README.m
   the Mac can't develop. `auto` is not in `order` and no render reads it; `fit.py` / `loop.sh` leave it alone;
   `auto_fit.py fit --source base --rules-out` writes it, `lumina-render auto` runs the app's code on files, and
   `LookMathTests.testAutoStatsAndLook`, `test_auto.py` and lumina-core's test hold one formula picture to one set of numbers.
+- **Auto follows the shoot** (per-shoot carry, 2026-12-07; lumina-core `autoCarry` / `autoAdd`, Edit's `carried`). The photos of
+  the shoot the owner finished by hand (a look with four or more of Auto's seven sliders set, not an untouched Auto, not a
+  scene's copy; the nearest eight on each side) each give look − Auto's recipe for that photo; the next Auto adds their weighted
+  median (weight e^(−d / 5), d = finished photos away) × W / (W + 1). It is the page's: nothing native, nothing stored, read
+  from the looks as they are; the footer says `follows N edits here`. Replayed on the owner's edits in capture order
+  (`auto_fit.py carry`, recipe fitted on the other days): Exposure off by 0.29 → 0.19 stops, Whites 14.9 → 9.7, Blacks
+  5.6 → 5.3, Contrast 1.6 → 1.7, the rest unchanged; held-out day Exposure 0.19 → 0.14, Highlights 15.3 → 13.8, Shadows
+  15.4 → 11.4, and in pixels against the owner's exports there (`auto_fit.py pixels`, 50 edits) 3.88 / 9.49 → 3.40 / 8.37
+  (their own sliders: 2.00 / 6.51). A mean instead of the median let one odd edit move Contrast and Vibrance; learning from the first few
+  photos only and then freezing lost to carrying from every finished photo.
+- **Hold A is Auto's three** (2026-12-07; Edit's `autoDown` / `autoThree` / `autoUp`, on the Variations view V already has). A tap
+  is Auto as before (applied on the press; on a photo Auto already set, the tap undoes it on the way up). Held past 280 ms: darker,
+  Auto, brighter (Exposure ∓ 0.30 on Auto with the carry), ← → or the pointer, let go to take one, esc closes. A side pick is the
+  owner's finish (no tag), so the carry learns from it; A again still undoes the whole Auto. Why Exposure only: after the carry the
+  owner's edits differ from Auto slider by slider with nothing shared between sliders (every correlation under 0.35), and Exposure
+  is the one that shows. Replayed as a workflow where no slider is ever touched, only the nearest of the three taken
+  (`auto_fit.py three`): Exposure off by 0.28 → 0.10 stops on the other shoots (0.25 and 0.30 tie, wider or narrower loses), 0.19
+  → 0.08 held out, Auto itself the pick about half the time; held-out pixels 3.88 / 9.49 → 2.84 / 7.33.
 - **Criteria are edited only by a human.** `criteria.json` and `golden.json` never change inside the
   loop. Changing the golden set means a new sweep and every stage unlocked.
 - **Add a golden image:** copy the ARW to `~/LuminaEvidence/parity/golden/`, run
