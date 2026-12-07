@@ -109,6 +109,14 @@ const loaded = page => page.waitForFunction(() => { const l = __lumina.logic(); 
     const P = __lumina.logic().real, a = P[0].path, b = P[1].path;
     return { limit: lumina.nearLimit, ab: await lumina.near(a, b), aa: await lumina.near(a, a), unknown: await lumina.near(a, 'nowhere/DSC0.ARW'), none: await lumina.near(), a, b };
   });
+  // Auto from the RAW (SetsAuto): lumina.auto(path) is the Mac's look for that photo, with no white balance
+  // in it; null for a photo the Mac can't find, and the page then keeps its estimate from the preview.
+  const auto = await page.evaluate(async () => {
+    const a = __lumina.logic().real[0].path;
+    return { a: await lumina.auto(a), unknown: await lumina.auto('nowhere/DSC0.ARW'), none: await lumina.auto() };
+  });
+  ok(auto.a && auto.a.ev === 0.35 && auto.a.hl === -70 && !('wb' in auto.a) && !('tint' in auto.a), 'auto: lumina.auto(path) resolves to the Mac\'s look, white balance left as shot', auto);
+  ok(auto.unknown === null && auto.none === null, 'auto: null for a photo the Mac can\'t find (the page keeps its estimate)', auto);
   ok(near.limit === 0.35, 'near: lumina.nearLimit comes from the app config', near.limit);
   ok(near.ab === 0.25 && near.aa === 0, 'near: lumina.near(pathA, pathB) resolves to the Mac\'s distance', near);
   const sent = (bridge.nears || [])[0];

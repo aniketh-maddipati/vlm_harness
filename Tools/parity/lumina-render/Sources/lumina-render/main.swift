@@ -23,6 +23,9 @@ lumina-render — render an ARW through the app's LookPipeline (Tools/parity)
   lumina-render info <image>
       As-shot white balance, native size, develop time, the RAW decoder versions this Mac offers.
 
+  lumina-render auto <image> … [--list files.txt] [--rules rules-v1.json]
+      Auto as the app runs it: per RAW the stats of its own 256 px render and the look they give
+      (null without an `auto` stage in the rules). One JSON line per image.
   lumina-render ramp [--look "<look string>"] [--rules rules-v1.json] [--out ramp.json]
       The graph on flat patches (a grey ramp and test colours) next to LookMath's scalar chain,
       as JSON, for Tools/parity/lookmath.py --check: proves the Metal, Swift and numpy copies of
@@ -173,6 +176,29 @@ do {
             }
             print(json(line))
             fflush(stdout)
+        }
+        exit(failed == 0 ? 0 : 1)
+
+    case "auto":
+        // What the app's Auto reads from each RAW and the look it gives: one JSON line per image.
+        let rules = try loadRules(option("--rules"))
+        let pipe = try LookPipeline(rules: rules)
+        let list = option("--list"), rulesArg = option("--rules")
+        var images = args.filter { !$0.hasPrefix("--") && $0 != list && $0 != rulesArg }
+        if let list { images += try String(contentsOfFile: list, encoding: .utf8).split(separator: "\n").map(String.init) }
+        guard !images.isEmpty else { fail(usage, code: 2) }
+        var failed = 0
+        for image in images {
+            let t0 = Date()
+            var line: [String: Any] = ["image": image]
+            do {
+                let st = try pipe.autoStats(raw: URL(fileURLWithPath: image))
+                line["stats"] = Dictionary(uniqueKeysWithValues: st.named.map { ($0.0, $0.1) })
+                line["look"] = LookMath.autoLook(st, rules) ?? NSNull()
+                line["ok"] = true
+            } catch { line["ok"] = false; line["error"] = "\(error)"; failed += 1 }
+            line["ms"] = ms(t0)
+            print(String(data: try JSONSerialization.data(withJSONObject: line, options: [.sortedKeys]), encoding: .utf8)!)
         }
         exit(failed == 0 ? 0 : 1)
 

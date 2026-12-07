@@ -495,14 +495,22 @@ nonisolated enum LookMath {
         return (kap * highlights / 100, rules.k("tone", side + "Lo", 0.8), rules.k("tone", side + "Hi", 1.1))
     }
 
+    /// How saturated the chroma term may leave a colour: the most its lowest channel may sit under
+    /// its luma, as a share of the luma (1 = down to 0, the form before 2026-12-06). A colour
+    /// already past it is left as it is. Without the limit Highlights −70 took a bright light
+    /// green (a dress in window light) to pure green: the term gives a washed-out highlight its
+    /// colour back, it must not make a colour that was never there.
+    static func toneChromaSatMax(_ rules: LookRules) -> Double { min(1, max(0, rules.k("tone", "highlightsChromaSatMax", 1))) }
+
     /// After the tone curve: chroma around luma scaled by 2^(amount · smoothstep(lo, hi, p)), p the
     /// base's perceptual luma (absolute: a photo-relative mask was fitted too and lost); capped so no
-    /// channel goes below 0. Luma is kept, grey stays grey.
+    /// channel goes below (1 − `highlightsChromaSatMax`) of the luma, so never below 0. Luma is kept,
+    /// grey stays grey.
     static func toneChroma(_ c: RGB, base: Double, highlights: Double, _ rules: LookRules) -> RGB {
         guard let q = toneChromaParams(highlights: highlights, rules) else { return c }
         var s = exp2(q.amount * smoothstep(q.lo, q.hi, perceptual(base, rules)))
         let y = luma(c, rules), spread = y - min(c.r, c.g, c.b)
-        if spread > 1e-9 { s = min(s, max(1, max(0, y) / spread)) }
+        if spread > 1e-9 { s = min(s, max(1, toneChromaSatMax(rules) * max(0, y) / spread)) }
         return RGB(r: y + (c.r - y) * s, g: y + (c.g - y) * s, b: y + (c.b - y) * s)
     }
 
@@ -511,6 +519,51 @@ nonisolated enum LookMath {
         let d = rules.k("tone", "detailGain", 1)
         guard abs(d - 1) > 1e-9 else { return 1 }
         return pow(max(1e-6, y) / max(1e-6, base), d - 1)
+    }
+
+    // MARK: auto (the owner's recipe, read from the photo's own render)
+
+    /// What Auto reads from a photo: nearest-rank percentiles and the mean of its luma as the display
+    /// shows it (sRGB-encoded 0 … 1, Y = 0.2126 R + 0.7152 G + 0.0722 B on the encoded values),
+    /// q(f) = sorted[min(N − 1, floor(f · N))]. The same numbers `autoStatsOf` in lumina-core reads
+    /// from a preview and `Tools/parity/auto_features.py` from a file.
+    struct AutoStats: Equatable, Sendable {
+        var p05 = 0.0, p10 = 0.0, p25 = 0.0, med = 0.0, p75 = 0.0, p95 = 0.0, p99 = 0.0, mean = 0.0
+        /// By the name a coefficient carries after its slider (`evMean`, `hlP95`).
+        var named: [(String, Double)] { [("P05", p05), ("P10", p10), ("P25", p25), ("Med", med), ("P75", p75), ("P95", p95), ("P99", p99), ("Mean", mean)] }
+    }
+
+    /// The stats of an RGBA8 bitmap (sRGB-encoded; alpha ignored). Nil for no pixels.
+    static func autoStats(rgba8 px: [UInt8]) -> AutoStats? {
+        let n = px.count / 4
+        guard n > 0 else { return nil }
+        var y = [Double](repeating: 0, count: n), sum = 0.0
+        for i in 0..<n {
+            let v = (0.2126 * Double(px[i * 4]) + 0.7152 * Double(px[i * 4 + 1]) + 0.0722 * Double(px[i * 4 + 2])) / 255
+            y[i] = v; sum += v
+        }
+        y.sort()
+        let q = { (f: Double) in y[min(n - 1, Int((f * Double(n)).rounded(.down)))] }
+        return AutoStats(p05: q(0.05), p10: q(0.10), p25: q(0.25), med: q(0.50), p75: q(0.75), p95: q(0.95), p99: q(0.99), mean: sum / Double(n))
+    }
+
+    /// The sliders Auto sets, in the look string's keys. White balance is not one: it stays as shot.
+    static let autoKeys = ["ev", "hl", "sh", "wh", "bl", "con", "vib"]
+
+    /// Auto's look for a photo's stats: per slider `auto.<key>` + Σ `auto.<key><Stat>` × stat, kept
+    /// inside `auto.<key>Min` … `auto.<key>Max`, Exposure to 0.05 and the rest to whole numbers.
+    /// The numbers are fitted to the owner's finished edits (`Tools/parity/auto_fit.py`, leaving one
+    /// capture day out; the held-out shoot is never fitted). Nil when the rules carry no `auto` stage.
+    static func autoLook(_ st: AutoStats, _ rules: LookRules) -> [String: Double]? {
+        guard let c = rules.stages["auto"]?.coefficients, !c.isEmpty else { return nil }
+        var out: [String: Double] = [:]
+        for key in autoKeys {
+            var v = c[key] ?? 0
+            for (name, x) in st.named { v += (c[key + name] ?? 0) * x }
+            v = min(c[key + "Max"] ?? .infinity, max(c[key + "Min"] ?? -.infinity, v))
+            out[key] = key == "ev" ? ((v / 0.05).rounded() * 5).rounded() / 100 : v.rounded()
+        }
+        return out
     }
 
     // MARK: dehaze (the atmospheric model)

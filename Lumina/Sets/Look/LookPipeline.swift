@@ -237,6 +237,22 @@ nonisolated final class LookPipeline: @unchecked Sendable {
     nonisolated(unsafe) private static var anchorContexts: [String: CIContext] = [:]
     private static let anchorLock = NSLock()
     static let anchorPx = 256
+    /// Auto's stats of a RAW (`LookMath.AutoStats`): the photo developed small (256 px on the long
+    /// edge, the default decoder, the same shading and profile as every other develop), no look, as
+    /// the display shows it (the rules' output mapper, sRGB, 8 bits). Lightroom's own Auto reads its
+    /// render of the RAW, not the camera's JPEG; on the owner's edits these stats predict their
+    /// Exposure better than the embedded preview's do.
+    func autoStats(raw url: URL) throws -> LookMath.AutoStats {
+        let dev = try Self.develop(url: url, longEdge: Self.anchorPx, rules: rules)
+        let img = output(apply(Look(), to: dev, crop: false))
+        let e = img.extent.integral, w = Int(e.width), h = Int(e.height)
+        guard w > 0, h > 0, !e.isInfinite else { throw Failure("auto: nothing to measure") }
+        var px = [UInt8](repeating: 0, count: w * h * 4)
+        context.render(img, toBitmap: &px, rowBytes: w * 4, bounds: e, format: .RGBA8, colorSpace: OutputSpace.sRGB.cgColorSpace)
+        guard let st = LookMath.autoStats(rgba8: px) else { throw Failure("auto: nothing to measure") }
+        return st
+    }
+
     /// For images developed without rules (a JPEG, the embedded preview): the rules' own defaults.
     static let defaultWorkingSpace = "extendedLinearSRGB"
     static let defaultLuma = [0.2126, 0.7152, 0.0722]
@@ -553,7 +569,7 @@ nonisolated final class LookPipeline: @unchecked Sendable {
                 let sh = CIVector(x: look.shadows * r.k("tone", "shadowsStopsPerUnit", 0.01) * n.shadowsGain, y: r.k("tone", "shadowsTau", 0.2), z: n.shadows, w: n.highlights)
                 let hl = CIVector(x: look.highlights * r.k("tone", "highlightsStopsPerUnit", 0.01) * n.highlightsGain, y: r.k("tone", "highlightsKnee", 0.7), z: LookMath.toneWhite(r), w: r.k("tone", "detailGain", 1))
                 let q = LookMath.toneChromaParams(highlights: look.highlights, r)
-                let hc = CIVector(x: q?.amount ?? 0, y: q?.lo ?? 0, z: q?.hi ?? 1, w: 0)
+                let hc = CIVector(x: q?.amount ?? 0, y: q?.lo ?? 0, z: q?.hi ?? 1, w: LookMath.toneChromaSatMax(r))
                 pass("lookTone", [img, base, sh, hl, gam, lum, hc])
             case "contrast":
                 let k = CIVector(x: min(0.95, max(0.05, r.k("contrast", "midpoint", 0.46))),

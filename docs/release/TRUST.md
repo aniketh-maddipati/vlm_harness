@@ -98,6 +98,7 @@ so the Lumina app's page has no way to reach them.
 | `notices` | the bundled licence texts | — |
 | `prefetch` | previews in the opened folders, into memory | — |
 | `near` | two previews in the opened folders (Vision, on the Mac) | — |
+| `auto` | one RAW in the opened folders, developed small on the Mac (Edit's Auto: its tone sliders, no white balance) | — |
 | `masks` | one preview in the opened folders: the subject, people, objects and background (Vision, on the Mac) | — |
 | `tags` | previews in the opened folders, at most 64 a call: the scene's labels, the count of faces and the words of text in each (Vision, on the Mac; nobody is recognised, nothing leaves the Mac; Debug builds only, for the ask line: Release has no such op) | — |
 | `signals` | one preview in the opened folders: sharpness, focus, exposure and clipping for the frame and each thing found in it (the masks, dogs and cats by name, faces; Vision, on the Mac; for a photo with white in it the same file's RAW photosites are read too, as stored, to tell clipped from recoverable; nobody is recognised, nothing leaves the Mac; Debug builds only: Release has no such op) | — |

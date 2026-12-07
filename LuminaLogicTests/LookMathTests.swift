@@ -527,6 +527,63 @@ final class LookMathTests: XCTestCase {
         }
     }
 
+    /// The chroma Highlights gives back stops short of a pure colour (`highlightsChromaSatMax`): a bright
+    /// light green at −70 keeps its lowest channel at half its luma or above, where the uncapped form
+    /// took it to 0 (the neon dress, 2026-12-06). A colour already past the limit is left alone.
+    func testHighlightsChromaStopsShortOfPureColour() {
+        let m = LookMath.toneChromaSatMax(rules)
+        XCTAssertLessThan(m, 1); XCTAssertGreaterThan(m, 0)
+        guard LookMath.toneChromaParams(highlights: -70, rules) != nil else { return }
+        let dress = LookMath.RGB(r: 0.78, g: 1.12, b: 0.74)
+        let o = LookMath.toneChroma(dress, base: luma(dress), highlights: -70, rules)
+        XCTAssertEqual(luma(o), luma(dress), accuracy: 1e-12)
+        XCTAssertGreaterThanOrEqual(min(o.r, o.g, o.b), (1 - m) * luma(o) - 1e-9)
+        XCTAssertGreaterThanOrEqual(o.g - min(o.r, o.b), dress.g - min(dress.r, dress.b), "never less colour than it came with")
+        let vivid = LookMath.RGB(r: 0.2, g: 1.3, b: 0.1)
+        let v = LookMath.toneChroma(vivid, base: luma(vivid), highlights: -70, rules)
+        XCTAssertEqual(v.r, vivid.r, accuracy: 1e-12); XCTAssertEqual(v.g, vivid.g, accuracy: 1e-12); XCTAssertEqual(v.b, vivid.b, accuracy: 1e-12)
+    }
+
+    /// Auto (`lumina.auto`): the stats of a picture built by formula (the one lumina-core-v4.test.mjs and
+    /// Tools/parity/tests/test_auto.py build) and the look the rules' `auto` stage gives it, held to the
+    /// numbers those two expect. White balance is never part of it; a darker picture gets more Exposure.
+    func testAutoStatsAndLook() throws {
+        let W = 160, H = 107
+        var px = [UInt8](repeating: 255, count: W * H * 4), s = 12345
+        for y in 0..<H {
+            for x in 0..<W {
+                let t = Double(x) / Double(W - 1), u = Double(y) / Double(H - 1), v = t * t * 0.85 + 0.1 * u
+                for (c, k) in [1.08, 1.0, 0.86].enumerated() {
+                    s = (s * 16807) % 2147483647
+                    px[(y * W + x) * 4 + c] = UInt8((255 * min(1.0, v * k + 0.04 * Double(s) / 2147483647) + 0.5).rounded(.down))
+                }
+            }
+        }
+        let st = try XCTUnwrap(LookMath.autoStats(rgba8: px))
+        for (got, want) in zip([st.p05, st.p10, st.p25, st.med, st.p75, st.p95, st.p99, st.mean], [0.05491, 0.07676, 0.12856, 0.28513, 0.55448, 0.8485, 0.92278, 0.356472]) {
+            XCTAssertEqual(got, want, accuracy: 6e-6)
+        }
+        XCTAssertNil(LookMath.autoStats(rgba8: []))
+        let look = try XCTUnwrap(LookMath.autoLook(st, rules))
+        XCTAssertEqual(look, ["ev": 0.35, "hl": -67, "sh": 53, "wh": 13, "bl": -21, "con": 6, "vib": 15])
+        XCTAssertEqual(Set(look.keys), Set(LookMath.autoKeys), "no white balance: it stays as shot")
+        var dark = st, bright = st
+        dark.mean = 0.12; bright.mean = 0.7
+        XCTAssertGreaterThan(try XCTUnwrap(LookMath.autoLook(dark, rules)?["ev"]), 0.35)
+        XCTAssertLessThan(try XCTUnwrap(LookMath.autoLook(bright, rules)?["ev"]), 0)
+        // every slider stays inside the range the owner's edits cover, whatever the picture
+        for m in [0.0, 1.0] {
+            let flat = LookMath.AutoStats(p05: m, p10: m, p25: m, med: m, p75: m, p95: m, p99: m, mean: m)
+            let l = try XCTUnwrap(LookMath.autoLook(flat, rules))
+            for key in LookMath.autoKeys {
+                XCTAssertGreaterThanOrEqual(l[key]!, rules.k("auto", key + "Min", -.infinity)); XCTAssertLessThanOrEqual(l[key]!, rules.k("auto", key + "Max", .infinity))
+            }
+        }
+        var none: LookRules = rules
+        none.stages["auto"] = nil
+        XCTAssertNil(LookMath.autoLook(st, none), "rules without the stage: the page keeps its own estimate")
+    }
+
     func testBaseMatchKeepsGreysNeutralAndIsMonotonic() {
         let c = LookMath.RGB(r: 0.6, g: 0.35, b: 0.25)
         XCTAssertTrue(LookMath.BaseMatch().isIdentity)
