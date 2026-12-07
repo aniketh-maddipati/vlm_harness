@@ -503,7 +503,7 @@ export const strictQuery = u => Object.fromEntries(u.search.slice(1).split('&').
 
 // app: plumbing.js + the stand-in bridge (as the app); false: the prototype as designed.
 // clockBase: fixed wall clock, as the probe's (ms since epoch). parity: plumbing's test-only sample mode.
-export async function open(browser, bridge, { prefs, app = true, size = [1440, 900], scale = 1, clockBase, query = '', parity = false, ready = true, ask = false, askUses = 99, config = null, video = null } = {}) {   // video: Playwright's recordVideo ({dir, size}) for evidence recordings
+export async function open(browser, bridge, { prefs, app = true, size = [1440, 900], scale = 1, clockBase, query = '', parity = false, ready = true, ask = false, askUses = 99, config = null, video = null, debug = false } = {}) {   // video: Playwright's recordVideo ({dir, size}) for evidence recordings
   const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: scale, reducedMotion: 'no-preference', ...(video ? { recordVideo: video } : {}) });
   const page = await ctx.newPage();
   if (bridge) bridge.page = page;
@@ -545,7 +545,7 @@ export async function open(browser, bridge, { prefs, app = true, size = [1440, 9
   if (ask && askUses != null) await page.addInitScript(`try{ if(localStorage.getItem('lumina-ask-uses')==null) localStorage.setItem('lumina-ask-uses','${askUses}'); }catch(_){}`);
   if (app) {
     await page.exposeFunction('__nativeCall', msg => bridge.handle(msg));
-    await page.addInitScript(`window.__luminaConfig=${JSON.stringify(Object.assign({ debug: false, prefs: prefs || null, parity, nearLimit: 0.35 }, config || {}))};`);
+    await page.addInitScript(`window.__luminaConfig=${JSON.stringify(Object.assign({ debug, prefs: prefs || null, parity, nearLimit: 0.35 }, config || {}))};`);
     await page.addInitScript(`window.webkit={messageHandlers:{lumina:{postMessage:m=>window.__nativeCall(m)}}};`);
     await page.addInitScript(fs.readFileSync(path.join(WEB, 'plumbing.js'), 'utf8'));
   }
