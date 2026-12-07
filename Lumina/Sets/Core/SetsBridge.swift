@@ -40,6 +40,7 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     let ingest = SetsIngest()
     /// How alike two photos' previews are, for the page's retake stacks (`lumina.near`).
     private(set) lazy var near = SetsNear(ingest: ingest)
+    let auto = SetsAuto()
     /// What Vision says is in each photo's preview, for the ask line (`lumina.tags`): on the Mac, every build. Release reads
     /// "people", "with sky" and "says …" from it. The image match uses its labels as a second voice in Debug only.
     private(set) lazy var tags = SetsTags(ingest: ingest)
@@ -779,6 +780,13 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             // preview can't be measured; the page then keeps its own rule.
             guard let a = Self.ingestPreview(body["a"]), let b = Self.ingestPreview(body["b"]), let d = await near.distance(a, b) else { return (NSNull(), nil) }
             return (d, nil)
+        case "auto":
+            // Edit's Auto from the RAW itself (SetsAuto): the owner's recipe on the Mac's own small
+            // render of the photo. No white balance: it stays as shot. Null for anything but a RAW in
+            // an opened folder, or one that can't be developed; the page then estimates from the preview.
+            guard let rel = body["rel"] as? String, let url = resolve(rel), LookPipeline.isRAW(url) else { return (NSNull(), nil) }
+            let rules = canvas?.pipeline.rules ?? (try? LookRules.bundled()) ?? LookRules()
+            return (await auto.look(url, rules: rules) ?? NSNull(), nil)
         case "masks":
             // The subject, people, objects and background Vision finds in a photo's preview
             // (Prompt 28): each with its kind, score, box, share of the photo and outline. Null when

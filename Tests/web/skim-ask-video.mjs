@@ -3,9 +3,9 @@
 // a Debug build's host does, and the Mac's camera-shake measure stood in for one clip (SkimShake's own answer for the T7 clip
 // C0014, SKIM-SHAKE.md). Each phrase names its clips as it is typed, and ⏎ is one visible step ⌘Z or esc takes back:
 //   "cut everything under 2 seconds"   the two 1.5 s clips are cut
-//   "slow-mo only"                     the 60p clip, in a 24p shoot, is what the grid shows
+//   "slow-mo only"                     the 60p clip, in a 24p shoot, is outlined or on top (every clip stays on the grid)
 //   "dark clips from the afternoon"    the two clips a stop or more under, shot after 15:00
-//   "shaky ones"                       the clip the Mac called shaky; without the Mac, a one-line decline
+//   "shaky ones"                       the clip the Mac called shaky; without the Mac, a few words say motion is not measured
 //   "cut the accidental ones"          the page's bin (GROUPING.md 2): the two under 2 s and the one dark throughout
 //   "keep the best take of each"       the page's takes (GROUPING.md 4): two clips in a row of one view, the best kept
 //   "cut the other takes"              the other one
@@ -56,7 +56,8 @@ async function open(withMac) {
 const text = (p, sel) => p.evaluate(s => { const e = document.querySelector(s); return e ? e.innerText : null; }, sel);
 const has = (p, sel) => p.evaluate(s => !!document.querySelector(s), sel);
 const decided = async p => { for (let k = 0; k < 24; k++) { const m = /(\d+) decided/.exec(await text(p, '[data-lumina="counts"]') || ''); if (m) return +m[1]; await p.waitForTimeout(250); } return null; };
-const words = p => p.evaluate(() => [...document.querySelectorAll('[data-lumina="ask-word"]')].map(b => b.querySelector('[data-lumina="ask-word-w"]').innerText + ' ' + ((b.querySelector('[data-lumina="ask-word-n"]') || {}).innerText || '')));
+// the view on the grid (null on the time grid), how many clips it holds (the grid lays out only the rows on screen), and what the pill says was done
+const view0 = p => p.evaluate(() => { const c = window.luminaCanvas.current(); return {kind:c ? c.kind : null, found:c && c.found ? c.found.length : 0, tiles:c ? c.order.length : window.luminaSkimDebug('facts').length, note:((document.querySelector('[data-lumina="ask-note"]') || document.querySelector('[data-lumina="ask-crumb-n"]') || {}).innerText || '')}; });
 const shut = async p => { await p.keyboard.press('Escape'); await p.waitForTimeout(150); await p.keyboard.press('Escape'); await p.waitForTimeout(250); };
 const say = async (p, q) => { await p.keyboard.press('/'); await p.waitForTimeout(200); await p.keyboard.type(q, {delay:10}); await p.waitForTimeout(350); };
 let shot = 0; const snap = async (p, name) => { if (!OUT) return; shot++; await p.screenshot({path:path.join(OUT, String(shot).padStart(2, '0') + '-' + name + '.jpg'), type:'jpeg', quality:88}); };
@@ -72,12 +73,12 @@ let shot = 0; const snap = async (p, name) => { if (!OUT) return; shot++; await 
   console.log('takes: ' + JSON.stringify(TK.groups.map(g => g.ids.map(id => nameOf[id]))) + ' · accidental: ' + JSON.stringify(TK.accidental.map(a => a.name + ' ' + a.why)));
   ok(TK.groups.length === 1 && TK.groups[0].ids.length === 2, 'one take group: the two clips of one view in a row');
   ok(TK.accidental.length === 3, 'the bin holds the two under 2 s and the dark one');
-  ok(!(await has(p, '[data-lumina="ask-in"]')) && await decided(p) === 0, 'every clip shown, none marked');
+  ok((await view0(p)).kind == null && (await view0(p)).tiles === 9 && await decided(p) === 0, 'the time grid, every clip, none marked');
 
   // a mark: named as typed, one step on ⏎, one ⌘Z back
   const mark = async (q, n, want) => {
     await say(p, q); const said = await text(p, '[data-lumina="ask-n"]');
-    ok(new RegExp('^' + n + ' clip').test(said || ''), '"' + q + '": ' + n + ' clip(s) as it is typed (' + said + ' · ' + await text(p, '[data-lumina="ask-say"]') + ')');
+    ok(new RegExp('^' + n + ' clip').test(said || ''), '"' + q + '": ' + n + ' clip(s) as it is typed (' + said + ')');
     await snap(p, q.replace(/\W+/g, '-'));
     await p.keyboard.press('Enter'); await p.waitForTimeout(600);
     const d = await decided(p), M = await p.evaluate(() => window.luminaSkimDebug('marks'));
@@ -87,16 +88,17 @@ let shot = 0; const snap = async (p, name) => { if (!OUT) return; shot++; await 
     await p.keyboard.press('Meta+z'); await p.waitForTimeout(500);
     ok(await decided(p) === 0, '⌘Z puts them back');
   };
-  // a view: named as typed, the grid narrowed on ⏎, esc shows every clip again
+  // a view: named as typed; on ⏎ the clips are outlined or on top and every clip is still on the grid; esc is the time grid again
   const view = async (q, n) => {
     await say(p, q); const said = await text(p, '[data-lumina="ask-n"]');
-    ok(new RegExp('^' + n + ' clip').test(said || ''), '"' + q + '": ' + n + ' clip(s) as it is typed (' + said + ' · ' + await text(p, '[data-lumina="ask-say"]') + ')');
+    ok(new RegExp('^' + n + ' clip').test(said || ''), '"' + q + '": ' + n + ' clip(s) as it is typed (' + said + ')');
     await snap(p, q.replace(/\W+/g, '-'));
-    await p.keyboard.press('Enter'); await p.waitForTimeout(600);
-    ok(new RegExp('^' + n + ' of 9 clips shown').test(await text(p, '[data-lumina="ask-in"]') || '') && await decided(p) === 0, '⏎ shows the ' + n + ', marks nothing (' + (await text(p, '[data-lumina="ask-in"]') || '').split('\n')[0] + ')');
+    await p.keyboard.press('Enter'); await p.waitForTimeout(700);
+    const v = await view0(p);
+    ok((v.kind === 'mark' || v.kind === 'split') && v.found === n && v.tiles === 9 && await decided(p) === 0, '⏎: the ' + n + ' ' + (v.kind === 'mark' ? 'outlined' : 'on top') + ', all 9 clips still on the grid, nothing marked (' + JSON.stringify(v) + ')');
     await snap(p, q.replace(/\W+/g, '-') + '-done');
-    await p.keyboard.press('Escape'); await p.waitForTimeout(400);
-    ok(!(await has(p, '[data-lumina="ask-in"]')), 'esc: every clip again');
+    await p.keyboard.press('Escape'); await p.waitForTimeout(500);
+    ok((await view0(p)).kind == null, 'esc: the time grid again');
   };
   await mark('cut everything under 2 seconds', 2, ['C0001.mp4', 'C0002.mp4']);
   await view('slow-mo only', 1);   // C0004, 60p in a 24p shoot
@@ -105,27 +107,28 @@ let shot = 0; const snap = async (p, name) => { if (!OUT) return; shot++; await 
   await mark('cut the accidental ones', 3, ['C0001.mp4', 'C0002.mp4', 'C0006.mp4']);
   await mark('keep the best take of each', 1);
   await mark('cut the other takes', 1);
-  // the next words carry counts, and the glimpse names the rule
+  // nothing is offered or completed: the line is his keystrokes and a quiet count
   await say(p, 'acc');
-  { const W = await words(p); ok(W.some(w => /^accidental 3$/.test(w)), 'acc: accidental is offered with its count (' + W.join(' | ') + ')'); }
+  ok(await p.evaluate(() => { const c = document.querySelector('[data-lumina="ask"]'); return !c.querySelector('[data-lumina="ask-word"],[data-lumina="ask-ghost"],[data-lumina="ask-next"],button') && c.querySelector('[data-lumina="ask-q"]').value === 'acc'; }), 'acc: nothing is offered, the line is "acc"');
   await p.keyboard.press('Tab'); await p.waitForTimeout(300);
-  ok(/^accidental = under 2 s/.test(await text(p, '[data-lumina="ask-note"]') || ''), 'the line says what accidental means (' + (await text(p, '[data-lumina="ask-note"]') || '').slice(0, 60) + '…)');
-  await snap(p, 'accidental-note');
+  ok(await p.evaluate(() => document.querySelector('[data-lumina="ask-q"]').value) === 'acc', 'tab completes nothing');
   await shut(p);
+  await say(p, 'the accidental ones');
+  ok(/^3 clips/.test(await text(p, '[data-lumina="ask-n"]') || ''), 'the accidental ones: 3 clips as it is typed');
+  await p.keyboard.press('Enter'); await p.waitForTimeout(700);
+  { const v = await view0(p); ok(v.found === 3 && v.tiles === 9 && /^3 clips/.test(v.note), '⏎: the bin’s three, every clip still there (' + JSON.stringify(v) + ')'); await snap(p, 'accidental-view'); }
+  await p.keyboard.press('Escape'); await p.waitForTimeout(400);
   await say(p, 'best take');
-  ok(/^1 clip/.test(await text(p, '[data-lumina="ask-n"]') || '') && /^best take = the sharpest/.test(await text(p, '[data-lumina="ask-note"]') || ''), 'best take: one clip, the rule said (' + await text(p, '[data-lumina="ask-note"]') + ')');
-  await shut(p);
-  await say(p, ''); { const W = await words(p); ok(W.some(w => /^accidental 3$/.test(w)), 'the empty line offers accidental as a start (' + W.join(' | ') + ')'); }
+  ok(/^1 clip/.test(await text(p, '[data-lumina="ask-n"]') || ''), 'best take: one clip (' + await text(p, '[data-lumina="ask-n"]') + ')');
   await shut(p);
   ok(!errs.length, 'no page errors' + (errs.length ? ': ' + errs.join(' | ') : ''));
   await p.context().close(); }
 
 // without the Mac: shaky is a one-line decline, the other words still read
 { const {p, errs} = await open(false);
-  await say(p, 'shaky ones'); await p.keyboard.press('Enter'); await p.waitForTimeout(300);
-  ok(/^motion is not measured yet/.test(await text(p, '[data-lumina="ask-why"]') || '') && !(await has(p, '[data-lumina="ask-in"]')) && await decided(p) === 0, 'a browser: "shaky ones" declines in one line, nothing changes (' + await text(p, '[data-lumina="ask-why"]') + ')');
+  await say(p, 'shaky ones'); await p.keyboard.press('Enter'); await p.waitForTimeout(400);
+  { const v = await view0(p); ok(/^motion is not measured yet/.test(v.note) && !/\bsay\b/.test(v.note) && !(await has(p, '[data-lumina="ask"]')) && v.kind == null && await decided(p) === 0, 'a browser: "shaky ones" ends in a few words, the line is put away, nothing changes (' + v.note + ')'); }
   await snap(p, 'shaky-declined');
-  await shut(p);
   await say(p, 'cut the accidental ones'); ok(/^3 clips/.test(await text(p, '[data-lumina="ask-n"]') || ''), 'the bins need no Mac: accidental 3');
   await shut(p);
   ok(!errs.length, 'no page errors' + (errs.length ? ': ' + errs.join(' | ') : ''));

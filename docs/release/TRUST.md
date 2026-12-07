@@ -104,6 +104,7 @@ side (Photos / Video in one window, every build since 2026-12-03), the Lumina Sk
 | `notices` | the bundled licence texts | — |
 | `prefetch` | previews in the opened folders, into memory | — |
 | `near` | two previews in the opened folders (Vision, on the Mac) | — |
+| `auto` | one RAW in the opened folders, developed small on the Mac (Edit's Auto: its tone sliders, no white balance) | — |
 | `masks` | one preview in the opened folders: the subject, people, objects and background (Vision, on the Mac) | — |
 | `faces` | one preview in the opened folders: where each face is, Vision's capture quality for it and how open its eyes are (`VNDetectFaceRectanglesRequest`, `VNDetectFaceCaptureQualityRequest`, `VNDetectFaceLandmarksRequest`, on the Mac, one photo at a time at `.utility`; nobody is recognised, no face print is made, nothing leaves the Mac; every build, for the burst pass's face close-ups) | `shoots/<id>/faces.json`: boxes and numbers per photo, no pixels |
 | `facesFill` | the opened shoot's previews: faces and how open their eyes are for every photo, in the background from the moment the shoot is read (`SetsFaces`: `VNDetectFaceRectanglesRequest`, `VNDetectFaceCaptureQualityRequest`, `VNDetectFaceLandmarksRequest` on the Mac, three photos at a time at `.utility`, held while keys are pressed; nobody is recognised, no face print is made, nothing leaves the Mac; Debug builds only: Release has no such op) | `shoots/<id>/faces.json` |

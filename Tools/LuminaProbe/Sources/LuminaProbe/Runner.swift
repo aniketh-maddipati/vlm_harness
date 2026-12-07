@@ -174,14 +174,15 @@ final class Runner {
                 guard let a = try await host.js(src) as? [Double], a.count == 4 else { throw ProbeError("drag js must return [fromX, fromY, toX, toY]") }
                 from = CGPoint(x: a[0], y: a[1]); to = CGPoint(x: a[2], y: a[3])
             } else { from = try pt(s["from"]); to = try pt(s["to"]) }
-            let n = s["steps"] as? Int ?? 12, pace = s["paceMs"] as? Double ?? 16
-            host.mouse(.leftMouseDown, at: from)
+            // "hover": the same path with no button down (mouseMoved), as a pointer passing over
+            let n = s["steps"] as? Int ?? 12, pace = s["paceMs"] as? Double ?? 16, hover = s["hover"] as? Bool ?? false
+            if hover { host.mouse(.mouseMoved, at: from) } else { host.mouse(.leftMouseDown, at: from) }
             for i in 1...n {
                 let t = Double(i) / Double(n)
-                host.mouse(.leftMouseDragged, at: CGPoint(x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t))
+                host.mouse(hover ? .mouseMoved : .leftMouseDragged, at: CGPoint(x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t))
                 try await settle(pace)
             }
-            host.mouse(.leftMouseUp, at: to)
+            if !hover { host.mouse(.leftMouseUp, at: to) }
             try await settle(80)
         case "wheel":
             let p = try await point(s)
