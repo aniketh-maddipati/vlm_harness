@@ -186,6 +186,14 @@ eq('drop onto a stack merges',kinds(LC.buildShoot(fx.stacks.input,fx.stackMerge.
   const run=LC.autoCarry([E(1,{ev:0.6,wh:30}),E(2,{ev:0.55,wh:30}),E(3,{ev:0.6,wh:28}),E(4,{ev:-0.4,vib:40}),E(5,{ev:0.65,wh:30})]);
   eq('carry: a run of edits, the odd one out ignored',[run.n,r4(run.off)],[5,{ev:0.2962,hl:0,sh:0,wh:12.5902,bl:0,con:0,vib:0}]);
   eq('carry: on a recipe',LC.autoAdd(R,run.off),{ev:0.5,hl:-70,sh:54,wh:26,bl:-20,con:6,vib:15});
+  eq('light value: f/2.8 at 1/250 s and ISO 400 is 8.94; nothing without all three',[+LC.lightValue({fnum:2.8,exp:1/250,iso:400}).toFixed(2),LC.lightValue({fnum:16,exp:1/100,iso:100}).toFixed(2),LC.lightValue({exp:1/250,iso:400}),LC.lightValue(null)],[8.94,'14.64',null,null]);
+  // the same light: as before. Three brighter edits next door in other light (6 stops) against two darker ones further off in this light
+  const mixed=[{...E(1,{ev:0.7}),light:6},{...E(2,{ev:0.7}),light:6},{...E(3,{ev:0.7}),light:6},{...E(4,{ev:-0.1}),light:0},{...E(5,{ev:-0.1}),light:0}];
+  eq('carry: edits in this light lead over nearer ones in other light',[r4(LC.autoCarry(mixed.map(x=>({...x,light:0}))).off).ev,r4(LC.autoCarry(mixed).off).ev],[0.3703,-0.1766]);
+  // what Auto set, kept in the tag once the owner moves on; the shoot's log read from looks and tags
+  eq('auto log: the tag holds Auto\'s seven and the pick',[LC.autoWas(R),LC.autoWas(R,1),LC.autoWasOf(LC.autoWas(R,-1)),LC.autoWasOf('auto'),LC.autoWasOf('auto>1,2')],['auto>0.2,-70,54,13,-20,6,15','auto>0.2,-70,54,13,-20,6,15;pick=1',{auto:R,pick:-1},null,null]);
+  { const g=LC.autoLog({a:R,b:{...R,ev:0.5,crop:[0,0,1,1]},c:{...R,ev:0.5,wh:25},d:{...R,ev:-0.1},e:{...R,ev:0.6},f:{ev:1}},{a:'auto',b:LC.autoWas(R,1),c:LC.autoWas(R),d:LC.autoWas(R,-1),e:'scene:DSC1',f:'shot',z:'auto'});
+    eq('auto log: kept, changed, the three, and how far each slider moved',[g.n,g.kept,g.changed,g.picks,g.move.ev,g.lean.ev,g.move.wh,g.move.hl,g.rows.map(r=>r.key+(r.kept?'=':'≠')).join(' ')],[4,1,3,{darker:1,auto:2,brighter:1},0.3,0.1,4,0,'a= b≠ c≠ d≠']); }
   eq('carry: the nearest edits weigh most',LC.autoCarry([E(1,{ev:0.7}),E(1,{ev:0.7}),E(8,{ev:-0.3}),E(9,{ev:-0.3}),E(10,{ev:-0.3})]).off.ev>0.25,true);
   eq('look: Denoise is written either side of 0 and read back',[LC.lookString({nr:30}),LC.lookString({nr:-40}),LC.parseLook('nr:-40').nr,LC.parseLook('nr:30').nr],['nr:30','nr:-40',-40,30]);
   eq('auto: lookCss at rest',LC.lookCss({ev:0,wb:5500},5500),'none'); eq('auto: lookCss brightens',/^brightness\(1\.\d+\)/.test(LC.lookCss(dark,5500)),true); }

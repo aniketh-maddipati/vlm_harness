@@ -491,6 +491,16 @@ tolerance is the owner's to change. The full procedure is `Tools/parity/README.m
   15.4 → 11.4, and in pixels against the owner's exports there (`auto_fit.py pixels`, 50 edits) 3.88 / 9.49 → 3.40 / 8.37
   (their own sliders: 2.00 / 6.51). A mean instead of the median let one odd edit move Contrast and Vibrance; learning from the first few
   photos only and then freezing lost to carrying from every finished photo.
+- **The carry weighs by light** (2026-12-07; lumina-core `lightValue`, `CARRY_LIGHT` 1; `auto_fit.py carry|three|pixels --exif`). A
+  finished photo taken in other light counts as further away: one photo per stop of light value (aperture, shutter and ISO
+  from the file, exiftool's LightValue; the page's photo carries it as `lv`), so in a shoot that moves between sun and shade
+  the edits made in this light lead. Small: the same replay gives Highlights 8.0 → 7.8, Shadows 8.9 → 8.8 on the other days
+  and 13.8 → 13.0, 11.4 → 11.0, Whites 9.0 → 8.8 on the held-out day; Exposure, the three's replay and the held-out pixels do
+  not move (3.40 / 8.37 → 3.41 / 8.43; the three 2.84 / 7.33 → 2.76 / 7.41). Measured and rejected: EXIF as an input to the
+  recipe (ISO, light value, brightness value, exposure compensation, shutter, aperture, one at a time and together). Light
+  value tracks what Auto misses within the fitted days (Whites r = +0.66, Exposure +0.48) but not on a new shoot: Whites
+  14.9 → 12.2 on the other days, 10.4 → 13.5 held out, and nothing once the carry runs. Exposure compensation: r = +0.01
+  within a day.
 - **Hold A is Auto's three** (2026-12-07; Edit's `autoDown` / `autoThree` / `autoUp`, on the Variations view V already has). A tap
   is Auto as before (applied on the press; on a photo Auto already set, the tap undoes it on the way up). Held past 280 ms: darker,
   Auto, brighter (Exposure ∓ 0.30 on Auto with the carry), ← → or the pointer, let go to take one, esc closes. A side pick is the
@@ -499,6 +509,14 @@ tolerance is the owner's to change. The full procedure is `Tools/parity/README.m
   is the one that shows. Replayed as a workflow where no slider is ever touched, only the nearest of the three taken
   (`auto_fit.py three`): Exposure off by 0.28 → 0.10 stops on the other shoots (0.25 and 0.30 tie, wider or narrower loses), 0.19
   → 0.08 held out, Auto itself the pick about half the time; held-out pixels 3.88 / 9.49 → 2.84 / 7.33.
+- **What is changed after Auto is remembered** (2026-12-07; lumina-core `autoWas` / `autoWasOf` / `autoLog`, Edit's `setLook` and
+  `autoLog()`). An untouched Auto is the tag `auto`. The first change after it turns the tag into `auto>ev,hl,sh,wh,bl,con,vib`
+  (what Auto set, with the carry) and a pick from Auto's three adds `;pick=1` or `;pick=-1`; later changes keep it; reset, a
+  scene's copy and an explicit tag replace it. It rides on the tags, so it is saved, undone and redone with the look, and
+  nothing new is stored or sent. `autoLog(looks, tags)` reads a shoot: Autos kept as set, Autos changed, the three's picks,
+  and per slider the mean move and the mean signed move from what Auto set. It has no way out of the page yet (the page's
+  store is in the app's container): no file is written, and a tool cannot read it. The carry is unchanged: an `auto>` photo is
+  a finished photo, as an untagged one was.
 - **Criteria are edited only by a human.** `criteria.json` and `golden.json` never change inside the
   loop. Changing the golden set means a new sweep and every stage unlocked.
 - **Add a golden image:** copy the ARW to `~/LuminaEvidence/parity/golden/`, run
