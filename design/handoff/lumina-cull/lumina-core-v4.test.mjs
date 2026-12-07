@@ -163,10 +163,21 @@ eq('drop onto a stack merges',kinds(LC.buildShoot(fx.stacks.input,fx.stackMerge.
   const d=LC.buildShoot([b(0,{}),b(1,{}),b(2,{date:'',unread:true,nopv:true,focus:0}),b(3,{}),b(4,{date:'2026:09:26 18:00:00'})],{});
   eq('no capture time → after the nearest lower file number, same row, never 00:00',d.M.map(m=>[m.time,m.fr.map(f=>f.file)]),[['15:10',['DSC10000.ARW','DSC10001.ARW','DSC10002.ARW','DSC10003.ARW']],['18:00',['DSC10004.ARW']]]);
   eq('unreadable photo is always a single',Object.values(d.G).filter(g=>g.frames.some(f=>f.unread)).map(g=>g.kind),['single']); }
-// auto look (Edit's A, Pick's "with auto"): a dark grey frame is lifted, a well exposed one is left, lookCss is none at rest
+// auto look (Edit's A, Pick's "with auto"): the fitted recipe. White balance is never set; a darker frame gets more Exposure; Highlights
+// come down and Shadows open on every camera photo; a phone DNG keeps the older rule; lookCss is none at rest. The picture is built by
+// formula, and Tools/parity/tests/test_auto.py holds the numpy copy of the stats (auto_features.py) to the same numbers.
 { const px=(v,n=400)=>{ const d=new Uint8ClampedArray(n*4); for(let i=0;i<n;i++){ d[i*4]=d[i*4+1]=d[i*4+2]=v; d[i*4+3]=255; } return d; };
-  const dark=LC.autoLook(LC.autoStatsOf(px(40))), mid=LC.autoLook(LC.autoStatsOf(px(118)));
-  eq('auto: dark frame brightened',dark.ev>=0.3,true); eq('auto: mid grey untouched',[mid.ev,mid.hl,mid.sh,mid.tint],[0,0,0,0]);
+  const dark=LC.autoLook(LC.autoStatsOf(px(40))), mid=LC.autoLook(LC.autoStatsOf(px(118))), bright=LC.autoLook(LC.autoStatsOf(px(215)));
+  eq('auto: a darker frame gets more exposure',dark.ev>mid.ev&&mid.ev>bright.ev&&dark.ev>=0.3&&bright.ev<0,true);
+  eq('auto: white balance is left as shot',['wb','tint'].filter(k=>k in dark||k in mid||k in bright),[]);
+  eq('auto: the recipe',[mid.hl<0,mid.sh>0,mid.bl<0,mid.wh,mid.con,mid.vib],[true,true,true,13,6,15]);
+  const pic=(W=160,H=107)=>{ const d=new Uint8ClampedArray(W*H*4); let s=12345; const rnd=()=>{ s=(s*16807)%2147483647; return s/2147483647; }; for(let y=0;y<H;y++) for(let x=0;x<W;x++){ const i=(y*W+x)*4, t=x/(W-1), u=y/(H-1), v=t*t*0.85+0.1*u; [1.08,1,0.86].forEach((k,c)=>{ d[i+c]=Math.floor(255*Math.min(1,v*k+0.04*rnd())+0.5); }); d[i+3]=255; } return d; };
+  const AUTO_STATS=[0.05491,0.07676,0.12856,0.28513,0.55448,0.8485,0.92278], AUTO_LOOK={"ev":0.2,"hl":-69,"sh":54,"wh":13,"bl":-20,"con":6,"vib":15};
+  const st=LC.autoStatsOf(pic()), r5=v=>+v.toFixed(5);
+  eq('auto: stats of the formula picture',['p05','p10','p25','med','p75','p95','p99'].map(k=>r5(st[k])),AUTO_STATS);
+  eq('auto: look of the formula picture',LC.autoLook(st),AUTO_LOOK);
+  const ph=LC.autoLook(LC.autoStatsOf(px(118)),{dng:true}); eq('auto: a phone DNG keeps the older rule',[ph.ev,ph.hl,ph.sh,'con' in ph,'wb' in ph],[0,0,0,false,false]);
+  eq('auto: autoWb is neutral on grey',LC.autoWb(LC.autoStatsOf(px(118)),5200),{wb:5200,tint:0});
   eq('auto: lookCss at rest',LC.lookCss({ev:0,wb:5500},5500),'none'); eq('auto: lookCss brightens',/^brightness\(1\.\d+\)/.test(LC.lookCss(dark,5500)),true); }
 // §10 the AF point: Sony 0x2027 FocusLocation (sensor width, height, x, y as stored) → 0–1, turned upright with the photo; 0x204A only where 0x2027 is missing
 { const head=(orient,tags)=>{ const u=new Uint8Array(4096), dv=new DataView(u.buffer), w16=(o,v)=>dv.setUint16(o,v,true), w32=(o,v)=>dv.setUint32(o,v,true), ent=(e,t,ty,c,v)=>{ w16(e,t); w16(e+2,ty); w32(e+4,c); if(ty===3&&c===1) w16(e+8,v); else w32(e+8,v); };
