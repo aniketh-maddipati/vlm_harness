@@ -762,7 +762,7 @@ class Component extends DCLogic {
   // the sample shoot goes, so Open offers a folder instead of a card whose photos would all draw as broken images.
   senseStills(){ if(Component.app()||!window.luminaPreview||this.real||this._noStills) return; const d=this.data, p=d.order.map(id=>d.byId[id]).find(q=>q&&q.src); if(!p) return;
     const im=new Image(); im.onerror=()=>{ if(this.real) return; this._noStills=true; this._sample=null; this.data=this.build({}); this.setState(st=>({noStills:true,cur:null,open:null,sel:{},marks:{},addBar:false,imp:{...st.imp,card:false},view:st.view==='cull'?'import':st.view})); }; im.src=p.src; }
-  build(cuts={}){ const d=this.build0(cuts); this._cvB0=d; return this.cvRows(d); }
+  build(cuts={}){ const d=this.build0(cuts); this._cvB0=d; this._cvB0k=this.real||this._sample||null; return this.cvRows(d); }
   build0(cuts={},td){ const o={detail:td??this.td()}; if(this.real) return LuminaCore.buildShoot(this.shifted(),cuts,o); if(!this.useSample()) return LuminaCore.buildShoot([],cuts,o); if(!this._sample){ let n=0; try{ n=+((/[?&]n=(\d+)/.exec(location.search)||[])[1]||0); }catch(_){} this._sample=n?(/[?&]big\b/.test(location.search)?LuminaV4.sampleBig(n):LuminaV4.sampleN(n)):LuminaV4.sample(); } return LuminaCore.buildShoot(this._sample,cuts,o); }
   // ——— time detail: how finely the grid's rows break on time. 0 = by scene; finer splits at shorter gaps, coarser only at long ones.
   td(){ if(this._td==null){ let n=0; try{ if(!/[?&]selftest\b/.test(location.search)&&!this.tdAuto()) n=+(localStorage.getItem('lumina-time-detail')||0)||0; }catch(_){} const T=LuminaCore.TIME_DETAIL; this._td=Math.max(T.min,Math.min(T.max,Math.round(n))); } return this._td; }
