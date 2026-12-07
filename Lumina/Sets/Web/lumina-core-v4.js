@@ -369,11 +369,18 @@ function autoLook(st,o){ o=o||{}; if(!st) return {ev:0,hl:0,sh:0}; if(o.dng||st.
 // (weight e^(−d / 5), d = how many edited photos away, 1 = the nearest on that side), pulled toward 0 by one photo's worth of
 // doubt (× W / (W + 1)), so one edit moves Auto a little and a run of edits moves it most of the way. Measured on the owner's own
 // edits in capture order (Tools/parity/auto_fit.py carry, the mehendi day held out): Exposure off by 0.29 → 0.19 stops, Whites
-// 14.9 → 9.7, Blacks 5.6 → 5.3, Contrast 1.6 → 1.7, the rest as they were. pairs: [{d, look, rec}]. autoAdd puts a carry on a recipe (Exposure in 0.05 steps, the rest whole).
-const AUTO_KEYS=['ev','hl','sh','wh','bl','con','vib'], CARRY_SCALE=5, CARRY_DOUBT=1;
+// 14.9 → 9.7, Blacks 5.6 → 5.3, Contrast 1.6 → 1.7, the rest as they were. pairs: [{d, look, rec, light}]. autoAdd puts a carry on a recipe (Exposure in 0.05 steps, the rest whole).
+// Light (2026-12-07): a finished photo taken in other light counts as further away: `light` is how many stops its light value
+// (lightValue: aperture, shutter and ISO from the file, what exiftool calls LightValue) is from this photo's, and each stop is one
+// photo further (CARRY_LIGHT). So the edits made in this light lead when a shoot moves between sun and shade or indoors and out.
+// The same replay (auto_fit.py carry --exif): Highlights 8.0 → 7.8, Shadows 8.9 → 8.8; held-out day Highlights 13.8 → 13.0,
+// Shadows 11.4 → 11.0, Whites 9.0 → 8.8; Exposure and the held-out pixels unchanged (3.40 / 8.37 → 3.41 / 8.43). The light value
+// as an input to the recipe itself was measured and does not hold on a new shoot (Whites 10.4 → 13.5 on the held-out day).
+const AUTO_KEYS=['ev','hl','sh','wh','bl','con','vib'], CARRY_SCALE=5, CARRY_DOUBT=1, CARRY_LIGHT=1;
+function lightValue(f){ const N=+(f&&f.fnum), t=+(f&&f.exp), s=+(f&&f.iso); return N>0&&t>0&&s>0?2*Math.log2(N)-Math.log2(t)-Math.log2(s/100):null; }
 function autoCarries(L){ return !!L&&AUTO_KEYS.filter(k=>+L[k]).length>=4; }
 function autoCarry(pairs){ const P=(pairs||[]).filter(x=>x&&x.look&&x.rec&&x.d>0), off={}; if(!P.length) return {n:0,off};
-  const w=P.map(x=>Math.exp(-x.d/CARRY_SCALE)), W=w.reduce((a,b)=>a+b,0);
+  const w=P.map(x=>Math.exp(-(x.d+CARRY_LIGHT*Math.abs(+x.light||0))/CARRY_SCALE)), W=w.reduce((a,b)=>a+b,0);
   AUTO_KEYS.forEach(k=>{ const r=P.map((x,i)=>[(+x.look[k]||0)-(+x.rec[k]||0),w[i]]).sort((a,b)=>a[0]-b[0]); let c=0, m=r[r.length-1][0]; for(const [v,wi] of r){ c+=wi; if(c>=W/2){ m=v; break; } } off[k]=m*W/(W+CARRY_DOUBT); });
   return {n:P.length,off}; }
 function autoAdd(look,off){ const o={...look}; AUTO_KEYS.forEach(k=>{ if(!off||!off[k]) return; const v=(+o[k]||0)+off[k]; o[k]=k==='ev'?+(Math.round(v/0.05)*0.05).toFixed(2):Math.round(v); }); return o; }
@@ -383,6 +390,6 @@ function lookCss(L,wb0){ if(!L) return 'none'; const ev=L.ev||0, hl=L.hl||0, sh=
   if(L.vib) f.push('saturate('+(1+L.vib*0.005).toFixed(3)+')'); const d=L.wb&&wb0?Math.log(L.wb/wb0)/Math.log(1.6):0; if(d>0.005) f.push('sepia('+Math.min(0.6,d*0.5).toFixed(3)+')'); else if(d<-0.005) f.push('hue-rotate('+(d*22).toFixed(1)+'deg) saturate('+(1+d*0.2).toFixed(3)+')'); if(tint) f.push('hue-rotate('+(tint*0.25).toFixed(1)+'deg)');
   return f.length?f.join(' '):'none'; }
 
-const LuminaCore={TIME_DETAIL,phoneOf,ham,peakOf,rowScore,sweep,undoSweep,rowDone,paint,jpegTiff,editFilter,parseHead,assemblePreview,measure,crc32,zip,mergeXmp,freshXmp,retouchXmp,xmpRead,labelXmp,LABELS,copyName,copyProblem,hasDevelop,buildShoot,STACK_SOFT_PCT,pctOf,MOMENT,moments,exportPlan,lookString,parseLook,autoStats,autoStatsOf,autoLook,autoWb,AUTO_KEYS,autoCarries,autoCarry,autoAdd,lookCss};
+const LuminaCore={TIME_DETAIL,phoneOf,ham,peakOf,rowScore,sweep,undoSweep,rowDone,paint,jpegTiff,editFilter,parseHead,assemblePreview,measure,crc32,zip,mergeXmp,freshXmp,retouchXmp,xmpRead,labelXmp,LABELS,copyName,copyProblem,hasDevelop,buildShoot,STACK_SOFT_PCT,pctOf,MOMENT,moments,exportPlan,lookString,parseLook,autoStats,autoStatsOf,autoLook,autoWb,AUTO_KEYS,autoCarries,autoCarry,autoAdd,lightValue,lookCss};
 g.LuminaCore=LuminaCore; if(typeof module!=='undefined'&&module.exports) module.exports=LuminaCore;
 })(typeof window!=='undefined'?window:globalThis);
