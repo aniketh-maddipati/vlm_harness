@@ -86,6 +86,14 @@ const shown = sel => p.evaluate(s => { const e = document.querySelector(s); retu
   ok(pic && Math.abs(pic.w - 948) <= 1, 'the picture at 1440 × 900: ' + Math.round(pic.w) + ' × ' + Math.round(pic.h) + ' (was 1038 × 584), the rail ' + Math.round(rail.w));
   ok(sd && Math.abs(sd.x - sb.x) < 1 && Math.abs(sd.w - sb.w) < 1 && sd.y >= sb.y + sb.h && sd.y - (sb.y + sb.h) <= 12 && sd.h === 44, 'the sound lane under the scrub bar, on its time axis (' + Math.round(sd.w) + ' × ' + sd.h + ')');
   ok(sd.y + sd.h < 900 - 57, 'and above the strip of clips');
+  // one set of gutters (LOCAL-CHANGES 337): 20 px at every edge of the window and between the picture and the rail,
+  // the rail's name level with the picture, 8 px between the picture, the scrub bar, the sound lane and the transport
+  const B = await p.evaluate(() => { const r = s => { const e = document.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return {l:Math.round(b.left), t:Math.round(b.top), r:Math.round(b.right), b:Math.round(b.bottom)}; };
+    return {bar:r('[data-lumina="topbar"]'), pic:r('[data-lumina="viewer-preview"]'), sb:r('[data-lumina="scrub"]'), sd:r('[data-lumina="sound"]'), play:r('[data-lumina="viewer-play"]'), info:r('[data-lumina="info"]'), head:r('[data-lumina="info-head"]'), marks:r('[data-lumina="rail-marks"]'), strip:r('[data-lumina="furled-takes"]'), th:r('[data-strip]'), w:innerWidth, h:innerHeight}; });
+  ok(B.pic.l === 20 && B.pic.t - B.bar.b === 20 && B.w - B.info.r === 20 && B.h - B.th.b === 20, 'the window\'s edges: picture 20 from the left and 20 under the top bar, the rail 20 from the right, the strip\'s clips 20 from the bottom');
+  ok(B.info.l - B.pic.r === 20 && B.head.l - B.info.l === 21 && B.head.t === B.pic.t, 'the rail: 20 from the picture, its line, 20 to its name, which is level with the picture (' + B.head.t + ')');
+  ok(B.sb.t - B.pic.b === 8 && B.sd.t - B.sb.b === 8 && B.play.t - B.sd.b === 8, 'under the picture: 8, 8, 8');
+  ok(B.strip.t - B.marks.b === 20 && B.th.t - B.strip.t === 13, 'Selected / Maybe / Cut 20 over the strip; its clips 12 under its line');
 }
 
 // 4. sound drawn
