@@ -3,7 +3,8 @@
 // the rest close up and the shot waits on the shelf under the lane as a dotted tile; a click there puts it back in the
 // film's order. One undo step each. A drag still moves a shot; the row at the lane's foot is where the playhead moves. On Picks, which follows the Viewer, the first off makes a variant. The shelf ends in a dotted
 // "Add a shot" box (the Viewer on every clip, esc comes back), and the variant button is a dotted box too.
-// The web preview in headless Chromium. Bounded (170 s).
+// The lanes are tiles, Each lane in turn and Fold are switches, and the song is a switch with one dotted box that adds it.
+// The web preview in headless Chromium. Bounded (200 s).
 //
 //   node Tests/web/skim-create-onoff-browser.mjs [--out dir]     # needs ffmpeg and Playwright's Chromium
 import fs from 'node:fs';
@@ -11,7 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { pw, ROOT, deadline } from './lib.mjs';
-deadline('skim-create-onoff-browser', 170);
+deadline('skim-create-onoff-browser', 200);
 const oi = process.argv.indexOf('--out'), T0 = fs.mkdtempSync(path.join(os.tmpdir(), 'skim-onoff-')), CLIPS = path.join(T0, 'shoot'), OUT = oi > 0 ? path.resolve(process.argv[oi + 1]) : path.join(T0, 'shots');
 fs.mkdirSync(CLIPS); fs.mkdirSync(OUT, {recursive:true});
 [4, 6, 5, 4].forEach((d, i) => execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=24:duration=' + d, '-vf', 'hue=h=' + i * 80, '-c:v', 'libvpx-vp9', '-b:v', '120k', path.join(CLIPS, 'C000' + (i + 1) + '.webm')]));
@@ -113,5 +114,29 @@ ok(!vw.reel && vw.view && vw.all === 'true', 'Add a shot: the Viewer, its strip 
 await p.screenshot({path:path.join(OUT, '03-add-a-shot-viewer.png')});
 await p.keyboard.press('Escape'); await wait(900);
 ok(await p.$('[data-lumina="reel"]') !== null, 'esc: back on Create');
+// 8. the rest of the row in the same grammar: lanes are tiles, + Variant their dotted box, Each lane in turn and Fold
+//    are switches (off = dotted), and the song is a switch: a click takes it out, the dotted box under the lane adds one
+const sty = sel => p.$eval(sel, e => { const c = getComputedStyle(e); return {h:Math.round(e.getBoundingClientRect().height), border:c.borderTopStyle, outline:c.outlineStyle, role:e.getAttribute('role'), on:e.getAttribute('aria-checked'), t:(e.innerText || '').replace(/\s+/g, ' ').trim()}; }).catch(() => null);
+{ const T = await p.$$eval('[data-lumina="reel-cut"]', E => E.map(e => ({h:Math.round(e.getBoundingClientRect().height), t:(e.innerText || '').replace(/\s+/g, ' ').trim(), pic:!!e.querySelector('img'), on:e.getAttribute('aria-checked')})));
+  ok(T.length === 2 && T.every(x => x.h === 44 && x.pic) && /^Picks \d\d:\d\d/.test(T[0].t) && /^A \d\d:\d\d/.test(T[1].t) && T[1].on === 'true', 'the lanes are tiles: a picture, the name, the length (' + JSON.stringify(T) + ')');
+  const v = await sty('[data-lumina="reel-variant"]'); ok(v && v.h === 44 && v.border === 'dashed', '+ Variant is their dotted box, the same height (' + JSON.stringify(v) + ')'); }
+{ let w = await sty('[data-lumina="reel-tour"]'); ok(w && w.role === 'switch' && w.on === 'false' && w.outline === 'dashed' && w.t === 'Each lane in turn', 'Each lane in turn is a switch, off and dotted (' + JSON.stringify(w) + ')');
+  await p.click('[data-lumina="reel-tour"]'); await wait(500); w = await sty('[data-lumina="reel-tour"]'); ok(w.on === 'true' && w.outline !== 'dashed', 'a click: on, solid');
+  await p.click('[data-lumina="reel-tour"]'); await wait(500); w = await sty('[data-lumina="reel-tour"]'); ok(w.on === 'false' && w.outline === 'dashed', 'a click: off again, and still dotted with the focus on it (' + w.outline + ')'); }
+{ await p.locator('[data-lumina="reel-cut"]').nth(0).click(); await wait(500);
+  let f = await sty('[data-lumina="reel-fold"]'); ok(f && f.role === 'switch' && f.on === 'false' && f.t === 'Fold into Picks' && f.outline === 'dashed', 'Fold is a switch, off and dotted (' + JSON.stringify(f) + ')');
+  await p.click('[data-lumina="reel-fold"]'); await wait(700); f = await sty('[data-lumina="reel-fold"]'); d = await dbg();
+  ok(f && f.on === 'true' && f.t === 'Folded into Picks' && d.lanes === 1 && !(await p.$('[data-lumina="reel-unfold"]')), 'a click folds: one lane, the switch on, no Unfold button (' + JSON.stringify(f) + ')');
+  await p.click('[data-lumina="reel-fold"]'); await wait(700); f = await sty('[data-lumina="reel-fold"]'); d = await dbg();
+  ok(d.lanes === 2 && f && f.on === 'false', 'a click again: the variant is back (' + d.lanes + ' lanes)'); }
+{ const song = path.join(T0, 'Song.wav'); execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=330:duration=8', '-ac', '1', '-ar', '22050', song]);
+  let n = await sty('[data-lumina="track-none"]'); ok(n && n.border === 'dashed' && /^\+ ?Music under Picks/.test(n.t) && !(await p.$('[data-lumina="reel-music"]')) && !(await p.$('[data-lumina="reel-music-pick"]')) && !(await p.$('[data-lumina="reel-music-off"]')), 'no song: one dotted box adds it, no Music… button (' + JSON.stringify(n) + ')');
+  await p.setInputFiles('[data-lumina="reel-music-input"]', song); for (let k = 0; k < 40 && !(await p.$('[data-lumina="reel-music"]')); k++) await wait(250);
+  await wait(600); let m = await sty('[data-lumina="reel-music"]'); ok(m && m.role === 'switch' && m.on === 'true' && /♪ Song/.test(m.t) && !(await p.$('[data-lumina="track-none"]')), 'a song: a switch that is on, the dotted box gone (' + JSON.stringify(m) + ')');
+  await p.mouse.move(5, 5); await p.screenshot({path:path.join(OUT, '05-create-switches.png')});
+  const u = (await dbg()).undo; await p.click('[data-lumina="reel-music"]'); await wait(700);
+  ok(!(await p.$('[data-lumina="reel-music"]')) && await p.$('[data-lumina="track-none"]') !== null && (await dbg()).undo === u + 1, 'a click on it: the song is out, the dotted box is back, one step');
+  await p.mouse.click(2, 600); await p.keyboard.press('Meta+z'); await wait(900);
+  m = await sty('[data-lumina="reel-music"]'); ok(m && /♪ Song/.test(m.t), '⌘Z: the song is back (' + JSON.stringify(m) + ')'); }
 ok(errs.length === 0, 'no page errors ' + errs.slice(0, 2).join(' | '));
 await b.close(); console.log(fails ? fails + ' failed' : 'all ok'); process.exit(fails ? 1 : 0);

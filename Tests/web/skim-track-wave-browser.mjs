@@ -41,7 +41,7 @@ ok(Object.keys(R).length >= 2, 'ranges picked in the Viewer: ' + Object.keys(R).
 await p.keyboard.press('Meta+3'); await p.waitForTimeout(800);
 const has = s => p.evaluate(s => !!document.querySelector(s), s), dbg = () => p.evaluate(() => JSON.parse(JSON.stringify(window.luminaSkimDebug('track'))));
 ok(await has('[data-lumina="reel"]') && !(await has('[data-lumina="reel-empty"]')), 'the Reel holds the shots');
-ok(await has('[data-lumina="track-none"]') && !(await has('[data-lumina="reel-track"]')), 'no music: one visible place that says Music… draws it here');
+ok(await has('[data-lumina="track-none"]') && !(await has('[data-lumina="reel-track"]')), 'no music: one dotted box that adds it');
 
 // the song: decoded, its pyramid built, drawn
 await p.setInputFiles('[data-lumina="reel-music-input"]', song);
@@ -222,7 +222,7 @@ await p.keyboard.press('ArrowUp'); await p.waitForTimeout(200); await p.keyboard
 ok((await dbg()).sel != null, 'the loop is still there after the lanes changed'); await p.keyboard.press('Escape'); await p.waitForTimeout(150);
 // ⌥Space: each lane in turn from the loop's start, then it stops
 await p.keyboard.press('Home'); await p.keyboard.press('i'); await p.keyboard.press('ArrowRight'); await p.waitForTimeout(250); await p.keyboard.press('o'); await p.waitForTimeout(150);
-ok(await has('[data-lumina="reel-tour"]'), 'Each lane from here is a button with two lanes');
+ok(await has('[data-lumina="reel-tour"]'), 'Each lane in turn is there with two lanes');
 await p.keyboard.press('Alt+Space'); { const order = [];
   for (let k = 0; k < 60; k++) { await p.waitForTimeout(150); const x = await dbg(); if (x.playing && order[order.length - 1] !== x.lane) order.push(x.lane); if (!x.playing && order.length >= 2) break; }
   ok(order.join() === '0,1' && !(await dbg()).playing, '⌥Space plays every lane from the loop’s start in turn, then stops: lanes ' + order.join(' → ')); }
