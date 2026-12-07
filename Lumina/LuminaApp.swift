@@ -155,6 +155,8 @@ struct LuminaCommands: Commands {
                 Button("Keyboard Shortcuts  ?") { send("shortcuts") }
                 Button("Learn the Keys") { send("grammar") }
                 Button("Lumina FAQ") { send("faq") }
+                // What Auto set on each photo of this shoot and what was left of it, as one file through the save panel (the page's autoLogSave).
+                Button("Save Auto Log…") { send("autoLog") }
             }
             Button("Report a Bug…") { SetsMenuModel.openLink("mailto:anikethcov@gmail.com") }
         }
