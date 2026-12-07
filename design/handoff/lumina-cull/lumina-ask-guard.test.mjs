@@ -62,5 +62,12 @@ for(const [q,set,extra,max] of NAMED){ const c=run(q,extra), d=decided(c.plan), 
   ok(c.plan.ok&&d&&['p0','p1','p2','p3','p4','p5'].every(id=>d.ids.includes(id))&&!d.ids.some(id=>soft.includes(id)),'hard-8: not the blurry ones, and the tower even if soft (a label): both',[c.plan.report,d&&d.ids]); }
 { const it=items.map((o,i)=>({...o,hi:i%3===0?'gone':'none',tags:i<6?['tower']:['street']})), c=A.chain('i want to see where the highlights are blown on the tower shots and put those last',it,A.context(it,{tags:['tower','street']}));
   const b=c.plan.ops.find(o=>o.op==='bands'); ok(c.plan.ok&&c.plan.ops[0].ids.length===6&&b&&/blown/.test(b.bands[b.bands.length-1].name),'mine-37: the tower shots, the blown ones in the last band',[c.plan.report,b&&b.bands.map(x=>x.name)]); }
+// live-check b64bfc62 (live91): the page reads the whole line with parse (askTagQ) before the chain; only "tower" may go to the image match, which then cuts it out and runs the rest on its photos
+{ const P=A.parse('i want to see where the highlights are blown on the tower shots and put those last',A.context(items)); ok(P.st.unknown.length===1&&P.st.unknown[0]==='tower','mine-37: the image match gets "tower" alone (not "where", "highlights")',P.st.unknown); }
+{ const it=items.slice(0,10).map((o,i)=>({...o,hi:i%3===0?'gone':'none'})), c=A.chain('i want to see where the highlights are blown on the shots and put those last',it,A.context(it)), b=c.plan.ops.find(o=>o.op==='bands');
+  ok(c.plan.ok&&c.plan.ops[0].ids.length===10&&b&&/blown/.test(b.bands[b.bands.length-1].name)&&!decided(c.plan).length,'mine-37 (page path, tower cut out): the 10 matched, the blown ones in the last band, nothing decided',[c.plan.report,b&&b.bands.map(x=>x.name)]); }
+{ const it=items.slice(0,10).map(o=>({...o,hi:'none'})), c=A.chain('i want to see where the highlights are blown on the shots and put those last',it,A.context(it)), v=c.plan.ops.find(o=>o.op==='view');
+  ok(c.plan.ok&&v&&v.ids.length===10&&/none blown/.test(c.plan.report)&&!decided(c.plan).length,'mine-37 (live: no tower shot is blown): the 10 show, "none blown", nothing moves',[c.plan.ok,c.plan.report||c.plan.why]); }
+{ const it=items.slice(0,10).map(o=>({...o,hi:'none'})), c=A.chain('keep the blown ones',it,A.context(it)); ok(!c.plan.ok&&!decided(c.plan).length,'a one-step ask on an empty set still says none (no view stands in)',c.plan.why); }
 
 console.log(bad?`\n${bad} FAILED`:'\nall ok'); process.exit(bad?1:0);
