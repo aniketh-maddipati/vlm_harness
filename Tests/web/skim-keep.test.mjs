@@ -171,7 +171,7 @@ test('a shoot picked up again on Export lands on Skim and offers Export; the app
   const b = page(['F0001', 'F0002', 'F0003']); b.kept = JSON.parse(kept); b.keepApply();   // Safari's Resume (no app store)
   assert.equal(b.state.step, 'skim'); assert.equal(b.state.exAsk, true);
   const say = new Function('return function ' + extractMethod(src, 'exAskSay', 'exAskSay() {'))();
-  assert.equal(say.call(b), 'You’d marked 2 clips to keep and 1 maybe · you were on Export');
+  assert.equal(say.call(b), 'You’d marked 2 clips to keep · you were on Export');
   const c = page(['F0001', 'F0002', 'F0003']); c.hostStore = () => ({}); c.kept = {...JSON.parse(kept), offered:true}; c.keepApply();   // the app's last shoot
   assert.equal(c.state.step, 'skim'); assert.equal(c.state.exAsk, true);
   const r = page(['F0001', 'F0002', 'F0003']); r.hostStore = () => ({}); r.kept = JSON.parse(kept); r.keepApply();   // ⌘R in the app

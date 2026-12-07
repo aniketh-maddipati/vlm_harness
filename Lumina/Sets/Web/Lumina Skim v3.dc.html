@@ -233,9 +233,9 @@ html:not([data-full]) [data-lumina=airdrop][aria-checked=true] { border-style:so
 [data-lumina=look][data-more="0"] > :is([data-lumina=look-applies],[data-lumina=look-base],[data-lumina=look-versions],[data-lumina=look-match],[data-lumina=look-ask],[data-lumina=look-secs]){display:none!important}
 /* the Viewer rail: a tab row only when there are two tabs */
 [data-lumina=rail-tabs]:not(:has([data-lumina=tab-outline])){display:none!important}
-/* the dock: Maybe and Cut sit as their word and count until they hold a clip; Selected takes the room */
-html:not([data-full]) [data-lumina=dock] :is([data-bucket=maybe],[data-bucket=cut]):not(:has([data-dock])){flex:none!important;min-width:0!important}
-html:not([data-full]) [data-lumina=dock] :is([data-bucket=maybe],[data-bucket=cut]):not(:has([data-dock])) [data-lumina=dock-row]{display:none!important}
+/* the dock: Trash sits as its word and count until it holds a clip (then its folded pile, or its clips when open); Selected takes the room */
+html:not([data-full]) [data-lumina=dock] [data-bucket=cut]:not(:has([data-dock])){flex:none!important;min-width:0!important}
+html:not([data-full]) [data-lumina=dock] [data-bucket=cut]:not(:has([data-dock],[data-lumina=cut-pile])) [data-lumina=dock-row]{display:none!important}
 /* the steps as Photos': one segmented control, each step with its key (owner 2026-12-04); the key is drawn, not text,
    so a step reads as its word */
 [data-lumina=steps] [role=tab]::after{content:attr(data-key);font-size:var(--fs-xs);font-weight:400;color:var(--ink-4)}
@@ -659,7 +659,7 @@ html :focus:not(:focus-visible){outline:none!important}
                 <span></span><span style="color:#9A958D;font-size:13px;line-height:1.45">{{ dstSubQ }}</span>
               </div>
               <div style="display:grid;grid-template-columns:76px minmax(0,1fr);gap:4px 10px;align-items:center">
-                <span style="align-self:start;padding-top:12px;font-size:12px;letter-spacing:0.06em;text-transform:uppercase;color:#9A958D">Clips</span><div data-lumina="export-scope" role="radiogroup" aria-label="Which clips go in the file" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px"><sc-for list="{{ exScope }}" as="o" hint-placeholder-count="3"><button type="button" role="radio" data-press="1" data-lumina="{{ o.id }}" aria-checked="{{ o.on }}" onClick="{{ o.go }}" style="box-sizing:border-box;text-align:left;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;min-height:52px;padding:8px 12px;border-radius:10px;background:{{ o.bg }};box-shadow:inset 0 0 0 {{ o.ring }};color:#EFECE6;cursor:pointer;display:flex;flex-direction:column;justify-content:center;gap:2px;min-width:0" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:1px"><span style="font-size:var(--fs-m);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ o.t }}</span><span style="font-size:13px;color:{{ o.sc }};white-space:nowrap">{{ o.n }}</span></button></sc-for></div>
+                <span style="align-self:start;padding-top:12px;font-size:12px;letter-spacing:0.06em;text-transform:uppercase;color:#9A958D">Clips</span><div data-lumina="export-scope" role="radiogroup" aria-label="Which clips go in the file" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px"><sc-for list="{{ exScope }}" as="o" hint-placeholder-count="3"><button type="button" role="radio" data-press="1" data-lumina="{{ o.id }}" aria-checked="{{ o.on }}" onClick="{{ o.go }}" style="box-sizing:border-box;text-align:left;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;min-height:52px;padding:8px 12px;border-radius:10px;background:{{ o.bg }};box-shadow:inset 0 0 0 {{ o.ring }};color:#EFECE6;cursor:pointer;display:flex;flex-direction:column;justify-content:center;gap:2px;min-width:0" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:1px"><span style="font-size:var(--fs-m);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ o.t }}</span><span style="font-size:13px;color:{{ o.sc }};white-space:nowrap">{{ o.n }}</span></button></sc-for></div>
                 <span></span><span style="color:#9A958D;font-size:13px;line-height:1.45">{{ exScopeSub }}</span>
               </div>
               <div data-lumina="export-after" style="display:grid;grid-template-columns:76px minmax(0,1fr);gap:4px 10px;align-items:center">
@@ -1192,7 +1192,7 @@ html :focus:not(:focus-visible){outline:none!important}
               </sc-for>
             </div><div data-lumina="look-more-row" style="display:flex;align-items:center;gap:10px;min-width:0;min-height:28px"><button type="button" data-lumina="look-more" aria-expanded="{{ lk.moreA }}" title="{{ lk.moreTip }}" onClick="{{ lkMoreGo }}" style="box-sizing:border-box;padding:0 8px 0 0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;flex:none;height:28px;color:#EFECE6;font-weight:700;cursor:pointer;white-space:nowrap" style-focus="outline:2px solid #FFD27A;outline-offset:2px">{{ lk.moreT }}</button><span data-lumina="look-more-say" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:{{ lk.moreC }};font-size:12px">{{ lk.moreSay }}</span></div></sc-if>
           </div></sc-if>
-<div data-lumina="rail-marks" role="group" aria-label="Mark this clip" style="order:9;flex:none;margin-top:auto;display:grid;grid-template-columns:2fr 1fr 1fr;gap:var(--sp2)"><button type="button" data-lumina="rail-keep" data-well="keep" aria-pressed="{{ cv.keepOn }}" title="K · on / off" onClick="{{ wClick }}" style="box-sizing:border-box;padding:0;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;height:40px;border-radius:var(--r-l);display:flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;font-size:var(--fs-m);font-weight:var(--fw-b);cursor:pointer;background:{{ cv.keepBg }};color:{{ cv.keepFg }};box-shadow:inset 0 0 0 1px {{ cv.keepRing }}">{{ cv.keepT }}<span data-kbd="1" style="padding:0 4px;opacity:0.7">K</span></button><button type="button" data-lumina="rail-maybe" data-well="maybe" aria-pressed="{{ cv.maybeOn }}" title="M · on / off" onClick="{{ wClick }}" style="box-sizing:border-box;padding:0;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;height:40px;border-radius:var(--r-l);display:flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;font-size:var(--fs-m);font-weight:var(--fw-b);cursor:pointer;background:{{ cv.maybeBg }};color:{{ cv.maybeFg }};box-shadow:inset 0 0 0 1px {{ cv.maybeRing }}">Maybe<span data-kbd="1" style="padding:0 4px;opacity:0.7">M</span></button><button type="button" data-lumina="rail-cut" data-well="cut" aria-pressed="{{ cv.cutOn }}" title="C · on / off" onClick="{{ wClick }}" style="box-sizing:border-box;padding:0;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;height:40px;border-radius:var(--r-l);display:flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;font-size:var(--fs-m);font-weight:var(--fw-b);cursor:pointer;background:{{ cv.cutBg }};color:{{ cv.cutFg }};box-shadow:inset 0 0 0 1px {{ cv.cutRing }}">Cut<span data-kbd="1" style="padding:0 4px;opacity:0.7">C</span></button></div>
+<div data-lumina="rail-marks" role="group" aria-label="Mark this clip" style="order:9;flex:none;margin-top:auto;display:grid;grid-template-columns:minmax(0,1fr);gap:var(--sp2)"><button type="button" data-lumina="rail-keep" data-well="keep" aria-pressed="{{ cv.keepOn }}" title="K · on / off" onClick="{{ wClick }}" style="box-sizing:border-box;padding:0;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;height:40px;border-radius:var(--r-l);display:flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;font-size:var(--fs-m);font-weight:var(--fw-b);cursor:pointer;background:{{ cv.keepBg }};color:{{ cv.keepFg }};box-shadow:inset 0 0 0 1px {{ cv.keepRing }}">{{ cv.keepT }}<span data-kbd="1" style="padding:0 4px;opacity:0.7">K</span></button></div>
           <sc-for list="{{ cv.groups }}" as="gr" hint-placeholder-count="3"><div data-facts="{{ gr.key }}" style="order:{{ gr.order }};grid-column:{{ gr.span }};align-self:start;display:flex;flex-direction:column;gap:3px;line-height:1.45;padding:10px 12px;border-radius:9px;background:{{ gr.bg }};box-shadow:inset 0 0 0 1px {{ gr.line }}">
             <span style="font-size:11px;letter-spacing:0.08em;text-transform:uppercase;font-weight:700;color:{{ gr.tc }}">{{ gr.t }}</span>
             <sc-for list="{{ gr.rows }}" as="fl" hint-placeholder-count="5"><div title="{{ fl.tip }}" style="display:grid;grid-template-columns:84px minmax(0,1fr);gap:10px"><span style="color:#9A958D">{{ fl.k }}</span><span style="color:{{ fl.c }};font-family:{{ fl.ff }};font-size:{{ fl.fs }};overflow-wrap:anywhere">{{ fl.v }}</span></div></sc-for>
@@ -1204,7 +1204,7 @@ html :focus:not(:focus-visible){outline:none!important}
   </div>
 
   <sc-if value="{{ dockOn }}" hint-placeholder-val="{{ false }}">
-  <div data-lumina="dock" aria-label="selected, maybe and cut clips" style="flex:none;position:relative;z-index:3;margin-top:{{ dockMt }}px;display:flex;gap:10px;padding:8px 20px 20px;background:rgba(35,34,32,0.74);-webkit-backdrop-filter:blur(14px) saturate(1.2);backdrop-filter:blur(14px) saturate(1.2);border-top:1px solid {{ dockLine }}">
+  <div data-lumina="dock" aria-label="the film’s clips, and the Trash pile" style="flex:none;position:relative;z-index:3;margin-top:{{ dockMt }}px;display:flex;gap:10px;padding:8px 20px 20px;background:rgba(35,34,32,0.74);-webkit-backdrop-filter:blur(14px) saturate(1.2);backdrop-filter:blur(14px) saturate(1.2);border-top:1px solid {{ dockLine }}">
     <sc-for list="{{ dsecs }}" as="ds" hint-placeholder-count="3">
       <div data-bucket="{{ ds.m }}" onDragOver="{{ bucketOver }}" onDragLeave="{{ bucketLeave }}" onDrop="{{ bucketDrop }}" onDoubleClick="{{ secDbl }}" style="flex:{{ ds.flex }};min-width:{{ ds.minW }}px;display:flex;flex-direction:column;gap:6px;padding:6px;border-radius:10px;background:{{ ds.bg }};box-shadow:inset 0 0 0 {{ ds.ring }}">
         <div style="display:flex;align-items:center;gap:8px;white-space:nowrap;overflow:hidden">
@@ -1405,12 +1405,12 @@ class Component extends DCLogic {
     catch (x) { const full = await createImageBitmap(b); if (full.width === w) return full; const cv = new OffscreenCanvas(w, h); cv.getContext('2d').drawImage(full, 0, 0, w, h); full.close && full.close(); return cv.transferToImageBitmap(); }
   }
   // What the screen calls each mark (the stored keys stay keep / maybe / cut).
-  static WORD = {keep:'selected', maybe:'maybe', cut:'cut'};
-  static VERB = {keep:'select', maybe:'maybe', cut:'cut'};
+  static WORD = {keep:'selected', maybe:'maybe', cut:'trash'};   // the mark underneath stays 'cut' (Storage, Export, the asks); its word is the pile's
+  static VERB = {keep:'select', maybe:'maybe', cut:'trash'};
   W(m) { return m ? Component.WORD[m] || m : ''; }
   static LV = ['Scenes','Clips','Viewer'];
-  state = {progOn:false,zl:3,skim:null,tvs:[],z1:1,zc:1,zo:{x:0.5,y:0.5},noKeep:false,ready:false,lv:0,gi:0,cur:null,fx:0,nCut:0,cuts:null,pv:true,sel:[],box:null,held:null,dk:null,bk:null,cutsOpen:false,dragN:0,dropOn:null,backHit:false,prop:null,marks:{},dis:{},evHeld:false,evHot:null,undo:[],redo:[],flash:null,step:'import',dbg:typeof window !== 'undefined' && Component.isDebug(location.search, location.hash),cv:typeof window !== 'undefined' && Component.isCanvas(location.search, location.hash),memOn:false,memConfirm:false,ex:{event:'',kw:'maybe',maybes:true,all:false,root:'',rate:true,scenes:false,lut:true,looks:true,openFc:false,trash:false,mem:false,sorted:true},exDone:null,dropHot:false,impMsg:null,imp:null,hv:null,vw:typeof window !== 'undefined' ? window.innerWidth : 1440,vh:typeof window !== 'undefined' ? window.innerHeight : 900};
-  mk = {k:'keep',m:'maybe',c:'cut',x:'cut'};
+  state = {progOn:false,zl:3,skim:null,tvs:[],z1:1,zc:1,zo:{x:0.5,y:0.5},noKeep:false,ready:false,lv:0,gi:0,cur:null,fx:0,nCut:0,cuts:null,pv:true,sel:[],box:null,held:null,dk:null,bk:null,cutsOpen:false,dragN:0,dropOn:null,backHit:false,prop:null,marks:{},dis:{},evHeld:false,evHot:null,undo:[],redo:[],flash:null,step:'import',dbg:typeof window !== 'undefined' && Component.isDebug(location.search, location.hash),cv:typeof window !== 'undefined' && Component.isCanvas(location.search, location.hash),memOn:false,memConfirm:false,ex:{event:'',kw:'maybe',maybes:false,all:false,root:'',rate:true,scenes:false,lut:true,looks:true,openFc:false,trash:false,mem:false,sorted:true},exDone:null,dropHot:false,impMsg:null,imp:null,hv:null,vw:typeof window !== 'undefined' ? window.innerWidth : 1440,vh:typeof window !== 'undefined' ? window.innerHeight : 900};
+  mk = {k:'keep',c:'cut',x:'cut'};   // one mark for the film (2026-12-07, "get rid of maybes"): K selects; C throws on the Trash pile
   thumbs = new Component.ThumbCache((src, s) => this.makeBmp(src, s), 128 * 1048576);
   covers = (() => { const v = typeof window !== 'undefined' && window.lumina && window.lumina.video; return v && v.coverGet ? new Component.HostCovers(v, 200e6) : new Component.CoverCache('lumina-skim-covers', 200e6); })();
   reading = new Set();
@@ -1423,7 +1423,7 @@ class Component extends DCLogic {
   // vw: the window's width when it is known. In a narrower window the footer's lines say less, so they are not cut:
   // the cut line under 1280 px (the storage line sits beside it) and to its size alone under 800 px (the cut mark
   // beside it has the number of clips), the counts under 900 px.
-  static cutLine(n, bytes, fmtB, vw) { return !n ? 'cut: none yet' : vw && vw < 800 ? 'cut: ' + fmtB(bytes) : 'cut: ' + n + ' clip' + (n === 1 ? '' : 's') + ' · ' + fmtB(bytes) + (vw && vw < 1280 ? '' : ' you can free'); }
+  static cutLine(n, bytes, fmtB, vw) { return !n ? '' : vw && vw < 800 ? 'Trash: ' + fmtB(bytes) : 'Trash: ' + n + ' clip' + (n === 1 ? '' : 's') + ' · ' + fmtB(bytes) + (vw && vw < 1280 ? '' : ' you can free'); }
   static countsLine(decided, und, vw) { return decided + ' decided · ' + und + ' undecided' + (vw && vw < 900 ? '' : ' · 0 automatic'); }
   // Storage (STORAGE.md): what fills up while a shoot is open, as one line in the footer that opens to a row per thing.
   // A part is {t, b, of} (b held of a limit) or {t, free} (a drive); a part with nothing measured is left out, never guessed.
@@ -5262,7 +5262,7 @@ class Component extends DCLogic {
     vals.tiSayOn = !!st.tiSay; vals.tiSay = 'every ' + Component.tiWord(iv) + ' · ' + this.plural(SC.length, 'group');
     const sk = st.skim, fi = this.firstIdx(), dotMax = Math.floor((geo.tw + 3) / 9);
     this.gSlot = this.gSlot || [];
-    const cnt4 = S => [['keep', S.keep, this.W('keep')], ['maybe', S.maybe, this.W('maybe')], ['cut', S.cut, this.W('cut')], [null, S.und, 'undecided']].map(([m, k, w]) => ({t:k + ' ' + w, c:!k ? '#6E6A64' : m ? MK[m] : '#B8B3AB'}));
+    const cnt4 = S => [['keep', S.keep, this.W('keep')], ['cut', S.cut, 'trash'], [null, S.und, 'undecided']].map(([m, k, w]) => ({t:k + ' ' + w, c:!k ? '#6E6A64' : m ? MK[m] : '#B8B3AB'}));
     vals.ft = L.items.filter(it => it.kind === 't').map(it => {
       const g = G[it.g]; if (!g) return null;
       const n = g.clips.length, one = n === 1, c0 = g.clips[0], isCur = !!cg && cg.i === g.i, anySel = g.clips.some(c => selSet.has(c.id)), skI = sk && sk.gi === g.i ? sk.i : null;
@@ -5299,7 +5299,7 @@ class Component extends DCLogic {
       const s = SC[it.s]; if (!s) return null; const ids = s.clips.map(c => c.id), S = Component.foldSum(s.clips.map(c => ({id:c.id, dur:c.dur, bytes:c.bytes, notes:[], pending:false})), st.marks), all = ids.length > 0 && ids.every(id => selSet.has(id));
       const line = (s.read && s.read !== s.name ? s.read + ' · ' : '') + this.plural(S.n, 'clip') + ' · ' + this.fmtDur(S.dur);
       return {s:it.s, x:-gut + 8, y:it.y, w:geo.W + gut - 8, h:geo.hh - 12, pad:gut - 8, name:s.name, line, quiet:s.quiet ? '1' : '0', c:s.quiet ? '#9A958D' : '#EFECE6', size:s.quiet ? '17px' : '22px', wt:s.quiet ? 600 : 700,
-        rule:it.s > 0 ? 'inset 0 1px 0 rgba(239,236,230,0.2)' : 'none', bg:all ? 'rgba(255,210,122,0.07)' : 'transparent', tip:s.name + ' · ' + line + ': click to select them, then K M C'};
+        rule:it.s > 0 ? 'inset 0 1px 0 rgba(239,236,230,0.2)' : 'none', bg:all ? 'rgba(255,210,122,0.07)' : 'transparent', tip:s.name + ' · ' + line + ': click to select them, then K or C'};
     }).filter(Boolean);
     if (TV) vals.fRodH = 0;
     vals.fh = TV ? [] : L.items.filter(it => it.kind === 'h').map(it => {
@@ -5307,7 +5307,7 @@ class Component extends DCLogic {
       const lab = Component.tiLabel(s.clips[0].t, iv, it.s > 0 && SC[it.s - 1] ? SC[it.s - 1].clips[0].t : null), allM = ['keep', 'maybe', 'cut'].find(m => S[m] === S.n) || null;
       const all = ids.length > 0 && ids.every(id => selSet.has(id)), when = lab.time ? (lab.date ? lab.date + ' ' : '') + lab.time : lab.date;
       return {s:it.s, y:it.y + geo.hh, x:(it.x || 0) - gut, flow:!!it.flow, rodX:(it.x || 0) - 25.5, dayNew:!!lab.date, rodC:lab.date && it.s > 0 ? 'rgba(255,210,122,0.7)' : '#8E8A83', rodY:it.y + geo.hh + 11, rodH:Math.max(0, geo.th - 30), date:lab.date, dateOn:!!(lab.date && lab.time), time:lab.time || lab.date, line:this.plural(S.n, 'clip'), len:this.fmtDur(S.dur), tSize:iv < 60 ? (narrow ? '15px' : '19px') : narrow ? '22px' : '28px', dotH:lab.date && lab.time ? 78 : 38, dot:allM ? MK[allM] : all ? '#FFD27A' : '#B8B3AB', bg:all ? 'rgba(255,210,122,0.07)' : 'transparent',
-        tip:when + ' · ' + this.plural(ids.length, 'clip') + ' · ' + this.fmtDur(S.dur) + ' · ' + this.fmtB(s.bytes) + ': click to select them, then K M C'};
+        tip:when + ' · ' + this.plural(ids.length, 'clip') + ' · ' + this.fmtDur(S.dur) + ' · ' + this.fmtB(s.bytes) + ': click to select them, then K or C'};
     }).filter(Boolean);
     vals.fr = vals.fh.filter(h => h.flow);
     // a new day that starts a row: a line across the canvas above it (one that shares a row has an amber rod instead)
@@ -5317,7 +5317,7 @@ class Component extends DCLogic {
     const st = this.state, g = this.cvG(), out = [], add = (k, t) => { if (t) out.push({k, t}); }; if (!g) return {lead:'', list:out};
     const one = g.clips.length === 1, nm = g.clips[0].name.replace(/\.\w+$/, '');
     add('← → ↑ ↓', 'move'); add('pinch − =', 'every ' + Component.tiWord(Component.TI[this.cvTi()][0])); add('⏎ 2×click', one ? 'Viewer' : 'open');
-    add('K M C', one ? 'mark on / off' : 'mark ' + this.plural(g.clips.length, 'clip')); add('esc', 'unmark'); add('⌘E', 'export'); add('⌘⌫', 'not in this shoot');
+    add('K C', one ? 'mark on / off' : 'mark ' + this.plural(g.clips.length, 'clip')); add('esc', 'unmark'); add('⌘E', 'export'); add('⌘⌫', 'not in this shoot');
     // last, so a narrow footer that wraps it away keeps the hints it had
     add('space', 'preview');
     return {lead:(one ? nm : g.title), list:out};
@@ -5565,7 +5565,7 @@ class Component extends DCLogic {
       ids.forEach(id => { next[id] = m[id] || null; }); const moved = ids.filter(id => JSON.stringify(prev[id]) !== JSON.stringify(next[id]));
       if (moved.length) { rg = {m, step:{k:'ranges', ids:moved, prev, next, say:p.report}}; parts.push(rg.step); }
       else if (!M.length && !L.length) return none('nothing changed · those parts are marked that way already'); }
-    if (M.length) { const prev = {}, next = {}, ids = []; M.forEach(o => o.ids.forEach(id => { prev[id] = st.marks[id] || null; next[id] = o.v || null; ids.push(id); }));
+    if (M.length) { const prev = {}, next = {}, ids = []; M.forEach(o => o.ids.forEach(id => { prev[id] = st.marks[id] || null; next[id] = o.v === 'maybe' ? null : o.v || null; ids.push(id); }));
       if (ids.some(id => prev[id] !== next[id])) { mk = {k:'marks', ids, prev, next, say:p.report}; parts.push(mk); patch.marks = Component.marksStep(st.marks, mk, false); }
       else if (!rg && !L.length) return none('nothing changed · ' + (M.length === 1 ? (M[0].v ? 'already ' + this.W(M[0].v) : 'none of them is marked') : 'they are marked that way already')); }
     if (L.length) { const m0 = this.looks(), m = {...m0}, ids = [...new Set(L.flatMap(o => o.ids))], snap = M0 => Object.fromEntries(ids.map(id => [id, M0[id] ? {...M0[id]} : null])), prev = snap(m0);
@@ -5662,6 +5662,7 @@ class Component extends DCLogic {
   }
   doMark(ids, m) {
     if (!ids.length) return;
+    if (m === 'maybe') m = null;   // no Maybe any more: an old path that asks for one leaves the clip unmarked
     const st = this.state, prev = {}, marks = {...st.marks};
     ids.forEach(id => { prev[id] = st.marks[id] || null; if (m) marks[id] = m; else delete marks[id]; });
     // a part selects its clip (rngSet), so a clip unselected has no part: it goes with the mark, and one ⌘Z brings both back
@@ -6406,7 +6407,7 @@ class Component extends DCLogic {
     const st = this.state; if (!this.d || !this.d.clips.length || st.step !== 'skim') return;
     if (st.bk) this.setState({bk:null});
     if (st.cutsOpen) { const f = this.dockFoc(), out = f && st.marks[f] === 'cut'; this.setState({cutsOpen:false}); if (out) this.dockLeave(); return; }
-    const first = this.d.clips.find(c => st.marks[c.id] === 'cut'); if (!first) return this.flash('No cut clips yet · C cuts the clip you are on');
+    const first = this.d.clips.find(c => st.marks[c.id] === 'cut'); if (!first) return this.flash('Nothing in Trash yet · C throws the clip you are on there');
     this.setState({cutsOpen:true}, () => this.dockGo(first.id));
   }
   noKeepBack = () => { this.setState({noKeep:false}); this.furl(); };
@@ -6533,7 +6534,7 @@ class Component extends DCLogic {
     vals.counts = st.flash || (Component.countsLine(decided, und, st.vw) + this.accWord());
     vals.handOffer = !st.prop && !empty && und === 0;
     vals.handOpen = () => this.setStep('export');
-    vals.wells = ['keep', 'maybe', 'cut'].map(m => ({m, l:this.W(m), n:markN[m], c:MK[m], bg:st.bk === m ? MK[m] + '33' : 'rgba(239,236,230,0.05)', ring:st.bk === m ? MK[m] : 'rgba(239,236,230,0.1)'}));
+    vals.wells = ['keep', 'cut'].map(m => ({m, l:m === 'cut' ? 'trash' : this.W(m), n:markN[m], c:MK[m], bg:st.bk === m ? MK[m] + '33' : 'rgba(239,236,230,0.05)', ring:st.bk === m ? MK[m] : 'rgba(239,236,230,0.1)'}));
     vals.cutSoFar = Component.cutLine(markN.cut, markB.cut, b => this.fmtB(b), st.vw); vals.cutC = markN.cut ? '#B8B3AB' : '#9A958D';
     vals.freeTxt = ''; vals.freeOn = !!vals.freeTxt;   // the card line is not shown on the one grid (freeTxt stays empty)
     // storage: the line and its rows (step 1: frames in memory)
@@ -6692,7 +6693,7 @@ class Component extends DCLogic {
         ['where', 'Where', '#8FD3C7', 'repeating-linear-gradient(0deg,rgba(143,211,199,0.07) 0 1px,transparent 1px 7px),rgba(143,211,199,0.07)', 4, 'auto']]
         .map(([key, t, tc, bg, order, span]) => ({key, t, tc, bg, order, span, line:tc + '30', rows:facts.filter(x => GK[key].includes(x.k))}));
       vals.cv = {name:c.name.replace(/\.\w+$/, ''), when:this.hm(c.t) + ' · ' + this.fmtDur(c.dur), bg:t.bg, flt:t.flt, edge:gm ? 'inset 0 0 0 3px ' + MK[gm] + '99' : m ? 'inset 0 0 0 3px ' + MK[m] : 'none', markOn:!!m && !gm, mark:this.W(m), markC:m ? MK[m] : '', ghost:!!gm, ghostT:this.W(gm), ghostC:gm ? MK[gm] : '',
-        picks:[['keep', 'K'], ['maybe', 'M'], ['cut', 'C']].map(([pm, pk]) => ({m:pm, k:pk, l:this.W(pm), on:m === pm, fg:m === pm ? '#1E1D1B' : MK[pm], fw:m === pm ? 800 : 400, bg:m === pm ? MK[pm] : 'transparent', ring:'1px ' + MK[pm] + (m === pm ? '' : '80'), capBg:m === pm ? 'rgba(30,29,27,0.14)' : 'rgba(239,236,230,0.12)', capFg:m === pm ? '#1E1D1B' : '#EFECE6'})),
+        picks:[['keep', 'K'], ['cut', 'C']].map(([pm, pk]) => ({m:pm, k:pk, l:this.W(pm), on:m === pm, fg:m === pm ? '#1E1D1B' : MK[pm], fw:m === pm ? 800 : 400, bg:m === pm ? MK[pm] : 'transparent', ring:'1px ' + MK[pm] + (m === pm ? '' : '80'), capBg:m === pm ? 'rgba(30,29,27,0.14)' : 'rgba(239,236,230,0.12)', capFg:m === pm ? '#1E1D1B' : '#EFECE6'})),
         keepOn:m === 'keep', keepT:Component.wsCap(this.W('keep')) + (m === 'keep' ? ' ✓' : ''), keepBg:m === 'keep' ? MK.keep : 'transparent', keepFg:m === 'keep' ? '#1E1D1B' : '#EFECE6', keepRing:m === 'keep' ? MK.keep : 'rgba(239,236,230,0.4)', maybeOn:m === 'maybe', maybeBg:m === 'maybe' ? MK.maybe : 'transparent', maybeFg:m === 'maybe' ? '#1E1D1B' : '#B8B3AB', maybeRing:m === 'maybe' ? MK.maybe : 'rgba(239,236,230,0.2)', cutOn:m === 'cut', cutBg:m === 'cut' ? MK.cut : 'transparent', cutFg:m === 'cut' ? '#1E1D1B' : '#B8B3AB', cutRing:m === 'cut' ? MK.cut : 'rgba(239,236,230,0.2)',
         markNow:m ? this.W(m) : 'undecided', markNowC:m ? MK[m] : '#9A958D', groups, hdBg:m ? 'linear-gradient(90deg,' + MK[m] + '33,' + MK[m] + '0A 70%),rgba(239,236,230,0.04)' : 'rgba(239,236,230,0.06)',
         ph:(sf * 100).toFixed(2) + '%', tc:c.name.replace(/\.\w+$/, '') + ' · ' + this.tc(secAt) + ' of ' + this.tc(c.dur), fl:'frame ' + (fi + 1) + ' of 8', facts,
@@ -6788,7 +6789,7 @@ class Component extends DCLogic {
     // in one click (LOCAL-CHANGES 291). ⌘R and the hot build keep the step they were on.
     if (typeof k.rt === 'number') this.rlT = Math.max(0, k.rt);   // the Reel's time, for now or the next ⌘3
     const back = k.offered || !this.hostStore(), ask = back && k.step === 'export', step = d.clips.length ? (ask ? 'skim' : k.step || 'skim') : 'import';
-    this.setState({marks:by(k.marks), dis:by(k.dis), cuts, nCut:k.nCut || this.state.nCut, cur, step, lv:k.lv ?? this.state.lv, gi:k.gi || 0, zl:k.zl ?? this.state.zl, fx:typeof k.fx === 'number' && isFinite(k.fx) ? k.fx : this.state.fx, ex:{...this.state.ex, ...(k.ex || {})}, exAsk:ask && d.clips.length > 0}, () => { this.keepAt = 'done';
+    this.setState({marks:(o => { const r = {}; for (const id in o) if (o[id] !== 'maybe') r[id] = o[id]; return r; })(by(k.marks)), dis:by(k.dis), cuts, nCut:k.nCut || this.state.nCut, cur, step, lv:k.lv ?? this.state.lv, gi:k.gi || 0, zl:k.zl ?? this.state.zl, fx:typeof k.fx === 'number' && isFinite(k.fx) ? k.fx : this.state.fx, ex:{...this.state.ex, ...(k.ex || {})}, exAsk:ask && d.clips.length > 0}, () => { this.keepAt = 'done';
       // the same view, not just the same step: the Reel entered as setStep enters it (its shots, its time), the grid at its scroll
       if (step === 'reel') { this.rlT = Math.max(0, +k.rt || 0); this.rlEnter(); this.rlSeek(this.rlT); }
       if (k.sct > 0 && (this.state.lv || 0) < 2) { this.wantScroll = ['@top', k.sct]; this.setState({}); } if (this.addAfter) { this.addAfter = false; if (k.offered) this.setStep('skim'), setTimeout(() => this.addClips(), 0); } });
@@ -6927,8 +6928,8 @@ class Component extends DCLogic {
     out.dockMt = st.lv >= 2 && st.vw > 640 ? -28 : 0; out.dockPh = ph; out.dockW = Math.round(ph * 16 / 9) + 8; out.dockText = !this.dockSlim();
     if (cutL.length && !st.bk && !st.cutsOpen) {
       const sh = cutL.slice(-3), ns = sh.length;
-      out.pileOn = true; out.pileW = out.dockW; out.pileIn = out.dockW - 8 - 12; out.pileN = cutL.length + ' cut';
-      out.pileWord = st.cutsOpen ? 'fold' : 'unfurl'; out.pileTip = (st.cutsOpen ? 'Hide the cut clips' : 'Show the cut clips') + ' · ⇧C';
+      out.pileOn = true; out.pileW = out.dockW; out.pileIn = out.dockW - 8 - 12; out.pileN = cutL.length + ' in Trash';
+      out.pileWord = st.cutsOpen ? 'fold' : 'unfurl'; out.pileTip = (st.cutsOpen ? 'Fold the Trash pile' : 'Show what is on the Trash pile') + ' · ⇧C · nothing leaves the drive until Export or Storage moves it';
       out.pile = sh.map((c, k) => { const t = this.tone(c, this.firstIdx(), false, slot[c.id] || (slot[c.id] = {})); return {t:k * 4, b:(ns - 1 - k) * 4, r:(ns - 1 - k) * 6, pic:t.bg, flt:t.flt}; });
     }
     out.dockLine = foc ? 'rgba(255,210,122,0.5)' : 'rgba(239,236,230,0.08)'; out.dockHeadC = foc ? '#FFD27A' : L.length ? '#EFECE6' : '#9A958D';
@@ -6941,18 +6942,18 @@ class Component extends DCLogic {
     for (const id in slot) if (!ids.includes(id) && !(cutL.length && st.marks[id] === 'cut')) delete slot[id];
     // the three sections: one opened on its own takes the width, the others keep their heading (still a place to drop)
     const word = {keep:'K', maybe:'M', cut:'C'};
-    out.dsecs = ['keep', 'maybe', 'cut'].map(m => {
+    out.dsecs = ['keep', 'cut'].map(m => {
       const tiles = out.dock.filter((t, k) => L[k].m === m), n = d.clips.reduce((a, c) => a + (st.marks[c.id] === m ? 1 : 0), 0), col = MK[m], drop = st.dropOn === m;
       const open = st.bk ? st.bk === m : m !== 'cut' || !!st.cutsOpen, pileOn = m === 'cut' && out.pileOn, hold = (open && !tiles.length) || (m === 'cut' && !n && !st.bk), sub = tiles.length ? (m === 'keep' ? 'the film · ' + this.fmtDur(tiles.reduce((a, t) => a + filmOf(this.byId[t.id]), 0)) : this.fmtDur(tiles.reduce((a, t) => a + (this.byId[t.id].dur || 0), 0))) + ' · ' + this.fmtB(this.bytesOf(tiles.map(t => t.id))) : '';
-      return {m, l:Component.wsCap(this.W(m)), n, dot:col, tiles, pileOn, hold, holdW:out.dockW, holdRing:drop ? col : 'rgba(239,236,230,0.12)', holdT:st.dragN ? 'drop to mark ' + this.W(m) : n ? '' : Component.bare ? 'Empty' : word[m] + ' or drag a clip here',
+      return {m, l:m === 'cut' ? 'Trash' : Component.wsCap(this.W(m)), n, dot:col, tiles, pileOn, hold, holdW:out.dockW, holdRing:drop ? col : 'rgba(239,236,230,0.12)', holdT:st.dragN ? (m === 'cut' ? 'drop to trash' : 'drop to select') : n ? '' : Component.bare ? 'Empty' : word[m] + ' or drag a clip here',
         flex:open ? '1 1 0' : 'none', minW:open ? Math.min(out.dockW + 12, 240) : 0, bg:drop ? col + '30' : st.bk === m ? col + '14' : 'rgba(239,236,230,0.03)', ring:drop ? '2px ' + col : '1px ' + col + (st.dragN ? '99' : '33'),
-        hBg:st.bk === m ? col : col + '22', hFg:st.bk === m ? '#1E1D1B' : col, tip:st.bk === m ? 'Show all three · click or double-click' : 'Show ' + this.W(m) + ' on its own · click or double-click',
+        hBg:st.bk === m ? col : col + '22', hFg:st.bk === m ? '#1E1D1B' : col, tip:st.bk === m ? 'Show both · click or double-click' : (m === 'cut' ? 'Show the Trash pile' : 'Show the film') + ' on its own · click or double-click',
         sum:st.dragN ? 'drop here' : open ? sub : '', sumC:drop ? col : '#9A958D'};
     });
     if (foc && !st.held) {
       const n = Component.dockStep(ids, foc, 1), p = Component.dockStep(ids, foc, -1), list = [], add = (k, t) => { if (t) list.push({k, t}); };
       add('← →', ids.length > 1 && 'move'); add('⇧← ⇧→', !st.bk && 'section'); add('⇧⏎', st.bk ? 'all three' : 'only ' + this.W(st.marks[foc])); add('↑', st.lv >= 2 ? 'back to the Viewer' : 'back to the clips'); add('⏎', st.lv >= 2 ? '' : 'view large'); add('2×click', st.lv >= 2 && st.cur === foc ? 'back to the clips' : 'view large');
-      add('K M C', 'mark'); add('⇧C', st.cutsOpen ? 'hide cut clips' : cutL.length && 'show cut clips'); add('esc', 'leave');
+      add('K C', 'mark'); add('⇧C', st.cutsOpen ? 'fold Trash' : cutL.length && 'show Trash'); add('esc', 'leave');
       out.hints = list; out.hintLead = 'Dock · ' + nm(this.byId[foc]) + ' · ' + (ids.indexOf(foc) + 1) + ' of ' + ids.length;
       if (n === foc && p === foc) out.hints = list.filter(h => h.k !== '← →');
     } else if (st.dragN) {
@@ -7335,7 +7336,7 @@ class Component extends DCLogic {
     const many = pk.length > 1 && pk.some(x => x.key === r.key) ? pk : [r], clips = many.filter(x => x.file && cm.byPath[x.path]), pl = w.pl, it = (id, t, k, go, on) => ({id:'ws-menu-' + id, t, k:k || '', go, on:on !== false}), sep = o => ({...o, sep:true});
     const v = this.exHostApi(), out = [];
     if (clips.length) {
-      [['keep', 'K'], ['maybe', 'M'], ['cut', 'C']].forEach(([m, k]) => out.push(it('mark-' + m, Component.wsCap(this.W(m)), k, () => this.wsMark(m, clips.map(x => cm.byPath[x.path])))));
+      [['keep', 'K'], ['cut', 'C']].forEach(([m, k]) => out.push(it('mark-' + m, Component.wsCap(this.W(m)), k, () => this.wsMark(m, clips.map(x => cm.byPath[x.path])))));
       if (v && v.showClips) out.push(sep(it('finder-clips', clips.length > 1 ? 'Show ' + this.plural(clips.length, 'clip') + ' in Finder' : 'Show in Finder', '⌥⌘R', () => Promise.resolve().then(() => v.showClips(clips.map(x => x.path))).catch(() => {}))));
       if (v) out.push(it('copy', clips.length > 1 ? 'Copy ' + clips.length + ' paths' : 'Copy path', '⌥⌘C', () => this.wsCopyPath(clips.map(x => x.path))));
       return out;
@@ -7625,7 +7626,7 @@ class Component extends DCLogic {
     const cm = this.wsClipMap(), absOf = {}; Object.keys(cm.byPath).forEach(p => { absOf[cm.byPath[p].id] = p; });
     const r = Component.readBack(text, d.clips, c => absOf[c.id] || '', undefined, st.ex.kw == null ? 'maybe' : st.ex.kw);
     if (!r) { this.wsSet({back:{name, bad:name + ' is not a Final Cut XML file.'}}); return; }
-    const ch = Object.keys(r.want).filter(id => (st.marks[id] || null) !== r.want[id]).map(id => ({id, from:st.marks[id] || null, to:r.want[id]}));
+    const ch = Object.keys(r.want).filter(id => r.want[id] !== 'maybe' && (st.marks[id] || null) !== r.want[id]).map(id => ({id, from:st.marks[id] || null, to:r.want[id]}));   // no Maybe any more: a clip the file only tags with the keyword is left as it is
     this.wsSet({back:{name, matched:r.matched, missing:r.missing, ch}});
   }
   // The differences, as marks: one undo step per mark they set.
@@ -7642,7 +7643,7 @@ class Component extends DCLogic {
     v.wbLeave = e => { if (e && e.currentTarget && e.relatedTarget && e.currentTarget.contains(e.relatedTarget)) return; this.wsSet({backHot:false}); };
     v.wbRing = w.backHot ? '#FFD27A' : 'rgba(239,236,230,0.08)';
     const W = m => m ? this.W(m) : 'undecided', C = m => m ? MK[m] : '#9A958D', ch = b && b.ch || [];
-    v.wbSay = !b ? 'Read an .fcpxml back to bring its ratings and the maybe keyword in as marks; nothing changes until you use them.'
+    v.wbSay = !b ? 'Read an .fcpxml back to bring its ratings in as marks; nothing changes until you use them.'
       : b.bad ? b.bad
       : b.used ? 'Used ' + this.plural(b.used, 'mark') + ' from ' + b.name + '. ⌘Z takes them back.'
       : b.name + ': ' + this.plural(b.matched, 'clip') + ' of this shoot' + (b.missing.length ? ', ' + b.missing.length + ' not in it (' + b.missing.slice(0, 3).join(', ') + (b.missing.length > 3 ? ', …' : '') + ')' : '') + '. ' + (ch.length ? this.plural(ch.length, 'mark') + ' differ' + (ch.length === 1 ? 's' : '') + ' from Skim\u2019s:' : 'Every mark matches Skim\u2019s.');
@@ -7849,7 +7850,7 @@ class Component extends DCLogic {
     if (k === 'ArrowLeft') { if (w.open[r.key]) this.wsToggle(r, false); else if (r.parent) { this.wsSet({pick:{[r.parent]:true}}); this.wsSel(r.parent); } }
   }
   // Keys in Export, on the files and folders: ↑ ↓ ← → move, unfurl and furl; ⏎ unfurls or furls;
-  // K M C mark the selected clips; ⌘A selects everything listed; ⌘Z / ⇧⌘Z undo and redo; N makes a folder; esc lets go
+  // K C mark the selected clips; ⌘A selects everything listed; ⌘Z / ⇧⌘Z undo and redo; N makes a folder; esc lets go
   // of a selection, then goes back to Skim. The new-folder field takes ⏎ and esc.
   wsKey(e) {
     const st = this.state, k = e.key, kl = k.length === 1 ? k.toLowerCase() : k, t = e.target, inInput = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA'), meta = e.metaKey || e.ctrlKey;
@@ -7875,7 +7876,7 @@ class Component extends DCLogic {
     if (meta && kl === 'a') { e.preventDefault(); const pick = {}; (this.wsRows || []).forEach(r => { if (!r.note) pick[r.key] = true; }); this.wsSet({pick}); return true; }
     if (meta) return false;
     if (k === 'Escape') { if (w.mk) { e.preventDefault(); this.wsSet({mk:null}); return true; } if (Object.keys(w.pick).length > 1 || w.only) { e.preventDefault(); this.wsSet({pick:w.sel ? {[w.sel]:true} : {}, only:''}); return true; } return false; }
-    if (kl === 'k' || kl === 'm' || kl === 'c') { const m = {k:'keep', m:'maybe', c:'cut'}[kl]; if (this.wsMark(m)) { e.preventDefault(); return true; } return false; }
+    if (kl === 'k' || kl === 'c') { const m = {k:'keep', c:'cut'}[kl]; if (this.wsMark(m)) { e.preventDefault(); return true; } return false; }
     if (k.startsWith('Arrow') || k === 'Home' || k === 'End' || k === 'PageUp' || k === 'PageDown') { e.preventDefault(); this.wsStep(k); return true; }
     const r = this.wsRow(w.sel); if (!r) return false;
     if (k === 'Enter' && !this.isCtl(t)) { e.preventDefault(); this.wsToggle(r); return true; }
@@ -7938,7 +7939,7 @@ class Component extends DCLogic {
     const pk = rows.filter(r => w.pick[r.key] && !r.note), clips = pk.filter(r => r.file && cm.byPath[r.path]), r = pk.length === 1 ? pk[0] : null, cutN = o.cutN;
     v.wsCrumbs = host && r ? this.wsCrumbs(r) : []; v.wsCrumbsOn = v.wsCrumbs.length > 0;
     v.wsSelName = !pk.length ? '' : r ? (v.wsCrumbsOn ? '' : r.name) : this.plural(pk.length, 'item') + (clips.length ? ' · ' + this.plural(clips.length, 'clip') + ' · ' + fb(clips.reduce((s, x) => s + (x.bytes || 0), 0)) : '');
-    v.wsBar = clips.length ? [['keep', 'K'], ['maybe', 'M'], ['cut', 'C']].map(([m, k]) => btn('ws-mark-' + m, k + ' ' + this.W(m), 'Mark the selected clips (again to unmark)', true, () => this.wsMark(m)))
+    v.wsBar = clips.length ? [['keep', 'K'], ['cut', 'C']].map(([m, k]) => btn('ws-mark-' + m, k + ' ' + this.W(m), 'Mark the selected clips (again to unmark)', true, () => this.wsMark(m)))
       : !r ? [] : Component.wsCanSave(r) ? [btn('ws-put-fcp', 'Final Cut file here', 'Save the .fcpxml in this folder', w.dst.fcp !== r.path, () => this.wsPut('fcp', r))]
         .concat(cutN ? [btn('ws-put-cut', 'Cut list here', 'Save the cut list in this folder', w.dst.cut !== r.path, () => this.wsPut('cut', r))] : [], [btn('ws-new', 'New folder (N)', 'Make a folder inside this one', true, () => this.wsMk(r))], this.wsArr && !r.made && (o.markN.keep || o.markN.maybe) ? [btn('ws-sort', 'Sort by mark here', 'Plans a ' + Component.wsCap(this.W('keep')) + ' and a ' + Component.wsCap(this.W('maybe')) + ' folder inside this one for the marked clips; nothing moves until Apply', true, () => this.wsSortBy(r))] : [],
           pl && pl.saveTo === r.path ? [] : [btn('ws-default', 'Save exports here', 'Every export saves here unless a file says otherwise', true, () => this.wsDefault(r))], r.root && r.kind === 'kept' ? [btn('ws-forget', 'Remove access', 'Lumina stops using this folder; the folder itself is not touched', true, () => this.wsForget(r))] : [])
@@ -7974,15 +7975,15 @@ class Component extends DCLogic {
       v.wfSayOn = !!(ws.length && !rows.length && (fr || !w.fbusy)); v.wfSay = fr && fr.bad ? 'The app did not answer.' : w.fbusy ? 'Searching…' : 'No folder named “' + w.fq.trim() + '” in the drives and folders Lumina has access to' + (fr && fr.partial ? ' (it stopped looking after ' + fr.scanned.toLocaleString() + ' folders: type more of the name)' : '') + '.';
       if (fr && fr.partial && rows.length) v.wfSayOn = false;
       v.wsLoadD = Object.keys(w.kids || {}).some(p => w.kids[p] === 'loading') || w.rv ? 'block' : 'none'; }
-    v.wsKeys = host ? [{k:'⌘F', t:'find'}, {k:'click', t:'unfurl'}, {k:'⌘ ⇧', t:'add'}, {k:'drag', t:'select'}].concat(this.wsArr ? [{k:'drag clips', t:'move'}] : [], Object.keys(plan).length ? [{k:'⌘⏎', t:'apply'}] : [], [{k:'K M C', t:'mark'}, {k:'right-click', t:'more'}, {k:'⌘↑', t:'up'}, {k:'⌥→', t:'unfurl all'}, {k:'⇞ ⇟', t:'page'}, {k:'N', t:'folder'}, {k:'⌥⌘R', t:'Finder'}, {k:'esc', t:'Skim'}]) : V ? [{k:'click', t:'unfurl'}, {k:'⌘ ⇧', t:'add'}, {k:'drag', t:'select'}, {k:'K M C', t:'mark'}, {k:'↑ ↓ ← →', t:'move'}, {k:'right-click', t:'more'}, {k:'esc', t:'Skim'}] : [{k:'esc', t:'Skim'}];
+    v.wsKeys = host ? [{k:'⌘F', t:'find'}, {k:'click', t:'unfurl'}, {k:'⌘ ⇧', t:'add'}, {k:'drag', t:'select'}].concat(this.wsArr ? [{k:'drag clips', t:'move'}] : [], Object.keys(plan).length ? [{k:'⌘⏎', t:'apply'}] : [], [{k:'K C', t:'mark'}, {k:'right-click', t:'more'}, {k:'⌘↑', t:'up'}, {k:'⌥→', t:'unfurl all'}, {k:'⇞ ⇟', t:'page'}, {k:'N', t:'folder'}, {k:'⌥⌘R', t:'Finder'}, {k:'esc', t:'Skim'}]) : V ? [{k:'click', t:'unfurl'}, {k:'⌘ ⇧', t:'add'}, {k:'drag', t:'select'}, {k:'K C', t:'mark'}, {k:'↑ ↓ ← →', t:'move'}, {k:'right-click', t:'more'}, {k:'esc', t:'Skim'}] : [{k:'esc', t:'Skim'}];
     // the buckets: drop selected clips to mark them; click to list only that mark
     const bk = (m, t) => { const n = o.markN[m] || 0, on = w.only === m, hot = w.hot === 'bk:' + m;
-      return {id:'ws-bucket-' + m, t, n:String(n), sz:fb(o.markB[m] || 0), c:MK[m], on:String(on), tip:'Drop clips here to mark them ' + this.W(m) + '; click to list only these', bg:hot ? 'rgba(255,210,122,0.16)' : on ? 'rgba(239,236,230,0.12)' : '#2A2927', ring:hot ? '1.5px #FFD27A' : on ? '1px ' + MK[m] : '1px rgba(239,236,230,0.06)',
+      return {id:'ws-bucket-' + m, t, n:String(n), sz:fb(o.markB[m] || 0), c:MK[m], on:String(on), tip:(m === 'cut' ? 'Drop clips here to throw them on the Trash pile' : 'Drop clips here to select them') + '; click to list only these', bg:hot ? 'rgba(255,210,122,0.16)' : on ? 'rgba(239,236,230,0.12)' : '#2A2927', ring:hot ? '1.5px #FFD27A' : on ? '1px ' + MK[m] : '1px rgba(239,236,230,0.06)',
         go:() => this.wsSet(x => ({only:x.only === m ? '' : m})),
         over:e => { if (this.wsDrag !== 'clips') return; e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'; if (this.state.ws && this.state.ws.hot !== 'bk:' + m) this.wsSet({hot:'bk:' + m}); },
         leave:e => { if (e && e.currentTarget && e.relatedTarget && e.currentTarget.contains(e.relatedTarget)) return; if (this.state.ws && this.state.ws.hot === 'bk:' + m) this.wsSet({hot:''}); },
         drop:e => { e.preventDefault(); const cs = this.wsDragClips; this.wsDrag = null; this.wsDragClips = null; this.wsSet({hot:''}); if (cs && cs.length) { const st2 = this.state; if (cs.every(c => st2.marks[c.id] === m)) return; this.doMark(cs.map(c => c.id), m); this.wsSet({say:{t:this.W(m) + ' · ' + this.plural(cs.length, 'clip')}}); } }}; };
-    v.wsBk = [bk('keep', 'Selected'), bk('maybe', 'Maybe'), bk('cut', 'Cut')];
+    v.wsBk = [bk('keep', 'Selected'), bk('cut', 'Trash')];
     // Each mark's clips in Finder, never marked included (round 2, F-1)
     { const vv = window.lumina && window.lumina.video, d = this.d, live = d ? d.clips.filter(c => !c.trashed) : [], und = live.filter(c => !st.marks[c.id]), N = m => m === 'und' ? und.length : live.filter(c => st.marks[c.id] === m).length, B = m => (m === 'und' ? und : live.filter(c => st.marks[c.id] === m)).reduce((a, c) => a + (c.bytes || 0), 0);
       v.wsFndr = host && vv && vv.showClips && d && d.shoot.real ? ['keep', 'maybe', 'cut', 'und'].filter(m => N(m)).map(m => btn('ws-finder-' + m, N(m) + ' ' + (m === 'und' ? 'unmarked' : this.W(m)) + ' · ' + fb(B(m)), 'Show ' + this.plural(N(m), m === 'und' ? 'unmarked clip' : this.W(m) + ' clip') + ' in Finder, selected: drag them to another drive or delete them there', true, () => this.markFinder(m))) : [];
@@ -7999,7 +8000,7 @@ class Component extends DCLogic {
     v.wsChips = host ? v.wsFiles.map(f => ({id:f.id.replace('ws-file-', 'ws-chip-'), ext:f.ext, extBg:f.extBg, name:f.name, op:f.op, start:f.start, end:f.end})) : []; v.wsChipsOn = v.wsChips.length > 0;
     v.wsOpt = !!w.opt; v.wsOptRot = w.opt ? '90deg' : '0deg'; v.wsOptGo = () => (this.state.ws || {}).opt ? this.foldShut('[data-lumina="ws-options"]', () => this.wsSet({opt:false})) : this.wsSet({opt:true});
     v.wsSum = !!w.sum; v.wsSumRot = w.sum ? '90deg' : '0deg'; v.wsSumGo = () => (this.state.ws || {}).sum ? this.foldShut('[data-lumina="export-summary"]', () => this.wsSet({sum:false})) : this.wsSet({sum:true});
-    const ex = st.ex; v.wsOptSay = [ex.all ? 'everything' : ex.maybes ? 'selected + maybes' : 'selected', ex.rate !== false ? 'ratings' : '', ex.scenes ? 'scenes' : ''].filter(Boolean).join(', ');
+    const ex = st.ex; v.wsOptSay = [ex.all ? 'everything' : 'selected', ex.rate !== false ? 'ratings' : '', ex.scenes ? 'scenes' : ''].filter(Boolean).join(', ');
   }
 
   // The template's multiple="" doesn't survive the render: several clips picked at once must all come through.
@@ -11125,21 +11126,21 @@ void main() {
     if (st.lv === 0) {
       const g = G[st.gi]; if (!g) return {lead:'', list:out};
       add('↓', 'open ' + g.title); add('←', G[st.gi - 1] && G[st.gi - 1].title); add('→', G[st.gi + 1] && G[st.gi + 1].title);
-      add('K M C', 'hold + tap · mark ' + this.plural(g.vis.length, 'clip')); add('⌘E', 'export');
+      add('K C', 'hold + tap · mark ' + this.plural(g.vis.length, 'clip')); add('⌘E', 'export');
       return {lead:'Scenes · ' + g.title, list:out};
     }
     const ng = cg ? G.slice(cg.i + 1).find(x => x.vis.length) : null;
     if (st.lv === 1) {
       add('↑', 'Scenes · ' + (cg ? cg.title : '')); add('↓', 'open ' + nm(st.cur)); add('←', prev && nm(prev)); add('→', next && nm(next));
-      add('⇧↓', ng && 'next scene · ' + ng.title); add('K M C', 'mark ' + nm(st.cur) + ' on / off'); add('esc', 'unmark'); add('⌘⌫', 'not in this shoot');
+      add('⇧↓', ng && 'next scene · ' + ng.title); add('K C', 'mark ' + nm(st.cur) + ' on / off'); add('esc', 'unmark'); add('⌘⌫', 'not in this shoot');
       return {lead:'Clips · ' + nm(st.cur), list:out};
     }
     const fi = Math.round(st.fx);
     if (st.lv === 2) {
-      add('← →', (prev || next) && 'clips'); add('K M C', 'mark on / off'); add('⇧← ⇧→', 'frame'); add('space', this.playing ? 'pause' : 'play'); add('J L', '5 s back · on, hold L 2×'); add('0–9', '0–90 %'); add('I O', 'in · out'); add('⌥X', 'clear range'); add('S', 'outlines'); add('G', 'compare films'); add('⇧C', 'cut clips'); add('⇧R', 'Rec.709 ' + (st.pv ? 'off' : 'on')); add('Z', st.zc > 1.01 ? 'fit' : 'zoom'); add('⏎ esc 2×click', 'back to the grid'); add('⌘⌫', 'not in this shoot');
+      add('← →', (prev || next) && 'clips'); add('K C', 'mark on / off'); add('⇧← ⇧→', 'frame'); add('space', this.playing ? 'pause' : 'play'); add('J L', '5 s back · on, hold L 2×'); add('0–9', '0–90 %'); add('I O', 'in · out'); add('⌥X', 'clear range'); add('S', 'outlines'); add('G', 'compare films'); add('⇧C', 'cut clips'); add('⇧R', 'Rec.709 ' + (st.pv ? 'off' : 'on')); add('Z', st.zc > 1.01 ? 'fit' : 'zoom'); add('⏎ esc 2×click', 'back to the grid'); add('⌘⌫', 'not in this shoot');
       return {lead:'Viewer · ' + nm(st.cur), list:out};
     }
-    add('↑', 'Viewer · ' + nm(st.cur)); add('←', fi > 0 && 'frame ' + fi); add('→', fi < 7 && 'frame ' + (fi + 2)); add('⇧ arrows', 'pan'); add('K M C', 'mark ' + nm(st.cur)); add('space', this.playing ? 'pause' : 'play');
+    add('↑', 'Viewer · ' + nm(st.cur)); add('←', fi > 0 && 'frame ' + fi); add('→', fi < 7 && 'frame ' + (fi + 2)); add('⇧ arrows', 'pan'); add('K C', 'mark ' + nm(st.cur)); add('space', this.playing ? 'pause' : 'play');
     return {lead:'Frame ' + (fi + 1) + ' · ' + nm(st.cur), list:out};
   }
   extraVals(markN, markB, und) {
@@ -11219,14 +11220,12 @@ void main() {
       const x = this.buildX(), ex = st.ex, G = this.G || [];
       v.exRows = [
         {k:'selected', c:MK.keep, n:this.plural(markN.keep, 'clip'), size:this.fmtB(markB.keep), to:ex.all ? 'favorites in Final Cut' : 'into the event'},
-        {k:'maybe', c:MK.maybe, n:this.plural(markN.maybe, 'clip'), size:this.fmtB(markB.maybe), to:ex.all || ex.maybes ? 'tagged “maybe”' : 'left out'},
         {k:'cut', c:MK.cut, n:this.plural(markN.cut, 'clip'), size:this.fmtB(markB.cut), to:ex.all ? 'marked as not wanted in Final Cut' : 'stay on the card'},
         {k:'undecided', c:'rgba(239,236,230,0.3)', n:this.plural(und, 'clip'), size:this.fmtB(Math.max(0, d.shoot.bytes - markB.keep - markB.maybe - markB.cut)), to:ex.all ? 'unrated' : 'stay on the card'}];
       const sw = (id, t, sub, on, key, dis) => ({id, t, sub, on, op:dis ? 0.45 : 1, cur:dis ? 'default' : 'pointer', track:on ? '#FFD27A' : 'rgba(239,236,230,0.18)', knob:on ? '16px' : '2px', knobX:on ? 14 : 0, rowBg:'transparent', go:() => { if (!dis) this.exSet(key, !this.state.ex[key]); }});
       const btn = (id, t, tip, on, go) => ({id, t, tip, off:!on, op:on ? 1 : 0.45, cur:on ? 'pointer' : 'default', go:on ? go : () => {}}), fb = b => this.fmtB(b);
       const host = this.exHostApi(), H = this.exHost, fcOk = !!(H && H.finalCut), kwM = ex.kw == null ? 'maybe' : String(ex.kw).trim(), slogN = d.clips.filter(c => c.profile && c.profile.gamma === 'S-Log3' && c.profile.primaries === 'S-Gamut3.Cine').length, lookN = d.clips.filter(c => { const m = st.marks[c.id]; return (ex.all || m === 'keep' || (ex.maybes && m === 'maybe')) && !Component.lkFlat(this.lookOf(c.id)); }).length;
-      v.exOpts = [sw('ex-all', 'Everything', ex.all ? 'Every clip; selected ones as Favorites, cut ones marked as not wanted.' : 'Only selected clips' + (ex.maybes ? ' and maybes.' : '.'), ex.all, 'all'),
-        sw('ex-maybes', 'Include maybes', kwM ? 'Tagged \u201c' + kwM + '\u201d in Final Cut.' : 'With no keyword.', ex.all || ex.maybes, 'maybes', ex.all)];
+      v.exOpts = [sw('ex-all', 'Everything', ex.all ? 'Every clip; selected ones as Favorites, cut ones marked as not wanted.' : 'Only selected clips.', ex.all, 'all')];
       v.exOpts2 = [sw('ex-rate', 'Ratings', ex.rate !== false ? 'Selected clips are Favorites' + (ex.all ? ', cut clips marked as not wanted.' : '.') : 'Every clip arrives unrated.', ex.rate !== false, 'rate'),
         sw('ex-scenes', 'Scenes as keywords', 'Each clip carries its scene, so the browser has a keyword collection per scene.', !!ex.scenes, 'scenes'),
         sw('ex-sorted', 'Sorted timeline', ex.sorted !== false ? 'A project with ' + Component.wsCap(this.W('keep')).toLowerCase() + ' clips first, then maybes, then unmarked, cut last, a marker at the start of each part.' : 'Only the event; no project.', ex.sorted !== false, 'sorted'),
@@ -11234,7 +11233,7 @@ void main() {
         .concat(slogN ? [sw('ex-lut', 'Camera LUT', this.plural(slogN, 'S-Log3 clip') + (ex.lut !== false ? ' arrive with Sony S-Log3/S-Gamut3.Cine applied, as here.' : ' arrive as log; set the Camera LUT in Final Cut.') + (lookN && ex.looks !== false ? ' A clip with a look beyond Exposure has its own LUT instead.' : ''), ex.lut !== false, 'lut')] : [])
         .concat(lookN ? [sw('ex-looks', 'Looks', ex.looks !== false ? this.plural(lookN, 'clip') + ' with a look \u00b7 the colour as a .cube beside the .fcpxml (Final Cut\u2019s Custom LUT effect), the Exposure on Final Cut\u2019s own Exposure slider, \u00b12 stops at most.' : this.plural(lookN, 'clip') + ' with a look arrive without it; the looks stay in Skim.', ex.looks !== false, 'looks')] : [])
         .concat(host ? [sw('ex-openfc', 'Open in Final Cut', fcOk ? 'After saving, Final Cut Pro opens the file and asks which library.' : 'Final Cut Pro is not on this Mac.', !!ex.openFc && fcOk, 'openFc', !fcOk)] : []);
-      v.kwOn = !!(ex.all || ex.maybes); v.exKw = ex.kw == null ? 'maybe' : ex.kw;
+      v.kwOn = false; v.exKw = ex.kw == null ? 'maybe' : ex.kw;
       { const cutP = Component.trashPick(d.clips, st.marks, -1e9, () => true), dr = this.drv, canTrash = !!(host && window.lumina.video.trashMove && d.shoot.real), memP = this.farPlan(-1e9), memB = memP.bytes + (memP.dec || 0), no = !!(dr && dr.refusal);
         v.exAfter = (canTrash ? [sw('ex-trash', 'Move cut clips to Trash', ex.all ? 'Off while Everything is on: the cut clips are in the file, and Final Cut would lose them.' : no ? dr.refusal : cutP.list.length ? this.plural(cutP.list.length, 'cut clip') + ' \u00b7 ' + fb(cutP.bytes) + ', with their sidecars. Put back works; Skim never empties the Trash.' : 'No cut clips to move.', !!ex.trash && !ex.all && !no, 'trash', ex.all || no || !cutP.list.length)] : [])
           .concat([sw('ex-mem', 'Clear working memory', memP.n ? fb(memB) + ' of frames from ' + this.plural(memP.n, 'clip') + '. Each clip still shows its preview; marks stay.' : 'Nothing is held beyond one preview per clip now.', !!ex.mem, 'mem')]);
@@ -11281,8 +11280,8 @@ void main() {
         v.exTitle = 'Export'; v.exBack = () => this.setStep('skim'); v.exBackT = Component.bare ? 'Back to Sort' : 'Back to Skim';
         // Clips: three cards, each saying how many clips it puts in the file
         const scope = (id, t, n, on, patch) => ({id, t, n:this.plural(n, 'clip'), on:String(on), bg:on ? 'rgba(255,210,122,0.14)' : '#1E1D1B', ring:on ? '1.5px #FFD27A' : '1px rgba(239,236,230,0.08)', sc:on ? '#FFD27A' : '#9A958D', go:() => this.setState(s => ({exDone:null, exRes:null, ex:{...s.ex, ...patch}}))});
-        v.exScope = [scope('ex-scope-sel', 'Selected', Component.exGate(markN, d.clips.length, {all:false, maybes:false}, this.exRngN()).n, !ex.all && !ex.maybes, {all:false, maybes:false}), scope('ex-scope-maybes', '+ Maybes', Component.exGate(markN, d.clips.length, {all:false, maybes:true}, this.exRngN()).n, !ex.all && !!ex.maybes, {all:false, maybes:true}), scope('ex-scope-all', 'Everything', d.clips.length, !!ex.all, {all:true})];
-        v.exScopeSub = ex.all ? 'Every clip; selected ones as Favorites, cut ones marked as not wanted.' : ex.maybes ? 'Selected clips, and maybes ' + ((ex.kw == null ? 'maybe' : String(ex.kw).trim()) ? 'tagged \u201c' + (ex.kw == null ? 'maybe' : String(ex.kw).trim()) + '\u201d.' : 'with no keyword.') : 'Only the selected clips.';
+        v.exScope = [scope('ex-scope-sel', 'Selected', Component.exGate(markN, d.clips.length, {all:false, maybes:false}, this.exRngN()).n, !ex.all, {all:false, maybes:false}), scope('ex-scope-all', 'Everything', d.clips.length, !!ex.all, {all:true})];
+        v.exScopeSub = ex.all ? 'Every clip; selected ones as Favorites, cut ones marked as not wanted.' : 'Only the selected clips.';
         v.exChips = (v.exOpts2 || []).filter(o => o.id === 'ex-openfc').concat(v.exAfter || []).map(chip);
         v.exOpts2W = (v.exOpts2 || []).filter(o => o.id !== 'ex-openfc');
         const cutX = this.cutText(), fname = (ex.event || d.shoot.name || 'Lumina').replace(/[\/:]/g, '-');
@@ -11305,7 +11304,7 @@ void main() {
       const und0 = und;
       { const W = m => this.W(m), und = ex.all ? und0 : gate.und, kN = ex.all ? markN.keep : gate.k, parts = [kN ? kN + ' ' + W('keep') : '', (ex.all || ex.maybes) && markN.maybe ? this.plural(markN.maybe, 'maybe') : '', ex.all && markN.cut ? markN.cut + ' ' + W('cut') : '', ex.all && und ? und + ' undecided' : ''].filter(Boolean);
         v.exReadyT = x.n ? this.plural(x.n, 'clip') + ' to export' : 'Nothing to export yet'; v.exReadyC = x.n ? '#EFECE6' : '#B8B3AB'; v.exReadyDot = x.n ? '#FFD27A' : 'rgba(239,236,230,0.22)';
-        v.exReadySub = !x.n ? 'Mark clips ' + Component.wsCap(W('keep')) + ' (K) or Maybe (M) in Skim and they show here.' + (und ? ' ' + this.plural(und, 'clip') + ' still undecided.' : '')
+        v.exReadySub = !x.n ? 'Mark clips ' + Component.wsCap(W('keep')) + ' (K) in Sort and they show here.' + (und ? ' ' + this.plural(und, 'clip') + ' still undecided.' : '')
           : (parts.length ? parts.join(parts.length > 2 ? ', ' : ' and ').replace(/, ([^,]+)$/, ' and $1') + '.' : '') + (!ex.all && und ? ' ' + this.plural(und, 'clip') + (und === 1 ? ' is' : ' are') + ' still undecided and ' + (und === 1 ? 'stays' : 'stay') + ' out.' : '') + (!ex.all && !ex.maybes && gate.m ? ' Maybes are left out.' : '');
         v.exFcpSub = (this.exHostApi() ? 'What Save writes.' : 'What Download gives you.') + ' The clip files are never copied or changed.'; }
       v.cutOn = markN.cut > 0; v.cutLine = v.cutOn ? this.plural(markN.cut, 'cut clip') + ' · ' + this.fmtB(markB.cut) + ' you can free' : 'no cut clips yet'; v.cutFg = v.cutOn ? '#EFECE6' : '#5B5854'; v.cutDot = v.cutOn ? MK.cut : 'rgba(239,236,230,0.18)';

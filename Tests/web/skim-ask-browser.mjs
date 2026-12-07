@@ -97,14 +97,14 @@ const TIME = 'C0001 C0002 C0003 C0004 C0005 C0006';
   // 4: marks, one step; loose wording
   await ask(p, 'cut over 10s, keep the rest');
   ok(await decided(p) === 6, 'cut over 10s, keep the rest: all 6 decided');
-  { const B = await bar(p); ok(B.t === 'cut over 10s, keep the rest' && /2 cut/.test(B.note || '') && B.undo, 'the pill: his words, what was done, undo (' + JSON.stringify(B) + ')'); }
+  { const B = await bar(p); ok(B.t === 'cut over 10s, keep the rest' && /2 trash/.test(B.note || '') && B.undo, 'the pill: his words, what was done, undo (' + JSON.stringify(B) + ')'); }
   await p.keyboard.press('Meta+z'); await p.waitForTimeout(400);
   ok(await decided(p) === 0, 'one ⌘Z puts every mark back (' + await decided(p) + ' decided)');
   await p.keyboard.press('Meta+Shift+z'); await p.waitForTimeout(400);
   ok(await decided(p) === 6, '⇧⌘Z marks them again');
   await p.keyboard.press('Meta+z'); await p.waitForTimeout(400);
   await ask(p, 'can you please get rid of the really short ones');
-  { const B = await bar(p); ok(await decided(p) === 2 && /^2 cut/.test(B.note || '') && B.t === 'can you please get rid of the really short ones', 'said loosely, it reads the same: 2 cut (' + JSON.stringify(B) + ')'); }
+  { const B = await bar(p); ok(await decided(p) === 2 && /^2 trash/.test(B.note || '') && B.t === 'can you please get rid of the really short ones', 'said loosely, it reads the same: 2 trash (' + JSON.stringify(B) + ')'); }
   await ask(p, 'please trash the short ones');
   { const B = await bar(p); ok(await decided(p) === 2 && /already cut|^nothing changed/.test(B.note || '') && !B.undo, 'asked again: nothing changes, it says so, and there is no empty undo step (' + B.note + ')'); }
   await p.keyboard.press('Meta+z'); await p.waitForTimeout(400);
@@ -133,7 +133,7 @@ const TIME = 'C0001 C0002 C0003 C0004 C0005 C0006';
   ok(await decided(p) === 1, 'K marks the clip the cursor is on (the first of the band): a real mark');
   await p.keyboard.press('ArrowRight'); await p.waitForTimeout(200); await p.keyboard.press('ArrowRight'); await p.waitForTimeout(200); await p.keyboard.press('c'); await p.waitForTimeout(700);
   { const m = await p.evaluate(() => { const T = [...document.querySelectorAll('[data-gi]')].sort((a, b) => +a.getAttribute('data-gi') - +b.getAttribute('data-gi')); return (T[2].getAttribute('aria-label') || ''); });
-    ok(await decided(p) === 2 && /^C0001 .* cut$/i.test(m), '→ → moves in the view’s order: the third tile (C0001) takes the mark (' + m + ')'); }
+    ok(await decided(p) === 2 && /^C0001 .* trash$/i.test(m), '→ → moves in the view’s order: the third tile (C0001) takes the mark (' + m + ')'); }
   await p.keyboard.press('Meta+z'); await p.waitForTimeout(400); await p.keyboard.press('Meta+z'); await p.waitForTimeout(400);
   { const G = await grid(p); ok(await decided(p) === 0 && G.kind === 'split' && G.bands.length === 2, '⌘Z undoes the marks, not the view'); }
   await p.keyboard.press('Escape'); await p.waitForTimeout(300); await p.keyboard.press('Escape'); await p.waitForTimeout(500);
@@ -147,7 +147,7 @@ const TIME = 'C0001 C0002 C0003 C0004 C0005 C0006';
   await p.keyboard.press('Meta+ArrowUp'); await p.waitForTimeout(400);
   ok(/1 of 2 outlined/.test(await text(p, '[data-lumina="counts"]') || ''), '⌘↑: the one before');
   await ask(p, 'cut those');
-  { const B = await bar(p); ok(await decided(p) === 2 && /^2 cut/.test(B.note || '') && B.t === 'cut those', '"cut those": the two outlined (' + B.note + ')'); }
+  { const B = await bar(p); ok(await decided(p) === 2 && /^2 trash/.test(B.note || '') && B.t === 'cut those', '"cut those": the two outlined (' + B.note + ')'); }
   await ask(p, 'keep the rest');
   ok(await decided(p) === 6, '"keep the rest": the other four');
   await p.keyboard.press('Meta+z'); await p.waitForTimeout(400); await p.keyboard.press('Meta+z'); await p.waitForTimeout(400);
@@ -162,8 +162,8 @@ const TIME = 'C0001 C0002 C0003 C0004 C0005 C0006';
   { const G = await grid(p), B = await bar(p); ok(G.kind === 'group' && G.n === 6 && G.bands.length === 2 && G.bands[0].name === 'under 5 s' && /^2 clips/.test(G.bands[0].line) && /^4 clips/.test(G.bands[1].line), 'by length: a band per group, every clip in one (' + JSON.stringify(G.bands.map(b => b.name + ' ' + b.line)) + ')');
     ok(B.crumbs.length === 2 && /^\+2$/.test(B.crumbs[0]) && /^by length 2 groups ×$/.test(B.crumbs[1]), 'the newest view is the crumb; the ones under it are one quiet count (' + JSON.stringify(B.crumbs) + ')');
     ok(await p.evaluate(() => [...document.querySelectorAll('[data-lumina="ask-bar"] button')].every(b => b.getBoundingClientRect().height >= 28)), 'every button in the bar is 28 px tall or more'); }
-  await p.click('[data-lumina="view-band"]'); await p.waitForTimeout(400); await p.keyboard.press('m'); await p.waitForTimeout(900);
-  ok(await decided(p) === 2, 'a click on a band selects its clips: M marks the 2 of them (' + await decided(p) + ')');
+  await p.click('[data-lumina="view-band"]'); await p.waitForTimeout(400); await p.keyboard.press('k'); await p.waitForTimeout(900);
+  ok(await decided(p) === 2, 'a click on a band selects its clips: K marks the 2 of them (' + await decided(p) + ')');
   await p.keyboard.press('Meta+z'); await p.waitForTimeout(400);
   ok(await decided(p) === 0 && (await grid(p)).kind === 'group', '⌘Z takes the marks back; the view is still up');
   await p.keyboard.press('Escape'); await p.waitForTimeout(500);
