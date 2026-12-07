@@ -369,7 +369,11 @@ class Component extends DCLogic {
   static TABS = [['hue','Hue'],['sat','Saturation'],['lum','Luminance']];
   static COLSPEC = Component.TABS.flatMap(([t])=>Component.COLS.map(([c,l])=>[t+'_'+c,l,-100,100,1,0,20]));
   static CURVE = [['cDark','Dark tones',-50,50,1,0,15],['cMid','Midtones',-50,50,1,0,15],['cLight','Light tones',-50,50,1,0,15]];
-  static DETAIL = [['shp','Sharpening',0,150,1,40,30],['nr','Noise',0,100,1,0,20]];
+  // Denoise (`nr`, 2026-12-07): −100 … 100 around what the Mac's RAW decoder itself does for the photo, which follows the ISO (0 = as
+  // developed). + takes that share of the noise left away, the same share on the canvas's decoder and the export's; − gives grain
+  // back, −100 is none (LookMath.denoiseAmount; measured in Tools/parity/denoise_fit.py). Before, 0 … 100 was the decoder's raw
+  // amount: 1 … 56 at ISO 1600 made the photo noisier than 0, and the canvas and the export moved in opposite directions.
+  static DETAIL = [['shp','Sharpening',0,150,1,40,30],['nr','Denoise',-100,100,1,0,20]];
   static VIG = [['vig','Vignette',-100,100,1,0,30],['vMid','Midpoint',0,100,1,50,15],['vRound','Roundness',-100,100,1,0,25],['vFeather','Feather',0,100,1,50,15],['vHl','Keep highlights',0,100,1,0,25]];
   static EFX = [...Component.VIG,...Component.DETAIL];
   static LIGHT = Component.SL.filter(x=>!['wb','tint','sat'].includes(x[0]));
@@ -572,7 +576,7 @@ class Component extends DCLogic {
   // The profile the look starts from: Camera (the camera's own look for the photo's Creative Style, the default, no key) or Adobe Color (prof:adobe).
   setProf(v){ const p=this.p(); if(!p) return; if((this.state.img||{})[p.id]==='err') return this.say('This photo didn’t load. Retry first.'); const L={...this.look(p)}; if(v==='adobe') L.prof='adobe'; else delete L.prof; this._auto=null; this.setLook(p,L,{}); }
   setVal(k,v,merge){ const p=this.p(); if(!p) return; if((this.state.img||{})[p.id]==='err') return this.say('This photo didn’t load. Retry first.'); this._auto=null; if(this.mKey(k)) return this.mPatch(this.state.mLift,{[k==='mAmt'?'amt':k]:v},merge); if(/^c(Dark|Mid|Light)$/.test(k)){ const o=this.look(p); if(o.curve){ const ax={cDark:0.25,cMid:0.5,cLight:0.75}[k], ny=Math.max(0,Math.min(1,ax+v/200)), P=o.curve.map(q=>q.slice()), j=P.findIndex(q=>q[0]>0&&q[0]<1&&Math.abs(q[0]-ax)<0.08); if(j>=0) P[j]=[ax,ny]; else { P.push([ax,ny]); P.sort((a,b)=>a[0]-b[0]); } return this.setCurve(P,merge); } } this.setLook(p,{...this.look(p),[k]:v},{merge}); }
-  report(k){ const p=this.p(), n=this.burstN(p); this.say(this.spec(k)[1]+(/^(hue|sat|lum)_/.test(k)?' '+Component.TABS.find(x=>k.startsWith(x[0]+'_'))[1].toLowerCase():'')+' '+this.fmt(k,this.val(k))+(n>1?' · burst ×'+n:'')); }
+  report(k){ const p=this.p(), n=this.burstN(p); this.say(this.spec(k)[1]+(/^(hue|sat|lum)_/.test(k)?' '+Component.TABS.find(x=>k.startsWith(x[0]+'_'))[1].toLowerCase():'')+' '+this.fmt(k,this.val(k))+(k==='nr'?' · 0 is as developed for this ISO · + cleaner, − grain back':'')+(n>1?' · burst ×'+n:'')); }
   resetK(k){ const p=this.p(); if(!p) return; if(this.mKey(k)){ this.mPatch(this.state.mLift,{[k==='mAmt'?'amt':k]:null}); return this.say(this.mName(this.state.mLift)+' · '+this.spec(k)[1]+' reset'); } const L={...this.look(p)}; if(!(k in L)) return this.say(this.spec(k)[1]+' reset'); delete L[k]; this._auto=null; this.setLook(p,L); this.say(this.spec(k)[1]+' reset'); }
   // browser stand-in for the app's render
   tileF(L,p){ if(!p) return 'none'; if(!this._fx) this._fx=[]; const id='t'+this._fx.length, tm=this.state.tm!=='match', cv=this.curveOn(L); this._fx.push({id,agxId:'lum-agx-'+id,cvId:'lum-curve-'+id,agx:tm?this.agxTable(L,p):'0 1',cv:cv?this.curveTables(L):{r:'0 1',g:'0 1',b:'0 1'}}); return this.cssF(L,p,id); }
