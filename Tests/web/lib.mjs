@@ -246,6 +246,13 @@ export class Bridge {
       }
       case 'saveSession': { this.sessions[msg.id] = msg.json; const s = this.index.find(x => x.id === msg.id); if (s) Object.assign(s, msg.summary || {}); this.saves = (this.saves || 0) + 1; return true; }
       case 'prefetch': if (this.prefetches) this.prefetches.push(...(msg.items || [])); return (msg.items || []).length;
+      // SetsAuto: Auto's look from the RAW itself, null for anything it can't resolve or that is not a RAW.
+      // Here: a fixed look (no white balance in it, as on the Mac).
+      case 'auto': {
+        (this.autos = this.autos || []).push(msg.rel);
+        const ok = msg.rel && /\.arw$/i.test(msg.rel) && this.resolve(msg.rel) && !this.gone.has(String(msg.rel).split('/')[0]);
+        return ok ? { ev: 0.35, hl: -70, sh: 54, wh: 13, bl: -20, con: 6, vib: 15 } : null;
+      }
       // SetsNear: the distance between two photos' previews, null when either can't be measured
       // (card out, no preview range). Here: 0 for the same photo, else a fixed 0.25.
       case 'near': {
@@ -496,7 +503,7 @@ export const strictQuery = u => Object.fromEntries(u.search.slice(1).split('&').
 
 // app: plumbing.js + the stand-in bridge (as the app); false: the prototype as designed.
 // clockBase: fixed wall clock, as the probe's (ms since epoch). parity: plumbing's test-only sample mode.
-export async function open(browser, bridge, { prefs, app = true, size = [1440, 900], scale = 1, clockBase, query = '', parity = false, ready = true, ask = false, askUses = 99, config = null, video = null } = {}) {   // video: Playwright's recordVideo ({dir, size}) for evidence recordings
+export async function open(browser, bridge, { prefs, app = true, size = [1440, 900], scale = 1, clockBase, query = '', parity = false, ready = true, ask = false, askUses = 99, config = null, video = null, debug = false } = {}) {   // video: Playwright's recordVideo ({dir, size}) for evidence recordings
   const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: scale, reducedMotion: 'no-preference', ...(video ? { recordVideo: video } : {}) });
   const page = await ctx.newPage();
   if (bridge) bridge.page = page;
@@ -538,7 +545,7 @@ export async function open(browser, bridge, { prefs, app = true, size = [1440, 9
   if (ask && askUses != null) await page.addInitScript(`try{ if(localStorage.getItem('lumina-ask-uses')==null) localStorage.setItem('lumina-ask-uses','${askUses}'); }catch(_){}`);
   if (app) {
     await page.exposeFunction('__nativeCall', msg => bridge.handle(msg));
-    await page.addInitScript(`window.__luminaConfig=${JSON.stringify(Object.assign({ debug: false, prefs: prefs || null, parity, nearLimit: 0.35 }, config || {}))};`);
+    await page.addInitScript(`window.__luminaConfig=${JSON.stringify(Object.assign({ debug, prefs: prefs || null, parity, nearLimit: 0.35 }, config || {}))};`);
     await page.addInitScript(`window.webkit={messageHandlers:{lumina:{postMessage:m=>window.__nativeCall(m)}}};`);
     await page.addInitScript(fs.readFileSync(path.join(WEB, 'plumbing.js'), 'utf8'));
   }

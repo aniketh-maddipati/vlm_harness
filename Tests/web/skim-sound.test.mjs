@@ -90,7 +90,7 @@ test('the page wires it: the Viewer plays at the level, the Reel multiplies by i
   assert.ok(!/lumina-skim:(rail|hear)/.test(src), 'neither is kept under the marks\' prefix');
 });
 
-// 338: points and fades
+// 345: points and fades
 test('a clip\'s sound as kept: a number while only the level is set, else level, fades and points', () => {
   assert.deepEqual(C.sndNorm(undefined), {g:0, fi:0, fo:0, p:[]}); assert.deepEqual(C.sndNorm(6), {g:6, fi:0, fo:0, p:[]}); assert.equal(C.sndNorm(99).g, 12); assert.equal(C.sndNorm('x').g, 0);
   const N = C.sndNorm({g:-3, fi:0.5, p:[[4, -6], [1, 0], ['x', 1], [2]]});

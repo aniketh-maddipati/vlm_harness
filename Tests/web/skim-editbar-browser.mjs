@@ -53,12 +53,12 @@ const box = sel => p.evaluate(s => { const e = document.querySelector(s); if (!e
 
 // 1. the step row
 { const T0 = await tabs();
-  ok(T0.map(t => t.t).join(' ') === 'Import Sort Edit Reel Export' && T0.map(t => t.k).join(' ') === '⌘1 ⌘2 ⏎ ⌘3 ⌘4', 'the step row: ' + T0.map(t => t.t + ' ' + t.k).join(' · '));
+  ok(T0.map(t => t.t).join(' ') === 'Import Sort Edit Create Export' && T0.map(t => t.k).join(' ') === '⌘1 ⌘2 ⏎ ⌘3 ⌘4', 'the step row: ' + T0.map(t => t.t + ' ' + t.k).join(' · '));
   ok(await lit() === 'Sort' && !(await viewer()), 'in the grid Sort is lit');
   await tab('Edit'); ok(await lit() === 'Edit' && await viewer(), 'a click on Edit opens the Viewer and lights Edit');
   await tab('Sort'); ok(await lit() === 'Sort' && !(await viewer()), 'a click on Sort goes back to the grid');
   await press('Enter', 500); ok(await lit() === 'Edit' && await viewer(), '⏎ opens it too: the tab is the control for that key');
-  await press('Meta+3', 700); ok(await lit() === 'Reel', '⌘3 is still the Reel');
+  await press('Meta+3', 700); ok(await lit() === 'Create', '⌘3 is still Create (the step that was called Reel)');
   await tab('Edit'); ok(await lit() === 'Edit' && await viewer(), 'from the Reel, Edit opens the Viewer');
 }
 
@@ -101,7 +101,7 @@ const lane = () => p.evaluate(() => { const cv = document.querySelector('[data-l
   for (let i = 0; i < cv.width; i++) for (let y = 0; y < cv.height; y++) { const k = (y * cv.width + i) * 4; if (Math.abs(y - mid) > 2 && D[k + 3] > 40 && (D[k + 2] > 190 || (D[k] > 240 && D[k + 1] < 160))) { ink++; break; } }   // the wave's own grey or red: not the level line's gold, nor a ring's dark
   let red = false; for (let i = 0; i < D.length && !red; i += 4) red = D[i] > 240 && D[i + 1] < 160 && D[i + 3] > 200;
   return {ink, red, w:cv.width, say:document.querySelector('[data-lumina="sound-say"]').textContent, db:document.querySelector('[data-lumina="sound-db"]').textContent, now:document.querySelector('[data-lumina="sound"]').getAttribute('aria-valuenow'),
-    line:(() => { const cx = Math.round(cv.width * 0.3); for (let y = 0; y < cv.height; y++) { const k = (y * cv.width + cx) * 4; if (D[k] > 240 && D[k + 1] > 190 && D[k + 1] < 225 && D[k + 2] < 160 && D[k + 3] > 150) return y; } return -1; })(), on:document.querySelector('[data-lumina="sound-on"]').getAttribute('aria-checked'), name:(document.querySelector('[data-lumina="info-head"]') || {}).innerText || ''}; });
+    line:(() => { const cx = Math.round(cv.width * 0.3); for (let y = 0; y < cv.height; y++) { const k = (y * cv.width + cx) * 4; if (D[k] > 240 && D[k + 1] > 190 && D[k + 1] < 225 && D[k + 2] < 160 && D[k + 3] > 150) return y; } return -1; })(), on:document.querySelector('[data-lumina="viewer-mute"]').getAttribute('aria-pressed') === 'true' ? 'false' : 'true', name:(document.querySelector('[data-lumina="info-head"]') || {}).innerText || ''}; });
 // the lane at rest: read and drawn, or saying why there is nothing to draw (bounded: 40 looks, 150 ms apart)
 const settled = async () => { for (let k = 0; k < 40; k++) { const L = await lane(); if (L.say !== 'reading' && (L.ink > 0 || L.say !== '')) return L; await wait(150); } return lane(); };
 // the clip named, whichever way the three sorted (made in the same second): → up to twice, then ← up to twice
@@ -131,18 +131,18 @@ const drag = async (dy, o = {}) => { await p.mouse.move(sx, sy); await p.mouse.d
   ok(K1 && K1.length === 1 && K1[0] === 6 && K0 && !K0.length, 'kept with the shoot: ' + JSON.stringify(K1) + ', and nothing once back at 0 dB: ' + JSON.stringify(K0));
 }
 
-// 6. heard
+// 6. heard (Space plays and pauses in the Viewer; the bar's mute button is the Sound switch)
 // the level the element plays at: its own volume, or its gain node once it has one (past 0 dB it needs one, and keeps it)
 const vid = () => p.evaluate(() => { const v = document.querySelector('[data-pic] video'); return v ? {paused:v.paused, muted:v.muted, vol:Math.round((v.rlG ? v.rlG.gain.value : v.volume) * 1000) / 1000, node:!!v.rlG} : null; });
-{ await press('l', 900); const V = await vid(); ok(V && !V.paused && !V.muted && V.vol === 1, 'playing is heard: ' + JSON.stringify(V));
-  await p.click('[data-lumina="sound-on"]'); await wait(200); const V1 = await vid(), L = await lane(); ok(V1.muted && L.on === 'false', 'Sound off: muted, the switch says so');
-  await p.click('[data-lumina="sound-on"]'); await wait(200); ok(!(await vid()).muted && (await lane()).on === 'true', 'Sound on again');
-  await press('l', 300); await drag(24); const V2 = await vid(); ok(Math.abs(V2.vol - 0.501) < 0.01, '−6 dB plays at half: ' + JSON.stringify(V2));
-  await drag(200); const L2 = await lane(); await press('l', 600); const V3 = await vid(); ok(L2.db === 'silent' && V3.muted, 'all the way down: "' + L2.db + '", played muted'); await press('l', 300);
+{ await press('Space', 900); const V = await vid(); ok(V && !V.paused && !V.muted && V.vol === 1, 'playing is heard: ' + JSON.stringify(V));
+  await p.click('[data-lumina="viewer-mute"]'); await wait(200); const V1 = await vid(), L = await lane(); ok(V1.muted && L.on === 'false', 'Sound off: muted, the switch says so');
+  await p.click('[data-lumina="viewer-mute"]'); await wait(200); ok(!(await vid()).muted && (await lane()).on === 'true', 'Sound on again');
+  await press('Space', 300); await drag(24); const V2 = await vid(); ok(Math.abs(V2.vol - 0.501) < 0.01, '−6 dB plays at half: ' + JSON.stringify(V2));
+  await drag(200); const L2 = await lane(); await press('Space', 600); const V3 = await vid(); ok(L2.db === 'silent' && V3.muted, 'all the way down: "' + L2.db + '", played muted'); await press('Space', 300);
   await press('Meta+z'); await press('Meta+z');
 }
 
-// 7. points, fades, two fingers (LOCAL-CHANGES 338). C0001 is 4 s long; the lane is 88 px, so 0 dB sits (1 − 30 / 42) × 87 px down.
+// 7. points, fades, two fingers (LOCAL-CHANGES 345). C0001 is 4 s long; the lane is 88 px, so 0 dB sits (1 − 30 / 42) × 87 px down.
 { const kept1 = () => p.evaluate(() => { const k = Object.keys(localStorage).find(k => /^lumina-skim:vols:/.test(k)); try { const v = k ? Object.values(JSON.parse(localStorage.getItem(k))) : []; return v.length ? v[0] : null; } catch (x) { return 'bad'; } });
   const shape = () => p.evaluate(() => { const cv = document.querySelector('[data-lumina="sound-wave"]'), w = cv.width, h = cv.height, D = cv.getContext('2d').getImageData(0, 0, w, h).data;
     const gold = k => D[k] > 240 && D[k + 1] > 190 && D[k + 1] < 225 && D[k + 2] < 160 && D[k + 3] > 150, yAt = f => { const cx = Math.round(f * (w - 1)); for (let y = 0; y < h; y++) if (gold((y * w + cx) * 4)) return y; return -1; };
@@ -165,7 +165,8 @@ const vid = () => p.evaluate(() => { const v = document.querySelector('[data-pic
   await dragTo(sd.x + 6, y0, X(0.25), y0); const F = await kept1(), FS = await shape();
   ok(F && F.g === 0 && near(F.fi, 1, 0.051) && !F.fo && !F.p, 'the ring at the start pulled to a quarter of 4 s: ' + JSON.stringify(F));
   ok(FS.y10 > FS.y50 + 20 && near(FS.y50, FS.y90, 1), 'the line climbs through the fade (y ' + FS.y10 + ' at 0.4 s, ' + FS.y50 + ' after it)');
-  await p.mouse.click(sb.x + 1, sb.y + sb.h / 2); await wait(300); await press('l', 280); const VF = await vid(); await press('l', 300);
+  await p.mouse.click(sb.x + 1, sb.y + sb.h / 2); await wait(700); await p.keyboard.press('Space'); let VF = await vid(); for (let k = 0; k < 60 && VF && VF.paused; k++) { await wait(40); VF = await vid(); }   // bounded: the play starts once the seek has landed
+  await wait(80); VF = await vid(); await press('Space', 300);
   ok(VF && VF.vol > 0 && VF.vol < 0.85, 'played from the start it comes in: ' + JSON.stringify(VF));
   await dragTo(X(1) - 6, y0, X(0.5), y0, {esc:true}); ok(JSON.stringify(await kept1()) === JSON.stringify(F), 'esc while pulling the other ring: no fade out');
   await dragTo(X(1) - 6, y0, X(0.75), y0); const F2 = await kept1(); ok(F2 && near(F2.fo, 1, 0.051) && near(F2.fi, 1, 0.051), 'the ring at the end: ' + JSON.stringify(F2));

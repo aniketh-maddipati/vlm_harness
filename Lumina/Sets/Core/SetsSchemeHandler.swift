@@ -507,6 +507,7 @@ nonisolated enum SetsPage: String, Sendable {
         masks: (frame) => post('skimMasks', { frame: typeof frame === 'string' ? frame : '' }),
         promptReady: () => post('skimPromptReady'),
         prompt: (key, frame, points, stroke, quick) => post('skimPrompt', { key: String(key), frame: typeof frame === 'string' ? frame : '', points: (points || []).map(p => ({ x: Number(p.x), y: Number(p.y), in: !!p.in })), ...(Array.isArray(stroke) ? { stroke: stroke.map(p => ({ x: Number(p.x), y: Number(p.y) })) } : {}), ...(quick === true ? { quick: true } : {}) }),
+        layers: (key, frame, from) => post('skimLayers', { key: String(key), frame: typeof frame === 'string' ? frame : '', from: Number(from) || 0 }),
         follow: (id, frame, start) => post('skimFollow', Object.assign({ id: String(id), frame: typeof frame === 'string' ? frame : '' }, start ? { kind: String(start.kind), box: start.box } : {})),
         followEnd: (id) => post('skimFollow', { id: String(id), end: true }),
         matte: (m) => post('skimMatte', m && typeof m === 'object' ? Object.assign({ name: String(m.name), w: Number(m.w), h: Number(m.h), frames: Number(m.frames), fd: m.fd, dir: m.dir ? String(m.dir) : '', grow: Number(m.grow) || 0, soft: Number(m.soft) || 0 }, m.track ? { track: String(m.track) } : { samples: m.samples }) : {}),
@@ -519,7 +520,7 @@ nonisolated enum SetsPage: String, Sendable {
         renderPoll: (id) => post('skimRenderPoll', { id: String(id) }),
         renderStop: (id) => post('skimRenderStop', { id: String(id) }),
         trackEnd: (id) => post('skimTrack', { id: String(id), end: true }),
-        remove: (m) => post('skimRemove', m && typeof m === 'object' ? { name: String(m.name), path: String(m.path), frames: Number(m.frames), fd: m.fd, track: String(m.track), dir: m.dir ? String(m.dir) : '', grow: Number(m.grow) || 0, soft: Number(m.soft) || 0 } : {}),
+        remove: (m) => post('skimRemove', m && typeof m === 'object' ? { name: String(m.name), path: String(m.path), frames: Number(m.frames), fd: m.fd, track: String(m.track), dir: m.dir ? String(m.dir) : '', grow: Number(m.grow) || 0, soft: Number(m.soft) || 0, keep: Array.isArray(m.keep) ? m.keep : [] } : {}),
         mark() {}, preview() {}, handoff() {}
       });
     })();

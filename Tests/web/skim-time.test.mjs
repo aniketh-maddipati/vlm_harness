@@ -98,7 +98,8 @@ test('no transitions: a regroup lands at once and a pinch let go snaps back', ()
 });
 
 test('the page: the grid groups by time, pinch and − / = move along the intervals, no strip over the grid', () => {
-  assert.match(src, /this\.SC = this\.buildGroups\(new Set\(Component\.tiCuts\(ts, Component\.TI\[this\.cvTi\(\)\]\[0\]\)\.map\(i => C\[i\]\.id\)\)\)/);
+  assert.match(src, /T = this\.buildGroups\(new Set\(Component\.tiCuts\(ts, Component\.TI\[this\.cvTi\(\)\]\[0\]\)\.map\(i => C\[i\]\.id\)\)\)/);
+  assert.match(src, /\} else this\.SC = T;/, 'with no view up the sections are the time runs');
   assert.match(src, /const t = Component\.tiPinch\(this\.cvTi\(\), this\.pz\);/);
   assert.match(src, /cvZoom\(d\) \{ this\.cvTiTo\(this\.cvTi\(\) - d, null\); \}/);
   const a = src.indexOf('<sc-if value="{{ lvF }}"'), b = src.indexOf('<sc-if value="{{ lv0 }}"'), tpl = src.slice(a, b);

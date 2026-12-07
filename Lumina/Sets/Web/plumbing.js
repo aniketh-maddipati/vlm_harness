@@ -407,6 +407,12 @@
       return native('near', { a: A, b: B }).then(d => (typeof d === 'number' && isFinite(d) ? d : null), () => null);
     },
     nearLimit: typeof cfg.nearLimit === 'number' ? cfg.nearLimit : null,
+    // Edit's Auto from the RAW itself: the owner's recipe on the Mac's own small render of the photo
+    // (Lightroom's Auto reads its render of the RAW too, not the camera's JPEG). The page's autoRecipe
+    // prefers it over its estimate from the preview. Takes a photo path; resolves to {ev, hl, sh, wh,
+    // bl, con, vib} (no white balance: it stays as shot), or to null when the Mac can't (not a RAW,
+    // the card is out): the page then estimates from the preview as before.
+    auto: rel => (rel ? native('auto', { rel: String(rel) }) : Promise.resolve(null)).then(r => (r && typeof r === 'object' && isFinite(+r.ev) ? r : null), () => null),
     // What the Mac's Vision says is in each photo, for the ask line (every build; nothing is asked
     // unless the host set window.luminaAsk), on the embedded previews
     // (never a RAW decode), on the Mac. Takes photo paths; resolves to {path: {labels: [word, …],

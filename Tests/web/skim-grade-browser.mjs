@@ -65,7 +65,11 @@ const val = k => p.evaluate(k => document.querySelector('[data-slider="' + k + '
 const lookOn = () => p.evaluate(() => document.querySelector('[data-lumina="viewer-look"]')?.dataset.look);
 const looks = () => p.evaluate(() => { const k = Object.keys(localStorage).find(x => x.indexOf('lumina-skim:looks:') === 0); try { return JSON.parse(localStorage.getItem(k) || '{}'); } catch (x) { return {}; } });
 const box = async k => { const el = await p.$('[data-slider="' + k + '"]'); await el.scrollIntoViewIfNeeded(); return el.boundingBox(); };
-const drag = async (k, dx, opts = {}) => { const r = await box(k), y = r.y + r.height / 2, x = r.x + r.width * 0.3; await p.mouse.move(x, y); await p.mouse.down();
+// the pointer goes to the slider first and the slider is measured again under it: a render the move itself brings (the
+// top bar's "ready" line going, 6 s after the read, 56 px) moves the panel, and a press at the old place lands a row off
+const drag = async (k, dx, opts = {}) => { let r = await box(k), y = r.y + r.height / 2, x = r.x + r.width * 0.3; await p.mouse.move(x, y);
+  for (let i = 0; i < 4; i++) { await p.waitForTimeout(60); const q = await box(k); if (Math.abs(q.y - r.y) < 1 && Math.abs(q.x - r.x) < 1) break; r = q; y = r.y + r.height / 2; x = r.x + r.width * 0.3; await p.mouse.move(x, y); }
+  await p.mouse.down();
   for (let i = 1; i <= 8; i++) await p.mouse.move(x + dx * i / 8, y); if (opts.esc) await p.keyboard.press('Escape'); await p.mouse.up(); await p.waitForTimeout(250); };
 
 // 2. the panel

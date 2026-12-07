@@ -156,7 +156,7 @@ test('Viewer: the current clip always keeps its full size; neighbours only take 
 
 test('Viewer: bigger than before on the common windows (it was 639, 925 and 1320 px wide)', () => {
   assert.ok(rowFit(3, ...room(1440, 900)).wc >= 840);
-  assert.ok(rowFit(3, ...room(1920, 1080)).wc >= 1160);   // 1244 until the sound lane grew to 88 px (338)
+  assert.ok(rowFit(3, ...room(1920, 1080)).wc >= 1160);   // 1244 until the sound lane grew to 88 px (345)
   assert.ok(rowFit(3, ...room(2560, 1440)).wc >= 1740);
 });
 
@@ -173,12 +173,12 @@ test('Viewer: neighbours are shown only at a useful size, and never wider than h
 test('Viewer in a narrow window: the facts go under the picture when that makes it a quarter wider', () => {
   const pic = (vw, vh) => rowFit(3, ...room(vw, vh)).wc;
   // narrow and tall: under it, and the picture has the window's width (it was 360 wide beside the facts)
-  assert.equal(viewPlan(720, 900).stack, true); assert.equal(viewPlan(720, 900).cols, 'minmax(0,1fr)'); assert.equal(pic(720, 900), 668);   // what the height leaves, (900 − 524) × 16 / 9, since the sound lane grew to 88 px (338); 680 is the width less the 20 px gutters
+  assert.equal(viewPlan(720, 900).stack, true); assert.equal(viewPlan(720, 900).cols, 'minmax(0,1fr)'); assert.equal(pic(720, 900), 668);   // what the height leaves, (900 − 524) × 16 / 9, since the sound lane grew to 88 px (345); 680 is the width less the 20 px gutters
   assert.equal(viewPlan(800, 1000).stack, true); assert.ok(pic(800, 1000) >= 760);
   // wide enough, or too short for it to help: beside it, as before
   for (const [vw, vh] of [[1024, 640], [1180, 760], [1280, 800], [1440, 900], [1920, 1080], [2560, 1440], [800, 600]]) { assert.equal(viewPlan(vw, vh).stack, false, vw + 'x' + vh); assert.equal(viewPlan(vw, vh).cols, 'minmax(0,1fr) minmax(240px,300px)'); }
   assert.equal(pic(800, 600), 312, 'a short window is limited by its height either way');   // (600 − 424) × 16 / 9
-  assert.equal(pic(1440, 900), 846, 'full size: no neighbour takes width from it');   // (900 − 424) × 16 / 9; 924 until the sound lane grew (338)
+  assert.equal(pic(1440, 900), 846, 'full size: no neighbour takes width from it');   // (900 − 424) × 16 / 9; 924 until the sound lane grew (345)
   // the rail's share grows with the window (300 px up to 1000 wide, 440 from 1467): where the width is what limits the
   // picture, it gives that strip to the sliders. One gutter (2026-12-06): 20 px at each edge and between picture and rail
   assert.equal(viewPlan(1440, 964).W, 1440 - 2 * 20 - 20 - 432, '1440: the rail takes 432'); assert.equal(pic(1440, 964), 948, 'the Viewer at 1440 × 900 (the page adds the dock\'s 64): 948 wide, it was 1038');
