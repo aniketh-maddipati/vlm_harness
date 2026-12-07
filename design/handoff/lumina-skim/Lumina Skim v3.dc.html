@@ -5659,7 +5659,7 @@ class Component extends DCLogic {
     slot.askCr = cr; slot.askCrOn = cr.length > 0;
     if (!a || a.min) { const q0 = a ? a.q.trim() : '', D = q0 ? null : this.askDoneOn(), own = D || null, pill = !st.askHide;   // his words stay in the bar with what was done, for a view too (Stills)
       return {...slot, askSlotH:pill ? 112 : 0, askOn:false, askPill:pill, askPState:q0 ? 'text' : own ? 'done' : 'rest', askPT:q0 || (own ? own.q : this.askHint()), askPC:q0 || own ? '#EFECE6' : '#9A958D', askPOpen:() => this.askOpen(),
-        askPNoteOn:!!(own && own.note), askPNote:own ? own.note : '', askUndoOn:!!(own && own.step), askUndo:() => this.undo(), askKeysOn:!q0 && !own}; }
+        askPNoteOn:!!(own && own.note), askPNote:own ? own.note : '', askUndoOn:!!(own && own.step), askUndo:() => this.undo(), askKeysOn:!q0 && !own && st.vw > 640}; }
     const c = this.askCalc(); if (!c) return {askOn:false, askPill:false, askSlot:false, askCrOn:false};
     const D = a.q ? null : this.askDoneOn();
     return {...slot, askSlotH:st.askHide ? 0 : 112, askOn:true, askPill:false, askQ:a.q, askRef:this.askRef, askType:this.askType, askHint:D ? D.q : this.askHint(), askSaid:D ? '1' : '0', askN:this.askLive(c.R), askWhyOn:!!a.why, askWhy:a.why || ''};
