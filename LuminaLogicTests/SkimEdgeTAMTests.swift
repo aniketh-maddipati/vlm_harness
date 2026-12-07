@@ -1,3 +1,5 @@
+import AVFoundation
+import WebKit
 import XCTest
 @testable import Lumina
 
@@ -225,5 +227,130 @@ final class SkimEdgeTAMTests: XCTestCase {
         await hall.leave()
         let after = await hall.loads, dropped = await hall.drops, held = await hall.holding
         XCTAssertEqual(after, loads + 1); XCTAssertEqual(dropped, drops + 1); XCTAssertFalse(held)
+    }
+}
+
+// MARK: Through the bridge (what the page calls: skimTrack, skimTrackPoll, skimTrack end)
+
+extension SkimEdgeTAMTests {
+    @MainActor final class NoChooser: SetsChooser {
+        func chooseSource(allowsDirectories: Bool) async -> URL? { nil }
+        func chooseDestination(label: String, suggested: URL?, refusal: String?) async -> URL? { nil }
+        func chooseCard(name: String, at: URL, refusal: String?) async -> URL? { nil }
+    }
+
+    final class Message: WKScriptMessage {
+        private let payload: Any
+        init(_ payload: Any) { self.payload = payload; super.init() }
+        override var body: Any { payload }
+        override var name: String { "lumina" }
+    }
+
+    /// Where the disc's centre is across frame `k` of the clip below.
+    private func across(_ k: Int) -> Double { 0.25 + 0.015 * Double(k) }
+
+    /// A 320 × 180 H.264 clip of `frames` frames at 24 a second: `disc`, moving right 1.5 % of the width a frame.
+    private func clip(at url: URL, frames: Int) async throws {
+        let w = 320, h = 180
+        let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: w, AVVideoHeightKey: h])
+        let attrs: [String: Any] = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA, kCVPixelBufferWidthKey as String: w, kCVPixelBufferHeightKey as String: h]
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: attrs)
+        writer.add(input)
+        XCTAssertTrue(writer.startWriting())
+        writer.startSession(atSourceTime: .zero)
+        for k in 0..<frames {
+            var made: CVPixelBuffer?
+            CVPixelBufferCreate(nil, w, h, kCVPixelFormatType_32BGRA, attrs as CFDictionary, &made)
+            let buffer = try XCTUnwrap(made)
+            CVPixelBufferLockBaseAddress(buffer, [])
+            let ctx = try XCTUnwrap(CGContext(data: CVPixelBufferGetBaseAddress(buffer), width: w, height: h, bitsPerComponent: 8, bytesPerRow: CVPixelBufferGetBytesPerRow(buffer),
+                                              space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue))
+            ctx.draw(try disc(across(k)).image, in: CGRect(x: 0, y: 0, width: w, height: h))
+            CVPixelBufferUnlockBaseAddress(buffer, [])
+            var waited = 0
+            while !input.isReadyForMoreMediaData, waited < 5000 { try await Task.sleep(nanoseconds: 1_000_000); waited += 1 }
+            XCTAssertTrue(adaptor.append(buffer, withPresentationTime: CMTime(value: CMTimeValue(k), timescale: 24)), "frame \(k) written")
+        }
+        input.markAsFinished()
+        await writer.finishWriting()
+        XCTAssertEqual(writer.status, .completed, "\(String(describing: writer.error))")
+    }
+
+    /// The page's own three calls on a clip in the opened folder: the track started on the disc at frame 10, polled to
+    /// its end, let go. What followed it, the track's state, and every followed frame as the page gets it.
+    private func followedThroughTheBridge(frames n: Int) async throws -> (engine: String?, tam: Int, state: String?, frames: [[String: Any]], gone: Bool) {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("skim-edgetam-\(UUID().uuidString)", isDirectory: true).resolvingSymlinksInPath()
+        let folder = root.appendingPathComponent("clips", isDirectory: true)
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+        let url = folder.appendingPathComponent("C0001.mov")
+        try await clip(at: url, frames: n)
+
+        // the bridge answers Skim's ops on Skim's side of the window only
+        SetsPage.choose(.skim)
+        defer { SetsPage.choose(.pick) }
+        let b = SetsBridge(chooser: NoChooser(), supportDir: root.appendingPathComponent("support", isDirectory: true))
+        b.skimOpened([url])
+        func call(_ body: [String: Any]) async -> Any? { await b.userContentController(WKUserContentController(), didReceive: Message(body)).0 }
+        let id = "t-\(UUID().uuidString.prefix(8))"
+        let started = await call(["op": "skimTrack", "id": id, "path": "C0001.mov", "kind": "object", "t": 10.0 / 24,
+                                  "box": [across(10) - 0.13, 0.33 - 0.22, 0.26, 0.44]])
+        XCTAssertEqual(started as? Bool, true)
+        var state: String?, got: [[String: Any]] = []
+        for _ in 0..<600 {                                         // at most a minute
+            let p = await call(["op": "skimTrackPoll", "id": id, "from": got.count]) as? [String: Any]
+            got += p?["frames"] as? [[String: Any]] ?? []
+            state = p?["state"] as? String
+            if state != "run", got.count >= (p?["n"] as? Int ?? 0) { break }
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+        let e = SkimTracker.shared.engine(id)
+        let ended = await call(["op": "skimTrack", "id": id, "end": true])
+        XCTAssertEqual(ended as? Bool, true)
+        let after = await call(["op": "skimTrackPoll", "id": id])
+        return (e?.engine, e?.frames ?? 0, state, got, after is NSNull)
+    }
+
+    func testThePagesTrackThroughTheBridgeIsEdgeTAMsBothWays() async throws {
+        SkimEdgeTAM.folder = nil; SkimEdgeTAM.enabled = true
+        guard SkimEdgeTAM.ready else {
+            throw XCTSkip("the test host carries no EdgeTAM models (Scripts/embed_ask_models.sh found none at ~/LuminaEvidence/edgetam/ship), or Core ML has no GPU here")
+        }
+        let n = 24
+        let r = try await followedThroughTheBridge(frames: n)
+        XCTAssertEqual(r.state, "done")
+        XCTAssertEqual(r.engine, "edgetam")
+        XCTAssertEqual(r.frames.count, n, "every frame of the clip, both ways from frame 10")
+        XCTAssertEqual(r.tam, r.frames.count - 1, "every frame but the chosen one is the model's")
+        XCTAssertTrue(r.gone, "a track let go is not there to poll")
+        var seen = Set<Int>()
+        for f in r.frames {
+            let t = try XCTUnwrap(f["t"] as? Double), k = Int((t * 24).rounded())
+            seen.insert(k)
+            XCTAssertEqual(f["held"] as? Bool, true, "frame \(k) held")
+            let box = try XCTUnwrap(f["box"] as? [Double], "frame \(k) has its box")
+            XCTAssertEqual(box[0] + box[2] / 2, across(k), accuracy: 0.04, "frame \(k): the box is on the disc")
+            XCTAssertEqual(box[1] + box[3] / 2, 0.33, accuracy: 0.06, "frame \(k): the box is on the disc")
+            XCTAssertEqual(box[2], 2 * 34.0 / 320, accuracy: 0.06, "frame \(k): the box is the disc's size")
+            let outline = try XCTUnwrap(f["outline"] as? [[[Double]]], "frame \(k) has its outline")
+            XCTAssertGreaterThan(outline.first?.count ?? 0, 8, "frame \(k): an outline, not a box")
+        }
+        XCTAssertEqual(seen, Set(0..<n), "frames before the chosen one too")
+        // the follow over, the models are let go
+        var held = true
+        for _ in 0..<50 where held { held = await SkimEdgeTAM.Hall.shared.holding; if held { try await Task.sleep(nanoseconds: 100_000_000) } }
+        XCTAssertFalse(held)
+    }
+
+    func testThePagesTrackThroughTheBridgeWithoutTheModelsIsVisions() async throws {
+        SkimEdgeTAM.folder = nil; SkimEdgeTAM.enabled = false
+        defer { SkimEdgeTAM.enabled = true }
+        let r = try await followedThroughTheBridge(frames: 12)
+        XCTAssertEqual(r.engine, "vision")
+        XCTAssertEqual(r.tam, 0)
+        XCTAssertNotEqual(r.state, "run", "the track ends")
+        XCTAssertTrue(r.gone)
     }
 }
