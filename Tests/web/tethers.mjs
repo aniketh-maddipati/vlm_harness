@@ -5,6 +5,7 @@
 import fs from 'fs'; import os from 'os'; import path from 'path';
 import { pw, Bridge, open, deadline, makeJpegs, tiff } from './lib.mjs';
 deadline('tethers', +process.env.LUMINA_WEB_LIMIT || 120);
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 let failed = 0;
 const ok = (c, name, extra) => { console.log(`${c ? 'ok  ' : 'FAIL'} ${name}${c || extra === undefined ? '' : ' · ' + JSON.stringify(extra)}`); if (!c) failed++; };
 const day = 86400, now = Math.floor(Date.now() / 1000);
@@ -152,6 +153,44 @@ try {
   ok(/2 for the phone → \/Volumes\/T7\/Phone$/.test(f.result || '') && f.proof === '4 files written · each read back and checked' && f.btn, 'phone: the result names the Phone folder, the proof line counts the files written (4: two JPEGs, two for the phone), Phone set in Finder is offered', f);
   await p2.click('[data-lumina="result-phone"]'); await p2.waitForTimeout(200);
   ok(JSON.stringify(dock.revealedDock[dock.revealedDock.length - 1]) === JSON.stringify(['/Volumes/T7/Phone']), 'phone: Phone set in Finder shows that folder', dock.revealedDock);
+  // ——— the export conversation (2026-12-07): four short questions under the tiles. An answer is a click or a typed word and only sets what the
+  // chips and the pattern show; the pattern (a folder per day, date + number names) shapes the JPEGs the Mac is asked for; kept by name, one click after.
+  const tk = () => p2.evaluate(() => { const q = s => document.querySelector(s), tx = s => { const e = q(s); return e ? e.textContent.replace(/[ \t]+/g, ' ').trim() : null; }, all = s => [...document.querySelectorAll(s)], l = __lumina.logic();
+    return { open: (q('[data-lumina="export-talk"]') || { dataset: {} }).dataset.open, q: tx('[data-lumina="talk-q"]'), opts: all('[data-lumina="talk-opt"]').map(e => e.dataset.id), crumbs: all('[data-lumina="talk-crumb"]').map(e => e.textContent.trim()), note: tx('[data-lumina="talk-note"]'), tree: tx('[data-lumina="talk-tree"]'),
+      hint: (q('[data-lumina="talk-input"]') || {}).placeholder, kinds: ['raw', 'jpg', 'xmp'].map(k => q('[data-lumina="kind-' + k + '"]').getAttribute('aria-checked')).join(), phone: q('[data-lumina="dest-phone"]').dataset.on, pat: l.hoPat(), say: tx('[data-lumina="ho-say"]'),
+      pats: all('[data-lumina="pattern-chip"]').map(e => [e.dataset.name, e.dataset.on]), kept: localStorage.getItem('lumina-v4-patterns'), line: tx('[data-lumina="export-line"]'), result: tx('[data-lumina="result-line"]') }; });
+  const type = async t => { await p2.fill('[data-lumina="talk-input"]', t); await p2.press('[data-lumina="talk-input"]', 'Enter'); await p2.waitForTimeout(300); };
+  let t = await tk();
+  ok(t.open === 'false' && t.q === null && !t.crumbs.length && t.hint === 'How do you want to export?' && !t.pats.length, 'talk: closed it is one line that asks "How do you want to export?"; no question, no crumbs, no patterns yet', t);
+  await p2.focus('[data-lumina="talk-input"]'); await p2.waitForTimeout(300); t = await tk();
+  ok(t.open === 'true' && t.q === 'How do you want to export?' && same(t.opts, ['lr', 'jpg', 'phone', 'all', 'same']) && /beside|\/Volumes\/T7\//.test(t.tree || ''), 'talk: the field opens the first question with its five answers and what lands', t);
+  await p2.click('[data-lumina="talk-opt"][data-id="jpg"]'); await p2.waitForTimeout(300); t = await tk();
+  ok(t.kinds === 'false,true,false' && t.phone === 'false' && t.q === 'Rearrange the folders?' && same(t.crumbs, ['Finished JPEGs']) && /· to T7$/.test(t.line || ''), 'talk: "Finished JPEGs" sets the chips (JPEG alone, Phone off) and asks about the folders; the answer is a crumb', t);
+  await type('by day'); t = await tk();
+  ok(t.pat.fold === 'day' && t.q === 'Rename the files?' && /2026-09-01 JPEG\/DSC01001\.jpg/.test(t.tree || '') && /2 JPEG folders, one per day/.test(t.tree || ''), 'talk: typed "by day" is By day (not One folder): what lands is a folder for each day shot', t);
+  await type('banana'); t = await tk();
+  ok(t.q === 'Rename the files?' && /^Not one of these/.test(t.note || '') && t.pat.name === 'keep', 'talk: a word that is no answer changes nothing and says so', t);
+  await p2.click('[data-lumina="talk-opt"][data-id="full"]'); await p2.waitForTimeout(300); t = await tk();
+  ok(t.pat.name === 'full' && t.q === 'Save this as a pattern?' && /2026-09-01 JPEG\/20260901_0001_DSC01001\.jpg/.test(t.tree || '') && /^Finished JPEGs · by day · renamed · to T7$/.test(t.note || ''), 'talk: the names follow (date, number, old name) and the last question sums the pattern up', t);
+  await p2.click('[data-lumina="talk-opt"][data-id="yes"]'); await p2.waitForTimeout(300); t = await tk();
+  const PAT = 'Finished JPEGs · by day · renamed';
+  ok(t.open === 'false' && same(t.pats, [[PAT, 'true']]) && !t.crumbs.length && JSON.parse(t.kept)[0].name === PAT && JSON.parse(t.kept)[0].to === '/Volumes/T7' && new RegExp('^Saved “' + PAT + '”').test(t.say || ''), 'talk: Save it keeps the pattern by name (the kinds, the folders, the names, the place) as one chip, on', t);
+  dock.jw = []; await p2.evaluate(() => __lumina.logic().runExport1()); await p2.waitForTimeout(600); t = await tk();
+  ok(dock.jw.length === 1 && dock.jw[0].dir === '/Volumes/T7' && same(dock.jw[0].names, ['2026-09-01 JPEG/20260901_0001_DSC01001.jpg', '2026-09-02 JPEG/20260902_0002_DSC01002.jpg']) && /2026-09-01 JPEG \+ 1 more/.test(t.result || ''),
+    'talk: the save asks the Mac for the JPEGs as the pattern names them: a folder per day, date + number + old name', [dock.jw.map(w => w.names), t.result]);
+  await p2.evaluate(() => __lumina.command('undo')); await p2.waitForTimeout(300); t = await tk();
+  ok(t.pat.name === 'keep' && t.pat.fold === 'day' && same(t.pats, [[PAT, 'false']]) && same(t.crumbs, ['Finished JPEGs', 'By day']), 'talk: ⌘Z puts the last answer back (the names kept again); the pattern chip is no longer on, the crumbs say what holds', t);
+  await p2.click('[data-lumina="kind-xmp"]'); await p2.click('[data-lumina="pattern-chip"]'); await p2.waitForTimeout(400); t = await tk();
+  ok(t.kinds === 'false,true,false' && t.pat.fold === 'day' && t.pat.name === 'full' && same(t.pats, [[PAT, 'true']]) && /^Using “/.test(t.say || ''), 'talk: a click on the saved pattern sets the chips, the folders and the names as saved', t);
+  await p2.evaluate(() => __lumina.command('undo')); await p2.waitForTimeout(300); t = await tk();
+  ok(t.kinds === 'false,true,true' && t.pat.name === 'keep' && t.pat.fold === 'day', 'talk: one ⌘Z puts a used pattern back (the chips and the names as they were)', t);
+  await p2.focus('[data-lumina="talk-input"]'); await type('finished jpegs'); t = await tk();
+  ok(t.open === 'false' && same(t.pats, [[PAT, 'true']]) && t.pat.name === 'full', 'talk: typing a saved pattern\'s name uses it', t);
+  await p2.click('[data-lumina="pattern-forget"]'); await p2.waitForTimeout(300); t = await tk();
+  ok(!t.pats.length && t.kept === '[]' && same(t.crumbs, ['By day', 'Date + number + old name']), 'talk: × forgets the pattern; what holds stays, as crumbs', t);
+  await p2.click('[data-lumina="talk-crumb"] >> nth=0'); await p2.waitForTimeout(300); await p2.click('[data-lumina="talk-opt"][data-id="one"]'); await p2.waitForTimeout(300); await p2.click('[data-lumina="talk-opt"][data-id="keep"]'); await p2.waitForTimeout(300);
+  await p2.press('[data-lumina="talk-input"]', 'Escape'); await p2.waitForTimeout(300); t = await tk();
+  ok(t.open === 'false' && t.pat.fold === 'one' && t.pat.name === 'keep' && !t.crumbs.length && t.kinds === 'false,true,false', 'talk: a crumb opens its question again; One folder and Keep names put the pattern back to plain; esc closes, and the page\'s keys did not run while typing', t);
   ok(!dock.calls.some(c => /^files(DirList|DirSearch|DirMake|DirRename|CopyInto|Trash|PutBack)$/.test(c)), 'dock: nothing was listed, searched, made, renamed, copied or trashed', dock.calls.filter(c => /^files/.test(c)));
   ok(!o2.errors.length, 'dock: no page errors', o2.errors);
   await o2.ctx.close(); fs.rmSync(tmp, { recursive: true, force: true });
