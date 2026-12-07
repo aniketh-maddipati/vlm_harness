@@ -111,7 +111,8 @@ await p.click('[data-lumina="curve-ch"][data-ch="r"]'); await p.waitForTimeout(2
 
 // 5. remove and ends
 const P3 = await pts(), r5 = await plot();
-const rd5 = await (async () => { await p.mouse.move(P3[1].x, P3[1].y); await p.mouse.down(); for (let i = 1; i <= 10; i++) await p.mouse.move(P3[1].x, P3[1].y - r5.height * 0.5 * i / 10); const t = await readout(); await p.mouse.up(); await p.waitForTimeout(250); return t; })();
+// up 0.6 of the graph from 0.7: clear of the 1.2 where a point lets go (0.5 landed on it, to the sub-pixel)
+const rd5 = await (async () => { await p.mouse.move(P3[1].x, P3[1].y); await p.mouse.down(); for (let i = 1; i <= 10; i++) await p.mouse.move(P3[1].x, P3[1].y - r5.height * 0.6 * i / 10); const t = await readout(); await p.mouse.up(); await p.waitForTimeout(250); return t; })();
 await settle(); L = await own();
 ok(rd5 === 'Release to remove the point' && !L.curveR && (await pts()).length === 2, 'dragged off the graph, the point goes (the curve straight, nothing kept): ' + JSON.stringify(rd5));
 await p.keyboard.press('Meta+z'); await p.waitForTimeout(300); L = await own();
