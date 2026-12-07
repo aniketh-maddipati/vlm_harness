@@ -1083,9 +1083,8 @@ html :focus:not(:focus-visible){outline:none!important}
                 </div>
                 <sc-if value="{{ it.rgOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="parts-strip" title="{{ it.rgTip }}" style="position:relative;height:5px;margin-top:-4px;border-radius:2px;overflow:hidden;background:rgba(239,236,230,0.06)"><sc-for list="{{ it.rg }}" as="rp" hint-placeholder-count="2"><div data-part="{{ rp.v }}" style="position:absolute;top:0;bottom:0;left:{{ rp.l }};width:{{ rp.w }};background:{{ rp.bg }}"></div></sc-for></div></sc-if>
                 <sc-if value="{{ it.stripOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="follow-strip" title="{{ it.stripTip }}" style="position:relative;height:5px;margin-top:-4px;border-radius:2px;overflow:hidden;background:rgba(239,236,230,0.06)"><sc-for list="{{ it.strip }}" as="sg" hint-placeholder-count="3"><button type="button" tabindex="-1" data-sure="{{ sg.sure }}" data-t="{{ sg.t }}" aria-label="{{ sg.tip }}" onClick="{{ folSeg }}" style="box-sizing:border-box;padding:0;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;position:absolute;top:0;bottom:0;left:{{ sg.l }};width:{{ sg.w }};background:{{ sg.bg }};cursor:{{ sg.cur }}"></button></sc-for></div></sc-if>
-                <sc-if value="{{ it.sdOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="sound" role="slider" tabindex="-1" aria-label="Clip volume" aria-orientation="vertical" aria-valuemin="-30" aria-valuemax="12" aria-valuenow="{{ it.sdNow }}" aria-valuetext="{{ it.sdDb }}" title="{{ it.sdTip }}" onPointerDown="{{ sdDown }}" onDoubleClick="{{ sdDbl }}" style="position:relative;height:{{ it.sdH }}px;border-radius:4px;overflow:hidden;background:#161514;box-shadow:inset 0 0 0 1px rgba(239,236,230,0.08);cursor:ns-resize;touch-action:none;user-select:none;-webkit-user-select:none;outline:none">
+                <sc-if value="{{ it.sdOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="sound" role="slider" tabindex="-1" aria-label="Clip sound: level, points and fades" aria-orientation="vertical" aria-valuemin="-30" aria-valuemax="12" aria-valuenow="{{ it.sdNow }}" aria-valuetext="{{ it.sdDb }}" title="{{ it.sdTip }}" onPointerDown="{{ sdDown }}" onPointerMove="{{ sdOver }}" onPointerLeave="{{ sdOut }}" onDoubleClick="{{ sdDbl }}" style="position:relative;height:{{ it.sdH }}px;border-radius:4px;overflow:hidden;background:#161514;box-shadow:inset 0 0 0 1px rgba(239,236,230,0.08);cursor:ns-resize;touch-action:none;user-select:none;-webkit-user-select:none;outline:none">
                   <canvas ref="{{ sdCvRef }}" data-lumina="sound-wave" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"></canvas>
-                  <div ref="{{ sdLnRef }}" data-lumina="sound-level" style="position:absolute;left:0;right:0;top:0;height:1px;background:#FFD27A;opacity:0.9;pointer-events:none;will-change:transform"></div>
                   <div ref="{{ sdPhRef }}" data-lumina="sound-head" style="position:absolute;top:0;bottom:0;left:0;width:2px;margin-left:-1px;background:rgba(239,236,230,0.75);pointer-events:none;will-change:transform"></div>
                   <span style="position:absolute;left:8px;top:4px;font-size:11px;line-height:14px;letter-spacing:0.08em;text-transform:uppercase;font-weight:700;color:#9A958D;pointer-events:none">Sound</span>
                   <span data-lumina="sound-say" style="position:absolute;left:62px;top:4px;font-size:11px;line-height:14px;color:#9A958D;pointer-events:none">{{ it.sdSay }}</span>
@@ -2703,37 +2702,64 @@ class Component extends DCLogic {
   // drag, a double-click puts it back, esc lets go mid-drag. The level is kept per shoot like the looks, and it is what the
   // Viewer plays, what the Reel plays under its own ducking, and what Render gets in the clip's gain keys (the Final Cut
   // file does not carry it yet). "Sound on / off" is only whether the Viewer is heard while it plays: it changes no clip.
-  static SD = {min:-30, max:12, h:44, px:0.25, step:0.5, bins:1200, reads:3000, cap:50331648};
+  static SD = {min:-30, max:12, h:88, px:0.25, step:0.5, bins:4800, reads:3000, cap:50331648, zmax:16, fstep:0.05, hit:8, wpx:16};
   static volGain(db) { return !(db > Component.SD.min) ? 0 : Math.pow(10, db / 20); }
   static dbSay(db) { return !(db > Component.SD.min) ? 'silent' : (db > 0 ? '+' : db < 0 ? '−' : '') + Math.abs(db).toFixed(1).replace(/\.0$/, '') + ' dB'; }
+  // A clip's sound as kept (338): a plain number of dB while only its level is set (as it always was), else {g, fi, fo, p}:
+  // g the level, fi / fo the fades in seconds, p the points [the clip's time, dB over or under g] in time order. A point
+  // rides on the level, so moving the level moves the whole line. The fades hang from the ends of what is heard: each
+  // kept part (each shot in the Reel), the whole clip while none is marked.
+  static sndNorm(v) {
+    const D = Component.SD, cl = x => Math.max(D.min, Math.min(D.max, x));
+    if (!v || typeof v !== 'object') { v = +v; return {g:isFinite(v) ? cl(v) : 0, fi:0, fo:0, p:[]}; }
+    const p = (Array.isArray(v.p) ? v.p : []).filter(q => Array.isArray(q) && isFinite(+q[0]) && isFinite(+q[1])).map(q => [+q[0], +q[1]]).sort((a, b) => a[0] - b[0]);
+    return {g:isFinite(+v.g) ? cl(+v.g) : 0, fi:Math.max(0, +v.fi || 0), fo:Math.max(0, +v.fo || 0), p};
+  }
+  static sndPlain(N) { return !N.p.length && !N.fi && !N.fo; }
+  static sndPack(N) { if (Component.sndPlain(N)) return N.g || 0; const o = {g:N.g || 0}; if (N.fi) o.fi = N.fi; if (N.fo) o.fo = N.fo; if (N.p.length) o.p = N.p.map(q => [Math.round(q[0] * 1000) / 1000, q[1]]); return o; }
+  static sndSame(a, b) { return JSON.stringify(Component.sndPack(a)) === JSON.stringify(Component.sndPack(b)); }
+  static sndOff(p, t) { const n = p.length; if (!n) return 0; if (t <= p[0][0]) return p[0][1]; if (t >= p[n - 1][0]) return p[n - 1][1]; for (let i = 1; i < n; i++) if (t <= p[i][0]) { const a = p[i - 1], b = p[i], w = b[0] - a[0]; return w > 0 ? a[1] + (b[1] - a[1]) * (t - a[0]) / w : b[1]; } return 0; }
+  static sndDb(N, t) { const D = Component.SD; return Math.max(D.min, Math.min(D.max, N.g + Component.sndOff(N.p, t))); }
+  static sndFade(N, t, a, b) { const len = b - a; if (!(len > 0) || (!N.fi && !N.fo)) return 1; const fi = Math.min(N.fi, len / 2), fo = Math.min(N.fo, len / 2); let f = 1; if (fi > 0 && t < a + fi) f *= Math.max(0, (t - a) / fi); if (fo > 0 && t > b - fo) f *= Math.max(0, (b - t) / fo); return f; }
+  // what is heard of the clip at its time t, as a gain; a..b the part being heard (none given: no fade)
+  static sndGain(N, t, a, b) { return Component.volGain(Component.sndDb(N, t)) * (a == null ? 1 : Component.sndFade(N, t, a, b)); }
   volKey(d) { return 'lumina-skim:vols:' + this.storeKey(d || this.d).replace(/^lumina-skim:/, ''); }
   vols() { const d = this.d; if (!d) return {}; const k = this.volKey(d); if (this.volK !== k) { this.volK = k; let m = null; try { m = JSON.parse(localStorage.getItem(k) || 'null'); } catch (x) {} this.volM = m && typeof m === 'object' ? m : {}; } return this.volM; }
   volsPut(m) { this.volM = m; clearTimeout(this.volT); const k = this.volKey(); this.volT = setTimeout(() => this.persist(k, Object.keys(this.volM).length ? JSON.stringify(this.volM) : null), 300); this.sdPaint(); this.sdApply(); this.setState(s => ({tick:(s.tick || 0) + 1})); }
-  volOf(id) { const v = +this.vols()[id], D = Component.SD; return isFinite(v) ? Math.max(D.min, Math.min(D.max, v)) : 0; }
-  volSet(c, db, was) {
-    const m = {...this.vols()}; if (db) m[c.id] = db; else delete m[c.id];
-    const step = {k:'vol', ids:[c.id], prev:{[c.id]:was || 0}, next:{[c.id]:db || 0}, say:'volume ' + Component.dbSay(db) + ' on ' + c.name.replace(/\.\w+$/, '')};
-    this.setState(st => ({undo:[...st.undo, step], redo:[]})); this.volsPut(m);
+  sndOf(id) { const raw = this.vols()[id], C = this.sndC || (this.sndC = new Map()), h = C.get(id); if (h && h.raw === raw) return h.N; const N = Component.sndNorm(raw); C.set(id, {raw, N}); return N; }
+  volOf(id) { return this.sndOf(id).g; }
+  sndSet(c, N, was, say) {
+    const v = Component.sndPack(N), w = Component.sndPack(was), m = {...this.vols()}; if (v) m[c.id] = v; else delete m[c.id];
+    const step = {k:'vol', ids:[c.id], prev:{[c.id]:w}, next:{[c.id]:v}, say:(say || 'volume ' + Component.dbSay(N.g)) + ' on ' + c.name.replace(/\.\w+$/, '')};
+    this.setState(st => ({undo:[...st.undo, step], redo:[]})); this.volsPut(m); return step;
   }
+  // what is heard: the kept parts, the whole clip while none is marked
+  sdSpans(c) { const R = this.rngOf(c); return R.length ? R.map(r => [r.a, r.b]) : [[0, c.dur]]; }
+  sdGainAt(s, ct) { return Component.sndGain(this.sndOf(s.id), ct, s.a, s.a + s.len); }   // a Reel shot at its clip's time ct
   hearOn() { if (this.hear == null) { try { this.hear = localStorage.getItem('lumina-skimhear') !== 'off'; } catch (x) { this.hear = true; } } return this.hear; }
   sdHearGo = () => { this.hear = !this.hearOn(); try { if (this.hear) localStorage.removeItem('lumina-skimhear'); else localStorage.setItem('lumina-skimhear', 'off'); } catch (x) {} this.sdApply(); this.setState(s => ({tick:(s.tick || 0) + 1})); };
-  sdNow(c) { return this.sdDrag && this.sdDrag.id === c.id ? this.sdDrag.db : this.volOf(c.id); }
-  // The Viewer's <video> at the clip's level. Up to 0 dB it is the element's own volume; past it (or once the element has
-  // one) a gain node, as the Reel's clips have.
+  sdNowN(c) { return this.sdDrag && this.sdDrag.id === c.id ? this.sdDrag.N : this.sndOf(c.id); }
+  sdNow(c) { return this.sdNowN(c).g; }
+  sdSayNow(c) { const d = this.sdDrag && this.sdDrag.id === c.id ? this.sdDrag : null; return d && d.say ? d.say : Component.dbSay((d ? d.N : this.sndOf(c.id)).g); }
+  // The Viewer's <video> at the clip's level where the head is (its points, its fades at the ends of the kept part the head
+  // is in). Up to 0 dB it is the element's own volume; past it (or once the element has one) a gain node, as the Reel's
+  // clips have. Called each frame while it plays: it sets nothing that is already so.
   sdApply() {
-    const v = this.vidEl, c = this.byId && this.byId[this.state.cur]; if (!v || !c) return; const g = Component.volGain(this.sdNow(c));
-    v.muted = !this.hearOn() || g <= 0;
-    if (g > 1 || v.rlG) { const n = this.rlGain(v); if (n) { const ac = n.context; if (ac.state === 'suspended') ac.resume(); n.gain.setTargetAtTime(g, ac.currentTime, 0.015); return; } }
-    try { v.volume = Math.max(0, Math.min(1, g)); } catch (x) {}
+    const v = this.vidEl, c = this.byId && this.byId[this.state.cur]; if (!v || !c) return;
+    const t = this.playing && this.vidNow != null ? this.vidNow : (c.dur ? this.skimF(c) * c.dur : 0), sp = c.dur ? this.sdSpans(c).find(s => t >= s[0] && t <= s[1]) : null;
+    const g = Component.sndGain(this.sdNowN(c), t, sp ? sp[0] : null, sp ? sp[1] : null), mute = !this.hearOn() || g <= 0 || !!this.sdNo;
+    if (v.muted !== mute) v.muted = mute;
+    if (g > 1 || v.rlG) { const n = this.rlGain(v); if (n) { const ac = n.context; if (ac.state === 'suspended') ac.resume(); if (v.sdGw !== g) { v.sdGw = g; n.gain.setTargetAtTime(g, ac.currentTime, 0.015); } return; } }
+    try { const w = Math.max(0, Math.min(1, g)); if (v.volume !== w) v.volume = w; } catch (x) {}
   }
   sdVals(c) {
     if (!c || !c.dur || !c._file) return {sdOn:false}; this.sdWant(c);
     // the lane is one canvas for whichever clip is on show: after each draw of the page it is painted for that clip (sdPaint
     // does nothing when clip, size, sound and level are as painted), so a clip read earlier never wears the last one's wave
     if (!this.sdRaf && typeof requestAnimationFrame !== 'undefined') this.sdRaf = requestAnimationFrame(() => { this.sdRaf = 0; this.sdPaint(); });
-    const S = c._snd, db = this.sdNow(c), hear = this.hearOn();
+    const S = c._snd, N = this.sdNowN(c), db = N.g, hear = this.hearOn();
     const say = !S || S.state === 'run' ? 'reading' : S.state === 'none' ? 'none in this clip' : S.state === 'big' ? 'not drawn · compressed sound in a clip over ' + Math.round(Component.SD.cap / 1048576) + ' MB' : S.state === 'unread' ? 'none to draw' : '';
-    return {sdOn:true, sdH:Component.SD.h, sdSay:say, sdDb:Component.dbSay(db), sdDbC:db ? '#FFD27A' : '#9A958D', sdNow:db.toFixed(1), sdTip:'This clip’s volume · drag up or down · 2×click puts it back · esc lets go',
+    return {sdOn:true, sdH:Component.SD.h, sdSay:say, sdDb:this.sdSayNow(c), sdDbC:db || !Component.sndPlain(N) ? '#FFD27A' : '#9A958D', sdNow:db.toFixed(1), sdTip:'This clip’s sound · drag or two fingers up and down: its level · the line: a point to drag (2×click or dragged off takes it out) · the rings at the ends: fades · pinch: closer · 2×click puts it all back · esc lets go',
       hearA:hear ? 'true' : 'false', hearT:hear ? 'Sound on' : 'Sound off', hearC:hear ? '#EFECE6' : '#9A958D'};
   }
   // Where a clip's plain PCM sound sits in the file, from its moov box: Sony's XAVC S ('twos', 16-bit big-endian) and the
@@ -2799,39 +2825,144 @@ class Component extends DCLogic {
     })();
   }
   sdCvRef = el => { this.sdCv = el || null; this.sdKey = null; if (this.sdRO) { this.sdRO.disconnect(); this.sdRO = null; } if (el) { this.sdPaint(); if (typeof ResizeObserver !== 'undefined') { this.sdRO = new ResizeObserver(() => this.sdPaint()); this.sdRO.observe(el); } } };
-  sdLnRef = el => { this.sdLn = el || null; this.sdPaint(); };
   sdPhRef = el => { this.sdPh = el || null; if (el) this.sbHead(); };
   sdDbRef = el => { this.sdDbEl = el || null; };
-  // The wave at the level on show (taller as the line goes up; red where it would clip), the line and the dB by hand: a
-  // drag draws no page. Heights are the square root of the sample, so quiet sound (a camera's own microphone peaks near
-  // a quarter of full scale) is still a shape.
+  // The part of the clip the lane shows: all of it, or 1 / z of it from a (a pinch on the lane; two fingers along it move it).
+  sdView(c) { const Z = this.sdZ && this.sdZ.id === c.id ? this.sdZ : null, z = Z ? Z.z : 1, len = c.dur / z; return {z, len, a:Z ? Math.max(0, Math.min(c.dur - len, Z.a)) : 0}; }
+  // The lane's geometry at W × H: time ↔ x in the view, dB ↔ y, the kept part a time is in, and yE, where the level line is
+  // drawn at a time (down to the lane's foot across a fade).
+  sdGeo(c, W, H) {
+    const V = this.sdView(c), D = Component.SD, N = this.sdNowN(c), sp = this.sdSpans(c), yb = H - 1, span = t => { for (const s of sp) if (t >= s[0] && t <= s[1]) return s; return null; };
+    const y = db => (1 - (db - D.min) / (D.max - D.min)) * yb;
+    return {V, N, sp, W, H, span, y, x:t => (t - V.a) / V.len * W, t:x => V.a + x / W * V.len, db:py => D.min + (1 - py / yb) * (D.max - D.min),
+      yE:t => { const s = span(t), f = s ? Component.sndFade(N, t, s[0], s[1]) : 1; return yb - (yb - y(Component.sndDb(N, t))) * f; }};
+  }
+  // The fades' rings: on the level line where each fade ends (at the part's own end while it has none), 6 px in at least.
+  sdHandles(G) {
+    const N = G.N, out = [];
+    for (const s of G.sp) { const len = s[1] - s[0]; if (!(len > 0)) continue; const ti = s[0] + Math.min(N.fi, len / 2), to = s[1] - Math.min(N.fo, len / 2);
+      out.push({k:'fi', s, x:Math.max(G.x(s[0]) + 6, G.x(ti)), y:G.y(Component.sndDb(N, ti))}, {k:'fo', s, x:Math.min(G.x(s[1]) - 6, G.x(to)), y:G.y(Component.sndDb(N, to))}); }
+    return out;
+  }
+  // What is under the pointer: a point, a fade's ring, the line itself (a press there makes a point), else the lane.
+  sdHit(G, x, y) {
+    const D = Component.SD, N = G.N; let best = null, bd = D.hit * D.hit;
+    N.p.forEach((q, i) => { const dx = G.x(q[0]) - x, dy = G.yE(q[0]) - y, d = dx * dx + dy * dy; if (d <= bd) { bd = d; best = {k:'pt', i}; } });
+    if (best) return best;
+    for (const h of this.sdHandles(G)) { const dx = h.x - x, dy = h.y - y, d = dx * dx + dy * dy; if (d <= bd) { bd = d; best = h; } }
+    if (best) return best;
+    const t = G.t(x); return Math.abs(G.yE(t) - y) <= 5 ? {k:'line', t} : {k:'lane'};
+  }
+  // The wave as it will be heard (taller where the level is up, nothing across a silent stretch, tapering through a fade;
+  // red where it would clip), the level line with its points and the fades' rings, and the dB, all by hand: a drag draws
+  // no page. Heights are the square root of the sample, so quiet sound (a camera's own microphone peaks near a quarter
+  // of full scale) is still a shape.
   sdPaint() {
     const cv = this.sdCv, c = this.byId && this.byId[this.state.cur]; if (!cv || !c) return;
-    const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1, W = cv.clientWidth || 0, H = cv.clientHeight || 0; if (W < 2 || H < 2) return;
-    const S = c._snd, db = this.sdNow(c), D = Component.SD, key = [c.id, W, H, dpr, S ? S.state : '-', db].join('|');
-    if (this.sdLn) { const t = 'translateY(' + Math.round((1 - (db - D.min) / (D.max - D.min)) * (H - 1)) + 'px)'; if (this.sdLn.style.transform !== t) this.sdLn.style.transform = t; }
-    if (this.sdDbEl && this.sdDbEl.firstChild) { const t = Component.dbSay(db), n = this.sdDbEl.firstChild; if (n.nodeValue !== t) n.nodeValue = t; this.sdDbEl.style.color = db ? '#FFD27A' : '#9A958D'; }   // the text node itself (the page's own), so the next render still finds it
+    const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1, W = cv.clientWidth || 0, H = cv.clientHeight || 0; if (W < 2 || H < 2 || !c.dur) return;
+    const S = c._snd, G = this.sdGeo(c, W, H), N = G.N, V = G.V, hot = this.sdHot && this.sdHot.id === c.id ? this.sdHot.h : '';
+    if (this.sdDbEl && this.sdDbEl.firstChild) { const t = this.sdSayNow(c), n = this.sdDbEl.firstChild; if (n.nodeValue !== t) n.nodeValue = t; this.sdDbEl.style.color = !N.g && Component.sndPlain(N) ? '#9A958D' : '#FFD27A'; }   // the text node itself (the page's own), so the next render still finds it
+    const key = [c.id, W, H, dpr, S ? S.state : '-', JSON.stringify(Component.sndPack(N)), V.z, V.a, JSON.stringify(G.sp), hot].join('|');
     if (key === this.sdKey) return; this.sdKey = key;
     const w = Math.round(W * dpr), h = Math.round(H * dpr); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
-    const x = cv.getContext('2d'), mid = h / 2, g = Component.volGain(db); x.clearRect(0, 0, w, h);
+    const x = cv.getContext('2d'), mid = h / 2; x.clearRect(0, 0, w, h);
     x.fillStyle = 'rgba(239,236,230,0.1)'; x.fillRect(0, Math.round(mid), w, Math.max(1, Math.round(dpr)));
-    if (!S || S.state !== 'done') return;
-    for (let i = 0; i < w; i++) {
-      const a = Math.floor(i / w * S.n), b = Math.max(a + 1, Math.floor((i + 1) / w * S.n)); let lo = 1, hi = -1; for (let j = a; j < b && j < S.n; j++) { if (S.mn[j] < lo) lo = S.mn[j]; if (S.mx[j] > hi) hi = S.mx[j]; }
+    if (S && S.state === 'done') for (let i = 0; i < w; i++) {
+      const fa = (V.a + i / w * V.len) / c.dur, fb = (V.a + (i + 1) / w * V.len) / c.dur, a = Math.max(0, Math.floor(fa * S.n)), b = Math.max(a + 1, Math.floor(fb * S.n)), tm = (fa + fb) / 2 * c.dur, sp = G.span(tm), g = Component.sndGain(N, tm, sp ? sp[0] : null, sp ? sp[1] : null);
+      let lo = 1, hi = -1; for (let j = a; j < b && j < S.n; j++) { if (S.mn[j] < lo) lo = S.mn[j]; if (S.mx[j] > hi) hi = S.mx[j]; }
       if (hi < lo) continue; lo *= g; hi *= g; const over = lo < -1 || hi > 1; lo = -Math.sqrt(Math.min(1, Math.max(0, -lo))); hi = Math.sqrt(Math.min(1, Math.max(0, hi)));
       const y0 = Math.round(mid - hi * (mid - 1)), y1 = Math.round(mid - lo * (mid - 1)); x.fillStyle = over ? '#FF8A7A' : 'rgba(239,236,230,0.5)'; x.fillRect(i, y0, 1, Math.max(1, y1 - y0));
     }
+    // the level over the clip's time: read every 4 px, at every point and at both ends of every fade
+    const T = [V.a, V.a + V.len]; for (let i = 1; i * 4 < W; i++) T.push(V.a + i * 4 / W * V.len); for (const q of N.p) T.push(q[0]);
+    if (N.fi || N.fo) for (const s of G.sp) { const len = s[1] - s[0]; T.push(s[0] - 1e-4, s[0], s[0] + Math.min(N.fi, len / 2), s[1] - Math.min(N.fo, len / 2), s[1], s[1] + 1e-4); }
+    T.sort((a, b) => a - b); const lw = Math.max(1, Math.round(dpr)); x.strokeStyle = '#FFD27A'; x.globalAlpha = 0.9; x.lineWidth = lw; x.lineJoin = 'round'; x.beginPath();
+    const Q = T.filter(t => t >= V.a - 1e-3 && t <= V.a + V.len + 1e-3).map(t => [G.x(t) * dpr, G.yE(Math.max(0, Math.min(c.dur, t))) * dpr]);
+    Q.forEach((q, i) => { const flat = (i > 0 && Math.abs(q[1] - Q[i - 1][1]) < 0.01) || (i < Q.length - 1 && Math.abs(Q[i + 1][1] - q[1]) < 0.01), py = (flat ? Math.round(q[1]) : q[1]) + lw / 2; if (i) x.lineTo(q[0], py); else x.moveTo(q[0], py); });   // a level stretch on whole pixels, a slope as it falls
+    x.stroke();
+    const dot = (px, py, r, fill, ring) => { x.beginPath(); x.arc(px * dpr, py * dpr + lw / 2, r * dpr, 0, 6.2832); x.fillStyle = fill; x.fill(); x.lineWidth = 1.5 * dpr; x.strokeStyle = ring; x.stroke(); };
+    for (const hd of this.sdHandles(G)) { if (hd.x < -8 || hd.x > W + 8) continue; const on = hot === hd.k + hd.s[0]; x.globalAlpha = N[hd.k] > 0 || on ? 1 : 0.55; dot(hd.x, hd.y, on ? 5 : 4, '#161514', '#FFD27A'); }
+    x.globalAlpha = 1;
+    N.p.forEach((q, i) => { const px = G.x(q[0]); if (px >= -8 && px <= W + 8) dot(px, G.yE(q[0]), hot === 'pt' + i ? 5 : 3.5, '#FFD27A', '#161514'); });
+    if (V.z > 1) { const th = Math.max(2, Math.round(2 * dpr)); x.fillStyle = 'rgba(239,236,230,0.4)'; x.fillRect(Math.round(V.a / c.dur * w), h - th, Math.max(th, Math.round(w / V.z)), th); }   // where the view is in the clip
   }
+  // The lane's own head: the scrub bar's time in the lane's view (out of sight when the view is elsewhere). While it plays
+  // a closer view turns the page when the head leaves it.
+  sdHead(f) {
+    const el = this.sdPh, c = this.byId && this.byId[this.state.cur]; if (f != null) this.sdHf = f; if (!el || !c || !c.dur || !el.parentNode) return;
+    const W = el.parentNode.clientWidth || 0, t = Math.max(0, Math.min(1, this.sdHf || 0)) * c.dur; let V = this.sdView(c);
+    if (this.playing && V.z > 1 && (t < V.a || t > V.a + V.len)) { this.sdZ = {id:c.id, z:V.z, a:Math.max(0, Math.min(c.dur - V.len, t))}; V = this.sdView(c); this.sdPaint(); }
+    const x = (t - V.a) / V.len * W, dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1, tr = 'translateX(' + (Math.round(x * dpr) / dpr) + 'px)', op = x >= -1 && x <= W + 1 ? '' : '0';
+    if (el.style.transform !== tr) el.style.transform = tr; if (el.style.opacity !== op) el.style.opacity = op;
+  }
+  // A press on the lane (338, the Curve card's grammar on the level line): on a point, drag it (off the lane takes it out);
+  // on the line, a point is made there and dragged; on a fade's ring, along the lane sets the fade; anywhere else, up and
+  // down is the whole clip's level, 4 px a dB. One step each, esc lets go.
   sdDown = e => {
-    if (e.button || !e.isPrimary) return; const c = this.byId && this.byId[this.state.cur]; if (!c) return; e.preventDefault(); e.stopPropagation();
-    const D = Component.SD, y0 = e.clientY, db0 = this.volOf(c.id), el = e.currentTarget; let far = 0; try { el.setPointerCapture(e.pointerId); } catch (x) {}
-    const mv = ev => { far = Math.max(far, Math.abs(ev.clientY - y0)); if (far < 3) return; const db = Math.max(D.min, Math.min(D.max, Math.round((db0 + (y0 - ev.clientY) * D.px) / D.step) * D.step)); this.sdDrag = {id:c.id, db}; this.sdPaint(); this.sdApply(); };
+    if (e.button || !e.isPrimary) return; const c = this.byId && this.byId[this.state.cur]; if (!c || !c.dur) return; e.preventDefault(); e.stopPropagation(); if (this.sdWh) this.sdWhEnd(true);
+    const D = Component.SD, el = e.currentTarget, r = el.getBoundingClientRect(), N0 = this.sndOf(c.id), G = this.sdGeo(c, r.width, r.height), x0 = e.clientX - r.left, y0 = e.clientY - r.top, hit = this.sdHit(G, x0, y0);
+    const cl = (v, a, b) => Math.max(a, Math.min(b, v)), secs = v => (+v.toFixed(2)) + ' s'; let far = 0, P0 = N0.p, idx = hit.k === 'pt' ? hit.i : -1, made = false, say = null;
+    if (hit.k === 'line') { const t = Math.round(cl(hit.t, 0, c.dur) * 1000) / 1000; P0 = N0.p.concat([[t, Math.round(Component.sndOff(N0.p, t) * 100) / 100]]).sort((a, b) => a[0] - b[0]); idx = P0.findIndex(q => q[0] === t); made = true; say = 'sound point'; this.sdDrag = {id:c.id, N:{...N0, p:P0}, say:this.tc(t) + ' · ' + Component.dbSay(Component.sndDb({...N0, p:P0}, t))}; this.sdPaint(); }
+    try { el.setPointerCapture(e.pointerId); } catch (x) {}
+    const mv = ev => {
+      const x = ev.clientX - r.left, y = ev.clientY - r.top; far = Math.max(far, Math.abs(x - x0), Math.abs(y - y0)); if (far < 3) return; let N, now;
+      if (idx >= 0) {
+        if (y < -24 || y > r.height + 24) { N = {...N0, p:P0.filter((q, i) => i !== idx)}; now = 'point out'; say = made ? null : 'sound point taken out'; }
+        else { const lo = idx > 0 ? P0[idx - 1][0] + 0.02 : 0, hi = idx < P0.length - 1 ? P0[idx + 1][0] - 0.02 : c.dur, t = Math.round(cl(G.t(x), lo, Math.max(lo, hi)) * 1000) / 1000, db = cl(Math.round(G.db(cl(y, 0, r.height - 1)) / D.step) * D.step, D.min, D.max);
+          N = {...N0, p:P0.map((q, i) => i === idx ? [t, db - N0.g] : q)}; now = this.tc(t) + ' · ' + Component.dbSay(db); say = 'sound point'; }
+      } else if (hit.k === 'fi' || hit.k === 'fo') { const s = hit.s, t = G.t(x), v = cl(Math.round((hit.k === 'fi' ? t - s[0] : s[1] - t) / D.fstep) * D.fstep, 0, (s[1] - s[0]) / 2), f = Math.round(v * 100) / 100, nm = hit.k === 'fi' ? 'fade in' : 'fade out';
+        N = {...N0, [hit.k]:f}; now = say = f ? nm + ' ' + secs(f) : 'no ' + nm; }
+      else { const db = cl(Math.round((N0.g + (y0 - y) * D.px) / D.step) * D.step, D.min, D.max); N = {...N0, g:db}; now = ''; say = null; }
+      this.sdDrag = {id:c.id, N, say:now}; this.sdPaint(); this.sdApply();
+    };
     const end = keep => { el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', no); window.removeEventListener('keydown', esc, true);
-      const d = this.sdDrag; this.sdDrag = null; if (keep && d && d.db !== db0) return this.volSet(c, d.db, db0); this.sdPaint(); this.sdApply(); this.setState(s => ({tick:(s.tick || 0) + 1})); };
+      const d = this.sdDrag; this.sdDrag = null;
+      if (keep && d && !Component.sndSame(d.N, N0)) { const step = this.sndSet(c, d.N, N0, say); this.sdMade = made && far < 3 ? {id:c.id, t:P0[idx][0], step, at:Date.now()} : null; return; }
+      this.sdKey = null; this.sdPaint(); this.sdApply(); this.setState(s => ({tick:(s.tick || 0) + 1})); };
     const up = () => end(true), no = () => end(false), esc = ev => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); end(false); } };
     el.addEventListener('pointermove', mv); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', no); window.addEventListener('keydown', esc, true);
   };
-  sdDbl = e => { if (e && e.stopPropagation) e.stopPropagation(); const c = this.byId && this.byId[this.state.cur]; if (!c) return; const was = this.volOf(c.id); if (was) this.volSet(c, 0, was); };
+  // 2×click: a point goes (the one this very double-click's first click made: as if neither click was), a fade's ring takes
+  // that fade off, anywhere else the clip's sound is as recorded again. One step.
+  sdDbl = e => {
+    if (e && e.stopPropagation) e.stopPropagation(); const c = this.byId && this.byId[this.state.cur], el = e && e.currentTarget; if (!c || !c.dur || !el || !el.getBoundingClientRect) return;
+    const r = el.getBoundingClientRect(), N = this.sndOf(c.id), hit = this.sdHit(this.sdGeo(c, r.width, r.height), e.clientX - r.left, e.clientY - r.top), M = this.sdMade; this.sdMade = null;
+    if (hit.k === 'pt') {
+      const U = this.state.undo;
+      if (M && M.id === c.id && Date.now() - M.at < 700 && N.p[hit.i][0] === M.t && U[U.length - 1] === M.step) { const m = {...this.vols()}, w = M.step.prev[c.id]; if (w) m[c.id] = w; else delete m[c.id]; this.setState(st => ({undo:st.undo.slice(0, -1)})); return this.volsPut(m); }
+      return this.sndSet(c, {...N, p:N.p.filter((q, i) => i !== hit.i)}, N, 'sound point taken out');
+    }
+    if (hit.k === 'fi' || hit.k === 'fo') { if (N[hit.k]) this.sndSet(c, {...N, [hit.k]:0}, N, hit.k === 'fi' ? 'no fade in' : 'no fade out'); return; }
+    const Z = {g:0, fi:0, fo:0, p:[]}; if (!Component.sndSame(N, Z)) this.sndSet(c, Z, N, 'sound as recorded');
+  };
+  // The pointer over the lane says what a press would take (the cursor; the point or ring grows), by hand.
+  sdOver = e => {
+    const c = this.byId && this.byId[this.state.cur], el = e.currentTarget; if (!c || !c.dur || !el || this.sdDrag || e.buttons) return;
+    const r = el.getBoundingClientRect(), h = this.sdHit(this.sdGeo(c, r.width, r.height), e.clientX - r.left, e.clientY - r.top), k = h.k === 'pt' ? 'pt' + h.i : h.k === 'fi' || h.k === 'fo' ? h.k + h.s[0] : h.k, cur = h.k === 'pt' ? 'move' : h.k === 'line' ? 'crosshair' : h.k === 'lane' ? 'ns-resize' : 'ew-resize';
+    if (el.style.cursor !== cur) el.style.cursor = cur; if (!this.sdHot || this.sdHot.h !== k || this.sdHot.id !== c.id) { this.sdHot = {id:c.id, h:k}; this.sdPaint(); }
+  };
+  sdOut = () => { if (this.sdHot) { this.sdHot = null; this.sdPaint(); } };
+  // Two fingers on the lane (338): up or down is the level, 16 px a dB in half-dB steps (over a point: that point), one
+  // step once the fingers rest; a pinch shows the clip closer around the pointer (to 16 ×), and two fingers along a closer
+  // view move it. Up is louder, as two fingers up brighten with E held (macOS's natural scrolling).
+  sdWheel(e, el) {
+    const c = this.byId && this.byId[this.state.cur]; if (!c || !c.dur) return;
+    const D = Component.SD, r = el.getBoundingClientRect(), W = r.width, x = e.clientX - r.left, y = e.clientY - r.top, u = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1, dx = e.deltaX * u, dy = e.deltaY * u, V = this.sdView(c);
+    if (e.ctrlKey) { const t = V.a + x / W * V.len, z = Math.max(1, Math.min(D.zmax, V.z * Math.exp(-dy * 0.01))), len = c.dur / z; this.sdZ = z > 1.001 ? {id:c.id, z, a:Math.max(0, Math.min(c.dur - len, t - x / W * len))} : null; this.sdPaint(); return this.sdHead(); }
+    if (Math.abs(dx) > Math.abs(dy)) { if (V.z > 1) { this.sdZ = {id:c.id, z:V.z, a:Math.max(0, Math.min(c.dur - V.len, V.a + dx / W * V.len))}; this.sdPaint(); this.sdHead(); } return; }
+    let w = this.sdWh; if (this.sdDrag && !w) return;   // a press is on: its drag is the gesture
+    if (w && w.c !== c) { this.sdWhEnd(true); w = null; }
+    if (!w) { const h = this.sdHit(this.sdGeo(c, W, r.height), x, y); w = this.sdWh = {c, N0:this.sndOf(c.id), i:h.k === 'pt' ? h.i : -1, acc:0}; }
+    w.acc += dy / D.wpx; const d = Math.round(w.acc / D.step) * D.step, N0 = w.N0, cl = v => Math.max(D.min, Math.min(D.max, v)); let N, say = '';
+    if (w.i >= 0) { const q = N0.p[w.i], db = cl(N0.g + q[1] + d); N = {...N0, p:N0.p.map((p, i) => i === w.i ? [p[0], db - N0.g] : p)}; say = this.tc(q[0]) + ' · ' + Component.dbSay(db); }
+    else N = {...N0, g:cl(N0.g + d)};
+    this.sdDrag = {id:c.id, N, say}; this.sdPaint(); this.sdApply(); clearTimeout(w.t); w.t = setTimeout(() => this.sdWhEnd(true), 320);
+  }
+  sdWhEnd(keep) {
+    const w = this.sdWh; if (!w) return; this.sdWh = null; clearTimeout(w.t); const d = this.sdDrag; this.sdDrag = null;
+    if (keep && d && d.id === w.c.id && !Component.sndSame(d.N, w.N0)) return this.sndSet(w.c, d.N, w.N0, w.i >= 0 ? 'sound point' : null);
+    this.sdKey = null; this.sdPaint(); this.sdApply();
+  }
   sbCvRef = el => { this.sbCv = el || null; this.sbKey = null; if (el) { this.sbPaint(); if (typeof ResizeObserver !== 'undefined') { if (this.sbRO) this.sbRO.disconnect(); this.sbRO = new ResizeObserver(() => this.sbPaint()); this.sbRO.observe(el); } } };
   sbSkRef = el => { this.sbSk = el || null; };
   sbLbRef = el => { this.sbLb = el || null; };
@@ -2876,7 +3007,7 @@ class Component extends DCLogic {
       if (was == null || was === x) continue;
       const tr = getComputedStyle(el).transform, off = tr && tr !== 'none' ? new DOMMatrixReadOnly(tr).m41 : 0;
       M.move(el, was + off - x, 0, {spring:'arrive'}); } }
-  sbHeadX(x) { const el = this.sbPh; if (!el) return; const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1, t = 'translateX(' + (Math.round(x * dpr) / dpr) + 'px)'; if (el.style.transform !== t) el.style.transform = t; if (this.sdPh && this.sdPh.style.transform !== t) this.sdPh.style.transform = t; }
+  sbHeadX(x) { const el = this.sbPh; if (!el) return; const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1, t = 'translateX(' + (Math.round(x * dpr) / dpr) + 'px)'; if (el.style.transform !== t) el.style.transform = t; if (this.sdPh) { const W = el.parentNode ? el.parentNode.clientWidth : 0; if (W) this.sdHead(x / W); } }   // the sound lane's head: the same time in its own view
   sbPos(e) { const b = e.currentTarget.getBoundingClientRect(); return {x:Math.max(0, Math.min(b.width, e.clientX - b.left)), w:Math.max(1, b.width)}; }
   // Snap targets: run edges, range edges and the playhead, within snapPx; nil when none is near.
   sbSnap(c, t, w, skip) {
@@ -3546,7 +3677,7 @@ class Component extends DCLogic {
         const n2 = S[i + 2]; if (n2) setTimeout(() => { if (this.rlOn === o) this.rlLoad(v, n2, n2.at); }, 60);
       }
       const ct = (this.rlOn.rlShot || s).a + Math.max(0, t - (this.rlOn.rlShot || s).at), voice = this.rlVoice(this.rlOn.rlShot || s, ct), vol = this.rlVol;
-      const want = {m:mu ? (voice ? Component.RL.duck : Component.RL.music) : 0, c:(mu ? (voice ? 1 : 0.55) : 1) * Component.volGain(this.volOf((this.rlOn.rlShot || s).id))};   // × the clip's own level (the Viewer's sound lane)
+      const want = {m:mu ? (voice ? Component.RL.duck : Component.RL.music) : 0, c:(mu ? (voice ? 1 : 0.55) : 1) * this.sdGainAt(this.rlOn.rlShot || s, ct)};   // × the clip's own sound there: its level, points and fades (the Viewer's sound lane)
       vol.m += (want.m - vol.m) * 0.12; vol.c += (want.c - vol.c) * 0.12;
       if (mg && vol.mWant !== want.m) { vol.mWant = want.m; mg.gain.setTargetAtTime(want.m, mg.context.currentTime, 0.015); }   // the duck glides on the audio clock (τ 15 ms), never a step a frame
       if (au && mu) { if (!mg) au.volume = Math.max(0, Math.min(1, vol.m)); if (Math.abs(au.currentTime - (t + (mu.off || 0))) > 0.15) au.currentTime = t + (mu.off || 0); } { const on = this.rlOn, cg = this.rlGain(on); if (cg) { if (on.rlGw !== want.c) { on.rlGw = want.c; cg.gain.setTargetAtTime(want.c, cg.context.currentTime, 0.015); } } else on.volume = Math.max(0, Math.min(1, vol.c)); }   // the clip's level glides the same way (τ 15 ms)
@@ -4247,7 +4378,9 @@ class Component extends DCLogic {
   // The clips' sound and the music over the reel, as volume keys: the music dips under speech and the clip sound under
   // the music elsewhere (a quarter second each way), the music fades in over a second and out over the last two.
   // voice(s, t): whether shot s speaks at its clip's time t.
-  static reelGains(S, voice, music, level) {
+  // shape(s, t): what a clip's points and fades make of its sound at its time t (1 where it has none). Where any shot has
+  // one, the clip keys are read every 0.05 s and at each cut, times the shape, and those on a straight line dropped.
+  static reelGains(S, voice, music, level, shape) {
     const R = Component.RL, end = S.length ? S[S.length - 1].at + S[S.length - 1].len : 0, clip = [], mus = [], ramp = 0.25;
     const at = t => { let s = S[0]; for (const x of S) if (t >= x.at) s = x; return s; };
     let pc = null, pm = null;
@@ -4260,6 +4393,17 @@ class Component extends DCLogic {
       const fi = Math.min(1, end / 3), fo = Math.min(2, end / 3), lvl = t => { let v = R.music; for (const k of mus) if (k.t <= t) v = k.v; return v; };
       const mid = mus.filter(k => k.t > fi && k.t < end - fo), vi = lvl(fi), vo = lvl(end - fo);
       mus.length = 0; mus.push({t:0, v:0}, {t:fi, v:vi}, ...mid, {t:end - fo, v:vo}, {t:end, v:0});
+    }
+    if (shape && end > 0) {
+      const K = clip.map((k, i) => ({t:k.t, v:k.v, i})).sort((a, b) => a.t - b.t || a.i - b.i), r3 = t => Math.round(t * 1000) / 1000;
+      const val = t => { if (!K.length) return 1; let p = K[0]; if (t <= p.t) return p.v; for (const k of K) { if (k.t > t) return k.t > p.t ? p.v + (k.v - p.v) * (t - p.t) / (k.t - p.t) : k.v; p = k; } return p.v; };
+      const T = new Set([r3(end)]); for (let i = 0; i * 0.05 <= end; i++) T.add(r3(i * 0.05)); for (const s of S) { T.add(r3(s.at)); if (s.at > 0.002) T.add(r3(s.at - 0.002)); }
+      const P = [...T].filter(t => t >= 0 && t <= end).sort((a, b) => a - b).map(t => { const s = at(Math.min(t, end - 1e-6)), k = s ? shape(s, s.a + (t - s.at)) : 1; return {t, k, v:Math.round(val(t) * k * 1e4) / 1e4}; });
+      if (P.length > 1 && P.some(q => q.k !== 1)) {
+        const out = [P[0]]; let a = 0;
+        for (let j = 2; j < P.length; j++) { let ok = true; for (let m = a + 1; m < j && ok; m++) ok = Math.abs(P[m].v - (P[a].v + (P[j].v - P[a].v) * (P[m].t - P[a].t) / (P[j].t - P[a].t))) < 0.004; if (!ok) { out.push(P[j - 1]); a = j - 1; } }
+        out.push(P[P.length - 1]); return {clip:out.map(q => ({t:q.t, v:q.v})), music:mus};
+      }
     }
     return {clip, music:mus};
   }
@@ -4304,7 +4448,7 @@ class Component extends DCLogic {
     const PT = this.patches ? this.patches() : {};
     const {shots, cubes} = Component.reelShots(S, s => { const c = this.byId[s.id], r = this.folOf(c), p = PT[c.id];
       return {path:c.path, L:this.lookFull(c, s.a + (s.len || 0) / 2) || {}, mode:this.rlMode(c), loc:this.lkLocLook(c), track:r && r.state === 'done' ? r.track : null, edge:this.olEdgeOf(c.id), patch:p && p.path ? p.path : null, steady:this.stMode(c)}; });
-    const mu = this.rlMu, g = Component.reelGains(S, (s, ct) => this.rlVoice(s, ct), !!(mu && mu.file), s => Component.volGain(this.volOf(s.id)));
+    const mu = this.rlMu, g = Component.reelGains(S, (s, ct) => this.rlVoice(s, ct), !!(mu && mu.file), s => { const N = this.sndOf(s.id); return Component.sndPlain(N) ? Component.volGain(N.g) : 1; }, (s, ct) => { const N = this.sndOf(s.id); return Component.sndPlain(N) ? 1 : this.sdGainAt(s, ct); });
     let music = null;
     if (mu && mu.file) { try { const u = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = no; r.readAsDataURL(mu.file); }); music = {name:mu.file.name, b64:u.slice(u.indexOf(',') + 1)}; } catch (x) { this.rlJob = {state:'failed', why:'The music couldn’t be read.'}; return this.rlUi(); } }
     const id = 'reel-' + Date.now().toString(36), job = {id, name:d.shoot.name + (this.rlLane > 0 ? ' ' + this.rlLaneName(this.rlLane) : ''), shots, cubes, clipGain:g.clip, musicGain:g.music, musicFrom:mu ? mu.off || 0 : 0, ...(music ? {music} : {})};
@@ -5293,7 +5437,7 @@ class Component extends DCLogic {
     if (step.k === 'vol') { const m = {...this.vols()}, to = back ? step.prev : step.next; step.ids.forEach(id => { if (to[id]) m[id] = to[id]; else delete m[id]; }); this.volsPut(m); if (this.state.step !== 'reel') this.goClip(step.ids[0]); return (back ? 'undid · ' : 'redid · ') + step.say; }
     if (step.k === 'remove') { this.clipsOut(step, back); return (back ? 'put back · ' : 'took out again · ') + this.plural(step.ids.length, 'clip'); }
   }
-  undo() { if (this.lkBu) { this.lkBurstEnd(); return setTimeout(() => this.undo(), 0); } const st = this.state; if (!st.undo.length) return; const step = st.undo[st.undo.length - 1]; this.setState({undo:st.undo.slice(0, -1), redo:[...st.redo, step]}); this.flash(this.apply(step, true)); this.rlAfterUndo(step); }
+  undo() { if (this.lkBu) { this.lkBurstEnd(); return setTimeout(() => this.undo(), 0); } if (this.sdWh) { this.sdWhEnd(true); return setTimeout(() => this.undo(), 0); } const st = this.state; if (!st.undo.length) return; const step = st.undo[st.undo.length - 1]; this.setState({undo:st.undo.slice(0, -1), redo:[...st.redo, step]}); this.flash(this.apply(step, true)); this.rlAfterUndo(step); }
   redo() { if (this.lkBu) { this.lkBurstEnd(); return setTimeout(() => this.redo(), 0); } const st = this.state; if (!st.redo.length) return; const step = st.redo[st.redo.length - 1]; this.setState({redo:st.redo.slice(0, -1), undo:[...st.undo, step]}); this.flash(this.apply(step, false)); this.rlAfterUndo(step); }
   // ⌘Z on the Reel: a ranges or marks step changes Picks, so the band and the picture follow at once (I058); the cut's own steps redraw in stmtRestore
   rlAfterUndo(step) { if (this.state.step === 'reel' && step && step.k !== 'cut') this.cutChanged(this.rlT || 0); }
@@ -5641,6 +5785,8 @@ class Component extends DCLogic {
     if (e.target && e.target.closest && e.target.closest('[data-slider]') && Math.abs(e.deltaX) > Math.abs(e.deltaY)) { e.preventDefault(); return; }
     // E held: two fingers up or right brighten (macOS's natural scrolling), 300 px a stop
     if (this.evS) { e.preventDefault(); if (e.ctrlKey) return; const u = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1, dy = e.deltaY * u, dx = -e.deltaX * u; return this.evBy((Math.abs(dy) >= Math.abs(dx) ? dy : dx) / 300, true); }
+    // over the Viewer's sound lane the fingers are the lane's: up or down its level, a pinch closer, along a closer view (338)
+    if (st.lv >= 2 && e.target && e.target.closest) { const sl = e.target.closest('[data-lumina="sound"]'); if (sl) { e.preventDefault(); return this.sdWheel(e, sl); } }
     // over the Color hub or its strip: two fingers move the dot (326)
     if (!e.ctrlKey && e.target && e.target.closest) { const hb = e.target.closest('[data-lumina="look-hub"],[data-lumina="look-hub-l"]'); if (hb) { e.preventDefault(); return this.lkHubWheelBy(e, hb.getAttribute('data-lumina') === 'look-hub-l'); } }
     if (e.ctrlKey) { e.preventDefault(); return this.zoomBy(-e.deltaY * 0.01, e); }
@@ -5772,13 +5918,13 @@ class Component extends DCLogic {
     const next = () => { if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(tick); else requestAnimationFrame(() => tick(0, null)); };
     const tick = (now, meta) => {
       if (!this.playing || v !== this.vidEl || this.state.cur !== id) return;
-      this.vidNow = meta && meta.mediaTime != null ? meta.mediaTime : v.currentTime; this.olPaint(); this.fgPaint(); this.sbHead();
+      this.vidNow = meta && meta.mediaTime != null ? meta.mediaTime : v.currentTime; this.olPaint(); this.fgPaint(); this.sbHead(); this.sdApply();
       const ms = performance.now(); if (ms - (this.playUi || 0) > 120) { this.playUi = ms; this.vidWant = this.vidNow; this.setState({fx:Component.fxAt(this.vidNow, c.dur), hv:null}); }
       if (v.ended || v.paused) return this.vidPause(); next();
     };
     const ok = () => { next(); this.setState(x => ({tick:(x.tick || 0) + 1})); }, no = () => { this.playing = false; this.setState(x => ({tick:(x.tick || 0) + 1})); };
-    this.sdApply();   // heard at the clip's level (the Sound switch); a browser that refuses sound before a first gesture plays it without
-    Promise.resolve(v.play()).then(ok, () => { if (v.muted) return no(); v.muted = true; Promise.resolve(v.play()).then(ok, no); });
+    this.sdNo = false; this.sdApply();   // heard at the clip's level (the Sound switch); a browser that refuses sound before a first gesture plays it without (sdNo: and stays without while it plays, though the level is set again each frame)
+    Promise.resolve(v.play()).then(ok, () => { if (v.muted) return no(); v.muted = true; this.sdNo = true; Promise.resolve(v.play()).then(ok, no); });
   }
   vidPause() {
     const v = this.vidEl, c = this.byId && this.byId[this.state.cur]; const was = this.playing; this.playing = false; if (!v) return;
@@ -5845,7 +5991,7 @@ class Component extends DCLogic {
   static viewPlan(vw, vh) {
     // one gutter, 20 px: at the window's edges and between the picture and the rail (the Clip grid's padding and gap)
     const padX = 20, gap = 20, fit = (W, H) => Math.min(W, Math.max(160, H) * 16 / 9);
-    const rail = Math.round(Math.max(300, Math.min(440, vw * 0.3))), side = [Math.max(280, vw - 2 * padX - gap - rail), vh - 380], under = [Math.max(280, vw - 2 * padX), vh - 480];
+    const rail = Math.round(Math.max(300, Math.min(440, vw * 0.3))), side = [Math.max(280, vw - 2 * padX - gap - rail), vh - 424], under = [Math.max(280, vw - 2 * padX), vh - 524];   // 44 of it: the sound lane at 88 px (338)
     const stack = fit(...under) >= fit(...side) * 1.25, r = stack ? under : side;
     return {stack, W:r[0], H:r[1], cols:stack ? 'minmax(0,1fr)' : 'minmax(0,1fr) minmax(240px,300px)'};
   }
@@ -6026,7 +6172,7 @@ class Component extends DCLogic {
       scRef:this.scRef, scScroll:this.scScroll, scrubRef:this.scrubRef, panRef:this.panRef, gridDown:this.gridDown,
       tEnter:this.tEnter, tClick:this.tClick, tDbl:this.tDbl, gEnter:this.gEnter, gClick:this.gClick, gDbl:this.gDbl, sClick:this.sClick, tsGo:this.tsGo, tsBack:false, tsFwd:false, backClick:this.backClick, tPos:'', tPosW:0, nbOn:false, nbrs:[], skimBarD:'flex', infoPos:'static', lv2Rows:'auto', topCol:'1', picRow:'2', infoCol:'1', infoRow:'3',
       wClick:this.wClick, gdCvRef:this.gdCvRef, lk:{on:false, secs:[], hues:[], rows:[], tgts:[], tos:[], films:[], sliders:[], zones:[]}, lkToGo:this.lkToGo, gsMatchGo:this.gsMatchGo, cmpOpen:this.cmpOpen, crvAdd:this.crvAdd, lkBeforeGo:this.lkBeforeGo, gsAskType:this.gsAskType, gsAskKeyDown:this.gsAskKeyDown, gsSecGo:this.gsSecGo, gsZoneGo:this.gsZoneGo, gsSideGo:this.gsSideGo, gsTileRef:this.gsTileRef, vsKeep:this.vsKeep, vsRowGo:this.vsRowGo, vsCellGo:this.vsCellGo, vsRef:this.vsRef, vsOn:false, vsN:0, vsCols:[], vsRows:[], vsSay:'', gsSideOn:false, gsSortOn:false, gsSideA:'false', gsSideBg:'rgba(239,236,230,0.08)', gsSideT:'Grade', gsSideTip:'', gsSideWho:'', filmGo:this.filmGo, cmpPick:this.cmpPick, lkSec:this.lkSec, lkHue:this.lkHue, lkTgt:this.lkTgt, lkHubRef:this.lkHubRef, lkHubDown:this.lkHubDown, lkHubDbl:this.lkHubDbl, lkStripDown:this.lkStripDown, lkStripDbl:this.lkStripDbl, lkMoreGo:this.lkMoreGo, lkDown:this.lkDown, lkDbl:this.lkDbl, lkWheelDown:this.lkWheelDown, lkWheelDbl:this.lkWheelDbl, lkCopy:this.lkCopy, lkPaste:this.lkPaste, lkReset:this.lkReset,
-      scrubMove:this.scrubMove, olSayGo:this.olSayGo, viewTap:this.viewTap, viewDbl:this.viewDbl, gridDbl:this.gridDbl, picMove:this.picMove, picDown:this.picDown, picLeave:this.picLeave, picClick:this.picClick, vidRef:this.vidRef, fgCvRef:this.fgCvRef, fgClick:this.fgClick, sbCvRef:this.sbCvRef, sbSkRef:this.sbSkRef, sbLbRef:this.sbLbRef, sbPhRef:this.sbPhRef, sbDown:this.sbDown, sbMove:this.sbMove, sbUp:this.sbUp, sbLeave:this.sbLeave, sbDbl:this.sbDbl, playGo:this.playGo, sdCvRef:this.sdCvRef, sdLnRef:this.sdLnRef, sdPhRef:this.sdPhRef, sdDbRef:this.sdDbRef, sdDown:this.sdDown, sdDbl:this.sdDbl, sdHearGo:this.sdHearGo, pvCvRef:this.pvCvRef, olCvRef:this.olCvRef, olChip:this.olChip, olClick:this.olClick, folGo:this.folGo, folStop:this.folStop, folMatte:this.folMatte, folDrop:this.folDrop, folFix:this.folFix, folSeg:this.folSeg, folRemove:this.folRemove,
+      scrubMove:this.scrubMove, olSayGo:this.olSayGo, viewTap:this.viewTap, viewDbl:this.viewDbl, gridDbl:this.gridDbl, picMove:this.picMove, picDown:this.picDown, picLeave:this.picLeave, picClick:this.picClick, vidRef:this.vidRef, fgCvRef:this.fgCvRef, fgClick:this.fgClick, sbCvRef:this.sbCvRef, sbSkRef:this.sbSkRef, sbLbRef:this.sbLbRef, sbPhRef:this.sbPhRef, sbDown:this.sbDown, sbMove:this.sbMove, sbUp:this.sbUp, sbLeave:this.sbLeave, sbDbl:this.sbDbl, playGo:this.playGo, sdCvRef:this.sdCvRef, sdOver:this.sdOver, sdOut:this.sdOut, sdPhRef:this.sdPhRef, sdDbRef:this.sdDbRef, sdDown:this.sdDown, sdDbl:this.sdDbl, sdHearGo:this.sdHearGo, pvCvRef:this.pvCvRef, olCvRef:this.olCvRef, olChip:this.olChip, olClick:this.olClick, folGo:this.folGo, folStop:this.folStop, folMatte:this.folMatte, folDrop:this.folDrop, folFix:this.folFix, folSeg:this.folSeg, folRemove:this.folRemove,
       grid42:true,
       boxOn:!!st.box && (st.box.w + st.box.h > 6), box:st.box || base.box,
       undoN:st.undo.length, redoN:st.redo.length, undoC:st.undo.length ? '#EFECE6' : '#6E6A64', redoC:st.redo.length ? '#EFECE6' : '#6E6A64',
