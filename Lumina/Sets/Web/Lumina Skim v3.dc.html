@@ -2784,17 +2784,27 @@ class Component extends DCLogic {
     const run = this.runAt(c, t); if (!run) return;
     R.forEach(x => { x.s = false; }); R.push({a:run.from, b:run.to, s:true}); this.rngSet(c, R); this.sbSeek(c, run.from);
   };
-  // J and L: L plays, and again plays faster (2×, 4×, 8×); J slows back down, then pauses, then steps back a second.
-  jl(d) {
-    const v = this.vidEl, c = this.byId && this.byId[this.state.cur]; if (!v || !c) return;
-    if (d > 0) { if (!this.playing) { this.jlR = 1; this.vidPlay(); } else this.jlR = Math.min(8, (this.jlR || 1) * 2); }
-    else if (this.playing && (this.jlR || 1) > 1) this.jlR = this.jlR / 2;
-    else if (this.playing) { this.vidPause(); this.jlR = 1; }
-    else this.sbSeek(c, this.curT(c) - 1);
-    try { v.playbackRate = this.jlR || 1; } catch (x) {}
-    this.setState(x => ({tick:(x.tick || 0) + 1}));
+  // To time t in the clip; playing, it goes on playing from there (a jump, not a stop), paused it stays paused.
+  vidTo(c, t) {
+    if (!c || !c.dur) return; t = Math.max(0, Math.min(c.dur - 0.04, t)); const v = this.vidEl;
+    if (!this.playing || !v || this.vidFor !== c.id) return this.sbSeek(c, t);
+    try { v.currentTime = t; } catch (x) {} this.vidNow = t; this.vidWant = t; this.sbHead(); this.setState({fx:Component.fxAt(t, c.dur), hv:null});
   }
-  // The Viewer's own keys for time: ⇧← ⇧→ one frame, J L, I O (⌥I ⌥O clear a side, ⌥X the range). S is the outlines.
+  // J and L, as on YouTube: J 5 s back, L 5 s on (on its release, so a hold is told from a tap). L held plays at 2× while
+  // held and goes back to how it was on release: the speed it had, and paused if it was paused.
+  static JL = {step:5, fast:2, hold:230};
+  lDown(c) {
+    clearTimeout(this.lT); this.lHold = {c, fast:false, was:this.playing};
+    this.lT = setTimeout(() => { const h = this.lHold, v = this.vidEl; if (!h || !v) return; h.fast = true; try { v.playbackRate = Component.JL.fast; } catch (x) {} if (!this.playing) this.vidPlay(); this.setState(x => ({tick:(x.tick || 0) + 1})); }, Component.JL.hold);
+  }
+  lUp() {
+    clearTimeout(this.lT); const h = this.lHold; this.lHold = null; if (!h) return;
+    if (!h.fast) return this.vidTo(h.c, this.curT(h.c) + Component.JL.step);
+    const v = this.vidEl; try { if (v) v.playbackRate = this.vRate || 1; } catch (x) {}
+    if (!h.was && this.playing) this.vidPause(); this.setState(x => ({tick:(x.tick || 0) + 1}));
+  }
+  // The Viewer's own keys for time: Space plays and pauses, ⇧← ⇧→ one frame, J L 5 s (L held 2×), 0–9 to 0–90 %,
+  // I O (⌥I ⌥O clear a side, ⌥X the range). S is the outlines.
   sbKeys(e) {
     const st = this.state, c = this.byId && this.byId[st.cur], t = e.target;
     if (st.lv !== 2 || st.step !== 'skim' || !c || !c.dur || st.held || (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable))) return false;
@@ -2810,8 +2820,9 @@ class Component extends DCLogic {
     if (e.shiftKey) return false;
     if (code === 'KeyI') { e.preventDefault(); this.rngIn(c, this.rngT(c)); return true; }
     if (code === 'KeyO') { e.preventDefault(); this.rngOut(c, this.rngT(c)); return true; }
-    if (code === 'KeyJ') { e.preventDefault(); this.jl(-1); return true; }
-    if (code === 'KeyL') { e.preventDefault(); this.jl(1); return true; }
+    if (code === 'KeyJ') { e.preventDefault(); this.vidTo(c, this.curT(c) - Component.JL.step); return true; }
+    if (code === 'KeyL') { e.preventDefault(); this.lDown(c); return true; }
+    if (/^Digit[0-9]$/.test(code)) { e.preventDefault(); this.vidTo(c, +code.slice(5) / 10 * c.dur); return true; }
     return false;
   }
   // The Reel (2026-12-02): the ranges picked in the Viewer, every clip's that isn't cut, as one cut in the order they
@@ -3884,7 +3895,7 @@ class Component extends DCLogic {
     this.flash((side === 'a' ? 'In' : 'Out') + ' · ' + Component.trTime(s.a, 0.1) + ' to ' + Component.trTime(s.b, 0.1) + ' · space plays it round', 2000);
   }
   trSelClear() { if (!this.trSel) return false; this.trSel = null; this.trPaint(); this.rlUi(); return true; }
-  // J and L as in the Viewer: L plays, then 2× 4× 8×; J halves, then stops, then steps back a second
+  // J and L on the Reel: L plays, then 2× 4× 8×; J halves, then stops, then steps back a second (the Viewer's are YouTube's)
   rlJL(d) {
     if (d > 0) { if (!this.rlPlaying) { this.rlRate = 1; this.rlPlay(); } else this.rlRate = Math.min(8, (this.rlRate || 1) * 2); }
     else if (this.rlPlaying && (this.rlRate || 1) > 1) this.rlRate = this.rlRate / 2;
@@ -5236,8 +5247,8 @@ class Component extends DCLogic {
   static clipAt(flat, cur, d) { const i = flat.indexOf(cur); return i < 0 ? null : flat[i + d] || null; }
   // Preview is the Viewer on the clip under the cursor. Hold Space to look and let go to come back; a tap (under
   // 230 ms, as a quick mark) keeps it open, and the next Space closes it, back where it was opened from.
-  // Space, as the wireframe has it: a tap opens the Viewer and a tap closes it; held, it plays the clip while it is held
-  // (from the grid, letting go goes back to the grid, as before). The hold is told from the tap after 230 ms.
+  // Space: from the grid a tap opens the Viewer; held, it plays the clip while it is held and letting go goes back to the
+  // grid. In the Viewer Space plays and pauses (2026-12-06, the owner's: as on YouTube). The hold is told after 230 ms.
   spaceHoldArm() {
     clearTimeout(this.spT); this.spPlayed = false;
     // Kept playing while held: the Viewer may swap its video in the first moments (a new element starts paused).
@@ -5247,7 +5258,7 @@ class Component extends DCLogic {
   spaceDown(e) {
     const st = this.state; if (!this.d.clips.length) return;
     this.spHeld = true;
-    if (st.lv >= 2) { this.spIn = {at:e.timeStamp}; return this.spaceHoldArm(); }
+    if (st.lv >= 2) { this.spIn = null; if (st.step === 'skim') this.vidToggle(); return; }   // the Viewer: play / pause
     let cur = st.cur;
     if (!st.cv && st.lv === 0) { const first = this.firstVis(st.gi); cur = this.gOf[st.cur] === st.gi ? st.cur : first; }
     if (!cur || !this.byId[cur]) return;
@@ -5412,7 +5423,6 @@ class Component extends DCLogic {
       case 'v': case 'V': return this.pvToggle();
       // S (shapes, 2026-12-04: O is the out point): a tap turns the outlines on or off, as the Outlines button does.
       case 's': if (e.altKey || e.shiftKey || e.repeat) return; e.preventDefault(); return this.olToggle();
-      case 'l': case 'L': if (e.altKey || e.repeat || st.lv < 2 || st.step !== 'skim') return; e.preventDefault(); return this.vidToggle();
       case 'z': case 'Z': return this.zoomKey();
       case '-': case '_': if (this.cvGrid()) return this.cvZoom(-1); if (k === '_') return; return this.gapsSet(st.nCut - 1);
       case '=': case '+': if (this.cvGrid()) return this.cvZoom(1); return this.gapsSet(st.nCut + 1);
@@ -5424,6 +5434,7 @@ class Component extends DCLogic {
     // A button a click left focused would take the Space on its release (a click); the preview has it instead.
     if (k === ' ') { if (!(this.isCtl(e.target) && this.tabFocus)) e.preventDefault(); return this.spaceUp(e); }
     if ((e.code === 'KeyE' || k === 'e') && this.evS) return this.evUp();
+    if (e.code === 'KeyL' && this.lHold) return this.lUp();
     if (this.mk[k] && st.held === this.mk[k]) { const quick = !this.heldTapped && !this.boxS && e.timeStamp - this.heldAt < 230; const m = st.held; this.setState({held:null}); if (quick) this.quick(m); }
   }
   pt(e) { const r = this.sc.getBoundingClientRect(); return {x:e.clientX - r.left + this.sc.scrollLeft, y:e.clientY - r.top + this.sc.scrollTop}; }
@@ -5604,7 +5615,17 @@ class Component extends DCLogic {
   // scrub, click or other clip pauses it where it is; at the end it stops on the last frame.
   vidShown() { return this.playing && this.vidNow != null ? this.vidNow : this.vidWant || 0; }
   static fxAt(t, dur) { return Math.max(-0.5, Math.min(7.5, t / dur * 8 - 0.5)); }
-  vidToggle() { return this.playing ? this.vidPause() : this.vidPlay(); }
+  // Play asked for before the clip's video can play (just opened, or a new clip) plays as soon as it can, for 3 s;
+  // asked again in the meantime, it is taken back.
+  vidToggle() {
+    if (this.playing) return this.vidPause();
+    const id = this.state.cur; if (this.playSoon === id) { clearTimeout(this.playSoonT); this.playSoon = null; return; }
+    this.vidPlay(); if (this.playing) return;
+    clearTimeout(this.playSoonT); this.playSoon = id; const t0 = Date.now();
+    const again = () => { if (this.playSoon !== id || this.state.cur !== id || this.state.lv < 2) { this.playSoon = null; return; }
+      this.vidPlay(); if (this.playing || Date.now() - t0 > 3000) { this.playSoon = null; return; } this.playSoonT = setTimeout(again, 50); };
+    this.playSoonT = setTimeout(again, 50);
+  }
   vidPlay() {
     const v = this.vidEl, st = this.state, c = this.byId && this.byId[st.cur]; if (!v || !c || !c.dur || st.lv < 2 || st.step !== 'skim' || this.vidFor !== c.id || v.readyState < 2) return;
     clearTimeout(this.prAutoT); if (v.currentTime >= c.dur - 0.08) { this.vidWant = 0; v.currentTime = 0; }   // from the end: again from the start (the seek handler holds vidWant)
@@ -5619,8 +5640,8 @@ class Component extends DCLogic {
     Promise.resolve(v.play()).then(() => { next(); this.setState(x => ({tick:(x.tick || 0) + 1})); }, () => { this.playing = false; this.setState(x => ({tick:(x.tick || 0) + 1})); });
   }
   vidPause() {
-    const v = this.vidEl, c = this.byId && this.byId[this.state.cur]; const was = this.playing; this.playing = false; if (!v) return;
-    try { v.pause(); v.playbackRate = 1; } catch (x) {} this.jlR = 1;
+    const v = this.vidEl, c = this.byId && this.byId[this.state.cur]; const was = this.playing; this.playing = false; clearTimeout(this.playSoonT); this.playSoon = null; if (!v) return;
+    try { v.pause(); v.playbackRate = this.vRate || 1; } catch (x) {}
     if (was && c && c.dur && this.vidFor === c.id) { this.vidWant = v.currentTime; this.vidNow = null; this.setState({fx:Component.fxAt(v.currentTime, c.dur), hv:null}, () => { this.olPainted = null; this.olPaint(); this.fgPaint(); }); }
   }
   playGo = () => this.vidToggle();
@@ -5652,6 +5673,8 @@ class Component extends DCLogic {
   vidCheck(err) {
     const v = this.vidEl, c = this.vidFor && this.byId ? this.byId[this.vidFor] : null; clearTimeout(this.vidT); this.vidT = 0; if (!v || !c || this.vidWant == null || this.vidOff === c.id) return;
     if (document.hidden && !err) return;   // a hidden tab pauses its video; the return to it asks again
+    // playing is an answer: its time moves on from the last seek, and a fresh <video> here stopped the play (2026-12-06)
+    if (!err && this.playing && !v.paused && !v.error) { this.vidTry = 0; this.vidAsk = 0; return; }
     const r = Component.seekVerdict({err:!!err || !!v.error, rs:v.readyState, seeking:v.seeking, ct:v.currentTime, want:this.vidWant, ms:performance.now() - (this.vidAsk || 0), tries:this.vidTry || 0});
     if (r === 'ok') { this.vidTry = 0; this.vidAsk = 0; return; } if (r === 'wait') { this.vidT = setTimeout(() => this.vidCheck(), 500); return; }
     // the sampled frames underneath follow the pointer while the file is opened again, or for good
@@ -10447,10 +10470,10 @@ void main() {
     }
     const fi = Math.round(st.fx);
     if (st.lv === 2) {
-      add('← →', (prev || next) && 'clips'); add('K M C', 'mark on / off'); add('⇧← ⇧→', 'frame'); add('J L', 'slower · play / faster'); add('I O', 'in · out'); add('⌥X', 'clear range'); add('S', 'outlines'); add('G', 'compare films'); add('⇧C', 'cut clips'); add('⇧R', 'Rec.709 ' + (st.pv ? 'off' : 'on')); add('Z', st.zc > 1.01 ? 'fit' : 'zoom'); add('⏎ esc 2×click', 'back to the grid'); add('⌘⌫', 'not in this shoot');
+      add('← →', (prev || next) && 'clips'); add('K M C', 'mark on / off'); add('⇧← ⇧→', 'frame'); add('space', this.playing ? 'pause' : 'play'); add('J L', '5 s back · on, hold L 2×'); add('0–9', '0–90 %'); add('I O', 'in · out'); add('⌥X', 'clear range'); add('S', 'outlines'); add('G', 'compare films'); add('⇧C', 'cut clips'); add('⇧R', 'Rec.709 ' + (st.pv ? 'off' : 'on')); add('Z', st.zc > 1.01 ? 'fit' : 'zoom'); add('⏎ esc 2×click', 'back to the grid'); add('⌘⌫', 'not in this shoot');
       return {lead:'Viewer · ' + nm(st.cur), list:out};
     }
-    add('↑', 'Viewer · ' + nm(st.cur)); add('←', fi > 0 && 'frame ' + fi); add('→', fi < 7 && 'frame ' + (fi + 2)); add('⇧ arrows', 'pan'); add('K M C', 'mark ' + nm(st.cur)); add('L', this.playing ? 'pause' : 'play');
+    add('↑', 'Viewer · ' + nm(st.cur)); add('←', fi > 0 && 'frame ' + fi); add('→', fi < 7 && 'frame ' + (fi + 2)); add('⇧ arrows', 'pan'); add('K M C', 'mark ' + nm(st.cur)); add('space', this.playing ? 'pause' : 'play');
     return {lead:'Frame ' + (fi + 1) + ' · ' + nm(st.cur), list:out};
   }
   extraVals(markN, markB, und) {
