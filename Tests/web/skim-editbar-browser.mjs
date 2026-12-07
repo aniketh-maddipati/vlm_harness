@@ -41,6 +41,16 @@ const lit = async () => ((await tabs()).find(t => t.on) || {}).t, viewer = () =>
 const tab = async name => { await p.evaluate(n => [...document.querySelectorAll('[data-lumina="steps"] [role=tab]')].find(t => t.innerText.trim() === n).click(), name); await wait(500); };
 const box = sel => p.evaluate(s => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(); return {x:r.x, y:r.y, w:r.width, h:r.height}; }, sel);
 
+// 0. the status line takes no room in the Viewer (LOCAL-CHANGES 336): while it is on, and once it has gone, the picture and
+// the sliders sit where they sat (it was a 56 px row; a drag started as it left landed one slider down)
+{ const at = () => p.evaluate(() => { const y = s => { const e = document.querySelector(s); return e ? Math.round(e.getBoundingClientRect().y) : null; }, bar = document.querySelector('div[data-lumina="skim-bar"][data-busy="true"]'), chip = bar && bar.firstElementChild.getBoundingClientRect();
+    return {bar:bar ? [Math.round(bar.getBoundingClientRect().height), bar.innerText.replace(/\s+/g, ' ').trim()] : null, chip:chip ? [Math.round(chip.width), Math.round(chip.height)] : null, pic:y('[data-lumina="viewer-preview"]'), ev:y('[data-slider="ev"]'), head:y('[data-lumina="info-head"]')}; });
+  await p.keyboard.press('Enter'); await wait(700); const A = await at();
+  ok(!!A.bar && A.bar[0] === 0 && !!A.chip && A.chip[0] > 60 && A.chip[1] === 40 && A.pic != null && A.ev != null, 'the Viewer opens with the "ready" line on, as a chip that takes no room: ' + JSON.stringify(A.bar) + ' ' + JSON.stringify(A.chip));
+  for (let k = 0; k < 48 && (await at()).bar; k++) await wait(250); const B = await at();
+  ok(!B.bar && A.pic === B.pic && A.ev === B.ev && A.head === B.head, 'it goes and nothing moves: picture ' + A.pic + ' → ' + B.pic + ', Exposure ' + A.ev + ' → ' + B.ev + ', the name ' + A.head + ' → ' + B.head);
+  await p.keyboard.press('Escape'); await wait(500); }
+
 // 1. the step row
 { const T0 = await tabs();
   ok(T0.map(t => t.t).join(' ') === 'Import Sort Edit Reel Export' && T0.map(t => t.k).join(' ') === '⌘1 ⌘2 ⏎ ⌘3 ⌘4', 'the step row: ' + T0.map(t => t.t + ' ' + t.k).join(' · '));

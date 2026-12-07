@@ -59,9 +59,6 @@ for (let k = 0; k < 60; k++) { await p.waitForTimeout(500); if (await p.evaluate
 await p.waitForTimeout(800);
 for (let k = 0; k < 4 && !(await p.$('[data-lumina="viewer-top"]')); k++) { await p.keyboard.press('Enter'); await p.waitForTimeout(600); }
 await p.waitForTimeout(1200);
-// the "N clips ready" line under the top bar goes a few seconds after the read, and the Viewer moves up 56 px when it does
-// (a drag on Saturation then lands on Vibrance): wait it out (bounded: 40 looks), so no drag starts on a rail about to move
-for (let k = 0; k < 40 && await p.$('div[data-lumina="skim-bar"][data-busy="true"]'); k++) await p.waitForTimeout(250);
 
 const say = () => p.evaluate(() => document.querySelector('[data-lumina="look-say"]')?.innerText || '');
 const val = k => p.evaluate(k => document.querySelector('[data-slider="' + k + '"] [data-lumina="slider-value"]')?.innerText.replace(/\s+/g, ' ').trim(), k);
