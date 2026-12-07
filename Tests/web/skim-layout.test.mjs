@@ -173,16 +173,20 @@ test('Viewer: neighbours are shown only at a useful size, and never wider than h
 test('Viewer in a narrow window: the facts go under the picture when that makes it a quarter wider', () => {
   const pic = (vw, vh) => rowFit(3, ...room(vw, vh)).wc;
   // narrow and tall: under it, and the picture has the window's width (it was 360 wide beside the facts)
-  assert.equal(viewPlan(720, 900).stack, true); assert.equal(viewPlan(720, 900).cols, 'minmax(0,1fr)'); assert.equal(pic(720, 900), 688);
+  assert.equal(viewPlan(720, 900).stack, true); assert.equal(viewPlan(720, 900).cols, 'minmax(0,1fr)'); assert.equal(pic(720, 900), 680);   // 720 less the 20 px gutter each side
   assert.equal(viewPlan(800, 1000).stack, true); assert.ok(pic(800, 1000) >= 760);
   // wide enough, or too short for it to help: beside it, as before
   for (const [vw, vh] of [[1024, 640], [1180, 760], [1280, 800], [1440, 900], [1920, 1080], [2560, 1440], [800, 600]]) { assert.equal(viewPlan(vw, vh).stack, false, vw + 'x' + vh); assert.equal(viewPlan(vw, vh).cols, 'minmax(0,1fr) minmax(240px,300px)'); }
   assert.equal(pic(800, 600), 391, 'a short window is limited by its height either way');
   assert.equal(pic(1440, 900), 924, 'full size: no neighbour takes width from it');
+  // the rail's share grows with the window (300 px up to 1000 wide, 440 from 1467): where the width is what limits the
+  // picture, it gives that strip to the sliders. One gutter (2026-12-06): 20 px at each edge and between picture and rail
+  assert.equal(viewPlan(1440, 964).W, 1440 - 2 * 20 - 20 - 432, '1440: the rail takes 432'); assert.equal(pic(1440, 964), 948, 'the Viewer at 1440 × 900 (the page adds the dock\'s 64): 948 wide, it was 1038');
+  assert.equal(viewPlan(1024, 640).W, 1024 - 2 * 20 - 20 - 307, '1024: 307'); assert.equal(viewPlan(900, 640).W, 900 - 2 * 20 - 20 - 300, '900: 300, the least');
   // under the picture, 100 px of height are kept for the name and the mark buttons
   assert.equal(viewPlan(720, 900).H, 900 - 480); assert.equal(viewPlan(1440, 900).H, 900 - 380);
   // never smaller than it would be beside the facts
-  for (let vw = 640; vw <= 1600; vw += 20) for (const vh of [600, 800, 900, 1100]) { const p = viewPlan(vw, vh), padX = Math.min(40, Math.max(16, vw * 0.022)); const side = Math.min(Math.max(280, vw - 2 * padX - 328), Math.max(160, vh - 380) * 16 / 9); assert.ok(Math.min(p.W, Math.max(160, p.H) * 16 / 9) >= side - 0.01, vw + 'x' + vh); }
+  for (let vw = 640; vw <= 1600; vw += 20) for (const vh of [600, 800, 900, 1100]) { const p = viewPlan(vw, vh), padX = 20; const rail = Math.round(Math.max(300, Math.min(440, vw * 0.3))), side = Math.min(Math.max(280, vw - 2 * padX - 20 - rail), Math.max(160, vh - 380) * 16 / 9); assert.ok(Math.min(p.W, Math.max(160, p.H) * 16 / 9) >= side - 0.01, vw + 'x' + vh); }
   assert.match(pageSrc, /data-screen-label="Clip" style="[^"]*grid-template-columns:\{\{ lv2Cols \}\};(?:grid-template-rows:\{\{ lv2Rows \}\};)?align-content:start;/);
   // the three levels and mvp: the plan alone; the one grid (video/skim-condensed): the phone layout at 640 and under,
   // the plan above it with the dock's height taken from the picture's room
@@ -192,7 +196,8 @@ test('Viewer in a narrow window: the facts go under the picture when that makes 
 
 test('Viewer beside the info: the info column starts where the picture ends, and the mark buttons sit over it', () => {
   assert.match(pageSrc, /if \(side\) vals\.lv2Cols = fit\.wc \+ 'px minmax\(240px,1fr\)';/);
-  assert.match(pageSrc, /side \? \{lv2Rows:'auto minmax\(0,1fr\)', topCol:'2', picRow:'1 \/ span 2', infoCol:'2', infoRow:'2'\}/);
+  // (the minimal page has no wells over the info: there the info starts level with the picture, row 1)
+  assert.match(pageSrc, /side \? \{lv2Rows:'auto minmax\(0,1fr\)', topCol:'2', picRow:'1 \/ span 2', infoCol:'2', infoRow:mini \? '1 \/ span 2' : '2'\}/);
   assert.match(pageSrc, /data-lumina="viewer-top" style="grid-column:\{\{ topCol \}\};grid-row:1;/);
   for (const g of ["'look', 'Picture'", "'file', 'File'", "'where', 'Where'"]) assert.ok(pageSrc.includes(g), g);
 });

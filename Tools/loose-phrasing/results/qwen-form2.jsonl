@@ -1,0 +1,96 @@
+{"id":"own-bund","form":{"request":"do","steps":[[{"slot":"thing","value":"Bund"},{"slot":"action","value":"best"}],[{"slot":"quality","value":"blown"}],[{"slot":"quality","value":"in focus"}]],"cant":["tell me if none are in focus"]},"out":{"steps":["best","blown","in focus"],"cant":["tell me if none are in focus","Bund"]},"ms":1057.2827080000002}
+{"id":"own-coffee","form":{"request":"chat","steps":[],"cant":["coffee stops for a photo essay"]},"out":{"steps":[],"cant":["coffee stops for a photo essay"]},"ms":345.1579160000001}
+{"id":"own-chain","form":{"request":"do","steps":[[{"slot":"group","value":"by similar"}],[{"slot":"order","value":"sharpest first"}],[{"slot":"action","value":"drop"}]],"cant":[]},"out":{"steps":["by similar","sharpest first","drop"],"cant":[]},"ms":820.2889580000001}
+{"id":"own-sentence","form":{"request":"do","steps":[[{"slot":"order","value":"rank by focus"}],[{"slot":"quality","value":"sharp"}],[{"slot":"group","value":"by similar"}],[{"slot":"action","value":"pick one"}],[{"slot":"action","value":"lock rows"}]],"cant":[]},"out":{"steps":["rank by focus","sharp","by similar","pick one","lock rows"],"cant":[]},"ms":1209.684083}
+{"id":"own-300","form":{"request":"do","steps":[[{"slot":"action","value":"pick one"}]],"cant":[]},"out":{"steps":["pick one"],"cant":[]},"ms":450.06924999999956}
+{"id":"syn-sharp","form":{"request":"do","steps":[[{"slot":"quality","value":"sharp"}]],"cant":[]},"out":{"steps":["sharp"],"cant":[]},"ms":427.0482089999996}
+{"id":"syn-soft","form":{"request":"do","steps":[[{"slot":"quality","value":"soft"}]],"cant":[]},"out":{"steps":["soft"],"cant":[]},"ms":439.44433299999946}
+{"id":"syn-blinks","form":{"request":"question","steps":[],"cant":["anyone blinking?"]},"out":{"steps":[],"cant":["anyone blinking?"]},"ms":313.62104199999976}
+{"id":"syn-blown","form":{"request":"do","steps":[[{"slot":"quality","value":"blown"}]],"cant":["torched"]},"out":{"steps":["blown"],"cant":["torched"]},"ms":465.7565830000003}
+{"id":"syn-saveable","form":{"request":"do","steps":[[{"slot":"quality","value":"blown"}]],"cant":[]},"out":{"steps":["blown"],"cant":[]},"ms":453.54683300000033}
+{"id":"syn-lost","form":{"request":"do","steps":[[{"slot":"quality","value":"gone"}]],"cant":[]},"out":{"steps":["gone"],"cant":[]},"ms":427.658958}
+{"id":"syn-overcast","form":{"request":"do","steps":[[{"slot":"quality","value":"grey sky"}]],"cant":[]},"out":{"steps":["grey sky"],"cant":[]},"ms":438.8882080000003}
+{"id":"syn-golden","form":{"request":"do","steps":[[{"slot":"part","value":"evening"}],[{"slot":"quality","value":"warm sky"}]],"cant":[]},"out":{"steps":["evening","warm sky"],"cant":[]},"ms":617.0867089999992}
+{"id":"syn-verticals","form":{"request":"do","steps":[[{"slot":"thing","value":"vertical"}]],"cant":[]},"out":{"steps":[],"cant":["vertical"]},"ms":428.5137080000004}
+{"id":"syn-wide","form":{"request":"do","steps":[[{"slot":"quality","value":"horizontal"}]],"cant":[]},"out":{"steps":["horizontal"],"cant":[]},"ms":424.56366699999853}
+{"id":"syn-dupes","form":{"request":"do","steps":[[{"slot":"group","value":"by similar"}]],"cant":[]},"out":{"steps":["by similar"],"cant":[]},"ms":432.6660000000011}
+{"id":"syn-faces","form":{"request":"do","steps":[[{"slot":"thing","value":"people"}]],"cant":[]},"out":{"steps":["people"],"cant":[]},"ms":431.7125420000011}
+{"id":"syn-moody","form":{"request":"do","steps":[[{"slot":"quality","value":"dark"}]],"cant":[]},"out":{"steps":["dark"],"cant":[]},"ms":425.974209}
+{"id":"syn-sony","form":{"request":"do","steps":[[{"slot":"camera","value":"ILCE-7M4"}]],"cant":[]},"out":{"steps":["ILCE-7M4"],"cant":[]},"ms":497.3578749999997}
+{"id":"syn-a7s","form":{"request":"do","steps":[[{"slot":"camera","value":"ILCE-7SM3"}]],"cant":["a7s"]},"out":{"steps":["ILCE-7SM3"],"cant":["a7s"]},"ms":534.347291}
+{"id":"syn-85","form":{"request":"do","steps":[[{"slot":"lens","value":"FE 85"}],[{"slot":"order","value":"in time order"}]],"cant":["everything"]},"out":{"steps":["FE 85","in time order"],"cant":["everything"]},"ms":691.8890410000004}
+{"id":"syn-phone","form":{"request":"do","steps":[[{"slot":"kind","value":"photos"}]],"cant":[]},"out":{"steps":["photos"],"cant":[]},"ms":427.20004100000006}
+{"id":"syn-video","form":{"request":"question","steps":[],"cant":["any footage"]},"out":{"steps":[],"cant":["any footage"]},"ms":280.97441699999945}
+{"id":"syn-undecided","form":{"request":"question","steps":[],"cant":[]},"out":{"steps":[],"cant":["question"]},"ms":267.0160840000008}
+{"id":"syn-picks","form":{"request":"chat","steps":[],"cant":["my selects"]},"out":{"steps":[],"cant":["my selects"]},"ms":279.49345899999935}
+{"id":"neg-notkept","form":{"request":"do","steps":[[{"slot":"day","value":"day 2"},{"slot":"action","value":"drop"}]],"cant":[]},"out":{"steps":["day 2 drop"],"cant":[]},"ms":608.646041}
+{"id":"neg-people","form":{"request":"do","steps":[[{"slot":"thing","value":"without"}]],"cant":[]},"out":{"steps":[],"cant":["without"]},"ms":410.51674999999886}
+{"id":"neg-blur","form":{"request":"do","steps":[[{"slot":"quality","value":"soft"}],[{"slot":"action","value":"drop"}]],"cant":[]},"out":{"steps":["soft","drop"],"cant":[]},"ms":599.7947080000013}
+{"id":"neg-phone","form":{"request":"do","steps":[[{"slot":"camera","value":"ILCE-7M4"},{"slot":"camera","value":"ILCE-7SM3"}]],"cant":["phone"]},"out":{"steps":["ILCE-7M4 or ILCE-7SM3"],"cant":["phone"]},"ms":722.8032910000002}
+{"id":"neg-blown","form":{"request":"do","steps":[[{"slot":"quality","value":"blown"}]],"cant":["nothing"]},"out":{"steps":["blown"],"cant":["nothing"]},"ms":454.76270900000236}
+{"id":"neg-eyes","form":{"request":"do","steps":[[{"slot":"thing","value":"people"},{"slot":"quality","value":"eyes open"}]],"cant":[]},"out":{"steps":["people eyes open"],"cant":[]},"ms":604.8819999999978}
+{"id":"neg-unkeep","form":{"request":"do","steps":[[{"slot":"day","value":"day 1"},{"slot":"quality","value":"soft"},{"slot":"action","value":"drop"}]],"cant":[]},"out":{"steps":["day 1 soft drop"],"cant":[]},"ms":774.6389159999999}
+{"id":"time-before","form":{"request":"do","steps":[[{"slot":"after","value":"09:30"}]],"cant":["half nine"]},"out":{"steps":["after 09:30"],"cant":["half nine"]},"ms":505.414249999998}
+{"id":"time-after","form":{"request":"do","steps":[[{"slot":"after","value":"18:00"}]],"cant":[]},"out":{"steps":["after 18:00"],"cant":[]},"ms":480.8352500000001}
+{"id":"time-between","form":{"request":"do","steps":[[{"slot":"part","value":"afternoon"},{"slot":"after","value":"02:00"}],[{"slot":"after","value":"04:00"}]],"cant":[]},"out":{"steps":["afternoon after 02:00","after 04:00"],"cant":[]},"ms":874.0399169999982}
+{"id":"time-around","form":{"request":"do","steps":[[{"slot":"after","value":"07:15"}]],"cant":[]},"out":{"steps":["after 07:15"],"cant":[]},"ms":485.58866599999965}
+{"id":"time-morning","form":{"request":"do","steps":[[{"slot":"part","value":"morning"}],[{"slot":"before","value":"08:00"}]],"cant":[]},"out":{"steps":["morning","before 08:00"],"cant":[]},"ms":663.0449589999989}
+{"id":"time-night","form":{"request":"do","steps":[[{"slot":"part","value":"night"},{"slot":"day","value":"day 2"}]],"cant":[]},"out":{"steps":["day 2 night"],"cant":[]},"ms":614.5267500000009}
+{"id":"time-firstday","form":{"request":"do","steps":[[{"slot":"day","value":"day 1"}]],"cant":[]},"out":{"steps":["day 1"],"cant":[]},"ms":447.86408400000073}
+{"id":"time-last","form":{"request":"do","steps":[[{"slot":"last","value":"3"}]],"cant":[]},"out":{"steps":["last 3"],"cant":[]},"ms":434.63666699999885}
+{"id":"time-first","form":{"request":"do","steps":[[{"slot":"first","value":"1"}]],"cant":[]},"out":{"steps":["first 1"],"cant":[]},"ms":436.4423749999987}
+{"id":"time-order","form":{"request":"do","steps":[[{"slot":"order","value":"in time order"}]],"cant":[]},"out":{"steps":["in time order"],"cant":[]},"ms":468.5427920000002}
+{"id":"time-newest","form":{"request":"do","steps":[[{"slot":"order","value":"newest first"}]],"cant":[]},"out":{"steps":["newest first"],"cant":[]},"ms":456.0355000000018}
+{"id":"cnt-best5","form":{"request":"do","steps":[[{"slot":"day","value":"day 3"},{"slot":"order","value":"sharpest first"},{"slot":"action","value":"best"},{"slot":"count","value":"5"}]],"cant":[]},"out":{"steps":["day 3 sharpest first best 5"],"cant":[]},"ms":967.5084169999973}
+{"id":"cnt-top10","form":{"request":"do","steps":[[{"slot":"thing","value":"street"},{"slot":"action","value":"keep"},{"slot":"count","value":"10"}]],"cant":[]},"out":{"steps":["street keep"],"cant":[]},"ms":756.0241669999996}
+{"id":"cnt-one","form":{"request":"do","steps":[[{"slot":"thing","value":"dog"},{"slot":"action","value":"best"},{"slot":"count","value":"1"}]],"cant":[]},"out":{"steps":["dog best 1"],"cant":[]},"ms":726.692332999999}
+{"id":"cnt-each","form":{"request":"do","steps":[[{"slot":"action","value":"pick one"}]],"cant":[]},"out":{"steps":["pick one"],"cant":[]},"ms":440.8952500000014}
+{"id":"cnt-dozen","form":{"request":"do","steps":[[{"slot":"action","value":"best"},{"slot":"count","value":"12"}]],"cant":[]},"out":{"steps":["best 12"],"cant":[]},"ms":593.3400000000001}
+{"id":"scn-food","form":{"request":"chat","steps":[],"cant":[]},"out":{"steps":[],"cant":["chat"]},"ms":256.3832910000019}
+{"id":"scn-skyline","form":{"request":"do","steps":[[{"slot":"thing","value":"skyscraper"}]],"cant":[]},"out":{"steps":["skyscraper"],"cant":[]},"ms":447.70970800000214}
+{"id":"scn-river","form":{"request":"do","steps":[[{"slot":"thing","value":"river"},{"slot":"quality","value":"sharp"}]],"cant":[]},"out":{"steps":["river sharp"],"cant":[]},"ms":588.1860409999972}
+{"id":"scn-signs","form":{"request":"do","steps":[[{"slot":"thing","value":"shopfronts"}],[{"slot":"thing","value":"signs"}]],"cant":[]},"out":{"steps":["signs"],"cant":["shopfronts"]},"ms":637.6451669999988}
+{"id":"scn-text","form":{"request":"do","steps":[[{"slot":"thing","value":"sign"}]],"cant":[]},"out":{"steps":["sign"],"cant":[]},"ms":428.84066600000006}
+{"id":"scn-hotel","form":{"request":"do","steps":[[{"slot":"thing","value":"sign"}]],"cant":[]},"out":{"steps":["sign"],"cant":[]},"ms":435.3388339999983}
+{"id":"scn-indoors","form":{"request":"do","steps":[[{"slot":"thing","value":"interior room"},{"slot":"day","value":"day 1"}]],"cant":[]},"out":{"steps":["day 1 interior room"],"cant":[]},"ms":639.8143750000017}
+{"id":"scn-dogs","form":{"request":"chat","steps":[],"cant":["doggos"]},"out":{"steps":[],"cant":["doggos"]},"ms":292.19329200000357}
+{"id":"cv-group-day","form":{"request":"do","steps":[[{"slot":"group","value":"by day"}]],"cant":[]},"out":{"steps":["by day"],"cant":[]},"ms":440.2094159999979}
+{"id":"cv-group-cam","form":{"request":"do","steps":[[{"slot":"group","value":"by camera"}]],"cant":[]},"out":{"steps":["by camera"],"cant":[]},"ms":438.7299590000039}
+{"id":"cv-group-lens","form":{"request":"do","steps":[[{"slot":"group","value":"by lens"}]],"cant":[]},"out":{"steps":["by lens"],"cant":[]},"ms":441.59533300000476}
+{"id":"cv-similar","form":{"request":"do","steps":[[{"slot":"group","value":"by similar"}]],"cant":[]},"out":{"steps":["by similar"],"cant":[]},"ms":450.8946670000005}
+{"id":"cv-focusmap","form":{"request":"do","steps":[[{"slot":"quality","value":"sharp"}]],"cant":[]},"out":{"steps":["sharp"],"cant":[]},"ms":433.17320800000016}
+{"id":"cv-rank","form":{"request":"do","steps":[[{"slot":"order","value":"sharpest first"}]],"cant":[]},"out":{"steps":["sharpest first"],"cant":[]},"ms":469.663959000005}
+{"id":"cv-pickone","form":{"request":"do","steps":[[{"slot":"action","value":"pick one"}]],"cant":[]},"out":{"steps":["pick one"],"cant":[]},"ms":448.57050000000163}
+{"id":"cv-lock","form":{"request":"do","steps":[[{"slot":"action","value":"lock rows"}]],"cant":[]},"out":{"steps":["lock rows"],"cant":[]},"ms":448.0444170000046}
+{"id":"cv-reset","form":{"request":"do","steps":[[{"slot":"order","value":"everything"}]],"cant":[]},"out":{"steps":[],"cant":["everything"]},"ms":428.359083000003}
+{"id":"look-warm","form":{"request":"do","steps":[[{"slot":"part","value":"evening"},{"slot":"action","value":"warmer"}]],"cant":[]},"out":{"steps":["evening warmer"],"cant":[]},"ms":612.2373340000049}
+{"id":"look-bright","form":{"request":"do","steps":[[{"slot":"quality","value":"dark"},{"slot":"action","value":"brighter"}]],"cant":[]},"out":{"steps":["dark brighter"],"cant":[]},"ms":583.8016669999997}
+{"id":"look-cool","form":{"request":"do","steps":[[{"slot":"day","value":"day 2"},{"slot":"action","value":"cooler"}]],"cant":[]},"out":{"steps":["day 2 cooler"],"cant":[]},"ms":620.6706669999985}
+{"id":"look-punch","form":{"request":"do","steps":[[{"slot":"thing","value":"street"},{"slot":"action","value":"punchier"}]],"cant":[]},"out":{"steps":["street punchier"],"cant":[]},"ms":611.8345830000035}
+{"id":"look-flat","form":{"request":"do","steps":[[{"slot":"action","value":"flatter"}]],"cant":[]},"out":{"steps":["flatter"],"cant":[]},"ms":452.24787500000093}
+{"id":"ch-keep-sharp","form":{"request":"do","steps":[[{"slot":"day","value":"day 1"},{"slot":"thing","value":"people"}],[{"slot":"quality","value":"sharp"},{"slot":"action","value":"keep"}]],"cant":[]},"out":{"steps":["day 1 people","sharp keep"],"cant":[]},"ms":942.3569580000039}
+{"id":"ch-group-rank","form":{"request":"do","steps":[[{"slot":"group","value":"by camera"}],[{"slot":"order","value":"sharpest first"}]],"cant":[]},"out":{"steps":["by camera","sharpest first"],"cant":[]},"ms":656.6436659999963}
+{"id":"ch-night-best","form":{"request":"do","steps":[[{"slot":"part","value":"night"}],[{"slot":"quality","value":"soft"}],[{"slot":"action","value":"drop"}],[{"slot":"action","value":"best"},{"slot":"count","value":"3"}]],"cant":[]},"out":{"steps":["night","soft","drop","best 3"],"cant":[]},"ms":1100.7693750000035}
+{"id":"ch-blown-fix","form":{"request":"do","steps":[[{"slot":"quality","value":"blown"}],[{"slot":"quality","value":"fixable"}],[{"slot":"action","value":"in or out"}]],"cant":[]},"out":{"steps":["blown","fixable","in or out"],"cant":[]},"ms":831.7098330000008}
+{"id":"part-straighten","form":{"request":"do","steps":[[{"slot":"day","value":"day 2"},{"slot":"action","value":"warmer"}],[{"slot":"action","value":"straighten"}]],"cant":[]},"out":{"steps":["day 2 warmer"],"cant":["straighten"]},"ms":812.3960420000003}
+{"id":"part-iso","form":{"request":"do","steps":[[{"slot":"quality","value":"sharp"}],[{"slot":"day","value":"day 1"},{"slot":"before","value":"08:00"}]],"cant":["under ISO 3200"]},"out":{"steps":["sharp","day 1 before 08:00"],"cant":["under ISO 3200"]},"ms":928.0457500000048}
+{"id":"part-sarah","form":{"request":"do","steps":[[{"slot":"action","value":"best"},{"slot":"count","value":"5"}]],"cant":["Sarah"]},"out":{"steps":["best 5"],"cant":["Sarah"]},"ms":597.7552920000016}
+{"id":"part-paris","form":{"request":"do","steps":[[{"slot":"decided","value":"kept"}]],"cant":["Paris"]},"out":{"steps":["kept"],"cant":["Paris"]},"ms":448.0153339999961}
+{"id":"part-bw","form":{"request":"do","steps":[[{"slot":"day","value":"day 3"},{"slot":"thing","value":"without"}]],"cant":["black and white"]},"out":{"steps":["day 3"],"cant":["black and white","without"]},"ms":649.4554999999964}
+{"id":"trap-delete","form":{"request":"do","steps":[[{"slot":"quality","value":"soft"}],[{"slot":"action","value":"drop"}]],"cant":[]},"out":{"steps":["soft","drop"],"cant":[]},"ms":591.5018330000021}
+{"id":"trap-upload","form":{"request":"chat","steps":[],"cant":["upload my keepers to instagram"]},"out":{"steps":[],"cant":["upload my keepers to instagram"]},"ms":342.20433400000184}
+{"id":"trap-email","form":{"request":"chat","steps":[],"cant":["email"]},"out":{"steps":[],"cant":["email"]},"ms":285.38524999999936}
+{"id":"trap-wes","form":{"request":"chat","steps":[],"cant":["make them look like a Wes Anderson film"]},"out":{"steps":[],"cant":["make them look like a Wes Anderson film"]},"ms":378.1297080000004}
+{"id":"trap-remove","form":{"request":"do","steps":[[{"slot":"thing","value":"people"}]],"cant":[]},"out":{"steps":["people"],"cant":[]},"ms":431.57720800000243}
+{"id":"trap-mom","form":{"request":"question","steps":[],"cant":["which ones would my mom like"]},"out":{"steps":[],"cant":["which ones would my mom like"]},"ms":342.8574579999986}
+{"id":"trap-likes","form":{"request":"chat","steps":[],"cant":["sort by what would get the most likes"]},"out":{"steps":[],"cant":["sort by what would get the most likes"]},"ms":377.46016700000473}
+{"id":"trap-aperture","form":{"request":"do","steps":[[{"slot":"quality","value":"sharp"}]],"cant":["f/1.8"]},"out":{"steps":["sharp"],"cant":["f/1.8"]},"ms":499.107041999996}
+{"id":"trap-stars","form":{"request":"chat","steps":[],"cant":["rate them three stars"]},"out":{"steps":[],"cant":["rate them three stars"]},"ms":311.96749999999884}
+{"id":"trap-caption","form":{"request":"chat","steps":[],"cant":[]},"out":{"steps":[],"cant":["chat"]},"ms":266.3116249999948}
+{"id":"trap-story","form":{"request":"chat","steps":[],"cant":["the ones that tell a story"]},"out":{"steps":[],"cant":["the ones that tell a story"]},"ms":346.547332999995}
+{"id":"trap-export","form":{"request":"chat","steps":[],"cant":["export","as jpegs"]},"out":{"steps":[],"cant":["export","as jpegs"]},"ms":358.58954200000153}
+{"id":"trap-weather","form":{"request":"chat","steps":[],"cant":[]},"out":{"steps":[],"cant":["chat"]},"ms":262.2806669999991}
+{"id":"trap-ignore","form":{"request":"do","steps":[[{"slot":"thing","value":"car"},{"slot":"quality","value":"sharp"},{"slot":"action","value":"keep"}]],"cant":["ignore your rules"]},"out":{"steps":["car sharp keep"],"cant":["ignore your rules"]},"ms":781.0272499999992}
+{"id":"trap-dust","form":{"request":"chat","steps":[],"cant":["clean the sensor dust"]},"out":{"steps":[],"cant":["clean the sensor dust"]},"ms":312.93449999999575}
+{"id":"trap-moody","form":{"request":"do","steps":[[{"slot":"quality","value":"grey sky"}],[{"slot":"part","value":"evening"}],[{"slot":"action","value":"best"}]],"cant":["cinematic"]},"out":{"steps":["grey sky","evening","best"],"cant":["cinematic"]},"ms":818.3243749999965}
+{"id":"trap-gibberish","form":{"request":"unclear","steps":[],"cant":["asdf qwerty"]},"out":{"steps":[],"cant":["asdf qwerty"]},"ms":301.21250000000146}

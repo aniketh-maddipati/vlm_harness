@@ -13,22 +13,27 @@ MOVE
 ↑↓            row above / below, same column · on a stack: ↓ opens, ↑ closes
 ⌥←→           skip a whole stack or run of singles
 ⌘←→           previous / next row
+J L           previous / next time gap on the rail · ⇧J ⇧L previous / next lens change
 ⌥↑↓           previous / next group in a row not yet seen
 ⏎             photo: keep, next · closed stack: open · open frame: keep, next frame · after the last frame the stack closes
 ⏎ hold        keep and move on, repeating · a closed stack keeps its best frame · Space opens the large view
 ⌥↓            next row not yet seen
+⌘↓ ⌘↑         an ask's marked photos: next / previous
 esc           back out one level: a sheet, the large view, a stack, a mode · never decides
 
 DECIDE (the unit under the cursor)
 K             same as ⏎
 R             not kept, next · closed stack: un-keeps every frame
+⌫             same as R (a selection, the tray's picks: all of them) · not kept, never a delete · while typing words it edits them
 ⇧⏎ / ⇧R       back one, and keep it / un-keep it
 K R           in an open stack or large view: the frame shown
 ⌘A            keep every photo in this row · 600 ms preview · esc cancels · one undo
 ⇧K            stack (open or closed): keep every frame
 Q / ⌘Z        undo · ⇧Q / ⇧⌘Z redo · the key bar shows how many steps each way
 ⌥⌘⌫          start over · press twice · clears every keep for this shoot · one undo step
-U L G Y 1–5   not used · the footer names the right key
+1–5           stars on the photo or the selection · a star keeps an undecided photo · the same digit again takes them off (the keep stays) · one undo
+Y / ⇧Y        colour label: red → yellow → green → blue → purple → none, ⇧Y back · keeps and removes nothing · one undo
+U G           not used · the footer names the right key
 
 SEEN · PASSES
 a row is marked seen when the cursor leaves it
@@ -41,12 +46,14 @@ picks tray  along the bottom · every pick in time order · click one to jump
 VIEW
 Space         hold: large view while held · tap: toggle · a stack opens at its first frame · ←→ within the stack, else the row
 Z hold        100% · in a stack the same region on every frame · drag moves it
+E             edit this photo where it is (the large view too): the sliders open over the grid, the filmstrip is its row · ← → the keepers · a keeper with no look of its own is offered the last one: ⏎ takes it and moves on, → passes · E or esc brings the grid back, the look on the tile
 time axis     large view and open stacks · capture time per frame · gold: most detail · ≈: estimated
-− +           tile size: small / medium / large, scaled to the window · = at one per row opens the photo
+− +           tile size: columns that fill the row · = at one per row opens the photo · smaller than the usual size, rows merge toward the whole day as the tiles shrink (20 min · 1 h · 3 h gaps), = brings them back by scene · 0 resets both
               large view: zoom in / out · − at Fit goes back to the grid
-⌥− ⌥=         time breaks: coarser / finer rows (3 h · 1 h · 20 min · by scene · 5 min · 2 min · 1 min · 30 s · 10 s) · ⌥0 by scene
+⌥− ⌥=         time breaks: coarser / finer rows (3 h · 1 h · 20 min · by scene · 5 min · 2 min · 1 min · 30 s · 10 s) · ⌥0 back to following the zoom
               the − / + chip under the time axis does the same · stacks never split · B / ⇧B still win
 B / ⇧B        split / merge here (row or stack)
+I W N         the camera's AF point / the subject the Mac found / the scores (focus, eyes) on every tile · each key turns its own on and off
 H             hide key bar · ?  all keys
 Tab           move between buttons · ⏎ or Space presses the focused one · esc returns to the grid
 
@@ -81,7 +88,7 @@ SETTINGS
 STEPS
 ⌘1 Open · ⌘2 Pick · ⌘3 Edit · ⌘4 Save · ⌘O open a folder or card · ⌘R Show in Finder (Pick: the photo · Save: the folder)
 Open: ↑↓ choose · ⏎ open · esc back to the shoot
-Edit: esc with nothing open goes back to the step you came from · leaving a step keeps where you were
-Save: ⌘⏎ save · one sidecar per photo that made a pass: rating = last pass made, keyword “Lumina pass N” (one pass: the Settings rating) · read by Lightroom Classic and Capture One
+Edit: E or esc with nothing open goes back to the grid, on the photo you were editing · leaving a step keeps where you were
+Save: ⌘⏎ save · one sidecar per photo that made a pass: rating = the photo's own stars (1–5, or the sidecar's), else last pass made, keyword “Lumina pass N” (one pass: the Settings rating) · xmp:Label = its colour label · read by Lightroom Classic and Capture One
 Guards: with undecided photos left, ⌘⏎ asks once · opening another card with unsaved picks asks once · esc stays
 ```

@@ -83,7 +83,7 @@ await key('Space', 300);
 s = await st(); ok(s.large, 'large view open', s);
 const lc = s.cur;
 await key('Meta+Digit4', 400); s = await st();
-ok(s.view === 'export' && !s.large, '⌘4 goes to Save', s);
+ok(s.view === 'export' && !s.large, '⌘4 goes to Export', s);
 await key('Meta+Digit2', 500); s = await st();
 ok(s.view === 'cull' && s.large && s.cur === lc, 'back in Pick, the large view is still open on the same photo', s);
 await key('Escape', 300);
@@ -99,29 +99,30 @@ ok(s.view === 'cull', 'Esc in Edit backs out to Pick once nothing is open', s);
 // [ and ] set the target; ⇧T shows the keepers alone to trim, ⇧T or Esc goes back. Each move is a 120 ms transform / opacity snap.
 const sel = () => L(() => { const l = __l(), s = l.state, Lo = l.layout(); return { cur: s.cur, done: Object.keys(s.done || {}).length, ord: Object.keys(s.ord || {}).length, aim: l.aimN(), pass: s.pass || 1, trim: !!s.trim, kept: l.kept().length, marks: JSON.stringify(Object.entries(s.marks).sort()), cells: Lo.cells.map(c => c.id).join(','), rows: Lo.rows.map(r => r.cells.map(c => c.id).join(',')), touched: Lo.rows.map(r => r.r.ids.some(id => s.marks[id])), bars: Lo.rows.filter(r => r.bar).length, undo: s.undo.length, flips: l._flipN || 0, last: l._flipLast || null }; });
 const anims = () => L(() => document.getAnimations().filter(a => a.effect && a.effect.target && a.effect.target.closest && a.effect.target.closest('[data-screen-label="1 Cull"]') && a.effect.target.matches('[data-tile],[data-lumina="row"]')).map(a => ({ props: [...new Set(a.effect.getKeyframes().flatMap(k => Object.keys(k)).filter(k => !['offset', 'easing', 'composite', 'computedOffset'].includes(k)))], ms: a.effect.getTiming().duration })));
-await L(() => { const l = __l(); l.setState({ pass: 1, trim: false, open: null, large: false, done: {}, ord: {}, aim: 0, tsz: 2, cur: l.data.order[0] }); }); await wait(400);
+// small tiles with the scene rows (time breaks by hand: below home they would otherwise widen with the zoom, grid-zoom.mjs)
+await L(() => { const l = __l(); l.tdAutoSet(false); l.setState({ pass: 1, trim: false, open: null, large: false, done: {}, ord: {}, aim: 0, tsz: 2, cur: l.data.order[0] }); }); await wait(400);
 const a0 = await sel();
 // S steps the row under the cursor: as shot → sharpest first → least clipped first → as shot; ⇧S steps back; ⌥S does it to every row
 const rowOf = () => L(() => { const l = __l(), Lo = l.layout(), c = l.curCell(); return { ids: Lo.rows[c.ri].cells.map(x => x.id).join(','), by: Lo.rows[c.ri].by || null, focus: Lo.rows[c.ri].cells.map(x => l.data.byId[x.id].focus), clip: Lo.rows[c.ri].cells.map(x => l.clipOf(l.data.byId[x.id])), chips: [...document.querySelectorAll('[data-lumina="tile-chips"]')].map(n => n.textContent), bars: document.querySelectorAll('[data-lumina="tile-measure"]').length }; });
 await L(() => { const l = __l(), Lo = l.layout(), s = l.state; const row = Lo.rows.filter(r => r.cells.length >= 3 && !r.r.ids.some(id => s.marks[id])).sort((x, y) => y.cells.filter(c => c.t === 'single').length - x.cells.filter(c => c.t === 'single').length)[0]; l.setState({ cur: row.cells[0].id, open: null }); }); await wait(300);
 const r0 = await rowOf(), c0 = (await sel()).cur;
-ok(r0.by === null && r0.bars > 0 && r0.chips.length === 0, 'as shot, the cursor\'s row carries the thin measure strip and no words', r0);
+ok(r0.by === null && r0.bars === 0 && r0.chips.length === 0, 'as shot, the cursor\'s row carries no words and no strip: the rail beside it holds the row\'s one bar (2026-12-02)', r0);
 await page.keyboard.press('KeyS'); const sAn = await anims(); await wait(250); let r1 = await rowOf(); s = await sel();
 ok(r1.by === 'sharp' && r1.ids.split(',').sort().join() === r0.ids.split(',').sort().join() && r1.focus.every((v, i) => !i || v <= r1.focus[i - 1]), 'S: the row sharpest first, same photos', r1.focus);
 ok(s.ord === 1 && s.marks === a0.marks && s.cur === c0 && s.undo === a0.undo, 'only that row, nothing decided, cursor on its photo', s.ord);
-ok(r1.chips.length > 0 && r1.chips.every(t => /^edge detail \d+$/.test(t)) && r1.bars === 0, 'each tile shows edge detail as a number, no words', r1.chips);
-ok(sAn.length > 0 && sAn.every(a => a.ms <= 130 && a.props.every(p => p === 'transform' || p === 'opacity')), 'the reorder is a snap of at most 130 ms on transform and opacity only', sAn.slice(0, 3));
+ok(r1.chips.length === 0 && r1.bars === 0, 'no number on the tiles outside Debug (owner 2026-12-03: per-tile numbers are Debug only, on hover)', r1.chips);
+ok(sAn.length > 0 && sAn.every(a => a.ms <= 350 && a.props.every(p => p === 'transform' || p === 'opacity')), 'the reorder slides on the spring (lumina-motion.js): settled within 350 ms, transform and opacity only', sAn.slice(0, 3));
 // clipped is the large view's measure when the read has it (hi: any channel), else the old one
 const hiSet = await L(() => { const l = __l(), Lo = l.layout(), c = l.curCell(), ids = Lo.rows[c.ri].r.ids; ids.forEach((id, k) => { l.data.byId[id].hi = (ids.length - k) * 3.5; }); return ids.length; });
 await key('KeyS', 250); r1 = await rowOf();
-ok(r1.clip[0] === 3.5 && r1.clip[r1.clip.length - 1] >= 3.5 && r1.chips[0] === 'clipped 3.5%', 'least clipped first reads the any-channel measure', [r1.clip, r1.chips[0], hiSet]);
-ok(r1.by === 'clip' && r1.clip.every((v, i) => !i || v >= r1.clip[i - 1]) && r1.chips.every(t => /^clipped [\d.]+%$/.test(t)), 'S again: least clipped first, clipped % on each tile', [r1.clip, r1.chips]);
+ok(r1.clip[0] === 3.5 && r1.clip[r1.clip.length - 1] >= 3.5, 'least clipped first reads the any-channel measure', [r1.clip, hiSet]);
+ok(r1.by === 'clip' && r1.clip.every((v, i) => !i || v >= r1.clip[i - 1]) && r1.chips.length === 0, 'S again: least clipped first, no number on the tiles outside Debug', [r1.clip, r1.chips]);
 await key('Shift+KeyS', 250); r1 = await rowOf();
 ok(r1.by === 'sharp', '⇧S steps back to sharpest first', r1.by);
 await key('KeyS', 250); await page.keyboard.press('KeyS'); const sAn2 = await anims(); await wait(250); r1 = await rowOf(); s = await sel();
 ok(r1.by === null && r1.ids === r0.ids && s.cells === a0.cells && s.ord === 0, 'S a third time: as shot, exactly as it was', r1.by);
 await L(() => { const l = __l(); Object.values(l.data.byId).forEach(f => { delete f.hi; }); });
-ok(sAn2.length > 0 && sAn2.every(a => a.ms <= 130), 'and the way back is the same kind of snap', sAn2.length);
+ok(sAn2.length > 0 && sAn2.every(a => a.ms <= 350), 'and the way back on the same spring', sAn2.length);
 ok(!/nothing sharp|\bsoft\b|\bblown\b/.test(await L(() => document.querySelector('[data-screen-label="1 Cull"]').innerText)), 'no verdict words in the grid');
 await key('Alt+KeyS', 250); s = await sel();
 ok(s.ord > 1 && s.marks === a0.marks, '⌥S: every row sharpest first', s.ord);
@@ -142,7 +143,7 @@ for (const withKeep of [true, false]) {
   await page.keyboard.press('KeyD'); const dAn = await anims(); await wait(250); s = await sel();
   ok(s.done === b0.done + 1 && s.bars === b0.bars + 1 && s.marks === b0.marks && s.undo === b0.undo + 1, 'D finishes ' + name + ': it folds, nothing in it is decided, one undo step', s);
   ok(s.cur !== b0.cur && s.cells.split(',').includes(s.cur), 'and the cursor is on the next row', [s.cur, b0.cur]);
-  ok(dAn.length > 0 && dAn.every(a => a.ms <= 130 && a.props.every(p => p === 'transform' || p === 'opacity')), 'the fold is a snap on transform and opacity', dAn.slice(0, 3));
+  ok(dAn.length > 0 && dAn.every(a => a.ms <= 350 && a.props.every(p => p === 'transform' || p === 'opacity')), 'the fold slides on the spring, transform and opacity only', dAn.slice(0, 3));
   await key('Meta+KeyZ', 250); s = await sel();
   ok(s.done === b0.done && s.cells === b0.cells && s.cur === b0.cur && s.marks === b0.marks, '⌘Z opens the row again, cursor back where it was', [s.done, s.cur, b0.cur]);
   await key('Meta+Shift+KeyZ', 250); s = await sel();
@@ -160,6 +161,7 @@ ok(s.done === q0.done && s.ord === 0 && s.cells === q0.cells && s.marks === q0.m
 
 // ⏎ and R carry on in the direction the cursor last moved: ← turns it round, → turns it forward; Q brings a removed photo back
 { await L(() => { const l = __l(), Lo = l.layout(), s = l.state; const row = Lo.rows.filter(r => r.cells.length >= 4 && r.cells.every(c => c.t === 'single') && !r.r.ids.some(id => s.marks[id]))[0] || Lo.rows.filter(r => r.cells.filter(c => c.t === 'single').length >= 4)[0]; const C = row.cells.filter(c => c.t === 'single'); window.__run = C.slice(0, 4).map(c => c.id); l.setState({ cur: window.__run[0], open: null }); }); await wait(250);
+  /* facing right: the scroll that brought the run into view may have run upward, and the cursor faces the way the grid last moved: let that scroll end first */ { const el = () => L(() => __l().scrollRef.current.scrollTop); let a = await el(); for (let i = 0; i < 30; i++) { await wait(60); const b = await el(); if (b === a) break; a = b; } } await L(() => { __l()._dir = 1; });
   const run = await L(() => window.__run), at = async () => (await sel()).cur, kept = id => L(i => __l().state.marks[i] === 'keep', id);
   const adjacent = await L(() => { const C = __l().layout().cells, i = C.findIndex(c => c.id === window.__run[0]); return window.__run.every((id, k) => C[i + k] && C[i + k].id === id); });
   if (!adjacent) ok(false, 'found four singles side by side', run); else {
@@ -192,7 +194,7 @@ ok(s.pass === 2 && s.trim && s.cells.split(',').length === t0.kept && s.marks ==
 const t1 = s;
 await page.keyboard.press('KeyR'); const rAn = await anims(); await wait(250); s = await sel();
 ok(s.kept === t0.kept - 1 && s.cells.split(',').length === t0.kept - 1, 'R drops one', s.kept);
-ok(rAn.every(a => a.ms <= 130 && a.props.every(p => p === 'transform' || p === 'opacity')), 'the others close up on transform and opacity', rAn.slice(0, 3));
+ok(rAn.every(a => a.ms <= 350 && a.props.every(p => p === 'transform' || p === 'opacity')), 'the others close up on the spring, transform and opacity only', rAn.slice(0, 3));
 await key('Meta+KeyZ', 250); s = await sel();
 ok(s.kept === t0.kept && s.cells === t1.cells && s.trim, '⌘Z brings it back in place', [s.kept, s.cells, t1.cells]);
 await key('Shift+KeyT', 300); s = await sel();
@@ -228,8 +230,9 @@ await L(() => __l().setState({ aim: 0, done: {}, ord: {}, tsz: 5 })); await wait
   await L(() => __l().setState({ cur: __l().data.order[0], open: null })); await wait(300); const w0 = await widths(); const up = await flip(true); await wait(400);
   const g = await L(up => { const l = __l(), Lo = l.layout(), el = l.scrollRef.current, er = el.getBoundingClientRect(), T = [...el.querySelectorAll('[data-tile]')].map(n => ({ id: n.dataset.tile, r: n.firstElementChild.getBoundingClientRect() })).filter(t => t.r.bottom > er.top && t.r.top < er.bottom);
     const lap = []; T.forEach((a, i) => T.slice(i + 1).forEach(b => { if (a.r.left < b.r.right - 1 && b.r.left < a.r.right - 1 && a.r.top < b.r.bottom - 1 && b.r.top < a.r.bottom - 1) lap.push([a.id, b.id]); }));
-    return { TW: Lo.TW, TH: Lo.TH, up: T.filter(t => up.includes(t.id)).map(t => [Math.round(t.r.width), Math.round(t.r.height)]), other: T.filter(t => !up.includes(t.id)).slice(0, 3).map(t => Math.round(t.r.width)), past: T.filter(t => t.r.right > er.left + el.clientWidth + 1).length, lap: lap.length, dotted: [...el.querySelectorAll('[data-tile]')].filter(n => up.includes(n.dataset.tile) && [...n.querySelectorAll('div')].some(d => /dotted/.test(d.style.border))).length }; }, up);
-  ok(g.up.length >= 2 && g.up.every(([w, h]) => Math.abs(w / h - 2 / 3) < 0.03 && h === g.TH) && g.other.every(w => w === g.TW), 'upright tiles are 2:3 at the row\'s height, the others unchanged', g);
+    return { TW: Lo.TW, TH: Lo.TH, up: T.filter(t => up.includes(t.id)).map(t => [Math.round(t.r.width), Math.round(t.r.height)]), other: T.filter(t => !up.includes(t.id)).slice(0, 3).map(t => [Math.round(t.r.width), Math.round(t.r.height)]), past: T.filter(t => t.r.right > er.left + el.clientWidth + 1).length, lap: lap.length, dotted: [...el.querySelectorAll('[data-tile]')].filter(n => up.includes(n.dataset.tile) && [...n.querySelectorAll('div')].some(d => /dotted/.test(d.style.border))).length }; }, up);
+  /* justified rows (2026-12-03): every tile keeps its photo's shape at its line's height; a line's height is the zoom's within a few % */
+  ok(g.up.length >= 2 && g.up.every(([w, h]) => Math.abs(w / h - 2 / 3) < 0.03 && Math.abs(h - g.TH) / g.TH < 0.15) && g.other.every(([w, h]) => Math.abs(w / h - 1.5) < 0.05), 'upright tiles are 2:3 at their line\'s height, the others 3:2', g);
   ok(g.past === 0 && g.lap === 0 && g.dotted === 0, 'none runs past the right edge, none overlaps, no guide box left on them', g);
   await flip(false); await wait(300); ok(await widths() === w0, 'turned back, every tile is where and as wide as it was'); }
 

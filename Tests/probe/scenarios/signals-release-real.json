@@ -1,0 +1,29 @@
+{
+ "mode": "app",
+ "page": "Lumina Sets v12.dc.html",
+ "size": [1440, 900],
+ "app": {"debug": false, "loopback": false, "signals": true},
+ "ask": true,
+ "stopOnFailure": false,
+ "deadline": 290,
+ "checklist": "Pick's first pass as a Release app has it (host config debug: false, signals: true) on real ARWs (LUMINA_EDIT_DIR): plumbing keeps lumina.signals / query and drops facesFill, first pass measures every photo through SetsSignals, the tiles carry the Mac's words, S ranks a row by the Mac's subject focus (sharpest first; a stack moves as one, so a few steps go up). The probe's host is built with LUMINA_TOOLS, so its SetsSignals still does the Debug sensor read; the Release binary's own gate is the preflight.",
+ "steps": [
+  {"do": "openFolder", "path": "${LUMINA_EDIT_DIR}", "via": "js", "timeoutMs": 600000},
+  {"do": "js", "src": "const l=__lumina.logic(); l.setView('cull'); l.setState({tour:null}); return true"},
+  {"do": "wait", "ms": 800},
+  {"do": "expect", "js": "return typeof lumina.signals==='function'&&typeof lumina.query==='function'&&typeof lumina.facesFill!=='function'&&!lumina.debug"},
+  {"do": "expect", "js": "return window.luminaCanvas.mode('first')===true"},
+  {"do": "waitFor", "js": "const l=__lumina.logic(); return l.data.order.every(id=>window.luminaCanvas.judged(id)!==undefined)", "timeoutMs": 240000, "what": "first pass: every photo judged by the Mac"},
+  {"do": "dump", "name": "verdicts", "js": "const l=__lumina.logic(); const v=l.data.order.map(id=>{const j=window.luminaCanvas.judged(id);return j&&j.s}); return {n:v.length, numbers:v.filter(s=>typeof s==='number').length, sample:v.slice(0,12)}"},
+  {"do": "expect", "js": "return window.luminaCanvas.arrange({mark:'focus'})===true"},
+  {"do": "wait", "ms": 1500},
+  {"do": "dump", "name": "tile-words", "js": "const w=[...document.querySelectorAll('[data-row] [data-lumina=\"tile-chips\"]')].map(n=>n.textContent); return {tiles:w.length, mac:w.filter(t=>/subject soft|face soft|focus missed|sharpest/.test(t)).length, sample:w.slice(0,16)}"},
+  {"do": "expect", "js": "return [...document.querySelectorAll('[data-row] [data-lumina=\"tile-chips\"]')].some(n=>/subject soft|face soft|focus missed|sharpest/.test(n.textContent))"},
+  {"do": "snap", "name": "first-pass-words"},
+  {"do": "js", "src": "window.luminaCanvas.reset(); window.luminaCanvas.mode(null); return true"},
+  {"do": "wait", "ms": 500},
+  {"do": "dump", "name": "s-order", "js": "const l=__lumina.logic(), R=l.data.R, ri=R.reduce((b,r,i)=>(r.ids.length>R[b].ids.length?i:b),0); l.go(R[ri].ids[0]); return new Promise(res=>setTimeout(()=>{ l.orderStep(1); setTimeout(()=>{ const o=(l.state.ord||{})[R[ri].ids[0]]; res({n:R[ri].ids.length, by:o&&o.by, f:o?o.ids.map(id=>l.focusN(l.data.byId[id])):null}); },600); },300))"},
+  {"do": "expect", "js": "const l=__lumina.logic(), R=l.data.R, ri=R.reduce((b,r,i)=>(r.ids.length>R[b].ids.length?i:b),0), o=(l.state.ord||{})[R[ri].ids[0]]; if(!o||o.by!=='sharp') return false; const f=o.ids.map(id=>l.focusN(l.data.byId[id])); const inv=f.filter((v,k)=>k>0&&f[k-1]<v).length; return f.every(v=>v!=null)&&f[0]===Math.max(...f)&&inv<=f.length/8"},
+  {"do": "snap", "name": "s-sorted"}
+ ]
+}

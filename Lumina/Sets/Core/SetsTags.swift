@@ -47,6 +47,9 @@ nonisolated final class SetsTags: @unchecked Sendable {
 
     var count: Int { lock.withLock { found.count } }
 
+    /// A photo's tags if they are already found; never starts a request.
+    func held(_ p: SetsIngest.Preview) -> LookTags.Tags? { lock.withLock { found[p] } }
+
     /// A photo's tags, nil when it can't be read (no preview, the card is out, the shoot is
     /// closed, Vision refuses every request).
     func tags(_ p: SetsIngest.Preview) async -> LookTags.Tags? {
@@ -117,7 +120,7 @@ nonisolated final class SetsTags: @unchecked Sendable {
         let textRan = (try? handler.perform([text])) != nil
         guard sceneRan || facesRan || textRan else { return nil }
         var out = LookTags.Tags()
-        if sceneRan { out.labels = LookTags.labels((scene.results ?? []).map { (identifier: $0.identifier, confidence: Double($0.confidence)) }) }
+        if sceneRan { let found = (scene.results ?? []).map { (identifier: $0.identifier, confidence: Double($0.confidence)) }; out.labels = LookTags.labels(found); out.sure = LookTags.labels(found, from: LookTags.sureConfidence) }
         if facesRan { out.faces = LookTags.faces(faces.results?.count ?? 0) }
         if textRan { out.text = LookTags.words((text.results ?? []).compactMap { $0.topCandidates(1).first?.string }) }
         return out

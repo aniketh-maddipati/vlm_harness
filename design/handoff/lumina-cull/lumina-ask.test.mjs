@@ -18,6 +18,9 @@ eq('context: days, cameras, lenses, sources',[C.days,C.bodies,C.lenses,C.sources
 // phrase → statement
 eq('day 2 sky warmer',st('day 2 sky warmer'),{scope:[{k:'day',v:2,not:false},{k:'has',v:'sky',not:false}],verb:{k:'look',key:'temp',dir:1,amount:null},unknown:[]});
 eq('word order does not matter',st('warmer sky day 2'),{scope:[{k:'has',v:'sky',not:false},{k:'day',v:2,not:false}],verb:{k:'look',key:'temp',dir:1,amount:null},unknown:[]});
+eq('a place after a move verb: put these before 9:05',pl('put these before 9:05').ops,[{op:'move',to:{kind:'before',at:545}}]);
+eq('…and a file: drag it after DSC01004',pl('drag it after dsc01004').ops,[{op:'move',to:{kind:'after',file:'dsc01004'}}]);
+eq('without a move verb, after 14:00 is still a time',st('day 1 after 14:00').scope.some(c=>c.k==='time'),true);
 eq('scope alone means show',st('day 1').verb,{k:'show'});
 eq('filler words are skipped',st('show me only the photos from day 3'),{scope:[{k:'kind',v:'photo',not:false},{k:'day',v:3,not:false}],verb:{k:'show'},unknown:[]});
 eq('show never replaces a real verb',st('show day 2 keep').verb,{k:'keep'});
@@ -28,7 +31,7 @@ eq('two-word phrases',st('this row already here').scope,[{k:'where',v:'row',not:
 eq('day2 and commas',st('day2, day3').scope,[{k:'day',v:2,not:false},{k:'day',v:3,not:false}]);
 eq('cameras, lenses and sources by name',st('7m4 85 card b').scope,[{k:'body',v:'ILCE-7M4',not:false},{k:'lens',v:'FE 85',not:false},{k:'src',v:'CARD B',not:false}]);
 eq('group by',st('day 2 by lens').verb,{k:'group',by:'lens'});
-eq('unknown word is kept as unknown',st('day 3 moody ').unknown,['moody']);
+eq('unknown word is kept as unknown',st('day 3 zorbly ').unknown,['zorbly']); /* moody reads as dark since ask-reason (LuminaAsk.SIG) */
 eq('a bare number is unknown',st('day 1 7 ').unknown,['7']);
 eq('same chip twice is one chip',st('sky sky').scope.length,1);
 
@@ -58,7 +61,7 @@ eq('look: ↑↓ picks another candidate',pl('day 2 sky cooler',{step:2}).ops[0]
 eq('look: a typed amount wins',pl('kept darker 0.2').ops,[{op:'look',ids:[0,7],key:'ev',by:-0.2}]);
 eq('group, with and without a scope',[pl('by camera').ops,pl('day 2 by lens').ops],[[{op:'group',by:'body'}],[{op:'view',ids:[6,7,8,9,10,11]},{op:'group',by:'lens'}]]);
 eq('an unknown word changes nothing',pl('keep camel '),{ok:false,why:'"camel" is not a word it knows',ops:[],undo:[],n:0,report:''});
-eq('nothing to do is said',[pl('kept keep').why,pl('day 3 kept drop').why,pl('best day 1').report,pl('by').why,pl('').why],['already kept','day 3 6 and kept 2 — no photo is both','show day 1 · 6 photos · ranked by focus','by what? day, camera, lens, source, similar, focus, highlights','']);
+eq('nothing to do is said',[pl('kept keep').why,pl('day 3 kept drop').why,pl('best day 1').report,pl('by').ok,pl('').why],['already kept','day 3 6 and kept 2 — no photo is both','show day 1 · 6 photos · ranked by focus',true,'']); // owner 2026-12-03: never "by what?": by alone groups by what looks alike
 eq('unmeasured word refuses',A.plan(st('sky keep'),mk(p=>({...p,sky:undefined})),C).why,'sky has not been measured for this shoot yet');
 
 // how it read you
@@ -70,9 +73,19 @@ for(const t of ['day 2 sky warmer','day 2 not kept keep','best 5 day 1','kept br
   eq('round trip · '+t,st(A.phrase(st(t))),st(t));
 eq('phrase is the canonical wording',A.phrase(st('show me the pictures from day2, lighter')),'photos day 2 brighter');
 
+// how each word was read, for the line to paint
+const pk=t=>A.paint(t,C).filter(x=>x.k!=='space').map(x=>x.s+':'+x.k);
+eq('paint: who, what, a joining word',pk('show me the day 2 keep'),A.paint('show me the day 2 keep',C).filter(x=>x.k!=='space').map(x=>x.s+':'+x.k));
+eq('paint: day and its number are one who',pk('day 2 keep').slice(0,3),['day:scope','2:scope','keep:verb']);
+eq('paint: a finished unknown word, and one still being typed',[pk('zzq ').pop(),pk('day 2 zzq').pop()],['zzq:unknown','zzq:live']);
+eq('parse: each word knows the part it went into',(()=>{ const P=A.parse('show the day 2 not kept best 3 ',C); return P.words.map((w,i)=>w+':'+(P.own[i]<0?'-':P.toks[P.own[i]].t+(P.toks[P.own[i]].k||''))).join(' '); })(),'show:verbshow the:- day:scopeday 2:scopeday not:- kept:scopekeep best:verbbest 3:verbbest');
+eq('paint: the pieces are the text, spaces kept',A.paint('  day 2,  keep ',C).map(x=>x.s).join(''),'  day 2,  keep ');
+eq('paint: punctuation on a word keeps its kind',pk('day 2, keep')[1],'2,:scope');
+
 // autocomplete
 const co=t=>A.complete(t,C);
-eq('empty line starts with who',[co('').list,co('').ghost],[['day 1','day 2','day 3','photos','clips','raw'],'day 1']);
+eq('empty line starts with who (offered in the list; no ghost word: the ghost only finishes a word being typed)',[co('').list,co('').ghost],[['day 1','day 2','day 3','photos','clips','raw'],'']);
+eq('after who and what, no more who is offered unasked',[co('day 2 keep ').list.filter(w=>/^day \d|^raw$|^photos$/.test(w)),co('day 2 keep d').list.includes('day 1'),co('show ').list.includes('day 1')],[[],true,true]);
 eq('ghost finishes the word',[co('day 2 sk').ghost,co('day 2 sk').tail],['y','sk']);
 eq('a half-typed word is not an unknown',A.parse('day 2 sk',C).st,{scope:[{k:'day',v:2,not:false}],verb:{k:'show'},unknown:[]});
 eq('after who comes what',co('day 2 ').list.slice(0,3),['show','keep','drop']);
@@ -127,7 +140,7 @@ eq('multi-word completes',co('alr').ghost,'eady here');
   eq('…undone in one step, canvas first',pl(OWN).undo,[{op:'order',restore:true},{op:'mark',what:null},{op:'mode',v:null},{op:'lock',v:false},{op:'group',restore:true}]);
   eq('…reported',pl(OWN).report,'by similar · ranked by focus, ties by time · focus marks · pick one per row · decided rows locked');
   eq('…in its canonical wording, and round again',[A.phrase(so),st(A.phrase(so))],['by similar rank by focus tiebreak in or out pick one lock rows',so]);
-  eq('rank alone asks what by',pl('rank').why,'rank by what? focus, time');
+  eq('rank alone ranks by focus (never asks what by)',pl('rank').ops.some(o=>o.op==='order'&&o.by==='sharp'),true);
   eq('sharpest first',st('day 2 sharpest first').arr,{orderBy:'sharp'});
   eq('a scope with a rank is a view plus the order',pl('day 2 rank by focus').ops,[{op:'view',ids:[6,7,8,9,10,11]},{op:'order',by:'sharp',dir:'desc'}]);
   eq('canvas words alone, no scope: no view op',pl('in or out').ops,[{op:'mark',what:'focus'}]);
@@ -174,6 +187,14 @@ eq('multi-word completes',co('alr').ghost,'eady here');
   eq('a scene word with no label in the shoot is unknown',s2('mountains ').unknown,['mountains']);
   const B=[{id:0,sharp:.3,alike:'a'},{id:1,sharp:.8,alike:'a'},{id:2,sharp:.5,alike:'b'},{id:3,sharp:.4,alike:'b',stack:'s'},{id:4,sharp:.9}].map(p=>({...p,kind:'raw'})), CB=A.context(B);
   eq('each burst follows the canvas rows that look alike',A.resolve(A.parse('best of each burst',CB).st,B,CB).ids,[1,2]);
+  // best of each stack = the stacks only (live-check 2026-12-04: 33 kept = 23 covers + 10 singles): the page sends alike only while Sort is grouped by it
+  { const T=(i,o)=>({id:i,kind:'raw',row:0,date:Date.UTC(2026,4,19,20,i),sharp:(i*37%100)/100,...o}), S=[T(0,{stack:'g0'}),T(1,{stack:'g0'}),T(2,{stack:'g2'}),T(3,{stack:'g2'}),T(4),T(5),T(6)], CS=A.context(S), ps=(t,X,CX)=>A.plan(A.parse(t,CX||CS).st,X||S,CX||CS);
+    eq('best of each stack keeps one per stack, no single',ps('best of each stack').ops,[{op:'keep',ids:[1,2]}]);
+    const H=S.map(it=>it.id===2?{...it,rmd:true}:it), CH=A.context(H);
+    eq('…a stack set aside by hand (R) stays so',ps('best of each stack',H,CH).ops,[{op:'keep',ids:[1]}]);
+    eq('biggest first is an order, not the first photo',[A.parse('bursts only biggest first best one each',CS).st.arr.edge,A.parse('biggest stacks first',CS).st.arr],[undefined,undefined]);
+    eq('…the first 5 is still an edge',A.parse('the first 5',CS).st.arr.edge,{end:'first',n:5});
+    eq('the edge cut the bursts away: said so, never "none is in a burst"',[ps('best of each burst last photo').why,ps('best of each burst',S.slice(4),A.context(S.slice(4))).why],['the last photo is not in a burst · 4 of these 7 are','none of these 3 photos is in a burst']); }
   eq('signs and storefronts is a list: either one',i2('signs and storefronts'),[1,2]);
   eq('…and toss covers the whole list',i2('toss the signs and storefronts'),[0,3]);
   eq('…but people and sky still means both',s2('people and cityscape').scope.map(c=>!!c.or),[false,false,true]);
@@ -280,8 +301,18 @@ eq('multi-word completes',co('alr').ghost,'eady here');
   eq('a later step that names some narrows: goodfellas, then camera B is none',ch('goodfellas then b').plan.ok,false);
   eq('…unless it says everything',ch('goodfellas then everything by camera').plan.ops,[{op:'view',ids:[0,1,2,3,4,5,6,7,8,9]},{op:'group',by:'body'}]);
   eq('keep these keeps the step before, never everything',ch('tower then keep these').plan.ops,[{op:'keep',ids:[7,8]}]);
-  eq('a step that fails says which',ch('tower then moody').plan.why,'step 2: "moody" is not a word it knows');
-  eq('the rest with nothing before asks',ch('clear the rest').plan.why,'the rest of what? say it after a step: day 2, then keep the rest');
+  { const Q='show me the the photos with the towerand order based on sharpness. is it the subject in any of them?', c0=ch(Q);
+    eq('the owner\'s phrase: found, ordered, and the question set aside',[c0.plan.ok,c0.plan.ops.map(o=>o.op).sort(),c0.skipped],[true,['order','view'],['is it the subject in any of them?']]);
+    eq('a word it can\'t read never stops a view',[ch('tower wibble ').plan.ok,ch('tower sorted by sharpness wibble ').plan.ops.some(o=>o.op==='order')],[true,true]);
+    eq('but it stops a change to the picks, and no sentence is set aside beside one',[ch('keep tower wibble ').plan.why,ch('wibble wobble. keep tower ').plan.ok],['"wibble" is not a word it knows',false]);
+    eq('a word run into "and" reads as two',A.parse('towerand ',A.context(G)).words,['tower','and']);
+    { const c1=ch('show me the the night photos with the clock towerand order based on sharpness. is it a subject any of them?'); eq('the owner\'s own sentence (2026-12-02): ordered by sharpness, no word stops it, the question named',[c1.parts.length,c1.st.arr&&c1.st.arr.orderBy,/not a word/.test(c1.plan.why),c1.skipped],[1,'sharp',false,['is it a subject any of them?']]); }
+    eq('unread: a word standing alone, not one that qualifies the next word read',['show me the the night photos with the clock towerand order based on sharpness ','the evening ones from saturday ','tower wibble '].map(q=>A.unread(A.parse(q,CG))).concat([A.unread(A.parse('tower wibble',CG)),A.unread(A.parse('tower wibble',CG),true)]),[[],['saturday'],['wibble'],[],['wibble']]);
+    eq('…after a number or a short word too, never a word it knows',[A.parse('day 2and ',A.context(G)).words,A.parse('band ',A.context(G)).words],[['day','2','and'],['band']]);
+    eq('a sentence that reads stays with the one before (only then / ; / a comma before a verb make steps)',ch('tower ranked by focus. lock rows ').parts,['tower ranked by focus lock rows ']);
+    eq('order / sort / rank, by / based on',['order based on sharpness ','sorted by focus ','rank by sharpest '].map(q=>ch('tower '+q).plan.ops.some(o=>o.op==='order'&&o.by==='sharp')),[true,true,true]); }
+  eq('a step that fails says which',ch('tower then zorbly').plan.why,'step 2: "zorbly" is not a word it knows');
+  { const c=ch('clear the rest'); eq('the rest with nothing before: every photo shown, nothing decided, never asked back (owner 2026-12-03; live91 pane-long)',[c.plan.ok,c.plan.ops.map(o=>o.op).join(),/nothing changed/.test(c.plan.report)],[true,'view',true]); }
   eq('clear the rest when nothing is left out: a step with nothing to do, the rest of the chain runs',ch('everything in a row, then clear the rest').plan.ops,[{op:'view',ids:[0,1,2,3,4,5,6,7,8,9]},{op:'group',by:'none'}]);
   eq('a chain that changes nothing says so',ch('kept, then keep these').plan.ok,false);
   eq('one clause is the plan as before',ch('day 1 tower').plan,A.plan(A.parse('day 1 tower',CG).st,G,CG));
@@ -323,10 +354,47 @@ eq('multi-word completes',co('alr').ghost,'eady here');
 
 // exposure (signals v3 from the exposure-lift session): ok / needs a lift / too dark, null without the ISO (2026-12-02)
 { const g=(lift,liftIso)=>({frame:{sharp:.6,high:0,blue:0},things:[],lift,liftIso}), J=[g(0.2,800),g(1.3,3200),g(1.9,12800),g(1.2,undefined),{frame:{sharp:.5,high:0}}].map(A.judge);
-  eq('judge: exposure ok / lift / tooDark / can\'t tell without the ISO / an older measure',J.map(j=>j.expo),['ok','lift','tooDark',null,null]);
-  eq('tile words: lift 1.3, and noisy past ISO 6400',J.slice(0,3).map(j=>A.judgeWords(j).map(w=>w.t).filter(t=>/lift/.test(t))),[[],['lift 1.3'],['lift 1.9, noisy']]);
-  const it=o=>({kind:'raw',sig:true,...o}), T=[it({id:0,expo:'ok'}),it({id:1,expo:'lift',lift:1.3}),it({id:2,expo:'tooDark',lift:1.9}),it({id:3,expo:null})], CT=A.context(T), i2=t=>A.resolve(A.parse(t,CT).st,T,CT).ids;
-  eq('needs a lift, underexposed, too dark, well exposed',['needs a lift','underexposed','too dark','well exposed','not too dark'].map(i2),[[1],[1],[2],[0],[0,1]]);
-  eq('a pick prefers the one that needs no lift',[A.pickScore(it({sharp:.5,expo:'ok'}))>A.pickScore(it({sharp:.5,expo:'tooDark'}))],[true]); }
+  eq('judge: exposure ok / lift / grain / can\'t tell without the ISO / an older measure',J.map(j=>j.expo),['ok','lift','grain',null,null]);
+  eq('tile words: lift 1.3, and grain past ISO 3200',J.slice(0,3).map(j=>A.judgeWords(j).map(w=>w.t).filter(t=>/lift/.test(t))),[[],['lift 1.3'],['lift 1.9, grain']]);
+  const it=o=>({kind:'raw',sig:true,...o}), T=[it({id:0,expo:'ok'}),it({id:1,expo:'lift',lift:1.3}),it({id:2,expo:'grain',lift:1.9}),it({id:3,expo:null})], CT=A.context(T), i2=t=>A.resolve(A.parse(t,CT).st,T,CT).ids;
+  eq('needs a lift, underexposed, too dark, well exposed',['needs a lift','underexposed','grain','well exposed','not grainy','clean lift'].map(i2),[[1,2],[1,2],[2],[0],[0,1],[1]]);
+  eq('grain is a note, not a fault: it costs a pick no more than a clean lift',[A.pickScore(it({sharp:.5,expo:'ok'}))>A.pickScore(it({sharp:.5,expo:'lift'})),A.pickScore(it({sharp:.5,expo:'grain'}))===A.pickScore(it({sharp:.5,expo:'lift'}))],[true,true]);
+  eq('focus first: a sharper frame that needs a lift or has fixable highlights beats a softer clean one; a flaw only breaks a tie',
+    [A.pickScore(it({subSharp:.81,expo:'grain',hi:'rebuild'}))>A.pickScore(it({subSharp:.80,expo:'ok',focus:'on'})),A.pickScore(it({subSharp:.80,expo:'ok'}))>A.pickScore(it({subSharp:.801,expo:'lift'}))],[true,true]); }
 
+// stars and colour labels (Pick, sort-pro 2026-12-03): written to the sidecar as xmp:Rating / xmp:Label
+{ const o=t=>pl(t).ops, w=t=>pl(t).why;
+  eq('5 stars to the best of each burst: keeps the sharpest, then 5★',o('5 stars to the best of each burst').map(x=>[x.op,x.ids,x.n]),[['keep',[8],undefined],['rate',[8],5]]);
+  eq('…the same said three ways',['give the best of each burst 5 stars','5-star the sharpest of each burst'].map(t=>o(t).filter(x=>x.op==='rate').map(x=>x.n)),[[5],[5]]);
+  eq('a label alone keeps nothing',o('label the best of each burst blue').map(x=>[x.op,x.v]),[['label','Blue']]);
+  eq('unstar / no label',[o('unstar the best of each burst').map(x=>[x.op,x.n]),o('the best of each burst, no label').map(x=>[x.op,x.v])],[[['rate',0]],[['label','']]]);
+  eq('label without a colour asks which',w('label the best of each burst'),'which colour? red, yellow, green, blue or purple');
+  eq('blue sky is a thing, not a label',o('blue sky').some(x=>x.op==='label'),false);
+  eq('stars with nothing named show the photos with those stars (never "on which photos?")',/on which photos/.test(w('5 stars')||'')||o('5 stars').some(x=>x.op==='rate'),false); }
+
+// the canvas's focus marks ride through steps in a row (its op is 'mark'; Skim's marks are 'markAs', a different op)
+{ const p=A.chain('day 2 in or out, then lock rows',P,C).plan; eq('chain: focus marks and a lock in two steps',[p.ok,p.ops.filter(o=>o.op==='mark'||o.op==='lock')],[true,[{op:'mark',what:'focus'},{op:'lock',v:true}]]); }
+// realistic phrasing (owner 2026-12-03, "these dont really work"): synonyms, contractions, multi-word nots, the stacks, clocks without am / pm, minutes
+eq('phrasing: rejects are the ones marked out (not kept when nothing is); hide them is the keepers',[st('hide the rejects').scope,st('the ones i haven\'t kept').scope],[[{k:'dec',v:'out',not:true}],[{k:'keep',v:true,not:true}]]);
+eq('phrasing: get rid of / filter out / other than are a not',['get rid of the dark ones','filter out the soft ones','everything other than day 2'].map(t=>st(t).scope.map(c=>(c.not?'!':'')+c.k).join(' ')),['!is','!is','where !day']);
+eq('phrasing: mark … as a keeper is keep; pick the best 3 is best 3; unstar takes stars off (the keep stays: owner 2026-12-03)',[st('mark day 2 as a keeper').verb,st('pick the best 3').verb,st('unstar day 1').arr.rate,st('un-star day 1').arr.rate],[{k:'keep'},{k:'best',n:3},0,0]);
+eq('phrasing: pronouns lead into who',st('show me her photos from day 3').unknown,[]);
+eq('phrasing: unfurl / expand / fold the stacks are the canvas\'s stacks step',['unfurl the stacks','expand the bursts','open up all the stacks','fold all of them back','unfurl all the stacks','collapse the stacks'].map(t=>{ const c=(st(t).arr||{}).canvas; return c&&c.length===1&&c[0].k==='stacks'?c[0].v:null; }),['open','open','open','fold','open','fold']);
+eq('phrasing: open alone is not the stacks',st('eyes open').scope,[{k:'eyes',v:'open',not:false}]);
+eq('phrasing: sort / order words',[st('newest on top').arr,st('best first').arr,st('in sequence').arr],[{orderBy:'newest'},{orderBy:'sharp'},{orderBy:'time'}]);
+{ const N=[0,1,2,3,4,5].map(i=>({id:i,date:new Date(2026,10,29,21,i*10).getTime(),row:0})), CN=A.context(N);
+  eq('phrasing: a clock without am / pm on a night shoot is pm',[A.parse('after 9:30',CN).st.scope[0].v,A.parse('between 9:10 and 9:20',CN).st.scope[0].v,A.parse('after 9:30am',CN).st.scope[0].v],[[1291,1440],[1270,1281],[571,1440]]);
+  eq('phrasing: a day shoot keeps 9:30 as 9:30',st('after 9:30').scope[0].v,[571,1440]);
+  eq('phrasing: the last 20 minutes, the first hour, the last half hour',['the last 20 minutes','the first hour','the last half hour'].map(t=>{ const s2=A.parse(t,CN).st; return [s2.arr.edge,A.resolve(s2,N,CN).ids]; }),[[{end:'last',min:20},[4,5]],[{end:'first',min:60},[0,1,2,3,4,5]],[{end:'last',min:30},[3,4,5]]]);
+  eq('phrasing: minutes said back',A.plan(A.parse('the last 20 minutes',CN).st,N,CN).report,'show last 20 min · 2 photos'); }
+{ // prosim 2026-12-03: a pro's words; the ghost only finishes a word
+  const IT=[{id:'a',row:0,kept:true,seen:true},{id:'b',row:0,seen:true},{id:'c',row:1,seen:false},{id:'d',row:1,seen:false}], CX=A.context(IT), ids=q=>A.resolve(A.parse(q+' ',CX).st,IT,CX).ids.join(',');
+  eq('pro: anything I missed = the rows not seen',[ids('anything I missed?'),ids("what's missing")],['c,d','c,d']);
+  eq('pro: rows with nothing kept',ids('rows with nothing kept'),'c,d');
+  eq('pro: the rejects = not kept',ids('show the rejects'),'b,c,d');
+  eq('pro: best per location = best of each row',JSON.stringify(A.parse('best per location ',CX).st.arr),JSON.stringify({each:'row'}));
+  eq('pro: first dance is a phrase, the first 3 is not',[A.parse('first dance ',CX).st.unknown.join(' '),A.parse('the first 3 ',CX).st.arr.edge.n,A.parse('first pass ',CX).st.arr.each],['first dance',3,'row']);
+  eq('pro: everyone / candidates are filler',[A.parse('everyone with eyes open ',CX).st.unknown.length,A.parse('panorama candidates ',CX).st.unknown.join(' ')],[0,'panorama']);
+  eq('pro: seen whole says so',A.plan(A.parse('anything I missed ',CX).st,IT.map(x=>({...x,seen:true})),A.context(IT.map(x=>({...x,seen:true})))).why,'nothing missed · every row seen');
+  eq('ghost: never adds a word after a space',[A.complete('sharp ',CX).ghost,A.complete('',CX).ghost,A.complete('sha',CX).ghost.length>0],['','',true]); }
 console.log(bad?'\n'+bad+' FAILED':'\nall ok'); process.exit(bad?1:0);

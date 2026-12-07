@@ -1,0 +1,970 @@
+{
+ "about": "Realistic asks on a Shanghai-like night card (owner 2026-12-03: \"these dont really work\"). Photos by index: 0-2 a shop window full of statues (one burst, a person in it), 3 a street, 4 neon signs (Coca-Cola), 5 a lit convenience store (a person), 6-7 the Westin sign (one burst), 8 the Bund skyline, 9 a crowd (kept), 10 a tower (kept), 11 a dark street. Clock 21:02-21:58. want: ids = the photos shown (a list of lists = any of them); kept = the photos kept after; step = the canvas step taken (group / order); say = the line's one-line answer (alone: nothing changed, and not an image match); keptN / keptMore = how many kept after; same = nothing changed; match = the image match is the right place for it; orSay = or, nothing shown, the line says this; unf = every stack open on the canvas (luminaCanvas.state().unf) or not, never through the image match. Every ask also fails on \"is not a word it knows\" and on \"nothing here\" with photos shown. Pro phrases (prosim 2026-12-03, kind pro): rows of photos 0-5 are marked seen before the run; unseenRows = the photos in rows not seen; rowsNoKeep = the photos in rows with no keeper. Degree (owner 2026-12-03, by rule): than = the photos past the shoot's median on a measure (f, below or above); rank = the order shown runs on the measure (\"lum asc\": darkest first). Flex (coordinator 2026-12-03, owner: \"why aren't queries more flexible\"): 20 owner-style phrasings: filler, typos, order swaps, comparatives, open nouns (buddha, lanterns: the image match).",
+ "asks": [
+  {
+   "q": "storefront",
+   "want": {
+    "ids": [
+     0,
+     1,
+     2,
+     5,
+     6,
+     7
+    ],
+    "say": "maybe"
+   },
+   "kind": "object"
+  },
+  {
+   "q": "storefronts",
+   "want": {
+    "ids": [
+     0,
+     1,
+     2,
+     5,
+     6,
+     7
+    ],
+    "say": "maybe"
+   },
+   "kind": "object"
+  },
+  {
+   "q": "shop signs",
+   "want": {
+    "ids": [
+     [
+      4,
+      5
+     ],
+     [
+      4,
+      5,
+      6,
+      7
+     ]
+    ]
+   },
+   "kind": "object"
+  },
+  {
+   "q": "neon at night",
+   "want": {
+    "ids": [
+     [
+      4,
+      5
+     ],
+     [
+      4,
+      5,
+      6,
+      7
+     ]
+    ]
+   },
+   "kind": "object"
+  },
+  {
+   "q": "the hotel",
+   "want": {
+    "ids": [
+     6,
+     7
+    ]
+   },
+   "kind": "object"
+  },
+  {
+   "q": "the westin",
+   "want": {
+    "ids": [
+     6,
+     7
+    ]
+   },
+   "kind": "object"
+  },
+  {
+   "q": "statues",
+   "want": {
+    "ids": [
+     0,
+     1,
+     2
+    ]
+   },
+   "kind": "object"
+  },
+  {
+   "q": "skyline",
+   "want": {
+    "ids": [
+     8
+    ]
+   },
+   "kind": "object"
+  },
+  {
+   "q": "people",
+   "want": {
+    "ids": [
+     0,
+     1,
+     2,
+     5,
+     9
+    ]
+   },
+   "kind": "object"
+  },
+  {
+   "q": "the crowd",
+   "want": {
+    "ids": [
+     9
+    ]
+   },
+   "kind": "object"
+  },
+  {
+   "q": "unfurl the stacks",
+   "want": {
+    "unf": true
+   },
+   "kind": "verb"
+  },
+  {
+   "q": "expand the stacks",
+   "want": {
+    "unf": true
+   },
+   "kind": "verb"
+  },
+  {
+   "q": "open up the bursts",
+   "want": {
+    "unf": true
+   },
+   "kind": "verb"
+  },
+  {
+   "q": "fold them back",
+   "want": {
+    "unf": false
+   },
+   "kind": "verb"
+  },
+  {
+   "q": "just the keepers",
+   "want": {
+    "ids": [
+     9,
+     10
+    ]
+   },
+   "kind": "verb"
+  },
+  {
+   "q": "hide the rejects",
+   "want": {
+    "ids": [
+     9,
+     10
+    ]
+   },
+   "kind": "verb"
+  },
+  {
+   "q": "get rid of the dark ones",
+   "want": {
+    "ids": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10
+    ]
+   },
+   "kind": "verb"
+  },
+  {
+   "q": "keep the westin",
+   "want": {
+    "kept": [
+     6,
+     7,
+     9,
+     10
+    ]
+   },
+   "kind": "verb"
+  },
+  {
+   "q": "mark the hotel as a keeper",
+   "want": {
+    "kept": [
+     6,
+     7,
+     9,
+     10
+    ]
+   },
+   "kind": "verb"
+  },
+  {
+   "q": "group by camera",
+   "want": {
+    "step": "group"
+   },
+   "kind": "verb"
+  },
+  {
+   "q": "sort by time",
+   "want": {
+    "say": "time order",
+    "same": true
+   },
+   "kind": "verb"
+  },
+  {
+   "q": "newest first",
+   "want": {
+    "step": "order"
+   },
+   "kind": "verb"
+  },
+  {
+   "q": "best one from each burst",
+   "want": {
+    "keptN": 4
+   },
+   "kind": "verb"
+  },
+  {
+   "q": "pick the best 3",
+   "want": {
+    "keptMore": true
+   },
+   "kind": "verb"
+  },
+  {
+   "q": "night shots of storefronts without people",
+   "want": {
+    "ids": [
+     6,
+     7
+    ]
+   },
+   "kind": "compound"
+  },
+  {
+   "q": "storefronts with people",
+   "want": {
+    "ids": [
+     0,
+     1,
+     2,
+     5
+    ]
+   },
+   "kind": "compound"
+  },
+  {
+   "q": "the hotel sign, sharpest first",
+   "want": {
+    "ids": [
+     6,
+     7
+    ],
+    "step": "order"
+   },
+   "kind": "compound"
+  },
+  {
+   "q": "portraits of her in the blue gown, sharpest first",
+   "want": {
+    "say": "closest to blue gown first",
+    "match": true,
+    "step": "order"
+   },
+   "kind": "compound"
+  },
+  {
+   "q": "signs but not the westin",
+   "want": {
+    "ids": [
+     4,
+     5
+    ]
+   },
+   "kind": "compound"
+  },
+  {
+   "q": "shops or the hotel",
+   "want": {
+    "ids": [
+     0,
+     1,
+     2,
+     5,
+     6,
+     7
+    ]
+   },
+   "kind": "compound"
+  },
+  {
+   "q": "everything except the westin",
+   "want": {
+    "ids": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     8,
+     9,
+     10,
+     11
+    ]
+   },
+   "kind": "negation"
+  },
+  {
+   "q": "no people",
+   "want": {
+    "ids": [
+     3,
+     4,
+     6,
+     7,
+     8,
+     10,
+     11
+    ]
+   },
+   "kind": "negation"
+  },
+  {
+   "q": "the ones i haven't kept",
+   "want": {
+    "ids": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     11
+    ]
+   },
+   "kind": "negation"
+  },
+  {
+   "q": "how many storefronts are there",
+   "want": {
+    "ids": [
+     0,
+     1,
+     2,
+     5,
+     6,
+     7
+    ],
+    "say": "6"
+   },
+   "kind": "count"
+  },
+  {
+   "q": "the first 3",
+   "want": {
+    "ids": [
+     0,
+     1,
+     2
+    ]
+   },
+   "kind": "count"
+  },
+  {
+   "q": "last five shots",
+   "want": {
+    "ids": [
+     7,
+     8,
+     9,
+     10,
+     11
+    ]
+   },
+   "kind": "count"
+  },
+  {
+   "q": "after 9:30",
+   "want": {
+    "ids": [
+     8,
+     9,
+     10,
+     11
+    ]
+   },
+   "kind": "time"
+  },
+  {
+   "q": "the last 20 minutes",
+   "want": {
+    "ids": [
+     8,
+     9,
+     10,
+     11
+    ]
+   },
+   "kind": "time"
+  },
+  {
+   "q": "between 9:10 and 9:20",
+   "want": {
+    "ids": [
+     3,
+     4,
+     5
+    ]
+   },
+   "kind": "time"
+  },
+  {
+   "q": "westin sharp",
+   "want": {
+    "ids": [
+     [
+      6,
+      7
+     ],
+     [
+      6
+     ],
+     [
+      7
+     ]
+    ],
+    "orSay": "no photo is both|none sharp"
+   },
+   "kind": "fragment"
+  },
+  {
+   "q": "dark",
+   "want": {
+    "ids": [
+     11
+    ]
+   },
+   "kind": "fragment"
+  },
+  {
+   "q": "storefront night",
+   "want": {
+    "ids": [
+     0,
+     1,
+     2,
+     5,
+     6,
+     7
+    ]
+   },
+   "kind": "fragment"
+  },
+  {
+   "q": "keepers by camera",
+   "want": {
+    "ids": [
+     9,
+     10
+    ],
+    "step": "group"
+   },
+   "kind": "fragment"
+  },
+  {
+   "q": "anything I missed?",
+   "want": {
+    "unseenRows": true
+   },
+   "kind": "pro"
+  },
+  {
+   "q": "what's missing",
+   "want": {
+    "unseenRows": true
+   },
+   "kind": "pro"
+  },
+  {
+   "q": "show me the 5 stars",
+   "want": {
+    "say": "no photo has 5 stars yet"
+   },
+   "kind": "pro"
+  },
+  {
+   "q": "show the rejects",
+   "want": {
+    "ids": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     11
+    ]
+   },
+   "kind": "pro"
+  },
+  {
+   "q": "rows with nothing kept",
+   "want": {
+    "rowsNoKeep": true
+   },
+   "kind": "pro"
+  },
+  {
+   "q": "best per location",
+   "want": {
+    "keptMore": true
+   },
+   "kind": "pro"
+  },
+  {
+   "q": "the rings",
+   "want": {
+    "ids": [
+     5
+    ]
+   },
+   "kind": "pro"
+  },
+  {
+   "q": "the kiss",
+   "want": {
+    "ids": [
+     9
+    ]
+   },
+   "kind": "pro"
+  },
+  {
+   "q": "first dance",
+   "want": {
+    "ids": [
+     3
+    ]
+   },
+   "kind": "pro"
+  },
+  {
+   "q": "panorama candidates",
+   "want": {
+    "ids": [
+     8
+    ]
+   },
+   "kind": "pro"
+  },
+  {
+   "q": "golden hour",
+   "want": {
+    "ids": [
+     8
+    ]
+   },
+   "kind": "pro"
+  },
+  {
+   "q": "family formals, one at a time",
+   "want": {
+    "say": "“family formals”|1 photo",
+    "match": true
+   },
+   "kind": "pro"
+  },
+  {
+   "q": "give me the darker photos and rank by darkest first",
+   "want": {
+    "than": {
+     "f": "lum",
+     "below": true
+    },
+    "rank": "lum asc"
+   },
+   "kind": "degree"
+  },
+  {
+   "q": "darkest first",
+   "want": {
+    "rank": "lum asc",
+    "step": "order"
+   },
+   "kind": "degree"
+  },
+  {
+   "q": "brightest first",
+   "want": {
+    "rank": "lum desc",
+    "step": "order"
+   },
+   "kind": "degree"
+  },
+  {
+   "q": "the brighter ones",
+   "want": {
+    "than": {
+     "f": "lum",
+     "below": false
+    }
+   },
+   "kind": "degree"
+  },
+  {
+   "q": "rank by darkest",
+   "want": {
+    "rank": "lum asc"
+   },
+   "kind": "degree"
+  },
+  {
+   "q": "least bright first",
+   "want": {
+    "rank": "lum asc"
+   },
+   "kind": "degree"
+  },
+  {
+   "q": "darker shots, brightest first",
+   "want": {
+    "than": {
+     "f": "lum",
+     "below": true
+    },
+    "rank": "lum desc"
+   },
+   "kind": "degree"
+  },
+  {
+   "q": "show me the buddha",
+   "want": {
+    "ids": [
+     0,
+     1,
+     2
+    ]
+   },
+   "kind": "flex"
+  },
+  {
+   "q": "uh can you show me like the neon stuff",
+   "want": {
+    "ids": [
+     [
+      4,
+      5
+     ],
+     [
+      4,
+      5,
+      6,
+      7
+     ]
+    ]
+   },
+   "kind": "flex"
+  },
+  {
+   "q": "the westin ones pls",
+   "want": {
+    "ids": [
+     6,
+     7
+    ]
+   },
+   "kind": "flex"
+  },
+  {
+   "q": "statues, sharpest first",
+   "want": {
+    "ids": [
+     0,
+     1,
+     2
+    ],
+    "step": "order"
+   },
+   "kind": "flex"
+  },
+  {
+   "q": "the darkest ones first",
+   "want": {
+    "rank": "lum asc"
+   },
+   "kind": "flex"
+  },
+  {
+   "q": "brighter photos",
+   "want": {
+    "than": {
+     "f": "lum",
+     "below": false
+    }
+   },
+   "kind": "flex"
+  },
+  {
+   "q": "the dimmer ones",
+   "want": {
+    "than": {
+     "f": "lum",
+     "below": true
+    }
+   },
+   "kind": "flex"
+  },
+  {
+   "q": "keeprs",
+   "want": {
+    "ids": [
+     9,
+     10
+    ]
+   },
+   "kind": "flex",
+   "note": "⏎ runs the fixed word (live-loop 889a4b75: a typo of a grammar word reaches its filter); typing still offers ⇥ “keepers”"
+  },
+  {
+   "q": "keepers just",
+   "want": {
+    "ids": [
+     9,
+     10
+    ]
+   },
+   "kind": "flex"
+  },
+  {
+   "q": "without people",
+   "want": {
+    "ids": [
+     3,
+     4,
+     6,
+     7,
+     8,
+     10,
+     11
+    ]
+   },
+   "kind": "flex"
+  },
+  {
+   "q": "people but not the crowd",
+   "want": {
+    "ids": [
+     0,
+     1,
+     2,
+     5
+    ]
+   },
+   "kind": "flex"
+  },
+  {
+   "q": "the hotel at night",
+   "want": {
+    "ids": [
+     6,
+     7
+    ]
+   },
+   "kind": "flex"
+  },
+  {
+   "q": "neon signs after 9:12",
+   "want": {
+    "ids": [
+     4,
+     5
+    ]
+   },
+   "kind": "flex"
+  },
+  {
+   "q": "show the skyline shot",
+   "want": {
+    "ids": [
+     8
+    ]
+   },
+   "kind": "flex"
+  },
+  {
+   "q": "skyline or tower",
+   "want": {
+    "ids": [
+     8,
+     10
+    ]
+   },
+   "kind": "flex"
+  },
+  {
+   "q": "photos with text on them",
+   "want": {
+    "ids": [
+     4,
+     5,
+     6,
+     7
+    ]
+   },
+   "kind": "flex"
+  },
+  {
+   "q": "a crowd of people",
+   "want": {
+    "ids": [
+     9
+    ]
+   },
+   "kind": "flex"
+  },
+  {
+   "q": "the very last photo",
+   "want": {
+    "ids": [
+     11
+    ]
+   },
+   "kind": "flex"
+  },
+  {
+   "q": "everything from 9:30 on",
+   "want": {
+    "ids": [
+     6,
+     7,
+     8,
+     9,
+     10,
+     11
+    ]
+   },
+   "kind": "flex"
+  },
+  {
+   "q": "any lanterns?",
+   "want": {
+    "ids": [
+     4
+    ]
+   },
+   "kind": "flex"
+  },
+  {
+   "q": "put all the people on top and non people below",
+   "want": {
+    "say": "with people( ·)? \\d+ (/|·) the rest",
+    "step": "bands"
+   },
+   "kind": "flex"
+  },
+  {
+   "q": "people first, then the rest",
+   "want": {
+    "say": "with people( ·)? \\d+ (/|·) the rest",
+    "step": "bands"
+   },
+   "kind": "flex"
+  },
+  {
+   "q": "split by people",
+   "want": {
+    "say": "with people( ·)? \\d+ (/|·) the rest",
+    "step": "bands"
+   },
+   "kind": "flex"
+  },
+  {
+   "q": "separate people from the rest",
+   "want": {
+    "say": "with people( ·)? \\d+ (/|·) the rest",
+    "step": "bands"
+   },
+   "kind": "flex"
+  },
+  {
+   "q": "people at the bottom",
+   "want": {
+    "say": "the rest( ·)? \\d+ (/|·) with people",
+    "step": "bands"
+   },
+   "kind": "flex"
+  },
+  {
+   "q": "rank by smiles",
+   "want": {
+    "smiles": true,
+    "step": "order",
+    "say": "smiling first"
+   },
+   "kind": "flex",
+   "note": "owner 2026-12-03 \"rank by smiles\": every photo, most smiling first, none hidden"
+  },
+  {
+   "q": "sort by smile",
+   "want": {
+    "smiles": true,
+    "step": "order",
+    "say": "smiling first"
+   },
+   "kind": "flex",
+   "note": "owner 2026-12-03 \"rank by smiles\": every photo, most smiling first, none hidden"
+  },
+  {
+   "q": "most smiling first",
+   "want": {
+    "smiles": true,
+    "step": "order",
+    "say": "smiling first"
+   },
+   "kind": "flex",
+   "note": "owner 2026-12-03 \"rank by smiles\": every photo, most smiling first, none hidden"
+  },
+  {
+   "q": "order them by smiles",
+   "want": {
+    "smiles": true,
+    "step": "order",
+    "say": "smiling first"
+   },
+   "kind": "flex",
+   "note": "owner 2026-12-03 \"rank by smiles\": every photo, most smiling first, none hidden"
+  }
+ ]
+}

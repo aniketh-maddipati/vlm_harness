@@ -1,10 +1,11 @@
-// Playback with the mask (L) and the mask's graph: the web preview build in headless Chromium over clips made here with ffmpeg, with
+// Playback with the mask (Space) and the mask's graph: the web preview build in headless Chromium over clips made here with ffmpeg, with
 // stand-ins for the app's lumina.video.masks, .track, .trackPoll, .trackEnd and .matte (the bridge's skimMasks,
 // skimTrack, skimTrackPoll and skimMatte). The stand-in track answers every frame of a 2 s clip at 24p (48), a disc,
 // in pages, the last quarter second shaky. Bounded (LUMINA_WEB_LIMIT, 180 s).
 //   1. After a follow, the line sums up the mask (how sure, jumps, size, frame to frame) and the scrub bar draws it.
-//   2. L plays the clip: the video runs, the button says Pause, the outline drawn moves with the frames shown.
-//   3. L again pauses where it is: the playhead is there, and the outline is the one at that frame.
+//   2. Space plays the clip: the video runs, the button says Pause (❚❚), the outline drawn moves with the frames shown.
+//   3. The play button pauses where it is: the playhead is there, and the outline is the one at that frame.
+//   (J L, 0–9: skim-viewer-play-browser.mjs)
 //   node Tests/web/skim-playback-browser.mjs        # needs ffmpeg and Playwright's Chromium
 import fs from 'node:fs';
 import os from 'node:os';
@@ -56,12 +57,12 @@ for (let k = 0; k < 60; k++) { await p.waitForTimeout(500); if (await p.evaluate
 await p.waitForTimeout(800);
 for (let k = 0; k < 4 && !(await p.$('[data-lumina="viewer-top"]')); k++) { await p.keyboard.press('Enter'); await p.waitForTimeout(600); }
 await p.waitForTimeout(1200);
-const say = () => p.evaluate(() => document.querySelector('[data-lumina="follow"]')?.innerText || '');
+const say = () => p.evaluate(() => { const s = document.querySelector('[data-lumina="outline-say"]'); if (s && s.getAttribute('title') === 'Details') s.click(); return document.querySelector('[data-lumina="viewer-selections"]')?.innerText || ''; });   // the sentence, and the details under it (opened once)
 // where the drawn outline's middle is: the mean x of its gold pixels, 0 … 1
 const mid = () => p.evaluate(() => { const c = document.querySelector('[data-lumina="viewer-outlines"]'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0, sx = 0;
   for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200 && d[i] > 230 && d[i + 1] > 190 && d[i + 2] < 150) { n++; sx += (i / 4) % c.width; } return n ? sx / n / c.width : null; });
 const vid = () => p.evaluate(() => { const v = document.querySelector('video'); return v ? {t:v.currentTime, paused:v.paused} : null; });
-await p.keyboard.press('o');
+await p.keyboard.press('s');
 for (let k = 0; k < 20 && !(await p.$('[data-ol="subject"]')); k++) await p.waitForTimeout(250);
 await p.click('[data-ol="subject"]'); await p.waitForTimeout(300);
 await p.keyboard.press('Enter');
@@ -72,19 +73,21 @@ const g = await p.evaluate(() => { const c = document.querySelector('[data-lumin
 ok(g && g.ink > 200 && g.red > 10, 'the scrub bar draws the mask, its jumps in red: ' + JSON.stringify(g));
 // 2. L plays
 const x0 = await mid(), v0 = await vid();
-await p.keyboard.press('l'); await p.waitForTimeout(900);
+await p.keyboard.press('Space'); await p.waitForTimeout(900);
 const v1 = await vid(), label = await p.evaluate(() => document.querySelector('[data-lumina="viewer-play"]')?.innerText || '');
-ok(v1 && !v1.paused && v1.t > v0.t + 0.3, 'L plays the clip: ' + JSON.stringify([v0, v1]));
-ok(/Pause/.test(label), 'the button says Pause: ' + JSON.stringify(label));
+ok(v1 && !v1.paused && v1.t > v0.t + 0.3, 'Space plays the clip: ' + JSON.stringify([v0, v1]));
+ok(/❚❚|Pause/.test(label), 'the button says Pause (❚❚): ' + JSON.stringify(label));
 const x1 = await mid();
 ok(x0 != null && x1 != null && Math.abs(x1 - x0) > 0.05, 'the outline moves with the frames: ' + x0 + ' → ' + x1);
-// 3. L pauses
-await p.keyboard.press('l'); await p.waitForTimeout(500);
+// 3. the play button pauses where it is
+await p.click('[data-lumina="viewer-play"]'); await p.waitForTimeout(500);
 const v2 = await vid(), x2 = await mid(); await p.waitForTimeout(400); const v3 = await vid();
-ok(v2.paused && Math.abs(v3.t - v2.t) < 0.05, 'L again pauses where it is: ' + JSON.stringify([v2, v3]));
+ok(v2.paused && Math.abs(v3.t - v2.t) < 0.05, 'the button pauses where it is: ' + JSON.stringify([v2, v3]));
 const want = 0.2 + 0.6 * Math.min(47, Math.round(v3.t * 24)) / 47;
 ok(x2 != null && Math.abs(x2 - want) < 0.08, 'and the outline is the one at that frame: ' + x2 + ' vs ' + want);
-ok(/Play/.test(await p.evaluate(() => document.querySelector('[data-lumina="viewer-play"]')?.innerText || '')), 'the button says Play again');
+ok(/▶|Play/.test(await p.evaluate(() => document.querySelector('[data-lumina="viewer-play"]')?.innerText || '')), 'the button says Play (▶) again');
+await p.keyboard.press('Space'); await p.waitForTimeout(2600);
+ok((await vid()).paused && /▶|Play/.test(await p.evaluate(() => document.querySelector('[data-lumina="viewer-play"]')?.innerText || '')), 'played to its end, the button says Play (▶)');
 await p.screenshot({path:path.join(T, 'playback.png')});
 ok(errs.length === 0, 'no page errors: ' + errs.join(' | '));
 console.log('screenshot ' + path.join(T, 'playback.png'));

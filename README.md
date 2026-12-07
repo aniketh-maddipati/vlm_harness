@@ -4,28 +4,28 @@ A Mac app for sorting a Sony shoot, stills and video. Open a card or a folder, g
 keyboard, and hand what you keep to Lightroom Classic, Capture One or Final Cut Pro. Your originals
 are never changed.
 
-![Pick: a shoot laid out in rows by time](docs/screenshots/pick-grid.jpg)
+![Sort: a shoot laid out in rows by time](docs/screenshots/pick-grid.jpg)
 
 ## Stills
 
 ```
-Open ──▶ Pick ──▶ Edit (optional) ──▶ Save
+Open ──▶ Sort ──▶ Edit (optional) ──▶ Save
 ```
 
 | Step | What you do | What Lumina can do here | What it writes |
 |---|---|---|---|
 | **Open** ⌘1 | Choose a folder (⌘O) or a Sony card | Reads the RAWs where they are, no import. Reopens a shoot where you left it | Nothing |
-| **Pick** ⌘2 | Keep the photos you want | Rows by time, similar frames stacked, the frame with the most detail marked in gold. Flags **soft**, **blown** and **shake**. Large view, 100 %, focus edges in red. Passes: go round again with only what you kept | Nothing; your choices are saved in the app |
+| **Sort** ⌘2 | Keep the photos you want | Rows by time, similar frames stacked, the frame with the most detail marked in gold. Flags **soft**, **blown** and **shake**. Large view, 100 %, focus edges in red. Passes: go round again with only what you kept | Nothing; your choices are saved in the app |
 | **Edit** ⌘3 | Adjust the photos you kept | Exposure, white balance, contrast, highlights, shadows, whites, blacks, clarity, vibrance, saturation, black and white, sharpening, noise reduction, vignette, crop and straighten. Copy and paste a look across photos | Nothing to your files |
 | **Save** ⌘4 | Hand off | A rated `.xmp` sidecar beside each RAW you kept (⌘⏎). Optionally JPEGs with your edits, at 2048 px or full size | `.xmp` files, and JPEGs if you ask |
 
-Keys in Pick: **⏎** keeps a photo and moves on, **R** un-keeps it and moves on, the arrows pass.
+Keys in Sort: **⏎** keeps a photo and moves on, **R** un-keeps it and moves on, the arrows pass.
 Hold ⇧ to do the same going back, or to work inside a stack. **Space** shows a photo large, hold
 **Z** for 100 %, hold **F** for focus edges. **Q** or ⌘Z undoes. **?** lists every key.
 
-| Pick, with four kept in the strip | The large view, with camera facts and measures |
+| Sort, with four kept in the strip | The large view, with camera facts and measures |
 |---|---|
-| ![Pick with four kept](docs/screenshots/pick-kept.jpg) | ![The large view](docs/screenshots/large-view.jpg) |
+| ![Sort with four kept](docs/screenshots/pick-kept.jpg) | ![The large view](docs/screenshots/large-view.jpg) |
 | **Edit: the RAW on the canvas, sliders beside it** | **Save: one rated sidecar per pick** |
 | ![Edit](docs/screenshots/edit.jpg) | ![Save](docs/screenshots/save.jpg) |
 

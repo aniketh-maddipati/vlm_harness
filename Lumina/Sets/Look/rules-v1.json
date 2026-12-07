@@ -6,6 +6,37 @@
   "luma": [0.2126, 0.7152, 0.0722],
   "order": ["rawDevelop", "camera", "exposure", "whiteBalance", "whitesBlacks", "tone", "contrast", "dehaze", "curve", "colour", "mixer", "clarity", "sharpen", "vignette", "outputTransform"],
   "stages": {
+    "auto": {
+        "form": "slider = base + Σ coefficient × stat of the photo's own 256 px render, inside min … max",
+        "locked": true,
+        "coefficients": {
+            "ev": 1.3843,
+            "evMax": 1.25,
+            "evMean": -2.923,
+            "evMin": -1.25,
+            "hl": -26.2601,
+            "hlMax": -35,
+            "hlMin": -90,
+            "hlP95": -48.5072,
+            "sh": 54.9452,
+            "shMax": 75,
+            "shMin": 25,
+            "shP10": -26.9082,
+            "wh": 13.0,
+            "whMax": 50,
+            "whMin": -5,
+            "bl": -19.3666,
+            "blMax": -10,
+            "blMin": -50,
+            "blP05": -37.8948,
+            "con": 6.0,
+            "conMax": 20,
+            "conMin": 0,
+            "vib": 15.0,
+            "vibMax": 30,
+            "vibMin": 0
+        }
+    },
     "rawDevelop": {
       "locked": false,
       "form": "CIRAWFilter with boostAmount 0 (Apple's linear decode, none of its look), no auto; scaleFactor for size; draft mode below draftBelowPx; lensShading undoes the lens's corner falloff in linear space with the camera's own VignettingCorrParams, scaled in stops (LookLensShading: 1 is the camera's partial correction; Lightroom's lens profile is 1.3-2.2x that on the sweep); then the `profile` stage (below) makes it Lightroom's Adobe Color. The base match (LookMath.baseMatch, baseLift … baseLoDesat) is what ran before the profile stage existed and runs only when `stages.profile` is absent; its numbers are 0 here",
@@ -148,6 +179,7 @@
         "highlightsChromaDown": -2.146344,
         "highlightsChromaDownLo": 0.860321,
         "highlightsChromaDownHi": 1.134611,
+        "highlightsChromaSatMax": 0.5,
         "highlightsChromaUp": -10.208324,
         "highlightsChromaUpLo": 0.776591,
         "highlightsChromaUpHi": 1.640001
@@ -230,12 +262,12 @@
     },
     "vignette": {
       "locked": false,
-      "form": "the post-crop vignette on the page's scale (LookMath.VignetteForm; ruled 2026-10-05, before it a circle in pixels with a fixed falloff). gain 2^(vignette*stopsPerUnit*smoothstep(e0, e0 + w, d)), with the look's vigs:mid,round,feather,hl (reset 50,0,50,0): d0 = midpointAt0 + mid/100*midpointPer100, w = featherAt0 + feather/100*featherPer100, e0 = d0 - featherInside*w; d = (|u*sx|^p + |v*sy|^p)^(1/p) over its value at a corner, u and v in -1..1 across the frame: round 0 the frame's ellipse (sx = sy = 1, p 2), +100 a circle in pixels (sx:sy = aspect:1), -100 the frame's rectangle (p = rectPower), blended between; a darkening vignette's stops are scaled by 1 - hl/100*P^highlightsPower, P the pixel's perceptual luma in 0..1. The shape is the page's; stopsPerUnit and highlightsPower are unfitted",
+      "form": "the post-crop vignette on the page's scale (LookMath.VignetteForm; ruled 2026-10-05, before it a circle in pixels with a fixed falloff). gain 2^(vignette*stopsPerUnit*smoothstep(e0, e0 + w, d)), with the look's vigs:mid,round,feather,hl (reset 50,0,50,0): d0 = midpointAt0 + mid/100*midpointPer100, w = featherAt0 + feather/100*featherPer100, e0 = d0 - featherInside*w; d = (|u*sx|^p + |v*sy|^p)^(1/p) over its value at a corner, u and v in -1..1 across the frame: round 0 the frame's ellipse (sx = sy = 1, p 2), +100 a circle in pixels (sx:sy = aspect:1), -100 the frame's rectangle (p = rectPower), blended between; a darkening vignette's stops are scaled by 1 - hl/100*P^highlightsPower, P the pixel's perceptual luma in 0..1. The shape is the page's; stopsPerUnit, midpointAt0 and featherAt0 fitted 2026-11-12 on the owner's 27 Death Valley vignette edits (Lightroom's default shape, held out by photo: 5.47 / 13.32 → 5.12 / 10.41 whole-image ΔE), highlightsPower unfitted",
       "coefficients": {
-        "stopsPerUnit": 0.02,
-        "midpointAt0": 0.5,
+        "stopsPerUnit": 0.04,
+        "midpointAt0": 0.3,
         "midpointPer100": 0.5,
-        "featherAt0": 0.08,
+        "featherAt0": 0.2,
         "featherPer100": 0.6,
         "featherInside": 0.3,
         "rectPower": 8,

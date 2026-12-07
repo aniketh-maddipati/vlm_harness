@@ -68,7 +68,7 @@ jobs:
           source Scripts/page_files.sh
           cd design/handoff/lumina-cull && node "$CORE_TEST" | tee /tmp/fixtures.txt && ! grep -q '^FAIL' /tmp/fixtures.txt
       - name: ask grammar (phrase to statement to edits)
-        run: cd design/handoff/lumina-cull && node lumina-ask.test.mjs
+        run: cd design/handoff/lumina-cull && node lumina-ask.test.mjs && node lumina-ask-skim.test.mjs && node lumina-ask-span.test.mjs && node lumina-ask-range.test.mjs && node lumina-ask-edit.test.mjs && node lumina-ask-export.test.mjs
       - name: culling eval scoring (synthetic data) + the readOne guard
         run: node --test Tools/culleval/tests/culleval.test.mjs
       - name: app ships the design byte for byte
@@ -92,6 +92,8 @@ jobs:
         run: source Scripts/page_files.sh && python3 Tests/probe/design_audit.py "design/handoff/lumina-cull/$PAGE"
       - name: trust inventory (docs/release/TRUST.md matches what the code can reach)
         run: python3 Scripts/trust_check.py
+      - name: the planner language the app bundles is Tools/askplan/lang.mjs's
+        run: node Tools/ask-examples/ops.mjs --check
 
       - name: parity tools (ΔE, numpy mirror, refs, report)
         run: python3 -m pip install -q -r Tools/parity/requirements.txt && make parity-test
@@ -142,7 +144,7 @@ jobs:
           LUMINA_OFFLINE_LAYERS: ${{ github.event_name == 'pull_request' && '0' || '1' }}
         run: NODE_PATH="$(npm root -g)" xvfb-run -a -s "-screen 0 2000x1300x24" /usr/bin/python3 Tests/web/webkit.py
       - name: "Skim: the Final Cut export (buildX) and its DTD check, Save a report, and the Color card's maths"
-        run: node --test Tests/web/skim-export.test.mjs Tests/web/skim-report.test.mjs Tests/web/skim-look.test.mjs
+        run: node --test Tests/web/skim-export.test.mjs Tests/web/skim-report.test.mjs Tests/web/skim-look.test.mjs Tests/web/skim-ask.test.mjs Tests/web/skim-series.test.mjs Tests/web/skim-ranges.test.mjs
 
   chromium:
     # The Chromium plumbing harness, beside the WebKitGTK job rather than before it in the same job.
@@ -150,7 +152,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -168,10 +170,48 @@ jobs:
         run: NODE_PATH="$(npm root -g)" node Tests/web/plumbing-harness.mjs
       - name: grid zoom steps up to one photo per row, then the photo opens
         run: NODE_PATH="$(npm root -g)" node Tests/web/grid-zoom.mjs
+      - name: input devices (layouts, input methods, pinch and ⌃-wheel, swipe, force, smart zoom, mouse buttons, pen, pixel ratio)
+        run: NODE_PATH="$(npm root -g)" node Tests/web/inputs.mjs
+      - name: Edit's ask line (Debug only) opens, says back, applies as one undo step
+        run: NODE_PATH="$(npm root -g)" node Tests/web/ask-edit.mjs
       - name: Stills moves have an inverse and no step is final
         run: NODE_PATH="$(npm root -g)" node Tests/web/stills-reversible.mjs
+      - name: AirDrop into Photos (the Phone photos page, arrivals named by the Mac)
+        run: NODE_PATH="$(npm root -g)" node Tests/web/phone-airdrop.mjs
+      - name: Tether iPhone (Debug; the Phone photos page's switch, the Mac's copies joining the shoot)
+        run: NODE_PATH="$(npm root -g)" node Tests/web/phone-tether.mjs
       - name: the Stills web preview, built and opened (what lumina-still.pages.dev serves)
         run: NODE_PATH="$(npm root -g)" node Tests/web/stills-preview.mjs
+      - name: ask line on Pick (Debug only; no flag, no line)
+        run: NODE_PATH="$(npm root -g)" node Tests/web/ask-line.mjs
+      - name: ask line's canvas ops on Pick's own rows
+        run: NODE_PATH="$(npm root -g)" node Tests/web/canvas-ops.mjs
+      - name: ask line drives the canvas as a click would (stacks, zoom, breaks, rail, moves; one ⌘Z)
+        run: NODE_PATH="$(npm root -g)" node Tests/web/ask-canvas.mjs
+      - name: Burst pass (best three side by side, faces, keys, ⌘Z, esc, timing, asks)
+        run: NODE_PATH="$(npm root -g)" node Tests/web/burst-compare.mjs
+      - name: Series folded at home and every photo's eyes (Debug; Release unchanged)
+        run: NODE_PATH="$(npm root -g)" node Tests/web/series-eyes.mjs
+      - name: Signals in Release (Pick's first pass, tile words, S by the Mac's focus)
+        run: NODE_PATH="$(npm root -g)" node Tests/web/signals-release.mjs
+      - name: Faces into the pick (eyes shut last, the burst's cover follows, rows stay put)
+        run: NODE_PATH="$(npm root -g)" node Tests/web/faces-pick.mjs
+      - name: Groups stable per shoot (the fold settles once; 3 reloads, same group ids)
+        run: NODE_PATH="$(npm root -g)" node Tests/web/group-stable.mjs
+      - name: ask line on Save (fills the step in, never saves)
+        run: NODE_PATH="$(npm root -g)" node Tests/web/ask-export.mjs
+      - name: ask line, Vision tags
+        run: NODE_PATH="$(npm root -g)" node Tests/web/ask-tags.mjs
+      - name: ask line, the model's rewrite (a stub)
+        run: NODE_PATH="$(npm root -g)" node Tests/web/ask-model.mjs
+      - name: ask line, a named thing's own detail (a stub)
+        run: NODE_PATH="$(npm root -g)" node Tests/web/ask-locate.mjs
+      - name: ask line in a Release app (no loopback model; words to the image match)
+        run: NODE_PATH="$(npm root -g)" node Tests/web/ask-release.mjs
+      - name: ask line on realistic phrasing (43 asks, Tests/web/ask-phrasing.json)
+        run: NODE_PATH="$(npm root -g)" node Tests/web/ask-phrasing.mjs
+      - name: ask line, word fixes, the real-ask log, the state card and the planner hook (stand-in)
+        run: NODE_PATH="$(npm root -g)" node Tests/web/ask-words.mjs
 
   skim-webkit:
     # The Skim web preview (what lumina-skim.pages.dev serves) built and used in WebKit, Safari's engine:

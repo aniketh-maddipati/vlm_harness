@@ -120,9 +120,9 @@ test('a removal is connected above its clip in the sorted timeline, and listed i
 test('the page: Follow only with the app, in plain words, ended on the Mac', () => {
   assert.match(src, /folApi\(\) \{[^\n]*v\.follow && v\.matte/);
   assert.match(src, /api\.followEnd\(id\)/, 'every follow is ended');
-  assert.match(src, /data-lumina="follow-go"/);
-  assert.match(src, /data-lumina="follow-matte"/);
-  const words = ['Follow through the clip', 'Stop', 'Save matte', 'Let go', 'following ', ' followed', 'matte saved · ', 'not followed: ', ' · not in the clip', 'in the next .fcpxml'];
+  assert.doesNotMatch(src, /data-lumina="follow-go"/, 'following starts by itself after a pick (outline UX, 2026-12-04)');
+  assert.match(src, /class="lm-primary" data-lumina="follow-matte"/, 'Save matte is the one primary action');
+  const words = ['Stop', 'Save matte', 'Let go', 'Following · ', 'Followed · ', ' followed', 'Matte saved · ', 'Couldn’t follow · ', ' to check', ' · not in the clip', 'in the next .fcpxml'];
   for (const w of words) assert.ok(src.includes(w), w);
   const banned = /\b(AI|smart|intelligent|detects?|understands|suggests?|recommended|magic|auto\w*|learns|confidence|score)\b/i;
   for (const w of words) assert.doesNotMatch(w, banned, w);

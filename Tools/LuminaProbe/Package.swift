@@ -17,7 +17,7 @@ import PackageDescription
 // those sit under `#if DEBUG || LUMINA_TOOLS`; the app's Release build defines neither.
 let package = Package(
     name: "LuminaProbe",
-    platforms: [.macOS(.v14)],
+    platforms: [.macOS("15.0")],
     targets: [
         .executableTarget(
             name: "lumina-probe",

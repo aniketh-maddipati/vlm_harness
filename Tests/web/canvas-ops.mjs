@@ -191,7 +191,23 @@ await L(() => { delete window.lumina.signals; });
       const r = await L(() => { const l = __l(), d = l.data; return { parts: Object.values(d.G).filter(g => g.alike).map(g => new Set(g.frames.map(f => f._g0 && f._g0.gid)).size), cells: l.layout().cells.length, far: window.__far }; });
       await L(() => window.luminaCanvas.reset()); await wait(400); return r; };
     const pan = await chain(0.9), same = await chain(0.4); await L(() => { window.lumina.near = window.__near0; delete window.__near0; __l()._cvC = null; });
-    ok(pan.parts.length > 0 && Math.max(...pan.parts) === 2 && pan.far > 0 && Math.max(...same.parts) > 2 && same.cells < pan.cells, 'alike, no chains: a pan folds two at a time (each asked against its stack\'s first photo); photos that all look like the first fold into one', [pan.parts.slice(0, 8), pan.far, same.parts.slice(0, 8), pan.cells, same.cells]); }
+    ok(pan.parts.length > 0 && Math.max(...pan.parts) === 2 && pan.far > 0 && Math.max(...same.parts) > 2 && same.cells < pan.cells, 'alike, no chains: a pan folds two at a time (each asked against its stack\'s first photo); photos that all look like the first fold into one', [pan.parts.slice(0, 8), pan.far, same.parts.slice(0, 8), pan.cells, same.cells]);
+    // a blurred retake: a soft single looks only loosely like its sharp twin (0.35 < d ≤ 0.8), so it joins when it is within 12 s, the same way up, and under half as sharp; a sharp one at that distance, or a soft one further away, stays out
+    const twin = async (d, ratio, dt) => { const r = await L(([d, ratio, dt]) => { const l = __l(), o = l.data.order, B = l.data.byId, SM = l._sample || [], P = f => (f.fileObj && f.fileObj.webkitRelativePath) || f.path || f.file || f.id, tm = f => Date.parse(f.date10 + 'T' + f.sec + 'Z'); let a = null, b = null;
+        // the page rebuilds its frames from the sample on every arrange, so the twin is written into the sample (and put back after)
+        for (let i = 1; i < o.length; i++) { const x = B[o[i - 1]], y = B[o[i]], z = B[o[i + 1]]; if (x.mi === y.mi && x.gid !== y.gid && (l.data.G[x.gid] || {}).frames.length === 1 && (l.data.G[y.gid] || {}).frames.length === 1 && x.date10 && x.sec && y.sec && (!z || tm(z) - tm(x) > 60000)) { a = x; b = y; break; } }
+        if (!a) return null; const sa = SM.find(s => s.path === a.path), sb = SM.find(s => s.path === b.path); if (!sa || !sb) return null;
+        const K = window.__twinKeep = window.__twinKeep || {}; [sa, sb].forEach(s => { if (!K[s.path]) K[s.path] = { date: s.date, focus: s.focus, portrait: s.portrait }; });
+        const t = new Date(tm(a) + dt * 1000), p2 = n => String(n).padStart(2, '0'); sb.date = t.getUTCFullYear() + ':' + p2(t.getUTCMonth() + 1) + ':' + p2(t.getUTCDate()) + ' ' + p2(t.getUTCHours()) + ':' + p2(t.getUTCMinutes()) + ':' + p2(t.getUTCSeconds()); sa.focus = 1000; sb.focus = 1000 * ratio; sb.portrait = sa.portrait;
+        const ix = {}; o.forEach((id, i) => { ix[P(B[id])] = i; }); const ia = ix[P(a)];
+        window.__near0 = window.__near0 || window.lumina.near; window.lumina.near = (p, q) => Promise.resolve(Math.min(ix[p], ix[q]) === ia && Math.abs(ix[p] - ix[q]) === 1 ? d : 0.9); l._cvC = null; return [a.id, b.id]; }, [d, ratio, dt]);
+      if (!r) return null; await L(() => window.luminaCanvas.arrange({ alike: true })); await wait(2500);
+      const g = await L(([a, b]) => { const l = __l(), G = Object.values(l.data.G).find(g => g.alike && g.frames.some(f => f.id === a)); return { folded: !!G && G.frames.some(f => f.id === b), n: G ? G.frames.length : 0, top: G ? G.ranked[0].id : null, a, fa: l.data.byId[a].focus, fb: l.data.byId[b].focus, ta: l.data.byId[a].sec, tb: l.data.byId[b].sec }; }, r);
+      await L(() => window.luminaCanvas.reset()); await wait(400); return g; };
+    const tw1 = await twin(0.6, 0.3, 5), tw2 = await twin(0.6, 0.9, 5), tw3 = await twin(0.6, 0.3, 40), tw4 = await twin(0.85, 0.3, 5);
+    await L(() => { const l = __l(), K = window.__twinKeep || {}, SM = l._sample || []; Object.keys(K).forEach(p => { const s = SM.find(s => s.path === p); if (s) Object.assign(s, K[p]); }); window.lumina.near = window.__near0; delete window.__near0; delete window.__twinKeep; l._cvC = null; });
+    ok(tw1 && tw1.folded && tw1.n === 2 && tw1.top === tw1.a, 'a soft single (d 0.6, a third as sharp, 5 s) folds under its sharp twin', tw1);
+    ok(tw2 && !tw2.folded && tw3 && !tw3.folded && tw4 && !tw4.folded, 'a sharp one at d 0.6, a soft one 40 s away, or one at d 0.85 stays out', [tw2, tw3, tw4]); }
   // rows by focus: stacks and photos wait in "not measured yet", then move to in focus / focus missed / can't tell as verdicts land
   const order = h0.order.split(',');
   await page.addScriptTag({ path: path.resolve('design/handoff/lumina-cull/lumina-ask.js') });   // the verdicts are LuminaAsk.judge's (the host loads it in Debug builds)
@@ -201,14 +217,14 @@ await L(() => { delete window.lumina.signals; });
   const q0 = await L(() => __l().data.R.map(r => r.m.time)); await wait(2500);
   const q1 = await L(() => ({ rows: __l().data.R.map(r => [r.m.time, r.ids.length]), n: __l().data.order.length, rail: [...document.querySelectorAll('[data-lumina="rail-status"]')].map(n => [n.dataset.status, [...n.querySelectorAll('[data-q]')].map(x => parseFloat(getComputedStyle(x).flexGrow))]) })); await shot('real-16-rows-by-focus');
   ok(q0.includes('not measured yet') && q1.rows.map(r => r[0]).join('|') === "in focus|focus missed|can't tell" && q1.rows.reduce((a, r) => a + r[1], 0) === order.length, 'rows by focus: every photo lands in in focus / focus missed / can\'t tell once measured', [q0, q1.rows]);
-  ok(q1.rail.length === 3 && q1.rail[0][1][0] > q1.rail[0][1][2] && q1.rail[1][1][2] > q1.rail[1][1][0] && q1.rail.every(r => ['done', 'to do', 'all duds'].includes(r[0])), 'rail: a status and a quality bar per row (mostly green beside in focus, mostly red beside focus missed)', q1.rail);
+  ok(q1.rail.length === 3 && q1.rail.every(r => ['done', 'to do', 'all duds'].includes(r[0]) && Math.abs(r[1].reduce((x, y) => x + y, 0) - 1) < 0.01) && q1.rail[0][1][0] >= 0.7 && q1.rail[0][1][2] === 0, 'rail: a status and one bar per row, the row\'s proposed pick\'s focus (2026-12-02: the pick is the row\'s best photo, so even the focus-missed row\'s bar is its sharpest frame\'s), green beside in focus', q1.rail);
   // flaw overlays: in rows by a verdict a tile shows where its flaw is, and only a flaw
   await wait(1200); const fl = await L(() => { const l = __l(), S = l.cvCache().S, T = [...document.querySelectorAll('[data-lumina="tile-flaws"]')], tile = n => n.closest('[data-id]'), miss = T.filter(n => n.querySelector('[data-lumina="flaw-mark"][data-what="subject"]'));
     const m0 = miss[0] && miss[0].querySelector('[data-what="subject"]'), fo = miss[0] && miss[0].querySelector('[data-lumina="flaw-focus"]'), cs = fo && getComputedStyle(fo);
     return { n: T.length, miss: miss.length, ids: T.map(n => (tile(n) || {}).dataset && tile(n).dataset.id), verdicts: T.map(n => { const t = tile(n), j = t && S.get(t.dataset.id); return j ? j.focus + '/' + j.hi : null; }), box: m0 ? [m0.style.left, m0.style.top, m0.style.width, m0.style.height] : null, mask: cs ? /^url\("blob:[^"]+"\)$/.test(cs.webkitMaskImage || cs.maskImage || '') : false, zebra: (() => { const z = document.querySelector('[data-lumina="flaw-blown"]'), c = z && getComputedStyle(z); return z ? [z.dataset.q, /^url\("blob:[^"]+"\)$/.test(c.webkitMaskImage || c.maskImage || '')] : null; })(), words: [...new Set([...document.querySelectorAll('[data-lumina="tile-chips"]')].map(n => n.innerText.trim()))] }; });
   await shot('real-18-flaw-overlays');
-  // the too-dark word only where it tells photos apart; noisy is a guess; cut off needs a face
-  const dk = await L(() => { const l = __l(), mk = (lift, expo) => ({ lift, expo, s: 0.7, focus: 'on', hi: 'none' }), keep = l._cvC; l._cvC = { ...keep, S: new Map(), dk: null }; const S = l._cvC.S; for (let i = 0; i < 10; i++) S.set('n' + i, mk(1.2, 'tooDark')); S.set('far', mk(2.4, 'tooDark')); const night = [l.cvFlDark(S.get('n0')), l.cvFlDark(S.get('far'))];
+  // the too-dark word only where it tells photos apart; grain is a note; cut off needs a face
+  const dk = await L(() => { const l = __l(), mk = (lift, expo) => ({ lift, expo, s: 0.7, focus: 'on', hi: 'none' }), keep = l._cvC; l._cvC = { ...keep, S: new Map(), dk: null }; const S = l._cvC.S; for (let i = 0; i < 10; i++) S.set('n' + i, mk(1.2, 'grain')); S.set('far', mk(2.4, 'grain')); const night = [l.cvFlDark(S.get('n0')), l.cvFlDark(S.get('far'))];
     l._cvC = { ...keep, S: new Map(), dk: null }; const D = l._cvC.S; for (let i = 0; i < 10; i++) D.set('d' + i, mk(0.1, 'ok')); D.set('one', mk(1.2, 'lift')); const day = [l.cvFlDark(D.get('d0')), l.cvFlDark(D.get('one'))]; l._cvC = keep;
     const face = { id: 'face-1', kind: 'face', of: 'person-1', area: 0.01, box: [0.4, 0.1, 0.1, 0.1] }, per = { id: 'person-1', kind: 'person', area: 0.3, cut: 0.3, edges: ['left'], box: [0, 0.1, 0.5, 0.9] };
     return { night, day, cut: [!!l.cvGeo({ things: [per] }).cut, !!l.cvGeo({ things: [per, face] }).cut] }; });
@@ -282,9 +298,152 @@ ok((await L(() => window.luminaCanvas.current())) && (await L(() => window.lumin
 await page.keyboard.press('Meta+z'); await wait(300);
 ok((await L(() => window.luminaCanvas.current().lock)) === false, '⌘Z undoes the lock');
 ok((await L(() => window.luminaCanvas.lock(true))) === true && (await L(() => window.luminaCanvas.lock(false))) === true && (await L(() => window.luminaCanvas.current().lock)) === false, 'lock(false) unlocks');
-await L(() => { while (__l().state.undo.length) __l().undo(); delete window.lumina; window.luminaCanvas.reset(); }); await wait(500);
+// drag and drop: press a tile, move, drop: onto a row (joins it), under a row (a row of its own), onto a stack (joins it), a frame out of its open stack; esc cancels; one ⌘Z undoes; M / ⇧M is the key twin
+{ const { ctx: c2, page, errors: errors2 } = await open(browser, null, { app: false, size: [1440, 900], query: 'debug' });   // a page of its own: the sample shoot as it opens
+  await page.evaluate(`window.__l = ${LOGIC}`); const L = (f, a) => page.evaluate(f, a);
+  await L(() => { __l().setView('cull'); __l().setState({ tour: null, glance: false, faq: false, prefsOn: false }); }); await wait(500);
+  const snap = () => L(() => { const l = __l(); return { rows: [...document.querySelectorAll('[data-lumina="row"]')].map(n => n.dataset.key + '@' + Math.round(n.getBoundingClientRect().top)).join(' '), tiles: [...document.querySelectorAll('[data-row] [data-tile]')].map(n => { const r = n.getBoundingClientRect(); return n.dataset.tile + '@' + Math.round(r.left) + ',' + Math.round(r.top); }).join(' '), order: l.data.order.join(',') }; });
+  const shot = async n => { if (shots) await page.screenshot({ path: path.join(shots, n + '.png') }); };
+  const pt = sel => L(sel => { const n = document.querySelector(sel); if (!n) return null; const r = n.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, l: r.left, t: r.top, w: r.width, b: r.bottom }; }, sel);
+  const tileAt = id => pt('[data-row] [data-tile="' + id + '"]'), headAt = async rid => { const p = await pt('[data-row="' + rid + '"] [data-head]'); return p && { x: p.l + 80, y: p.y }; }, gapAt = async rid => { const p = await pt('[data-row="' + rid + '"]'); return p && { x: p.l + 300, y: p.b - 8 }; };
+  const drag = async (from, to, o = {}) => { await page.mouse.move(from.x, from.y); await page.mouse.down(); await page.mouse.move(from.x + 12, from.y + 12); await page.mouse.move(to.x, to.y, { steps: 6 }); await wait(80); const m = o.mid ? await o.mid() : null; if (o.esc) await page.keyboard.press('Escape'); await page.mouse.up(); await wait(450); return m; };
+  const view = () => L(() => { const l = __l(), s = l.state; return { rows: l.data.R.map(r => [r.id, r.m.time, r.ids.join(',')]), mi: Object.fromEntries(l.data.order.map(id => [id, l.data.byId[id].mi])), undo: s.undo.length, redo: (s.redo || []).length, toast: s.toast || '', cuts: JSON.stringify(s.cuts || {}), dov: s.dov || null, ghost: !!document.querySelector('[data-lumina="drag-ghost"]'), moves: (window.luminaCanvas.current() || {}).moves || null, cur: s.cur, stacks: Object.fromEntries(Object.values(l.data.G).filter(g => g.frames.length > 1).map(g => [g.gid, g.frames.map(f => f.id).join(',')])) }; });
+  const h0 = await view(), hs = await snap(), a = h0.rows[0][2].split(',')[0], r1 = h0.rows[1][0];
+  // 1. home: onto the next row's head. Mid-drag: the ghost, the row lit, nothing moved yet
+  const mid = await drag(await tileAt(a), await headAt(r1), { mid: async () => { await shot('dnd-1-mid'); return view(); } }); const v1 = await view(); await shot('dnd-1-after');
+  ok(mid.ghost && mid.dov === 'h:' + r1 && mid.mi[a] === 0 && mid.undo === h0.undo, 'mid-drag: a ghost follows, the target row is lit, nothing has moved', [mid.ghost, mid.dov, mid.mi[a]]);
+  ok(!v1.ghost && v1.dov === null && v1.mi[a] === 1 && v1.rows[1][2].split(',').includes(a) && v1.undo === h0.undo + 1 && /moved/i.test(v1.toast) && JSON.parse(v1.cuts)[a] && JSON.parse(v1.cuts)[a].to, 'dropped on a row: the photo joins it as the page\'s own move (cuts), one undo step', [v1.mi[a], v1.toast, v1.cuts]);
+  await page.keyboard.press('Meta+z'); await wait(450); const v2 = await view(), s2 = await snap();
+  ok(v2.undo === h0.undo && v2.cuts === h0.cuts && s2.rows === hs.rows && s2.tiles === hs.tiles, '⌘Z puts it back: rows and tiles as before');
+  // 2. esc mid-drag cancels
+  const v3 = await drag(await tileAt(a), await headAt(r1), { esc: true, mid: () => view() }); const v4 = await view();
+  ok(v3.ghost && !v4.ghost && v4.dov === null && v4.mi[a] === 0 && v4.undo === h0.undo && v4.cuts === h0.cuts, 'esc during a drag cancels it: no change, no undo step', [v4.mi[a], v4.undo]);
+  // 3. a drop that changes nothing changes nothing
+  const v5 = await drag(await tileAt(a), await headAt(h0.rows[0][0])); ok(v5 === null && (await view()).undo === h0.undo && /same place/.test((await view()).toast), 'dropped on its own row: nothing moves, the footer says so', (await view()).toast);
+  // 4. under a row: a row of its own
+  await drag(await tileAt(a), await gapAt(h0.rows[0][0])); const v6 = await view();
+  ok(v6.rows.length === h0.rows.length + 1 && v6.rows[1][2] === a && v6.undo === h0.undo + 1, 'dropped under a row: a new row of its own after it', [v6.rows.length, h0.rows.length, v6.rows[1]]);
+  await page.keyboard.press('Meta+z'); await wait(450); ok((await view()).rows.length === h0.rows.length, '⌘Z takes the new row away');
+  // 2b. onto a photo: its row is lit and the slot shows where the drop lands (at home, in time order), the drop joins the row
+  const sg1 = await L(() => { const l = __l(), L = l.layout(), c = L.cells.find(c => c.t === 'single' && c.ri === 1); return c && c.id; });
+  if (sg1) { const m2 = await drag(await tileAt(a), await tileAt(sg1), { mid: async () => ({ ...(await view()), slot: await L(() => { const n = document.querySelector('[data-lumina="drag-slot"]'); return n && n.style.opacity === '1' ? n.dataset.at : null; }) }) }); const v2b = await view();
+    ok(m2.dov === 'h:' + h0.rows[1][0] && /^before:/.test(m2.slot || '') && v2b.mi[a] === 1 && v2b.undo === h0.undo + 1 && /Q undo/.test(v2b.toast), 'dropped on a photo: its row lit, the slot before the row\'s first photo (time order), the drop joins the row, the footer says Q undo', [m2.dov, m2.slot, v2b.mi[a], v2b.toast]);
+    await page.keyboard.press('Meta+z'); await wait(450); ok((await view()).cuts === h0.cuts, '⌘Z puts it back'); }
+  // 5. into a stack, and a frame out of its open stack (at home through the page's own splits: only the frame in hand leaves)
+  const st = await L(() => { const l = __l(), L = l.layout(); const c = L.cells.find(c => c.t === 'stack' && c.ri === 0 && l.data.G[c.gid].frames.length >= 3); if (!c) return null; const g = l.data.G[c.gid]; const sg = L.cells.find(x => x.t === 'single' && x.ri === 0 && x.id !== c.id); return { gid: c.gid, cell: c.id, n: g.frames.length, last: g.frames[g.frames.length - 1].id, single: sg && sg.id }; });
+  ok(!!st && !!st.single, 'the first row has a stack of 3+ and a single to try with', st);
+  if (st) { await drag(await tileAt(st.single), await tileAt(st.cell)); const v7 = await view(); const g7 = Object.values(v7.stacks).find(v => v.split(',').includes(st.single));
+    ok(g7 && g7.split(',').length === st.n + 1 && v7.undo === h0.undo + 1, 'dropped on a stack: the photo joins it', [g7, st.n]);
+    await page.keyboard.press('Meta+z'); await wait(450); ok(JSON.stringify((await view()).stacks) === JSON.stringify(h0.stacks), '⌘Z: the stacks as they were');
+    await L(gid => __l().openStack(gid), st.gid); await wait(400); const fr = await tileAt(st.last); await shot('dnd-5-open-stack');
+    await drag(fr, await headAt(h0.rows[0][0])); const v8 = await view(); const g8 = v8.stacks[st.gid] || '';
+    ok(!g8.split(',').includes(st.last) && v8.mi[st.last] === 0 && v8.undo === h0.undo + 1 && (await L(() => __l().state.open)) === null && JSON.parse(v8.cuts)[st.last] === true, 'a frame dragged out of its open stack onto the row is a photo of its own in it (at home: the page\'s own split)', [g8, st.last, v8.mi[st.last]]);
+    await page.keyboard.press('Meta+z'); await wait(450); ok(JSON.stringify((await view()).stacks) === JSON.stringify(h0.stacks) && (await view()).undo === h0.undo, '⌘Z: back in its stack');
+    await L(gid => __l().openStack(gid), st.gid); await wait(400); const midF = await L(gid => __l().data.G[gid].frames[1].id, st.gid), nxF = await L(gid => __l().data.G[gid].frames[2].id, st.gid);
+    await drag(await tileAt(midF), await headAt(h0.rows[0][0])); const v8b = await view(), c8b = JSON.parse(v8b.cuts), stk = Object.values(v8b.stacks);
+    ok(c8b[midF] === true && c8b[nxF] === true && !stk.some(v => v.split(',').includes(midF)) && stk.some(v => v.split(',').includes(nxF)) && v8b.mi[midF] === 0, 'a middle frame dragged out leaves alone: the frames after it stay a stack of their own', [c8b[midF], c8b[nxF], stk.length]);
+    await page.keyboard.press('Meta+z'); await wait(450); ok(JSON.stringify((await view()).stacks) === JSON.stringify(h0.stacks) && (await view()).undo === h0.undo, '⌘Z: the stack whole again'); await L(() => __l().setState({ open: null })); }
+  // 6. a locked row refuses, with the word
+  const lk = await L(() => { const l = __l(), r = l.data.R[2], m = { ...l.state.marks }; r.ids.forEach(id => { m[id] = 'keep'; }); window.__seen0 = l.state.seen; l.setState({ marks: m, seen: {} }); /* rows the cursor passed are seen, and seen rows lock: only the kept row locks here */ return { rid: r.id, ids: r.ids }; }); await wait(100);
+  ok((await L(() => window.luminaCanvas.lock(true))) === true && (await L(() => Object.keys(__l().cvLk() || {}).length)) === lk.ids.length, 'lock(true) on the one decided row'); await wait(300); const u9 = (await view()).undo;
+  await drag(await tileAt(a), await headAt(lk.rid)); const v9 = await view();
+  ok(v9.mi[a] === 0 && v9.undo === u9 && /locked/.test(v9.toast), 'dropped on a locked row: refused, the footer says locked', [v9.mi[a], v9.toast]);
+  await L(() => { __l().undo(); const l = __l(), m = { ...l.state.marks }; Object.keys(m).forEach(id => { if (l.data.byId[id].mi === 2) delete m[id]; }); l.setState({ marks: m, seen: window.__seen0 }); }); await wait(300);
+  // 7. the selection moves together
+  const two = h0.rows[0][2].split(',').slice(0, 2); await L(ids => __l().setState({ sel: Object.fromEntries(ids.map(id => [id, true])), cur: ids[0] }), two); await wait(100);
+  await drag(await tileAt(two[0]), await headAt(r1), { mid: async () => { await shot('dnd-7-two-mid'); } }); const v10 = await view();
+  ok(two.every(id => v10.mi[id] === 1) && v10.undo === h0.undo + 1, 'a selection of two drags as one: both join the row, one undo step', [two.map(id => v10.mi[id]), v10.undo - h0.undo]);
+  await page.keyboard.press('Meta+z'); await wait(450); { const vb = await view(); ok(two.every(id => vb.mi[id] === 0), '⌘Z brings both back'); }
+  // 8. keys: M to the next row, ⇧M back, each one undo step
+  await L(id => __l().setState({ sel: {}, cur: id }), a); await wait(100); await page.keyboard.press('m'); await wait(200); await page.keyboard.press('Enter'); await wait(450); const v11 = await view();
+  ok(v11.mi[a] === 1 && v11.undo === h0.undo + 1 && v11.cur === a, 'M: the cursor\'s photo to the next row, the cursor with it', [v11.mi[a], v11.undo - h0.undo]);
+  await page.keyboard.press('Shift+M'); await wait(200); await page.keyboard.press('Enter'); await wait(450); const v12 = await view(); ok(v12.mi[a] === 0 && v12.undo === h0.undo + 2, '⇧M: back to the row before', [v12.mi[a]]);
+  await page.keyboard.press('Meta+z'); await wait(300); await page.keyboard.press('Meta+z'); await wait(450); ok((await view()).undo === h0.undo && (await snap()).rows === hs.rows, '⌘Z twice: as before');
+  // 9. in an arrangement the move belongs to the step: current().moves; ⌘Z / ⇧⌘Z; reset drops it
+  const byLens = await L(() => { const it = window.luminaCanvas.items(), by = {}; it.forEach(i => { (by[i.lens] = by[i.lens] || []).push(i.id); }); const ls = Object.keys(by).filter(k => by[k].length >= 6).slice(0, 2); return ls.map(k => by[k].slice(0, 6)); });
+  ok(byLens.length === 2 && (await L(ids => window.luminaCanvas.arrange({ ids, groupBy: 'lens' }), byLens.flat())) === true, 'arrange: two lenses, 6 each'); await wait(500);
+  const a0 = await view(), m1 = a0.rows[0][2].split(',').find(id => byLens.flat().includes(id)), r2 = a0.rows[1][0];
+  await drag(await tileAt(m1), await headAt(r2), { mid: async () => { await shot('dnd-9-arranged-mid'); } }); const a1 = await view(); await shot('dnd-9-arranged-after');
+  ok(a1.rows[1][2].split(',').includes(m1) && !a1.rows[0][2].split(',').includes(m1) && a1.moves && a1.moves.length === 1 && a1.moves[0].ids.join() === m1 && a1.undo === h0.undo + 1 && a1.cuts === h0.cuts, 'in rows by lens: the photo joins the other row, the step carries the move (current().moves), cuts untouched', [a1.moves, a1.rows.map(r => r[2].split(',').length)]);
+  await page.keyboard.press('Meta+z'); await wait(450); const a2 = await view();
+  ok(a2.rows[0][2] === a0.rows[0][2] && a2.rows[1][2] === a0.rows[1][2] && a2.moves.length === 0 && a2.redo === 1, '⌘Z: the rows as arranged, no move', [a2.moves, a2.redo]);
+  await page.keyboard.press('Shift+Meta+z'); await wait(450); const a3 = await view(); ok(a3.rows[1][2].split(',').includes(m1) && a3.moves.length === 1, '⇧⌘Z: the move again');
+  await drag(await tileAt(m1), await gapAt(r2)); const a4 = await view(); ok(a4.rows.length === a0.rows.length + 1 && a4.rows[2][2] === m1 && a4.moves.length === 2 && /^\d\d:\d\d$/.test(a4.rows[2][1]), 'under a row, arranged: a row of its own, named by its time', [a4.rows.map(r => [r[1], r[2].split(',').length]), a4.moves.length]);
+  // into a stack and out again, arranged
+  const sk = await L(() => { const l = __l(), L = l.layout(), c = L.cells.find(c => c.t === 'stack'), s = L.cells.find(c => c.t === 'single'); return c && s ? { gid: c.gid, cell: c.id, n: l.data.G[c.gid].frames.length, single: s.id } : null; });
+  if (sk) { await drag(await tileAt(sk.single), await tileAt(sk.cell)); const a5 = await view(); const g5 = Object.values(a5.stacks).find(v => v.split(',').includes(sk.single));
+    ok(g5 && g5.split(',').length === sk.n + 1 && a5.moves.length === 3 && a5.moves[2].stack, 'arranged, dropped on a stack: joins it', [g5, sk.n]);
+    await L(gid => __l().openStack(gid), sk.gid); await wait(400); const rowOf = a5.rows.find(r => r[2].split(',').includes(sk.single))[0];
+    await drag(await tileAt(sk.single), await headAt(rowOf)); const a6 = await view(); const g6 = Object.values(a6.stacks).find(v => v.split(',').includes(sk.single));
+    ok(!g6 && a6.moves.length === 4 && a6.rows.find(r => r[2].split(',').includes(sk.single)), 'arranged, a frame dragged out of its open stack: on its own again', [g6, a6.moves.length]); await L(() => __l().setState({ open: null })); }
+  else ok(false, 'arranged: a stack and a single to try with');
+  ok((await L(() => window.luminaCanvas.reset())) === true, 'reset()'); await wait(500); const a7 = await view(), s7 = await snap();
+  ok(a7.moves === null && s7.rows === hs.rows && s7.tiles === hs.tiles && a7.cuts === h0.cuts, 'reset: home as it was, the arranged moves gone, cuts untouched');
+  await L(() => { while (__l().state.undo.length) __l().undo(); }); await wait(300); const s8 = await snap(), keys = t => t.rows.split(' ').map(x => x.split('@')[0]).join(' '); ok(keys(s8) === keys(hs) && s8.order === hs.order && (await view()).cuts === h0.cuts, 'every move undone: the rows, order and cuts as the page opened');
+  ok(errors2.length === 0, 'no page errors on the drag page', errors2.slice(0, 3)); await c2.close(); }
+await L(() => { while (__l().state.undo.length) __l().undo(); __l().setState({ marks: {} }); /* the keep set straight into state for pick one was never an undo step; with it gone the picks tray goes too (it comes with the first pick) */ delete window.lumina; window.luminaCanvas.reset(); }); await wait(500);
 ok((await L(() => window.luminaCanvas.current())) === null && (await snap()).rows === home.rows, 'home again: the page as it was');
 ok(!(await L(() => window.luminaCanvas.apply([{ op: 'keep', ids: ['f0'] }]))).ok, 'ops it does not own (keep, look) are left to the page');
+
+// ---- the op contract (docs/ask-canvas/SPEC.md §3): every canvas op has a schema, can, preview, describe; do runs it the click's way; a program is one ⌘Z
+{ const cv = (f, a) => L(f, a), canvasState = () => L(() => JSON.stringify(window.luminaCanvas.state()));
+  const ops = await cv(() => window.luminaCanvas.ops());
+  ok(ops.length >= 12 && ops.every(o => o.name && 'target' in o && typeof o.change === 'boolean' && ['view', 'page', 'mac'].includes(o.cost) && o.args && Array.isArray(o.need)), 'ops(): every op has target, change, cost, args, need', ops.map(o => o.name));
+  for (const n of ['stacks', 'stack1', 'zoom', 'breaks', 'goto', 'move', 'join', 'split', 'select', 'photo', 'back', 'done']) ok(ops.some(o => o.name === n), 'ops(): ' + n);
+  const can = o => cv(o => window.luminaCanvas.can(o), o);
+  ok(/not a canvas step/.test(await can({ op: 'paint' })), 'can: an unknown op is refused');
+  ok(/takes no colour/.test(await can({ op: 'stacks', v: 'open', colour: 'red' })), 'can: an unknown key is refused');
+  ok(/zoom: v is not/.test(await can({ op: 'zoom', v: 'huge' })), 'can: a wrong type is refused');
+  ok(/goto needs min/.test(await can({ op: 'goto' })), 'can: a missing key is refused');
+  ok((await can({ op: 'stack1', v: 'fold' })) === 'no stack open', 'can: the page\'s own words (no stack open)');
+  const two = await cv(() => __l().layout().cells.filter(c => c.t === 'single').slice(0, 2).map(c => c.id));
+  ok((await can({ op: 'join', ids: two.slice(0, 1) })) === 'a stack takes two photos or more' && (await can({ op: 'join', ids: two })) === true, 'can: join takes two photos or more');
+  // preview changes nothing
+  const st0 = await snap(), c0 = await canvasState();
+  const pv = await cv(two => ['stacks:open', 'zoom:1', 'breaks:3600', 'move', 'join', 'select', 'photo', 'done'].map(k => { const [op, v] = k.split(':'), o = { op }; if (op === 'stacks') o.v = v; if (op === 'zoom') o.v = +v; if (op === 'breaks') o.sec = +v; if (op === 'move') o.v = 1; if (['move', 'join', 'select', 'photo'].includes(op)) o.ids = two; return window.luminaCanvas.preview(o); }), two);
+  await wait(200); const st1 = await snap();
+  ok(pv.every(p => p.ok && typeof p.say === 'string' && p.say.length <= 40), 'preview: ok and a crumb ≤ 40 chars for each', pv);
+  ok(pv.find(p => p.op === 'join').n === 2 && /into one stack · 2 photos/.test(pv.find(p => p.op === 'join').say), 'preview: join names its 2 photos');
+  ok(st1.state === st0.state && st1.rows === st0.rows && st1.tiles === st0.tiles && (await canvasState()) === c0, 'preview: nothing on the page changed');
+  ok((await cv(() => window.luminaCanvas.do({ op: 'zoom', v: 'huge' }))).ok === false && (await snap()).state === st0.state, 'do: a refused op changes nothing');
+  // a step said = the click: the same canvas state either way, and ⌘Z restores it
+  const byClick = await cv(async () => { const l = __l(), cur = l.state.cur; l.unfSet(true); await new Promise(r => setTimeout(r, 300)); const s = JSON.stringify(window.luminaCanvas.state()); l.setState({ unf: false, open: null, cur }); await new Promise(r => setTimeout(r, 300)); return s; });
+  const r1 = await cv(() => window.luminaCanvas.do({ op: 'stacks', v: 'open' })); await wait(300); const byOp = await canvasState();
+  ok(r1.ok && r1.crumb === 'every stack open' && byOp === byClick, 'do stacks open = the click (unfSet)', [byOp, byClick]);
+  await page.keyboard.press('Meta+z'); await wait(400); ok((await canvasState()) === c0 && (await snap()).state === st0.state, '⌘Z after do: the canvas as it was');
+  // a program: three steps, one transaction, one ⌘Z
+  const u = await cv(() => __l().state.undo.length);
+  await cv(() => new Promise(res => { const l = __l(); window.luminaCanvas.run([{ op: 'stacks', v: 'open' }, { op: 'zoom', v: 1 }, { op: 'breaks', sec: 3600 }], ({ u0 }) => { l.undoJoin(u0, 'ask · test program'); setTimeout(res, 300); }); })); await wait(300);
+  const mid = await cv(() => window.luminaCanvas.state());
+  ok(mid.unf && (await cv(() => __l().state.undo.length)) === u + 1, 'a program of 3 steps: all three ran, one undo step', mid);
+  await page.keyboard.press('Meta+z'); await wait(500); const back = await snap();
+  ok((await canvasState()) === c0 && back.rows.split(' ').map(x => x.split('@')[0]).join() === st0.rows.split(' ').map(x => x.split('@')[0]).join(), 'one ⌘Z undoes the whole program', [await canvasState(), c0]);
+}
+// ---- regions as queryable nodes (SPEC §1): signals' things, masks' sky / background, dust spots; measured only when asked, never changing the page
+{ const st0 = await snap();
+  const R = await L(async () => { const l = __l(); l._cvC = null; const W = window.lumina || (window.lumina = {}), keep = { s: W.signals, m: W.masks, d: W.dust }, asked = { s: 0, m: 0, d: 0 };
+    W.signals = p => { asked.s++; return Promise.resolve({ v: 1, frame: { sharp: 0.6 }, things: [{ id: 'person-1', kind: 'person', box: [0.2, 0.1, 0.4, 0.8], area: 0.32, sharp: 0.7 }, { id: 'face-1', kind: 'face', of: 'person-1', box: [0.3, 0.15, 0.1, 0.12], eyes: 'open' }] }); };
+    W.masks = p => { asked.m++; return Promise.resolve([{ id: 'person-1', kind: 'person', box: [0.2, 0.1, 0.4, 0.8], area: 0.3, outline: [] }, { id: 'sky', kind: 'sky', box: [0, 0, 1, 0.35], area: 0.3, outline: [] }]); };
+    W.dust = paths => { asked.d++; return Promise.resolve({ photos: Object.fromEntries(paths.map((p, k) => [p, k === 0 ? [{ x: 0.5, y: 0.2, r: 0.01 }, { x: 0.7, y: 0.3, r: 0.02 }] : []])) }); };
+    const ids = l.layout().cells.filter(c => c.t === 'single').slice(0, 3).map(c => c.id);
+    const before = await window.luminaCanvas.regions({ ids });
+    const all = await window.luminaCanvas.regions({ ids, measure: true }), n0 = { ...asked };
+    const again = await window.luminaCanvas.regions({ ids, measure: true });
+    const sky = await window.luminaCanvas.regions({ ids, kind: 'sky' }), faces = await window.luminaCanvas.regions({ ids, kind: 'face' }), dust = await window.luminaCanvas.regions({ ids, kind: 'dust' }), bad = await window.luminaCanvas.regions({ ids, kind: 'clouds' });
+    W.signals = keep.s; W.masks = keep.m; W.dust = keep.d; if (!keep.s) delete W.signals; if (!keep.m) delete W.masks; if (!keep.d) delete W.dust;
+    return { ids, before, all, again, n0, asked: { ...asked }, sky, faces, dust, bad }; });
+  ok(R.before.nodes.length === 0 && R.before.measured === 0 && R.before.total === 3 && R.n0.s === 3, 'regions: nothing known until measured (measured 0 of 3), the Mac not asked without measure', [R.before, R.n0]);
+  ok(R.all.measured === 3 && R.all.total === 3 && R.n0.s === 3 && R.n0.m === 3 && R.n0.d === 1, 'regions with measure: signals and masks once per photo, one dust search for all', R.n0);
+  const kinds = [...new Set(R.all.nodes.map(n => n.kind))].sort().join();
+  ok(kinds === 'dust,face,person,sky', 'regions: one node per thing: person, face (signals), sky (masks), dust spots', kinds);
+  ok(R.all.nodes.filter(n => n.kind === 'person').length === 3 && R.all.nodes.every(n => n.box.length === 4 && n.box.every(v => v >= 0 && v <= 1) && n.photo && n.id.startsWith(n.photo + '#')), 'regions: masks\' person is the signals\' one (no double); every box a fraction, every id photo#thing', R.all.nodes.slice(0, 4));
+  const f = R.all.nodes.find(n => n.kind === 'face'); ok(f && f.of === f.photo + '#person-1' && R.all.nodes.find(n => n.kind === 'person').sharp === 0.7, 'regions: a face names its person; a thing carries its sharpness', f);
+  ok(R.asked.s === 3 && R.asked.m === 3 && R.asked.d === 1 && R.again.nodes.length === R.all.nodes.length, 'regions: asked again, measured once (cached)', R.asked);
+  ok(R.sky.nodes.length === 3 && R.sky.nodes.every(n => n.src === 'masks') && R.faces.nodes.length === 3 && R.dust.nodes.length === 2 && R.dust.nodes.every(n => n.photo === R.ids[0]), 'regions by kind: sky 3, face 3, dust 2 on the one dusty photo', [R.sky.nodes.length, R.faces.nodes.length, R.dust.nodes.length]);
+  ok(R.bad.nodes.length === 0 && /no region called clouds/.test(R.bad.why), 'regions: an unknown kind answers none, says why');
+  const st1 = await snap(); ok(st1.state === st0.state && st1.rows === st0.rows && st1.tiles === st0.tiles, 'regions: the page is as it was');
+  await L(() => { __l()._cvC = null; });
+}
 ok(errors.length === 0, 'no page errors', errors.slice(0, 3));
 await ctx.close(); await browser.close();
 console.log(fails.length ? '\nFAIL ' + fails.length : '\nPASS'); process.exit(fails.length ? 1 : 0);

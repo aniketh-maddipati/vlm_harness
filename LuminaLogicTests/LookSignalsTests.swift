@@ -248,4 +248,54 @@ final class LookSignalsTests: XCTestCase {
         let d = try XCTUnwrap(S.frame(f)).dictionary
         XCTAssertNotNil(d["warmth"]); XCTAssertNotNil(d["colour"]); XCTAssertNotNil(d["blue"]); XCTAssertNotNil(d["hue"])
     }
+
+    // MARK: Exposure lift
+
+    func testLiftIsHeadroomAndDarknessOnTheFittedForm() throws {
+        func m(exposure: Double, headroom: Double) -> S.Measure {
+            S.Measure(sharp: 0.7, lead: nil, peak: nil, detail: 0.1, exposure: exposure, high: 0, hot: 0, low: 0, headroom: headroom, streak: 0, angle: 0, area: 1, blown: nil)
+        }
+        XCTAssertEqual(S.lift(m(exposure: 0, headroom: 0)), -0.05, accuracy: 1e-9, "a bright frame with a highlight: nothing to lift")
+        XCTAssertEqual(S.lift(m(exposure: -3, headroom: 0)), 0.55, accuracy: 1e-9, "dark around a light: the darkness alone lifts little")
+        XCTAssertEqual(S.lift(m(exposure: -2, headroom: 1.5)), 1.15, accuracy: 1e-9, "dark and nothing near white: 1.15 stops")
+        XCTAssertLessThan(S.lift(m(exposure: -1, headroom: 1)), S.lift(m(exposure: -1, headroom: 2)), "more room, more lift")
+        XCTAssertLessThan(S.lift(m(exposure: 0, headroom: 1)), S.lift(m(exposure: -2, headroom: 1)), "darker, more lift")
+        var photo = S.Signals(size: [8, 8], frame: m(exposure: -2, headroom: 1.5), grid: [], columns: 0, rows: 0, things: [], focusOn: nil)
+        XCTAssertNil(photo.liftIso); XCTAssertNil(photo.dictionary["iso"]); XCTAssertEqual(photo.dictionary["lift"] as? Double, 1.15)
+        photo.iso = 800
+        XCTAssertEqual(try XCTUnwrap(photo.liftIso), 800 * pow(2, 1.15), accuracy: 1e-6)
+        XCTAssertEqual(photo.dictionary["iso"] as? Double, 800); XCTAssertEqual(photo.dictionary["liftIso"] as? Double, 1775)
+        photo.frame = m(exposure: 1, headroom: 0)
+        XCTAssertEqual(photo.liftIso, 800, "a frame that wants darkening keeps its ISO")
+        let back = try JSONDecoder().decode(S.Signals.self, from: JSONEncoder().encode(photo))
+        XCTAssertEqual(back.iso, 800, "kept with the shoot's signals")
+    }
+
+    /// A TIFF header (`II` or `MM`) whose IFD0 points at an Exif IFD holding `entries` (tag, type, value).
+    private func tiff(little: Bool, _ entries: [(UInt16, UInt16, UInt32)]) -> Data {
+        var d = Data()
+        func u16(_ v: UInt16) { d.append(contentsOf: little ? [UInt8(v & 0xff), UInt8(v >> 8)] : [UInt8(v >> 8), UInt8(v & 0xff)]) }
+        func u32(_ v: UInt32) { if little { u16(UInt16(v & 0xffff)); u16(UInt16(v >> 16)) } else { u16(UInt16(v >> 16)); u16(UInt16(v & 0xffff)) } }
+        d.append(contentsOf: little ? [0x49, 0x49] : [0x4d, 0x4d]); u16(42); u32(8)
+        u16(2)                                                               // IFD0 at 8: two entries
+        u16(0x0100); u16(4); u32(1); u32(6000)
+        u16(0x8769); u16(4); u32(1); u32(8 + 2 + 24 + 4)                     // the Exif IFD right after
+        u32(0)
+        u16(UInt16(entries.count))
+        for (tag, type, value) in entries {
+            u16(tag); u16(type); u32(1)
+            if type == 3 { u16(UInt16(value)); u16(0) } else { u32(value) }
+        }
+        u32(0)
+        return d
+    }
+
+    func testIsoIsReadFromTheRawsHead() {
+        XCTAssertEqual(S.iso(head: tiff(little: true, [(0x8827, 3, 1600)])), 1600)
+        XCTAssertEqual(S.iso(head: tiff(little: false, [(0x8827, 3, 100)])), 100, "big-endian too")
+        XCTAssertEqual(S.iso(head: tiff(little: true, [(0x8827, 3, 65535), (0x8832, 4, 102_400)])), 102_400, "past 65535: the recommended exposure index")
+        XCTAssertNil(S.iso(head: tiff(little: true, [(0x829a, 5, 0)])), "no ISO in the Exif IFD")
+        XCTAssertNil(S.iso(head: Data([0xff, 0xd8, 0xff, 0xe1, 0, 0, 0, 0])), "not a TIFF")
+        XCTAssertNil(S.iso(head: tiff(little: true, [(0x8827, 3, 1600)]).prefix(30)), "cut short")
+    }
 }

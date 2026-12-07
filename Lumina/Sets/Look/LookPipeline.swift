@@ -237,6 +237,22 @@ nonisolated final class LookPipeline: @unchecked Sendable {
     nonisolated(unsafe) private static var anchorContexts: [String: CIContext] = [:]
     private static let anchorLock = NSLock()
     static let anchorPx = 256
+    /// Auto's stats of a RAW (`LookMath.AutoStats`): the photo developed small (256 px on the long
+    /// edge, the default decoder, the same shading and profile as every other develop), no look, as
+    /// the display shows it (the rules' output mapper, sRGB, 8 bits). Lightroom's own Auto reads its
+    /// render of the RAW, not the camera's JPEG; on the owner's edits these stats predict their
+    /// Exposure better than the embedded preview's do.
+    func autoStats(raw url: URL) throws -> LookMath.AutoStats {
+        let dev = try Self.develop(url: url, longEdge: Self.anchorPx, rules: rules)
+        let img = output(apply(Look(), to: dev, crop: false))
+        let e = img.extent.integral, w = Int(e.width), h = Int(e.height)
+        guard w > 0, h > 0, !e.isInfinite else { throw Failure("auto: nothing to measure") }
+        var px = [UInt8](repeating: 0, count: w * h * 4)
+        context.render(img, toBitmap: &px, rowBytes: w * 4, bounds: e, format: .RGBA8, colorSpace: OutputSpace.sRGB.cgColorSpace)
+        guard let st = LookMath.autoStats(rgba8: px) else { throw Failure("auto: nothing to measure") }
+        return st
+    }
+
     /// For images developed without rules (a JPEG, the embedded preview): the rules' own defaults.
     static let defaultWorkingSpace = "extendedLinearSRGB"
     static let defaultLuma = [0.2126, 0.7152, 0.0722]
@@ -405,11 +421,18 @@ nonisolated final class LookPipeline: @unchecked Sendable {
         let h = try FileHandle(forReadingFrom: url)
         defer { try? h.close() }
         try h.seek(toOffset: UInt64(offset))
-        guard let data = try h.read(upToCount: length), data.count == length, var img = CIImage(data: data) else { throw Failure("preview doesn't decode: \(url.lastPathComponent)") }
+        guard let data = try h.read(upToCount: length), data.count == length else { throw Failure("preview doesn't decode: \(url.lastPathComponent)") }
+        return try developPreview(data: data, orientation: orientation, longEdge: px, key: "preview|\(url.path)|\(offset)|\(length)")
+    }
+
+    /// The same from the embedded JPEG's bytes already read (Sort's edited tiles read them through SetsIngest's
+    /// bounded, cached reader). `key` names the photo for the tone anchor's cache.
+    static func developPreview(data: Data, orientation: Int, longEdge px: Int?, key: String) throws -> Developed {
+        guard var img = CIImage(data: data) else { throw Failure("preview doesn't decode") }
         if let o = CGImagePropertyOrientation(rawValue: UInt32(max(1, min(8, orientation)))), o != .up { img = img.oriented(o) }
         let upright = Self.atOrigin(img)
         return Developed(image: Self.scaled(upright, longEdge: px), asShot: Look.WhiteBalance(kelvin: 5500, tint: 0),
-                         anchor: toneAnchor(of: upright, key: "preview|\(url.path)|\(offset)|\(length)", workingSpace: defaultWorkingSpace, luma: defaultLuma), linear: false)
+                         anchor: toneAnchor(of: upright, key: key, workingSpace: defaultWorkingSpace, luma: defaultLuma), linear: false)
     }
 
     /// Any image ImageIO reads (JPEG, TIFF, PNG): for tests, the A/B page and fixtures without
@@ -553,7 +576,7 @@ nonisolated final class LookPipeline: @unchecked Sendable {
                 let sh = CIVector(x: look.shadows * r.k("tone", "shadowsStopsPerUnit", 0.01) * n.shadowsGain, y: r.k("tone", "shadowsTau", 0.2), z: n.shadows, w: n.highlights)
                 let hl = CIVector(x: look.highlights * r.k("tone", "highlightsStopsPerUnit", 0.01) * n.highlightsGain, y: r.k("tone", "highlightsKnee", 0.7), z: LookMath.toneWhite(r), w: r.k("tone", "detailGain", 1))
                 let q = LookMath.toneChromaParams(highlights: look.highlights, r)
-                let hc = CIVector(x: q?.amount ?? 0, y: q?.lo ?? 0, z: q?.hi ?? 1, w: 0)
+                let hc = CIVector(x: q?.amount ?? 0, y: q?.lo ?? 0, z: q?.hi ?? 1, w: LookMath.toneChromaSatMax(r))
                 pass("lookTone", [img, base, sh, hl, gam, lum, hc])
             case "contrast":
                 let k = CIVector(x: min(0.95, max(0.05, r.k("contrast", "midpoint", 0.46))),
@@ -746,6 +769,20 @@ nonisolated final class LookPipeline: @unchecked Sendable {
         }
         let rect = CGRect(x: e.minX + c.x * e.width, y: e.minY + (1 - c.y - c.h) * e.height, width: c.w * e.width, height: c.h * e.height).integral
         return Self.atOriginPlaced(out.cropped(to: rect), after: t)
+    }
+
+    // MARK: video bases
+
+    /// A video frame's code values (R'G'B' as code/1023 in the image's numbers, no colour management)
+    /// through its camera's base into the working space (`LookMath.videoBase`), Exposure on scene light.
+    /// The look's other stages then run on it as on a photo, with `ev` 0. Nil when the kernel won't compile.
+    func videoBase(_ img: CIImage, base: LookMath.VideoBase, ev: Double = 0, gains wb: LookMath.RGB = .gray(1), narrow: Bool = true) -> CIImage? {
+        var args: [Any] = [img]
+        for row in base.gamutTo709 { args.append(CIVector(x: row[0], y: row[1], z: row[2], w: 0)) }
+        args.append(CIVector(x: CGFloat(base.mode), y: 0, z: narrow && base.narrowSignal ? 1 : 0, w: LookMath.hlgGreyScale))
+        let e2 = pow(2, ev)
+        args.append(CIVector(x: wb.r * e2, y: wb.g * e2, z: wb.b * e2, w: 0))
+        return kernels.apply("lookVideoBase", extent: img.extent, args)
     }
 
     // MARK: outputTransform

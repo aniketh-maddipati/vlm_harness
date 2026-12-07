@@ -47,8 +47,8 @@ enum IngestHandoff {
     enum Refusal: String, Error {
         case nothing = "Nothing shown to open"
         case unknown = "Lumina can't find these files on disk any more: add them again"
-        case severalSources = "Pick opens one folder: find within one source first"
-        case looseFiles = "Pick opens folders: add the folder these files are in"
+        case severalSources = "Sort opens one folder: find within one source first"
+        case looseFiles = "Sort opens folders: add the folder these files are in"
     }
 
     /// A shoot id of its own for part of a folder (`SetsShootStore.isID`'s form), so its decisions never mix with

@@ -32,7 +32,7 @@ copies | while read -r a; do echo "  $a  ($(page_of "$a"))"; done
 echo "→ building Release from $(git rev-parse --short HEAD) ($(git rev-parse --abbrev-ref HEAD))"
 rm -rf DD-install
 xcodebuild -project Lumina.xcodeproj -scheme Lumina -configuration Release -derivedDataPath DD-install \
-  -destination 'platform=macOS,arch=arm64' build -quiet
+  -destination 'platform=macOS,arch=arm64' ARCHS=arm64 build -quiet   # Apple silicon only, like Config/Release.xcconfig
 NEW=DD-install/Build/Products/Release/Lumina.app
 [[ -f "$NEW/Contents/Resources/$PAGE" ]] || { echo "built app doesn't contain $PAGE — not installing" >&2; exit 1; }
 codesign -d --entitlements - --xml "$NEW" 2>/dev/null | grep -q com.apple.security.app-sandbox \
@@ -40,7 +40,8 @@ codesign -d --entitlements - --xml "$NEW" 2>/dev/null | grep -q com.apple.securi
 
 echo "→ quitting Lumina"
 osascript -e 'tell application id "'"$ID"'" to quit' >/dev/null 2>&1 || true
-sleep 1; pkill -x Lumina 2>/dev/null || true
+# By path, not by name: Lumina Dev's and the probe's executables are also called Lumina.
+sleep 1; pkill -f '^/Applications/Lumina\.app/Contents/MacOS/' 2>/dev/null || true
 
 echo "→ installing /Applications/Lumina.app"
 rm -rf /Applications/Lumina.app

@@ -32,10 +32,22 @@ struct SetsRootView: NSViewRepresentable {
 final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, WKDownloadDelegate, NSOpenSavePanelDelegate, SetsChooser {
     private(set) var bridge: SetsBridge!
     private(set) var webView: WKWebView?
+    /// The trackpad's smart zoom and a mouse's back button, which the page can't see (SetsInputMonitor).
+    private var inputMonitor: SetsInputMonitor?
     #if DEBUG
     /// Scripts/dev.sh (`LUMINA_HOT=1`): the page reloads when a build changes its files.
     private var hotReload: SetsHotReload?
     #endif
+
+    /// Whether the page gets `lumina.signals` / `lumina.query` (SetsBridge's `signals` / `signalsQuery`): every build of the
+    /// Lumina app (Pick's first pass, graduated 2026-12-03), not Lumina Skim, which has no Pick.
+    static var hasSignals: Bool {
+        #if LUMINA_SKIM_APP
+        return false
+        #else
+        return true
+        #endif
+    }
 
     static var isDebug: Bool {
         #if DEBUG
@@ -55,6 +67,19 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
         bridge.onShootsChanged = { [weak self] in self?.refreshRecents() }
         bridge.onPageError = { [weak self] text in self?.pageError(text) }
         refreshRecents()
+        #if DEBUG
+        // Started by the dev watcher's relaunch: the "updating" line from the first frame, not a blank window while
+        // WebKit's processes start (seconds on a busy Mac). SetsHotReload takes it over and ends it when the page is drawn.
+        busyHost = host
+        if let text = SetsHotReload.relaunchLine(Bundle.main.resourceURL!) {
+            LuminaLog.app.notice("dev busy: \(text, privacy: .public) (before the web view)")
+            devBusy(text)
+            // A page that never comes (setup failed): the line does not stay.
+            DispatchQueue.main.asyncAfter(deadline: .now() + DevBusy.limit) { [weak self] in
+                MainActor.assumeIsolated { if self?.hotReload == nil { self?.devBusy(nil) } }
+            }
+        }
+        #endif
         // An export cut short last time (crash, kill, power): clear its temp files, keep its journal.
         // The destination is reached through the journal's bookmark (the panel's grant died with
         // the last process); when that fails the files stay and the journal says why.
@@ -62,8 +87,8 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
         // with no export cut short it is one directory listing.
         let exports = Self.supportDir.appendingPathComponent("exports", isDirectory: true)
         let res = Bundle.main.resourceURL!
-        // Skim (the Lumina Skim app, or a Debug build) has no plumbing yet: the page runs on its own. A Debug build holds both
-        // pages in one window (`SetsPage.switchable`): every script goes in, and each one does nothing on the other page.
+        // Skim has no plumbing yet: the page runs on its own. The Lumina app holds both pages in one window
+        // (`SetsPage.switchable`): every script goes in, and each one does nothing on the other page. Lumina Skim is Skim alone.
         let page = SetsPage.current, both = SetsPage.switchable
         let plumbing = page == .pick || both ? ((try? String(contentsOf: res.appendingPathComponent("plumbing.js"), encoding: .utf8)) ?? "") : ""
         Task { @MainActor in
@@ -77,10 +102,14 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
                     return (URL(fileURLWithPath: e.destination).lastPathComponent, e.done.count, e.planned.count, e.recoveryRefused == nil)
                 }
             }.value.map { ["folder": $0.folder, "done": $0.done, "planned": $0.planned, "cleaned": $0.cleaned] as [String: Any] }
+            // The failure report (roadmap P4): an export the crash journal found cut short is a `crash` line;
+            // from here the main thread is watched for hangs.
+            for c in cut { bridge.report.note(.crash, "export cut short · \(c["done"] ?? 0) of \(c["planned"] ?? 0) written" + (c["cleaned"] as? Bool == true ? " · temp files removed" : " · temp files left")) }
+            bridge.startWatchdog()
             do {
                 let (wv, _) = try await SetsWebView.make(pageRoot: res, vendorRoot: res, plumbing: plumbing, bridge: bridge,
-                                                         standInPhotos: true, config: ["debug": Self.isDebug, "prefs": SetsBridge.prefs.map { $0 as Any } ?? NSNull(), "cutShort": cut],
-                                                         extraScripts: (both ? [SetsPage.skimHostScript, SetsPage.switchScript, SetsPage.askScript, Self.skimBuildScript] : page == .skim ? [SetsPage.skimHostScript, Self.skimBuildScript] : []) + [SetsPage.errorWatchScript] + Self.debugScripts,
+                                                         standInPhotos: true, config: ["debug": Self.isDebug, "loopback": Self.isDebug, "signals": Self.hasSignals, "prefs": SetsBridge.prefs.map { $0 as Any } ?? NSNull(), "cutShort": cut],
+                                                         extraScripts: (both ? [SetsPage.skimHostScript, SetsPage.switchScript, SetsPage.askScript, Self.skimBuildScript] : page == .skim ? [SetsPage.skimHostScript, SetsPage.askScript, Self.skimBuildScript] : [SetsPage.askScript]) + [SetsPage.errorWatchScript] + Self.debugScripts,
                                                          frame: host.bounds)
                 wv.autoresizingMask = [.width, .height]
                 wv.uiDelegate = self
@@ -89,9 +118,14 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
                 host.webView = wv
                 host.stretchWebView()
                 webView = wv
+                inputMonitor = SetsInputMonitor(webView: wv)
                 // The Edit canvas: the one native view over the page (AGENTS.md), above the web view.
                 if page == .pick || both { bridge.attachCanvas(host: host) }
+                #if DEBUG
+                if page == .skim || both { bridge.attachVideoHost(host) }   // the video canvas (skimCanvas), Debug only
+                #endif
                 bridge.onSwitchPage = { [weak self] in self?.switchPage(to: $0) }
+                bridge.onFolderBeside = { [weak self] on in await self?.folderBeside(on) ?? ["no": true] }
                 #if DEBUG
                 bridge.onIngestToPick = { [weak self] plan in
                     guard let self else { return }
@@ -108,28 +142,39 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
                     guard let self else { return }
                     #if DEBUG
                     // The hot build's own resume takes Lumina Ingest's hand-off (below), after this.
-                    if self.hotReload == nil, self.takeIngestHandoff() { return }
+                    if self.hotReload == nil, self.takeIngestHandoff() { self.pickArrived(reopened: false); return }
                     #endif
-                    guard let id = self.pickReturn else { return }
+                    guard let id = self.pickReturn else {
+                        #if DEBUG
+                        // The hot build reopens the shoot it had (its resume, below), and slides the page in then.
+                        if self.hotReload != nil, self.bridge.openShootID != nil { return }
+                        #endif
+                        self.pickArrived(reopened: false); return
+                    }
                     self.pickReturn = nil
                     #if DEBUG
                     // The hot build reopens the most recent shoot on every ready, this one.
                     if self.hotReload != nil { return }
                     #endif
-                    DispatchQueue.main.async { MainActor.assumeIsolated { self.reopen(id) } }
+                    DispatchQueue.main.async { MainActor.assumeIsolated { self.reopen(id); self.pickArrived(reopened: true) } }
                 }
                 wv.load(URLRequest(url: SetsSchemeHandler.pageURL))
                 host.window?.makeFirstResponder(wv)
                 if page == .pick || both { bridge.cards.start() }
                 if page == .pick { offerEarlierSessions() }
                 #if DEBUG
+                // The ask phrase runner (View ▸ Run Ask Phrases, notifyutil, LUMINA_ASK_PHRASES): Pick's page only.
+                if page == .pick || both { SetsAskRunner.shared.attach(wv) }
                 if SetsHotReload.isOn {
                     hotReload = SetsHotReload(root: res, webView: wv, bridge: bridge, plumbing: page == .pick || both ? plumbing : nil) { [weak self] in
                         guard let self else { return }
                         if self.takeIngestHandoff() { return }
-                        guard let last = self.bridge.shoots.index().first else { return }
+                        // A launch stays on Open (ruled 2026-11-30). A page reload returns to the shoot that was
+                        // open when it reloaded, so a build landing mid-cull does not drop the user out of it.
+                        guard let open = self.bridge.openShootID else { return }
                         self.pickReturn = nil
-                        self.reopen(last.id)
+                        self.reopen(open)
+                        self.pickArrived(reopened: true)
                     }
                     // Skim reloads in place: the open shoot comes back after the page does. Pick reloads plainly.
                     if page == .skim || both {
@@ -140,7 +185,22 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
                         }
                         keepSkimAcrossRelaunch()
                     }
+                    // The watcher's line (SetsHotReload.lookUpdate): Pick's page notice, Skim's badge.
+                    hotReload?.notify = { [weak self] text in
+                        guard let self else { return }
+                        if SetsPage.current == .skim { self.showSkimBadge(text, ok: !text.hasPrefix("update failed")); return }
+                        self.webView?.evaluateJavaScript("window.luminaNotice && window.luminaNotice('devUpdate', \(Self.json(["text": text])))", completionHandler: nil)
+                    }
+                    hotReload?.reloadWithNote = { [weak self] text in
+                        guard let self, SetsPage.current == .skim else { return false }
+                        self.reloadSkimKeeping(note: text)
+                        return true
+                    }
+                    // The quiet "updating" line, from Update Now or a watcher build until the page is drawn again.
+                    hotReload?.busy = { [weak self] text in self?.devBusy(text) }
                 }
+                // The in-app tour (notifyutil -p <bundle id>.tour, Tools/askrun/tour_run.py): Pick's page only.
+                if page == .pick || both { SetsTourRunner.shared.attach(wv) }
                 #endif
                 if page == .skim || both { keepSkimLast(); bridge.skimAirdropResume() }
             } catch {
@@ -191,6 +251,33 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
 
     /// Reload Page (the error bar and ⌘R while it shows): the page and every file it loads, read again.
     /// Skim keeps its open clips (`reloadSkim`); Pick's decisions are saved as always and the shoot is on Open Recent.
+    #if DEBUG
+    private var devBusyView: SetsDevBusyView?
+    /// The window's view before its web view exists (a relaunch shows the line from the first frame).
+    private weak var busyHost: NSView?
+
+    /// The quiet "updating" line over the window (nil: gone). Kept above the page and its own overlays.
+    func devBusy(_ text: String?) {
+        guard let text else { devBusyView?.removeFromSuperview(); devBusyView = nil; return }
+        guard let host = webView?.superview ?? busyHost else { return }
+        let v = devBusyView ?? SetsDevBusyView(frame: host.bounds)
+        v.autoresizingMask = [.width, .height]
+        // Kept the top view: the web view is added after a relaunch's line is already up.
+        if host.subviews.last !== v { host.addSubview(v, positioned: .above, relativeTo: nil) }
+        v.text = text
+        devBusyView = v
+    }
+    #endif
+
+    #if DEBUG
+    /// Update Now (⇧⌘R and the app menu, the dev app only): the hot build's watcher builds hot/dev at once and the
+    /// window says what came of it (SetsHotReload.updateNow). Without a hot build: Reload Page.
+    func updateNow() {
+        guard let hotReload else { reloadPage(); return }
+        hotReload.updateNow()
+    }
+    #endif
+
     func reloadPage() {
         pageError(nil)
         if SetsPage.current == .skim { command("reload"); return }
@@ -206,7 +293,7 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
         return "window.luminaBuild = window.luminaBuild || \(lit)[0];"
     }
 
-    // MARK: Photos / Video (Debug builds: both pages in one window)
+    // MARK: Photos / Video (the Lumina app: both pages in one window)
 
     /// The Pick shoot that was open when the window went to Video; it opens again on the way back.
     private var pickReturn: String?
@@ -233,18 +320,17 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
     func switchPage(to page: SetsPage) {
         guard SetsPage.switchable, page != SetsPage.current, let webView else { return }
         if SetsPage.current == .skim {
-            webView.evaluateJavaScript("window.luminaSkimKeep ? luminaSkimKeep.take() : null") { [weak self] kept, _ in
-                MainActor.assumeIsolated {
-                    guard let self else { return }
-                    // Clips dropped on the page have no file locations: they can't be handed back.
-                    self.skimAway = (kept as? String).flatMap { self.skimURLs == nil || $0.contains("\"dropped\":true") ? nil : $0 }
-                    self.showPage(page)
-                }
+            skimTake { [weak self] kept in
+                guard let self else { return }
+                // Clips dropped on the page have no file locations: they can't be handed back.
+                self.skimAway = kept.flatMap { (self.skimURLs == nil && !Self.skimSample($0)) || $0.contains("\"dropped\":true") ? nil : $0 }
+                self.showPage(page)
             }
             return
         }
         let shoot = bridge.shootId
-        webView.evaluateJavaScript("window.__lumina && __lumina.closeShoot()") { [weak self] _, _ in
+        // keepView: the step, photo, large view, stack and scroll come back with the shoot (plumbing's switchBack).
+        webView.evaluateJavaScript("window.__lumina && __lumina.closeShoot({ keepView: true })") { [weak self] _, _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.bridge.closeShoot()
@@ -269,12 +355,84 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
             webView.takeSnapshot(with: nil) { [weak self] image, _ in
                 MainActor.assumeIsolated {
                     self?.raiseSkimCurtain(image)
+                    self?.curtainSlides = true
                     self?.webView?.load(url)
                 }
             }
             return
         }
-        webView.load(url)
+        raiseSlide(toVideo: page == .skim) { [weak self] in self?.webView?.load(url) }
+    }
+
+    // MARK: The Photos / Video slide (owner 2026-12-03: "slide to open if its opening")
+
+    /// The picture of the page being left, over the window until the other page is back, then slid off the way the switch
+    /// points (to Video: left, to Photos: right), as the steps' pill slides. Pixels only; at most 8 s.
+    private var slideCurtain: NSView?
+    private var slideToken = 0
+    private var slideLeft = true
+    /// The Skim curtain (a shoot coming back to Video) slides away instead of fading when a switch raised it.
+    private var curtainSlides = false
+
+    private func raiseSlide(toVideo: Bool, then: @escaping @MainActor () -> Void) {
+        guard let webView, let host = webView.superview else { then(); return }
+        webView.takeSnapshot(with: nil) { [weak self] image, _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.slideCurtain?.removeFromSuperview()
+                let picture = NSImageView(frame: host.bounds)
+                picture.autoresizingMask = [.width, .height]
+                picture.imageScaling = .scaleAxesIndependently
+                picture.wantsLayer = true
+                picture.layer?.backgroundColor = NSColor(calibratedRed: 0.118, green: 0.114, blue: 0.106, alpha: 1).cgColor
+                picture.image = image
+                host.addSubview(picture, positioned: .above, relativeTo: nil)
+                self.slideCurtain = picture
+                self.slideLeft = toVideo
+                self.slideToken += 1
+                let token = self.slideToken
+                DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
+                    MainActor.assumeIsolated { if let self, self.slideToken == token { self.lowerSlide() } }
+                }
+                then()
+            }
+        }
+    }
+
+    private func lowerSlide() {
+        guard let picture = slideCurtain else { return }
+        slideCurtain = nil
+        slideToken += 1
+        slideOff(picture, left: slideLeft)
+    }
+
+    private func slideOff(_ view: NSView, left: Bool) {
+        let dx = (view.superview?.bounds.width ?? view.frame.width) * (left ? -1 : 1)
+        NSAnimationContext.runAnimationGroup({ ctx in
+            ctx.duration = 0.28
+            ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.8, 0.2, 1)
+            view.animator().frame = view.frame.offsetBy(dx: dx, dy: 0)
+        }, completionHandler: { view.removeFromSuperview() })
+    }
+
+    /// Pick is ready after the switch: slid in at once, or, when its shoot is reopening, once plumbing has put the kept view
+    /// back (`__lumina.switchBack()`: 'waiting' → 'done'; 'idle' when nothing was kept).
+    private func pickArrived(reopened: Bool, tries: Int = 0) {
+        guard slideCurtain != nil else { return }
+        guard reopened, tries < 80 else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in MainActor.assumeIsolated { self?.lowerSlide() } }
+            return
+        }
+        webView?.evaluateJavaScript("window.__lumina && __lumina.switchBack ? __lumina.switchBack() : 'idle'") { [weak self] state, _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                if (state as? String) == "waiting" {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in MainActor.assumeIsolated { self?.pickArrived(reopened: true, tries: tries + 1) } }
+                    return
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak self] in MainActor.assumeIsolated { self?.lowerSlide() } }
+            }
+        }
     }
 
     // MARK: Menu bar (MENUS.md)
@@ -345,30 +503,37 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
     private var skimNote = "Refreshed"
     private var skimBadge: NSView?
 
+    /// `luminaSkimKeep.take()` once the page has saved the posters it still holds (`flush`, at most 0.6 s), so the shoot
+    /// that comes back reads none of its clips again.
+    private func skimTake(_ done: @escaping @MainActor (String?) -> Void) {
+        guard let webView else { done(nil); return }
+        let js = "const k = window.luminaSkimKeep; if (!k) return null; if (k.flush) { try { await k.flush(); } catch (e) {} } return k.take();"
+        webView.callAsyncJavaScript(js, arguments: [:], in: nil, in: .page) { result in
+            MainActor.assumeIsolated { done((try? result.get()) as? String) }
+        }
+    }
+
     /// Reloads the page from the app's files and puts the open shoot back: the same clips, marks and view.
     /// The old picture stays over the window, dims to half while the page reloads, and fades out once the
     /// shoot is back (or after 8 s, whatever the page says). Clips dropped on the page have no file locations, so then
     /// it doesn't reload at all.
     func reloadSkimKeeping(note: String = "Refreshed") {
-        guard let webView else { return }
-        webView.evaluateJavaScript("window.luminaSkimKeep ? luminaSkimKeep.take() : null") { [weak self] kept, _ in
-            MainActor.assumeIsolated {
-                guard let self, let webView = self.webView else { return }
-                let fresh = (kept as? String).flatMap { self.skimURLs == nil ? nil : $0 }
-                // Clips dropped on the page can't be handed back: no reload, the work stays.
-                if let fresh, fresh.contains("\"dropped\":true") {
-                    LuminaLog.app.notice("skim: no reload, the open clips were dropped on the page")
-                    self.showSkimBadge("Not refreshed · dropped clips can't be reopened", ok: false)
-                    return
-                }
-                self.skimNote = note
-                // A reload while the last one is still coming back, before the page holds the kept shoot: keep that one.
-                if fresh != nil || self.skimCurtain == nil { self.skimKept = fresh }
-                webView.takeSnapshot(with: nil) { image, _ in
-                    MainActor.assumeIsolated {
-                        self.raiseSkimCurtain(image)
-                        webView.reloadPageFresh()
-                    }
+        skimTake { [weak self] kept in
+            guard let self, let webView = self.webView else { return }
+            let fresh = kept.flatMap { self.skimURLs == nil && !Self.skimSample($0) ? nil : $0 }
+            // Clips dropped on the page can't be handed back: no reload, the work stays.
+            if let fresh, fresh.contains("\"dropped\":true") {
+                LuminaLog.app.notice("skim: no reload, the open clips were dropped on the page")
+                self.showSkimBadge("Not refreshed · dropped clips can't be reopened", ok: false)
+                return
+            }
+            self.skimNote = note
+            // A reload while the last one is still coming back, before the page holds the kept shoot: keep that one.
+            if fresh != nil || self.skimCurtain == nil { self.skimKept = fresh }
+            webView.takeSnapshot(with: nil) { image, _ in
+                MainActor.assumeIsolated {
+                    self.raiseSkimCurtain(image)
+                    webView.reloadPageFresh()
                 }
             }
         }
@@ -400,12 +565,22 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
                 self.lowerSkimCurtain()
             }
         }
+        #if DEBUG
+        if let v = devBusyView { host.addSubview(v, positioned: .above, relativeTo: nil) }   // the "updating" line stays on top
+        #endif
     }
 
     private func lowerSkimCurtain() {
         guard let curtain = skimCurtain else { return }
         skimCurtain = nil
         skimCurtainToken += 1
+        if curtainSlides {
+            curtainSlides = false
+            curtain.subviews.forEach { $0.alphaValue = 1 }
+            slideOff(curtain, left: true)
+            showSkimBadge(skimNote, ok: true)
+            return
+        }
         NSAnimationContext.runAnimationGroup({ ctx in
             ctx.duration = 0.3
             ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
@@ -415,7 +590,7 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
     }
 
     /// A small pill at the top of the window for 1.6 s: "✓ Refreshed", then it fades. Pixels only, takes no clicks.
-    private func showSkimBadge(_ text: String, ok: Bool) {
+    func showSkimBadge(_ text: String, ok: Bool) {
         guard let webView, let host = webView.superview else { return }
         skimBadge?.removeFromSuperview()
         let label = NSTextField(labelWithString: (ok ? "✓  " : "") + text)
@@ -446,27 +621,47 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         #if DEBUG
+        // Skim's page has no "ready": drawn a moment after its load, the "updating" line goes.
+        if SetsPage.current == .skim, devBusyView != nil {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in MainActor.assumeIsolated { self?.hotReload?.drawn() } }
+        }
         // Lumina Ingest after the window was on Pick, or a hot reload: what it read this run is read again.
         if SetsPage.isIngest, SetsPage.current == .skim, !bridge.ingestRoots.isEmpty { resumeIngest(tries: 0); return }
         #endif
         if skimRestoring { skimRestoring = false; raiseSkimCurtain(nil) }
+        // Video with nothing to put back: its page slides in once it has drawn (it mounts a moment after the load).
+        if SetsPage.current == .skim, slideCurtain != nil {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in MainActor.assumeIsolated { self?.lowerSlide() } }
+        }
         if SetsPage.current == .skim, skimCurtain == nil, skimLastKept != nil { offerSkimLast(tries: 0) }
-        guard SetsPage.current == .skim, skimCurtain != nil else { return }
-        guard skimKept != nil, skimURLs != nil else { lowerSkimCurtain(); return }
+        // A kept shoot is put back even when the curtain has already faded (it gives up after 8 s; a loaded Mac takes longer).
+        guard SetsPage.current == .skim, skimCurtain != nil || skimKept != nil else { return }
+        guard let kept = skimKept, skimURLs != nil || Self.skimSample(kept) else { lowerSkimCurtain(); return }
         reopenSkimShoot(tries: 0)
     }
+
+    /// A kept Skim shoot that is one of the page's sample cards: no clips to hand back, the page opens the card again (I056).
+    private static func skimSample(_ kept: String?) -> Bool { kept?.contains("\"sample\":\"") == true }
+
+    /// How long the app looks for the page's hooks, every 100 ms: 45 s.
+    private static let skimHookTries = 450
 
     /// The page mounts after its scripts are compiled, a moment after the load finishes: looks every 100 ms
     /// for its hook, then hands it the kept shoot. Run from the app, the reopen counts as the person's click:
     /// the page's file input opens and is answered with the same clips (`skimReopenURLs`).
     private func reopenSkimShoot(tries: Int) {
-        guard skimCurtain != nil, let webView, let kept = skimKept, let urls = skimURLs,
+        guard let webView, let kept = skimKept, let urls = skimURLs ?? (Self.skimSample(kept) ? [] : nil),
               let arg = try? JSONSerialization.data(withJSONObject: [kept]), let list = String(data: arg, encoding: .utf8) else { lowerSkimCurtain(); return }
         webView.evaluateJavaScript("window.luminaSkimKeep ? luminaSkimKeep.reopen(\(list)[0]) : 'wait'") { [weak self] opened, _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
                 if (opened as? String) == "wait" {
-                    guard tries < 60 else { self.skimKept = nil; self.lowerSkimCurtain(); return }
+                    // The page compiles its own scripts before it mounts: seconds on a loaded Mac (I056 gave up at 6 s
+                    // and showed Open with a Resume card). The curtain holds the old picture meanwhile.
+                    guard tries < Self.skimHookTries else {
+                        LuminaLog.app.notice("skim: the page never mounted, the kept shoot is offered on Open")
+                        self.skimKept = nil; self.lowerSkimCurtain(); return
+                    }
                     self.skimReopenURLs = nil
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { MainActor.assumeIsolated { self.reopenSkimShoot(tries: tries + 1) } }
                     return
@@ -496,23 +691,47 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
         source.setEventHandler { [weak self] in MainActor.assumeIsolated { self?.saveSkimAndExit() } }
         source.resume()
         skimTermSource = source
-        guard let file = Self.skimKeptFile, let data = try? Data(contentsOf: file) else { return }
+        // Every way out says why in the log (I056: a relaunch came up on Open and nothing said which step let go).
+        guard let file = Self.skimKeptFile else { LuminaLog.app.notice("skim relaunch: no caches folder"); return }
+        guard let data = try? Data(contentsOf: file) else {
+            // said by the app showing Video only: the Photos+Video app relaunching on Photos has nothing to say here
+            if SetsPage.current == .skim { LuminaLog.app.notice("skim relaunch: no shoot kept by the last run") }
+            return
+        }
         try? FileManager.default.removeItem(at: file)
         // Relaunched on Photos (both pages in one window): Video's shoot is offered on its Open card instead.
-        guard SetsPage.current == .skim else { return }
-        guard let saved = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], let kept = saved["kept"] as? String,
-              let at = saved["at"] as? Double, Date().timeIntervalSince1970 - at < 600, let marks = saved["bookmarks"] as? [String] else { return }
+        guard SetsPage.current == .skim else { LuminaLog.app.notice("skim relaunch: on Photos, the kept shoot is left"); return }
+        let saved: SkimKeptFile.Shoot
+        switch SkimKeptFile.decode(data, now: Date().timeIntervalSince1970) {
+        case .failure(let why): LuminaLog.app.notice("skim relaunch: \(why.description, privacy: .public)"); return
+        case .success(let s): saved = s
+        }
+        let kept = saved.kept, marks = saved.bookmarks
         let urls = Self.resolveBookmarks(marks)
-        guard !urls.isEmpty else { return }
-        LuminaLog.app.notice("skim: reopening the shoot the last run left")
-        skimURLs = urls
-        skimAddedURLs = Self.resolveBookmarks((saved["added"] as? [String]) ?? [])
-        skimNoFolder = (saved["noFolder"] as? Bool) ?? false
+        guard !urls.isEmpty || Self.skimSample(kept) else {
+            LuminaLog.app.notice("skim relaunch: none of the \(marks.count) clips' bookmarks resolve"); return
+        }
+        LuminaLog.app.notice("skim: reopening the shoot the last run left (\(urls.count) of \(marks.count) clips)")
+        skimURLs = urls.isEmpty ? nil : urls
+        skimAddedURLs = Self.resolveBookmarks(saved.added)
+        skimNoFolder = saved.noFolder
         skimKept = kept
         skimNote = "Picked up where you were"
         skimRestoring = true
     }
     #endif
+
+    /// The kept shoot to disk (`SkimKeptFile`), saying why when it can't be. `quiet` logs only failures (the 15 s save).
+    private static func writeSkimShoot(_ shoot: SkimKeptFile.Shoot, to file: URL, what: String, quiet: Bool) -> Bool {
+        let data: Data
+        do { data = try SkimKeptFile.encode(shoot) } catch {
+            LuminaLog.app.error("skim: the \(what, privacy: .public) can't be written as JSON: \(error.localizedDescription, privacy: .public)"); return false
+        }
+        let r = SkimKeptFile.write(data, to: file)
+        for e in r.errors { LuminaLog.app.error("skim: writing the \(what, privacy: .public) (\(data.count) bytes) was refused: \(e, privacy: .public)") }
+        if r.ok, !quiet || !r.errors.isEmpty { LuminaLog.app.notice("skim: the \(what, privacy: .public) is kept (\(data.count) bytes, \(shoot.bookmarks.count) clips)") }
+        return r.ok
+    }
 
     nonisolated private static func resolveBookmarks(_ marks: [String]) -> [URL] {
         marks.compactMap { b in
@@ -566,8 +785,7 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
                 guard let self, let kept = kept as? String, !kept.contains("\"dropped\":true"), kept != self.skimLastSaved else { return }
                 let mark = { (u: URL) in try? u.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil).base64EncodedString() }
                 let marks = urls.compactMap(mark), added = self.skimAddedURLs.compactMap(mark)
-                guard !marks.isEmpty, let data = try? JSONSerialization.data(withJSONObject: ["kept": kept, "at": Date().timeIntervalSince1970, "bookmarks": marks, "added": added, "noFolder": self.skimNoFolder] as [String: Any]) else { return }
-                try? data.write(to: file, options: .atomic)
+                guard !marks.isEmpty, Self.writeSkimShoot(.init(kept: kept, bookmarks: marks, added: added, noFolder: self.skimNoFolder, at: Date().timeIntervalSince1970), to: file, what: "last shoot", quiet: true) else { return }
                 self.skimLastSaved = kept; self.skimLastKept = kept; self.skimLastURLs = urls; self.skimLastAdded = self.skimAddedURLs; self.skimLastNoFolder = self.skimNoFolder
             }
         }
@@ -579,45 +797,124 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
               let arg = try? JSONSerialization.data(withJSONObject: [kept]), let list = String(data: arg, encoding: .utf8) else { return }
         webView.evaluateJavaScript("window.luminaSkimKeep && luminaSkimKeep.offer ? luminaSkimKeep.offer(\(list)[0]) : 'wait'") { [weak self] r, _ in
             MainActor.assumeIsolated {
-                guard let self, (r as? String) == "wait", tries < 60 else { return }
+                guard let self, (r as? String) == "wait", tries < Self.skimHookTries else { return }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { MainActor.assumeIsolated { self.offerSkimLast(tries: tries + 1) } }
             }
         }
     }
 
     #if DEBUG
-    /// SIGTERM: the open shoot to disk, then exit. At most 1.5 s; dev.sh waits 5 s before a kill -9.
+    /// SIGTERM: the open shoot to disk, then exit. At most 4 s; dev.sh waits 5 s before a kill -9. A page that doesn't
+    /// answer in time (busy on a loaded Mac) leaves the last shoot written down (`saveSkimLast`, every 15 s) instead.
     private func saveSkimAndExit() {
-        guard SetsPage.current == .skim, let webView, let urls = skimURLs, let file = Self.skimKeptFile else { exit(0) }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { exit(0) }
-        webView.evaluateJavaScript("window.luminaSkimKeep ? luminaSkimKeep.take() : null") { kept, _ in
+        guard SetsPage.current == .skim, webView != nil, let file = Self.skimKeptFile else { exit(0) }
+        let urls = skimURLs ?? []
+        let write = { (kept: String) in
+            guard !urls.isEmpty || Self.skimSample(kept) else { LuminaLog.app.notice("skim quit: no clips to keep for the relaunch"); return }
+            let mark = { (u: URL) in try? u.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil).base64EncodedString() }
+            let marks = urls.compactMap(mark), added = self.skimAddedURLs.compactMap(mark)
+            if marks.count < urls.count { LuminaLog.app.notice("skim quit: \(urls.count - marks.count) of \(urls.count) clips gave no bookmark") }
+            _ = Self.writeSkimShoot(.init(kept: kept, bookmarks: marks, added: added, noFolder: self.skimNoFolder, at: Date().timeIntervalSince1970), to: file, what: "shoot for the relaunch", quiet: false)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
             MainActor.assumeIsolated {
-                if let kept = kept as? String, !kept.contains("\"dropped\":true") {
-                    let mark = { (u: URL) in try? u.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil).base64EncodedString() }
-                    let marks = urls.compactMap(mark), added = self.skimAddedURLs.compactMap(mark)
-                    if let data = try? JSONSerialization.data(withJSONObject: ["kept": kept, "at": Date().timeIntervalSince1970, "bookmarks": marks, "added": added, "noFolder": self.skimNoFolder] as [String: Any]) {
-                        try? data.write(to: file, options: .atomic)
-                    }
-                }
+                LuminaLog.app.notice("skim: the page did not answer on quit, the last kept shoot goes instead")
+                if let last = self.skimLastKept, !last.contains("\"dropped\":true") { write(last) }
                 exit(0)
             }
+        }
+        // The posters the page still holds are saved first (at most 0.6 s), so the relaunched app reads none of them again.
+        skimTake { kept in
+            if let kept, !kept.contains("\"dropped\":true") { write(kept) }
+            else { LuminaLog.app.notice("skim quit: \(kept == nil ? "no shoot open" : "dropped clips", privacy: .public), nothing kept for the relaunch") }
+            exit(0)
         }
     }
     #endif
 
     /// Looks every 100 ms until the page says the shoot is back.
     private func waitForSkimShoot(tries: Int) {
-        guard skimCurtain != nil, let webView else { return }
+        guard let webView else { return }
         webView.evaluateJavaScript("window.luminaSkimKeep ? luminaSkimKeep.state() : 'done'") { [weak self] state, _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                if (state as? String) == "done" || tries > 80 { self.skimReopenURLs = nil; self.lowerSkimCurtain(); return }
+                if (state as? String) == "done" || tries > Self.skimHookTries { self.skimReopenURLs = nil; self.lowerSkimCurtain(); return }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { MainActor.assumeIsolated { self.waitForSkimShoot(tries: tries + 1) } }
             }
         }
     }
 
     func toggleZoom() { webView?.evaluateJavaScript("window.__lumina && __lumina.zoom()", completionHandler: nil) }
+
+    /// Window ▸ Fit Beside Finder (⌃⌘F): this window moves into the free space beside Finder's front window and
+    /// Finder comes forward, so a drag from Finder has Lumina next to it. Lumina moves only its own window: it reads
+    /// where Finder's window is (`SetsBesideFinder`) and cannot move it. With no Finder window on this desktop, or
+    /// one that leaves no room, it takes the left of the screen.
+    func fitBesideFinder() {
+        guard let window = webView?.window, let screen = window.screen ?? NSScreen.main else { return }
+        if window.styleMask.contains(.fullScreen) {
+            // Out of full screen first; the window is arranged once it is a window again.
+            window.toggleFullScreen(nil)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in MainActor.assumeIsolated { self?.fitBesideFinder() } }
+            return
+        }
+        let visible = screen.visibleFrame
+        let frame = SetsBesideFinder.frame(visible: visible, finder: SetsBesideFinder.finderWindow(on: screen))
+        window.setFrame(frame, display: true, animate: true)
+        NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first?.activate()
+    }
+
+    /// The folder panel the Folder tile opened beside Lumina, and where Lumina's own window was before.
+    private var besidePanel: (panel: NSOpenPanel, frame: NSRect)?
+
+    /// Open's Folder tile (`folderBeside`): `on` true puts Lumina on the left of the screen and its folder panel on
+    /// the right, false closes that panel and puts the window back, nil toggles. The folders chosen go the way
+    /// dropped ones do (`SetsBridge.dropped`): each joins the open shoot, or opens one. Answers `on`.
+    func folderBeside(_ on: Bool?) async -> [String: Any] {
+        let want = on ?? (besidePanel == nil)
+        if !want {
+            besidePanel?.panel.cancel(nil)          // its completion puts the window back
+            return ["on": false]
+        }
+        if besidePanel != nil { return ["on": true] }
+        guard let window = webView?.window, let screen = window.screen ?? NSScreen.main else { return ["no": true] }
+        guard !window.styleMask.contains(.fullScreen) else { return ["no": true] }      // full screen: the sheet, as before
+        let least = max(window.minSize.width, window.contentMinSize.width, SetsWindowSize.minimum(for: .current).width)
+        let halves = SetsBesideFinder.halves(visible: screen.visibleFrame, least: least), was = window.frame
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = true
+        panel.prompt = "Add"
+        panel.message = "Choose folders of ARWs. Lumina only reads them."
+        panel.directoryURL = bridge.openFolderParent.map { URL(fileURLWithPath: $0) }
+        besidePanel = (panel, was)
+        (webView as? SetsDropWebView)?.firstClickActs = true
+        window.setFrame(halves.lumina, display: true, animate: true)
+        panel.begin { [weak self] answer in
+            guard let self, let open = self.besidePanel, open.panel === panel else { return }
+            self.besidePanel = nil
+            (self.webView as? SetsDropWebView)?.firstClickActs = false
+            self.webView?.window?.setFrame(open.frame, display: true, animate: true)
+            // Lumina keeps the front when its panel goes (the app, not only the window: another app took it).
+            NSApp.activate(ignoringOtherApps: true)
+            self.webView?.window?.makeKeyAndOrderFront(nil)
+            self.webView?.evaluateJavaScript("window.__lumina && __lumina.folderBeside && __lumina.folderBeside(false)", completionHandler: nil)
+            if answer == .OK, !panel.urls.isEmpty { self.bridge.dropped(panel.urls) }
+        }
+        // The panel sizes itself as it opens (its last size, its own minimum): placed now and once it has, and where
+        // it will not be as narrow as its place, its right edge stays on the screen.
+        let place = { [weak self] in
+            guard let self, self.besidePanel?.panel === panel else { return }
+            panel.setFrame(halves.panel, display: true)
+            if panel.frame.width > halves.panel.width + 1 {
+                panel.setFrameOrigin(NSPoint(x: halves.panel.maxX - panel.frame.width, y: halves.panel.minY))
+            }
+        }
+        place()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { place() }
+        return ["on": true]
+    }
 
     func reopen(_ id: String) {
         guard !bridge.reopen(id: id) else { return }
@@ -717,6 +1014,9 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
         panel.message = refusal ?? (label == "xmp" ? "Choose the folder for the .xmp sidecars." : label == "skim" ? "Choose the folder Skim saves its Final Cut files and cut lists in." : label == "skim-place" ? "Give Lumina access to this drive or folder. Export then shows what is in it and can save there; Lumina only adds the files you save and moves the clips you ask it to." : "Choose where the export goes.")
         if label == "skim" { panel.prompt = "Save Here" }
         if label == "skim-place" { panel.prompt = "Give Access" }
+        // Open's drive and folder tiles (filesPlaceAdd): access to read, nothing written. The Save-to dock's Choose… (why: save): a folder kept in Save to.
+        if label == "pick-place" { panel.prompt = "Give Access"; panel.message = refusal ?? "Give Lumina access to this drive or folder. It reads the photos in it; nothing is written there unless you save there." }
+        if label == "pick-save-place" { panel.prompt = "Save Here"; panel.message = refusal ?? "Choose a folder to save into. Lumina keeps it in Save to." }
         if label == "skim-luts" {
             panel.prompt = "Give Access"
             panel.message = refusal ?? "Final Cut reads custom LUTs only from its Custom LUTs folder. Give Lumina access to it, and Export puts each clip's look there (under Lumina Skim) for the Custom LUT effect the .fcpxml names."
@@ -724,6 +1024,10 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
         if label == "skim-airdrop" {
             panel.prompt = "Watch This Folder"
             panel.message = "Choose the folder AirDrop saves to (Downloads). Clips that arrive there while AirDrop is on join Skim. Lumina only reads them."
+        }
+        if label == "phone-airdrop" {
+            panel.prompt = "Watch This Folder"
+            panel.message = "Choose the folder AirDrop saves to (Downloads). RAW photos that arrive there while Lumina is listening show up on the Phone photos page. They stay where they are."
         }
         panel.directoryURL = suggested
         return await run(panel)
@@ -751,7 +1055,7 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
         panel.canChooseFiles = false
         panel.canCreateDirectories = false
         panel.allowsMultipleSelection = false
-        panel.prompt = "Cull This Card"
+        panel.prompt = "Sort This Card"
         panel.message = refusal ?? "Choose the card \(name) to let Lumina read it. Lumina only reads it, and remembers this card."
         panel.directoryURL = at
         return await run(panel)
@@ -936,6 +1240,8 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
                     completionHandler(bridge.ingestRoots.filter { seen.insert($0.standardizedFileURL.path).inserted && FileManager.default.fileExists(atPath: $0.path) })
                     return
                 }
+                // A card or usual folder opened from the page's own list (`ingestOpen`): already resolved, no panel.
+                if let urls = bridge.ingestHost.takeOpening() { bridge.ingestRoots += urls; completionHandler(urls); return }
                 let panel = NSOpenPanel()
                 panel.canChooseDirectories = true
                 panel.canChooseFiles = true
@@ -1226,6 +1532,35 @@ final class SetsHostView: NSView {
     }
 
     override func cancelOperation(_ sender: Any?) {}
+}
+
+/// What the page can't see of a trackpad or a mouse (AGENTS.md: native only where the page can't): the
+/// trackpad's smart zoom (two-finger double tap), which WebKit keeps for its own zoom (off here), and a
+/// mouse's back and forward buttons (buttons 3 and 4), which WebKit hands the page as a middle click.
+/// Each goes to the page's `luminaGesture`: 'smart' is a double-click where the pointer is, 'back' is esc;
+/// forward does nothing. Only events in the web view's window, over the web view, are taken.
+final class SetsInputMonitor {
+    private let token: Any?
+
+    @MainActor init(webView: WKWebView) {
+        token = NSEvent.addLocalMonitorForEvents(matching: [.smartMagnify, .otherMouseDown, .otherMouseUp]) { [weak webView] event in
+            let type = event.type, button = event.buttonNumber, at = event.locationInWindow, win = event.window
+            let take = MainActor.assumeIsolated { () -> Bool in
+                guard let webView, let window = webView.window, win === window,
+                      webView.bounds.contains(webView.convert(at, from: nil)) else { return false }
+                if type == .smartMagnify {
+                    webView.evaluateJavaScript("window.luminaGesture && luminaGesture('smart')", completionHandler: nil)
+                    return true
+                }
+                guard button == 3 || button == 4 else { return false }
+                if type == .otherMouseUp, button == 3 { webView.evaluateJavaScript("window.luminaGesture && luminaGesture('back')", completionHandler: nil) }
+                return true
+            }
+            return take ? nil : event
+        }
+    }
+
+    deinit { if let token { NSEvent.removeMonitor(token) } }
 }
 
 /// The Skim dev app's refresh badge: shown over the page, never in the way of a click on it.

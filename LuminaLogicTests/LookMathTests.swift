@@ -527,6 +527,63 @@ final class LookMathTests: XCTestCase {
         }
     }
 
+    /// The chroma Highlights gives back stops short of a pure colour (`highlightsChromaSatMax`): a bright
+    /// light green at −70 keeps its lowest channel at half its luma or above, where the uncapped form
+    /// took it to 0 (the neon dress, 2026-12-06). A colour already past the limit is left alone.
+    func testHighlightsChromaStopsShortOfPureColour() {
+        let m = LookMath.toneChromaSatMax(rules)
+        XCTAssertLessThan(m, 1); XCTAssertGreaterThan(m, 0)
+        guard LookMath.toneChromaParams(highlights: -70, rules) != nil else { return }
+        let dress = LookMath.RGB(r: 0.78, g: 1.12, b: 0.74)
+        let o = LookMath.toneChroma(dress, base: luma(dress), highlights: -70, rules)
+        XCTAssertEqual(luma(o), luma(dress), accuracy: 1e-12)
+        XCTAssertGreaterThanOrEqual(min(o.r, o.g, o.b), (1 - m) * luma(o) - 1e-9)
+        XCTAssertGreaterThanOrEqual(o.g - min(o.r, o.b), dress.g - min(dress.r, dress.b), "never less colour than it came with")
+        let vivid = LookMath.RGB(r: 0.2, g: 1.3, b: 0.1)
+        let v = LookMath.toneChroma(vivid, base: luma(vivid), highlights: -70, rules)
+        XCTAssertEqual(v.r, vivid.r, accuracy: 1e-12); XCTAssertEqual(v.g, vivid.g, accuracy: 1e-12); XCTAssertEqual(v.b, vivid.b, accuracy: 1e-12)
+    }
+
+    /// Auto (`lumina.auto`): the stats of a picture built by formula (the one lumina-core-v4.test.mjs and
+    /// Tools/parity/tests/test_auto.py build) and the look the rules' `auto` stage gives it, held to the
+    /// numbers those two expect. White balance is never part of it; a darker picture gets more Exposure.
+    func testAutoStatsAndLook() throws {
+        let W = 160, H = 107
+        var px = [UInt8](repeating: 255, count: W * H * 4), s = 12345
+        for y in 0..<H {
+            for x in 0..<W {
+                let t = Double(x) / Double(W - 1), u = Double(y) / Double(H - 1), v = t * t * 0.85 + 0.1 * u
+                for (c, k) in [1.08, 1.0, 0.86].enumerated() {
+                    s = (s * 16807) % 2147483647
+                    px[(y * W + x) * 4 + c] = UInt8((255 * min(1.0, v * k + 0.04 * Double(s) / 2147483647) + 0.5).rounded(.down))
+                }
+            }
+        }
+        let st = try XCTUnwrap(LookMath.autoStats(rgba8: px))
+        for (got, want) in zip([st.p05, st.p10, st.p25, st.med, st.p75, st.p95, st.p99, st.mean], [0.05491, 0.07676, 0.12856, 0.28513, 0.55448, 0.8485, 0.92278, 0.356472]) {
+            XCTAssertEqual(got, want, accuracy: 6e-6)
+        }
+        XCTAssertNil(LookMath.autoStats(rgba8: []))
+        let look = try XCTUnwrap(LookMath.autoLook(st, rules))
+        XCTAssertEqual(look, ["ev": 0.35, "hl": -67, "sh": 53, "wh": 13, "bl": -21, "con": 6, "vib": 15])
+        XCTAssertEqual(Set(look.keys), Set(LookMath.autoKeys), "no white balance: it stays as shot")
+        var dark = st, bright = st
+        dark.mean = 0.12; bright.mean = 0.7
+        XCTAssertGreaterThan(try XCTUnwrap(LookMath.autoLook(dark, rules)?["ev"]), 0.35)
+        XCTAssertLessThan(try XCTUnwrap(LookMath.autoLook(bright, rules)?["ev"]), 0)
+        // every slider stays inside the range the owner's edits cover, whatever the picture
+        for m in [0.0, 1.0] {
+            let flat = LookMath.AutoStats(p05: m, p10: m, p25: m, med: m, p75: m, p95: m, p99: m, mean: m)
+            let l = try XCTUnwrap(LookMath.autoLook(flat, rules))
+            for key in LookMath.autoKeys {
+                XCTAssertGreaterThanOrEqual(l[key]!, rules.k("auto", key + "Min", -.infinity)); XCTAssertLessThanOrEqual(l[key]!, rules.k("auto", key + "Max", .infinity))
+            }
+        }
+        var none: LookRules = rules
+        none.stages["auto"] = nil
+        XCTAssertNil(LookMath.autoLook(st, none), "rules without the stage: the page keeps its own estimate")
+    }
+
     func testBaseMatchKeepsGreysNeutralAndIsMonotonic() {
         let c = LookMath.RGB(r: 0.6, g: 0.35, b: 0.25)
         XCTAssertTrue(LookMath.BaseMatch().isIdentity)
@@ -727,14 +784,17 @@ final class LookMathTests: XCTestCase {
         XCTAssertTrue(LookMath.flat(skin, look: bw, asShot: asShot, rules: rules).isNeutral)
     }
 
-    /// The vignette on the page's scale (ruled 2026-10-05): at the reset shape the corners are
-    /// darkened and the edges almost untouched; the centre never moves.
+    /// The vignette on the page's scale (ruled 2026-10-05; strength, midpoint and feather fitted
+    /// 2026-11-12 on the owner's Death Valley edits): at the reset shape the corners darken most, the
+    /// edges' middles less (Lightroom darkens them too); the centre never moves.
     func testVignetteAtTheResetShape() throws {
         typealias Shape = Look.VignetteShape
+        let k = { (n: String) in self.rules.k("vignette", n, 0) }
+        let d0 = k("midpointAt0") + 0.5 * k("midpointPer100"), w = k("featherAt0") + 0.5 * k("featherPer100"), fi = k("featherInside")
         for aspect in [1.5, 1.0, 0.6667, 2.4] {
             let form = LookMath.VignetteForm(shape: Shape(), vignette: -100, aspect: aspect, rules)
-            // The page's numbers: d0 = 0.5 + 50/100·0.5, w = 0.08 + 50/100·0.6, from d0 − 0.3w to d0 + 0.7w.
-            XCTAssertEqual(form.edge0, 0.75 - 0.3 * 0.38, accuracy: 1e-12); XCTAssertEqual(form.edge1, 0.75 + 0.7 * 0.38, accuracy: 1e-12)
+            // d0 = midpointAt0 + 50/100·midpointPer100, w = featherAt0 + 50/100·featherPer100, from d0 − featherInside·w to d0 + (1 − featherInside)·w.
+            XCTAssertEqual(form.edge0, d0 - fi * w, accuracy: 1e-12); XCTAssertEqual(form.edge1, d0 + (1 - fi) * w, accuracy: 1e-12)
             XCTAssertEqual(form.power, 2); XCTAssertEqual(form.sx, 1); XCTAssertEqual(form.sy, 1); XCTAssertEqual(form.keep, 0)
             // Roundness 0 follows the frame: its ellipse, the same distance at every edge's middle whatever the aspect.
             for (u, v) in [(1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0)] { XCTAssertEqual(form.distance(u: u, v: v), 0.5.squareRoot(), accuracy: 1e-12, "aspect \(aspect)") }
@@ -742,7 +802,7 @@ final class LookMathTests: XCTestCase {
             let centre = LookMath.vignette(.gray(0.5), d: form.distance(u: 0, v: 0), vignette: -100, form: form, rules)
             let edge = LookMath.vignette(.gray(0.5), d: form.distance(u: 1, v: 0), vignette: -100, form: form, rules)
             let corner = LookMath.vignette(.gray(0.5), d: form.distance(u: 1, v: 1), vignette: -100, form: form, rules)
-            XCTAssertEqual(centre, .gray(0.5)); XCTAssertGreaterThan(edge.g, 0.42, "the edges' middles barely touched, even at −100"); XCTAssertLessThan(corner.g, 0.2, "the corners darkened")
+            XCTAssertEqual(centre, .gray(0.5)); XCTAssertLessThan(edge.g, 0.5, "the edges' middles darkened"); XCTAssertGreaterThan(edge.g, corner.g, "less than the corners"); XCTAssertLessThan(corner.g, 0.2, "the corners darkened")
             XCTAssertTrue(corner.isNeutral)
         }
         var dark = Look(); dark.vignette = -100
@@ -766,14 +826,19 @@ final class LookMathTests: XCTestCase {
         func at(_ s: Shape, d: Double, vignette: Double = -60, grey: Double = 0.4) -> Double {
             LookMath.vignette(.gray(grey), d: d, vignette: vignette, form: form(s, vignette: vignette), rules).g
         }
-        // Midpoint: a higher one starts the falloff farther out (the page: d0 from 0.5 to 1.0).
+        let k = { (n: String) in self.rules.k("vignette", n, 0) }
+        let w50 = k("featherAt0") + 0.5 * k("featherPer100"), fi = k("featherInside")
+        // Midpoint: a higher one starts the falloff farther out (d0 from midpointAt0 to + midpointPer100).
         XCTAssertGreaterThan(at(Shape(midpoint: 80), d: 0.8), at(Shape(midpoint: 20), d: 0.8))
-        XCTAssertEqual(at(Shape(midpoint: 100), d: 0.85), 0.4, accuracy: 1e-12, "nothing yet, well inside the midpoint")
-        XCTAssertEqual(form(Shape(midpoint: 0)).edge0 + 0.3 * 0.38, 0.5, accuracy: 1e-12); XCTAssertEqual(form(Shape(midpoint: 100)).edge0 + 0.3 * 0.38, 1.0, accuracy: 1e-12)
-        // Feather: the falloff's width, 0.08 at 0 (a narrow edge, not a step) to 0.68 at 100.
-        XCTAssertEqual(form(Shape(feather: 0)).edge1 - form(Shape(feather: 0)).edge0, 0.08, accuracy: 1e-12)
-        XCTAssertEqual(form(Shape(feather: 100)).edge1 - form(Shape(feather: 100)).edge0, 0.68, accuracy: 1e-12)
-        XCTAssertEqual(at(Shape(feather: 0), d: 0.72), 0.4, accuracy: 1e-12); XCTAssertEqual(at(Shape(feather: 0), d: 0.81), 0.4 * exp2(-60 * rules.k("vignette", "stopsPerUnit", 0.02)), accuracy: 1e-12)
+        XCTAssertEqual(at(Shape(midpoint: 100), d: form(Shape(midpoint: 100)).edge0 - 0.01), 0.4, accuracy: 1e-12, "nothing yet, inside the falloff")
+        XCTAssertEqual(form(Shape(midpoint: 0)).edge0 + fi * w50, k("midpointAt0"), accuracy: 1e-12)
+        XCTAssertEqual(form(Shape(midpoint: 100)).edge0 + fi * w50, k("midpointAt0") + k("midpointPer100"), accuracy: 1e-12)
+        // Feather: the falloff's width, featherAt0 at 0 (a narrow edge, not a step) to + featherPer100 at 100.
+        XCTAssertEqual(form(Shape(feather: 0)).edge1 - form(Shape(feather: 0)).edge0, k("featherAt0"), accuracy: 1e-12)
+        XCTAssertEqual(form(Shape(feather: 100)).edge1 - form(Shape(feather: 100)).edge0, k("featherAt0") + k("featherPer100"), accuracy: 1e-12)
+        let f0 = form(Shape(feather: 0))
+        XCTAssertEqual(at(Shape(feather: 0), d: f0.edge0 - 0.01), 0.4, accuracy: 1e-12)
+        XCTAssertEqual(at(Shape(feather: 0), d: f0.edge1 + 0.01), 0.4 * exp2(-60 * k("stopsPerUnit")), accuracy: 1e-12)
         // Roundness: every shape is 0 at the centre, 1 at the corners, and grows along every ray from the centre.
         for r in [-100.0, -75, -50, -25, 0, 40, 100] {
             for aspect in [1.5, 0.6667, 1.0] {

@@ -8,7 +8,7 @@ const LEVEL = { drive: 'camera bursts (drive mode)', repeat: 'bursts by hand (sa
 
 export function markdown(rep, local = {}) {
   const S = rep.shoots.filter(s => !s.skipped), K = S.filter(s => s.picks), out = [];
-  out.push('# Lumina culling eval', '', rep.when + ' · core ' + rep.core + (rep.readOneDrift ? ' · readOne changed, review lib/measure.mjs' : '') + ' · bursts by hand ≤ ' + rep.gaps.repeatGap + ' s · tries ≤ ' + rep.gaps.sceneGap + ' s', '');
+  out.push('# Lumina culling eval', '', rep.when + ' · core ' + rep.core + (rep.grouping ? ' · grouped by ' + rep.grouping : '') + (rep.readOneDrift ? ' · readOne changed, review lib/measure.mjs' : '') + ' · bursts by hand ≤ ' + rep.gaps.repeatGap + ' s · tries ≤ ' + rep.gaps.sceneGap + ' s', '');
   out.push('## Truth', '', table(['shoot', 'frames', 'of shot', 'days', 'keeps known for', 'kept', 'keep rate', 'truth', 'note'],
     S.map(s => [s.id, s.frames, s.shot ?? '–', s.days, s.truth ? s.truth.frames : '–', s.truth ? s.truth.kept : '–', s.truth ? pct(s.truth.kept / s.truth.frames) : '–', s.truth ? s.truth.source + (s.truth.exports != null ? ' (' + s.truth.exports + ', ' + s.truth.edited + ' edited' + (s.truth.fromKeepsList ? ', ' + s.truth.fromKeepsList + ' from a saved keeps list' : '') + ')' : '') + (s.complete ? '' : ' · partial') : s.truthMissing ? 'grouping only · ' + s.truthMissing : 'grouping only', s.note])), '',
     '"of shot" is the camera\'s shutter count from the first to the last frame: how many frames were taken in that span. Exports that carry no edits at all are a batch export, not a selection; do not use them as keeps.', '');
@@ -22,6 +22,10 @@ export function markdown(rep, local = {}) {
     const sizes = {}; for (const s of S) for (const [b, v] of Object.entries(s.grouping[level].bySize)) { const t = (sizes[b] ||= { groups: 0, exact: 0, overSplit: 0, pairs: 0, pairsKept: 0 }); for (const k of Object.keys(t)) t[k] += v[k]; }
     if (Object.keys(sizes).length) out.push(table(['truth group size', 'groups', 'exact', 'over-split', 'pair recall'], Object.keys(sizes).sort().map(b => [b, sizes[b].groups, sizes[b].exact, sizes[b].overSplit, pct(sizes[b].pairsKept / sizes[b].pairs)])), '');
   }
+  const HL = rep.pooled.labelled;
+  if (HL) out.push('### Same picture? Against hand labels', '', 'The truth levels above come from capture time and lens data, so a join within 2 s scores as right whatever it joins. These are consecutive pairs a person marked "same picture" or "different" without seeing Lumina\'s stacks; precision and recall are weighted back to all consecutive pairs.', '',
+    table(['labelled pairs', 'same', 'different', 'stacked: same', 'stacked: different', 'precision', 'recall', 'same with one frame a miss: stacked'],
+      [[HL.pairs, HL.same, HL.different, HL.stackedSame, HL.stackedDifferent, pct(HL.precision), pct(HL.recall), HL.missStacked + ' of ' + HL.missSame]]), '');
   const W = rep.pooled.whatIfDriveRead, D = rep.pooled.driveRead;
   out.push('### What if the page read the camera\'s drive data', '', 'The page read drive data (sequence number, release mode) on ' + D.frames + ' frames; exiftool finds ' + D.truthFrames + ' frames shot in a continuous or bracket mode. The same shoots with that data filled in:', '',
     table(['against', 'truth groups', 'Lumina stacks', 'precision', 'recall', 'F1', 'exact', 'over-split', 'whole but merged', 'stacks mixing groups'], [gr(LEVEL.drive, W.drive), gr(LEVEL.repeat, W.repeat)]), '');

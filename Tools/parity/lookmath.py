@@ -391,7 +391,7 @@ def tone_chroma_params(highlights, rules):
 def tone_chroma(c, base, highlights, rules):
     """LookMath.toneChroma: after the tone curve, chroma around luma scaled by 2^(a·smoothstep(lo, hi, p)),
     p the base's perceptual luma (absolute, not the photo-relative mask: fitted both ways, absolute won);
-    capped so no channel goes below 0. Luma is kept."""
+    capped so no channel goes below (1 − highlightsChromaSatMax) of the luma (1: down to 0). Luma is kept."""
     q = tone_chroma_params(highlights, rules)
     if q is None:
         return c
@@ -400,7 +400,8 @@ def tone_chroma(c, base, highlights, rules):
     c = np.asarray(c, dtype=np.float64)
     y = luma(c, rules)
     spread = y - c.min(axis=-1)
-    cap = np.where(spread > 1e-9, np.maximum(y, 0.0) / np.where(spread > 1e-9, spread, 1.0), np.inf)
+    sat_max = min(1.0, max(0.0, k(rules, "tone", "highlightsChromaSatMax", 1.0)))
+    cap = np.where(spread > 1e-9, sat_max * np.maximum(y, 0.0) / np.where(spread > 1e-9, spread, 1.0), np.inf)
     s = np.minimum(s, np.maximum(cap, 1.0))
     return y[..., None] + (c - y[..., None]) * s[..., None]
 
@@ -942,6 +943,168 @@ def apply_image(img, look, as_shot, rules, sigma_scale=None, linear_base=False):
     return c
 
 
+# ---- video bases (LookMath.videoBase): a clip's code values into the working space -------------
+
+VIDEO_BASES = ("slog3", "hlg", "rec709", "appleLog", "fLog", "fLog2", "vLog")
+VIDEO_NARROW = ("hlg", "rec709", "appleLog")     # narrow-range signals; the camera log curves are code/1023
+SGAMUT3CINE_TO_709 = np.array([[1.626947409729, -0.54013853887, -0.086808870859],
+                               [-0.178515527115, 1.417940927464, -0.239425400349],
+                               [-0.044436115009, -0.195919966172, 1.240356081181]])
+BT2020_TO_709 = np.array([[1.660491002108, -0.587641138789, -0.07284986332],
+                          [-0.124550474522, 1.132899897126, -0.008349422604],
+                          [-0.018150763355, -0.100578898008, 1.118729661363]])
+V_GAMUT_TO_709 = np.array([[1.806575883725, -0.695697274084, -0.110878609641],
+                           [-0.170090343102, 1.305955216095, -0.135864872993],
+                           [-0.025205784017, -0.154468329361, 1.179674113377]])
+# the shared tone map: display value (sRGB-encoded) at S-Log3 code i/32, Skim's SL3T
+VIDEO_TONE = np.array([0.0000, 0.0225, 0.0459, 0.0709, 0.0984, 0.1292, 0.1631, 0.1996, 0.2387, 0.2810, 0.3268,
+                       0.3766, 0.4301, 0.4876, 0.5500, 0.6167, 0.6851, 0.7530, 0.8170, 0.8740, 0.9223, 0.9604,
+                       0.9866, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000])
+SLOG3_CUT = 171.2102946929
+HLG_GREY_SCALE = 0.18 / (0.38 * 0.38 / 3)
+HLG_A, HLG_B, HLG_C = 0.17883277, 0.28466892, 0.55991073
+
+
+def slog3_to_linear(v):
+    c = np.asarray(v, dtype=np.float64) * 1023
+    return np.where(c >= SLOG3_CUT, 10 ** ((c - 420) / 261.5) * 0.19 - 0.01, (c - 95) * 0.01125 / (SLOG3_CUT - 95))
+
+
+def linear_to_slog3(x):
+    x = np.asarray(x, dtype=np.float64)
+    return np.where(x >= 0.01125, (420 + np.log10((np.maximum(x, 0.01125) + 0.01) / 0.19) * 261.5) / 1023,
+                    (x * (SLOG3_CUT - 95) / 0.01125 + 95) / 1023)
+
+
+def hlg_to_linear(e):
+    e = np.asarray(e, dtype=np.float64)
+    return np.where(e <= 0.5, np.maximum(e, 0) ** 2 / 3, (np.exp((np.maximum(e, 0.5) - HLG_C) / HLG_A) + HLG_B) / 12)
+
+
+def rec709_encode(l):
+    l = np.asarray(l, dtype=np.float64)
+    return np.where(l < 0.018, 4.5 * l, 1.099 * np.power(np.maximum(l, 0.018), 0.45) - 0.099)
+
+
+def rec709_decode(e):
+    e = np.asarray(e, dtype=np.float64)
+    return np.where(e < 0.081, e / 4.5, np.power((np.maximum(e, 0.081) + 0.099) / 1.099, 1 / 0.45))
+
+
+def narrow_range(v):
+    return (np.asarray(v, dtype=np.float64) * 1023 - 64) / 876
+
+
+def video_tone_map(x):
+    """The shared tone map, per channel: scene light (grey 0.18) → working space."""
+    p = np.clip(linear_to_slog3(x), 0.0, 1.0) * (len(VIDEO_TONE) - 1)
+    i = np.minimum(np.floor(p).astype(int), len(VIDEO_TONE) - 2)
+    f = p - i
+    return srgb_decode(VIDEO_TONE[i] + (VIDEO_TONE[i + 1] - VIDEO_TONE[i]) * f)
+
+
+def apple_log_to_linear(p):
+    """Apple Log (Apple Log Profile white paper): signal → scene reflectance, 18 % grey at 0.4883."""
+    p = np.asarray(p, dtype=np.float64)
+    r0, rt, c, beta, gamma, delta = -0.05641088, 0.01, 47.28711236, 0.00964052, 0.08550479, 0.69336945
+    pt = c * (rt - r0) ** 2
+    return np.where(p < pt, np.sqrt(np.maximum(p, 0) / c) + r0, 2.0 ** ((np.maximum(p, pt) - delta) / gamma) - beta)
+
+
+F_LOG = dict(a=0.555556, b=0.009468, c=0.344676, d=0.790453, e=8.735631, f=0.092864, cut1=0.00089)
+F_LOG2 = dict(a=5.555556, b=0.064829, c=0.245281, d=0.384316, e=8.799461, f=0.092864, cut1=0.000889)
+
+
+def f_log_to_linear(v, two=False):
+    """Fujifilm F-Log / F-Log2 (Data Sheets): code/1023 → scene reflectance."""
+    k = F_LOG2 if two else F_LOG
+    v = np.asarray(v, dtype=np.float64)
+    return np.where(v >= k["e"] * k["cut1"] + k["f"], (10 ** ((v - k["d"]) / k["c"]) - k["b"]) / k["a"], (v - k["f"]) / k["e"])
+
+
+def v_log_to_linear(v):
+    """Panasonic V-Log (Reference manual): code/1023 → scene reflectance."""
+    v = np.asarray(v, dtype=np.float64)
+    return np.where(v < 0.181, (v - 0.125) / 5.6, 10 ** ((v - 0.598206) / 0.241514) - 0.00873)
+
+
+SCENE_DECODE = {"slog3": slog3_to_linear, "hlg": lambda e: hlg_to_linear(e) * HLG_GREY_SCALE, "appleLog": apple_log_to_linear,
+                "fLog": f_log_to_linear, "fLog2": lambda v: f_log_to_linear(v, True), "vLog": v_log_to_linear}
+GAMUT_TO_709 = {"slog3": SGAMUT3CINE_TO_709, "vLog": V_GAMUT_TO_709}
+
+
+def video_scene(code, base, narrow=True):
+    """Scene light (Rec.709 primaries, grey 0.18) of a clip's code values (..., 3), before the gain; for
+    rec709, the inverse OETF."""
+    v = np.asarray(code, dtype=np.float64)
+    if base not in VIDEO_BASES:
+        raise ValueError(base)
+    e = narrow_range(v) if narrow and base in VIDEO_NARROW else v
+    if base == "rec709":
+        return rec709_decode(e)
+    return SCENE_DECODE[base](e) @ GAMUT_TO_709.get(base, BT2020_TO_709).T
+
+
+def video_render(x, base):
+    """Scene light (after the gain) → the working space: the shared tone map, or for rec709 the OETF + sRGB decode."""
+    return srgb_decode(rec709_encode(x)) if base == "rec709" else video_tone_map(x)
+
+
+# white balance on scene light (LookMath.videoWhiteGains): von Kries in Rec.709 RGB between Planckian whites
+
+def planck_xy(k):
+    t = min(25000.0, max(1667.0, float(k)))
+    a = 1e3 / t
+    x = (-0.2661239 * a ** 3 - 0.2343589 * a * a + 0.8776956 * a + 0.179910) if t <= 4000 else \
+        (-3.0258469 * a ** 3 + 2.1070379 * a * a + 0.2226347 * a + 0.240390)
+    if t <= 2222:
+        y = -1.1063814 * x ** 3 - 1.34811020 * x * x + 2.18555832 * x - 0.20219683
+    elif t <= 4000:
+        y = -0.9549476 * x ** 3 - 1.37418593 * x * x + 2.09137015 * x - 0.16748867
+    else:
+        y = 3.0817580 * x ** 3 - 5.87338670 * x * x + 3.75112997 * x - 0.37001483
+    return x, y
+
+
+def white_rgb(kelvin, tint):
+    """(kelvin, tint) → linear Rec.709 white with green 1; tint moves off the locus by tint/3000 in CIE 1960 uv."""
+    def uv(k):
+        x, y = planck_xy(k)
+        d = -2 * x + 12 * y + 3
+        return 4 * x / d, 6 * y / d
+    k = min(25000.0, max(1667.0, float(kelvin)))
+    u0, v0 = uv(k)
+    u1, v1 = uv(k * 1.01)
+    ua, va = uv(k / 1.01)
+    nu, nv = -(v1 - va), u1 - ua
+    n = max(1e-12, (nu * nu + nv * nv) ** 0.5)
+    nu, nv = nu / n, nv / n
+    if nv < 0:
+        nu, nv = -nu, -nv
+    u, v = u0 + nu * tint / 3000, v0 + nv * tint / 3000
+    x, y = 3 * u / (2 * u - 8 * v + 4), 2 * v / (2 * u - 8 * v + 4)
+    X, Z = x / y, (1 - x - y) / y
+    r = 3.2404542 * X - 1.5371385 - 0.4985314 * Z
+    g = -0.9692660 * X + 1.8760108 + 0.0415560 * Z
+    b = 0.0556434 * X - 0.2040259 + 1.0572252 * Z
+    return np.array([r / g, 1.0, b / g])
+
+
+def video_white_gains(target, as_shot):
+    """Per-channel gains on scene light taking a white lit as `as_shot` (K, tint) to one lit as `target`."""
+    if target is None:
+        return np.ones(3)
+    a, b = white_rgb(*as_shot), white_rgb(*target)
+    return np.array([a[0] / b[0], 1.0, a[2] / b[2]])
+
+
+def video_base(code, base, ev=0.0, narrow=True, gains=None):
+    """LookMath.videoBase: code values (code/1023, ..., 3) → the working space, Exposure and white balance
+    (`gains`, video_white_gains) on scene light."""
+    g = (np.ones(3) if gains is None else np.asarray(gains, dtype=np.float64)) * 2.0 ** float(ev)
+    return video_render(video_scene(code, base, narrow) * g, base)
+
+
 # ---- the check against lumina-render ramp -----------------------------------------------------
 
 def check(path, tolerance=0.02):
@@ -972,6 +1135,15 @@ def check(path, tolerance=0.02):
     # sky blue alone (LookSky's `blu`), on sky-like colours
     for row in dump.get("skyBlue", []):
         mine = sky_blue(np.array(row["in"]), row["amount"])
+        e_graph = float(np.max(np.abs(mine - np.array(row["graph"]))))
+        e_swift = float(np.max(np.abs(mine - np.array(row["math"]))))
+        worst = max(worst, e_graph, e_swift)
+        rows.append((row["in"], list(mine), row["graph"], row["math"], e_graph, e_swift))
+    # the video bases alone (LookMath.videoBase), code values through each camera's base
+    for row in dump.get("videoBase", []):
+        wb = row.get("wb")
+        gains = video_white_gains(tuple(wb), (dump["asShot"]["kelvin"], dump["asShot"]["tint"])) if wb else None
+        mine = video_base(np.array(row["in"]), row["base"], row["ev"], gains=gains)
         e_graph = float(np.max(np.abs(mine - np.array(row["graph"]))))
         e_swift = float(np.max(np.abs(mine - np.array(row["math"]))))
         worst = max(worst, e_graph, e_swift)

@@ -66,6 +66,70 @@ eq('drop onto a stack merges',kinds(LC.buildShoot(fx.stacks.input,fx.stackMerge.
   eq('a bracket is never blown',fl(LC.buildShoot([0,1,2].map(i=>base(i,{sec:0,releaseMode2:2,clip:[20,0,1][i]})),{}),'blown'),[false,false,false]);
   eq('single at 6 % clip, row median 1 % → blown',fl(LC.buildShoot([0,1,2,3,4].map(i=>base(i,{clip:i===4?6:1})),{}),'blown')[4],true);
   eq('single at 6 % clip, row median 4 % → not blown',fl(LC.buildShoot([0,1,2,3,4].map(i=>base(i,{clip:i===4?6:4})),{}),'blown')[4],false); }
+{ // A15: the measured burst rule and the stable group contract consumed outside the core
+  const z='0000000000000000', bits=n=>(BigInt(2)**BigInt(n)-1n).toString(16).padStart(16,'0');
+  const f=(i,o={})=>({name:'DSC'+(11000+i)+'.ARW',path:'a15/'+i,date:'2026:12:03 10:00:'+String(o.sec??i).padStart(2,'0'),exp:0.004,fl:50,ev:null,iso:100,lens:'FE 50',lum:0.5,focus:100,clip:0,portrait:false,src:'',lg:'',dhash:z,...o});
+  const pair=(a,b,cuts={})=>LC.buildShoot([f(0,a),f(1,b)],cuts), grouped=d=>d.autoGroups.length===1&&d.autoGroups[0].memberIds.length===2;
+  const visual=pair({focus:100},{focus:50,dhash:bits(10)});
+  eq('A15 joins dHash 10 in 2 s',grouped(visual),true);
+  { // live-check 2026-12-04 (shanghai DSC01648–51): a single, a stack whose cover is its second frame, a single after; dropping both other frames onto the cover keeps the single before out
+    const L=[f(0,{sec:0,dhash:bits(40)}),f(1,{sec:27,focus:80}),f(2,{sec:28,focus:100}),f(3,{sec:50,dhash:bits(60)})], st=d=>Object.values(d.G).filter(g=>g.frames.length>1).map(g=>g.frames.map(x=>x.id).join('+'));
+    eq('drop onto a stack: the stack as it was',st(LC.buildShoot(L,{})),['f1+f2']);
+    eq('…its first frame and a single dropped onto the cover: 3, never the photo before',st(LC.buildShoot(L,{f1:{stack:'f2'},f3:{stack:'f2'}})),['f1+f2+f3']); }
+  eq('A15 visual join contract',visual.autoGroups[0].joins,[{fromId:'f0',toId:'f1',reason:'visual-match',strength:1-10/28,gapSeconds:1,dHash:10,focusRatio:0.5}]);
+  const focus=pair({focus:100},{focus:85,dhash:bits(11)});
+  eq('A15 joins focus ratio 0.85 in 2 s',grouped(focus),true);
+  eq('A15 focus join reason',focus.autoGroups[0].joins[0].reason,'focus-match');
+  eq('A15 below both thresholds splits',grouped(pair({focus:100},{focus:84,dhash:bits(11)})),false);
+  eq('A15 three-second gap splits',grouped(pair({focus:100},{sec:3,focus:100,dhash:z})),false);
+  eq('A15 camera sequence joins',pair({focus:100,seqImage:4},{focus:20,dhash:bits(27),seqImage:5}).autoGroups[0].joins[0].reason,'camera-sequence');
+  eq('A15 dHash 28 hard-splits camera sequence',grouped(pair({focus:100,seqImage:4},{focus:100,dhash:bits(28),seqImage:5})),false);
+  eq('A15 focus alone cannot bypass an unknown hard split',grouped(pair({focus:100,dhash:null},{focus:90,dhash:null})),false);
+  const contract=pair({focus:100},{focus:200,dhash:bits(2)}).autoGroups[0];
+  eq('A15 autoGroups membership and pick',{id:contract.id,rowId:contract.rowId,kind:contract.kind,memberIds:contract.memberIds,bestPick:contract.bestPick,suggestedKeepIds:contract.suggestedKeepIds},{id:'g0',rowId:'m0',kind:'burst',memberIds:['f0','f1'],bestPick:{id:'f1',reason:'clean-sharpest',strength:1},suggestedKeepIds:['f1']});
+  const bracket=LC.buildShoot([f(0,{releaseMode2:2}),f(1,{releaseMode2:2}),f(2,{releaseMode2:2})],{}).autoGroups[0];
+  eq('A15 bracket keeps every frame and has no best pick',{kind:bracket.kind,bestPick:bracket.bestPick,suggestedKeepIds:bracket.suggestedKeepIds},{kind:'bracket',bestPick:null,suggestedKeepIds:['f0','f1','f2']});
+  { // the pick in a stack: eyes shut last, then face quality, then focus; G.good = the frames worth keeping (2+ → "N good")
+    const face=(q,eyes,a=0.1)=>[{box:[0.4,0.3,a,a],quality:q,eyes}], three=o=>LC.buildShoot([0,1,2].map(i=>f(i,{dhash:z,...o[i]})),{}), g0=d=>Object.values(d.G)[0];
+    eq('no faces: the sharpest first, as before',g0(three([{focus:100},{focus:300},{focus:200}])).ranked.map(x=>x.id),['f1','f2','f0']);
+    const shut=three([{focus:100,faces:face(0.5,0.3)},{focus:300,faces:face(0.6,0.1)},{focus:200,faces:face(0.5,0.3)}]);
+    eq('eyes shut never picked, even the sharpest',[g0(shut).ranked[0].id,g0(shut).ranked[2].id],['f2','f1']);
+    eq('eyes shut is not good',g0(shut).good.includes('f1'),false);
+    eq('the better face wins over a little more focus',g0(three([{focus:100,faces:face(0.7,0.3)},{focus:105,faces:face(0.4,0.3)},{focus:50}])).ranked.map(x=>x.id),['f0','f1','f2']);
+    eq('a tiny face (under 0.4 % of the frame) counts for nothing',g0(three([{focus:100,faces:face(0.9,0.05,0.05)},{focus:200},{focus:150}])).ranked[0].id,'f1');
+    const good=g0(three([{focus:100},{focus:95},{focus:60}]));
+    eq('good: clean and ≥ 0.9 × the sharpest',good.good,['f0','f1']);
+    eq('good is in autoGroups as goodIds and is the suggested keeps',(d=>[d.autoGroups[0].goodIds,d.autoGroups[0].suggestedKeepIds])(three([{focus:100},{focus:95},{focus:60}])),[['f0','f1'],['f0','f1']]);
+    eq('best face is the pick reason',three([{focus:100,faces:face(0.7,0.3)},{focus:105},{focus:50}]).autoGroups[0].bestPick.reason,'clean-best-face');
+    eq('a single: good is itself when clean',LC.buildShoot([f(0,{})],{}).G.g0.good,['f0']);
+    // "looks soft, skip?": a burst stack whose max spot is under the shoot's 10th percentile of frame spots; singles never
+    eq('soft: pctOf interpolates linearly between ranks',[LC.pctOf([10,20,30,40,50],0.1),LC.pctOf([40,10,30,20],0.5),LC.pctOf([7],0.1),LC.pctOf([],0.1),LC.pctOf([null,5,NaN,15],0)],[14,25,7,null,5]);
+    const far='ffffffffffffffff', shoot=sp=>LC.buildShoot(sp.map((v,i)=>f(i,{dhash:i<3?z:(i%2?far:z),spot:v})),{}), burst=d=>Object.values(d.G).find(g=>g.kind==='burst');
+    // f0–f2 a burst; f3… singles (each dHash far from the one before). Spots 100,200,300 | 1000…: p10 of all frames sits above or below the burst's max 300
+    // 23 frames: p10 index 2.2 → 300 + 0.2 × 700 = 440 > 300
+    const lo=shoot([100,200,300,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000]);
+    eq('soft: max spot under the shoot p10 → soft, in autoGroups.soft too',[burst(lo).frames.map(x=>x.id),burst(lo).soft,lo.autoGroups.find(g=>g.kind==='burst').soft],[['f0','f1','f2'],true,true]);
+    // 21 frames: p10 index 2.0 → exactly 300, the burst's max: not under the cut. One frame more: index 2.1 → 300.1, soft.
+    const sp21=[100,200,300,...Array(18).fill(301)], sp22=[...sp21,301];
+    eq('soft: the boundary (max spot equal to the cut) is not soft, just past it is',[LC.pctOf(sp21,0.1),burst(shoot(sp21)).soft,+LC.pctOf(sp22,0.1).toFixed(3),burst(shoot(sp22)).soft],[300,false,300.1,true]);
+    const bl=shoot([1000,1000,1000,5,6,...Array(18).fill(1000)]); // two singles the blurriest of the shoot, far under its p10
+    eq('soft: singles are never soft, however blurry',[LC.pctOf(bl.autoGroups.flatMap(g=>g.memberIds).map(id=>bl.byId[id].spot),0.1)>6,Object.values(bl.G).filter(g=>g.kind==='single').length,Object.values(bl.G).some(g=>g.soft)],[true,20,false]);
+    eq('soft: one frame, or no spot measured, names nothing',[LC.buildShoot([f(0,{spot:5})],{}).G.g0.soft,g0(three([{},{},{}])).soft,LC.buildShoot([],{}).autoGroups],[false,false,[]]); }
+  { // moments: consecutive groups of a row within MOMENT.gap s and FP ≤ MOMENT.fp; unmeasured pairs split and are asked for
+    const far='ffffffffffffffff', d=LC.buildShoot([f(0,{sec:0}),f(1,{sec:1}),f(2,{sec:10,dhash:far}),f(3,{sec:50,dhash:z}),f(4,{sec:55,dhash:far})],{});
+    const gs=d.M.flatMap(m=>m.groups.map(g=>g.frames.map(x=>x.id)));
+    eq('moments: the shoot as built (a stack, then singles)',gs,[['f0','f1'],['f2'],['f3'],['f4']]);
+    const D={'f1|f2':0.5,'f3|f4':0.95}, near=(a,b)=>D[a+'|'+b];
+    const mo=LC.moments(d,near);
+    eq('moments: ≤ 30 s and FP ≤ 0.9 join; 40 s apart splits unmeasured; FP 0.95 splits',mo.list.map(x=>x.memberIds),[['f0','f1','f2'],['f3'],['f4']]);
+    eq('moments: ids from the first frame, gids and byGid',[mo.list[0].id,mo.list[0].gids.length,mo.byGid[d.byId.f2.gid],mo.MO['mo-f3'].memberIds],['mo-f0',2,'mo-f0',['f3']]);
+    eq('moments: nothing left to measure',mo.need,[]);
+    const un=LC.moments(d,()=>null);
+    eq('moments: an unmeasured pair splits and is asked for',[un.list.length,un.need],[4,[['f1','f2'],['f3','f4']]]);
+    eq('moments: a failed pair (Infinity) splits, not asked again',LC.moments(d,()=>Infinity).need,[]);
+    eq('moments: same distances, same moments',JSON.stringify(LC.moments(d,near)),JSON.stringify(mo));
+    eq('moments: the rule is MOMENT (30 s, 0.9)',LC.MOMENT,{gap:30,fp:0.9}); }
+  eq('A15 forced join says manual',pair({focus:100},{sec:3,focus:100},{f1:false}).autoGroups[0].joins[0].reason,'manual'); }
 { const f=LC.freshXmp(3,'',null,'Lumina pass 2');
   eq('freshXmp writes dc:subject + lr:hierarchicalSubject',[f.includes('<dc:subject><rdf:Bag><rdf:li>Lumina pass 2</rdf:li>'),f.includes('<lr:hierarchicalSubject><rdf:Bag><rdf:li>Lumina|pass 2</rdf:li>')],[true,true]);
   const src='<x:xmpmeta><rdf:RDF><rdf:Description rdf:about="" xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:lr="http://ns.adobe.com/lightroom/1.0/" xmp:Rating="2"><dc:subject><rdf:Bag><rdf:li>Lumina pass 1</rdf:li><rdf:li>Family</rdf:li></rdf:Bag></dc:subject><lr:hierarchicalSubject><rdf:Bag><rdf:li>Lumina|pass 1</rdf:li><rdf:li>People|Family</rdf:li></rdf:Bag></lr:hierarchicalSubject></rdf:Description></rdf:RDF></x:xmpmeta>', m=LC.mergeXmp(src,3,null,'Lumina pass 3');
@@ -99,10 +163,30 @@ eq('drop onto a stack merges',kinds(LC.buildShoot(fx.stacks.input,fx.stackMerge.
   const d=LC.buildShoot([b(0,{}),b(1,{}),b(2,{date:'',unread:true,nopv:true,focus:0}),b(3,{}),b(4,{date:'2026:09:26 18:00:00'})],{});
   eq('no capture time → after the nearest lower file number, same row, never 00:00',d.M.map(m=>[m.time,m.fr.map(f=>f.file)]),[['15:10',['DSC10000.ARW','DSC10001.ARW','DSC10002.ARW','DSC10003.ARW']],['18:00',['DSC10004.ARW']]]);
   eq('unreadable photo is always a single',Object.values(d.G).filter(g=>g.frames.some(f=>f.unread)).map(g=>g.kind),['single']); }
-// auto look (Edit's A, Pick's "with auto"): a dark grey frame is lifted, a well exposed one is left, lookCss is none at rest
+// auto look (Edit's A, Pick's "with auto"): the fitted recipe. White balance is never set; a darker frame gets more Exposure; Highlights
+// come down and Shadows open on every camera photo; a phone DNG keeps the older rule; lookCss is none at rest. The picture is built by
+// formula, and Tools/parity/tests/test_auto.py holds the numpy copy of the stats (auto_features.py) to the same numbers.
 { const px=(v,n=400)=>{ const d=new Uint8ClampedArray(n*4); for(let i=0;i<n;i++){ d[i*4]=d[i*4+1]=d[i*4+2]=v; d[i*4+3]=255; } return d; };
-  const dark=LC.autoLook(LC.autoStatsOf(px(40))), mid=LC.autoLook(LC.autoStatsOf(px(118)));
-  eq('auto: dark frame brightened',dark.ev>=0.3,true); eq('auto: mid grey untouched',[mid.ev,mid.hl,mid.sh,mid.tint],[0,0,0,0]);
+  const dark=LC.autoLook(LC.autoStatsOf(px(40))), mid=LC.autoLook(LC.autoStatsOf(px(118))), bright=LC.autoLook(LC.autoStatsOf(px(215)));
+  eq('auto: a darker frame gets more exposure',dark.ev>mid.ev&&mid.ev>bright.ev&&dark.ev>=0.3&&bright.ev<0,true);
+  eq('auto: white balance is left as shot',['wb','tint'].filter(k=>k in dark||k in mid||k in bright),[]);
+  eq('auto: the recipe',[mid.hl<0,mid.sh>0,mid.bl<0,mid.wh,mid.con,mid.vib],[true,true,true,13,6,15]);
+  const pic=(W=160,H=107)=>{ const d=new Uint8ClampedArray(W*H*4); let s=12345; const rnd=()=>{ s=(s*16807)%2147483647; return s/2147483647; }; for(let y=0;y<H;y++) for(let x=0;x<W;x++){ const i=(y*W+x)*4, t=x/(W-1), u=y/(H-1), v=t*t*0.85+0.1*u; [1.08,1,0.86].forEach((k,c)=>{ d[i+c]=Math.floor(255*Math.min(1,v*k+0.04*rnd())+0.5); }); d[i+3]=255; } return d; };
+  const AUTO_STATS=[0.05491,0.07676,0.12856,0.28513,0.55448,0.8485,0.92278], AUTO_LOOK={"ev":0.2,"hl":-69,"sh":54,"wh":13,"bl":-20,"con":6,"vib":15};
+  const st=LC.autoStatsOf(pic()), r5=v=>+v.toFixed(5);
+  eq('auto: stats of the formula picture',['p05','p10','p25','med','p75','p95','p99'].map(k=>r5(st[k])),AUTO_STATS);
+  eq('auto: look of the formula picture',LC.autoLook(st),AUTO_LOOK);
+  const ph=LC.autoLook(LC.autoStatsOf(px(118)),{dng:true}); eq('auto: a phone DNG keeps the older rule',[ph.ev,ph.hl,ph.sh,'con' in ph,'wb' in ph],[0,0,0,false,false]);
+  eq('auto: autoWb is neutral on grey',LC.autoWb(LC.autoStatsOf(px(118)),5200),{wb:5200,tint:0});
   eq('auto: lookCss at rest',LC.lookCss({ev:0,wb:5500},5500),'none'); eq('auto: lookCss brightens',/^brightness\(1\.\d+\)/.test(LC.lookCss(dark,5500)),true); }
+// §10 the AF point: Sony 0x2027 FocusLocation (sensor width, height, x, y as stored) → 0–1, turned upright with the photo; 0x204A only where 0x2027 is missing
+{ const head=(orient,tags)=>{ const u=new Uint8Array(4096), dv=new DataView(u.buffer), w16=(o,v)=>dv.setUint16(o,v,true), w32=(o,v)=>dv.setUint32(o,v,true), ent=(e,t,ty,c,v)=>{ w16(e,t); w16(e+2,ty); w32(e+4,c); if(ty===3&&c===1) w16(e+8,v); else w32(e+8,v); };
+    u.set([0x49,0x49],0); w16(2,42); w32(4,8); w16(8,2); ent(10,0x0112,3,1,orient); ent(22,0x8769,4,1,100); w32(34,0);
+    w16(100,1); ent(102,0x927C,7,200,200); w32(114,0);
+    u.set([...'SONY DSC '].map(c=>c.charCodeAt(0)),200); w16(212,tags.length); tags.forEach(([t,v],i)=>{ const d=600+i*8; ent(214+i*12,t,3,4,d); v.forEach((x,k)=>w16(d+k*2,x)); }); w32(214+tags.length*12,0); return u; };
+  const af=(o,t)=>LC.parseHead(head(o,t),4096).af, L=[[0x2027,[3936,2624,2656,1568]]];
+  eq('af: 0x2027 as stored (1)',af(1,L),[0.6748,0.5976]); eq('af: turned 180 (3)',af(3,L),[0.3252,0.4024]); eq('af: turned 90 CW (6)',af(6,L),[0.4024,0.6748]); eq('af: turned 270 CW (8)',af(8,L),[0.5976,0.3252]);
+  eq('af: 0x2027 wins over 0x204A',af(1,[[0x2027,[100,100,10,20]],[0x204A,[100,100,90,90]]]),[0.1,0.2]); eq('af: 0x204A alone',af(1,[[0x204A,[100,100,90,90]]]),[0.9,0.9]);
+  eq('af: none, or out of the frame',[af(1,[[0x201B,[0,0,0,0]]]),af(1,[[0x2027,[100,100,150,20]]])],[null,null]); }
 // §9 end
 process.exit(bad?1:0);
