@@ -1496,6 +1496,13 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             var d = found.dictionary
             if quick { d["quick"] = true }
             return (d, nil)
+        case "skimLayers":
+            // Every layer in the frame the Skim Viewer is on, found without a click (SkimLayerFinder: Vision's prompted
+            // segmenter asked about a spread of points, on the Mac). The first call for a `key` brings the frame and
+            // starts the search; calls after it read the layers found since `from`. Outlines only, held in memory.
+            guard let key = SkimFollow.trackID(body["key"]) else { return (SkimLayerFinder.none("no"), nil) }
+            let from = (body["from"] as? NSNumber).map { $0.doubleValue.isFinite ? Int(max(0, min(1e6, $0.doubleValue))) : 0 } ?? 0
+            return (await SkimLayerFinder.layers(key: key, frame: body["frame"] as? String, from: from), nil)
         case "skimFollow":
             // Follow: one chosen shape followed through a clip (SkimFollower, Vision's object tracker on the Mac), one frame
             // the page drew from its own <video> at a time, in and out of memory. `end` lets the follow go; nothing is kept.
@@ -1604,7 +1611,8 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             return (SkimTracker.shared.poll(id, from: from) ?? NSNull(), nil)
         case "skimRemove":
             // Remove: the shape of a finished track taken out of its clip (in the opened folder) as a patch for Final Cut
-            // (SkimPatch: the clip's own frames where the shape is not, still camera only), written as a new file into the
+            // (SkimPatch: the clip's own frames where the shape is not, still camera only; the shapes in `keep` are never
+            // replaced, and what no frame shows is filled from the scene around it), written as a new file into the
             // folder the workshop names, else the Save to folder; never a card, never over a file, never the clip.
             guard let id = SkimFollow.trackID(body["track"]), let tracked = SkimTracker.shared.samples(id) else { return (["ok": false, "why": "The track is not there any more. Follow the shape again."], nil) }
             guard let root = lastOpened, let rel = body["path"] as? String, rel.utf8.count <= 4096, let clip = SkimTrash.resolve(root: root, rel: rel),
@@ -1620,9 +1628,16 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             }
             defer { if scoped { into.stopAccessingSecurityScopedResource() } }
             if SetsFileOps.isCard(into) { return (["ok": false, "why": Self.skimCardRefusal], nil) }
-            let saved = await Task.detached(priority: .userInitiated) { await SkimPatch.write(req, clip: clip, into: into) }.value
+            let (saved, filled) = await Task.detached(priority: .userInitiated) { () -> (SkimExport.Saved, Double) in
+                var filled = 0.0
+                let saved = await SkimPatch.write(req, clip: clip, into: into, filled: &filled)
+                return (saved, filled)
+            }.value
             if saved.ok { skimSaved.insert(saved.path); onEvent?("skim patch saved \(saved.path)") }
-            return (saved.json, nil)
+            // `filled`: the share of the hole no frame showed, made from the scene around it (the page says so).
+            var json = saved.json
+            if saved.ok, filled > 0 { json["filled"] = (filled * 1000).rounded() / 1000 }
+            return (json, nil)
         case "skimMatte":
             // A followed shape as a black-and-white movie for Final Cut (SkimMatte), written as a new file into the folder the
             // workshop names (one Skim was let into), else the Save to folder; never a card, never over a file, never the clip.

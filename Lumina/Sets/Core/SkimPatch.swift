@@ -18,6 +18,9 @@ nonisolated enum SkimPatch {
         var samples: [SkimFollow.Sample]
         var grow: Double
         var soft: Double
+        /// Shapes in the frame that are never replaced (the plant in front of the person taken out), as outlines in
+        /// fractions of the frame; they stand still, as the camera does.
+        var keep: [[[LookMasks.Point]]] = []
     }
 
     /// What the page asks for (the clip's name, its length in frames and the length of one, the edge), with the
@@ -25,16 +28,17 @@ nonisolated enum SkimPatch {
     static func request(_ body: [String: Any], tracked: [SkimFollow.Sample]) -> Request? {
         guard let clip = body["name"] as? String, let name = SkimPlate.patchName(clip: clip),
               let n = (body["frames"] as? NSNumber)?.intValue, n > 0, n <= SkimFollow.maxFrames,
-              let fd = SkimFollow.frameLength(body["fd"]), !tracked.isEmpty else { return nil }
+              let fd = SkimFollow.frameLength(body["fd"]), !tracked.isEmpty, let keep = SkimLayers.keep(body["keep"]) else { return nil }
         let e = SkimFollow.edge(grow: body["grow"], soft: body["soft"])
-        return Request(name: name, frames: n, frameLength: fd, samples: tracked, grow: e.grow, soft: e.soft)
+        return Request(name: name, frames: n, frameLength: fd, samples: tracked, grow: e.grow, soft: e.soft, keep: keep)
     }
 
     private struct Failed: Error { var why: String }
 
     /// Makes the plate from `clip`, then writes the patch into `dir` under the first free name. A plate that cannot be
-    /// made (a moving camera, a scene never seen) writes nothing and says why.
-    static func write(_ r: Request, clip: URL, into dir: URL) async -> SkimExport.Saved {
+    /// made (a moving camera, nothing around the hole to fill it from) writes nothing and says why. `filled`: the share
+    /// of the hole no frame showed, which was filled from the scene around it.
+    static func write(_ r: Request, clip: URL, into dir: URL, filled: inout Double) async -> SkimExport.Saved {
         var isDir: ObjCBool = false
         guard FileManager.default.fileExists(atPath: dir.path, isDirectory: &isDir), isDir.boolValue else { return .init(ok: false, path: "", why: "The folder is not there any more. Choose another under Save to.") }
         let asset = AVURLAsset(url: clip)
@@ -56,10 +60,17 @@ nonisolated enum SkimPatch {
         guard let crop = SkimPlate.crop(boxes, width: size.w, height: size.h, pad: SkimPlate.pad + Double(grow) / long), crop.w * crop.h <= SkimPlate.maxPixels else {
             return .init(ok: false, path: "", why: boxes.isEmpty ? "The shape is in no frame." : "The shape covers too much of the frame to remove.")
         }
+        // What is kept: never in the hole, and nothing is filled from it.
+        var kept: LookMasks.Plane?
+        for shape in r.keep {
+            let m = LookMasks.raster(SkimPlate.inCrop(shape, crop: crop, width: size.w, height: size.h), width: crop.w, height: crop.h, samples: 2)
+            kept = kept.map { LookMasks.union($0, m) } ?? m
+        }
+        let keep = kept
         func hole(_ k: Int) -> LookMasks.Plane {
             let a = SkimFollow.matteFrame(k, frameLength: r.frameLength, in: r.samples)
             let o = a.map { SkimPlate.inCrop(r.samples[$0.before].outline, crop: crop, width: size.w, height: size.h) } ?? []
-            return SkimFollow.edged(LookMasks.raster(o, width: crop.w, height: crop.h, samples: 2), grow: grow, soft: 0)
+            return SkimLayers.cut(SkimFollow.edged(LookMasks.raster(o, width: crop.w, height: crop.h, samples: 2), grow: grow, soft: 0), keep: keep)
         }
 
         // The plate, from frames spread over the clip.
@@ -71,16 +82,22 @@ nonisolated enum SkimPatch {
                 frames.append(rgb); masks.append(hole(k))
             }
         } catch { return .init(ok: false, path: "", why: (error as? Failed)?.why ?? "The clip couldn’t be read.") }
-        guard frames.count >= 3, let plate = SkimPlate.plate(frames: frames, masks: masks, width: crop.w, height: crop.h) else {
+        guard frames.count >= 3, var plate = SkimPlate.plate(frames: frames, masks: masks, width: crop.w, height: crop.h) else {
             return .init(ok: false, path: "", why: "Too few frames in the clip to rebuild the scene.")
         }
         let shake = SkimPlate.shake(frames: frames, masks: masks, plate: plate, width: crop.w, height: crop.h)
-        frames = []
-        if let why = SkimPlate.refusal(shake: shake, unseen: plate.unseen) { return .init(ok: false, path: "", why: why) }
+        frames = []; masks = []
+        // What no frame shows (someone who never moves) is filled from the scene around it, never from a kept shape.
+        var unfilled = plate.unseen
+        if plate.unseen > 0, SkimPlate.fill(rgb: &plate.rgb, hole: plate.seen.map { $0 == 0 }, avoid: keep.map { k in k.values.map { $0 >= 0.5 } }, width: crop.w, height: crop.h) {
+            filled = plate.unseen; unfilled = 0
+        }
+        if let why = SkimPlate.refusal(shake: shake, unseen: unfilled) { return .init(ok: false, path: "", why: why) }
+        let made = plate
 
         guard let to = SkimExport.free(in: dir, name: r.name) else { return .init(ok: false, path: "", why: "Too many files with that name in the folder.") }
         do {
-            try await encode(r, size: size, crop: crop, plate: plate, to: to) { k in
+            try await encode(r, size: size, crop: crop, plate: made, to: to) { k in
                 SkimFollow.edged(hole(k), grow: 0, soft: Int((r.soft * long).rounded()))
             }
             let back = AVURLAsset(url: to)

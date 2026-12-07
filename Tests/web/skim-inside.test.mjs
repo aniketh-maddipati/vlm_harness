@@ -95,8 +95,8 @@ test('healing: a shot whose clip has a Remove patch carries it by its path; the 
   assert.deepEqual(j.shots[0], {path:'A.MP4', a:0, len:2, patch:'/Save/A patch.mov'}, 'no look: the clip and its patch');
   assert.deepEqual(j.shots[1], {path:'B.MP4', a:1, len:1, patch:'/Save/B patch.mov'}, 'an inside layer with no track on the Mac is left out, the patch stays');
   assert.equal(j.cubes.length, 0);
-  assert.match(src, /over its clip in the next \.fcpxml and the Reel’s render/, 'the follow line says the patch is in the render too');
-  assert.match(src, /still camera only\), as a layer for Final Cut next to the \.fcpxml, and in the Reel’s render/, 'the Remove button says so, and that it is still camera only');
+  assert.match(src, /over its clip in the next \.fcpxml and Create’s render/, 'the follow line says the patch is in the render too');
+  assert.match(src, /still camera only\), as a layer for Final Cut next to the \.fcpxml, and in Create’s render/, 'the Remove button says so, and that it is still camera only');
   const trust = fs.readFileSync(new URL('../../docs/release/TRUST.md', import.meta.url), 'utf8');
   assert.match(trust, /\| `skimRender` \|[^\n]*the Remove patches `skimRemove` wrote, named by their paths, read only and only inside the Save to folder or a folder Skim was let into/, 'the TRUST row');
 });

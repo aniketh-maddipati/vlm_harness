@@ -83,6 +83,9 @@ html:not([data-full]) [data-lumina=time-date]{font-size:11px!important;line-heig
 body{margin:0;background:#1E1D1B;color:#EFECE6;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Helvetica Neue',sans-serif;-webkit-font-smoothing:antialiased;overflow:hidden}
 a{color:#EFECE6}a:hover{color:#B8B3AB}
 *,*::before,*::after{transition:none!important}
+/* The Viewer full screen: the clip and its bar, the picture as large as the screen lets it be */
+[data-pic]:fullscreen{width:100vw!important;height:100vh;box-sizing:border-box;padding:24px 32px;justify-content:center;background:#161514;opacity:1!important}
+[data-pic]:fullscreen>*{width:min(100%,calc((100vh - 150px) * 16 / 9))!important;align-self:center}
 @keyframes breathe{0%,100%{opacity:0.4}50%{opacity:0.9}}
 @keyframes press{0%{transform:scale(1)}40%{transform:scale(0.93);background:rgba(255,210,122,0.4)}100%{transform:scale(1)}}
 @keyframes cutIn{from{transform:translateX(60px);opacity:0}to{transform:none;opacity:1}}
@@ -108,6 +111,7 @@ a{color:#EFECE6}a:hover{color:#B8B3AB}
   [data-rot]{transition:transform var(--t2) var(--ease)!important}
   [data-press]{transition:transform var(--t2) var(--ease)!important}
   [data-press]:active{transform:scale(0.97);transition:transform var(--t1) var(--ease)!important}
+  [data-fade]{transition:opacity var(--t2) var(--ease)!important}
 }
 /* The strip above the Viewer (LOCAL-CHANGES 273): a frame under the pointer lifts out of the strip and grows over the
    picture on a spring, so it can be read without the strip taking height from the picture. Reduce motion: it only lights. */
@@ -570,7 +574,7 @@ html :focus:not(:focus-visible){outline:none!important}
         <sc-if value="{{ rlSaidOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="reel-sync-said" role="status" style="flex:none;color:#9A958D;font-size:12px">{{ rlSaid }}</div></sc-if>
         <div data-lumina="reel-cuts" style="flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;font-size:13px">
           <sc-if value="{{ rlCutsOn }}" hint-placeholder-val="{{ false }}"><div role="radiogroup" aria-label="Cuts" style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{ rlCuts }}" as="cu" hint-placeholder-count="2"><button type="button" role="radio" aria-checked="{{ cu.on }}" data-cut="{{ cu.k }}" data-lumina="reel-cut" data-drop="{{ cu.dropOn }}" title="{{ cu.tip }}" onClick="{{ cu.go }}" draggable="{{ cu.drag }}" onDragStart="{{ cu.start }}" onDragOver="{{ cu.over }}" onDragLeave="{{ cu.leave }}" onDrop="{{ cu.drop }}" onDragEnd="{{ cu.end }}" style="box-shadow:{{ cu.ring }};display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;border-radius:6px;border:0;margin:0;font:inherit;font-size:13px;cursor:pointer;-webkit-appearance:none;appearance:none;font-variant-numeric:tabular-nums;background:{{ cu.bg }};color:{{ cu.fg }}">{{ cu.t }}</button></sc-for></div></sc-if>
-          <sc-if value="{{ rlVarOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="reel-variant" title="A copy of the cut on show to change on the Reel · V" onClick="{{ rlVarGo }}" style="display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;border-radius:6px;border:0;margin:0;font:inherit;font-size:13px;cursor:pointer;-webkit-appearance:none;appearance:none;background:rgba(239,236,230,0.06);color:#B8B3AB">+ Variant<span class="lm-key">V</span></button></sc-if>
+          <sc-if value="{{ rlVarOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="reel-variant" title="A copy of the cut on show to change in Create · V" onClick="{{ rlVarGo }}" style="display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;border-radius:6px;border:0;margin:0;font:inherit;font-size:13px;cursor:pointer;-webkit-appearance:none;appearance:none;background:rgba(239,236,230,0.06);color:#B8B3AB">+ Variant<span class="lm-key">V</span></button></sc-if>
           <sc-if value="{{ rlPinOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="reel-pin" title="The shot under the playhead keeps whole bars when the lane gets another song · P (⇧P unpins)" onClick="{{ rlPinGo }}" style="display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;border-radius:6px;border:0;margin:0;font:inherit;font-size:13px;cursor:pointer;-webkit-appearance:none;appearance:none;background:rgba(239,236,230,0.06);color:#B8B3AB">Pin to bars</button></sc-if>
           <sc-if value="{{ rlTourOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="reel-tour" title="Every lane plays in turn from the playhead, for the loop (I O) or 8 s · ⌥Space" onClick="{{ rlTourGo }}" style="display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;border-radius:6px;border:0;margin:0;font:inherit;font-size:13px;cursor:pointer;-webkit-appearance:none;appearance:none;background:rgba(239,236,230,0.06);color:#B8B3AB">{{ rlTourT }}</button></sc-if>
           <sc-if value="{{ rlFoldOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="reel-fold" title="Keep this cut; the other variants fold away" onClick="{{ rlFoldGo }}" style="display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;border-radius:6px;border:0;margin:0;font:inherit;font-size:13px;cursor:pointer;-webkit-appearance:none;appearance:none;background:rgba(255,210,122,0.14);color:#FFD27A">{{ rlFoldT }}</button></sc-if>
@@ -936,7 +940,7 @@ html :focus:not(:focus-visible){outline:none!important}
 <sc-if value="{{ lk.on }}" hint-placeholder-val="{{ false }}"><div data-lumina="look" data-more="{{ lk.more }}" style="order:1;grid-column:1 / -1;align-self:start;display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:9px;background:#161514;box-shadow:inset 0 0 0 1px rgba(239,236,230,0.08);user-select:none;-webkit-user-select:none">
             <div data-lumina="rail-tabs" role="tablist" aria-label="Edit" style="display:flex;padding:3px;border-radius:10px;box-shadow:inset 0 0 0 1px rgba(239,236,230,0.14)"><button type="button" role="tab" aria-selected="{{ lk.colorOn }}" data-lumina="tab-color" onClick="{{ lk.colorGo }}" style="box-sizing:border-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;flex:1;height:34px;border-radius:7px;text-align:center;font-weight:700;background:{{ lk.colorBg }};color:{{ lk.colorFg }}">Color</button><sc-if value="{{ lk.olTab }}" hint-placeholder-val="{{ false }}"><button type="button" role="tab" aria-selected="{{ lk.olOn }}" data-lumina="tab-outline" title="S" onClick="{{ lk.olGo }}" style="box-sizing:border-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;flex:1;height:34px;border-radius:7px;text-align:center;font-weight:700;background:{{ lk.olBg }};color:{{ lk.olFg }}">Outline</button></sc-if></div>
             <!-- the Outline tab (cu-evals I053): what outlines are chosen and what can follow them, in the rail in place of Color -->
-            <sc-if value="{{ lk.olsOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="viewer-selections" style="display:flex;align-items:center;gap:var(--sp2);flex-wrap:wrap;min-height:30px"><button type="button" data-lumina="outline-say" title="{{ lk.olSayTip }}" onClick="{{ olSayGo }}" style="flex:1 1 100%;box-sizing:border-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;text-align:left;color:var(--ink-2);font-size:var(--fs-m);cursor:{{ lk.olSayCur }}" style-focus="outline:2px solid #FFD27A;outline-offset:2px">{{ lk.olSay }}</button><sc-for list="{{ lk.olChips }}" as="oc" hint-placeholder-count="2"><button type="button" data-ol="{{ oc.id }}" aria-pressed="{{ oc.on }}" title="{{ oc.l }} · choose / let go" onClick="{{ olChip }}" style="box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;height:28px;box-sizing:border-box;padding:0 10px;border-radius:7px;white-space:nowrap;font-size:13px;background:{{ oc.bg }};color:{{ oc.fg }};box-shadow:inset 0 0 0 1px {{ oc.ring }};cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">{{ oc.l }}</button></sc-for><sc-if value="{{ lk.folOn }}" hint-placeholder-val="{{ false }}"><span data-lumina="follow" style="flex:1 1 100%;display:flex;align-items:center;gap:var(--sp2);flex-wrap:wrap"><sc-if value="{{ lk.folSaveOn }}" hint-placeholder-val="{{ false }}"><button type="button" class="lm-primary" data-lumina="follow-matte" title="Save the followed shape as a black-and-white movie for Final Cut, next to the .fcpxml" onClick="{{ folMatte }}" style="cursor:pointer" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Save matte</button></sc-if><sc-if value="{{ lk.folFixOn }}" hint-placeholder-val="{{ false }}"><button type="button" class="lm-quiet" data-lumina="follow-fix" title="Follow the chosen shape again from this frame, through the stretch that is worth a look" onClick="{{ folFix }}" style="cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Fix this stretch</button></sc-if><sc-if value="{{ lk.folRemoveOn }}" hint-placeholder-val="{{ false }}"><button type="button" class="lm-quiet" data-lumina="follow-remove" title="Take the shape out of the clip, filled with the scene from the clip's own frames where it isn't (still camera only), as a layer for Final Cut next to the .fcpxml, and in the Reel’s render" onClick="{{ folRemove }}" style="cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Remove from the clip</button></sc-if><sc-if value="{{ lk.folStopOn }}" hint-placeholder-val="{{ false }}"><button type="button" class="lm-quiet" data-lumina="follow-stop" title="Stop following" onClick="{{ folStop }}" style="cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Stop</button></sc-if><sc-if value="{{ lk.folDropOn }}" hint-placeholder-val="{{ false }}"><button type="button" class="lm-quiet" data-lumina="follow-drop" title="Let the shape go · esc" onClick="{{ folDrop }}" style="cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Let go</button></sc-if></span></sc-if><sc-if value="{{ lk.olMoreOn }}" hint-placeholder-val="{{ false }}"><span data-lumina="follow-say" style="flex:1 1 100%;color:var(--ink-3);font-size:var(--fs-s)">{{ lk.olMore }}</span></sc-if></div></sc-if>
+            <sc-if value="{{ lk.olsOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="viewer-selections" style="display:flex;align-items:center;gap:var(--sp2);flex-wrap:wrap;min-height:30px"><button type="button" data-lumina="outline-say" title="{{ lk.olSayTip }}" onClick="{{ olSayGo }}" style="flex:1 1 100%;box-sizing:border-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;text-align:left;color:var(--ink-2);font-size:var(--fs-m);cursor:{{ lk.olSayCur }}" style-focus="outline:2px solid #FFD27A;outline-offset:2px">{{ lk.olSay }}</button><sc-for list="{{ lk.olChips }}" as="oc" hint-placeholder-count="2"><button type="button" data-ol="{{ oc.id }}" aria-pressed="{{ oc.on }}" title="{{ oc.l }} · choose / let go" onClick="{{ olChip }}" style="box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;height:28px;box-sizing:border-box;padding:0 10px;border-radius:7px;white-space:nowrap;font-size:13px;background:{{ oc.bg }};color:{{ oc.fg }};box-shadow:inset 0 0 0 1px {{ oc.ring }};cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">{{ oc.l }}</button></sc-for><sc-if value="{{ lk.lyOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="outline-layers" role="group" aria-label="Layers in this frame" style="flex:1 1 100%;display:flex;align-items:center;gap:6px;flex-wrap:wrap"><sc-for list="{{ lk.lyChips }}" as="ly" hint-placeholder-count="0"><button type="button" data-ly="{{ ly.id }}" aria-pressed="{{ ly.on }}" title="{{ ly.tip }}" onClick="{{ ly.go }}" onPointerEnter="{{ ly.hin }}" onPointerLeave="{{ ly.hout }}" style="box-sizing:border-box;padding:2px;background:#1E1D1B;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;flex:none;height:32px;border-radius:7px;display:inline-flex;align-items:center;gap:6px;overflow:hidden;box-shadow:inset 0 0 0 1.5px {{ ly.ring }};opacity:{{ ly.op }};cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px"><sc-if value="{{ ly.thOn }}" hint-placeholder-val="{{ false }}"><img src="{{ ly.th }}" alt="" draggable="{{ false }}" style="display:block;height:28px;width:auto;border-radius:5px"></sc-if><sc-if value="{{ ly.txOn }}" hint-placeholder-val="{{ false }}"><span style="padding:0 7px 0 3px;font-size:12px;color:#EFECE6;white-space:nowrap">{{ ly.l }}</span></sc-if></button></sc-for><sc-if value="{{ lk.lyMoreOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="layers-more" title="Every layer found in this frame" onClick="{{ lk.lyMoreGo }}" style="box-sizing:border-box;padding:0 9px;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;flex:none;height:32px;border-radius:7px;font-size:12px;color:#EFECE6;box-shadow:inset 0 0 0 1px rgba(239,236,230,0.22);cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">{{ lk.lyMoreT }}</button></sc-if><sc-if value="{{ lk.lySayOn }}" hint-placeholder-val="{{ false }}"><span data-lumina="layers-say" style="color:var(--ink-3);font-size:var(--fs-s)">{{ lk.lySay }}</span></sc-if></div></sc-if><sc-if value="{{ lk.folOn }}" hint-placeholder-val="{{ false }}"><span data-lumina="follow" style="flex:1 1 100%;display:flex;align-items:center;gap:var(--sp2);flex-wrap:wrap"><sc-if value="{{ lk.folSaveOn }}" hint-placeholder-val="{{ false }}"><button type="button" class="lm-primary" data-lumina="follow-matte" title="Save the followed shape as a black-and-white movie for Final Cut, next to the .fcpxml" onClick="{{ needMatte }}" style="cursor:pointer" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Save matte</button></sc-if><sc-if value="{{ lk.folFixOn }}" hint-placeholder-val="{{ false }}"><button type="button" class="lm-quiet" data-lumina="follow-fix" title="Follow the chosen shape again from this frame, through the stretch that is worth a look" onClick="{{ folFix }}" style="cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Fix this stretch</button></sc-if><sc-if value="{{ lk.folRemoveOn }}" hint-placeholder-val="{{ false }}"><button type="button" class="lm-quiet" data-lumina="follow-remove" title="Take the shape out of the clip, filled with the scene from the clip's own frames where it isn't and, where no frame shows it, from around it; what stays in front is left as it is (still camera only), as a layer for Final Cut next to the .fcpxml, and in Create’s render" onClick="{{ needRemove }}" style="cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Remove from the clip</button></sc-if><sc-if value="{{ lk.folStopOn }}" hint-placeholder-val="{{ false }}"><button type="button" class="lm-quiet" data-lumina="follow-stop" title="Stop following" onClick="{{ folStop }}" style="cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Stop</button></sc-if><sc-if value="{{ lk.folDropOn }}" hint-placeholder-val="{{ false }}"><button type="button" class="lm-quiet" data-lumina="follow-drop" title="Let the shape go · esc" onClick="{{ folDrop }}" style="cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Let go</button></sc-if></span></sc-if><sc-if value="{{ lk.frOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="remove-keep" role="group" aria-label="Stays in front" style="flex:1 1 100%;display:flex;align-items:center;gap:6px;flex-wrap:wrap"><span title="When the shape is removed, these layers are left exactly as they are and nothing is filled from them" style="color:var(--ink-3);font-size:var(--fs-s)">Stays in front</span><sc-for list="{{ lk.frChips }}" as="kc" hint-placeholder-count="0"><button type="button" data-keep="{{ kc.id }}" aria-pressed="{{ kc.on }}" title="{{ kc.tip }}" onClick="{{ kc.go }}" onPointerEnter="{{ kc.hin }}" onPointerLeave="{{ kc.hout }}" style="box-sizing:border-box;padding:2px;background:#1E1D1B;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;flex:none;height:32px;border-radius:7px;display:inline-flex;align-items:center;gap:6px;overflow:hidden;box-shadow:inset 0 0 0 1.5px {{ kc.ring }};opacity:{{ kc.op }};cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px"><sc-if value="{{ kc.thOn }}" hint-placeholder-val="{{ false }}"><img src="{{ kc.th }}" alt="" draggable="{{ false }}" style="display:block;height:28px;width:auto;border-radius:5px"></sc-if><sc-if value="{{ kc.txOn }}" hint-placeholder-val="{{ false }}"><span style="padding:0 7px 0 3px;font-size:12px;color:#EFECE6;white-space:nowrap">{{ kc.l }}</span></sc-if></button></sc-for></div></sc-if><sc-if value="{{ lk.olMoreOn }}" hint-placeholder-val="{{ false }}"><span data-lumina="follow-say" style="flex:1 1 100%;color:var(--ink-3);font-size:var(--fs-s)">{{ lk.olMore }}</span></sc-if></div></sc-if>
             <sc-if value="{{ lk.colorOn }}" hint-placeholder-val="{{ true }}"><div data-lumina="look-head" style="display:flex;align-items:center;gap:10px;min-width:0"><span data-lumina="look-title" style="font-size:11px;letter-spacing:0.08em;text-transform:uppercase;font-weight:700;color:#EFECE6">Color</span><button type="button" data-lumina="look-before" aria-pressed="{{ lk.befOn }}" title="{{ lk.befTip }}" onClick="{{ lkBeforeGo }}" style="box-sizing:border-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;flex:none;height:28px;padding:0 9px;border-radius:6px;font-size:12px;white-space:nowrap;background:{{ lk.befBg }};box-shadow:inset 0 0 0 1px rgba(239,236,230,0.16);color:#9A958D"><span style="color:{{ lk.bC }};font-weight:{{ lk.bW }}">Before</span> / <span style="color:{{ lk.aC }};font-weight:{{ lk.aW }}">After</span></button><span data-lumina="look-say" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#9A958D">{{ lk.say }}</span>
               <span style="margin-left:auto;display:flex;gap:4px;flex:none">
                 <button type="button" data-lumina="look-copy" title="Copy this clip's look · ⌘C" onClick="{{ lkCopy }}" style="box-sizing:border-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;height:28px;padding:0 9px;border-radius:6px;background:rgba(239,236,230,0.08);color:#EFECE6">Copy look</button>
@@ -1068,6 +1072,7 @@ html :focus:not(:focus-visible){outline:none!important}
                   <sc-if value="{{ it.vid }}" hint-placeholder-val="{{ false }}"><canvas ref="{{ pvCvRef }}" data-lumina="viewer-preview" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:{{ it.vflt }};opacity:0;transition:opacity 120ms ease-out;transform:{{ it.zt }};transform-origin:{{ it.zo }}"></canvas></sc-if>
                   <sc-if value="{{ it.vid }}" hint-placeholder-val="{{ false }}"><canvas ref="{{ gdCvRef }}" data-lumina="viewer-look" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;will-change:opacity;transition:opacity 120ms ease-out;transform:{{ it.zt }};transform-origin:{{ it.zo }};pointer-events:none"></canvas></sc-if>
                   <sc-if value="{{ it.olOn }}" hint-placeholder-val="{{ false }}"><canvas ref="{{ olCvRef }}" data-lumina="viewer-outlines" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:{{ it.zt }};transform-origin:{{ it.zo }};pointer-events:none"></canvas></sc-if>
+                  <sc-if value="{{ it.needOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="viewer-need" role="dialog" aria-label="{{ it.needTitle }}" onMouseDown="{{ needEat }}" onMouseMove="{{ needEat }}" style="position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:6;box-sizing:border-box;min-width:280px;max-width:92%;padding:12px 14px;border-radius:12px;background:rgba(22,21,20,0.94);box-shadow:0 10px 30px rgba(0,0,0,0.5),inset 0 0 0 1px rgba(239,236,230,0.16);color:#EFECE6;font-size:13px;display:flex;flex-direction:column;gap:6px;cursor:default"><div style="display:flex;align-items:center;gap:10px"><span data-lumina="need-title" style="flex:1;font-weight:700">{{ it.needTitle }}</span><button type="button" data-lumina="need-close" title="Not now · esc" aria-label="Not now" onClick="{{ needClose }}" style="box-sizing:border-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;width:28px;height:28px;border-radius:6px;color:#9A958D;cursor:pointer" style-hover="color:#EFECE6" style-focus="outline:2px solid #FFD27A;outline-offset:2px">✕</button></div><sc-for list="{{ it.needRows }}" as="nr" hint-placeholder-count="0"><div data-need="{{ nr.k }}" data-ok="{{ nr.ok }}" style="display:flex;align-items:center;gap:8px;min-height:28px"><span aria-hidden="true" style="flex:none;width:14px;text-align:center;color:{{ nr.c }}">{{ nr.mark }}</span><span style="flex:1;color:{{ nr.fg }}">{{ nr.t }}</span><sc-if value="{{ nr.actOn }}" hint-placeholder-val="{{ false }}"><button type="button" class="lm-primary" data-lumina="need-act" onClick="{{ nr.go }}" style="cursor:pointer" style-focus="outline:2px solid #FFD27A;outline-offset:2px">{{ nr.act }}</button></sc-if></div></sc-for><span data-lumina="need-say" style="color:#9A958D;font-size:12px">{{ it.needSay }}</span></div></sc-if>
                   <sc-if value="{{ it.zOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="zoom" style="position:absolute;left:8px;bottom:8px;padding:2px 8px;border-radius:5px;background:rgba(22,21,20,0.82);color:#EFECE6;pointer-events:none">{{ it.zT }}</div></sc-if>
                   <sc-if value="{{ it.hvOn }}" hint-placeholder-val="{{ false }}"><div style="position:absolute;top:0;bottom:0;left:{{ it.hx }};width:1px;background:rgba(239,236,230,0.6);pointer-events:none"></div></sc-if>
                   <div style="position:absolute;inset:0;border-radius:4px;box-shadow:{{ it.edge }};pointer-events:none"></div>
@@ -1075,11 +1080,12 @@ html :focus:not(:focus-visible){outline:none!important}
                   <sc-if value="{{ it.markOn }}" hint-placeholder-val="{{ false }}"><div style="position:absolute;right:8px;top:8px;padding:2px 9px;border-radius:5px;background:#161514;color:{{ it.markC }};font-weight:700;font-size:13px">{{ it.mark }}</div></sc-if>
                   <sc-if value="{{ it.ghost }}" hint-placeholder-val="{{ false }}"><div style="position:absolute;right:8px;top:8px;padding:2px 9px;border-radius:5px;background:rgba(22,21,20,0.82);color:{{ it.ghostC }};font-weight:700;font-size:13px;opacity:0.7">{{ it.ghostT }}</div></sc-if>
                 </div>
-                <div data-lumina="scrub" role="slider" tabindex="-1" aria-label="Position in the clip" aria-valuemin="0" aria-valuemax="{{ it.sbMax }}" aria-valuenow="{{ it.sbNow }}" aria-valuetext="{{ it.sbVt }}" onPointerDown="{{ sbDown }}" onPointerMove="{{ sbMove }}" onPointerUp="{{ sbUp }}" onPointerCancel="{{ sbUp }}" onPointerLeave="{{ sbLeave }}" onDoubleClick="{{ sbDbl }}" style="position:relative;height:{{ it.sbH }}px;visibility:{{ it.barVis }};touch-action:none;user-select:none;-webkit-user-select:none;outline:none">
-                  <sc-if value="{{ it.sbOn }}" hint-placeholder-val="{{ false }}"><canvas ref="{{ sbCvRef }}" data-lumina="scrub-band" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"></canvas></sc-if>
-                  <div style="position:absolute;left:0;right:0;top:4px;height:14px"><sc-if value="{{ it.fgOn }}" hint-placeholder-val="{{ false }}"><canvas ref="{{ fgCvRef }}" data-lumina="follow-graph" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"></canvas><button type="button" tabindex="-1" aria-label="{{ it.fgSay }} · click to go there" title="{{ it.fgSay }} · the line is the mask's size, red a jump · click to go there" onClick="{{ fgClick }}" style="box-sizing:border-box;padding:0;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;position:absolute;inset:0;background:transparent;cursor:pointer"></button></sc-if></div>
-                  <div ref="{{ sbSkRef }}" data-lumina="scrub-skim" style="position:absolute;top:0;bottom:0;left:0;width:1px;background:rgba(239,236,230,0.6);pointer-events:none;opacity:0;transition:opacity 0.1s"><span ref="{{ sbLbRef }}" style="position:absolute;bottom:100%;margin-bottom:4px;left:4px;padding:1px 6px;border-radius:4px;background:#161514;color:#EFECE6;font-size:11px;line-height:16px;white-space:nowrap;font-variant-numeric:tabular-nums;box-shadow:0 0 0 1px rgba(239,236,230,0.12)"></span></div>
-                  <div ref="{{ sbPhRef }}" data-lumina="scrub-head" style="position:absolute;top:0;bottom:0;left:0;will-change:transform;width:2px;margin-left:-1px;background:#EFECE6;pointer-events:none"><div style="position:absolute;top:0;left:-4px;width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-top:6px solid #EFECE6"></div></div>
+                <div data-lumina="scrub" role="slider" tabindex="-1" aria-label="Position in the clip" aria-valuemin="0" aria-valuemax="{{ it.sbMax }}" aria-valuenow="{{ it.sbNow }}" aria-valuetext="{{ it.sbVt }}" onPointerDown="{{ sbDown }}" onPointerMove="{{ sbMove }}" onPointerUp="{{ sbUp }}" onPointerCancel="{{ sbUp }}" onPointerLeave="{{ sbLeave }}" onDoubleClick="{{ sbDbl }}" data-bar="1" style="position:relative;height:{{ it.sbH }}px;visibility:{{ it.barVis }};touch-action:none;user-select:none;-webkit-user-select:none;outline:none">
+                  <sc-if value="{{ it.sbOn }}" hint-placeholder-val="{{ false }}"><canvas ref="{{ sbCvRef }}" data-lumina="scrub-band" data-fade="1" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:{{ it.barOp }}"></canvas></sc-if>
+                  <div data-fade="1" style="position:absolute;left:0;right:0;top:4px;height:14px;opacity:{{ it.barOp }}"><sc-if value="{{ it.fgOn }}" hint-placeholder-val="{{ false }}"><canvas ref="{{ fgCvRef }}" data-lumina="follow-graph" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"></canvas><button type="button" tabindex="-1" aria-label="{{ it.fgSay }} · click to go there" title="{{ it.fgSay }} · the line is the mask's size, red a jump · click to go there" onClick="{{ fgClick }}" style="box-sizing:border-box;padding:0;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;position:absolute;inset:0;background:transparent;cursor:pointer"></button></sc-if></div>
+                  <div ref="{{ sbSkRef }}" data-lumina="scrub-skim" style="position:absolute;top:0;bottom:0;left:0;width:1px;background:rgba(239,236,230,0.6);pointer-events:none;opacity:0;transition:opacity 0.1s"><div ref="{{ sbPvRef }}" data-lumina="scrub-peek" style="position:absolute;bottom:100%;margin-bottom:26px;left:0;width:160px;height:90px;border-radius:4px;background-color:#161514;background-repeat:no-repeat;box-shadow:0 0 0 1px rgba(239,236,230,0.16);display:none"></div><span ref="{{ sbLbRef }}" style="position:absolute;bottom:100%;margin-bottom:4px;left:4px;padding:1px 6px;border-radius:4px;background:#161514;color:#EFECE6;font-size:11px;line-height:16px;white-space:nowrap;font-variant-numeric:tabular-nums;box-shadow:0 0 0 1px rgba(239,236,230,0.12)"></span></div>
+                  <div data-lumina="scrub-line" style="position:absolute;left:0;right:0;bottom:0;height:3px;border-radius:2px;overflow:hidden;background:rgba(239,236,230,0.16);pointer-events:none"><div ref="{{ sbPgRef }}" data-lumina="scrub-progress" style="position:absolute;inset:0;background:#EFECE6;transform-origin:0 0;will-change:transform"></div></div>
+                  <div ref="{{ sbPhRef }}" data-lumina="scrub-head" data-fade="1" style="position:absolute;top:0;bottom:0;left:0;will-change:transform;width:2px;margin-left:-1px;background:#EFECE6;pointer-events:none;opacity:{{ it.barOp }}"><div style="position:absolute;top:0;left:-4px;width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-top:6px solid #EFECE6"></div></div>
                 </div>
                 <sc-if value="{{ it.rgOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="parts-strip" title="{{ it.rgTip }}" style="position:relative;height:5px;margin-top:-4px;border-radius:2px;overflow:hidden;background:rgba(239,236,230,0.06)"><sc-for list="{{ it.rg }}" as="rp" hint-placeholder-count="2"><div data-part="{{ rp.v }}" style="position:absolute;top:0;bottom:0;left:{{ rp.l }};width:{{ rp.w }};background:{{ rp.bg }}"></div></sc-for></div></sc-if>
                 <sc-if value="{{ it.stripOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="follow-strip" title="{{ it.stripTip }}" style="position:relative;height:5px;margin-top:-4px;border-radius:2px;overflow:hidden;background:rgba(239,236,230,0.06)"><sc-for list="{{ it.strip }}" as="sg" hint-placeholder-count="3"><button type="button" tabindex="-1" data-sure="{{ sg.sure }}" data-t="{{ sg.t }}" aria-label="{{ sg.tip }}" onClick="{{ folSeg }}" style="box-sizing:border-box;padding:0;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;position:absolute;top:0;bottom:0;left:{{ sg.l }};width:{{ sg.w }};background:{{ sg.bg }};cursor:{{ sg.cur }}"></button></sc-for></div></sc-if>
@@ -1091,7 +1097,7 @@ html :focus:not(:focus-visible){outline:none!important}
                   <span data-lumina="sound-say" style="position:absolute;left:62px;top:4px;font-size:11px;line-height:14px;color:#9A958D;pointer-events:none">{{ it.sdSay }}</span>
                   <span ref="{{ sdDbRef }}" data-lumina="sound-db" style="position:absolute;right:8px;top:4px;padding:0 5px;border-radius:4px;background:rgba(22,21,20,0.82);font-size:11px;line-height:14px;font-variant-numeric:tabular-nums;color:{{ it.sdDbC }};pointer-events:none">{{ it.sdDb }}</span>
                 </div></sc-if>
-                <div style="display:flex;align-items:baseline;gap:8px;white-space:nowrap;overflow:hidden;color:#9A958D"><sc-if value="{{ it.playOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="viewer-play" title="Play / pause (L)" onClick="{{ playGo }}" style="box-sizing:border-box;padding:0 8px;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;align-self:center;min-width:var(--h-s);height:var(--h-s);border-radius:var(--r-m);background:rgba(239,236,230,0.1);color:#EFECE6;cursor:pointer;font-size:12px" style-focus="outline:2px solid #FFD27A;outline-offset:2px">{{ it.playL }}</button></sc-if><span style="color:{{ it.nameC }}">{{ it.name }}</span><span style="color:{{ it.subC }}">{{ it.sub }}</span><span data-lumina="io-keys" style="margin-left:auto;flex:none;display:flex;gap:6px;align-items:center;color:#9A958D"><span data-kbd="1" style="padding:0 5px;background:rgba(239,236,230,0.12);color:#EFECE6">I</span>in <span data-kbd="1" style="padding:0 5px;background:rgba(239,236,230,0.12);color:#EFECE6">O</span>out</span><sc-if value="{{ it.sdOn }}" hint-placeholder-val="{{ false }}"><button type="button" role="switch" data-lumina="sound-on" aria-checked="{{ it.hearA }}" title="Hear the clip while it plays · on / off" onClick="{{ sdHearGo }}" style="box-sizing:border-box;padding:0 8px;border:0;margin:0 0 0 6px;font:inherit;-webkit-appearance:none;appearance:none;flex:none;align-self:center;height:var(--h-s);border-radius:var(--r-m);background:rgba(239,236,230,0.06);color:{{ it.hearC }};cursor:pointer;font-size:12px" style-focus="outline:2px solid #FFD27A;outline-offset:2px">{{ it.hearT }}</button></sc-if></div>
+                <div data-lumina="viewer-bar" data-bar="1" data-fade="1" style="display:flex;align-items:center;gap:8px;white-space:nowrap;overflow:hidden;color:#9A958D;opacity:{{ it.barOp }}"><sc-if value="{{ it.playOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="viewer-play" title="{{ it.playT }}" onClick="{{ playGo }}" style="box-sizing:border-box;padding:0 8px;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;align-self:center;min-width:var(--h-s);height:var(--h-s);border-radius:var(--r-m);background:rgba(239,236,230,0.1);color:#EFECE6;cursor:pointer;font-size:12px" style-focus="outline:2px solid #FFD27A;outline-offset:2px">{{ it.playL }}</button></sc-if><span style="color:{{ it.nameC }}">{{ it.name }}</span><sc-if value="{{ it.tmOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="viewer-time" title="{{ it.tmT }}" onClick="{{ tmGo }}" style="box-sizing:border-box;padding:0 8px;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;align-self:center;min-width:var(--h-s);height:var(--h-s);border-radius:var(--r-m);background:transparent;color:#B8B3AB;cursor:pointer;font-size:12px;font-variant-numeric:tabular-nums;padding:0 2px;min-width:0" style-focus="outline:2px solid #FFD27A;outline-offset:2px">{{ it.tm }}</button></sc-if><span style="color:{{ it.subC }};overflow:hidden;text-overflow:ellipsis">{{ it.sub }}</span><span style="margin-left:auto;flex:none;display:flex;gap:6px;align-items:center"><sc-if value="{{ it.ctlOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="viewer-speed" title="Speed · click faster, ⇧-click slower" onClick="{{ spdGo }}" style="box-sizing:border-box;padding:0 8px;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;align-self:center;min-width:var(--h-s);height:var(--h-s);border-radius:var(--r-m);background:transparent;color:#B8B3AB;cursor:pointer;font-size:12px;font-variant-numeric:tabular-nums" style-focus="outline:2px solid #FFD27A;outline-offset:2px">{{ it.spd }}</button><button type="button" data-lumina="viewer-mute" aria-pressed="{{ it.mute }}" title="{{ it.muteT }}" onClick="{{ muteGo }}" style="box-sizing:border-box;padding:0 8px;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;align-self:center;min-width:var(--h-s);height:var(--h-s);border-radius:var(--r-m);background:transparent;color:#B8B3AB;cursor:pointer;font-size:12px;font-variant-numeric:tabular-nums;display:inline-flex;align-items:center;justify-content:center;padding:0" style-focus="outline:2px solid #FFD27A;outline-offset:2px"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6h3l4-3v10l-4-3H2z" fill="currentColor"></path><sc-if value="{{ it.mute }}" hint-placeholder-val="{{ false }}"><path d="M11 6l4 4M15 6l-4 4" stroke="currentColor" stroke-width="1.5" fill="none"></path></sc-if><sc-if value="{{ it.loud }}" hint-placeholder-val="{{ true }}"><path d="M11 5.5a3.5 3.5 0 0 1 0 5" stroke="currentColor" stroke-width="1.5" fill="none"></path></sc-if></svg></button><input type="range" data-lumina="viewer-volume" aria-label="Volume" min="0" max="100" step="1" value="{{ it.vol }}" onInput="{{ volIn }}" onPointerUp="{{ volUp }}" style="width:64px;margin:0 4px 0 0;accent-color:#EFECE6;cursor:pointer"></input><sc-if value="{{ it.fullOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="viewer-full" title="{{ it.fullT }}" onClick="{{ fullGo }}" style="box-sizing:border-box;padding:0 8px;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;align-self:center;min-width:var(--h-s);height:var(--h-s);border-radius:var(--r-m);background:transparent;color:#B8B3AB;cursor:pointer;font-size:12px;font-variant-numeric:tabular-nums;font-size:14px" style-focus="outline:2px solid #FFD27A;outline-offset:2px">⤢</button></sc-if></sc-if><span data-lumina="io-keys" style="flex:none;display:flex;gap:6px;align-items:center;color:#9A958D;margin-left:6px"><span data-kbd="1" style="padding:0 5px;background:rgba(239,236,230,0.12);color:#EFECE6">I</span>in <span data-kbd="1" style="padding:0 5px;background:rgba(239,236,230,0.12);color:#EFECE6">O</span>out</span></span></div>
               </div>
             </sc-for>
           </div>
@@ -1126,7 +1132,7 @@ html :focus:not(:focus-visible){outline:none!important}
 <sc-if value="{{ lk.on }}" hint-placeholder-val="{{ false }}"><div data-lumina="look" data-more="{{ lk.more }}" style="order:1;grid-column:1 / -1;align-self:start;display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:9px;background:#161514;box-shadow:inset 0 0 0 1px rgba(239,236,230,0.08);user-select:none;-webkit-user-select:none">
             <div data-lumina="rail-tabs" role="tablist" aria-label="Edit" style="display:flex;padding:3px;border-radius:10px;box-shadow:inset 0 0 0 1px rgba(239,236,230,0.14)"><button type="button" role="tab" aria-selected="{{ lk.colorOn }}" data-lumina="tab-color" onClick="{{ lk.colorGo }}" style="box-sizing:border-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;flex:1;height:34px;border-radius:7px;text-align:center;font-weight:700;background:{{ lk.colorBg }};color:{{ lk.colorFg }}">Color</button><sc-if value="{{ lk.olTab }}" hint-placeholder-val="{{ false }}"><button type="button" role="tab" aria-selected="{{ lk.olOn }}" data-lumina="tab-outline" title="S" onClick="{{ lk.olGo }}" style="box-sizing:border-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;flex:1;height:34px;border-radius:7px;text-align:center;font-weight:700;background:{{ lk.olBg }};color:{{ lk.olFg }}">Outline</button></sc-if></div>
             <!-- the Outline tab (cu-evals I053): what outlines are chosen and what can follow them, in the rail in place of Color -->
-            <sc-if value="{{ lk.olsOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="viewer-selections" style="display:flex;align-items:center;gap:var(--sp2);flex-wrap:wrap;min-height:30px"><button type="button" data-lumina="outline-say" title="{{ lk.olSayTip }}" onClick="{{ olSayGo }}" style="flex:1 1 100%;box-sizing:border-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;text-align:left;color:var(--ink-2);font-size:var(--fs-m);cursor:{{ lk.olSayCur }}" style-focus="outline:2px solid #FFD27A;outline-offset:2px">{{ lk.olSay }}</button><sc-for list="{{ lk.olChips }}" as="oc" hint-placeholder-count="2"><button type="button" data-ol="{{ oc.id }}" aria-pressed="{{ oc.on }}" title="{{ oc.l }} · choose / let go" onClick="{{ olChip }}" style="box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;height:28px;box-sizing:border-box;padding:0 10px;border-radius:7px;white-space:nowrap;font-size:13px;background:{{ oc.bg }};color:{{ oc.fg }};box-shadow:inset 0 0 0 1px {{ oc.ring }};cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">{{ oc.l }}</button></sc-for><sc-if value="{{ lk.folOn }}" hint-placeholder-val="{{ false }}"><span data-lumina="follow" style="flex:1 1 100%;display:flex;align-items:center;gap:var(--sp2);flex-wrap:wrap"><sc-if value="{{ lk.folSaveOn }}" hint-placeholder-val="{{ false }}"><button type="button" class="lm-primary" data-lumina="follow-matte" title="Save the followed shape as a black-and-white movie for Final Cut, next to the .fcpxml" onClick="{{ folMatte }}" style="cursor:pointer" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Save matte</button></sc-if><sc-if value="{{ lk.folFixOn }}" hint-placeholder-val="{{ false }}"><button type="button" class="lm-quiet" data-lumina="follow-fix" title="Follow the chosen shape again from this frame, through the stretch that is worth a look" onClick="{{ folFix }}" style="cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Fix this stretch</button></sc-if><sc-if value="{{ lk.folRemoveOn }}" hint-placeholder-val="{{ false }}"><button type="button" class="lm-quiet" data-lumina="follow-remove" title="Take the shape out of the clip, filled with the scene from the clip's own frames where it isn't (still camera only), as a layer for Final Cut next to the .fcpxml, and in the Reel’s render" onClick="{{ folRemove }}" style="cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Remove from the clip</button></sc-if><sc-if value="{{ lk.folStopOn }}" hint-placeholder-val="{{ false }}"><button type="button" class="lm-quiet" data-lumina="follow-stop" title="Stop following" onClick="{{ folStop }}" style="cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Stop</button></sc-if><sc-if value="{{ lk.folDropOn }}" hint-placeholder-val="{{ false }}"><button type="button" class="lm-quiet" data-lumina="follow-drop" title="Let the shape go · esc" onClick="{{ folDrop }}" style="cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Let go</button></sc-if></span></sc-if><sc-if value="{{ lk.olMoreOn }}" hint-placeholder-val="{{ false }}"><span data-lumina="follow-say" style="flex:1 1 100%;color:var(--ink-3);font-size:var(--fs-s)">{{ lk.olMore }}</span></sc-if></div></sc-if>
+            <sc-if value="{{ lk.olsOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="viewer-selections" style="display:flex;align-items:center;gap:var(--sp2);flex-wrap:wrap;min-height:30px"><button type="button" data-lumina="outline-say" title="{{ lk.olSayTip }}" onClick="{{ olSayGo }}" style="flex:1 1 100%;box-sizing:border-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;text-align:left;color:var(--ink-2);font-size:var(--fs-m);cursor:{{ lk.olSayCur }}" style-focus="outline:2px solid #FFD27A;outline-offset:2px">{{ lk.olSay }}</button><sc-for list="{{ lk.olChips }}" as="oc" hint-placeholder-count="2"><button type="button" data-ol="{{ oc.id }}" aria-pressed="{{ oc.on }}" title="{{ oc.l }} · choose / let go" onClick="{{ olChip }}" style="box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;height:28px;box-sizing:border-box;padding:0 10px;border-radius:7px;white-space:nowrap;font-size:13px;background:{{ oc.bg }};color:{{ oc.fg }};box-shadow:inset 0 0 0 1px {{ oc.ring }};cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">{{ oc.l }}</button></sc-for><sc-if value="{{ lk.lyOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="outline-layers" role="group" aria-label="Layers in this frame" style="flex:1 1 100%;display:flex;align-items:center;gap:6px;flex-wrap:wrap"><sc-for list="{{ lk.lyChips }}" as="ly" hint-placeholder-count="0"><button type="button" data-ly="{{ ly.id }}" aria-pressed="{{ ly.on }}" title="{{ ly.tip }}" onClick="{{ ly.go }}" onPointerEnter="{{ ly.hin }}" onPointerLeave="{{ ly.hout }}" style="box-sizing:border-box;padding:2px;background:#1E1D1B;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;flex:none;height:32px;border-radius:7px;display:inline-flex;align-items:center;gap:6px;overflow:hidden;box-shadow:inset 0 0 0 1.5px {{ ly.ring }};opacity:{{ ly.op }};cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px"><sc-if value="{{ ly.thOn }}" hint-placeholder-val="{{ false }}"><img src="{{ ly.th }}" alt="" draggable="{{ false }}" style="display:block;height:28px;width:auto;border-radius:5px"></sc-if><sc-if value="{{ ly.txOn }}" hint-placeholder-val="{{ false }}"><span style="padding:0 7px 0 3px;font-size:12px;color:#EFECE6;white-space:nowrap">{{ ly.l }}</span></sc-if></button></sc-for><sc-if value="{{ lk.lyMoreOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="layers-more" title="Every layer found in this frame" onClick="{{ lk.lyMoreGo }}" style="box-sizing:border-box;padding:0 9px;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;flex:none;height:32px;border-radius:7px;font-size:12px;color:#EFECE6;box-shadow:inset 0 0 0 1px rgba(239,236,230,0.22);cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">{{ lk.lyMoreT }}</button></sc-if><sc-if value="{{ lk.lySayOn }}" hint-placeholder-val="{{ false }}"><span data-lumina="layers-say" style="color:var(--ink-3);font-size:var(--fs-s)">{{ lk.lySay }}</span></sc-if></div></sc-if><sc-if value="{{ lk.folOn }}" hint-placeholder-val="{{ false }}"><span data-lumina="follow" style="flex:1 1 100%;display:flex;align-items:center;gap:var(--sp2);flex-wrap:wrap"><sc-if value="{{ lk.folSaveOn }}" hint-placeholder-val="{{ false }}"><button type="button" class="lm-primary" data-lumina="follow-matte" title="Save the followed shape as a black-and-white movie for Final Cut, next to the .fcpxml" onClick="{{ needMatte }}" style="cursor:pointer" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Save matte</button></sc-if><sc-if value="{{ lk.folFixOn }}" hint-placeholder-val="{{ false }}"><button type="button" class="lm-quiet" data-lumina="follow-fix" title="Follow the chosen shape again from this frame, through the stretch that is worth a look" onClick="{{ folFix }}" style="cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Fix this stretch</button></sc-if><sc-if value="{{ lk.folRemoveOn }}" hint-placeholder-val="{{ false }}"><button type="button" class="lm-quiet" data-lumina="follow-remove" title="Take the shape out of the clip, filled with the scene from the clip's own frames where it isn't and, where no frame shows it, from around it; what stays in front is left as it is (still camera only), as a layer for Final Cut next to the .fcpxml, and in Create’s render" onClick="{{ needRemove }}" style="cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Remove from the clip</button></sc-if><sc-if value="{{ lk.folStopOn }}" hint-placeholder-val="{{ false }}"><button type="button" class="lm-quiet" data-lumina="follow-stop" title="Stop following" onClick="{{ folStop }}" style="cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Stop</button></sc-if><sc-if value="{{ lk.folDropOn }}" hint-placeholder-val="{{ false }}"><button type="button" class="lm-quiet" data-lumina="follow-drop" title="Let the shape go · esc" onClick="{{ folDrop }}" style="cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Let go</button></sc-if></span></sc-if><sc-if value="{{ lk.frOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="remove-keep" role="group" aria-label="Stays in front" style="flex:1 1 100%;display:flex;align-items:center;gap:6px;flex-wrap:wrap"><span title="When the shape is removed, these layers are left exactly as they are and nothing is filled from them" style="color:var(--ink-3);font-size:var(--fs-s)">Stays in front</span><sc-for list="{{ lk.frChips }}" as="kc" hint-placeholder-count="0"><button type="button" data-keep="{{ kc.id }}" aria-pressed="{{ kc.on }}" title="{{ kc.tip }}" onClick="{{ kc.go }}" onPointerEnter="{{ kc.hin }}" onPointerLeave="{{ kc.hout }}" style="box-sizing:border-box;padding:2px;background:#1E1D1B;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;flex:none;height:32px;border-radius:7px;display:inline-flex;align-items:center;gap:6px;overflow:hidden;box-shadow:inset 0 0 0 1.5px {{ kc.ring }};opacity:{{ kc.op }};cursor:pointer" style-hover="filter:brightness(1.15)" style-focus="outline:2px solid #FFD27A;outline-offset:2px"><sc-if value="{{ kc.thOn }}" hint-placeholder-val="{{ false }}"><img src="{{ kc.th }}" alt="" draggable="{{ false }}" style="display:block;height:28px;width:auto;border-radius:5px"></sc-if><sc-if value="{{ kc.txOn }}" hint-placeholder-val="{{ false }}"><span style="padding:0 7px 0 3px;font-size:12px;color:#EFECE6;white-space:nowrap">{{ kc.l }}</span></sc-if></button></sc-for></div></sc-if><sc-if value="{{ lk.olMoreOn }}" hint-placeholder-val="{{ false }}"><span data-lumina="follow-say" style="flex:1 1 100%;color:var(--ink-3);font-size:var(--fs-s)">{{ lk.olMore }}</span></sc-if></div></sc-if>
             <sc-if value="{{ lk.colorOn }}" hint-placeholder-val="{{ true }}"><div data-lumina="look-head" style="display:flex;align-items:center;gap:10px;min-width:0"><span data-lumina="look-title" style="font-size:11px;letter-spacing:0.08em;text-transform:uppercase;font-weight:700;color:#EFECE6">Color</span><button type="button" data-lumina="look-before" aria-pressed="{{ lk.befOn }}" title="{{ lk.befTip }}" onClick="{{ lkBeforeGo }}" style="box-sizing:border-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;flex:none;height:28px;padding:0 9px;border-radius:6px;font-size:12px;white-space:nowrap;background:{{ lk.befBg }};box-shadow:inset 0 0 0 1px rgba(239,236,230,0.16);color:#9A958D"><span style="color:{{ lk.bC }};font-weight:{{ lk.bW }}">Before</span> / <span style="color:{{ lk.aC }};font-weight:{{ lk.aW }}">After</span></button><span data-lumina="look-say" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#9A958D">{{ lk.say }}</span>
               <span style="margin-left:auto;display:flex;gap:4px;flex:none">
                 <button type="button" data-lumina="look-copy" title="Copy this clip's look · ⌘C" onClick="{{ lkCopy }}" style="box-sizing:border-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;height:28px;padding:0 9px;border-radius:6px;background:rgba(239,236,230,0.08);color:#EFECE6">Copy look</button>
@@ -1708,7 +1714,7 @@ class Component extends DCLogic {
     window.luminaSkimTruth = {all:() => { const o = {}; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.indexOf(Component.TRUTH) === 0) o[k.slice(Component.TRUTH.length)] = JSON.parse(localStorage.getItem(k)); } } catch (x) {} return o; }};
     // the Reel's canvas ops (SK_OPS), the same seam as Photos' window.luminaCanvas: do / can / preview / ops / run (one ⌘Z) / back / home / state
     window.luminaCanvas = {do:o => this.skOp(o || {}), can:o => this.skCan(o || {}), preview:o => this.skPreview(o || {}), ops:() => this.skOps(), run:ops => this.skRun(ops), back:() => this.skBack(false), home:() => this.skBack(true), state:() => this.skState()};
-    window.luminaSkimDebug = (what, n) => { if (what === 'track') return this.trDebug(); if (what === 'ask') return {ms:this.tlMs == null ? null : this.tlMs, prev:!!this.tlPrev, say:this.rlAskSay || ''}; if (what === 'band') { const cv = this.rlCv, r = cv && cv.getBoundingClientRect(); const mu = this.rlMu, zs = (this.rlZms || []).slice().sort((a, b) => a - b); return {ov:this.rlOv || 0, tx:this.rlOvTx || 0, gliding:!!this.rlGlide, t0:this.rlT0v || 0, z:this.rlZ || 1, zp95:zs.length ? zs[Math.min(zs.length - 1, Math.floor(zs.length * 0.95))] : null, zn:zs.length, lay:this.rlLay, lane:this.rlLane || 0, L:this.rlSpanL, song:mu ? mu.name : null, bars:mu && mu.beats ? mu.beats.filter((_, i) => i % 4 === 0).map(b => b - (mu.off || 0)).filter(b => b > 0) : [], box:r ? {x:r.left, y:r.top, w:r.width, h:r.height} : null, t:this.rlT || 0, S:(this.rlS || []).map(s => ({id:s.id, a:s.a, b:s.b, at:s.at, len:s.len}))}; } if (what === 'edit') { const a = (this.edMs || []).slice().sort((x, y) => x - y); return {n:a.length, p95:a.length ? a[Math.min(a.length - 1, Math.floor(a.length * 0.95))] : null, max:a.length ? a[a.length - 1] : null, live:!!this.edLive, drag:this.edDrag ? this.edDrag.g : null}; } if (what === 'cut') { this.stmtLoad(); const K = id => this.byId[id] ? this.clipKey(this.byId[id]) : null; return {cur:this.rlLane || 0, lanes:Component.cutOut(this.cutV, K), text:this.stmtText()}; } if (what === 'rangesSet' && n && typeof n === 'object') { this.rangesPut({...n}); return true; } if (what === 'ranges') return this.ranges(); if (what === 'usable') return this.d && this.d.clips ? this.d.clips.map(c => ({id:c.id, name:c.name, dur:c.dur, ...(Component.usable(c) || {in:null, out:null, why:'not measured', kind:null})})) : null; if (what === 'marks') return {...this.state.marks}; if (what === 'takes') return {...this.takesNow(), accidental:this.accidentalIds().map(id => ({id, name:(this.byId[id] || {}).name, why:Component.accidental(this.byId[id])}))}; if (what === 'facts') return this.d && this.d.clips ? this.d.clips.map(c => ({id:c.id, name:c.name, t:c.t, dur:c.dur, fps:c.fps, w:c.w, h:c.h, bytes:c.bytes, col:c.col || null, facts:c.facts || null, px:c._px || null, gap:this.gapBy ? this.gapBy[c.id] : null})) : null; if (what === 'shake') return this.d && this.d.clips ? this.d.clips.map(c => ({name:c.name, motion:(c.facts || {}).motion || null, shake:(c.facts || {}).shake || null})) : null; if (what === 'series') return this.readSeries(this.d && this.d.clips ? this.d.clips[n | 0] : null).then(S => S && S.state === 'ready' ? {...S, samples:Component.serSamples(S)} : S); if (what === 'panel') this.setState({dbg:true, memOn:true}); else if (what === 'off') this.setState({dbg:false, memOn:false}); else if (what === 'colour') this.colourCheck(); else if (what === 'heat') { this.simHeat = Math.max(0, Math.min(3, n | 0)); this.setState(s => ({tick:(s.tick || 0) + 1})); } else if (what === 'memory') { this.simMem = Math.max(0, Math.min(2, n | 0)); this.shed(this.simMem); this.setState(s => ({tick:(s.tick || 0) + 1})); } return {thumbs:this.thumbs.stats(), clips:this.d ? this.d.clips.length : 0, withCover:this.d ? this.d.clips.filter(c => c.frames && c.frames[this.firstIdx()]).length : 0}; };
+    window.luminaSkimDebug = (what, n) => { if (what === 'story') { const c = this.byId && this.byId[this.state.cur]; if (c && n && 'story' in n) c.story = n.story; if (c && n && 'heat' in n) c.heat = n.heat; if (n) this.sbPaint(); const hp = c && this.heatOf(c); return {on:!!(c && Component.storyOk(c.story)), peek:this.sbPvK || null, heat:hp ? hp.sig : null}; } if (what === 'viewer') return {cur:this.state.cur, lv:this.state.lv, playing:!!this.playing, rate:this.vRate || 1, vol:this.vVol ?? 1, mute:!this.hearOn(), gain:this.vGain ?? null, barHid:!!this.state.barHid, tmLeft:!!this.tmLeft, fx:this.state.fx, at:{...(this.atT || {})}}; if (what === 'track') return this.trDebug(); if (what === 'ask') return {ms:this.tlMs == null ? null : this.tlMs, prev:!!this.tlPrev, say:this.rlAskSay || ''}; if (what === 'band') { const cv = this.rlCv, r = cv && cv.getBoundingClientRect(); const mu = this.rlMu, zs = (this.rlZms || []).slice().sort((a, b) => a - b); return {ov:this.rlOv || 0, tx:this.rlOvTx || 0, gliding:!!this.rlGlide, t0:this.rlT0v || 0, z:this.rlZ || 1, zp95:zs.length ? zs[Math.min(zs.length - 1, Math.floor(zs.length * 0.95))] : null, zn:zs.length, lay:this.rlLay, lane:this.rlLane || 0, L:this.rlSpanL, song:mu ? mu.name : null, bars:mu && mu.beats ? mu.beats.filter((_, i) => i % 4 === 0).map(b => b - (mu.off || 0)).filter(b => b > 0) : [], box:r ? {x:r.left, y:r.top, w:r.width, h:r.height} : null, t:this.rlT || 0, S:(this.rlS || []).map(s => ({id:s.id, a:s.a, b:s.b, at:s.at, len:s.len}))}; } if (what === 'edit') { const a = (this.edMs || []).slice().sort((x, y) => x - y); return {n:a.length, p95:a.length ? a[Math.min(a.length - 1, Math.floor(a.length * 0.95))] : null, max:a.length ? a[a.length - 1] : null, live:!!this.edLive, drag:this.edDrag ? this.edDrag.g : null}; } if (what === 'cut') { this.stmtLoad(); const K = id => this.byId[id] ? this.clipKey(this.byId[id]) : null; return {cur:this.rlLane || 0, lanes:Component.cutOut(this.cutV, K), text:this.stmtText()}; } if (what === 'rangesSet' && n && typeof n === 'object') { this.rangesPut({...n}); return true; } if (what === 'ranges') return this.ranges(); if (what === 'usable') return this.d && this.d.clips ? this.d.clips.map(c => ({id:c.id, name:c.name, dur:c.dur, ...(Component.usable(c) || {in:null, out:null, why:'not measured', kind:null})})) : null; if (what === 'marks') return {...this.state.marks}; if (what === 'takes') return {...this.takesNow(), accidental:this.accidentalIds().map(id => ({id, name:(this.byId[id] || {}).name, why:Component.accidental(this.byId[id])}))}; if (what === 'facts') return this.d && this.d.clips ? this.d.clips.map(c => ({id:c.id, name:c.name, t:c.t, dur:c.dur, fps:c.fps, w:c.w, h:c.h, bytes:c.bytes, col:c.col || null, facts:c.facts || null, px:c._px || null, gap:this.gapBy ? this.gapBy[c.id] : null})) : null; if (what === 'shake') return this.d && this.d.clips ? this.d.clips.map(c => ({name:c.name, motion:(c.facts || {}).motion || null, shake:(c.facts || {}).shake || null})) : null; if (what === 'series') return this.readSeries(this.d && this.d.clips ? this.d.clips[n | 0] : null).then(S => S && S.state === 'ready' ? {...S, samples:Component.serSamples(S)} : S); if (what === 'panel') this.setState({dbg:true, memOn:true}); else if (what === 'off') this.setState({dbg:false, memOn:false}); else if (what === 'colour') this.colourCheck(); else if (what === 'heat') { this.simHeat = Math.max(0, Math.min(3, n | 0)); this.setState(s => ({tick:(s.tick || 0) + 1})); } else if (what === 'memory') { this.simMem = Math.max(0, Math.min(2, n | 0)); this.shed(this.simMem); this.setState(s => ({tick:(s.tick || 0) + 1})); } return {thumbs:this.thumbs.stats(), clips:this.d ? this.d.clips.length : 0, withCover:this.d ? this.d.clips.filter(c => c.frames && c.frames[this.firstIdx()]).length : 0}; };
     this._rs = () => { clearTimeout(this.rsT); this.rsT = setTimeout(() => this.setState({vw:this.vwNow(this.state.phone), vh:window.innerHeight}), 80); }; window.addEventListener('resize', this._rs);
     if (this.phoneSaved()) this.setPhone(true, false);
     // S-Log3 / S-Gamut3.Cine → Rec.709: the curve per channel, then the gamut, fitted to the full transform in display space.
@@ -1807,7 +1813,7 @@ class Component extends DCLogic {
   navGrid = () => this.furl();
   navPrev = () => this.takeStep(-1);
   navNext = () => this.takeStep(1);
-  componentDidUpdate(pp, ps) { this.svgSync(); this.glideAll();
+  componentDidUpdate(pp, ps) { this.svgSync(); this.glideAll(); this.atSync();
     this.gsTilesSoon();
     if (this.state.step === 'export') this.wsMapView();
     // a slider's typed value (Edit v23's startEdit): the field takes the keys as it opens (the row had them from the click)
@@ -2067,7 +2073,139 @@ class Component extends DCLogic {
     });
   }
   hvPut(k, p, f) { const m = this.hvC || (this.hvC = new Map()), a = (m.get(k) || []).filter(x => x.f !== f); a.unshift({p, f}); m.delete(k); m.set(k, a.slice(0, 8)); while (m.size > 16) m.delete(m.keys().next().value); }
-  hvHit(k, x, y) { const a = this.hvC && this.hvC.get(k); let best = null; for (const h of a || []) if (Component.olInside(h.f.outline, x, y) && (!best || (h.f.area || 1) < (best.f.area || 1))) best = h; return best; }
+  hvHit(k, x, y) { const a = this.hvC && this.hvC.get(k); let best = null; for (const h of a || []) if (Component.olInside(h.f.outline, x, y) && (!best || (h.f.area || 1) < (best.f.area || 1))) best = h;
+    // a layer the Mac found by itself counts as pointed at already: its outline shows at once, and a click picks it
+    for (const s of this.lyOf(k)) if (Component.olInside(s.outline, x, y) && (!best || (s.area || 1) < (best.f.area || 1))) best = {p:{x, y}, f:s};
+    return best; }
+  // ---- Layers (lumina.video.layers: the bridge's skimLayers, SkimLayers.swift). Everything in the frame the Mac can
+  // tell apart, found without a click while the frame is on show: each person from their own box, then a spread of
+  // points (a few seconds a frame, listed as they come). Pointing at one outlines it at once, a click picks it, and
+  // each is a small picture in the rail to click instead; clicks and drawing then only correct a layer.
+  lyApi() { const v = this.prApi(); return v && v.layers && this.prOk() ? v : null; }
+  static NOLY = [];
+  lyOf(k) { const e = this.lyMap && this.lyMap.get(k === undefined ? this.olKey() : k); return e ? e.list : Component.NOLY; }
+  static lyPollMs = 250;
+  static lyRow = 12;
+  lyRead(k, b64) {
+    const api = this.lyApi(), m = this.lyMap || (this.lyMap = new Map()); if (!api || !k || !b64 || m.has(k)) return;
+    const e = {list:[], state:'run'}; m.set(k, e); while (m.size > 8) m.delete(m.keys().next().value);
+    const step = frame => Promise.resolve().then(() => api.layers(Component.prKey(k), frame, e.list.length)).then(r => r, () => null).then(r => {
+      if (m.get(k) !== e) return;
+      const here = this.olKey() === k && !!this.state.ol;
+      // the Mac let this frame's search go (another frame was asked about): asked again while this frame is on show
+      if (r && r.state === 'gone') { m.delete(k); if (here && frame === '' && this.olJpg && this.olJpg.k === k) this.lyRead(k, this.olJpg.b64); return; }
+      const got = r && Array.isArray(r.layers) ? r.layers.filter(s => s && typeof s.id === 'string' && Array.isArray(s.outline) && s.outline.length && Array.isArray(s.box) && s.box.length === 4) : [];
+      for (const s of got) if (e.list.length < 40) e.list.push({...s, th:this.lyThumb(k, s)});
+      e.state = r && (r.state === 'run' || r.state === 'done') ? r.state : 'no';
+      if (e.state === 'run') { if (here) setTimeout(() => step(''), Component.lyPollMs); else m.delete(k); }   // moved on: read again on the way back
+      if (got.length || e.state !== 'run') { if (here && this.hvPt && got.length) this.prHoverAt(this.hvPt); this.olPainted = null; this.olPaint(); this.setState(x => ({tick:(x.tick || 0) + 1})); }
+    });
+    step(b64);
+  }
+  // A layer as a small picture: its box of the frame, cut to its outline.
+  lyThumb(k, s) {
+    const j = this.olJpg; if (!j || j.k !== k || !j.cv || typeof document === 'undefined') return '';
+    try {
+      const W = j.cv.width, H = j.cv.height, [bx, by, bw, bh] = s.box, sw = Math.max(1, bw * W), sh = Math.max(1, bh * H), h = 56, w = Math.max(28, Math.min(112, Math.round(h * sw / sh)));
+      const o = document.createElement('canvas'); o.width = w; o.height = h; const x = o.getContext('2d');
+      const sc = Math.min(w / sw, h / sh), dx = (w - sw * sc) / 2, dy = (h - sh * sc) / 2, q = new Path2D();
+      for (const L of s.outline) { L.forEach(([a, b], i) => { const px = dx + (a - bx) * W * sc, py = dy + (b - by) * H * sc; if (i) q.lineTo(px, py); else q.moveTo(px, py); }); q.closePath(); }
+      x.fillStyle = '#1E1D1B'; x.fillRect(0, 0, w, h); x.save(); x.clip(q, 'evenodd'); x.drawImage(j.cv, bx * W, by * H, sw, sh, dx, dy, sw * sc, sh * sc); x.restore();
+      return o.toDataURL('image/jpeg', 0.72);
+    } catch (e) { return ''; }
+  }
+  // A point inside a layer (the middle of its box when that is in it), where a click on its picture counts as landing.
+  static lyPoint(s) {
+    const [bx, by, bw, bh] = s.box || [0, 0, 1, 1];
+    for (const n of [1, 3, 5, 9]) for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = bx + bw * (i + 0.5) / n, y = by + bh * (j + 0.5) / n; if (Component.olInside(s.outline, x, y)) return {x, y}; }
+    const q = s.outline && s.outline[0] && s.outline[0][0]; return q ? {x:q[0], y:q[1]} : {x:bx + bw / 2, y:by + bh / 2};
+  }
+  // A layer's picture clicked: that layer is the pick, as a click on it in the frame (one ⌘Z, followed a moment later);
+  // the picked one clicked again is let go.
+  lyPick(s) {
+    const k = this.olKey(), j = this.olJpg, f = this.olFor(); if (!k || !j || j.k !== k || !Array.isArray(f)) return;
+    if (this.playing) this.vidPause();
+    const pick = f.find(x => x.id === 'pick'); if (pick && pick.outline === s.outline && this.olSel().includes('pick')) return this.olDrop(true);
+    clearTimeout(this.prAutoT); clearTimeout(this.hvT); this.olMark('click');
+    const before = this.olSnap(), q = Component.lyPoint(s), pr = this.olPr = {k, pts:[{x:q.x, y:q.y, in:true}], hist:[{...s, n:1}]};
+    this.prSeq = (this.prSeq || 0) + 1; this.prBusy = ''; this.prWhy = '';
+    this.prShow(pr, s, before);
+  }
+  lyShow(s) { const k = this.olKey(); if (this.olSel().length || !k) return; this.olHv = s ? {k, p:Component.lyPoint(s), f:s} : null; this.olPainted = null; this.olPaint(); }
+  // Which layers stay in front when a shape is taken out: the ones that touch it and are things of their own, neither
+  // mostly inside it (the bag someone carries goes with them) nor mostly holding it. Compared as cells of a coarse grid.
+  static lyCells(s, gw, gh) {
+    const out = new Uint8Array(gw * gh), [bx, by, bw, bh] = s.box || [0, 0, 1, 1];
+    const x0 = Math.max(0, Math.floor(bx * gw)), x1 = Math.min(gw - 1, Math.ceil((bx + bw) * gw)), y0 = Math.max(0, Math.floor(by * gh)), y1 = Math.min(gh - 1, Math.ceil((by + bh) * gh));
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (Component.olInside(s.outline, (x + 0.5) / gw, (y + 0.5) / gh)) out[y * gw + x] = 1;
+    return out;
+  }
+  static lyFront(pick, layers, gw, gh) {
+    gw = gw || 96; gh = gh || 54; if (!pick || !Array.isArray(pick.outline) || !Array.isArray(pick.box)) return [];
+    const P = Component.lyCells(pick, gw, gh), near = new Uint8Array(gw * gh); let pn = 0;
+    for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) if (P[y * gw + x]) { pn++; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const qx = x + dx, qy = y + dy; if (qx >= 0 && qy >= 0 && qx < gw && qy < gh) near[qy * gw + qx] = 1; } }
+    if (!pn) return [];
+    const out = [];
+    for (const s of layers || []) {
+      if (s.outline === pick.outline || (s.area || 0) > 0.5) continue;
+      const L = Component.lyCells(s, gw, gh); let ln = 0, both = 0, touch = 0;
+      for (let i = 0; i < L.length; i++) if (L[i]) { ln++; if (P[i]) both++; if (near[i]) touch++; }
+      if (ln && touch && both / ln < 0.5 && both / pn < 0.5) out.push(s);
+    }
+    return out;
+  }
+  // What stays in front of a removal, per clip: the layers that touch the pick on the frame it was picked on (held as
+  // shapes, so they last while the clip is scrubbed) and which were switched. Things start kept; people start not
+  // (they move, and a kept shape stands still like the camera).
+  keepOf(c) {
+    if (!c) return null; const m = this.lyKeep || (this.lyKeep = new Map()), pr = this.olPr;
+    if (!pr || !this.olSel().includes('pick')) { m.delete(c.id); return null; }
+    const now = this.olMap && this.olMap.get(pr.k), pick = Array.isArray(now) ? now.find(s => s.id === 'pick') : null; if (!pick) return m.get(c.id) || null;
+    const ls = this.lyOf(pr.k); let e = m.get(c.id);
+    if (!e || e.pick !== pick.outline) { e = {pick:pick.outline, n:-1, cands:[], flip:{}}; m.set(c.id, e); }
+    if (ls.length && e.n !== ls.length) { e.n = ls.length; e.cands = Component.lyFront(pick, ls); }
+    return e;
+  }
+  static frKept(e, s) { return (s.kind !== 'person') !== !!e.flip[s.id]; }
+  keepShapes(c) { const e = this.keepOf(c); return e ? e.cands.filter(s => Component.frKept(e, s)).map(s => s.outline) : []; }
+  keepFlip(id) { const e = this.keepOf(this.byId && this.byId[this.state.cur]); if (!e) return; e.flip = {...e.flip, [id]:!e.flip[id]}; this.setState(x => ({tick:(x.tick || 0) + 1})); }
+  // ---- What an action still needs (Save matte, Remove), as a card on the picture, made when the action is asked for:
+  // the shape followed through the clip (goes by itself), a folder to save into (one click, chosen here, not in
+  // Export). When the last is met the action goes on by itself; with nothing missing there is no card. esc: not now.
+  needDir() { const v = this.exHostApi(); if (this.exDir('fcp') || !v || !v.exportPlace) return 'ok'; const h = this.exHost; return h == null ? '' : h.ask === false && h.path ? String(h.name || h.path) : null; }
+  needGo(act) {
+    const c = this.byId && this.byId[this.state.cur]; if (!c || this.need) return;
+    this.need = {act, id:c.id, t:Date.now(), shown:false};
+    clearInterval(this.needT); this.needT = setInterval(() => this.needStep(), 200);
+    if (this.needDir() === '') this.exPlaceRead('', () => this.needStep()); else this.needStep();
+  }
+  needMatte = () => this.needGo('matte');
+  needRemove = () => this.needGo('remove');
+  needClose = () => { clearInterval(this.needT); if (!this.need) return; this.need = null; this.setState(x => ({tick:(x.tick || 0) + 1})); };
+  needEat = e => { e.stopPropagation(); };
+  needChoose = () => { this.exPlaceRead('choose', () => this.needStep()); };
+  needStep() {
+    const n = this.need; if (!n) return clearInterval(this.needT);
+    const st = this.state, c = this.byId && this.byId[st.cur]; if (!c || c.id !== n.id || !st.ol || st.lv < 2) return this.needClose();
+    const r = this.folOf(c), dir = this.needDir(), show = () => { const sig = (r ? r.state + ':' + Math.round(((r.fixing ? r.fixing.done : r.done) || 0) * 100) : '') + '|' + dir; if (n.shown && n.sig === sig) return; n.shown = true; n.sig = sig; this.setState(x => ({tick:(x.tick || 0) + 1})); };
+    if (dir === '' && Date.now() - n.t < 1500) return;   // the Save to folder is being asked about
+    if (!r) { if (!this.olSel().length) return this.needClose(); if (this.olDraft()) this.folGo(); return show(); }
+    if (r.state !== 'done' || r.fixing || r.saving || r.removing || (n.act === 'remove' && !r.track)) return show();
+    if (dir === null) return show();
+    this.needClose(); return n.act === 'remove' ? this.folRemove() : this.folMatte();
+  }
+  needVals(c) {
+    const n = this.need; if (!n || !n.shown || !c || c.id !== n.id) return {needOn:false};
+    const r = this.folOf(c), dir = this.needDir(), name = (r && r.shape && r.shape.name) || 'the shape', keep = n.act === 'remove' ? this.keepShapes(c).length : 0;
+    const row = (k, ok, t, act, go) => ({k, ok, t, mark:ok ? '✓' : act ? '•' : '…', c:ok ? '#8FD694' : '#FFD27A', fg:ok ? '#9A958D' : '#EFECE6', act:act || '', actOn:!!act, go:go || (() => {})});
+    const rows = [!r ? row('follow', false, 'Following it through the clip')
+      : r.state === 'failed' ? row('follow', false, 'Couldn’t follow · ' + (r.why || 'pick it again'))
+      : r.state === 'done' && !r.fixing ? row('follow', true, 'Followed through the clip')
+      : row('follow', false, 'Following it through the clip · ' + Math.round(((r.fixing ? r.fixing.done : r.done) || 0) * 100) + '%')];
+    if (keep) rows.push(row('keep', true, keep === 1 ? '1 layer stays in front' : keep + ' layers stay in front'));
+    rows.push(dir ? row('saveto', true, dir === 'ok' ? 'Saves next to the .fcpxml' : 'Saves into ' + dir) : row('saveto', false, 'A folder to save into', 'Choose a folder…', this.needChoose));
+    return {needOn:true, needTitle:n.act === 'remove' ? 'Remove ' + name + ' from the clip' : 'Save ' + name + ' as a matte', needRows:rows, needSay:'Goes on by itself once these are done · esc: not now'};
+  }
   // What the outline is on a clip, for ⌘Z: the selection, the clicks and their outlines, and the outline itself.
   olSnap() {
     const st = this.state, pr = this.olPr, m = this.olMap, now = pr && m ? m.get(pr.k) : null, pick = Array.isArray(now) ? now.find(s => s.id === 'pick') || null : null;
@@ -2247,6 +2385,7 @@ class Component extends DCLogic {
       .then(b64 => { if (!b64) return null; this.olJpg = {k, b64, cv:o}; if (!this.prOk()) return api.masks(b64);
         // outlined ahead: what the pointer is over, else (once Vision's shapes are in) the frame's subject
         if (this.hvPt) this.prHover(k, this.hvPt);
+        this.lyRead(k, b64);   // every layer in the frame, found without a click (lyRead)
         // clicks outline, so the frame is ready at once; Vision's own shapes follow for the one-tap chips (Subject, Sky, People, Background)
         Promise.resolve().then(() => api.masks(b64)).then(r => { const now = m.get(k); if (!Array.isArray(r) || !Array.isArray(now)) return;
           m.set(k, now.filter(x => x.id === 'pick').concat(r)); this.olPainted = null; this.olPaint(); this.setState(x => ({tick:(x.tick || 0) + 1}));
@@ -2395,7 +2534,17 @@ class Component extends DCLogic {
     if (fg.fgOn && fg.fgSay && fv.folMore) fv.folMore += ' · ' + fg.fgSay;
     // one sentence: the follow's once there is one (busy outlining says so first); the rest is under it on a click
     const one = this.prBusy || !fv.folSay ? say + (es ? ' · ' + es : '') : fv.folSay, more = this.olMore && !!fv.folMore;
-    return {olOn:true, olSay:one, olSayTip:fv.folMore ? (more ? 'Hide the details' : 'Details') : '', olMoreOn:more, olMore:fv.folMore || '', olSayCur:fv.folMore ? 'pointer' : 'default', ...fv,
+    // the layers found in this frame, as small pictures (people named), and what stays in front of a removal
+    const ly = pk ? this.lyOf() : Component.NOLY, lyE = this.lyMap && this.lyMap.get(this.olKey()), pkS = sel.includes('pick') ? list.find(s => s.id === 'pick') : null;
+    const lyN = this.lyAll === this.olKey() ? ly.length : Component.lyRow, ring = on => on ? '#FFD27A' : 'rgba(239,236,230,0.22)';
+    const lyChip = (s, on, tip, go) => ({id:s.id, on, th:s.th || '', thOn:!!s.th, l:s.kind === 'person' ? 'Person' : 'Layer', txOn:!s.th || s.kind === 'person', tip, ring:ring(on), op:on ? 1 : 0.55, go, hin:() => this.lyShow(s), hout:() => this.lyShow(null)});
+    const ke = pk && this.folApi() && this.folApi().remove && !(this.folOf(c) && this.folOf(c).patch) ? this.keepOf(c) : null;
+    const LV = {lyOn:ly.length > 0 || (!!lyE && lyE.state === 'run'),
+      lyChips:ly.slice(0, lyN).map(s => { const on = !!pkS && pkS.outline === s.outline; return lyChip(s, on, (s.kind === 'person' ? 'Person' : 'Layer') + ' · pick / let go', () => this.lyPick(s)); }).map(x => ({...x, op:1})),
+      lyMoreOn:ly.length > lyN, lyMoreT:'+' + (ly.length - lyN), lyMoreGo:() => { this.lyAll = this.olKey(); this.setState(x => ({tick:(x.tick || 0) + 1})); },
+      lySayOn:!!lyE && lyE.state === 'run', lySay:ly.length ? 'finding more…' : 'Finding the layers in this frame…',
+      frOn:!!ke && ke.cands.length > 0, frChips:ke ? ke.cands.map(s => { const on = Component.frKept(ke, s); return lyChip(s, on, on ? 'Stays as it is when the shape is removed · click to let it be replaced too' : 'May be replaced with the shape · click to keep it', () => this.keepFlip(s.id)); }) : []};
+    return {olOn:true, olSay:one, olSayTip:fv.folMore ? (more ? 'Hide the details' : 'Details') : '', olMoreOn:more, olMore:fv.folMore || '', olSayCur:fv.folMore ? 'pointer' : 'default', ...fv, ...LV, ...this.needVals(c),
       olChips:(pk ? Component.prChips(list, sel) : list.map(s => ({id:s.id, l:Component.olName(s), on:sel.includes(s.id)}))).map(c => ({...c, bg:c.on ? '#FFD27A' : 'transparent', fg:c.on ? '#1E1D1B' : '#EFECE6', ring:c.on ? '#FFD27A' : 'rgba(239,236,230,0.3)'}))};
   }
   // Where a click lands in the frame, 0 … 1 of its width and height, for a picture drawn object-fit: cover in the box r.
@@ -2415,7 +2564,7 @@ class Component extends DCLogic {
     let best = null; for (const s of list || []) if (s.kind !== 'background' && Component.olInside(s.outline, x, y) && (!best || s.area < best.area)) best = s;   // the sky is a shape like the others
     return best || (list || []).find(s => s.kind === 'background' && Component.olInside(s.outline, x, y)) || null;
   }
-  static olName(s) { const n = /-(\d+)$/.exec(s.id || ''); return s.id === 'pick' ? 'Outlined' : s.kind === 'subject' ? 'Subject' : s.kind === 'background' ? 'Background' : s.kind === 'sky' ? 'Sky' : (s.kind === 'person' ? 'Person' : 'Object') + (n ? ' ' + n[1] : ''); }
+  static olName(s) { const n = /-(\d+)$/.exec(s.id || ''); return s.id === 'pick' ? (s.kind === 'person' ? 'Person' : 'Outlined') : s.kind === 'subject' ? 'Subject' : s.kind === 'background' ? 'Background' : s.kind === 'sky' ? 'Sky' : (s.kind === 'person' ? 'Person' : 'Object') + (n ? ' ' + n[1] : ''); }
   // One plain sentence: what the outline is, or what to do; the follow's own sentence takes its place once it starts.
   static prSay(f, n, busy, why, clicks, draft, quick) {
     if (f === undefined || f === 'wait') return 'Reading this frame…'; if (f === null) return 'This frame couldn’t be read';
@@ -2679,7 +2828,7 @@ class Component extends DCLogic {
     if (e.altKey) { this.rngClear(c, isIn ? 'in' : 'out'); return true; }
     const t = one ? Math.max(0, Math.min(c.dur, (sk.i + (isIn ? 0 : 1)) / 8 * c.dur)) : isIn ? 0 : c.dur;
     if (isIn) this.rngIn(c, t); else this.rngOut(c, t);
-    const r = this.rngOf(c).find(x => x.s); this.flash((isIn ? 'In' : 'Out') + ' on ' + nm + (r ? ' · ' + Component.tcF(r.a, 30).replace(/^00:/, '') + '–' + Component.tcF(r.b, 30).replace(/^00:/, '') : '') + ' · a shot on the Reel', 2200); return true;
+    const r = this.rngOf(c).find(x => x.s); this.flash((isIn ? 'In' : 'Out') + ' on ' + nm + (r ? ' · ' + Component.tcF(r.a, 30).replace(/^00:/, '') + '–' + Component.tcF(r.b, 30).replace(/^00:/, '') : '') + ' · a shot in Create', 2200); return true;
   }
   rngClear(c, what) {
     const R = this.rngOf(c).map(x => ({...x})), s = R.find(x => x.s); if (!s) return;
@@ -2702,7 +2851,7 @@ class Component extends DCLogic {
   // down and the line moves: this clip's volume in dB (0 as recorded, −30 silent, +12 at most; half-dB steps), one ⌘Z a
   // drag, a double-click puts it back, esc lets go mid-drag. The level is kept per shoot like the looks, and it is what the
   // Viewer plays, what the Reel plays under its own ducking, and what Render gets in the clip's gain keys (the Final Cut
-  // file does not carry it yet). "Sound on / off" is only whether the Viewer is heard while it plays: it changes no clip.
+  // file does not carry it yet). The bar's volume and mute are only how the Viewer is heard while it plays: they change no clip.
   static SD = {min:-30, max:12, h:44, px:0.25, step:0.5, bins:1200, reads:3000, cap:50331648};
   static volGain(db) { return !(db > Component.SD.min) ? 0 : Math.pow(10, db / 20); }
   static dbSay(db) { return !(db > Component.SD.min) ? 'silent' : (db > 0 ? '+' : db < 0 ? '−' : '') + Math.abs(db).toFixed(1).replace(/\.0$/, '') + ' dB'; }
@@ -2716,13 +2865,15 @@ class Component extends DCLogic {
     this.setState(st => ({undo:[...st.undo, step], redo:[]})); this.volsPut(m);
   }
   hearOn() { if (this.hear == null) { try { this.hear = localStorage.getItem('lumina-skimhear') !== 'off'; } catch (x) { this.hear = true; } } return this.hear; }
-  sdHearGo = () => { this.hear = !this.hearOn(); try { if (this.hear) localStorage.removeItem('lumina-skimhear'); else localStorage.setItem('lumina-skimhear', 'off'); } catch (x) {} this.sdApply(); this.setState(s => ({tick:(s.tick || 0) + 1})); };
+  hearSet(on) { this.hear = !!on; try { if (this.hear) localStorage.removeItem('lumina-skimhear'); else localStorage.setItem('lumina-skimhear', 'off'); } catch (x) {} this.sdApply(); this.setState(s => ({tick:(s.tick || 0) + 1})); }
   sdNow(c) { return this.sdDrag && this.sdDrag.id === c.id ? this.sdDrag.db : this.volOf(c.id); }
-  // The Viewer's <video> at the clip's level. Up to 0 dB it is the element's own volume; past it (or once the element has
-  // one) a gain node, as the Reel's clips have.
+  // The Viewer's <video> as it is heard: the clip's level (the sound lane, part of the cut) times the listening level (the
+  // bar's volume, squared so the slider's middle sounds like half; its mute button is the one Sound switch). Up to 0 dB it
+  // is the element's own volume; past it (or once the element has one) a gain node, as the Reel's clips have.
   sdApply() {
-    const v = this.vidEl, c = this.byId && this.byId[this.state.cur]; if (!v || !c) return; const g = Component.volGain(this.sdNow(c));
-    v.muted = !this.hearOn() || g <= 0;
+    const v = this.vidEl, c = this.byId && this.byId[this.state.cur]; if (!v || !c) return;
+    const mon = this.hearOn() ? Math.pow(this.vVol ?? 1, 2) : 0, g = Component.volGain(this.sdNow(c)) * mon; this.vGain = mon;
+    v.muted = g <= 0;
     if (g > 1 || v.rlG) { const n = this.rlGain(v); if (n) { const ac = n.context; if (ac.state === 'suspended') ac.resume(); n.gain.setTargetAtTime(g, ac.currentTime, 0.015); return; } }
     try { v.volume = Math.max(0, Math.min(1, g)); } catch (x) {}
   }
@@ -2731,10 +2882,9 @@ class Component extends DCLogic {
     // the lane is one canvas for whichever clip is on show: after each draw of the page it is painted for that clip (sdPaint
     // does nothing when clip, size, sound and level are as painted), so a clip read earlier never wears the last one's wave
     if (!this.sdRaf && typeof requestAnimationFrame !== 'undefined') this.sdRaf = requestAnimationFrame(() => { this.sdRaf = 0; this.sdPaint(); });
-    const S = c._snd, db = this.sdNow(c), hear = this.hearOn();
+    const S = c._snd, db = this.sdNow(c);
     const say = !S || S.state === 'run' ? 'reading' : S.state === 'none' ? 'none in this clip' : S.state === 'big' ? 'not drawn · compressed sound in a clip over ' + Math.round(Component.SD.cap / 1048576) + ' MB' : S.state === 'unread' ? 'none to draw' : '';
-    return {sdOn:true, sdH:Component.SD.h, sdSay:say, sdDb:Component.dbSay(db), sdDbC:db ? '#FFD27A' : '#9A958D', sdNow:db.toFixed(1), sdTip:'This clip’s volume · drag up or down · 2×click puts it back · esc lets go',
-      hearA:hear ? 'true' : 'false', hearT:hear ? 'Sound on' : 'Sound off', hearC:hear ? '#EFECE6' : '#9A958D'};
+    return {sdOn:true, sdH:Component.SD.h, sdSay:say, sdDb:Component.dbSay(db), sdDbC:db ? '#FFD27A' : '#9A958D', sdNow:db.toFixed(1), sdTip:'This clip’s volume · drag up or down · 2×click puts it back · esc lets go'};
   }
   // Where a clip's plain PCM sound sits in the file, from its moov box: Sony's XAVC S ('twos', 16-bit big-endian) and the
   // other uncompressed kinds QuickTime writes ('sowt', 'in24', 'ipcm'). {none:true} when the file has no sound track, null
@@ -2835,16 +2985,21 @@ class Component extends DCLogic {
   sbCvRef = el => { this.sbCv = el || null; this.sbKey = null; if (el) { this.sbPaint(); if (typeof ResizeObserver !== 'undefined') { if (this.sbRO) this.sbRO.disconnect(); this.sbRO = new ResizeObserver(() => this.sbPaint()); this.sbRO.observe(el); } } };
   sbSkRef = el => { this.sbSk = el || null; };
   sbLbRef = el => { this.sbLb = el || null; };
+  sbPvRef = el => { this.sbPv = el || null; };
   sbPhRef = el => { this.sbPh = el || null; };
   sbPaint() {
     const cv = this.sbCv, st = this.state, c = this.byId && this.byId[st.cur]; if (!cv || !c || !c.dur) return;
     const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1, W = cv.clientWidth || 0, H = cv.clientHeight || 0; if (W < 2 || H < 2) return;
     const rec = this.sgOf(c), R = this.rngOf(c), m = st.marks && st.marks[c.id];
-    const key = [c.id, W, H, dpr, rec ? rec.state : '-', this.rngV || 0, m || ''].join('|'); if (key === this.sbKey) return; this.sbKey = key;
+    const hp = this.heatOf(c), key = [c.id, W, H, dpr, rec ? rec.state : '-', this.rngV || 0, m || '', hp ? hp.sig : ''].join('|'); if (key === this.sbKey) return; this.sbKey = key;
     const w = Math.round(W * dpr), h = Math.round(H * dpr); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
     const x = cv.getContext('2d'), S = Component.SB, X = t => Math.round(t / c.dur * w), y = v => Math.round(v * dpr), px = Math.max(1, Math.round(dpr));
     x.clearRect(0, 0, w, h);
     if (m && Component.MK[m]) { x.fillStyle = Component.MK[m]; x.fillRect(0, 0, w, y(S.status)); }
+    // where things happen in the clip (heatOf), as a low area along the ruler, under its ticks
+    if (hp) { const b0 = y(S.ruler[1]), hh = y(S.ruler[1] - S.ruler[0]), n = Math.max(2, Math.min(w, Math.round(W / 2)));
+      x.beginPath(); x.moveTo(0, b0); for (let i = 0; i <= n; i++) { const t = i / n * c.dur; x.lineTo(i / n * w, b0 - Component.heatAt(hp.pts, t) * hh); } x.lineTo(w, b0); x.closePath();
+      x.fillStyle = 'rgba(239,236,230,0.2)'; x.fill(); }
     x.fillStyle = 'rgba(239,236,230,0.14)'; x.fillRect(0, y(S.ruler[1]) - px, w, px);
     const q = Component.sbStep(c.dur, W) / 4;
     for (let i = 0; i * q <= c.dur + 1e-6; i++) { const major = i % 4 === 0, top = y(major ? S.ruler[0] : (S.ruler[0] + S.ruler[1]) / 2 + 1); x.fillStyle = major ? 'rgba(239,236,230,0.42)' : 'rgba(239,236,230,0.2)'; x.fillRect(Math.min(w - px, X(i * q)), top, px, y(S.ruler[1]) - top); }
@@ -2859,6 +3014,34 @@ class Component extends DCLogic {
       x.fillStyle = r.s ? 'rgba(255,210,122,0.16)' : 'rgba(239,236,230,0.07)'; x.fillRect(a, top, b - a, h - top);
       x.fillStyle = r.s ? '#FFD27A' : 'rgba(239,236,230,0.5)'; x.fillRect(a, top, b - a, bw); x.fillRect(a, h - bw, b - a, bw); x.fillRect(a, top, bw, h - top); x.fillRect(b - bw, top, bw, h - top);
     }
+  }
+  // Where things happen along the clip, 0–1: what the analysis found (c.heat: {motion, shake, sound: [{t, v}]}, any of them,
+  // or one [{t, v}]; at each time the largest), else, once the clip has its strip, how much each frame differs from the one
+  // before (measured once on the strip, 16 × 9 per frame). Nothing yet: no line.
+  heatOf(c) {
+    const h = c && c.heat, ok = L => Array.isArray(L) && L.length > 1;
+    if (h) { const L = (Array.isArray(h) ? [h] : ['motion', 'shake', 'sound'].map(k => h[k])).filter(ok);
+      if (L.length) { if (c._heatH !== h) { c._heatH = h; const n = 200, pts = []; for (let i = 0; i <= n; i++) { const t = i / n * c.dur; pts.push({t, v:Math.max(...L.map(S => Component.heatAt(S, t)))}); } c._heatP = {sig:'h' + n, pts}; } return c._heatP; } }
+    const s = c && Component.storyOk(c.story) ? c.story : null; if (!s) return null;
+    if (c._heatS && c._heatS.src === s.src) return c._heatS.pts ? c._heatS : null;
+    c._heatS = {src:s.src, pts:null}; this.heatFromStory(c, s); return null;
+  }
+  static heatAt(P, t) {
+    if (!P || !P.length) return 0; if (t <= P[0].t) return Component.clamp01(P[0].v); const z = P[P.length - 1]; if (t >= z.t) return Component.clamp01(z.v);
+    let lo = 0, hi = P.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (P[m].t <= t) lo = m; else hi = m; }
+    const a = P[lo], b = P[hi], k = b.t > a.t ? (t - a.t) / (b.t - a.t) : 0; return Component.clamp01(a.v + (b.v - a.v) * k);
+  }
+  static clamp01(v) { return Math.max(0, Math.min(1, +v || 0)); }
+  heatFromStory(c, s) {
+    const im = new Image(); im.onload = () => { try {
+      const cols = s.cols, rows = s.rows || Math.ceil(s.n / s.cols), cw = 16, ch = 9, cv = document.createElement('canvas'); cv.width = cols * cw; cv.height = rows * ch;
+      const g = cv.getContext('2d', {willReadFrequently:true}); g.drawImage(im, 0, 0, cv.width, cv.height); const D = g.getImageData(0, 0, cv.width, cv.height).data, dif = [];
+      const px = (i, x, y) => ((Math.floor(i / cols) * ch + y) * cv.width + (i % cols) * cw + x) * 4;
+      for (let i = 1; i < s.n; i++) { let sum = 0; for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) { const a = px(i - 1, x, y), b = px(i, x, y); sum += Math.abs(D[a] - D[b]) + Math.abs(D[a + 1] - D[b + 1]) + Math.abs(D[a + 2] - D[b + 2]); } dif.push(sum / (cw * ch * 3 * 255)); }
+      const top = Math.max(1e-6, ...dif), pts = dif.map((d, i) => ({t:(s.t0 || 0) + (i + 0.5) * s.dt, v:d / top}));
+      if (c._heatS && c._heatS.src === s.src && pts.length > 1) { c._heatS = {src:s.src, sig:'s' + pts.length, pts}; this.sbKey = null; this.sbPaint(); }
+    } catch (x) {} };   // a strip the page may not read (another origin): no line
+    im.src = s.src;
   }
   // The playhead moved directly while playing (the band itself is not drawn again); on whole device pixels.
   sbHead() {
@@ -2876,7 +3059,8 @@ class Component extends DCLogic {
       if (was == null || was === x) continue;
       const tr = getComputedStyle(el).transform, off = tr && tr !== 'none' ? new DOMMatrixReadOnly(tr).m41 : 0;
       M.move(el, was + off - x, 0, {spring:'arrive'}); } }
-  sbHeadX(x) { const el = this.sbPh; if (!el) return; const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1, t = 'translateX(' + (Math.round(x * dpr) / dpr) + 'px)'; if (el.style.transform !== t) el.style.transform = t; if (this.sdPh && this.sdPh.style.transform !== t) this.sdPh.style.transform = t; }
+  sbHeadX(x) { const el = this.sbPh; if (!el) return; const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1, t = 'translateX(' + (Math.round(x * dpr) / dpr) + 'px)'; if (el.style.transform !== t) el.style.transform = t; if (this.sdPh && this.sdPh.style.transform !== t) this.sdPh.style.transform = t;
+    const pg = this.sbPg, W = el.parentNode && el.parentNode.clientWidth; if (pg && W) { const s = 'scaleX(' + Math.max(0, Math.min(1, x / W)).toFixed(4) + ')'; if (pg.style.transform !== s) pg.style.transform = s; } }
   sbPos(e) { const b = e.currentTarget.getBoundingClientRect(); return {x:Math.max(0, Math.min(b.width, e.clientX - b.left)), w:Math.max(1, b.width)}; }
   // Snap targets: run edges, range edges and the playhead, within snapPx; nil when none is near.
   sbSnap(c, t, w, skip) {
@@ -2897,11 +3081,36 @@ class Component extends DCLogic {
     sk.style.opacity = '1'; sk.style.transform = 'translateX(' + Math.round(x) + 'px)';
     if (lb) { lb.textContent = say; const right = x > w - 120; lb.style.left = right ? 'auto' : '4px'; lb.style.right = right ? '4px' : 'auto'; }
   }
+  // The clip's frame strip (c.story, made by ingest: a sprite sheet, row-major, n frames tw × th, one every dt seconds from t0),
+  // if it is usable; and the cell nearest time t.
+  static storyOk(s) { return !!(s && typeof s.src === 'string' && /^(blob:|data:|lumina:)/.test(s.src) && s.n > 0 && s.cols > 0 && s.tw > 0 && s.th > 0 && s.dt > 0); }
+  static storyCell(s, t) { const i = Math.max(0, Math.min(s.n - 1, Math.round((t - (s.t0 || 0)) / s.dt))); return {i, col:i % s.cols, row:Math.floor(i / s.cols)}; }
+  // Above the pointer on the bar, that moment's frame: from the strip, else the nearest of the clip's eight frames. Only the
+  // picture's offset and the box's transform change from one move to the next (no layout, no new image to decode).
+  sbPeek(c, x, w, t) {
+    const el = this.sbPv; if (!el) return;
+    const s = Component.storyOk(c.story) ? c.story : null, bw = 160; let bh, src, pos, size, k;
+    if (s) { const q = Component.storyCell(s, t); bh = Math.round(s.th * bw / s.tw); src = s.src; k = 's' + q.i;
+      pos = -q.col * bw + 'px ' + -q.row * bh + 'px'; size = s.cols * bw + 'px ' + (s.rows || Math.ceil(s.n / s.cols)) * bh + 'px'; }
+    else { const F = c.frames || [], i0 = Math.max(0, Math.min(7, Math.floor(t / c.dur * 8))); let i = -1;
+      for (let d = 0; d < 8 && i < 0; d++) i = F[i0 - d] ? i0 - d : F[i0 + d] ? i0 + d : -1;
+      if (i < 0) return this.sbPeekOff();
+      bh = Math.round(bw * (c.w && c.h ? c.h / c.w : 9 / 16)); src = F[i]; pos = '50% 50%'; size = 'cover'; k = 'f' + i; }
+    if (el._src !== src) { el._src = src; el.style.backgroundImage = 'url("' + src + '")'; el.style.backgroundSize = size; }
+    if (el._bh !== bh) { el._bh = bh; el.style.height = bh + 'px'; }
+    el.style.backgroundPosition = pos; el.style.transform = 'translateX(' + Math.round(Math.max(0, Math.min(w - bw, x - bw / 2)) - x) + 'px)';
+    if (el.style.display !== 'block') el.style.display = 'block';
+    this.sbPvK = k;
+  }
+  sbPeekOff() { const el = this.sbPv; if (el && el.style.display !== 'none') el.style.display = 'none'; this.sbPvK = null; }
+  // A strip is drawn ahead (decoded once) when its clip opens, so the first hover over the bar shows it on the next frame.
+  storyWarm(c) { const s = c && Component.storyOk(c.story) ? c.story : null; if (!s || this.storyAt === s.src) return; this.storyAt = s.src;
+    try { const im = new Image(); im.src = s.src; if (im.decode) im.decode().catch(() => {}); this.storyIm = im; } catch (x) {} }
   sbDown = e => {
     if (e.button || !e.isPrimary) return; const c = this.byId && this.byId[this.state.cur]; if (!c || !c.dur) return;
     const p = this.sbPos(e), g = this.sbGrab(c, p.x, p.w);
     if (g && !g.r.s) { const R = this.rngOf(c); R.forEach(r => { r.s = r === g.r; }); this.rngV = (this.rngV || 0) + 1; this.sbPaint(); }
-    this.sbDrag = {x0:e.clientX, moved:false, g}; e.stopPropagation();
+    this.sbDrag = {x0:e.clientX, moved:false, g, play:!g && this.playing}; e.stopPropagation();
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch (x) {}
     e.preventDefault();
   };
@@ -2910,7 +3119,7 @@ class Component extends DCLogic {
     const p = this.sbPos(e), fps = this.fpsOf(c), D = this.sbDrag; let t = p.x / p.w * c.dur;
     if (!D) {
       this.sbHv = {id:c.id, t}; const run = this.runAt(c, t), g = this.sbGrab(c, p.x, p.w);
-      e.currentTarget.style.cursor = g ? 'ew-resize' : 'default';
+      e.currentTarget.style.cursor = g ? 'ew-resize' : 'default'; this.storyWarm(c); this.sbPeek(c, p.x, p.w, t);
       return this.sbSkim(c, p.x, p.w, t, Component.tcF(t, fps) + (run ? ' · ' + run.kind + ' ' + (run.to - run.from).toFixed(1) + ' s' : ''));
     }
     if (!D.moved && Math.abs(e.clientX - D.x0) < Component.SB.dragPx) return; D.moved = true;
@@ -2918,21 +3127,30 @@ class Component extends DCLogic {
       const r = D.g.r, m = Component.SB.minLen, s = this.sbSnap(c, t, p.w, r); if (s != null) t = s;
       if (D.g.edge === 'a') r.a = Math.max(0, Math.min(t, r.b - m)); else r.b = Math.min(c.dur, Math.max(t, r.a + m));
       this.rngV = (this.rngV || 0) + 1; this.sbPaint();
-      const at = D.g.edge === 'a' ? r.a : r.b;
+      const at = D.g.edge === 'a' ? r.a : r.b; this.sbPeek(c, at / c.dur * p.w, p.w, at);
       this.sbSkim(c, at / c.dur * p.w, p.w, at, (D.g.edge === 'a' ? 'in ' : 'out ') + Component.tcF(at, fps) + ' · ' + (r.b - r.a).toFixed(1) + ' s' + (s != null ? ' · snapped' : ''));
       return;
     }
     // a seek drag: the head is under the pointer on this frame; the page follows once a frame, with the newest time
     this.sbHv = {id:c.id, t}; this.sbSkim(c, p.x, p.w, t, Component.tcF(t, fps)); this.sbHeadX(p.x); if (this.playing) this.vidPause();
-    this.sbSeekT = t; if (!this.sbRaf) this.sbRaf = requestAnimationFrame(() => { this.sbRaf = 0; const c2 = this.byId && this.byId[this.state.cur]; if (c2 === c) this.sbSeek(c, this.sbSeekT); });
+    this.sbSeekT = t; D.t = t;
+    // with the clip's strip the picture waits for the release (one seek); without it, the picture follows the hand
+    if (Component.storyOk(c.story)) return this.sbPeek(c, p.x, p.w, t);
+    this.sbPeekOff(); if (!this.sbRaf) this.sbRaf = requestAnimationFrame(() => { this.sbRaf = 0; const c2 = this.byId && this.byId[this.state.cur]; if (c2 === c) this.sbSeek(c, this.sbSeekT); });
   };
   sbUp = e => {
     const D = this.sbDrag; this.sbDrag = null; try { e.currentTarget.releasePointerCapture(e.pointerId); } catch (x) {}
     const c = this.byId && this.byId[this.state.cur]; if (!D || !c || !c.dur) return;
     if (D.g) { if (D.moved) this.rngSet(c, this.rngOf(c)); return; }
-    if (!D.moved && e.type === 'pointerup') { const p = this.sbPos(e); this.sbSeek(c, p.x / p.w * c.dur); }
+    // a click on the bar, or the end of a seek drag: one seek there, and playing goes on playing (as on YouTube)
+    if (e.type !== 'pointerup' && !D.moved) return;
+    const t = D.moved ? (D.t != null ? D.t : this.sbSeekT) : (() => { const p = this.sbPos(e); return p.x / p.w * c.dur; })();
+    if (D.moved && !Component.storyOk(c.story) && this.sbRaf) { cancelAnimationFrame(this.sbRaf); this.sbRaf = 0; }
+    if (e.type !== 'pointerup') return this.sbSeek(c, t);
+    if (D.play || (this.playing && !D.moved)) { if (!this.playing) this.vidPlay(); return this.vidTo(c, t); }
+    this.sbSeek(c, t);
   };
-  sbLeave = e => { if (this.sbDrag) return; this.sbHv = null; if (this.sbSk) this.sbSk.style.opacity = '0'; if (e && e.currentTarget) e.currentTarget.style.cursor = 'default'; };
+  sbLeave = e => { if (this.sbDrag) return; this.sbHv = null; this.sbPeekOff(); if (this.sbSk) this.sbSk.style.opacity = '0'; if (e && e.currentTarget) e.currentTarget.style.cursor = 'default'; };
   // A double-click on a run makes it the range (the steady four seconds in one gesture); inside a range, selects it.
   sbDbl = e => {
     e.stopPropagation(); e.preventDefault();   // the Viewer's own double-click goes back to the grid; on the band it picks a run
@@ -2942,17 +3160,39 @@ class Component extends DCLogic {
     const run = this.runAt(c, t); if (!run) return;
     R.forEach(x => { x.s = false; }); R.push({a:run.from, b:run.to, s:true}); this.rngSet(c, R); this.sbSeek(c, run.from);
   };
-  // J and L: L plays, and again plays faster (2×, 4×, 8×); J slows back down, then pauses, then steps back a second.
-  jl(d) {
-    const v = this.vidEl, c = this.byId && this.byId[this.state.cur]; if (!v || !c) return;
-    if (d > 0) { if (!this.playing) { this.jlR = 1; this.vidPlay(); } else this.jlR = Math.min(8, (this.jlR || 1) * 2); }
-    else if (this.playing && (this.jlR || 1) > 1) this.jlR = this.jlR / 2;
-    else if (this.playing) { this.vidPause(); this.jlR = 1; }
-    else this.sbSeek(c, this.curT(c) - 1);
-    try { v.playbackRate = this.jlR || 1; } catch (x) {}
-    this.setState(x => ({tick:(x.tick || 0) + 1}));
+  // Each clip opens again where it was left in the Viewer (as on YouTube): the time is noted as the Viewer leaves it (another
+  // clip, the grid, another step) and given back when it opens at its start again. Left in its first or last second, it
+  // opens at the start. The times go with the session (keepTake / keepApply), by clip.
+  static RESUME = {head:1, tail:1};
+  static atBack(t, dur) { return t != null && dur > 0 && t >= Component.RESUME.head && t <= dur - Component.RESUME.tail ? t : null; }
+  atSync() {
+    const st = this.state, P = this._atK || {}, now = st.lv >= 2 && st.step === 'skim' && st.cur ? st.cur : null; if (!this.byId) return;
+    this._atK = {id:now, fx:st.fx}; if (P.id === now) return;
+    const A = this.atT || (this.atT = {});
+    if (P.id) { const c = this.byId[P.id]; if (c && c.dur) A[P.id] = Math.round(Math.max(0, Math.min(c.dur, (P.fx + 0.5) / 8 * c.dur)) * 1000) / 1000; }
+    if (now && st.fx === 0) { const c = this.byId[now], t = c && Component.atBack(A[now], c.dur); if (t != null) { this._atK.fx = Component.fxAt(t, c.dur); this.setState({fx:this._atK.fx}); } }
   }
-  // The Viewer's own keys for time: ⇧← ⇧→ one frame, J L, I O (⌥I ⌥O clear a side, ⌥X the range). S is the outlines.
+  // To time t in the clip; playing, it goes on playing from there (a jump, not a stop), paused it stays paused.
+  vidTo(c, t) {
+    if (!c || !c.dur) return; t = Math.max(0, Math.min(c.dur - 0.04, t)); const v = this.vidEl;
+    if (!this.playing || !v || this.vidFor !== c.id) return this.sbSeek(c, t);
+    try { v.currentTime = t; } catch (x) {} this.vidNow = t; this.vidWant = t; this.sbHead(); this.setState({fx:Component.fxAt(t, c.dur), hv:null});
+  }
+  // J and L, as on YouTube: J 5 s back, L 5 s on (on its release, so a hold is told from a tap). L held plays at 2× while
+  // held and goes back to how it was on release: the speed it had, and paused if it was paused.
+  static JL = {step:5, fast:2, hold:230};
+  lDown(c) {
+    clearTimeout(this.lT); this.lHold = {c, fast:false, was:this.playing};
+    this.lT = setTimeout(() => { const h = this.lHold, v = this.vidEl; if (!h || !v) return; h.fast = true; try { v.playbackRate = Component.JL.fast; } catch (x) {} if (!this.playing) this.vidPlay(); this.setState(x => ({tick:(x.tick || 0) + 1})); }, Component.JL.hold);
+  }
+  lUp() {
+    clearTimeout(this.lT); const h = this.lHold; this.lHold = null; if (!h) return;
+    if (!h.fast) return this.vidTo(h.c, this.curT(h.c) + Component.JL.step);
+    const v = this.vidEl; try { if (v) v.playbackRate = this.vRate || 1; } catch (x) {}
+    if (!h.was && this.playing) this.vidPause(); this.setState(x => ({tick:(x.tick || 0) + 1}));
+  }
+  // The Viewer's own keys for time: Space plays and pauses, ⇧← ⇧→ one frame, J L 5 s (L held 2×), 0–9 to 0–90 %,
+  // I O (⌥I ⌥O clear a side, ⌥X the range). S is the outlines.
   sbKeys(e) {
     const st = this.state, c = this.byId && this.byId[st.cur], t = e.target;
     if (st.lv !== 2 || st.step !== 'skim' || !c || !c.dur || st.held || (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable))) return false;
@@ -2968,8 +3208,9 @@ class Component extends DCLogic {
     if (e.shiftKey) return false;
     if (code === 'KeyI') { e.preventDefault(); this.rngIn(c, this.rngT(c)); return true; }
     if (code === 'KeyO') { e.preventDefault(); this.rngOut(c, this.rngT(c)); return true; }
-    if (code === 'KeyJ') { e.preventDefault(); this.jl(-1); return true; }
-    if (code === 'KeyL') { e.preventDefault(); this.jl(1); return true; }
+    if (code === 'KeyJ') { e.preventDefault(); this.vidTo(c, this.curT(c) - Component.JL.step); return true; }
+    if (code === 'KeyL') { e.preventDefault(); this.lDown(c); return true; }
+    if (/^Digit[0-9]$/.test(code)) { e.preventDefault(); this.vidTo(c, +code.slice(5) / 10 * c.dur); return true; }
     return false;
   }
   // The Reel (2026-12-02): the ranges picked in the Viewer, every clip's that isn't cut, as one cut in the order they
@@ -3353,7 +3594,7 @@ class Component extends DCLogic {
   skLaneOf(v) { const n = this.rlLanes(); if (v == null) return this.rlLane || 0; if (typeof v === 'number') return Number.isInteger(v) && v >= 0 && v < n ? v : null; const w = String(v).trim().toLowerCase(); if (w === 'picks' || w === 'p') return 0; const i = (this.cutV || []).findIndex(x => String(x.name).toLowerCase() === w); return i < 0 ? null : i + 1; }
   skOther(a) { const n = this.rlLanes(), on = this.rlLane || 0; return on !== a ? on : n < 2 ? null : a + 1 < n ? a + 1 : a - 1; }
   skCan(o) { const E = o && Component.SK_OPS[o.op]; if (!E) return 'not a canvas step'; for (const k of Object.keys(o)) { if (k === 'op') continue; if (!(k in E.args)) return o.op + ' takes no ' + k; if (o[k] != null && ![].concat(E.args[k]).some(t => Component.skType(t, o[k]))) return o.op + ': ' + k + ' is not ' + [].concat(E.args[k]).join(' or '); }
-    for (const k of E.need) if (o[k] == null) return o.op + ' needs ' + k; if (this.state.step !== 'reel') return 'on the Reel only'; return E.can ? E.can.call(this, o) : true; }
+    for (const k of E.need) if (o[k] == null) return o.op + ' needs ' + k; if (this.state.step !== 'reel') return 'in Create only'; return E.can ? E.can.call(this, o) : true; }
   skPreview(o) { const c = this.skCan(o); if (c !== true) return {ok:false, why:c}; const E = Component.SK_OPS[o.op]; return {ok:true, op:o.op, say:String(E.describe.call(this, o)).slice(0, 40), change:E.change, cost:E.cost}; }
   skOp(o) { const c = this.skCan(o); if (c !== true) return {ok:false, why:c, said:[c]}; const E = Component.SK_OPS[o.op], crumb = String(E.describe.call(this, o)).slice(0, 40), t0 = performance.now(), r = E.apply.call(this, o) || {ok:true}; this.skMs = {op:o.op, ms:performance.now() - t0}; return {...r, crumb}; }
   skOps() { return Object.entries(Component.SK_OPS).map(([name, E]) => ({name, change:E.change, cost:E.cost, args:{...E.args}, need:E.need.slice()})); }
@@ -4042,7 +4283,7 @@ class Component extends DCLogic {
     this.flash((side === 'a' ? 'In' : 'Out') + ' · ' + Component.trTime(s.a, 0.1) + ' to ' + Component.trTime(s.b, 0.1) + ' · space plays it round', 2000);
   }
   trSelClear() { if (!this.trSel) return false; this.trSel = null; this.trPaint(); this.rlUi(); return true; }
-  // J and L as in the Viewer: L plays, then 2× 4× 8×; J halves, then stops, then steps back a second
+  // J and L on the Reel: L plays, then 2× 4× 8×; J halves, then stops, then steps back a second (the Viewer's are YouTube's)
   rlJL(d) {
     if (d > 0) { if (!this.rlPlaying) { this.rlRate = 1; this.rlPlay(); } else this.rlRate = Math.min(8, (this.rlRate || 1) * 2); }
     else if (this.rlPlaying && (this.rlRate || 1) > 1) this.rlRate = this.rlRate / 2;
@@ -4423,9 +4664,9 @@ class Component extends DCLogic {
     const c = this.byId && this.byId[this.state.cur], r = this.folOf(c), api = this.folApi(); if (!c || !r || !r.track || r.state !== 'done' || r.removing || !api || !api.remove) return;
     const {fd, nf} = Component.clipFd(c, this.d && this.d.shoot.rate), e = this.olEdgeOf(c.id);
     r.removing = true; r.why = ''; this.setState(x => ({tick:(x.tick || 0) + 1}));
-    let o = null; try { o = await api.remove({name:c.name, path:c.path, frames:nf, fd, track:r.track, dir:this.exDir('fcp'), grow:e.grow, soft:e.soft}); } catch (x) {}
+    let o = null; try { o = await api.remove({name:c.name, path:c.path, frames:nf, fd, track:r.track, dir:this.exDir('fcp'), grow:e.grow, soft:e.soft, keep:this.keepShapes(c)}); } catch (x) {}
     r.removing = false;
-    if (o && o.ok) { const nm = o.name || String(o.path).split('/').pop(); r.patch = {path:o.path, name:nm}; const m = {...this.patches(), [c.id]:{path:o.path, name:nm, shape:r.shape.name}}; this.patchM = m; this.persist(this.patchKey(), JSON.stringify(m)); }
+    if (o && o.ok) { const nm = o.name || String(o.path).split('/').pop(); r.patch = {path:o.path, name:nm, filled:+o.filled || 0}; const m = {...this.patches(), [c.id]:{path:o.path, name:nm, shape:r.shape.name}}; this.patchM = m; this.persist(this.patchKey(), JSON.stringify(m)); }
     else r.why = (o && o.why) || 'The app did not answer.';
     this.setState(x => ({tick:(x.tick || 0) + 1}));
   };
@@ -4440,7 +4681,7 @@ class Component extends DCLogic {
     if (r.state === 'failed') return 'Couldn’t follow · ' + r.why;
     if (r.saving) return 'Saving the matte…';
     if (r.why) return r.why;
-    if (r.patch) return 'Removed · ' + r.patch.name;
+    if (r.patch) return 'Removed · ' + r.patch.name + (r.patch.filled ? ' · ' + Math.max(1, Math.round(r.patch.filled * 100)) + '% never shows in the clip, filled from around it: worth a look' : '');
     if (r.matte) return 'Matte saved · ' + r.matte.name;
     if (!r.track) return r.inside ? 'Followed · in ' + r.inside.seen + '% of the clip' : 'Followed · not found in the clip';
     return r.inside ? 'Followed · ' + (sp || 'every frame sure') : 'Followed · not found in the clip';
@@ -4456,9 +4697,10 @@ class Component extends DCLogic {
     if (r.removing || r.fixing) return {...none, folSay:sent};
     const more = r.state === 'run' ? 'following ' + r.shape.name + ' · ' + pc(r.done) + (r.note ? ' · ' + r.note : '') : r.state === 'failed' ? ''
       : r.shape.name + ' followed' + (r.track ? ' · every frame' : '') + (r.inside ? ' · in ' + r.inside.seen + '% of the clip' + (r.inside.shaky ? ' · ' + r.inside.shaky + '% worth a look' : '') : ' · not found in the clip') + (r.note ? ' · ' + r.note : '')
-        + (r.matte ? ' · the matte is in the next .fcpxml' : '') + (r.patch ? ' · over its clip in the next .fcpxml and the Reel’s render' : '');
-    return {folOn:true, folRemoveOn:!!r.track && r.state === 'done' && !r.saving && !!api.remove && !r.patch, folFixOn:!!here && here.sure && here.sure !== 'sure' && chosen === 1,
-      folStopOn:r.state === 'run', folSaveOn:r.state === 'done' && !r.saving, folDropOn:r.state !== 'run', folSay:sent + (r.note && r.state !== 'failed' ? ' · some frames without the outliner' : ''), folMore:more};
+        + (r.matte ? ' · the matte is in the next .fcpxml' : '') + (r.patch ? ' · over its clip in the next .fcpxml and Create’s render' : '');
+    const going = r.state === 'run' && !!api.track;   // asked for now, done when the follow is (needGo)
+    return {folOn:true, folRemoveOn:((!!r.track && r.state === 'done') || going) && !r.saving && !!api.remove && !r.patch, folFixOn:!!here && here.sure && here.sure !== 'sure' && chosen === 1,
+      folStopOn:r.state === 'run', folSaveOn:(r.state === 'done' || going) && !r.saving, folDropOn:r.state !== 'run', folSay:sent + (r.note && r.state !== 'failed' ? ' · some frames without the outliner' : ''), folMore:more};
   }
   // Only the profiles the preview converts (S-Log3, S-Log2, HLG) change with the switch; a clip that is already
   // Rec.709, or whose profile is some other name or not known, is shown as it is, switch on or off.
@@ -5395,8 +5637,8 @@ class Component extends DCLogic {
   static clipAt(flat, cur, d) { const i = flat.indexOf(cur); return i < 0 ? null : flat[i + d] || null; }
   // Preview is the Viewer on the clip under the cursor. Hold Space to look and let go to come back; a tap (under
   // 230 ms, as a quick mark) keeps it open, and the next Space closes it, back where it was opened from.
-  // Space, as the wireframe has it: a tap opens the Viewer and a tap closes it; held, it plays the clip while it is held
-  // (from the grid, letting go goes back to the grid, as before). The hold is told from the tap after 230 ms.
+  // Space: from the grid a tap opens the Viewer; held, it plays the clip while it is held and letting go goes back to the
+  // grid. In the Viewer Space plays and pauses (2026-12-06, the owner's: as on YouTube). The hold is told after 230 ms.
   spaceHoldArm() {
     clearTimeout(this.spT); this.spPlayed = false;
     // Kept playing while held: the Viewer may swap its video in the first moments (a new element starts paused).
@@ -5406,7 +5648,7 @@ class Component extends DCLogic {
   spaceDown(e) {
     const st = this.state; if (!this.d.clips.length) return;
     this.spHeld = true;
-    if (st.lv >= 2) { this.spIn = {at:e.timeStamp}; return this.spaceHoldArm(); }
+    if (st.lv >= 2) { this.spIn = null; if (st.step === 'skim') this.vidToggle(); return; }   // the Viewer: play / pause
     let cur = st.cur;
     if (!st.cv && st.lv === 0) { const first = this.firstVis(st.gi); cur = this.gOf[st.cur] === st.gi ? st.cur : first; }
     if (!cur || !this.byId[cur]) return;
@@ -5462,6 +5704,7 @@ class Component extends DCLogic {
     const st = this.state;
     if (st.noKeep) return this.setState({noKeep:false});
     if (st.progOn) return this.progShut();
+    if (this.need && this.need.shown) return this.needClose();
     if (st.lv >= 2 && st.ol && this.olSel().length) { const r = this.folOf(this.byId && this.byId[st.cur]); if (!(r && (r.fixing || r.removing || r.saving))) return this.olDrop(true); }
     if (st.lv >= 2 && st.zc > 1.01) return this.setState({zc:1});
     if (st.prop) { clearTimeout(this.propT); this.propFn = null; return this.setState({prop:null}); }
@@ -5571,7 +5814,6 @@ class Component extends DCLogic {
       case 'v': case 'V': return this.pvToggle();
       // S (shapes, 2026-12-04: O is the out point): a tap turns the outlines on or off, as the Outlines button does.
       case 's': if (e.altKey || e.shiftKey || e.repeat) return; e.preventDefault(); return this.olToggle();
-      case 'l': case 'L': if (e.altKey || e.repeat || st.lv < 2 || st.step !== 'skim') return; e.preventDefault(); return this.vidToggle();
       case 'z': case 'Z': return this.zoomKey();
       case '-': case '_': if (this.cvGrid()) return this.cvZoom(-1); if (k === '_') return; return this.gapsSet(st.nCut - 1);
       case '=': case '+': if (this.cvGrid()) return this.cvZoom(1); return this.gapsSet(st.nCut + 1);
@@ -5583,6 +5825,7 @@ class Component extends DCLogic {
     // A button a click left focused would take the Space on its release (a click); the preview has it instead.
     if (k === ' ') { if (!(this.isCtl(e.target) && this.tabFocus)) e.preventDefault(); return this.spaceUp(e); }
     if ((e.code === 'KeyE' || k === 'e') && this.evS) return this.evUp();
+    if (e.code === 'KeyL' && this.lHold) return this.lUp();
     if (this.mk[k] && st.held === this.mk[k]) { const quick = !this.heldTapped && !this.boxS && e.timeStamp - this.heldAt < 230; const m = st.held; this.setState({held:null}); if (quick) this.quick(m); }
   }
   pt(e) { const r = this.sc.getBoundingClientRect(); return {x:e.clientX - r.left + this.sc.scrollLeft, y:e.clientY - r.top + this.sc.scrollTop}; }
@@ -5608,6 +5851,7 @@ class Component extends DCLogic {
     this.setState({box:{x:p.x, y:p.y, w:0, h:0}, sel:[]});
   };
   mm(e) {
+    if (this.playing && this.state.lv >= 2) this.barWake(e);
     if (this.drS) return this.drMove(e);
     if (this.panS) { const s = this.panS; if (!Component.zoomHeld(this.state.zc)) { this.panS = null; return; } s.moved = true; return this.setState({zo:Component.panTo(s.zo, e.clientX - s.x, e.clientY - s.y, s.w, s.h, this.state.zc)}); }
     if (!this.boxS || !this.sc) return;
@@ -5740,7 +5984,9 @@ class Component extends DCLogic {
   picF(e) { const r = e.currentTarget.firstElementChild.getBoundingClientRect(); return Math.max(0, Math.min(0.999, (e.clientX - r.left) / Math.max(1, r.width))); }
   picMove = e => { const id = e.currentTarget.getAttribute('data-clip'), f = this.picF(e), h = this.state.hv;
     if (this.olHold(id)) this.olHover(e);
-    if (!Component.pointerScrubs(this.state.zc, id === this.state.cur) || this.olHold(id)) { if (h && h.id === id) this.setState({hv:null, ...this.pinHv()}); return; }
+    // In the Viewer the open clip's picture holds its frame under the pointer (the bar under it is where you look ahead);
+    // the clips beside it still skim.
+    if (!Component.pointerScrubs(this.state.zc, id === this.state.cur) || this.olHold(id) || (this.state.lv >= 2 && id === this.state.cur)) { if (h && h.id === id) this.setState({hv:null, ...this.pinHv()}); return; }
     if (!h || h.id !== id || Math.abs(h.f - f) > 0.002) this.setState({hv:{id, f}}); };
   // Zoomed: a drag on the picture moves it. The frame stays.
   picDown = e => { const st = this.state, id = e.currentTarget.getAttribute('data-clip'); this.drEnded = false;
@@ -5750,12 +5996,16 @@ class Component extends DCLogic {
     const r = e.currentTarget.firstElementChild.getBoundingClientRect(); e.preventDefault(); this.panS = {x:e.clientX, y:e.clientY, zo:st.zo, w:r.width, h:r.height, moved:false}; };
   picLeave = () => { clearTimeout(this.hvT); this.hvPt = null; if (this.olHv && !this.olHv.prov) { this.olHv = null; this.olPainted = null; this.olPaint(); } if (this.olHov) { this.olHov = null; this.olPaint(); } if (this.state.hv) this.setState({hv:null}); };
   picClick = e => {
+    // A click on the needs card is the card's (its buttons take it), never the picture's.
+    if (e.target && e.target.closest && e.target.closest('[data-lumina="viewer-need"]')) return;
     const st = this.state, id = e.currentTarget.getAttribute('data-clip'), f = this.picF(e);
     if (st.held) { this.heldTapped = true; this.doMark([id], st.held); return; }
     if (this.drEnded) { this.drEnded = false; return; }   // the end of a drag that drew
     if (this.olHold(id) && e.target && e.target.closest && e.target.closest('[data-lumina="sound"]')) return;   // the sound lane is not the picture: no shape is under it
     if (this.olHold(id)) return this.olPick(e);   // outlines on: a click chooses a shape, the frame stays
     if (!Component.pointerScrubs(st.zc, id === st.cur)) return;   // zoomed: a click or the end of a drag leaves the frame where it is
+    // the clip on show: a click on its picture plays and pauses (as on YouTube); its bar and buttons are their own
+    if (id === st.cur) { const box = e.currentTarget.firstElementChild; if (box && box.contains(e.target)) this.vidToggle(); return; }
     this.setState({cur:id, fx:Math.max(0, Math.min(7, f * 8 - 0.5)), hv:{id, f}});
   };
   // One <video> for the clip on the canvas: its own frames at full size, seeked to the skim, latest wins.
@@ -5763,12 +6013,56 @@ class Component extends DCLogic {
   // through it is drawn on every frame the video shows (requestVideoFrameCallback), with the graph's playhead. Any
   // scrub, click or other clip pauses it where it is; at the end it stops on the last frame.
   vidShown() { return this.playing && this.vidNow != null ? this.vidNow : this.vidWant || 0; }
+  // The Viewer's bar, as YouTube's (charter 2026-12-06, the owner's): under the picture a thin line of how far it has
+  // played, always there; the rest of the bar (the band's marks and head, play, time, speed, sound, full screen) shows on
+  // a pointer move and while paused, and fades out (opacity only) 2 s after the pointer stops while it plays, unless
+  // the pointer is on the bar. The time shows how far in, or a click on it, how much is left.
+  static BAR = {idle:2000, speeds:[1, 1.5, 2, 0.5]};
+  barVals(c, ff) {
+    const fps = this.fpsOf(c), t = this.playing && this.vidNow != null ? this.vidNow : ff * c.dur, mute = !this.hearOn() || (this.vVol ?? 1) === 0;
+    const fs = typeof document !== 'undefined' && !!document.fullscreenEnabled, inFs = fs && !!document.fullscreenElement;
+    return {tmOn:!!c.dur, ctlOn:!!c._file && !!c.dur, barOp:this.state.barHid && this.playing ? 0 : 1,
+      tm:this.tmLeft ? '−' + Component.tcF(Math.max(0, c.dur - t), fps) : Component.tcF(t, fps) + ' / ' + Component.tcF(c.dur, fps),
+      tmT:this.tmLeft ? 'Time left · click for the time in' : 'Time in · click for the time left',
+      playT:(this.playing ? 'Pause' : 'Play') + ' · Space or a click on the picture',
+      spd:Component.spdSay(this.vRate || 1), mute, loud:!mute, vol:Math.round((this.vVol ?? 1) * 100), muteT:mute ? 'Sound off · click for sound' : 'Sound on · click to mute',
+      fullOn:fs, fullT:inFs ? 'Leave full screen' : 'Full screen'};
+  }
+  static spdSay(r) { return (r === 0.5 ? '0.5' : String(r)) + '×'; }
+  barWake(e) {
+    this.barIn = !!(e && e.target && e.target.closest && e.target.closest('[data-bar]'));
+    if (this.state.barHid) this.setState({barHid:false});
+    const now = performance.now(); if (this.barT && now - (this.barAt || 0) < 150) return; this.barAt = now;
+    clearTimeout(this.barT); this.barT = setTimeout(() => { this.barT = 0; if (this.playing && !this.barIn && this.state.lv >= 2 && !this.state.barHid) this.setState({barHid:true}); }, Component.BAR.idle);
+  }
+  tmGo = () => { this.tmLeft = !this.tmLeft; this.setState(x => ({tick:(x.tick || 0) + 1})); };
+  spdGo = e => { const L = Component.BAR.speeds, i = Math.max(0, L.indexOf(this.vRate || 1)); this.vRate = L[(i + (e && e.shiftKey ? L.length - 1 : 1)) % L.length];
+    const v = this.vidEl; if (v && !(this.lHold && this.lHold.fast)) try { v.playbackRate = this.vRate; } catch (x) {} this.setState(x => ({tick:(x.tick || 0) + 1})); };
+  // Sound in the bar: the listening level and the Sound switch (sdApply: the clip's own level is the sound lane's).
+  volIn = e => { this.vVol = Math.max(0, Math.min(1, +e.currentTarget.value / 100)); this.hearSet(this.vVol > 0 || this.hearOn()); };
+  volUp = e => { try { e.currentTarget.blur(); } catch (x) {} };   // the keys stay the Viewer's (← → clips, not the level)
+  muteGo = () => { const off = !this.hearOn() || (this.vVol ?? 1) === 0; if (off && (this.vVol ?? 1) === 0) this.vVol = 0.5; this.hearSet(off); };
+  fullGo = e => { const pic = e.currentTarget.closest('[data-pic]');
+    const done = () => this.setState(x => ({tick:(x.tick || 0) + 1}));
+    if (document.fullscreenElement) { Promise.resolve(document.exitFullscreen()).then(done, done); return; }
+    if (pic && pic.requestFullscreen) Promise.resolve(pic.requestFullscreen()).then(done, done); };
+  sbPgRef = el => { this.sbPg = el || null; if (el) { el.style.transform = 'scaleX(0)'; this.sbHead(); } };   // its transform is set here and by sbHeadX, never by the template (a render would put it back)
   static fxAt(t, dur) { return Math.max(-0.5, Math.min(7.5, t / dur * 8 - 0.5)); }
-  vidToggle() { return this.playing ? this.vidPause() : this.vidPlay(); }
+  // Play asked for before the clip's video can play (just opened, or a new clip) plays as soon as it can, for 3 s;
+  // asked again in the meantime, it is taken back.
+  vidToggle() {
+    if (this.playing) return this.vidPause();
+    const id = this.state.cur; if (this.playSoon === id) { clearTimeout(this.playSoonT); this.playSoon = null; return; }
+    this.vidPlay(); if (this.playing) return;
+    clearTimeout(this.playSoonT); this.playSoon = id; const t0 = Date.now();
+    const again = () => { if (this.playSoon !== id || this.state.cur !== id || this.state.lv < 2) { this.playSoon = null; return; }
+      this.vidPlay(); if (this.playing || Date.now() - t0 > 3000) { this.playSoon = null; return; } this.playSoonT = setTimeout(again, 50); };
+    this.playSoonT = setTimeout(again, 50);
+  }
   vidPlay() {
     const v = this.vidEl, st = this.state, c = this.byId && this.byId[st.cur]; if (!v || !c || !c.dur || st.lv < 2 || st.step !== 'skim' || this.vidFor !== c.id || v.readyState < 2) return;
     clearTimeout(this.prAutoT); if (v.currentTime >= c.dur - 0.08) { this.vidWant = 0; v.currentTime = 0; }   // from the end: again from the start (the seek handler holds vidWant)
-    this.playing = true; this.vidNow = v.currentTime; const id = c.id;
+    this.playing = true; this.vidNow = v.currentTime; const id = c.id; try { v.playbackRate = this.lHold && this.lHold.fast ? Component.JL.fast : this.vRate || 1; } catch (x) {} this.barWake();
     const next = () => { if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(tick); else requestAnimationFrame(() => tick(0, null)); };
     const tick = (now, meta) => {
       if (!this.playing || v !== this.vidEl || this.state.cur !== id) return;
@@ -5781,9 +6075,11 @@ class Component extends DCLogic {
     Promise.resolve(v.play()).then(ok, () => { if (v.muted) return no(); v.muted = true; Promise.resolve(v.play()).then(ok, no); });
   }
   vidPause() {
-    const v = this.vidEl, c = this.byId && this.byId[this.state.cur]; const was = this.playing; this.playing = false; if (!v) return;
-    try { v.pause(); v.playbackRate = 1; } catch (x) {} this.jlR = 1;
-    if (was && c && c.dur && this.vidFor === c.id) { this.vidWant = v.currentTime; this.vidNow = null; this.setState({fx:Component.fxAt(v.currentTime, c.dur), hv:null}, () => { this.olPainted = null; this.olPaint(); this.fgPaint(); }); }
+    const v = this.vidEl, c = this.byId && this.byId[this.state.cur]; const was = this.playing; this.playing = false; clearTimeout(this.playSoonT); this.playSoon = null; if (!v) return;
+    try { v.pause(); v.playbackRate = this.vRate || 1; } catch (x) {}
+    clearTimeout(this.barT); this.barT = 0;
+    if (was && c && c.dur && this.vidFor === c.id) { this.vidWant = v.currentTime; this.vidNow = null; this.setState({fx:Component.fxAt(v.currentTime, c.dur), hv:null, barHid:false}, () => { this.olPainted = null; this.olPaint(); this.fgPaint(); }); }
+    else if (this.state.barHid) this.setState({barHid:false});
   }
   playGo = () => this.vidToggle();
   vidRef = el => {
@@ -5814,6 +6110,8 @@ class Component extends DCLogic {
   vidCheck(err) {
     const v = this.vidEl, c = this.vidFor && this.byId ? this.byId[this.vidFor] : null; clearTimeout(this.vidT); this.vidT = 0; if (!v || !c || this.vidWant == null || this.vidOff === c.id) return;
     if (document.hidden && !err) return;   // a hidden tab pauses its video; the return to it asks again
+    // playing is an answer: its time moves on from the last seek, and a fresh <video> here stopped the play (2026-12-06)
+    if (!err && this.playing && !v.paused && !v.error) { this.vidTry = 0; this.vidAsk = 0; return; }
     const r = Component.seekVerdict({err:!!err || !!v.error, rs:v.readyState, seeking:v.seeking, ct:v.currentTime, want:this.vidWant, ms:performance.now() - (this.vidAsk || 0), tries:this.vidTry || 0});
     if (r === 'ok') { this.vidTry = 0; this.vidAsk = 0; return; } if (r === 'wait') { this.vidT = setTimeout(() => this.vidCheck(), 500); return; }
     // the sampled frames underneath follow the pointer while the file is opened again, or for good
@@ -5857,7 +6155,7 @@ class Component extends DCLogic {
     for (let k = Math.min(n, 7); k >= 2; k--) { const wo = Math.floor(Math.min(alone * 0.5, (W - (k - 1) * gap - alone) / (k - 1))); if (wo >= minO) return {k, wc:alone, wo, gap}; }
     return {k:1, wc:alone, wo:0, gap};
   }
-  viewTap = () => { const st = this.state; if (st.held && st.cur) { this.heldTapped = true; this.doMark([st.cur], st.held); } };
+  viewTap = e => { const st = this.state, t = e && e.target; if (t && t.closest && t.closest('[data-lumina="viewer-need"]')) return; if (st.held && st.cur) { this.heldTapped = true; this.doMark([st.cur], st.held); } };
   // A double-click goes in, a double-click comes back out: in the Viewer (on a picture, its frame or the space around
   // it, not on a button or the info) it goes back to the clips, on the clip it was on; zoomed in, it fits the picture first. Export is ⌘⏎.
   viewDbl = e => { const st = this.state, t = e && e.target; if (st.held || this.isTouch() || Component.dblSkip(t) || (t && t.closest && t.closest('[data-lumina="info"]'))) return;   // a phone: the double tap in tEnd
@@ -6026,7 +6324,7 @@ class Component extends DCLogic {
       scRef:this.scRef, scScroll:this.scScroll, scrubRef:this.scrubRef, panRef:this.panRef, gridDown:this.gridDown,
       tEnter:this.tEnter, tClick:this.tClick, tDbl:this.tDbl, gEnter:this.gEnter, gClick:this.gClick, gDbl:this.gDbl, sClick:this.sClick, tsGo:this.tsGo, tsBack:false, tsFwd:false, backClick:this.backClick, tPos:'', tPosW:0, nbOn:false, nbrs:[], skimBarD:'flex', infoPos:'static', lv2Rows:'auto', topCol:'1', picRow:'2', infoCol:'1', infoRow:'3',
       wClick:this.wClick, gdCvRef:this.gdCvRef, lk:{on:false, secs:[], hues:[], rows:[], tgts:[], tos:[], films:[], sliders:[], zones:[]}, lkToGo:this.lkToGo, gsMatchGo:this.gsMatchGo, cmpOpen:this.cmpOpen, crvAdd:this.crvAdd, lkBeforeGo:this.lkBeforeGo, gsAskType:this.gsAskType, gsAskKeyDown:this.gsAskKeyDown, gsSecGo:this.gsSecGo, gsZoneGo:this.gsZoneGo, gsSideGo:this.gsSideGo, gsTileRef:this.gsTileRef, vsKeep:this.vsKeep, vsRowGo:this.vsRowGo, vsCellGo:this.vsCellGo, vsRef:this.vsRef, vsOn:false, vsN:0, vsCols:[], vsRows:[], vsSay:'', gsSideOn:false, gsSortOn:false, gsSideA:'false', gsSideBg:'rgba(239,236,230,0.08)', gsSideT:'Grade', gsSideTip:'', gsSideWho:'', filmGo:this.filmGo, cmpPick:this.cmpPick, lkSec:this.lkSec, lkHue:this.lkHue, lkTgt:this.lkTgt, lkHubRef:this.lkHubRef, lkHubDown:this.lkHubDown, lkHubDbl:this.lkHubDbl, lkStripDown:this.lkStripDown, lkStripDbl:this.lkStripDbl, lkMoreGo:this.lkMoreGo, lkDown:this.lkDown, lkDbl:this.lkDbl, lkWheelDown:this.lkWheelDown, lkWheelDbl:this.lkWheelDbl, lkCopy:this.lkCopy, lkPaste:this.lkPaste, lkReset:this.lkReset,
-      scrubMove:this.scrubMove, olSayGo:this.olSayGo, viewTap:this.viewTap, viewDbl:this.viewDbl, gridDbl:this.gridDbl, picMove:this.picMove, picDown:this.picDown, picLeave:this.picLeave, picClick:this.picClick, vidRef:this.vidRef, fgCvRef:this.fgCvRef, fgClick:this.fgClick, sbCvRef:this.sbCvRef, sbSkRef:this.sbSkRef, sbLbRef:this.sbLbRef, sbPhRef:this.sbPhRef, sbDown:this.sbDown, sbMove:this.sbMove, sbUp:this.sbUp, sbLeave:this.sbLeave, sbDbl:this.sbDbl, playGo:this.playGo, sdCvRef:this.sdCvRef, sdLnRef:this.sdLnRef, sdPhRef:this.sdPhRef, sdDbRef:this.sdDbRef, sdDown:this.sdDown, sdDbl:this.sdDbl, sdHearGo:this.sdHearGo, pvCvRef:this.pvCvRef, olCvRef:this.olCvRef, olChip:this.olChip, olClick:this.olClick, folGo:this.folGo, folStop:this.folStop, folMatte:this.folMatte, folDrop:this.folDrop, folFix:this.folFix, folSeg:this.folSeg, folRemove:this.folRemove,
+      scrubMove:this.scrubMove, olSayGo:this.olSayGo, needMatte:this.needMatte, needRemove:this.needRemove, needClose:this.needClose, needEat:this.needEat, viewTap:this.viewTap, viewDbl:this.viewDbl, gridDbl:this.gridDbl, picMove:this.picMove, picDown:this.picDown, picLeave:this.picLeave, picClick:this.picClick, vidRef:this.vidRef, fgCvRef:this.fgCvRef, fgClick:this.fgClick, sbCvRef:this.sbCvRef, sbSkRef:this.sbSkRef, sbLbRef:this.sbLbRef, sbPhRef:this.sbPhRef, sbPgRef:this.sbPgRef, sbPvRef:this.sbPvRef, tmGo:this.tmGo, spdGo:this.spdGo, muteGo:this.muteGo, volIn:this.volIn, volUp:this.volUp, fullGo:this.fullGo, sbDown:this.sbDown, sbMove:this.sbMove, sbUp:this.sbUp, sbLeave:this.sbLeave, sbDbl:this.sbDbl, playGo:this.playGo, sdCvRef:this.sdCvRef, sdLnRef:this.sdLnRef, sdPhRef:this.sdPhRef, sdDbRef:this.sdDbRef, sdDown:this.sdDown, sdDbl:this.sdDbl, pvCvRef:this.pvCvRef, olCvRef:this.olCvRef, olChip:this.olChip, olClick:this.olClick, folGo:this.folGo, folStop:this.folStop, folMatte:this.folMatte, folDrop:this.folDrop, folFix:this.folFix, folSeg:this.folSeg, folRemove:this.folRemove,
       grid42:true,
       boxOn:!!st.box && (st.box.w + st.box.h > 6), box:st.box || base.box,
       undoN:st.undo.length, redoN:st.redo.length, undoC:st.undo.length ? '#EFECE6' : '#6E6A64', redoC:st.redo.length ? '#EFECE6' : '#6E6A64',
@@ -6218,9 +6516,9 @@ class Component extends DCLogic {
         return {id:cc.id, w, op:isC || hvOn ? 1 : 0.82, bg:ti.bg, flt:isC && this.gdOn === cc.id ? 'none' : ti.flt, vflt:isC && this.gdOn === cc.id ? 'none' : this.shFlt(cc, true), ...this.evChip([cc]), anim:ti.anim, vid:isC && !!cc._file && !this.vidNew, drag:!zz && !(isC && this.olHold(cc.id) && this.prOk()) ? 'true' : 'false', hvOn:hvOn && !zz, hx:(ff * 100).toFixed(2) + '%', zt:zz ? 'scale(' + st.zc.toFixed(3) + ')' : 'none', zo:(st.zo.x * 100).toFixed(1) + '% ' + (st.zo.y * 100).toFixed(1) + '%', zOn:isC && Component.zoomHeld(st.zc), zT:'zoomed · Z to fit', cur:isC && Component.zoomHeld(st.zc) ? (this.panS ? 'grabbing' : 'grab') : 'ew-resize',
           edge:g2 ? 'inset 0 0 0 3px ' + MK[g2] + '99' : mm ? 'inset 0 0 0 ' + (isC ? 3 : 2) + 'px ' + MK[mm] : 'none', markOn:!!mm && !g2 && !isC, mark:this.W(mm), markC:mm ? MK[mm] : '', ghost:!!g2, ghostT:this.W(g2), ghostC:g2 ? MK[g2] : '',
           name:cc.name.replace(/\.\w+$/, ''), nameC:isC ? '#EFECE6' : '#B8B3AB', barVis:isC ? 'visible' : 'hidden', ph:(ff * 100).toFixed(2) + '%',
-          sub:isC ? Component.tcF(this.playing && this.vidNow != null ? this.vidNow : ff * cc.dur, this.fpsOf(cc)) + ' / ' + Component.tcF(cc.dur, this.fpsOf(cc)) + (this.playing && (this.jlR || 1) > 1 ? ' · ' + this.jlR + '×' : '') + (this.rngOf(cc).length ? ' · ' + Component.rngSay(this.rngOf(cc), cc.dur, this.fpsOf(cc)) : '') + (say ? ' · ' + say : '') : this.hm(cc.t) + ' · ' + (cc.dur ? this.fmtDur(cc.dur) : '—') + (say ? ' · ' + say : ''), subC:isC ? '#B8B3AB' : '#9A958D',
+          sub:isC ? [this.rngOf(cc).length ? Component.rngSay(this.rngOf(cc), cc.dur, this.fpsOf(cc)) : '', say].filter(Boolean).join(' · ') : this.hm(cc.t) + ' · ' + (cc.dur ? this.fmtDur(cc.dur) : '—') + (say ? ' · ' + say : ''), subC:isC ? '#B8B3AB' : '#9A958D',
           ...(isC ? this.sbVals(cc) : {sbOn:false, sbH:Component.SB.bare}), ...(isC ? this.sdVals(cc) : {sdOn:false}), ...(isC ? this.olVals(cc) : {olOn:false}), ...this.rgVals(cc), ...(isC ? this.folStripVals(cc) : {stripOn:false}), ...(isC ? this.fgVals(cc) : {fgOn:false}),
-          playOn:isC && !!cc._file && !!cc.dur, playL:isC && this.playing ? '❚❚' : '▶'};
+          playOn:isC && !!cc._file && !!cc.dur, playL:isC && this.playing ? '❚❚' : '▶', ...(isC ? this.barVals(cc, ff) : {tmOn:false, barOp:1})};
       });
       const cw = Math.max(0, x - fit.gap), more = list.length - k, before = s0, after = list.length - s0 - k;
       const span = gq ? gq.title : '', extra = (before ? '‹ ' + before + ' more · ' : '') + (after ? after + ' more ›' : '');
@@ -6255,7 +6553,7 @@ class Component extends DCLogic {
       // the exact view (ingest item 1): the Viewer's frame, the Reel's time, where the grid was scrolled
       fx:st.fx, vt:(c => c && c.dur ? Math.round(Math.max(0, Math.min(c.dur, (st.fx + 0.5) / 8 * c.dur)) * 1000) / 1000 : null)(this.byId && this.byId[st.cur]), rt:this.rlT || 0, sct:this.sc ? Math.round(this.sc.scrollTop) : 0,
       // which clips the shoot holds (a folder pruned on Open, clips added), and where added clips are when the app said (282)
-      ks:d.clips.map(c => this.clipKey(c)), clk:this.clk || {}, rv:Component.cutOut(this.cutV, K), rl:this.rlLane || 0, sty:{...(this.stBy || {})}, ap:d.clips.reduce((o, c) => { if (String(c.path || '')[0] === '/') o[this.clipKey(c)] = c.path; return o; }, {})});
+      ks:d.clips.map(c => this.clipKey(c)), at:by(this.atT), clk:this.clk || {}, rv:Component.cutOut(this.cutV, K), rl:this.rlLane || 0, sty:{...(this.stBy || {})}, ap:d.clips.reduce((o, c) => { if (String(c.path || '')[0] === '/') o[this.clipKey(c)] = c.path; return o; }, {})});
   }
   keepReopen(kept) {
     let k = null; try { k = typeof kept === 'string' ? JSON.parse(kept) : kept; } catch (x) {}
@@ -6272,6 +6570,7 @@ class Component extends DCLogic {
     if (k.name) d.shoot.name = k.name; this.userCut = !!k.userCut;
     // ranges and the cameras' clocks (the Reel) come back with the clips
     if (k.clk && typeof k.clk === 'object') this.clk = {...k.clk};
+    if (k.at && typeof k.at === 'object') { this.atT = {}; for (const key of Object.keys(k.at)) if (ids[key] && isFinite(+k.at[key])) this.atT[ids[key]] = +k.at[key]; }
     if (k.sty && typeof k.sty === 'object') { this.stBy = {}; for (const key of Object.keys(k.sty)) if (ids[key] && (k.sty[key] === 'calm' || k.sty[key] === 'locked')) this.stBy[key] = k.sty[key]; }
     if (Array.isArray(k.rv)) { this.cutV = Component.cutIn(k.rv, key => ids[key]); this.rlLane = Math.max(0, Math.min(this.cutV.length, +k.rl || 0)); }
     const ks = k.ks || k.files; if (ks && (!this.hostStore() || k.offered)) { const g = Component.resumeGap(ks, ids), more = d.clips.length - g.found; this.resumeGap = g; window.luminaSkimResumeGap = g;
@@ -10628,14 +10927,14 @@ void main() {
     }
     const fi = Math.round(st.fx);
     if (st.lv === 2) {
-      add('← →', (prev || next) && 'clips'); add('K M C', 'mark on / off'); add('⇧← ⇧→', 'frame'); add('J L', 'slower · play / faster'); add('I O', 'in · out'); add('⌥X', 'clear range'); add('S', 'outlines'); add('G', 'compare films'); add('⇧C', 'cut clips'); add('⇧R', 'Rec.709 ' + (st.pv ? 'off' : 'on')); add('Z', st.zc > 1.01 ? 'fit' : 'zoom'); add('⏎ esc 2×click', 'back to the grid'); add('⌘⌫', 'not in this shoot');
+      add('← →', (prev || next) && 'clips'); add('K M C', 'mark on / off'); add('⇧← ⇧→', 'frame'); add('space', this.playing ? 'pause' : 'play'); add('J L', '5 s back · on, hold L 2×'); add('0–9', '0–90 %'); add('I O', 'in · out'); add('⌥X', 'clear range'); add('S', 'outlines'); add('G', 'compare films'); add('⇧C', 'cut clips'); add('⇧R', 'Rec.709 ' + (st.pv ? 'off' : 'on')); add('Z', st.zc > 1.01 ? 'fit' : 'zoom'); add('⏎ esc 2×click', 'back to the grid'); add('⌘⌫', 'not in this shoot');
       return {lead:'Viewer · ' + nm(st.cur), list:out};
     }
-    add('↑', 'Viewer · ' + nm(st.cur)); add('←', fi > 0 && 'frame ' + fi); add('→', fi < 7 && 'frame ' + (fi + 2)); add('⇧ arrows', 'pan'); add('K M C', 'mark ' + nm(st.cur)); add('L', this.playing ? 'pause' : 'play');
+    add('↑', 'Viewer · ' + nm(st.cur)); add('←', fi > 0 && 'frame ' + fi); add('→', fi < 7 && 'frame ' + (fi + 2)); add('⇧ arrows', 'pan'); add('K M C', 'mark ' + nm(st.cur)); add('space', this.playing ? 'pause' : 'play');
     return {lead:'Frame ' + (fi + 1) + ' · ' + nm(st.cur), list:out};
   }
   extraVals(markN, markB, und) {
-    const st = this.state, d = this.d, MK = Component.MK, has = this.hasShoot(), steps = Component.bare ? [['import', 'Import'], ['skim', 'Sort'], ['edit', 'Edit'], ['reel', 'Reel'], ['export', 'Export']] : [['import', 'Open'], ['skim', 'Skim'], ['edit', 'Edit'], ['reel', 'Reel'], ['export', 'Export']];
+    const st = this.state, d = this.d, MK = Component.MK, has = this.hasShoot(), steps = Component.bare ? [['import', 'Import'], ['skim', 'Sort'], ['edit', 'Edit'], ['reel', 'Create'], ['export', 'Export']] : [['import', 'Open'], ['skim', 'Skim'], ['edit', 'Edit'], ['reel', 'Create'], ['export', 'Export']];
     // Edit is a state you can see: the Viewer (one clip, its sliders and its sound) lights its own tab. It is no fifth step:
     // the tab is the control for what ⏎ and a double-click already do, and it wears that key. ⌘1–⌘4 stay where they were.
     const inEd = st.step === 'skim' && st.lv >= 2 && has, si = steps.findIndex(s => s[0] === (inEd ? 'edit' : st.step)), ms = this.memStats();
@@ -10706,7 +11005,7 @@ void main() {
     if (v.isSkim && has && st.evHeld) { v.hints = [{k:'← →', t:'a third of a stop'}, {k:'⇧← →', t:'a stop'}, {k:'scroll', t:'freely'}, {k:'let go', t:'done'}, {k:'⌥E', t:'back to 0'}]; v.hintLead = 'Exposure · ' + this.plural(this.evS ? this.evS.ids.length : 0, 'clip'); }
     else if (v.isSkim && has && !st.held) { const nh = this.cvGrid() ? this.cvHints() : this.navHints(); v.hints = nh.list; v.hintLead = nh.lead; }
     Object.assign(v, this.cmpVals());
-    if (v.isReel) { Object.assign(v, this.rlVals()); v.hints = [{k:'space', t:'play'}, {k:'← →', t:'shot'}, ...(v.trOn ? [{k:'I O', t:'loop'}, {k:'J L', t:'shuttle'}] : []), {k:'⌘D', t:'copy lane'}, ...(v.rlTourOn ? [{k:'⌥space', t:'each lane'}] : []), ...(v.rlPinOn ? [{k:'P', t:'pin to bars'}] : []), ...(v.rlSnapOn ? [{k:'B', t:'on the beat'}] : []), {k:'esc', t:'back to Skim'}]; v.hintLead = 'Reel'; }
+    if (v.isReel) { Object.assign(v, this.rlVals()); v.hints = [{k:'space', t:'play'}, {k:'← →', t:'shot'}, ...(v.trOn ? [{k:'I O', t:'loop'}, {k:'J L', t:'shuttle'}] : []), {k:'⌘D', t:'copy lane'}, ...(v.rlTourOn ? [{k:'⌥space', t:'each lane'}] : []), ...(v.rlPinOn ? [{k:'P', t:'pin to bars'}] : []), ...(v.rlSnapOn ? [{k:'B', t:'on the beat'}] : []), {k:'esc', t:'back to Skim'}]; v.hintLead = 'Create'; }
     if (v.isExport) {
       const x = this.buildX(), ex = st.ex, G = this.G || [];
       v.exRows = [

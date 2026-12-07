@@ -115,7 +115,7 @@ await p.click('[data-lumina="follow-remove"]');
 for (let k = 0; k < 20 && !/Removed ·/.test(await say()); k++) await p.waitForTimeout(150);
 const R = await p.evaluate(() => window.__remove);
 ok(R.length === 2 && R[1].track === Tr[0].id && /C0001\.MP4$/.test(R[1].path) && R[1].frames === 48 && R[1].name === 'C0001.MP4', 'the removal asked for: ' + JSON.stringify(R[1]));
-ok(/^Removed · C0001 patch\.mov/.test(await say()) && /over its clip in the next \.fcpxml and the Reel’s render/.test(await say()), 'the line: ' + JSON.stringify(await say()));
+ok(/^Removed · C0001 patch\.mov/.test(await say()) && /over its clip in the next \.fcpxml and Create’s render/.test(await say()), 'the line: ' + JSON.stringify(await say()));
 ok(!(await p.$('[data-lumina="follow-remove"]')), 'removed once');
 const kp = await p.evaluate(() => { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.indexOf('lumina-skim:patches:') === 0) return localStorage.getItem(k); } return ''; });
 ok(/C0001 patch\.mov/.test(kp), 'the patch is kept for the .fcpxml: ' + kp);

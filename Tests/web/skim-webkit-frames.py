@@ -10,7 +10,12 @@ Per draggable:
   frame p95       requestAnimationFrame to requestAnimationFrame from the press to the release; skipped = gaps over
                   1.5 frames (a frame is the run's median gap: 16.7 ms at 60 Hz, 8.3 ms at 120 Hz)
   handler p95     the page's work for one move: window capture → window bubble
-  under pointer   the moved thing (a playhead) where the pointer is, on the frame after the move, within 1.5 px
+  under pointer   the moved thing (a playhead) where the pointer is, on the frame after the move, within 1.5 px; for
+                  bar-hover, the frame above the bar is the strip's frame for the pointer's time, on the frame after the move
+The Viewer's bar (playback charter): bar-hover (a pointer passing over the bar, no button: the frame from the clip's strip),
+bar-drag (a seek drag with the strip: the picture waits for the release), and two times in ms, p95 ≤ 100:
+  seek on release   from the release (a drag's, and 8 clicks on the bar) to the clip's new frame presented
+  play start        from Space to the first frame presented playing (8 times)
   input gap p50   the time between two moves as the page saw them (the driver's pace, as delivered)
 Gate (--gate): move → frame p95 ≤ 1 frame + 1 ms and 0 skipped, for every draggable but the reported-only rows.
 120 Hz: the app's WKWebView renders the page near 60 FPS on a 120 Hz panel (WebKit's default; the app does not change
@@ -26,7 +31,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 T7 = Path('/Volumes/T7/Lumina/fixtures/video')
-REPORTED = {'look-slider'}   # the Color panel's slider: grade-panel's, reported only
+REPORTED = {'look-slider'}
+MS_GATE = 100   # seek on release, play start: p95 ≤ 100 ms   # the Color panel's slider: grade-panel's, reported only
 
 ap = argparse.ArgumentParser()
 ap.add_argument('--out', default=str(Path.home() / 'LuminaEvidence/motion/webkit' / time.strftime('%Y%m%d-%H%M%S')))
@@ -53,6 +59,10 @@ for i in range(1, 5):
         ff('-i', str(src), '-t', '6', '-an', '-vf', 'scale=320:-2', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '30',
            '-pix_fmt', 'yuv420p', '-movflags', '+faststart', str(dst))
     clips[dst.name] = base64.b64encode(dst.read_bytes()).decode()
+sheet = FIX / 'strip-C0001.jpg'   # the clip's frame strip, as ingest makes it: 4 a second, 160 × 90, 6 × 4
+if not sheet.exists():
+    ff('-i', str(FIX / 'C0001.mp4'), '-vf', 'fps=4,scale=160:90,tile=6x4', '-frames:v', '1', '-q:v', '5', str(sheet))
+STORY = {'src':'data:image/jpeg;base64,' + base64.b64encode(sheet.read_bytes()).decode(), 'cols':6, 'rows':4, 'n':24, 'tw':160, 'th':90, 'dt':0.25, 't0':0.125}
 song = FIX / 'Song.m4a'
 if not song.exists():
     ff('-stream_loop', '-1', '-i', str(T7 / 'a7m3-day1/CLIP/C0001.MP4'), '-vn', '-t', '40', '-c:a', 'aac', '-b:a', '96k', str(song))
@@ -67,7 +77,7 @@ let t0 = 0, tFirst = 0, x = 0, tEnd = 0, pend = false, lastMove = 0;
 const cap = e => { if (!R.on) return; t0 = performance.now(); tEnd = t0; x = e.clientX;
   if (lastMove) R.gaps.push(t0 - lastMove); lastMove = t0;
   if (!pend) { pend = true; tFirst = t0; requestAnimationFrame(() => { pend = false; R.h.push(tEnd - t0); R.lag.push(performance.now() - tFirst); const px = x;
-    if (R.probe) { const at = R.probe(); R.moves.push(at == null ? null : Math.abs(at - px)); } }); } };
+    if (R.probe) { const at = R.probe(px); R.moves.push(at == null ? null : Math.abs(at - px)); } }); } };
 const bub = () => { if (R.on) tEnd = performance.now(); };
 for (const k of ['pointermove', 'wheel']) window.addEventListener(k, cap, {capture:true, passive:true});
 const who = e => { const t = e.target; return t && t.closest ? ((t.closest('[data-lumina]') || t).getAttribute('data-lumina') || t.tagName) : '?'; };
@@ -94,8 +104,20 @@ if (window.__wfDiag) {   // --diag: every media / audio / canvas / DOM call, tim
 }
 let tl = performance.now(); setInterval(() => { const t = performance.now(); if (R.on && t - tl > 60) R.slow.push(['main thread gap', Math.round(t - tl), Math.round(tl)]); tl = t; }, 4);
 window.addEventListener('pointerup', () => { if (R.on && !R.wheel) R.on = false; }, true);
+// the bar's two times: release → the new frame presented, Space → the first frame presented playing
+R.ms = {seek:[], play:[]}; R.timing = '';
+const vidNow = () => { const d = window.luminaSkimDebug && window.luminaSkimDebug('viewer'), e = d && document.querySelector('[data-pic][data-clip="' + d.cur + '"] video'); return e || document.querySelector('[data-lumina="clip-row"] video'); };
+const shown = (v, t0, out) => { let done = false; const f = () => { if (!done) { done = true; out.push(Math.round((performance.now() - t0) * 10) / 10); } };
+  if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(f); else requestAnimationFrame(() => requestAnimationFrame(f)); setTimeout(() => { if (!done) { done = true; out.push(null); } }, 2000); };
+window.addEventListener('pointerup', () => { if (!R.timing.includes('seek')) return; const t0 = performance.now(), v = vidNow(); if (!v) return;
+  const on = () => { v.removeEventListener('seeked', on); shown(v, t0, R.ms.seek); }; v.addEventListener('seeked', on); }, true);
+window.addEventListener('keydown', e => { if (!R.timing.includes('play') || e.code !== 'Space') return; const t0 = performance.now(), v = vidNow(); if (!v || !v.paused) return;
+  const on = () => { v.removeEventListener('playing', on); shown(v, t0, R.ms.play); }; v.addEventListener('playing', on); }, true);
 R.start = (sel, wheel) => {
-  R.probe = sel ? () => { const e = document.querySelector(sel); if (!e || e.style.display === 'none') return null; const r = e.getBoundingClientRect(); return r.x + r.width / 2; } : null;
+  R.probe = sel === 'peek' ? px => { const B = document.querySelector('[data-lumina="scrub"]'), d = window.luminaSkimDebug('story'), c = window.luminaSkimDebug('viewer'); if (!B || !d.peek) return null;
+      const r = B.getBoundingClientRect(), f = window.luminaSkimDebug('facts').find(x => x.id === c.cur), dur = f && f.dur, s = window.__story; if (!dur || !s) return null;
+      const t = (px - r.x) / r.width * dur, want = 's' + Math.max(0, Math.min(s.n - 1, Math.round((t - (s.t0 || 0)) / s.dt))); return d.peek === want ? px : px + 99; } :
+    sel ? () => { const e = document.querySelector(sel); if (!e || e.style.display === 'none') return null; const r = e.getBoundingClientRect(); return r.x + r.width / 2; } : null;
   for (const k of ['pointermove', 'mousemove', 'wheel']) { window.removeEventListener(k, bub); window.addEventListener(k, bub, {passive:true}); }
   Object.assign(R, {frames:[], h:[], moves:[], gaps:[], lag:[], ev:[], slow:[], wheels:0, wheel:!!wheel, on:!!wheel, armed:!wheel}); lastMove = 0; return true; };
 R.stop = () => { R.on = false; R.armed = false; return {frames:R.frames.slice(), h:R.h.slice(), moves:R.moves.slice(), gaps:R.gaps.slice(), lag:R.lag.slice(), ev:R.ev.slice(), wheels:R.wheels, slow:R.slow.slice()}; };
@@ -120,10 +142,11 @@ def js(src, t=10000): S(**{'do':'js', 'src':src, 'timeoutMs':t})
 def until(src, what, t=20000): S(**{'do':'waitFor', 'js':src, 'what':what, 'timeoutMs':t})
 def click_js(src):   # a click where the page says: a press and a release at one point
     S(**{'do':'drag', 'js':path_js(src), 'steps':1, 'paceMs':0}); wait(150)
-def drag(name, probe, src, after=None):
+def drag(name, probe, src, after=None, hover=False):
     if ONLY and name not in ONLY: return
-    js(f'return __drag.start({json.dumps(probe)}, false)')
-    S(**{'do':'drag', 'js':path_js(src), 'steps':A.moves, 'paceMs':A.pace})
+    js(f'return __drag.start({json.dumps(probe)}, false)' + ('; __drag.armed = false; __drag.on = true;' if hover else ''))
+    S(**{'do':'drag', 'js':path_js(src), 'steps':A.moves, 'paceMs':A.pace, 'hover':hover})
+    if hover: js('__drag.on = false; return true')
     S(**{'do':'dump', 'name':'drag-' + name, 'js':'return __drag.stop()'})
     wait(200)
     for a in after or []: a()
@@ -146,6 +169,26 @@ click_js('return [2, 600, 2, 600]')
 S(**{'do':'dblclick', 'sel':'[data-gi="0"]'}); wait(1200)
 until('return !!document.querySelector("[data-lumina=\\"scrub\\"]")', 'the Viewer')
 drag('viewer-seek', '[data-lumina="scrub-head"]', 'const B = bx("[data-lumina=\\"scrub\\"]"); return [B.x + B.width * 0.1, B.y + B.height / 2, B.x + B.width * 0.9, B.y + B.height / 2]')
+BAR = ['bar-hover', 'bar-drag', 'seek-release', 'play-start']
+if not ONLY or any(x in ONLY for x in BAR):
+    js('window.__story = ' + json.dumps(STORY) + '; window.luminaSkimDebug("story", {story:window.__story}); return window.luminaSkimDebug("story").on')
+    key('0', settle=400)
+    click_js('const B = bx("[data-lumina=\\"scrub\\"]"); return [B.x + B.width * 0.05, B.y - 120, B.x + B.width * 0.05, B.y - 120]')   # off the bar
+drag('bar-hover', 'peek', 'const B = bx("[data-lumina=\\"scrub\\"]"); return [B.x + B.width * 0.05, B.y + B.height / 2, B.x + B.width * 0.95, B.y + B.height / 2]', hover=True)
+if not ONLY or 'bar-drag' in ONLY or 'seek-release' in ONLY:
+    js('__drag.timing = "seek"; __drag.ms.seek = []; return true')
+drag('bar-drag', '[data-lumina="scrub-head"]', 'const B = bx("[data-lumina=\\"scrub\\"]"); return [B.x + B.width * 0.1, B.y + B.height / 2, B.x + B.width * 0.9, B.y + B.height / 2]')
+if not ONLY or 'seek-release' in ONLY:
+    js('__drag.timing = "seek"; return true')
+    for k in range(8):
+        f = [0.15, 0.7, 0.35, 0.9, 0.05, 0.55, 0.25, 0.8][k]
+        click_js(f'const B = bx("[data-lumina=\\"scrub\\"]"); const x = B.x + B.width * {f}, y = B.y + B.height / 2; return [x, y, x, y]'); wait(350)
+if not ONLY or 'play-start' in ONLY:
+    js('__drag.timing = "play"; __drag.ms.play = []; return true')
+    for k in range(8): key('Space', settle=600); key('Space', settle=300)
+if not ONLY or any(x in ONLY for x in BAR):
+    S(**{'do':'dump', 'name':'ms-bar', 'js':'__drag.timing = ""; return __drag.ms'})
+    js('window.luminaSkimDebug("story", {story:null}); return true')
 if not ONLY or 'viewer-range-edge' in ONLY:
     click_js('const B = bx("[data-lumina=\\"scrub\\"]"); const x = B.x + B.width * 0.2, y = B.y + B.height / 2; return [x, y, x, y]'); key('i', settle=150)
     click_js('const B = bx("[data-lumina=\\"scrub\\"]"); const x = B.x + B.width * 0.5, y = B.y + B.height / 2; return [x, y, x, y]'); key('o', settle=250)
@@ -197,7 +240,7 @@ for line in (r.stdout + r.stderr).splitlines()[-25:]: print('  | ' + line[:220])
 
 def pct(a, q):
     s = sorted(a); return s[min(len(s) - 1, int(q * len(s)))] if s else float('nan')
-NAMES = ['viewer-seek', 'viewer-range-edge', 'reel-seek', 'reel-trim', 'reel-pan', 'song-scrub', 'grid-zoom', 'grid-select', 'look-slider']
+NAMES = ['viewer-seek', 'bar-hover', 'bar-drag', 'viewer-range-edge', 'reel-seek', 'reel-trim', 'reel-pan', 'song-scrub', 'grid-zoom', 'grid-select', 'look-slider']
 rows = []
 for n in NAMES:
     if ONLY and n not in ONLY: continue
@@ -215,6 +258,16 @@ for n in NAMES:
     rows.append(row)
     print(f"{n:18} move → frame p95 {row['lagP95']:5.1f} ms · frame p95 {row['frameP95']:5.1f} ms (frame {refresh:4.1f}, max {row['frameMax']:5.1f}) · skipped {skipped:2} · handler p95 {row['handlerP95']:4.1f} ms"
           f" · input gap {row['inputGapP50']:4.1f} ms · under pointer {row['underPointer']}  {'ok' if row['pass'] else 'OVER'}{' (reported only)' if row['reportedOnly'] else ''}")
+msf = RUN / 'ms-bar.json'
+if msf.exists() and (not ONLY or any(x in ONLY for x in ('seek-release', 'play-start'))):
+    M = json.loads(msf.read_text())
+    for n, k in (('seek-release', 'seek'), ('play-start', 'play')):
+        if ONLY and n not in ONLY: continue
+        v = M.get(k) or []; got = [x for x in v if x is not None]
+        if not got: print(f'{n:18} not measured'); rows.append({'name':n, 'measured':False}); continue
+        row = {'name':n, 'measured':True, 'kind':'ms', 'n':len(v), 'missed':len(v) - len(got), 'p50':pct(got, 0.5), 'p95':pct(got, 0.95), 'max':max(got), 'all':v, 'reportedOnly':False}
+        row['pass'] = row['p95'] <= MS_GATE and row['missed'] == 0; rows.append(row)
+        print(f"{n:18} p50 {row['p50']:5.1f} ms · p95 {row['p95']:5.1f} ms · max {row['max']:5.1f} ms · {len(got)}/{len(v)} shown  {'ok' if row['pass'] else 'OVER'}")
 (OUT / 'rows.json').write_text(json.dumps({'date':time.strftime('%Y-%m-%dT%H:%M:%S'), 'engine':'WebKit (WKWebView, probe)', 'pace':A.pace, 'moves':A.moves,
                                            'probeExit':r.returncode, 'rows':rows}, indent=1))
 print(f'rows → {OUT / "rows.json"}')

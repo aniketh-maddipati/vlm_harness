@@ -2,7 +2,8 @@ import XCTest
 @testable import Lumina
 
 /// Removing a followed shape from a still-camera clip, the maths (`SkimPlate`): the crop, the frames picked, the clean
-/// plate as the median of the frames where the shape is not, how much the camera moved, and when a removal is refused.
+/// plate as the median of the frames where the shape is not, how much the camera moved, when a removal is refused, and
+/// the fill for what no frame shows.
 final class SkimPlateTests: XCTestCase {
     typealias Box = LookMasks.Box
 
@@ -53,6 +54,45 @@ final class SkimPlateTests: XCTestCase {
         let p = try XCTUnwrap(SkimPlate.plate(frames: shots.map(\.0), masks: shots.map(\.1), width: w, height: h))
         XCTAssertEqual(p.unseen, 6.0 / 14.0, accuracy: 1e-9)
         XCTAssertNotNil(SkimPlate.refusal(shake: 0, unseen: p.unseen)?.range(of: "never seen"))
+    }
+
+    /// Stripes four pixels apart, the same in every row.
+    private func stripes(_ w: Int, _ h: Int) -> [UInt8] {
+        (0..<(w * h * 3)).map { UInt8(40 + (($0 / 3) % w % 4) * 50) }
+    }
+
+    func testWhatNoFrameShowsIsFilledFromAroundIt() {
+        let w = 64, h = 48, base = stripes(w, h)
+        var hole = [Bool](repeating: false, count: w * h), rgb = base
+        for y in 18..<30 { for x in 26..<38 { let i = y * w + x; hole[i] = true; rgb[i * 3] = 255; rgb[i * 3 + 1] = 0; rgb[i * 3 + 2] = 255 } }
+        XCTAssertTrue(SkimPlate.fill(rgb: &rgb, hole: hole, width: w, height: h))
+        let same = (0..<(w * h)).filter { hole[$0] && rgb[$0 * 3] == base[$0 * 3] && rgb[$0 * 3 + 1] == base[$0 * 3 + 1] && rgb[$0 * 3 + 2] == base[$0 * 3 + 2] }.count
+        XCTAssertGreaterThanOrEqual(same, 130, "the stripes go on through the hole (144 pixels)")
+        XCTAssertTrue((0..<(w * h)).allSatisfy { hole[$0] || rgb[$0 * 3] == base[$0 * 3] }, "nothing outside the hole changes")
+    }
+
+    func testNothingIsFilledFromAKeptShape() {
+        // Green on three sides of the hole and more of it elsewhere: left to itself the fill grows the green in.
+        let w = 80, h = 60
+        var scene = stripes(w, h), kept = [Bool](repeating: false, count: w * h), hole = kept
+        func green(_ xs: Range<Int>, _ ys: Range<Int>) { for y in ys { for x in xs { let i = y * w + x; scene[i * 3] = 20; scene[i * 3 + 1] = 230; scene[i * 3 + 2] = 20; kept[i] = true } } }
+        green(30..<50, 12..<20); green(30..<50, 32..<40); green(42..<50, 12..<40); green(60..<78, 4..<56)
+        for y in 20..<32 { for x in 30..<42 { hole[y * w + x] = true } }
+        func greens(_ p: [UInt8]) -> Int { (0..<(w * h)).filter { hole[$0] && Int(p[$0 * 3 + 1]) > Int(p[$0 * 3]) + 50 }.count }
+        var free = scene, keeping = scene
+        XCTAssertTrue(SkimPlate.fill(rgb: &free, hole: hole, width: w, height: h))
+        XCTAssertTrue(SkimPlate.fill(rgb: &keeping, hole: hole, avoid: kept, width: w, height: h))
+        XCTAssertGreaterThan(greens(free), 72, "without keeping it, the shape in front grows into the hole")
+        XCTAssertEqual(greens(keeping), 0, "kept: the scene behind grows in, never the shape in front")
+    }
+
+    func testAFillNeedsSomewhereToTakeFrom() {
+        let w = 16, h = 12, base = stripes(w, h)
+        var rgb = base
+        XCTAssertFalse(SkimPlate.fill(rgb: &rgb, hole: [Bool](repeating: true, count: w * h), width: w, height: h))
+        XCTAssertEqual(rgb, base, "left as it was")
+        XCTAssertTrue(SkimPlate.fill(rgb: &rgb, hole: [Bool](repeating: false, count: w * h), width: w, height: h), "no hole: nothing to do")
+        XCTAssertFalse(SkimPlate.fill(rgb: &rgb, hole: [true], width: w, height: h), "sizes must agree")
     }
 
     func testAMovingCameraIsRefused() throws {

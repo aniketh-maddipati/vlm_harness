@@ -1,5 +1,5 @@
-// Space in Skim, as the keep-sort wireframe has it: a tap opens the Viewer and a tap closes it; held, it plays the
-// clip while held (in the Viewer it stays open after; from the grid, letting go goes back). Headless Chromium over
+// Space in Skim: from the grid a tap opens the Viewer; held, it plays the clip while held and letting go goes back to the
+// grid. In the Viewer Space plays and pauses (2026-12-06, the owner's: as on YouTube); esc goes back. Headless Chromium over
 // ffmpeg clips. Bounded (LUMINA_WEB_LIMIT, 120 s).
 //
 //   node Tests/web/skim-space-browser.mjs        # needs ffmpeg and Playwright's Chromium
@@ -17,15 +17,12 @@ const playing = () => p.evaluate(() => { const v = document.querySelector('[data
 let fails = 0; const ok = (c, w) => { console.log((c ? 'ok    ' : 'FAIL  ') + w); if (!c) fails++; };
 await p.mouse.click(5, 450); await p.keyboard.press('Space'); await p.waitForTimeout(900);
 ok(await viewer(), 'tap Space opens the Viewer');
-await p.keyboard.press('Space'); await p.waitForTimeout(700);
-ok(!(await viewer()), 'tap Space again closes it');
-await p.keyboard.press('Space'); await p.waitForTimeout(1500);
-await p.keyboard.down('Space'); await p.waitForTimeout(900);
-ok(await playing(), 'hold Space in the Viewer plays');
-await p.keyboard.up('Space'); await p.waitForTimeout(400);
-ok(await viewer() && !(await playing()), 'let go: still in the Viewer, paused');
-await p.keyboard.press('Space'); await p.waitForTimeout(700);
-ok(!(await viewer()), 'tap closes');
+await p.waitForTimeout(800); await p.keyboard.press('Space'); await p.waitForTimeout(700);
+ok(await viewer() && await playing(), 'Space in the Viewer plays');
+await p.keyboard.press('Space'); await p.waitForTimeout(300);
+ok(await viewer() && !(await playing()), 'Space again pauses, still in the Viewer');
+await p.keyboard.press('Escape'); await p.waitForTimeout(700);
+ok(!(await viewer()), 'esc goes back to the grid');
 await p.keyboard.down('Space'); await p.waitForTimeout(2600);
 ok(await viewer() && await playing(), 'hold from the grid: Viewer, playing');
 await p.keyboard.up('Space'); await p.waitForTimeout(700);

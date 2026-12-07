@@ -91,9 +91,12 @@ const cs0 = await p.evaluate(() => window.__cs);
   for (let k = 0; k < 120 && !(await thumb()); k++) await p.waitForTimeout(250);
   ok(await thumb(), 'the clip\'s own thumbnail (' + W0.warm + ') has its picture before Exposure is dragged');
   // where the slider is now (the undos and the thumbnails' pictures move the panel), and what it says before the drag
-  const el = await p.$('[data-slider="ev"]'); await el.scrollIntoViewIfNeeded(); const r = await el.boundingBox(), y = r.y + r.height / 2, x = r.x + r.width * 0.5;
+  const el = await p.$('[data-slider="ev"]'); await el.scrollIntoViewIfNeeded(); const r = await el.boundingBox(); let y = r.y + r.height / 2, x = r.x + r.width * 0.5;
   const ev0 = await el.getAttribute('aria-valuetext');
-  const fB = await F(); ok(fB.look === 'as shot', 'Exposure is dragged from no look (' + fB.look + ')'); await p.mouse.move(x, y); await p.mouse.down(); for (let i = 1; i <= 4; i++) await p.mouse.move(x + i * 4, y); const fA = await F(); await p.waitForTimeout(300);
+  const fB = await F(); ok(fB.look === 'as shot', 'Exposure is dragged from no look (' + fB.look + ')'); await p.mouse.move(x, y);
+  // measured again under the pointer: a render the move brings (the top bar's "ready" line going) moves the panel
+  for (let i = 0; i < 4; i++) { await p.waitForTimeout(60); const q = await el.boundingBox(); const qx = q.x + q.width * 0.5, qy = q.y + q.height / 2; if (Math.abs(qy - y) < 1 && Math.abs(qx - x) < 1) break; x = qx; y = qy; await p.mouse.move(x, y); }
+  await p.mouse.down(); for (let i = 1; i <= 4; i++) await p.mouse.move(x + i * 4, y); const fA = await F(); await p.waitForTimeout(300);
   ok(!fA.under.some(q => /url\(/.test(q)), 'while the look canvas fades in, the picture under it carries no SVG filter either (' + fA.under.join(', ') + ')');
   const f0 = await F(); for (let i = 1; i <= 12; i++) { await p.mouse.move(x + 16 + i * 5, y); await p.waitForTimeout(20); } await p.waitForTimeout(200); const f1 = await F();
   const ev1 = await el.getAttribute('aria-valuetext'); ok(ev1 !== ev0, 'the drag moved Exposure (' + ev0 + ' → ' + ev1 + ')');
