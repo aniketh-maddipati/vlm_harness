@@ -83,7 +83,9 @@ test('a view is the Sort step’s alone; a phrase with marks and looks is one un
   assert.match(src, /if \(step\.k === 'ask'\) \{ \(back \? step\.parts\.slice\(\)\.reverse\(\) : step\.parts\)\.forEach\(x => this\.apply\(x, back\)\)/);
   assert.match(src, /tvs:\[\], askDone:null, hv:null, ready:true/, 'a shoot opens on the time grid');
   const bar = src.indexOf('data-lumina="ask-bar"'), kb = src.indexOf('<div data-lumina="keybar"'), lc = src.indexOf('<div data-lumina="look-controls"');
-  assert.ok(bar > lc && bar < kb, 'the pill rests in the header, not in the key bar the minimal page hides');
+  const dk = src.indexOf('<div data-lumina="dock" ');
+  assert.ok(bar > lc && bar < dk && dk < kb, 'the bar rests above the dock as Stills’ rests above its tray, not in the top bar and not in the key bar the minimal page hides');
+  assert.match(src, /<div data-lumina="crumb" aria-label="Where you are"[^>]*>(?:(?!look-controls).)*data-lumina="ask-crumb"/s, 'the view’s crumbs are beside the shoot, before the top bar’s controls');
 });
 
 test('copy: what the line says of itself names measures, none of the banned words', () => {
