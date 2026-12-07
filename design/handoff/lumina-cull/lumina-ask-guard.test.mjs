@@ -55,4 +55,12 @@ for(const [q,set,extra,max] of NAMED){ const c=run(q,extra), d=decided(c.plan), 
 
 { const P=A.parse('show me the five best for instagram from different places not all the tower',A.context(items)); ok(!P.st.unknown.includes('different')&&!P.st.unknown.includes('places')&&P.st.verb&&P.st.verb.k==='best'&&P.st.verb.n===5,'mine-39: "from different places" is no word for the image match; five best = best 5',[P.st.unknown,P.st.verb]); }
 
+// live-check 60b4f95c (live91)
+{ const it=items.map((o,i)=>({...o,seen:i<10})), c=A.chain('anything I missed?',it,A.context(it,{view:new Set(['p0','p1'])})), d=c.plan.ops.find(o=>o.op==='view');
+  ok(c.plan.ok&&d&&d.ids.length===20,'hard-10: "anything I missed?" after a view is the whole shoot\'s unseen (20), never narrowed to what shows',c.plan.report); }
+{ const it=items.map((o,i)=>({...o,tags:i<6?['tower']:['street']})), c=A.chain('not the blurry ones but keep the tower even if soft',it,A.context(it,{tags:['tower','street']})), d=c.plan.ops.find(o=>o.op==='view'), soft=it.filter(o=>o.sharp<0.55&&!(o.tags||[]).includes('tower')).map(o=>o.id);
+  ok(c.plan.ok&&d&&['p0','p1','p2','p3','p4','p5'].every(id=>d.ids.includes(id))&&!d.ids.some(id=>soft.includes(id)),'hard-8: not the blurry ones, and the tower even if soft (a label): both',[c.plan.report,d&&d.ids]); }
+{ const it=items.map((o,i)=>({...o,hi:i%3===0?'gone':'none',tags:i<6?['tower']:['street']})), c=A.chain('i want to see where the highlights are blown on the tower shots and put those last',it,A.context(it,{tags:['tower','street']}));
+  const b=c.plan.ops.find(o=>o.op==='bands'); ok(c.plan.ok&&c.plan.ops[0].ids.length===6&&b&&/blown/.test(b.bands[b.bands.length-1].name),'mine-37: the tower shots, the blown ones in the last band',[c.plan.report,b&&b.bands.map(x=>x.name)]); }
+
 console.log(bad?`\n${bad} FAILED`:'\nall ok'); process.exit(bad?1:0);
