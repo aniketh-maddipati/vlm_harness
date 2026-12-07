@@ -829,11 +829,12 @@ class Component extends DCLogic {
   // recipe and is neither an untouched Auto nor a scene's copy: the same looks `arrival` trusts; the nearest eight on each side, in the
   // shoot's order) each say where the finished look sits beyond Auto's recipe for that photo; LuminaCore.autoCarry weighs them, the
   // nearest most, and the result is added to this photo's recipe. Nothing is stored: it is read from the looks as they are, so
-  // changing or resetting an edit changes what the next Auto carries. A phone DNG's small nudge carries nothing.
+  // changing or resetting an edit changes what the next Auto carries. A phone DNG's small nudge carries nothing. A finished photo
+  // taken in other light counts as further away, one photo per stop of light value (`lv`, from the file's aperture, shutter and ISO).
   async autoBase(q){ try{ const rec=await this.autoRecipe(q); if(rec) return rec.look; const st=await this.stats(q); return st?this.autoOf(q,st):null; }catch(_){ return null; } }
   async carried(p,a){ const C=LuminaCore, P=this.data.P, i=P.indexOf(p), looks=this.state.looks, seen=new Set([this.key(p)]), near=[]; if(i<0||!a||!C.autoCarries(a)) return {look:a,n:0};
-    [-1,1].forEach(dir=>{ for(let j=i+dir, d=0; j>=0&&j<P.length&&d<8; j+=dir){ const q=P[j], k=this.key(q), L=looks[k], tg=this.state.tags[k]||''; if(seen.has(k)||tg==='auto'||tg.startsWith('scene:')||!C.autoCarries(L)) continue; seen.add(k); near.push({q,d:++d,look:L}); } });
-    if(!near.length) return {look:a,n:0}; const recs=await Promise.all(near.map(x=>this.autoBase(x.q))), cy=C.autoCarry(near.map((x,n)=>({d:x.d,look:x.look,rec:recs[n]}))), look=C.autoAdd(a,cy.off);
+    [-1,1].forEach(dir=>{ for(let j=i+dir, d=0; j>=0&&j<P.length&&d<8; j+=dir){ const q=P[j], k=this.key(q), L=looks[k], tg=this.state.tags[k]||''; if(seen.has(k)||tg==='auto'||tg.startsWith('scene:')||!C.autoCarries(L)) continue; seen.add(k); near.push({q,d:++d,look:L,light:p.lv!=null&&q.lv!=null?Math.abs(p.lv-q.lv):0}); } });
+    if(!near.length) return {look:a,n:0}; const recs=await Promise.all(near.map(x=>this.autoBase(x.q))), cy=C.autoCarry(near.map((x,n)=>({d:x.d,look:x.look,rec:recs[n],light:x.light}))), look=C.autoAdd(a,cy.off);
     C.AUTO_KEYS.forEach(k=>{ if(look[k]!=null) look[k]=this.clampV(k,look[k]); }); return {look,n:C.AUTO_KEYS.some(k=>look[k]!==a[k])?cy.n:0}; }
   carryT(cy){ return cy&&cy.n?' · follows '+cy.n+' edit'+(cy.n>1?'s':'')+' here':''; }
   // Hold A (owner, 2026-12-07): Auto's three, held as V's variations are. A tap is Auto as before: the press applies it at once, and on a

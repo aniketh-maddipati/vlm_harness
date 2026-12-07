@@ -29,16 +29,17 @@ export const VENDOR = {
 };
 
 // ——— synthetic ARWs
-export function tiff({ date, exp = [1, 250], fl = [50, 1], iso = 400, model = 'ILCE-7M4', orient = 1, jpeg, pad = 300_000 }) {
-  // IFD0: Make/Model, Orientation, JPEGInterchangeFormat(+Length), ExifIFD. Exif IFD: DateTimeOriginal, ExposureTime, FocalLength, ISO.
+export function tiff({ date, exp = [1, 250], fl = [50, 1], iso = 400, fnum = null, model = 'ILCE-7M4', orient = 1, jpeg, pad = 300_000 }) {
+  // IFD0: Make/Model, Orientation, JPEGInterchangeFormat(+Length), ExifIFD. Exif IFD: DateTimeOriginal, ExposureTime, FocalLength, ISO,
+  // and FNumber when `fnum` ([28, 10] = f/2.8) is given (the files written before it are byte for byte as they were).
   const buf = Buffer.alloc(Math.max(pad, 4096 + jpeg.length + 16));
   buf.write('II', 0); buf.writeUInt16LE(42, 2); buf.writeUInt32LE(8, 4);
-  const ifd0 = 8, n0 = 5, exif = ifd0 + 2 + n0 * 12 + 4, n1 = 4, data = exif + 2 + n1 * 12 + 4;
+  const ifd0 = 8, n0 = 5, exif = ifd0 + 2 + n0 * 12 + 4, n1 = fnum ? 5 : 4, data = exif + 2 + n1 * 12 + 4;
   let dp = data;
   const put = (s) => { const o = dp; buf.write(s + '\0', o, 'latin1'); dp += s.length + 1; if (dp % 2) dp++; return o; };
   const rat = ([a, b]) => { const o = dp; buf.writeUInt32LE(a, o); buf.writeUInt32LE(b, o + 4); dp += 8; return o; };
   const ent = (base, i, tag, type, cnt, val) => { const e = base + 2 + i * 12; buf.writeUInt16LE(tag, e); buf.writeUInt16LE(type, e + 2); buf.writeUInt32LE(cnt, e + 4); if (type === 3 && cnt === 1) buf.writeUInt16LE(val, e + 8); else buf.writeUInt32LE(val, e + 8); };
-  const mo = put(model), dto = put(date), eo = rat(exp), fo = rat(fl);
+  const mo = put(model), dto = put(date), eo = rat(exp), fo = rat(fl), no = fnum ? rat(fnum) : 0;
   const jo = 4096;
   buf.writeUInt16LE(n0, ifd0);
   ent(ifd0, 0, 0x0110, 2, model.length + 1, mo);
@@ -48,10 +49,12 @@ export function tiff({ date, exp = [1, 250], fl = [50, 1], iso = 400, model = 'I
   ent(ifd0, 4, 0x8769, 4, 1, exif);
   buf.writeUInt32LE(0, ifd0 + 2 + n0 * 12);
   buf.writeUInt16LE(n1, exif);
-  ent(exif, 0, 0x829A, 5, 1, eo);
-  ent(exif, 1, 0x8827, 3, 1, iso);
-  ent(exif, 2, 0x9003, 2, date.length + 1, dto);
-  ent(exif, 3, 0x920A, 5, 1, fo);
+  let e = 0;
+  ent(exif, e++, 0x829A, 5, 1, eo);
+  if (fnum) ent(exif, e++, 0x829D, 5, 1, no);
+  ent(exif, e++, 0x8827, 3, 1, iso);
+  ent(exif, e++, 0x9003, 2, date.length + 1, dto);
+  ent(exif, e++, 0x920A, 5, 1, fo);
   buf.writeUInt32LE(0, exif + 2 + n1 * 12);
   jpeg.copy(buf, jo);
   return buf;
@@ -73,14 +76,15 @@ export async function makeJpegs(browser, n) {
   return out.map(b => Buffer.from(b, 'base64'));
 }
 
-export function makeShoot(dir, jpegs, { others = [], sidecars = {} } = {}) {
+// `exif(i)`: more of tiff()'s fields for the i-th photo (exp, iso, fnum).
+export function makeShoot(dir, jpegs, { others = [], sidecars = {}, exif = null } = {}) {
   fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(path.join(dir, 'sub'), { recursive: true });
   // Two rows 20 minutes apart; a 5-frame burst in the first.
   const times = ['10:00:00', '10:00:01', '10:00:01', '10:00:02', '10:00:02', '10:03:00', '10:07:30', '10:30:00', '10:31:00', '10:33:10', '10:35:00', '10:36:40'];
   jpegs.slice(0, times.length).forEach((j, i) => {
     const name = (i >= 10 ? 'sub/' : '') + 'DSC0' + (1001 + i) + '.ARW';
-    fs.writeFileSync(path.join(dir, name), tiff({ date: '2026:09:01 ' + times[i], jpeg: j, orient: i === 6 ? 6 : 1 }));
+    fs.writeFileSync(path.join(dir, name), tiff({ date: '2026:09:01 ' + times[i], jpeg: j, orient: i === 6 ? 6 : 1, ...(exif ? exif(i) : {}) }));
   });
   for (const o of others) fs.writeFileSync(path.join(dir, o), 'x');
   for (const [n, t] of Object.entries(sidecars)) fs.writeFileSync(path.join(dir, n), t);
