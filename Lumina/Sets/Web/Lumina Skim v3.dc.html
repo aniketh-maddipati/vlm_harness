@@ -1457,7 +1457,7 @@ class Component extends DCLogic {
     for (const c of clips || []) {
       if (Math.abs(c._i - at) <= (near == null ? 12 : near) || !c.frames || (skip && skip(c))) continue;
       const have = c.frames.map((u, i) => u ? i : -1).filter(i => i >= 0); if (have.length < 2) continue;
-      const keep = have.includes(cover) ? cover : have.reduce((a, b) => Math.abs(b - cover) < Math.abs(a - cover) ? b : a); let any = false;
+      const cv = c._cam ? 0 : cover, keep = have.includes(cv) ? cv : have.reduce((a, b) => Math.abs(b - cv) < Math.abs(a - cv) ? b : a); let any = false;
       for (const i of have) if (i !== keep && c.frames[i].indexOf('blob:') === 0) { frames.push([c, i]); bytes += (c.frameSz && c.frameSz[i]) || 0; any = true; }
       if (any) n++;
     }
@@ -1508,10 +1508,10 @@ class Component extends DCLogic {
     if (this.covCleared) this.covCleared.delete(this.storeKey(d));
     let hits = 0;
     for (let a = 0; a < C.length; a += 60) {
-      const part = C.slice(a, a + 60), others = this.frameIdx().filter(i => i !== f), m = await this.covers.get(part.flatMap(c => { const k = Component.coverKey(c.name, c.t, c.bytes); return [k, ...others.map(i => k + '~' + i)]; }));
-      for (const c of part) { const r = m.get(Component.coverKey(c.name, c.t, c.bytes)); if (!r || r.ver !== ver || r.f !== f || !(r.cover || r.coverB64) || c.frames[f]) continue;
+      const part = C.slice(a, a + 60), m = await this.covers.get(part.flatMap(c => { const k = Component.coverKey(c.name, c.t, c.bytes), cf = this.coverIdx(c); return [k, ...this.frameIdx().filter(i => i !== cf).map(i => k + '~' + i)]; }));
+      for (const c of part) { const cf = this.coverIdx(c), others = this.frameIdx().filter(i => i !== cf), r = m.get(Component.coverKey(c.name, c.t, c.bytes)); if (!r || r.ver !== ver || r.f !== cf || !(r.cover || r.coverB64) || c.frames[cf]) continue;
         let cover = r.cover; try { if (!cover) cover = Component.HostCovers.fromB64(r.coverB64); } catch (x) { continue; }
-        c.dur = r.dur; c.w = r.w; c.h = r.h; c.short = !!r.short; c.col = r.col; c._px = {[f]:r.px}; c.facts = r.facts; c.first = !!r.first; c._saved = true; this.setFrame(c, f, cover); hits++;
+        c.dur = r.dur; c.w = r.w; c.h = r.h; c.short = !!r.short; c.col = r.col; c._px = {[cf]:r.px}; c.facts = r.facts; c.first = !!r.first; c._saved = true; this.setFrame(c, cf, cover); hits++;
         // the rest of its strip, as far as it was filled in: nothing of it is read again (I056)
         for (const i of others) { const s = m.get(Component.coverKey(c.name, c.t, c.bytes) + '~' + i); if (!s || s.ver !== ver || s.f !== i || !(s.cover || s.coverB64) || c.frames[i]) continue;
           let b = s.cover; try { if (!b) b = Component.HostCovers.fromB64(s.coverB64); } catch (x) { continue; }
@@ -1524,12 +1524,12 @@ class Component extends DCLogic {
   // coverNote: a clip read in the first pass is saved with the next batch (every 1.5 s), off the reading's path.
   coverNote(c) {
     if (!this.d || this.d.__mock || this.d.__sample || c._mock || this.covers.off || this.covers.full || (this.covCleared && this.covCleared.has(this.storeKey(this.d)))) return;
-    if (c._saved && !this.frameIdx().some(i => i !== this.firstIdx() && c.frames[i] && !(c._strip && c._strip[i]))) return;
+    if (c._saved && !this.frameIdx().some(i => i !== this.coverIdx(c) && c.frames[i] && !(c._strip && c._strip[i]))) return;
     (this.covQ || (this.covQ = new Map())).set(c, {k:this.storeKey(this.d), name:this.d.shoot.name, n:this.d.clips.length}); if (!this.covT) this.covT = setTimeout(() => this.coverFlush(), 1500);
   }
   async coverFlush() {
-    this.covT = null; const q = [...(this.covQ || new Map())], f = this.firstIdx(), ver = this.coverVer(), by = new Map(); this.covQ = new Map(); if (!q.length) return;
-    for (const [c, sh] of q) { const u = c.frames[f]; if (!u || !c.facts || c.facts.state === 'pending' || !c._px || !c._px[f]) continue;
+    this.covT = null; const q = [...(this.covQ || new Map())], ver = this.coverVer(), by = new Map(); this.covQ = new Map(); if (!q.length) return;
+    for (const [c, sh] of q) { const f = this.coverIdx(c), u = c.frames[f]; if (!u || !c.facts || c.facts.state === 'pending' || !c._px || !c._px[f]) continue;
       const k = Component.coverKey(c.name, c.t, c.bytes), g = by.get(sh.k) || {sh, recs:[]}; by.set(sh.k, g);
       if (!c._saved) try { const cover = await (await fetch(u)).blob(); g.recs.push({k, shoot:sh.k, ver, f, cover, dur:c.dur, w:c.w, h:c.h, short:!!c.short, col:c.col, px:c._px[f], facts:c.facts, first:!!c.first}); c._saved = true; } catch (x) {}
       // the strip's other frames, each once (strip: the Storage line counts clips, not these)
@@ -1634,7 +1634,7 @@ class Component extends DCLogic {
   setMp(k, v) { this.mp = {...this.mp, [k]:v}; try { localStorage.setItem('lumina-skimprefs:mem', JSON.stringify(this.mp)); } catch (x) {} if (k === 'budget') this.enforce(); this.setState(s => ({tick:(s.tick || 0) + 1})); }
   frameIdx() { const n = this.mp.per || 8; return n >= 8 ? [0, 1, 2, 3, 4, 5, 6, 7] : Array.from({length:n}, (_, k) => Math.floor((k + 0.5) * 8 / n)); }
   setFrame(c, i, blob) { c.frameSz = c.frameSz || []; const old = c.frames[i]; if (old && old.indexOf('blob:') === 0) URL.revokeObjectURL(old); c.frames[i] = blob ? URL.createObjectURL(blob) : null; c.frameSz[i] = blob ? blob.size : 0; c.thin = false; this.lastProg = Date.now();
-    this.thumbs.forget(c.id, i); if (blob && i === this.firstIdx()) this.thumbs.ensure(c.id, i, 'g', blob, true); }
+    this.thumbs.forget(c.id, i); if (blob && i === this.coverIdx(c)) this.thumbs.ensure(c.id, i, 'g', blob, true); }
   // Over the budget: clips far from the one you are on give up their frames, cut ones first and selected ones last
   // (tierOf), the farthest first within each; all but one frame first, then that one.
   // The 24 clips around you are never touched. Their measures stay; frames come back when you get near them.
@@ -1647,7 +1647,7 @@ class Component extends DCLogic {
     for (const pass of [1, 0]) for (const c of far) {
       if (tot <= goal) break;
       const have = c.frames.map((u, i) => u ? i : -1).filter(i => i >= 0); if (have.length <= pass) continue;
-      const keep = pass ? have.reduce((a, b) => Math.abs(b - 3.5) < Math.abs(a - 3.5) ? b : a) : -1;
+      const mid = c._cam ? 0 : 3.5, keep = pass ? have.reduce((a, b) => Math.abs(b - mid) < Math.abs(a - mid) ? b : a) : -1;
       have.forEach(i => { if (i === keep) return; tot -= (c.frameSz && c.frameSz[i]) || 0; URL.revokeObjectURL(c.frames[i]); c.frames[i] = null; if (c.frameSz) c.frameSz[i] = 0; this.thumbs.forget(c.id, i); });
       c.thin = true; this.dropped = (this.dropped || 0) + 1;
     }
@@ -1726,7 +1726,7 @@ class Component extends DCLogic {
       arrange:a => this.tvArrange(a || {}), reset:() => this.tvBack(true), current:() => this.tvCurrent(),
       back:() => this.state.step === 'skim' ? this.tvBack(false) : this.skBack(false), home:() => this.state.step === 'skim' ? this.tvBack(true) : this.skBack(true),
       state:() => { const s = this.skState(); if (this.state.step !== 'skim') return s; const v = this.tvCurrent(); return {...s, view:v || {kind:'time'}, depth:(this.state.tvs || []).length}; }};
-    window.luminaSkimDebug = (what, n) => { if (what === 'story') { const c = this.byId && this.byId[this.state.cur]; if (c && n && 'story' in n) c.story = n.story; if (c && n && 'heat' in n) c.heat = n.heat; if (n) this.sbPaint(); const hp = c && this.heatOf(c); return {on:!!(c && Component.storyOk(c.story)), peek:this.sbPvK || null, heat:hp ? hp.sig : null}; } if (what === 'viewer') return {cur:this.state.cur, lv:this.state.lv, playing:!!this.playing, rate:this.vRate || 1, vol:this.vVol ?? 1, mute:!this.hearOn(), gain:this.vGain ?? null, barHid:!!this.state.barHid, tmLeft:!!this.tmLeft, fx:this.state.fx, at:{...(this.atT || {})}}; if (what === 'track') return this.trDebug(); if (what === 'ask') return {ms:this.tlMs == null ? null : this.tlMs, prev:!!this.tlPrev, say:this.rlAskSay || ''}; if (what === 'band') { const cv = this.rlCv, r = cv && cv.getBoundingClientRect(); const mu = this.rlMu, zs = (this.rlZms || []).slice().sort((a, b) => a - b); return {ov:this.rlOv || 0, tx:this.rlOvTx || 0, gliding:!!this.rlGlide, t0:this.rlT0v || 0, z:this.rlZ || 1, zp95:zs.length ? zs[Math.min(zs.length - 1, Math.floor(zs.length * 0.95))] : null, zn:zs.length, lay:this.rlLay, lane:this.rlLane || 0, L:this.rlSpanL, song:mu ? mu.name : null, bars:mu && mu.beats ? mu.beats.filter((_, i) => i % 4 === 0).map(b => b - (mu.off || 0)).filter(b => b > 0) : [], box:r ? {x:r.left, y:r.top, w:r.width, h:r.height} : null, t:this.rlT || 0, S:(this.rlS || []).map(s => ({id:s.id, a:s.a, b:s.b, at:s.at, len:s.len}))}; } if (what === 'edit') { const a = (this.edMs || []).slice().sort((x, y) => x - y); return {n:a.length, p95:a.length ? a[Math.min(a.length - 1, Math.floor(a.length * 0.95))] : null, max:a.length ? a[a.length - 1] : null, live:!!this.edLive, drag:this.edDrag ? this.edDrag.g : null}; } if (what === 'cut') { this.stmtLoad(); const K = id => this.byId[id] ? this.clipKey(this.byId[id]) : null; return {cur:this.rlLane || 0, lanes:Component.cutOut(this.cutV, K), text:this.stmtText()}; } if (what === 'rangesSet' && n && typeof n === 'object') { this.rangesPut({...n}); return true; } if (what === 'ranges') return this.ranges(); if (what === 'usable') return this.d && this.d.clips ? this.d.clips.map(c => ({id:c.id, name:c.name, dur:c.dur, ...(Component.usable(c) || {in:null, out:null, why:'not measured', kind:null})})) : null; if (what === 'marks') return {...this.state.marks}; if (what === 'takes') return {...this.takesNow(), accidental:this.accidentalIds().map(id => ({id, name:(this.byId[id] || {}).name, why:Component.accidental(this.byId[id])}))}; if (what === 'facts') return this.d && this.d.clips ? this.d.clips.map(c => ({id:c.id, name:c.name, t:c.t, dur:c.dur, fps:c.fps, w:c.w, h:c.h, bytes:c.bytes, col:c.col || null, facts:c.facts || null, px:c._px || null, gap:this.gapBy ? this.gapBy[c.id] : null})) : null; if (what === 'shake') return this.d && this.d.clips ? this.d.clips.map(c => ({name:c.name, motion:(c.facts || {}).motion || null, shake:(c.facts || {}).shake || null})) : null; if (what === 'series') return this.readSeries(this.d && this.d.clips ? this.d.clips[n | 0] : null).then(S => S && S.state === 'ready' ? {...S, samples:Component.serSamples(S)} : S); if (what === 'panel') this.setState({dbg:true, memOn:true}); else if (what === 'off') this.setState({dbg:false, memOn:false}); else if (what === 'colour') this.colourCheck(); else if (what === 'heat') { this.simHeat = Math.max(0, Math.min(3, n | 0)); this.setState(s => ({tick:(s.tick || 0) + 1})); } else if (what === 'memory') { this.simMem = Math.max(0, Math.min(2, n | 0)); this.shed(this.simMem); this.setState(s => ({tick:(s.tick || 0) + 1})); } return {thumbs:this.thumbs.stats(), clips:this.d ? this.d.clips.length : 0, withCover:this.d ? this.d.clips.filter(c => c.frames && c.frames[this.firstIdx()]).length : 0}; };
+    window.luminaSkimDebug = (what, n) => { if (what === 'story') { const c = this.byId && this.byId[this.state.cur]; if (c && n && 'story' in n) c.story = n.story; if (c && n && 'heat' in n) c.heat = n.heat; if (n) this.sbPaint(); const hp = c && this.heatOf(c); return {on:!!(c && Component.storyOk(c.story)), peek:this.sbPvK || null, heat:hp ? hp.sig : null}; } if (what === 'viewer') return {cur:this.state.cur, lv:this.state.lv, playing:!!this.playing, rate:this.vRate || 1, vol:this.vVol ?? 1, mute:!this.hearOn(), gain:this.vGain ?? null, barHid:!!this.state.barHid, tmLeft:!!this.tmLeft, fx:this.state.fx, at:{...(this.atT || {})}}; if (what === 'track') return this.trDebug(); if (what === 'ask') return {ms:this.tlMs == null ? null : this.tlMs, prev:!!this.tlPrev, say:this.rlAskSay || ''}; if (what === 'band') { const cv = this.rlCv, r = cv && cv.getBoundingClientRect(); const mu = this.rlMu, zs = (this.rlZms || []).slice().sort((a, b) => a - b); return {ov:this.rlOv || 0, tx:this.rlOvTx || 0, gliding:!!this.rlGlide, t0:this.rlT0v || 0, z:this.rlZ || 1, zp95:zs.length ? zs[Math.min(zs.length - 1, Math.floor(zs.length * 0.95))] : null, zn:zs.length, lay:this.rlLay, lane:this.rlLane || 0, L:this.rlSpanL, song:mu ? mu.name : null, bars:mu && mu.beats ? mu.beats.filter((_, i) => i % 4 === 0).map(b => b - (mu.off || 0)).filter(b => b > 0) : [], box:r ? {x:r.left, y:r.top, w:r.width, h:r.height} : null, t:this.rlT || 0, S:(this.rlS || []).map(s => ({id:s.id, a:s.a, b:s.b, at:s.at, len:s.len}))}; } if (what === 'edit') { const a = (this.edMs || []).slice().sort((x, y) => x - y); return {n:a.length, p95:a.length ? a[Math.min(a.length - 1, Math.floor(a.length * 0.95))] : null, max:a.length ? a[a.length - 1] : null, live:!!this.edLive, drag:this.edDrag ? this.edDrag.g : null}; } if (what === 'cut') { this.stmtLoad(); const K = id => this.byId[id] ? this.clipKey(this.byId[id]) : null; return {cur:this.rlLane || 0, lanes:Component.cutOut(this.cutV, K), text:this.stmtText()}; } if (what === 'rangesSet' && n && typeof n === 'object') { this.rangesPut({...n}); return true; } if (what === 'ranges') return this.ranges(); if (what === 'usable') return this.d && this.d.clips ? this.d.clips.map(c => ({id:c.id, name:c.name, dur:c.dur, ...(Component.usable(c) || {in:null, out:null, why:'not measured', kind:null})})) : null; if (what === 'marks') return {...this.state.marks}; if (what === 'takes') return {...this.takesNow(), accidental:this.accidentalIds().map(id => ({id, name:(this.byId[id] || {}).name, why:Component.accidental(this.byId[id])}))}; if (what === 'facts') return this.d && this.d.clips ? this.d.clips.map(c => ({id:c.id, name:c.name, t:c.t, dur:c.dur, fps:c.fps, w:c.w, h:c.h, bytes:c.bytes, col:c.col || null, facts:c.facts || null, px:c._px || null, gap:this.gapBy ? this.gapBy[c.id] : null})) : null; if (what === 'shake') return this.d && this.d.clips ? this.d.clips.map(c => ({name:c.name, motion:(c.facts || {}).motion || null, shake:(c.facts || {}).shake || null})) : null; if (what === 'series') return this.readSeries(this.d && this.d.clips ? this.d.clips[n | 0] : null).then(S => S && S.state === 'ready' ? {...S, samples:Component.serSamples(S)} : S); if (what === 'panel') this.setState({dbg:true, memOn:true}); else if (what === 'off') this.setState({dbg:false, memOn:false}); else if (what === 'colour') this.colourCheck(); else if (what === 'heat') { this.simHeat = Math.max(0, Math.min(3, n | 0)); this.setState(s => ({tick:(s.tick || 0) + 1})); } else if (what === 'memory') { this.simMem = Math.max(0, Math.min(2, n | 0)); this.shed(this.simMem); this.setState(s => ({tick:(s.tick || 0) + 1})); } return {thumbs:this.thumbs.stats(), clips:this.d ? this.d.clips.length : 0, withCover:this.d ? this.d.clips.filter(c => c.frames && c.frames[this.coverIdx(c)]).length : 0, camCovers:this.d ? this.d.clips.filter(c => c._cam).length : 0}; };
     this._rs = () => { clearTimeout(this.rsT); this.rsT = setTimeout(() => this.setState({vw:this.vwNow(this.state.phone), vh:window.innerHeight}), 80); }; window.addEventListener('resize', this._rs);
     if (this.phoneSaved()) this.setPhone(true, false);
     // S-Log3 / S-Gamut3.Cine → Rec.709: the curve per channel, then the gamut, fitted to the full transform in display space.
@@ -5274,7 +5274,7 @@ class Component extends DCLogic {
       const base = {i:g.i, n, first:c0.id, pcid:c0.id, x:it.x, y:it.y, w:it.w, fold:!one, one, why:one ? '' : g.why || '', bg:anySel ? 'rgba(255,210,122,0.07)' : hl ? 'rgba(255,210,122,0.06)' : 'transparent', out:isCur ? (hl ? '2.5px solid #FFE9BD' : '1.5px solid rgba(239,236,230,0.65)') : hl ? '2px solid rgba(255,210,122,0.9)' : 'none', hl:hl ? '1' : '0', ghost:!!gm, ghostT:this.W(gm), ghostC:gm ? MK[gm] : '#B8B3AB',
         cell:'', durOn:false, dots:[], dotsOn:false, barOn:false, rgOn:false, segs:[], cnt:[], cntT:'', note:'', noteT:'', noteC:'#9A958D', chips:[], chipNone:'', state:'', stateC:'#9A958D', badgeOn:false, badge:'', markOn:false, mark:'', markC:'', thumb:Component.PH, flt:'none', phName:nm(c0), skOn:false, sk:[], l2:true, l3:false, tH:'24px', rightC:'#9A958D', nmOn:false, gamOn:false, gam:'', gamR:'5px', gamRing:'transparent', aria:nm(c0) + ' · ' + this.hm(c0.t) + (one ? '' : ' · ' + this.plural(n, 'clip'))};
       if (one) {
-        const m = st.marks[c0.id] || null, ch = this.chips(c0), t = this.tone(c0, skI != null ? skI : fi), pc0 = compact && this.profChip(c0);   // compact tiles have no chip row: the profile goes on the line
+        const m = st.marks[c0.id] || null, ch = this.chips(c0), t = this.tone(c0, skI != null ? skI : this.coverIdx(c0)), pc0 = compact && this.profChip(c0);   // compact tiles have no chip row: the profile goes on the line
         const pg = Component.bare && this.prof(c0), gam = pg ? (pg.g === 'none' ? '709' : /log/i.test(pg.g) ? 'Log' : pg.g) : '', dur = c0.dur ? this.fmtDur(c0.dur) : '—';
         return {...base, aria:nm(c0) + ' · ' + this.hm(c0.t) + ' · ' + dur + (gam ? ' · ' + gam : '') + (m ? ' · ' + this.W(m) : ''), nmOn:!!Component.bare, gamOn:!!gam, gam, gamR:(14 + dur.length * 6.5).toFixed(0) + 'px', gamRing:gam === 'Log' ? 'rgba(239,236,230,0.7)' : 'transparent', thumb:t.bg, flt:t.flt, cell:dur, durOn:!compact || zl === 2 || !!Component.bare, phOn:this.waiting(c0), phSub:this.phSub(c0), title:nm(c0), tFont:'inherit', tSize:compact ? '12px' : '13px', tH:compact ? '18px' : '24px',
           right:zl === 1 ? (m ? this.W(m) : '') : this.hm(c0.t), rightC:zl === 1 && m ? MK[m] : '#9A958D', l2:zl !== 1, l3:!compact,
@@ -5286,7 +5286,7 @@ class Component extends DCLogic {
           state:m ? this.W(m) : '', stateC:m ? MK[m] : '#9A958D', ...this.evChip([c0])};
       }
       // a scene tile: skimming shows its clips one by one; else the first clip that has a frame
-      const sc0 = skI != null ? g.clips[Math.min(n - 1, skI)] : null, cvc = sc0 || g.clips.find(c => c.frames && c.frames.some(Boolean)) || c0, t0 = this.tone(cvc, fi, false, sc0 ? undefined : this.gSlot[g.i] || (this.gSlot[g.i] = {}));
+      const sc0 = skI != null ? g.clips[Math.min(n - 1, skI)] : null, cvc = sc0 || g.clips.find(c => c.frames && c.frames.some(Boolean)) || c0, t0 = this.tone(cvc, this.coverIdx(cvc), false, sc0 ? undefined : this.gSlot[g.i] || (this.gSlot[g.i] = {}));
       const S = Component.foldSum(g.clips.map(c => { const x = this.cvNotes(c); return {id:c.id, dur:c.dur, bytes:c.bytes, notes:x.notes, pending:x.pending}; }), st.marks);
       const allM = ['keep', 'maybe', 'cut'].find(m => S[m] === n) || null, few = n <= dotMax, cnt = cnt4(S);
       const words = Component.NOTE.filter(w => S.notes[w]).concat(Object.keys(S.notes).filter(w => !Component.NOTE.includes(w))).map(w => S.notes[w] + ' ' + w);
@@ -6584,7 +6584,7 @@ class Component extends DCLogic {
       vals.sliderOn = C.length > 1; vals.gapMax = gs.length; vals.nCut = st.nCutUi != null ? st.nCutUi : st.nCut; vals.gapChange = this.gapChange;
       vals.gapLine = st.nCutUi != null ? this.plural(Math.min(C.length, st.nCutUi + 1), 'scene') : this.plural(G.length, 'scene') + (st.cuts ? ' · breaks moved by you' : '');
       vals.chs = G.map(g => {
-        const cvc = g.clips.find(c => c.frames && c.frames.some(Boolean)) || g.clips[0], t0 = this.tone(cvc, this.firstIdx(), false, (this.gSlot || (this.gSlot = []))[g.i] || (this.gSlot[g.i] = {})), dn = {keep:0, maybe:0, cut:0};
+        const cvc = g.clips.find(c => c.frames && c.frames.some(Boolean)) || g.clips[0], t0 = this.tone(cvc, this.coverIdx(cvc), false, (this.gSlot || (this.gSlot = []))[g.i] || (this.gSlot[g.i] = {})), dn = {keep:0, maybe:0, cut:0};
         g.clips.forEach(c => { const m = st.marks[c.id]; if (m) dn[m]++; });
         const anySel = g.vis.some(c => selSet.has(c.id)), isCur = st.gi === g.i;
         const gm = st.held ? (st.sel.length ? (anySel ? st.held : null) : (isCur ? st.held : null)) : null;
@@ -6667,7 +6667,7 @@ class Component extends DCLogic {
         ph:(sf * 100).toFixed(2) + '%', tc:c.name.replace(/\.\w+$/, '') + ' · ' + this.tc(secAt) + ' of ' + this.tc(c.dur), fl:'frame ' + (fi + 1) + ' of 8', facts,
         chips:this.chipRow(c, ch, null, 3).chips,
         olAvail:!!this.olApi(), olOn:!!st.ol, olBg:st.ol ? 'rgba(255,210,122,0.22)' : 'transparent', olFg:st.ol ? '#FFD27A' : '#EFECE6'};
-      { const i = this.flat.indexOf(c.id), P = this.flat[i - 1], N = this.flat[i + 1], nb = (id, col, arrow) => { const cc = this.byId[id], mm = st.marks[id], t0 = this.tone(cc, this.firstIdx()), nm = cc.name.replace(/\.\w+$/, '');
+      { const i = this.flat.indexOf(c.id), P = this.flat[i - 1], N = this.flat[i + 1], nb = (id, col, arrow) => { const cc = this.byId[id], mm = st.marks[id], t0 = this.tone(cc, this.coverIdx(cc)), nm = cc.name.replace(/\.\w+$/, '');
           return {id, col, op:mm === 'cut' ? 0.55 : 1, bg:t0.bg, flt:t0.flt, edge:mm ? 'inset 0 0 0 3px ' + MK[mm] : 'inset 0 0 0 1px rgba(239,236,230,0.12)', say:arrow + ' ' + nm + (mm ? ' · ' + this.W(mm) : ''), tip:nm + ' · ' + arrow}; };
         vals.nbrs = [P && nb(P, '1', '←'), N && nb(N, '2', '→')].filter(Boolean); vals.nbOn = st.vw > 640 && vals.nbrs.length > 0; }
       vals.lk = this.lkVals(c); Object.assign(vals, this.gsGeo());
@@ -6898,11 +6898,11 @@ class Component extends DCLogic {
       const sh = cutL.slice(-3), ns = sh.length;
       out.pileOn = true; out.pileW = out.dockW; out.pileIn = out.dockW - 8 - 12; out.pileN = cutL.length + ' cut';
       out.pileWord = st.cutsOpen ? 'fold' : 'unfurl'; out.pileTip = (st.cutsOpen ? 'Hide the cut clips' : 'Show the cut clips') + ' · ⇧C';
-      out.pile = sh.map((c, k) => { const t = this.tone(c, this.firstIdx(), false, slot[c.id] || (slot[c.id] = {})); return {t:k * 4, b:(ns - 1 - k) * 4, r:(ns - 1 - k) * 6, pic:t.bg, flt:t.flt}; });
+      out.pile = sh.map((c, k) => { const t = this.tone(c, this.coverIdx(c), false, slot[c.id] || (slot[c.id] = {})); return {t:k * 4, b:(ns - 1 - k) * 4, r:(ns - 1 - k) * 6, pic:t.bg, flt:t.flt}; });
     }
     out.dockLine = foc ? 'rgba(255,210,122,0.5)' : 'rgba(239,236,230,0.08)'; out.dockHeadC = foc ? '#FFD27A' : L.length ? '#EFECE6' : '#9A958D';
     out.dock = L.map(x => {
-      const c = this.byId[x.id], t = this.tone(c, this.firstIdx(), false, slot[x.id] || (slot[x.id] = {})), isF = foc === x.id, isC = st.cur === x.id;
+      const c = this.byId[x.id], t = this.tone(c, this.coverIdx(c), false, slot[x.id] || (slot[x.id] = {})), isF = foc === x.id, isC = st.cur === x.id;
       const mc = MK[x.m] || MK.keep, ci = x.m === 'cut' ? L.length - 1 - L.indexOf(x) : 0;
       return {id:x.id, ml:x.brk ? 18 : 0, ring:'inset 0 0 0 3px ' + mc + ', inset 0 0 16px ' + mc + '66', mk:this.W(x.m), mc, op:x.m === 'cut' ? 0.82 : 1, anim:x.m === 'cut' ? 'cutIn var(--t3) var(--ease) ' + Math.min(120, ci * 20) + 'ms both' : 'none', pic:t.bg, flt:t.flt, phOn:this.waiting(c), name:nm(c), nameC:isF || isC ? '#EFECE6' : '#B8B3AB', sub:x.m === 'keep' && c.dur && this.rngOf(c).length ? this.fmtDur(Math.max(1, filmOf(c))) + ' of ' + this.fmtDur(c.dur) : [c.t ? this.hm(c.t) : '', c.dur ? this.fmtDur(c.dur) : ''].filter(Boolean).join(' · '),
         out:isF ? '2px solid #FFD27A' : isC ? '1.5px solid rgba(239,236,230,0.65)' : 'none', bg:isF ? 'rgba(255,210,122,0.07)' : 'transparent', tip:nm(c) + (st.lv === 2 && isC ? ' · double-click to go back to the clips' : ' · double-click to view large')};
@@ -7782,7 +7782,7 @@ class Component extends DCLogic {
     v.wsPeekOn = !!pr; if (!pr) return;
     const H = this.wsTreeH || 480, CH = pcp ? 194 : 58; v.wsPeekY = Math.round(Math.max(0, Math.min(H - CH, (pk.y + pk.h / 2) / T * H - CH / 2))) + 'px';
     v.wsPeekPic = !!pcp; v.wsPeekName = pr.name;
-    if (pcp) { const t = this.tone ? this.tone(pcp, fi) : {bg:'transparent', flt:'none'}, m = st.marks[pcp.id];
+    if (pcp) { const t = this.tone ? this.tone(pcp, this.coverIdx ? this.coverIdx(pcp) : fi) : {bg:'transparent', flt:'none'}, m = st.marks[pcp.id];
       v.wsPeekBg = t.bg; v.wsPeekFlt = t.flt; v.wsPeekRing = m ? '2px ' + MK[m] : '0 transparent'; v.wsPeekC = m ? MK[m] : '#6E6A64'; v.wsPeekMk = m ? this.W(m) : 'undecided';
       v.wsPeekSub = [String(pr.path || '').split('/').filter(Boolean).slice(-2, -1)[0] || '', pcp.dur ? this.fmtDur(pcp.dur) : '', pr.bytes ? this.fmtB(pr.bytes) : ''].filter(Boolean).join(' · ');
     } else { const u = cm.under[pr.path];
@@ -7867,7 +7867,7 @@ class Component extends DCLogic {
     const mkFor = r => { if (r.note) return []; if (r.file) { const c = r.ghost ? this.byId[r.ghost] : cm.byPath[r.path]; if (!c) return []; const m = st.marks[c.id]; return [{t:m ? this.W(m) : 'undecided', c:m ? MK[m] : '#6E6A64'}]; }
       if (r.made) return []; const u = cm.under[r.path]; if (!u) return []; return ['keep', 'maybe', 'cut'].filter(m => u[m]).map(m => ({t:String(u[m]), c:MK[m]})).concat(u.und && !u.keep && !u.maybe && !u.cut ? [{t:u.und + ' clips', c:'#9A958D'}] : []); };
     v.wsRows = rows.map(r => { const sel = !!w.pick[r.key] || (r.key === w.sel && !Object.keys(w.pick).length), hot = r.key === w.hot, ok = Component.wsCanSave(r), open = !!w.open[r.key] || !!r.made, c = r.file ? (r.ghost ? this.byId[r.ghost] : cm.byPath[r.path]) : null, m = c ? st.marks[c.id] : null;
-      const t = c && this.tone ? this.tone(c, fi) : null, dragOk = !!(sel && c && !r.ghost), gone = !!(r.file && away[r.path]);
+      const t = c && this.tone ? this.tone(c, this.coverIdx ? this.coverIdx(c) : fi) : null, dragOk = !!(sel && c && !r.ghost), gone = !!(r.file && away[r.path]);
       return {hd:r.hd || '', hdD:r.hd ? 'block' : 'none', loading:String(!!(r.note && r.name === 'Reading…')), key:r.key, path:r.path || '', kind:r.note ? 'note' : r.file ? (c ? 'clip' : 'file') : 'folder', level:String((r.depth || 0) + 1), name:r.name, sub:subFor(r), tags:r.note ? [] : tagFor(r), mk:mkFor(r), mkC:'#9A958D',
         open:r.note || r.file || !(r.dirs || (r.drive && !r.granted)) ? undefined : String(open), sel:String(sel), drag:dragOk ? 'true' : 'false',
         tip:r.note ? '' : r.virt ? (r.file ? r.name : 'The folder this shoot was opened from') : r.card ? 'A camera card: Skim never writes on it.' : !r.granted ? 'No access yet: click to give Lumina access to it.' : this.tilde(r.path),
@@ -8138,7 +8138,7 @@ class Component extends DCLogic {
       }
       if (cap && vids.length > cap) { vids = vids.map(f => [rel(f), f]).sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0).slice(0, cap).map(x => x[1]); }
     }
-    const photos = files.filter(f => /\.(arw|dng|cr3|cr2|nef|raf|orf|rw2|jpe?g|heic)$/i.test(f.name)).length;
+    const photos = files.filter(f => /\.(arw|dng|cr3|cr2|nef|raf|orf|rw2|jpe?g|heic)$/i.test(f.name) && !Component.isCamThumb(f, rel)).length;
     if (!vids.length) { if (!this.state.resume) this.kept = null; this.keepAt = 'done'; this.setState({impMsg:walked ? 'No clips in the first ' + walked.files.toLocaleString('en-US') + ' files. Pick the folder the clips are in.' : photos ? photos + ' photos and no clips in that folder. Photos open in Lumina\u2019s Sort.' : 'No clips in that folder.'}); return; }
     if (pre) this.picked = pre.picked; else { this.picked = !!this.pickNext; this.pickNext = false; }
     const xml = {}; files.filter(f => /\.xml$/i.test(f.name)).forEach(f => { xml[f.name.replace(/M\d\d\.xml$/i, '').replace(/\.xml$/i, '').toUpperCase()] = f; });
@@ -8160,9 +8160,9 @@ class Component extends DCLogic {
       if (!this.kept) { const lives = Component.liveSet(files, rel), items = vids.map((f, i) => ({i, name:f.name, path:rel(f), t:metas[i].t || this.iso(f.lastModified), bytes:f.size, live:/\.mov$/i.test(f.name) && lives.has(rel(f).replace(/\.\w+$/, '').toUpperCase())}));
         if (this.mixAsk(items, sel => again(sel.map(x => vids[x.i]), sel.map(x => metas[x.i])))) return; }
     }
-    const tM = performance.now(), from = {file:0, sidecar:0, none:0};
+    const tM = performance.now(), from = {file:0, sidecar:0, none:0}, thm = Component.camThumbs(files, rel);
     const clips = vids.map((f, i) => { const m = metas[i]; from[m.prof.source] = (from[m.prof.source] || 0) + 1;
-      return this.clipOf(f, m, 'F' + String(i + 1).padStart(4, '0'), rel(f)); });
+      return this.camThumbOf(this.clipOf(f, m, 'F' + String(i + 1).padStart(4, '0'), rel(f)), m, thm); });
     clips.sort((a, b) => a.t < b.t ? -1 : a.t > b.t ? 1 : 0);
     const rates = {}; clips.forEach(c => { if (c.fps) rates[c.fps] = (rates[c.fps] || 0) + 1; });
     const rate = +(Object.keys(rates).sort((a, b) => rates[b] - rates[a])[0] || 24);
@@ -8179,6 +8179,16 @@ class Component extends DCLogic {
   }
   // One clip as the page holds it, from its file and what the listing read (importFiles, appendClips).
   clipOf(f, m, id, path) { return {id, name:f.name, xdur:m.xdur, cam:m.cam, ltc:m.ltc, ach:m.ach == null ? null : m.ach, arate:m.arate || 0, path, t:m.t || this.iso(f.lastModified), dur:m.xdur || 0, fps:m.fps, fd:m.fd || null, nf:m.nf || 0, w:0, h:0, bytes:f.size, codec:Component.extOf(f), profile:m.prof, frames:[null, null, null, null, null, null, null, null], facts:{state:'pending'}, dismissed:[], mark:null, look:{hue:40}, _file:f}; }
+  // The camera's own picture of a clip (Sony: PRIVATE/M4ROOT/THMBNL/C0001T01.JPG beside CLIP/C0001.MP4, the clip's first
+  // frame at 1280 × 720) is its cover when the folder holds it: read and measured from that JPEG, so the first look opens
+  // no video (an open and a seek are 0.3 to 1 s a clip on a card, and the first frame drawn from a video holds the page
+  // for a second). The quiet fill reads the other frames from the clip as before. Needs the clip's length and size from
+  // its NonRealTimeMeta (sidecar or the file's end); a clip without them, or a JPEG that won't decode, is read as before.
+  static isCamThumb(f, rel) { return /^.+T\d\d\.jpe?g$/i.test(f.name || '') && /(^|\/)THMBNL\//i.test((rel && rel(f)) || f.webkitRelativePath || ''); }
+  static camThumbs(files, rel) { const m = {}; (files || []).forEach(f => { if (Component.isCamThumb(f, rel)) { const k = f.name.replace(/T\d\d\.jpe?g$/i, '').toUpperCase(); if (!m[k] || f.name < m[k].name) m[k] = f; } }); return m; }
+  camThumbOf(c, m, thm) { const t = thm && thm[c.name.replace(/\.\w+$/, '').toUpperCase()]; if (t && m.xdur > 0 && m.xw > 0 && m.xh > 0) { c._thmb = t; c._cam = true; c.xw = m.xw; c.xh = m.xh; } return c; }
+  // The frame a clip shows at rest: the camera's picture (slot 0, the clip's start) when it has one, else the middle one.
+  coverIdx(c) { return c && c._cam ? 0 : this.firstIdx(); }
   // Reopening a kept shoot (a reload in the app, Pick up where you were in Safari): only the clips it held, so a folder
   // pruned on the notice or clips added from elsewhere come back as they were, with no notice. Null: nothing to narrow.
   keptOnly(vids, metas) {
@@ -8350,7 +8360,7 @@ class Component extends DCLogic {
     const items = vids.map((f, i) => ({i, name:f.name, path:pathOf(f), t:metas[i].t || this.iso(f.lastModified), bytes:f.size, live:/\.mov$/i.test(f.name) && lives.has(relOf(f).replace(/\.\w+$/, '').toUpperCase())}));
     const fresh = items.filter(x => !have.has(this.clipKey(x))), dup = items.length - fresh.length;
     if (!fresh.length) { this.recNote = {t:(dup === 1 ? 'That clip is' : 'Those clips are') + ' already in this shoot', at:Date.now()}; return this.bump(); }
-    const go = sel => this.appendClips(sel.map(x => this.clipOf(vids[x.i], metas[x.i], null, x.path)), dup, how.dropped);
+    const thm = Component.camThumbs(files, relOf), go = sel => this.appendClips(sel.map(x => this.camThumbOf(this.clipOf(vids[x.i], metas[x.i], null, x.path), metas[x.i], thm)), dup, how.dropped);
     this.recNote = null; if (this.mixAsk(fresh, go, true)) return; go(fresh);
   }
   // Add clips' card: a smaller pick, the first clips that fit, or not now. In the app the folder was counted before WebKit
@@ -8367,7 +8377,7 @@ class Component extends DCLogic {
     // the reading starts over for what has no picture yet (the new clips, and any the last pass had not reached)
     const f = this.firstIdx(), tok = this.qTok = {};
     this.setState(s => ({tick:(s.tick || 0) + 1}));
-    this.coverLoad(d).then(() => { if (tok === this.qTok) this.runQueue(d.clips.filter(c => c._file && !c.trashed && !c.frames[f]), tok); });
+    this.coverLoad(d).then(() => { if (tok === this.qTok) this.runQueue(d.clips.filter(c => c._file && !c.trashed && !c.frames[this.coverIdx(c)]), tok); });
   }
   // The shoot's clips after some came in or went out: in capture order, with the lookups, the day count, the size and the gaps.
   clipsSet(d, cs) {
@@ -8400,9 +8410,9 @@ class Component extends DCLogic {
   // What a Sony clip says about itself (NonRealTimeMeta, from the sidecar or the end of the file): no decode.
   // fd is the length of one frame as [n, d] for n/d seconds: 23.98 is 1001/24000, 24 is 100/2400. nf is the camera's frame count.
   sonyMeta(tx, src) {
-    const o = {prof:{gamma:null, primaries:null, source:'none'}, t:null, fps:0, fd:null, nf:0, xdur:0, cam:'', ltc:'', ach:null, arate:0}; if (!tx) return o;
+    const o = {prof:{gamma:null, primaries:null, source:'none'}, t:null, fps:0, fd:null, nf:0, xdur:0, cam:'', ltc:'', ach:null, arate:0, xw:0, xh:0}; if (!tx) return o;
     try { const sv = n => (tx.match(new RegExp(n + '="([^"]+)"', 'i')) || tx.match(new RegExp('name="' + n + '"\\s+value="([^"]+)"', 'i')) || [])[1], g = sv('captureGammaEquation'), p = sv('captureColorPrimaries'), cd = (tx.match(/<CreationDate[^>]*value="([^"]+)"/i) || [])[1], fr = (tx.match(/captureFps="([\d.]+)/i) || tx.match(/formatFps="([\d.]+)/i) || [])[1], ff = (tx.match(/formatFps="([\d.]+)/i) || [])[1] || fr;
-      o.prof = {gamma:g ? this.gammaName(g) : null, primaries:p ? this.primName(p) : '', source:src}; o.ltc = (tx.match(/<LtcChange[^>]*value="([0-9A-Fa-f]{8})"/) || [])[1] || ''; { const na = (tx.match(/<AudioFormat[^>]*numOfChannel="(\d+)"/i) || [])[1]; if (na != null) { o.ach = +na; o.arate = +na ? 48000 : 0; } } if (cd) o.t = cd.slice(0, 19); if (fr) o.fps = Math.round(+fr); if (ff) { const r = Math.round(+ff); if (r > 0) o.fd = Math.abs(+ff - r) > 0.005 ? [1001, r * 1000] : [100, r * 100]; } const du = (tx.match(/<Duration[^>]*value="(\d+)"/i) || [])[1]; if (du && fr) o.xdur = +du / +fr; if (du) o.nf = +du; o.cam = (tx.match(/<Device[^>]*modelName="([^"]+)"/i) || [])[1] || ''; } catch (x) {}
+      o.prof = {gamma:g ? this.gammaName(g) : null, primaries:p ? this.primName(p) : '', source:src}; o.ltc = (tx.match(/<LtcChange[^>]*value="([0-9A-Fa-f]{8})"/) || [])[1] || ''; { const na = (tx.match(/<AudioFormat[^>]*numOfChannel="(\d+)"/i) || [])[1]; if (na != null) { o.ach = +na; o.arate = +na ? 48000 : 0; } } if (cd) o.t = cd.slice(0, 19); if (fr) o.fps = Math.round(+fr); if (ff) { const r = Math.round(+ff); if (r > 0) o.fd = Math.abs(+ff - r) > 0.005 ? [1001, r * 1000] : [100, r * 100]; } const du = (tx.match(/<Duration[^>]*value="(\d+)"/i) || [])[1]; if (du && fr) o.xdur = +du / +fr; if (du) o.nf = +du; o.cam = (tx.match(/<Device[^>]*modelName="([^"]+)"/i) || [])[1] || ''; { const vl = tx.match(/<VideoLayout[^>]*>/i); if (vl) { o.xw = +((vl[0].match(/pixel="(\d+)"/i) || [])[1] || 0); o.xh = +((vl[0].match(/numOfVerticalLine="(\d+)"/i) || [])[1] || 0); } } } catch (x) {}
     return o;
   }
   // Sony writes the same NonRealTimeMeta XML into the end of every XAVC file (the last ~2 KB), so a clip
@@ -8948,9 +8958,9 @@ class Component extends DCLogic {
   // The other frames are not a pass over the card: they are read for what is looked at (fillStart), the rest quietly.
   async runQueue(list, tok) {
     const f = this.firstIdx(); this.halt = false; this.failRun = 0; window.luminaSkimReads = {n:0, strip:0};
-    await this.runPass(this.coverOrder(list), tok, c => c.frames[f] ? [] : [f], 1); if (tok !== this.qTok) return;
+    await this.runPass(this.coverOrder(list), tok, c => c.frames[this.coverIdx(c)] ? [] : [this.coverIdx(c)], 1); if (tok !== this.qTok) return;
     // the ones that timed out get one more go, with three times the patience
-    const again = list.filter(c => c.why && c.why !== 'no video' && c.why !== 'unsupported'); if (again.length) { this.tmul = 3; await this.runPass(again, tok, c => [f], 1.5); this.tmul = 1; if (tok !== this.qTok) return; }
+    const again = list.filter(c => c.why && c.why !== 'no video' && c.why !== 'unsupported'); if (again.length) { this.tmul = 3; await this.runPass(again, tok, c => [this.coverIdx(c)], 1.5); this.tmul = 1; if (tok !== this.qTok) return; }
     list = this.skipBad(list); if (!this.d.clips.length) return;
     if (this.clock) this.clock.allIn = Math.round(performance.now() - this.clock.t0);
     if (!this.state.cuts && !this.userCut) this.setState({nCut:this.fitCut(this.d.clips.length)});
@@ -9063,6 +9073,35 @@ class Component extends DCLogic {
 
   readClip(c, tok, idx) {
     if (c._mock) return this.mockRead(c, tok, idx);
+    // a clip with the camera's picture: its cover from that JPEG first, the video only for the frames still asked for
+    if (c._cam && c._thmb && !c.frames[0]) return this.camRead(c, tok).then(ok => {
+      if (tok !== this.qTok) return;
+      let rest = idx ? idx.filter(i => i !== 0) : null;
+      if (!ok) { c._cam = false; c._thmb = null; if (idx && idx.includes(0)) rest = [...new Set([this.firstIdx()].concat(rest))]; }
+      if (rest && !rest.length) return; if (!rest && !this.frameIdx().some(j => j && !c.frames[j])) return;
+      return this.readVideo(c, tok, rest || this.frameIdx().filter(j => j && !c.frames[j]));
+    });
+    return this.readVideo(c, tok, idx);
+  }
+  // The camera's picture into slot 0, measured as a frame from the clip is (320 × 180), with the clip's length and size
+  // from its metadata. True when it is in; false sends the clip back to its video.
+  async camRead(c, tok) {
+    this.reading.add(c.id); this.lastProg = Date.now(); let ok = false;
+    try {
+      const bm = await createImageBitmap(c._thmb); if (tok !== this.qTok) { if (bm.close) bm.close(); throw 'stopped'; }
+      const cv = document.createElement('canvas'); cv.width = 320; cv.height = 180; const ctx = cv.getContext('2d', {willReadFrequently:true});
+      ctx.drawImage(bm, 0, 0, 320, 180); if (bm.close) bm.close(); const im = ctx.getImageData(0, 0, 320, 180);
+      if (!c.dur) c.dur = c.xdur; if (!c.w) { c.w = c.xw; c.h = c.xh; }
+      if (this.blank(im)) c._dark = true;
+      if (!this.prof(c) || c.profile.source === 'picture') (c._raw || (c._raw = {}))[0] = Component.rawSpread(im);
+      const fb = await this.frameBlob(cv); if (tok !== this.qTok) throw 'stopped';
+      this.setFrame(c, 0, fb); this.enforce(); const pp = this.pix(this.toDisplay(im, c)); pp.sl = this.sceneSl(im, c); pp.th = Component.serThumb(im); (c._px || (c._px = {}))[0] = pp; c.col = pp.col; c.th = pp.th;
+      c.facts = this.factsAll(c); c.why = null; c.tries = 0; ok = true; if (this.clock) this.clock.cam = (this.clock.cam || 0) + 1;
+      this.senseNear(c); this.shakePump();
+    } catch (x) {}
+    this.reading.delete(c.id); this.bump(); return ok;
+  }
+  readVideo(c, tok, idx) {
     return new Promise(async done => {
       this.reading.add(c.id); this.lastProg = Date.now();
       const url = URL.createObjectURL(c._file), v = document.createElement('video');
@@ -9082,13 +9121,13 @@ class Component extends DCLogic {
           let im = null; for (let k = 0; k < 3; k++) { ctx.drawImage(v, 0, 0, 320, 180); im = ctx.getImageData(0, 0, 320, 180); if (!Component.lookAgain(this.blank(im), c._dark ? 2 : k)) break; await new Promise(r => setTimeout(r, 120 + k * 160)); }
           if (this.blank(im)) c._dark = true;   // a clip known to hold dark frames is not looked at three times for each
           if (!this.prof(c) || c.profile.source === 'picture') (c._raw || (c._raw = {}))[i] = Component.rawSpread(im);
-          const fb = await this.frameBlob(cv); this.setFrame(c, i, fb); this.enforce(); { const pp = this.pix(this.toDisplay(im, c)); pp.sl = this.sceneSl(im, c); pp.th = Component.serThumb(im); px.push(pp); (c._px || (c._px = {}))[i] = pp; if (!c.col || i === this.firstIdx()) { c.col = pp.col; c.th = pp.th; } }
-          if (i !== this.firstIdx() && window.luminaSkimReads) window.luminaSkimReads.strip = (window.luminaSkimReads.strip || 0) + 1;
+          const fb = await this.frameBlob(cv); this.setFrame(c, i, fb); this.enforce(); { const pp = this.pix(this.toDisplay(im, c)); pp.sl = this.sceneSl(im, c); pp.th = Component.serThumb(im); px.push(pp); (c._px || (c._px = {}))[i] = pp; if (!c.col || i === this.coverIdx(c)) { c.col = pp.col; c.th = pp.th; } }
+          if (i !== this.coverIdx(c) && window.luminaSkimReads) window.luminaSkimReads.strip = (window.luminaSkimReads.strip || 0) + 1;
           this.bump();
         }
         if (px.length) this.noteSpeed((performance.now() - t0) / px.length); c.facts = this.factsAll(c); c.why = null; c.tries = 0;
         // a strip filled in: its frames and the facts all of them give are saved with the poster (I056)
-        if (px.length && c._saved && (idx || this.frameIdx()).some(i => i !== this.firstIdx())) { c._saved = false; this.coverNote(c); }
+        if (px.length && c._saved && (idx || this.frameIdx()).some(i => i !== this.coverIdx(c))) { c._saved = false; this.coverNote(c); }
         this.senseNear(c); this.shakePump();
       } catch (x) { if (x !== 'stopped') { c.why = document.hidden || this.wasHidden ? 'hidden' : typeof x === 'string' ? x : 'error'; this.wasHidden = false; if (c.facts.state === 'pending') c.facts = {state:'unreliable'}; } }
       URL.revokeObjectURL(url); v.removeAttribute('src'); try { v.load(); } catch (x) {} this.vOpen--; this.reading.delete(c.id); this.readMs = performance.now() - t0;
@@ -10230,7 +10269,7 @@ void main() {
       vsCols:cols.map(c => { const cur = Component.lkFlat(M[c.id]) ? null : rows.find(n => Component.lkSame(M[c.id], (this.vsOf(c.id, M).find(x => x.n === n) || {}).L)); return {id:c.id, name:c.name.replace(/\.\w+$/, ''), fg:cur != null || Component.lkFlat(M[c.id]) ? '#B8B3AB' : '#FFD27A'}; }),
       vsRows:rows.map(n => ({n, t:'V' + n, tip:'Use V' + n + ' on every clip here that has it · ⌘Z goes back',
         cells:cols.map(c => { const x = this.vsOf(c.id, M).find(v => v.n === n), on = !!x && Component.lkSame(M[c.id], x.L);
-          return {k:n + '|' + c.id, id:x ? c.id : '', on:on ? 'true' : 'false', dis:x ? 'false' : 'true', cur:x ? 'pointer' : 'default', bg:x ? this.tone(c, fi).bg : 'transparent',
+          return {k:n + '|' + c.id, id:x ? c.id : '', on:on ? 'true' : 'false', dis:x ? 'false' : 'true', cur:x ? 'pointer' : 'default', bg:x ? this.tone(c, this.coverIdx(c)).bg : 'transparent',
             ring:on ? 'inset 0 0 0 2px #FFD27A' : x ? 'inset 0 0 0 1px rgba(239,236,230,0.16)' : 'inset 0 0 0 1px rgba(239,236,230,0.1)', tip:x ? c.name.replace(/\.\w+$/, '') + ' V' + n + ': ' + Component.lkWords(x.L) + (on ? ' · current' : ' · click to use it') : c.name.replace(/\.\w+$/, '') + ' has no V' + n}; })}))};
   }
   vsRef = el => { this.vsCv = el || null; this.gsVerGl = null; if (el) this.gsTilesSoon(); };
@@ -10485,7 +10524,7 @@ void main() {
           const im = ctx.getImageData(0, 0, 320, 180);
           await new Promise(r => setTimeout(r, 20 * (1 + (this.simHeat || 0) * 0.6)));
           const fb = await this.frameBlob(cv); if (tok !== this.qTok) throw 'stopped';
-          this.setFrame(c, i, fb); this.enforce(); { const pp = this.pix(this.toDisplay(im, c)); pp.sl = this.sceneSl(im, c); pp.th = Component.serThumb(im); px.push(pp); (c._px || (c._px = {}))[i] = pp; if (!c.col || i === this.firstIdx()) { c.col = pp.col; c.th = pp.th; } }
+          this.setFrame(c, i, fb); this.enforce(); { const pp = this.pix(this.toDisplay(im, c)); pp.sl = this.sceneSl(im, c); pp.th = Component.serThumb(im); px.push(pp); (c._px || (c._px = {}))[i] = pp; if (!c.col || i === this.coverIdx(c)) { c.col = pp.col; c.th = pp.th; } }
           this.bump();
         }
         if (px.length) this.noteSpeed((performance.now() - t0) / px.length); c.facts = this.factsAll(c); c.why = null; c.tries = 0;
@@ -11054,7 +11093,7 @@ void main() {
       const C = d.clips, m = st.marks || {}, f = this.firstIdx(), n = k => C.filter(c => m[c.id] === k).length;
       const failed = C.filter(c => c.facts && c.facts.state === 'unreliable').map(c => ({name:c.name, why:c.why || '', tries:c.tries || 0}));
       r.shoot = {name:d.shoot.name || '', clips:C.length, size:this.fmtB(d.shoot.bytes), days:d.shoot.days || 0, selected:n('keep'), maybe:n('maybe'), cut:n('cut'),
-        undecided:C.filter(c => !m[c.id]).length, covered:C.filter(c => c.frames && c.frames[f]).length, failed, short:C.filter(c => c.short).length, skipped:this.skipped || 0};
+        undecided:C.filter(c => !m[c.id]).length, covered:C.filter(c => c.frames && c.frames[this.coverIdx(c)]).length, failed, short:C.filter(c => c.short).length, skipped:this.skipped || 0};
     }
     return r;
   }
@@ -11305,7 +11344,7 @@ void main() {
         v.sumDid = S.did.map(r => ({t:r.t, c:DOT[r.k]})); v.sumSteps = S.steps; v.sumLook = S.look;
         // previews: selected first, then maybes, then the rest, in capture order within each; twelve at most
         const pv = inc.slice().sort((a, b) => (order[st.marks[a.id]] ?? 3) - (order[st.marks[b.id]] ?? 3) || a._i - b._i), fi = this.firstIdx();
-        v.sumPv = pv.slice(0, 12).map(c => { const t = this.tone(c, fi), m = st.marks[c.id]; return {bg:t.bg, flt:t.flt, name:c.name.replace(/\.\w+$/, ''), c:m ? MK[m] : 'rgba(239,236,230,0.18)', tip:c.name + ' · ' + (m ? this.W(m) : 'undecided') + ' · ' + this.fmtB(c.bytes)}; });
+        v.sumPv = pv.slice(0, 12).map(c => { const t = this.tone(c, this.coverIdx(c)), m = st.marks[c.id]; return {bg:t.bg, flt:t.flt, name:c.name.replace(/\.\w+$/, ''), c:m ? MK[m] : 'rgba(239,236,230,0.18)', tip:c.name + ' · ' + (m ? this.W(m) : 'undecided') + ' · ' + this.fmtB(c.bytes)}; });
         v.sumPvOn = v.sumPv.length > 0; v.sumMoreOn = pv.length > 12; v.sumMore = '+' + (pv.length - 12) + ' more'; }
       v.exGroups = (this.SC || G).map(g => { const k = g.clips.filter(c => st.marks[c.id] === 'keep').length, m = g.clips.filter(c => st.marks[c.id] === 'maybe').length; return {title:g.title, k:k + ' selected', m:ex.maybes ? m + ' maybe' : '', on:ex.all || k + (ex.maybes ? m : 0) > 0}; }).filter(g => g.on);
       v.backSkim = () => this.setStep('skim');
