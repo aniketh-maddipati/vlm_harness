@@ -26,6 +26,11 @@ await page.waitForFunction(() => window.luminaState && window.luminaState.__owne
 await page.evaluate(() => { const E = window.luminaState.__owner; E.closeIntro(); });
 await page.waitForTimeout(400);
 const E = (f, a) => page.evaluate(([f, a]) => new Function('E', 'a', 'return (async()=>{' + f + '})()')(window.luminaState.__owner, a), [String(f), a]);
+// The photos used: one per look. Photos kept together in a stack share one look (Edit's `key`), so the test walks the
+// shoot's distinct looks, in the shoot's order: N[0] … N[5] are next to each other, FAR is the last.
+const distinct = await E(`const seen = new Set(), out = []; E.data.P.forEach((q, i) => { const k = E.key(q); if (!seen.has(k)) { seen.add(k); out.push(i); } }); return out;`);
+ok(distinct.length >= 7, 'the shoot has seven looks to work with', distinct);
+const N = distinct.slice(0, 6), FAR = distinct[distinct.length - 1];
 // go to the i-th photo of the shoot, press A, and say what Auto set
 const auto = i => E(`const P = E.data.P; E.goId(P[a].id); await new Promise(r => setTimeout(r, 120)); E._auto = null; const before = { ...E.look(E.p()) }; await E.auto(); await new Promise(r => setTimeout(r, 60));
   const L = E.look(E.p()); return { ev: L.ev, hl: L.hl, sh: L.sh, wh: L.wh, bl: L.bl, con: L.con, vib: L.vib, wb: L.wb, footer: E.state.footer, tag: E.state.tags[E.key(E.p())], before };`, i);
@@ -33,13 +38,13 @@ const edit = (i, o) => E(`const P = E.data.P; E.goId(P[a[0]].id); await new Prom
 const reset = i => E(`const P = E.data.P; E.goId(P[a].id); await new Promise(r => setTimeout(r, 120)); E.resetAll(); await new Promise(r => setTimeout(r, 60));`, i);
 
 // 1. nothing edited yet: Auto is the Mac's recipe as it comes
-const a3 = await auto(3);
+const a3 = await auto(N[1]);
 ok(a3.ev === 0.35 && a3.hl === -70 && a3.wh === 13 && a3.wb === undefined && a3.tag === 'auto', 'no edits yet: Auto is the recipe, white balance as shot', a3);
 ok(/^Auto · /.test(a3.footer) && !/follows/.test(a3.footer), 'no edits yet: the footer says nothing about the shoot', a3.footer);
 
 // 2. the owner finishes that photo brighter, with more Whites: the next photo's Auto goes part of the way
-await edit(3, { ev: 0.75, wh: 30 });
-const a4 = await auto(4);
+await edit(N[1], { ev: 0.75, wh: 30 });
+const a4 = await auto(N[2]);
 ok(a4.ev === 0.55 && a4.wh === 21, 'one edit next door: Auto moves under half way toward it (+0.40 EV → +0.20, Whites +17 → +8)', a4);
 ok(a4.hl === -70 && a4.sh === 54 && a4.bl === -20 && a4.con === 6 && a4.vib === 15 && a4.wb === undefined, 'the sliders the owner left alone stay the recipe', a4);
 ok(/follows 1 edit here/.test(a4.footer), 'the footer says Auto follows one edit', a4.footer);
@@ -48,27 +53,27 @@ ok(/follows 1 edit here/.test(a4.footer), 'the footer says Auto follows one edit
 const un = await E(`await E.auto(); await new Promise(r => setTimeout(r, 60)); return { look: E.look(E.p()), footer: E.state.footer };`);
 ok(JSON.stringify(un.look) === JSON.stringify(a4.before) && /Auto undone/.test(un.footer), 'A again: the photo is as it was', [un, a4.before]);
 // an untouched Auto and a scene's copy are not the owner's finish: they carry nothing
-const a2 = await auto(2);
+const a2 = await auto(N[0]);
 ok(a2.ev === 0.55 && /follows 1 edit here/.test(a2.footer), 'an untouched Auto next door does not count as an edit', a2);
 
 // 4. a second finished photo on the other side: both count, Auto moves further
-await auto(5); await edit(5, { ev: 0.75, wh: 30 });
-const b4 = await auto(4);
+await auto(N[3]); await edit(N[3], { ev: 0.75, wh: 30 });
+const b4 = await auto(N[2]);
 ok(b4.ev === 0.6 && b4.wh === 24 && /follows 2 edits here/.test(b4.footer), 'two edits, one on each side: further (+0.25 EV, Whites +11)', b4);
 
 // 5. a far photo with the opposite taste does not outvote the near ones
-await auto(11); await edit(11, { ev: -0.45, wh: 0 });
-const c4 = await auto(4);
+await auto(FAR); await edit(FAR, { ev: -0.45, wh: 0 });
+const c4 = await auto(N[2]);
 ok(c4.ev >= 0.55 && /follows 3 edits here/.test(c4.footer), 'a third edit far along the shoot, darker: the near two still lead', c4);
 
 // 6. one slider's own Auto (double-click) carries too
-await E(`E.goId(E.data.P[6].id); await new Promise(r => setTimeout(r, 120)); E.resetAll(); E._autoK = null; await E.autoK('wh'); await new Promise(r => setTimeout(r, 60));`);
+await E(`E.goId(E.data.P[a].id); await new Promise(r => setTimeout(r, 120)); E.resetAll(); E._autoK = null; await E.autoK('wh'); await new Promise(r => setTimeout(r, 60));`, N[4]);
 const k6 = await E(`const L = E.look(E.p()); return { wh: L.wh, keys: Object.keys(L), footer: E.state.footer };`);
 ok(k6.wh > 13 && k6.keys.length === 1, 'double-click on Whites: that slider alone, with the shoot\'s carry', k6);
 
 // 7. the carry is read from the looks as they are: reset the edits and Auto is the recipe again
-for (const i of [3, 5, 6, 11]) await reset(i);
-const d4 = await auto(4);
+for (const i of [N[1], N[3], N[4], FAR]) await reset(i);
+const d4 = await auto(N[2]);
 ok(d4.ev === 0.35 && d4.wh === 13 && !/follows/.test(d4.footer), 'edits reset: Auto is the plain recipe again', d4);
 
 ok(errors.length === 0, 'no page errors', errors.slice(0, 3));
