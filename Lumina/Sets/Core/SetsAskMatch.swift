@@ -380,6 +380,27 @@ actor SetsAskMatch {
         return out
     }
 
+    // MARK: Pictures that are not the shoot's photos (Skim's layers)
+
+    /// SigLIP's vector for each picture (a JPEG), nil for one that doesn't decode; nil as a whole without the models.
+    /// Nothing is kept here: the caller holds what it wants again (SkimLayerNames).
+    func vectors(jpegs: [Data]) async -> [[Float]?]? {
+        guard !jpegs.isEmpty else { return [] }
+        enter()
+        defer { leave() }
+        guard let e = await engine() else { return nil }
+        return await e.embed(jpegs: jpegs)
+    }
+
+    /// The vector of each phrase with the model's scale and bias (a match is sigmoid(scale · cos + bias)), or nil.
+    func vectors(texts: [String]) async -> (vectors: [[Float]], scale: Double, bias: Double)? {
+        guard !texts.isEmpty else { return nil }
+        enter()
+        defer { leave() }
+        guard let e = await engine(), let v = await e.embed(texts: texts), v.count == texts.count else { return nil }
+        return (v, e.scale, e.bias)
+    }
+
     // MARK: Helpers
 
     // Half floats through vImage, not Swift's Float16: Float16 has no x86_64 slice, and Release is built universal (ship, 2026-12-03).
