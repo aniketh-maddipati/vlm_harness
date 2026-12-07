@@ -36,6 +36,7 @@ const b = await pw.chromium.launch({executablePath:process.env.CHROMIUM || undef
 const errs = [];
 async function open(atlas, o = {}) {
   const ctx = await (o.b || b).newContext({viewport:o.vp || {width:1440, height:1000}}), p = await ctx.newPage();
+  await ctx.addInitScript(() => { try { localStorage.setItem('lumina-skimrail', 'more'); } catch (x) {} });   // the rail's More open (2026-12-06): these checks use what it holds
   if (atlas) await p.addInitScript(a => { window.luminaSkimAtlas = a; }, atlas);
   p.on('pageerror', e => errs.push(String(e))); ctx.setDefaultTimeout(90000); await p.goto('file://' + page, {timeout:120000}); await p.waitForTimeout(800);
   await p.setInputFiles('input[type=file]', dir);

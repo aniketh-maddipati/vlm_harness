@@ -27,6 +27,7 @@ casts.forEach((vf, i) => execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f
 
 const b = await pw.chromium.launch({executablePath:process.env.CHROMIUM || undefined, args:['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']});
 const ctx = await b.newContext({viewport:{width:1440, height:1000}}), errs = [];
+await ctx.addInitScript(() => { try { localStorage.setItem('lumina-skimrail', 'more'); } catch (x) {} });   // the rail's More open (2026-12-06): these checks use what it holds
 const p = await ctx.newPage(); p.on('pageerror', e => errs.push(String(e))); if (process.env.DBG) p.on('console', m => console.log('CON', m.text().slice(0, 300)));
 ctx.setDefaultTimeout(90000); await p.goto('file://' + page, {timeout:120000}); await p.waitForTimeout(800);
 await p.setInputFiles('input[type=file]', dir);

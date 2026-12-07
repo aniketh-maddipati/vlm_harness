@@ -39,8 +39,8 @@ let fails = 0; const ok = (c, what) => { console.log((c ? 'ok    ' : 'FAIL  ') +
     .replace('<span data-lumina="slider-value" onClick="{{ s.edit }}" onPointerDown="{{ s.numDown }}" style="box-sizing:border-box;', '<button type="button" data-lumina="slider-value" onClick="{{ s.edit }}" onPointerDown="{{ s.numDown }}" style="box-sizing:border-box;padding:0;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;')
     .replace('{{ s.vu }}</span></span></sc-if>', '{{ s.vu }}</span></button></sc-if>');
   ok(mk(skim) && mk(skim) === skimForm(mk(edit)), 'the slider\'s markup is Edit v23\'s byte for byte (but data-svg*, the value button, no pick white)');
-  const gone = ['<div data-lumina="look-hub"', 'data-lumina="look-more" aria', 'data-lumina="look-compare" title', "code === 'KeyG') { e.preventDefault(); this.cmpOpen", "e.code === 'KeyE' || kl === 'e') && !st.held"].filter(x => skim.includes(x));
-  ok(!gone.length, 'no Color pad, no More, no G compare in the page' + (gone.length ? ': ' + gone.join(' · ') : ''));
+  const gone = ['<div data-lumina="look-hub"', 'data-lumina="look-compare" title', "code === 'KeyG') { e.preventDefault(); this.cmpOpen", "e.code === 'KeyE' || kl === 'e') && !st.held"].filter(x => skim.includes(x));
+  ok(!gone.length, 'no Color pad, no G compare in the page' + (gone.length ? ': ' + gone.join(' · ') : ''));
 }
 
 const T = fs.mkdtempSync(path.join(os.tmpdir(), 'skim-grade-')), page = path.join(T, 'preview.html'), dir = path.join(T, 'shoot');
@@ -51,6 +51,7 @@ for (let i = 1; i <= 2; i++) execFileSync('ffmpeg', ['-loglevel', 'error', '-y',
 
 const b = await pw.chromium.launch({executablePath:process.env.CHROMIUM || undefined, args:['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']});
 const ctx = await b.newContext({viewport:{width:1440, height:1000}}), errs = [];
+await ctx.addInitScript(() => { try { localStorage.setItem('lumina-skimrail', 'more'); } catch (x) {} });   // the rail's More open (2026-12-06): these checks use what it holds
 const p = await ctx.newPage(); p.on('pageerror', e => errs.push(String(e))); if (process.env.DBG) p.on('console', m => console.log('CON', m.text().slice(0, 300)));
 ctx.setDefaultTimeout(90000); await p.goto('file://' + page, {timeout:120000}); await p.waitForTimeout(800);
 await p.setInputFiles('input[type=file]', dir);
@@ -76,7 +77,9 @@ ok((await p.$$eval('[data-lumina="look-applies"] [data-lkto]', r => r.map(x => x
 ok(await p.$eval('[data-lkto="rng"]', x => x.getAttribute('aria-disabled')) === 'true', 'Range is off while the clip has no range');
 ok(/nothing to convert|→ Rec\.709/.test(await p.$eval('[data-lumina="look-base-say"]', x => x.innerText)), 'the base line says what the base does: ' + await p.$eval('[data-lumina="look-base-say"]', x => x.innerText));
 ok(!!(await p.$('[data-lumina="look-before"]')), 'a Before / After button');
-ok(!(await p.$('[data-lumina="look-hub"]')) && !(await p.$('[data-lumina="look-more"]')), 'no Color pad, nothing folded under More');
+// 2026-12-06 (owner: "simplify edit controls … the most important things available"): the rail rests on six sliders and one
+// fold, More, holds the rest (Tests/web/skim-editbar-browser.mjs); this suite opens it before the page loads
+ok(!(await p.$('[data-lumina="look-hub"]')) && await p.$eval('[data-lumina="look-more"]', x => x.getAttribute('aria-expanded')) === 'true', 'no Color pad; the one fold, More, is open here');
 ok(await say() === 'as shot', 'a clip starts as shot');
 
 // 3. Exposure by drag
