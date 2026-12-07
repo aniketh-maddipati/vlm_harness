@@ -123,6 +123,7 @@ eq('drop onto a stack merges',kinds(LC.buildShoot(fx.stacks.input,fx.stackMerge.
   eq('carry: a run of edits, the odd one out ignored',[run.n,r4(run.off)],[5,{ev:0.2962,hl:0,sh:0,wh:12.5902,bl:0,con:0,vib:0}]);
   eq('carry: on a recipe',LC.autoAdd(R,run.off),{ev:0.5,hl:-70,sh:54,wh:26,bl:-20,con:6,vib:15});
   eq('carry: the nearest edits weigh most',LC.autoCarry([E(1,{ev:0.7}),E(1,{ev:0.7}),E(8,{ev:-0.3}),E(9,{ev:-0.3}),E(10,{ev:-0.3})]).off.ev>0.25,true);
+  eq('look: Denoise is written either side of 0 and read back',[LC.lookString({nr:30}),LC.lookString({nr:-40}),LC.parseLook('nr:-40').nr,LC.parseLook('nr:30').nr],['nr:30','nr:-40',-40,30]);
   eq('auto: lookCss at rest',LC.lookCss({ev:0,wb:5500},5500),'none'); eq('auto: lookCss brightens',/^brightness\(1\.\d+\)/.test(LC.lookCss(dark,5500)),true); }
 // §9 end
 process.exit(bad?1:0);

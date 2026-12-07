@@ -23,6 +23,9 @@ lumina-render — render an ARW through the app's LookPipeline (Tools/parity)
   lumina-render info <image>
       As-shot white balance, native size, develop time, the RAW decoder versions this Mac offers.
 
+  lumina-render noise <image> … [--list files.txt]
+      The decoder's own noise and detail settings per decoder version (what a look without `nr` gets), no decode.
+
   lumina-render auto <image> … [--list files.txt] [--rules rules-v1.json]
       Auto as the app runs it: per RAW the stats of its own 256 px render and the look they give
       (null without an `auto` stage in the rules). One JSON line per image.
@@ -302,6 +305,26 @@ do {
                                    "asShot": ["kelvin": dev.asShot.kelvin, "tint": dev.asShot.tint], "developMs": ms(t0),
                                    "raw": LookPipeline.isRAW(url), "decoders": LookPipeline.supportedDecoderVersions(url: url)]
         print(json(info))
+
+    case "noise":
+        // The decoder's own noise settings per file and decoder version (nothing is developed): one JSON line per image.
+        var images = args.filter { !$0.hasPrefix("--") }
+        if let list = option("--list") {
+            images.removeAll { $0 == list }
+            images += try String(contentsOfFile: list, encoding: .utf8).split(separator: "\n").map(String.init).filter { !$0.isEmpty }
+        }
+        guard !images.isEmpty else { fail(usage, code: 2) }
+        for image in images {
+            let url = URL(fileURLWithPath: image)
+            var line: [String: Any] = ["image": image]
+            for v in LookPipeline.supportedDecoderVersions(url: url) {
+                guard let d = LookPipeline.noiseDefaults(url: url, decoderVersion: v) else { continue }
+                var o: [String: Any] = [:]
+                for (k, x) in [("luminance", d.luminance), ("color", d.color), ("sharpness", d.sharpness), ("detail", d.detail), ("moire", d.moire), ("contrast", d.contrast)] { if let x { o[k] = (x * 1000).rounded() / 1000 } }
+                line["d\(v)"] = o
+            }
+            print(json(line))
+        }
 
     case "ramp":
         let lookText = option("--look") ?? "ev:+0.70 wb:5200/+3 con:+12 hl:-40 sh:+25 wh:0 bl:-8 vib:+10 sat:0 clr:+15 dhz:+30 shp:30 vig:0"

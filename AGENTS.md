@@ -527,10 +527,23 @@ never where the user is waiting. The rules live in `LookRawPolicy` (tiers, gatin
   export adds the footer fact `raw 9 · slowed by thermal state`. Never disabled, only deferred.
 - **Memory.** Region tiles have their own 150 MB cache, evicted before any base texture. Under memory
   pressure: tiles first, then the neighbours' bases, never the current photo's base.
-- **Denoise.** One look key, `nr` (Detail ▸ luminance noise reduction, 0 … 100 →
-  `luminanceNoiseReductionAmount`), applied identically to `base`, region tiles and export. The
-  page hides colour NR, detail and moiré while RAW 9 is active (they have no effect) and shows them
-  when it isn't (`lumina.edit.facts().raw9`).
+- **Denoise.** One look key, `nr` (Detail ▸ Denoise), −100 … 100 around what the decoder itself does for the
+  file, which follows the ISO (2026-12-07; `LookMath.denoiseAmount`, `Tools/parity/denoise_fit.py`). 0 or unset is the
+  decoder's own amount. +N takes N % of the noise still there away: amount = own + (1 − own) · (1 − (1 − N/100)^(1/γ)),
+  γ per decoder in `rules-v1.json` (`rawDevelop.nrGamma8` 0.84, `nrGamma9` 1.24; `nrGamma` for any other). −N gives
+  grain back: amount = own · (1 − N/100). Applied identically to `base`, region tiles and export, so the canvas
+  (RAW 8) and the export (RAW 9) move by the same share. Why: the decoders' own amounts differ (α7 III, RAW 8: 0 below
+  ISO 640, 0.33 at 800, 0.57 at 1600, 0.72 at 12800; RAW 9: 0.02 to ISO 1600, 0.10 at 3200, 0.33 at 12800;
+  `lumina-render noise`), so the old meaning (0 … 100 = the raw amount) made 1 … 56 at ISO 1600 noisier than 0 on the
+  canvas and cleaner on the export. Measured on 7 RAWs at ISO 1600 … 12800 (`plan --levels nr`, `check`; noise = luma
+  spread in the flattest blocks at 100 %, the floor at full taken out): +25 / +50 / +75 leave 0.82 / 0.51 / 0.18 on
+  RAW 8 and 0.77 / 0.52 / 0.26 on RAW 9; −100 is 1.95× and 1.26× the noise; the busiest blocks keep 97 % of their
+  spread at +100. Auto sets none: at the owner's export size (2048 px) the decoders' own amounts already leave less
+  noise than their Lightroom exports (0.72× on RAW 8, 0.88× on RAW 9 at ISO ≥ 1600; Lightroom: luminance 0, colour 25).
+  A look saved before this with `nr:N` reads as +N. Colour noise reduction has no key (RAW 9 offers none; RAW 8 runs
+  its own 0.5). The three copies: `LookMath.denoiseAmount`, `denoise_fit.denoise_amount`, and the tests
+  `LookMathTests.testDenoiseAmount` / `test_denoise.py` hold the same numbers. The page hides colour NR, detail and
+  moiré while RAW 9 is active (they have no effect) and shows them when it isn't (`lumina.edit.facts().raw9`).
 - **The pin rule.** The decoder version is pinned per shoot in `Lumina.json` on first open (the newest
   any body offers). Reopening renders with the pinned version even after a macOS update adds a newer
   one; the facts line offers `decoder N pinned · update shoot` (`luminaFacts.note`) and

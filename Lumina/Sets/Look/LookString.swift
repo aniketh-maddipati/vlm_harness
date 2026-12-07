@@ -59,8 +59,9 @@ nonisolated struct Look: Equatable, Sendable {
     /// crop, and applied after it: the crop box and its straighten angle stay in the frame as
     /// shot (the page's crop tool works there), then the cropped picture is turned.
     var rot: Int = 0
-    /// Detail ▸ luminance noise reduction, 0 … 100, the RAW stage's
-    /// `luminanceNoiseReductionAmount` (RAW 9 §6). Nil = the decoder's default. A develop
+    /// Detail ▸ noise reduction, −100 … 100 around the amount the RAW decoder itself chose for the file (it follows
+    /// the ISO): above 0 the share of the remaining noise taken away, below 0 noise given back, −100 none
+    /// (`LookMath.denoiseAmount`, RAW 9 §6). Nil or 0 = the decoder's own. A develop
     /// parameter, not a look stage: it changes the `base`, not the graph on top of it.
     var nr: Double?
     /// Adjustments that apply only inside one of the photo's automatic masks (Edit's Masks,
@@ -245,7 +246,7 @@ nonisolated struct Look: Equatable, Sendable {
     ]
     static let kelvinRange = Range(min: 2000, max: 50000, step: 1)
     static let tintRange = Range(min: -150, max: 150, step: 1)
-    static let nrRange = Range(min: 0, max: 100, step: 1)
+    static let nrRange = Range(min: -100, max: 100, step: 1)
     /// Edit v22's own names for the same state (`LuminaCore.lookString`, the form the page sends
     /// to `lumina.preview`; DESIGN v0.05 BRIDGE-v0.03). `parse` reads both forms; `format` writes
     /// this file's. The page's other keys are its own UI state and are skipped (`pageOnly`).

@@ -547,6 +547,35 @@ final class LookMathTests: XCTestCase {
     /// Auto (`lumina.auto`): the stats of a picture built by formula (the one lumina-core-v4.test.mjs and
     /// Tools/parity/tests/test_auto.py build) and the look the rules' `auto` stage gives it, held to the
     /// numbers those two expect. White balance is never part of it; a darker picture gets more Exposure.
+    /// The look's `nr` moves the decoder's own noise reduction: 0 leaves it, +N takes N % of the noise it leaves (on each
+    /// decoder's own curve), −N gives noise back, the ends are full and none. The numbers Tools/parity/tests/test_denoise.py holds.
+    func testDenoiseAmount() {
+        let own8 = 0.57, own9 = 0.02, g8 = 0.84, g9 = 1.24      // ISO 1600 on an α7 III: what the two decoders choose, and their curves
+        XCTAssertEqual(LookMath.denoiseAmount(nr: 0, own: own8, gamma: g8), own8)
+        XCTAssertEqual(LookMath.denoiseAmount(nr: 100, own: own8, gamma: g8), 1)
+        XCTAssertEqual(LookMath.denoiseAmount(nr: -100, own: own8, gamma: g8), 0)
+        XCTAssertEqual(LookMath.denoiseAmount(nr: 50, own: own8, gamma: g8), 0.8116, accuracy: 1e-4)
+        XCTAssertEqual(LookMath.denoiseAmount(nr: 50, own: own9, gamma: g9), 0.4396, accuracy: 1e-4)
+        XCTAssertEqual(LookMath.denoiseAmount(nr: -50, own: own8, gamma: g8), 0.285, accuracy: 1e-9)
+        // the same nr leaves the same share of the noise on both: (1 − t)^γ = 1 − nr/100
+        for (own, g) in [(own8, g8), (own9, g9), (0.0, 1.0), (0.72, g8)] {
+            for nr in stride(from: 5.0, through: 95, by: 15) {
+                let t = (LookMath.denoiseAmount(nr: nr, own: own, gamma: g) - own) / (1 - own)
+                XCTAssertEqual(pow(1 - t, g), 1 - nr / 100, accuracy: 1e-9)
+            }
+        }
+        // monotonic over the whole slider, inside 0 … 1, and safe on bad input
+        var last = -1.0
+        for nr in stride(from: -100.0, through: 100, by: 1) {
+            let a = LookMath.denoiseAmount(nr: nr, own: own8, gamma: g8)
+            XCTAssertGreaterThanOrEqual(a, last); XCTAssertTrue((0...1).contains(a)); last = a
+        }
+        XCTAssertEqual(LookMath.denoiseAmount(nr: .nan, own: 0.4, gamma: 1), 0.4)
+        XCTAssertEqual(LookMath.denoiseAmount(nr: 250, own: 2, gamma: 0), 1)
+        // the rules carry a curve for the decoders the app uses
+        XCTAssertEqual(rules.k("rawDevelop", "nrGamma8", 0), 0.84); XCTAssertEqual(rules.k("rawDevelop", "nrGamma9", 0), 1.24)
+    }
+
     func testAutoStatsAndLook() throws {
         let W = 160, H = 107
         var px = [UInt8](repeating: 255, count: W * H * 4), s = 12345

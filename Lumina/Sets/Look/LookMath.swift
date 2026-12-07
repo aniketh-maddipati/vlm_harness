@@ -566,6 +566,21 @@ nonisolated enum LookMath {
         return out
     }
 
+    // MARK: denoise (the look's `nr` as the decoder's amount)
+
+    /// The look's `nr` (−100 … 100) as the RAW decoder's luminance noise reduction amount (0 … 1), given the amount the decoder
+    /// itself chose for the file (`own`: it follows the camera and the ISO, and differs between decoder versions).
+    /// 0 is the decoder's own. Above 0, `nr` is the share of the noise the decoder's own leaves that is taken away: measured,
+    /// the noise left falls as (1 − t)^γ between the decoder's own and full (t = how far along), γ per decoder
+    /// (`rawDevelop.nrGamma8` / `nrGamma9`, Tools/parity/denoise_fit.py), so t = 1 − (1 − nr/100)^(1/γ) and the same `nr`
+    /// leaves the same share of noise on the canvas's decoder and the export's. Below 0 it gives noise back: the amount
+    /// goes linearly to none (the noise does too), −100 is none.
+    static func denoiseAmount(nr: Double, own: Double, gamma: Double) -> Double {
+        let o = min(1, max(0, own.isFinite ? own : 0)), n = min(100, max(-100, nr.isFinite ? nr : 0)) / 100
+        if n < 0 { return o * (1 + n) }
+        return o + (1 - o) * (1 - pow(1 - n, 1 / max(0.05, gamma)))
+    }
+
     // MARK: dehaze (the atmospheric model)
 
     /// The `dehaze` stage: the atmospheric model J = (I − A) / t + A per channel in linear light (the

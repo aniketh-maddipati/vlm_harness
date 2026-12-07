@@ -4,7 +4,7 @@ Run the agent loop in `docs/editing/prompts/LOOP.md` for this feature (read it f
 
 **Goal.** Luminance and colour NR measured against Lightroom, with colour NR added.
 
-**Now.** `nr` drives the decoder's `luminanceNoiseReductionAmount` (RAW 9 denoise when present); never compared with Lightroom. No colour NR key (AGENTS mentions hiding colour NR under RAW 9; v23 has no such keys).
+**Now.** `nr` is −100 … 100 around the decoder's own `luminanceNoiseReductionAmount` for the file (2026-12-07: +N takes N % of the noise left away on either decoder, AGENTS.md "Denoise", `Tools/parity/denoise_fit.py`); compared with Lightroom only at the owner's export size and settings (luminance 0), never slider for slider. No colour NR key (AGENTS mentions hiding colour NR under RAW 9; v23 has no such keys).
 
 **Build.**
 - **Data:** an ISO ladder (100 → 12800, one static scene, tripod) from the owner, plus Lightroom exports at LuminanceSmoothing 25/50/75 and ColorNR 0/50. This is the sweep 9 request; stop for it. Also score on SID (Sony low light, research only) if available locally.
