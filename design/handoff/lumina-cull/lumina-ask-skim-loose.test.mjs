@@ -147,6 +147,36 @@ const CASES=[
 ];
 for(const [q,env,want] of CASES) eq(q+(env===V?'  (a view up)':''),sum(A.loose(q,C0,X,env)),want);
 
+// WORDS THE LIVE PASS FOUND (2026-12-07, 34 real clips of 4 to 37 s)
+// "long" and "short" fit the shoot: where no clip reaches the fixed line (5 s, 1 min) it is the longest or shortest third,
+// said by its own cut; "by length" uses the same lines, so its groups and the words agree. A shoot the fixed lines fit keeps them.
+{ const D=[2,3,8,14,12,6,3,20,6,9,4,15,2,7,11,5,18,4,9,3,13,6,2,16], S=D.map((dur,id)=>({id,date:new Date(2026,2,14,7,id).getTime(),mark:id===3||id===7?'keep':null,dur,fps:23.976,w:3840,h:2160,bytes:dur*1e6,measured:true,sharp:0.5,ev:0,shake:0.1})), XS=A.context(S,{rate:23.976,sharpAt:0.35});
+  const rd=(q,env)=>sum(A.loose(q,S,XS,env||{cur:0}));
+  eq('lenFit: no clip over a minute, the longest third is long',A.lenFit(S),{short:5,long:11});
+  eq('lenFit: a shoot the fixed lines fit keeps them',A.lenFit(C0),{short:5,long:60});
+  eq('lenFit: no clip under 5 s, the shortest third is short',A.lenFit(S.map(it=>({...it,dur:it.dur+30}))),{short:35,long:41});
+  eq('lenFit: clips all about one length, the fixed lines',A.lenFit(S.map(it=>({...it,dur:10+it.id%3}))),{short:5,long:60});
+  eq('lenFit: clips tied at the longest are not over their own length',A.lenFit([2,2,8,8,12,12].map((dur,id)=>({id,dur}))),{short:5,long:8});
+  eq('lenFit: every clip a few seconds, its own thirds',A.lenFit([1,2,3,4,5,6].map((dur,id)=>({id,dur}))),{short:3,long:5});
+  eq('lenFit: two lengths only, the longer is long and none is short',A.lenFit([10,10,10,10,10,20].map((dur,id)=>({id,dur}))),{short:5,long:10});
+  for(const [q,want] of [
+   ["where are the long ones","view mark | over 11 s [3,4,7,11,16,20,23] | 7 clips · 1:48"],
+   ["the long ones","view | over 11 s [3,4,7,11,16,20,23] | 7 clips · 1:48"],
+   ["by length","view group | under 5 s [0,1,6,10,12,17,19,22] | 5 s to 11 s [2,5,8,9,13,14,15,18,21] | over 11 s [3,4,7,11,16,20,23] | by length · 3 groups"],
+   // "first" at the end of a line is on top; "the first", "the first 3" are the shoot's first clips
+   ["the long ones first","view split | over 11 s [3,4,7,11,16,20,23] | 7 clips · 1:48"],
+   ["show me the really long ones first please","view split | over 11 s [3,4,7,11,16,20,23] | 7 clips · 1:48"],
+   ["the first 3","view | first 3 [0,1,2] | 3 clips · 0:13"],
+   ["longest first","view rank | longest first [7,16,23,11,3,20,4,14,9,18,2,13,5,8,21,15,10,17,1,6,19,0,12,22] | longest first"],
+   // the dock calls a kept clip Selected: with nothing selected the word is that mark, for a look at them, never for a mark
+   ["the selected ones","view | kept [3,7] | 2 clips · 0:34"],
+   ["what did i pick","view | kept [3,7] | 2 clips · 0:34"],
+   ["my choices","view | kept [3,7] | 2 clips · 0:34"],
+   ["cut the selected ones","none | none selected"],
+   ["selected warmer","none | none selected"],
+  ]) eq('live · '+q,rd(q),want);
+  eq('live · with clips selected the word is the selection',sum(A.loose('cut the selected ones',S,A.context(S,{rate:23.976,sharpAt:0.35,selection:new Set([1,2])}),{cur:0})).split(' | ').slice(0,2).join(' | '),'marks | markAs:cut [1,2]'); }
+
 // what every reading holds
 { const all=CASES.map(([q,env])=>[q,A.loose(q,C0,X,env)]);
   eq('every reading has a kind the page knows',all.filter(([,r])=>!r||!['marks','view','find','back','home','flip','none'].includes(r.kind)).map(([q])=>q),[]);

@@ -492,7 +492,13 @@ const SKIM={
   loose(text,items,ctx,env,H){ env=env||{}; const L=SKIM_LOOSE, N=items.length, raw=String(text||'');
     let t=' '+raw.toLowerCase().replace(/[’‘]/g,"'").replace(/[?!]+/g,' ').replace(/\.(?=\s|$)/g,' ')+' ';
     const CNT=/\bhow (?:many|much)\b|\bhow long (?:is|are|was|were)\b|\btotal (?:length|time|duration)(?: of)?\b|\bcount\b/g, count=CNT.test(t); t=t.replace(CNT,' '); // a question about how many or how long: the same find, the note leads with the count
-    for(const [re,to] of L.syn) t=t.replace(re,to); t=t.replace(/\s+/g,' ').trim();
+    for(const [re,to] of L.syn) t=t.replace(re,to);
+    // "long" and "short" fit the shoot (lenFit): where no clip reaches the fixed line, the longest or shortest third, said by its own cut
+    const LEN=SKIM.lenFit(items); if(LEN.long!==SKIM_AT.long) t=t.replace(/\blong takes\b/g,' over '+LEN.long+'s '); if(LEN.short!==SKIM_AT.short) t=t.replace(/\bshort\b/g,' under '+LEN.short+'s ');
+    // "selected" is the selection while clips are selected; with none it is the Selected mark, as the dock calls it, for a
+    // look at them only: no mark and no look is made on that reading ("cut the selected ones" with none selected changes nothing)
+    if(!(ctx.selection&&ctx.selection.size)&&!env.selSaid&&/\b(?:selected|selection)\b/.test(t)){ const R=SKIM.loose(raw.replace(/\b(?:selected|selection)\b/gi,'kept'),items,ctx,Object.assign({},env,{selSaid:true}),H); if(R&&R.kind!=='marks') return R; }
+    t=t.replace(/\s+/g,' ').trim();
     const none=note=>({kind:'none',note,n:0}), clipsN=k=>k+' clip'+(k===1?'':'s'), len=S=>mmss(S.reduce((a,it)=>a+(it.dur||0),0)), byId=new Map(items.map(it=>[it.id,it]));
     if(!t) return none('');
     if(/^(?:go )?back$|^undo that$|^never ?mind$|^previous$|^before that$/.test(t)) return {kind:'back'};
@@ -512,6 +518,8 @@ const SKIM={
     if(!ord) t=t.replace(new RegExp('\\b('+SUP+')\\s+(\\d+|'+L.numRe+')\\b(?!\\s*(?:s|sec|secs|seconds?|m|min|mins|minutes?|fps|p)\\b)'),(m,a,n)=>{ setOrd(a,num(n)); return ' '; });
     if(!ord) t=t.replace(new RegExp('\\b('+SUP+')(?:\\s+(?:ones?|clips?|shots?|videos?))?\\s+(?:first|leading|to start)\\b'),(m,a)=>{ setOrd(a); return ' '; });
     if(!ord) t=t.replace(new RegExp('\\b('+SUP+')\\s+(?:one|clip|shot|video)\\b'),(m,a)=>{ setOrd(a,1); return ' '; });
+    // "the long ones first", "the shaky ones first then the rest": on top, as "first" is at the end of a line. "the first", "the first 3", "first clip" stay the shoot's first clips
+    if(!how&&!ord&&/\S (?:first|leading)(?: (?:and )?then (?:the )?(?:rest|others?|everything else))?(?: (?:please|pls))?$/.test(t)&&!/\b(?:the|very|my|our) first\b/.test(t)){ how='split'; t=t.replace(/ (?:first|leading)(?: (?:and )?then (?:the )?(?:rest|others?|everything else))?(?= (?:please|pls)$|$)/,' '); }
     if(!ord&&!/\b(?:keep|maybe|cut|unmark|select)\b/.test(t)) t=t.replace(new RegExp('\\b(?:top|best)\\s+(\\d+|'+L.numRe+')\\b|\\b(\\d+|'+L.numRe+')\\s+best\\b'),(m,a,b)=>{ setOrd('sharpest',num(a||b)); return ' '; }); // "top 5" with no keep said is a look at them, never a mark
     const GV=/\b(?:group|split|separate|bucket|divide|section|categori[sz]e|cluster|pile|break|chunk)\w*\b/.test(t), OV=/\b(?:sort|rank|order|arrange|line|list|stack)\w*\b/.test(t);
     let grp=null; // sections by something the clips carry ("by day", "group by focus", "day by day")
@@ -535,7 +543,7 @@ const SKIM={
     if(r.unread.length&&(changes||!st.scope.length)&&!ord&&!grp&&!multi) return {kind:'find',words:r.unread,said:r.unread.join(' ')};
     if((ord||grp)&&!multi){ // a ranking or sections over the clips it named (everything, when it named none)
       let set=pool; if(st.scope.length){ const R=H.resolve(Object.assign({},st,{verb:{k:'show'},arr:{}}),pool,cx); if(R.missing.length) return none(SKIM.missSay(R.missing[0])); set=R.set; if(!set.length) return none('none '+said0); }
-      if(grp){ const B=SKIM.looseGroup(grp,set,ctx,H); if(!B) return none(grp==='motion'?'motion is not measured yet':'nothing to group by yet');
+      if(grp){ const B=SKIM.looseGroup(grp,set,ctx,H,LEN); if(!B) return none(grp==='motion'?'motion is not measured yet':'nothing to group by yet');
         if(B.length<2) return none((B[0].ids.length===N?'all '+N:clipsN(B[0].ids.length))+' · '+B[0].name);
         return {kind:'view',bands:B,how:'group',n:set.length,said:(said0?said0+' · ':'')+'by '+L.grpSay[grp],note:'by '+L.grpSay[grp]+' · '+B.length+' groups'}; }
       const key=ord[0], dir=ord[1], say=L.ordSay[key+' '+dir], val=it=>key==='date'?it.date:key==='ev'?it.ev:it[key], has=set.filter(it=>val(it)!=null), no=set.filter(it=>val(it)==null);
@@ -565,6 +573,15 @@ const SKIM={
     return Object.assign(none(why.split(/: say |: try /)[0]),{ch:c}); },
   // the strict reading over words made plain: a word it can't read is left out and the phrase read again (a filler word quietly, any
   // other kept as unread). t: what it read in the end.
+  // The lines "short" and "long" are read against: 5 s and 1 min, unless the shoot has nothing past one of them. Then that word
+  // means the shortest or the longest third of this shoot, at a whole second (6 clips or more, and lengths that differ).
+  lenFit(items){ const A=SKIM_AT, D=items.map(it=>it.dur).filter(d=>d!=null&&d>0).sort((a,b)=>a-b), n=D.length, R=D.map(d=>Math.max(1,Math.round(d))), FIX={short:A.short,long:A.long};
+    if(n<6||D[n-1]<D[0]*1.5) return FIX;
+    // a line some clip is past: from the third's edge toward the middle until one is (clips tied at the longest are not "over" their own length)
+    const up=()=>{ for(let k=Math.min(n-1,Math.floor(n*2/3));k>=0;k--) if(D[n-1]>R[k]) return R[k]; return null; }, dn=()=>{ for(let k=Math.floor(n/3);k<n;k++) if(D[0]<R[k]) return R[k]; return null; };
+    const noLong=D[n-1]<=A.long, noShort=D[0]>=A.short, long=noLong?up():A.long; let short=noShort?dn():A.short;
+    if(long==null||short==null) return FIX; if(short>=long){ const d=dn(); short=d!=null&&d<long?d:A.short<long?A.short:null; } // every clip a few seconds: its own thirds; two lengths only: the longer is long, none is short
+    return short==null?FIX:{short,long}; },
   looseRun(t,pool,cx,H){ const unread=[], esc=w=>w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'); let c=H.chain(t+' ',pool,cx), guard=0;
     for(;;){ const U=[...new Set(c.Ps.flatMap(P=>P.st.unknown))]; if(!U.length||guard++>4) break;
       U.forEach(w=>{ const fix=SKIM_LOOSE.fill.has(w)||/^\d+$/.test(w)?'':SKIM.looseSpell(w,H.vocab?H.vocab():[]); if(!fix&&!SKIM_LOOSE.fill.has(w)&&!/^\d+$/.test(w)) unread.push(w); t=(' '+t+' ').replace(new RegExp('(\\s)'+esc(w)+'(?=\\s|[,;.!?])','g'),'$1'+fix).trim(); });
@@ -575,7 +592,7 @@ const SKIM={
   looseSpell(w,V){ if(w.length<5) return ''; const lim=w.length>=8?2:1; let best='',bd=9,tie=false; for(const x of V){ if(x.includes(' ')||x.length<4||Math.abs(x.length-w.length)>lim||x[0]!==w[0]) continue; const d=looseLev(w,x); if(d<bd){ bd=d; best=x; tie=false; } else if(d===bd&&x!==best) tie=true; } return bd<=lim&&!tie?best:''; },
   missSay:m=>(({sharp:'sharpness',ev:'exposure',shake:'camera shake',measured:'crushed blacks and bumps',accidental:'brightness and sharpness',date:'the time',series:'the picture along the clip'})[m]||m)+' is not measured for these clips yet',
   // sections by something every clip carries; a clip that can't say goes last, under "not measured yet". null: nobody can say.
-  looseGroup(key,set,ctx,H){ const B=new Map(), NM='not measured yet', put=(name,it,at,quiet)=>{ if(!B.has(name)) B.set(name,{name,ids:[],at,quiet:!!quiet}); B.get(name).ids.push(it.id); }, A=SKIM_AT;
+  looseGroup(key,set,ctx,H,LEN){ const B=new Map(), NM='not measured yet', put=(name,it,at,quiet)=>{ if(!B.has(name)) B.set(name,{name,ids:[],at,quiet:!!quiet}); B.get(name).ids.push(it.id); }, A=SKIM_AT, LS=LEN?LEN.short:A.short, LL=LEN?LEN.long:A.long;
     for(const it of set){ const h=it.date?new Date(it.date).getHours():null;
       if(key==='day'){ const d=H.dayOf(it,ctx); if(d) put('day '+d+' · '+H.dateOf(ctx,d),it,d); else put('no date',it,1e6,true); }
       else if(key==='hour'){ if(h!=null) put(String(h).padStart(2,'0')+':00',it,(H.dayOf(it,ctx)||0)*24+h); else put('no time',it,1e6,true); }
@@ -585,7 +602,7 @@ const SKIM={
       else if(key==='rate'){ if(it.fps==null) put(NM,it,1e6,true); else { const f=Math.round(it.fps); put(f+' fps'+(ctx.rate&&it.fps>=ctx.rate*A.slow?' · slow motion':''),it,f); } }
       else if(key==='res'){ const s=Math.min(it.w||0,it.h||0); if(!s) put(NM,it,9,true); else put(s>=2160?'4K':s>=1080?'HD':'under HD',it,s>=2160?0:s>=1080?1:2); }
       else if(key==='gamma'){ const g=it.gamma; put(g==null?'no profile':g==='none'?'Rec.709':g,it,g==null?9:g==='none'?5:0,g==null); }
-      else if(key==='len'){ if(it.dur==null) put(NM,it,9,true); else put(it.dur<A.short?'under '+secs(A.short):it.dur<A.long?secs(A.short)+' to '+secs(A.long):'over '+secs(A.long),it,it.dur<A.short?0:it.dur<A.long?1:2); }
+      else if(key==='len'){ if(it.dur==null) put(NM,it,9,true); else put(it.dur<LS?'under '+secs(LS):it.dur<=LL?secs(LS)+' to '+secs(LL):'over '+secs(LL),it,it.dur<LS?0:it.dur<=LL?1:2); } // the lines the words "short" and "long" draw: under, over
       else if(key==='focus'){ if(it.sharp==null) put(NM,it,9,true); else put(it.sharp>=A.soft?'sharp':'soft',it,it.sharp>=A.soft?0:1); }
       else if(key==='light'){ if(it.ev==null) put(NM,it,9,true); else put(it.ev<=-A.stop?'dark':it.ev>=A.stop?'bright':'in between',it,it.ev<=-A.stop?0:it.ev>=A.stop?2:1); }
       else if(key==='motion'){ if(it.pan==null) put(NM,it,9,true); else put(it.motion==='shake'?'shaky':it.pan>=A.pan?'pans':'steady',it,it.motion==='shake'?0:it.pan>=A.pan?1:2); }
@@ -633,6 +650,7 @@ const SKIM_LOOSE=(()=>{
       [/(^\s*|[,;]\s*|\b(?:then|and|please|pls|you|just|now|ahead and|let'?s)\s+)(?:trash|bin|dump|junk)\s+(?=(?:the|all|every|these|those|them|any|my)\b)/g,'$1 cut '],
       [/\b(?:get rid of|throw (?:away|out)|chuck(?: out)?|delete|remove|kill|nuke|scrap|axe|say no to)\b/g,' cut '],[/\b(?:save|hold on ?to|hang on ?to)\b/g,' keep '],[/\b(?:clear|reset|remove|take off|wipe) (?:the |their |all )?marks?\b/g,' unmark '],
       [/\b(?:garbage|trash|rubbish|duds?|unusable|useless|throwaways?|misfires?|butt dials?|shot by (?:accident|mistake)|by accident|by mistake)\b/g,' accidental '],
+      [/\b(?:what|which)(?: ones| clips| shots)? (?:did|have|had) (?:i|we) (?:pick(?:ed)?|cho(?:o)?sen?|chose|select(?:ed)?|keep|kept|liked?|go(?:ne)? with)\b|\b(?:my )?(?:choices|chosen(?: ones)?|picked(?: ones)?)\b/g,' kept '],
       [/\b(?:favou?rites?|favs?|selects|good ones|winners|(?:the )?ones i (?:like|love|kept|picked)|what i(?:'ve| have)? (?:kept|picked)|my (?:picks|keeps|keepers)|picks)\b/g,' kept '],
       [/\b(?:rejects|rejected|tossed|binned|what i(?:'ve| have)? cut|thrown out)\b/g,' cuts '],[/\b(?:unsure|not sure about|on the fence|question marks?|iffy)\b/g,' maybes '],
       [/\b(?:good|usable|decent|keepable|worth keeping|solid|great|nice)(?: (?:ones|clips|shots|takes|stuff|footage|videos))?\b/g,' sharp not dark not bright not accidental '],[/\b(?:bad|awful|terrible|ugly|rough|poor|dodgy|ropey)(?: (?:ones|clips|shots|takes|stuff|footage|videos))?\b/g,' soft dark bright '],
@@ -2229,7 +2247,7 @@ function suggest(text,ctx){ ctx=ctx||{}; const P=parse(String(text||'').replace(
 
 // a surface that reads loosely (Skim): any phrase → marks, a view of the grid, a find, or a few words on why nothing changes; never a question back
 let VOC=null; const loose=S&&S.loose?(text,items,ctx,env)=>S.loose(text,items,ctx||context(items),env||{},{parse,chain,resolve,matches,chipText,dayOf,dateOf,vocab:()=>VOC||(VOC=[...TABLE.keys()].filter(w=>!WORDS.stop.includes(w)))}):null;
-return Object.assign({rank,RANKSAY,FACE,COL,duskOf,lightSpan,CVO,cvSay,judge,judgeWords,pickScore,propose,JUDGE,unknowns,WORDS,context,parse,paint,statement,matches,resolve,plan,glimpse,phrase,complete,chipText,arrSteps,clockOff,clauses,chain,unread,next,suggest},loose?{loose}:{});
+return Object.assign({rank,RANKSAY,FACE,COL,duskOf,lightSpan,CVO,cvSay,judge,judgeWords,pickScore,propose,JUDGE,unknowns,WORDS,context,parse,paint,statement,matches,resolve,plan,glimpse,phrase,complete,chipText,arrSteps,clockOff,clauses,chain,unread,next,suggest},loose?{loose,lenFit:S.lenFit}:{});
 }
 // LuminaAsk is Pick's line, as before; LuminaAsk.surface('skim') is the same engine over clips, 'edit' over the look, 'export' over the Save and Export steps (each built once, when first asked for)
 const SURFACES={skim:SKIM,edit:EDIT,export:EXPORT}, BUILT={}, LuminaAsk=build(null);
