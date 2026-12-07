@@ -134,6 +134,9 @@ if (stack) { await key('KeyE', 1200); s = await st(); ok(s.view === 'edit' && s.
   ok(!passed, '→ passes the offer: the photo keeps no look', passed);
   await key('ArrowLeft', 600); w = await ed();
   ok(w.cur === hop.cur && w.offer === hop.cur && !w.own, '← back: offered again', w);
+  // The offer moves by the two photos' Auto difference only once both are measured; it is the same look on every visit.
+  const sh = await L(() => { const E = window.luminaState.__owner, p = E.p(), q = E.data.byId[E._lastP], S = E._st || {}; return { both: !!(S[p.id] && S[q.id]), want: +(E._last.ev + E.autoOf(p).ev - E.autoOf(q).ev).toFixed(2) }; });
+  ok(sh.both && Math.abs(w.offerEv - hop.offerEv) < 1e-6 && Math.abs(w.offerEv - sh.want) < 0.051, 'the offer is shifted by both photos\' Auto, measured, and is the same on the way back', { first: hop.offerEv, back: w.offerEv, want: sh.want });
   await key('Shift+Period', 400); w = await ed();
   ok(w.own && w.offer === null && Math.abs(w.ev - (hop.ev + 0.25)) < 0.06, 'a slider takes the offer and changes it: one look of its own', { ev: w.ev, offered: hop.ev });
   await L(() => window.luminaEdit.undo()); await wait(500); w = await ed();
