@@ -84,7 +84,7 @@ const shown = sel => p.evaluate(s => { const e = document.querySelector(s); retu
 // 3. the room
 { const pic = await box('[data-pic] canvas[data-lumina="viewer-preview"]'), sb = await box('[data-lumina="scrub"]'), sd = await box('[data-lumina="sound"]'), rail = await box('[data-lumina="info"]');
   ok(pic && Math.abs(pic.w - 948) <= 1, 'the picture at 1440 × 900: ' + Math.round(pic.w) + ' × ' + Math.round(pic.h) + ' (was 1038 × 584), the rail ' + Math.round(rail.w));
-  ok(sd && Math.abs(sd.x - sb.x) < 1 && Math.abs(sd.w - sb.w) < 1 && sd.y >= sb.y + sb.h && sd.y - (sb.y + sb.h) <= 12 && sd.h === 44, 'the sound lane under the scrub bar, on its time axis (' + Math.round(sd.w) + ' × ' + sd.h + ')');
+  ok(sd && Math.abs(sd.x - sb.x) < 1 && Math.abs(sd.w - sb.w) < 1 && sd.y >= sb.y + sb.h && sd.y - (sb.y + sb.h) <= 12 && sd.h === 64, 'the sound lane under the scrub bar, on its time axis (' + Math.round(sd.w) + ' × ' + sd.h + ')');
   ok(sd.y + sd.h < 900 - 57, 'and above the strip of clips');
   // one set of gutters (LOCAL-CHANGES 337): 20 px at every edge of the window and between the picture and the rail,
   // the rail's name level with the picture, 8 px between the picture, the scrub bar, the sound lane and the transport

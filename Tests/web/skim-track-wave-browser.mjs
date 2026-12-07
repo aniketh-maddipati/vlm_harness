@@ -158,12 +158,12 @@ await p.click('[data-lumina="track-row"][data-row="beats"]'); await p.waitForTim
 // ticks on the beats row, every half second (the kick), drawn where the beats are
 await p.click('[data-lumina="track-fit"]'); for (let i = 0; i < 6; i++) await p.click('[data-lumina="track-zoom-in"]');
 d = await dbg(); const vv = d.view;
-const ticks = await p.evaluate(() => { const c = document.querySelector('[data-lumina="track-canvas"]'), g = c.getContext('2d'), dpr = c.width / c.clientWidth, w = c.width; const y = Math.round((18 + 112 + 8 + 14) * dpr), d = g.getImageData(0, y, w, 1).data, xs = []; for (let x = Math.round(110 * dpr); x < w; x++) if (d[x * 4] > 120 && d[x * 4 + 3] > 120 && (!xs.length || x - xs[xs.length - 1] > 2)) xs.push(x / dpr); return {xs, W:c.clientWidth}; });
+const ticks = await p.evaluate(() => { const c = document.querySelector('[data-lumina="track-canvas"]'), g = c.getContext('2d'), dpr = c.width / c.clientWidth, w = c.width; const y = Math.round((18 + 150 + 8 + 14) * dpr), d = g.getImageData(0, y, w, 1).data, xs = []; for (let x = Math.round(110 * dpr); x < w; x++) if (d[x * 4] > 120 && d[x * 4 + 3] > 120 && (!xs.length || x - xs[xs.length - 1] > 2)) xs.push(x / dpr); return {xs, W:c.clientWidth}; });
 const tt = ticks.xs.map(x => vv.a + x / ticks.W * (vv.b - vv.a)), gaps = tt.slice(1).map((t, i) => t - tt[i]);
 ok(tt.length >= 4 && gaps.every(g => Math.abs(g - 0.5) < 0.03), 'the beats row ticks every half second: ' + tt.length + ' ticks, gaps ' + gaps.map(g => g.toFixed(2)).join(' '));
 // a click on bar 3's number plays bar 3: the playhead walks it, then stops at its end
 const bars = await p.evaluate(() => window.luminaSkimDebug('track'));
-const barY = wave.y + 18 + 112 + 8 + 22 + 2 + 22 + 2 + 11, bar3 = 2 * 2;   // bars start on the first beat (≈0): bar 3 ≈ 4 s
+const barY = wave.y + 18 + 150 + 8 + 22 + 2 + 22 + 2 + 11, bar3 = 2 * 2;   // bars start on the first beat (≈0): bar 3 ≈ 4 s
 await p.click('[data-lumina="track-fit"]'); for (let i = 0; i < 5; i++) await p.click('[data-lumina="track-zoom-in"]');
 d = await dbg(); const vb = d.view; await p.mouse.click(wave.x + (4.6 - vb.a) / (vb.b - vb.a) * wave.w, barY); await p.waitForTimeout(400);
 d = await dbg(); const playingBar = d.bar;
