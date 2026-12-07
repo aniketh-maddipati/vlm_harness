@@ -941,7 +941,7 @@ class Canvas {
     P.acc+=delta; this.stSet(P.D,P.acc*P.D.W*2.6,nw);   /* out (+) pulls a folded stack open, in (−) an open one shut */ clearTimeout(P.tm); P.tm=setTimeout(()=>{ if(this._stP===P){ this._stP=null; this.stEnd(P.D,false); } },160); return true; }
   springT(){ const M=window.LuminaMotion; if(!M||M.reduced()) return {ms:'0ms',e:'linear'}; return this._spT||(this._spT={ms:M.ms({spring:'settle'})+'ms',e:M.easing({spring:'settle'})}); }   // a CSS transition on the settle spring (row heights)
   // ——— an open stack in place (owner 2026-12-03): one tray behind its frames, line by line, with "5 · 21 s" under its last line
-  static TRAY_P = 10; static TRAY_CAP = 18; static SIB = 0.86;
+  static TRAY_P = 10; static TRAY_G = 6; static TRAY_CAP = 18; static SIB = 0.86;   // TRAY_G: an open stack's frames sit 8 + 6 px apart (owner 2026-12-06: "slightly more separation")
   trays(o,Lo){ const og=this.state.open, out=[]; if(!og||this.state.bg||!o.cs||!o.cs.some(c=>c.gid===og&&c.t==='frame')) return out; const C=o.cs, gap=o.gap, tot=C.reduce((t,c)=>t+c.w+(c.mx||0),0)+(C.length-1)*gap; let x=Lo.oneRow?Math.max(0,(this.tileAvail()-tot)/2):0, a=null;
     C.forEach(c=>{ const w=c.w+(c.mx||0); if(c.gid===og&&c.t==='frame'){ if(!a) a={l:x,r:x,end:false}; a.r=x+w; if(c.trZ) a.end=true; } else if(a){ out.push(a); a=null; } x+=w+gap; }); if(a) out.push(a);
     const g=this.data.G[og]; return out.map(t=>({gid:og,l:Math.round(t.l),w:Math.round(t.r-t.l),cap:t.end&&g?this.trayCap(g):'',bb:4+(t.end?Component.TRAY_CAP:0)})); }
