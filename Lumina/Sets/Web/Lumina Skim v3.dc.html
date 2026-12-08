@@ -84,6 +84,10 @@ html:not([data-full]) [data-screen-label=Clip]{order:1}
 html:not([data-full]) [data-lumina=info]{display:flex!important;flex-direction:column;align-self:stretch!important;min-height:100%}
 html:not([data-full]) [data-lumina=info] > *{align-self:stretch!important}
 html:not([data-full]) [data-lumina=info] > [data-lumina=look]{flex:1 0 auto}
+/* The clip's mark stays in reach (2026-12-07): the ask line's bar takes 112 px under the Viewer, and in a 1440 × 900 window the
+   panel is then taller than its room. The panel scrolls (it always could); Selected and Trash hold the panel's foot. */
+html:not([data-full]) [data-lumina=info] > [data-lumina=rail-marks]{position:sticky;bottom:0;z-index:2;background:#1E1D1B;box-shadow:0 -12px 12px -8px #1E1D1B}
+html:not([data-full]) [data-lumina=info]{gap:10px!important}   /* was 16: with the Outlines line and the sound lane the panel was 9 px over its room at 1440 × 900 */
 /* The wireframe's time axis: small labels on the rod. */
 html:not([data-full]) [data-lumina=time-at]{font-size:15px!important;line-height:20px!important}
 html:not([data-full]) [data-lumina=time-date]{font-size:11px!important;line-height:16px!important}

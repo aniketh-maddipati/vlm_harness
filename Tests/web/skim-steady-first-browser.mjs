@@ -93,7 +93,12 @@ let R = await row(); console.log('row: ' + JSON.stringify(R));
 ok(R && R.evTop != null && R.top < R.evTop, 'Edit opens with Steady over the sliders (row at ' + (R && R.top) + ', Exposure at ' + (R && R.evTop) + ')');
 ok(R && R.modes === 'Off:true Calm:false Locked:false', 'Off · Calm · Locked, off to begin with');
 ok(R && /^1\.48 → ~0\.52 % · crop 13 %$/.test(R.say) && /about 0\.52 % with Steady \(Calm\)/.test(R.tip), 'the forecast beside it: ' + (R && R.say));
-ok(R && R.marks != null && R.strip != null && R.marks <= R.strip && R.ol, 'with Steady and the Outlines line the panel still ends above the strip at 1440 × 900 (Selected ends at ' + (R && R.marks) + ', the strip starts at ' + (R && R.strip) + ')');
+ok(R && R.marks != null && R.strip != null && R.marks <= R.strip && R.ol, 'with Steady and the Outlines line the clip\'s mark stays above the strip at 1440 × 900, the ask bar showing (Selected ends at ' + (R && R.marks) + ', the strip starts at ' + (R && R.strip) + ')');
+// the ask line's bar takes 112 px under the Viewer: with it put away the whole panel is on one screen, nothing to scroll
+{ const fit = () => p.evaluate(() => { const i = document.querySelector('[data-lumina="info"]'); return i ? {over:i.scrollHeight - i.clientHeight, h:i.clientHeight} : null; });
+  const withBar = await fit(); const x = await p.$('[data-lumina="ask-hide"]'); if (x) { await x.click(); await wait(500); }
+  const F = await fit(), R2 = await row(); console.log('panel: with the ask bar ' + JSON.stringify(withBar) + ' · put away ' + JSON.stringify(F));
+  ok(F && F.over <= 1 && R2.marks <= R2.strip, 'the ask bar put away: the whole panel on one screen at 1440 × 900 (' + (F && F.over) + ' px to scroll; with the bar ' + (withBar && withBar.over) + ')'); }
 await snap('edit-forecast');
 
 // 4. Calm: the picture is drawn through the plan's warp
