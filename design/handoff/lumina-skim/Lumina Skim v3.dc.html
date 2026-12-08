@@ -3815,7 +3815,7 @@ class Component extends DCLogic {
   // two shots (± edge px): roll it. Just inside a shot's edge: trim that side (ripple: the rest follows; ⌥ at the grab
   // keeps the rest where it is, the neighbour gives or takes the time). Anywhere else in a shot: move it. Shift at the grab
   // reverses roll and trim. Plain functions over the played shots S (at, len) on a band W px wide showing L seconds.
-  static ED = {edge:8, inside:16, snapPx:10, holdPx:18, ahead:1.5, behind:0.6, slowPx:60, fastPx:1200, slotPx:14, slotHold:20, pan:44, panV:900, quiet:70, minLen:0.25, aimPx:10, aimNear:14, aimBack:14, aimIn:3, aimV:220, aimHold:350};
+  static ED = {edge:8, inside:16, snapPx:10, holdPx:18, ahead:1.5, behind:0.6, slowPx:60, fastPx:1200, slotPx:14, slotHold:20, pan:44, panV:900, quiet:70, minLen:0.25, aimPx:10, aimNear:14, aimBack:14, aimIn:3, aimV:220, aimHold:350, aimMin:24};
   // Motion on the lane (2026-12-07): one spring for every shot that changes place (k stiffness, c damping: a little past
   // its place and back, settled in a quarter second), and how long a snap's line of light lasts (ms)
   static SPR = {k:520, c:38, tick:260, ease:240};
@@ -5139,7 +5139,7 @@ class Component extends DCLogic {
     let g = null; if (k === (this.rlLane || 0) && lr && y >= lr.y && y <= lr.y + lr.h) g = Component.cutGrab(this.rlS || [], x, r.width, this.rlSpanL || 1, e.shiftKey, y > lr.y + lr.h * 0.66);
     const c = !g ? (y >= lay.H - Component.CUT.beats ? 'ew-resize' : 'pointer') : g.op === 'roll' || g.op === 'jl' ? 'col-resize' : g.op === 'move' ? 'grab' : g.op === 'in' ? 'w-resize' : 'e-resize'; if (el.style.cursor !== c) el.style.cursor = c;
     const hot = g ? g.op + ':' + g.i : ''; if (hot !== (this.edHotK || '')) { this.edHotK = hot; this.edHot = g; this.rlKey = null; this.rlPaint(); }
-    const off1 = (this.rlS || []).length > 1 ? 'Click: out of the film (it waits under the lane, dotted) · ' : '';
+    const off1 = !(this.rlLane > 0) ? 'Click: the playhead here · ' : (this.rlS || []).length > 1 ? 'Click: out of the film (it waits under the lane, dotted) · ' : '';
     const t = !g ? (y >= lay.H - Component.CUT.beats ? 'Click or drag: move the playhead' : '') : g.op === 'jl' ? 'Drag the sound: left, the next shot’s sound starts early (J) · right, this one’s runs on (L)' : g.op === 'roll' ? 'Drag: roll the cut · ⇧ trim' : g.op === 'move' ? off1 + 'Drag: move the shot · down past the lanes and hold: a new timeline' : off1 + 'Drag: trim (the rest follows) · ⌥ keep the rest · ⇧ roll · ⌥ while dragging: past the bars';
     if (el.title !== t) el.title = t;
   }
@@ -5170,7 +5170,10 @@ class Component extends DCLogic {
     const E = Component.ED, lay = this.rlLay, n = this.rlLanes(), V = this.cutV || []; if (!lay || !lay.L[n - 1] || d.y0 == null) return null;
     const was = d.to, last = lay.L[n - 1], yB = last.y + last.h, vy = d.vy || 0, down = vy > E.aimV && Math.abs(vy) > 1.5 * Math.abs(d.vx || 0);
     let k = null;
-    if (y > yB + (was && was.k === 'new' ? -E.aimBack : down ? -E.aimNear : E.aimPx)) k = 'new';
+    // not before the hand has gone aimMin across the lanes from where it pressed: a press near a lane's edge that slips
+    // a few px and rests is not a shot on its way out (2026-12-08: clicks were adding lanes)
+    if (!was && Math.abs(y - d.y0) < E.aimMin) k = null;
+    else if (y > yB + (was && was.k === 'new' ? -E.aimBack : down ? -E.aimNear : E.aimPx)) k = 'new';
     else for (let j = 1; j < n && k == null; j++) { if (j === d.k) continue; const r = lay.L[j], m = was && was.k === j ? E.aimBack / 2 : -E.aimIn; if (y >= r.y - m && y <= r.y + r.h + m) k = j; }
     const full = k === 'new' && V.length >= Component.CUT.max - 1;
     if (k == null || full) { if (was) { clearTimeout(d.toT); d.to = null; this.edGhost(0); } d.chip = full ? 'no room · ' + (Component.CUT.max - 1) + ' variants is all' : ''; return null; }
@@ -5264,9 +5267,13 @@ class Component extends DCLogic {
     this.edMs = (this.edMs || []).concat(d.ms).slice(-2000);
     if (!d.moved || !lv) {
       this.rlS = null; this.rlKey = null; const S1 = this.rlS = this.rlShots();
-      if ((d.g.op === 'move' || d.g.op === 'in' || d.g.op === 'out') && S1.length > 1 && S1[d.g.i]) { this.shotOff(d.g.i); return; }
+      // a click on a shot takes it out on a variant. On Picks, which follows the Viewer, it moves the playhead: a click
+      // never makes a lane (2026-12-08: "i kept clicking, it kept adding stuff on top of the reel")
+      if (d.k > 0 && (d.g.op === 'move' || d.g.op === 'in' || d.g.op === 'out') && S1.length > 1 && S1[d.g.i]) { this.shotOff(d.g.i); return; }
       d.seek(e); return;
     }
+    // a drag that left every shot as it was (a press with a few px of drift) is no change: no step, and no variant of Picks
+    if (lv.shots.length === d.shots0.length && lv.shots.every((s, i) => { const o = d.shots0[i]; return s.id === o.id && Math.abs(s.a - o.a) < 1e-6 && Math.abs(s.b - o.b) < 1e-6 && Math.abs((s.lead || 0) - (o.lead || 0)) < 1e-6 && Math.abs((s.tail || 0) - (o.tail || 0)) < 1e-6; })) { this.rlS = null; this.rlKey = null; this.rlS = this.rlShots(); this.rlPaint(); return; }
     const op = d.g.op, jl = op === 'jl' ? lv.shots[d.g.i + 1] && lv.shots[d.g.i + 1].lead ? 'J cut · ' + lv.shots[d.g.i + 1].lead.toFixed(2) + ' s of sound early' : lv.shots[d.g.i] && lv.shots[d.g.i].tail ? 'L cut · ' + lv.shots[d.g.i].tail.toFixed(2) + ' s of sound on' : 'sound back on the cut' : null, verb = jl || (op === 'move' ? 'moved a shot' : op === 'roll' ? 'rolled a cut' : (d.keep ? 'trimmed a shot (the rest kept)' : 'trimmed a shot') + (d.snapped ? ' to the bar' : ''));
     const keepSnd = s => { const x = {id:s.id, a:s.a, b:s.b, sid:s.sid}; if (s.lead > 0) x.lead = s.lead; if (s.tail > 0) x.tail = s.tail; return x; };
     if (d.k > 0) { this.stmtDo(() => { this.cutV[d.k - 1].shots = lv.shots.map(keepSnd); }, verb); }
@@ -5608,7 +5615,7 @@ class Component extends DCLogic {
     return {...this.rlTrayVals(), rlCuts, rlCutsOn:n > 1, rlH:Component.cutLay(n + (this.rlGhost ? 1 : 0), on).H, rlVarGo:this.cutNew, rlVarH:n > 1 ? '44px' : '28px', rlPinGo:() => this.cutPinGo(!pinned), rlPinA:pinned ? 'true' : 'false', rlPinBg:pinned ? '#FFD27A' : 'transparent', rlPinFg:pinned ? '#1E1D1B' : '#B8B3AB', rlPinOn:on > 0 && !!this.rlBarsOf(on), rlTourOn:n > 1, rlTourA:this.rlTour ? 'true' : 'false', rlTourBg:this.rlTour ? '#FFD27A' : 'transparent', rlTourFg:this.rlTour ? '#1E1D1B' : '#B8B3AB', rlTourGo:this.rlTourGo, rlVarOn:n < Component.CUT.max && !!(this.rlS && this.rlS.length),
       rlFoldOn:fold || n - 1 > (on > 0 ? 1 : 0), rlFoldA:fold ? 'true' : 'false', rlFoldT:(fold ? 'Folded into ' : 'Fold into ') + this.rlLaneName(fold ? (this.cutV || []).length : on), rlFoldGo:fold ? this.cutUnfold : this.cutFold,
       rlFoldTip:fold ? 'Click: the variants folded away come back' : 'Click: keep this cut; the other variants fold away (click again and they come back)', rlFoldBg:fold ? '#FFD27A' : 'transparent', rlFoldFg:fold ? '#1E1D1B' : '#B8B3AB',
-      rlCutKeys:(n < 2 ? '' : on ? '↑ ↓ lane · ⌫ drop · ⌥← ⌥→ move · [ ] trim · ⇧↑ ⇧↓ copy to the next lane · ' : '↑ ↓ lane · ⇧↓ copy down · ') + 'click a shot: out · drag an edge, a cut or a shot · a shot held under the lanes: a new timeline · ⌥ free of the magnet · 0 the whole film · ⏎ edit',
+      rlCutKeys:(n < 2 ? '' : on ? '↑ ↓ lane · ⌫ drop · ⌥← ⌥→ move · [ ] trim · ⇧↑ ⇧↓ copy to the next lane · ' : '↑ ↓ lane · ⇧↓ copy down · ') + (on ? 'click a shot: out · ' : '') + 'drag an edge, a cut or a shot · a shot held under the lanes: a new timeline · ⌥ free of the magnet · 0 the whole film · ⏎ edit',
       rlCmpOn:!!cmp, rlCmpA:cmp ? this.rlLaneName(cmp.a) + ' · ' + this.skCmpAt(cmp.a) : '', rlCmpB:cmp ? this.rlLaneName(cmp.b) + ' · ' + this.skCmpAt(cmp.b) : '', rlCmpSay:cmp ? 'Side by side at the playhead · ← → step the shots, click the band to move · esc goes back' : ''};
   }
   // the start of the next (d 1) or last (d −1) stretch worth a look from the frame on show; false when there is none
