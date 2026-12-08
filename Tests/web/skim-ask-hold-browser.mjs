@@ -58,7 +58,7 @@ const undo = async p => { await p.keyboard.press('Meta+z'); await p.waitForTimeo
   await ask(p, 'dont cut anything, i just want to look at the short ones');
   { const B = await bar(p), c = await nCut(p); ok(!c && (B.depth === 1 || (B.note === 'nothing changed' && /you said not to change anything/.test(B.why || ''))), '2 · "dont cut anything …": nothing marked: shown, or it says why (cut ' + c + ' | ' + B.note + ' | ' + B.why + ')'); } await home(p);
   await ask(p, 'should i cut the short ones');
-  { const B = await bar(p), c = await nCut(p); ok(!c && B.note === 'nothing changed' && /a question: nothing is marked from it/.test(B.why || ''), '2 · a question marks nothing, and it says why (cut ' + c + ' | ' + B.note + ' | ' + B.why + ')'); } await home(p);
+  { const B = await bar(p), c = await nCut(p); ok(!c && B.depth === 1 && /^2 clips · nothing marked/.test(B.note || '') && /a question: nothing is marked from it/.test(B.why || ''), '2 · a question marks nothing: the clips it is about are shown, and it says why (cut ' + c + ' | ' + B.note + ' | ' + B.why + ')'); } await home(p);
   await ask(p, 'should i cut the short ones then propose windows', 2500);
   { const R = await runCard(p), c = await nCut(p); ok(!c && R && R[0] && R[0].st === 'skip' && /a question/.test(R[0].note), '5 · in a run, a question clause marks nothing (cut ' + c + ' | ' + JSON.stringify(R && R[0]) + ')'); }
   await ask(p, 'stop'); await home(p);
@@ -74,7 +74,7 @@ const undo = async p => { await p.keyboard.press('Meta+z'); await p.waitForTimeo
   await ask(p, 'cut the short ones, actually no just show me them', 1800);
   { const B = await bar(p), c = await nCut(p); ok(B.asked === 2 && c === 2, '3 · no answer: the reader\'s reading stands (cut ' + c + ')'); } await undo(p); await home(p);
   await ask(p, 'should i cut the short ones', 1800);
-  { const B = await bar(p), c = await nCut(p); ok(B.asked === 3 && !c && B.note === 'nothing changed' && /a question/.test(B.why || ''), '3 · no answer to a question: nothing marked (cut ' + c + ' | ' + B.why + ')'); } await home(p);
+  { const B = await bar(p), c = await nCut(p); ok(B.asked === 3 && !c && B.depth === 1 && /nothing marked/.test(B.note || '') && /a question/.test(B.why || ''), '3 · no answer to a question: nothing marked, its clips shown (cut ' + c + ' | ' + B.note + ' | ' + B.why + ')'); } await home(p);
   await p.evaluate(() => { window.__answer = {steps:['short', 'cut those'], cant:[]}; });
   await ask(p, 'dont delete anything, i just want to look at the short ones', 1800);
   { const B = await bar(p), c = await nCut(p); ok(!c && B.depth === 1 && /cut those \(you said not to cut\)/.test(B.why || ''), '4 · "dont delete …" cuts nothing even when the model says cut (cut ' + c + ' | ' + B.why + ')'); } await home(p);
@@ -92,6 +92,40 @@ const undo = async p => { await p.keyboard.press('Meta+z'); await p.waitForTimeo
   { const R = await runCard(p), n = R ? R.filter(r => r.s === 'sort my stuff out the way i like it').length : 0, D = await bar(p); ok(n === 5, '5 · a clause may be six steps: five ran from one clause (' + n + ')');
     await ask(p, 'go on', 1500); const E = await bar(p); ok(/could not say: the dog/.test((E.note || '') + (D.note || '')), '5 · what the model can\'t say is said when the run ends (' + E.note + ')'); }
   await home(p);
+  // ONE BAR, NO DEAD END (2026-12-08)
+  await p.keyboard.press('/'); await p.waitForTimeout(250); await p.keyboard.type('long', {delay:4}); await p.waitForTimeout(200);
+  { const L = await p.evaluate(() => { const d = document.querySelector('[data-lumina="ask"]'), t = document.querySelector('[data-lumina="ask-q"]'), cs = getComputedStyle(t), ds = getComputedStyle(d);
+      return {on:document.activeElement === t, out:cs.outlineStyle + ' ' + cs.outlineWidth, ring:ds.boxShadow, r:ds.borderRadius, cur:ds.cursor}; });
+    ok(L.on && /none|0px/.test(L.out) && /255, 210, 122/.test(L.ring) && L.r === '44px' && L.cur === 'text', '6 · the open line is the bar: no edge round the field, the bar lit, the pill\'s own shape (' + JSON.stringify(L) + ')'); }
+  { const B = await p.evaluate(() => { const r = document.querySelector('[data-lumina="ask"]').getBoundingClientRect(); return {x:r.right - 60, y:r.top + r.height / 2}; });
+    await p.evaluate(() => document.querySelector('[data-lumina="ask-q"]').blur()); await p.mouse.click(B.x, B.y); await p.waitForTimeout(150); await p.keyboard.type(' takes', {delay:4}); await p.waitForTimeout(150);
+    const v = await p.evaluate(() => document.querySelector('[data-lumina="ask-q"]').value); ok(v === 'long takes', '6 · a click anywhere on the bar puts the caret in it (' + v + ')'); }
+  await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await p.waitForTimeout(200);
+  const tries = () => p.evaluate(() => [...document.querySelectorAll('[data-lumina="ask-try"]')].map(b => b.innerText.trim()));
+  await p.evaluate(() => { window.__answer = {steps:[], cant:[]}; });
+  await ask(p, 'make these feel like a summer evening', 1500);
+  { const B = await bar(p), T = await tries(); ok(B.depth === 0 && T.length === 1 && T[0] === 'all clips warmer', '7 · an ask that did nothing offers a step his own words lean to, and only that (' + B.note + ' | ' + JSON.stringify(T) + ')'); }
+  await p.keyboard.press('/'); await p.waitForTimeout(250);
+  { const S = await p.evaluate(() => { const t = document.querySelector('[data-lumina="ask-q"]'); return {v:t.value, a:t.selectionStart, b:t.selectionEnd, c:getComputedStyle(t, '::selection').color}; });
+    ok(S.v === 'make these feel like a summer evening' && S.a === 0 && S.b === S.v.length && !/, 0\)$|transparent/.test(S.c), '7 · opened again: his words are back, selected and readable, to type over or mend (' + JSON.stringify(S) + ')'); }
+  await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await p.waitForTimeout(200);
+  await p.click('[data-lumina="ask-try"]'); await p.waitForTimeout(900);
+  { const B = await bar(p), T = await tries(); ok(B.t === 'all clips warmer' && B.undo && !T.length, '7 · a tap runs the step as if typed: one undo step, the offer gone (' + B.t + ' | ' + B.note + ')'); } await undo(p); await home(p);
+  await p.evaluate(() => { window.__answer = {steps:[], cant:['the dog']}; });
+  await ask(p, 'where is the dog', 1800);
+  { const B = await bar(p), T = await tries(); ok(/nothing found/.test(B.note || '') && T.length >= 1 && T.length <= 3, '7 · nothing of his to go on: what the shoot has, three at most (' + JSON.stringify(T) + ')'); }
+  await home(p);
+  await ask(p, 'kept shaky dark vertical');   // read whole, and no clip is all of it
+  { const B = await bar(p), T = await tries(), d0 = B.depth; if (T.length) { await p.click('[data-lumina="ask-try"]'); await p.waitForTimeout(900); } const C = await bar(p);
+    ok(!T.length || C.depth === d0 + 1 || C.undo, '7 · a step is offered only if it does something here (' + B.note + ' | ' + JSON.stringify(T) + ' → ' + C.note + ')'); if (C.undo) await undo(p); } await home(p);
+  await p.evaluate(() => { window.__answer = {steps:['short', 'cut those'], cant:[]}; window.__wait = 1500; });
+  await p.keyboard.press('/'); await p.waitForTimeout(250); await p.keyboard.type('where is the dog', {delay:4}); await p.keyboard.press('Enter'); await p.waitForTimeout(500);
+  { const K = await p.evaluate(() => { const d = document.querySelector('[data-lumina="ask"]'), w = document.querySelector('[data-lumina="ask-why"]'); return {busy:d && d.dataset.busy, why:w && w.innerText.trim(), h:d && Math.round(d.getBoundingClientRect().height), n:!!document.querySelector('[data-lumina="ask-n"]')}; });
+    ok(K.busy === '1' && /thinking/.test(K.why || '') && K.h === 88 && !K.n, '8 · while the Mac reads: said on the bar itself, which keeps its height (' + JSON.stringify(K) + ')'); }
+  await p.keyboard.press('Escape'); await p.waitForTimeout(1800);
+  { const c = await nCut(p), K = await p.evaluate(() => { const d = document.querySelector('[data-lumina="ask"]'), t = document.querySelector('[data-lumina="ask-q"]'); return {busy:d && d.dataset.busy, v:t && t.value}; });
+    ok(!c && K.busy === '0' && K.v === 'where is the dog', '8 · esc while it reads drops the reading: his words stay, its answer is not run (cut ' + c + ' | ' + JSON.stringify(K) + ')'); }
+  await p.evaluate(() => { window.__wait = 0; }); await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await p.waitForTimeout(200); await home(p);
   ok(!errs.length, 'no page errors' + (errs.length ? ': ' + errs.join(' | ') : ''));
   await p.context().close(); }
 await b.close(); fs.rmSync(T, {recursive:true, force:true});
