@@ -10083,7 +10083,7 @@ class Component extends DCLogic {
     const k = this.clock; if (!k || k.done) return;
     k.done = Math.round(performance.now() - k.t0); this.clockWrite();
   }
-  clockFilled(stop) { const k = this.clock; if (!k || !k.done || k.filled != null || k.fillStop) return; if (stop) k.fillStop = stop; else k.filled = Math.round(performance.now() - k.t0); this.clockWrite(); }
+  clockFilled(stop) { const k = this.clock; if (!k || !k.done || k.filled != null || k.fillStop) return; if (stop) k.fillStop = stop; else k.filled = Math.round(performance.now() - k.t0); this.clockWrite(); if (this.calLater) setTimeout(() => this.calibrate(true), 1500); }
   clockWrite() {
     const k = this.clock, C = this.d ? this.d.clips : [];
     const q = (a, p) => { if (!a || !a.length) return null; const b = a.slice().sort((x, y) => x - y); return b[Math.min(b.length - 1, Math.floor(p * b.length))]; };
@@ -10109,12 +10109,51 @@ class Component extends DCLogic {
       let rest = idx ? idx.filter(i => i !== 0) : null;
       if (!ok) { c._cam = false; c._thmb = null; if (idx && idx.includes(0)) rest = [...new Set([this.firstIdx()].concat(rest))]; }
       if (rest && !rest.length) return; if (!rest && !this.frameIdx().some(j => j && !c.frames[j])) return;
-      return this.readVideo(c, tok, rest || this.frameIdx().filter(j => j && !c.frames[j]));
+      return this.readFrames(c, tok, rest || this.frameIdx().filter(j => j && !c.frames[j]));
     });
-    return this.readVideo(c, tok, idx);
+    return this.readFrames(c, tok, idx);
   }
-  // The camera's picture into slot 0, measured as a frame from the clip is (320 × 180), with the clip's length and size
-  // from its metadata. True when it is in; false sends the clip back to its video.
+  // In the app the Mac decodes a clip's frames (lumina.video.frames: AVFoundation, the hardware decoder, the keyframe
+  // nearest each slot, off the page's thread) at the size the tiles are drawn at on this screen; the page only measures
+  // them, on a 320 × 180 copy. In a browser, or for a clip the Mac can't find in the folder it opened, the page reads
+  // the clip through a <video> as before.
+  readFrames(c, tok, idx) { return this.natOn() ? this.natRead(c, tok, idx) : this.readVideo(c, tok, idx); }
+  natOn() { const v = typeof window !== 'undefined' && window.lumina && window.lumina.video; return !!(v && v.frames) && !this.natOff; }
+  // A frame as wide as a large tile on this screen (480 px × the pixel ratio: 960 on Retina), never under the size the
+  // Working memory panel keeps, never over 1280.
+  frameEdge() { return Math.min(1280, Math.max(this.mp.size || 320, Math.round(480 * Math.max(1, (typeof window !== 'undefined' && window.devicePixelRatio) || 1)))); }
+  async natRead(c, tok, idx) {
+    this.reading.add(c.id); this.lastProg = Date.now(); const t0 = performance.now(), want = idx || this.frameIdx().filter(j => !c.frames[j]); let back = false;
+    try {
+      let r = null; try { r = await window.lumina.video.frames({path:c.path || c.name, at:want.map(i => (i + 0.5) / 8), edge:this.frameEdge()}); } catch (x) { this.natOff = true; back = true; if (this.calLater) this.calibrate(true); throw 'native'; }
+      if (tok !== this.qTok) throw 'stopped';
+      if (!r || r.why === 'missing' || (!r.why && !Array.isArray(r.frames))) { back = true; throw 'native'; }
+      if (r.why) throw r.why;   // 'no video' or 'unsupported', as the <video> path says them
+      c.dur = +r.dur || 0; c.w = +r.w || 0; c.h = +r.h || 0; c.short = !!(c.xdur && c.dur && c.dur < c.xdur * 0.9);
+      if (!c.w || !c.dur) throw 'no video';
+      const cv = document.createElement('canvas'); cv.width = 320; cv.height = 180; const ctx = cv.getContext('2d', {willReadFrequently:true}), px = [];
+      for (let k = 0; k < want.length; k++) {
+        const i = want[k], f = r.frames[k]; if (tok !== this.qTok) throw 'stopped';
+        if (!f || !f.url) { c.miss = (c.miss || 0) + 1; continue; }
+        const b = await (await fetch(f.url)).blob(), bm = await createImageBitmap(b); if (tok !== this.qTok) { if (bm.close) bm.close(); throw 'stopped'; }
+        ctx.drawImage(bm, 0, 0, 320, 180); if (bm.close) bm.close(); const im = ctx.getImageData(0, 0, 320, 180);
+        if (this.blank(im)) c._dark = true;
+        if (!this.prof(c) || c.profile.source === 'picture') (c._raw || (c._raw = {}))[i] = Component.rawSpread(im);
+        this.setFrame(c, i, b); this.enforce(); { const pp = this.pix(this.toDisplay(im, c)); pp.sl = this.sceneSl(im, c); pp.th = Component.serThumb(im); px.push(pp); (c._px || (c._px = {}))[i] = pp; if (!c.col || i === this.coverIdx(c)) { c.col = pp.col; c.th = pp.th; } }
+        if (i !== this.coverIdx(c) && window.luminaSkimReads) window.luminaSkimReads.strip = (window.luminaSkimReads.strip || 0) + 1;
+        this.bump();
+      }
+      if (px.length) this.noteSpeed((performance.now() - t0) / px.length); c.facts = this.factsAll(c); c.why = null; c.tries = 0;
+      if (this.clock) this.clock.nat = (this.clock.nat || 0) + 1;
+      if (px.length && c._saved && want.some(i => i !== this.coverIdx(c))) { c._saved = false; this.coverNote(c); }
+      this.senseNear(c); this.shakePump();
+    } catch (x) { if (x !== 'stopped' && !back) { c.why = document.hidden || this.wasHidden ? 'hidden' : typeof x === 'string' ? x : 'error'; this.wasHidden = false; if (c.facts.state === 'pending') c.facts = {state:'unreliable'}; } }
+    this.reading.delete(c.id); this.readMs = performance.now() - t0; this.bump();
+    if (back && tok === this.qTok) return this.readVideo(c, tok, idx);
+    if (this.prio && this.prio.length) setTimeout(() => this.drainPrio(), 0);
+  }
+  // The camera's picture into slot 0 as the camera wrote it (1280 × 720), measured as a frame from the clip is (on a
+  // 320 × 180 copy), with the clip's length and size from its metadata. True when it is in; false sends the clip back to its video.
   async camRead(c, tok) {
     this.reading.add(c.id); this.lastProg = Date.now(); let ok = false;
     try {
@@ -10124,8 +10163,8 @@ class Component extends DCLogic {
       if (!c.dur) c.dur = c.xdur; if (!c.w) { c.w = c.xw; c.h = c.xh; }
       if (this.blank(im)) c._dark = true;
       if (!this.prof(c) || c.profile.source === 'picture') (c._raw || (c._raw = {}))[0] = Component.rawSpread(im);
-      const fb = await this.frameBlob(cv); if (tok !== this.qTok) throw 'stopped';
-      this.setFrame(c, 0, fb); this.enforce(); const pp = this.pix(this.toDisplay(im, c)); pp.sl = this.sceneSl(im, c); pp.th = Component.serThumb(im); (c._px || (c._px = {}))[0] = pp; c.col = pp.col; c.th = pp.th;
+      if (tok !== this.qTok) throw 'stopped';
+      this.setFrame(c, 0, c._thmb); this.enforce(); const pp = this.pix(this.toDisplay(im, c)); pp.sl = this.sceneSl(im, c); pp.th = Component.serThumb(im); (c._px || (c._px = {}))[0] = pp; c.col = pp.col; c.th = pp.th;
       c.facts = this.factsAll(c); c.why = null; c.tries = 0; ok = true; if (this.clock) this.clock.cam = (this.clock.cam || 0) + 1;
       this.senseNear(c); this.shakePump();
     } catch (x) {}
@@ -11502,7 +11541,14 @@ void main() {
   // and tagged like the camera's clips, decoded here and read back. The inverse goes into the S-Log3 table of
   // the preview filter and of the measures.
   static RAMP = {h264:['video/mp4', 'video/mp4; codecs="avc1.64001e"', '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'], vp9:['video/webm', 'video/webm; codecs="vp9"', 'GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAMTEU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHYTbuMU6uEElTDZ1OsggEyTbuMU6uEHFO7a1OsggL97AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmsirXsYMPQkBNgI1MYXZmNjAuMTYuMTAwV0GNTGF2ZjYwLjE2LjEwMESJiECPQAAAAAAAFlSua9WuAQAAAAAAAEzXgQFzxYh0heJLKm0KBpyBACK1nIN1bmSIgQCGhVZfVlA5g4EBI+ODhB3NZQDgnbCCAQC6gRCagQJVsJBVuoEBVbGBAVW7gQFVuYEBElTDZ0CAc3OgY8CAZ8iaRaOHRU5DT0RFUkSHjUxhdmY2MC4xNi4xMDBzc9pjwItjxYh0heJLKm0KBmfIpUWjh0VOQ09ERVJEh5hMYXZjNjAuMzEuMTAyIGxpYnZweC12cDlnyKFFo4hEVVJBVElPTkSHkzAwOjAwOjAxLjAwMDAwMDAwMAAfQ7Z1QT/ngQCjQSOBAACAgkmDQkAP8AD2ADgkHBgAAAAgAAAHjP///2xQTYyTsPNdNvLr3cKYGiaOAOhXkOk0s2ri3ktBiyaiJNCYXH69RUYW9T1Sm7VicmYxqgC17yMlKJZdAAAAAAAAEssGJyY6h0mm3l17uFMDRNHAHQryHSaWbVxbyWgxZNREmhMLj9eoqMLd+rbYdC4iaBIddx2DE5MdQ6R4AAAAAAADgyWgxZNREmhMLj9eoqMLd+rbYdC4iaBIddx2DE5MdQ6TTby693CmBomjgDoV5DpNLNq4t5LQYsmoiSQAAAAAAACWQliXHlh7bCYKIW/E8/VGCWw69RUYW6O2Rl3kOk0fsZAFgdeRvJaDFmr11cOFMDRL42+s6K/h7rvkYWAAAAAAAACjlIEB9ACGAECSnABAAAACAAANEWX4HFO7a5G7j7OBALeK94EB8YIBuPCBAw==']};
-  async calibrate() {
+  // The curve is kept per engine (lumina-skimcal, by user agent), so a later open measures nothing. Measuring costs the
+  // engine's first frame drawn from a video, about a second on the main thread in WKWebView: with native frames
+  // (lumina.video.frames, decoded by the same 709 conversion as the engine's video, ±1 level) nothing waits on it, so it
+  // runs once the quiet fill is over (clockFilled) or reading has stopped for a while; without them the first clip read pays it anyway, so it runs now.
+  async calibrate(now) {
+    try { const s = JSON.parse(localStorage.getItem('lumina-skimcal') || 'null'); if (s && s.ua === navigator.userAgent && Array.isArray(s.obs) && s.obs.length === 256) return this.calApply(s.obs, s.engine); } catch (x) {}
+    if (!now && this.natOn()) { this.calLater = true; const later = () => { if (!this.calLater) return; if (this.reading && this.reading.size) return void setTimeout(later, 30000); this.calibrate(true); }; setTimeout(later, 90000); return; }
+    this.calLater = false;
     for (const k of ['h264', 'vp9']) {
       const [mime, probe, b64] = Component.RAMP[k], v = document.createElement('video'); let url = null;
       if (!v.canPlayType(probe)) continue;
@@ -11516,17 +11562,20 @@ void main() {
         for (let i = 0; i < 256; i++) obs.push((D[i * 4] + D[i * 4 + 1] + D[i * 4 + 2]) / 765);
         for (let i = 1; i < 256; i++) if (obs[i] < obs[i - 1]) obs[i] = obs[i - 1];
         if (obs[255] - obs[0] < 0.5) continue;
-        const inv = new Float32Array(256); let j = 0;
-        for (let o = 0; o < 256; o++) { const t = o / 255; while (j < 254 && obs[j + 1] < t) j++; const a = obs[j], b = obs[j + 1]; inv[o] = Math.max(0, Math.min(1, (b > a ? j + Math.max(0, Math.min(1, (t - a) / (b - a))) : j) / 255)); }
-        this.decCal = inv; this.sl3Lut = null; this.calDev = Math.round(Math.max(...obs.map((o, i) => Math.abs(o * 255 - i))));
-        const tv = Array.from(this.sl3Table(), y => y.toFixed(4)).join(' ');
-        document.querySelectorAll('#lumina-slog3 feFuncR, #lumina-slog3 feFuncG, #lumina-slog3 feFuncB').forEach(f => f.setAttribute('tableValues', tv));
-        document.querySelectorAll('#lumina-pv-filters filter[data-ev]').forEach(f => f.remove());   // the exposure filters hold the old table: made again as shown
-        document.documentElement.dataset.luminaCal = JSON.stringify({engine:k, at:[0, 32, 64, 128, 192, 255].map(i => Math.round(obs[i] * 255))});
-        this.setState(s => ({tick:(s.tick || 0) + 1}));
-        return;
+        try { localStorage.setItem('lumina-skimcal', JSON.stringify({ua:navigator.userAgent, engine:k, obs:obs.map(o => +o.toFixed(5))})); } catch (x) {}
+        return this.calApply(obs, k);
       } catch (e) {} finally { if (url) URL.revokeObjectURL(url); v.removeAttribute('src'); }
     }
+  }
+  calApply(obs, k) {
+    const inv = new Float32Array(256); let j = 0;
+    for (let o = 0; o < 256; o++) { const t = o / 255; while (j < 254 && obs[j + 1] < t) j++; const a = obs[j], b = obs[j + 1]; inv[o] = Math.max(0, Math.min(1, (b > a ? j + Math.max(0, Math.min(1, (t - a) / (b - a))) : j) / 255)); }
+    this.decCal = inv; this.sl3Lut = null; this.calDev = Math.round(Math.max(...obs.map((o, i) => Math.abs(o * 255 - i))));
+    const tv = Array.from(this.sl3Table(), y => y.toFixed(4)).join(' ');
+    document.querySelectorAll('#lumina-slog3 feFuncR, #lumina-slog3 feFuncG, #lumina-slog3 feFuncB').forEach(f => f.setAttribute('tableValues', tv));
+    document.querySelectorAll('#lumina-pv-filters filter[data-ev]').forEach(f => f.remove());   // the exposure filters hold the old table: made again as shown
+    document.documentElement.dataset.luminaCal = JSON.stringify({engine:k, at:[0, 32, 64, 128, 192, 255].map(i => Math.round(obs[i] * 255))});
+    this.setState(s => ({tick:(s.tick || 0) + 1}));
   }
   // Measured at 320 wide always (the measures don't move with the setting); kept at the size chosen.
   frameBlob(cv) {

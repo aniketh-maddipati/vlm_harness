@@ -47,6 +47,54 @@ nonisolated enum VideoFrames {
         }
     }
 
+    /// A clip's strip, as `strip` gives it: its length, its picture size upright, and one frame per fraction asked for
+    /// (nil where that frame could not be made).
+    struct Strip: @unchecked Sendable {
+        var dur: Double
+        var w: Int
+        var h: Int
+        var frames: [Frame?]
+        var ms: Double
+    }
+    enum StripError: Error, CustomStringConvertible {
+        case noVideo, unsupported
+        var description: String { self == .noVideo ? "no video" : "unsupported" }
+    }
+
+    /// Skim's frames for one clip (`skimFrames`): one per fraction of its length, `edge` px on the long side, upright.
+    /// One generator for all of them, so the clip is opened once; each frame is the keyframe nearest its time within
+    /// half a strip slot (a long-GOP clip decodes one keyframe per frame, never the run of frames up to it), on the
+    /// hardware decoder and off the caller's thread. Nothing is kept.
+    static func strip(_ url: URL, fractions: [Double], edge: Int) async throws -> Strip {
+        let t0 = DispatchTime.now().uptimeNanoseconds
+        let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: false])
+        let dur = try await asset.load(.duration).seconds
+        guard let track = try await asset.loadTracks(withMediaType: .video).first else { throw StripError.noVideo }
+        let (size, tf, playable) = try await track.load(.naturalSize, .preferredTransform, .isPlayable)
+        guard playable else { throw StripError.unsupported }
+        let up = size.applying(tf)
+        guard dur.isFinite, dur > 0, up.width != 0, up.height != 0 else { throw StripError.noVideo }
+        let g = AVAssetImageGenerator(asset: asset)
+        g.appliesPreferredTrackTransform = true
+        g.maximumSize = CGSize(width: edge, height: edge)
+        let tol = CMTime(seconds: max(0.02, dur / 16), preferredTimescale: 600)
+        g.requestedTimeToleranceBefore = tol
+        g.requestedTimeToleranceAfter = tol
+        let times = fractions.map { CMTime(seconds: min(max(0, dur - 0.05), max(0, $0 * dur)), preferredTimescale: 600) }
+        var at: [CMTime: [Int]] = [:]
+        for (i, t) in times.enumerated() { at[t, default: []].append(i) }
+        var out = [Frame?](repeating: nil, count: times.count), t1 = DispatchTime.now().uptimeNanoseconds
+        for await r in g.images(for: times) {
+            guard let img = try? r.image, let act = try? r.actualTime, var idx = at[r.requestedTime], !idx.isEmpty else { continue }
+            let i = idx.removeFirst(); at[r.requestedTime] = idx
+            let now = DispatchTime.now().uptimeNanoseconds
+            out[i] = Frame(image: img, at: act.seconds, ms: Double(now - t1) / 1e6); t1 = now
+        }
+        if !times.isEmpty, out.allSatisfy({ $0 == nil }) { throw StripError.unsupported }
+        return Strip(dur: dur, w: Int(abs(up.width).rounded()), h: Int(abs(up.height).rounded()), frames: out,
+                     ms: Double(DispatchTime.now().uptimeNanoseconds - t0) / 1e6)
+    }
+
     /// A frame as JPEG (what the page draws), quality 0.8.
     static func jpeg(_ img: CGImage, quality: Double = 0.8) -> Data? {
         let d = NSMutableData()
