@@ -82,10 +82,6 @@ struct LuminaCommands: Commands {
             if menu.page != .skim && !menu.pageError {
                 Button("Last Ask Was Wrong…") { send("askWrong") }.keyboardShortcut("/", modifiers: [.command, .option])   // ⌥⌘/: macOS keeps ⇧⌘/ for Help (live loop on ccbb80ac)
             }
-            // The dev app only: what lumina.query answers about the open shoot (SetsQueryList), over the page's right edge.
-            if menu.page != .skim && !menu.pageError {
-                Button("Signals List") { send("signalsList") }.keyboardShortcut("l", modifiers: [.command, .control])
-            }
             #endif
             // ⌥⌘R: Handoff's file view shows the row selected there in Finder (Prompt 27); on the other steps, the same as ⌘R.
             if menu.page != .skim {
@@ -159,6 +155,8 @@ struct LuminaCommands: Commands {
                 Button("Keyboard Shortcuts  ?") { send("shortcuts") }
                 Button("Learn the Keys") { send("grammar") }
                 Button("Lumina FAQ") { send("faq") }
+                // What Auto set on each photo of this shoot and what was left of it, as one file through the save panel (the page's autoLogSave).
+                Button("Save Auto Log…") { send("autoLog") }
             }
             Button("Report a Bug…") { SetsMenuModel.openLink("mailto:anikethcov@gmail.com") }
         }

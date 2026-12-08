@@ -452,13 +452,21 @@ nonisolated enum SetsPage: String, Sendable {
     /// keep its saved shoots in the app's container (`skimStore` / `skimSave`, SkimStore), so marks survive
     /// a quit; `cover*` keep its saved covers and first measures there too (`skimCover*`, SkimCovers); `health` reads heat and memory (`skimHealth`, SkimHealth) to pace the page's reading; `export*` save Export's files where the user chose and `openInFinalCut` hands a saved .fcpxml to Final Cut (`skimExport*`, SkimExport); `masks` finds the selections in the Viewer's frame (`skimMasks`, SetsMasks); `airdrop` turns live AirDrop on or off, or reports it (`skimAirdrop`, SkimAirdrop); mark, preview and handoff have nothing native behind them yet.
     /// With both pages in one window it is injected for both, and does nothing on Pick.
+    /// Skim's ask line and the Mac's own model (Debug builds only, as Pick's `lumina.askModel`): a sentence the reader can't read and the
+    /// words it may answer in go to the bridge's `askModel` (SetsAskModel: the loopback, nothing leaves the Mac); the page reads every step of
+    /// the answer again and runs only what reads. Release has no such op, so the page gets no `lumina.video.askModel` and searches instead.
+    #if DEBUG
+    static let skimAskModelLine = "askModel: (b) => post('askModel', { system: String((b && b.system) || ''), user: String((b && b.user) || '') }), "
+    #else
+    static let skimAskModelLine = ""
+    #endif
     static let skimHostScript = #"""
     (() => {
       if (!/Lumina Skim /.test(decodeURIComponent(location.pathname))) return;
       const post = (op, a) => window.webkit.messageHandlers.lumina.postMessage(Object.assign({ op }, a || {}));
       window.lumina = window.lumina || {};
       window.lumina.video = Object.assign(window.lumina.video || {}, {
-        storeAll: () => post('skimStore'),
+        \#(SetsPage.skimAskModelLine)storeAll: () => post('skimStore'),
         storeSet: (key, value) => post('skimSave', { key: String(key), value: value == null ? null : String(value) }),
         health: (slowdown) => post('skimHealth', { slowdown: Number(slowdown) || 1 }),
         coverGet: (keys) => post('skimCoverGet', { keys: (keys || []).map(String) }),
@@ -507,7 +515,8 @@ nonisolated enum SetsPage: String, Sendable {
         masks: (frame) => post('skimMasks', { frame: typeof frame === 'string' ? frame : '' }),
         promptReady: () => post('skimPromptReady'),
         prompt: (key, frame, points, stroke, quick) => post('skimPrompt', { key: String(key), frame: typeof frame === 'string' ? frame : '', points: (points || []).map(p => ({ x: Number(p.x), y: Number(p.y), in: !!p.in })), ...(Array.isArray(stroke) ? { stroke: stroke.map(p => ({ x: Number(p.x), y: Number(p.y) })) } : {}), ...(quick === true ? { quick: true } : {}) }),
-        layers: (key, frame, from) => post('skimLayers', { key: String(key), frame: typeof frame === 'string' ? frame : '', from: Number(from) || 0 }),
+        layers: (key, frame, from, at) => post('skimLayers', { key: String(key), frame: typeof frame === 'string' ? frame : '', from: Number(from) || 0, ...(at && isFinite(at.x) && isFinite(at.y) ? { at: [Number(at.x), Number(at.y)] } : {}) }),
+        layerNames: (key, frame, words) => post('skimLayerNames', { key: String(key), frame: typeof frame === 'string' ? frame : '', words: (Array.isArray(words) ? words : []).slice(0, 4).map(String) }),
         follow: (id, frame, start) => post('skimFollow', Object.assign({ id: String(id), frame: typeof frame === 'string' ? frame : '' }, start ? { kind: String(start.kind), box: start.box } : {})),
         followEnd: (id) => post('skimFollow', { id: String(id), end: true }),
         matte: (m) => post('skimMatte', m && typeof m === 'object' ? Object.assign({ name: String(m.name), w: Number(m.w), h: Number(m.h), frames: Number(m.frames), fd: m.fd, dir: m.dir ? String(m.dir) : '', grow: Number(m.grow) || 0, soft: Number(m.soft) || 0 }, m.track ? { track: String(m.track) } : { samples: m.samples }) : {}),

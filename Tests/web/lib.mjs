@@ -78,14 +78,15 @@ export async function makeJpegs(browser, n) {
   return out.map(b => Buffer.from(b, 'base64'));
 }
 
-export function makeShoot(dir, jpegs, { others = [], sidecars = {} } = {}) {
+// `exif(i)`: more of tiff()'s fields for the i-th photo (exp, iso, fnum).
+export function makeShoot(dir, jpegs, { others = [], sidecars = {}, exif = null } = {}) {
   fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(path.join(dir, 'sub'), { recursive: true });
   // Two rows 20 minutes apart; a 5-frame burst in the first.
   const times = ['10:00:00', '10:00:01', '10:00:01', '10:00:02', '10:00:02', '10:03:00', '10:07:30', '10:30:00', '10:31:00', '10:33:10', '10:35:00', '10:36:40'];
   jpegs.slice(0, times.length).forEach((j, i) => {
     const name = (i >= 10 ? 'sub/' : '') + 'DSC0' + (1001 + i) + '.ARW';
-    fs.writeFileSync(path.join(dir, name), tiff({ date: '2026:09:01 ' + times[i], jpeg: j, orient: i === 6 ? 6 : 1 }));
+    fs.writeFileSync(path.join(dir, name), tiff({ date: '2026:09:01 ' + times[i], jpeg: j, orient: i === 6 ? 6 : 1, ...(exif ? exif(i) : {}) }));
   });
   for (const o of others) fs.writeFileSync(path.join(dir, o), 'x');
   for (const [n, t] of Object.entries(sidecars)) fs.writeFileSync(path.join(dir, n), t);
@@ -503,7 +504,7 @@ export const strictQuery = u => Object.fromEntries(u.search.slice(1).split('&').
 
 // app: plumbing.js + the stand-in bridge (as the app); false: the prototype as designed.
 // clockBase: fixed wall clock, as the probe's (ms since epoch). parity: plumbing's test-only sample mode.
-export async function open(browser, bridge, { prefs, app = true, size = [1440, 900], scale = 1, clockBase, query = '', parity = false, ready = true, ask = false, askUses = 99, config = null, video = null } = {}) {   // video: Playwright's recordVideo ({dir, size}) for evidence recordings
+export async function open(browser, bridge, { prefs, app = true, size = [1440, 900], scale = 1, clockBase, query = '', parity = false, ready = true, ask = false, askUses = 99, config = null, video = null, debug = false } = {}) {   // video: Playwright's recordVideo ({dir, size}) for evidence recordings
   const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: scale, reducedMotion: 'no-preference', ...(video ? { recordVideo: video } : {}) });
   const page = await ctx.newPage();
   if (bridge) bridge.page = page;
@@ -545,7 +546,7 @@ export async function open(browser, bridge, { prefs, app = true, size = [1440, 9
   if (ask && askUses != null) await page.addInitScript(`try{ if(localStorage.getItem('lumina-ask-uses')==null) localStorage.setItem('lumina-ask-uses','${askUses}'); }catch(_){}`);
   if (app) {
     await page.exposeFunction('__nativeCall', msg => bridge.handle(msg));
-    await page.addInitScript(`window.__luminaConfig=${JSON.stringify(Object.assign({ debug: false, prefs: prefs || null, parity, nearLimit: 0.35 }, config || {}))};`);
+    await page.addInitScript(`window.__luminaConfig=${JSON.stringify(Object.assign({ debug, prefs: prefs || null, parity, nearLimit: 0.35 }, config || {}))};`);
     await page.addInitScript(`window.webkit={messageHandlers:{lumina:{postMessage:m=>window.__nativeCall(m)}}};`);
     await page.addInitScript(fs.readFileSync(path.join(WEB, 'plumbing.js'), 'utf8'));
   }

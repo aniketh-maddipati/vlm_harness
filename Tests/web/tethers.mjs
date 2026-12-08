@@ -93,6 +93,7 @@ try {
       if (msg.op === 'filesSaveToAsk') { this.calls.push(msg.op); this.F.asks++; this.F.saveTo = null; this.F.ask = true; return this.places(); }
       if (msg.op === 'filesSaveToSet') { this.calls.push(msg.op); this.F.sets.push(msg.path); if (msg.path === shoot) { this.F.saveTo = null; this.F.ask = false; } else if (msg.path === FINALS || msg.path === '/Volumes/T7') { this.F.saveTo = msg.path; this.F.ask = false; } return this.places(); }
       if (msg.op === 'filesReveal') { this.calls.push(msg.op); this.revealedDock.push(msg.paths); return true; }
+      if (msg.op === 'writeInto' && msg.label === 'jpeg') (this.jw = this.jw || []).push({ dir: msg.dir, names: (msg.files || []).map(f => f.name), all: JSON.stringify(msg.files || []) });   // then the stand-in's own answer
       return super.handle(msg);
     }
   }
@@ -130,6 +131,27 @@ try {
   await p2.waitForFunction(() => { const l = __lumina.logic(); return l.real && l.real.length === 3 && !l.state.realLoad; }, null, { timeout: 60000 });
   await p2.evaluate(() => __lumina.command('stepSave')); await p2.waitForTimeout(1000); d = await look();
   ok(JSON.stringify(d.dests.map(x => x[0])) === JSON.stringify(dests0) && d.to === 'T7' && /· to T7$/.test(d.line || ''), 'dock: on reopen the destinations are the ones cached and the tether still holds', [d, dests0]);
+  // ——— the Phone place and the proof line (2026-12-07): Phone is a tile like the places, a switch (one ⌘Z puts it back); its set is
+  // JPEGs at 2048 px in a Phone folder at the place the keeps go to; after a save one line says how many files the Mac wrote and checked.
+  const ph = () => p2.evaluate(() => { const q = s => document.querySelector(s), tx = s => { const e = q(s); return e ? e.textContent.replace(/\s+/g, ' ').trim() : null; };
+    return { on: (q('[data-lumina="dest-phone"]') || { dataset: {} }).dataset.on, sub: tx('[data-lumina="phone-sub"]'), line: tx('[data-lumina="export-line"]'), dis: (q('[data-lumina="handoff-primary"]') || { getAttribute: () => null }).getAttribute('aria-disabled'),
+      result: tx('[data-lumina="result-line"]'), proof: tx('[data-lumina="proof-line"]'), btn: !!q('[data-lumina="result-phone"]'), last: (q('[data-lumina="save-dock"]').lastElementChild || { dataset: {} }).dataset.lumina, dests: document.querySelectorAll('[data-lumina="dest-tile"]').length }; });
+  let f = await ph();
+  ok(f.on === 'false' && f.sub === 'JPEGs sized for a phone' && !/Phone/.test(f.line || '') && f.last === 'handoff-bar' && f.dests === 3 && !f.proof, 'phone: the Phone tile is a place of its own, off; the places are as they were, the Export tile is last, the proof line is empty before a save', f);
+  await p2.click('[data-lumina="dest-phone"]'); await p2.waitForTimeout(300); f = await ph();
+  ok(f.on === 'true' && f.sub === '2 JPEGs · 2048 px · sRGB' && /· to T7 \+ Phone$/.test(f.line || ''), 'phone: a click switches it on: the tile says 2 JPEGs · 2048 px · sRGB, the line ends "to T7 + Phone"', f);
+  await p2.evaluate(() => __lumina.command('undo')); await p2.waitForTimeout(300); f = await ph();
+  ok(f.on === 'false' && /· to T7$/.test(f.line || ''), 'phone: ⌘Z puts it back (off, the tether untouched)', f);
+  await p2.click('[data-lumina="dest-phone"]'); await p2.click('[data-lumina="kind-xmp"]'); await p2.click('[data-lumina="kind-jpg"]'); await p2.waitForTimeout(300); f = await ph();
+  ok(f.on === 'true' && f.dis === 'false' && /^2 keeps · ~[\d.]+ [KMG]?B · to T7 \+ Phone$/.test(f.line || ''), 'phone: with every kind off the Phone set alone is something to export (⏎ is live, the line counts it)', f);
+  await p2.click('[data-lumina="kind-jpg"]'); await p2.waitForTimeout(200);
+  await p2.evaluate(() => __lumina.logic().runExport1()); await p2.waitForTimeout(600); f = await ph();
+  const jw = dock.jw || [];
+  ok(jw.length === 2 && jw.every(w => w.dir === '/Volumes/T7') && JSON.stringify(jw[0].names) === JSON.stringify(['JPEG/DSC01001.jpg', 'JPEG/DSC01002.jpg']) && JSON.stringify(jw[1].names) === JSON.stringify(['Phone/DSC01001.jpg', 'Phone/DSC01002.jpg']) && /"px":2048/.test(jw[1].all),
+    'phone: the save writes the JPEGs, then the Phone set: the same keeps at 2048 px in a Phone folder at the tethered place', jw.map(w => [w.dir, w.names]));
+  ok(/2 for the phone → \/Volumes\/T7\/Phone$/.test(f.result || '') && f.proof === '4 files written · each read back and checked' && f.btn, 'phone: the result names the Phone folder, the proof line counts the files written (4: two JPEGs, two for the phone), Phone set in Finder is offered', f);
+  await p2.click('[data-lumina="result-phone"]'); await p2.waitForTimeout(200);
+  ok(JSON.stringify(dock.revealedDock[dock.revealedDock.length - 1]) === JSON.stringify(['/Volumes/T7/Phone']), 'phone: Phone set in Finder shows that folder', dock.revealedDock);
   ok(!dock.calls.some(c => /^files(DirList|DirSearch|DirMake|DirRename|CopyInto|Trash|PutBack)$/.test(c)), 'dock: nothing was listed, searched, made, renamed, copied or trashed', dock.calls.filter(c => /^files/.test(c)));
   ok(!o2.errors.length, 'dock: no page errors', o2.errors);
   await o2.ctx.close(); fs.rmSync(tmp, { recursive: true, force: true });

@@ -64,7 +64,7 @@ const row = id => rows.find(r => r.id === id) || {};
 ok(rows.every(r => typeof r.ms === 'number' && 'line' in r && 'footer' in r), 'every step: ms, line and footer text');
 // the tour drives the page (each key reached it, each view came up); whether a step matches live-loop's expectation is the
 // page's business and goes into tour.json as pass / fail, so only the steps whose outcome this shoot fixes are held here
-for (const id of ['01-sort', '02b-out-next', '03-stars-label', '04a-burst-pass', '04c-hover-frame', '05-esc', '07a-temp-view', '07b-temp-esc', '08-save-sheet', '09-undo-all'])
+for (const id of ['01-sort', '02b-out-next', '03-label', '04a-burst-pass', '04c-hover-frame', '05-esc', '07a-temp-view', '07b-temp-esc', '08-save-sheet', '09-undo-all'])
   ok(row(id).pass === true, id + ' passes on the page', row(id));
 ok(/kept true/.test(row('02a-keep-next').note), '02a: ⏎ reached the page (the photo is kept)', row('02a-keep-next'));
 ok(/^faces \d/.test(row('04b-next-burst').note) && /Bursts/.test(row('04b-next-burst').footer), '04b: ⏎ in the burst pass, faces read for the burst on screen', row('04b-next-burst'));

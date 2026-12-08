@@ -14,10 +14,11 @@ import { PAGE, extractMethod } from './skim-export.mjs';
 
 const PAGE_PATH = typeof PAGE === 'string' ? PAGE : fileURLToPath(PAGE), src = fs.readFileSync(PAGE_PATH, 'utf8'), DIR = path.dirname(PAGE_PATH);
 const C = {ACC:{short:2, dark:-3, crush:50, blur:0.15}};
-for (const [name, args] of [['accidental', 'c'], ['askItems', 'clips, marks, gOf, by'], ['marksStep', 'marks, step, back'], ['askStarts', 'ctx, items']]) {
+for (const [name, args] of [['accidental', 'c'], ['askItems', 'clips, marks, gOf, by'], ['marksStep', 'marks, step, back'], ['askStarts', 'ctx, items'], ['tvSecs', 'secs, all'], ['tvStep', 'a, all'], ['tvRule', 'ids, N, runs, screen'], ['tvTurn', 'v'], ['tvSay', 's']]) {
   const body = extractMethod(src, name, 'static ' + name + '(' + args + ') {').replace(/^static /, 'function ');
   C[name] = new Function('Component', 'return ' + body)(C);
 }
+C.TV_OPP = new Function('return ' + src.match(/static TV_OPP = (\{[^}]*\});/)[1])();
 const A = createRequire(import.meta.url)(path.join(DIR, '../lumina-cull/lumina-ask.js')).surface('skim');
 // the page's own sample shoot (FX5: 24p, 60p and 120p clips, S-Log3)
 const win = {}; vm.runInNewContext(fs.readFileSync(path.join(DIR, 'lumina-video-data-mvp.js'), 'utf8'), {window:win, Date, Math, String});
@@ -76,12 +77,15 @@ test('motion is not measured until the Mac answers: the line is told, and no sta
   for (const w of ['shaky', 'pans', 'steady']) { const p = A.chain(w, items, X).plan; assert.equal(p.ok, false, w); assert.match(p.why, /^motion is not measured yet/); }
 });
 
-test('a narrowed grid is the Sort step’s alone; a phrase with marks and looks is one undo step', () => {
-  assert.match(src, /V = st\.step === 'skim' && st\.askView && st\.askView\.length \? new Set\(st\.askView\) : null/, 'Export and the other steps read the whole shoot');
+test('a view is the Sort step’s alone; a phrase with marks and looks is one undo step', () => {
+  assert.doesNotMatch(src, /askView/, 'no ask narrows the grid any more: a view arranges, it never hides');
+  assert.match(src, /tvLay\(\) \{ const st = this\.state, S = st\.tvs; if \(!S \|\| !S\.length \|\| st\.step !== 'skim'\) return null;/, 'a view is the Sort step’s alone: Export and the other steps read the shoot in time order');
   assert.match(src, /if \(step\.k === 'ask'\) \{ \(back \? step\.parts\.slice\(\)\.reverse\(\) : step\.parts\)\.forEach\(x => this\.apply\(x, back\)\)/);
-  assert.match(src, /askView:null, askDone:null, hv:null, ready:true/, 'a shoot opens with the whole grid');
+  assert.match(src, /tvs:\[\], askDone:null, hv:null, ready:true/, 'a shoot opens on the time grid');
   const bar = src.indexOf('data-lumina="ask-bar"'), kb = src.indexOf('<div data-lumina="keybar"'), lc = src.indexOf('<div data-lumina="look-controls"');
-  assert.ok(bar > lc && bar < kb, 'the pill rests in the header, not in the key bar the minimal page hides');
+  const dk = src.indexOf('<div data-lumina="dock" ');
+  assert.ok(bar > lc && bar < dk && dk < kb, 'the bar rests above the dock as Stills’ rests above its tray, not in the top bar and not in the key bar the minimal page hides');
+  assert.match(src, /<div data-lumina="crumb" aria-label="Where you are"[^>]*>(?:(?!look-controls).)*data-lumina="ask-crumb"/s, 'the view’s crumbs are beside the shoot, before the top bar’s controls');
 });
 
 test('copy: what the line says of itself names measures, none of the banned words', () => {
@@ -131,4 +135,83 @@ test('the video words: under 2 seconds, slow-mo, dark from the afternoon, shaky,
   assert.ok(C.askStarts(X, items).includes('accidental') && C.askStarts(X, items).includes('best take'));
   assert.deepEqual(A.parse('long takes', X).st.scope, [{k:'dur', v:[60, 1e9], not:false}]);
   assert.deepEqual(A.parse('takes', X).st.unknown, []);
+});
+
+// ——— The views on the Sort grid (the fluid canvas): pure functions read out of the page
+test('a view arranges every clip and hides none', () => {
+  const all = ['a', 'b', 'c', 'd', 'e', 'f'];
+  const v = C.tvStep({bands:[{name:'soft', ids:['d', 'b', 'zz']}], how:'split', label:'the soft ones', note:'2 clips · on top'}, all);
+  assert.deepEqual(v.secs.map(s => [s.name, s.ids, !!s.quiet, !!s.rest]), [['soft', ['d', 'b'], false, false], ['the rest', ['a', 'c', 'e', 'f'], true, true]], 'what was asked on top in the order given, the rest below in time order; a clip that is not there is dropped');
+  assert.deepEqual([...v.secs.flatMap(s => s.ids)].sort(), all, 'every clip is in the view, once');
+  assert.deepEqual(v.found, ['d', 'b'], '"those" are the clips it found'); assert.equal(v.label, 'the soft ones'); assert.equal(v.how, 'split');
+  // a clip two bands name goes to the first; an empty band goes; quiet bands are not what the view is about
+  const g = C.tvStep({bands:[{name:'sharp', ids:['a', 'b']}, {name:'soft', ids:['b', 'c']}, {name:'none', ids:[]}, {name:'not measured yet', ids:['f'], quiet:true}], how:'group'}, all);
+  assert.deepEqual(g.secs.map(s => [s.name, s.ids]), [['sharp', ['a', 'b']], ['soft', ['c']], ['not measured yet', ['f']], ['the rest', ['d', 'e']]]);
+  assert.deepEqual(g.found, ['a', 'b', 'c']);
+  // an order over every clip is about every clip: "those" is not all of them
+  const r = C.tvStep({bands:[{name:'longest first', ids:['f', 'e', 'd', 'c', 'b', 'a']}], how:'rank'}, all);
+  assert.equal(r.secs.length, 1, 'no rest when every clip is ranked'); assert.equal(r.found, null);
+  assert.equal(C.tvStep({bands:[{name:'x', ids:['zz']}], how:'split'}, all), null, 'no clip that is there: no view');
+  assert.equal(C.tvStep({bands:[], how:'mark'}, all), null);
+});
+
+test('outlined: the grid stays as it is', () => {
+  const v = C.tvStep({bands:[{name:'soft', ids:['d', 'b', 'd', 'zz']}], how:'mark', label:'where are the soft ones'}, ['a', 'b', 'c', 'd']);
+  assert.equal(v.secs, null, 'no sections: the time grid under it'); assert.deepEqual(v.hl, ['d', 'b']); assert.deepEqual(v.found, ['d', 'b']);
+});
+
+test('a view follows the shoot: a clip gone is dropped, a clip read in since joins the rest', () => {
+  const v = C.tvStep({bands:[{name:'soft', ids:['b', 'd']}], how:'split'}, ['a', 'b', 'c', 'd']);
+  assert.deepEqual(C.tvSecs(v.secs, ['a', 'b', 'c', 'e']).map(s => [s.name, s.ids]), [['soft', ['b']], ['the rest', ['a', 'c', 'e']]]);
+  assert.deepEqual(C.tvSecs(v.secs, ['a', 'c']).map(s => [s.name, s.ids]), [['the rest', ['a', 'c']]], 'a section left empty goes');
+  const r = C.tvStep({bands:[{name:'longest first', ids:['c', 'b', 'a']}], how:'rank'}, ['a', 'b', 'c']);
+  assert.deepEqual(C.tvSecs(r.secs, ['a', 'b', 'c', 'd']).map(s => [s.name, s.ids, !!s.rest]), [['longest first', ['c', 'b', 'a'], false], ['the rest', ['d'], true]], 'a ranked shoot gets a rest only when a clip arrives');
+});
+
+test('on top or outlined, when the words did not say (the rule Photos has)', () => {
+  const ids = n => Array.from({length:n}, (_, i) => 'c' + i), runs = (N, per) => { const all = ids(N), R = []; for (let i = 0; i < N; i += per) R.push(all.slice(i, i + per)); return R; };
+  assert.deepEqual(C.tvRule([], 100, runs(100, 10), 12), {kind:'none', rule:2});
+  assert.deepEqual(C.tvRule(ids(12), 100, runs(100, 10), 12), {kind:'mark', rule:3}, 'no more than a screen of them: outlined in place');
+  assert.deepEqual(C.tvRule(ids(90), 100, runs(100, 10), 12), {kind:'mark', rule:4}, 'nearly every clip: outlined');
+  // 2 in each of 10 runs of 10: all over the place
+  const spread = runs(100, 10).flatMap(r => r.slice(0, 2));
+  assert.deepEqual(C.tvRule(spread, 100, runs(100, 10), 12), {kind:'mark', rule:5}, 'a few in most runs: outlined');
+  assert.deepEqual(C.tvRule(ids(30), 100, runs(100, 10), 12), {kind:'split', rule:6}, 'three whole runs: on top');
+  assert.deepEqual(C.tvRule(ids(13), 100, [], 12), {kind:'split', rule:6});
+});
+
+test('the other way round', () => {
+  const all = ['a', 'b', 'c', 'd'], r = C.tvStep({bands:[{name:'longest first', ids:['c', 'a']}], how:'rank'}, all), t = C.tvTurn(r);
+  assert.deepEqual(t.secs.map(s => s.ids), [['a', 'c'], ['b', 'd']], 'an order is reversed inside its band; the rest stays last and in time order'); assert.equal(t.turned, true);
+  assert.deepEqual(C.tvTurn(t).secs.map(s => s.ids), r.secs.map(s => s.ids), 'twice is the view as it was');
+  const g = C.tvTurn(C.tvStep({bands:[{name:'day 1', ids:['a', 'b']}, {name:'day 2', ids:['c']}], how:'group'}, all));
+  assert.deepEqual(g.secs.map(s => s.name), ['day 2', 'day 1', 'the rest'], 'groups come in the reverse order');
+  assert.equal(C.tvTurn(C.tvStep({bands:[{name:'x', ids:['a']}], how:'mark'}, all)), null, 'outlines have no order to turn');
+  // every clip ranked: the title says the order it is in now (the live pass, 2026-12-07: "flip it" left "longest first" over the shortest)
+  const w = C.tvStep({bands:[{name:'the longest ones first', read:'longest first', ids:['c', 'a', 'd', 'b']}], how:'rank', label:'the longest ones first', note:'longest first'}, all), wt = C.tvTurn(w);
+  assert.deepEqual([wt.label, wt.note, wt.secs[0].name, wt.secs[0].read, wt.secs[0].ids.join('')], ['the shortest ones first', 'shortest first', 'the shortest ones first', 'shortest first', 'bdac']);
+  assert.deepEqual([C.tvTurn(wt).label, C.tvTurn(wt).secs[0].read], [w.label, w.secs[0].read], 'and back');
+  for (const [x, y] of [['sharpest', 'softest'], ['newest', 'oldest'], ['brightest', 'darkest'], ['shakiest', 'steadiest'], ['biggest', 'smallest']]) { assert.equal(C.tvSay(x + ' first'), y + ' first'); assert.equal(C.tvSay(y + ' first'), x + ' first'); }
+  // a part of the shoot keeps its name (the 2 longest are still the 2 longest): its line says it is turned
+  assert.deepEqual([t.label, t.secs[0].name, t.secs[0].read, C.tvTurn(t).secs[0].read], [r.label, 'longest first', 'the other way round', ''], 'a band with a rest under it keeps its name');
+  const sp = C.tvTurn(C.tvStep({bands:[{name:'short ones on top', read:'under 5 s', ids:['a', 'b']}], how:'split', label:'short ones on top'}, all));
+  assert.deepEqual([sp.label, sp.secs[0].name, sp.secs[0].read, C.tvTurn(sp).secs[0].read], ['short ones on top', 'short ones on top', 'under 5 s · the other way round', 'under 5 s']);
+});
+
+test('the line completes nothing and never asks back', () => {
+  const a = src.indexOf('<div data-lumina="ask" role="dialog"'), b = src.indexOf('</sc-if>', src.indexOf('data-lumina="ask-why"', a)); assert.ok(a > 0 && b > a);
+  const card = src.slice(a, b);
+  for (const part of ['ask-ghost', 'ask-paint', 'ask-next', 'ask-word', 'ask-near', 'ask-keys', 'data-kbd']) assert.ok(!card.includes(part), 'the card has no ' + part);
+  assert.match(card, /<textarea[^>]*data-lumina="ask-q"[^>]*spellcheck="false"/, 'one plain field, no spelling marks');
+  assert.match(card, /autocomplete="off" autocorrect="off" autocapitalize="off"/);
+  assert.match(card, /color:#EFECE6;caret-color:#FFD27A/, 'his words are shown as typed, in one colour');
+  const k = extractMethod(src, 'askKey', 'askKey(e) {');
+  assert.match(k, /if \(k === 'Tab'\) \{ e\.preventDefault\(\); return true; \}/, 'tab completes nothing');
+  assert.doesNotMatch(k, /ArrowRight|ghost|suggest|askSet\(sg/, '→ takes no ghost, nothing is taken for him');
+  for (const gone of ['A.complete', 'A.paint', 'A.suggest', 'is not a word', 'say who first', 'say which clips']) assert.ok(!src.slice(src.indexOf('  askLoad() {'), src.indexOf('  // marks + undo')).includes(gone), 'the page no longer has: ' + gone);
+});
+
+test('the size goes into the record (biggest first)', () => {
+  const [a] = C.askItems([{id:'a', t:'2026-07-14T16:20:00', dur:12, bytes:123456}], {}, {});
+  assert.equal(a.bytes, 123456); assert.equal(C.askItems([{id:'b', t:'2026-07-14T16:20:00'}], {}, {})[0].bytes, null);
 });

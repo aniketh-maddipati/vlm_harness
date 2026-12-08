@@ -201,6 +201,33 @@ flowchart LR
   point; a frame's search 5.3 s for 26 to 31 layers, the first after 0.3 s (3.5 s on the first frame of a session,
   the model loading). A fence is one layer and each person behind it another; single trees; each bottle on a table.
   Grid alone missed two people standing between points; the human boxes found three of the four.
+- **Latency (2026-12-06, same frames).** Where a 4.7 s search went: 74 % the 60 asks (58 ms each, on the GPU, one at
+  a time: the quality level, one handler for the frame, 2 to 8 asks at once and a 512 px frame each change it by
+  under 5 %), 10 % Vision's classifier, 8 % reading each answer at full size, 4 % the edge snap. 35 of the 60 answers
+  were a layer already listed, but skipping points a layer covers loses 38 % of the layers (what lies on or in
+  another: a bag, a bottle on a table), so every point is still asked. What changed:
+
+  | | before | now |
+  |---|---|---|
+  | a frame's search, optimised (Release) | 4.6 to 5.0 s | 4.2 to 4.6 s |
+  | half of a frame's layers listed | 2.0 to 3.4 s | 1.1 to 2.9 s |
+  | a frame's search without the optimiser (Debug: Lumina Dev, Lumina Skim's hot builds) | 30 s, the limit, 16 of 26 layers | 9.6 s, all 26 |
+  | first layer, Debug | 4.7 s | 0.4 s |
+  | a click's outline after Vision's answer (edge snap, box, outline), Debug | 1.46 s | 0.02 to 0.37 s |
+  | the same, Release | 11 ms | 1 ms |
+  | the model's load (up to 3.3 s) | on the first pointing | when the Viewer opens |
+  | the page reads new layers | every 250 ms | every 100 ms |
+
+  - **Points no layer covers go first** (`SkimLayers.next`), and of those the one nearest the pointer (the page
+    sends it with each read): the same asks in a better order.
+  - **A layer is worked out inside its own box** (`SkimLayers.crop`, `part`, `placed`): an answer is compared
+    small, drawn by Core Graphics (no full-size copy), and only a new layer's own part of the frame (13 % of it on
+    average) is read at full size, edge snapped and outlined. The numbers are the full frame's (a test holds box,
+    area and outline equal). The click's own outline (`SkimPrompt.shape`) does the same.
+  - **Tried and left out:** the edge snap on every 2nd to 4th pixel (He and Sun's fast guided filter): 2× on the
+    Debug build only, and up to 2.9 % of a layer's pixels fall on the other side of its edge.
+  - **Since (the same day):** the edge snap is off (`SkimLayers.snaps`; "Accuracy against hand labels" below has why),
+    so its share of these times is gone: a layer costs its ask and its outline.
 - **Names.** Vision's classifier on a layer's cut-out says "people" at 0.71 to 0.86 for people and under 0.35 for
   everything else; its other labels (document, structure, art …) do not name layers, so only people are named and
   every layer is shown as its own small picture.
@@ -209,6 +236,110 @@ flowchart LR
   either way is harmless: a layer behind the pick shares no pixels with it.
 - **Open.** A kept thing that moves needs its own follow. Leaves the person shows through stay (the plant's layer is
   a blob). The fourth person in a tight group is still missed sometimes: more seeds inside a person's box.
+
+## Accuracy against hand labels (2026-12-06)
+
+What the Mac's own models give, scored the same way for each: DAVIS 2017 val, the first frame of each of the 30
+sequences, its 60 hand-labelled things (854 × 480), IoU and boundary F at 3 px. The click is the labelled thing's
+deepest point, the box its own box. Vision's `GenerateIterativeSegmentationRequest` at `balanced` unless said; SAM 2.1
+small is Apple's Core ML conversion (Apache-2.0, 90 MB). Evidence: `~/LuminaEvidence/outline-acc/`.
+
+| prompt | IoU | F | IoU ≥ 0.75 | small · mid · large (IoU) |
+|---|---|---|---|---|
+| one click | 0.794 | 0.794 | 77 % | 0.51 · 0.84 · 0.95 |
+| one click + the edge snap as the app ran it (radius 6) | 0.785 | 0.778 | 75 % | 0.50 · 0.83 · 0.95 |
+| one click + edge snap, radius 2 | 0.795 | 0.791 | 77 % | 0.52 · 0.85 · 0.95 |
+| one click, as the outline the page gets | 0.791 | 0.792 | 77 % | 0.51 · 0.84 · 0.95 |
+| one click, `accurate` / `fast` | 0.776 / 0.790 | 0.762 / 0.794 | 70 / 77 % | |
+| one click, then its own box + the click | 0.798 | 0.799 | 78 % | 0.51 · 0.85 · 0.96 |
+| one click, asked again zoomed in on its box | 0.781 – 0.786 | 0.777 – 0.785 | 70 – 73 % | 0.47 · 0.84 · 0.95 |
+| two clicks | 0.821 | 0.830 | 80 % | 0.61 · 0.86 · 0.93 |
+| a drawn box | 0.826 | 0.868 | 78 % | 0.58 · 0.88 · 0.94 |
+| a drawn box + a click | 0.842 | 0.872 | 82 % | 0.65 · 0.87 · 0.96 |
+| SAM 2.1 small, one click (its own best of three) | 0.715 | 0.682 | 58 % | 0.47 · 0.74 · 0.94 |
+| SAM 2.1 small, one click (the best of its three, chosen by hand) | 0.793 | 0.771 | 72 % | 0.56 · 0.83 · 0.94 |
+| SAM 2.1 small, a drawn box / + a click | 0.797 / 0.804 | 0.806 / 0.816 | 70 / 72 % | 0.54 · 0.84 · 0.94 |
+
+Small is under 1 % of the frame, large over 10 %. Every thing one click gets under 0.75 covers less than 5 % of it.
+
+- **Picking stays on Vision's segmenter.** It beats SAM 2.1 small on every prompt (and answers in 66 ms against 209 ms
+  to encode a frame and tens of ms a prompt), ships with macOS and needs no download of ours.
+- **The edge snap is off** (`SkimLayers.snaps`). It lowered both scores, and at a small radius it changed nothing.
+  Vision's own edge is the better one. It was also most of a click's time in a Debug build.
+- **A box is the better prompt**: +0.03 IoU and +0.07 F over a click, +0.05 / +0.08 with a click in it, most of it on
+  small things. People are already asked about by their box. Whatever names a thing for the ask line should hand over
+  a box, not a point. A drag over a thing as a gesture is not built.
+- **What did not help:** `accurate`, asking again zoomed in, asking again with the answer's own box, a second point
+  taken from the answer. Giving the click twice (it answers in 15 ms, the frame's encoding reused) is another mask:
+  0.730.
+- **An ask with more than its seed is answered from the frame asked about just before.** Vision keeps the last
+  frame's encoding and an ask with added points or a box and a point reuses it without checking the frame (that is
+  why it takes 15 ms and not 66). On 30 things, two clicks: 0.824 on the frame asked about last, **0.295** after one
+  ask about another frame of the clip. A follow asks about other frames all the time, so every second click after a
+  pick was at risk. One click alone and one box alone always read their own frame. `SkimPrompt.Gate` now takes every
+  ask (clicks, the layers, a follow), one at a time, and puts a seed-only ask of the right frame before an ask with
+  more than its seed about another frame than the last: 0.824 again. A request kept and added to is not cured by
+  that (0.337) and is no better or faster on its own frame (0.825, 16 ms against 15), so every click is a new request
+  holding all the clicks so far.
+- **Every layer, found without a click:** the layer that best fits each labelled thing: IoU 0.702, F 0.736; 72 % of
+  things have a layer at IoU ≥ 0.5; large 0.96, mid 0.80, **small 0.18**. Asking about the holes the layers leave
+  (`SkimLayers.gaps`) brought 23.4 → 29.6 layers a frame and 0.694 → 0.702. A small thing still needs a click on it (0.51).
+  The whole search on three of the owner's frames (C0003 / C0021 / C0029), Release: 6.9 / 4.5 / 7.1 s for 39 / 8 / 20
+  layers (before the hole asks and with the snap: 4.8 / 4.3 / 4.8 s for 30 / 7 / 13); Debug 8.0 / 5.5 / 6.4 s (before:
+  10.8 / 9.4 / 7.6 s). People and what is under the pointer still come first.
+- **Through the clip** (all 61 things, every frame, `score.py`): the app's follow J&F 0.609. Asking each frame from
+  the mask of the frame before with Vision alone (its box; its box and its deepest point; that with a guard against
+  jumps): 0.596, 0.620, 0.617, at 7 to 10 fps. No gain: what EdgeTAM has over it (0.79) is its memory of the clip,
+  not its prompt. EdgeTAM on Core ML is the open step for layers that hold through a clip.
+
+## Names: which layer a word means (2026-12-07)
+
+The ask line says "the plant", "the trash can", "the car on the right". People are named by Vision (above); for
+everything else each listed layer is cut from the frame and read by the ask line's own image match, SigLIP 2 base as
+the two Core ML models already in the Lumina app's bundle (`SetsAskMatch`), against the word: `SkimLayerNames`,
+`lumina.video.layerNames`. Nothing new ships for it. Lumina Skim on its own has no match models: there a named thing
+still needs a place or a number.
+
+Measured on the frames above (DAVIS 2017 val, first frames), the 23 things in them that are not people, each asked
+for by one plain word (bike, swan, camel, car, cow, dog, fish, horse, box, motorbike, backpack, pig, scooter, gun,
+cart, goat). Right = the layer named has IoU ≥ 0.5 with a labelled thing of that kind. Evidence:
+`~/LuminaEvidence/outline-acc/name-f0.txt`, `name-f0.json` (every layer's score), `name-app-f0-c.txt` (through the app's code), `name-windows-f0.txt` (the windows, below).
+
+| what the model is shown | right, of 23 |
+|---|---|
+| the layer's box as the frame has it | 4 |
+| the layer's box with a wide margin (0.6 of its long edge) | 1 |
+| the layer's box, everything that is not the layer grey (the cut-out) | 11 |
+| the cut-out; a region over 25 % of the frame gives way to a layer inside it that matches ≥ 0.5 as well (the lab's rule) | **13** |
+| the same through the app's code (`SkimLayerNames`, `SkimLayers.named`: a near-tie, ≥ 0.85 of the best, goes to the bigger layer first) | **12** |
+
+- **A fitting layer is listed for 16 of the 23**, so the name is right for 13 of 16 where the layer exists (81 %).
+  The other 7 are the small things the layer search misses (a far car, a motorbike under its rider): finding them is
+  the gain, not naming them. The rule's numbers (`namedBig` 0.25, `namedInto` 0.5, `namedTie` 0.85) were chosen on these same 23 asks; treat 13 as the
+  upper end until other frames are scored. The app's code got 11 twice with `namedInto` 0.6 and no tie rule (the swan's
+  own layer scored 0.55 of its water's on that search, not the lab's 0.66) and 12 with the numbers above: the layer
+  search differs a little run to run, and the rule has to hold over that.
+- **The cut-out, not the box.** With the frame around it the model reads the scene, not the layer: 4 right.
+- **A big layer is a region.** The water around the swan and the lawn around the dog match "swan" and "dog" better
+  than the animal's own layer, because the animal is in their cut-out. A layer over a quarter of the frame gives way
+  to the best layer inside it that still matches (11 → 13). Preferring the biggest near-best layer, or the layer
+  that holds the pick, changed nothing or lost one.
+- **A word for something not there** (umbrella, giraffe, laptop on every frame, 90 asks): 86 stay under the floor
+  (`SkimLayers.namedFloor` 0.006) and are refused; every right answer was over it (lowest 0.011). The four that pass
+  are an umbrella at 0.06 on two frames, a laptop at 0.03 in a shop and a giraffe at 0.02 on the camel. The match's
+  absolute value is low and uneven for things that are there (0.011 to 0.77), so it says "none here", not "how sure".
+- **Cost:** 5.9 ms a cut-out on the Neural Engine and 4 ms a word. Through the app's code, on a Mac busy with other
+  runs: the first word on a frame 276 ms (median; every layer cut and read once), a word after it 16 ms. Asked once per frame and word,
+  after the whole list is in.
+- **People stay Vision's.** Of the 18 labelled people a layer marked person fits 12; SigLIP on the cut-outs gets 7.
+  Missed: a dancer upside down (found as a layer, not marked a person), riders on motorbikes and a scooter (no layer
+  of their own).
+- **Windows do not find the missing things (measured, not built).** 207 sliding windows a frame read by the same
+  model (1,050 ms a frame, once), the word's three best windows handed to the segmenter as boxes (465 ms a word): a
+  window gave a fitting layer for 3 of the 7 things with none, but the extra layers pulled the name off a right layer
+  elsewhere: 13 right → 11. The match ranks cut-outs, it does not localise.
+- **Open.** A thing with no layer cannot be named: that needs a detector that takes words ("a box is the better
+  prompt", above). Parts: "the wheel" is not tried.
 
 ## Through the clip: EdgeTAM in Swift on Core ML (2026-12-07)
 
@@ -230,7 +361,7 @@ Evidence: `~/LuminaEvidence/outline-acc/edgetam-swift/` (`runs/`, `export.json`,
 | **the app's track with EdgeTAM** | **the pick's outline (Vision's prompted segmenter on the box)** | **0.775** | **0.764** | **0.770** | **9** | **42.5 ms** |
 | the app's track with EdgeTAM (`MASKLAB_SKIM_START=box`) | that outline's box | 0.769 | 0.757 | 0.763 | | |
 
-- **In the app (uncommitted, branch `claude/inspiring-merkle-9bc07f`).** `lumina.video.track` is unchanged for the
+- **In the app.** `lumina.video.track` is unchanged for the
   page: same ops, same reply. With the five model files in the bundle and a GPU, a person or object starts from the
   pick's outline as a mask and every other frame's outline is EdgeTAM's, both ways from the chosen frame, a fix
   included. The sky, the background, a build without the files, a Mac without a GPU for Core ML, a start that cannot

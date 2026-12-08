@@ -68,7 +68,7 @@ jobs:
           source Scripts/page_files.sh
           cd design/handoff/lumina-cull && node "$CORE_TEST" | tee /tmp/fixtures.txt && ! grep -q '^FAIL' /tmp/fixtures.txt
       - name: ask grammar (phrase to statement to edits)
-        run: cd design/handoff/lumina-cull && node lumina-ask.test.mjs && node lumina-ask-skim.test.mjs && node lumina-ask-span.test.mjs && node lumina-ask-range.test.mjs && node lumina-ask-edit.test.mjs && node lumina-ask-export.test.mjs
+        run: cd design/handoff/lumina-cull && node lumina-ask.test.mjs && node lumina-ask-skim.test.mjs && node lumina-ask-skim-loose.test.mjs && node lumina-ask-span.test.mjs && node lumina-ask-range.test.mjs && node lumina-ask-edit.test.mjs && node lumina-ask-export.test.mjs
       - name: culling eval scoring (synthetic data) + the readOne guard
         run: node --test Tools/culleval/tests/culleval.test.mjs
       - name: app ships the design byte for byte
@@ -180,6 +180,10 @@ jobs:
         run: NODE_PATH="$(npm root -g)" node Tests/web/phone-airdrop.mjs
       - name: Tether iPhone (Debug; the Phone photos page's switch, the Mac's copies joining the shoot)
         run: NODE_PATH="$(npm root -g)" node Tests/web/phone-tether.mjs
+      - name: Edit's Auto follows the shoot (per-shoot carry)
+        run: NODE_PATH="$(npm root -g)" node Tests/web/edit-auto-carry.mjs
+      - name: hold A opens Auto's three (darker, Auto, brighter); a pick feeds the carry
+        run: NODE_PATH="$(npm root -g)" node Tests/web/edit-auto-three.mjs
       - name: the Stills web preview, built and opened (what lumina-still.pages.dev serves)
         run: NODE_PATH="$(npm root -g)" node Tests/web/stills-preview.mjs
       - name: ask line on Pick (Debug only; no flag, no line)

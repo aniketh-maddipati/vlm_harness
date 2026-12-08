@@ -364,12 +364,45 @@ function autoWb(st,wb0){ wb0=wb0||5500; if(!st) return {wb:wb0,tint:0}; const rb
 function autoLook(st,o){ o=o||{}; if(!st) return {ev:0,hl:0,sh:0}; if(o.dng||st.p75==null) return autoTails(st,!!o.dng);
   const F=AUTO_FIT, at=k=>Math.max(F[k][3],Math.min(F[k][4],F[k][0]+F[k][1]*st[F[k][2]]));
   return {ev:+(Math.round(at('ev')/0.05)*0.05).toFixed(2),hl:Math.round(at('hl')),sh:Math.round(at('sh')),wh:F.wh,bl:Math.round(at('bl')),con:F.con,vib:F.vib}; }
+// Per-shoot carry (2026-12-07): Auto follows the shoot. Every photo of the shoot whose look carries the recipe says where the
+// owner's finished look sits beyond it: look − Auto's recipe for that photo, per slider. The carry is the weighted median of those
+// (weight e^(−d / 5), d = how many edited photos away, 1 = the nearest on that side), pulled toward 0 by one photo's worth of
+// doubt (× W / (W + 1)), so one edit moves Auto a little and a run of edits moves it most of the way. Measured on the owner's own
+// edits in capture order (Tools/parity/auto_fit.py carry, the mehendi day held out): Exposure off by 0.29 → 0.19 stops, Whites
+// 14.9 → 9.7, Blacks 5.6 → 5.3, Contrast 1.6 → 1.7, the rest as they were. pairs: [{d, look, rec, light}]. autoAdd puts a carry on a recipe (Exposure in 0.05 steps, the rest whole).
+// Light (2026-12-07): a finished photo taken in other light counts as further away: `light` is how many stops its light value
+// (lightValue: aperture, shutter and ISO from the file, what exiftool calls LightValue) is from this photo's, and each stop is one
+// photo further (CARRY_LIGHT). So the edits made in this light lead when a shoot moves between sun and shade or indoors and out.
+// The same replay (auto_fit.py carry --exif): Highlights 8.0 → 7.8, Shadows 8.9 → 8.8; held-out day Highlights 13.8 → 13.0,
+// Shadows 11.4 → 11.0, Whites 9.0 → 8.8; Exposure and the held-out pixels unchanged (3.40 / 8.37 → 3.41 / 8.43). The light value
+// as an input to the recipe itself was measured and does not hold on a new shoot (Whites 10.4 → 13.5 on the held-out day).
+const AUTO_KEYS=['ev','hl','sh','wh','bl','con','vib'], CARRY_SCALE=5, CARRY_DOUBT=1, CARRY_LIGHT=1;
+function lightValue(f){ const N=+(f&&f.fnum), t=+(f&&f.exp), s=+(f&&f.iso); return N>0&&t>0&&s>0?2*Math.log2(N)-Math.log2(t)-Math.log2(s/100):null; }
+function autoCarries(L){ return !!L&&AUTO_KEYS.filter(k=>+L[k]).length>=4; }
+function autoCarry(pairs){ const P=(pairs||[]).filter(x=>x&&x.look&&x.rec&&x.d>0), off={}; if(!P.length) return {n:0,off};
+  const w=P.map(x=>Math.exp(-(x.d+CARRY_LIGHT*Math.abs(+x.light||0))/CARRY_SCALE)), W=w.reduce((a,b)=>a+b,0);
+  AUTO_KEYS.forEach(k=>{ const r=P.map((x,i)=>[(+x.look[k]||0)-(+x.rec[k]||0),w[i]]).sort((a,b)=>a[0]-b[0]); let c=0, m=r[r.length-1][0]; for(const [v,wi] of r){ c+=wi; if(c>=W/2){ m=v; break; } } off[k]=m*W/(W+CARRY_DOUBT); });
+  return {n:P.length,off}; }
+// What Auto set, remembered once the owner moves on from it (2026-12-07). An untouched Auto is the tag 'auto'; the first change after
+// it turns the tag into autoWas: 'auto>' + Auto's seven sliders (AUTO_KEYS' order) + ';pick=±1' when the change was one of Auto's
+// three. autoLog reads a shoot's looks and tags: how many Autos were kept as set, how many were changed, which of the three was
+// taken, and how far each slider was moved from what Auto set (mean |move| over the changed ones, and the mean signed move: where
+// Auto keeps landing wrong). Nothing leaves the page: the tags are saved, undone and redone with the looks they belong to.
+function autoWas(L,pick){ return 'auto>'+AUTO_KEYS.map(k=>+(L&&L[k])||0).join(',')+(pick?';pick='+(pick>0?1:-1):''); }
+function autoWasOf(tag){ if(typeof tag!=='string'||!tag.startsWith('auto>')) return null; const [v,...r]=tag.slice(5).split(';'), n=v.split(',').map(Number); if(n.length!==AUTO_KEYS.length||n.some(x=>!isFinite(x))) return null;
+  const pk=r.map(x=>/^pick=(-?1)$/.exec(x)).find(Boolean); return {auto:Object.fromEntries(AUTO_KEYS.map((k,i)=>[k,n[i]])),pick:pk?+pk[1]:0}; }
+function autoLog(looks,tags){ const out={n:0,kept:0,changed:0,picks:{darker:0,auto:0,brighter:0},move:{},lean:{},rows:[]}, sum={}, sgn={};
+  Object.keys(tags||{}).sort().forEach(key=>{ const t=tags[key], L=(looks||{})[key]; if(!L) return; if(t==='auto'){ out.n++; out.kept++; out.picks.auto++; out.rows.push({key,kept:true,pick:0,d:{}}); return; }
+    const w=autoWasOf(t); if(!w) return; const d={}; AUTO_KEYS.forEach(k=>{ const v=+((+L[k]||0)-w.auto[k]).toFixed(2); if(v) d[k]=v; }); const kept=!Object.keys(d).length; out.n++;
+    out.picks[w.pick>0?'brighter':w.pick<0?'darker':'auto']++; if(kept) out.kept++; else { out.changed++; AUTO_KEYS.forEach(k=>{ sum[k]=(sum[k]||0)+Math.abs(d[k]||0); sgn[k]=(sgn[k]||0)+(d[k]||0); }); } out.rows.push({key,kept,pick:w.pick,d}); });
+  AUTO_KEYS.forEach(k=>{ out.move[k]=out.changed?+(sum[k]/out.changed).toFixed(2):0; out.lean[k]=out.changed?+(sgn[k]/out.changed).toFixed(2):0; }); return out; }
+function autoAdd(look,off){ const o={...look}; AUTO_KEYS.forEach(k=>{ if(!off||!off[k]) return; const v=(+o[k]||0)+off[k]; o[k]=k==='ev'?+(Math.round(v/0.05)*0.05).toFixed(2):Math.round(v); }); return o; }
 // Edit's "match" stand-in (cssF0 with the tone map off) for the keys Auto sets. wb0 = the white balance the preview was shot at.
 function lookCss(L,wb0){ if(!L) return 'none'; const ev=L.ev||0, hl=L.hl||0, sh=L.sh||0, tint=L.tint||0, b=Math.pow(2,ev*0.7+sh*0.0025+hl*0.001), c=(1-sh*0.0015+hl*0.001)*(1+(L.con||0)*0.004), f=[];
   if(Math.abs(b-1)>0.002) f.push('brightness('+b.toFixed(3)+')'); if(Math.abs(c-1)>0.002) f.push('contrast('+c.toFixed(3)+')');
   if(L.vib) f.push('saturate('+(1+L.vib*0.005).toFixed(3)+')'); const d=L.wb&&wb0?Math.log(L.wb/wb0)/Math.log(1.6):0; if(d>0.005) f.push('sepia('+Math.min(0.6,d*0.5).toFixed(3)+')'); else if(d<-0.005) f.push('hue-rotate('+(d*22).toFixed(1)+'deg) saturate('+(1+d*0.2).toFixed(3)+')'); if(tint) f.push('hue-rotate('+(tint*0.25).toFixed(1)+'deg)');
   return f.length?f.join(' '):'none'; }
 
-const LuminaCore={TIME_DETAIL,phoneOf,ham,peakOf,rowScore,sweep,undoSweep,rowDone,paint,jpegTiff,editFilter,parseHead,assemblePreview,measure,crc32,zip,mergeXmp,freshXmp,retouchXmp,xmpRead,labelXmp,LABELS,copyName,copyProblem,hasDevelop,buildShoot,STACK_SOFT_PCT,pctOf,MOMENT,moments,exportPlan,lookString,parseLook,autoStats,autoStatsOf,autoLook,autoWb,lookCss};
+const LuminaCore={TIME_DETAIL,phoneOf,ham,peakOf,rowScore,sweep,undoSweep,rowDone,paint,jpegTiff,editFilter,parseHead,assemblePreview,measure,crc32,zip,mergeXmp,freshXmp,retouchXmp,xmpRead,labelXmp,LABELS,copyName,copyProblem,hasDevelop,buildShoot,STACK_SOFT_PCT,pctOf,MOMENT,moments,exportPlan,lookString,parseLook,autoStats,autoStatsOf,autoLook,autoWb,AUTO_KEYS,autoCarries,autoCarry,autoAdd,lightValue,autoWas,autoWasOf,autoLog,lookCss};
 g.LuminaCore=LuminaCore; if(typeof module!=='undefined'&&module.exports) module.exports=LuminaCore;
 })(typeof window!=='undefined'?window:globalThis);
