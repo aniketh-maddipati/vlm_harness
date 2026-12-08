@@ -169,6 +169,29 @@ nonisolated final class LookPipeline: @unchecked Sendable {
         return raw.supportedDecoderVersions.compactMap(decoderNumber).sorted()
     }
 
+    /// The decoder's own noise and detail settings for a file, before a look changes any: what Core Image applies when the
+    /// look has no `nr` (they follow the camera and the ISO). 0 … 1 each; nil where this decoder has no such control for the file.
+    struct NoiseDefaults: Equatable {
+        var decoder: Int
+        var luminance, color, sharpness, detail, moire, contrast: Double?
+    }
+
+    /// Reads them without decoding the picture. Nil when the file is not a RAW Core Image reads, or it has no such decoder.
+    static func noiseDefaults(url: URL, decoderVersion: Int? = nil) -> NoiseDefaults? {
+        guard let raw = CIRAWFilter(imageURL: url) else { return nil }
+        if let want = decoderVersion {
+            guard let v = raw.supportedDecoderVersions.first(where: { decoderNumber($0) == want }) else { return nil }
+            raw.decoderVersion = v
+        }
+        return NoiseDefaults(decoder: decoderNumber(raw.decoderVersion) ?? 0,
+                             luminance: raw.isLuminanceNoiseReductionSupported ? Double(raw.luminanceNoiseReductionAmount) : nil,
+                             color: raw.isColorNoiseReductionSupported ? Double(raw.colorNoiseReductionAmount) : nil,
+                             sharpness: raw.isSharpnessSupported ? Double(raw.sharpnessAmount) : nil,
+                             detail: raw.isDetailSupported ? Double(raw.detailAmount) : nil,
+                             moire: raw.isMoireReductionSupported ? Double(raw.moireReductionAmount) : nil,
+                             contrast: raw.isContrastSupported ? Double(raw.contrastAmount) : nil)
+    }
+
     /// The upright size of the RAW (`nativeSize` with the EXIF turn applied), without decoding.
     static func nativeSize(url: URL) -> CGSize? {
         guard let raw = CIRAWFilter(imageURL: url) else { return nil }
@@ -196,7 +219,7 @@ nonisolated final class LookPipeline: @unchecked Sendable {
     /// CIRAWFilter with Apple's default profile and no auto adjustments. `longEdge` scales the
     /// decode itself (`scaleFactor`), so a 1024 px preview never demosaics 24 MP.
     /// `decoderVersion` picks one of `supportedDecoderVersions` (RAW 9 tiers; nil = Core Image's
-    /// default), `nr` is the look's Detail ▸ luminance noise reduction (0 … 100). `dust` lifts out
+    /// default), `nr` is the look's Detail ▸ noise reduction (−100 … 100 around the decoder's own). `dust` lifts out
     /// the sensor dust `LookDust.Registry` holds for the file (the look's `dust:1`).
     static func develop(url: URL, longEdge px: Int?, rules: LookRules, decoderVersion: Int? = nil, nr: Double? = nil, dust: Bool = false) throws -> Developed {
         guard let raw = CIRAWFilter(imageURL: url) else { throw Failure("not a RAW Core Image can read: \(url.lastPathComponent)") }
@@ -206,7 +229,13 @@ nonisolated final class LookPipeline: @unchecked Sendable {
             }
             raw.decoderVersion = v
         }
-        if let nr { raw.luminanceNoiseReductionAmount = Float(min(1, max(0, nr / 100))) }
+        // The look's `nr` moves the decoder's own amount (it follows the ISO), by the same share of noise on every decoder
+        // (LookMath.denoiseAmount). Without it the decoder's own stands.
+        if let nr, nr != 0, raw.isLuminanceNoiseReductionSupported {
+            let version = decoderNumber(raw.decoderVersion) ?? 0
+            let gamma = rules.k("rawDevelop", "nrGamma\(version)", rules.k("rawDevelop", "nrGamma", 1))
+            raw.luminanceNoiseReductionAmount = Float(LookMath.denoiseAmount(nr: nr, own: Double(raw.luminanceNoiseReductionAmount), gamma: gamma))
+        }
         let native = raw.nativeSize
         let long = max(native.width, native.height)
         if let px, px > 0, long > 0, CGFloat(px) < long { raw.scaleFactor = Float(CGFloat(px) / long) }

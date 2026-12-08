@@ -178,6 +178,24 @@ eq('drop onto a stack merges',kinds(LC.buildShoot(fx.stacks.input,fx.stackMerge.
   eq('auto: look of the formula picture',LC.autoLook(st),AUTO_LOOK);
   const ph=LC.autoLook(LC.autoStatsOf(px(118)),{dng:true}); eq('auto: a phone DNG keeps the older rule',[ph.ev,ph.hl,ph.sh,'con' in ph,'wb' in ph],[0,0,0,false,false]);
   eq('auto: autoWb is neutral on grey',LC.autoWb(LC.autoStatsOf(px(118)),5200),{wb:5200,tint:0});
+  // per-shoot carry: the numbers Tools/parity/tests/test_auto.py holds the numpy copy to
+  const R={ev:0.2,hl:-70,sh:54,wh:13,bl:-20,con:6,vib:15}, E=(d,o)=>({d,look:{...R,...o},rec:R}), r4=o=>Object.fromEntries(Object.entries(o).map(([k,v])=>[k,+v.toFixed(4)]));
+  eq('carry: nothing edited, nothing carried',LC.autoCarry([]),{n:0,off:{}});
+  eq('carry: a look counts when it carries the recipe',[LC.autoCarries(R),LC.autoCarries({ev:0.5,crop:[0,0,1,1]}),LC.autoCarries(null)],[true,false,false]);
+  const one=LC.autoCarry([E(1,{ev:0.6})]); eq('carry: one edit moves Auto under half way',r4(one.off),{ev:0.1801,hl:0,sh:0,wh:0,bl:0,con:0,vib:0});
+  const run=LC.autoCarry([E(1,{ev:0.6,wh:30}),E(2,{ev:0.55,wh:30}),E(3,{ev:0.6,wh:28}),E(4,{ev:-0.4,vib:40}),E(5,{ev:0.65,wh:30})]);
+  eq('carry: a run of edits, the odd one out ignored',[run.n,r4(run.off)],[5,{ev:0.2962,hl:0,sh:0,wh:12.5902,bl:0,con:0,vib:0}]);
+  eq('carry: on a recipe',LC.autoAdd(R,run.off),{ev:0.5,hl:-70,sh:54,wh:26,bl:-20,con:6,vib:15});
+  eq('light value: f/2.8 at 1/250 s and ISO 400 is 8.94; nothing without all three',[+LC.lightValue({fnum:2.8,exp:1/250,iso:400}).toFixed(2),LC.lightValue({fnum:16,exp:1/100,iso:100}).toFixed(2),LC.lightValue({exp:1/250,iso:400}),LC.lightValue(null)],[8.94,'14.64',null,null]);
+  // the same light: as before. Three brighter edits next door in other light (6 stops) against two darker ones further off in this light
+  const mixed=[{...E(1,{ev:0.7}),light:6},{...E(2,{ev:0.7}),light:6},{...E(3,{ev:0.7}),light:6},{...E(4,{ev:-0.1}),light:0},{...E(5,{ev:-0.1}),light:0}];
+  eq('carry: edits in this light lead over nearer ones in other light',[r4(LC.autoCarry(mixed.map(x=>({...x,light:0}))).off).ev,r4(LC.autoCarry(mixed).off).ev],[0.3703,-0.1766]);
+  // what Auto set, kept in the tag once the owner moves on; the shoot's log read from looks and tags
+  eq('auto log: the tag holds Auto\'s seven and the pick',[LC.autoWas(R),LC.autoWas(R,1),LC.autoWasOf(LC.autoWas(R,-1)),LC.autoWasOf('auto'),LC.autoWasOf('auto>1,2')],['auto>0.2,-70,54,13,-20,6,15','auto>0.2,-70,54,13,-20,6,15;pick=1',{auto:R,pick:-1},null,null]);
+  { const g=LC.autoLog({a:R,b:{...R,ev:0.5,crop:[0,0,1,1]},c:{...R,ev:0.5,wh:25},d:{...R,ev:-0.1},e:{...R,ev:0.6},f:{ev:1}},{a:'auto',b:LC.autoWas(R,1),c:LC.autoWas(R),d:LC.autoWas(R,-1),e:'scene:DSC1',f:'shot',z:'auto'});
+    eq('auto log: kept, changed, the three, and how far each slider moved',[g.n,g.kept,g.changed,g.picks,g.move.ev,g.lean.ev,g.move.wh,g.move.hl,g.rows.map(r=>r.key+(r.kept?'=':'≠')).join(' ')],[4,1,3,{darker:1,auto:2,brighter:1},0.3,0.1,4,0,'a= b≠ c≠ d≠']); }
+  eq('carry: the nearest edits weigh most',LC.autoCarry([E(1,{ev:0.7}),E(1,{ev:0.7}),E(8,{ev:-0.3}),E(9,{ev:-0.3}),E(10,{ev:-0.3})]).off.ev>0.25,true);
+  eq('look: Denoise is written either side of 0 and read back',[LC.lookString({nr:30}),LC.lookString({nr:-40}),LC.parseLook('nr:-40').nr,LC.parseLook('nr:30').nr],['nr:30','nr:-40',-40,30]);
   eq('auto: lookCss at rest',LC.lookCss({ev:0,wb:5500},5500),'none'); eq('auto: lookCss brightens',/^brightness\(1\.\d+\)/.test(LC.lookCss(dark,5500)),true); }
 // §10 the AF point: Sony 0x2027 FocusLocation (sensor width, height, x, y as stored) → 0–1, turned upright with the photo; 0x204A only where 0x2027 is missing
 { const head=(orient,tags)=>{ const u=new Uint8Array(4096), dv=new DataView(u.buffer), w16=(o,v)=>dv.setUint16(o,v,true), w32=(o,v)=>dv.setUint32(o,v,true), ent=(e,t,ty,c,v)=>{ w16(e,t); w16(e+2,ty); w32(e+4,c); if(ty===3&&c===1) w16(e+8,v); else w32(e+8,v); };
