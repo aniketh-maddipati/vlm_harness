@@ -6,7 +6,7 @@
 //      time on show, and sends no frame from the page (no .follow).
 //   2. The page fetches every followed frame, page by page; the line says every frame and how much is worth a look,
 //      and why when the Mac couldn't outline some frames (the track's note);
-//      the outline is drawn; the facts say where the shape is.
+//      the outline is drawn; the facts say where the shape is and which tracker followed it (the poll's engine).
 //   3. Save matte names the track and sends no outlines.
 //   4. The strip under the scrub bar shows the shaky stretch; } goes to it; with the shape chosen there, Fix this
 //      stretch follows it again on the Mac from that frame through the stretch, and the strip is sure after.
@@ -51,7 +51,8 @@ await ctx.addInitScript(shapes => {
         return later({state:from + page.length >= fr.length ? 'done' : 'run', done:(from + page.length) / fr.length, n:fr.length, from, frames:page}); } window.__poll.push({id, from}); polls++; const n = Math.min(48, polls * 20), page = frames.slice(from, Math.min(n, from + 16));
       return later({state:n >= 48 && from + page.length >= 48 ? 'done' : 'run', done:n / 48, n, from, frames:page,
         strip:n >= 48 ? [{t0:0, t1:41 / 24, sure:'sure'}, {t0:42 / 24, t1:47 / 24, sure:'shaky'}] : undefined,
-        note:n >= 48 ? 'can’t outline · the outline model isn’t ready on this Mac · 6 of 48 frames followed without it' : undefined}); },
+        note:n >= 48 ? 'can’t outline · the outline model isn’t ready on this Mac · 6 of 48 frames followed without it' : undefined,
+        engine:n >= 48 ? 'edgetam' : 'vision', engineMs:n >= 48 ? 42.4 : undefined}); },
     trackEnd:id => { window.__end.push(id); return later(true); },
     remove:m => { window.__remove = (window.__remove || []).concat([m]); return later(window.__remove.length === 1 ? {ok:false, why:'The camera moves in this clip. Removing from the clip\'s own frames needs a still camera.'}
       : {ok:true, path:'/Users/me/Export/C0001 patch.mov', name:'C0001 patch.mov'}); },
@@ -83,6 +84,11 @@ const lit = await p.evaluate(() => { const c = document.querySelector('[data-lum
 ok(lit > 200, 'the followed outline is drawn: ' + lit + ' pixels');
 const shapeLine = await p.evaluate(() => document.body.innerText.match(/shape\s*\n?\s*Subject · [^\n]+/)?.[0] || '');
 ok(/Subject · in 100% of the clip · 13% worth a look/.test(shapeLine), 'the facts: ' + JSON.stringify(shapeLine));
+const byLine = await p.evaluate(() => document.body.innerText.match(/followed by\s*\n?\s*[^\n]+/)?.[0] || '');
+ok(/followed by\s*EdgeTAM · 42 ms a frame/.test(byLine), 'the facts name the tracker the Mac used, from its last poll: ' + JSON.stringify(byLine));
+{ const r = await p.evaluate(() => { const l = [...document.querySelectorAll('div,span')].find(e => e.textContent.trim() === 'followed by'); if (!l) return null;
+    l.scrollIntoView({block:'center'}); const b = l.getBoundingClientRect(); return {x:Math.max(0, b.left - 16), y:Math.max(0, b.top - 120), width:420, height:200}; });
+  if (r) { await p.screenshot({path:path.join(T, 'facts.png'), clip:r}); console.log('screenshot ' + path.join(T, 'facts.png')); } }
 await p.click('[data-lumina="follow-matte"]');
 for (let k = 0; k < 20 && !/Matte saved/.test(await say()); k++) await p.waitForTimeout(150);
 const M = await p.evaluate(() => window.__matte);
