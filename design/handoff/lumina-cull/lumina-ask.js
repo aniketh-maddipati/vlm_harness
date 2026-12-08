@@ -500,6 +500,7 @@ const SKIM={
     if(/\blong\b/.test(t)&&L.long!==A.long&&has('over '+L.long)) w.push('no clip here reaches '+(A.long>=60?(A.long/60)+' min':A.long+' s')+', so long is the longest third');
     if(/\bshort\b/.test(t)&&L.short!==A.short&&has('under '+L.short)) w.push('no clip here is under '+A.short+' s, so short is the shortest third');
     if(/\b(?:selected|selection)\b/.test(t)&&!(ctx&&ctx.selection&&ctx.selection.size)&&R&&R.kind==='view') w.push('nothing is selected in the grid, so selected is the Selected mark');
+    if(/\bsubject'?s? (?:sh\w{5,8}|focus)\b|\bsharpness of (?:the |my )?subject|\bhow sharp (?:the |my )?subject/.test(t)&&R&&R.kind==='view') w.push('sharpness is the whole frame’s: the subject alone is not measured');
     return w.join(' · '); },
   // what the Mac's own model is told (Debug builds, the loopback; nothing leaves the Mac): the reader's words that read on this shoot, the shoot's
   // facts, and how to answer. Its answer is steps in those words; the page reads every step again and runs only the ones that read.
@@ -534,8 +535,37 @@ const SKIM={
       'Orders and groups, alone or after words that name clips: '+ord.join(' · ')+'.',
       'Actions on the clips just shown: keep those · maybe those · cut those · unmark those · those warmer · those cooler · those brighter · those darker.',
       'This shoot: '+n+' clips over '+days+' day'+(days===1?'':'s')+(D.length?', from '+sec(D[0])+' to '+sec(D[D.length-1]):'')+'. Here "long takes" is over '+L.long+' s and "short" is under '+L.short+' s. Marked now: '+mk('keep')+' kept, '+mk('maybe')+' maybe, '+mk('cut')+' cut.',
+      '- Four other whole steps, only when the sentence asks for exactly that: "rec709 on" (normal colour instead of the flat log picture; "rec709 off" for log), "propose windows" (a dotted in and out on every clip), "wait for me" (the editor looks before the next step), "folders by selected then days" or "folders by day". Never choose a look (warmer, cooler, brighter) the sentence does not name.',
       'Examples:'].concat(ex).join('\n'); },
+  // A STEP THAT IS NOT ABOUT WHICH CLIPS (2026-12-07): the Rec.709 view, a window proposed on every clip (drawn dotted, his to take),
+  // the folders (selected, then the rest by day: a draft, nothing moves until Apply), and a pause that is his ("then I'll go").
+  //   {kind:'pv', on}  {kind:'propose', why}  {kind:'folders', sel, days}  {kind:'wait'}      null: not one of these
+  move(raw,items){ const t=' '+String(raw||'').toLowerCase().replace(/[’‘]/g,"'").replace(/[?!.,;:]+/g,' ').replace(/\s+/g,' ').trim()+' ';
+    if(/^ (?:and |then |ok |okay |so )*(?:i'?ll|i will|let me|i'?d like to|i want to|i) (?:go(?: through (?:them|it|these|those|each))?|take (?:a |my )?(?:look|pass|turn)|look|check(?: them| it)?|have a look|review(?: them| it)?|take over|take it from (?:here|there)) $|^ (?:and |then )*(?:wait|pause|hold on|hang on|stop there|stop here)(?: for me| here| there)?(?: (?:while|so|until|till) i (?:can )?(?:check|look|have a look|take a look|go through (?:them|it)|review(?: them)?|am done|'m done))? $|^ (?:and |then )*(?:my turn|over to me) $/.test(t)) return {kind:'wait',said:'yours'};
+    const pv=/^ (?:(?:turn|switch|put|set|flip|show|view|preview|see|watch|go|use)\s+)?(?:(on|off)\s+)?(?:(?:it|them|everything|this|these|all|the clips|all clips|the footage)\s+)?(?:(?:in|to|on|into|with|as)\s+)?(?:the\s+)?rec ?\.? ?709(?:\s+(?:view|preview|look|colou?r|mode))?(?:\s+(on|off))?(?:\s+(?:please|pls))? $/.exec(t);
+    if(pv){ const said=/^ (?:turn|switch|put|set|flip|show|view|preview|see|watch|go|use)\b/.test(t)||/\b(?:in|to|into|as) (?:the )?rec/.test(t)||!!(pv[1]||pv[2])||/\b(?:view|preview|mode)\b/.test(t), off=(pv[1]||pv[2])==='off';
+      if(said||!(items||[]).some(it=>it.gamma==='none')) return {kind:'pv',on:!off,said:'Rec.709 '+(off?'off':'on')}; }   // the bare word stays "the Rec.709 clips" on a shoot that has some
+    if(/^ (?:(?:turn|switch|put|show|give me|use|go to|back to) (?:on |me )?)?(?:the )?(?:normal|proper|real|true|natural) colou?rs?(?: on| back| view| please| pls)* $|^ (?:take|turn|switch|get) (?:the )?(?:log|flat)(?: look| view| picture)? (?:off|away) $/.test(t)) return {kind:'pv',on:true,said:'Rec.709 on'};
+    if(/^ (?:(?:turn|switch) (?:on )?)?(?:the )?(?:log|flat) (?:view|look|picture)(?: on)? $|^ (?:show|view|see) (?:it |them )?(?:in |as )?(?:log|flat) $/.test(t)) return {kind:'pv',on:false,said:'Rec.709 off'};
+    const WIN=/\b(?:windows?|in and out|ins and outs|in\/out|in-out|trim points?|(?:usable|clean|good|best|steady|stable|sharp|nice|clear) (?:parts?|bits?|stretch(?:es)?|sections?|portions?))\b/;
+    if(WIN.test(t)&&/\b(?:draw|propose|suggest|sketch|mark out|outline|dotted|dashed|pencil|rough in|find me|give me|show me)\b/.test(t)&&!/\b(?:keep|cut)\b/.test(t)){
+      const blind=/\b(?:obstruct\w*|disturb\w*|distrub\w*|peripher\w*|photo ?bomb\w*|in the way|block\w*|walk\w* (?:past|through|in)|edges? of (?:the )?frame|people|person|someone|cars?)\b/.test(t);
+      return {kind:'propose',said:'windows, dotted',why:blind?'no measure for what crosses the frame or blocks it, so the window is the steady, sharp stretch':''}; }
+    if((/\b(?:folders?|folder system|directories)\b/.test(t)||/^ (?:then |and )*(?:file|tidy|organi[sz]e) (?:them|these|those|it|everything|the clips|all (?:the )?clips)(?: (?:all|up|away))?\b/.test(t))&&(/^ (?:then |and )*(?:file|tidy|organi[sz]e)\b/.test(t)||/\b(?:save|export|sort\w*|move|put|file|organi[sz]e|arrange|tidy|split|make|into)\b/.test(t)||/^ (?:a )?folders? (?:by|for|per|of)\b/.test(t))){
+      const sel=/\b(?:keeps?|kept|keepers?|selects?|selected|picks?|picked|chosen|favou?rites?)\b/.test(t), days=/\b(?:day by day|by day|per day|each day|daily|days?|dates?)\b/.test(t), S=sel||!days, D=days||!sel;
+      return {kind:'folders',sel:S,days:D,said:'folders: '+(S&&D?'selected, then the rest by day':S?'selected':'by day')}; }
+    return null; },
+  // ONE SENTENCE, SEVERAL STEPS: where a sentence ends, "then", "afterward", and an "and" before a word that starts something. "…then the
+  // rest" stays in its step. Each step is read on its own; a step that can't be read stops nothing.
+  steps(raw){ const HOLD='\u0001', THEN='(?:then|hten|tehn|thne)';
+    let t=String(raw||'').replace(/[’‘]/g,"'").replace(new RegExp('\\b((?:and\\s+)?)'+THEN+'(\\s+(?:the\\s+)?(?:rest|others?|remainder|remaining|everything else)\\b)','gi'),(m,a,c)=>a+HOLD+c);
+    const DO='(?:order|sort|rank|group|arrange|line|show|draw|propose|suggest|sketch|pencil|save|export|keep|cut|bin|trash|delete|ditch|lose|drop|remove|chuck|make|put|turn|switch|set|give|add|warm|cool|brighten|darken|find|select|mark|file|tidy|move|organi[sz]e|i\'?ll|ill|let me|wait|pause|hold on|hang on)';
+    const cut=new RegExp('(?:[.;!?]+(?=\\s|$)|\\n+|,?\\s*\\b(?:and\\s+)?(?:'+THEN+'|after ?wards?|after that|next up|finally|lastly|once (?:that\'?s|that is) done)\\b,?|,?\\s+and\\s+(?='+DO+'\\b)|,\\s+(?='+DO+'\\b))','i');
+    const out=[]; let rest=t, m;
+    while((m=cut.exec(rest))){ out.push(rest.slice(0,m.index)); rest=rest.slice(m.index+m[0].length); } out.push(rest);
+    return out.map(x=>x.replace(new RegExp(HOLD,'g'),'then').replace(/^\s*(?:and|also|please|pls|ok|okay|so)\s+/i,'').replace(/\s+/g,' ').trim()).filter(Boolean); },
   loose(text,items,ctx,env,H){ env=env||{}; const L=SKIM_LOOSE, N=items.length, raw=String(text||'');
+    { const mv=SKIM.move(raw,items); if(mv) return mv; }
     let t=' '+raw.toLowerCase().replace(/[’‘]/g,"'").replace(/[?!]+/g,' ').replace(/\.(?=\s|$)/g,' ')+' ';
     const CNT=/\bhow (?:many|much)\b|\bhow long (?:is|are|was|were)\b|\btotal (?:length|time|duration)(?: of)?\b|\bcount\b/g, count=CNT.test(t); t=t.replace(CNT,' '); // a question about how many or how long: the same find, the note leads with the count
     // a day said in words is the day's number ("the second day", "day two"): before the phrase table, where "first" and "one" mean other things
@@ -572,7 +602,7 @@ const SKIM={
     if(!ord&&!/\b(?:keep|maybe|cut|unmark|select)\b/.test(t)) t=t.replace(new RegExp('\\b(?:top|best)\\s+(\\d+|'+L.numRe+')\\b|\\b(\\d+|'+L.numRe+')\\s+best\\b'),(m,a,b)=>{ setOrd('sharpest',num(a||b)); return ' '; }); // "top 5" with no keep said is a look at them, never a mark
     const GV=/\b(?:group|split|separate|bucket|divide|section|categori[sz]e|cluster|pile|break|chunk)\w*\b/.test(t), OV=/\b(?:sort|rank|order|arrange|line|list|stack)\w*\b/.test(t);
     let grp=null; // sections by something the clips carry ("by day", "group by focus", "day by day")
-    t=t.replace(/\b(?:(\w+) by \1|(?:by|per|into|for each|for every)\s+(?:the\s+|their\s+|its\s+|each\s+|every\s+)?(\w+))\b(?:\s+(descending|ascending|reversed?|backwards|high to low|low to high))?/g,(m,dd,nn,dir)=>{ const w=dd||nn, g=L.grp[w]||L.grp[w.replace(/s$/,'')], o=L.by[w];
+    t=t.replace(/\b(?:(\w+) by \1|(?:by|per|into|for each|for every)\s+(?:the\s+|their\s+|its\s+|each\s+|every\s+)?(\w+))\b(?:\s+(descending|ascending|reversed?|backwards|high to low|low to high))?/g,(m,dd,nn,dir)=>{ let w=dd||nn; if(!L.grp[w]&&!L.grp[w.replace(/s$/,'')]&&!L.by[w]){ const fx=SKIM.looseSpell(w,[...Object.keys(L.by),...Object.keys(L.grp)],true); if(fx){ (env.spelt=env.spelt||[]).push([w,fx]); w=fx; } } const g=L.grp[w]||L.grp[w.replace(/s$/,'')], o=L.by[w];
       if(ord||grp||(!g&&!o)) return m; if(o&&(OV||!g)&&!GV){ ord=o.slice(); if(dir&&/desc|high to low/.test(dir)) ord[1]='desc'; else if(dir&&/asc|low to high/.test(dir)) ord[1]='asc'; else if(dir) ord[1]=ord[1]==='asc'?'desc':'asc'; } else if(g) grp=g; else ord=o.slice(); return ' '; });
     if(!ord&&!grp) t=t.replace(new RegExp('\\b('+SUP+')\\b'),(m,a)=>{ if(/\b(?:keep|maybe|cut|unmark|select)\b/.test(t)&&L.sup[a][0]==='sharp'&&L.sup[a][1]==='desc') return m; setOrd(a); return ' '; }); // "keep the sharpest": the strict reading's own best
     if(ord&&ord[0]==='date'&&ord[1]==='asc'&&!topN&&!grp&&!t.replace(/\b(?:sort|rank|order|arrange|line|list|them|it|these|those|the|clips?|in|up|by)\b/g,'').trim()) return {kind:'home',note:'in time order'};
@@ -638,7 +668,7 @@ const SKIM={
     return {c,t,unread:[...new Set(unread)]}; },
   // a word of five letters or more that is one letter off a single word the line reads (two off from eight letters) is read as that word:
   // "vertcal", "undecied". Shorter words are never guessed: "sofa" is not soft.
-  looseSpell(w,V){ if(w.length<5) return ''; const lim=w.length>=8?2:1; let best='',bd=9,tie=false; for(const x of V){ if(x.includes(' ')||x.length<4||Math.abs(x.length-w.length)>lim||x[0]!==w[0]) continue; const d=looseLev(w,x); if(d<bd){ bd=d; best=x; tie=false; } else if(d===bd&&x!==best) tie=true; } return bd<=lim&&!tie?best:''; },
+  looseSpell(w,V,swap){ if(w.length<5) return ''; const lim=w.length>=8?2:1; let best='',bd=9,tie=false; for(const x of V){ if(x.includes(' ')||x.length<4||Math.abs(x.length-w.length)>lim||x[0]!==w[0]) continue; const d=looseLev(w,x,swap); if(d<bd){ bd=d; best=x; tie=false; } else if(d===bd&&x!==best) tie=true; } return bd<=lim&&!tie?best:''; },
   missSay:m=>(({sharp:'sharpness',ev:'exposure',shake:'camera shake',fix:'what Steady can do',measured:'crushed blacks and bumps',accidental:'brightness and sharpness',date:'the time',series:'the picture along the clip'})[m]||m)+' is not measured for these clips yet',
   // sections by something every clip carries; a clip that can't say goes last, under "not measured yet". null: nobody can say.
   looseGroup(key,set,ctx,H,LEN){ const B=new Map(), NM='not measured yet', put=(name,it,at,quiet)=>{ if(!B.has(name)) B.set(name,{name,ids:[],at,quiet:!!quiet}); B.get(name).ids.push(it.id); }, A=SKIM_AT, LS=LEN?LEN.short:A.short, LL=LEN?LEN.long:A.long;
@@ -661,7 +691,7 @@ const SKIM={
     const out=[...B.values()].sort((a,b)=>a.at-b.at).map(b=>b.quiet?{name:b.name,ids:b.ids,quiet:true}:{name:b.name,ids:b.ids});
     return out.length&&out.some(b=>b.name!==NM)?out:null; }
 };
-const looseLev=(a,b)=>{ let p=[...Array(b.length+1).keys()]; for(let i=1;i<=a.length;i++){ const c=[i]; for(let j=1;j<=b.length;j++) c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1)); p=c; } return p[b.length]; };
+const looseLev=(a,b,swap)=>{ let pp=null, p=[...Array(b.length+1).keys()]; for(let i=1;i<=a.length;i++){ const c=[i]; for(let j=1;j<=b.length;j++){ c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1)); if(swap&&pp&&i>1&&j>1&&a[i-1]===b[j-2]&&a[i-2]===b[j-1]) c[j]=Math.min(c[j],pp[j-2]+1); } pp=p; p=c; } return p[b.length]; };
 const byTake=(set,k)=>{ let t=Infinity; for(const it of set) if(it.take&&it.take.k===k&&it.date!=null&&it.date<t) t=it.date; return t===Infinity?0:t; };
 // the loose reading's words (data): other ways of saying the line's own words, padding it may leave out, and the measures an order or sections go by
 const SKIM_LOOSE=(()=>{
@@ -676,7 +706,11 @@ const SKIM_LOOSE=(()=>{
       length:'len',duration:'len',focus:'focus',sharpness:'focus',softness:'focus',blur:'focus',exposure:'light',brightness:'light',light:'light',lighting:'light',motion:'motion',movement:'motion',shake:'motion',shakiness:'motion',steadiness:'motion',stability:'motion',take:'take',view:'take',scene:'chapter',chapter:'chapter',moment:'chapter'},
     grpSay:{day:'day',hour:'hour',part:'time of day',mark:'mark',orient:'shape',rate:'frame rate',res:'size',gamma:'profile',len:'length',focus:'focus',light:'exposure',motion:'motion',take:'takes',chapter:'scene'},
     // other ways to say the line's own words, most particular first. A verb here is only ever one of the three marks: nothing is deleted.
-    syn:[[/[“”"]/g,' '],
+    syn:[
+      // (2026-12-07, the owner's compound sentence) "keep it warm for all clips", "order based on subject sharpness"
+      [/\b(?:give|add) (it|this|them|things|everything|the (?:look|picture|clips|footage)|all (?:the |my )?clips) (?:(?:a (?:bit|little|touch|tad) of|some|a little|a touch of|more) )?(warm|bright)(?:th|ness)\b/g,(m,o,w)=>(/^(?:it|this|them)$/.test(o)?' ':' all clips ')+w+'er '],[/\b(warm|cool) (it|this|them|things|everything|the (?:look|picture|clips|footage)|all (?:the |my )?clips) (?:up|down)?(?: ?(?:a (?:bit|little|touch|tad)|slightly|a little))?(?=\s|$)/g,(m,w,o)=>(/^(?:it|this|them)$/.test(o)?' ':' all clips ')+w+'er '],
+      [/\b(?:keep|make|get|have|give|leave) (?:it|them|things|everything|the (?:look|colou?rs?|grade|picture)|the whole thing) (?:all )?(?:a (?:bit|little|touch|tad) |slightly |nice and )?(warm|cool|bright|dark)(?:er)?\b/g,' $1er '],
+      [/\b(?:based on|according to|in order of|ordered by|sorted by|going by)\b/g,' by '],[/\b(?:subject(?:'s)? sharpness|sharpness of (?:the |my )?subjects?|how sharp (?:the |my )?subjects? (?:is|are))\b/g,' sharpness '],[/\bsubject(?:'s)? (?=sh\w{5,8}\b|focus\b)/g,' '],[/[“”"]/g,' '],
       [/\b(?:time of (?:the )?day|part of (?:the )?day)\b/g,' daypart '],[/\bframe ?rates?\b/g,' fps '],[/\bhow sharp\b/g,' sharpness '],[/\bby how long\b/g,' by length '],[/\bhow (?:dark|bright)\b/g,' exposure '],[/\b(?:steadiest|most steady|most stable|steadiness|stability|how steady|steady) (?:after|once|with|when) (?:(?:the|a) )?(?:steady|steadied|steadying|fixed|fix|stabili[sz](?:ed|ing|ation|er))\b/g,' by forecast '],[/\b(?:can(?:'|’)?t|cannot|can not|won(?:'|’)?t) be (?:steadied|fixed|stabili[sz]ed)\b/g,' unfixable '],[/\bhow (?:shaky|steady)\b/g,' motion '],[/\bfile ?size\b/g,' size '],[/\b(?:picture|colou?r) profile\b/g,' profile '],
       [/\b(?:in )?(?:time|shot|capture|shooting|chronological) order\b|\bchronological(?:ly)?\b|\bas (?:they were |it was )?shot\b/g,' oldest first '],
       [/\bstill\s+(?=(?:undecided|unmarked|not|to|left|need|needs|haven|hasn|have|unsorted|unreviewed|untouched)\b)/g,' '],[/\bmost recent\b/g,' newest '],[/\b(?:most in focus|most sharp|best focus(?:ed)?|most detail(?:ed)?)\b/g,' sharpest '],[/\b(?:least sharp|worst focus(?:ed)?|most (?:blurry|blurred|soft))\b/g,' softest '],[/\b(?:most (?:shaky|shake)|least (?:steady|stable))\b/g,' shakiest '],[/\b(?:most (?:steady|stable)|least (?:shaky|shake))\b/g,' steadiest '],
@@ -2295,8 +2329,9 @@ function suggest(text,ctx){ ctx=ctx||{}; const P=parse(String(text||'').replace(
   return ok?{q,word:U[0].w,to:fix[U[0].w]||null}:null; }
 
 // a surface that reads loosely (Skim): any phrase → marks, a view of the grid, a find, or a few words on why nothing changes; never a question back
-let VOC=null; const loose=S&&S.loose?(text,items,ctx,env)=>{ const C=ctx||context(items), R=S.loose(text,items,C,env||{},{parse,chain,resolve,matches,chipText,dayOf,dateOf,vocab:()=>VOC||(VOC=[...TABLE.keys()].filter(w=>!WORDS.stop.includes(w)))}); if(R&&S.why) try{ const w=S.why(text,items,C,R); if(w) R.why=w; }catch(_){} return R; }:null;
-return Object.assign({rank,RANKSAY,FACE,COL,duskOf,lightSpan,CVO,cvSay,judge,judgeWords,pickScore,propose,JUDGE,unknowns,WORDS,context,parse,paint,statement,matches,resolve,plan,glimpse,phrase,complete,chipText,arrSteps,clockOff,clauses,chain,unread,next,suggest},loose?{loose,lenFit:S.lenFit,brief:S.brief}:{});
+let VOC=null; const loose=S&&S.loose?(text,items,ctx,env)=>{ const C=ctx||context(items), E=env||{}, R=S.loose(text,items,C,E,{parse,chain,resolve,matches,chipText,dayOf,dateOf,vocab:()=>VOC||(VOC=[...TABLE.keys()].filter(w=>!WORDS.stop.includes(w)))}); if(R&&S.why) try{ const w=S.why(text,items,C,R); if(w) R.why=w; }catch(_){}
+  if(R&&R.kind!=='find'&&E.spelt&&E.spelt.length){ const sp=E.spelt.map(([a,b])=>'“'+a+'” read as '+b).join(', '); R.why=R.why?sp+' · '+R.why:sp; } return R; }:null;
+return Object.assign({rank,RANKSAY,FACE,COL,duskOf,lightSpan,CVO,cvSay,judge,judgeWords,pickScore,propose,JUDGE,unknowns,WORDS,context,parse,paint,statement,matches,resolve,plan,glimpse,phrase,complete,chipText,arrSteps,clockOff,clauses,chain,unread,next,suggest},loose?{loose,lenFit:S.lenFit,steps:S.steps,brief:S.brief}:{});
 }
 // LuminaAsk is Pick's line, as before; LuminaAsk.surface('skim') is the same engine over clips, 'edit' over the look, 'export' over the Save and Export steps (each built once, when first asked for)
 const SURFACES={skim:SKIM,edit:EDIT,export:EXPORT}, BUILT={}, LuminaAsk=build(null);

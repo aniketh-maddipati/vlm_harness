@@ -979,7 +979,7 @@ html :focus:not(:focus-visible){outline:none!important}
                 <div data-lumina="tile-poster" data-tclip="{{ g.pcid }}" style="position:absolute;inset:0;background:{{ g.thumb }};filter:{{ g.flt }}"></div>
                 <sc-if value="{{ g.phOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="tile-wait" style="position:absolute;z-index:2;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:0 10px;text-align:center;white-space:nowrap;overflow:hidden;pointer-events:none"><span style="max-width:100%;overflow:hidden;text-overflow:ellipsis;color:#B8B3AB">{{ g.phName }}</span><span style="max-width:100%;overflow:hidden;text-overflow:ellipsis;color:#9A958D">{{ g.phSub }}</span></div></sc-if>
                 <div style="position:absolute;z-index:2;inset:0;border-radius:3px;box-shadow:{{ g.edge }};pointer-events:none"></div>
-                <sc-if value="{{ g.rgOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="tile-parts" title="{{ g.rgTip }}" style="position:absolute;z-index:2;left:3px;right:3px;bottom:{{ g.rgB }};height:3px;border-radius:2px;overflow:hidden;background:rgba(22,21,20,0.85);box-shadow:0 0 0 1px rgba(22,21,20,0.85);pointer-events:none"><sc-for list="{{ g.rg }}" as="rp" hint-placeholder-count="2"><div data-part="{{ rp.v }}" style="position:absolute;top:0;bottom:0;left:{{ rp.l }};width:{{ rp.w }};background:{{ rp.bg }}"></div></sc-for></div></sc-if>
+                <sc-if value="{{ g.rgOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="tile-parts" title="{{ g.rgTip }}" style="position:absolute;z-index:2;left:3px;right:3px;bottom:{{ g.rgB }};height:3px;border-radius:2px;overflow:hidden;background:rgba(22,21,20,0.85);box-shadow:0 0 0 1px rgba(22,21,20,0.85);pointer-events:none"><sc-for list="{{ g.rg }}" as="rp" hint-placeholder-count="2"><div data-part="{{ rp.v }}" style="position:absolute;top:0;bottom:0;left:{{ rp.l }};width:{{ rp.w }};background:{{ rp.bg }}"></div></sc-for></div></sc-if><sc-if value="{{ g.pwOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="tile-window" title="{{ g.rgTip }}" style="position:absolute;z-index:2;left:{{ g.pwL }};width:{{ g.pwW }};top:4px;bottom:10px;box-sizing:border-box;border:2px dashed #FFD27A;border-radius:5px;filter:drop-shadow(0 0 1px rgba(22,21,20,0.9));pointer-events:none"></div></sc-if>
                 <sc-if value="{{ g.skOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="skim-bar" style="position:absolute;z-index:2;left:0;right:0;bottom:0;height:3px;display:flex;gap:1px;pointer-events:none"><sc-for list="{{ g.sk }}" as="s" hint-placeholder-count="8"><span style="flex:1;background:{{ s.c }}"></span></sc-for></div></sc-if>
                 <sc-if value="{{ g.badgeOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="fold-badge" style="position:absolute;z-index:2;left:6px;bottom:7px;max-width:calc(100% - 12px);box-sizing:border-box;padding:1px 7px;border-radius:4px;background:rgba(22,21,20,0.82);color:#EFECE6;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ g.badge }}</div></sc-if>
                 <sc-if value="{{ g.nmOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="tile-name" style="position:absolute;z-index:2;left:6px;bottom:7px;max-width:calc(100% - 96px);box-sizing:border-box;padding:0 7px;border-radius:4px;background:rgba(22,21,20,0.78);color:#EFECE6;font-size:12px;font-weight:600;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none">{{ g.title }}</div></sc-if><sc-if value="{{ g.gamOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="tile-gamma" style="position:absolute;z-index:2;right:{{ g.gamR }};bottom:7px;padding:0 6px;border-radius:4px;background:rgba(22,21,20,0.78);box-shadow:inset 0 0 0 1px {{ g.gamRing }};color:#EFECE6;font-size:11px;line-height:16px;pointer-events:none">{{ g.gam }}</div></sc-if><sc-if value="{{ g.durOn }}" hint-placeholder-val="{{ false }}"><div style="position:absolute;right:5px;bottom:7px;padding:0 5px;border-radius:4px;background:rgba(22,21,20,0.72);color:#EFECE6;font-size:11px;line-height:16px">{{ g.cell }}</div></sc-if>
@@ -1087,7 +1087,7 @@ html :focus:not(:focus-visible){outline:none!important}
                 <div style="position:absolute;inset:0;background:{{ g.thumb }};filter:{{ g.flt }};animation:{{ g.anim }}"></div>
                 <sc-if value="{{ g.phOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="tile-wait" style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:0 10px;text-align:center;white-space:nowrap;overflow:hidden;pointer-events:none"><span style="max-width:100%;overflow:hidden;text-overflow:ellipsis;color:#B8B3AB">{{ g.phName }}</span><span style="max-width:100%;overflow:hidden;text-overflow:ellipsis;color:#9A958D">{{ g.phSub }}</span></div></sc-if>
                 <div style="position:absolute;inset:0;border-radius:3px;box-shadow:{{ g.edge }};pointer-events:none"></div>
-                <sc-if value="{{ g.rgOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="tile-parts" title="{{ g.rgTip }}" style="position:absolute;left:3px;right:3px;bottom:{{ g.rgB }};height:3px;border-radius:2px;overflow:hidden;background:rgba(22,21,20,0.85);box-shadow:0 0 0 1px rgba(22,21,20,0.85);pointer-events:none"><sc-for list="{{ g.rg }}" as="rp" hint-placeholder-count="2"><div data-part="{{ rp.v }}" style="position:absolute;top:0;bottom:0;left:{{ rp.l }};width:{{ rp.w }};background:{{ rp.bg }}"></div></sc-for></div></sc-if>
+                <sc-if value="{{ g.rgOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="tile-parts" title="{{ g.rgTip }}" style="position:absolute;left:3px;right:3px;bottom:{{ g.rgB }};height:3px;border-radius:2px;overflow:hidden;background:rgba(22,21,20,0.85);box-shadow:0 0 0 1px rgba(22,21,20,0.85);pointer-events:none"><sc-for list="{{ g.rg }}" as="rp" hint-placeholder-count="2"><div data-part="{{ rp.v }}" style="position:absolute;top:0;bottom:0;left:{{ rp.l }};width:{{ rp.w }};background:{{ rp.bg }}"></div></sc-for></div></sc-if><sc-if value="{{ g.pwOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="tile-window" title="{{ g.rgTip }}" style="position:absolute;z-index:2;left:{{ g.pwL }};width:{{ g.pwW }};top:4px;bottom:10px;box-sizing:border-box;border:2px dashed #FFD27A;border-radius:5px;filter:drop-shadow(0 0 1px rgba(22,21,20,0.9));pointer-events:none"></div></sc-if>
                 <sc-if value="{{ g.ghost }}" hint-placeholder-val="{{ false }}"><div style="position:absolute;right:6px;top:6px;padding:1px 7px;border-radius:4px;background:rgba(22,21,20,0.82);color:{{ g.ghostC }};font-weight:700;opacity:0.7">{{ g.ghostT }}</div></sc-if>
               </div>
               <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px"><span style="font-family:'Iowan Old Style','Palatino',Georgia,serif;font-size:19px;color:#EFECE6;white-space:nowrap">{{ g.title }}</span><span style="color:#9A958D;white-space:nowrap">{{ g.size }}</span></div>
@@ -1116,7 +1116,7 @@ html :focus:not(:focus-visible){outline:none!important}
                     <sc-if value="{{ grid42 }}" hint-placeholder-val="{{ true }}"><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:2px"><sc-for list="{{ p.fr }}" as="f" hint-placeholder-count="8"><div style="aspect-ratio:16/9;background:{{ f.bg }};filter:{{ f.flt }};animation:{{ f.anim }}"></div></sc-for></div></sc-if>
                     <sc-if value="{{ p.phOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="tile-wait" style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:0 10px;text-align:center;white-space:nowrap;overflow:hidden;pointer-events:none"><span style="max-width:100%;overflow:hidden;text-overflow:ellipsis;color:#B8B3AB">{{ p.name }}</span><span style="max-width:100%;overflow:hidden;text-overflow:ellipsis;color:#9A958D">{{ p.phSub }}</span></div></sc-if>
                     <div style="position:absolute;inset:0;border-radius:4px;box-shadow:{{ p.edge }};pointer-events:none"></div>
-                <sc-if value="{{ p.rgOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="tile-parts" title="{{ p.rgTip }}" style="position:absolute;left:3px;right:3px;bottom:{{ p.rgB }};height:3px;border-radius:2px;overflow:hidden;background:rgba(22,21,20,0.85);box-shadow:0 0 0 1px rgba(22,21,20,0.85);pointer-events:none"><sc-for list="{{ p.rg }}" as="rp" hint-placeholder-count="2"><div data-part="{{ rp.v }}" style="position:absolute;top:0;bottom:0;left:{{ rp.l }};width:{{ rp.w }};background:{{ rp.bg }}"></div></sc-for></div></sc-if>
+                <sc-if value="{{ p.rgOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="tile-parts" title="{{ p.rgTip }}" style="position:absolute;left:3px;right:3px;bottom:{{ p.rgB }};height:3px;border-radius:2px;overflow:hidden;background:rgba(22,21,20,0.85);box-shadow:0 0 0 1px rgba(22,21,20,0.85);pointer-events:none"><sc-for list="{{ p.rg }}" as="rp" hint-placeholder-count="2"><div data-part="{{ rp.v }}" style="position:absolute;top:0;bottom:0;left:{{ rp.l }};width:{{ rp.w }};background:{{ rp.bg }}"></div></sc-for></div></sc-if><sc-if value="{{ p.pwOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="tile-window" title="{{ p.rgTip }}" style="position:absolute;z-index:2;left:{{ p.pwL }};width:{{ p.pwW }};top:4px;bottom:10px;box-sizing:border-box;border:2px dashed #FFD27A;border-radius:5px;filter:drop-shadow(0 0 1px rgba(22,21,20,0.9));pointer-events:none"></div></sc-if>
                     <sc-if value="{{ p.evOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="ev-badge" style="position:absolute;left:5px;top:5px;padding:0 6px;border-radius:4px;background:{{ p.evBg }};box-shadow:{{ p.evSh }};color:{{ p.evC }};font-weight:{{ p.evW }};font-size:11px;line-height:16px;font-variant-numeric:tabular-nums;white-space:nowrap;pointer-events:none">{{ p.evT }}</div></sc-if>
                     <sc-if value="{{ p.markOn }}" hint-placeholder-val="{{ false }}"><div style="position:absolute;right:5px;top:5px;padding:1px 7px;border-radius:4px;background:#161514;color:{{ p.markC }};font-weight:700">{{ p.mark }}</div></sc-if>
                     <sc-if value="{{ p.ghost }}" hint-placeholder-val="{{ false }}"><div style="position:absolute;right:5px;top:5px;padding:1px 7px;border-radius:4px;background:rgba(22,21,20,0.82);color:{{ p.ghostC }};font-weight:700;opacity:0.7">{{ p.ghostT }}</div></sc-if>
@@ -1273,6 +1273,14 @@ html :focus:not(:focus-visible){outline:none!important}
   <sc-if value="{{ askSlot }}" hint-placeholder-val="{{ false }}">
   <div data-lumina="ask-rest-dock" style="flex:none;position:relative;z-index:{{ askZ }};height:{{ askSlotH }}px;box-sizing:border-box;padding:0 20px;display:flex;align-items:center;transition:height var(--m-snap)">
     <sc-if value="{{ askPill }}" hint-placeholder-val="{{ false }}"><div data-lumina="ask-bar" style="flex:1 1 auto;min-width:0;height:88px;box-sizing:border-box;padding:0 18px 0 30px;border-radius:44px;display:flex;align-items:center;gap:16px;background:rgba(30,29,27,0.84);-webkit-backdrop-filter:blur(28px) saturate(1.5);backdrop-filter:blur(28px) saturate(1.5);box-shadow:0 0 0 1px rgba(239,236,230,0.2), 0 8px 24px rgba(0,0,0,0.4);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;transition:box-shadow var(--m-snap)" style-hover="box-shadow:0 0 0 1px rgba(255,210,122,0.45), 0 8px 24px rgba(0,0,0,0.4)"><button type="button" data-lumina="ask-rest" data-state="{{ askPState }}" onClick="{{ askPOpen }}" title="Type anything · / or ⌘K" style="box-sizing:content-box;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;background:transparent;flex:1 1 auto;min-width:0;height:88px;padding:0;display:flex;align-items:center;gap:16px;color:{{ askPC }};font-size:26px;text-align:left;cursor:text;overflow:hidden" style-focus="outline:2px solid #FFD27A;outline-offset:-6px"><span aria-hidden="true" style="flex:none;width:16px;text-align:center;color:#FFD27A;font-size:28px;font-weight:600;line-height:1">/</span><span style="flex:1 1 auto;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:2px;overflow:hidden"><span data-lumina="ask-rest-t" style="min-width:0;overflow:hidden;text-overflow:ellipsis">{{ askPT }}</span><sc-if value="{{ askPWhyOn }}" hint-placeholder-val="{{ false }}"><span data-lumina="ask-reason" style="min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:15px;line-height:20px;color:#9A958D">{{ askPWhy }}</span></sc-if></span></button><sc-if value="{{ askPNoteOn }}" hint-placeholder-val="{{ false }}"><span data-lumina="ask-note" role="status" style="flex:0 1 auto;min-width:0;max-width:55%;overflow:hidden;text-overflow:ellipsis;color:#B8B3AB;font-size:16px">{{ askPNote }}</span></sc-if><sc-if value="{{ askUndoOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="ask-undo" onClick="{{ askUndo }}" title="Undo this step · ⌘Z" style="box-sizing:content-box;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;flex:none;height:52px;padding:0 22px;border-radius:26px;display:inline-flex;align-items:center;gap:8px;font-size:20px;cursor:pointer;background:rgba(239,236,230,0.12);color:#EFECE6" style-hover="background:rgba(239,236,230,0.2)" style-focus="outline:2px solid #FFD27A;outline-offset:1px"><span aria-hidden="true">↶</span>undo</button></sc-if><sc-if value="{{ askKeysOn }}" hint-placeholder-val="{{ false }}"><span data-lumina="ask-rest-keys" aria-hidden="true" style="flex:none;font-size:16px;color:#9A958D">/ or ⌘K</span></sc-if><button type="button" data-lumina="ask-hide" onClick="{{ askHideGo }}" aria-label="Hide the ask line until /" title="Hide until / · ⌘K" style="box-sizing:content-box;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;background:transparent;flex:none;width:52px;height:52px;padding:0;border-radius:26px;display:grid;place-items:center;color:#B8B3AB;font-size:26px;line-height:1;cursor:pointer" style-hover="background:rgba(239,236,230,0.12);color:#EFECE6" style-focus="outline:2px solid #FFD27A;outline-offset:1px">×</button></div></sc-if>
+    <sc-if value="{{ runOn }}" hint-placeholder-val="{{ false }}">
+    <div data-lumina="ask-run" role="status" aria-label="The steps of what was asked" style="position:absolute;left:20px;bottom:{{ runBot }}px;z-index:59;max-width:calc(100% - 40px);box-sizing:border-box;padding:14px 18px;border-radius:22px;background:rgba(30,29,27,0.92);-webkit-backdrop-filter:blur(28px) saturate(1.5);backdrop-filter:blur(28px) saturate(1.5);box-shadow:0 0 0 1px rgba(239,236,230,0.12), 0 12px 36px rgba(0,0,0,0.45);display:flex;flex-direction:column;gap:6px;font-size:15px;line-height:22px;white-space:nowrap;font-variant-numeric:tabular-nums">
+      <sc-if value="{{ runSum }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="ask-run-sum" onClick="{{ runAll }}" title="Show every step" style="border:0;margin:0;padding:0;font:inherit;-webkit-appearance:none;appearance:none;cursor:pointer;background:transparent;display:flex;gap:10px;align-items:baseline;min-width:0;text-align:left"><span aria-hidden="true" style="flex:none;width:14px;text-align:center;color:#8FD694">✓</span><span style="flex:none;color:#EFECE6">{{ runSumT }}</span><span style="flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;color:#9A958D">{{ runSumN }}</span></button></sc-if>
+      <sc-for list="{{ runRows }}" as="r" hint-placeholder-count="4"><div data-lumina="ask-run-row" data-st="{{ r.st }}" style="display:{{ r.d }};gap:10px;align-items:baseline;min-width:0"><span aria-hidden="true" style="flex:none;width:14px;text-align:center;color:{{ r.gc }}">{{ r.g }}</span><span data-lumina="ask-run-s" style="flex:none;max-width:420px;overflow:hidden;text-overflow:ellipsis;color:{{ r.c }}">{{ r.s }}</span><span data-lumina="ask-run-note" style="flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;color:#9A958D">{{ r.note }}</span></div></sc-for>
+      <sc-if value="{{ runWait }}" hint-placeholder-val="{{ false }}"><div style="display:flex;gap:10px;align-items:center;padding:6px 0 0 24px"><button type="button" data-lumina="ask-run-go" onClick="{{ runGo }}" title="{{ runGoTip }}" style="border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;cursor:pointer;height:32px;padding:0 16px;border-radius:16px;background:#FFD27A;color:#1E1D1B;font-weight:600">go on</button><button type="button" data-lumina="ask-run-stop" onClick="{{ runStop }}" title="Stop here · what was done stays, each step its own ⌘Z" style="border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;cursor:pointer;height:32px;padding:0 14px;border-radius:16px;background:rgba(239,236,230,0.10);color:#EFECE6">stop</button><span data-lumina="ask-run-hint" style="color:#9A958D;font-size:13px">{{ runHint }}</span></div></sc-if>
+      <sc-if value="{{ runDone }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="ask-run-x" onClick="{{ runShut }}" title="Put the steps away" aria-label="Put the steps away" style="position:absolute;top:8px;right:10px;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;cursor:pointer;width:28px;height:28px;border-radius:14px;background:transparent;color:#9A958D;font-size:16px;line-height:28px">×</button></sc-if>
+    </div>
+    </sc-if>
     <sc-if value="{{ askOn }}" hint-placeholder-val="{{ false }}">
     <div data-lumina="ask" role="dialog" aria-label="Ask" style="position:absolute;left:20px;right:20px;bottom:{{ askBot }}px;z-index:60;box-sizing:border-box;padding:0 30px;border-radius:28px;background:rgba(30,29,27,0.84);-webkit-backdrop-filter:blur(28px) saturate(1.5);backdrop-filter:blur(28px) saturate(1.5);box-shadow:0 0 0 1px rgba(239,236,230,0.12), 0 2px 6px rgba(0,0,0,0.3), 0 20px 56px rgba(0,0,0,0.55);display:flex;flex-direction:column;white-space:normal;font-variant-numeric:tabular-nums">
       <div style="min-height:88px;box-sizing:border-box;padding:26px 0;display:flex;align-items:flex-start;gap:16px">
@@ -1945,7 +1953,7 @@ class Component extends DCLogic {
     const nCut = this.fitCut(d.clips.length); this.userCut = false;
     const lv = {Chapters:0, Takes:1, Clip:2, Frame:3}[this.props.startLevel] || 0;
     this.lastMark = null;
-    this.setState({tvs:[], askDone:null, hv:null, ready:true, marks, dis, nCut, cuts:(saved && saved.cuts) || null, pv:true, lv:d.clips.length ? (this.state.cv && lv === 1 ? 0 : lv) : 0, gi:0, cur:d.clips[0] ? d.clips[0].id : null, fx:0, undo:[], redo:[], sel:[], box:null, step:step || ({Open:'import', Skim:'skim', Export:'export'}[this.props.startStep ?? 'Open'] || 'import'), memOn:false, memConfirm:false, exDone:null, prop:null});
+    this.setState({tvs:[], askDone:null, hv:null, ready:true, run:null, prop:null, marks, dis, nCut, cuts:(saved && saved.cuts) || null, pv:true, lv:d.clips.length ? (this.state.cv && lv === 1 ? 0 : lv) : 0, gi:0, cur:d.clips[0] ? d.clips[0].id : null, fx:0, undo:[], redo:[], sel:[], box:null, step:step || ({Open:'import', Skim:'skim', Export:'export'}[this.props.startStep ?? 'Open'] || 'import'), memOn:false, memConfirm:false, exDone:null, prop:null});
   }
   api(name, ...a) { try { const v = window.lumina && window.lumina.video; if (v && v[name]) v[name](...a); } catch (e) {} }
 
@@ -6370,6 +6378,9 @@ class Component extends DCLogic {
   askGo(q0) {
     const st = this.state, E = this.askEnv(); if (!E) return; const a = q0 != null ? {q:String(q0)} : st.ask; if (!a) return;
     const q = a.q.trim(); if (!q) return; let R = null; try { R = E.read(q); } catch (e) {} if (!R) R = {kind:'none', note:'nothing changed'};
+    if (st.run && st.run.wait && Component.RUN_GO.test(q)) { this.setState({ask:null}); return this.askRunGo(true); }   // a run waiting for him: "go", "go on", "done"
+    if (st.run && st.run.wait && /^(?:stop|cancel|never ?mind|that'?s enough)[.! ]*$/i.test(q)) { this.setState({ask:null}); return this.askRunStop(); }
+    if (this.askPlan(q, R, E)) return;
     if (R.ch) { const need = this.askNeed(R.ch, E); if (need.length) return this.askMeasure(need, q); }   // a measured part ("the sharp parts") asked of clips not measured along yet: measure those, then this again
     this.askHAdd(q); this.kbAt = Date.now();
     if (R.kind === 'marks') return this.askMarks(q, R);
@@ -6399,30 +6410,123 @@ class Component extends DCLogic {
       this.askRun(q, steps, cant, 0, [], tok);
     });
   }
+  // ——— One sentence, several steps (2026-12-07; the owner's "rec709 and then keep it warm for all clips and order based on subject
+  // sharpness. draw the window on each clip dotted … and then I'll go. afterward save to folders …"). The reader splits it (steps) and
+  // reads each step; steps it can't read go to the Mac's model one at a time where the host has one. The steps show above the bar as
+  // they run, each its own view or ⌘Z. A window is only ever proposed (dotted) and a pause is his: "go on" takes the windows and goes
+  // on (⇧: without them), "stop" stops there. The folders are a draft in Files: nothing moves on disk until he applies it.
+  static RUN_GO = /^(?:ok(?:ay)?[ ,]*)?(?:go|go on|go ahead|continue|carry on|keep going|next|done|i'?m done|all good|looks? good|resume|proceed)[.! ]*$/i;
+  static RUN_NEW = {pv:1, propose:1, folders:1, wait:1};
+  askPlan(q, R, E) {
+    let S = []; try { S = E.A.steps ? E.A.steps(q) : []; } catch (e) {}
+    const rd = x => { try { return E.read(x); } catch (e) { return null; } }, reads = S.map(rd), N = Component.RUN_NEW;
+    const multi = S.length > 1 && (R.kind === 'none' || R.kind === 'find' || reads.some(r => r && N[r.kind]));
+    if (!multi && !N[R.kind]) return false;
+    if (!multi) { S = [q]; reads.length = 0; reads.push(R); }
+    this.askHAdd(q); this.kbAt = Date.now();
+    const tok = this._askT = this._run = {asks:false, run:true, ok:0, skip:0}, f = this.askModelFn(), un = S.map((x, k) => !reads[k] || reads[k].kind === 'find' ? k : -1).filter(k => k >= 0);
+    if (!un.length || !f || !multi) { this.askRunStart(q, S, tok); return true; }
+    // steps the reader can't read: each to the Mac's model, which answers in the reader's words; a step it can't put in them stays as he wrote it, and is said
+    let sys = ''; try { sys = E.A.brief(E.items, E.ctx, E.read); } catch (e) {} if (!sys) { this.askRunStart(q, S, tok); return true; }
+    this.setState(s => s.ask ? {ask:{...s.ask, why:'thinking…'}} : null);
+    const list = x => (Array.isArray(x) ? x : []).map(v => String(v == null ? '' : v).trim()).filter(Boolean), got = {};
+    const one = k => Promise.race([Promise.resolve().then(() => f({system:sys, user:S[k].slice(0, 400)})).catch(() => null), new Promise(res => setTimeout(() => res(null), Component.ASK_THINK_MS))]).then(r => { const st = list(r && r.steps).slice(0, 3).filter(x => { const X = rd(x); return X && X.kind !== 'find' && X.kind !== 'back' && X.kind !== 'home' && X.kind !== 'flip'; }); if (st.length) got[k] = st; });
+    un.reduce((pr, k) => pr.then(() => one(k)), Promise.resolve()).then(() => { if (this._run !== tok) return; tok.model = Object.keys(got).length > 0; this.askRunStart(q, S.flatMap((x, k) => got[k] || [x]), tok, S.flatMap((x, k) => got[k] ? got[k].map(() => x) : [x])); });
+    return true;
+  }
+  // rows: his own words for each step (a step the model put in the reader's words keeps his words, with the reading beside it)
+  askRunStart(q, S, tok, his) {
+    const E = this.askEnv(), steps = [], rows = [];
+    S.forEach((x, k) => { let R = null; try { R = E.read(x); } catch (e) {} steps.push(x); rows.push({s:(his && his[k]) || x, as:his && his[k] && his[k] !== x ? x : '', st:'next', note:''});
+      // a window is proposed, never set: after it the run is his until he goes on, said or not
+      if (R && R.kind === 'propose') { let N = null; try { N = k + 1 < S.length ? E.read(S[k + 1]) : null; } catch (e) {} if (!N || N.kind !== 'wait') { steps.push('wait'); rows.push({s:'your pass', as:'', st:'next', note:''}); } } });
+    tok.run = true; tok.id = Date.now() + ':' + Math.random(); tok.card = steps.length > 1;
+    this._askM = null; this._askCont = null; try { if (this.askEl) this.askEl.blur(); } catch (e) {}
+    this.setState({ask:null, run:tok.card ? {id:tok.id, q, rows, wait:false, done:false} : null}, () => this.askRun(q, steps, [], 0, [], tok));
+  }
+  runRow(tok, i, patch) { if (!tok.card) return; this.setState(s => s.run && s.run.id === tok.id ? {run:{...s.run, ...(patch.run || {}), rows:s.run.rows.map((r, k) => k === i ? {...r, ...patch, run:undefined} : r)}} : null); }
   // one step, then the next once the page has drawn it: "those" in a step is what the step before it showed
   // The line opening readies the Mac's model (Debug hosts only): one small ask, its answer dropped, so the first sentence he
   // sends does not wait for the model to load (measured 2026-12-07: 7.8 s for the first ask, 0.3 s after). Once a minute at most.
   askWarm() { const f = this.askModelFn(); if (!f || Date.now() - (this._askWarmAt || 0) < Component.ASK_WARM_MS) return; this._askWarmAt = Date.now();
     try { Promise.resolve(f({system:'Answer with JSON only: {"steps":[],"cant":[]}.', user:'hi', warm:true})).catch(() => {}); } catch (e) {} }
   askRun(q, steps, cant, i, ran, tok) {
+    if (tok.run && this._run !== tok) return;   // stopped, or another run took its place
     if (i >= steps.length) return this.askRan(q, ran, cant, tok);
     const E = this.askEnv(), s = steps[i]; let R = null; try { R = E && E.read(s); } catch (e) {}
-    const k = R && R.kind, next = () => setTimeout(() => this.askRun(q, steps, cant, i + 1, ran, tok), 40);   // after the page has taken this step in (a step that changes nothing draws nothing, so not a setState callback)
+    const k = R && R.kind, low = x => String(x == null ? '' : x).trim().toLowerCase();
+    // after the page has taken this step in (a step that changes nothing draws nothing, so not a setState callback): its note goes on its row
+    const say = o => tok.card ? this.setState({ask:null, askDone:this.askDoneOf(s, o)}) : this.askEnd(s, o);
+    const next = (st, note) => setTimeout(() => { if (tok.run) tok[st === 'skip' ? 'skip' : 'ok']++; const D = this.state.askDone; this.runRow(tok, i, {st:st || 'done', note:note != null ? note : D && low(D.q) === low(s) ? [D.note, String(D.why || '').split(' · ').filter(x => x !== 'read as ' + D.note).join(' · ')].filter(Boolean).join(' · ') : ''}); if (tok.card) this.setState({askDone:this.askDoneOf(q, {note:(i + 1) + ' of ' + steps.length})}); this.askRun(q, steps, cant, i + 1, ran, tok); }, tok.card ? 260 : 40);
+    this.runRow(tok, i, {st:'now'});
     // a step that marks "those" only ever follows a step of this run that showed them: never what was on the grid before the sentence
-    if (k === 'marks' && /\b(?:those|them|these|that)\b/i.test(s) && !tok.shown) { ran.push(s + ' (nothing shown to act on)'); return next(); }
-    if (k === 'marks' && tok.asks) { ran.push(s + ' (a question: shown, not changed)'); return next(); }   // a question is answered and marks nothing, as the reader's own rule has it
+    if (k === 'marks' && /\b(?:those|them|these|that)\b/i.test(s) && !tok.shown) { ran.push(s + ' (nothing shown to act on)'); return next('skip', 'nothing shown to act on'); }
+    if (k === 'marks' && tok.asks) { ran.push(s + ' (a question: shown, not changed)'); return next('skip', 'a question: shown, not changed'); }   // a question is answered and marks nothing, as the reader's own rule has it
     if (k === 'marks') { ran.push(s); tok.did = true; this.askMarks(s, R); return next(); }
     if (k === 'view') { ran.push(s); tok.shown = tok.did = true; this.askShow(s, R); return next(); }
-    if (k === 'back' || k === 'home' || k === 'flip') return next();   // the model does not move the views: those are his (esc, ⇧esc), and a sentence that says them is read before it gets here
-    if (k === 'none' && R.n === 0) ran.push(s + ' (' + (R.note || 'none') + ')');   // read, and none found: said, nothing run
+    if (k === 'back' || k === 'home' || k === 'flip') return next('skip', '');   // the model does not move the views: those are his (esc, ⇧esc), and a sentence that says them is read before it gets here
+    if (k === 'pv') { const n = this.askPv(R.on); if (!n) { ran.push(s + ' (no log clips)'); say({note:'no log clips here · Rec.709 changes nothing'}); return next('skip', 'no log clips here · Rec.709 changes nothing'); } ran.push(s); tok.did = true; say({note:n}); return next(); }
+    if (k === 'propose') { ran.push(s); tok.did = true; say({note:this.askPropose(), why:R.why || ''}); return next(); }
+    if (k === 'folders') { ran.push(s); const v = this.exHostApi(), go = () => { const n = this.askFolders(R), made = / → /.test(n); if (made) tok.did = true; say({note:n}); made ? next() : next('skip', n); }; return v && !this.exHost ? this.exPlaceRead(null, go) : go(); }   // the app's folders are asked for first, where they have not been yet
+    if (k === 'wait') {   // his: the run stays where it is until he goes on
+      if (!tok.card) return this.askRun(q, steps, cant, i + 1, ran, tok);
+      this._askCont = {tok, i, go:() => this.askRun(q, steps, cant, i + 1, ran, tok)};
+      this.setState({askDone:this.askDoneOf(q, {note:'waiting for you · ' + i + ' of ' + steps.length + ' done'})});
+      return this.runRow(tok, i, {st:'wait', note:this.state.prop ? 'look them over, change any (I and O)' : 'take your time', run:{wait:true, open:false}}); }
+    if (k === 'none' && R.n === 0) { ran.push(s + ' (' + (R.note || 'none') + ')'); return next('skip', R.note || 'none'); }   // read, and none found: said, nothing run
+    if (tok.run) { ran.push(s + ' (not read)'); return next('skip', k === 'find' ? 'not read · no measure for “' + (R.words || []).join(' ') + '”' : (R && R.note) || 'not read'); }
     return next();
   }
+  askRunGo(take) {
+    const c = this._askCont; if (!c) return; this._askCont = null; c.tok.ok++; const had = !!this.state.prop, n = had && take ? this.askPropTake() : 0; if (had && !take) this.setState({prop:null});
+    this.runRow(c.tok, c.i, {st:'done', note:had ? (take ? 'windows taken on ' + this.plural(n, 'clip') + ' · one ⌘Z' : 'went on without the windows') : '', run:{wait:false}});
+    setTimeout(c.go, 120);
+  }
+  askRunStop() { const c = this._askCont; this._askCont = null; this._run = null; this.setState({run:null, prop:null}); this.flash(c ? 'stopped · what was done stays' : 'stopped', 2600); }
   askRan(q, ran, cant, tok) {
     const no = cant.length ? ' · could not say: ' + cant.join(', ') : '';
-    if (!ran.length) return this.askEnd(q, {note:'nothing changed', why:'the Mac’s model gave no step it could read' + no});
-    const why = 'thought: ' + ran.join(' → ') + no;
+    if (tok.card) this.setState(s => s.run && s.run.id === tok.id ? {run:{...s.run, wait:false, done:true}} : null);
+    if (tok.run) { if (this._run === tok) this._run = null; if (this._askT === tok) this._askT = null; }
+    if (tok.run && !tok.card) return this.setState({ask:null});   // one step: its own note is the answer
+    if (tok.card) return this.setState({ask:null, askDone:this.askDoneOf(q, {note:this.plural(tok.ok, 'step') + ' done' + (tok.skip ? ' · ' + tok.skip + ' not done' : '') + no})});   // the rows above the bar say each step
+    if (!ran.length) return this.askEnd(q, {note:'nothing changed', why:(tok.run ? 'no step of it could be read' : 'the Mac’s model gave no step it could read') + no});
+    const why = (tok.run && !tok.model ? 'steps: ' : 'thought: ') + ran.join(' → ') + no;
     if (!tok.did) return this.askEnd(q, {note:'nothing changed', why});   // every step read, none had anything to act on
     this.setState(s => ({ask:null, askDone:s.askDone ? {...s.askDone, q, why} : this.askDoneOf(q, {note:'nothing changed', why})}));   // the last step's note and what it stands on, under his own words
+  }
+  // the Rec.709 view, as the top bar's switch
+  askPv(on) { const st = this.state; if (this.pvDisabled()) return ''; if (!!st.pv === !!on) return 'Rec.709 view ' + (on ? 'on' : 'off') + ' already'; this.pvToggle(); return 'Rec.709 view ' + (on ? 'on' : 'off'); }
+  // a window on every clip, proposed: the steady, sharp stretch the page already measures (usable, with no 7 s cap), drawn dotted on the
+  // tile. Nothing is stored until he takes them; a clip with parts of his own is left as it is.
+  askPropose() {
+    const d = this.d, R0 = this.ranges(), prop = {}; let n = 0, whole = 0, none = 0, un = 0, own = 0;
+    d.clips.forEach(c => { if (R0[c.id] && R0[c.id].length) { own++; return; } const U = Component.usable(c, true); if (!U) { un++; return; } if (U.in == null) { none++; return; }
+      if (U.in <= 0.01 && U.out >= (c.dur || 0) - 0.05) { whole++; return; } prop[c.id] = [U.in, U.out]; n++; });
+    this.setState({prop:n ? prop : null});
+    return [n ? 'dotted on ' + this.plural(n, 'clip') : 'no window to draw', whole ? whole + ' clean all through' : '', none ? none + ' with no clean stretch' : '', own ? own + ' with parts of your own, left' : '', un ? un + ' not measured yet' : ''].filter(Boolean).join(' · ');
+  }
+  askPropTake() {
+    const prop = this.state.prop, d = this.d; if (!prop || !d) return 0; const m0 = this.ranges(), m = {...m0}, ids = d.clips.map(c => c.id).filter(id => prop[id] && !(m0[id] && m0[id].length)), prev = {}, next = {};
+    ids.forEach(id => { prev[id] = null; m[id] = Component.rngPut([], [prop[id]], 'keep'); next[id] = m[id]; });
+    if (!ids.length) { this.setState({prop:null}); return 0; }
+    const step = {k:'ranges', ids, prev, next, say:'windows on ' + this.plural(ids.length, 'clip')};
+    this.setState(s => ({prop:null, undo:[...s.undo, step], redo:[]})); this.rangesPut(m); return ids.length;
+  }
+  // the folders: the selected clips into Selected, the rest into a folder a day, as a draft on Files' tree (Arrange). Nothing moves on
+  // disk here: Apply (⌘⏎ in Files) does, on the Mac, and its Undo puts a run back.
+  askFolders(R) {
+    const v = this.exHostApi(), d = this.d, st = this.state, base = String((this.exHost && this.exHost.clips) || '').replace(/\/+$/, '');
+    if (!v || !v.arrangeApply || !base) return 'folders are made by the Mac app · nothing to do here';
+    const w = st.ws || Component.WS0(), plan = {...(w.plan || {})}, said = []; let n = 0, lost = 0;
+    const put = (cs, dir) => { let m = 0; cs.forEach(c => { const from = this.wsAbs(c); if (!from) { lost++; return; } if (Component.wsDirOf(from) === dir) { delete plan[c.id]; return; } plan[c.id] = {from, dir}; m++; }); n += m; return m; };
+    const kept = R.sel ? d.clips.filter(c => st.marks[c.id] === 'keep') : [], isK = new Set(kept.map(c => c.id)), KW = Component.wsCap(this.W('keep'));
+    if (kept.length) { const m = put(kept, base + '/' + KW); if (m) said.push(m + ' → ' + KW); }
+    if (R.days) { let B = []; try { B = (this.askEnv().read('by day').bands || []); } catch (e) {} const days = []; let m = 0;
+      B.forEach(b => { const x = /^day (\d+)/i.exec(String(b.name || '')); if (!x) return; const k = put((b.ids || []).map(id => this.byId[id]).filter(c => c && !isK.has(c.id)), base + '/Day ' + x[1]); if (k) { m += k; days.push('Day ' + x[1]); } });
+      if (m) said.push(m + ' → ' + (days.length > 3 ? days[0] + ' to ' + days[days.length - 1] : days.join(', '))); }
+    if (!n) return lost ? 'no file on this Mac for ' + this.plural(lost, 'clip') + ' · nothing to move' : R.sel && !kept.length && !R.days ? 'no clip is selected yet' : 'nothing to move · they are in those folders already';
+    this.wsSet({plan, ar:null, hot:'', say:{t:this.plural(Object.keys(plan).length, 'move') + ' waiting · ⌘⏎ applies'}});
+    return said.join(' · ') + ' · a draft in Files · nothing moves until Apply';
   }
   static ASK_THINK_MS = 8000;
   static ASK_WARM_MS = 60000;
@@ -6510,7 +6614,12 @@ class Component extends DCLogic {
   }
   askVals() {
     const st = this.state, a = st.ask, api = st.step === 'skim' ? this.askApi() : null, d = this.d; if (!api || !api.loose || !d || !d.clips) return {askOn:false, askPill:false, askSlot:false, askCrOn:false};
-    const slot = {askSlot:true, askZ:st.ask && !st.ask.min ? 60 : 2, askBot:12, askHideGo:() => this.setState({askHide:true}), askCrHome:() => this.tvBack(true)};
+    const RUN = st.run, G = {done:['✓', '#8FD694', '#EFECE6'], now:['●', '#FFD27A', '#EFECE6'], wait:['‖', '#FFD27A', '#FFD27A'], next:['○', '#6F6A63', '#9A958D'], skip:['–', '#9A958D', '#9A958D']};
+    const runV = !RUN ? {runOn:false} : {runOn:true, runBot:(st.ask && !st.ask.min ? 112 + 24 : 112) , runWait:!!RUN.wait, runDone:!!RUN.done, runGo:e => this.askRunGo(!(e && e.shiftKey)), runStop:() => this.askRunStop(), runShut:() => this.setState({run:null}),
+      runGoTip:st.prop ? 'Take the dotted windows and go on · ⇧click: go on without them' : 'Go on with the next step', runHint:st.prop ? 'or type go · ⇧ go on without the windows' : 'or type go',
+      runAll:() => this.setState(s => s.run ? {run:{...s.run, open:!s.run.open}} : null), ...(() => { const wi = RUN.wait && !RUN.open ? RUN.rows.findIndex(r => r.st === 'wait') : -1, last = wi > 0 ? RUN.rows[wi - 1] : null; return {runSum:wi > 0, runSumT:wi > 0 ? wi + ' of ' + RUN.rows.length + ' done' : '', runSumN:last ? last.note : ''}; })(),
+      runRows:RUN.rows.map((r, k, A) => { const g = G[r.st] || G.next, wi = RUN.wait && !RUN.open ? A.findIndex(x => x.st === 'wait') : -1; return {d:wi > 0 && k < wi ? 'none' : 'flex', st:r.st, g:g[0], gc:g[1], c:g[2], s:r.s, note:[r.as ? 'read as ' + r.as : '', r.note].filter(Boolean).join(' · ')}; })};
+    const slot = {...runV, askSlot:true, askZ:st.ask && !st.ask.min ? 60 : 2, askBot:12, askHideGo:() => this.setState({askHide:true}), askCrHome:() => this.tvBack(true)};
     // where he is, beside the shoot as Stills has it: all clips › the newest view in his words with what was done (a click or esc leaves it); the views under it are one quiet count (⇧esc)
     const T = st.tvs || [], top = T[T.length - 1], low = x => String(x || '').trim().toLowerCase(), cr = [];
     {
@@ -9738,7 +9847,7 @@ class Component extends DCLogic {
     const cut = Component.usableCut(c);
     return {v:(cut ? r1(U.in) + ' to ' + r1(U.out) + ' s · ' + U.why + ' · Final Cut\u2019s timeline clip is cut to it, the whole clip stays in the event' : 'the whole clip' + (U.why === 'the whole clip' ? '' : ' · ' + U.why)) + (U.kind === 'frames' ? ' · from 8 frames' : '')};
   }
-  static usable(c) {
+  static usable(c, full) {   // full: the whole stretch, not the first 7 s of it (a window proposed from the ask line)
     const S = Component.useSamples(c); if (!S) return null;
     const U = Component.USE, d = c.dur;
     const ref = Math.max(0, ...S.list.map(s => s.sharp == null ? 0 : s.sharp)), softAt = U.soft * ref;   // soft is relative to the clip's sharpest moment
@@ -9750,7 +9859,7 @@ class Component extends DCLogic {
     const L = R.reduce((m, r) => !m || r[1] - r[0] > m[1] - m[0] ? r : m, null), atStart = L[0] <= edge, atEnd = L[1] >= d - edge, whole = R.length === 1 && atStart && atEnd;
     let a = atStart ? 0 : L[0] + U.pad, b = atEnd ? d : L[1] - U.pad;   // the edge of a run is where it was measured to fail, so the true edge is inside; half a second, because a whip that starts mid-second leaves that second's mean under the line (C0027, C0029)
     if (b - a < U.min) return {in:null, out:null, why:'the usable stretch is under ' + U.min + ' s', kind:S.kind};
-    const cut = b - a > U.target; if (cut) b = a + U.target;
+    const cut = !full && b - a > U.target; if (cut) b = a + U.target;
     const r2 = v => Math.round(v * 100) / 100, r1 = v => Math.round(v * 10) / 10, why = whole && !cut ? 'the whole clip' : [atStart ? '' : 'the first ' + r1(a) + ' s skipped', R.length > 1 ? 'the longest of ' + R.length + ' stretches' : '', cut ? 'the first ' + U.target + ' s of a ' + r1(L[1] - L[0]) + ' s stretch' : atEnd ? '' : 'the last ' + r1(d - b) + ' s skipped'].filter(Boolean).join(' · ') || 'the whole clip';
     return {in:r2(a), out:r2(b), why, kind:S.kind};
   }
@@ -10444,7 +10553,8 @@ void main() {
   ranges() { const d = this.d; if (!d) return {}; const k = this.rngKey(d); if (this.rngK !== k) { this.rngK = k; let m = null; try { m = JSON.parse(localStorage.getItem(k) || 'null'); } catch (x) {} this.rngM = m && typeof m === 'object' ? m : {}; } return this.rngM; }
   rangesPut(m) { this.ranges(); this.rngM = m; clearTimeout(this.rngTm); const k = this.rngKey(); this.rngTm = setTimeout(() => this.persist(k, Object.keys(this.rngM).length ? JSON.stringify(this.rngM) : null), 300); this.rlS = null; this.rngV = (this.rngV || 0) + 1; this.sbPaint(); this.setState(s => ({rgTick:(s.rgTick || 0) + 1})); }
   rgVals(c) {
-    const L = this.ranges()[c.id]; if ((!L || !L.length) && c.dur) { const UC = Component.usableCut(c); if (UC) return {rgOn:true, rgB:'3px', rg:[{l:(UC.in / c.dur * 100).toFixed(2) + '%', w:((UC.out - UC.in) / c.dur * 100).toFixed(2) + '%', bg:'rgba(239,236,230,0.3)', v:'usable'}], rgTip:'usable ' + this.tc(UC.in) + ' to ' + this.tc(UC.out) + ' of ' + this.fmtDur(c.dur) + ' · what Final Cut\u2019s timeline gets'}; }
+    const L = this.ranges()[c.id], PW = this.state.prop && this.state.prop[c.id];
+    if (PW && c.dur && !(L && L.length)) return {rgOn:true, rgB:'3px', rg:[{l:(PW[0] / c.dur * 100).toFixed(2) + '%', w:((PW[1] - PW[0]) / c.dur * 100).toFixed(2) + '%', bg:'repeating-linear-gradient(90deg,#FFD27A 0 4px,rgba(255,210,122,0) 4px 7px)', v:'window'}], pwOn:true, pwL:'calc(3px + (100% - 6px) * ' + (PW[0] / c.dur).toFixed(4) + ')', pwW:'calc((100% - 6px) * ' + ((PW[1] - PW[0]) / c.dur).toFixed(4) + ')', rgTip:'a window, proposed: ' + this.tc(PW[0]) + ' to ' + this.tc(PW[1]) + ' of ' + this.fmtDur(c.dur) + ' · yours to take (go on) or change (I and O)'}; if ((!L || !L.length) && c.dur) { const UC = Component.usableCut(c); if (UC) return {rgOn:true, rgB:'3px', rg:[{l:(UC.in / c.dur * 100).toFixed(2) + '%', w:((UC.out - UC.in) / c.dur * 100).toFixed(2) + '%', bg:'rgba(239,236,230,0.3)', v:'usable'}], rgTip:'usable ' + this.tc(UC.in) + ' to ' + this.tc(UC.out) + ' of ' + this.fmtDur(c.dur) + ' · what Final Cut\u2019s timeline gets'}; }
     if (!L || !L.length || !c.dur) return {rgOn:false}; const n = k => L.filter(r => r[2] === k).length, len = k => this.fmtDur(L.filter(r => r[2] === k).reduce((a, r) => a + r[1] - r[0], 0));
     return {rgOn:true, rgB:'3px', rg:Component.rngStrip(L, c.dur), rgTip:[n('keep') ? this.W('keep') + ' ' + len('keep') : '', n('cut') ? this.W('cut') + ' ' + len('cut') : ''].filter(Boolean).join(' · ') + ' of ' + this.fmtDur(c.dur)}; }
   // Looks are kept per shoot, like the mattes, in this browser (and on the Mac in the app).
@@ -11595,7 +11705,7 @@ void main() {
     this.qTok = {}; this.rel = null; this.dropFrames(this.d && this.d.clips && this.d.clips.filter(c => c._file));
     this.d = {__sample:true, shoot:{name:'', days:0, bytes:0, free:null, rate:24}, clips:[], gaps:[]}; this.byId = {}; this.gapBy = {}; this.gapsSorted = [];
     if (this.parked) { this.dropFrames(this.parked.d.clips); this.parked = null; }
-    this.setState({tvs:[], askDone:null, step:'import', memOn:false, memConfirm:false, closeConfirm:false, marks:{}, dis:{}, cuts:null,  undo:[], redo:[], sel:[], box:null, cur:null, lv:0, gi:0, imp:null, impMsg:null, exDone:null});
+    this.setState({tvs:[], askDone:null, step:'import', run:null, prop:null, memOn:false, memConfirm:false, closeConfirm:false, marks:{}, dis:{}, cuts:null,  undo:[], redo:[], sel:[], box:null, cur:null, lv:0, gi:0, imp:null, impMsg:null, exDone:null});
   };
   // The .fcpxml is built once per change (marks, choices, the clips' facts, the folder), not on every render of the page.
   buildX() {
