@@ -1189,13 +1189,6 @@ html :focus:not(:focus-visible){outline:none!important}
                 </div>
                 <sc-if value="{{ it.rgOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="parts-strip" title="{{ it.rgTip }}" style="position:relative;height:5px;margin-top:-4px;border-radius:2px;overflow:hidden;background:rgba(239,236,230,0.06)"><sc-for list="{{ it.rg }}" as="rp" hint-placeholder-count="2"><div data-part="{{ rp.v }}" style="position:absolute;top:0;bottom:0;left:{{ rp.l }};width:{{ rp.w }};background:{{ rp.bg }}"></div></sc-for></div></sc-if>
                 <sc-if value="{{ it.stripOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="follow-strip" title="{{ it.stripTip }}" style="position:relative;height:5px;margin-top:-4px;border-radius:2px;overflow:hidden;background:rgba(239,236,230,0.06)"><sc-for list="{{ it.strip }}" as="sg" hint-placeholder-count="3"><button type="button" tabindex="-1" data-sure="{{ sg.sure }}" data-t="{{ sg.t }}" aria-label="{{ sg.tip }}" onClick="{{ folSeg }}" style="box-sizing:border-box;padding:0;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;position:absolute;top:0;bottom:0;left:{{ sg.l }};width:{{ sg.w }};background:{{ sg.bg }};cursor:{{ sg.cur }}"></button></sc-for></div></sc-if>
-                <sc-if value="{{ it.sdOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="sound" role="slider" tabindex="-1" aria-label="Clip sound: level, points and fades" aria-orientation="vertical" aria-valuemin="-30" aria-valuemax="12" aria-valuenow="{{ it.sdNow }}" aria-valuetext="{{ it.sdDb }}" title="{{ it.sdTip }}" onPointerDown="{{ sdDown }}" onPointerMove="{{ sdOver }}" onPointerLeave="{{ sdOut }}" onDoubleClick="{{ sdDbl }}" style="position:relative;height:{{ it.sdH }}px;border-radius:4px;overflow:hidden;background:#161514;box-shadow:inset 0 0 0 1px rgba(239,236,230,0.08);cursor:ns-resize;touch-action:none;user-select:none;-webkit-user-select:none;outline:none">
-                  <canvas ref="{{ sdCvRef }}" data-lumina="sound-wave" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"></canvas>
-                  <div ref="{{ sdPhRef }}" data-lumina="sound-head" style="position:absolute;top:0;bottom:0;left:0;width:2px;margin-left:-1px;background:rgba(239,236,230,0.75);pointer-events:none;will-change:transform"></div>
-                  <span style="position:absolute;left:8px;top:4px;font-size:11px;line-height:14px;letter-spacing:0.08em;text-transform:uppercase;font-weight:700;color:#9A958D;pointer-events:none">Sound</span>
-                  <span data-lumina="sound-say" style="position:absolute;left:62px;top:4px;font-size:11px;line-height:14px;color:#9A958D;pointer-events:none">{{ it.sdSay }}</span>
-                  <span ref="{{ sdDbRef }}" data-lumina="sound-db" style="position:absolute;right:8px;top:4px;padding:0 5px;border-radius:4px;background:rgba(22,21,20,0.82);font-size:11px;line-height:14px;font-variant-numeric:tabular-nums;color:{{ it.sdDbC }};pointer-events:none">{{ it.sdDb }}</span>
-                </div></sc-if>
                 <div data-lumina="viewer-bar" data-bar="1" data-fade="1" style="display:flex;align-items:center;gap:8px;white-space:nowrap;overflow:hidden;color:#9A958D;opacity:{{ it.barOp }}"><sc-if value="{{ it.playOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="viewer-play" title="{{ it.playT }}" onClick="{{ playGo }}" style="box-sizing:border-box;padding:0 8px;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;align-self:center;min-width:var(--h-s);height:var(--h-s);border-radius:var(--r-m);background:rgba(239,236,230,0.1);color:#EFECE6;cursor:pointer;font-size:12px" style-focus="outline:2px solid #FFD27A;outline-offset:2px">{{ it.playL }}</button></sc-if><span style="color:{{ it.nameC }}">{{ it.name }}</span><sc-if value="{{ it.tmOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="viewer-time" title="{{ it.tmT }}" onClick="{{ tmGo }}" style="box-sizing:border-box;padding:0 8px;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;align-self:center;min-width:var(--h-s);height:var(--h-s);border-radius:var(--r-m);background:transparent;color:#B8B3AB;cursor:pointer;font-size:12px;font-variant-numeric:tabular-nums;padding:0 2px;min-width:0" style-focus="outline:2px solid #FFD27A;outline-offset:2px">{{ it.tm }}</button></sc-if><span style="color:{{ it.subC }};overflow:hidden;text-overflow:ellipsis">{{ it.sub }}</span><span style="margin-left:auto;flex:none;display:flex;gap:6px;align-items:center"><sc-if value="{{ it.ctlOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="viewer-speed" title="Speed · click faster, ⇧-click slower" onClick="{{ spdGo }}" style="box-sizing:border-box;padding:0 8px;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;align-self:center;min-width:var(--h-s);height:var(--h-s);border-radius:var(--r-m);background:transparent;color:#B8B3AB;cursor:pointer;font-size:12px;font-variant-numeric:tabular-nums" style-focus="outline:2px solid #FFD27A;outline-offset:2px">{{ it.spd }}</button><button type="button" data-lumina="viewer-mute" aria-pressed="{{ it.mute }}" title="{{ it.muteT }}" onClick="{{ muteGo }}" style="box-sizing:border-box;padding:0 8px;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;align-self:center;min-width:var(--h-s);height:var(--h-s);border-radius:var(--r-m);background:transparent;color:#B8B3AB;cursor:pointer;font-size:12px;font-variant-numeric:tabular-nums;display:inline-flex;align-items:center;justify-content:center;padding:0" style-focus="outline:2px solid #FFD27A;outline-offset:2px"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6h3l4-3v10l-4-3H2z" fill="currentColor"></path><sc-if value="{{ it.mute }}" hint-placeholder-val="{{ false }}"><path d="M11 6l4 4M15 6l-4 4" stroke="currentColor" stroke-width="1.5" fill="none"></path></sc-if><sc-if value="{{ it.loud }}" hint-placeholder-val="{{ true }}"><path d="M11 5.5a3.5 3.5 0 0 1 0 5" stroke="currentColor" stroke-width="1.5" fill="none"></path></sc-if></svg></button><input type="range" data-lumina="viewer-volume" aria-label="Volume" min="0" max="100" step="1" value="{{ it.vol }}" onInput="{{ volIn }}" onPointerUp="{{ volUp }}" style="width:64px;margin:0 4px 0 0;accent-color:#EFECE6;cursor:pointer"></input><sc-if value="{{ it.fullOn }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="viewer-full" title="{{ it.fullT }}" onClick="{{ fullGo }}" style="box-sizing:border-box;padding:0 8px;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;align-self:center;min-width:var(--h-s);height:var(--h-s);border-radius:var(--r-m);background:transparent;color:#B8B3AB;cursor:pointer;font-size:12px;font-variant-numeric:tabular-nums;font-size:14px" style-focus="outline:2px solid #FFD27A;outline-offset:2px">⤢</button></sc-if></sc-if><span data-lumina="io-keys" style="flex:none;display:flex;gap:6px;align-items:center;color:#9A958D;margin-left:6px"><button type="button" data-lumina="io-in" title="In: the part of this clip in the film starts here · I · ⌥I clears" onClick="{{ ioInGo }}" style="box-sizing:border-box;padding:0 8px 0 4px;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;align-self:center;height:var(--h-s);border-radius:var(--r-m);background:{{ it.ioBg }};color:{{ it.ioFg }};cursor:pointer;font-size:12px;font-variant-numeric:tabular-nums;display:inline-flex;align-items:center;gap:6px" style-hover="filter:brightness(1.2)" style-focus="outline:2px solid #FFD27A;outline-offset:2px"><span data-kbd="1" style="padding:0 5px;background:rgba(239,236,230,0.14);color:#EFECE6">I</span>{{ it.ioInT }}</button><button type="button" data-lumina="io-out" title="Out: the part ends here · O · ⌥O clears" onClick="{{ ioOutGo }}" style="box-sizing:border-box;padding:0 8px 0 4px;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;align-self:center;height:var(--h-s);border-radius:var(--r-m);background:{{ it.ioBg }};color:{{ it.ioFg }};cursor:pointer;font-size:12px;font-variant-numeric:tabular-nums;display:inline-flex;align-items:center;gap:6px" style-hover="filter:brightness(1.2)" style-focus="outline:2px solid #FFD27A;outline-offset:2px"><span data-kbd="1" style="padding:0 5px;background:rgba(239,236,230,0.14);color:#EFECE6">O</span>{{ it.ioOutT }}</button><span data-lumina="io-film" style="color:{{ it.ioSayC }}">{{ it.ioSay }}</span></span></span></div>
               </div>
             </sc-for>
@@ -1217,6 +1210,13 @@ html :focus:not(:focus-visible){outline:none!important}
           </sc-if>
           
         </div>
+        <sc-if value="{{ sdOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="sound" role="slider" tabindex="-1" aria-label="Clip sound: level, points and fades" aria-orientation="vertical" aria-valuemin="-30" aria-valuemax="12" aria-valuenow="{{ sdNow }}" aria-valuetext="{{ sdDb }}" title="{{ sdTip }}" onPointerDown="{{ sdDown }}" onPointerMove="{{ sdOver }}" onPointerLeave="{{ sdOut }}" onDoubleClick="{{ sdDbl }}" style="grid-column:{{ sdCol }};grid-row:{{ sdRow }};align-self:end;min-width:0;position:relative;height:{{ sdH }}px;border-radius:4px;overflow:hidden;background:#161514;box-shadow:inset 0 0 0 1px rgba(239,236,230,0.08);cursor:ns-resize;touch-action:none;user-select:none;-webkit-user-select:none;outline:none">
+          <canvas ref="{{ sdCvRef }}" data-lumina="sound-wave" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"></canvas>
+          <div ref="{{ sdPhRef }}" data-lumina="sound-head" style="position:absolute;top:0;bottom:0;left:0;width:2px;margin-left:-1px;background:rgba(239,236,230,0.75);pointer-events:none;will-change:transform"></div>
+          <span style="position:absolute;left:8px;top:4px;font-size:11px;line-height:14px;letter-spacing:0.08em;text-transform:uppercase;font-weight:700;color:#9A958D;pointer-events:none">Sound</span>
+          <span data-lumina="sound-say" style="position:absolute;left:62px;top:4px;font-size:11px;line-height:14px;color:#9A958D;pointer-events:none">{{ sdSay }}</span>
+          <span ref="{{ sdDbRef }}" data-lumina="sound-db" style="position:absolute;right:8px;top:4px;padding:0 5px;border-radius:4px;background:rgba(22,21,20,0.82);font-size:11px;line-height:14px;font-variant-numeric:tabular-nums;color:{{ sdDbC }};pointer-events:none">{{ sdDb }}</span>
+        </div></sc-if>
         <div data-lumina="info" style="grid-column:{{ infoCol }};grid-row:{{ infoRow }};position:{{ infoPos }};top:0;align-self:start;max-height:100%;overflow-y:auto;box-sizing:border-box;display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));align-content:start;gap:10px;min-width:0;padding:10px;border-radius:12px;background:rgba(42,41,39,0.6);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:0 0 0 1px rgba(239,236,230,0.08),0 10px 30px rgba(0,0,0,0.35);font-size:14px">
           <sc-if value="{{ nbOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="neighbours" style="order:3;align-self:start;display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:10px;border-radius:9px;background:#161514">
             <sc-for list="{{ nbrs }}" as="nb" hint-placeholder-count="2"><button type="button" data-strip="{{ nb.id }}" title="{{ nb.tip }}" aria-label="{{ nb.tip }}" onClick="{{ sClick }}" draggable="true" onDragStart="{{ dragStart }}" onDragEnd="{{ dragEnd }}" style="box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;color:inherit;text-align:left;-webkit-appearance:none;appearance:none;grid-column:{{ nb.col }};min-width:0;display:flex;flex-direction:column;gap:4px;cursor:pointer;opacity:{{ nb.op }}" style-hover="filter:brightness(1.12)"><div style="position:relative;width:100%;aspect-ratio:16/9;border-radius:4px;overflow:hidden;background:#161514"><div style="position:absolute;inset:0;background:{{ nb.bg }};filter:{{ nb.flt }}"></div><div style="position:absolute;inset:0;border-radius:4px;box-shadow:{{ nb.edge }}"></div></div><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#B8B3AB">{{ nb.say }}</span></button></sc-for>
@@ -3161,7 +3161,7 @@ class Component extends DCLogic {
   // drag, a double-click puts it back, esc lets go mid-drag. The level is kept per shoot like the looks, and it is what the
   // Viewer plays, what the Reel plays under its own ducking, and what Render gets in the clip's gain keys (the Final Cut
   // file does not carry it yet). The bar's volume and mute are only how the Viewer is heard while it plays: they change no clip.
-  static SD = {min:-30, max:12, h:88, px:0.25, step:0.5, bins:4800, reads:3000, cap:50331648, zmax:16, fstep:0.05, hit:8, wpx:16};
+  static SD = {min:-30, max:12, h:88, px:0.25, step:0.5, bins:4800, reads:3000, cap:50331648, zmax:16, fstep:0.05, hit:8, wpx:16, rail:600};
   static volGain(db) { return !(db > Component.SD.min) ? 0 : Math.pow(10, db / 20); }
   static dbSay(db) { return !(db > Component.SD.min) ? 'silent' : (db > 0 ? '+' : db < 0 ? '−' : '') + Math.abs(db).toFixed(1).replace(/\.0$/, '') + ' dB'; }
   // A clip's sound as kept (345): a plain number of dB while only its level is set (as it always was), else {g, fi, fo, p}:
@@ -7857,19 +7857,26 @@ class Component extends DCLogic {
       { const i = this.flat.indexOf(c.id), P = this.flat[i - 1], N = this.flat[i + 1], nb = (id, col, arrow) => { const cc = this.byId[id], mm = st.marks[id], t0 = this.tone(cc, this.coverIdx(cc)), nm = cc.name.replace(/\.\w+$/, '');
           return {id, col, op:mm === 'cut' ? 0.55 : 1, bg:t0.bg, flt:t0.flt, edge:mm ? 'inset 0 0 0 3px ' + MK[mm] : 'inset 0 0 0 1px rgba(239,236,230,0.12)', say:arrow + ' ' + nm + (mm ? ' · ' + this.W(mm) : ''), tip:nm + ' · ' + arrow}; };
         vals.nbrs = [P && nb(P, '1', '←'), N && nb(N, '2', '→')].filter(Boolean); vals.nbOn = st.vw > 640 && vals.nbrs.length > 0; }
-      vals.lk = this.lkVals(c); Object.assign(vals, this.gsGeo());
-      vals.clipOutGo = () => this.removeClips([c.id]);
-      vals.backBg = st.backHit ? 'rgba(255,210,122,0.4)' : 'rgba(239,236,230,0.1)'; vals.backAnim = st.backHit ? 'press var(--t1) var(--ease)' : 'none';
-      vals.ticks = [0, 1, 2, 3, 4, 5, 6, 7].map(i => ({l:((i + 0.5) / 8 * 100).toFixed(2) + '%'}));
       // the row: this clip and as many of its chapter as fit, joined by a bracket
       const gq = G[curGi], list = gq ? (gq.vis.length ? gq.vis : gq.clips) : [c], ci = Math.max(0, list.findIndex(x => x.id === c.id));
       const narrow = st.vw <= 640, vp = narrow ? null : Component.viewPlan(st.vw, st.vh - this.dockH() + 64), padX = narrow ? 10 : 20, W = narrow ? st.vw - 2 * padX : vp.W, Hh = narrow ? Math.max(160, st.vh * 0.42) : Math.max(st.vh <= 500 ? 130 : 0, vp.H); if (vp) vals.lv2Cols = vp.cols; vals.infoPos = vp && !vp.stack ? 'sticky' : 'static';
       const fit = this.rowFit(narrow ? list.length : 1, W, Hh), side = !!vp && !vp.stack;
+      // the sound dock (367): its own row at the Viewer's foot, across the picture and the info, where the room that leaves
+      // the info's panel (gsRoom less the dock and its gutter) still holds its ten rows at their least (SD.rail px: GS.rest
+      // and ten rows of GS.rowMin); in a shorter window under the picture only, the info beside both, as it was. Info under
+      // the picture: between the two. What the dock takes (sdFoot) goes off the panel's room, so its rows are that much
+      // shorter (25 px at 1440 × 900, 37 at 1440 × 1020).
+      this.sdFoot = 0; const sdV = this.sdVals(c), sr = sdV.sdOn ? 1 : 0, wide = side && !!sr && this.gsRoom() - (Component.SD.h + 20) >= Component.SD.rail; this.sdFoot = wide ? Component.SD.h + 20 : 0;
+      Object.assign(vals, {sdOn:sdV.sdOn, sdH:sdV.sdH, sdSay:sdV.sdSay, sdDb:sdV.sdDb, sdDbC:sdV.sdDbC, sdNow:sdV.sdNow, sdTip:sdV.sdTip});
+      vals.lk = this.lkVals(c); Object.assign(vals, this.gsGeo());
+      vals.clipOutGo = () => this.removeClips([c.id]);
+      vals.backBg = st.backHit ? 'rgba(255,210,122,0.4)' : 'rgba(239,236,230,0.1)'; vals.backAnim = st.backHit ? 'press var(--t1) var(--ease)' : 'none';
+      vals.ticks = [0, 1, 2, 3, 4, 5, 6, 7].map(i => ({l:((i + 0.5) / 8 * 100).toFixed(2) + '%'}));
       // beside the picture, the info takes what the picture leaves (no gap between them), with the mark buttons over it
       if (side) vals.lv2Cols = fit.wc + 'px minmax(240px,1fr)';
       // the minimal page has no row of wells over the info: the info starts level with the picture (its empty row took a gap)
       const mini = typeof document !== 'undefined' && !document.documentElement.hasAttribute('data-full');
-      Object.assign(vals, side ? {lv2Rows:'auto minmax(0,1fr)', topCol:'2', picRow:'1 / span 2', infoCol:'2', infoRow:mini ? '1 / span 2' : '2'} : {lv2Rows:'auto', topCol:'1', picRow:mini ? '1' : '2', infoCol:'1', infoRow:mini ? '2' : '3'});
+      Object.assign(vals, side ? {lv2Rows:'auto minmax(0,1fr)' + (sr ? ' auto' : ''), topCol:'2', picRow:'1 / span 2', infoCol:'2', infoRow:(mini ? '1' : '2') + ' / span ' + ((mini ? 2 : 1) + (sr && !wide ? 1 : 0)), sdRow:'3', sdCol:wide ? '1 / -1' : '1'} : {lv2Rows:'auto', topCol:'1', picRow:mini ? '1' : '2', infoCol:'1', sdCol:'1 / -1', sdRow:mini ? '2' : '3', infoRow:String((mini ? 2 : 3) + sr)});
       const k = fit.k, s0 = Math.max(0, Math.min(list.length - k, ci - Math.floor((k - 1) / 2)));
       const shown = list.slice(s0, s0 + k);
       let x = 0; const centers = [];
@@ -7881,7 +7888,7 @@ class Component extends DCLogic {
           edge:g2 ? 'inset 0 0 0 3px ' + MK[g2] + '99' : mm ? 'inset 0 0 0 ' + (isC ? 3 : 2) + 'px ' + MK[mm] : 'none', markOn:!!mm && !g2 && !isC, mark:this.W(mm), markC:mm ? MK[mm] : '', ghost:!!g2, ghostT:this.W(g2), ghostC:g2 ? MK[g2] : '',
           name:cc.name.replace(/\.\w+$/, ''), nameC:isC ? '#EFECE6' : '#B8B3AB', barVis:isC ? 'visible' : 'hidden', ph:(ff * 100).toFixed(2) + '%',
           sub:isC ? say || '' : this.hm(cc.t) + ' · ' + (cc.dur ? this.fmtDur(cc.dur) : '—') + (say ? ' · ' + say : ''), subC:isC ? '#B8B3AB' : '#9A958D',
-          ...(isC ? this.sbVals(cc) : {sbOn:false, sbH:Component.SB.bare}), ...(isC ? this.sdVals(cc) : {sdOn:false}), ...(isC ? this.olVals(cc) : {olOn:false}), ...this.rgVals(cc), ...(isC ? this.folStripVals(cc) : {stripOn:false}), ...(isC ? this.fgVals(cc) : {fgOn:false}),
+          ...(isC ? this.sbVals(cc) : {sbOn:false, sbH:Component.SB.bare}), ...(isC ? this.olVals(cc) : {olOn:false}), ...this.rgVals(cc), ...(isC ? this.folStripVals(cc) : {stripOn:false}), ...(isC ? this.fgVals(cc) : {fgOn:false}),
           playOn:isC && !!cc._file && !!cc.dur, playL:isC && this.playing ? '❚❚' : '▶', ...(isC ? this.barVals(cc, ff) : {tmOn:false, barOp:1})};
       });
       const cw = Math.max(0, x - fit.gap), more = list.length - k, before = s0, after = list.length - s0 - k;
@@ -10244,7 +10251,7 @@ class Component extends DCLogic {
     const k = this.clock; if (!k || k.done) return;
     k.done = Math.round(performance.now() - k.t0); this.clockWrite();
   }
-  clockFilled(stop) { const k = this.clock; if (!k || !k.done || k.filled != null || k.fillStop) return; if (stop) k.fillStop = stop; else k.filled = Math.round(performance.now() - k.t0); this.clockWrite(); }
+  clockFilled(stop) { const k = this.clock; if (!k || !k.done || k.filled != null || k.fillStop) return; if (stop) k.fillStop = stop; else k.filled = Math.round(performance.now() - k.t0); this.clockWrite(); if (this.calLater) setTimeout(() => this.calibrate(true), 1500); }
   clockWrite() {
     const k = this.clock, C = this.d ? this.d.clips : [];
     const q = (a, p) => { if (!a || !a.length) return null; const b = a.slice().sort((x, y) => x - y); return b[Math.min(b.length - 1, Math.floor(p * b.length))]; };
@@ -10270,12 +10277,51 @@ class Component extends DCLogic {
       let rest = idx ? idx.filter(i => i !== 0) : null;
       if (!ok) { c._cam = false; c._thmb = null; if (idx && idx.includes(0)) rest = [...new Set([this.firstIdx()].concat(rest))]; }
       if (rest && !rest.length) return; if (!rest && !this.frameIdx().some(j => j && !c.frames[j])) return;
-      return this.readVideo(c, tok, rest || this.frameIdx().filter(j => j && !c.frames[j]));
+      return this.readFrames(c, tok, rest || this.frameIdx().filter(j => j && !c.frames[j]));
     });
-    return this.readVideo(c, tok, idx);
+    return this.readFrames(c, tok, idx);
   }
-  // The camera's picture into slot 0, measured as a frame from the clip is (320 × 180), with the clip's length and size
-  // from its metadata. True when it is in; false sends the clip back to its video.
+  // In the app the Mac decodes a clip's frames (lumina.video.frames: AVFoundation, the hardware decoder, the keyframe
+  // nearest each slot, off the page's thread) at the size the tiles are drawn at on this screen; the page only measures
+  // them, on a 320 × 180 copy. In a browser, or for a clip the Mac can't find in the folder it opened, the page reads
+  // the clip through a <video> as before.
+  readFrames(c, tok, idx) { return this.natOn() ? this.natRead(c, tok, idx) : this.readVideo(c, tok, idx); }
+  natOn() { const v = typeof window !== 'undefined' && window.lumina && window.lumina.video; return !!(v && v.frames) && !this.natOff; }
+  // A frame as wide as a large tile on this screen (480 px × the pixel ratio: 960 on Retina), never under the size the
+  // Working memory panel keeps, never over 1280.
+  frameEdge() { return Math.min(1280, Math.max(this.mp.size || 320, Math.round(480 * Math.max(1, (typeof window !== 'undefined' && window.devicePixelRatio) || 1)))); }
+  async natRead(c, tok, idx) {
+    this.reading.add(c.id); this.lastProg = Date.now(); const t0 = performance.now(), want = idx || this.frameIdx().filter(j => !c.frames[j]); let back = false;
+    try {
+      let r = null; try { r = await window.lumina.video.frames({path:c.path || c.name, at:want.map(i => (i + 0.5) / 8), edge:this.frameEdge()}); } catch (x) { this.natOff = true; back = true; if (this.calLater) this.calibrate(true); throw 'native'; }
+      if (tok !== this.qTok) throw 'stopped';
+      if (!r || r.why === 'missing' || (!r.why && !Array.isArray(r.frames))) { back = true; throw 'native'; }
+      if (r.why) throw r.why;   // 'no video' or 'unsupported', as the <video> path says them
+      c.dur = +r.dur || 0; c.w = +r.w || 0; c.h = +r.h || 0; c.short = !!(c.xdur && c.dur && c.dur < c.xdur * 0.9);
+      if (!c.w || !c.dur) throw 'no video';
+      const cv = document.createElement('canvas'); cv.width = 320; cv.height = 180; const ctx = cv.getContext('2d', {willReadFrequently:true}), px = [];
+      for (let k = 0; k < want.length; k++) {
+        const i = want[k], f = r.frames[k]; if (tok !== this.qTok) throw 'stopped';
+        if (!f || !f.url) { c.miss = (c.miss || 0) + 1; continue; }
+        const b = await (await fetch(f.url)).blob(), bm = await createImageBitmap(b); if (tok !== this.qTok) { if (bm.close) bm.close(); throw 'stopped'; }
+        ctx.drawImage(bm, 0, 0, 320, 180); if (bm.close) bm.close(); const im = ctx.getImageData(0, 0, 320, 180);
+        if (this.blank(im)) c._dark = true;
+        if (!this.prof(c) || c.profile.source === 'picture') (c._raw || (c._raw = {}))[i] = Component.rawSpread(im);
+        this.setFrame(c, i, b); this.enforce(); { const pp = this.pix(this.toDisplay(im, c)); pp.sl = this.sceneSl(im, c); pp.th = Component.serThumb(im); px.push(pp); (c._px || (c._px = {}))[i] = pp; if (!c.col || i === this.coverIdx(c)) { c.col = pp.col; c.th = pp.th; } }
+        if (i !== this.coverIdx(c) && window.luminaSkimReads) window.luminaSkimReads.strip = (window.luminaSkimReads.strip || 0) + 1;
+        this.bump();
+      }
+      if (px.length) this.noteSpeed((performance.now() - t0) / px.length); c.facts = this.factsAll(c); c.why = null; c.tries = 0;
+      if (this.clock) this.clock.nat = (this.clock.nat || 0) + 1;
+      if (px.length && c._saved && want.some(i => i !== this.coverIdx(c))) { c._saved = false; this.coverNote(c); }
+      this.senseNear(c); this.shakePump();
+    } catch (x) { if (x !== 'stopped' && !back) { c.why = document.hidden || this.wasHidden ? 'hidden' : typeof x === 'string' ? x : 'error'; this.wasHidden = false; if (c.facts.state === 'pending') c.facts = {state:'unreliable'}; } }
+    this.reading.delete(c.id); this.readMs = performance.now() - t0; this.bump();
+    if (back && tok === this.qTok) return this.readVideo(c, tok, idx);
+    if (this.prio && this.prio.length) setTimeout(() => this.drainPrio(), 0);
+  }
+  // The camera's picture into slot 0 as the camera wrote it (1280 × 720), measured as a frame from the clip is (on a
+  // 320 × 180 copy), with the clip's length and size from its metadata. True when it is in; false sends the clip back to its video.
   async camRead(c, tok) {
     this.reading.add(c.id); this.lastProg = Date.now(); let ok = false;
     try {
@@ -10285,8 +10331,8 @@ class Component extends DCLogic {
       if (!c.dur) c.dur = c.xdur; if (!c.w) { c.w = c.xw; c.h = c.xh; }
       if (this.blank(im)) c._dark = true;
       if (!this.prof(c) || c.profile.source === 'picture') (c._raw || (c._raw = {}))[0] = Component.rawSpread(im);
-      const fb = await this.frameBlob(cv); if (tok !== this.qTok) throw 'stopped';
-      this.setFrame(c, 0, fb); this.enforce(); const pp = this.pix(this.toDisplay(im, c)); pp.sl = this.sceneSl(im, c); pp.th = Component.serThumb(im); (c._px || (c._px = {}))[0] = pp; c.col = pp.col; c.th = pp.th;
+      if (tok !== this.qTok) throw 'stopped';
+      this.setFrame(c, 0, c._thmb); this.enforce(); const pp = this.pix(this.toDisplay(im, c)); pp.sl = this.sceneSl(im, c); pp.th = Component.serThumb(im); (c._px || (c._px = {}))[0] = pp; c.col = pp.col; c.th = pp.th;
       c.facts = this.factsAll(c); c.why = null; c.tries = 0; ok = true; if (this.clock) this.clock.cam = (this.clock.cam || 0) + 1;
       this.senseNear(c); this.shakePump();
     } catch (x) {}
@@ -11034,9 +11080,10 @@ void main() {
   // The slider's geometry (Edit v23's middle size: rows of two lines, the track under the name).
   // Dense rows (owner, 2026-12-07: "denser slider rows"): where the window leaves the panel less room than its two-line rows
   // need (the ask line's bar takes 112 px under the Viewer), a slider is one line: its name, the track, the value. The room
-  // is the window less the page's own chrome (GS.chrome, measured: 900 − 720) and the bar; a touch screen keeps two lines.
+  // is the window less the page's own chrome (GS.chrome, measured: 900 − 720), the bar, and in the Viewer the sound dock
+  // where it runs the window's width (sdFoot, 367); a touch screen keeps two lines.
   static GS = {chrome:180, roomy:720, bar:112, rest:361, rowMin:24, rowFine:22, rowMax:42};   // rest: what the panel holds besides its ten rows, with the 10 px a hovered row takes (measured at 1440 × 900: 608 of room, 29 px over at 30 px rows)   // roomy: what the two-line panel needs (717 px measured, Steady and the Outlines line in)
-  gsRoom() { const st = this.state, api = st.step === 'skim' ? this.askApi() : null, bar = api && api.loose && this.d && this.d.clips && !st.askHide ? Component.GS.bar : 0; return (st.vh || (typeof window !== 'undefined' && window.innerHeight) || 900) - Component.GS.chrome - bar; }
+  gsRoom() { const st = this.state, api = st.step === 'skim' ? this.askApi() : null, bar = api && api.loose && this.d && this.d.clips && !st.askHide ? Component.GS.bar : 0; return (st.vh || (typeof window !== 'undefined' && window.innerHeight) || 900) - Component.GS.chrome - bar - (st.lv >= 2 ? this.sdFoot || 0 : 0); }
   gsGeo() {
     const dense = !this.isTouch(), nRow = Math.max(10, this.gsFine() ? 13 : 10), fillH = Math.max(nRow > 10 ? Component.GS.rowFine : Component.GS.rowMin, Math.min(Component.GS.rowMax, Math.floor((this.gsRoom() - Component.GS.rest) / nRow)));   // 2026-12-07: one line a row at every height ("a bit more dense"); a touch screen keeps two lines; a short panel (the ask bar showing) takes 4 px more off each
     const geo = this._geo = {trkH:20, thD:18, numH:20, numW:dense ? 56 : 62, gap:dense ? 0 : 5, fs:13}, tk = {ly:7, top:11, h:6, zt:3, zh:14, cw:7, ch:12, un:20}; this._compact = false;
@@ -11674,7 +11721,14 @@ void main() {
   // and tagged like the camera's clips, decoded here and read back. The inverse goes into the S-Log3 table of
   // the preview filter and of the measures.
   static RAMP = {h264:['video/mp4', 'video/mp4; codecs="avc1.64001e"', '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'], vp9:['video/webm', 'video/webm; codecs="vp9"', 'GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAMTEU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHYTbuMU6uEElTDZ1OsggEyTbuMU6uEHFO7a1OsggL97AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmsirXsYMPQkBNgI1MYXZmNjAuMTYuMTAwV0GNTGF2ZjYwLjE2LjEwMESJiECPQAAAAAAAFlSua9WuAQAAAAAAAEzXgQFzxYh0heJLKm0KBpyBACK1nIN1bmSIgQCGhVZfVlA5g4EBI+ODhB3NZQDgnbCCAQC6gRCagQJVsJBVuoEBVbGBAVW7gQFVuYEBElTDZ0CAc3OgY8CAZ8iaRaOHRU5DT0RFUkSHjUxhdmY2MC4xNi4xMDBzc9pjwItjxYh0heJLKm0KBmfIpUWjh0VOQ09ERVJEh5hMYXZjNjAuMzEuMTAyIGxpYnZweC12cDlnyKFFo4hEVVJBVElPTkSHkzAwOjAwOjAxLjAwMDAwMDAwMAAfQ7Z1QT/ngQCjQSOBAACAgkmDQkAP8AD2ADgkHBgAAAAgAAAHjP///2xQTYyTsPNdNvLr3cKYGiaOAOhXkOk0s2ri3ktBiyaiJNCYXH69RUYW9T1Sm7VicmYxqgC17yMlKJZdAAAAAAAAEssGJyY6h0mm3l17uFMDRNHAHQryHSaWbVxbyWgxZNREmhMLj9eoqMLd+rbYdC4iaBIddx2DE5MdQ6R4AAAAAAADgyWgxZNREmhMLj9eoqMLd+rbYdC4iaBIddx2DE5MdQ6TTby693CmBomjgDoV5DpNLNq4t5LQYsmoiSQAAAAAAACWQliXHlh7bCYKIW/E8/VGCWw69RUYW6O2Rl3kOk0fsZAFgdeRvJaDFmr11cOFMDRL42+s6K/h7rvkYWAAAAAAAACjlIEB9ACGAECSnABAAAACAAANEWX4HFO7a5G7j7OBALeK94EB8YIBuPCBAw==']};
-  async calibrate() {
+  // The curve is kept per engine (lumina-skimcal, by user agent), so a later open measures nothing. Measuring costs the
+  // engine's first frame drawn from a video, about a second on the main thread in WKWebView: with native frames
+  // (lumina.video.frames, decoded by the same 709 conversion as the engine's video, ±1 level) nothing waits on it, so it
+  // runs once the quiet fill is over (clockFilled) or reading has stopped for a while; without them the first clip read pays it anyway, so it runs now.
+  async calibrate(now) {
+    try { const s = JSON.parse(localStorage.getItem('lumina-skimcal') || 'null'); if (s && s.ua === navigator.userAgent && Array.isArray(s.obs) && s.obs.length === 256) return this.calApply(s.obs, s.engine); } catch (x) {}
+    if (!now && this.natOn()) { this.calLater = true; const later = () => { if (!this.calLater) return; if (this.reading && this.reading.size) return void setTimeout(later, 30000); this.calibrate(true); }; setTimeout(later, 90000); return; }
+    this.calLater = false;
     for (const k of ['h264', 'vp9']) {
       const [mime, probe, b64] = Component.RAMP[k], v = document.createElement('video'); let url = null;
       if (!v.canPlayType(probe)) continue;
@@ -11688,17 +11742,20 @@ void main() {
         for (let i = 0; i < 256; i++) obs.push((D[i * 4] + D[i * 4 + 1] + D[i * 4 + 2]) / 765);
         for (let i = 1; i < 256; i++) if (obs[i] < obs[i - 1]) obs[i] = obs[i - 1];
         if (obs[255] - obs[0] < 0.5) continue;
-        const inv = new Float32Array(256); let j = 0;
-        for (let o = 0; o < 256; o++) { const t = o / 255; while (j < 254 && obs[j + 1] < t) j++; const a = obs[j], b = obs[j + 1]; inv[o] = Math.max(0, Math.min(1, (b > a ? j + Math.max(0, Math.min(1, (t - a) / (b - a))) : j) / 255)); }
-        this.decCal = inv; this.sl3Lut = null; this.calDev = Math.round(Math.max(...obs.map((o, i) => Math.abs(o * 255 - i))));
-        const tv = Array.from(this.sl3Table(), y => y.toFixed(4)).join(' ');
-        document.querySelectorAll('#lumina-slog3 feFuncR, #lumina-slog3 feFuncG, #lumina-slog3 feFuncB').forEach(f => f.setAttribute('tableValues', tv));
-        document.querySelectorAll('#lumina-pv-filters filter[data-ev]').forEach(f => f.remove());   // the exposure filters hold the old table: made again as shown
-        document.documentElement.dataset.luminaCal = JSON.stringify({engine:k, at:[0, 32, 64, 128, 192, 255].map(i => Math.round(obs[i] * 255))});
-        this.setState(s => ({tick:(s.tick || 0) + 1}));
-        return;
+        try { localStorage.setItem('lumina-skimcal', JSON.stringify({ua:navigator.userAgent, engine:k, obs:obs.map(o => +o.toFixed(5))})); } catch (x) {}
+        return this.calApply(obs, k);
       } catch (e) {} finally { if (url) URL.revokeObjectURL(url); v.removeAttribute('src'); }
     }
+  }
+  calApply(obs, k) {
+    const inv = new Float32Array(256); let j = 0;
+    for (let o = 0; o < 256; o++) { const t = o / 255; while (j < 254 && obs[j + 1] < t) j++; const a = obs[j], b = obs[j + 1]; inv[o] = Math.max(0, Math.min(1, (b > a ? j + Math.max(0, Math.min(1, (t - a) / (b - a))) : j) / 255)); }
+    this.decCal = inv; this.sl3Lut = null; this.calDev = Math.round(Math.max(...obs.map((o, i) => Math.abs(o * 255 - i))));
+    const tv = Array.from(this.sl3Table(), y => y.toFixed(4)).join(' ');
+    document.querySelectorAll('#lumina-slog3 feFuncR, #lumina-slog3 feFuncG, #lumina-slog3 feFuncB').forEach(f => f.setAttribute('tableValues', tv));
+    document.querySelectorAll('#lumina-pv-filters filter[data-ev]').forEach(f => f.remove());   // the exposure filters hold the old table: made again as shown
+    document.documentElement.dataset.luminaCal = JSON.stringify({engine:k, at:[0, 32, 64, 128, 192, 255].map(i => Math.round(obs[i] * 255))});
+    this.setState(s => ({tick:(s.tick || 0) + 1}));
   }
   // Measured at 320 wide always (the measures don't move with the setting); kept at the size chosen.
   frameBlob(cv) {
