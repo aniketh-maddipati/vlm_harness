@@ -94,6 +94,7 @@ export function validate(prog) {
         for (const [k, t] of Object.entries(o.args)) { if (s[k] == null) { if (t.endsWith('!')) E(q + '.' + k, 'required'); } else arg(t, s[k], q + '.' + k); }
         if (o.oneOf) { const c = o.oneOf.filter(k => s[k] != null && s[k] !== false).length; if (c !== 1) E(q, s.op + ': one of ' + o.oneOf.join(', ')); }
         if (s.op === 'mask' && s.key != null && s.by == null) E(q, 'mask: key needs by');
+        if ((s.op === 'outline' || s.op === 'front') && s.what === 'none' && (s.n != null || s.where != null || s.match != null)) E(q, s.op + ': none takes no n, where or match');
         return;
       }
       E(q, 'a statement is let | for | op | ask | cant');
@@ -107,7 +108,7 @@ export function validate(prog) {
 const STOP = new Set(SPEC.canon.phraseStop);
 const sing = w => w.length > 3 && w.endsWith('ies') ? w.slice(0, -3) + 'y' : w.length > 3 && /(ss|us|is)$/.test(w) ? w : w.length > 3 && w.endsWith('es') && /(sh|ch|x|s)es$/.test(w) ? w.slice(0, -2) : w.length > 2 && w.endsWith('s') ? w.slice(0, -1) : w;
 export const phrase = s => String(s).toLowerCase().replace(/[’']/g, '').replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter(w => w && !STOP.has(w)).map(sing).sort().filter((w, i, L) => L.indexOf(w) === i).join(' ');
-const PHRASE_KEYS = new Set(['match', 'follow']);
+const PHRASE_KEYS = new Set(['match', 'follow']);  // the expression's match, mask's follow, outline / front's match
 const sortKeys = o => Array.isArray(o) ? o.map(sortKeys) : o && typeof o === 'object' ? Object.fromEntries(Object.keys(o).sort().map(k => [k, sortKeys(o[k])])) : o;
 
 // Before comparing: `let` is inlined ($name → its expression), `@last` after an earlier step is that step's target,
@@ -128,8 +129,17 @@ function inline(prog) {
   return { ...prog, do: outS };
 }
 
+// A word the enum does not hold but plainly means one it does (ops.json canon.alias: where center → middle): a model's
+// answer is read with these before it is validated or compared.
+const ALIAS = SPEC.canon.alias || {};
+export function alias(x) {
+  if (Array.isArray(x)) return x.map(alias);
+  if (!x || typeof x !== 'object') return x;
+  return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, typeof v === 'string' && ALIAS[k] && ALIAS[k][v.trim().toLowerCase()] ? ALIAS[k][v.trim().toLowerCase()] : alias(v)]));
+}
+
 export function canon(prog) {
-  prog = inline(prog);
+  prog = inline(alias(prog));
   const walk = (x, parentKey) => {
     if (x && typeof x === 'object' && !Array.isArray(x)) {
       if ('cant' in x && Object.keys(x).length === 1) return { cant: '*' };
@@ -147,7 +157,7 @@ export function canon(prog) {
         else o[k] = walk(v, k);
       }
       if (('best' in o || 'edge' in o) && o.n == null && !('op' in o)) o.n = 1;
-      if ('match' in o && SPEC.expr.match.defaults) for (const [k, d] of Object.entries(SPEC.expr.match.defaults)) if (!(k in o)) o[k] = d;
+      if ('match' in o && !('op' in o) && SPEC.expr.match.defaults) for (const [k, d] of Object.entries(SPEC.expr.match.defaults)) if (!(k in o)) o[k] = d;
       if (typeof o.op === 'string' && SPEC.ops[o.op]?.defaults) for (const [k, d] of Object.entries(SPEC.ops[o.op].defaults)) if (!(k in o)) o[k] = d;
       if (('and' in o || 'or' in o) && Array.isArray(o['and' in o ? 'and' : 'or'])) { const h = 'and' in o ? 'and' : 'or'; o[h] = o[h].slice().sort((a, b) => JSON.stringify(sortKeys(a)).localeCompare(JSON.stringify(sortKeys(b)))); }
       return o;
@@ -168,7 +178,7 @@ export function extract(text) {
   for (let j = i; j < t.length; j++) {
     const c = t[j];
     if (inS) { if (esc) esc = false; else if (c === '\\') esc = true; else if (c === '"') inS = false; continue; }
-    if (c === '"') inS = true; else if (c === '{') depth++; else if (c === '}' && --depth === 0) { try { return JSON.parse(t.slice(i, j + 1)); } catch { return null; } }
+    if (c === '"') inS = true; else if (c === '{') depth++; else if (c === '}' && --depth === 0) { try { return alias(JSON.parse(t.slice(i, j + 1))); } catch { return null; } }
   }
   return null;
 }

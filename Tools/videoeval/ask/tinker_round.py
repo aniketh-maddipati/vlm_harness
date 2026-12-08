@@ -11,6 +11,13 @@ higher and the stills gated program % is not lower and gated unsafe not higher. 
 rounds/current.json (the stills rounds continue from it) and a ledger line is added; the local MLX build is left to
 round.py --local (it unloads the app's planner).
 
+--own (2026-12-07): the video planner as its own adapter. One adapter for both cost Stills each time Video learned
+(video-r3: video 41.3 → 48.8 %, stills 51.7 → 49.0 %, unsafe 5 → 13, not adopted). With --own the round continues from
+the video adapter's own state (videoeval/ask/tinker/current.json; the first time from the stills planner's current
+state), trains on the video rows alone (no replay unless --replay says so), scores the video held set only, adopts when
+its program % is higher and valid % not lower, and writes only its own current.json: the stills planner's state and
+scores are not touched. The ledger still gets the round's dollars.
+
 Text only: asks, a state card with names, and programs. No frame, clip or audio. The key comes from the environment
 (read from Keychain by the caller), never printed:
     TINKER_API_KEY="$(security find-generic-password -s tinker-api-key -w)" ~/LuminaEvidence/venv-tinker/bin/python \
@@ -29,6 +36,7 @@ sys.path.insert(0, str(AP))
 SEV = Path.home() / 'LuminaEvidence/ask-planner/tinker'          # the stills planner's evidence
 RD = SEV / 'rounds'
 VEV = Path.home() / 'LuminaEvidence/videoeval/ask'
+VCUR = VEV / 'tinker/current.json'                               # --own: the video adapter's own state
 OFF = [Path.home() / 'LuminaEvidence/.tests-off', Path.home() / 'LuminaEvidence/loop/rounds.off']
 PRICE = {'train': 0.737, 'prefill': 0.33, 'sample': 1.005}
 FIRST = {'name': 's1-r16', 'state': 'tinker://01a97df9-7182-5f6c-bfb2-16bbd79476eb:train:0/weights/s1-r16-lr34-final-state',
@@ -82,7 +90,8 @@ def stills_score(client, ren, name):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--repeat', type=int, default=4, help='passes over the video train rows')
-    ap.add_argument('--replay', type=int, default=600, help='stills train rows mixed in (data2/train.jsonl)')
+    ap.add_argument('--own', action='store_true', help="the video planner's own adapter: stills neither replayed, scored nor changed")
+    ap.add_argument('--replay', type=int, default=None, help='stills train rows mixed in (data2/train.jsonl); default 600, with --own 0')
     ap.add_argument('--replay-multi', action='store_true', help='replay every multi-step stills row first (video-r1 made stills chains unsafe)')
     ap.add_argument('--lr', type=float, default=1e-4)
     ap.add_argument('--batch', type=int, default=16)
@@ -90,6 +99,8 @@ def main():
     ap.add_argument('--name', default=time.strftime('video-%Y%m%d-%H%M'))
     ap.add_argument('--dry-run', action='store_true')
     a = ap.parse_args()
+    if a.replay is None:
+        a.replay = 0 if a.own else 600
     if any(f.exists() for f in OFF):
         sys.exit('tests-off / rounds.off present: not starting')
     lock = open(RD / '.lock', 'w')
@@ -119,9 +130,11 @@ def main():
     c = json.loads((RD / 'credit.json').read_text()) if (RD / 'credit.json').exists() else {'usd': 4.70, 'at': '2026-12-04T03:55:00Z'}
     left = c['usd'] - sum(r.get('usd', 0) for r in past if r.get('at', '9999') >= c['at'])
     cur = json.loads((RD / 'current.json').read_text()) if (RD / 'current.json').exists() else FIRST
+    if a.own and VCUR.exists():
+        cur = json.loads(VCUR.read_text())
     est_tok = sum(len(json.dumps(r['messages'])) for r in mix) / 3.2
-    est = est_tok / 1e6 * PRICE['train'] + 0.25  # + four held evals (video + stills, before + after)
-    plan = {'name': a.name, 'from': cur['name'], 'video_train': len(vtrain), 'repeat': a.repeat, 'replay': len(replay), 'replay_multi': a.replay_multi,
+    est = est_tok / 1e6 * PRICE['train'] + (0.10 if a.own else 0.25)  # + the held evals (video, and stills unless --own; before + after)
+    plan = {'name': a.name, 'own': a.own, 'from': cur['name'], 'video_train': len(vtrain), 'repeat': a.repeat, 'replay': len(replay), 'replay_multi': a.replay_multi,
             'lr': a.lr, 'rows': len(mix),
             'est_usd': round(est, 2), 'credit_left': round(left, 2)}
     print(json.dumps(plan), flush=True)
@@ -148,7 +161,7 @@ def main():
     s0 = tc.save_weights_for_sampler(f'{a.name}-before').result().path
     h0 = sc.create_sampling_client(model_path=s0); h0 = h0.result() if not hasattr(h0, 'sample') else h0
     usd += sample_all(h0, ren, vheld, out / 'before-video.jsonl')
-    before = {'video': video_score(out / 'before-video.jsonl', f'{a.name}-before'), 'stills': cur.get('held_gated')}
+    before = {'video': video_score(out / 'before-video.jsonl', f'{a.name}-before'), 'stills': None if a.own else cur.get('held_gated')}
     print(json.dumps({'before': before}), flush=True)
 
     data = [conversation_to_datum(r['messages'], ren, 2048, renderers.TrainOnWhat.LAST_ASSISTANT_MESSAGE) for r in mix]
@@ -170,20 +183,28 @@ def main():
     hc = sc.create_sampling_client(model_path=sampler); hc = hc.result() if not hasattr(hc, 'sample') else hc
     usd += sample_all(hc, ren, vheld, out / 'after-video.jsonl')
     after = {'video': video_score(out / 'after-video.jsonl', a.name)}
-    st = stills_score(hc, ren, a.name); usd += st['raw']['eval_usd']
-    after['stills'] = {k: st[k] for k in ('program', 'intent', 'unsafe')}
-    bs = before['stills'] or {'program': 0, 'unsafe': 1e9}
-    adopt = after['video']['program'] > before['video']['program'] and after['stills']['program'] >= bs['program'] and after['stills']['unsafe'] <= bs['unsafe']
-    res = dict(plan, at=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), kind='video', sampler=sampler, before=before, after=after,
+    if a.own:
+        st = {'raw': None}; after['stills'] = None
+        adopt = after['video']['program'] > before['video']['program'] and after['video']['valid'] >= before['video']['valid']
+    else:
+        st = stills_score(hc, ren, a.name); usd += st['raw']['eval_usd']
+        after['stills'] = {k: st[k] for k in ('program', 'intent', 'unsafe')}
+        bs = before['stills'] or {'program': 0, 'unsafe': 1e9}
+        adopt = after['video']['program'] > before['video']['program'] and after['stills']['program'] >= bs['program'] and after['stills']['unsafe'] <= bs['unsafe']
+    kind = 'video-own' if a.own else 'video'
+    res = dict(plan, at=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), kind=kind, sampler=sampler, before=before, after=after,
                stills_raw=st['raw'], adopted=adopt, usd=round(usd, 2), tokens=used, minutes=round((time.time() - t0) / 60, 1))
     if adopt:
         state = tc.save_state(f'{a.name}-state').result().path
         res['state'] = state
+    if adopt and a.own:
+        VCUR.write_text(json.dumps({'name': a.name, 'state': state, 'sampler': sampler, 'video_held': after['video'], 'from': cur['name']}, indent=1) + '\n')
+    elif adopt:
         (RD / 'current.json').write_text(json.dumps({'name': a.name, 'state': state, 'sampler': sampler, 'held_gated': after['stills'],
                                                      'video_held': after['video']}, indent=1) + '\n')
     (out / 'result.json').write_text(json.dumps(res, indent=1) + '\n')
     with open(ledger, 'a') as f:  # the stills ledger counts every Tinker dollar (credit_left, the $50 stop)
-        f.write(json.dumps({'round': f'{a.name}', 'kind': 'video', 'at': res['at'], 'from': cur['name'], 'train_rows': len(mix), 'usd': res['usd'],
+        f.write(json.dumps({'round': f'{a.name}', 'kind': kind, 'at': res['at'], 'from': cur['name'], 'train_rows': len(mix), 'usd': res['usd'],
                             'before': before, 'after': after, 'adopted': adopt}) + '\n')
     print('VIDEO ROUND ' + json.dumps({k: res[k] for k in ('before', 'after', 'adopted', 'usd', 'minutes')}), flush=True)
 
