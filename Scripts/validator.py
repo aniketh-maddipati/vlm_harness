@@ -406,6 +406,11 @@ def cmd_verify_watch():
     if last.get("verdict") == "unfinished":
         log(f"heartbeat: VERIFY UNFINISHED at {last.get('sha', '?')[:8]} ({last.get('why') or 'exit ' + str(last.get('exit', '?'))}); "
             f"last verified tip {vsha}: landings since are NOT verified")
+    try:                                   # an unfinished tip is tried again (verify.RETRY_MAX times), a run that died
+        import verify                      # with a restart is cleared, and a tip a restart left unqueued is queued
+        verify.kick()
+    except Exception as e:
+        log(f"heartbeat: verify.kick failed: {e}")
     tip = git("rev-parse", "hot/dev").stdout.strip()
     m = re.search(r"@\{(\d+)\}", git("reflog", "-1", "--date=unix", "--format=%gd", "hot/dev").stdout)
     moved = int(m[1]) if m else time.time()

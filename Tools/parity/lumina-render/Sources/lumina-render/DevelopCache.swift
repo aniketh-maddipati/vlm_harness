@@ -13,7 +13,7 @@ import Foundation
 /// the OS). Anything else that changes the develop (a change to `LookPipeline.develop` itself)
 /// needs `--no-cache` or a bump of `version`.
 struct DevelopCache {
-    static let version = 6      // 4: the meta carries the tone anchor (mean, spread, bright share, bright end); 5: and the Creative Style; 6: and `linear` (the profile runs in the look)
+    static let version = 7      // 4: the meta carries the tone anchor (mean, spread, bright share, bright end); 5: and the Creative Style; 6: and `linear` (the profile runs in the look); 7: and the anchor's `tones` (the grade's relative regions)
     let dir: URL
 
     init(dir: URL) throws {
@@ -49,7 +49,8 @@ struct DevelopCache {
         try? FileManager.default.setAttributes(now, ofItemAtPath: p.bin.path)
         let img = CIImage(bitmapData: bytes, bytesPerRow: rowBytes, size: CGSize(width: w, height: h), format: .RGBAh, colorSpace: workingSpace)
         return LookPipeline.Developed(image: img, asShot: Look.WhiteBalance(kelvin: kelvin, tint: tint),
-                                      anchor: LookMath.ToneAnchor(mean: anchor[0], spread: anchor[1] < 0 ? nil : anchor[1], bright: anchor[2] < 0 ? nil : anchor[2], high: anchor[3] < 0 ? nil : anchor[3]),
+                                      anchor: LookMath.ToneAnchor(mean: anchor[0], spread: anchor[1] < 0 ? nil : anchor[1], bright: anchor[2] < 0 ? nil : anchor[2], high: anchor[3] < 0 ? nil : anchor[3],
+                                                                  tones: (meta["tones"] as? [Double]).flatMap { $0.count == 3 ? $0 : nil }),
                                       style: meta["style"] as? String, linear: meta["linear"] as? Bool ?? false)
     }
 
@@ -60,6 +61,7 @@ struct DevelopCache {
             try bitmap.write(to: p.bin, options: .atomic)
             var meta: [String: Any] = ["width": width, "height": height, "rowBytes": rowBytes, "kelvin": asShot.kelvin, "tint": asShot.tint, "anchor": [anchor.mean, anchor.spread ?? -1, anchor.bright ?? -1, anchor.high ?? -1], "version": Self.version]
             if let style { meta["style"] = style }
+            if let tones = anchor.tones { meta["tones"] = tones }
             meta["linear"] = linear
             try JSONSerialization.data(withJSONObject: meta).write(to: p.meta, options: .atomic)
         } catch {

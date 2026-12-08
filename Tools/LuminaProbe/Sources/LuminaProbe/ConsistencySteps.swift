@@ -33,6 +33,8 @@ enum ConsistencySteps {
         ("vignette -50", "vig:-50"), ("vignette +50", "vig:+50"),
         ("noise reduction 50", "nr:50"),
         ("black and white", "bw:1"),
+        ("grade split", "grade.sh.h:210 grade.sh.s:40 grade.hi.h:40 grade.hi.s:40"), ("grade midtones", "grade.mid.h:120 grade.mid.s:50 grade.mid.l:+20"),
+        ("grade relative + lift", "grade.sh.h:200 grade.sh.s:60 grade.hi.h:40 grade.hi.s:50 grade.rel:1 grade.lift:15"),
         ("crop", "crop:0.1,0.1,0.6,0.6"), ("crop + straighten", "crop:0.1,0.1,0.8,0.8/3"),
         ("combo portrait", "ev:+0.70 con:+20 hl:-40 sh:+30 clr:+20 shp:60 vig:-20"),
         ("combo evening", "ev:-0.50 wb:6500/+5 con:+10 wh:+20 bl:-10 vib:+20 nr:30"),
