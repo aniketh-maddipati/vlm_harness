@@ -197,7 +197,7 @@ test('Viewer in a narrow window: the facts go under the picture when that makes 
 test('Viewer beside the info: the info column starts where the picture ends, and the mark buttons sit over it', () => {
   assert.match(pageSrc, /if \(side\) vals\.lv2Cols = fit\.wc \+ 'px minmax\(240px,1fr\)';/);
   // (the minimal page has no wells over the info: there the info starts level with the picture, row 1)
-  // 366: the sound dock has the grid's third row; the info takes it too only where the dock stays under the picture
+  // 367: the sound dock has the grid's third row; the info takes it too only where the dock stays under the picture
   assert.match(pageSrc, /side \? \{lv2Rows:'auto minmax\(0,1fr\)' \+ \(sr \? ' auto' : ''\), topCol:'2', picRow:'1 \/ span 2', infoCol:'2', infoRow:\(mini \? '1' : '2'\) \+ ' \/ span ' \+ \(\(mini \? 2 : 1\) \+ \(sr && !wide \? 1 : 0\)\), sdRow:'3', sdCol:wide \? '1 \/ -1' : '1'\}/);
   assert.match(pageSrc, /data-lumina="viewer-top" style="grid-column:\{\{ topCol \}\};grid-row:1;/);
   for (const g of ["'look', 'Picture'", "'file', 'File'", "'where', 'Where'"]) assert.ok(pageSrc.includes(g), g);

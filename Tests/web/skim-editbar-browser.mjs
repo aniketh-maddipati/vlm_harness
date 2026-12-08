@@ -96,7 +96,7 @@ const TEN = 'Exposure Contrast Highlights Shadows Whites Blacks Temperature Tint
   ok(B.pic.l === 20 && B.pic.t - B.bar.b === 20 && B.w - B.info.r === 20 && B.h - B.th.b === 20, 'the window\'s edges: picture 20 from the left and 20 under the top bar, the rail 20 from the right, the strip\'s clips 20 from the bottom');
   ok(B.info.l - B.pic.r === 20 && B.head.l - B.info.l === 21 && B.head.t === B.pic.t, 'the rail: 20 from the picture, its line, 20 to its name, which is level with the picture (' + B.head.t + ')');
   ok(B.sb.t - B.pic.b === 8 && B.play.t - B.sb.b === 8, 'under the picture: 8 to the scrub bar, 8 to the bar');
-  // 366: the sound dock full width at the Viewer's foot
+  // 367: the sound dock full width at the Viewer's foot
   ok(B.sd.l === 20 && B.w - B.sd.r === 20 && B.sd.b - B.sd.t === 88 && B.sd.t > B.play.b, 'the sound dock: across the window, gutter to gutter, 88 px, under the picture\'s bar (' + (B.sd.r - B.sd.l) + ' × 88 at y ' + B.sd.t + ')');
   ok(B.marks.b === B.info.b && B.sd.t - B.info.b === 20 && B.strip.t - B.sd.b === 20 && B.th.t - B.strip.t === 13, 'the clip\'s mark at the rail\'s foot, 20 over the dock; the dock 20 over the strip; its clips 12 under its line');
   const fitsIn = () => p.evaluate(() => { const g = document.querySelector('[data-screen-label="Clip"]'), i = document.querySelector('[data-lumina="info"]'); return {page:g.scrollHeight - g.clientHeight, rail:i.scrollHeight - i.clientHeight}; });

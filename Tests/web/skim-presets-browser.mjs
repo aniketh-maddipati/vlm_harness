@@ -45,7 +45,7 @@ ok(/Save as a preset/.test(await p.$eval(I + '[data-lumina="look-preset-save"]',
   ok(s1.h === 44 && (await over()) <= Math.max(0, o0), 'under the pointer it is 44 px tall, and nothing scrolls');
   await p.hover(I + '[data-slider="con"]'); await wait(250); await p.screenshot({path:path.join(OUT, 'hover-row.png')}); const r1 = await box('[data-slider="con"]'), s2 = await box('[data-lumina="look-preset-save"]');
   ok(r1.h === r0.h + 10 && s2.h === 34 && (await over()) <= Math.max(0, o0), 'a slider row under the pointer is 10 px taller (' + r0.h + ' → ' + r1.h + '), the rest give way, nothing scrolls');
-  // 366: the sound dock runs the window's width under the panel here and takes 108 px of its room (owner, 2026-12-08: "Keep it, 25 px rows"; 35 px before)
+  // 367: the sound dock runs the window's width under the panel here and takes 108 px of its room (owner, 2026-12-08: "Keep it, 25 px rows"; 35 px before)
   ok(r0.h >= 24 && r0.h <= 30 && o0 <= 0, 'the rows fill the panel beside the full-width sound dock: ' + r0.h + ' px each at 1440 × 900, all on one screen');
   await p.mouse.move(400, 300); await wait(200); }
 await p.click(I + '[data-lumina="look-preset-save"]'); await wait(300);

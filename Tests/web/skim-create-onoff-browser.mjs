@@ -1,8 +1,7 @@
 // Skim's Create in Import's grammar (2026-12-07: "model reel after import with toggles, dotted line add boxes and easy
 // click on and off"; then "Yes" to a click anywhere on a block): a click on a shot of the lane on show takes it out:
-// the rest close up and the shot waits on the shelf under the lane as a dotted tile; a click there puts it back in the
-// film's order. One undo step each. A drag still moves a shot; the row at the lane's foot is where the playhead moves. On Picks, which follows the Viewer, the first off makes a variant. The shelf ends in a dotted
-// "Add a shot" box (the Viewer on every clip, esc comes back), and the variant button is a dotted box too.
+// the rest close up and its clip's tile in the tray turns dotted (2026-12-08: the tray took the shelf's place); a click
+// there puts it back in the film's order. One undo step each. A drag still moves a shot; the row at the lane's foot is where the playhead moves. On Picks, which follows the Viewer, the first off makes a variant. The variant button is a dotted box.
 // The lanes are tiles, Each lane in turn and Fold are switches, and the song is a switch with one dotted box that adds it.
 // The web preview in headless Chromium. Bounded (200 s).
 //
@@ -29,7 +28,7 @@ await p.evaluate(() => { const b = document.querySelector('[data-lumina="sort-no
 const wait = ms => p.waitForTimeout(ms);
 const cut = () => p.evaluate(() => (window.luminaSkimDebug('cut').text || '').split('\n').filter(l => /^shot /.test(l)).map(l => ({clip:(l.match(/clip:(\S+?)@/) || [])[1], a:+(l.match(/ in:([\d.]+)/) || [])[1], b:+(l.match(/ out:([\d.]+)/) || [])[1]})));
 const dbg = () => p.evaluate(() => { const d = window.luminaSkimDebug('track'); return {motion:d.motion, lane:d.lane, lanes:d.lanes.length, undo:d.undo}; });
-const offs = () => p.$$eval('[data-lumina="reel-off"]', E => E.map(e => ({t:e.textContent.replace(/\s+/g, ' ').trim(), kind:e.getAttribute('data-kind'), dash:getComputedStyle(e).borderTopStyle, on:e.getAttribute('aria-checked')})));
+const OUTSEL = '[data-lumina="reel-clip"][aria-checked="false"]', offs = () => p.$$eval(OUTSEL, E => E.map(e => ({t:e.textContent.replace(/\s+/g, ' ').trim(), dash:getComputedStyle(e).borderTopStyle, on:e.getAttribute('aria-checked')})));
 const names = S => S.map(x => x.clip).join(' ');
 for (let k = 0; k < 3 && !(await p.$('[data-lumina="keybar"]')); k++) { await p.keyboard.press('Enter'); await wait(500); }
 const clipsTab = p.locator('[data-lumina="levels"] [role=tab]').nth(1); if (await clipsTab.count()) { await clipsTab.click(); await wait(300); }
@@ -37,11 +36,11 @@ await p.mouse.click(2, 600); await wait(200);
 for (let i = 0; i < 4; i++) { await p.keyboard.press('k'); await wait(350); await p.keyboard.press('ArrowRight'); await wait(200); }
 await p.keyboard.press('Meta+3'); await wait(2500);
 
-// 1. the film as it opens: four shots on Picks, a shelf with only the dotted add box
+// 1. the film as it opens: four shots on Picks, every clip's tile in the tray solid
 let S = await cut(), d = await dbg(); const S0 = S;
 ok(S.length === 4 && d.lanes === 1, 'four shots on Picks (' + names(S) + ')');
-const add = await p.$eval('[data-lumina="reel-add"]', e => ({t:e.textContent.trim(), dash:getComputedStyle(e).borderTopStyle, h:Math.round(e.getBoundingClientRect().height)})).catch(() => null);
-ok(add && /Add a shot/.test(add.t) && add.dash === 'dashed', 'under the lane: a dotted "Add a shot" box (' + JSON.stringify(add) + ')');
+const tray = await p.$$eval('[data-lumina="reel-clip"]', E => E.map(e => ({on:e.getAttribute('aria-checked'), dash:getComputedStyle(e).borderTopStyle})));
+ok(tray.length === 4 && tray.every(x => x.on === 'true' && x.dash === 'solid') && !(await p.$('[data-lumina="reel-shelf"]')) && !(await p.$('[data-lumina="reel-add"]')), 'beside the picture: the four clips, each in (solid); no shelf, no Add box (' + JSON.stringify(tray) + ')');
 ok((await offs()).length === 0, 'nothing is off yet');
 const band = async () => p.evaluate(() => { const r = document.querySelector('[data-lumina="reel-strip"]').getBoundingClientRect(); return {x:r.x, y:r.y, w:r.width, h:r.height}; });
 // the middle of shot i's block
@@ -59,22 +58,22 @@ ok((await dbg()).motion.hot === 'move:1' && /^Click: out of the film/.test(tip),
 q = await sw(1); await p.mouse.move(q.x, q.y); await wait(100);
 await p.screenshot({path:path.join(OUT, '01-create-before.png')});
 
-// 2. one click: the shot is out, dotted on the shelf; on Picks that made a variant
+// 2. one click: the shot is out, its tile dotted; on Picks that made a variant
 await p.mouse.click(q.x, q.y); await wait(120); const mid = await dbg(); await wait(700);
 S = await cut(); d = await dbg(); let O = await offs();
 ok(S.length === 3 && names(S) === [S0[0], S0[2], S0[3]].map(x => x.clip).join(' '), 'one click on the shot: the film is the other three, in order (' + names(S) + ')');
 ok(d.lanes === 2 && d.lane === 1, 'Picks follows the Viewer, so it is a variant (' + d.lanes + ' lanes, on ' + d.lane + ')');
-ok(O.length === 1 && O[0].kind === 'off' && O[0].dash === 'dashed' && O[0].on === 'false' && O[0].t.includes('C0002') && /off/.test(O[0].t), 'the shot waits on the shelf, dotted: ' + JSON.stringify(O));
+ok(O.length === 1 && O[0].dash === 'dashed' && O[0].on === 'false' && O[0].t.includes('C0002'), 'its tile in the tray is dotted: ' + JSON.stringify(O));
 ok(d.motion.shelf.off === 1 && d.undo === mid.undo, 'one step (' + d.undo + ' on the undo list)');
 ok(mid.motion.springs >= 1 || mid.motion.frames > 0, 'the shots after it close up on the spring (' + mid.motion.springs + ' live)');
 ok(d.motion.springs === 0, 'and come to rest');
 await p.mouse.move(5, 5); await wait(100); await p.screenshot({path:path.join(OUT, '02-create-one-off.png')});
 
 // 3. a click on the dotted tile: back where it was
-await p.click('[data-lumina="reel-off"]'); await wait(700);
+await p.click(OUTSEL); await wait(700);
 S = await cut(); d = await dbg(); O = await offs();
 ok(S.length === 4 && names(S) === names(S0), 'a click on the dotted tile: back in its place (' + names(S) + ')');
-ok(O.length === 0 && d.motion.shelf.off === 0, 'the shelf is empty again');
+ok(O.length === 0 && d.motion.shelf.off === 0, 'no tile is dotted');
 
 // 4. undo walks it back: off again, then no variant
 await p.mouse.click(2, 600); await p.keyboard.press('Meta+z'); await wait(500);
@@ -87,9 +86,9 @@ ok(d.lanes === 2 && S.length === 3 && O.length === 1, '⇧⌘Z: the variant with
 // 5. two off, back on in another order
 q = await sw(0); await p.mouse.click(q.x, q.y); await wait(600);
 S = await cut(); O = await offs(); ok(S.length === 2 && O.length === 2, 'a second shot off: two play, two wait (' + names(S) + ' | ' + O.map(o => o.t).join(', ') + ')');
-await p.locator('[data-lumina="reel-off"]').nth(0).click(); await wait(600);
+await p.locator(OUTSEL, {hasText:S0[1].clip.replace(/\.\w+$/, '')}).click(); await wait(600);
 S = await cut(); ok(names(S) === [S0[1], S0[2], S0[3]].map(x => x.clip).join(' '), 'the second shot back first: before the third, as in the film (' + names(S) + ')');
-await p.locator('[data-lumina="reel-off"]').nth(0).click(); await wait(600);
+await p.locator(OUTSEL).nth(0).click(); await wait(600);
 S = await cut(); ok(names(S) === names(S0), 'both back: the film as it was (' + names(S) + ')');
 
 let S2;
@@ -102,18 +101,12 @@ for (let k = 0; k < 3; k++) { q = await sw(0); await p.mouse.click(q.x, q.y); aw
 S = await cut(); ok(S.length === 1 && (await offs()).length === 3, 'three off: one plays, three wait');
 q = await sw(0); await p.mouse.click(q.x, q.y); await wait(400); S = await cut(); ok(S.length === 1, 'a click on the last shot leaves it in');
 await p.mouse.move(5, 5); await p.screenshot({path:path.join(OUT, '04-create-three-off.png')});
-for (let k = 0; k < 3; k++) { await p.locator('[data-lumina="reel-off"]').nth(0).click(); await wait(500); }
+for (let k = 0; k < 3; k++) { await p.locator(OUTSEL).nth(0).click(); await wait(500); }
 S = await cut(); ok(S.length === 4 && names(S) === names(S2), 'all three back: the film as it was (' + names(S) + ')');
 
-// 7. the dotted boxes: the variant button, and Add a shot goes to the Viewer on every clip and comes back
+// 7. the dotted box: the variant button
 const vr = await p.$eval('[data-lumina="reel-variant"]', e => getComputedStyle(e).borderTopStyle).catch(() => '-');
 ok(vr === 'dashed', 'the variant button is a dotted box (' + vr + ')');
-await p.click('[data-lumina="reel-add"]'); await wait(900);
-const vw = await p.evaluate(() => ({reel:!!document.querySelector('[data-lumina="reel"]'), all:(document.querySelector('[data-lumina="strip-all"]') || {getAttribute:() => null}).getAttribute('aria-checked'), view:!!document.querySelector('[data-lumina="viewer-bar"]')}));
-ok(!vw.reel && vw.view && vw.all === 'true', 'Add a shot: the Viewer, its strip on every clip (' + JSON.stringify(vw) + ')');
-await p.screenshot({path:path.join(OUT, '03-add-a-shot-viewer.png')});
-await p.keyboard.press('Escape'); await wait(900);
-ok(await p.$('[data-lumina="reel"]') !== null, 'esc: back on Create');
 // 8. the rest of the row in the same grammar: lanes are tiles, + Variant their dotted box, Each lane in turn and Fold
 //    are switches (off = dotted), and the song is a switch: a click takes it out, the dotted box under the lane adds one
 const sty = sel => p.$eval(sel, e => { const c = getComputedStyle(e); return {h:Math.round(e.getBoundingClientRect().height), border:c.borderTopStyle, outline:c.outlineStyle, role:e.getAttribute('role'), on:e.getAttribute('aria-checked'), t:(e.innerText || '').replace(/\s+/g, ' ').trim()}; }).catch(() => null);
