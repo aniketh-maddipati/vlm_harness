@@ -83,6 +83,56 @@ test('filters written as functions, and no filter, stay on the video', () => {
   assert.equal(p.pvVia(undefined), 'video');
 });
 
+// ---- HLG (iPhone HDR video): the engine's own SDR picture mapped to Apple's, measured once on a ramp ----
+
+test('HLG is shown as the engine draws it until the engine is measured, then through the table on the canvas', () => {
+  const p = page(true);
+  assert.equal(p.pvFlt(HLG), 'none');
+  assert.equal(p.pvVia(p.pvFlt(HLG)), 'video');
+  p.hlgLut = new Float32Array(256);
+  assert.equal(p.pvFlt(HLG), 'url(#lumina-hlg)');
+  assert.equal(p.pvVia(p.pvFlt(HLG)), 'canvas', 'an SVG filter: WebKit\'s <video> does not take it');
+  assert.equal(p.pvFlt(SL2), 'contrast(1.35) saturate(1.45) brightness(0.96)', 'S-Log2 keeps its approximation');
+});
+
+test('HLG Exposure is a gain on the SDR picture: after the table, not before it', () => {
+  const made = [], p = Object.assign(page(true), { hlgLut:new Float32Array(256), lookOf:() => ({ ev:0.5 }), evFilter:(id, kind) => made.push([id, kind]) });
+  assert.equal(p.shFlt(HLG), 'url(#lumina-hlg) url(#lumina-evg50)');
+  assert.deepEqual(made, [['lumina-evg50', 'g']]);
+  const q = Object.assign(page(true), { lookOf:() => ({ ev:0.5 }), evFilter(){} });
+  assert.equal(q.shFlt(HLG), 'url(#lumina-evg50)', 'not measured: the gain alone');
+});
+
+const HLGC = new Function('return class Component {\n' + src.match(/static HLG_SDR = \[[^\]]*\];/)[0] + '\n' + src.slice(src.indexOf('  static hlgLutFrom(obs) {'), src.indexOf('  // the table as bytes')) + '\n}')();
+
+test('the HLG table: an engine that shows the signal as it is gets Apple\'s curve itself', () => {
+  const T = HLGC.HLG_SDR, lut = HLGC.hlgLutFrom(Array.from({ length:256 }, (_, i) => i / 255));
+  for (let k = 0; k <= 32; k++) assert.ok(Math.abs(lut[Math.round(k * 255 / 32)] - T[k]) < 0.004, 'point ' + k);
+  assert.equal(T.length, 33); assert.equal(T[0], 0); assert.equal(T[32], 1);
+  for (let k = 1; k < T.length; k++) assert.ok(T[k] >= T[k - 1], 'monotone');
+});
+
+test('the HLG table on WebKit\'s ramp (macOS 27, measured): its bright end comes down to Apple\'s', () => {
+  // what WebKit drew for HLG codes 0, 32, …, 224, 255 (levels), filled in between: brighter and harder than Apple's SDR
+  const at = [0, 19, 49, 77, 105, 139, 189.3, 227.3, 255], obs = Array.from({ length:256 }, (_, i) => { const x = Math.min(255, i) / 32, k = Math.min(7, Math.floor(x)), b = k === 7 ? 255 : (k + 1) * 32, a = k * 32; return (at[k] + (at[k + 1] - at[k]) * (i - a) / (b - a)) / 255; });
+  const lut = HLGC.hlgLutFrom(obs), L = v => Math.round(lut[v] * 255);
+  assert.equal(L(0), 0); assert.equal(L(255), 255);
+  for (let v = 1; v < 256; v++) assert.ok(lut[v] >= lut[v - 1] - 1e-6, 'monotone at ' + v);
+  assert.ok(L(189) < 165 && L(189) > 150, 'a page level of 189 is Apple\'s ~156: ' + L(189));
+  assert.ok(L(19) > 22 && L(19) < 34, 'shadows lifted a little to Apple\'s: ' + L(19));
+});
+
+test('the HLG filter exists once, starts as no change, and the engine is measured at launch', () => {
+  assert.equal(src.split('<filter id="lumina-hlg"').length - 1, 1);
+  assert.match(src, /<filter id="lumina-hlg"[^>]*><feComponentTransfer><feFuncR type="table" tableValues="0 1"\/>/);
+  assert.match(src, /this\.tabKeepLoad\(\); this\.calibrateHlg\(\);/);
+  assert.match(src, /static RAMP_HLG = \['video\/mp4', 'video\/mp4; codecs="hvc1[^"]*"', 'AAAA[A-Za-z0-9+/=]{4000,}'\]/);
+});
+
+test('saved measures are made again when the HLG curve changes', () => {
+  assert.match(method('coverVer'), /Component\.HLG_SDR\.reduce/);
+});
+
 test('the Viewer\'s canvas and video take the clip\'s filter, and are wired up', () => {
   const cv = src.match(/<canvas ref="\{\{ pvCvRef \}\}"[^>]*>/);
   assert.ok(cv, 'no preview canvas in the Viewer');
@@ -300,8 +350,11 @@ test('each tile leads with its profile and whether it is on screen as Rec.709', 
   const on = shoot(true, []), off = shoot(false, []);
   assert.equal(on.profChip(SL3).t, 'S-Log3 → 709');
   assert.equal(off.profChip(SL3).t, 'S-Log3 · as shot');
-  assert.equal(on.profChip(HLG).t, 'HLG → 709');
-  assert.match(on.profChip(HLG).tip, /approximately/);
+  assert.equal(on.profChip(HLG).t, 'HLG · as shot', 'HLG before the engine is measured: shown as the engine draws it');
+  const hlg = Object.assign(shoot(true, []), { hlgLut:new Float32Array(256) });
+  assert.equal(hlg.profChip(HLG).t, 'HLG → 709');
+  assert.match(hlg.profChip(HLG).tip, /as Apple converts it$/);
+  assert.match(on.profChip(SL2).tip, /approximately/);
   assert.equal(on.profChip(REC).t, 'Rec.709');
   assert.match(on.profChip(REC).tip, /^Rec\.709 from the clip's .XML file · shown as recorded, nothing to convert$/);
   assert.equal(on.profChip(clip('S-Log3', 'picture')).t, 'S-Log3? → 709', 'a profile read from the picture is marked as a guess');

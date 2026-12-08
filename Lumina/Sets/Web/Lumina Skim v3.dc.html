@@ -1195,7 +1195,7 @@ class Component extends DCLogic {
   };
   // Saved covers, the page's side. coverLoad: before the first pass, every clip found saved gets its cover, length and
   // measures back, so the pass has nothing to read for it. 60 clips at a time with a breath between, so no task runs long.
-  coverVer() { return this.covVer || (this.covVer = 'v1-' + this.frameIdx().length + '-' + Component.SL3T.length + '-' + Component.SL3T.reduce((s, x, i) => s + x * (i + 1), 0).toFixed(4)); }
+  coverVer() { return this.covVer || (this.covVer = 'v1-' + this.frameIdx().length + '-' + Component.SL3T.length + '-' + Component.SL3T.reduce((s, x, i) => s + x * (i + 1), 0).toFixed(4) + '-h' + Component.HLG_SDR.reduce((s, x, i) => s + x * (i + 1), 0).toFixed(4)); }
   async coverLoad(d) {
     if (!d || d.__mock || d.__sample || this.covers.off) return; const C = d.clips, f = this.firstIdx(), ver = this.coverVer(), t0 = performance.now();
     let hits = 0;
@@ -1388,7 +1388,7 @@ class Component extends DCLogic {
     this._rs = () => { clearTimeout(this.rsT); this.rsT = setTimeout(() => this.setState({vw:this.vwNow(this.state.phone), vh:window.innerHeight}), 80); }; window.addEventListener('resize', this._rs);
     if (this.phoneSaved()) this.setPhone(true, false);
     // S-Log3 / S-Gamut3.Cine → Rec.709: the curve per channel, then the gamut, fitted to the full transform in display space.
-    this.dropSavedMarks(); this.dedupeNames(); this.syncStore(); this.calibrate(); this.tabKeepLoad();
+    this.dropSavedMarks(); this.dedupeNames(); this.syncStore(); this.calibrate(); this.tabKeepLoad(); this.calibrateHlg();
     // nothing is saved, so leaving with marks that were not downloaded asks first (the browser's own question)
     // (in Safari the marks are kept for the tab first, so a reload doesn't ask: Open offers them back)
     this._bu = e => { const st = this.state; if (Component.KEEP_MARKS || this.staleGoing || !this.hasShoot() || this.tabKeepSave() || !Object.keys(st.marks).length || st.exAt === st.marks) return; e.preventDefault(); e.returnValue = ''; return ''; }; window.addEventListener('beforeunload', this._bu);
@@ -1397,7 +1397,7 @@ class Component extends DCLogic {
     this._kw = e => { if ((e.metaKey || e.ctrlKey) && (e.key === 'w' || e.key === 'W')) { e.preventDefault(); this.closeShoot(); } }; window.addEventListener('keydown', this._kw);
     // clips dropped on the window during Skim go into the open shoot (LOCAL-CHANGES 282); the page's own drags carry no files
     window.addEventListener('dragenter', this.addEnter); window.addEventListener('dragleave', this.addLeave); window.addEventListener('dragover', this.addOver); window.addEventListener('drop', this.addDrop);
-    if (!document.getElementById('lumina-pv-filters')) document.body.insertAdjacentHTML('beforeend', '<svg xmlns="http://www.w3.org/2000/svg" id="lumina-pv-filters" width="0" height="0" aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden"><filter id="lumina-slog3" color-interpolation-filters="sRGB" x="0" y="0" width="1" height="1"><feComponentTransfer><feFuncR type="table" tableValues="0.0000 0.0225 0.0459 0.0709 0.0984 0.1292 0.1631 0.1996 0.2387 0.2810 0.3268 0.3766 0.4301 0.4876 0.5500 0.6167 0.6851 0.7530 0.8170 0.8740 0.9223 0.9604 0.9866 1.0000 1.0000 1.0000 1.0000 1.0000 1.0000 1.0000 1.0000 1.0000 1.0000"/><feFuncG type="table" tableValues="0.0000 0.0225 0.0459 0.0709 0.0984 0.1292 0.1631 0.1996 0.2387 0.2810 0.3268 0.3766 0.4301 0.4876 0.5500 0.6167 0.6851 0.7530 0.8170 0.8740 0.9223 0.9604 0.9866 1.0000 1.0000 1.0000 1.0000 1.0000 1.0000 1.0000 1.0000 1.0000 1.0000"/><feFuncB type="table" tableValues="0.0000 0.0225 0.0459 0.0709 0.0984 0.1292 0.1631 0.1996 0.2387 0.2810 0.3268 0.3766 0.4301 0.4876 0.5500 0.6167 0.6851 0.7530 0.8170 0.8740 0.9223 0.9604 0.9866 1.0000 1.0000 1.0000 1.0000 1.0000 1.0000 1.0000 1.0000 1.0000 1.0000"/></feComponentTransfer><feColorMatrix type="matrix" values="1.9014 -0.8790 -0.0434 0.0000 0.0067 -0.1553 1.3955 -0.2447 0.0000 0.0003 0.0021 -0.3185 1.3129 0.0000 -0.0011 0 0 0 1 0"/></filter></svg>');
+    if (!document.getElementById('lumina-pv-filters')) document.body.insertAdjacentHTML('beforeend', '<svg xmlns="http://www.w3.org/2000/svg" id="lumina-pv-filters" width="0" height="0" aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden"><filter id="lumina-slog3" color-interpolation-filters="sRGB" x="0" y="0" width="1" height="1"><feComponentTransfer><feFuncR type="table" tableValues="0.0000 0.0225 0.0459 0.0709 0.0984 0.1292 0.1631 0.1996 0.2387 0.2810 0.3268 0.3766 0.4301 0.4876 0.5500 0.6167 0.6851 0.7530 0.8170 0.8740 0.9223 0.9604 0.9866 1.0000 1.0000 1.0000 1.0000 1.0000 1.0000 1.0000 1.0000 1.0000 1.0000"/><feFuncG type="table" tableValues="0.0000 0.0225 0.0459 0.0709 0.0984 0.1292 0.1631 0.1996 0.2387 0.2810 0.3268 0.3766 0.4301 0.4876 0.5500 0.6167 0.6851 0.7530 0.8170 0.8740 0.9223 0.9604 0.9866 1.0000 1.0000 1.0000 1.0000 1.0000 1.0000 1.0000 1.0000 1.0000 1.0000"/><feFuncB type="table" tableValues="0.0000 0.0225 0.0459 0.0709 0.0984 0.1292 0.1631 0.1996 0.2387 0.2810 0.3268 0.3766 0.4301 0.4876 0.5500 0.6167 0.6851 0.7530 0.8170 0.8740 0.9223 0.9604 0.9866 1.0000 1.0000 1.0000 1.0000 1.0000 1.0000 1.0000 1.0000 1.0000 1.0000"/></feComponentTransfer><feColorMatrix type="matrix" values="1.9014 -0.8790 -0.0434 0.0000 0.0067 -0.1553 1.3955 -0.2447 0.0000 0.0003 0.0021 -0.3185 1.3129 0.0000 -0.0011 0 0 0 1 0"/></filter><filter id="lumina-hlg" color-interpolation-filters="sRGB" x="0" y="0" width="1" height="1"><feComponentTransfer><feFuncR type="table" tableValues="0 1"/><feFuncG type="table" tableValues="0 1"/><feFuncB type="table" tableValues="0 1"/></feComponentTransfer></filter></svg>');
   }
   componentWillUnmount() {
     window.removeEventListener('mousedown', this._cmd); clearTimeout(this.cacheT); clearTimeout(this.cacheCT);
@@ -1542,7 +1542,7 @@ class Component extends DCLogic {
     if (c.profile && c.profile.gamma) return {g:c.profile.gamma, p:c.profile.primaries, src:c.profile.source === 'sidecar' ? 'from the clip\'s .XML file' : c.profile.source === 'you' ? 'as you set it' : c.profile.source === 'picture' ? 'guessed from the picture' : 'from the file'};
     return null;
   }
-  pvFlt(c) { const p = this.prof(c); return p && p.g === 'S-Log3' ? 'url(#lumina-slog3)' : 'contrast(1.35) saturate(1.45) brightness(0.96)'; }
+  pvFlt(c) { const p = this.prof(c); return p && p.g === 'S-Log3' ? 'url(#lumina-slog3)' : p && p.g === 'HLG' ? (this.hlgLut ? 'url(#lumina-hlg)' : 'none') : 'contrast(1.35) saturate(1.45) brightness(0.96)'; }
   // Exposure (E, LOCAL-CHANGES 322): the clip's look Exposure (Color ▸ Light, stops, ±4), one value per clip, which E
   // moves too. S-Log3 is exact: x stops above the toe is a constant shift of the camera's code value,
   // 261.5·log10(2)·x/1023, before the S-Log3 table. The table is sampled at the shifted code (sl3Table(x)) rather than the
@@ -1554,6 +1554,7 @@ class Component extends DCLogic {
   shFlt(c) {
     const pv = this.pvOn(c), base = pv ? this.pvFlt(c) : 'none', k = Math.round(this.evOf(c) * 100); if (!k) return base;
     const p = this.prof(c), sl = !!p && p.g === 'S-Log3', id = 'lumina-ev' + (sl ? (pv ? 'p' : 's') : 'g') + (k < 0 ? 'm' + -k : k); this.evFilter(id, sl ? (pv ? 'p' : 's') : 'g', k / 100);
+    if (p && p.g === 'HLG' && base !== 'none') return base + ' url(#' + id + ')';
     return 'url(#' + id + ')' + (sl || base === 'none' ? '' : ' ' + base);
   }
   // the picture with no preview of its own (the stand-in tiles): the gain alone, in front of what it has
@@ -1573,8 +1574,8 @@ class Component extends DCLogic {
   // The clip's light as shot, for ⇧E: the median luminance of a frame in scene-linear terms (S-Log3 decoded, else sRGB's
   // curve undone), before any nudge. Kept per frame with the measures (pp.sl).
   sceneSl(img, c) {
-    const p = this.prof(c), sl = !!p && p.g === 'S-Log3', cal = this.cal, D = img.data, lin = new Float32Array(256), v = [];
-    for (let i = 0; i < 256; i++) { if (sl) { const x = (cal ? cal[i] : i / 255) * 1023; lin[i] = Math.max(0, x >= 171.2102946929 ? Math.pow(10, (x - 420) / 261.5) * 0.19 - 0.01 : (x - 95) * 0.01125 / (171.2102946929 - 95)); } else { const s = i / 255; lin[i] = s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4); } }
+    const p = this.prof(c), sl = !!p && p.g === 'S-Log3', H = p && p.g === 'HLG' ? this.hlgLut : null, cal = this.cal, D = img.data, lin = new Float32Array(256), v = [];
+    for (let i = 0; i < 256; i++) { if (sl) { const x = (cal ? cal[i] : i / 255) * 1023; lin[i] = Math.max(0, x >= 171.2102946929 ? Math.pow(10, (x - 420) / 261.5) * 0.19 - 0.01 : (x - 95) * 0.01125 / (171.2102946929 - 95)); } else { const s = H ? Math.max(0, Math.min(1, H[i])) : i / 255; lin[i] = s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4); } }
     for (let i = 0; i < D.length; i += 32) v.push(0.2126 * lin[D[i]] + 0.7152 * lin[D[i + 1]] + 0.0722 * lin[D[i + 2]]);
     if (!v.length) return 0; let s = 0; for (const y of v) s += Math.log(y + 1e-4); return Math.exp(s / v.length); // log-mean (325)
   }
@@ -3502,10 +3503,10 @@ class Component extends DCLogic {
   // The chip each tile leads with: the clip's profile, and whether it is on screen converted to Rec.709 or as shot.
   profChip(c) {
     const p = this.prof(c); if (!p) return null;
-    const name = p.g === 'none' ? 'Rec.709' : p.g, log = this.needsPv(c), on = this.pvOn(c), exact = p.g === 'S-Log3', guess = c.profile.source === 'picture';
+    const name = p.g === 'none' ? 'Rec.709' : p.g, log = this.needsPv(c), on = this.pvOn(c) && this.pvFlt(c) !== 'none', exact = p.g === 'S-Log3' || p.g === 'HLG', guess = c.profile.source === 'picture';
     return {key:'look', cid:c.id, t:log ? name + (guess ? '?' : '') + (on ? ' → 709' : ' · as shot') : name, bg:'rgba(239,236,230,0.1)', sh:guess ? 'inset 0 0 0 1px rgba(255,210,122,0.45)' : 'none',
       fg:on ? (exact ? '#A9D18E' : '#FFD27A') : '#B8B3AB', cur:'default',
-      tip:name + ' ' + p.src + ' · ' + (on ? 'shown converted to Rec.709' + (exact ? '' : ', approximately') : log ? 'shown as shot · ⇧R converts it' : 'shown as recorded, nothing to convert')};
+      tip:name + ' ' + p.src + ' · ' + (on ? 'shown converted to Rec.709' + (p.g === 'HLG' ? ', as Apple converts it' : exact ? '' : ', approximately') : log ? 'shown as shot · ⇧R converts it' : 'shown as recorded, nothing to convert')};
   }
   // A tile's chip row: the profile chip first, then the n − 1 chips that matter most (n with no profile chip).
   chipRow(c, ch, n, pend) {
@@ -3517,7 +3518,7 @@ class Component extends DCLogic {
   profRows() {
     const C = this.d ? this.d.clips : [], by = {}, CAM = {'ILCE-7M3':'a7 III', 'ILCE-7SM3':'a7S III', 'ILCE-7M4':'a7 IV', 'ILCE-7RM5':'a7R V', 'ILME-FX3':'FX3', 'ILME-FX30':'FX30', 'ILME-FX6V':'FX6'};
     C.forEach(c => { const g = c.profile && c.profile.gamma ? c.profile.gamma : '?', k = g + '|' + (c.cam || '') + '|' + (c.profile && c.profile.source === 'you' ? 'you' : ''); (by[k] || (by[k] = {g, cam:c.cam, you:c.profile && c.profile.source === 'you', n:0, b:0})).n++; by[k].b += c.bytes || 0; });
-    const does = {'S-Log3':['shown as Rec.709 · exact conversion', '#A9D18E'], 'S-Log2':['shown as Rec.709 · approximate', '#FFD27A'], 'HLG':['shown as Rec.709 · approximate', '#FFD27A'], 'none':['already Rec.709 · nothing to convert', '#B8B3AB'], '?':['no profile found (no .XML beside them) · if these were shot in log, pick which:', '#FFD27A']};
+    const does = {'S-Log3':['shown as Rec.709 · exact conversion', '#A9D18E'], 'S-Log2':['shown as Rec.709 · approximate', '#FFD27A'], 'HLG':['shown as SDR · Apple\'s conversion', '#A9D18E'], 'none':['already Rec.709 · nothing to convert', '#B8B3AB'], '?':['no profile found (no .XML beside them) · if these were shot in log, pick which:', '#FFD27A']};
     return Object.values(by).sort((a, b) => b.n - a.n).map(r => ({what:(r.g === '?' ? 'Unknown profile' : r.g === 'none' ? 'Rec.709 (standard)' : r.g) + (r.cam ? ' · ' + (CAM[r.cam] || r.cam) : '') + (r.you ? ' · as you set it' : ''), n:this.plural(r.n, 'clip') + ' · ' + this.fmtB(r.b), does:(does[r.g] || ['shown as the file is', '#B8B3AB'])[0], c:(does[r.g] || ['', '#B8B3AB'])[1],
       asks:r.g === '?' || r.you ? ['S-Log3', 'S-Log2', 'HLG', 'none'].map(g => { const on = this.d.profAns === g; return {t:g === 'none' ? 'Rec.709' : g, on, bg:on ? '#B8B3AB' : 'rgba(239,236,230,0.1)', fg:on ? '#1E1D1B' : '#EFECE6', go:() => this.setProfile(g)}; }) : []}));
   }
@@ -6385,16 +6386,17 @@ void main() {
     const w = Math.max(2, Math.min(v.videoWidth, Math.round((cv.clientWidth || 320) * dpr * Math.max(1, st.zc || 1)))), h = Math.max(2, Math.round(w * v.videoHeight / v.videoWidth));
     if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
     gl.viewport(0, 0, w, h);
-    const pv = this.pvOn(c), flt = pv ? this.pvFlt(c) : 'none', mode = !pv ? 0 : flt.indexOf('url(') === 0 ? 1 : 2;
+    const pv = this.pvOn(c), flt = pv ? this.pvFlt(c) : 'none', mode = !pv || flt === 'none' ? 0 : flt.indexOf('url(') === 0 ? 1 : 2;
     // Exposure on S-Log3 is the shift of the code (evOf's note): with the preview on it is in the table, as the tiles' filter
     // has it; with it off a shift of the log picture; the gain in linear light below is for every other clip.
-    const pr = this.prof(c), sl = !!pr && pr.g === 'S-Log3', ek = Math.round(Component.lkGet(L, 'ev') * 100);
-    if (mode === 1 && (g.lutFor !== this.sl3Lut || g.lutEv !== ek)) {
-      const T0 = this.sl3Lut || (this.sl3Lut = this.sl3Table()), T = ek ? this.sl3Table(ek / 100) : T0, px = new Uint8Array(256 * 4); g.lutEv = ek;
+    const pr = this.prof(c), sl = !!pr && pr.g === 'S-Log3', hl = !!pr && pr.g === 'HLG', ek = Math.round(Component.lkGet(L, 'ev') * 100), lk = hl ? 'hlg' : ek;
+    // HLG: Apple's SDR table, no matrix; its Exposure is the gain below, after the table
+    if (mode === 1 && (g.lutFor !== (hl ? this.hlgLut : this.sl3Lut) || g.lutEv !== lk)) {
+      const T0 = hl ? this.hlgLut : this.sl3Lut || (this.sl3Lut = this.sl3Table()), T = !hl && ek ? this.sl3Table(ek / 100) : T0, px = new Uint8Array(256 * 4); g.lutEv = lk;
       for (let i = 0; i < 256; i++) { const q = Math.max(0, Math.min(255, Math.round(T[i] * 255))); px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = q; px[i * 4 + 3] = 255; }
-      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, g.lut); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, px); g.lutFor = this.sl3Lut;
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, g.lut); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, px); g.lutFor = T0;
     }
-    const M = Component.SL3M; gl.uniformMatrix3fv(U('uM'), false, [M[0], M[4], M[8], M[1], M[5], M[9], M[2], M[6], M[10]]); gl.uniform3f(U('uO'), M[3], M[7], M[11]); gl.uniform1i(U('uMode'), mode);
+    const M = hl ? Component.ID3 : Component.SL3M; gl.uniformMatrix3fv(U('uM'), false, [M[0], M[4], M[8], M[1], M[5], M[9], M[2], M[6], M[10]]); gl.uniform3f(U('uO'), M[3], M[7], M[11]); gl.uniform1i(U('uMode'), mode);
     const u = Component.lkU(L); if (sl) u.ev = 0; gl.uniform1f(U('uShift'), sl && mode === 0 ? ek / 100 * Component.EV_CODE : 0);
     [['uEv', 'ev'], ['uTemp', 'temp'], ['uTint', 'tint'], ['uCon', 'con'], ['uHl', 'hl'], ['uSh', 'sh'], ['uWh', 'wh'], ['uBl', 'bl'], ['uVib', 'vib'], ['uSat', 'sat'], ['uBlend', 'blend'], ['uBal', 'bal']].forEach(([n, k]) => gl.uniform1f(U(n), u[k]));
     [['uMixC', 'mixC'], ['uMixH', 'mixH'], ['uMixS', 'mixS'], ['uMixL', 'mixL'], ['uGH', 'gH'], ['uGS', 'gS'], ['uGL', 'gL']].forEach(([n, k]) => gl.uniform1fv(U(n + '[0]') || U(n), new Float32Array(u[k])));
@@ -6406,6 +6408,7 @@ void main() {
   // with the clip's exposure (x, stops; the colour check passes 0): the same table at the shifted code, or the gain
   toDisplay(img, c, x = this.evOf(c)) {
     const p = this.prof(c), k = Math.round(x * 100);
+    if (p && p.g === 'HLG' && this.hlgLut) { const B = this.hlgBytes(k), S = img.data, o = new Uint8ClampedArray(S.length); for (let i = 0; i < S.length; i += 4) { o[i] = B[S[i]]; o[i + 1] = B[S[i + 1]]; o[i + 2] = B[S[i + 2]]; o[i + 3] = 255; } return {data:o, width:img.width, height:img.height}; }
     if (!p || p.g !== 'S-Log3') { if (!k) return img; const G = this.evGainLut(k / 100), S = img.data, o = new Uint8ClampedArray(S.length); for (let i = 0; i < S.length; i += 4) { o[i] = G[S[i]]; o[i + 1] = G[S[i + 1]]; o[i + 2] = G[S[i + 2]]; o[i + 3] = 255; } return {data:o, width:img.width, height:img.height}; }
     const L = k ? this.sl3Table(k / 100) : this.sl3Lut || (this.sl3Lut = this.sl3Table());
     const M = Component.SL3M, D = img.data, out = new Uint8ClampedArray(D.length);
@@ -6426,6 +6429,48 @@ void main() {
   // and tagged like the camera's clips, decoded here and read back. The inverse goes into the S-Log3 table of
   // the preview filter and of the measures.
   static RAMP = {h264:['video/mp4', 'video/mp4; codecs="avc1.64001e"', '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'], vp9:['video/webm', 'video/webm; codecs="vp9"', 'GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAMTEU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHYTbuMU6uEElTDZ1OsggEyTbuMU6uEHFO7a1OsggL97AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmsirXsYMPQkBNgI1MYXZmNjAuMTYuMTAwV0GNTGF2ZjYwLjE2LjEwMESJiECPQAAAAAAAFlSua9WuAQAAAAAAAEzXgQFzxYh0heJLKm0KBpyBACK1nIN1bmSIgQCGhVZfVlA5g4EBI+ODhB3NZQDgnbCCAQC6gRCagQJVsJBVuoEBVbGBAVW7gQFVuYEBElTDZ0CAc3OgY8CAZ8iaRaOHRU5DT0RFUkSHjUxhdmY2MC4xNi4xMDBzc9pjwItjxYh0heJLKm0KBmfIpUWjh0VOQ09ERVJEh5hMYXZjNjAuMzEuMTAyIGxpYnZweC12cDlnyKFFo4hEVVJBVElPTkSHkzAwOjAwOjAxLjAwMDAwMDAwMAAfQ7Z1QT/ngQCjQSOBAACAgkmDQkAP8AD2ADgkHBgAAAAgAAAHjP///2xQTYyTsPNdNvLr3cKYGiaOAOhXkOk0s2ri3ktBiyaiJNCYXH69RUYW9T1Sm7VicmYxqgC17yMlKJZdAAAAAAAAEssGJyY6h0mm3l17uFMDRNHAHQryHSaWbVxbyWgxZNREmhMLj9eoqMLd+rbYdC4iaBIddx2DE5MdQ6R4AAAAAAADgyWgxZNREmhMLj9eoqMLd+rbYdC4iaBIddx2DE5MdQ6TTby693CmBomjgDoV5DpNLNq4t5LQYsmoiSQAAAAAAACWQliXHlh7bCYKIW/E8/VGCWw69RUYW6O2Rl3kOk0fsZAFgdeRvJaDFmr11cOFMDRL42+s6K/h7rvkYWAAAAAAAACjlIEB9ACGAECSnABAAAACAAANEWX4HFO7a5G7j7OBALeK94EB8YIBuPCBAw==']};
+  // HLG (an iPhone's HDR video). Every engine turns HLG into SDR its own way before a canvas or a filter sees it; WebKit
+  // on the Mac draws it brighter and harder than Apple's own SDR picture, with the highlights clipped (8 iPhone clips,
+  // 64 frames: L* +3.3 mean, +9.9 at the 95th percentile, ΔE2000 median 3.70). So the page measures its engine once on a
+  // 256-step HLG grey ramp (HEVC Main 10, lossless, 4 KB) and maps what it sees to Apple's SDR picture of the same ramp
+  // (HLG_SDR: AVAssetImageGenerator's forceSDR, 33 points over the HLG signal). The preview, the tiles, the measures
+  // (Auto, ⇧E) and the Viewer's look canvas all read the clip through it: ΔE2000 median 2.31 on the same frames.
+  static HLG_SDR = [0.0000, 0.0118, 0.0468, 0.0816, 0.1093, 0.1373, 0.1640, 0.1913, 0.2147, 0.2381, 0.2615, 0.2824, 0.3044, 0.3239, 0.3451, 0.3647, 0.3843, 0.4058, 0.4275, 0.4526, 0.4784, 0.5072, 0.5385, 0.5697, 0.6059, 0.6440, 0.6870, 0.7300, 0.7775, 0.8282, 0.8826, 0.9414, 1.0000];
+  static ID3 = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
+  static RAMP_HLG = ['video/mp4', 'video/mp4; codecs="hvc1.2.4.L93.B0"', 'AAAAHGZ0eXBpc29tAAACAGlzb21pc28ybXA0MQAADAdtb292AAAAbG12aGQAAAAAAAAAAAAAAAAAAAPoAAAAKgABAAABAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAALVnRyYWsAAABcdGtoZAAAAAMAAAAAAAAAAAAAAAEAAAAAAAAAKgAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAEAAAAABAAAAABAAAAAAACRlZHRzAAAAHGVsc3QAAAAAAAAAAQAAACoAAAAAAAEAAAAACs5tZGlhAAAAIG1kaGQAAAAAAAAAAAAAAAAAADAAAAACAFXEAAAAAAAtaGRscgAAAAAAAAAAdmlkZQAAAAAAAAAAAAAAAFZpZGVvSGFuZGxlcgAAAAp5bWluZgAAABR2bWhkAAAAAQAAAAAAAAAAAAAAJGRpbmYAAAAcZHJlZgAAAAAAAAABAAAADHVybCAAAAABAAAKOXN0YmwAAAnVc3RzZAAAAAAAAAABAAAJxWh2YzEAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAABAAAQAEgAAABIAAAAAAAAAAEMTGF2YyBsaWJ4MjY1AAAAAAAAAAAAAAAAAAAAAAAAAAAY//8AAAlRaHZjQwECIAAAAJAAAAAAAP/wAPz9+voAAA8EoAABABhAAQwB//8CIAAAAwCQAAADAAADAP+VmAmhAAEAKkIBAQIgAAADAJAAAAMAAAMA/6AICETZZWaryuahIkEggAAAAwCAAAAMBKIAAQAGRAHBcakSJwABCNZOAQX//////////9Esot4JtRdH27tVpP5/wvxOeDI2NSAoYnVpbGQgMjE1KSAtIDQuMSsxLTFkMTE3YmU6W01hYyBPUyBYXVtjbGFuZyAxNi4wLjBdWzY0IGJpdF0gMTBiaXQgLSBILjI2NS9IRVZDIGNvZGVjIC0gQ29weXJpZ2h0IDIwMTMtMjAxOCAoYykgTXVsdGljb3Jld2FyZSwgSW5jIC0gaHR0cDovL3gyNjUub3JnIC0gb3B0aW9uczogY3B1aWQ9MTA0OTA3MSBmcmFtZS10aHJlYWRzPTEgbm8td3BwIG5vLXBtb2RlIG5vLXBtZSBuby1wc25yIG5vLXNzaW0gbG9nLWxldmVsPTAgYml0ZGVwdGg9MTAgaW5wdXQtY3NwPTEgZnBzPTI0LzEgaW5wdXQtcmVzPTI1NngxNiBpbnRlcmxhY2U9MCB0b3RhbC1mcmFtZXM9MCBsZXZlbC1pZGM9MCBoaWdoLXRpZXI9MSB1aGQtYmQ9MCByZWY9MyBuby1hbGxvdy1ub24tY29uZm9ybWFuY2Ugbm8tcmVwZWF0LWhlYWRlcnMgYW5uZXhiIG5vLWF1ZCBuby1lb2Igbm8tZW9zIG5vLWhyZCBpbmZvIGhhc2g9MCB0ZW1wb3JhbC1sYXllcnM9MCBvcGVuLWdvcCBtaW4ta2V5aW50PTI0IGtleWludD0yNTAgZ29wLWxvb2thaGVhZD0wIGJmcmFtZXM9NCBiLWFkYXB0PTIgYi1weXJhbWlkIGJmcmFtZS1iaWFzPTAgcmMtbG9va2FoZWFkPTIwIGxvb2thaGVhZC1zbGljZXM9MCBzY2VuZWN1dD00MCBuby1oaXN0LXNjZW5lY3V0IHJhZGw9MCBuby1zcGxpY2Ugbm8taW50cmEtcmVmcmVzaCBjdHU9MTYgbWluLWN1LXNpemU9OCBuby1yZWN0IG5vLWFtcCBtYXgtdHUtc2l6ZT0xNiB0dS1pbnRlci1kZXB0aD0xIHR1LWludHJhLWRlcHRoPTEgbGltaXQtdHU9MCByZG9xLWxldmVsPTAgZHluYW1pYy1yZD0wLjAwIG5vLXNzaW0tcmQgc2lnbmhpZGUgbm8tdHNraXAgbnItaW50cmE9MCBuci1pbnRlcj0wIG5vLWNvbnN0cmFpbmVkLWludHJhIHN0cm9uZy1pbnRyYS1zbW9vdGhpbmcgbWF4LW1lcmdlPTMgbGltaXQtcmVmcz0xIG5vLWxpbWl0LW1vZGVzIG1lPTEgc3VibWU9MiBtZXJhbmdlPTU3IHRlbXBvcmFsLW12cCBuby1mcmFtZS1kdXAgbm8taG1lIHdlaWdodHAgbm8td2VpZ2h0YiBuby1hbmFseXplLXNyYy1waWNzIGRlYmxvY2s9MDowIHNhbyBuby1zYW8tbm9uLWRlYmxvY2sgcmQ9MyBzZWxlY3RpdmUtc2FvPTQgZWFybHktc2tpcCByc2tpcCBuby1mYXN0LWludHJhIG5vLXRza2lwLWZhc3Qgbm8tY3UtbG9zc2xlc3MgYi1pbnRyYSBuby1zcGxpdHJkLXNraXAgcmRwZW5hbHR5PTAgcHN5LXJkPTIuMDAgcHN5LXJkb3E9MC4wMCBuby1yZC1yZWZpbmUgbG9zc2xlc3MgY2JxcG9mZnM9MCBjcnFwb2Zmcz0wIHJjPWNxcCBxcD00IGlwcmF0aW89MS40MCBwYnJhdGlvPTEuMzAgYXEtbW9kZT0wIGFxLXN0cmVuZ3RoPTAuMDAgbm8tY3V0cmVlIHpvbmUtY291bnQ9MCBuby1zdHJpY3QtY2JyIHFnLXNpemU9MTYgbm8tcmMtZ3JhaW4gcXBtYXg9NjkgcXBtaW49MCBuby1jb25zdC12YnYgc2FyPTAgb3ZlcnNjYW49MCB2aWRlb2Zvcm1hdD01IHJhbmdlPTAgY29sb3JwcmltPTkgdHJhbnNmZXI9MTggY29sb3JtYXRyaXg9OSBjaHJvbWFsb2M9MCBkaXNwbGF5LXdpbmRvdz0wIGNsbD0wLDAgbWluLWx1bWE9MCBtYXgtbHVtYT0xMDIzIGxvZzItbWF4LXBvYy1sc2I9OCB2dWktdGltaW5nLWluZm8gdnVpLWhyZC1pbmZvIHNsaWNlcz0xIG5vLW9wdC1xcC1wcHMgbm8tb3B0LXJlZi1saXN0LWxlbmd0aC1wcHMgbm8tbXVsdGktcGFzcy1vcHQtcnBzIHNjZW5lY3V0LWJpYXM9MC4wNSBuby1vcHQtY3UtZGVsdGEtcXAgbm8tYXEtbW90aW9uIG5vLWhkcjEwIG5vLWhkcjEwLW9wdCBuby1kaGRyMTAtb3B0IG5vLWlkci1yZWNvdmVyeS1zZWkgYW5hbHlzaXMtcmV1c2UtbGV2ZWw9MCBhbmFseXNpcy1zYXZlLXJldXNlLWxldmVsPTAgYW5hbHlzaXMtbG9hZC1yZXVzZS1sZXZlbD0wIHNjYWxlLWZhY3Rvcj0wIHJlZmluZS1pbnRyYT0wIHJlZmluZS1pbnRlcj0wIHJlZmluZS1tdj0xIHJlZmluZS1jdHUtZGlzdG9ydGlvbj0wIG5vLWxpbWl0LXNhbyBjdHUtaW5mbz0wIG5vLWxvd3Bhc3MtZGN0IHJlZmluZS1hbmFseXNpcy10eXBlPTAgY29weS1waWM9MSBtYXgtYXVzaXplLWZhY3Rvcj0xLjAgbm8tZHluYW1pYy1yZWZpbmUgbm8tc2luZ2xlLXNlaSBuby1oZXZjLWFxIG5vLXN2dCBuby1maWVsZCBxcC1hZGFwdGF0aW9uLXJhbmdlPTEuMDAgc2NlbmVjdXQtYXdhcmUtcXA9MGNvbmZvcm1hbmNlLXdpbmRvdy1vZmZzZXRzIHJpZ2h0PTAgYm90dG9tPTAgZGVjb2Rlci1tYXgtcmF0ZT0wIG5vLXZidi1saXZlLW11bHRpLXBhc3Mgbm8tbWNzdGYgbm8tc2JyYyBuby1mcmFtZS1yY4AAAAAKZmllbAEAAAAAFGJ0cnQAAAAAAAKawAAAAAAAAAAYc3R0cwAAAAAAAAABAAAAAQAAAgAAAAAcc3RzYwAAAAAAAAABAAAAAQAAAAEAAAABAAAAFHN0c3oAAAAAAAADeQAAAAEAAAAUc3RjbwAAAAAAAAABAAAMMwAAAD11ZHRhAAAANW1ldGEAAAAAAAAAIWhkbHIAAAAAAAAAAG1kaXJhcHBsAAAAAAAAAAAAAAAACGlsc3QAAAAIZnJlZQAAA4FtZGF0AAADdSgBrwW4JLn/wM3///f3zv40v1venv1e3cFdFP1e3dn+I913fdn+I93Z/iPeC3BgDstP40B7A56457fWY2OAAFq8qo07qz37r35wAAG/xGsG3hr0p+0rF5edc3A0AAAyfxAvTkkJfLZeqgAESL4RRmfjtwetxEYbQAA2fdLyCLQORF2QzQAEax5bNuuHP2WP3xarhoAAABHwHanxYfRjppjRIAIYiS8gmfXYnnYokgAAAwIA3HYTJLzCg3CeIABLnxMkux6BZSxZqX/DwAAAcG+SWLbaG4MW4CwAFNXMPem+T8PM8Ps4AABYw7H5d5bS5YS46AAV3HmmwwTbm8nnCwPYgAACXZNOmnGJPth/suQAqKcGBPznI+yg+1gAAAdN+IMyG5yOFmN7oAIh2nfWRCtp93qALsdgAAGJhoA2f/tgStAQmgB9QakmIyBwA5QBCUAACuke8VSQ8FKclJhABCA8U8mEuAihAiy0CAAAB7xy1138DznujnEQAz5wzkt1/VuOpuSUAABUFGOaheZUkN8jxQAjGeKqP8ifkgHkpwIAAAMAjYfzuca69/b5/P0AQxEDoAq2OPGuPH0AAAipI2jI6aYtU8tJIAQkLUTQ9Pms9atBwdAAAChQbOTcgmndUXcdQBLskMmhI+NcqlcwYAACqn/3twOYu/XO+dABWdaeTLqAFAT1ArlwAAANAa2zho5IhBOg8yAG8zvYpN/xUBq0CFwAATxHmJz1l8TLAS+IAT2U9zB5P6MK+MNUxAAACImYPDW+dMF2cFHwBJeiuAR/iU+bk+hAAAC7NL7RVyX+c1+a8ADf4qfmi4nhcxBdLwYAAAciky27QsLaaJaQaAP51QnXOSfYrjYsgAAAyfxHJTxYJr/ZregA5soRcrqyOHjeHqgsAAAIKuVMH+WUaAtZ97AEh9rzZl7l9uo9u+AAANTS15Gt2KnbqnTAAQVdLgQd0pVJbVLZqgAADTD+aY9KOCSpCRhACAtVupujRLZmbZuQAAG6Za+C+MhOHyODSAHtI7xBuq8jVWjWUvQAABhZPHisXx/aZXZ4IA3G6CgNfpvu0ru44AADGC0+1yOKBnjBliADmS9MNSZ0Nr09sRhoAAAvtfx2Fq3eKCqJyYAasOOPdTRJA/LBBIAABkgAI9ronebteasAB22L1/dO1Hv1XwEWyw=='];
+  // what the engine shows for each HLG level, read back from the ramp → for each level the page sees, Apple's SDR level
+  static hlgLutFrom(obs) {
+    const T = Component.HLG_SDR, n = T.length - 1, lut = new Float32Array(256); let j = 0;
+    for (let o = 0; o < 256; o++) { const t = o / 255; while (j < 254 && obs[j + 1] < t) j++; const a = obs[j], b = obs[j + 1], code = Math.max(0, Math.min(1, (b > a ? j + Math.max(0, Math.min(1, (t - a) / (b - a))) : j) / 255)), x = code * n, i = Math.min(n - 1, Math.floor(x)); lut[o] = T[i] + (T[i + 1] - T[i]) * (x - i); }
+    return lut;
+  }
+  // the table as bytes, with the clip's Exposure (k: hundredths of a stop) as a gain after it
+  hlgBytes(k) {
+    const m = this.hlgB || (this.hlgB = {}); if (m[k]) return m[k]; const L = this.hlgLut, G = k ? this.evGainLut(k / 100) : null, a = new Uint8Array(256);
+    for (let v = 0; v < 256; v++) { const y = Math.round(Math.max(0, Math.min(1, L[v])) * 255); a[v] = G ? G[y] : y; }
+    return (m[k] = a);
+  }
+  async calibrateHlg() {
+    const [mime, probe, b64] = Component.RAMP_HLG, v = document.createElement('video'); let url = null;
+    if (!v.canPlayType(probe)) return;
+    try {
+      const bin = atob(b64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+      url = URL.createObjectURL(new Blob([u8], {type:mime})); v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = url;
+      await new Promise((res, rej) => { const to = setTimeout(() => rej('timeout'), 4000); v.onloadeddata = () => { clearTimeout(to); res(); }; v.onerror = () => { clearTimeout(to); rej('error'); }; });
+      await this.painted(v);
+      const c = document.createElement('canvas'); c.width = 256; c.height = 16; const x = c.getContext('2d', {willReadFrequently:true}); x.drawImage(v, 0, 0, 256, 16);
+      const D = x.getImageData(0, 8, 256, 1).data, obs = [];
+      for (let i = 0; i < 256; i++) obs.push((D[i * 4] + D[i * 4 + 1] + D[i * 4 + 2]) / 765);
+      for (let i = 1; i < 256; i++) if (obs[i] < obs[i - 1]) obs[i] = obs[i - 1];
+      if (obs[255] - obs[0] < 0.5) return;
+      this.hlgLut = Component.hlgLutFrom(obs); this.hlgB = null;
+      const tv = Array.from(this.hlgLut, y => y.toFixed(4)).join(' ');
+      document.querySelectorAll('#lumina-hlg feFuncR, #lumina-hlg feFuncG, #lumina-hlg feFuncB').forEach(f => f.setAttribute('tableValues', tv));
+      document.querySelectorAll('#lumina-pv-filters filter[data-ev]').forEach(f => f.remove());
+      document.documentElement.dataset.luminaHlg = JSON.stringify({at:[0, 32, 64, 128, 192, 255].map(i => Math.round(obs[i] * 255))});
+      this.setState(s => ({tick:(s.tick || 0) + 1}));
+    } catch (e) {} finally { if (url) URL.revokeObjectURL(url); v.removeAttribute('src'); }
+  }
   async calibrate() {
     for (const k of ['h264', 'vp9']) {
       const [mime, probe, b64] = Component.RAMP[k], v = document.createElement('video'); let url = null;
