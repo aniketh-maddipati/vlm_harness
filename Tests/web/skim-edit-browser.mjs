@@ -131,6 +131,7 @@ const undo = async p => { await p.keyboard.press('Meta+z'); await p.waitForTimeo
   const F = await p.evaluate(() => window.luminaSkimDebug('facts')), R = {}; R[F[0].id] = Array.from({length:500}, (_, i) => [i * 0.25, i * 0.25 + 0.2, 'keep']);
   await p.evaluate(R => window.luminaSkimDebug('rangesSet', R), R);
   await p.keyboard.press('Meta+3'); await p.waitForTimeout(900); await p.keyboard.press('v'); await p.waitForTimeout(500);
+  await p.keyboard.press('0'); await p.waitForTimeout(200);   // 500 short shots open with room to hold one; the whole film on the band is the heavy case
   const B = await band(p); ok(B.S.length === 500, '500 shots on the variant (' + B.S.length + ')');
   const last = B.S[B.S.length - 1], x0 = at(B, last.at + last.len) - 1;
   await p.evaluate(() => { window.__gaps = []; let t = performance.now(); const f = n => { window.__gaps.push(n - t); t = n; if (window.__gaps.length < 400) requestAnimationFrame(f); }; requestAnimationFrame(f); });
