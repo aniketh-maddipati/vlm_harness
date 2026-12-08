@@ -396,6 +396,16 @@ Evidence: `~/LuminaEvidence/outline-acc/edgetam-swift/` (`runs/`, `export.json`,
   forward; the follow before 0.692 and 0.706.
 - **The owner's clips, by eye** (two 4K fixture clips, 300 frames each, sheets in `owner-clips/`): a bird held by
   both, with gaps in the follow before; a truck held through its turn by EdgeTAM and dropped at frame 171 before.
+- **Which tracker followed is shown** (2026-12-08). `skimTrackPoll` answers `engine` ("vision", "edgetam",
+  "edgetam, then vision") and `engineMs` (mean ms a model frame); the Viewer's Picture card says "followed by ·
+  EdgeTAM · 42 ms a frame", or "Vision's tracker". Tests: `skim-track-browser` (the row from the poll),
+  `SkimEdgeTAMTests` (through the bridge: `edgetam` with its ms when the models are there, `vision` without).
+- **The start the app really has** (2026-12-08, from the evidence above, nothing new run). The 0.770 row started from
+  the prompted segmenter on the **label's own box** (`prompts.json` holds boxes, no clicks). In the app a pick is a
+  click, and on DAVIS first frames (`~/LuminaEvidence/outline-acc/prompts-f0.txt`): one click 0.794, the click then
+  its own box + the click 0.798, a drawn box + a click 0.842. So "start from the pick's box + click" is worth +0.004
+  on the frame for a click pick; the +0.048 needs a box drawn by hand, a gesture the app does not have. From Vision's
+  one-click mask the lab's EdgeTAM follows at 0.754, which is nearer the app's real number than 0.770.
 - **Not built, not measured:** a correction click on a later frame; several things at once (one bank each; the
   encoder's 13 ms is shared); the Neural Engine (79 ms a frame, a third of the memory); the sure / shaky / lost words
   from the decoder's own figures are not calibrated (sure 93 % of frames at IoU 0.81, shaky 0.42, lost 0.47);
