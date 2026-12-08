@@ -30,7 +30,8 @@ const looks = () => p.evaluate(() => { const k = Object.keys(localStorage).find(
 const evs = async () => Object.entries(await looks()).filter(([k, v]) => k[0] !== '@' && v && v.ev != null).map(([, v]) => v.ev);
 const kept = () => p.evaluate(() => { try { return JSON.parse(localStorage.getItem('lumina-skim:presets') || '[]'); } catch (x) { return null; } });
 const chips = () => p.$$eval(I + '[data-lumina="look-presets"] [data-ps]', E => E.map(e => ({t:e.innerText.trim(), on:e.getAttribute('aria-pressed'), h:Math.round(e.getBoundingClientRect().height), tip:e.title})));
-const setEv = async v => { await p.click(I + '[data-slider="ev"] [data-lumina="slider-value"]'); await wait(250); await p.keyboard.press('Meta+a'); await p.keyboard.type(String(v)); await p.keyboard.press('Enter'); await wait(400); };
+// the pointer off the panel first: a row it rests on is 10 px taller, and the rows under it move back as it leaves
+const setEv = async v => { await p.mouse.move(400, 300); await wait(250); await p.click(I + '[data-slider="ev"] [data-lumina="slider-value"]'); await wait(250); await p.keyboard.press('Meta+a'); await p.keyboard.type(String(v)); await p.keyboard.press('Enter'); await wait(400); };
 const undoN = () => p.evaluate(() => (window.luminaSkimDebug('track') || {}).undo);
 
 await viewer();
@@ -44,7 +45,8 @@ ok(/Save as a preset/.test(await p.$eval(I + '[data-lumina="look-preset-save"]',
   ok(s1.h === 44 && (await over()) <= Math.max(0, o0), 'under the pointer it is 44 px tall, and nothing scrolls');
   await p.hover(I + '[data-slider="con"]'); await wait(250); await p.screenshot({path:path.join(OUT, 'hover-row.png')}); const r1 = await box('[data-slider="con"]'), s2 = await box('[data-lumina="look-preset-save"]');
   ok(r1.h === r0.h + 10 && s2.h === 34 && (await over()) <= Math.max(0, o0), 'a slider row under the pointer is 10 px taller (' + r0.h + ' → ' + r1.h + '), the rest give way, nothing scrolls');
-  ok(r0.h >= 30 && o0 <= 0, 'the rows fill the panel: ' + r0.h + ' px each at 1440 × 900, all on one screen');
+  // 366: the sound dock runs the window's width under the panel here and takes 108 px of its room (owner, 2026-12-08: "Keep it, 25 px rows"; 35 px before)
+  ok(r0.h >= 24 && r0.h <= 30 && o0 <= 0, 'the rows fill the panel beside the full-width sound dock: ' + r0.h + ' px each at 1440 × 900, all on one screen');
   await p.mouse.move(400, 300); await wait(200); }
 await p.click(I + '[data-lumina="look-preset-save"]'); await wait(300);
 ok((await kept()).length === 0, 'nothing set on the clip yet: nothing saved');
