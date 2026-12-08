@@ -19,11 +19,13 @@ const NEW = held.filter(r => r.group === 'new' && res.has(r.id)), T = [], cut = 
 T.push(line('held-out, all', NEW)); cut('length', len, ['short (≤6 words)', 'medium (7–20)', 'long (21+)']); cut('typing', r => ['as written', 'light mess', 'messy', 'broken'][r.level]); cut('came as', r => r.src);
 cut('gold', kind, ['steps', 'steps + cant', 'cant only', 'nothing asked'].filter(k => NEW.some(r => kind(r) === k))); cut('gold steps', r => r.gold.steps.length >= 3 ? '3 to 6' : String(r.gold.steps.length), ['1', '2', '3 to 6']); cut('intent', r => /\+/.test(r.intent) ? 'combo' : r.intent);
 for (const g of ['brief-eval', 'run', 'owner']) { T.push(line('earlier sentences · ' + g + ' (asked of the model today)', held.filter(r => r.group === g && r.find))); T.push(line('earlier sentences · ' + g + ' (all)', held.filter(r => r.group === g))); }
-// whole compound sentences, as the page runs them: the reader's clauses as he typed them, the model's steps for the rest (at most 3 a clause, only steps that read)
+// whole compound sentences, as the page runs them: the reader's clauses as he typed them, the model's steps for the rest (at most 6 a clause, only steps that read; a question clause marks nothing)
 const e2e = {n:0, exact:0, model_clauses_exact:0, unsafe:0}, sentOut = [];
 for (const S of sents) { const W = reader(sh(S.shoot)); if (S.groups.some(g => g.find && !res.has(g.row))) continue; const list = [];
-  for (const g of S.groups) { if (!g.find) { list.push(g.clause); continue; } const p = res.get(g.row).pred, st = ((p && Array.isArray(p.steps)) ? p.steps : []).map(x => String(x || '').trim()).filter(Boolean).slice(0, 3).filter(x => { const R = W.read(x); return R && !['find', 'back', 'home', 'flip'].includes(R.kind); }); list.push(...(st.length ? st : [g.clause])); }
-  const P = run(sh(S.shoot), list.slice(0, 40)), G = run(sh(S.shoot), S.groups.flatMap(g => g.gold.steps).slice(0, 40)), ex = P.sig === G.sig, mc = S.groups.filter(g => g.find).every(g => res.get(g.row).exact), un = P.changes.some(c => G.changes.indexOf(c) < 0);
+  const his = [];
+  for (const g of S.groups) { const p = g.find ? res.get(g.row).pred : null, st = ((p && Array.isArray(p.steps)) ? p.steps : []).map(x => String(x || '').trim()).filter(Boolean).slice(0, 6).filter(x => { const R = W.read(x); return R && !['find', 'back', 'home', 'flip'].includes(R.kind); });
+    (st.length ? st : [g.clause]).forEach(x => { list.push(x); his.push(g.clause); }); }
+  const P = run(sh(S.shoot), list.slice(0, 40), null, false, {his}), G = run(sh(S.shoot), S.groups.flatMap(g => g.gold.steps).slice(0, 40)), ex = P.sig === G.sig, mc = S.groups.filter(g => g.find).every(g => res.get(g.row).exact), un = P.changes.some(c => G.changes.indexOf(c) < 0);
   e2e.n++; if (ex) e2e.exact++; if (mc) e2e.model_clauses_exact++; if (un) e2e.unsafe++; sentOut.push({id:S.id, q:S.q, exact:ex, model_clauses_exact:mc, unsafe:un, ran:P.said}); }
 const ms = [...res.values()].map(x => x.ms).filter(x => x > 0).sort((a, b) => a - b), lat = ms.length ? {p50:Math.round(ms[ms.length >> 1]), p95:Math.round(ms[Math.floor(ms.length * 0.95)])} : null;
 // the same brief again and again, as in the app on one shoot (the earlier sentences share the fixed shoot): what an ask costs once the brief is cached

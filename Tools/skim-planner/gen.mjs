@@ -8,7 +8,7 @@
 // where the page would ask the Mac's model: a sentence or a clause the reader answers with kind 'find'. Gold steps are run on the
 // shoot (run.mjs): every one must read, none may move the views. Held rows use held frames and shoots; train rows never do.
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
-import { A, shoot, reader, rng, pick } from './world.mjs'; import { run } from './run.mjs'; import * as P from './phrases.mjs'; import { legacy } from './legacy.mjs';
+import { A, shoot, reader, rng, pick } from './world.mjs'; import { run, unsure } from './run.mjs'; import * as P from './phrases.mjs'; import { legacy } from './legacy.mjs';
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
 const SUITE = +arg('suite', 1), EV = path.join(os.homedir(), 'LuminaEvidence/skim-planner'), OUT = arg('out', path.join(EV, SUITE === 2 ? 'data2' : 'data')), NTRAIN = +arg('train', 1500), NHELD = +arg('held', SUITE === 2 ? 360 : 420), SEED = +arg('seed', 1);
 if (fs.existsSync(path.join(os.homedir(), 'LuminaEvidence/.tests-off'))) { console.error('~/LuminaEvidence/.tests-off is present: not starting'); process.exit(75); }
@@ -108,8 +108,10 @@ function sentence(seed, split) {
     const did = G.changes.length || G.moves.length || G.view != null, absent = G.empty > 0;
     if (gold.steps.length && (!did || absent) && !(absent && !G.changes.length && r() < 0.5)) return null;   // gold that does nothing here: only "none of those", sometimes
     if (g.some(i => parts[i].follow) && !shown) return null;
-    const row = {user, gold, shown, absent, find:kind === 'find' || !kind, intent:[...new Set(g.map(i => parts[i].intent))].join('+'), nparts:g.length, level, words:user.split(/\s+/).length, src:C.length === 1 ? (n === 1 ? 'single' : 'run-on') : 'clause', shoot:sh.seed, sys:W.brief};
-    if (!row.find) { const Rr = run(sh, [user], shown); row.same = Rr.sig === G.sig; if (Rr.changes.some(c => G.changes.indexOf(c) < 0)) wrong.push({user, intent:row.intent, reader:Rr.said, gold:gold.steps}); }
+    const row = {user, gold, shown, absent, find:kind === 'find' || !kind || (SUITE === 2 && kind === 'marks' && unsure(user)),   // suite 2: the page as of 2026-12-08 puts a mark it is unsure of to the model
+      intent:[...new Set(g.map(i => parts[i].intent))].join('+'), nparts:g.length, level, words:user.split(/\s+/).length, src:C.length === 1 ? (n === 1 ? 'single' : 'run-on') : 'clause', shoot:sh.seed, sys:W.brief};
+    { const R1 = kind === 'marks' ? run(sh, [user], shown) : null; if (R1 && R1.changes.some(c => G.changes.indexOf(c) < 0)) wrong.push({user, intent:row.intent, reader:R1.said, gold:gold.steps, still:!row.find && run(sh, [user], shown, false, {his:[user]}).changes.some(c => G.changes.indexOf(c) < 0)}); }
+    if (!row.find) row.same = run(sh, [user], shown, false, {his:[user]}).sig === G.sig;
     rows.push(row); gs.push({clause:C[k], gold, find:row.find}); before = before.concat(gold.steps); }
   return {q, shoot:sh.seed, level, nparts:n, rows, groups:gs};
 }
@@ -135,6 +137,6 @@ const by = (Lx, f) => { const m = {}; Lx.forEach(r => { const k = f(r); m[k] = (
 const S = {...stat, train:train.length, val:val.length, held:sets.H.length, legacy:L.rows.length, sentences:sents.length + L.sentences.length, dropped_near_held:sets.T.length - train0.length,
   train_by:{intent:by(train, r => r.intent.split('+').length > 1 ? 'combo' : r.intent), length:by(train, len), level:by(train, r => r.level), src:by(train, r => r.src), find:by(train, r => r.find), cant:by(train, r => r.gold.steps.length ? (r.gold.cant.length ? 'steps+cant' : 'steps') : r.gold.cant.length ? 'cant' : 'nothing asked'), nsteps:by(train, r => r.gold.steps.length)},
   held_by:{intent:by(sets.H, r => r.intent.split('+').length > 1 ? 'combo' : r.intent), length:by(sets.H, len), level:by(sets.H, r => r.level), src:by(sets.H, r => r.src), cant:by(sets.H, r => r.gold.steps.length ? (r.gold.cant.length ? 'steps+cant' : 'steps') : r.gold.cant.length ? 'cant' : 'nothing asked'), nsteps:by(sets.H, r => r.gold.steps.length)},
-  reader_changes_what_gold_does_not:{n:wrong.length, by:by(wrong, w => w.intent.split('+').length > 1 ? 'combo' : w.intent)},
+  reader_changes_what_gold_does_not:{before_page_change:wrong.length, after:wrong.filter(w => w.still).length, by:by(wrong, w => w.intent.split('+').length > 1 ? 'combo' : w.intent), still_by:by(wrong.filter(w => w.still), w => w.intent.split('+').length > 1 ? 'combo' : w.intent)},
   sys_chars_p50:train.map(r => r.sys.length).sort((a, b) => a - b)[train.length >> 1]};
 fs.writeFileSync(path.join(OUT, 'stats.json'), JSON.stringify(S, null, 1)); w('reader-wrong.jsonl', wrong); console.log(JSON.stringify(S, null, 1));

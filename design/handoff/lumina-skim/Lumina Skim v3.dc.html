@@ -6382,6 +6382,9 @@ class Component extends DCLogic {
     if (this.askPlan(q, R, E)) return;
     if (R.ch) { const need = this.askNeed(R.ch, E); if (need.length) return this.askMeasure(need, q); }   // a measured part ("the sharp parts") asked of clips not measured along yet: measure those, then this again
     this.askHAdd(q); this.kbAt = Date.now();
+    if (R.kind === 'marks' && Component.askUnsure(q)) {   // a question, a "don't", a change of mind, a doubt: not marked from the reader's reading alone
+      const f = this.askModelFn(), held = () => Component.askHolds(q) ? this.askEnd(q, {note:'nothing changed', why:Component.askIsQ(q) ? 'a question: nothing is marked from it' : 'you said not to change anything'}) : this.askMarks(q, R);
+      return f ? this.askThink(q, R, f, held) : held(); }
     if (R.kind === 'marks') return this.askMarks(q, R);
     if (R.kind === 'view') return this.askShow(q, R);
     if (R.kind === 'find') { const f = this.askModelFn(); return f ? this.askThink(q, R, f) : this.askFind(q, R); }
@@ -6396,15 +6399,28 @@ class Component extends DCLogic {
   // the moment search. No model, no answer in 8 s, or no step that reads: the moment search on the words left over, as before. The steps are
   // shown under his words afterwards (the reasoning line); they are never offered while he types.
   askModelFn() { const v = typeof window !== 'undefined' && window.lumina && window.lumina.video; return v && typeof v.askModel === 'function' ? v.askModel : null; }
-  askThink(q, R, f) {
-    const E = this.askEnv(), tok = this._askT = {asks:/\?\s*$/.test(q) || /^\s*(?:which|what|where|who|how|is|are|was|were|do|does|did|can|could|should|would|any)\b/i.test(q)}; let sys = ''; try { sys = E.A.brief(E.items, E.ctx, E.read); } catch (e) {}
-    if (!sys) { this._askT = null; return this.askFind(q, R); }
+  // What the reader does not hear (2026-12-08; measured on made-up asks, Tools/skim-planner: "dont delete anything, i just want to look at my
+  // picks" was read as a cut, "what can i save from day one" as a keep). A question is answered and marks nothing; a favour ("could you bin …")
+  // is an order; "don't <mark>" and "hands off" hold the marks. A change of mind, a doubt or an "if" is the model's to read where there is one.
+  static ASK_Q = /\?\s*$|^\s*(?:which|what|where|who|how|is|are|was|were|do|does|did|can|could|should|would|any)\b/i;
+  static ASK_FAVOUR = /^\s*(?:(?:can|could|will)\s+(?:you|u|we)\b|would you (?:mind|please|kindly)\b|any chance you could\b)/i;   // "would you chuck them?" asks what it thinks
+  static ASK_NOT = /\b(?:don'?t|do not)\s+(?:\w+\s+)?(?:delete|bin|cut|trash|remove|mark|touch|change|lose|chuck|keep|save|kill|dump|decide|do)\b|\b(?:hands off|no (?:changes|marking|marks|verdicts)|not deciding|nothing gets|hold fire|leave everything)\b/i;
+  static ASK_TURN = /\b(?:actually|no wait|wait,|scratch that|on second thought|i mean|instead|er no|make that|not sure|wondering|thinking (?:about|of)|haven'?t decided|dunno|torn on|on the fence|back and forth|if (?:any|some|there)|should any|supposing)\b/i;
+  static ASK_NOCUT = /\b(?:don'?t|do not)\s+(?:\w+\s+)?(?:delete|bin|cut|trash|remove|lose|chuck|kill|dump)\b|\bnothing gets (?:binned|cut|deleted)\b/i;   // whoever reads it, this sentence cuts nothing
+  static askCuts(R) { return !!(R && R.plan && (R.plan.ops || []).some(o => o.op === 'markAs' && o.v === 'cut')); }
+  static askIsQ(q) { return Component.ASK_Q.test(q) && !Component.ASK_FAVOUR.test(q); }
+  static askHolds(q) { return Component.askIsQ(q) || Component.ASK_NOT.test(q); }
+  static askUnsure(q) { return Component.askHolds(q) || Component.ASK_TURN.test(q); }
+  askThink(q, R, f, back) {
+    const E = this.askEnv(), tok = this._askT = {asks:Component.askIsQ(q), noCut:Component.ASK_NOCUT.test(q)}; let sys = ''; try { sys = E.A.brief(E.items, E.ctx, E.read); } catch (e) {}
+    if (!sys) { this._askT = null; return back ? back() : this.askFind(q, R); }
     this.setState(s => s.ask ? {ask:{...s.ask, why:'thinking…'}} : null);
     const list = x => (Array.isArray(x) ? x : []).map(s => String(s == null ? '' : s).trim()).filter(Boolean);
     const cap = new Promise(res => setTimeout(() => res(null), Component.ASK_THINK_MS));
     Promise.race([Promise.resolve().then(() => f({system:sys, user:q.slice(0, 400)})).catch(() => null), cap]).then(r => {
       if (this._askT !== tok) return; this._askT = null;
       const steps = list(r && r.steps).slice(0, 6), cant = list(r && r.cant).slice(0, 4);
+      if (!steps.length && back) return back();
       if (!steps.length) return this.askFind(q, cant.length ? {...R, words:cant.join(' ').split(/\s+/).filter(Boolean).slice(0, 8), why:'the Mac’s model could not put it in steps'} : R);
       this.askRun(q, steps, cant, 0, [], tok);
     });
@@ -6423,25 +6439,25 @@ class Component extends DCLogic {
     if (!multi && !N[R.kind]) return false;
     if (!multi) { S = [q]; reads.length = 0; reads.push(R); }
     this.askHAdd(q); this.kbAt = Date.now();
-    const tok = this._askT = this._run = {asks:false, run:true, ok:0, skip:0}, f = this.askModelFn(), un = S.map((x, k) => !reads[k] || reads[k].kind === 'find' ? k : -1).filter(k => k >= 0);
+    const tok = this._askT = this._run = {asks:false, run:true, ok:0, skip:0}, f = this.askModelFn(), un = S.map((x, k) => !reads[k] || reads[k].kind === 'find' || (reads[k].kind === 'marks' && Component.askUnsure(x)) ? k : -1).filter(k => k >= 0);
     if (!un.length || !f || !multi) { this.askRunStart(q, S, tok); return true; }
     // steps the reader can't read: each to the Mac's model, which answers in the reader's words; a step it can't put in them stays as he wrote it, and is said
     let sys = ''; try { sys = E.A.brief(E.items, E.ctx, E.read); } catch (e) {} if (!sys) { this.askRunStart(q, S, tok); return true; }
     this.setState(s => s.ask ? {ask:{...s.ask, why:'thinking…'}} : null);
-    const list = x => (Array.isArray(x) ? x : []).map(v => String(v == null ? '' : v).trim()).filter(Boolean), got = {};
-    const one = k => Promise.race([Promise.resolve().then(() => f({system:sys, user:S[k].slice(0, 400)})).catch(() => null), new Promise(res => setTimeout(() => res(null), Component.ASK_THINK_MS))]).then(r => { const st = list(r && r.steps).slice(0, 3).filter(x => { const X = rd(x); return X && X.kind !== 'find' && X.kind !== 'back' && X.kind !== 'home' && X.kind !== 'flip'; }); if (st.length) got[k] = st; });
+    const list = x => (Array.isArray(x) ? x : []).map(v => String(v == null ? '' : v).trim()).filter(Boolean), got = {}, cants = tok.cant = [];
+    const one = k => Promise.race([Promise.resolve().then(() => f({system:sys, user:S[k].slice(0, 400)})).catch(() => null), new Promise(res => setTimeout(() => res(null), Component.ASK_THINK_MS))]).then(r => { const st = list(r && r.steps).slice(0, 6).filter(x => { const X = rd(x); return X && X.kind !== 'find' && X.kind !== 'back' && X.kind !== 'home' && X.kind !== 'flip'; }); if (st.length) got[k] = st; list(r && r.cant).slice(0, 4).forEach(c => { if (cants.indexOf(c) < 0 && cants.length < 6) cants.push(c); }); });
     un.reduce((pr, k) => pr.then(() => one(k)), Promise.resolve()).then(() => { if (this._run !== tok) return; tok.model = Object.keys(got).length > 0; this.askRunStart(q, S.flatMap((x, k) => got[k] || [x]), tok, S.flatMap((x, k) => got[k] ? got[k].map(() => x) : [x])); });
     return true;
   }
   // rows: his own words for each step (a step the model put in the reader's words keeps his words, with the reading beside it)
   askRunStart(q, S, tok, his) {
-    const E = this.askEnv(), steps = [], rows = [];
-    S.forEach((x, k) => { let R = null; try { R = E.read(x); } catch (e) {} steps.push(x); rows.push({s:(his && his[k]) || x, as:his && his[k] && his[k] !== x ? x : '', st:'next', note:''});
+    const E = this.askEnv(), steps = [], rows = [], said = tok.his = [];
+    S.forEach((x, k) => { let R = null; try { R = E.read(x); } catch (e) {} steps.push(x); said.push((his && his[k]) || x); rows.push({s:(his && his[k]) || x, as:his && his[k] && his[k] !== x ? x : '', st:'next', note:''});
       // a window is proposed, never set: after it the run is his until he goes on, said or not
-      if (R && R.kind === 'propose') { let N = null; try { N = k + 1 < S.length ? E.read(S[k + 1]) : null; } catch (e) {} if (!N || N.kind !== 'wait') { steps.push('wait'); rows.push({s:'your pass', as:'', st:'next', note:''}); } } });
+      if (R && R.kind === 'propose') { let N = null; try { N = k + 1 < S.length ? E.read(S[k + 1]) : null; } catch (e) {} if (!N || N.kind !== 'wait') { steps.push('wait'); said.push(''); rows.push({s:'your pass', as:'', st:'next', note:''}); } } });
     tok.run = true; tok.id = Date.now() + ':' + Math.random(); tok.card = steps.length > 1;
     this._askM = null; this._askCont = null; try { if (this.askEl) this.askEl.blur(); } catch (e) {}
-    this.setState({ask:null, run:tok.card ? {id:tok.id, q, rows, wait:false, done:false} : null}, () => this.askRun(q, steps, [], 0, [], tok));
+    this.setState({ask:null, run:tok.card ? {id:tok.id, q, rows, wait:false, done:false} : null}, () => this.askRun(q, steps, tok.cant || [], 0, [], tok));
   }
   runRow(tok, i, patch) { if (!tok.card) return; this.setState(s => s.run && s.run.id === tok.id ? {run:{...s.run, ...(patch.run || {}), rows:s.run.rows.map((r, k) => k === i ? {...r, ...patch, run:undefined} : r)}} : null); }
   // one step, then the next once the page has drawn it: "those" in a step is what the step before it showed
@@ -6460,6 +6476,9 @@ class Component extends DCLogic {
     this.runRow(tok, i, {st:'now'});
     // a step that marks "those" only ever follows a step of this run that showed them: never what was on the grid before the sentence
     if (k === 'marks' && /\b(?:those|them|these|that)\b/i.test(s) && !tok.shown) { ran.push(s + ' (nothing shown to act on)'); return next('skip', 'nothing shown to act on'); }
+    const hw = (tok.run && tok.his && tok.his[i]) || s;   // in a run: the clause this step stands for, in his words
+    if (k === 'marks' && tok.run && (Component.askIsQ(hw) || (hw === s && Component.ASK_NOT.test(s)))) { const w = Component.askIsQ(hw) ? 'a question: nothing is marked from it' : 'you said not to change anything'; ran.push(s + ' (' + w + ')'); return next('skip', w); }
+    if (k === 'marks' && (tok.noCut || (tok.run && Component.ASK_NOCUT.test(hw))) && Component.askCuts(R)) { ran.push(s + ' (you said not to cut)'); return next('skip', 'you said not to cut'); }
     if (k === 'marks' && tok.asks) { ran.push(s + ' (a question: shown, not changed)'); return next('skip', 'a question: shown, not changed'); }   // a question is answered and marks nothing, as the reader's own rule has it
     if (k === 'marks') { ran.push(s); tok.did = true; this.askMarks(s, R); return next(); }
     if (k === 'view') { ran.push(s); tok.shown = tok.did = true; this.askShow(s, R); return next(); }

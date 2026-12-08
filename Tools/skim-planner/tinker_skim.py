@@ -69,7 +69,7 @@ def held_eval(client, ren, name, prompts, workers=32, max_tokens=200):
     with ThreadPoolExecutor(workers) as ex:
         preds = list(ex.map(one, rows))
     out.write_text(''.join(json.dumps(p) + '\n' for p in preds))
-    r = subprocess.run(['node', str(HERE / 'score.mjs'), '--preds', str(out)], capture_output=True, text=True)
+    r = subprocess.run(['node', str(HERE / 'score.mjs'), '--preds', str(out), '--held', str(prompts), '--sentences', str(Path(prompts).parent / 'held-sentences.jsonl')], capture_output=True, text=True)
     if r.returncode:
         sys.exit('score.mjs failed: ' + r.stderr[-400:])
     s = json.loads((EV / 'eval' / f'{name}.score.json').read_text())
