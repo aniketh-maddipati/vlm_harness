@@ -134,6 +134,12 @@ test('the Reel\'s clip keys with a shape: read through the fades and points, str
 
 test('the lane: 88 px, a closer view to 16 ×, the wave read finely enough for it', () => {
   assert.deepEqual([C.SD.h, C.SD.zmax, C.SD.bins, C.SD.wpx, C.SD.fstep], [88, 16, 4800, 16, 0.05]);
+  // 362: the dock is the Viewer grid's own child, full width where the info's panel still fits in the room that leaves it
+  assert.match(src, /<sc-if value="\{\{ sdOn \}\}" hint-placeholder-val="\{\{ false \}\}"><div data-lumina="sound"[^>]*style="grid-column:\{\{ sdCol \}\};grid-row:\{\{ sdRow \}\};align-self:end;min-width:0;position:relative;height:\{\{ sdH \}\}px;/, 'the lane is a child of the Viewer\'s grid');
+  assert.ok(!/it\.sd(On|H|Db|DbC|Say|Tip|Now)\b/.test(src), 'no clip in the row carries the lane');
+  assert.match(src, /this\.sdFoot = 0; const sdV = this\.sdVals\(c\), sr = sdV\.sdOn \? 1 : 0, wide = side && !!sr && this\.gsRoom\(\) - \(Component\.SD\.h \+ 20\) >= Component\.SD\.rail; this\.sdFoot = wide \? Component\.SD\.h \+ 20 : 0;/, 'full width where the dense panel still fits');
+  assert.match(src, /- Component\.GS\.chrome - bar - \(st\.lv >= 2 \? this\.sdFoot \|\| 0 : 0\); \}/, 'what the dock takes goes off the panel\'s room');
+  assert.equal(C.SD.rail, 600);
   assert.match(src, /onPointerDown="\{\{ sdDown \}\}" onPointerMove="\{\{ sdOver \}\}" onPointerLeave="\{\{ sdOut \}\}" onDoubleClick="\{\{ sdDbl \}\}"/);
   assert.ok(!/sound-level|sdLnRef/.test(src), 'the level line is drawn with the wave now');
   assert.match(src, /vh - 424\], under = \[Math\.max\(280, vw - 2 \* padX\), vh - 524\]/, 'the Viewer gives the lane its 44 px');

@@ -95,13 +95,22 @@ ok(R && R.modes === 'Off:true Calm:false Locked:false', 'Off · Calm · Locked, 
 ok(R && /^1\.48 → ~0\.52 % · crop 13 %$/.test(R.say) && /about 0\.52 % with Steady \(Calm\)/.test(R.tip), 'the forecast beside it: ' + (R && R.say));
 ok(R && R.marks != null && R.strip != null && R.marks <= R.strip && R.ol, 'with Steady and the Outlines line the clip\'s mark stays above the strip at 1440 × 900, the ask bar showing (Selected ends at ' + (R && R.marks) + ', the strip starts at ' + (R && R.strip) + ')');
 // the ask line's bar takes 112 px under the Viewer. With it showing the sliders are one line each (name, track, value) and
-// the whole panel is on one screen; with it put away there is room for the two-line rows, and it is on one screen too.
+// the whole panel is on one screen. With it put away the sound dock runs the window's width at the Viewer's foot (362, owner
+// 2026-12-08: "A, full-width dock") and takes 108 px of the panel's height: at 1440 × 900 the sliders stay one line, on one
+// screen; a window tall enough for both (1 008 px and up) has the two-line rows again.
 { const fit = () => p.evaluate(() => { const i = document.querySelector('[data-lumina="info"]'), s = i && i.querySelector('[data-lumina="slider"]'), tr = s && s.children[2], lb = s && s.children[0]; return i ? {over:i.scrollHeight - i.clientHeight, h:i.clientHeight, row:s ? Math.round(s.getBoundingClientRect().height) : 0, oneLine:!!(tr && lb && Math.abs(tr.getBoundingClientRect().top - lb.getBoundingClientRect().top) < 8), track:tr ? Math.round(tr.getBoundingClientRect().width) : 0} : null; });
   const withBar = await fit(); await snap('edit-dense-with-the-ask-bar');
   ok(withBar && withBar.over <= 0 && withBar.row === 30 && withBar.oneLine && withBar.track >= 200, 'the ask bar showing: one-line sliders, the whole panel on one screen at 1440 × 900 (' + JSON.stringify(withBar) + ')');
   const x = await p.$('[data-lumina="ask-hide"]'); if (x) { await x.click(); await wait(500); }
   const F = await fit(), R2 = await row(); console.log('panel: with the ask bar ' + JSON.stringify(withBar) + ' · put away ' + JSON.stringify(F));
-  ok(F && F.over <= 1 && F.row === 42 && !F.oneLine && R2.marks <= R2.strip, 'the ask bar put away: two-line sliders again, still one screen (' + JSON.stringify(F) + ')'); }
+  const dock = () => p.evaluate(() => { const r = s => { const e = document.querySelector(s); return e ? e.getBoundingClientRect() : null; }, d = r('[data-lumina="sound"]'), pic = r('[data-lumina="viewer-preview"]'), i = r('[data-lumina="info"]'); return d && pic && i ? {w:Math.round(d.width), pic:Math.round(pic.width), toInfo:Math.round(d.top - i.bottom), right:Math.round(innerWidth - d.right)} : null; });
+  const D = await dock();
+  ok(D && D.w > D.pic && D.right === 20 && D.toInfo === 20, 'the ask bar put away: the sound dock across the window, 20 under the panel (' + JSON.stringify(D) + ')');
+  ok(F && F.over <= 1 && F.row === 30 && F.oneLine && F.track >= 200 && R2.marks <= R2.strip, 'and the sliders stay one line each beside it, still one screen at 1440 × 900 (' + JSON.stringify(F) + ')');
+  await p.setViewportSize({width:1440, height:1020}); await wait(700);
+  const T2 = await fit(), D2 = await dock(), R3 = await row();
+  ok(T2 && T2.over <= 1 && T2.row === 42 && !T2.oneLine && D2 && D2.w > D2.pic && R3.marks <= R3.strip, 'at 1440 × 1020 there is room for both: two-line sliders again beside the full-width dock, still one screen (' + JSON.stringify(T2) + ')');
+  await p.setViewportSize({width:1440, height:900}); await wait(700); }
 await snap('edit-forecast');
 
 // 4. Calm: the picture is drawn through the plan's warp
