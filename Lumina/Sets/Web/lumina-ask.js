@@ -521,7 +521,7 @@ const SKIM={
     if(has('usable')) ex.push('"what is my best material" -> {"steps":["usable sharpest first"],"cant":[]}');
     if(has('the bad ones')) ex.push('"which of these would you never use" -> {"steps":["the bad ones"],"cant":[]}');
     ex.push('"find the clips with the dog" -> {"steps":[],"cant":["the dog"]}','"something calm to end on" -> {"steps":[],"cant":["calm","end on"]}','"make it look like a wes anderson film" -> {"steps":[],"cant":["look like a wes anderson film"]}');
-    return ['You help a film editor sort video clips. Turn the editor\'s sentence into at most 3 short steps an app can read. One step is often enough.',
+    return ['You help a film editor sort video clips. Turn the editor\'s sentence into at most 6 short steps an app can read. One step is often enough.',
       'Answer with JSON only: {"steps":["..."],"cant":["..."]}.',
       'Rules:',
       '- A step is one short phrase made only of the words listed below. Use no other words.',

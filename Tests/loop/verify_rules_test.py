@@ -4,7 +4,7 @@
 decide(): the loop's own commits are never a culprit, a revert that fixed nothing is undone and its landing pardoned,
 blame only inside a landing's areas. parse_results(): a guard line is not a suite. normal_qos(): out of the background
 band. revert(undo=…): a Loop undo commit on a scratch hot/dev, and land.sh's undone() sees it."""
-import atexit, json, os, shutil, subprocess, sys, tempfile, unittest
+import atexit, json, os, shutil, subprocess, sys, tempfile, time, unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 TMP = tempfile.mkdtemp(prefix="verify-rules-")
@@ -250,6 +250,144 @@ class Survive(unittest.TestCase):
         self.assertEqual(verify.read(verify.RUNNING)["sha"], A)
         self.assertFalse(os.path.exists(verify.PENDING))
         self.assertFalse(os.path.exists(verify.LAST))
+
+
+class Fresh(unittest.TestCase):
+    """Fresh results (2026-12-08: the whole set, ~5,150 suite-seconds, never finished under load): a pass carries to a
+    later tip while nothing changed reaches its suite, a run cut short keeps what it proved, the whole set once a night."""
+
+    def setUp(self):
+        self.off, verify.OFF = verify.OFF, os.path.join(TMP, "no-tests-off")
+        shutil.rmtree(verify.Q, True)
+        os.makedirs(verify.Q)
+        if os.path.exists(verify.BASELINE):
+            os.remove(verify.BASELINE)               # no baseline: a run seeds it (no bisect, no revert)
+        self.saved = {k: getattr(verify, k) for k in ("suites", "suite_names", "reach", "checkout", "wait_memory", "load1")}
+
+    def tearDown(self):
+        verify.OFF = self.off
+        for k, v in self.saved.items():
+            setattr(verify, k, v)
+
+    def test_stale(self):
+        t = 1_000_000
+        fresh = {"a": {"sha": A, "at": t - 60}, "b": {"sha": A, "at": t - 60}, "c": {"sha": B, "at": t - 60},
+                 "old": {"sha": A, "at": t - verify.FRESH_MAX - 1}}
+        asked = []
+
+        def reach_from(sha):
+            asked.append(sha)
+            return {"b"} if sha == A else None          # since A only b is reached; since B the map cannot say
+        run, reused = verify.stale({"a", "b", "c", "old", "new"}, fresh, reach_from, t)
+        self.assertEqual(run, ["b", "c", "new", "old"])
+        self.assertEqual(reused, {"a": A})
+        self.assertEqual(sorted(asked), [A, B], "one map per tip, not per suite")
+
+    def test_fresh_after(self):
+        f = verify.fresh_after({"a": {"sha": A, "at": 1}, "b": {"sha": A, "at": 1}, "c": {"sha": A, "at": 1}},
+                               {"a": "PASS", "b": "FAIL"}, B, 5)
+        self.assertEqual(f, {"a": {"sha": B, "at": 5}, "c": {"sha": A, "at": 1}}, "a red is never carried")
+
+    def test_may_retry_while_it_proves_suites(self):
+        row = {"sha": A, "verdict": "unfinished", "tries": verify.RETRY_MAX + 1}
+        self.assertFalse(verify.may_retry(row, A), "no progress: the retries are used")
+        self.assertTrue(verify.may_retry(dict(row, proved=12), A))
+        self.assertFalse(verify.may_retry(dict(row, proved=12, tries=verify.RETRY_PROGRESS), A), "and a cap")
+
+    def test_nightly_due(self):
+        t = 2_000_000
+        self.assertTrue(verify.nightly_due(3, 0, t))
+        self.assertFalse(verify.nightly_due(14, 0, t), "daytime")
+        self.assertFalse(verify.nightly_due(3, t - 3600, t), "once a night")
+        self.assertTrue(verify.nightly_due(3, t - verify.WHOLE_GAP - 1, t))
+
+    def test_a_newer_tip_takes_over_the_whole_set(self):
+        verify.write(verify.PENDING, {"sha": A, "all": True})
+        verify.kick(B, spawn=False)
+        self.assertEqual(verify.read(verify.PENDING), {"sha": B, "queued": verify.read(verify.PENDING)["queued"], "all": True})
+
+    def test_reach_on_this_repo(self):
+        docs = "be9ae1a6a58613ae420c1ed53d26d8b97543463b"      # the outline wrap: docs only
+        page = "aa03e22ab18c42612f27518a4980cfb7032b832b"      # Tests/web/ask-phrasing.mjs and the Stills page
+        if subprocess.run(["git", "cat-file", "-e", docs], cwd=ROOT).returncode or \
+           subprocess.run(["git", "cat-file", "-e", page], cwd=ROOT).returncode:
+            self.skipTest("history not here")
+        self.assertEqual(verify.reach(docs + "^", docs, cwd=ROOT), set())
+        r = verify.reach(page + "^", page, cwd=ROOT)
+        self.assertIn("ask-phrasing", r)
+        self.assertNotIn("skim-steady-browser", r, "a Stills change does not reach Skim's suites")
+        self.assertIsNone(verify.reach("f" * 40, page, cwd=ROOT), "a commit git cannot find: every suite")
+        names = verify.suite_names(cwd=ROOT)
+        self.assertIn("ask-phrasing", names)
+        self.assertFalse(names & set(verify.SLOT_SKIP.split()))
+
+    def test_a_cut_run_keeps_its_passes_and_the_next_try_runs_the_rest(self):
+        calls = []
+        verify.suite_names = lambda cwd=None: {"a", "b", "c", "d"}
+        verify.reach = lambda a, b, cwd=None: {"d"}            # files since the earlier pass reach d only
+        verify.checkout = lambda sha: True
+        verify.wait_memory = lambda *a: 80
+        verify.load1 = lambda: 1.0
+        replies = [(124, 600, {"b": "PASS"}, True), (0, 300, {"c": "PASS", "d": "PASS"}, False)]
+
+        def fake_suites(args, logpath, limit=0):
+            calls.append(args[1] if args[0] == "--only" else args[0])
+            open(logpath, "w").write("")
+            return replies.pop(0)
+        verify.suites = fake_suites
+        verify.write(verify.FRESH, {"a": {"sha": A, "at": time.time()}, "d": {"sha": A, "at": time.time()}})
+        verify.write(verify.PENDING, {"sha": B, "queued": "2026-12-08T14:00:00"})
+        verify.cmd_run()
+        self.assertEqual(calls, ["b,c,d"], "a carried, d reached since")
+        last = verify.read(verify.LAST)
+        self.assertEqual((last["verdict"], last["proved"]), ("unfinished", 1))
+        self.assertEqual(verify.read(verify.FRESH)["b"]["sha"], B)
+        verify.write(verify.PENDING, {"sha": B, "queued": "2026-12-08T14:40:00"})
+        verify.cmd_run()
+        self.assertEqual(calls[1], "c,d", "the second try runs only the rest")
+        note = verify.read(os.path.join(verify.RUNS, B[:8], "result.json"))
+        self.assertEqual(note["verdict"], "seeded")
+        self.assertEqual((note["suites"]["pass"], note["suites"]["reused"], note["suites"]["ran"]), (4, 2, 2))
+
+    def test_seed_from_an_older_log(self):
+        log_ = os.path.join(TMP, "old-run.log")
+        open(log_, "w").write("PASS  ask-bar  61s  ok 3\nFAIL  canvas-ops  93s\nFAIL  'web-suites-verify' reached its limit\n")
+        head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+        saved, verify.repo = verify.repo, lambda: ROOT
+        try:
+            self.assertEqual(verify.cmd_seed(head[:8], log_), 0)
+        finally:
+            verify.repo = saved
+        self.assertEqual(list(verify.read(verify.FRESH)), ["ask-bar"])
+        self.assertEqual(verify.read(verify.FRESH)["ask-bar"]["sha"], head)
+
+    def test_nothing_stale_runs_nothing(self):
+        verify.suite_names = lambda cwd=None: {"a"}
+        verify.reach = lambda a, b, cwd=None: set()
+        verify.checkout = lambda sha: True
+        verify.wait_memory = lambda *a: 80
+        verify.suites = lambda *a, **k: self.fail("no suite to run")
+        verify.write(verify.FRESH, {"a": {"sha": A, "at": time.time()}})
+        verify.write(verify.PENDING, {"sha": B, "queued": "2026-12-08T14:00:00"})
+        verify.cmd_run()
+        self.assertEqual(verify.read(verify.LAST)["verdict"], "seeded")
+
+    def test_the_whole_set_carries_nothing(self):
+        calls = []
+        verify.suite_names = lambda cwd=None: {"a", "b"}
+        verify.reach = lambda a, b, cwd=None: set()
+        verify.checkout = lambda sha: True
+        verify.wait_memory = lambda *a: 80
+
+        def fake_suites(args, logpath, limit=0):
+            calls.append(args[1]); open(logpath, "w").write("")
+            return 0, 10, {"a": "PASS", "b": "PASS"}, False
+        verify.suites = fake_suites
+        verify.write(verify.FRESH, {"a": {"sha": A, "at": time.time()}, "b": {"sha": A, "at": time.time()}})
+        verify.write(verify.PENDING, {"sha": B, "queued": "2026-12-08T03:00:00", "all": True})
+        verify.cmd_run()
+        self.assertEqual(calls, ["a,b"])
+        self.assertEqual(verify.read(verify.WHOLE)["sha"], B)
 
 
 class Turn(unittest.TestCase):
