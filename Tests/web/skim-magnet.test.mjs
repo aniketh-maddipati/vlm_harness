@@ -11,7 +11,7 @@ import { PAGE, extractMethod } from './skim-export.mjs';
 const src = fs.readFileSync(PAGE, 'utf8');
 const S = name => extractMethod(src, name, 'static ' + name + '(');
 const lit = n => { const m = src.match(new RegExp('\\n  static ' + n + ' = (\\{[^;]*\\});')); assert.ok(m, 'in the page: ' + n); return m[1]; };
-const C = new Function('return class Component {\n static ED = ' + lit('ED') + ';\n static RLZ = ' + lit('RLZ') + ';\n static CUT = ' + lit('CUT') + ';\n' + ['cutSnapT', 'cutMagnet', 'roomZ'].map(S).join('\n') + '\n}')();
+const C = new Function('return class Component {\n static ED = ' + lit('ED') + ';\n static RLZ = ' + lit('RLZ') + ';\n static CUT = ' + lit('CUT') + ';\n' + ['cutSnapT', 'cutMagnet', 'roomZ', 'skWords'].map(S).join('\n') + '\n}')();
 const W = 1000, L = 100, px = n => n * L / W, E = C.ED;   // 10 px a second
 
 test('reach: a still hand takes a target within snapPx, not past it', () => {
@@ -43,4 +43,13 @@ test('room: the zoom that makes the middling shot wide enough to hold', () => {
   assert.ok(z > 1 && Math.abs(2 / span * 1360 * z - C.RLZ.roomy) < 1e-6, 'forty shots: the 2 s one is ' + C.RLZ.roomy + ' px (zoom ' + z.toFixed(2) + ')');
   assert.equal(C.roomZ([], 0, 1360, C.RLZ.roomy, C.RLZ.max), 1); assert.equal(C.roomZ([0.01], 3600, 1360, C.RLZ.roomy, C.RLZ.max), C.RLZ.max, 'never past the most the band zooms');
   assert.ok(C.CUT.lane[0] >= 100 && C.CUT.lane[0] > 3 * C.CUT.lane[1], 'the lane on show is thick, the others thin');
+});
+test('words for the band: the view, the playhead, a shot out or back; anything else is the planner’s', () => {
+  const w = q => C.skWords(q);
+  assert.deepEqual(w('Zoom in.'), {op:'zoom', to:'in'}); assert.deepEqual(w('wider'), {op:'zoom', to:'in'}); assert.deepEqual(w('zoom out'), {op:'zoom', to:'out'});
+  assert.deepEqual(w('the whole film'), {op:'zoom', to:'film'}); assert.deepEqual(w('show me the whole cut'), {op:'zoom', to:'film'}); assert.deepEqual(w('room'), {op:'zoom', to:'room'});
+  assert.deepEqual(w('go to shot 3'), {op:'go', shot:3}); assert.deepEqual(w('shot 12'), {op:'go', shot:12}); assert.deepEqual(w('to the second shot'), {op:'go', shot:2});
+  assert.deepEqual(w('shot 3 out'), {op:'shot', k:3}); assert.deepEqual(w('take shot two off'), {op:'shot', k:2}); assert.deepEqual(w('take out shot 4'), {op:'shot', k:4}); assert.deepEqual(w('the first one out'), {op:'shot', k:1}); assert.deepEqual(w('without shot 2'), {op:'shot', k:2});
+  assert.deepEqual(w('take this out'), {op:'shot'}); assert.deepEqual(w('put it back'), {op:'shot', on:true}); assert.deepEqual(w('bring that back in'), {op:'shot', on:true});
+  for (const q of ['the elk, then the river at golden hour', 'trim every shot to 2 seconds', 'drop this shot', 'try it with song B', 'a wider shot of the lake', 'zoom in on the elk', 'shot 3 then shot 1', '']) assert.equal(w(q), null, q);
 });

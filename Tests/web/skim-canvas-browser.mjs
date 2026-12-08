@@ -69,7 +69,7 @@ ok(await p.evaluate(() => window.luminaCanvas.can({op:'remove', lane:0})) === 'P
 ok(await p.evaluate(() => window.luminaCanvas.can({op:'dup', foo:1})) === 'dup takes no foo', 'can: an arg the op does not take');
 ok(await p.evaluate(() => window.luminaCanvas.can({op:'order', lane:'Z', to:1})) === 'no lane Z', 'can: a lane that is not there');
 { const pv = await p.evaluate(() => window.luminaCanvas.preview({op:'fold', lane:'B'})); ok(pv.ok && pv.say === 'fold into B' && pv.change === true, 'preview: words, nothing changed (' + JSON.stringify(pv) + ')'); }
-ok((await p.evaluate(() => window.luminaCanvas.ops())).map(o => o.name).join(',') === 'lane,dup,remove,order,compare,fold,back', 'ops: the table');
+ok((await p.evaluate(() => window.luminaCanvas.ops())).map(o => o.name).join(',') === 'lane,dup,remove,order,compare,fold,back,zoom,go,shot', 'ops: the table');
 r = await p.evaluate(() => window.luminaCanvas.run([{op:'dup', lane:'A'}, {op:'fold', lane:'D'}])); s = await S();
 ok(r.ok && names(s) === 'Picks,D' && s.on === 1, 'run: a copy of A, then fold into it (' + names(s) + ')');
 await key('Meta+z'); s = await S(); ok(names(s) === 'Picks,A,B,C', 'one ⌘Z takes the whole program back (' + names(s) + ')');
