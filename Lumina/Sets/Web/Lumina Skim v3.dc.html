@@ -6672,7 +6672,8 @@ class Component extends DCLogic {
   // disk here: Apply (⌘⏎ in Files) does, on the Mac, and its Undo puts a run back.
   askFolders(R) {
     const v = this.exHostApi(), d = this.d, st = this.state, base = String((this.exHost && this.exHost.clips) || '').replace(/\/+$/, '');
-    if (!v || !v.arrangeApply || !base) return 'folders are made by the Mac app · nothing to do here';
+    if (!v || !v.arrangeApply) return 'folders are made by the Mac app · nothing to do here';
+    if (!base) return 'these clips have no folder on disk · open a folder of clips to sort it into folders';   // the Mac app on a sample pack, or clips dropped one by one
     const w = st.ws || Component.WS0(), plan = {...(w.plan || {})}, said = []; let n = 0, lost = 0;
     const put = (cs, dir) => { let m = 0; cs.forEach(c => { const from = this.wsAbs(c); if (!from) { lost++; return; } if (Component.wsDirOf(from) === dir) { delete plan[c.id]; return; } plan[c.id] = {from, dir}; m++; }); n += m; return m; };
     const kept = R.sel ? d.clips.filter(c => st.marks[c.id] === 'keep') : [], isK = new Set(kept.map(c => c.id)), KW = Component.wsCap(this.W('keep'));
