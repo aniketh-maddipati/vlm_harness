@@ -341,6 +341,67 @@ cart, goat). Right = the layer named has IoU ≥ 0.5 with a labelled thing of th
 - **Open.** A thing with no layer cannot be named: that needs a detector that takes words ("a box is the better
   prompt", above). Parts: "the wheel" is not tried.
 
+## Through the clip: EdgeTAM in Swift on Core ML (2026-12-07)
+
+EdgeTAM (facebookresearch/EdgeTAM, Apache-2.0) follows a picked thing through a clip with nothing but Core ML and
+Swift. Measured first in the mask lab (`masklab-track --tracker edgetam-coreml`, `Tools/masklab/README.md`), then
+through the app's own track (`SkimTracker` with `SkimEdgeTAM`, built by `masklab-skim`). DAVIS 2017 val, all 61
+hand-labelled things, every frame, forward from the first frame, scored by `score.py` (J = `iou`, F = `bf` at 3 px).
+M4 Pro, 24 GB, macOS 27.0.1, Core ML on the GPU, other sessions' tests running on the Mac throughout.
+Evidence: `~/LuminaEvidence/outline-acc/edgetam-swift/` (`runs/`, `export.json`, `units/`, `owner-clips/`, `back/`).
+
+| follow | start | J | F | J&F | things under J 0.5 | a followed frame |
+|---|---|---|---|---|---|---|
+| the app's track before (Vision's prompted segmenter, the box followed), 2026-12-06 | box | 0.606 | 0.611 | 0.609 | 25 | about 12 a second |
+| the same on hot/dev, 2026-12-07 (it now outlines up to every 6th frame and carries the outline between, `SkimFollow.stride`) | box | 0.515 | 0.404 | 0.459 | 27 | 29 a second |
+| EdgeTAM, its own PyTorch on MPS | the label's box | 0.793 | 0.783 | 0.788 | 8 | 8.8 a second |
+| EdgeTAM, its own PyTorch on MPS | Vision's one-click mask | | | 0.755 | | |
+| EdgeTAM, Core ML + Swift, in the lab | the label's box | 0.798 | 0.787 | 0.792 | 7 | 45.6 ms |
+| EdgeTAM, Core ML + Swift, in the lab | Vision's one-click mask | 0.758 | 0.749 | 0.754 | 10 | |
+| **the app's track with EdgeTAM** | **the pick's outline (Vision's prompted segmenter on the box)** | **0.775** | **0.764** | **0.770** | **9** | **42.5 ms** |
+| the app's track with EdgeTAM (`MASKLAB_SKIM_START=box`) | that outline's box | 0.769 | 0.757 | 0.763 | | |
+
+- **In the app.** `lumina.video.track` is unchanged for the
+  page: same ops, same reply. With the five model files in the bundle and a GPU, a person or object starts from the
+  pick's outline as a mask and every other frame's outline is EdgeTAM's, both ways from the chosen frame, a fix
+  included. The sky, the background, a build without the files, a Mac without a GPU for Core ML, a start that cannot
+  be made or does not read back (`Session.finds`), and every frame after a model call fails are followed as before.
+  One follow at a time (`SkimEdgeTAM.Hall`); the models are loaded for a follow and let go after it.
+- **A start from the outline is not worse than a start from its box** (0.770 against 0.763), so the outline it is.
+  In the lab a hand-labelled box scores higher (0.792) than Vision's one-click mask (0.754) because the box is the
+  truth and the mask is Vision's guess: frame 0 already has IoU 0.77.
+- **It is the same tracker.** Per thing the lab's J is within 0.012 of the PyTorch run on average from a box and
+  within 0.001 from a mask (the frames come from the `.mov`, the packages compute in float16, the frame is resampled
+  another way).
+- **What runs where.** Four Core ML packages, exported from the checkpoint by `Tools/masklab/edgetam_export_swift.py`:
+  the image encoder, the mask decoder (all four candidates, each with its object pointer, and a mask prompt), the
+  memory encoder (with the spatial perceiver) and the memory attention over a bank of fixed slots with a mask of the
+  filled ones. In Swift (`Lumina/Sets/Video/SkimEdgeTAMBank.swift`, Foundation only): the prompt tokens, a mask
+  made a start, the bank, the choice among the candidates, the mask at the frame's size. Each rewritten module was
+  checked against EdgeTAM's own in PyTorch (difference ≤ 1.5e-6) before conversion.
+- **Speed through the app's code.** A followed frame takes 42.5 ms (median): encoder 12.9, attention 16.6, decoder
+  5.3, memory encoder 4.3, the frame scaled 1.8, the outline about 1. With the clip's decode and start-up, 15 frames
+  a second over the DAVIS run; 14 to 17 on 4K clips. The GPU hands back 16-bit floats whatever the package declares;
+  read through `NSNumber` a frame took 248 ms.
+- **The CPU alone gives the same masks at about 3 frames a second** (one clip, J 0.962 on both). The earlier note
+  that it gives empty masks was wrong: the bank's empty places were handed to the model unzeroed, and a masked place
+  holding NaN still poisons the attention (NaN × 0). The bank now zeroes them (`fill`), and the start's read-back
+  catches a path that goes wrong. The app still never follows on the CPU alone: too slow.
+- **Memory.** Peak footprint of the lab process a clip: median 739 MB, at most 760 MB, with Vision's prompted
+  segmenter loaded beside EdgeTAM (the follow before, alone: 376 MB on one clip).
+- **What ships:** 38.4 MB in each app (compiled: encoder 9.6, decoder 12.5, attention 12.0, memory encoder 4.3, the
+  table 40 KB), copied in at build time by `Scripts/embed_ask_models.sh` from `~/LuminaEvidence/edgetam/ship`, all
+  five or none; rows in `docs/release/TRUST.md`, the licence in the notices.
+- **The way back** (`MASKLAB_SKIM_BACK=1`, four things chosen mid-clip): EdgeTAM J 0.803 going back and 0.808 going
+  forward; the follow before 0.692 and 0.706.
+- **The owner's clips, by eye** (two 4K fixture clips, 300 frames each, sheets in `owner-clips/`): a bird held by
+  both, with gaps in the follow before; a truck held through its turn by EdgeTAM and dropped at frame 171 before.
+- **Not built, not measured:** a correction click on a later frame; several things at once (one bank each; the
+  encoder's 13 ms is shared); the Neural Engine (79 ms a frame, a third of the memory); the sure / shaky / lost words
+  from the decoder's own figures are not calibrated (sure 93 % of frames at IoU 0.81, shaky 0.42, lost 0.47);
+  `skimFollow` (frames sent by the page) is untouched; a follow in the running app's window; a specked thing
+  (`lab-coat_1`, about 1 % of the frame) is lost by every method.
+
 ## Order
 
 1. B and B2, with the SAM 2.1 speed fix (1.6 fps today).
