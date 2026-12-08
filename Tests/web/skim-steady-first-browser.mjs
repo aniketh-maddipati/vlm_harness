@@ -98,10 +98,10 @@ ok(R && R.marks != null && R.strip != null && R.marks <= R.strip && R.ol, 'with 
 // the whole panel is on one screen; with it put away there is room for the two-line rows, and it is on one screen too.
 { const fit = () => p.evaluate(() => { const i = document.querySelector('[data-lumina="info"]'), s = i && i.querySelector('[data-lumina="slider"]'), tr = s && s.children[2], lb = s && s.children[0]; return i ? {over:i.scrollHeight - i.clientHeight, h:i.clientHeight, row:s ? Math.round(s.getBoundingClientRect().height) : 0, oneLine:!!(tr && lb && Math.abs(tr.getBoundingClientRect().top - lb.getBoundingClientRect().top) < 8), track:tr ? Math.round(tr.getBoundingClientRect().width) : 0} : null; });
   const withBar = await fit(); await snap('edit-dense-with-the-ask-bar');
-  ok(withBar && withBar.over <= 0 && withBar.row === 30 && withBar.oneLine && withBar.track >= 200, 'the ask bar showing: one-line sliders, the whole panel on one screen at 1440 × 900 (' + JSON.stringify(withBar) + ')');
+  ok(withBar && withBar.over <= 0 && withBar.row === 24 && withBar.oneLine && withBar.track >= 200, 'the ask bar showing: one-line sliders, the whole panel on one screen at 1440 × 900 (' + JSON.stringify(withBar) + ')');
   const x = await p.$('[data-lumina="ask-hide"]'); if (x) { await x.click(); await wait(500); }
   const F = await fit(), R2 = await row(); console.log('panel: with the ask bar ' + JSON.stringify(withBar) + ' · put away ' + JSON.stringify(F));
-  ok(F && F.over <= 1 && F.row === 42 && !F.oneLine && R2.marks <= R2.strip, 'the ask bar put away: two-line sliders again, still one screen (' + JSON.stringify(F) + ')'); }
+  ok(F && F.over <= 1 && F.row >= 34 && F.row <= 42 && F.oneLine && R2.marks <= R2.strip, 'the ask bar put away: one line a row still, taller to fill the room it gives back (2026-12-08), still one screen (' + JSON.stringify(F) + ')'); }
 await snap('edit-forecast');
 
 // 4. Calm: the picture is drawn through the plan's warp
