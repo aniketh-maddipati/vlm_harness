@@ -2988,7 +2988,8 @@ class Component extends DCLogic {
       const r = await api.trackPoll(id, from); if (!r || typeof r !== 'object') throw 'lost';
       const fs = Array.isArray(r.frames) ? r.frames : [];
       for (const f of fs) rec.samples.push({t:f.t, box:f.box || null, outline:f.outline || null, held:!!f.held, sure:f.sure || 'lost'});
-      from = (r.from || 0) + fs.length; rec.done = Math.max(0, Math.min(1, r.done || 0)); if (Array.isArray(r.strip)) rec.strip = r.strip; rec.note = typeof r.note === 'string' ? r.note : ''; tell();
+      from = (r.from || 0) + fs.length; rec.done = Math.max(0, Math.min(1, r.done || 0)); if (Array.isArray(r.strip)) rec.strip = r.strip; rec.note = typeof r.note === 'string' ? r.note : '';
+      if (typeof r.engine === 'string') rec.engine = r.engine.slice(0, 40); if (typeof r.engineMs === 'number' && isFinite(r.engineMs)) rec.engineMs = r.engineMs; tell();
       if (r.state !== 'run' && from >= (r.n || 0)) { if (r.state === 'failed') throw {why:r.why || 'the clip couldn’t be read'}; if (r.state === 'stopped') throw 'stopped'; break; }
       if (!fs.length) await new Promise(res => setTimeout(res, 300));
     }
@@ -3019,6 +3020,11 @@ class Component extends DCLogic {
     return {pts, n:pts.length, sure:pts.length ? pts.filter(p => p.sure === 'sure').length / pts.length : 0, jumps:pts.filter(p => p.jump).length,
       lost:pts.filter(p => !p.area).length, size:mean > 0 ? Math.sqrt(areas.reduce((a, b) => a + (b - mean) ** 2, 0) / areas.length) / mean : 0,
       flicker:ch.length ? ch.reduce((a, b) => a + b, 0) / ch.length : 0, max:areas.length ? Math.max(...areas) : 0};
+  }
+  // Which tracker followed (the Mac's poll: "edgetam", "vision", "edgetam, then vision") and what a model frame took.
+  static engineSay(e, ms) {
+    const N = {edgetam:'EdgeTAM', vision:'Vision’s tracker'}, s = String(e || '').split(/\s*,\s*then\s*/).map(x => N[x] || x).filter(Boolean).join(', then ');
+    return s ? s + (ms > 0 ? ' · ' + Math.round(ms) + ' ms a frame' : '') : '';
   }
   static fgSay(z) {
     if (!z || z.n < 2) return '';
@@ -7902,6 +7908,7 @@ class Component extends DCLogic {
         const US = Component.usableSay(c); if (US) facts.push({k:'usable', v:US.v, c:US.c || null, tip:Component.USE_TIP}); }
       // inside the followed shape (Follow): the same measures on its pixels only, across the clip
       { const fr = this.folOf(c), I = fr && fr.state === 'done' ? fr.inside : null; if (fr && fr.state === 'done') facts.push({k:'shape', v:I && I.ev == null ? fr.shape.name + ' · in ' + I.seen + '% of the clip' + (I.shaky ? ' · ' + I.shaky + '% worth a look' : ' · every frame sure') : I ? fr.shape.name + ' · ' + (I.ev > 0 ? '+' : I.ev < 0 ? '−' : '') + Math.abs(I.ev).toFixed(1) + ' stops · ' + (I.sharp < 0.35 ? 'soft' : 'sharp') + ' ' + I.sharp.toFixed(2) + ' lowest · clipped ' + this.pct(I.clip) + ' · crushed ' + this.pct(I.crush) + ' · in ' + I.seen + '% of the clip' : fr.shape.name + ' · not in the clip'}); }
+      { const fr = this.folOf(c), E = fr && fr.state === 'done' ? Component.engineSay(fr.engine, fr.engineMs) : ''; if (E) facts.push({k:'followed by', v:E}); }
       facts.push({k:'rate', v:(c.fps ? c.fps + 'p' : 'unknown') + dsx('rate')});
       facts.push({k:'duration', v:this.fmtDur(c.dur)});
       facts.push({k:'size', v:this.fmtB(c.bytes)});
@@ -7912,7 +7919,7 @@ class Component extends DCLogic {
       facts.push({k:'mark', v:m ? this.W(m) : 'undecided', c:m ? MK[m] : '#9A958D'});
       facts.forEach(x => { if (!x.c) x.c = '#EFECE6'; if (!x.tip) x.tip = ''; x.ff = x.k === 'path' ? 'ui-monospace,Menlo,monospace' : 'inherit'; x.fs = x.k === 'path' ? '12px' : '14px'; });
       // the info in cards, one per kind of fact, each its own colour and texture so the eye finds it: what the clip looks like, the file, where it is
-      const GK = {look:['exposure', 'crushed', 'sharpness', 'motion', 'steady', 'bump', 'shot', 'take', 'usable', 'shape', 'measured', 'measuring', 'measures'], file:['rate', 'duration', 'size', 'format', 'profile'], where:['recorded', 'path']};
+      const GK = {look:['exposure', 'crushed', 'sharpness', 'motion', 'steady', 'bump', 'shot', 'take', 'usable', 'shape', 'followed by', 'measured', 'measuring', 'measures'], file:['rate', 'duration', 'size', 'format', 'profile'], where:['recorded', 'path']};
       const groups = [['look', 'Picture', '#9DB8FF', 'repeating-linear-gradient(135deg,rgba(157,184,255,0.07) 0 2px,transparent 2px 8px),rgba(157,184,255,0.08)', 1, 'auto'],
         ['file', 'File', '#E0C49A', 'radial-gradient(rgba(224,196,154,0.18) 1px,transparent 1.4px) 0 0/9px 9px,rgba(224,196,154,0.08)', 2, 'auto'],
         ['where', 'Where', '#8FD3C7', 'repeating-linear-gradient(0deg,rgba(143,211,199,0.07) 0 1px,transparent 1px 7px),rgba(143,211,199,0.07)', 4, 'auto']]

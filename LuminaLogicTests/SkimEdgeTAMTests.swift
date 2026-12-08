@@ -279,7 +279,8 @@ extension SkimEdgeTAMTests {
 
     /// The page's own three calls on a clip in the opened folder: the track started on the disc at frame 10, polled to
     /// its end, let go. What followed it, the track's state, and every followed frame as the page gets it.
-    private func followedThroughTheBridge(frames n: Int) async throws -> (engine: String?, tam: Int, state: String?, frames: [[String: Any]], gone: Bool) {
+    private func followedThroughTheBridge(frames n: Int) async throws -> (engine: String?, tam: Int, state: String?, frames: [[String: Any]], gone: Bool,
+                                                                          said: String?, saidMs: Double?) {
         let fm = FileManager.default
         let root = fm.temporaryDirectory.appendingPathComponent("skim-edgetam-\(UUID().uuidString)", isDirectory: true).resolvingSymlinksInPath()
         let folder = root.appendingPathComponent("clips", isDirectory: true)
@@ -298,11 +299,12 @@ extension SkimEdgeTAMTests {
         let started = await call(["op": "skimTrack", "id": id, "path": "C0001.mov", "kind": "object", "t": 10.0 / 24,
                                   "box": [across(10) - 0.13, 0.33 - 0.22, 0.26, 0.44]])
         XCTAssertEqual(started as? Bool, true)
-        var state: String?, got: [[String: Any]] = []
+        var state: String?, got: [[String: Any]] = [], said: String?, saidMs: Double?
         for _ in 0..<600 {                                         // at most a minute
             let p = await call(["op": "skimTrackPoll", "id": id, "from": got.count]) as? [String: Any]
             got += p?["frames"] as? [[String: Any]] ?? []
             state = p?["state"] as? String
+            said = p?["engine"] as? String; saidMs = p?["engineMs"] as? Double
             if state != "run", got.count >= (p?["n"] as? Int ?? 0) { break }
             try await Task.sleep(nanoseconds: 100_000_000)
         }
@@ -310,7 +312,7 @@ extension SkimEdgeTAMTests {
         let ended = await call(["op": "skimTrack", "id": id, "end": true])
         XCTAssertEqual(ended as? Bool, true)
         let after = await call(["op": "skimTrackPoll", "id": id])
-        return (e?.engine, e?.frames ?? 0, state, got, after is NSNull)
+        return (e?.engine, e?.frames ?? 0, state, got, after is NSNull, said, saidMs)
     }
 
     func testThePagesTrackThroughTheBridgeIsEdgeTAMsBothWays() async throws {
@@ -322,6 +324,8 @@ extension SkimEdgeTAMTests {
         let r = try await followedThroughTheBridge(frames: n)
         XCTAssertEqual(r.state, "done")
         XCTAssertEqual(r.engine, "edgetam")
+        XCTAssertEqual(r.said, "edgetam", "the poll says which tracker followed (the Viewer's facts show it)")
+        XCTAssertGreaterThan(r.saidMs ?? 0, 0, "and the ms a followed frame took")
         XCTAssertEqual(r.frames.count, n, "every frame of the clip, both ways from frame 10")
         XCTAssertEqual(r.tam, r.frames.count - 1, "every frame but the chosen one is the model's")
         XCTAssertTrue(r.gone, "a track let go is not there to poll")
@@ -349,6 +353,8 @@ extension SkimEdgeTAMTests {
         defer { SkimEdgeTAM.enabled = true }
         let r = try await followedThroughTheBridge(frames: 12)
         XCTAssertEqual(r.engine, "vision")
+        XCTAssertEqual(r.said, "vision")
+        XCTAssertNil(r.saidMs, "no model frame, no model ms")
         XCTAssertEqual(r.tam, 0)
         XCTAssertNotEqual(r.state, "run", "the track ends")
         XCTAssertTrue(r.gone)

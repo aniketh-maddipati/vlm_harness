@@ -48,7 +48,7 @@ nonisolated final class SkimTracker: @unchecked Sendable {
         var stop = false
         var touched = Date()
         /// What followed the shape: "vision" (the trail), "edgetam", or "edgetam, then vision" when a model call failed
-        /// part way. The mask lab reads it; the page is not told.
+        /// part way. The mask lab reads it, and the poll tells the page (the Viewer's facts).
         var engine = "vision"
         /// Frames EdgeTAM followed and the ms they took in all, and where a frame's time went inside the model (mean ms a part).
         var tamFrames = 0, tamMs = 0.0
@@ -113,6 +113,10 @@ nonisolated final class SkimTracker: @unchecked Sendable {
             var o: [String: Any] = ["state": j.state, "done": (done * 1000).rounded() / 1000, "n": n, "from": a,
                                     "frames": j.frames[a..<b].map(\.json)]
             if !j.why.isEmpty { o["why"] = j.why }
+            // which tracker followed ("vision", "edgetam", "edgetam, then vision") and the mean ms of a model frame:
+            // the Viewer's facts say it (WRAP-2026-12-08, model use 8)
+            o["engine"] = j.engine
+            if j.tamFrames > 0 { o["engineMs"] = (j.tamMs / Double(j.tamFrames) * 10).rounded() / 10 }
             if let note = SkimFollow.promptNote(missed: j.missed, of: n, why: j.missedWhy) { o["note"] = note }
             if j.state != "run" || b == n { o["strip"] = SkimFollow.strip(j.frames.map { ($0.t, $0.sure) }).map(\.json) }
             return o
