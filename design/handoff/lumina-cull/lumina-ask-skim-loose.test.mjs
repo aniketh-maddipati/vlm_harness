@@ -217,6 +217,25 @@ for(const [q,env,want] of CASES) eq(q+(env===V?'  (a view up)':''),sum(A.loose(q
     ["the second day","view | day 2"],["day two","view | day 2"],["the first day soft","view | day 1, soft"],["the first 3","view | first 3"]])
     eq('days · '+q,sum(A.loose(q,C0,X,N)).replace(/ \[[^\]]*\]/g,'').split(' | ').slice(0,2).join(' | '),want); }
 
+// ONE SENTENCE, SEVERAL STEPS (2026-12-07, the owner's compound sentence, typos his): the reader splits it and reads each step; the page runs them
+{ const SENT="rec709 and then keep it warm for all clips and order based on subject shaprness. draw the window on each clip dotted line where there arent any peripheral distrubances or obstructions and hten ill go. afterward save to folder system thats sorting the clips basedo n current keeps and then rest are day by day for my trip";
+  const log=C0.map(c=>Object.assign({},c,{gamma:'S-Log3'})), XL=A.context(log,{rate:23.976}), st=A.steps(SENT), R=st.map(x=>A.loose(x,log,XL,N));
+  eq('steps · his sentence is six steps, in his words',st,['rec709','keep it warm for all clips','order based on subject shaprness','draw the window on each clip dotted line where there arent any peripheral distrubances or obstructions','ill go','save to folder system thats sorting the clips basedo n current keeps and then rest are day by day for my trip']);
+  eq('steps · what each is read as',R.map(r=>r.kind+(r.how?' '+r.how:'')),['pv','marks','view rank','propose','wait','folders']);
+  eq('steps · rec709 is the view, on',[R[0].on,R[0].said],[true,'Rec.709 on']);
+  eq('steps · "keep it warm for all clips" is a look on every clip, not a keep',[R[1].plan.ops.map(o=>o.op),R[1].plan.ops[0].ids.length],[['lookBy'],log.length]);
+  eq('steps · the order is the sharpest first; the misspelt word and what sharpness is are said',[R[2].bands[0].name,/“shaprness” read as sharpness/.test(R[2].why||''),/whole frame/.test(R[2].why||'')],['sharpest first',true,true]);
+  eq('steps · the windows are proposed, and what it can’t measure is said',[R[3].said,/no measure for what crosses the frame/.test(R[3].why||'')],['windows, dotted',true]);
+  eq('steps · the folders: the selected, then the rest by day',[R[5].sel,R[5].days],[true,true]);
+  eq('steps · "then the rest" stays in its step',A.steps('long ones first then the rest, then cut those'),['long ones first then the rest','cut those']);
+  eq('steps · one step is one step',[A.steps('longest first'),A.steps('soft or shaky'),A.steps('keep the sharp and steady ones')],[['longest first'],['soft or shaky'],['keep the sharp and steady ones']]);
+  for(const [q,want] of [['rec709 on','pv true'],['rec709 off','pv false'],['turn off the rec709 view','pv false'],['show it in rec709','pv true'],['propose windows','propose'],['suggest an in and out on every clip','propose'],['wait for me','wait'],["i'll take a look",'wait'],['let me look','wait'],
+    ['folders by selected then days','folders true true'],['folders by day','folders false true'],['save the keeps to a folder','folders true false'],['put everything in folders by day','folders false true']]){ const r=A.loose(q,log,XL,N); eq('steps · '+q,[r.kind,r.kind==='pv'?r.on:null,r.kind==='folders'?r.sel:null,r.kind==='folders'?r.days:null].filter(x=>x!=null).join(' '),want); }
+  // on a shoot with Rec.709 clips the bare word still names them; a window with a keep or a cut said is not a proposal
+  { const mix=C0.map((c,i)=>Object.assign({},c,{gamma:i%2?'none':'S-Log3'})), XM=A.context(mix,{rate:23.976}); eq('steps · the bare word on a mixed shoot names the Rec.709 clips',A.loose('rec709',mix,XM,N).kind==='pv',false); eq('steps · said as a view it is the view',A.loose('rec709 on',mix,XM,N).kind,'pv'); }
+  eq('steps · "keep the usable part" is not a proposal',A.loose('keep the usable part',log,XL,N).kind==='propose',false);
+  eq('steps · a misspelt measure after "by": one slip, or two letters swapped',[A.loose('by lenght',log,XL,N).kind,A.loose('order by shaprness',log,XL,N).kind,A.loose('by sofa',log,XL,N).kind],['view','view','find']); }
+
 // what every reading holds
 { const all=CASES.map(([q,env])=>[q,A.loose(q,C0,X,env)]);
   eq('every reading has a kind the page knows',all.filter(([,r])=>!r||!['marks','view','find','back','home','flip','none'].includes(r.kind)).map(([q])=>q),[]);
