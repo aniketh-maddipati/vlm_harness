@@ -162,6 +162,7 @@ side (Photos / Video in one window, every build since 2026-12-03), the Lumina Sk
 | `ingestToPick` | folders the user handed to the ingest prototype (its open panel or a drop), listed as Pick's Open does | — (Debug builds, `LUMINA_PAGE=ingest` only: the window goes to Pick and opens that folder, or only the files the page shows under a shoot id of its own that is no recent) |
 | `skimStore` | Skim's saved shoots, `skim/store.json` in the container (Skim only: the Video side) | — |
 | `skimSave` | — | one Skim shoot's marks, name and counts in `skim/store.json` in the container (Skim only: the Video side) |
+| `skimFrames` | one clip inside the opened folder, named by its path there: its length, picture size and up to 16 frames at the fractions of its length asked for, decoded by AVFoundation (`AVAssetImageGenerator`, the keyframe nearest each time) at up to 1920 px and sent back as JPEGs; nothing kept (Skim only: the Video side) | — |
 | `skimCoverGet` | Skim's saved covers and first measures for the clips asked for, `skim/covers/` in the container (Skim only: the Video side) | — |
 | `skimCoverPut` | — | covers (the page's own JPEGs) and first measures for one shoot in `skim/covers/<hash>/` in the container, capped at 200 MB, the shoot opened longest ago removed first (Skim only: the Video side) |
 | `skimCoverTouch` | — | when a shoot was last opened, in its `skim/covers/<hash>/shoot.json` (Skim only: the Video side) |

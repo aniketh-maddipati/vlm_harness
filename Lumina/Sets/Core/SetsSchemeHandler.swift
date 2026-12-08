@@ -469,6 +469,7 @@ nonisolated enum SetsPage: String, Sendable {
         \#(SetsPage.skimAskModelLine)storeAll: () => post('skimStore'),
         storeSet: (key, value) => post('skimSave', { key: String(key), value: value == null ? null : String(value) }),
         health: (slowdown) => post('skimHealth', { slowdown: Number(slowdown) || 1 }),
+        frames: (o) => post('skimFrames', { path: String((o && o.path) || ''), at: ((o && o.at) || []).map(Number), edge: Number((o && o.edge) || 960), q: Number((o && o.q) || 0.85) }),
         coverGet: (keys) => post('skimCoverGet', { keys: (keys || []).map(String) }),
         coverPut: (shoot, recs) => post('skimCoverPut', { shoot, recs }),
         coverTouch: (shoot) => post('skimCoverTouch', { shoot }),
