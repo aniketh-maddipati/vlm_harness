@@ -291,7 +291,7 @@ html:not([data-full]) [data-lumina=airdrop][aria-checked=true] { border-style:so
 /* the Viewer rail: a tab row only when there are two tabs */
 [data-lumina=rail-tabs]:not(:has([data-lumina=tab-outline])){display:none!important}
 /* the dock: Trash sits as its word and count until it holds a clip (then its folded pile, or its clips when open); Selected takes the room */
-html:not([data-full]) [data-lumina=dock] [data-bucket=cut]:not(:has([data-dock])){flex:none!important;min-width:0!important}
+html:not([data-full]) [data-lumina=dock] [data-bucket=cut]:not(:has([data-dock])){flex:none!important;min-width:56px!important}
 html:not([data-full]) [data-lumina=dock] [data-bucket=cut]:not(:has([data-dock],[data-lumina=cut-pile])) [data-lumina=dock-row]{display:none!important}
 /* the steps as Photos': one segmented control, each step with its key (owner 2026-12-04); the key is drawn, not text,
    so a step reads as its word */
@@ -1298,9 +1298,9 @@ html :focus:not(:focus-visible){outline:none!important}
   <sc-if value="{{ dockOn }}" hint-placeholder-val="{{ false }}">
   <div data-lumina="dock" aria-label="the film’s clips, and the Trash pile" style="flex:none;position:relative;z-index:3;margin-top:{{ dockMt }}px;display:flex;gap:10px;padding:8px 20px 20px;background:rgba(35,34,32,0.74);-webkit-backdrop-filter:blur(14px) saturate(1.2);backdrop-filter:blur(14px) saturate(1.2);border-top:1px solid {{ dockLine }}">
     <sc-for list="{{ dsecs }}" as="ds" hint-placeholder-count="3">
-      <div data-bucket="{{ ds.m }}" onDragOver="{{ bucketOver }}" onDragLeave="{{ bucketLeave }}" onDrop="{{ bucketDrop }}" onDoubleClick="{{ secDbl }}" style="flex:{{ ds.flex }};min-width:{{ ds.minW }}px;display:flex;flex-direction:column;gap:6px;padding:6px;border-radius:10px;background:{{ ds.bg }};box-shadow:inset 0 0 0 {{ ds.ring }}">
-        <div style="display:flex;align-items:center;gap:8px;white-space:nowrap;overflow:hidden">
-          <button type="button" data-bk="{{ ds.m }}" tabIndex="-1" title="{{ ds.tip }}" onClick="{{ bkClick }}" style="box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;flex:none;height:28px;padding:0 10px;border-radius:7px;display:flex;align-items:center;gap:7px;background:{{ ds.hBg }};color:{{ ds.hFg }};font-weight:700;cursor:pointer" style-hover="filter:brightness(1.15)"><span style="width:8px;height:8px;border-radius:50%;background:{{ ds.dot }}"></span>{{ ds.l }}<span style="font-weight:400;opacity:0.8">{{ ds.n }}</span></button>
+      <div data-bucket="{{ ds.m }}" data-n="{{ ds.n }}" role="group" aria-label="{{ ds.say }}" title="{{ ds.say }}" onDragOver="{{ bucketOver }}" onDragLeave="{{ bucketLeave }}" onDrop="{{ bucketDrop }}" onDoubleClick="{{ secDbl }}" style="flex:{{ ds.flex }};min-width:{{ ds.minW }}px;display:flex;flex-direction:column;gap:6px;padding:6px;border-radius:10px;background:{{ ds.bg }};box-shadow:inset 0 0 0 {{ ds.ring }}">
+        <div style="display:flex;align-items:center;gap:8px;min-height:28px;white-space:nowrap;overflow:hidden">
+          <sc-if value="{{ ds.chip }}" hint-placeholder-val="{{ false }}"><button type="button" data-bk="{{ ds.m }}" tabIndex="-1" title="{{ ds.tip }}" aria-label="{{ ds.tip }}" onClick="{{ bkClick }}" style="box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;flex:none;height:28px;padding:0 10px;border-radius:7px;min-width:8px;display:flex;align-items:center;justify-content:center;background:{{ ds.hBg }};color:{{ ds.hFg }};font-weight:700;cursor:pointer" style-hover="filter:brightness(1.15)">{{ ds.n }}</button></sc-if>
           <span data-lumina="dock-sum" style="min-width:0;overflow:hidden;text-overflow:ellipsis;color:{{ ds.sumC }}">{{ ds.sum }}</span>
         </div>
         <div data-lumina="dock-row" style="display:flex;align-items:flex-start;gap:4px;overflow-x:auto;overflow-y:hidden;padding:3px 3px 4px;margin:-3px">
@@ -1311,7 +1311,6 @@ html :focus:not(:focus-visible){outline:none!important}
                 <div style="position:absolute;inset:0;background:{{ dt.pic }};filter:{{ dt.flt }}"></div>
                 <sc-if value="{{ dt.phOn }}" hint-placeholder-val="{{ false }}"><div style="position:absolute;inset:0;display:grid;place-items:center;color:#9A958D;white-space:nowrap;overflow:hidden">{{ dt.name }}</div></sc-if>
                 <div style="position:absolute;inset:0;border-radius:3px;box-shadow:{{ dt.ring }};pointer-events:none"></div>
-                <div data-lumina="dock-mark" style="position:absolute;left:4px;top:4px;padding:0 6px;border-radius:4px;background:{{ dt.mc }};color:#1E1D1B;font-weight:800;font-size:11px;line-height:16px;pointer-events:none">{{ dt.mk }}</div>
               </div>
               <sc-if value="{{ dockText }}" hint-placeholder-val="{{ true }}"><div style="display:flex;gap:6px;white-space:nowrap;overflow:hidden"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;color:{{ dt.nameC }}">{{ dt.name }}</span><span style="flex:none;margin-left:auto;color:#9A958D">{{ dt.sub }}</span></div></sc-if>
             </button>
@@ -1320,7 +1319,6 @@ html :focus:not(:focus-visible){outline:none!important}
             <button type="button" data-lumina="cut-pile" tabIndex="-1" aria-expanded="{{ cutsOpen }}" title="{{ pileTip }}" onClick="{{ pileClick }}" style="flex:none;width:{{ pileW }}px;min-height:44px;display:flex;flex-direction:column;gap:4px;padding:4px;border:none;border-radius:7px;background:rgba(35,34,32,0.92);color:inherit;font:inherit;text-align:left;cursor:pointer;-webkit-appearance:none;appearance:none" style-hover="background:rgba(255,138,122,0.12)">
               <div style="position:relative;height:{{ dockPh }}px">
                 <sc-for list="{{ pile }}" as="pc" hint-placeholder-count="3"><div style="position:absolute;top:{{ pc.t }}px;right:{{ pc.r }}px;width:{{ pileIn }}px;bottom:{{ pc.b }}px;border-radius:3px;background:{{ pc.pic }};filter:{{ pc.flt }};opacity:0.6;box-shadow:inset 0 0 0 2px #FF8A7A,0 2px 6px rgba(0,0,0,0.45)"></div></sc-for>
-                <div style="position:absolute;left:0;bottom:0;padding:1px 7px;border-radius:4px;background:#FF8A7A;color:#1E1D1B;font-weight:800;white-space:nowrap">{{ pileN }}</div>
               </div>
               <sc-if value="{{ dockText }}" hint-placeholder-val="{{ true }}"><div style="display:flex;gap:6px;white-space:nowrap;overflow:hidden;color:#B8B3AB"><span data-kbd="1" style="padding:0 5px;border-radius:5px;background:rgba(239,236,230,0.12);font-weight:700;color:#EFECE6">⇧C</span>{{ pileWord }}</div></sc-if>
             </button>
@@ -7927,7 +7925,7 @@ class Component extends DCLogic {
     out.dockMt = st.lv >= 2 && st.vw > 640 ? -28 : 0; out.dockPh = ph; out.dockW = Math.round(ph * 16 / 9) + 8; out.dockText = !this.dockSlim();
     if (cutL.length && !st.bk && !st.cutsOpen) {
       const sh = cutL.slice(-3), ns = sh.length;
-      out.pileOn = true; out.pileW = out.dockW; out.pileIn = out.dockW - 8 - 12; out.pileN = cutL.length + ' in Trash';
+      out.pileOn = true; out.pileW = out.dockW; out.pileIn = out.dockW - 8 - 12; out.pileN = String(cutL.length);
       out.pileWord = st.cutsOpen ? 'fold' : 'unfurl'; out.pileTip = (st.cutsOpen ? 'Fold the Trash pile' : 'Show what is on the Trash pile') + ' · ⇧C · nothing leaves the drive until Export or Storage moves it';
       out.pile = sh.map((c, k) => { const t = this.tone(c, this.coverIdx(c), false, slot[c.id] || (slot[c.id] = {})); return {t:k * 4, b:(ns - 1 - k) * 4, r:(ns - 1 - k) * 6, pic:t.bg, flt:t.flt}; });
     }
@@ -7936,7 +7934,7 @@ class Component extends DCLogic {
       const c = this.byId[x.id], t = this.tone(c, this.coverIdx(c), false, slot[x.id] || (slot[x.id] = {})), isF = foc === x.id, isC = st.cur === x.id;
       const mc = MK[x.m] || MK.keep, ci = x.m === 'cut' ? L.length - 1 - L.indexOf(x) : 0;
       return {id:x.id, ml:x.brk ? 18 : 0, ring:'inset 0 0 0 3px ' + mc + ', inset 0 0 16px ' + mc + '66', mk:this.W(x.m), mc, op:x.m === 'cut' ? 0.82 : 1, anim:x.m === 'cut' ? 'cutIn var(--t3) var(--ease) ' + Math.min(120, ci * 20) + 'ms both' : 'none', pic:t.bg, flt:t.flt, phOn:this.waiting(c), name:nm(c), nameC:isF || isC ? '#EFECE6' : '#B8B3AB', sub:x.m === 'keep' && c.dur && this.rngOf(c).length ? this.fmtDur(Math.max(1, filmOf(c))) + ' of ' + this.fmtDur(c.dur) : [c.t ? this.hm(c.t) : '', c.dur ? this.fmtDur(c.dur) : ''].filter(Boolean).join(' · '),
-        out:isF ? '2px solid #FFD27A' : isC ? '1.5px solid rgba(239,236,230,0.65)' : 'none', bg:isF ? 'rgba(255,210,122,0.07)' : 'transparent', tip:nm(c) + (st.lv === 2 && isC ? ' · double-click to go back to the clips' : ' · double-click to view large')};
+        out:isF ? '2px solid #FFD27A' : isC ? '1.5px solid rgba(239,236,230,0.65)' : 'none', bg:isF ? 'rgba(255,210,122,0.07)' : 'transparent', tip:nm(c) + ' · ' + this.W(x.m) + (st.lv === 2 && isC ? ' · double-click to go back to the clips' : ' · double-click to view large')};
     });
     for (const id in slot) if (!ids.includes(id) && !(cutL.length && st.marks[id] === 'cut')) delete slot[id];
     // the three sections: one opened on its own takes the width, the others keep their heading (still a place to drop)
@@ -7944,9 +7942,12 @@ class Component extends DCLogic {
     out.dsecs = ['keep', 'cut'].map(m => {
       const tiles = out.dock.filter((t, k) => L[k].m === m), n = d.clips.reduce((a, c) => a + (st.marks[c.id] === m ? 1 : 0), 0), col = MK[m], drop = st.dropOn === m;
       const open = st.bk ? st.bk === m : m !== 'cut' || !!st.cutsOpen, pileOn = m === 'cut' && out.pileOn, hold = (open && !tiles.length) || (m === 'cut' && !n && !st.bk), sub = tiles.length ? (m === 'keep' ? 'the film · ' + this.fmtDur(tiles.reduce((a, t) => a + filmOf(this.byId[t.id]), 0)) : this.fmtDur(tiles.reduce((a, t) => a + (this.byId[t.id].dur || 0), 0))) + ' · ' + this.fmtB(this.bytesOf(tiles.map(t => t.id))) : '';
-      return {m, l:m === 'cut' ? 'Trash' : Component.wsCap(this.W(m)), n, dot:col, tiles, pileOn, hold, holdW:out.dockW, holdRing:drop ? col : 'rgba(239,236,230,0.12)', holdT:st.dragN ? (m === 'cut' ? 'drop to trash' : 'drop to select') : n ? '' : Component.bare ? 'Empty' : word[m] + ' or drag a clip here',
-        flex:open ? '1 1 0' : 'none', minW:open ? Math.min(out.dockW + 12, 240) : 0, bg:drop ? col + '30' : st.bk === m ? col + '14' : 'rgba(239,236,230,0.03)', ring:drop ? '2px ' + col : '1px ' + col + (st.dragN ? '99' : '33'),
-        hBg:st.bk === m ? col : col + '22', hFg:st.bk === m ? '#1E1D1B' : col, tip:st.bk === m ? 'Show both · click or double-click' : (m === 'cut' ? 'Show the Trash pile' : 'Show the film') + ' on its own · click or double-click',
+      // no word in the dock: the section's colour is its boundary, and what it is is said on hover and to a screen reader (owner, 2026-12-08)
+      const cap = m === 'cut' ? 'Trash' : Component.wsCap(this.W(m)), cnt = n ? n + (n === 1 ? ' clip' : ' clips') : 'nothing yet', holdT = st.dragN || n || Component.bare ? '' : word[m] + ' or drag a clip here';
+      return {m, n, tiles, pileOn, hold, holdW:out.dockW, holdRing:drop ? col : holdT ? 'rgba(239,236,230,0.12)' : 'transparent', holdT, chip:n > 0 || st.bk === m,
+        say:cap + ' · ' + cnt + (sub ? ' · ' + sub : '') + (n ? '' : ' · ' + word[m] + ' or drag a clip here'),
+        flex:open ? '1 1 0' : 'none', minW:open ? Math.min(out.dockW + 12, 240) : 0, bg:drop ? col + '30' : st.bk === m ? col + '14' : 'rgba(239,236,230,0.03)', ring:drop ? '2px ' + col : '1.5px ' + col + (st.dragN ? 'CC' : '80'),
+        hBg:st.bk === m ? col : col + '22', hFg:st.bk === m ? '#1E1D1B' : col, tip:cap + ' · ' + cnt + ' · ' + (st.bk === m ? 'show both' : (m === 'cut' ? 'show the Trash pile' : 'show the film') + ' on its own') + ' · click or double-click',
         sum:st.dragN ? 'drop here' : open ? sub : '', sumC:drop ? col : '#9A958D'};
     });
     if (foc && !st.held) {
