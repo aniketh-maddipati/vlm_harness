@@ -2,9 +2,11 @@
 
 The picture is built by formula, the same one `design/handoff/lumina-cull/lumina-core-v4.test.mjs` builds; both
 tests hold their stats to the numbers below, so the two copies can't drift apart silently. No photos."""
+import json
 import math
 import os
 import sys
+import tempfile
 import unittest
 
 import numpy as np
@@ -118,6 +120,27 @@ class AutoTests(unittest.TestCase):
         _, lit = auto_fit.replay(rows, [R] * 12)
         _, flat = auto_fit.replay([{k: v for k, v in r.items() if k != "lv"} for r in rows], [R] * 12)
         self.assertLess(float(np.mean(lit["ev"][4:])), 0.6 * float(np.mean(flat["ev"][4:])))
+
+    def test_log(self):
+        # the page's file (Sets' autoLogFile): three Autos, one kept, one changed by hand, one a brighter pick
+        A = {"ev": 0.2, "hl": -70, "sh": 54, "wh": 13, "bl": -20, "con": 6, "vib": 15}
+        log = {"v": 1, "shoot": "s", "rows": [
+            {"files": ["a.ARW"], "auto": A, "look": A, "pick": 0, "kept": True, "moved": {}},
+            {"files": ["b.ARW"], "auto": A, "look": {**A, "sh": 40, "ev": 0.1}, "pick": 0, "kept": False, "moved": {"sh": -14, "ev": -0.1}},
+            {"files": ["c.ARW"], "auto": A, "look": {**A, "ev": 0.5}, "pick": 1, "kept": False, "moved": {"ev": 0.3}}]}
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "lumina-auto-log.json")
+            json.dump(log, open(p, "w"))
+            s = auto_fit.log_summary(auto_fit.read_logs([p, p]))
+            json.dump({"v": 2, "rows": []}, open(p, "w"))
+            with self.assertRaises(SystemExit):
+                auto_fit.read_logs([p])
+        self.assertEqual((s["n"], s["kept"], s["changed"], s["picks"]), (6, 2, 4, {"darker": 0, "auto": 4, "brighter": 2}))
+        self.assertAlmostEqual(s["move"]["ev"], 0.2)
+        self.assertAlmostEqual(s["move"]["sh"], 7.0)
+        self.assertAlmostEqual(s["lean"]["ev"], 0.2 / 3)
+        self.assertAlmostEqual(s["lean"]["sh"], -14 / 3)
+        self.assertEqual(s["move"]["wh"], 0.0)
 
     def test_carry_replay(self):
         # a shoot the owner finishes 0.4 stops over the recipe: from the second photo on, the carry closes most of it

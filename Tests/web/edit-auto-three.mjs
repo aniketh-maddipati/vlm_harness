@@ -56,7 +56,7 @@ await page.keyboard.press('ArrowRight'); await page.waitForTimeout(60);
 ok((await st()).spec.sel === 2, '→ moves to brighter');
 await page.keyboard.up('a'); await page.waitForTimeout(400);
 const h2 = await st();
-ok(h2.ev === 0.65 && h2.hl === -70 && h2.tag === '' && !h2.spec, 'let go: brighter taken (+0.30 EV on Auto), the rest of Auto kept, no longer an untouched Auto', h2);
+ok(h2.ev === 0.65 && h2.hl === -70 && h2.tag === 'auto>0.35,-70,54,13,-20,6,15;pick=1' && !h2.spec, 'let go: brighter taken (+0.30 EV on Auto), the rest of Auto kept, no longer an untouched Auto: the tag keeps what Auto set and the pick', h2);
 ok(/Auto, brighter/.test(h2.footer) && /follows/.test(h2.footer) && h2.undo, 'the footer says so, and A again still undoes the whole Auto', h2.footer);
 
 // 3. the pick is a label: the next photo's Auto follows it
@@ -86,6 +86,32 @@ const m2 = await st();
 await page.keyboard.up('a'); await page.waitForTimeout(400);
 const m3 = await st();
 ok(!m2.spec && m3.ev === m1.ev && m3.tag === 'auto', 'esc while held: closed, nothing changed, letting go does nothing', [m2, m3]);
+
+// What was changed after Auto: the tag keeps what Auto set once the owner moves on, undo gives the untouched Auto back, and the
+// shoot's log counts it (LuminaCore.autoLog through Edit's autoLog).
+await go(5); await tap();
+const before = await E(`return E.autoLog();`), set = await st();   // Auto here carries from the pick above: read what it set
+await E(`E.setLook(E.p(), { ...E.look(E.p()), sh: 40, crop: [0, 0, 0.9, 0.9] });`); await page.waitForTimeout(80);
+const e1 = await st(), log1 = await E(`const g = E.autoLog(), k = E.key(E.p()); return { n: g.n, kept: g.kept, changed: g.changed, picks: g.picks, row: g.rows.find(r => r.key === k), sh: g.lean.sh };`);
+ok(set.tag === 'auto' && e1.tag === 'auto>' + set.ev + ',-70,54,13,-20,6,15' && log1.row && !log1.row.kept && log1.row.d.sh === -14 && Object.keys(log1.row.d).length === 1, 'a slider moved after Auto: the tag keeps what Auto set, the log says Shadows −14 and nothing else', [e1.tag, log1]);
+ok(log1.n === before.n && log1.kept === before.kept - 1 && log1.changed === before.changed + 1, 'the shoot\'s count moves one photo from kept to changed', [before.n, before.kept, before.changed, log1.n, log1.kept, log1.changed]);
+await E(`E.setLook(E.p(), { ...E.look(E.p()), sh: 54 });`); await page.waitForTimeout(80);
+const e2 = await st(), log2 = await E(`const g = E.autoLog(); return g.rows.find(r => r.key === E.key(E.p()));`);
+ok(e2.tag === e1.tag && log2.kept, 'moved back to what Auto set (the crop stays): kept again, the tag still Auto\'s', [e2.tag, log2]);
+await E(`E.undo(); E.undo();`); await page.waitForTimeout(80);
+ok((await st()).tag === 'auto', '⌘Z twice: the untouched Auto again');
+const picks = await E(`return E.autoLog().picks;`);
+ok(picks.brighter >= 1, 'the brighter pick taken earlier is in the log', picks);
+
+// Help ▸ Save Auto Log…: the shoot's log as one file, through the page's own download (the app shows its save panel for it)
+await page.waitForTimeout(500);                                   // Edit saves its looks 250 ms after a change
+const file = await page.evaluate(() => __lumina.logic().autoLogFile());
+const pickRow = file.rows.find(r => r.pick === 1);
+ok(file.v === 1 && file.n === file.rows.length && file.n >= 2 && file.kept + file.changed === file.n && file.picks.brighter === 1, 'the log file: every Auto of the shoot, kept or changed, and the picks', { n: file.n, kept: file.kept, changed: file.changed, picks: file.picks });
+ok(pickRow && /DSC0\d+\.ARW$/.test(pickRow.files[0]) && pickRow.auto.ev === 0.35 && pickRow.look.ev === 0.65 && pickRow.moved.ev === 0.3 && !pickRow.kept && pickRow.iso === 400 && Math.abs(pickRow.exp - 1 / 250) < 1e-9, 'a row names its file, what Auto set, what is there now, and the camera\'s exposure', pickRow);
+const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 10000 }), page.evaluate(() => window.luminaCommand('autoLog'))]);
+const saved = JSON.parse(fs.readFileSync(await dl.path(), 'utf8'));
+ok(dl.suggestedFilename() === 'lumina-auto-log.json' && saved.n === file.n && saved.rows.length === file.rows.length, 'the menu command saves it as lumina-auto-log.json', [dl.suggestedFilename(), saved.n]);
 
 ok(errors.length === 0, 'no page errors', errors.slice(0, 3));
 await ctx.close(); await browser.close();
