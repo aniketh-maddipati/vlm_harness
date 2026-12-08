@@ -216,6 +216,21 @@ const vid = () => p.evaluate(() => { const v = document.querySelector('[data-pic
   await p.mouse.dblclick(sx, sd.y + 70); await wait(settle); ok(await kept1() === null && (await lane()).db === '0 dB', '2×click on the lane: as recorded');
   await press('Meta+z', settle); ok(JSON.stringify(await kept1()) === JSON.stringify(A1), 'one ⌘Z brings all of it back');
   await p.mouse.dblclick(sx, sd.y + 70); await wait(settle);
+
+  // 8. the lane is the clip's time too (2026-12-08): a click on the bare lane puts the head there, a drag along it scrubs
+  //    the picture, neither changes the sound; up or down is still the level (5.)
+  const at = () => p.evaluate(() => +document.querySelector('[data-lumina="scrub"]').getAttribute('aria-valuenow'));
+  const lowY = sd.y + 80;
+  await p.mouse.click(X(0.25), lowY); await wait(500); const S1 = await at(), H1 = await shape();
+  ok(near(S1, 1, 0.08) && near(H1.head, H1.w * 0.25, 3) && await kept1() === null, 'a click a quarter along the lane: the clip at ' + S1 + ' s, the head there, the sound as it was');
+  await dragTo(X(0.25), lowY, X(0.75), lowY); await wait(400); const S2 = await at();
+  ok(near(S2, 3, 0.08) && await kept1() === null && (await lane()).db === '0 dB', 'a drag along it to three quarters: the clip at ' + S2 + ' s, the sound as it was');
+  await dragTo(X(0.75), lowY, X(0.25), lowY, {esc:true}); await wait(400); ok(near(await at(), 3, 0.08), 'esc mid-scrub: the head back where it was (' + (await at()) + ' s)');
+  await p.mouse.move(X(0.5), lowY); ok(await p.evaluate(() => document.querySelector('[data-lumina="sound"]').style.cursor) === 'default', 'the bare lane shows the plain pointer');
+
+  // the listening level: 120 px of slider in one pill with the speaker, in the play row
+  const VB = await p.evaluate(() => { const r = s => document.querySelector(s).getBoundingClientRect(); return {v:r('[data-lumina="viewer-volume"]'), m:r('[data-lumina="viewer-mute"]'), pill:r('[data-lumina="viewer-vol"]'), play:r('[data-lumina="viewer-play"]')}; });
+  ok(Math.round(VB.v.width) === 120 && VB.m.left >= VB.pill.left && VB.v.right <= VB.pill.right && Math.abs((VB.pill.top + VB.pill.bottom) - (VB.play.top + VB.play.bottom)) < 2, 'volume: 120 px beside the speaker in one pill, level with ▶ (' + Math.round(VB.pill.width) + ' × ' + Math.round(VB.pill.height) + ')');
 }
 
 ok(!errs.length, 'no page errors' + (errs.length ? ': ' + errs.slice(0, 3).join(' | ') : ''));

@@ -105,15 +105,18 @@ const undo = async p => { await p.keyboard.press('Meta+z'); await p.waitForTimeo
   await p.evaluate(() => { window.__answer = {steps:[], cant:[]}; });
   await ask(p, 'make these feel like a summer evening', 1500);
   { const B = await bar(p), T = await tries(); ok(B.depth === 0 && T.length === 1 && T[0] === 'all clips warmer', '7 · an ask that did nothing offers a step his own words lean to, and only that (' + B.note + ' | ' + JSON.stringify(T) + ')'); }
-  await p.keyboard.press('/'); await p.waitForTimeout(250);
-  { const S = await p.evaluate(() => { const t = document.querySelector('[data-lumina="ask-q"]'); return {v:t.value, a:t.selectionStart, b:t.selectionEnd, c:getComputedStyle(t, '::selection').color}; });
-    ok(S.v === 'make these feel like a summer evening' && S.a === 0 && S.b === S.v.length && !/, 0\)$|transparent/.test(S.c), '7 · opened again: his words are back, selected and readable, to type over or mend (' + JSON.stringify(S) + ')'); }
+  { const r = await p.evaluate(() => { const b = document.querySelector('[data-lumina="ask-note"]').getBoundingClientRect(); return {x:b.left + b.width / 2, y:b.top + b.height / 2}; }); await p.mouse.click(r.x, r.y); await p.waitForTimeout(350); }   // anywhere on the bar, not only on his words
+  { const S = await p.evaluate(() => { const t = document.querySelector('[data-lumina="ask-q"]'); return t ? {v:t.value, on:document.activeElement === t, ph:t.getAttribute('placeholder'), c:getComputedStyle(t, '::selection').color} : null; });
+    ok(S && S.v === '' && S.on && /^Find or change clips/.test(S.ph) && !/, 0\)$|transparent/.test(S.c), '7 · a click on the bar is an empty line with the caret in it: none of his words left (' + JSON.stringify(S) + ')');
+    await p.keyboard.press('ArrowUp'); await p.waitForTimeout(150); const v = await p.evaluate(() => document.querySelector('[data-lumina="ask-q"]').value); ok(v === 'make these feel like a summer evening', '7 · ↑ brings them back to mend (' + v + ')'); }
   await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await p.waitForTimeout(200);
   await p.click('[data-lumina="ask-try"]'); await p.waitForTimeout(900);
   { const B = await bar(p), T = await tries(); ok(B.t === 'all clips warmer' && B.undo && !T.length, '7 · a tap runs the step as if typed: one undo step, the offer gone (' + B.t + ' | ' + B.note + ')'); } await undo(p); await home(p);
   await p.evaluate(() => { window.__answer = {steps:[], cant:['the dog']}; });
   await ask(p, 'where is the dog', 1800);
-  { const B = await bar(p), T = await tries(); ok(/nothing found/.test(B.note || '') && T.length >= 1 && T.length <= 3, '7 · nothing of his to go on: what the shoot has, three at most (' + JSON.stringify(T) + ')'); }
+  { const B = await bar(p), T = await tries(); ok(/nothing found/.test(B.note || '') && /can’t see inside clips yet/.test(B.why || '') && T.length >= 1 && T.length <= 2, '7 · nothing of his to go on: said plainly, and two of what the shoot has at most (' + B.why + ' | ' + JSON.stringify(T) + ')'); }
+  { const X = await p.evaluate(() => { const x = document.querySelector('[data-lumina="ask-hide"]'); return x ? x.dataset.does : null; }); await p.click('[data-lumina="ask-hide"]'); await p.waitForTimeout(300); const B = await bar(p), on = await p.evaluate(() => !!document.querySelector('[data-lumina="ask-bar"]')), T = await tries();
+    ok(X === 'clear' && on && !B.note && !T.length && /^Find or change clips/.test(B.t || ''), '7 · × on a bar that says something clears it; the bar stays (' + X + ' | ' + B.t + ')'); }
   await home(p);
   await ask(p, 'kept shaky dark vertical');   // read whole, and no clip is all of it
   { const B = await bar(p), T = await tries(), d0 = B.depth; if (T.length) { await p.click('[data-lumina="ask-try"]'); await p.waitForTimeout(900); } const C = await bar(p);
