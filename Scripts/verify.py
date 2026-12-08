@@ -8,10 +8,12 @@ landing that turned a suite red is reverted on hot/dev at once (owner, 2026-12-0
                            screen) when no lane slot is held and nobody waits to land; then XCTest (test_guard --name verify)
   verify.py run            (inside the land slot) verify the queued sha: web suites, bisect, revert
   verify.py xct            (inside the verify guard) the XCTest classes the range picks; a red one is reverted in the slot
-  verify.py status         queue, last result, baseline
+  verify.py status         queue, last result, baseline, fresh passes, the last whole set
+  verify.py seed SHA LOG   by hand: keep the passes a web_suites.sh log (an older run's) proved at SHA
+  verify.py nightly        (the heartbeat) queue hot/dev for the whole set, once a night (NIGHT hours)
 
 A run, in ~/Library/Caches/com.lumina.dev/verify (a detached worktree; the hot checkout is never tested in):
-  1. web_suites.sh --all --limit 1800 under its own name (web-suites-verify), holding the land slot (owner, 2026-12-03:
+  1. web_suites.sh --only <the stale suites> (2026-12-08; --all for the nightly whole set) under its own name (web-suites-verify), holding the land slot (owner, 2026-12-03:
      verify must finish; it ran alongside landings at nice 10 and hit its limit, so nothing was verified from 11:40 on).
      A waiting land.sh lets a queued verify take the slot first (up to 60 s). After the slot: the XCTest classes
      ci_changes.py picks for the files changed since the last verified tip (loop/baseline.json)
@@ -50,6 +52,13 @@ a night asleep was read as "13 red", a restart left a dead running.json that kep
   - a run that took SLEEP_SLACK (5 min) more than its own limit slept with the Mac: void, unfinished, no suite counts
   - a running.json whose run is dead is cleared by the next kick or dispatch and said unfinished
   - an unfinished tip is queued again by the heartbeat (validator.py's verify watch calls kick), RETRY_MAX (2) times
+Fresh results (2026-12-08: the whole set never finished under load; one landing reaches ~110 of 213 suites):
+  - a suite that passed at an earlier tip is not run again while no file changed since reaches it (reach(): the same
+    map blame uses, so a red the map cannot reach was never revertable anyway); a red, a new suite, a pass older than
+    FRESH_MAX (36 h) run. loop/verify/fresh.json; the run's note says ran / reused
+  - a run cut short keeps its passes: the next try runs the rest, and a tip that keeps proving suites is tried up to
+    RETRY_PROGRESS times. web_suites.sh's limit fits inside the guard's (LUMINA_VERIFY_BUDGET), so the record is kept
+  - once a night (NIGHT, 01:00 to 06:00, the heartbeat) the whole set runs with nothing carried over (whole.json)
 Out: loop/verify/runs/<sha8>/ (logs, result.json) · loop/inbox/verify-<sha8>.json · loop/validator.log ("verify: …").
 ~/LuminaEvidence/.tests-off stops it (kick queues nothing, the guard refuses). LUMINA_LOOP_DIR moves the loop folder.
 """
@@ -100,6 +109,16 @@ RETRY_MAX = 2                                                    # an unfinished
 TURN_LANDINGS, TURN_AGE = 5, 7200                                # verify's turn: this many landings, or this long, unverified
 TURN_GAP, TURN_MAX = 3600, 3000                                  # a turn at most once in TURN_GAP; landings wait TURN_MAX at most
 TURN = os.path.join(Q, "turn.json")                              # the turn in progress (land.sh's wait reads it), then when it ended
+# Fresh results (2026-12-08): the whole set is ~5,150 suite-seconds and one landing's files reach ~110 suites (1,800 s),
+# five landings' 157 to 202 (3,700 to 4,800 s), so --all at -j2 under a load of 12 never finished (161 suites in 46 min).
+# A pass now carries to later tips while no changed file reaches its suite (stale()), and a run cut short keeps what it
+# proved, so the next try runs only the rest. Every suite runs again at least once a night (nightly()) and FRESH_MAX.
+FRESH = os.path.join(Q, "fresh.json")                            # {suite: {"sha": tip it passed at, "at": unix}}
+WHOLE = os.path.join(Q, "whole.json")                            # the nightly whole set: queued / done (at, sha, verdict)
+FRESH_MAX = 36 * 3600                                            # a pass older than this runs again (a Mac asleep all night)
+NIGHT, WHOLE_GAP = (1, 6), 20 * 3600                             # local hours the heartbeat queues the whole set; once a day
+RETRY_PROGRESS = 6                                               # an unfinished tip that keeps proving suites: this many tries
+BUDGET_SLACK = 420                                               # the guard's limit minus this is web_suites.sh's (reruns after)
 
 
 def say(text):
@@ -222,8 +241,12 @@ def slept(secs, limit):
 
 
 def may_retry(last, sha):
-    """An unfinished tip is tried again, RETRY_MAX times; any other verdict for the tip stands."""
-    return last.get("sha") == sha and last.get("verdict") == "unfinished" and int(last.get("tries", 1)) <= RETRY_MAX
+    """An unfinished tip is tried again, RETRY_MAX times, or up to RETRY_PROGRESS while each try keeps new passes (the
+    next try runs only the rest); any other verdict for the tip stands."""
+    if last.get("sha") != sha or last.get("verdict") != "unfinished":
+        return False
+    tries = int(last.get("tries", 1))
+    return tries <= RETRY_MAX or (int(last.get("proved") or 0) > 0 and tries < RETRY_PROGRESS)
 
 
 def turn_due(n, age, gap):
@@ -297,16 +320,22 @@ def kick(sha=None, spawn=True):
     if not sha or sha == (read(RUNNING) or {}).get("sha") or (sha == last.get("sha") and not may_retry(last, sha)):
         return 0
     if (read(PENDING) or {}).get("sha") != sha:
-        write(PENDING, {"sha": sha, "queued": now()})
+        whole = (read(PENDING) or {}).get("all")     # a newer tip takes over the nightly whole set
+        write(PENDING, {"sha": sha, "queued": now(), **({"all": True} if whole else {})})
         say(f"queued {sha[:8]}" + (f" again (try {int(last.get('tries', 1)) + 1})" if sha == last.get("sha") else ""))
     if spawn:
-        fd = try_lock(".verify.lock")
-        if fd is not None:
-            os.close(fd)
-            out = open(os.path.join(LOOP, "validator.log"), "a")
-            subprocess.Popen(["/usr/bin/python3", os.path.abspath(__file__), "dispatch"], stdout=out, stderr=out,
-                             stdin=subprocess.DEVNULL, start_new_session=True, cwd=LOOP)
+        spawn_dispatch()
     return 0
+
+
+def spawn_dispatch():
+    """Start the dispatcher unless one runs (it holds .verify.lock)."""
+    fd = try_lock(".verify.lock")
+    if fd is not None:
+        os.close(fd)
+        out = open(os.path.join(LOOP, "validator.log"), "a")
+        subprocess.Popen(["/usr/bin/python3", os.path.abspath(__file__), "dispatch"], stdout=out, stderr=out,
+                         stdin=subprocess.DEVNULL, start_new_session=True, cwd=LOOP)
 
 
 LAND_SLOTS = ("land", "land-stills", "land-video", "land-none")   # "land": a landing by a land.sh from before the lanes
@@ -330,19 +359,21 @@ def guarded(name, limit, *args, hold=False):
     env = {k: v for k, v in os.environ.items() if k not in ("LUMINA_LONG", "LUMINA_DISK_IMAGES", "LUMINA_VERIFY_IN_SLOT")}
     if name == "land-verify" and not hold:  # hold: verify's turn, landings wait (turn.json)
         env["LUMINA_VERIFY_IN_SLOT"] = "1"    # the run yields to a landing that starts waiting
+    env["LUMINA_VERIFY_BUDGET"] = str(limit)   # cmd_run fits the suites inside it, so the guard never cuts their record
     return subprocess.run(["/usr/bin/python3", guard_script(), "run", "--quiet", "--name", name, "--limit", str(limit),
                            "--", "/usr/bin/python3", os.path.abspath(__file__), *args], env=env, cwd=LOOP).returncode
 
 
-def unfinished(sha, why):
+def unfinished(sha, why, proved=0):
     """Loud: a verify that did not finish verified nothing. inbox/verify-unfinished-<sha8>.json, the log, last.json; the
-    heartbeat repeats it until a run finishes."""
+    heartbeat repeats it until a run finishes. proved: passes the run kept (fresh.json), so a retry runs fewer."""
     prev = read(LAST) or {}
     tries = int(prev.get("tries", 1)) + 1 if prev.get("sha") == sha and prev.get("verdict") == "unfinished" else 1
-    write(LAST, {"sha": sha, "at": now(), "verdict": "unfinished", "why": why, "tries": tries})
+    row = {"sha": sha, "at": now(), "verdict": "unfinished", "why": why, "tries": tries, "proved": proved}
+    write(LAST, row)
     write(os.path.join(INBOX, f"verify-unfinished-{sha[:8]}.json"),
-          {"sha": sha, "at": now(), "verdict": "unfinished", "why": why, "tries": tries,
-           "next": "tried again by the heartbeat" if tries <= RETRY_MAX else f"not tried again ({RETRY_MAX} retries used): the next push",
+          {"sha": sha, "at": now(), "verdict": "unfinished", "why": why, "tries": tries, "proved": proved,
+           "next": "tried again by the heartbeat" if may_retry(row, sha) else "not tried again: the next push",
            "meaning": "hot/dev at this tip is NOT verified: no revert can have happened for it"})
     say(f"UNFINISHED {sha[:8]}: {why} · hot/dev not verified")
 
@@ -466,19 +497,30 @@ def lanes_of_tip(tip):
 
 
 def selected_by(tip):
-    """The suites a tip's files reach: ci_changes.py's web area, then web_suites.sh's own map (--dry-run FILES), plus
-    Tests/web/<suite>.json data files. An empty set: the landing cannot have turned a web suite red."""
-    files = [f for f in git("diff", "--name-only", tip["base"], tip["sha"], cwd=VER).stdout.splitlines() if f] \
-        if tip.get("base") else []
-    if not files:
+    """The suites a tip's files reach (reach()). An empty set: the landing cannot have turned a web suite red."""
+    if not tip.get("base"):
         return set()
     if not checkout(tip["sha"]):             # the map as that tip has it (its suites exist there)
         return None
-    flags = subprocess.run(["python3", "Scripts/ci_changes.py", *files], cwd=VER, capture_output=True, text=True).stdout
+    return reach(tip["base"], tip["sha"])
+
+
+def reach(a, b, cwd=None):
+    """The suites the files that differ between commits a and b reach, in the checkout cwd (VER, at b): ci_changes.py's
+    web area, then web_suites.sh's own map (--dry-run FILES), plus Tests/web/<suite>.json data files. None: unknown
+    (a commit git cannot find, a map that cannot say), every suite counts."""
+    cwd = cwd or VER
+    d = git("diff", "--name-only", a, b, cwd=cwd)
+    if d.returncode:
+        return None
+    files = [f for f in d.stdout.splitlines() if f]
+    if not files:
+        return set()
+    flags = subprocess.run(["python3", "Scripts/ci_changes.py", *files], cwd=cwd, capture_output=True, text=True).stdout
     if not re.search(r"(?m)^web=true", flags):
         return set()
     env = {k: v for k, v in os.environ.items() if k != "LUMINA_WEB_SUITES_SKIP"}
-    r = subprocess.run(["bash", "Scripts/web_suites.sh", "--dry-run", *files], cwd=VER, capture_output=True, text=True, env=env)
+    r = subprocess.run(["bash", "Scripts/web_suites.sh", "--dry-run", *files], cwd=cwd, capture_output=True, text=True, env=env)
     if r.returncode:
         return None                          # the map could not say: every suite counts
     sel = set()
@@ -488,9 +530,98 @@ def selected_by(tip):
             sel.update(m[1].split())
     for f in files:
         m = re.fullmatch(r"Tests/web/([\w.-]+)\.json", f)
-        if m and os.path.exists(os.path.join(VER, "Tests/web", m[1] + ".mjs")):
+        if m and os.path.exists(os.path.join(cwd, "Tests/web", m[1] + ".mjs")):
             sel.add(m[1])
     return sel
+
+
+# ——— fresh results (2026-12-08: the whole set, ~5,150 suite-seconds, never finished in its limit under load)
+
+def suite_names(cwd=None):
+    """Every suite web_suites.sh knows at the checkout, minus the timing ones (SLOT_SKIP); None if it cannot say."""
+    r = subprocess.run(["bash", "Scripts/web_suites.sh", "--list"], cwd=cwd or VER, capture_output=True, text=True)
+    if r.returncode:
+        return None
+    skip = set(SLOT_SKIP.split())
+    return {l.split()[0] for l in r.stdout.splitlines() if l.strip() and l.split()[0] not in skip}
+
+
+def stale(names, fresh, reach_from, t):
+    """Which suites a tip must run (pure; Tests/loop/verify_rules_test.py). names: the tip's suites; fresh: {suite:
+    {sha, at}}, where each last passed; reach_from(sha) → the suites the files changed from sha to the tip reach (None:
+    every one); t: now. A pass carries to this tip when nothing changed since reaches its suite and it is under FRESH_MAX
+    old; a red, a new suite and an expired pass run. → (run: sorted names, reused: {suite: sha it passed at})"""
+    run, reused, cache = [], {}, {}
+    for n in sorted(names):
+        f = fresh.get(n) or {}
+        if not f.get("sha") or t - float(f.get("at") or 0) > FRESH_MAX:
+            run.append(n)
+            continue
+        if f["sha"] not in cache:
+            cache[f["sha"]] = reach_from(f["sha"])
+        r = cache[f["sha"]]
+        if r is None or n in r:
+            run.append(n)
+        else:
+            reused[n] = f["sha"]
+    return run, reused
+
+
+def fresh_after(fresh, res, sha, t):
+    """fresh.json after a run (pure): a PASS is fresh at sha, a FAIL forgets the suite, the rest stay as they were."""
+    out = dict(fresh)
+    for n, v in res.items():
+        if v == "PASS":
+            out[n] = {"sha": sha, "at": t}
+        elif v == "FAIL":
+            out.pop(n, None)
+    return out
+
+
+def record_fresh(res, sha):
+    """Keep what a run (finished or not) proved: the next try or tip runs only the rest. → passes newly recorded."""
+    if not res:
+        return 0
+    fresh = read(FRESH) or {}
+    new = sum(1 for n, v in res.items() if v == "PASS" and (fresh.get(n) or {}).get("sha") != sha)
+    write(FRESH, fresh_after(fresh, res, sha, time.time()))
+    return new
+
+
+def cmd_seed(sha, logpath):
+    """By hand: keep the passes a finished or cut-short web_suites.sh log proved at sha (a run from before fresh.json)."""
+    full = git("rev-parse", "-q", "--verify", sha + "^{commit}", cwd=repo()).stdout.strip()
+    if not full:
+        print(f"seed: no commit {sha}"); return 2
+    res, _ = parse_results(open(logpath, errors="replace").read())
+    t = os.path.getmtime(logpath)
+    fresh = read(FRESH) or {}
+    write(FRESH, fresh_after(fresh, {n: v for n, v in res.items() if v == "PASS"}, full, t))
+    print(f"seed: {sum(1 for v in res.values() if v == 'PASS')} passes at {full[:8]} from {logpath}")
+    return 0
+
+
+def nightly_due(hour, last, t):
+    """The whole set at night (pure): an hour in NIGHT and no whole run queued or done for WHOLE_GAP."""
+    return NIGHT[0] <= hour < NIGHT[1] and t - float(last or 0) > WHOLE_GAP
+
+
+def nightly(spawn=True):
+    """(the heartbeat) Queue hot/dev for the whole set once a night: every suite, no pass carried over."""
+    if os.path.exists(OFF):
+        return 0
+    w, t = read(WHOLE) or {}, time.time()
+    if not nightly_due(time.localtime(t).tm_hour, max(float(w.get("at") or 0), float(w.get("queued") or 0)), t):
+        return 0
+    sha = git("rev-parse", "hot/dev").stdout.strip()
+    if not sha:
+        return 0
+    write(WHOLE, dict(w, queued=t))
+    write(PENDING, {"sha": sha, "queued": now(), "all": True})
+    say(f"queued {sha[:8]} for the nightly whole set")
+    if spawn:
+        spawn_dispatch()
+    return 0
 
 
 def tips_since(base_sha, sha):
@@ -695,25 +826,51 @@ def cmd_run():
     hot = load > LOAD_HIGH
     jobs = "-j2" if hot or (free is not None and free < 25) else "-j4"
     wlimit = WEB_LIMIT_LOADED if hot else WEB_LIMIT
-    rc, secs, res, cut = suites(["--all", "--limit", str(wlimit), jobs], os.path.join(out, "web_suites.log"), wlimit + 60)
+    budget = int(os.environ.get("LUMINA_VERIFY_BUDGET") or 0)   # the guard's limit: leave room for the reruns
+    if budget:
+        wlimit = max(600, min(wlimit, budget - BUDGET_SLACK))
+    whole = bool(job.get("all"))
+    names = suite_names()
+    if names is None:
+        run, reused = None, {}
+    else:
+        run, reused = stale(names, {} if whole else (read(FRESH) or {}), lambda a: reach(a, sha), time.time())
+    say(f"run {sha[:8]}: " + ("every suite (web_suites.sh --list failed)" if run is None else
+                              f"{len(run)} of {len(names)} suites to run, {len(reused)} passed at earlier tips"
+                              + (" (the nightly whole set)" if whole else "")))
+    log_ = os.path.join(out, "web_suites.log")
+    if run == []:
+        rc, secs, res, cut = 0, 0, {}, False
+        open(log_, "w").write(f"verify: every suite passed at an earlier tip and nothing since reaches it ({len(reused)})\n")
+    else:
+        sel = ["--all"] if run is None else ["--only", ",".join(run)]
+        rc, secs, res, cut = suites([*sel, "--limit", str(wlimit), jobs], log_, wlimit + 60)
+    if not slept(secs, wlimit + 60):
+        proved = record_fresh(res, sha)      # what this run proved stays proved, finished or not
+    else:
+        proved = 0
     if rc == YIELDED:
         return requeue(sha, secs)
+    res_all = {**{n: "PASS" for n in reused}, **res}
     fails = {n for n, v in res.items() if v == "FAIL" and n not in KNOWN_RED}
     note = {"sha": sha, "short": sha[:8], "at": now(), "baseline": bsha, "load": round(load, 1), "jobs": jobs, "qos": "normal" + (" (was background)" if was_bg else ""),
-            "suites": {"exit": rc, "seconds": secs, "pass": sum(1 for v in res.values() if v == "PASS"), "fail": sorted(fails),
-                       "log": os.path.join(out, "web_suites.log")}}
+            "suites": {"exit": rc, "seconds": secs, "pass": sum(1 for v in res_all.values() if v == "PASS"), "fail": sorted(fails),
+                       "ran": len(res), "to_run": None if run is None else len(run), "reused": len(reused), "whole": whole,
+                       "log": log_}}
     if slept(secs, wlimit + 60):           # the Mac slept under it (2026-12-07: 669 min for a 30 min limit, "13 red")
         note["suites"].update(fail=[], void=True)
         note.update(verdict="unfinished", why=f"the Mac slept during the run ({secs // 60} min for a {wlimit // 60} min limit): "
                                                "void, no suite result counts")
         unfinished(sha, note["why"])
         return finish(sha, note, out, None)
-    if rc in (75, 124) or not res or cut:
+    if rc in (75, 124) or (run != [] and not res) or cut:
         note["verdict"] = "unfinished"
         note["why"] = (f"web_suites.sh exit {rc}" + (f" (cut short by its {wlimit // 60} min limit)" if cut or rc == 124 else "")
-                       + f", {len(res)} suites reported")
-        unfinished(sha, note["why"])
+                       + f", {len(res)} of {len(run) if run is not None else 'every'} suites reported, {proved} new passes kept")
+        unfinished(sha, note["why"], proved)
         return finish(sha, note, out, None)
+    if whole:
+        write(WHOLE, dict(read(WHOLE) or {}, at=time.time(), sha=sha, suites=len(res)))
     if "verified" not in base:             # a baseline verify.py never wrote (land.sh's, by hand): this run seeds it
         note.update(verdict="seeded", why=f"baseline {bsha[:8] or 'none'} was not verify's; nothing reverted")
         return finish(sha, note, out, {"sha": sha, "at": now(), "failed": sorted(fails), "verified": sha,
@@ -905,6 +1062,11 @@ def cmd_status():
     for n, p in (("running", RUNNING), ("queued", PENDING), ("last", LAST), ("baseline", BASELINE)):
         j = read(p)
         print(f"{n}: " + (f"{j['sha'][:8]} {json.dumps({k: v for k, v in j.items() if k != 'sha'})}" if j else "–"))
+    fresh, w = read(FRESH) or {}, read(WHOLE) or {}
+    young = sum(1 for f in fresh.values() if time.time() - float(f.get("at") or 0) <= FRESH_MAX)
+    print(f"fresh: {young} suites passed within {FRESH_MAX // 3600} h ({len({f.get('sha') for f in fresh.values()})} tips)")
+    print("whole: " + (f"{str(w.get('sha', ''))[:8]} at {time.strftime('%Y-%m-%d %H:%M', time.localtime(w['at']))}" if w.get("at") else "never")
+          + (f", queued {time.strftime('%Y-%m-%d %H:%M', time.localtime(w['queued']))}" if w.get("queued") else ""))
     return 0
 
 
@@ -916,6 +1078,8 @@ if __name__ == "__main__":
     if cmd == "run": sys.exit(cmd_run())
     if cmd == "xct": sys.exit(cmd_xct())
     if cmd == "status": sys.exit(cmd_status())
+    if cmd == "nightly": sys.exit(nightly())
+    if cmd == "seed" and len(a) == 3: sys.exit(cmd_seed(a[1], a[2]))
     if cmd == "revert" and len(a) in (5, 6): sys.exit(cmd_revert(*a[1:]))
     if cmd == "once" and len(a) > 1:
         kick(git("rev-parse", a[1]).stdout.strip(), spawn=False)

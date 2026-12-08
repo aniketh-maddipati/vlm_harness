@@ -1605,7 +1605,7 @@ class Component extends DCLogic {
   };
   // Saved covers, the page's side. coverLoad: before the first pass, every clip found saved gets its cover, length and
   // measures back, so the pass has nothing to read for it. 60 clips at a time with a breath between, so no task runs long.
-  coverVer() { return this.covVer || (this.covVer = 'v1-' + this.frameIdx().length + '-' + Component.SL3T.length + '-' + Component.SL3T.reduce((s, x, i) => s + x * (i + 1), 0).toFixed(4)); }
+  coverVer() { return this.covVer || (this.covVer = 'v2-' + this.frameIdx().length + '-' + Component.SL3T.length + '-' + Component.SL3T.reduce((s, x, i) => s + x * (i + 1), 0).toFixed(4)); }
   async coverLoad(d) {
     if (!d || d.__mock || d.__sample || this.covers.off) return; const C = d.clips, f = this.firstIdx(), ver = this.coverVer(), t0 = performance.now();
     if (this.covCleared) this.covCleared.delete(this.storeKey(d));
@@ -2987,7 +2987,8 @@ class Component extends DCLogic {
       const r = await api.trackPoll(id, from); if (!r || typeof r !== 'object') throw 'lost';
       const fs = Array.isArray(r.frames) ? r.frames : [];
       for (const f of fs) rec.samples.push({t:f.t, box:f.box || null, outline:f.outline || null, held:!!f.held, sure:f.sure || 'lost'});
-      from = (r.from || 0) + fs.length; rec.done = Math.max(0, Math.min(1, r.done || 0)); if (Array.isArray(r.strip)) rec.strip = r.strip; rec.note = typeof r.note === 'string' ? r.note : ''; tell();
+      from = (r.from || 0) + fs.length; rec.done = Math.max(0, Math.min(1, r.done || 0)); if (Array.isArray(r.strip)) rec.strip = r.strip; rec.note = typeof r.note === 'string' ? r.note : '';
+      if (typeof r.engine === 'string') rec.engine = r.engine.slice(0, 40); if (typeof r.engineMs === 'number' && isFinite(r.engineMs)) rec.engineMs = r.engineMs; tell();
       if (r.state !== 'run' && from >= (r.n || 0)) { if (r.state === 'failed') throw {why:r.why || 'the clip couldn’t be read'}; if (r.state === 'stopped') throw 'stopped'; break; }
       if (!fs.length) await new Promise(res => setTimeout(res, 300));
     }
@@ -3018,6 +3019,11 @@ class Component extends DCLogic {
     return {pts, n:pts.length, sure:pts.length ? pts.filter(p => p.sure === 'sure').length / pts.length : 0, jumps:pts.filter(p => p.jump).length,
       lost:pts.filter(p => !p.area).length, size:mean > 0 ? Math.sqrt(areas.reduce((a, b) => a + (b - mean) ** 2, 0) / areas.length) / mean : 0,
       flicker:ch.length ? ch.reduce((a, b) => a + b, 0) / ch.length : 0, max:areas.length ? Math.max(...areas) : 0};
+  }
+  // Which tracker followed (the Mac's poll: "edgetam", "vision", "edgetam, then vision") and what a model frame took.
+  static engineSay(e, ms) {
+    const N = {edgetam:'EdgeTAM', vision:'Vision’s tracker'}, s = String(e || '').split(/\s*,\s*then\s*/).map(x => N[x] || x).filter(Boolean).join(', then ');
+    return s ? s + (ms > 0 ? ' · ' + Math.round(ms) + ' ms a frame' : '') : '';
   }
   static fgSay(z) {
     if (!z || z.n < 2) return '';
@@ -6699,7 +6705,8 @@ class Component extends DCLogic {
   // disk here: Apply (⌘⏎ in Files) does, on the Mac, and its Undo puts a run back.
   askFolders(R) {
     const v = this.exHostApi(), d = this.d, st = this.state, base = String((this.exHost && this.exHost.clips) || '').replace(/\/+$/, '');
-    if (!v || !v.arrangeApply || !base) return 'folders are made by the Mac app · nothing to do here';
+    if (!v || !v.arrangeApply) return 'folders are made by the Mac app · nothing to do here';
+    if (!base) return 'these clips have no folder on disk · open a folder of clips to sort it into folders';   // the Mac app on a sample pack, or clips dropped one by one
     const w = st.ws || Component.WS0(), plan = {...(w.plan || {})}, said = []; let n = 0, lost = 0;
     const put = (cs, dir) => { let m = 0; cs.forEach(c => { const from = this.wsAbs(c); if (!from) { lost++; return; } if (Component.wsDirOf(from) === dir) { delete plan[c.id]; return; } plan[c.id] = {from, dir}; m++; }); n += m; return m; };
     const kept = R.sel ? d.clips.filter(c => st.marks[c.id] === 'keep') : [], isK = new Set(kept.map(c => c.id)), KW = Component.wsCap(this.W('keep'));
@@ -7901,6 +7908,7 @@ class Component extends DCLogic {
         const US = Component.usableSay(c); if (US) facts.push({k:'usable', v:US.v, c:US.c || null, tip:Component.USE_TIP}); }
       // inside the followed shape (Follow): the same measures on its pixels only, across the clip
       { const fr = this.folOf(c), I = fr && fr.state === 'done' ? fr.inside : null; if (fr && fr.state === 'done') facts.push({k:'shape', v:I && I.ev == null ? fr.shape.name + ' · in ' + I.seen + '% of the clip' + (I.shaky ? ' · ' + I.shaky + '% worth a look' : ' · every frame sure') : I ? fr.shape.name + ' · ' + (I.ev > 0 ? '+' : I.ev < 0 ? '−' : '') + Math.abs(I.ev).toFixed(1) + ' stops · ' + (I.sharp < 0.35 ? 'soft' : 'sharp') + ' ' + I.sharp.toFixed(2) + ' lowest · clipped ' + this.pct(I.clip) + ' · crushed ' + this.pct(I.crush) + ' · in ' + I.seen + '% of the clip' : fr.shape.name + ' · not in the clip'}); }
+      { const fr = this.folOf(c), E = fr && fr.state === 'done' ? Component.engineSay(fr.engine, fr.engineMs) : ''; if (E) facts.push({k:'followed by', v:E}); }
       facts.push({k:'rate', v:(c.fps ? c.fps + 'p' : 'unknown') + dsx('rate')});
       facts.push({k:'duration', v:this.fmtDur(c.dur)});
       facts.push({k:'size', v:this.fmtB(c.bytes)});
@@ -7911,7 +7919,7 @@ class Component extends DCLogic {
       facts.push({k:'mark', v:m ? this.W(m) : 'undecided', c:m ? MK[m] : '#9A958D'});
       facts.forEach(x => { if (!x.c) x.c = '#EFECE6'; if (!x.tip) x.tip = ''; x.ff = x.k === 'path' ? 'ui-monospace,Menlo,monospace' : 'inherit'; x.fs = x.k === 'path' ? '12px' : '14px'; });
       // the info in cards, one per kind of fact, each its own colour and texture so the eye finds it: what the clip looks like, the file, where it is
-      const GK = {look:['exposure', 'crushed', 'sharpness', 'motion', 'steady', 'bump', 'shot', 'take', 'usable', 'shape', 'measured', 'measuring', 'measures'], file:['rate', 'duration', 'size', 'format', 'profile'], where:['recorded', 'path']};
+      const GK = {look:['exposure', 'crushed', 'sharpness', 'motion', 'steady', 'bump', 'shot', 'take', 'usable', 'shape', 'followed by', 'measured', 'measuring', 'measures'], file:['rate', 'duration', 'size', 'format', 'profile'], where:['recorded', 'path']};
       const groups = [['look', 'Picture', '#9DB8FF', 'repeating-linear-gradient(135deg,rgba(157,184,255,0.07) 0 2px,transparent 2px 8px),rgba(157,184,255,0.08)', 1, 'auto'],
         ['file', 'File', '#E0C49A', 'radial-gradient(rgba(224,196,154,0.18) 1px,transparent 1.4px) 0 0/9px 9px,rgba(224,196,154,0.08)', 2, 'auto'],
         ['where', 'Where', '#8FD3C7', 'repeating-linear-gradient(0deg,rgba(143,211,199,0.07) 0 1px,transparent 1px 7px),rgba(143,211,199,0.07)', 4, 'auto']]
@@ -10376,7 +10384,7 @@ class Component extends DCLogic {
         ctx.drawImage(bm, 0, 0, 320, 180); if (bm.close) bm.close(); const im = ctx.getImageData(0, 0, 320, 180);
         if (this.blank(im)) c._dark = true;
         if (!this.prof(c) || c.profile.source === 'picture') (c._raw || (c._raw = {}))[i] = Component.rawSpread(im);
-        this.setFrame(c, i, b); this.enforce(); { const pp = this.pix(this.toDisplay(im, c)); pp.sl = this.sceneSl(im, c); pp.th = Component.serThumb(im); px.push(pp); (c._px || (c._px = {}))[i] = pp; if (!c.col || i === this.coverIdx(c)) { c.col = pp.col; c.th = pp.th; } }
+        this.setFrame(c, i, b); this.enforce(); { const pp = this.pix(this.toDisplay(im, c)); pp.sl = this.sceneSl(im, c); pp.au = this.autoOf(im, c); pp.th = Component.serThumb(im); px.push(pp); (c._px || (c._px = {}))[i] = pp; if (!c.col || i === this.coverIdx(c)) { c.col = pp.col; c.th = pp.th; } }
         if (i !== this.coverIdx(c) && window.luminaSkimReads) window.luminaSkimReads.strip = (window.luminaSkimReads.strip || 0) + 1;
         this.bump();
       }
@@ -10401,7 +10409,7 @@ class Component extends DCLogic {
       if (this.blank(im)) c._dark = true;
       if (!this.prof(c) || c.profile.source === 'picture') (c._raw || (c._raw = {}))[0] = Component.rawSpread(im);
       if (tok !== this.qTok) throw 'stopped';
-      this.setFrame(c, 0, c._thmb); this.enforce(); const pp = this.pix(this.toDisplay(im, c)); pp.sl = this.sceneSl(im, c); pp.th = Component.serThumb(im); (c._px || (c._px = {}))[0] = pp; c.col = pp.col; c.th = pp.th;
+      this.setFrame(c, 0, c._thmb); this.enforce(); const pp = this.pix(this.toDisplay(im, c)); pp.sl = this.sceneSl(im, c); pp.au = this.autoOf(im, c); pp.th = Component.serThumb(im); (c._px || (c._px = {}))[0] = pp; c.col = pp.col; c.th = pp.th;
       c.facts = this.factsAll(c); c.why = null; c.tries = 0; ok = true; if (this.clock) this.clock.cam = (this.clock.cam || 0) + 1;
       this.senseNear(c); this.shakePump();
     } catch (x) {}
@@ -10427,7 +10435,7 @@ class Component extends DCLogic {
           let im = null; for (let k = 0; k < 3; k++) { ctx.drawImage(v, 0, 0, 320, 180); im = ctx.getImageData(0, 0, 320, 180); if (!Component.lookAgain(this.blank(im), c._dark ? 2 : k)) break; await new Promise(r => setTimeout(r, 120 + k * 160)); }
           if (this.blank(im)) c._dark = true;   // a clip known to hold dark frames is not looked at three times for each
           if (!this.prof(c) || c.profile.source === 'picture') (c._raw || (c._raw = {}))[i] = Component.rawSpread(im);
-          const fb = await this.frameBlob(cv); this.setFrame(c, i, fb); this.enforce(); { const pp = this.pix(this.toDisplay(im, c)); pp.sl = this.sceneSl(im, c); pp.th = Component.serThumb(im); px.push(pp); (c._px || (c._px = {}))[i] = pp; if (!c.col || i === this.coverIdx(c)) { c.col = pp.col; c.th = pp.th; } }
+          const fb = await this.frameBlob(cv); this.setFrame(c, i, fb); this.enforce(); { const pp = this.pix(this.toDisplay(im, c)); pp.sl = this.sceneSl(im, c); pp.au = this.autoOf(im, c); pp.th = Component.serThumb(im); px.push(pp); (c._px || (c._px = {}))[i] = pp; if (!c.col || i === this.coverIdx(c)) { c.col = pp.col; c.th = pp.th; } }
           if (i !== this.coverIdx(c) && window.luminaSkimReads) window.luminaSkimReads.strip = (window.luminaSkimReads.strip || 0) + 1;
           this.bump();
         }
@@ -11889,7 +11897,7 @@ void main() {
           const im = ctx.getImageData(0, 0, 320, 180);
           await new Promise(r => setTimeout(r, 20 * (1 + (this.simHeat || 0) * 0.6)));
           const fb = await this.frameBlob(cv); if (tok !== this.qTok) throw 'stopped';
-          this.setFrame(c, i, fb); this.enforce(); { const pp = this.pix(this.toDisplay(im, c)); pp.sl = this.sceneSl(im, c); pp.th = Component.serThumb(im); px.push(pp); (c._px || (c._px = {}))[i] = pp; if (!c.col || i === this.coverIdx(c)) { c.col = pp.col; c.th = pp.th; } }
+          this.setFrame(c, i, fb); this.enforce(); { const pp = this.pix(this.toDisplay(im, c)); pp.sl = this.sceneSl(im, c); pp.au = this.autoOf(im, c); pp.th = Component.serThumb(im); px.push(pp); (c._px || (c._px = {}))[i] = pp; if (!c.col || i === this.coverIdx(c)) { c.col = pp.col; c.th = pp.th; } }
           this.bump();
         }
         if (px.length) this.noteSpeed((performance.now() - t0) / px.length); c.facts = this.factsAll(c); c.why = null; c.tries = 0;
@@ -11902,9 +11910,28 @@ void main() {
   async remeasure(list) {
     const cv = document.createElement('canvas'); cv.width = 320; cv.height = 180; const ctx = cv.getContext('2d', {willReadFrequently:true});
     for (const c of list) { if (!c.frames || !c.frames.some(Boolean)) continue; const px = [];
-      for (let i = 0; i < c.frames.length; i++) { const u = c.frames[i]; if (!u) continue; try { const bm = await createImageBitmap(await (await fetch(u)).blob()); ctx.drawImage(bm, 0, 0, 320, 180); if (bm.close) bm.close(); const im = ctx.getImageData(0, 0, 320, 180), pp = this.pix(this.toDisplay(im, c)); pp.sl = this.sceneSl(im, c); pp.th = Component.serThumb(im); px.push(pp); (c._px || (c._px = {}))[i] = pp; } catch (x) {} }
+      for (let i = 0; i < c.frames.length; i++) { const u = c.frames[i]; if (!u) continue; try { const bm = await createImageBitmap(await (await fetch(u)).blob()); ctx.drawImage(bm, 0, 0, 320, 180); if (bm.close) bm.close(); const im = ctx.getImageData(0, 0, 320, 180), pp = this.pix(this.toDisplay(im, c)); pp.sl = this.sceneSl(im, c); pp.au = this.autoOf(im, c); pp.th = Component.serThumb(im); px.push(pp); (c._px || (c._px = {}))[i] = pp; } catch (x) {} }
       if (px.length) { c.facts = Component.keepShake(c.facts, this.provMark(this.factsOf(px), px.length)); this.setState(s => ({tick:(s.tick || 0) + 1})); } }
   }
+  // Auto's measures (Skim's Auto, step 1 of 3): the brightness percentiles Stills' Auto reads (lumina-core's autoStatsOf:
+  // Rec.709 luma of the sRGB-encoded picture, p = the value at floor(f · N) of the sorted pixels) at the same size, 160 px
+  // wide (the 320 × 180 frame averaged 2 × 2). Read as shot: through the clip's profile (S-Log3's table) and none of its
+  // look, so Exposure moved by hand or by ⇧E does not move Auto. A clip's are the median of its frames'. In the app the
+  // frames are the Mac's (lumina.video.frames: Apple's own SDR picture, iPhone HLG included); on 8 iPhone HLG and 2 Sony
+  // Rec.709 clips the sliders Auto's recipe sets from these differ from the ones it sets from Apple's frames themselves
+  // by under 0.01 stops of Exposure and 0.2 points of Highlights, Shadows and Blacks.
+  static AUTO_Q = [['p05', 0.05], ['p10', 0.10], ['p25', 0.25], ['med', 0.5], ['p75', 0.75], ['p95', 0.95], ['p99', 0.99]];
+  static autoQ(D, W, H) {
+    const w = W >> 1, h = H >> 1, N = w * h; if (!N) return null; const Y = new Float32Array(N), L = (i) => 0.2126 * D[i] + 0.7152 * D[i + 1] + 0.0722 * D[i + 2];
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = (2 * y * W + 2 * x) * 4, j = i + W * 4; Y[y * w + x] = (L(i) + L(i + 4) + L(j) + L(j + 4)) / 1020; }
+    Y.sort(); const o = {}; Component.AUTO_Q.forEach(([k, f]) => { o[k] = Math.round(Y[Math.min(N - 1, Math.floor(f * N))] * 10000) / 10000; }); return o;
+  }
+  autoOf(im, c) { const d = this.toDisplay(im, c, 0); return Component.autoQ(d.data, d.width, d.height); }
+  static autoClip(px) {
+    const A = (px || []).map(p => p && p.au).filter(Boolean); if (!A.length) return null; const o = {n:A.length};
+    Component.AUTO_Q.forEach(([k]) => { const v = A.map(a => a[k]).sort((a, b) => a - b), m = v.length >> 1; o[k] = v.length % 2 ? v[m] : Math.round((v[m - 1] + v[m]) / 2 * 10000) / 10000; }); return o;
+  }
+  autoStats(c) { return Component.autoClip(Object.values((c && c._px) || {})); }
   factsOf(px) {
         const avg = k => px.reduce((s, p) => s + p[k], 0) / px.length, mean = avg('mean');
         const sharpF = px.map(p => Math.round(Math.min(1, p.lap / 0.05) * 100) / 100);

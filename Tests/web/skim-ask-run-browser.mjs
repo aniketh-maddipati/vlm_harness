@@ -119,5 +119,12 @@ const st = R => (R.rows || []).map(r => r.st).join(' ');
   ok(!errs.length, 'no page error (' + errs.slice(0, 2).join(' | ') + ')');
   await p.context().close(); }
 
+// ——— the Mac app, but clips with no folder on disk (a sample pack): said as that, never as "made by the Mac app"
+{ const {p, errs} = await open(HOST.replace("clips:'/Users/sam/Desktop/dump'", "clips:''"));
+  await ask(p, 'save to folders sorting by current keeps and then the rest day by day', 1800);
+  { const S = await see(p); ok(/no folder on disk/.test(S.note || '') && !/Mac app/.test(S.note || '') && !S.calls.includes('arrange'), '5 · the app, clips with no folder: said, nothing made: ' + S.note); }
+  ok(!errs.length, 'no page error (' + errs.slice(0, 2).join(' | ') + ')');
+  await p.context().close(); }
+
 await b.close(); fs.rmSync(T, {recursive:true, force:true});
 console.log(fails ? fails + ' failed' : 'all ok'); process.exit(fails ? 1 : 0);
