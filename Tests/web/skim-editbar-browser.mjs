@@ -87,7 +87,7 @@ const TEN = 'Exposure Contrast Highlights Shadows Whites Blacks Temperature Tint
 // 3. the room
 { const pic = await box('[data-pic] canvas[data-lumina="viewer-preview"]'), sb = await box('[data-lumina="scrub"]'), sd = await box('[data-lumina="sound"]'), rail = await box('[data-lumina="info"]');
   ok(pic && Math.abs(pic.w - 948) <= 1, 'the picture at 1440 × 900: ' + Math.round(pic.w) + ' × ' + Math.round(pic.h) + ' (was 1038 × 584), the rail ' + Math.round(rail.w));
-  ok(sd && Math.abs(sd.x - sb.x) < 1 && Math.abs(sd.w - sb.w) < 1 && sd.y >= sb.y + sb.h && sd.y - (sb.y + sb.h) <= 12 && sd.h === 88, 'the sound lane under the scrub bar, on its time axis, 88 px of it (' + Math.round(sd.w) + ' × ' + sd.h + ')');
+  ok(sd && Math.abs(sd.x - sb.x) < 1 && sd.w > sb.w && sd.y > sb.y + sb.h && sd.h === 88, 'the sound dock under the picture and wider than it, from the same left edge, 88 px of it (' + Math.round(sd.w) + ' × ' + sd.h + ', the scrub bar ' + Math.round(sb.w) + ')');
   ok(sd.y + sd.h < 900 - 57, 'and above the strip of clips');
   // one set of gutters (LOCAL-CHANGES 337): 20 px at every edge of the window and between the picture and the rail,
   // the rail's name level with the picture, 8 px between the picture, the scrub bar, the sound lane and the transport
@@ -95,8 +95,17 @@ const TEN = 'Exposure Contrast Highlights Shadows Whites Blacks Temperature Tint
     return {bar:r('[data-lumina="topbar"]'), pic:r('[data-lumina="viewer-preview"]'), sb:r('[data-lumina="scrub"]'), sd:r('[data-lumina="sound"]'), play:r('[data-lumina="viewer-play"]'), info:r('[data-lumina="info"]'), head:r('[data-lumina="info-head"]'), marks:r('[data-lumina="rail-marks"]'), strip:r('[data-lumina="furled-takes"]'), th:r('[data-strip]'), w:innerWidth, h:innerHeight}; });
   ok(B.pic.l === 20 && B.pic.t - B.bar.b === 20 && B.w - B.info.r === 20 && B.h - B.th.b === 20, 'the window\'s edges: picture 20 from the left and 20 under the top bar, the rail 20 from the right, the strip\'s clips 20 from the bottom');
   ok(B.info.l - B.pic.r === 20 && B.head.l - B.info.l === 21 && B.head.t === B.pic.t, 'the rail: 20 from the picture, its line, 20 to its name, which is level with the picture (' + B.head.t + ')');
-  ok(B.sb.t - B.pic.b === 8 && B.sd.t - B.sb.b === 8 && B.play.t - B.sd.b === 8, 'under the picture: 8, 8, 8');
-  ok(B.strip.t - B.marks.b === 20 && B.th.t - B.strip.t === 13, 'Selected / Maybe / Cut 20 over the strip; its clips 12 under its line');
+  ok(B.sb.t - B.pic.b === 8 && B.play.t - B.sb.b === 8, 'under the picture: 8 to the scrub bar, 8 to the bar');
+  // 367: the sound dock full width at the Viewer's foot
+  ok(B.sd.l === 20 && B.w - B.sd.r === 20 && B.sd.b - B.sd.t === 88 && B.sd.t > B.play.b, 'the sound dock: across the window, gutter to gutter, 88 px, under the picture\'s bar (' + (B.sd.r - B.sd.l) + ' × 88 at y ' + B.sd.t + ')');
+  ok(B.marks.b === B.info.b && B.sd.t - B.info.b === 20 && B.strip.t - B.sd.b === 20 && B.th.t - B.strip.t === 13, 'the clip\'s mark at the rail\'s foot, 20 over the dock; the dock 20 over the strip; its clips 12 under its line');
+  const fitsIn = () => p.evaluate(() => { const g = document.querySelector('[data-screen-label="Clip"]'), i = document.querySelector('[data-lumina="info"]'); return {page:g.scrollHeight - g.clientHeight, rail:i.scrollHeight - i.clientHeight}; });
+  const F = await fitsIn(); ok(F.page === 0 && F.rail === 0, 'nothing scrolls: the Viewer ' + F.page + ', the rail ' + F.rail);
+  // a window too short for the panel beside a full-width dock: the dock under the picture only, the rail beside both
+  await p.setViewportSize({width:1280, height:760}); await wait(700);
+  const N = await p.evaluate(() => { const r = s => { const b = document.querySelector(s).getBoundingClientRect(); return {l:Math.round(b.left), t:Math.round(b.top), r:Math.round(b.right), b:Math.round(b.bottom)}; }; return {pic:r('[data-lumina="viewer-preview"]'), sb:r('[data-lumina="scrub"]'), sd:r('[data-lumina="sound"]'), info:r('[data-lumina="info"]'), marks:r('[data-lumina="rail-marks"]'), play:r('[data-lumina="viewer-play"]')}; }), NF = await fitsIn();
+  ok(N.sd.l === N.pic.l && N.sd.r === N.pic.r && N.sd.t > N.play.b && N.info.l - N.sd.r === 20 && N.marks.b === N.info.b && N.info.b === N.sd.b && NF.page === 0 && NF.rail === 0, 'at 1280 × 760: the dock as wide as the picture (' + (N.sd.r - N.sd.l) + '), the rail down to its foot, nothing scrolls: ' + JSON.stringify(N.sd));
+  await p.setViewportSize({width:B.w, height:B.h}); await wait(700);
 }
 
 // 4. sound drawn

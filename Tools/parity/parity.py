@@ -38,6 +38,13 @@ import lookmath  # noqa: E402
 
 LR_KEYS = {"Exposure": "ev", "Contrast": "con", "Highlights": "hl", "Shadows": "sh", "Whites": "wh", "Blacks": "bl",
            "Vibrance": "vib", "Saturation": "sat", "Clarity": "clr", "Sharpness": "shp", "Sharpening": "shp", "Dehaze": "dhz"}
+# Lightroom's Color Grading → the grade keys (docs/editing/COLOUR-GRADING.md). The shadows' and
+# highlights' hue and saturation kept Split Toning's names when the panel became Color Grading.
+LR_GRADE = {"SplitToningShadowHue": "grade.sh.h", "SplitToningShadowSaturation": "grade.sh.s", "ColorGradeShadowLum": "grade.sh.l",
+            "ColorGradeMidtoneHue": "grade.mid.h", "ColorGradeMidtoneSat": "grade.mid.s", "ColorGradeMidtoneLum": "grade.mid.l",
+            "SplitToningHighlightHue": "grade.hi.h", "SplitToningHighlightSaturation": "grade.hi.s", "ColorGradeHighlightLum": "grade.hi.l",
+            "ColorGradeGlobalHue": "grade.all.h", "ColorGradeGlobalSat": "grade.all.s", "ColorGradeGlobalLum": "grade.all.l",
+            "ColorGradeBlending": "grade.blend", "SplitToningBalance": "grade.bal"}
 
 
 def expand(p):
@@ -46,11 +53,23 @@ def expand(p):
 
 def lr_to_look(settings, lr_as_shot, apple_as_shot):
     """Lightroom develop settings → look dict. Temperature/Tint move Apple's as-shot by the same
-    mired / tint delta Lightroom's slider moved its as-shot."""
+    mired / tint delta Lightroom's slider moved its as-shot. Color Grading becomes the grade keys
+    (`LR_GRADE`), with fixed regions and the skin protection off."""
     look = lookmath.parse_look("")
     for name, value in settings.items():
         if name in LR_KEYS:
             look[LR_KEYS[name]] = float(value)
+        elif name in LR_GRADE:
+            key = LR_GRADE[name]
+            look[key] = float(value) % 360.0 if key.endswith(".h") else float(value)
+    if lookmath.grade_runs(look):
+        # Lightroom's regions are fixed and it has no skin protection: the look that stands for its
+        # grade has neither. (What Lumina adds is measured on its own, never against Lightroom.)
+        look["grade.rel"], look["grade.skin"] = False, False
+    else:
+        # A wheel's hue with no amount, Blending and Balance alone change no pixel: an export
+        # without a grade keeps the look string it always had.
+        look.update(lookmath.GRADE_RESET)
     if "Temperature" in settings or "Tint" in settings:
         lr_t, lr_tint = float(lr_as_shot.get("Temperature", apple_as_shot[0])), float(lr_as_shot.get("Tint", apple_as_shot[1]))
         t = float(settings.get("Temperature", lr_t))

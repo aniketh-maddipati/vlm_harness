@@ -175,5 +175,141 @@ class Undo(unittest.TestCase):
         self.assertEqual(self.git("log", "-1", "--format=%H", f"--grep=^Lumina-Undoes: {rev}", "hot/dev"), und)
 
 
+def dead_pid():
+    p = subprocess.Popen([sys.executable, "-c", "pass"])
+    p.wait()
+    return p.pid
+
+
+class Survive(unittest.TestCase):
+    """Verify survives the Mac (2026-12-08): a sleep voids the run, a dead run's record is cleared, an unfinished tip is
+    tried again RETRY_MAX times and no more."""
+
+    def setUp(self):
+        self.off, verify.OFF = verify.OFF, os.path.join(TMP, "no-tests-off")
+        shutil.rmtree(verify.Q, True)
+        os.makedirs(verify.Q)
+
+    def tearDown(self):
+        verify.OFF = self.off
+
+    def test_slept(self):
+        self.assertFalse(verify.slept(1800, 1800))
+        self.assertFalse(verify.slept(1800 + verify.SLEEP_SLACK, 1800))
+        self.assertTrue(verify.slept(39000, 1800), "a night asleep is not a 30 min run")
+
+    def test_may_retry(self):
+        self.assertTrue(verify.may_retry({"sha": A, "verdict": "unfinished"}, A))
+        self.assertTrue(verify.may_retry({"sha": A, "verdict": "unfinished", "tries": verify.RETRY_MAX}, A))
+        self.assertFalse(verify.may_retry({"sha": A, "verdict": "unfinished", "tries": verify.RETRY_MAX + 1}, A))
+        self.assertFalse(verify.may_retry({"sha": A, "verdict": "green"}, A))
+        self.assertFalse(verify.may_retry({"sha": B, "verdict": "unfinished"}, A))
+
+    def test_unfinished_counts_tries(self):
+        verify.unfinished(A, "exit 124")
+        self.assertEqual(verify.read(verify.LAST)["tries"], 1)
+        verify.unfinished(A, "exit 124")
+        self.assertEqual(verify.read(verify.LAST)["tries"], 2)
+        note = verify.read(os.path.join(verify.INBOX, f"verify-unfinished-{A[:8]}.json"))
+        self.assertIn("heartbeat", note["next"])
+        verify.unfinished(A, "exit 124")
+        note = verify.read(os.path.join(verify.INBOX, f"verify-unfinished-{A[:8]}.json"))
+        self.assertIn("not tried again", note["next"])
+        verify.unfinished(B, "exit 124")
+        self.assertEqual(verify.read(verify.LAST)["tries"], 1, "another tip starts at one")
+
+    def test_kick_queues_an_unfinished_tip_again_then_stops(self):
+        verify.unfinished(A, "exit 124")
+        verify.kick(A, spawn=False)
+        self.assertEqual(verify.read(verify.PENDING)["sha"], A)
+        os.remove(verify.PENDING)
+        verify.unfinished(A, "exit 124"); verify.unfinished(A, "exit 124")          # tries 3: the retries are used
+        verify.kick(A, spawn=False)
+        self.assertFalse(os.path.exists(verify.PENDING))
+
+    def test_kick_leaves_a_verdict_alone(self):
+        for v in ("green", "red", "reverted"):
+            verify.write(verify.LAST, {"sha": A, "verdict": v})
+            verify.kick(A, spawn=False)
+            self.assertFalse(os.path.exists(verify.PENDING), v)
+
+    def test_a_dead_runs_record_is_cleared_and_the_tip_queued(self):
+        verify.write(verify.RUNNING, {"sha": A, "pid": dead_pid(), "started": "2026-12-08T10:55:00"})
+        verify.write(verify.XPENDING, {"sha": A})
+        verify.kick(A, spawn=False)
+        self.assertFalse(os.path.exists(verify.RUNNING))
+        self.assertFalse(os.path.exists(verify.XPENDING))
+        last = verify.read(verify.LAST)
+        self.assertEqual((last["sha"], last["verdict"], last["tries"]), (A, "unfinished", 1))
+        self.assertIn("died", last["why"])
+        self.assertEqual(verify.read(verify.PENDING)["sha"], A)
+
+    def test_a_live_run_is_left_alone(self):
+        verify.write(verify.RUNNING, {"sha": A, "pid": os.getpid()})
+        verify.kick(A, spawn=False)
+        self.assertEqual(verify.read(verify.RUNNING)["sha"], A)
+        self.assertFalse(os.path.exists(verify.PENDING))
+        self.assertFalse(os.path.exists(verify.LAST))
+
+
+class Turn(unittest.TestCase):
+    """Verify's turn (2026-12-08): after TURN_LANDINGS landings or TURN_AGE unverified it holds the slot and landings
+    wait (land.sh's wait reads verify/turn.json), at most once in TURN_GAP."""
+
+    def test_turn_due(self):
+        hour = 3600
+        self.assertEqual(verify.turn_due(0, 9 * hour, 9 * hour), "")
+        self.assertEqual(verify.turn_due(verify.TURN_LANDINGS - 1, verify.TURN_AGE - 1, 9 * hour), "")
+        self.assertIn("landings", verify.turn_due(verify.TURN_LANDINGS, 60, 9 * hour))
+        self.assertIn("h", verify.turn_due(1, verify.TURN_AGE, 9 * hour))
+        self.assertEqual(verify.turn_due(40, 40 * hour, verify.TURN_GAP - 1), "", "one turn per TURN_GAP")
+
+    def test_unverified_counts_hot_devs_moves_since_the_verified_tip(self):
+        d = os.path.join(TMP, "turn-repo")
+        os.makedirs(d)
+
+        def g(*a):
+            return subprocess.run(["git", *a], cwd=d, capture_output=True, text=True)
+        g("init", "-q", "-b", "hot/dev"); g("config", "user.email", "t@t"); g("config", "user.name", "t")
+        shas = []
+        for i in range(4):
+            open(os.path.join(d, "f.txt"), "w").write(f"{i}\n")
+            g("add", "."); g("commit", "-qm", f"c{i}")
+            shas.append(g("rev-parse", "HEAD").stdout.strip())
+        was, verify.git = verify.git, g
+        try:
+            n, oldest = verify.unverified(shas[1])
+            self.assertEqual(n, 2)
+            self.assertLessEqual(abs(oldest - __import__("time").time()), 60)
+            self.assertEqual(verify.unverified(shas[3])[0], 0, "the tip is the verified one")
+            self.assertEqual(verify.unverified("")[0], 4)
+        finally:
+            verify.git = was
+
+    def wait(self, turn, wait="1"):
+        """land.sh's wait_slot, as land.sh runs it, on a scratch loop folder."""
+        import re
+        src = re.search(r"wait_slot\(\) \{\n.*?<<'PY'\n(.*?)\nPY\n", open(os.path.join(ROOT, "Scripts/land.sh")).read(), re.S)[1]
+        loop = tempfile.mkdtemp(dir=TMP)
+        os.makedirs(os.path.join(loop, "verify")); os.makedirs(os.path.join(loop, "runs"))
+        json.dump(turn, open(os.path.join(loop, "verify", "turn.json"), "w"))
+        return subprocess.run([sys.executable, "-c", src, os.path.join(loop, "runs"), "land-stills", wait, "", "stills", loop],
+                              capture_output=True, text=True, timeout=60)
+
+    def test_a_landing_waits_for_verifys_turn(self):
+        import time
+        r = self.wait({"sha": A, "pid": os.getpid(), "since": "now", "until": time.time() + 600, "why": "5 landings unverified"})
+        self.assertEqual(r.returncode, 1, r.stderr)                         # still its turn after the wait: the landing gives up
+        self.assertIn("its turn (5 landings unverified)", r.stdout)
+
+    def test_a_turn_that_ended_ran_out_or_died_holds_nobody(self):
+        import time
+        for t in ({"pid": os.getpid(), "until": time.time() + 600, "ended": time.time()},
+                  {"pid": os.getpid(), "until": time.time() - 1},
+                  {"pid": dead_pid(), "until": time.time() + 600}):
+            r = self.wait(dict(t, sha=A))
+            self.assertEqual((r.returncode, r.stdout), (0, ""), (t, r.stderr))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

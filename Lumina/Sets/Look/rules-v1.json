@@ -4,7 +4,7 @@
   "workingSpace": "extendedLinearSRGB",
   "perceptualGamma": 2.2,
   "luma": [0.2126, 0.7152, 0.0722],
-  "order": ["rawDevelop", "camera", "exposure", "whiteBalance", "whitesBlacks", "tone", "contrast", "dehaze", "curve", "colour", "mixer", "clarity", "sharpen", "vignette", "outputTransform"],
+  "order": ["rawDevelop", "camera", "exposure", "whiteBalance", "whitesBlacks", "tone", "contrast", "dehaze", "curve", "colour", "mixer", "grade", "clarity", "sharpen", "vignette", "outputTransform"],
   "stages": {
     "auto": {
         "form": "slider = base + Σ coefficient × stat of the photo's own 256 px render, inside min … max",
@@ -242,6 +242,39 @@
         "saturationPerUnit": 0.01,
         "luminancePerUnit": 0.003,
         "luminanceChromaKnee": 0.05
+      }
+    },
+    "grade": {
+      "locked": false,
+      "form": "colour grading, in Oklab (L, a, b), after the mixer (LookMath.grade, docs/editing/COLOUR-GRADING.md): out = in + sum over regions of w_r(tone)*shift_r. Tone t = clamp(L,0,1)^g, g = 2^(-bal/100*balanceStops). Regions shadows, midtones, highlights centred at c = (shadowsAt, midtonesAt, highlightsAt), or with grade.rel:1 at the photo's own 10th/50th/90th luma percentiles (ToneAnchor.tones) as greys through the stages before this one, as Oklab L; kept inside 0.05..0.97 and minGap apart. s1, s2 = raised-cosine steps 0.5-0.5*cos(pi*clamp((t-e)/w+0.5,0,1)) at e1 = (c0+c1)/2, e2 = (c1+c2)/2 with w = B*(distance between the two centres), B = blendAt0..blendAt50..blendAt100 linear in grade.blend; w = (1-s1, s1*(1-s2), s1*s2), summing to 1. Shift per wheel: (a, b) += s*chromaPerUnit*<region>Chroma*(cos H, sin H), H = the wheel's hue 0/60/../300 mapped linearly between hueAt0..hueAt300 (Oklab degrees, ascending; sRGB's primaries and secondaries); the global wheel has weight 1. The summed offset times the envelope (4*L*(1-L))^envelopeGamma: nothing at black and white. Luminance: L through the monotone cubic (the curve stage's spline) through (0,0), x_r -> x_r^(2^(-(l_r + l_all)*luminancePerUnit)) at x_r = c_r^(1/g), (1,1); a, b scaled with L. Lift: L += lift*liftPerUnit*(1-L)^liftPower (lift*liftPerUnit*liftPower kept below 0.9), the envelope reading the lifted L. Skin (grade.skin, on): m = skinProtect*exp(-((h-skinHue)/skinWidth)^2)*smoothstep(skinChromaLo, skinChromaHi, C), skinHue and skinWidth the colour stage's; offset d -> (1-m)*d + m*max(0, d.u)*u, u the skin line. Gamut: where (a, b)/gamutKnee has a channel below 0, the boundary scale q (largest with no channel below 0, 12 bisections on 0..1/gamutKnee) and chroma *= min(q, max(q*(k + (1-k)*(1-exp(-(1/q-k)/(1-k)))), min(1, C_in/C))), k = gamutKnee: rolled off before the boundary, never past it (no channel clamped), never below the chroma the pixel came with unless the boundary is; hue and L kept. A pixel with no offset and no lightness change is returned as it came. Unfitted first numbers",
+      "coefficients": {
+        "shadowsAt": 0.25,
+        "midtonesAt": 0.55,
+        "highlightsAt": 0.85,
+        "minGap": 0.08,
+        "blendAt0": 0.1,
+        "blendAt50": 1,
+        "blendAt100": 2.5,
+        "balanceStops": 1,
+        "chromaPerUnit": 0.001,
+        "shadowsChroma": 1,
+        "midtonesChroma": 1,
+        "highlightsChroma": 1,
+        "globalChroma": 1,
+        "envelopeGamma": 1,
+        "luminancePerUnit": 0.005,
+        "liftPerUnit": 0.0012,
+        "liftPower": 3,
+        "skinProtect": 0.8,
+        "skinChromaLo": 0.02,
+        "skinChromaHi": 0.05,
+        "gamutKnee": 0.8,
+        "hueAt0": 29.23,
+        "hueAt60": 109.77,
+        "hueAt120": 142.5,
+        "hueAt180": 194.77,
+        "hueAt240": 264.05,
+        "hueAt300": 328.36
       }
     },
     "clarity": {

@@ -5,6 +5,7 @@
 import fs from 'fs'; import os from 'os'; import path from 'path';
 import { pw, Bridge, open, deadline, makeJpegs, tiff } from './lib.mjs';
 deadline('tethers', +process.env.LUMINA_WEB_LIMIT || 120);
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 let failed = 0;
 const ok = (c, name, extra) => { console.log(`${c ? 'ok  ' : 'FAIL'} ${name}${c || extra === undefined ? '' : ' · ' + JSON.stringify(extra)}`); if (!c) failed++; };
 const day = 86400, now = Math.floor(Date.now() / 1000);
@@ -135,7 +136,7 @@ try {
   // JPEGs at 2048 px in a Phone folder at the place the keeps go to; after a save one line says how many files the Mac wrote and checked.
   const ph = () => p2.evaluate(() => { const q = s => document.querySelector(s), tx = s => { const e = q(s); return e ? e.textContent.replace(/\s+/g, ' ').trim() : null; };
     return { on: (q('[data-lumina="dest-phone"]') || { dataset: {} }).dataset.on, sub: tx('[data-lumina="phone-sub"]'), line: tx('[data-lumina="export-line"]'), dis: (q('[data-lumina="handoff-primary"]') || { getAttribute: () => null }).getAttribute('aria-disabled'),
-      result: tx('[data-lumina="result-line"]'), proof: tx('[data-lumina="proof-line"]'), btn: !!q('[data-lumina="result-phone"]'), last: (q('[data-lumina="save-dock"]').lastElementChild || { dataset: {} }).dataset.lumina, dests: document.querySelectorAll('[data-lumina="dest-tile"]').length }; });
+      result: tx('[data-lumina="result-line"]'), proof: tx('[data-lumina="proof-line"]'), btn: !!q('[data-lumina="result-phone"]'), last: ((q('[data-lumina="save-dock"]').lastElementChild || { firstElementChild: null }).firstElementChild || { dataset: {} }).dataset.lumina, dests: document.querySelectorAll('[data-lumina="dest-tile"]').length }; });
   let f = await ph();
   ok(f.on === 'false' && f.sub === 'JPEGs sized for a phone' && !/Phone/.test(f.line || '') && f.last === 'handoff-bar' && f.dests === 3 && !f.proof, 'phone: the Phone tile is a place of its own, off; the places are as they were, the Export tile is last, the proof line is empty before a save', f);
   await p2.click('[data-lumina="dest-phone"]'); await p2.waitForTimeout(300); f = await ph();
@@ -152,6 +153,56 @@ try {
   ok(/2 for the phone → \/Volumes\/T7\/Phone$/.test(f.result || '') && f.proof === '4 files written · each read back and checked' && f.btn, 'phone: the result names the Phone folder, the proof line counts the files written (4: two JPEGs, two for the phone), Phone set in Finder is offered', f);
   await p2.click('[data-lumina="result-phone"]'); await p2.waitForTimeout(200);
   ok(JSON.stringify(dock.revealedDock[dock.revealedDock.length - 1]) === JSON.stringify(['/Volumes/T7/Phone']), 'phone: Phone set in Finder shows that folder', dock.revealedDock);
+  // ——— the ask on the dock (2026-12-08): a circle above the key bar that opens to a line (/ or the pointer resting near) and, after ⏎, to the plan:
+  // the steps as Export stands, each with its reason. Its own words (a use, the folders, the names) need no ask engine; they only set what the chips,
+  // the tiles and the pattern show. A plan is kept under the words that made it, one click after. It replaces the four questions of 2026-12-07.
+  const tk = () => p2.evaluate(() => { const q = s => document.querySelector(s), tx = s => { const e = q(s); return e ? e.textContent.replace(/[ \t]+/g, ' ').trim() : null; }, all = s => [...document.querySelectorAll(s)], l = __lumina.logic(), orb = q('[data-lumina="ask-orb"]');
+    return { state: orb && orb.dataset.state, w: orb && Math.round(orb.getBoundingClientRect().width), q: (q('[data-lumina="save-ask-q"]') || {}).value, focus: document.activeElement === q('[data-lumina="save-ask-q"]'), steps: all('[data-lumina="orb-step"]').map(e => e.dataset.v), whys: all('[data-lumina="orb-why"]').map(e => e.textContent.trim()),
+      note: tx('[data-lumina="orb-note"]'), tree: tx('[data-lumina="dest-tree"]'), shapes: all('[data-fl]').map(e => e.dataset.fl + ':' + e.dataset.shape).join(' '), talk: !!q('[data-lumina="export-talk"]'), view: l.state.view,
+      kinds: ['raw', 'jpg', 'xmp'].map(k => q('[data-lumina="kind-' + k + '"]').getAttribute('aria-checked')).join(), phone: q('[data-lumina="dest-phone"]').dataset.on, pat: l.hoPat(), say: tx('[data-lumina="ho-say"]'),
+      pats: all('[data-lumina="pattern-chip"]').map(e => e.dataset.name), keys: tx('[data-lumina="orb-keys"]'), buttons: all('[data-lumina="ask-orb"] [role=button]').length, finder: all('[data-lumina="dest-finder"]').map(e => getComputedStyle(e).opacity).join(), shapeOp: q('[data-lumina="export-shape"]') ? getComputedStyle(q('[data-lumina="export-shape"]')).opacity : null, kindsOp: getComputedStyle(q('[data-lumina="export-kinds"]')).opacity, sum: tx('[data-lumina="export-sum"]'), sumOp: getComputedStyle(q('[data-lumina="export-sum"]')).opacity, subs: all('[data-lumina="dest-free"], [data-lumina="phone-sub"]').map(e => getComputedStyle(e.closest('[data-eph]')).opacity).join(), kept: localStorage.getItem('lumina-v4-patterns'), line: tx('[data-lumina="export-line"]'), result: tx('[data-lumina="result-line"]') }; });
+  const type = async t => { await p2.keyboard.press('/'); await p2.keyboard.press('ControlOrMeta+a'); await p2.keyboard.press('Backspace'); await p2.keyboard.type(t, { delay: 10 }); await p2.keyboard.press('Enter'); await p2.waitForTimeout(500); };
+  await p2.mouse.move(20, 200); await p2.evaluate(() => { const l = __lumina.logic(); l.hoKindsSet({ jpg: true }, false, true); l.forceUpdate(); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); });   // focus out of the Export tile: its chips show while it holds the focus await p2.waitForTimeout(500);
+  await tk(); await p2.waitForTimeout(400);   // a first read starts the fade (a headless page restyles when asked), the second sees it done
+  let t = await tk();
+  ok(t.state === 'circle' && t.w === 64 && !t.steps.length && !t.pats.length && !t.talk && !/peb|wide|tall/.test(t.shapes), 'orb: at rest it is a circle on the dock; no plan, no patterns, the four questions are gone, every tile a square', t);
+  ok(/^0(,0)*$/.test(t.finder) && /^0(,0)+$/.test(t.subs) && t.shapeOp === '0' && t.kindsOp === '0' && t.sumOp === '1' && t.sum === 'JPEG 2048 px', 'ephemerals: at rest a tile is its title (no Finder, nothing under it) and Export is one line of what is written (no chips)', [t.finder, t.subs, t.shapeOp, t.kindsOp, t.sumOp, t.sum]);
+  await p2.hover('[data-lumina="dest-tile"] >> nth=1'); await tk(); await p2.waitForTimeout(400); { const h = await tk(), f = h.finder.split(','), u = h.subs.split(','); ok(f[1] === '1' && f[0] === '0' && u.filter(x => x === '1').length === 1, 'ephemerals: Finder and what is under the title show on the tile under the pointer, and only there', [f, u]); }
+  await p2.hover('[data-lumina="handoff-bar"]'); await tk(); await p2.waitForTimeout(400); { const h = await tk(); ok(h.shapeOp === '1' && h.kindsOp === '1' && h.sumOp === '0', 'ephemerals: with the pointer on Export the chips take the line\'s place', [h.shapeOp, h.kindsOp, h.sumOp]); } await p2.mouse.move(20, 200); await p2.waitForTimeout(300);
+  { const b = await p2.$eval('[data-lumina="ask-orb"]', e => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+    await p2.mouse.move(b[0] + 300, b[1] - 300); await p2.mouse.move(b[0] + 70, b[1] - 50, { steps: 3 }); await p2.waitForTimeout(500); const near = await tk();
+    await p2.mouse.move(20, 200, { steps: 4 }); await p2.waitForTimeout(800); const away = await tk();
+    ok(near.state === 'line' && near.w > 300 && !near.focus && away.state === 'circle' && away.w === 64, 'orb: the pointer resting near opens it to a line (no focus taken); away, it folds back to the circle', [near.state, near.w, near.focus, away.state, away.w]); }
+  await type('by day'); t = await tk();
+  ok(t.state === 'plan' && t.q === 'by day' && t.focus && t.pat.fold === 'day' && same(t.steps, ['take', 'render', 'arrange', 'send', 'check']) && /^You said by day\./.test(t.whys[2] || '') && t.whys[4] === 'Always.' && /2026-09-01 JPEG\/DSC01001\.jpg/.test(t.tree || '') && /2 JPEG folders, one per day/.test(t.tree || ''),
+    'orb: "by day" ⏎ sets a folder for each day shot and grows into the plan: the steps with their reasons, his words still in the line, what lands on the tethered place', t);
+  ok(t.keys === '⏎ exports·esc puts it back' && t.buttons === 1 && t.sum === 'JPEG 2048 px · by day', 'orb: the plan has one quiet line of keys and no button but its way back; Export\'s line says by day', [t.keys, t.buttons, t.sum]);
+  ok(/dest:wide/.test(t.shapes) && /plus:peb/.test(t.shapes) && /phone:peb/.test(t.shapes) && /act:sq/.test(t.shapes), 'orb: with a plan the tiles reshape: the tethered place wide, the places the plan leaves out pebbles, Export as it was', t.shapes);
+  await type('banana'); t = await tk();
+  ok(t.state === 'plan' && /^Nothing in that changes a step\. The plan as it stands:$/.test(t.note || '') && t.pat.fold === 'day' && t.pat.name === 'keep' && t.kinds === 'false,true,false', 'orb: words it cannot read change nothing; it says so and shows the plan as it stands (never asks for other words)', t);
+  await type('date + number + name'); t = await tk();
+  const PAT = 'date + number + name';
+  ok(t.pat.name === 'full' && t.pat.fold === 'day' && /2026-09-01 JPEG\/20260901_0001_DSC01001\.jpg/.test(t.tree || '') && /Only the files Lumina renders are renamed/.test(t.whys[2] || ''), 'orb: the names follow (date, number, old name), with the reason that RAWs and sidecars keep theirs', t);
+  // an ask he exports with is remembered by itself: no Keep, no forget. The last three show when the line opens empty.
+  await p2.evaluate(() => { const l = __lumina.logic(); l.setState({ seen: Object.fromEntries(l.data.R.map(x => [x.id, true])) }); }); await p2.waitForTimeout(200);
+  dock.jw = []; await p2.keyboard.press('Enter'); await p2.waitForTimeout(900); t = await tk();
+  ok(dock.jw.length === 1 && dock.jw[0].dir === '/Volumes/T7' && same(dock.jw[0].names, ['2026-09-01 JPEG/20260901_0001_DSC01001.jpg', '2026-09-02 JPEG/20260902_0002_DSC01002.jpg']) && /2026-09-01 JPEG \+ 1 more/.test(t.result || ''),
+    'orb: ⏎ on the plan exports: the Mac is asked for the JPEGs as the plan names them (a folder per day, date + number + old name)', [dock.jw.map(w => w.names), t.result]);
+  ok(JSON.parse(t.kept).length === 1 && JSON.parse(t.kept)[0].name === PAT && JSON.parse(t.kept)[0].to === '/Volumes/T7' && JSON.parse(t.kept)[0].fold === 'day' && t.state === 'circle' && !t.steps.length && !t.focus, 'orb: the ask is remembered under his words (the kinds, the folders, the names, the place, the reasons); the plan is done and folds away', t);
+  await p2.keyboard.press('/'); await p2.waitForTimeout(400); t = await tk();
+  ok(same(t.pats, [PAT]) && t.state === 'line', 'orb: opened empty, the line offers what was used before', t);
+  await p2.evaluate(() => __lumina.command('undo')); await p2.waitForTimeout(300); t = await tk();
+  ok(t.pat.name === 'keep' && t.pat.fold === 'day', 'orb: ⌘Z puts the last ask back (the names kept again)', t);
+  await p2.click('[data-lumina="kind-xmp"]'); await p2.keyboard.press('/'); await p2.waitForTimeout(300); await p2.click('[data-lumina="pattern-chip"]'); await p2.waitForTimeout(400); t = await tk();
+  ok(t.kinds === 'false,true,false' && t.pat.fold === 'day' && t.pat.name === 'full' && !t.pats.length && /^Using “/.test(t.say || '') && t.state === 'plan', 'orb: a click on it sets the chips, the folders and the names as then, and shows its plan; the offer goes once there is a plan', t);
+  await p2.evaluate(() => __lumina.command('undo')); await p2.waitForTimeout(300); t = await tk();
+  ok(t.kinds === 'false,true,true' && t.pat.name === 'keep' && t.pat.fold === 'day', 'orb: one ⌘Z puts a used one back (the chips and the names as they were)', t);
+  await type(PAT.toUpperCase()); t = await tk();
+  ok(t.pat.name === 'full' && t.kinds === 'false,true,false', 'orb: typing its words uses it', t);
+  await type('one folder, keep names'); t = await tk(); const plain = [t.pat.fold, t.pat.name];
+  await p2.keyboard.press('Escape'); await p2.waitForTimeout(400); t = await tk(); const back = [t.pat.fold, t.pat.name, t.state, t.q, t.focus, t.say];
+  await p2.mouse.move(20, 200); await p2.keyboard.press('Escape'); await p2.waitForTimeout(800); t = await tk();
+  ok(same(plain, ['one', 'keep']) && same(back, ['day', 'full', 'line', '', true, 'Put back']) && t.state === 'circle' && !t.focus && t.view === 'export', 'orb: esc puts the ask back (Export as it was before it) and keeps the line; esc again leaves it and it folds to the circle; the page\'s keys did not run while typing', [plain, back, t.state, t.focus, t.view]);
   ok(!dock.calls.some(c => /^files(DirList|DirSearch|DirMake|DirRename|CopyInto|Trash|PutBack)$/.test(c)), 'dock: nothing was listed, searched, made, renamed, copied or trashed', dock.calls.filter(c => /^files/.test(c)));
   ok(!o2.errors.length, 'dock: no page errors', o2.errors);
   await o2.ctx.close(); fs.rmSync(tmp, { recursive: true, force: true });

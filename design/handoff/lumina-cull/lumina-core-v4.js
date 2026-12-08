@@ -132,6 +132,10 @@ function addKw(x,kw){ x=x.replace(/<rdf:li>Lumina pass \d+<\/rdf:li>/g,'').repla
 // ev two decimals with a sign · integers with a sign (0 unsigned) · shp / nr unsigned · wb as K/tint (either side may be empty)
 // · bw:1 · dust:1 · crop:x,y,w,h/angle (fractions, 4 decimals) + cropRatio:<preset> · anything else (curve points, strings) as
 // '~' + encodeURIComponent(JSON). Null values are dropped. '' is the neutral look.
+// Colour grading (the Mac's Look.Grade): grade.<sh|mid|hi|all>.<h|s|l>, grade.blend, grade.bal, grade.lift, grade.rel, grade.skin, each
+// written only when off its reset (0; Blending 50; rel off; skin on). Hue (0…359, wraps) and amount are whole, Blending and Lift to a tenth
+// (a slider's own step), all unsigned; lightness and Balance signed. The switches are grade.rel:1 and grade.skin:0 and nothing else: the Mac reads rel as on
+// only from a bare 1, and skin as off only from a bare 0.
 // masks (Edit's Masks, prompt 14): [{id, ev, con, hl, sh, wh, bl, vib, sat, clr, inv, amt, off}] → one
 // mask:<id>/k=v,… token each, last, in order, as LookString.swift's format writes them: the sliders off 0
 // (ev 2 places, the others whole, signed), then inv=1, amt=<0…100> under 100, off=1; a mask with no slider
@@ -145,6 +149,12 @@ function maskToken(m){ if(!m||!/^[a-z0-9-]{1,64}$/.test(String(m.id||''))) retur
 function parseMask(v){ const [id,rest]=v.split('/'); if(!/^[a-z0-9-]{1,64}$/.test(id||'')) return null; const m={id};
   (rest||'').split(',').filter(Boolean).forEach(p=>{ const [k,x]=p.split('='), n=+x; if(!isFinite(n)) return; if(k==='inv') m.inv=n>=0.5; else if(k==='off') m.off=n>=0.5; else if(k==='amt') m.amt=Math.max(0,Math.min(100,Math.round(n))); else if(MASK_KEYS.includes(k)) m[k]=n; });
   return m; }
+const GRADE_KEY=/^grade\.((sh|mid|hi|all)\.[hsl]|blend|bal|lift|rel|skin)$/;
+function gradeToken(k,v){ if(k==='grade.rel') return v===true||v===1?'grade.rel:1':''; if(k==='grade.skin') return v===false||v===0?'grade.skin:0':'';
+  const n=typeof v==='number'?v:NaN; if(!isFinite(n)) return ''; const part=k.slice(k.lastIndexOf('.')+1), lim=(x,a,b)=>Math.max(a,Math.min(b,x)), sg=x=>(x>0?'+':'')+x;
+  if(part==='h'){ const h=((Math.round(n)%360)+360)%360; return h?k+':'+h:''; }
+  if(part==='l'||part==='bal'){ const x=lim(+n.toFixed(3),-100,100); return x?k+':'+sg(x):''; }
+  const x=lim(part==='s'?Math.round(n):+n.toFixed(1),0,100); return x!==(part==='blend'?50:0)?k+':'+x:''; }
 function lookString(L){ if(!L) return ''; const o=[], has=k=>L[k]!=null&&L[k]!=='', sg=v=>v>0?'+'+v:String(v), num=v=>Number.isInteger(v)?sg(v):sg(+v.toFixed(3)), r4=v=>String(+(+v).toFixed(4));
   const keys=Object.keys(L).filter(k=>has(k)&&k!=='tint'&&k!=='cropRatio'&&k!=='masks'), rest=keys.filter(k=>!LOOK_ORDER.includes(k)).sort(); if(!has('wb')&&has('tint')) keys.push('wb');
   [...LOOK_ORDER.filter(k=>keys.includes(k)),...rest].forEach(k=>{ const v=L[k];
@@ -154,6 +164,7 @@ function lookString(L){ if(!L) return ''; const o=[], has=k=>L[k]!=null&&L[k]!==
     else if(k==='bw'){ if(v) o.push('bw:1'); }
     else if(k==='dust'){ if(v) o.push('dust:1'); }
     else if(k==='prof'){ if(v==='adobe') o.push('prof:adobe'); }
+    else if(GRADE_KEY.test(k)){ const t=gradeToken(k,v); if(t) o.push(t); }
     else if(k==='crop'&&v&&typeof v==='object'){ o.push('crop:'+[v.x,v.y,v.w,v.h].map(x=>r4(x||0)).join(',')+'/'+r4(v.ang||0)); if(v.ratio!=null) o.push('cropRatio:'+encodeURIComponent(String(v.ratio))); }
     else if(typeof v==='number'&&isFinite(v)) o.push(k+':'+num(v));
     else o.push(k+':~'+encodeURIComponent(JSON.stringify(v))); });
@@ -164,6 +175,8 @@ function parseLook(s){ const o={}; if(!s) return o; let ratio=null; String(s).tr
       else if(k==='bw') o.bw=v==='1';
       else if(k==='dust') o.dust=v==='1';
       else if(k==='prof'){ if(v==='adobe') o.prof='adobe'; }
+      else if(k==='grade.rel'){ if(v==='1'||v==='true') o[k]=true; }
+      else if(k==='grade.skin'){ if(v==='0'||v==='false') o[k]=false; }
       else if(k==='crop'){ const [xywh,ang]=v.split('/'), n=xywh.split(',').map(Number); o.crop={x:n[0],y:n[1],w:n[2],h:n[3],ang:+(ang||0)}; }
       else if(k==='cropRatio') ratio=decodeURIComponent(v);
       else if(k==='mask'){ const m=parseMask(v); if(m) (o.masks=o.masks||[]).push(m); }
@@ -403,6 +416,51 @@ function lookCss(L,wb0){ if(!L) return 'none'; const ev=L.ev||0, hl=L.hl||0, sh=
   if(L.vib) f.push('saturate('+(1+L.vib*0.005).toFixed(3)+')'); const d=L.wb&&wb0?Math.log(L.wb/wb0)/Math.log(1.6):0; if(d>0.005) f.push('sepia('+Math.min(0.6,d*0.5).toFixed(3)+')'); else if(d<-0.005) f.push('hue-rotate('+(d*22).toFixed(1)+'deg) saturate('+(1+d*0.2).toFixed(3)+')'); if(tint) f.push('hue-rotate('+(tint*0.25).toFixed(1)+'deg)');
   return f.length?f.join(' '):'none'; }
 
-const LuminaCore={TIME_DETAIL,phoneOf,ham,peakOf,rowScore,sweep,undoSweep,rowDone,paint,jpegTiff,editFilter,parseHead,assemblePreview,measure,crc32,zip,mergeXmp,freshXmp,retouchXmp,xmpRead,labelXmp,LABELS,copyName,copyProblem,hasDevelop,buildShoot,STACK_SOFT_PCT,pctOf,MOMENT,moments,exportPlan,lookString,parseLook,autoStats,autoStatsOf,autoLook,autoWb,AUTO_KEYS,autoCarries,autoCarry,autoAdd,lightValue,autoWas,autoWasOf,autoLog,lookCss};
+// Colour grading, pictured. The Mac's `grade` stage (LookMath.grade; numpy `grade` in Tools/parity/lookmath.py; form and numbers in
+// rules-v1.json stages.grade) gives every tone a colour; these are that stage's maths on a neutral grey, for Edit's tone strip.
+// GRADE_K is a copy of rules-v1.json's coefficients: the fixtures hold the two equal, and gradeTone equal to the numpy copy on greys.
+// Tone t is Oklab L, 0…1 (a grey's linear value is t³). Regions: t^g, g = 2^(−bal/100·balanceStops), through two raised-cosine steps
+// between the centres, Blending their width; weights (shadows, midtones, highlights) sum to 1. Colour: the wheels' (a, b) offsets by
+// those weights plus the global wheel, times the envelope (4L(1−L))^γ. Lightness: one monotone cubic through the centres. Lift raises
+// black. Wheel degrees 0/60/…/300 are sRGB's red/yellow/green/cyan/blue/magenta, mapped to their Oklab angles.
+// Left out: skin protection (it needs chroma to act on, and a grey has none) and grade.rel (the regions at the photo's own tones:
+// the page does not know them, so the picture is of the fixed regions). The gamut roll-off is kept: a strong wheel carries a dark
+// grey to the edge of sRGB, where the stage rolls it off (hue and L kept) instead of clamping a channel.
+const GRADE_K={shadowsAt:0.25,midtonesAt:0.55,highlightsAt:0.85,minGap:0.08,blendAt0:0.1,blendAt50:1,blendAt100:2.5,balanceStops:1,chromaPerUnit:0.001,shadowsChroma:1,midtonesChroma:1,highlightsChroma:1,globalChroma:1,envelopeGamma:1,luminancePerUnit:0.005,liftPerUnit:0.0012,liftPower:3,skinProtect:0.8,skinChromaLo:0.02,skinChromaHi:0.05,gamutKnee:0.8,hueAt0:29.23,hueAt60:109.77,hueAt120:142.5,hueAt180:194.77,hueAt240:264.05,hueAt300:328.36};
+const GRADE_REGIONS=[['sh','shadows'],['mid','midtones'],['hi','highlights'],['all','global']];
+function gradeNum(L,k,d,lo,hi){ const v=L?L[k]:null; return typeof v==='number'&&isFinite(v)?Math.max(lo,Math.min(hi,v)):d; }
+// the wheel's degrees → an Oklab hue angle in degrees, linear between the six hues' own
+function gradeHue(w){ const K=GRADE_K, v=[K.hueAt0,K.hueAt60,K.hueAt120,K.hueAt180,K.hueAt240,K.hueAt300], x=((((+w||0)%360)+360)%360)/60, i=Math.min(5,Math.floor(x)), lo=v[i], hi=i===5?v[0]+360:v[i+1]; return lo+(hi-lo)*(x-i); }
+// the regions' centres (Oklab L): inside 0.05 … 0.97, in order, at least minGap apart
+function gradeCentres(){ const K=GRADE_K, gap=Math.min(0.2,Math.max(0.02,K.minGap)), a=[K.shadowsAt,K.midtonesAt,K.highlightsAt].sort((x,y)=>x-y), lo=Math.min(0.95-2*gap,Math.max(0.05,a[0])), hi=Math.min(0.97,Math.max(lo+2*gap,a[2])); return [lo,Math.min(hi-gap,Math.max(lo+gap,a[1])),hi]; }
+// the monotone cubic (Fritsch–Carlson) through points whose y are kept in 0…1 and made non-decreasing; flat beyond the ends
+function gradeSpline(P){ const n=P.length, xs=P.map(q=>q[0]), ys=[], d=[], m=new Array(n).fill(0); P.forEach((q,i)=>{ const y=Math.max(0,Math.min(1,q[1])); ys.push(i?Math.max(ys[i-1],y):y); });
+  for(let i=0;i<n-1;i++) d.push((ys[i+1]-ys[i])/Math.max(1e-6,xs[i+1]-xs[i])); m[0]=d[0]; m[n-1]=d[n-2]; for(let i=1;i<n-1;i++) m[i]=d[i-1]*d[i]<=0?0:(d[i-1]+d[i])/2;
+  for(let i=0;i<n-1;i++){ if(d[i]===0){ m[i]=m[i+1]=0; continue; } const a=m[i]/d[i], b=m[i+1]/d[i], q=a*a+b*b; if(q>9){ const t=3/Math.sqrt(q); m[i]=t*a*d[i]; m[i+1]=t*b*d[i]; } }
+  return x=>{ if(x<=xs[0]) return ys[0]; if(x>=xs[n-1]) return ys[n-1]; let i=0; while(i<n-2&&x>xs[i+1]) i++; const h=xs[i+1]-xs[i], t=(x-xs[i])/h, t2=t*t, t3=t2*t;
+    return Math.max(0,Math.min(1,(2*t3-3*t2+1)*ys[i]+(t3-2*t2+t)*h*m[i]+(-2*t3+3*t2)*ys[i+1]+(t3-t2)*h*m[i+1])); }; }
+// the stage's numbers for one look (LookMath.GradeForm), fixed regions
+function gradeForm(L){ const K=GRADE_K, c=gradeCentres(), b=gradeNum(L,'grade.blend',50,0,100), wide=Math.max(0.02,b<=50?K.blendAt0+(K.blendAt50-K.blendAt0)*b/50:K.blendAt50+(K.blendAt100-K.blendAt50)*(b-50)/50), lp=Math.max(1,K.liftPower);
+  const f={centres:c,edge1:(c[0]+c[1])/2,inv1:1/Math.max(1e-3,wide*(c[1]-c[0])),edge2:(c[1]+c[2])/2,inv2:1/Math.max(1e-3,wide*(c[2]-c[1])),gamma:Math.pow(2,-gradeNum(L,'grade.bal',0,-100,100)/100*K.balanceStops),env:Math.max(0.05,K.envelopeGamma),liftPower:lp,lift:Math.min(0.9/lp,Math.max(0,gradeNum(L,'grade.lift',0,0,100)*K.liftPerUnit)),knee:Math.min(0.98,Math.max(0.5,K.gamutKnee)),lum:null};
+  let runs=f.lift>0; GRADE_REGIONS.forEach(([r,name])=>{ const s=gradeNum(L,'grade.'+r+'.s',0,0,100), amount=s*K.chromaPerUnit*Math.max(0,K[name+'Chroma']), h=gradeHue(gradeNum(L,'grade.'+r+'.h',0,-Infinity,Infinity))*Math.PI/180; f[r]=[amount*Math.cos(h),amount*Math.sin(h)]; if(s||gradeNum(L,'grade.'+r+'.l',0,-100,100)) runs=true; });
+  const la=gradeNum(L,'grade.all.l',0,-100,100), lums=['sh','mid','hi'].map(r=>gradeNum(L,'grade.'+r+'.l',0,-100,100)+la);
+  if(lums.some(Boolean)){ const xs=c.map(x=>Math.pow(x,1/f.gamma)); f.lum=gradeSpline([[0,0],...xs.map((x,i)=>[x,Math.pow(x,Math.pow(2,-lums[i]*K.luminancePerUnit))]),[1,1]]); }
+  f.runs=runs; return f; }
+function gradeStep(x){ return 0.5-0.5*Math.cos(Math.PI*Math.max(0,Math.min(1,x+0.5))); }
+function gradeW(f,t){ const u=Math.pow(Math.max(0,Math.min(1,t)),f.gamma), s1=gradeStep((u-f.edge1)*f.inv1), s2=gradeStep((u-f.edge2)*f.inv2); return [1-s1,s1*(1-s2),s1*s2]; }
+// how much of shadows, midtones and highlights a tone is (never negative, summing to 1); the largest is the region under a press there
+function gradeWeights(L,t,f){ return gradeW(f||gradeForm(L),+t||0); }
+function gradeLin(l,a,b){ const x=Math.pow(l+0.3963377774*a+0.2158037573*b,3), y=Math.pow(l-0.1055613458*a-0.0638541728*b,3), z=Math.pow(l-0.0894841775*a-1.2914855480*b,3); return [4.0767416621*x-3.3077115913*y+0.2309699292*z,-1.2684380046*x+2.6097574011*y-0.3413193965*z,-0.0041960863*x-0.7034186147*y+1.7076147010*z]; }
+// the colour the stage gives a neutral grey of tone t: [r, g, b], sRGB-encoded, 0…1. f: a gradeForm(L) to reuse across a strip.
+function gradeTone(L,t,f){ f=f||gradeForm(L); t=Math.max(0,Math.min(1,+t||0)); const enc=v=>{ v=Math.max(0,Math.min(1,v)); return v<=0.0031308?12.92*v:1.055*Math.pow(v,1/2.4)-0.055; }, grey=()=>{ const v=enc(t*t*t); return [v,v,v]; }; if(!f.runs) return grey();
+  const w=gradeW(f,t), L1=f.lum&&t>0&&t<1?f.lum(t):t, c1=Math.max(0,Math.min(1,L1)), L2=f.lift>0?L1+f.lift*Math.pow(1-c1,f.liftPower):L1, Lc=Math.max(0,Math.min(1,L2)), e=Math.pow(Math.max(0,4*Lc*(1-Lc)),f.env);
+  const a=(f.all[0]+w[0]*f.sh[0]+w[1]*f.mid[0]+w[2]*f.hi[0])*e, b=(f.all[1]+w[0]*f.sh[1]+w[1]*f.mid[1]+w[2]*f.hi[1])*e; if(a===0&&b===0&&L2===t) return grey();
+  const inside=q=>Math.min(...gradeLin(L2,a*q,b*q))>=0; let s=1;
+  if(Math.hypot(a,b)>1e-9&&!inside(1/f.knee)){ let lo=0, hi=1/f.knee; for(let i=0;i<12;i++){ const mid=(lo+hi)/2; if(inside(mid)) lo=mid; else hi=mid; } const u=1/Math.max(1e-6,lo); s=lo*(f.knee+(1-f.knee)*(1-Math.exp(-(u-f.knee)/(1-f.knee)))); }
+  return gradeLin(L2,a*s,b*s).map(enc); }
+// the strip: n CSS colours, black to white, each the graded grey at its tone
+function gradeStrip(L,n){ const f=gradeForm(L), o=[]; n=Math.max(2,n|0||32); for(let i=0;i<n;i++) o.push('rgb('+gradeTone(L,i/(n-1),f).map(v=>Math.round(v*255)).join(',')+')'); return o; }
+
+const LuminaCore={TIME_DETAIL,phoneOf,ham,peakOf,rowScore,sweep,undoSweep,rowDone,paint,jpegTiff,editFilter,parseHead,assemblePreview,measure,crc32,zip,mergeXmp,freshXmp,retouchXmp,xmpRead,labelXmp,LABELS,copyName,copyProblem,hasDevelop,buildShoot,STACK_SOFT_PCT,pctOf,MOMENT,moments,exportPlan,lookString,parseLook,autoStats,autoStatsOf,autoLook,autoWb,AUTO_KEYS,autoCarries,autoCarry,autoAdd,lightValue,autoWas,autoWasOf,autoLog,lookCss,GRADE_K,gradeCentres,gradeWeights,gradeTone,gradeStrip};
 g.LuminaCore=LuminaCore; if(typeof module!=='undefined'&&module.exports) module.exports=LuminaCore;
 })(typeof window!=='undefined'?window:globalThis);
