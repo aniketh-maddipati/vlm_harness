@@ -156,13 +156,46 @@ final class LookStringTests: XCTestCase {
         XCTAssertThrowsError(try Look.parse("mixs:0,0,red,0,0,0,0,0")); XCTAssertThrowsError(try Look.parse("mix:0,0,0,0,0,0,0,0"), "unknown key")
     }
 
+    /// Colour grading's keys (Skim's names, so stills and video share them): each written only when
+    /// off its reset, in one order, hues wrapping, the rest clamped to Lightroom's ranges.
+    func testGradeKeys() throws {
+        let s = "grade.sh.h:200 grade.sh.s:60 grade.sh.l:-10 grade.mid.l:+5 grade.hi.h:40 grade.hi.s:50 grade.all.h:300 grade.all.s:10 grade.all.l:+3 grade.blend:70 grade.bal:-20 grade.rel:1 grade.lift:15 grade.skin:0"
+        let l = try Look.parse(s)
+        XCTAssertEqual(l.format(), Look().format() + " " + s); XCTAssertEqual(try Look.parse(l.format()), l)
+        XCTAssertEqual(try Look.parse(s.split(separator: " ").reversed().joined(separator: " ")), l, "any order")
+        XCTAssertEqual(l.grade.shadows, Look.Grade.Wheel(hue: 200, sat: 60, lum: -10)); XCTAssertEqual(l.grade.midtones, Look.Grade.Wheel(hue: 0, sat: 0, lum: 5))
+        XCTAssertEqual(l.grade.highlights, Look.Grade.Wheel(hue: 40, sat: 50, lum: 0)); XCTAssertEqual(l.grade.global, Look.Grade.Wheel(hue: 300, sat: 10, lum: 3))
+        XCTAssertEqual(l.grade.blend, 70); XCTAssertEqual(l.grade.balance, -20); XCTAssertEqual(l.grade.lift, 15); XCTAssertTrue(l.grade.relative); XCTAssertFalse(l.grade.skin)
+        XCTAssertFalse(l.isNeutral)
+        // At rest: Blending 50, Balance 0, fixed regions, skin kept, and nothing written.
+        let rest = Look.Grade()
+        XCTAssertEqual(rest.blend, 50); XCTAssertEqual(rest.balance, 0); XCTAssertEqual(rest.lift, 0); XCTAssertFalse(rest.relative); XCTAssertTrue(rest.skin); XCTAssertTrue(rest.isNeutral)
+        XCTAssertEqual(Look().format(), try Look.parse("grade.blend:50 grade.bal:0 grade.rel:0 grade.lift:0 grade.skin:1 grade.sh.s:0 grade.hi.l:0").format())
+        XCTAssertTrue(try Look.parse("grade.sh.h:200 grade.blend:80 grade.bal:+30 grade.rel:1 grade.skin:0").isNeutral, "a hue with no amount, and the stage's own settings, change no pixel")
+        XCTAssertEqual(try Look.parse("con:+10 grade.mid.h:120 grade.mid.s:25").format().split(separator: " ").suffix(2).joined(separator: " "), "grade.mid.h:120 grade.mid.s:25")
+        // Ranges: a hue wraps (360 is 0), amounts 0 … 100, lightness and Balance ±100, Blending and lift 0 … 100.
+        let wide = try Look.parse("grade.sh.h:360 grade.mid.h:-30 grade.hi.h:725 grade.sh.s:140 grade.mid.s:-5 grade.hi.l:+250 grade.all.l:-250 grade.blend:180 grade.bal:-300 grade.lift:-4")
+        XCTAssertEqual(wide.grade.shadows.hue, 0); XCTAssertEqual(wide.grade.midtones.hue, 330); XCTAssertEqual(wide.grade.highlights.hue, 5)
+        XCTAssertEqual(wide.grade.shadows.sat, 100); XCTAssertEqual(wide.grade.midtones.sat, 0); XCTAssertEqual(wide.grade.highlights.lum, 100); XCTAssertEqual(wide.grade.global.lum, -100)
+        XCTAssertEqual(wide.grade.blend, 100); XCTAssertEqual(wide.grade.balance, -100); XCTAssertEqual(wide.grade.lift, 0)
+        XCTAssertEqual(try Look.parse("grade.all.h:359").grade.global.hue, 359)
+        XCTAssertTrue(try Look.parse("grade.rel:true").grade.relative); XCTAssertFalse(try Look.parse("grade.skin:false").grade.skin); XCTAssertTrue(try Look.parse("grade.skin:1").grade.skin)
+        // A fine drag keeps its decimal.
+        XCTAssertEqual(try Look.parse("grade.sh.h:200.5 grade.sh.s:12.5").format().split(separator: " ").suffix(2).joined(separator: " "), "grade.sh.h:200.5 grade.sh.s:12.5")
+        XCTAssertThrowsError(try Look.parse("grade.x:1"), "unknown key"); XCTAssertThrowsError(try Look.parse("grade.sh.q:1")); XCTAssertThrowsError(try Look.parse("grade.low.h:1"))
+        XCTAssertThrowsError(try Look.parse("grade.sh.s:much")); XCTAssertThrowsError(try Look.parse("grade:1"))
+        for key in Look.Grade.keys { XCTAssertTrue(Look.keys.contains(key), key) }
+    }
+
     /// All four additions in one string, in canonical order, and a string without them unchanged.
     func testEveryAddedKeyTogether() throws {
         let s = "ev:+0.30 con:0 hl:0 sh:0 wh:0 bl:0 vib:0 sat:0 clr:0 shp:0 vig:-30 vigs:40,-20,70,25 tc:+10,0,-8 crv:0,0/0.25,0.2/1,1 crvr:0,0.05/1,1 mixh:0,+10,0,0,0,0,0,0 mixs:0,0,0,0,0,+20,0,0 mixl:0,0,0,0,0,-15,0,0 nr:20 crop:0.1000,0.1000,0.8000,0.8000/1.50 rot:90"
         let l = try Look.parse(s)
         XCTAssertEqual(l.format(), s)
         XCTAssertEqual(try Look.parse(s.split(separator: " ").reversed().joined(separator: " ")), l, "any order")
-        XCTAssertEqual(Look.keys, ["ev", "wb", "wbref", "con", "hl", "sh", "wh", "bl", "vib", "sat", "clr", "dhz", "shp", "vig", "vigs", "tc", "crv", "crvr", "crvg", "crvb", "mixh", "mixs", "mixl", "prof", "nr", "bw", "dust", "crop", "rot", "mask"])
+        XCTAssertEqual(Look.keys, ["ev", "wb", "wbref", "con", "hl", "sh", "wh", "bl", "vib", "sat", "clr", "dhz", "shp", "vig", "vigs", "tc", "crv", "crvr", "crvg", "crvb", "mixh", "mixs", "mixl",
+                                   "grade.sh.h", "grade.sh.s", "grade.sh.l", "grade.mid.h", "grade.mid.s", "grade.mid.l", "grade.hi.h", "grade.hi.s", "grade.hi.l", "grade.all.h", "grade.all.s", "grade.all.l",
+                                   "grade.blend", "grade.bal", "grade.rel", "grade.lift", "grade.skin", "prof", "nr", "bw", "dust", "crop", "rot", "mask"])
         let old = "ev:+0.70 wb:5200/+3 con:+12 hl:-40 sh:+25 wh:0 bl:-8 vib:+10 sat:0 clr:+15 shp:30 vig:-20 nr:40 bw:1 crop:0.1000,0.2000,0.5000,0.6000/-1.50"
         XCTAssertEqual(try Look.parse(old).format(), old)
     }

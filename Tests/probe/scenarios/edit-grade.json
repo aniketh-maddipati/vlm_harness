@@ -1,0 +1,157 @@
+{
+ "mode": "app",
+ "page": "Lumina Sets v12.dc.html",
+ "size": [
+  1440,
+  900
+ ],
+ "clock": "2026-09-08T14:30:00",
+ "sampleMs": 100,
+ "stopOnFailure": false,
+ "checklist": "The colour grading stage (grade) on the Edit canvas, on real ARWs in LUMINA_EDIT_DIR. The page has no Grade control yet, so the probe drives lumina.edit with the whole look, one grade key changing, as the page's sliders do. Drags: the shadows' amount from 0 (the stage enters the graph: its first render is gated at 8 ms on the main thread, after the warm-up went idle, and the drag must have rendered one), the highlights' amount, the midtones' lightness; each p95 ≤ 16 ms, 0 dropped, rest ≤ 120 ms. Then what the canvas shows against the export of the same look at the same size (ΔE2000 median ≤ 0.5) for a split grade, relative regions with lifted blacks, a global tint with Balance, Blending and skin protection off over other stages, and the split on a second photo. With LUMINA_KERNEL_SALT set the stage programs are compiled fresh (the first launch after the kernel changed).",
+ "budgets": {
+  "probePeakMB": 3000
+ },
+ "steps": [
+  {
+   "do": "openFolder",
+   "path": "${LUMINA_EDIT_DIR}",
+   "via": "js",
+   "timeoutMs": 900000
+  },
+  {
+   "do": "js",
+   "src": "const l=__probe.logic(); const p=l.real[Math.min(1,l.real.length-1)]; window.__editRel=p.path; return lumina.edit.enter(p.path, 'ev:+0.30 con:+10 grade.sh.h:210 grade.hi.h:40').then(f=>JSON.stringify(f))"
+  },
+  {
+   "do": "js",
+   "src": "lumina.edit.layout({x:280,y:60,w:880,h:640}, true, {force:true}); return JSON.stringify(lumina.edit.state().rect)"
+  },
+  {
+   "do": "waitFor",
+   "js": "return lumina.edit.stats().then(s=>s.path==='image'?!!lumina.edit.state().image.shown:(s.bases&&s.bases.resident>0&&s.renders>0))",
+   "timeoutMs": 90000,
+   "what": "bases built and the first frame shown (or the first image shown)"
+  },
+  {
+   "do": "wait",
+   "ms": 1500
+  },
+  {
+   "do": "editDrag",
+   "slider": "grade.sh.s",
+   "from": 0,
+   "to": 40,
+   "maxFirstMs": 8,
+   "expectFirst": true,
+   "ms": 1000,
+   "hz": 120,
+   "merge": true,
+   "waitWarmMs": 8000,
+   "p95Ms": 16,
+   "maxDropped": 0,
+   "restMs": 120
+  },
+  {
+   "do": "editDrag",
+   "slider": "grade.hi.s",
+   "from": 0,
+   "to": 40,
+   "ms": 1000,
+   "hz": 120,
+   "merge": true,
+   "waitWarmMs": 8000,
+   "p95Ms": 16,
+   "maxDropped": 0,
+   "restMs": 120
+  },
+  {
+   "do": "editDrag",
+   "slider": "grade.mid.l",
+   "from": -40,
+   "to": 40,
+   "ms": 1000,
+   "hz": 120,
+   "merge": true,
+   "waitWarmMs": 8000,
+   "p95Ms": 16,
+   "maxDropped": 0,
+   "restMs": 120
+  },
+  {
+   "do": "js",
+   "src": "lumina.edit.look('ev:+0.30 con:+10 grade.sh.h:210 grade.sh.s:40 grade.hi.h:40 grade.hi.s:40'); return lumina.edit.state().rel"
+  },
+  {
+   "do": "wait",
+   "ms": 500
+  },
+  {
+   "do": "editParity",
+   "name": "split",
+   "maxMedianDE": 0.5
+  },
+  {
+   "do": "js",
+   "src": "lumina.edit.look('ev:+0.30 con:+10 grade.sh.h:200 grade.sh.s:60 grade.hi.h:40 grade.hi.s:50 grade.rel:1 grade.lift:15'); return lumina.edit.state().rel"
+  },
+  {
+   "do": "wait",
+   "ms": 500
+  },
+  {
+   "do": "editParity",
+   "name": "relative-lift",
+   "maxMedianDE": 0.5
+  },
+  {
+   "do": "js",
+   "src": "lumina.edit.look('ev:+0.30 con:+10 sh:+30 vib:+20 grade.all.h:300 grade.all.s:30 grade.mid.h:120 grade.mid.s:25 grade.hi.l:-20 grade.bal:-30 grade.blend:80 grade.skin:0'); return lumina.edit.state().rel"
+  },
+  {
+   "do": "wait",
+   "ms": 500
+  },
+  {
+   "do": "editParity",
+   "name": "global-combo",
+   "maxMedianDE": 0.5
+  },
+  {
+   "do": "js",
+   "src": "const l=__probe.logic(); const p=l.real[Math.min(2,l.real.length-1)]; window.__rel2=p.path; window.__t2=performance.now(); return lumina.edit.enter(p.path, 'ev:+0.30 con:+10 grade.sh.h:210 grade.sh.s:40 grade.hi.h:40 grade.hi.s:40').then(f=>JSON.stringify(f))"
+  },
+  {
+   "do": "waitFor",
+   "js": "return lumina.edit.stats().then(s=>lumina.edit.state().rel===window.__rel2&&(s.path==='image'||(s.bases&&s.bases.lastSource&&s.bases.lastSource!=='jpeg')||performance.now()-window.__t2>6000))",
+   "timeoutMs": 30000,
+   "what": "the second photo is on the canvas (its RAW base, or after 6 s the embedded JPEG where a RAW can't be developed)"
+  },
+  {
+   "do": "wait",
+   "ms": 800
+  },
+  {
+   "do": "editParity",
+   "name": "split-photo-2",
+   "maxMedianDE": 0.5
+  },
+  {
+   "do": "expect",
+   "js": "return lumina.edit.stats().then(s=>s.path==='image'||(s.bases.residentPhotos<=3&&s.bases.bytes<=300*1048576))",
+   "what": "bases for at most 3 photos and 300 MB"
+  },
+  {
+   "do": "dump",
+   "name": "canvas",
+   "js": "return lumina.edit.stats()"
+  },
+  {
+   "do": "js",
+   "src": "lumina.edit.leave(); return lumina.edit.state().visible===false"
+  },
+  {
+   "do": "invariants"
+  }
+ ]
+}

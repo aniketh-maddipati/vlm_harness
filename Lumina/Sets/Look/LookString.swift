@@ -49,6 +49,10 @@ nonisolated struct Look: Equatable, Sendable {
     /// The colour mixer: hue, saturation and luminance per colour, `mixh:`, `mixs:`, `mixl:`,
     /// each eight values in `Mixer.colours`' order. Each written only when one of its eight is set.
     var mixer = Mixer()
+    /// Colour grading: a colour and a lightness per tone region (`Grade`, the `grade` stage). Keys
+    /// `grade.<sh|mid|hi|all>.<h|s|l>`, `grade.blend`, `grade.bal`, `grade.rel`, `grade.lift`,
+    /// `grade.skin`, each written only when off its reset.
+    var grade = Grade()
     /// Black and white: chroma to zero in the colour stage. Optional key `bw:1`.
     var bw: Bool = false
     /// The profile: Adobe Color (Lumina's base, the default) or the camera's own look for the
@@ -228,6 +232,48 @@ nonisolated struct Look: Equatable, Sendable {
         static let keys: [(key: String, field: WritableKeyPath<Mixer, [Double]>)] = [("mixh", \.hue), ("mixs", \.saturation), ("mixl", \.luminance)]
     }
 
+    /// Colour grading (docs/editing/COLOUR-GRADING.md): a colour shift that depends on how bright
+    /// the pixel is. Three tone regions and a global one, each a wheel: `hue` 0 … 359° (the wheel's
+    /// degrees, Lightroom's and Skim's: 0 red, 60 yellow, 120 green, 180 cyan, 240 blue, 300
+    /// magenta), `sat` 0 … 100 (how far toward that colour) and `lum` −100 … +100 (the region's
+    /// lightness). `blend` 0 … 100 (50) is how far the regions overlap, `balance` −100 … +100 where
+    /// they split (above 0 more of the picture counts as highlights). The names are Skim's
+    /// (`grade.sh.h` …), so stills and video share one vocabulary. Three more:
+    /// - `relative` (`grade.rel:1`): the regions sit at the photo's own dark, middle and bright
+    ///   tones instead of at fixed ones, so a grade repeated across a shoot means the same on every
+    ///   photo. Off (the fixed regions) is the form fitted to Lightroom.
+    /// - `lift` 0 … 100: the blacks raised (the matte look), which is also what lets a colour
+    ///   reach them. At 0 black stays black whatever the wheels say.
+    /// - `skin` (on; `grade.skin:0` turns it off): skin hues keep to their own line.
+    struct Grade: Equatable, Sendable {
+        struct Wheel: Equatable, Sendable {
+            var hue = 0.0, sat = 0.0, lum = 0.0
+        }
+        var shadows = Wheel(), midtones = Wheel(), highlights = Wheel(), global = Wheel()
+        var blend = 50.0, balance = 0.0, lift = 0.0
+        var relative = false, skin = true
+
+        /// The four wheels, in the order `format` writes them.
+        static let regions: [(key: String, field: WritableKeyPath<Grade, Wheel>)] = [("sh", \.shadows), ("mid", \.midtones), ("hi", \.highlights), ("all", \.global)]
+        /// A wheel's three values: key, field, range, and whether `format` writes a sign.
+        static let parts: [(key: String, field: WritableKeyPath<Wheel, Double>, range: Range, signed: Bool)] = [
+            ("h", \.hue, Range(min: 0, max: 360, step: 1), false), ("s", \.sat, Range(min: 0, max: 100, step: 1), false), ("l", \.lum, Range(min: -100, max: 100, step: 1), true),
+        ]
+        /// The stage's own sliders: key, field, range, reset, signed.
+        static let sliders: [(key: String, field: WritableKeyPath<Grade, Double>, range: Range, reset: Double, signed: Bool)] = [
+            ("blend", \.blend, Range(min: 0, max: 100, step: 1), 50, false), ("bal", \.balance, Range(min: -100, max: 100, step: 1), 0, true),
+            ("lift", \.lift, Range(min: 0, max: 100, step: 1), 0, false),
+        ]
+        /// Every key, in the order `format` writes them.
+        static let keys: [String] = regions.flatMap { r in parts.map { "grade.\(r.key).\($0.key)" } } + ["grade.blend", "grade.bal", "grade.rel", "grade.lift", "grade.skin"]
+
+        /// Nothing to render: no wheel has an amount or a lightness and nothing is lifted. (A hue
+        /// without an amount, the overlap, the split and the two switches change nothing alone.)
+        var isNeutral: Bool {
+            lift == 0 && Self.regions.allSatisfy { self[keyPath: $0.field].sat == 0 && self[keyPath: $0.field].lum == 0 }
+        }
+    }
+
     struct ParseError: Error, CustomStringConvertible, Equatable {
         let description: String
     }
@@ -259,7 +305,7 @@ nonisolated struct Look: Equatable, Sendable {
     /// The crop tool's aspect preset: what the crop box was drawn with, not something to render.
     static let pageOnly: Set<String> = ["cropRatio"]
     /// Canonical key order; also the order `format` writes.
-    static let keys = ["ev", "wb", "wbref", "con", "hl", "sh", "wh", "bl", "vib", "sat", "clr", "dhz", "shp", "vig", "vigs", "tc", "crv", "crvr", "crvg", "crvb", "mixh", "mixs", "mixl", "prof", "nr", "bw", "dust", "crop", "rot", "mask"]
+    static let keys = ["ev", "wb", "wbref", "con", "hl", "sh", "wh", "bl", "vib", "sat", "clr", "dhz", "shp", "vig", "vigs", "tc", "crv", "crvr", "crvg", "crvb", "mixh", "mixs", "mixl"] + Grade.keys + ["prof", "nr", "bw", "dust", "crop", "rot", "mask"]
     /// The plain numeric sliders, key → field.
     static let sliders: [String: WritableKeyPath<Look, Double>] = [
         "ev": \.ev, "con": \.contrast, "hl": \.highlights, "sh": \.shadows, "wh": \.whites, "bl": \.blacks,
@@ -271,7 +317,7 @@ nonisolated struct Look: Equatable, Sendable {
     var isNeutral: Bool {
         ev == 0 && wb == nil && contrast == 0 && highlights == 0 && shadows == 0 && whites == 0 && blacks == 0
             && vibrance == 0 && saturation == 0 && clarity == 0 && dehaze == 0 && sharpen == 0 && vignette == 0 && !bw && !camera
-            && curve.isNeutral && mixer.isNeutral && locals.isEmpty
+            && curve.isNeutral && mixer.isNeutral && grade.isNeutral && locals.isEmpty
     }
 
     static func clamp(_ v: Double, _ r: Range) -> Double {
@@ -362,6 +408,23 @@ nonisolated struct Look: Equatable, Sendable {
                 look.mixer[keyPath: mixKey.field] = try list("eight values (\(Mixer.colours.joined(separator: ",")))", Array(repeating: Mixer.range, count: Mixer.colours.count))
                 continue
             }
+            // `grade.<sh|mid|hi|all>.<h|s|l>` and the stage's own keys. A hue is an angle: it wraps.
+            if key.hasPrefix("grade.") {
+                let path = key.dropFirst(6).split(separator: ".", omittingEmptySubsequences: false).map(String.init)
+                if path.count == 2, let region = Grade.regions.first(where: { $0.key == path[0] }), let part = Grade.parts.first(where: { $0.key == path[1] }) {
+                    var v = try number(raw, key)
+                    if part.key == "h" { v = v.truncatingRemainder(dividingBy: 360); if v < 0 { v += 360 } } else { v = clamp(v, part.range) }
+                    look.grade[keyPath: region.field][keyPath: part.field] = v
+                    continue
+                }
+                if path.count == 1, let slider = Grade.sliders.first(where: { $0.key == path[0] }) {
+                    look.grade[keyPath: slider.field] = clamp(try number(raw, key), slider.range)
+                    continue
+                }
+                if path == ["rel"] { look.grade.relative = raw == "1" || raw == "true"; continue }
+                if path == ["skin"] { look.grade.skin = !(raw == "0" || raw == "false"); continue }
+                throw ParseError(description: "unknown key '\(key)'")
+            }
             switch key {
             case "tc":
                 let v = try list("dark,mid,light", [ToneCurve.regionRange, ToneCurve.regionRange, ToneCurve.regionRange])
@@ -449,7 +512,7 @@ nonisolated struct Look: Equatable, Sendable {
     // MARK: Format
 
     /// Canonical text. Reset values are written too (the page can diff two looks by eye); `wb`,
-    /// `vigs`, the curve keys, the mixer keys, `prof`, `nr`, `bw`, `dust`, `crop` and `rot` only when set; each
+    /// `vigs`, the curve keys, the mixer keys, the grade keys, `prof`, `nr`, `bw`, `dust`, `crop` and `rot` only when set; each
     /// `mask:` token only with the keys it has off reset (ev to 2 places, the others whole).
     func format() -> String {
         func signed(_ v: Double, _ base: Int) -> String {
@@ -490,6 +553,22 @@ nonisolated struct Look: Equatable, Sendable {
             let v = mixer[keyPath: field]
             if v.contains(where: { $0 != 0 }) { out.append("\(key):" + v.map { signed($0, 0) }.joined(separator: ",")) }
         }
+        // The grade: each key only when off its reset, so a look without one is the string it was.
+        func plain(_ v: Double) -> String { let t = signed(v, 0); return t.hasPrefix("+") ? String(t.dropFirst()) : t }
+        for region in Grade.regions {
+            let wheel = grade[keyPath: region.field]
+            for part in Grade.parts where wheel[keyPath: part.field] != 0 {
+                let v = wheel[keyPath: part.field]
+                out.append("grade.\(region.key).\(part.key):" + (part.signed ? signed(v, 0) : plain(v)))
+            }
+        }
+        // blend, bal, rel, lift, skin: `Grade.keys`' order
+        for slider in Grade.sliders {
+            if slider.key == "lift", grade.relative { out.append("grade.rel:1") }
+            let v = grade[keyPath: slider.field]
+            if v != slider.reset { out.append("grade.\(slider.key):" + (slider.signed ? signed(v, 0) : plain(v))) }
+        }
+        if !grade.skin { out.append("grade.skin:0") }
         if camera { out.append("prof:camera") }
         if let nr { out.append("nr:\(Int(nr.rounded()))") }
         if bw { out.append("bw:1") }

@@ -549,6 +549,7 @@ nonisolated final class LookPipeline: @unchecked Sendable {
     private func stages(_ look: Look, on input: CIImage, asShot: Look.WhiteBalance, style: String?, frame: CGRect? = nil, anchor: inout LookMath.ToneAnchor, linear: Bool) -> CIImage {
         var img = input
         var exposed = false
+        let photo = anchor                                    // as measured: the grade's relative regions start from it
         if linear, let p = LookMath.Profile(rules) {
             if let out = try? Self.profiled(img, LookMath.exposed(p, ev: look.ev, rules), rules: rules) { img = out }
             anchor.mean = LookMath.exposureThroughProfile(anchor.mean, ev: look.ev, rules)
@@ -638,6 +639,9 @@ nonisolated final class LookPipeline: @unchecked Sendable {
                 }
                 pass("lookMixer", [img] + pair(c, 1) + pair(m.hue, r.k("mixer", "hueDegreesPerUnit", 0.3)) + pair(m.saturation, r.k("mixer", "saturationPerUnit", 0.01))
                      + pair(m.luminance, r.k("mixer", "luminancePerUnit", 0.003)) + [CIVector(x: max(1e-6, r.k("mixer", "luminanceChromaKnee", 0.05)), y: 0, z: 0, w: 0)])
+            case "grade":
+                let centres = LookMath.gradeCentres(look: look, anchor: photo, asShot: asShot, rules: r, style: style, linearBase: linear)
+                pass("lookGrade", [img] + Self.gradeArgs(LookMath.GradeForm(look.grade, centres: centres, r)))
             case "clarity":
                 let base = blur(luma(perceptual: true), sigma: r.k("clarity", "radiusFraction", 0.02) * longEdge)
                 let k = CIVector(x: look.clarity * r.k("clarity", "amountPerUnit", 0.01), y: r.k("clarity", "midtonePower", 2), z: 0, w: 0)
@@ -663,6 +667,20 @@ nonisolated final class LookPipeline: @unchecked Sendable {
                                  CIVector(x: S.cuspL, y: S.cuspC, z: S.turnFull, w: S.turnNone), CIVector(x: S.greyFull, y: S.greyNone, z: 0, w: 0)])
         }
         return img
+    }
+
+    /// `lookGrade`'s nine vectors from the stage's numbers (`LookMath.GradeForm`), in the kernel's order.
+    static func gradeArgs(_ f: LookMath.GradeForm) -> [Any] {
+        let skin = f.skinHue * .pi / 180
+        return [CIVector(x: f.edge1, y: f.invWidth1, z: f.edge2, w: f.invWidth2),
+                CIVector(x: f.balanceGamma, y: f.envelopeGamma, z: f.lift, w: f.liftPower),
+                CIVector(x: f.shadows[0], y: f.shadows[1], z: f.midtones[0], w: f.midtones[1]),
+                CIVector(x: f.highlights[0], y: f.highlights[1], z: f.global[0], w: f.global[1]),
+                CIVector(x: f.xs[1], y: f.xs[2], z: f.xs[3], w: f.lumOn ? 1 : 0),
+                CIVector(x: f.ys[1], y: f.ys[2], z: f.ys[3], w: f.ms[0]),
+                CIVector(x: f.ms[1], y: f.ms[2], z: f.ms[3], w: f.ms[4]),
+                CIVector(x: cos(skin), y: sin(skin), z: f.skinHue, w: 1 / f.skinWidth),
+                CIVector(x: f.skinProtect, y: f.skinLo, z: f.skinHi, w: f.knee)]
     }
 
     // MARK: the tone curve's table

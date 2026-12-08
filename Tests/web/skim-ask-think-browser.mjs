@@ -47,7 +47,7 @@ const bar = p => p.evaluate(() => { const q = s => { const e = document.querySel
   return {t:q('[data-lumina="ask-rest-t"]'), note:q('[data-lumina="ask-note"]'), why:q('[data-lumina="ask-reason"]'), undo:!!document.querySelector('[data-lumina="ask-undo"]'), crumbs:[...document.querySelectorAll('[data-lumina="ask-crumb"]')].map(e => e.innerText.replace(/\s+/g, ' ').trim()),
     kind:c ? c.kind : null, depth:c ? c.depth : 0, asked:(window.__asked || []).length, warmed:(window.__warmed || []).length}; });
 // the dock's own count of cut clips
-const nCut = p => p.evaluate(() => { const e = document.querySelector('[data-lumina="dock"] [data-bucket="cut"]'), m = /(\d+)/.exec(e ? e.innerText : ''); return m ? +m[1] : null; });
+const nCut = p => p.evaluate(() => { const e = document.querySelector('[data-lumina="dock"] [data-bucket="cut"]'), n = e ? e.getAttribute('data-n') : null; return n == null ? null : +n; });   // the dock shows no 0
 
 // ——— with the Mac's model
 { const {p, errs} = await open(true);
