@@ -133,8 +133,8 @@ function addKw(x,kw){ x=x.replace(/<rdf:li>Lumina pass \d+<\/rdf:li>/g,'').repla
 // · bw:1 · dust:1 · crop:x,y,w,h/angle (fractions, 4 decimals) + cropRatio:<preset> · anything else (curve points, strings) as
 // '~' + encodeURIComponent(JSON). Null values are dropped. '' is the neutral look.
 // Colour grading (the Mac's Look.Grade): grade.<sh|mid|hi|all>.<h|s|l>, grade.blend, grade.bal, grade.lift, grade.rel, grade.skin, each
-// written only when off its reset (0; Blending 50; rel off; skin on). Hue (0…359, wraps), amount, Blending and Lift are whole and
-// unsigned; lightness and Balance signed. The switches are grade.rel:1 and grade.skin:0 and nothing else: the Mac reads rel as on
+// written only when off its reset (0; Blending 50; rel off; skin on). Hue (0…359, wraps) and amount are whole, Blending and Lift to a tenth
+// (a slider's own step), all unsigned; lightness and Balance signed. The switches are grade.rel:1 and grade.skin:0 and nothing else: the Mac reads rel as on
 // only from a bare 1, and skin as off only from a bare 0.
 // masks (Edit's Masks, prompt 14): [{id, ev, con, hl, sh, wh, bl, vib, sat, clr, inv, amt, off}] → one
 // mask:<id>/k=v,… token each, last, in order, as LookString.swift's format writes them: the sliders off 0
@@ -154,7 +154,7 @@ function gradeToken(k,v){ if(k==='grade.rel') return v===true||v===1?'grade.rel:
   const n=typeof v==='number'?v:NaN; if(!isFinite(n)) return ''; const part=k.slice(k.lastIndexOf('.')+1), lim=(x,a,b)=>Math.max(a,Math.min(b,x)), sg=x=>(x>0?'+':'')+x;
   if(part==='h'){ const h=((Math.round(n)%360)+360)%360; return h?k+':'+h:''; }
   if(part==='l'||part==='bal'){ const x=lim(+n.toFixed(3),-100,100); return x?k+':'+sg(x):''; }
-  const x=lim(Math.round(n),0,100); return x!==(part==='blend'?50:0)?k+':'+x:''; }
+  const x=lim(part==='s'?Math.round(n):+n.toFixed(1),0,100); return x!==(part==='blend'?50:0)?k+':'+x:''; }
 function lookString(L){ if(!L) return ''; const o=[], has=k=>L[k]!=null&&L[k]!=='', sg=v=>v>0?'+'+v:String(v), num=v=>Number.isInteger(v)?sg(v):sg(+v.toFixed(3)), r4=v=>String(+(+v).toFixed(4));
   const keys=Object.keys(L).filter(k=>has(k)&&k!=='tint'&&k!=='cropRatio'&&k!=='masks'), rest=keys.filter(k=>!LOOK_ORDER.includes(k)).sort(); if(!has('wb')&&has('tint')) keys.push('wb');
   [...LOOK_ORDER.filter(k=>keys.includes(k)),...rest].forEach(k=>{ const v=L[k];

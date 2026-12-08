@@ -550,7 +550,7 @@ class Component extends DCLogic {
   gain(ev,d){ const m=ev.altKey&&ev.shiftKey?0.02:ev.altKey?0.1:ev.shiftKey?0.25:1, now=ev.timeStamp||performance.now(); if(d){ const dt=Math.max(1,now-(d.gT||now-16)), sp=Math.abs(ev.clientX-(d.gX??ev.clientX))/dt*1000; d.gV=d.gV==null?sp:d.gV*0.7+sp*0.3; d.gT=now; d.gX=ev.clientX; } const slow=d&&d.gV!=null?Math.max(0,Math.min(1,1-d.gV/20)):0; return m/(1+3*slow); }
   // decimals shown: the usual ones at rest, one more when the value sits between them
   dec(k,v,base){ const f=Math.pow(10,base); return Math.abs(v*f-Math.round(v*f))>1e-6?base+1:base; }
-  prec(k){ return k==='ev'?0.001:k==='wb'||/^grade\.(blend|lift|\w+\.[hs])$/.test(k)?1:0.1; }
+  prec(k){ return k==='ev'?0.001:k==='wb'?1:0.1; }
   clampV(k,v){ const [,,mn,mx]=this.spec(k), pr=this.prec(k); return +(Math.round(Math.max(mn,Math.min(mx,v))/pr)*pr).toFixed(3); }
   sg(v,d=0){ return (v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(d); }
   fmt(k,v){ return k==='ev'?this.sg(v,this.dec(k,v,2))+' EV':k==='wb'?Math.round(v)+' K':this.spec(k)[2]>=0?v.toFixed(this.dec(k,v,0)):this.sg(v,this.dec(k,v,0)); }
@@ -791,7 +791,7 @@ class Component extends DCLogic {
       grBalX:(at[1]*100).toFixed(2), grBalC:s.dragging==='grade.bal'?'#FFD27A':bal?'#EFECE6':'#9A958D', grBalT:this.fmt('grade.bal',bal), grBalDown:e=>this.grBalDown(e), grBalDbl:e=>{ e.stopPropagation(); this.resetK('grade.bal'); }, grBalHin:this.hov('Balance — drag ↔: the tone the midtones centre on · ⇧ fine · ⌥ finer · double-click resets').hin,
       grWheelsOn:!!s.grMore, grRing:C.GRING, grMask:C.GMASK, grDiscs:s.grMore?C.GREG.map(([x,t])=>{ const v=this.grTxt(Lv,x), sv=Lv['grade.'+x+'.s']||0; return {...this.grWheelV(Lv['grade.'+x+'.h'],sv,22),r:x,t,v:sv?Math.round(Lv['grade.'+x+'.h']||0)+'° '+Math.round(sv):'–',lc:v?'#EFECE6':'#9A958D',vc:sv?'#EFECE6':'#9A958D',down:e=>this.grDown(e,x),dbl:()=>this.grReset(x),hin:this.hov(t+' — drag toward a colour · ⇧ fine · ⌥ finer · esc cancels · double-click resets').hin}; }):[],
       grSkinOn:!!s.grMore||off, grSkinChk:off?'false':'true', grSkinTr:off?'rgba(239,236,230,0.2)':'#FFD27A', grSkinKx:off?'0px':'14px', grSkinGo:()=>this.grSkin(), grSkinHin:this.hov('Keep skin tones: skin stays on its own colour under the grade').hin}; }
-  grSet(r,h,sv,merge){ const p=this.p(); if(!p) return; const L={...this.look(p)}; if(sv){ L['grade.'+r+'.h']=h; L['grade.'+r+'.s']=sv; } else { delete L['grade.'+r+'.h']; delete L['grade.'+r+'.s']; } this._auto=null; this.setLook(p,L,{merge}); }
+  grSet(r,h,sv,merge){ const p=this.p(); if(!p) return; h=((Math.round(h)%360)+360)%360; sv=Math.round(sv); const L={...this.look(p)}; if(sv){ L['grade.'+r+'.h']=h; L['grade.'+r+'.s']=sv; } else { delete L['grade.'+r+'.h']; delete L['grade.'+r+'.s']; } this._auto=null; this.setLook(p,L,{merge}); }
   grDown(e,r){ if(e.pointerType==='mouse'&&e.button!==0) return; const p=this.p(), root=this.rootRef.current; if(!p||!root) return; e.stopPropagation(); if((this.state.img||{})[p.id]==='err') return this.say('This photo didn’t load. Retry first.');
     const L0=this.look(p), name=this.grName(r), PX=Component.GPX, s0=Math.min(100,L0['grade.'+r+'.s']||0), a0=(L0['grade.'+r+'.h']||0)*Math.PI/180, b=root.getBoundingClientRect(), T={slider:'grade.'+r+'.s',label:name,noCarry:true,dragging:'grade',vx:s0*Math.cos(a0),vy:-s0*Math.sin(a0),lx:0,ly:0};
     this.setState({grReg:r,grW:{r,x:Math.round(e.clientX-b.left-T.vx*PX),y:Math.round(e.clientY-b.top-T.vy*PX)}});
