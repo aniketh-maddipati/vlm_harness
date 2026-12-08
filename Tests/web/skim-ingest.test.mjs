@@ -35,7 +35,7 @@ test('sonyMeta: camera, profile, length, capture time and timecode from the XML 
   assert.ok(Math.abs(m.xdur - 312 / 23.98) < 1e-9);
 });
 test('sonyMeta: nothing to read gives an empty answer, never a throw', () => {
-  assert.deepEqual(page.sonyMeta(null, 'file'), { prof: { gamma: null, primaries: null, source: 'none' }, t: null, fps: 0, fd: null, nf: 0, xdur: 0, cam: '', ltc: '', ach: null, arate: 0 });
+  assert.deepEqual(page.sonyMeta(null, 'file'), { prof: { gamma: null, primaries: null, source: 'none' }, t: null, fps: 0, fd: null, nf: 0, xdur: 0, cam: '', ltc: '', ach: null, arate: 0, xw: 0, xh: 0 });
 });
 test('tailMeta: reads the end of the clip when there is no sidecar, and only the last 16 KB', async () => {
   const f = file('C0001.MP4', NRT), asked = []; const sl = f.slice; f.slice = function(a){ asked.push(a); return sl.call(this, a); };
@@ -101,7 +101,7 @@ function staticMethod(name){
   const body = extractMethod(SRC.replace(m[0], '\n  ' + name + '() {'), name);
   return new Function('return function ' + body.replace(name + '()', name + '(' + m[1] + ')'))();
 }
-const Component = { askIdx: staticMethod('askIdx'), lookAgain: staticMethod('lookAgain') };
+const Component = { askIdx: staticMethod('askIdx'), lookAgain: staticMethod('lookAgain'), keepShake: staticMethod('keepShake') };
 const fn = (name, extra = {}) => new Function('Component', 'return ' + method(name).toString())(Component);
 const meas = { pix: method('pix'), factsOf: method('factsOf'), provMark: method('provMark'), factsAll: fn('factsAll'), blank: method('blank'),
   fillOrder: method('fillOrder'), fromN: method('fromN'), mp: { per: 8 }, frameIdx(){ return [0, 1, 2, 3, 4, 5, 6, 7]; } };

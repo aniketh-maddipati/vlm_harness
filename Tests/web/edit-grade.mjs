@@ -221,8 +221,10 @@ for (const eng of engines) {
     await E(`E.setLook(E.p(), { ...E.look(E.p()), 'grade.rel': true })`); await page.waitForTimeout(80);
     ok(/ grade\.rel:1( |$)/.test(await str()) && !SIGNED.test(await str()), tag + 'a look that carries grade.rel keeps it, as a bare 1', await str());
     await E(`const L = { ...E.look(E.p()) }; delete L['grade.rel']; E.setLook(E.p(), L)`);
-    await E(`E.copyLook()`); await E(`E.goId(E.order()[0].id)`); await page.waitForTimeout(400);   // another scene: a photo in the same one arrives with the scene's look
-    ok((await str()) === '', tag + 'a photo in another scene has no grade');
+    await E(`E.copyLook()`); await E(`const p = E.p(), O = E.order(), q = O.find(x => x.ri !== p.ri) || O[0]; E.goId(q.id)`); await page.waitForTimeout(400);   // another scene (row), wherever the grouping puts one: a photo in the same one arrives with the scene's look
+    { const own = await E(`const p = E.p(), s = E.state; return { look: E.lookStr(s.looks[E.key(p)] || {}), ri: p.ri, offer: s.offer ? s.offer.from : null }`);
+      // where the page offers the last look on arrival (a preview until it is taken), the photo still has none of its own
+      ok(!/grade\./.test(own.look), tag + 'a photo in another scene has no grade of its own', own); }
     await E(`E.paste()`); await page.waitForTimeout(200);
     ok((await str()) === lookNow && (await bg()) !== bg0, tag + '⌘C / ⌘V carries the grade to another photo', await str());
     const graded = await bg();

@@ -52,6 +52,12 @@ nonisolated final class SetsIngest: @unchecked Sendable {
         var bytesFromHead: Int64 = 0
         /// The longest single read. A head or a preview: never a whole RAW.
         var largestRead = 0
+        /// The RAW's photosites, read for `LookSensor` (how a blown area clipped) when a photo's
+        /// preview has white in it: labelled apart, because one is most of the file (w × h bytes,
+        /// about 24 MB on a 24 MP body). Never a preview's or a head's read, never the eyes pass.
+        var sensorReads = 0
+        var sensorBytes: Int64 = 0
+        var largestSensorRead = 0
         /// Files opened on a root after it was marked gone: must stay 0.
         var opensAfterGone = 0
         var failures = 0
@@ -59,6 +65,7 @@ nonisolated final class SetsIngest: @unchecked Sendable {
 
         var dictionary: [String: Any] {
             ["workers": workers, "inFlight": inFlight, "maxInFlight": maxInFlight, "heads": heads, "previews": previews, "thumbs": thumbs, "cacheHits": cacheHits, "prefetched": prefetched, "bytesRead": bytesRead, "bytesFromHead": bytesFromHead, "largestRead": largestRead,
+             "sensorReads": sensorReads, "sensorBytes": sensorBytes, "largestSensorRead": largestSensorRead,
              "opensAfterGone": opensAfterGone, "failures": failures, "gone": gone]
         }
     }
@@ -116,6 +123,59 @@ nonisolated final class SetsIngest: @unchecked Sendable {
 
     var rootURLs: [URL] { lock.withLock { Array(roots.values) } }
 
+    // MARK: Sources added to the open shoot
+
+    /// A second source read into the open shoot (Open's tiles, ruled 2026-11-30): the shoot stays the folder opened
+    /// first, and this folder answers under it as "<root>/+<name>/<path>". So the page's paths, keys and saved
+    /// decisions keep one root, and every read that resolves a page path reaches the added folder. Kept under a
+    /// private key no page path can spell (it has no "/"-free name of its own).
+    private var mounts: [String: [String: String]] = [:]
+
+    /// Mounts `url` under the opened folder named `root`; answers its name there ("+RAWS", "+RAWS 2" when taken).
+    /// The same folder mounted again answers the name it has.
+    func mount(_ url: URL, under root: String) -> String {
+        let paths = RootPath(url)
+        return lock.withLock {
+            var table = mounts[root] ?? [:]
+            if let had = table.first(where: { roots[$0.value]?.standardizedFileURL.path == url.standardizedFileURL.path }) { return had.key }
+            var name = "+" + url.lastPathComponent, n = 2
+            while table[name] != nil { name = "+" + url.lastPathComponent + " \(n)"; n += 1 }
+            let key = root + "\u{1F}" + name
+            roots[key] = url
+            rootPaths[key] = paths
+            gone.remove(key)
+            table[name] = key
+            mounts[root] = table
+            headCache.removeAllObjects()
+            return name
+        }
+    }
+
+    /// Lets go of every source added under `root` (another shoot opens).
+    func unmount(under root: String) {
+        lock.withLock {
+            for key in (mounts[root] ?? [:]).values { roots[key] = nil; rootPaths[key] = nil; gone.remove(key) }
+            mounts[root] = nil
+        }
+    }
+
+    /// For a path inside the opened folder `root` ("+RAWS/DSC1.xmp"): the added source it is in and the path
+    /// inside that source; nil for a path of the folder itself.
+    func mounted(root: String, rel: String) -> (url: URL, rel: String)? {
+        guard rel.hasPrefix("+") else { return nil }
+        let sub = rel.split(separator: "/", maxSplits: 1).map(String.init)
+        guard sub.count == 2, let url = lock.withLock({ mounts[root]?[sub[0]].flatMap { roots[$0] } }) else { return nil }
+        return (url, sub[1])
+    }
+
+    /// "<root>/+<name>/<path>" as ["<private key>", "<path>"] when `+<name>` is a source added under `root`.
+    private func mountParts(_ p: [String]) -> [String] {
+        guard p.count == 2, p[1].hasPrefix("+") else { return p }
+        let sub = p[1].split(separator: "/", maxSplits: 1).map(String.init)
+        guard sub.count == 2, let key = lock.withLock({ mounts[p[0]]?[sub[0]] }) else { return p }
+        return [key, sub[1]]
+    }
+
     func root(named name: String) -> URL? { lock.withLock { roots[name] } }
 
     /// `<root name>/<path inside it>` → file URL, refusing anything that climbs out of the root.
@@ -146,7 +206,7 @@ nonisolated final class SetsIngest: @unchecked Sendable {
 
     /// `resolve`, plus the same file below the root's real path (what `read` opens).
     private func locate(_ rel: String) -> (url: URL, real: String)? {
-        let parts = rel.split(separator: "/", maxSplits: 1).map(String.init)
+        let parts = mountParts(rel.split(separator: "/", maxSplits: 1).map(String.init))
         guard parts.count == 2, let (root, known) = lock.withLock({ () -> (URL, RootPath)? in
             guard let r = roots[parts[0]], let k = rootPaths[parts[0]] else { return nil }
             return (r, k)
@@ -323,7 +383,9 @@ nonisolated final class SetsIngest: @unchecked Sendable {
             guard v.isRegularFile == true else { continue }
             let inside = String(url.standardizedFileURL.path.dropFirst(prefix.count))
             let rel = out.name + "/" + inside
-            if ext != "arw" && ext != "dng" && ext != "xmp" {
+            if Self.tetherJpeg(inside: inside, ext: ext) {
+                out.files.append((rel, v.fileSize ?? 0))             // Tether iPhone's copies (Debug builds only)
+            } else if ext != "arw" && ext != "dng" && ext != "xmp" {
                 out.others.append(rel)
             } else if ext == "arw" || ext == "dng" {
                 out.files.append((rel, v.fileSize ?? 0))
@@ -354,6 +416,19 @@ nonisolated final class SetsIngest: @unchecked Sendable {
 
     // MARK: Reads (called off the main thread)
 
+    /// A JPEG directly inside the shoot's iPhone/ folder (`PhoneTether.folderName`) is a photo: the copies Tether
+    /// iPhone made. Debug builds only; Release reads ARW and DNG alone. Anywhere else a JPEG is one of `others`.
+    static func tetherJpeg(inside: String, ext: String) -> Bool {
+        #if DEBUG
+        let parts = inside.split(separator: "/", omittingEmptySubsequences: false)
+        return parts.count == 2 && parts[0] == "iPhone" && (ext == "jpg" || ext == "jpeg")
+        #else
+        return false
+        #endif
+    }
+
+    static func isJpegName(_ rel: String) -> Bool { ["jpg", "jpeg"].contains((rel as NSString).pathExtension.lowercased()) }
+
     /// The first 256 KB of a file (less if the file is shorter).
     func head(_ rel: String) throws -> Data {
         let data = try read(rel, offset: 0, length: Self.headBytes, allowShort: true)
@@ -366,7 +441,7 @@ nonisolated final class SetsIngest: @unchecked Sendable {
     /// other read here (read-only, no link followed, stopped when the card goes), never cached.
     func bytes(_ rel: String, offset: Int, length: Int) throws -> Data {
         guard offset >= 0, length > 0 else { throw Failure(.bad, "nothing to read") }
-        return try read(rel, offset: offset, length: length, allowShort: false)
+        return try read(rel, offset: offset, length: length, allowShort: false, sensor: true)
     }
 
     /// The embedded preview, upright: as stored, or turned and saved again as a 0.92 JPEG when the
@@ -394,9 +469,11 @@ nonisolated final class SetsIngest: @unchecked Sendable {
     /// The grid thumbnail: the embedded preview upright, resized once by ImageIO to cover the largest
     /// tile on a Retina screen (see `thumbnail`), saved as a 0.9 JPEG. The page reads the preview
     /// (as stored) just before, so the bytes usually come from the cache, not the card.
-    func thumb(_ p: Preview) throws -> Data {
+    /// `small`: the tier for small tiles (`thumbBoxSmall`), asked for right after the large one, so its
+    /// bytes come from the same cache entry.
+    func thumb(_ p: Preview, small: Bool = false) throws -> Data {
         let jpeg = try previewBytes(p, cache: true)
-        guard let out = Self.thumbnail(jpeg: jpeg, orientation: p.orientation) else { throw Failure(.bad, "preview doesn't decode") }
+        guard let out = Self.thumbnail(jpeg: jpeg, orientation: p.orientation, box: small ? Self.thumbBoxSmall : Self.thumbBox) else { throw Failure(.bad, "preview doesn't decode") }
         lock.withLock { stats.thumbs += 1 }
         return out
     }
@@ -424,7 +501,8 @@ nonisolated final class SetsIngest: @unchecked Sendable {
     private func previewBytes(_ p: Preview, cache: Bool) throws -> Data {
         let key = Self.key(p, upright: false) as NSString
         if let hit = previewCache.object(forKey: key) { lock.withLock { stats.cacheHits += 1 }; return hit as Data }
-        guard p.offset > 0, p.length > 0, p.length <= 64 << 20 else { throw Failure(.bad, "no preview range") }
+        // A JPEG is its own preview, from its first byte (Tether iPhone's copies); a RAW's never starts at 0.
+        guard p.offset > 0 || (p.offset == 0 && Self.isJpegName(p.rel)), p.length > 0, p.length <= 64 << 20 else { throw Failure(.bad, "no preview range") }
         // The start of the preview usually came with the head: only the rest is read from the card.
         var data = Data()
         if p.offset < Self.headBytes, let head = headCache.object(forKey: p.rel as NSString) as Data?, head.count > p.offset {
@@ -445,7 +523,7 @@ nonisolated final class SetsIngest: @unchecked Sendable {
     }
 
     /// One positioned read, uncached by the OS. A missing root means the card went away.
-    private func read(_ rel: String, offset: Int, length: Int, allowShort: Bool) throws -> Data {
+    private func read(_ rel: String, offset: Int, length: Int, allowShort: Bool, sensor: Bool = false) throws -> Data {
         if isGone(rel) { throw Failure(.gone, "card removed") }
         guard let (url, real) = locate(rel) else { throw Failure(.notFound, "not in an opened folder: \(rel)") }
         lock.withLock {
@@ -477,7 +555,11 @@ nonisolated final class SetsIngest: @unchecked Sendable {
             guard allowShort else { lock.withLock { stats.failures += 1 }; throw Failure(.bad, "file ends inside the preview") }
             buf.count = got
         }
-        lock.withLock { stats.bytesRead += Int64(got); stats.largestRead = max(stats.largestRead, got) }
+        lock.withLock {
+            stats.bytesRead += Int64(got)
+            if sensor { stats.sensorReads += 1; stats.sensorBytes += Int64(got); stats.largestSensorRead = max(stats.largestSensorRead, got) }
+            else { stats.largestRead = max(stats.largestRead, got) }
+        }
         return buf
     }
 
@@ -516,10 +598,13 @@ nonisolated final class SetsIngest: @unchecked Sendable {
 
     /// The largest tile is 216 × 1.5 = 324 × 216 CSS px (ADDENDUM-1 §4), 648 × 432 on a Retina screen.
     static let thumbBox = (w: 720, h: 480)
+    /// Tiles up to 180 CSS px wide (360 device px on a Retina screen) show this one: a quarter of the
+    /// pixels to decode and hold (speed at 5,000 photos, 2026-12-03).
+    static let thumbBoxSmall = (w: 360, h: 240)
 
     /// A JPEG resized to cover `thumbBox` once upright (landscape tiles crop to fill, portrait ones fit
     /// the height), never upscaled, turned for EXIF orientation 3 / 6 / 8, saved at `quality`.
-    static func thumbnail(jpeg: Data, orientation: Int, quality: Double = 0.9) -> Data? {
+    static func thumbnail(jpeg: Data, orientation: Int, quality: Double = 0.9, box: (w: Int, h: Int) = thumbBox) -> Data? {
         guard let src = CGImageSourceCreateWithData(jpeg as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
               CGImageSourceGetCount(src) > 0,
               let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [String: Any],
@@ -527,7 +612,7 @@ nonisolated final class SetsIngest: @unchecked Sendable {
               let h = (props[kCGImagePropertyPixelHeight as String] as? NSNumber)?.intValue, w > 0, h > 0 else { return nil }
         let swap = orientation == 6 || orientation == 8
         let (uw, uh) = swap ? (Double(h), Double(w)) : (Double(w), Double(h))
-        let s = min(1, uh > uw ? Double(thumbBox.h) / uh : max(Double(thumbBox.w) / uw, Double(thumbBox.h) / uh))
+        let s = min(1, uh > uw ? Double(box.h) / uh : max(Double(box.w) / uw, Double(box.h) / uh))
         let opts: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: false,
                                      kCGImageSourceShouldCacheImmediately: true, kCGImageSourceThumbnailMaxPixelSize: Int((Double(max(w, h)) * s).rounded())]
         guard let small = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary) else { return nil }

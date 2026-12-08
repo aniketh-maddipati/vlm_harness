@@ -21,7 +21,8 @@ final class SetsCardAccessTests: XCTestCase {
         var answers: [URL] = []
         var asked: [(name: String, at: URL, refusal: String?)] = []
         var sources = 0
-        func chooseSource(allowsDirectories: Bool) async -> URL? { sources += 1; return nil }
+        var source: URL?
+        func chooseSource(allowsDirectories: Bool) async -> URL? { sources += 1; return source }
         func chooseDestination(label: String, suggested: URL?, refusal: String?) async -> URL? { nil }
         func chooseCard(name: String, at: URL, refusal: String?) async -> URL? {
             asked.append((name, at, refusal))
@@ -64,6 +65,37 @@ final class SetsCardAccessTests: XCTestCase {
     private func pageCard(_ b: SetsBridge) throws -> [String: Any] {
         let c = try XCTUnwrap(b.cards.current)
         return try XCTUnwrap(JSONSerialization.jsonObject(with: Data(b.cardJSON(c).utf8)) as? [String: Any])
+    }
+
+    /// Open's sources add up: with a folder's shoot open, the card joins it (listed under the shoot, read in place)
+    /// and the shoot that is open stays the open one.
+    func testTheCardAddedJoinsTheShootThatIsOpen() async throws {
+        let chooser = Chooser()
+        let b = bridge(chooser)
+        let trip = root.appendingPathComponent("trip", isDirectory: true)
+        try fm.createDirectory(at: trip, withIntermediateDirectories: true)
+        try Data("a".utf8).write(to: trip.appendingPathComponent("A1.ARW"))
+        chooser.source = trip
+        let urls = await b.openPanel(allowsDirectories: true)
+        XCTAssertEqual(urls?.first?.path, trip.path)
+        b.cards.mounted(volume)
+        chooser.answers = [volume.appendingPathComponent("DCIM")]
+
+        let answer = await b.cullCard(add: true)
+        let added = try XCTUnwrap(answer as? [String: Any])
+        XCTAssertEqual(added["add"] as? Bool, true)
+        XCTAssertEqual(added["name"] as? String, "trip")
+        let rels = (added["files"] as? [[String: Any]] ?? []).compactMap { $0["rel"] as? String }
+        XCTAssertEqual(rels.sorted(), (1...3).map { String(format: "trip/+DCIM/100MSDCF/DSC%05d.ARW", $0) })
+        XCTAssertEqual(chooser.sources, 1, "no folder panel for the card")
+        XCTAssertEqual(b.ingest.mounted(root: "trip", rel: "+DCIM/100MSDCF/DSC00001.ARW")?.url.path, volume.appendingPathComponent("DCIM").path)
+        XCTAssertEqual(b.ingest.root(named: "trip")?.path, trip.path, "the open shoot is still the trip folder")
+
+        // With no shoot open, `add` opens the card as before.
+        let c = bridge(Chooser())
+        c.cards.mounted(volume)
+        let plain = await c.cullCard(add: true)
+        XCTAssertEqual(plain as? Bool, true)
     }
 
     func testFirstInsertIsUnknownAndCullAsksAtDCIM() async throws {

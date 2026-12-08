@@ -1,0 +1,482 @@
+[
+ {
+  "id": "W1",
+  "ask": "storefronts, open their stacks",
+  "program": {
+   "v": 1,
+   "do": [
+    {
+     "let": "s",
+     "be": {
+      "match": "storefront"
+     }
+    },
+    {
+     "op": "view",
+     "on": "$s"
+    },
+    {
+     "op": "stacks",
+     "v": "open"
+    }
+   ]
+  }
+ },
+ {
+  "id": "W2",
+  "ask": "Priya in the gown, sharpest of each burst",
+  "program": {
+   "v": 1,
+   "do": [
+    {
+     "let": "p",
+     "be": {
+      "where": {
+       "all": [
+        {
+         "person": "Priya"
+        },
+        {
+         "looks": "gown"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "op": "view",
+     "on": "$p"
+    },
+    {
+     "op": "keep",
+     "on": {
+      "best": "subject",
+      "per": "stack",
+      "in": {
+       "where": {
+        "is": "stacked"
+       },
+       "in": "$p"
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "id": "W3",
+  "ask": "slideshow of these",
+  "ctx": {
+   "sel": [
+    "p40",
+    "p41",
+    "p42",
+    "p43",
+    "p44",
+    "p45"
+   ]
+  },
+  "program": {
+   "v": 1,
+   "do": [
+    {
+     "op": "tv",
+     "on": "@these",
+     "kind": "strip"
+    }
+   ]
+  }
+ },
+ {
+  "id": "W4",
+  "ask": "crop 4:5 for Instagram",
+  "ctx": {
+   "sel": [
+    "p40",
+    "p41",
+    "p42"
+   ]
+  },
+  "program": {
+   "v": 1,
+   "do": [
+    {
+     "op": "crop",
+     "on": "@these",
+     "ratio": "4:5",
+     "anchor": "subject"
+    }
+   ]
+  }
+ },
+ {
+  "id": "W5",
+  "ask": "heal the dust",
+  "program": {
+   "v": 1,
+   "do": [
+    {
+     "op": "heal",
+     "on": {
+      "regions": "dust"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "id": "W6",
+  "ask": "stitch these 3 into a panorama",
+  "ctx": {
+   "sel": "#pano"
+  },
+  "program": {
+   "v": 1,
+   "do": [
+    {
+     "if": {
+      "count": "@these",
+      "op": "=",
+      "v": 3
+     },
+     "then": [
+      {
+       "op": "stitch",
+       "on": "@these",
+       "proj": "auto"
+      }
+     ],
+     "else": [
+      {
+       "ask": "stitch which 3? select them, then ask again"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "id": "W7",
+  "ask": "20 that tell the day, one per scene",
+  "program": {
+   "v": 1,
+   "do": [
+    {
+     "let": "d",
+     "be": {
+      "spread": 20,
+      "per": "scene",
+      "key": "score",
+      "in": {
+       "where": {
+        "not": {
+         "focus": "behind"
+        }
+       }
+      }
+     }
+    },
+    {
+     "op": "view",
+     "on": "$d"
+    },
+    {
+     "op": "set",
+     "on": "$d",
+     "name": "the day"
+    }
+   ]
+  }
+ },
+ {
+  "id": "W8",
+  "ask": "by the hour, only people",
+  "program": {
+   "v": 1,
+   "do": [
+    {
+     "op": "view",
+     "on": {
+      "where": {
+       "has": "people"
+      }
+     }
+    },
+    {
+     "op": "breaks",
+     "sec": 3600
+    }
+   ]
+  }
+ },
+ {
+  "id": "W9",
+  "ask": "keep the sharpest of each retake, warmer skyline, save",
+  "program": {
+   "v": 1,
+   "do": [
+    {
+     "op": "keep",
+     "on": {
+      "best": "subject",
+      "per": "stack",
+      "in": {
+       "where": {
+        "is": "retake"
+       }
+      }
+     }
+    },
+    {
+     "op": "look",
+     "on": {
+      "match": "skyline"
+     },
+     "key": "wb",
+     "by": 400
+    },
+    {
+     "op": "export",
+     "on": "@kept",
+     "as": "xmp"
+    }
+   ]
+  }
+ },
+ {
+  "id": "W10",
+  "ask": "show me her best five",
+  "ctx": {
+   "cursor": "#person:Priya"
+  },
+  "program": {
+   "v": 1,
+   "do": [
+    {
+     "op": "view",
+     "on": {
+      "best": "score",
+      "n": 5,
+      "in": {
+       "where": {
+        "person": "@person"
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "id": "W11",
+  "ask": "compare the two sharpest of this burst",
+  "ctx": {
+   "cursor": "#stack:s2"
+  },
+  "program": {
+   "v": 1,
+   "do": [
+    {
+     "op": "tv",
+     "kind": "compare",
+     "on": {
+      "best": "sharp",
+      "n": 2,
+      "in": "@this"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "id": "W12",
+  "ask": "crop these to a 50 mm look",
+  "ctx": {
+   "sel": [
+    "p1",
+    "p2",
+    "p3"
+   ]
+  },
+  "program": {
+   "v": 1,
+   "do": [
+    {
+     "op": "crop",
+     "on": "@these",
+     "fl": 50,
+     "anchor": "subject"
+    }
+   ]
+  }
+ },
+ {
+  "id": "W13",
+  "ask": "remove the cars",
+  "program": {
+   "v": 1,
+   "do": [
+    {
+     "op": "remove",
+     "on": {
+      "regions": "object",
+      "in": {
+       "where": {
+        "tag": "car"
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "id": "W14",
+  "ask": "rescue the blown skies, tell me which are gone",
+  "program": {
+   "v": 1,
+   "do": [
+    {
+     "let": "f",
+     "be": {
+      "where": {
+       "all": [
+        {
+         "has": "sky"
+        },
+        {
+         "hi": "fixable"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "let": "g",
+     "be": {
+      "where": {
+       "all": [
+        {
+         "has": "sky"
+        },
+        {
+         "hi": "gone"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "op": "look",
+     "on": "$f",
+     "key": "hl",
+     "by": -60
+    },
+    {
+     "op": "look",
+     "on": "$f",
+     "key": "dhz",
+     "by": 15
+    },
+    {
+     "if": {
+      "empty": "$g"
+     },
+     "then": [
+      {
+       "op": "say",
+       "text": "none are gone"
+      }
+     ],
+     "else": [
+      {
+       "op": "view",
+       "on": {
+        "or": [
+         "$f",
+         "$g"
+        ]
+       }
+      },
+      {
+       "op": "mark",
+       "on": "$g",
+       "word": "maybe"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "id": "W15",
+  "ask": "go through each scene and keep the best two, then a slideshow of the keepers",
+  "program": {
+   "v": 1,
+   "do": [
+    {
+     "for": "r",
+     "in": {
+      "groups": "scene"
+     },
+     "do": [
+      {
+       "op": "keep",
+       "on": {
+        "best": "score",
+        "n": 2,
+        "in": "$r"
+       }
+      }
+     ]
+    },
+    {
+     "op": "tv",
+     "kind": "strip",
+     "on": "@kept"
+    }
+   ]
+  }
+ },
+ {
+  "id": "W16",
+  "ask": "lay out the people shots by person",
+  "program": {
+   "v": 1,
+   "do": [
+    {
+     "op": "layout",
+     "on": {
+      "where": {
+       "has": "people"
+      }
+     },
+     "by": "person",
+     "lanes": true
+    }
+   ]
+  }
+ },
+ {
+  "id": "W17",
+  "ask": "crop her 4:5",
+  "ctx": {
+   "cursor": "#people:2"
+  },
+  "program": {
+   "v": 1,
+   "do": [
+    {
+     "op": "crop",
+     "on": {
+      "where": {
+       "person": "@person"
+      },
+      "in": "@here"
+     },
+     "ratio": "4:5"
+    }
+   ]
+  }
+ }
+]

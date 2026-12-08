@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ask canvas · element catalogue</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- The fixed set of things an ask may put on the Pick canvas for a while. The planner writes patches that name these and nothing else;
+     the checker (CV_OPS' args + CV_ELEMS in lumina-canvas.js) refuses anything off this list. Built pictures: node Tests/web/catalogue-shots.mjs.
+     Planned pictures are mocks drawn below in the page's own palette. -->
+<style>
+  :root{ --bg:#1E1D1B; --bg2:#262523; --bg3:#161514; --fg:#EFECE6; --mut:#B8B3AB; --dim:#7D7971; --line:rgba(239,236,230,0.12);
+    --ok:#9ED7B0; --amb:#FFD27A; --red:#FF8A7A; --sans:-apple-system,BlinkMacSystemFont,'SF Pro Text','Helvetica Neue',sans-serif; --serif:'Iowan Old Style','Palatino',Georgia,serif; }
+  *{ box-sizing:border-box }
+  body{ margin:0; background:var(--bg3); color:var(--fg); font:14px/1.45 var(--sans) }
+  main{ max-width:1180px; margin:0 auto; padding:40px 28px 80px }
+  h1{ font:400 34px/1.1 var(--serif); margin:0 0 6px }
+  h2{ font:400 22px/1.2 var(--serif); margin:44px 0 14px }
+  .lede{ color:var(--mut); max-width:760px; margin:0 0 8px }
+  .rules{ color:var(--dim); font-size:12px; margin:0 0 26px }
+  .legend{ display:flex; gap:16px; font-size:12px; color:var(--mut); margin:8px 0 0 }
+  .st{ display:inline-flex; align-items:center; gap:6px; font-size:11px; letter-spacing:.02em; padding:2px 8px; border-radius:9px; background:var(--bg2) }
+  .st::before{ content:''; width:7px; height:7px; border-radius:50% }
+  .built::before{ background:var(--ok) } .building::before{ background:var(--amb) } .planned::before{ background:transparent; box-shadow:inset 0 0 0 1px var(--dim) }
+  .grid{ display:grid; grid-template-columns:repeat(auto-fill,minmax(350px,1fr)); gap:18px }
+  .card{ background:var(--bg); border-radius:12px; overflow:hidden; box-shadow:0 0 0 1px var(--line); display:flex; flex-direction:column }
+  .pic{ height:200px; background:var(--bg); position:relative; overflow:hidden; border-bottom:1px solid var(--line) }
+  .pic img{ width:100%; height:100%; object-fit:cover; object-position:left top; display:block }
+  .pic .tag{ position:absolute; right:8px; bottom:8px; font-size:10px; color:var(--dim); background:rgba(22,21,20,.8); padding:1px 6px; border-radius:6px }
+  .body{ padding:12px 14px 14px; display:flex; flex-direction:column; gap:6px }
+  .row1{ display:flex; align-items:center; justify-content:space-between; gap:8px }
+  .name{ font:400 18px/1.2 var(--serif) }
+  .what{ color:var(--mut) }
+  code{ font:12px/1.4 ui-monospace,'SF Mono',Menlo,monospace; color:var(--fg); background:var(--bg3); padding:3px 6px; border-radius:5px; display:inline-block; white-space:pre-wrap; word-break:break-word }
+  .who{ font-size:11px; color:var(--dim) }
+  /* mock parts */
+  .m{ position:absolute; inset:0; padding:16px; display:flex; flex-direction:column; gap:10px; font-family:var(--sans) }
+  .ph{ --h:20; border-radius:4px; flex:none; background:
+      radial-gradient(circle at 28% 30%, hsl(calc(var(--h) + 30) 80% 86%) 0 7%, transparent 7.5%),
+      radial-gradient(ellipse 120% 60% at 50% 100%, hsl(calc(var(--h) + 150) 32% 26%) 0 52%, transparent 52.5%),
+      radial-gradient(ellipse 90% 50% at 20% 100%, hsl(calc(var(--h) + 140) 30% 36%) 0 60%, transparent 60.5%),
+      linear-gradient(hsl(var(--h) 45% 60%), hsl(calc(var(--h) + 40) 40% 76%)); }
+  .ph.fig{ position:relative } .ph.fig::after{ content:''; position:absolute; left:52%; bottom:22%; width:7%; height:30%; background:#2a2622; border-radius:40% 40% 2px 2px }
+  .tiles{ display:flex; gap:6px } .tiles .ph{ width:96px; height:64px }
+  .cap{ font-size:11px; color:var(--mut) } .serif{ font-family:var(--serif) }
+  .pill{ display:inline-flex; align-items:center; height:20px; padding:0 8px; border-radius:10px; background:rgba(22,21,20,.82); box-shadow:0 0 0 1px var(--line); font-size:11px; color:var(--fg); font-variant-numeric:tabular-nums; white-space:nowrap }
+  .div{ display:flex; align-items:center; gap:10px; font-size:11px; color:var(--mut) } .div i{ flex:1; height:1px; background:var(--line) }
+  .rail{ position:absolute; left:16px; top:14px; bottom:14px; width:2px; background:rgba(239,236,230,.28); border-radius:1px }
+  .cursor{ box-shadow:0 0 0 2px var(--fg) }
+  .flow{ background:var(--bg); border-radius:12px; box-shadow:0 0 0 1px var(--line); padding:20px }
+  .flow svg{ width:100%; height:auto; display:block }
+  table{ border-collapse:collapse; width:100%; font-size:13px } td,th{ text-align:left; padding:6px 10px; border-bottom:1px solid var(--line); vertical-align:top } th{ color:var(--dim); font-weight:400 }
+</style>
+</head>
+<body>
+<main>
+<h1>Ask canvas · element catalogue</h1>
+<p class="lede">Everything an ask may put on the Pick canvas for a while, the way a chat draws an illustration. The planner writes a patch that names
+elements from this list by kind and id; the checker refuses anything else; layout owns where they go; motion moves them on the springs in
+<code>lumina-motion.js</code>. Esc takes the whole patch away; one ⌘Z undoes it.</p>
+<p class="rules">Rules every element keeps: shown only while an ask needs it · never hides a photo · chrome ≤ 10 % of the screen · no stars ·
+one gesture per move, Esc cancels · temp views may break time order · lists become sections with real dividers.</p>
+<div class="legend"><span class="st built">built</span><span class="st building">building</span><span class="st planned">planned</span>
+  <span>· pictures marked <i>render</i> are the real page in headless Chromium (synthetic shoot); the rest are mocks</span></div>
+
+<h2>How an ask becomes elements</h2>
+<div class="flow">
+<svg viewBox="0 0 1100 185" role="img" aria-label="ask, planner patch, checker, layout, motion; the checker refuses anything off the catalogue">
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#B8B3AB"/></marker></defs>
+  <g font-family="-apple-system,BlinkMacSystemFont,'Helvetica Neue',sans-serif" fill="#EFECE6" text-anchor="middle">
+    <g><rect x="10" y="40" width="160" height="70" rx="12" fill="#262523" stroke="rgba(239,236,230,.2)"/><text x="90" y="72" font-size="16" font-family="Georgia,serif">ask</text><text x="90" y="94" font-size="11" fill="#B8B3AB">“the 2 good ones per burst”</text></g>
+    <g><rect x="230" y="40" width="180" height="70" rx="12" fill="#262523" stroke="rgba(239,236,230,.2)"/><text x="320" y="72" font-size="16" font-family="Georgia,serif">planner patch</text><text x="320" y="94" font-size="11" fill="#B8B3AB">el {kind:'badge', id, at}</text></g>
+    <g><rect x="470" y="40" width="160" height="70" rx="12" fill="#262523" stroke="#FFD27A"/><text x="550" y="72" font-size="16" font-family="Georgia,serif">checker</text><text x="550" y="94" font-size="11" fill="#B8B3AB">kind on the list? args?</text></g>
+    <g><rect x="690" y="40" width="160" height="70" rx="12" fill="#262523" stroke="rgba(239,236,230,.2)"/><text x="770" y="72" font-size="16" font-family="Georgia,serif">layout</text><text x="770" y="94" font-size="11" fill="#B8B3AB">where, from ids</text></g>
+    <g><rect x="910" y="40" width="170" height="70" rx="12" fill="#262523" stroke="rgba(239,236,230,.2)"/><text x="995" y="72" font-size="16" font-family="Georgia,serif">motion</text><text x="995" y="94" font-size="11" fill="#B8B3AB">springs: snap · settle · soft</text></g>
+    <g stroke="#B8B3AB" stroke-width="1.5" fill="none" marker-end="url(#a)"><path d="M170 75H228"/><path d="M410 75H468"/><path d="M630 75H688"/><path d="M850 75H908"/><path d="M550 110V150H320V112"/></g>
+    <text x="435" y="168" font-size="12" fill="#FF8A7A">off the list → refused, says why; nothing drawn</text>
+  </g>
+</svg>
+</div>
+
+<h2>Elements</h2>
+<div class="grid">
+
+<!-- divider -->
+<div class="card"><div class="pic"><img style="object-fit:cover;object-position:0 45%;transform:scale(1.6);transform-origin:20% 50%" src="catalogue/divider.jpg" alt="a divider named the rest over its band"><span class="tag">render</span></div>
+<div class="body"><div class="row1"><span class="name">divider</span><span class="st built">built</span></div>
+<div class="what">A thin rule with a name (and count in Debug) over each band; a click folds the band to bars.</div>
+<code>arrange({bands:[{name, ids}]})</code><span class="who">fable-canvas-planner · data-lumina="band-divider"</span></div></div>
+
+<!-- band rail -->
+<div class="card"><div class="pic"><img src="catalogue/band-rail.jpg" alt="the time rail restarting in the second band"><span class="tag">render</span></div>
+<div class="body"><div class="row1"><span class="name">band rail</span><span class="st building">building</span></div>
+<div class="what">Each band keeps its own time rows, so the rail starts again under each divider.</div>
+<code>arrange({bands})</code><span class="who">fable-canvas-planner · a rail per band is in progress</span></div></div>
+
+<!-- section header -->
+<div class="card"><div class="pic"><div class="m">
+  <div style="display:flex;align-items:baseline;gap:10px"><span class="serif" style="font-size:20px">Sunset on the ridge</span><span class="cap">3 bursts · 14 photos</span></div>
+  <div class="cap" style="margin-top:-6px">alike: same hill, the walker moves</div><div class="div"><i></i></div>
+  <div class="tiles"><div class="ph fig" style="--h:10"></div><div class="ph fig" style="--h:12"></div><div class="ph" style="--h:14"></div></div></div><span class="tag">mock</span></div>
+<div class="body"><div class="row1"><span class="name">section header</span><span class="st planned">planned</span></div>
+<div class="what">A band's title, count and one line of why; what a list becomes when an ask answers with sections.</div>
+<code>arrange({bands:[{name, sub, ids}]})</code><span class="who">fable-canvas-planner (the band); text styles shared with caption</span></div></div>
+
+<!-- pane -->
+<div class="card"><div class="pic"><img src="catalogue/el-pane.jpg" alt="a side pane of six photos, the canvas narrowed beside it"><span class="tag">render</span></div>
+<div class="body"><div class="row1"><span class="name">pane</span><span class="st built">built</span></div>
+<div class="what">A side panel holding copies of a few photos to look at together; the canvas stays whole beside it.</div>
+<code>el {kind:'pane', id, ids ≤ 12, title}</code><span class="who">canvas-elements · ~/LuminaEvidence/canvas-elements/pane.mp4</span></div></div>
+
+<!-- caption -->
+<div class="card"><div class="pic"><img src="catalogue/el-caption-pill.jpg" alt="a caption under a photo, count pills on three"><span class="tag">render</span></div>
+<div class="body"><div class="row1"><span class="name">caption</span><span class="st built">built</span></div>
+<div class="what">One line of words under a photo, a stack or a row: the answer to a question in place.</div>
+<code>el {kind:'caption', id, at:photo|row:id|band:k, text}</code><span class="who">canvas-elements · ~/LuminaEvidence/canvas-elements/caption-pill.mp4</span></div></div>
+
+<!-- count pill -->
+<div class="card"><div class="pic"><img src="catalogue/el-caption-pill.jpg" alt="1 of 3, 2 of 3, 3 of 3 pills on a burst"><span class="tag">render</span></div>
+<div class="body"><div class="row1"><span class="name">count pill</span><span class="st built">built</span></div>
+<div class="what">A small number on a row, a band or a stack: how many the ask found there, of how many.</div>
+<code>el {kind:'pill', id, at, n, of | text}</code><span class="who">canvas-elements · ~/LuminaEvidence/canvas-elements/caption-pill.mp4</span></div></div>
+
+<!-- mark / outline -->
+<div class="card"><div class="pic"><div class="m"><div style="position:relative;width:240px"><div class="ph fig" style="--h:12;width:240px;height:160px"></div>
+  <div style="position:absolute;left:111px;top:52px;width:36px;height:84px;border:1.5px solid var(--ok);border-radius:8px"></div>
+  <div style="position:absolute;left:120px;top:56px;width:14px;height:14px;border:1.5px solid var(--amb)"></div></div></div><span class="tag">mock</span></div>
+<div class="body"><div class="row1"><span class="name">mark / outline</span><span class="st built">built</span></div>
+<div class="what">The camera's AF point, the subject's outline and a focus chip drawn over each tile (I · W · N).</div>
+<code>arrange({ov:{I, W, N}})</code><span class="who">fable-canvas-planner · overlays</span></div></div>
+
+<!-- 2 good badge -->
+<div class="card"><div class="pic"><img src="catalogue/el-badge.jpg" alt="a 2 good badge on a photo"><span class="tag">render</span></div>
+<div class="body"><div class="row1"><span class="name">“2 good” badge</span><span class="st built">built</span></div>
+<div class="what">On a folded stack: how many frames are worth a look, so you open only stacks that matter.</div>
+<code>el {kind:'badge', id, at, n, word:'good'}</code><span class="who">canvas-elements · ~/LuminaEvidence/canvas-elements/badge.mp4</span></div></div>
+
+<!-- elastic stack -->
+<div class="card"><div class="pic"><div class="m"><div style="border-radius:10px;background:rgba(239,236,230,.05);padding:8px;display:flex;gap:6px;width:max-content">
+  <div class="ph fig" style="--h:50;width:92px;height:62px"></div><div class="ph fig" style="--h:52;width:92px;height:62px;transform:translateX(-2px)"></div><div class="ph fig" style="--h:54;width:92px;height:62px;transform:translateX(-6px);opacity:.85"></div></div>
+  <div class="cap">3 · 1.2 s &nbsp;·&nbsp; pull the edge, it springs back</div></div><span class="tag">mock</span></div>
+<div class="body"><div class="row1"><span class="name">elastic stack</span><span class="st building">building</span></div>
+<div class="what">A burst that fans open in its row on a spring and folds back; its edge pulls like a rubber band.</div>
+<code>stacks {v:'open'|'fold'} · stack1 {v, ids}</code><span class="who">fable-dock-dnd · lumina-motion.js (84f35d59, not yet on hot/dev)</span></div></div>
+
+<!-- group walk -->
+<div class="card"><div class="pic"><div class="m"><div class="cap">burst 3 of 9 · → next · ⏎ pick</div>
+  <div class="tiles"><div class="ph fig cursor" style="--h:70"></div><div class="ph fig" style="--h:72"></div><div class="ph fig" style="--h:74"></div></div>
+  <div class="tiles" style="opacity:.35"><div class="ph" style="--h:150"></div><div class="ph" style="--h:152"></div></div></div><span class="tag">mock</span></div>
+<div class="body"><div class="row1"><span class="name">group walk</span><span class="st building">building</span></div>
+<div class="what">Step group by group: look at ~5 alike, pick one, sweep the rest, next.</div>
+<code>bursts · burstGo {v:±1} · burstPick</code><span class="who">fable-canvas-planner</span></div></div>
+
+<!-- compare grid -->
+<div class="card"><div class="pic"><img src="catalogue/el-compare.jpg" alt="three photos large on the right, the canvas on the left"><span class="tag">render</span></div>
+<div class="body"><div class="row1"><span class="name">compare grid</span><span class="st built">built</span></div>
+<div class="what">2–4 photos side by side at one zoom (temp view). The in-canvas grid, without leaving Sort, is next.</div>
+<code>tv {kind:'compare', ids} · el {kind:'compare', ids 2–4, title}</code><span class="who">view: ask-views · in the canvas: canvas-elements · ~/LuminaEvidence/canvas-elements/compare.mp4</span></div></div>
+
+<!-- loupe -->
+<div class="card"><div class="pic"><img src="catalogue/el-loupe.jpg" alt="a round 3× loupe on the figure"><span class="tag">render</span></div>
+<div class="body"><div class="row1"><span class="name">loupe</span><span class="st built">built</span></div>
+<div class="what">A round magnifier on one spot (the eyes, the AF point) so focus can be judged without opening the photo.</div>
+<code>el {kind:'loupe', id, at:photo, on:'eyes'|'face'|'af'|'subject'|'centre', x, y, z:2..8}</code><span class="who">canvas-elements · ~/LuminaEvidence/canvas-elements/before-after-loupe.mp4</span></div></div>
+
+<!-- before / after -->
+<div class="card"><div class="pic"><img src="catalogue/el-ba.jpg" alt="a wipe line across a photo, before and after"><span class="tag">render</span></div>
+<div class="body"><div class="row1"><span class="name">before / after</span><span class="st built">built</span></div>
+<div class="what">A wipe across one photo: the look the ask proposes against the photo as it is. Drag the line.</div>
+<code>el {kind:'ba', id, at:photo, look:'auto', split}</code><span class="who">canvas-elements · ~/LuminaEvidence/canvas-elements/before-after-loupe.mp4</span></div></div>
+
+<!-- question card -->
+<div class="card"><div class="pic"><img src="catalogue/el-ask.jpg" alt="a question with two answers at the top of the side column"><span class="tag">render</span></div>
+<div class="body"><div class="row1"><span class="name">question card</span><span class="st built">built</span></div>
+<div class="what">When an ask can mean two things, one question with two or three answers; ⏎ takes the first, Esc drops it.</div>
+<code>el {kind:'ask', id, q, choices:[2–3], then:{0:[ops],1:[ops]}}</code><span class="who">canvas-elements · ⏎ / 1 2 3 · ~/LuminaEvidence/canvas-elements/question-pending.mp4</span></div></div>
+
+<!-- pending tile -->
+<div class="card"><div class="pic"><img src="catalogue/el-pending.jpg" alt="a dashed place saying finding eyes"><span class="tag">render</span></div>
+<div class="body"><div class="row1"><span class="name">pending tile</span><span class="st built">built</span></div>
+<div class="what">Holds a place for an answer still being measured; becomes the photo or the element when the job lands.</div>
+<code>el {kind:'pending', id, at, text, job, then:{kind…}}</code><span class="who">canvas-elements · ~/LuminaEvidence/canvas-elements/question-pending.mp4</span></div></div>
+
+<!-- shelf -->
+<div class="card"><div class="pic"><img src="catalogue/el-shelf-pile-bin.jpg" alt="a shelf, a pile and a keep bin in the side column"><span class="tag">render</span></div>
+<div class="body"><div class="row1"><span class="name">shelf</span><span class="st built">built</span></div>
+<div class="what">A low strip that collects photos by name while you look; the photos stay in place on the canvas.</div>
+<code>el {kind:'shelf', id, name, ids} · luminaCanvas.elPut(id, ids)</code><span class="who">canvas-elements · a drop calls elPut (fable-dock-dnd) · ~/LuminaEvidence/canvas-elements/shelf-pile-bin.mp4</span></div></div>
+
+<!-- pile -->
+<div class="card"><div class="pic"><img src="catalogue/el-shelf-pile-bin.jpg" alt="a pile of three fanned covers"><span class="tag">render</span></div>
+<div class="body"><div class="row1"><span class="name">pile</span><span class="st built">built</span></div>
+<div class="what">A loose heap for “not sure yet”, opened later as its own short walk.</div>
+<code>el {kind:'pile', id, name, ids}</code><span class="who">canvas-elements · click walks it · ~/LuminaEvidence/canvas-elements/shelf-pile-bin.mp4</span></div></div>
+
+<!-- bin / slot -->
+<div class="card"><div class="pic"><img src="catalogue/el-shelf-pile-bin.jpg" alt="a dashed keep bin"><span class="tag">render</span></div>
+<div class="body"><div class="row1"><span class="name">bin / slot</span><span class="st built">built</span></div>
+<div class="what">A named place to drop on (a slot between photos is built; a bin that decides is planned).</div>
+<code>move {to} (slot) · el {kind:'bin', id, name, does:'keep'|'out'|'collect'}</code><span class="who">slot: fable-dock-dnd · bin: canvas-elements · ~/LuminaEvidence/canvas-elements/shelf-pile-bin.mp4</span></div></div>
+
+<!-- scrubber -->
+<div class="card"><div class="pic"><img src="catalogue/el-scrub.jpg" alt="ticks under a burst, its second frame shown on the cover"><span class="tag">render</span></div>
+<div class="body"><div class="row1"><span class="name">scrubber</span><span class="st built">built</span></div>
+<div class="what">A strip of ticks under a stack: slide across to flip its frames in place, sharp ones marked.</div>
+<code>el {kind:'scrub', id, at:stack}</code><span class="who">canvas-elements · ~/LuminaEvidence/canvas-elements/scrubber.mp4</span></div></div>
+
+</div>
+
+<h2>Build order (canvas-elements)</h2>
+<table>
+<tr><th>#</th><th>element</th><th>op</th><th>test</th></tr>
+<tr><td>1</td><td>caption + count pill</td><td><code>el caption · el pill</code></td><td>Tests/web/canvas-elements.mjs</td></tr>
+<tr><td>2</td><td>“2 good” badge</td><td><code>el badge</code></td><td>〃</td></tr>
+<tr><td>3</td><td>pane</td><td><code>el pane</code></td><td>〃</td></tr>
+<tr><td>4</td><td>compare grid (in canvas)</td><td><code>el compare</code></td><td>〃</td></tr>
+<tr><td>5</td><td>before / after</td><td><code>el ba</code></td><td>〃</td></tr>
+<tr><td>6</td><td>loupe</td><td><code>el loupe</code></td><td>〃</td></tr>
+<tr><td>7</td><td>question card</td><td><code>el ask</code></td><td>〃</td></tr>
+<tr><td>8</td><td>pending tile</td><td><code>el pending</code></td><td>〃</td></tr>
+<tr><td>9</td><td>shelf · pile · bin</td><td><code>el shelf · el pile · el bin</code></td><td>〃</td></tr>
+<tr><td>10</td><td>scrubber</td><td><code>el scrub</code></td><td>〃</td></tr>
+</table>
+<p class="rules" style="margin-top:14px">Every element has an id the planner and the user can name (“drop the caption”, “hide 2 good”), lives in one patch, and leaves with Esc or ⌘Z.
+Recordings: ~/LuminaEvidence/canvas-elements/. Asks that should make each one: ~/LuminaEvidence/live-loop/element-asks.md.</p>
+</main>
+</body>
+</html>

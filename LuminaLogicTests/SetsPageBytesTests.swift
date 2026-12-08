@@ -16,13 +16,20 @@ final class SetsPageBytesTests: XCTestCase {
             ("design/handoff/lumina-cull/lumina-core-v4.js", "Lumina/Sets/Web/lumina-core-v4.js"),
             ("design/handoff/lumina-cull/lumina-v4-data.js", "Lumina/Sets/Web/lumina-v4-data.js"),
             ("design/handoff/lumina-cull/lumina-measure.js", "Lumina/Sets/Web/lumina-measure.js"),
+            ("design/handoff/lumina-cull/lumina-motion.js", "Lumina/Sets/Web/lumina-motion.js"),
+            ("design/handoff/lumina-cull/lumina-canvas.js", "Lumina/Sets/Web/lumina-canvas.js"),
+            ("design/handoff/lumina-cull/lumina-views.js", "Lumina/Sets/Web/lumina-views.js"),
             ("design/handoff/lumina-cull/lumina-selftest.js", "Lumina/Sets/Web/lumina-selftest.js"),
             // Pick's ask line: served and loaded in Debug builds only (SetsSchemeHandler.askFile, SetsPage.askScript).
             ("design/handoff/lumina-cull/lumina-ask.js", "Lumina/Sets/Web/lumina-ask.js"),
             // Skim, the video step (Debug builds with LUMINA_PAGE=skim): its own handoff, Pick's support.js.
             ("design/handoff/lumina-skim/Lumina Skim v3.dc.html", "Lumina/Sets/Web/Lumina Skim v3.dc.html"),
             ("design/handoff/lumina-skim/lumina-video-data-mvp.js", "Lumina/Sets/Web/lumina-video-data-mvp.js"),
+            ("design/handoff/lumina-skim/lumina-cut.js", "Lumina/Sets/Web/lumina-cut.js"),
+            ("design/handoff/lumina-skim/lumina-video-ask.js", "Lumina/Sets/Web/lumina-video-ask.js"),
             ("design/handoff/lumina-skim/support.js", "Lumina/Sets/Web/support.js"),
+            // The one motion formula, shared with Pick (docs/motion/MOTION.md): Skim's copy equals Pick's, both equal the bundle's.
+            ("design/handoff/lumina-skim/lumina-motion.js", "Lumina/Sets/Web/lumina-motion.js"),
             ("design/handoff/vendor/react.production.min.js", "Lumina/Sets/Web/react.production.min.js"),
             ("design/handoff/vendor/react-dom.production.min.js", "Lumina/Sets/Web/react-dom.production.min.js"),
         ]

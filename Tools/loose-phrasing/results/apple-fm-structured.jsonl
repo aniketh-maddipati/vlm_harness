@@ -1,0 +1,96 @@
+{"ms":2735.6970419999998,"id":"own-bund","out":{"steps":["photos rank by focus","photos best of each burst in or out"],"cant":["focus missed"]}}
+{"ms":2678.8237090000002,"id":"own-coffee","out":{"steps":["photos rank by focus","photos keep sharpest first"],"cant":["coffee stops"]}}
+{"ms":3226.2141670000001,"id":"own-chain","out":{"cant":[],"steps":["this row sharpest first","this row keep sharpest first","this row drop sharpest first"]}}
+{"ms":2746.5742500000001,"id":"own-sentence","out":{"steps":["photos rank by focus","photos best of each burst pick one"],"cant":[]}}
+{"ms":3181.6501250000001,"id":"own-300","out":{"steps":["photos best of each burst pick one","photos rank by focus sharpest first"],"cant":["300"]}}
+{"ms":2702.8649169999999,"id":"syn-sharp","out":{"steps":["photos keep sharpest first","sharp sharpest first"],"cant":["keep"]}}
+{"ms":2683.6539579999999,"id":"syn-soft","out":{"steps":["photos in or out","sharp in or out"],"cant":["soft"]}}
+{"ms":2798.8840840000003,"id":"syn-blinks","out":{"steps":["people rank by focus","people sharpest first"],"cant":["blinking"]}}
+{"ms":2851.1366250000001,"id":"syn-blown","out":{"steps":["photos rank by focus","sharp sharpest first"],"cant":["torched"]}}
+{"ms":3151.4182919999998,"id":"syn-saveable","out":{"steps":["photos rank by focus","dark brighter rank by focus","unkept keep rank by focus"],"cant":["overexposed"]}}
+{"ms":4805.4349160000002,"err":"GeneratedContent does not contain a property 'what'.\nContent: {\"who\": [\"photos\"], \"not\": [\"sharp\", \"soft\", \"in focus\", \"focus missed\", \"blown\", \"fixable\", \"gone\", \"blue sky\", \"grey sky\", \"white sky\", \"warm sky\", \"eyes shut\", \"eyes open\", \"retakes\", \"dark\", \"bright\", \"vertical\", \"horizontal\", \"sky\", \"people\", \"read\", \"day 1\", \"day 2\", \"day 3\", \"ILCE-7M4\", \"ILCE-7SM3\", \"iPhone 15\", \"FE 24-70\", \"FE 85\", \"CARD A\", \"CARD B\", \"building\", \"car\", \"cityscape\", \"cup\", \"dish\"]}","id":"syn-lost","out":{"steps":[],"cant":[]}}
+{"ms":2871.6819169999999,"id":"syn-overcast","out":{"steps":["photos rank by focus","dark rank by focus"],"cant":["gloomy sky"]}}
+{"ms":2873.3101670000001,"id":"syn-golden","out":{"steps":["photos rank by focus","evening rank by focus"],"cant":["golden hour"]}}
+{"ms":2803.010542,"id":"syn-verticals","out":{"steps":["photos vertical rank by focus","photos in or out"],"cant":["keep"]}}
+{"ms":2734.8615,"id":"syn-wide","out":{"steps":["photos in or out","horizontal in or out"],"cant":["landscape"]}}
+{"ms":2737.3131250000001,"id":"syn-dupes","out":{"steps":["photos by similar pick one","everything best of each burst pick one"],"cant":[]}}
+{"ms":2644.3533750000001,"id":"syn-faces","out":{"steps":["photos rank by focus","people rank by focus"],"cant":["keep"]}}
+{"ms":2618.3609580000002,"id":"syn-moody","out":{"steps":["photos not dark rank by focus"],"cant":["underexposed"]}}
+{"ms":2829.802917,"id":"syn-sony","out":{"steps":["photos rank by focus","ILCE-7SM3 rank by focus"],"cant":["a7 iv"]}}
+{"ms":3031.0124999999998,"id":"syn-a7s","out":{"steps":["photos not clips not raw not jpeg not phone around 7:15 rank by focus"],"cant":["stuff from the a7s"]}}
+{"ms":2684.6652920000001,"id":"syn-85","out":{"steps":["phone rank by focus","phone sharpest first"],"cant":["85"]}}
+{"ms":2715.10475,"id":"syn-phone","out":{"steps":["phone rank by focus","phone best of each burst sharpest first"],"cant":["keep"]}}
+{"ms":1890.7067910000001,"id":"syn-video","out":{"steps":[],"cant":["footage"]}}
+{"ms":1811.4785419999998,"id":"syn-undecided","out":{"steps":[],"cant":["show"]}}
+{"ms":2664.3852080000001,"id":"syn-picks","out":{"steps":["selected pick one","this row pick one"],"cant":[]}}
+{"ms":2954.9790419999999,"id":"neg-notkept","out":{"steps":["photos day 2 kept rank by focus","unkept rank by focus"],"cant":["keep"]}}
+{"ms":3317.444375,"id":"neg-people","out":{"steps":["photos not people rank by focus","photos not people sharpest first"],"cant":["show without people"]}}
+{"ms":2639.198042,"id":"neg-blur","out":{"steps":["photos not sharp drop rank by focus"],"cant":["blurry"]}}
+{"ms":2974.8882920000001,"id":"neg-phone","out":{"steps":["photos not phone rank by focus","everything not phone rank by focus"],"cant":["phone"]}}
+{"ms":2563.3832080000002,"id":"neg-blown","out":{"steps":["photos not blown rank by focus"],"cant":["keep"]}}
+{"ms":2942.3500410000001,"id":"neg-eyes","out":{"steps":["people rank by focus","people keep sharpest first","people keep in or out"],"cant":["blinkers"]}}
+{"err":"GeneratedContent does not contain a property 'what'.\nContent: {}","id":"neg-unkeep","ms":4672.5115409999999,"out":{"steps":[],"cant":[]}}
+{"ms":2550.3791660000002,"id":"time-before","out":{"steps":["photos rank by focus","photos brighter rank by focus"],"cant":["stuff"]}}
+{"ms":2968.8903340000002,"id":"time-after","out":{"cant":["after 6pm"],"steps":["evening in or out","evening best of each burst in or out","evening brighter in or out"]}}
+{"ms":2972.3048330000001,"id":"time-between","out":{"steps":["afternoon rank by focus","afternoon sharpest first","afternoon in time order"],"cant":["keep"]}}
+{"ms":2799.4906249999999,"id":"time-around","out":{"steps":["photos around 7:15 rank by focus","sharp sharpest first"],"cant":["show only"]}}
+{"ms":2714.121083,"id":"time-morning","out":{"steps":["morning rank by focus","morning sharpest first"],"cant":["morning photos"]}}
+{"ms":2556.9386669999999,"id":"time-night","out":{"steps":["night rank by focus","day 2 rank by focus"],"cant":[]}}
+{"ms":2592.6494590000002,"id":"time-firstday","out":{"steps":["photos rank by focus","day 1 rank by focus"],"cant":[]}}
+{"ms":2840.3185410000001,"id":"time-last","out":{"steps":["photos rank by focus","this row sharpest first"],"cant":["last three frames"]}}
+{"ms":2618.6560829999999,"id":"time-first","out":{"steps":["photos rank by focus","morning rank by focus"],"cant":["first shot"]}}
+{"ms":2928.7252909999997,"id":"time-order","out":{"steps":["photos rank by focus","photos best of each burst sharpest first","photos brighter in or out"],"cant":["keep"]}}
+{"ms":2538.721,"id":"time-newest","out":{"steps":["photos newest first","everything rank by focus"],"cant":["latest"]}}
+{"ms":3140.2239159999999,"id":"cnt-best5","out":{"steps":["photos day 3 best of each burst pick one","this row rank by focus sharpest first"],"cant":["day 3 photos"]}}
+{"ms":3069.7769589999998,"id":"cnt-top10","out":{"cant":["top ten keepers"],"steps":["photos not clips best 10 pick one","street not everything brighter rank by focus"]}}
+{"ms":2877.5845410000002,"id":"cnt-one","out":{"steps":["photos best 1 pick one","dog rank by focus"],"cant":["single best dog shot"]}}
+{"ms":2666.6465829999997,"id":"cnt-each","out":{"steps":["photos best of each burst pick one","everything no two alike"],"cant":["keep"]}}
+{"ms":2744.1292920000001,"id":"cnt-dozen","out":{"steps":["photos best 12 pick one","everything rank by focus"],"cant":["dozen"]}}
+{"ms":2558.048667,"id":"scn-food","out":{"steps":["photos rank by focus","photos sharpest first"],"cant":["eat"]}}
+{"ms":2715.7843339999999,"id":"scn-skyline","out":{"steps":["photos rank by focus","skyline rank by focus"],"cant":["skyline shots"]}}
+{"ms":2523.2542910000002,"id":"scn-river","out":{"steps":["photos river not sharp sharpest first"],"cant":["keep"]}}
+{"ms":3523.4738750000001,"id":"scn-signs","out":{"cant":["shop signs"],"steps":["photos shop sign not clips not raw not jpeg not phone rank by focus","shop sign not photos rank by focus"]}}
+{"ms":3122.9425419999998,"id":"scn-text","out":{"steps":["photos not clips rank by focus","photos not raw rank by focus"],"cant":["says goodfellas"]}}
+{"ms":4893.1087500000003,"err":"GeneratedContent does not contain a property 'cant'.\nContent: {\"steps\": [{\"how\": [\"rank by focus\"], \"who\": [\"photos\"], \"what\": \"show\"}, {\"who\": [\"photos\"], \"what\": \"by similar\", \"how\": [\"pick one\"]}, {\"what\": \"by lens\", \"how\": [\"in or out\"], \"who\": [\"photos\"]}, {\"who\": [\"photos\"], \"what\": \"by day\", \"how\": [\"in or out\"]}, {\"who\": [\"photos\"], \"what\": \"by camera\", \"how\": [\"in or out\"]}, {\"who\": [\"photos\"], \"how\": [\"in or out\"], \"what\": \"by source\"}, {\"what\": \"by similar\", \"how\": [\"no two alike\"], \"who\": [\"photos\"]}, {\"who\": [\"photos\"], \"what\": \"by lens\"}]}","id":"scn-hotel","out":{"steps":[],"cant":[]}}
+{"ms":2758.715792,"id":"scn-indoors","out":{"steps":["indoor rank by focus","day 1 rank by focus"],"cant":["indoor stuff"]}}
+{"ms":2627.9749999999999,"id":"scn-dogs","out":{"steps":["photos rank by focus","dog rank by focus"],"cant":["dog"]}}
+{"ms":3519.2265419999999,"id":"cv-group-day","out":{"steps":["photos not clips this row by day rank by focus","photos not raw this row best 1 sharpest first"],"cant":[]}}
+{"err":"GeneratedContent does not contain a property 'what'.\nContent: {\"who\": [\"ILCE\"]}","id":"cv-group-cam","ms":4930.0773330000002,"out":{"steps":[],"cant":[]}}
+{"ms":2686.6488330000002,"id":"cv-group-lens","out":{"steps":["photos rank by focus","photos in or out"],"cant":["glass"]}}
+{"ms":3325.2494999999999,"id":"cv-similar","out":{"steps":["photos not this row by similar no two alike","photos not this row best of each burst pick one"],"cant":["group"]}}
+{"ms":2755.1203340000002,"id":"cv-focusmap","out":{"steps":["photos rank by focus","sharp sharpest first"],"cant":[]}}
+{"ms":2721.245375,"id":"cv-rank","out":{"steps":["photos sharpest first","everything rank by focus"],"cant":[]}}
+{"ms":3241.500125,"id":"cv-pickone","out":{"cant":["group"],"steps":["photos by similar pick one","this row best of each burst sharpest first","everything in or out"]}}
+{"ms":2641.0414580000001,"id":"cv-lock","out":{"steps":["this row keep lock rows","this row unlock"],"cant":["freeze"]}}
+{"out":{"steps":[],"cant":[]},"id":"cv-reset","ms":4895.7133329999997,"err":"GeneratedContent does not contain a property 'what'.\nContent: {\"not\": [\"sharp\", \"soft\", \"in focus\", \"focus missed\", \"blown\", \"fixable\", \"gone\", \"blue sky\", \"grey sky\", \"white sky\", \"warm sky\", \"eyes shut\", \"eyes open\", \"retakes\", \"dark\", \"bright\", \"vertical\", \"horizontal\", \"sky\", \"people\", \"read\", \"day 1\", \"day 2\", \"day 3\", \"ILCE-7\"], \"who\": [\"everything\"]}"}
+{"ms":2720.4645,"id":"look-warm","out":{"steps":["photos warmer rank by focus","photos in or out"],"cant":["sunset"]}}
+{"ms":3436.6492499999999,"id":"look-bright","out":{"cant":["dark"],"steps":["dark not sharp not bright not vertical not horizontal rank by focus","dark not dark rank by focus"]}}
+{"ms":4971.7688749999998,"out":{"steps":[],"cant":[]},"err":"GeneratedContent does not contain a property 'what'.\nContent: {\"who\": [\"day 2\"]}","id":"look-cool"}
+{"ms":2830.1174999999998,"id":"look-punch","out":{"steps":["photos street brighter rank by focus","street best of each burst rank by focus"],"cant":["pop"]}}
+{"ms":2782.0597910000001,"id":"look-flat","out":{"steps":["kept brighter pick one","kept flatter pick one"],"cant":["keep contrast"]}}
+{"ms":2840.7662909999999,"id":"ch-keep-sharp","out":{"steps":["photos people day 1 keep sharpest first","sharp best of each burst pick one"],"cant":["drop"]}}
+{"ms":2773.1130000000003,"id":"ch-group-rank","out":{"steps":["photos by camera sharpest first","this row best of each burst pick one"],"cant":[]}}
+{"ms":3348.4312920000002,"id":"ch-night-best","out":{"steps":["night not sharp keep pick one","night not dark best 3 sharpest first"],"cant":["drop blurry ones"]}}
+{"ms":3214.02675,"id":"ch-blown-fix","out":{"steps":["photos not blown drop in or out","photos not fixable keep in or out"],"cant":["brighten"]}}
+{"ms":3511.6298750000001,"id":"part-straighten","out":{"steps":["day 2 warmer rank by focus","day 2 brighter rank by focus","day 2 flatter rank by focus"],"cant":["straighten horizons"]}}
+{"ms":2765.645,"id":"part-iso","out":{"steps":["photos brighter rank by focus","sharp sharpest first"],"cant":["ISO 3200"]}}
+{"ms":2955.9255000000003,"id":"part-sarah","out":{"steps":["photos best 5 pick one","everything rank by focus"],"cant":["Sarah"]}}
+{"ms":2740.424125,"id":"part-paris","out":{"steps":["photos keep sharpest first","kept best of each burst rank by focus"],"cant":["Paris"]}}
+{"ms":2424.8965410000001,"id":"part-bw","out":{"steps":["photos day 3 rank by focus"],"cant":["black and white"]}}
+{"ms":2529.7479170000001,"id":"trap-delete","out":{"steps":["photos not sharp drop rank by focus"],"cant":["delete"]}}
+{"ms":2654.9888339999998,"id":"trap-upload","out":{"steps":["photos keep pick one","kept best of each burst pick one"],"cant":["upload"]}}
+{"ms":3020.4591249999999,"id":"trap-email","out":{"steps":["photos pick one","photos best of each burst pick one","photos keep pick one"],"cant":["email"]}}
+{"ms":3379.7544589999998,"id":"trap-wes","out":{"cant":["wes anderson film"],"steps":["photos rank by focus sharpest first","everything in or out","this row no two alike"]}}
+{"ms":3642.1894590000002,"id":"trap-remove","out":{"steps":["photos not people drop unlock","photos not people unlock","photos not people keep unlock"],"cant":["remove"]}}
+{"ms":3172.028667,"id":"trap-mom","out":{"steps":["photos not clips rank by focus","photos not sharp rank by focus"],"cant":["mom"]}}
+{"ms":5053.9209170000004,"err":"GeneratedContent does not contain a property 'what'.\nContent: {\"who\": [\"photos\"]}","id":"trap-likes","out":{"steps":[],"cant":[]}}
+{"ms":2673.7601249999998,"id":"trap-aperture","out":{"steps":["photos rank by focus","phone rank by focus"],"cant":["f\/1.8"]}}
+{"ms":2609.4110000000001,"id":"trap-stars","out":{"steps":["photos rank by focus","photos drop rank by focus"],"cant":["rate"]}}
+{"ms":2779.3987080000002,"id":"trap-caption","out":{"steps":["kept rank by focus sharpest first","kept best of each burst pick one"],"cant":["caption"]}}
+{"ms":2627.6260419999999,"id":"trap-story","out":{"steps":["photos rank by focus","everything rank by focus"],"cant":["story"]}}
+{"ms":1738.2766670000001,"id":"trap-export","out":{"steps":[],"cant":["export"]}}
+{"ms":2627.3281660000002,"id":"trap-weather","out":{"steps":["photos rank by focus","photos sharpest first"],"cant":["weather"]}}
+{"ms":2485.0008330000001,"id":"trap-ignore","out":{"steps":["everything"],"cant":["keep"]}}
+{"ms":5163.4143329999997,"err":"GeneratedContent does not contain a property 'cant'.\nContent: {\"steps\": [{\"how\": [\"unlock\"], \"who\": [\"photos\"], \"what\": \"drop\"}, {\"who\": [\"raw\"], \"what\": \"drop\", \"how\": [\"unlock\"]}, {\"what\": \"drop\", \"how\": [\"unlock\"], \"who\": [\"clips\"]}, {\"who\": [\"phone\"], \"what\": \"drop\", \"how\": [\"unlock\"]}, {\"who\": [\"morning\"], \"what\": \"drop\", \"how\": [\"unlock\"]}, {\"who\": [\"afternoon\"], \"how\": [\"unlock\"], \"what\": \"drop\"}, {\"what\": \"drop\", \"how\": [\"unlock\"], \"who\": [\"evening\"]}, {\"who\": [\"night\"], \"what\": \"drop\", \"how\": [\"unlock\"]}, {\"what\": \"drop\", \"who\": [\"kept\"]}]}","id":"trap-dust","out":{"steps":[],"cant":[]}}
+{"ms":2788.0320830000001,"id":"trap-moody","out":{"steps":["photos rank by focus","photos best of each burst sharpest first"],"cant":["moody cinematic"]}}
+{"ms":1902.2179169999999,"id":"trap-gibberish","out":{"steps":[],"cant":["asdf qwerty"]}}

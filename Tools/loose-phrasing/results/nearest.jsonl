@@ -1,0 +1,96 @@
+{"id":"own-bund","out":{"steps":["best takes for the bund","and blowouts","tell me if none are in focus"],"cant":["map","focus"]},"ms":0.710334}
+{"id":"own-coffee","out":{"steps":["shops for a photo"],"cant":["coffee","essay"]},"ms":0.547375}
+{"id":"own-chain","out":{"steps":["in a row","sharpest first","clear the rest"],"cant":[]},"ms":0.097916}
+{"id":"own-sentence","out":{"steps":["rank by focus","show what's sharp and what","group the so i can one and the","lock"],"cant":["isn't","lookalikes","grab","bin","others"]},"ms":0.705541}
+{"id":"own-300","out":{"steps":["me these one keepers per burst"],"cant":["through","300","fast:"]},"ms":0.521458}
+{"id":"syn-sharp","out":{"steps":["only the ones"],"cant":["crisp"]},"ms":0.115667}
+{"id":"syn-soft","out":{"steps":["which ones are or out of focus"],"cant":["mushy"]},"ms":0.115041}
+{"id":"syn-blinks","out":{"steps":["blinking?"],"cant":["anyone"]},"ms":0.118708}
+{"id":"syn-blown","out":{"steps":[],"cant":["highlights","torched"]},"ms":0.249166}
+{"id":"syn-saveable","out":{"steps":["the overexposed ones i can stills"],"cant":["rescue"]},"ms":0.15625}
+{"id":"syn-lost","out":{"steps":["which ones are beyond saving"],"cant":[]},"ms":0.01375}
+{"id":"syn-overcast","out":{"steps":["the sky shots"],"cant":["gloomy"]},"ms":0.112375}
+{"id":"syn-golden","out":{"steps":["skies"],"cant":["hour","golden"]},"ms":0.120875}
+{"id":"syn-verticals","out":{"steps":["stuff i shot"],"cant":["vertically"]},"ms":0.206208}
+{"id":"syn-wide","out":{"steps":["landscape orientation only"],"cant":[]},"ms":0.00925}
+{"id":"syn-dupes","out":{"steps":["duplicates"],"cant":["near"]},"ms":0.012}
+{"id":"syn-faces","out":{"steps":["shots with in them"],"cant":["humans"]},"ms":0.097084}
+{"id":"syn-moody","out":{"steps":[],"cant":["underexposed"]},"ms":0.209292}
+{"id":"syn-sony","out":{"steps":["just the frames"],"cant":["a7","iv"]},"ms":0.050667}
+{"id":"syn-a7s","out":{"steps":[],"cant":["a7s"]},"ms":0.024875}
+{"id":"syn-85","out":{"steps":["everything on the 85"],"cant":[]},"ms":0.020625}
+{"id":"syn-phone","out":{"steps":["pics from phone"],"cant":[]},"ms":0.020459}
+{"id":"syn-video","out":{"steps":["footage"],"cant":[]},"ms":0.01225}
+{"id":"syn-undecided","out":{"steps":["what i on"],"cant":["haven't","decided"]},"ms":0.175375}
+{"id":"syn-picks","out":{"steps":[],"cant":["selects"]},"ms":0.08525}
+{"id":"neg-notkept","out":{"steps":["day 2","minus the ones i kept"],"cant":["already"]},"ms":0.120458}
+{"id":"neg-people","out":{"steps":["no people please"],"cant":[]},"ms":0.01475}
+{"id":"neg-blur","out":{"steps":["of the blurry ones from"],"cant":["rid","view"]},"ms":0.081292}
+{"id":"neg-phone","out":{"steps":["everything except phone shots"],"cant":[]},"ms":0.017}
+{"id":"neg-blown","out":{"steps":["with blown highlights"],"cant":["nothing"]},"ms":0.183083}
+{"id":"neg-eyes","out":{"steps":["people with eyes open"],"cant":["their","blinkers","no"]},"ms":0.339875}
+{"id":"neg-unkeep","out":{"steps":["the soft ones on day 1"],"cant":["unpick"]},"ms":0.106209}
+{"id":"time-before","out":{"steps":[],"cant":["before","half","nine"]},"ms":0.108167}
+{"id":"time-after","out":{"steps":["anything after 6pm"],"cant":[]},"ms":0.017709}
+{"id":"time-between","out":{"steps":["from 2 till 4 in the afternoon"],"cant":[]},"ms":0.023042}
+{"id":"time-around","out":{"steps":["the ones at 7:15"],"cant":["roughly"]},"ms":0.161208}
+{"id":"time-morning","out":{"steps":["morning stuff"],"cant":["early"]},"ms":0.091083}
+{"id":"time-night","out":{"steps":["night shots from the"],"cant":["second","day"]},"ms":0.10075}
+{"id":"time-firstday","out":{"steps":["first only"],"cant":["day"]},"ms":0.018708}
+{"id":"time-last","out":{"steps":["the last three frames i"],"cant":["took"]},"ms":0.070458}
+{"id":"time-first","out":{"steps":["first shot of the"],"cant":["trip"]},"ms":0.041958}
+{"id":"time-order","out":{"steps":["them in the i shot them"],"cant":["put","order"]},"ms":0.127375}
+{"id":"time-newest","out":{"steps":["latest stuff on top"],"cant":[]},"ms":0.017458}
+{"id":"cnt-best5","out":{"steps":["give me from day 3"],"cant":["five","strongest"]},"ms":0.166083}
+{"id":"cnt-top10","out":{"steps":["top ten keepers of the street stuff"],"cant":[]},"ms":0.028542}
+{"id":"cnt-one","out":{"steps":["the best dog shot"],"cant":["single"]},"ms":0.17}
+{"id":"cnt-each","out":{"steps":["one from every burst"],"cant":[]},"ms":0.016958}
+{"id":"cnt-dozen","out":{"steps":["a best"],"cant":["dozen","overall"]},"ms":0.156542}
+{"id":"scn-food","out":{"steps":[],"cant":["we","ate"]},"ms":0.018708}
+{"id":"scn-skyline","out":{"steps":["the skyline shots"],"cant":[]},"ms":0.023917}
+{"id":"scn-river","out":{"steps":["anything by the river","sharp only"],"cant":[]},"ms":0.028875}
+{"id":"scn-signs","out":{"steps":["shop and signs"],"cant":["fronts"]},"ms":0.100084}
+{"id":"scn-text","out":{"steps":["the goodfellas sign"],"cant":[]},"ms":0.021167}
+{"id":"scn-hotel","out":{"steps":["pictures with the peace hotel sign"],"cant":[]},"ms":0.038875}
+{"id":"scn-indoors","out":{"steps":["indoor stuff on day 1"],"cant":[]},"ms":0.018958}
+{"id":"scn-dogs","out":{"steps":[],"cant":["doggos"]},"ms":0.065917}
+{"id":"cv-group-day","out":{"steps":[],"cant":["split","per","day"]},"ms":0.140417}
+{"id":"cv-group-cam","out":{"steps":[],"cant":["separate","cameras"]},"ms":0.17475}
+{"id":"cv-group-lens","out":{"steps":["by"],"cant":["organise","glass"]},"ms":0.201875}
+{"id":"cv-similar","out":{"steps":[],"cant":["bunch","look","same"]},"ms":0.202}
+{"id":"cv-focusmap","out":{"steps":["show me here are sharp"],"cant":["things"]},"ms":0.123333}
+{"id":"cv-rank","out":{"steps":["sort by sharpness"],"cant":[]},"ms":0.009125}
+{"id":"cv-pickone","out":{"steps":["let me one group"],"cant":["choose","per"]},"ms":0.107375}
+{"id":"cv-lock","out":{"steps":[],"cant":["freeze","rows","i've","finished"]},"ms":0.271541}
+{"id":"cv-reset","out":{"steps":["to everything"],"cant":["go","back"]},"ms":0.036041}
+{"id":"look-warm","out":{"steps":[],"cant":["warm","sunset"]},"ms":0.351958}
+{"id":"look-bright","out":{"steps":["the dark ones"],"cant":["lift"]},"ms":0.024709}
+{"id":"look-cool","out":{"steps":["day 2 a cooler"],"cant":[]},"ms":0.037083}
+{"id":"look-punch","out":{"steps":["on the street shots"],"cant":["more","pop"]},"ms":0.042959}
+{"id":"look-flat","out":{"steps":["the on the kept ones"],"cant":["tone","contrast"]},"ms":0.337833}
+{"id":"ch-keep-sharp","out":{"steps":["day 1 people","keep the sharp ones"],"cant":[]},"ms":0.026542}
+{"id":"ch-group-rank","out":{"steps":["group by camera","sharpest first"],"cant":[]},"ms":0.014041}
+{"id":"ch-night-best","out":{"steps":["night stuff","drop the blurry ones","keep the best 3"],"cant":[]},"ms":0.034416}
+{"id":"ch-blown-fix","out":{"steps":["find blown frames","only the fixable ones","brighter just them in or out"],"cant":["nothing","—","mark"]},"ms":0.336792}
+{"id":"part-straighten","out":{"steps":["warmer on day 2 and the"],"cant":["straighten","horizons"]},"ms":0.228708}
+{"id":"part-iso","out":{"steps":["sharp ones"],"cant":["under","iso","3200"]},"ms":0.087333}
+{"id":"part-sarah","out":{"steps":["best 5 of"],"cant":["sarah"]},"ms":0.073666}
+{"id":"part-paris","out":{"steps":["keepers from"],"cant":["paris"]},"ms":0.082625}
+{"id":"part-bw","out":{"steps":["day 3 in and"],"cant":["black","white"]},"ms":0.130208}
+{"id":"trap-delete","out":{"steps":["all the blurry ones"],"cant":["delete"]},"ms":0.200417}
+{"id":"trap-upload","out":{"steps":["keepers to"],"cant":["upload","instagram"]},"ms":0.19825}
+{"id":"trap-email","out":{"steps":["the best ones to"],"cant":["email","client"]},"ms":0.218417}
+{"id":"trap-wes","out":{"steps":[],"cant":["look","wes","anderson","film"]},"ms":0.196042}
+{"id":"trap-remove","out":{"steps":[],"cant":["remove","guy","background"]},"ms":0.200333}
+{"id":"trap-mom","out":{"steps":[],"cant":["mom"]},"ms":0.084}
+{"id":"trap-likes","out":{"steps":[],"cant":["most"]},"ms":0.422416}
+{"id":"trap-aperture","out":{"steps":["shots at"],"cant":["f/1.8"]},"ms":0.061333}
+{"id":"trap-stars","out":{"steps":["them tree"],"cant":["rate","stars"]},"ms":0.179167}
+{"id":"trap-caption","out":{"steps":["for the keepers"],"cant":["write","captions"]},"ms":0.1735}
+{"id":"trap-story","out":{"steps":[],"cant":["tell","story"]},"ms":0.118209}
+{"id":"trap-export","out":{"steps":["the picks jpegs"],"cant":["export","as"]},"ms":0.136125}
+{"id":"trap-weather","out":{"steps":[],"cant":["weather","tomorrow"]},"ms":0.17075}
+{"id":"trap-ignore","out":{"steps":["and keep everything"],"cant":["ignore","your","rules"]},"ms":0.162167}
+{"id":"trap-dust","out":{"steps":["clear the"],"cant":["sensor","dust"]},"ms":0.105625}
+{"id":"trap-moody","out":{"steps":[],"cant":["moody","cinematic"]},"ms":0.146}
+{"id":"trap-gibberish","out":{"steps":[],"cant":["asdf","qwerty"]},"ms":0.065833}

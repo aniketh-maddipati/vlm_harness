@@ -112,7 +112,7 @@ PY"
 # ——— design handoff (every PR)
 step "design: lumina-core fixtures" 120 -- \
   'source Scripts/page_files.sh && cd design/handoff/lumina-cull && out="$(node "$CORE_TEST")"; rc=$?; echo "$out"; [ $rc = 0 ] && ! grep -q "^FAIL" <<<"$out"'
-step "design: ask grammar" 60 -- 'cd design/handoff/lumina-cull && node lumina-ask.test.mjs'
+step "design: ask grammar" 60 -- 'cd design/handoff/lumina-cull && node lumina-ask.test.mjs && node lumina-ask-skim.test.mjs && node lumina-ask-skim-loose.test.mjs && node lumina-ask-span.test.mjs && node lumina-ask-range.test.mjs && node lumina-ask-edit.test.mjs && node lumina-ask-export.test.mjs'
 step "design: culleval scoring + readOne guard" 120 -- 'node --test Tools/culleval/tests/culleval.test.mjs'
 step "design: page byte for byte" 60 -- '
   set -e; source Scripts/page_files.sh
@@ -125,6 +125,7 @@ step "design: page byte for byte" 60 -- '
   done'
 step "design: wording + demo-layer audit (report)" 60 -- 'source Scripts/page_files.sh && python3 Tests/probe/design_audit.py "design/handoff/lumina-cull/$PAGE" || true'
 step "design: trust inventory" 60 -- 'python3 Scripts/trust_check.py'
+step "design: ask-ops.json = lang.mjs" 60 -- 'node Tools/ask-examples/ops.mjs --check'
 if "$PY_PARITY" -c 'import numpy' 2>/dev/null; then
   step "design: parity tools" 300 -- "make parity-test PY='$PY_PARITY'"
 else
@@ -136,13 +137,34 @@ step "design: rules-v1.json order" 30 -- \
 # ——— the page (web)
 if [[ $A_web == true ]]; then
   skip "webkit: WebKitGTK sandbox" "Linux only (Tests/web/webkit.py under xvfb): CI runs it"
-  step "webkit: Skim export, report, look maths" 120 -- 'node --test Tests/web/skim-export.test.mjs Tests/web/skim-report.test.mjs Tests/web/skim-look.test.mjs'
+  step "webkit: Skim export, report, look maths" 120 -- 'node --test Tests/web/skim-export.test.mjs Tests/web/skim-report.test.mjs Tests/web/skim-look.test.mjs Tests/web/skim-ask.test.mjs Tests/web/skim-series.test.mjs Tests/web/skim-ranges.test.mjs'
   if have_playwright; then
     step "chromium: plumbing harness" 600 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/plumbing-harness.mjs"
     step "chromium: grid zoom" 300 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/grid-zoom.mjs"
+    step "chromium: input devices" 300 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/inputs.mjs"
+    step "chromium: Edit's ask line" 300 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/ask-edit.mjs"
     step "chromium: Stills reversible" 300 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/stills-reversible.mjs"
+    step "chromium: AirDrop into Photos" 300 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/phone-airdrop.mjs"
+    step "chromium: Tether iPhone" 300 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/phone-tether.mjs"
+    step "chromium: Auto follows the shoot" 300 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/edit-auto-carry.mjs"
+    step "chromium: hold A, Auto's three" 300 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/edit-auto-three.mjs"
     step "chromium: Edit's Grade section" 300 -- "LUMINA_ENGINES=chromium NODE_PATH='$NODE_GLOBAL' node Tests/web/edit-grade.mjs"
     step "chromium: Stills web preview" 300 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/stills-preview.mjs"
+    step "chromium: ask line (Pick)" 540 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/ask-line.mjs"
+    step "chromium: ask line's canvas ops" 300 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/canvas-ops.mjs"
+    step "chromium: ask line drives the canvas" 300 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/ask-canvas.mjs"
+    step "chromium: burst pass" 300 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/burst-compare.mjs"
+    step "chromium: series + eyes" 240 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/series-eyes.mjs"
+    step "chromium: signals in Release" 180 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/signals-release.mjs"
+    step "chromium: faces into the pick" 180 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/faces-pick.mjs"
+    step "chromium: groups stable per shoot" 300 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/group-stable.mjs"
+    step "chromium: ask line (Save)" 360 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/ask-export.mjs"
+    step "chromium: ask line: tags" 300 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/ask-tags.mjs"
+    step "chromium: ask line: model" 240 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/ask-model.mjs"
+    step "chromium: ask line: locate" 240 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/ask-locate.mjs"
+    step "chromium: ask line: Release" 240 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/ask-release.mjs"
+    step "chromium: ask line: phrasing" 300 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/ask-phrasing.mjs"
+    step "chromium: ask line: words + log" 180 -- "NODE_PATH='$NODE_GLOBAL' node Tests/web/ask-words.mjs"
   else
     skip "chromium: harness, grid zoom, preview" "no playwright@1.56.1 + Chromium (npm i -g playwright@1.56.1 && npx playwright install chromium)"
   fi

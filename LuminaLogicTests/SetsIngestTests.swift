@@ -43,6 +43,30 @@ final class SetsIngestTests: XCTestCase {
         return (img.width, img.height)
     }
 
+    func testASourceAddedToTheShootAnswersUnderIt() throws {
+        try put("100MSDCF/DSC0001.ARW", Data("first".utf8))
+        let other = dir.appendingPathComponent("RAWS", isDirectory: true), twin = dir.appendingPathComponent("b/RAWS", isDirectory: true)
+        for (d, text) in [(other, "second"), (twin, "third")] {
+            try FileManager.default.createDirectory(at: d.appendingPathComponent("day"), withIntermediateDirectories: true)
+            try Data(text.utf8).write(to: d.appendingPathComponent("day/DSC0001.ARW"))
+        }
+        let ingest = SetsIngest()
+        ingest.register(root)
+        XCTAssertEqual(ingest.resolve("shoot/+RAWS/day/DSC0001.ARW")?.path, root.appendingPathComponent("+RAWS/day/DSC0001.ARW").standardizedFileURL.path, "before it is added: a path of the shoot's own folder")
+        XCTAssertEqual(ingest.mount(other, under: "shoot"), "+RAWS")
+        XCTAssertEqual(ingest.mount(other, under: "shoot"), "+RAWS", "the same folder again keeps its name")
+        XCTAssertEqual(ingest.mount(twin, under: "shoot"), "+RAWS 2", "another folder of that name gets its own")
+        XCTAssertEqual(ingest.resolve("shoot/+RAWS/day/DSC0001.ARW")?.path, other.appendingPathComponent("day/DSC0001.ARW").standardizedFileURL.path)
+        XCTAssertEqual(ingest.resolve("shoot/+RAWS 2/day/DSC0001.ARW")?.path, twin.appendingPathComponent("day/DSC0001.ARW").standardizedFileURL.path)
+        XCTAssertEqual(ingest.resolve("shoot/100MSDCF/DSC0001.ARW")?.path, root.appendingPathComponent("100MSDCF/DSC0001.ARW").standardizedFileURL.path, "the shoot's own files as before")
+        XCTAssertNil(ingest.resolve("shoot/+RAWS/../../shoot/100MSDCF/DSC0001.ARW"), "no way out of the added folder")
+        XCTAssertEqual(ingest.resolve("shoot/+NOPE/day/DSC0001.ARW")?.path, root.appendingPathComponent("+NOPE/day/DSC0001.ARW").standardizedFileURL.path, "a name that was not added stays inside the shoot")
+        XCTAssertEqual(ingest.mounted(root: "shoot", rel: "+RAWS/day/DSC0001.xmp")?.rel, "day/DSC0001.xmp")
+        XCTAssertNil(ingest.mounted(root: "shoot", rel: "100MSDCF/DSC0001.xmp"))
+        ingest.unmount(under: "shoot")
+        XCTAssertEqual(ingest.resolve("shoot/+RAWS/day/DSC0001.ARW")?.path, root.appendingPathComponent("+RAWS/day/DSC0001.ARW").standardizedFileURL.path, "let go when another shoot opens")
+    }
+
     func testListingIsRecursiveSkipsHiddenAndStubsAndReadsSidecars() throws {
         try put("100MSDCF/DSC00001.ARW", Data(count: 10))
         try put("100MSDCF/DSC00002.arw", Data(count: 20))
@@ -135,6 +159,23 @@ final class SetsIngestTests: XCTestCase {
         let ts = try ingest.thumb(.init(rel: rel, offset: 1000 + big.count, length: small.count, orientation: 1))
         XCTAssertTrue(size(ts) == (640, 427), "a small preview is kept at its size: \(size(ts))")
         XCTAssertEqual(ingest.snapshot.thumbs, 3)
+    }
+
+    func testTheSmallTierCoversA180PxRetinaTileFromTheSameCachedBytes() throws {
+        let big = jpeg(1616, 1080)
+        var raw = Data(count: 1000); raw.append(big); raw.append(Data(count: 5000))
+        try put("100MSDCF/DSC00002.ARW", raw)
+        let ingest = SetsIngest(workers: 2, held: true)
+        ingest.register(root)
+        let rel = "shoot/100MSDCF/DSC00002.ARW"
+        let large = try ingest.thumb(.init(rel: rel, offset: 1000, length: big.count, orientation: 1))
+        let before = ingest.snapshot.bytesRead
+        let t1 = try ingest.thumb(.init(rel: rel, offset: 1000, length: big.count, orientation: 1), small: true)
+        XCTAssertEqual(ingest.snapshot.bytesRead, before, "the small tier reads nothing more")
+        XCTAssertTrue(size(t1).0 == 360 && (240...241).contains(size(t1).1), "landscape covers 360 × 240: \(size(t1))")
+        XCTAssertLessThan(t1.count, large.count)
+        let t6 = try ingest.thumb(.init(rel: rel, offset: 1000, length: big.count, orientation: 6), small: true)
+        XCTAssertTrue((160...161).contains(size(t6).0) && size(t6).1 == 240, "portrait fits 240 high, upright: \(size(t6))")
     }
 
     func testAPreviewPastTheEndOfTheFileIsRefused() throws {

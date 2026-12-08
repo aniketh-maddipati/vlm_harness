@@ -10,11 +10,19 @@ import VideoToolbox
 // a clip without the app, so the mask lab scores it next to the other trackers, and so the sure / shaky / lost strip
 // can be checked against the truth: how well a frame the app calls "sure" really holds the shape.
 //
-//   masklab-skim <clip> --start N (--box x,y,w,h | --point x,y) [--frames N] [--prompted] --out DIR
+//   masklab-skim <clip> --start N (--box x,y,w,h | --point x,y) [--frames N] [--prompted] [--stride N] --out DIR
 //
 // --prompted: the start is outlined by Vision's prompted segmenter (SkimPrompt, macOS 27) on the box, or on a box
 // around the point, as a click outlines it in the app, and the track keeps outlining it with the followed box as the
 // prompt (SkimTracker's `prompted`).
+//
+// MASKLAB_SKIM_EDGETAM=<dir> (the folder Tools/masklab/edgetam_export_swift.py writes, compiled): the track follows
+// with EdgeTAM as the app does when the models are in its bundle (`SkimEdgeTAM`); without it, as the app does without
+// them. MASKLAB_SKIM_START=box starts EdgeTAM from the found shape's box, not its outline (a comparison only).
+// timing.json then has `engine`, `edgetam_frames`, `edgetam_ms` (mean ms a followed frame, outline and all),
+// `edgetam_parts_ms` and `peak_footprint_mb`. MASKLAB_SKIM_BACK=1 writes the whole track, from the clip's first frame
+// to the last asked for, so with --start N the frames before N (followed going back) are written and scored too
+// (`start_frame` is then 0 and `chosen_frame` N).
 //
 // The same arguments and the same output as masklab-track: DIR/000123.png (8-bit, 255 = in, at SkimFollow's proxy
 // size) and DIR/timing.json, which also has `sure` (frames per state), `sure_frames` (each written frame's state) and
@@ -43,6 +51,7 @@ func parse(_ a: [String]) throws -> (clip: String, start: Int, box: LookMasks.Bo
         case "--point": let v = try nums(try next(), 2); point = LookMasks.Point(x: v[0], y: v[1])
         case "--out": out = try next()
         case "--prompted": prompted = true
+        case "--stride": guard let v = Int(try next()), v >= 1 else { throw Usage(description: "--stride wants a count") }; SkimFollow.maxStride = v   // outline every frame (1) or up to every v-th, carried between
         case "--tracker", "--proxy", "--model", "--save-frames": _ = try next()     // masklab-track's, not used here
         default:
             guard clip == nil, !a[i].hasPrefix("--") else { throw Usage(description: "unknown argument \(a[i])") }
@@ -127,6 +136,9 @@ func main() throws {
     guard o.start < pts.count else { throw Usage(description: "\(url.lastPathComponent) has \(pts.count) frames; --start \(o.start) is past its end") }
     let last = min(pts.count, o.start + (o.frames ?? pts.count)) - 1
     let t0 = pts[o.start]
+    // MASKLAB_SKIM_BACK=1: the whole track both ways, from the clip's first frame, so the way back is scored too.
+    let back = ProcessInfo.processInfo.environment["MASKLAB_SKIM_BACK"] == "1"
+    let firstOut = back ? 0 : o.start
 
     // The shape chosen on the start frame, as a click or a box on the page chooses it.
     let first = try frame(asset, track, at: t0, size: size)
@@ -142,24 +154,33 @@ func main() throws {
     if o.prompted {
         let seed = o.box ?? LookMasks.Box(x: max(0, o.point!.x - 0.05), y: max(0, o.point!.y - 0.05), w: 0.1, h: 0.1)
         // Nothing found (a speck of a few pixels): start from the box or Vision's shape, as the page does.
-        if let s = SkimPrompt.outlineSync(first, box: seed) { kind = s.kind; box = s.box }
-        else { FileHandle.standardError.write(Data("masklab-skim: --prompted: the prompted segmenter found nothing; starting from the box\n".utf8)) }
+        let a = SkimPrompt.outlineSync(first, box: seed)
+        if let s = a.found { kind = s.kind; box = s.box }
+        else { FileHandle.standardError.write(Data("masklab-skim: --prompted: the prompted segmenter gave nothing (\(a.why ?? "nothing there")); starting from the box\n".utf8)) }
     }
+
+    if let dir = ProcessInfo.processInfo.environment["MASKLAB_SKIM_EDGETAM"], !dir.isEmpty {
+        SkimEdgeTAM.folder = URL(fileURLWithPath: dir, isDirectory: true)
+        SkimEdgeTAM.boxStart = ProcessInfo.processInfo.environment["MASKLAB_SKIM_START"] == "box"
+        guard SkimEdgeTAM.ready else { throw Usage(description: "MASKLAB_SKIM_EDGETAM: \(dir) has not the four compiled models and the tables, or Core ML has no GPU here") }
+    } else { SkimEdgeTAM.enabled = false }
 
     let started = Date()
     let id = "masklab"
-    SkimTracker.logsLook = true
+    // The look cue is a feature print a frame (about 250 ms): logged for the trail's strip, not while timing EdgeTAM.
+    SkimTracker.logsLook = !SkimEdgeTAM.ready
     SkimTracker.shared.start(id: id, url: url, kind: kind, box: box, t0: t0, prompted: o.prompted)
-    var state = "run", why = "", got: [SkimFollow.Tracked] = []
+    var state = "run", why = "", note = "", got: [SkimFollow.Tracked] = []
     while true {
         guard let p = SkimTracker.shared.poll(id, from: Int.max) else { throw Usage(description: "the track went away") }
-        state = p["state"] as? String ?? "failed"; why = p["why"] as? String ?? ""
+        state = p["state"] as? String ?? "failed"; why = p["why"] as? String ?? ""; note = p["note"] as? String ?? note
         got = SkimTracker.shared.tracked(id) ?? []
         // Forward frames come first: once the last one asked for is in, the rest is not needed.
-        if o.start == 0 || o.frames != nil, let t = got.last?.t, t >= pts[last] - 1e-4 { break }
+        if !back, o.start == 0 || o.frames != nil, let t = got.last?.t, t >= pts[last] - 1e-4 { break }
         if state != "run" { break }
         Thread.sleep(forTimeInterval: 0.05)
     }
+    let engine = SkimTracker.shared.engine(id)
     SkimTracker.shared.end(id)
     let totalMs = Date().timeIntervalSince(started) * 1000
     guard state != "failed" else { throw Usage(description: "\(url.lastPathComponent): the track failed: \(why)") }
@@ -170,10 +191,10 @@ func main() throws {
         var lo = 0, hi = pts.count - 1
         while lo < hi { let m = (lo + hi) / 2; if pts[m] < f.t - 1e-4 { lo = m + 1 } else { hi = m } }
         let n = lo > 0 && abs(pts[lo - 1] - f.t) < abs(pts[lo] - f.t) ? lo - 1 : lo
-        if n >= o.start && n <= last { byFrame[n] = f }
+        if n >= firstOut && n <= last { byFrame[n] = f }
     }
     var counts = ["sure": 0, "shaky": 0, "lost": 0, "missing": 0], states: [String] = [], lost: [Int] = [], cues: [Any] = []
-    for n in o.start...last {
+    for n in firstOut...last {
         let f = byFrame[n]
         let s = f?.sure.rawValue ?? "missing"
         counts[s, default: 0] += 1; states.append(s)
@@ -184,24 +205,31 @@ func main() throws {
         try png(plane, to: out.appendingPathComponent(String(format: "%06d.png", n)))
     }
 
-    let frames = last - o.start + 1
+    let frames = last - firstOut + 1
     var len = 0
     sysctlbyname("hw.model", nil, &len, nil, 0)
     var model = [CChar](repeating: 0, count: max(1, len))
     sysctlbyname("hw.model", &model, &len, nil, 0)
     let machine = String(cString: model)
+    // The process's peak memory footprint (what Activity Monitor calls Memory, the GPU's share included).
+    var info = task_vm_info_data_t()
+    var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
+    let kr = withUnsafeMutablePointer(to: &info) { $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) } }
+    let peakMB = kr == KERN_SUCCESS ? Double(info.ledger_phys_footprint_peak) / 1_048_576 : 0
     let timing: [String: Any] = [
-        "tracker": "skim", "clip": url.deletingPathExtension().lastPathComponent, "start_frame": o.start, "frames": frames,
+        "engine": engine?.engine ?? "vision", "edgetam_frames": engine?.frames ?? 0, "edgetam_ms": engine?.ms ?? 0,
+        "edgetam_parts_ms": engine?.parts ?? [:], "edgetam_start": SkimEdgeTAM.boxStart ? "box" : "mask", "peak_footprint_mb": peakMB,
+        "tracker": "skim", "clip": url.deletingPathExtension().lastPathComponent, "start_frame": firstOut, "chosen_frame": o.start, "frames": frames,
         "total_ms": totalMs, "per_frame_ms": [Double](), "lost": lost, "proxy": [size.width, size.height],
         "source": [Int(natural.width), Int(natural.height)], "chosen": ["kind": kind.rawValue, "picked": pick != nil],
-        "sure": counts, "sure_frames": states, "cues_frames": cues, "refind": SkimFollow.refind,
+        "sure": counts, "sure_frames": states, "cues_frames": cues, "refind": SkimFollow.refind, "note": note, "max_stride": SkimFollow.maxStride,
         "device": ["model": machine, "os": ProcessInfo.processInfo.operatingSystemVersionString,
                    "cores": ProcessInfo.processInfo.activeProcessorCount,
                    "memory_gb": Double(ProcessInfo.processInfo.physicalMemory) / 1_073_741_824],
     ]
     try JSONSerialization.data(withJSONObject: timing, options: [.prettyPrinted, .sortedKeys]).write(to: out.appendingPathComponent("timing.json"))
-    print(String(format: "skim %@: %d frames, %.1f fps, sure %d / shaky %d / lost %d%@", url.deletingPathExtension().lastPathComponent,
-                 frames, Double(frames) / max(totalMs / 1000, 1e-6), counts["sure"]!, counts["shaky"]!, counts["lost"]! + counts["missing"]!,
+    print(String(format: "skim %@: %d frames, %.1f fps, %@, sure %d / shaky %d / lost %d%@", url.deletingPathExtension().lastPathComponent,
+                 frames, Double(frames) / max(totalMs / 1000, 1e-6), engine?.engine ?? "vision", counts["sure"]!, counts["shaky"]!, counts["lost"]! + counts["missing"]!,
                  pick == nil ? " (no shape under the prompt: started from the box as an object)" : ""))
 }
 

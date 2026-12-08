@@ -78,11 +78,11 @@ async function run(host) {
   await p.setInputFiles('input[type=file]', dir);
   for (let k = 0; k < 60; k++) { await p.waitForTimeout(500); if (await p.evaluate(() => { try { const a = JSON.parse(localStorage.getItem('lumina-skim:clock') || '[]')[0]; return !!(a && a.done != null); } catch (x) { return false; } })) break; }
   await p.evaluate(() => { const b = document.querySelector('[data-lumina="sort-now"]'); if (b) b.click(); }); await p.waitForTimeout(400);   // the minimal page stays on Import: Sort now
-  // mark through the page's own keys: two selected, one maybe, two cut
+  // mark through the page's own keys: three selected, two cut (there is no Maybe since 2026-12-07)
   const clipsTab = p.locator('[data-lumina="levels"] [role=tab]').nth(1); if (await clipsTab.count()) { await clipsTab.click(); await p.waitForTimeout(200); } else { await p.click('[data-gi="0"]'); await p.waitForTimeout(200); }
   { const pre = await p.evaluate(() => { const t = [...document.querySelectorAll('[data-lumina="steps"] [role=tab]')].find(e => e.innerText.trim() === 'Export'); return [t && getComputedStyle(t).color, !!document.querySelector('[data-lumina="dock-export"]')]; });
     ok(pre[0] !== 'rgb(255, 210, 122)' && pre[1], (host ? 'app' : 'browser') + ': before anything is selected, Export is not gold and the dock\u2019s Export\u2026 is greyed (the wireframe): ' + JSON.stringify(pre)); }
-  for (const k of ['k', 'ArrowRight', 'k', 'ArrowRight', 'm', 'ArrowRight', 'ArrowRight', 'c', 'ArrowRight', 'c']) { await p.keyboard.press(k); await p.waitForTimeout(80); }
+  for (const k of ['k', 'ArrowRight', 'k', 'ArrowRight', 'k', 'ArrowRight', 'ArrowRight', 'c', 'ArrowRight', 'c']) { await p.keyboard.press(k); await p.waitForTimeout(80); }
   if (host) {
     // while you are still in Skim, Export gets ready (LOCAL-CHANGES 267): a moment after the last mark the app is asked for its folders and the file is checked
     await p.waitForTimeout(2800); const pre = await p.evaluate(() => window.__calls.map(c => c[0]));
@@ -111,12 +111,14 @@ async function run(host) {
   if (!host) {
     // Files is never blank in a browser: the folder the shoot came from, each clip with its mark, and a way to open another
     const clipRows = await p.$$eval('[data-lumina="ws-row"][data-kind="clip"]', es => es.map(e => e.innerText.replace(/\s+/g, ' ').trim()));
-    ok(clipRows.length === 8 && clipRows.filter(t => /selected/.test(t)).length === 2 && clipRows.filter(t => /maybe/.test(t)).length === 1 && /this shoot/i.test(await text('[data-lumina="ws-tree"]')),
+    ok(clipRows.length === 8 && clipRows.filter(t => /selected/.test(t)).length === 3 && !clipRows.some(t => /maybe/.test(t)) && /this shoot/i.test(await text('[data-lumina="ws-tree"]')),
       'browser: Files lists the folder opened, every clip with its mark: ' + clipRows.slice(0, 3).join(' | '));
     ok(await p.$('[data-lumina="ws-conn-open"]') && !await p.$('[data-lumina="ws-find"]'), 'browser: Files offers Open another folder… and no search it could not run');
     const und = await p.$$eval('[data-lumina="ws-row"][data-kind="clip"]', es => es.filter(e => /undecided/.test(e.innerText)).map(e => e.getAttribute('data-path')));
     await p.click('[data-lumina="ws-row"][data-path="' + und[0] + '"]'); await p.keyboard.press('m'); await p.waitForTimeout(200);
-    ok(/maybe/.test(await text('[data-lumina="ws-row"][data-path="' + und[0] + '"]')) && /^4 clips to export/.test(await text('[data-lumina="ex-ready"]')), 'browser: M on a clip in Files marks it, and part 1 counts it: ' + await text('[data-lumina="ex-ready"]'));
+    ok(/undecided/.test(await text('[data-lumina="ws-row"][data-path="' + und[0] + '"]')), 'browser: M does nothing any more');
+    await p.keyboard.press('k'); await p.waitForTimeout(200);
+    ok(/selected/.test(await text('[data-lumina="ws-row"][data-path="' + und[0] + '"]')) && /^4 clips to export/.test(await text('[data-lumina="ex-ready"]')), 'browser: K on a clip in Files marks it, and part 1 counts it: ' + await text('[data-lumina="ex-ready"]'));
     await p.keyboard.press('Meta+z'); await p.waitForTimeout(200);
     if (shots) { await p.evaluate(() => document.querySelector('[data-lumina="ex-part-files"]').scrollIntoView()); await p.screenshot({path:path.join(shots, 'browser-files.png')}); await p.evaluate(() => { document.querySelector('[data-screen-label="Export"]').scrollTop = 0; }); }
     ok(/Your browser’s download folder/.test(await text('[data-lumina="export-dest"]')), 'browser: Save to names the download folder');
@@ -135,7 +137,7 @@ async function run(host) {
     ok(/Asks each time/.test(await text('[data-lumina="export-dest"]')), 'app: Save to starts on asking each time');
     await p.click('[data-lumina="dest-choose"]'); await p.waitForTimeout(300);
     ok(/~\/Movies\/Exports/.test(await text('[data-lumina="export-dest"]')) && await p.$('[data-lumina="dest-ask"]'), 'app: a folder chosen shows, with Ask each time');
-    ok(await p.$('[data-lumina="ex-scope-maybes"][aria-checked="true"]') && !await p.$('[data-lumina="export-summary"]') && !await p.$('[data-lumina="ex-scenes"]'), 'app: quick export: clips as three choices, no summary, no Final Cut options');
+    ok(await p.$('[data-lumina="ex-scope-sel"][aria-checked="true"]') && !await p.$('[data-lumina="ex-scope-maybes"]') && !await p.$('[data-lumina="export-summary"]') && !await p.$('[data-lumina="ex-scenes"]'), 'app: quick export: clips as two choices, no summary, no Final Cut options');
     for (const id of ['ex-openfc', 'ex-trash', 'ex-mem']) await p.click('[data-lumina="' + id + '"]'), await p.waitForTimeout(150);
     await p.waitForTimeout(600);
     ok((await text('[data-lumina="sum-verify"]')).includes('missing on disk: ' + await p.evaluate(() => window.__miss)), 'app: the background check flags the missing clip file before saving: ' + await text('[data-lumina="sum-verify"]'));
@@ -173,7 +175,7 @@ async function run(host) {
     await p.click('[data-lumina="ws-row"][data-path="/Users/sam/Desktop/dump"]'); await p.waitForTimeout(300);
     const clipRows = async () => p.$$eval('[data-lumina="ws-row"][data-kind="clip"]', es => es.map(e => e.innerText.replace(/\s+/g, ' ').trim()));
     let cr = await clipRows();
-    ok(cr.length === 8 && cr.filter(r => /selected/.test(r)).length === 2 && cr.filter(r => /cut/.test(r)).length === 2 && cr.filter(r => /maybe/.test(r)).length === 1, 'app: unfurling the shoot folder lists each clip with its mark: ' + cr.join(' | '));
+    ok(cr.length === 8 && cr.filter(r => /selected/.test(r)).length === 3 && cr.filter(r => /trash/.test(r)).length === 2 && !cr.some(r => /maybe/.test(r)), 'app: unfurling the shoot folder lists each clip with its mark: ' + cr.join(' | '));
     const box = async (a, b) => { const r1 = await p.locator('[data-lumina="ws-row"][data-path$="' + a + '"]').boundingBox(), r2 = await p.locator('[data-lumina="ws-row"][data-path$="' + b + '"]').boundingBox();
       await p.mouse.move(r1.x + r1.width - 30, r1.y + 4); await p.mouse.down(); await p.mouse.move(r1.x + r1.width - 40, r1.y + 20, {steps:4}); await p.mouse.move(r2.x + r2.width - 40, r2.y + r2.height - 4, {steps:6}); await p.mouse.up(); await p.waitForTimeout(150); };
     const marksOf = async names => p.evaluate(ns => ns.map(n => document.querySelector('[data-lumina="ws-row"][data-path$="/' + n + '"]').innerText.replace(/\s+/g, ' ')), names);
@@ -181,18 +183,18 @@ async function run(host) {
     await box(undec[0], undec[undec.length - 1]);
     const picked = await p.$$eval('[data-lumina="ws-row"][aria-selected="true"]', es => es.length);
     ok(picked >= 2 && /clips/.test(await text('[data-lumina="ws-bar"]')), 'app: a drag over the rows selects them: ' + picked + ' · ' + await text('[data-lumina="ws-bar"]'));
-    await p.keyboard.press('m'); await p.waitForTimeout(200);
-    ok((await marksOf([undec[0]]))[0].includes('maybe'), 'app: M marks the selected clips maybe');
+    await p.keyboard.press('k'); await p.waitForTimeout(200);
+    ok((await marksOf([undec[0]]))[0].includes('selected'), 'app: K marks the selected clips');
     await p.keyboard.press('Meta+z'); await p.waitForTimeout(200);
     ok((await marksOf([undec[0]]))[0].includes('undecided'), 'app: ⌘Z takes it back');
     await p.click('[data-lumina="ws-row"][data-path$="/' + undec[0] + '"]'); await p.waitForTimeout(150);
     // the files and folders sit under the shortcuts: bring them up so the row and the bucket are both on screen for the drag
     await p.evaluate(() => document.querySelector('[data-lumina="workshop"]').scrollIntoView({block:'start'})); await p.waitForTimeout(100);
     await p.dragAndDrop('[data-lumina="ws-row"][data-path$="/' + undec[0] + '"]', '[data-lumina="ws-bucket-keep"]'); await p.waitForTimeout(250);
-    ok((await marksOf([undec[0]]))[0].includes('selected') && /^Selected\s*3/.test((await text('[data-lumina="ws-bucket-keep"]')).trim()), 'app: a clip dropped on the Selected bucket is selected: ' + (await text('[data-lumina="ws-bucket-keep"]')).replace(/\s+/g, ' '));
+    ok((await marksOf([undec[0]]))[0].includes('selected') && /^Selected\s*4/.test((await text('[data-lumina="ws-bucket-keep"]')).trim()), 'app: a clip dropped on the Selected bucket is selected: ' + (await text('[data-lumina="ws-bucket-keep"]')).replace(/\s+/g, ' '));
     await p.keyboard.press('Meta+z'); await p.waitForTimeout(200);
     await p.click('[data-lumina="ws-bucket-cut"]'); await p.waitForTimeout(200);
-    cr = await clipRows(); ok(cr.length === 2 && cr.every(r => /cut/.test(r)), 'app: clicking the Cut bucket lists only the cut clips: ' + cr.join(' | '));
+    cr = await clipRows(); ok(cr.length === 2 && cr.every(r => /trash/.test(r)), 'app: clicking the Trash bucket lists only the clips on the pile: ' + cr.join(' | '));
     await p.click('[data-lumina="ws-bucket-cut"]'); await p.waitForTimeout(150);
     // one size, large: no S / M / L, every clip row 52 px with its picture; the rail beside the list is the list to scale
     const rowH = await p.$$eval('[data-lumina="ws-row"][data-kind="clip"]', es => es.map(e => Math.round(e.getBoundingClientRect().height)));
@@ -249,12 +251,12 @@ async function run(host) {
     await p.click('[data-lumina="ws-row"][data-path="' + dumpP + '"]'); await p.waitForTimeout(150);
     if (await p.$eval('[data-lumina="ws-row"][data-path="' + dumpP + '"]', e => e.getAttribute('aria-expanded')) !== 'true') { await p.click('[data-lumina="ws-row"][data-path="' + dumpP + '"]'); await p.waitForTimeout(150); }
     await p.click('[data-lumina="ws-sort"]'); await p.waitForTimeout(300);
-    ok(/^3 moves waiting/.test(await text('[data-lumina="ws-plan-say"]')) && /new/.test(await text('[data-lumina="ws-row"][data-path="' + dumpP + '/Selected"]')) && await p.$('[data-lumina="ws-row"][data-path="' + dumpP + '/Maybe"]')
+    ok(/^3 moves waiting/.test(await text('[data-lumina="ws-plan-say"]')) && /new/.test(await text('[data-lumina="ws-row"][data-path="' + dumpP + '/Selected"]')) && !await p.$('[data-lumina="ws-row"][data-path="' + dumpP + '/Maybe"]')
       && await p.$('[data-lumina="ws-row"][data-path="' + dumpP + '/Selected/' + sel1 + '"]') && !await p.$('[data-lumina="ws-row"][data-path="' + made + '/' + sel1 + '"]'),
-      'app: Sort by mark plans Selected and Maybe folders, shown as new, with the clips inside; the earlier move is replaced: ' + await text('[data-lumina="ws-plan-say"]'));
+      'app: Sort by mark plans a Selected folder, shown as new, with the clips inside; the earlier move is replaced: ' + await text('[data-lumina="ws-plan-say"]'));
     await p.click('[data-lumina="ws-plan-review"]'); await p.waitForTimeout(150);
     const lst = await text('[data-lumina="ws-plan-list"]');
-    ok((lst.match(/→/g) || []).length === 3 && /dump → .*dump\/Maybe/.test(lst), 'app: Review lists every move, old folder → new: ' + lst.replace(/\n/g, ' | '));
+    ok((lst.match(/→/g) || []).length === 3 && /dump → .*dump\/Selected/.test(lst), 'app: Review lists every move, old folder → new: ' + lst.replace(/\n/g, ' | '));
     await p.click('[data-lumina="ws-plan-x-2"]'); await p.waitForTimeout(150);
     ok(/^2 moves waiting/.test(await text('[data-lumina="ws-plan-say"]')), 'app: × leaves one clip where it is');
     if (shots) await p.screenshot({path:path.join(shots, 'app-arrange-draft.png'), fullPage:false});
@@ -284,15 +286,15 @@ async function run(host) {
     await p.click('[data-lumina="ws-run-undo-0"]'); await p.waitForTimeout(500);
     ok(/^Put back 2 clips/.test(await text('[data-lumina="ws-plan-say"]')) && /put back/.test(await text('[data-lumina="ws-plan-list"]')) && !await p.$('[data-lumina="ws-run-undo-0"]')
       && await p.$('[data-lumina="ws-row"][data-path="' + dumpP + '/' + sel1 + '"]'), 'app: Undo puts the run back, and the list says so: ' + await text('[data-lumina="ws-plan-say"]') + ' | ' + await text('[data-lumina="ws-plan-list"]') + ' | ' + (await rowsT()).join(' | '));
-    // Read back: the file as Final Cut might return it, the two favorites rejected; the clip Arrange moved and put
+    // Read back: the file as Final Cut might return it, the three favorites rejected; the clip Arrange moved and put
     // back is found by its name
     const fb = path.join(T, 'from Final Cut.fcpxml'); fs.writeFileSync(fb, savedF[2].replace(/value="favorite"/g, 'value="reject"'));
     await p.setInputFiles('[data-lumina="ws-back"] input[type=file]', fb); await p.waitForTimeout(400);
     const bs = await text('[data-lumina="ws-back-say"]'), bl = await text('[data-lumina="ws-back-list"]');
-    ok(/from Final Cut\.fcpxml: \d+ clips of this shoot\. 2 marks differ/.test(bs) && (bl.match(/selected\s*→\s*cut/g) || []).length === 2, 'app: Read back lists the marks the file changes, before anything changes: ' + bs + ' | ' + bl.replace(/\n/g, ' '));
+    ok(/from Final Cut\.fcpxml: \d+ clips of this shoot\. 3 marks differ/.test(bs) && (bl.match(/selected\s*→\s*trash/g) || []).length === 3, 'app: Read back lists the marks the file changes, before anything changes: ' + bs + ' | ' + bl.replace(/\n/g, ' '));
     ok((await marksOf([sel1]))[0].includes('selected'), 'app: reading changes no mark');
     await p.click('[data-lumina="ws-back-use"]'); await p.waitForTimeout(300);
-    ok((await marksOf([sel1]))[0].includes('cut') && /^Used 2 marks/.test(await text('[data-lumina="ws-back-say"]')), 'app: Use these marks sets them: ' + await text('[data-lumina="ws-back-say"]'));
+    ok((await marksOf([sel1]))[0].includes('trash') && /^Used 3 marks/.test(await text('[data-lumina="ws-back-say"]')), 'app: Use these marks sets them: ' + await text('[data-lumina="ws-back-say"]'));
     await p.keyboard.press('Meta+z'); await p.waitForTimeout(300);
     ok((await marksOf([sel1]))[0].includes('selected'), 'app: ⌘Z takes them back');
     await p.setInputFiles('[data-lumina="ws-back"] input[type=file]', {name:'notes.xml', mimeType:'text/xml', buffer:Buffer.from('<notes/>')}); await p.waitForTimeout(300);

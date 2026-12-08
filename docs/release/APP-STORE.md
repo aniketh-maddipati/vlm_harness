@@ -68,6 +68,29 @@ ASC_KEY_ID=<KEYID> ASC_ISSUER_ID=<ISSUER> bash Scripts/release.sh store --strict
 ```
 
 Validates with App Store Connect, asks, uploads. The build appears under TestFlight after processing.
+
+### TestFlight from hot/dev (owner 2026-12-03: "TestFlight + link", source hot/dev, standing yes)
+
+```bash
+bash Scripts/release.sh testflight --validate        # origin/hot/dev: clean worktree, build, strict preflight, validate
+bash Scripts/release.sh testflight <sha> --yes       # … upload without asking, then poll processing
+```
+
+A new build of 1.0.0 (build = commit count) from a hot/dev commit, built by that commit's own `release.sh store`
+in `~/Library/Caches/com.lumina.dev/testflight/src`, `PREFLIGHT_ALLOW=D2` strict. `--yes` is the owner's standing
+yes and holds only when live-loop's tour passed on that commit (`~/LuminaEvidence/live-loop/<sha8>/tour.json`).
+Without `--yes` or `--validate` it asks before the upload. After the upload `Scripts/asc.py wait` polls App Store
+Connect read-only. Ends in one line: `TESTFLIGHT sha=… build=… processing=… link=…`. Evidence (xcarchive with
+dSYMs, logs, `timings.tsv`) in `~/LuminaEvidence/release/testflight/<build>/`. The ids come from
+`~/.appstoreconnect/lumina.env` (`ASC_KEY_ID`, `ASC_ISSUER_ID`; not secret, outside the repo); the .p8 stays where it is.
+
+```bash
+python3 Scripts/asc.py status        # read-only: 1.0.0's builds, beta review, groups, public link, tester counts
+```
+
+Measured 2026-12-03 (hot/dev 889a4b75, build 2113): build + export + strict preflight 105 s, validate 12 s. Every
+API call and altool answered `FORBIDDEN.REQUIRED_AGREEMENTS_MISSING_OR_EXPIRED` until the account holder accepts
+the pending agreement (App Store Connect ▸ Business).
 Then: TestFlight internal group → fresh-machine pass → external group (first external build is
 reviewed) → submit for review.
 
@@ -80,7 +103,7 @@ refuses a tree with uncommitted changes.
 | Field | Draft / note |
 |---|---|
 | Category | Photography (set in the build) |
-| Subtitle | "Cull a Sony shoot, keys first" (30 characters max) |
+| Subtitle | "Sort a Sony shoot, keys first" (30 characters max) |
 | Privacy label | Data Not Collected. True for both UIs: no analytics, no account, no network use |
 | Price, territories | Free; all countries (D4) |
 | Drafts | `docs/release/listing/` (description, keywords, review notes, privacy and support pages) |

@@ -12,7 +12,7 @@ const src = fs.readFileSync(PAGE, 'utf8');
 const stat = (name, head) => new Function('return function ' + extractMethod(src, name, head).replace(/^static /, ''))();
 const storeLine = stat('storeLine', 'static storeLine(parts, fmtB) {');
 const dumpSay = stat('dumpSay', 'static dumpSay(kind, bytes, n, fmtB) {');
-const farFrames = stat('farFrames', 'static farFrames(clips, at, cover) {');
+const farFrames = stat('farFrames', 'static farFrames(clips, at, cover, skip, near) {');
 const evictOrder = stat('evictOrder', 'static evictOrder(shoots, cur, bytes, cap) {');
 const recBytes = stat('recBytes', 'static recBytes(r) {');
 const coverKey = stat('coverKey', 'static coverKey(name, t, bytes) {');
@@ -22,6 +22,10 @@ const driveSay = stat('driveSay', 'static driveSay(dr, fmtB) {');
 const fmtB = new Function('return function ' + extractMethod(src, 'fmtB', 'fmtB(b) {'))();
 const template = src.slice(0, src.indexOf('class Component'));
 const MB = 1048576;
+// the session sheet's order (LOCAL-CHANGES 327): these two name Component, so they get a stand-in for it
+const tierOf = stat('tierOf', 'static tierOf(c, at, marks, near) {');
+const heldBy = new Function('Component', 'return function ' + extractMethod(src, 'heldBy', 'static heldBy(clips, at, marks) {').replace(/^static /, ''))({TIERS:['cut', 'open', 'keep', 'near', 'cur'], tierOf});
+const sesSay = stat('sesSay', 'static sesSay(h, running) {');
 
 // n clips in capture order, each with eight frames made in this tab at 30 KB apiece
 const shoot = (n, per = 8) => Array.from({length:n}, (_, i) => ({id:'c' + i, _i:i,
@@ -74,7 +78,7 @@ test('only frames made in this tab are dropped, and marks are not part of it', (
   const marks = {c0:'cut', c1:'keep'}, before = JSON.stringify(marks), p = farFrames(C, 39, 3);
   assert.ok(!p.frames.some(([c]) => c === C[0]));
   assert.equal(JSON.stringify(marks), before);
-  assert.ok(!/marks|setMarks/.test(extractMethod(src, 'farFrames', 'static farFrames(clips, at, cover) {')));
+  assert.ok(!/marks|setMarks/.test(extractMethod(src, 'farFrames', 'static farFrames(clips, at, cover, skip, near) {')));
   const drop = src.slice(src.indexOf('  dropFar = '), src.indexOf('  // Saved covers, the page\'s side.'));
   assert.ok(drop.length > 0 && !/marks/.test(drop.replace('Previews and marks stay', '')));
 });
@@ -172,4 +176,50 @@ test('cut clips move only after the Final Cut file is saved, and only with two c
   assert.match(src, /this\.persist\(this\.sentKey\(\), new Date\(\)\.toISOString\(\)\);/);   // noted when the .fcpxml is saved
   assert.match(src, /'Only cut clips move, never maybe\./);
   assert.match(src, /fillNeed\(c\) \{ return c\.facts && c\.facts\.state === 'ready' && \(c\._file \|\| c\._mock\) && !c\.trashed/);
+});
+
+test('frames are let go cut first, selected last, the clips around you after those, the clip on screen never', () => {
+  const marks = {c0:'cut', c1:'keep', c2:'maybe'}, c = i => ({id:'c' + i, _i:i});
+  assert.deepEqual([c(0), c(2), c(3), c(1)].map(x => tierOf(x, 50, marks)), [0, 1, 1, 2]);
+  assert.equal(tierOf(c(40), 50, marks), 3); assert.equal(tierOf(c(62), 50, marks), 3); assert.equal(tierOf(c(63), 50, marks), 1);
+  assert.equal(tierOf(c(50), 50, marks), 4);
+  assert.equal(tierOf({id:'c1', _i:38}, 50, marks), 3);                        // a selected clip near you counts as near
+  assert.equal(tierOf(c(49), 50, marks, 0), 1);                                // memory short: only the clip on screen is near
+  assert.match(src, /static TIERS = \['cut', 'open', 'keep', 'near', 'cur'\];/);
+  assert.match(src, /\.sort\(\(a, b\) => Component\.tierOf\(a, at, M\) - Component\.tierOf\(b, at, M\) \|\| /);   // the budget follows the same order
+});
+
+test('Free frames leaves selected clips alone; memory short takes all but the clip on screen', () => {
+  const C = shoot(100), marks = {c0:'keep', c1:'keep', c99:'cut'}, keep = c => marks[c.id] === 'keep';
+  const free = farFrames(C, 50, 3, keep);
+  assert.equal(free.n, 75 - 2); assert.ok(!free.frames.some(([c]) => keep(c)));
+  const short = farFrames(C, 50, 3, null, 0);
+  assert.equal(short.n, 99); assert.ok(!short.frames.some(([c]) => c._i === 50)); assert.ok(short.frames.some(([c]) => c.id === 'c0'));
+  assert.match(src, /freePlan\(\) \{ return this\.farPlan\(null, c => this\.state\.marks\[c\.id\] === 'keep'\); \}/);
+  assert.match(src, /dropFar = \(\) => this\.dropPlan\(this\.freePlan\(\)\);/);
+  assert.match(src, /shed\(pr\) \{ if \(!pr \|\| !this\.d\) \{ this\.shedSum = null; return; \} const p = pr >= 2 \? this\.farPlan\(null, null, 0\) : this\.freePlan\(\);/);
+  assert.match(src, /this\.health = h; this\.shed\(this\.effHealth\(\)\.pressure\);/);          // every health tick while pressure lasts
+});
+
+test('what is held, per tier, and what is already down to a preview', () => {
+  const C = shoot(60), marks = {c0:'cut', c1:'keep', c2:'keep'};
+  C[1].frames = C[1].frames.map((u, i) => i === 3 ? u : null); C[1].thin = true;
+  const T = heldBy(C, 30, marks);
+  assert.deepEqual(T.map(t => t.n), [1, 60 - 25 - 3, 1, 24, 1]);
+  assert.equal(T[2].thin, 1); assert.equal(T[0].b, 8 * 30000); assert.equal(T[4].b, 8 * 30000);
+});
+
+test('the session chip speaks only when the Mac strains, memory first', () => {
+  assert.equal(sesSay({level:0, pressure:0}, true), '');
+  assert.equal(sesSay({level:3, reason:'set by you'}, true), '');               // his own Pause is not strain
+  assert.equal(sesSay({level:1, reason:'Mac is warm'}, true), 'Mac is warm · reading eased');
+  assert.equal(sesSay({level:3, reason:'Mac is hot'}, false), 'Mac is hot');
+  assert.equal(sesSay({level:2, pressure:1, reason:'Mac is hot'}, true), 'Memory is tight · far clips show a preview');
+  assert.equal(sesSay({level:3, pressure:2}, true), 'Memory is short · only this clip keeps its frames');
+  const bar = template.indexOf('data-lumina="skim-bar"'), chip = template.indexOf('data-lumina="session"'), prog = template.indexOf('data-lumina="progress"'), held = template.indexOf('data-lumina="session-held"');
+  assert.ok(bar > 0 && bar < chip && chip < prog && prog < held);               // the chip in the bar, the sheet in Clips added
+  assert.match(template, /data-lumina="session-live" role="status" aria-live="polite"/);
+  assert.match(template, /role="meter" aria-label="\{\{ sm\.k \}\}" aria-valuemin="0" aria-valuemax="\{\{ sm\.max \}\}" aria-valuenow="\{\{ sm\.now \}\}" aria-valuetext="\{\{ sm\.v \}\}"/);
+  assert.match(template, /data-lumina="session-said" role="status" aria-live="polite"/);
+  assert.match(src, /vals\.cancelAsk \|\| vals\.sesOn \? 'true' : 'false'/);     // the minimal page shows the bar while it speaks
 });

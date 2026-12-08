@@ -138,7 +138,7 @@
   },
   {
    "do": "js",
-   "src": "const l = __probe.logic(); if (l.state.armed === 'save') window.luminaCommand('save'); return true",
+   "src": "const l = __probe.logic(); if (l.state.armed === 'save' && l.saveGuard()) l.runExport(); return true",
    "why": "v8's Save guard: rows not looked at arm ⌘⏎ once; the second ⌘⏎ saves"
   },
   {

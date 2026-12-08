@@ -81,7 +81,7 @@ test('the window, laySecAt and ↑ ↓ agree with the whole layout', () => {
 });
 
 test('the page lays the time canvas out flowed, each shared run with its own mark and rod', () => {
-  assert.match(src, /const t = \{\.\.\.g, hh:Component\.TI_GAP, flow:true\};/, 'cvGeo asks for flow');
+  assert.match(src, /t = \{\.\.\.g, hh:tv \? Component\.TV_HH : Component\.TI_GAP, flow:!tv\};/, 'cvGeo asks for flow in time order (a view lays its sections out in rows)');
   assert.match(src, /data-lumina="time-mark"[^>]*left:\{\{ h\.x \}\}px/, 'a mark sits beside its own run');
   assert.match(src, /<sc-for list="\{\{ fr \}\}"[^>]*><div data-lumina="time-rod-run"/, 'a short rod beside a shared run');
 });

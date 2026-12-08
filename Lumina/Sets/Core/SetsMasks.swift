@@ -239,6 +239,13 @@ nonisolated final class SetsMasks: @unchecked Sendable {
         return p
     }
 
+    /// `luminance` of the part of the picture inside `c` only.
+    static func luminance(_ image: CGImage, in c: SkimLayers.Crop) -> LookMasks.Plane? {
+        guard c.x >= 0, c.y >= 0, c.w > 0, c.h > 0, c.x + c.w <= image.width, c.y + c.h <= image.height,
+              let part = image.cropping(to: CGRect(x: c.x, y: c.y, width: c.w, height: c.h)) else { return nil }
+        return luminance(part)
+    }
+
     /// The picture's colour as three planes, 0 … 1, sRGB encoded, at its own size: what
     /// `LookMasks.sky` reads.
     static func rgb(_ image: CGImage) -> (red: LookMasks.Plane, green: LookMasks.Plane, blue: LookMasks.Plane)? {

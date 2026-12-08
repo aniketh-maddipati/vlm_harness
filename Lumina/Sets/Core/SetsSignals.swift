@@ -135,6 +135,31 @@ nonisolated final class SetsSignals: @unchecked Sendable {
         }
     }
 
+    /// The numbers inside one box of a photo (a thing the ask line named, where a vision model
+    /// found it; `lumina.locate`): `LookSignals.measure` inside the box, where the box sits in
+    /// the frame (`edges`, `cut`) and, when the box has white in it and the file is a RAW the
+    /// sensor read covers, its white split as the frame's is. Measured on the same queue as the
+    /// photo's signals, one at a time; nil when the preview can't be read.
+    func inside(_ p: SetsIngest.Preview, box: LookMasks.Box) async -> [String: Any]? {
+        await withCheckedContinuation { (c: CheckedContinuation<[String: Any]?, Never>) in
+            queue.addOperation { [weak self] in
+                guard let self, !self.ingest.isGone(p.rel), let jpeg = try? self.ingest.preview(p), let image = Self.image(jpeg: jpeg),
+                      let rgb = SetsMasks.rgb(image), let field = LookSignals.field(red: rgb.red, green: rgb.green, blue: rgb.blue) else { return c.resume(returning: nil) }
+                let plane = LookSignals.plane(box, width: field.width, height: field.height)
+                guard var m = LookSignals.measure(field, inside: plane) else { return c.resume(returning: nil) }
+                #if DEBUG || LUMINA_TOOLS
+                if m.high >= LookSignals.sensorFrom, let head = try? self.ingest.head(p.rel), let header = LookSensor.header(head),
+                   let sites = try? self.ingest.bytes(p.rel, offset: header.offset, length: header.length), let clip = LookSensor.clip(sites, header) {
+                    m.blown = LookSignals.blown(field, inside: plane, sensor: clip, orientation: p.orientation)
+                }
+                #endif
+                var d = m.dictionary
+                if let pl = LookSignals.placement(plane) { d.merge(pl.dictionary) { a, _ in a } }
+                c.resume(returning: d)
+            }
+        }
+    }
+
     private func store(_ p: SetsIngest.Preview, _ s: LookSignals.Signals) {
         if found.updateValue(s, forKey: p) == nil { order.append(p) }
         while order.count > capacity { found.removeValue(forKey: order.removeFirst()) }
@@ -143,11 +168,22 @@ nonisolated final class SetsSignals: @unchecked Sendable {
     private func measure(_ p: SetsIngest.Preview, masks: [LookMasks.Found]) -> LookSignals.Signals? {
         guard !ingest.isGone(p.rel), let jpeg = try? ingest.preview(p), let image = Self.image(jpeg: jpeg) else { return nil }
         // The preview handed over is already upright, so the sensor's map is turned to meet it.
-        return Self.signals(image, masks: masks, orientation: p.orientation) { [ingest] in
+        // The RAW's photosites (about 24 MB, `SetsIngest.bytes`, labelled `sensorReads`) tell a clipped highlight from a
+        // recoverable one. Debug and the probe only: a Release cull reads previews alone (graduated 2026-12-03), so blown
+        // there is the preview's own measure.
+        #if DEBUG || LUMINA_TOOLS
+        let sensor: (() -> LookSensor.Clip?)? = { [ingest] in
             guard let head = try? ingest.head(p.rel), let header = LookSensor.header(head),
                   let sites = try? ingest.bytes(p.rel, offset: header.offset, length: header.length) else { return nil }
             return LookSensor.clip(sites, header)
         }
+        #else
+        let sensor: (() -> LookSensor.Clip?)? = nil
+        #endif
+        var s = Self.signals(image, masks: masks, orientation: p.orientation, sensor: sensor)
+        // The ISO, for how clean a lift would be: from the head the reader already holds.
+        s?.iso = (try? ingest.head(p.rel)).flatMap(LookSignals.iso(head:))
+        return s
     }
 
     /// An upright JPEG as a picture at most `pixels` on the long edge.

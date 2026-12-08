@@ -37,7 +37,11 @@ pass passes over it (its `idxOf` answers `[]`); the fill reads its other frames 
 ## Must hold
 - No dump blocks keys, scrubbing or marking; no main-thread task over 100 ms.
 - The clip on screen and its neighbours (the 24 around it) are never dumped by any button.
-- Automatic only for item 1 (`enforce()` at the limit). Everything else waits for a click.
+- Automatic only for item 1: `enforce()` at the limit, and `shed()` while the Mac reports memory pressure (LOCAL-CHANGES 327).
+  Everything else waits for a click.
+- Frames are let go in one order everywhere (`Component.TIERS`): cut far from here, undecided, selected, the clips around
+  you, the clip on screen never. No button takes a selected clip's frames; only memory reported short does, and then
+  the clips around you too.
 - Every button says what it gives back before the click; the line updates after.
 - Never on a card (camera card, read-only volume, anything under `PRIVATE/M4ROOT`), refused in plain words.
   Never delete; the system Trash only; never empty it.

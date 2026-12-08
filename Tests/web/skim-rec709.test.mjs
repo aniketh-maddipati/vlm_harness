@@ -23,7 +23,7 @@ function method(name){
   throw new Error('unbalanced braces in ' + name);
 }
 
-const names = ['prof', 'needsPv', 'pvFlt', 'pvOn', 'shFlt', 'evOf', 'pvVia', 'pvDisabled', 'gammaName', 'vidShow', 'vidHas'];
+const names = ['prof', 'needsPv', 'pvFlt', 'pvOn', 'shFlt', 'shUrl', 'evQuick', 'evOf', 'pvVia', 'pvDisabled', 'gammaName', 'vidShow', 'vidHas'];
 // evOf reads the clip's look Exposure (LOCAL-CHANGES 322): no look here, so 0 and the plain filter
 const Skim = new Function('Component', 'return class {\n' + names.map(method).join('\n') + '\n}')({ lkGet:(L, p) => L && typeof L[p] === 'number' ? L[p] : 0 });
 const page = (pv, clips = []) => Object.assign(new Skim(), { state:{pv}, d:{clips}, lookOf:() => null });
@@ -89,8 +89,8 @@ test('the Viewer\'s canvas and video take the clip\'s filter, and are wired up',
   assert.match(cv[0], /filter:\{\{ it\.vflt \}\}/);
   assert.match(cv[0], /transform:\{\{ it\.zt \}\}/);
   assert.match(src, /<video ref="\{\{ vidRef \}\}"[^>]*filter:\{\{ it\.vflt \}\}/);
-  // the clip's own filter, whether or not a still of it has been made yet
-  assert.match(src, /vflt:this\.shFlt\(cc\),/);
+  // the clip's own filter, whether or not a still of it has been made yet (brightness() while Exposure is dragged); none while the look canvas over them is the picture
+  assert.match(src, /vflt:isC && this\.gdOn === cc\.id \? 'none' : this\.shFlt\(cc, true\),/);
   assert.match(src, /pvCvRef:this\.pvCvRef/);
   assert.match(src, /this\.syncVid\(\); this\.paintVid\(\);/);
 });
@@ -221,8 +221,8 @@ test('colour check: reached from the developer panel and from luminaSkimDebug(\'
 });
 
 test('exposure is noted from a full stop either way, not from 0.7', () => {
-  const C = new Function('return class {\n' + extractMethod(src, 'chips', 'chips(c) {') + '\n' + extractMethod(src, 'prof', 'prof(c) {') + '\n}')();
-  const p = Object.assign(new C(), { d:{shoot:{rate:24}}, state:{dis:{}}, pct:v => v + '%' });
+  const C = new Function('Component', 'return class {\n' + extractMethod(src, 'chips', 'chips(c) {') + '\n' + extractMethod(src, 'prof', 'prof(c) {') + '\n}')({accidental:() => null, usableCut:() => null});
+  const p = Object.assign(new C(), { d:{shoot:{rate:24}}, state:{dis:{}}, pct:v => v + '%', takesNow:() => ({groups:[], by:{}}) });
   const keys = ev => p.chips({ id:'a', fps:24, profile:{gamma:'S-Log3', primaries:'S-Gamut3.Cine', source:'sidecar'}, facts:{state:'ready', ev, clip:0, crush:0, sharp:1, motion:null, bump:null} }).list.map(k => k.key);
   for (const ev of [0, 0.5, 0.7, 0.8, 0.9, -0.7, -0.9]) assert.ok(!keys(ev).includes('ev'), ev + ' stops is not noted');
   for (const ev of [1, 1.4, 2.3, -1, -2.3, -3.7]) assert.ok(keys(ev).includes('ev'), ev + ' stops is noted');
@@ -353,7 +353,10 @@ test('a profile from metadata, or one set by hand, is never changed by a picture
   assert.equal(m.profile.gamma, 'none'); assert.equal(y.profile.gamma, 'HLG');
 });
 
-test('the Viewer does not call a clip steady: shake is not measured, so the motion row says — until it is', () => {
-  assert.doesNotMatch(src, /'steady'/);
-  assert.match(src, /facts\.push\(\{k:'motion', v:\(f\.motion \|\| '—'\)/);
+test('the Viewer does not call a clip steady before the Mac has measured it: the motion row says — (a browser) or being measured (the app)', () => {
+  assert.match(src, /facts\.push\(\{k:'motion', v:Component\.shakeSay\(f, !!this\.shakeApi\(\)\)/);
+  const shakeSay = new Function('return ' + extractMethod(src, 'shakeSay', 'static shakeSay(f, measuring) {').replace(/^static /, 'function '))();
+  assert.equal(shakeSay({state:'ready', sharp:0.5}, false), '—');
+  assert.equal(shakeSay({state:'ready', sharp:0.5}, true), 'being measured');
+  assert.match(shakeSay({state:'ready', motion:null, shake:{clip:0.1, worst:0.1, pan:3}}, true), /^steady · 0\.10 %/);
 });

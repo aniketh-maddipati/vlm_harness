@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Runs a test command so that it ends, and stops every test on this Mac.
 
-  test_guard.py run --name NAME --limit SECONDS [--screen] [--quiet] [--sweep-under DIR]… [--remove-temp GLOB]… -- COMMAND…
+  test_guard.py run --name NAME --limit SECONDS [--screen] [--suites] [--quiet] [--sweep-under DIR]… [--remove-temp GLOB]… -- COMMAND…
       COMMAND runs in its own process group with a wall-clock limit. At the limit, on Ctrl-C, on
       SIGTERM / SIGHUP and when COMMAND ends, the whole group is stopped (TERM, then KILL), every
       process started from a file under a --sweep-under DIR is stopped, every disk image whose
@@ -219,7 +219,7 @@ def cmd_run(argv):
     if "--" not in argv:
         sys.exit(__doc__)
     opts, command = argv[:argv.index("--")], argv[argv.index("--") + 1:]
-    name, limit, screen, roots, quiet, temps = "test", 300.0, False, [], False, []
+    name, limit, screen, roots, quiet, temps, suites = "test", 300.0, False, [], False, [], False
     i = 0
     while i < len(opts):
         o = opts[i]
@@ -228,6 +228,7 @@ def cmd_run(argv):
         elif o == "--sweep-under": roots.append(opts[i + 1]); i += 1
         elif o == "--remove-temp" and "/" not in opts[i + 1]: temps.append(opts[i + 1]); i += 1
         elif o == "--screen": screen = True
+        elif o == "--suites": suites = True
         elif o == "--quiet": quiet = True
         else: sys.exit(f"test_guard: unknown option {o}")
         i += 1
@@ -238,6 +239,17 @@ def cmd_run(argv):
         say(f"REFUSED  tests are switched off on this Mac ({OFF}, {open(OFF).read().strip()}). Only the user turns them back on: bash Scripts/stop_tests.sh --on")
         return REFUSED
     reap()
+    # One run per name, atomically: an flock on .name-<name>.lock held by this guard for the run's life (released by
+    # the kernel however the guard ends). The record check below only names the holder.
+    name_lock = os.open(os.path.join(RUNS, ".name-" + re.sub(r"[^A-Za-z0-9_.-]", "_", name) + ".lock"), os.O_CREAT | os.O_RDWR, 0o644)
+    try:
+        fcntl.flock(name_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        os.close(name_lock)
+        h = next((r for _, r in run_files() if r["name"] == name), {})
+        say(f"REFUSED  '{name}' is already running (pid {h.get('guard', '?')}, since {h.get('started', '?')}, in {h.get('cwd', '?')}). "
+            f"One at a time; `bash Scripts/stop_tests.sh` stops it.")
+        return REFUSED
     for _, run in run_files():
         if run["name"] == name:
             say(f"REFUSED  '{name}' is already running (pid {run['guard']}, since {run['started']}, in {run['cwd']}). "
@@ -252,10 +264,53 @@ def cmd_run(argv):
                 f"Screen-owning tests run one at a time; LUMINA_LOCK_WAIT=<seconds> waits, `bash Scripts/stop_tests.sh` stops it.")
             return REFUSED
 
+    # --suites: one suite set on this Mac at a time (coordinator 2026-12-04: land gates, verify and every worker's
+    # web_suites.sh ran side by side at load 20-33 and failed on time, not code). A second set waits for the first
+    # (LUMINA_SUITES_WAIT, default 3600 s); its own limit starts when it gets the lock.
+    # Two lanes (Scripts/land_lanes.py): LUMINA_SUITES_LANE=video takes a lock of its own, so a Video landing's suites
+    # run beside the one Stills set (each -j2 above a load of 8: four browsers, as one -j4 set). Everything else, the
+    # Stills gate, verify and every worker's run, shares the first.
+    lane = "-video" if os.environ.get("LUMINA_SUITES_LANE") == "video" else ""
+    holder_file = os.path.join(RUNS, f".suites{lane}-holder")
+    suites_lock = None
+    if suites and not os.environ.get("LUMINA_SUITES_HELD"):
+        suites_lock = os.open(os.path.join(RUNS, f".suites{lane}.lock"), os.O_CREAT | os.O_RDWR, 0o644)
+        wait, w0, said_wait = float(os.environ.get("LUMINA_SUITES_WAIT", "3600") or 0), time.time(), False
+        while True:
+            try:
+                fcntl.flock(suites_lock, fcntl.LOCK_EX | fcntl.LOCK_NB); break
+            except OSError:
+                if time.time() - w0 > wait:
+                    os.close(suites_lock)
+                    say(f"REFUSED  another suite set kept the Mac's suite lock past {int(wait)} s ({open(holder_file).read().strip() if os.path.exists(holder_file) else '?'})")
+                    return REFUSED
+                if not said_wait:
+                    h = open(holder_file).read().strip() if os.path.exists(holder_file) else "?"
+                    say(f"waiting for the suite set running now ({h}): one at a time on this Mac"); said_wait = True
+                time.sleep(3)
+        if said_wait: say(f"suite lock taken after {time.time() - w0:.0f} s")
+        open(holder_file, "w").write(f"'{name}' pid {os.getpid()} since {time.strftime('%H:%M:%S')} in {os.getcwd()}\n")
     env = dict(os.environ, LUMINA_GUARDED=name, LUMINA_GUARD_LIMIT=str(int(limit)))
+    if suites: env["LUMINA_SUITES_HELD"] = str(os.getpid())
+    # A suite set runs at normal QoS (coordinator 2026-12-04): under `taskpolicy -b` or a Background launchd job the page
+    # got ~50 frames per ask and the timing suites (ask-typed) failed on time, not code. Out of Darwin's background band
+    # before the child starts (taskpolicy -B -p on itself leaves the thread in it); the child inherits that.
+    if suites and sys.platform == "darwin":
+        import ctypes
+        libc = ctypes.CDLL(None)
+        libc.setpriority(4, 0, 0); libc.setpriority(3, 0, 0)   # PRIO_DARWIN_PROCESS, PRIO_DARWIN_THREAD → 0
     if screen: env[HELD] = os.environ.get(HELD) or str(os.getpid())
     t0 = time.time()
     child = subprocess.Popen(native(command), env=env, start_new_session=True)
+    # A guarded run keeps the Mac out of idle sleep while it runs (caffeinate -i, released when this guard exits): from
+    # 23:30 on 2026-12-03 the Mac slept between 10 s dark wakes, so a 3-min suite took 15-60 min of wall clock, every
+    # limit ran out, verify never finished and the land slot was held for hours. LUMINA_GUARD_AWAKE=0 leaves sleep alone.
+    if sys.platform == "darwin" and os.environ.get("LUMINA_GUARD_AWAKE", "1") != "0" and os.path.exists("/usr/bin/caffeinate"):
+        try:
+            subprocess.Popen(["/usr/bin/caffeinate", "-i", "-w", str(os.getpid())], stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except OSError:
+            pass
     run = {"guard": os.getpid(), "pgid": child.pid, "name": name, "started": time.strftime("%H:%M:%S"), "limit": limit,
            "cwd": os.getcwd(), "command": " ".join(command)[:400], "sweep": roots, "temps": temps, "screen": screen,
            "leaderStarted": processes().get(child.pid, ("",) * 4)[2]}
@@ -294,7 +349,8 @@ def cmd_run(argv):
 
 TESTS = re.compile(r"lumina-probe( |$)|Scripts/(probe|probe_remote|uitest|test)\.sh|Tests/probe/\S+\.(py|sh)|Tests/web/\S+\.(mjs|py)"
                    r"|Tests/linux-swift/run\.sh|LuminaUITests|LuminaLogicTests|LuminaKitPackageTests|LuminaPackageTests"
-                   r"|xcodebuild\b.*Lumina|/xctest\b.*(Lumina|vlm_harness)|stitch-labels/label\.py|life_kill|q2drive")
+                   r"|xcodebuild\b.*Lumina|/xctest\b.*(Lumina|vlm_harness)|stitch-labels/label\.py|life_kill|q2drive"
+                   r"|(validator|verify)\.py (dispatch|run|once|revert)|Scripts/land\.sh|Scripts/web_suites\.sh")
 BUILD = re.compile(r"(^|/)(swift-build|swift-test|swift-frontend|swiftpm-testing-helper|xctest)( |$)")
 DRIVER = re.compile(r"^(\S*/)?(bash|sh|zsh|python[\d.]*|Python|node|perl|make|env|caffeinate|timeout|script|xcrun|swift|swift-run)( |$)")
 TEMP = ("lumina-store-*", "lumina-fixtures", "lumina-wp2-*", "lumina-wp8-*", "lumina-harness-*", "lumina-webkit*", "lumina-guard-*")
@@ -372,7 +428,8 @@ def cmd_hook():
     if "stop_tests.sh" in command or "test_guard.py stop" in command or "test_guard.py status" in command:
         return 0
     starts = re.compile(r"lumina-probe\s+(run|sandbox-launch)|Scripts/(probe|probe_remote|test|uitest)\.sh|Tests/probe/\S+\.(py|sh)|Tests/web/\S+\.(mjs|py)"
-                        r"|xcodebuild\b.*\btest|\bswift\s+test\b|test_guard\.py\s+run|life_kill|q2drive|hdiutil\s+(attach|create)|\bmake\s+(parity|culleval)")
+                        r"|xcodebuild\b.*\btest|\bswift\s+test\b|test_guard\.py\s+run|life_kill|q2drive|hdiutil\s+(attach|create)|\bmake\s+(parity|culleval)"
+                        r"|(validator|verify)\.py\s+(dispatch|run|once|revert)|Scripts/land\.sh|Scripts/web_suites\.sh")
     if starts.search(command):
         say(f"Tests are switched off on this Mac by the user ({OFF}). Do not start this, do not look for another way to run it, "
             f"and do not remove the file: tell the user what you wanted to run and stop.")
@@ -426,6 +483,13 @@ def cmd_stop(argv, status=False):
     for p in drivers:
         try: os.kill(p, signal.SIGKILL)
         except OSError: pass
+    # The loop's validator (Scripts/validator.py): its dispatcher was stopped above; a queued sha would
+    # start again on the next kick, so the queue is cleared too. The next hot/dev push queues afresh.
+    queued = os.path.join(os.environ.get("LUMINA_LOOP_DIR") or os.path.join(HOME, "LuminaEvidence", "loop"), "queue")
+    for q in (queued, os.path.join(os.path.dirname(queued), "verify")):   # validator.py's queue, verify.py's
+        for n in ("pending.json", "running.json"):
+            try: os.remove(os.path.join(q, n)); say(f"loop: removed {os.path.basename(q)}/{n}")
+            except OSError: pass
     for _, run in run_files():
         sweep(run)
     for f, _ in run_files():

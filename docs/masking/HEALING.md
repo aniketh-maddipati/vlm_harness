@@ -58,6 +58,18 @@ Contact sheet: [`checkpoints/09-healing-davis.jpg`](checkpoints/09-healing-davis
 Keep `SkimPlate` when `SkimPlate.refusal` is nil (steady camera, background visible). flow-lama stays
 a lab option if neighbour fill proves better on real SD removals once those scores land.
 
+## Still camera, never seen: filled from around (2026-12-06)
+
+`SkimPlate` refused when more than 2 % of the hole showed in no frame (someone who stands in one place). It now fills
+those pixels from the plate around them (`SkimPlate.fill`: for each, the place whose 7 × 7 surroundings look most
+like its own, coarse to fine; Foundation only, 0.05 to 0.12 s for a person-sized hole at 1280 px) and the answer says
+how much of the hole was made this way (`filled`; the page says "worth a look"). Nothing is taken from a layer the
+page says stays in front (`keep`: the plant in front of the person taken out), and nothing of such a layer is in the
+hole. It is a fill, not the scene: fine on foliage, grass, walls; straight structure across a wide hole will bend.
+**Not scored yet** against the table above (DAVIS, RORD): the factory image did not mount on 2026-12-06. One look,
+T7 `clips/sd-20261023/C0072` at 2 s: a man behind a log fence taken out of a still, the rails kept
+(`~/LuminaEvidence/skim-layers/`). LaMa stays the choice for a moving camera.
+
 ## How to re-run (factory image)
 
 ```bash

@@ -16,6 +16,14 @@ import VideoToolbox
 /// compared with the chosen one by Vision's feature print (`SkimFollow.refound`), so a person who walks behind a pillar
 /// is found again. Each frame says how sure it is (`SkimFollow.sureness`), for the strip under the scrub bar.
 ///
+/// With EdgeTAM in the build and a GPU for it (`SkimEdgeTAM.ready`), a person or an object is followed by EdgeTAM in
+/// place of the trail: the shape found on the start frame as above is the model's start (its outline as a mask; the
+/// box when nothing was outlined there), and every other frame's outline is the model's own mask, both ways from the
+/// start frame, from its memory of the thing (so nothing is found again by feature print, and no outline is carried).
+/// One such follow at a time; the models are loaded for it and let go after it (`SkimEdgeTAM.Hall`). Without the
+/// models or the GPU, for the sky and the background, and from the frame a model call fails on, the track follows as
+/// described above. The page gets the same frames either way and is not told which.
+///
 /// Nothing is written: the followed frames are held in memory for the page to fetch (`poll`) and for the matte
 /// (`samples`), until the page ends the track, a newer one takes the place of the oldest, or `SkimFollow.kept` passes.
 /// The clip's preferred transform is not applied (camera clips are landscape; the mask lab does the same).
@@ -32,10 +40,19 @@ nonisolated final class SkimTracker: @unchecked Sendable {
         var span: (from: Double, to: Double)?
         var state = "run"          // run, done, stopped, failed
         var why = ""
+        /// Frames the prompted segmenter failed on (they took Vision's own shapes), and why it said it failed.
+        var missed = 0
+        var missedWhy: String?
         var frames: [SkimFollow.Tracked] = []
         var expected = 0
         var stop = false
         var touched = Date()
+        /// What followed the shape: "vision" (the trail), "edgetam", or "edgetam, then vision" when a model call failed
+        /// part way. The mask lab reads it; the page is not told.
+        var engine = "vision"
+        /// Frames EdgeTAM followed and the ms they took in all, and where a frame's time went inside the model (mean ms a part).
+        var tamFrames = 0, tamMs = 0.0
+        var tamParts: [String: Double] = [:]
         init(id: String) { self.id = id }
     }
 
@@ -96,6 +113,7 @@ nonisolated final class SkimTracker: @unchecked Sendable {
             var o: [String: Any] = ["state": j.state, "done": (done * 1000).rounded() / 1000, "n": n, "from": a,
                                     "frames": j.frames[a..<b].map(\.json)]
             if !j.why.isEmpty { o["why"] = j.why }
+            if let note = SkimFollow.promptNote(missed: j.missed, of: n, why: j.missedWhy) { o["note"] = note }
             if j.state != "run" || b == n { o["strip"] = SkimFollow.strip(j.frames.map { ($0.t, $0.sure) }).map(\.json) }
             return o
         }
@@ -104,6 +122,12 @@ nonisolated final class SkimTracker: @unchecked Sendable {
     /// Every followed frame of the track `id` so far, in the order followed, with its cues (the mask lab reads these to
     /// score the strip; the page polls instead). Nil: no such track.
     func tracked(_ id: String) -> [SkimFollow.Tracked]? { lock.withLock { jobs[id]?.frames } }
+
+    /// What followed the track `id` (`Job.engine`), how many frames EdgeTAM followed, the mean ms one took (outline
+    /// and all) and the mean ms of each part inside the model, for the mask lab. Nil: no such track.
+    func engine(_ id: String) -> (engine: String, frames: Int, ms: Double, parts: [String: Double])? {
+        lock.withLock { jobs[id].map { ($0.engine, $0.tamFrames, $0.tamFrames > 0 ? $0.tamMs / Double($0.tamFrames) : 0, $0.tamParts) } }
+    }
 
     /// The followed frames of a finished track, in time order, as the matte takes them. Nil while it runs, or when there
     /// is no such track.
@@ -141,10 +165,125 @@ nonisolated final class SkimTracker: @unchecked Sendable {
         var startArea: Double?
         /// This frame's prompted outline jumped or ran away: followed, but shaky.
         var promptJumped = false
-        init(_ t: SkimFollower.Trail, prompted: Bool = false) { trail = t; self.prompted = prompted }
+        /// This frame the prompted segmenter failed (nil: it answered), and why.
+        var missed: String?
+        /// Outlining every few frames (`SkimFollow.stride`): the shape outlined last, frames carried since, and what an
+        /// outlined frame and a carried one cost (ms, averaged), with the clip's frame time.
+        var carry: LookMasks.Found?
+        var since = 0
+        var outlineMs = 0.0, carryMs = 8.0, readMs = 0.0
+        var lastEnd: UInt64 = 0
+        let frameMs: Double
+        /// EdgeTAM following this direction, in place of the trail (nil: the trail follows).
+        var tam: SkimEdgeTAM.Session?
+        /// The id the followed shape goes by (the start frame's shape's).
+        var shapeID = "pick"
+        init(_ t: SkimFollower.Trail, prompted: Bool = false, fps: Double = 30) { trail = t; self.prompted = prompted; frameMs = 1000 / max(1, fps) }
+        func average(_ old: Double, _ v: Double) -> Double { old > 0 ? old * 0.8 + v * 0.2 : v }
     }
 
+    /// One frame of one direction: carried from the last outline when the stride allows and the tracker holds the box,
+    /// else outlined (the shapes in the frame, then `follow`).
+    private func frame(_ w: Way, _ j: Job, image: CGImage, t: Double, first: Bool, print: VNFeaturePrintObservation?) -> SkimFollow.Tracked {
+        let t0 = DispatchTime.now().uptimeNanoseconds
+        let ms = { Double(DispatchTime.now().uptimeNanoseconds - t0) / 1e6 }
+        // the time since the last frame's work ended is the reader's (decode), part of every frame's cost
+        if w.lastEnd > 0, t0 > w.lastEnd { w.readMs = w.average(w.readMs, Double(t0 - w.lastEnd) / 1e6) }
+        defer { w.lastEnd = DispatchTime.now().uptimeNanoseconds }
+        if !first, let tam = w.tam {
+            if let f = try? followed(w, tam, image: image, t: t, print: print) {
+                let took = ms(), parts = tam.partsMs
+                lock.withLock { j.tamFrames += 1; j.tamMs += took; j.tamParts = parts }
+                return f
+            }
+            // a model call failed: from here the trail follows, put on the last outline the model gave
+            w.tam = nil
+            if let carry = w.carry { w.trail.place(carry) }
+            lock.withLock { j.engine = "edgetam, then vision" }
+        }
+        if !first, let carry = w.carry, w.lost == 0, !w.wavered, SkimFollow.boxed(w.trail.kind),
+           w.since + 1 < SkimFollow.stride(outlineMs: w.outlineMs, frameMs: w.frameMs, otherMs: w.carryMs + w.readMs) {
+            let (step, figure, _, _) = w.trail.step(image, found: [], first: false)
+            if let figure, figure >= SkimFollow.steady, step.held, let box = step.box, let s = SkimFollow.carried(carry, to: box) {
+                w.since += 1
+                let last = w.area
+                let sure = SkimFollow.sureness(tracker: figure, found: true, area: s.area, last: last, refound: false)
+                w.wavered = false; w.area = s.area
+                w.carryMs = w.average(w.carryMs, ms())
+                return SkimFollow.Tracked(t: t, step: SkimFollow.Step(box: box, held: true, shape: s), sure: sure,
+                                          cues: SkimFollow.Cues(tracker: figure, agree: nil, area: s.area, last: last, refound: false, score: s.score, rivals: 0, lost: 0, look: nil))
+            }
+            // the tracker wavered, or the box changed size: put the trail back on the last outline and outline this frame
+            w.trail.place(carry)
+        }
+        let found = shapes(w, image)
+        noteMiss(w, j)
+        let f = follow(w, image: image, t: t, found: found, first: first, print: print)
+        w.carry = f.step.shape; w.since = 0
+        if !first { w.outlineMs = w.average(w.outlineMs, ms()) }
+        return f
+    }
+
+    /// EdgeTAM's start on the frame the shape was chosen on: from the shape found there (its outline as a mask), or
+    /// from the box when nothing was found. With the session comes that frame as the track keeps it: the found shape
+    /// as it was, or the model's own mask for the box. Nil: the model can't start here (nothing in the box, a model
+    /// call failed, or the start frame read back through its own memory finds nothing, which is a compute path gone
+    /// wrong), and the trail follows.
+    private func begin(_ models: SkimEdgeTAM.Models, image: CGImage, first f: SkimFollow.Tracked, kind: LookMasks.Kind, box: LookMasks.Box)
+        -> (session: SkimEdgeTAM.Session, frame: SkimFollow.Tracked)? {
+        guard let tam = try? SkimEdgeTAM.Session(models) else { return nil }
+        var frame = f
+        do {
+            var fromMask = false
+            if let s = f.step.shape, !SkimEdgeTAM.boxStart {
+                fromMask = try tam.start(image, mask: LookMasks.raster(s.outline, width: image.width, height: image.height))
+            }
+            if !fromMask {
+                let a = try tam.start(image, box: f.step.shape?.box ?? box)
+                guard let s = a.mask.flatMap({ Self.shape($0, id: "pick", kind: kind, score: a.fit) }) else { return nil }
+                frame = SkimFollow.Tracked(t: f.t, step: SkimFollow.Step(box: s.box, held: true, shape: s), sure: .sure,
+                                           cues: SkimFollow.Cues(tracker: a.fit, agree: nil, area: s.area, last: nil, refound: false, score: a.there, rivals: 0, lost: 0, look: f.cues?.look))
+            }
+            guard try tam.finds(image) else { return nil }
+        } catch { return nil }
+        return (tam, frame)
+    }
+
+    /// One frame of one direction followed by EdgeTAM: the model's mask as the shape there, and how sure the frame is
+    /// from the decoder's own figures (how well the mask fits, as the tracker's figure; whether the thing is there).
+    private func followed(_ w: Way, _ tam: SkimEdgeTAM.Session, image: CGImage, t: Double, print: VNFeaturePrintObservation?) throws -> SkimFollow.Tracked {
+        let a = try tam.next(image)
+        let shape = a.mask.flatMap { Self.shape($0, id: w.shapeID, kind: w.trail.kind, score: a.fit) }
+        let last = w.area
+        var refound = false
+        if shape != nil { refound = w.wasLost; w.lost = 0 } else { w.lost += 1 }
+        let sure = SkimFollow.sureness(tracker: shape != nil ? a.fit : nil, found: shape != nil, area: shape?.area, last: last, refound: refound)
+        let cues = SkimFollow.Cues(tracker: a.fit, agree: nil, area: shape?.area, last: last, refound: refound, score: a.there, rivals: 0, lost: w.lost,
+                                   look: Self.logsLook ? Self.look(image, shape: shape, first: false, print: print) : nil)
+        w.wasLost = shape == nil
+        if let shape { w.area = shape.area; w.carry = shape }
+        return SkimFollow.Tracked(t: t, step: SkimFollow.Step(box: shape?.box, held: shape != nil, shape: shape), sure: sure, cues: cues)
+    }
+
+    /// A mask as one shape of the track (nil: nothing in it worth an outline).
+    private static func shape(_ m: LookMasks.Plane, id: String, kind: LookMasks.Kind, score: Double) -> LookMasks.Found? {
+        guard let box = LookMasks.box(m) else { return nil }
+        let outline = LookMasks.outline(m)
+        guard !outline.isEmpty else { return nil }
+        return LookMasks.Found(id: id, kind: kind, score: score, box: box, area: LookMasks.area(m), outline: outline)
+    }
+
+    /// The track, with EdgeTAM's turn taken for it when it can follow this kind here and given back however it ends.
     private func run(_ j: Job, url: URL, kind: LookMasks.Kind, box: LookMasks.Box, t0: Double, prompted: Bool) async throws {
+        let models = SkimFollow.boxed(kind) ? await SkimEdgeTAM.Hall.shared.enter() : nil
+        do { try await run(j, url: url, kind: kind, box: box, t0: t0, prompted: prompted, models: models) } catch {
+            if models != nil { await SkimEdgeTAM.Hall.shared.leave() }
+            throw error
+        }
+        if models != nil { await SkimEdgeTAM.Hall.shared.leave() }
+    }
+
+    private func run(_ j: Job, url: URL, kind: LookMasks.Kind, box: LookMasks.Box, t0: Double, prompted: Bool, models: SkimEdgeTAM.Models?) async throws {
         let asset = AVURLAsset(url: url)
         guard let track = try await asset.loadTracks(withMediaType: .video).first else { throw Failed(why: "the clip has no picture") }
         let natural = try await track.load(.naturalSize), length = try await asset.load(.duration).seconds
@@ -159,15 +298,23 @@ nonisolated final class SkimTracker: @unchecked Sendable {
         // The chosen shape's feature print, from the first frame read, to find it again after it is lost.
         var print: VNFeaturePrintObservation?
         var startBox = box
+        /// EdgeTAM's start frame's shape, for the way back.
+        var started: LookMasks.Found?
 
         // Forward from the frame it was chosen on.
-        let fwd = Way(SkimFollower.Trail(kind: kind, box: box), prompted: prompted)
+        let fwd = Way(SkimFollower.Trail(kind: kind, box: box), prompted: prompted, fps: fps)
         var first = true
         try read(track: track, asset: asset, size: size, from: start, to: span.to) { t, image in
             if self.stopped(j) { return false }
-            let found = self.shapes(fwd, image)
-            let f = self.follow(fwd, image: image, t: t, found: found, first: first, print: print)
+            var f = self.frame(fwd, j, image: image, t: t, first: first, print: print)
             if first {
+                if let models, let began = self.begin(models, image: image, first: f, kind: kind, box: box) {
+                    f = began.frame
+                    fwd.tam = began.session; fwd.carry = f.step.shape; fwd.area = f.step.shape?.area
+                    if let id = f.step.shape?.id { fwd.shapeID = id }
+                    started = f.step.shape
+                    self.lock.withLock { j.engine = "edgetam" }
+                }
                 if let s = f.step.shape { startBox = s.box }
                 if SkimFollow.boxed(kind) { print = Self.featurePrint(image, box: f.step.shape?.box ?? box) }
                 first = false
@@ -177,8 +324,14 @@ nonisolated final class SkimTracker: @unchecked Sendable {
         guard !stopped(j) else { return }
 
         // Back to the start, a second at a time, each stretch from its end to its start.
-        let back = Way(SkimFollower.Trail(kind: kind, box: startBox), prompted: prompted)
+        let back = Way(SkimFollower.Trail(kind: kind, box: startBox), prompted: prompted, fps: fps)
         back.startArea = fwd.startArea
+        // EdgeTAM goes back from the same start frame: its memory of that frame alone, then each frame before it.
+        if let tam = fwd.tam {
+            tam.rewind()
+            back.tam = tam; fwd.tam = nil
+            back.carry = started; back.area = started?.area; back.shapeID = fwd.shapeID
+        }
         for c0 in SkimFollow.backChunks(from: start, chunk: 1) where c0.to > span.from {
             let c = (from: max(c0.from, span.from), to: c0.to)
             var frames: [(t: Double, image: CGImage)] = []
@@ -188,8 +341,7 @@ nonisolated final class SkimTracker: @unchecked Sendable {
             }
             for (t, image) in frames.reversed() {
                 guard !stopped(j) else { return }
-                let found = shapes(back, image)
-                guard add(follow(back, image: image, t: t, found: found, first: false, print: print), to: j) else { return }
+                guard add(frame(back, j, image: image, t: t, first: false, print: print), to: j) else { return }
             }
         }
     }
@@ -202,13 +354,18 @@ nonisolated final class SkimTracker: @unchecked Sendable {
         // Outlined by clicks: the prompted segmenter, prompted with the box followed so far a little grown. An outline
         // that jumps or runs away (SkimFollow.promptHolds) is still followed, but its frame is marked shaky, so the strip
         // shows where to look. (Dropping those frames cost J&F .61 → .46 on DAVIS val.) Lost a while, it falls back to
-        // Vision's shapes, which the feature print can find it among again.
-        w.promptJumped = false
+        // Vision's shapes, which the feature print can find it among again. A frame the segmenter gives nothing for
+        // (it failed, or was busy: measured 2026-12-04 under load, every frame of two clips, which then read as lost
+        // and the track empty for 60–80 % of the clip) takes Vision's own shapes too, marked shaky.
+        w.promptJumped = false; w.missed = nil
         if w.prompted, w.lost < SkimFollow.lostFor, let box = w.trail.box {
-            guard let s = SkimPrompt.outlineSync(image, box: SkimFollow.grown(box, by: SkimFollow.promptGrow)) else { return [] }
-            w.promptJumped = !SkimFollow.promptHolds(area: s.area, last: w.area, start: w.startArea)
-            if w.startArea == nil { w.startArea = s.area }
-            return [s]
+            let a = SkimPrompt.outlineSync(image, box: SkimFollow.grown(box, by: SkimFollow.promptGrow))
+            if let s = a.found {
+                w.promptJumped = !SkimFollow.promptHolds(area: s.area, last: w.area, start: w.startArea)
+                if w.startArea == nil { w.startArea = s.area }
+                return [s]
+            }
+            w.promptJumped = true; w.missed = a.why
         }
         if SkimFollow.boxed(w.trail.kind), w.lost == 0, !w.wavered, w.sinceFull < SkimFollow.fullEvery,
            let box = w.trail.box, let window = SkimFollow.window(around: box),
@@ -218,6 +375,12 @@ nonisolated final class SkimTracker: @unchecked Sendable {
         }
         w.sinceFull = 0
         return SetsMasks.masks(image) ?? []
+    }
+
+    /// A frame the prompted segmenter failed on, counted on the job for the Follow line's note (`SkimFollow.promptNote`).
+    private func noteMiss(_ w: Way, _ j: Job) {
+        guard let why = w.missed else { return }
+        lock.withLock { j.missed += 1; if j.missedWhy == nil { j.missedWhy = why } }
     }
 
     /// One frame of one direction: the trail's step, the shape found again by its feature print when it has been lost
