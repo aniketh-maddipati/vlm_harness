@@ -1262,7 +1262,7 @@ html :focus:not(:focus-visible){outline:none!important}
       <sc-if value="{{ runSum }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="ask-run-sum" onClick="{{ runAll }}" title="Show every step" style="border:0;margin:0;padding:0;font:inherit;-webkit-appearance:none;appearance:none;cursor:pointer;background:transparent;display:flex;gap:10px;align-items:baseline;min-width:0;text-align:left"><span aria-hidden="true" style="flex:none;width:14px;text-align:center;color:#8FD694">✓</span><span style="flex:none;color:#EFECE6">{{ runSumT }}</span><span style="flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;color:#9A958D">{{ runSumN }}</span></button></sc-if>
       <sc-for list="{{ runRows }}" as="r" hint-placeholder-count="4"><div data-lumina="ask-run-row" data-st="{{ r.st }}" style="display:{{ r.d }};gap:10px;align-items:baseline;min-width:0"><span aria-hidden="true" style="flex:none;width:14px;text-align:center;color:{{ r.gc }}">{{ r.g }}</span><span data-lumina="ask-run-s" style="flex:none;max-width:420px;overflow:hidden;text-overflow:ellipsis;color:{{ r.c }}">{{ r.s }}</span><span data-lumina="ask-run-note" style="flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;color:#9A958D">{{ r.note }}</span></div></sc-for>
       <sc-if value="{{ runWait }}" hint-placeholder-val="{{ false }}"><div style="display:flex;gap:10px;align-items:center;padding:6px 0 0 24px"><button type="button" data-lumina="ask-run-go" onClick="{{ runGo }}" title="{{ runGoTip }}" style="border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;cursor:pointer;height:32px;padding:0 16px;border-radius:16px;background:#FFD27A;color:#1E1D1B;font-weight:600">go on</button><button type="button" data-lumina="ask-run-stop" onClick="{{ runStop }}" title="Stop here · what was done stays, each step its own ⌘Z" style="border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;cursor:pointer;height:32px;padding:0 14px;border-radius:16px;background:rgba(239,236,230,0.10);color:#EFECE6">stop</button><span data-lumina="ask-run-hint" style="color:#9A958D;font-size:13px">{{ runHint }}</span></div></sc-if>
-      <sc-if value="{{ runDone }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="ask-run-x" onClick="{{ runShut }}" title="Put the steps away" aria-label="Put the steps away" style="position:absolute;top:8px;right:10px;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;cursor:pointer;width:24px;height:24px;border-radius:12px;background:transparent;color:#9A958D;font-size:16px;line-height:24px">×</button></sc-if>
+      <sc-if value="{{ runDone }}" hint-placeholder-val="{{ false }}"><button type="button" data-lumina="ask-run-x" onClick="{{ runShut }}" title="Put the steps away" aria-label="Put the steps away" style="position:absolute;top:8px;right:10px;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;cursor:pointer;width:28px;height:28px;border-radius:14px;background:transparent;color:#9A958D;font-size:16px;line-height:28px">×</button></sc-if>
     </div>
     </sc-if>
     <sc-if value="{{ askOn }}" hint-placeholder-val="{{ false }}">
@@ -1937,7 +1937,7 @@ class Component extends DCLogic {
     const nCut = this.fitCut(d.clips.length); this.userCut = false;
     const lv = {Chapters:0, Takes:1, Clip:2, Frame:3}[this.props.startLevel] || 0;
     this.lastMark = null;
-    this.setState({tvs:[], askDone:null, run:null, prop:null, hv:null, ready:true, marks, dis, nCut, cuts:(saved && saved.cuts) || null, pv:true, lv:d.clips.length ? (this.state.cv && lv === 1 ? 0 : lv) : 0, gi:0, cur:d.clips[0] ? d.clips[0].id : null, fx:0, undo:[], redo:[], sel:[], box:null, step:step || ({Open:'import', Skim:'skim', Export:'export'}[this.props.startStep ?? 'Open'] || 'import'), memOn:false, memConfirm:false, exDone:null, prop:null});
+    this.setState({tvs:[], askDone:null, hv:null, ready:true, run:null, prop:null, marks, dis, nCut, cuts:(saved && saved.cuts) || null, pv:true, lv:d.clips.length ? (this.state.cv && lv === 1 ? 0 : lv) : 0, gi:0, cur:d.clips[0] ? d.clips[0].id : null, fx:0, undo:[], redo:[], sel:[], box:null, step:step || ({Open:'import', Skim:'skim', Export:'export'}[this.props.startStep ?? 'Open'] || 'import'), memOn:false, memConfirm:false, exDone:null, prop:null});
   }
   api(name, ...a) { try { const v = window.lumina && window.lumina.video; if (v && v[name]) v[name](...a); } catch (e) {} }
 
@@ -6447,7 +6447,7 @@ class Component extends DCLogic {
     if (k === 'back' || k === 'home' || k === 'flip') return next('skip', '');   // the model does not move the views: those are his (esc, ⇧esc), and a sentence that says them is read before it gets here
     if (k === 'pv') { const n = this.askPv(R.on); if (!n) { ran.push(s + ' (no log clips)'); say({note:'no log clips here · Rec.709 changes nothing'}); return next('skip', 'no log clips here · Rec.709 changes nothing'); } ran.push(s); tok.did = true; say({note:n}); return next(); }
     if (k === 'propose') { ran.push(s); tok.did = true; say({note:this.askPropose(), why:R.why || ''}); return next(); }
-    if (k === 'folders') { ran.push(s); tok.did = true; const v = this.exHostApi(), go = () => { say({note:this.askFolders(R)}); next(); }; return v && !this.exHost ? this.exPlaceRead(null, go) : go(); }   // the app's folders are asked for first, where they have not been yet
+    if (k === 'folders') { ran.push(s); const v = this.exHostApi(), go = () => { const n = this.askFolders(R), made = / → /.test(n); if (made) tok.did = true; say({note:n}); made ? next() : next('skip', n); }; return v && !this.exHost ? this.exPlaceRead(null, go) : go(); }   // the app's folders are asked for first, where they have not been yet
     if (k === 'wait') {   // his: the run stays where it is until he goes on
       if (!tok.card) return this.askRun(q, steps, cant, i + 1, ran, tok);
       this._askCont = {tok, i, go:() => this.askRun(q, steps, cant, i + 1, ran, tok)};
@@ -11656,7 +11656,7 @@ void main() {
     this.qTok = {}; this.rel = null; this.dropFrames(this.d && this.d.clips && this.d.clips.filter(c => c._file));
     this.d = {__sample:true, shoot:{name:'', days:0, bytes:0, free:null, rate:24}, clips:[], gaps:[]}; this.byId = {}; this.gapBy = {}; this.gapsSorted = [];
     if (this.parked) { this.dropFrames(this.parked.d.clips); this.parked = null; }
-    this.setState({tvs:[], askDone:null, run:null, prop:null, step:'import', memOn:false, memConfirm:false, closeConfirm:false, marks:{}, dis:{}, cuts:null,  undo:[], redo:[], sel:[], box:null, cur:null, lv:0, gi:0, imp:null, impMsg:null, exDone:null});
+    this.setState({tvs:[], askDone:null, step:'import', run:null, prop:null, memOn:false, memConfirm:false, closeConfirm:false, marks:{}, dis:{}, cuts:null,  undo:[], redo:[], sel:[], box:null, cur:null, lv:0, gi:0, imp:null, impMsg:null, exDone:null});
   };
   // The .fcpxml is built once per change (marks, choices, the clips' facts, the folder), not on every render of the page.
   buildX() {

@@ -83,7 +83,7 @@ const st = R => (R.rows || []).map(r => r.st).join(' ');
   ok(W.go && W.stop && !W.x, '3 · the run waits for him: go on and stop are there');
   await ask(p, 'go', 1600); if (shots) await p.screenshot({path:path.join(shots, '4-done.png')});
   { const S = await see(p); ok(S.rng === 3 && S.dotted === 0 && S.parts === 3 && /windows taken on 3 clips/.test(S.rows[4].note), '4 · "go" took the windows as parts and went on (stored ' + S.rng + ', dotted ' + S.dotted + ' · ' + S.rows[4].note + ')');
-    ok(/Mac app/.test(S.rows[5].note) && !S.go && S.x, '5 · no Mac app: the folders are said, not made: ' + S.rows[5].note);
+    ok(/Mac app/.test(S.rows[5].note) && S.rows[5].st === 'skip' && !S.go && S.x, '5 · no Mac app: the folders are said, not made: ' + S.rows[5].note);
     ok(/steps? done/.test(S.note || '') && S.t === SENT, '4 · the bar: his sentence and how much of it was done (' + S.note + ')'); }
   await p.keyboard.press('Meta+z'); await p.waitForTimeout(700);
   { const S = await see(p); ok(S.rng === 0 && S.looks === 8, '4 · one ⌘Z takes every window back, and only them (stored ' + S.rng + ', looks ' + S.looks + ')'); }

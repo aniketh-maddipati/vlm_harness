@@ -11,7 +11,7 @@ import { PAGE, extractMethod, fixture, loadBuildX, ctxFromFixture, validateAgain
 import { MiniDOMParser } from './mini-xml.mjs';
 
 const src = fs.readFileSync(PAGE, 'utf8'), C = {SHAKE_SEC:300, USE:{target:7, min:1, pad:0.5, shake:1.5, pan:60, soft:0.5, dark:0.08}};
-for (const [name, args] of [['shakeFacts', 'm'], ['useRuns', 'samples, ok, dur, gap'], ['useSamples', 'c'], ['usable', 'c'], ['usableCut', 'c'], ['usableSay', 'c'], ['rateSegs', 'nf, fps, mark, list']])
+for (const [name, args] of [['shakeFacts', 'm'], ['useRuns', 'samples, ok, dur, gap'], ['useSamples', 'c'], ['usable', 'c, full'], ['usableCut', 'c'], ['usableSay', 'c'], ['rateSegs', 'nf, fps, mark, list']])
   C[name] = new Function('Component', 'return ' + extractMethod(src, name, 'static ' + name + '(' + args + ') {').replace(/^static /, 'function '))(C);
 assert.match(src, /static USE = \{target:7, min:1, pad:0\.5, shake:1\.5, pan:60, soft:0\.5, dark:0\.08\};/);
 globalThis.Component = C;   // buildX names Component.rateSegs and Component.usableCut
