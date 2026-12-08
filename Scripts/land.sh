@@ -62,7 +62,7 @@ done
 refuse() { echo "land: REFUSED  $1" >&2; exit "${2:-1}"; }
 # Wait in line (bounded, LUMINA_LAND_WAIT s, default 60 min: longer than one 45-min slot) while a guarded run of this name is alive. Never a re-run.
 wait_slot() {
-  python3 - "${LUMINA_GUARD_DIR:-$HOME/LuminaEvidence}/.runs" "$1" "${LUMINA_LAND_WAIT:-3600}" "${2:-}" "${LANES:-stills video}" <<'PY'
+  python3 - "${LUMINA_GUARD_DIR:-$HOME/LuminaEvidence}/.runs" "$1" "${LUMINA_LAND_WAIT:-3600}" "${2:-}" "${LANES:-stills video}" "$LOOP" <<'PY'
 import glob, json, os, sys, time
 runs, name, wait, res = sys.argv[1], sys.argv[2], float(sys.argv[3]), sys.argv[4]
 lanes = set(sys.argv[5].split()) if len(sys.argv) > 5 else {"stills", "video"}
@@ -75,6 +75,15 @@ def busy():
             r = json.load(open(f)); os.kill(r["guard"], 0)
             if r["name"] == name: return r
         except Exception: pass
+    # verify's turn (verify.py turn_due: 5 landings or 2 h unverified): the next free slot is its own and it keeps it to
+    # the end, 50 min at most. The holder's name changes when its run starts, so this wait's clock starts again there.
+    try:
+        t = json.load(open(os.path.join(sys.argv[6], "verify", "turn.json")))
+        if not t.get("ended") and time.time() < float(t["until"]):
+            os.kill(int(t["pid"]), 0)
+            return {"guard": "verify-turn-%s-%s" % (t["pid"], t.get("state", "")), "started": t.get("since", "?"),
+                    "cwd": "verify of hot/dev %s, its turn (%s)" % (t.get("sha", "")[:8], t.get("why", ""))}
+    except Exception: pass
 # The wait is per holder: a new landing in the slot (maybe a batch that took this one) starts the clock again, so a
 # waiter gives up only on one run that keeps the slot past LUMINA_LAND_WAIT (every slot has its own limit anyway).
 # The slot goes to the oldest waiter in loop/landq (it batches the rest): while an older live waiter is in line, a

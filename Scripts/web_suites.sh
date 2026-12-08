@@ -108,7 +108,7 @@ touches() {
     */lumina-selftest.js)               echo selftest ;;
     */plumbing.js)                      names_where "$PLUMB_RE" ;;
     */lumina-cut.js|*/lumina-cut.cases.json|*/lumina-cut.test.mjs|Lumina/Sets/Video/CutStatement.swift) echo lumina-cut.test ;;
-    design/handoff/lumina-skim/*|*/"Lumina Skim v3.dc.html"|*/lumina-video-*.js) names_where "$SKIM_RE"; echo slider-cal.test ;;
+    design/handoff/lumina-skim/*|*/"Lumina Skim v3.dc.html"|*/lumina-video-*.js) names_where "$SKIM_RE"; echo slider-cal.test; echo stills-preview ;;   # the Stills preview builds skim.html beside its index.html (2026-12-07: a Skim change turned it red unseen)
     Scripts/slider_calibration.py|Tools/videoeval/sliders/calibration.json) echo slider-cal.test ;;
     design/handoff/lumina-ingest/*|*/lumina-ingest-*.js|*/"Lumina Ingest v1.html") names_where '^ingest-' ;;
     design/handoff/lumina-cull/*.test.mjs) echo "${b%.mjs}" ;;

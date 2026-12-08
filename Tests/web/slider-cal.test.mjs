@@ -21,7 +21,7 @@ const line = (src, re) => { const m = src.match(re); assert.ok(m, 'page has ' + 
 
 function editPage() {
   const src = fs.readFileSync(EDIT, 'utf8');
-  const statics = ['SL', 'COLS', 'TABS', 'COLSPEC', 'CURVE', 'DETAIL', 'VIG', 'EFX', 'MK', 'MLOC', 'ALLS'].map(n => line(src, new RegExp('^  static ' + n + ' = .*;$', 'm'))).join('\n');
+  const statics = ['SL', 'COLS', 'TABS', 'COLSPEC', 'CURVE', 'DETAIL', 'VIG', 'EFX', 'MK', 'MLOC', 'GREG', 'GRADE', 'GMORE', 'GWHEEL', 'ALLS'].map(n => line(src, new RegExp('^  static ' + n + ' = .*;$', 'm'))).join('\n');
   const body = [statics, line(src, /^ {2}spec\(k\)\{.*\}$/m), line(src, /^ {2}calAt\(K,x,a,b\)\{.*\}$/m), span(src, '  cal(k){', '  // CAL-BEGIN'), span(src, '  static CAL = ', '  // CAL-END'),
     line(src, /^ {2}pos\(k,v\)\{.*\}$/m), 'clampV(k,v){ return v; }', line(src, /^ {2}fromPos\(k,q\)\{.*\}$/m)].join('\n');
   return new (new Function('return class Component {\n' + body + '\n}')())();
@@ -38,7 +38,8 @@ function skimPage(base) {
 }
 
 // Edit: what the panel shows (Light, Balance, Curve, Mixer, Detail, Masks) — every slider spec, the masks' locals included
-const editShown = E => [...new Set([...E.constructor.ALLS.map(x => x[0]), ...E.constructor.MK])];
+// but the grade's own (wheels, lightness, Blending, Balance, Lift: Debug only, the stage unfitted, no measured track yet), as in Skim below
+const editShown = E => [...new Set([...E.constructor.ALLS.map(x => x[0]), ...E.constructor.MK])].filter(k => !/^grade\./.test(k));
 // Skim: every list() can return but the grade's own (wheels, per-zone Luminance, Blending, Balance: the colour-grading session's)
 const skimShown = S => { const C = S.constructor, H = C.LK_HUES.map(h => h[0]);
   return [...new Set([...C.GS_TONE, ...C.GS_BAL, ...C.GS_CURVE.map(x => x[0]), ...H.flatMap(h => ['h', 's', 'l'].map(x => 'mix.' + h + '.' + x))])]; };

@@ -42,6 +42,14 @@ reverted again at 13:12, because ask-typed was red under load with or without it
   - a run cut short by its limit is unfinished: nothing is blamed on part of the suites
   - per lane (land_lanes.py): a red video suite (skim-*) never reverts a landing with no video files, a red stills suite
     never one with no stills files; a revert (and an undo) fast-forwards under the landings' short ff lock
+Verify gets its turn and survives the Mac (2026-12-08: no tip was verified from 12-06 22:26 on; landings kept the slot,
+a night asleep was read as "13 red", a restart left a dead running.json that kept its tip out of the queue):
+  - its turn: at TURN_LANDINGS (5) moves of hot/dev, or TURN_AGE (2 h), since the verified tip, the next free slot is
+    verify's and it keeps it to the end (TURN_MAX, 50 min at most); landings wait (verify/turn.json, read by land.sh's
+    wait_slot). At most one turn in TURN_GAP (1 h), so a red that stays red does not stop landings
+  - a run that took SLEEP_SLACK (5 min) more than its own limit slept with the Mac: void, unfinished, no suite counts
+  - a running.json whose run is dead is cleared by the next kick or dispatch and said unfinished
+  - an unfinished tip is queued again by the heartbeat (validator.py's verify watch calls kick), RETRY_MAX (2) times
 Out: loop/verify/runs/<sha8>/ (logs, result.json) · loop/inbox/verify-<sha8>.json · loop/validator.log ("verify: …").
 ~/LuminaEvidence/.tests-off stops it (kick queues nothing, the guard refuses). LUMINA_LOOP_DIR moves the loop folder.
 """
@@ -84,6 +92,14 @@ WEB_LIMIT, WEB_LIMIT_LOADED = 1800, 2700                         # web_suites.sh
 LIMIT_LOADED = int(os.environ.get("LUMINA_VERIFY_LIMIT", "4200"))  # the land slot held, loaded Mac
 PARDON_KEEP = 200                                                # pardoned landings remembered
 LOAD_QUIET = float(os.environ.get("LUMINA_VERIFY_LOAD_QUIET", "4"))  # a time-out again at a 1-min load under this is a real red
+# 2026-12-08: no tip had been verified since 2026-12-06 22:26. Verify gave way to every landing and there was always one;
+# a run that spanned the Mac's sleep (23:19 → 10:09) said "13 red"; a restart left running.json behind, which kept that
+# tip from ever being queued again; and an unfinished tip waited for the next push.
+SLEEP_SLACK = 300                                                # a run this far past its own limit slept with the Mac: void
+RETRY_MAX = 2                                                    # an unfinished tip is tried again this many times (the heartbeat)
+TURN_LANDINGS, TURN_AGE = 5, 7200                                # verify's turn: this many landings, or this long, unverified
+TURN_GAP, TURN_MAX = 3600, 3000                                  # a turn at most once in TURN_GAP; landings wait TURN_MAX at most
+TURN = os.path.join(Q, "turn.json")                              # the turn in progress (land.sh's wait reads it), then when it ended
 
 
 def say(text):
@@ -200,14 +216,89 @@ def decide(base, new, first_red, selects, lanes=None):
 
 # ——— queue
 
+def slept(secs, limit):
+    """A run that took far longer than its own limit was asleep with the Mac: nothing it reported counts."""
+    return secs > limit + SLEEP_SLACK
+
+
+def may_retry(last, sha):
+    """An unfinished tip is tried again, RETRY_MAX times; any other verdict for the tip stands."""
+    return last.get("sha") == sha and last.get("verdict") == "unfinished" and int(last.get("tries", 1)) <= RETRY_MAX
+
+
+def turn_due(n, age, gap):
+    """Verify's turn (pure; Tests/loop/verify_rules_test.py). n: landings on hot/dev since the last verified tip; age:
+    seconds since the oldest of them; gap: seconds since verify's last turn ended. → why, in a few words, or ""."""
+    if gap < TURN_GAP or n <= 0:
+        return ""
+    if n >= TURN_LANDINGS:
+        return f"{n} landings unverified"
+    if age >= TURN_AGE:
+        return f"unverified for {age / 3600:.1f} h"
+    return ""
+
+
+def unverified(vsha):
+    """(hot/dev's moves since it was last at the verified tip, the unix time of the oldest of them), from its reflog."""
+    seq = []                                  # newest first
+    for l in git("reflog", "show", "--date=unix", "--format=%H %gd", "hot/dev").stdout.splitlines():
+        h, _, gd = l.partition(" ")
+        if vsha and h == vsha:
+            break
+        m = re.search(r"@\{(\d+)\}", gd)
+        if not seq or seq[-1][0] != h:
+            seq.append((h, int(m[1]) if m else 0))
+    return len(seq), (seq[-1][1] if seq else 0)
+
+
+def turn_why():
+    base, t = read(BASELINE) or {}, read(TURN) or {}
+    n, oldest = unverified(base.get("verified") or "")
+    return turn_due(n, time.time() - oldest if oldest else 0, time.time() - float(t.get("ended") or 0))
+
+
+def turn_note(why, state, secs):
+    """verify/turn.json: land.sh's wait_slot takes it for a slot holder while it has no `ended`, `until` is ahead and
+    its pid lives. waiting: the slot's landing finishes first; running: the run, `secs` at most."""
+    write(TURN, {"sha": (read(PENDING) or read(RUNNING) or {}).get("sha", ""), "pid": os.getpid(), "since": now(),
+                 "until": time.time() + secs, "why": why, "state": state})
+
+
+def reap_dead():
+    """With .verify.lock held there is no dispatcher, so a running.json is a dead run's (the Mac restarted, a kill):
+    it is said unfinished, which lets the tip be queued again, instead of keeping it out of the queue for good."""
+    job = read(RUNNING)
+    if not job:
+        return
+    try:
+        pid = int(job.get("pid") or 0)
+        if pid > 0:
+            os.kill(pid, 0)
+            return                            # the run itself outlived its dispatcher: it finishes and says so
+    except (OSError, ValueError, OverflowError):
+        pass
+    try: os.remove(RUNNING)
+    except OSError: pass
+    for f in (XPENDING,):
+        if os.path.exists(f) and (read(f) or {}).get("sha") == job.get("sha"):
+            os.remove(f)
+    unfinished(job.get("sha", "?"), "the run died with its dispatcher (the Mac restarted, or it was killed)")
+
+
 def kick(sha=None, spawn=True):
     if os.path.exists(OFF):
         return 0
+    fd = try_lock(".verify.lock")
+    if fd is not None:
+        try: reap_dead()
+        finally: os.close(fd)
     sha = sha or git("rev-parse", "hot/dev").stdout.strip()
-    if not sha or sha in ((read(LAST) or {}).get("sha"), (read(RUNNING) or {}).get("sha")):
+    last = read(LAST) or {}
+    if not sha or sha == (read(RUNNING) or {}).get("sha") or (sha == last.get("sha") and not may_retry(last, sha)):
         return 0
-    write(PENDING, {"sha": sha, "queued": now()})
-    say(f"queued {sha[:8]}")
+    if (read(PENDING) or {}).get("sha") != sha:
+        write(PENDING, {"sha": sha, "queued": now()})
+        say(f"queued {sha[:8]}" + (f" again (try {int(last.get('tries', 1)) + 1})" if sha == last.get("sha") else ""))
     if spawn:
         fd = try_lock(".verify.lock")
         if fd is not None:
@@ -235,9 +326,9 @@ def slot_busy():
     return None
 
 
-def guarded(name, limit, *args):
+def guarded(name, limit, *args, hold=False):
     env = {k: v for k, v in os.environ.items() if k not in ("LUMINA_LONG", "LUMINA_DISK_IMAGES", "LUMINA_VERIFY_IN_SLOT")}
-    if name == "land-verify":
+    if name == "land-verify" and not hold:  # hold: verify's turn, landings wait (turn.json)
         env["LUMINA_VERIFY_IN_SLOT"] = "1"    # the run yields to a landing that starts waiting
     return subprocess.run(["/usr/bin/python3", guard_script(), "run", "--quiet", "--name", name, "--limit", str(limit),
                            "--", "/usr/bin/python3", os.path.abspath(__file__), *args], env=env, cwd=LOOP).returncode
@@ -246,9 +337,12 @@ def guarded(name, limit, *args):
 def unfinished(sha, why):
     """Loud: a verify that did not finish verified nothing. inbox/verify-unfinished-<sha8>.json, the log, last.json; the
     heartbeat repeats it until a run finishes."""
-    write(LAST, {"sha": sha, "at": now(), "verdict": "unfinished", "why": why})
+    prev = read(LAST) or {}
+    tries = int(prev.get("tries", 1)) + 1 if prev.get("sha") == sha and prev.get("verdict") == "unfinished" else 1
+    write(LAST, {"sha": sha, "at": now(), "verdict": "unfinished", "why": why, "tries": tries})
     write(os.path.join(INBOX, f"verify-unfinished-{sha[:8]}.json"),
-          {"sha": sha, "at": now(), "verdict": "unfinished", "why": why,
+          {"sha": sha, "at": now(), "verdict": "unfinished", "why": why, "tries": tries,
+           "next": "tried again by the heartbeat" if tries <= RETRY_MAX else f"not tried again ({RETRY_MAX} retries used): the next push",
            "meaning": "hot/dev at this tip is NOT verified: no revert can have happened for it"})
     say(f"UNFINISHED {sha[:8]}: {why} · hot/dev not verified")
 
@@ -259,16 +353,35 @@ def dispatch():
         return 0
     normal_qos()
     try:
+        reap_dead()
         for _ in range(50):
             if os.path.exists(OFF) or not os.path.exists(PENDING):
                 break
             # the land slot: wait for the landing in it to end (landings waiting in line let a queued verify go first)
-            t0, rc = time.time(), 75
+            t0, rc, g0, turn, asked = time.time(), 75, time.time(), "", 0
             while time.time() - t0 < SLOT_WAIT and not os.path.exists(OFF):
-                if slot_busy() or live_waiters():   # landings first (coordinator 2026-12-04): verify takes a slot nobody wants
+                # Landings first (coordinator 2026-12-04): verify takes a slot nobody wants and gives it up to a landing
+                # that starts waiting. Except on its turn (turn_due, 2026-12-08: no tip had been verified for two days of
+                # landings): the next free slot is verify's, it keeps it to the end, and landings wait (turn.json).
+                if not turn and time.time() - asked > 30:
+                    turn, asked = turn_why(), time.time()
+                    if turn:
+                        turn_note(turn, "waiting", SLOT_WAIT + TURN_MAX)
+                        say(f"verify's turn ({turn}): the next free slot is its own, landings wait for it")
+                if slot_busy():
+                    time.sleep(2); continue
+                if not turn and live_waiters():
                     time.sleep(2); continue
                 limit = LIMIT_LOADED if load1() > LOAD_HIGH else LIMIT
-                rc = guarded("land-verify", limit, "run")
+                if turn:
+                    limit = min(limit, TURN_MAX)
+                    turn_note(turn, "running", limit)
+                g0 = time.time()
+                rc = guarded("land-verify", limit, "run", hold=bool(turn))
+                if turn and rc == 75:               # refused, nothing ran: still its turn
+                    turn_note(turn, "waiting", SLOT_WAIT + TURN_MAX)
+                elif turn:
+                    write(TURN, dict(read(TURN) or {}, ended=time.time())); turn = ""
                 if rc == YIELDED:
                     say("yielded the land slot to a landing; the sha waits for the slot")
                     continue
@@ -282,7 +395,8 @@ def dispatch():
                 break
             job = read(RUNNING)
             if job:
-                unfinished(job["sha"], f"exit {rc}" + (f" (its {limit // 60} min limit)" if rc == 124 else ""))
+                unfinished(job["sha"], "the Mac slept during the run: void, no suite result counts" if slept(time.time() - g0, limit)
+                           else f"exit {rc}" + (f" (its {limit // 60} min limit)" if rc == 124 else ""))
                 os.remove(RUNNING)
             if os.path.exists(XPENDING) and not os.path.exists(OFF):
                 xrc = guarded("verify", XLIMIT, "xct")
@@ -291,6 +405,9 @@ def dispatch():
                     say(f"XCTest of {x.get('sha', '?')[:8]} did not finish (exit {xrc})")
                     os.remove(XPENDING)
     finally:
+        t = read(TURN) or {}
+        if t and not t.get("ended") and t.get("pid") == os.getpid():
+            os.remove(TURN)                         # a turn that never ran (the wait ran out, tests off) holds nobody
         os.close(fd)
     return 0
 
@@ -585,6 +702,12 @@ def cmd_run():
     note = {"sha": sha, "short": sha[:8], "at": now(), "baseline": bsha, "load": round(load, 1), "jobs": jobs, "qos": "normal" + (" (was background)" if was_bg else ""),
             "suites": {"exit": rc, "seconds": secs, "pass": sum(1 for v in res.values() if v == "PASS"), "fail": sorted(fails),
                        "log": os.path.join(out, "web_suites.log")}}
+    if slept(secs, wlimit + 60):           # the Mac slept under it (2026-12-07: 669 min for a 30 min limit, "13 red")
+        note["suites"].update(fail=[], void=True)
+        note.update(verdict="unfinished", why=f"the Mac slept during the run ({secs // 60} min for a {wlimit // 60} min limit): "
+                                               "void, no suite result counts")
+        unfinished(sha, note["why"])
+        return finish(sha, note, out, None)
     if rc in (75, 124) or not res or cut:
         note["verdict"] = "unfinished"
         note["why"] = (f"web_suites.sh exit {rc}" + (f" (cut short by its {wlimit // 60} min limit)" if cut or rc == 124 else "")
@@ -711,7 +834,8 @@ def finish(sha, note, out, newbase):
         write(BASELINE, newbase)
     write(os.path.join(out, "result.json"), note)
     write(os.path.join(INBOX, f"verify-{sha[:8]}.json"), note)
-    write(LAST, {"sha": sha, "at": now(), "verdict": note["verdict"]})
+    if note["verdict"] != "unfinished":      # unfinished() wrote it, with the tries
+        write(LAST, {"sha": sha, "at": now(), "verdict": note["verdict"]})
     try: os.remove(RUNNING)
     except OSError: pass
     s = note.get("suites", {})

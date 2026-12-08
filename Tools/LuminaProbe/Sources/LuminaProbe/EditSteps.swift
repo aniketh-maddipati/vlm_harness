@@ -124,13 +124,15 @@ enum EditSteps {
             guard let src = CGImageSourceCreateWithData(data as CFData, nil), let cg = CGImageSourceCreateImageAtIndex(src, 0, nil) else { throw ProbeError("export PNG unreadable") }
             export = cg
         }
-        try Pixels.writePNG(preview, to: outDir.appendingPathComponent("parity-canvas.png"))
-        try Pixels.writePNG(export, to: outDir.appendingPathComponent("parity-export.png"))
+        // "name" keeps each of a scenario's parities apart (parity-<name>-canvas.png); without it the files are the ones they always were.
+        let stem = (s["name"] as? String).map { "parity-\($0)" } ?? "parity"
+        try Pixels.writePNG(preview, to: outDir.appendingPathComponent("\(stem)-canvas.png"))
+        try Pixels.writePNG(export, to: outDir.appendingPathComponent("\(stem)-export.png"))
         let de = LookParity.stats(preview, export)
         let cap = s["maxMedianDE"] as? Double ?? 0.5
-        var o = Outcome(note: String(format: "canvas (%@, raw %d) vs export at %d px: ΔE median %.3f mean %.3f p95 %.3f max %.2f over %d px (%d×%d vs %d×%d)",
+        var o = Outcome(note: ((s["name"] as? String).map { "\($0): " } ?? "") + String(format: "canvas (%@, raw %d) vs export at %d px: ΔE median %.3f mean %.3f p95 %.3f max %.2f over %d px (%d×%d vs %d×%d)",
                                      entry.source, entry.decoder ?? 0, px, de.median, de.mean, de.p95, de.max, de.pixels, preview.width, preview.height, export.width, export.height))
-        try JSONEncoder().encode(de).write(to: outDir.appendingPathComponent("parity.json"))
+        try JSONEncoder().encode(de).write(to: outDir.appendingPathComponent("\(stem).json"))
         if abs(preview.width - export.width) > 2 || abs(preview.height - export.height) > 2 { o.failures.append("editParity: sizes differ \(preview.width)×\(preview.height) vs \(export.width)×\(export.height)") }
         if de.median > cap { o.failures.append("editParity: ΔE median \(String(format: "%.3f", de.median)) > \(cap)") }
         return o
