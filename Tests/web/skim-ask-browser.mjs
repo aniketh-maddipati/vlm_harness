@@ -64,7 +64,18 @@ const TIME = 'C0001 C0002 C0003 C0004 C0005 C0006';
 
 { const {p, errs} = await open(true);
   ok(!(await has(p, '[data-lumina="ask"]')), 'the line is away until asked for');
-  { const B = await bar(p); ok(B.state === 'rest' && !!B.t && !/\bsay\b|·/.test(B.t), 'it rests as a pill with one ask this shoot can answer, or "type anything" (' + B.t + ')'); }
+  { const B = await bar(p); ok(B.state === 'rest' && /^Find or change clips · .+ · longest · keep$/.test(B.t), 'it rests worded as Stills words its own: what it does, then asks this shoot can answer (' + B.t + ')');
+    const R = await p.evaluate(() => { const r = s => { const e = document.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return {x:Math.round(b.left), y:Math.round(b.top), w:Math.round(b.width), h:Math.round(b.height), b:Math.round(b.bottom)}; }, e = document.querySelector('[data-lumina="ask-rest"]'); return {bar:r('[data-lumina="ask-bar"]'), dock:r('[data-lumina="dock"]'), top:r('[data-lumina="topbar"]'), fs:getComputedStyle(e).fontSize, in:!!document.querySelector('[data-lumina="topbar"] [data-lumina="ask-bar"]'), keys:(document.querySelector('[data-lumina="ask-rest-keys"]') || {}).textContent || '', vw:innerWidth}; });
+    ok(!R.in && R.bar && R.dock && R.bar.h === 88 && R.fs === '26px' && R.bar.b <= R.dock.y && R.bar.y > R.top.b && R.bar.x === 20 && R.bar.w === R.vw - 40 && R.keys === '/ or ⌘K', 'the bar is Stills’ bar: 88 px, 26 px type, the window’s width, at the bottom above the dock, not in the top bar (' + JSON.stringify(R) + ')');
+    await p.keyboard.press('/'); await p.waitForTimeout(300);
+    const C = await p.evaluate(() => { const r = s => { const e = document.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return {x:Math.round(b.left), y:Math.round(b.top), w:Math.round(b.width), h:Math.round(b.height), b:Math.round(b.bottom)}; }; return {card:r('[data-lumina="ask"]'), dock:r('[data-lumina="dock"]'), fs:getComputedStyle(document.querySelector('[data-lumina="ask-q"]')).fontSize, rad:getComputedStyle(document.querySelector('[data-lumina="ask"]')).borderRadius}; });
+    ok(C.card && C.card.h === 88 && C.card.x === R.bar.x && C.card.w === R.bar.w && C.card.y === R.bar.y && C.fs === '26px' && C.rad === '28px', 'open, the card is where the bar was, in Stills’ form (' + JSON.stringify(C) + ')');
+    await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+    const y0 = await p.evaluate(() => document.querySelector('[data-lumina="dock"]').getBoundingClientRect().top);
+    await p.click('[data-lumina="ask-hide"]'); await p.waitForTimeout(400);
+    ok(!(await has(p, '[data-lumina="ask-bar"]')) && await p.evaluate(() => document.querySelector('[data-lumina="ask-rest-dock"]').getBoundingClientRect().height) === 0 && await p.evaluate(() => document.querySelector('[data-lumina="dock"]').getBoundingClientRect().top) === y0, '× puts the bar away and the grid takes its room');
+    await p.keyboard.press('/'); await p.waitForTimeout(300); ok(await has(p, '[data-lumina="ask"]'), '/ opens the line again…'); await p.keyboard.press('Escape'); await p.waitForTimeout(400);
+    ok(await has(p, '[data-lumina="ask-bar"]'), '…and the bar is back after it'); }
   ok(await p.isVisible('[data-lumina="ask-rest"]'), '…that can be seen (the key bar is hidden in the minimal page)');
   ok((await grid(p)).order === TIME, 'the grid starts in time order');
 
@@ -128,7 +139,7 @@ const TIME = 'C0001 C0002 C0003 C0004 C0005 C0006';
     ok(G.n === 6 && G.order === 'C0005 C0006 C0001 C0002 C0003 C0004', 'over 10s on top: every clip is still there, the two long ones first (' + G.order + ')');
     ok(G.bands.length === 2 && G.bands[0].name === 'over 10s on top' && /^over 10 s · 2 clips/.test(G.bands[0].line) && G.bands[1].name === 'the rest' && /^4 clips/.test(G.bands[1].line) && G.bands[1].quiet, 'two bands: his words with what was read and how many, and the rest (' + JSON.stringify(G.bands) + ')');
     ok(G.bands[0].h >= 24 && G.marks === 0, 'a band’s name has presence (' + G.bands[0].h + ' px), and the time marks are away while the view is up');
-    ok(G.kind === 'split' && B.crumbs.length === 1 && /^over 10s on top 2 clips .* on top ×$/.test(B.crumbs[0]) && B.state === 'rest', 'the ask is a crumb with what was done; the pill rests (' + JSON.stringify(B) + ')'); }
+    ok(G.kind === 'split' && B.crumbs.length === 1 && /^over 10s on top 2 clips .* on top$/.test(B.crumbs[0]) && B.state === 'done' && B.t === 'over 10s on top' && /on top$/.test(B.note || '') && await p.evaluate(() => { const c = document.querySelector('[data-lumina="crumb"]'); return !!c && !!c.closest('[data-lumina="topbar"]') && /^all clips/.test(c.innerText.trim()); }), 'the ask is a crumb beside the shoot (all clips › …) with what was done; his words stay in the bar (' + JSON.stringify(B) + ')'); }
   await p.keyboard.press('k'); await p.waitForTimeout(700);
   ok(await decided(p) === 1, 'K marks the clip the cursor is on (the first of the band): a real mark');
   await p.keyboard.press('ArrowRight'); await p.waitForTimeout(200); await p.keyboard.press('ArrowRight'); await p.waitForTimeout(200); await p.keyboard.press('c'); await p.waitForTimeout(700);
@@ -141,7 +152,7 @@ const TIME = 'C0001 C0002 C0003 C0004 C0005 C0006';
 
   // outlined in place, ⌘↓ ⌘↑, "those"
   await ask(p, 'over 10s');
-  { const G = await grid(p), B = await bar(p); ok(G.kind === 'mark' && G.order === TIME && G.hl === 'C0005 C0006' && !G.bands.length && /outlined ×$/.test(B.crumbs[0] || ''), 'over 10s (no more than a screen of them): outlined in place, the grid in time order (' + G.hl + ' · ' + B.crumbs[0] + ')'); }
+  { const G = await grid(p), B = await bar(p); ok(G.kind === 'mark' && G.order === TIME && G.hl === 'C0005 C0006' && !G.bands.length && /outlined$/.test(B.crumbs[0] || ''), 'over 10s (no more than a screen of them): outlined in place, the grid in time order (' + G.hl + ' · ' + B.crumbs[0] + ')'); }
   await p.keyboard.press('Meta+ArrowDown'); await p.waitForTimeout(400);
   ok(/2 of 2 outlined/.test(await text(p, '[data-lumina="counts"]') || ''), '⌘↓: the next outlined clip (' + await text(p, '[data-lumina="counts"]') + ')');
   await p.keyboard.press('Meta+ArrowUp'); await p.waitForTimeout(400);
@@ -158,9 +169,11 @@ const TIME = 'C0001 C0002 C0003 C0004 C0005 C0006';
   { const G = await grid(p); ok(G.kind === 'rank' && G.depth === 2 && G.n === 6 && /^C000[56] C000[56] C000[34] C000[34] C000[12] C000[12]$/.test(G.order) && G.bands.length === 1 && G.bands[0].name === 'longest first', 'longest first: an order over every clip, under one band (' + G.order + ')'); }
   await ask(p, 'flip it');
   { const G = await grid(p), B = await bar(p); ok(/^C000[12] C000[12] C000[34] C000[34] C000[56] C000[56]$/.test(G.order) && B.note === 'the other way round', 'flip it: the other way round (' + G.order + ')'); }
+  { const G = await grid(p), B = await bar(p); ok(G.bands[0].name === 'shortest first' && /^shortest first/.test(B.crumbs[B.crumbs.length - 1] || ''), 'turned round, the band and the crumb say the order it is in now (' + G.bands[0].name + ', ' + JSON.stringify(B.crumbs) + ')');
+    ok(await p.evaluate(() => document.querySelector('[data-lumina="topbar"]').getBoundingClientRect().height) < 60, 'his words, a note and a crumb in the bar: the top bar is still one row'); }
   await ask(p, 'by length');
-  { const G = await grid(p), B = await bar(p); ok(G.kind === 'group' && G.n === 6 && G.bands.length === 2 && G.bands[0].name === 'under 5 s' && /^2 clips/.test(G.bands[0].line) && /^4 clips/.test(G.bands[1].line), 'by length: a band per group, every clip in one (' + JSON.stringify(G.bands.map(b => b.name + ' ' + b.line)) + ')');
-    ok(B.crumbs.length === 2 && /^\+2$/.test(B.crumbs[0]) && /^by length 2 groups ×$/.test(B.crumbs[1]), 'the newest view is the crumb; the ones under it are one quiet count (' + JSON.stringify(B.crumbs) + ')');
+  { const G = await grid(p), B = await bar(p); ok(G.kind === 'group' && G.n === 6 && G.bands.map(b => b.name).join(' | ') === 'under 5 s | 5 s to 8 s | over 8 s' && G.bands.every(b => /^2 clips/.test(b.line)), 'by length: a band per group on lines that fit the shoot (no clip here reaches a minute), every clip in one (' + JSON.stringify(G.bands.map(b => b.name + ' ' + b.line)) + ')');
+    ok(B.crumbs.length === 2 && /^\+2$/.test(B.crumbs[0]) && /^by length 3 groups$/.test(B.crumbs[1]), 'the newest view is the crumb; the ones under it are one quiet count (' + JSON.stringify(B.crumbs) + ')');
     ok(await p.evaluate(() => [...document.querySelectorAll('[data-lumina="ask-bar"] button')].every(b => b.getBoundingClientRect().height >= 28)), 'every button in the bar is 28 px tall or more'); }
   await p.click('[data-lumina="view-band"]'); await p.waitForTimeout(400); await p.keyboard.press('k'); await p.waitForTimeout(900);
   ok(await decided(p) === 2, 'a click on a band selects its clips: K marks the 2 of them (' + await decided(p) + ')');
@@ -170,6 +183,13 @@ const TIME = 'C0001 C0002 C0003 C0004 C0005 C0006';
   { const G = await grid(p); ok(G.kind === 'rank' && G.depth === 2, 'esc steps back one view: the order again (' + G.kind + ', ' + G.depth + ' deep)'); }
   await p.keyboard.press('Shift+Escape'); await p.waitForTimeout(500);
   { const G = await grid(p); ok(G.kind == null && G.order === TIME && G.marks > 0, '⇧esc: the time grid (' + G.order + ')'); }
+  // a note that belongs to no step and no view leaves with the view, or with esc on the time grid
+  await ask(p, 'longest first'); await ask(p, 'flip it'); await p.keyboard.press('Escape'); await p.waitForTimeout(500);
+  { const G = await grid(p), B = await bar(p); ok(G.kind == null && B.state === 'rest' && B.note == null, 'esc out of a turned view: the bar is at rest, no “flip it” left in it (' + B.state + ', ' + B.t + ')'); }
+  await ask(p, 'flip it');
+  { const B = await bar(p); ok(B.note === 'no order to turn round' && B.t === 'flip it', 'nothing to turn: said in the bar'); }
+  await p.keyboard.press('Escape'); await p.waitForTimeout(400);
+  { const G = await grid(p), B = await bar(p); ok(B.state === 'rest' && B.note == null && G.order === TIME, 'esc clears it (' + B.state + ')'); }
   await ask(p, 'under 5s vs over 10s');
   { const G = await grid(p); ok(G.kind === 'group' && G.bands.map(b => b.name).join(' | ') === 'under 5s | over 10s | the rest' && G.n === 6, 'a list is sections, and the clips neither names are the rest (' + G.bands.map(b => b.name).join(' | ') + ')'); }
   await ask(p, 'show everything');
@@ -185,6 +205,7 @@ const TIME = 'C0001 C0002 C0003 C0004 C0005 C0006';
     ok(await p.evaluate(() => { const r = window.luminaCanvas.arrange({ids:['nope']}); return r.ok === false && window.luminaCanvas.current() === null; }), 'no clip it knows: no view'); }
 
   // 8: history, the pill
+  await ask(p, 'show everything'); // leaving a view (reset() above) put the bar at rest, so the words are said again
   await p.keyboard.press('/'); await p.waitForTimeout(200);
   ok(await p.evaluate(() => { const e = document.querySelector('[data-lumina="ask-q"]'); return e.value === '' && e.getAttribute('placeholder') === 'show everything' && e.getAttribute('data-said') === '1'; }), 'the open line is empty: his last words are its placeholder, in full colour');
   await p.keyboard.press('ArrowUp'); await p.waitForTimeout(200);

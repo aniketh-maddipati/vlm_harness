@@ -249,7 +249,7 @@ const { ok, start, D1, D2, days, same, finish, path } = await askSetup('ask-line
   await type('ep '); s = await st(); c = await cands();
   ok(s.ask === 'day 1 keep ' && !c.some(x => /:verb:/.test(x)), 'keep typed; with a verb in the line no other verb is a candidate', [s.ask, c]);
   let p = await paint();
-  ok(p.length === 3 && /^day:scope:rgb\(239, 236, 230\)$/.test(p[0]) && /^1:scope:/.test(p[1]) && /^keep:verb:rgb\(255, 210, 122\)$/.test(p[2]), 'who is painted white and what gold, as typed', p);
+  ok(p.length === 3 && /^day:scope:rgb\(239, 236, 230\)$/.test(p[0]) && /^1:scope:/.test(p[1]) && /^keep:verb:rgb\(239, 236, 230\)$/.test(p[2]), 'his words are plain as typed: who and what in the same white (owner 2026-12-07: not a keyword matcher)', p);
   let f = await fit();
   ok(Math.abs(f.typed - f.input) < 0.3 && f.left === 0 && /rgba\(0, 0, 0, 0\)/.test(f.color), 'the painted words sit exactly under the see-through input', f);
   await shot('ghost-3-painted');
@@ -258,7 +258,7 @@ const { ok, start, D1, D2, days, same, finish, path } = await askSetup('ask-line
   await page.keyboard.press('Meta+KeyA'); await type('day 2 '); c = await cands();
   ok(c.length && c[0].split(':')[1] === 'verb' && c.slice(0, c.findIndex(x => !/:verb:/.test(x))).every((x, i, a) => i === 0 || +a[i - 1].split(':')[2] >= +x.split(':')[2]), 'after a who: the verbs first, the one naming the most photos first', c);
   await page.keyboard.press('Meta+KeyA'); await type('day 2 keep the zzq'); p = await paint();
-  ok(p.some(x => /^the:fill:rgb\(154, 149, 141\)$/.test(x)) && p.some(x => /^zzq:live:/.test(x)), 'a joining word is dimmed; a word still being typed is not marked', p);
+  ok(p.some(x => /^the:fill:rgb\(239, 236, 230\)$/.test(x)) && p.some(x => /^zzq:live:rgb\(239, 236, 230\)$/.test(x)), 'a joining word is not dimmed; a word still being typed is not marked', p);
   await type(' now'); p = await paint();
   ok(p.some(x => /^zzq:unknown:rgb\(239, 236, 230\)$/.test(x)) && await L(() => !/underline/.test(getComputedStyle(document.querySelector('[data-lumina="ask-ghost"] [data-k="unknown"]')).textDecorationLine)), 'a word it does not know is never called out while typing: plain, no red, no underline (owner 2026-12-03)', p);
   await shot('ghost-4-unknown');
