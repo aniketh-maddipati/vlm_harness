@@ -452,13 +452,21 @@ nonisolated enum SetsPage: String, Sendable {
     /// keep its saved shoots in the app's container (`skimStore` / `skimSave`, SkimStore), so marks survive
     /// a quit; `cover*` keep its saved covers and first measures there too (`skimCover*`, SkimCovers); `health` reads heat and memory (`skimHealth`, SkimHealth) to pace the page's reading; `export*` save Export's files where the user chose and `openInFinalCut` hands a saved .fcpxml to Final Cut (`skimExport*`, SkimExport); `masks` finds the selections in the Viewer's frame (`skimMasks`, SetsMasks); `airdrop` turns live AirDrop on or off, or reports it (`skimAirdrop`, SkimAirdrop); mark, preview and handoff have nothing native behind them yet.
     /// With both pages in one window it is injected for both, and does nothing on Pick.
+    /// Skim's ask line and the Mac's own model (Debug builds only, as Pick's `lumina.askModel`): a sentence the reader can't read and the
+    /// words it may answer in go to the bridge's `askModel` (SetsAskModel: the loopback, nothing leaves the Mac); the page reads every step of
+    /// the answer again and runs only what reads. Release has no such op, so the page gets no `lumina.video.askModel` and searches instead.
+    #if DEBUG
+    static let skimAskModelLine = "askModel: (b) => post('askModel', { system: String((b && b.system) || ''), user: String((b && b.user) || '') }), "
+    #else
+    static let skimAskModelLine = ""
+    #endif
     static let skimHostScript = #"""
     (() => {
       if (!/Lumina Skim /.test(decodeURIComponent(location.pathname))) return;
       const post = (op, a) => window.webkit.messageHandlers.lumina.postMessage(Object.assign({ op }, a || {}));
       window.lumina = window.lumina || {};
       window.lumina.video = Object.assign(window.lumina.video || {}, {
-        storeAll: () => post('skimStore'),
+        \#(SetsPage.skimAskModelLine)storeAll: () => post('skimStore'),
         storeSet: (key, value) => post('skimSave', { key: String(key), value: value == null ? null : String(value) }),
         health: (slowdown) => post('skimHealth', { slowdown: Number(slowdown) || 1 }),
         coverGet: (keys) => post('skimCoverGet', { keys: (keys || []).map(String) }),
