@@ -270,6 +270,20 @@ html:not([data-full]) [data-lumina=airdrop][aria-checked=true] { border-style:so
 /* Stability first (2026-12-07): Steady over Light, with what the Mac forecasts for the clip beside it */
 [data-lumina=look] > [data-lumina=look-steady]{order:-1}
 [data-lumina=look-sliders] [data-lumina=slider][data-group]:not([data-group=""]){margin-top:22px!important;position:relative}
+/* Room under the hand (2026-12-08: "things have to adjust to get more space when hovered and fill the screen as necessary.
+   its a lot to aim the mouse on save as preset"): the row the pointer is on is 10 px taller and the rows under it give way;
+   the Presets row's boxes share its whole width and are taller under the pointer. The rows' own height comes from the
+   panel's room (gsGeo), with these 10 px kept free, so nothing scrolls when a row grows. */
+[data-lumina=look-presets]{min-height:34px!important}
+[data-lumina=look-presets] > button{flex:1 1 0!important;min-width:54px;max-width:none!important;height:34px!important;margin-left:0!important;text-align:center!important;justify-content:center}
+@media (hover:hover){
+[data-lumina=look-sliders] [data-lumina=slider]:hover{padding-block:5px!important;box-sizing:content-box!important}
+[data-lumina=look-presets]:hover > button{height:44px!important}
+}
+@media (hover:hover) and (prefers-reduced-motion:no-preference){
+[data-lumina=look-sliders] [data-lumina=slider]{transition:padding 110ms ease-out,background var(--m-snap)!important}
+[data-lumina=look-presets] > button{transition:height 110ms ease-out}
+}
 [data-lumina=look-sliders] [data-lumina=slider][data-group]:not([data-group=""])::before{content:attr(data-group);position:absolute;left:8px;top:-19px;font-size:11px;letter-spacing:0.08em;text-transform:uppercase;font-weight:700;color:#EFECE6;pointer-events:none}
 [data-lumina=look] > :is([data-lumina=look-applies],[data-lumina=look-base],[data-lumina=look-versions],[data-lumina=look-match],[data-lumina=look-ask]){order:5}
 [data-lumina=look][data-more="0"] > :is([data-lumina=look-applies],[data-lumina=look-base],[data-lumina=look-versions],[data-lumina=look-match],[data-lumina=look-ask],[data-lumina=look-secs]){display:none!important}
@@ -10739,12 +10753,12 @@ void main() {
   // Dense rows (owner, 2026-12-07: "denser slider rows"): where the window leaves the panel less room than its two-line rows
   // need (the ask line's bar takes 112 px under the Viewer), a slider is one line: its name, the track, the value. The room
   // is the window less the page's own chrome (GS.chrome, measured: 900 − 720) and the bar; a touch screen keeps two lines.
-  static GS = {chrome:180, roomy:720, bar:112};   // roomy: what the two-line panel needs (717 px measured, Steady and the Outlines line in)
+  static GS = {chrome:180, roomy:720, bar:112, rest:361, rowMin:24, rowMax:42};   // rest: what the panel holds besides its ten rows, with the 10 px a hovered row takes (measured at 1440 × 900: 608 of room, 29 px over at 30 px rows)   // roomy: what the two-line panel needs (717 px measured, Steady and the Outlines line in)
   gsRoom() { const st = this.state, api = st.step === 'skim' ? this.askApi() : null, bar = api && api.loose && this.d && this.d.clips && !st.askHide ? Component.GS.bar : 0; return (st.vh || (typeof window !== 'undefined' && window.innerHeight) || 900) - Component.GS.chrome - bar; }
   gsGeo() {
-    const dense = !this.isTouch(), tight = dense && this.gsRoom() < Component.GS.roomy;   // 2026-12-07: one line a row at every height ("a bit more dense"); a touch screen keeps two lines; a short panel (the ask bar showing) takes 4 px more off each
+    const dense = !this.isTouch(), fillH = Math.max(Component.GS.rowMin, Math.min(Component.GS.rowMax, Math.floor((this.gsRoom() - Component.GS.rest) / 10)));   // 2026-12-07: one line a row at every height ("a bit more dense"); a touch screen keeps two lines; a short panel (the ask bar showing) takes 4 px more off each
     const geo = this._geo = {trkH:20, thD:18, numH:20, numW:dense ? 56 : 62, gap:dense ? 0 : 5, fs:13}, tk = {ly:7, top:11, h:6, zt:3, zh:14, cw:7, ch:12, un:20}; this._compact = false;
-    return {rowH:dense ? (tight ? 26 : 30) : 42, rowCols:dense ? '88px minmax(0,1fr) auto' : 'minmax(0,1fr) auto', rowRows:dense ? geo.trkH + 'px' : 'auto ' + geo.trkH + 'px', rowGap:geo.gap, lblFs:geo.fs, valCol:dense ? '3' : '2', trkCol:dense ? '2' : '1 / -1', trkRow:dense ? '1' : '2', trkH:geo.trkH,
+    return {rowH:dense ? fillH : 42, rowCols:dense ? '88px minmax(0,1fr) auto' : 'minmax(0,1fr) auto', rowRows:dense ? geo.trkH + 'px' : 'auto ' + geo.trkH + 'px', rowGap:geo.gap, lblFs:geo.fs, valCol:dense ? '3' : '2', trkCol:dense ? '2' : '1 / -1', trkRow:dense ? '1' : '2', trkH:geo.trkH,
       tkTop:tk.top, tkH:tk.h, tkLy:tk.ly, tkZt:tk.zt, tkZh:tk.zh, tkNt:tk.ly + 1 + tk.ch / 2, tkNh:Math.max(1, tk.top + tk.h - (tk.ly + 1 + tk.ch / 2)), thL:-tk.cw / 2, thTop:tk.ly + 1 - tk.ch / 2, thW:tk.cw, thD:tk.ch,
       numW:geo.numW, numH:geo.numH, unW:tk.un, editW:72, hbTop:tk.ly - 8, editV:this.state.editV, editChange:e => this.setState({editV:e.target.value}),
       editKey:e => { if (e.key === 'Enter') { e.preventDefault(); this.commitEdit(); } else if (e.key === 'Escape') { e.preventDefault(); this.setState({editK:null}); } e.stopPropagation(); }, editCommit:() => this.commitEdit()};

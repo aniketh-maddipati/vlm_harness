@@ -36,11 +36,21 @@ const undoN = () => p.evaluate(() => (window.luminaSkimDebug('track') || {}).und
 await viewer();
 ok(!!(await p.$(I + '[data-lumina="look-presets"]')) && (await chips()).length === 0, 'the Color panel has a Presets row, empty to begin with');
 ok(/Save as a preset/.test(await p.$eval(I + '[data-lumina="look-preset-save"]', e => e.innerText)), 'a dotted box to save one');
+// room under the hand: the box to save is the row's whole width, taller under the pointer; a slider row too, and nothing scrolls
+{ const box = sel => p.$eval(I + sel, e => { const r = e.getBoundingClientRect(); return {w:Math.round(r.width), h:Math.round(r.height)}; }), over = () => p.$eval('[data-lumina="info"]', i => i.scrollHeight - i.clientHeight);
+  await p.mouse.move(400, 300); await wait(250); const s0 = await box('[data-lumina="look-preset-save"]'), r0 = await box('[data-slider="con"]'), row = await box('[data-lumina="look-presets"]'), o0 = await over();
+  ok(s0.w >= row.w - 90 && s0.h === 34, 'the box to save takes the row: ' + s0.w + ' × ' + s0.h + ' px of ' + row.w);
+  await p.hover(I + '[data-lumina="look-preset-save"]'); await wait(250); const s1 = await box('[data-lumina="look-preset-save"]'); await p.screenshot({path:path.join(OUT, 'hover-save.png')});
+  ok(s1.h === 44 && (await over()) <= Math.max(0, o0), 'under the pointer it is 44 px tall, and nothing scrolls');
+  await p.hover(I + '[data-slider="con"]'); await wait(250); await p.screenshot({path:path.join(OUT, 'hover-row.png')}); const r1 = await box('[data-slider="con"]'), s2 = await box('[data-lumina="look-preset-save"]');
+  ok(r1.h === r0.h + 10 && s2.h === 34 && (await over()) <= Math.max(0, o0), 'a slider row under the pointer is 10 px taller (' + r0.h + ' → ' + r1.h + '), the rest give way, nothing scrolls');
+  ok(r0.h >= 30 && o0 <= 0, 'the rows fill the panel: ' + r0.h + ' px each at 1440 × 900, all on one screen');
+  await p.mouse.move(400, 300); await wait(200); }
 await p.click(I + '[data-lumina="look-preset-save"]'); await wait(300);
 ok((await kept()).length === 0, 'nothing set on the clip yet: nothing saved');
 await setEv(0.5); await p.click(I + '[data-lumina="look-preset-save"]'); await wait(400);
 let C = await chips(), K = await kept();
-ok(C.length === 1 && C[0].t === 'C0001' && C[0].on === 'true' && C[0].h >= 28, 'Exposure +0.5, saved: a chip named after the clip, lit on it (' + JSON.stringify(C.map(c => c.t + ':' + c.on)) + ')');
+ok(C.length === 1 && C[0].t === 'C0001' && C[0].on === 'true' && C[0].h >= 34, 'Exposure +0.5, saved: a chip named after the clip, lit on it (' + JSON.stringify(C.map(c => c.t + ':' + c.on)) + ')');
 ok(K.length === 1 && K[0].n === 'C0001' && K[0].L.ev === 0.5, 'kept on this Mac under lumina-skim:presets');
 ok(/click: onto C0001/.test(C[0].tip) && /forget/.test(C[0].tip), 'its tip says what it holds and what a click does');
 await p.screenshot({path:path.join(OUT, 'preset-saved.png')});
