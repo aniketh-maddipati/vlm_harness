@@ -204,7 +204,18 @@ for(const [q,env,want] of CASES) eq(q+(env===V?'  (a view up)':''),sum(A.loose(q
   eq('brief · the answer’s form is steps and cant',/"steps"/.test(B)&&/"cant"/.test(B),true);
   eq('brief · under the bridge’s 20 000 characters',B.length<20000,true);
   { const m=/Words that name clips: ([^\n]*)/.exec(B), W=m?m[1].split('. ')[0].split(' · ').map(w=>w.replace(/\.$/,'').trim()).filter(Boolean):[];
-    eq('brief · every phrase it offers is one the reader reads',[W.length>5,W.filter(w=>A.loose(w,S,XS,{cur:0}).kind==='find')],[true,[]]); } }
+    eq('brief · every phrase it offers is a view with clips in it on this shoot',[W,W.filter(w=>{ const R=A.loose(w,S,XS,{cur:0}); return R.kind!=='view'||!R.bands.some(b=>b.ids.length); })],[['undecided','kept','long takes','short'],[]]); }
+  eq('brief · the model is given no step that moves the views',/show everything|flip it|go back/.test(B),false);
+  eq('brief · its joins use only words it offers',/soft or dark|undecided kept/.test(B),false);
+  // a shoot with flaws (the made-up two days): the rule for a sentence that asks for help names its rough clips, and every example's steps read
+  { const B2=A.brief(C0,X,q=>A.loose(q,C0,X,N)), st=[...B2.matchAll(/"steps":\[([^\]]*)\]/g)].flatMap(m=>m[1]?m[1].split('","').map(x=>x.replace(/"/g,'')):[]);
+    eq('brief · help with no clips named shows the rough ones he has not decided on',/show the rough clips he has not decided on, "undecided accidental or soft or shaky", and change nothing/.test(B2),true);
+    eq('brief · two days: the days are offered',/Words that name clips: day 1 · day 2 · /.test(B2),true);
+    eq('brief · every example step is one the reader reads',[st.length>6,st.filter(x=>x!=='...'&&!/those/.test(x)&&A.loose(x,C0,X,N).kind!=='view')],[true,[]]); }
+  // a day's number is the day's (2026-12-07: the model's "day 2 longest first" was read as the 2 longest), and a day said in words is that day
+  for(const [q,want] of [["day 2 longest first","view rank | day 2 · longest first"],["day 1 sharpest first","view rank | day 1 · sharpest first"],["the 2 longest","view split | the 2 longest"],["day 2 the 2 longest","view split | day 2 · the 2 longest"],
+    ["the second day","view | day 2"],["day two","view | day 2"],["the first day soft","view | day 1, soft"],["the first 3","view | first 3"]])
+    eq('days · '+q,sum(A.loose(q,C0,X,N)).replace(/ \[[^\]]*\]/g,'').split(' | ').slice(0,2).join(' | '),want); }
 
 // what every reading holds
 { const all=CASES.map(([q,env])=>[q,A.loose(q,C0,X,env)]);

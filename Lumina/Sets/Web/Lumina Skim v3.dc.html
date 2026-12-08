@@ -6183,7 +6183,7 @@ class Component extends DCLogic {
   askSet(q, hi) { this.setState({ask:{q:String(q), why:'', hi:hi == null ? null : hi}}, this.askFit); }
   // The line rests as a pill in the key bar (ask null, or ask.min: put away with its text kept). / , ⌘K or a click on the
   // pill opens the card; esc clears the text, esc on the empty line closes it; a click elsewhere puts it away.
-  askOpen() { const a = this.state.ask; if (!a || a.min) this.setState({ask:{q:a ? a.q : '', why:''}, askHide:false}); else if (this.state.askHide) this.setState({askHide:false}); this.askFocus(); }
+  askOpen() { const a = this.state.ask; if (!a || a.min) this.setState({ask:{q:a ? a.q : '', why:''}, askHide:false}); else if (this.state.askHide) this.setState({askHide:false}); this.askFocus(); this.askWarm(); }
   askShut() { this._askM = null; this._askF = null; this._askT = null; this.setState({ask:null}); try { if (this.askEl) this.askEl.blur(); } catch (e) {} }
   askAway() { const a = this.state.ask; if (!a || a.min) return; if (!a.q.trim()) return this.askShut(); try { if (this.askEl) this.askEl.blur(); } catch (e) {} this.setState({ask:{q:a.q, why:'', min:true}}); }
   askDown(e) { const a = this.state.ask; if (!a || a.min) return; const t = e.target; if (t && t.closest && t.closest('[data-lumina="ask"],[data-lumina="ask-rest"]')) return; this.askAway(); }
@@ -6268,7 +6268,7 @@ class Component extends DCLogic {
   // shown under his words afterwards (the reasoning line); they are never offered while he types.
   askModelFn() { const v = typeof window !== 'undefined' && window.lumina && window.lumina.video; return v && typeof v.askModel === 'function' ? v.askModel : null; }
   askThink(q, R, f) {
-    const E = this.askEnv(), tok = this._askT = {}; let sys = ''; try { sys = E.A.brief(E.items, E.ctx, E.read); } catch (e) {}
+    const E = this.askEnv(), tok = this._askT = {asks:/\?\s*$/.test(q) || /^\s*(?:which|what|where|who|how|is|are|was|were|do|does|did|can|could|should|would|any)\b/i.test(q)}; let sys = ''; try { sys = E.A.brief(E.items, E.ctx, E.read); } catch (e) {}
     if (!sys) { this._askT = null; return this.askFind(q, R); }
     this.setState(s => s.ask ? {ask:{...s.ask, why:'thinking…'}} : null);
     const list = x => (Array.isArray(x) ? x : []).map(s => String(s == null ? '' : s).trim()).filter(Boolean);
@@ -6281,15 +6281,20 @@ class Component extends DCLogic {
     });
   }
   // one step, then the next once the page has drawn it: "those" in a step is what the step before it showed
+  // The line opening readies the Mac's model (Debug hosts only): one small ask, its answer dropped, so the first sentence he
+  // sends does not wait for the model to load (measured 2026-12-07: 7.8 s for the first ask, 0.3 s after). Once a minute at most.
+  askWarm() { const f = this.askModelFn(); if (!f || Date.now() - (this._askWarmAt || 0) < Component.ASK_WARM_MS) return; this._askWarmAt = Date.now();
+    try { Promise.resolve(f({system:'Answer with JSON only: {"steps":[],"cant":[]}.', user:'hi', warm:true})).catch(() => {}); } catch (e) {} }
   askRun(q, steps, cant, i, ran, tok) {
     if (i >= steps.length) return this.askRan(q, ran, cant, tok);
     const E = this.askEnv(), s = steps[i]; let R = null; try { R = E && E.read(s); } catch (e) {}
     const k = R && R.kind, next = () => setTimeout(() => this.askRun(q, steps, cant, i + 1, ran, tok), 40);   // after the page has taken this step in (a step that changes nothing draws nothing, so not a setState callback)
     // a step that marks "those" only ever follows a step of this run that showed them: never what was on the grid before the sentence
     if (k === 'marks' && /\b(?:those|them|these|that)\b/i.test(s) && !tok.shown) { ran.push(s + ' (nothing shown to act on)'); return next(); }
+    if (k === 'marks' && tok.asks) { ran.push(s + ' (a question: shown, not changed)'); return next(); }   // a question is answered and marks nothing, as the reader's own rule has it
     if (k === 'marks') { ran.push(s); tok.did = true; this.askMarks(s, R); return next(); }
     if (k === 'view') { ran.push(s); tok.shown = tok.did = true; this.askShow(s, R); return next(); }
-    if (k === 'back' || k === 'home' || k === 'flip') { ran.push(s); tok.did = true; this.askEnd(s, {note:k === 'flip' ? (this.tvFlip() ? 'the other way round' : 'no order to turn round') : this.tvBack(k === 'home') ? (k === 'home' ? 'in time order' : 'one view back') : 'in time order already'}); return next(); }
+    if (k === 'back' || k === 'home' || k === 'flip') return next();   // the model does not move the views: those are his (esc, ⇧esc), and a sentence that says them is read before it gets here
     if (k === 'none' && R.n === 0) ran.push(s + ' (' + (R.note || 'none') + ')');   // read, and none found: said, nothing run
     return next();
   }
@@ -6301,6 +6306,7 @@ class Component extends DCLogic {
     this.setState(s => ({ask:null, askDone:s.askDone ? {...s.askDone, q, why} : this.askDoneOf(q, {note:'nothing changed', why})}));   // the last step's note and what it stands on, under his own words
   }
   static ASK_THINK_MS = 8000;
+  static ASK_WARM_MS = 60000;
   // what stays after ⏎: his words as typed, a few words on what was done, and what it stands on (an undo step, a view, a selection)
   askDoneOf(q, o) { o = o || {}; return {q, note:o.note || '', why:o.why || '', step:o.step || null, view:o.view || null, sel:o.sel || null, marks:(o.patch && o.patch.marks) || this.state.marks}; }
   askEnd(q, o) {
