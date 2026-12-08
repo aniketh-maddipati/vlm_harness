@@ -94,13 +94,13 @@ ok(R && R.evTop != null && R.top < R.evTop, 'Edit opens with Steady over the sli
 ok(R && R.modes === 'Off:true Calm:false Locked:false', 'Off · Calm · Locked, off to begin with');
 ok(R && /^1\.48 → ~0\.52 % · crop 13 %$/.test(R.say) && /about 0\.52 % with Steady \(Calm\)/.test(R.tip), 'the forecast beside it: ' + (R && R.say));
 ok(R && R.marks != null && R.strip != null && R.marks <= R.strip && R.ol, 'with Steady and the Outlines line the clip\'s mark stays above the strip at 1440 × 900, the ask bar showing (Selected ends at ' + (R && R.marks) + ', the strip starts at ' + (R && R.strip) + ')');
-// the ask line's bar takes 112 px under the Viewer. With it showing the sliders are one line each (name, track, value) and
+// the ask line's bar takes 80 px under the Viewer (112 until 2026-12-08, when it was made slim). With it showing the sliders are one line each (name, track, value) and
 // the whole panel is on one screen. With it put away the sound dock runs the window's width at the Viewer's foot (367, owner
 // 2026-12-08: "A, full-width dock") and takes 108 px of the panel's height: the rows fill what is left (25 px each at
 // 1440 × 900, 37 at 1440 × 1020), one line each, on one screen.
 { const fit = () => p.evaluate(() => { const i = document.querySelector('[data-lumina="info"]'), s = i && i.querySelector('[data-lumina="slider"]'), tr = s && s.children[2], lb = s && s.children[0]; return i ? {over:i.scrollHeight - i.clientHeight, h:i.clientHeight, row:s ? Math.round(s.getBoundingClientRect().height) : 0, oneLine:!!(tr && lb && Math.abs(tr.getBoundingClientRect().top - lb.getBoundingClientRect().top) < 8), track:tr ? Math.round(tr.getBoundingClientRect().width) : 0} : null; });
   const withBar = await fit(); await snap('edit-dense-with-the-ask-bar');
-  ok(withBar && withBar.over <= 0 && withBar.row === 24 && withBar.oneLine && withBar.track >= 200, 'the ask bar showing: one-line sliders, the whole panel on one screen at 1440 × 900 (' + JSON.stringify(withBar) + ')');
+  ok(withBar && withBar.over <= 0 && withBar.row === 27 && withBar.oneLine && withBar.track >= 200, 'the ask bar showing: one-line sliders, the whole panel on one screen at 1440 × 900 (' + JSON.stringify(withBar) + ')');
   const x = await p.$('[data-lumina="ask-hide"]'); if (x) { await x.click(); await wait(500); }
   const F = await fit(), R2 = await row(); console.log('panel: with the ask bar ' + JSON.stringify(withBar) + ' · put away ' + JSON.stringify(F));
   const dock = () => p.evaluate(() => { const r = s => { const e = document.querySelector(s); return e ? e.getBoundingClientRect() : null; }, d = r('[data-lumina="sound"]'), pic = r('[data-lumina="viewer-preview"]'), i = r('[data-lumina="info"]'); return d && pic && i ? {w:Math.round(d.width), pic:Math.round(pic.width), toInfo:Math.round(d.top - i.bottom), right:Math.round(innerWidth - d.right)} : null; });
