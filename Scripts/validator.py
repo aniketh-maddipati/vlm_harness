@@ -409,6 +409,7 @@ def cmd_verify_watch():
     try:                                   # an unfinished tip is tried again (verify.RETRY_MAX times), a run that died
         import verify                      # with a restart is cleared, and a tip a restart left unqueued is queued
         verify.kick()
+        verify.nightly()                   # once a night: the whole set, no pass carried over
     except Exception as e:
         log(f"heartbeat: verify.kick failed: {e}")
     tip = git("rev-parse", "hot/dev").stdout.strip()
