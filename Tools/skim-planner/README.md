@@ -1,9 +1,9 @@
-# Tools/skim-planner: the Mac's own model for Skim's ask line, trained on Tinker
+# Tools/skim-planner: the Mac's own model for Skim's ask line, trained on Tinker or on the Mac
 
 Skim's ask line reads a sentence with its grammar reader (`LuminaAsk.surface('skim').loose`). In Debug builds a sentence or a
 clause the reader can't read (`kind: 'find'`) goes to a model on this Mac (`lumina.video.askModel`, LM Studio on the loopback),
 which answers `{"steps":[…],"cant":[…]}` in the reader's own words; the page reads every step again and runs only what reads.
-Here that model is trained (a LoRA on Tinker) and measured. It trains and measures only: no app or page file changes, and the
+Here that model is trained (a LoRA, on Tinker or on this Mac with MLX) and measured. It trains and measures only: no app or page file changes, and the
 app keeps asking the model it asks today.
 
 - **Text only, all made up.** A shoot is drawn from a seed (`world.mjs`), a sentence is built from phrase lists written here
@@ -50,6 +50,7 @@ the rest); that number has a ceiling the model can't lift, because some clauses 
 | `local_eval.mjs` | The held rows to LM Studio on the loopback, exactly as `SetsAskModel` asks (schema, temperature 0, 200 tokens) |
 | `tinker_skim.py` | `train`: LoRA SFT, a checkpoint and a held-out score after each epoch; `sample`: held rows through Tinker's sampler |
 | `local_build.py` | The trained LoRA → merged → MLX 4-bit on this Mac (`--lmstudio` links it for LM Studio) |
+| `mlx_skim.py` | The route that costs nothing: `train` a LoRA on this Mac on the model the app already asks, `eval` the held rows with it, `fuse` it into a model LM Studio can serve |
 
 ## Run
 
@@ -64,5 +65,19 @@ eval $K $PY Tools/skim-planner/tinker_skim.py train --run k1
 eval $K $PY Tools/skim-planner/local_build.py --name k1 --state "$(jq -r '.epochs[-1].state' $EV/runs/k1/result.json)" --lmstudio
 node Tools/skim-planner/local_eval.mjs --model skim-planner-k1 --name after-local-k1 && node Tools/skim-planner/score.mjs --preds $EV/eval/after-local-k1.preds.jsonl
 ```
+
+On the Mac alone (no key, no cost, nothing sent; about 3.5 s a row on an M4 Pro, 5 GB):
+
+```bash
+MPY=~/LuminaEvidence/venv-coreml/bin/python
+nice -n 10 $MPY Tools/skim-planner/mlx_skim.py train --name m1                               # one pass, saved every 50 steps
+$MPY Tools/skim-planner/mlx_skim.py eval --name after-mlx-m1 --adapter m1 && node Tools/skim-planner/score.mjs --preds $EV/eval/after-mlx-m1.preds.jsonl
+$MPY Tools/skim-planner/mlx_skim.py fuse --name m1 --lmstudio                                # → LM Studio model skim-planner-m1
+node Tools/skim-planner/local_eval.mjs --model skim-planner-m1 --name after-local-m1 && node Tools/skim-planner/score.mjs --preds $EV/eval/after-local-m1.preds.jsonl
+```
+
+The local route trains Qwen3-4B-Instruct-2507 (the model the app asks today), not Tinker's Qwen3.5-4B: MLX can train the
+3.5's gated-delta layers only as a per-token loop (about 12 GB and 20 s a row). Its loss puts only the answer's places through
+the output head (mlx-lm's own scores the whole vocabulary at every prompt token first).
 
 Numbers and the recommendation: `~/LuminaEvidence/skim-planner/REPORT.md`.
