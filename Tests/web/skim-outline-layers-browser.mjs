@@ -44,10 +44,10 @@ await ctx.addInitScript(([shapes, layers]) => {
   let polls = 0;
   window.lumina = {video:{
     masks:frame => later(/^\/9j\//.test(frame) ? shapes : null, 20),
-    promptReady:() => Promise.resolve('ready'),
+    promptReady:() => { window.__ready = (window.__ready || 0) + 1; return Promise.resolve('ready'); },
     prompt:(key, frame, points) => { window.__prompts.push({key, n:points.length}); const c = points[0], r = 0.05;
       return later({id:'pick', kind:'object', score:1, area:Math.PI * r * r * 9 / 16, box:[c.x - r * 9 / 16, c.y - r, r * 9 / 8, 2 * r], outline:[Array.from({length:24}, (_, i) => [c.x + r * Math.cos(i / 24 * 2 * Math.PI) * 9 / 16, c.y + r * Math.sin(i / 24 * 2 * Math.PI)])]}, 30); },
-    layers:(key, frame, from) => { window.__layers.push({key, jpeg:/^\/9j\//.test(frame) && frame.length > 2000, from});
+    layers:(key, frame, from, at) => { window.__layers.push({key, jpeg:/^\/9j\//.test(frame) && frame.length > 2000, from, at:at ? [at.x, at.y] : null});
       return later(from === 0 ? {state:'run', n:1, layers:layers.slice(0, 1)} : {state:'done', n:layers.length, layers:layers.slice(from), ms:900}, 20); },
     follow:() => later(null), followEnd:() => later(true),
     track:(id, path, start, t) => { window.__track.push({id, path, start, t}); polls = 0; return later(true); },
@@ -73,6 +73,7 @@ const chips = sel => p.evaluate(sel => [...document.querySelectorAll(sel)].map(b
 const count = name => p.evaluate(name => window[name].length, name);
 
 // 1. the layers arrive by themselves
+ok(await p.evaluate(() => window.__ready) === 1, 'the Viewer opening asks whether this Mac outlines (the Mac loads its model then), before O: ' + await p.evaluate(() => window.__ready));
 await p.keyboard.press('s');
 await until(async () => (await p.$$('[data-ly]')).length === 4);
 ok(await chips('[data-ly]') === 'layer-1:false layer-2:false layer-3:false layer-4:false', 'four layers, each a button in the rail, none picked: ' + await chips('[data-ly]'));
@@ -80,7 +81,12 @@ ok(await chips('[data-ly]') === 'layer-1:false layer-2:false layer-3:false layer
   ok(L.length >= 2 && L[0].jpeg && L[0].from === 0 && L.slice(1).every(x => !x.jpeg && x.from >= 1) && L.every(x => x.key === L[0].key && x.key.length <= 64), 'asked once with the frame, then read as they come: ' + JSON.stringify(L));
   const pics = await p.evaluate(() => [...document.querySelectorAll('[data-ly]')].map(b => ({img:(b.querySelector('img')?.getAttribute('src') || '').slice(0, 22), text:b.innerText.trim()})));
   ok(pics.every(x => x.img === 'data:image/jpeg;base64') && pics.map(x => x.text).join('|') === 'Person|||Person', 'each a small picture cut from the frame, the people named: ' + JSON.stringify(pics.map(x => x.text)));
-  ok(!(await p.$('[data-lumina="layers-say"]')), 'the search is over: no "finding" line'); }
+  ok(!(await p.$('[data-lumina="layers-say"]')), 'the search is over: no "finding" line');
+  // motion: a layer's button comes in once (a pop) and rests; a later render does not play it again
+  await p.waitForTimeout(400);
+  const rest = () => p.evaluate(() => [...document.querySelectorAll('[data-ly]')].map(b => ({op:+getComputedStyle(b).opacity, tr:getComputedStyle(b).transform, run:b.getAnimations().filter(a => a.playState === 'running').length, name:getComputedStyle(b).animationName})));
+  const m0 = await rest(); await p.mouse.move(40, 40); await p.mouse.move(60, 60); await p.waitForTimeout(60); const m1 = await rest();
+  ok(m0.every(x => x.op === 1 && x.run === 0 && x.name === 'lmPop') && m1.every(x => x.op === 1 && x.run === 0), 'the layer buttons pop in once and rest: ' + JSON.stringify(m1[0])); }
 
 // 2. pointing at a layer and clicking picks it; the outliner is not asked
 const r = await (await p.$('[data-lumina="viewer-outlines"]')).boundingBox();
@@ -112,7 +118,10 @@ const card = () => p.evaluate(() => { const c = document.querySelector('[data-lu
   const box = await (await p.$('[data-lumina="viewer-need"]')).boundingBox();
   ok(box.x >= r.x && box.x + box.width <= r.x + r.width + 1 && box.y >= r.y && box.y + box.height <= r.y + r.height + 1, 'the card is on the picture');
   const top = await p.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y), c = document.querySelector('[data-lumina="viewer-need"]'), cs = getComputedStyle(c); return {inCard:!!e && c.contains(e), tag:e && (e.getAttribute('data-lumina') || e.tagName), op:cs.opacity, vis:cs.visibility, z:cs.zIndex}; }, [box.x + box.width / 2, box.y + 12]);
-  ok(top.inCard && +top.op === 1, 'and nothing covers it: ' + JSON.stringify(top) + ' ' + JSON.stringify(box)); }
+  await p.waitForTimeout(400);
+  const anim = await p.evaluate(() => { const c = document.querySelector('[data-lumina="viewer-need"]'), cs = getComputedStyle(c); return {name:cs.animationName, run:c.getAnimations().filter(a => a.playState === 'running').length, op:+cs.opacity}; });
+  ok(anim.name === 'lmNeed' && anim.run === 0 && anim.op === 1, 'the card rises in once and rests (it does not start again with each render): ' + JSON.stringify(anim));
+  ok(top.inCard, 'and nothing covers it: ' + JSON.stringify(top) + ' ' + JSON.stringify(box)); }
 ok(await count('__remove') === 0, 'nothing is removed while something is missing');
 await p.keyboard.press('Escape'); await p.waitForTimeout(250);
 ok(!(await p.$('[data-lumina="viewer-need"]')) && /layer-1:true/.test(await chips('[data-ly]')) && await count('__remove') === 0, 'esc closes the card and keeps the pick');

@@ -13,6 +13,15 @@
 # no second copy); LUMINA_BEATS_DIR names another folder to try a model. Release's preflight fails without it; a
 # Debug build goes on, and SkimBeats then finds the grid itself:
 #   Models/BeatThisSmall0.mlpackage → Resources/BeatThisSmall0.mlmodelc
+# And Skim's follow, in both apps: EdgeTAM (facebookresearch/EdgeTAM, Apache-2.0; TRUST.md "Bundled models") as four
+# Core ML models and their tables, from a folder outside the repo that Tools/masklab/edgetam_export_swift.py writes
+# (LUMINA_EDGETAM_DIR names another). All five or none: without the whole set the build goes on and says so, and the
+# follow is Vision's tracker as before (SkimEdgeTAM.ready):
+#   edgetam_swift_image_encoder.mlpackage    → Resources/edgetam_swift_image_encoder.mlmodelc
+#   edgetam_swift_mask_decoder.mlpackage     → Resources/edgetam_swift_mask_decoder.mlmodelc
+#   edgetam_swift_memory_encoder.mlpackage   → Resources/edgetam_swift_memory_encoder.mlmodelc
+#   edgetam_swift_memory_attention.mlpackage → Resources/edgetam_swift_memory_attention.mlmodelc
+#   edgetam_swift_tables.json                → Resources/edgetam_swift_tables.json
 set -eu
 ROOT="${SRCROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
 MODELS="${LUMINA_MODELS_DIR:-$HOME/LuminaEvidence/vision-router/ship}"
@@ -24,6 +33,28 @@ if [ -d "$BEATS/BeatThisSmall0.mlpackage" ]; then
   if [ -d "$DEST/BeatThisSmall0.mlmodelc" ] && [ -z "$(newest "$BEATS/BeatThisSmall0.mlpackage" "$DEST/BeatThisSmall0.mlmodelc/coremldata.bin")" ]; then echo "beat model: BeatThisSmall0.mlmodelc up to date"
   else rm -rf "$DEST/BeatThisSmall0.mlmodelc"; xcrun coremlcompiler compile "$BEATS/BeatThisSmall0.mlpackage" "$DEST" >/dev/null; echo "beat model: BeatThisSmall0.mlpackage compiled → BeatThisSmall0.mlmodelc"; fi
 else rm -rf "$DEST/BeatThisSmall0.mlmodelc"; echo "note: no beat model in $BEATS: Skim's beat grid is SkimBeats' own"; fi
+EDGETAM="${LUMINA_EDGETAM_DIR:-$HOME/LuminaEvidence/edgetam/ship}"
+TAM="edgetam_swift_image_encoder edgetam_swift_mask_decoder edgetam_swift_memory_encoder edgetam_swift_memory_attention"
+tam_missing=""
+for m in $TAM; do [ -d "$EDGETAM/$m.mlpackage" ] || tam_missing="$tam_missing $m.mlpackage"; done
+[ -f "$EDGETAM/edgetam_swift_tables.json" ] || tam_missing="$tam_missing edgetam_swift_tables.json"
+if [ -z "$tam_missing" ]; then
+  for m in $TAM; do
+    src="$EDGETAM/$m.mlpackage"; out="$DEST/$m.mlmodelc"
+    if [ -d "$out" ] && [ -z "$(newest "$src" "$out/coremldata.bin")" ]; then echo "follow models: $m.mlmodelc up to date"; continue; fi
+    rm -rf "$out"
+    xcrun coremlcompiler compile "$src" "$DEST" >/dev/null
+    echo "follow models: $m.mlpackage compiled → $m.mlmodelc"
+  done
+  if [ ! -f "$DEST/edgetam_swift_tables.json" ] || [ -n "$(newest "$EDGETAM/edgetam_swift_tables.json" "$DEST/edgetam_swift_tables.json")" ]; then
+    cp "$EDGETAM/edgetam_swift_tables.json" "$DEST/edgetam_swift_tables.json"; echo "follow models: edgetam_swift_tables.json copied"
+  fi
+else
+  # Part of the set is no engine either: the loader needs all five.
+  rm -rf "$DEST/edgetam_swift_image_encoder.mlmodelc" "$DEST/edgetam_swift_mask_decoder.mlmodelc" "$DEST/edgetam_swift_memory_encoder.mlmodelc" \
+    "$DEST/edgetam_swift_memory_attention.mlmodelc" "$DEST/edgetam_swift_tables.json"
+  echo "note: no EdgeTAM models in $EDGETAM (missing:$tam_missing): Skim's follow is Vision's tracker (Tools/masklab/edgetam_export_swift.py makes them)"
+fi
 # The Skim app ships no Pick page and no match (Config/Skim.xcconfig sets LUMINA_SKIM_APP).
 case " ${SWIFT_ACTIVE_COMPILATION_CONDITIONS:-} " in *" LUMINA_SKIM_APP "*)
   rm -rf "$DEST/SiglipImage.mlmodelc" "$DEST/SiglipText.mlmodelc" "$DEST/siglip-tokenizer.bin"; echo "note: Lumina Skim: no ask models"; exit 0 ;;

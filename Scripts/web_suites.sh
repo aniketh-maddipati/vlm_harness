@@ -88,12 +88,12 @@ kind_of() { local s; for s in "${SUITES[@]}"; do [[ ${s% *} == "$1" ]] && { echo
 if [[ $LIST == 1 ]]; then for s in "${SUITES[@]}"; do echo "$s"; done; exit 0; fi
 
 # ——— which suites a file touches (the map). Groups:
-STILLS_RE='^(ask-[a-z-]+|canvas-ops|series-eyes|signals-release|faces-pick|group-stable|edit-[a-z]+|grid-zoom|ingest-[a-z]+|inputs|parity|phone-airdrop|phone-tether|plumbing-harness|selftest|sources|stills-[a-z]+|tethers|time-rail)$'
+STILLS_RE='^(ask-[a-z-]+|canvas-ops|sort-unfurl|sort-keep-dock|sort-edit-loop|sort-pro|series-eyes|signals-release|faces-pick|group-stable|edit-[a-z]+|grid-zoom|ingest-[a-z]+|inputs|parity|phone-airdrop|phone-tether|plumbing-harness|selftest|sources|stills-[a-z]+|tethers|time-rail)$'
 SKIM_RE='^skim-'
 SKIM_SMOKE="skim-playback-browser"   # --narrow keeps it on every Skim page change: the page opens, reads clips, plays
 ASK_RE='^(ask-[a-z-]+|canvas-ops|skim-ask.*|lumina-ask.*\.test)$'
-CANVAS_RE='^(canvas-elements|bands|series-eyes|signals-release|faces-pick|group-stable|canvas-ops|canvas-jobs|compound-view|canvas-dnd|ask-canvas|ask-views|ask-line|ask-live|ask-bar|ask-plan|grid-zoom|grid-justify|stills-reversible|stills-preview|time-rail|inputs|selftest|stack-spring|chrome-hide|removed-dock|burst-compare)$'
-EDIT_RE='^(edit-[a-z]+|ask-edit|selftest|plumbing-harness|stills-preview|parity|skim-grade-browser|skim-grade-sort)$'   # skim-grade-browser / -sort: Skim's grade slider is Edit v23's markup, byte for byte, in the Viewer and in Sort
+CANVAS_RE='^(canvas-elements|sort-unfurl|sort-keep-dock|sort-edit-loop|bands|series-eyes|signals-release|faces-pick|group-stable|canvas-ops|canvas-jobs|compound-view|canvas-dnd|ask-canvas|ask-views|ask-line|ask-live|ask-bar|ask-plan|grid-zoom|grid-justify|stills-reversible|stills-preview|time-rail|inputs|selftest|stack-spring|chrome-hide|removed-dock|burst-compare)$'
+EDIT_RE='^(edit-[a-z]+|sort-edit-loop|ask-edit|selftest|plumbing-harness|stills-preview|parity|skim-grade-browser|skim-grade-sort)$'   # skim-grade-browser / -sort: Skim's grade slider is Edit v23's markup, byte for byte, in the Viewer and in Sort
 PLUMB_RE='^(plumbing-harness|series-eyes|signals-release|faces-pick|group-stable|sources|tethers|phone-airdrop|phone-tether|ingest-[a-z]+|parity|selftest|grid-zoom|inputs|stills-reversible|edit-[a-z]+)$'
 touches() {
   local f="$1" b; b="$(basename "$f")"

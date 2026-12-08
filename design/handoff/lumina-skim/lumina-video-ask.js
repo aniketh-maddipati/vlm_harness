@@ -1,4 +1,4 @@
-// Built by Tools/videoeval/ask/build-browser.mjs from rules.mjs (60a39da52c33). Do not edit: change rules.mjs and rebuild.
+// Built by Tools/videoeval/ask/build-browser.mjs from rules.mjs (a9b00b5ebded). Do not edit: change rules.mjs and rebuild.
 (function () {
 'use strict';
 const STOP = new Set(["the","a","an","of","from","out","to","into","by","every","each","everything","anything","we","you","im","i","it","its","they","them","us","our","anyone","someone","some","any","all","my","me","with","in","on","at","where","that","which","is","are","there","theres","shot","shots","clip","clips","footage","moment","moments","one","ones","bit","bits","part","parts","stuff","thing","things","just","only","show","find"]);
@@ -139,6 +139,97 @@ const towardOf = c => { for (const [re, w] of TOWARD) if (re.test(c)) return w; 
 const optN = c => { const m = c.match(/\b(\d+|two|three|four|five|six) (?:options|versions|looks|grades|variants|warm|film|filmic|warmer|natural|teal)|\btry (\d+|two|three)\b|\b(\d+|three|two)(?: options)?$/); return m ? num(m[1] || m[2] || m[3]) : null; };
 const LOOKK = { ev: 'ev', exposure: 'ev', wb: 'wb', sat: 'sat', saturation: 'sat', con: 'con', contrast: 'con', vib: 'vib', vibrance: 'vib' };
 
+// ---- layers: the Viewer's Outline on the frame shown (docs/video/ask-ops.md, Layers L1–L7) -------------------------
+// Read only off the Reel: with surface 'timeline' none of this runs, so the Reel's line plans as it did. A look word or
+// number said of a thing is mask (L5), and shots / clips / "this one" / the timeline are the timeline's (L1).
+const LOOKISH = /\b(?:desaturate|saturation|sat|ev|exposure|lift|contrast|wb|grades?|looks?|lighter)\b|[+-]\d/;
+const hasLook = c => !!towardOf(c) || LOOKISH.test(c);
+const CLIPISH = /\b(?:shots?|clips?|footage|takes|ones|timeline|edit|versions?|branch|lane|song|music|audio|sound|captions?|subtitles?|titles?|keepers|maybes|marks|these|selected|this (?:one|shot|clip))\b/;
+const THRU = / through (?:the|this) (?:whole )?(?:clip|shot)\b/;
+const ORDW = { first: 1, '1st': 1, second: 2, '2nd': 2, third: 3, '3rd': 3, fourth: 4, '4th': 4, fifth: 5, '5th': 5 };
+const WHERE = [[/\b(?:on|at|to|in) the left(?: side)?\b|\bleft(?:most)?\b/, 'left'], [/\b(?:on|at|to|in) the right(?: side)?\b|\bright(?:most)?\b/, 'right'],
+  [/\bin the (?:middle|centre|center)\b|\b(?:middle|centre|center)\b/, 'middle'], [/\b(?:at|on|near) (?:the )?top\b|\btop\b/, 'top'], [/\b(?:at|on|near) (?:the )?bottom\b|\bbottom\b/, 'bottom'],
+  [/\b(?:biggest|largest|big|large)\b/, 'biggest'], [/\b(?:smallest|tiniest|small|little|tiny)\b/, 'smallest']];
+const NOTNAME = /^(?:it|that|this|them|those|these|me|us|you|and|or|then|too|out|up|off|here|there|everything|anything|something|nothing|more|less|go|goes|keep|in|on|at|front)$/;
+
+// A noun phrase → the arguments outline and front share ({what, n?, where?, match?}), or null.
+function layerOf(x) {
+  let s = ' ' + x.trim() + ' ', where = null, n = null, m;
+  for (const [re, w] of WHERE) if ((m = s.match(re))) { where = w; s = s.replace(m[0], ' '); break; }
+  if ((m = s.match(/\b(first|1st|second|2nd|third|3rd|fourth|4th|fifth|5th)\b/))) { n = ORDW[m[1]]; s = s.replace(m[0], ' '); }
+  else if ((m = s.match(/\b(?:number |no )?(\d{1,2})\b/))) { n = +m[1]; s = s.replace(m[0], ' '); }
+  if (n != null && (n < 1 || n > 40)) return null;
+  s = s.replace(/\b(?:the|that|a|an|all|of|side)\b/g, ' ').replace(/\s+/g, ' ').trim();
+  const more = { ...(n ? { n } : {}), ...(where ? { where } : {}) };
+  if (/^(?:person|guy|man|woman|girl|boy|kid|someone|him|her|lady|dude|child)$/.test(s)) return { what: 'person', ...more };
+  if (/^(?:everyone|everybody|people|persons)$/.test(s)) return { what: 'people', ...more };
+  if (/^(?:subject|main thing|main subject|main one)$/.test(s)) return { what: 'subject', ...more };
+  if (s === 'sky') return { what: 'sky', ...more };
+  if (/^(?:background|backdrop|bg)$/.test(s)) return { what: 'background', ...more };
+  if (/^(?:|things?|one|objects?)$/.test(s)) return n || where ? { what: 'thing', ...more } : null;
+  const ws = s.split(' ');
+  if (ws.length > 3 || ws.some(w => !/^[a-z][a-z-]*$/.test(w) || NOTNAME.test(w))) return null;
+  return { what: 'thing', ...more, match: s };
+}
+
+// One part of a layer ask → its statements, or null. had: an outline or an erase came earlier in the same ask.
+function layerPart(c, had) {
+  let m, L;
+  if (/\bmatte\b/.test(c) && /^(?:save|export|write|make|render)\b/.test(c) || /^(?:save|export|write)(?: out)? (?:the |a )?mask\b/.test(c)) return [{ op: 'matte' }];
+  if (/^(?:let go|let it go|deselect|unselect|(?:clear|drop) the (?:outline|selection|pick))(?: of (?:it|that|him|her))?$/.test(c)) return [{ op: 'outline', what: 'none' }];
+  if (/^(?:stop|dont|don't|do not|no more)\b.*\b(?:follow|track)/.test(c)) return [{ op: 'follow', v: false }];
+  // front: it goes too (v false), or it stays in front of the removal
+  if (((m = c.match(/^(?:and |but )?(?:take|remove|erase|get rid of|heal out|lose) (.+?) (?:too|as well|also)$/) || c.match(/^(?:and |but )?(.+?) (?:goes|go) (?:too|as well|also)$/)) || had && (m = c.match(/^(?:and |but )?(.+?) (?:too|as well|also)$/))) && (L = layerOf(m[1]))) return [{ op: 'front', ...L, v: false }];
+  if ((m = c.match(/^(?:but )?(?:keep|leave) (.+?) in front$/) || c.match(/^(.+?) stays? in front$/) || c.match(/^but (?:keep|leave|not) (.+)$/) || c.match(/^not (.+)$/) || had && c.match(/^(?:keep|leave) (.+)$/)) && (L = layerOf(m[1]))) return [{ op: 'front', ...L }];
+  // erase: the pick (it / that), or a thing named first
+  if ((m = c.match(/^(?:remove|erase|take out|get rid of|heal out|paint out|delete|lose) (.+)$/) || c.match(/^(?:take|heal|paint) (.+) out$/))) {
+    if (/^(?:it|that|them|those)$/.test(m[1])) return [{ op: 'erase' }];
+    return (L = layerOf(m[1])) ? [{ op: 'outline', ...L }, { op: 'erase' }] : null;
+  }
+  // follow: the pick, or a thing named first
+  if ((m = c.match(/^(?:follow|track) (.+)$/))) {
+    const x = m[1].replace(THRU, '').trim();
+    if (/^(?:it|that|them|those|this)$/.test(x) || had && /^(?:him|her)$/.test(x)) return [{ op: 'follow' }];
+    return (L = layerOf(x)) ? [{ op: 'outline', ...L }, { op: 'follow' }] : null;
+  }
+  // outline
+  if ((m = c.match(/^(?:outline|select|pick|grab|mask|choose) (.+)$/)) && (L = layerOf(m[1].replace(THRU, '')))) return [{ op: 'outline', ...L }, ...(THRU.test(c) ? [{ op: 'follow' }] : [])];
+  return null;
+}
+
+// A whole ask about the frame's layers → statements, or null (then the clauses below read it as before).
+function layer(c) {
+  if (hasLook(c) || CLIPISH.test(c.replace(THRU, ' '))) return null;
+  const out = [];
+  for (const g of c.split(/\s*(?:,? and then |,? then |, | and | (?=but )| (?=not (?:the|that|a|him|her) ))\s*/).map(x => x.trim()).filter(Boolean)) {
+    const st = layerPart(g, out.some(x => x.op === 'outline' || x.op === 'erase'));
+    if (!st) return null;
+    out.push(...st);
+  }
+  return out.length ? out : null;
+}
+
+// A look said of a thing in the frame that the mask rule's own list (sky, water, faces, car, me) does not hold: one of
+// the kinds outline knows, or the noun after mask / follow / track (L5). Off the Reel only.
+function lookOnThing(c) {
+  if (ON_TL || !hasLook(c) || /\b(?:sky|water|faces?|person in red|car|me)\b/.test(c)) return null;
+  const follow = (c.match(/^(?:mask|follow|track) (?:the )?([a-z]+)\b/) || [])[1] || (c.match(/\b(person|background|subject)\b/) || [])[1];
+  if (!follow || NOTNAME.test(follow) || CLIPISH.test(follow)) return null;
+  return maskSt(c, follow, c.replace(new RegExp('\\b' + follow + '\\b', 'g'), ' ').replace(/\b(?:make|more|less|bit|little|slightly|much|track|down|them|its)\b/g, ' '));
+}
+// The mask statement for a followed shape: a look key and number, or a look word with n options; on = the clips named
+// in what is left of the clause, else this clip.
+function maskSt(c, follow, from) {
+  let m;
+  const look = (m = c.match(/(?:\b(ev|sat|exposure)\s*([+-]\d+(?:\.\d+)?)|([+-]\d+(?:\.\d+)?) (exposure|ev)|\bby ([+-]?\d+(?:\.\d+)?)|\bdesaturate it (\d+))\b/));
+  const rest = from.replace(/\b(?:mask|follow|the|sky|water|faces?|person in red|car|me|up|and|it|on|in|a bit|darken|darker|brighten|brighter|warm|warmer|teal|try|\d+|options|looks|keep|lift|by|exposure|desaturate|sat|cool|cooler|edit|everything|but)\b|[+-]?\d+(?:\.\d+)?|[:,]/g, ' ');
+  const on = /\bthis\b/.test(c) ? '@this' : /\b(?:timeline|edit|everything)\b/.test(c) ? TL : target(rest).on || '@this';
+  const st = { op: 'mask', on, follow };
+  if (look) { st.key = LOOKK[look[1] || look[4]] || (look[6] ? 'sat' : 'ev'); st.by = look[6] ? -look[6] : +(look[2] || look[3] || look[5]); }
+  else { st.toward = towardOf(c); const n = optN(c); if (n) st.n = n; }
+  return [st];
+}
+
 function clause(c, ctx) {
   c = c.trim(); let m;
   if (!c) return [];
@@ -160,6 +251,8 @@ function clause(c, ctx) {
   if (ON_TL && (m = c.match(/^(?:drop|take out|remove|delete|pull|lose) (?:this|that|it)(?: (?:shot|clip|one))?$/))) return [{ op: 'drop', on: '@this' }];
   if (ON_TL && (m = c.match(/^(?:try|hear) (?:it|this|that|the cut) with (?:the )?(?:song |track )?([a-z0-9][\w-]*)(?: (?:song|track))?$/)) && !STOPW.has(m[1])) return [{ op: 'branch' }, { op: 'song', name: m[1] }];
   if (ON_TL && (m = c.match(/^fold (?:it |this |that )?(?:into|onto) (?:the )?(?:version |branch |cut )?([a-z0-9][\w-]*)$/))) return [{ op: 'fold', name: m[1], v: 'adopt' }];
+  // off the Reel the removal verbs name a thing in the frame (layer, above); said of this shot / clip / one they stay drop (L1)
+  if (!ON_TL && (/^(?:drop|remove|erase|delete|take out|get rid of|lose) this(?: (?:shot|clip|one))?(?: (?:from|off) the (?:timeline|edit))?$/.test(c) || /^take this(?: (?:shot|clip|one))? (?:out|off)(?: (?:of )?the (?:timeline|edit))?$/.test(c))) return [{ op: 'drop', on: '@this' }];
   // branches
   const bname = CARD.branches.find(n => hasName(n, c));
   if ((m = c.match(/^(?:try|hear) (?:it|this|that|the cut) with (?:the )?(?:song |track )?(\w+)(?: (?:song|track))?$/)) && CARD.songs.includes(m[1])) return [{ op: 'branch' }, { op: 'song', name: m[1] }];
@@ -226,17 +319,12 @@ function clause(c, ctx) {
     return [{ op: 'trim', on: t ? (t.match || t.where ? { ...t, in: TL } : t) : TL, to: 'moments' }];
   }
   // mask: a region and a look word
+  const lot = lookOnThing(c); if (lot) return lot;
   const REG = /\b(?:mask|follow)\b|\b(?:the )?(sky|water|faces?|person in red|car)\b|\bwarm me up\b|\bmask me\b/;
   if (REG.test(c) && (towardOf(c) || /\b(?:mask|follow|desaturate|sat|ev|exposure|lift)\b/.test(c)) && /\b(?:mask|follow|sky|faces?|water|person in red|car|me up|mask me)\b/.test(c)) {
     let follow = (c.match(/\b(sky|water|person in red|car)\b/) || [])[1] || (/\bfaces?\b/.test(c) ? 'face' : /\bme\b/.test(c) ? 'me' : null);
     if (!follow) return [];
-    const look = (m = c.match(/(?:\b(ev|sat|exposure)\s*([+-]\d+(?:\.\d+)?)|([+-]\d+(?:\.\d+)?) (exposure|ev)|\bby ([+-]?\d+(?:\.\d+)?)|\bdesaturate it (\d+))\b/));
-    let rest = c.replace(/\b(?:mask|follow|the|sky|water|faces?|person in red|car|me|up|and|it|on|in|a bit|darken|darker|brighten|brighter|warm|warmer|teal|try|\d+|options|looks|keep|lift|by|exposure|desaturate|sat|cool|cooler|edit|everything|but)\b|[+-]?\d+(?:\.\d+)?|[:,]/g, ' ');
-    let on = /\bthis\b/.test(c) ? '@this' : /\b(?:timeline|edit|everything)\b/.test(c) ? TL : target(rest).on || '@this';
-    const st = { op: 'mask', on, follow };
-    if (look) { st.key = LOOKK[look[1] || look[4]] || (look[6] ? 'sat' : 'ev'); st.by = look[6] ? -look[6] : +(look[2] || look[3] || look[5]); }
-    else { st.toward = towardOf(c); const n = optN(c); if (n) st.n = n; }
-    return [st];
+    return maskSt(c, follow, ON_TL ? c : c.replace(/\b(?:ev|sat)\b/g, ' '));  // off the Reel a look key is never the clip's name
   }
   // grade / look
   const lk = [...c.matchAll(/\b(wb|sat|ev|con|vib)[: ]?([+-]\d+(?:\.\d+)?)\b|([+-]\d+(?:\.\d+)?) (ev|exposure)\b/g)];
@@ -275,9 +363,9 @@ function clause(c, ctx) {
     return [{ op: 'mark', word: 'maybe', on }];
   }
   // timeline edits
-  if (/\b(?:take .* off|remove .* from|drop .* from)\b/.test(c) || /^(?:take this off|remove this)\b/.test(c)) {
+  if (/\b(?:take .* off|remove .* from|drop .* from)\b/.test(c) || /^(?:take this off|remove this)\b/.test(c) || !ON_TL && /^(?:erase|delete|get rid of) .* (?:from|off) the (?:timeline|edit)$/.test(c)) {
     if (/\bthis\b/.test(c)) return [{ op: 'drop', on: '@this' }];
-    const t = target(c.replace(/\b(?:take|off|remove|drop|from|the timeline|the edit)\b/g, ' ')).on;
+    const t = target(c.replace(ON_TL ? /\b(?:take|off|remove|drop|from|the timeline|the edit)\b/g : /\b(?:take|off|remove|drop|erase|delete|get rid of|from|the timeline|the edit)\b/g, ' ')).on;
     return [{ op: 'drop', on: t && (t.match || t.where) ? { ...t, in: TL } : TL }];
   }
   if (/\b(?:reorder|shooting order|chronologically)\b/.test(c) && /\b(?:timeline|edit)\b/.test(c)) return [{ op: 'reorder', on: TL, by: 'time' }];
@@ -336,6 +424,10 @@ function plan(ask, card) {
   let s = ' ' + ask.toLowerCase().replace(/[“”]/g, '"').replace(/[’]/g, "'").replace(/\bpls\b|\bplease\b/g, ' ').replace(/\?{2,}/g, '?').trim() + ' ';
   s = s.replace(/\btimline\b/g, 'timeline').replace(/\bshakey\b/g, 'shaky').replace(/\bteh\b/g, 'the').replace(/\bppl\b/g, 'people');
   const parts = s.split(new RegExp(String.raw`\s*(?:,? and then |,? then | then |, (?=(?:give|try|warm|\d|put|add|cut|keep|trim|sync|caption|best|${CARD.songs.filter(n => n.length > 1).map(esc).join('|') || 'best'}|every|with|rank|three|two)\b)|\band (?=(?:trim|cut to|cut on|sync|caption|give|keep|put|try|warm|grade)\b))\s*`)).filter(Boolean);
+  if (!onTimeline) {  // the frame's layers (Viewer), read whole; a look on a thing after mask / follow / track is one clause
+    const c0 = s.trim().replace(/[.!?]+$/, '').trim(), L = layer(c0) || /^(?:mask|follow|track)\b/.test(c0) && lookOnThing(c0);
+    if (L) return { v: 1, do: L };
+  }
   const ctx = { prevOn: null, last: null }; const out = [];
   for (const p of parts) {
     let c = p.trim().replace(/[.!?]+$/, '').trim();
@@ -348,7 +440,7 @@ function plan(ask, card) {
   return { v: 1, do: out };
 }
 
-const api = { plan: (ask, card) => plan(String(ask || ''), card), setCard, version: '60a39da52c33' };
+const api = { plan: (ask, card) => plan(String(ask || ''), card), setCard, version: 'a9b00b5ebded' };
 if (typeof window !== 'undefined') window.LuminaVideoAsk = api;
 if (typeof globalThis !== 'undefined') globalThis.LuminaVideoAsk = api;
 })();

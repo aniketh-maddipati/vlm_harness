@@ -25,6 +25,8 @@ const ex = e => {
   if (e.minus) return `${ex(e.minus[0])} except ${ex(e.minus[1])}`;
   return JSON.stringify(e);
 };
+const layer = s => [s.where && { biggest: 'the biggest', smallest: 'the smallest' }[s.where], s.n ? 'number ' + s.n + ' of' : '', s.what === 'thing' ? (s.match ? '“' + s.match + '”' : 'the things') : s.what === 'people' ? 'all the people' : 'the ' + s.what,
+  s.where && !/est$/.test(s.where) ? (s.where === 'middle' ? 'in the middle' : s.where === 'top' || s.where === 'bottom' ? 'at the ' + s.where : 'on the ' + s.where) : ''].filter(Boolean).join(' ');
 const see = s => {
   if (s.cant) return `one line declines: ${s.cant}`; if (s.ask) return `the line asks back (${s.ask})`;
   const on = s.on ? ex(s.on) : '';
@@ -43,6 +45,11 @@ const see = s => {
     case 'mask': return `${s.follow} followed in ${on}, ${s.key ? s.key + ' ' + s.by : (s.n || 1) + '× toward ' + s.toward}`;
     case 'caption': return `captions on ${on}${s.text ? ': “' + s.text + '” (' + s.style + ')' : ' from speech'}`;
     case 'export': return `${s.as} written${s.name ? ' of ' + s.name : ''}`;
+    case 'outline': return s.what === 'none' ? 'the pick let go (Viewer)' : `${layer(s)} picked in the Viewer’s frame`;
+    case 'follow': return s.v === false ? 'the pick no longer followed' : 'the pick followed through the clip';
+    case 'erase': return 'the pick removed through the clip (the Viewer’s Remove)';
+    case 'front': return `${layer(s)} ${s.v === false ? 'goes with the removal' : 'stays in front of the removal'}`;
+    case 'matte': return 'the followed pick’s matte saved';
   }
   return JSON.stringify(s);
 };

@@ -13,6 +13,8 @@ public enum Tracker: String, CaseIterable, Sendable {
     case visionBox = "vision-box"
     case visionInstance = "vision-instance"
     case sam2 = "sam2-coreml"
+    /// EdgeTAM (SAM 2 with a compressed memory of the clip) on its Core ML export, the memory bank kept in Swift.
+    case edgetam = "edgetam-coreml"
     /// Not a tracker: on each frame the foreground instance that best matches the hand label. The most any tracker
     /// that picks one of Vision's instances could score, so a low number here is the masks, not the tracking.
     case visionOracle = "vision-oracle"
@@ -78,17 +80,23 @@ public struct Options: Equatable, Sendable {
     public var saveFramesEvery: Int?
     /// vision-oracle: the clip's labels folder (`<frame>.png`).
     public var labels: String?
+    /// edgetam-coreml: a mask of the thing on the start frame (a PNG, white in), used in place of the box or point.
+    public var startMask: String?
 
     public static let usage = """
     masklab-track: one mask tracker on one clip (Tools/masklab/README.md)
 
       masklab-track <clip> --start <frame> (--box x,y,w,h | --point x,y) --tracker <name> --out <dir>
                     [--proxy 720] [--model <dir>] [--labels <dir>] [--frames <n>] [--save-frames <n>]
+                    [--start-mask <png>]
 
       --box / --point   the prompt on the start frame, normalized 0…1, origin top left
       --tracker         vision-box | vision-instance | sam2-coreml (experimental, needs --model)
+                        | edgetam-coreml (needs --model: the folder edgetam_export_swift.py writes)
                         | vision-oracle (the best instance per labelled frame, needs --labels)
       --labels          the clip's labels folder (<frame>.png), for vision-oracle
+      --start-mask      edgetam-coreml: start from this mask of the thing on the start frame (white = in),
+                        not from the box or point (which is still recorded)
       --proxy           long edge the frames are decoded at (AVAssetReader scales); never upscales
       --frames          stop after this many frames (default: to the end)
       --save-frames     also write every Nth proxy frame to <out>/frames/ (for labelling)
@@ -99,7 +107,7 @@ public struct Options: Equatable, Sendable {
 
     public static func parse(_ argv: [String]) throws -> Options {
         var clip: String?, start = 0, prompt: Prompt?, proxy = 720, tracker: Tracker?, model: String?, out: String?
-        var maxFrames: Int?, saveEvery: Int?, labels: String?
+        var maxFrames: Int?, saveEvery: Int?, labels: String?, startMask: String?
         var i = 0
         func value(_ name: String) throws -> String {
             guard i + 1 < argv.count else { throw UsageError("\(name) needs a value") }
@@ -139,6 +147,7 @@ public struct Options: Equatable, Sendable {
                 tracker = t
             case "--model": model = try value(a)
             case "--labels": labels = try value(a)
+            case "--start-mask": startMask = try value(a)
             case "--out": out = try value(a)
             case "--frames": maxFrames = try int(a, try value(a), min: 1)
             case "--save-frames": saveEvery = try int(a, try value(a), min: 1)
@@ -157,11 +166,15 @@ public struct Options: Equatable, Sendable {
         if tracker == .sam2, model == nil {
             throw UsageError("sam2-coreml needs --model <dir>: a folder with the image encoder, prompt encoder and mask decoder .mlpackage / .mlmodelc (see Tools/masklab/README.md). Nothing is downloaded.")
         }
+        if tracker == .edgetam, model == nil {
+            throw UsageError("edgetam-coreml needs --model <dir>: the folder Tools/masklab/edgetam_export_swift.py writes (four edgetam_swift_* packages and edgetam_swift_tables.json). Nothing is downloaded.")
+        }
+        if startMask != nil, tracker != .edgetam { throw UsageError("--start-mask is for edgetam-coreml only") }
         if tracker == .visionOracle, labels == nil {
             throw UsageError("vision-oracle needs --labels <dir>: the clip's hand labels, one <frame>.png each")
         }
         return Options(clip: clip, start: start, prompt: prompt, proxy: proxy, tracker: tracker, model: model,
-                       out: out, maxFrames: maxFrames, saveFramesEvery: saveEvery, labels: labels)
+                       out: out, maxFrames: maxFrames, saveFramesEvery: saveEvery, labels: labels, startMask: startMask)
     }
 }
 
@@ -382,9 +395,17 @@ public struct Timing: Codable, Sendable {
     public var prompt: [String: [Double]]
     public var model: String?
     public var device: Device
+    /// edgetam-coreml: Core ML's compute units, the mean ms of each part over the tracked frames (the prompt
+    /// frame, which also loads the models' programs, left out) and the process's peak resident memory.
+    public var units: String?
+    public var partsMs: [String: Double]?
+    public var peakRSSMB: Double?
+    /// edgetam-coreml: the start mask's file name when the run started from a mask.
+    public var startMask: String?
 
     enum CodingKeys: String, CodingKey {
         case version, tracker, clip, frames, lost, confidence, proxy, source, prompt, model, device
+        case units, partsMs = "parts_ms", peakRSSMB = "peak_rss_mb", startMask = "start_mask"
         case startFrame = "start_frame", totalMs = "total_ms", perFrameMs = "per_frame_ms", decodeMs = "decode_ms"
     }
 

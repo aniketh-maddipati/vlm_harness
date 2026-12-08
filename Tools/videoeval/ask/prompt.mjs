@@ -18,6 +18,7 @@ export function card() {
     'look keys: ' + SPEC.look.join(' ') + '   toward: ' + SPEC.toward.join('|') + '   delta: "wb:+8 sat:-5"',
     'Ops:\n' + ops,
     'Rules: a word in a Pred enum is that Pred (walking → motion:walk, waves heard → sound:water, golden hour → light:golden); other content is match. "the timeline"/"the edit"/"everything"(of an edit) = @timeline. A vague look word (warmer, moodier) is grade toward; look key/by only with a number. Add only what the ask says; never invent names.',
+    'Layers (the frame shown in the Viewer): outline picks a thing in the frame (the guy on the left → what person, where left; the second person → n 2; the plant → what thing, match plant; let go → what none). remove / erase / take out + a thing in the frame is outline then erase; with shots, clips, "this one" or "from the timeline" it is drop. "but keep the plant" / "not the plant" after a removal is front; "take the bag too" is front v false. follow / track it is follow; save the matte is matte. A look word or number on a thing (warmer on the person) is mask.',
   ].join('\n');
 }
 

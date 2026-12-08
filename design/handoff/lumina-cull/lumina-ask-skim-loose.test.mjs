@@ -147,6 +147,95 @@ const CASES=[
 ];
 for(const [q,env,want] of CASES) eq(q+(env===V?'  (a view up)':''),sum(A.loose(q,C0,X,env)),want);
 
+// The steady forecast (2026-12-07): the page's records carry fix ('none' not shaky · 'steady' Steady brings it under the line ·
+// 'calmer' · 'no') and shakeTo (the shake Steady would leave). Clip 1 is fixable (0.6 → 0.05), clip 7 is not.
+{ const C1=mk().map(it=>Object.assign(it,{fix:it.shake==null?null:it.motion==='shake'?(it.id===1?'steady':'no'):'none',shakeTo:it.shake==null?null:it.id===1?0.05:it.shake})), X1=A.context(C1,{rate:23.976,sharpAt:0.35});
+  for(const [q,want] of [
+    ["shaky but fixable","view | shaky, fixable [1] | 1 clip · 0:08"],
+    ["the ones steady can fix","view | fixable [1] | 1 clip · 0:08"],
+    ["can't be steadied","view | stays shaky [7] | 1 clip · 0:08"],
+    ["too shaky to fix","view | stays shaky [7] | 1 clip · 0:08"],
+    ["keep the fixable ones","marks | markAs:keep [1]"],
+    ["group by motion","view group | shaky [7] | shaky · fixable [1] | pans [2,8] | steady [0,3,4,5,6,9,10] | not measured yet~ [11] | by motion · 5 groups"],
+    ["steadiest after the fix","view rank | steadiest after Steady first [1,0,2,3,4,5,6,8,9,10,7] | not measured yet~ [11] | steadiest after Steady first"],
+    ["steadiest first","view rank | steadiest first [0,2,3,4,5,6,8,9,10,1,7] | not measured yet~ [11] | steadiest first"],
+  ]) eq(q+'  (forecast)',sum(A.loose(q,C1,X1,N)),want);
+  eq('fixable, before any clip is forecast',sum(A.loose('fixable',C0,X,N)),'none | what Steady can do has not been measured for these clips yet'); }
+// WORDS THE LIVE PASS FOUND (2026-12-07, 34 real clips of 4 to 37 s)
+// "long" and "short" fit the shoot: where no clip reaches the fixed line (5 s, 1 min) it is the longest or shortest third,
+// said by its own cut; "by length" uses the same lines, so its groups and the words agree. A shoot the fixed lines fit keeps them.
+{ const D=[2,3,8,14,12,6,3,20,6,9,4,15,2,7,11,5,18,4,9,3,13,6,2,16], S=D.map((dur,id)=>({id,date:new Date(2026,2,14,7,id).getTime(),mark:id===3||id===7?'keep':null,dur,fps:23.976,w:3840,h:2160,bytes:dur*1e6,measured:true,sharp:0.5,ev:0,shake:0.1})), XS=A.context(S,{rate:23.976,sharpAt:0.35});
+  const rd=(q,env)=>sum(A.loose(q,S,XS,env||{cur:0}));
+  eq('lenFit: no clip over a minute, the longest third is long',A.lenFit(S),{short:5,long:11});
+  eq('lenFit: a shoot the fixed lines fit keeps them',A.lenFit(C0),{short:5,long:60});
+  eq('lenFit: no clip under 5 s, the shortest third is short',A.lenFit(S.map(it=>({...it,dur:it.dur+30}))),{short:35,long:41});
+  eq('lenFit: clips all about one length, the fixed lines',A.lenFit(S.map(it=>({...it,dur:10+it.id%3}))),{short:5,long:60});
+  eq('lenFit: clips tied at the longest are not over their own length',A.lenFit([2,2,8,8,12,12].map((dur,id)=>({id,dur}))),{short:5,long:8});
+  eq('lenFit: every clip a few seconds, its own thirds',A.lenFit([1,2,3,4,5,6].map((dur,id)=>({id,dur}))),{short:3,long:5});
+  eq('lenFit: two lengths only, the longer is long and none is short',A.lenFit([10,10,10,10,10,20].map((dur,id)=>({id,dur}))),{short:5,long:10});
+  for(const [q,want] of [
+   ["where are the long ones","view mark | over 11 s [3,4,7,11,16,20,23] | 7 clips · 1:48"],
+   ["the long ones","view | over 11 s [3,4,7,11,16,20,23] | 7 clips · 1:48"],
+   ["by length","view group | under 5 s [0,1,6,10,12,17,19,22] | 5 s to 11 s [2,5,8,9,13,14,15,18,21] | over 11 s [3,4,7,11,16,20,23] | by length · 3 groups"],
+   // "first" at the end of a line is on top; "the first", "the first 3" are the shoot's first clips
+   ["the long ones first","view split | over 11 s [3,4,7,11,16,20,23] | 7 clips · 1:48"],
+   ["show me the really long ones first please","view split | over 11 s [3,4,7,11,16,20,23] | 7 clips · 1:48"],
+   ["the first 3","view | first 3 [0,1,2] | 3 clips · 0:13"],
+   ["longest first","view rank | longest first [7,16,23,11,3,20,4,14,9,18,2,13,5,8,21,15,10,17,1,6,19,0,12,22] | longest first"],
+   // the dock calls a kept clip Selected: with nothing selected the word is that mark, for a look at them, never for a mark
+   ["the selected ones","view | kept [3,7] | 2 clips · 0:34"],
+   ["what did i pick","view | kept [3,7] | 2 clips · 0:34"],
+   ["my choices","view | kept [3,7] | 2 clips · 0:34"],
+   ["cut the selected ones","none | none selected"],
+   ["selected warmer","none | none selected"],
+  ]) eq('live · '+q,rd(q),want);
+  eq('live · with clips selected the word is the selection',sum(A.loose('cut the selected ones',S,A.context(S,{rate:23.976,sharpAt:0.35,selection:new Set([1,2])}),{cur:0})).split(' | ').slice(0,2).join(' | '),'marks | markAs:cut [1,2]');
+  // WHAT A READING STANDS ON (owner, 2026-12-07: "show reasoning but not use that as an autocorrect or keyword matcher"):
+  // `why` is said after the answer, about how a word was read on this shoot; a reading on the usual lines has none.
+  const why=(q,items,ctx)=>A.loose(q,items,ctx,{cur:0}).why||'';
+  eq('why · "long" off its usual line says so',why('where are the long ones',S,XS),'no clip here reaches 1 min, so long is the longest third');
+  eq('why · a shoot the fixed lines fit says nothing',why('the long ones',C0,X),'');
+  eq('why · "selected" with nothing selected says which it took',why('the selected ones',S,XS),'nothing is selected in the grid, so selected is the Selected mark');
+  eq('why · a plain order says nothing',why('longest first',S,XS),'');
+  // THE BRIEF for the Mac's own model (lumina.video.askModel, loopback): this shoot's facts and only phrases the reader reads.
+  const B=A.brief(S,XS,q=>A.loose(q,S,XS,{cur:0}));
+  eq('brief · this shoot’s facts',[/This shoot: 24 clips/.test(B),/"long takes" is over 11 s/.test(B),/"short" is under 5 s/.test(B),/Marked now: /.test(B)],[true,true,true,true]);
+  eq('brief · one day: no day words offered',/\bday 2\b/.test(B),false);
+  eq('brief · the answer’s form is steps and cant',/"steps"/.test(B)&&/"cant"/.test(B),true);
+  eq('brief · under the bridge’s 20 000 characters',B.length<20000,true);
+  { const m=/Words that name clips: ([^\n]*)/.exec(B), W=m?m[1].split('. ')[0].split(' · ').map(w=>w.replace(/\.$/,'').trim()).filter(Boolean):[];
+    eq('brief · every phrase it offers is a view with clips in it on this shoot',[W,W.filter(w=>{ const R=A.loose(w,S,XS,{cur:0}); return R.kind!=='view'||!R.bands.some(b=>b.ids.length); })],[['undecided','kept','long takes','short'],[]]); }
+  eq('brief · the model is given no step that moves the views',/show everything|flip it|go back/.test(B),false);
+  eq('brief · its joins use only words it offers',/soft or dark|undecided kept/.test(B),false);
+  // a shoot with flaws (the made-up two days): the rule for a sentence that asks for help names its rough clips, and every example's steps read
+  { const B2=A.brief(C0,X,q=>A.loose(q,C0,X,N)), st=[...B2.matchAll(/"steps":\[([^\]]*)\]/g)].flatMap(m=>m[1]?m[1].split('","').map(x=>x.replace(/"/g,'')):[]);
+    eq('brief · help with no clips named shows the rough ones he has not decided on',/show the rough clips he has not decided on, "undecided accidental or soft or shaky", and change nothing/.test(B2),true);
+    eq('brief · two days: the days are offered',/Words that name clips: day 1 · day 2 · /.test(B2),true);
+    eq('brief · every example step is one the reader reads',[st.length>6,st.filter(x=>x!=='...'&&!/those/.test(x)&&A.loose(x,C0,X,N).kind!=='view')],[true,[]]); }
+  // a day's number is the day's (2026-12-07: the model's "day 2 longest first" was read as the 2 longest), and a day said in words is that day
+  for(const [q,want] of [["day 2 longest first","view rank | day 2 · longest first"],["day 1 sharpest first","view rank | day 1 · sharpest first"],["the 2 longest","view split | the 2 longest"],["day 2 the 2 longest","view split | day 2 · the 2 longest"],
+    ["the second day","view | day 2"],["day two","view | day 2"],["the first day soft","view | day 1, soft"],["the first 3","view | first 3"]])
+    eq('days · '+q,sum(A.loose(q,C0,X,N)).replace(/ \[[^\]]*\]/g,'').split(' | ').slice(0,2).join(' | '),want); }
+
+// ONE SENTENCE, SEVERAL STEPS (2026-12-07, the owner's compound sentence, typos his): the reader splits it and reads each step; the page runs them
+{ const SENT="rec709 and then keep it warm for all clips and order based on subject shaprness. draw the window on each clip dotted line where there arent any peripheral distrubances or obstructions and hten ill go. afterward save to folder system thats sorting the clips basedo n current keeps and then rest are day by day for my trip";
+  const log=C0.map(c=>Object.assign({},c,{gamma:'S-Log3'})), XL=A.context(log,{rate:23.976}), st=A.steps(SENT), R=st.map(x=>A.loose(x,log,XL,N));
+  eq('steps · his sentence is six steps, in his words',st,['rec709','keep it warm for all clips','order based on subject shaprness','draw the window on each clip dotted line where there arent any peripheral distrubances or obstructions','ill go','save to folder system thats sorting the clips basedo n current keeps and then rest are day by day for my trip']);
+  eq('steps · what each is read as',R.map(r=>r.kind+(r.how?' '+r.how:'')),['pv','marks','view rank','propose','wait','folders']);
+  eq('steps · rec709 is the view, on',[R[0].on,R[0].said],[true,'Rec.709 on']);
+  eq('steps · "keep it warm for all clips" is a look on every clip, not a keep',[R[1].plan.ops.map(o=>o.op),R[1].plan.ops[0].ids.length],[['lookBy'],log.length]);
+  eq('steps · the order is the sharpest first; the misspelt word and what sharpness is are said',[R[2].bands[0].name,/“shaprness” read as sharpness/.test(R[2].why||''),/whole frame/.test(R[2].why||'')],['sharpest first',true,true]);
+  eq('steps · the windows are proposed, and what it can’t measure is said',[R[3].said,/no measure for what crosses the frame/.test(R[3].why||'')],['windows, dotted',true]);
+  eq('steps · the folders: the selected, then the rest by day',[R[5].sel,R[5].days],[true,true]);
+  eq('steps · "then the rest" stays in its step',A.steps('long ones first then the rest, then cut those'),['long ones first then the rest','cut those']);
+  eq('steps · one step is one step',[A.steps('longest first'),A.steps('soft or shaky'),A.steps('keep the sharp and steady ones')],[['longest first'],['soft or shaky'],['keep the sharp and steady ones']]);
+  for(const [q,want] of [['rec709 on','pv true'],['rec709 off','pv false'],['turn off the rec709 view','pv false'],['show it in rec709','pv true'],['propose windows','propose'],['suggest an in and out on every clip','propose'],['wait for me','wait'],["i'll take a look",'wait'],['let me look','wait'],
+    ['folders by selected then days','folders true true'],['folders by day','folders false true'],['save the keeps to a folder','folders true false'],['put everything in folders by day','folders false true']]){ const r=A.loose(q,log,XL,N); eq('steps · '+q,[r.kind,r.kind==='pv'?r.on:null,r.kind==='folders'?r.sel:null,r.kind==='folders'?r.days:null].filter(x=>x!=null).join(' '),want); }
+  // on a shoot with Rec.709 clips the bare word still names them; a window with a keep or a cut said is not a proposal
+  { const mix=C0.map((c,i)=>Object.assign({},c,{gamma:i%2?'none':'S-Log3'})), XM=A.context(mix,{rate:23.976}); eq('steps · the bare word on a mixed shoot names the Rec.709 clips',A.loose('rec709',mix,XM,N).kind==='pv',false); eq('steps · said as a view it is the view',A.loose('rec709 on',mix,XM,N).kind,'pv'); }
+  eq('steps · "keep the usable part" is not a proposal',A.loose('keep the usable part',log,XL,N).kind==='propose',false);
+  eq('steps · a misspelt measure after "by": one slip, or two letters swapped',[A.loose('by lenght',log,XL,N).kind,A.loose('order by shaprness',log,XL,N).kind,A.loose('by sofa',log,XL,N).kind],['view','view','find']); }
+
 // what every reading holds
 { const all=CASES.map(([q,env])=>[q,A.loose(q,C0,X,env)]);
   eq('every reading has a kind the page knows',all.filter(([,r])=>!r||!['marks','view','find','back','home','flip','none'].includes(r.kind)).map(([q])=>q),[]);

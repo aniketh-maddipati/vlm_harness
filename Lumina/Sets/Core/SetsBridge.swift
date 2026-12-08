@@ -902,8 +902,10 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             let askT0 = Date()
             askModel.hold()
             defer { askModel.release() }
-            let answer = await askModel.ask(system: body["system"] as? String ?? "", user: body["user"] as? String ?? "", plan: body["plan"] as? Bool ?? false)
-            if answer == nil { report.fallback(what: "ask line · askModel", from: "model on the loopback", to: "no answer", reason: "timeout, no model, or an answer of the wrong shape", duration: Date().timeIntervalSince(askT0)) }
+            // `warm` (Skim's line opening): the same ask with a load's wait, and no answer is no fallback to report
+            let askWarm = body["warm"] as? Bool ?? false
+            let answer = await askModel.ask(system: body["system"] as? String ?? "", user: body["user"] as? String ?? "", plan: body["plan"] as? Bool ?? false, warm: askWarm)
+            if answer == nil, !askWarm { report.fallback(what: "ask line · askModel", from: "model on the loopback", to: "no answer", reason: "timeout, no model, or an answer of the wrong shape", duration: Date().timeIntervalSince(askT0)) }
             return (answer ?? NSNull(), nil)
         case "askLabels":
             // The owner's labels (Debug builds only): asks he marked wrong with ⌥⌘/ and a note of what he meant, from every
@@ -1466,6 +1468,7 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
                 }
                 guard let p = store.plan(url, from: a, to: a + len, mode: mode) else { return ["state": "short"] }
                 var o: [String: Any] = ["state": "ready", "mode": mode.rawValue, "crop": (p.crop * 1000).rounded() / 1000, "unread": (p.unread * 100).rounded() / 100, "helps": p.helps,
+                                        "before": (p.before * 100).rounded() / 100, "after": (p.after * 100).rounded() / 100,   // the shake as shot and as it would be seen steadied
                                         "source": store.track(url)?.source ?? "vision"]
                 if frames {
                     var t: [Double] = [], m: [Double] = []
@@ -1510,7 +1513,19 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             // starts the search; calls after it read the layers found since `from`. Outlines only, held in memory.
             guard let key = SkimFollow.trackID(body["key"]) else { return (SkimLayerFinder.none("no"), nil) }
             let from = (body["from"] as? NSNumber).map { $0.doubleValue.isFinite ? Int(max(0, min(1e6, $0.doubleValue))) : 0 } ?? 0
-            return (await SkimLayerFinder.layers(key: key, frame: body["frame"] as? String, from: from), nil)
+            // `at`: where the pointer is on the frame, [x, y] in fractions from the top left: what is there is asked about first.
+            let at = (body["at"] as? [Any]).flatMap { a -> LookMasks.Point? in
+                guard a.count == 2, let x = (a[0] as? NSNumber)?.doubleValue, let y = (a[1] as? NSNumber)?.doubleValue, x >= 0, x <= 1, y >= 0, y <= 1 else { return nil }
+                return LookMasks.Point(x: x, y: y)
+            }
+            return (await SkimLayerFinder.layers(key: key, frame: body["frame"] as? String, from: from, near: at), nil)
+        case "skimLayerNames":
+            // Which of that frame's layers a word names ("the plant"): each layer cut from the frame and read by the ask
+            // line's bundled image match against the word (SkimLayerNames), on the Mac. Vectors only, held in memory.
+            guard let key = SkimFollow.trackID(body["key"]) else { return (SkimLayerNames.none("no"), nil) }
+            let words = Array(((body["words"] as? [Any]) ?? []).prefix(SkimLayerNames.words).compactMap(SkimLayerNames.word))
+            guard !words.isEmpty else { return (SkimLayerNames.none("no"), nil) }
+            return (await SkimLayerNames.names(key: key, frame: body["frame"], words: words, match: askMatch), nil)
         case "skimFollow":
             // Follow: one chosen shape followed through a clip (SkimFollower, Vision's object tracker on the Mac), one frame
             // the page drew from its own <video> at a time, in and out of memory. `end` lets the follow go; nothing is kept.

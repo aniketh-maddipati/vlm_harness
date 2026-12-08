@@ -273,11 +273,12 @@ window.__luminaTour = (() => {
       const k = l.kept().length > k0 || l.state.marks[id] === 'keep', moved = l.state.cur !== id;
       return { ...w, pass: k && moved, note: 'kept ' + k + (was ? ' (was kept)' : '') + ' · moved ' + moved }; }],
     ['02b-out-next', async l => { const id = l.state.cur, t0 = now(); await key('r', 'KeyR'); const w = await settle(l, t0, () => l.state.cur !== id); return { ...w, pass: l.state.marks[id] !== 'keep' && l.state.cur !== id, note: 'not kept ' + (l.state.marks[id] !== 'keep') + ' · moved ' + (l.state.cur !== id) }; }],
-    ['03-stars-label', async l => { const id = l.state.cur, t0 = now(); await key('4', 'Digit4'); await key('y', 'KeyY'); await key('y', 'KeyY'); await key('Y', 'KeyY', { shiftKey: true });
-      // pass on the state; the tile's stars are waited for (a loaded Mac draws late) and noted, not gated
-      const drawn = () => !!q('[data-tile="' + id + '"] [data-lumina="tile-stars"]'), ok = () => (l.state.stars || {})[id] === 4 && ((l.state.labels || {})[id] || '') === LAB()[0];
-      const w = await settle(l, t0, () => ok() && drawn(), 3000), st4 = (l.state.stars || {})[id], lab = (l.state.labels || {})[id] || '';
-      return { ...w, pass: ok(), note: 'stars ' + st4 + ' · label ' + (lab || 'none') + ' · tile ' + (drawn() ? 'shows them' : 'not drawn yet') }; }],
+    // the colour label only: Sort shows no stars (owner 2026-12-06), the digits rate nothing
+    ['03-label', async l => { const id = l.state.cur, t0 = now(); await key('y', 'KeyY'); await key('y', 'KeyY'); await key('Y', 'KeyY', { shiftKey: true });
+      // pass on the state; the tile's label is waited for (a loaded Mac draws late) and noted, not gated
+      const drawn = () => !!q('[data-tile="' + id + '"] [data-lumina="tile-label"]'), ok = () => ((l.state.labels || {})[id] || '') === LAB()[0];
+      const w = await settle(l, t0, () => ok() && drawn(), 3000), lab = (l.state.labels || {})[id] || '';
+      return { ...w, pass: ok(), note: 'label ' + (lab || 'none') + ' · tile ' + (drawn() ? 'shows it' : 'not drawn yet') }; }],
     ['04a-burst-pass', async l => { const t0 = now(); await key('v', 'KeyV'); const w = await settle(l, t0, () => !!l.state.bg); return { ...w, pass: !!l.state.bg, note: l.state.bg ? (l.state.bg.gids || []).length + ' bursts' : 'no burst pass · ' + lineOf(l) }; }],
     ['04b-next-burst', async l => { const id = l.state.cur, t0 = now(); await key('Enter', 'Enter'); const w = await settle(l, t0, () => l.state.cur !== id);
       const f = safe(() => l.facesAsk(l.state.cur), null); if (f && f.then) await Promise.race([f, sleep(1500)]); await sleep(100);

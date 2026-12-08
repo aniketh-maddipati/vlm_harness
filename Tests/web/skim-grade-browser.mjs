@@ -37,7 +37,8 @@ let fails = 0; const ok = (c, what) => { console.log((c ? 'ok    ' : 'FAIL  ') +
   const skimForm = h => h && h.replace(/(<path\b[^>]*?) d="\{\{/g, '$1 data-svgd="{{').replace('<rect x="{{ s.bx }}" y="0" width="{{ s.bw }}"', '<rect data-svgx="{{ s.bx }}" y="0" data-svgw="{{ s.bw }}"')
     .replace(/<sc-if value="\{\{ s\.pickOn \}\}"[^\n]*?<\/svg><\/span><\/sc-if>/, '')
     .replace('<span data-lumina="slider-value" onClick="{{ s.edit }}" onPointerDown="{{ s.numDown }}" style="box-sizing:border-box;', '<button type="button" data-lumina="slider-value" onClick="{{ s.edit }}" onPointerDown="{{ s.numDown }}" style="box-sizing:border-box;padding:0;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;')
-    .replace('{{ s.vu }}</span></span></sc-if>', '{{ s.vu }}</span></button></sc-if>');
+    .replace('{{ s.vu }}</span></span></sc-if>', '{{ s.vu }}</span></button></sc-if>')
+    .replace('data-slider="{{ s.k }}" role="slider"', 'data-slider="{{ s.k }}" data-group="{{ s.grp }}" role="slider"');   // + the group's word over its first slider (Light, Color: 2026-12-07)
   ok(mk(skim) && mk(skim) === skimForm(mk(edit)), 'the slider\'s markup is Edit v23\'s byte for byte (but data-svg*, the value button, no pick white)');
   const gone = ['<div data-lumina="look-hub"', 'data-lumina="look-compare" title', "code === 'KeyG') { e.preventDefault(); this.cmpOpen", "e.code === 'KeyE' || kl === 'e') && !st.held"].filter(x => skim.includes(x));
   ok(!gone.length, 'no Color pad, no G compare in the page' + (gone.length ? ': ' + gone.join(' · ') : ''));
@@ -76,7 +77,7 @@ const drag = async (k, dx, opts = {}) => { let r = await box(k), y = r.y + r.hei
 if (process.env.DBG) { console.log('errs', errs); await p.screenshot({path:path.join(T, 'open.png')}); console.log(path.join(T, 'open.png')); }
 ok(!!(await p.$('[data-lumina="look"]')), 'the Viewer has the grade panel');
 const names = await p.$$eval('[data-lumina="look-sliders"] [data-lumina="slider"]', r => r.map(x => x.getAttribute('aria-label')));
-ok(names.join(' · ') === 'Exposure · Temperature · Contrast · Highlights · Shadows · Saturation · Whites · Blacks', 'Edit\'s names and order: ' + names.join(' · '));
+ok(names.join(' · ') === 'Exposure · Contrast · Highlights · Shadows · Whites · Blacks · Temperature · Tint · Saturation · Vibrance', 'Edit\'s names and order: ' + names.join(' · '));
 ok((await p.$$eval('[data-lumina="look-applies"] [data-lkto]', r => r.map(x => x.innerText.trim()))).join(' · ') === 'This shot · Range · All shots', 'Applies to: This shot · Range · All shots');
 ok(await p.$eval('[data-lkto="rng"]', x => x.getAttribute('aria-disabled')) === 'true', 'Range is off while the clip has no range');
 ok(/nothing to convert|→ Rec\.709/.test(await p.$eval('[data-lumina="look-base-say"]', x => x.innerText)), 'the base line says what the base does: ' + await p.$eval('[data-lumina="look-base-say"]', x => x.innerText));

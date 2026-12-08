@@ -37,7 +37,7 @@ const band = () => p.evaluate(() => window.luminaSkimDebug('band'));
 const pix = () => p.evaluate(() => document.querySelector('[data-lumina="reel-band"]').toDataURL());
 const lens = B => B.S.map(s => s.len.toFixed(2)).join(' '), near = (B, want) => B.S.length === want.length && B.S.every((s, i) => Math.abs(s.len - want[i]) < 0.05);
 const drag = async (t0, t1) => { const B = await band(), X = t => B.box.x + t / B.L * B.box.w, y = B.box.y + B.lay.L[B.lane].y + B.lay.L[B.lane].h * 0.4;
-  await p.mouse.move(X(t0), y); await p.mouse.down(); for (let k = 1; k <= 8; k++) await p.mouse.move(X(t0) + (X(t1) - X(t0)) * k / 8, y); await p.mouse.up(); await p.waitForTimeout(300); };
+  await p.mouse.move(X(t0), y); await p.mouse.down(); for (let k = 1; k <= 8; k++) await p.mouse.move(X(t0) + (X(t1) - X(t0)) * k / 8, y); await p.mouse.up(); await p.mouse.move(4, 4); await p.waitForTimeout(450); };   // off the band: the grip under the pointer and the snap's line are not part of the picture compared
 
 let B = await band(); const img0 = await pix();
 ok(lens(B) === '2.30 2.80' && !!img0, 'the Reel: C0001 2.3 s, C0002 2.8 s (' + lens(B) + ')');
@@ -54,7 +54,9 @@ await p.keyboard.press('Meta+z'); await p.waitForTimeout(200); B = await band();
 ok(lens(B) === '2.30 2.80' && img === img0, '⌘Z of the roll: the band as it was (' + lens(B) + ')');
 // 1c. a move: C0001 dragged past C0002 (a variant), then ⌘Z
 await drag(1.1, 4.9); { const s = await p.evaluate(() => window.luminaCanvas.state()); B = await band(); ok(s.lanes.length === 2 && near(B, [2.8, 2.3]), 'C0001 moved after C0002: a variant (' + lens(B) + ')'); }
-await p.keyboard.press('Meta+z'); await p.waitForTimeout(200); B = await band(); img = await pix();
+await p.keyboard.press('Meta+z'); await p.waitForTimeout(200);
+for (let k = 0; k < 30 && (await p.evaluate(() => window.luminaSkimDebug('track').motion.springs)) > 0; k++) await p.waitForTimeout(50);   // the shots slide back (360): at rest first
+B = await band(); img = await pix();
 { const s = await p.evaluate(() => window.luminaCanvas.state()); ok(s.lanes.length === 1 && lens(B) === '2.30 2.80' && img === img0, '⌘Z of the move: Picks, the band as it was (' + lens(B) + ')'); }
 ok(await p.evaluate(() => window.luminaCanvas.state().step) === 'reel', 'still on the Reel');
 

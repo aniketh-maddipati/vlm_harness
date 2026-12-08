@@ -11,7 +11,7 @@ landing that turned a suite red is reverted on hot/dev at once (owner, 2026-12-0
   verify.py status         queue, last result, baseline
 
 A run, in ~/Library/Caches/com.lumina.dev/verify (a detached worktree; the hot checkout is never tested in):
-  1. web_suites.sh --all --limit 1200 under its own name (web-suites-verify), holding the land slot (owner, 2026-12-03:
+  1. web_suites.sh --all --limit 1800 under its own name (web-suites-verify), holding the land slot (owner, 2026-12-03:
      verify must finish; it ran alongside landings at nice 10 and hit its limit, so nothing was verified from 11:40 on).
      A waiting land.sh lets a queued verify take the slot first (up to 60 s). After the slot: the XCTest classes
      ci_changes.py picks for the files changed since the last verified tip (loop/baseline.json)
@@ -33,7 +33,7 @@ reverted again at 13:12, because ask-typed was red under load with or without it
   - the loop's own commits (loop-revert, loop-undo) are never a culprit
   - blame by area: a suite red is a landing's fault only if its files reach that suite (ci_changes.py says web, and
     web_suites.sh's map selects the suite for them); otherwise an issue, no revert
-  - suites run at normal QoS (taskpolicy -B on this process); above a 1-min load of 8: -j2 and a 30 min limit
+  - suites run at normal QoS (taskpolicy -B on this process); above a 1-min load of 8: -j2 and a 45 min limit
   - a red is rerun once (alone, -j2); only a FAIL in the rerun counts: a PASS is flaky, no result is unconfirmed (both
     reported, never reverted), a rerun that yielded to a landing re-queues the whole run
   - a suite red only by its own time limit (exit 124) is rerun alone (-j1): red again by assertion, or out of time again
@@ -63,13 +63,13 @@ Q = os.path.join(LOOP, "verify")
 PENDING, RUNNING, LAST = (os.path.join(Q, n) for n in ("pending.json", "running.json", "last.json"))
 RUNS = os.path.join(Q, "runs")
 BASELINE = os.path.join(LOOP, "baseline.json")
-LIMIT = int(os.environ.get("LUMINA_VERIFY_LIMIT", "1680"))      # the land slot held: suites 20 min + reruns, bisect, revert
-                                                                 # (under land.sh's 30 min per-holder wait)
+LIMIT = int(os.environ.get("LUMINA_VERIFY_LIMIT", "2700"))      # the land slot held: suites 30 min + reruns, bisect, revert
+                                                                 # (a landing that starts waiting gets the slot at once: YIELDED)
 XLIMIT = 3600                                                    # XCTest, outside the slot (2700 s ran out at 28b4ed2b)
 XPENDING = os.path.join(Q, "xct-pending.json")
 SLOT_WAIT = 3600                                                 # a verify waits this long for the land slot
 KNOWN_RED = {"ask-speed"}            # timing-sensitive, reported, never reverted
-SUITES_LIMIT, ONE_LIMIT, XCT_LIMIT = 1260, 600, 3300            # web_suites.sh itself gets --limit 1200
+SUITES_LIMIT, ONE_LIMIT, XCT_LIMIT = 1260, 600, 3300            # web_suites.sh itself gets --limit WEB_LIMIT
 # Timing suites stay out of the slot (as out of the land gate): speed alone took 537 s of 28b4ed2b's run, which then
 # reached its limit at 131 / 132. Their numbers are the validator's (Tools/loop/metrics/speed.sh) on every hot/dev move.
 SLOT_SKIP = "speed ask-speed"
@@ -77,8 +77,11 @@ YIELDED = 98                                                     # the run gave 
 PUSH = os.environ.get("LUMINA_VERIFY_PUSH", "1") == "1"
 LOOP_BRANCHES = ("loop-revert", "loop-undo")                     # the loop's own commits: never a culprit
 LOAD_HIGH = 8                                                    # 1-min load above this: -j2, longer limits
-WEB_LIMIT, WEB_LIMIT_LOADED = 1200, 1800                         # web_suites.sh --limit
-LIMIT_LOADED = int(os.environ.get("LUMINA_VERIFY_LIMIT", "2700"))  # the land slot held, loaded Mac
+# The suite set is about 4,700 suite-seconds (2026-12-07, 203 suites without speed and ask-speed): 1,180 s at -j4 on a quiet
+# Mac, 2,350 s at -j2. At 1200 / 1800 no tip finished from 2026-12-06 22:26 on (197 of 203 reported at the cut), so
+# nothing was verified and the baseline stood still. Raised with room for the set to grow by half.
+WEB_LIMIT, WEB_LIMIT_LOADED = 1800, 2700                         # web_suites.sh --limit
+LIMIT_LOADED = int(os.environ.get("LUMINA_VERIFY_LIMIT", "4200"))  # the land slot held, loaded Mac
 PARDON_KEEP = 200                                                # pardoned landings remembered
 LOAD_QUIET = float(os.environ.get("LUMINA_VERIFY_LOAD_QUIET", "4"))  # a time-out again at a 1-min load under this is a real red
 

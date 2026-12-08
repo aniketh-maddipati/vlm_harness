@@ -65,7 +65,7 @@ const pressed = p => p.evaluate(() => [...document.querySelectorAll('[data-ol]')
   ok(/^Click a shape to pick it/.test(await say(p)), 'the line under the picture: ' + JSON.stringify(await say(p)));
   ok(await pressed(p) === 'subject:false background:false', 'one chip per shape: ' + await pressed(p));
   const rail = () => p.evaluate(() => { const L = document.querySelector('[data-lumina="look"]'); return {shapes:!!(L && L.querySelector('[data-lumina="viewer-selections"]')), pad:!!(L && L.querySelector('[data-lumina="look-sliders"]')), tab:document.querySelector('[data-lumina="tab-outline"]')?.getAttribute('aria-selected') || null}; });
-  { const R = await rail(); ok(R.shapes && !R.pad && R.tab === 'true', 'the Outline tab: the rail holds the shapes, not the Color sliders: ' + JSON.stringify(R)); }
+  { const R = await rail(); ok(R.shapes && R.pad && R.tab === 'true', 'Outline…: the shapes join the panel, and the sliders stay (one panel, 2026-12-07): ' + JSON.stringify(R)); }
   const asks = await p.evaluate(() => window.__asks.length);
   ok(asks === 1, 'the frame was read once: ' + asks);
   ok(await p.evaluate(() => /^\/9j\//.test(window.__asks[0]) && window.__asks[0].length > 2000), 'it went as a JPEG, base64');
@@ -109,7 +109,7 @@ const pressed = p => p.evaluate(() => [...document.querySelectorAll('[data-ol]')
   ok(await p.evaluate(() => window.__asks.length) === 1, 'nothing was read again');
   await p.keyboard.press('s'); await p.waitForTimeout(400);
   ok(!(await p.$('[data-lumina="viewer-outlines"]')), 'S again puts them away');
-  { const R = await rail(); ok(!R.shapes && R.pad && R.tab === 'false', '…and the rail is Color again: ' + JSON.stringify(R)); }
+  { const R = await rail(); ok(!R.shapes && R.pad && R.tab === 'false', '…and the shapes are put away, the sliders as they were: ' + JSON.stringify(R)); }
   ok(errs.length === 0, 'no page errors: ' + errs.join(' | '));
   console.log('screenshot ' + path.join(T, 'outlines.png'));
   await b.close();

@@ -28,9 +28,9 @@ test('?debug=1 or #debug turns debug mode on', () => {
 });
 
 test('the cut line reads as space to get back, in the page\'s own sizes', () => {
-  assert.equal(cutLine(3, 4_200_000_000, fmtB), 'cut: 3 clips · 4.2 GB you can free');
-  assert.equal(cutLine(1, 700_000_000, fmtB), 'cut: 1 clip · 700 MB you can free');
-  assert.equal(cutLine(0, 0, fmtB), 'cut: none yet');
+  assert.equal(cutLine(3, 4_200_000_000, fmtB), 'Trash: 3 clips · 4.2 GB you can free');
+  assert.equal(cutLine(1, 700_000_000, fmtB), 'Trash: 1 clip · 700 MB you can free');
+  assert.equal(cutLine(0, 0, fmtB), '');
 });
 
 test('Pause goes to paused from any pace, Proceed goes back to auto', () => {
@@ -87,12 +87,12 @@ test('the trust line is on the Open step and words stay neutral', () => {
 });
 
 test('in a narrow window the footer\'s two lines say less, so neither is cut', () => {
-  assert.equal(cutLine(3, 4_200_000_000, fmtB, 1440), 'cut: 3 clips · 4.2 GB you can free');
-  assert.equal(cutLine(3, 4_200_000_000, fmtB, 720), 'cut: 4.2 GB', 'under 800 the size alone: the cut mark beside it has the number');
-  assert.equal(cutLine(3, 4_200_000_000, fmtB, 800), 'cut: 3 clips · 4.2 GB');
-  assert.equal(cutLine(3, 4_200_000_000, fmtB, 1024), 'cut: 3 clips · 4.2 GB', 'the storage line sits beside it under 1280');
-  assert.equal(cutLine(3, 4_200_000_000, fmtB, 1280), 'cut: 3 clips · 4.2 GB you can free');
-  assert.equal(cutLine(0, 0, fmtB, 720), 'cut: none yet');
+  assert.equal(cutLine(3, 4_200_000_000, fmtB, 1440), 'Trash: 3 clips · 4.2 GB you can free');
+  assert.equal(cutLine(3, 4_200_000_000, fmtB, 720), 'Trash: 4.2 GB', 'under 800 the size alone: the cut mark beside it has the number');
+  assert.equal(cutLine(3, 4_200_000_000, fmtB, 800), 'Trash: 3 clips · 4.2 GB');
+  assert.equal(cutLine(3, 4_200_000_000, fmtB, 1024), 'Trash: 3 clips · 4.2 GB', 'the storage line sits beside it under 1280');
+  assert.equal(cutLine(3, 4_200_000_000, fmtB, 1280), 'Trash: 3 clips · 4.2 GB you can free');
+  assert.equal(cutLine(0, 0, fmtB, 720), '');
   assert.equal(countsLine(4, 32, 1440), '4 decided · 32 undecided · 0 automatic');
   assert.equal(countsLine(4, 32, undefined), '4 decided · 32 undecided · 0 automatic');
   assert.equal(countsLine(4, 32, 720), '4 decided · 32 undecided');

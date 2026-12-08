@@ -88,7 +88,7 @@ await blur(); await p.keyboard.press('Meta+z'); await p.waitForTimeout(300); c =
 await say('show the elk'); c = await cut();
 ok(/view is not a timeline step here/.test(await said()) && !(await ask()).prev, 'the validator leaves view out and says so, nothing shown (' + await said() + ')');
 await say('add the camp here'); ok((await ask()).prev && /added 1 shot of camp/.test(await said()), '"add the camp here" shown (' + await said() + ')');
-{ const B = await p.evaluate(() => window.luminaSkimDebug('band')); await p.mouse.click(B.box.x + 5, B.box.y + B.lay.L[B.lane].y + 5); await p.waitForTimeout(250); }
+{ const B = await p.evaluate(() => window.luminaSkimDebug('band')); await p.mouse.click(B.box.x + 5, B.box.y + B.lay.H - 6); await p.waitForTimeout(250); }   // the row at the lane's foot: a press on a shot would take it out (2026-12-07)
 ok(!(await ask()).prev && lane(await cut()) === 'ELK,ELK,RIVR,RIVR', 'a press on the band lets a shown ask go');
 ok(!errs.length, 'no page errors' + (errs.length ? ': ' + errs.join(' | ') : ''));
 await b.close();

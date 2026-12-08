@@ -11,7 +11,8 @@ import { PAGE, extractMethod } from './skim-export.mjs';
 const src = fs.readFileSync(PAGE, 'utf8');
 const SD = /static SD = (\{[^}]+\});/.exec(src); assert.ok(SD, 'static SD in the page');
 const C = new Function('return class Component {\n static SD = ' + SD[1] + ';\n static RL = {near:0.6, duck:0.28, music:0.9};\n'
-  + [['pcmTable', 'static pcmTable(mv) {'], ['pcmWave', 'static async pcmWave(f, T) {'], ['volGain', 'static volGain(db) {'], ['dbSay', 'static dbSay(db) {'], ['reelGains', 'static reelGains(']].map(([n, sig]) => extractMethod(src, n, sig)).join('\n') + '\n}')();
+  + [['pcmTable', 'static pcmTable(mv) {'], ['pcmWave', 'static async pcmWave(f, T) {'], ['volGain', 'static volGain(db) {'], ['dbSay', 'static dbSay(db) {'], ['reelGains', 'static reelGains('],
+    ['sndNorm', 'static sndNorm(v) {'], ['sndPlain', 'static sndPlain(N) {'], ['sndPack', 'static sndPack(N) {'], ['sndSame', 'static sndSame(a, b) {'], ['sndOff', 'static sndOff(p, t) {'], ['sndDb', 'static sndDb(N, t) {'], ['sndFade', 'static sndFade(N, t, a, b) {'], ['sndGain', 'static sndGain(N, t, a, b) {']].map(([n, sig]) => extractMethod(src, n, sig)).join('\n') + '\n}')();
 
 // a box, and the boxes of a sound track: fmt 'twos' …, ch channels, bits a sample, `chunks` of `spc` frames each at `offs`
 const u32 = n => { const b = Buffer.alloc(4); b.writeUInt32BE(n >>> 0); return b; }, u16 = n => { const b = Buffer.alloc(2); b.writeUInt16BE(n); return b; };
@@ -76,11 +77,64 @@ test('the Reel\'s clip gain keys carry each clip\'s own level; without one they 
 
 test('the page wires it: the Viewer plays at the level, the Reel multiplies by it, Render gets it, one undo step a drag', () => {
   assert.match(src, /this\.sdApply\(\);[^\n]*\n\s*Promise\.resolve\(v\.play\(\)\)\.then\(ok, \(\) => \{ if \(v\.muted\) return no\(\); v\.muted = true;/, 'play: at the level, and without sound where the browser refuses it');
-  assert.match(src, /c:\(mu \? \(voice \? 1 : 0\.55\) : 1\) \* Component\.volGain\(this\.volOf\(\(this\.rlOn\.rlShot \|\| s\)\.id\)\)/, 'the Reel');
-  assert.match(src, /Component\.reelGains\(S, \(s, ct\) => this\.rlVoice\(s, ct\), !!\(mu && mu\.file\), s => Component\.volGain\(this\.volOf\(s\.id\)\)\)/, 'Render');
+  assert.match(src, /c:\(mu \? \(voice \? 1 : 0\.55\) : 1\) \* this\.sdGainAt\(this\.rlOn\.rlShot \|\| s, ct\)/, 'the Reel: the shot\'s sound at its clip\'s time');
+  assert.match(src, /sdGainAt\(s, ct\) \{ return Component\.sndGain\(this\.sndOf\(s\.id\), ct, s\.a, s\.a \+ s\.len\); \}/, 'fades at the shot\'s own ends');
+  assert.match(src, /Component\.reelGains\(S, \(s, ct\) => this\.rlVoice\(s, ct\), !!\(mu && mu\.file\), s => \{ const N = this\.sndOf\(s\.id\); return Component\.sndPlain\(N\) \? Component\.volGain\(N\.g\) : 1; \}, \(s, ct\) => \{ const N = this\.sndOf\(s\.id\); return Component\.sndPlain\(N\) \? 1 : this\.sdGainAt\(s, ct\); \}\)/, 'Render: a plain level as before, points and fades as a shape');
+  assert.match(src, /v\.currentTime; this\.olPaint\(\); this\.fgPaint\(\); this\.sbHead\(\); this\.sdApply\(\);/, 'the Viewer: set again each frame it plays');
+  assert.match(src, /closest\('\[data-lumina="sound"\]'\); if \(sl\) \{ e\.preventDefault\(\); return this\.sdWheel\(e, sl\); \}/, 'two fingers on the lane are the lane\'s');
+  assert.match(src, /undo\(\) \{[^\n]*if \(this\.sdWh\) \{ this\.sdWhEnd\(true\); return setTimeout\(\(\) => this\.undo\(\), 0\); \}/, '⌘Z while the fingers still rest: the scroll is a step first');
   assert.match(src, /if \(step\.k === 'vol'\) \{/, 'undo');
   assert.match(src, /el\.muted = true; el\.playsInline = true;/, 'a new <video> starts silent: scrubbing makes no sound');
   // habits (the fold, Sound off) are not marks: the page drops every lumina-skim:* key but the clock on a new visit
   assert.match(src, /localStorage\.getItem\('lumina-skimrail'\) === 'more'/); assert.match(src, /localStorage\.getItem\('lumina-skimhear'\) !== 'off'/);
   assert.ok(!/lumina-skim:(rail|hear)/.test(src), 'neither is kept under the marks\' prefix');
+});
+
+// 345: points and fades
+test('a clip\'s sound as kept: a number while only the level is set, else level, fades and points', () => {
+  assert.deepEqual(C.sndNorm(undefined), {g:0, fi:0, fo:0, p:[]}); assert.deepEqual(C.sndNorm(6), {g:6, fi:0, fo:0, p:[]}); assert.equal(C.sndNorm(99).g, 12); assert.equal(C.sndNorm('x').g, 0);
+  const N = C.sndNorm({g:-3, fi:0.5, p:[[4, -6], [1, 0], ['x', 1], [2]]});
+  assert.deepEqual(N, {g:-3, fi:0.5, fo:0, p:[[1, 0], [4, -6]]}, 'points in time order, the broken ones dropped');
+  assert.equal(C.sndPack(C.sndNorm(6)), 6); assert.equal(C.sndPack(C.sndNorm(0)), 0, 'nothing set: nothing kept');
+  assert.deepEqual(C.sndPack(N), {g:-3, fi:0.5, p:[[1, 0], [4, -6]]}); assert.deepEqual(C.sndNorm(C.sndPack(N)), N, 'there and back');
+  assert.ok(C.sndPlain(C.sndNorm(6)) && !C.sndPlain(N)); assert.ok(C.sndSame(C.sndNorm(6), {g:6, fi:0, fo:0, p:[]}) && !C.sndSame(N, C.sndNorm(-3)));
+});
+
+test('the level over the clip\'s time: points ride on the level, held before the first and after the last', () => {
+  const N = C.sndNorm({g:-3, p:[[1, 0], [4, -6]]});
+  assert.deepEqual([0, 1, 2.5, 4, 9].map(t => C.sndDb(N, t)), [-3, -3, -6, -9, -9]);
+  assert.equal(C.sndDb(C.sndNorm({g:10, p:[[1, 6]]}), 1), 12, 'never past +12'); assert.equal(C.sndDb(C.sndNorm({g:-20, p:[[1, -20]]}), 1), -30);
+  assert.equal(C.sndGain(C.sndNorm({g:-20, p:[[1, -20]]}), 1), 0, 'a point at the foot is silence');
+  assert.equal(C.sndOff([], 3), 0); assert.equal(C.sndOff([[2, 4]], 0), 4, 'one point: the whole line');
+});
+
+test('fades: from the ends of the part that is heard, straight, never past its middle', () => {
+  const N = C.sndNorm({g:0, fi:1, fo:2});
+  assert.deepEqual([10, 10.5, 11, 15, 18, 19, 20].map(t => C.sndFade(N, t, 10, 20)), [0, 0.5, 1, 1, 1, 0.5, 0]);
+  assert.equal(C.sndFade(N, 10.25, 10, 11), 0.5, 'a 1 s part: half a second each way at most'); assert.equal(C.sndFade(N, 10.75, 10, 11), 0.5);
+  assert.equal(C.sndFade(C.sndNorm(6), 10, 10, 20), 1); assert.equal(C.sndGain(N, 10.5, 10, 20), 0.5); assert.equal(C.sndGain(N, 10.5), 1, 'no part given: no fade');
+  assert.ok(Math.abs(C.sndGain(C.sndNorm({g:6, fi:1}), 0.5, 0, 4) - C.volGain(6) / 2) < 1e-9, 'level × fade');
+});
+
+test('the Reel\'s clip keys with a shape: read through the fades and points, straight runs as two keys', () => {
+  const S = [{id:'a', at:0, a:5, len:2}, {id:'b', at:2, a:0, len:2}], voice = () => false, lin = (K, t) => { let p = K[0]; for (const k of K) { if (k.t > t) return p.v + (k.v - p.v) * (t - p.t) / (k.t - p.t || 1); p = k; } return p.v; };
+  const plain = C.reelGains(S, voice, false, () => 1);
+  assert.deepEqual(C.reelGains(S, voice, false, () => 1, () => 1), plain, 'no shot with a shape: the keys as before');
+  const Nb = C.sndNorm({g:0, fi:1, fo:0.5}), G = C.reelGains(S, voice, false, () => 1, (s, ct) => s.id === 'b' ? C.sndGain(Nb, ct, s.a, s.a + s.len) : 1);
+  for (let i = 1; i < G.clip.length; i++) assert.ok(G.clip[i].t > G.clip[i - 1].t, 'keys in time order');
+  assert.ok(G.clip.length <= 8, 'four straight runs, not a key every 0.05 s (' + G.clip.length + ')');
+  for (const [t, v] of [[1, 1], [1.99, 1], [2, 0], [2.5, 0.5], [3, 1], [3.4, 1], [3.75, 0.5], [4, 0]]) assert.ok(Math.abs(lin(G.clip, t) - v) < 0.03, 'at ' + t + ' s: ' + lin(G.clip, t) + ' for ' + v);
+  // under music the dip and the shape multiply
+  const M = C.reelGains(S, voice, true, () => 1, (s, ct) => s.id === 'b' ? C.sndGain(Nb, ct, s.a, s.a + s.len) : 1);
+  assert.ok(Math.abs(lin(M.clip, 1) - 0.55) < 1e-6 && Math.abs(lin(M.clip, 2.5) - 0.275) < 0.02 && M.music.length === plain.music.length + C.reelGains(S, voice, true).music.length);
+  // a level point mid shot: a ramp between the points, at the clip's own time (shot a starts 5 s into its clip)
+  const Na = C.sndNorm({g:0, p:[[5.5, 0], [6.5, -30]]}), P = C.reelGains(S, voice, false, () => 1, (s, ct) => s.id === 'a' ? C.sndGain(Na, ct, s.a, s.a + s.len) : 1);
+  assert.ok(Math.abs(lin(P.clip, 0.25) - 1) < 0.02 && lin(P.clip, 1.6) < 0.01 && Math.abs(lin(P.clip, 2.5) - 1) < 0.02, 'full, then down to silence, the next shot full again');
+});
+
+test('the lane: 88 px, a closer view to 16 ×, the wave read finely enough for it', () => {
+  assert.deepEqual([C.SD.h, C.SD.zmax, C.SD.bins, C.SD.wpx, C.SD.fstep], [88, 16, 4800, 16, 0.05]);
+  assert.match(src, /onPointerDown="\{\{ sdDown \}\}" onPointerMove="\{\{ sdOver \}\}" onPointerLeave="\{\{ sdOut \}\}" onDoubleClick="\{\{ sdDbl \}\}"/);
+  assert.ok(!/sound-level|sdLnRef/.test(src), 'the level line is drawn with the wave now');
+  assert.match(src, /vh - 424\], under = \[Math\.max\(280, vw - 2 \* padX\), vh - 524\]/, 'the Viewer gives the lane its 44 px');
 });
