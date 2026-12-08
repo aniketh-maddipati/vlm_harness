@@ -384,13 +384,24 @@ actor SetsAskMatch {
 
     /// SigLIP's vector for each picture (a JPEG), nil for one that doesn't decode; nil as a whole without the models.
     /// Nothing is kept here: the caller holds what it wants again (SkimLayerNames).
-    func vectors(jpegs: [Data]) async -> [[Float]?]? {
+    /// `priority`: what a first call loads the models at (Skim's clip reading works at `.utility`).
+    func vectors(jpegs: [Data], priority: TaskPriority = .userInitiated) async -> [[Float]?]? {
         guard !jpegs.isEmpty else { return [] }
         enter()
         defer { leave() }
-        guard let e = await engine() else { return nil }
+        guard let e = await engine(priority: priority) else { return nil }
         return await e.embed(jpegs: jpegs)
     }
+
+    /// Whether this build can match at all, said without loading anything: the models are in the bundle (Debug: or the
+    /// research server is the source) and no load of them has failed.
+    var present: Bool {
+        if noModel { return false }
+        if source == .server { return true }
+        let b = Self.modelBundle
+        return SetsAskCoreML.bundled("SiglipImage", in: b) != nil && SetsAskCoreML.bundled("SiglipText", in: b) != nil
+    }
+    var slowed: Bool { LookDecoderProbe.slowed }
 
     /// The vector of each phrase with the model's scale and bias (a match is sigmoid(scale · cos + bias)), or nil.
     func vectors(texts: [String]) async -> (vectors: [[Float]], scale: Double, bias: Double)? {
@@ -618,3 +629,6 @@ nonisolated final class SetsAskCoreML: SetsAskEmbedder, @unchecked Sendable {   
         return p
     }
 }
+
+/// Skim's clip search reads its frames and words with the same models (SkimSee).
+extension SetsAskMatch: SkimSeeReader {}

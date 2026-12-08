@@ -1730,7 +1730,7 @@ class Component extends DCLogic {
   mp = (() => { try { return {...Component.MEMDEF, ...JSON.parse(localStorage.getItem('lumina-skimprefs:mem') || '{}')}; } catch (x) { return {...Component.MEMDEF}; } })();
   setMp(k, v) { this.mp = {...this.mp, [k]:v}; try { localStorage.setItem('lumina-skimprefs:mem', JSON.stringify(this.mp)); } catch (x) {} if (k === 'budget') this.enforce(); this.setState(s => ({tick:(s.tick || 0) + 1})); }
   frameIdx() { const n = this.mp.per || 8; return n >= 8 ? [0, 1, 2, 3, 4, 5, 6, 7] : Array.from({length:n}, (_, k) => Math.floor((k + 0.5) * 8 / n)); }
-  setFrame(c, i, blob) { c.frameSz = c.frameSz || []; const old = c.frames[i]; if (old && old.indexOf('blob:') === 0) URL.revokeObjectURL(old); c.frames[i] = blob ? URL.createObjectURL(blob) : null; c.frameSz[i] = blob ? blob.size : 0; c.thin = false; this.lastProg = Date.now();
+  setFrame(c, i, blob) { c.frameSz = c.frameSz || []; const old = c.frames[i]; if (old && old.indexOf('blob:') === 0) URL.revokeObjectURL(old); c.frames[i] = blob ? URL.createObjectURL(blob) : null; c.frameSz[i] = blob ? blob.size : 0; c.thin = false; this.lastProg = Date.now(); if (blob) this.seeKick();
     this.thumbs.forget(c.id, i); if (blob && i === this.coverIdx(c)) this.thumbs.ensure(c.id, i, 'g', blob, true); }
   // Over the budget: clips far from the one you are on give up their frames, cut ones first and selected ones last
   // (tierOf), the farthest first within each; all but one frame first, then that one.
@@ -1780,6 +1780,7 @@ class Component extends DCLogic {
     this.load(); this.askLoad();
     this._kd = e => this.kd(e); this._ku = e => this.ku(e); this._mm = e => this.mm(e); this._mu = e => this.mu(e); this._wh = e => this.wheel(e); this._bl = () => { this.panS = null; this.evUp(); this.setState({held:null}); };
     window.addEventListener('keydown', this._kd); window.addEventListener('keyup', this._ku);
+    this._sk = () => { this.seeKeyAt = Date.now(); }; window.addEventListener('keydown', this._sk, true);   // the clips are looked through between keys, never under them (seeStep)
     window.addEventListener('mousemove', this._mm); window.addEventListener('mouseup', this._mu); this._ck = e => this.clickAway(e); window.addEventListener('click', this._ck);
     this._md = e => { this.tabFocus = false; this.askDown(e); const st = this.state; if (!st.sel.length && !st.box) return; const t = e.target; if (this.sc && this.sc.contains(t)) return; if (t.closest && t.closest('[data-well],[data-lumina="memory"],[data-lumina="progress"],[data-lumina="ask"],[data-lumina="ask-rest"],[data-lumina="sort-grade"],[data-lumina="sort-grade-go"],[data-lumina="sort-versions"],[data-lumina="preview"]')) return; this.setState({sel:[], box:null}); }; window.addEventListener('mousedown', this._md);
     this._vis = () => { if (!document.hidden) { const v = this.vidEl; if (v && this.vidWant != null && v.readyState >= 1) { try { v.currentTime = this.vidWant; } catch (x) {} this.vidAsk = 0; this.vidArm(); } this.bump(); } }; document.addEventListener('visibilitychange', this._vis);
@@ -1842,7 +1843,7 @@ class Component extends DCLogic {
   }
   componentWillUnmount() {
     this.olWaitEnd(); clearTimeout(this.olNoteT); window.removeEventListener('mousedown', this._cmd); clearTimeout(this.cacheT); clearTimeout(this.cacheCT);
-    clearTimeout(this.kbT); window.removeEventListener('keydown', this._kd); window.removeEventListener('keyup', this._ku);
+    clearTimeout(this.kbT); clearTimeout(this.seeT); window.removeEventListener('keydown', this._sk, true); window.removeEventListener('keydown', this._kd); window.removeEventListener('keyup', this._ku);
     window.removeEventListener('mousemove', this._mm); window.removeEventListener('mouseup', this._mu); window.removeEventListener('click', this._ck); window.removeEventListener('mousedown', this._md); document.removeEventListener('visibilitychange', this._vis);
     window.removeEventListener('focus', this._fo); clearInterval(this.plT); clearTimeout(this.exWT);
     window.removeEventListener('wheel', this._wh); window.removeEventListener('blur', this._bl); window.removeEventListener('gesturestart', this._gs); window.removeEventListener('gesturechange', this._gc); window.removeEventListener('gestureend', this._ge); clearTimeout(this.hT); window.removeEventListener('resize', this._rs); window.removeEventListener('keydown', this._kw); window.removeEventListener('dragenter', this.addEnter); window.removeEventListener('dragleave', this.addLeave); window.removeEventListener('dragover', this.addOver); window.removeEventListener('drop', this.addDrop); window.removeEventListener('beforeunload', this._bu); window.removeEventListener('pagehide', this._ph); clearInterval(this._stT); document.removeEventListener('visibilitychange', this._stV); window.removeEventListener('focus', this._stV); this.dropVid();
@@ -3954,6 +3955,8 @@ class Component extends DCLogic {
   // each shot cut to sec seconds, keeping its head, middle or tail (inside its range)
   // the words an ask's filter names ("elk", "river at golden"), for the line
   static tlOn(on) { const w = [], o = {light:null}; const go = x => { if (!x || typeof x !== 'object') return; if (x.match) w.push(...String(x.match).toLowerCase().split(/\s+/)); if (x.light) o.light = x.light; if (x.where && x.where.light) o.light = x.where.light; (x.and || []).forEach(go); }; go(on); return {words:w.filter(t => t.length > 2), light:o.light}; }
+  // the words of an ask as they were said (what the Mac's image match is asked), short words too
+  static tlSaid(on) { const w = []; const go = x => { if (!x || typeof x !== 'object') return; if (x.match) w.push(String(x.match).trim()); (x.and || []).forEach(go); }; go(on); return w.filter(Boolean).join(' ').replace(/\s+/g, ' ').slice(0, 80); }
   static tlWord(on) { if (!on || typeof on !== 'object') return ''; if (on.match) return String(on.match); const l = on.light || (on.where && on.where.light); if (l) return 'at ' + l; return (on.and || []).map(Component.tlWord).filter(Boolean).join(' '); }
   static tlTrimSec(shots, sec, keep) { return shots.map(s => { const len = s.b - s.a; if (!(sec > 0) || len <= sec) return {...s}; const a = keep === 'tail' ? s.b - sec : keep === 'middle' || keep === 'best' ? s.a + (len - sec) / 2 : s.a; return {...s, a, b:a + sec}; }); }
   // Beats in a piece of music (mono samples at `rate`): onsets of its log energy a hundred a second, the tempo from
@@ -4372,16 +4375,26 @@ class Component extends DCLogic {
   tlNames() { return ['Picks'].concat((this.cutV || []).map(v => v.name)); }
   tlSongs() { return Object.keys(this.songs || {}); }
   tlPlan(q) { const P = typeof window !== 'undefined' && window.LuminaVideoAsk; if (!P || !P.plan) return null; const low = a => a.map(n => String(n).toLowerCase()); try { return P.plan(q, {songs:low(this.tlSongs()), branches:['main'].concat(low(this.tlNames().slice(1))), people:[], places:[], surface:'timeline'}); } catch (x) { return null; } }
-  // moments for an add: the Mac's moment search when the host has it, else the clips' own words (name, light by the
-  // clock); each clip as its kept range, else its usable part, else its first four seconds
-  async tlMoments(on) {
+  // moments for an add: the Mac's moment search when the host has it; else the clips found by what their frames show
+  // (seeFind: the Mac's image match on the frames this page holds) together with the clips' own words (name, tags, light
+  // by the clock). A clip found by name is its kept range, else its usable part, else its first four seconds; one found
+  // by what it shows is the part around the frame that showed it.
+  async tlMoments(on) { return (await this.tlFind(on)).M; }
+  // {M, see}: see is null when nothing here can look inside clips, else {read, of, whole} (how far the looking has got)
+  async tlFind(on) {
     const api = window.lumina && window.lumina.video; let M = null;
     if (api && api.moments) { try { M = await api.moments(on); } catch (x) { M = null; } }
-    if (Array.isArray(M)) return M.filter(m => m && this.byId[m.id]).map(m => ({id:m.id, a:+m.a || 0, b:+m.b || 0})).filter(m => m.b > m.a);
-    const d = this.d; if (!d) return []; const {words, light} = Component.tlOn(on);
-    const C = d.clips.filter(c => c.dur && this.state.marks[c.id] !== 'cut' && (!words.length || words.some(w => (c.name || '').toLowerCase().includes(w) || (c.tags || []).some(t => String(t).toLowerCase().includes(w)))) && (!light || (() => { const h = new Date(c.t).getHours(); return light === 'golden' ? (h >= 17 && h < 20) || (h >= 6 && h < 8) : light === 'night' ? h >= 20 || h < 5 : light === 'blue' ? h === 20 || h === 5 : true; })()));
-    if (!words.length && !light) return [];
-    return C.flatMap(c => { const R = this.rngOf(c); if (R.length) return R.map(r => ({id:c.id, a:r.a, b:r.b})); const U = Component.usableCut && Component.usableCut(c); return U ? [{id:c.id, a:U.in, b:U.out}] : [{id:c.id, a:0, b:Math.min(c.dur, 4)}]; });
+    if (Array.isArray(M)) return {M:M.filter(m => m && this.byId[m.id]).map(m => ({id:m.id, a:+m.a || 0, b:+m.b || 0})).filter(m => m.b > m.a), see:null};
+    const d = this.d; if (!d) return {M:[], see:null}; const {words, light} = Component.tlOn(on), said = Component.tlSaid(on);
+    if (!words.length && !light) return {M:[], see:null};
+    const S = said ? await this.seeFind(said) : null, at = new Map(S ? S.found.map(m => [m.id, m.t]) : []);
+    if (this.d !== d) return {M:[], see:null};
+    const named = c => words.some(w => (c.name || '').toLowerCase().includes(w) || (c.tags || []).some(t => String(t).toLowerCase().includes(w)));
+    const C = d.clips.filter(c => c.dur && this.state.marks[c.id] !== 'cut' && (!words.length || named(c) || at.has(c.id)) && (!light || (() => { const h = new Date(c.t).getHours(); return light === 'golden' ? (h >= 17 && h < 20) || (h >= 6 && h < 8) : light === 'night' ? h >= 20 || h < 5 : light === 'blue' ? h === 20 || h === 5 : true; })()));
+    const out = C.flatMap(c => { const R = this.rngOf(c), U = Component.usableCut && Component.usableCut(c), t = at.get(c.id);
+      if (t != null && !named(c)) { const r = R.find(r => t >= r.a && t <= r.b); if (r) return [{id:c.id, a:r.a, b:r.b}]; if (U && t >= U.in && t <= U.out && U.out - U.in <= 8) return [{id:c.id, a:U.in, b:U.out}]; const a = Math.max(0, Math.min(c.dur - 4, t - 2)); return [{id:c.id, a, b:Math.min(c.dur, a + 4)}]; }
+      if (R.length) return R.map(r => ({id:c.id, a:r.a, b:r.b})); return U ? [{id:c.id, a:U.in, b:U.out}] : [{id:c.id, a:0, b:Math.min(c.dur, 4)}]; });
+    return {M:out, see:S ? S.see : null};
   }
   // the steps run on a copy of the lanes ({V, lane, picksSong}); a lane that changes while Picks is on show becomes a variant
   tlExec(x, steps, moments) {
@@ -4394,7 +4407,7 @@ class Component extends DCLogic {
       if (st.op === 'use') { const k = laneOf(st.name); if (k >= 0) { x.lane = k; said.push('on ' + st.name); } return; }
       if (st.op === 'fold') { const k = st.name ? laneOf(st.name) : x.lane; if (k < 0) return; if (st.v === 'drop') { if (k > 0) { x.V.splice(k - 1, 1); if (x.lane >= k) x.lane = Math.max(0, x.lane - 1); said.push('dropped ' + st.name); } return; } const keep = k > 0 ? [x.V[k - 1]] : []; x.V = keep; x.lane = keep.length; said.push('folded into ' + (k > 0 ? keep[0].name : 'Picks')); return; }
       if (st.op === 'song') { if (x.lane > 0) x.V[x.lane - 1].song = {name:st.name}; else x.picksSong = st.name; said.push('song ' + st.name); return; }
-      if (st.op === 'add') { const M = moments[i] || []; if (!M.length) { said.push('found nothing for ' + (Component.tlWord(st.on) || 'that')); return; } const v = mine(), h = st.at === 'here' ? here() : null; const add = M.map(m => ({id:m.id, a:m.a, b:m.b})); v.shots = Component.tlInsert(v.shots, add, st.at, h); last = add; const w = Component.tlWord(st.on); said.push('added ' + M.length + ' shot' + (M.length === 1 ? '' : 's') + (w ? ' of ' + w : '')); return; }
+      if (st.op === 'add') { const M = moments[i] || []; if (!M.length) { said.push((M.see && !M.see.whole ? 'still looking through the clips for ' : 'found nothing for ') + (Component.tlWord(st.on) || 'that')); return; } const v = mine(), h = st.at === 'here' ? here() : null; const add = M.map(m => ({id:m.id, a:m.a, b:m.b})); v.shots = Component.tlInsert(v.shots, add, st.at, h); last = add; const w = Component.tlWord(st.on); said.push('added ' + M.length + ' shot' + (M.length === 1 ? '' : 's') + (w ? ' of ' + w : '')); return; }
       if (st.op === 'drop') { const v = mine(); if (st.on === '@last') v.shots = v.shots.filter(s => !last.includes(s)); else { const h = here(); if (h != null) v.shots = v.shots.filter((s, j) => j !== h); } said.push('dropped'); return; }
       if (st.op === 'reorder') { const v = mine(), at = s => { const c = this.byId[s.id]; return (c ? this.rlAt(c) : 0) + s.a; }; v.shots = v.shots.slice().sort((p, q) => st.dir === 'desc' ? at(q) - at(p) : at(p) - at(q)); said.push('in time order'); return; }
       if (st.op === 'trim') { const v = mine(), on = st.on === '@last' ? new Set(last) : null;
@@ -4409,7 +4422,7 @@ class Component extends DCLogic {
     { const w = !prog && Component.skWords(q); if (w) { this.tlDrop(); const r = this.skRun([w]); this.tlSay(r.ok ? ((r.said && r.said[0]) || '') + (Component.SK_OPS[w.op].change ? ' · ⌘Z takes it back' : '') : r.why || 'not here', false); if (r.ok && this.rlAskEl) this.rlAskEl.value = ''; return null; } }   // the band's own words: done at once, as a click would
     prog = prog || this.tlPlan(q); if (!prog) { this.tlSay(window.LuminaVideoAsk ? 'not understood: ' + q : 'the planner is not loaded here'); return null; }
     this.tlDrop(); const R = Component.tlRepair(prog, this.tlNames(), this.tlSongs()); if (!R.steps.length) { this.tlSay(R.notes.join(' · ') || 'nothing to do on the cut'); return null; }
-    const moments = await Promise.all(R.steps.map(st => st.op === 'add' ? this.tlMoments(st.on) : null));
+    const moments = await Promise.all(R.steps.map(st => st.op === 'add' ? this.tlFind(st.on).then(X => Object.assign(X.M, {see:X.see})) : null));
     const snap = Component.cutSnap(this.cutV, this.rlLane), x = {V:Component.cutSnap(this.cutV, this.rlLane).V, lane:this.rlLane || 0, picksSong:this.stmtSongOf(0)};
     const said = this.tlExec(x, R.steps, moments);
     this.tlPrev = {q, snap, x, say:said.concat(R.notes).join(' · '), picks0:this.stmtSongOf(0)};
@@ -6735,17 +6748,68 @@ class Component extends DCLogic {
     if (!r.ok) return this.askEnd(q, {note:'none found · the grid as it was'});
     this._askM = null; try { if (this.askEl) this.askEl.blur(); } catch (e) {} this.flash(note, 3200);
   }
-  // words it has no measure for ("the dog", "the river"): the moment search (the Mac's when the host has it, else the clips'
-  // names and tags). What it finds is a view; nothing is ever marked on words it could not read.
+  // ——— looking inside clips (lumina.video.see, the bridge's skimSee: the ask line's image match, on the Mac). Each clip's
+  // frames, the strip this page already made, go to the Mac once the clip's measures are ready: one clip a call, between
+  // keys, never while the page is hidden. The Mac keeps one vector a frame in memory and nothing else. A host without
+  // the op, or one that answers "no" (a build without the models), leaves the search to the clips' names, as before.
+  seeApi() { const v = typeof window !== 'undefined' && window.lumina && window.lumina.video; return v && typeof v.see === 'function' && !this.seeNo ? v.see : null; }
+  seeOf(d) { const k = this.storeKey(d); return this.seeSt && this.seeSt.key === k ? this.seeSt : (this.seeSt = {key:k, sent:new Map(), n:0, back:0}); }
+  seeKick(ms) { if (this.seeT || this.seeBusy || !this.seeApi() || !this.d || this.d.__mock || this.d.__sample) return; this.seeT = setTimeout(() => { this.seeT = 0; this.seeStep(); }, ms == null ? 400 : ms); }
+  // the next clip with frames the Mac has not had, and those frames
+  seeNext(d, S) { for (const c of d.clips) { if (c._mock || !c.dur || !c.facts || c.facts.state === 'pending' || !c.frames) continue; const had = S.sent.get(c.id), I = this.frameIdx().filter(i => c.frames[i] && !(had && had.has(i))); if (I.length) return [c, I]; } return null; }
+  // clips whose looking is not done: measures still being made, or frames here the Mac has not had
+  seeLeft(d, S) { return d.clips.filter(c => !c._mock && ((c.facts && c.facts.state === 'pending' && !c.why) || (c.dur && c.frames && this.frameIdx().some(i => c.frames[i] && !(S.sent.get(c.id) || new Set()).has(i))))).length; }
+  static seeB64(blob) { return new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).replace(/^data:[^,]*,/, '')); fr.onerror = rej; fr.readAsDataURL(blob); }); }
+  async seeStep() {
+    const see = this.seeApi(), d = this.d; if (!see || !d || d.__mock || d.__sample || this.seeBusy) return;
+    if (Date.now() - (this.seeKeyAt || 0) < 700 || (typeof document !== 'undefined' && document.hidden)) return this.seeKick(700);
+    const S = this.seeOf(d), nx = this.seeNext(d, S); let wait = 150;
+    this.seeBusy = true;
+    try {
+      if (!nx) {
+        // everything here was sent: once the Mac has read it all, what it holds is checked against what was sent (after
+        // memory pressure it lets waiting frames go; those are sent again)
+        if (!S.n || S.whole) return; const r = await see({shoot:S.key}); if (this.d !== d) return;
+        if (!r || r.state === 'no') { this.seeNo = true; return; }
+        if (+r.waiting > 0 || r.state === 'wait') { wait = r.state === 'wait' ? 5000 : 500; S.back++; if (r.state === 'wait' && +r.frames < S.n) { S.sent = new Map(); S.n = 0; } if (S.back > 240) return; }
+        else if (+r.frames < S.n) { S.sent = new Map(); S.n = 0; }
+        else { S.whole = true; S.clips = +r.clips || 0; return; }
+      } else {
+        const [c, I] = nx, frames = [];
+        for (const i of I) { try { const b = await (await fetch(c.frames[i])).blob(); if (b && b.size) frames.push({i, id:c.id, t:c._cam && i === 0 ? 0 : Math.max(0, Math.min(c.dur - 0.05, (i + 0.5) / 8 * c.dur)), frame:await Component.seeB64(b)}); } catch (x) {} }
+        if (this.d !== d) return;
+        const mark = () => { const had = S.sent.get(c.id) || new Set(); I.forEach(i => { if (!had.has(i)) { had.add(i); S.n++; } }); S.sent.set(c.id, had); S.whole = false; };
+        if (!frames.length) { mark(); S.n -= I.length; }   // frames that can't be read here are not tried again (and not counted as sent)
+        else { const r = await see({shoot:S.key, frames:frames.map(f => ({id:f.id, t:f.t, frame:f.frame}))}); if (this.d !== d) return;
+          if (!r || r.state === 'no') { this.seeNo = true; return; }
+          if (r.state === 'busy') wait = 800; else if (r.state === 'wait') wait = 5000; else { mark(); if (frames.length < I.length) S.n -= I.length - frames.length; S.back = 0; wait = +r.waiting > 2 ? 500 : 120; } }
+      }
+    } catch (x) { wait = 3000; this.seeErr = (this.seeErr || 0) + 1; if (this.seeErr > 20) return; } finally { this.seeBusy = false; }
+    this.seeKick(wait);
+  }
+  // the folder closed: the Mac lets go of what it held
+  seeDrop() { const see = this.seeApi(); this.seeSt = null; if (see) try { Promise.resolve(see({shoot:'none'})).catch(() => {}); } catch (x) {} }
+  // a few words asked of the frames the Mac has read: {found:[{id, t}], see:{read, of, whole}}, or null when nothing here can look
+  async seeFind(words) {
+    const see = this.seeApi(), d = this.d; if (!see || !d || d.__mock || d.__sample) return null; const S = this.seeOf(d);
+    let r = null; try { r = await see({shoot:S.key, words:String(words)}); } catch (x) { return null; }
+    if (!r || r.state === 'no') { if (r) this.seeNo = true; return null; }
+    const of = d.clips.length, read = Math.min(of, +r.clips || 0), whole = r.state === 'done' && !(+r.waiting > 0) && this.seeLeft(d, S) === 0 && read >= S.sent.size;
+    if (!whole) this.seeKick(0);
+    return {found:(Array.isArray(r.found) ? r.found : []).filter(m => m && this.byId[m.id]).map(m => ({id:m.id, t:+m.t || 0, p:+m.p || 0})), see:{read, of, whole}};
+  }
+  // words it has no measure for ("the dog", "kurtas", "the beach"): the clips are looked through for them (the Mac's
+  // image match on their frames, when the host has it) and their names and tags searched. What it finds is a view;
+  // nothing is ever marked on words it could not read. While the clips are still being looked through, it says so.
   askFind(q, R) {
     const words = (R.words || []).join(' '), tok = this._askF = {};
     this.setState(s => s.ask ? {ask:{...s.ask, why:'looking for “' + words + '”'}} : null);
-    Promise.resolve().then(() => this.tlMoments({match:words})).catch(() => []).then(M => {
-      if (this._askF !== tok) return; this._askF = null; const seen = new Set(), by = this.byId || {};
-      const ids = (M || []).map(m => m.id).filter(id => by[id] && !seen.has(id) && (seen.add(id), true)).sort((x, y) => by[x]._i - by[y]._i);
-      const why = [R.why || '', 'no measure for “' + words + '”, so the moments and names were searched'].filter(Boolean).join(' · ');
-      if (!ids.length) return this.askEnd(q, {note:'nothing found for “' + words + '” · the grid as it was', why});
-      this.askShow(q, {bands:[{name:words, ids}], note:this.plural(ids.length, 'clip'), why});
+    Promise.resolve().then(() => this.tlFind({match:words})).catch(() => ({M:[], see:null})).then(X => {
+      if (this._askF !== tok) return; this._askF = null; const seen = new Set(), by = this.byId || {}, see = X.see, far = see && !see.whole ? see.read + ' of ' + see.of : '';
+      const ids = (X.M || []).map(m => m.id).filter(id => by[id] && !seen.has(id) && (seen.add(id), true)).sort((x, y) => by[x]._i - by[y]._i);
+      const why = [R.why || '', 'no measure for “' + words + '”, so ' + (see ? 'the clips were looked through' + (far ? ' (' + far + ' so far)' : '') + ' and their names searched' : 'the moments and names were searched')].filter(Boolean).join(' · ');
+      if (!ids.length) return this.askEnd(q, {note:far ? 'still looking through the clips · ' + far + ' read · ask again in a moment' : 'nothing found for “' + words + '” · the grid as it was', why});
+      this.askShow(q, {bands:[{name:words, ids}], note:this.plural(ids.length, 'clip') + (far ? ' · ' + far + ' clips read so far' : ''), why});
     });
   }
   // what was done, while it still stands: its undo step on top, its view on the grid, its selection the page's; else until a mark changes
@@ -11927,7 +11991,7 @@ void main() {
   closeShoot = () => {
     if (!this.hasShoot()) return;
     if (!this.state.closeConfirm) { clearTimeout(this.ccT); this.setState({closeConfirm:true, memConfirm:false}); this.ccT = setTimeout(() => this.setState({closeConfirm:false}), 4000); return; }
-    clearTimeout(this.ccT); this.save(); this.clearMemory();
+    clearTimeout(this.ccT); this.save(); this.clearMemory(); this.seeDrop();
   };
   clearMemory = () => {
     if (!this.hasShoot()) return;
