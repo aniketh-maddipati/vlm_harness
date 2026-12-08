@@ -7,6 +7,10 @@
   'use strict';
   const VERSION = 1, MAX_ITEMS = 5000, MAX_LINE = 4096, MAX_BYTES = 1 << 20, LONGEST = 4 * 3600 * 1000000;
   const FILM = { num: 24000, den: 1001 };
+  // Speed (2026-12-08): a clip's shot played slower or faster, in millionths (400000 is 40 %); 1 is not written.
+  // On the film it lasts its length in the clip over its speed, to the nearest millionth of a second (halves up).
+  const SLOWEST = 100000, FASTEST = 10000000;
+  const played = s => s.speed == null ? s.out - s.in : Number((BigInt(s.out - s.in) * 2000000n + BigInt(s.speed)) / (2n * BigInt(s.speed)));
 
   const micros = s => Math.sign(s) * Math.round(Math.abs(s) * 1e6) || 0;
   const seconds = us => us / 1e6;
@@ -92,6 +96,7 @@
       if (s.look != null) t.push('look:' + quote(s.look));
       if (s.branch != null) t.push('branch:' + s.branch);
       if (s.steady != null) t.push('steady:' + s.steady);
+      if (s.speed != null) t.push('speed:' + fixed(s.speed));
       L.push(t.join(' '));
     }
     for (const a of c.audio) {
@@ -184,10 +189,14 @@
         const steady = take('steady');
         if (steady !== null && steady !== 'calm' && steady !== 'locked') return fail(n, 'bad steady');
         if (steady !== null && s.clip == null) return fail(n, 'steady on a photo');
+        const sp = num('speed');
+        if (!sp.ok || (sp.v !== null && (sp.v < SLOWEST || sp.v > FASTEST))) return fail(n, 'bad speed');
+        if (sp.v !== null && s.clip == null) return fail(n, 'speed on a photo');
         const w = leftover(); if (w) return fail(n, w);
         if (look !== null) s.look = look;
         if (br !== null) s.branch = br;
         if (steady !== null) s.steady = steady;
+        if (sp.v !== null && sp.v !== 1000000) s.speed = sp.v;
         c.shots.push(s);
       } else if (head.key === 'audio') {
         const [id, e] = newID('audio'); if (!id) return fail(n, e);
@@ -246,7 +255,7 @@
   function timeline(c) {
     let at = 0;
     return active(c).map(s => {
-      const n = s.clip != null ? Math.max(1, frames(c, s.out - s.in)) : s.hold;
+      const n = s.clip != null ? Math.max(1, frames(c, played(s))) : s.hold;
       const p = { shot: s, start: at, frames: n }; at += n; return p;
     });
   }
@@ -271,6 +280,6 @@
     return null;
   }
 
-  const api = { VERSION, FILM, micros, seconds, fixed, parseFixed, quote, parse, print, active, timeline, length, problem, frames, microsAtFrame, empty };
+  const api = { VERSION, FILM, SLOWEST, FASTEST, played, micros, seconds, fixed, parseFixed, quote, parse, print, active, timeline, length, problem, frames, microsAtFrame, empty };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.LuminaCut = api;
 })(typeof window !== 'undefined' ? window : globalThis);

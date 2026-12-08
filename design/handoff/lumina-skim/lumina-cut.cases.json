@@ -7,7 +7,8 @@
   "cut v:1 fps:25/1\nshot id:a clip:\"tab\\there\\\\back\\\"quote\" in:0 out:1\n",
   "cut v:1 fps:60000/1001\nshot id:x photo:\"a b.jpg\" hold:1\naudio id:m song:s.wav at:10.000001\n",
   "cut v:1 fps:24000/1001\nshot id:a clip:a.mp4 in:0 out:1 look:\"\"\n",
-  "cut v:1 fps:24000/1001\nshot id:s1 clip:C0018.MP4 in:2 out:9.5 steady:calm\nshot id:s2 clip:C0007.MP4 in:0 out:4 look:\"ev:+0.30 con:+12\" steady:locked\n"
+  "cut v:1 fps:24000/1001\nshot id:s1 clip:C0018.MP4 in:2 out:9.5 steady:calm\nshot id:s2 clip:C0007.MP4 in:0 out:4 look:\"ev:+0.30 con:+12\" steady:locked\n",
+  "cut v:1 fps:24000/1001\nshot id:s1 clip:C0018.MP4 in:2 out:9.5 speed:0.4\nshot id:s2 clip:C0007.MP4 in:0 out:4 steady:calm speed:2\nshot id:s3 clip:C0009.MP4 in:1 out:2\n"
  ],
  "normalize": [
   {
@@ -25,6 +26,14 @@
   {
    "in": "cut v:1 fps:25/1\nbranch id:b over:s1..s1 on\nshot id:s2 clip:b.mp4 in:0 out:1 branch:b\nshot id:s1 clip:a.mp4 in:0 out:1\n",
    "out": "cut v:1 fps:25/1\nshot id:s2 clip:b.mp4 in:0 out:1 branch:b\nshot id:s1 clip:a.mp4 in:0 out:1\nbranch id:b over:s1..s1 on\n"
+  },
+  {
+   "in": "cut v:1\nshot id:s1 clip:a in:0 out:1 speed:1\n",
+   "out": "cut v:1 fps:24000/1001\nshot id:s1 clip:a in:0 out:1\n"
+  },
+  {
+   "in": "cut v:1\nshot id:s1 clip:a speed:0.50 out:1 in:0\n",
+   "out": "cut v:1 fps:24000/1001\nshot id:s1 clip:a in:0 out:1 speed:0.5\n"
   }
  ],
  "refuse": [
@@ -147,6 +156,30 @@
   {
    "text": "cut v:1\nshot id:s1 photo:a.HEIC hold:24 steady:calm\n",
    "error": "line 2: steady on a photo"
+  },
+  {
+   "text": "cut v:1\nshot id:s1 clip:a in:0 out:1 speed:0\n",
+   "error": "line 2: bad speed"
+  },
+  {
+   "text": "cut v:1\nshot id:s1 clip:a in:0 out:1 speed:0.05\n",
+   "error": "line 2: bad speed"
+  },
+  {
+   "text": "cut v:1\nshot id:s1 clip:a in:0 out:1 speed:10.5\n",
+   "error": "line 2: bad speed"
+  },
+  {
+   "text": "cut v:1\nshot id:s1 clip:a in:0 out:1 speed:fast\n",
+   "error": "line 2: bad speed"
+  },
+  {
+   "text": "cut v:1\nshot id:s1 clip:a in:0 out:1 speed:-1\n",
+   "error": "line 2: bad speed"
+  },
+  {
+   "text": "cut v:1\nshot id:s1 photo:a.HEIC hold:24 speed:0.5\n",
+   "error": "line 2: speed on a photo"
   }
  ],
  "timeline": [
@@ -217,6 +250,32 @@
     ]
    ],
    "length": 6
+  },
+  {
+   "text": "cut v:1 fps:24000/1001\nshot id:s1 clip:C0018.MP4 in:2 out:9.5 speed:0.4\nshot id:s2 clip:C0007.MP4 in:0 out:4 speed:2\nshot id:s3 clip:C0009.MP4 in:1 out:2\nshot id:s4 clip:C0009.MP4 in:3 out:4 speed:3\n",
+   "shots": [
+    [
+     "s1",
+     0,
+     450
+    ],
+    [
+     "s2",
+     450,
+     48
+    ],
+    [
+     "s3",
+     498,
+     24
+    ],
+    [
+     "s4",
+     522,
+     8
+    ]
+   ],
+   "length": 530
   }
  ],
  "frames": [

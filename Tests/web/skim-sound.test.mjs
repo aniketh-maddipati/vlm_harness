@@ -78,7 +78,7 @@ test('the Reel\'s clip gain keys carry each clip\'s own level; without one they 
 test('the page wires it: the Viewer plays at the level, the Reel multiplies by it, Render gets it, one undo step a drag', () => {
   assert.match(src, /this\.sdApply\(\);[^\n]*\n\s*Promise\.resolve\(v\.play\(\)\)\.then\(ok, \(\) => \{ if \(v\.muted\) return no\(\); v\.muted = true;/, 'play: at the level, and without sound where the browser refuses it');
   assert.match(src, /c:\(mu \? \(voice \? 1 : 0\.55\) : 1\) \* this\.sdGainAt\(this\.rlOn\.rlShot \|\| s, ct\)/, 'the Reel: the shot\'s sound at its clip\'s time');
-  assert.match(src, /sdGainAt\(s, ct\) \{ return Component\.sndGain\(this\.sndOf\(s\.id\), ct, s\.a, s\.a \+ s\.len\); \}/, 'fades at the shot\'s own ends');
+  assert.match(src, /sdGainAt\(s, ct\) \{ return Component\.sndGain\(this\.sndOf\(s\.id\), ct, s\.a, Component\.clipEnd\(s\)\); \}/, 'fades at the shot\'s own ends (its clip\'s seconds, whatever its speed)');
   assert.match(src, /Component\.reelGains\(S, \(s, ct\) => this\.rlVoice\(s, ct\), !!\(mu && mu\.file\), s => \{ const N = this\.sndOf\(s\.id\); return Component\.sndPlain\(N\) \? Component\.volGain\(N\.g\) : 1; \}, \(s, ct\) => \{ const N = this\.sndOf\(s\.id\); return Component\.sndPlain\(N\) \? 1 : this\.sdGainAt\(s, ct\); \}\)/, 'Render: a plain level as before, points and fades as a shape');
   assert.match(src, /v\.currentTime; this\.olPaint\(\); this\.fgPaint\(\); this\.sbHead\(\); this\.sdApply\(\);/, 'the Viewer: set again each frame it plays');
   assert.match(src, /closest\('\[data-lumina="sound"\]'\); if \(sl\) \{ e\.preventDefault\(\); return this\.sdWheel\(e, sl\); \}/, 'two fingers on the lane are the lane\'s');
