@@ -36,7 +36,8 @@ const pulls = D => p.evaluate(D => { const s = document.querySelector('[data-lum
   return out; }, D);
 const look = () => p.evaluate(() => ({cv:document.querySelector('[data-lumina="reel-band"]').style.transform, head:document.querySelector('[data-lumina="reel-head"]').style.transform}));
 let B = await band(); const mid = {x:B.box.x + B.box.w / 2, y:B.box.y + B.box.h / 2};
-await p.mouse.move(mid.x, mid.y); await p.keyboard.press('Home'); for (let k = 0; k < 3; k++) await p.keyboard.press('='); await p.waitForTimeout(150);
+await p.mouse.move(mid.x, mid.y); await p.keyboard.press('Home'); await p.keyboard.press('0');   // forty short shots open with room to hold one: 0 is the whole film, the zoom this test starts from
+for (let k = 0; k < 3; k++) await p.keyboard.press('='); await p.waitForTimeout(150);
 B = await band(); ok(B.z > 3 && B.t0 === 0, 'zoomed ×' + B.z.toFixed(1) + ', the view at the start');
 
 // 1. past the start: equal pulls stretch less and less, never past 40 px; the view stays at the start

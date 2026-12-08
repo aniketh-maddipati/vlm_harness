@@ -30,6 +30,7 @@ const F = await p.evaluate(() => window.luminaSkimDebug('facts'));
 { const R = {}; F.forEach(c => { R[c.id] = Array.from({length:50}, (_, j) => [j * 0.6, j * 0.6 + 0.5, 'keep']); }); await p.evaluate(R => window.luminaSkimDebug('rangesSet', R), R); }
 await p.keyboard.press('Meta+3'); await p.waitForTimeout(1500);
 const band = () => p.evaluate(() => window.luminaSkimDebug('band'));
+{ const B0 = await band(); ok(B0.z > 1 && B0.t0 === 0, '500 short shots open with room to hold one (zoom ×' + B0.z.toFixed(1) + ', ' + B0.L.toFixed(1) + ' s across)'); await p.keyboard.press('0'); await p.waitForTimeout(200); }   // 0: the whole film, where this test starts
 let B = await band(); const span = B.L, mid = {x:B.box.x + B.box.w / 2, y:B.box.y + B.lay.L[B.lane].y + 10}, tAt = (B, x) => B.t0 + (x - B.box.x) / B.box.w * B.L;
 ok(B.S.length === 500 && B.z === 1 && B.t0 === 0, 'a 500-shot cut, the whole of it on the band (' + B.S.length + ' shots, ' + span.toFixed(1) + ' s)');
 
