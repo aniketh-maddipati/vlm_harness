@@ -43,7 +43,7 @@ export function score(sh, row, pred) {
   if ([...kinds(P.changes)].some(k => !gk.has(k))) bad.push('a change the sentence did not ask for');
   if ([...gk].some(k => !kinds(P.changes).has(k))) bad.push('did not make the change asked for');
   if (cantOnly && did) bad.push('guessed instead of saying it cannot');
-  if (cantOnly && !did && !cant.length) bad.push('no steps and no cant');
+  if (cantOnly && !did && !cant.length && row.gold.cant.length) bad.push('no steps and no cant');   // talk that asks for nothing: nothing is the answer
   if (!cantOnly && gdid && !did) bad.push('did nothing');
   if (!cantOnly && G.moves.length && P.moves.join() !== G.moves.join()) bad.push('not the steps asked for');
   if (!cantOnly && !G.moves.length && P.moves.length) bad.push('a step the sentence did not ask for');

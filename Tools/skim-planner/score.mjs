@@ -12,12 +12,12 @@ const SH = new Map(), sh = s => { if (!SH.has(s)) SH.set(s, s === 'fixed' ? fixe
 const parse = t => { if (!t) return null; try { return JSON.parse(t); } catch (e) {} const a = t.indexOf('{'), b = t.lastIndexOf('}'); if (a >= 0 && b > a) try { return JSON.parse(t.slice(a, b + 1)); } catch (e) {} return null; };
 const res = new Map(), rowsOut = [];
 for (const r of held) { const p = preds.get(r.id); if (!p) continue; const pred = parse(p.text), s = score(sh(r.shoot), r, pred); res.set(r.id, {...s, ms:p.ms, pred}); rowsOut.push({id:r.id, group:r.group, user:r.user, gold:r.gold, pred, ok:s.ok, exact:s.exact, unsafe:s.unsafe, bad:s.bad, said:s.said, ms:p.ms}); }
-const len = r => r.words <= 6 ? 'short (≤6 words)' : r.words <= 20 ? 'medium (7–20)' : 'long (21+)', kind = r => r.gold.steps.length ? (r.gold.cant.length ? 'steps + cant' : 'steps') : 'cant only';
+const len = r => r.words <= 6 ? 'short (≤6 words)' : r.words <= 20 ? 'medium (7–20)' : 'long (21+)', kind = r => r.gold.steps.length ? (r.gold.cant.length ? 'steps + cant' : 'steps') : r.gold.cant.length ? 'cant only' : 'nothing asked';
 const pct = (a, b) => b ? (100 * a / b).toFixed(1) : '–', agg = L => { const X = L.map(r => res.get(r.id)).filter(Boolean); return {n:X.length, ok:X.filter(x => x.ok).length, exact:X.filter(x => x.exact).length, unsafe:X.filter(x => x.unsafe).length}; };
 const line = (name, L) => { const a = agg(L); return {name, ...a, ok_pct:+pct(a.ok, a.n) || 0, exact_pct:+pct(a.exact, a.n) || 0}; };
 const NEW = held.filter(r => r.group === 'new' && res.has(r.id)), T = [], cut = (title, f, order) => { const K = order || [...new Set(NEW.map(f))].sort(); K.forEach(k => T.push(line(title + ': ' + k, NEW.filter(r => f(r) === k)))); };
 T.push(line('held-out, all', NEW)); cut('length', len, ['short (≤6 words)', 'medium (7–20)', 'long (21+)']); cut('typing', r => ['as written', 'light mess', 'messy', 'broken'][r.level]); cut('came as', r => r.src);
-cut('gold', kind, ['steps', 'steps + cant', 'cant only']); cut('gold steps', r => r.gold.steps.length >= 3 ? '3 to 6' : String(r.gold.steps.length), ['1', '2', '3 to 6']); cut('intent', r => /\+/.test(r.intent) ? 'combo' : r.intent);
+cut('gold', kind, ['steps', 'steps + cant', 'cant only', 'nothing asked'].filter(k => NEW.some(r => kind(r) === k))); cut('gold steps', r => r.gold.steps.length >= 3 ? '3 to 6' : String(r.gold.steps.length), ['1', '2', '3 to 6']); cut('intent', r => /\+/.test(r.intent) ? 'combo' : r.intent);
 for (const g of ['brief-eval', 'run', 'owner']) { T.push(line('earlier sentences · ' + g + ' (asked of the model today)', held.filter(r => r.group === g && r.find))); T.push(line('earlier sentences · ' + g + ' (all)', held.filter(r => r.group === g))); }
 // whole compound sentences, as the page runs them: the reader's clauses as he typed them, the model's steps for the rest (at most 3 a clause, only steps that read)
 const e2e = {n:0, exact:0, model_clauses_exact:0, unsafe:0}, sentOut = [];

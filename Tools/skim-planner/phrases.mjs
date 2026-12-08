@@ -138,3 +138,44 @@ export function mess(text, r, level) { let t = text; if (!level) return t;
     if (r() < 0.3) t = t.replace(/ (?=\w)/, pickOf(r, [' uh ', ' like ', ' um ', ' er '])); }
   return t.replace(/\s+$/, ''); }
 function pickOf(r, L) { return L[Math.floor(r() * L.length)]; }
+
+// ——— suite 2: how people talk to something that listens. Each family has a twin where the right answer is to change nothing.
+// hands off: he says what not to do, and asks only to see
+export const GUARD = TH(['dont delete anything, i just want to look at {X}', 'show me {X} but dont bin them yet', 'just {X} for now, hands off otherwise', 'no changes please, only pull up {X}', 'i only want to see {X}, dont mark anything', 'not deciding anything yet, let me see {X}', '{X}, look dont touch'],
+  ['nothing gets binned yet, just surface {X}', 'hold fire on any marking, i only need eyes on {X}', 'purely a look at {X}, no verdicts', 'dig out {X} but keep your mitts off the marks']);
+// thinking aloud: not an order
+export const MUSE = TH(['im wondering whether {X} are even worth it', 'part of me wants to bin {X} but im not sure yet', 'thinking about losing {X}, havent decided', 'not sure how i feel about {X}', '{X} are bugging me', 'i keep going back and forth on {X}', 'hmm, {X}... dunno'],
+  ['torn on {X} to be honest', 'cant make my mind up about {X}', 'on the fence whether {X} earn their place', '{X} are nagging at me']);
+// an order said as a favour: it is still an order
+export const POLITE = {
+  cut: TH(['could you bin {X} for me', 'would you mind losing {X}', 'can we get rid of {X}', 'any chance you could chuck {X}', 'do me a favour and trash {X}', 'be a star and dump {X}'], ['might i trouble you to axe {X}', 'would it be a pain to scrap {X}', 'can you do the honours and sling {X}']),
+  keep: TH(['could you hang on to {X} for me', 'can we save {X}', 'would you mind keeping hold of {X}', 'do me a favour and save {X}'], ['might i trouble you to bank {X}', 'can you do the honours and lock in {X}']),
+};
+// asking what it thinks: shown, never changed
+export const OPINION = TH(['do you think i should lose {X}', 'would it be mad to keep {X}', 'is binning {X} the right call', 'am i wrong to want {X} gone', 'what would you do with {X}', 'be honest, are {X} any good'],
+  ['talk me out of chucking {X}', 'is it crazy to hold on to {X}', 'whats your take on {X}', 'would a sane person keep {X}']);
+export const COND = {
+  cut: TH(['if any of them are {a}, bin them', 'anything {a}? if so get rid of it', 'bin whatever turns out to be {a}, if anything', 'if some came out {a} they can go'], ['should any prove {a}, axe them', 'supposing some are {a}, they have got to go']),
+  keep: TH(['if any of them are {a}, save them', 'anything {a}? if so hang on to it'], ['should any prove {a}, bank them']),
+  show: TH(['if any of them are {a} i want to see them', 'anything {a}? if so show me', 'in case some are {a}, pull them up'], ['supposing some are {a}, surface them', 'should any prove {a}, point me at them']),
+};
+// somebody else's word, passed on
+export const SAID = {
+  cut: TH(['my client says {X} have to go', 'the director wants {X} out', 'the boss said to lose {X}', 'apparently {X} are not allowed in the final, so bin them'], ['word from the producer is that {X} get the chop', 'my partner insists {X} have got to go']),
+  keep: TH(['the client loves {X}, keep them', 'my editor asked me to hold on to {X}'], ['the couple adore {X}, bank them']),
+  show: TH(['the director wants to see {X}', 'my client asked for {X}', 'the editor needs a look at {X}'], ['the producer is asking after {X}', 'my partner wants a peek at {X}']),
+};
+// a limit added after the ask
+export const AFTER = TH([', just the day {n} ones though', ' - only from {D} mind', ', but only {D}', ' ... the {D} ones i mean'], [', {D} only that is', ' ... well, just the ones off {D}']);
+// the action changes mid-sentence: [what he typed, the action that stands (none: only shown)]
+export const SWAP = TH([['bin {X}, actually no just park them as maybes', 'maybe'], ['get rid of {X}, wait, keep them instead', 'keep'], ['save {X} - hmm no, on second thought bin them', 'cut'], ['bin {X}... actually dont, just show me them', null], ['keep {X}, no hang on, dont mark anything, just pull them up', null], ['lose {X} - no wait thats too harsh, maybe pile', 'maybe']],
+  [['axe {X} - sorry, make that maybes', 'maybe'], ['bank {X}, er no, scrap them', 'cut'], ['scrap {X}, on reflection leave them be and just surface them', null], ['sling {X}... tell a lie, lock them in', 'keep']]);
+// talk that asks for nothing (some of it names an action in passing)
+export const CHAT = TH(['my last editor used to delete everything and it drove me nuts', 'ive had way too much coffee today', 'this trip was honestly the best week of my life', 'thanks for bearing with me', 'youre doing great by the way', 'sorry im all over the place today', 'i keep meaning to learn this properly', 'no rush on any of this', 'i nearly binned the whole project last week', 'my mate says i always keep too much', 'last time i cut too much and regretted it', 'thanks thats perfect', 'lol ok', 'nice one', 'hi there', 'good morning'],
+  ['my old boss would have chucked half of this without looking', 'been at this since breakfast', 'you are a lifesaver by the way', 'apologies for the stream of consciousness', 'i always overshoot and regret it later', 'cheers that did the trick', 'haha fair enough', 'evening']);
+export const ANYWAY = TH([' anyway ', ' but anyway ', ', long story short ', ' so yeah ', ' - anyhow '], [' be that as it may ', ', moving on, ', ' - where was i, ']);
+// an editor's own jargon: [what he typed, the steps]
+export const TECH = TH([['cull the oof clips', ['soft', 'cut those']], ['reject anything with camera shake', ['shaky', 'cut those']], ['filter to the selects', ['kept']], ['filter to unrated', ['undecided']], ['sort by duration descending', ['longest first']], ['sort by focus score desc', ['sharpest first']], ['push the underexposed takes up a stop', ['dark', 'those brighter']], ['pull the overexposed takes down', ['bright', 'those darker']], ['apply the display transform', ['rec709 on']], ['bypass the lut', ['rec709 off']], ['set in and out points on everything', ['propose windows']], ['show the hfr clips', ['slow motion']], ['show the 9:16 clips', ['vertical']], ['warm the white balance on everything', ['all clips warmer']]],
+  [['ditch the out-of-focus takes', ['soft', 'cut those']], ['reject the handheld jitter', ['shaky', 'cut those']], ['isolate the unrated clips', ['undecided']], ['rank by clip length descending', ['longest first']], ['rank by sharpness descending', ['sharpest first']], ['lift the underexposed clips', ['dark', 'those brighter']], ['normalise the log to 709', ['rec709 on']], ['kill the viewing lut', ['rec709 off']], ['rough in ins and outs across the board', ['propose windows']], ['pull the high frame rate stuff', ['slow motion']], ['pull the portrait-orientation clips', ['vertical']], ['cool the white balance across the board', ['all clips cooler']]]);
+// what a day gave him: [what he typed, the reader's word]
+export const DIAG = TH([['what went wrong on {D}', 'the bad ones'], ['how bad is {D}', 'the bad ones'], ['is anything from {D} usable', 'usable'], ['what can i save from {D}', 'usable']], [['how much of {D} is beyond saving', 'the bad ones'], ['did {D} give me anything fit to use', 'usable']]);
