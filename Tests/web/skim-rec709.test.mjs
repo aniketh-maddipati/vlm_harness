@@ -23,7 +23,7 @@ function method(name){
   throw new Error('unbalanced braces in ' + name);
 }
 
-const names = ['prof', 'needsPv', 'pvFlt', 'pvOn', 'shFlt', 'evOf', 'pvVia', 'pvDisabled', 'gammaName', 'vidShow', 'vidHas'];
+const names = ['prof', 'needsPv', 'pvFlt', 'pvOn', 'shFlt', 'shUrl', 'evQuick', 'evOf', 'pvVia', 'pvDisabled', 'gammaName', 'vidShow', 'vidHas'];
 // evOf reads the clip's look Exposure (LOCAL-CHANGES 322): no look here, so 0 and the plain filter
 const Skim = new Function('Component', 'return class {\n' + names.map(method).join('\n') + '\n}')({ lkGet:(L, p) => L && typeof L[p] === 'number' ? L[p] : 0 });
 const page = (pv, clips = []) => Object.assign(new Skim(), { state:{pv}, d:{clips}, lookOf:() => null });
@@ -83,64 +83,14 @@ test('filters written as functions, and no filter, stay on the video', () => {
   assert.equal(p.pvVia(undefined), 'video');
 });
 
-// ---- HLG (iPhone HDR video): the engine's own SDR picture mapped to Apple's, measured once on a ramp ----
-
-test('HLG is shown as the engine draws it until the engine is measured, then through the table on the canvas', () => {
-  const p = page(true);
-  assert.equal(p.pvFlt(HLG), 'none');
-  assert.equal(p.pvVia(p.pvFlt(HLG)), 'video');
-  p.hlgLut = new Float32Array(256);
-  assert.equal(p.pvFlt(HLG), 'url(#lumina-hlg)');
-  assert.equal(p.pvVia(p.pvFlt(HLG)), 'canvas', 'an SVG filter: WebKit\'s <video> does not take it');
-  assert.equal(p.pvFlt(SL2), 'contrast(1.35) saturate(1.45) brightness(0.96)', 'S-Log2 keeps its approximation');
-});
-
-test('HLG Exposure is a gain on the SDR picture: after the table, not before it', () => {
-  const made = [], p = Object.assign(page(true), { hlgLut:new Float32Array(256), lookOf:() => ({ ev:0.5 }), evFilter:(id, kind) => made.push([id, kind]) });
-  assert.equal(p.shFlt(HLG), 'url(#lumina-hlg) url(#lumina-evg50)');
-  assert.deepEqual(made, [['lumina-evg50', 'g']]);
-  const q = Object.assign(page(true), { lookOf:() => ({ ev:0.5 }), evFilter(){} });
-  assert.equal(q.shFlt(HLG), 'url(#lumina-evg50)', 'not measured: the gain alone');
-});
-
-const HLGC = new Function('return class Component {\n' + src.match(/static HLG_SDR = \[[^\]]*\];/)[0] + '\n' + src.slice(src.indexOf('  static hlgLutFrom(obs) {'), src.indexOf('  // the table as bytes')) + '\n}')();
-
-test('the HLG table: an engine that shows the signal as it is gets Apple\'s curve itself', () => {
-  const T = HLGC.HLG_SDR, lut = HLGC.hlgLutFrom(Array.from({ length:256 }, (_, i) => i / 255));
-  for (let k = 0; k <= 32; k++) assert.ok(Math.abs(lut[Math.round(k * 255 / 32)] - T[k]) < 0.004, 'point ' + k);
-  assert.equal(T.length, 33); assert.equal(T[0], 0); assert.equal(T[32], 1);
-  for (let k = 1; k < T.length; k++) assert.ok(T[k] >= T[k - 1], 'monotone');
-});
-
-test('the HLG table on WebKit\'s ramp (macOS 27, measured): its bright end comes down to Apple\'s', () => {
-  // what WebKit drew for HLG codes 0, 32, …, 224, 255 (levels), filled in between: brighter and harder than Apple's SDR
-  const at = [0, 19, 49, 77, 105, 139, 189.3, 227.3, 255], obs = Array.from({ length:256 }, (_, i) => { const x = Math.min(255, i) / 32, k = Math.min(7, Math.floor(x)), b = k === 7 ? 255 : (k + 1) * 32, a = k * 32; return (at[k] + (at[k + 1] - at[k]) * (i - a) / (b - a)) / 255; });
-  const lut = HLGC.hlgLutFrom(obs), L = v => Math.round(lut[v] * 255);
-  assert.equal(L(0), 0); assert.equal(L(255), 255);
-  for (let v = 1; v < 256; v++) assert.ok(lut[v] >= lut[v - 1] - 1e-6, 'monotone at ' + v);
-  assert.ok(L(189) < 165 && L(189) > 150, 'a page level of 189 is Apple\'s ~156: ' + L(189));
-  assert.ok(L(19) > 22 && L(19) < 34, 'shadows lifted a little to Apple\'s: ' + L(19));
-});
-
-test('the HLG filter exists once, starts as no change, and the engine is measured at launch', () => {
-  assert.equal(src.split('<filter id="lumina-hlg"').length - 1, 1);
-  assert.match(src, /<filter id="lumina-hlg"[^>]*><feComponentTransfer><feFuncR type="table" tableValues="0 1"\/>/);
-  assert.match(src, /this\.tabKeepLoad\(\); this\.calibrateHlg\(\);/);
-  assert.match(src, /static RAMP_HLG = \['video\/mp4', 'video\/mp4; codecs="hvc1[^"]*"', 'AAAA[A-Za-z0-9+/=]{4000,}'\]/);
-});
-
-test('saved measures are made again when the HLG curve changes', () => {
-  assert.match(method('coverVer'), /Component\.HLG_SDR\.reduce/);
-});
-
 test('the Viewer\'s canvas and video take the clip\'s filter, and are wired up', () => {
   const cv = src.match(/<canvas ref="\{\{ pvCvRef \}\}"[^>]*>/);
   assert.ok(cv, 'no preview canvas in the Viewer');
   assert.match(cv[0], /filter:\{\{ it\.vflt \}\}/);
   assert.match(cv[0], /transform:\{\{ it\.zt \}\}/);
   assert.match(src, /<video ref="\{\{ vidRef \}\}"[^>]*filter:\{\{ it\.vflt \}\}/);
-  // the clip's own filter, whether or not a still of it has been made yet
-  assert.match(src, /vflt:this\.shFlt\(cc\),/);
+  // the clip's own filter, whether or not a still of it has been made yet (brightness() while Exposure is dragged); none while the look canvas over them is the picture
+  assert.match(src, /vflt:isC && this\.gdOn === cc\.id \? 'none' : this\.shFlt\(cc, true\),/);
   assert.match(src, /pvCvRef:this\.pvCvRef/);
   assert.match(src, /this\.syncVid\(\); this\.paintVid\(\);/);
 });
@@ -271,8 +221,8 @@ test('colour check: reached from the developer panel and from luminaSkimDebug(\'
 });
 
 test('exposure is noted from a full stop either way, not from 0.7', () => {
-  const C = new Function('return class {\n' + extractMethod(src, 'chips', 'chips(c) {') + '\n' + extractMethod(src, 'prof', 'prof(c) {') + '\n}')();
-  const p = Object.assign(new C(), { d:{shoot:{rate:24}}, state:{dis:{}}, pct:v => v + '%' });
+  const C = new Function('Component', 'return class {\n' + extractMethod(src, 'chips', 'chips(c) {') + '\n' + extractMethod(src, 'prof', 'prof(c) {') + '\n}')({accidental:() => null, usableCut:() => null});
+  const p = Object.assign(new C(), { d:{shoot:{rate:24}}, state:{dis:{}}, pct:v => v + '%', takesNow:() => ({groups:[], by:{}}) });
   const keys = ev => p.chips({ id:'a', fps:24, profile:{gamma:'S-Log3', primaries:'S-Gamut3.Cine', source:'sidecar'}, facts:{state:'ready', ev, clip:0, crush:0, sharp:1, motion:null, bump:null} }).list.map(k => k.key);
   for (const ev of [0, 0.5, 0.7, 0.8, 0.9, -0.7, -0.9]) assert.ok(!keys(ev).includes('ev'), ev + ' stops is not noted');
   for (const ev of [1, 1.4, 2.3, -1, -2.3, -3.7]) assert.ok(keys(ev).includes('ev'), ev + ' stops is noted');
@@ -350,11 +300,8 @@ test('each tile leads with its profile and whether it is on screen as Rec.709', 
   const on = shoot(true, []), off = shoot(false, []);
   assert.equal(on.profChip(SL3).t, 'S-Log3 → 709');
   assert.equal(off.profChip(SL3).t, 'S-Log3 · as shot');
-  assert.equal(on.profChip(HLG).t, 'HLG · as shot', 'HLG before the engine is measured: shown as the engine draws it');
-  const hlg = Object.assign(shoot(true, []), { hlgLut:new Float32Array(256) });
-  assert.equal(hlg.profChip(HLG).t, 'HLG → 709');
-  assert.match(hlg.profChip(HLG).tip, /as Apple converts it$/);
-  assert.match(on.profChip(SL2).tip, /approximately/);
+  assert.equal(on.profChip(HLG).t, 'HLG → 709');
+  assert.match(on.profChip(HLG).tip, /approximately/);
   assert.equal(on.profChip(REC).t, 'Rec.709');
   assert.match(on.profChip(REC).tip, /^Rec\.709 from the clip's .XML file · shown as recorded, nothing to convert$/);
   assert.equal(on.profChip(clip('S-Log3', 'picture')).t, 'S-Log3? → 709', 'a profile read from the picture is marked as a guess');
@@ -406,7 +353,10 @@ test('a profile from metadata, or one set by hand, is never changed by a picture
   assert.equal(m.profile.gamma, 'none'); assert.equal(y.profile.gamma, 'HLG');
 });
 
-test('the Viewer does not call a clip steady: shake is not measured, so the motion row says — until it is', () => {
-  assert.doesNotMatch(src, /'steady'/);
-  assert.match(src, /facts\.push\(\{k:'motion', v:\(f\.motion \|\| '—'\)/);
+test('the Viewer does not call a clip steady before the Mac has measured it: the motion row says — (a browser) or being measured (the app)', () => {
+  assert.match(src, /facts\.push\(\{k:'motion', v:Component\.shakeSay\(f, !!this\.shakeApi\(\)\)/);
+  const shakeSay = new Function('return ' + extractMethod(src, 'shakeSay', 'static shakeSay(f, measuring) {').replace(/^static /, 'function '))();
+  assert.equal(shakeSay({state:'ready', sharp:0.5}, false), '—');
+  assert.equal(shakeSay({state:'ready', sharp:0.5}, true), 'being measured');
+  assert.match(shakeSay({state:'ready', motion:null, shake:{clip:0.1, worst:0.1, pan:3}}, true), /^steady · 0\.10 %/);
 });

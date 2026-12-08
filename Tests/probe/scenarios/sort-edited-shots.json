@@ -1,0 +1,96 @@
+{
+ "mode": "app",
+ "page": "Lumina Sets v12.dc.html",
+ "size": [
+  1440,
+  900
+ ],
+ "clock": "2026-09-08T14:30:00",
+ "sampleMs": 100,
+ "stopOnFailure": false,
+ "checklist": "Sort's edited tiles on real ARWs (LUMINA_SCROLL_DIR): Edit looks on every other photo of the first rows, rendered by the Mac on the embedded JPEGs; snaps of the grid with the edits, after \\ (the originals), the large view with the edit and with \\ the original. Pictures for the owner, nothing gated.",
+ "steps": [
+  {
+   "do": "openFolder",
+   "path": "${LUMINA_SCROLL_DIR}",
+   "via": "js",
+   "timeoutMs": 1800000
+  },
+  {
+   "do": "js",
+   "src": "const l=__probe.logic(); l.setState({glance:false,notesOn:false,large:false,zoom:false,open:null,tour:null,gram:null,cur:(C=>C[Math.min(C.length-1,6)].id)(l.layout().cells)}); requestAnimationFrame(()=>l.follow&&l.follow(true)); return true"
+  },
+  {
+   "do": "wait",
+   "ms": 2500
+  },
+  {
+   "do": "snap",
+   "name": "0-before-edits"
+  },
+  {
+   "do": "js",
+   "src": "const l=__probe.logic(), C=l.layout().cells, ids=C.slice(0,24).map(c=>c.id).filter(id=>l.data.byId[id]).filter((_,j)=>j%2===0); const key=l.editKey(), st=JSON.parse(localStorage.getItem(key)||'{}'), salt=Math.round(Math.random()*997)/1e5; st.looks=st.looks||{}; const L=[{ev:0.7,con:35,hl:-70,sh:45,vib:40,sat:10},{ev:-0.3,con:25,bw:1},{ev:0.4,wb:4300,vib:30,vig:-30}]; ids.forEach((id,j)=>{ const o={...L[j%3]}; o.ev=+(o.ev+salt).toFixed(5); st.looks[id]=o; }); localStorage.setItem(key,JSON.stringify(st)); const t0=performance.now(); window.__ed={n:ids.length,first:null}; const tick=()=>{ const on=[...document.querySelectorAll('[data-lumina=\"edited-tile\"]')].filter(x=>x.complete&&x.naturalWidth>0&&+getComputedStyle(x).opacity>0.99).length; if(on&&window.__ed.first==null) window.__ed.first=Math.round(performance.now()-t0); window.__ed.on=on; if(on<ids.length&&performance.now()-t0<30000) setTimeout(tick,8); else window.__ed.all=Math.round(performance.now()-t0); }; l.loadEdited(); l.forceUpdate(); tick(); return JSON.stringify({edited:ids.length})"
+  },
+  {
+   "do": "wait",
+   "ms": 6000
+  },
+  {
+   "do": "dump",
+   "name": "edited-tiles",
+   "js": "return window.__ed"
+  },
+  {
+   "do": "snap",
+   "name": "1-sort-edited"
+  },
+  {
+   "do": "key",
+   "k": "\\",
+   "settleMs": 600
+  },
+  {
+   "do": "dump",
+   "name": "after-backslash",
+   "js": "return {orig:__probe.logic().state.orig, toast:__probe.logic().state.toast}"
+  },
+  {
+   "do": "snap",
+   "name": "2-sort-originals"
+  },
+  {
+   "do": "key",
+   "k": "\\",
+   "settleMs": 600
+  },
+  {
+   "do": "key",
+   "k": "Space",
+   "settleMs": 1500
+  },
+  {
+   "do": "snap",
+   "name": "3-large-edited"
+  },
+  {
+   "do": "key",
+   "k": "\\",
+   "settleMs": 600
+  },
+  {
+   "do": "snap",
+   "name": "4-large-original"
+  },
+  {
+   "do": "key",
+   "k": "\\",
+   "settleMs": 300
+  },
+  {
+   "do": "key",
+   "k": "Space",
+   "settleMs": 600
+  }
+ ]
+}

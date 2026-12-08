@@ -416,8 +416,14 @@ nonisolated enum LookMath {
         var spread: Double?
         var bright: Double?
         var high: Double?
+        /// The photo's dark, middle and bright tones: the 10th, 50th and 90th percentile of luma
+        /// (`gradePercentiles`), where colour grading's relative regions sit (`gradeCentres`).
+        /// nil: no photo to read (a synthetic image, a flat patch), and the regions are the fixed ones.
+        var tones: [Double]?
         static let reference = ToneAnchor(mean: toneReference, spread: nil, bright: nil, high: nil)
-        init(mean: Double, spread: Double? = nil, bright: Double? = nil, high: Double? = nil) { self.mean = mean; self.spread = spread; self.bright = bright; self.high = high }
+        init(mean: Double, spread: Double? = nil, bright: Double? = nil, high: Double? = nil, tones: [Double]? = nil) {
+            self.mean = mean; self.spread = spread; self.bright = bright; self.high = high; self.tones = tones
+        }
     }
 
     /// Mid grey: the anchor mean at which the masks are the absolute ones.
@@ -444,10 +450,12 @@ nonisolated enum LookMath {
         }
         let m = sum / Double(n)
         lumas.sort()
-        let at = toneHighPercentile * Double(n - 1), lo = Int(at.rounded(.down)), hi = min(n - 1, lo + 1)
-        let high = lumas[lo] + (lumas[hi] - lumas[lo]) * (at - Double(lo))
+        func percentile(_ p: Double) -> Double {
+            let at = p * Double(n - 1), lo = Int(at.rounded(.down)), hi = min(n - 1, lo + 1)
+            return lumas[lo] + (lumas[hi] - lumas[lo]) * (at - Double(lo))
+        }
         return ToneAnchor(mean: min(4, max(1e-3, exp2(m))), spread: max(0, sum2 / Double(n) - m * m).squareRoot(), bright: Double(bright) / Double(n),
-                          high: min(4, max(1e-3, high)))
+                          high: min(4, max(1e-3, percentile(toneHighPercentile))), tones: gradePercentiles.map { min(4, max(0, percentile($0))) })
     }
 
     /// How a photo shifts the tone stage: where the masks sit ((reference / mean)^adapt times
@@ -908,6 +916,227 @@ nonisolated enum LookMath {
         return RGB(r: max(0, out.r), g: max(0, out.g), b: max(0, out.b))
     }
 
+    // MARK: grade (colour grading: a colour per tone)
+
+    /// Colour grading (`Look.Grade`, docs/editing/COLOUR-GRADING.md): a colour shift that depends on
+    /// how bright the pixel is, out = in + Σ_regions w_r(tone) · shift_r. Every grading tool is one
+    /// choice of tone coordinate, region weights, shift and space; these are Lumina's, in Oklab
+    /// (L, a, b) on the picture the stages before it made:
+    ///
+    /// - **Tone coordinate**: Oklab L in 0 … 1, through Balance: t = L^γ, γ = 2^(−balance/100 ·
+    ///   `balanceStops`) (above 0 more of the picture counts as highlights).
+    /// - **Regions**: shadows, midtones and highlights centred at three tones (`gradeCentres`: fixed,
+    ///   or the photo's own). Two raised-cosine steps, s₁ across the shadows–midtones edge and s₂
+    ///   across the midtones–highlights edge, each `blend` wide (at 50 from one centre to the next):
+    ///   w = (1 − s₁, s₁·(1 − s₂), s₁·s₂). Never negative, and they sum to 1, so three equal wheels
+    ///   are one global shift.
+    /// - **Shift**: an offset in (a, b), its angle the wheel's hue (`gradeHue`) and its length the
+    ///   wheel's amount · `chromaPerUnit`. L is not touched by it, so a colour never changes how
+    ///   bright a pixel is, whatever its hue. The offset is scaled by the envelope
+    ///   e = (4·L·(1 − L))^`envelopeGamma`: full in the middle, nothing at black and at white, so
+    ///   black stays black and white stays white.
+    /// - **Luminance** per region is a move on a tone curve, not an added constant: the monotone
+    ///   cubic of the `curve` stage through (0, 0), the three centres x_r ↦ x_r^(2^(−l_r ·
+    ///   `luminancePerUnit`)) and (1, 1), on L; a and b follow L (the colour keeps its saturation).
+    ///   Black and white stay where they are and L never falls on a ramp.
+    /// - **Lift** is the one control that raises black: L += lift · (1 − L)^`liftPower`. The
+    ///   envelope reads the lifted L, so a lifted black is where a colour can reach it (the matte
+    ///   look), and only there.
+    /// - **Skin**: for a pixel on the skin line (the `colour` stage's `skinHue` / `skinWidth`, and
+    ///   enough chroma to have a hue) the part of the offset that leaves the line or drains it is
+    ///   taken out, `skinProtect` of it: skin may get warmer, not green or grey.
+    /// - **Gamut**: where the shifted colour comes within 1 / `gamutKnee` of the sRGB boundary at
+    ///   its L and hue (the largest chroma with no channel below 0, found by bisection), the chroma
+    ///   is rolled off before the boundary, the hue and L kept: never past the boundary, and never
+    ///   below the chroma the pixel came with unless the boundary itself is. No channel is left to
+    ///   a per-channel clamp to bend the hue or the lightness.
+    ///
+    /// A pixel the grade does not move (no offset reaches it, no lightness change) is returned as
+    /// it came. First numbers, unfitted: nothing here claims Lightroom's Color Grading yet.
+    struct GradeForm: Equatable, Sendable {
+        /// The regions' centres, Oklab L: shadows, midtones, highlights.
+        var centres: [Double]
+        var edge1 = 0.4, invWidth1 = 1.0, edge2 = 0.7, invWidth2 = 1.0
+        var balanceGamma = 1.0, envelopeGamma = 1.0
+        /// How far black is raised, in L, and the power its fade toward white takes.
+        var lift = 0.0, liftPower = 3.0
+        /// The four wheels as offsets in (a, b).
+        var shadows = [0.0, 0.0], midtones = [0.0, 0.0], highlights = [0.0, 0.0], global = [0.0, 0.0]
+        /// The luminance curve: five points and their tangents (`CurveSpline`); off when no wheel has a lightness.
+        var lumOn = false
+        var xs = [0.0, 0.25, 0.5, 0.75, 1], ys = [0.0, 0.25, 0.5, 0.75, 1], ms = [1.0, 1, 1, 1, 1]
+        var skinProtect = 0.0, skinHue = 60.0, skinWidth = 25.0, skinLo = 0.02, skinHi = 0.05
+        var knee = 0.8
+
+        init(_ g: Look.Grade, centres c: [Double], _ rules: LookRules) {
+            let k = { (n: String, d: Double) in rules.k("grade", n, d) }
+            centres = LookMath.gradeSeparated(c, rules)
+            let b = min(100, max(0, g.blend)), at0 = k("blendAt0", 0.1), at50 = k("blendAt50", 1), at100 = k("blendAt100", 2.5)
+            let wide = max(0.02, b <= 50 ? at0 + (at50 - at0) * b / 50 : at50 + (at100 - at50) * (b - 50) / 50)
+            edge1 = (centres[0] + centres[1]) / 2; invWidth1 = 1 / max(1e-3, wide * (centres[1] - centres[0]))
+            edge2 = (centres[1] + centres[2]) / 2; invWidth2 = 1 / max(1e-3, wide * (centres[2] - centres[1]))
+            balanceGamma = exp2(-g.balance / 100 * k("balanceStops", 1))
+            envelopeGamma = max(0.05, k("envelopeGamma", 1))
+            liftPower = max(1, k("liftPower", 3))
+            lift = min(0.9 / liftPower, max(0, g.lift * k("liftPerUnit", 0.0012)))        // lift · power < 1: L still rises everywhere
+            let per = k("chromaPerUnit", 0.001)
+            func offset(_ w: Look.Grade.Wheel, _ scale: String) -> [Double] {
+                let amount = w.sat * per * max(0, k(scale, 1)), h = LookMath.gradeHue(w.hue, rules) * .pi / 180
+                return [amount * cos(h), amount * sin(h)]
+            }
+            shadows = offset(g.shadows, "shadowsChroma"); midtones = offset(g.midtones, "midtonesChroma")
+            highlights = offset(g.highlights, "highlightsChroma"); global = offset(g.global, "globalChroma")
+            let lums = [g.shadows.lum, g.midtones.lum, g.highlights.lum].map { $0 + g.global.lum }
+            lumOn = lums.contains { $0 != 0 }
+            if lumOn {
+                let perL = k("luminancePerUnit", 0.005)
+                var points = [Look.ToneCurve.Point(0, 0)]
+                for (centre, l) in zip(centres, lums) {
+                    let x = pow(centre, 1 / balanceGamma)                                 // where the region sits in L
+                    points.append(Look.ToneCurve.Point(x, pow(x, exp2(-l * perL))))
+                }
+                points.append(Look.ToneCurve.Point(1, 1))
+                let spline = CurveSpline(points)
+                xs = spline.xs; ys = spline.ys; ms = spline.ms
+            }
+            skinProtect = g.skin ? min(1, max(0, k("skinProtect", 0.8))) : 0
+            skinHue = k("skinHue", rules.k("colour", "skinHue", 60)); skinWidth = max(1e-6, k("skinWidth", rules.k("colour", "skinWidth", 25)))
+            skinLo = max(0, k("skinChromaLo", 0.02)); skinHi = max(skinLo + 1e-6, k("skinChromaHi", 0.05))
+            knee = min(0.98, max(0.5, k("gamutKnee", 0.8)))
+        }
+    }
+
+    /// The wheel's hue (0 red, 60 yellow, 120 green, 180 cyan, 240 blue, 300 magenta: Lightroom's
+    /// and Skim's degrees) as an Oklab hue angle, in degrees: linear between the six hues'
+    /// own Oklab angles (`hueAt0` … `hueAt300`; the defaults are sRGB's primaries and secondaries).
+    /// It rises with the wheel all the way round. Only its cosine and sine are used, so it may pass 360.
+    static let gradeHueNames = ["hueAt0", "hueAt60", "hueAt120", "hueAt180", "hueAt240", "hueAt300"]
+    static let gradeHueDefaults = [29.23, 109.77, 142.50, 194.77, 264.05, 328.36]
+    static func gradeHue(_ wheel: Double, _ rules: LookRules) -> Double {
+        var v = zip(gradeHueNames, gradeHueDefaults).map { rules.k("grade", $0, $1) }
+        if !zip(v, v.dropFirst()).allSatisfy({ $0 < $1 }) || v[5] >= v[0] + 360 { v = gradeHueDefaults }
+        var h = wheel.truncatingRemainder(dividingBy: 360)
+        if h < 0 { h += 360 }
+        let x = h / 60, i = min(5, Int(x.rounded(.down)))
+        let lo = v[i], hi = i == 5 ? v[0] + 360 : v[i + 1]
+        return lo + (hi - lo) * (x - Double(i))
+    }
+
+    /// The share of pixels below each of `ToneAnchor.tones`: a photo's dark, middle and bright tones.
+    static let gradePercentiles = [0.10, 0.50, 0.90]
+
+    /// The fixed regions (`shadowsAt`, `midtonesAt`, `highlightsAt`, Oklab L; mid grey 0.18 is L 0.565).
+    static func gradeCentres(_ rules: LookRules) -> [Double] {
+        gradeSeparated([rules.k("grade", "shadowsAt", 0.25), rules.k("grade", "midtonesAt", 0.55), rules.k("grade", "highlightsAt", 0.85)], rules)
+    }
+
+    /// Three centres made usable: inside 0.05 … 0.97, in order, at least `minGap` apart, so the
+    /// regions and the luminance curve always have three distinct tones to stand on (a flat photo's
+    /// percentiles sit on one another).
+    static func gradeSeparated(_ c: [Double], _ rules: LookRules) -> [Double] {
+        guard c.count == 3, c.allSatisfy(\.isFinite) else { return [0.25, 0.55, 0.85] }
+        let gap = min(0.2, max(0.02, rules.k("grade", "minGap", 0.08))), sorted = c.sorted()
+        let lo = min(0.95 - 2 * gap, max(0.05, sorted[0])), hi = min(0.97, max(lo + 2 * gap, sorted[2]))
+        return [lo, min(hi - gap, max(lo + gap, sorted[1])), hi]
+    }
+
+    /// Where the look's regions sit on this photo. Fixed (`grade.rel` off, or a picture with no
+    /// tones measured): the rules' centres. Relative: the photo's own dark, middle and bright
+    /// tones (`ToneAnchor.tones`, measured once on the developed frame like the rest of the
+    /// anchor) as the stages before the grade leave them: each as a grey through `flat` up to this
+    /// stage, then its Oklab L. So "shadows" means this photo's shadows after its own exposure,
+    /// contrast and curve, the same numbers on the canvas, a tile and the export.
+    /// `linearBase` as in `flat`: the tones were measured on the profiled frame at Exposure 0, so
+    /// Exposure moves them through the profile, as it moves the anchor.
+    static func gradeCentres(look: Look, anchor: ToneAnchor, asShot: Look.WhiteBalance, rules: LookRules, style: String? = nil, linearBase: Bool = false) -> [Double] {
+        let fixed = gradeCentres(rules)
+        guard look.grade.relative, let tones = anchor.tones, tones.count == 3 else { return fixed }
+        var l = look, a = anchor, greys = tones
+        if linearBase, look.ev != 0, Profile(rules) != nil {
+            greys = greys.map { exposureThroughProfile($0, ev: look.ev, rules) }
+            a.mean = exposureThroughProfile(a.mean, ev: look.ev, rules)
+            a.high = a.high.map { exposureThroughProfile($0, ev: look.ev, rules) }
+            l.ev = 0
+        }
+        let at = greys.map { toOklab(flat(.gray(max(0, $0)), look: l, asShot: asShot, rules: rules, anchor: a, style: style, upTo: "grade")).L }
+        return at.allSatisfy(\.isFinite) ? gradeSeparated(at, rules) : fixed
+    }
+
+    /// A raised-cosine step: 0 at x = −½, ½ at 0, 1 at ½.
+    static func gradeStep(_ x: Double) -> Double { 0.5 - 0.5 * cos(.pi * min(1, max(0, x + 0.5))) }
+
+    /// The three regions' weights at a pixel of Oklab lightness `L`: never negative, summing to 1.
+    static func gradeWeights(L: Double, form f: GradeForm) -> (shadows: Double, midtones: Double, highlights: Double) {
+        let t = pow(min(1, max(0, L)), f.balanceGamma)
+        let s1 = gradeStep((t - f.edge1) * f.invWidth1), s2 = gradeStep((t - f.edge2) * f.invWidth2)
+        return (1 - s1, s1 * (1 - s2), s1 * s2)
+    }
+
+    /// The luminance curve at `L`: the Hermite piece of `CurveSpline` it falls in. Outside 0 … 1
+    /// (and with no lightness set) L itself.
+    static func gradeLuminance(_ L: Double, form f: GradeForm) -> Double {
+        guard f.lumOn, L > 0, L < 1 else { return L }
+        var i = 0
+        if L > f.xs[1] { i = 1 }
+        if L > f.xs[2] { i = 2 }
+        if L > f.xs[3] { i = 3 }
+        let h = f.xs[i + 1] - f.xs[i], t = (L - f.xs[i]) / h, t2 = t * t, t3 = t2 * t
+        return min(1, max(0, (2 * t3 - 3 * t2 + 1) * f.ys[i] + (t3 - 2 * t2 + t) * h * f.ms[i] + (-2 * t3 + 3 * t2) * f.ys[i + 1] + (t3 - t2) * h * f.ms[i + 1]))
+    }
+
+    /// No channel below 0: inside sRGB's lower boundary (past white is the output transform's).
+    static func gradeInGamut(_ L: Double, _ a: Double, _ b: Double) -> Bool {
+        let o = fromOklab(L, a, b)
+        return min(o.r, o.g, o.b) >= 0
+    }
+    /// The bisection's steps: the boundary to 1 part in 3 000 of the chroma.
+    static let gradeGamutSteps = 12
+
+    /// The stage on one colour (linear working space).
+    static func grade(_ c: RGB, form f: GradeForm) -> RGB {
+        let lab = toOklab(c)
+        let w = gradeWeights(L: lab.L, form: f)
+        // lightness: the luminance curve, a and b following it, then the lift
+        let L1 = gradeLuminance(lab.L, form: f)
+        let ratio = lab.L > 1e-6 ? L1 / lab.L : 1
+        let a = lab.a * ratio, b = lab.b * ratio
+        let L2 = f.lift > 0 ? L1 + f.lift * pow(1 - min(1, max(0, L1)), f.liftPower) : L1
+        // colour: the wheels' offsets by their regions' weights
+        var dx = f.global[0] + w.shadows * f.shadows[0] + w.midtones * f.midtones[0] + w.highlights * f.highlights[0]
+        var dy = f.global[1] + w.shadows * f.shadows[1] + w.midtones * f.midtones[1] + w.highlights * f.highlights[1]
+        let C0 = hypot(a, b)
+        if f.skinProtect > 0, C0 > 1e-9 {
+            var dh = abs(atan2(b, a) * 180 / .pi - f.skinHue).truncatingRemainder(dividingBy: 360)
+            if dh > 180 { dh = 360 - dh }
+            let m = f.skinProtect * exp(-pow(dh / f.skinWidth, 2)) * smoothstep(f.skinLo, f.skinHi, C0)
+            let ux = cos(f.skinHue * .pi / 180), uy = sin(f.skinHue * .pi / 180)
+            let along = max(0, dx * ux + dy * uy)
+            dx = (1 - m) * dx + m * along * ux; dy = (1 - m) * dy + m * along * uy
+        }
+        let Lc = min(1, max(0, L2))
+        let envelope = pow(max(0, 4 * Lc * (1 - Lc)), f.envelopeGamma)
+        dx *= envelope; dy *= envelope
+        if dx == 0, dy == 0, L2 == lab.L { return c }
+        var a1 = a + dx, b1 = b + dy
+        // gamut: a colour the shift carries toward the boundary rolls off before it, hue and L kept.
+        // It is never left past the boundary (no channel is clamped, so nothing turns), and the
+        // roll-off never takes away colour the pixel came with.
+        let C1 = hypot(a1, b1)
+        if C1 > 1e-9, !gradeInGamut(L2, a1 / f.knee, b1 / f.knee) {
+            var lo = 0.0, hi = 1 / f.knee
+            for _ in 0..<gradeGamutSteps {
+                let mid = (lo + hi) / 2
+                if gradeInGamut(L2, a1 * mid, b1 * mid) { lo = mid } else { hi = mid }
+            }
+            let u = 1 / max(1e-6, lo)                                         // the chroma over the boundary's
+            let soft = f.knee + (1 - f.knee) * (1 - exp(-(u - f.knee) / (1 - f.knee)))
+            let s = min(lo, max(lo * soft, min(1, C0 / C1)))
+            a1 *= s; b1 *= s
+        }
+        let out = fromOklab(L2, a1, b1)
+        return RGB(r: max(0, out.r), g: max(0, out.g), b: max(0, out.b))
+    }
+
     // MARK: clarity (perceptual luma on a base)
 
     static func clarity(_ q: Double, base: Double, clarity amount: Double, _ rules: LookRules) -> Double {
@@ -1108,14 +1337,209 @@ nonisolated enum LookMath {
         return RGB(r: out[0], g: out[1], b: out[2])
     }
 
+    // MARK: video bases (a camera's code values → the working space)
+
+    /// What a video clip goes through before the look's stages, so the look's sliders mean the same on
+    /// a clip as on a photo: the camera's code values into the working space (linear, sRGB / Rec.709
+    /// primaries, white 1). Published formulas, nothing fitted, except `tone`:
+    /// - `slog3`: Sony S-Log3 (Technical Summary, code/1023 → reflectance, 18 % grey at code 420) and
+    ///   S-Gamut3.Cine → Rec.709 (3×3, linear, from the primaries, D65).
+    /// - `hlg`: ARIB STD-B67 / BT.2100 HLG inverse OETF (scene light 0…1), scaled so BT.2408's 18 % grey
+    ///   (signal 0.38) is 0.18, and BT.2020 → Rec.709.
+    /// - `rec709`: already a display picture. The BT.709 OETF is undone (scene light, grey 0.18) and done
+    ///   again after the gain, then the sRGB decode: at Exposure 0 the clip is as shot.
+    /// - `appleLog`: Apple Log (iPhone 15 Pro and later; Apple Log Profile white paper), BT.2020 primaries,
+    ///   narrow range. Checked against Apple's AppleLogToLin LUT: max |d| 3e-5.
+    /// - `fLog`, `fLog2`: Fujifilm F-Log / F-Log2 (Data Sheets), F-Gamut (BT.2020 primaries), code/1023.
+    /// - `vLog`: Panasonic V-Log / V-Gamut (Reference manual), code/1023.
+    /// DJI D-Log M has no published formula (DJI ships LUTs only) and Canon C-Log2/3 are not here yet.
+    /// The scene-referred bases (all but Rec.709) share one tone map, `tone`: Skim's S-Log3 → Rec.709
+    /// table (`SL3T` in the Skim page, fitted to Final Cut's Sony conversion, ΔE 1.3–1.7 to its stills),
+    /// indexed by the S-Log3 code of scene light and read through the sRGB decode, per channel after the
+    /// gamut matrix (median ΔE 0.65 / p95 2.6 to the page's own SL3T·SL3M on Uday's clips). Exposure is
+    /// a gain on scene light before the tone map: one stop is ×2 on every base, as on the RAW.
+    /// `LookKernels.lookVideoBase` and `Tools/parity/lookmath.py` (`video_base`) repeat it; `lumina-render
+    /// ramp` + `lookmath.py --check` and `VideoBaseTests` hold the three equal.
+    enum VideoBase: String, Sendable, CaseIterable {
+        case slog3, hlg, rec709, appleLog, fLog, fLog2, vLog
+
+        /// The kernel's mode number.
+        var mode: Int {
+            switch self {
+            case .slog3: return 0
+            case .hlg: return 1
+            case .rec709: return 2
+            case .appleLog: return 3
+            case .fLog: return 4
+            case .fLog2: return 5
+            case .vLog: return 6
+            }
+        }
+        /// The signal is narrow range (code 64 = 0, 940 = 1) before its curve. The camera log curves
+        /// (S-Log3, F-Log, F-Log2, V-Log) are defined on the full 10-bit code (code/1023), as recorded.
+        var narrowSignal: Bool { self == .hlg || self == .rec709 || self == .appleLog }
+        /// The base's primaries → Rec.709 (F-Gamut and Apple Log's gamut are BT.2020's primaries).
+        var gamutTo709: [[Double]] {
+            switch self {
+            case .slog3: return LookMath.sGamut3CineTo709
+            case .vLog: return LookMath.vGamutTo709
+            default: return LookMath.bt2020To709
+            }
+        }
+    }
+
+    static let sGamut3CineTo709: [[Double]] = [[1.626947409729, -0.54013853887, -0.086808870859],
+                                               [-0.178515527115, 1.417940927464, -0.239425400349],
+                                               [-0.044436115009, -0.195919966172, 1.240356081181]]
+    static let bt2020To709: [[Double]] = [[1.660491002108, -0.587641138789, -0.07284986332],
+                                          [-0.124550474522, 1.132899897126, -0.008349422604],
+                                          [-0.018150763355, -0.100578898008, 1.118729661363]]
+    /// Panasonic V-Gamut (R 0.730/0.280, G 0.165/0.840, B 0.100/−0.030, D65) → Rec.709.
+    static let vGamutTo709: [[Double]] = [[1.806575883725, -0.695697274084, -0.110878609641],
+                                          [-0.170090343102, 1.305955216095, -0.135864872993],
+                                          [-0.025205784017, -0.154468329361, 1.179674113377]]
+    /// The shared tone map: display value (sRGB-encoded) at S-Log3 code i/32. Skim's SL3T.
+    static let videoTone: [Double] = [0.0000, 0.0225, 0.0459, 0.0709, 0.0984, 0.1292, 0.1631, 0.1996, 0.2387, 0.2810, 0.3268,
+                                      0.3766, 0.4301, 0.4876, 0.5500, 0.6167, 0.6851, 0.7530, 0.8170, 0.8740, 0.9223, 0.9604,
+                                      0.9866, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000]
+    static let slog3Cut = 171.2102946929
+    /// BT.2408: an 18 % grey card at HLG signal 0.38 → scene light 0.38² / 3; scaled to 0.18.
+    static let hlgGreyScale = 0.18 / (0.38 * 0.38 / 3)
+    static let hlgA = 0.17883277, hlgB = 0.28466892, hlgC = 0.55991073
+
+    /// S-Log3 code (0…1 of the 10-bit code value, full scale) → scene light, 18 % grey = 0.18.
+    static func slog3ToLinear(_ v: Double) -> Double {
+        let c = v * 1023
+        return c >= slog3Cut ? pow(10, (c - 420) / 261.5) * 0.19 - 0.01 : (c - 95) * 0.01125 / (slog3Cut - 95)
+    }
+    /// Scene light → S-Log3 code (0…1).
+    static func linearToSlog3(_ x: Double) -> Double {
+        x >= 0.01125 ? (420 + log10((x + 0.01) / 0.19) * 261.5) / 1023 : (x * (slog3Cut - 95) / 0.01125 + 95) / 1023
+    }
+    /// HLG signal E' → scene light E (0…1), ARIB STD-B67's inverse OETF.
+    static func hlgToLinear(_ e: Double) -> Double {
+        e <= 0.5 ? max(0, e) * max(0, e) / 3 : (exp((e - hlgC) / hlgA) + hlgB) / 12
+    }
+    /// BT.709 OETF and its inverse (scene light ↔ signal).
+    static func rec709Encode(_ l: Double) -> Double { l < 0.018 ? 4.5 * l : 1.099 * pow(l, 0.45) - 0.099 }
+    static func rec709Decode(_ e: Double) -> Double { e < 0.081 ? e / 4.5 : pow((e + 0.099) / 1.099, 1 / 0.45) }
+    /// A narrow-range signal (code 64 … 940 of 1023) read as 0 … 1.
+    static func narrowRange(_ v: Double) -> Double { (v * 1023 - 64) / 876 }
+
+    /// Apple Log (Apple Log Profile white paper, 2023): signal P (0…1) → scene reflectance R, 18 % grey at P 0.4883.
+    static let appleLogR0 = -0.05641088, appleLogRt = 0.01, appleLogC = 47.28711236
+    static let appleLogBeta = 0.00964052, appleLogGamma = 0.08550479, appleLogDelta = 0.69336945
+    static func appleLogToLinear(_ p: Double) -> Double {
+        let pt = appleLogC * (appleLogRt - appleLogR0) * (appleLogRt - appleLogR0)
+        return p < pt ? (max(0, p) / appleLogC).squareRoot() + appleLogR0 : pow(2, (p - appleLogDelta) / appleLogGamma) - appleLogBeta
+    }
+    /// Fujifilm F-Log and F-Log2 (F-Log / F-Log2 Data Sheets): code/1023 → scene reflectance, 18 % grey at
+    /// code 470 (F-Log) and 400 (F-Log2). (a, b, c, d, e, f, cut1) as published; cut2 = e·cut1 + f.
+    static let fLogK = (a: 0.555556, b: 0.009468, c: 0.344676, d: 0.790453, e: 8.735631, f: 0.092864, cut1: 0.00089)
+    static let fLog2K = (a: 5.555556, b: 0.064829, c: 0.245281, d: 0.384316, e: 8.799461, f: 0.092864, cut1: 0.000889)
+    static func fLogToLinear(_ v: Double, two: Bool = false) -> Double {
+        let k = two ? fLog2K : fLogK
+        return v >= k.e * k.cut1 + k.f ? (pow(10, (v - k.d) / k.c) - k.b) / k.a : (v - k.f) / k.e
+    }
+    /// Panasonic V-Log (V-Log/V-Gamut Reference manual): code/1023 → scene reflectance, 18 % grey at code 433.
+    static func vLogToLinear(_ v: Double) -> Double {
+        v < 0.181 ? (v - 0.125) / 5.6 : pow(10, (v - 0.598206) / 0.241514) - 0.00873
+    }
+    /// One channel of a scene-referred base's signal → scene light, 18 % grey = 0.18.
+    static func sceneLight(_ v: Double, _ base: VideoBase) -> Double {
+        switch base {
+        case .slog3: return slog3ToLinear(v)
+        case .hlg: return hlgToLinear(v) * hlgGreyScale
+        case .appleLog: return appleLogToLinear(v)
+        case .fLog: return fLogToLinear(v)
+        case .fLog2: return fLogToLinear(v, two: true)
+        case .vLog: return vLogToLinear(v)
+        case .rec709: return rec709Decode(v)
+        }
+    }
+
+    /// The shared tone map on one channel of scene light (grey 0.18) → working space.
+    static func videoToneMap(_ x: Double) -> Double {
+        let n = Double(videoTone.count - 1)
+        let p = min(1, max(0, linearToSlog3(x))) * n
+        let i = min(videoTone.count - 2, Int(p.rounded(.down))), f = p - Double(i)
+        return srgbDecode(videoTone[i] + (videoTone[i + 1] - videoTone[i]) * f)
+    }
+
+    private static func mul(_ m: [[Double]], _ c: RGB) -> RGB {
+        RGB(r: m[0][0] * c.r + m[0][1] * c.g + m[0][2] * c.b, g: m[1][0] * c.r + m[1][1] * c.g + m[1][2] * c.b, b: m[2][0] * c.r + m[2][1] * c.g + m[2][2] * c.b)
+    }
+
+    // MARK: white balance on scene light (video)
+
+    /// Planckian chromaticity (CIE 1931 x, y) of a light at `k` kelvin, 1667 … 25000 K (Kim et al.'s cubic fit).
+    static func planckXY(_ k: Double) -> (x: Double, y: Double) {
+        let t = min(25000, max(1667, k)), a = 1e3 / t
+        let x = t <= 4000 ? -0.2661239 * a * a * a - 0.2343589 * a * a + 0.8776956 * a + 0.179910
+                          : -3.0258469 * a * a * a + 2.1070379 * a * a + 0.2226347 * a + 0.240390
+        let y = t <= 2222 ? -1.1063814 * x * x * x - 1.34811020 * x * x + 2.18555832 * x - 0.20219683
+              : t <= 4000 ? -0.9549476 * x * x * x - 1.37418593 * x * x + 2.09137015 * x - 0.16748867
+                          : 3.0817580 * x * x * x - 5.87338670 * x * x + 3.75112997 * x - 0.37001483
+        return (x, y)
+    }
+
+    /// The white of (kelvin, tint) as linear Rec.709 RGB with green 1: the Planckian point, moved off the
+    /// locus along its normal in CIE 1960 uv by tint / 3000 (the DNG SDK's tint scale; + tint = a greener
+    /// light, so the picture goes magenta, as in Lightroom).
+    static func whiteRGB(kelvin: Double, tint: Double) -> RGB {
+        func uv(_ k: Double) -> (Double, Double) {
+            let (x, y) = planckXY(k), d = -2 * x + 12 * y + 3
+            return (4 * x / d, 6 * y / d)
+        }
+        let k = min(25000, max(1667, kelvin))
+        let (u0, v0) = uv(k), (u1, v1) = uv(k * 1.01), (ua, va) = uv(k / 1.01)
+        var nu = -(v1 - va), nv = u1 - ua
+        let len = max(1e-12, (nu * nu + nv * nv).squareRoot())
+        nu /= len; nv /= len
+        if nv < 0 { nu = -nu; nv = -nv }                    // toward green
+        let u = u0 + nu * tint / 3000, v = v0 + nv * tint / 3000
+        let x = 3 * u / (2 * u - 8 * v + 4), y = 2 * v / (2 * u - 8 * v + 4)
+        let X = x / y, Z = (1 - x - y) / y
+        let c = RGB(r: 3.2404542 * X - 1.5371385 - 0.4985314 * Z, g: -0.9692660 * X + 1.8760108 + 0.0415560 * Z, b: 0.0556434 * X - 0.2040259 + 1.0572252 * Z)
+        return RGB(r: c.r / c.g, g: 1, b: c.b / c.g)
+    }
+
+    /// Video's Temperature and Tint: per-channel gains on scene light that take a white lit as `asShot`
+    /// to one lit as `target` (von Kries in Rec.709 RGB), green held. Measured: the photo's gains (fitted
+    /// to Lightroom after the camera profile) leave a 3000 K light at C* 13.6 when put on video's scene
+    /// light; these leave it at 0 by construction (`Tools/videoeval/sliders`, units).
+    static func videoWhiteGains(_ target: Look.WhiteBalance?, asShot: Look.WhiteBalance) -> RGB {
+        guard let t = target?.resolved(asShot: asShot) else { return .gray(1) }
+        let a = whiteRGB(kelvin: asShot.kelvin, tint: asShot.tint), b = whiteRGB(kelvin: t.kelvin, tint: t.tint)
+        return RGB(r: a.r / b.r, g: 1, b: a.b / b.b)
+    }
+
+    /// A pixel's code values (R'G'B' as code/1023, no range expansion: S-Log3's own scale) through its
+    /// camera's base, with the look's Exposure `ev` (stops of scene light) and white balance `gains`
+    /// (`videoWhiteGains`), both on scene light. `narrow`: the HLG / Rec.709 signal is narrow range
+    /// (code 64 = 0, 940 = 1), as phones and cameras record it.
+    static func videoBase(_ code: RGB, _ base: VideoBase, ev: Double = 0, gains wb: RGB = .gray(1), narrow: Bool = true) -> RGB {
+        let e2 = pow(2, ev)
+        let g = RGB(r: wb.r * e2, g: wb.g * e2, b: wb.b * e2)
+        let e = narrow && base.narrowSignal ? RGB(r: narrowRange(code.r), g: narrowRange(code.g), b: narrowRange(code.b)) : code
+        if base == .rec709 {
+            let f = { (v: Double, k: Double) -> Double in srgbDecode(rec709Encode(rec709Decode(v) * k)) }
+            return RGB(r: f(e.r, g.r), g: f(e.g, g.g), b: f(e.b, g.b))
+        }
+        let x = mul(base.gamutTo709, RGB(r: sceneLight(e.r, base), g: sceneLight(e.g, base), b: sceneLight(e.b, base)))
+        return RGB(r: videoToneMap(x.r * g.r), g: videoToneMap(x.g * g.g), b: videoToneMap(x.b * g.b))
+    }
+
     // MARK: the whole chain on a flat patch
 
     /// Every stage on one colour, where blur(x) == x (a flat patch) and the pixel is at the frame's
     /// centre (no vignette there unless `r` says otherwise: the pixel's distance from the centre, 1 at
     /// the corners, by `VignetteForm.distance`; `aspect` is the frame's, for that form). This is what the pipeline tests and the Python
     /// mirror compare against.
+    /// `upTo`: stop before that stage (what the stages before it leave; `gradeCentres`).
     static func flat(_ input: RGB, look: Look, asShot: Look.WhiteBalance, rules: LookRules, vignetteR r: Double = 0, anchor: ToneAnchor = .reference, aspect: Double = 1.5,
-                     style: String? = nil, linearBase: Bool = false) -> RGB {
+                     style: String? = nil, linearBase: Bool = false, upTo: String? = nil) -> RGB {
+        let photo = anchor                                    // as measured: the grade's relative regions start from it
         var c = input
         var throughProfile = false
         // `input` is the linear decode (`LookPipeline.Developed.linear`): the profile first, carrying Exposure.
@@ -1125,6 +1549,7 @@ nonisolated enum LookMath {
         }
         var anchor = anchor
         for stage in rules.lookStages {
+            if stage == upTo { return c }
             switch stage {
             case "camera":
                 guard look.camera, style != nil, let m = BaseMatch(camera: style, rules) else { continue }
@@ -1173,6 +1598,10 @@ nonisolated enum LookMath {
                 c = colour(c, vibrance: look.vibrance, saturation: look.saturation, bw: look.bw, rules)
             case "mixer":
                 c = mixer(c, mixer: look.mixer, rules)
+            case "grade":
+                guard !look.grade.isNeutral else { continue }
+                let centres = gradeCentres(look: look, anchor: photo, asShot: asShot, rules: rules, style: style, linearBase: linearBase)
+                c = grade(c, form: GradeForm(look.grade, centres: centres, rules))
             case "clarity", "sharpen":
                 continue                                          // q − base == 0 on a flat patch
             case "vignette":

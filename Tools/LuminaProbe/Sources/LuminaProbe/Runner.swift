@@ -80,13 +80,16 @@ final class Runner {
                                             vendorRoot: path("vendorRoot", default: app ? "Lumina/Sets/Web" : "design/handoff/vendor"),
                                             plumbing: app ? path("plumbing", default: "Lumina/Sets/Web/plumbing.js") : nil,
                                             supportDir: containerSupport ?? path("supportDir", default: outDir.appendingPathComponent("support", isDirectory: true).path),
-                                            outDir: outDir, config: config, appConfig: spec["app"] as? [String: Any] ?? [:])
+                                            outDir: outDir, config: config, appConfig: spec["app"] as? [String: Any] ?? [:],
+                                            askLine: spec["ask"] as? Bool ?? false,   // "ask": true = the app's window.luminaAsk (every Lumina build sets it)
+                                            skimHost: spec["skimHost"] as? Bool ?? false)   // "skimHost": true = Skim's lumina.video, as the app sets it (app mode)
             host.echo = echo
             sampler.start(interval: ((spec["sampleMs"] as? Double) ?? 250) / 1000) { [host] in
                 [(getpid(), "probe"), (host!.webProcessID, "web")]
             }
             try await host.load((spec["page"] as? String) ?? "Lumina Sets v12.dc.html", query: spec["query"] as? String)
-            try await waitFor("return window.__probe && __probe.ready()", timeout: 30, what: "page ready")
+            // "ready": the page's own ready check, for a page that is not Pick (Skim: no __probe.logic())
+            try await waitFor((spec["ready"] as? String) ?? "return window.__probe && __probe.ready()", timeout: 30, what: "page ready")
 
             for (i, step) in ((spec["steps"] as? [[String: Any]]) ?? []).enumerated() {
                 let op = step["do"] as? String ?? "?"
@@ -165,27 +168,36 @@ final class Runner {
             }
             try await settle(s["settleMs"] as? Double ?? 80)
         case "drag":
-            let from = try pt(s["from"]), to = try pt(s["to"])
-            let n = s["steps"] as? Int ?? 12
-            host.mouse(.leftMouseDown, at: from)
+            // "js": the page gives the path, [fromX, fromY, toX, toY] (a target found at run time); "paceMs": the wait
+            // between moves (default 16, one move a frame at 60 Hz)
+            var from: CGPoint, to: CGPoint
+            if let src = s["js"] as? String {
+                guard let a = try await host.js(src) as? [Double], a.count == 4 else { throw ProbeError("drag js must return [fromX, fromY, toX, toY]") }
+                from = CGPoint(x: a[0], y: a[1]); to = CGPoint(x: a[2], y: a[3])
+            } else { from = try pt(s["from"]); to = try pt(s["to"]) }
+            // "hover": the same path with no button down (mouseMoved), as a pointer passing over
+            let n = s["steps"] as? Int ?? 12, pace = s["paceMs"] as? Double ?? 16, hover = s["hover"] as? Bool ?? false
+            if hover { host.mouse(.mouseMoved, at: from) } else { host.mouse(.leftMouseDown, at: from) }
             for i in 1...n {
                 let t = Double(i) / Double(n)
-                host.mouse(.leftMouseDragged, at: CGPoint(x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t))
-                try await settle(16)
+                host.mouse(hover ? .mouseMoved : .leftMouseDragged, at: CGPoint(x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t))
+                try await settle(pace)
             }
-            host.mouse(.leftMouseUp, at: to)
+            if !hover { host.mouse(.leftMouseUp, at: to) }
             try await settle(80)
         case "wheel":
             let p = try await point(s)
             let frames = s["frames"] as? Int ?? 120
-            let dy = Int32(s["dy"] as? Int ?? 40)
+            let dy = Int32(s["dy"] as? Int ?? 40), dx = Int32(s["dx"] as? Int ?? 0), ctrl = s["ctrl"] as? Bool ?? false
+            let flip = s["flipEvery"] as? Int ?? 0   // the wheel turns back every n frames (a pinch in and out)
             let name = s["name"] as? String ?? "wheel"
             // tiles: also sample Cull's tiles every frame (blank on screen, thumbnail upscale ratio).
             // snapAt: frame numbers to snapshot mid-scroll (<name>-f<n>.png; the snapshot pauses the wheel).
             let tiles = s["tiles"] as? Bool ?? false, snapAt = Set(s["snapAt"] as? [Int] ?? [])
             _ = try await host.js("__probe.framesStart()" + (tiles ? "; __probe.tilesStart()" : ""))
             for f in 0..<frames {
-                host.scrollWheel(at: p, dy: dy); try await settle(16)
+                let sign: Int32 = flip > 0 && (f / flip) % 2 == 1 ? -1 : 1
+                host.scrollWheel(at: p, dy: dy * sign, dx: dx * sign, ctrl: ctrl); try await settle(s["paceMs"] as? Double ?? 16)
                 if snapAt.contains(f) { try await snap("\(name)-f\(f)") }
             }
             let r = try await host.js("return __probe.framesStop()") as? [String: Double] ?? [:]
@@ -229,6 +241,26 @@ final class Runner {
             let text = try (r as? String) ?? String(data: try JSONSerialization.data(withJSONObject: r ?? NSNull(), options: [.prettyPrinted, .sortedKeys, .fragmentsAllowed]), encoding: .utf8)!
             let to = outDir.appendingPathComponent("\(try str(s, "name")).json")
             try ProbeSandbox.harness { try text.write(to: to, atomically: true, encoding: .utf8) }
+        case "askRun":
+            // The ask phrase runner's page script (Lumina/Sets/SetsAskRunner.swift between its askrun.js markers: the text Lumina Dev runs)
+            // over a phrase list on the shoot that is open: per phrase visible / first / settled ms after ⏎ and each call to the Mac, saved
+            // as <name>.json (`python3 Tools/askrun/ask_run.py --render <name>.json` writes the table). Reports against the ask targets,
+            // never gates: visible ≤ 100 ms, settled p50 ≤ 500 ms, p95 ≤ 1 s.
+            let swift = try String(contentsOfFile: s["runner"] as? String ?? "Lumina/Sets/SetsAskRunner.swift", encoding: .utf8)
+            guard let a = swift.range(of: "// BEGIN askrun.js\n"), let b = swift.range(of: "// END askrun.js") else { throw ProbeError("askRun: no askrun.js in SetsAskRunner.swift") }
+            let text = try String(contentsOfFile: try str(s, "phrases"), encoding: .utf8)
+            let lit = { (v: Any) throws -> String in String(data: try JSONSerialization.data(withJSONObject: v, options: [.fragmentsAllowed]), encoding: .utf8) ?? "null" }
+            let body = String(swift[a.upperBound..<b.lowerBound]) + "\nreturn JSON.stringify(await window.__luminaAskRun.run(\(try lit(text)), \(try lit(s["opt"] ?? [String: Any]()))));"
+            let r = try await host.js(body, timeout: (s["timeoutMs"] as? Double ?? 150000) / 1000)
+            guard let json = r as? String, let d = json.data(using: .utf8), let o = try JSONSerialization.jsonObject(with: d) as? [String: Any] else { throw ProbeError("askRun: no result") }
+            if let e = o["error"] as? String { throw ProbeError("askRun: the page said: \(e)") }
+            let name = try str(s, "name")
+            try ProbeSandbox.harness { try json.write(to: outDir.appendingPathComponent("\(name).json"), atomically: true, encoding: .utf8) }
+            let S = o["summary"] as? [String: Any] ?? [:], n = { (k: String) in (S[k] as? NSNumber).map { "\($0.intValue)" } ?? "–" }
+            let ok = { (k: String, cap: Int) in ((S[k] as? NSNumber)?.intValue).map { $0 <= cap ? "ok" : "over" } ?? "–" }
+            return "\(name): \(n("phrases")) phrases · visible p50 \(n("visibleMedMs")) / p95 \(n("visibleP95Ms")) ms (\(n("over100Visible")) over 100, target ≤ 100: \(ok("visibleP95Ms", 100)))"
+                + " · settled p50 \(n("settledMedMs")) (≤ 500: \(ok("settledMedMs", 500))) / p95 \(n("settledP95Ms")) ms (≤ 1000: \(ok("settledP95Ms", 1000)))"
+                + " · first p50 \(n("firstMedMs")) / p95 \(n("firstP95Ms")) ms\((S["hidden"] as? Bool) == true ? " · WINDOW HIDDEN" : "")"
         case "compare":
             return try await compare(s)
         case "openFolder":
@@ -304,6 +336,9 @@ final class Runner {
             guard let bridge = host.bridge else { throw ProbeError("nativeOpen needs app mode") }
             bridge.open(URL(fileURLWithPath: try str(s, "path")))
             try await waitFor("const l=__probe.logic(); return !!(l.real && !l.state.realLoad)", timeout: (s["timeoutMs"] as? Double ?? 60000) / 1000, what: "folder loaded via bridge.open")
+        case "panel":
+            // The next open panel answers with this path (a page that opens its own folder input, as Skim does).
+            host.pendingOpenPanel = [URL(fileURLWithPath: try str(s, "path"))]
         case "menuOpen":
             // File ▸ Open: the menu calls __lumina.openFolder() through evaluateJavaScript.
             host.pendingOpenPanel = [URL(fileURLWithPath: try str(s, "path"))]
@@ -314,7 +349,7 @@ final class Runner {
             for line in ProbeSandbox.relaunch() { host.log("sandbox", "relaunch: panel grant dropped · \(line)") }
             launchedAt = host.events.count
             try await host.load((spec["page"] as? String) ?? "Lumina Sets v12.dc.html", query: spec["query"] as? String)
-            try await waitFor("return window.__probe && __probe.ready()", timeout: 30, what: "page ready after reload")
+            try await waitFor((spec["ready"] as? String) ?? "return window.__probe && __probe.ready()", timeout: 30, what: "page ready after reload")
             try await settle(s["settleMs"] as? Double ?? 600)
         case "logged":
             // Something the page or bridge reported, e.g. a toast that has already faded.

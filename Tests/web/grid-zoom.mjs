@@ -20,14 +20,23 @@ for (const size of [[1440, 900], [1920, 1080], [900, 700]]) {
   const pinch = async () => { await page.evaluate(() => __l().gesture('magnify', { delta: 0.12 })); await page.waitForTimeout(40); };
   const seen = [];
   let s = s0;
-  for (let i = 0; i < 40 && !s.large; i++) { await pinch(); s = await st(); if (!s.large) seen.push([s.tsz, s.TW, s.per]); }
+  // grid fill: in a line, tiles sit 8 px apart from the left edge; a full line of landscape tiles ends at the right edge
+  const lines = () => page.evaluate(() => { const L = __l().layout(); return [...document.querySelectorAll('[data-lumina="tile-line"]')].map(ln => { const p = ln.getBoundingClientRect(), t = [...ln.children].map(c => c.getBoundingClientRect()).filter(b => b.width > 4 && b.bottom > 0 && b.top < innerHeight);
+    return { n: t.length, full: t.length === L.per && t.every(b => Math.abs(b.width - L.TW) < 1.5), lead: t.length ? t[0].left - p.left : 0, gap: Math.max(0, ...t.slice(1).map((b, i) => b.left - t[i].right)), end: t.length ? p.right - t[t.length - 1].right : 0, one: !!L.oneRow }; }).filter(x => x.n); });
+  const bad = [];
+  const check = async tag => { await page.waitForTimeout(450); /* the tiles' width transition */ for (const x of await lines()) { if (x.gap > (x.full ? 12 : 9) || (!x.one && x.lead > 1) || (x.full && !x.one && x.end > 2)) bad.push([tag, x]); } };
+  await check(s.tsz);
+  for (let i = 0; i < 40 && !s.large; i++) { await pinch(); s = await st(); if (!s.large) { seen.push([s.tsz, s.TW, s.per]); await check(s.tsz); } }
+  ok(!bad.length, size + ': at every step tiles in a line are 8 px apart from the left, never spread to both edges; full lines reach the right edge', bad.slice(0, 4));
   const pers = seen.map(x => x[2]);
   ok(pers.every((p, i) => i === 0 || p <= pers[i - 1]), size + ': each pinch in shows as many or fewer per row', seen);
   const atMax = seen.filter(x => x[0] === s.max).length;
   ok(atMax >= 3, size + ': at one per row it takes more pinching before the photo opens', atMax);
   const last = seen[seen.length - 1];
   ok(last && last[2] === 1 && last[0] === s.max, size + ': the last grid step is one per row', last);
-  ok(seen.filter(x => x[2] > 1).length >= 4, size + ': several steps before one per row', seen.length);
+  const grid = [s0.per, ...pers.filter(p => p > 1)];
+  ok(grid.every((p, i) => i === 0 || p < grid[i - 1]), size + ': each pinch step in the grid changes the columns (no step that only grows the gaps)', grid);
+  ok(new Set([...grid, 1]).size >= 4, size + ': several steps before one per row', grid);
   ok(s.large, size + ': pinching in past one per row opens the photo', s);
   // the photo it opened is the one the grid was on
   ok(s.cur === s0.cur, size + ': opened on the current photo', [s0.cur, s.cur]);
@@ -77,6 +86,45 @@ for (const size of [[1440, 900], [1920, 1080], [900, 700]]) {
   ok(zIn > 1.2 && zl[0] === 1 && !zl[1] && zl[2], size + ': 0 in the large view goes back to Fit', { zIn, zl });
   await page.evaluate(() => __l().setState({ large: false, zoom: false })); await page.waitForTimeout(100);
   ok(!errors.length, size + ': no page errors', errors);
+  await ctx.close();
+}
+// Time breaks follow the zoom: below the home size a step's rows are the finest breaks (scene, 20 min, 1 h, 3 h) that fill
+// 75 % of their lines; home and above are scenes. ⌥ sets the breaks by hand and they stay; ⌥0 gives them back to the zoom.
+for (const q of ['n=300&big', 'n=120']) {
+  const { ctx, page, errors } = await open(browser, null, { app: false, size: [1440, 900], query: q });
+  await page.evaluate(`window.__l = ${LOGIC}`);
+  await page.evaluate(() => { try { localStorage.removeItem('lumina-time-auto'); } catch (_) {} const l = __l(); l._tdA = null; l.setView('cull'); if (l.state.tour != null) l.tourEnd(); }); await page.waitForTimeout(500);
+  await page.evaluate(() => __l().zoomReset()); await page.waitForTimeout(300);
+  const tq = () => page.evaluate(() => { const l = __l(), L = l.layout(), Z = [0, -1, -2, -3], td = l.td(), k = Z.indexOf(td), f = t => +l.tdFill(t, L.per).toFixed(2); return { tsz: l.state.tsz, home: l.tszHome(), per: L.per, homePer: l.perAt(l.tszHome()), td, rows: l.data.R.length, auto: l.tdAuto(), fill: f(td), finer: k > 0 ? f(Z[k - 1]) : null, coarser: k >= 0 && k < 3 ? Math.max(...Z.slice(k + 1).map(f)) : null }; });
+  const h = await tq();
+  ok(h.td === 0 && h.auto, q + ': at home the rows are scenes and the breaks follow the zoom', h);
+  const out = [h];
+  for (let i = 0; i < 20; i++) { const b = await tq(); await page.evaluate(() => __l().gesture('magnify', { delta: -0.12 })); await page.waitForTimeout(60); const a = await tq(); if (a.tsz === b.tsz) break; out.push(a); }
+  const below = out.filter(x => x.per > x.homePer);
+  ok(below.length >= 2, q + ': pinching out goes below home', out.map(x => x.per));
+  ok(out.every((x, i) => i === 0 || (x.td <= out[i - 1].td && x.rows <= out[i - 1].rows)), q + ': pinching out the breaks only widen and the rows only merge', out.map(x => [x.per, x.td, x.rows]));
+  ok(below.every(x => (x.fill >= 0.75 || x.coarser == null || x.coarser <= x.fill + 0.02 || out.some(y => y.per < x.per && y.td === x.td)) && (x.finer == null || x.finer < 0.75 || out.some(y => y.per < x.per && y.td === x.td))), q + ': below home each step has the finest breaks that fill 75 % of its lines (or the best there is; never finer than a larger step)', below);
+  const lab = await page.evaluate(() => { const e = document.querySelector('[data-lumina="time-detail"]'); return e ? e.textContent.trim() : null; });
+  ok(lab && !/⌥/.test(lab), q + ': the breaks control shows the zoom\'s breaks', lab);
+  // ⌥ sets them by hand: the next pinch leaves them
+  await page.evaluate(() => __l().zoomReset()); await page.waitForTimeout(300);
+  await page.evaluate(() => __l().gesture('magnify', { delta: -0.12 })); await page.waitForTimeout(400);
+  await page.keyboard.press('Alt+Equal'); await page.waitForTimeout(150);
+  const m = await tq();
+  await page.evaluate(() => __l().gesture('magnify', { delta: -0.12 })); await page.waitForTimeout(150);
+  const m2 = await tq();
+  ok(!m.auto && m2.td === m.td && m2.tsz !== m.tsz, q + ': after ⌥=, a pinch changes the tiles, not the breaks', [m, m2]);
+  ok(/⌥/.test(await page.evaluate(() => document.querySelector('[data-lumina="time-detail"]').textContent)), q + ': breaks set by hand are marked ⌥');
+  await page.keyboard.press('Alt+Digit0'); await page.waitForTimeout(150);
+  const m3 = await tq();
+  ok(m3.auto && m3.td === (m3.per > m3.homePer ? m3.td : 0), q + ': ⌥0 gives the breaks back to the zoom', m3);
+  await page.evaluate(() => __l().zoomReset()); await page.waitForTimeout(300);
+  const r = await tq();
+  ok(r.tsz === r.home && r.td === 0 && r.auto, q + ': Reset zoom: home size, scene rows', r);
+  // the axis: one tick per row, each on its row
+  const ax = await page.evaluate(() => { const l = __l(), L = l.layout(); return { ticks: document.querySelectorAll('[data-lumina="rail-tick"]').length, rows: L.rows.filter(r => !r.hide).length }; });
+  ok(ax.ticks >= 1 && ax.ticks <= ax.rows, q + ': the rail has ticks for the rows on screen', ax);
+  ok(!errors.length, q + ': no page errors', errors);
   await ctx.close();
 }
 // Sharp at every grid step (app mode, Retina): a tile shown wider than its thumbnail covers takes the

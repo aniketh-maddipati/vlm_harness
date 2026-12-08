@@ -1,0 +1,672 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lumina · Storage moments</title>
+<style>
+/* Three storage moments, one verb each, done by direct manipulation. Wireframe only: nothing here is the page.
+   Tokens are the page's (Sets v12): ground #1E1D1B, ink #EFECE6, the serif for numbers that matter, amber for the one live thing. */
+:root{color-scheme:dark;
+  --bg:#1E1D1B;--p1:#262523;--p2:#2E2C29;--hair:rgba(239,236,230,.12);--hair2:rgba(239,236,230,.22);
+  --tx:#EFECE6;--t2:#B8B3AB;--dim:#9A958D;--mute:#7D7971;--acc:#FFD27A;--keep:#9ED7B0;
+  --serif:'Iowan Old Style','Palatino',Georgia,serif;--sans:-apple-system,BlinkMacSystemFont,'SF Pro Text','Helvetica Neue',sans-serif;
+  --spring:cubic-bezier(.3,1.5,.5,1);--ease:cubic-bezier(.2,.8,.2,1)}
+*{box-sizing:border-box}
+html,body{height:100%;overscroll-behavior:none}
+body{margin:0;background:var(--bg);color:var(--tx);font:13px/1.4 var(--sans);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;overflow:hidden;user-select:none;-webkit-user-select:none}
+kbd{font:600 11px var(--sans);color:var(--t2);background:rgba(239,236,230,.1);border-radius:4px;padding:1px 5px}
+header{position:relative;z-index:5;height:56px;display:flex;align-items:center;gap:16px;padding:0 24px}
+.wm{font:21px var(--serif)}
+.tabs{display:flex;padding:2px;border-radius:7px;background:rgba(239,236,230,.08);box-shadow:inset 0 0 0 .5px rgba(239,236,230,.12)}
+.tabs button{all:unset;height:26px;padding:0 14px;border-radius:5px;color:var(--dim);cursor:pointer;font-size:13px;display:flex;gap:8px;align-items:center}
+.tabs button:hover{color:var(--tx)}
+.tabs button[aria-selected=true]{background:rgba(239,236,230,.14);color:var(--tx);font-weight:600}
+.tabs button span{font-size:11px;color:var(--mute);font-weight:400}
+.wfnote{margin-left:auto;color:var(--mute);font-size:12px}
+main{position:absolute;top:56px;left:0;right:0;bottom:0}
+.pane{position:absolute;inset:0;display:none;touch-action:none}
+.pane.on{display:block}
+.quiet{position:absolute;left:50%;top:10px;transform:translateX(-50%);color:var(--t2);font-size:12px;opacity:0;transition:opacity 160ms;pointer-events:none;white-space:nowrap;z-index:6}
+.quiet.on{opacity:1}
+
+/* ---------- 1 · card ---------- */
+#slot{position:absolute;left:50%;top:44%;width:230px;height:300px;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:var(--dim);cursor:pointer}
+#slot svg{position:absolute;inset:0}
+#slot b{font:400 22px var(--serif);color:var(--t2)}
+#gone{position:absolute;left:50%;top:calc(44% + 178px);transform:translateX(-50%);color:var(--t2);font-size:13px;white-space:nowrap}
+#gone b{font:400 17px var(--serif);color:var(--tx);font-weight:400}
+#slabWrap{position:absolute;left:50%;top:44%;width:230px;height:300px;touch-action:none;will-change:transform}
+.slab{position:absolute;inset:0;clip-path:polygon(0 0,76% 0,100% 15%,100% 100%,0 100%);background:var(--hair2);cursor:grab}
+.slab:active{cursor:grabbing}
+.slab .in{position:absolute;inset:1.5px;clip-path:polygon(0 0,76% 0,100% 15%,100% 100%,0 100%);background:#232220;overflow:hidden;transition:background 420ms var(--ease)}
+.slab .cp{position:absolute;left:0;right:0;bottom:0;background:repeating-linear-gradient(135deg,rgba(239,236,230,.09) 0 5px,transparent 5px 11px)}
+.slab .vf{position:absolute;left:0;right:0;bottom:0;background:#4A4743;box-shadow:inset 0 1px 0 rgba(239,236,230,.45)}
+.slab .lab{position:absolute;left:18px;top:16px;font:600 11px var(--sans);color:var(--dim);letter-spacing:.04em}
+.slab .num{position:absolute;left:0;right:0;bottom:22px;text-align:center}
+.slab .num b{display:block;font:400 38px/1.1 var(--serif);color:var(--tx);transition:color 420ms}
+.slab .num span{font-size:13px;color:var(--t2);transition:color 420ms}
+.slab.solid{background:rgba(239,236,230,.6)}
+.slab.solid .in{background:#E7E0D2}
+.slab.solid .cp,.slab.solid .vf{opacity:0}
+.slab.solid .num b{color:#2A2723}.slab.solid .num span,.slab.solid .lab{color:#6E685F}
+#under{position:absolute;left:50%;top:calc(44% + 170px);transform:translateX(-50%);color:var(--dim);font-size:13px;white-space:nowrap;transition:color 120ms}
+#under.armed{color:var(--tx)}
+#why{position:absolute;left:calc(100% + 28px);top:50%;transform:translateY(-50%);font-size:13px;color:var(--t2);white-space:nowrap;opacity:0;transition:opacity 160ms;pointer-events:none}
+#why b{display:block;font:400 26px var(--serif);color:var(--acc);font-weight:400}
+#why.on{opacity:1}
+
+/* ---------- 2 · video ---------- */
+#vtop{position:absolute;left:24px;right:24px;top:18px;display:flex;align-items:baseline;gap:12px;color:var(--dim)}
+#vtop b{font:400 24px var(--serif);color:var(--tx);font-weight:400}
+#rows{position:absolute;left:24px;right:24px;top:84px;display:flex;flex-direction:column;gap:22px}
+.row{display:grid;grid-template-columns:150px minmax(0,1fr) 170px;align-items:center;gap:18px;padding:12px 10px;border-radius:10px;transition:background 140ms}
+.row.focus{background:rgba(239,236,230,.04)}
+.row .meta b{display:block;font-weight:600;font-size:13px}
+.row .meta span{color:var(--dim);font-size:12px}
+.row .meta s{color:var(--mute);font-size:11px;text-decoration:none;display:block}
+.track{position:relative;height:72px;touch-action:none}
+.strip{position:absolute;top:8px;height:56px;display:flex}
+.seg{position:relative;height:100%;flex:none;overflow:hidden;background-image:repeating-linear-gradient(90deg,rgba(0,0,0,.28) 0 1.5px,transparent 1.5px 100%),var(--film);background-size:36px 100%,100% 100%}
+.seg.gap{opacity:.26;filter:saturate(0)}
+.seg.gap.cut{opacity:1;background:var(--bg)}
+.seg.mark{box-shadow:inset 0 2px 0 var(--acc)}
+.seg.mark i{position:absolute;left:50%;bottom:6px;transform:translateX(-50%);font:600 11px var(--sans);font-style:normal;color:var(--tx);background:rgba(22,21,20,.82);border-radius:4px;padding:1px 6px;white-space:nowrap}
+.hdl{position:absolute;top:4px;width:14px;height:64px;cursor:ew-resize;touch-action:none}
+.hdl::after{content:"";position:absolute;left:5px;top:12px;width:4px;height:40px;border-radius:2px;background:rgba(239,236,230,.35);transition:background 120ms}
+.hdl:hover::after,.row.live .hdl::after{background:var(--tx)}
+.tl{position:absolute;left:0;right:0;bottom:-14px;text-align:center;font-size:12px;color:var(--dim);opacity:0;transition:opacity 120ms;white-space:nowrap}
+.row.live .tl{opacity:1}
+.tl b{color:var(--tx);font-weight:600}
+.cnt{text-align:right}
+.cnt b{display:block;font:400 30px/1.1 var(--serif);color:var(--tx);font-weight:400}
+.cnt span{font-size:12px;color:var(--dim)}
+.cnt.live b{color:var(--acc)}
+
+/* ---------- 3 · rejects ---------- */
+#keptHead{position:absolute;left:24px;right:24px;top:18px;display:flex;align-items:baseline;gap:12px;color:var(--dim)}
+#keptHead b{font:400 24px var(--serif);color:var(--tx);font-weight:400}
+#kept{position:absolute;left:24px;right:24px;top:62px;bottom:316px;-webkit-mask-image:linear-gradient(#000 80%,transparent);mask-image:linear-gradient(#000 80%,transparent);display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));grid-auto-rows:52px;gap:6px;overflow:hidden;align-content:start}
+.tile{border-radius:3px;background:var(--ph)}
+#kept .tile.back{animation:back 900ms var(--ease)}
+#kept .tile.back{animation:back 1800ms var(--ease)}
+@keyframes back{0%,40%{box-shadow:0 0 0 2px var(--keep),0 0 24px rgba(158,215,176,.5)}100%{box-shadow:0 0 0 0 rgba(158,215,176,0)}}
+#sink{position:absolute;left:0;right:0;top:0;bottom:150px;overflow:hidden;pointer-events:none}
+#sink>*{pointer-events:auto}
+#layer{position:absolute;left:24px;right:24px;bottom:0;height:140px;border-top:1px solid var(--hair2);background:linear-gradient(rgba(30,29,27,.0),rgba(22,21,20,.6));touch-action:none;cursor:grab;transition:height 360ms var(--ease)}
+#layer.peek{height:min(430px,58%);background:#191817;cursor:default}
+#layer .lbl{position:absolute;left:4px;top:14px;z-index:2;pointer-events:none}
+#layer .lbl b{display:block;font:400 30px/1.1 var(--serif);color:var(--t2);font-weight:400;transition:color 120ms}
+#layer .lbl span{font-size:12px;color:var(--mute)}
+#layer.over .lbl b{color:var(--tx)}
+#layer.over .lbl span{color:var(--t2)}
+#deck{position:absolute;left:230px;right:0;top:20px;height:100px;opacity:.34;filter:saturate(.3);pointer-events:none;transition:opacity 200ms}
+#deck .tile{position:absolute;top:0;width:120px;height:80px;box-shadow:0 2px 8px rgba(0,0,0,.5)}
+#layer.peek #deck{opacity:0}
+#pool{position:absolute;left:230px;right:8px;top:16px;bottom:16px;display:none;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));grid-auto-rows:43px;gap:6px;align-content:start;overflow:hidden}
+#layer.peek #pool{display:grid}
+#pool .tile{opacity:.42;filter:saturate(.3);cursor:grab;transition:opacity 120ms}
+#pool .tile:hover,#pool .tile.f{opacity:.8;filter:none}
+#pool .tile.f{outline:1.5px solid var(--tx);outline-offset:1px}
+#pool .tile.lift{opacity:.1}
+#ghost{position:fixed;width:78px;height:52px;margin:-26px 0 0 -39px;border-radius:3px;pointer-events:none;z-index:20;opacity:.45;filter:saturate(.3);transition:opacity 120ms,filter 120ms,transform 120ms;display:none;box-shadow:0 8px 24px rgba(0,0,0,.6)}
+#ghost.lit{opacity:1;filter:none;transform:scale(1.08)}
+#sliver{position:absolute;left:24px;right:24px;bottom:0;height:30px;border-top:1px solid var(--hair);display:none;align-items:center;gap:10px;color:var(--dim);font-size:12px;cursor:grab;touch-action:none}
+#sliver b{color:var(--t2);font-weight:600}
+#sliver i{font-style:normal;color:var(--mute)}
+
+/* ---------- shared ---------- */
+#ask{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);width:min(560px,calc(100% - 640px));min-width:340px;height:52px;border-radius:26px;display:flex;align-items:center;gap:12px;padding:0 20px;background:rgba(30,29,27,.86);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);box-shadow:0 0 0 1px rgba(239,236,230,.18),0 8px 24px rgba(0,0,0,.4);z-index:8}
+#ask>span{color:var(--acc);font-size:20px;font-weight:600}
+#ask input{all:unset;flex:1;font-size:15px;color:var(--tx);user-select:text;-webkit-user-select:text}
+#ask input::placeholder{color:var(--mute)}
+#ask em{font-style:normal;color:var(--t2);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wf{position:absolute;bottom:18px;width:290px;border:1px dashed rgba(255,210,122,.35);border-radius:10px;padding:10px 12px;font-size:11.5px;line-height:1.55;color:var(--dim);z-index:7;background:rgba(30,29,27,.7)}
+.wf h4{margin:0 0 4px;font:600 11px var(--sans);color:var(--acc);letter-spacing:.04em}
+.wf p{margin:0}
+.wf kbd{font-size:10.5px}
+#keys{left:20px}
+#hap{right:20px}
+#hap .e{display:flex;gap:8px;color:var(--t2);animation:fadeIn 200ms}
+#hap .e code{margin-left:auto;font:10.5px ui-monospace,Menlo,monospace;color:var(--mute)}
+#hap .e.old{color:var(--mute)}
+@keyframes fadeIn{from{opacity:0}}
+.ring{position:fixed;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;border:2px solid var(--acc);pointer-events:none;z-index:30;animation:ring 560ms ease-out forwards}
+@keyframes ring{to{transform:scale(4.2);opacity:0}}
+.ringT{position:fixed;transform:translate(-50%,-34px);font:600 10.5px var(--sans);color:var(--acc);pointer-events:none;z-index:30;white-space:nowrap;animation:ringT 1100ms ease-out forwards}
+@keyframes ringT{0%,60%{opacity:1}100%{opacity:0;transform:translate(-50%,-44px)}}
+@media (max-width:1100px){.wf{display:none}#ask{width:min(560px,calc(100% - 48px))}}
+</style>
+</head>
+<body>
+<header>
+  <span class="wm">Lumina</span>
+  <div class="tabs" role="tablist">
+    <button role="tab" data-p="card" aria-selected="true">Card <span>1</span></button>
+    <button role="tab" data-p="video" aria-selected="false">Video <span>2</span></button>
+    <button role="tab" data-p="rejects" aria-selected="false">Rejects <span>3</span></button>
+  </div>
+  <span class="wfnote">wireframe · storage moments · fake data</span>
+</header>
+<main>
+  <div class="quiet" id="quiet"></div>
+
+  <section class="pane on" id="p-card">
+    <div id="slot" title="Put a card in (wireframe: I)">
+      <svg viewBox="0 0 230 300" preserveAspectRatio="none"><polygon points="1,1 174,1 229,45 229,299 1,299" fill="none" stroke="rgba(239,236,230,.25)" stroke-width="1.5" stroke-dasharray="6 6"/></svg>
+      <b>Card</b><span>put a card in</span>
+    </div>
+    <div id="gone"><b>SD ejected</b> · 412 in Pictures · <kbd>⌘Z</kbd> mounts it again</div>
+    <div id="slabWrap" style="display:none">
+      <div class="slab" id="slab"><div class="in"><div class="cp" id="cp"></div><div class="vf" id="vf"></div>
+        <div class="lab">SD · ILCE-7M3</div>
+        <div class="num"><b id="cardN">0 / 412</b><span id="cardW">verifying</span></div></div></div>
+      <div id="why"><b>100</b>not verified yet</div>
+    </div>
+    <div id="under">→ Pictures / 2026-12-03</div>
+  </section>
+
+  <section class="pane" id="p-video">
+    <div id="vtop"><b id="vtot">78.4 GB</b><span>T7 · 3 clips · marked ranges bright, the rest dim</span></div>
+    <div id="rows"></div>
+  </section>
+
+  <section class="pane" id="p-rejects">
+    <div id="keptHead"><b id="keptN">266 kept</b><span id="keptS">2026-12-03 · sorted</span></div>
+    <div id="kept"></div>
+    <div id="sink">
+      <div id="layer"><div class="lbl"><b id="rejN">146 · 6.2 GB</b><span id="rejW">rejects</span></div><div id="deck"></div><div id="pool"></div></div>
+      <div id="sliver"><b id="slN">146 · 6.2 GB</b> in Trash <i>· recoverable</i></div>
+    </div>
+    <div id="ghost"></div>
+  </section>
+
+  <div id="ask"><span>/</span><input id="askIn" spellcheck="false" placeholder=""><em id="askR"></em></div>
+  <div class="wf" id="keys"><h4>KEYS · WIREFRAME</h4><p id="keysT"></p></div>
+  <div class="wf" id="hap"><h4>◉ HAPTIC TICK · native, the page can't</h4><p id="hapNone">NSHapticFeedbackManager fires here; the ring is a stand-in.</p><div id="hapLog"></div></div>
+</main>
+
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const gb = b => b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : Math.round(b / 1e6) + ' MB';
+const mmss = s => Math.floor(s / 60) + ':' + String(Math.round(s % 60)).padStart(2, '0');
+function rnd(seed) { let s = (seed * 2654435761) >>> 0; return () => { s ^= s << 13; s >>>= 0; s ^= s >> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
+function photo(id) {
+  const r = rnd(id + 11), g = 46 + r() * 44 | 0, h = g + 16 + r() * 34 | 0, a = r() * 360 | 0;
+  const x = 20 + r() * 60 | 0, y = 30 + r() * 45 | 0, z = 10 + r() * 18 | 0;
+  return `radial-gradient(circle at ${x}% ${y}%, rgba(239,236,230,${(.08 + r() * .12).toFixed(2)}) 0 ${z}%, transparent ${z + 1}%), linear-gradient(${a}deg, rgb(${g},${g - 2},${g - 5}), rgb(${h},${h - 3},${h - 7}))`;
+}
+function tween(obj, key, to, ms, step, done) {
+  if (obj['_tw' + key]) cancelAnimationFrame(obj['_tw' + key]);
+  const from = obj[key], t0 = performance.now();
+  const f = now => { const t = clamp((now - t0) / ms, 0, 1), e = 1 - Math.pow(1 - t, 3);
+    obj[key] = from + (to - from) * e; step && step(obj[key]);
+    if (t < 1) obj['_tw' + key] = requestAnimationFrame(f); else { obj['_tw' + key] = 0; done && done(); } };
+  obj['_tw' + key] = requestAnimationFrame(f);
+}
+
+/* ---------- shared: panes, undo, quiet line, haptic marks, ask line ---------- */
+const P = { card: {}, video: {}, rejects: {} };
+let pane = 'card';
+const undo = { card: [], video: [], rejects: [] }, redo = { card: [], video: [], rejects: [] };
+function did(label, un, re) { undo[pane].push({ label, un, re }); redo[pane].length = 0; }
+function stepUndo(back) {
+  const from = back ? undo[pane] : redo[pane], to = back ? redo[pane] : undo[pane], a = from.pop();
+  if (!a) return quiet(back ? 'nothing to undo' : 'nothing to redo');
+  (back ? a.un : a.re)(); to.push(a); quiet((back ? 'undone · ' : 'redone · ') + a.label);
+}
+let qt = 0;
+function quiet(t) { const q = $('#quiet'); q.textContent = t; q.classList.add('on'); clearTimeout(qt); qt = setTimeout(() => q.classList.remove('on'), 1400); }
+function haptic(x, y, what, api) {
+  const r = document.createElement('div'); r.className = 'ring'; r.style.left = x + 'px'; r.style.top = y + 'px'; document.body.appendChild(r);
+  const t = document.createElement('div'); t.className = 'ringT'; t.style.left = x + 'px'; t.style.top = y + 'px'; t.textContent = 'tick'; document.body.appendChild(t);
+  setTimeout(() => { r.remove(); t.remove(); }, 1200);
+  $('#hapNone').style.display = 'none';
+  const log = $('#hapLog'); [...log.children].forEach(c => c.classList.add('old'));
+  const e = document.createElement('div'); e.className = 'e'; e.innerHTML = `<span>${what}</span><code>${api}</code>`;
+  log.prepend(e); while (log.children.length > 4) log.lastChild.remove();
+}
+const KEYS = {
+  card: 'Drag the slab off any edge = eject · <kbd>E</kbd> stands in for <kbd>⏏</kbd> (a page never sees it) · <kbd>Esc</kbd> mid-drag cancels · <kbd>⌘Z</kbd> mounts it again<br>wireframe: <kbd>I</kbd> card in · <kbd>F</kbd> finish copying · <kbd>R</kbd> reset',
+  video: 'Pinch (or <kbd>⌃</kbd>-wheel) over a clip, or drag its ends together = squeeze · <kbd>↑</kbd><kbd>↓</kbd> clip · <kbd>−</kbd> squeeze · <kbd>⇧−</kbd> the reverse · <kbd>Esc</kbd> mid-squeeze cancels · <kbd>⌘Z</kbd><br>wireframe: <kbd>R</kbd> reset',
+  rejects: 'Swipe the layer down = to Trash · <kbd>⇧</kbd>-swipe or <kbd>⌘Z</kbd> = back · tap it = peek, pull a photo up = keep it · <kbd>⌘⌫</kbd> · <kbd>⇧⌘⌫</kbd> · <kbd>Space</kbd> peek · <kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd> in a peek<br>wireframe: <kbd>R</kbd> reset'
+};
+const ASK = {
+  card: ['what is only on the card?', () => C.verified >= C.total ? 'nothing · all 412 in Pictures, each read back' : `${C.total - Math.floor(C.verified)} · still being checked`],
+  video: ['keep 2 s either side of each mark', () => 'would leave 2 s handles · −36.6 GB instead of −38.1 GB'],
+  rejects: ['empty the Trash for this shoot', () => 'for good, not undoable · ⏎ again to do it']
+};
+function show(p) {
+  if (G) gEnd(true);
+  pane = p;
+  document.querySelectorAll('.pane').forEach(e => e.classList.toggle('on', e.id === 'p-' + p));
+  document.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.p === p));
+  $('#keysT').innerHTML = KEYS[p]; $('#askIn').placeholder = ASK[p][0]; $('#askIn').value = ''; $('#askR').textContent = '';
+  if (p === 'video') layoutAll();
+  if (p === 'card' && C.phase === 'out' && !C.once) { C.once = true; setTimeout(insert, 500); }
+  if (p === 'rejects') renderRejects();
+}
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => show(b.dataset.p));
+$('#askIn').addEventListener('keydown', e => {
+  if (e.key === 'Enter') { $('#askR').textContent = ASK[pane][1](); e.preventDefault(); }
+  if (e.key === 'Escape') { e.target.blur(); $('#askR').textContent = ''; }
+  e.stopPropagation();
+});
+$('#askIn').addEventListener('input', () => { $('#askR').textContent = ''; });
+// a ⌃-wheel or pinch anywhere never zooms the browser page
+window.addEventListener('wheel', e => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+['gesturestart', 'gesturechange'].forEach(t => document.addEventListener(t, e => e.preventDefault()));
+
+/* ---------- 1 · card: the slab ---------- */
+const C = { phase: 'out', copied: 0, verified: 0, total: 412, drag: null, armed: false, timer: 0, x: 0, y: 0 };
+const slab = $('#slab'), wrap = $('#slabWrap');
+function place(x, y, rot, tr) {
+  C.x = x; C.y = y;
+  wrap.style.transition = tr || 'none';
+  wrap.style.transform = `translate(-50%,-50%) translate(${x}px,${y}px) rotate(${rot || 0}deg)`;
+}
+function cardRender() {
+  const solid = C.verified >= C.total;
+  slab.classList.toggle('solid', solid);
+  $('#cp').style.height = (C.copied / C.total * 100) + '%';
+  $('#vf').style.height = (C.verified / C.total * 100) + '%';
+  $('#cardN').textContent = solid ? String(C.total) : `${Math.floor(C.verified)} / ${C.total}`;
+  $('#cardW').textContent = solid ? 'verified' : 'verifying';
+  wrap.style.display = C.phase === 'in' ? '' : 'none';
+  $('#slot').style.display = C.phase === 'in' ? 'none' : '';
+  $('#gone').style.display = C.phase === 'ejected' ? '' : 'none';
+  $('#under').style.display = C.phase === 'in' ? '' : 'none';
+}
+function slabCentre() { const r = slab.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }
+function tick() {
+  if (C.copied < C.total) C.copied = Math.min(C.total, C.copied + 3.4);
+  const lag = C.copied < C.total ? 34 : 0;
+  C.verified = Math.max(C.verified, Math.min(C.copied - lag, C.verified + 3.1));
+  if (C.verified >= C.total) { C.verified = C.total; clearInterval(C.timer); C.timer = 0; why(false); cardRender(); const [x, y] = slabCentre(); haptic(x, y, 'slab full · 412 verified', '.levelChange'); return; }
+  cardRender(); if (C.drag) why(true);
+}
+function insert() {
+  if (C.phase === 'in') return;
+  C.phase = 'in'; C.copied = 0; C.verified = 0; cardRender();
+  place(0, innerHeight * .7); requestAnimationFrame(() => requestAnimationFrame(() => place(0, 0, 0, 'transform 460ms var(--ease)')));
+  clearInterval(C.timer); C.timer = setInterval(tick, 50);
+}
+function finish() { if (C.phase !== 'in' || C.verified >= C.total) return; C.copied = C.total; C.verified = C.total - 0.5; tick(); }
+function why(on) {
+  const w = $('#why'), miss = C.total - Math.floor(C.verified), copying = C.total - Math.floor(C.copied);
+  w.innerHTML = `<b>${miss}</b>not verified yet${copying > 0 ? ` · ${copying} still copying` : ''}`;
+  w.classList.toggle('on', on);
+}
+const rubber = (d, max) => Math.sign(d) * max * (1 - Math.exp(-Math.abs(d) / (max * 2.6)));
+function armedNow() {
+  const r = slab.getBoundingClientRect(), W = innerWidth, H = innerHeight;
+  return Math.max(-r.left, r.right - W, -r.top, r.bottom - H) / r.width > 0.3;
+}
+function setArmed(a) {
+  if (a === C.armed) return; C.armed = a;
+  const u = $('#under'); u.classList.toggle('armed', a); u.textContent = a ? 'let go · eject' : '→ Pictures / 2026-12-03';
+}
+slab.addEventListener('pointerdown', e => {
+  if (C.phase !== 'in' || e.button) return;
+  slab.setPointerCapture(e.pointerId); C.drag = { x0: e.clientX, y0: e.clientY, dx: 0, dy: 0 };
+});
+slab.addEventListener('pointermove', e => {
+  const d = C.drag; if (!d) return;
+  d.dx = e.clientX - d.x0; d.dy = e.clientY - d.y0;
+  if (C.verified >= C.total) { place(d.dx, d.dy, d.dx * .02); setArmed(armedNow()); }
+  else { place(rubber(d.dx, 46), rubber(d.dy, 46)); if (Math.hypot(d.dx, d.dy) > 6) why(true); }
+});
+function dropSlab(cancel) {
+  const d = C.drag; if (!d) return; C.drag = null;
+  if (!cancel && C.verified >= C.total && C.armed) eject(d.dx, d.dy, true);
+  else { place(0, 0, 0, 'transform 420ms var(--spring)'); setArmed(false); setTimeout(() => why(false), 900); }
+}
+slab.addEventListener('pointerup', () => dropSlab(false));
+slab.addEventListener('pointercancel', () => dropSlab(true));
+function eject(dx, dy, rec) {
+  let n = Math.hypot(dx, dy); if (n < 1) { dx = 1; dy = 0; n = 1; }
+  const far = Math.max(innerWidth, innerHeight), tx = dx / n * far, ty = dy / n * far;
+  place(tx, ty, tx * .02, 'transform 300ms cubic-bezier(.4,0,1,1)');
+  setTimeout(() => { C.phase = 'ejected'; setArmed(false); cardRender(); }, 300);
+  if (rec) did('eject', () => remount(tx, ty), () => eject(dx, dy, false));
+}
+function remount(tx, ty) {
+  C.phase = 'in'; cardRender(); place(tx, ty, tx * .02);
+  requestAnimationFrame(() => requestAnimationFrame(() => place(0, 0, 0, 'transform 420ms var(--ease)')));
+}
+function ejectKey() {
+  if (C.phase !== 'in') return;
+  if (C.verified >= C.total) return eject(1, 0, true);
+  why(true); place(34, 0, 0, 'transform 120ms ease-out');
+  setTimeout(() => place(0, 0, 0, 'transform 420ms var(--spring)'), 130); setTimeout(() => why(false), 1500);
+}
+$('#slot').onclick = () => { if (C.phase === 'out') insert(); };
+function resetCard() { clearInterval(C.timer); C.timer = 0; C.phase = 'out'; C.copied = C.verified = 0; why(false); setArmed(false); place(0, 0); cardRender(); undo.card = []; redo.card = []; }
+
+/* ---------- 2 · video: squeeze ---------- */
+const T = s => { const [m, x] = s.split(':'); return +m * 60 + +x; };
+const clips = [
+  { name: 'C0042.MP4', dur: T('18:40'), bytes: 52.4e9, marks: [['1:10', '1:52'], ['6:30', '7:45'], ['12:05', '12:40'], ['16:20', '17:05']] },
+  { name: 'C0043.MP4', dur: T('6:12'), bytes: 17.4e9, marks: [['0:40', '2:10']] },
+  { name: 'C0044.MP4', dur: T('3:05'), bytes: 8.6e9, marks: [] }
+].map((c, i) => {
+  c.marks = c.marks.map(([a, b]) => [T(a), T(b)]); c.c = 0; c.s = 0; c.i = i;
+  c.segs = []; let t = 0;
+  for (const [a, b] of c.marks) { if (a > t) c.segs.push({ a: t, b: a, m: false }); c.segs.push({ a, b, m: true }); t = b; }
+  if (t < c.dur) c.segs.push({ a: t, b: c.dur, m: false });
+  c.keep = c.marks.reduce((s, [a, b]) => s + b - a, 0); c.go = c.dur - c.keep;
+  c.keepB = c.bytes * c.keep / c.dur; c.goB = c.bytes - c.keepB;
+  return c;
+});
+let focusI = 0, G = null, hoverClip = null;
+function buildRows() {
+  const box = $('#rows'); box.innerHTML = '';
+  for (const c of clips) {
+    const row = document.createElement('div'); row.className = 'row';
+    row.innerHTML = `<div class="meta"><b>${c.name}</b><span></span><s></s></div><div class="track"><div class="strip"></div><div class="hdl" data-s="l"></div><div class="hdl" data-s="r"></div><div class="tl"></div></div><div class="cnt"><b></b><span></span></div>`;
+    const strip = row.querySelector('.strip');
+    c.segs.forEach((g, k) => {
+      const d = document.createElement('div'); d.className = 'seg ' + (g.m ? 'mark' : 'gap');
+      const r = rnd(c.i * 50 + k + 3), v = 58 + r() * 40 | 0, w = v + 18 + r() * 30 | 0;
+      d.style.setProperty('--film', `linear-gradient(180deg, rgb(${w},${w - 4},${w - 9}), rgb(${v},${v - 2},${v - 6}) 60%, rgb(${v - 18},${v - 20},${v - 22}))`);
+      if (g.m) d.innerHTML = `<i>${mmss(g.b - g.a)}</i>`;
+      g.el = d; strip.appendChild(d);
+    });
+    c.row = row; c.strip = strip; c.track = row.querySelector('.track');
+    row.addEventListener('pointerenter', () => { hoverClip = c; });
+    row.addEventListener('pointerdown', () => { focusI = c.i; paintFocus(); });
+    row.querySelectorAll('.hdl').forEach(h => {
+      h.addEventListener('pointerdown', e => {
+        if (e.button) return; e.preventDefault(); h.setPointerCapture(e.pointerId);
+        gStart(c, 'drag'); G.side = h.dataset.s; G.x0 = e.clientX;
+      });
+      h.addEventListener('pointermove', e => {
+        if (!G || G.src !== 'drag' || G.clip !== c) return;
+        const inward = G.side === 'l' ? e.clientX - G.x0 : G.x0 - e.clientX;
+        gSet(G.s0 + inward * 2 / Math.max(40, c.goPx));
+      });
+      h.addEventListener('pointerup', () => { if (G && G.src === 'drag') gEnd(false); });
+      h.addEventListener('pointercancel', () => { if (G && G.src === 'drag') gEnd(true); });
+    });
+    box.appendChild(row);
+  }
+  paintFocus();
+}
+function paintFocus() { clips.forEach(c => c.row.classList.toggle('focus', c.i === focusI)); }
+function layout(c) {
+  const W = c.track.clientWidth - 28, k = W / c.dur, s = c.s;
+  let x = 0;
+  for (const g of c.segs) {
+    const full = (g.b - g.a) * k;
+    let w = g.m ? full : full * (1 - s);
+    const cut = !g.m && s >= 0.999 && c.marks.length;
+    if (cut) w = (g.a === 0 || g.b === c.dur) ? 0 : 3;
+    g.el.style.width = w + 'px';
+    g.el.classList.toggle('cut', !!cut);
+    if (!g.m) g.el.style.backgroundSize = `${Math.max(2.5, 36 * (1 - s))}px 100%,100% 100%`;
+    x += w;
+  }
+  c.goPx = c.go * k;
+  const left = 14 + (W - x) / 2;
+  c.strip.style.left = left + 'px';
+  const [hl, hr] = c.row.querySelectorAll('.hdl'); hl.style.left = (left - 14) + 'px'; hr.style.left = (left + x) + 'px';
+  // what is kept, what goes, while you move; the counter is the consequence
+  const meta = c.row.querySelector('.meta span'), was = c.row.querySelector('.meta s');
+  const cnt = c.row.querySelector('.cnt'), big = cnt.querySelector('b'), sub = cnt.querySelector('span'), tl = c.row.querySelector('.tl');
+  const live = G && G.clip === c;
+  if (c.c === 1 && !live) { meta.textContent = `${mmss(c.keep)} · ${gb(c.keepB)}`; was.textContent = `was ${mmss(c.dur)} · ${c.marks.length} ${c.marks.length === 1 ? 'range' : 'ranges'}`; }
+  else { meta.textContent = `${mmss(c.dur)} · ${gb(c.bytes)}`; was.textContent = c.marks.length ? `${c.marks.length} marked` : 'nothing marked'; }
+  cnt.classList.toggle('live', !!live);
+  if (live && !c.marks.length) { big.textContent = '−0 GB'; sub.textContent = 'nothing marked to keep'; tl.innerHTML = 'mark a range first'; }
+  else if (live) {
+    const goNow = G.s0 === 0 ? c.goB * s : c.goB * (1 - s);
+    big.textContent = (G.s0 === 0 ? '−' : '+') + gb(goNow);
+    sub.textContent = G.s0 === 0 ? (G.snapped ? 'let go · keep the marks' : 'squeeze to the cuts') : (G.snapped ? 'let go · whole clip' : 'spread to the whole clip');
+    tl.innerHTML = `keep <b>${mmss(c.keep)} · ${gb(c.keepB)}</b> &nbsp; goes ${mmss(c.go)} · ${gb(c.goB)}`;
+  } else if (c.c === 1) { big.textContent = ''; sub.innerHTML = `${gb(c.goB)} in Trash`; }
+  else { big.textContent = ''; sub.textContent = ''; }
+  $('#vtot').textContent = gb(clips.reduce((t, k) => t + (k.c ? k.keepB : k.bytes), 0));
+}
+function layoutAll() { clips.forEach(layout); }
+addEventListener('resize', () => { if (pane === 'video') layoutAll(); });
+function stripCentre(c) { const r = c.strip.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }
+function gStart(c, src) {
+  if (G) return; if (c._tws) { cancelAnimationFrame(c._tws); c._tws = 0; }
+  focusI = c.i; paintFocus();
+  G = { clip: c, s0: c.c, raw: c.c, snapped: false, src };
+  c.row.classList.add('live'); layout(c);
+}
+function gSet(raw) {
+  const c = G.clip; G.raw = raw; let s;
+  if (!c.marks.length) s = rubber(Math.max(0, raw), .08);
+  else {
+    s = clamp(raw, 0, 1);
+    if (G.s0 === 0) {
+      if (!G.snapped && s >= .9) { G.snapped = true; layout(c); const [x, y] = stripCentre(c); haptic(x, y, 'squeeze snaps to a cut', '.alignment'); }
+      else if (G.snapped && s < .82) G.snapped = false;
+      if (G.snapped) s = 1;
+    } else {
+      if (!G.snapped && s <= .1) { G.snapped = true; layout(c); const [x, y] = stripCentre(c); haptic(x, y, 'spread snaps to the whole clip', '.alignment'); }
+      else if (G.snapped && s > .18) G.snapped = false;
+      if (G.snapped) s = 0;
+    }
+  }
+  c.s = s; layout(c);
+}
+function gEnd(cancel) {
+  if (!G) return; const c = G.clip, s0 = G.s0, commit = G.snapped && !cancel; G = null;
+  c.row.classList.remove('live');
+  const to = commit ? 1 - s0 : s0;
+  tween(c, 's', to, commit ? 160 : 340, () => layout(c), () => { c.c = to; layout(c); });
+  if (commit) did(to ? `squeeze ${c.name}` : `whole ${c.name}`, () => setC(c, s0), () => setC(c, to));
+  else layout(c);
+}
+function setC(c, v) { c.c = v; tween(c, 's', v, 300, () => layout(c), () => layout(c)); }
+function stepSqueeze(c, dir) {
+  if (G) return;
+  if (!c.marks.length) { gStart(c, 'key'); gSet(.5); setTimeout(() => gEnd(true), 700); return; }
+  if ((dir > 0 && c.c === 1) || (dir < 0 && c.c === 0)) return;
+  gStart(c, 'key'); const o = { v: c.c };
+  tween(o, 'v', dir > 0 ? 1 : 0, 320, v => gSet(v), () => setTimeout(() => gEnd(false), 120));
+}
+const vpane = $('#p-video');
+let wt = 0, lastNotch = 0, safariG = false;
+vpane.addEventListener('wheel', e => {
+  if (!e.ctrlKey || safariG) return; e.preventDefault();
+  const c = (e.target.closest('.row') && clips.find(k => k.row === e.target.closest('.row'))) || clips[focusI];
+  const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
+  if (Math.abs(dy) >= 50 || e.deltaMode) {   // a mouse notch: one step, never a slider
+    if (performance.now() - lastNotch > 320) { lastNotch = performance.now(); stepSqueeze(c, dy > 0 ? 1 : -1); } return;
+  }
+  if (G && G.clip !== c) return;
+  if (!G) gStart(c, 'wheel');
+  gSet(G.raw + dy * 0.006);
+  clearTimeout(wt); wt = setTimeout(() => { if (G && G.src === 'wheel') gEnd(false); }, 170);
+}, { passive: false });
+document.addEventListener('gesturestart', e => {
+  if (pane !== 'video') return; safariG = true;
+  const c = hoverClip || clips[focusI]; if (!G) gStart(c, 'pinch'); G.raw0 = G.s0;
+});
+document.addEventListener('gesturechange', e => { if (G && G.src === 'pinch') gSet(G.raw0 + (1 - e.scale) * 1.6); });
+document.addEventListener('gestureend', () => { safariG = false; if (G && G.src === 'pinch') gEnd(false); });
+function resetVideo() { if (G) gEnd(true); clips.forEach(c => { c.c = 0; c.s = 0; }); layoutAll(); undo.video = []; redo.video = []; }
+
+/* ---------- 3 · rejects: the layer ---------- */
+const R = { state: 'rest', off: 0, drag: null, over: false, f: 0 };
+let kept = [], rejects = [];
+function seedRejects() {
+  kept = Array.from({ length: 266 }, (_, i) => ({ id: i }));
+  const r = rnd(99), raw = Array.from({ length: 146 }, () => 30 + r() * 26), sum = raw.reduce((a, b) => a + b, 0);
+  rejects = raw.map((m, i) => ({ id: 1000 + i, bytes: m / sum * 6.2e9, slot: 2 + (r() * 26 | 0) }));
+  R.state = 'rest'; R.off = 0; R.f = 0;
+}
+const layer = $('#layer'), deck = $('#deck'), pool = $('#pool'), sliver = $('#sliver');
+const T_TRASH = 84;
+function rejBytes() { return rejects.reduce((t, x) => t + x.bytes, 0); }
+function renderRejects() {
+  $('#kept').innerHTML = kept.map(k => `<div class="tile${k.back ? ' back' : ''}" style="--ph:${photo(k.id)}"></div>`).join('');
+  kept.forEach(k => { k.back = false; });
+  $('#keptN').textContent = `${kept.length} kept`;
+  const lbl = `${rejects.length} · ${gb(rejBytes())}`;
+  $('#rejN').textContent = lbl; $('#slN').textContent = lbl;
+  const dw = deck.clientWidth || 900, n = Math.min(rejects.length, 44), step = n > 1 ? Math.min(40, (dw - 130) / (n - 1)) : 0;
+  deck.innerHTML = rejects.slice(0, n).map((x, i) => { const r = rnd(x.id); return `<div class="tile" style="--ph:${photo(x.id)};left:${i * step}px;transform:rotate(${(r() * 5 - 2.5).toFixed(1)}deg) translateY(${(r() * 10) | 0}px)"></div>`; }).join('');
+  pool.innerHTML = rejects.map((x, i) => `<div class="tile${R.state === 'peek' && i === R.f ? ' f' : ''}" data-i="${i}" style="--ph:${photo(x.id)}"></div>`).join('');
+  layer.classList.toggle('peek', R.state === 'peek');
+  layer.style.display = rejects.length ? '' : 'none';
+  sliver.style.display = R.state === 'trash' ? 'flex' : 'none';
+  if (R.state !== 'trash' && !R.drag) moveLayer(0);
+  if (R.state === 'trash') moveLayer(trashY());
+}
+function trashY() { return layer.offsetHeight + 8; }
+function moveLayer(y, tr) {
+  R.off = y; layer.style.transition = (tr ? `transform ${tr}, ` : '') + 'height 360ms var(--ease)'; layer.style.transform = `translateY(${y}px)`;
+  // the count stays readable while the layer sinks under the edge: it is the consequence
+  const l = layer.querySelector('.lbl'); l.style.transition = tr ? `transform ${tr}` : 'none';
+  l.style.transform = R.state !== 'trash' && y > 0 ? `translateY(${-Math.min(y, layer.offsetHeight - 64)}px)` : '';
+}
+function setOver(o) {
+  if (o === R.over) return; R.over = o; layer.classList.toggle('over', o);
+  $('#rejW').textContent = o ? (R.state === 'trash' ? 'let go · back' : 'let go · to Trash') : 'rejects';
+  if (o) { const r = layer.getBoundingClientRect(); haptic(r.left + 120, Math.min(innerHeight - 30, r.top + 40), R.state === 'trash' ? 'layer crosses back' : 'layer crosses the trash line', '.generic'); }
+}
+function toTrash(rec) {
+  if (!rejects.length || R.state === 'trash') return;
+  R.state = 'trash'; setOver(false); moveLayer(trashY(), '300ms cubic-bezier(.4,0,1,1)');
+  layer.classList.remove('peek');
+  setTimeout(() => { sliver.style.display = 'flex'; }, 240);
+  if (rec) did('rejects to Trash', () => fromTrash(false), () => toTrash(false));
+}
+function fromTrash(rec) {
+  if (R.state !== 'trash') return;
+  R.state = 'rest'; setOver(false); sliver.style.display = 'none';
+  layer.classList.remove('peek'); moveLayer(trashY()); requestAnimationFrame(() => moveLayer(0, '380ms var(--ease)'));
+  if (rec) did('rejects back', () => toTrash(false), () => fromTrash(false));
+}
+function peek(on) {
+  if (R.state === 'trash') return;
+  R.state = on ? 'peek' : 'rest'; R.f = clamp(R.f, 0, rejects.length - 1); renderRejects();
+}
+// swipe: pointer drag on the layer (or on the sliver to bring it back)
+function swipeStart(e, from) {
+  if (e.button) return;
+  R.drag = { y0: e.clientY, x0: e.clientX, moved: false, from, shift: e.shiftKey };
+  e.currentTarget.setPointerCapture(e.pointerId);
+}
+function swipeMove(e) {
+  const d = R.drag; if (!d) return;
+  const dy = e.clientY - d.y0; if (Math.abs(dy) > 5 || Math.abs(e.clientX - d.x0) > 5) d.moved = true; if (!d.moved) return;
+  if (R.state === 'trash') {   // bring it back: up, or ⇧ with any vertical move
+    const up = d.shift || e.shiftKey ? Math.abs(dy) : -dy;
+    moveLayer(trashY() - Math.max(0, up)); setOver(up >= T_TRASH);
+  } else {
+    if (d.shift || e.shiftKey) return;   // ⇧ is the reverse; nothing to bring back yet
+    moveLayer(dy > 0 ? dy : rubber(dy, 18)); setOver(dy >= T_TRASH);
+  }
+}
+function swipeEnd(cancel) {
+  const d = R.drag; if (!d) return; R.drag = null;
+  if (!d.moved && !cancel) { if (d.from === 'layer') peek(R.state !== 'peek'); return; }
+  if (R.state === 'trash') { if (R.over && !cancel) fromTrash(true); else { setOver(false); moveLayer(trashY(), '300ms var(--ease)'); } }
+  else if (R.over && !cancel) toTrash(true);
+  else { setOver(false); moveLayer(0, '420ms var(--spring)'); }
+}
+layer.addEventListener('pointerdown', e => { if (e.target.closest('#pool .tile')) return; swipeStart(e, 'layer'); });
+layer.addEventListener('pointermove', swipeMove);
+layer.addEventListener('pointerup', () => swipeEnd(false));
+layer.addEventListener('pointercancel', () => swipeEnd(true));
+sliver.addEventListener('pointerdown', e => swipeStart(e, 'sliver'));
+sliver.addEventListener('pointermove', swipeMove);
+sliver.addEventListener('pointerup', () => swipeEnd(false));
+sliver.addEventListener('pointercancel', () => swipeEnd(true));
+// two-finger swipe: the layer follows the fingers (natural scrolling, the Mac's default)
+let rwt = 0, racc = null;
+$('#p-rejects').addEventListener('wheel', e => {
+  if (e.ctrlKey) return;
+  const onIt = racc || e.target.closest('#layer,#sliver');   // latched: the layer slides out from under the fingers
+  if (!onIt && !e.shiftKey) return;
+  if (!racc && R.state === 'peek' && !e.shiftKey) return;
+  e.preventDefault();
+  const v = e.deltaY || e.deltaX;   // ⇧ turns a vertical wheel into deltaX in browsers
+  if (!racc) racc = { y: 0, shift: e.shiftKey };
+  if (R.state === 'trash') { racc.y += racc.shift ? Math.abs(v) : v; moveLayer(trashY() - Math.max(0, racc.y)); setOver(racc.y >= T_TRASH); }
+  else if (!racc.shift) { racc.y += -v; moveLayer(racc.y > 0 ? racc.y : rubber(racc.y, 18)); setOver(racc.y >= T_TRASH); }
+  clearTimeout(rwt); rwt = setTimeout(() => {
+    racc = null;
+    if (R.state === 'trash') { if (R.over) fromTrash(true); else moveLayer(trashY(), '300ms var(--ease)'); }
+    else if (R.over) toTrash(true); else moveLayer(0, '420ms var(--spring)');
+  }, 160);
+}, { passive: false });
+// peek: pull one photo up out of the layer
+const ghost = $('#ghost'); let pull = null;
+pool.addEventListener('pointerdown', e => {
+  const t = e.target.closest('.tile'); if (!t || e.button) return; e.stopPropagation();
+  const i = +t.dataset.i; pull = { i, el: t }; t.setPointerCapture(e.pointerId); t.classList.add('lift');
+  ghost.style.background = photo(rejects[i].id); ghost.style.display = 'block'; ghost.classList.remove('lit');
+  ghost.style.left = e.clientX + 'px'; ghost.style.top = e.clientY + 'px';
+});
+pool.addEventListener('pointermove', e => {
+  if (!pull) return; ghost.style.left = e.clientX + 'px'; ghost.style.top = e.clientY + 'px';
+  ghost.classList.toggle('lit', e.clientY < layer.getBoundingClientRect().top - 10);
+});
+function pullEnd(cancel) {
+  if (!pull) return; const p = pull, lit = ghost.classList.contains('lit') && !cancel; pull = null;
+  ghost.style.display = 'none'; p.el.classList.remove('lift');
+  if (lit) keepOne(p.i, true);
+}
+pool.addEventListener('pointerup', () => pullEnd(false));
+pool.addEventListener('pointercancel', () => pullEnd(true));
+function keepOne(i, rec) {
+  const x = rejects[i]; if (!x) return;
+  rejects.splice(i, 1); const k = { id: x.id, back: true, rej: x, ri: i };
+  kept.splice(Math.min(x.slot, kept.length), 0, k); R.f = clamp(R.f, 0, rejects.length - 1);
+  if (!rejects.length) R.state = 'rest';
+  renderRejects();
+  if (rec) did('kept one', () => unkeep(k), () => { const j = rejects.indexOf(x); keepOne(j, false); });
+}
+function unkeep(k) { kept.splice(kept.indexOf(k), 1); rejects.splice(k.ri, 0, k.rej); renderRejects(); }
+document.addEventListener('pointerdown', e => {
+  if (pane === 'rejects' && R.state === 'peek' && !e.target.closest('#layer,#ask,.wf')) peek(false);
+});
+function resetRejects() { seedRejects(); undo.rejects = []; redo.rejects = []; renderRejects(); }
+
+/* ---------- keys ---------- */
+addEventListener('keydown', e => {
+  if (e.target.id === 'askIn') return;
+  const k = e.key, cmd = e.metaKey || e.ctrlKey;
+  if (cmd && (k === 'z' || k === 'Z')) { e.preventDefault(); if (G || C.drag || R.drag) return; stepUndo(!e.shiftKey); return; }
+  if (k === '/') { e.preventDefault(); $('#askIn').focus(); return; }
+  if (k === 'Escape') {
+    if (C.drag) { dropSlab(true); return; }
+    if (G) { gEnd(true); return; }
+    if (R.drag) { swipeEnd(true); return; }
+    if (pull) { pullEnd(true); return; }
+    if (R.state === 'peek') { peek(false); return; }
+    return;
+  }
+  if (!cmd && ['1', '2', '3'].includes(k)) { show(['card', 'video', 'rejects'][+k - 1]); return; }
+  if (pane === 'card') {
+    if (k === 'e' || k === 'E') ejectKey();
+    else if (k === 'i' || k === 'I') insert();
+    else if (k === 'f' || k === 'F') finish();
+    else if (k === 'r' || k === 'R') resetCard();
+  } else if (pane === 'video') {
+    if (k === 'ArrowDown' || k === 'ArrowUp') { e.preventDefault(); focusI = clamp(focusI + (k === 'ArrowDown' ? 1 : -1), 0, clips.length - 1); paintFocus(); }
+    else if (k === '-' || k === '−') stepSqueeze(clips[focusI], 1);
+    else if (k === '_' || k === '=' || k === '+') stepSqueeze(clips[focusI], -1);
+    else if (k === 'r' || k === 'R') resetVideo();
+  } else if (pane === 'rejects') {
+    if (cmd && k === 'Backspace') { e.preventDefault(); e.shiftKey ? fromTrash(true) : toTrash(true); }
+    else if (k === ' ') { e.preventDefault(); peek(R.state !== 'peek'); }
+    else if (R.state === 'peek' && (k === 'ArrowLeft' || k === 'ArrowRight')) { e.preventDefault(); R.f = clamp(R.f + (k === 'ArrowRight' ? 1 : -1), 0, rejects.length - 1); renderRejects(); }
+    else if (R.state === 'peek' && k === 'ArrowUp') { e.preventDefault(); keepOne(R.f, true); }
+    else if (k === 'r' || k === 'R') resetRejects();
+  }
+});
+
+seedRejects(); buildRows(); cardRender(); show('card');
+</script>
+</body>
+</html>

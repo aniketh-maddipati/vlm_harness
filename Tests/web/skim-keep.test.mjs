@@ -14,6 +14,9 @@ const tabKeepSave = method('tabKeepSave', 'tabKeepSave() {'), tabKeepLoad = meth
 // the stand-ins the tab keep reaches: the page's class constant and the tab's storage
 globalThis.window = globalThis.window || {};
 globalThis.Component = {TAB_KEEP:'lumina-skim-tab:keep', resumeGap:new Function('return function ' + extractMethod(src, 'resumeGap', 'static resumeGap(keys, found) {').replace(/^static /, ''))()};
+// the cut statement's lanes ride with the kept shoot (2026-12-04): cutOut / cutIn and the sids they keep
+const stat = name => new Function('return function ' + extractMethod(src, name, 'static ' + name + '(').replace(/^static /, ''))();
+['cutSid', 'cutSids', 'cutOut', 'cutIn', 'songIn'].forEach(n => { globalThis.Component[n] = stat(n); });
 const tab = new Map(); globalThis.sessionStorage = {getItem:k => tab.has(k) ? tab.get(k) : null, setItem:(k, v) => tab.set(k, String(v)), removeItem:k => tab.delete(k)};
 const clipKey = c => (c.name || '').toUpperCase() + '@' + (c.t || '').slice(0, 19);
 
@@ -168,10 +171,55 @@ test('a shoot picked up again on Export lands on Skim and offers Export; the app
   const b = page(['F0001', 'F0002', 'F0003']); b.kept = JSON.parse(kept); b.keepApply();   // Safari's Resume (no app store)
   assert.equal(b.state.step, 'skim'); assert.equal(b.state.exAsk, true);
   const say = new Function('return function ' + extractMethod(src, 'exAskSay', 'exAskSay() {'))();
-  assert.equal(say.call(b), 'You’d marked 2 clips to keep and 1 maybe · you were on Export');
+  assert.equal(say.call(b), 'You’d marked 2 clips to keep · you were on Export');
   const c = page(['F0001', 'F0002', 'F0003']); c.hostStore = () => ({}); c.kept = {...JSON.parse(kept), offered:true}; c.keepApply();   // the app's last shoot
   assert.equal(c.state.step, 'skim'); assert.equal(c.state.exAsk, true);
   const r = page(['F0001', 'F0002', 'F0003']); r.hostStore = () => ({}); r.kept = JSON.parse(kept); r.keepApply();   // ⌘R in the app
   assert.equal(r.state.step, 'export'); assert.ok(!r.state.exAsk);
   assert.match(src, /setStep\(s\) \{ if \(s !== 'import' && !this\.hasShoot\(\)\) s = 'import'; if \(this\.state\.exAsk && s !== 'skim'\) this\.setState\(\{exAsk:false\}\);/);
+});
+
+test('a lane’s song travels whole: sound-track’s fields come back, nothing else', () => {
+  const V = [{id:'L1', name:'A', song:{name:'B', sha:'9f2c', off:0.25, gain:-3, junk:{x:1}}, layers:[], shots:[{sid:'s0', id:'F1', a:0, b:2}]}];
+  const out = Component.cutOut(V, id => 'K' + id), back = Component.cutIn(JSON.parse(JSON.stringify(out)), k => k.slice(1));
+  assert.deepEqual(back[0].song, {name:'B', sha:'9f2c', off:0.25, gain:-3});
+  assert.deepEqual(Component.songIn('B'), {name:'B'}); assert.equal(Component.songIn(null), null);
+});
+
+// On and off (2026-12-07): a shot taken off a lane waits on the lane's shelf and comes back in the film's order
+test('a shot off and back on: its place, in any order, and the shelf rides with the kept lane', () => {
+  const st = n => new Function('return function ' + extractMethod(src, n, 'static ' + n + '(').replace(/^static /, ''))();
+  globalThis.Component.cutMerge = st('cutMerge'); const cutOff = st('cutOff'), cutOn = st('cutOn'), cutMiss = st('cutMiss');
+  const L = [1, 2, 3, 4].map(i => ({sid:'s' + i, id:'c' + i, a:0, b:2 + i})), ids = x => x.shots.map(y => y.id).join(' ');
+  let r = cutOff(L, [], 1); assert.equal(ids(r), 'c1 c3 c4'); assert.deepEqual(r.off.map(o => [o.id, o.at, o.pre.join()]), [['c2', 1, 's1']]);
+  assert.equal(L.length, 4, 'the list given is left alone');
+  let r2 = cutOff(r.shots, r.off, 0); assert.equal(ids(r2), 'c3 c4'); assert.equal(r2.off.length, 2);
+  // c2 first, then c1 — and the other way round: the film as it was either way
+  let a = cutOn(r2.shots, r2.off, 0); assert.equal(ids(a), 'c2 c3 c4'); a = cutOn(a.shots, a.off, 0); assert.equal(ids(a), 'c1 c2 c3 c4'); assert.equal(a.off.length, 0);
+  let b = cutOn(r2.shots, r2.off, 1); assert.equal(ids(b), 'c1 c3 c4'); b = cutOn(b.shots, b.off, 0); assert.equal(ids(b), 'c1 c2 c3 c4');
+  assert.ok(!('at' in a.shots[1]) && !('pre' in a.shots[1]), 'back on the lane it is a plain shot');
+  // the last of three, with the one before it off too
+  let c = cutOff(L, [], 3); c = cutOff(c.shots, c.off, 2); let d = cutOn(c.shots, c.off, 0); assert.equal(ids(d), 'c1 c2 c4'); d = cutOn(d.shots, d.off, 0); assert.equal(ids(d), 'c1 c2 c3 c4');
+  assert.equal(cutOff(L, [], 9), null); assert.equal(cutOn(L, [], 0), null);
+  // three off one after another from the front, each with its predecessors already on the shelf, back from the front
+  let g = {shots:[2, 1, 3, 4].map(i => ({sid:'s' + i, id:'c' + i, a:0, b:2})), off:[]}; for (let n = 0; n < 3; n++) g = cutOff(g.shots, g.off, 0);
+  assert.equal(ids(g), 'c4'); for (let n = 0; n < 3; n++) g = cutOn(g.shots, g.off, 0); assert.equal(ids(g), 'c2 c1 c3 c4');
+  // every order of taking three off and putting them back gives the film back
+  const perms = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+  for (const offOrder of perms) for (const onOrder of perms) {
+    let h = {shots:L.map(x => ({...x})), off:[]}; const want = ['c1', 'c2', 'c3'];
+    for (const w of offOrder) h = cutOff(h.shots, h.off, h.shots.findIndex(x => x.id === want[w]));
+    for (const w of onOrder) h = cutOn(h.shots, h.off, h.off.findIndex(x => x.id === want[w]));
+    assert.equal(ids(h), 'c1 c2 c3 c4', 'off ' + offOrder + ' on ' + onOrder);
+  }
+  // without sids (an old lane): the index it had
+  const N = [1, 2, 3].map(i => ({id:'c' + i, a:0, b:2})); let e = cutOff(N, [], 2); e = cutOn(e.shots, e.off, 0); assert.equal(ids(e), 'c1 c2 c3');
+  // kept and read back, by clip key
+  const V = [{id:'L1', name:'A', song:null, layers:[], shots:r.shots, off:r.off}], key = id => 'K' + id, back = k => k.slice(1);
+  const out = Component.cutOut(V, key); assert.deepEqual(out[0].off.map(o => [o.k, o.sid, o.at, o.pre]), [['Kc2', 's2', 1, ['s1']]]);
+  const inn = Component.cutIn(JSON.parse(JSON.stringify(out)), back); assert.deepEqual(inn[0].off.map(o => [o.id, o.sid, o.pre]), [['c2', 's2', ['s1']]]);
+  assert.ok(!('off' in Component.cutOut([{id:'L2', name:'B', shots:L}], key)[0]), 'a lane with nothing off keeps no shelf');
+  // selected in Picks, not in this film: neither played nor on the shelf
+  const P = [{id:'c1', a:0, len:3}, {id:'c2', a:0, len:4}, {id:'c9', a:1, len:2}, {id:'c3', a:20, len:2}];
+  assert.deepEqual(cutMiss(P, {shots:r.shots, off:r.off}).map(p => p.id + '@' + p.a), ['c9@1', 'c3@20']);
 });

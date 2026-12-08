@@ -342,11 +342,66 @@ nonisolated final class LookKernels: @unchecked Sendable {
     """
 
     /// The kernels of the stages added or re-formed after the first twelve sliders (the vignette
-    /// with its shape, the tone curve, the colour mixer). A source of their own, compiled with
+    /// with its shape, the tone curve, the colour mixer, colour grading). A source of their own, compiled with
     /// `source`'s helpers plus the ones here: the kernels in `source` stay what they were, so a
     /// look that uses none of the new keys (and no `vig`, whose form changed on 2026-10-05)
     /// compiles and runs exactly the programs it did before.
     static let moreSource = """
+
+    // video bases (LookMath.videoBase): a clip's code values into the working space. The base's curve to scene
+    // light, the gamut matrix (rows m0, m1, m2), the gains (white balance × 2^ev, per channel, g), the shared
+    // tone map (Skim's SL3T at the S-Log3 code of scene light, sRGB-decoded); Rec.709: the OETF undone, the
+    // gain, the OETF again, sRGB-decoded.
+    // k = (mode 0 slog3 · 1 hlg · 2 rec709 · 3 appleLog · 4 fLog · 5 fLog2 · 6 vLog, 0, narrow range 0/1, HLG grey scale)
+    // One function, no helpers of its own (moreSource's kernels add nothing to the shared header).
+    [[ stitchable ]] float4 lookVideoBase(coreimage::sample_t s, float4 m0, float4 m1, float4 m2, float4 k, float4 g) {
+        const float t[33] = {0.0000f, 0.0225f, 0.0459f, 0.0709f, 0.0984f, 0.1292f, 0.1631f, 0.1996f, 0.2387f, 0.2810f, 0.3268f,
+                             0.3766f, 0.4301f, 0.4876f, 0.5500f, 0.6167f, 0.6851f, 0.7530f, 0.8170f, 0.8740f, 0.9223f, 0.9604f,
+                             0.9866f, 1.0000f, 1.0000f, 1.0000f, 1.0000f, 1.0000f, 1.0000f, 1.0000f, 1.0000f, 1.0000f, 1.0000f};
+        float3 v = s.rgb;
+        if (k.z > 0.5f) v = (v * 1023.0f - 64.0f) / 876.0f;
+        float3 o;
+        if (k.x > 1.5f && k.x < 2.5f) {
+            // Rec.709: the OETF undone, the gain, the OETF again, the sRGB decode
+            for (int i = 0; i < 3; i++) {
+                float e = v[i], l = e < 0.081f ? e / 4.5f : pow((e + 0.099f) / 1.099f, 1.0f / 0.45f);
+                l *= g[i];
+                o[i] = lk_srgbDec(l < 0.018f ? 4.5f * l : 1.099f * pow(l, 0.45f) - 0.099f);
+            }
+            return float4(o, s.a);
+        }
+        float3 x;
+        for (int i = 0; i < 3; i++) {
+            float e = v[i], r;
+            if (k.x < 0.5f) {                     // S-Log3
+                float c = e * 1023.0f;
+                r = c >= 171.2102946929f ? pow(10.0f, (c - 420.0f) / 261.5f) * 0.19f - 0.01f : (c - 95.0f) * 0.01125f / (171.2102946929f - 95.0f);
+            } else if (k.x < 1.5f) {              // HLG
+                r = (e <= 0.5f ? max(0.0f, e) * max(0.0f, e) / 3.0f : (exp((e - 0.55991073f) / 0.17883277f) + 0.28466892f) / 12.0f) * k.w;
+            } else if (k.x < 3.5f) {              // Apple Log
+                r = e < 0.2085553f ? sqrt(max(0.0f, e) / 47.28711236f) - 0.05641088f : pow(2.0f, (e - 0.69336945f) / 0.08550479f) - 0.00964052f;
+            } else if (k.x < 5.5f) {              // F-Log (4), F-Log2 (5)
+                bool two = k.x > 4.5f;
+                float a = two ? 5.555556f : 0.555556f, b = two ? 0.064829f : 0.009468f, c = two ? 0.245281f : 0.344676f, d = two ? 0.384316f : 0.790453f;
+                float ee = two ? 8.799461f : 8.735631f, f = 0.092864f, cut1 = two ? 0.000889f : 0.00089f;
+                r = e >= ee * cut1 + f ? (pow(10.0f, (e - d) / c) - b) / a : (e - f) / ee;
+            } else {                              // V-Log
+                r = e < 0.181f ? (e - 0.125f) / 5.6f : pow(10.0f, (e - 0.598206f) / 0.241514f) - 0.00873f;
+            }
+            x[i] = r;
+        }
+        float3 y = float3(dot(x, m0.rgb), dot(x, m1.rgb), dot(x, m2.rgb)) * g.rgb;
+        for (int i = 0; i < 3; i++) {
+            // the shared tone map: Skim's SL3T at the S-Log3 code of scene light, sRGB-decoded
+            float sx = y[i];
+            float code = sx >= 0.01125f ? (420.0f + log10((sx + 0.01f) / 0.19f) * 261.5f) / 1023.0f : (sx * (171.2102946929f - 95.0f) / 0.01125f + 95.0f) / 1023.0f;
+            float p = clamp(code, 0.0f, 1.0f) * 32.0f;
+            int j = min(31, int(floor(p)));
+            float f = p - float(j);
+            o[i] = lk_srgbDec(t[j] + (t[j + 1] - t[j]) * f);
+        }
+        return float4(o, s.a);
+    }
 
     // sky blue (LookMath.skyBlue, the `blu` key inside a mask; LookSky). In Oklab, L held: the hue turned
     // toward the target, then chroma raised toward a cap along the target hue.
@@ -453,6 +508,87 @@ nonisolated final class LookKernels: @unchecked Sendable {
         return float4(max(float3(0.0f), o), s.a);
     }
 
+    // grade: colour grading in Oklab (LookMath.grade): a colour offset and a lightness move per tone region.
+    // k0 = (edge1, 1/width1, edge2, 1/width2), k1 = (balanceGamma, envelopeGamma, lift, liftPower),
+    // k2 = (shadows' offset a, b, midtones' a, b), k3 = (highlights' a, b, global a, b),
+    // k4 = (the luminance curve's x1, x2, x3, curve on 0/1), k5 = (its y1, y2, y3, tangent m0), k6 = (m1, m2, m3, m4),
+    // k7 = (the skin line's cos, sin, skinHue in degrees, 1/skinWidth), k8 = (skinProtect, skinChromaLo, skinChromaHi, gamutKnee)
+    [[ stitchable ]] float4 lookGrade(coreimage::sample_t s, float4 k0, float4 k1, float4 k2, float4 k3, float4 k4, float4 k5, float4 k6, float4 k7, float4 k8) {
+        float3 c = s.rgb;
+        float l = lk_cbrt(0.4122214708f * c.r + 0.5363325363f * c.g + 0.0514459929f * c.b);
+        float m = lk_cbrt(0.2119034982f * c.r + 0.6806995451f * c.g + 0.1073969566f * c.b);
+        float sc = lk_cbrt(0.0883024619f * c.r + 0.2817188376f * c.g + 0.6299787005f * c.b);
+        float L = 0.2104542553f * l + 0.7936177850f * m - 0.0040720468f * sc;
+        float A = 1.9779984951f * l - 2.4285922050f * m + 0.4505937099f * sc;
+        float B = 0.0259040371f * l + 0.7827717662f * m - 0.8086757660f * sc;
+        // the regions' weights: two raised-cosine steps on the tone, never negative, summing to 1
+        float t = pow(clamp(L, 0.0f, 1.0f), k1.x);
+        float s1 = 0.5f - 0.5f * cos(3.141592653589793f * clamp((t - k0.x) * k0.y + 0.5f, 0.0f, 1.0f));
+        float s2 = 0.5f - 0.5f * cos(3.141592653589793f * clamp((t - k0.z) * k0.w + 0.5f, 0.0f, 1.0f));
+        float wS = 1.0f - s1, wM = s1 * (1.0f - s2), wH = s1 * s2;
+        // lightness: the luminance curve (a monotone cubic through five points), a and b following it, then the lift
+        float L1 = L;
+        if (k4.w > 0.5f && L > 0.0f && L < 1.0f) {
+            float xs[5] = { 0.0f, k4.x, k4.y, k4.z, 1.0f };
+            float ys[5] = { 0.0f, k5.x, k5.y, k5.z, 1.0f };
+            float ms[5] = { k5.w, k6.x, k6.y, k6.z, k6.w };
+            int i = 0;
+            if (L > xs[1]) i = 1;
+            if (L > xs[2]) i = 2;
+            if (L > xs[3]) i = 3;
+            float h = xs[i + 1] - xs[i], u = (L - xs[i]) / h, u2 = u * u, u3 = u2 * u;
+            L1 = clamp((2.0f * u3 - 3.0f * u2 + 1.0f) * ys[i] + (u3 - 2.0f * u2 + u) * h * ms[i] + (-2.0f * u3 + 3.0f * u2) * ys[i + 1] + (u3 - u2) * h * ms[i + 1], 0.0f, 1.0f);
+        }
+        float ratio = L > 1e-6f ? L1 / L : 1.0f;
+        A *= ratio; B *= ratio;
+        float L2 = k1.z > 0.0f ? L1 + k1.z * pow(1.0f - clamp(L1, 0.0f, 1.0f), k1.w) : L1;
+        // colour: the wheels' offsets by their regions' weights; on the skin line, what leaves or drains it taken out
+        float2 d = k3.zw + wS * k2.xy + wM * k2.zw + wH * k3.xy;
+        float C0 = length(float2(A, B));
+        if (k8.x > 0.0f && C0 > 1e-9f) {
+            float dh = fmod(fabs(atan2(B, A) * 57.29577951308232f - k7.z), 360.0f);
+            if (dh > 180.0f) dh = 360.0f - dh;
+            float q = dh * k7.w;
+            float mk = k8.x * exp(-q * q) * lk_smooth(k8.y, k8.z, C0);
+            d = (1.0f - mk) * d + mk * max(0.0f, dot(d, k7.xy)) * k7.xy;
+        }
+        float Lc = clamp(L2, 0.0f, 1.0f);
+        d *= pow(max(0.0f, 4.0f * Lc * (1.0f - Lc)), k1.y);
+        if (d.x == 0.0f && d.y == 0.0f && L2 == L) return s;
+        float2 ab = float2(A, B) + d;
+        // gamut: a colour the shift carries toward the boundary (no channel below 0) rolls off before it,
+        // hue and L kept; never left past it, and never losing colour the pixel came with
+        float C1 = length(ab);
+        if (C1 > 1e-9f) {
+            float lo = 0.0f, hi = 1.0f / k8.w;
+            bool outside = false;
+            for (int n = 0; n <= 12; n++) {
+                float q = n == 0 ? hi : 0.5f * (lo + hi);
+                float l_ = L2 + (0.3963377774f * ab.x + 0.2158037573f * ab.y) * q;
+                float m_ = L2 - (0.1055613458f * ab.x + 0.0638541728f * ab.y) * q;
+                float s_ = L2 - (0.0894841775f * ab.x + 1.2914855480f * ab.y) * q;
+                float l3 = l_ * l_ * l_, m3 = m_ * m_ * m_, s3 = s_ * s_ * s_;
+                float mn = min(4.0767416621f * l3 - 3.3077115913f * m3 + 0.2309699292f * s3,
+                               min(-1.2684380046f * l3 + 2.6097574011f * m3 - 0.3413193965f * s3, -0.0041960863f * l3 - 0.7034186147f * m3 + 1.7076147010f * s3));
+                if (n == 0) { if (mn >= 0.0f) break; outside = true; }
+                else if (mn >= 0.0f) lo = q; else hi = q;
+            }
+            if (outside) {
+                float u = 1.0f / max(1e-6f, lo);
+                float soft = k8.w + (1.0f - k8.w) * (1.0f - exp(-(u - k8.w) / (1.0f - k8.w)));
+                ab *= min(lo, max(lo * soft, min(1.0f, C0 / C1)));
+            }
+        }
+        float l_ = L2 + 0.3963377774f * ab.x + 0.2158037573f * ab.y;
+        float m_ = L2 - 0.1055613458f * ab.x - 0.0638541728f * ab.y;
+        float s_ = L2 - 0.0894841775f * ab.x - 1.2914855480f * ab.y;
+        float l3 = l_ * l_ * l_, m3 = m_ * m_ * m_, s3 = s_ * s_ * s_;
+        float3 o = float3(4.0767416621f * l3 - 3.3077115913f * m3 + 0.2309699292f * s3,
+                          -1.2684380046f * l3 + 2.6097574011f * m3 - 0.3413193965f * s3,
+                          -0.0041960863f * l3 - 0.7034186147f * m3 + 1.7076147010f * s3);
+        return float4(max(float3(0.0f), o), s.a);
+    }
+
     // dehaze's dark channel: min(r, g, b), the image its blur works on
     [[ stitchable ]] float4 lookDark(coreimage::sample_t s) {
         float d = min(s.r, min(s.g, s.b));
@@ -472,7 +608,7 @@ nonisolated final class LookKernels: @unchecked Sendable {
     /// The stage kernels, compiled when the pipeline is made. `lookDisplay` (the sigmoid mapper) is
     /// not one of them: it compiles on first use, so with the default mapper nothing new is built.
     static let stageNames = ["lookLuma", "lookBase", "lookExposure", "lookWhiteBalance", "lookPre", "lookBlacks", "lookTone", "lookContrast", "lookColour", "lookClarity", "lookSharpen",
-                             "lookVignette", "lookCurve", "lookMixer", "lookProfile", "lookHueClamp"]
+                             "lookVignette", "lookCurve", "lookMixer", "lookGrade", "lookProfile", "lookHueClamp"]
 
     private let header: String
     /// The helpers a `moreSource` kernel compiles with: `header` plus that source's own.

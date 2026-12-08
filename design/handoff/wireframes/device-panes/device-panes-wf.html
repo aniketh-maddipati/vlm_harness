@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lumina · Device panes wireframe</title>
+<style>
+:root{--bg:#161514;--p1:#262523;--p2:#2A2927;--line:#4A4642;--mid:#57524C;--tx:#EDE8E1;--dim:#A39C92;--acc:#FFD27A;--cam:#7FD1B0;--ph:#B9A9F2}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:13px/1.4 -apple-system,BlinkMacSystemFont,'SF Pro Text','Helvetica Neue',sans-serif;min-height:100vh}
+body.over{outline:2px dashed var(--acc);outline-offset:-8px}
+header{display:flex;align-items:center;gap:10px;padding:14px 20px;flex-wrap:wrap}
+.wm{font:20px 'Iowan Old Style','Palatino',Georgia,serif;margin-right:8px}
+.chip{border:1px solid var(--line);border-radius:8px;padding:6px 10px;background:var(--p1);min-width:150px}
+.chip.ghost{border-style:dashed;background:none;color:var(--dim);cursor:pointer}
+.chip b{font-weight:600}
+.mono{font:11px ui-monospace,'SF Mono',Menlo,monospace;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px}
+.cam{background:var(--cam)}.ph{background:var(--ph)}.off{border:1px solid var(--dim)}
+button{font:inherit;color:var(--bg);background:var(--acc);border:0;border-radius:8px;padding:7px 12px;cursor:pointer}
+.gap{margin-left:auto;color:var(--dim);display:flex;align-items:center;gap:8px}
+.gap input{accent-color:var(--acc);width:110px}
+main{padding:5vh 20px 40px}
+.row{display:flex;gap:16px;justify-content:center;flex-wrap:wrap}
+.pane{position:relative;width:220px;aspect-ratio:1;border:1px solid var(--line);border-radius:12px;background:var(--p1);overflow:hidden;display:flex;flex-direction:column}
+.pane.empty{border-style:dashed;background:none;cursor:pointer}
+.pane.empty:hover,.body:hover{border-color:var(--acc)}
+.hd{display:flex;align-items:center;gap:6px;padding:10px 12px 4px;font-weight:500;font-size:12px;color:var(--dim)}
+.hd .mono{margin-left:auto;font-weight:400}
+.hd .x{cursor:pointer;color:var(--dim);font-weight:400;padding:0 2px}
+.hint{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:var(--dim);text-align:center;padding:0 18px;font-size:12px}
+.hint .big{font-size:34px;line-height:1;color:var(--mid)}
+.subs{flex:1;display:grid;gap:6px;padding:0 6px 6px;min-height:0}
+.body{position:relative;border:0;border-radius:8px;overflow:hidden;cursor:pointer;display:flex;flex-direction:column;justify-content:space-between;padding:8px;min-height:0;min-width:0}
+.n{font-size:16px;font-weight:600;line-height:1.2}
+.multi .body{border:1px solid var(--line);background:var(--p1)}
+.dl{display:flex;justify-content:space-between;flex-wrap:wrap;column-gap:8px;font-size:12px}
+.dl span{white-space:nowrap}
+.multi .n{font-size:13px}
+.multi .dl{font-size:11px}
+.dl .pl{color:var(--dim);text-align:right}
+.kinds{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-top:4px}
+.kinds span{border:1px solid var(--line);border-radius:999px;padding:3px 10px;color:var(--tx);cursor:pointer}
+.kinds span:hover{border-color:var(--acc)}
+.sum{display:flex;justify-content:center;align-items:center;gap:14px;margin-top:22px;color:var(--dim)}
+</style>
+</head>
+<body>
+<header>
+  <span class="wm">Lumina</span>
+  <span class="mono" id="busy"></span>
+  <input id="pick" type="file" webkitdirectory multiple hidden>
+</header>
+<main id="main"></main>
+<script>
+// Open page wireframe: square panes, one per kind of device. Camera, Phone (AirDrop), then + Add device.
+// A pane with one body sums that body up; with more it splits into one sub-pane per body, by itself.
+// Nothing is copied or written: a pane is a list of File handles (a tether) into the folder you picked.
+const STILL = new Set(['arw','dng','heic','hif','jpg','jpeg','cr3','nef','raf']);
+const CLIP = new Set(['mp4','mov','mxf']);
+const SKIP = /(^|\/)(THMBNL|SUB|AVCHD|AVF_INFO|\.Spotlight-V100|\.fseventsd|\.Trashes)(\/|$)/i;
+const PHONE = /iphone|ipad|pixel|galaxy|^sm-|apple|google|samsung/i;
+const S = { items: [], sources: [], extra: [], adding: false, busy: '' };
+let target = null;   // the pane a pick was started from; null = sorted by what the files say
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const gb = b => b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : Math.round(b / 1e6) + ' MB';
+const hm = t => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+const day = t => new Date(t).toLocaleDateString([], { month: 'short', day: 'numeric' });
+
+function tiff(dv, base) {
+  const out = {};
+  try {
+    const le = dv.getUint16(base) === 0x4949;
+    const u16 = o => dv.getUint16(o, le), u32 = o => dv.getUint32(o, le);
+    const ifd = off => {
+      const m = {}, n = u16(off);
+      for (let i = 0; i < n; i++) { const e = off + 2 + i * 12; m[u16(e)] = { count: u32(e + 4), at: e + 8 }; }
+      return { m, next: u32(off + 2 + n * 12) };
+    };
+    const str = e => {
+      if (!e) return '';
+      const p = e.count > 4 ? base + u32(e.at) : e.at; let s = '';
+      for (let i = 0; i < e.count && p + i < dv.byteLength; i++) { const c = dv.getUint8(p + i); if (!c) break; s += String.fromCharCode(c); }
+      return s.trim();
+    };
+    const a = ifd(base + u32(base + 4));
+    out.make = str(a.m[0x010f]); out.model = str(a.m[0x0110]); out.dt = str(a.m[0x0132]);
+    let t = a.m;
+    if (a.next && base + a.next + 2 < dv.byteLength) t = ifd(base + a.next).m;
+    if (t[0x0201] && t[0x0202]) { out.thumbOff = base + u32(t[0x0201].at); out.thumbLen = u32(t[0x0202].at); }
+    try {
+      const ex = a.m[0x8769] && ifd(base + u32(a.m[0x8769].at)).m;
+      if (ex) { out.dto = str(ex[0x9003]); out.off = str(ex[0x9011]) || str(ex[0x9010]); }
+    } catch (_) {}
+    try {
+      const g = a.m[0x8825] && ifd(base + u32(a.m[0x8825].at)).m;
+      const dms = e => { const q = base + u32(e.at); return [0, 1, 2].reduce((v, i) => v + u32(q + i * 8) / (u32(q + i * 8 + 4) || 1) / 60 ** i, 0); };
+      if (g && g[2] && g[4]) { out.lat = dms(g[2]) * (str(g[1]) === 'S' ? -1 : 1); out.lon = dms(g[4]) * (str(g[3]) === 'W' ? -1 : 1); }
+    } catch (_) {}
+  } catch (_) {}
+  return out;
+}
+
+async function readStill(it) {
+  if (!['arw','dng','jpg','jpeg','nef'].includes(it.ext)) return;
+  const dv = new DataView(await it.file.slice(0, 65536).arrayBuffer());
+  let base = 0;
+  if (dv.getUint16(0) === 0xffd8) {
+    let o = 2; base = -1;
+    while (o + 10 < dv.byteLength && dv.getUint8(o) === 0xff) {
+      if (dv.getUint8(o + 1) === 0xe1 && dv.getUint32(o + 4) === 0x45786966) { base = o + 10; break; }
+      o += 2 + dv.getUint16(o + 2);
+    }
+    if (base < 0) { it.thumb = URL.createObjectURL(it.file); return; }
+  }
+  const t = tiff(dv, base);
+  if (t.model) { it.model = t.model; it.make = t.make; }
+  const m = /^(\d{4}):(\d\d):(\d\d) (\d\d):(\d\d):(\d\d)/.exec(t.dto || t.dt || '');
+  if (m) {
+    it.t = new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime();
+    const z = /^([+-])(\d\d):(\d\d)/.exec(t.off || '');
+    if (z) it.abs = Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6]) - (z[1] === '-' ? -1 : 1) * (z[2] * 60 + +z[3]) * 60000;
+  }
+  if (t.lat != null && (t.lat || t.lon)) it.gps = [t.lat, t.lon];
+  if (t.thumbLen > 500 && t.thumbLen < 2e6)
+    it.thumb = URL.createObjectURL(it.file.slice(t.thumbOff, t.thumbOff + t.thumbLen, 'image/jpeg'));
+  else if (it.ext === 'jpg' || it.ext === 'jpeg') it.thumb = URL.createObjectURL(it.file);
+}
+
+async function tether(files, into) {
+  files = files.filter(f => !f.name.startsWith('._') && !f.name.startsWith('.'));
+  if (!files.length) return;
+  const path = f => f.webkitRelativePath || f._path || f.name;
+  const name = path(files[0]).split('/')[0];
+  if (S.sources.some(s => s.name === name)) S.items = S.items.filter(i => i.source !== name);
+  else S.sources.push({ name });
+  const thumbs = {}, xml = {}, fresh = [];
+  for (const f of files) {
+    const p = path(f), ext = (f.name.split('.').pop() || '').toLowerCase(), stem = f.name.replace(/\.[^.]+$/, '');
+    if (/\/THMBNL\//i.test(p) && /T\d\d$/i.test(stem)) { thumbs[stem.replace(/T\d\d$/i, '')] = f; continue; }
+    if (ext === 'xml' && /M\d\d$/i.test(stem)) { xml[stem.replace(/M\d\d$/i, '')] = f; continue; }
+    if (SKIP.test(p)) continue;
+    const kind = STILL.has(ext) ? 'stills' : CLIP.has(ext) ? 'clips' : null;
+    if (!kind) continue;
+    fresh.push({ file: f, path: p, dir: p.split('/').slice(0, -1).join('/'), name: f.name, stem, ext, kind,
+      source: name, t: f.lastModified, size: f.size, model: '', make: '',
+      phoneish: /APPLE\//i.test(p) || /^IMG_\d+/i.test(f.name) || /^PXL_/i.test(f.name) });
+  }
+  let done = 0;
+  const work = async it => {
+    try {
+      if (it.kind === 'stills') await readStill(it);
+      else {
+        if (thumbs[it.stem]) it.thumb = URL.createObjectURL(thumbs[it.stem]);
+        if (xml[it.stem]) {
+          const x = await xml[it.stem].text(), m = /modelName="([^"]+)"/.exec(x);
+          if (m) it.model = m[1];
+          const c = /CreationDate value="((\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d))([+-]\d\d:\d\d|Z)"/.exec(x);
+          if (c) { it.t = new Date(+c[2], c[3] - 1, +c[4], +c[5], +c[6], +c[7]).getTime(); it.abs = Date.parse(c[1] + c[8]); }
+        }
+      }
+    } catch (_) {}
+    if (++done % 40 === 0) { S.busy = `reading ${name} · ${done} / ${fresh.length}`; render(); }
+  };
+  const q = fresh.slice();
+  await Promise.all(Array.from({ length: 8 }, async () => { while (q.length) await work(q.shift()); }));
+  // A file that names no body takes the source's one phone or one camera, else the source's name.
+  const known = k => [...new Set(fresh.filter(i => i.model && PHONE.test(i.make + ' ' + i.model) === k).map(i => i.model))];
+  const phones = known(true), cams = known(false);
+  for (const it of fresh) if (!it.model)
+    it.model = it.phoneish ? (phones.length === 1 ? phones[0] : 'Phone') : cams.length === 1 ? cams[0] : phones.length === 1 && !cams.length ? phones[0] : name;
+  for (const it of fresh) {
+    it.phone = it.phoneish || PHONE.test(it.make + ' ' + it.model);
+    it.pane = into || (/dji/i.test(it.make + ' ' + it.model + ' ' + it.path) ? 'Drone' : it.phone ? 'Phone' : 'Camera');
+    if (it.pane !== 'Camera' && it.pane !== 'Phone' && !S.extra.includes(it.pane)) S.extra.push(it.pane);
+  }
+  S.items.push(...fresh); S.busy = ''; render();
+}
+
+const RAW = new Set(['arw','dng','cr3','nef','raf']);
+// Offline place names: the nearest of a short list within 150 km, else the coordinates. The fourth number is
+// the place's standard-time offset from UTC in hours (no daylight saving: a wireframe's shortcut).
+const CITIES = [['Shanghai',31.23,121.47,8],['Beijing',39.9,116.4,8],['Hong Kong',22.32,114.17,8],['Tokyo',35.68,139.69,9],['Kyoto',35.01,135.77,9],
+  ['Osaka',34.69,135.5,9],['Seoul',37.57,126.98,9],['Taipei',25.03,121.57,8],['Bangkok',13.76,100.5,7],['Singapore',1.35,103.82,8],['Hanoi',21.03,105.85,7],
+  ['Ho Chi Minh City',10.82,106.63,7],['Kuala Lumpur',3.14,101.69,8],['Bali',-8.65,115.22,8],['Delhi',28.61,77.21,5.5],['Mumbai',19.08,72.88,5.5],
+  ['Hyderabad',17.39,78.49,5.5],['Bengaluru',12.97,77.59,5.5],['Dubai',25.2,55.27,4],['New York',40.71,-74.01,-5],['San Francisco',37.77,-122.42,-8],
+  ['Los Angeles',34.05,-118.24,-8],['Seattle',47.61,-122.33,-8],['London',51.51,-0.13,0],['Paris',48.86,2.35,1]];
+function place([la, lo]) {
+  let best = null, bd = 150;
+  for (const c of CITIES) { const d = Math.hypot(la - c[1], (lo - c[2]) * Math.cos(la * Math.PI / 180)) * 111; if (d < bd) { bd = d; best = c; } }
+  return best ? { name: best[0], tz: best[3] } : { name: `${la.toFixed(2)}, ${lo.toFixed(2)}`, tz: Math.round(lo / 15) };
+}
+// A file with no GPS takes the place of the nearest file that has one, any device, within 2 hours.
+// Its day is then the day at that place, not the day on the camera's own clock.
+function locate() {
+  const at = i => i.abs != null ? i.abs : i.t, g = S.items.filter(i => i.gps).sort((a, b) => at(a) - at(b));
+  for (const it of S.items) {
+    let src = it.gps ? it : null; it.via = '';
+    if (!src && g.length) {
+      let n = g[0]; for (const c of g) if (Math.abs(at(c) - at(it)) < Math.abs(at(n) - at(it))) n = c;
+      if (Math.abs(at(n) - at(it)) <= 2 * 3600000) { src = n; it.via = n.pane.toLowerCase(); }
+    }
+    const pl = src && place(src.gps), d = new Date(it.t);
+    it.place = pl ? pl.name : '';
+    it.day = pl && it.abs != null ? Math.floor((it.abs + pl.tz * 3600000) / 86400000) * 86400000 : Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+  }
+}
+// One line per run of days in one place: "Nov 12 – 14  Tokyo".
+function dayLines(b) {
+  const f = t => new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }), runs = [];
+  for (const k of Object.keys(b.days).map(Number).sort((x, y) => x - y)) {
+    const pl = Object.entries(b.days[k]).sort((x, y) => y[1] - x[1]).map(x => x[0]).filter(Boolean)[0] || '', r = runs[runs.length - 1];
+    if (r && r.pl === pl && k - r.to === 86400000) r.to = k; else runs.push({ from: k, to: k, pl });
+  }
+  const span = r => r.from === r.to ? f(r.from) : new Date(r.from).getUTCMonth() === new Date(r.to).getUTCMonth() ? `${f(r.from)} – ${new Date(r.to).getUTCDate()}` : `${f(r.from)} – ${f(r.to)}`;
+  const out = runs.slice(0, 5).map(r => `<div class="dl"><span>${span(r)}</span><span class="${r.pl ? 'pl' : 'mono'}">${r.pl ? esc(r.pl) : 'no location'}</span></div>`);
+  if (runs.length > 5) out.push(`<div class="mono">+${runs.length - 5} more</div>`);
+  return out.join('');
+}
+function bodies(pane) {
+  locate();
+  const m = {};
+  for (const it of S.items) if (it.pane === pane) {
+    const b = m[it.model] || (m[it.model] = { model: it.model, raw: 0, photos: 0, clips: 0, size: 0, sources: new Set(), thumbs: [], days: {}, via: new Set() });
+    const dd = b.days[it.day] || (b.days[it.day] = {}); dd[it.place] = (dd[it.place] || 0) + 1; if (it.place && it.via) b.via.add(it.via);
+    it.kind === 'clips' ? b.clips++ : RAW.has(it.ext) ? b.raw++ : b.photos++;
+    b.size += it.size; b.sources.add(it.source); if (it.thumb) b.thumbs.push(it.thumb);
+  }
+  return Object.values(m).sort((a, b) => a.model.localeCompare(b.model));
+}
+const HINT = { Camera: ['Tether a card or folder', 'Bodies are told apart by the files themselves'],
+  Phone: ['AirDrop from your phone', 'Clips and RAW land here as they arrive'] };
+
+function pane(name, dot, removable) {
+  const bs = bodies(name), hd = `<span class="dot ${bs.length ? dot : 'off'}"></span>${esc(name)}${name === 'Phone' ? ' <span class="mono">AirDrop</span>' : ''}`;
+  const x = removable ? `<span class="x" data-rm="${esc(name)}" title="Remove">×</span>` : '';
+  if (!bs.length) {
+    const h = HINT[name] || ['Tether a folder', 'Its files stay where they are'];
+    return `<div class="pane empty" data-pick="${esc(name)}"><div class="hd">${hd}${x}</div><div class="hint"><b style="color:var(--tx)">${h[0]}</b>${h[1]}</div></div>`;
+  }
+  const cols = Math.ceil(Math.sqrt(bs.length)), one = bs.length === 1;
+  const sub = bs.map(b => {
+    return `<div class="body" data-pick="${esc(name)}" title="Tether more into ${esc(name)}"><div class="n">${esc(b.model)}</div>
+      <div>${dayLines(b)}${b.via.size ? `<div class="mono">places from ${esc([...b.via].join(', '))}</div>` : ''}</div></div>`;
+  }).join('');
+  return `<div class="pane"><div class="hd">${hd}${one ? '' : `<span class="mono">${bs.length} bodies</span>`}${x}</div>
+    <div class="subs${one ? '' : ' multi'}" style="grid-template-columns:repeat(${cols},minmax(0,1fr))">${sub}</div></div>`;
+}
+
+function render() {
+  $('busy').textContent = S.busy;
+  let h = '<div class="row">' + pane('Camera', 'cam') + pane('Phone', 'ph') + S.extra.map(n => pane(n, 'cam', true)).join('');
+  h += S.adding
+    ? `<div class="pane empty" style="cursor:default"><div class="hd"><span class="dot off"></span>Add device<span class="x" data-cancel>×</span></div>
+        <div class="hint">What is it?<div class="kinds">${['Drone', 'Action cam', 'Stock', 'Unsplash', 'Audio'].filter(k => !S.extra.includes(k)).map(k => `<span data-add="${k}">${k}</span>`).join('')}</div></div></div>`
+    : `<div class="pane empty" data-adding><div class="hd"><span class="dot off"></span>Add device</div>
+        <div class="hint"><span class="big">+</span>e.g. drone, stock, Unsplash</div></div>`;
+  h += '</div>';
+  if (S.items.length) h += `<div class="sum"><button>Open</button></div>`;
+  $('main').innerHTML = h;
+}
+
+document.addEventListener('click', e => {
+  const q = s => e.target.closest(s);
+  if (q('[data-rm]')) { const n = q('[data-rm]').dataset.rm; S.extra = S.extra.filter(x => x !== n); S.items = S.items.filter(i => i.pane !== n); return render(); }
+  if (q('[data-cancel]')) { S.adding = false; return render(); }
+  if (q('[data-add]')) { S.extra.push(q('[data-add]').dataset.add); S.adding = false; return render(); }
+  if (q('[data-adding]')) { S.adding = true; return render(); }
+  if (q('[data-pick]')) { const n = q('[data-pick]').dataset.pick; target = n === 'Camera' || n === 'Phone' ? null : n; $('pick').click(); }
+});
+$('pick').addEventListener('change', e => { const f = [...e.target.files]; e.target.value = ''; tether(f, target); });
+
+async function walk(entry, prefix, out) {
+  if (entry.isFile) { const f = await new Promise((ok, no) => entry.file(ok, no)); f._path = prefix + entry.name; out.push(f); return; }
+  const r = entry.createReader();
+  for (;;) {
+    const batch = await new Promise((ok, no) => r.readEntries(ok, no));
+    if (!batch.length) break;
+    for (const c of batch) await walk(c, prefix + entry.name + '/', out);
+  }
+}
+addEventListener('dragover', e => { e.preventDefault(); document.body.classList.add('over'); });
+addEventListener('dragleave', () => document.body.classList.remove('over'));
+addEventListener('drop', async e => {
+  e.preventDefault(); document.body.classList.remove('over');
+  for (const en of [...e.dataTransfer.items].map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean)) {
+    const out = []; S.busy = `listing ${en.name}`; render();
+    try { await walk(en, '', out); } catch (_) {}
+    await tether(out);
+  }
+});
+window.__wf = { S, bodies, tether, render };
+render();
+</script>
+</body>
+</html>

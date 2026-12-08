@@ -198,6 +198,8 @@
         if (n.opensAfterGone) v.push(n.opensAfterGone + ' files opened after their card was pulled');
         if (n.maxInFlight > n.workers + 2) v.push(n.maxInFlight + ' reads at once (limit ' + n.workers + ' + 2 prefetch)');
         if (n.largestRead > (16 << 20)) v.push('a ' + (n.largestRead >> 20) + ' MB read: ingest must never read a whole RAW');
+        // The one labelled exemption: SetsSignals reads a RAW's photosites for LookSensor (w × h bytes, LookSensor.maxSites at most) when a preview has white in it. Counted apart (sensorReads), never in largestRead.
+        if (n.largestSensorRead > 120000000) v.push('a ' + (n.largestSensorRead >> 20) + ' MB sensor read: more than LookSensor.maxSites');
         if (!i.reading && i.card === null && i.lastRead && n.gone.length === 0 && i.lastRead.stopped) v.push('read stopped for a pulled card, but the reader never marked it gone');
       }
       return v;
@@ -275,6 +277,55 @@
       gaps.sort((a, b) => a - b); const q = p => gaps.length ? Math.round(gaps[Math.min(gaps.length - 1, Math.floor(p * gaps.length))]) : 0;
       return { key, n, gap, repeat: !!o.repeat, moved: Math.abs((l.layout().at[l.state.cur] || 0) - (c0 || 0)), frames: gaps.length, p50: q(0.5), p95: q(0.95), max: q(1),
         curOffscreenFrames: curOff, largeLagFrames: lgLag, largeNotLoadedFrames: lgBlank, scrollTurns: turns, jumpsOverViewport: jumps, settleMs: Math.round(settleMs) };
+    },
+    // Key → photo drawn (the speed bar, Tests/web/speed.mjs and speed-keys.json): `n` presses of `key`,
+    // each waited out before the next (`gapMs` after it is drawn), so every press is timed alone.
+    // Per press, from the keydown: `cur` the cursor moved; `first` the target's pixels are on screen
+    // (the frame after: grid tile's thumbnail loaded and visible, large view on the target with its
+    // embedded preview loaded, at 100 % also zoomed in); `full` the same with every animation on it
+    // finished (fades, the large view's entry, the 100 % zoom). `hold`: keyup only after it is drawn
+    // (Z, Space held). `at`: 'grid' | 'large' | 'zoom' says what "drawn" means.
+    async keyLatency(o) {
+      const l = P.logic(), el = cullEl(), n = o.n || 20, gap = o.gapMs == null ? 150 : o.gapMs, lim = o.timeoutMs || 3000, at = o.at || 'grid';
+      const raf = () => new Promise(r => requestAnimationFrame(r)), wait = ms => new Promise(r => setTimeout(r, ms));
+      const ev = (type) => dispatchEvent(new KeyboardEvent(type, { key: o.key, code: o.code || o.key, shiftKey: !!o.shift, bubbles: true }));
+      const running = x => !!x && x.getAnimations({ subtree: true }).some(a => a.playState === 'running');
+      const drawn = id => {
+        const s = l.state, f = l.data.byId[id] || {};
+        if (at === 'grid') {
+          if (s.large || !el) return {};
+          const t = el.querySelector('[data-tile="' + id + '"]'); if (!t) return {};
+          const r = t.getBoundingClientRect(), b = el.getBoundingClientRect(); if (r.bottom <= b.top || r.top >= b.bottom) return {};
+          const im = t.querySelector('img'); if (!im) return { first: !f.src, full: !f.src };
+          const op = parseFloat(getComputedStyle(im).opacity), ok = im.complete && im.naturalWidth > 0;
+          return { first: ok && op > 0.05, full: ok && op > 0.99 && !running(t) };
+        }
+        const lg = document.querySelector('[data-lumina="large"]'); if (!lg || lg.getAttribute('data-id') !== String(id)) return {};
+        const im = lg.querySelector('[data-lumina="large-stage"] img'); if (!im) return {};
+        const want = f.lg || f.src || '', ok = im.complete && im.naturalWidth > 0 && (!want || im.src === want || im.getAttribute('src') === want);
+        const z = at !== 'zoom' || (s.zoom && (s.zl || 1) > 1);
+        const view = lg.querySelector('[data-lumina="large-view"]'), own = lg.getAnimations().some(a => a.playState === 'running');   // the photo and the view's entry, not the nav's dots
+        return { first: ok && z, full: ok && z && !own && !running(view), px: ok ? [im.naturalWidth, Math.round(im.getBoundingClientRect().width * (window.devicePixelRatio || 1))] : null };
+      };
+      const out = [];
+      for (let i = 0; i < n; i++) {
+        const before = l.state.cur, t0 = performance.now(); let tc = null, tf = null, tF = null, px = null;
+        ev('keydown'); if (!o.hold) ev('keyup');
+        for (;;) {
+          const t = await raf();
+          if (tc == null && l.state.cur !== before) tc = t;
+          const d = drawn(l.state.cur);
+          if (d.first && tf == null) tf = (await raf()) - t0;   // on screen: the frame after the DOM had it
+          if (d.full) { tF = (await raf()) - t0; px = d.px || null; break; }
+          if (t - t0 > lim) break;
+        }
+        if (o.hold) ev('keyup');
+        out.push({ moved: l.state.cur !== before || !!o.hold, cur: tc == null ? null : +(tc - t0).toFixed(1), first: tf == null ? null : +tf.toFixed(1), full: tF == null ? null : +tF.toFixed(1), px });
+        if (o.after) { for (const k of o.after) { dispatchEvent(new KeyboardEvent('keydown', { key: k, code: k, bubbles: true })); dispatchEvent(new KeyboardEvent('keyup', { key: k, code: k, bubbles: true })); await wait(60); } }
+        await wait(gap);
+      }
+      const q = (k) => { const a = out.map(x => x[k]).filter(x => x != null).sort((x, y) => x - y), p = f => a.length ? a[Math.min(a.length - 1, Math.floor(f * a.length))] : null; return { p50: p(0.5), p95: p(0.95), max: a.length ? a[a.length - 1] : null }; };
+      return { key: o.key, shift: !!o.shift, at, n, timeouts: out.filter(x => x.full == null).length, stuck: out.filter(x => !x.moved).length, first: q('first'), full: q('full'), cur: q('cur'), px: (out.find(x => x.px) || {}).px || null, presses: out };
     },
     // Scroll Cull by `dy` CSS px per frame for `frames` frames (sandboxes without native wheel events).
     async scrollFrames(frames, dy) {

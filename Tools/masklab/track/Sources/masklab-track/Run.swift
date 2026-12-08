@@ -25,6 +25,10 @@ func run(_ o: Options) async throws {
     case .visionBox: tracker = VisionBoxTracker()
     case .visionInstance: tracker = VisionInstanceTracker()
     case .sam2: tracker = try await SAM2Tracker(modelDir: URL(fileURLWithPath: o.model!, isDirectory: true))
+    case .edgetam:
+        let e = try await EdgeTAMTracker(modelDir: URL(fileURLWithPath: o.model!, isDirectory: true))
+        if let path = o.startMask { e.startMask = try readMask(URL(fileURLWithPath: path)) }
+        tracker = e
     case .visionOracle: tracker = VisionOracleTracker(labels: o.labels!, start: o.start)
     }
 
@@ -72,6 +76,13 @@ func run(_ o: Options) async throws {
         if let max = o.maxFrames, timing.frames >= max { break }
     }
     timing.totalMs = msSince(started)
+    if let e = tracker as? EdgeTAMTracker {
+        timing.units = e.unitsName
+        timing.startMask = o.startMask.map { URL(fileURLWithPath: $0).lastPathComponent }
+        timing.partsMs = e.partsMs
+        var usage = rusage()
+        if getrusage(RUSAGE_SELF, &usage) == 0 { timing.peakRSSMB = Double(usage.ru_maxrss) / 1_048_576 }
+    }
     try timing.json().write(to: out.appendingPathComponent("timing.json"), options: .atomic)
 
     let fps = timing.totalMs > 0 ? Double(timing.frames) / (timing.totalMs / 1000) : 0
@@ -121,6 +132,19 @@ final class FrameReader {
         if reader.status == .failed { throw UsageError("decode failed: \(reader.error?.localizedDescription ?? "unknown error")") }
         return nil
     }
+}
+
+/// A mask from an image file, white (≥ 128) in, at the file's own size.
+func readMask(_ url: URL) throws -> Mask {
+    guard let src = CGImageSourceCreateWithURL(url as CFURL, nil), let img = CGImageSourceCreateImageAtIndex(src, 0, nil),
+          let cx = CGContext(data: nil, width: img.width, height: img.height, bitsPerComponent: 8, bytesPerRow: img.width,
+                             space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else {
+        throw UsageError("can't read the mask \(url.path)")
+    }
+    cx.draw(img, in: CGRect(x: 0, y: 0, width: img.width, height: img.height))
+    guard let data = cx.data else { throw UsageError("can't read the mask \(url.path)") }
+    let px = UnsafeBufferPointer(start: data.assumingMemoryBound(to: UInt8.self), count: img.width * img.height)
+    return Mask(width: img.width, height: img.height, pixels: px.map { $0 >= 128 ? 255 : 0 })
 }
 
 // ——— writing

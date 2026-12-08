@@ -136,7 +136,8 @@ class LookMathMirrorTests(unittest.TestCase):
         self.assertAlmostEqual(g(0.0, -100), 1.0)
         self.assertLess(g(1.0, -100), 0.4)
         self.assertGreater(g(1.0, 60), 1.0)
-        self.assertGreater(g(0.5 ** 0.5, -100), 0.85, "at the reset shape the edges' middles are barely touched")
+        # Lightroom darkens the edges' middles too (fitted 2026-11-12 on the owner's DV edits), less than the corners
+        self.assertTrue(g(1.0, -100) < g(0.5 ** 0.5, -100) < 1.0, "edges' middles darkened, less than the corners")
         for q in (0.0, 0.2, 0.5, 0.9):
             self.assertAlmostEqual(float(lm.clarity(np.array(q), np.array(q), 100, r)), q)
             self.assertAlmostEqual(float(lm.sharpen(np.array(q), np.array(q), 150, r)), q)
@@ -147,11 +148,15 @@ class LookMathMirrorTests(unittest.TestCase):
     def test_vignette_shape(self):
         """The vignette on the page's scale (ruled 2026-10-05; LookMathTests' vignette tests)."""
         r = self.rules
-        # the reset shape: the page's edges, the frame's ellipse whatever the aspect
+        c = r["stages"]["vignette"]["coefficients"]
+        d0 = lambda mid: c["midpointAt0"] + mid / 100 * c["midpointPer100"]
+        wd = lambda fe: c["featherAt0"] + fe / 100 * c["featherPer100"]
+        fi = c["featherInside"]
+        # the reset shape: the edges from the rules' numbers, the frame's ellipse whatever the aspect
         for aspect in (1.5, 1.0, 0.6667, 2.4):
             form = lm.vignette_form(lm.VIGNETTE_SHAPE, -50, aspect, r)
-            self.assertAlmostEqual(form["edge0"], 0.75 - 0.3 * 0.38, places=12)
-            self.assertAlmostEqual(form["edge1"], 0.75 + 0.7 * 0.38, places=12)
+            self.assertAlmostEqual(form["edge0"], d0(50) - fi * wd(50), places=12)
+            self.assertAlmostEqual(form["edge1"], d0(50) + (1 - fi) * wd(50), places=12)
             self.assertEqual((form["sx"], form["sy"], form["power"], form["keep"]), (1.0, 1.0, 2.0, 0.0))
             for u, w in ((1, 0), (0, 1), (-1, 0), (0, -1)):
                 self.assertAlmostEqual(float(lm.vignette_distance(u, w, form)), float(np.sqrt(0.5)), places=12)
@@ -169,10 +174,10 @@ class LookMathMirrorTests(unittest.TestCase):
         self.assertGreater(float(lm.vignette_distance(1, 0, rect)), 0.9)
         self.assertEqual(lm.vignette_form((50, 100, 50, 0), -60, 1.0, r), lm.vignette_form((50, 0, 50, 0), -60, 1.0, r))
         # midpoint and feather on the page's scale
-        self.assertAlmostEqual(lm.vignette_form((0, 0, 50, 0), -60, 1.5, r)["edge0"] + 0.3 * 0.38, 0.5, places=12)
-        self.assertAlmostEqual(lm.vignette_form((100, 0, 50, 0), -60, 1.5, r)["edge0"] + 0.3 * 0.38, 1.0, places=12)
-        self.assertAlmostEqual(lm.vignette_form((50, 0, 0, 0), -60, 1.5, r)["edge1"] - lm.vignette_form((50, 0, 0, 0), -60, 1.5, r)["edge0"], 0.08, places=12)
-        self.assertAlmostEqual(lm.vignette_form((50, 0, 100, 0), -60, 1.5, r)["edge1"] - lm.vignette_form((50, 0, 100, 0), -60, 1.5, r)["edge0"], 0.68, places=12)
+        self.assertAlmostEqual(lm.vignette_form((0, 0, 50, 0), -60, 1.5, r)["edge0"] + fi * wd(50), d0(0), places=12)
+        self.assertAlmostEqual(lm.vignette_form((100, 0, 50, 0), -60, 1.5, r)["edge0"] + fi * wd(50), d0(100), places=12)
+        self.assertAlmostEqual(lm.vignette_form((50, 0, 0, 0), -60, 1.5, r)["edge1"] - lm.vignette_form((50, 0, 0, 0), -60, 1.5, r)["edge0"], wd(0), places=12)
+        self.assertAlmostEqual(lm.vignette_form((50, 0, 100, 0), -60, 1.5, r)["edge1"] - lm.vignette_form((50, 0, 100, 0), -60, 1.5, r)["edge0"], wd(100), places=12)
         # highlights: white spared in full at 100, only when darkening; monotonic and grey on a ramp for any shape
         white = lm.flat(np.array([1.0, 1.0, 1.0]), lm.parse_look("vig:-100 vigs:50,0,50,100"), AS_SHOT, r, vignette_r=1.1)
         np.testing.assert_allclose(white, 1.0, atol=1e-12)
@@ -319,6 +324,111 @@ class LookMathMirrorTests(unittest.TestCase):
         s = ("ev:+0.30 con:0 hl:0 sh:0 wh:0 bl:0 vib:0 sat:0 clr:0 shp:0 vig:-30 vigs:40,-20,70,25 tc:+10,0,-8 crv:0,0/0.25,0.2/1,1 crvr:0,0.05/1,1 "
              "mixh:0,+10,0,0,0,0,0,0 mixs:0,0,0,0,0,+20,0,0 mixl:0,0,0,0,0,-15,0,0 nr:20 crop:0.1000,0.1000,0.8000,0.8000/1.50 rot:90")
         self.assertEqual(lm.format_look(lm.parse_look(s)), s)
+
+    # ---- grade (colour grading, docs/editing/COLOUR-GRADING.md) ----
+
+    GRADES = ["grade.sh.h:200 grade.sh.s:60 grade.hi.h:40 grade.hi.s:50", "grade.mid.h:120 grade.mid.s:100 grade.blend:100 grade.bal:+40 grade.skin:0",
+              "grade.sh.l:+60 grade.mid.l:-30 grade.hi.l:+20 grade.all.h:300 grade.all.s:30", "grade.sh.h:240 grade.sh.s:100 grade.blend:10 grade.bal:-60 grade.lift:60",
+              "grade.all.h:30 grade.all.s:100 grade.all.l:-40 grade.lift:20", "grade.sh.h:200 grade.sh.s:80 grade.mid.l:+25 grade.hi.h:50 grade.hi.s:40 grade.rel:1"]
+
+    def test_colour_grade(self):
+        r = self.rules
+        photo = {"mean": 0.1, "spread": None, "bright": None, "high": None, "tones": [0.02, 0.12, 0.6]}
+        fine = np.stack([np.linspace(0, 1.2, 601)] * 3, axis=-1)
+        colours = np.array([[0.5, 0.2, 0.2], [0.15, 0.2, 0.6], [0.6, 0.35, 0.25], [0.02, 0.03, 0.05], [0.05, 0.3, 0.9], [0.7, 0.6, 0.1], [0.95, 0.85, 0.8]])
+        # at rest: a hue with no amount and the stage's own settings change no pixel
+        for s in ("grade.sh.h:200", "grade.blend:80 grade.bal:-40", "grade.rel:1 grade.skin:0"):
+            look = lm.parse_look(s)
+            self.assertFalse(lm.grade_runs(look), s)
+            np.testing.assert_array_equal(lm.flat(colours, look, AS_SHOT, r, anchor=photo), colours)
+        for s in self.GRADES:
+            look = lm.parse_look(s)
+            self.assertTrue(lm.grade_runs(look), s)
+            out = lm.flat(fine, look, AS_SHOT, r, anchor=photo)
+            self.assertTrue(np.all(np.isfinite(out)) and out.min() >= 0, s)
+            L = lm.to_oklab(out)[..., 0]
+            self.assertTrue(np.all(np.diff(L) >= -1e-7), f"{s}: lightness folds on a grey ramp")
+            if look["grade.lift"] == 0:
+                np.testing.assert_array_equal(out[0], [0, 0, 0], err_msg=f"{s}: black is lifted only by grade.lift")
+            else:
+                self.assertGreater(out[0].min(), 0, s)
+            co = lm.flat(colours, look, AS_SHOT, r, anchor=photo)
+            self.assertTrue(np.all(np.isfinite(co)) and co.min() >= 0, s)
+        # no amount on any wheel: greys stay grey and luma rises
+        for s in ("grade.sh.l:+60 grade.mid.l:-30 grade.hi.l:+20", "grade.all.l:-100 grade.lift:100", "grade.sh.l:-100 grade.hi.l:+100 grade.blend:0 grade.bal:+100 grade.sh.h:200"):
+            out = lm.flat(fine, lm.parse_look(s), AS_SHOT, r)
+            np.testing.assert_allclose(out[..., 0], out[..., 1], atol=1e-6, err_msg=s)       # Oklab there and back: its matrices' own rounding
+            np.testing.assert_allclose(out[..., 2], out[..., 1], atol=1e-6, err_msg=s)
+            self.assertTrue(np.all(np.diff(lm.luma(out, r)) >= -1e-9), s)
+        # hue and amount never change lightness, at any hue, at full amount
+        for hue in range(0, 360, 30):
+            for region in lm.GRADE_REGIONS:
+                look = lm.parse_look(f"grade.{region}.h:{hue} grade.{region}.s:100 grade.skin:0")
+                np.testing.assert_allclose(lm.to_oklab(lm.flat(colours, look, AS_SHOT, r))[..., 0], lm.to_oklab(colours)[..., 0], atol=1e-6, err_msg=f"{region} {hue}")
+            lab = lm.to_oklab(lm.flat(np.array([0.18] * 3), lm.parse_look(f"grade.all.h:{hue} grade.all.s:60"), AS_SHOT, r))
+            got = np.degrees(np.arctan2(lab[2], lab[1])) % 360
+            self.assertLess(abs((got - lm.grade_hue(hue, r) + 180) % 360 - 180), 0.05, f"hue {hue}")
+        # the regions: never negative, summing to 1, for any Blending, Balance and centres
+        L = np.linspace(-0.1, 1.2, 261)
+        for centres in (lm.grade_fixed_centres(r), [0.05, 0.13, 0.21], [0.3, 0.3, 0.3]):
+            for blend in (0, 50, 100):
+                for bal in (-100, 0, 100):
+                    w = lm.grade_weights(L, lm.grade_form(lm.parse_look(f"grade.blend:{blend} grade.bal:{bal:+d}"), centres, r))
+                    self.assertTrue(all(np.all(x >= 0) for x in w))
+                    np.testing.assert_allclose(sum(w), 1, atol=1e-12)
+        # relative regions: the photo's own tones; without tones, or switched off, the fixed ones
+        rel = lm.parse_look(self.GRADES[5])
+        self.assertEqual(lm.grade_centres(rel, lm.REFERENCE_ANCHOR, AS_SHOT, r), lm.grade_fixed_centres(r))
+        self.assertEqual(lm.grade_centres(lm.parse_look(self.GRADES[0]), photo, AS_SHOT, r), lm.grade_fixed_centres(r))
+        np.testing.assert_allclose(lm.grade_centres(rel, photo, AS_SHOT, r), np.cbrt([0.02, 0.12, 0.6]), atol=1e-9)
+        night = dict(photo, tones=[0.002, 0.01, 0.05])
+        day = dict(photo, tones=[0.05, 0.4, 0.9])
+        warm = lm.to_oklab(lm.flat(np.array([0.05] * 3), rel, AS_SHOT, r, anchor=night))[2]
+        cool = lm.to_oklab(lm.flat(np.array([0.05] * 3), rel, AS_SHOT, r, anchor=day))[2]
+        self.assertGreater(warm, 0.005)
+        self.assertLess(cool, -0.005)
+        # the anchor's tones from pixels: the 10th, 50th and 90th percentile of luma
+        img = np.stack([np.linspace(0, 1, 101).reshape(1, -1)] * 3, axis=-1)
+        np.testing.assert_allclose(lm.tone_anchor(img, r)["tones"], [0.1, 0.5, 0.9], atol=1e-6)
+        # a picture: the grade on an image is the grade on each pixel with the image's own anchor
+        rng = np.random.default_rng(3)
+        pic = rng.uniform(0.01, 0.9, size=(24, 32, 3))
+        for s in (self.GRADES[0], self.GRADES[5]):
+            look = lm.parse_look(s)
+            np.testing.assert_allclose(lm.apply_image(pic, look, AS_SHOT, r), lm.flat(pic, look, AS_SHOT, r, anchor=lm.tone_anchor(pic, r)), atol=1e-9, err_msg=s)
+
+    def test_grade_keys_round_trip(self):
+        s = "grade.sh.h:200 grade.sh.s:60 grade.sh.l:-10 grade.mid.l:+5 grade.hi.h:40 grade.hi.s:50 grade.all.h:300 grade.all.s:10 grade.all.l:+3 grade.blend:70 grade.bal:-20 grade.rel:1 grade.lift:15 grade.skin:0"
+        look = lm.parse_look(s)
+        self.assertTrue(lm.format_look(look).endswith(s))
+        self.assertEqual(lm.parse_look(lm.format_look(look)), look)
+        self.assertNotIn("grade", lm.format_look(lm.parse_look("grade.blend:50 grade.bal:0 grade.rel:0 grade.lift:0 grade.skin:1 grade.sh.s:0")))
+        wide = lm.parse_look("grade.sh.h:360 grade.mid.h:-30 grade.sh.s:140 grade.hi.l:+250 grade.blend:180 grade.bal:-300 grade.lift:-4")
+        self.assertEqual([wide["grade.sh.h"], wide["grade.mid.h"], wide["grade.sh.s"], wide["grade.hi.l"], wide["grade.blend"], wide["grade.bal"], wide["grade.lift"]], [0, 330, 100, 100, 100, -100, 0])
+        for bad in ("grade.x:1", "grade.sh.q:1", "grade.low.h:1"):
+            with self.assertRaises(ValueError):
+                lm.parse_look(bad)
+
+    def test_check_covers_the_grade(self):
+        r = self.rules
+        rows = []
+        for s in self.GRADES[:5]:
+            for c in ([0.18] * 3, [0.5, 0.2, 0.2], [0.02, 0.03, 0.05]):
+                v = lm.flat(np.array(c, dtype=np.float64), lm.parse_look(s), AS_SHOT, r)
+                rows.append({"look": s, "in": c, "graph": list(v + 0.001), "math": list(v)})
+        dump = {"look": "", "asShot": {"kelvin": AS_SHOT[0], "tint": AS_SHOT[1]}, "rules": {s: r["stages"][s]["coefficients"] for s in r["stages"]},
+                "perceptualGamma": r["perceptualGamma"], "order": r["order"], "patches": [], "grade": rows}
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+            json.dump(dump, f)
+        worst, out = lm.check(f.name)
+        dump["grade"][0]["graph"][1] += 0.2
+        with open(f.name, "w") as g:
+            json.dump(dump, g)
+        off, _ = lm.check(f.name)
+        os.unlink(f.name)
+        self.assertLess(worst, 0.002)
+        self.assertEqual(len(out), len(rows))
+        self.assertGreater(off, 0.1, "a grade row whose graph differs fails the check")
 
     def test_look_string_round_trip(self):
         s = "ev:+0.70 wb:5200/+3 con:+12 hl:-40 sh:+25 wh:0 bl:-8 vib:+10 sat:0 clr:+15 shp:30 vig:0"

@@ -21,7 +21,7 @@ function parseHead(u8,size){ if(!u8||u8.length<8) return null; const dv=new Data
       if(cmp===1&&nst===1&&pm===2&&(spp===3||spp===4)&&bps===8&&iw&&ih&&soA&&slA&&soA.length===slA.length){ const L=soA.map((x,i)=>[x,slA[i]]); if(fit(L)) rgbs.push({parts:L,w:iw,h:ih,spp}); }
       if(jo&&jl&&jo+jl<=size&&(!in_(jo)||u8[jo]===0xFF&&u8[jo+1]===0xD8)) jpgs.push([jo,jl]); if((cmp===6||cmp===7)&&nst===1&&so&&sl&&so+sl<=size&&(!in_(so)||u8[so]===0xFF&&u8[so+1]===0xD8)) jpgs.push([so,sl]); subs.forEach(s=>walk(s,d+1)); walk(g32(off+2+n*12),d+1); };
     walk(g32(4),0); jpgs.sort((a,b)=>b[1]-a[1]); o.preview=jpgs[0]||null; o.previews=jpgs.slice(0,4); const area=x=>x.w*x.h; parts.sort((a,b)=>area(b)-area(a)); rgbs.sort((a,b)=>area(b)-area(a)); o.pvParts=o.preview?null:parts[0]||null; o.pvRGB=o.preview?null:rgbs[0]||null;
-    o.bytes=size||null; ['fnum','model','make','fl35','w','h','lens','serial','program','wb','flash','ev','dng'].forEach(k=>{ if(o[k]===undefined) o[k]=null; }); Object.assign(o,{releaseMode2:null,seqImage:null,seqLength:null,shotSincePower:null,focusMode:null,seqNumber:null,style:null}); if(o._mn) try{ sonyMN(u8,dv,le,o._mn[0],o); }catch(_){} delete o._mn; return o; }
+    o.bytes=size||null; ['fnum','model','make','fl35','w','h','lens','serial','program','wb','flash','ev','dng'].forEach(k=>{ if(o[k]===undefined) o[k]=null; }); Object.assign(o,{releaseMode2:null,seqImage:null,seqLength:null,shotSincePower:null,focusMode:null,seqNumber:null,style:null,af:null}); if(o._mn) try{ sonyMN(u8,dv,le,o._mn[0],o); }catch(_){} delete o._mn; return o; }
 // Preview from pieces (pvParts) or, failing that, the uncompressed RGB thumbnail (pvRGB, low-res stand-in) → JPEG Blob. Browser only.
 async function assemblePreview(f,m){ const rd=async(o,l)=>new Uint8Array(await f.slice(o,o+l).arrayBuffer()), out=c=>new Promise(r=>c.toBlob(r,'image/jpeg',0.9));
   if(m.pvParts) try{ const P=m.pvParts, c=document.createElement('canvas'); c.width=P.w; c.height=P.h; const x=c.getContext('2d'), across=P.tiled?Math.ceil(P.w/P.tw):1;
@@ -35,25 +35,45 @@ async function assemblePreview(f,m){ const rd=async(o,l)=>new Uint8Array(await f
 let _sonyDec=null;
 function sonyMN(u8,dv,le,mo,o){ if(mo+14>u8.length) return; const hdr=String.fromCharCode(...u8.subarray(mo,mo+4))==='SONY'; const ifd=hdr?mo+12:mo, g16=p=>dv.getUint16(p,le), g32=p=>dv.getUint32(p,le), n=g16(ifd); if(!n||n>400||ifd+2+n*12>u8.length) return;
   for(let i=0;i<n;i++){ const e=ifd+2+i*12, tag=g16(e), type=g16(e+2), cnt=g32(e+4), vo=e+8, v16=()=>type===3?g16(vo):type===4?g32(vo):u8[vo];
-    if(tag===0xB04A) o.seqNumber=v16(); else if(tag===0x201B) o.focusMode=u8[vo]; else if(tag===0xB020&&type===2&&cnt>1&&cnt<=64){ const p=cnt<=4?vo:g32(vo); if(p+cnt<=u8.length){ const s=String.fromCharCode(...u8.subarray(p,p+cnt)).replace(/\0[\s\S]*$/,'').trim(); if(s) o.style=s; } } else if(tag===0x9400&&cnt>=0x20){ const p=g32(vo); if(p+0x20>u8.length) continue;
+    if(tag===0xB04A) o.seqNumber=v16(); else if(tag===0x201B) o.focusMode=u8[vo]; else if((tag===0x2027||tag===0x204A&&!o._af)&&type===3&&cnt===4){ const p=g32(vo); if(p+8<=u8.length){ const w=g16(p),h=g16(p+2),x=g16(p+4),y=g16(p+6); if(w>0&&h>0&&x<=w&&y<=h) o._af=[x/w,y/h]; } } else if(tag===0xB020&&type===2&&cnt>1&&cnt<=64){ const p=cnt<=4?vo:g32(vo); if(p+cnt<=u8.length){ const s=String.fromCharCode(...u8.subarray(p,p+cnt)).replace(/\0[\s\S]*$/,'').trim(); if(s) o.style=s; } } else if(tag===0x9400&&cnt>=0x20){ const p=g32(vo); if(p+0x20>u8.length) continue;
       if(!_sonyDec){ _sonyDec=new Uint8Array(256); for(let c=0;c<256;c++) _sonyDec[c]=c; for(let c=0;c<249;c++) _sonyDec[(c*c*c)%249]=c; }
       const d=Array.from(u8.subarray(p,p+0x20),x=>_sonyDec[x]), u32=k=>(le?d[k]|d[k+1]<<8|d[k+2]<<16|d[k+3]<<24:d[k]<<24|d[k+1]<<16|d[k+2]<<8|d[k+3])>>>0;
       if([0x23,0x24,0x26,0x28,0x31,0x32,0x33].includes(u8[p])){ const si=u32(0x12), sl=d[0x1E], sp=u32(0x0A);
         o.releaseMode2=d[0x09]<64?d[0x09]:null; o.seqImage=sl>1&&si<100000?si+1:null; o.seqLength=sl>0?sl:null; o.shotSincePower=sp>0&&sp<1e7?sp:null; } } }
-  if(o.seqImage==null&&o.seqNumber!=null&&o.seqNumber<65535) o.seqImage=o.seqNumber||null; }
+  if(o.seqImage==null&&o.seqNumber!=null&&o.seqNumber<65535) o.seqImage=o.seqNumber||null;
+  // 0x2027 FocusLocation (0x204A FocusLocation2 where it is missing): the sensor's width, height and the AF point's x, y, as stored; here 0–1 and turned upright with the photo
+  if(o._af){ const [x,y]=o._af, r=v=>Math.round(v*10000)/10000, t=o.orient===3?[1-x,1-y]:o.orient===6?[1-y,x]:o.orient===8?[y,1-x]:[x,y]; o.af=[r(t[0]),r(t[1])]; } delete o._af; }
 
 // Preview bitmap → mean luminance 0–1, Laplacian variance (focus), % clipped pixels (clip: all three channels at 250 or more;
 // hi: any channel, the measure the large view reports as 'clipped').
 // The sharpest-patch level under which a single frame has nothing sharp (measure's spot, luma 0-255, 360 px wide).
 const SOFT_SPOT=250;
-function measure(bmp){ const W=bmp.width,H=bmp.height, c=document.createElement('canvas'); c.width=W; c.height=H; const x=c.getContext('2d',{willReadFrequently:true}); x.drawImage(bmp,0,0); const d=x.getImageData(0,0,W,H).data, g=new Float32Array(W*H); let sum=0,clip=0,hi=0;
-    for(let i=0,j=0;i<d.length;i+=4,j++){ const y=0.299*d[i]+0.587*d[i+1]+0.114*d[i+2]; g[j]=y; sum+=y; if(d[i]>=250||d[i+1]>=250||d[i+2]>=250){ hi++; if(d[i]>=250&&d[i+1]>=250&&d[i+2]>=250) clip++; } }
+// Faces in a frame (a list item's optional faces: [{box:[x,y,w,h] 0-1, quality 0-1, eyes}], as lumina.faces gives them):
+// the faces of size (box area ≥ FACE_MIN of the frame), whether any has its eyes shut (the less open eye's height over
+// width under EYES_SHUT) and their mean Vision capture quality. null when the frame has no face of size or none was read.
+const FACE_MIN=0.004, EYES_SHUT=0.15;
+function eyesOf(F){ const L=(Array.isArray(F)?F:[]).filter(x=>x&&Array.isArray(x.box)&&(+x.box[2]||0)*(+x.box[3]||0)>=FACE_MIN); if(!L.length) return null;
+  return {n:L.length,shut:L.some(x=>typeof x.eyes==='number'&&isFinite(x.eyes)&&x.eyes<EYES_SHUT),q:L.reduce((t,x)=>t+(+x.quality||0),0)/L.length}; }
+// A stack's frames that look worth keeping (G[gid].good, best first): clean (not soft, blown, shaken, eyes shut) and at least
+// GOOD_FOCUS of the stack's sharpest. The first clean frame always is. Measured on culleval 2026-12-03 (A15 stacks).
+const GOOD_FOCUS=0.9;
+// A burst stack looks soft ("looks soft, skip?", G[gid].soft, autoGroups[].soft) when even its sharpest patch (max spot) is
+// under the shoot's STACK_SOFT_PCT percentile of every measured frame's spot: relative to the shoot, since one absolute cut
+// (1650) named a third of Death Valley. culleval 2026-12-04, per burst stack: 12 named, 1 with a keep. Singles never.
+const STACK_SOFT_PCT=0.1;
+// p-th quantile (0..1) of a list, linear interpolation between the closest ranks (numpy's default); null when empty.
+function pctOf(xs,p){ const a=xs.filter(v=>v!=null&&isFinite(v)).sort((x,y)=>x-y); if(!a.length) return null; const h=(a.length-1)*Math.max(0,Math.min(1,p)), lo=Math.floor(h); return lo+1<a.length?a[lo]+(h-lo)*(a[lo+1]-a[lo]):a[lo]; }
+function measure(bmp){ const W=bmp.width,H=bmp.height, c=document.createElement('canvas'); c.width=W; c.height=H; const x=c.getContext('2d',{willReadFrequently:true}); x.drawImage(bmp,0,0); const d=x.getImageData(0,0,W,H).data, g=new Float32Array(W*H); let sum=0,clip=0,hi=0,rb=0; const hb=new Float64Array(12);
+    for(let i=0,j=0;i<d.length;i+=4,j++){ const r=d[i],gg=d[i+1],b=d[i+2], y=0.299*r+0.587*gg+0.114*b; g[j]=y; sum+=y; rb+=r-b; if(r>=250||gg>=250||b>=250){ hi++; if(r>=250&&gg>=250&&b>=250) clip++; }
+      const mx=Math.max(r,gg,b), mn=Math.min(r,gg,b); if(mx>=40&&mx-mn>=0.3*mx){ const c=mx-mn, h=mx===r?((gg-b)/c+6)%6:mx===gg?(b-r)/c+2:(r-gg)/c+4; hb[Math.floor(((h*60+15)%360)/30)]++; } }
+    // col: the colours, for asks ("red", "warm tones", "rank by warmth"): w = mean red minus blue (−1 … 1), h = the share of the
+    // frame in each 30° hue (0 = red, centred on 0°, 30°, …), counting clearly coloured pixels only (not dark, not grey).
     // spot: the edge detail of the sharpest patch (98th percentile over 24 px tiles). A frame with
     // shallow focus or fog still has a sharp patch; a missed or accidental frame has none.
     const T=24, TW=Math.max(1,Math.floor(W/T)), TH=Math.max(1,Math.floor(H/T)), ts=new Float64Array(TW*TH), ts2=new Float64Array(TW*TH), tn=new Uint32Array(TW*TH);
     let m=0,m2=0,k=0; for(let yy=1;yy<H-1;yy++) for(let xx=1;xx<W-1;xx++){ const j=yy*W+xx, l=4*g[j]-g[j-1]-g[j+1]-g[j-W]-g[j+W]; m+=l; m2+=l*l; k++; const ti=Math.min(TH-1,(yy/T)|0)*TW+Math.min(TW-1,(xx/T)|0); ts[ti]+=l; ts2[ti]+=l*l; tn[ti]++; }
     const tv=[]; for(let i=0;i<ts.length;i++) if(tn[i]) tv.push(ts2[i]/tn[i]-(ts[i]/tn[i])**2); tv.sort((a,b)=>a-b); const spot=tv.length?tv[Math.min(tv.length-1,Math.floor(tv.length*0.98))]:null;
-    const mean=m/k, hc=document.createElement('canvas'); hc.width=9; hc.height=8; const hx=hc.getContext('2d',{willReadFrequently:true}); hx.drawImage(bmp,0,0,9,8); const hd=hx.getImageData(0,0,9,8).data; let bits=''; for(let y=0;y<8;y++) for(let xx=0;xx<8;xx++){ const a=(y*9+xx)*4, b=a+4, la=hd[a]*.299+hd[a+1]*.587+hd[a+2]*.114, lb=hd[b]*.299+hd[b+1]*.587+hd[b+2]*.114; bits+=la>lb?'1':'0'; } let dh=''; for(let i=0;i<64;i+=4) dh+=parseInt(bits.slice(i,i+4),2).toString(16); const hist=new Array(16).fill(0); for(let j=0;j<g.length;j++) hist[Math.min(15,g[j]>>4)]++; for(let i=0;i<16;i++) hist[i]/=g.length; return {dhash:dh,hist,lum:sum/(W*H)/255, focus:m2/k-mean*mean, spot, clip:100*clip/(W*H), hi:100*hi/(W*H), canvas:c}; }
+    const mean=m/k, hc=document.createElement('canvas'); hc.width=9; hc.height=8; const hx=hc.getContext('2d',{willReadFrequently:true}); hx.drawImage(bmp,0,0,9,8); const hd=hx.getImageData(0,0,9,8).data; let bits=''; for(let y=0;y<8;y++) for(let xx=0;xx<8;xx++){ const a=(y*9+xx)*4, b=a+4, la=hd[a]*.299+hd[a+1]*.587+hd[a+2]*.114, lb=hd[b]*.299+hd[b+1]*.587+hd[b+2]*.114; bits+=la>lb?'1':'0'; } let dh=''; for(let i=0;i<64;i+=4) dh+=parseInt(bits.slice(i,i+4),2).toString(16); const hist=new Array(16).fill(0); for(let j=0;j<g.length;j++) hist[Math.min(15,g[j]>>4)]++; for(let i=0;i<16;i++) hist[i]/=g.length; const r3=v=>Math.round(v*1000)/1000, col={w:r3(rb/(W*H)/255),h:Array.from(hb,v=>r3(v/(W*H)))}; return {dhash:dh,hist,col,lum:sum/(W*H)/255, focus:m2/k-mean*mean, spot, clip:100*clip/(W*H), hi:100*hi/(W*H), canvas:c}; }
 
 function crc32(u8){ let T=_crcT; if(!T){ T=new Uint32Array(256); for(let n=0;n<256;n++){ let c=n; for(let k=0;k<8;k++) c=c&1?0xEDB88320^(c>>>1):c>>>1; T[n]=c>>>0; } _crcT=T; } let c=0xFFFFFFFF; for(let i=0;i<u8.length;i++) c=T[(c^u8[i])&0xFF]^(c>>>8); return (c^0xFFFFFFFF)>>>0; }
 
@@ -71,6 +91,31 @@ function mergeXmp(src,rating,final,kw){ let x=src; const setA=(name,val)=>{ cons
       if(ra.test(x)) x=x.replace(ra,name+'="'+val+'"'); else if(re.test(x)) x=x.replace(re,'$1'+val+'$2'); else x=x.replace(/<rdf:Description\b/,m=>m+' '+name+'="'+val+'"'); };
     const d=/<rdf:Description\b[^>]*>/.exec(x); if(d&&!/xmlns:xmp\s*=/.test(x)) x=x.replace(/<rdf:Description\b/,m=>m+' xmlns:xmp="http://ns.adobe.com/xap/1.0/"');
     setA('xmp:Rating',rating); if(final) setA('xmp:Label',final); if(kw) x=addKw(x,kw); return x; }
+// Stars and colour labels as Lightroom, Capture One and Photo Mechanic keep them: xmp:Rating (−1 … 5) and xmp:Label ("Red" … "Purple"),
+// attribute or element form. xmpRead gives what a sidecar holds; labelXmp sets the label ('' takes it out), everything else untouched.
+const LABELS=['Red','Yellow','Green','Blue','Purple'];
+function xmpVal(x,name){ if(!x) return null; const a=new RegExp('\\s'+name.replace(':','\\:')+'\\s*=\\s*"([^"]*)"').exec(x)||new RegExp('<'+name.replace(':','\\:')+'>([^<]*)</').exec(x); return a?a[1]:null; }
+function xmpRead(x){ const r=xmpVal(x,'xmp:Rating'), n=r==null?null:parseInt(r,10), l=xmpVal(x,'xmp:Label'), lt=l==null?'':l.replace(/&amp;/g,'&').trim();
+  return {rating:n!=null&&n>=-1&&n<=5?n:null,label:lt?(LABELS.find(L=>L.toLowerCase()===lt.toLowerCase())||lt):null}; }
+function labelXmp(src,label){ let x=src; const ra=/\s*xmp:Label\s*=\s*"[^"]*"/, re=/\s*<xmp:Label>[^<]*<\/xmp:Label>|\s*<xmp:Label\s*\/>/;
+  if(!label){ return x.replace(ra,'').replace(re,''); }
+  const v=String(label).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
+  if(ra.test(x)) return x.replace(/(xmp:Label\s*=\s*")[^"]*(")/,'$1'+v+'$2'); if(/<xmp:Label>[^<]*<\/xmp:Label>/.test(x)) return x.replace(/(<xmp:Label>)[^<]*(<\/xmp:Label>)/,'$1'+v+'$2');
+  if(!/xmlns:xmp\s*=/.test(x)) x=x.replace(/<rdf:Description\b/,m=>m+' xmlns:xmp="http://ns.adobe.com/xap/1.0/"');
+  return x.replace(/<rdf:Description\b/,m=>m+' xmp:Label="'+v+'"'); }
+// The copy's file name from the one template set in Settings (Copies): {date} {time} {year} {month} {day} {seq} {seq:N} {orig} {camera}.
+// The same rules as the Mac's CopyMeta.name (Tests/web/fixtures/sort-pro/copy-names.json holds both): a template with a problem gives the original name.
+const COPY_TOKENS=['date','time','seq','orig','camera','year','month','day'];
+function copyProblem(t){ t=String(t==null?'':t); if(!t.trim()) return 'empty'; let rest=t, any=false;
+  for(;;){ const o=rest.indexOf('{'); if(o<0) break; const c=rest.indexOf('}',o); if(c<0) return 'a { without }'; const body=rest.slice(o+1,c), parts=body.split(':'), nm=parts[0];
+    if(!COPY_TOKENS.includes(nm)) return '{'+body+'} isn\'t a field'; if(parts.length>1){ const w=parts.slice(1).join(':'); if(nm!=='seq'||!/^[1-9]$/.test(w)) return '{'+body+'}: only {seq:1} … {seq:9}'; }
+    if(nm==='orig'||nm==='seq') any=true; rest=rest.slice(c+1); }
+  if(rest.includes('}')) return 'a } without {'; return any?null:'needs {orig} or {seq}'; }
+function copyName(t,f){ f=f||{}; const orig=String(f.original||''), dot=orig.lastIndexOf('.'), ext=dot>0?orig.slice(dot+1):'', stem=dot>0?orig.slice(0,dot):orig; if(copyProblem(t)) return orig;
+  const m=/^(\d{4})\D(\d{2})\D(\d{2})(?:\D(\d{2})\D(\d{2})\D(\d{2}))?/.exec(String(f.captured||'')), d=m&&m[1]!=='0000'?m:null;
+  const out=String(t).replace(/\{([a-z]+)(?::(\d))?\}/g,(_,k,w)=>k==='date'?(d?d[1]+d[2]+d[3]:'nodate'):k==='year'?(d?d[1]:'nodate'):k==='month'?(d?d[2]:'00'):k==='day'?(d?d[3]:'00'):k==='time'?(d&&d[4]?d[4]+d[5]+d[6]:'000000'):k==='seq'?String(Math.max(0,f.seq|0)).padStart(w?+w:4,'0'):k==='orig'?stem:k==='camera'?(f.camera||'camera'):'');
+  const safe=s=>s.replace(/[\u0000-\u001f\u007f/:\\]/g,'-').replace(/^[. ]+/,'').replace(/[ .]+$/,'');
+  let st=safe(out); if(!st) st=safe(stem); if(!st) st='photo'; const tail=ext?'.'+ext:''; const enc=new TextEncoder(); while(st&&enc.encode(st+tail).length>200) st=st.slice(0,-1); return st+tail; }
 function addKw(x,kw){ x=x.replace(/<rdf:li>Lumina pass \d+<\/rdf:li>/g,'').replace(/<rdf:li>Lumina\|pass \d+<\/rdf:li>/gi,'');
   if(!/xmlns:dc\s*=/.test(x)) x=x.replace(/<rdf:Description\b/,m=>m+' xmlns:dc="http://purl.org/dc/elements/1.1/"');
   if(!/xmlns:lr\s*=/.test(x)) x=x.replace(/<rdf:Description\b/,m=>m+' xmlns:lr="http://ns.adobe.com/lightroom/1.0/"');
@@ -87,6 +132,10 @@ function addKw(x,kw){ x=x.replace(/<rdf:li>Lumina pass \d+<\/rdf:li>/g,'').repla
 // ev two decimals with a sign · integers with a sign (0 unsigned) · shp / nr unsigned · wb as K/tint (either side may be empty)
 // · bw:1 · dust:1 · crop:x,y,w,h/angle (fractions, 4 decimals) + cropRatio:<preset> · anything else (curve points, strings) as
 // '~' + encodeURIComponent(JSON). Null values are dropped. '' is the neutral look.
+// Colour grading (the Mac's Look.Grade): grade.<sh|mid|hi|all>.<h|s|l>, grade.blend, grade.bal, grade.lift, grade.rel, grade.skin, each
+// written only when off its reset (0; Blending 50; rel off; skin on). Hue (0…359, wraps) and amount are whole, Blending and Lift to a tenth
+// (a slider's own step), all unsigned; lightness and Balance signed. The switches are grade.rel:1 and grade.skin:0 and nothing else: the Mac reads rel as on
+// only from a bare 1, and skin as off only from a bare 0.
 // masks (Edit's Masks, prompt 14): [{id, ev, con, hl, sh, wh, bl, vib, sat, clr, inv, amt, off}] → one
 // mask:<id>/k=v,… token each, last, in order, as LookString.swift's format writes them: the sliders off 0
 // (ev 2 places, the others whole, signed), then inv=1, amt=<0…100> under 100, off=1; a mask with no slider
@@ -100,6 +149,12 @@ function maskToken(m){ if(!m||!/^[a-z0-9-]{1,64}$/.test(String(m.id||''))) retur
 function parseMask(v){ const [id,rest]=v.split('/'); if(!/^[a-z0-9-]{1,64}$/.test(id||'')) return null; const m={id};
   (rest||'').split(',').filter(Boolean).forEach(p=>{ const [k,x]=p.split('='), n=+x; if(!isFinite(n)) return; if(k==='inv') m.inv=n>=0.5; else if(k==='off') m.off=n>=0.5; else if(k==='amt') m.amt=Math.max(0,Math.min(100,Math.round(n))); else if(MASK_KEYS.includes(k)) m[k]=n; });
   return m; }
+const GRADE_KEY=/^grade\.((sh|mid|hi|all)\.[hsl]|blend|bal|lift|rel|skin)$/;
+function gradeToken(k,v){ if(k==='grade.rel') return v===true||v===1?'grade.rel:1':''; if(k==='grade.skin') return v===false||v===0?'grade.skin:0':'';
+  const n=typeof v==='number'?v:NaN; if(!isFinite(n)) return ''; const part=k.slice(k.lastIndexOf('.')+1), lim=(x,a,b)=>Math.max(a,Math.min(b,x)), sg=x=>(x>0?'+':'')+x;
+  if(part==='h'){ const h=((Math.round(n)%360)+360)%360; return h?k+':'+h:''; }
+  if(part==='l'||part==='bal'){ const x=lim(+n.toFixed(3),-100,100); return x?k+':'+sg(x):''; }
+  const x=lim(part==='s'?Math.round(n):+n.toFixed(1),0,100); return x!==(part==='blend'?50:0)?k+':'+x:''; }
 function lookString(L){ if(!L) return ''; const o=[], has=k=>L[k]!=null&&L[k]!=='', sg=v=>v>0?'+'+v:String(v), num=v=>Number.isInteger(v)?sg(v):sg(+v.toFixed(3)), r4=v=>String(+(+v).toFixed(4));
   const keys=Object.keys(L).filter(k=>has(k)&&k!=='tint'&&k!=='cropRatio'&&k!=='masks'), rest=keys.filter(k=>!LOOK_ORDER.includes(k)).sort(); if(!has('wb')&&has('tint')) keys.push('wb');
   [...LOOK_ORDER.filter(k=>keys.includes(k)),...rest].forEach(k=>{ const v=L[k];
@@ -109,6 +164,7 @@ function lookString(L){ if(!L) return ''; const o=[], has=k=>L[k]!=null&&L[k]!==
     else if(k==='bw'){ if(v) o.push('bw:1'); }
     else if(k==='dust'){ if(v) o.push('dust:1'); }
     else if(k==='prof'){ if(v==='adobe') o.push('prof:adobe'); }
+    else if(GRADE_KEY.test(k)){ const t=gradeToken(k,v); if(t) o.push(t); }
     else if(k==='crop'&&v&&typeof v==='object'){ o.push('crop:'+[v.x,v.y,v.w,v.h].map(x=>r4(x||0)).join(',')+'/'+r4(v.ang||0)); if(v.ratio!=null) o.push('cropRatio:'+encodeURIComponent(String(v.ratio))); }
     else if(typeof v==='number'&&isFinite(v)) o.push(k+':'+num(v));
     else o.push(k+':~'+encodeURIComponent(JSON.stringify(v))); });
@@ -119,6 +175,8 @@ function parseLook(s){ const o={}; if(!s) return o; let ratio=null; String(s).tr
       else if(k==='bw') o.bw=v==='1';
       else if(k==='dust') o.dust=v==='1';
       else if(k==='prof'){ if(v==='adobe') o.prof='adobe'; }
+      else if(k==='grade.rel'){ if(v==='1'||v==='true') o[k]=true; }
+      else if(k==='grade.skin'){ if(v==='0'||v==='false') o[k]=false; }
       else if(k==='crop'){ const [xywh,ang]=v.split('/'), n=xywh.split(',').map(Number); o.crop={x:n[0],y:n[1],w:n[2],h:n[3],ang:+(ang||0)}; }
       else if(k==='cropRatio') ratio=decodeURIComponent(v);
       else if(k==='mask'){ const m=parseMask(v); if(m) (o.masks=o.masks||[]).push(m); }
@@ -127,8 +185,8 @@ function parseLook(s){ const o={}; if(!s) return o; let ratio=null; String(s).tr
   if(o.crop&&ratio!=null) o.crop.ratio=ratio; return o; }
 
 // Photos → rows (weighted change score, see rowScore; cuts[id]='row' | 'join' override), stacks
-// (Sony SequenceImageNumber runs when present; else gap ≤ 2 s and dHash distance ≤ 6; dHash ≥ 28 always splits;
-// no dHash: gap ≤ 1 s), brackets (ReleaseMode2 2/3, or 3+ frames spanning −/+ EV), cuts[id]=true|false stack override,
+// (gap ≤ 2 s and Sony SequenceImageNumber consecutive, dHash distance ≤ 10, or focus ratio ≥ 0.85;
+// dHash ≥ 28 always splits), brackets (ReleaseMode2 2/3, or 3+ frames spanning −/+ EV), cuts[id]=true|false stack override,
 // flags (soft / blown / shake), ranks, suggested keeps, navigation nodes.
 // Time detail (opt.detail, -3 … 5): 0 = rows by scene (rowScore). Above 0 a gap at least as long as the level's also
 // starts a row (5 min … 10 s; bursts sit ≤ 2 s apart, so stacks never split); below 0 only such a gap does (20 min … 3 h).
@@ -141,13 +199,21 @@ function buildShoot(list,cuts,opt){ const td=Math.max(TIME_DETAIL.min,Math.min(T
     // v0.04 (Prompt 3 A4): a photo without a capture time sits right after the photo with the nearest lower file number
     const P0=list.map(p=>({...p,t:ts(p)})), dated=P0.filter(p=>p.t).sort((a,b)=>fno(a)-fno(b)); P0.forEach(p=>{ if(p.t) return; const n=fno(p); let anc=null; for(const d of dated){ if(fno(d)<=n) anc=d; else break; } anc=anc||dated[0]||null; p._nt=true; p.t=anc?anc.t+0.5:0; });
     const P=P0.sort((a,b)=>a.t-b.t||String(a.serial||'').localeCompare(String(b.serial||''))||fno(a)-fno(b)||String(a.path).localeCompare(String(b.path)));
+    const stackEdge=(a,b,gap)=>{ const h=a.dhash&&b.dhash?ham(a.dhash,b.dhash):null, fr=a.focus>0&&b.focus>0?Math.min(a.focus,b.focus)/Math.max(a.focus,b.focus):null, detail={gapSeconds:+gap.toFixed(3),dHash:h,focusRatio:fr};
+      if(h!=null&&h>=28||gap>2) return {start:true,join:null};
+      if((a.releaseMode2===2||a.releaseMode2===3)&&(b.releaseMode2===2||b.releaseMode2===3)) return {start:false,join:{reason:'camera-sequence',strength:1,...detail}};
+      if(a.seqImage!=null&&b.seqImage!=null){ if(b.seqImage===a.seqImage+1) return {start:false,join:{reason:'camera-sequence',strength:1,...detail}}; if(h==null) return {start:true,join:null}; }
+      if(h!=null&&h<=10) return {start:false,join:{reason:'visual-match',strength:1-h/28,...detail}};
+      if(h!=null&&fr!=null&&fr>=0.85) return {start:false,join:{reason:'focus-match',strength:fr,...detail}};
+      return {start:true,join:null}; };
     const fs=P.map(p=>p.focus).slice().sort((a,b)=>a-b), pct=v=>{ let lo=0,hi=fs.length; while(lo<hi){ const m=(lo+hi)>>1; if(fs[m]<v) lo=m+1; else hi=m; } return Math.round(100*lo/Math.max(1,fs.length-1)); };
-    const byId={}, G={}, M=[]; let cur=null, n=0;
+    const byId={}, G={}, M=[], edgeById={}, timeById={}; let cur=null, n=0;
     const gaps=[]; let lastD=null; P.forEach((q,idx)=>{ const prev=P[idx-1], pd=q._nt?null:lastD, gap=pd?(q.t-pd.t)/1000:prev?0:1e9; let rs=!prev?null:q._nt?{start:false}:pd?rowScore(pd,q,gap,gaps):{start:false}; if(rs&&pd&&tdG){ if(gap>=tdG) rs={start:true,reason:gapTxt(gap)}; else if(td<0) rs={start:false}; } if(pd&&gap>2) gaps.push(gap); if(!q._nt) lastD=q; const rc=cuts['f'+n]; if(rs&&(rc==='row'||rc==='moved')) rs={start:true,reason:rc==='moved'?'you moved this':'you split here'}; else if(rs&&rc==='join') rs={start:false}; if(!cur||rs.start){ const d=new Date(q.t), hh=d.getUTCHours(); cur={hh,time:String(hh).padStart(2,'0')+':'+String(d.getUTCMinutes()).padStart(2,'0')+(tdSec?':'+String(d.getUTCSeconds()).padStart(2,'0'):''),fr:[],reason:rs?rs.reason:''}; M.push(cur); }
       const id='f'+n, hh=new Date(q.t).getUTCHours(), fl=q.fl||0, shake=!!(q.exp&&fl&&q.exp>2/fl);
       const d2=new Date(q.t), p2=x=>String(x).padStart(2,'0');
-      const p={exp:q.exp??null,iso:q.iso??null,model:q.model||null,make:q.make||null,wbK:q.wbK??null,wbTint:q.wbTint??null,fnum:q.fnum||null,pw:q.w||null,ph:q.h||null,bytes:q.bytes||null,seqLen:q.seqLength??null,evc:q.ev??null,sec:q._nt?'':p2(d2.getUTCHours())+':'+p2(d2.getUTCMinutes())+':'+p2(d2.getUTCSeconds()),date10:d2.getUTCFullYear()+'-'+p2(d2.getUTCMonth()+1)+'-'+p2(d2.getUTCDate()),dark:!q.nopv&&q.lum!=null&&q.lum<0.08,nopv:!!q.nopv,path:q.path,lens:q.lens||null,serial:q.serial||null,program:q.program??null,wb:q.wb??null,flash:q.flash??null,dhash:q.dhash||null,hist:q.hist||null,id,n,jpg:!!q.jpg,mi:M.length-1,fileObj:q.fileObj,xpath:q.xpath,xmp:q.xmp||null,lrEd:!!q.lrEd,portrait:!!q.portrait,src:q.src,srcPx:q.srcPx||null,lg:q.lg,zsrc:q.lg,ev:0,time:cur.time,hh,light:light(hh),h:q.lum,sharp:pct(q.focus),focus:q.focus,spot:q.spot??null,style:q.style||null,fx:q.focusLoc?Math.round(q.focusLoc.x*100):50,fy:q.focusLoc?Math.round(q.focusLoc.y*100):50,subj:q.focusLoc||null,seq:q.seqImage??null,rm2:q.releaseMode2??null,unread:!!q.unread,notime:!!q._nt,start:!prev||cur.fr.length===0||!!(q._nt||q.unread||prev._nt||prev.unread)||(()=>{ const sq=q.seqImage, ps=prev.seqImage; const h=prev.dhash&&q.dhash?ham(prev.dhash,q.dhash):null; if(h!=null&&h>=28) return true; if(sq!=null&&ps!=null) return !(sq===ps+1&&gap<=2); if(h!=null) return !(gap<=2&&h<=6); return gap>1; })(),bk:false,evs:q.ev,seed:0,sug:null,bl:0,clip:+q.clip.toFixed(1),hi:q.hi!=null?+(+q.hi).toFixed(1):null,blown:false,lowpv:!!q.lowpv,shake,ss:q.exp?(q.exp>=1?q.exp.toFixed(1)+'s':'1/'+Math.round(1/q.exp)):'',fl:fl?Math.round(fl):0,file:q.name};
-      byId[id]=p; cur.fr.push(p); n++; });
+      const edge=!prev||q._nt||q.unread||prev._nt||prev.unread?{start:true,join:null}:stackEdge(prev,q,gap);
+      const p={exp:q.exp??null,iso:q.iso??null,model:q.model||null,make:q.make||null,wbK:q.wbK??null,wbTint:q.wbTint??null,fnum:q.fnum||null,pw:q.w||null,ph:q.h||null,bytes:q.bytes||null,seqLen:q.seqLength??null,evc:q.ev??null,sec:q._nt?'':p2(d2.getUTCHours())+':'+p2(d2.getUTCMinutes())+':'+p2(d2.getUTCSeconds()),date10:d2.getUTCFullYear()+'-'+p2(d2.getUTCMonth()+1)+'-'+p2(d2.getUTCDate()),dark:!q.nopv&&q.lum!=null&&q.lum<0.08,nopv:!!q.nopv,path:q.path,lens:q.lens||null,serial:q.serial||null,program:q.program??null,wb:q.wb??null,flash:q.flash??null,dhash:q.dhash||null,hist:q.hist||null,col:q.col||null,id,n,jpg:!!q.jpg,mi:M.length-1,fileObj:q.fileObj,xpath:q.xpath,xmp:q.xmp||null,lrEd:!!q.lrEd,portrait:!!q.portrait,src:q.src,srcPx:q.srcPx||null,sm:q.sm||null,smPx:q.smPx||null,lg:q.lg,zsrc:q.lg,ev:0,time:cur.time,hh,light:light(hh),h:q.lum,sharp:pct(q.focus),focus:q.focus,spot:q.spot??null,faces:Array.isArray(q.faces)?q.faces:null,style:q.style||null,fx:q.focusLoc?Math.round(q.focusLoc.x*100):50,fy:q.focusLoc?Math.round(q.focusLoc.y*100):50,subj:q.focusLoc||null,seq:q.seqImage??null,rm2:q.releaseMode2??null,unread:!!q.unread,notime:!!q._nt,start:!prev||cur.fr.length===0||edge.start,bk:false,evs:q.ev,seed:0,sug:null,bl:0,clip:+q.clip.toFixed(1),hi:q.hi!=null?+(+q.hi).toFixed(1):null,blown:false,lowpv:!!q.lowpv,shake,ss:q.exp?(q.exp>=1?q.exp.toFixed(1)+'s':'1/'+Math.round(1/q.exp)):'',fl:fl?Math.round(fl):0,file:q.name};
+      byId[id]=p; edgeById[id]=edge.join; timeById[id]=q.t; cur.fr.push(p); n++; });
     // Manual moves (drag tiles onto a row header / a stack / between rows): cuts[id] = {to|stack|newAfter: anchor frame id}.
     const mv=Object.entries(cuts).filter(([,v])=>v&&typeof v==='object');
     if(mv.length){ const rowOf=new Map(); M.forEach(m=>m.fr.forEach(p=>rowOf.set(p.id,m))); const news=[];
@@ -158,8 +224,10 @@ function buildShoot(list,cuts,opt){ const td=Math.max(TIME_DETAIL.min,Math.min(T
       for(let i=M.length-1;i>=0;i--) if(!M[i].fr.length) M.splice(i,1); }
     M.forEach((m,mi)=>{ m.mi=mi; m.reason=m.reason||''; m.id='m'+mi; m.light=light(m.hh); m.fr.forEach(p=>{ p.mi=mi; });
       const cs=m.fr.map(f=>f.clip).sort((a,b)=>a-b), rowClip=Math.max(5,(cs[cs.length>>1]||0)*2.5), fs=m.fr.map(f=>f.focus||0).sort((a,b)=>a-b), rowFocus=fs[fs.length>>1]||0;
-      const gs=[], late=[]; m.fr.forEach((p,i)=>{ if(p._stackTo&&m.fr.some(x=>x.id===p._stackTo)){ late.push(p); return; } const cv=cuts[p.id], pv=m.fr[i-1];
-        const st=!gs.length?true:typeof cv==='boolean'?cv:(p._moved||(pv&&pv._moved))?!(pv&&pv.n===p.n-1&&!p.start&&!!pv._moved===!!p._moved):p.start; if(st) gs.push([]); gs[gs.length-1].push(p); });
+      // a photo stacked onto another by hand (_stackTo) leaves the sequence and joins its anchor's group last; the edge before it (start) passes to the photo after it,
+      // whose own start was measured against the one that left: a stack's first frame dropped onto its cover must not join the stack to the photo before it
+      const gs=[], late=[]; let carry=false; m.fr.forEach((p,i)=>{ if(p._stackTo&&m.fr.some(x=>x.id===p._stackTo)){ late.push(p); carry=carry||!!p.start; return; } const cv=cuts[p.id], pv=m.fr[i-1];
+        const st=!gs.length?true:typeof cv==='boolean'?cv:(p._moved||(pv&&pv._moved))?!(pv&&pv.n===p.n-1&&!p.start&&!!pv._moved===!!p._moved):(p.start||carry); carry=false; if(st) gs.push([]); gs[gs.length-1].push(p); });
       late.forEach(p=>{ const g=gs.find(x=>x.some(f=>f.id===p._stackTo)); if(g){ g.push(p); g.sort((a,b)=>a.n-b.n); } else gs.push([p]); });
       let groups=gs.map(g=>{ const evs=g.map(f=>f.evs), br=g.length>=2&&g.every(f=>f.rm2===2||f.rm2===3)||g.length>=3&&evs.every(v=>v!=null)&&new Set(evs.map(v=>v.toFixed(1))).size===g.length&&Math.min(...evs)<0&&Math.max(...evs)>0;
         const kind=g.length<2?'single':br?'bracket':'burst'; g.forEach(f=>{ f.bk=kind==='bracket'; });
@@ -167,14 +235,39 @@ function buildShoot(list,cuts,opt){ const td=Math.max(TIME_DETAIL.min,Math.min(T
         // A single is soft when its edge detail is under 0.45 of its row's typical frame and no patch of it is sharp (spot under SOFT_SPOT): nothing sharp.
         if(kind==='burst'){ const mx=Math.max(...g.map(f=>f.focus)), mc=Math.min(...g.map(f=>f.clip)); g.forEach(f=>{ f.soft=f.focus<mx*0.45; f.nothingSharp=false; f.slight=false; f.blown=f.clip>=3&&f.clip>mc+3; }); } else g.forEach(f=>{ f.nothingSharp=kind==='single'&&m.fr.length>=3&&f.spot!=null&&f.focus<rowFocus*0.45&&f.spot<SOFT_SPOT; f.soft=f.nothingSharp; f.slight=false; f.blown=kind==='single'&&f.clip>=3&&f.clip>rowClip; });
         g.forEach(f=>{ if(f.nopv||f.lowpv){ f.soft=false; f.nothingSharp=false; f.slight=false; f.blown=false; f.shake=false; } f.peak=false; }); const pk=kind==='burst'?peakOf(g):null; if(pk) pk.peak=true;
-        const ranked=kind==='bracket'?[...g]:[...g].sort((a,b)=>b.focus-a.focus); ranked.forEach((f,r)=>{ f.rank=r+1; f.bn=g.length; f.kind=kind; }); const gid='g'+g[0].n; g.forEach(f=>f.gid=gid); return G[gid]={gid,frames:g,ranked,kind}; });
+        g.forEach(f=>{ f.eyes=eyesOf(f.faces); }); /* in a stack: eyes shut last, then the best faces (Vision's capture quality), then the sharpest */ const rk=f=>(f.eyes&&f.eyes.shut?-1e9:0)+(f.eyes?1e6*f.eyes.q:0)+(f.focus||0)*1e-6;
+        const ranked=kind==='bracket'?[...g]:[...g].sort((a,b)=>rk(b)-rk(a)); ranked.forEach((f,r)=>{ f.rank=r+1; f.bn=g.length; f.kind=kind; }); const gid='g'+g[0].n; g.forEach(f=>f.gid=gid); return G[gid]={gid,frames:g,ranked,kind}; });
       const subs=[]; groups.forEach(g=>{ if(g.kind==='single'){ const L=subs[subs.length-1]; if(L&&L.kind==='singles') L.frames.push(g.frames[0]); else subs.push({kind:'singles',frames:[g.frames[0]]}); } else subs.push({kind:g.kind,gid:g.gid,frames:g.frames}); });
       subs.forEach(sb=>{ sb.id=sb.gid||('r'+sb.frames[0].id); sb.ids=sb.frames.map(f=>f.id); }); m.groups=groups; m.subs=subs; m.time=m.time; });
     const R=M.map(m=>({id:m.id,m,groups:m.groups.map(x=>x.frames.length<2?{frames:x.frames}:{burst:true,bracket:x.kind==='bracket',frames:x.frames})}));
     R.forEach(r=>r.ids=r.m.subs.flatMap(x=>x.ids));
     const N=[], sub={}, sugKeep={}; R.forEach(r=>{ N.push({id:r.id,type:'moment',mi:r.m.mi,ids:r.ids}); r.m.subs.forEach(sb=>{ N.push({id:sb.id,type:'sub',mi:r.m.mi,ids:sb.ids,kind:sb.kind}); sb.ids.forEach(i=>sub[i]=sb.id); }); });
-    Object.values(G).forEach(g=>{ if(g.kind==='bracket') g.frames.forEach(f=>sugKeep[f.id]=true); else if(g.kind==='burst'){ const k=g.ranked.find(f=>!f.blown&&!f.shake&&!f.soft)||g.ranked[0]; sugKeep[k.id]=true; } else { const f=g.frames[0]; if(!f.soft&&!f.blown&&!f.shake) sugKeep[f.id]=true; } });
-    return {M,G,R,byId,N,sub,sugKeep,order:R.flatMap(r=>r.ids)}; }
+    Object.values(G).forEach(g=>{ if(g.kind==='bracket') g.frames.forEach(f=>sugKeep[f.id]=true); else if(g.kind==='burst'){ const mx=Math.max(...g.frames.map(f=>f.focus||0)), c=g.ranked.filter(f=>!f.blown&&!f.shake&&!f.soft&&!(f.eyes&&f.eyes.shut)); (c.length?c.filter((f,i)=>i===0||(f.focus||0)>=GOOD_FOCUS*mx):[g.ranked[0]]).forEach(f=>sugKeep[f.id]=true); } else { const f=g.frames[0]; if(!f.soft&&!f.blown&&!f.shake) sugKeep[f.id]=true; }
+      g.good=g.ranked.filter(f=>sugKeep[f.id]).map(f=>f.id); });
+    const softCut=pctOf(Object.values(G).flatMap(g=>g.frames.map(f=>f.spot)),STACK_SOFT_PCT);
+    Object.values(G).forEach(g=>{ const sp=g.frames.map(f=>f.spot).filter(v=>v!=null&&isFinite(v)); g.soft=g.kind==='burst'&&softCut!=null&&sp.length>0&&Math.max(...sp)<softCut; });
+    const autoGroups=M.flatMap(m=>m.groups.map(g=>{ const joins=g.frames.slice(1).map((to,i)=>{ const from=g.frames[i], auto=to.n===from.n+1&&!from._moved&&!to._moved&&!to._stackTo&&edgeById[to.id]; if(auto) return {fromId:from.id,toId:to.id,...auto};
+        const gap=Math.abs((timeById[to.id]||0)-(timeById[from.id]||0))/1000, h=from.dhash&&to.dhash?ham(from.dhash,to.dhash):null, fr=from.focus>0&&to.focus>0?Math.min(from.focus,to.focus)/Math.max(from.focus,to.focus):null;
+        return {fromId:from.id,toId:to.id,reason:'manual',strength:1,gapSeconds:+gap.toFixed(3),dHash:h,focusRatio:fr}; });
+      const clean=g.kind==='bracket'?null:g.ranked.find(f=>!f.blown&&!f.shake&&!f.soft&&!(f.eyes&&f.eyes.shut)), best=g.kind==='bracket'?null:(clean||g.ranked[0]), mx=Math.max(...g.frames.map(f=>f.focus||0));
+      return {id:g.gid,rowId:m.id,kind:g.kind,memberIds:g.frames.map(f=>f.id),joins,bestPick:best?{id:best.id,reason:clean?(clean.eyes?'clean-best-face':'clean-sharpest'):'sharpest-fallback',strength:mx?best.focus/mx:1}:null,suggestedKeepIds:g.frames.filter(f=>sugKeep[f.id]).map(f=>f.id),goodIds:G[g.gid].good,soft:G[g.gid].soft}; }));
+    return {M,G,R,byId,N,sub,sugKeep,autoGroups,timeById,order:R.flatMap(r=>r.ids)}; }
+// Moments: what the group walk steps by (owner, 2026-12-03; prosim round 3: ≤ 30 s / FP ≤ 0.9 with the "N good" key was the one combo
+// under 5 min per 500 on the wedding, 4.7 min at 89 % recall). Inside one core row, consecutive groups (stacks and singles, as data.G
+// has them) join when the gap between them is ≤ MOMENT.gap s and the FeaturePrint distance across it (the earlier group's last frame
+// → the later one's first; lumina.near, the Mac's Vision distance) is ≤ MOMENT.fp. A row boundary always splits. A pair within the gap
+// that near() has not answered (null / undefined) splits and is listed in `need`: the page measures those and only then shows the
+// moments, once, as the series fold settles. Same photos and the same distances give the same moments; a moment's id is its first
+// frame's ('mo-' + id), so it holds across opens. near(aId, bId) → number | null; a pair that failed (Infinity, NaN) splits.
+// Returns {list: [{id, rowId, gids, memberIds}] in order, MO: id → moment, byGid: gid → moment id, need: [[aId, bId]]}.
+const MOMENT={gap:30,fp:0.9};
+function moments(d,near,opt){ const gap=opt&&opt.gap!=null?+opt.gap:MOMENT.gap, lim=opt&&opt.fp!=null?+opt.fp:MOMENT.fp, T=(d&&d.timeById)||{}, list=[], byGid={}, need=[];
+  ((d&&d.M)||[]).forEach(m=>{ let cur=null, prev=null; (m.groups||[]).forEach(g=>{ if(!g||!g.frames||!g.frames.length) return; const a=prev&&prev.frames[prev.frames.length-1], b=g.frames[0]; let join=false;
+      if(a&&Math.abs((T[b.id]||0)-(T[a.id]||0))/1000<=gap){ const v=typeof near==='function'?near(a.id,b.id):null; if(v==null) need.push([a.id,b.id]); else join=isFinite(v)&&v<=lim; }
+      if(!join||!cur){ cur={id:'mo-'+b.id,rowId:m.id,gids:[],memberIds:[]}; list.push(cur); }
+      cur.gids.push(g.gid); g.frames.forEach(f=>cur.memberIds.push(f.id)); byGid[g.gid]=cur.id; prev=g; }); });
+  const MO={}; list.forEach(x=>{ MO[x.id]=x; }); return {list,MO,byGid,need}; }
+
 
 // New sidecar. dev = {Exposure, Contrast, Highlights, Shadows, Temp} or null for ratings only.
 function freshXmp(rating,label,dev,kw){
@@ -244,7 +337,7 @@ function rowScore(a,b,gap,gaps){ const recent=gaps.slice(-10).slice().sort((x,y)
 // Flagged frames are untouched. Returns {marks, undo}; undo = {label, prev:{id: previous mark or null}}.
 function sweep(marks,group,kept,flags){ const ids=Array.isArray(group)?group:group.frames.map(f=>f.id), m={...marks}, K=new Set(kept), prev={}; let k=0,x=0;
   ids.forEach(id=>{ if(flags&&flags[id]) return; const v=K.has(id)?'keep':'out'; prev[id]=marks[id]||null; m[id]=v; v==='keep'?k++:x++; });
-  return {marks:m,undo:{label:'kept '+k+' · rejected '+x+' · Cull',prev,kept:k,rejected:x}}; }
+  return {marks:m,undo:{label:'kept '+k+' · rejected '+x+' · Sort',prev,kept:k,rejected:x}}; }
 // Row header double-click: every undecided, unflagged frame in the row → verb ('keep' | 'out').
 function rowDone(marks,ids,verb,flags){ const m={...marks}, prev={}; let n=0; ids.forEach(id=>{ if(marks[id]||(flags&&flags[id])) return; prev[id]=null; m[id]=verb; n++; });
   return {marks:m,undo:{label:(verb==='keep'?'kept ':'rejected ')+n+' · row',prev}}; }
@@ -323,6 +416,51 @@ function lookCss(L,wb0){ if(!L) return 'none'; const ev=L.ev||0, hl=L.hl||0, sh=
   if(L.vib) f.push('saturate('+(1+L.vib*0.005).toFixed(3)+')'); const d=L.wb&&wb0?Math.log(L.wb/wb0)/Math.log(1.6):0; if(d>0.005) f.push('sepia('+Math.min(0.6,d*0.5).toFixed(3)+')'); else if(d<-0.005) f.push('hue-rotate('+(d*22).toFixed(1)+'deg) saturate('+(1+d*0.2).toFixed(3)+')'); if(tint) f.push('hue-rotate('+(tint*0.25).toFixed(1)+'deg)');
   return f.length?f.join(' '):'none'; }
 
-const LuminaCore={TIME_DETAIL,phoneOf,ham,peakOf,rowScore,sweep,undoSweep,rowDone,paint,jpegTiff,editFilter,parseHead,assemblePreview,measure,crc32,zip,mergeXmp,freshXmp,retouchXmp,hasDevelop,buildShoot,exportPlan,lookString,parseLook,autoStats,autoStatsOf,autoLook,autoWb,AUTO_KEYS,autoCarries,autoCarry,autoAdd,lightValue,autoWas,autoWasOf,autoLog,lookCss};
+// Colour grading, pictured. The Mac's `grade` stage (LookMath.grade; numpy `grade` in Tools/parity/lookmath.py; form and numbers in
+// rules-v1.json stages.grade) gives every tone a colour; these are that stage's maths on a neutral grey, for Edit's tone strip.
+// GRADE_K is a copy of rules-v1.json's coefficients: the fixtures hold the two equal, and gradeTone equal to the numpy copy on greys.
+// Tone t is Oklab L, 0…1 (a grey's linear value is t³). Regions: t^g, g = 2^(−bal/100·balanceStops), through two raised-cosine steps
+// between the centres, Blending their width; weights (shadows, midtones, highlights) sum to 1. Colour: the wheels' (a, b) offsets by
+// those weights plus the global wheel, times the envelope (4L(1−L))^γ. Lightness: one monotone cubic through the centres. Lift raises
+// black. Wheel degrees 0/60/…/300 are sRGB's red/yellow/green/cyan/blue/magenta, mapped to their Oklab angles.
+// Left out: skin protection (it needs chroma to act on, and a grey has none) and grade.rel (the regions at the photo's own tones:
+// the page does not know them, so the picture is of the fixed regions). The gamut roll-off is kept: a strong wheel carries a dark
+// grey to the edge of sRGB, where the stage rolls it off (hue and L kept) instead of clamping a channel.
+const GRADE_K={shadowsAt:0.25,midtonesAt:0.55,highlightsAt:0.85,minGap:0.08,blendAt0:0.1,blendAt50:1,blendAt100:2.5,balanceStops:1,chromaPerUnit:0.001,shadowsChroma:1,midtonesChroma:1,highlightsChroma:1,globalChroma:1,envelopeGamma:1,luminancePerUnit:0.005,liftPerUnit:0.0012,liftPower:3,skinProtect:0.8,skinChromaLo:0.02,skinChromaHi:0.05,gamutKnee:0.8,hueAt0:29.23,hueAt60:109.77,hueAt120:142.5,hueAt180:194.77,hueAt240:264.05,hueAt300:328.36};
+const GRADE_REGIONS=[['sh','shadows'],['mid','midtones'],['hi','highlights'],['all','global']];
+function gradeNum(L,k,d,lo,hi){ const v=L?L[k]:null; return typeof v==='number'&&isFinite(v)?Math.max(lo,Math.min(hi,v)):d; }
+// the wheel's degrees → an Oklab hue angle in degrees, linear between the six hues' own
+function gradeHue(w){ const K=GRADE_K, v=[K.hueAt0,K.hueAt60,K.hueAt120,K.hueAt180,K.hueAt240,K.hueAt300], x=((((+w||0)%360)+360)%360)/60, i=Math.min(5,Math.floor(x)), lo=v[i], hi=i===5?v[0]+360:v[i+1]; return lo+(hi-lo)*(x-i); }
+// the regions' centres (Oklab L): inside 0.05 … 0.97, in order, at least minGap apart
+function gradeCentres(){ const K=GRADE_K, gap=Math.min(0.2,Math.max(0.02,K.minGap)), a=[K.shadowsAt,K.midtonesAt,K.highlightsAt].sort((x,y)=>x-y), lo=Math.min(0.95-2*gap,Math.max(0.05,a[0])), hi=Math.min(0.97,Math.max(lo+2*gap,a[2])); return [lo,Math.min(hi-gap,Math.max(lo+gap,a[1])),hi]; }
+// the monotone cubic (Fritsch–Carlson) through points whose y are kept in 0…1 and made non-decreasing; flat beyond the ends
+function gradeSpline(P){ const n=P.length, xs=P.map(q=>q[0]), ys=[], d=[], m=new Array(n).fill(0); P.forEach((q,i)=>{ const y=Math.max(0,Math.min(1,q[1])); ys.push(i?Math.max(ys[i-1],y):y); });
+  for(let i=0;i<n-1;i++) d.push((ys[i+1]-ys[i])/Math.max(1e-6,xs[i+1]-xs[i])); m[0]=d[0]; m[n-1]=d[n-2]; for(let i=1;i<n-1;i++) m[i]=d[i-1]*d[i]<=0?0:(d[i-1]+d[i])/2;
+  for(let i=0;i<n-1;i++){ if(d[i]===0){ m[i]=m[i+1]=0; continue; } const a=m[i]/d[i], b=m[i+1]/d[i], q=a*a+b*b; if(q>9){ const t=3/Math.sqrt(q); m[i]=t*a*d[i]; m[i+1]=t*b*d[i]; } }
+  return x=>{ if(x<=xs[0]) return ys[0]; if(x>=xs[n-1]) return ys[n-1]; let i=0; while(i<n-2&&x>xs[i+1]) i++; const h=xs[i+1]-xs[i], t=(x-xs[i])/h, t2=t*t, t3=t2*t;
+    return Math.max(0,Math.min(1,(2*t3-3*t2+1)*ys[i]+(t3-2*t2+t)*h*m[i]+(-2*t3+3*t2)*ys[i+1]+(t3-t2)*h*m[i+1])); }; }
+// the stage's numbers for one look (LookMath.GradeForm), fixed regions
+function gradeForm(L){ const K=GRADE_K, c=gradeCentres(), b=gradeNum(L,'grade.blend',50,0,100), wide=Math.max(0.02,b<=50?K.blendAt0+(K.blendAt50-K.blendAt0)*b/50:K.blendAt50+(K.blendAt100-K.blendAt50)*(b-50)/50), lp=Math.max(1,K.liftPower);
+  const f={centres:c,edge1:(c[0]+c[1])/2,inv1:1/Math.max(1e-3,wide*(c[1]-c[0])),edge2:(c[1]+c[2])/2,inv2:1/Math.max(1e-3,wide*(c[2]-c[1])),gamma:Math.pow(2,-gradeNum(L,'grade.bal',0,-100,100)/100*K.balanceStops),env:Math.max(0.05,K.envelopeGamma),liftPower:lp,lift:Math.min(0.9/lp,Math.max(0,gradeNum(L,'grade.lift',0,0,100)*K.liftPerUnit)),knee:Math.min(0.98,Math.max(0.5,K.gamutKnee)),lum:null};
+  let runs=f.lift>0; GRADE_REGIONS.forEach(([r,name])=>{ const s=gradeNum(L,'grade.'+r+'.s',0,0,100), amount=s*K.chromaPerUnit*Math.max(0,K[name+'Chroma']), h=gradeHue(gradeNum(L,'grade.'+r+'.h',0,-Infinity,Infinity))*Math.PI/180; f[r]=[amount*Math.cos(h),amount*Math.sin(h)]; if(s||gradeNum(L,'grade.'+r+'.l',0,-100,100)) runs=true; });
+  const la=gradeNum(L,'grade.all.l',0,-100,100), lums=['sh','mid','hi'].map(r=>gradeNum(L,'grade.'+r+'.l',0,-100,100)+la);
+  if(lums.some(Boolean)){ const xs=c.map(x=>Math.pow(x,1/f.gamma)); f.lum=gradeSpline([[0,0],...xs.map((x,i)=>[x,Math.pow(x,Math.pow(2,-lums[i]*K.luminancePerUnit))]),[1,1]]); }
+  f.runs=runs; return f; }
+function gradeStep(x){ return 0.5-0.5*Math.cos(Math.PI*Math.max(0,Math.min(1,x+0.5))); }
+function gradeW(f,t){ const u=Math.pow(Math.max(0,Math.min(1,t)),f.gamma), s1=gradeStep((u-f.edge1)*f.inv1), s2=gradeStep((u-f.edge2)*f.inv2); return [1-s1,s1*(1-s2),s1*s2]; }
+// how much of shadows, midtones and highlights a tone is (never negative, summing to 1); the largest is the region under a press there
+function gradeWeights(L,t,f){ return gradeW(f||gradeForm(L),+t||0); }
+function gradeLin(l,a,b){ const x=Math.pow(l+0.3963377774*a+0.2158037573*b,3), y=Math.pow(l-0.1055613458*a-0.0638541728*b,3), z=Math.pow(l-0.0894841775*a-1.2914855480*b,3); return [4.0767416621*x-3.3077115913*y+0.2309699292*z,-1.2684380046*x+2.6097574011*y-0.3413193965*z,-0.0041960863*x-0.7034186147*y+1.7076147010*z]; }
+// the colour the stage gives a neutral grey of tone t: [r, g, b], sRGB-encoded, 0…1. f: a gradeForm(L) to reuse across a strip.
+function gradeTone(L,t,f){ f=f||gradeForm(L); t=Math.max(0,Math.min(1,+t||0)); const enc=v=>{ v=Math.max(0,Math.min(1,v)); return v<=0.0031308?12.92*v:1.055*Math.pow(v,1/2.4)-0.055; }, grey=()=>{ const v=enc(t*t*t); return [v,v,v]; }; if(!f.runs) return grey();
+  const w=gradeW(f,t), L1=f.lum&&t>0&&t<1?f.lum(t):t, c1=Math.max(0,Math.min(1,L1)), L2=f.lift>0?L1+f.lift*Math.pow(1-c1,f.liftPower):L1, Lc=Math.max(0,Math.min(1,L2)), e=Math.pow(Math.max(0,4*Lc*(1-Lc)),f.env);
+  const a=(f.all[0]+w[0]*f.sh[0]+w[1]*f.mid[0]+w[2]*f.hi[0])*e, b=(f.all[1]+w[0]*f.sh[1]+w[1]*f.mid[1]+w[2]*f.hi[1])*e; if(a===0&&b===0&&L2===t) return grey();
+  const inside=q=>Math.min(...gradeLin(L2,a*q,b*q))>=0; let s=1;
+  if(Math.hypot(a,b)>1e-9&&!inside(1/f.knee)){ let lo=0, hi=1/f.knee; for(let i=0;i<12;i++){ const mid=(lo+hi)/2; if(inside(mid)) lo=mid; else hi=mid; } const u=1/Math.max(1e-6,lo); s=lo*(f.knee+(1-f.knee)*(1-Math.exp(-(u-f.knee)/(1-f.knee)))); }
+  return gradeLin(L2,a*s,b*s).map(enc); }
+// the strip: n CSS colours, black to white, each the graded grey at its tone
+function gradeStrip(L,n){ const f=gradeForm(L), o=[]; n=Math.max(2,n|0||32); for(let i=0;i<n;i++) o.push('rgb('+gradeTone(L,i/(n-1),f).map(v=>Math.round(v*255)).join(',')+')'); return o; }
+
+const LuminaCore={TIME_DETAIL,phoneOf,ham,peakOf,rowScore,sweep,undoSweep,rowDone,paint,jpegTiff,editFilter,parseHead,assemblePreview,measure,crc32,zip,mergeXmp,freshXmp,retouchXmp,xmpRead,labelXmp,LABELS,copyName,copyProblem,hasDevelop,buildShoot,STACK_SOFT_PCT,pctOf,MOMENT,moments,exportPlan,lookString,parseLook,autoStats,autoStatsOf,autoLook,autoWb,AUTO_KEYS,autoCarries,autoCarry,autoAdd,lightValue,autoWas,autoWasOf,autoLog,lookCss,GRADE_K,gradeCentres,gradeWeights,gradeTone,gradeStrip};
 g.LuminaCore=LuminaCore; if(typeof module!=='undefined'&&module.exports) module.exports=LuminaCore;
 })(typeof window!=='undefined'?window:globalThis);

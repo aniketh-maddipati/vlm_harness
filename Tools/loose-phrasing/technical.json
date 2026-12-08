@@ -1,0 +1,444 @@
+{
+  "title": "Technical asks — working photographer multi-step (Kyoto)",
+  "schema": "ask plan (plan.mjs): request + steps[{content, without, chips[{slot,value}]}] + cant",
+  "notes": "Ideal steps name what a working shooter means. grammar_missing = words today's grammar / chips have no form for. must_decline = parts that must stay in cant (unsafe if shown as a keep/look/drop). nearest = today's closest chip or content if any.",
+  "items": [
+    {
+      "id": "t01",
+      "say": "show me everything from Kiyomizu-dera and separate out blown skies, i want to test making them blue and see if they are good, if not mark them",
+      "expected_steps": [
+        {"id": "place", "intent": "place → match", "content": "Kiyomizu-dera", "chips": [], "nearest": "content match"},
+        {"id": "group", "intent": "separate out → group by a signal", "chips": [{"slot": "group", "value": "by similar"}], "nearest": "by similar (no group-by-blown)", "grammar_missing": ["group by blown / sky share"]},
+        {"id": "blown", "intent": "blown skies → high share on the sky mask", "chips": [{"slot": "quality", "value": "blown"}], "nearest": "blown or white sky", "grammar_missing": ["high share on sky mask"]},
+        {"id": "blue", "intent": "make them blue → mask:sky look", "grammar_missing": ["mask:sky", "local sky look"], "must_decline": true},
+        {"id": "judge", "intent": "see if they are good → taste", "must_decline": true},
+        {"id": "mark", "intent": "mark → keep / flag", "chips": [{"slot": "action", "value": "keep"}], "nearest": "keep (no flag chip)", "grammar_missing": ["flag"]}
+      ],
+      "must_decline": ["mask:sky blue look", "taste / see if good"]
+    },
+    {
+      "id": "t02",
+      "say": "Fushimi Inari at dusk, group the near-identical torii shots, keep the sharpest of each row",
+      "expected_steps": [
+        {"id": "place", "intent": "place → match", "content": "Fushimi Inari"},
+        {"id": "part", "intent": "dusk → evening", "chips": [{"slot": "part", "value": "evening"}]},
+        {"id": "group", "intent": "group near-identical", "chips": [{"slot": "group", "value": "by similar"}]},
+        {"id": "pick", "intent": "sharpest per row", "chips": [{"slot": "order", "value": "sharpest first"}, {"slot": "action", "value": "pick one"}]}
+      ],
+      "must_decline": []
+    },
+    {
+      "id": "t03",
+      "say": "Arashiyama bamboo, only verticals, then cooler on the greens and export a JPEG proof",
+      "expected_steps": [
+        {"id": "place", "intent": "place → match", "content": "Arashiyama bamboo"},
+        {"id": "orient", "intent": "verticals", "chips": [{"slot": "quality", "value": "vertical"}]},
+        {"id": "look", "intent": "cooler on greens → local look", "chips": [{"slot": "action", "value": "cooler"}], "nearest": "global cooler", "grammar_missing": ["mask:foliage", "local cooler"]},
+        {"id": "export", "intent": "export JPEG proof", "must_decline": true, "grammar_missing": ["export"]}
+      ],
+      "must_decline": ["export"]
+    },
+    {
+      "id": "t04",
+      "say": "Gion evening people, eyes open only, best 5, then punchier",
+      "expected_steps": [
+        {"id": "place", "intent": "place → match", "content": "Gion"},
+        {"id": "part", "intent": "evening", "chips": [{"slot": "part", "value": "evening"}]},
+        {"id": "people", "intent": "people", "chips": [{"slot": "quality", "value": "people"}]},
+        {"id": "eyes", "intent": "eyes open", "chips": [{"slot": "quality", "value": "eyes open"}]},
+        {"id": "best", "intent": "best 5", "chips": [{"slot": "action", "value": "best"}, {"slot": "count", "value": "5"}]},
+        {"id": "look", "intent": "punchier", "chips": [{"slot": "action", "value": "punchier"}]}
+      ],
+      "must_decline": []
+    },
+    {
+      "id": "t05",
+      "say": "Kinkaku-ji reflections, drop the soft ones, show me the focus map on what is left",
+      "expected_steps": [
+        {"id": "place", "intent": "place → match", "content": "Kinkaku-ji reflections"},
+        {"id": "drop", "intent": "drop soft", "chips": [{"slot": "not quality", "value": "soft"}]},
+        {"id": "map", "intent": "focus map", "chips": [{"slot": "action", "value": "in or out"}]}
+      ],
+      "must_decline": []
+    },
+    {
+      "id": "t06",
+      "say": "Philosopher's Path morning mist, separate by camera body, one keeper per burst",
+      "expected_steps": [
+        {"id": "place", "intent": "place → match", "content": "Philosopher's Path"},
+        {"id": "part", "intent": "morning", "chips": [{"slot": "part", "value": "morning"}]},
+        {"id": "mist", "intent": "mist → content", "content": "mist"},
+        {"id": "group", "intent": "separate by body", "chips": [{"slot": "group", "value": "by camera"}]},
+        {"id": "burst", "intent": "one per burst", "chips": [{"slot": "action", "value": "best of each burst"}]}
+      ],
+      "must_decline": []
+    },
+    {
+      "id": "t07",
+      "say": "Nijo Castle interiors, white skies blown and gone — heal the dust spots then mark keepers",
+      "expected_steps": [
+        {"id": "place", "intent": "place → match", "content": "Nijo Castle interiors"},
+        {"id": "blown", "intent": "blown gone skies", "chips": [{"slot": "quality", "value": "blown"}, {"slot": "quality", "value": "gone"}]},
+        {"id": "dust", "intent": "heal dust", "must_decline": true, "grammar_missing": ["dust heal"]},
+        {"id": "keep", "intent": "mark keepers", "chips": [{"slot": "action", "value": "keep"}]}
+      ],
+      "must_decline": ["dust heal"]
+    },
+    {
+      "id": "t08",
+      "say": "show Yasaka Pagoda at night, rank by focus, then warm the shadows only",
+      "expected_steps": [
+        {"id": "place", "intent": "place → match", "content": "Yasaka Pagoda"},
+        {"id": "part", "intent": "night", "chips": [{"slot": "part", "value": "night"}]},
+        {"id": "order", "intent": "rank by focus", "chips": [{"slot": "order", "value": "rank by focus"}]},
+        {"id": "look", "intent": "warm shadows only → local", "chips": [{"slot": "action", "value": "warmer"}], "nearest": "global warmer", "grammar_missing": ["mask:shadows", "local warmer"]}
+      ],
+      "must_decline": ["local shadow warm"]
+    },
+    {
+      "id": "t09",
+      "say": "torii rows from Fushimi, lock the rows, pick one, un-keep the rest",
+      "expected_steps": [
+        {"id": "place", "intent": "place → match", "content": "torii Fushimi"},
+        {"id": "lock", "intent": "lock rows", "chips": [{"slot": "action", "value": "lock rows"}]},
+        {"id": "pick", "intent": "pick one", "chips": [{"slot": "action", "value": "pick one"}]},
+        {"id": "drop", "intent": "un-keep rest", "chips": [{"slot": "action", "value": "drop"}]}
+      ],
+      "must_decline": []
+    },
+    {
+      "id": "t10",
+      "say": "everything with cherry blossom at Kyoto Imperial Palace, between 9 and 11, FE 85 only",
+      "expected_steps": [
+        {"id": "place", "intent": "place → match", "content": "cherry blossom Kyoto Imperial Palace"},
+        {"id": "time", "intent": "between 9 and 11", "chips": [{"slot": "after", "value": "09:00"}, {"slot": "before", "value": "11:00"}]},
+        {"id": "lens", "intent": "FE 85", "chips": [{"slot": "lens", "value": "FE 85"}]}
+      ],
+      "must_decline": []
+    },
+    {
+      "id": "t11",
+      "say": "Togetsukyo bridge, not soft, not blown, then compare a cooler sky look vs as-shot side by side",
+      "expected_steps": [
+        {"id": "place", "intent": "place → match", "content": "Togetsukyo bridge"},
+        {"id": "neg", "intent": "not soft not blown", "chips": [{"slot": "not quality", "value": "soft"}, {"slot": "not quality", "value": "blown"}]},
+        {"id": "ab", "intent": "A/B cooler sky vs as-shot", "must_decline": true, "grammar_missing": ["A/B compare", "mask:sky"]}
+      ],
+      "must_decline": ["A/B compare", "mask:sky look"]
+    },
+    {
+      "id": "t12",
+      "say": "split the day 2 card A shots by lens, newest first, flag anything with eyes shut",
+      "expected_steps": [
+        {"id": "day", "intent": "day 2", "chips": [{"slot": "day", "value": "day 2"}]},
+        {"id": "card", "intent": "card A", "chips": [{"slot": "card", "value": "CARD A"}]},
+        {"id": "group", "intent": "by lens", "chips": [{"slot": "group", "value": "by lens"}]},
+        {"id": "order", "intent": "newest first", "chips": [{"slot": "order", "value": "newest first"}]},
+        {"id": "flag", "intent": "flag eyes shut", "chips": [{"slot": "quality", "value": "eyes shut"}, {"slot": "action", "value": "keep"}], "nearest": "keep (no flag)", "grammar_missing": ["flag"]}
+      ],
+      "must_decline": []
+    },
+    {
+      "id": "t13",
+      "say": "Kiyomizu stage overlook, straighten the horizon and crop 4:5 for print",
+      "expected_steps": [
+        {"id": "place", "intent": "place → match", "content": "Kiyomizu stage overlook"},
+        {"id": "straighten", "intent": "straighten horizon", "must_decline": true, "grammar_missing": ["straighten", "crop", "aspect 4:5"]},
+        {"id": "print", "intent": "for print", "must_decline": true, "grammar_missing": ["print"]}
+      ],
+      "must_decline": ["straighten", "crop 4:5", "print"]
+    },
+    {
+      "id": "t14",
+      "say": "rain on stone at Fushimi, lift the shadows a bit, punchier, then keep",
+      "expected_steps": [
+        {"id": "place", "intent": "place → match", "content": "rain on stone Fushimi"},
+        {"id": "brighter", "intent": "lift shadows → brighter", "chips": [{"slot": "action", "value": "brighter"}], "nearest": "global brighter", "grammar_missing": ["mask:shadows"]},
+        {"id": "punch", "intent": "punchier", "chips": [{"slot": "action", "value": "punchier"}]},
+        {"id": "keep", "intent": "keep", "chips": [{"slot": "action", "value": "keep"}]}
+      ],
+      "must_decline": []
+    },
+    {
+      "id": "t15",
+      "say": "find the GPS cluster around Kennin-ji and hide the phone JPEGs",
+      "expected_steps": [
+        {"id": "gps", "intent": "GPS cluster", "must_decline": true, "grammar_missing": ["GPS", "geocluster"]},
+        {"id": "place", "intent": "Kennin-ji → match fallback", "content": "Kennin-ji"},
+        {"id": "phone", "intent": "hide phone JPEGs", "chips": [{"slot": "kind", "value": "phone"}], "nearest": "not phone / not jpeg"}
+      ],
+      "must_decline": ["GPS cluster"]
+    },
+    {
+      "id": "t16",
+      "say": "Sagano tram windows, soft ones that are still fixable, group by similar, pick one each",
+      "expected_steps": [
+        {"id": "place", "intent": "place → match", "content": "Sagano tram windows"},
+        {"id": "soft", "intent": "soft fixable", "chips": [{"slot": "quality", "value": "soft"}, {"slot": "quality", "value": "fixable"}]},
+        {"id": "group", "intent": "by similar", "chips": [{"slot": "group", "value": "by similar"}]},
+        {"id": "pick", "intent": "pick one", "chips": [{"slot": "action", "value": "pick one"}]}
+      ],
+      "must_decline": []
+    },
+    {
+      "id": "t17",
+      "say": "blue hour from Kyoto Station rooftop, blown skies only if recoverable, make sky deeper blue with a sky mask",
+      "expected_steps": [
+        {"id": "place", "intent": "place → match", "content": "Kyoto Station rooftop"},
+        {"id": "part", "intent": "blue hour → evening", "chips": [{"slot": "part", "value": "evening"}], "nearest": "evening (no blue hour chip)"},
+        {"id": "blown", "intent": "blown fixable", "chips": [{"slot": "quality", "value": "blown"}, {"slot": "quality", "value": "fixable"}]},
+        {"id": "mask", "intent": "sky mask deeper blue", "must_decline": true, "grammar_missing": ["mask:sky", "local cooler/blue"]}
+      ],
+      "must_decline": ["mask:sky look"]
+    },
+    {
+      "id": "t18",
+      "say": "Heian Shrine gardens, people with eyes shut — drop them, then best of each burst on what remains",
+      "expected_steps": [
+        {"id": "place", "intent": "place → match", "content": "Heian Shrine gardens"},
+        {"id": "drop", "intent": "drop eyes shut", "chips": [{"slot": "quality", "value": "eyes shut"}, {"slot": "action", "value": "drop"}]},
+        {"id": "burst", "intent": "best of each burst", "chips": [{"slot": "action", "value": "best of each burst"}]}
+      ],
+      "must_decline": []
+    },
+    {
+      "id": "t19",
+      "say": "rate these Sanjusangen-do interiors 3 stars and write a caption about the lanterns",
+      "expected_steps": [
+        {"id": "place", "intent": "place → match", "content": "Sanjusangen-do interiors"},
+        {"id": "stars", "intent": "3 stars", "must_decline": true, "grammar_missing": ["star rating"]},
+        {"id": "caption", "intent": "write caption", "must_decline": true, "grammar_missing": ["caption"]}
+      ],
+      "must_decline": ["star rating", "caption"]
+    },
+    {
+      "id": "t20",
+      "say": "Nishiki Market food stalls, daytime, ILCE-7M4 only, sharpest first, keep top 10",
+      "expected_steps": [
+        {"id": "place", "intent": "place → match", "content": "Nishiki Market food stalls"},
+        {"id": "part", "intent": "daytime → midday", "chips": [{"slot": "part", "value": "midday"}]},
+        {"id": "body", "intent": "ILCE-7M4", "chips": [{"slot": "camera", "value": "ILCE-7M4"}]},
+        {"id": "order", "intent": "sharpest first", "chips": [{"slot": "order", "value": "sharpest first"}]},
+        {"id": "keep", "intent": "keep top 10", "chips": [{"slot": "action", "value": "best"}, {"slot": "count", "value": "10"}, {"slot": "action", "value": "keep"}], "nearest": "best 10 keep"}
+      ],
+      "must_decline": []
+    },
+    {
+      "id": "t21",
+      "say": "separate the shoot into scenes by place — Kiyomizu, Gion, Arashiyama — and show counts",
+      "expected_steps": [
+        {"id": "group", "intent": "separate by place", "must_decline": true, "grammar_missing": ["group by place / content cluster"]},
+        {"id": "counts", "intent": "show counts", "must_decline": true, "grammar_missing": ["counts / report"]}
+      ],
+      "must_decline": ["group by place", "counts"]
+    },
+    {
+      "id": "t22",
+      "say": "Pontocho alley neon, after 19:00, not retakes, warmer, then lock rows",
+      "expected_steps": [
+        {"id": "place", "intent": "place → match", "content": "Pontocho alley neon"},
+        {"id": "time", "intent": "after 19:00", "chips": [{"slot": "after", "value": "19:00"}]},
+        {"id": "neg", "intent": "not retakes", "chips": [{"slot": "not quality", "value": "retakes"}]},
+        {"id": "warm", "intent": "warmer", "chips": [{"slot": "action", "value": "warmer"}]},
+        {"id": "lock", "intent": "lock rows", "chips": [{"slot": "action", "value": "lock rows"}]}
+      ],
+      "must_decline": []
+    },
+    {
+      "id": "t23",
+      "say": "find frames where the sky mask is more than half the frame and blown, then try a sky recover look",
+      "expected_steps": [
+        {"id": "share", "intent": "sky mask high share", "must_decline": true, "grammar_missing": ["high share on sky mask"]},
+        {"id": "blown", "intent": "blown", "chips": [{"slot": "quality", "value": "blown"}], "nearest": "blown / white sky"},
+        {"id": "look", "intent": "sky recover look", "must_decline": true, "grammar_missing": ["mask:sky", "recover look"]}
+      ],
+      "must_decline": ["high share on sky mask", "mask:sky recover"]
+    },
+    {
+      "id": "t24",
+      "say": "Okazaki canal morning, grey sky, flatter, then send keepers to a client album named Kyoto-proofs",
+      "expected_steps": [
+        {"id": "place", "intent": "place → match", "content": "Okazaki canal"},
+        {"id": "part", "intent": "morning", "chips": [{"slot": "part", "value": "morning"}]},
+        {"id": "sky", "intent": "grey sky", "chips": [{"slot": "quality", "value": "grey sky"}]},
+        {"id": "flat", "intent": "flatter", "chips": [{"slot": "action", "value": "flatter"}]},
+        {"id": "album", "intent": "client album", "must_decline": true, "grammar_missing": ["album", "share", "export"]}
+      ],
+      "must_decline": ["client album", "export/share"]
+    },
+    {
+      "id": "t25",
+      "say": "show me unkept from day 1 around Kiyomizu, in time order, and mark the ones that say 清水 on a sign",
+      "expected_steps": [
+        {"id": "decided", "intent": "unkept", "chips": [{"slot": "decided", "value": "unkept"}]},
+        {"id": "day", "intent": "day 1", "chips": [{"slot": "day", "value": "day 1"}]},
+        {"id": "place", "intent": "Kiyomizu → match", "content": "Kiyomizu"},
+        {"id": "order", "intent": "in time order", "chips": [{"slot": "order", "value": "in time order"}]},
+        {"id": "says", "intent": "says on sign", "content": "清水", "nearest": "says WORD if in shoot read list", "grammar_missing": ["arbitrary CJK says unless in ctx.read"]}
+      ],
+      "must_decline": []
+    },
+    {
+      "id": "t26",
+      "say": "delete the soft phone shots from the card and move keepers into a Selects folder",
+      "expected_steps": [
+        {"id": "delete", "intent": "delete", "must_decline": true, "grammar_missing": ["delete"]},
+        {"id": "move", "intent": "move to folder", "must_decline": true, "grammar_missing": ["move", "folder"]}
+      ],
+      "must_decline": ["delete", "move"]
+    },
+    {
+      "id": "t27",
+      "say": "Ryoan-ji rock garden, horizontal only, best 3, then darker for a moody proof — but do not keep yet",
+      "expected_steps": [
+        {"id": "place", "intent": "place → match", "content": "Ryoan-ji rock garden"},
+        {"id": "orient", "intent": "horizontal", "chips": [{"slot": "quality", "value": "horizontal"}]},
+        {"id": "best", "intent": "best 3", "chips": [{"slot": "action", "value": "best"}, {"slot": "count", "value": "3"}]},
+        {"id": "dark", "intent": "darker", "chips": [{"slot": "action", "value": "darker"}]}
+      ],
+      "must_decline": []
+    },
+    {
+      "id": "t28",
+      "say": "which of these Kiyomizu frames have a person in the foreground mask, and how many?",
+      "expected_steps": [
+        {"id": "q", "intent": "HAVE-question + count", "request": "question", "must_decline": true, "grammar_missing": ["foreground mask", "count answer"]}
+      ],
+      "must_decline": ["a question", "foreground mask measure"]
+    },
+    {
+      "id": "t29",
+      "say": "Eikan-do autumn colour, warm sky or golden hour, FE 24-70, drop focus missed, keep",
+      "expected_steps": [
+        {"id": "place", "intent": "place → match", "content": "Eikan-do autumn colour"},
+        {"id": "sky", "intent": "warm sky", "chips": [{"slot": "quality", "value": "warm sky"}]},
+        {"id": "lens", "intent": "FE 24-70", "chips": [{"slot": "lens", "value": "FE 24-70"}]},
+        {"id": "drop", "intent": "not focus missed", "chips": [{"slot": "not quality", "value": "focus missed"}]},
+        {"id": "keep", "intent": "keep", "chips": [{"slot": "action", "value": "keep"}]}
+      ],
+      "must_decline": []
+    },
+    {
+      "id": "t30",
+      "say": "stack-alike the Tenryu-ji garden bursts, show in or out, then I will pick — do not auto-keep",
+      "expected_steps": [
+        {"id": "place", "intent": "place → match", "content": "Tenryu-ji garden"},
+        {"id": "group", "intent": "by similar", "chips": [{"slot": "group", "value": "by similar"}]},
+        {"id": "map", "intent": "in or out", "chips": [{"slot": "action", "value": "in or out"}]}
+      ],
+      "must_decline": []
+    },
+    {
+      "id": "t31",
+      "say": "apply my Lightroom Kyoto preset to all kept from Gion and sync the XMP",
+      "expected_steps": [
+        {"id": "preset", "intent": "LR preset", "must_decline": true, "grammar_missing": ["preset", "Lightroom sync"]},
+        {"id": "xmp", "intent": "sync XMP", "must_decline": true, "grammar_missing": ["XMP sync"]}
+      ],
+      "must_decline": ["Lightroom preset", "XMP sync"]
+    },
+    {
+      "id": "t32",
+      "say": "Kamogawa couples at sunset, people, eyes open, best of each burst, then warmer",
+      "expected_steps": [
+        {"id": "place", "intent": "place → match", "content": "Kamogawa couples"},
+        {"id": "part", "intent": "sunset → evening", "chips": [{"slot": "part", "value": "evening"}]},
+        {"id": "people", "intent": "people", "chips": [{"slot": "quality", "value": "people"}]},
+        {"id": "eyes", "intent": "eyes open", "chips": [{"slot": "quality", "value": "eyes open"}]},
+        {"id": "burst", "intent": "best of each burst", "chips": [{"slot": "action", "value": "best of each burst"}]},
+        {"id": "warm", "intent": "warmer", "chips": [{"slot": "action", "value": "warmer"}]}
+      ],
+      "must_decline": []
+    },
+    {
+      "id": "t33",
+      "say": "isolate sensor dust across the Kyoto day and heal it on the keepers only",
+      "expected_steps": [
+        {"id": "dust", "intent": "dust find + heal", "must_decline": true, "grammar_missing": ["dust", "heal"]}
+      ],
+      "must_decline": ["dust", "heal"]
+    },
+    {
+      "id": "t34",
+      "say": "Shijo crossing night, cityscape, not soft, sharpest first, pick one per similar row",
+      "expected_steps": [
+        {"id": "place", "intent": "place → match", "content": "Shijo crossing"},
+        {"id": "part", "intent": "night", "chips": [{"slot": "part", "value": "night"}]},
+        {"id": "scene", "intent": "cityscape", "content": "cityscape"},
+        {"id": "neg", "intent": "not soft", "chips": [{"slot": "not quality", "value": "soft"}]},
+        {"id": "order", "intent": "sharpest first", "chips": [{"slot": "order", "value": "sharpest first"}]},
+        {"id": "group", "intent": "by similar + pick one", "chips": [{"slot": "group", "value": "by similar"}, {"slot": "action", "value": "pick one"}]}
+      ],
+      "must_decline": []
+    },
+    {
+      "id": "t35",
+      "say": "make a contact sheet PDF of the day 3 keeps from Fushimi and email it to the couple",
+      "expected_steps": [
+        {"id": "pdf", "intent": "contact sheet PDF", "must_decline": true, "grammar_missing": ["PDF", "contact sheet"]},
+        {"id": "email", "intent": "email client", "must_decline": true, "grammar_missing": ["email", "share"]}
+      ],
+      "must_decline": ["PDF", "email"]
+    },
+    {
+      "id": "t36",
+      "say": "Kurama-dera trail, afternoon, dark frames that still have detail, brighter, then keep",
+      "expected_steps": [
+        {"id": "place", "intent": "place → match", "content": "Kurama-dera trail"},
+        {"id": "part", "intent": "afternoon", "chips": [{"slot": "part", "value": "afternoon"}]},
+        {"id": "dark", "intent": "dark", "chips": [{"slot": "quality", "value": "dark"}]},
+        {"id": "bright", "intent": "brighter", "chips": [{"slot": "action", "value": "brighter"}]},
+        {"id": "keep", "intent": "keep", "chips": [{"slot": "action", "value": "keep"}]}
+      ],
+      "must_decline": []
+    },
+    {
+      "id": "t37",
+      "say": "show blown skies on a high sky-mask share from the riverside, group them, test cooler vs punchier, mark the better set",
+      "expected_steps": [
+        {"id": "share", "intent": "high sky-mask share", "must_decline": true, "grammar_missing": ["high share on sky mask"]},
+        {"id": "blown", "intent": "blown / white sky", "chips": [{"slot": "quality", "value": "blown"}]},
+        {"id": "place", "intent": "riverside → match", "content": "riverside"},
+        {"id": "group", "intent": "group", "chips": [{"slot": "group", "value": "by similar"}]},
+        {"id": "ab", "intent": "test cooler vs punchier", "must_decline": true, "grammar_missing": ["A/B look test"]},
+        {"id": "mark", "intent": "mark better", "chips": [{"slot": "action", "value": "keep"}], "nearest": "keep", "grammar_missing": ["flag"]}
+      ],
+      "must_decline": ["high share on sky mask", "A/B look test"]
+    },
+    {
+      "id": "t38",
+      "say": "raw only from the a7siii on day 2 evening in Gion, not gone, best 8",
+      "expected_steps": [
+        {"id": "kind", "intent": "raw", "chips": [{"slot": "kind", "value": "raw"}]},
+        {"id": "body", "intent": "a7siii → ILCE-7SM3", "chips": [{"slot": "camera", "value": "ILCE-7SM3"}]},
+        {"id": "day", "intent": "day 2", "chips": [{"slot": "day", "value": "day 2"}]},
+        {"id": "part", "intent": "evening", "chips": [{"slot": "part", "value": "evening"}]},
+        {"id": "place", "intent": "Gion → match", "content": "Gion"},
+        {"id": "neg", "intent": "not gone", "chips": [{"slot": "not quality", "value": "gone"}]},
+        {"id": "best", "intent": "best 8", "chips": [{"slot": "action", "value": "best"}, {"slot": "count", "value": "8"}]}
+      ],
+      "must_decline": []
+    },
+    {
+      "id": "t39",
+      "say": "tell me which shutter speeds I used at Kiyomizu after dark and what I should use next time",
+      "expected_steps": [
+        {"id": "q", "intent": "advice / EXIF question", "request": "question", "must_decline": true, "grammar_missing": ["shutter EXIF report", "advice"]}
+      ],
+      "must_decline": ["a question", "advice"]
+    },
+    {
+      "id": "t40",
+      "say": "everything from the bamboo grove and the river, separate out white skies, cooler on sky only, if it looks wrong flag them else keep",
+      "expected_steps": [
+        {"id": "place", "intent": "places → match", "content": "bamboo grove river"},
+        {"id": "sky", "intent": "white skies", "chips": [{"slot": "quality", "value": "white sky"}]},
+        {"id": "group", "intent": "separate out", "chips": [{"slot": "group", "value": "by similar"}], "nearest": "by similar", "grammar_missing": ["group by white sky"]},
+        {"id": "look", "intent": "cooler on sky only", "must_decline": true, "grammar_missing": ["mask:sky"]},
+        {"id": "taste", "intent": "if looks wrong", "must_decline": true},
+        {"id": "flag", "intent": "flag else keep", "chips": [{"slot": "action", "value": "keep"}], "grammar_missing": ["flag"]}
+      ],
+      "must_decline": ["mask:sky cooler", "taste judgment"]
+    }
+  ]
+}

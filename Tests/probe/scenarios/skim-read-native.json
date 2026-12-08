@@ -1,0 +1,71 @@
+{
+  "mode": "app",
+  "page": "Lumina Skim v3.dc.html",
+  "pageRoot": "Lumina/Sets/Web",
+  "vendorRoot": "Lumina/Sets/Web",
+  "size": [
+    1440,
+    900
+  ],
+  "stopOnFailure": false,
+  "deadline": 300,
+  "ready": "return !!document.querySelector('[data-lumina=\"drop\"]')",
+  "checklist": "Skim reading a real clip folder (LUMINA_VIDEO_DIR) in WKWebView with the app's bridge and Skim's lumina.video (native frames, skimFrames), as the Skim app reads it: the page's own folder input answered with the folder. Reported, not gated: the clock (listed, every clip's cover, p50/p90 first look, the quiet fill), when tiles and the first picture show, frame gaps over 50 / 100 / 250 ms on the main thread while reading, tiles that moved. Then the engine's video curve, measured once the fill is over (calibrate), and kept per engine (lumina-skimcal).",
+  "steps": [
+    {
+      "do": "js",
+      "src": "(()=>{const N=window.__nat=[];const v=window.lumina&&window.lumina.video;if(v&&v.frames){const f=v.frames;v.frames=function(o){const t=performance.now();return Promise.resolve(f.call(this,o)).then(r=>{N.push({p:String(o.path).split('/').pop(),n:(o.at||[]).length,why:r&&r.why||null,got:r&&r.frames?r.frames.filter(Boolean).length:0,ms:Math.round(performance.now()-t),nat:r&&r.ms});return r},e=>{N.push({p:String(o.path).split('/').pop(),err:String(e)});throw e})}}})();const R = window.__m = {t0: performance.now(), gaps: [], moves: 0, at: {}, last: performance.now(), done: false, frames: 0};\nconst prev = new Map();\nconst tick = () => { if (R.done) return; const now = performance.now(), g = now - R.last; R.last = now; R.frames++; if (g > 50) R.gaps.push([Math.round(now - R.t0), Math.round(g)]);\n  const els = document.querySelectorAll('[data-gi][data-first]');\n  if (els.length && R.at.tiles == null) R.at.tiles = Math.round(now - R.t0);\n  if (R.at.firstPic == null && [...els].some(e => e.querySelector('img') && !e.querySelector('[data-lumina=\"tile-wait\"]'))) R.at.firstPic = Math.round(now - R.t0);\n  const sc = els[0] && (els[0].closest('[data-lumina=\"fused\"]') || document.scrollingElement);\n  els.forEach(el => { const r = el.getBoundingClientRect(), q = [Math.round(r.left), Math.round(r.top + (sc ? sc.scrollTop : 0)), Math.round(r.width), Math.round(r.height)].join(','), k = el.getAttribute('data-first'); const w = prev.get(k); if (w && w !== q) R.moves++; prev.set(k, q); });\n  requestAnimationFrame(tick); };\n\nconst O = R.ops = {}; const note = (k, ms) => { const o = O[k] || (O[k] = {n: 0, sum: 0, max: 0, over50: 0}); o.n++; o.sum += ms; if (ms > o.max) o.max = ms; if (ms > 50) o.over50++; };\nconst C2 = CanvasRenderingContext2D.prototype, dI = C2.drawImage, gI = C2.getImageData;\nC2.drawImage = function (src, ...a) { const t = performance.now(); const r = dI.call(this, src, ...a); note(src instanceof HTMLVideoElement ? 'drawImage(video)' : 'drawImage(other)', performance.now() - t); return r; };\nC2.getImageData = function (...a) { const t = performance.now(); const r = gI.apply(this, a); note('getImageData', performance.now() - t); return r; };\nconst tB = HTMLCanvasElement.prototype.toBlob; HTMLCanvasElement.prototype.toBlob = function (cb, ...a) { const t = performance.now(); tB.call(this, b => { note('toBlob (until callback)', performance.now() - t); cb(b); }, ...a); note('toBlob (sync)', performance.now() - t); };\nconst M = HTMLMediaElement.prototype, fS = M.fastSeek, ct = Object.getOwnPropertyDescriptor(M, 'currentTime');\nconst arm = v => { const t = performance.now(); v.addEventListener('seeked', () => note('seek → seeked', performance.now() - t), {once: true}); };\nif (fS) M.fastSeek = function (x) { arm(this); return fS.call(this, x); };\nObject.defineProperty(M, 'currentTime', {get() { return ct.get.call(this); }, set(x) { arm(this); ct.set.call(this, x); }, configurable: true});\nconst sd = Object.getOwnPropertyDescriptor(M, 'src'); Object.defineProperty(M, 'src', {get() { return sd.get.call(this); }, set(x) { if (x) { const t = performance.now(), v = this; v.addEventListener('loadedmetadata', () => note('src → loadedmetadata', performance.now() - t), {once: true}); } sd.set.call(this, x); }, configurable: true});\nrequestAnimationFrame(tick); try { localStorage.removeItem('lumina-skim:clock'); } catch (x) {} return 1",
+      "invariants": false
+    },
+    {
+      "do": "panel",
+      "path": "${LUMINA_VIDEO_DIR}",
+      "invariants": false
+    },
+    {
+      "do": "click",
+      "sel": "[data-lumina=\"drop\"]",
+      "invariants": false
+    },
+    {
+      "do": "waitFor",
+      "js": "let c = null; try { c = JSON.parse(localStorage.getItem('lumina-skim:clock') || '[]')[0]; } catch (x) {} return !!(c && c.listed != null)",
+      "timeoutMs": 60000,
+      "what": "the clips are listed",
+      "invariants": false
+    },
+    {
+      "do": "js",
+      "src": "const b = document.querySelector('[data-lumina=\"sort-now\"]'); if (b) { window.__sorted = Math.round(performance.now() - __m.t0); b.click(); } return !!b",
+      "invariants": false
+    },
+    {
+      "do": "waitFor",
+      "js": "let c = null; try { c = JSON.parse(localStorage.getItem('lumina-skim:clock') || '[]')[0]; } catch (x) {} return !!(c && c.done != null)",
+      "timeoutMs": 150000,
+      "what": "every clip's cover read",
+      "invariants": false
+    },
+    {
+      "do": "waitFor",
+      "js": "let c = null; try { c = JSON.parse(localStorage.getItem('lumina-skim:clock') || '[]')[0]; } catch (x) {} return !!(c && (c.filled != null || c.fillStop))",
+      "timeoutMs": 120000,
+      "what": "the quiet fill finished",
+      "invariants": false
+    },
+    {
+      "do": "js",
+      "src": "let c = null; try { c = JSON.parse(localStorage.getItem('lumina-skim:clock') || '[]')[0]; } catch (x) {} const R = window.__m; R.done = true; const g = R.gaps.map(x => x[1]).sort((a, b) => b - a);\nconst k = c ? Object.fromEntries(['n','bytes','listed','done','filled','fillStop','p50first','p90first','p50rest','p90rest','unreadable','workers','retried','restN','snap','heat','lumenaMB'].map(x => [x, c[x]])) : null;\nreturn JSON.stringify({clock: k, page: R.at, sortClick: window.__sorted || null, nat: window.__nat || null, cal: document.documentElement.dataset.luminaCal || null, frames: R.frames, moves: R.moves, gaps50: g.length, gaps100: g.filter(x => x > 100).length, gaps250: g.filter(x => x > 250).length, worst: g.slice(0, 10), timeline: R.gaps.slice(0, 60), ops: Object.fromEntries(Object.entries(R.ops).map(([k, o]) => [k, {n: o.n, mean: +(o.sum / o.n).toFixed(1), max: Math.round(o.max), over50: o.over50, totalMs: Math.round(o.sum)}]))})",
+      "invariants": false
+    },
+    {
+      "do": "waitFor",
+      "js": "return !!document.documentElement.dataset.luminaCal && JSON.parse(localStorage.getItem('lumina-skimcal') || 'null') != null",
+      "timeoutMs": 20000,
+      "what": "the engine's video curve measured once the fill is over, and kept",
+      "invariants": false
+    }
+  ],
+  "skimHost": true,
+  "storageWrites": true
+}

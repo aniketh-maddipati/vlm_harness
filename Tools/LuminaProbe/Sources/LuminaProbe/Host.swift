@@ -31,13 +31,14 @@ final class ProbeHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate, W
     private var loadSeq = 0
 
     static func make(size: CGSize, pageRoot: URL, vendorRoot: URL, plumbing: URL?, supportDir: URL,
-                     outDir: URL, config: [String: Any], appConfig: [String: Any] = [:]) async throws -> ProbeHost {
+                     outDir: URL, config: [String: Any], appConfig: [String: Any] = [:], askLine: Bool = false, skimHost: Bool = false) async throws -> ProbeHost {
         let cfgJSON = String(data: try JSONSerialization.data(withJSONObject: config), encoding: .utf8)!
         guard let jsURL = Bundle.module.url(forResource: "probe", withExtension: "js") else { throw ProbeError("probe.js missing from bundle") }
         let probeJS = try String(contentsOf: jsURL, encoding: .utf8)
         let chooserHolder = ProbeChooser()
         var bridge: SetsBridge?
         var plumbingJS = ""
+        if skimHost { SetsPage.choose(.skim) }   // the bridge serves skim… ops only while the Video page is up
         if let plumbing {
             plumbingJS = try String(contentsOf: plumbing, encoding: .utf8)
             bridge = SetsBridge(chooser: chooserHolder, supportDir: supportDir)
@@ -47,7 +48,7 @@ final class ProbeHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate, W
             bridge?.sideBySide = { _ in .init(side: "none", note: nil) }   // and never moves a window
         }
         let (wv, scheme) = try await SetsWebView.make(pageRoot: pageRoot, vendorRoot: vendorRoot, plumbing: plumbingJS, bridge: bridge,
-                                                      standInPhotos: true, config: appConfig, extraScripts: ["window.__probeConfig=\(cfgJSON);", probeJS],
+                                                      standInPhotos: true, config: appConfig, extraScripts: (askLine ? [SetsPage.askScript] : []) + (skimHost && bridge != nil ? [SetsPage.skimHostScript] : []) + ["window.__probeConfig=\(cfgJSON);", probeJS],
                                                       frame: CGRect(origin: .zero, size: size))
         return ProbeHost(webView: wv, scheme: scheme, bridge: bridge, chooser: chooserHolder, size: size, outDir: outDir)
     }
@@ -260,9 +261,13 @@ final class ProbeHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate, W
         }
     }
 
-    func scrollWheel(at p: CGPoint, dy: Int32) {
-        guard let cg = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: -dy, wheel2: 0, wheel3: 0) else { return }
-        cg.location = window.convertPoint(toScreen: CGPoint(x: p.x, y: webView.bounds.height - p.y))
+    func scrollWheel(at p: CGPoint, dy: Int32, dx: Int32 = 0, ctrl: Bool = false) {
+        guard let cg = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: -dy, wheel2: -dx, wheel3: 0) else { return }
+        // CGEvent locations are global with the origin at the top left; convertPoint(toScreen:) is Cocoa's, bottom left.
+        // Without the flip a wheel landed on the mirror of its point (right only at the window's middle).
+        let s = window.convertPoint(toScreen: CGPoint(x: p.x, y: webView.bounds.height - p.y))
+        cg.location = CGPoint(x: s.x, y: (NSScreen.screens.first?.frame.height ?? 0) - s.y)
+        if ctrl { cg.flags = .maskControl }   // ⌃-wheel: the page's pinch
         if let ev = NSEvent(cgEvent: cg) { webView.scrollWheel(with: ev) }
     }
 

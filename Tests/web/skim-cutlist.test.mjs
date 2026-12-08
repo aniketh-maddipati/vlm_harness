@@ -96,10 +96,10 @@ test('no cut clips: nothing to list', () => {
   assert.deepEqual(cutList([], {}, fmtB, true), { n: 0, bytes: 0, text: '' });
 });
 
-test('Export starts on selected plus maybes, and that option is unchanged in what it produces', () => {
+test('Export starts on selected clips only (no Maybe since 2026-12-07); the old option is unchanged in what it produces', () => {
   const m = /ex:\{event:'',kw:'maybe',maybes:(true|false),all:(true|false),root:''[,}]/.exec(src);
   assert.ok(m, 'the export defaults are in the page state');
-  assert.deepEqual([m[1], m[2]], ['true', 'false']);
+  assert.deepEqual([m[1], m[2]], ['false', 'false']);
   const fx = fixture(), { fn } = loadBuildX();
   const x = fn.call(ctxFromFixture(fx, { all: false, maybes: true }));
   assert.equal(x.n, fx.clips.filter(c => c.mark === 'keep' || c.mark === 'maybe').length);

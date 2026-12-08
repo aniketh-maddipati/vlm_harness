@@ -1,0 +1,353 @@
+{
+ "roundtrip": [
+  "cut v:1 fps:24000/1001\n",
+  "cut v:1 fps:24000/1001\nshot id:s1 clip:CLIP/C0001.MP4 in:12.5 out:18.25 look:\"ev:+0.30 con:+12\"\nshot id:s2 photo:IMG_0042.HEIC hold:48\nshot id:s3 clip:\"My clip.MOV\" in:0 out:3.003\nshot id:s4 clip:C0007.MP4 in:1 out:4 branch:b1\nshot id:s5 clip:C0008.MP4 in:0.000001 out:2.5 branch:b1\naudio id:a1 song:\"Song one.m4a\" in:3.2 at:0 bpm:120 beat:0.512 gain:-6\naudio id:a2 shot:s1 lead:0.5 tail:-0.25 gain:-3.5 mute\nlayer id:l1 ref:mask:7 from:s1 to:s2\nlayer id:l2 ref:\"title Day one\" from:s3 to:s3\nbranch id:b1 over:s2..s3\n",
+  "cut v:1 fps:24000/1001\nshot id:s1 clip:CLIP/C0001.MP4 in:12.5 out:18.25 look:\"ev:+0.30 con:+12\"\nshot id:s2 photo:IMG_0042.HEIC hold:48\nshot id:s3 clip:\"My clip.MOV\" in:0 out:3.003\nshot id:s4 clip:C0007.MP4 in:1 out:4 branch:b1\nshot id:s5 clip:C0008.MP4 in:0.000001 out:2.5 branch:b1\naudio id:a1 song:\"Song one.m4a\" in:3.2 at:0 bpm:120 beat:0.512 gain:-6\naudio id:a2 shot:s1 lead:0.5 tail:-0.25 gain:-3.5 mute\nlayer id:l1 ref:mask:7 from:s1 to:s2\nlayer id:l2 ref:\"title Day one\" from:s3 to:s3\nbranch id:b1 over:s2..s3 on\n",
+  "cut v:1 fps:30000/1001\nshot id:a clip:\"Café ☕.mov\" in:0 out:1\n",
+  "cut v:1 fps:25/1\nshot id:a clip:\"tab\\there\\\\back\\\"quote\" in:0 out:1\n",
+  "cut v:1 fps:60000/1001\nshot id:x photo:\"a b.jpg\" hold:1\naudio id:m song:s.wav at:10.000001\n",
+  "cut v:1 fps:24000/1001\nshot id:a clip:a.mp4 in:0 out:1 look:\"\"\n",
+  "cut v:1 fps:24000/1001\nshot id:s1 clip:C0018.MP4 in:2 out:9.5 steady:calm\nshot id:s2 clip:C0007.MP4 in:0 out:4 look:\"ev:+0.30 con:+12\" steady:locked\n",
+  "cut v:1 fps:24000/1001\nshot id:s1 clip:C0018.MP4 in:2 out:9.5 speed:0.4\nshot id:s2 clip:C0007.MP4 in:0 out:4 steady:calm speed:2\nshot id:s3 clip:C0009.MP4 in:1 out:2\n"
+ ],
+ "normalize": [
+  {
+   "in": "cut v:1\n",
+   "out": "cut v:1 fps:24000/1001\n"
+  },
+  {
+   "in": "# a comment\r\ncut   v:1 fps:25/1\r\n\r\nshot  out:2.50  in:1.000 clip:\"a.mp4\" id:s1\r\n",
+   "out": "cut v:1 fps:25/1\nshot id:s1 clip:a.mp4 in:1 out:2.5\n"
+  },
+  {
+   "in": "cut v:1 fps:25/1\nshot id:s1 clip:a.mp4 in:0 out:1\naudio id:a shot:s1 lead:0 tail:0 gain:0\naudio id:b song:x.m4a in:0 at:0\n",
+   "out": "cut v:1 fps:25/1\nshot id:s1 clip:a.mp4 in:0 out:1\naudio id:a shot:s1\naudio id:b song:x.m4a at:0\n"
+  },
+  {
+   "in": "cut v:1 fps:25/1\nbranch id:b over:s1..s1 on\nshot id:s2 clip:b.mp4 in:0 out:1 branch:b\nshot id:s1 clip:a.mp4 in:0 out:1\n",
+   "out": "cut v:1 fps:25/1\nshot id:s2 clip:b.mp4 in:0 out:1 branch:b\nshot id:s1 clip:a.mp4 in:0 out:1\nbranch id:b over:s1..s1 on\n"
+  },
+  {
+   "in": "cut v:1\nshot id:s1 clip:a in:0 out:1 speed:1\n",
+   "out": "cut v:1 fps:24000/1001\nshot id:s1 clip:a in:0 out:1\n"
+  },
+  {
+   "in": "cut v:1\nshot id:s1 clip:a speed:0.50 out:1 in:0\n",
+   "out": "cut v:1 fps:24000/1001\nshot id:s1 clip:a in:0 out:1 speed:0.5\n"
+  }
+ ],
+ "refuse": [
+  {
+   "text": "",
+   "error": "line 0: empty"
+  },
+  {
+   "text": "shot id:s1 clip:a in:0 out:1\n",
+   "error": "line 1: not a cut statement"
+  },
+  {
+   "text": "cut v:2\n",
+   "error": "line 1: made by a newer Lumina (v2)"
+  },
+  {
+   "text": "cut v:+1\n",
+   "error": "line 1: no version"
+  },
+  {
+   "text": "cut v:1 fps:0/1\n",
+   "error": "line 1: bad fps"
+  },
+  {
+   "text": "cut v:1 fps:1000/1\n",
+   "error": "line 1: bad fps"
+  },
+  {
+   "text": "cut v:1 speed:2\n",
+   "error": "line 1: unknown key speed"
+  },
+  {
+   "text": "cut v:1\nshot id:s1 clip:a in:0 out:1\nshot id:s1 clip:b in:0 out:1\n",
+   "error": "line 3: shot s1 twice"
+  },
+  {
+   "text": "cut v:1\nshot id:s1 clip:a in:2 out:1\n",
+   "error": "line 2: bad in or out"
+  },
+  {
+   "text": "cut v:1\nshot id:s1 clip:a in:0\n",
+   "error": "line 2: clip needs in and out"
+  },
+  {
+   "text": "cut v:1\nshot id:s1 clip:a in:0 out:1e3\n",
+   "error": "line 2: clip needs in and out"
+  },
+  {
+   "text": "cut v:1\nshot id:s1 clip:a in:0 out:1.0000001\n",
+   "error": "line 2: clip needs in and out"
+  },
+  {
+   "text": "cut v:1\nshot id:s1 photo:a\n",
+   "error": "line 2: photo needs hold"
+  },
+  {
+   "text": "cut v:1\nshot id:s1 clip:a photo:b in:0 out:1\n",
+   "error": "line 2: clip and photo"
+  },
+  {
+   "text": "cut v:1\nshot id:s1 clip:\"a in:0 out:1\n",
+   "error": "line 2: not understood"
+  },
+  {
+   "text": "cut v:1\nshot id:s1 clip:a\"b in:0 out:1\n",
+   "error": "line 2: not understood"
+  },
+  {
+   "text": "cut v:1\nshot id:s/1 clip:a in:0 out:1\n",
+   "error": "line 2: bad id"
+  },
+  {
+   "text": "cut v:1\nshot id:s1 clip:a in:0 out:1 in:2\n",
+   "error": "line 2: in twice"
+  },
+  {
+   "text": "cut v:1\nshot id:s1 clip:a in:0 out:1 fast\n",
+   "error": "line 2: unknown flag fast"
+  },
+  {
+   "text": "cut v:1\nclip id:s1\n",
+   "error": "line 2: unknown item clip"
+  },
+  {
+   "text": "cut v:1\naudio id:a shot:s9\n",
+   "error": "line 0: audio a on unknown shot s9"
+  },
+  {
+   "text": "cut v:1\nshot id:s1 clip:a in:0 out:1 branch:b\n",
+   "error": "line 0: shot s1 in unknown branch b"
+  },
+  {
+   "text": "cut v:1\nshot id:s1 clip:a in:0 out:1\nbranch id:b over:s1..s1\n",
+   "error": "line 0: branch b has no shots"
+  },
+  {
+   "text": "cut v:1\nshot id:s1 clip:a in:0 out:1\nshot id:s2 clip:a in:0 out:1\nshot id:x clip:a in:0 out:1 branch:b\nshot id:y clip:a in:0 out:1 branch:c\nbranch id:b over:s1..s2 on\nbranch id:c over:s2..s2 on\n",
+   "error": "line 0: branch c overlaps another"
+  },
+  {
+   "text": "cut v:1\nshot id:s1 clip:a in:0 out:1\nshot id:s2 clip:a in:0 out:1\nshot id:x clip:a in:0 out:1 branch:b\nbranch id:b over:s2..s1\n",
+   "error": "line 0: branch b over unknown run"
+  },
+  {
+   "text": "cut v:1\naudio id:a song:x.m4a\n",
+   "error": "line 2: song needs at"
+  },
+  {
+   "text": "cut v:1\nlayer id:l ref:x from:s1\n",
+   "error": "line 2: layer needs ref, from and to"
+  },
+  {
+   "text": "cut v:1\nshot id:s1 photo:a.jpg hold:1000000\nshot id:s2 photo:a.jpg hold:1000000\nshot id:s3 photo:a.jpg hold:1000000\nshot id:s4 photo:a.jpg hold:1000000\n",
+   "error": "line 0: longer than four hours"
+  },
+  {
+   "text": "cut v:1\nshot id:s1 clip:a in:0 out:1 steady:wobbly\n",
+   "error": "line 2: bad steady"
+  },
+  {
+   "text": "cut v:1\nshot id:s1 photo:a.HEIC hold:24 steady:calm\n",
+   "error": "line 2: steady on a photo"
+  },
+  {
+   "text": "cut v:1\nshot id:s1 clip:a in:0 out:1 speed:0\n",
+   "error": "line 2: bad speed"
+  },
+  {
+   "text": "cut v:1\nshot id:s1 clip:a in:0 out:1 speed:0.05\n",
+   "error": "line 2: bad speed"
+  },
+  {
+   "text": "cut v:1\nshot id:s1 clip:a in:0 out:1 speed:10.5\n",
+   "error": "line 2: bad speed"
+  },
+  {
+   "text": "cut v:1\nshot id:s1 clip:a in:0 out:1 speed:fast\n",
+   "error": "line 2: bad speed"
+  },
+  {
+   "text": "cut v:1\nshot id:s1 clip:a in:0 out:1 speed:-1\n",
+   "error": "line 2: bad speed"
+  },
+  {
+   "text": "cut v:1\nshot id:s1 photo:a.HEIC hold:24 speed:0.5\n",
+   "error": "line 2: speed on a photo"
+  }
+ ],
+ "timeline": [
+  {
+   "text": "cut v:1 fps:24000/1001\nshot id:s1 clip:CLIP/C0001.MP4 in:12.5 out:18.25 look:\"ev:+0.30 con:+12\"\nshot id:s2 photo:IMG_0042.HEIC hold:48\nshot id:s3 clip:\"My clip.MOV\" in:0 out:3.003\nshot id:s4 clip:C0007.MP4 in:1 out:4 branch:b1\nshot id:s5 clip:C0008.MP4 in:0.000001 out:2.5 branch:b1\naudio id:a1 song:\"Song one.m4a\" in:3.2 at:0 bpm:120 beat:0.512 gain:-6\naudio id:a2 shot:s1 lead:0.5 tail:-0.25 gain:-3.5 mute\nlayer id:l1 ref:mask:7 from:s1 to:s2\nlayer id:l2 ref:\"title Day one\" from:s3 to:s3\nbranch id:b1 over:s2..s3\n",
+   "shots": [
+    [
+     "s1",
+     0,
+     138
+    ],
+    [
+     "s2",
+     138,
+     48
+    ],
+    [
+     "s3",
+     186,
+     72
+    ]
+   ],
+   "length": 258
+  },
+  {
+   "text": "cut v:1 fps:24000/1001\nshot id:s1 clip:CLIP/C0001.MP4 in:12.5 out:18.25 look:\"ev:+0.30 con:+12\"\nshot id:s2 photo:IMG_0042.HEIC hold:48\nshot id:s3 clip:\"My clip.MOV\" in:0 out:3.003\nshot id:s4 clip:C0007.MP4 in:1 out:4 branch:b1\nshot id:s5 clip:C0008.MP4 in:0.000001 out:2.5 branch:b1\naudio id:a1 song:\"Song one.m4a\" in:3.2 at:0 bpm:120 beat:0.512 gain:-6\naudio id:a2 shot:s1 lead:0.5 tail:-0.25 gain:-3.5 mute\nlayer id:l1 ref:mask:7 from:s1 to:s2\nlayer id:l2 ref:\"title Day one\" from:s3 to:s3\nbranch id:b1 over:s2..s3 on\n",
+   "shots": [
+    [
+     "s1",
+     0,
+     138
+    ],
+    [
+     "s4",
+     138,
+     72
+    ],
+    [
+     "s5",
+     210,
+     60
+    ]
+   ],
+   "length": 270
+  },
+  {
+   "text": "cut v:1 fps:25/1\nshot id:a clip:a in:0 out:0.001\nshot id:b clip:b in:0 out:0.02\nshot id:c clip:c in:0 out:0.019999\nshot id:d photo:p.jpg hold:3\n",
+   "shots": [
+    [
+     "a",
+     0,
+     1
+    ],
+    [
+     "b",
+     1,
+     1
+    ],
+    [
+     "c",
+     2,
+     1
+    ],
+    [
+     "d",
+     3,
+     3
+    ]
+   ],
+   "length": 6
+  },
+  {
+   "text": "cut v:1 fps:24000/1001\nshot id:s1 clip:C0018.MP4 in:2 out:9.5 speed:0.4\nshot id:s2 clip:C0007.MP4 in:0 out:4 speed:2\nshot id:s3 clip:C0009.MP4 in:1 out:2\nshot id:s4 clip:C0009.MP4 in:3 out:4 speed:3\n",
+   "shots": [
+    [
+     "s1",
+     0,
+     450
+    ],
+    [
+     "s2",
+     450,
+     48
+    ],
+    [
+     "s3",
+     498,
+     24
+    ],
+    [
+     "s4",
+     522,
+     8
+    ]
+   ],
+   "length": 530
+  }
+ ],
+ "frames": [
+  {
+   "fps": [
+    24000,
+    1001
+   ],
+   "us": 1001000,
+   "frames": 24
+  },
+  {
+   "fps": [
+    24000,
+    1001
+   ],
+   "us": 20855,
+   "frames": 1
+  },
+  {
+   "fps": [
+    24000,
+    1001
+   ],
+   "us": 20854,
+   "frames": 0
+  },
+  {
+   "fps": [
+    30000,
+    1001
+   ],
+   "us": 14400000000,
+   "frames": 431568
+  },
+  {
+   "fps": [
+    25,
+    1
+   ],
+   "us": 20000,
+   "frames": 1
+  }
+ ],
+ "micros": [
+  [
+   12.5,
+   12500000
+  ],
+  [
+   0.1,
+   100000
+  ],
+  [
+   -5e-07,
+   -1
+  ],
+  [
+   5e-07,
+   1
+  ],
+  [
+   1.0000004,
+   1000000
+  ],
+  [
+   3.003,
+   3003000
+  ],
+  [
+   -2.5,
+   -2500000
+  ]
+ ]
+}

@@ -18,7 +18,7 @@ if '--beside-stills' in args:
 out = args[0] if args else os.path.join(ROOT, 'dist', 'Lumina Skim (web preview).html')
 page = open(os.path.join(SRC, 'Lumina Skim v3.dc.html'), encoding='utf-8').read()
 def js(name): return open(os.path.join(SRC, name), encoding='utf-8').read().replace('</script', '<\\/script')
-for tag, name in [('<script src="./support.js"></script>', 'support.js'), ('<script src="./lumina-video-data-mvp.js"></script>', 'lumina-video-data-mvp.js')]:
+for tag, name in [('<script src="./support.js"></script>', 'support.js'), ('<script src="./lumina-video-data-mvp.js"></script>', 'lumina-video-data-mvp.js'), ('<script src="./lumina-cut.js"></script>', 'lumina-cut.js'), ('<script src="./lumina-video-ask.js"></script>', 'lumina-video-ask.js'), ('<script src="./lumina-motion.js"></script>', 'lumina-motion.js')]:
     assert page.count(tag) == 1, tag
     page = page.replace(tag, '<script>\n' + js(name) + '\n</script>')
 # React inline as plain scripts (Safari refuses data: script URLs from a local file); the runtime skips

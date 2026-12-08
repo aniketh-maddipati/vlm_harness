@@ -142,6 +142,35 @@ Tools/masklab/track/.build/release/masklab-track /Volumes/T7/yvid-a7siii-C001.mp
   in them, so this is SAM per frame with the prompt carried forward as the last mask's box (grown
   by 10 % per side), not SAM 2's own video tracking.
 
+- **`edgetam-coreml`**: EdgeTAM's video tracking (facebookresearch/EdgeTAM, Apache-2.0: SAM 2 with a small image
+  encoder and a memory of the clip compressed to 512 tokens a frame) on Core ML and Swift alone, no PyTorch. Only
+  with `--model <dir>`, the folder `edgetam_export_swift.py` writes from EdgeTAM's checkpoint (nothing is downloaded):
+  - four packages. `edgetam_swift_image_encoder` takes the frame stretched to 1024 × 1024 (normalisation inside).
+    `edgetam_swift_mask_decoder` returns all four candidate masks with their predicted IoU and an object pointer
+    each (already projected, and "no object" mixed in when the object is judged absent); its dense prompt is
+    "no mask" or, for a start from a mask, the mask's embedding. `edgetam_swift_memory_encoder`
+    takes the features and the kept mask's 256 × 256 logits and gives the frame's 512 memory tokens.
+    `edgetam_swift_memory_attention` takes the features, a bank of fixed slots (7 frames × 512 tokens, then
+    16 pointers × 4 tokens) and a mask that says which slots are filled, so the first frames of a clip, when the bank
+    is not full yet, are computed exactly, not padded. Every position code is a constant inside the package;
+  - `edgetam_swift_tables.json`, 40 KB: the prompt encoder's tables, "no memory" and the start mask's 4 × 4 convolution.
+  What Swift does (`MaskLabCore/EdgeTAMBank.swift`, Foundation only, tested on Linux): a click or a box into prompt
+  tokens (a Fourier code of the point plus its label's embedding), which frames and pointers go in which slot, which
+  candidate is kept (a tracked frame or one click: the best of three by predicted IoU; a box: the single mask unless
+  it is unstable), and the logits to the frame's size (bilinear) cut at 0. The export checks each rewritten module
+  against EdgeTAM's own in PyTorch and each package against PyTorch, and writes the differences to `export.json`.
+  `MASKLAB_EDGETAM_UNITS` = `gpu` (default) | `all` | `ne` | `cpu` picks Core ML's compute units (the same masks on
+  each; `cpu` about 3 frames a second); a `.mlmodelc`
+  beside a package (`xcrun coremlcompiler compile`) is loaded instead of compiling the package on every run.
+  `--start-mask <png>` (the runner: `MASKLAB_START_MASKS=<dir>`, `<clip>-0.png` or `<clip>.png`) starts from a mask
+  of the thing, not from the box: a pick by another model, Vision's for one, handed over. The mask is brought to the
+  model's sizes in Swift (`EdgeTAMMaskStart`), is itself the prompt frame's answer and memory, and the decoder is
+  asked only for the object pointer.
+  One object, forward from the prompt frame; a correction click on a later frame is not built.
+
+      python edgetam_export_swift.py --out MODELS      # a Python with torch + coremltools, EDGETAM_REPO = a checkout with its checkpoint
+      MASKLAB_EDGETAM_MODEL=MODELS MASKLAB_TRACKERS=edgetam-coreml MASKLAB_PROXY=1024 bash Tools/masklab/run-tracker-test.sh
+
 The track's `preferredTransform` is not applied (the clips this was written for are landscape).
 `MaskLabCore` (arguments, boxes, masks, instance picking, the timing file) is Foundation only and
 tested on Linux; the AVFoundation / Vision / Core ML half builds on a Mac only (on Linux the tool
@@ -154,7 +183,8 @@ written on Linux. The first Mac run is also its first build.
 
 `MASKLAB_TRACKERS="vision-box vision-instance skim"` adds the track Skim's Viewer runs (**Follow through the clip**,
 `SkimTracker`), built with `swiftc` from the app's own files (`LookMasks`, `SetsMasks`, `SkimFollow`, `SkimFollower`,
-`SkimTracker`; `skim/Stub.swift` stands in for the reader and the matte's file name). It takes masklab-track's
+`SkimTracker`, `SkimPrompt`, `SkimEdgeTAMBank`, `SkimEdgeTAM`; `skim/Stub.swift` stands in for the reader and the
+matte's file name). It takes masklab-track's
 arguments and writes the same masks and `timing.json`. The start frame's shape is chosen the way the page chooses it:
 Vision's shape that the box overlaps most, or the smallest one under the point, with its kind. Masks are the followed
 outlines rastered at `SkimFollow.proxyEdge` (720). `timing.json` also has `sure` (frames per state), `sure_frames` (each
@@ -163,6 +193,32 @@ frame's state, from the start frame) and `refind`.
 `score.py` reports each clip's share of frames the app calls sure (`sure` column), the IoU of the labelled frames in
 each state (`iou_by_sure` in `report.json`, and the run's line under the table), and a line per run with J, F, J&F,
 fps and the sure share. The strip can be trusted when "sure" frames score high and "shaky" and "lost" ones low.
+
+`MASKLAB_SKIM_EDGETAM=<dir>` (the folder `edgetam_export_swift.py` writes, with the compiled `.mlmodelc` beside each
+package) makes the track follow with EdgeTAM, as the app does when the models are in its bundle (`SkimEdgeTAM`: the
+shape found on the start frame is the model's start, every other frame's outline is the model's own mask). Without it
+the track follows as the app does without the models (Vision's tracker and shapes). `MASKLAB_SKIM_START=box` starts
+EdgeTAM from the found shape's box, not its outline (a comparison only; the app never does when a shape was found).
+`timing.json` then also has `engine` (`edgetam`, `vision`, or `edgetam, then vision` when a model call failed part
+way), `edgetam_frames`, `edgetam_ms` (mean ms a followed frame, outline and all), `edgetam_parts_ms` (inside the
+model: scale, encoder, attention, decoder, memory, pick) and `peak_footprint_mb`. The `look` cue is not logged while
+EdgeTAM follows (it is a feature print a frame). `MASKLAB_SKIM_BACK=1` (either engine) writes the whole track from the
+clip's first frame, so with `--start N` the way back from frame N is written and scored too.
+
+    MASKLAB_SKIM_EDGETAM=~/LuminaEvidence/outline-acc/edgetam-swift/models MASKLAB_TRACKERS=skim-prompted \
+      LUMINA_VIDEO_DIR=<clips> MASKLAB_EVIDENCE=~/LuminaEvidence/outline-acc/edgetam-swift bash Tools/masklab/run-tracker-test.sh
+
+`--stride N` sets `SkimFollow.maxStride` (outline every Nth frame at most, the outline carried by the tracker between;
+the app's default is 6, `timing.json` records `max_stride`).
+
+## Where a click's time goes (`outline-bench/`, `masklab-outline-bench`)
+
+Built like `masklab-skim` (the same app files plus `outline-bench/main.swift`). `click CLIP… --frames N --points K --out
+F.json` times a click on Skim's Viewer in its parts: the frame decoded at 1024, the JPEG there and back, Vision's
+shapes, the prompted request (cold, a new seed, an added point), the edge snap and the outline, the app's own call
+(first and second click, quick and then snapped), and the IoU of the cheaper variants (no snap, `.fast`, half size)
+against the snapped outline. `follow CLIP --seconds S --out F.json` splits a follow frame: decode at 720, Vision's
+tracker, Vision's shapes near the box and whole, the prompted outline. Numbers for docs/masking/OUTLINING.md, "Latency".
 
 ## Sky (`sky/`, `masklab-sky`)
 
@@ -173,6 +229,56 @@ preview at 1024 px as the app does, and writes to `~/LuminaEvidence/skymask/<dat
 overlay per photo (the sky the app would offer tinted blue, every other shape outlined, and a caption with the gate's
 score, the sky offered and the finder's area with the gate open), contact sheets of twelve, and `report.json` with each
 photo's top scene labels. Nothing is written next to the photos. Same guard as the tracker test.
+
+## Sky on a clip (`sky/clip/`, `masklab-skyclip`)
+
+The sky held steady through a whole clip (`Lumina/Sets/Video/SkimSky.swift`): the stills finder on every frame, then one
+decision per half second (a frame has sky when 40 % of the frames within ±12 pass Vision's sky label with a sky found,
+so a pan down onto water loses it and a frame whose label failed keeps it), then each frame's mask the Gaussian mean of
+its neighbours' (±8 frames) moved into place by the camera's motion (Vision's translational registration between
+consecutive frames) and made firm around one half. `bash Tools/skyeval/video_sky.sh slog3|709 <clip> …` builds it from
+the app's own files, writes the frames in the clip's display rendition and runs it; per frame it writes `raw/` (the
+finder as Skim's Follow uses it today, found again in each frame behind the gate), `open/` (gate open) and `steady/`.
+`python Tools/skyeval/video_sky.py score <clip> …` scores the three against hand labels in
+`~/LuminaEvidence/video/sky/labels/<clip>/` (made with `video_sky.py label` from seeds drawn by eye: clouds are sky;
+distant hills in haze, water and buildings are not): IoU, boundary F (3 px), drift (IoU slope per 100 frames), leak
+(share of the mask that is not sky), haze taken (share of the bright, nearly grey not-sky pixels the mask takes),
+miss, and flicker along the camera's motion (share of the frame whose side changes between consecutive frames, and
+that change over the sky's area). Same guard and evidence rules as the tracker test.
+
+## EdgeTAM on Core ML (`edgetam_coreml.py`)
+
+EdgeTAM (Apache-2.0, a SAM 2 with a spatial perceiver: 512 memory tokens a frame) with its four heavy parts on Core ML
+(`/Volumes/LuminaFactory/models/edgetam-coreml`: the image encoder, memory attention, memory encoder and the video mask
+decoder, which `edgetam_export_decoder.py` exports again because the first package's IoU heads were wrong) and the
+rest (prompt encoder, memory bank, object pointers) in the reference PyTorch. Runs in `venv-edgetam` against
+`/Volumes/LuminaFactory/ref/EdgeTAM`. The memory attention package takes a fixed bank (7 frames, 16 pointers): until a
+clip has that many the bank is repeated cyclically (`--pad repeat`) or attention falls back to torch (`--pad torch`).
+
+    taskpolicy -b nice -n 10 venv-edgetam/bin/python edgetam_coreml.py davis --davis datasets/davis2017/DAVIS --out RUN --prompt mask
+    taskpolicy -b nice -n 10 venv-edgetam/bin/python edgetam_coreml.py clips --frames-root FRAMES --prompts prompts.json --out RUN [--fixes]
+
+`clips` reads `FRAMES/<clip>/<n:06d>.jpg` and a prompts file (`{"clip": {"start": n, "box": [x, y, w, h]}}`, fractions),
+propagates from the start frame forward and back, and writes `RUN/edgetam-coreml/<clip>/<n:06d>.png` + `timing.json`.
+`--fixes` adds each prompt's `"fixes": [{"frame": n, "point": [x, y], "label": 1|0}]`, the one-click correction: the
+click joins the clip's prompts and the whole clip is propagated again both ways.
+
+## Healing a moving camera (`align_plate.py`)
+
+SkimPlate's clean plate holds only for a still camera. `align_plate.py FRAMES HOLES OUT` gives each frame its own plate
+from other frames warped onto it (ORB off the holes, RANSAC homography, median of the first `--take` that show each
+pixel; FGVC's idea, none of its code), and leaves what no frame shows in `OUT/left/` for LaMa (IOPaint) and the flag.
+`heal_score.py` scores it like the other healers (RORD-50's real removals are the truth; DAVIS's synthetic holes cover
+moving foreground and are the wrong test for removal).
+
+## Masks as layers through the render (`render/`, `masklab-render`)
+
+`masklab-render CLIP MASKS_DIR OUT.mov [--from s] [--length s] [--inside warm|none] [--outside mute|none] [--patch p.mov]`
+turns a run's masks into the followed outlines the bridge hands Skim's render and renders through the app's own
+`SkimRender` (the shot's cube outside, the inside cube through the feathered matte, the Remove patch under both):
+
+    swiftc -O -swift-version 5 -o masklab-render Lumina/Sets/Look/LookMasks.swift Lumina/Sets/Video/SkimFollow.swift \
+      Lumina/Sets/Video/SkimRenderPlan.swift Lumina/Sets/Core/SkimRender.swift Tools/masklab/render/Stub.swift Tools/masklab/render/main.swift
 
 ## Rules
 

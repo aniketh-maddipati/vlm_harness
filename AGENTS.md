@@ -8,7 +8,8 @@ Sony ARW shooters.
 **The page is the product, and it is edited here** (ruled 2026-10-14: "no more design asks, just make
 the ui"). Lumina's UI is the page in `design/handoff/lumina-cull/` (`Lumina Sets v12.dc.html`, with
 `Lumina Edit v23.dc.html` mounted inside it, + `support.js` + `lumina-core-v4.js` + `lumina-v4-data.js` +
-`lumina-measure.js` + `lumina-selftest.js`; the names live in `Scripts/page_files.sh`). The app ships
+`lumina-measure.js` + `lumina-motion.js` (the canvas's springs: `window.LuminaMotion`) + `lumina-canvas.js` (the canvas ops: `window.luminaCanvas`, the op table, drag and drop) +
+`lumina-selftest.js`; the names live in `Scripts/page_files.sh`). The app ships
 those files **byte for byte** inside a native window.
 
 - Something visible is wrong or missing (layout, copy, keys, empty states)? Fix it in the page.
@@ -45,7 +46,7 @@ those files **byte for byte** inside a native window.
 | `Lumina/Sets/SetsRootView.swift` | The WKWebView, the native folder pickers, downloads, and the Edit canvas overlay laid above the web view |
 | `Lumina/Sets/Web/` | The design's files, copied unchanged by `Scripts/sets_sync_ui.sh`, plus `plumbing.js` |
 | `Lumina/Sets/Web/plumbing.js` | **The only app-side difference.** It swaps the page's browser I/O (`openFolder` + `onDir`/`readOne`, `writeInto`, `impStart`, `libOpen`) for native calls, provides `window.lumina` (the data contract: `card`, `readingCard`, `reveal`, `setPrefs`, `openSettings`, `checkAccess`, `near` / `nearLimit` (how alike two photos are and the threshold for a retake, DESIGN-ASKS Prompt 2 C), …, and the Edit step's `preview` / `canvasRect` / `drag` / `roi` from DESIGN-ASKS Prompt 1 §3, plus `edit`, the superset the probe drives), persists sessions (a decision is saved on the next 150 ms tick and when the window leaves the front; writes debounce 500 ms after the last Edit change), makes the grid thumbnails (720 × 480; measures stay on the page's 360 px bitmap) and decodes the ones the page asks for (`lumina.prefetch`), reads a folder the way v11's `onDir` does (unreadable files as grey `unread` tiles, the reader's place kept through `scrollAnchor` and `readEnd`, shifted clocks saved with the session and replayed through `reshift`), runs the keys still queued in the page before a menu shortcut (`flushKeys`, so ⌘Z after fast keys undoes the last one), and drives the page's hooks (`luminaCardGone`, `luminaAccess`, `luminaCommand`, `luminaStep`, `luminaOpening`, `luminaNotice`; Edit's `luminaPresented`, `luminaHistogram`, `luminaFacts`, `luminaEditStats`). Design v0.05 (BRIDGE-v0.03) adds `lumina.cutShort` (exports a crash cut short, from the journal before the page loads), `lumina.notices()` (`THIRD-PARTY-NOTICES.txt`) and `lumina.emit(type, detail)` (`openCancel` stops the listing). Since v0.05 the page itself keys Cull rows, warms thumbnails ahead and leads the scroll, so plumbing no longer does |
-| `Lumina/Sets/Core/` | The native bridge: `SetsIngest` (reads opened folders: listing, 256 KB heads, byte-range previews that reuse the part the head already holds, prefetch, stops when the card goes), `SetsFileOps` (`writeSidecar`: v5's Save, one `.xmp` into the shoot folder with `.lumina-bak`, atomic, read back, refused on a card; SHA-256 copies), `SetsExport` (+ crash journal; RAW copies, v3's CSS-look JPEGs, and the Edit step's `look` renders through `SetsLookExport`, which names the RAW decoder used and falls back per file), `SetsEditLook` (v3's Edit look, unused by v5), `SetsCardWatcher`, `SetsDust` (`lumina.dust`: sensor dust across the frames the page names, `LookDust` on the embedded previews as stored, one search at a time at `.utility`; spots per stored size and, turned upright, per photo), `SetsAuto` (`lumina.auto`: Edit's Auto from the RAW itself, the owner's recipe on a 256 px develop with no look, one measure at a time, remembered per file; no white balance), `SetsNear` (`lumina.near`: the distance between Vision feature prints of two embedded previews, read through `SetsIngest`, one measure per photo at `.utility`; revision 2 is pinned and `limit` belongs to it), `SetsMasks` (`lumina.masks`, DESIGN-ASKS Prompt 28: Vision's person and foreground instance masks and saliency on one embedded preview at 1024 px, plus a sky when Vision's scene classifier gives a sky label (`LookMasks.skyLabels`/`skyThreshold`), refined and named by `LookMasks`, outlines cached per photo, one photo at a time at `.utility`; the same cache answers the canvas, the image path and Export when a look has `mask:` tokens, found off the main thread if needed, so Export renders what the preview showed), `SkimFollower` and `SkimMatte` (Skim's Follow, `lumina.video.follow`/`matte`: one chosen shape followed through a clip with Vision's object tracker on the frames the page sends, its outline found again in each frame, and written as a black-and-white H.264 matte the clip's length into the Save to folder for the .fcpxml; the maths is `Video/SkimFollow.swift`), `SetsShootStore` (per-shoot sessions and the `Lumina.json` header), `SetsSchemeHandler` (`lumina://`, no network; `lumina://render/<rel>?look=&px=&seq=[&tier=small]` is the Edit preview on the image fallback path), `SetsBridge` (the page's ops, the canvas ops `canvasEnter/Layout/Look/Drag/Loupe/Stats/Mask`, the decoder map, and Handoff's `files*` ops), `PickFiles` (Handoff's file view, `window.lumina.files`: drives let in whole or in part, listings that open no sub-folder, the folder search a page at a time, verified copies of a photo and its sidecar (never moves), folder renames, Save to in `pick/saveto.json`, and `pick/written.json`, the files Handoff wrote, the only ones its Trash takes) |
+| `Lumina/Sets/Core/` | The native bridge: `SetsIngest` (reads opened folders: listing, 256 KB heads, byte-range previews that reuse the part the head already holds, prefetch, stops when the card goes), `SetsFileOps` (`writeSidecar`: v5's Save, one `.xmp` into the shoot folder with `.lumina-bak`, atomic, read back, refused on a card; SHA-256 copies), `SetsExport` (+ crash journal; RAW copies, v3's CSS-look JPEGs, and the Edit step's `look` renders through `SetsLookExport`, which names the RAW decoder used and falls back per file), `SetsEditLook` (v3's Edit look, unused by v5), `SetsCardWatcher`, `SetsDust` (`lumina.dust`: sensor dust across the frames the page names, `LookDust` on the embedded previews as stored, one search at a time at `.utility`; spots per stored size and, turned upright, per photo), `SetsAuto` (`lumina.auto`: Edit's Auto from the RAW itself, the owner's recipe on a 256 px develop with no look, one measure at a time, remembered per file; no white balance), `SetsNear` (`lumina.near`: the distance between Vision feature prints of two embedded previews, read through `SetsIngest`, one measure per photo at `.utility`; revision 2 is pinned and `limit` belongs to it), `SetsMasks` (`lumina.masks`, DESIGN-ASKS Prompt 28: Vision's person and foreground instance masks and saliency on one embedded preview at 1024 px, plus a sky when Vision's scene classifier gives a sky label (`LookMasks.skyLabels`/`skyThreshold`), refined and named by `LookMasks`, outlines cached per photo, one photo at a time at `.utility`; the same cache answers the canvas, the image path and Export when a look has `mask:` tokens, found off the main thread if needed, so Export renders what the preview showed), `SkimFollower` and `SkimMatte` (Skim's Follow, `lumina.video.follow`/`matte`: one chosen shape followed through a clip with Vision's object tracker on the frames the page sends, its outline found again in each frame, and written as a black-and-white H.264 matte the clip's length into the Save to folder for the .fcpxml; the maths is `Video/SkimFollow.swift`), `SkimTracker` and `SkimEdgeTAM` (`lumina.video.track`: the Mac reads the clip itself and follows the shape through every frame, both ways from the frame it was chosen on; with the EdgeTAM models in the bundle (Apache-2.0, TRUST.md "Bundled models", `Scripts/embed_ask_models.sh` from `~/LuminaEvidence/edgetam/ship`) and a GPU, a person or object is followed by EdgeTAM from the chosen shape's outline, one follow at a time, the models loaded for it and let go after it, never on the CPU alone; without them, for the sky and the background, and after a model call fails, by Vision's tracker as before; the bookkeeping that is not a network is `Video/SkimEdgeTAMBank.swift`, measured in `docs/masking/OUTLINING.md`), `SetsShootStore` (per-shoot sessions and the `Lumina.json` header), `CopyMeta` (the copy step's rename template `{date}_{seq}_{orig}` and the creator / copyright / contact it stamps into a copy's own sidecar, never an original's or a card's; Foundation only, not yet called: the copy step calls `name(template:facts:)` before `copyVerified` and `stampCopy` after it), `SetsSchemeHandler` (`lumina://`, no network; `lumina://render/<rel>?look=&px=&seq=[&tier=small]` is the Edit preview on the image fallback path), `SetsBridge` (the page's ops, the canvas ops `canvasEnter/Layout/Look/Drag/Loupe/Stats/Mask`, the decoder map, and Handoff's `files*` ops), `PickFiles` (Handoff's file view, `window.lumina.files`: drives let in whole or in part, listings that open no sub-folder, the folder search a page at a time, verified copies of a photo and its sidecar (never moves), folder renames, Save to in `pick/saveto.json`, and `pick/written.json`, the files Handoff wrote, the only ones its Trash takes) |
 | `Lumina/Sets/Look/` | The Edit look pipeline (roadmap Prompt 2): `LookString` (the look string, the Edit step's only state), `LookRules` + `rules-v1.json` (stage order, working space, fitted coefficients, `locked` flags), `LookMasks` (Edit's automatic masks without Vision: mask algebra, the guided-filter edge refinement, outlines, which mask is the subject, and the sky found from colour, smoothness and connection to the top edge, no model, and `raster`: an outline to an antialiased even-odd coverage plane for the render; Foundation only), `LookMath` (every stage's maths in scalar form), `LookKernels` (the same maths as Metal, compiled at first use), `LookPipeline` (the one Core Image graph previews, export and `lumina-render` share; `develop` takes the decoder version and `nr`; the look's `mask:` locals run the same stages and blend through the mask after the global ones, which `PhotoMasks` keeps aligned through crop, turn, straighten and every scale; an unknown mask renders without its local)), `LookRenderer` (developed RAW cached per (rel, px, decoder) under a byte cap, sequence numbers drop stale requests). The Edit canvas (addendum): `LookCanvasSchedule` (two tiers, latest wins, sequence numbers; Foundation only), `LookWarmPlan` (which stage graphs to compile ahead of a drag; Foundation only), `LookByteCache` (byte-capped LRU), `LookBases` (`base` + `small` rgba16Float textures per photo, prefetch), `LookRegionTiles` (RAW 9 512 px tiles for the loupe), `LookCanvas` (the MTKView overlay, CIRenderDestination, display link), `LookRawPolicy` + `LookDecoderProbe` (the RAW tiers, the pin rule, the capability map). `LookDust` (Foundation only): dust found across a shoot (each frame over its own blur, averaged on smooth areas; a spot must sit on backgrounds that change) and healed per photo (the shadow divided out where light got through, a gradient-domain clone where it didn't). Also compiled into the probe and `Tools/parity/lumina-render` through symlinks |
 | `Tools/parity/` | The Lightroom parity harness: the sweep plug-in, `import_refs.py`, `lumina-render`, `delta_e.py`, `parity.py` (`make parity`), `fit.py`, `loop.sh`, `criteria.json`, `golden.json`. See its README and "Parity" below |
 | `Tools/culleval/` | The culling eval: the page's own `lumina-core` run on real shoots, scored against camera bursts and the photographer's keeps (`make culleval`, report in `~/LuminaEvidence/culleval`; `make culleval-test` on Linux), the same keeps question through the app (`culleval-app.mjs` on a probe dump, one matcher and one set of scores for both), and candidate ranking signals (`signals/`). Measures only. See its README |
@@ -71,17 +72,41 @@ something it doesn't list):
 
 ## Checks
 
+**Iterate with `bash Scripts/web_suites.sh`, land with `bash Scripts/web_suites.sh --all`.** It runs the headless
+page checks (the `*.test.mjs` fixtures and every `Tests/web` suite) your change touches: the files changed against
+hot/dev (else origin/main), plus uncommitted and new files, mapped to suites (`lumina-canvas.js` → canvas-ops,
+ask-canvas, ask-views, grid-zoom, …; a helper such as `ask-lib.mjs` → every suite that imports it; `--dry-run`
+shows the pick, `--only a,b` names suites). Four at a time (`-j N`); the timing-sensitive ask-speed runs alone at the
+end. It is one guarded run (`web-suites`), logs in `~/LuminaEvidence/web-suites/`. Measured 2026-12-03 on a Mac other sessions were also testing on: every suite one after another 32 min (1918 s), `--all -j4` 8 min (467–522 s), a `lumina-canvas.js` change 13 suites in 3 min (186 s).
+
 ```bash
 # Design logic fixtures
 (cd design/handoff/lumina-cull && node lumina-core-v4.test.mjs)
 
 # Linux too: the real page in headless Chromium with plumbing.js and a Node stand-in for SetsBridge
 node Tests/web/plumbing-harness.mjs          # contract, native read, sessions, sidecars, card, access
+node Tests/web/speed.mjs --sizes 400           # the speed bar (Photo Mechanic): key → photo drawn, Z → 100 %, scroll, open, memory per shoot size (reported); Mac: probe.sh scenarios speed-keys
 node Tests/web/grid-zoom.mjs                 # Cull grid zoom: finer steps up to one photo per row, a pinch past it opens the photo, 0 / Reset zoom
+node Tests/web/inputs.mjs                    # input devices: letters follow the printed key (AZERTY, QWERTZ, Dvorak), IME ⏎ is the input method's, pinch = ⌃-wheel (coarse notch = one step), swipe / force / smart zoom / back button in the app, pen ≠ long press, pixel ratio change
+node Tests/web/stack-spring.mjs             # Stills: stacks on the spring (lumina-motion.js): open in place in a tray, fan 25 ms apart, fold back into the cover, an edge pulled like a rubber band, pinch, interrupted moves keep their speed, reduced motion; --big 5000 frame p95
+node Tests/web/chrome-hide.mjs              # Stills: the bottom chrome while culling: compact Picks dock, the wheel down hides it on the settle spring, up / bottom edge / a keep bring it back, key hints first 3 minutes or ⌘ held
 node Tests/web/canvas-ops.mjs               # Stills: window.luminaCanvas (the ask line's view / group ops on Pick's own rows): inert at home, slides, esc steps back, ⇧esc home, home is the page as it was
+node Tests/web/ask-canvas.mjs               # Stills: typed asks drive the canvas as the click / key does (stacks open / fold, zoom, N per row, time breaks, go to a time, moves, group / ungroup, select, back): same state, one ⌘Z
+node Tests/web/burst-compare.mjs            # Stills: the burst pass (V, or "go through the bursts, eyes open first"): best three side by side, the pick marked, faces close up (lumina.faces → SetsFaces), K / R / ⏎ / ⇧⏎ / esc, one ⌘Z each, ⏎ → next burst drawn p50 / p95 ≤ 100 ms
+node Tests/web/people-age.mjs               # Stills (Debug): people by age (lumina.ages → SetsAskAges, Qwen3-VL on the loopback): "aunts and uncles", "grandparents", "the kids" read against the shoot's own young cohort (LuminaAsk.cohort), the canvas in tiers (sure, maybe, the rest), nothing hidden, one ⌘Z; numbers: Tools/peopleage/REPORT.md
+node Tests/web/people-who.mjs               # Stills (Debug): who's who (lumina.people → SetsAskPeople, Vision feature prints, PeopleMatch): the card asks for the bride, the groom and anyone important (drop, choose, this photo, AirDrop), names kept in shoots/<id>/people.json, "the bride's family" / "the couple" in tiers, "aunts and uncles" read against the couple's own ages, nothing hidden, esc, one ⌘Z each
+node Tests/web/series-eyes.mjs              # Stills (Debug): Sort opens folded (neighbours ≤ 10 s that look alike to lumina.near, the pick on top), every photo's eyes from the read on (lumina.facesFill → SetsFaces.fill, held while keys are pressed), eyes shut never on top; Release unchanged
+node Tests/web/signals-release.mjs          # Stills (Release): lumina.signals / query ship (signals: true from the host), first pass measures every photo on the Mac, tiles carry its words, S ranks by its focus; no Debug-only op
+node Tests/web/faces-pick.mjs               # Stills (Debug): the eyes pass's faces go on the shoot's list and the shoot is built again: a burst's pick leaves eyes shut for the best face (the core's ranking), rows and ids stay, an open stack waits until closed, the cursor follows to the new cover
+node Tests/web/group-stable.mjs             # Stills (Debug): groups are stable per shoot: the home fold settles once (every pair it needs measured), late pairs and faces never split or merge a group, 3 reloads give the same group ids
 node Tests/web/stills-reversible.mjs        # Stills: every move has an inverse (= / −, Space / Esc, stack open / fold, ⇧P / ⌘Z) and Esc backs out of Open and Edit
+node Tests/web/ingest-sources.mjs            # Lumina Ingest (Debug): cards and usual folders under Drop, the C key, other kinds of file still copied, a lost library said; a stand-in for IngestHost
+node Tests/web/ingest-shoots.mjs             # Lumina Ingest (Debug): shoots proposed from gaps, split here / merge with next and undo, a shoot named, the folder pattern, the folders listed before the copy and copied as listed
+node Tests/web/phone-airdrop.mjs            # AirDrop into Photos: Watch Downloads in the app, arrivals on the Phone tile and page, one click into Pick, more join the shoot (the Mac's half: PhoneAirdropTests, PhoneAirdropBridgeTests)
+node Tests/web/phone-tether.mjs            # Tether iPhone (Debug): the Phone page's switch, "iPhone · N arrived" in the key bar, the Mac's copies (shoot/iPhone/) joining the shoot in time order, phone JPEGs read upright (the Mac's half: PhoneTetherTests; the device half needs a phone)
 node Tests/web/edit-auto-carry.mjs          # Edit: Auto follows the shoot (per-shoot carry): hand-finished photos move the next Auto, the nearest most; A again and reset undo it
 node Tests/web/edit-auto-three.mjs          # Edit: hold A opens Auto's three (darker, Auto, brighter), ← → and let go takes one, a tap is Auto / undo as before, a side pick feeds the carry
+node Tests/web/edit-grade.mjs               # Edit's Grade section (Debug builds): the tone strip, wheels, Balance, Blending and Keep skin tones down to the look string; absent with the gate off
 python3 Scripts/trust_check.py               # docs/release/TRUST.md's inventory against the code (CI: design handoff)
 node Tests/web/parity.mjs                    # screens-* in prototype vs app parity mode, every snapshot diffed
 node Tests/web/stills-preview.mjs             # the Stills web preview (Scripts/build-stills-preview.sh → lumina-still.pages.dev) built and opened: draws, Edit mounts, no other host, its content policy refuses nothing; main deploys it (.github/workflows/previews.yml)
@@ -158,21 +183,23 @@ Trying a change or a branch: `bash Scripts/dev.sh [--watch] [branch | path]` kee
 (bundle id `com.lumina.app.dev`: its own container, sessions and folder grants) built incrementally in
 `~/Library/Caches/com.lumina.dev` (Debug, 1 to 4 s). A build that changed only `Lumina/Sets/Web` reloads the page
 in the running app (`SetsHotReload`, `LUMINA_HOT=1`, compiled into Debug builds only); anything else relaunches
-it; either way the most recent shoot opens again. A branch is built from its worktree when it has one, uncommitted
+it; a page reload returns to the open shoot, a relaunch starts on Open. A branch is built from its worktree when it has one, uncommitted
 work included; one `dev.sh` at a time (a second is refused, exit 75). It is not what ships: Edit latency, the
 sandbox and the release settings are judged on the Release app or the probe.
 
-**Photos and Video in one window (Debug builds and the Stills web preview).** Both pages carry a Photos / Video
-switch beside the wordmark, shown only when the host sets `window.luminaSwitch` (Release sets none, so it shows
-no switch and no Skim). A Debug build injects every script (plumbing and Skim's host each do nothing on the other
-page) and the switch, or View ▸ Photos / Video, loads the other page in the same window
+**Photos and Video in one window (the Lumina app, Debug and Release, and the Stills web preview).** Ruled
+2026-12-03: "fuse the apps but keep the workflows separate". Both pages carry a Photos / Video switch beside the
+wordmark, shown only when the host sets `window.luminaSwitch` (every build of the Lumina app does; Lumina Skim sets
+none). The Lumina app injects every script (plumbing and Skim's host each do nothing on the other page) and serves
+both pages' files; the switch, or View ▸ Photos / Video, loads the other page in the same window
 (`SetsWindowController.switchPage`, bridge op `switchPage`): Pick's shoot is closed and saved first and reopens on
-the way back; Skim's clips, marks and view come back as ⌘R's reload brings them. The Stills preview builds
-`skim.html` beside its `index.html`, under the same content policy (`build-skim-preview.py --beside-stills`).
+the way back; Skim's clips, marks and view come back as ⌘R's reload brings them. Each side keeps its own Open:
+stills are opened on Photos, clips on Video. The app starts on Photos; both sides share its container. The Stills
+preview builds `skim.html` beside its `index.html`, under the same content policy (`build-skim-preview.py --beside-stills`).
 
 **Skim, the video step.** It ships as its own app, "Lumina Skim" (`LUMINA_APP=skim bash Scripts/release.sh local|dmg`:
-`Config/Skim.xcconfig` on the same target, bundle id `com.aniketh.lumina.skim`, `LUMINA_SKIM_APP` shows Skim only; the
-Lumina app refuses `skim…` ops). `bash Scripts/dev-skim.sh --watch` keeps a
+`Config/Skim.xcconfig` on the same target, bundle id `com.aniketh.lumina.skim`, `LUMINA_SKIM_APP` shows Skim only;
+Pick's page never reaches `skim…` ops), and as the Lumina app's Video side. `bash Scripts/dev-skim.sh --watch` keeps a
 second dev app, "Lumina Skim" (bundle id `com.lumina.app.skim`, its own container, build folder and lock), beside
 "Lumina Dev". It shows `Lumina Skim v3.dc.html` instead of Pick (`SetsPage`, `LUMINA_PAGE=skim`): no plumbing, no
 Edit canvas, no card watcher; the menu's ⌘-keys come back to the page as its own keys. Edit the page in
@@ -262,6 +289,64 @@ harness enforces it (`Scripts/test_guard.py`, `Tools/LuminaProbe/…/Guard.swift
   tests' temp folders. It leaves `/Applications/Lumina.app` and `~/LuminaEvidence` alone and lists
   the Claude sessions open in a checkout: those can start tests again and only you can close them.
 
+## The loop
+
+hot/dev (`~/Library/Caches/com.lumina.dev/hot`, what Lumina Dev hot-reloads) moves only through the gate. Land first, verify
+after: the gate is fast, the full checks run right after and revert what they break. Files: `~/LuminaEvidence/loop/`.
+- **Land:** from your branch's worktree, all committed: `bash Scripts/land.sh --by <session id> --area <area>` (ask-line
+  canvas dock-dnd bursts-faces pro-basics speed native; remembered per branch; hot/dev's own land.sh decides). Merges hot/dev
+  in, then `page_bytes.py`, `trust_check.py`, `web_suites.sh --fixtures` (the suites the change selects + the design fixtures;
+  only reds not in `loop/baseline.json` refuse, ask-speed never), fast-forwards hot/dev and pushes. Red: one `land: REFUSED <why>`.
+  Others waiting in line land with it through one gate (`land_batch.py`; a red batch runs each member alone through just its red suites, refuses the ones red alone and lands the rest through one more gate; halves only when no member is red alone).
+- **Verify's turn** (2026-12-08): after 5 landings or 2 h with no verified tip, the next free slot is verify's and landings
+  wait for it (`verify/turn.json`, 50 min at most, one turn an hour). A run that spans a sleep is void, a dead run's record is
+  cleared, and an unfinished tip is tried again by the heartbeat (twice). A Skim page change selects `stills-preview` at the gate.
+- **Verify runs what is stale** (2026-12-08: the whole set is ~5,150 suite-seconds; one landing's files reach ~110 of
+  213 suites, five landings' 157 to 202; `--all` at -j2 under a load of 12 never finished). A suite that passed at an earlier
+  tip is not run again while no file changed since reaches it (the same map blame uses); a red, a new suite and a pass over
+  36 h old run. A run cut short keeps its passes (`verify/fresh.json`), so the next try runs the rest (up to 6 tries while
+  each proves suites). The whole set runs once a night from the heartbeat (01:00 to 06:00, `verify/whole.json`).
+  `verify.py status` shows both; `verify.py seed SHA LOG` keeps an older run's passes. Tests: `Tests/loop/verify_rules_test.py` (`Fresh`).
+- **Verify yields to landings** (2026-12-04): it takes the land slot only when no landing waits, and stops at once (back in its
+  queue) when one starts waiting. Every guarded run holds `caffeinate -i` (no idle sleep) until its guard exits: the Mac's
+  overnight sleep stretched every limit 3 to 15 times (`LUMINA_GUARD_AWAKE=0` leaves sleep alone).
+- **One suite set on the Mac at a time** (2026-12-04): `web_suites.sh` runs under `test_guard --suites`, one shared lock for
+  land gates, verify and every worker's own run; a second set waits (`LUMINA_SUITES_WAIT`, default 1 h; a gate 15 min), and
+  at a 1-min load of 20 or more a set runs two browsers at once. Land batches have two lanes (`land_batch.lane`): video (land/…, branches naming video) and the rest. A landing holds the slot at most 45 min, a waiter waits 60.
+  A gate red that ran out of time again alone is reported, never blamed on a branch.
+- **Verify, then revert:** every hot/dev move runs `Scripts/verify.py` (`web_suites.sh --all`, the XCTest classes the range
+  picks). A new red is re-run once (a flake only reported), bisected over hot/dev's tips to its landing, and that landing is
+  reverted on hot/dev (`Lumina-Revert-Branch:` trailer), with a `revert` issue to the lander and `inbox/reverted-<sha8>.json`.
+  A red an owner is already fixing goes into `baseline.json`'s `known` by hand (`{suite: {owner, since}}`): red to every gate,
+  kept by verify, taken out by hand when the fix lands.
+  Fix on your branch and land again: land.sh keeps your change over the revert by itself.
+- **Pull work:** `python3 Scripts/issue.py list --area <area> --open` → `take ID --by <session>` → fix with a headless test
+  → land → `issue.py done ID --sha <sha> --test <test>`. Found something: `issue.py add --area … --title … --steps …`.
+- **On every hot/dev move:** launchd `com.lumina.loop.validator` (WatchPaths on the ref, no polling) queues one run (a newer
+  push replaces a queued one): `test_guard --name validator --screen`, 60 min limit, own checkout
+  (`~/Library/Caches/com.lumina.dev/validate`): `probe.sh smoke` + `screens` (invisible window; never Release Lumina, Skim
+  or LUMINA_LONG), each `Tools/loop/metrics/*.sh OUTDIR` (writes `OUTDIR/<name>.json`: `prosim`, `speed`), the planner's
+  newest held-out eval. Then a `scoreboard.jsonl` row (`python3 Scripts/scoreboard.py`), a `regression` issue per number
+  worse than the last row beyond `scoreboard.TOLERANCE`, and `inbox/<sha8>.json` (verdict, lander, changes) for live-loop.
+- **The agents follow hot/dev by themselves:** after every push (land.sh, a batch, verify.py's revert), on every kick and in the
+  5-min heartbeat, `validator.py ensure` copies `loop/bin` from the hot checkout and reloads any launchd plist hot/dev's
+  `validator.py` writes differently (`inbox/agents-reloaded-<time>-<who>.json`). Nobody runs `install` after a loop change.
+- **Tinker rounds** (`com.lumina.loop.rounds`, owner-approved 2026-12-03; the dev Mac only, text only, never app users' asks):
+  each change in `~/LuminaEvidence/asks` runs hot/dev's `Tools/ask-planner/round_watch.sh` once (≥ 50 rows, ≤ $5 a round,
+  held-out asks refused, stops for good at $50 with `rounds/STOPPED`; log `loop/rounds.log`, notes in `loop/inbox`).
+  Off: `touch ~/LuminaEvidence/loop/rounds.off` (or `.tests-off`).
+- **SigLIP for Dev's image asks** (`com.lumina.siglip`, dev Mac only, never the app or the Release Core ML path): hot/dev's
+  `Tools/vision-router/siglip_server.py` on 127.0.0.1:1236 from `~/LuminaEvidence/venv-siglip`, offline Hugging Face cache,
+  KeepAlive, nice 10; log `loop/siglip.log`. The heartbeat asks `/health`; two misses restart it and leave
+  `inbox/siglip-down-*` (once per 30 min). `python3 Scripts/validator.py siglip` checks it by hand.
+- **Updating line (Lumina Dev):** from Update Now (⇧⌘R, or `notifyutil -p com.lumina.dev.updateNow`) or a watcher build
+  until the page is drawn again, a thin moving line along the top and "updating · <sha8>" (`SetsDevBusyView`, `DevBusy`;
+  a relaunched app shows it before its page draws); then the "updated" / "up to date" notice. Checked headlessly on the
+  running app: `python3 Scripts/dev_busy_check.py` (on ≤ 100 ms after the poke, off after the reload, window shots in
+  `~/LuminaEvidence/dev-busy/`; `--relaunch` for the next Swift landing).
+- **Stop:** `bash Scripts/stop_tests.sh` stops a run and clears both queues; `--off` stops everything (nothing is queued while
+  `.tests-off` exists). `python3 Scripts/validator.py status | uninstall | install`, `python3 Scripts/verify.py status`.
+
 ## Rules that bite
 
 - **New reach needs a row in `docs/release/TRUST.md`.** A bridge op, entitlement, permission prompt, `NSWorkspace.shared.open`, URL in Swift, privacy-manifest reason or vendored file that the inventory doesn't list fails `Scripts/trust_check.py` (CI's `design handoff` job). It also fails on a networking API in app code, `NSLog` or `print` (log through `LuminaLog`, names and paths `.private`), a network call in `plumbing.js`, an unpinned Action and a Swift package.
@@ -273,6 +358,7 @@ harness enforces it (`Scripts/test_guard.py`, `Tools/LuminaProbe/…/Guard.swift
 - **Plumbing never replaces the page's `onScroll`.** The page's handler moves the time axis (`syncAx`), notes the scroll time its read uses to hold rebuilds, and narrows the window at rest; v8 broke when plumbing skipped it. `node Tests/web/plumbing-harness.mjs` checks the axis every frame, no rebuild under a moving scroll, tiles keeping the page's fade, and menu Undo after queued keys; `probe.sh scroll` reports the same on the Mac (`time axis off`, `grid rebuilt`, `tiles without their fade`, and `keys-spam`).
 - **Cull rows are keyed by the page** (v0.05, CHANGES-v0.03 ask 11). `probe.sh scroll` still reports `rows out of place`; a sync that brings it back above 0 % on a Mac is a page change, not a plumbing patch.
 - **Pixel parity is 0 px.** App-mode screens (`screens-*-app`, plumbing's test-only parity mode: the design's sample shoot and card) must match the prototype reference byte for byte. Both twins run with `"storageWrites": false`, because the page's "saved" label is browser-only. CSS tricks that change anti-aliasing are out; content-visibility was tried and rejected.
+- **Ingest never reads a whole RAW, with one labelled exemption.** A head or a preview only (`largestRead` ≤ 16 MB, checked after every probe step). `SetsIngest.bytes` (the RAW's photosites for `LookSensor`, about 24 MB, read by the Debug-only `signals` pass when a preview has white) is counted apart as `sensorReads` / `largestSensorRead` (≤ `LookSensor.maxSites`). `SetsFaces` (faces, eyes, the fill) reads previews only; `SetsFacesTests` holds it.
 - **The probe never touches a real card.** Fault tests use disk images, and the probe's card watcher only accepts its own images.
 - **A disk image is a card to the app** (`volumeIsRemovable`), with or without DCIM: Save on one is refused "on the card". A scenario that needs the write itself on an image (case-sensitive, full) uses the probe's `nativeSidecar` step with `"guard": false`.
 - **The probe refuses the page's `dragstart`.** A synthetic drag over a tile would start a real system drag: a drag image on the user's screen and a session that follows the real pointer.
@@ -364,6 +450,23 @@ tolerance is the owner's to change. The full procedure is `Tools/parity/README.m
   export, the two-sided power curve reproduces its Contrast ±25 / ±50 at 0.86 / 2.81, the same as
   a scene-referred or a two-lobe form (leave-one-photo-out 0.91 / 3.88 for all three), per channel
   (`lumaMix` 0). What is left of Contrast's error in a render comes from the base it is applied to.
+- **Colour grading is the `grade` stage, after the mixer** (2026-12-06, `docs/editing/COLOUR-GRADING.md`
+  step 1; keys `grade.<sh|mid|hi|all>.<h|s|l>`, `grade.blend`, `grade.bal`, `grade.rel`, `grade.lift`,
+  `grade.skin`, Skim's names). In Oklab: the wheels' (a, b) offsets by three region weights that sum
+  to 1, times an envelope that is 0 at black and white, so hue and amount never change L and black
+  is raised only by `grade.lift`; lightness is one monotone curve through the regions' centres; skin
+  hues keep to their line; a colour carried to the gamut's edge rolls off before it and is never
+  clamped. `grade.rel:1` puts the regions at the photo's own tones (`ToneAnchor.tones`, carried with
+  the anchor by every `Developed`). Unfitted first numbers, not inside masks. Its page control is Edit's Grade
+  section, in Debug builds only until the stage is fitted (`gradeOn`): a tone strip that pictures the
+  grade (`LuminaCore.gradeStrip`, the stage's maths on greys, a fourth copy the core's fixtures hold
+  equal to `rules-v1.json` and to the numpy copy), a drag on it toward a colour, wheels behind one line.
+  Its fit is `Tools/parity/grade_fit.py` on sweep 6 (Lightroom's base export → its graded export,
+  held-out photos decide; `--consistency` measures fixed against relative regions on any shoot,
+  `--quality` skin against the preferred skin colour, the lightness a tint is seen to add, and hue
+  held through an exposure sweep).
+  Its canvas probe is `probe.sh scenarios edit-grade` (drags, the first frame with the stage in the
+  graph, canvas against export); `edit-grade-page` drags the page's own strip with the mouse.
 - **Vibrance is not Saturation with a mask.** Measured on Lightroom's own exports: above 0 it adds
   most to dull colours, still a share (`vibranceFloor`) to vivid ones, and about a fifth as much to
   skin hues (a narrow band, `skinHue` / `skinWidth` / `skinProtect`); below 0 it takes colour away

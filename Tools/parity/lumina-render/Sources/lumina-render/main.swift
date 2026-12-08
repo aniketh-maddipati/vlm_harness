@@ -40,7 +40,8 @@ lumina-render — render an ARW through the app's LookPipeline (Tools/parity)
 
   render / batch take --sky (batch: "sky": true per job): the sky mask is found and attached, so
   `mask:sky/…` adjustments render (without it every mask: token is left out, as before). With
-  LUMINA_SKY=1, `blu` (sky blue) is a key inside a mask.
+  LUMINA_SKY=1, `blu` (sky blue) is a key inside a mask. A batch job's "skyMask": "<png>" attaches that mask (8-bit, white = sky)
+  instead of finding one.
 
 Rules: --rules, else $LUMINA_RULES, else Lumina/Sets/Look/rules-v1.json found from this checkout.
 """
@@ -161,7 +162,13 @@ do {
                     if developed.count > 2 { for k in developed.keys where k != key { developed[k] = nil } }
                 }
                 var dev = developed[key]!
-                if job["sky"] as? Bool == true {
+                if let maskPath = job["skyMask"] as? String {
+                    // A sky mask given as an 8-bit PNG (a clip's steady mask, Tools/skyeval/video_sky.py): attached as the app attaches
+                    // a found one, through its outline, so `mask:sky/…` renders exactly where the mask says.
+                    let found = try SkyMask.given(maskPath)
+                    dev = dev.withMasks(found, key: LookPipeline.PhotoMasks.key(rel: maskPath, found))
+                    line["sky"] = !found.isEmpty
+                } else if job["sky"] as? Bool == true {
                     if skies[key] == nil { skies = [key: try SkyMask.find(pipe, dev).found] }
                     let found = skies[key]!
                     dev = dev.withMasks(found, key: LookPipeline.PhotoMasks.key(rel: key, found))
@@ -375,7 +382,43 @@ do {
                 sky.append(["in": [c.r, c.g, c.b], "amount": amount, "graph": [got.r, got.g, got.b], "math": [want.r, want.g, want.b], "err": err])
             }
         }
-        let report: [String: Any] = ["look": look.format(), "skyBlue": sky, "asShot": ["kelvin": asShot.kelvin, "tint": asShot.tint],
+        // colour grading (the `grade` stage): its kernel next to LookMath.grade, each look on every patch
+        var graded: [[String: Any]] = []
+        let grades = ["grade.sh.h:200 grade.sh.s:60 grade.hi.h:40 grade.hi.s:50", "grade.mid.h:120 grade.mid.s:100 grade.blend:100 grade.bal:+40 grade.skin:0",
+                      "grade.sh.l:+60 grade.mid.l:-30 grade.hi.l:+20 grade.all.h:300 grade.all.s:30", "grade.sh.h:240 grade.sh.s:100 grade.blend:10 grade.bal:-60 grade.lift:60",
+                      "ev:+0.30 con:+20 sat:+15 grade.all.h:30 grade.all.s:100 grade.all.l:-40 grade.lift:20"]
+        for text in grades {
+            let g = try Look.parse(text)
+            for c in patches {
+                let got = pipe.pixel(pipe.apply(g, to: pipe.flat(c, size: 64)), x: 32, y: 32)
+                let want = LookMath.flat(c, look: g, asShot: asShot, rules: rules)
+                let err = max(abs(got.r - want.r), abs(got.g - want.g), abs(got.b - want.b))
+                worst = max(worst, err)
+                graded.append(["in": [c.r, c.g, c.b], "look": g.format(), "graph": [got.r, got.g, got.b], "math": [want.r, want.g, want.b], "err": err])
+            }
+        }
+        // the video bases alone (LookMath.videoBase): code values through each camera's base, Exposure on scene light
+        var video: [[String: Any]] = []
+        let codes: [LookMath.RGB] = (0...20).map { .gray(Double($0) / 20) } + [LookMath.RGB(r: 0.55, g: 0.42, b: 0.38), LookMath.RGB(r: 0.30, g: 0.45, b: 0.60),
+                                                                              LookMath.RGB(r: 0.62, g: 0.58, b: 0.20), LookMath.RGB(r: 0.72, g: 0.70, b: 0.66)]
+        // white balance on scene light (LookMath.videoWhiteGains) against the ramp's as-shot pair
+        let whites: [Look.WhiteBalance?] = [nil, Look.WhiteBalance(kelvin: 3200, tint: 10), Look.WhiteBalance(kelvin: 8000, tint: -25)]
+        for base in LookMath.VideoBase.allCases {
+            for (ev, wb) in [(0.0, whites[0]), (1.0, whites[0]), (-1.5, whites[0]), (0.0, whites[1]), (0.5, whites[2])] {
+                let gains = LookMath.videoWhiteGains(wb, asShot: asShot)
+                for c in codes {
+                    guard let img = pipe.videoBase(pipe.flat(c, size: 16).image, base: base, ev: ev, gains: gains) else { fail("lookVideoBase did not compile") }
+                    let got = pipe.pixel(img, x: 8, y: 8)
+                    let want = LookMath.videoBase(c, base, ev: ev, gains: gains)
+                    let err = max(abs(got.r - want.r), abs(got.g - want.g), abs(got.b - want.b))
+                    worst = max(worst, err)
+                    var row: [String: Any] = ["in": [c.r, c.g, c.b], "base": base.rawValue, "ev": ev, "graph": [got.r, got.g, got.b], "math": [want.r, want.g, want.b], "err": err]
+                    if let wb { row["wb"] = [wb.kelvin, wb.tint] }
+                    video.append(row)
+                }
+            }
+        }
+        let report: [String: Any] = ["look": look.format(), "skyBlue": sky, "grade": graded, "videoBase": video, "asShot": ["kelvin": asShot.kelvin, "tint": asShot.tint],
                                      "rules": rules.stages.mapValues { $0.coefficients }, "perceptualGamma": rules.perceptualGamma,
                                      "order": rules.order, "patches": rows, "mapper": rules.mapper.rawValue, "display": display, "worstGraphVsMath": worst]
         let text = json(report)

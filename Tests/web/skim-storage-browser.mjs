@@ -40,9 +40,11 @@ async function run(quota, host) {
   if (quota) await ctx.addInitScript(() => { const put = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = function (v, k) { if (this.name === 'clip') throw new DOMException('full', 'QuotaExceededError'); return put.call(this, v, k); }; });
   const open = async dir => {
     const p = await ctx.newPage(); p.on('pageerror', e => errs.push(String(e)));
-    await p.goto('file://' + page); await p.waitForTimeout(1000); const base = await p.evaluate(() => window.__vids);
+    await p.goto('file://' + page + '?full=1'); await p.waitForTimeout(1000); const base = await p.evaluate(() => window.__vids);
+    // this open's own read clock, not the last page's (the clock is shared by every page of the origin)
+    const since = new Date(Date.now() - 1000).toISOString();
     await p.setInputFiles('input[type=file]', dir);
-    for (let k = 0; k < 120; k++) { await p.waitForTimeout(500); if (await p.evaluate(() => { try { const a = JSON.parse(localStorage.getItem('lumina-skim:clock') || '[]')[0]; return !!(a && a.done != null); } catch (x) { return false; } })) break; }
+    for (let k = 0; k < 120; k++) { await p.waitForTimeout(500); if (await p.evaluate(since => { try { const a = JSON.parse(localStorage.getItem('lumina-skim:clock') || '[]')[0]; return !!(a && a.done != null && a.at >= since); } catch (x) { return false; } }, since)) break; }
     const read = await p.evaluate(() => window.__vids) - base; await p.waitForTimeout(2200); return {p, read};
   };
   const rows = p => p.evaluate(() => document.querySelector('[data-lumina="storage-rows"]')?.innerText || '');

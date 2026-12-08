@@ -66,7 +66,7 @@ final class SetsDownloadsWatcherTests: XCTestCase {
         _ = core.scan(entries: [], now: 0)
         let entries = [file("IMG.HEIC"), file("IMG.jpg")]
         _ = core.scan(entries: entries, now: 0.1)
-        XCTAssertEqual(core.scan(entries: entries, now: 1.2), Watcher.Batch(raws: [], lossy: 2))
+        XCTAssertEqual(core.scan(entries: entries, now: 1.2), Watcher.Batch(raws: [], lossy: 2, lossyNames: ["IMG.HEIC", "IMG.jpg"]))
         XCTAssertTrue(core.scan(entries: entries, now: 3).isEmpty)
     }
 
