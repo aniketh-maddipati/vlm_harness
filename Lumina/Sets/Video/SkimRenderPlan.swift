@@ -31,7 +31,13 @@ nonisolated enum SkimRenderPlan {
         var patch: String?
         /// Steady (2026-12-04): the shot drawn along a calm camera path (`VideoSteady`), `calm` or `locked`; nil is off.
         var steady: String?
+        /// Speed (2026-12-08): clip seconds for each second of the reel (0.4 is slow motion); 1 is as shot. `length` is
+        /// the shot's time on the reel, so `length × speed` of the clip plays, from `from`.
+        var speed = 1.0
     }
+
+    /// The slowest and fastest a shot plays (the cut statement's own limits).
+    static let speeds = 0.1...10.0
 
     /// The feather of the inside look's edge, a fraction of the long edge (the page's LK_LOC.feather): wider than a
     /// matte's, so a grade fades at the shape instead of cutting.
@@ -128,7 +134,9 @@ nonisolated enum SkimRenderPlan {
             if o["patch"] != nil { guard let pp = o["patch"] as? String, !pp.isEmpty, pp.utf8.count <= 4096, pp.lowercased().hasSuffix(".mov") else { return nil }; patch = pp }
             var steady: String?
             if let st = o["steady"] { guard let v = st as? String, v == "calm" || v == "locked" || v == "off" else { return nil }; steady = v == "off" ? nil : v }
-            shots.append(Shot(path: path, from: a, length: len, cube: k, inside: inside, matte: matte, grow: e.grow, soft: e.soft, patch: patch, steady: steady))
+            var speed = 1.0
+            if o["speed"] != nil { guard let v = num(o["speed"]), speeds.contains(v) else { return nil }; speed = v }
+            shots.append(Shot(path: path, from: a, length: len, cube: k, inside: inside, matte: matte, grow: e.grow, soft: e.soft, patch: patch, steady: steady, speed: speed))
         }
         let total = shots.reduce(0) { $0 + $1.length }
         guard total <= longest, let cg = keys(body["clipGain"], length: total), let mg = keys(body["musicGain"], length: total) else { return nil }
@@ -139,6 +147,12 @@ nonisolated enum SkimRenderPlan {
     static func frameLength(_ fps: Double) -> (Int64, Int32) {
         for (r, d) in [(23.976, 24000), (29.97, 30000), (59.94, 60000), (47.952, 48000), (119.88, 120000)] where abs(fps - r) < 0.02 { return (1001, Int32(d)) }
         return (1, Int32(max(1, min(240, fps.rounded()))))
+    }
+
+    /// The rate a shot asks the reel for: its own, or, slowed, the frames of its own it shows each second when those are
+    /// still a film's worth (59.94 at 0.4 is 23.976: every frame once). Slowed further it asks for its own.
+    static func playedRate(fps: Double, speed: Double) -> Double {
+        speed < 1 && fps * speed >= 23.9 ? fps * speed : fps
     }
 
     /// The rate the reel plays at: the one most of its time was shot at.

@@ -1,3 +1,4 @@
+import AVFoundation
 import XCTest
 @testable import Lumina
 
@@ -55,6 +56,69 @@ final class SkimRenderPlanTests: XCTestCase {
         XCTAssertNil(P.matteAt(1, in: []))
         XCTAssertTrue(P.maskSize(width: 3840, height: 2160) == (960, 540)); XCTAssertTrue(P.maskSize(width: 640, height: 360) == (640, 360), "never larger than the frame")
         XCTAssertTrue(P.maskSize(width: 1080, height: 1917) == (540, 960), "even sides")
+    }
+
+    /// Speed (2026-12-08): `len` is the shot's time on the reel, `speed` the clip seconds played in each of them.
+    func testAShotsSpeed() {
+        let p = P.plan(["shots": [["path": "a.mp4", "a": 1, "len": 5, "speed": 0.4], ["path": "b.mp4", "a": 0, "len": 2]]])
+        XCTAssertEqual(p?.shots.map(\.speed), [0.4, 1]); XCTAssertEqual(p?.shots.map(\.length), [5, 2], "the time on the reel, not the clip's")
+        for bad: Any in [0, 0.05, 10.5, -1, "fast"] { XCTAssertNil(P.plan(["shots": [["path": "a.mp4", "a": 0, "len": 1, "speed": bad]]]), "speed \(bad)") }
+        XCTAssertEqual(P.playedRate(fps: 59.94, speed: 0.4), 23.976, accuracy: 1e-9, "every frame once")
+        XCTAssertEqual(P.playedRate(fps: 59.94, speed: 0.5), 29.97, accuracy: 1e-9)
+        XCTAssertEqual(P.playedRate(fps: 23.976, speed: 0.5), 23.976, "slowed past a film's worth: its own rate")
+        XCTAssertEqual(P.playedRate(fps: 23.976, speed: 2), 23.976); XCTAssertEqual(P.playedRate(fps: 59.94, speed: 1), 59.94)
+        XCTAssertEqual(P.rate([(P.playedRate(fps: 59.94, speed: 0.4), 15), (23.976, 9), (59.94, 6)]), 23.976, accuracy: 0.001, "slow motion from 59.94 counts with the 24-frame shots")
+    }
+
+    /// The render itself at a speed, on a clip made here (2 s at 30 frames a second, frame k a flat grey of k / 59): at half
+    /// speed 2 s of reel show the clip's first second; at double speed 1 s of reel shows all of it. `write` reads the
+    /// file back and refuses one that is not the reel's length.
+    func testAShotRendersAtItsSpeed() async throws {
+        let fm = FileManager.default, dir = fm.temporaryDirectory.appendingPathComponent("skim-speed-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true); defer { try? fm.removeItem(at: dir) }
+        let clip = dir.appendingPathComponent("C0001.mov"); try await greys(at: clip, frames: 60, fps: 30)
+        for (speed, len, at, want) in [(0.5, 2.0, 1.8, 0.9), (2.0, 1.0, 0.8, 1.6), (1.0, 2.0, 1.8, 1.8)] {
+            let plan = try XCTUnwrap(P.plan(["shots": [["path": "C0001.mov", "a": 0, "len": len, "speed": speed]]]))
+            let out = dir.appendingPathComponent("reel-\(speed).mov")
+            try await SkimRender.write(plan, urls: [clip], music: nil, to: out, progress: { _ in }, session: { _ in })
+            let back = AVURLAsset(url: out), secs = try await back.load(.duration).seconds
+            XCTAssertEqual(secs, len, accuracy: 0.1, "speed \(speed): the reel is \(len) s")
+            // the grey there says which second of the clip is on screen
+            let grey = try await level(of: back, at: at), shown = grey * 59 / 30
+            XCTAssertEqual(shown, want, accuracy: 0.25, "speed \(speed): at \(at) s the reel shows the clip's \(want) s (grey \(grey))")
+        }
+    }
+
+    private func greys(at url: URL, frames: Int, fps: Int32) async throws {
+        let w = 320, h = 180
+        let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: w, AVVideoHeightKey: h])
+        let attrs: [String: Any] = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA, kCVPixelBufferWidthKey as String: w, kCVPixelBufferHeightKey as String: h]
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: attrs)
+        writer.add(input); XCTAssertTrue(writer.startWriting()); writer.startSession(atSourceTime: .zero)
+        for k in 0..<frames {
+            var made: CVPixelBuffer?
+            CVPixelBufferCreate(nil, w, h, kCVPixelFormatType_32BGRA, attrs as CFDictionary, &made)
+            let buffer = try XCTUnwrap(made)
+            CVPixelBufferLockBaseAddress(buffer, [])
+            memset(CVPixelBufferGetBaseAddress(buffer), Int32((Double(k) / Double(frames - 1) * 255).rounded()), CVPixelBufferGetBytesPerRow(buffer) * h)
+            CVPixelBufferUnlockBaseAddress(buffer, [])
+            var waited = 0
+            while !input.isReadyForMoreMediaData, waited < 5000 { try await Task.sleep(nanoseconds: 1_000_000); waited += 1 }
+            XCTAssertTrue(adaptor.append(buffer, withPresentationTime: CMTime(value: CMTimeValue(k), timescale: fps)), "frame \(k) written")
+        }
+        input.markAsFinished(); await writer.finishWriting()
+        XCTAssertEqual(writer.status, .completed, "\(String(describing: writer.error))")
+    }
+
+    /// The mean grey (0…1) of the frame at `t`.
+    private func level(of asset: AVAsset, at t: Double) async throws -> Double {
+        let gen = AVAssetImageGenerator(asset: asset); gen.requestedTimeToleranceBefore = .zero; gen.requestedTimeToleranceAfter = .zero
+        let img = try await gen.image(at: CMTime(seconds: t, preferredTimescale: 600)).image
+        var px = [UInt8](repeating: 0, count: 4)
+        let ctx = try XCTUnwrap(CGContext(data: &px, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        ctx.interpolationQuality = .medium; ctx.draw(img, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        return Double(px[1]) / 255
     }
 
     func testTheFileNameIsSafe() {

@@ -57,3 +57,8 @@ backend beside `fm`: `askPlanner = mlx` → the merged 4-bit model loaded once i
 `sys.json` + `plannerCard(lumina.askCard())` + the ask; greedy, no thinking, ≤ 300 tokens; then the same validator, then
 the gate (change ops need the ask's words), then preview, ⏎ applies. Numbers: see the session report in
 `~/LuminaEvidence/ask-planner/tinker/REPORT.md`.
+
+## Skim's planner
+
+The same pipeline for Skim's ask line (a clause the reader can't read → the reader's steps, on the Mac's own model) lives in
+`Tools/skim-planner/` with its own data set, scorer and guards: see its README.

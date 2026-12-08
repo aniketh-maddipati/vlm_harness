@@ -31,11 +31,17 @@ nonisolated enum SkimRender {
             let asset = assets[url] ?? AVURLAsset(url: url); assets[url] = asset
             guard let v = try await asset.loadTracks(withMediaType: .video).first else { throw Failed(why: "\(url.lastPathComponent) has no picture.") }
             let (nat, tf, fps, range) = try await v.load(.naturalSize, .preferredTransform, .nominalFrameRate, .timeRange)
-            let start = CMTime(seconds: s.from, preferredTimescale: ts), end = CMTimeMinimum(range.end, start + CMTime(seconds: s.length, preferredTimescale: ts))
+            // Speed: `length × speed` of the clip is laid down, then stretched (or squeezed) to `length` on the reel,
+            // on every track it went into; the picture's own times (the shape, Steady) follow through `speed`.
+            let start = CMTime(seconds: s.from, preferredTimescale: ts), end = CMTimeMinimum(range.end, start + CMTime(seconds: s.length * s.speed, preferredTimescale: ts))
             guard end > start else { throw Failed(why: "A shot of \(url.lastPathComponent) is past the clip’s end.") }
             let r = CMTimeRange(start: start, end: end)
+            let film = s.speed == 1 ? r.duration : CMTimeMultiplyByFloat64(r.duration, multiplier: 1 / s.speed)
             try vt.insertTimeRange(r, of: v, at: cursor)
-            if let a = try await asset.loadTracks(withMediaType: .audio).first { try? at.insertTimeRange(r, of: a, at: cursor) }
+            if s.speed != 1 { vt.scaleTimeRange(CMTimeRange(start: cursor, duration: r.duration), toDuration: film) }
+            if let a = try await asset.loadTracks(withMediaType: .audio).first, (try? at.insertTimeRange(r, of: a, at: cursor)) != nil, s.speed != 1 {
+                at.scaleTimeRange(CMTimeRange(start: cursor, duration: r.duration), toDuration: film)
+            }
             let cube = s.cube.map { p.cubes[$0] }
             let x = i < extras.count ? extras[i] : Extras()
             // Healing: the patch's frames over the clip's, the same stretch of time (a patch runs the clip's length from 0).
@@ -48,6 +54,7 @@ nonisolated enum SkimRender {
                     if pt == nil { pt = comp.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid) }
                     guard let pt else { throw Failed(why: "The reel couldn’t be put together.") }
                     try pt.insertTimeRange(CMTimeRange(start: start, end: pend), of: pv, at: cursor); patchTrack = pt.trackID
+                    if s.speed != 1 { pt.scaleTimeRange(CMTimeRange(start: cursor, duration: pend - start), toDuration: CMTimeMultiplyByFloat64(pend - start, multiplier: 1 / s.speed)) }
                 }
             }
             let inside = s.inside.map { p.cubes[$0] }, matte = inside == nil ? nil : x.matte
@@ -56,10 +63,10 @@ nonisolated enum SkimRender {
             if let m = VideoSteady.Mode(token: s.steady), m != .off {
                 steady = try await VideoSteadyStore.shared.planWhenRead(url, from: s.from, to: s.from + r.duration.seconds, mode: m)
             }
-            made.append(SkimReelInstruction(range: CMTimeRange(start: cursor, duration: r.duration), track: vt.trackID, transform: tf, natural: nat, cube: cube,
-                                            inside: matte == nil ? nil : inside, matte: matte, from: s.from, edge: (s.grow, s.soft), patch: patchTrack, steady: steady))
-            let up = nat.applying(tf); sizes.append((abs(up.width), abs(up.height))); rates.append((Double(fps), r.duration.seconds))
-            cursor = cursor + r.duration
+            made.append(SkimReelInstruction(range: CMTimeRange(start: cursor, duration: film), track: vt.trackID, transform: tf, natural: nat, cube: cube,
+                                            inside: matte == nil ? nil : inside, matte: matte, from: s.from, edge: (s.grow, s.soft), patch: patchTrack, steady: steady, speed: s.speed))
+            let up = nat.applying(tf); sizes.append((abs(up.width), abs(up.height))); rates.append((SkimRenderPlan.playedRate(fps: Double(fps), speed: s.speed), film.seconds))
+            cursor = cursor + film
         }
         let size = SkimRenderPlan.size(sizes), fl = SkimRenderPlan.frameLength(SkimRenderPlan.rate(rates))
         let vc = AVMutableVideoComposition()
@@ -131,6 +138,8 @@ nonisolated final class SkimReelInstruction: NSObject, AVVideoCompositionInstruc
     let inside: (Data, Int)?
     let matte: [SkimFollow.Sample]?
     let from: Double
+    /// Clip seconds for each second of the reel (`SkimRenderPlan.Shot.speed`).
+    let speed: Double
     let edge: (grow: Double, soft: Double)
     /// The patch's track, or invalid: none.
     let patch: CMPersistentTrackID
@@ -148,8 +157,8 @@ nonisolated final class SkimReelInstruction: NSObject, AVVideoCompositionInstruc
 
     init(range: CMTimeRange, track: CMPersistentTrackID, transform t: CGAffineTransform, natural: CGSize, cube c: SkimRenderPlan.Cube?,
          inside i: SkimRenderPlan.Cube? = nil, matte: [SkimFollow.Sample]? = nil, from: Double = 0, edge: (grow: Double, soft: Double) = (0, 0), patch: CMPersistentTrackID? = nil,
-         steady: VideoSteady.Plan? = nil) {
-        self.steady = steady
+         steady: VideoSteady.Plan? = nil, speed: Double = 1) {
+        self.steady = steady; self.speed = speed
         timeRange = range; self.track = track
         var need = [NSNumber(value: track)]; if let patch { need.append(NSNumber(value: patch)) }; requiredSourceTrackIDs = need
         orientation = t.b > 0.5 && t.c < -0.5 ? .right : t.b < -0.5 && t.c > 0.5 ? .left : t.a < -0.5 && t.d < -0.5 ? .down : .up
@@ -159,8 +168,11 @@ nonisolated final class SkimReelInstruction: NSObject, AVVideoCompositionInstruc
     /// The mask of the shape for the frame at composition time `t`, the size of the clip's own frame `w × h`: the nearest
     /// followed outline (`SkimRenderPlan.matteAt`), rasterised at `SkimRenderPlan.maskSize`, edged and feathered, then
     /// scaled to the frame. Nil: no shape in this frame.
+    /// The clip's own time shown at composition time `t`.
+    func clipTime(at t: CMTime) -> Double { from + (t - timeRange.start).seconds * speed }
+
     func mask(at t: CMTime, width w: CGFloat, height h: CGFloat) -> CIImage? {
-        guard let s = matte, let i = SkimRenderPlan.matteAt(from + (t - timeRange.start).seconds, in: s) else { return nil }
+        guard let s = matte, let i = SkimRenderPlan.matteAt(clipTime(at: t), in: s) else { return nil }
         lock.lock(); defer { lock.unlock() }
         if let last, last.index == i { return last.mask }
         let size = SkimRenderPlan.maskSize(width: Int(w.rounded()), height: Int(h.rounded())), long = Double(max(size.width, size.height))
@@ -210,7 +222,7 @@ nonisolated final class SkimReelCompositor: NSObject, AVVideoCompositing, @unche
         } else { img = outside }
         // Steady: the same warp as the canvas, on the frame as stored (before its turn); the look is per pixel, so warping
         // after it draws what the canvas draws warping before it.
-        if let plan = ins.steady { img = VideoSteadyWarp.apply(img, plan, at: ins.from + (r.compositionTime - ins.timeRange.start).seconds) }
+        if let plan = ins.steady { img = VideoSteadyWarp.apply(img, plan, at: ins.clipTime(at: r.compositionTime)) }
         img = img.oriented(ins.orientation)
         img = img.transformed(by: CGAffineTransform(translationX: -img.extent.minX, y: -img.extent.minY))
         let W = r.renderContext.size.width, H = r.renderContext.size.height

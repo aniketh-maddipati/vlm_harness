@@ -28,8 +28,12 @@ final class VideoEngine {
         var look: String?
         /// Steady (`VideoSteady`): the shot drawn along a calm camera path, warped before its turn.
         var steady: VideoSteady.Mode = .off
+        /// Speed (the statement's `speed`): clip seconds for each second of the film; 1 is as shot.
+        var speed: Double = 1
         /// The shot's end in its clip (where the plan stops).
-        var sourceEnd: Double { sourceStart.seconds + film.duration.seconds }
+        var sourceEnd: Double { sourceStart.seconds + film.duration.seconds * speed }
+        /// The clip's own time shown at film time `t`.
+        func sourceTime(at t: CMTime) -> Double { sourceStart.seconds + CMTimeSubtract(t, film.start).seconds * speed }
     }
 
     struct Frame {
@@ -111,16 +115,22 @@ final class VideoEngine {
                 let a = asset(u)
                 guard let vt = try await a.loadTracks(withMediaType: .video).first else { sv?.insertEmptyTimeRange(film); pv?.insertEmptyTimeRange(film); continue }
                 let start = CMTime(value: inUs, timescale: 1_000_000)
-                let range = CMTimeRange(start: start, duration: film.duration)
+                // Speed: the stretch of the clip that plays is the film's length times the speed, laid down and then
+                // stretched (or squeezed) to the film's length on every track it went into.
+                let speed = Double(p.shot.speed ?? 1_000_000) / 1_000_000
+                let range = CMTimeRange(start: start, duration: speed == 1 ? film.duration : CMTimeMultiplyByFloat64(film.duration, multiplier: speed))
+                let laid = CMTimeRange(start: film.start, duration: range.duration)
                 try sv?.insertTimeRange(range, of: vt, at: film.start)
-                if !muted.contains(p.shot.id), let at = try await a.loadTracks(withMediaType: .audio).first { try? sa?.insertTimeRange(range, of: at, at: film.start) }
+                if speed != 1 { sv?.scaleTimeRange(laid, toDuration: film.duration) }
+                if !muted.contains(p.shot.id), let at = try await a.loadTracks(withMediaType: .audio).first, (try? sa?.insertTimeRange(range, of: at, at: film.start)) != nil, speed != 1 { sa?.scaleTimeRange(laid, toDuration: film.duration) }
                 let pu = proxyFor(path)
                 if let pu, let pt = try await asset(pu).loadTracks(withMediaType: .video).first { try pv?.insertTimeRange(range, of: pt, at: film.start) }
                 else { try pv?.insertTimeRange(range, of: vt, at: film.start) }
+                if speed != 1 { pv?.scaleTimeRange(laid, toDuration: film.duration) }
                 let tf = try await vt.load(.preferredTransform), rate = try await vt.load(.nominalFrameRate)
                 let rot = (Int((atan2(tf.b, tf.a) * 180 / .pi).rounded()) + 360) % 360
                 segs.append(Segment(id: p.shot.id, film: film, url: u, proxy: pu, sourceStart: start, rotation: rot, fps: Double(rate), photo: nil, look: p.shot.look,
-                                    steady: VideoSteady.Mode(token: p.shot.steady) ?? .off))
+                                    steady: VideoSteady.Mode(token: p.shot.steady) ?? .off, speed: speed))
             }
         }
         // The song lanes, on the source composition (the proxy lane is silent).
@@ -222,7 +232,7 @@ final class VideoEngine {
         let turn = seg.map { Self.orientation($0.rotation) } ?? .up
         var warp: CGAffineTransform?
         if let seg, let plan = steadyPlan(seg) {
-            warp = VideoSteadyWarp.transform(plan, at: seg.sourceStart.seconds + CMTimeSubtract(t, seg.film.start).seconds,
+            warp = VideoSteadyWarp.transform(plan, at: seg.sourceTime(at: t),
                                              width: img.extent.width, height: img.extent.height, orientation: turn, image: img)
         }
         if turn != .up { img = img.oriented(turn) }

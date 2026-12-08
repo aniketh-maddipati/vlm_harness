@@ -69,7 +69,7 @@ const TIME = 'C0001 C0002 C0003 C0004 C0005 C0006';
     ok(!R.in && R.bar && R.dock && R.bar.h === 88 && R.fs === '26px' && R.bar.b <= R.dock.y && R.bar.y > R.top.b && R.bar.x === 20 && R.bar.w === R.vw - 40 && R.keys === '/ or ⌘K', 'the bar is Stills’ bar: 88 px, 26 px type, the window’s width, at the bottom above the dock, not in the top bar (' + JSON.stringify(R) + ')');
     await p.keyboard.press('/'); await p.waitForTimeout(300);
     const C = await p.evaluate(() => { const r = s => { const e = document.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return {x:Math.round(b.left), y:Math.round(b.top), w:Math.round(b.width), h:Math.round(b.height), b:Math.round(b.bottom)}; }; return {card:r('[data-lumina="ask"]'), dock:r('[data-lumina="dock"]'), fs:getComputedStyle(document.querySelector('[data-lumina="ask-q"]')).fontSize, rad:getComputedStyle(document.querySelector('[data-lumina="ask"]')).borderRadius}; });
-    ok(C.card && C.card.h === 88 && C.card.x === R.bar.x && C.card.w === R.bar.w && C.card.y === R.bar.y && C.fs === '26px' && C.rad === '28px', 'open, the card is where the bar was, in Stills’ form (' + JSON.stringify(C) + ')');
+    ok(C.card && C.card.h === 88 && C.card.x === R.bar.x && C.card.w === R.bar.w && C.card.y === R.bar.y && C.fs === '26px' && C.rad === '44px', 'open, the line is the bar itself: where it was, its size and its shape (2026-12-08: no box in the bar) (' + JSON.stringify(C) + ')');
     await p.keyboard.press('Escape'); await p.waitForTimeout(300);
     const y0 = await p.evaluate(() => document.querySelector('[data-lumina="dock"]').getBoundingClientRect().top);
     await p.click('[data-lumina="ask-hide"]'); await p.waitForTimeout(400);
