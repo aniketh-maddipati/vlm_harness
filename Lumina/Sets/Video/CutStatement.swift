@@ -12,10 +12,14 @@ import Foundation
 ///     shot id:s1 clip:C0001.MP4 in:12.5 out:18.25 look:"ev:+0.30 con:+12"
 ///     shot id:s2 photo:IMG_0042.HEIC hold:48
 ///     shot id:s3 clip:C0007.MP4 in:1 out:4 branch:b1 steady:calm
+///     shot id:s4 clip:C0009.MP4 in:2 out:4 speed:0.4
 ///     audio id:a1 song:"Song one.m4a" at:0 bpm:120 beat:0.512 gain:-6
 ///     audio id:a2 shot:s1 lead:0.5 gain:-3
 ///     layer id:l1 ref:"mask:7" from:s1 to:s2
 ///     branch id:b1 over:s2..s2 on
+///
+/// `speed` (0.1 to 10; 1, the default, is left out) is the clip seconds played in each second of the film: the shot
+/// `in:2 out:4 speed:0.4` plays those 2 s of its clip over 5 s. A photo has none.
 ///
 /// A value is bare (no space, no `"`) or a JSON string. Seconds and decimals are kept as whole millionths, printed
 /// with at most six decimals, so the text never depends on a float's formatting; `fps` is a ratio. The page's twin is
@@ -51,6 +55,9 @@ nonisolated struct CutStatement: Equatable, Sendable {
         var branch: String?
         /// Steady (`VideoSteady.Mode`): `calm` or `locked`; nil is off. Clips only.
         var steady: String? = nil
+        /// Speed (2026-12-08): the shot played slower or faster, in millionths (400_000 is 40 %); nil is as shot.
+        /// Clips only. On the film it lasts `CutStatement.played`.
+        var speed: Int64? = nil
 
         var path: String {
             switch source { case let .clip(p, _, _): return p; case let .photo(p, _): return p }
@@ -166,6 +173,15 @@ nonisolated struct CutStatement: Equatable, Sendable {
         return out
     }
 
+    /// The slowest and the fastest a shot plays, in millionths.
+    static let slowest: Int64 = 100_000, fastest: Int64 = 10_000_000
+    /// How long `us` of a clip lasts on the film at `speed` (millionths; nil is as shot): to the nearest millionth of a
+    /// second, halves up. The page's `LuminaCut.played`.
+    static func played(_ us: Int64, speed: Int64?) -> Int64 {
+        guard let v = speed, v > 0 else { return us }
+        return (us * 2_000_000 + v) / (2 * v)
+    }
+
     /// The film: every active shot placed end to end, in frames of `fps`. A clip lasts its length rounded to the
     /// nearest frame (at least one), a photo its `frames`.
     func timeline() -> [Placed] {
@@ -173,7 +189,7 @@ nonisolated struct CutStatement: Equatable, Sendable {
         return active().map { s in
             let n: Int64
             switch s.source {
-            case let .clip(_, a, b): n = max(1, frames(b - a))
+            case let .clip(_, a, b): n = max(1, frames(Self.played(b - a, speed: s.speed)))
             case let .photo(_, f): n = f
             }
             defer { at += n }
@@ -202,6 +218,7 @@ nonisolated struct CutStatement: Equatable, Sendable {
             if let l = s.look { t.append("look:" + Self.quote(l)) }
             if let b = s.branch { t.append("branch:" + b) }
             if let st = s.steady { t.append("steady:" + st) }
+            if let v = s.speed { t.append("speed:" + Self.fixed(v)) }
             lines.append(t.joined(separator: " "))
         }
         for a in audio {
@@ -371,8 +388,11 @@ nonisolated struct CutStatement: Equatable, Sendable {
                     guard steady == "calm" || steady == "locked" else { return fail("bad steady") }
                     guard case .clip = source else { return fail("steady on a photo") }
                 }
+                let sp = num("speed")
+                guard sp.ok, sp.v.map({ $0 >= slowest && $0 <= fastest }) ?? true else { return fail("bad speed") }
+                if sp.v != nil { guard case .clip = source else { return fail("speed on a photo") } }
                 if let w = leftover() { return fail(w) }
-                c.shots.append(Shot(id: id, source: source, look: look, branch: br, steady: steady))
+                c.shots.append(Shot(id: id, source: source, look: look, branch: br, steady: steady, speed: sp.v == 1_000_000 ? nil : sp.v))
             case "audio":
                 let (id, e) = newID("audio"); guard let id else { return fail(e!) }
                 let pin: Lane.Pin
