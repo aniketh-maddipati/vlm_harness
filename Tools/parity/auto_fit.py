@@ -465,6 +465,43 @@ def cmd_carry(a):
     return out
 
 
+def read_logs(paths):
+    """The app's Auto logs (Help ▸ Save Auto Log…, `lumina-auto-log.json`): every row of every file, with its shoot."""
+    rows = []
+    for p in paths:
+        j = json.load(open(p))
+        if j.get("v") != 1:
+            raise SystemExit(f"{p}: not an Auto log this tool reads (v {j.get('v')})")
+        rows += [{**r, "shoot": j.get("shoot")} for r in j["rows"]]
+    return rows
+
+
+def log_summary(rows):
+    """What the owner did after Auto: Autos kept as set, the three's picks, and per slider how far (mean |move| over the changed
+    ones) and which way (mean signed move over all of them: where Auto leans wrong) they moved it."""
+    changed = [r for r in rows if not r["kept"]]
+    out = {"n": len(rows), "kept": len(rows) - len(changed), "changed": len(changed),
+           "picks": {name: sum(1 for r in rows if r["pick"] == v) for name, v in (("darker", -1), ("auto", 0), ("brighter", 1))}, "move": {}, "lean": {}}
+    for k in AUTO_KEYS:
+        out["move"][k] = float(np.mean([abs(r["moved"].get(k, 0)) for r in changed])) if changed else 0.0
+        out["lean"][k] = float(np.mean([r["moved"].get(k, 0) for r in rows])) if rows else 0.0
+    return out
+
+
+def cmd_log(a):
+    rows = read_logs(a.files)
+    s = log_summary(rows)
+    if not s["n"]:
+        print("no Auto in these logs")
+        return 0
+    print(f"{s['n']} Autos in {len({r['shoot'] for r in rows})} shoot(s): {s['kept']} kept as set ({s['kept'] / s['n']:.0%}), {s['changed']} changed")
+    print(f"Auto's three: darker {s['picks']['darker']} · Auto {s['picks']['auto']} · brighter {s['picks']['brighter']}")
+    print("slider   mean |move| when changed   mean move over all (where Auto leans)")
+    for k in AUTO_KEYS:
+        print(f"  {k:>3}   {s['move'][k]:8.2f}                 {s['lean'][k]:+8.2f}")
+    return s
+
+
 def main(argv):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -497,10 +534,12 @@ def main(argv):
     t3.add_argument("--held-day", default="2026:05:19")
     t3.add_argument("--source", choices=["preview", "base"], default="base")
     t3.add_argument("--step", type=float, help="one step only (the page's is 0.3)")
+    lg = sub.add_parser("log", help="what was changed after Auto, from the app's saved Auto logs")
+    lg.add_argument("files", nargs="+")
     for q in (p, c, t3):
         q.add_argument("--exif", help="exiftool JSON (FNumber, ExposureTime, ISO): the carry then weighs by light, as the page does")
     a = ap.parse_args(argv)
-    r = {"table": cmd_table, "fit": cmd_fit, "pixels": cmd_pixels, "carry": cmd_carry, "three": cmd_three}[a.cmd](a)
+    r = {"table": cmd_table, "fit": cmd_fit, "pixels": cmd_pixels, "carry": cmd_carry, "three": cmd_three, "log": cmd_log}[a.cmd](a)
     return r if isinstance(r, int) else 0
 
 

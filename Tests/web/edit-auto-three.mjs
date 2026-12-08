@@ -103,6 +103,16 @@ ok((await st()).tag === 'auto', '⌘Z twice: the untouched Auto again');
 const picks = await E(`return E.autoLog().picks;`);
 ok(picks.brighter >= 1, 'the brighter pick taken earlier is in the log', picks);
 
+// Help ▸ Save Auto Log…: the shoot's log as one file, through the page's own download (the app shows its save panel for it)
+await page.waitForTimeout(500);                                   // Edit saves its looks 250 ms after a change
+const file = await page.evaluate(() => __lumina.logic().autoLogFile());
+const pickRow = file.rows.find(r => r.pick === 1);
+ok(file.v === 1 && file.n === file.rows.length && file.n >= 2 && file.kept + file.changed === file.n && file.picks.brighter === 1, 'the log file: every Auto of the shoot, kept or changed, and the picks', { n: file.n, kept: file.kept, changed: file.changed, picks: file.picks });
+ok(pickRow && /DSC0\d+\.ARW$/.test(pickRow.files[0]) && pickRow.auto.ev === 0.35 && pickRow.look.ev === 0.65 && pickRow.moved.ev === 0.3 && !pickRow.kept && pickRow.iso === 400 && Math.abs(pickRow.exp - 1 / 250) < 1e-9, 'a row names its file, what Auto set, what is there now, and the camera\'s exposure', pickRow);
+const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 10000 }), page.evaluate(() => window.luminaCommand('autoLog'))]);
+const saved = JSON.parse(fs.readFileSync(await dl.path(), 'utf8'));
+ok(dl.suggestedFilename() === 'lumina-auto-log.json' && saved.n === file.n && saved.rows.length === file.rows.length, 'the menu command saves it as lumina-auto-log.json', [dl.suggestedFilename(), saved.n]);
+
 ok(errors.length === 0, 'no page errors', errors.slice(0, 3));
 await ctx.close(); await browser.close();
 fs.rmSync(tmp, { recursive: true, force: true });

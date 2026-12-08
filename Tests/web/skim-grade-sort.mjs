@@ -33,6 +33,10 @@ execFileSync('python3', [path.join(ROOT, 'Scripts/build-skim-preview.py'), page]
 fs.mkdirSync(dir, {recursive:true});
 for (let i = 1; i <= 4; i++) execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=24:duration=3', '-vf', 'hue=h=' + i * 9,
   '-c:v', 'libvpx-vp9', '-b:v', '300k', path.join(dir, 'C000' + i + '.MP4')]);
+// The clips' times are set, not the clock's: three a few seconds apart and the fourth five minutes on, so the grid is the
+// same on every run (the first three in one row, the fourth in its own), whatever minute the clips were made in and however
+// wide the grid makes four clips of one run (2 across since 2026-12-07, where one box cannot take three).
+for (let i = 1; i <= 4; i++) { const t = new Date(2026, 6, 14, 10, i < 4 ? 0 : 5, 10 * i); fs.utimesSync(path.join(dir, 'C000' + i + '.MP4'), t, t); }
 
 const b = await pw.chromium.launch({executablePath:process.env.CHROMIUM || undefined, args:['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']});
 const ctx = await b.newContext({viewport:{width:1440, height:1000}}), errs = [];
