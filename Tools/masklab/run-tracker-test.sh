@@ -60,7 +60,7 @@ if [[ " $TRACKERS " == *" skim "* || " $TRACKERS " == *" skim-prompted "* ]]; th
   mkdir -p "$EVID/build"; SKIM_BIN="$EVID/build/masklab-skim"
   swiftc -O -swift-version 5 -o "$SKIM_BIN" "$ROOT/Lumina/Sets/Look/LookMasks.swift" "$ROOT/Lumina/Sets/Core/SetsMasks.swift" \
     "$ROOT/Lumina/Sets/Video/SkimFollow.swift" "$ROOT/Lumina/Sets/Core/SkimFollower.swift" "$ROOT/Lumina/Sets/Core/SkimTracker.swift" \
-    "$ROOT/Lumina/Sets/Core/SkimPrompt.swift" "$ROOT/Lumina/Sets/Video/SkimEdgeTAMBank.swift" "$ROOT/Lumina/Sets/Core/SkimEdgeTAM.swift" \
+    "$ROOT/Lumina/Sets/Core/SkimPrompt.swift" "$ROOT/Lumina/Sets/Video/SkimEdgeTAMBank.swift" "$ROOT/Lumina/Sets/Core/SkimEdgeTAM.swift" "$ROOT/Lumina/Sets/Video/SkimLayers.swift" \
     "$HERE/skim/Stub.swift" "$HERE/skim/main.swift"
 fi
 

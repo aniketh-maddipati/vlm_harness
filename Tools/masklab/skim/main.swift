@@ -24,6 +24,12 @@ import VideoToolbox
 // to the last asked for, so with --start N the frames before N (followed going back) are written and scored too
 // (`start_frame` is then 0 and `chosen_frame` N).
 //
+// MASKLAB_SKIM_FIX=N:x,y — a correction click (fractions from the top left) on frame N, after the track: the click is
+// outlined on that frame as the page's click is (SkimPrompt.outline on the frame as a JPEG), and that shape is followed
+// again through the whole clip, both ways from frame N, as the app's Fix follows a shape chosen on a later frame (a
+// prompted track from its box). Its masks go to DIR/fix/ with DIR/fix.json; which frames it should replace is the
+// scorer's question (docs/masking/OUTLINING.md, the correction click).
+//
 // The same arguments and the same output as masklab-track: DIR/000123.png (8-bit, 255 = in, at SkimFollow's proxy
 // size) and DIR/timing.json, which also has `sure` (frames per state), `sure_frames` (each written frame's state) and
 // `cues_frames` (what each state was judged from, `SkimFollow.Cues`), for score.py and the calibration fit. The start frame is chosen as the page chooses it: the shape Vision finds there that the box or point
@@ -116,6 +122,63 @@ func png(_ p: LookMasks.Plane, to url: URL) throws {
     guard CGImageDestinationFinalize(d) else { throw Usage(description: "can't write \(url.path)") }
 }
 
+/// An async call waited for on this (main) thread.
+func waited<T>(_ f: @escaping @Sendable () async -> T) -> T? {
+    let sem = DispatchSemaphore(value: 0), out = Holder<T>()
+    Task.detached { out.value = await f(); sem.signal() }
+    sem.wait()
+    return out.value
+}
+
+/// The frame as the page sends it: a base64 JPEG.
+func jpeg64(_ image: CGImage) -> String? {
+    let d = NSMutableData()
+    guard let dst = CGImageDestinationCreateWithData(d, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
+    CGImageDestinationAddImage(dst, image, [kCGImageDestinationLossyCompressionQuality: 0.9] as CFDictionary)
+    guard CGImageDestinationFinalize(dst) else { return nil }
+    return (d as Data).base64EncodedString()
+}
+
+/// A track's followed frames, each to its frame number by its time, as masks from `firstOut` to `last` into `out`;
+/// → (frames per state, each frame's state, each frame's cues, frames with no outline).
+func written(_ got: [SkimFollow.Tracked], pts: [Double], firstOut: Int, last: Int, size: (width: Int, height: Int), out: URL) throws
+    -> (counts: [String: Int], states: [String], cues: [Any], lost: [Int]) {
+    var byFrame: [Int: SkimFollow.Tracked] = [:]
+    for f in got {
+        var lo = 0, hi = pts.count - 1
+        while lo < hi { let m = (lo + hi) / 2; if pts[m] < f.t - 1e-4 { lo = m + 1 } else { hi = m } }
+        let n = lo > 0 && abs(pts[lo - 1] - f.t) < abs(pts[lo] - f.t) ? lo - 1 : lo
+        if n >= firstOut && n <= last { byFrame[n] = f }
+    }
+    try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+    var counts = ["sure": 0, "shaky": 0, "lost": 0, "missing": 0], states: [String] = [], lost: [Int] = [], cues: [Any] = []
+    for n in firstOut...last {
+        let f = byFrame[n]
+        let s = f?.sure.rawValue ?? "missing"
+        counts[s, default: 0] += 1; states.append(s)
+        cues.append(f?.cues?.json ?? NSNull())
+        let outline = f?.step.shape?.outline ?? []
+        let plane = LookMasks.raster(outline, width: size.width, height: size.height)
+        if outline.isEmpty { lost.append(n) }
+        try png(plane, to: out.appendingPathComponent(String(format: "%06d.png", n)))
+    }
+    return (counts, states, cues, lost)
+}
+
+/// A track polled to its end, or (`until`) until the frame at that time is in; its followed frames.
+func followed(_ id: String, until: Double? = nil) throws -> (state: String, why: String, note: String, got: [SkimFollow.Tracked]) {
+    var state = "run", why = "", note = "", got: [SkimFollow.Tracked] = []
+    while true {
+        guard let p = SkimTracker.shared.poll(id, from: Int.max) else { throw Usage(description: "the track went away") }
+        state = p["state"] as? String ?? "failed"; why = p["why"] as? String ?? ""; note = p["note"] as? String ?? note
+        got = SkimTracker.shared.tracked(id) ?? []
+        if let until, let t = got.last?.t, t >= until - 1e-4 { break }
+        if state != "run" { break }
+        Thread.sleep(forTimeInterval: 0.05)
+    }
+    return (state, why, note, got)
+}
+
 func main() throws {
     let o = try parse(Array(CommandLine.arguments.dropFirst()))
     let url = URL(fileURLWithPath: o.clip), out = URL(fileURLWithPath: o.out, isDirectory: true)
@@ -170,39 +233,37 @@ func main() throws {
     // The look cue is a feature print a frame (about 250 ms): logged for the trail's strip, not while timing EdgeTAM.
     SkimTracker.logsLook = !SkimEdgeTAM.ready
     SkimTracker.shared.start(id: id, url: url, kind: kind, box: box, t0: t0, prompted: o.prompted)
-    var state = "run", why = "", note = "", got: [SkimFollow.Tracked] = []
-    while true {
-        guard let p = SkimTracker.shared.poll(id, from: Int.max) else { throw Usage(description: "the track went away") }
-        state = p["state"] as? String ?? "failed"; why = p["why"] as? String ?? ""; note = p["note"] as? String ?? note
-        got = SkimTracker.shared.tracked(id) ?? []
-        // Forward frames come first: once the last one asked for is in, the rest is not needed.
-        if !back, o.start == 0 || o.frames != nil, let t = got.last?.t, t >= pts[last] - 1e-4 { break }
-        if state != "run" { break }
-        Thread.sleep(forTimeInterval: 0.05)
-    }
+    // Forward frames come first: once the last one asked for is in, the rest is not needed.
+    let early = !back && (o.start == 0 || o.frames != nil)
+    let (state, why, note, got) = try followed(id, until: early ? pts[last] : nil)
     let engine = SkimTracker.shared.engine(id)
     SkimTracker.shared.end(id)
     let totalMs = Date().timeIntervalSince(started) * 1000
     guard state != "failed" else { throw Usage(description: "\(url.lastPathComponent): the track failed: \(why)") }
+    let (counts, states, cues, lost) = try written(got, pts: pts, firstOut: firstOut, last: last, size: size, out: out)
 
-    // Each followed frame to its frame number by its time, then a mask per frame from start to last.
-    var byFrame: [Int: SkimFollow.Tracked] = [:]
-    for f in got {
-        var lo = 0, hi = pts.count - 1
-        while lo < hi { let m = (lo + hi) / 2; if pts[m] < f.t - 1e-4 { lo = m + 1 } else { hi = m } }
-        let n = lo > 0 && abs(pts[lo - 1] - f.t) < abs(pts[lo] - f.t) ? lo - 1 : lo
-        if n >= firstOut && n <= last { byFrame[n] = f }
-    }
-    var counts = ["sure": 0, "shaky": 0, "lost": 0, "missing": 0], states: [String] = [], lost: [Int] = [], cues: [Any] = []
-    for n in firstOut...last {
-        let f = byFrame[n]
-        let s = f?.sure.rawValue ?? "missing"
-        counts[s, default: 0] += 1; states.append(s)
-        cues.append(f?.cues?.json ?? NSNull())
-        let outline = f?.step.shape?.outline ?? []
-        let plane = LookMasks.raster(outline, width: size.width, height: size.height)
-        if outline.isEmpty { lost.append(n) }
-        try png(plane, to: out.appendingPathComponent(String(format: "%06d.png", n)))
+    // The correction click (MASKLAB_SKIM_FIX=N:x,y): outlined there as a click, then followed both ways from it.
+    var fixNote: [String: Any]?
+    if let fx = ProcessInfo.processInfo.environment["MASKLAB_SKIM_FIX"], !fx.isEmpty {
+        let parts = fx.split(separator: ":"), xy = parts.count == 2 ? parts[1].split(separator: ",").compactMap { Double($0) } : []
+        guard parts.count == 2, let n = Int(parts[0]), n >= firstOut, n <= last, xy.count == 2 else { throw Usage(description: "MASKLAB_SKIM_FIX wants N:x,y with N in the written frames") }
+        let image = try frame(asset, track, at: pts[n], size: size)
+        guard let b64 = jpeg64(image) else { throw Usage(description: "can't make the frame's JPEG") }
+        let point = SkimFollow.PromptPoint(x: xy[0], y: xy[1], include: true)
+        let clicked = waited { await SkimPrompt.outline(key: "fix-\(n)", frame: b64, points: [point]) } ?? nil
+        var row: [String: Any] = ["frame": n, "click": xy, "outlined": clicked != nil]
+        if let clicked {
+            let t1 = Date()
+            SkimTracker.shared.start(id: "fix", url: url, kind: clicked.kind, box: clicked.box, t0: pts[n], prompted: true)
+            let f = try followed("fix")
+            let e = SkimTracker.shared.engine("fix")
+            SkimTracker.shared.end("fix")
+            let w = try written(f.got, pts: pts, firstOut: firstOut, last: last, size: size, out: out.appendingPathComponent("fix", isDirectory: true))
+            row.merge(["state": f.state, "engine": e?.engine ?? "vision", "box": [clicked.box.x, clicked.box.y, clicked.box.w, clicked.box.h],
+                       "sure": w.counts, "sure_frames": w.states, "lost": w.lost, "ms": Date().timeIntervalSince(t1) * 1000, "start_frame": firstOut]) { $1 }
+        }
+        try JSONSerialization.data(withJSONObject: row, options: [.prettyPrinted, .sortedKeys]).write(to: out.appendingPathComponent("fix.json"))
+        fixNote = row
     }
 
     let frames = last - firstOut + 1
@@ -222,7 +283,7 @@ func main() throws {
         "tracker": "skim", "clip": url.deletingPathExtension().lastPathComponent, "start_frame": firstOut, "chosen_frame": o.start, "frames": frames,
         "total_ms": totalMs, "per_frame_ms": [Double](), "lost": lost, "proxy": [size.width, size.height],
         "source": [Int(natural.width), Int(natural.height)], "chosen": ["kind": kind.rawValue, "picked": pick != nil],
-        "sure": counts, "sure_frames": states, "cues_frames": cues, "refind": SkimFollow.refind, "note": note, "max_stride": SkimFollow.maxStride,
+        "sure": counts, "sure_frames": states, "cues_frames": cues, "refind": SkimFollow.refind, "note": note, "max_stride": SkimFollow.maxStride, "fix": fixNote ?? NSNull(),
         "device": ["model": machine, "os": ProcessInfo.processInfo.operatingSystemVersionString,
                    "cores": ProcessInfo.processInfo.activeProcessorCount,
                    "memory_gb": Double(ProcessInfo.processInfo.physicalMemory) / 1_073_741_824],
