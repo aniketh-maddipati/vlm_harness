@@ -14,7 +14,8 @@ const ok = (c, m, extra) => { console.log((c ? 'ok   ' : 'FAIL ') + m + (extra !
 
 const browser = await pw.chromium.launch();
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lumina-carry-')), dir = path.join(tmp, '2026-09-01'), jpegs = await makeJpegs(browser, 12);
-makeShoot(dir, jpegs);
+// The last two photos are taken outdoors: seven stops more light than the rest (f/2.8, 1/250 s, ISO 400 → 1/8000 s, ISO 100).
+makeShoot(dir, jpegs, { exif: i => (i >= 10 ? { fnum: [28, 10], exp: [1, 8000], iso: 100 } : { fnum: [28, 10], exp: [1, 250], iso: 400 }) });
 const bridge = new Bridge(); bridge.renderJpeg = jpegs[3];
 const { ctx, page, errors } = await open(browser, bridge, { prefs: { rating: 4, adv: true, tsz: 1, enter: true, editIntro: true } });
 bridge.pending = dir; await page.evaluate(() => __lumina.openFolder());
@@ -75,6 +76,18 @@ ok(k6.wh > 13 && k6.keys.length === 1, 'double-click on Whites: that slider alon
 for (const i of [N[1], N[3], N[4], FAR]) await reset(i);
 const d4 = await auto(N[2]);
 ok(d4.ev === 0.35 && d4.wh === 13 && !/follows/.test(d4.footer), 'edits reset: Auto is the plain recipe again', d4);
+
+// 8. light: a finished photo in other light counts as further away, a stop of light as one photo
+for (const i of [N[2]]) await reset(i);
+const at = await E(`const P = E.data.P, f = n => P.findIndex(q => q.file.includes(n)); const ix = ['1008', '1009', '1010', '1011', '1012'].map(f); return { ix, lv: ix.map(i => i < 0 ? null : +(+P[i].lv).toFixed(2)), keys: new Set(ix.map(i => i < 0 ? i : E.key(P[i]))).size };`);
+ok(at.ix.every(i => i >= 0) && at.keys === 5 && JSON.stringify(at.lv) === '[8.94,8.94,8.94,15.94,15.94]', 'the photos carry their light value: three indoors, the last two seven stops brighter', at);
+const [I8, I9, I10, I11, I12] = at.ix;
+await auto(I9); await edit(I9, { ev: 0.75, wh: 30 }); await auto(I10); await edit(I10, { ev: 0.75, wh: 30 });   // indoors: finished brighter
+await auto(I12); await edit(I12, { ev: -0.05, wh: 13 });                                                    // outdoors: finished darker
+const out = await auto(I11), ind = await auto(I8);
+ok(out.ev === 0.15 && out.wh === 13 && /follows 3 edits here/.test(out.footer), 'outdoors, between two indoor edits and one outdoor edit: the outdoor one leads (darker)', out);
+ok(ind.ev === 0.6 && ind.wh === 24 && /follows 3 edits here/.test(ind.footer), 'indoors, beside the same three: the indoor two lead (brighter)', ind);
+for (const i of [I9, I10, I11, I12, I8]) await reset(i);
 
 ok(errors.length === 0, 'no page errors', errors.slice(0, 3));
 await ctx.close(); await browser.close();

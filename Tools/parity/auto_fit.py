@@ -221,6 +221,8 @@ def look_text(v):
 def cmd_pixels(a):
     import parity_personal as pp
     rows = json.load(open(a.table))
+    if a.exif:
+        add_light(rows, a.exif)
     _, held = split(rows, a.held_day)
     by = {r["stem"]: r for r in held}
     fit = json.load(open(a.fit))
@@ -255,12 +257,12 @@ def cmd_pixels(a):
         if rec is None:
             continue
         own = {k: r[TARGETS[k]] for k in TARGETS}
-        off = carry([(d + 1, lk, rc) for d, (lk, rc) in enumerate(reversed([x[1:] for x in done if x[0] != r["stem"]][-CARRY_NEAR:]))])
+        off = carry(nearest([x[1:] for x in done if x[0] != r["stem"]], r.get("lv")))
         half_away = lambda x: math.floor(abs(x) + 0.5) * (1 if x >= 0 else -1)  # noqa: E731
         shoot.setdefault(r["stem"], look_text({k: (half_away((rec[k] + off.get(k, 0)) / 0.05) * 5 / 100 if k == "ev" else float(half_away(rec[k] + off.get(k, 0))))
                                               for k in TARGETS}))
         if carries(own):
-            done.append((r["stem"], own, rec))
+            done.append((r["stem"], own, rec, r.get("lv")))
     # … and where the owner never touches a slider and only takes the nearest of Auto's three (hold A: Exposure ∓ 0.30): the day
     # replayed once more, the carry learning from the side picks only (`replay_three`, here on the app's rounded recipes)
     three, picks = {}, []
@@ -268,14 +270,14 @@ def cmd_pixels(a):
         rec = recipe.get(r["stem"])
         if rec is None or r["stem"] in three:
             continue
-        off = carry([(d + 1, lk, rc) for d, (lk, rc) in enumerate(reversed(picks[-CARRY_NEAR:]))])
+        off = carry(nearest(picks, r.get("lv")))
         half_away = lambda x: math.floor(abs(x) + 0.5) * (1 if x >= 0 else -1)  # noqa: E731
         auto = {k: (half_away((rec[k] + off.get(k, 0)) / 0.05) * 5 / 100 if k == "ev" else float(half_away(rec[k] + off.get(k, 0)))) for k in TARGETS}
         p = min((-1, 0, 1), key=lambda d: (abs(r[TARGETS["ev"]] - (auto["ev"] + d * 0.3)), abs(d)))
         look = {**auto, "ev": round(auto["ev"] + p * 0.3, 2)}
         three[r["stem"]] = look_text(look)
         if p:
-            picks.append((look, rec))
+            picks.append((look, rec, r.get("lv")))
     jobs, pairs = [], []
     for r in refs:
         st = by[r["stem"]]["f"]
@@ -311,7 +313,34 @@ def cmd_pixels(a):
 
 
 AUTO_KEYS = tuple(TARGETS)
-CARRY_SCALE, CARRY_DOUBT, CARRY_NEAR = 5.0, 1.0, 8
+CARRY_SCALE, CARRY_DOUBT, CARRY_NEAR, CARRY_LIGHT = 5.0, 1.0, 8, 1.0
+
+
+def light_value(fnum, exp, iso):
+    """lumina-core `lightValue`: exiftool's LightValue from aperture, shutter (s) and ISO; None without all three."""
+    try:
+        fnum, exp, iso = float(fnum), float(exp), float(iso)
+    except (TypeError, ValueError):
+        return None
+    return 2 * math.log2(fnum) - math.log2(exp) - math.log2(iso / 100) if fnum > 0 and exp > 0 and iso > 0 else None
+
+
+def add_light(rows, exif_path):
+    """Each row gets `lv` from an exiftool JSON list (FNumber, ExposureTime, ISO), matched by file stem."""
+    ex = {os.path.splitext(os.path.basename(x["SourceFile"]))[0]: x for x in json.load(open(exif_path))}
+    for r in rows:
+        x = ex.get(r["stem"], {})
+        t = x.get("ExposureTime")
+        if isinstance(t, str) and "/" in t:
+            n, d = t.split("/")
+            t = float(n) / float(d)
+        r["lv"] = light_value(x.get("FNumber"), t, x.get("ISO"))
+    return sum(1 for r in rows if r.get("lv") is not None)
+
+
+def nearest(done, lv=None):
+    """The carry's pairs for a photo with light value `lv`, from the finished photos before it: [(look, recipe, lv)], oldest first."""
+    return [(d + 1, look, rc, abs(lv - l) if lv is not None and l is not None else 0.0) for d, (look, rc, l) in enumerate(reversed(done[-CARRY_NEAR:]))]
 
 
 def carries(look):
@@ -320,14 +349,15 @@ def carries(look):
 
 
 def carry(pairs):
-    """lumina-core `autoCarry`. pairs: (d, look, recipe), d = 1 for the nearest finished photo. Returns the offsets."""
-    P = [x for x in pairs if x[0] > 0]
+    """lumina-core `autoCarry`. pairs: (d, look, recipe[, light]), d = 1 for the nearest finished photo, light = stops of light
+    value between that photo and this one (each counts as CARRY_LIGHT photos further). Returns the offsets."""
+    P = [(x[0], x[1], x[2], abs(x[3]) if len(x) > 3 and x[3] else 0.0) for x in pairs if x[0] > 0]
     if not P:
         return {}
-    w = [math.exp(-d / CARRY_SCALE) for d, _, _ in P]
+    w = [math.exp(-(d + CARRY_LIGHT * light) / CARRY_SCALE) for d, _, _, light in P]
     W, off = sum(w), {}
     for k in AUTO_KEYS:
-        r = sorted(((look.get(k) or 0) - (rec.get(k) or 0), wi) for (_, look, rec), wi in zip(P, w))
+        r = sorted(((look.get(k) or 0) - (rec.get(k) or 0), wi) for (_, look, rec, _), wi in zip(P, w))
         c, m = 0.0, r[-1][0]
         for v, wi in r:
             c += wi
@@ -345,12 +375,12 @@ def replay(rows, recipes):
     for r, rec in zip(rows, recipes):
         own = {k: r[TARGETS[k]] for k in AUTO_KEYS}
         if done:
-            off = carry([(d + 1, look, rc) for d, (look, rc) in enumerate(reversed(done[-CARRY_NEAR:]))])
+            off = carry(nearest(done, r.get("lv")))
             for k in AUTO_KEYS:
                 plain[k].append(abs(own[k] - rec[k]))
                 carried[k].append(abs(own[k] - (rec[k] + off[k])))
         if carries(own):
-            done.append((own, rec))
+            done.append((own, rec, r.get("lv")))
     return plain, carried
 
 
@@ -361,14 +391,14 @@ def replay_three(rows, recipes, step):
     plain, picked, picks, done = [], [], [], []
     for r, rec in zip(rows, recipes):
         own = r[TARGETS["ev"]]
-        off = carry([(d + 1, look, rc) for d, (look, rc) in enumerate(reversed(done[-CARRY_NEAR:]))])
+        off = carry(nearest(done, r.get("lv")))
         auto = {k: rec[k] + off.get(k, 0) for k in AUTO_KEYS}
         p = min((-1, 0, 1), key=lambda d: (abs(own - (auto["ev"] + d * step)), abs(d)))
         plain.append(abs(own - rec["ev"]))
         picked.append(abs(own - (auto["ev"] + p * step)))
         picks.append(p)
         if p:
-            done.append(({**auto, "ev": auto["ev"] + p * step}, rec))
+            done.append(({**auto, "ev": auto["ev"] + p * step}, rec, r.get("lv")))
     return plain, picked, picks
 
 
@@ -376,6 +406,8 @@ def cmd_three(a):
     global SRC
     SRC = "b" if a.source == "base" else "f"
     rows = [r for r in json.load(open(a.table)) if SRC in r]
+    if a.exif:
+        print(f"light value for {add_light(rows, a.exif)} of {len(rows)} edits: the carry counts a stop of light as {CARRY_LIGHT:g} photo further")
     dev, held = split(rows, a.held_day)
     order = lambda t: sorted(t, key=lambda r: int("".join(c for c in r["stem"] if c.isdigit()) or 0))  # noqa: E731
     names = {k: f["from"] for k, f in json.load(open(a.fit)).items()}
@@ -404,6 +436,8 @@ def cmd_carry(a):
     global SRC
     SRC = "b" if a.source == "base" else "f"
     rows = [r for r in json.load(open(a.table)) if SRC in r]
+    if a.exif:
+        print(f"light value for {add_light(rows, a.exif)} of {len(rows)} edits: the carry counts a stop of light as {CARRY_LIGHT:g} photo further")
     dev, held = split(rows, a.held_day)
     order = lambda t: sorted(t, key=lambda r: int("".join(c for c in r["stem"] if c.isdigit()) or 0))  # noqa: E731
     names = {k: f["from"] for k, f in json.load(open(a.fit)).items()}  # which stats each slider follows: `fit`'s choice
@@ -429,6 +463,43 @@ def cmd_carry(a):
             line += f"{k} {p:.2f} → {c:.2f}   "
         print(line)
     return out
+
+
+def read_logs(paths):
+    """The app's Auto logs (Help ▸ Save Auto Log…, `lumina-auto-log.json`): every row of every file, with its shoot."""
+    rows = []
+    for p in paths:
+        j = json.load(open(p))
+        if j.get("v") != 1:
+            raise SystemExit(f"{p}: not an Auto log this tool reads (v {j.get('v')})")
+        rows += [{**r, "shoot": j.get("shoot")} for r in j["rows"]]
+    return rows
+
+
+def log_summary(rows):
+    """What the owner did after Auto: Autos kept as set, the three's picks, and per slider how far (mean |move| over the changed
+    ones) and which way (mean signed move over all of them: where Auto leans wrong) they moved it."""
+    changed = [r for r in rows if not r["kept"]]
+    out = {"n": len(rows), "kept": len(rows) - len(changed), "changed": len(changed),
+           "picks": {name: sum(1 for r in rows if r["pick"] == v) for name, v in (("darker", -1), ("auto", 0), ("brighter", 1))}, "move": {}, "lean": {}}
+    for k in AUTO_KEYS:
+        out["move"][k] = float(np.mean([abs(r["moved"].get(k, 0)) for r in changed])) if changed else 0.0
+        out["lean"][k] = float(np.mean([r["moved"].get(k, 0) for r in rows])) if rows else 0.0
+    return out
+
+
+def cmd_log(a):
+    rows = read_logs(a.files)
+    s = log_summary(rows)
+    if not s["n"]:
+        print("no Auto in these logs")
+        return 0
+    print(f"{s['n']} Autos in {len({r['shoot'] for r in rows})} shoot(s): {s['kept']} kept as set ({s['kept'] / s['n']:.0%}), {s['changed']} changed")
+    print(f"Auto's three: darker {s['picks']['darker']} · Auto {s['picks']['auto']} · brighter {s['picks']['brighter']}")
+    print("slider   mean |move| when changed   mean move over all (where Auto leans)")
+    for k in AUTO_KEYS:
+        print(f"  {k:>3}   {s['move'][k]:8.2f}                 {s['lean'][k]:+8.2f}")
+    return s
 
 
 def main(argv):
@@ -463,8 +534,12 @@ def main(argv):
     t3.add_argument("--held-day", default="2026:05:19")
     t3.add_argument("--source", choices=["preview", "base"], default="base")
     t3.add_argument("--step", type=float, help="one step only (the page's is 0.3)")
+    lg = sub.add_parser("log", help="what was changed after Auto, from the app's saved Auto logs")
+    lg.add_argument("files", nargs="+")
+    for q in (p, c, t3):
+        q.add_argument("--exif", help="exiftool JSON (FNumber, ExposureTime, ISO): the carry then weighs by light, as the page does")
     a = ap.parse_args(argv)
-    r = {"table": cmd_table, "fit": cmd_fit, "pixels": cmd_pixels, "carry": cmd_carry, "three": cmd_three}[a.cmd](a)
+    r = {"table": cmd_table, "fit": cmd_fit, "pixels": cmd_pixels, "carry": cmd_carry, "three": cmd_three, "log": cmd_log}[a.cmd](a)
     return r if isinstance(r, int) else 0
 
 
