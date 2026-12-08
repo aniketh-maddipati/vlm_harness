@@ -80,6 +80,7 @@ node Tests/web/plumbing-harness.mjs          # contract, native read, sessions, 
 node Tests/web/grid-zoom.mjs                 # Cull grid zoom: finer steps up to one photo per row, a pinch past it opens the photo, 0 / Reset zoom
 node Tests/web/canvas-ops.mjs               # Stills: window.luminaCanvas (the ask line's view / group ops on Pick's own rows): inert at home, slides, esc steps back, ⇧esc home, home is the page as it was
 node Tests/web/stills-reversible.mjs        # Stills: every move has an inverse (= / −, Space / Esc, stack open / fold, ⇧P / ⌘Z) and Esc backs out of Open and Edit
+node Tests/web/edit-grade.mjs               # Edit's Grade section (Debug builds): the tone strip, wheels, Balance, Blending and Keep skin tones down to the look string; absent with the gate off
 python3 Scripts/trust_check.py               # docs/release/TRUST.md's inventory against the code (CI: design handoff)
 node Tests/web/parity.mjs                    # screens-* in prototype vs app parity mode, every snapshot diffed
 node Tests/web/stills-preview.mjs             # the Stills web preview (Scripts/build-stills-preview.sh → lumina-still.pages.dev) built and opened: draws, Edit mounts, no other host, its content policy refuses nothing; main deploys it (.github/workflows/previews.yml)
@@ -369,13 +370,16 @@ tolerance is the owner's to change. The full procedure is `Tools/parity/README.m
   is raised only by `grade.lift`; lightness is one monotone curve through the regions' centres; skin
   hues keep to their line; a colour carried to the gamut's edge rolls off before it and is never
   clamped. `grade.rel:1` puts the regions at the photo's own tones (`ToneAnchor.tones`, carried with
-  the anchor by every `Developed`). Unfitted first numbers, no page control yet, not inside masks.
+  the anchor by every `Developed`). Unfitted first numbers, not inside masks. Its page control is Edit's Grade
+  section, in Debug builds only until the stage is fitted (`gradeOn`): a tone strip that pictures the
+  grade (`LuminaCore.gradeStrip`, the stage's maths on greys, a fourth copy the core's fixtures hold
+  equal to `rules-v1.json` and to the numpy copy), a drag on it toward a colour, wheels behind one line.
   Its fit is `Tools/parity/grade_fit.py` on sweep 6 (Lightroom's base export → its graded export,
   held-out photos decide; `--consistency` measures fixed against relative regions on any shoot,
   `--quality` skin against the preferred skin colour, the lightness a tint is seen to add, and hue
   held through an exposure sweep).
   Its canvas probe is `probe.sh scenarios edit-grade` (drags, the first frame with the stage in the
-  graph, canvas against export).
+  graph, canvas against export); `edit-grade-page` drags the page's own strip with the mouse.
 - **Vibrance is not Saturation with a mask.** Measured on Lightroom's own exports: above 0 it adds
   most to dull colours, still a share (`vibranceFloor`) to vivid ones, and about a fifth as much to
   skin hues (a narrow band, `skinHue` / `skinWidth` / `skinProtect`); below 0 it takes colour away

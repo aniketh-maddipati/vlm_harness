@@ -170,6 +170,8 @@ jobs:
         run: NODE_PATH="$(npm root -g)" node Tests/web/grid-zoom.mjs
       - name: Stills moves have an inverse and no step is final
         run: NODE_PATH="$(npm root -g)" node Tests/web/stills-reversible.mjs
+      - name: Edit's Grade section (Debug builds), the strip and wheels down to the look string
+        run: LUMINA_ENGINES=chromium NODE_PATH="$(npm root -g)" node Tests/web/edit-grade.mjs
       - name: the Stills web preview, built and opened (what lumina-still.pages.dev serves)
         run: NODE_PATH="$(npm root -g)" node Tests/web/stills-preview.mjs
 

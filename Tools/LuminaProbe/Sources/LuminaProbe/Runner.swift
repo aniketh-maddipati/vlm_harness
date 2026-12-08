@@ -165,7 +165,10 @@ final class Runner {
             }
             try await settle(s["settleMs"] as? Double ?? 80)
         case "drag":
-            let from = try pt(s["from"]), to = try pt(s["to"])
+            // from / to as [x, y], or an element (`sel` + dx, dy from its centre) and `by`: [dx, dy] from there.
+            let from = s["from"] != nil ? try pt(s["from"]) : try await point(s)
+            var to = from
+            if s["to"] != nil { to = try pt(s["to"]) } else { let by = try pt(s["by"]); to = CGPoint(x: from.x + by.x, y: from.y + by.y) }
             let n = s["steps"] as? Int ?? 12
             host.mouse(.leftMouseDown, at: from)
             for i in 1...n {

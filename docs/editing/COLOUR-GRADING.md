@@ -288,8 +288,8 @@ grade (teal shadows 60, orange highlights 50) and the same base exports:
 What this does not say: whether the grade is the one Lightroom makes (the sweep), and whether it
 looks good (CIE 156:2004 judges gamut mapping by paired comparison for a reason).
 
-**On the Edit canvas (2026-12-06, the probe on real ARWs).** The page has no Grade control, so nothing
-on screen can reach the stage yet: a computer-use pass has nothing to press until step 3. What can
+**On the Edit canvas (2026-12-06, the probe on real ARWs).** The page had no Grade control, so nothing
+on screen could reach the stage at the time (step 3, below, added it). What can
 be measured is the app's own canvas, driven through `lumina.edit` the way the page's sliders will
 drive it: `LUMINA_EDIT_DIR=<ARWs> bash Scripts/probe.sh scenarios edit-grade` (20 s; with
 `LUMINA_KERNEL_SALT=<word>` every kernel is compiled fresh). On `card-clean-200` (ILCE-7M3), dev Mac,
@@ -313,6 +313,38 @@ other test runs busy on the machine at the time:
 
 This says the stage is fast enough to drag and that preview and export agree. It says nothing
 about whether the picture is the one Lightroom makes: that is still the sweep.
+
+**Step 3, the page control (2026-12-07): Edit's Grade section, Debug builds only.** The stage's
+numbers are not fitted, so the section shows where the page's other unfinished work shows
+(`gradeOn`: `lumina.debug`, `?debug`, or the ask host); with the gate off the page renders as before
+and no pixel reference changes.
+
+- **Tone strip.** Black to white, each point the graded grey (`LuminaCore.gradeStrip`: the stage's
+  maths on greys, gamut roll-off included, skin protection left out because a grey has no chroma).
+  The core's fixtures hold its numbers equal to `rules-v1.json` and its colours equal to the numpy
+  copy (1e-4 per sRGB channel; measured 5.5e-7).
+- **Drag on the strip.** The region with the largest weight under the press is the one edited; a
+  wheel opens under the pointer; direction is the hue, distance the amount (0.8 px a unit). ⇧ fine,
+  ⌥ finer, esc cancels, double-click resets the region, one undo step a drag.
+- **Balance is its own marker** under the strip, and Blending is a scroll or pinch over it; both are
+  slider rows too. §4's "where you grab sets Balance" was not built: a grab would have changed two
+  things at once.
+- **Behind `Wheels ▸`:** a disc for Shadows, Midtones, Highlights and Global, a lightness row each,
+  Lift, and Keep skin tones (`grade.skin:0` when off).
+- **Not built:** a control for `grade.rel` (the page does not know the photo's own tones, so the
+  strip could not picture it; the key still round-trips), the on-photo wheel, the vectorscope,
+  ⇧ = complementary (step 4), Skim's port. Off the native canvas (the web preview) the photo does not
+  show the grade; the strip does.
+- **Known limit:** the wheel under the pointer is drawn by the page, so in a window narrow enough
+  for it to reach over the canvas the native view covers that part. It has room from 1100 px.
+
+Checked headlessly by `node Tests/web/edit-grade.mjs` (Chromium; the strip, wheels, Balance,
+Blending, Keep skin tones, esc, undo, reset, the look string each frame, the gate off) and on the
+Mac by `probe.sh scenarios edit-grade-page`: the probe's mouse drags the strip in the real page over
+the native canvas (`card-clean-200`). Two drags gave `grade.hi.h:40 grade.hi.s:40 grade.sh.h:210
+grade.sh.s:40` in the page and on the Mac, canvas against export ΔE median 0.000 / p95 0.000, and two
+undos took them off. Not checked: WebKit's own trackpad pinch (synthetic gesture events only), and
+nobody has judged the control by hand yet.
 
 ## Not known yet
 

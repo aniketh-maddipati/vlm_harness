@@ -104,5 +104,38 @@ eq('drop onto a stack merges',kinds(LC.buildShoot(fx.stacks.input,fx.stackMerge.
   const dark=LC.autoLook(LC.autoStatsOf(px(40))), mid=LC.autoLook(LC.autoStatsOf(px(118)));
   eq('auto: dark frame brightened',dark.ev>=0.3,true); eq('auto: mid grey untouched',[mid.ev,mid.hl,mid.sh,mid.tint],[0,0,0,0]);
   eq('auto: lookCss at rest',LC.lookCss({ev:0,wb:5500},5500),'none'); eq('auto: lookCss brightens',/^brightness\(1\.\d+\)/.test(LC.lookCss(dark,5500)),true); }
+// colour grading: the look string's grade keys, and the Mac's `grade` stage pictured on greys (Edit's tone strip)
+{ const full='grade.all.h:300 grade.all.l:-4 grade.all.s:12 grade.bal:-50 grade.blend:75 grade.hi.h:40 grade.hi.l:+8 grade.hi.s:30 grade.lift:20 grade.mid.l:+3 grade.mid.s:5 grade.rel:1 grade.sh.h:210 grade.sh.l:-10 grade.sh.s:40 grade.skin:0';
+  eq('grade: every key parse → format is identical',LC.lookString(LC.parseLook(full)),full);
+  eq('grade: parsed as numbers and two switches',[LC.parseLook(full)['grade.sh.h'],LC.parseLook(full)['grade.hi.l'],LC.parseLook(full)['grade.rel'],LC.parseLook(full)['grade.skin']],[210,8,true,false]);
+  eq('grade: hue and amount whole and unsigned, lightness and Balance signed, after the look order',LC.lookString({'grade.sh.h':210.4,'grade.sh.s':40,'grade.sh.l':12.5,'grade.bal':-20,'grade.blend':65,'grade.lift':8,ev:0.3}),'ev:+0.30 grade.bal:-20 grade.blend:65 grade.lift:8 grade.sh.h:210 grade.sh.l:+12.5 grade.sh.s:40');
+  eq('grade: a key at its reset writes nothing',LC.lookString({'grade.sh.h':0,'grade.sh.s':0,'grade.sh.l':0,'grade.blend':50,'grade.bal':0,'grade.lift':0,'grade.rel':false,'grade.skin':true}),'');
+  eq('grade: the switches are a bare 1 and a bare 0',[LC.lookString({'grade.rel':true}),LC.lookString({'grade.skin':false}),LC.lookString({'grade.rel':true,'grade.skin':false,'grade.sh.s':5})],['grade.rel:1','grade.skin:0','grade.rel:1 grade.sh.s:5 grade.skin:0']);
+  eq('grade: rel is on only from a bare 1, skin off only from a bare 0',[LC.parseLook('grade.rel:+1')['grade.rel'],LC.parseLook('grade.rel:0')['grade.rel'],LC.parseLook('grade.skin:1')['grade.skin'],LC.parseLook('grade.skin:+0')['grade.skin'],LC.lookString(LC.parseLook('grade.rel:+1 grade.skin:1 grade.sh.s:5'))],[undefined,undefined,undefined,undefined,'grade.sh.s:5']);
+  eq('grade: a hue wraps, the rest keep to their range',LC.lookString({'grade.hi.h':370,'grade.mid.h':360,'grade.sh.h':-30,'grade.hi.s':140,'grade.hi.l':-250,'grade.bal':300,'grade.blend':-5}),'grade.bal:+100 grade.blend:0 grade.hi.h:10 grade.hi.l:-100 grade.hi.s:100 grade.sh.h:330');
+  eq('grade: other keys are as they were beside it',LC.lookString(LC.parseLook('ev:+0.30 hl:-20 bw:1 grade.sh.h:210 grade.sh.s:40 sat_red:-10')),'ev:+0.30 hl:-20 bw:1 grade.sh.h:210 grade.sh.s:40 sat_red:-10');
+  // the copied coefficients against the Mac's rules (skipped where the handoff travels without the app)
+  let rules=null; try{ rules=JSON.parse(fs.readFileSync(new URL('../../../Lumina/Sets/Look/rules-v1.json',import.meta.url))); }catch(_){}
+  if(rules&&rules.stages&&rules.stages.grade) eq('grade: GRADE_K is rules-v1.json stages.grade',LC.GRADE_K,rules.stages.grade.coefficients);
+  eq('grade: fixed centres',LC.gradeCentres(),[0.25,0.55,0.85]);
+  // gradeTone and gradeWeights against the numpy copy (Tools/parity/lookmath.py: grade(t³ grey, grade_form(look, grade_fixed_centres)) → srgb_encode,
+  // and grade_weights), 2026-12-07. Rows: [t, r, g, b, shadows, midtones, highlights]. The last look reaches the gamut roll-off.
+  const NP=[
+  [{"grade.sh.h":210,"grade.sh.s":40,"grade.hi.h":40,"grade.hi.s":30},[[0.03,6.9e-05,0.000413,0.000673,1.0,0.0,0.0],[0.15,0.012632,0.050017,0.07074,1.0,0.0,0.0],[0.3,0.112176,0.191818,0.229397,0.933013,0.066987,0.0],[0.5,0.382991,0.390005,0.393594,0.066987,0.933013,0.0],[0.7,0.636022,0.618929,0.587395,0.0,0.5,0.5],[0.9,0.884007,0.868437,0.839714,0.0,0.0,1.0],[0.98,0.976856,0.973404,0.967032,0.0,0.0,1.0]]],
+  [{"grade.sh.h":210,"grade.sh.s":100,"grade.all.h":300,"grade.all.s":60,"grade.blend":80,"grade.bal":-40},[[0.03,2.6e-05,0.000257,0.001891,1.0,0.0,0.0],[0.15,0.006142,0.035263,0.13304,1.0,0.0,0.0],[0.3,0.090413,0.167624,0.348263,0.940781,0.059219,0.0],[0.5,0.372134,0.365951,0.544077,0.498149,0.501851,0.0],[0.7,0.687145,0.580664,0.688341,0.027446,0.682581,0.289973],[0.9,0.903526,0.851785,0.899137,0.0,0.09678,0.90322],[0.98,0.98131,0.969745,0.980257,0.0,0.00097,0.99903]]],
+  [{"grade.sh.l":-30,"grade.mid.l":20,"grade.hi.l":10,"grade.all.l":-5,"grade.mid.h":120,"grade.mid.s":50,"grade.bal":35,"grade.blend":20},[[0.03,0.000158,0.000158,0.000158,1.0,0.0,0.0],[0.15,0.020351,0.020351,0.020351,1.0,0.0,0.0],[0.3,0.147651,0.172129,0.145029,0.625798,0.374202,0.0],[0.5,0.346763,0.441374,0.337408,0.0,1.0,0.0],[0.7,0.631393,0.633211,0.631182,0.0,0.022058,0.977942],[0.9,0.87134,0.87134,0.87134,0.0,0.0,1.0],[0.98,0.974061,0.974061,0.974061,0.0,0.0,1.0]]],
+  [{"grade.lift":60,"grade.hi.h":60,"grade.hi.s":80,"grade.sh.h":240,"grade.sh.s":70},[[0.03,0.004272,0.010466,0.036797,1.0,0.0,0.0],[0.15,0.040865,0.077926,0.158155,1.0,0.0,0.0],[0.3,0.144675,0.2011,0.319274,0.933013,0.066987,0.0],[0.5,0.393396,0.398947,0.409787,0.066987,0.933013,0.0],[0.7,0.627043,0.632077,0.539181,0.0,0.5,0.5],[0.9,0.873564,0.878651,0.794229,0.0,0.0,1.0],[0.98,0.974437,0.975748,0.957117,0.0,0.0,1.0]]],
+  [{"grade.sh.h":120,"grade.sh.s":100,"grade.mid.h":180,"grade.mid.s":100,"grade.hi.h":180,"grade.hi.s":100,"grade.all.h":15,"grade.all.s":35},[[0.03,0.000264,0.000432,1e-06,1.0,0.0,0.0],[0.15,0.032994,0.052594,0.000265,1.0,0.0,0.0],[0.3,0.146341,0.202656,0.010967,0.933013,0.066987,0.0],[0.5,0.18009,0.442465,0.378388,0.066987,0.933013,0.0],[0.7,0.450903,0.672543,0.624158,0.0,0.5,0.5],[0.9,0.800795,0.894726,0.87149,0.0,0.0,1.0],[0.98,0.958875,0.979346,0.974064,0.0,0.0,1.0]]],
+  ];
+  let worst=0, ww=0, sum1=0; NP.forEach(([look,R])=>R.forEach(([t,r,g,b,...w])=>{ const c=LC.gradeTone(look,t), q=LC.gradeWeights(look,t); [r,g,b].forEach((v,i)=>{ worst=Math.max(worst,Math.abs(c[i]-v)); }); w.forEach((v,i)=>{ ww=Math.max(ww,Math.abs(q[i]-v)); }); sum1=Math.max(sum1,Math.abs(q[0]+q[1]+q[2]-1)); }));
+  eq('grade: gradeTone is the numpy copy on greys (5 looks × 7 tones, within 1e-4 of an sRGB channel; 1/255 is 3.9e-3)',worst<1e-4,true); if(!(worst<1e-4)) console.log(' worst sRGB difference',worst);
+  eq('grade: gradeWeights is the numpy copy and sums to 1',[ww<1e-5,sum1<1e-12],[true,true]);
+  const grey=t=>{ const c=LC.gradeTone({},t); return c[0]===c[1]&&c[1]===c[2]?+c[0].toFixed(4):c; };
+  eq('grade: no grade, the strip is grey from black to white',[grey(0),grey(0.5),grey(1)],[0,+(1.055*Math.pow(0.125,1/2.4)-0.055).toFixed(4),1]);
+  eq('grade: a hue with no amount, Blending and Balance alone do nothing',[LC.gradeTone({'grade.sh.h':210,'grade.blend':90,'grade.bal':-60},0.3),LC.gradeStrip({'grade.hi.h':40},5)],[LC.gradeTone({},0.3),LC.gradeStrip({},5)]);
+  eq('grade: colour is nothing at black and white; only Lift raises black',[LC.gradeStrip({'grade.sh.h':210,'grade.sh.s':100,'grade.hi.h':40,'grade.hi.s':100},3).filter((_,i)=>i!==1),LC.gradeTone({'grade.lift':50},0)[0]>0.002],[['rgb(0,0,0)','rgb(255,255,255)'],true]);
+  const big=(L,t)=>{ const w=LC.gradeWeights(L,t); return w.indexOf(Math.max(...w)); };
+  eq('grade: the region under a tone, and Balance moving it',[big({},0.1),big({},0.55),big({},0.95),big({},0.42),big({'grade.bal':-100},0.42),big({'grade.bal':100},0.42)],[0,1,2,1,0,1]);
+  eq('grade: the strip has n colours',LC.gradeStrip({'grade.sh.h':210,'grade.sh.s':40},33).length,33); }
 // §9 end
 process.exit(bad?1:0);
