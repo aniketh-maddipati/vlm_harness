@@ -301,6 +301,12 @@ after: the gate is fast, the full checks run right after and revert what they br
 - **Verify's turn** (2026-12-08): after 5 landings or 2 h with no verified tip, the next free slot is verify's and landings
   wait for it (`verify/turn.json`, 50 min at most, one turn an hour). A run that spans a sleep is void, a dead run's record is
   cleared, and an unfinished tip is tried again by the heartbeat (twice). A Skim page change selects `stills-preview` at the gate.
+- **Verify runs what is stale** (2026-12-08: the whole set is ~5,150 suite-seconds; one landing's files reach ~110 of
+  213 suites, five landings' 157 to 202; `--all` at -j2 under a load of 12 never finished). A suite that passed at an earlier
+  tip is not run again while no file changed since reaches it (the same map blame uses); a red, a new suite and a pass over
+  36 h old run. A run cut short keeps its passes (`verify/fresh.json`), so the next try runs the rest (up to 6 tries while
+  each proves suites). The whole set runs once a night from the heartbeat (01:00 to 06:00, `verify/whole.json`).
+  `verify.py status` shows both; `verify.py seed SHA LOG` keeps an older run's passes. Tests: `Tests/loop/verify_rules_test.py` (`Fresh`).
 - **Verify yields to landings** (2026-12-04): it takes the land slot only when no landing waits, and stops at once (back in its
   queue) when one starts waiting. Every guarded run holds `caffeinate -i` (no idle sleep) until its guard exits: the Mac's
   overnight sleep stretched every limit 3 to 15 times (`LUMINA_GUARD_AWAKE=0` leaves sleep alone).

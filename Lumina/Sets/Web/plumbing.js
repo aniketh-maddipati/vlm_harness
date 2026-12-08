@@ -1450,7 +1450,7 @@ ${GLOSS}`;
       const grow = force => {
         if (reading !== run) return;
         while (pre < files.length && res[pre] !== undefined) pre++;
-        const now = performance.now(); if (!force && pre < 48) return;
+        const now = performance.now(); if (!force && pre < 12) return;
         if (!force && Date.now() - (logic._scrollT || 0) < 450) { clearTimeout(logic._growT); logic._growT = setTimeout(() => grow(false), 480); return; }
         if (!force && now - lastB < 700) return; lastB = now;
         const anc = shown && typeof logic.scrollAnchor === 'function' ? logic.scrollAnchor() : null;
