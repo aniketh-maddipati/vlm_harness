@@ -4944,7 +4944,7 @@ class Component extends DCLogic {
     if (g.op === 'move') { shots = Component.cutMoveTo(d.shots0, S0, g.i, S0[g.i].at + S0[g.i].len / 2 + raw).shots; if (d.el.style.cursor !== 'grabbing') d.el.style.cursor = 'grabbing'; }
     else {
       const edge = g.op === 'roll' || g.op === 'jl' ? S0[g.i + 1].at : g.op === 'in' ? S0[g.i].at : S0[g.i].at + S0[g.i].len, free = e.altKey && !d.altGrab;
-      const mg = free ? {t:edge + raw, on:false, passed:false} : Component.cutMagnet(edge + raw, d.T || (d.T = this.edTargets(d)), d.W, d.L, d.snapped ? d.snapT : null, d.vx), to = mg.t; d.snapped = mg.on; d.passed = mg.passed;
+      const mg = free ? {t:edge + raw, on:false, passed:false} : Component.cutMagnet(edge + raw, d.T || (d.T = this.edTargets(d)), d.W, d.L, d.snapped && Math.abs(d.snapT - edge) * d.W / Math.max(1e-6, d.L) > Component.ED.snapPx ? d.snapT : null, d.vx), to = mg.t; d.snapped = mg.on; d.passed = mg.passed;   // the hold is for what the edge took on the way: a target it began on lets go at its plain reach, so a small move away from it is a small move
       shots = Component.cutDrag(d.shots0, g, to - edge, dur, d.keep);
       // what the hand has done, said beside it: how far the edge went, what it took, or why it stopped
       if (g.op === 'jl') { const sa = shots[g.i], sb = shots[g.i + 1]; d.stop = false; d.chip = sb && sb.lead ? 'J · ' + sb.lead.toFixed(2) + ' s early' : sa && sa.tail ? 'L · ' + sa.tail.toFixed(2) + ' s on' : 'on the cut'; }
