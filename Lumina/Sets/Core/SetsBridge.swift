@@ -1387,6 +1387,7 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             // One Skim shoot's entry, or its removal when `value` is null.
             guard let key = body["key"] as? String else { return (false, nil) }
             return (SkimStore(dir: supportDir.appendingPathComponent("skim", isDirectory: true)).set(key, body["value"] as? String), nil)
+        case "skimFrames": return (await skimFrames(body), nil)
         #if DEBUG
         // The video engine (Debug builds, the Skim page): the cut statement saved per shoot, ingest tiers 0–2, and a
         // statement played on the video canvas over the page (VideoEngine, VideoCanvasController). videoOp answers.
@@ -2517,6 +2518,27 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             out.append(u)
         }
         return out
+    }
+
+    /// Skim's frames for one clip inside the opened folder (`lumina.video.frames`): its length and upright size and a
+    /// JPEG per fraction asked for (`at`, 0…1, at most 16), `edge` px on the long side (256…1920), decoded by
+    /// `VideoFrames.strip` off the main thread. `why` instead when the clip is missing, has no video or can't be decoded.
+    private func skimFrames(_ body: [String: Any]) async -> Any {
+        guard let root = lastOpened, let rel = body["path"] as? String, rel.utf8.count <= 4096, let url = SkimTrash.resolve(root: root, rel: rel) else { return ["why": "missing"] }
+        let at = (body["at"] as? [Any] ?? []).prefix(16).compactMap { ($0 as? NSNumber)?.doubleValue }.map { min(1, max(0, $0)) }
+        let edge = min(1920, max(256, (body["edge"] as? NSNumber)?.intValue ?? 960))
+        let q = min(0.95, max(0.5, (body["q"] as? NSNumber)?.doubleValue ?? 0.85))
+        return await Task.detached(priority: .userInitiated) { () -> [String: Any] in
+            do {
+                let s = try await VideoFrames.strip(url, fractions: Array(at), edge: edge)
+                let frames: [Any] = s.frames.map { f in
+                    guard let f, let j = VideoFrames.jpeg(f.image, quality: q) else { return NSNull() }
+                    return ["url": "data:image/jpeg;base64," + j.base64EncodedString(), "at": f.at, "ms": Int(f.ms)]
+                }
+                return ["dur": s.dur, "w": s.w, "h": s.h, "frames": frames, "ms": Int(s.ms)]
+            } catch let e as VideoFrames.StripError { return ["why": e.description] }
+            catch { return ["why": "unsupported"] }
+        }.value
     }
 
     /// Every folder Skim may look inside from the workshop: the kept ones, the Save to folder, the shoot's folder.

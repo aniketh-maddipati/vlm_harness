@@ -78,7 +78,7 @@ test('the Reel\'s clip gain keys carry each clip\'s own level; without one they 
 test('the page wires it: the Viewer plays at the level, the Reel multiplies by it, Render gets it, one undo step a drag', () => {
   assert.match(src, /this\.sdApply\(\);[^\n]*\n\s*Promise\.resolve\(v\.play\(\)\)\.then\(ok, \(\) => \{ if \(v\.muted\) return no\(\); v\.muted = true;/, 'play: at the level, and without sound where the browser refuses it');
   assert.match(src, /c:\(mu \? \(voice \? 1 : 0\.55\) : 1\) \* this\.sdGainAt\(this\.rlOn\.rlShot \|\| s, ct\)/, 'the Reel: the shot\'s sound at its clip\'s time');
-  assert.match(src, /sdGainAt\(s, ct\) \{ return Component\.sndGain\(this\.sndOf\(s\.id\), ct, s\.a, s\.a \+ s\.len\); \}/, 'fades at the shot\'s own ends');
+  assert.match(src, /sdGainAt\(s, ct\) \{ return Component\.sndGain\(this\.sndOf\(s\.id\), ct, s\.a, Component\.clipEnd\(s\)\); \}/, 'fades at the shot\'s own ends (its clip\'s seconds, whatever its speed)');
   assert.match(src, /Component\.reelGains\(S, \(s, ct\) => this\.rlVoice\(s, ct\), !!\(mu && mu\.file\), s => \{ const N = this\.sndOf\(s\.id\); return Component\.sndPlain\(N\) \? Component\.volGain\(N\.g\) : 1; \}, \(s, ct\) => \{ const N = this\.sndOf\(s\.id\); return Component\.sndPlain\(N\) \? 1 : this\.sdGainAt\(s, ct\); \}\)/, 'Render: a plain level as before, points and fades as a shape');
   assert.match(src, /v\.currentTime; this\.olPaint\(\); this\.fgPaint\(\); this\.sbHead\(\); this\.sdApply\(\);/, 'the Viewer: set again each frame it plays');
   assert.match(src, /closest\('\[data-lumina="sound"\]'\); if \(sl\) \{ e\.preventDefault\(\); return this\.sdWheel\(e, sl\); \}/, 'two fingers on the lane are the lane\'s');
@@ -134,6 +134,12 @@ test('the Reel\'s clip keys with a shape: read through the fades and points, str
 
 test('the lane: 88 px, a closer view to 16 ×, the wave read finely enough for it', () => {
   assert.deepEqual([C.SD.h, C.SD.zmax, C.SD.bins, C.SD.wpx, C.SD.fstep], [88, 16, 4800, 16, 0.05]);
+  // 367: the dock is the Viewer grid's own child, full width where the info's panel still fits in the room that leaves it
+  assert.match(src, /<sc-if value="\{\{ sdOn \}\}" hint-placeholder-val="\{\{ false \}\}"><div data-lumina="sound"[^>]*style="grid-column:\{\{ sdCol \}\};grid-row:\{\{ sdRow \}\};align-self:end;min-width:0;position:relative;height:\{\{ sdH \}\}px;/, 'the lane is a child of the Viewer\'s grid');
+  assert.ok(!/it\.sd(On|H|Db|DbC|Say|Tip|Now)\b/.test(src), 'no clip in the row carries the lane');
+  assert.match(src, /this\.sdFoot = 0; const sdV = this\.sdVals\(c\), sr = sdV\.sdOn \? 1 : 0, wide = side && !!sr && this\.gsRoom\(\) - \(Component\.SD\.h \+ 20\) >= Component\.SD\.rail; this\.sdFoot = wide \? Component\.SD\.h \+ 20 : 0;/, 'full width where the dense panel still fits');
+  assert.match(src, /- Component\.GS\.chrome - bar - \(st\.lv >= 2 \? this\.sdFoot \|\| 0 : 0\); \}/, 'what the dock takes goes off the panel\'s room');
+  assert.equal(C.SD.rail, 600);
   assert.match(src, /onPointerDown="\{\{ sdDown \}\}" onPointerMove="\{\{ sdOver \}\}" onPointerLeave="\{\{ sdOut \}\}" onDoubleClick="\{\{ sdDbl \}\}"/);
   assert.ok(!/sound-level|sdLnRef/.test(src), 'the level line is drawn with the wave now');
   assert.match(src, /vh - 424\], under = \[Math\.max\(280, vw - 2 \* padX\), vh - 524\]/, 'the Viewer gives the lane its 44 px');

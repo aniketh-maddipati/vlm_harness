@@ -81,7 +81,8 @@ final class Runner {
                                             plumbing: app ? path("plumbing", default: "Lumina/Sets/Web/plumbing.js") : nil,
                                             supportDir: containerSupport ?? path("supportDir", default: outDir.appendingPathComponent("support", isDirectory: true).path),
                                             outDir: outDir, config: config, appConfig: spec["app"] as? [String: Any] ?? [:],
-                                            askLine: spec["ask"] as? Bool ?? false)   // "ask": true = the app's window.luminaAsk (every Lumina build sets it)
+                                            askLine: spec["ask"] as? Bool ?? false,   // "ask": true = the app's window.luminaAsk (every Lumina build sets it)
+                                            skimHost: spec["skimHost"] as? Bool ?? false)   // "skimHost": true = Skim's lumina.video, as the app sets it (app mode)
             host.echo = echo
             sampler.start(interval: ((spec["sampleMs"] as? Double) ?? 250) / 1000) { [host] in
                 [(getpid(), "probe"), (host!.webProcessID, "web")]
@@ -335,6 +336,9 @@ final class Runner {
             guard let bridge = host.bridge else { throw ProbeError("nativeOpen needs app mode") }
             bridge.open(URL(fileURLWithPath: try str(s, "path")))
             try await waitFor("const l=__probe.logic(); return !!(l.real && !l.state.realLoad)", timeout: (s["timeoutMs"] as? Double ?? 60000) / 1000, what: "folder loaded via bridge.open")
+        case "panel":
+            // The next open panel answers with this path (a page that opens its own folder input, as Skim does).
+            host.pendingOpenPanel = [URL(fileURLWithPath: try str(s, "path"))]
         case "menuOpen":
             // File ▸ Open: the menu calls __lumina.openFolder() through evaluateJavaScript.
             host.pendingOpenPanel = [URL(fileURLWithPath: try str(s, "path"))]
