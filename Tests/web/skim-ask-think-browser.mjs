@@ -9,6 +9,8 @@
 //      esc / ⌘Z. The steps are said under his words afterwards (the reasoning line), never while he types.
 //   4. A step that marks "those" with nothing shown by this run changes nothing.
 //   5. What the model can't put in steps goes to the moment search; no model or no answer: the search, as before.
+//   7. The line opening readies the model (one small ask, dropped), once a minute at most.
+//   8. A question never marks; 9. the model never moves the views (back, home, flip are his).
 //   6. Why a word was read off its usual line ("long" on a shoot with no long clip) is said under his words too.
 //
 //   node Tests/web/skim-ask-think-browser.mjs        # needs ffmpeg and Playwright's Chromium
@@ -24,8 +26,8 @@ execFileSync('python3', [path.join(ROOT, 'Scripts/build-skim-preview.py'), page]
 const dir = path.join(T, 'dump'); fs.mkdirSync(dir, {recursive:true});
 [2, 2, 8, 8, 12, 12].forEach((s, i) => execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=24:duration=' + s, '-vf', 'hue=h=' + (i + 1) * 37, '-c:v', 'libvpx-vp9', '-b:v', '300k', path.join(dir, 'C000' + (i + 1) + '.webm')]));
 const ASK = fs.readFileSync(path.join(ROOT, 'design/handoff/lumina-cull/lumina-ask.js'), 'utf8');
-const STUB = `window.__asked = []; window.__answer = null; window.__wait = 0;
-  window.lumina = window.lumina || {}; window.lumina.video = Object.assign(window.lumina.video || {}, {askModel: b => { window.__asked.push(b); const a = window.__answer; return new Promise(res => setTimeout(() => res(typeof a === 'function' ? a(b) : a), window.__wait)); }});`;
+const STUB = `window.__asked = []; window.__warmed = []; window.__answer = null; window.__wait = 0;
+  window.lumina = window.lumina || {}; window.lumina.video = Object.assign(window.lumina.video || {}, {askModel: b => { if (b && b.warm) { window.__warmed.push(b); return Promise.resolve({steps:[], cant:[]}); } window.__asked.push(b); const a = window.__answer; return new Promise(res => setTimeout(() => res(typeof a === 'function' ? a(b) : a), window.__wait)); }});`;
 
 let fails = 0; const ok = (c, what) => { console.log((c ? 'ok    ' : 'FAIL  ') + what); if (!c) fails++; };
 const b = await pw.chromium.launch({executablePath:process.env.CHROMIUM || undefined});
@@ -43,14 +45,15 @@ const say = async (p, q) => { await p.keyboard.press('/'); await p.waitForTimeou
 const ask = async (p, q, ms) => { await say(p, q); await p.keyboard.press('Enter'); await p.waitForTimeout(ms || 900); };
 const bar = p => p.evaluate(() => { const q = s => { const e = document.querySelector(s); return e ? e.innerText.replace(/\s+/g, ' ').trim() : null; }, c = window.luminaCanvas.current();
   return {t:q('[data-lumina="ask-rest-t"]'), note:q('[data-lumina="ask-note"]'), why:q('[data-lumina="ask-reason"]'), undo:!!document.querySelector('[data-lumina="ask-undo"]'), crumbs:[...document.querySelectorAll('[data-lumina="ask-crumb"]')].map(e => e.innerText.replace(/\s+/g, ' ').trim()),
-    kind:c ? c.kind : null, depth:c ? c.depth : 0, asked:(window.__asked || []).length}; });
+    kind:c ? c.kind : null, depth:c ? c.depth : 0, asked:(window.__asked || []).length, warmed:(window.__warmed || []).length}; });
 // the dock's own count of cut clips
 const nCut = p => p.evaluate(() => { const e = document.querySelector('[data-lumina="dock"] [data-bucket="cut"]'), m = /(\d+)/.exec(e ? e.innerText : ''); return m ? +m[1] : null; });
 
 // ——— with the Mac's model
 { const {p, errs} = await open(true);
   await ask(p, 'longest first');
-  { const B = await bar(p); ok(B.kind === 'rank' && B.asked === 0, '1 · a sentence the reader reads never goes to the model (' + B.kind + ', asked ' + B.asked + ')'); }
+  { const B = await bar(p); ok(B.kind === 'rank' && B.asked === 0, '1 · a sentence the reader reads never goes to the model (' + B.kind + ', asked ' + B.asked + ')');
+    ok(B.warmed === 1, '7 · the line opening readies the model once: one small ask, not a sentence of his (' + B.warmed + ')'); }
   await p.keyboard.press('Shift+Escape'); await p.waitForTimeout(400);
 
   await ask(p, 'where are the long ones');
@@ -77,14 +80,25 @@ const nCut = p => p.evaluate(() => { const e = document.querySelector('[data-lum
   { const B = await bar(p), c = await nCut(p); ok(c === 0 && B.depth === 1 && /cut those \(nothing shown to act on\)/.test(B.why || ''), '4 · a step that marks "those" never takes a view that was up before the sentence (cut ' + c + ' | ' + B.why + ')'); }
   await p.keyboard.press('Shift+Escape'); await p.waitForTimeout(400);
 
+  // a question never marks, whatever the model answers; and the model does not move the views
+  await p.evaluate(() => { window.__answer = {steps:['long takes', 'cut those'], cant:[]}; });
+  await ask(p, 'would any of these open the film well', 1800);
+  { const B = await bar(p), c = await nCut(p); ok(c === 0 && B.depth === 1 && /long takes → cut those \(a question: shown, not changed\)/.test(B.why || ''), '8 · a question is answered with a view and marks nothing (cut ' + c + ' | ' + B.why + ')'); }
+  await p.keyboard.press('Shift+Escape'); await p.waitForTimeout(400);
+  await p.evaluate(() => { window.__answer = {steps:['long takes', 'go back', 'show everything'], cant:[]}; });
+  await ask(p, 'tidy this up for me', 1800);
+  { const B = await bar(p); ok(B.depth === 1 && B.why === 'thought: long takes', '9 · the model does not move the views: its "go back" and "show everything" are not run (depth ' + B.depth + ' | ' + B.why + ')'); }
+  await p.keyboard.press('Shift+Escape'); await p.waitForTimeout(400);
+
   await p.evaluate(() => { window.__answer = {steps:[], cant:['the dog']}; });
   await ask(p, 'would any of these open the film well', 1800);
-  { const B = await bar(p); ok(B.asked === 4 && /nothing found for “the dog”/.test(B.note || '') && /could not put it in steps/.test(B.why || '') && /no measure for “the dog”/.test(B.why || '') && B.depth === 0, '5 · what the model can’t say goes to the search, and it is said (' + B.note + ' | ' + B.why + ')'); }
+  { const B = await bar(p); ok(B.asked === 6 && /nothing found for “the dog”/.test(B.note || '') && /could not put it in steps/.test(B.why || '') && /no measure for “the dog”/.test(B.why || '') && B.depth === 0, '5 · what the model can’t say goes to the search, and it is said (' + B.note + ' | ' + B.why + ')'); }
 
   await p.evaluate(() => { window.__answer = null; });
   await ask(p, 'would any of these open the film well', 1800);
   { const B = await bar(p); ok(/nothing found for “open film well”/.test(B.note || '') && B.depth === 0, '5 · no answer: the search on the words left over, as before (' + B.note + ')'); }
 
+  { const B = await bar(p); ok(B.warmed === 1, '7 · opened again within the minute: not readied again (' + B.warmed + ')'); }
   await say(p, 'tidy this up');
   ok(!(await p.evaluate(() => !!document.querySelector('[data-lumina="ask-reason"]'))) && !/thought|read as/.test(await p.evaluate(() => (document.querySelector('[data-lumina="ask"]') || {}).innerText || '')), '3 · nothing of the reasoning shows while he types');
   await p.keyboard.press('Escape'); await p.waitForTimeout(200); await p.keyboard.press('Escape'); await p.waitForTimeout(200);

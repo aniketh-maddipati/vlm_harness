@@ -902,8 +902,10 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             let askT0 = Date()
             askModel.hold()
             defer { askModel.release() }
-            let answer = await askModel.ask(system: body["system"] as? String ?? "", user: body["user"] as? String ?? "", plan: body["plan"] as? Bool ?? false)
-            if answer == nil { report.fallback(what: "ask line · askModel", from: "model on the loopback", to: "no answer", reason: "timeout, no model, or an answer of the wrong shape", duration: Date().timeIntervalSince(askT0)) }
+            // `warm` (Skim's line opening): the same ask with a load's wait, and no answer is no fallback to report
+            let askWarm = body["warm"] as? Bool ?? false
+            let answer = await askModel.ask(system: body["system"] as? String ?? "", user: body["user"] as? String ?? "", plan: body["plan"] as? Bool ?? false, warm: askWarm)
+            if answer == nil, !askWarm { report.fallback(what: "ask line · askModel", from: "model on the loopback", to: "no answer", reason: "timeout, no model, or an answer of the wrong shape", duration: Date().timeIntervalSince(askT0)) }
             return (answer ?? NSNull(), nil)
         case "askLabels":
             // The owner's labels (Debug builds only): asks he marked wrong with ⌥⌘/ and a note of what he meant, from every

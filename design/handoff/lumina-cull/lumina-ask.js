@@ -498,32 +498,43 @@ const SKIM={
   // what the Mac's own model is told (Debug builds, the loopback; nothing leaves the Mac): the reader's words that read on this shoot, the shoot's
   // facts, and how to answer. Its answer is steps in those words; the page reads every step again and runs only the ones that read.
   brief(items,ctx,read){ const L=SKIM.lenFit(items), n=items.length, D=items.map(it=>it.dur).filter(d=>d>0).sort((a,b)=>a-b), mk=k=>items.filter(it=>(it.mark||null)===k).length, days=(ctx&&ctx.days)||1;
-    const ok=p=>{ try{ const R=read(p); return !!R&&R.kind!=='find'; }catch(_){ return false; } }, keep=a=>a.filter(ok);
-    const who=keep((days>1?((ctx&&ctx.dayHas)||[]).slice(0,4).map(d=>'day '+d):[]).concat(['undecided','kept','maybe','cut','long takes','short','shaky','steady','soft','sharp','dark','bright','crushed','slow motion','vertical','best take','accidental']));
-    const ord=keep(['longest first','shortest first','newest first','oldest first','sharpest first','softest first','brightest first','darkest first','by day','by length']);
-    const sec=x=>Math.max(1,Math.round(x))+' s';
-    return ['You help a film editor sort video clips. Turn the editor\'s sentence into short steps an app can read.',
+    // only what this shoot can answer is offered: a phrase the reader reads as a view with clips in it (so "best take" is not
+    // there on a shoot with no takes, and the model can't lean on it for "best")
+    const ok=p=>{ try{ const R=read(p); return !!R&&R.kind==='view'&&R.bands.some(b=>b.ids.length); }catch(_){ return false; } }, keep=a=>a.filter(ok);
+    const who=keep((days>1?((ctx&&ctx.dayHas)||[]).slice(0,4).map(d=>'day '+d):[]).concat(['undecided','kept','maybe','cut','long takes','short','shaky','steady','soft','sharp','dark','bright','crushed','slow motion','vertical','best take','accidental','usable','the bad ones']));
+    const ord=keep(['longest first','shortest first','newest first','oldest first','sharpest first','softest first','steadiest first','shakiest first','brightest first','darkest first','by day','by length']);
+    const sec=x=>Math.max(1,Math.round(x))+' s', has=w=>who.indexOf(w)>=0, flaws=['accidental','soft','shaky'].filter(has), rough=flaws.join(' or ')||(has('the bad ones')?'the bad ones':''), d2=days>1&&has('day 2')?'day 2':'';
+    const kinds=who.filter(w=>!/^day |^(?:undecided|kept|maybe|cut)$/.test(w)), either=flaws.length>1?flaws[0]+' or '+flaws[1]:kinds.length>1?kinds[0]+' or '+kinds[1]:'';   // the joins it is shown use only words offered here
+    const ex=[];
+    if(ord.indexOf('longest first')>=0) ex.push('"line them up by how long they run" -> {"steps":["longest first"],"cant":[]}');
+    if(has('shaky')) ex.push('"lose the wobbly stuff" -> {"steps":["shaky","cut those"],"cant":[]}');
+    if(flaws.length>1) ex.push('"bin anything '+(flaws[1]==='soft'?'blurry':'wobbly')+' or '+(flaws[0]==='accidental'?'shot by accident':'blurry')+'" -> {"steps":["'+flaws[0]+' or '+flaws[1]+'","cut those"],"cant":[]}');
+    if(rough) ex.push('"give me a hand with these" -> {"steps":["undecided '+rough+'"],"cant":[]}');
+    if(rough&&d2) ex.push('"have a go at '+d2+' for me" -> {"steps":["'+d2+' '+rough+'"],"cant":[]}');
+    if(has('usable')) ex.push('"what is my best material" -> {"steps":["usable sharpest first"],"cant":[]}');
+    if(has('the bad ones')) ex.push('"which of these would you never use" -> {"steps":["the bad ones"],"cant":[]}');
+    ex.push('"find the clips with the dog" -> {"steps":[],"cant":["the dog"]}','"something calm to end on" -> {"steps":[],"cant":["calm","end on"]}','"make it look like a wes anderson film" -> {"steps":[],"cant":["look like a wes anderson film"]}');
+    return ['You help a film editor sort video clips. Turn the editor\'s sentence into at most 3 short steps an app can read. One step is often enough.',
       'Answer with JSON only: {"steps":["..."],"cant":["..."]}.',
       'Rules:',
       '- A step is one short phrase made only of the words listed below. Use no other words.',
       '- Steps run in order. "those" means the clips the step before it showed.',
-      '- To change clips, first a step that names them, then a step that acts on "those".',
-      '- Only change what the sentence asks to change. When unsure, show the clips and change nothing.',
-      '- Anything the listed words cannot say goes in "cant", in the editor\'s own words. Never guess a word.',
-      'Words that name clips: '+who.join(' · ')+'. Two can be joined: "day 1 shaky".',
-      'Orders and groups: '+ord.join(' · ')+'.',
+      '- To change clips: one step that names them, then one step that acts on "those". Two kinds of clip go in one step, joined with "or".',
+      '- Change clips only when the sentence tells you to (cut, bin, lose, ditch, keep, save). A question, or a sentence that only asks to see or find, shows clips and changes nothing.',
+      '- "keep those" only when the sentence says keep or save.',
+      (rough?'- A sentence that asks for help but names no clips (tidy up, a first pass, where to start): show the rough clips he has not decided on, "undecided '+rough+'", and change nothing.':'- A sentence that asks for help but names no clips: show "undecided" and change nothing.'),
+      '- You cannot see what is in a clip. A thing, a person, a place, a mood or a part of the film (a dog, people, the sunset, b-roll, the intro) goes in "cant" in the editor\'s own words, with no steps. Never guess a word for it.',
+      'Words that name clips: '+who.join(' · ')+'.'+(kinds.length?' They can be joined: "'+(d2||'undecided')+' '+(has('shaky')?'shaky':kinds[0])+'"'+(either?', "'+either+'"':'')+'.':''),
+      'Orders and groups, alone or after words that name clips: '+ord.join(' · ')+'.',
       'Actions on the clips just shown: keep those · maybe those · cut those · unmark those · those warmer · those cooler · those brighter · those darker.',
-      'Views: show everything · flip it · go back.',
       'This shoot: '+n+' clips over '+days+' day'+(days===1?'':'s')+(D.length?', from '+sec(D[0])+' to '+sec(D[D.length-1]):'')+'. Here "long takes" is over '+L.long+' s and "short" is under '+L.short+' s. Marked now: '+mk('keep')+' kept, '+mk('maybe')+' maybe, '+mk('cut')+' cut.',
-      'Examples:',
-      '"get rid of the wobbly stuff" -> {"steps":["shaky","cut those"],"cant":[]}',
-      '"put my longest shots up top, then which of them are blurry" -> {"steps":["longest first","long takes soft"],"cant":[]}',
-      '"keep the good long ones and bin the accidents" -> {"steps":["long takes best take","keep those","accidental","cut those"],"cant":[]}',
-      '"find the clips with the dog" -> {"steps":[],"cant":["the dog"]}',
-      '"make it look like a wes anderson film" -> {"steps":[],"cant":["look like a wes anderson film"]}'].join('\n'); },
+      'Examples:'].concat(ex).join('\n'); },
   loose(text,items,ctx,env,H){ env=env||{}; const L=SKIM_LOOSE, N=items.length, raw=String(text||'');
     let t=' '+raw.toLowerCase().replace(/[’‘]/g,"'").replace(/[?!]+/g,' ').replace(/\.(?=\s|$)/g,' ')+' ';
     const CNT=/\bhow (?:many|much)\b|\bhow long (?:is|are|was|were)\b|\btotal (?:length|time|duration)(?: of)?\b|\bcount\b/g, count=CNT.test(t); t=t.replace(CNT,' '); // a question about how many or how long: the same find, the note leads with the count
+    // a day said in words is the day's number ("the second day", "day two"): before the phrase table, where "first" and "one" mean other things
+    { const DN={one:1,two:2,three:3,four:4,five:5,six:6,seven:7}, DO={first:1,second:2,third:3,fourth:4,fifth:5,sixth:6,seventh:7,'1st':1,'2nd':2,'3rd':3,'4th':4,'5th':5};
+      t=t.replace(/\bday (one|two|three|four|five|six|seven)\b/g,(m,w)=>'day '+DN[w]).replace(/\b(?:the |our |my )?(first|second|third|fourth|fifth|sixth|seventh|1st|2nd|3rd|4th|5th) day\b/g,(m,w)=>'day '+DO[w]); }
     for(const [re,to] of L.syn) t=t.replace(re,to);
     // "long" and "short" fit the shoot (lenFit): where no clip reaches the fixed line, the longest or shortest third, said by its own cut
     const LEN=SKIM.lenFit(items); if(LEN.long!==SKIM_AT.long) t=t.replace(/\blong takes\b/g,' over '+LEN.long+'s '); if(LEN.short!==SKIM_AT.short) t=t.replace(/\bshort\b/g,' under '+LEN.short+'s ');
@@ -546,7 +557,7 @@ const SKIM={
     // an order (a superlative, "by length", "longest first") and a count with it ("the 3 longest", "the longest one")
     let ord=null, topN=null; const SUP=L.supRe, num=w=>/^\d+$/.test(w)?+w:L.num[w]||null, setOrd=(w,n)=>{ ord=L.sup[w].slice(); if(n) topN=n; };
     t=t.replace(new RegExp('\\b('+SUP+')\\s+to\\s+(?:'+SUP+')\\b'),(m,a)=>{ setOrd(a); return ' '; });
-    if(!ord) t=t.replace(new RegExp('\\b(?:top |first |best )?(\\d+|'+L.numRe+')\\s+('+SUP+')\\b'),(m,n,a)=>{ setOrd(a,num(n)); return ' '; });
+    if(!ord) t=t.replace(new RegExp('(\\bday\\s+)?\\b(?:top |first |best )?(\\d+|'+L.numRe+')\\s+('+SUP+')\\b'),(m,d,n,a)=>{ if(d) return m; setOrd(a,num(n)); return ' '; }); // "day 2 longest first": the 2 is the day's, never a count
     if(!ord) t=t.replace(new RegExp('\\b('+SUP+')\\s+(\\d+|'+L.numRe+')\\b(?!\\s*(?:s|sec|secs|seconds?|m|min|mins|minutes?|fps|p)\\b)'),(m,a,n)=>{ setOrd(a,num(n)); return ' '; });
     if(!ord) t=t.replace(new RegExp('\\b('+SUP+')(?:\\s+(?:ones?|clips?|shots?|videos?))?\\s+(?:first|leading|to start)\\b'),(m,a)=>{ setOrd(a); return ' '; });
     if(!ord) t=t.replace(new RegExp('\\b('+SUP+')\\s+(?:one|clip|shot|video)\\b'),(m,a)=>{ setOrd(a,1); return ' '; });

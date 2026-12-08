@@ -456,7 +456,7 @@ nonisolated enum SetsPage: String, Sendable {
     /// words it may answer in go to the bridge's `askModel` (SetsAskModel: the loopback, nothing leaves the Mac); the page reads every step of
     /// the answer again and runs only what reads. Release has no such op, so the page gets no `lumina.video.askModel` and searches instead.
     #if DEBUG
-    static let skimAskModelLine = "askModel: (b) => post('askModel', { system: String((b && b.system) || ''), user: String((b && b.user) || '') }), "
+    static let skimAskModelLine = "askModel: (b) => post('askModel', { system: String((b && b.system) || ''), user: String((b && b.user) || ''), warm: !!(b && b.warm) }), "
     #else
     static let skimAskModelLine = ""
     #endif

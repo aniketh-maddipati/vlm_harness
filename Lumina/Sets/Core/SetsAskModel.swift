@@ -40,7 +40,9 @@ final class SetsAskModel: @unchecked Sendable {
     /// answer that isn't the shape asked for). `system` and `user` come from plumbing, bounded here.
     /// `plan`: the plan reading instead, {request, plan: [{content, without, chips: [{slot, value}]}], cant, ms}:
     /// what the photos show as written, for the image match, and chips for what Lumina measures.
-    func ask(system: String, user: String, plan: Bool = false) async -> [String: Any]? {
+    /// `warm`: the line was opened and this ask only readies the model: it waits as long as a just-in-time load takes
+    /// (LM Studio drops a load whose caller gives up, measured 2026-12-07: given up at 2 s, the next ask still took 5.7 s).
+    func ask(system: String, user: String, plan: Bool = false, warm: Bool = false) async -> [String: Any]? {
         guard !user.isEmpty, user.count <= 400, system.count <= 20_000 else { return nil }
         let strings: [String: Any] = ["type": "array", "items": ["type": "string"]]
         let chip: [String: Any] = ["type": "object", "additionalProperties": false, "required": ["slot", "value"],
@@ -63,7 +65,7 @@ final class SetsAskModel: @unchecked Sendable {
         req.httpBody = data
         let t0 = ContinuousClock.now
         do {
-            let (d, r) = try await session.data(for: req)
+            let (d, r) = try await (warm ? Self.locateSession : session).data(for: req)
             guard (r as? HTTPURLResponse)?.statusCode == 200, d.count < 200_000,
                   let j = try JSONSerialization.jsonObject(with: d) as? [String: Any],
                   let ch = (j["choices"] as? [[String: Any]])?.first, let msg = ch["message"] as? [String: Any],
