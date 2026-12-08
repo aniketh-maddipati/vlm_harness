@@ -14,6 +14,12 @@
 #   MASKLAB_TRACKERS      default "vision-box vision-instance"; add "skim" for the app's own track (SkimTracker,
 #                         built from the app's files with swiftc; its timing.json also has the sure / shaky / lost strip)
 #   MASKLAB_SAM2_MODEL    a SAM 2.1 Core ML folder: adds sam2-coreml (experimental); nothing is downloaded
+#   MASKLAB_EDGETAM_MODEL the folder edgetam_export_swift.py writes: adds edgetam-coreml (EdgeTAM's video tracking,
+#                         Core ML + Swift only); MASKLAB_EDGETAM_UNITS = gpu (default) | all | ne | cpu
+#   MASKLAB_START_MASKS   a folder of start masks (<clip>-0.png or <clip>.png, white = in): edgetam-coreml starts
+#                         from the clip's mask, not from its box (a pick by another model handed over)
+#   MASKLAB_SKIM_EDGETAM  the same folder, for skim / skim-prompted: the app's track follows with EdgeTAM, as it does
+#                         with the models in its bundle (SkimEdgeTAM); MASKLAB_SKIM_START=box starts it from the box
 #   MASKLAB_PROXY         decode long edge (720)
 #   MASKLAB_FRAMES        frames per clip at most (default: each prompt's "frames", else the whole clip)
 #   MASKLAB_SAVE_FRAMES   also write every Nth proxy frame under the first tracker's output, to label on
@@ -36,6 +42,7 @@ EVID="${MASKLAB_EVIDENCE:-$HOME/LuminaEvidence/masklab}"
 PROMPTS="$EVID/prompts.json"
 TRACKERS="${MASKLAB_TRACKERS:-vision-box vision-instance}"
 if [ -n "${MASKLAB_SAM2_MODEL:-}" ] && [[ " $TRACKERS " != *" sam2-coreml "* ]]; then TRACKERS="$TRACKERS sam2-coreml"; fi
+if [ -n "${MASKLAB_EDGETAM_MODEL:-}" ] && [[ " $TRACKERS " != *" edgetam-coreml "* ]]; then TRACKERS="$TRACKERS edgetam-coreml"; fi
 
 [ -d "$VIDEO_DIR" ] || { echo "masklab: no clips folder $VIDEO_DIR (set LUMINA_VIDEO_DIR)" >&2; exit 3; }
 [ -f "$PROMPTS" ] || { echo "masklab: no $PROMPTS; copy Tools/masklab/prompts.example.json there and give each clip a start frame and a box" >&2; exit 3; }
@@ -53,7 +60,8 @@ if [[ " $TRACKERS " == *" skim "* || " $TRACKERS " == *" skim-prompted "* ]]; th
   mkdir -p "$EVID/build"; SKIM_BIN="$EVID/build/masklab-skim"
   swiftc -O -swift-version 5 -o "$SKIM_BIN" "$ROOT/Lumina/Sets/Look/LookMasks.swift" "$ROOT/Lumina/Sets/Core/SetsMasks.swift" \
     "$ROOT/Lumina/Sets/Video/SkimFollow.swift" "$ROOT/Lumina/Sets/Core/SkimFollower.swift" "$ROOT/Lumina/Sets/Core/SkimTracker.swift" \
-    "$ROOT/Lumina/Sets/Core/SkimPrompt.swift" "$HERE/skim/Stub.swift" "$HERE/skim/main.swift"
+    "$ROOT/Lumina/Sets/Core/SkimPrompt.swift" "$ROOT/Lumina/Sets/Video/SkimEdgeTAMBank.swift" "$ROOT/Lumina/Sets/Core/SkimEdgeTAM.swift" \
+    "$HERE/skim/Stub.swift" "$HERE/skim/main.swift"
 fi
 
 RUN="$EVID/runs/$(date +%Y%m%d-%H%M%S)"
@@ -101,6 +109,12 @@ for tracker in $TRACKERS; do
     [ "${MASKLAB_PROXY:-}" ] && args+=(--proxy "$MASKLAB_PROXY")
     [ "$frames" != "-" ] && args+=(--frames "$frames")
     [ "$tracker" = sam2-coreml ] && args+=(--model "${MASKLAB_SAM2_MODEL:-}")
+    [ "$tracker" = edgetam-coreml ] && args+=(--model "${MASKLAB_EDGETAM_MODEL:-}")
+    if [ "$tracker" = edgetam-coreml ] && [ -n "${MASKLAB_START_MASKS:-}" ]; then
+      for m in "$MASKLAB_START_MASKS/$stem-0.png" "$MASKLAB_START_MASKS/$stem.png"; do
+        [ -f "$m" ] && { args+=(--start-mask "$m"); break; }
+      done
+    fi
     [ "$tracker" = vision-oracle ] && args+=(--labels "$EVID/labels/$stem")
     [ "$first" = 1 ] && [ "${MASKLAB_SAVE_FRAMES:-}" ] && args+=(--save-frames "$MASKLAB_SAVE_FRAMES")
     echo "+ masklab-track ${args[*]}" >>"$LOG"

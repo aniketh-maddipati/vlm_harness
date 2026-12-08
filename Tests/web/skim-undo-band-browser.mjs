@@ -37,7 +37,7 @@ const band = () => p.evaluate(() => window.luminaSkimDebug('band'));
 const pix = () => p.evaluate(() => document.querySelector('[data-lumina="reel-band"]').toDataURL());
 const lens = B => B.S.map(s => s.len.toFixed(2)).join(' '), near = (B, want) => B.S.length === want.length && B.S.every((s, i) => Math.abs(s.len - want[i]) < 0.05);
 const drag = async (t0, t1) => { const B = await band(), X = t => B.box.x + t / B.L * B.box.w, y = B.box.y + B.lay.L[B.lane].y + B.lay.L[B.lane].h * 0.4;
-  await p.mouse.move(X(t0), y); await p.mouse.down(); for (let k = 1; k <= 8; k++) await p.mouse.move(X(t0) + (X(t1) - X(t0)) * k / 8, y); await p.mouse.up(); await p.waitForTimeout(300); };
+  await p.mouse.move(X(t0), y); await p.mouse.down(); for (let k = 1; k <= 8; k++) await p.mouse.move(X(t0) + (X(t1) - X(t0)) * k / 8, y); await p.mouse.up(); await p.mouse.move(4, 4); await p.waitForTimeout(450); };   // off the band: the grip under the pointer and the snap's line are not part of the picture compared
 
 let B = await band(); const img0 = await pix();
 ok(lens(B) === '2.30 2.80' && !!img0, 'the Reel: C0001 2.3 s, C0002 2.8 s (' + lens(B) + ')');

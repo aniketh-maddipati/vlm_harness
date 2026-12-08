@@ -65,20 +65,23 @@ const box = sel => p.evaluate(s => { const e = document.querySelector(s); if (!e
 // 2. the rail
 const sliders = () => p.$$eval('[data-lumina="look-sliders"] [data-lumina="slider"]', r => r.map(x => x.getAttribute('aria-label')));
 const shown = sel => p.evaluate(s => { const e = document.querySelector(s); return !!e && !!e.offsetParent; }, sel);
-{ ok((await sliders()).join(' ') === 'Exposure Temperature Contrast Highlights Shadows Saturation', 'folded: ' + (await sliders()).join(', '));
+const TEN = 'Exposure Contrast Highlights Shadows Whites Blacks Temperature Tint Saturation Vibrance';   // one screen (2026-12-07): Light's six, Color's four, nothing behind More
+{ ok((await sliders()).join(' ') === TEN, 'folded: ' + (await sliders()).join(', '));
+  const G = await p.$$eval('[data-lumina="look-sliders"] [data-lumina="slider"]', r => r.map(x => x.getAttribute('data-group')).filter(Boolean));
+  ok(G.join(' ') === 'Light Color', 'in two groups, each with its word: ' + G.join(', '));
   ok(!(await shown('[data-lumina="look-applies"]')) && !(await shown('[data-lumina="look-secs"]')) && !(await shown('[data-lumina="look-ask"]')) && await shown('[data-lumina="look-before"]') && await shown('[data-lumina="look-copy"]'),
     'folded: no Applies to, section words or ask line; Before / After and Copy look stay');
   const more = await p.evaluate(() => { const m = document.querySelector('[data-lumina="look-more"]'); return [m.innerText.trim(), m.getAttribute('aria-expanded')]; });
   ok(more[0] === '▸ More' && more[1] === 'false', 'one fold: ' + more[0]);
   const y0 = (await box('[data-slider="ev"]')).y, m0 = await box('[data-lumina="look-more"]');
   await p.click('[data-lumina="look-more"]'); await wait(300);
-  const S1 = await sliders(), a = await box('[data-lumina="look-applies"]'), m1 = await box('[data-lumina="look-more"]'), last = await box('[data-slider="bl"]');
-  ok(S1.length === 8 && S1[6] === 'Whites' && S1[7] === 'Blacks' && await shown('[data-lumina="look-secs"]') && await shown('[data-lumina="look-applies"]') && await shown('[data-lumina="look-match-go"]'), 'More: ' + S1.slice(6).join(', ') + ', the sections, Applies to, Match');
+  const S1 = await sliders(), a = await box('[data-lumina="look-applies"]'), m1 = await box('[data-lumina="look-more"]'), last = await box('[data-slider="vib"]');
+  ok(S1.join(' ') === TEN && await shown('[data-lumina="look-secs"]') && await shown('[data-lumina="look-applies"]') && await shown('[data-lumina="look-match-go"]'), 'More: the same ten, and the sections, Applies to, Match');
   ok(last && m1.y > last.y && a.y > m1.y && m0.y > y0, 'what More opens is under the sliders, not above them (sliders ' + Math.round(y0) + ', Less ' + Math.round(m1.y) + ', Applies to ' + Math.round(a.y) + ')');
   ok(await p.evaluate(() => localStorage.getItem('lumina-skimrail')) === 'more', 'kept for the next visit');
   await p.click('[data-gssec="grade"]'); await wait(250); ok(await shown('[data-lumina="look-wheel"]'), 'inside More the Grade section opens');
   await p.click('[data-lumina="look-more"]'); await wait(300);
-  ok((await sliders()).length === 6 && !(await shown('[data-lumina="look-wheel"]')) && await p.evaluate(() => localStorage.getItem('lumina-skimrail')) === null, 'Less: the six again, whatever section was open');
+  ok((await sliders()).join(' ') === TEN && !(await shown('[data-lumina="look-wheel"]')) && await p.evaluate(() => localStorage.getItem('lumina-skimrail')) === null, 'Less: the ten again, whatever section was open');
 }
 
 // 3. the room

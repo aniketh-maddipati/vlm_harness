@@ -111,6 +111,18 @@ final class VideoSteadyTests: XCTestCase {
         XCTAssertTrue(try XCTUnwrap(VideoSteady.plan(track(), from: 0, to: 8, mode: .calm)).helps)
     }
 
+    /// The forecast: a plan says the shot's shake as shot and as it would be seen steadied, before anyone turns Steady on.
+    func testAPlanForecastsTheShakeBeforeAndAfter() throws {
+        let t = track()
+        let calm = try XCTUnwrap(VideoSteady.plan(t, from: 0, to: 8, mode: .calm))
+        XCTAssertEqual(calm.before, VideoSteady.shakeScore(Array(t.motions.dropFirst().map { $0! }), fps: 24), accuracy: 1e-9, "before is the shot's own shake")
+        XCTAssertEqual(calm.after, VideoSteady.shakeScore(VideoSteady.steadyMotions(t, calm, from: 0, to: 8), fps: 24) * calm.zoom, accuracy: 1e-9, "after is what is seen: the shake left, magnified by the zoom")
+        XCTAssertLessThanOrEqual(calm.after, VideoSteady.helpsBelow * calm.before)
+        // a run: nothing to gain, so the forecast is the shot as shot
+        let wild = try XCTUnwrap(VideoSteady.plan(track(shake: 0.1, turnShake: 0.04), from: 0, to: 8, mode: .calm))
+        XCTAssertFalse(wild.helps); XCTAssertGreaterThan(wild.before, calm.before); XCTAssertEqual(wild.after, wild.before)
+    }
+
     func testLockedHoldsStill() throws {
         let t = track(pan: 0, shake: 0.003, turnShake: 0.001)
         let plan = try XCTUnwrap(VideoSteady.plan(t, from: 0, to: 8, mode: .locked))

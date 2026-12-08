@@ -147,6 +147,15 @@ else fail "ask models: $ASKM of 3 files in the bundle (SiglipImage.mlmodelc, Sig
 # The app still runs without it (SkimBeats' own grid, downbeats 63 → 41 %), so only a shipped build must have it.
 if [[ -d "$RES/BeatThisSmall0.mlmodelc" ]]; then ok "beat model: BeatThisSmall0.mlmodelc $(du -sh "$RES/BeatThisSmall0.mlmodelc" | cut -f1)"
 else fail "no beat model: BeatThisSmall0.mlmodelc missing (embed_ask_models.sh compiles it from Models/BeatThisSmall0.mlpackage)"; fi
+# Skim's follow (TRUST.md "Bundled models"): EdgeTAM as four Core ML models and their tables, compiled in by
+# embed_ask_models.sh from a folder outside the repo. All five or none: without them the follow is Vision's tracker.
+TAMM=0; for f in edgetam_swift_image_encoder.mlmodelc edgetam_swift_mask_decoder.mlmodelc edgetam_swift_memory_encoder.mlmodelc edgetam_swift_memory_attention.mlmodelc edgetam_swift_tables.json; do [[ -e "$RES/$f" ]] && TAMM=$((TAMM + 1)); done
+if (( TAMM == 5 )); then ok "follow models: EdgeTAM, four models $(du -shc "$RES"/edgetam_swift_*.mlmodelc | tail -1 | cut -f1) and their tables"
+elif (( TAMM == 0 )); then
+  # A local check (CI has no models) passes without them; a build to send says so.
+  if [[ "$MODE" == local ]]; then ok "no EdgeTAM models (this build's follow is Vision's tracker)"
+  else warn models "no EdgeTAM models in the bundle: Skim's follow is Vision's tracker (Scripts/embed_ask_models.sh found none; Tools/masklab/edgetam_export_swift.py makes them)"; fi
+else fail "follow models: $TAMM of 5 files in the bundle (the four edgetam_swift_*.mlmodelc and edgetam_swift_tables.json go together)"; fi
 if [[ -f "$RES/PrivacyInfo.xcprivacy" ]] && plutil -lint "$RES/PrivacyInfo.xcprivacy" >/dev/null; then ok "privacy manifest"; else fail "PrivacyInfo.xcprivacy missing or invalid"; fi
 # Each "required reason" API the binary names needs its category in the manifest, or App Store
 # Connect answers the upload with ITMS-91053. Selectors and imported symbols show as text.

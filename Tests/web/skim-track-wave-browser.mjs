@@ -41,7 +41,7 @@ ok(Object.keys(R).length >= 2, 'ranges picked in the Viewer: ' + Object.keys(R).
 await p.keyboard.press('Meta+3'); await p.waitForTimeout(800);
 const has = s => p.evaluate(s => !!document.querySelector(s), s), dbg = () => p.evaluate(() => JSON.parse(JSON.stringify(window.luminaSkimDebug('track'))));
 ok(await has('[data-lumina="reel"]') && !(await has('[data-lumina="reel-empty"]')), 'the Reel holds the shots');
-ok(await has('[data-lumina="track-none"]') && !(await has('[data-lumina="reel-track"]')), 'no music: one visible place that says Music… draws it here');
+ok(await has('[data-lumina="track-none"]') && !(await has('[data-lumina="reel-track"]')), 'no music: one dotted box that adds it');
 
 // the song: decoded, its pyramid built, drawn
 await p.setInputFiles('[data-lumina="reel-music-input"]', song);
@@ -158,12 +158,12 @@ await p.click('[data-lumina="track-row"][data-row="beats"]'); await p.waitForTim
 // ticks on the beats row, every half second (the kick), drawn where the beats are
 await p.click('[data-lumina="track-fit"]'); for (let i = 0; i < 6; i++) await p.click('[data-lumina="track-zoom-in"]');
 d = await dbg(); const vv = d.view;
-const ticks = await p.evaluate(() => { const c = document.querySelector('[data-lumina="track-canvas"]'), g = c.getContext('2d'), dpr = c.width / c.clientWidth, w = c.width; const y = Math.round((18 + 112 + 8 + 14) * dpr), d = g.getImageData(0, y, w, 1).data, xs = []; for (let x = Math.round(110 * dpr); x < w; x++) if (d[x * 4] > 120 && d[x * 4 + 3] > 120 && (!xs.length || x - xs[xs.length - 1] > 2)) xs.push(x / dpr); return {xs, W:c.clientWidth}; });
+const ticks = await p.evaluate(() => { const c = document.querySelector('[data-lumina="track-canvas"]'), g = c.getContext('2d'), dpr = c.width / c.clientWidth, w = c.width; const y = Math.round((18 + 150 + 8 + 14) * dpr), d = g.getImageData(0, y, w, 1).data, xs = []; for (let x = Math.round(110 * dpr); x < w; x++) if (d[x * 4] > 120 && d[x * 4 + 3] > 120 && (!xs.length || x - xs[xs.length - 1] > 2)) xs.push(x / dpr); return {xs, W:c.clientWidth}; });
 const tt = ticks.xs.map(x => vv.a + x / ticks.W * (vv.b - vv.a)), gaps = tt.slice(1).map((t, i) => t - tt[i]);
 ok(tt.length >= 4 && gaps.every(g => Math.abs(g - 0.5) < 0.03), 'the beats row ticks every half second: ' + tt.length + ' ticks, gaps ' + gaps.map(g => g.toFixed(2)).join(' '));
 // a click on bar 3's number plays bar 3: the playhead walks it, then stops at its end
 const bars = await p.evaluate(() => window.luminaSkimDebug('track'));
-const barY = wave.y + 18 + 112 + 8 + 22 + 2 + 22 + 2 + 11, bar3 = 2 * 2;   // bars start on the first beat (≈0): bar 3 ≈ 4 s
+const barY = wave.y + 18 + 150 + 8 + 22 + 2 + 22 + 2 + 11, bar3 = 2 * 2;   // bars start on the first beat (≈0): bar 3 ≈ 4 s
 await p.click('[data-lumina="track-fit"]'); for (let i = 0; i < 5; i++) await p.click('[data-lumina="track-zoom-in"]');
 d = await dbg(); const vb = d.view; await p.mouse.click(wave.x + (4.6 - vb.a) / (vb.b - vb.a) * wave.w, barY); await p.waitForTimeout(400);
 d = await dbg(); const playingBar = d.bar;
@@ -222,7 +222,7 @@ await p.keyboard.press('ArrowUp'); await p.waitForTimeout(200); await p.keyboard
 ok((await dbg()).sel != null, 'the loop is still there after the lanes changed'); await p.keyboard.press('Escape'); await p.waitForTimeout(150);
 // ⌥Space: each lane in turn from the loop's start, then it stops
 await p.keyboard.press('Home'); await p.keyboard.press('i'); await p.keyboard.press('ArrowRight'); await p.waitForTimeout(250); await p.keyboard.press('o'); await p.waitForTimeout(150);
-ok(await has('[data-lumina="reel-tour"]'), 'Each lane from here is a button with two lanes');
+ok(await has('[data-lumina="reel-tour"]'), 'Each lane in turn is there with two lanes');
 await p.keyboard.press('Alt+Space'); { const order = [];
   for (let k = 0; k < 60; k++) { await p.waitForTimeout(150); const x = await dbg(); if (x.playing && order[order.length - 1] !== x.lane) order.push(x.lane); if (!x.playing && order.length >= 2) break; }
   ok(order.join() === '0,1' && !(await dbg()).playing, '⌥Space plays every lane from the loop’s start in turn, then stops: lanes ' + order.join(' → ')); }

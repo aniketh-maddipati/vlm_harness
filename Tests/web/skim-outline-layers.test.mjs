@@ -56,7 +56,16 @@ test('the page asks for the layers with the frame and sends what stays in front 
   assert.match(src, /api\.remove\(\{[^}]*keep:this\.keepShapes\(c\)\}\)/, 'Remove sends the kept shapes');
   assert.match(src, /data-lumina="viewer-need" role="dialog"/, 'the card that says what an action needs');
   const host = fs.readFileSync(new URL('../../Lumina/Sets/Core/SetsSchemeHandler.swift', import.meta.url), 'utf8');
-  assert.match(host, /layers: \(key, frame, from\) => post\('skimLayers'/, 'the app\'s lumina.video.layers');
+  assert.match(host, /layers: \(key, frame, from, at\) => post\('skimLayers', \{ key: String\(key\), frame: [^}]*from: Number\(from\) \|\| 0, \.\.\.\(at && isFinite\(at\.x\) && isFinite\(at\.y\) \? \{ at: \[Number\(at\.x\), Number\(at\.y\)\] \} : \{\}\) \}\)/, 'the app\'s lumina.video.layers, the pointer with it');
+  // latency: the poll is a tenth of a second, the pointer goes with it (what is under it is asked about first), and the
+  // Viewer opening asks whether the Mac outlines, which loads the model before the first pointing
+  assert.match(src, /static lyPollMs = 100;/); assert.match(src, /api\.layers\(Component\.prKey\(k\), frame, e\.list\.length, this\.olKey\(\) === k \? this\.hvPt : null\)/);
+  assert.match(src, /const was = this\.lvWas; this\.lvWas = this\.state\.lv; if \(this\.state\.lv >= 2 && !\(was >= 2\) && this\.prState === undefined && this\.prApi\(\)\) this\.prCheck\(\);/);
+  // motion, only where motion is wanted: the card rises in, a layer's button pops in, the "finding" line breathes
+  const motion = src.slice(src.indexOf('@media (prefers-reduced-motion:no-preference){\n  [data-lumina=ws-options]'));
+  for (const rule of ['[data-lumina=viewer-need]{transform-origin:bottom center;animation:lmNeed var(--t3)', '[data-ly],[data-keep]{animation:lmPop var(--t2) var(--ease) backwards}', '[data-lumina=layers-say]{animation:breathe 1.6s ease-in-out infinite}'])
+    assert.ok(motion.slice(0, motion.indexOf('\n}')).includes(rule), rule);
+  assert.match(src, /@keyframes lmNeed\{from\{opacity:0;transform:translateX\(-50%\) translateY\(10px\) scale\(0\.97\)\}to\{opacity:1;transform:translateX\(-50%\)\}\}/, 'the card keeps its own centring while it rises');
   assert.match(host, /remove: \(m\) => post\('skimRemove',[^\n]*keep: Array\.isArray\(m\.keep\) \? m\.keep : \[\]/, 'the app passes them on');
   const trust = fs.readFileSync(new URL('../../docs/release/TRUST.md', import.meta.url), 'utf8');
   assert.match(trust, /\| `skimLayers` \|[^\n]*nothing is written/, 'the TRUST row');

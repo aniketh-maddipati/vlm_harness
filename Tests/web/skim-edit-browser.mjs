@@ -61,12 +61,12 @@ const undo = async p => { await p.keyboard.press('Meta+z'); await p.waitForTimeo
 
   // 6: the pointer says what a press would do
   { const y = laneY(B), hov = async x => { await p.mouse.move(x, y); await p.waitForTimeout(60); return p.evaluate(() => { const e = document.querySelector('[data-lumina="reel-strip"]'); return e.style.cursor + ' | ' + e.title; }); };
-    const h1 = await hov(at(B, B.S[1].at)), h2 = await hov(at(B, B.S[0].at + B.S[0].len / 2)), h3 = await hov(at(B, B.S[0].at + B.S[0].len) - 6);
-    ok(/^col-resize \| Drag: roll/.test(h1) && /^grab \| Drag: move/.test(h2) && /^e-resize \| Drag: trim/.test(h3), 'hover: the cut says roll, the middle move, the edge trim (' + [h1, h2, h3].map(h => h.split(' | ')[0]).join(', ') + ')'); }
+    const h1 = await hov(at(B, B.S[1].at)), h2 = await hov(at(B, B.S[0].at + B.S[0].len / 2)), h3 = await hov(at(B, B.S[0].at + B.S[0].len) - 12);
+    ok(/^col-resize \| Drag: roll/.test(h1) && /^grab \| Click: out of the film.* · Drag: move/.test(h2) && /^e-resize \| Click: out of the film.* · Drag: trim/.test(h3), 'hover: the cut says roll, the middle move, the edge trim (' + [h1, h2, h3].map(h => h.split(' | ')[0]).join(', ') + ')'); }
 
   // 1: ripple trim of shot 0's out edge
   const dx = 30;
-  await drag(p, at(B, B.S[0].at + B.S[0].len) - 6, at(B, B.S[0].at + B.S[0].len) - 6 + dx);
+  await drag(p, at(B, B.S[0].at + B.S[0].len) - 12, at(B, B.S[0].at + B.S[0].len) - 12 + dx);
   c = await cut(p); let L1 = c.lanes[0].shots, B1 = await band(p);
   ok(r2(L1[0].b) > 2.5 && r2(L1[1].a) === 0.5 && r2(L1[1].b) === 2.5, 'out edge: shot 0 longer, the next shot unchanged (' + shots(c) + ')');
   ok(B1.S[1].at > B.S[1].at + 0.1, 'ripple: the shots after it start later on the reel (' + r2(B.S[1].at) + ' → ' + r2(B1.S[1].at) + ')');
@@ -74,7 +74,7 @@ const undo = async p => { await p.keyboard.press('Meta+z'); await p.waitForTimeo
   await undo(p); ok(shots(await cut(p)) === base, '⌘Z: back as it was, one step');
 
   // 2: ⌥ keeps the rest; the cut rolls; ⇧ on the cut trims
-  await drag(p, at(B, B.S[1].at + B.S[1].len) - 6, at(B, B.S[1].at + B.S[1].len) - 6 + dx, {alt:true});
+  await drag(p, at(B, B.S[1].at + B.S[1].len) - 12, at(B, B.S[1].at + B.S[1].len) - 12 + dx, {alt:true});
   c = await cut(p); L1 = c.lanes[0].shots; B1 = await band(p);
   ok(r2(L1[1].b) > 2.5 && r2(L1[2].a) > 0.5 && Math.abs((L1[1].b - 2.5) - (L1[2].a - 0.5)) < 0.01, '⌥ out edge: shot 1 longer by what shot 2 gives (' + shots(c) + ')');
   ok(Math.abs(B1.S[3].at - B.S[3].at) < 0.01, '…and nothing after them moves (' + r2(B.S[3].at) + ' = ' + r2(B1.S[3].at) + ')');
@@ -92,16 +92,20 @@ const undo = async p => { await p.keyboard.press('Meta+z'); await p.waitForTimeo
   await drag(p, at(B, B.S[0].at + B.S[0].len / 2), at(B, B.S[2].at + B.S[2].len * 0.8));
   c = await cut(p); ok(c.lanes[0].shots.map(s => s.sid).join(',') === 's1,s2,s0,s3', 'the middle of shot 0 dragged past shot 2: moved there (' + c.lanes[0].shots.map(s => s.sid) + ')');
   await undo(p); ok(shots(await cut(p)) === base, '⌘Z');
-  { const t0 = (await band(p)).t, x = at(B, B.S[2].at + B.S[2].len / 2);
-    await p.mouse.click(x, laneY(B)); await p.waitForTimeout(250);
-    const B2 = await band(p); ok(shots(await cut(p)) === base && Math.abs(B2.t - (B.S[2].at + B.S[2].len / 2)) < 0.1, 'a click is not an edit: the playhead goes there (' + r2(t0) + ' → ' + r2(B2.t) + ')'); }
-  { await drag(p, at(B, B.S[0].at + B.S[0].len) - 6, at(B, B.S[0].at + B.S[0].len) + 40, {esc:true});
+  // (2026-12-07, Create as Import: a click on a shot takes it out of the film; the row at the lane's foot is where the playhead moves)
+  { const x = at(B, B.S[2].at + B.S[2].len / 2);
+    await p.mouse.click(x, laneY(B)); await p.waitForTimeout(600);
+    c = await cut(p); ok(c.lanes[0].shots.map(s => s.sid).join(',') === 's0,s1,s3', 'a click on a shot takes it out of the film (' + c.lanes[0].shots.map(s => s.sid) + ')');
+    await undo(p); ok(shots(await cut(p)) === base, '⌘Z: back in, one step');
+    const t0 = (await band(p)).t; await p.mouse.click(x, B.box.y + B.lay.H - 6); await p.waitForTimeout(250);
+    const B2 = await band(p); ok(shots(await cut(p)) === base && Math.abs(B2.t - (B.S[2].at + B.S[2].len / 2)) < 0.1, 'a click on the row at the lane’s foot is not an edit: the playhead goes there (' + r2(t0) + ' → ' + r2(B2.t) + ')'); }
+  { await drag(p, at(B, B.S[0].at + B.S[0].len) - 12, at(B, B.S[0].at + B.S[0].len) + 40, {esc:true});
     ok(shots(await cut(p)) === base, 'esc mid-drag: nothing changed');
     await undo(p); c = await cut(p); ok(c.lanes.length === 0, '…and it left no step behind (⌘Z takes the variant, the step before it)'); await p.keyboard.press('Meta+Shift+z'); await p.waitForTimeout(300); }
   c = await cut(p); ok(c.lanes.length === 1 && shots(c) === base, 'the variant is still there after esc + ⌘Z + ⇧⌘Z (the last step was V)');
 
   // 4: snapping to another lane's cut, ⌥ after the grab drags past it
-  { B = await band(p); const e0 = B.S[0].at + B.S[0].len, x0 = at(B, e0) - 6;
+  { B = await band(p); const e0 = B.S[0].at + B.S[0].len, x0 = at(B, e0) - 12;
     await drag(p, x0, x0 + 4);   // 4 px: inside the snap, the edge stays on Picks' cut at the same place
     c = await cut(p); ok(shots(c) === base, 'a 4 px drag near Picks’ cut snaps back onto it (no change)');
     await drag(p, x0, x0 + 4, {altLate:true});
@@ -112,7 +116,7 @@ const undo = async p => { await p.keyboard.press('Meta+z'); await p.waitForTimeo
   // 5: Picks: a trim is the range; a move makes a variant
   await p.keyboard.press('ArrowUp'); await p.waitForTimeout(400); B = await band(p);
   ok(B.lane === 0, 'Picks on show (↑)');
-  { const id = B.S[0].id; await drag(p, at(B, B.S[0].at + B.S[0].len) - 6, at(B, B.S[0].at + B.S[0].len) - 6 + dx);
+  { const id = B.S[0].id; await drag(p, at(B, B.S[0].at + B.S[0].len) - 12, at(B, B.S[0].at + B.S[0].len) - 12 + dx);
     const R1 = await p.evaluate(() => window.luminaSkimDebug('ranges')); ok(R1[id] && R1[id][0][1] > 2.5 && R1[id][0][0] === 0.5, 'a trim on Picks moves the clip’s own range (' + JSON.stringify(R1[id]) + ')');
     await undo(p); const R2 = await p.evaluate(() => window.luminaSkimDebug('ranges')); ok(JSON.stringify(R2[id]) === '[[0.5,2.5,"keep"]]', '⌘Z: the range as it was'); }
   { const n0 = (await cut(p)).lanes.length; await drag(p, at(B, B.S[0].at + B.S[0].len / 2), at(B, B.S[3].at + B.S[3].len * 0.8));

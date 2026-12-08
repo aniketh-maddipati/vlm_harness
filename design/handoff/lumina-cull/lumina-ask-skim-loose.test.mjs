@@ -147,6 +147,20 @@ const CASES=[
 ];
 for(const [q,env,want] of CASES) eq(q+(env===V?'  (a view up)':''),sum(A.loose(q,C0,X,env)),want);
 
+// The steady forecast (2026-12-07): the page's records carry fix ('none' not shaky · 'steady' Steady brings it under the line ·
+// 'calmer' · 'no') and shakeTo (the shake Steady would leave). Clip 1 is fixable (0.6 → 0.05), clip 7 is not.
+{ const C1=mk().map(it=>Object.assign(it,{fix:it.shake==null?null:it.motion==='shake'?(it.id===1?'steady':'no'):'none',shakeTo:it.shake==null?null:it.id===1?0.05:it.shake})), X1=A.context(C1,{rate:23.976,sharpAt:0.35});
+  for(const [q,want] of [
+    ["shaky but fixable","view | shaky, fixable [1] | 1 clip · 0:08"],
+    ["the ones steady can fix","view | fixable [1] | 1 clip · 0:08"],
+    ["can't be steadied","view | stays shaky [7] | 1 clip · 0:08"],
+    ["too shaky to fix","view | stays shaky [7] | 1 clip · 0:08"],
+    ["keep the fixable ones","marks | markAs:keep [1]"],
+    ["group by motion","view group | shaky [7] | shaky · fixable [1] | pans [2,8] | steady [0,3,4,5,6,9,10] | not measured yet~ [11] | by motion · 5 groups"],
+    ["steadiest after the fix","view rank | steadiest after Steady first [1,0,2,3,4,5,6,8,9,10,7] | not measured yet~ [11] | steadiest after Steady first"],
+    ["steadiest first","view rank | steadiest first [0,2,3,4,5,6,8,9,10,1,7] | not measured yet~ [11] | steadiest first"],
+  ]) eq(q+'  (forecast)',sum(A.loose(q,C1,X1,N)),want);
+  eq('fixable, before any clip is forecast',sum(A.loose('fixable',C0,X,N)),'none | what Steady can do has not been measured for these clips yet'); }
 // WORDS THE LIVE PASS FOUND (2026-12-07, 34 real clips of 4 to 37 s)
 // "long" and "short" fit the shoot: where no clip reaches the fixed line (5 s, 1 min) it is the longest or shortest third,
 // said by its own cut; "by length" uses the same lines, so its groups and the words agree. A shoot the fixed lines fit keeps them.

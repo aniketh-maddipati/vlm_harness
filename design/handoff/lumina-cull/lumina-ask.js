@@ -316,6 +316,9 @@ const SKIM={
       {k:'motion',v:'shake',w:['shaky','shake','shaking','handheld']},
       {k:'motion',v:'pan',w:['pans','pan','panning']},
       {k:'motion',v:'none',w:['steady','still','stable','locked off']},
+      // the steady forecast (the page's steadyFore, from the Mac's Steady solve of a shaky clip): fixable = Steady brings it under the line
+      {k:'fix',v:'yes',w:['fixable','steady fixes','steady can fix','can be steadied']},
+      {k:'fix',v:'no',w:['unfixable','not fixable','stays shaky','too shaky to fix','cant be steadied']},
       {k:'crush',v:true,w:['crushed','crushed blacks','blocked up']},
       {k:'bump',v:true,w:['bump','bumps','bumped','knocked']},
       // the page's own bins (GROUPING.md 2 and 4, SKIM-TAKES.md): what looks accidental (under 2 s, dark or blurred throughout), and takes, clips
@@ -370,6 +373,8 @@ const SKIM={
     // shake: the Mac's camera-shake measure (median calm second, % of the frame width a frame; shaky at SKIM_AT.shake, the Mac's own line; null for a clip
     // that whips from end to end), pan: its fastest second (% of the width a second; a number on every clip the Mac measured)
     motion:(it,v)=>it.pan==null?false:v==='pan'?it.pan>=SKIM_AT.pan:v==='none'?it.shake!=null&&!it.motion&&it.pan<SKIM_AT.pan:it.motion===v,
+    // fix: 'none' (not shaky), 'steady' (Steady brings it under the line), 'calmer' (less, still shaky), 'no' (it can't help); null until forecast
+    fix:(it,v)=>it.fix==null||it.fix==='none'?false:(it.fix==='steady')===(v==='yes'),
     crush:it=>it.crush!=null&&it.crush>=SKIM_AT.crush,
     bump:it=>it.bump===true,
     // accidental: the page's word for the clip ('under 2 s', 'dark', 'blurred', 'dark and blurred'), false once measured and not, null before
@@ -384,11 +389,11 @@ const SKIM={
     span:(it,v)=>SKIM.parts(v,it).length>0 // a clip that has such a part
   },
   say:{mark:{keep:'kept',maybe:'maybes',cut:'cuts'},decided:{true:'decided',false:'undecided'},where:{all:'everything',selection:'selected',chapter:'this chapter'},rest:{true:'the rest'},
-    is:{sharp:'sharp',soft:'soft',dark:'dark',bright:'bright',tall:'vertical',wide:'horizontal'},motion:{shake:'shaky',pan:'pans',none:'steady'},crush:{true:'crushed'},bump:{true:'bump'},acc:{true:'accidental'},take:{best:'best take',other:'other takes',any:'takes'},
+    is:{sharp:'sharp',soft:'soft',dark:'dark',bright:'bright',tall:'vertical',wide:'horizontal'},motion:{shake:'shaky',pan:'pans',none:'steady'},fix:{yes:'fixable',no:'stays shaky'},crush:{true:'crushed'},bump:{true:'bump'},acc:{true:'accidental'},take:{best:'best take',other:'other takes',any:'takes'},
     rate:{high:'slow motion',other:'other rate'},res:{2160:'4K',1080:'HD',720:'under HD'},gamma:{'S-Log3':'S-Log3','S-Log2':'S-Log2',HLG:'HLG',log:'log',none:'Rec.709',unknown:'no profile'}},
   chip:c=>c.k==='dur'?durSay(c.v):c.k==='fps'?c.v+' fps':c.k==='span'?partSay(c.v):null,
   word:c=>c.k==='dur'?(c.v[0]<0?'under '+c.v[1]+'s':c.v[1]>=1e9?'over '+c.v[0]+'s':null):c.k==='fps'?c.v+'fps':c.k==='span'?(c.v.how==='bump'?(c.v.n!=null?c.v.n+'s ':'')+c.v.side+' the '+(c.v.which?c.v.which+' ':'')+(c.v.what||'bump'):c.v.how==='where'?(c.v.one?'longest ':'')+c.v.m+' part':({head:'first ',tail:'last ',mid:'middle '})[c.v.how]+c.v.n+'s'):null,
-  field:c=>c.k==='span'?(c.v.how==='where'?'series':null):c.k==='is'?(c.v==='sharp'||c.v==='soft'?'sharp':c.v==='dark'||c.v==='bright'?'ev':null):c.k==='motion'?'shake':c.k==='crush'||c.k==='bump'?'measured':c.k==='acc'?'accidental':c.k==='time'||c.k==='part'?'date':null,
+  field:c=>c.k==='span'?(c.v.how==='where'?'series':null):c.k==='is'?(c.v==='sharp'||c.v==='soft'?'sharp':c.v==='dark'||c.v==='bright'?'ev':null):c.k==='motion'?'shake':c.k==='fix'?'fix':c.k==='crush'||c.k==='bump'?'measured':c.k==='acc'?'accidental':c.k==='time'||c.k==='part'?'date':null,
   // a length (over 10s, under 2 min, longer than 1:30) or a frame rate (120fps, 60p, 24 fps)
   read(words,i){ const w=words[i];
     const dur=k=>{ const a=words[k]||'', b=words[k+1]||''; let m=/^(\d+(?:\.\d+)?)(s|sec|secs|seconds?|m|min|mins|minutes?)$/.exec(a); if(m) return {n:+m[1]*(/^m/.test(m[2])?60:1),len:1};
@@ -431,7 +436,7 @@ const SKIM={
     if(!v) return no('');
     if('orderBy' in A||(v.k==='best'&&!v.n)) return no('best how many? clips stay in the order they were shot');
     if(ch&&v.k!=='best'&&!st.scope.length&&!ctx.view&&!A.edge) return no('which clips? say who first: soft, shaky, day 2, selected');
-    const r=H.resolve(st,items,ctx); if(r.missing.length) return no(({sharp:'sharpness',ev:'exposure',shake:'camera shake',measured:'crushed blacks and bumps',accidental:'brightness and sharpness',date:'the time',series:'the picture along the clip'}[r.missing[0]]||r.missing[0])+' has not been measured for these clips yet');
+    const r=H.resolve(st,items,ctx); if(r.missing.length) return no(({sharp:'sharpness',ev:'exposure',shake:'camera shake',fix:'what Steady can do',measured:'crushed blacks and bumps',accidental:'brightness and sharpness',date:'the time',series:'the picture along the clip'}[r.missing[0]]||r.missing[0])+' has not been measured for these clips yet');
     const who=st.scope.length?st.scope.map(H.chipText).join(', '):ctx.view?'these':'everything', n=r.ids.length, clips=k=>k+' clip'+(k===1?'':'s'), len=L=>{ const s=Math.round(L.reduce((a,it)=>a+(it.dur||0),0)); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); };
     { const b=st.scope.find(c=>c.k==='span'&&c.v.how==='bump'&&!c.not); if(!n&&b) return no(b.v.what!=='jump'?'no bump on the frames read in these clips':items.some(it=>it.series&&it.series.length)?'no jump in these clips':'the picture along the clip has not been measured for these clips yet'); }
     if(!n){ const d=st.scope.find(c=>c.k==='day'&&!c.not&&!items.some(it=>H.dayOf(it,ctx)===c.v));
@@ -457,6 +462,7 @@ const SKIM={
     if(is('soft')||is('sharp')) out.push('soft = sharpness under '+SKIM_AT.soft+', the lowest of the frames read');
     if(is('dark')||is('bright')) out.push('dark, bright = a stop or more from the middle');
     K('motion').forEach(c=>out.push(c.v==='none'?'steady = shake under '+SKIM_AT.shake+' % and no pan over '+SKIM_AT.pan+' % a second':c.v==='shake'?'shaky = the picture jitters '+SKIM_AT.shake+' % of the frame or more a frame once the pan is taken out, in the clip’s median second':'pans = the camera moves '+SKIM_AT.pan+' % of the frame a second or more in some second'));
+    K('fix').forEach(c=>out.push(c.v==='yes'?'fixable = shaky, and Steady (Calm) would bring it under '+SKIM_AT.shake+' % of the frame a frame, from the Mac’s solve of its motion':'stays shaky = shaky, and Steady would leave it at '+SKIM_AT.shake+' % or more, or can’t help'));
     if(K('crush').length) out.push('crushed = '+SKIM_AT.crush+' % of the frame or more at black');
     if(K('acc').length) out.push('accidental = under 2 s, dark (3 stops under or half the frame at black) or blurred on every frame read: ⌥C cuts them too');
     K('take').forEach(c=>out.push(c.v==='best'?'best take = the sharpest of clips in a row that show the same view, then the steadiest: ⌥K keeps them too':c.v==='other'?'other takes = the clips in a group that are not its best':'takes = clips in a row that show the same view'));
@@ -590,7 +596,7 @@ const SKIM={
         if(B.length<2) return none((B[0].ids.length===N?'all '+N:clipsN(B[0].ids.length))+' · '+B[0].name);
         return {kind:'view',bands:B,how:'group',n:set.length,said:(said0?said0+' · ':'')+'by '+L.grpSay[grp],note:'by '+L.grpSay[grp]+' · '+B.length+' groups'}; }
       const key=ord[0], dir=ord[1], say=L.ordSay[key+' '+dir], val=it=>key==='date'?it.date:key==='ev'?it.ev:it[key], has=set.filter(it=>val(it)!=null), no=set.filter(it=>val(it)==null);
-      if(!has.length) return none(({sharp:'sharpness',ev:'exposure',shake:'camera shake',dur:'length',date:'the time',bytes:'size'})[key]+' is not measured for these clips yet');
+      if(!has.length) return none(({sharp:'sharpness',ev:'exposure',shake:'camera shake',shakeTo:'what Steady can do',dur:'length',date:'the time',bytes:'size'})[key]+' is not measured for these clips yet');
       const S=has.slice().sort((a,b)=>dir==='desc'?val(b)-val(a):val(a)-val(b)), top=topN?S.slice(0,topN):S, sup=say.replace(' first','');
       if(changes&&v.k==='mark'&&topN){ const want=v.v||null, ch=top.filter(it=>(it.mark||null)!==want), ids=ch.map(it=>it.id); if(!ids.length) return none(want?'already '+({keep:'kept',maybe:'maybes',cut:'cut'})[want]:'none of these are marked');
         const was=new Map(); ch.forEach(it=>{ const p=it.mark||null; if(!was.has(p)) was.set(p,[]); was.get(p).push(it.id); });
@@ -633,7 +639,7 @@ const SKIM={
   // a word of five letters or more that is one letter off a single word the line reads (two off from eight letters) is read as that word:
   // "vertcal", "undecied". Shorter words are never guessed: "sofa" is not soft.
   looseSpell(w,V){ if(w.length<5) return ''; const lim=w.length>=8?2:1; let best='',bd=9,tie=false; for(const x of V){ if(x.includes(' ')||x.length<4||Math.abs(x.length-w.length)>lim||x[0]!==w[0]) continue; const d=looseLev(w,x); if(d<bd){ bd=d; best=x; tie=false; } else if(d===bd&&x!==best) tie=true; } return bd<=lim&&!tie?best:''; },
-  missSay:m=>(({sharp:'sharpness',ev:'exposure',shake:'camera shake',measured:'crushed blacks and bumps',accidental:'brightness and sharpness',date:'the time',series:'the picture along the clip'})[m]||m)+' is not measured for these clips yet',
+  missSay:m=>(({sharp:'sharpness',ev:'exposure',shake:'camera shake',fix:'what Steady can do',measured:'crushed blacks and bumps',accidental:'brightness and sharpness',date:'the time',series:'the picture along the clip'})[m]||m)+' is not measured for these clips yet',
   // sections by something every clip carries; a clip that can't say goes last, under "not measured yet". null: nobody can say.
   looseGroup(key,set,ctx,H,LEN){ const B=new Map(), NM='not measured yet', put=(name,it,at,quiet)=>{ if(!B.has(name)) B.set(name,{name,ids:[],at,quiet:!!quiet}); B.get(name).ids.push(it.id); }, A=SKIM_AT, LS=LEN?LEN.short:A.short, LL=LEN?LEN.long:A.long;
     for(const it of set){ const h=it.date?new Date(it.date).getHours():null;
@@ -648,7 +654,7 @@ const SKIM={
       else if(key==='len'){ if(it.dur==null) put(NM,it,9,true); else put(it.dur<LS?'under '+secs(LS):it.dur<=LL?secs(LS)+' to '+secs(LL):'over '+secs(LL),it,it.dur<LS?0:it.dur<=LL?1:2); } // the lines the words "short" and "long" draw: under, over
       else if(key==='focus'){ if(it.sharp==null) put(NM,it,9,true); else put(it.sharp>=A.soft?'sharp':'soft',it,it.sharp>=A.soft?0:1); }
       else if(key==='light'){ if(it.ev==null) put(NM,it,9,true); else put(it.ev<=-A.stop?'dark':it.ev>=A.stop?'bright':'in between',it,it.ev<=-A.stop?0:it.ev>=A.stop?2:1); }
-      else if(key==='motion'){ if(it.pan==null) put(NM,it,9,true); else put(it.motion==='shake'?'shaky':it.pan>=A.pan?'pans':'steady',it,it.motion==='shake'?0:it.pan>=A.pan?1:2); }
+      else if(key==='motion'){ if(it.pan==null) put(NM,it,9,true); else put(it.motion==='shake'?(it.fix==='steady'?'shaky · fixable':'shaky'):it.pan>=A.pan?'pans':'steady',it,it.motion==='shake'?(it.fix==='steady'?0.5:0):it.pan>=A.pan?1:2); }
       else if(key==='take'){ if(it.take) put('same view · '+it.take.n+' takes · from '+new Date(byTake(set,it.take.k)).toTimeString().slice(0,5),it,it.take.k); else put('on their own',it,1e6,true); }
       else if(key==='chapter'){ if(it.chapter!=null) put('scene '+(it.chapter+1),it,it.chapter); else put(NM,it,1e6,true); }
       else return null; }
@@ -664,14 +670,14 @@ const SKIM_LOOSE=(()=>{
   const num={one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,couple:2,few:3,dozen:12};
   return {sup,num,supRe:Object.keys(sup).join('|'),numRe:Object.keys(num).join('|'),
     by:{sharpness:['sharp','desc'],focus:['sharp','desc'],detail:['sharp','desc'],softness:['sharp','asc'],blur:['sharp','asc'],length:['dur','desc'],duration:['dur','desc'],runtime:['dur','desc'],time:['date','asc'],date:['date','asc'],clock:['date','asc'],age:['date','desc'],
-      brightness:['ev','desc'],exposure:['ev','desc'],light:['ev','desc'],darkness:['ev','asc'],shake:['shake','desc'],shakiness:['shake','desc'],motion:['shake','desc'],movement:['shake','desc'],steadiness:['shake','asc'],stability:['shake','asc'],size:['bytes','desc']},
-    ordSay:{'sharp desc':'sharpest first','sharp asc':'softest first','dur desc':'longest first','dur asc':'shortest first','date desc':'newest first','date asc':'oldest first','ev asc':'darkest first','ev desc':'brightest first','shake desc':'shakiest first','shake asc':'steadiest first','bytes desc':'biggest first','bytes asc':'smallest first'},
+      brightness:['ev','desc'],exposure:['ev','desc'],light:['ev','desc'],darkness:['ev','asc'],shake:['shake','desc'],shakiness:['shake','desc'],motion:['shake','desc'],movement:['shake','desc'],steadiness:['shake','asc'],stability:['shake','asc'],forecast:['shakeTo','asc'],size:['bytes','desc']},
+    ordSay:{'sharp desc':'sharpest first','sharp asc':'softest first','dur desc':'longest first','dur asc':'shortest first','date desc':'newest first','date asc':'oldest first','ev asc':'darkest first','ev desc':'brightest first','shake desc':'shakiest first','shake asc':'steadiest first','shakeTo asc':'steadiest after Steady first','shakeTo desc':'shakiest after Steady first','bytes desc':'biggest first','bytes asc':'smallest first'},
     grp:{day:'day',date:'day',hour:'hour',daypart:'part',mark:'mark',decision:'mark',status:'mark',verdict:'mark',orientation:'orient',shape:'orient',aspect:'orient',format:'orient',fps:'rate',rate:'rate',speed:'rate',resolution:'res',profile:'gamma',gamma:'gamma',
       length:'len',duration:'len',focus:'focus',sharpness:'focus',softness:'focus',blur:'focus',exposure:'light',brightness:'light',light:'light',lighting:'light',motion:'motion',movement:'motion',shake:'motion',shakiness:'motion',steadiness:'motion',stability:'motion',take:'take',view:'take',scene:'chapter',chapter:'chapter',moment:'chapter'},
     grpSay:{day:'day',hour:'hour',part:'time of day',mark:'mark',orient:'shape',rate:'frame rate',res:'size',gamma:'profile',len:'length',focus:'focus',light:'exposure',motion:'motion',take:'takes',chapter:'scene'},
     // other ways to say the line's own words, most particular first. A verb here is only ever one of the three marks: nothing is deleted.
     syn:[[/[“”"]/g,' '],
-      [/\b(?:time of (?:the )?day|part of (?:the )?day)\b/g,' daypart '],[/\bframe ?rates?\b/g,' fps '],[/\bhow sharp\b/g,' sharpness '],[/\bby how long\b/g,' by length '],[/\bhow (?:dark|bright)\b/g,' exposure '],[/\bhow (?:shaky|steady)\b/g,' motion '],[/\bfile ?size\b/g,' size '],[/\b(?:picture|colou?r) profile\b/g,' profile '],
+      [/\b(?:time of (?:the )?day|part of (?:the )?day)\b/g,' daypart '],[/\bframe ?rates?\b/g,' fps '],[/\bhow sharp\b/g,' sharpness '],[/\bby how long\b/g,' by length '],[/\bhow (?:dark|bright)\b/g,' exposure '],[/\b(?:steadiest|most steady|most stable|steadiness|stability|how steady|steady) (?:after|once|with|when) (?:(?:the|a) )?(?:steady|steadied|steadying|fixed|fix|stabili[sz](?:ed|ing|ation|er))\b/g,' by forecast '],[/\b(?:can(?:'|’)?t|cannot|can not|won(?:'|’)?t) be (?:steadied|fixed|stabili[sz]ed)\b/g,' unfixable '],[/\bhow (?:shaky|steady)\b/g,' motion '],[/\bfile ?size\b/g,' size '],[/\b(?:picture|colou?r) profile\b/g,' profile '],
       [/\b(?:in )?(?:time|shot|capture|shooting|chronological) order\b|\bchronological(?:ly)?\b|\bas (?:they were |it was )?shot\b/g,' oldest first '],
       [/\bstill\s+(?=(?:undecided|unmarked|not|to|left|need|needs|haven|hasn|have|unsorted|unreviewed|untouched)\b)/g,' '],[/\bmost recent\b/g,' newest '],[/\b(?:most in focus|most sharp|best focus(?:ed)?|most detail(?:ed)?)\b/g,' sharpest '],[/\b(?:least sharp|worst focus(?:ed)?|most (?:blurry|blurred|soft))\b/g,' softest '],[/\b(?:most (?:shaky|shake)|least (?:steady|stable))\b/g,' shakiest '],[/\b(?:most (?:steady|stable)|least (?:shaky|shake))\b/g,' steadiest '],
       [/\b(a|an|one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:whole\s+|full\s+)?(s|sec|secs|seconds?|min|mins|minutes?)\b/g,(m,n,u)=>' '+({a:1,an:1,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10})[n]+' '+u+' '],[/\bhalf a (?:min|minute)\b/g,' 30 s '],
