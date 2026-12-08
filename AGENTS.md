@@ -106,6 +106,7 @@ node Tests/web/phone-airdrop.mjs            # AirDrop into Photos: Watch Downloa
 node Tests/web/phone-tether.mjs            # Tether iPhone (Debug): the Phone page's switch, "iPhone · N arrived" in the key bar, the Mac's copies (shoot/iPhone/) joining the shoot in time order, phone JPEGs read upright (the Mac's half: PhoneTetherTests; the device half needs a phone)
 node Tests/web/edit-auto-carry.mjs          # Edit: Auto follows the shoot (per-shoot carry): hand-finished photos move the next Auto, the nearest most; A again and reset undo it
 node Tests/web/edit-auto-three.mjs          # Edit: hold A opens Auto's three (darker, Auto, brighter), ← → and let go takes one, a tap is Auto / undo as before, a side pick feeds the carry
+node Tests/web/edit-grade.mjs               # Edit's Grade section (Debug builds): the tone strip, wheels, Balance, Blending and Keep skin tones down to the look string; absent with the gate off
 python3 Scripts/trust_check.py               # docs/release/TRUST.md's inventory against the code (CI: design handoff)
 node Tests/web/parity.mjs                    # screens-* in prototype vs app parity mode, every snapshot diffed
 node Tests/web/stills-preview.mjs             # the Stills web preview (Scripts/build-stills-preview.sh → lumina-still.pages.dev) built and opened: draws, Edit mounts, no other host, its content policy refuses nothing; main deploys it (.github/workflows/previews.yml)
@@ -443,6 +444,23 @@ tolerance is the owner's to change. The full procedure is `Tools/parity/README.m
   export, the two-sided power curve reproduces its Contrast ±25 / ±50 at 0.86 / 2.81, the same as
   a scene-referred or a two-lobe form (leave-one-photo-out 0.91 / 3.88 for all three), per channel
   (`lumaMix` 0). What is left of Contrast's error in a render comes from the base it is applied to.
+- **Colour grading is the `grade` stage, after the mixer** (2026-12-06, `docs/editing/COLOUR-GRADING.md`
+  step 1; keys `grade.<sh|mid|hi|all>.<h|s|l>`, `grade.blend`, `grade.bal`, `grade.rel`, `grade.lift`,
+  `grade.skin`, Skim's names). In Oklab: the wheels' (a, b) offsets by three region weights that sum
+  to 1, times an envelope that is 0 at black and white, so hue and amount never change L and black
+  is raised only by `grade.lift`; lightness is one monotone curve through the regions' centres; skin
+  hues keep to their line; a colour carried to the gamut's edge rolls off before it and is never
+  clamped. `grade.rel:1` puts the regions at the photo's own tones (`ToneAnchor.tones`, carried with
+  the anchor by every `Developed`). Unfitted first numbers, not inside masks. Its page control is Edit's Grade
+  section, in Debug builds only until the stage is fitted (`gradeOn`): a tone strip that pictures the
+  grade (`LuminaCore.gradeStrip`, the stage's maths on greys, a fourth copy the core's fixtures hold
+  equal to `rules-v1.json` and to the numpy copy), a drag on it toward a colour, wheels behind one line.
+  Its fit is `Tools/parity/grade_fit.py` on sweep 6 (Lightroom's base export → its graded export,
+  held-out photos decide; `--consistency` measures fixed against relative regions on any shoot,
+  `--quality` skin against the preferred skin colour, the lightness a tint is seen to add, and hue
+  held through an exposure sweep).
+  Its canvas probe is `probe.sh scenarios edit-grade` (drags, the first frame with the stage in the
+  graph, canvas against export); `edit-grade-page` drags the page's own strip with the mouse.
 - **Vibrance is not Saturation with a mask.** Measured on Lightroom's own exports: above 0 it adds
   most to dull colours, still a share (`vibranceFloor`) to vivid ones, and about a fifth as much to
   skin hues (a narrow band, `skinHue` / `skinWidth` / `skinProtect`); below 0 it takes colour away
