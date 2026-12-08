@@ -14,10 +14,11 @@ import { PAGE, extractMethod } from './skim-export.mjs';
 
 const PAGE_PATH = typeof PAGE === 'string' ? PAGE : fileURLToPath(PAGE), src = fs.readFileSync(PAGE_PATH, 'utf8'), DIR = path.dirname(PAGE_PATH);
 const C = {ACC:{short:2, dark:-3, crush:50, blur:0.15}};
-for (const [name, args] of [['accidental', 'c'], ['askItems', 'clips, marks, gOf, by'], ['marksStep', 'marks, step, back'], ['askStarts', 'ctx, items'], ['tvSecs', 'secs, all'], ['tvStep', 'a, all'], ['tvRule', 'ids, N, runs, screen'], ['tvTurn', 'v']]) {
+for (const [name, args] of [['accidental', 'c'], ['askItems', 'clips, marks, gOf, by'], ['marksStep', 'marks, step, back'], ['askStarts', 'ctx, items'], ['tvSecs', 'secs, all'], ['tvStep', 'a, all'], ['tvRule', 'ids, N, runs, screen'], ['tvTurn', 'v'], ['tvSay', 's']]) {
   const body = extractMethod(src, name, 'static ' + name + '(' + args + ') {').replace(/^static /, 'function ');
   C[name] = new Function('Component', 'return ' + body)(C);
 }
+C.TV_OPP = new Function('return ' + src.match(/static TV_OPP = (\{[^}]*\});/)[1])();
 const A = createRequire(import.meta.url)(path.join(DIR, '../lumina-cull/lumina-ask.js')).surface('skim');
 // the page's own sample shoot (FX5: 24p, 60p and 120p clips, S-Log3)
 const win = {}; vm.runInNewContext(fs.readFileSync(path.join(DIR, 'lumina-video-data-mvp.js'), 'utf8'), {window:win, Date, Math, String});
@@ -82,7 +83,9 @@ test('a view is the Sort step’s alone; a phrase with marks and looks is one un
   assert.match(src, /if \(step\.k === 'ask'\) \{ \(back \? step\.parts\.slice\(\)\.reverse\(\) : step\.parts\)\.forEach\(x => this\.apply\(x, back\)\)/);
   assert.match(src, /tvs:\[\], askDone:null, hv:null, ready:true/, 'a shoot opens on the time grid');
   const bar = src.indexOf('data-lumina="ask-bar"'), kb = src.indexOf('<div data-lumina="keybar"'), lc = src.indexOf('<div data-lumina="look-controls"');
-  assert.ok(bar > lc && bar < kb, 'the pill rests in the header, not in the key bar the minimal page hides');
+  const dk = src.indexOf('<div data-lumina="dock" ');
+  assert.ok(bar > lc && bar < dk && dk < kb, 'the bar rests above the dock as Stills’ rests above its tray, not in the top bar and not in the key bar the minimal page hides');
+  assert.match(src, /<div data-lumina="crumb" aria-label="Where you are"[^>]*>(?:(?!look-controls).)*data-lumina="ask-crumb"/s, 'the view’s crumbs are beside the shoot, before the top bar’s controls');
 });
 
 test('copy: what the line says of itself names measures, none of the banned words', () => {
@@ -184,6 +187,15 @@ test('the other way round', () => {
   const g = C.tvTurn(C.tvStep({bands:[{name:'day 1', ids:['a', 'b']}, {name:'day 2', ids:['c']}], how:'group'}, all));
   assert.deepEqual(g.secs.map(s => s.name), ['day 2', 'day 1', 'the rest'], 'groups come in the reverse order');
   assert.equal(C.tvTurn(C.tvStep({bands:[{name:'x', ids:['a']}], how:'mark'}, all)), null, 'outlines have no order to turn');
+  // every clip ranked: the title says the order it is in now (the live pass, 2026-12-07: "flip it" left "longest first" over the shortest)
+  const w = C.tvStep({bands:[{name:'the longest ones first', read:'longest first', ids:['c', 'a', 'd', 'b']}], how:'rank', label:'the longest ones first', note:'longest first'}, all), wt = C.tvTurn(w);
+  assert.deepEqual([wt.label, wt.note, wt.secs[0].name, wt.secs[0].read, wt.secs[0].ids.join('')], ['the shortest ones first', 'shortest first', 'the shortest ones first', 'shortest first', 'bdac']);
+  assert.deepEqual([C.tvTurn(wt).label, C.tvTurn(wt).secs[0].read], [w.label, w.secs[0].read], 'and back');
+  for (const [x, y] of [['sharpest', 'softest'], ['newest', 'oldest'], ['brightest', 'darkest'], ['shakiest', 'steadiest'], ['biggest', 'smallest']]) { assert.equal(C.tvSay(x + ' first'), y + ' first'); assert.equal(C.tvSay(y + ' first'), x + ' first'); }
+  // a part of the shoot keeps its name (the 2 longest are still the 2 longest): its line says it is turned
+  assert.deepEqual([t.label, t.secs[0].name, t.secs[0].read, C.tvTurn(t).secs[0].read], [r.label, 'longest first', 'the other way round', ''], 'a band with a rest under it keeps its name');
+  const sp = C.tvTurn(C.tvStep({bands:[{name:'short ones on top', read:'under 5 s', ids:['a', 'b']}], how:'split', label:'short ones on top'}, all));
+  assert.deepEqual([sp.label, sp.secs[0].name, sp.secs[0].read, C.tvTurn(sp).secs[0].read], ['short ones on top', 'short ones on top', 'under 5 s · the other way round', 'under 5 s']);
 });
 
 test('the line completes nothing and never asks back', () => {
