@@ -1,7 +1,7 @@
 // Skim's Create in Import's grammar (2026-12-07: "model reel after import with toggles, dotted line add boxes and easy
 // click on and off"; then "Yes" to a click anywhere on a block): a click on a shot of the lane on show takes it out:
 // the rest close up and its clip's tile in the tray turns dotted (2026-12-08: the tray took the shelf's place); a click
-// there puts it back in the film's order. One undo step each. A drag still moves a shot; the row at the lane's foot is where the playhead moves. On Picks, which follows the Viewer, the first off makes a variant. The variant button is a dotted box.
+// there puts it back in the film's order. One undo step each. A drag still moves a shot; the row at the lane's foot is where the playhead moves. On Picks, which follows the Viewer, a click on a shot moves the playhead and makes nothing (2026-12-08: "i kept clicking, it kept adding stuff on top of the reel"; skim-create-clicks-browser.mjs); its clips go in and out in the tray. The variant button is a dotted box.
 // The lanes are tiles, Each lane in turn and Fold are switches, and the song is a switch with one dotted box that adds it.
 // The web preview in headless Chromium. Bounded (200 s).
 //
@@ -50,7 +50,7 @@ const sw = async i => { const B = await band(), L = await lane(), x = L.shots[i]
 const at = () => p.evaluate(() => { const m = /^(\d+):(\d+):(\d+)/.exec((document.querySelector('[data-lumina="reel-line"]') || {}).textContent || ''); return m ? +m[1] * 60 + +m[2] + +m[3] / 30 : -1; });
 let q = await sw(1); await p.mouse.move(q.x, q.y); await wait(150);
 const tip = await p.$eval('[data-lumina="reel-strip"]', e => e.title);
-ok((await dbg()).motion.hot === 'move:1' && /^Click: out of the film/.test(tip), 'the pointer on a shot: the tip says a click takes it out (' + tip.slice(0, 44) + '…)');
+ok((await dbg()).motion.hot === 'move:1' && /^Click: the playhead here/.test(tip), 'the pointer on a shot of Picks: the tip says a click moves the playhead (' + tip.slice(0, 44) + '…)');
 // the row at the lane's foot seeks, and takes nothing out
 { const B = await band(), t0 = await at(); await p.mouse.click(B.x + B.w * 0.62, B.y + B.h - 6); await wait(400); const t1 = await at(), S1 = await cut();
   ok(t1 > t0 + 5 && S1.length === 4 && (await dbg()).lanes === 1, 'a click on the row at the lane’s foot moves the playhead (' + t0.toFixed(1) + ' → ' + t1.toFixed(1) + ' s) and nothing else');
@@ -58,11 +58,17 @@ ok((await dbg()).motion.hot === 'move:1' && /^Click: out of the film/.test(tip),
 q = await sw(1); await p.mouse.move(q.x, q.y); await wait(100);
 await p.screenshot({path:path.join(OUT, '01-create-before.png')});
 
-// 2. one click: the shot is out, its tile dotted; on Picks that made a variant
+// 2. on Picks a click on a shot makes nothing; on a variant (+ Variant) one click: the shot is out, its tile dotted
+await p.mouse.click(q.x, q.y); await wait(500); S = await cut(); d = await dbg();
+ok(S.length === 4 && d.lanes === 1 && (await offs()).length === 0, 'a click on a shot of Picks: no variant, nothing out (' + d.lanes + ' lane, ' + names(S) + ')');
+await p.click('[data-lumina="reel-variant"]'); await wait(700); d = await dbg(); const u1 = d.undo;
+ok(d.lanes === 2 && d.lane === 1, '+ Variant: a copy to change (' + d.lanes + ' lanes, on ' + d.lane + ')');
+q = await sw(1); await p.mouse.move(q.x, q.y); await wait(150);
+{ const tp = await p.$eval('[data-lumina="reel-strip"]', e => e.title); ok(/^Click: out of the film/.test(tp), 'the pointer on a shot of the variant: the tip says a click takes it out (' + tp.slice(0, 44) + '…)'); }
 await p.mouse.click(q.x, q.y); await wait(120); const mid = await dbg(); await wait(700);
 S = await cut(); d = await dbg(); let O = await offs();
 ok(S.length === 3 && names(S) === [S0[0], S0[2], S0[3]].map(x => x.clip).join(' '), 'one click on the shot: the film is the other three, in order (' + names(S) + ')');
-ok(d.lanes === 2 && d.lane === 1, 'Picks follows the Viewer, so it is a variant (' + d.lanes + ' lanes, on ' + d.lane + ')');
+ok(d.lanes === 2 && d.lane === 1 && d.undo === u1 + 1, 'still two lanes, one step more (' + d.lanes + ' lanes, on ' + d.lane + ')');
 ok(O.length === 1 && O[0].dash === 'dashed' && O[0].on === 'false' && O[0].t.includes('C0002'), 'its tile in the tray is dotted: ' + JSON.stringify(O));
 ok(d.motion.shelf.off === 1 && d.undo === mid.undo, 'one step (' + d.undo + ' on the undo list)');
 ok(mid.motion.springs >= 1 || mid.motion.frames > 0, 'the shots after it close up on the spring (' + mid.motion.springs + ' live)');
@@ -75,11 +81,11 @@ S = await cut(); d = await dbg(); O = await offs();
 ok(S.length === 4 && names(S) === names(S0), 'a click on the dotted tile: back in its place (' + names(S) + ')');
 ok(O.length === 0 && d.motion.shelf.off === 0, 'no tile is dotted');
 
-// 4. undo walks it back: off again, then no variant
+// 4. undo walks it back: off again, then back in
 await p.mouse.click(2, 600); await p.keyboard.press('Meta+z'); await wait(500);
 S = await cut(); O = await offs(); ok(S.length === 3 && O.length === 1, '⌘Z: off again (' + names(S) + ')');
 await p.keyboard.press('Meta+z'); await wait(500); d = await dbg(); S = await cut();
-ok(d.lanes === 1 && S.length === 4, '⌘Z again: Picks alone, four shots');
+ok(d.lanes === 2 && S.length === 4 && (await offs()).length === 0, '⌘Z again: the variant with all four');
 await p.keyboard.press('Meta+Shift+z'); await wait(500); d = await dbg(); S = await cut(); O = await offs();
 ok(d.lanes === 2 && S.length === 3 && O.length === 1, '⇧⌘Z: the variant with one shot off');
 

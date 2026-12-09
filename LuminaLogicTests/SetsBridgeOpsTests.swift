@@ -164,7 +164,7 @@ final class SetsBridgeOpsTests: XCTestCase {
         "saveSession": ["id", "json", "summary"], "recents": [], "reopen": ["id"], "workingFiles": ["id"], "removeShoot": ["id"],
         "writeInto": ["label", "files"], "readSidecars": ["root", "files"], "writeSidecars": ["root", "files"], "reveal": ["path"],
         "setPrefs": ["prefs"], "checkAccess": [], "reopenDenied": [], "reopenCurrent": [], "ingestToPick": ["paths", "whole"],
-        "skimMasks": ["frame"], "skimPromptReady": [], "skimPrompt": ["key", "frame", "points", "stroke"], "skimLayers": ["key", "frame", "from", "at"], "skimLayerNames": ["key", "frame", "words"], "skimFollow": ["id", "frame", "kind", "box", "end"],
+        "skimMasks": ["frame"], "skimPromptReady": [], "skimPrompt": ["key", "frame", "points", "stroke"], "skimLayers": ["key", "frame", "from", "at"], "skimLayerNames": ["key", "frame", "words"], "skimSee": ["shoot", "frames", "words"], "skimFollow": ["id", "frame", "kind", "box", "end"],
         "skimMatte": ["name", "w", "h", "frames", "fd", "samples", "dir", "track", "grow", "soft"],
         "skimTrack": ["id", "path", "kind", "box", "t", "end", "patch", "from", "to", "prompted"], "skimTrackPoll": ["id", "from"],
         "skimRemove": ["name", "path", "frames", "fd", "track", "dir", "grow", "soft", "keep"],
@@ -256,6 +256,8 @@ final class SetsBridgeOpsTests: XCTestCase {
             return ((r as? [String: Any])?["layers"] as? [Any])?.isEmpty == false ? "found layers in a frame that is not a JPEG" : nil
         case ("skimLayerNames", _):
             return ((r as? [String: Any])?["words"] as? [String: Any])?.isEmpty == false ? "named layers in a frame never searched" : nil
+        case ("skimSee", _):
+            return ((r as? [String: Any])?["found"] as? [Any])?.isEmpty == false ? "found clips with no frame read" : nil
         case ("skimPromptReady", _):
             return r is String ? nil : "answered something other than a status"
         case ("skimFollow", _):
