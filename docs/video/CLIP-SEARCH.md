@@ -60,6 +60,28 @@ clips:
 So on footage with kurtas, "kurthas" should read like "kurtas". Whether the model clears the floor for kurtas is
 open until there are clips with kurtas to measure on.
 
+### Reading the words more deeply (`seeSplit`, `seeFix`, `seeAsk`)
+
+Each rule was scored on the shoot's hand labels (true / wrong / missed clips) before it went in:
+
+| ask | read whole | the page's reading |
+|---|---|---|
+| mountains without a road | 21 / 15 / 1 | **18 / 1 / 4** ("without": y's clips taken away) |
+| a road without mountains | 6 / 9 / 2 | 6 / 8 / 2 |
+| elk or bear · lake or river | 1 / 0 / 0 · 7 / 2 / 1 | 1 / 0 / 0 · 7 / 5 / 1 ("or": either) |
+| a road with cars · a city street with traffic cones · a bridge over a river | 4 / 10 / 1 · 2 / 0 / 0 · 1 / 1 / 0 | kept whole: split into parts, these found 0 / 0 / 0 |
+
+- "and" / "with" stay one phrase: the image match reads it whole, and splitting it loses the small part.
+- **The Mac's model** (Debug builds, `askModel`, qwen3-4b on the loopback) was asked for up to four rewrites of each of
+  62 phrases (1.2 s median).
+- **Its first rewrite, the usual spelling, is looked for beside the words:** misspelt words found 54 → 66 of 81 clips,
+  precision unchanged (0.98), no absent phrase shown.
+- **Its other rewrites** (how the thing looks, other names) cost more than they gave: with them, precision fell to
+  0.85 on the shoot and 0.44 held out. They are not asked for.
+- What the line says is what was done: how the words were read (read "laek" as "lake" · "elk" or "bear" · without
+  "road": 1 clip taken out), then how far it looked. Each found tile shows the frame that matched, and its label says
+  which words matched it and when.
+
 ### Time and memory
 
 - **Reading:** 472 frames (59 clips) in 23.6 s, about 50 ms a frame at `.utility`, model load included.

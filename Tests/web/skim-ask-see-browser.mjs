@@ -12,6 +12,9 @@
 //      found meanwhile is shown with how far the looking has got.
 //   6. A host that answers "no" (a build without the models): the names, as before, and nothing more is sent.
 //   7. A host without the op (the web preview): as before.
+//   8. The words read more deeply: "x or y" is either; "x without y" takes y's clips away and says how many; the Mac's model
+//      (where the host has one) gives misspelt words their spelling ("laek" → "lake"), said on the line; a found tile says
+//      what matched it and when.
 //
 //   node Tests/web/skim-ask-see-browser.mjs [--shot out.png]        # needs ffmpeg and Playwright's Chromium
 import fs from 'node:fs';
@@ -81,15 +84,31 @@ const order = p => p.evaluate(() => [...document.querySelectorAll('[data-gi]')].
   await ask(p, 'the dog');
   { const B = await bar(p), d = await decided(p), w = await p.evaluate(() => window.__see.calls.filter(c => c.words).map(c => c.words));
     ok(B.depth === 1 && B.kind === 'mark' && /^2 clips/.test(B.note || '') && B.hl === 'C0002 C0005' && d === 0 && await order(p) === TIME, '2 · “the dog”: the two clips the Mac found are a view (outlined in place), nothing marked (' + JSON.stringify({note:B.note, outlined:B.hl, kind:B.kind, decided:d, asked:w}) + ')');
-    ok(/no measure for “(the )?dog”, so the clips were looked through and their names searched/.test(B.why || '') && !/so far/.test(B.why || ''), '2 · it says how it looked: the clips were looked through, their names searched (' + B.why + ')');
+    ok(B.why === 'looked through all 6 clips and their names', '2 · it says how it looked, in one short line (' + B.why + ')');
     if (SHOT) await p.screenshot({path:SHOT}); }
   await home(p);
+  // 8 · deeper: or, without, the Mac's spelling
+  await p.evaluate(() => { window.__see.answers = {'elk':[0], 'bear':[2], 'mountains':[1, 3, 5], 'road':[3], 'lake':[4]};
+    window.lumina.video.askModel = o => Promise.resolve(/find clips by what their frames show/.test(o.system || '') ? {steps:o.user === 'laek' ? ['lake', 'a still lake'] : [o.user], cant:[]} : {steps:[], cant:[o.user]}); });
+  await ask(p, 'elk or bear', 1500);
+  { const B = await bar(p); ok(B.hl === 'C0001 C0003' && /“elk” or “bear”/.test(B.why || '') && await decided(p) === 0, '8 · “elk or bear”: either one (' + B.hl + ' · ' + B.why + ')'); }
+  await home(p);
+  await ask(p, 'mountains without a road', 1500);
+  { const B = await bar(p); ok(B.hl === 'C0002 C0006' && /without “road”: 1 clip taken out/.test(B.why || ''), '8 · “mountains without a road”: the road’s clip taken away, and said (' + B.hl + ' · ' + B.why + ')'); }
+  await home(p);
+  await ask(p, 'laek', 2000);
+  { const B = await bar(p), aria = await p.evaluate(() => [...document.querySelectorAll('[data-gi]')].filter(e => e.getAttribute('data-hl') === '1').map(e => e.getAttribute('aria-label')).join(' | '));
+    ok(B.hl === 'C0005' && B.why === 'read “laek” as “lake” · looked through all 6 clips and their names', '8 · “laek”: the Mac’s model spells it “lake”, found, and said (' + B.hl + ' · ' + B.why + ')');
+    ok(/“lake” at \d\d:\d\d\.\d/.test(aria), '8 · the found tile says what matched it and when (' + aria + ')');
+    if (SHOT) await p.screenshot({path:SHOT.replace(/\.png$/, '-deeper.png')}); }
+  await home(p);
+  await p.evaluate(() => { delete window.lumina.video.askModel; });
   await ask(p, 'cut the dog clips');
   ok(await decided(p) === 0, '2 · a mark asked on words it could only look for marks nothing (' + (await bar(p)).note + ')');
   await home(p);
 
   await ask(p, 'zebra');
-  { const B = await bar(p); ok(/^nothing found for “zebra” · the grid as it was/.test(B.note || '') && /the clips were looked through and their names searched/.test(B.why || '') && B.depth === 0 && await order(p) === TIME, '3 · nothing shows it, every clip looked through: nothing found, the grid as it was (' + B.note + ' · ' + B.why + ')'); }
+  { const B = await bar(p); ok(/^nothing found for “zebra”/.test(B.note || '') && B.why === 'looked through all 6 clips and their names' && B.depth === 0 && await order(p) === TIME, '3 · nothing shows it, every clip looked through: nothing found, the grid as it was (' + B.note + ' · ' + B.why + ')'); }
 
   await ask(p, 'c0003');
   { const B = await bar(p); ok(B.depth === 1 && /^1 clip/.test(B.note || ''), '4 · a clip’s name still finds it (' + B.note + ')'); }
@@ -100,7 +119,7 @@ const order = p => p.evaluate(() => [...document.querySelectorAll('[data-gi]')].
 { const {p, errs} = await open('ok', () => { window.__see.most = 0; window.__see.answers = {'the dog':[1, 2], 'dog':[1, 2]}; });
   await read(p); await p.waitForTimeout(1500);
   await ask(p, 'the dog');
-  { const B = await bar(p); ok(/^still looking through the clips · 0 of 6 read · ask again in a moment/.test(B.note || '') && !/nothing found/.test(B.note || '') && B.depth === 0 && /\(0 of 6 so far\)/.test(B.why || ''), '5 · nothing read yet: it says it is still looking, never “nothing found” (' + B.note + ' · ' + B.why + ')'); }
+  { const B = await bar(p); ok(/^still looking through the clips · 0 of 6 read · ask again in a moment/.test(B.note || '') && !/nothing found/.test(B.note || '') && B.depth === 0 && /looked through 0 of 6 clips/.test(B.why || ''), '5 · nothing read yet: it says it is still looking, never “nothing found” (' + B.note + ' · ' + B.why + ')'); }
   await p.evaluate(() => { window.__see.most = 3; }); await seen(p, 3);
   await ask(p, 'the dog');
   { const B = await bar(p); ok(B.depth === 1 && /^2 clips · 3 of 6 clips read so far/.test(B.note || '') && B.hl === 'C0002 C0003' && await decided(p) === 0, '5 · half read: what is found is shown, with how far the looking has got (' + B.note + ')'); }
@@ -117,7 +136,7 @@ const order = p => p.evaluate(() => [...document.querySelectorAll('[data-gi]')].
   const n0 = await p.evaluate(() => window.__see.calls.length);
   await ask(p, 'the dog');
   { const B = await bar(p), n1 = await p.evaluate(() => window.__see.calls.length), fr = await p.evaluate(() => window.__see.calls.filter(c => c.n).length);
-    ok(/^nothing found for “(the )?dog” · the grid as it was/.test(B.note || '') && /so the moments and names were searched/.test(B.why || '') && B.depth === 0, '6 · the Mac says no: the names, as before (' + B.note + ' · ' + B.why + ')');
+    ok(/^nothing found for “(the )?dog”/.test(B.note || '') && /can’t see inside clips yet/.test(B.why || '') && B.depth === 0, '6 · the Mac says no: the names, said plainly (' + B.note + ' · ' + B.why + ')');
     ok(n0 === 1 && n1 === 1 && fr === 1, '6 · after its first “no” nothing more is sent (' + n0 + ' call, then ' + n1 + ')'); }
   await ask(p, 'c0003');
   { const B = await bar(p); ok(B.depth === 1 && /^1 clip/.test(B.note || ''), '6 · a name is still found (' + B.note + ')'); }
@@ -128,7 +147,7 @@ const order = p => p.evaluate(() => [...document.querySelectorAll('[data-gi]')].
 { const {p, errs} = await open(null);
   await read(p);
   await ask(p, 'the dog');
-  { const B = await bar(p); ok(/^nothing found for “(the )?dog” · the grid as it was/.test(B.note || '') && B.depth === 0, '7 · no such op on the host: as before (' + B.note + ')'); }
+  { const B = await bar(p); ok(/^nothing found for “(the )?dog”/.test(B.note || '') && /can’t see inside clips yet/.test(B.why || '') && B.depth === 0, '7 · no such op on the host: as before (' + B.note + ')'); }
   ok(errs.length === 0, 'no page error' + (errs.length ? ': ' + errs[0] : ''));
   await p.close(); }
 
