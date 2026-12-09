@@ -129,6 +129,11 @@ if (stack) { await key('KeyE', 1200); s = await st(); ok(s.view === 'edit' && s.
   await key('Shift+Period', 400); const src = await ed();
   ok(src.own && src.ev > 0, 'a look on the first keeper', src);
   let hop = null; for (let i = 0; i < w.order.length && !hop; i++) { await key('ArrowRight', 600); const x = await ed(); if (x.ri !== src.ri) hop = x; }
+  // The offer is shown at once and takes the two photos' Auto difference when both are measured (each when its preview has
+  // loaded): wait for that before reading it, however long the previews took.
+  const shifted = () => L(() => { const E = window.luminaState.__owner, p = E.p(), q = E.data.byId[E._lastP], S = E._st || {}, o = E.state.offer;
+    if (!p || !q || !S[p.id] || !S[q.id] || !o || o.id !== p.id) return false; const f = E.offerFor(p, E.state.looks, E.state.tags); return !!f && JSON.stringify(f.L) === JSON.stringify(o.L); });
+  if (hop) { let t = 0; while (t < 8000 && !(await shifted())) { await wait(100); t += 100; } ok(await shifted(), 'the offer takes its shift once both photos are measured (' + t + ' ms)'); hop = await ed(); }
   ok(hop && hop.offer === hop.cur && !hop.own && hop.ev !== 0 && /The last look, from DSC\d+, offered: ⏎ takes it, → passes\./.test(hop.note), 'the first keeper of the next row is offered the last look: shown on it, not written, the note says so', hop);
   await key('ArrowRight', 600); const passed = await L(id => { const E = window.luminaState.__owner; return !!E.state.looks[E.key(E.data.byId[id])]; }, hop.cur);
   ok(!passed, '→ passes the offer: the photo keeps no look', passed);

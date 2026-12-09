@@ -92,7 +92,7 @@ const nCut = p => p.evaluate(() => { const e = document.querySelector('[data-lum
 
   await p.evaluate(() => { window.__answer = {steps:[], cant:['the dog']}; });
   await ask(p, 'would any of these open the film well', 1800);
-  { const B = await bar(p); ok(B.asked === 6 && /nothing found for “the dog”/.test(B.note || '') && /could not put it in steps/.test(B.why || '') && /no measure for “the dog”/.test(B.why || '') && B.depth === 0, '5 · what the model can’t say goes to the search, and it is said (' + B.note + ' | ' + B.why + ')'); }
+  { const B = await bar(p); ok(B.asked === 6 && /nothing found for “the dog”/.test(B.note || '') && /can’t see inside clips yet/.test(B.why || '') && B.depth === 0, '5 · what the model can’t say goes to the search, and a miss is said in plain words (' + B.note + ' | ' + B.why + ')'); }
 
   await p.evaluate(() => { window.__answer = null; });
   await ask(p, 'would any of these open the film well', 1800);

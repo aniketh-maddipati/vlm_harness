@@ -1527,6 +1527,11 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             let words = Array(((body["words"] as? [Any]) ?? []).prefix(SkimLayerNames.words).compactMap(SkimLayerNames.word))
             guard !words.isEmpty else { return (SkimLayerNames.none("no"), nil) }
             return (await SkimLayerNames.names(key: key, frame: body["frame"], words: words, match: askMatch), nil)
+        case "skimSee":
+            // Clips found by what is in them: the frames the Skim page already holds of each clip (JPEGs it drew from
+            // its own <video>) read by the ask line's bundled image match, a few words matched against them (SkimSee),
+            // on the Mac. Vectors only, in memory, for the folder on show; one batch at a time at `.utility`.
+            return (await SkimSee.answer(body, reader: askMatch), nil)
         case "skimFollow":
             // Follow: one chosen shape followed through a clip (SkimFollower, Vision's object tracker on the Mac), one frame
             // the page drew from its own <video> at a time, in and out of memory. `end` lets the follow go; nothing is kept.
