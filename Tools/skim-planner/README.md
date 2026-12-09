@@ -80,4 +80,12 @@ The local route trains Qwen3-4B-Instruct-2507 (the model the app asks today), no
 3.5's gated-delta layers only as a per-token loop (about 12 GB and 20 s a row). Its loss puts only the answer's places through
 the output head (mlx-lm's own scores the whole vocabulary at every prompt token first).
 
+Two things LM Studio does to a Tinker-trained Qwen3.5 (measured 2026-12-08 on round 2):
+- **It caches the chat template when it first indexes a folder.** The stock template opens a thinking block unless
+  `enable_thinking` is false, and LM Studio never sets it, so every answer is empty with the steps in `reasoning_content`.
+  `local_build.py` closes the block in the built copy; relink and reload a model linked before that.
+- **The strict json_schema the bridge sends makes it run away** (a step repeated to the token limit on about a third of the
+  held asks: 40 % exact against 79 % without it). `local_eval.mjs --schema off` asks as the bridge would without
+  `response_format`; the switch in REPORT.md leaves it out for Skim's asks.
+
 Numbers and the recommendation: `~/LuminaEvidence/skim-planner/REPORT.md`.

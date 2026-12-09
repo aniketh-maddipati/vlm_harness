@@ -16,6 +16,23 @@ BASE = Path.home() / 'LuminaEvidence/ask-planner/tinker/hf/Qwen3.5-4B'
 HERE = Path(__file__).resolve().parent
 
 
+THINK = "    {%- if enable_thinking is defined and enable_thinking is false %}\n        {{- '<think>\\n\\n</think>\\n\\n' }}\n    {%- else %}\n        {{- '<think>\\n' }}\n    {%- endif %}\n"
+PLAIN = "    {{- '<think>\\n\\n</think>\\n\\n' }}\n"
+
+
+def no_think(mlx):
+    """The LoRA was trained with the thinking block closed (Tinker's qwen3_5_disable_thinking); LM Studio never sets
+    enable_thinking, so the template's own default would open one. This copy's template closes it always."""
+    t = Path(mlx) / 'chat_template.jinja'
+    if not t.is_file():
+        return print('no chat_template.jinja: the thinking default was left as it is')
+    s = t.read_text()
+    if THINK in s:
+        t.write_text(s.replace(THINK, PLAIN)); print('template: thinking closed by default')
+    elif PLAIN not in s:
+        print('template: the thinking lines were not found; check it by hand')
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--name', required=True); ap.add_argument('--state', required=True)
@@ -39,6 +56,7 @@ def main():
     subprocess.run([str(Path.home() / 'LuminaEvidence/venv-coreml/bin/python'), '-m', 'mlx_lm', 'convert', '--hf-path', str(merged), '--mlx-path', str(mlx), '-q', '--q-bits', str(a.bits)],
                    check=True, env=dict(os.environ, HF_HUB_OFFLINE='1'))
     shutil.rmtree(merged)
+    no_think(mlx)
     if a.lmstudio:
         link = Path.home() / f'.lmstudio/models/lumina/skim-planner-{a.name}' if a.bits == 4 else Path.home() / f'.lmstudio/models/lumina/skim-planner-{a.name}-{a.bits}bit'
         link.parent.mkdir(parents=True, exist_ok=True)
