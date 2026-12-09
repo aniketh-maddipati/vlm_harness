@@ -38,6 +38,10 @@ nonisolated final class SkimTracker: @unchecked Sendable {
         /// A fix: the track whose stretch `span` this one re-tracks, and takes the place of when it is done.
         var into: String?
         var span: (from: Double, to: Double)?
+        /// A fix that goes until it agrees (`SkimFollow.agrees`): the track's own frames when it started, in time order,
+        /// and where each way met them (the frames between are what it replaces; nil: it went to the span's end).
+        var base: [SkimFollow.Tracked]?
+        var met: (from: Double?, to: Double?) = (nil, nil)
         var state = "run"          // run, done, stopped, failed
         var why = ""
         /// Frames the prompted segmenter failed on (they took Vision's own shapes), and why it said it failed.
@@ -65,12 +69,15 @@ nonisolated final class SkimTracker: @unchecked Sendable {
     /// its track). `prompted`: the shape was outlined by clicks (SkimPrompt), so each frame's outline comes from the
     /// prompted segmenter with the box followed so far as its prompt, not from Vision's own shapes, which may merge it
     /// with its neighbours again.
+    /// `agree`: the fix goes each way only until its outline agrees with the track's own (`SkimFollow.agrees`), inside
+    /// `from … to`, and takes the place of the frames between the two agreements only (`fixSpan`).
     func start(id: String, url: URL, kind: LookMasks.Kind, box: LookMasks.Box, t0: Double, fix: (into: String, from: Double, to: Double)? = nil,
-               prompted: Bool = false) {
+               agree: Bool = false, prompted: Bool = false) {
         let job = Job(id: id)
         job.into = fix?.into
         job.span = fix.map { (max(0, $0.from), max($0.from, $0.to)) }
         lock.withLock {
+            if agree, let into = fix?.into, let b = jobs[into] { job.base = b.frames.sorted { $0.t < $1.t } }
             let now = Date()
             for (k, j) in jobs where now.timeIntervalSince(j.touched) >= SkimFollow.kept { letGo(k) }
             letGo(id)
@@ -85,11 +92,18 @@ nonisolated final class SkimTracker: @unchecked Sendable {
             lock.withLock {
                 if job.state == "run" { job.state = job.stop ? "stopped" : "done" }
                 // a fix that finished takes the place of its stretch in its track
-                if job.state == "done", let into = job.into, let span = job.span, let base = jobs[into], base.state == "done" || base.state == "stopped" {
+                if job.state == "done", let into = job.into, let span = Self.fixSpan(job), let base = jobs[into], base.state == "done" || base.state == "stopped" {
                     base.frames = SkimFollow.merged(base.frames, patch: job.frames, from: span.from, to: span.to)
                 }
             }
         }
+    }
+
+    /// Under the lock: the stretch a fix takes the place of: its span, or with `agree` the frames between where each way
+    /// met the track (those frames themselves stay the track's).
+    private static func fixSpan(_ j: Job) -> (from: Double, to: Double)? {
+        guard let span = j.span else { return nil }
+        return (j.met.from.map { $0 + 1e-4 } ?? span.from, j.met.to.map { $0 - 1e-4 } ?? span.to)
     }
 
     /// Under the lock: the track `id` and its fixes stopped and let go.
@@ -113,6 +127,8 @@ nonisolated final class SkimTracker: @unchecked Sendable {
             var o: [String: Any] = ["state": j.state, "done": (done * 1000).rounded() / 1000, "n": n, "from": a,
                                     "frames": j.frames[a..<b].map(\.json)]
             if !j.why.isEmpty { o["why"] = j.why }
+            // a fix: the stretch it takes the place of, so the page merges the same frames (with `agree`, known once done)
+            if j.state != "run", let span = Self.fixSpan(j) { o["span"] = [(span.from * 10_000).rounded() / 10_000, (span.to * 10_000).rounded() / 10_000] }
             // which tracker followed ("vision", "edgetam", "edgetam, then vision") and the mean ms of a model frame:
             // the Viewer's facts say it (WRAP-2026-12-08, model use 8)
             o["engine"] = j.engine
@@ -261,7 +277,7 @@ nonisolated final class SkimTracker: @unchecked Sendable {
         let last = w.area
         var refound = false
         if shape != nil { refound = w.wasLost; w.lost = 0 } else { w.lost += 1 }
-        let sure = SkimFollow.sureness(tracker: shape != nil ? a.fit : nil, found: shape != nil, area: shape?.area, last: last, refound: refound)
+        let sure = SkimFollow.tamSureness(fit: shape != nil ? a.fit : nil, found: shape != nil, area: shape?.area, last: last, start: w.startArea, refound: refound)
         let cues = SkimFollow.Cues(tracker: a.fit, agree: nil, area: shape?.area, last: last, refound: refound, score: a.there, rivals: 0, lost: w.lost,
                                    look: Self.logsLook ? Self.look(image, shape: shape, first: false, print: print) : nil)
         w.wasLost = shape == nil
@@ -296,6 +312,7 @@ nonisolated final class SkimTracker: @unchecked Sendable {
             throw Failed(why: "the clip couldn’t be read")
         }
         let span = j.span.map { (from: min($0.from, length), to: min($0.to, length)) } ?? (from: 0, to: length)
+        if j.span != nil { lock.withLock { j.span = span } }   // the fix's stretch inside the clip, as the poll says it
         lock.withLock { j.expected = Int(((span.to - span.from) * (fps > 0 ? fps : 30)).rounded()) }
         let start = min(max(span.from, t0), max(span.from, span.to - 0.001))
 
@@ -315,6 +332,7 @@ nonisolated final class SkimTracker: @unchecked Sendable {
                 if let models, let began = self.begin(models, image: image, first: f, kind: kind, box: box) {
                     f = began.frame
                     fwd.tam = began.session; fwd.carry = f.step.shape; fwd.area = f.step.shape?.area
+                    if fwd.startArea == nil { fwd.startArea = f.step.shape?.area }   // the start frame's area, for tamSureness
                     if let id = f.step.shape?.id { fwd.shapeID = id }
                     started = f.step.shape
                     self.lock.withLock { j.engine = "edgetam" }
@@ -322,6 +340,8 @@ nonisolated final class SkimTracker: @unchecked Sendable {
                 if let s = f.step.shape { startBox = s.box }
                 if SkimFollow.boxed(kind) { print = Self.featurePrint(image, box: f.step.shape?.box ?? box) }
                 first = false
+            } else if self.meets(f, j, fps: fps, size: size) {
+                self.lock.withLock { j.met.to = t }; return false
             }
             return self.add(f, to: j)
         }
@@ -345,9 +365,20 @@ nonisolated final class SkimTracker: @unchecked Sendable {
             }
             for (t, image) in frames.reversed() {
                 guard !stopped(j) else { return }
-                guard add(frame(back, j, image: image, t: t, first: false, print: print), to: j) else { return }
+                let f = frame(back, j, image: image, t: t, first: false, print: print)
+                if meets(f, j, fps: fps, size: size) { lock.withLock { j.met.from = t }; return }
+                guard add(f, to: j) else { return }
             }
         }
+    }
+
+    /// A fix that goes until it agrees: whether its way ends at frame `f`, the track's own frame kept there: the fix is
+    /// not sure of it (`SkimFollow.fixEnds`), or it holds the shape the track already held there.
+    private func meets(_ f: SkimFollow.Tracked, _ j: Job, fps: Double, size: (width: Int, height: Int)) -> Bool {
+        guard let base = j.base else { return false }
+        if SkimFollow.fixEnds(f) { return true }
+        guard let b = SkimFollow.nearest(base, t: f.t, within: 0.5 / (fps > 0 ? fps : 30)) else { return false }
+        return SkimFollow.agrees(f, b, width: size.width, height: size.height)
     }
 
     /// The shapes in a frame for one direction of the track: through the window around the followed box

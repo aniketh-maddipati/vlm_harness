@@ -1543,13 +1543,15 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             if (body["end"] as? Bool) == true { SkimTracker.shared.end(id); return (true, nil) }
             guard let root = lastOpened, let rel = body["path"] as? String, rel.utf8.count <= 4096, let url = SkimTrash.resolve(root: root, rel: rel),
                   let start = SkimFollow.start(kind: body["kind"], box: body["box"]), let t0 = SkimFollow.time(body["t"]) else { return (false, nil) }
-            // A fix: the stretch `from … to` of the track `patch` followed again from the shape chosen at `t`.
+            // A fix: the stretch `from … to` of the track `patch` followed again from the shape chosen at `t`; with `agree`,
+            // each way only until it agrees with the track, and the poll's `span` says which frames it took the place of.
             var fix: (into: String, from: Double, to: Double)?
             if body["patch"] != nil {
                 guard let into = SkimFollow.trackID(body["patch"]), let a = SkimFollow.time(body["from"]), let b = SkimFollow.time(body["to"]), a <= t0, t0 <= b else { return (false, nil) }
                 fix = (into, a, b)
             }
-            SkimTracker.shared.start(id: id, url: url, kind: start.kind, box: start.box, t0: t0, fix: fix, prompted: (body["prompted"] as? Bool) == true)
+            SkimTracker.shared.start(id: id, url: url, kind: start.kind, box: start.box, t0: t0, fix: fix, agree: fix != nil && (body["agree"] as? Bool) == true,
+                                       prompted: (body["prompted"] as? Bool) == true)
             return (true, nil)
         case "skimSignals":
             // Signals: a clip in the opened folder read once at 256 px and as mono sound (SkimSignals), into its signal

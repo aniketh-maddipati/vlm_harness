@@ -28,7 +28,9 @@ import VideoToolbox
 // outlined on that frame as the page's click is (SkimPrompt.outline on the frame as a JPEG), and that shape is followed
 // again through the whole clip, both ways from frame N, as the app's Fix follows a shape chosen on a later frame (a
 // prompted track from its box). Its masks go to DIR/fix/ with DIR/fix.json; which frames it should replace is the
-// scorer's question (docs/masking/OUTLINING.md, the correction click).
+// scorer's question (docs/masking/OUTLINING.md, the correction click). With MASKLAB_SKIM_FIX_AGREE=1 it is the app's own
+// Fix instead: started into the track (`fix:`, `agree: true`), so DIR/fix/ is the whole track after the fix, and fix.json
+// has the `span` it took the place of.
 //
 // The same arguments and the same output as masklab-track: DIR/000123.png (8-bit, 255 = in, at SkimFollow's proxy
 // size) and DIR/timing.json, which also has `sure` (frames per state), `sure_frames` (each written frame's state) and
@@ -233,18 +235,23 @@ func main() throws {
     // The look cue is a feature print a frame (about 250 ms): logged for the trail's strip, not while timing EdgeTAM.
     SkimTracker.logsLook = !SkimEdgeTAM.ready
     SkimTracker.shared.start(id: id, url: url, kind: kind, box: box, t0: t0, prompted: o.prompted)
+    // MASKLAB_SKIM_FIX_AGREE=1: the fix is started into this track as the app's Fix is (until it agrees), so the track
+    // is followed to its end and kept until the fix is in.
+    let fixSpec = ProcessInfo.processInfo.environment["MASKLAB_SKIM_FIX"] ?? ""
+    let agreeFix = !fixSpec.isEmpty && ProcessInfo.processInfo.environment["MASKLAB_SKIM_FIX_AGREE"] == "1"
     // Forward frames come first: once the last one asked for is in, the rest is not needed.
-    let early = !back && (o.start == 0 || o.frames != nil)
+    let early = !back && (o.start == 0 || o.frames != nil) && !agreeFix
     let (state, why, note, got) = try followed(id, until: early ? pts[last] : nil)
     let engine = SkimTracker.shared.engine(id)
-    SkimTracker.shared.end(id)
+    if !agreeFix { SkimTracker.shared.end(id) }
     let totalMs = Date().timeIntervalSince(started) * 1000
     guard state != "failed" else { throw Usage(description: "\(url.lastPathComponent): the track failed: \(why)") }
     let (counts, states, cues, lost) = try written(got, pts: pts, firstOut: firstOut, last: last, size: size, out: out)
 
     // The correction click (MASKLAB_SKIM_FIX=N:x,y): outlined there as a click, then followed both ways from it.
     var fixNote: [String: Any]?
-    if let fx = ProcessInfo.processInfo.environment["MASKLAB_SKIM_FIX"], !fx.isEmpty {
+    if !fixSpec.isEmpty {
+        let fx = fixSpec
         let parts = fx.split(separator: ":"), xy = parts.count == 2 ? parts[1].split(separator: ",").compactMap { Double($0) } : []
         guard parts.count == 2, let n = Int(parts[0]), n >= firstOut, n <= last, xy.count == 2 else { throw Usage(description: "MASKLAB_SKIM_FIX wants N:x,y with N in the written frames") }
         let image = try frame(asset, track, at: pts[n], size: size)
@@ -252,7 +259,21 @@ func main() throws {
         let point = SkimFollow.PromptPoint(x: xy[0], y: xy[1], include: true)
         let clicked = waited { await SkimPrompt.outline(key: "fix-\(n)", frame: b64, points: [point]) } ?? nil
         var row: [String: Any] = ["frame": n, "click": xy, "outlined": clicked != nil]
-        if let clicked {
+        if let clicked, agreeFix {
+            // as the app: into the track, the whole clip, each way until it agrees; DIR/fix/ is the track after it
+            let t1 = Date()
+            SkimTracker.shared.start(id: "fix", url: url, kind: clicked.kind, box: clicked.box, t0: pts[n], fix: (into: id, from: 0, to: 1e6), agree: true, prompted: true)
+            let f = try followed("fix")
+            let span = SkimTracker.shared.poll("fix", from: Int.max)?["span"] as? [Double]
+            let e = SkimTracker.shared.engine("fix")
+            SkimTracker.shared.end("fix")
+            let merged = SkimTracker.shared.tracked(id) ?? []
+            SkimTracker.shared.end(id)
+            let w = try written(merged, pts: pts, firstOut: firstOut, last: last, size: size, out: out.appendingPathComponent("fix", isDirectory: true))
+            row.merge(["state": f.state, "engine": e?.engine ?? "vision", "agree": true, "span": span ?? NSNull(), "fix_frames": f.got.count,
+                       "box": [clicked.box.x, clicked.box.y, clicked.box.w, clicked.box.h],
+                       "sure": w.counts, "sure_frames": w.states, "lost": w.lost, "ms": Date().timeIntervalSince(t1) * 1000, "start_frame": firstOut]) { $1 }
+        } else if let clicked {
             let t1 = Date()
             SkimTracker.shared.start(id: "fix", url: url, kind: clicked.kind, box: clicked.box, t0: pts[n], prompted: true)
             let f = try followed("fix")
@@ -265,6 +286,7 @@ func main() throws {
         try JSONSerialization.data(withJSONObject: row, options: [.prettyPrinted, .sortedKeys]).write(to: out.appendingPathComponent("fix.json"))
         fixNote = row
     }
+    if agreeFix { SkimTracker.shared.end(id) }
 
     let frames = last - firstOut + 1
     var len = 0
