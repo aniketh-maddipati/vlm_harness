@@ -4400,14 +4400,15 @@ class Component extends DCLogic {
     if (Array.isArray(M)) return {M:M.filter(m => m && this.byId[m.id]).map(m => ({id:m.id, a:+m.a || 0, b:+m.b || 0})).filter(m => m.b > m.a), see:null};
     const d = this.d; if (!d) return {M:[], see:null}; const {words, light} = Component.tlOn(on), said = Component.tlSaid(on);
     if (!words.length && !light) return {M:[], see:null};
-    const S = said ? await this.seeFind(said) : null, at = new Map(S ? S.found.map(m => [m.id, m.t]) : []);
+    const S = said ? await this.seeAsk(said) : null, at = new Map(S ? S.found.map(m => [m.id, m.t]) : []), gone = S ? S.gone : new Set();
     if (this.d !== d) return {M:[], see:null};
-    const named = c => words.some(w => (c.name || '').toLowerCase().includes(w) || (c.tags || []).some(t => String(t).toLowerCase().includes(w)));
-    const C = d.clips.filter(c => c.dur && this.state.marks[c.id] !== 'cut' && (!words.length || named(c) || at.has(c.id)) && (!light || (() => { const h = new Date(c.t).getHours(); return light === 'golden' ? (h >= 17 && h < 20) || (h >= 6 && h < 8) : light === 'night' ? h >= 20 || h < 5 : light === 'blue' ? h === 20 || h === 5 : true; })()));
+    const off = new Set(S ? Component.tlOn({match:S.read.not}).words : []), W = S ? words.filter(w => !off.has(w) && !Component.SEE_JOIN.test(w)) : words;
+    const named = c => W.some(w => (c.name || '').toLowerCase().includes(w) || (c.tags || []).some(t => String(t).toLowerCase().includes(w)));
+    const C = d.clips.filter(c => c.dur && this.state.marks[c.id] !== 'cut' && !gone.has(c.id) && (!words.length || named(c) || at.has(c.id)) && (!light || (() => { const h = new Date(c.t).getHours(); return light === 'golden' ? (h >= 17 && h < 20) || (h >= 6 && h < 8) : light === 'night' ? h >= 20 || h < 5 : light === 'blue' ? h === 20 || h === 5 : true; })()));
     const out = C.flatMap(c => { const R = this.rngOf(c), U = Component.usableCut && Component.usableCut(c), t = at.get(c.id);
       if (t != null && !named(c)) { const r = R.find(r => t >= r.a && t <= r.b); if (r) return [{id:c.id, a:r.a, b:r.b}]; if (U && t >= U.in && t <= U.out && U.out - U.in <= 8) return [{id:c.id, a:U.in, b:U.out}]; const a = Math.max(0, Math.min(c.dur - 4, t - 2)); return [{id:c.id, a, b:Math.min(c.dur, a + 4)}]; }
       if (R.length) return R.map(r => ({id:c.id, a:r.a, b:r.b})); return U ? [{id:c.id, a:U.in, b:U.out}] : [{id:c.id, a:0, b:Math.min(c.dur, 4)}]; });
-    return {M:out, see:S ? S.see : null};
+    return {M:out, see:S ? S.see : null, read:S ? S.read : null, at:S ? S.found : []};
   }
   // the steps run on a copy of the lanes ({V, lane, picksSong}); a lane that changes while Picks is on show becomes a variant
   tlExec(x, steps, moments) {
@@ -6259,7 +6260,7 @@ class Component extends DCLogic {
     return {pending:false, notes};
   }
   cvVals(vals, selSet) {
-    const st = this.state, MK = Component.MK, G = this.G, C = this.d.clips, gs = this.gapsSorted || [], geo = this.cvGeo(), zl = geo.zl, secs = this.cvSecs(), cg = this.cvG(), SC = (zl > 0 && this.SC) || G, TV = this.cvClips() ? this.tvLay() : null, HL = this.cvClips() ? this.tvHl() : null;
+    const st = this.state, MK = Component.MK, G = this.G, C = this.d.clips, gs = this.gapsSorted || [], geo = this.cvGeo(), zl = geo.zl, secs = this.cvSecs(), cg = this.cvG(), SC = (zl > 0 && this.SC) || G, TV = this.cvClips() ? this.tvLay() : null, HL = this.cvClips() ? this.tvHl() : null, SA = HL && this._seeAt && this.tvTop() === this._seeAt.top ? this._seeAt.at : null;
     const L = Component.laySecs({geo, secs, top:Math.max(0, (st.scTop || 0) - 14), h:st.scH || st.vh, cur:cg ? cg.i : null});
     this.fGeo = geo; this.fSecs = secs;
     const nm = c => c.name.replace(/\.\w+$/, ''), ncut = st.nCutUi != null ? st.nCutUi : st.nCut, compact = zl > 0 && zl < 3;
@@ -6284,9 +6285,9 @@ class Component extends DCLogic {
       const base = {i:g.i, n, first:c0.id, pcid:c0.id, x:it.x, y:it.y, w:it.w, fold:!one, one, why:one ? '' : g.why || '', bg:anySel ? 'rgba(255,210,122,0.07)' : hl ? 'rgba(255,210,122,0.06)' : 'transparent', out:isCur ? (hl ? '2.5px solid #FFE9BD' : '1.5px solid rgba(239,236,230,0.65)') : hl ? '2px solid rgba(255,210,122,0.9)' : 'none', hl:hl ? '1' : '0', ghost:!!gm, ghostT:this.W(gm), ghostC:gm ? MK[gm] : '#B8B3AB',
         cell:'', durOn:false, dots:[], dotsOn:false, barOn:false, rgOn:false, segs:[], cnt:[], cntT:'', note:'', noteT:'', noteC:'#9A958D', chips:[], chipNone:'', state:'', stateC:'#9A958D', badgeOn:false, badge:'', markOn:false, mark:'', markC:'', thumb:Component.PH, flt:'none', phName:nm(c0), skOn:false, sk:[], l2:true, l3:false, tH:'24px', rightC:'#9A958D', nmOn:false, gamOn:false, gam:'', gamR:'5px', gamRing:'transparent', aria:nm(c0) + ' · ' + this.hm(c0.t) + (one ? '' : ' · ' + this.plural(n, 'clip'))};
       if (one) {
-        const m = st.marks[c0.id] || null, ch = this.chips(c0), t = this.tone(c0, skI != null ? skI : this.coverIdx(c0)), pc0 = compact && this.profChip(c0);   // compact tiles have no chip row: the profile goes on the line
+        const m = st.marks[c0.id] || null, ch = this.chips(c0), t = this.tone(c0, skI != null ? skI : SA ? this.seeCover(c0, SA) : this.coverIdx(c0)), pc0 = compact && this.profChip(c0), sm = SA && SA.get(c0.id);   // compact tiles have no chip row: the profile goes on the line
         const pg = Component.bare && this.prof(c0), gam = pg ? (pg.g === 'none' ? '709' : /log/i.test(pg.g) ? 'Log' : pg.g) : '', dur = c0.dur ? this.fmtDur(c0.dur) : '—';
-        return {...base, aria:nm(c0) + ' · ' + this.hm(c0.t) + ' · ' + dur + (gam ? ' · ' + gam : '') + (m ? ' · ' + this.W(m) : ''), nmOn:!!Component.bare, gamOn:!!gam, gam, gamR:(14 + dur.length * 6.5).toFixed(0) + 'px', gamRing:gam === 'Log' ? 'rgba(239,236,230,0.7)' : 'transparent', thumb:t.bg, flt:t.flt, cell:dur, durOn:!compact || zl === 2 || !!Component.bare, phOn:this.waiting(c0), phSub:this.phSub(c0), title:nm(c0), tFont:'inherit', tSize:compact ? '12px' : '13px', tH:compact ? '18px' : '24px',
+        return {...base, aria:nm(c0) + ' · ' + this.hm(c0.t) + ' · ' + dur + (gam ? ' · ' + gam : '') + (m ? ' · ' + this.W(m) : '') + (sm ? ' · “' + sm.by + '” at ' + this.tc(sm.t) : ''), nmOn:!!Component.bare, gamOn:!!gam, gam, gamR:(14 + dur.length * 6.5).toFixed(0) + 'px', gamRing:gam === 'Log' ? 'rgba(239,236,230,0.7)' : 'transparent', thumb:t.bg, flt:t.flt, cell:dur, durOn:!compact || zl === 2 || !!Component.bare, phOn:this.waiting(c0), phSub:this.phSub(c0), title:nm(c0), tFont:'inherit', tSize:compact ? '12px' : '13px', tH:compact ? '18px' : '24px',
           right:zl === 1 ? (m ? this.W(m) : '') : this.hm(c0.t), rightC:zl === 1 && m ? MK[m] : '#9A958D', l2:zl !== 1, l3:!compact,
           line:compact ? (m ? this.W(m) + ' · ' : '') + this.fmtB(c0.bytes) + (pc0 ? ' · ' + pc0.t : '') : (c0.dur ? this.fmtDur(c0.dur) : '—') + ' · ' + this.fmtB(c0.bytes),
           edge:gm ? 'inset 0 0 0 2px ' + MK[gm] + '99' : m ? 'inset 0 0 0 2px ' + MK[m] : 'none', markOn:!!m && !gm && !compact, mark:this.W(m), markC:m ? MK[m] : '',
@@ -6874,6 +6875,43 @@ class Component extends DCLogic {
     if (!whole) this.seeKick(0);
     return {found:(Array.isArray(r.found) ? r.found : []).filter(m => m && this.byId[m.id]).map(m => ({id:m.id, t:+m.t || 0, p:+m.p || 0})), see:{read, of, whole}};
   }
+  // The words read more deeply (2026-12-08, measured in docs/video/CLIP-SEARCH.md on hand labels): "x without y" takes away the
+  // clips where y is found (mountains without a road: 18 right and 1 wrong, against 21 and 15 read whole); "x or y" is either;
+  // "x and y" / "x with y" stays one phrase, which the image match reads whole (split, it lost the small things). The Mac's own
+  // model, where the host has one, gives the words their usual spelling ("laek" → "lake") and that is looked for too (misspelt
+  // words 54 → 66 of 81 found, no more wrong ones). Its other rewrites (how a thing looks, other names) found more wrong clips
+  // than right, so they are not asked for.
+  static SEE_JOIN = /^(?:without|except|excluding|minus|but|not|or|and|with|no)$/;
+  static seeSplit(w) {
+    const s = String(w || '').toLowerCase().replace(/[“”"]/g, '').replace(/\s+/g, ' ').trim();
+    const m = /^(.+?)\s+(?:without|except|excluding|minus|but not|but no|and no|not)\s+(?:any\s+|a\s+|an\s+|the\s+)?(.+)$/.exec(s), base = m ? m[1] : s;
+    const any = base.split(/\s*,?\s+or\s+|\s*\/\s*/).map(x => x.trim()).filter(x => /[a-z]/.test(x)).slice(0, 3);
+    return {any:any.length ? any : [base], not:m ? m[2].trim() : ''};
+  }
+  static SEE_FIX_MS = 4000;
+  static SEE_FIX = 'You help a video editor find clips by what their frames show. An image model compares short phrases with single frames. Rewrite the user\'s words into 1 to 4 short phrases the image model can match, each under 6 words:\n- first the words themselves with the usual spelling (fix typos, e.g. "kurthas" -> "kurtas", "laek" -> "lake");\n- then how the thing looks in a photo (e.g. "kurtas" -> "people wearing kurtas", "a long indian tunic");\n- a common other name if there is one.\nNever add things the user did not ask for, never widen to a whole category ("elk" is not "wildlife"). Put the phrases in steps. If the words name nothing that can be seen, return no steps and put the words in cant.';
+  // the model's first phrase only (its spelling of the words), when it differs from what was typed; '' when there is no model or no answer in time
+  async seeFix(words) {
+    const f = this.askModelFn(), w = String(words || '').toLowerCase().trim(); if (!f || !w) return '';
+    const r = await Promise.race([Promise.resolve().then(() => f({system:Component.SEE_FIX, user:w.slice(0, 80)})).catch(() => null), new Promise(res => setTimeout(() => res(null), Component.SEE_FIX_MS))]);
+    const x = String(r && Array.isArray(r.steps) && r.steps[0] || '').replace(/\s*\(.*?\)/g, '').replace(/^[^a-z]+/i, '').replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 80);
+    const bare = v => v.replace(/^(?:a|an|the)\s+/, '');
+    return /[a-z]/.test(x) && bare(x) !== bare(w) ? x : '';
+  }
+  // {found:[{id, t, p, by}], gone:Set (taken out by "without"), see, read:{any, fix:[[typed, read as]], not, gone:n}}, or null with no search
+  async seeAsk(said) {
+    const {any, not} = Component.seeSplit(said), first = await this.seeFind(any[0]); if (!first) return null;
+    const fixing = this.seeNo ? any.map(() => Promise.resolve('')) : any.map(w => this.seeFix(w));
+    const [rest, notS, fixes] = await Promise.all([Promise.all(any.slice(1).map(w => this.seeFind(w))), not ? this.seeFind(not) : null, Promise.all(fixing)]);
+    const fixed = await Promise.all(fixes.map(x => x ? this.seeFind(x) : null)), best = new Map();
+    const take = (S, by) => (S ? S.found : []).forEach(m => { const o = best.get(m.id); if (!o || m.p > o.p) best.set(m.id, {...m, by}); });
+    take(first, any[0]); rest.forEach((S, k) => take(S, any[k + 1])); fixed.forEach((S, k) => take(S, fixes[k]));
+    const gone = new Set(notS ? notS.found.map(m => m.id) : []), out = [...best.values()].filter(m => !gone.has(m.id)).sort((a, b) => b.p - a.p);
+    const all = [first, ...rest, notS, ...fixed].filter(Boolean), see = all.reduce((a, S) => ({read:Math.max(a.read, S.see.read), of:S.see.of, whole:a.whole && S.see.whole}), {read:0, of:first.see.of, whole:true});
+    return {found:out, gone, see, read:{any, not, fix:any.map((w, k) => [w, fixes[k]]).filter(x => x[1]), gone:[...best.keys()].filter(id => gone.has(id)).length}};
+  }
+  // which strip frame a found clip's tile shows while its view is up: the one that matched
+  seeCover(c, at) { const m = at && at.get(c.id); if (!m || !c.frames) return this.coverIdx(c); const i = c._cam ? 0 : Math.max(0, Math.min(7, Math.round(m.t / (c.dur || 1) * 8 - 0.5))); return c.frames[i] ? i : this.coverIdx(c); }
   // words it has no measure for ("the dog", "kurtas", "the beach"): the clips are looked through for them (the Mac's
   // image match on their frames, when the host has it) and their names and tags searched. What it finds is a view;
   // nothing is ever marked on words it could not read. While the clips are still being looked through, it says so.
@@ -6883,9 +6921,12 @@ class Component extends DCLogic {
     Promise.resolve().then(() => this.tlFind({match:words})).catch(() => ({M:[], see:null})).then(X => {
       if (this._askF !== tok) return; this._askF = null; const seen = new Set(), by = this.byId || {}, see = X.see, far = see && !see.whole ? see.read + ' of ' + see.of : '';
       const ids = (X.M || []).map(m => m.id).filter(id => by[id] && !seen.has(id) && (seen.add(id), true)).sort((x, y) => by[x]._i - by[y]._i);
-      const why = [R.why || '', 'no measure for “' + words + '”, so ' + (see ? 'the clips were looked through' + (far ? ' (' + far + ' so far)' : '') + ' and their names searched' : 'the moments and names were searched')].filter(Boolean).join(' · ');
+      const rd = X.read, q2 = x => '“' + x + '”', how = rd ? [...rd.fix.map(f => 'read ' + q2(f[0]) + ' as ' + q2(f[1])), rd.any.length > 1 ? rd.any.map(q2).join(' or ') : '', rd.not ? 'without ' + q2(rd.not) + (rd.gone ? ': ' + this.plural(rd.gone, 'clip') + ' taken out' : '') : ''].filter(Boolean) : [];
+      const why = [R.why || '', ...how, 'no measure for “' + words + '”, so ' + (see ? 'the clips were looked through' + (far ? ' (' + far + ' so far)' : '') + ' and their names searched' : 'the moments and names were searched')].filter(Boolean).join(' · ');
+      this._seeAt = null; const at = new Map((X.at || []).map(m => [m.id, m]));
       if (!ids.length) return this.askEnd(q, {note:far ? 'still looking through the clips · ' + far + ' read · ask again in a moment' : 'nothing found for “' + words + '” · the grid as it was', why});
       this.askShow(q, {bands:[{name:words, ids}], note:this.plural(ids.length, 'clip') + (far ? ' · ' + far + ' clips read so far' : ''), why});
+      if (at.size) { const top = this.tvTop && this.tvTop(); if (top && top.how === 'mark') { this._seeAt = {top, at}; this.setState({}); } }
     });
   }
   // what was done, while it still stands: its undo step on top, its view on the grid, its selection the page's; else until a mark changes
