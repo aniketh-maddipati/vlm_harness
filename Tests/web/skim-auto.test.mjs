@@ -1,4 +1,5 @@
-// Skim's Auto: the measures each clip keeps for it (the percentiles Stills' Auto reads), read out of the page itself.
+// Skim's Auto: the measures each clip keeps for it (the percentiles Stills' Auto reads), and A (Stills' recipe per clip),
+// read out of the page itself.
 //
 //   node --test Tests/web/skim-auto.test.mjs
 import test from 'node:test';
@@ -47,4 +48,58 @@ test('read as shot: through the profile, none of the clip\'s look', () => {
 
 test('saved covers without the measures are measured again', () => {
   assert.match(extractMethod(src, 'coverVer', 'coverVer() {'), /'v2-'/);
+});
+
+// A: the recipe and the key, on a stand-in for the page (the look block's own helpers, the page's methods)
+const look = src.slice(src.indexOf('// LOOK-BEGIN'), src.indexOf('// LOOK-END'));
+const meth = (n, h) => extractMethod(src, n, h);
+const K = new Function('return class Component {\n' + look + '\n' + src.match(/static AUTO_Q = \[[^;]*\];/)[0] + '\n' + src.match(/static AUTO_FIT = \{[^;]*\};/)[0]
+  + '\n' + ['static ' + stat('autoClip', 'static autoClip(px) {'), 'static ' + stat('autoLook', 'static autoLook(st) {'), 'static ' + stat('evSay', 'static evSay(x) {'),
+    meth('autoGo'), meth('autoStats', 'autoStats(c) {'), meth('lkBegin', 'lkBegin(ids) {'), meth('lkEnd', 'lkEnd(say) {'), meth('evIds'), meth('plural', 'plural(n, w) {')].join('\n') + '\n}')();
+const coreLook = new Function(core.slice(core.indexOf('const AUTO_FIT='), core.indexOf('// Per-shoot carry')) + '\nreturn autoLook;')();
+
+test('the recipe is Stills\' (lumina-core\'s AUTO_FIT and autoLook), number for number', () => {
+  let seed = 7; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let n = 0; n < 2000; n++) {
+    const v = Array.from({length:7}, r).sort((a, b) => a - b), st = {p05:v[0], p10:v[1], p25:v[2], med:v[3], p75:v[4], p95:v[5], p99:v[6]};
+    assert.deepEqual(K.autoLook(st), coreLook(st));
+  }
+  assert.equal(K.autoLook(null), null); assert.equal(K.autoLook({n:0}), null, 'no measures, no Auto (not Stills\' fallback)');
+});
+
+const stand = () => {
+  const au = v => ({au:{p05:v / 8, p10:v / 5, p25:v / 2, med:v * 0.8, p75:v, p95:Math.min(1, v * 1.3), p99:Math.min(1, v * 1.5)}});
+  const clips = [{id:'a', name:'C0001.MP4', _px:{0:au(0.3), 1:au(0.34)}}, {id:'b', name:'IMG_1.MOV', _px:{0:au(0.7)}}, {id:'c', name:'C0002.MP4', _px:{}},
+    {id:'d', name:'C0003.MP4', log:true, _px:{0:au(0.2)}}];
+  const k = new K(); let m = {b:{temp:20, ev:1}}; const steps = [], said = [];
+  Object.assign(k, {state:{sel:[], lv:2, cur:'a'}, d:{clips}, byId:Object.fromEntries(clips.map(c => [c.id, c])), looks:() => m, looksPut:x => { m = x; },
+    prof:c => c.log ? {g:'S-Log3'} : {g:'none'}, flash:t => said.push(t), pushStep:s => steps.push(s), evMoved() {}, targets:() => ['a', 'b', 'c', 'd']});
+  return {k, m:() => m, steps, said};
+};
+
+test('A on the Viewer\'s clip: the recipe over its look, one step; A again puts it back', () => {
+  const {k, m, steps, said} = stand();
+  k.autoGo(); const want = K.autoLook(k.autoStats(k.byId.a));
+  assert.deepEqual(m().a, want); assert.equal(steps.length, 1); assert.deepEqual(steps[0].prev, {a:null});
+  assert.match(said[0], /^Auto · EV \+0\.70 · highlights -\d+ · shadows \+\d+ · white balance as shot · A again undoes$/);
+  k.autoGo(); assert.equal(m().a, undefined, 'A again: as it was'); assert.equal(steps.length, 2); assert.equal(said[1], 'Auto undone');
+  k.autoGo(); assert.deepEqual(m().a, want, 'and A once more applies it');
+});
+
+test('A over a look keeps what Auto has no slider for (white balance as shot); a move after Auto makes A apply again', () => {
+  const {k, m} = stand(); k.state.cur = 'b';
+  k.autoGo(); assert.equal(m().b.temp, 20, 'white balance untouched'); assert.equal(m().b.ev, K.autoLook(k.autoStats(k.byId.b)).ev);
+  m().b = {...m().b, con:30}; k.autoGo(); assert.equal(m().b.con, 6, 'not an undo: the look moved since, so Auto again');
+});
+
+test('A on many: unread and log clips left alone and said so', () => {
+  const {k, m, said, steps} = stand(); k.state.lv = 0;
+  k.autoGo(); assert.deepEqual(Object.keys(m()).sort(), ['a', 'b']); assert.deepEqual(steps[0].ids, ['a', 'b']);
+  assert.match(said[0], /^Auto · 2 clips · white balance as shot · left alone: 1 log, 1 not read yet · A again undoes$/);
+  const o = stand(); o.k.state.cur = 'd'; o.k.autoGo(); assert.equal(o.steps.length, 0); assert.match(o.said[0], /Rec\.709 and phone clips/);
+  o.k.state.cur = 'c'; o.k.autoGo(); assert.match(o.said[1], /once the clip is read/);
+});
+
+test('A is the key: plain A, not with ⌥ ⇧ ⌘ or in a text field', () => {
+  assert.match(src, /if \(e\.code === 'KeyA' && !e\.altKey && !meta && !e\.shiftKey && !\(t && \(t\.tagName === 'INPUT' \|\| t\.tagName === 'TEXTAREA'\)\)\) \{ e\.preventDefault\(\); if \(!e\.repeat\) this\.autoGo\(\); return; \}/);
 });

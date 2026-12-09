@@ -7194,6 +7194,8 @@ class Component extends DCLogic {
     // ⌥C / ⌥K (GROUPING.md 4 and 2): the accidental ones cut, the best take of each group kept; one undo step each
     if (e.code === 'KeyC' && e.altKey && !meta && !e.shiftKey && !(t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA'))) { e.preventDefault(); if (!e.repeat) this.cutAccidental(); return; }
     if (e.code === 'KeyK' && e.altKey && !meta && !e.shiftKey && !(t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA'))) { e.preventDefault(); if (!e.repeat) this.keepBestTakes(); return; }
+    // A: Auto (Stills' recipe per clip, white balance as shot); A again puts the looks back
+    if (e.code === 'KeyA' && !e.altKey && !meta && !e.shiftKey && !(t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA'))) { e.preventDefault(); if (!e.repeat) this.autoGo(); return; }
     // E (held exposure) and the Color hub's 1–5 are gone (2026-12-04): Exposure is a slider on the grade panel, as every other.
     if (this.dockKey(e)) return;
     if (this.mk[kl] && !e.altKey) { e.preventDefault(); if (e.repeat) return; this.heldAt = e.timeStamp; this.heldTapped = false; return this.setState({held:this.mk[kl]}); }
@@ -11932,6 +11934,35 @@ void main() {
     Component.AUTO_Q.forEach(([k]) => { const v = A.map(a => a[k]).sort((a, b) => a - b), m = v.length >> 1; o[k] = v.length % 2 ? v[m] : Math.round((v[m - 1] + v[m]) / 2 * 10000) / 10000; }); return o;
   }
   autoStats(c) { return Component.autoClip(Object.values((c && c._px) || {})); }
+  // Skim's Auto (A, step 2 of 3): Stills' recipe on the clip's measures, white balance as shot. AUTO_FIT and autoLook are
+  // lumina-core's, copied (Tests/web/skim-auto.test.mjs holds them equal). Measured 2026-12-08 on 120 clips (60 Sony Rec.709,
+  // 60 iPhone HLG, frames as the Mac gives them): no overshoot. After Auto the median clip's p75 is 0.52 (Sony) and 0.58 (phone),
+  // under the owner's finished photos' 0.67; Exposure lands from −0.2 to +0.8 stops (10th to 90th percentile).
+  static AUTO_FIT = {ev:[1.4275, -2.2188, 'p75', -1.25, 1.25], hl:[-27.8764, -48.1315, 'p95', -90, -35], sh:[56.07, -28.9935, 'p10', 25, 75], bl:[-17.701, -41.7373, 'p05', -50, -10], wh:13, con:6, vib:15};
+  static autoLook(st) {
+    if (!st || st.p75 == null) return null; const F = Component.AUTO_FIT, at = k => Math.max(F[k][3], Math.min(F[k][4], F[k][0] + F[k][1] * st[F[k][2]]));
+    return {ev:+(Math.round(at('ev') / 0.05) * 0.05).toFixed(2), hl:Math.round(at('hl')), sh:Math.round(at('sh')), wh:F.wh, bl:Math.round(at('bl')), con:F.con, vib:F.vib};
+  }
+  // A: Auto on the clips E moved (the selection, else the Viewer's clip, else what K M C would mark), over the look each has,
+  // one look step. A again, while those looks are as Auto left them, puts them back (⌘Z does too). Log clips (S-Log3, S-Log2)
+  // are left alone for now; a clip not read yet is skipped.
+  autoGo() {
+    const st = this.state; if (st.evHeld || this.lkPrev || !this.d || !this.d.clips.length) return; const ids = this.evIds().filter(id => this.byId && this.byId[id]); if (!ids.length) return;
+    const m0 = this.looks(), B = this.autoLast, J = x => JSON.stringify(x || null);
+    if (B && B.key === ids.join() && B.on.every(id => J(m0[id]) === J(B.next[id]))) {
+      this.autoLast = null; this.lkBegin(B.on); const m = {...m0}; B.on.forEach(id => { if (B.prev[id]) m[id] = B.prev[id]; else delete m[id]; });
+      this.looksPut(m); this.lkEnd('Auto undone'); return this.flash('Auto undone');
+    }
+    const set = {}; let log = 0, unread = 0;
+    ids.forEach(id => { const c = this.byId[id], p = this.prof(c); if (p && /^S-Log/.test(p.g)) return void log++; const a = Component.autoLook(this.autoStats(c)); if (!a) return void unread++; set[id] = a; });
+    const on = Object.keys(set); if (!on.length) return this.flash(log ? 'Auto is for Rec.709 and phone clips for now' : 'Auto runs once the clip is read');
+    this.lkBegin(on); const prev = this.lkPrev.prev, m = {...m0};
+    on.forEach(id => { const L = {...(m[id] || {})}; Object.entries(set[id]).forEach(([k, v]) => { const w = Component.lkClean(k, v); if (w) L[k] = w; else delete L[k]; }); if (Component.lkFlat(L)) delete m[id]; else m[id] = L; });
+    this.looksPut(m); this.lkEnd('Auto on ' + (on.length === 1 ? this.byId[on[0]].name : this.plural(on.length, 'clip')));
+    const now = this.looks(); this.autoLast = {key:ids.join(), on, prev, next:Object.fromEntries(on.map(id => [id, now[id] ? {...now[id]} : null]))};
+    const a = on.length === 1 ? set[on[0]] : null, skip = [log ? log + ' log' : '', unread ? unread + ' not read yet' : ''].filter(Boolean).join(', ');
+    this.flash('Auto' + (a ? ' · ' + Component.evSay(a.ev) + ' · highlights ' + a.hl + ' · shadows +' + a.sh : ' · ' + this.plural(on.length, 'clip')) + ' · white balance as shot' + (skip ? ' · left alone: ' + skip : '') + ' · A again undoes', 3000);
+  }
   factsOf(px) {
         const avg = k => px.reduce((s, p) => s + p[k], 0) / px.length, mean = avg('mean');
         const sharpF = px.map(p => Math.round(Math.min(1, p.lap / 0.05) * 100) / 100);
