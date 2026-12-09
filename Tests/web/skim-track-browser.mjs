@@ -9,7 +9,8 @@
 //      the outline is drawn; the facts say where the shape is and which tracker followed it (the poll's engine).
 //   3. Save matte names the track and sends no outlines.
 //   4. The strip under the scrub bar shows the shaky stretch; } goes to it; with the shape chosen there, Fix this
-//      stretch follows it again on the Mac from that frame through the stretch, and the strip is sure after.
+//      stretch follows it again on the Mac from that frame both ways until it agrees with the track (`agree`), only the
+//      frames the Mac's `span` names are put in, and the strip is sure after.
 //   5. Remove from the clip sends the track, the clip's path and its length; a refusal is said in the line, a patch
 //      is kept for the .fcpxml.
 //   6. Let go ends the track.
@@ -47,8 +48,10 @@ await ctx.addInitScript(shapes => {
     track:(id, path, start, t, fix) => { window.__track.push({id, path, start, t, fix}); return later(true); },
     trackPoll:(id, from) => {
       const fx = window.__track.find(x => x.id === id && x.fix); window.__poll.push({id, from});
-      if (fx) { const fr = frames.filter(f => f.t >= fx.fix.from - 1e-6 && f.t <= fx.fix.to + 1e-6).map(f => ({...f, sure:'sure'})), page = fr.slice(from, from + 16);
-        return later({state:from + page.length >= fr.length ? 'done' : 'run', done:(from + page.length) / fr.length, n:fr.length, from, frames:page}); } window.__poll.push({id, from}); polls++; const n = Math.min(48, polls * 20), page = frames.slice(from, Math.min(n, from + 16));
+      // a fix that goes until it agrees: the Mac says it took the place of 1.5 s … 2 s only; the frames it sends outside
+      // that are lost, so a page that merged them would show it
+      if (fx) { const fr = frames.filter(f => f.t >= fx.fix.from - 1e-6 && f.t <= fx.fix.to + 1e-6).map(f => ({...f, sure:f.t >= 1.5 ? 'sure' : 'lost'})), page = fr.slice(from, from + 16), end = from + page.length >= fr.length;
+        return later({state:end ? 'done' : 'run', done:(from + page.length) / fr.length, n:fr.length, from, frames:page, span:end ? [1.5, 2] : undefined}); } window.__poll.push({id, from}); polls++; const n = Math.min(48, polls * 20), page = frames.slice(from, Math.min(n, from + 16));
       return later({state:n >= 48 && from + page.length >= 48 ? 'done' : 'run', done:n / 48, n, from, frames:page,
         strip:n >= 48 ? [{t0:0, t1:41 / 24, sure:'sure'}, {t0:42 / 24, t1:47 / 24, sure:'shaky'}] : undefined,
         note:n >= 48 ? 'can’t outline · the outline model isn’t ready on this Mac · 6 of 48 frames followed without it' : undefined,
@@ -109,9 +112,9 @@ await p.screenshot({path:path.join(T, 'strip.png')});
 await p.click('[data-lumina="follow-fix"]');
 for (let k = 0; k < 40 && !(await p.evaluate(() => [...document.querySelectorAll('[data-lumina="follow-strip"] [data-sure]')].every(e => e.getAttribute('data-sure') === 'sure'))); k++) await p.waitForTimeout(200);
 const Fx = (await p.evaluate(() => window.__track)).filter(x => x.fix);
-ok(Fx.length === 1 && Fx[0].fix.patch === Tr[0].id && Math.abs(Fx[0].fix.from - 41 / 24) < 1e-3 && Fx[0].fix.to === 2 && Fx[0].t >= Fx[0].fix.from, 'the fix: the track, from the last sure frame to the end: ' + JSON.stringify(Fx));
+ok(Fx.length === 1 && Fx[0].fix.patch === Tr[0].id && Fx[0].fix.from === 0 && Fx[0].fix.to === 2 && Fx[0].fix.agree === true && Fx[0].t > 1.5, 'the fix: the whole clip, until it agrees with the track: ' + JSON.stringify(Fx));
 const strip2 = await p.evaluate(() => [...document.querySelectorAll('[data-lumina="follow-strip"] [data-sure]')].map(e => e.getAttribute('data-sure')));
-ok(strip2.join() === 'sure', 'after the fix the strip is sure: ' + strip2.join());
+ok(strip2.join() === 'sure', 'after the fix the strip is sure, the frames outside the Mac\'s span left as they were: ' + strip2.join());
 ok(/in 100% of the clip/.test(await say()) && !/worth a look/.test(await say()), 'the line: ' + JSON.stringify(await say()));
 ok((await p.evaluate(() => window.__end)).length === 1, 'the fix is ended on the Mac once in');
 await p.click('[data-lumina="follow-remove"]');

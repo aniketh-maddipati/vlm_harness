@@ -1548,13 +1548,15 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             if (body["end"] as? Bool) == true { SkimTracker.shared.end(id); return (true, nil) }
             guard let root = lastOpened, let rel = body["path"] as? String, rel.utf8.count <= 4096, let url = SkimTrash.resolve(root: root, rel: rel),
                   let start = SkimFollow.start(kind: body["kind"], box: body["box"]), let t0 = SkimFollow.time(body["t"]) else { return (false, nil) }
-            // A fix: the stretch `from … to` of the track `patch` followed again from the shape chosen at `t`.
+            // A fix: the stretch `from … to` of the track `patch` followed again from the shape chosen at `t`; with `agree`,
+            // each way only until it agrees with the track, and the poll's `span` says which frames it took the place of.
             var fix: (into: String, from: Double, to: Double)?
             if body["patch"] != nil {
                 guard let into = SkimFollow.trackID(body["patch"]), let a = SkimFollow.time(body["from"]), let b = SkimFollow.time(body["to"]), a <= t0, t0 <= b else { return (false, nil) }
                 fix = (into, a, b)
             }
-            SkimTracker.shared.start(id: id, url: url, kind: start.kind, box: start.box, t0: t0, fix: fix, prompted: (body["prompted"] as? Bool) == true)
+            SkimTracker.shared.start(id: id, url: url, kind: start.kind, box: start.box, t0: t0, fix: fix, agree: fix != nil && (body["agree"] as? Bool) == true,
+                                       prompted: (body["prompted"] as? Bool) == true)
             return (true, nil)
         case "skimSignals":
             // Signals: a clip in the opened folder read once at 256 px and as mono sound (SkimSignals), into its signal
@@ -2138,7 +2140,7 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             return
         }
         // No folder chosen: AirDrop's own landing site, no panel (an empty bookmark stands for it).
-        let downloads = Self.airdropDownloads
+        let downloads = airdropLanding
         if skimAirdropStore.read().map({ $0.bookmark.isEmpty }) ?? true, skimAirdropStart(downloads) {
             skimAirdropStore.write(.init(bookmark: Data(), path: downloads.path, on: true))
             return
@@ -2159,7 +2161,7 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     }
 
     private func skimAirdropResolve(_ saved: SkimAirdropStore.Saved) -> URL? {
-        if saved.bookmark.isEmpty { return Self.airdropDownloads }      // AirDrop's own landing site, no scope to open
+        if saved.bookmark.isEmpty { return airdropLanding }      // AirDrop's own landing site, no scope to open
         var stale = false
         guard let url = try? URL(resolvingBookmarkData: saved.bookmark, options: [.withSecurityScope], relativeTo: nil, bookmarkDataIsStale: &stale) else { return nil }
         if url.startAccessingSecurityScopedResource() { skimAirdropScoped = url }
@@ -2237,8 +2239,8 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
         }
         // No folder chosen (an empty bookmark stands for this): AirDrop's own landing site, the real ~/Downloads, read
         // through com.apple.security.files.downloads.read-only. No panel, no bookmark.
-        if saved.map({ $0.bookmark.isEmpty }) ?? true, phoneAirdropStart(Self.airdropDownloads) {
-            phoneAirdropStore.write(.init(bookmark: Data(), path: Self.airdropDownloads.path, on: true))
+        if saved.map({ $0.bookmark.isEmpty }) ?? true, phoneAirdropStart(airdropLanding) {
+            phoneAirdropStore.write(.init(bookmark: Data(), path: airdropLanding.path, on: true))
             return nil
         }
         guard ask else {
@@ -2262,11 +2264,14 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     /// AirDrop's landing site: the real ~/Downloads (not the container's), readable under the sandbox through
     /// com.apple.security.files.downloads.read-only. Only read: nothing in it is moved, renamed or written.
     static var airdropDownloads: URL { SkimDrive.realHome().appendingPathComponent("Downloads", isDirectory: true) }
+    /// The landing site this bridge watches: `airdropDownloads`; the tests swap in a folder of their own, so they
+    /// never watch the real Downloads.
+    var airdropLanding: URL = SetsBridge.airdropDownloads
 
     /// "change…" on the Phone photos page: the folder panel (after the user's click), opened at the folder watched
     /// now; the folder picked is kept as a security-scoped bookmark and watched from then on. Cancel changes nothing.
     private func phoneAirdropChange() async -> String? {
-        let now = phoneAirdropFolder ?? Self.airdropDownloads
+        let now = phoneAirdropFolder ?? airdropLanding
         guard let picked = await chooser.chooseDestination(label: "phone-airdrop", suggested: now, refusal: nil) else { return nil }
         guard let bookmark = access.makeBookmark(picked) else { return "Lumina can’t keep access to that folder." }
         let hold = access.hold(picked, scoped: false)
@@ -2939,7 +2944,7 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
         let ingest = self.ingest
         // AirDrop's landing site is read only (files.downloads.read-only) unless the user chose a folder through
         // "change…": a sidecar refused there says so, with the way out ("read-only Downloads": pick a folder with change…).
-        let readOnlyDownloads: String? = (phoneAirdropStore.read()?.bookmark.isEmpty ?? true) ? Self.airdropDownloads.standardizedFileURL.path : nil
+        let readOnlyDownloads: String? = (phoneAirdropStore.read()?.bookmark.isEmpty ?? true) ? airdropLanding.standardizedFileURL.path : nil
         let (n, bak, errors, wrote) = await Task.detached(priority: .userInitiated) { [away] () -> (Int, Int, [[String: String]], [String]) in
             var n = 0, bak = 0, errors: [[String: String]] = [], wrote: [String] = []
             let inDownloads: (String) -> Bool = { rel in

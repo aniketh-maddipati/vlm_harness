@@ -406,11 +406,50 @@ Evidence: `~/LuminaEvidence/outline-acc/edgetam-swift/` (`runs/`, `export.json`,
   its own box + the click 0.798, a drawn box + a click 0.842. So "start from the pick's box + click" is worth +0.004
   on the frame for a click pick; the +0.048 needs a box drawn by hand, a gesture the app does not have. From Vision's
   one-click mask the lab's EdgeTAM follows at 0.754, which is nearer the app's real number than 0.770.
-- **Not built, not measured:** a correction click on a later frame; several things at once (one bank each; the
-  encoder's 13 ms is shared); the Neural Engine (79 ms a frame, a third of the memory); the sure / shaky / lost words
-  from the decoder's own figures are not calibrated (sure 93 % of frames at IoU 0.81, shaky 0.42, lost 0.47);
-  `skimFollow` (frames sent by the page) is untouched; a follow in the running app's window; a specked thing
-  (`lab-coat_1`, about 1 % of the frame) is lost by every method.
+- **Sure, shaky, lost: calibrated** (2026-12-08, `SkimFollow.tamSureness`, EdgeTAM frames only; Vision's tracker
+  keeps its rule). A frame EdgeTAM followed is sure only when the decoder's fit is ≥ 0.9, the area is within 2× of the
+  start frame's and within 1.2× of the last frame's, and it was not just found again. Fitted by `calibrate.py` on
+  DAVIS (the most frames sure with IoU when sure ≥ 0.85 and ≤ 5 % of them under 0.5), held out on VOST (objects
+  that change shape: cut, peel, knead; the first 60 of 101 by name, 6,365 labelled frames):
+
+  | | sure | IoU when sure | sure frames under IoU 0.5 | IoU when not sure |
+  |---|---|---|---|---|
+  | DAVIS, the rule before | 93 % | 0.818 | 10.5 % | 0.459 |
+  | DAVIS, fitted (the app's own states, re-run) | 49 % | 0.879 | 4.9 % | 0.708 |
+  | VOST, the rule before | 59 % | 0.475 | 41.6 % | 0.279 |
+  | VOST, fitted (never seen by the fit) | 16 % | 0.679 | 17.6 % | 0.341 |
+
+  On frames it never saw, a sure frame is wrong less than half as often, and the gap between sure and not sure grows
+  0.20 → 0.34. It misses the 5 % aim on VOST, and the strip shows more amber. Looser fits (≤ 6 to 8 % bad on DAVIS)
+  were worse held out (23 to 34 % bad on VOST). Evidence `~/LuminaEvidence/outline-acc/correction/calibrate-*.json`.
+- **The correction click** (2026-12-08). Fix this stretch (a shaky or lost frame, the shape chosen there again)
+  follows it on the Mac both ways from that frame and now goes **until it agrees with the track** (outline IoU ≥ 0.8
+  at the proxy size, `SkimFollow.agrees`) **or is no longer sure of a frame** (`fixEnds`), and replaces only the
+  frames before that; the poll's `span` tells the page which (`skimTrack` with `agree`). Before, it replaced the
+  stretch between the strip's sure frames, and the frames around a bad stretch are often wrongly sure, so a fix took 1
+  to 5 frames. Measured in the lab (`MASKLAB_SKIM_FIX=N:x,y`, `MASKLAB_SKIM_FIX_AGREE=1` runs the app's own Fix): the
+  track run first, then a click on the label's deepest point at its worst non-sure frame with the label ≥ 0.5 % of the
+  frame and J < 0.7 there (DAVIS 11 things, VOST 28 of the 60), J&F over the whole clip:
+
+  | | DAVIS (11) | VOST (28, held out) |
+  |---|---|---|
+  | no fix | 0.664 | 0.524 |
+  | the stretch between the sure frames (before) | 0.670 | 0.546 |
+  | until it agrees | 0.712 | **0.474** |
+  | every frame | 0.680 | 0.423 |
+  | **until it agrees or is unsure (the app, re-run through its code)** | **0.700** | **0.552** |
+
+  Until it agrees alone won on DAVIS and lost on VOST: one click on a thing that changes shape often outlines it
+  poorly (J ≈ 0.4 on the clicked frame), the fix never agrees and runs through the whole clip (peel onion 0.66 →
+  0.06). Stopping where the fix is unsure keeps DAVIS's gain and is no worse than before on VOST. Comparing the outlines
+  on a 160 px plane or after a box test missed agreements on small or speckled shapes (DAVIS pigs: IoU 0.81, boxes
+  apart), so the fix ran too far; it compares at the proxy size. The track is the same run to run (IoU 1.000 on 20
+  things). Tests: `SkimFollowTests` (`agrees`, `nearest`, `fixEnds`, `tamSureness`), `skim-track-browser` (the page
+  sends `agree` and merges only the Mac's `span`). Evidence `~/LuminaEvidence/outline-acc/correction/`.
+- **Not built, not measured:** several things at once (one bank each; the encoder's 13 ms is shared); the Neural
+  Engine (79 ms a frame, a third of the memory); a correction of more than one click; `skimFollow` (frames sent by the
+  page) is untouched; a follow in the running app's window; a specked thing (`lab-coat_1`, about 1 % of the frame)
+  is lost by every method.
 
 ## Order
 

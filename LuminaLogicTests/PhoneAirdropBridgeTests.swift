@@ -47,7 +47,13 @@ final class PhoneAirdropBridgeTests: XCTestCase {
                                            bookmark: { Data($0.path.utf8) },
                                            exists: { u in var d: ObjCBool = false; return FileManager.default.fileExists(atPath: u.path, isDirectory: &d) && d.boolValue }))
     }
-    private func bridge(_ chooser: Chooser) -> SetsBridge { SetsBridge(chooser: chooser, supportDir: support, access: access()) }
+    /// A bridge whose landing site (the real ~/Downloads in the app) is a folder that does not exist, so turning the
+    /// watch on goes to the panel and nothing here reads the real Downloads.
+    private func bridge(_ chooser: Chooser) -> SetsBridge {
+        let b = SetsBridge(chooser: chooser, supportDir: support, access: access())
+        b.airdropLanding = root.appendingPathComponent("no-landing", isDirectory: true)
+        return b
+    }
     private func call(_ b: SetsBridge, _ body: [String: Any]) async -> [String: Any] {
         let (r, e) = await b.userContentController(WKUserContentController(), didReceive: Message(body))
         XCTAssertNil(e, "\(body["op"] ?? "")")
@@ -136,6 +142,27 @@ final class PhoneAirdropBridgeTests: XCTestCase {
         XCTAssertEqual(store.read()?.on, false)
         let late = await call(b, ["op": "phoneAirdropOpen", "names": ["IMG_2.DNG"]])
         XCTAssertNotNil(late["why"] as? String)
+    }
+
+    /// No folder chosen: the watch starts on AirDrop's landing site with no panel and no bookmark, and an arrival there
+    /// is reported.
+    func testTheLandingSiteIsWatchedWithNoPanel() async throws {
+        let chooser = Chooser()
+        let b = bridge(chooser)
+        b.airdropLanding = downloads
+        let st = await call(b, ["op": "phoneAirdrop", "on": true])
+        XCTAssertEqual(st["on"] as? Bool, true)
+        XCTAssertEqual(st["folder"] as? String, "Downloads")
+        XCTAssertEqual(st["chosen"] as? Bool, false)
+        XCTAssertEqual(chooser.destinationAsks, 0, "no panel")
+        let store = SkimAirdropStore(file: support.appendingPathComponent("pick/airdrop.json"))
+        XCTAssertEqual(store.read()?.bookmark.isEmpty, true)
+        XCTAssertEqual(store.read()?.path, downloads.path)
+        try await Task.sleep(nanoseconds: 300_000_000)
+        try Data("first".utf8).write(to: downloads.appendingPathComponent("IMG_1.DNG"))
+        let one = try await waitFor("IMG_1.DNG", b)
+        XCTAssertEqual(one, ["IMG_1.DNG"])
+        _ = await call(b, ["op": "phoneAirdrop", "on": false])
     }
 
     /// An arrival not opened before a quit is offered again at the next launch; one opened, or changed since, is not.

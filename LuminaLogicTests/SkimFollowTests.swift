@@ -196,6 +196,23 @@ final class SkimFollowTests: XCTestCase {
         XCTAssertEqual(F.sureness(tracker: nil, found: true, area: 0.1, last: nil, refound: true), .shaky, "found again")
         XCTAssertEqual(F.sureness(tracker: 0.8, found: false, area: nil, last: 0.1, refound: false), .shaky, "only the tracker holds it")
         XCTAssertEqual(F.sureness(tracker: 0.1, found: false, area: nil, last: 0.1, refound: false), .lost)
+    }
+
+    func testAnEdgeTAMFrameIsSureOnTheFittedRule() {
+        typealias F = SkimFollow
+        func s(_ fit: Double?, _ area: Double? = 0.1, last: Double? = 0.1, start: Double? = 0.1, found: Bool = true, refound: Bool = false) -> F.Sure {
+            F.tamSureness(fit: fit, found: found, area: found ? area : nil, last: last, start: start, refound: refound)
+        }
+        XCTAssertEqual(s(0.95), .sure)
+        XCTAssertEqual(s(0.85), .shaky, "a fit under 0.9 (Vision's tracker would call 0.85 sure)")
+        XCTAssertEqual(s(0.95, 0.125), .shaky, "the area up a quarter from the last frame")
+        XCTAssertEqual(s(0.95, 0.115), .sure)
+        XCTAssertEqual(s(0.95, 0.25, last: 0.24, start: 0.1), .shaky, "two and a half times the start frame's area, a little at a time")
+        XCTAssertEqual(s(0.95, 0.19, last: 0.18, start: 0.1), .sure)
+        XCTAssertEqual(s(0.95, last: nil, start: nil), .sure, "no last or start area: not held against it")
+        XCTAssertEqual(s(0.95, refound: true), .shaky, "found again")
+        XCTAssertEqual(s(0.5, found: false), .shaky, "only the model's figure holds it")
+        XCTAssertEqual(s(0.1, found: false), .lost)
         XCTAssertEqual(F.sureness(tracker: nil, found: false, area: nil, last: nil, refound: false), .lost)
     }
 
@@ -240,15 +257,27 @@ final class SkimFollowTests: XCTestCase {
         XCTAssertNil(SkimFollow.time(-1)); XCTAssertNil(SkimFollow.time(Double.nan)); XCTAssertNil(SkimFollow.time("2"))
     }
 
-    func testAFixReTracksTheStretchBetweenTheSureOnes() {
-        let strip: [SkimFollow.Run] = [.init(t0: 0, t1: 1, sure: .sure), .init(t0: 1.04, t1: 2, sure: .shaky), .init(t0: 2.04, t1: 2.5, sure: .lost),
-                                       .init(t0: 2.54, t1: 4, sure: .sure), .init(t0: 4.04, t1: 5, sure: .shaky)]
-        let a = SkimFollow.fixSpan(at: 1.5, strip: strip, length: 5)
-        XCTAssertEqual(a.from, 1); XCTAssertEqual(a.to, 2.54)
-        let b = SkimFollow.fixSpan(at: 4.5, strip: strip, length: 5)
-        XCTAssertEqual(b.from, 4); XCTAssertEqual(b.to, 5, "no sure stretch after: to the end")
-        let c = SkimFollow.fixSpan(at: 0.5, strip: [.init(t0: 0, t1: 5, sure: .lost)], length: 5)
-        XCTAssertEqual(c.from, 0); XCTAssertEqual(c.to, 5)
+    func testAFixGoesUntilItAgreesWithTheTrack() {
+        func f(_ t: Double, _ x: Double, w: Double = 0.2) -> SkimFollow.Tracked {
+            let b = LookMasks.Box(x: x, y: 0.3, w: w, h: 0.4)
+            let loop = [LookMasks.Point(x: b.x, y: b.y), .init(x: b.x + b.w, y: b.y), .init(x: b.x + b.w, y: b.y + b.h), .init(x: b.x, y: b.y + b.h)]
+            return .init(t: t, step: .init(box: b, held: true, shape: .init(id: "s", kind: .object, score: 1, box: b, area: b.w * b.h, outline: [loop])), sure: .sure)
+        }
+        XCTAssertTrue(SkimFollow.agrees(f(0, 0.3), f(0, 0.31), width: 720, height: 405), "the same shape a little moved")
+        XCTAssertFalse(SkimFollow.agrees(f(0, 0.3), f(0, 0.36), width: 720, height: 405), "moved by a third of its width: IoU 0.54")
+        XCTAssertFalse(SkimFollow.agrees(f(0, 0.3), f(0, 0.3, w: 0.3), width: 720, height: 405), "half again as wide: IoU 0.67")
+        XCTAssertTrue(SkimFollow.agrees(f(0, 0.3), f(0, 0.3), width: 405, height: 720), "upright clips too")
+        let lost = SkimFollow.Tracked(t: 0, step: .init(box: nil, held: false, shape: nil), sure: .lost)
+        XCTAssertFalse(SkimFollow.agrees(lost, lost, width: 64, height: 64), "nothing outlined on either: not an agreement")
+        XCTAssertTrue(SkimFollow.fixEnds(lost), "a fix ends where it is not sure")
+        var shaky = f(0, 0.3); shaky.sure = .shaky
+        XCTAssertTrue(SkimFollow.fixEnds(shaky))
+        XCTAssertFalse(SkimFollow.fixEnds(f(0, 0.3)))
+        let base = [0.0, 0.04, 0.08, 0.12].map { f($0, 0.3) }
+        XCTAssertEqual(SkimFollow.nearest(base, t: 0.05, within: 0.02)?.t, 0.04)
+        XCTAssertEqual(SkimFollow.nearest(base, t: 0.12, within: 0.02)?.t, 0.12)
+        XCTAssertNil(SkimFollow.nearest(base, t: 0.5, within: 0.02), "past the track's end")
+        XCTAssertNil(SkimFollow.nearest([], t: 0, within: 1))
     }
 
     func testAFixTakesThePlaceOfItsStretch() {

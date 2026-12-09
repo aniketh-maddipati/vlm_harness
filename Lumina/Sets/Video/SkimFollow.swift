@@ -289,6 +289,27 @@ nonisolated enum SkimFollow {
         return .sure
     }
 
+    /// How sure a frame EdgeTAM followed is, from the decoder's own fit (its predicted IoU) and the shape's area: sure
+    /// only when the fit is at least `tamSteady`, the area is within `tamStart` times the start frame's either way and
+    /// within `tamJump` of the last frame's, and it was not just found again. Fitted on DAVIS 2017 val (3,984 labelled
+    /// frames, `Tools/masklab/calibrate.py`, 2026-12-08): sure 93 % → 49 %, IoU when sure 0.818 → 0.878, sure frames
+    /// under IoU 0.5 10.5 % → 5.0 %; held out on VOST (60 objects, 6,365 frames, shapes that change): IoU when sure
+    /// 0.475 → 0.679, under 0.5 41.6 % → 17.6 %, sure 59 % → 16 % (OUTLINING.md). A frame with no shape is as `sureness`.
+    static let tamSteady = 0.9
+    static let tamJump = 1.2
+    static let tamStart = 2.0
+
+    static func tamSureness(fit: Double?, found: Bool, area: Double?, last: Double?, start: Double?, refound: Bool) -> Sure {
+        if !found { return (fit ?? 0) >= hold ? .shaky : .lost }
+        if refound { return .shaky }
+        if let fit, fit < tamSteady { return .shaky }
+        if let area, area > 0 {
+            if let last, last > 0, max(area / last, last / area) > tamJump { return .shaky }
+            if let start, start > 0, max(area / start, start / area) > tamStart { return .shaky }
+        }
+        return .sure
+    }
+
     /// One stretch of the strip: from the first followed frame's time to the last's, all equally sure.
     struct Run: Equatable, Sendable {
         var t0: Double, t1: Double, sure: Sure
@@ -304,19 +325,42 @@ nonisolated enum SkimFollow {
         return out
     }
 
-    /// The stretch a fix at `t` re-tracks (the user chose the shape again on that frame): from the end of the last sure
-    /// stretch before `t` to the start of the first sure one after it, within the clip (0 … `length`).
-    static func fixSpan(at t: Double, strip: [Run], length: Double) -> (from: Double, to: Double) {
-        let from = strip.filter { $0.sure == .sure && $0.t1 < t }.map(\.t1).max() ?? 0
-        let to = strip.filter { $0.sure == .sure && $0.t0 > t }.map(\.t0).min() ?? length
-        return (max(0, min(from, t)), max(t, min(to, length)))
-    }
-
     /// A track with a fixed stretch in place: the frames of `base` outside `from … to`, and those of `patch` inside it,
     /// in time order.
     static func merged(_ base: [Tracked], patch: [Tracked], from: Double, to: Double) -> [Tracked] {
         let inside = { (f: Tracked) in f.t >= from - 1e-6 && f.t <= to + 1e-6 }
         return (base.filter { !inside($0) } + patch.filter(inside)).sorted { $0.t < $1.t }
+    }
+
+    // MARK: A fix until it agrees
+
+    /// A fix (the shape chosen again on a later frame) is followed both ways from that frame until its outline agrees
+    /// with the track's own on a frame, or it is no longer sure of a frame, and only the frames before that are
+    /// replaced. Measured with a click on the worst non-sure frame (OUTLINING.md, the correction click), J&F against
+    /// the track as it was / the strip's stretch only (the rule before) / until it agrees alone / this: DAVIS 2017 val
+    /// (11 things) 0.664 / 0.670 / 0.712 / 0.707; VOST (28 objects that change shape, held out) 0.524 / 0.546 / 0.474 /
+    /// 0.549. Until it agrees alone ran a poorly outlined click through the whole clip (VOST peel onion 0.66 → 0.06).
+    static let fixAgree = 0.8
+    /// Whether two followed frames hold the same shape: both outlined and their outlines' IoU at least `fixAgree`, on a
+    /// plane of `width × height` (the track's proxy: on a coarser plane a small shape never reaches 0.8, measured on
+    /// DAVIS's pigs at 160 px, and the fix ran on to the clip's end).
+    static func agrees(_ a: Tracked, _ b: Tracked, width: Int, height: Int) -> Bool {
+        // no box test first: a small island in one outline widens its box while the masks still agree (DAVIS pigs: IoU
+        // 0.81, its boxes apart), and the masks are rastered as the matte and the mask lab raster them
+        guard let s = a.step.shape, let r = b.step.shape, !s.outline.isEmpty, !r.outline.isEmpty, width > 0, height > 0 else { return false }
+        let pa = LookMasks.raster(s.outline, width: width, height: height), pb = LookMasks.raster(r.outline, width: width, height: height)
+        return LookMasks.iou(pa, pb) >= fixAgree
+    }
+
+    /// Whether a fix's way ends at `f` because it is not sure of it (the track's own frame stays there).
+    static func fixEnds(_ f: Tracked) -> Bool { f.sure != .sure }
+
+    /// The frame of `frames` (in time order) nearest `t`, if one is within `within` seconds.
+    static func nearest(_ frames: [Tracked], t: Double, within: Double) -> Tracked? {
+        var lo = 0, hi = frames.count
+        while lo < hi { let m = (lo + hi) / 2; if frames[m].t < t { lo = m + 1 } else { hi = m } }
+        let c = [lo - 1, lo].filter { frames.indices.contains($0) }.min { abs(frames[$0].t - t) < abs(frames[$1].t - t) }
+        return c.flatMap { abs(frames[$0].t - t) <= within ? frames[$0] : nil }
     }
 
     /// The largest distance between the chosen shape's feature print and a shape's in a later frame for that shape to be
