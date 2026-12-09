@@ -66,10 +66,10 @@ const TIME = 'C0001 C0002 C0003 C0004 C0005 C0006';
   ok(!(await has(p, '[data-lumina="ask"]')), 'the line is away until asked for');
   { const B = await bar(p); ok(B.state === 'rest' && /^Find or change clips · .+ · longest · keep$/.test(B.t), 'it rests worded as Stills words its own: what it does, then asks this shoot can answer (' + B.t + ')');
     const R = await p.evaluate(() => { const r = s => { const e = document.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return {x:Math.round(b.left), y:Math.round(b.top), w:Math.round(b.width), h:Math.round(b.height), b:Math.round(b.bottom)}; }, e = document.querySelector('[data-lumina="ask-rest"]'); return {bar:r('[data-lumina="ask-bar"]'), dock:r('[data-lumina="dock"]'), top:r('[data-lumina="topbar"]'), fs:getComputedStyle(e).fontSize, in:!!document.querySelector('[data-lumina="topbar"] [data-lumina="ask-bar"]'), keys:(document.querySelector('[data-lumina="ask-rest-keys"]') || {}).textContent || '', vw:innerWidth}; });
-    ok(!R.in && R.bar && R.dock && R.bar.h === 88 && R.fs === '26px' && R.bar.b <= R.dock.y && R.bar.y > R.top.b && R.bar.x === 20 && R.bar.w === R.vw - 40 && R.keys === '/ or ⌘K', 'the bar is Stills’ bar: 88 px, 26 px type, the window’s width, at the bottom above the dock, not in the top bar (' + JSON.stringify(R) + ')');
+    ok(!R.in && R.bar && R.dock && R.bar.h === 56 && R.fs === '18px' && R.bar.b <= R.dock.y && R.bar.y > R.top.b && R.bar.x === 20 && R.bar.w === R.vw - 40 && R.keys === '/ or ⌘K', 'the bar at rest is slim (2026-12-08, "in the way"): 56 px, 18 px type, the window’s width, at the bottom above the dock, not in the top bar (' + JSON.stringify(R) + ')');
     await p.keyboard.press('/'); await p.waitForTimeout(300);
     const C = await p.evaluate(() => { const r = s => { const e = document.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return {x:Math.round(b.left), y:Math.round(b.top), w:Math.round(b.width), h:Math.round(b.height), b:Math.round(b.bottom)}; }; return {card:r('[data-lumina="ask"]'), dock:r('[data-lumina="dock"]'), fs:getComputedStyle(document.querySelector('[data-lumina="ask-q"]')).fontSize, rad:getComputedStyle(document.querySelector('[data-lumina="ask"]')).borderRadius}; });
-    ok(C.card && C.card.h === 88 && C.card.x === R.bar.x && C.card.w === R.bar.w && C.card.y === R.bar.y && C.fs === '26px' && C.rad === '44px', 'open, the line is the bar itself: where it was, its size and its shape (2026-12-08: no box in the bar) (' + JSON.stringify(C) + ')');
+    ok(C.card && C.card.h === 88 && C.card.x === R.bar.x && C.card.w === R.bar.w && C.card.b === R.bar.b && C.fs === '26px' && C.rad === '44px', 'open, the line is the bar itself, grown from its foot to 88 px and 26 px type while he types, no box in it (' + JSON.stringify(C) + ')');
     await p.keyboard.press('Escape'); await p.waitForTimeout(300);
     const y0 = await p.evaluate(() => document.querySelector('[data-lumina="dock"]').getBoundingClientRect().top);
     await p.click('[data-lumina="ask-hide"]'); await p.waitForTimeout(400);
@@ -207,7 +207,7 @@ const TIME = 'C0001 C0002 C0003 C0004 C0005 C0006';
   // 8: history, the pill
   await ask(p, 'show everything'); // leaving a view (reset() above) put the bar at rest, so the words are said again
   await p.keyboard.press('/'); await p.waitForTimeout(200);
-  ok(await p.evaluate(() => { const e = document.querySelector('[data-lumina="ask-q"]'); return e.value === '' && e.getAttribute('placeholder') === 'show everything' && e.getAttribute('data-said') === '1'; }), 'the open line is empty: his last words are its placeholder, in full colour');
+  ok(await p.evaluate(() => { const e = document.querySelector('[data-lumina="ask-q"]'); return e.value === '' && /^Find or change clips/.test(e.getAttribute('placeholder')) && e.getAttribute('data-said') === '0'; }), 'the open line is empty: none of his last words left in it (2026-12-08, "it doesnt delete on click")');
   await p.keyboard.press('ArrowUp'); await p.waitForTimeout(200);
   ok(await val(p) === 'show everything', '↑ on the empty line: the last ask (' + await val(p) + ')');
   await p.keyboard.press('ArrowUp'); await p.waitForTimeout(200);
