@@ -96,7 +96,7 @@
   // Open's tiles (ruled 2026-11-30): `lastL` is what the open shoot was listed as (a source added to it is read
   // as one listing with it); `stayOpen` keeps the step where it is while a tile's folder is read.
   // `cardIn`: the card is one of the open shoot's sources (lumina.cardInShoot, for Open's Card tile).
-  let lastL = null, stayOpen = false, joinSource = null, cardIn = false;
+  let lastL = null, stayOpen = false, joinSource = null, dropSeveral = null, cardIn = false;
   // AirDrop into Photos: the Mac names RAWs that arrived (set in patch, below; __lumina.phoneAirdrop calls it),
   // and the id of the shoot of arrivals, while it is the open one (lumina.airdropShoot).
   let phoneAirdropTell = null, phoneAirdropShoot = null, phoneAirdropSay = null;
@@ -1220,6 +1220,13 @@ ${GLOSS}`;
     // Opening a folder reads it natively. The steps and wording are the page's own onDir; only
     // where the bytes come from differs.
     const openFolder0 = logic.openFolder.bind(logic);
+    // Several folders dropped together: listed first, so photos or video is asked once for all of them, then read in turn.
+    dropSeveral = async n => {
+      const Ls = [], had = !!(lastL && logic.real && logic.real.length);
+      for (let i = 0; i < n; i++) await logic.openFolder(true, null, { drop: true, more: i > 0, joins: had || Ls.length > 0, hold: Ls });
+      if (!Ls.length || await pickSide(Ls, had) !== 'photos') return;
+      for (const L of Ls) { if (!L.add) await readNew(L, null, { drop: true, stay: true }); else if ((L.files || []).length) await joinSource(L); }
+    };
     // A source added to the open shoot (a folder, or AirDrop's arrivals): its listing and the shoot's are read as
     // one, and the step stays where it is.
     // ⌘Z takes the source back out: the shoot is read again as it was before the add (decisions come back from the
@@ -1245,6 +1252,21 @@ ${GLOSS}`;
       };
       logic.setState({ undo: [...(logic.state.undo || []).slice(-99), { label, fn }], redo: [] });
     };
+    // Import is one page for photos and video (`luminaSwitch.shared`, the Lumina app). The listing names every file and
+    // nothing has been read yet: photos alone open here; clips alone go to Video; with both, the page shows two doors
+    // (`luminaSides`) and the side not chosen waits, unread, until it is. `Ls`: the folders of one open or one drop.
+    // Answers 'photos', 'video', or null (esc: nothing opens).
+    const pickSide = async (Ls, add) => {
+      const sw = window.luminaSwitch, C = logic.constructor;
+      if (cfg.parity || !sw || !sw.shared || typeof C.clipCount !== 'function' || Ls.some(L => L.asked)) return 'photos';
+      const photos = Ls.reduce((n, L) => n + (L.files || []).length, 0), clips = Ls.reduce((n, L) => n + C.clipCount(L.files || [], L.others || []), 0);
+      if (!clips) return 'photos';
+      const names = Ls.map(L => L.source || L.name), to = photos ? await window.luminaSides({ name: names.length > 1 ? names.length + ' folders' : names[0], photos, clips, add: !!add }) : 'video';
+      if (!to) { if (to === null && !add) native('closeShoot', {}); return null; }
+      const ok = await native('sideClips', { video: to === 'video', photos: photos > 0, add: !!add });
+      if (to === 'video' && !ok) { logic.say('Video could not open ' + names[0]); return null; }
+      return to;
+    };
     logic.openFolder = async (force, at, opt) => {
       if (!force && window.lumina.willPromptAccess) {
         let skip = false; try { skip = localStorage.getItem('lumina-v4-pre-ok') === '1'; } catch (_) {}
@@ -1263,16 +1285,22 @@ ${GLOSS}`;
       // session written just above, as they do when the same folder is opened again.
       // With no `at` (the Folder tile, ⌘O) and a shoot open, the folder picked in the panel joins it too; the Mac
       // answers a plain listing instead when it opened the folder itself (a recent, the card, a relaunch).
-      const add = !!((at ? opt && opt.add : !cfg.parity) && lastL && logic.real && logic.real.length);
-      const L = await native('openFolder', at ? (add ? { at: String(at), add: true } : { at: String(at) }) : Object.assign(add ? { add: true } : {}, opt && opt.drop ? { drop: true } : {}));
+      const add = !!((at ? opt && opt.add : !cfg.parity) && ((lastL && logic.real && logic.real.length) || (opt && opt.joins)));
+      const L = await native('openFolder', at ? (add ? { at: String(at), add: true } : { at: String(at) }) : Object.assign(add ? { add: true } : {}, opt && opt.drop ? { drop: true } : {}, opt && opt.more ? { more: true } : {}));
       if (typeof window.luminaOpening === 'function') window.luminaOpening(null);
       if (L && L.refused) { logic.say(L.why || 'that folder could not be opened'); return; }
-      if (L && L.add) { if (!(L.files || []).length) logic.say('no ARW or DNG in ' + (L.source || 'that folder')); else await joinSource(L); return; }
+      if (L && L.add && opt && opt.hold) { opt.hold.push(L); return; }
+      if (L && L.add) { if (await pickSide([L], true) !== 'photos') return; if (!(L.files || []).length) logic.say('no ARW or DNG in ' + (L.source || 'that folder')); else await joinSource(L); return; }
       if (!L) return;                                        // cancelled (or Esc while it was listed)
       if (L.denied != null) { window.luminaAccess(true, L.denied); return; }
       window.luminaAccess(false);
       // `/`, a home folder, a whole disk: the Mac stopped listing it (threat model T5).
       if (L.tooBig) { notice(L.tooBig.why === 'tooDeep' ? 'tooDeep' : 'tooBig', { folder: L.tooBig.name }); return; }
+      if (opt && opt.hold) { opt.hold.push(L); return; }       // one of several dropped together: read once all are listed
+      if (await pickSide([L], false) !== 'photos') return;
+      await readNew(L, at, opt);
+    };
+    const readNew = async (L, at, opt) => {
       window.luminaCardGone(false);
       window.lumina.readingCard = !!L.onCard;
       lastL = L; cardIn = !!L.onCard; stayOpen = !!(opt && opt.stay && (at || opt.drop));
@@ -2964,8 +2992,10 @@ ${GLOSS}`;
       const k = l.kept().length, S = new Set(String(savedKeepers || '').split('\n').filter(Boolean));
       return k && l.kept().some(id => !S.has(pathOf(l, id))) ? k : 0;
     },
+    // True when a shoot was open (the switch back to Photos reopens that one).
     closeShoot(opt) {
-      const l = window.__lumina.logic(); if (!l) return;
+      const l = window.__lumina.logic(); if (!l) return false;
+      const had = !!(shootId && l.real && l.real.length);
       saveNow();
       try { if (opt && opt.keepView && shootId && l.real) sessionStorage.setItem(SWITCH_KEY, JSON.stringify(viewOf(l))); else sessionStorage.removeItem(SWITCH_KEY); } catch (_) {}
       shootId = null; lastSaved = ''; base = null; savedKeepers = null; lastRead = null; lastL = null; cardIn = false; phoneAirdropShoot = null;
@@ -2973,6 +3003,7 @@ ${GLOSS}`;
       window.luminaCardGone(false);
       l.forget();
       loadRecents(l);
+      return had;
     },
     removeWorkingFiles() {
       const l = window.__lumina.logic();
@@ -2989,7 +3020,9 @@ ${GLOSS}`;
       const l = window.__lumina.logic(); if (!l || cfg.parity) return;
       if (l.state.dropOn) l.setState({ dropOn: false });
       if (reading) return l.say('Still reading · drop it again in a moment');
-      for (let i = 0; i < Math.min(16, +n || 0); i++) await l.openFolder(true, null, { drop: true, stay: true });
+      n = Math.min(16, +n || 0);
+      if (n > 1 && window.luminaSwitch && window.luminaSwitch.shared) return dropSeveral(n);
+      for (let i = 0; i < n; i++) await l.openFolder(true, null, { drop: true, stay: true });
     },
     // Read-only state surface for the probe's invariant checker: what the page holds and what the
     // Mac is doing. JSON-safe.

@@ -1,0 +1,159 @@
+import AppKit
+import AVFoundation
+import WebKit
+import XCTest
+@testable import Lumina
+
+/// One Import for photos and video, through the real window (owner 2026-12-11): a folder with both asks once; Video chosen
+/// opens its clips with no panel while its photos wait unread; Video's Import step comes back to Import with neither side
+/// opened; and each side then opens what it held. The pages' half alone is `Tests/web/one-import.mjs`.
+@MainActor
+final class OneImportTests: XCTestCase {
+    private var dir: URL!, window: NSWindow!, controller: SetsWindowController!
+
+    override func setUp() async throws {
+        dir = FileManager.default.temporaryDirectory.appendingPathComponent("one-import-\(UUID().uuidString)")
+        let support = dir.appendingPathComponent("support")
+        try FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
+        SetsWindowController.testSupportDir = support
+        SetsPage.choose(.pick)
+        // Never seen and never in front: no focus taken, nothing on the screen.
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 760), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.alphaValue = 0
+        window.ignoresMouseEvents = true
+        let host = SetsHostView(frame: window.contentLayoutRect)
+        window.contentView = host
+        window.orderBack(nil)
+        controller = SetsWindowController()
+        controller.attach(to: host)
+    }
+
+    override func tearDown() async throws {
+        window.orderOut(nil); window = nil; controller = nil
+        SetsPage.choose(.pick)
+        SetsWindowController.testSupportDir = nil
+        try? FileManager.default.removeItem(at: dir)
+    }
+
+    func testAFolderWithBothGoesToTheSideChosenAndTheOtherWaits() async throws {
+        let both = dir.appendingPathComponent("Both")
+        try FileManager.default.createDirectory(at: both, withIntermediateDirectories: true)
+        for i in 1...3 { try Self.raw(second: i).write(to: both.appendingPathComponent("DSC0000\(i).ARW")) }
+        for i in 1...2 { try await Self.clip(both.appendingPathComponent("C000\(i).MP4")) }
+
+        try await until("Photos is ready") { await self.js("!!(window.__lumina && __lumina.logic() && __lumina.logic().__luminaPlumbed)") as? Bool == true }
+        controller.bridge.open(both)
+        try await until("two doors") { await self.js("document.querySelectorAll('[data-l=\"door\"]').length") as? Int == 2 }
+        let unread = await js("__lumina.inspect().real") as? Int
+        XCTAssertEqual(unread, 0, "nothing is read while it asks")
+
+        _ = await js("document.querySelector('[data-lumina=\"side-door-video\"]').click(), true")
+        try await until("Video holds both clips") { await self.clips() == 2 }
+        XCTAssertEqual(SetsPage.current, .skim)
+
+        // Video's Import step: the one Import, with neither side opened by coming here.
+        _ = await js("luminaSwitch.go('import'), true")
+        try await until("Import") {
+            guard SetsPage.current == .pick else { return false }
+            return await self.js("window.__lumina && __lumina.logic() ? __lumina.inspect().view : ''") as? String == "import"
+        }
+        try await Task.sleep(for: .seconds(1.5))
+        let still = await js("__lumina.inspect().real") as? Int
+        XCTAssertEqual(still, 0, "the photos still wait")
+        XCTAssertEqual(SetsPage.current, .pick, "and the window stays on Import")
+
+        _ = await js("luminaSwitch.go('video'), true")
+        try await until("Video again, as it was") { await self.clips() == 2 }
+
+        // The photos of the same folder, one click away: opened now, with no second question.
+        _ = await js("luminaSwitch.go('photos'), true")
+        try await until("the photos that waited") { await self.photos() == 3 }
+        _ = await js("luminaSwitch.go('video'), true")
+        try await until("Video a third time") { await self.clips() == 2 }
+        _ = await js("luminaSwitch.go('photos'), true")
+        try await until("the same shoot again") { await self.photos() == 3 }
+    }
+
+    func testAFolderOfClipsGoesStraightToVideo() async throws {
+        let only = dir.appendingPathComponent("Clips")
+        try FileManager.default.createDirectory(at: only, withIntermediateDirectories: true)
+        try await Self.clip(only.appendingPathComponent("C0001.MP4"))
+        try await until("Photos is ready") { await self.js("!!(window.__lumina && __lumina.logic() && __lumina.logic().__luminaPlumbed)") as? Bool == true }
+        // Nothing for Video yet: asked for, the window stays on Import.
+        controller.switchPage(to: .skim)
+        try await Task.sleep(for: .seconds(1))
+        XCTAssertEqual(SetsPage.current, .pick)
+        controller.bridge.open(only)
+        try await until("the clip is open in Video") { await self.clips() == 1 }
+    }
+
+    // MARK: -
+
+    private func js(_ s: String) async -> Any? {
+        guard let w = controller.webView else { return nil }
+        return await withCheckedContinuation { c in w.evaluateJavaScript(s) { v, _ in c.resume(returning: v) } }
+    }
+
+    private func clips() async -> Int? {
+        guard SetsPage.current == .skim, let t = await js("window.luminaSkimKeep ? luminaSkimKeep.take() : null") as? String,
+              let o = try? JSONSerialization.jsonObject(with: Data(t.utf8)) as? [String: Any] else { return nil }
+        return o["n"] as? Int
+    }
+
+    /// The photos the page has read.
+    private func photos() async -> Int? {
+        guard SetsPage.current == .pick else { return nil }
+        return await js("window.__lumina && __lumina.inspect().realInfo && !__lumina.inspect().reading ? __lumina.inspect().real : -1") as? Int
+    }
+
+    private func until(_ what: String, _ ok: () async -> Bool) async throws {
+        let end = Date().addingTimeInterval(25)
+        while Date() < end {
+            if await ok() { return }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        let shown = await js("document.body.innerText.slice(0, 300)") as? String ?? "no page"
+        let state = await js("window.__lumina && __lumina.logic() ? JSON.stringify(Object.assign({note: __lumina.logic().state.openNote, work: __lumina.logic().state.work}, __lumina.inspect())) : ''") as? String ?? ""
+        XCTFail("never: \(what) · page \(SetsPage.current.side) · \(shown) · \(state)")
+        throw CancellationError()
+    }
+
+    /// What the page reads of an ARW: a TIFF head with the model, the time and an embedded JPEG (`tiff` in Tests/web/lib.mjs).
+    private static func raw(second: Int) throws -> Data {
+        let image = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 640, pixelsHigh: 427, bitsPerSample: 8, samplesPerPixel: 3, hasAlpha: false, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        for x in 0..<640 { for y in 0..<427 { image.setColor(NSColor(deviceRed: CGFloat(x) / 640, green: CGFloat(y) / 427, blue: CGFloat(second) / 4, alpha: 1), atX: x, y: y) } }
+        let jpeg = image.representation(using: .jpeg, properties: [.compressionFactor: 0.8])!
+        var d = Data(count: 300_000)
+        func u16(_ v: Int, _ at: Int) { d[at] = UInt8(v & 255); d[at + 1] = UInt8(v >> 8 & 255) }
+        func u32(_ v: Int, _ at: Int) { u16(v & 65535, at); u16(v >> 16, at + 2) }
+        func put(_ t: String, _ at: Int) -> Int { d.replaceSubrange(at..<(at + t.utf8.count), with: Data(t.utf8)); return at }
+        func entry(_ ifd: Int, _ i: Int, _ tag: Int, _ type: Int, _ n: Int, _ v: Int) { let e = ifd + 2 + i * 12; u16(tag, e); u16(type, e + 2); u32(n, e + 4); type == 3 ? u16(v, e + 8) : u32(v, e + 8) }
+        func ratio(_ a: Int, _ b: Int, _ at: Int) -> Int { u32(a, at); u32(b, at + 4); return at }
+        let exif = 200
+        _ = put("II", 0); u16(42, 2); u32(8, 4); u16(5, 8)
+        entry(8, 0, 0x0110, 2, 10, put("ILCE-7M4", 400)); entry(8, 1, 0x0112, 3, 1, 1)
+        entry(8, 2, 0x0201, 4, 1, 4096); entry(8, 3, 0x0202, 4, 1, jpeg.count); entry(8, 4, 0x8769, 4, 1, exif)
+        u16(4, exif)
+        entry(exif, 0, 0x829A, 5, 1, ratio(1, 250, 420)); entry(exif, 1, 0x8827, 3, 1, 400)
+        entry(exif, 2, 0x9003, 2, 20, put("2026:09:01 10:0\(second):00", 440)); entry(exif, 3, 0x920A, 5, 1, ratio(50, 1, 480))
+        d.replaceSubrange(4096..<(4096 + jpeg.count), with: jpeg)
+        return d
+    }
+
+    /// A second of grey H.264.
+    private static func clip(_ url: URL) async throws {
+        let w = try AVAssetWriter(outputURL: url, fileType: .mp4)
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 320, AVVideoHeightKey: 180])
+        let to = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: nil)
+        w.add(input); w.startWriting(); w.startSession(atSourceTime: .zero)
+        for i in 0..<24 {
+            var b: CVPixelBuffer?
+            CVPixelBufferCreate(nil, 320, 180, kCVPixelFormatType_32BGRA, nil, &b)
+            while !input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(5)) }
+            to.append(b!, withPresentationTime: CMTime(value: CMTimeValue(i), timescale: 24))
+        }
+        input.markAsFinished()
+        await w.finishWriting()
+    }
+}
