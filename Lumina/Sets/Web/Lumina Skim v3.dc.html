@@ -1826,7 +1826,7 @@ class Component extends DCLogic {
     window.luminaSkimReport = {text:() => Component.reportText(this.reportInfo()), save:() => this.reportSave()};
     window.luminaSkimAirdrop = {arrived:n => this.adArrived(n), changed:r => { this.ad = {...(this.ad || {}), on:!!(r && r.on), folder:(r && r.folder) || null, busy:false}; this.setState(s => ({tick:(s.tick || 0) + 1})); }, state:() => ({...(this.ad || {})})}; this.adRead();
     window.luminaSkimOpen = () => { if (!this.fileEl) return 'wait'; this.kept = null; if (this.state.resume) this.setState({resume:null}); this.fileEl.click(); return true; };
-    window.luminaSkimKeep = {resume:() => { if (!this.state.resume) return false; this.resumeGo(); return true; }, take:() => this.keepTake(), reopen:kept => this.keepReopen(kept), offer:kept => this.keepOffer(kept), state:() => this.keepAt || 'idle',
+    window.luminaSkimKeep = {take:() => this.keepTake(), resume:() => { if (!this.state.resume) return false; this.resumeGo(); return true; }, reopen:kept => this.keepReopen(kept), offer:kept => this.keepOffer(kept), state:() => this.keepAt || 'idle',
       // before a reload or a quit (the app awaits it, then takes): the posters still waiting for their batch are saved now
       flush:() => { clearTimeout(this.covT); return Promise.race([this.coverFlush(), new Promise(r => setTimeout(r, 600))]).then(() => true, () => false); }};
     // What a reload must keep, read and set by the checks (Tests/web/skim-reload-stay.mjs): the Viewer's time and the Reel's.
