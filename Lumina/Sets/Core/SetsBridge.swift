@@ -109,8 +109,6 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     /// The recent shoot `pendingSource` reopens: the folder keeps that shoot's id wherever its
     /// bookmark found it (renamed or moved), instead of becoming a second shoot.
     private var pendingShoot: String?
-    /// The pending folder's photos were already chosen over its clips, so the page doesn't ask again.
-    private var pendingAsked = false
     /// The part of `pendingSource` to read (Lumina Ingest's Open in Pick, Debug only); nil: all of it.
     private var pendingOnly: Set<String>?
     /// Folders dropped on the window (`dropped`), each waiting for the page's `openFolder { drop }`.
@@ -175,16 +173,6 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     var onReady: (() -> Void)?
     /// The page's Photos / Video switch (`window.luminaSwitch.go`, Debug builds): the window loads the other page.
     var onSwitchPage: ((SetsPage) -> Void)?
-    /// Video's Import step (`luminaSwitch.go('import')`): the window goes to the one Import page, Photos' Open, and the
-    /// shoot held there stays closed. True: its folder panel opens too (⌘O in Video).
-    var onImportPage: ((Bool) -> Void)?
-    /// The folders opened on Import hold clips (`sideClips`): where they are, whether Video was chosen, and the folder
-    /// whose photos then wait on Photos, unread (nil when there are none, or they joined the open shoot).
-    var onSideClips: ((_ clips: [URL], _ video: Bool, _ photos: URL?) -> Void)?
-    /// The folders of the last open (one, or the several of one drop) whose listing names a clip.
-    private var clipFolders: [URL] = []
-    /// Import was asked for, so the page stays on it when it is ready: no shoot reopens until one is asked for.
-    var landOnImport = false
     /// Open's Folder tile: Lumina's folder panel beside its window (true), closed again (false), or toggled (nil).
     var onFolderBeside: ((Bool?) async -> [String: Any])?
     /// The folder the open shoot's folder is in: where the folder panel beside Lumina starts.
@@ -434,8 +422,7 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
 
     /// Opens a folder in the page as if the user picked it (menu, "Cull this card", a recent).
     /// `shoot`: the recent shoot this is, whatever its folder is called now.
-    func open(_ url: URL, shoot: String? = nil, only: Set<String>? = nil, asked: Bool = false) {
-        pendingAsked = asked || shoot != nil || only != nil
+    func open(_ url: URL, shoot: String? = nil, only: Set<String>? = nil) {
         pendingSource = url
         pendingShoot = shoot
         pendingOnly = only
@@ -669,16 +656,8 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             guard SetsPage.current == .pick, let hook = onFolderBeside else { return (["no": true], nil) }
             return (await hook(body["on"] as? Bool), nil)
         case "switchPage":
-            if SetsPage.switchable, body["to"] as? String == "import" { onImportPage?(body["ask"] as? Bool == true); return (true, nil) }
             guard SetsPage.switchable, let side = body["to"] as? String, let page = SetsPage(side: side) else { return (false, nil) }
             onSwitchPage?(page)
-            return (true, nil)
-        case "sideClips":
-            // Import found clips in what was just opened: Video takes those folders now (`video`), or they wait there.
-            // The page names no path: the folders are the ones this bridge listed for it.
-            guard SetsPage.switchable, SetsPage.current == .pick, !clipFolders.isEmpty, let hook = onSideClips else { return (false, nil) }
-            let photos = body["photos"] as? Bool == true && body["add"] as? Bool != true ? lastOpened : nil
-            hook(clipFolders, body["video"] as? Bool == true, photos)
             return (true, nil)
         case "haptic":
             haptic()
@@ -691,9 +670,6 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             return (await cullCard(add: body["add"] as? Bool == true), nil)
         case "openFolder":
             // Native ingest: pick (or take the pending folder), then list it before reading anything.
-            if body["more"] as? Bool != true { clipFolders = [] }        // `more`: the next folder of the same drop
-            let asked = pendingAsked && pendingSource != nil
-            pendingAsked = false
             // A tether's folder (`at`, Open): named in this same call after the user's click on it, taken only when it is
             // a folder Lumina may already look in. A folder it may not is refused; it never falls through to the panel.
             if let at = body["at"] as? String {
@@ -776,11 +752,8 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
                 listing.unreadableXmp = listing.unreadableXmp.filter(twin)
                 onEvent?("only \(listing.files.count) of the folder's files (Lumina Ingest)")
             }
-            noteClips(url, listing)
-            landOnImport = false
             var d = listing.dictionary
             d["workers"] = ingest.workers
-            if asked { d["asked"] = true }
             return (d, nil)
         case "closeShoot":
             // Open's New shoot: the page has saved and forgotten the shoot (as File ▸ Close Shoot does); its folder's
@@ -2890,7 +2863,6 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
         }.value
         if denied { return ["refused": true, "why": "Lumina can't read that folder"] as [String: Any] }
         if listing.stopped != nil { return ["refused": true, "why": "that folder is too big to add whole · add a folder inside it"] as [String: Any] }
-        noteClips(url, listing)
         mountHolds.append(access.hold(url, scoped: false))
         let name = ingest.mount(url, under: root)
         var d = Self.listing(listing, under: root, as: name).dictionary
@@ -2900,12 +2872,6 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
         d["workers"] = ingest.workers
         onEvent?("added a source: \(listing.files.count) RAW under \(name)")
         return d
-    }
-
-    /// Keeps `url` for Video when its listing names a clip (`sideClips`). Names only: no clip is opened here.
-    private func noteClips(_ url: URL, _ listing: SetsIngest.Listing) {
-        guard listing.others.contains(where: { SkimPickScan.isClip(($0 as NSString).lastPathComponent) }) else { return }
-        clipFolders.append(url)
     }
 
     /// A source's listing as the open shoot `root` names it: every path under "<root>/<name>/" (`name` from `SetsIngest.mount`).

@@ -124,10 +124,6 @@ a{color:#EFECE6}a:hover{color:#B8B3AB}
 /* The Viewer full screen: the clip and its bar, the picture as large as the screen lets it be */
 [data-pic]:fullscreen{width:100vw!important;height:100vh;box-sizing:border-box;padding:24px 32px;justify-content:center;background:#161514;opacity:1!important}
 [data-pic]:fullscreen>*{width:min(100%,calc((100vh - 150px) * 16 / 9))!important;align-self:center}
-[data-lumina="open-col"][data-shared="0"]>[data-lumina="to-import"]{display:none}
-[data-lumina="open-col"]:is([data-shared="1"],[data-shared="busy"]){min-height:100%;justify-content:center;align-items:center}
-[data-lumina="open-col"]:is([data-shared="1"],[data-shared="busy"])>*:not([data-lumina="imp-msg"]):not([data-lumina="too-big"]):not([data-lumina="to-import"]){display:none!important}
-[data-lumina="open-col"][data-shared="busy"]>[data-lumina="to-import"]{display:none}
 @keyframes breathe{0%,100%{opacity:0.4}50%{opacity:0.9}}
 @keyframes press{0%{transform:scale(1)}40%{transform:scale(0.93);background:rgba(255,210,122,0.4)}100%{transform:scale(1)}}
 @keyframes cutIn{from{transform:translateX(60px);opacity:0}to{transform:none;opacity:1}}
@@ -548,8 +544,7 @@ input[data-lumina=viewer-volume]:focus-visible::-webkit-slider-thumb{box-shadow:
     </sc-if>
     <sc-if value="{{ isImport }}" hint-placeholder-val="{{ false }}">
       <div data-screen-label="Open" onDragOver="{{ dropOver }}" onDragLeave="{{ dropLeave }}" onDrop="{{ dropIn }}" style="flex:1;min-height:0;overflow-y:auto;animation:rise var(--t2) var(--ease)">
-        <div data-lumina="open-col" data-shared="{{ impShared }}" style="max-width:min(1000px,100%);box-sizing:border-box;margin:0 auto;padding:clamp(24px,5vh,56px) clamp(16px,4vw,48px) 40px;display:flex;flex-direction:column;gap:24px">
-          <button type="button" data-lumina="to-import" onClick="{{ goShared }}" style="align-self:center;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;padding:14px 22px;border-radius:12px;background:rgba(239,236,230,0.08);color:#EFECE6;font-size:14px;cursor:pointer" style-hover="background:rgba(239,236,230,0.14)" style-focus="outline:2px solid #FFD27A;outline-offset:2px">Import</button>
+        <div style="max-width:min(1000px,100%);box-sizing:border-box;margin:0 auto;padding:clamp(24px,5vh,56px) clamp(16px,4vw,48px) 40px;display:flex;flex-direction:column;gap:24px">
           <div data-lumina="open-head" style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap"><span style="font-family:'Iowan Old Style','Palatino',Georgia,serif;font-size:30px;color:#EFECE6">Open clips</span><span style="color:#9A958D">MP4 · MOV · MXF · M4V</span><span style="flex:1"></span>
             <sc-if value="{{ cacheOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="cache" onMouseEnter="{{ cacheEnter }}" onMouseLeave="{{ cacheLeave }}" style="position:relative;align-self:center">
               <button type="button" data-lumina="cache-chip" aria-expanded="{{ cacheOpen }}" onClick="{{ cacheToggle }}" title="What Lumina keeps to open clips faster" style="box-sizing:content-box;padding:0;background:transparent;text-align:left;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;height:28px;padding:0 10px;border-radius:14px;display:flex;align-items:center;gap:6px;color:#B8B3AB;background:{{ cacheBg }};cursor:pointer;white-space:nowrap" style-hover="background:rgba(239,236,230,0.14)" style-focus="outline:2px solid #FFD27A;outline-offset:2px"><span style="width:6px;height:6px;border-radius:50%;background:#9A958D"></span>{{ cacheChip }}<span style="color:#9A958D">{{ cacheArrow }}</span></button>
@@ -1825,8 +1820,7 @@ class Component extends DCLogic {
     this._ur = e => this.noteErr('unhandled: ' + (e && e.reason && e.reason.message || (e && e.reason) || '?'), ''); window.addEventListener('unhandledrejection', this._ur);
     window.luminaSkimReport = {text:() => Component.reportText(this.reportInfo()), save:() => this.reportSave()};
     window.luminaSkimAirdrop = {arrived:n => this.adArrived(n), changed:r => { this.ad = {...(this.ad || {}), on:!!(r && r.on), folder:(r && r.folder) || null, busy:false}; this.setState(s => ({tick:(s.tick || 0) + 1})); }, state:() => ({...(this.ad || {})})}; this.adRead();
-    window.luminaSkimOpen = () => { if (!this.fileEl) return 'wait'; this.kept = null; if (this.state.resume) this.setState({resume:null}); this.fileEl.click(); return true; };
-    window.luminaSkimKeep = {take:() => this.keepTake(), resume:() => { if (!this.state.resume) return false; this.resumeGo(); return true; }, reopen:kept => this.keepReopen(kept), offer:kept => this.keepOffer(kept), state:() => this.keepAt || 'idle',
+    window.luminaSkimKeep = {take:() => this.keepTake(), reopen:kept => this.keepReopen(kept), offer:kept => this.keepOffer(kept), state:() => this.keepAt || 'idle',
       // before a reload or a quit (the app awaits it, then takes): the posters still waiting for their batch are saved now
       flush:() => { clearTimeout(this.covT); return Promise.race([this.coverFlush(), new Promise(r => setTimeout(r, 600))]).then(() => true, () => false); }};
     // What a reload must keep, read and set by the checks (Tests/web/skim-reload-stay.mjs): the Viewer's time and the Reel's.
@@ -7290,10 +7284,9 @@ class Component extends DCLogic {
     if (k === 'Shift' || k === 'Meta' || k === 'Alt' || k === 'Control') return;
     this.kbNote(e);
     if (k === 'Tab') this.tabFocus = true;
-    if (meta && k === '1' && this.goShared()) return e.preventDefault();
     if (meta && /^[1234]$/.test(k)) { e.preventDefault(); return this.setStep(['import', 'skim', 'reel', 'export'][+k - 1]); }
     if (meta && kl === 'o' && e.shiftKey && this.canAdd()) { e.preventDefault(); return this.addClips(); }
-    if (meta && kl === 'o') { e.preventDefault(); if (this.goShared(true)) return; this.setStep('import'); return setTimeout(() => this.pickFolder(), 60); }
+    if (meta && kl === 'o') { e.preventDefault(); this.setStep('import'); return setTimeout(() => this.pickFolder(), 60); }
     if (st.memOn && k === 'Escape') return this.memShut();
     if (st.storeOn && k === 'Escape') return this.storeShut();
     if (st.cacheOpen && k === 'Escape') return this.cacheShut();
@@ -8125,10 +8118,6 @@ class Component extends DCLogic {
   static isSongKey(k) { return typeof k === 'string' && (k.indexOf('lumina-skim:song:') === 0 || k.indexOf('lumina-skim:beats-truth:') === 0); }
   // The Photos / Video switch (Debug): the same control as the steps beside it. Its pill slides to the other side first (the steps'
   // 180 ms), then the window changes page and slides it in; this shoot comes back where it was (luminaSkimKeep).
-  // One Import for photos and video (the Lumina app, `luminaSwitch.shared`; owner 2026-12-11): it is Photos' Open, so this page's
-  // Import step goes there. What is left of its own is a line while the clips Import handed over are listed, and its questions.
-  shared() { try { return !!(window.luminaSwitch && window.luminaSwitch.shared); } catch (x) { return false; } }
-  goShared = ask => { if (!this.shared()) return false; window.luminaSwitch.go('import', ask === true); return true; };
   sideGo(id) { if (id === 'video' || !window.luminaSwitch || this.state.sideTo) return; this.setState({sideTo: id}); clearTimeout(this._sideT); this._sideT = setTimeout(() => { try { window.luminaSwitch.go(id); } catch (x) {} setTimeout(() => { if (!this._dead) this.setState({sideTo: null}); }, 1500); }, 180); }
   keepTake(any) {
     // still coming back from the last reload: the shoot as it was kept, not the half-read one
@@ -9423,7 +9412,7 @@ class Component extends DCLogic {
     const C = has ? d.clips : [], by = new Map();
     C.forEach(c => { const p = String(c.path || c.name).split('/'), k = p.length > 1 ? p[p.length - 2] || d.shoot.name : d.shoot.name; const g = by.get(k) || {n:0, ok:0, dur:0, air:false}; g.n++; g.dur += c.dur || 0; if (c.why || (c.facts && c.facts.state !== 'pending')) g.ok++; if (/\/Downloads\//.test(c.path || '')) g.air = true; by.set(k, g); });
     const running = !!(st.imp && st.imp.done < st.imp.n);
-    return {incOn:!this.shared(), incEmpty:!C.length, incNo:has ? 'false' : 'true', incGo:() => { if (this.hasShoot()) this.setStep('skim'); },
+    return {incOn:true, incEmpty:!C.length, incNo:has ? 'false' : 'true', incGo:() => { if (this.hasShoot()) this.setStep('skim'); },
       incBg:has ? '#EFECE6' : 'rgba(239,236,230,0.08)', incFg:has ? '#1E1D1B' : '#9A958D', incCur:has ? 'pointer' : 'default',
       incPrep:!C.length ? 'Click a card or Drop · AirDrop lands here' : running ? 'reading ' + st.imp.done + ' of ' + st.imp.n : this.plural(C.length, 'clip') + ' · ' + this.fmtDur(C.reduce((a, c) => a + (c.dur || 0), 0)),
       incTiles:[...by].map(([k, g]) => ({kind:g.air ? 'AirDrop' : 'Folder', name:k, n:g.n, ok:g.ok, pct:Math.round(100 * g.ok / Math.max(1, g.n)) + '%', line:this.plural(g.n, 'clip') + (g.ok < g.n ? ' · ' + g.ok + ' / ' + g.n + ' ready' : ' · ' + this.fmtDur(g.dur)), tip:k + ' · ' + this.plural(g.n, 'clip')}))};
@@ -12722,9 +12711,9 @@ void main() {
     const picked = has && (markN.keep || 0) + (markN.maybe || 0) > 0;
     const exBare = Component.bare && has && st.step === 'skim';
     const v = {dockExOn:picked || exBare, dockEx:() => { if (picked) this.setStep('export'); }, dockExN:picked ? this.plural(markN.keep + markN.maybe, 'clip') : '', dockExNo:picked ? 'false' : 'true',
-      dockExT:Component.bare ? 'Export…' : 'Export', dockExBg:picked ? '#FFD27A' : 'rgba(239,236,230,0.08)', dockExFg:picked ? '#1E1D1B' : '#9A958D', dockExCur:picked ? 'pointer' : 'default', isSkim:st.step === 'skim', isReel:st.step === 'reel' && has, isImport:st.step === 'import', impShared:!this.shared() ? '0' : (st.impMsg && st.impMsg === st.impBusyT) || st.big || this.keepAt === 'opening' ? 'busy' : '1', goShared:() => this.goShared(), isExport:st.step === 'export' && has, hasShoot:has, stX:si * stW, stW,
+      dockExT:Component.bare ? 'Export…' : 'Export', dockExBg:picked ? '#FFD27A' : 'rgba(239,236,230,0.08)', dockExFg:picked ? '#1E1D1B' : '#9A958D', dockExCur:picked ? 'pointer' : 'default', isSkim:st.step === 'skim', isReel:st.step === 'reel' && has, isImport:st.step === 'import', isExport:st.step === 'export' && has, hasShoot:has, stX:si * stW, stW,
       // Export is gold (LOCAL-CHANGES 279): the step the work goes to stands out once a clip is selected or a maybe (marks kept from before count)
-      stepTabs:steps.map((s, i) => { const ex = s[0] === 'export' && picked && i !== si; return {t:s[1], k:stKey[s[0]], on:i === si, fg:ex ? '#FFD27A' : i === si ? '#EFECE6' : (i === 0 || has ? '#9A958D' : '#5B5854'), fw:i === si || ex ? '600' : '400', go:s[0] === 'import' && this.shared() ? () => this.goShared() : s[0] === 'edit' ? this.editGo : s[0] === 'skim' && inEd ? () => this.furl() : () => this.setStep(s[0])}; }),
+      stepTabs:steps.map((s, i) => { const ex = s[0] === 'export' && picked && i !== si; return {t:s[1], k:stKey[s[0]], on:i === si, fg:ex ? '#FFD27A' : i === si ? '#EFECE6' : (i === 0 || has ? '#9A958D' : '#5B5854'), fw:i === si || ex ? '600' : '400', go:s[0] === 'edit' ? this.editGo : s[0] === 'skim' && inEd ? () => this.furl() : () => this.setStep(s[0])}; }),
       dbgOn:!!st.dbg, cvA:!!st.cv, cvT:'one grid · ' + (st.cv ? 'on' : 'off'), cvFg:st.cv ? '#1E1D1B' : '#B8B3AB', cvBg:st.cv ? '#B8B3AB' : 'rgba(239,236,230,0.06)', cvToggle:this.cvToggle, dropNote:window.luminaPreview ? 'Read only.' : 'Read only. Nothing leaves ' + this.devName() + '.',
       closeGo:this.closeShoot, closeT:st.closeConfirm ? 'Close? Click again' : 'Close', closeFg:st.closeConfirm ? '#FFD27A' : '#9A958D', closeBg:st.closeConfirm ? 'rgba(255,210,122,0.18)' : 'rgba(239,236,230,0.06)',
       closeTip:'Close ' + (d && d.shoot.name ? '“' + d.shoot.name + '”' : 'this shoot') + ' · back to Open. Marks are not saved: ' + (Object.keys(st.marks).length ? 'its ' + this.plural(Object.keys(st.marks).length, 'mark') + ' will be lost. Download for Final Cut first.' : 'nothing to lose.') + ' ⌘W',

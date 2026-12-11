@@ -321,7 +321,7 @@ nonisolated enum StandInPhoto {
 /// Which design page the window shows. The Lumina app holds both pages in one window, Debug and Release alike
 /// (owner, 2026-12-03: "fuse the apps but keep the workflows separate"): Pick (`Lumina Sets v12`, with Edit inside
 /// it) and Skim, the video step. The pages' Photos / Video switch beside the wordmark, and the View menu, go from one
-/// to the other (`SetsWindowController.switchPage`); Import is one page, Photos' Open, for both (ruled 2026-12-11). It starts on Photos.
+/// to the other (`SetsWindowController.switchPage`); each page keeps its own Open. It starts on Photos.
 /// A build with `LUMINA_SKIM_APP` (Config/Skim.xcconfig, `LUMINA_APP=skim bash Scripts/release.sh …`) is Skim
 /// alone, as before. `LUMINA_PAGE=skim` (Scripts/dev-skim.sh, its own "Lumina Skim" dev app) starts on Video;
 /// the probe always starts on Pick.
@@ -394,9 +394,7 @@ nonisolated enum SetsPage: String, Sendable {
       const video = /Lumina Skim /.test(decodeURIComponent(location.pathname));
       window.luminaSwitch = {
         current: video ? 'video' : 'photos',
-        // One Import for both sides (Photos' Open): `go('import')` from Video; `ask` opens its folder panel too.
-        shared: true,
-        go: (to, ask) => window.webkit.messageHandlers.lumina.postMessage({ op: 'switchPage', to: String(to), ask: ask === true })
+        go: (to) => window.webkit.messageHandlers.lumina.postMessage({ op: 'switchPage', to: String(to) })
       };
     })();
     """#

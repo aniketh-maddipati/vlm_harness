@@ -57,24 +57,8 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
         #endif
     }
 
-    #if DEBUG
-    /// A test's own data folder (`OneImportTests`), so a window it drives never writes the app's shoots or last video.
-    nonisolated(unsafe) static var testSupportDir: URL?
-    #endif
-
-    private static var underTest: Bool {
-        #if DEBUG
-        return testSupportDir != nil
-        #else
-        return false
-        #endif
-    }
-
     static var supportDir: URL {
-        #if DEBUG
-        if let d = testSupportDir { return d }
-        #endif
-        return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Lumina", isDirectory: true)
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Lumina", isDirectory: true)
     }
 
     func attach(to host: SetsHostView) {
@@ -141,8 +125,6 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
                 if page == .skim || both { bridge.attachVideoHost(host) }   // the video canvas (skimCanvas), Debug only
                 #endif
                 bridge.onSwitchPage = { [weak self] in self?.switchPage(to: $0) }
-                bridge.onImportPage = { [weak self] in self?.importPage(ask: $0) }
-                bridge.onSideClips = { [weak self] in self?.sideClips($0, video: $1, photos: $2) }
                 bridge.onFolderBeside = { [weak self] on in await self?.folderBeside(on) ?? ["no": true] }
                 #if DEBUG
                 bridge.onIngestToPick = { [weak self] plan in
@@ -158,14 +140,6 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
                 bridge.onReady = { [weak self] in
                     // Back on Photos: the shoot that was open when the window went to Video opens again.
                     guard let self else { return }
-                    self.tellSideWork()
-                    #if DEBUG
-                    // The hot build's resume (below) takes what Import left; nothing here may spend it first.
-                    if self.hotReload != nil, self.bridge.landOnImport || self.pickWaiting != nil { return }
-                    if self.hotReload == nil, self.takeImport() { return }
-                    #else
-                    if self.takeImport() { return }
-                    #endif
                     #if DEBUG
                     // The hot build's own resume takes Lumina Ingest's hand-off (below), after this.
                     if self.hotReload == nil, self.takeIngestHandoff() { self.pickArrived(reopened: false); return }
@@ -182,11 +156,11 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
                     // The hot build reopens the most recent shoot on every ready, this one.
                     if self.hotReload != nil { return }
                     #endif
-                    DispatchQueue.main.async { MainActor.assumeIsolated { self.reopen(id); self.tellSideWork(); self.pickArrived(reopened: true) } }
+                    DispatchQueue.main.async { MainActor.assumeIsolated { self.reopen(id); self.pickArrived(reopened: true) } }
                 }
                 wv.load(URLRequest(url: SetsSchemeHandler.pageURL))
                 host.window?.makeFirstResponder(wv)
-                if page == .pick || both, !Self.underTest { bridge.cards.start() }       // a test never looks at a real card
+                if page == .pick || both { bridge.cards.start() }
                 if page == .pick { offerEarlierSessions() }
                 #if DEBUG
                 // The ask phrase runner (View ▸ Run Ask Phrases, notifyutil, LUMINA_ASK_PHRASES): Pick's page only.
@@ -194,13 +168,12 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
                 if SetsHotReload.isOn {
                     hotReload = SetsHotReload(root: res, webView: wv, bridge: bridge, plumbing: page == .pick || both ? plumbing : nil) { [weak self] in
                         guard let self else { return }
-                        if self.takeIngestHandoff() || self.takeImport() { return }
+                        if self.takeIngestHandoff() { return }
                         // A launch stays on Open (ruled 2026-11-30). A page reload returns to the shoot that was
                         // open when it reloaded, so a build landing mid-cull does not drop the user out of it.
                         guard let open = self.bridge.openShootID else { return }
                         self.pickReturn = nil
                         self.reopen(open)
-                        self.tellSideWork()
                         self.pickArrived(reopened: true)
                     }
                     // Skim reloads in place: the open shoot comes back after the page does. Pick reloads plainly.
@@ -344,98 +317,8 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
     /// The pages' Photos / Video switch and the View menu: the window loads the other page. What is open on the
     /// page being left is kept and opens again on the way back: Pick's shoot through its recent (saved first, as
     /// Close Shoot does), Skim's clips, marks and view through `luminaSkimKeep`.
-    ///
-    /// Import is Photos' Open for both (ruled 2026-12-11), so each side is only its work: with none to go to, the window
-    /// stays on Import, and Photos asked for on Photos' page opens what is held there.
     func switchPage(to page: SetsPage) {
-        guard SetsPage.switchable, webView != nil else { return }
-        if page == SetsPage.current { if page == .pick { openHeldPhotos() }; return }
-        if page == .skim, !hasVideoWork {
-            webView?.evaluateJavaScript("window.luminaSideNone && luminaSideNone('video')", completionHandler: nil)
-            return
-        }
-        bridge.landOnImport = false
-        leavePage(for: page)
-    }
-
-    // MARK: One Import for both sides (owner 2026-12-11: "we should have one import")
-
-    /// Clips of a folder opened on Import, waiting: Video opens them when it is chosen, nothing of them is read before.
-    private var skimHandoff: [URL]?
-    /// The folder whose photos wait the same way while its clips are open in Video.
-    private var pickWaiting: URL?
-    /// ⌘O in Video: Import's folder panel opens once the page is there.
-    private var askOnImport = false
-
-    private var hasVideoWork: Bool { SetsPage.isIngest || skimHandoff != nil || skimAway != nil || (skimLastKept != nil && skimLastURLs != nil) }
-
-    /// What Import found in the folders just opened. Video chosen: the window goes there with them, and the photos beside
-    /// them wait. Photos chosen: the clips wait, unless Video already has work open.
-    private func sideClips(_ clips: [URL], video: Bool, photos: URL?) {
-        if video {
-            skimHandoff = clips
-            skimAway = nil
-            pickWaiting = photos
-            switchPage(to: .skim)
-        } else {
-            if skimAway == nil { skimHandoff = clips }
-            tellSideWork()
-        }
-    }
-
-    /// Video's Import step: the window goes to Photos' Open, and what is open on either side stays where it is.
-    func importPage(ask: Bool) {
-        guard SetsPage.switchable, SetsPage.current == .skim, !SetsPage.isIngest else { return }
-        bridge.landOnImport = true
-        askOnImport = ask
-        leavePage(for: .pick)
-    }
-
-    /// Photos' page is ready: stays on Import when that was asked for, or opens the photos that waited. False: neither.
-    private func takeImport() -> Bool {
-        if bridge.landOnImport {
-            pickArrived(reopened: false)
-            if askOnImport { askOnImport = false; webView?.evaluateJavaScript("window.__lumina && __lumina.command('open')", completionHandler: nil) }
-            return true
-        }
-        guard let url = pickWaiting else { return false }
-        pickWaiting = nil
-        pickReturn = nil
-        DispatchQueue.main.async { MainActor.assumeIsolated { self.bridge.open(url, asked: true); self.tellSideWork(); self.pickArrived(reopened: false) } }
-        return true
-    }
-
-    /// Photos chosen on Import: the photos that waited, else the shoot that was open before the window went to Video.
-    private func openHeldPhotos() {
-        bridge.landOnImport = false
-        if let url = pickWaiting { pickWaiting = nil; pickReturn = nil; bridge.open(url, asked: true) }
-        else if let id = pickReturn { pickReturn = nil; reopen(id) }
-        tellSideWork()
-    }
-
-    /// Tells Import which sides have work to go to, by name, for its Photos / Video switch.
-    private func tellSideWork() {
-        let shoot = pickWaiting?.lastPathComponent ?? pickReturn.flatMap { id in bridge.shoots.index().first(where: { $0.id == id })?.title }
-        let kept = (skimAway ?? skimLastKept).flatMap { $0.data(using: .utf8) }.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
-        let video = skimHandoff.map { $0.count == 1 ? $0[0].lastPathComponent : "\($0.count) folders" } ?? (hasVideoWork ? (kept?["name"] as? String ?? "Your clips") : nil)
-        let work: [String: Any] = ["photos": shoot ?? NSNull(), "video": video ?? NSNull()]
-        webView?.evaluateJavaScript("window.luminaWork && luminaWork(\(Self.json(work)))", completionHandler: nil)
-    }
-
-    /// Asks Video's page to open the folders that waited (`luminaSkimOpen` clicks its file input, which `runOpenPanelWith`
-    /// answers with them, no panel), looking every 100 ms until it has mounted.
-    private func openSkimHandoff(tries: Int) {
-        guard let webView, skimHandoff != nil else { return }
-        webView.evaluateJavaScript("window.luminaSkimOpen ? luminaSkimOpen() : 'wait'") { [weak self] r, _ in
-            MainActor.assumeIsolated {
-                guard let self, (r as? Bool) != true, tries < Self.skimHookTries else { return }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { MainActor.assumeIsolated { self.openSkimHandoff(tries: tries + 1) } }
-            }
-        }
-    }
-
-    private func leavePage(for page: SetsPage) {
-        guard let webView else { return }
+        guard SetsPage.switchable, page != SetsPage.current, let webView else { return }
         if SetsPage.current == .skim {
             skimTake { [weak self] kept in
                 guard let self else { return }
@@ -447,12 +330,11 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
         }
         let shoot = bridge.shootId
         // keepView: the step, photo, large view, stack and scroll come back with the shoot (plumbing's switchBack).
-        webView.evaluateJavaScript("window.__lumina && __lumina.closeShoot({ keepView: true })") { [weak self] had, _ in
+        webView.evaluateJavaScript("window.__lumina && __lumina.closeShoot({ keepView: true })") { [weak self] _, _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.bridge.closeShoot()
-                // Only Import was showing: what was held before is still what Photos comes back to.
-                if (had as? Bool) == true { self.pickReturn = shoot }
+                self.pickReturn = shoot
                 self.showPage(page)
             }
         }
@@ -751,12 +633,7 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
         if SetsPage.current == .skim, slideCurtain != nil {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in MainActor.assumeIsolated { self?.lowerSlide() } }
         }
-        if SetsPage.current == .skim, skimCurtain == nil, skimKept == nil {
-            if skimHandoff != nil { openSkimHandoff(tries: 0); return }
-            if skimLastKept != nil { offerSkimLast(tries: 0) }
-            // Both pages in one window and nothing for Video to show (a relaunch that remembered Video): Import is Photos' Open.
-            else if SetsPage.switchable, !SetsPage.isIngest { importPage(ask: false); return }
-        }
+        if SetsPage.current == .skim, skimCurtain == nil, skimLastKept != nil { offerSkimLast(tries: 0) }
         // A kept shoot is put back even when the curtain has already faded (it gives up after 8 s; a loaded Mac takes longer).
         guard SetsPage.current == .skim, skimCurtain != nil || skimKept != nil else { return }
         guard let kept = skimKept, skimURLs != nil || Self.skimSample(kept) else { lowerSkimCurtain(); return }
@@ -877,9 +754,6 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
     private var skimLastSaved: String?
     private var skimResignObserver: NSObjectProtocol?
     private static var skimLastFile: URL? {
-        #if DEBUG
-        if let d = testSupportDir { return d.appendingPathComponent("skim-last.json") }
-        #endif
         guard let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return nil }
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir.appendingPathComponent("skim-last.json")
@@ -923,10 +797,7 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
               let arg = try? JSONSerialization.data(withJSONObject: [kept]), let list = String(data: arg, encoding: .utf8) else { return }
         webView.evaluateJavaScript("window.luminaSkimKeep && luminaSkimKeep.offer ? luminaSkimKeep.offer(\(list)[0]) : 'wait'") { [weak self] r, _ in
             MainActor.assumeIsolated {
-                guard let self else { return }
-                // Both pages in one window: Video was chosen on Import, so its last shoot opens, with no card to click.
-                if (r as? Bool) == true, SetsPage.switchable { self.webView?.evaluateJavaScript("window.luminaSkimKeep && luminaSkimKeep.resume && luminaSkimKeep.resume()", completionHandler: nil); return }
-                guard (r as? String) == "wait", tries < Self.skimHookTries else { return }
+                guard let self, (r as? String) == "wait", tries < Self.skimHookTries else { return }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { MainActor.assumeIsolated { self.offerSkimLast(tries: tries + 1) } }
             }
         }
@@ -1015,7 +886,7 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = true
         panel.prompt = "Add"
-        panel.message = "Choose folders of photos, video or both. Lumina only reads them."
+        panel.message = "Choose folders of ARWs. Lumina only reads them."
         panel.directoryURL = bridge.openFolderParent.map { URL(fileURLWithPath: $0) }
         besidePanel = (panel, was)
         (webView as? SetsDropWebView)?.firstClickActs = true
@@ -1112,7 +983,7 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
         panel.prompt = "Open"
-        panel.message = "Choose a folder of photos, video or both. Lumina only reads it."
+        panel.message = "Choose a folder of ARWs. Lumina only reads it."
         return await run(panel)
     }
 
@@ -1201,16 +1072,13 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
     /// clips kept from the last count, with no panel. Otherwise the panel, then a count of what was picked before WebKit
     /// lists it: a whole drive or a firehose shows the page's card and answers the input with nothing. What WebKit gets is
     /// the clips and their sidecars, never the folder (`skimHand`, LOCAL-CHANGES 298).
-    /// `given`: the folders that came from Import (`skimHandoff`), counted the same way with no panel.
-    private func skimPick(_ given: [URL]? = nil) async -> [URL]? {
-        if given == nil, let held = skimBigHeld, !skimBigForAdd {
+    private func skimPick() async -> [URL]? {
+        if let held = skimBigHeld, !skimBigForAdd {
             skimBigHeld = nil
             if await skimEval("window.luminaSkimBig ? luminaSkimBig.want() : false") as? Bool == true { skimURLs = held.first; skimAddedURLs = []; skimNoFolder = false; skimOpenedHere(held.first); return await skimHand(held) }
         }
         skimBigHeld = nil
-        var chosen = given
-        if chosen == nil { chosen = await chooseClips() }
-        guard let urls = chosen else { return nil }
+        guard let urls = await chooseClips() else { return nil }
         guard let r = await skimCount(urls, room: SkimPickScan.clips) else { return nil }
         if r.tooBig {
             skimBigHeld = r; skimBigForAdd = false
@@ -1395,7 +1263,6 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
             // The folder the clips are in is the open shoot's folder for the storage line (drive, Trash).
             // A reload in place answers with the clips that were open, with no panel (reloadSkimKeeping).
             if let urls = skimReopenURLs { skimReopenURLs = nil; skimOpenedHere(skimURLs ?? urls); completionHandler(urls); return }
-            if let urls = skimHandoff { skimHandoff = nil; Task { @MainActor in completionHandler(await skimPick(urls)) }; return }
             Task { @MainActor in
                 // Resume on Open's card (LOCAL-CHANGES 288): the last shoot's clips from their bookmarks, no panel.
                 if await skimPageFlag("window.luminaSkimResuming === true ? (window.luminaSkimResuming = false, true) : false"), let last = skimLastURLs {

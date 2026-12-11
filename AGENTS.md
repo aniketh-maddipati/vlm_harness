@@ -100,7 +100,6 @@ node Tests/web/signals-release.mjs          # Stills (Release): lumina.signals /
 node Tests/web/faces-pick.mjs               # Stills (Debug): the eyes pass's faces go on the shoot's list and the shoot is built again: a burst's pick leaves eyes shut for the best face (the core's ranking), rows and ids stay, an open stack waits until closed, the cursor follows to the new cover
 node Tests/web/group-stable.mjs             # Stills (Debug): groups are stable per shoot: the home fold settles once (every pair it needs measured), late pairs and faces never split or merge a group, 3 reloads give the same group ids
 node Tests/web/stills-reversible.mjs        # Stills: every move has an inverse (= / −, Space / Esc, stack open / fold, ⇧P / ⌘Z) and Esc backs out of Open and Edit
-node Tests/web/one-import.mjs                # one Import for photos and video: photos open, clips go to Video, both = two doors with nothing read, the other side waits; Video's ⌘1 / ⌘O come here
 node Tests/web/ingest-sources.mjs            # Lumina Ingest (Debug): cards and usual folders under Drop, the C key, other kinds of file still copied, a lost library said; a stand-in for IngestHost
 node Tests/web/ingest-shoots.mjs             # Lumina Ingest (Debug): shoots proposed from gaps, split here / merge with next and undo, a shoot named, the folder pattern, the folders listed before the copy and copied as listed
 node Tests/web/phone-airdrop.mjs            # AirDrop into Photos: Watch Downloads in the app, arrivals on the Phone tile and page, one click into Pick, more join the shoot (the Mac's half: PhoneAirdropTests, PhoneAirdropBridgeTests)
@@ -194,12 +193,8 @@ wordmark, shown only when the host sets `window.luminaSwitch` (every build of th
 none). The Lumina app injects every script (plumbing and Skim's host each do nothing on the other page) and serves
 both pages' files; the switch, or View ▸ Photos / Video, loads the other page in the same window
 (`SetsWindowController.switchPage`, bridge op `switchPage`): Pick's shoot is closed and saved first and reopens on
-the way back; Skim's clips, marks and view come back as ⌘R's reload brings them. **Import is one page for both**
-(ruled 2026-12-11: "we should have one import", "it should be the one used for stills"; `luminaSwitch.shared`, the Lumina
-app only): Photos' Open. Its listing names every file and reads none: photos alone open there, clips alone go to Video, and
-a folder with both shows two doors (`luminaSides`; bridge op `sideClips`). The side not chosen waits, unread, until it is
-clicked. Neither side is lit on Import, and Video's Import step (⌘1, ⌘O) goes there. The web preview and Lumina Skim keep
-their own Open. Tests: `Tests/web/one-import.mjs` (the pages), `OneImportTests` (the window). The app starts on Photos; both sides share its container. The Stills
+the way back; Skim's clips, marks and view come back as ⌘R's reload brings them. Each side keeps its own Open:
+stills are opened on Photos, clips on Video. The app starts on Photos; both sides share its container. The Stills
 preview builds `skim.html` beside its `index.html`, under the same content policy (`build-skim-preview.py --beside-stills`).
 
 **Skim, the video step.** It ships as its own app, "Lumina Skim" (`LUMINA_APP=skim bash Scripts/release.sh local|dmg`:
