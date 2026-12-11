@@ -140,6 +140,15 @@ ok(await LA(() => !!document.querySelector('[data-lumina="open-shoot"]')), 'and 
 await P.keyboard.press('Escape'); await P.waitForTimeout(500);
 const after = await LA(() => ({ view: __l().state.view, cur: __l().state.cur, kept: __l().kept().length }));
 ok(after.view === 'cull' && after.cur === before.cur && after.kept === before.kept, 'esc goes back to Sort, same photo, same picks', [before, after]);
+// the landing is the first launch's only (owner 2026-12-11): once left, every later launch and the way back from Video is Open
+await P.addInitScript(() => { Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false }); });   // a person's browser, not a test's
+const again = async () => { await P.reload(); await P.waitForFunction(() => window.__lumina && __lumina.logic() && __lumina.logic().__luminaPlumbed, null, { timeout: 30000 }); await P.evaluate(`window.__l = ${LOGIC}`); await P.waitForTimeout(300); return LA(() => ({ land: !!document.querySelector('[data-lumina="landing"]'), view: __l().state.view })); };
+await LA(() => localStorage.removeItem('lumina-land-seen'));
+const l1 = await again(), l2 = await again();
+ok(l1.land && l2.land, 'first launch: the landing, and again if it was never left', [l1, l2]);
+await P.click('[data-lumina="enter"]'); await P.waitForTimeout(700);
+const l3 = await again();
+ok(!l3.land && l3.view === 'import', 'after Enter: the next launch opens on Open, no landing', l3);
 ok(A.errors.length === 0, 'app: no page errors', A.errors.slice(0, 3));
 await A.ctx.close();
 await browser.close();
