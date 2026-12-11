@@ -4,7 +4,7 @@
 #   bash Scripts/peek.sh          this checkout's page files (uncommitted work included) into the running app, which reloads
 #   bash Scripts/peek.sh --back   hot/dev's page files again
 #
-# A look, not a landing: hot/dev does not move, nothing is tested but the syntax, and the next landing or Update Now may
+# A look, not a landing: hot/dev does not move, nothing is tested but that the page parses and draws, and the next landing or Update Now may
 # put hot/dev's page back (run it again). Land the batch with Scripts/land.sh when the changes are right.
 # Page files and plumbing.js only (Lumina/Sets/Web): a Swift change needs a build, so it shows once it lands.
 # Refused while hot/dev has commits this branch lacks: the app would lose them. Merge hot/dev first.
@@ -57,6 +57,9 @@ for (const n of names) {
 }
 process.exit(bad);
 JS
+
+# And opened once, headless, as the app opens it: a page that parses can still fail to draw (2026-12-11: one did).
+if [[ -z ${LUMINA_PEEK_FAST:-} && $FROM == "$ROOT" ]]; then node Tests/web/peek-check.mjs || no "not copied: the page does not draw"; fi
 
 # The line the app shows with the reload (lumina-dev-update.json, as dev.sh writes it).
 python3 - "$RES/lumina-dev-update.json" "$(git -C "$FROM" rev-parse --short=8 HEAD)" "$SAY" <<'PY'
