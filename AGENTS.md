@@ -293,6 +293,9 @@ harness enforces it (`Scripts/test_guard.py`, `Tools/LuminaProbe/…/Guard.swift
 
 hot/dev (`~/Library/Caches/com.lumina.dev/hot`, what Lumina Dev hot-reloads) moves only through the gate. Land first, verify
 after: the gate is fast, the full checks run right after and revert what they break. Files: `~/LuminaEvidence/loop/`.
+- **Show a page edit before it lands:** `bash Scripts/peek.sh` (2026-12-11) puts this checkout's page files, uncommitted ones too, into
+  the running Lumina Dev in a second or two (syntax checked, nothing else); `--back` puts hot/dev's back. hot/dev does not move.
+  Small changes: peek each one, land them together.
 - **Land:** from your branch's worktree, all committed: `bash Scripts/land.sh --by <session id> --area <area>` (ask-line
   canvas dock-dnd bursts-faces pro-basics speed native; remembered per branch; hot/dev's own land.sh decides). Merges hot/dev
   in, then `page_bytes.py`, `trust_check.py`, `web_suites.sh --fixtures` (the suites the change selects + the design fixtures;
