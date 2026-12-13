@@ -46,7 +46,7 @@ const read = () => bridge.ops.filter(o => READS.includes(o)), count = () => L(()
 await fresh();
 const sides = () => L(() => [...document.querySelectorAll('[data-lumina="sides"] [role=tab]')].map(e => e.getAttribute('aria-selected')).join());
 ok(await sides() === 'false,false' && await L(() => getComputedStyle(document.querySelector('[data-lumina="sides-pill"]')).opacity) === '0', 'on Import neither side is lit', await sides());
-ok(/Photos: ARW, DNG\. Video: MP4/.test(await L(() => document.querySelector('[data-lumina="where"]').innerText)), 'Import names both kinds');
+ok(/Photos: ARW, DNG, HEIC\. Video: MP4/.test(await L(() => document.querySelector('[data-lumina="where"]').innerText)), 'Import names both kinds');
 await page.click('[data-lumina="side-video"]'); await wait(300);
 ok(await L(() => !window.__went && __l().state.view === 'import'), 'Video with no clips open: the window stays on Import');
 
