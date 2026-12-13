@@ -106,7 +106,7 @@ struct LuminaCommands: Commands {
             Button("Select Row") { send("keepRow") }.keyboardShortcut("a", modifiers: .command)
             Button("Show Picks Only  ⇧P") { send("pass") }
             Divider()
-            Button("Open Stack  ⏎") { send("openStack") }
+            Button("Open Stack  ⏎⏎") { send("openStack") }
             Button("Close Stack  esc") { send("closeStack") }
             Button("Next Unseen  ⇧U") { send("unseen") }
         }
