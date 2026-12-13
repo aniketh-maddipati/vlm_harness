@@ -124,6 +124,12 @@ const P = A.page, LA = (f, a) => P.evaluate(f, a);
 await P.evaluate(`window.__l = ${LOGIC}`);
 await LA(() => __l().setState({ landed: false, view: 'import' })); await P.waitForTimeout(300);   // a test browser skips the landing (navigator.webdriver): put it up
 ok(await LA(() => !!document.querySelector('[data-lumina="landing"]')), 'the landing is up');
+// any key or a click anywhere enters (owner 2026-12-13), and does nothing else; a held ⌘ or ⇧ is not a key yet
+const land = async f => { await LA(() => __l().setState({ landed: false, landOut: false, view: 'import' })); await P.waitForTimeout(250); await f(); await P.waitForTimeout(700); return LA(() => ({ up: !!document.querySelector('[data-lumina="landing"]'), view: __l().state.view, over: !!(__l().state.faq || __l().state.prefsOn || __l().state.phonePage) })); };
+for (const k of ['q', 'Escape', 'ArrowDown', '?', 'Enter', ' ', 'Backspace']) { const r = await land(() => P.keyboard.press(k)); ok(!r.up && r.view === 'import' && !r.over, 'the landing: ' + JSON.stringify(k) + ' enters', r); }
+for (const k of ['Shift', 'Meta', 'Alt']) { const r = await land(() => P.keyboard.press(k)); ok(r.up, 'the landing: ' + k + ' alone does not', r); }
+{ const r = await land(() => P.mouse.click(120, 780)); ok(!r.up && r.view === 'import', 'the landing: a click in the corner enters', r); }
+{ const r = await land(async () => {}); ok(r.up && await LA(() => /Enter/.test(document.querySelector('[data-lumina="enter"]').innerText)), 'the landing: the Enter button stays', r); }
 await P.click('[data-lumina="enter"]'); await P.waitForTimeout(700);
 bridge.pending = dir;
 bridge.kick();
