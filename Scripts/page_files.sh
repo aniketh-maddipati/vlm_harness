@@ -16,4 +16,6 @@ CANVAS="lumina-canvas.js"
 MOTION="lumina-motion.js"
 # Temporary views the ask line composes on the canvas (a typed view spec, docs/ask-canvas/VIEWS.md): loaded after the canvas, installs through it.
 VIEWS="lumina-views.js"
-PAGE_FILES=("$PAGE" "$EDIT_PAGE" support.js "$CORE" lumina-v4-data.js lumina-measure.js "$MOTION" "$CANVAS" "$VIEWS" lumina-selftest.js)
+# The Import page's tiles and bar (2026-12-12): mounted by the page where the app keeps the list (luminaSwitch.shelf).
+IMPORT="lumina-import.js"
+PAGE_FILES=("$PAGE" "$EDIT_PAGE" support.js "$CORE" lumina-v4-data.js lumina-measure.js "$MOTION" "$CANVAS" "$VIEWS" "$IMPORT" lumina-selftest.js)

@@ -367,6 +367,7 @@ nonisolated final class SetsIngest: @unchecked Sendable {
             return empty
         }
         var seen = 0
+        var heics: [(rel: String, size: Int)] = []
         for case let url as URL in e {
             seen += 1
             if seen > limits.entries { return stop(.tooManyFiles) }
@@ -385,6 +386,8 @@ nonisolated final class SetsIngest: @unchecked Sendable {
             let rel = out.name + "/" + inside
             if Self.tetherJpeg(inside: inside, ext: ext) {
                 out.files.append((rel, v.fileSize ?? 0))             // Tether iPhone's copies (Debug builds only)
+            } else if Self.isHeicName(name) {
+                heics.append((rel, v.fileSize ?? 0))
             } else if ext != "arw" && ext != "dng" && ext != "xmp" {
                 out.others.append(rel)
             } else if ext == "arw" || ext == "dng" {
@@ -402,6 +405,9 @@ nonisolated final class SetsIngest: @unchecked Sendable {
             }
         }
         if isCancelled() { return stop(.cancelled) }
+        // An iPhone's HEIC is a photo. One beside a RAW of the same name is that RAW's copy, as a JPEG beside it is.
+        let raws = Set(out.files.map { ($0.rel as NSString).deletingPathExtension.lowercased() })
+        for h in heics { if raws.contains((h.rel as NSString).deletingPathExtension.lowercased()) { out.others.append(h.rel) } else { out.files.append(h) } }
         return out
     }
 
@@ -429,8 +435,29 @@ nonisolated final class SetsIngest: @unchecked Sendable {
 
     static func isJpegName(_ rel: String) -> Bool { ["jpg", "jpeg"].contains((rel as NSString).pathExtension.lowercased()) }
 
+    static func isHeicName(_ rel: String) -> Bool { ["heic", "heif", "hif"].contains((rel as NSString).pathExtension.lowercased()) }
+
+    /// A HEIC as the JPEG the page can read: the same pixels as stored, with its EXIF (when, which lens, which way up), made
+    /// once and kept with the previews. The file itself is only read.
+    private func heic(_ rel: String) throws -> Data {
+        let key = (rel + "|heic") as NSString
+        if let hit = previewCache.object(forKey: key) { lock.withLock { stats.cacheHits += 1 }; return hit as Data }
+        guard let (url, _) = locate(rel) else { throw Failure(.notFound, "not in an opened folder: \(rel)") }
+        let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0
+        guard size <= 64 << 20 else { throw Failure(.bad, "too big for a HEIC") }
+        let data = try read(rel, offset: 0, length: max(size, 1), allowShort: true)
+        guard let out = Self.jpeg(heic: data, quality: 0.92) else { throw Failure(.bad, "the HEIC doesn't decode") }
+        previewCache.setObject(out as NSData, forKey: key, cost: out.count)
+        return out
+    }
+
     /// The first 256 KB of a file (less if the file is shorter).
     func head(_ rel: String) throws -> Data {
+        if Self.isHeicName(rel) {
+            let data = try heic(rel)
+            lock.withLock { stats.heads += 1 }
+            return data.prefix(Self.headBytes)
+        }
         let data = try read(rel, offset: 0, length: Self.headBytes, allowShort: true)
         lock.withLock { stats.heads += 1 }
         headCache.setObject(data as NSData, forKey: rel as NSString, cost: data.count)
@@ -499,6 +526,7 @@ nonisolated final class SetsIngest: @unchecked Sendable {
     }
 
     private func previewBytes(_ p: Preview, cache: Bool) throws -> Data {
+        if Self.isHeicName(p.rel) { return try heic(p.rel) }
         let key = Self.key(p, upright: false) as NSString
         if let hit = previewCache.object(forKey: key) { lock.withLock { stats.cacheHits += 1 }; return hit as Data }
         // A JPEG is its own preview, from its first byte (Tether iPhone's copies); a RAW's never starts at 0.
@@ -618,6 +646,15 @@ nonisolated final class SetsIngest: @unchecked Sendable {
         guard let small = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary) else { return nil }
         let image = [3, 6, 8].contains(orientation) ? turn(small, orientation) : small
         return image.flatMap { encode($0, .jpeg, quality: quality) }
+    }
+
+    /// Every pixel of a HEIC saved as a JPEG, turned as it is stored, its metadata with it.
+    static func jpeg(heic: Data, quality: Double) -> Data? {
+        guard let src = CGImageSourceCreateWithData(heic as CFData, [kCGImageSourceShouldCache: false] as CFDictionary), CGImageSourceGetCount(src) > 0 else { return nil }
+        let out = NSMutableData(), at = CGImageSourceGetPrimaryImageIndex(src)
+        guard let dest = CGImageDestinationCreateWithData(out, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImageFromSource(dest, src, at, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
+        return CGImageDestinationFinalize(dest) ? out as Data : nil
     }
 
     /// Turns a JPEG upright for EXIF orientation 3 / 6 / 8 (exact quarter turns) and saves it again.

@@ -98,6 +98,12 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     private(set) lazy var signals = SetsSignals(ingest: ingest, masks: masks)
     /// Sensor dust across the frames the page names (`lumina.dust`).
     private(set) lazy var dust = SetsDust(ingest: ingest)
+    /// Import's sources (`shelf`): what is on the one Import page, kept across launches.
+    private(set) lazy var shelf: ImportShelf = {
+        let s = ImportShelf(supportDir: supportDir, access: access)
+        s.onDisks = { [weak self] in self?.webView?.evaluateJavaScript("window.__lumina && __lumina.shelfChanged && __lumina.shelfChanged()", completionHandler: nil) }
+        return s
+    }()
     /// Lumina Ingest's copy and library (Debug, `LUMINA_PAGE=ingest` only; `IngestHost`).
     private(set) lazy var ingestHost: IngestHost = {
         let h = IngestHost(supportDir: supportDir)
@@ -502,6 +508,7 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
         // Pulled: stop every read on it first, then tell the page what it has.
         let stopped = removed.map { ingest.markGone(volume: $0.volume) } ?? []
         if let card, !ingest.revive(volume: card.volume).isEmpty { onEvent?("card back: its folders read again") }
+        if card != nil { _ = shelveCard() }
         let names = (try? JSONSerialization.data(withJSONObject: stopped)).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
         // Whether the open shoot lives on the volume that came or went (SAFETY.md 3).
         let ours = { (volume: URL) -> Bool in
@@ -573,29 +580,119 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     /// `add` (Open's sources add up): with another shoot open, the card's folder joins it as an added source does
     /// (`addSource`: read in place, nothing written to the card) and the answer is that listing.
     func cullCard(add: Bool) async -> Any {
-        guard let card = cards.current else { return false }
+        guard cards.current != nil else { return false }
+        switch await grantCard() {
+        case .granted: break
+        case .cancelled: return true
+        case .none: return false
+        }
+        guard let now = cards.current, now.known, let dcim = now.folders.first?.deletingLastPathComponent() else { return false }
+        if add, let shoot = lastOpened, ingest.root(named: shoot.lastPathComponent) != nil { return await addSource(dcim, to: shoot) }
+        open(dcim)
+        return true
+    }
+
+    /// The tiles the open shoot came from, and its id: after a visit to Video the same folders open again, not only the first.
+    private var shelfShoot: (ids: [String], id: String)?
+    private var shelfAsked: [String]?
+    private var shelfVideo: Set<String> = []
+    /// Whether Video still has the clips it was opened with (the window knows).
+    var videoHeld: (() -> Bool)?
+
+    func reopenShelf(_ id: String) -> Bool {
+        guard let s = shelfShoot, s.id == id else { return false }
+        webView?.evaluateJavaScript("window.__lumina && __lumina.shelfOpen(\(Self.json(s.ids)))", completionHandler: nil)
+        return true
+    }
+
+    private enum CardGrant { case granted, cancelled, none }
+
+    /// The card in the slot made readable: at once when it is, else through the folder panel, the first time for this card.
+    private func grantCard() async -> CardGrant {
+        guard let card = cards.current else { return .none }
         if !card.known {
             let dcim = card.volume.appendingPathComponent("DCIM")
             let at = FileManager.default.fileExists(atPath: dcim.path) ? dcim : card.volume
             var refusal: String?
             while true {
                 onEvent?("card panel at \(at.path)" + (refusal == nil ? "" : " (again)"))
-                guard let picked = await chooser.chooseCard(name: card.name, at: at, refusal: refusal) else { onEvent?("card panel cancelled"); return true }
-                guard cards.current?.uuid == card.uuid else { onEvent?("card panel: the card went meanwhile"); return true }
+                guard let picked = await chooser.chooseCard(name: card.name, at: at, refusal: refusal) else { onEvent?("card panel cancelled"); return .cancelled }
+                guard cards.current?.uuid == card.uuid else { onEvent?("card panel: the card went meanwhile"); return .cancelled }
                 if let why = Self.cardPickRefusal(picked, volume: card.volume, name: card.name) { refusal = why; onEvent?("refused card pick \(picked.path)"); continue }
                 access.holdCard(card.uuid, picked: picked)
                 if let data = access.makeBookmark(picked) {
                     do { try cardGrants.save(card.uuid, bookmark: data, path: picked.path) } catch { onEvent?("card \(card.uuid): bookmark not saved (\(error))") }
                 } else { onEvent?("card \(card.uuid): no bookmark for \(picked.path)") }
                 onEvent?("card \(card.uuid): granted by panel (\(picked.lastPathComponent))")
-                guard cards.granted(card.uuid) else { access.releaseCard(card.uuid); return false }
+                guard cards.granted(card.uuid) else { access.releaseCard(card.uuid); return .none }
                 break
             }
         }
-        guard let now = cards.current, now.known, let dcim = now.folders.first?.deletingLastPathComponent() else { return false }
-        if add, let shoot = lastOpened, ingest.root(named: shoot.lastPathComponent) != nil { return await addSource(dcim, to: shoot) }
-        open(dcim)
-        return true
+        return .granted
+    }
+
+    // MARK: Import's sources
+
+    /// The card in the slot goes on the Import page by itself once Lumina may read it (its DCIM folder, under the card's name).
+    private func shelveCard() -> String? {
+        guard SetsPage.switchable, let c = cards.current, c.known, let dcim = c.folders.first?.deletingLastPathComponent() else { return nil }
+        return shelf.add(dcim, name: c.name, card: true)
+    }
+
+    /// A folder dropped, chosen or opened anywhere in the app is on the Import page too.
+    @discardableResult private func shelve(_ url: URL) -> String? {
+        guard SetsPage.switchable else { return nil }
+        let name = url.lastPathComponent == "DCIM" ? (try? url.resourceValues(forKeys: [.volumeNameKey]))?.volumeName : nil
+        return shelf.add(url, name: name, card: SetsFileOps.isCard(url))
+    }
+
+    /// `shelf`: Import's list of folders and cards (`ImportShelf`). Lists names and makes a tile's few previews; opening is
+    /// the page's own ask, as the folders of one drop (photos) or Video's (`onSideClips`).
+    private func shelfOp(_ body: [String: Any]) async -> Any {
+        guard SetsPage.switchable, SetsPage.current == .pick else { return NSNull() }
+        let id = body["id"] as? String ?? ""
+        switch body["act"] as? String {
+        case "list":
+            let waiting = cards.current.flatMap { $0.known ? nil : $0.name }
+            return ["sources": shelf.list(), "card": waiting as Any? ?? NSNull()] as [String: Any]
+        case "take":            // the folders just dropped, or chosen in the panel
+            let urls = pendingDrops
+            pendingDrops = []
+            return urls.compactMap { shelve($0) }
+        case "card":            // the click on a card Lumina has not been let into yet
+            guard await grantCard() == .granted else { return NSNull() }
+            return shelveCard() as Any? ?? NSNull()
+        case "panel":           // full screen, where the panel can't stand beside the window
+            guard let picked = await chooser.chooseSource(allowsDirectories: true), let id = shelve(picked) else { return [String]() }
+            return [id]
+        case "look": return await shelf.look(id) as Any? ?? NSNull()
+        case "pic":
+            guard let rel = body["rel"] as? String else { return NSNull() }
+            return await shelf.pic(id, rel) as Any? ?? NSNull()
+        case "remove": shelf.remove(id); return true
+        case "restore": shelf.restore(id); return true
+        case "order": shelf.order(body["ids"] as? [String] ?? []); return true
+        case "cover":
+            guard let side = body["side"] as? String, ["photos", "video"].contains(side) else { return false }
+            shelf.cover(id, side: side, rel: body["rel"] as? String)
+            return true
+        case "open":
+            // The first folder is the shoot's own: the one longest on the page, whatever order the tiles are in now, so the
+            // same folders always come back to the same decisions.
+            let ids = body["ids"] as? [String] ?? []
+            let urls = shelf.sources.filter { ids.contains($0.id) }.sorted { $0.added < $1.added }.compactMap { shelf.url($0.id) }
+            guard !urls.isEmpty else { return 0 }
+            if body["video"] as? Bool == true {
+                // The same folders again: back to the clips as they were left, not opened afresh.
+                if shelfVideo == Set(ids), videoHeld?() == true { onSwitchPage?(.skim) } else { onSideClips?(urls, true, nil) }
+                shelfVideo = Set(ids)
+                return urls.count
+            }
+            shelfAsked = body["all"] as? [String] ?? ids
+            pendingDrops = Array(urls.prefix(64))
+            return pendingDrops.count
+        default: return NSNull()
+        }
     }
 
     // MARK: Page → native
@@ -680,6 +777,8 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             let photos = body["photos"] as? Bool == true && body["add"] as? Bool != true ? lastOpened : nil
             hook(clipFolders, body["video"] as? Bool == true, photos)
             return (true, nil)
+        case "shelf":
+            return (await shelfOp(body), nil)
         case "haptic":
             haptic()
             return (true, nil)
@@ -777,6 +876,7 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
                 onEvent?("only \(listing.files.count) of the folder's files (Lumina Ingest)")
             }
             noteClips(url, listing)
+            if openOnly == nil { shelve(url) }
             landOnImport = false
             var d = listing.dictionary
             d["workers"] = ingest.workers
@@ -1235,6 +1335,7 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             let session = shoots.session(id).flatMap { String(data: $0, encoding: .utf8) }
             // The shoot header: the decoder map per body (measured once, at .utility) and the pin.
             shootId = id
+            if let ids = shelfAsked { shelfShoot = (ids, id); shelfAsked = nil } else if shelfShoot?.id != id { shelfShoot = nil }
             if let kept = shoots.signals(id).flatMap(SetsSignals.Kept.decode) { signals.seed(kept) }
             #if DEBUG
             if let kept = shoots.askIndex(id) { askIndex.seed(kept) }
@@ -2891,6 +2992,7 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
         if denied { return ["refused": true, "why": "Lumina can't read that folder"] as [String: Any] }
         if listing.stopped != nil { return ["refused": true, "why": "that folder is too big to add whole · add a folder inside it"] as [String: Any] }
         noteClips(url, listing)
+        shelve(url)
         mountHolds.append(access.hold(url, scoped: false))
         let name = ingest.mount(url, under: root)
         var d = Self.listing(listing, under: root, as: name).dictionary

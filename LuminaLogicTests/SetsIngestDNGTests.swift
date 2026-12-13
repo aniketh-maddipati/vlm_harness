@@ -28,7 +28,7 @@ final class SetsIngestDNGTests: XCTestCase {
         try put("b.dng", Data(repeating: 0x02, count: 22))
         try put("C.DNG", Data(repeating: 0x03, count: 33))
         try put("d.jpg", Data(repeating: 0x04, count: 44))
-        try put("e.heic", Data(repeating: 0x05, count: 55))
+        try put("a.heic", Data(repeating: 0x05, count: 55))
         try put("A.xmp", Data("<x:a/>".utf8))
         try put("c.xmp", Data("<x:c/>".utf8))
         try put("._b.dng", Data(repeating: 0x06, count: 66))
@@ -50,7 +50,7 @@ final class SetsIngestDNGTests: XCTestCase {
             Dictionary(uniqueKeysWithValues: listing.xmp.map { ($0.rel, $0.text) }),
             ["shoot/A.xmp": "<x:a/>", "shoot/c.xmp": "<x:c/>"]
         )
-        XCTAssertEqual(Set(listing.others), ["shoot/d.jpg", "shoot/e.heic"])
+        XCTAssertEqual(Set(listing.others), ["shoot/d.jpg", "shoot/a.heic"])
         XCTAssertFalse(listing.files.contains { $0.rel.contains("._") || $0.rel.hasSuffix(".lumina-bak") })
         XCTAssertFalse(listing.others.contains { $0.contains("._") || $0.hasSuffix(".lumina-bak") })
     }

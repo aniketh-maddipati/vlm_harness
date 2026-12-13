@@ -140,6 +140,7 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
                 #if DEBUG
                 if page == .skim || both { bridge.attachVideoHost(host) }   // the video canvas (skimCanvas), Debug only
                 #endif
+                bridge.videoHeld = { [weak self] in self?.skimAway != nil }
                 bridge.onSwitchPage = { [weak self] in self?.switchPage(to: $0) }
                 bridge.onImportPage = { [weak self] in self?.importPage(ask: $0) }
                 bridge.onSideClips = { [weak self] in self?.sideClips($0, video: $1, photos: $2) }
@@ -1046,7 +1047,7 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
     }
 
     func reopen(_ id: String) {
-        guard !bridge.reopen(id: id) else { return }
+        guard !bridge.reopenShelf(id), !bridge.reopen(id: id) else { return }
         // A recent brought over from before the sandbox has no bookmark until its folder is opened once (R1e).
         let imported = bridge.shoots.index().first(where: { $0.id == id }).map { $0.bookmark == nil } ?? false
         say(imported ? SetsEarlierSessions.recentNeedsFolder : "not available · card out or folder moved")

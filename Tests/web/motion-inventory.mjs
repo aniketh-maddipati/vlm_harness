@@ -18,6 +18,7 @@ const FILES = [
   'design/handoff/lumina-cull/Lumina Edit v23.dc.html',
   'design/handoff/lumina-cull/lumina-canvas.js',
   'design/handoff/lumina-cull/lumina-views.js',
+  'design/handoff/lumina-cull/lumina-import.js',
   'design/handoff/lumina-cull/lumina-motion.js',
 ];
 // Pages whose motion is held to the tokens by --check (grows as each page moves onto them).

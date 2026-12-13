@@ -1,12 +1,14 @@
 import AppKit
 import AVFoundation
+import ImageIO
+import UniformTypeIdentifiers
 import WebKit
 import XCTest
 @testable import Lumina
 
-/// One Import for photos and video, through the real window (owner 2026-12-11): a folder with both asks once; Video chosen
-/// opens its clips with no panel while its photos wait unread; Video's Import step comes back to Import with neither side
-/// opened; and each side then opens what it held. The pages' half alone is `Tests/web/one-import.mjs`.
+/// One Import for photos and video, through the real window (owner 2026-12-11, tiles 2026-12-12): a folder with both is a tile on
+/// each side with nothing read; Video opens its clips with no panel; Video's Import step comes back to the same tiles; and
+/// each side opens what it held. The pages' half alone is `Tests/web/one-import.mjs`.
 @MainActor
 final class OneImportTests: XCTestCase {
     private var dir: URL!, window: NSWindow!, controller: SetsWindowController!
@@ -44,35 +46,56 @@ final class OneImportTests: XCTestCase {
 
         try await until("Photos is ready") { await self.js("!!(window.__lumina && __lumina.logic() && __lumina.logic().__luminaPlumbed)") as? Bool == true }
         controller.bridge.open(both)
-        try await until("two doors") { await self.js("document.querySelectorAll('[data-l=\"door\"]').length") as? Int == 2 }
+        let tiles = "window.LuminaImport && LuminaImport.on ? LuminaImport.state().p.map(t => t.name + ' ' + t.n).concat(LuminaImport.state().v.map(t => t.name + ' ' + t.n)).join() : ''"
+        try await until("a tile on each side") { await self.js(tiles) as? String == "Both 3,Both 2" }
         let unread = await js("__lumina.inspect().real") as? Int
-        XCTAssertEqual(unread, 0, "nothing is read while it asks")
+        XCTAssertEqual(unread, 0, "nothing is read to show them")
+        try await until("small pictures from the files themselves") { await self.js("LuminaImport.state().v.every(t => t.got >= 1)") as? Bool == true }
 
-        _ = await js("document.querySelector('[data-lumina=\"side-door-video\"]').click(), true")
+        _ = await js("document.querySelector('[data-l=\"cut\"]').click(), true")
         try await until("Video holds both clips") { await self.clips() == 2 }
         XCTAssertEqual(SetsPage.current, .skim)
 
-        // Video's Import step: the one Import, with neither side opened by coming here.
+        // Video's Import step: the one Import, its tiles as they were, with neither side opened by coming here.
         _ = await js("luminaSwitch.go('import'), true")
-        try await until("Import") {
-            guard SetsPage.current == .pick else { return false }
-            return await self.js("window.__lumina && __lumina.logic() ? __lumina.inspect().view : ''") as? String == "import"
-        }
+        try await until("Import") { guard SetsPage.current == .pick else { return false }; return await self.js(tiles) as? String == "Both 3,Both 2" }
         try await Task.sleep(for: .seconds(1.5))
         let still = await js("__lumina.inspect().real") as? Int
         XCTAssertEqual(still, 0, "the photos still wait")
         XCTAssertEqual(SetsPage.current, .pick, "and the window stays on Import")
 
-        _ = await js("luminaSwitch.go('video'), true")
+        // The same clips again: Video as it was left.
+        _ = await js("document.querySelector('[data-l=\"cut\"]').click(), true")
         try await until("Video again, as it was") { await self.clips() == 2 }
-
-        // The photos of the same folder, one click away: opened now, with no second question.
-        _ = await js("luminaSwitch.go('photos'), true")
-        try await until("the photos that waited") { await self.photos() == 3 }
+        _ = await js("luminaSwitch.go('import'), true")
+        try await until("Import again") { guard SetsPage.current == .pick else { return false }; return await self.js(tiles) as? String == "Both 3,Both 2" }
+        _ = await js("document.querySelector('[data-l=\"sort\"]').click(), true")
+        try await until("the photos, sorted") { await self.photos() == 3 }
         _ = await js("luminaSwitch.go('video'), true")
         try await until("Video a third time") { await self.clips() == 2 }
         _ = await js("luminaSwitch.go('photos'), true")
         try await until("the same shoot again") { await self.photos() == 3 }
+    }
+
+    func testTwoFoldersOpenAsOneShootAndComeBackAsOneFromVideo() async throws {
+        for (f, n) in [("East", 3), ("West", 2)] {
+            let d = dir.appendingPathComponent(f)
+            try FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+            for i in 1...n { try Self.raw(second: i + n * 10).write(to: d.appendingPathComponent("\(f)\(i).ARW")) }
+        }
+        try await Self.clip(dir.appendingPathComponent("West/C0001.MP4"))
+        try Self.heic(dir.appendingPathComponent("East/IMG_1.HEIC"))
+        try await until("Photos is ready") { await self.js("!!(window.__lumina && __lumina.logic() && __lumina.logic().__luminaPlumbed && window.LuminaImport && LuminaImport.on)") as? Bool == true }
+        controller.bridge.dropped([dir.appendingPathComponent("East"), dir.appendingPathComponent("West")])
+        try await until("two folders, one of them with a clip") { await self.js("LuminaImport.state().p.length === 2 && LuminaImport.state().v.length === 1 && LuminaImport.state().p.every(t => t.n > 0)") as? Bool == true }
+        _ = await js("document.querySelector('[data-l=\"sort\"]').click(), true")
+        try await until("six photos, one shoot") { await self.photos() == 6 }
+        let phone = await js("JSON.stringify(__lumina.logic().real.filter(p => /HEIC$/.test(p.path)).map(p => [!!p.unread, p.date, p.portrait]))") as? String
+        XCTAssertEqual(phone, #"[[false,"2026:12:01 18:04:05",true]]"#, "the iPhone's HEIC is read, dated and upright")
+        _ = await js("luminaSwitch.go('video'), true")
+        try await until("the clip beside them") { await self.clips() == 1 }
+        _ = await js("luminaSwitch.go('photos'), true")
+        try await until("both folders again") { await self.photos() == 6 }
     }
 
     func testAFolderOfClipsGoesStraightToVideo() async throws {
@@ -89,6 +112,16 @@ final class OneImportTests: XCTestCase {
     }
 
     // MARK: -
+
+    /// An iPhone's photo held upright: stored on its side.
+    private static func heic(_ url: URL) throws {
+        let c = CGContext(data: nil, width: 1200, height: 800, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        for i in 0..<12 { c.setFillColor(CGColor(red: Double(i) / 12, green: 0.4, blue: 0.7, alpha: 1)); c.fill(CGRect(x: i * 100, y: 0, width: 60, height: 800)) }
+        let d = try XCTUnwrap(CGImageDestinationCreateWithURL(url as CFURL, UTType.heic.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(d, c.makeImage()!, [kCGImagePropertyOrientation: 6, kCGImagePropertyTIFFDictionary: [kCGImagePropertyTIFFModel: "iPhone 16 Pro"],
+                                                       kCGImagePropertyExifDictionary: [kCGImagePropertyExifDateTimeOriginal: "2026:12:01 18:04:05"]] as CFDictionary)
+        XCTAssertTrue(CGImageDestinationFinalize(d))
+    }
 
     private func js(_ s: String) async -> Any? {
         guard let w = controller.webView else { return nil }

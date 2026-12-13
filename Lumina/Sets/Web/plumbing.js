@@ -97,6 +97,8 @@
   // as one listing with it); `stayOpen` keeps the step where it is while a tile's folder is read.
   // `cardIn`: the card is one of the open shoot's sources (lumina.cardInShoot, for Open's Card tile).
   let lastL = null, stayOpen = false, joinSource = null, dropSeveral = null, cardIn = false;
+  // Import's tiles that the open shoot was opened from (their ids): the same ones again go back to it as it was.
+  let shelfSet = null, shelfOpen = null;
   // AirDrop into Photos: the Mac names RAWs that arrived (set in patch, below; __lumina.phoneAirdrop calls it),
   // and the id of the shoot of arrivals, while it is the open one (lumina.airdropShoot).
   let phoneAirdropTell = null, phoneAirdropShoot = null, phoneAirdropSay = null;
@@ -372,6 +374,23 @@
   };
 
   // The data contract the design reads. Absent in the browser prototype; present in the app.
+  // Import's folders and cards (ImportShelf), for the page's lumina-import.js. Present only where the app keeps the list.
+  const shelfAdded = ids => window.LuminaImport && window.LuminaImport.on ? window.LuminaImport.refresh(false, ids || []) : undefined;
+  const shelf = {
+    list: () => native('shelf', { act: 'list' }),
+    look: id => native('shelf', { act: 'look', id }),
+    pic: (id, rel) => native('shelf', { act: 'pic', id, rel }),
+    card: () => native('shelf', { act: 'card' }),
+    remove: id => native('shelf', { act: 'remove', id }),
+    restore: id => native('shelf', { act: 'restore', id }),
+    order: ids => native('shelf', { act: 'order', ids }),
+    cover: (id, side, rel) => native('shelf', { act: 'cover', id, side, rel }),
+    panel: () => native('shelf', { act: 'panel' }).then(ids => shelfAdded(ids)),
+    open: (ids, side, to) => side === 'video' ? native('shelf', { act: 'open', ids, video: true }) : shelfOpen && shelfOpen(ids, to),
+  };
+  // Read when asked: the app's switch script may run after this one.
+  window.lumina = window.lumina || {};
+  Object.defineProperty(window.lumina, 'shelf', { configurable: true, get: () => window.luminaSwitch && window.luminaSwitch.shelf ? shelf : undefined });
   window.lumina = Object.assign(window.lumina || {}, {
     app: true, debug: !!cfg.debug, persisted: true,
     card: null,            // { name, photos, bytes, sony, path, model, range } while a card is in, else null
@@ -1233,6 +1252,7 @@ ${GLOSS}`;
     // session, written first), as long as nothing else was added since. Nothing on disk changes either way.
     joinSource = async L => {
       const before = lastL;
+      shelfSet = L.shelf ? new Set(L.shelf) : null;
       const had = logic.real.length, join = k => { const seen = new Set((L[k] || []).map(x => (x && x.rel) || x)); return (lastL[k] || []).filter(x => !seen.has((x && x.rel) || x)).concat(L[k] || []); };
       const U = Object.assign({}, lastL, { files: join('files'), xmp: join('xmp'), others: join('others'), skippedXmp: join('skippedXmp'), unreadableXmp: join('unreadableXmp') });
       lastL = U; stayOpen = true;
@@ -1261,6 +1281,12 @@ ${GLOSS}`;
       if (cfg.parity || !sw || !sw.shared || typeof C.clipCount !== 'function' || Ls.some(L => L.asked)) return 'photos';
       const photos = Ls.reduce((n, L) => n + (L.files || []).length, 0), clips = Ls.reduce((n, L) => n + C.clipCount(L.files || [], L.others || []), 0);
       if (!clips) return 'photos';
+      // Import with its tiles up: the folder is a tile already, photos on one side and clips on the other, so nothing is
+      // asked. Joining an open shoot, its photos join and the clips wait for Video.
+      if (photos && logic.impLive && logic.impLive()) {
+        if (add) { native('sideClips', { video: false, photos: true, add: true }); return 'photos'; }
+        await native('closeShoot', {}); if (logic.landGo) logic.landGo(true); logic.setView('import', true); await shelfAdded(); return null;
+      }
       const names = Ls.map(L => L.source || L.name), to = photos ? await window.luminaSides({ name: names.length > 1 ? names.length + ' folders' : names[0], photos, clips, add: !!add }) : 'video';
       if (!to) { if (to === null && !add) native('closeShoot', {}); return null; }
       const ok = await native('sideClips', { video: to === 'video', photos: photos > 0, add: !!add });
@@ -1303,17 +1329,39 @@ ${GLOSS}`;
     const readNew = async (L, at, opt) => {
       window.luminaCardGone(false);
       window.lumina.readingCard = !!L.onCard;
+      shelfSet = opt && opt.shelf ? new Set(opt.shelf) : null;
       lastL = L; cardIn = !!L.onCard; stayOpen = !!(opt && opt.stay && (at || opt.drop));
       try { await ingest(L); await afterRead(); } finally { stayOpen = false; }
     };
 
+    // Import's tiles opened (`lumina.shelf.open`): the folders listed first, then read once as one shoot. The same tiles as
+    // the open shoot's go back to it; more of them join it; any others are a shoot of their own, the open one saved and closed.
+    shelfOpen = async (ids, to) => {
+      const has = () => !!(lastL && logic.real && logic.real.length);
+      if (reading) return logic.say('Still reading · try again in a moment');
+      const same = has() && shelfSet && [...shelfSet].every(i => ids.includes(i)), more = same ? ids.filter(i => !shelfSet.has(i)) : ids;
+      if (same && !more.length) return logic.setView(to === 'edit' ? 'edit' : 'cull', true);
+      if (!same && has()) { window.__lumina.closeShoot(); await native('closeShoot', {}); }
+      saveNow();
+      const n = await native('shelf', { act: 'open', ids: more, all: ids }), Ls = [];
+      if (!n) return logic.say('not connected · plug it back in');
+      for (let i = 0; i < n; i++) await logic.openFolder(true, null, { drop: true, more: i > 0, joins: same || Ls.length > 0, hold: Ls });
+      if (!Ls.length) return;
+      if (Ls.some(L => (L.others || []).some(o => logic.constructor.isClip(o)))) native('sideClips', { video: false, photos: true, add: !!same });   // Video can open the clips beside them
+      const L = Object.assign({}, Ls[0]);
+      for (const k of ['files', 'xmp', 'others', 'skippedXmp', 'unreadableXmp']) L[k] = Ls.reduce((a, x) => a.concat(x[k] || []), []);
+      if (!L.files.length) return logic.say('no photos Lumina reads there');
+      openInto = to === 'edit' ? 'edit' : 'cull';
+      if (same) { L.source = Ls.length > 1 ? Ls.length + ' folders' : Ls[0].source; L.shelf = ids; logic.setView(openInto, true); await joinSource(L); } else await readNew(L, null, { drop: true, shelf: ids });
+    };
     // One ARW or DNG, as the page's readOne reads it, from the Mac's reader.
     const readOne = async (f, xmpMap) => {
       const rel = f.rel, name = rel.split('/').pop();
       const head = new Uint8Array(await (await get(media('head', { p: rel }))).arrayBuffer());
+      // A HEIC comes from the Mac as a JPEG with its EXIF (SetsIngest.heic), so it reads as one.
       // A JPEG (Tether iPhone's copies; the Mac lists them only in a Debug build): its Exif block read as the page's
       // readOne reads one, and the whole file is its preview.
-      const isJ = /\.jpe?g$/i.test(name), tf = isJ ? LuminaCore.jpegTiff(head) : null;
+      const isJ = /\.(jpe?g|heic|heif|hif)$/i.test(name), tf = isJ ? LuminaCore.jpegTiff(head) : null;
       const m = isJ ? Object.assign((tf && LuminaCore.parseHead(tf, f.size)) || {}, { previews: [[0, f.size]] }) : LuminaCore.parseHead(head, f.size); if (!m) throw new Error('unreadable');
       let blob = null, pq = null, nt = null, ns = null;
       // The page tries each embedded preview in turn; the first that starts FF D8 wins.
@@ -2998,7 +3046,7 @@ ${GLOSS}`;
       const had = !!(shootId && l.real && l.real.length);
       saveNow();
       try { if (opt && opt.keepView && shootId && l.real) sessionStorage.setItem(SWITCH_KEY, JSON.stringify(viewOf(l))); else sessionStorage.removeItem(SWITCH_KEY); } catch (_) {}
-      shootId = null; lastSaved = ''; base = null; savedKeepers = null; lastRead = null; lastL = null; cardIn = false; phoneAirdropShoot = null;
+      shootId = null; lastSaved = ''; base = null; savedKeepers = null; lastRead = null; lastL = null; shelfSet = null; cardIn = false; phoneAirdropShoot = null;
       window.lumina.readingCard = false; window.lumina.read = null;
       window.luminaCardGone(false);
       l.forget();
@@ -3019,11 +3067,17 @@ ${GLOSS}`;
     async dropped(n) {
       const l = window.__lumina.logic(); if (!l || cfg.parity) return;
       if (l.state.dropOn) l.setState({ dropOn: false });
+      // Import with its tiles up: the folders go on the page, and nothing is opened.
+      if (l.state.view === 'import' && l.impLive && l.impLive()) { if (l.landGo) l.landGo(true); return shelfAdded(await native('shelf', { act: 'take' })); }
       if (reading) return l.say('Still reading · drop it again in a moment');
       n = Math.min(16, +n || 0);
       if (n > 1 && window.luminaSwitch && window.luminaSwitch.shared) return dropSeveral(n);
       for (let i = 0; i < n; i++) await l.openFolder(true, null, { drop: true, stay: true });
     },
+    // A disk came or went (ImportShelf): the tiles ask again what is there.
+    shelfChanged() { if (window.LuminaImport && window.LuminaImport.on) window.LuminaImport.refresh(); },
+    // SetsWindowController, back on Photos after the switch: the same tiles' shoot, read again.
+    shelfOpen(ids) { return shelfOpen ? shelfOpen((ids || []).map(String), 'cull') : undefined; },
     // Read-only state surface for the probe's invariant checker: what the page holds and what the
     // Mac is doing. JSON-safe.
     inspect() {
