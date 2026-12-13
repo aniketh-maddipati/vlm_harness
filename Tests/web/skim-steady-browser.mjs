@@ -2,7 +2,7 @@
 // are listed, and stays where it is; each clip's picture fills in its own tile. Headless Chromium over clips made
 // here with ffmpeg (different lengths, sizes and capture times, so a read that regrouped on length, size or colour
 // would show). Every animation frame the tiles' rectangles are taken; a tile that moves while nothing was pressed
-// is a failure, and so is any change of the grid's scroll height. SKIM_STEADY_V=1 says when each move happened;
+// is a failure. Once the last clip is read the rows settle one time (shapes, scenes and stacks are known then; LOCAL-CHANGES 372). SKIM_STEADY_V=1 says when each move happened;
 // SKIM_STEADY_SHOTS=<dir> saves screenshots during the read.
 // Bounded (LUMINA_WEB_LIMIT, 180 s).
 //
@@ -46,8 +46,8 @@ await p.evaluate(() => {
       R.frames++; if (R.first == null) R.first = performance.now(); (R.ms || (R.ms = {}))[R.frames] = performance.now() - R.first; R.last = performance.now(); R.tiles = Math.max(R.tiles, els.length);
       const sc = els[0].closest('[data-lumina="fused"]') || document.scrollingElement; { const h = Math.round(sc.scrollHeight) + '/' + els.length; if (R.hl !== h) { R.hl = h; R.hist = R.hist || []; R.hist.push([R.frames, Math.round(performance.now() - R.first), h, document.querySelectorAll('[data-lumina="tile-wait"]').length]); } R.heights.add(Math.round(sc.scrollHeight)); }
       els.forEach(el => {
-        const k = el.getAttribute('data-first'), r = el.getBoundingClientRect(), q = [Math.round(r.left), Math.round(r.top + (sc.scrollTop || 0)), Math.round(r.width), Math.round(r.height)].join(',');
-        const was = prev.get(k); if (was && was !== q && R.moves.length < 200) R.moves.push({k, was, now:q, f:R.frames}); prev.set(k, q);
+        const k = el.getAttribute('data-first'), q = [el.style.left, el.style.top, el.style.width, el.style.height].join(',');   // its place on the sheet; the settle glides there
+        const was = prev.get(k); if (was && was !== q && R.moves.length < 200) R.moves.push({k, was, now:q, f:R.frames, wait:document.querySelectorAll('[data-lumina="tile-wait"]').length, busy:!!document.querySelector('[data-lumina="skim-bar"][data-busy="true"]')}); prev.set(k, q);
       });
     }
     requestAnimationFrame(tick);
@@ -68,8 +68,9 @@ const R = await p.evaluate(() => { const R = window.__steady; R.done = true; ret
 if (process.env.SKIM_STEADY_V) { console.log(JSON.stringify(R.hist)); console.log(R.moves.filter((m, i) => i % 10 === 0 || i % 10 === 2).map(m => m.f + ' ' + Math.round(R.ms[m.f] || 0) + 'ms ' + m.k + ' ' + m.was + ' -> ' + m.now).join('\n')); }
 console.log(`  ${N} clips · ${R.frames} frames watched · ${R.tiles} tiles · read in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
 ok(read, 'every clip read');
-ok(R.moves.length === 0, 'no tile moved while the clips were read: ' + R.moves.length + (R.moves.length ? ' moves, first ' + JSON.stringify(R.moves.slice(0, 4)) : ''));
-ok(R.heights.length === 1, 'the canvas kept its height: ' + R.heights.join(' → '));
+const early = R.moves.filter(m => m.wait > 0), frames = [...new Set(R.moves.map(m => m.f))];
+ok(early.length === 0, 'no tile moved while clips were still to be read: ' + early.length + (early.length ? ' moves, first ' + JSON.stringify(early.slice(0, 4)) : ''));
+ok(frames.length <= 1, 'the rows settle once at most, after the last clip is read (' + frames.map(f => Math.round(R.ms[f]) + ' ms').join(', ') + '; heights ' + R.heights.join(' → ') + ')');
 ok(!errs.length, 'no page errors' + (errs.length ? ': ' + errs.slice(0, 3).join(' | ') : ''));
 await b.close();
 fs.rmSync(T, {recursive:true, force:true});

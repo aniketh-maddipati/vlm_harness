@@ -1858,6 +1858,7 @@ class Component extends DCLogic {
   componentWillUnmount() {
     this.olWaitEnd(); clearTimeout(this.olNoteT); window.removeEventListener('mousedown', this._cmd); clearTimeout(this.cacheT); clearTimeout(this.cacheCT);
     clearTimeout(this.kbT); clearTimeout(this.seeT); window.removeEventListener('keydown', this._sk, true); window.removeEventListener('keydown', this._kd); window.removeEventListener('keyup', this._ku);
+    clearTimeout(this._setTm); if (this._setMv) ['pointermove', 'pointerdown', 'keydown', 'wheel'].forEach(k => window.removeEventListener(k, this._setMv, {capture:true}));
     window.removeEventListener('mousemove', this._mm); window.removeEventListener('mouseup', this._mu); window.removeEventListener('click', this._ck); window.removeEventListener('mousedown', this._md); document.removeEventListener('visibilitychange', this._vis);
     window.removeEventListener('focus', this._fo); clearInterval(this.plT); clearTimeout(this.exWT);
     window.removeEventListener('wheel', this._wh); window.removeEventListener('blur', this._bl); window.removeEventListener('gesturestart', this._gs); window.removeEventListener('gesturechange', this._gc); window.removeEventListener('gestureend', this._ge); clearTimeout(this.hT); window.removeEventListener('resize', this._rs); window.removeEventListener('keydown', this._kw); window.removeEventListener('dragenter', this.addEnter); window.removeEventListener('dragleave', this.addLeave); window.removeEventListener('dragover', this.addOver); window.removeEventListener('drop', this.addDrop); window.removeEventListener('beforeunload', this._bu); window.removeEventListener('pagehide', this._ph); clearInterval(this._stT); document.removeEventListener('visibilitychange', this._stV); window.removeEventListener('focus', this._stV); this.dropVid();
@@ -1942,7 +1943,7 @@ class Component extends DCLogic {
   componentDidUpdate(pp, ps) { this.svgSync(); this.glideAll(); this.atSync();
     // the Viewer opens: whether this Mac outlines is asked now (the Mac loads its model on that question), not at the first O
     { const was = this.lvWas; this.lvWas = this.state.lv; if (this.state.lv >= 2 && !(was >= 2) && this.prState === undefined && this.prApi()) this.prCheck(); }
-    this.gsTilesSoon();
+    this.gsTilesSoon(); this.settleSoon();
     if (this.state.step === 'export') this.wsMapView();
     // a slider's typed value (Edit v23's startEdit): the field takes the keys as it opens (the row had them from the click)
     { const ek = this.state.editK; if (ek && this._edK !== ek) { const i = document.querySelector('[data-slider="' + ek + '"] input'); if (i && document.activeElement !== i) { i.focus(); i.select(); } } this._edK = ek; }
@@ -5962,6 +5963,26 @@ class Component extends DCLogic {
   static JU = [0, 84, 116, 158, 208, 276, 350, 440];
   static JU_GAP = 8; static JU_SC = 26; static JU_CAP = 24; static JU_DROP = 14; static JU_MAX = 405;
   static JU_PINCH = 0.2;
+  // While clips are read the rows hold still: a clip keeps the shape and the scenes the breaks they had when the clips were listed
+  // (a clip's shape, length and takes are known only once it is read). When the last one is read and the hand has been still for a
+  // moment, the rows settle once, on the spring, the current clip staying where it is. holdOn: {d, n, ar, cuts} or null.
+  static SETTLE = 900;
+  isReading() { const d = this.d; return !!(d && d.clips && d.clips.some(c => (c._file || c._mock) && c.facts && c.facts.state === 'pending' && !c.why)); }
+  holdOn() {
+    const d = this.d, H = this._hold; if (!d || !d.clips) return null; const n = d.clips.length, ids = n + ':' + (n ? d.clips[0].id + d.clips[n - 1].id : '');
+    if (H && H.d === d && H.ids === ids) return H; if (!this.isReading()) return this._hold = null;
+    const ar = H && H.d === d ? {...H.ar} : {}; d.clips.forEach(c => { if (ar[c.id] == null) ar[c.id] = Component.arOf(c); }); return this._hold = {d, ids, ar, cuts:this.scnCuts()};
+  }
+  scnCuts() { return (this.gapsSorted || []).slice(0, this.scnN()).map(g => g.after); }
+  cAr(c) { const H = this._hold; return H && H.d === this.d && H.ar[c.id] != null ? H.ar[c.id] : Component.arOf(c); }
+  settleSoon() {
+    if (!this._hold || this._hold.d !== this.d || this._setTm || this.isReading()) return; const t0 = performance.now();
+    if (!this._setMv) { this._setMv = () => { this._handAt = performance.now(); }; ['pointermove', 'pointerdown', 'keydown', 'wheel'].forEach(k => window.addEventListener(k, this._setMv, {capture:true, passive:true})); }
+    const look = () => { this._setTm = 0; if (!this._hold || this._hold.d !== this.d || this.isReading()) return; if (performance.now() - Math.max(t0, this._handAt || 0) < Component.SETTLE || this.boxS || this._fan || this.state.held) { this._setTm = setTimeout(look, 250); return; }
+      const st = this.state, grid = this.cvGrid() && this.sc, id = st.cur, el = grid && id && this.gOfAll ? this.sc.querySelector('[data-gi="' + this.gOfAll[id] + '"]') : null, at = el && el.getBoundingClientRect(), r = grid && this.sc.getBoundingClientRect(), flip = grid ? this.cvRects() : null; this._hold = null;
+      this.setState(s => ({tick:(s.tick || 0) + 1}), () => { if (grid && this.cvGrid()) this.cvLand(id, at && at.bottom > r.top && at.top < r.bottom ? at : null, null, flip); }); };
+    this._setTm = setTimeout(look, 250);
+  }
   static arOf(c) { const a = c && c.w > 0 && c.h > 0 ? c.w / c.h : 16 / 9; return Math.max(0.4, Math.min(3, a)); }
   // juRows: where the rows break. X: [{a (width over height), first (starts a scene)}]; every row but the last is stretched to W, and
   // a row taller than asked costs three times what a lower one does. Returns [[from, to, height]].
@@ -6076,13 +6097,13 @@ class Component extends DCLogic {
   cvTi() { return Component.TI_DEF; }
   cvRub(pz) { return Component.rubber(pz, this.cvZl() - 1, Component.JU.length - 2); }
   cvG(gi) { const G = this.G || []; return G[gi != null ? gi : (this.gOfAll ? this.gOfAll[this.state.cur] : 0) ?? 0] || null; }
-  cvSecs() { const tv = !!this.tvLay(), G = this.G || []; if (!this.cvClips() || !this.SC) return [{n:G.length, ar:G.map(g => Component.arOf(g.clips[0]))}]; const S = this.SC.map(() => []); G.forEach(g => { if (S[g.sc]) S[g.sc].push(Component.arOf(g.clips[0])); }); return S.map(ar => ({n:ar.length, ar, band:tv})); }
+  cvSecs() { const tv = !!this.tvLay(), G = this.G || []; if (!this.cvClips() || !this.SC) return [{n:G.length, ar:G.map(g => this.cAr(g.clips[0]))}]; const S = this.SC.map(() => []); G.forEach(g => { if (S[g.sc]) S[g.sc].push(this.cAr(g.clips[0])); }); return S.map(ar => ({n:ar.length, ar, band:tv})); }
   // How many pauses start a scene: the longest natural ones, or as many as were asked for on the rail.
   scnN() { const gs = this.gapsSorted || []; return this.userCut ? Math.min(gs.length, this.state.nCut) : gs.filter(g => (g.sc || 0) >= 0.75).length; }
   cvToggle = () => { const st = this.state, cv = !st.cv; this.pinch = 0; this.wantScroll = cv ? ['@cur'] : null; this.setState({cv, lv:st.lv === 1 || (!cv && st.lv === 0) ? 0 : st.lv, gi:(this.gOfAll && this.gOfAll[st.cur]) ?? 0, sel:[], box:null, scTop:0, skim:null}); };
   fInRef = el => { this.fIn = el; };
   // How many scenes: the slider, [ and ]. One value (nCut, the strongest breaks kept); the tiles keep their size.
-  cvSet(v) { const max = (this.gapsSorted || []).length; v = Math.max(0, Math.min(max, v)); this.userCut = true; this.kbAt = Date.now(); this.wantScroll = ['@cur']; this.setState({nCut:v, nCutUi:null, skim:null}); }
+  cvSet(v) { const max = (this.gapsSorted || []).length; v = Math.max(0, Math.min(max, v)); this.userCut = true; if (this._hold) this._hold.ids = ''; this.kbAt = Date.now(); this.wantScroll = ['@cur']; this.setState({nCut:v, nCutUi:null, skim:null}); }
   cvFold(d) { this.cvSet(this.scnN() + d); }
   // − / =: smaller or larger clips. A size that would leave every row as it is (few clips stretch to the edges) is passed over.
   cvZoom(d) {
@@ -6187,7 +6208,7 @@ class Component extends DCLogic {
   stks() {
     const none = this._stNone || (this._stNone = {groups:[], by:{}}), d = this.d, st = this.state; if (!Component.stacksOn || !d || !d.clips || st.step !== 'skim' || (st.tvs && st.tvs.length)) return none;
     const C = d.clips, key = C.length + ':' + (C.length ? C[0].id + C[C.length - 1].id : '') + ':' + C.reduce((n, c) => n + (c.trashed ? 1 : 0), 0); if (this._st && this._st.d === d && this._st.key === key) return this._st;
-    if (C.some(c => (c._file || c._mock) && c.facts && c.facts.state === 'pending' && !c.why)) return this._st && this._st.d === d ? this._st : none;
+    if (this._hold || this.isReading()) return this._st && this._st.d === d ? this._st : none;
     const groups = this.takesNow().groups.map(g => ({key:g.ids[0], ids:g.ids.slice(), best:g.best || g.ids[0], why:g.why})), by = {}; groups.forEach(g => g.ids.forEach(id => { by[id] = g; })); return this._st = {d, key, groups, by};
   }
   stkTop(k) { const m = this.state.marks, t = this.stTop && this.stTop[k.key]; return t && m[t] === 'keep' ? t : k.ids.find(id => m[id] === 'keep') || k.best; }
@@ -6283,9 +6304,9 @@ class Component extends DCLogic {
       const ring = [isCur ? '0 0 0 2px #1E1D1B,0 0 0 4px #EFECE6' : '', sel ? '0 0 0 ' + (isCur ? 7 : 3) + 'px #FFD27A' : hl ? '0 0 0 ' + (isCur ? 6 : 2) + 'px rgba(255,210,122,0.9)' : ''].filter(Boolean).join(',') || 'none', rg = this.rgVals(c0), ev = this.evChip([c0]);
       return {i:g.i, n:1, first:c0.id, pcid:c0.id, x:it.x, y:it.y, w:it.w, h:it.h, bw, bh, ring, stk:fold ? String(k.ids.length) : '', take:k && k.open && c0.id !== k.top ? '1' : '0', hl:hl ? '1' : '0', mk:m || '', hov, title:nm(c0), cell:dur, gamOn:!!gam, gam, gamR:(lenW + 10).toFixed(0) + 'px', nmR:(lenW + gamW + 24).toFixed(0),
         und:!fold ? [] : k.ids.filter(id => id !== c0.id).slice(0, 2).map((id, i) => { const c = this.byId[id]; return {x:(i + 1) * 7, y:Math.round((it.h - bh - (i + 1) * 6) * 10) / 10, b:i ? 0.55 : 0.78, bg:this.tone(c, this.coverIdx(c), false, this.gSlotOf(id)).bg}; }).reverse(),
-        aria:nm(c0) + ' · ' + this.hm(c0.t) + ' · ' + dur + (gam ? ' · ' + gam : '') + (m ? ' · ' + this.W(m) : '') + (fold ? ' · ' + (k.ids.length) + ' takes' + (c0.id === k.best && /est/.test(k.why || '') ? ', this one the ' + k.why : '') : '') + (sm ? ' · “' + sm.by + '” at ' + this.tc(sm.t) : ''), thumb:t.bg, flt:t.flt, phOn:this.waiting(c0), phName:nm(c0), phSub:this.phSub(c0),
+        aria:nm(c0) + ' · ' + this.hm(c0.t) + ' · ' + dur + (gam ? ' · ' + gam : '') + (m ? ' · ' + this.W(m) : '') + (fold ? ' · ' + (k.ids.length) + ' takes' + (c0.id === k.best && /est/.test(k.why || '') ? ', this one the ' + k.why : '') : '') + (sm ? ' · “' + sm.by + '” at ' + this.tc(sm.t) : ''), thumb:Math.abs(Component.arOf(c0) / this.cAr(c0) - 1) > 0.05 ? t.bg.replace(/\bcover\b/g, 'contain') : t.bg, flt:t.flt, phOn:this.waiting(c0), phName:nm(c0), phSub:this.phSub(c0),
         edge:gm ? 'inset 0 0 0 3px ' + MK[gm] + '99' : m ? 'inset 0 0 0 3px ' + MK[m] : 'none', ghost:!!gm, ghostT:this.W(gm), ghostC:gm ? MK[gm] : '#B8B3AB',
-        skOn:hov, sk:hov ? [0, 1, 2, 3, 4, 5, 6, 7].map(q => ({c:q === skI ? '#FFD27A' : 'rgba(22,21,20,0.55)'})) : [], ...rg, rgOn:!!rg.rgOn && (hov || !!(this.ranges()[c0.id] || []).length), ...(hov ? {rgB:'7px'} : null), ...ev, evOn:!!ev.evOn && (hov || isCur)};
+        skOn:hov, sk:hov ? [0, 1, 2, 3, 4, 5, 6, 7].map(q => ({c:q === skI ? '#FFD27A' : 'rgba(22,21,20,0.55)'})) : [], ...rg, rgOn:!!rg.rgOn && (hov || !!rg.pwOn || !!(this.ranges()[c0.id] || []).length), ...(hov ? {rgB:'7px'} : null), ...ev, evOn:!!ev.evOn && (hov || isCur)};
     }).filter(Boolean);
     vals.stkOn = !!J.tray; vals.stkT = J.tray || {}; vals.stkL = J.lead || {};
     // a view's sections (the ask line, luminaCanvas.arrange): a band over each, its name in his words, what was read, how many and how long; a line across between them
@@ -6307,7 +6328,8 @@ class Component extends DCLogic {
     });
     // a scene that starts inside a row says so over its first clip (and every scene does where there is no room for the rail)
     vals.fh = TV ? [] : J.caps.filter(c => seen(c.row)).map(c => { const q = S4(c.s); return {s:c.s, x:c.x, y:c.y, w:Math.max(40, c.w), time:(newDay(c.s) ? day(c.s) + ' · ' : '') + this.hm(SC[c.s].clips[0].t), c:newDay(c.s) ? '#FFD27A' : '#B8B3AB', line:q.n + ' · ' + this.fmtDur(q.dur), bg:whole(c.s) ? 'rgba(255,210,122,0.07)' : 'transparent', tip:tipOf(c.s, q)}; });
-    const sn = this.scnN(); vals.fFootOn = rail && gs.length > 0 && !vals.vsOn; vals.scSay = this.plural(SC.length, 'scene'); vals.scFewer = e => { Component.letGo(e); this.cvFold(-1); }; vals.scMore = e => { Component.letGo(e); this.cvFold(1); }; vals.scFewerOp = sn > 0 ? 1 : 0.3; vals.scMoreOp = sn < gs.length ? 1 : 0.3;
+    // the foot of the rail gives its corner to the ask line and its steps
+    const sn = this.scnN(); vals.fFootOn = rail && gs.length > 0 && !vals.vsOn && !st.ask && !this.state.run; vals.scSay = this.plural(SC.length, 'scene'); vals.scFewer = e => { Component.letGo(e); this.cvFold(-1); }; vals.scMore = e => { Component.letGo(e); this.cvFold(1); }; vals.scFewerOp = sn > 0 ? 1 : 0.3; vals.scMoreOp = sn < gs.length ? 1 : 0.3;
   }
   railGo = e => { const g = this.G[+e.currentTarget.getAttribute('data-rg')]; Component.letGo(e); if (!g) return; this.kbAt = Date.now(); this.wantScroll = ['@cur']; this.anchor = null; this.setState({cur:g.clips[0].id, skim:null}); };
   // a picture behind a stack has a slot of its own (pic keeps what is on show there until the next picture is decoded)
@@ -6441,7 +6463,7 @@ class Component extends DCLogic {
         this.G = this.SC.flatMap(x => x.clips).map((c, i) => ({key:'c' + c.id, i, clips:[c], vis:[c], why:'', gapS:null, title:this.hm(c.t), bytes:c.bytes}));
       } else {
         // scenes over the clips; takes of one view are one tile, the best on top, and an open stack's others come right after it
-        const S = this.SC = this.buildGroups(new Set((this.gapsSorted || []).slice(0, this.scnN()).map(g => g.after))), K = this.stks(), G = [], done = new Set(), sc = {}; S.forEach(x => x.clips.forEach(c => { sc[c.id] = x.i; }));
+        const hold = this.holdOn(), S = this.SC = this.buildGroups(new Set(hold ? hold.cuts : this.scnCuts())), K = this.stks(), G = [], done = new Set(), sc = {}; S.forEach(x => x.clips.forEach(c => { sc[c.id] = x.i; }));
         const put = (c, i, stk) => G.push({key:'c' + c.id, i:G.length, sc:i, clips:[c], vis:[c], stk, why:'', gapS:null, title:this.hm(c.t), bytes:c.bytes});
         S.forEach(x => x.clips.forEach(c => { if (done.has(c.id)) return; const k = K.by[c.id]; if (!k || k.ids.some(id => sc[id] !== x.i)) return put(c, x.i, null);
           k.ids.forEach(id => done.add(id)); const top = this.stkTop(k), stk = {...k, top, open:this.state.stk === k.key}; put(this.byId[top], x.i, stk); if (stk.open) k.ids.forEach(id => { if (id !== top) put(this.byId[id], x.i, stk); }); else G[G.length - 1].vis = [this.byId[top], ...k.ids.filter(id => id !== top).map(id => this.byId[id])]; }));

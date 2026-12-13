@@ -17,7 +17,7 @@ const page = path.join(T0, 'preview.html'); execFileSync('python3', [path.join(R
 const b = await pw.chromium.launch({executablePath:process.env.CHROMIUM || undefined});
 const p = await (await b.newContext({viewport:{width:1440, height:900}})).newPage(), errs = []; p.on('pageerror', e => errs.push(String(e)));
 const wait = ms => p.waitForTimeout(ms);
-await p.goto('file://' + page); await wait(800); await p.setInputFiles('input[type=file]', CLIPS);
+await p.goto('file://' + page + '?stacks=0'); await wait(800); await p.setInputFiles('input[type=file]', CLIPS);
 for (let k = 0; k < 90; k++) { await wait(500); if (await p.evaluate(() => { try { const a = JSON.parse(localStorage.getItem('lumina-skim:clock') || '[]')[0]; return !!(a && a.done != null); } catch (x) { return false; } })) break; }
 await p.evaluate(() => { const b = document.querySelector('[data-lumina="sort-now"]'); if (b) b.click(); }); await p.mouse.click(2, 600); await wait(400);
 for (let k = 0; k < 3 && !(await p.$('[data-lumina="keybar"]')); k++) { await p.keyboard.press('Enter'); await wait(500); }

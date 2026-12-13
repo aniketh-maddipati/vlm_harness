@@ -66,7 +66,7 @@ test('motion: tiles glide to their new places on the one spring; a pinch let go 
 
 
 test('the page: scenes by the longest pauses in full rows, − / = and a pinch for size, plain buttons throughout', () => {
-  assert.match(src, /this\.buildGroups\(new Set\(\(this\.gapsSorted \|\| \[\]\)\.slice\(0, this\.scnN\(\)\)/);
+  assert.match(src, /scnCuts\(\) \{ return \(this\.gapsSorted \|\| \[\]\)\.slice\(0, this\.scnN\(\)\)/);
   assert.match(src, /Component\.juPinch\(/);
   const a = src.indexOf('<sc-if value="{{ lvF }}"'), b = src.indexOf('<sc-if value="{{ lv0 }}"'), tpl = src.slice(a, b);
   for (const part of ['data-lumina="time-rail"', 'data-lumina="rail-tick"', 'data-lumina="rail-now"', 'data-lumina="time-mark"', 'data-lumina="stack-tray"']) assert.ok(tpl.includes(part), part);

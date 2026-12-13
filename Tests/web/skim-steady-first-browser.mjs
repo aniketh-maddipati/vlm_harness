@@ -51,7 +51,7 @@ await ctx.addInitScript(() => {
 });
 await ctx.addInitScript('window.luminaAsk = true;\n' + ASK);
 const p = await ctx.newPage(), errs = []; p.on('pageerror', e => errs.push(String(e)));
-ctx.setDefaultTimeout(90000); await p.goto('file://' + page, {timeout:120000}); await p.waitForTimeout(800);
+ctx.setDefaultTimeout(90000); await p.goto('file://' + page + '?stacks=0', {timeout:120000}); await p.waitForTimeout(800);
 await p.addStyleTag({content:'[data-lumina="build"]{display:none!important}'});
 await p.setInputFiles('input[type=file]', dir);
 for (let k = 0; k < 120; k++) { await p.waitForTimeout(500); if (await p.evaluate(() => { try { const a = JSON.parse(localStorage.getItem('lumina-skim:clock') || '[]')[0]; return !!(a && a.done != null); } catch (x) { return false; } })) break; }
@@ -72,12 +72,8 @@ ok(by.C0002.steady.after === 0.59 && by.C0002.steady.before === 1.68 && by.C0002
 // 2. Sort: the chip
 for (let k = 0; k < 3 && !(await p.$('[data-lumina="keybar"]')); k++) { await p.keyboard.press('Enter'); await wait(500); }
 { const clipsTab = p.locator('[data-lumina="levels"] [role=tab]').nth(1); if (await clipsTab.count()) { await clipsTab.click(); await wait(300); } await p.mouse.click(2, 600); await wait(300); }
-// (the chip row is in the page for every tile and drawn in the full layout; the plain Sort tile shows a name and a length)
-{ const chips = await p.evaluate(ids => Object.fromEntries(ids.map(([n, id]) => [n, [...document.querySelectorAll('[data-lumina="tile-chips"] [data-cid="' + id + '"]')].map(e => e.textContent.trim()).join(' | ')])), F.map(c => [c.name, c.id]));
-  console.log('tiles: ' + JSON.stringify(chips));
-  ok(/shaky · fixable/.test(chips.C0002 || ''), 'the tile of the clip Steady can fix says so: shaky · fixable');
-  ok(/shaky/.test(chips.C0003 || '') && !/fixable/.test(chips.C0003 || '') && /shaky/.test(chips.C0004 || '') && !/fixable/.test(chips.C0004 || '') && !/shaky/.test(chips.C0001 || ''), 'the ones it can’t bring under the line say shaky; a steady clip says nothing');
-  await snap('sort-forecast'); }
+// (since 2026-12-13 a tile at rest is the picture alone; the forecast is on the Viewer's panel, part 3)
+ok((await p.$$('[data-lumina="tile-chips"]')).length === 0, 'no words over the clips at rest'); await snap('sort-forecast');
 
 // 3. Edit: Steady is the first thing on the panel, with the forecast beside it
 let at = 0;   // the grid's cursor starts on the first clip and stays on the clip the Viewer was closed on

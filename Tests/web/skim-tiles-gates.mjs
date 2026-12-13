@@ -46,7 +46,7 @@ const b = await pw.chromium.launch({executablePath:process.env.CHROMIUM || undef
 const ctx = await b.newContext({viewport:{width:1440, height:1000}}), errs = [];
 await ctx.addInitScript(() => { try { localStorage.setItem('lumina-skimrail', 'more'); } catch (x) {} });   // the rail's More open (2026-12-06): these checks use what it holds
 const p = await ctx.newPage(); p.on('pageerror', e => errs.push(String(e))); if (process.env.DBG) p.on('console', m => console.log('CON', m.text().slice(0, 300)));
-ctx.setDefaultTimeout(90000); await p.goto('file://' + page, {timeout:120000}); await p.waitForTimeout(800);
+ctx.setDefaultTimeout(90000); await p.goto('file://' + page + '?stacks=0', {timeout:120000}); await p.waitForTimeout(800);
 await p.setInputFiles('input[type=file]', dir);
 for (let k = 0; k < 80; k++) { await p.waitForTimeout(500); if (await p.evaluate(() => { try { const a = JSON.parse(localStorage.getItem('lumina-skim:clock') || '[]')[0]; return !!(a && a.done != null); } catch (x) { return false; } })) break; }
 await p.waitForTimeout(1500);
@@ -118,8 +118,8 @@ ok(moved.every(d => d > 5), 'the look moves the tiles (ΔE median vs as shot): '
   if (sk !== u0) { await waitFrames(2); const gs = await sample(t1), ps = plain[1]; ok(deMed(gs, ps) > 5, 'the skimmed frame is graded too: ΔE vs as shot ' + deMed(gs, ps).toFixed(1)); }
   else console.log('skip  the skimmed frame (a still clip: hover shows the same poster)');
   await p.mouse.move(5, 5); await p.waitForTimeout(200);
-  const outl = () => p.$$eval('[data-gi]', B => B.map(x => getComputedStyle(x).outlineStyle !== 'none'));
-  // the outline marks the current tile once a key is used; so: click a tile, then an arrow, and the neighbour is current
+  const outl = () => p.$$eval('[data-gi]', B => B.map(x => /0px 0px 0px 4px/.test(getComputedStyle(x.firstElementChild).boxShadow)));
+  // the ring marks the current tile; so: click a tile, then an arrow, and the neighbour is current
   const T2 = (await tiles()).map((t, i) => ({...t, i})).sort((x, y) => x.x - y.x), L_ = T2[0], R_ = T2[1];
   const cur = async () => (await outl()).findIndex(Boolean);
   await p.mouse.click(L_.x + L_.w / 2, L_.y + L_.h / 2); await p.waitForTimeout(200); await p.mouse.move(5, 5); await p.keyboard.press('Escape'); await p.keyboard.press('ArrowRight'); await p.waitForTimeout(300);

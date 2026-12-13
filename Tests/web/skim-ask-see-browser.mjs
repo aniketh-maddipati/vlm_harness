@@ -50,7 +50,7 @@ const b = await pw.chromium.launch({executablePath:process.env.CHROMIUM || undef
 async function open(mode, before) {
   const p = await (await b.newContext({viewport:{width:1440, height:1000}})).newPage(), errs = []; p.on('pageerror', e => errs.push(String(e)));
   await p.addInitScript('window.luminaAsk = true;\n' + ASK + (mode ? '\n' + STUB(mode) : ''));
-  await p.goto('file://' + page); await p.waitForTimeout(1000);
+  await p.goto('file://' + page + '?stacks=0'); await p.waitForTimeout(1000);
   if (before) await p.evaluate(before);
   await p.setInputFiles('input[type=file]', dir);
   return {p, errs};

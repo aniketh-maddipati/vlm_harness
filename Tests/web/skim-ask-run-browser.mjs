@@ -45,7 +45,7 @@ const b = await pw.chromium.launch({executablePath:process.env.CHROMIUM || undef
 async function open(extra) {
   const p = await (await b.newContext({viewport:{width:1440, height:900}, deviceScaleFactor:shots ? 2 : 1})).newPage(), errs = []; p.on('pageerror', e => errs.push(String(e)));
   await p.addInitScript('window.luminaAsk = true;\n' + ASK + (extra ? '\n' + extra : ''));
-  await p.goto('file://' + page); await p.waitForTimeout(1000);
+  await p.goto('file://' + page + '?stacks=0'); await p.waitForTimeout(1000);
   await p.setInputFiles('input[type=file]', dir);
   const read = () => p.evaluate(() => { try { const a = JSON.parse(localStorage.getItem('lumina-skim:clock') || '[]')[0]; return !!(a && a.done != null); } catch (x) { return false; } });
   for (let k = 0; k < 80; k++) { await p.waitForTimeout(500); if (await read()) break; }

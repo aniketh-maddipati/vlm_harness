@@ -22,7 +22,7 @@ execFileSync('python3', [path.join(ROOT, 'Scripts/build-skim-preview.py'), page]
 const b = await pw.chromium.launch({executablePath:process.env.CHROMIUM || undefined});
 const ctx = await b.newContext({viewport:{width:1440, height:900}, reducedMotion:REDUCE ? 'reduce' : 'no-preference'});
 const p = await ctx.newPage(), errs = []; p.on('pageerror', e => errs.push(String(e)));
-await p.goto('file://' + page); await p.waitForTimeout(800);
+await p.goto('file://' + page + '?stacks=0'); await p.waitForTimeout(800);
 await p.setInputFiles('input[type=file]', CLIPS);
 for (let k = 0; k < 90; k++) { await p.waitForTimeout(500); if (await p.evaluate(() => { try { const a = JSON.parse(localStorage.getItem('lumina-skim:clock') || '[]')[0]; return !!(a && a.done != null); } catch (x) { return false; } })) break; }
 await p.evaluate(() => { const b = document.querySelector('[data-lumina="sort-now"]'); if (b) b.click(); }); await p.mouse.click(2, 600); await p.waitForTimeout(400);
