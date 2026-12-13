@@ -48,7 +48,10 @@ nonisolated struct SkimAirdrop: Sendable {
     private var lastActivity: TimeInterval = -.infinity
     private var firstSettled: TimeInterval?
 
-    init(existing: [String]) { before = Set(existing) }
+    /// Which names may be arrivals: clips for Video; the Import page takes photos too.
+    private let accepts: @Sendable (String) -> Bool
+
+    init(existing: [String], accepts: @escaping @Sendable (String) -> Bool = { SkimAirdrop.isArrival($0) }) { before = Set(existing); self.accepts = accepts }
 
     /// Something is on its way: the watcher keeps looking every half second until this is false.
     var waiting: Bool { !settling.isEmpty || !settled.isEmpty }
@@ -59,7 +62,7 @@ nonisolated struct SkimAirdrop: Sendable {
         for name in settling.keys where files[name] == nil { settling[name] = nil }
         for name in settled.keys where files[name] == nil { settled[name] = nil }
         for name in handed.keys where files[name] == nil { handed[name] = nil }
-        for (name, mark) in files where Self.isArrival(name) && !before.contains(name) {
+        for (name, mark) in files where accepts(name) && !before.contains(name) {
             if let h = handed[name], h == mark { continue }
             if let s = settled[name] {
                 if s == mark { continue }
@@ -109,9 +112,11 @@ nonisolated final class SkimAirdropWatch: @unchecked Sendable {
     private let onGone: @Sendable () -> Void
     private let clock: @Sendable () -> TimeInterval
 
-    init(folder: URL, clock: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
+    private let accepts: @Sendable (String) -> Bool
+
+    init(folder: URL, accepts: @escaping @Sendable (String) -> Bool = { SkimAirdrop.isArrival($0) }, clock: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
          onBatch: @escaping @Sendable ([URL]) -> Void, onGone: @escaping @Sendable () -> Void) {
-        self.folder = folder; self.clock = clock; self.onBatch = onBatch; self.onGone = onGone
+        self.folder = folder; self.accepts = accepts; self.clock = clock; self.onBatch = onBatch; self.onGone = onGone
     }
 
     /// Starts watching; what is in the folder now is never handed over. False when the folder can't be opened or read.
@@ -127,7 +132,7 @@ nonisolated final class SkimAirdropWatch: @unchecked Sendable {
         }
         src.setCancelHandler { close(fd) }
         queue.sync {
-            state = SkimAirdrop(existing: Array(now.keys))
+            state = SkimAirdrop(existing: Array(now.keys), accepts: accepts)
             source = src
         }
         src.resume()
@@ -145,7 +150,7 @@ nonisolated final class SkimAirdropWatch: @unchecked Sendable {
     private func list() -> [String: SkimAirdrop.Mark]? {
         guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return nil }
         var out: [String: SkimAirdrop.Mark] = [:]
-        for n in names where SkimAirdrop.isArrival(n) {
+        for n in names where accepts(n) {
             var st = stat()
             guard lstat(folder.appendingPathComponent(n).path, &st) == 0, (st.st_mode & S_IFMT) == S_IFREG else { continue }
             out[n] = .init(size: Int64(st.st_size), modified: Double(st.st_mtimespec.tv_sec) + Double(st.st_mtimespec.tv_nsec) / 1e9)

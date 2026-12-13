@@ -25,6 +25,10 @@ final class ImportShelf {
         /// The last listing's counts, so an absent source still says them.
         var photos: Int?
         var clips: Int?
+        /// The days it was shot on and its cameras (`ImportFacts`), and what it is stored on, so an absent source still says them.
+        var facts: ImportFacts.Folder?
+        var kind: String?
+        var volume: String?
         /// Taken off the page. It stays until the next launch, so undo brings it back with its grant.
         var gone: Bool?
     }
@@ -45,13 +49,19 @@ final class ImportShelf {
     /// A disk came or went: the page asks for the list again.
     var onDisks: (() -> Void)?
     private var watching: [NSObjectProtocol] = []
+    private var reading: [String: Task<ImportFacts.Folder?, Never>] = [:]
+    /// What AirDrop brought, counted to the folders it belongs with.
+    let air: ImportAirdrop
+    static let drop = "air:"
 
     init(supportDir: URL, access: SetsAccess) {
         file = supportDir.appendingPathComponent("import", isDirectory: true).appendingPathComponent("shelf.json")
         self.access = access
+        air = ImportAirdrop(supportDir: supportDir)
         let saved = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode([Source].self, from: $0) } ?? []
         sources = saved.filter { $0.gone != true }
         if sources.count != saved.count { save() }
+        air.places = { [weak self] in await self?.places() ?? [] }
         let nc = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.didMountNotification, NSWorkspace.didUnmountNotification] {
             watching.append(nc.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.onDisks?() } })
@@ -66,7 +76,7 @@ final class ImportShelf {
     func letGo(of volume: URL) {
         let v = Self.place(volume)
         for (id, h) in held where Self.place(h.url).hasPrefix(v + "/") || Self.place(h.url) == v {
-            tasks[id]?.cancel()
+            tasks[id]?.cancel(); reading[id]?.cancel()
             access.release(h.token); held[id] = nil; looks[id] = nil
         }
     }
@@ -97,12 +107,29 @@ final class ImportShelf {
         return at
     }
 
-    /// The page's list, in its order.
+    private var ids: Set<String> { Set(sources.filter { $0.gone != true }.map(\.id)) }
+
+    /// The page's list, in its order: what each is called, stored on and holds, AirDrops counted in. The phone's own tile is
+    /// there while something it brought is on no folder.
     func list() -> [[String: Any]] {
-        sources.filter { $0.gone != true }.map { s in
-            ["id": s.id, "name": s.name, "card": s.card, "there": url(s.id) != nil, "photos": s.photos as Any? ?? NSNull(), "clips": s.clips as Any? ?? NSNull()]
+        var out = sources.filter { $0.gone != true }.map { s -> [String: Any] in
+            let at = url(s.id), a = air.on(s.id, among: ids), clips = a.filter(\.clip).count
+            if let at, let i = sources.firstIndex(where: { $0.id == s.id }) { let v = ImportFacts.storage(at); if sources[i].kind != v.kind || sources[i].volume != v.volume { sources[i].kind = v.kind; sources[i].volume = v.volume; save() } }
+            let now = sources.first { $0.id == s.id } ?? s
+            return ["id": s.id, "name": s.name, "card": s.card, "there": at != nil, "kind": now.kind ?? (s.card ? "card" : "drive"), "volume": now.volume ?? "",
+                    "photos": s.photos.map { $0 + a.count - clips } as Any? ?? NSNull(), "clips": s.clips.map { $0 + clips } as Any? ?? NSNull(), "new": a.filter(\.new).count,
+                    "facts": s.facts.map(Self.say) as Any? ?? NSNull()]
         }
+        let p = air.on(AirdropSort.phone, among: ids)
+        if !p.isEmpty {
+            let clips = p.filter(\.clip).count, days = Set(p.compactMap(\.day)).sorted(), cams = Array(Set(p.map(\.model).filter { !$0.isEmpty })).sorted()
+            out.insert(["id": AirdropSort.phone, "name": "iPhone", "card": false, "there": true, "kind": "phone", "volume": "", "photos": p.count - clips, "clips": clips,
+                        "new": p.filter(\.new).count, "facts": Self.say(.init(days: days, cams: cams))], at: min(max(0, air.sort.place ?? out.count), out.count))
+        }
+        return out
     }
+
+    private static func say(_ f: ImportFacts.Folder) -> [String: Any] { ["from": f.days.first as Any? ?? NSNull(), "to": f.days.last as Any? ?? NSNull(), "days": f.days.count, "cams": f.cams] }
 
     /// A folder picked, dropped or on a card. One that is on the page already answers with the source it is.
     func add(_ url: URL, name: String? = nil, card: Bool) -> String? {
@@ -119,8 +146,9 @@ final class ImportShelf {
         return id
     }
 
-    func remove(_ id: String) { set(id) { $0.gone = true } }
-    func restore(_ id: String) { set(id) { $0.gone = nil } }
+    func remove(_ id: String) { if id == AirdropSort.phone { air.clear(among: ids) } else { set(id) { $0.gone = true } } }
+    func restore(_ id: String) { if id == AirdropSort.phone { air.restore() } else { set(id) { $0.gone = nil } } }
+    func seen(_ id: String) { air.seen(id, among: ids) }
     func cover(_ id: String, side: String, rel: String?) { set(id) { $0.cover = ($0.cover ?? [:]).merging([side: rel ?? ""]) { $1 } } }
 
     private func set(_ id: String, _ change: (inout Source) -> Void) {
@@ -130,13 +158,15 @@ final class ImportShelf {
 
     /// The page's order after a drag. A name the page leaves out keeps its place at the end.
     func order(_ ids: [String]) {
+        if let p = ids.firstIndex(of: AirdropSort.phone) { air.place(p == ids.count - 1 ? nil : p) }
         let at = Dictionary(ids.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
         sources = sources.enumerated().sorted { (at[$0.element.id] ?? ids.count + $0.offset) < (at[$1.element.id] ?? ids.count + $1.offset) }.map(\.element)
         save()
     }
 
-    /// The source listed (names only): how many photos and clips, and which few to show.
-    func look(_ id: String) async -> [String: Any]? {
+    /// The source listed (names only): how many photos and clips, and which few to show. `again`: from the listing already made.
+    func look(_ id: String, again: Bool = false) async -> [String: Any]? {
+        if id == AirdropSort.phone || (again && looks[id] != nil) { return shown(id) }
         guard let url = url(id), let s = sources.first(where: { $0.id == id }) else { return nil }
         tasks[id]?.cancel()
         let task = Task.detached(priority: .userInitiated) { Self.survey(url) }
@@ -149,16 +179,77 @@ final class ImportShelf {
         if let i = sources.firstIndex(where: { $0.id == id }), sources[i].photos != l.photos.count || sources[i].clips != l.clips.count {
             sources[i].photos = l.photos.count; sources[i].clips = l.clips.count; save()
         }
-        return ["photos": l.photos.count, "clips": l.clips.count,
-                "pics": Self.sample(l.photos, 24, first: s.cover?["photos"]), "vids": Self.sample(l.clips, 12, first: s.cover?["video"]),
-                "cover": !(s.cover?["photos"] ?? "").isEmpty, "coverV": !(s.cover?["video"] ?? "").isEmpty]
+        return shown(id)
     }
+
+    /// A tile's counts and its few pictures: the one put first, what AirDrop brought that is new, then a spread of the folder.
+    private func shown(_ id: String) -> [String: Any]? {
+        let s = sources.first { $0.id == id }, l = looks[id] ?? Look(), a = air.on(id, among: ids).sorted { ($0.new ? 0 : 1, $0.maybe.isEmpty ? 1 : 0, $0.day ?? "", $0.name) < ($1.new ? 0 : 1, $1.maybe.isEmpty ? 1 : 0, $1.day ?? "", $1.name) }
+        let lead = s?.cover?["photos"].flatMap { $0.isEmpty ? nil : $0 }
+        let mix = { (own: [String], drops: [AirdropSort.Item]) -> [String] in
+            var out = own
+            out.insert(contentsOf: drops.prefix(24).map { Self.drop + $0.name }, at: min(1, out.count))
+            return out
+        }
+        let photos = a.filter { !$0.clip }, clips = a.filter(\.clip)
+        return ["photos": l.photos.count + photos.count, "clips": l.clips.count + clips.count,
+                "pics": mix(Self.sample(l.photos, 24, first: lead), photos), "vids": mix(Self.sample(l.clips, 12, first: lead), clips),
+                "lead": lead as Any? ?? NSNull(), "new": a.filter(\.new).count,
+                "air": Dictionary(a.prefix(64).map { (Self.drop + $0.name, ["new": $0.new, "maybe": $0.maybe] as [String: Any]) }, uniquingKeysWith: { x, _ in x })]
+    }
+
+    /// The days and cameras of a source, read once per listing and kept: a bounded number of heads, one source at a time.
+    func facts(_ id: String) async -> [String: Any]? {
+        if id == AirdropSort.phone { return list().first { $0["id"] as? String == id }?["facts"] as? [String: Any] }
+        return await read(id).map(Self.say)
+    }
+
+    private func read(_ id: String) async -> ImportFacts.Folder? {
+        if looks[id] == nil { _ = await look(id) }
+        guard let l = looks[id], l.why == nil, let root = url(id), let s = sources.first(where: { $0.id == id }) else { return sources.first { $0.id == id }?.facts }
+        let of = "\(l.photos.count):\(l.clips.count):" + String(SetsFileOps.sha256(Data((l.photos + l.clips).sorted().joined(separator: "\n").utf8)).prefix(12))
+        if let f = s.facts, f.of == of { return f }
+        if let t = reading[id] { return await t.value }
+        let task = Task.detached(priority: .utility) { () -> ImportFacts.Folder? in
+            let order = { (L: [String]) in L.sorted { $0.localizedStandardCompare($1) == .orderedAscending } }, P = order(l.photos), V = order(l.clips)
+            let p = await ImportFacts.survey(count: P.count, reads: ImportFacts.photoReads) { i in ImportFacts.still(root.appendingPathComponent(P[i])) }
+            let v = await ImportFacts.survey(count: V.count, reads: ImportFacts.clipReads) { i in await ImportFacts.clip(root.appendingPathComponent(V[i])) }
+            guard !Task.isCancelled else { return nil }
+            let cams = p.cams.merging(v.cams, uniquingKeysWith: +).sorted { ($1.value, $0.key) < ($0.value, $1.key) }.map(\.key)
+            return ImportFacts.Folder(days: p.days.union(v.days).sorted(), cams: cams, of: of)
+        }
+        reading[id] = task
+        let f = await task.value
+        reading[id] = nil
+        guard let f else { return nil }
+        set(id) { $0.facts = f }
+        return f
+    }
+
+    /// The folders AirDrop's photos can belong to, with their days.
+    private func places() async -> [AirdropSort.Place] {
+        var out: [AirdropSort.Place] = []
+        for s in sources where s.gone != true {
+            let f = url(s.id) == nil ? s.facts : await read(s.id)
+            out.append(.init(id: s.id, days: Set(f?.days ?? []), card: s.card))
+        }
+        return out
+    }
+
+    /// What AirDrop brought to these tiles, by name: what opening them adds.
+    func arrivals(_ of: [String], clips: Bool) -> [String] { of.flatMap { air.on($0, among: ids) }.filter { $0.clip == clips }.map(\.name) }
 
     /// One small picture for a tile: JPEG bytes as text, its shape and when it was taken. Only a file this source's listing named.
     func pic(_ id: String, _ rel: String) async -> [String: Any]? {
-        guard let l = looks[id], l.photos.contains(rel) || l.clips.contains(rel), let root = url(id) else { return nil }
-        let at = root.appendingPathComponent(rel)
-        return await Task.detached(priority: .utility) { SkimPickScan.isClip((rel as NSString).lastPathComponent) ? await Self.frame(at) : Self.still(at) }.value
+        let at: URL
+        if rel.hasPrefix(Self.drop) {
+            guard let u = air.url(String(rel.dropFirst(Self.drop.count))) else { return nil }
+            at = u
+        } else {
+            guard let l = looks[id], l.photos.contains(rel) || l.clips.contains(rel), let root = url(id) else { return nil }
+            at = root.appendingPathComponent(rel)
+        }
+        return await Task.detached(priority: .utility) { SkimPickScan.isClip(at.lastPathComponent) ? await Self.frame(at) : Self.still(at) }.value
     }
 
     nonisolated static func survey(_ url: URL) -> Look {

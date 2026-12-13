@@ -102,6 +102,8 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     private(set) lazy var shelf: ImportShelf = {
         let s = ImportShelf(supportDir: supportDir, access: access)
         s.onDisks = { [weak self] in self?.webView?.evaluateJavaScript("window.__lumina && __lumina.shelfChanged && __lumina.shelfChanged()", completionHandler: nil) }
+        s.air.onChange = { [weak self] n, jpeg, run in self?.push("window.__lumina && __lumina.shelfAirdrop && __lumina.shelfAirdrop(\(Self.json(["n": n, "jpeg": jpeg, "run": run] as [String: Any])))") }
+        if phoneAirdropStore.read()?.bookmark.isEmpty != false { s.air.rest(in: airdropLanding) }
         return s
     }()
     /// Lumina Ingest's copy and library (Debug, `LUMINA_PAGE=ingest` only; `IngestHost`).
@@ -119,6 +121,8 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     private var pendingAsked = false
     /// The part of `pendingSource` to read (Lumina Ingest's Open in Pick, Debug only); nil: all of it.
     private var pendingOnly: Set<String>?
+    /// A part of a folder that grows and stays one shoot (the Import page's AirDrops): its id comes from this, not its files.
+    private var pendingKey: String?
     /// Folders dropped on the window (`dropped`), each waiting for the page's `openFolder { drop }`.
     private var pendingDrops: [URL] = []
     /// The part of the open folder the page reads (from `pendingOnly`): the listing is cut to it, and the shoot has
@@ -412,6 +416,8 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
         let reopening: String?
         let only = pendingOnly
         pendingOnly = nil
+        let key = pendingKey
+        pendingKey = nil
         if let pending = pendingSource { url = pending; reopening = pendingShoot; pendingSource = nil; pendingShoot = nil }
         else { url = await chooser.chooseSource(allowsDirectories: allowsDirectories); reopening = nil }
         guard let url else { return nil }
@@ -428,7 +434,7 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
         let place = SetsShootStore.id(for: url), volume = SetsFileOps.volumeID(url)
         // A recent's own id; else the shoot that is at this place; else a recent renamed or moved
         // here since (its bookmark follows it); else a new shoot.
-        let id = reopening ?? openOnly.map { IngestHandoff.subsetID(place: place, only: $0) } ?? shoots.index().first(where: { $0.currentPlace == place })?.id
+        let id = reopening ?? openOnly.map { IngestHandoff.subsetID(place: place, only: key.map { [$0] } ?? $0) } ?? shoots.index().first(where: { $0.currentPlace == place })?.id
             ?? access.movedShoot(to: url, volume: volume, in: shoots)?.id ?? shoots.shootID(at: place)
         // The bookmark the index keeps, made while the grant is fresh. The only one: there is no
         // second copy elsewhere.
@@ -597,6 +603,7 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     private var shelfShoot: (ids: [String], id: String)?
     private var shelfAsked: [String]?
     private var shelfVideo: Set<String> = []
+    private var shelfVideoAir: Set<String> = []
     /// Whether Video still has the clips it was opened with (the window knows).
     var videoHeld: (() -> Bool)?
 
@@ -655,7 +662,7 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
         switch body["act"] as? String {
         case "list":
             let waiting = cards.current.flatMap { $0.known ? nil : $0.name }
-            return ["sources": shelf.list(), "card": waiting as Any? ?? NSNull()] as [String: Any]
+            return ["sources": shelf.list(), "card": waiting as Any? ?? NSNull(), "guests": shelf.air.guests] as [String: Any]
         case "take":            // the folders just dropped, or chosen in the panel
             let urls = pendingDrops
             pendingDrops = []
@@ -666,7 +673,19 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
         case "panel":           // full screen, where the panel can't stand beside the window
             guard let picked = await chooser.chooseSource(allowsDirectories: true), let id = shelve(picked) else { return [String]() }
             return [id]
-        case "look": return await shelf.look(id) as Any? ?? NSNull()
+        case "look": return await shelf.look(id, again: body["again"] as? Bool == true) as Any? ?? NSNull()
+        case "facts":           // the days and cameras, read from a bounded number of heads; what the phone holds may fit now
+            let f = await shelf.facts(id)
+            await shelf.air.again()
+            return f as Any? ?? NSNull()
+        case "seen": shelf.seen(id); return true
+        case "assign":          // a photo AirDrop brought, dragged to another tile
+            shelf.air.assign((body["names"] as? [String] ?? []).map { $0.hasPrefix(ImportShelf.drop) ? String($0.dropFirst(ImportShelf.drop.count)) : $0 }, to: id); return true
+        case "airUndo": if let r = body["run"] as? Int { shelf.air.undo(r) }; return true
+        case "airRedo": if let r = body["run"] as? Int { shelf.air.redo(r) }; return true
+        case "letIn": return await shelf.air.letIn()
+        case "shutOut": shelf.air.shutOut(body["models"] as? [String] ?? []); return true
+        case "arrivals": return await shelfArrivals(body)
         case "pic":
             guard let rel = body["rel"] as? String else { return NSNull() }
             return await shelf.pic(id, rel) as Any? ?? NSNull()
@@ -681,19 +700,50 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             // The first folder is the shoot's own: the one longest on the page, whatever order the tiles are in now, so the
             // same folders always come back to the same decisions.
             let ids = body["ids"] as? [String] ?? []
-            let urls = shelf.sources.filter { ids.contains($0.id) }.sorted { $0.added < $1.added }.compactMap { shelf.url($0.id) }
-            guard !urls.isEmpty else { return 0 }
+            var urls = shelf.sources.filter { ids.contains($0.id) }.sorted { $0.added < $1.added }.compactMap { shelf.url($0.id) }
             if body["video"] as? Bool == true {
+                let drops = shelf.arrivals(ids, clips: true)
+                if ids == [AirdropSort.phone] { urls = [] }
+                urls += drops.compactMap { shelf.air.url($0) }
+                guard !urls.isEmpty else { return 0 }
+                if Set(drops) != shelfVideoAir { shelfVideo = [] }
+                shelfVideoAir = Set(drops)
                 // The same folders again: back to the clips as they were left, not opened afresh.
                 if shelfVideo == Set(ids), videoHeld?() == true { onSwitchPage?(.skim) } else { onSideClips?(urls, true, nil) }
                 shelfVideo = Set(ids)
                 return urls.count
             }
+            guard !urls.isEmpty else { return 0 }
             shelfAsked = body["all"] as? [String] ?? ids
             pendingDrops = Array(urls.prefix(64))
             return pendingDrops.count
         default: return NSNull()
         }
+    }
+
+    /// The photos AirDrop brought to the tiles being opened, where they are: joined to the shoot as an added source is
+    /// (`addSource`), or, with nothing else open (`alone`), a shoot of their own that keeps its decisions as more arrive.
+    private func shelfArrivals(_ body: [String: Any]) async -> Any {
+        let ids = body["ids"] as? [String] ?? [], have = Set(body["have"] as? [String] ?? [])
+        let names = shelf.arrivals(ids, clips: false), only = Set(names)
+        guard let folder = shelf.air.folder, !only.subtracting(have).isEmpty else { return NSNull() }
+        shelfAsked = ids
+        let sidecarBytes = SetsIngest.Limits().sidecarBytes, alone = body["alone"] as? Bool == true
+        if alone {
+            pendingSource = folder; pendingShoot = nil; pendingOnly = only; pendingKey = "import airdrops"
+            guard await openPanel(allowsDirectories: true) != nil else { return NSNull() }
+        }
+        let listing = await Task.detached(priority: .userInitiated) { PhoneAirdrop.listing(folder: folder, only: only, sidecarBytes: sidecarBytes) }.value
+        var d: [String: Any]
+        if alone { d = listing.dictionary } else {
+            guard let shoot = lastOpened, ingest.root(named: shoot.lastPathComponent) != nil else { return NSNull() }
+            let root = shoot.lastPathComponent, name = ingest.mount(folder, under: root)
+            d = Self.listing(listing, under: root, as: name).dictionary
+            d["add"] = true; d["mount"] = name
+        }
+        d["source"] = "iPhone"; d["names"] = names; d["workers"] = ingest.workers
+        onEvent?("import: \(listing.files.count) AirDropped photos opened with \(ids.count) tiles")
+        return d
     }
 
     // MARK: Page → native
@@ -2422,6 +2472,7 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             ((try? folder.appendingPathComponent(name).resourceValues(forKeys: [.fileSizeKey]))?.fileSize).map(Int64.init)
         }
         let me = SkimAirdropOwner(self)
+        if SetsPage.switchable { shelf.air.start(folder) }          // the Import page sorts what AirDrop brings into its folders
         phoneAirdropWatch.start(folder: folder, onBatch: Self.phoneAirdropBatch(me, folder), onGone: Self.phoneAirdropGone(me, folder))
         return true
     }
@@ -2461,6 +2512,7 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     /// Stops watching. The bookmark stays, with the switch off. A shoot opened from the folder keeps its own access.
     private func phoneAirdropOff() {
         phoneAirdropWatch.stop()
+        if SetsPage.switchable { shelf.air.stop(forget: true) }
         if let hold = phoneAirdropHold { access.release(hold) }
         phoneAirdropHold = nil
         phoneAirdropFolder = nil

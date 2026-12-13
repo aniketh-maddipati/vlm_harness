@@ -98,7 +98,7 @@
   // `cardIn`: the card is one of the open shoot's sources (lumina.cardInShoot, for Open's Card tile).
   let lastL = null, stayOpen = false, joinSource = null, dropSeveral = null, cardIn = false;
   // Import's tiles that the open shoot was opened from (their ids): the same ones again go back to it as it was.
-  let shelfSet = null, shelfOpen = null;
+  let shelfSet = null, shelfOpen = null, shelfAir = new Set();   // shelfAir: the AirDropped photos the open shoot has
   // AirDrop into Photos: the Mac names RAWs that arrived (set in patch, below; __lumina.phoneAirdrop calls it),
   // and the id of the shoot of arrivals, while it is the open one (lumina.airdropShoot).
   let phoneAirdropTell = null, phoneAirdropShoot = null, phoneAirdropSay = null;
@@ -378,12 +378,20 @@
   const shelfAdded = ids => window.LuminaImport && window.LuminaImport.on ? window.LuminaImport.refresh(false, ids || []) : undefined;
   const shelf = {
     list: () => native('shelf', { act: 'list' }),
-    look: id => native('shelf', { act: 'look', id }),
+    look: (id, again) => native('shelf', again ? { act: 'look', id, again: true } : { act: 'look', id }),
+    facts: id => native('shelf', { act: 'facts', id }),
     pic: (id, rel) => native('shelf', { act: 'pic', id, rel }),
     card: () => native('shelf', { act: 'card' }),
     remove: id => native('shelf', { act: 'remove', id }),
     restore: id => native('shelf', { act: 'restore', id }),
     order: ids => native('shelf', { act: 'order', ids }),
+    seen: id => native('shelf', { act: 'seen', id }),
+    // AirDrops on Import: a photo moved by hand, a whole AirDrop back to the phone and again, a phone let in and shut out.
+    assign: (names, id) => native('shelf', { act: 'assign', names, id }),
+    airUndo: run => native('shelf', { act: 'airUndo', run }),
+    airRedo: run => native('shelf', { act: 'airRedo', run }),
+    letIn: () => native('shelf', { act: 'letIn' }),
+    shutOut: models => native('shelf', { act: 'shutOut', models }),
     cover: (id, side, rel) => native('shelf', { act: 'cover', id, side, rel }),
     panel: () => native('shelf', { act: 'panel' }).then(ids => shelfAdded(ids)),
     open: (ids, side, to) => side === 'video' ? native('shelf', { act: 'open', ids, video: true }) : shelfOpen && shelfOpen(ids, to),
@@ -1339,19 +1347,25 @@ ${GLOSS}`;
     shelfOpen = async (ids, to) => {
       const has = () => !!(lastL && logic.real && logic.real.length);
       if (reading) return logic.say('Still reading · try again in a moment');
-      const same = has() && shelfSet && [...shelfSet].every(i => ids.includes(i)), more = same ? ids.filter(i => !shelfSet.has(i)) : ids;
-      if (same && !more.length) return logic.setView(to === 'edit' ? 'edit' : 'cull', true);
+      const same = has() && shelfSet && [...shelfSet].every(i => ids.includes(i)), all = ids.filter(i => i !== 'phone'), more = same ? all.filter(i => !shelfSet.has(i)) : all, at = to === 'edit' ? 'edit' : 'cull';
+      // AirDropped photos sorted into these tiles stay where they landed and are read with them, as an added source is.
+      const drops = alone => native('shelf', { act: 'arrivals', ids, have: same ? [...shelfAir] : [], alone });
+      let A = null;
+      if (same && !more.length) { A = await drops(false); if (!A) return logic.setView(at, true); }
       if (!same && has()) { window.__lumina.closeShoot(); await native('closeShoot', {}); }
       saveNow();
-      const n = await native('shelf', { act: 'open', ids: more, all: ids }), Ls = [];
-      if (!n) return logic.say('not connected · plug it back in');
+      const n = more.length ? await native('shelf', { act: 'open', ids: more, all: ids }) : 0, Ls = [];
+      if (more.length && !n) return logic.say('not connected · plug it back in');
       for (let i = 0; i < n; i++) await logic.openFolder(true, null, { drop: true, more: i > 0, joins: same || Ls.length > 0, hold: Ls });
-      if (!Ls.length) return;
+      if (more.length && !Ls.length) return;
+      if (!A) A = await drops(!same && !Ls.length);
+      if (A) { if (!same) shelfAir = new Set(); A.names.forEach(x => shelfAir.add(x)); Ls.push(A); } else if (!same) shelfAir = new Set();
+      if (!Ls.length) return logic.say('no photos Lumina reads there');
       if (Ls.some(L => (L.others || []).some(o => logic.constructor.isClip(o)))) native('sideClips', { video: false, photos: true, add: !!same });   // Video can open the clips beside them
       const L = Object.assign({}, Ls[0]);
       for (const k of ['files', 'xmp', 'others', 'skippedXmp', 'unreadableXmp']) L[k] = Ls.reduce((a, x) => a.concat(x[k] || []), []);
       if (!L.files.length) return logic.say('no photos Lumina reads there');
-      openInto = to === 'edit' ? 'edit' : 'cull';
+      openInto = at;
       if (same) { L.source = Ls.length > 1 ? Ls.length + ' folders' : Ls[0].source; L.shelf = ids; logic.setView(openInto, true); await joinSource(L); } else await readNew(L, null, { drop: true, shelf: ids });
     };
     // One ARW or DNG, as the page's readOne reads it, from the Mac's reader.
@@ -1628,6 +1642,7 @@ ${GLOSS}`;
         // Who is who (Debug): a HEIC or JPEG that arrives while its card is open is offered there as a reference photo (the Mac reads it by
         // name), and is not the Phone page's "came as HEIC" note.
         const toPeople = Array.isArray(lossy) && lossy.length && typeof logic.pplArrived === 'function' && logic.pplArrived(lossy) === true;
+        if (window.lumina.shelf) return;   // the Import page sorts AirDrops into its folders (shelfAirdrop)
         if (!raws.length && (toPeople || !(Array.isArray(lossy) ? lossy.length : lossy))) return;
         // A name that arrives again is another file: its old picture goes.
         for (const a of raws) if (logic._adTh) delete logic._adTh[a.name];
@@ -3075,6 +3090,8 @@ ${GLOSS}`;
       for (let i = 0; i < n; i++) await l.openFolder(true, null, { drop: true, stay: true });
     },
     // A disk came or went (ImportShelf): the tiles ask again what is there.
+    // ImportShelf.air: n arrived and were sorted (0: some moved), jpeg it can't read, the run one ⌘Z takes back.
+    shelfAirdrop(b) { if (window.LuminaImport && window.LuminaImport.on) return window.LuminaImport.airdrop(b); const l = window.__lumina.logic(); if (b && b.n && l && l.say) l.say(b.n + ' from iPhone · on Import'); },
     shelfChanged() { if (window.LuminaImport && window.LuminaImport.on) window.LuminaImport.refresh(); },
     // SetsWindowController, back on Photos after the switch: the same tiles' shoot, read again.
     shelfOpen(ids) { return shelfOpen ? shelfOpen((ids || []).map(String), 'cull') : undefined; },

@@ -64,7 +64,7 @@ nonisolated struct PhoneAirdrop: Sendable {
             let url = folder.appendingPathComponent(name), rel = out.name + "/" + name
             guard let v = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]), v.isRegularFile == true else { continue }
             if only.contains(name) {
-                if isName(name) { out.files.append((rel, v.fileSize ?? 0)) }
+                if isName(name) || SetsIngest.isHeicName(name) { out.files.append((rel, v.fileSize ?? 0)) }
                 continue
             }
             guard IngestHandoff.isTwin(name, of: stems) else { continue }

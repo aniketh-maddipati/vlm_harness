@@ -46,11 +46,11 @@ final class OneImportTests: XCTestCase {
 
         try await until("Photos is ready") { await self.js("!!(window.__lumina && __lumina.logic() && __lumina.logic().__luminaPlumbed)") as? Bool == true }
         controller.bridge.open(both)
-        let tiles = "window.LuminaImport && LuminaImport.on ? LuminaImport.state().p.map(t => t.name + ' ' + t.n).concat(LuminaImport.state().v.map(t => t.name + ' ' + t.n)).join() : ''"
-        try await until("a tile on each side") { await self.js(tiles) as? String == "Both 3,Both 2" }
+        let tiles = "window.LuminaImport && LuminaImport.on ? LuminaImport.state().t.map(t => t.name + ' ' + t.n + ' ' + t.v).join() : ''"
+        try await until("one tile, both counts") { await self.js(tiles) as? String == "Both 3 2" }
         let unread = await js("__lumina.inspect().real") as? Int
         XCTAssertEqual(unread, 0, "nothing is read to show them")
-        try await until("small pictures from the files themselves") { await self.js("LuminaImport.state().v.every(t => t.got >= 1)") as? Bool == true }
+        try await until("small pictures from the files themselves") { await self.js("LuminaImport.state().t.every(t => t.got >= 1)") as? Bool == true }
 
         _ = await js("document.querySelector('[data-l=\"cut\"]').click(), true")
         try await until("Video holds both clips") { await self.clips() == 2 }
@@ -58,7 +58,7 @@ final class OneImportTests: XCTestCase {
 
         // Video's Import step: the one Import, its tiles as they were, with neither side opened by coming here.
         _ = await js("luminaSwitch.go('import'), true")
-        try await until("Import") { guard SetsPage.current == .pick else { return false }; return await self.js(tiles) as? String == "Both 3,Both 2" }
+        try await until("Import") { guard SetsPage.current == .pick else { return false }; return await self.js(tiles) as? String == "Both 3 2" }
         try await Task.sleep(for: .seconds(1.5))
         let still = await js("__lumina.inspect().real") as? Int
         XCTAssertEqual(still, 0, "the photos still wait")
@@ -68,7 +68,7 @@ final class OneImportTests: XCTestCase {
         _ = await js("document.querySelector('[data-l=\"cut\"]').click(), true")
         try await until("Video again, as it was") { await self.clips() == 2 }
         _ = await js("luminaSwitch.go('import'), true")
-        try await until("Import again") { guard SetsPage.current == .pick else { return false }; return await self.js(tiles) as? String == "Both 3,Both 2" }
+        try await until("Import again") { guard SetsPage.current == .pick else { return false }; return await self.js(tiles) as? String == "Both 3 2" }
         _ = await js("document.querySelector('[data-l=\"sort\"]').click(), true")
         try await until("the photos, sorted") { await self.photos() == 3 }
         _ = await js("luminaSwitch.go('video'), true")
@@ -87,7 +87,7 @@ final class OneImportTests: XCTestCase {
         try Self.heic(dir.appendingPathComponent("East/IMG_1.HEIC"))
         try await until("Photos is ready") { await self.js("!!(window.__lumina && __lumina.logic() && __lumina.logic().__luminaPlumbed && window.LuminaImport && LuminaImport.on)") as? Bool == true }
         controller.bridge.dropped([dir.appendingPathComponent("East"), dir.appendingPathComponent("West")])
-        try await until("two folders, one of them with a clip") { await self.js("LuminaImport.state().p.length === 2 && LuminaImport.state().v.length === 1 && LuminaImport.state().p.every(t => t.n > 0)") as? Bool == true }
+        try await until("two folders, one of them with a clip") { await self.js("LuminaImport.state().t.length === 2 && LuminaImport.state().t.filter(t => t.v > 0).length === 1 && LuminaImport.state().t.every(t => t.n > 0)") as? Bool == true }
         _ = await js("document.querySelector('[data-l=\"sort\"]').click(), true")
         try await until("six photos, one shoot") { await self.photos() == 6 }
         let phone = await js("JSON.stringify(__lumina.logic().real.filter(p => /HEIC$/.test(p.path)).map(p => [!!p.unread, p.date, p.portrait]))") as? String
@@ -96,6 +96,45 @@ final class OneImportTests: XCTestCase {
         try await until("the clip beside them") { await self.clips() == 1 }
         _ = await js("luminaSwitch.go('photos'), true")
         try await until("both folders again") { await self.photos() == 6 }
+    }
+
+    /// AirDrops sorted into a folder open with it, one that comes later joins the same shoot, and the files stay where they landed.
+    func testAirDropsOpenWithTheirFolderAndJoinIt() async throws {
+        let trip = dir.appendingPathComponent("Trip"), down = dir.appendingPathComponent("Landing")
+        for d in [trip, down] { try FileManager.default.createDirectory(at: d, withIntermediateDirectories: true) }
+        try Self.heic(trip.appendingPathComponent("A.HEIC")); try Self.heic(trip.appendingPathComponent("B.HEIC"))
+        try await until("Photos is ready") { await self.js("!!(window.__lumina && __lumina.logic() && __lumina.logic().__luminaPlumbed && window.LuminaImport && LuminaImport.on)") as? Bool == true }
+        controller.bridge.shelf.air.isAirdrop = { _ in true }
+        controller.bridge.dropped([trip])
+        try await until("its tile and its day") { await self.js("LuminaImport.state().t.length === 1 && !!LuminaImport.state().t[0].facts") as? Bool == true }
+        controller.bridge.shelf.air.start(down)
+        try await Task.sleep(for: .milliseconds(400))
+        try Self.heic(down.appendingPathComponent("IMG_7.HEIC"))
+        try await until("sorted on its own") { await self.js("LuminaImport.state().t.map(t => [t.n, t.new].join()).join(';')") as? String == "3,1" }
+        _ = await js("LuminaImport.go('photos'), true")
+        try await until("three photos, one shoot") { await self.photos() == 3 }
+        _ = await js("luminaCommand('step1'), __lumina.logic().setView('import', true), true")
+        try await until("Import again") { await self.js("LuminaImport.on && LuminaImport.state().t.length === 1") as? Bool == true }
+        try Self.heic(down.appendingPathComponent("IMG_8.HEIC"))
+        try await until("one more") { await self.js("LuminaImport.state().t[0].n") as? Int == 4 }
+        _ = await js("LuminaImport.go('photos'), true")
+        try await until("it joined the same shoot") { await self.photos() == 4 }
+        XCTAssertEqual(Set(try FileManager.default.contentsOfDirectory(atPath: down.path)), ["IMG_7.HEIC", "IMG_8.HEIC"])
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: trip.path).count, 2, "nothing copied into the folder")
+    }
+
+    /// With no folder for it, the phone's tile opens as a shoot of its own.
+    func testThePhonesOwnTileOpensAlone() async throws {
+        let down = dir.appendingPathComponent("Landing"); try FileManager.default.createDirectory(at: down, withIntermediateDirectories: true)
+        try await until("Photos is ready") { await self.js("!!(window.__lumina && __lumina.logic() && __lumina.logic().__luminaPlumbed && window.LuminaImport && LuminaImport.on)") as? Bool == true }
+        controller.bridge.shelf.air.isAirdrop = { _ in true }
+        try Self.raw(second: 4).write(to: down.appendingPathComponent("mine.ARW"))
+        controller.bridge.shelf.air.start(down)
+        try await Task.sleep(for: .milliseconds(400))
+        for i in 1...2 { try Self.heic(down.appendingPathComponent("IMG_\(i).HEIC")) }
+        try await until("the phone's tile") { await self.js("LuminaImport.state().t.map(t => t.id + t.n).join()") as? String == "phone2" }
+        _ = await js("LuminaImport.go('photos'), true")
+        try await until("just the two") { await self.photos() == 2 }
     }
 
     func testAFolderOfClipsGoesStraightToVideo() async throws {

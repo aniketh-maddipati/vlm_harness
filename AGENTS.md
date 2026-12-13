@@ -101,7 +101,7 @@ node Tests/web/faces-pick.mjs               # Stills (Debug): the eyes pass's fa
 node Tests/web/group-stable.mjs             # Stills (Debug): groups are stable per shoot: the home fold settles once (every pair it needs measured), late pairs and faces never split or merge a group, 3 reloads give the same group ids
 node Tests/web/stills-reversible.mjs        # Stills: every move has an inverse (= / −, Space / Esc, stack open / fold, ⇧P / ⌘Z) and Esc backs out of Open and Edit
 node Tests/web/one-import.mjs                # one Import for photos and video: photos open, clips go to Video, both = two doors with nothing read, the other side waits; Video's ⌘1 / ⌘O come here
-node Tests/web/import-page.mjs                # the Import page's tiles (lumina-import.js, window.lumina.shelf → ImportShelf): add, count, order, cover, undo, a card out and in, Sort takes every folder as one shoot, Video, the add button's place and feel; nothing read early
+node Tests/web/import-page.mjs                # the Import page's tiles (lumina-import.js, window.lumina.shelf → ImportShelf): add, two counts and the photo / video choice, storage, dates, order, cover, undo, a card out and in, AirDrops flying to their folder with undo, Sort takes every folder as one shoot, Video; nothing read early
 node Tests/web/import-skew.mjs                # the same page with 27 lopsided imports at five window sizes: margins, filled tiles, no slivers or overlaps
 node Tests/web/ingest-sources.mjs            # Lumina Ingest (Debug): cards and usual folders under Drop, the C key, other kinds of file still copied, a lost library said; a stand-in for IngestHost
 node Tests/web/ingest-shoots.mjs             # Lumina Ingest (Debug): shoots proposed from gaps, split here / merge with next and undo, a shoot named, the folder pattern, the folders listed before the copy and copied as listed
@@ -203,7 +203,13 @@ a folder with both shows two doors (`luminaSides`; bridge op `sideClips`). The s
 clicked. Neither side is lit on Import, and Video's Import step (⌘1, ⌘O) goes there. The web preview and Lumina Skim keep
 their own Open. In the Lumina app (`luminaSwitch.shelf`, 2026-12-12) Import is
 `lumina-import.js`: every folder and card is a tile kept in `import/shelf.json` (`ImportShelf`: names, counts and a few pictures
-made in memory), a folder with both is a tile on each side and nothing is asked; the two doors remain where the shelf is off.
+made in memory). Since 2026-12-13 a source is one small tile (about 28 in view at 1440 × 900; a pinch or the slider sizes them), photos and
+clips together but counted apart: a count opens its side, ⏎ or a double click on a tile with both asks which. The pictures in it are 3 to 8 taken far apart in the shoot, look-alikes
+skipped, in a layout of its own (`face`: never its neighbour's, kept with the source). Each says what it is stored on
+(SD card, drive, phone, this Mac, server: `ImportFacts.storage`) and the days it was shot on (`ImportFacts.survey`: at most 160 heads, closing in where the
+day changes). **AirDrops sort themselves** (`AirdropSort` decides, `ImportAirdrop` watches, told apart by macOS's `sharingd` stamp): one goes to the
+only folder shot on its day, anything else stays on the phone's tile with the folders it could be; one ⌘Z takes a whole AirDrop back, files never move,
+a phone not seen before waits as a small mark. The two doors remain where the shelf is off.
 An iPhone's HEIC is a photo (`SetsIngest.heic`: the page gets a JPEG with its EXIF; the file is only read). Tests: `Tests/web/one-import.mjs` (the pages), `OneImportTests` (the window). The app starts on Photos; both sides share its container. The Stills
 preview builds `skim.html` beside its `index.html`, under the same content policy (`build-skim-preview.py --beside-stills`).
 
