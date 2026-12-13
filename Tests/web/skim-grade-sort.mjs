@@ -42,7 +42,7 @@ const b = await pw.chromium.launch({executablePath:process.env.CHROMIUM || undef
 const ctx = await b.newContext({viewport:{width:1440, height:1000}}), errs = [];
 await ctx.addInitScript(() => { try { localStorage.setItem('lumina-skimrail', 'more'); } catch (x) {} });   // the rail's More open (2026-12-06): these checks use what it holds
 const p = await ctx.newPage(); p.on('pageerror', e => errs.push(String(e))); if (process.env.DBG) p.on('console', m => console.log('CON', m.text().slice(0, 300)));
-ctx.setDefaultTimeout(90000); await p.goto('file://' + page, {timeout:120000}); await p.waitForTimeout(800);
+ctx.setDefaultTimeout(90000); await p.goto('file://' + page + '?stacks=0', {timeout:120000}); await p.waitForTimeout(800);
 await p.setInputFiles('input[type=file]', dir);
 for (let k = 0; k < 80; k++) { await p.waitForTimeout(500); if (await p.evaluate(() => { try { const a = JSON.parse(localStorage.getItem('lumina-skim:clock') || '[]')[0]; return !!(a && a.done != null); } catch (x) { return false; } })) break; }
 await p.waitForTimeout(1500);
@@ -63,9 +63,8 @@ ok(ids.length >= 4, 'four tiles: ' + ids.length);
 const go = await p.$('[data-lumina="sort-grade-go"]');
 ok(!!go, 'a Grade button in the bar: ' + (go ? await go.innerText() : '-'));
 
-// 2. three selected (⌘-drag a box over the first three), the button says so, the panel opens
-const bx = TL.slice(0, 3); await p.keyboard.down('Meta'); await p.mouse.move(bx[0].x + 5, bx[0].y + 5); await p.mouse.down();
-await p.mouse.move(bx[2].x + bx[2].w - 5, bx[2].y + 10, {steps:6}); await p.mouse.up(); await p.keyboard.up('Meta'); await p.waitForTimeout(300);
+// 2. three selected (⌘ click on each), the button says so, the panel opens
+const bx = TL.slice(0, 3); await p.keyboard.down('Meta'); for (const r of bx) { await p.mouse.click(r.x + r.w / 2, r.y + r.h / 2); await p.waitForTimeout(120); } await p.keyboard.up('Meta'); await p.waitForTimeout(300);
 ok(/Grade · 3 selected/.test(await p.$eval('[data-lumina="sort-grade-go"]', x => x.innerText).catch(() => '')), 'three selected: ' + await p.$eval('[data-lumina="sort-grade-go"]', x => x.innerText).catch(() => '-'));
 const before = await Promise.all(TL.slice(0, 4).map(luma));
 await p.click('[data-lumina="sort-grade-go"]'); await p.waitForTimeout(400);

@@ -23,7 +23,7 @@ await p.evaluate(() => { const b = document.querySelector('[data-lumina="sort-no
 for (let k = 0; k < 3 && !(await p.$('[data-lumina="keybar"]')); k++) { await p.keyboard.press('Enter'); await wait(500); }
 const tab = p.locator('[data-lumina="levels"] [role=tab]').nth(1); if (await tab.count()) { await tab.click(); await wait(300); }
 await p.mouse.click(2, 600); await wait(200);
-const viewer = async () => { for (let k = 0; k < 4 && !(await p.$('[data-lumina="viewer-top"]')); k++) { await p.keyboard.press('Enter'); await wait(700); } await wait(600); };
+const viewer = async () => { for (let k = 0; k < 4 && !(await p.$('[data-lumina="viewer-top"]')); k++) { await p.keyboard.press(await p.$('[data-lumina="fused"]') ? 'e' : 'Enter'); await wait(700); } await wait(600); };
 const grid = async () => { for (let k = 0; k < 3 && (await p.$('[data-lumina="viewer-top"]')); k++) { await p.keyboard.press('Escape'); await wait(500); } };
 const I = '[data-lumina="info"] ';
 const looks = () => p.evaluate(() => { const k = Object.keys(localStorage).find(x => x.indexOf('lumina-skim:looks:') === 0); try { return JSON.parse(localStorage.getItem(k) || '{}'); } catch (x) { return {}; } });

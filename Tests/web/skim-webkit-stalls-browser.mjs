@@ -46,7 +46,7 @@ await p.waitForTimeout(600);
 const ups = () => p.evaluate(() => window.__up.slice());
 
 // 2. the Color slider, in the Viewer
-for (let k = 0; k < 4 && !(await p.$('[data-lumina="viewer-top"]')); k++) { await p.keyboard.press('Enter'); await p.waitForTimeout(600); }
+for (let k = 0; k < 4 && !(await p.$('[data-lumina="viewer-top"]')); k++) { await p.keyboard.press(await p.$('[data-lumina="fused"]') ? 'e' : 'Enter'); await p.waitForTimeout(600); }
 await p.waitForTimeout(1200);
 // 4. the look canvas is ready before the first move: compiled and drawn once while still transparent, so the drag's first
 // frame compiles nothing (WebKit: 51, 38, 38 ms at the first frames, 2026-12-06)

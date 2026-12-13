@@ -34,7 +34,7 @@ for (let k = 0; k < 60; k++) { await p.waitForTimeout(500); if (await p.evaluate
 await p.evaluate(() => { const b = document.querySelector('[data-lumina="sort-now"]'); if (b) b.click(); }); await p.waitForTimeout(400);
 await p.mouse.click(2, 600); await p.waitForTimeout(200);
 // a range on each clip: the Viewer, I at the start (a range to the clip's end), → the next clip
-for (let k = 0; k < 4 && !(await p.$('[data-lumina="viewer-top"]')); k++) { await p.keyboard.press('Enter'); await p.waitForTimeout(600); }
+for (let k = 0; k < 4 && !(await p.$('[data-lumina="viewer-top"]')); k++) { await p.keyboard.press(await p.$('[data-lumina="fused"]') ? 'e' : 'Enter'); await p.waitForTimeout(600); }
 for (let i = 0; i < 3; i++) { await p.keyboard.press('i'); await p.waitForTimeout(250); await p.keyboard.press('ArrowRight'); await p.waitForTimeout(400); }
 const R = await p.evaluate(() => JSON.parse(JSON.stringify(window.luminaSkimDebug('ranges'))));
 ok(Object.keys(R).length >= 2, 'ranges picked in the Viewer: ' + Object.keys(R).length);

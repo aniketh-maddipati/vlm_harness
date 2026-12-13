@@ -18,7 +18,7 @@ for (let i = 1; i <= 6; i++) execFileSync('ffmpeg', ['-loglevel', 'error', '-y',
 let fails = 0; const ok = (c, what) => { console.log((c ? 'ok    ' : 'FAIL  ') + what); if (!c) fails++; };
 const b = await pw.chromium.launch({executablePath:process.env.CHROMIUM || undefined}), p = await (await b.newContext({viewport:{width:1440, height:1000}})).newPage(), errs = [];
 p.on('pageerror', e => errs.push(String(e)));
-await p.goto('file://' + page); await p.waitForTimeout(1000);
+await p.goto('file://' + page + '?stacks=0'); await p.waitForTimeout(1000);
 await p.setInputFiles('input[type=file]', dir);
 for (let k = 0; k < 60; k++) { await p.waitForTimeout(500); if (await p.evaluate(() => { try { const a = JSON.parse(localStorage.getItem('lumina-skim:clock') || '[]')[0]; return !!(a && a.done != null); } catch (x) { return false; } })) break; }
 await p.evaluate(() => { const b = document.querySelector('[data-lumina="sort-now"]'); if (b) b.click(); }); await p.waitForTimeout(400);   // the minimal page stays on Import: Sort now

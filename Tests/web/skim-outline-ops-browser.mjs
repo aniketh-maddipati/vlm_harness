@@ -99,7 +99,7 @@ const shot = async n => { if (process.env.LUMINA_SHOTS) await p.screenshot({path
   const r = await O('do', {op:'outline', what:'person'}); ok(r.ok === false && r.why === w, 'and do declines the same way');
   ok(await can({op:'nope'}) === 'not an outline step' && await can({op:'outline'}) === 'outline needs what' && await can({op:'outline', what:'person', foo:1}) === 'outline takes no foo', 'an unknown step, a missing and an unknown argument are said');
   ok(/^outline: what is not person, thing, subject, sky/.test(await can({op:'outline', what:'tree'})) && /^outline: n is not/.test(await can({op:'outline', what:'person', n:0})), 'a wrong value is said: ' + JSON.stringify(await can({op:'outline', what:'tree'}))); }
-for (let k = 0; k < 4 && !(await p.$('[data-lumina="viewer-top"]')); k++) { await p.keyboard.press('Enter'); await p.waitForTimeout(600); }
+for (let k = 0; k < 4 && !(await p.$('[data-lumina="viewer-top"]')); k++) { await p.keyboard.press(await p.$('[data-lumina="fused"]') ? 'e' : 'Enter'); await p.waitForTimeout(600); }
 await p.waitForTimeout(1200);
 { const s = await S(); ok(s.viewer === true && s.on === false, 'in Edit, Outline off: state() ' + JSON.stringify({viewer:s.viewer, on:s.on}));
   ok(await can({op:'follow'}) === 'Outline is off' && await can({op:'outline', what:'none'}) === 'Outline is off', 'Outline off: the other steps say so'); }

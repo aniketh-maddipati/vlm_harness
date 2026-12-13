@@ -31,7 +31,7 @@ const b = await pw.chromium.launch({executablePath:process.env.CHROMIUM || undef
 async function open(withAsk) {
   const p = await (await b.newContext({viewport:{width:1440, height:1000}})).newPage(), errs = []; p.on('pageerror', e => errs.push(String(e)));
   if (withAsk) await p.addInitScript('window.luminaAsk = true;\n' + ASK);
-  await p.goto('file://' + page); await p.waitForTimeout(1000);
+  await p.goto('file://' + page + '?stacks=0'); await p.waitForTimeout(1000);
   await p.setInputFiles('input[type=file]', dir);
   for (let k = 0; k < 60; k++) { await p.waitForTimeout(500); if (await p.evaluate(() => { try { const a = JSON.parse(localStorage.getItem('lumina-skim:clock') || '[]')[0]; return !!(a && a.done != null); } catch (x) { return false; } })) break; }
   await p.evaluate(() => { const b = document.querySelector('[data-lumina="sort-now"]'); if (b) b.click(); }); await p.waitForTimeout(400);
@@ -49,7 +49,7 @@ const say = async (p, q) => { await p.keyboard.press('/'); await p.waitForTimeou
 // what the grid holds: the tiles in their order (by name), the bands over them, the outlined ones, the view
 const grid = p => p.evaluate(() => { const T = [...document.querySelectorAll('[data-gi]')].sort((a, b) => +a.getAttribute('data-gi') - +b.getAttribute('data-gi')), nm = e => (e.getAttribute('aria-label') || '').split(' · ')[0], c = window.luminaCanvas.current();
   return {order:T.map(nm).join(' '), n:T.length, hl:T.filter(e => e.getAttribute('data-hl') === '1').map(nm).join(' '), bands:[...document.querySelectorAll('[data-lumina="view-band"]')].map(e => ({name:e.querySelector('[data-lumina="view-band-name"]').innerText, line:e.querySelector('[data-lumina="view-band-n"]').innerText, quiet:e.getAttribute('data-quiet') === '1', h:e.querySelector('[data-lumina="view-band-name"]').getBoundingClientRect().height})),
-    kind:c ? c.kind : null, depth:c ? c.depth : 0, marks:document.querySelectorAll('[data-lumina="time-mark"]').length}; });
+    kind:c ? c.kind : null, depth:c ? c.depth : 0, marks:document.querySelectorAll('[data-lumina="time-mark"],[data-lumina="rail-tick"]').length}; });
 const bar = p => p.evaluate(() => { const q = s => { const e = document.querySelector(s); return e ? e.innerText.replace(/\s+/g, ' ').trim() : null; }; return {t:q('[data-lumina="ask-rest-t"]'), state:(document.querySelector('[data-lumina="ask-rest"]') || {getAttribute:() => null}).getAttribute('data-state'), note:q('[data-lumina="ask-note"]'), undo:!!document.querySelector('[data-lumina="ask-undo"]'), crumbs:[...document.querySelectorAll('[data-lumina="ask-crumb"]')].map(e => e.innerText.replace(/\s+/g, ' ').trim())}; });
 const ask = async (p, q, ms) => { await say(p, q); await p.keyboard.press('Enter'); await p.waitForTimeout(ms || 600); };
 const TIME = 'C0001 C0002 C0003 C0004 C0005 C0006';
@@ -250,7 +250,7 @@ const TIME = 'C0001 C0002 C0003 C0004 C0005 C0006';
       await p.keyboard.press('Meta+2'); await p.waitForTimeout(600); }
     // a tile with no part shows its usable range in the same strip (P7.3, SKIM-USABLE.md, 96800651): data-part "usable", not a part
     { const T = await p.evaluate(() => [...document.querySelectorAll('[data-lumina="tile-parts"]')].filter(e => !e.querySelector('[data-part="usable"]')).map(e => ({n:e.querySelectorAll('[data-part="keep"]').length, w:e.querySelector('[data-part]') ? e.querySelector('[data-part]').style.width : '', h:e.getBoundingClientRect().height, tip:e.getAttribute('title')})));
-      ok(T.length === 2 && T.every(t => t.n === 1 && parseFloat(t.w) === 50 && t.h === 3), 'the two tiles draw the part along their lower edge, half of a 2 s clip (' + JSON.stringify(T) + ')');
+      ok(T.length === 2 && T.every(t => t.n === 1 && parseFloat(t.w) === 50 && t.h === 3), 'the tiles in hand draw the part along their lower edge, half of a 2 s clip (' + JSON.stringify(T) + ')');
       if (process.env.LUMINA_SHOT) await p.screenshot({path:process.env.LUMINA_SHOT}); }
     await ask(p, 'cut the last 0.5s of the under 5s');
     R = await rg(); ok(Object.values(R).every(L => L.length === 2 && L[1][2] === 'cut'), 'a second part sits beside the first (' + JSON.stringify(Object.values(R)[0]) + ')');
@@ -272,7 +272,7 @@ const TIME = 'C0001 C0002 C0003 C0004 C0005 C0006';
   // a part by hand, in the Viewer (one store with the ask line's parts): I on the band where it starts, O where it ends
   { const rg = () => p.evaluate(() => JSON.parse(JSON.stringify(window.luminaSkimDebug('ranges')))), pic = () => p.evaluate(() => !!document.querySelector('[data-pic]'));
     const strip = () => p.evaluate(() => [...document.querySelectorAll('[data-lumina="parts-strip"] [data-part]')].map(e => e.getAttribute('data-part')));
-    for (let k = 0; k < 3 && !(await pic()); k++) { await p.keyboard.press('Enter'); await p.waitForTimeout(500); }
+    for (let k = 0; k < 3 && !(await pic()); k++) { await p.keyboard.press('e'); await p.waitForTimeout(500); }
     ok(await pic(), 'the Viewer is open');
     const d0 = await decided(p), n0 = Object.keys(await rg()).length;
     const B = await p.evaluate(() => { const r = document.querySelector('[data-lumina="scrub"]').getBoundingClientRect(); return {x:r.left, y:r.top + r.height / 2, w:r.width}; });

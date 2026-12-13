@@ -985,15 +985,21 @@ input[data-lumina=viewer-volume]:focus-visible::-webkit-slider-thumb{box-shadow:
     </sc-if>
 
     <sc-if value="{{ lvF }}" hint-placeholder-val="{{ false }}">
-      <sc-if value="{{ tiSayOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="time-step" role="status" aria-live="polite" style="position:absolute;left:50%;top:14px;z-index:6;transform:translateX(-50%);padding:5px 12px;border-radius:8px;background:rgba(22,21,20,0.9);box-shadow:0 0 0 1px rgba(239,236,230,0.12),0 6px 18px rgba(0,0,0,0.4);color:#EFECE6;font-weight:600;white-space:nowrap;pointer-events:none;animation:fade var(--t1) var(--ease)">{{ tiSay }}</div></sc-if>
       <div data-lumina="sort-body" style="flex:1;min-height:0;display:flex;position:relative">
-      <div data-lumina="sort-main" style="flex:1;min-width:0;min-height:0;display:flex;flex-direction:column">
-      <div data-screen-label="Grid" data-lumina="fused" ref="{{ scRef }}" onMouseDown="{{ gridDown }}" onDoubleClick="{{ gridDbl }}" onScroll="{{ scScroll }}" style="flex:1;min-width:0;min-height:0;overflow:auto;position:relative;padding:14px clamp(16px,2.2vw,40px) 0">
+      <div data-lumina="sort-main" style="position:relative;flex:1;min-width:0;min-height:0;display:flex;flex-direction:column">
+      <div data-screen-label="Grid" data-lumina="fused" ref="{{ scRef }}" onMouseDown="{{ gridDown }}" onDoubleClick="{{ gridDbl }}" onScroll="{{ scScroll }}" style="flex:1;min-width:0;min-height:0;overflow:auto;position:relative;padding:14px 18px 0 14px">
         <div data-lumina="fused-in" ref="{{ fInRef }}" style="position:relative;margin-left:{{ fGut }}px;height:{{ fH }}px;will-change:transform">
           <canvas data-lumina="sort-tiles-gl" ref="{{ gsTileRef }}" style="position:absolute;left:0;top:0;width:0;height:0;z-index:1;pointer-events:none"></canvas>
-          <sc-for list="{{ fd }}" as="d" hint-placeholder-count="1"><div data-lumina="time-day" style="position:absolute;left:{{ d.x }}px;top:{{ d.y }}px;width:{{ d.w }}px;height:2px;background:linear-gradient(90deg,rgba(255,210,122,0.8),rgba(255,210,122,0.35) 40%,rgba(255,210,122,0));pointer-events:none"></div></sc-for>
-          <div data-lumina="time-rod" style="position:absolute;left:{{ fRodX }}px;top:{{ fRodT }}px;width:5px;height:{{ fRodH }}px;border-radius:3px;background:#8E8A83;pointer-events:none"></div>
-          <sc-for list="{{ fr }}" as="r" hint-placeholder-count="1"><div data-lumina="time-rod-run" style="position:absolute;left:{{ r.rodX }}px;top:{{ r.rodY }}px;width:5px;height:{{ r.rodH }}px;border-radius:3px;background:{{ r.rodC }};pointer-events:none"></div></sc-for>
+          <sc-if value="{{ fRailOn }}" hint-placeholder-val="{{ true }}"><div data-lumina="time-rail" style="position:absolute;left:{{ fRailX }}px;top:0;width:2px;height:{{ fRailH }}px;border-radius:1px;background:linear-gradient(180deg,rgba(239,236,230,0) 0,rgba(239,236,230,0.28) 24px,rgba(239,236,230,0.28) calc(100% - 24px),rgba(239,236,230,0) 100%);pointer-events:none"></div></sc-if>
+          <sc-for list="{{ frl }}" as="r" hint-placeholder-count="3">
+            <button type="button" data-lumina="rail-tick" data-scene="{{ r.s }}" data-rg="{{ r.g }}" data-nobox="1" data-on="{{ r.on }}" data-day="{{ r.day }}" data-start="{{ r.start }}" title="{{ r.tip }}" aria-label="{{ r.tip }}" onClick="{{ r.go }}" style="position:absolute;left:{{ r.x }}px;top:{{ r.y }}px;width:{{ r.w }}px;height:{{ r.h }}px;box-sizing:border-box;margin:0;padding:0 8px 0 0;border:0;border-radius:4px;background:transparent;color:inherit;font:inherit;text-align:left;-webkit-appearance:none;appearance:none;display:flex;align-items:center;gap:8px;white-space:nowrap;cursor:pointer" style-hover="background:rgba(239,236,230,0.05)" style-focus="outline:2px solid #FFD27A;outline-offset:-2px">
+              <span style="flex:none;width:{{ r.tw }}px;height:{{ r.th }}px;border-radius:1px;background:{{ r.tc }}"></span>
+              <span data-lumina="rail-time" style="flex:none;font-family:{{ r.ff }};font-size:{{ r.fs }}px;font-weight:{{ r.fw }};color:{{ r.fg }};font-variant-numeric:tabular-nums">{{ r.t }}</span>
+              <span data-lumina="rail-count" style="flex:1;min-width:0;overflow:hidden;font-size:11px;color:#7D7971;font-variant-numeric:tabular-nums">{{ r.n }}</span>
+            </button>
+          </sc-for>
+          <sc-if value="{{ fRailOn }}" hint-placeholder-val="{{ true }}"><div data-lumina="rail-now" style="position:absolute;left:{{ fRailX }}px;top:{{ fNowY }}px;width:2px;height:{{ fNowH }}px;border-radius:1px;background:#EFECE6;pointer-events:none"></div></sc-if>
+          <sc-if value="{{ stkOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="stack-tray" aria-hidden="true" style="position:absolute;z-index:-1;left:{{ stkT.x }}px;top:{{ stkT.y }}px;width:{{ stkT.w }}px;height:{{ stkT.h }}px;box-sizing:border-box;border-radius:8px;background:#26231C;border:1.5px solid #FFD27A;pointer-events:none"></div><div data-lumina="stack-lead" aria-hidden="true" style="position:absolute;z-index:-1;left:{{ stkL.x }}px;top:{{ stkL.y }}px;width:{{ stkL.w }}px;height:{{ stkL.h }}px;box-sizing:border-box;border-radius:7px 7px 0 0;background:#26231C;border:1.5px solid #FFD27A;border-bottom:0;pointer-events:none"></div></sc-if>
           <sc-for list="{{ fv }}" as="v" hint-placeholder-count="0">
             <button type="button" data-scene="{{ v.s }}" data-nobox="1" onClick="{{ hClick }}" data-lumina="view-band" data-quiet="{{ v.quiet }}" title="{{ v.tip }}" aria-label="{{ v.tip }}" style="position:absolute;left:{{ v.x }}px;top:{{ v.y }}px;width:{{ v.w }}px;height:{{ v.h }}px;box-sizing:border-box;margin:0;padding:0 8px 2px {{ v.pad }}px;border:0;font:inherit;color:inherit;text-align:left;-webkit-appearance:none;appearance:none;display:flex;align-items:flex-end;gap:12px;white-space:nowrap;cursor:pointer;border-radius:0;background:{{ v.bg }};box-shadow:{{ v.rule }}" style-hover="background:rgba(239,236,230,0.05)" style-focus="outline:2px solid #FFD27A;outline-offset:-2px">
               <span data-lumina="view-band-name" style="min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:{{ v.size }};font-weight:{{ v.wt }};line-height:30px;letter-spacing:-0.01em;color:{{ v.c }}">{{ v.name }}</span>
@@ -1001,46 +1007,34 @@ input[data-lumina=viewer-volume]:focus-visible::-webkit-slider-thumb{box-shadow:
             </button>
           </sc-for>
           <sc-for list="{{ fh }}" as="h" hint-placeholder-count="2">
-            <button type="button" data-scene="{{ h.s }}" data-nobox="1" onClick="{{ hClick }}" data-lumina="time-mark" title="{{ h.tip }}" aria-label="{{ h.tip }}" style="position:absolute;left:{{ h.x }}px;top:{{ h.y }}px;width:{{ fMarkW }}px;min-height:48px;margin:0;padding:0 0 0 6px;border:0;font:inherit;color:inherit;text-align:right;-webkit-appearance:none;appearance:none;display:flex;align-items:flex-start;white-space:nowrap;cursor:pointer;border-radius:8px;background:{{ h.bg }}" style-hover="background:rgba(239,236,230,0.07)" style-focus="outline:2px solid #FFD27A;outline-offset:1px">
-              <span style="flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-end;padding:3px 0 5px;overflow:hidden">
-                <sc-if value="{{ h.dateOn }}" hint-placeholder-val="{{ false }}"><span data-lumina="time-date" style="color:#FFD27A;font-size:12px;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;line-height:20px">{{ h.date }}</span></sc-if>
-                <span data-lumina="time-at" style="font-size:{{ h.tSize }};font-weight:700;line-height:36px;letter-spacing:-0.02em;font-variant-numeric:tabular-nums;color:#EFECE6;font-variant-numeric:tabular-nums">{{ h.time }}</span>
-                <span data-lumina="scene-marks" style="color:#B8B3AB;font-size:11px;letter-spacing:0.06em;text-transform:uppercase;line-height:16px">{{ h.line }}</span>
-                <span data-lumina="time-len" style="color:#9A958D;font-size:12px;line-height:16px;font-variant-numeric:tabular-nums">{{ h.len }}</span>
-              </span>
-              <span style="flex:none;width:30px;height:{{ h.dotH }}px;display:grid;place-items:center"><span style="width:17px;height:17px;border-radius:50%;background:{{ h.dot }};box-shadow:0 0 0 3px #1E1D1B"></span></span>
+            <button type="button" data-scene="{{ h.s }}" data-nobox="1" onClick="{{ hClick }}" data-lumina="time-mark" title="{{ h.tip }}" aria-label="{{ h.tip }}" style="position:absolute;left:{{ h.x }}px;top:{{ h.y }}px;max-width:{{ h.w }}px;height:20px;margin:0;padding:0 6px 0 0;border:0;font:inherit;color:inherit;text-align:left;-webkit-appearance:none;appearance:none;display:flex;align-items:baseline;gap:7px;white-space:nowrap;overflow:hidden;cursor:pointer;border-radius:4px;background:{{ h.bg }}" style-hover="background:rgba(239,236,230,0.07)" style-focus="outline:2px solid #FFD27A;outline-offset:-2px">
+              <span data-lumina="time-at" style="flex:none;font-family:'Iowan Old Style','Palatino',Georgia,serif;font-size:14px;line-height:20px;font-variant-numeric:tabular-nums;color:{{ h.c }}">{{ h.time }}</span>
+              <span data-lumina="scene-marks" style="min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:11px;line-height:20px;font-variant-numeric:tabular-nums;color:#7D7971">{{ h.line }}</span>
             </button>
           </sc-for>
           <sc-for list="{{ ft }}" as="g" hint-placeholder-count="8">
-            <button type="button" data-gi="{{ g.i }}" data-fold="{{ g.n }}" data-hl="{{ g.hl }}" aria-label="{{ g.aria }}" data-first="{{ g.first }}" onMouseEnter="{{ fEnter }}" onMouseMove="{{ fMove }}" onMouseLeave="{{ fLeave }}" onClick="{{ fClick }}" onDoubleClick="{{ fDbl }}" draggable="true" onDragStart="{{ dragStart }}" onDragEnd="{{ dragEnd }}" style="color:inherit;text-align:left;cursor:pointer;box-sizing:content-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;position:absolute;left:{{ g.x }}px;top:{{ g.y }}px;width:{{ g.w }}px;height:{{ fTh }}px;display:flex;flex-direction:column;gap:6px;padding:8px;margin:-8px;border-radius:10px;background:{{ g.bg }};outline:{{ g.out }};outline-offset:1px;overflow:hidden">
-              <div style="position:relative;flex:none;height:{{ fPh }}px;border-radius:3px;overflow:hidden;background:#2A2826">
+            <button type="button" data-gi="{{ g.i }}" data-fold="1" data-stack="{{ g.stk }}" data-take="{{ g.take }}" data-hl="{{ g.hl }}" data-mark="{{ g.mk }}" aria-label="{{ g.aria }}" data-first="{{ g.first }}" onPointerDown="{{ fHold }}" onMouseEnter="{{ fEnter }}" onMouseMove="{{ fMove }}" onMouseLeave="{{ fLeave }}" onClick="{{ fClick }}" onDoubleClick="{{ fDbl }}" draggable="true" onDragStart="{{ dragStart }}" onDragEnd="{{ dragEnd }}" style="color:inherit;text-align:left;cursor:pointer;box-sizing:border-box;padding:0;background:transparent;border:0;margin:0;font:inherit;-webkit-appearance:none;appearance:none;position:absolute;left:{{ g.x }}px;top:{{ g.y }}px;width:{{ g.w }}px;height:{{ g.h }}px;display:block;outline:none">
+              <div style="position:absolute;left:0;bottom:0;width:{{ g.bw }}px;height:{{ g.bh }}px;border-radius:3px;overflow:hidden;background:#2A2826;box-shadow:{{ g.ring }}">
                 <div data-lumina="tile-poster" data-tclip="{{ g.pcid }}" style="position:absolute;inset:0;background:{{ g.thumb }};filter:{{ g.flt }}"></div>
                 <sc-if value="{{ g.phOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="tile-wait" style="position:absolute;z-index:2;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:0 10px;text-align:center;white-space:nowrap;overflow:hidden;pointer-events:none"><span style="max-width:100%;overflow:hidden;text-overflow:ellipsis;color:#B8B3AB">{{ g.phName }}</span><span style="max-width:100%;overflow:hidden;text-overflow:ellipsis;color:#9A958D">{{ g.phSub }}</span></div></sc-if>
-                <div style="position:absolute;z-index:2;inset:0;border-radius:3px;box-shadow:{{ g.edge }};pointer-events:none"></div>
+                <div data-lumina="tile-edge" style="position:absolute;z-index:2;inset:0;border-radius:3px;box-shadow:{{ g.edge }};pointer-events:none"></div>
                 <sc-if value="{{ g.rgOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="tile-parts" title="{{ g.rgTip }}" style="position:absolute;z-index:2;left:3px;right:3px;bottom:{{ g.rgB }};height:3px;border-radius:2px;overflow:hidden;background:rgba(22,21,20,0.85);box-shadow:0 0 0 1px rgba(22,21,20,0.85);pointer-events:none"><sc-for list="{{ g.rg }}" as="rp" hint-placeholder-count="2"><div data-part="{{ rp.v }}" style="position:absolute;top:0;bottom:0;left:{{ rp.l }};width:{{ rp.w }};background:{{ rp.bg }}"></div></sc-for></div></sc-if><sc-if value="{{ g.pwOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="tile-window" title="{{ g.rgTip }}" style="position:absolute;z-index:2;left:{{ g.pwL }};width:{{ g.pwW }};top:4px;bottom:10px;box-sizing:border-box;border:2px dashed #FFD27A;border-radius:5px;filter:drop-shadow(0 0 1px rgba(22,21,20,0.9));pointer-events:none"></div></sc-if>
                 <sc-if value="{{ g.skOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="skim-bar" style="position:absolute;z-index:2;left:0;right:0;bottom:0;height:3px;display:flex;gap:1px;pointer-events:none"><sc-for list="{{ g.sk }}" as="s" hint-placeholder-count="8"><span style="flex:1;background:{{ s.c }}"></span></sc-for></div></sc-if>
-                <sc-if value="{{ g.badgeOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="fold-badge" style="position:absolute;z-index:2;left:6px;bottom:7px;max-width:calc(100% - 12px);box-sizing:border-box;padding:1px 7px;border-radius:4px;background:rgba(22,21,20,0.82);color:#EFECE6;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ g.badge }}</div></sc-if>
-                <sc-if value="{{ g.nmOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="tile-name" style="position:absolute;z-index:2;left:6px;bottom:7px;max-width:calc(100% - 96px);box-sizing:border-box;padding:0 7px;border-radius:4px;background:rgba(22,21,20,0.78);color:#EFECE6;font-size:12px;font-weight:600;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none">{{ g.title }}</div></sc-if><sc-if value="{{ g.gamOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="tile-gamma" style="position:absolute;z-index:2;right:{{ g.gamR }};bottom:7px;padding:0 6px;border-radius:4px;background:rgba(22,21,20,0.78);box-shadow:inset 0 0 0 1px {{ g.gamRing }};color:#EFECE6;font-size:11px;line-height:16px;pointer-events:none">{{ g.gam }}</div></sc-if><sc-if value="{{ g.durOn }}" hint-placeholder-val="{{ false }}"><div style="position:absolute;right:5px;bottom:7px;padding:0 5px;border-radius:4px;background:rgba(22,21,20,0.72);color:#EFECE6;font-size:11px;line-height:16px">{{ g.cell }}</div></sc-if>
+                <sc-if value="{{ g.hov }}" hint-placeholder-val="{{ false }}"><div data-lumina="tile-name" style="left:6px;max-width:calc(100% - {{ g.nmR }}px);overflow:hidden;text-overflow:ellipsis;position:absolute;z-index:2;bottom:15px;box-sizing:border-box;padding:0 6px;border-radius:4px;background:rgba(22,21,20,0.78);color:#EFECE6;font-size:11px;line-height:18px;white-space:nowrap;pointer-events:none">{{ g.title }}</div><sc-if value="{{ g.gamOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="tile-gamma" style="right:{{ g.gamR }};position:absolute;z-index:2;bottom:15px;box-sizing:border-box;padding:0 6px;border-radius:4px;background:rgba(22,21,20,0.78);color:#EFECE6;font-size:11px;line-height:18px;white-space:nowrap;pointer-events:none">{{ g.gam }}</div></sc-if><div data-lumina="tile-len" style="right:6px;font-variant-numeric:tabular-nums;position:absolute;z-index:2;bottom:15px;box-sizing:border-box;padding:0 6px;border-radius:4px;background:rgba(22,21,20,0.78);color:#EFECE6;font-size:11px;line-height:18px;white-space:nowrap;pointer-events:none">{{ g.cell }}</div></sc-if>
                 <sc-if value="{{ g.evOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="ev-badge" style="position:absolute;z-index:2;left:6px;top:6px;padding:0 6px;border-radius:4px;background:{{ g.evBg }};box-shadow:{{ g.evSh }};color:{{ g.evC }};font-weight:{{ g.evW }};font-size:11px;line-height:16px;font-variant-numeric:tabular-nums;white-space:nowrap;pointer-events:none">{{ g.evT }}</div></sc-if>
-                <sc-if value="{{ g.markOn }}" hint-placeholder-val="{{ false }}"><div style="position:absolute;z-index:2;right:6px;top:6px;padding:1px 7px;border-radius:4px;background:#161514;color:{{ g.markC }};font-weight:700">{{ g.mark }}</div></sc-if>
                 <sc-if value="{{ g.ghost }}" hint-placeholder-val="{{ false }}"><div style="position:absolute;z-index:2;right:6px;top:6px;padding:1px 7px;border-radius:4px;background:rgba(22,21,20,0.82);color:{{ g.ghostC }};font-weight:700;opacity:0.7">{{ g.ghostT }}</div></sc-if>
               </div>
-              <div data-lumina="tile-title" style="flex:none;height:{{ g.tH }};display:flex;align-items:baseline;justify-content:space-between;gap:8px;overflow:hidden"><span style="font-family:{{ g.tFont }};font-size:{{ g.tSize }};line-height:{{ g.tH }};color:#EFECE6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ g.title }}</span><span style="flex:none;color:{{ g.rightC }};white-space:nowrap">{{ g.right }}</span></div>
-              <sc-if value="{{ g.l2 }}" hint-placeholder-val="{{ true }}"><div data-lumina="tile-l2" style="flex:none;height:16px;line-height:16px;display:flex;justify-content:space-between;gap:8px;color:#B8B3AB;white-space:nowrap;overflow:hidden"><span style="overflow:hidden;text-overflow:ellipsis">{{ g.line }}</span><span data-lumina="tile-why" title="why this tile starts here" style="flex:none;color:#9A958D">{{ g.why }}</span></div></sc-if>
-              <sc-if value="{{ g.fold }}" hint-placeholder-val="{{ true }}">
-                <div data-lumina="tile-dots" style="flex:none;height:6px;display:flex;gap:3px;overflow:hidden"><sc-if value="{{ g.dotsOn }}" hint-placeholder-val="{{ true }}"><sc-for list="{{ g.dots }}" as="d" hint-placeholder-count="10"><span style="flex:none;width:6px;height:6px;border-radius:50%;background:{{ d.c }}"></span></sc-for></sc-if><sc-if value="{{ g.barOn }}" hint-placeholder-val="{{ false }}"><div style="flex:1;display:flex;height:6px;border-radius:3px;overflow:hidden;background:rgba(239,236,230,0.16)"><sc-for list="{{ g.segs }}" as="s" hint-placeholder-count="3"><span style="width:{{ s.w }};background:{{ s.c }}"></span></sc-for></div></sc-if></div>
-                <div data-lumina="tile-marks" title="{{ g.cntT }}" style="flex:none;height:16px;line-height:16px;display:flex;gap:10px;white-space:nowrap;overflow:hidden"><sc-for list="{{ g.cnt }}" as="k" hint-placeholder-count="4"><span style="flex:none;color:{{ k.c }}">{{ k.t }}</span></sc-for></div>
-                <div data-lumina="tile-notes" title="{{ g.noteT }}" style="flex:none;height:16px;line-height:16px;color:{{ g.noteC }};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ g.note }}</div>
-              </sc-if>
-              <sc-if value="{{ g.l3 }}" hint-placeholder-val="{{ false }}">
-                <div data-lumina="tile-chips" style="flex:none;display:flex;gap:4px;height:20px;overflow:hidden"><sc-for list="{{ g.chips }}" as="c" hint-placeholder-count="2"><span data-cid="{{ c.cid }}" data-chip="{{ c.key }}" title="{{ c.tip }}" style="flex:none;height:20px;padding:0 7px;border-radius:5px;display:inline-flex;align-items:center;background:{{ c.bg }};box-shadow:{{ c.sh }};color:{{ c.fg }};cursor:default">{{ c.t }}</span></sc-for><span style="color:#9A958D;line-height:20px">{{ g.chipNone }}</span></div>
-                <div data-lumina="tile-marks" style="flex:none;height:16px;line-height:16px;color:{{ g.stateC }};white-space:nowrap;overflow:hidden">{{ g.state }}</div>
-              </sc-if>
+              <sc-for list="{{ g.und }}" as="u" hint-placeholder-count="0"><div data-lumina="stack-under" aria-hidden="true" style="position:absolute;z-index:-1;left:{{ u.x }}px;top:{{ u.y }}px;width:{{ g.bw }}px;height:{{ g.bh }}px;border-radius:3px;background:{{ u.bg }};filter:brightness({{ u.b }});box-shadow:0 0 0 1.5px #1E1D1B;pointer-events:none"></div></sc-for>
             </button>
           </sc-for>
         </div>
         <sc-if value="{{ boxOn }}" hint-placeholder-val="{{ false }}"><div style="position:absolute;left:{{ box.x }}px;top:{{ box.y }}px;width:{{ box.w }}px;height:{{ box.h }}px;box-shadow:inset 0 0 0 1px rgba(255,210,122,0.85);background:rgba(255,210,122,0.06);border-radius:3px;pointer-events:none"></div></sc-if>
       </div>
+      <sc-if value="{{ fFootOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="rail-foot" data-nobox="1" style="position:absolute;z-index:3;left:8px;bottom:10px;width:98px;height:24px;display:flex;align-items:center;border-radius:12px;background:#262523;box-shadow:inset 0 0 0 1px rgba(239,236,230,0.1);font-size:11px;color:#B8B3AB;user-select:none">
+        <button type="button" data-lumina="scene-fewer" aria-label="fewer scenes" title="Fewer scenes: only the longer pauses start one" onClick="{{ scFewer }}" style="-webkit-appearance:none;appearance:none;box-sizing:border-box;flex:none;width:22px;min-width:0;height:24px;padding:0;margin:0;border:0;background:transparent;color:inherit;font:inherit;line-height:24px;text-align:center;cursor:pointer;opacity:{{ scFewerOp }}" style-hover="color:#EFECE6">−</button>
+        <span data-lumina="scene-count" style="flex:1;min-width:0;text-align:center;white-space:nowrap;overflow:hidden">{{ scSay }}</span>
+        <button type="button" data-lumina="scene-more" aria-label="more scenes" title="More scenes: shorter pauses start one too" onClick="{{ scMore }}" style="-webkit-appearance:none;appearance:none;box-sizing:border-box;flex:none;width:22px;min-width:0;height:24px;padding:0;margin:0;border:0;background:transparent;color:inherit;font:inherit;line-height:24px;text-align:center;cursor:pointer;opacity:{{ scMoreOp }}" style-hover="color:#EFECE6">+</button>
+      </div></sc-if>
       <sc-if value="{{ vsOn }}" hint-placeholder-val="{{ false }}"><div data-lumina="sort-versions" style="flex:none;display:flex;flex-direction:column;gap:6px;padding:8px clamp(16px,2.2vw,40px) 10px;border-top:1px solid rgba(239,236,230,0.08);max-height:42%;overflow-y:auto">
         <div style="display:flex;align-items:baseline;gap:10px;white-space:nowrap"><span style="font-size:11px;letter-spacing:0.08em;text-transform:uppercase;font-weight:700;color:#EFECE6">Versions</span><span data-lumina="ver-say" style="color:#9A958D;overflow:hidden;text-overflow:ellipsis">{{ vsSay }}</span></div>
         <div data-lumina="ver-grid" style="position:relative;overflow-x:auto;overflow-y:hidden;padding-bottom:2px">
@@ -1527,7 +1521,7 @@ class Component extends DCLogic {
   W(m) { return m ? Component.WORD[m] || m : ''; }
   static LV = ['Scenes','Clips','Viewer'];
   state = {progOn:false,zl:3,skim:null,tvs:[],z1:1,zc:1,zo:{x:0.5,y:0.5},noKeep:false,ready:false,lv:0,gi:0,cur:null,fx:0,nCut:0,cuts:null,pv:true,sel:[],box:null,held:null,dk:null,bk:null,cutsOpen:false,dragN:0,dropOn:null,backHit:false,prop:null,marks:{},dis:{},evHeld:false,evHot:null,undo:[],redo:[],flash:null,step:'import',dbg:typeof window !== 'undefined' && Component.isDebug(location.search, location.hash),cv:typeof window !== 'undefined' && Component.isCanvas(location.search, location.hash),memOn:false,memConfirm:false,ex:{event:'',kw:'maybe',maybes:false,all:false,root:'',rate:true,scenes:false,lut:true,looks:true,openFc:false,trash:false,mem:false,sorted:true},exDone:null,dropHot:false,impMsg:null,imp:null,hv:null,vw:typeof window !== 'undefined' ? window.innerWidth : 1440,vh:typeof window !== 'undefined' ? window.innerHeight : 900};
-  mk = {k:'keep',c:'cut',x:'cut'};   // one mark for the film (2026-12-07, "get rid of maybes"): K selects; C throws on the Trash pile
+  mk = {k:'keep',r:'cut',c:'cut',x:'cut'};   // one mark for the film (2026-12-07, "get rid of maybes"): K selects; C throws on the Trash pile
   thumbs = new Component.ThumbCache((src, s) => this.makeBmp(src, s), 128 * 1048576);
   covers = (() => { const v = typeof window !== 'undefined' && window.lumina && window.lumina.video; return v && v.coverGet ? new Component.HostCovers(v, 200e6) : new Component.CoverCache('lumina-skim-covers', 200e6); })();
   reading = new Set();
@@ -1963,6 +1957,7 @@ class Component extends DCLogic {
     if (this.sc && this.sc !== this._scSeen) { this._scSeen = this.sc; if (this.sc.clientHeight && this.sc.clientHeight !== s0.scH) this.setState({scTop:this.sc.scrollTop, scH:this.sc.clientHeight}); }
     if ((s0.lv === 1 || (s0.cv && s0.lv === 0)) && this.sc && (zk.lv !== s0.lv || this.sc.clientHeight !== s0.scH)) this.scScroll();
     if (zk.cur !== s0.cur || zk.lv !== s0.lv || zk.step !== s0.step) { const ps = zk, r = {}; if (s0.zc !== 1 && (ps.cur !== s0.cur || s0.lv < 2 || s0.step !== 'skim')) r.zc = 1; if (s0.noKeep && (s0.lv < 2 || s0.step !== 'skim')) r.noKeep = false; if (Object.keys(r).length) this.setState(r); }
+    if (this.d && s0.step === 'skim' && this.cvGrid()) { const g = this.G && this.G[this.gOfAll && this.gOfAll[s0.cur]], k = g && g.stk; if (k && !k.open && k.top !== s0.cur) this.setState(zk.lv >= 2 || this._goTo === s0.cur ? {stk:k.key} : {cur:k.top}); this._goTo = null; }
     if (this.vidNew) { this.vidNew = false; this.setState(s => ({tick:(s.tick || 0) + 1})); }
     { const wk = this._wk || {}; if (this.d && (wk.d !== this.d || wk.m !== s0.marks)) { this._wk = {d:this.d, m:s0.marks}; if (s0.step === 'skim') this.exWarmSoon(); } }
     if (s0.step === 'export' && !this.plT) this.plT = setInterval(() => { if (!document.hidden && this.state.step === 'export') this.wsPlacesPoll(); }, 4000);
@@ -5957,158 +5952,81 @@ class Component extends DCLogic {
   // The one grid, clips first. Every clip is a tile; scenes are the headers over runs of clips (the scene slider’s fold
   // value, nCut). A zoom level says how big the tiles are: 0 shows each scene as one tile, 1 to 5 show every clip, from
   // small to large. The pinch, − / = and the size buttons move along these levels; past 5 a pinch opens the Viewer.
-  static ZL = [280, 150, 200, 280, 380, 520];
-  static ZL_LINES = [110, 26, 48, 110, 110, 110];
   // Minimal (LOCAL-CHANGES 317): the frame is the card, its name and facts on it, no lines under it. ?full=1 brings the lines back.
   static bare = typeof location !== 'undefined' && !/[?&]full=1\b/.test(location.search);
-  static ZL_WORD = ['scenes', 'small', 'medium', 'large', 'larger', 'largest'];
   static ZL_DEF = 3;
-  static zlGeo(o) {
-    const zl = Math.max(0, Math.min(5, o.zl | 0)), pad = Math.min(40, Math.max(16, o.vw * 0.022)), W = Math.max(140, (o.cw ? o.cw : o.vw) - 2 * pad);
-    const gx = zl === 1 ? 12 : zl === 2 ? 16 : 22, gy = zl === 1 ? 14 : zl === 2 ? 18 : 26, cols = Math.max(1, Math.floor((W + gx) / (Component.ZL[zl] + gx)));
-    const tw = (W - (cols - 1) * gx) / cols, ph = Math.round(tw * 9 / 16), lines = Component.bare && zl ? 0 : Component.ZL_LINES[zl], th = ph + lines;
-    return {zl, cols, tw, th, gx, gy, pitch:th + gy, pad, W, ph, lines, hh:zl ? 46 : 0};
+  // ——— Full rows (2026-12-13, "the same Sort for Video"): Photos' grid for clips. Every clip in its own shape, never cropped;
+  // clips follow each other in time, 8 px apart, and every row reaches both edges. A scene (a long pause) goes on in the same row
+  // behind a wider gap and its time, or starts the next row a little lower. A view's sections (bands) each start a row of their own.
+  // JU: a row's height per size (state.zl, 1 to 7); − / = and a pinch move along it, past the last a pinch opens the clip.
+  static JU = [0, 84, 116, 158, 208, 276, 350, 440];
+  static JU_GAP = 8; static JU_SC = 26; static JU_CAP = 24; static JU_DROP = 14; static JU_MAX = 405;
+  static JU_PINCH = 0.2;
+  static arOf(c) { const a = c && c.w > 0 && c.h > 0 ? c.w / c.h : 16 / 9; return Math.max(0.4, Math.min(3, a)); }
+  // juRows: where the rows break. X: [{a (width over height), first (starts a scene)}]; every row but the last is stretched to W, and
+  // a row taller than asked costs three times what a lower one does. Returns [[from, to, height]].
+  static juRows(X, W, H, gap, sc) {
+    const n = X.length, C = new Float64Array(n + 1).fill(Infinity), P = new Int32Array(n + 1), out = []; C[0] = 0;
+    for (let i = 0; i < n; i++) { let sum = 0, fix = 0;
+      for (let j = i; j < n; j++) {
+        sum += X[j].a; if (j > i) fix += X[j].first ? sc : gap; const h = Math.max(1, (W - fix) / sum), last = j === n - 1;
+        const d = h > H ? (last ? 0.15 * H * H * Math.max(0, 1 - (sum * H + fix) / W) : 3 * (h - H) * (h - H)) : (H - h) * (H - h);
+        if (C[i] + d < C[j + 1]) { C[j + 1] = C[i] + d; P[j + 1] = i; }
+        if (h < H * 0.5) break;
+      } }
+    for (let j = n; j > 0; j = P[j]) { let sum = 0, fix = 0; for (let k = P[j]; k < j; k++) { sum += X[k].a; if (k > P[j]) fix += X[k].first ? sc : gap; }
+      const h = Math.max(1, (W - fix) / sum); out.push([P[j], j, j === n && h > H * 1.3 ? H : h]); }
+    return out.reverse();
   }
-  // Elastic tiles: few clips get larger tiles instead of empty screen. geo is zlGeo's answer for the interval's size,
-  // secs the runs ({n, head}: a run starts a new row, hh above it), h the scroller's height. Every tile is at most
-  // FIT_MAX px wide, and one that grows past the next size's width takes that size's lines and gaps.
-  //  - All of it fits on the screen at the usual size: the fewest columns whose layout still fits in h.
-  //  - It doesn't, but no run fills a row (the columns right of the longest run are always empty): the tiles widen
-  //    into those columns, never past the longest run and never so tall that a screen holds less than two rows.
-  // Otherwise geo as it was, so a full shoot scrolls exactly as before. When runs share rows (geo.flow), the tiles are
-  // the size the stacked layout above would give them, or larger when the flowed layout then fits on the screen.
-  static FIT_MAX = 720;
-  static zlFit(geo, secs, h) {
-    const S = secs || [], hh = geo.hh || 0, top = 14;
-    if (!geo.zl || !(h > 0) || !S.length) return geo;
-    if (geo.flow) {
-      // runs share rows: tiles never smaller than the stacked layout would make them; larger still while it all fits
-      const base = {...Component.zlFit({...geo, flow:false}, S, h), flow:true}; let best = base;
-      for (let cols = base.cols - 1; cols >= 1; cols--) { const t = Component.zlCols(geo, cols); if (t.tw > Component.FIT_MAX) break; if (Component.layFlow(t, S).height + top <= h) best = t; }
-      return best;
-    }
-    const tall = (cols, th, gy) => S.reduce((y, s) => y + (s.head ? hh : 0) + Math.ceil(s.n / cols) * (th + gy), 0) - gy + 40 + top;
-    const fits = tall(geo.cols, geo.th, geo.gy) <= h, run = S.reduce((m, s) => Math.max(m, s.n), 1);
-    if (!fits && run >= geo.cols) return geo;
-    let best = geo;
-    for (let cols = geo.cols - 1; cols >= (fits ? 1 : run); cols--) {
-      const t = Component.zlCols(geo, cols);
-      if (t.tw > Component.FIT_MAX) break;
-      if (fits ? tall(cols, t.th, t.gy) > h : (t.th + t.gy) * 2 > h) break;
-      best = t;
-    }
+  // layJust: the whole grid. o.secs [{ar:[…] one per tile, band}], o.W, o.H (the height asked for), o.h (the screen's, for o.auto: few
+  // clips grow until they fill it), o.rail (rows say their time beside the grid, so only a scene inside a row gets its own line),
+  // o.hh (a band's height), o.open {g, n}: tiles g+1 … g+n are the other takes of the stack g, in a tray under g's row: nothing in
+  // that row or above it moves. Returns {H, T:[{g, s, k, x, y, w, h, row}], R:[{y, h, g0, s, starts, tray}], caps, bands, tray, lead, height}.
+  static layJust(o) {
+    const W = o.W, op = o.open, lists = []; let g = 0;
+    o.secs.forEach((s, i) => { const L = s.band || !lists.length ? lists[lists.push({s:i, X:[], band:!!s.band}) - 1] : lists[lists.length - 1];
+      s.ar.forEach((a, k) => { if (!(op && g > op.g && g <= op.g + op.n)) L.X.push({g, a, s:i, k, first:k === 0 && !s.band}); g++; }); });
+    const take = []; if (op) { let q = 0; o.secs.forEach((s, i) => s.ar.forEach((a, k) => { if (q > op.g && q <= op.g + op.n) take.push({g:q, a, s:i, k}); q++; })); }
+    const build = H => {
+      const T = [], R = [], caps = [], bands = []; let y = 0, tray = null, lead = null, fill = 1;
+      lists.forEach(L => {
+        if (L.band) { if (R.length) y += 24; bands.push({s:L.s, y}); y += o.hh; }
+        Component.juRows(L.X, W, H, Component.JU_GAP, Component.JU_SC).forEach(([a, b, h], ri) => {
+          const X = L.X, starts = X[a].first, rh = Math.round(h); let mid = false; for (let j = a + 1; j < b; j++) if (X[j].first) mid = true;
+          const cap = mid || (starts && !o.rail);
+          if (R.length && !(L.band && ri === 0)) y += Component.JU_GAP + (starts || cap ? Component.JU_DROP : 0); if (cap) y += Component.JU_CAP;
+          let x = 0; for (let j = a; j < b; j++) { if (j > a) x += X[j].first ? Component.JU_SC : Component.JU_GAP; const w = X[j].a * h, x0 = Math.round(x), t = {g:X[j].g, s:X[j].s, k:X[j].k, x:x0, y, w:Math.round(x + w) - x0, h:rh, row:R.length}; T[t.g] = t; x += w;
+            if (X[j].first && (j > a || !o.rail)) { let e = j + 1; while (e < b && !X[e].first) e++; caps.push({s:X[j].s, x:x0, y:y - Component.JU_CAP, end:e === b, row:R.length}); } }
+          caps.forEach(c => { if (c.row === R.length) { const n = caps.find(q => q.row === c.row && q.x > c.x); c.w = Math.round((n ? n.x - 10 : W) - c.x); } });
+          R.push({y, h:rh, g0:X[a].g, s:X[a].s, starts, tray:false}); y += rh; fill = Math.min(1, x / W);
+          if (op && X[a].g <= op.g && op.g <= X[b - 1].g && take.length) {
+            const c = T[op.g], pad = 12, sep = 14, rr = Component.juRows(take, W - 2 * pad, rh, sep, sep), one = rr.length === 1, wOf = r => take.slice(r[0], r[1]).reduce((n, q) => n + q.a * r[2], 0) + (r[1] - r[0] - 1) * sep, tw = one ? Math.max(Math.round(Math.min(wOf(rr[0]), W - 2 * pad)) + 2 * pad, c.w + 10) : W, tx = Math.max(0, Math.min(c.x - 5, W + 5 - tw)), ty = y + 9; let yy = ty + pad;
+            if (one && rr[0][2] > rh) rr[0][2] = rh;
+            rr.forEach(r => { const hh = Math.round(r[2]); let xx = tx + pad; for (let j = r[0]; j < r[1]; j++) { const w = take[j].a * r[2], x0 = Math.round(xx); T[take[j].g] = {g:take[j].g, s:take[j].s, k:take[j].k, x:x0, y:yy, w:Math.round(xx + w) - x0, h:hh, row:R.length}; xx += w + sep; } R.push({y:yy, h:hh, g0:take[r[0]].g, s:take[r[0]].s, starts:false, tray:true}); yy += hh + sep; });
+            y = yy - sep + pad; tray = {x:tx, y:ty, w:tw, h:y - ty}; lead = {x:Math.max(tx, c.x - 5), y:c.y - 5, w:Math.min(c.w + 10, tx + tw - Math.max(tx, c.x - 5)), h:ty - c.y + 5 + 2}; y += 6;
+          }
+        });
+      });
+      return {H, W, T, R, caps, bands, tray, lead, fill, n:g, height:y + 40};
+    };
+    let best = build(o.H); if (!g || g > 900 || o.fix) return best;
+    const fits = L => L.height - 26 <= o.h, score = L => L.H * (0.55 + 0.45 * L.fill);
+    if (o.auto && o.h > 0 && fits(best)) { for (let H = o.H * 1.03; H <= Component.JU_MAX; H *= 1.03) { const L = build(H); if (fits(L) && score(L) > score(best)) best = L; } return best; }
+    for (const k of [0.94, 1.06, 0.9, 1.1]) { const L = build(o.H * k), v = q => q.fill - Math.abs(q.H / o.H - 1); if (v(L) > v(best) + 0.02) best = L; }   // a last row nearly full is worth a few pixels of every row
     return best;
   }
-  // geo at cols columns across the same width: the size whose tiles that is, its lines and gaps.
-  static zlCols(geo, cols) {
-    const Z = Component.ZL; let zl = geo.zl, gx = 22, gy = 26, tw = 0;
-    for (let k = 0; k < 2; k++) {
-      gx = zl === 1 ? 12 : zl === 2 ? 16 : 22; gy = zl === 1 ? 14 : zl === 2 ? 18 : 26; tw = (geo.W - (cols - 1) * gx) / cols;
-      let up = zl; while (up < 5 && Z[up + 1] <= tw) up++; if (up === zl) break; zl = up;
-    }
-    const ph = Math.round(tw * 9 / 16), lines = Component.bare && zl ? 0 : Component.ZL_LINES[zl], th = ph + lines;
-    return {...geo, zl, cols, tw, th, gx, gy, pitch:th + gy, ph, lines, fit:true};
+  // ↑ ↓: the tile on the row above or below whose middle is nearest this one's (g itself at the top and bottom).
+  static juNav(J, g, d) {
+    const t = J && J.T[g]; if (!t) return g; const row = t.row + (d < 0 ? -1 : 1), c = t.x + t.w / 2; let best = g, bd = Infinity;
+    J.T.forEach(q => { if (q.row === row) { const dd = Math.abs(q.x + q.w / 2 - c); if (dd < bd) { bd = dd; best = q.g; } } }); return best;
   }
-  // Runs share a row (geo.flow, the time canvas): a run that fits in what is left of the row after the run before it
-  // sits there, behind its own mark and a short rod in a gutter FLOW_IN wide (the rod's gutter and 12 px, from the last tile before it to its own
-  // first tile), so runs read left to right and then down, like words on a line, and a sparse shoot fills the width
-  // instead of stacking one clip per row. A run is never split to share a row: one longer than what is left starts the
-  // next row, and one longer than a row takes whole rows from the left, as before. Tiles keep the interval's size.
-  static FLOW_IN = 136;
-  // layFlow: per section {g (its first tile), n, r (its first row), x (its first tile's left: 0 starts a row), y (that
-  // row's top), hy (its mark's band, hh above y when the section starts a row), rows}; Y every row's top; height as laySecs.
-  static layFlow(geo, secs) {
-    const S = secs || [], F = Component.FLOW_IN, P = [], Y = []; let e = -1, ny = 0, g = 0;
-    for (let s = 0; s < S.length; s++) {
-      const n = S[s].n, w = n * geo.tw + (n - 1) * geo.gx, hh = S[s].head ? geo.hh : 0;
-      if (n > 0 && e >= 0 && e + F + w <= geo.W + 0.5) { const r = Y.length - 1; P.push({g, n, r, x:e + F, y:Y[r], hy:Y[r] - hh, rows:1}); e += F + w; g += n; continue; }
-      const rows = Math.ceil(n / geo.cols), hy = ny; ny += hh;
-      for (let k = 0; k < rows; k++) { Y.push(ny); ny += geo.pitch; }
-      P.push({g, n, r:Y.length - rows, x:0, y:hy + hh, hy, rows});
-      const last = n - (rows - 1) * geo.cols; e = rows ? last * geo.tw + (last - 1) * geo.gx : -1; g += n;
-    }
-    return {P, Y, height:Math.max(0, ny - geo.gy) + 40, n:g};
-  }
-  // Tile k of a flowed section p: its row and left.
-  static flowAt(geo, p, k) { const st = geo.tw + geo.gx; return p.x ? {row:p.r, x:p.x + k * st} : {row:p.r + Math.floor(k / geo.cols), x:(k % geo.cols) * st}; }
-  // laySecs: tiles in sections (secs: [{n, head}], n tiles each, in order). A section starts a new row, under a header
-  // hh px tall when head is set. Laid out: the rows that reach into [top − over·h, top + h + over·h] and the row holding
-  // tile cur (all rows when h is 0). Items are headers (kind h, with s and y) and tiles (kind t, with g, s, k, x, y, w, h): g
-  // counts tiles over all sections, k inside the section, x and y from the content’s top left.
-  static laySecs(o) {
-    const geo = o.geo, S = o.secs || [], top = o.top || 0, h = o.h || 0, over = o.over == null ? 1 : o.over, all = !h, lo = top - over * h, hi = top + h + over * h, items = [];
-    if (geo.flow) {
-      const F = Component.layFlow(geo, S);
-      F.P.forEach((p, s) => {
-        const yEnd = F.Y[p.r + p.rows - 1] + geo.th, curIn = o.cur != null && o.cur >= p.g && o.cur < p.g + p.n;
-        if (S[s].head && (all || (yEnd > lo && p.hy < hi))) items.push({kind:'h', s, y:p.hy, h:geo.hh, x:p.x, flow:p.x > 0, rows:p.rows});
-        for (let k = 0; k < p.n; k++) { const a = Component.flowAt(geo, p, k), ry = F.Y[a.row]; if (all || (ry + geo.th > lo && ry < hi) || (curIn && Math.abs(a.row - Component.flowAt(geo, p, o.cur - p.g).row) <= 1)) items.push({kind:'t', g:p.g + k, s, k, x:a.x, y:ry, w:geo.tw, h:geo.th}); }
-      });
-      return {items, height:F.height, n:F.n};
-    }
-    let y = 0, g = 0;
-    for (let s = 0; s < S.length; s++) {
-      const n = S[s].n, rows = Math.ceil(n / geo.cols);
-      if (S[s].head) { if (all || (y + geo.hh > lo && y < hi)) items.push({kind:'h', s, y, h:geo.hh}); y += geo.hh; }
-      for (let r = 0; r < rows; r++) {
-        const ry = y + r * geo.pitch, a = g + r * geo.cols, b = Math.min(g + n, a + geo.cols);
-        if (all || (ry + geo.th > lo && ry < hi) || (o.cur != null && o.cur >= a && o.cur < b)) for (let k = a; k < b; k++) items.push({kind:'t', g:k, s, k:k - g, x:(k - a) * (geo.tw + geo.gx), y:ry, w:geo.tw, h:geo.th});
-      }
-      y += rows * geo.pitch; g += n;
-    }
-    return {items, height:Math.max(0, y - geo.gy) + 40, n:g};
-  }
-  // Where tile g sits (its section s, place k, row and column, x and y), without laying anything else out.
-  static laySecAt(geo, secs, g) {
-    if (geo.flow) {
-      const F = Component.layFlow(geo, secs), s = F.P.findIndex(p => g >= p.g && g < p.g + p.n); if (s < 0) return null;
-      const p = F.P[s], k = g - p.g, a = Component.flowAt(geo, p, k); return {s, k, row:a.row, col:Math.round(a.x / (geo.tw + geo.gx)), x:a.x, y:F.Y[a.row], w:geo.tw, h:geo.th};
-    }
-    let y = 0, a = 0;
-    for (let s = 0; s < secs.length; s++) {
-      const n = secs[s].n; if (secs[s].head) y += geo.hh;
-      if (g < a + n) { const k = g - a, row = Math.floor(k / geo.cols), col = k % geo.cols; return {s, k, row, col, x:col * (geo.tw + geo.gx), y:y + row * geo.pitch, w:geo.tw, h:geo.th}; }
-      y += Math.ceil(n / geo.cols) * geo.pitch; a += n;
-    }
-    return null;
-  }
-  // ↑ ↓ in sections: the tile one row up or down in the same column, into the section before or after at its edges
-  // (the last tile of a shorter row when the column is past it). Returns g itself at the top and bottom.
-  static laySecNav(geo, secs, g, d) {
-    if (geo.flow) {
-      // runs share rows: the tile on the row above or below whose middle is nearest this one's
-      const F = Component.layFlow(geo, secs), q = Component.laySecAt(geo, secs, g); if (!q) return g;
-      const row = q.row + (d < 0 ? -1 : 1); if (row < 0 || row >= F.Y.length) return g;
-      let best = g, bd = Infinity;
-      for (const p of F.P) { if (row < p.r || row >= p.r + p.rows) continue; for (let k = 0; k < p.n; k++) { const a = Component.flowAt(geo, p, k); if (a.row !== row) continue; const dd = Math.abs(a.x - q.x); if (dd < bd) { bd = dd; best = p.g + k; } } }
-      return best;
-    }
-    const p = Component.laySecAt(geo, secs, g); if (!p) return g;
-    const first = []; let a = 0; secs.forEach(x => { first.push(a); a += x.n; });
-    const rowsOf = s => Math.ceil(secs[s].n / geo.cols), at = (s, row) => first[s] + Math.min(secs[s].n - 1, row * geo.cols + p.col);
-    if (d < 0) { if (p.row > 0) return at(p.s, p.row - 1); for (let s = p.s - 1; s >= 0; s--) if (secs[s].n) return at(s, rowsOf(s) - 1); return g; }
-    if (p.row < rowsOf(p.s) - 1) return at(p.s, p.row + 1); for (let s = p.s + 1; s < secs.length; s++) if (secs[s].n) return at(s, 0); return g;
-  }
-  // The pinch between two levels: how far (log of the scale) the fingers move from level a to level b, from the tile
-  // widths (scenes and the smallest clips are a fixed step apart).
-  static zlStep(a, b, geoOf) { if (!a || !b) return b > a ? 0.3 : -0.3; return Math.log(geoOf(b).tw / geoOf(a).tw) || (b > a ? 0.3 : -0.3); }
   // Skimming: which of n parts a pointer at x over a box from left, w wide, is on.
   static skimAt(x, left, w, n) { if (!(w > 0) || !(n > 0)) return 0; return Math.max(0, Math.min(n - 1, Math.floor((x - left) / w * n))); }
   // A stretch past either end of the levels gives a third as much, so the grid still follows the fingers a little.
   static rubber(pz, zl, top) { return (zl <= 0 && pz < 0) || (zl >= top && pz > 0) ? pz * 0.3 : pz; }
-  // The time axis. The one grid groups clips by the stretch of capture time they start in: clips that start in the
-  // same interval (a minute by default) share a run of rows, and the runs sit a little apart (TI_GAP) beside a solid
-  // rod on the left (TI_GUT wide) that names each run’s time. There are no scenes and no levels: a pinch moves along
-  // TI, out for shorter intervals, in for longer ones, and the clips regroup under the fingers; − and = do the same.
-  // Each step is [seconds, tile size (a zl of zlGeo)]: the shorter the interval, the larger the tiles.
+  // The intervals of capture time the ask line groups clips by (runs of one minute unless it says otherwise): [seconds, size].
   static TI = [[5, 4], [10, 3], [30, 3], [60, 2], [120, 2], [300, 2], [600, 1], [1800, 1], [3600, 1], [10800, 1], [86400, 1]];
   static TI_DEF = 3;
-  static TI_GAP = 12;
-  static TI_GUT = 124;
-  // On a phone the gutter stays narrow (TI_GUT_NARROW, smaller type) so the one column of tiles keeps its width.
-  static TI_GUT_NARROW = 100;
-  static tiGut(vw) { return vw < 600 ? Component.TI_GUT_NARROW : Component.TI_GUT; }
-  static TI_PINCH = 0.3;
   // No transitions (LOCAL-CHANGES 161): a regroup lands at once and a pinch let go snaps back. The pinch itself still
   // follows the fingers; true brings back the glide, the fade and the spring.
   static MOTION = false;
@@ -6125,21 +6043,13 @@ class Component extends DCLogic {
     for (let i = 0; i < ts.length; i++) { if (!isFinite(ts[i])) continue; const b = Math.floor(ts[i] / iv); if (last != null && b !== last) out.push(i - 1); last = b; }
     return out;
   }
-  // What the rod says at a run: its time to the interval (seconds under a minute, the date alone for a day), with the
-  // date in front when the run starts a new day.
-  static tiLabel(t, iv, prev) {
-    const MO = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'], d = String(t || ''), day = d.slice(0, 10);
-    const date = day.length === 10 ? MO[+day.slice(5, 7) - 1] + ' ' + +day.slice(8, 10) : '';
-    if (iv >= 86400) return {date, time:''};
-    const sec = Component.tiSec(d), at = isFinite(sec) ? Math.floor(sec / iv) * iv : null, hh = at == null ? d.slice(11, 16) : new Date(at * 1000).toISOString().slice(11, iv < 60 ? 19 : 16);
-    return (!prev || String(prev).slice(0, 10) !== day) && date ? {date, time:hh} : {date:'', time:hh};
-  }
-  // A pinch along TI: out (acc > 0) for the next shorter interval, in for the next longer one, every TI_PINCH of the
-  // log of the scale. Returns the step and what is left of the pinch; at either end it stays.
-  static tiPinch(i, acc) {
-    const P = Component.TI_PINCH, top = Component.TI.length - 1;
-    if (acc >= P && i > 0) return {i:i - 1, acc:acc - P};
-    if (acc <= -P && i < top) return {i:i + 1, acc:acc + P};
+  static MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  static dayOf(t) { const d = String(t || '').slice(0, 10); return d.length === 10 ? Component.MONTHS[+d.slice(5, 7) - 1] + ' ' + +d.slice(8, 10) : ''; }
+  // A pinch along the sizes: out (acc > 0) for larger clips, in for smaller, every JU_PINCH of the log of the scale.
+  static juPinch(i, acc) {
+    const P = Component.JU_PINCH, top = Component.JU.length - 1;
+    if (acc >= P && i < top) return {i:i + 1, acc:acc - P};
+    if (acc <= -P && i > 1) return {i:i - 1, acc:acc + P};
     return {i, acc};
   }
   // The one grid on the page (state.cv; lv 0 is the grid, lv 2 the Viewer, lv 1 is not used). At zoom levels 1 to 5
@@ -6149,77 +6059,63 @@ class Component extends DCLogic {
   // Clip tiles: the grid on Skim at a clip level. Then G holds one tile per clip and SC the scenes for the headers;
   // everywhere else (the Viewer’s strips, Export) G is the scenes as before.
   cvClips() { const st = this.state; return !!st.cv && (st.step === 'skim' || st.step === 'export') && st.lv === 0 && st.zl > 0; }
-  // The grid sits right of the rod’s gutter, and runs of one interval are TI_GAP apart instead of under a header; a
-  // run that fits beside the one before it shares its row (flow, layFlow).
-  // Few clips: the tiles grow to fill the screen (zlFit); an explicit zl is a size asked for and stays as it is.
-  cvGeo(zl) { const st = this.state, sc = this.sc, g = Component.zlGeo({vw:st.vw, cw:(sc && sc.clientWidth ? sc.clientWidth : st.vw) - Component.tiGut(st.vw), zl:zl != null ? zl : st.zl > 0 ? Component.TI[this.cvTi()][1] : 0}); if (!g.zl) return g;
-    const tv = !!this.tvLay(), t = {...g, hh:tv ? Component.TV_HH : Component.TI_GAP, flow:!tv}; return zl != null ? t : Component.zlFit(t, this.cvSecs(), st.scH || (sc && sc.clientHeight) || 0); }
-  cvTi() { const t = this.state.ti; return t == null ? Component.TI_DEF : t; }
-  cvRub(pz) { const top = Component.TI.length - 1; return Component.rubber(pz, top - this.cvTi(), top); }
+  // Photos' rail: 100 px left of the rows, when the window is wide enough for it.
+  static RAIL = 100; static RAIL_MIN = 760;
+  railOn() { const sc = this.sc; return (sc && sc.clientWidth ? sc.clientWidth : this.state.vw) >= Component.RAIL_MIN; }
+  cvGeo() {
+    const st = this.state, sc = this.sc, rail = this.railOn(), gut = rail ? Component.RAIL : 0, W = Math.max(140, (sc && sc.clientWidth ? sc.clientWidth : st.vw) - 32 - gut), h = (st.scH || (sc && sc.clientHeight) || st.vh || 0) - 14;
+    const secs = this.cvSecs(), tv = !!this.tvLay(), zl = Math.max(1, Math.min(Component.JU.length - 1, st.zl || Component.ZL_DEF)), oi = (this.G || []).findIndex(g => g.stk && g.stk.open), open = oi >= 0 ? {g:oi, n:this.G[oi].stk.ids.length - 1} : null;
+    const key = [W, h, zl, st.zlU ? 1 : 0, rail, tv, open ? open.g + ':' + open.n : '', secs.map(s => s.ar.map(a => Math.round(a * 100)).join(',')).join('|')].join(' ');
+    if (this._ju && this._ju.key === key) return this._ju;
+    const o = {secs, W, H:Component.JU[zl], h, auto:!st.zlU, rail, hh:Component.TV_HH}; let J = Component.layJust(o);
+    if (open) J = Component.layJust({...o, H:J.H, auto:false, fix:true, open});   // an open stack never changes the size of the rest
+    return this._ju = {key, o, zl, J, W, gut, rail, hh:tv ? Component.TV_HH : 0, tw:J.H * 16 / 9, th:J.H, pitch:J.H + Component.JU_GAP, cols:Math.max(1, Math.round((W + 8) / (J.H * 16 / 9 + 8)))};
+  }
+  // the size the rows are at now: the one asked for, or the one nearest what few clips grew to
+  cvZl() { const st = this.state; if (st.zlU) return st.zl; const H = (this._ju || this.cvGeo()).J.H; let b = 1; Component.JU.forEach((h, i) => { if (i && Math.abs(h - H) < Math.abs(Component.JU[b] - H)) b = i; }); return b; }
+  cvTi() { return Component.TI_DEF; }
+  cvRub(pz) { return Component.rubber(pz, this.cvZl() - 1, Component.JU.length - 2); }
   cvG(gi) { const G = this.G || []; return G[gi != null ? gi : (this.gOfAll ? this.gOfAll[this.state.cur] : 0) ?? 0] || null; }
-  cvSecs() { return this.cvClips() && this.SC ? this.SC.map(s => ({n:s.clips.length, head:true})) : [{n:(this.G || []).length, head:false}]; }
+  cvSecs() { const tv = !!this.tvLay(), G = this.G || []; if (!this.cvClips() || !this.SC) return [{n:G.length, ar:G.map(g => Component.arOf(g.clips[0]))}]; const S = this.SC.map(() => []); G.forEach(g => { if (S[g.sc]) S[g.sc].push(Component.arOf(g.clips[0])); }); return S.map(ar => ({n:ar.length, ar, band:tv})); }
+  // How many pauses start a scene: the longest natural ones, or as many as were asked for on the rail.
+  scnN() { const gs = this.gapsSorted || []; return this.userCut ? Math.min(gs.length, this.state.nCut) : gs.filter(g => (g.sc || 0) >= 0.75).length; }
   cvToggle = () => { const st = this.state, cv = !st.cv; this.pinch = 0; this.wantScroll = cv ? ['@cur'] : null; this.setState({cv, lv:st.lv === 1 || (!cv && st.lv === 0) ? 0 : st.lv, gi:(this.gOfAll && this.gOfAll[st.cur]) ?? 0, sel:[], box:null, scTop:0, skim:null}); };
   fInRef = el => { this.fIn = el; };
   // How many scenes: the slider, [ and ]. One value (nCut, the strongest breaks kept); the tiles keep their size.
   cvSet(v) { const max = (this.gapsSorted || []).length; v = Math.max(0, Math.min(max, v)); this.userCut = true; this.kbAt = Date.now(); this.wantScroll = ['@cur']; this.setState({nCut:v, nCutUi:null, skim:null}); }
-  cvFold(d) { this.cvSet(this.state.nCut + d); }
-  // − / =: the next longer or shorter interval.
-  cvZoom(d) { this.cvTiTo(this.cvTi() - d, null); }
-  // Enter or a double-click: a single clip opens in the Viewer; a scene tile opens into its clips, at the usual size.
-  cvOpen(id) {
-    const st = this.state, cur = id && this.byId[id] ? id : st.cur, g = this.cvG(this.gOfAll[cur]); if (!g) return;
-    if (g.clips.length > 1) return this.cvZoomTo(Component.ZL_DEF, {id:g.clips[0].id});
-    this.setState({lv:2, cur, fx:0, sel:[], box:null, skim:null});
+  cvFold(d) { this.cvSet(this.scnN() + d); }
+  // − / =: smaller or larger clips. A size that would leave every row as it is (few clips stretch to the edges) is passed over.
+  cvZoom(d) {
+    const g = this.cvGeo(), look = J => J.R.filter(r => !r.tray).map(r => Math.round(r.h / 3)).join(' '), was = look(g.J), top = Component.JU.length - 1; let z = this.cvZl() + d;
+    while (z + d >= 1 && z + d <= top && look(Component.layJust({...g.o, H:Component.JU[z], auto:false})) === was) z += d;
+    this.cvZoomTo(z, null);
   }
-  // A new size. The tile under the fingers (at, from a pinch) or the current one stays where it is on the screen; tiles
-  // that are on the screen before and after glide from their old place to the new one; between scenes and clips the
-  // grid fades in instead.
+  // E or a double-click: the clip opens in the Viewer.
+  cvOpen(id) { const cur = id && this.byId[id] ? id : this.state.cur; if (!cur || !this.byId[cur]) return; this.setState({lv:2, cur, fx:0, sel:[], box:null, skim:null}); }
+  // A new size. The clip under the fingers (at, from a pinch) or the current one stays where it is on the screen.
   cvZoomTo(zl, at) {
-    const st = this.state; zl = Math.max(0, Math.min(5, zl)); if (zl === st.zl || !this.d) return;
-    const sc = this.sc, id = at && at.id && this.byId[at.id] ? at.id : st.cur, el = sc && id && this.gOfAll ? sc.querySelector('[data-gi="' + this.gOfAll[id] + '"]') : null;
-    const before = el ? el.getBoundingClientRect() : null, flip = st.zl > 0 && zl > 0 ? this.cvRects() : null;
-    this.kbAt = Date.now(); this.wantScroll = before ? null : ['@cur'];
-    this.setState({zl, cur:id || st.cur, skim:null, sel:[], box:null}, () => this.cvLand(id, before, at, flip, !flip));
-  }
-  // A new interval: the clips regroup. The clip under the fingers (at, from a pinch) or the current one stays where it
-  // is on the screen, every clip on the screen before and after glides from its old place to its new one, and the
-  // interval shows over the grid for a moment.
-  cvTiTo(ti, at) {
-    const st = this.state, top = Component.TI.length - 1; ti = Math.max(0, Math.min(top, ti)); if (ti === this.cvTi() || !this.d) return;
+    const st = this.state; zl = Math.max(1, Math.min(Component.JU.length - 1, zl)); if ((zl === st.zl && st.zlU) || !this.d) return;
     const sc = this.sc, id = at && at.id && this.byId[at.id] ? at.id : st.cur, el = sc && id && this.gOfAll ? sc.querySelector('[data-gi="' + this.gOfAll[id] + '"]') : null;
     const before = el ? el.getBoundingClientRect() : null, flip = this.cvRects();
-    clearTimeout(this.tiT); this.tiT = setTimeout(() => this.setState({tiSay:false}), 1100);
     this.kbAt = Date.now(); this.wantScroll = before ? null : ['@cur'];
-    this.setState({ti, cur:id || st.cur, skim:null, box:null, tiSay:true}, () => this.cvLand(id, before, at, flip, false));
+    this.setState({zl, zlU:true, cur:id || st.cur, skim:null, box:null}, () => this.cvLand(id, before, at, flip));
   }
   cvRects() { const out = new Map(), sc = this.sc; if (!sc) return out; sc.querySelectorAll('[data-gi][data-first]').forEach(el => out.set(el.getAttribute('data-first'), el.getBoundingClientRect())); return out; }
-  cvLand(id, before, at, flip, fade) {
-    const sc = this.sc, inner = this.fIn, geo = this.fGeo, secs = this.fSecs; if (!sc || !inner || !sc.isConnected || !geo || !secs || !this.gOfAll) return;
-    const p = Component.laySecAt(geo, secs, this.gOfAll[id]); if (!p) return;
+  cvLand(id, before, at, flip) {
+    const sc = this.sc, inner = this.fIn, J = this.fGeo && this.fGeo.J; if (!sc || !inner || !sc.isConnected || !J || !this.gOfAll) return;
+    const p = J.T[this.gOfAll[id]]; if (!p) return;
     const r = sc.getBoundingClientRect(), base = r.top + inner.offsetTop, pinch = !!(at && at.py != null && this.pzOn), s1 = pinch ? Math.exp(this.cvRub(this.pz)) : 1;
     // the anchor’s top stays at the same height on the screen; during a pinch the scale is about the fingers
     if (before) {
-      let T = pinch ? p.y + base - at.py - (before.top + 8 - at.py) / s1 : p.y + base - (before.top + 8);
-      // a scene opened from its tile (or a size picked) shows its header too when the anchor is in its first row
-      if (!pinch && p.row === 0 && secs[p.s] && secs[p.s].head) T = Math.min(T, base + p.y - geo.hh - r.top);
+      let T = pinch ? p.y + base - at.py - (before.top - at.py) / s1 : p.y + base - before.top; if (p.row === 0) T = 0;
       T = Math.max(0, Math.min(sc.scrollHeight - sc.clientHeight, T)); sc.scrollTop = T;
     }
     if (pinch) { inner.style.transformOrigin = (at.px - r.left - inner.offsetLeft) + 'px ' + (at.py - base + sc.scrollTop) + 'px'; inner.style.transform = 'scale(' + s1 + ')'; }
-    this.setState({scTop:sc.scrollTop, scH:sc.clientHeight}, () => {
-      const vh = window.innerHeight || 900;
-      if (!Component.MOTION) return;
-      if (flip && flip.size) sc.querySelectorAll('[data-gi][data-first]').forEach(el => {
-        const o = flip.get(el.getAttribute('data-first')); if (!o) return; const n = el.getBoundingClientRect(); if (!n.width) return;
-        const dx = (o.left - n.left) / s1, dy = (o.top - n.top) / s1, sw = o.width / n.width;
-        if (Math.abs(dy) > vh * 1.5 || (Math.abs(dx) + Math.abs(dy) < 1 && Math.abs(sw - 1) < 0.01)) return;
-        try { el.animate([{transformOrigin:'0 0', transform:'translate(' + dx + 'px,' + dy + 'px) scale(' + sw + ')'}, {transformOrigin:'0 0', transform:'none'}], {duration:Component.T.t3, easing:Component.T.ease}); } catch (x) {}
-      });
-      else if (fade) { try { inner.animate([{opacity:0.3}, {opacity:1}], {duration:Component.T.t2, easing:Component.T.ease}); } catch (x) {} }
-    });
+    this.setState({scTop:sc.scrollTop, scH:sc.clientHeight}, () => { if (!pinch && Component.TV_MOTION) this.tvLand(flip, true); });
   }
-  // The pinch in the one grid moves along the time axis. The grid follows the fingers (a scale about them, pz its log);
-  // every TI_PINCH of it the interval changes under them (out: shorter, in: longer), the clips regroup, and what is
-  // left of the pinch carries on from there. Past either end the grid only stretches. Letting go springs back.
+  // The pinch makes the clips larger or smaller. The grid follows the fingers (a scale about them, pz its log); every JU_PINCH of it
+  // the rows are laid out at the next size under them, and what is left carries on. Past the largest the clip opens; past the smallest
+  // the grid only stretches. Letting go springs back.
   cvPinch(dz, e) {
     const st = this.state, inner = this.fIn, sc = this.sc; if (!inner || !sc || !isFinite(dz) || !dz) return;
     if (!this.pzOn) {
@@ -6230,8 +6126,9 @@ class Component extends DCLogic {
       inner.style.transformOrigin = (px - r.left - inner.offsetLeft) + 'px ' + (py - r.top - inner.offsetTop + sc.scrollTop) + 'px';
     }
     const P = this.pzOn; this.pz += dz; clearTimeout(this.pzT); this.pzT = setTimeout(() => this.cvPinchEnd(), 180);
-    const t = Component.tiPinch(this.cvTi(), this.pz);
-    if (t.i !== this.cvTi()) { this.pz = t.acc; return this.cvTiTo(t.i, P); }
+    const z = this.cvZl(), t = Component.juPinch(z, this.pz);
+    if (t.i !== z) { this.pz = t.acc; return this.cvZoomTo(t.i, P); }
+    if (z === Component.JU.length - 1 && this.pz > Component.JU_PINCH * 1.5) { this.cvPinchEnd(true); this.pinchHold = true; return this.cvOpen(P.id); }
     inner.style.transform = 'scale(' + Math.exp(this.cvRub(this.pz)) + ')';
   }
   cvPinchEnd(now) {
@@ -6239,20 +6136,20 @@ class Component extends DCLogic {
     const s = Math.exp(this.cvRub(pz)); inner.style.transform = '';
     if (Component.MOTION && !now && Math.abs(s - 1) > 0.004) { try { inner.animate([{transform:'scale(' + s + ')'}, {transform:'scale(1)'}], {duration:Component.T.t3, easing:Component.T.ease}); } catch (x) {} }
   }
-  // K M C on a tile: one clip toggles at once; a scene tile asks first with the count, then sets or clears them all.
+  // K R on a tile: the clip's mark on or off. A folded stack: K keeps the take on top, R throws the whole stack on the Trash pile.
   cvMark(m, gi) {
-    const st = this.state, g = this.cvG(gi); if (!g) return; const ids = g.clips.map(c => c.id);
+    const st = this.state, g = this.cvG(gi); if (!g) return; const ids = this.stkIds([g.clips[0].id], m);
     if (ids.length === 1) return this.doMark(ids, Component.markToggle(st.marks[ids[0]] || null, m));
-    this.areaMark(ids, Component.foldMark(ids, st.marks, m));
+    const to = Component.foldMark(ids, st.marks, m); this.doMark(ids, to); this.flash((to ? this.plural(ids.length, 'take') + ' → ' + this.W(to) : 'back · ' + this.plural(ids.length, 'take')) + ' · ⌘Z');
   }
-  cvMove(d) { const g = this.cvG(); if (!g) return; const n = this.G[Math.max(0, Math.min(this.G.length - 1, g.i + d))]; if (!n || n === g) return; this.kbAt = Date.now(); this.wantScroll = ['@cur']; this.anchor = null; this.setState({cur:n.clips[0].id, skim:null}); }
+  cvMove(d) { const g = this.cvG(); if (!g) return; const n = this.G[Math.max(0, Math.min(this.G.length - 1, g.i + d))]; if (!n || n === g) return; this.kbAt = Date.now(); this.wantScroll = ['@cur']; this.anchor = null; this.selA = n.clips[0].id; this.setState({cur:n.clips[0].id, skim:null}); }
   // ↑ ↓: the tile above or below, across scene headers.
-  cvMoveRow(d) { const g = this.cvG(); if (!g) return; const k = Component.laySecNav(this.fGeo || this.cvGeo(), this.fSecs || this.cvSecs(), g.i, d); if (k !== g.i) this.cvMove(k - g.i); }
+  cvMoveRow(d) { const g = this.cvG(); if (!g) return; const k = Component.juNav((this.fGeo || this.cvGeo()).J, g.i, d); if (k !== g.i) this.cvMove(k - g.i); }
   fGi(e) { return +e.currentTarget.getAttribute('data-gi'); }
-  fEnter = e => { const g = this.cvG(this.fGi(e)); if (!g) return; this.hoverGi = g.i; this.hoverCl = g.clips[0].id; this.hoverId = g.clips.length === 1 ? g.clips[0].id : null; if (this.boxS || this.pzOn || Date.now() - (this.kbAt || 0) < 400) return; if (this.gOfAll[this.state.cur] !== g.i) this.setState({cur:g.clips[0].id}); };
+  fEnter = e => { const g = this.cvG(this.fGi(e)); if (!g) return; this.hoverGi = g.i; this.hoverCl = g.clips[0].id; this.hoverId = g.clips.length === 1 ? g.clips[0].id : null; if (this.boxS || this.pzOn || this._fan || Date.now() - (this.kbAt || 0) < 400) return; if (this.gOfAll[this.state.cur] !== g.i) this.setState({cur:g.clips[0].id}); };
   // Skimming: the pointer across a clip’s picture shows its eight frames in turn, across a scene’s picture its clips.
   fMove = e => {
-    if (this.boxS || this.pzOn) return; const gi = this.fGi(e), g = this.cvG(gi), pic = e.currentTarget.firstElementChild; if (!g || !pic) return;
+    if (this.boxS || this.pzOn || this._fan) return; const gi = this.fGi(e), g = this.cvG(gi), pic = e.currentTarget.firstElementChild; if (!g || !pic) return;
     const r = pic.getBoundingClientRect(); if (e.clientY > r.bottom) return;
     const i = Component.skimAt(e.clientX, r.left, r.width, g.clips.length > 1 ? g.clips.length : 8), sk = this.state.skim;
     if (!sk || sk.gi !== gi || sk.i !== i) this.setState({skim:{gi, i}});
@@ -6265,7 +6162,11 @@ class Component extends DCLogic {
     const i = Math.max(0, Math.min(n - 1, i0 + step)); if (!sk || sk.gi !== g.i || sk.i !== i) this.setState({skim:{gi:g.i, i}}); return true;
   }
   fClick = e => {
-    const g = this.cvG(this.fGi(e)), st = this.state; if (!g || e.metaKey) return;
+    const g = this.cvG(this.fGi(e)), st = this.state; if (!g) return; const id = g.clips[0].id;
+    // ⌘ click adds a clip to the ones in hand or lets it go, ⇧ click takes every one up to it
+    if (e.metaKey && !st.held) { this.selA = id; return this.setState({box:null, cur:id, sel:st.sel.includes(id) ? st.sel.filter(x => x !== id) : st.sel.concat(id)}); }
+    if (e.shiftKey && !st.held) { const a = this.gOfAll[this.selA] ?? g.i, r = this.G.slice(Math.min(a, g.i), Math.max(a, g.i) + 1).map(x => x.clips[0].id); return this.setState({box:null, cur:id, sel:r}); }
+    if (e.metaKey) return; this.selA = id;   // a range starts at the clip last clicked or last gone to by key
     if (st.held) { this.heldTapped = true; if (st.sel.length) return this.areaMark(st.sel, st.held); if (this.gOfAll[st.cur] !== g.i) this.setState({cur:g.clips[0].id}); return this.cvMark(st.held, g.i); }
     if (st.sel.length) this.setState({sel:[], box:null});
     if (this.gOfAll[st.cur] !== g.i) this.setState({cur:g.clips[0].id});
@@ -6273,95 +6174,151 @@ class Component extends DCLogic {
   fDbl = e => { const g = this.cvG(this.fGi(e)); if (g && !this.state.held) this.cvOpen(this.gOfAll[this.state.cur] === g.i ? this.state.cur : g.clips[0].id); };
   // A click on a scene’s header selects its clips (K M C then mark them, asking first); with a mark key held it marks them.
   hClick = e => {
-    const s = +e.currentTarget.getAttribute('data-scene'), sc = this.SC && this.SC[s]; if (!sc) return; const ids = sc.clips.map(c => c.id), st = this.state;
+    const s = +e.currentTarget.getAttribute('data-scene'), sc = this.SC && this.SC[s]; if (!sc) return; const ids = this.G.filter(g => g.sc === s).map(g => g.clips[0].id), st = this.state;
     if (st.held) { this.heldTapped = true; return this.areaMark(ids, st.held); }
     const all = ids.every(id => st.sel.indexOf(id) >= 0) && st.sel.length === ids.length; this.kbAt = Date.now(); this.setState({sel:all ? [] : ids, cur:ids[0], box:null});
   };
-  // What a tile says about the clips in it: the words of their notes, in a fixed order, image trouble first.
-  static NOTE = ['can’t read', 'dark', 'bright', 'soft', 'crushed', 'shaky', 'shaky, fixable', 'bump', 'other rate', 'no profile', 'no .XML'];
-  cvNotes(c) {
-    const f = c.facts || {}, ch = this.chips(c); if (ch.pending) return {pending:true, notes:[]};
-    const W = {ev:f.ev > 0 ? 'bright' : 'dark', soft:'soft', motion:(Component.steadyFore(f) || {}).fix === 'steady' ? 'shaky, fixable' : 'shaky', bump:'bump', crush:'crushed', rate:'other rate', profile:'no profile', sidecar:'no .XML'};
-    const notes = ch.list.filter(x => !x.dis).map(x => W[x.key] || x.t); if (f.state === 'unreliable') notes.unshift('can’t read');
-    return {pending:false, notes};
+  // ——— Stacks (2026-12-13, as on Photos): clips shot one after the other of the same view (takes, SKIM-TAKES.md) are one tile, the best
+  // on top and the next ones showing behind it. ⏎ keeps the one on top; ⏎⏎ drops the others down in a tray under it and folds them back;
+  // held, the stack fans out: slide to the best, let go and it is kept and on top. A clip is never hidden from an ask: a view unfolds them.
+  static EN2 = 240; static HOLD = 240; static stacksOn = typeof location === 'undefined' || !/[?&]stacks=0\b/.test(location.search);   // ?stacks=0: every clip a tile of its own (tests whose clips are all one test picture)
+  // stks: the stacks of this shoot. Found once, when every clip is measured, and then left alone until clips come or go, so a tile
+  // never folds or changes its picture under the hand.
+  stks() {
+    const none = this._stNone || (this._stNone = {groups:[], by:{}}), d = this.d, st = this.state; if (!Component.stacksOn || !d || !d.clips || st.step !== 'skim' || (st.tvs && st.tvs.length)) return none;
+    const C = d.clips, key = C.length + ':' + (C.length ? C[0].id + C[C.length - 1].id : '') + ':' + C.reduce((n, c) => n + (c.trashed ? 1 : 0), 0); if (this._st && this._st.d === d && this._st.key === key) return this._st;
+    if (C.some(c => (c._file || c._mock) && c.facts && c.facts.state === 'pending' && !c.why)) return this._st && this._st.d === d ? this._st : none;
+    const groups = this.takesNow().groups.map(g => ({key:g.ids[0], ids:g.ids.slice(), best:g.best || g.ids[0], why:g.why})), by = {}; groups.forEach(g => g.ids.forEach(id => { by[id] = g; })); return this._st = {d, key, groups, by};
+  }
+  stkTop(k) { const m = this.state.marks, t = this.stTop && this.stTop[k.key]; return t && m[t] === 'keep' ? t : k.ids.find(id => m[id] === 'keep') || k.best; }
+  // the clips a mark goes to: a folded stack goes to the Trash pile whole
+  stkIds(ids, m) { if (m !== 'cut' || !this.cvGrid()) return ids; const out = []; ids.forEach(id => { const g = this.G[this.gOfAll[id]], k = g && g.stk; (k && !k.open ? k.ids : [id]).forEach(x => { if (!out.includes(x)) out.push(x); }); }); return out; }
+  stkToggle(key, stay) {
+    const st = this.state, sc = this.sc, G = this.G || [], at = G.findIndex(g => g.stk && g.stk.key === key); if (at < 0) return false; const k = G[at].stk, shut = k.open, flip = this.cvRects(), fl = new Map(flip), r0 = sc && sc.querySelector('[data-gi="' + at + '"]'), b0 = r0 && r0.getBoundingClientRect();
+    this.kbAt = Date.now(); this.anchor = null;
+    if (shut) { this.stkFly(k, b0); return this.setState({stk:null, cur:stay ? st.cur : this.stkTop(k), sel:[], box:null, skim:null}, () => this.tvLand(flip)), true; }
+    if (b0) k.ids.forEach(id => { if (!fl.has(id)) fl.set(id, b0); });
+    this.setState({stk:key, cur:this.stkTop(k), sel:[], box:null, skim:null}, () => {
+      const J = this._ju && this._ju.J; if (sc && J && J.tray) { const b = J.tray.y + J.tray.h + 14 + 16, over = b - (sc.scrollTop + sc.clientHeight), top = J.T[at].y; if (over > 0) sc.scrollTop = Math.min(sc.scrollTop + over, top); }   // all of it in view, the stack's own row at the top at most
+      this.tvLand(fl, true); });
+    return true;
+  }
+  // the takes of a stack that folds go back behind the one on top
+  stkFly(k, to) {
+    const M = typeof window !== 'undefined' && window.LuminaMotion, sc = this.sc; if (!M || !M.exit || M.reduced() || !sc || !to || !this.fIn) return; const T = M.ms({spring:'snap'}), E = M.easing({spring:'snap'});
+    sc.querySelectorAll('[data-take="1"]').forEach(el => { const r = el.getBoundingClientRect(), b = this.fIn.getBoundingClientRect(), n = el.cloneNode(true); n.removeAttribute('data-gi'); n.removeAttribute('data-first'); n.setAttribute('aria-hidden', 'true'); n.style.left = (r.left - b.left) + 'px'; n.style.top = (r.top - b.top) + 'px'; n.style.zIndex = '-1'; n.style.pointerEvents = 'none';
+      n.querySelectorAll('[data-tclip]').forEach(x => x.removeAttribute('data-lumina')); this.fIn.appendChild(n); n.animate([{transform:'none', transformOrigin:'0 0'}, {transform:'translate(' + (to.left - r.left) + 'px,' + (to.top - r.top) + 'px) scale(' + to.width / r.width + ')', transformOrigin:'0 0'}], {duration:T, easing:E, fill:'forwards'}); setTimeout(() => n.remove(), T + 10); });
+  }
+  // ⏎: the clip under the cursor is kept and the cursor goes on. On a stack a second ⏎ within EN2 ms takes that back without a trace and
+  // opens it, inside an open one it folds it. ⇧⏎ only goes back one.
+  gridEnter(e) {
+    if (e.shiftKey) return this.cvMove(-1);
+    const st = this.state, g = this.cvG(), now = performance.now(), q = this._en2; this._en2 = null; if (!g || e.repeat) return; if (st.sel.length) return this.areaMark(st.sel, 'keep');
+    if (q && now - q.t < Component.EN2 && q.d === this.d) {
+      if (st.undo !== q.undo) { const step = st.undo[st.undo.length - 1]; if (step && step.k === 'mark') step.ids.forEach(id => this.api('mark', [id], q.marks[id] || null)); }
+      this.lastMark = null; if (this.sc && Math.abs(this.sc.scrollTop - q.top) > 1) this.sc.scrollTop = q.top;
+      return this.setState({marks:q.marks, undo:q.undo, redo:q.redo, cur:q.cur}, () => { if (this.stkToggle(q.key)) this.flash(q.open ? 'stack folded' : this.plural(q.n, 'take') + ' · ⏎⏎ folds them', 1400); });
+    }
+    const k = g.stk, id = g.clips[0].id, last = g.i >= this.G.length - 1, next = last ? null : this.G[g.i + 1], out = k && k.open && (!next || !next.stk || next.stk.key !== k.key);
+    if (k) this._en2 = {t:now, d:this.d, key:k.key, open:k.open, n:k.ids.length, undo:st.undo, redo:st.redo, marks:st.marks, cur:st.cur, top:this.sc ? this.sc.scrollTop : 0};
+    if (st.marks[id] !== 'keep') this.doMark([id], 'keep'); this.kbAt = Date.now(); this.anchor = null;
+    if (out) setTimeout(() => { const s1 = this.state; if (this.cvGrid() && s1.stk === k.key && !k.ids.includes(s1.cur)) this.stkToggle(k.key, true); }, Component.EN2 + 10);   // past its last take: the stack folds behind you
+    if (next) { this.wantScroll = ['@cur']; this.selA = next.clips[0].id; this.setState({cur:next.clips[0].id, skim:null}); }
+  }
+  // held still on a folded stack: it fans out over the grid
+  fHold = e => {
+    this.stHoldOff(); const g = this.cvG(this.fGi(e)), st = this.state; if (e.button !== 0 || e.altKey || e.shiftKey || e.metaKey || e.ctrlKey || !g || !g.stk || g.stk.open || st.held || (e.pointerType === 'touch')) return;
+    const H = this._stH = {x:e.clientX, y:e.clientY}, mv = ev => { if (Math.abs(ev.clientX - H.x) > 5 || Math.abs(ev.clientY - H.y) > 5) this.stHoldOff(); }, up = () => this.stHoldOff(), L = [['pointermove', mv], ['pointerup', up], ['pointercancel', up]];
+    L.forEach(([k, f]) => window.addEventListener(k, f, true)); H.off = () => { clearTimeout(H.tm); L.forEach(([k, f]) => window.removeEventListener(k, f, true)); }; H.tm = setTimeout(() => { this.stHoldOff(); this.stFan(g, H.x, H.y); }, Component.HOLD);
+  };
+  stHoldOff() { const H = this._stH; if (H) { this._stH = null; H.off(); } }
+  stFan(g, x, y) {
+    const M = window.LuminaMotion, sc = this.sc, n0 = sc && sc.querySelector('[data-gi="' + g.i + '"]'); if (this._fan || !n0 || !this.cvGrid()) return false;
+    const er = sc.getBoundingClientRect(), r0 = n0.firstElementChild.getBoundingClientRect(), ids = g.stk.ids, X = ids.map(id => ({a:Component.arOf(this.byId[id])})), gap = 14, pad = 14, mw = er.width - 24 - 2 * pad, mh = er.height * 0.82 - 2 * pad;
+    // as large as fits, in the fewest rows that are at least as tall as the tile
+    let best = null; for (let n = 1; n <= Math.min(5, X.length); n++) { const per = Math.ceil(X.length / n), R = []; for (let i = 0; i < X.length; i += per) R.push([i, Math.min(X.length, i + per)]); const sum = Math.max(...R.map(([a, b]) => X.slice(a, b).reduce((t, q) => t + q.a, 0))), h = Math.min((mw - (per - 1) * gap) / sum, (mh - (R.length - 1) * gap) / R.length); if (!best || (h > best.h * 1.5 && best.h < r0.height * 0.8)) best = {h, R}; }
+    const h = Math.min(best.h, Math.max(r0.height * 1.35, er.height * 0.42)), rw = best.R.map(([a, b]) => X.slice(a, b).reduce((t, q) => t + q.a * h, 0) + (b - a - 1) * gap), W = Math.max(...rw) + 2 * pad, HH = best.R.length * h + (best.R.length - 1) * gap + 2 * pad, cl = (v, a, b) => Math.max(a, Math.min(Math.max(a, b), v));
+    const L = cl(r0.left + r0.width / 2 - W / 2, er.left + 12, er.right - 12 - W), T = cl(r0.top + r0.height / 2 - HH / 2, er.top + 10, er.bottom - 10 - HH), ms = M && !M.reduced() ? M.ms({spring:'settle'}) : 0, E = M ? M.easing({spring:'settle'}) : 'linear', div = (css, k) => { const n = document.createElement('div'); if (k) n.setAttribute('data-lumina', k); n.style.cssText = css; return n; };
+    const ov = div('position:fixed;inset:0;z-index:58;cursor:grabbing', 'stack-fan'), dim = div('position:absolute;left:' + er.left + 'px;top:' + er.top + 'px;width:' + er.width + 'px;height:' + er.height + 'px;background:rgba(22,21,20,0.62)'), tray = div('position:absolute;left:' + L + 'px;top:' + T + 'px;width:' + W + 'px;height:' + HH + 'px;border-radius:10px;background:#26231C;box-shadow:inset 0 0 0 1.5px #FFD27A,0 18px 48px rgba(0,0,0,0.5)', 'stack-fan-tray');
+    ov.setAttribute('role', 'listbox'); ov.setAttribute('aria-label', this.plural(ids.length, 'take')); ov.appendChild(dim); ov.appendChild(tray);
+    const D = this._fan = {g, ov, dim, tray, r0, x, y, far:false, sel:-1, box:{l:L, t:T, r:L + W, b:T + HH}, n:[]};
+    best.R.forEach(([a, b], ri) => { let px = pad + (W - 2 * pad - rw[ri]) / 2; for (let i = a; i < b; i++) { const c = this.byId[ids[i]], w = X[i].a * h, yy = pad + ri * (h + gap), t = this.tone(c, this.coverIdx(c)), n = div('position:absolute;left:' + px + 'px;top:' + yy + 'px;width:' + w + 'px;height:' + h + 'px;border-radius:3px;overflow:hidden;background:#2A2826'), p = div('position:absolute;inset:0'), ed = div('position:absolute;inset:0;border-radius:3px'); p.style.background = t.bg; p.style.filter = t.flt; n.setAttribute('role', 'option'); n.setAttribute('data-fan', c.id); n.appendChild(p); n.appendChild(ed); tray.appendChild(n); D.n.push({n, p, ed, c, i:-1, l:L + px, t:T + yy, w, h});
+      if (ms) n.animate([{transform:'translate(' + (r0.left - L - px) + 'px,' + (r0.top - T - yy) + 'px) scale(' + r0.width / w + ',' + r0.height / h + ')', transformOrigin:'0 0'}, {transform:'none', transformOrigin:'0 0'}], {duration:ms, easing:E}); px += w + gap; } });
+    if (ms) { const q = M.ms({spring:'snap'}); dim.animate([{opacity:0}, {opacity:1}], {duration:q}); tray.animate([{backgroundColor:'rgba(38,35,28,0)', boxShadow:'inset 0 0 0 1.5px rgba(255,210,122,0)'}, {}], {duration:q}); } document.body.appendChild(ov);
+    const mv = ev => { ev.stopPropagation(); this.stFanAt(ev.clientX, ev.clientY); }, up = ev => { ev.stopPropagation(); this.stFanEnd(ev.type === 'pointerup'); }, bl = () => this.stFanEnd(false), kd = ev => { if (/^(Meta|Shift|Alt|Control)$/.test(ev.key)) return; ev.preventDefault(); ev.stopImmediatePropagation(); if (ev.key === 'Escape') this.stFanEnd(false); };
+    const Q = [['pointermove', mv], ['pointerup', up], ['pointercancel', up], ['keydown', kd], ['blur', bl]]; Q.forEach(([k, f]) => window.addEventListener(k, f, true)); D.off = () => Q.forEach(([k, f]) => window.removeEventListener(k, f, true));
+    this.setState({skim:null, cur:g.clips[0].id}); this.stFanSel(ids.indexOf(g.clips[0].id)); this.flash('slide to the best · let go to keep it · esc', 2600); return true;
+  }
+  stFanPaint() { const D = this._fan; if (D) D.n.forEach((o, i) => { const on = i === D.sel, m = this.state.marks[o.c.id]; o.n.setAttribute('aria-selected', on ? 'true' : 'false'); o.n.style.boxShadow = on ? '0 0 0 2px #26231C,0 0 0 4px #EFECE6' : 'none'; o.ed.style.boxShadow = m ? 'inset 0 0 0 2px ' + Component.MK[m] : 'none'; }); }
+  stFanSel(i) { const D = this._fan; if (!D || i < 0 || i === D.sel) return; D.sel = i; this.stFanPaint(); }
+  // the take the pointer is over or nearest to, and the part of it the pointer is on (skimming); well outside the tray there is none
+  stFanAt(x, y) {
+    const D = this._fan; if (!D) return; if (!D.far && Math.abs(x - D.x) < 8 && Math.abs(y - D.y) < 8) return; D.far = true; const b = D.box, o = 40; D.out = x < b.l - o || x > b.r + o || y < b.t - o || y > b.b + o; D.tray.style.opacity = D.out ? '0.6' : '1'; if (D.out) return;
+    let bi = 0, bd = Infinity; D.n.forEach((t, i) => { const dx = Math.max(t.l - x, 0, x - t.l - t.w), dy = Math.max(t.t - y, 0, y - t.t - t.h), q = dx * dx + dy * dy; if (q < bd) { bd = q; bi = i; } }); this.stFanSel(bi);
+    const t = D.n[bi], i = Component.skimAt(x, t.l, t.w, 8); if (t.i !== i) { t.i = i; const z = this.tone(t.c, i); t.p.style.background = z.bg; t.p.style.filter = z.flt; }
+  }
+  stFanEnd(ok) {
+    const D = this._fan; if (!D) return; this._fan = null; D.off(); this.boxEndAt = performance.now(); const k = ev => { ev.stopPropagation(); ev.preventDefault(); }; window.addEventListener('click', k, true); setTimeout(() => window.removeEventListener('click', k, true), 0);
+    const M = window.LuminaMotion, T = M && !M.reduced() ? M.ms({spring:'snap'}) : 0, o = D.n[D.sel], st = this.state; this.kbAt = Date.now(); D.ov.style.pointerEvents = 'none'; D.ov.setAttribute('data-out', '1');
+    if (ok && D.far && !D.out && o) { const id = o.c.id, nm = o.c.name.replace(/\.\w+$/, ''); this.stTop = {...(this.stTop || {}), [D.g.stk.key]:id}; if (st.marks[id] !== 'keep') this.doMark([id], 'keep'); this.setState({cur:id}); this.flash((st.marks[id] === 'keep' ? 'already kept · ' : 'kept ') + nm); } else this.flash('nothing changed', 900);
+    if (!T) return D.ov.remove(); D.n.forEach((t, i) => { if (i === D.sel) t.n.style.zIndex = '2'; t.n.animate([{transform:'none', transformOrigin:'0 0'}, {transform:'translate(' + (D.r0.left - t.l) + 'px,' + (D.r0.top - t.t) + 'px) scale(' + D.r0.width / t.w + ',' + D.r0.height / t.h + ')', transformOrigin:'0 0'}], {duration:T, easing:'ease-out', fill:'forwards'}); });
+    D.tray.animate([{}, {backgroundColor:'rgba(38,35,28,0)', boxShadow:'inset 0 0 0 1.5px rgba(255,210,122,0)'}], {duration:T, fill:'forwards'}); D.dim.animate([{opacity:1}, {opacity:0}], {duration:T, fill:'forwards'}); setTimeout(() => D.ov.remove(), T + 20);
   }
   cvVals(vals, selSet) {
-    const st = this.state, MK = Component.MK, G = this.G, C = this.d.clips, gs = this.gapsSorted || [], geo = this.cvGeo(), zl = geo.zl, secs = this.cvSecs(), cg = this.cvG(), SC = (zl > 0 && this.SC) || G, TV = this.cvClips() ? this.tvLay() : null, HL = this.cvClips() ? this.tvHl() : null, SA = HL && this._seeAt && this.tvTop() === this._seeAt.top ? this._seeAt.at : null;
-    const L = Component.laySecs({geo, secs, top:Math.max(0, (st.scTop || 0) - 14), h:st.scH || st.vh, cur:cg ? cg.i : null});
-    this.fGeo = geo; this.fSecs = secs;
-    const nm = c => c.name.replace(/\.\w+$/, ''), ncut = st.nCutUi != null ? st.nCutUi : st.nCut, compact = zl > 0 && zl < 3;
-    vals.gapMax = gs.length; vals.nCut = ncut; vals.gapChange = this.gapChange; vals.fTh = geo.th; vals.fPh = geo.ph; vals.fH = L.height; vals.fHh = geo.hh; vals.fInRef = this.fInRef;
+    const st = this.state, MK = Component.MK, G = this.G, geo = this.cvGeo(), J = geo.J, cg = this.cvG(), SC = this.SC || [], TV = this.cvClips() ? this.tvLay() : null, HL = this.cvClips() ? this.tvHl() : null, SA = HL && this._seeAt && this.tvTop() === this._seeAt.top ? this._seeAt.at : null;
+    this.fGeo = geo; const gut = geo.gut, sh = st.scH || st.vh, lo = (st.scTop || 0) - 14 - sh, hi = lo + 3 * sh, cr = cg && J.T[cg.i] ? J.T[cg.i].row : -1, seen = r => { const R = J.R[r]; return (R.y + R.h > lo && R.y < hi) || Math.abs(r - cr) <= 1; };
+    const nm = c => c.name.replace(/\.\w+$/, ''), gs = this.gapsSorted || [];
+    vals.gapMax = gs.length; vals.nCut = st.nCutUi != null ? st.nCutUi : st.nCut; vals.gapChange = this.gapChange; vals.fH = J.height; vals.fInRef = this.fInRef; vals.fHold = this.fHold; vals.fGut = gut;
     // Grade in Sort (addendum 2026-12-04): the Viewer’s panel beside the grid, writing to the selected clips (Applies to: Selected · N)
     { const ids = this.gsSelIds(), n = ids.length, pc = st.gsSide ? this.p() : null; vals.gsSideOn = !!pc; vals.gsSortOn = true; vals.gsSideA = pc ? 'true' : 'false'; vals.gsSideBg = pc ? 'rgba(239,236,230,0.22)' : 'rgba(239,236,230,0.08)';
       vals.gsSideT = n > 1 ? 'Grade · ' + n + ' selected' : 'Grade';
       vals.gsSideTip = n > 1 ? 'Grade the ' + n + ' selected clips: the same sliders on each, the tiles show it as you drag' : 'Grade the clip you are on · select several (⇧ or ⌘ click) to grade them together';
       if (pc) Object.assign(vals, this.vsVals());
       if (pc) { vals.lk = this.lkVals(pc); Object.assign(vals, this.gsGeo()); vals.gsSideWho = n > 1 ? this.plural(n, 'clip') + ' selected · ' + pc.name.replace(/\.\w+$/, '') + '’s values shown' : pc.name.replace(/\.\w+$/, ''); } }
-    // the rod: a gutter left of the grid, the rod 20 px from the tiles, a mark (time, count, dot on the rod) per run
-    const gut = Component.tiGut(st.vw), iv = Component.TI[this.cvTi()][0], narrow = gut < Component.TI_GUT;
-    vals.fGut = gut; vals.fMarkX = -gut; vals.fMarkW = gut - 8; vals.fRodX = -25.5; vals.fRodT = geo.hh + 11; vals.fRodH = Math.max(0, L.height - 40 - geo.hh - 11);
-    vals.tiSayOn = !!st.tiSay; vals.tiSay = 'every ' + Component.tiWord(iv) + ' · ' + this.plural(SC.length, 'group');
-    const sk = st.skim, fi = this.firstIdx(), dotMax = Math.floor((geo.tw + 3) / 9);
-    this.gSlot = this.gSlot || [];
-    const cnt4 = S => [['keep', S.keep, this.W('keep')], ['cut', S.cut, 'trash'], [null, S.und, 'undecided']].map(([m, k, w]) => ({t:k + ' ' + w, c:!k ? '#6E6A64' : m ? MK[m] : '#B8B3AB'}));
-    vals.ft = L.items.filter(it => it.kind === 't').map(it => {
-      const g = G[it.g]; if (!g) return null;
-      const n = g.clips.length, one = n === 1, c0 = g.clips[0], isCur = !!cg && cg.i === g.i, anySel = g.clips.some(c => selSet.has(c.id)), skI = sk && sk.gi === g.i ? sk.i : null;
-      const gm = st.held ? (st.sel.length ? (anySel ? st.held : null) : (isCur ? st.held : null)) : null, hl = !!HL && g.clips.some(c => HL.has(c.id));
-      const base = {i:g.i, n, first:c0.id, pcid:c0.id, x:it.x, y:it.y, w:it.w, fold:!one, one, why:one ? '' : g.why || '', bg:anySel ? 'rgba(255,210,122,0.07)' : hl ? 'rgba(255,210,122,0.06)' : 'transparent', out:isCur ? (hl ? '2.5px solid #FFE9BD' : '1.5px solid rgba(239,236,230,0.65)') : hl ? '2px solid rgba(255,210,122,0.9)' : 'none', hl:hl ? '1' : '0', ghost:!!gm, ghostT:this.W(gm), ghostC:gm ? MK[gm] : '#B8B3AB',
-        cell:'', durOn:false, dots:[], dotsOn:false, barOn:false, rgOn:false, segs:[], cnt:[], cntT:'', note:'', noteT:'', noteC:'#9A958D', chips:[], chipNone:'', state:'', stateC:'#9A958D', badgeOn:false, badge:'', markOn:false, mark:'', markC:'', thumb:Component.PH, flt:'none', phName:nm(c0), skOn:false, sk:[], l2:true, l3:false, tH:'24px', rightC:'#9A958D', nmOn:false, gamOn:false, gam:'', gamR:'5px', gamRing:'transparent', aria:nm(c0) + ' · ' + this.hm(c0.t) + (one ? '' : ' · ' + this.plural(n, 'clip'))};
-      if (one) {
-        const m = st.marks[c0.id] || null, ch = this.chips(c0), t = this.tone(c0, skI != null ? skI : SA ? this.seeCover(c0, SA) : this.coverIdx(c0)), pc0 = compact && this.profChip(c0), sm = SA && SA.get(c0.id);   // compact tiles have no chip row: the profile goes on the line
-        const pg = Component.bare && this.prof(c0), gam = pg ? (pg.g === 'none' ? '709' : /log/i.test(pg.g) ? 'Log' : pg.g) : '', dur = c0.dur ? this.fmtDur(c0.dur) : '—';
-        return {...base, aria:nm(c0) + ' · ' + this.hm(c0.t) + ' · ' + dur + (gam ? ' · ' + gam : '') + (m ? ' · ' + this.W(m) : '') + (sm ? ' · “' + sm.by + '” at ' + this.tc(sm.t) : ''), nmOn:!!Component.bare, gamOn:!!gam, gam, gamR:(14 + dur.length * 6.5).toFixed(0) + 'px', gamRing:gam === 'Log' ? 'rgba(239,236,230,0.7)' : 'transparent', thumb:t.bg, flt:t.flt, cell:dur, durOn:!compact || zl === 2 || !!Component.bare, phOn:this.waiting(c0), phSub:this.phSub(c0), title:nm(c0), tFont:'inherit', tSize:compact ? '12px' : '13px', tH:compact ? '18px' : '24px',
-          right:zl === 1 ? (m ? this.W(m) : '') : this.hm(c0.t), rightC:zl === 1 && m ? MK[m] : '#9A958D', l2:zl !== 1, l3:!compact,
-          line:compact ? (m ? this.W(m) + ' · ' : '') + this.fmtB(c0.bytes) + (pc0 ? ' · ' + pc0.t : '') : (c0.dur ? this.fmtDur(c0.dur) : '—') + ' · ' + this.fmtB(c0.bytes),
-          edge:gm ? 'inset 0 0 0 2px ' + MK[gm] + '99' : m ? 'inset 0 0 0 2px ' + MK[m] : 'none', markOn:!!m && !gm && !compact, mark:this.W(m), markC:m ? MK[m] : '',
-          skOn:skI != null, sk:skI != null ? [0, 1, 2, 3, 4, 5, 6, 7].map(k => ({c:k === skI ? '#FFD27A' : 'rgba(22,21,20,0.55)'})) : [],
-          ...(R1 => R1.rgOn && skI != null ? {...R1, rgB:'7px'} : R1)(this.rgVals(c0)),   // the clip's parts, above the skim bar while it shows
-          chips:compact ? [] : this.chipRow(c0, ch, 3, 2).chips, chipNone:compact ? '' : this.chipRow(c0, ch, 3, 2).more,
-          state:m ? this.W(m) : '', stateC:m ? MK[m] : '#9A958D', ...this.evChip([c0])};
-      }
-      // a scene tile: skimming shows its clips one by one; else the first clip that has a frame
-      const sc0 = skI != null ? g.clips[Math.min(n - 1, skI)] : null, cvc = sc0 || g.clips.find(c => c.frames && c.frames.some(Boolean)) || c0, t0 = this.tone(cvc, this.coverIdx(cvc), false, sc0 ? undefined : this.gSlot[g.i] || (this.gSlot[g.i] = {}));
-      const S = Component.foldSum(g.clips.map(c => { const x = this.cvNotes(c); return {id:c.id, dur:c.dur, bytes:c.bytes, notes:x.notes, pending:x.pending}; }), st.marks);
-      const allM = ['keep', 'maybe', 'cut'].find(m => S[m] === n) || null, few = n <= dotMax, cnt = cnt4(S);
-      const words = Component.NOTE.filter(w => S.notes[w]).concat(Object.keys(S.notes).filter(w => !Component.NOTE.includes(w))).map(w => S.notes[w] + ' ' + w);
-      const note = (S.noted ? words.join(' · ') + ' · in ' + this.plural(S.noted, 'clip') : '') + (S.pending ? (S.noted || S.pending < n ? ' · ' : '') + S.pending + ' not measured yet' : '');
-      return {...base, pcid:cvc.id, thumb:t0.bg, flt:t0.flt, phOn:this.waiting(cvc), phName:nm(cvc), phSub:this.phSub(cvc), title:g.title, tFont:"'Iowan Old Style','Palatino',Georgia,serif", tSize:'19px', right:this.fmtB(g.bytes),
-        line:this.plural(n, 'clip') + ' · ' + this.fmtDur(S.dur), edge:gm ? 'inset 0 0 0 2px ' + MK[gm] + '99' : allM ? 'inset 0 0 0 2px ' + MK[allM] : 'none', badgeOn:true, badge:sc0 ? nm(sc0) + ' · ' + (skI + 1) + ' of ' + n : n + ' clips',
-        markOn:!!allM && !gm, mark:allM ? 'all ' + this.W(allM) : '', markC:allM ? MK[allM] : '',
-        skOn:skI != null, sk:skI != null && n <= 40 ? g.clips.map((c, k) => ({c:k === skI ? '#FFD27A' : 'rgba(22,21,20,0.55)'})) : [],
-        dotsOn:few, dots:few ? g.clips.map(c => ({c:st.marks[c.id] ? MK[st.marks[c.id]] : 'rgba(239,236,230,0.2)'})) : [], barOn:!few, segs:few ? [] : ['keep', 'maybe', 'cut'].map(m => ({w:(S[m] / n * 100).toFixed(1) + '%', c:MK[m]})),
-        cnt, cntT:cnt.map(k => k.t).join(' · '), note, noteT:note, noteC:S.noted ? '#FFD27A' : '#9A958D', ...this.evChip(g.clips)};
+    const sk = st.skim;
+    vals.ft = J.T.filter(t => t && seen(t.row)).map(it => {
+      const g = G[it.g]; if (!g) return null; const c0 = g.clips[0], m = st.marks[c0.id] || null, k = g.stk, fold = !!k && !k.open, isCur = !!cg && cg.i === g.i, sel = selSet.has(c0.id), skI = sk && sk.gi === g.i ? sk.i : null, hov = skI != null;
+      const gm = st.held ? (st.sel.length ? (sel ? st.held : null) : (isCur ? st.held : null)) : null, hl = !!HL && (fold ? k.ids : [c0.id]).some(id => HL.has(id)), t = this.tone(c0, skI != null ? skI : SA ? this.seeCover(c0, SA) : this.coverIdx(c0)), sm = SA && SA.get(c0.id);
+      const pg = this.prof(c0), gam = pg ? (pg.g === 'none' ? '709' : /log/i.test(pg.g) ? 'Log' : pg.g) : '', dur = c0.dur ? this.fmtDur(c0.dur) : '—', bw = fold ? it.w - 7 * Math.min(2, k.ids.length - 1) : it.w, bh = fold ? Math.round(it.h * bw / it.w * 10) / 10 : it.h, lenW = 16 + dur.length * 6.5, gamW = gam ? 18 + gam.length * 6.5 : 0;
+      const ring = [isCur ? '0 0 0 2px #1E1D1B,0 0 0 4px #EFECE6' : '', sel ? '0 0 0 ' + (isCur ? 7 : 3) + 'px #FFD27A' : hl ? '0 0 0 ' + (isCur ? 6 : 2) + 'px rgba(255,210,122,0.9)' : ''].filter(Boolean).join(',') || 'none', rg = this.rgVals(c0), ev = this.evChip([c0]);
+      return {i:g.i, n:1, first:c0.id, pcid:c0.id, x:it.x, y:it.y, w:it.w, h:it.h, bw, bh, ring, stk:fold ? String(k.ids.length) : '', take:k && k.open && c0.id !== k.top ? '1' : '0', hl:hl ? '1' : '0', mk:m || '', hov, title:nm(c0), cell:dur, gamOn:!!gam, gam, gamR:(lenW + 10).toFixed(0) + 'px', nmR:(lenW + gamW + 24).toFixed(0),
+        und:!fold ? [] : k.ids.filter(id => id !== c0.id).slice(0, 2).map((id, i) => { const c = this.byId[id]; return {x:(i + 1) * 7, y:Math.round((it.h - bh - (i + 1) * 6) * 10) / 10, b:i ? 0.55 : 0.78, bg:this.tone(c, this.coverIdx(c), false, this.gSlotOf(id)).bg}; }).reverse(),
+        aria:nm(c0) + ' · ' + this.hm(c0.t) + ' · ' + dur + (gam ? ' · ' + gam : '') + (m ? ' · ' + this.W(m) : '') + (fold ? ' · ' + (k.ids.length) + ' takes' + (c0.id === k.best && /est/.test(k.why || '') ? ', this one the ' + k.why : '') : '') + (sm ? ' · “' + sm.by + '” at ' + this.tc(sm.t) : ''), thumb:t.bg, flt:t.flt, phOn:this.waiting(c0), phName:nm(c0), phSub:this.phSub(c0),
+        edge:gm ? 'inset 0 0 0 3px ' + MK[gm] + '99' : m ? 'inset 0 0 0 3px ' + MK[m] : 'none', ghost:!!gm, ghostT:this.W(gm), ghostC:gm ? MK[gm] : '#B8B3AB',
+        skOn:hov, sk:hov ? [0, 1, 2, 3, 4, 5, 6, 7].map(q => ({c:q === skI ? '#FFD27A' : 'rgba(22,21,20,0.55)'})) : [], ...rg, rgOn:!!rg.rgOn && (hov || !!(this.ranges()[c0.id] || []).length), ...(hov ? {rgB:'7px'} : null), ...ev, evOn:!!ev.evOn && (hov || isCur)};
     }).filter(Boolean);
+    vals.stkOn = !!J.tray; vals.stkT = J.tray || {}; vals.stkL = J.lead || {};
     // a view's sections (the ask line, luminaCanvas.arrange): a band over each, its name in his words, what was read, how many and how long; a line across between them
-    vals.fv = !TV ? [] : L.items.filter(it => it.kind === 'h').map(it => {
+    vals.fv = !TV ? [] : J.bands.map(it => {
       const s = SC[it.s]; if (!s) return null; const ids = s.clips.map(c => c.id), S = Component.foldSum(s.clips.map(c => ({id:c.id, dur:c.dur, bytes:c.bytes, notes:[], pending:false})), st.marks), all = ids.length > 0 && ids.every(id => selSet.has(id));
       const line = (s.read && s.read !== s.name ? s.read + ' · ' : '') + this.plural(S.n, 'clip') + ' · ' + this.fmtDur(S.dur);
-      return {s:it.s, x:-gut + 8, y:it.y, w:geo.W + gut - 8, h:geo.hh - 12, pad:gut - 8, name:s.name, line, quiet:s.quiet ? '1' : '0', c:s.quiet ? '#9A958D' : '#EFECE6', size:s.quiet ? '17px' : '22px', wt:s.quiet ? 600 : 700,
+      return {s:it.s, x:-gut + 8, y:it.y, w:geo.W + gut - 8, h:geo.hh - 12, pad:Math.max(8, gut - 8), name:s.name, line, quiet:s.quiet ? '1' : '0', c:s.quiet ? '#9A958D' : '#EFECE6', size:s.quiet ? '17px' : '22px', wt:s.quiet ? 600 : 700,
         rule:it.s > 0 ? 'inset 0 1px 0 rgba(239,236,230,0.2)' : 'none', bg:all ? 'rgba(255,210,122,0.07)' : 'transparent', tip:s.name + ' · ' + line + ': click to select them, then K or C'};
     }).filter(Boolean);
-    if (TV) vals.fRodH = 0;
-    vals.fh = TV ? [] : L.items.filter(it => it.kind === 'h').map(it => {
-      const s = SC[it.s]; if (!s) return null; const ids = s.clips.map(c => c.id), S = Component.foldSum(s.clips.map(c => ({id:c.id, dur:c.dur, bytes:c.bytes, notes:[], pending:false})), st.marks);
-      const lab = Component.tiLabel(s.clips[0].t, iv, it.s > 0 && SC[it.s - 1] ? SC[it.s - 1].clips[0].t : null), allM = ['keep', 'maybe', 'cut'].find(m => S[m] === S.n) || null;
-      const all = ids.length > 0 && ids.every(id => selSet.has(id)), when = lab.time ? (lab.date ? lab.date + ' ' : '') + lab.time : lab.date;
-      return {s:it.s, y:it.y + geo.hh, x:(it.x || 0) - gut, flow:!!it.flow, rodX:(it.x || 0) - 25.5, dayNew:!!lab.date, rodC:lab.date && it.s > 0 ? 'rgba(255,210,122,0.7)' : '#8E8A83', rodY:it.y + geo.hh + 11, rodH:Math.max(0, geo.th - 30), date:lab.date, dateOn:!!(lab.date && lab.time), time:lab.time || lab.date, line:this.plural(S.n, 'clip'), len:this.fmtDur(S.dur), tSize:iv < 60 ? (narrow ? '15px' : '19px') : narrow ? '22px' : '28px', dotH:lab.date && lab.time ? 78 : 38, dot:allM ? MK[allM] : all ? '#FFD27A' : '#B8B3AB', bg:all ? 'rgba(255,210,122,0.07)' : 'transparent',
-        tip:when + ' · ' + this.plural(ids.length, 'clip') + ' · ' + this.fmtDur(S.dur) + ' · ' + this.fmtB(s.bytes) + ': click to select them, then K or C'};
-    }).filter(Boolean);
-    vals.fr = vals.fh.filter(h => h.flow);
-    // a new day that starts a row: a line across the canvas above it (one that shares a row has an amber rod instead)
-    vals.fd = vals.fh.filter(h => h.s > 0 && h.dayNew && !h.flow).map(h => ({x:-gut + 8, y:h.y - Math.round(geo.hh / 2) - 1, w:geo.W + gut - 8}));
+    // the rail: a line beside the rows, each row's time on it; where a scene starts, the time is larger and says how many clips
+    const day = i => Component.dayOf(SC[i].clips[0].t), newDay = i => i === 0 ? SC.length > 1 && day(0) !== day(SC.length - 1) : day(i) !== day(i - 1), S4 = i => Component.foldSum(SC[i].clips.map(c => ({id:c.id, dur:c.dur, bytes:c.bytes, notes:[], pending:false})), st.marks), SERIF = "'Iowan Old Style','Palatino',Georgia,serif";
+    const rail = geo.rail && !TV, gh = J.height - 40, now = cg && J.T[cg.i]; vals.fRailOn = rail; vals.fRailX = 6 - gut; vals.fRailH = Math.max(0, gh); vals.fNowY = now ? J.R[now.row].y : 0; vals.fNowH = now ? J.R[now.row].h : 0;
+    const tipOf = (i, q) => (newDay(i) ? day(i) + ' ' : '') + this.hm(SC[i].clips[0].t) + ' · ' + this.plural(SC[i].clips.length, 'clip') + ' · ' + this.fmtDur(q.dur) + ' · ' + this.fmtB(SC[i].bytes) + ': click to select them, then K or R', whole = i => SC[i].clips.length > 0 && SC[i].clips.every(c => selSet.has(c.id));
+    vals.frl = []; let was = ''; if (rail) J.R.forEach((r, i) => {
+      if (r.tray) return; const c = G[r.g0].clips[0], hm = this.hm(c.t), on = !!now && now.row === i, t = hm === was && !r.starts ? String(c.t || '').slice(11, 19) : hm; was = hm; if (!seen(i)) return; const base = {g:r.g0, s:r.s, on:on ? '1' : '0', x:6 - gut, w:gut - 12};
+      if (r.starts) { const q = S4(r.s), nd = newDay(r.s); if (nd) vals.frl.push({...base, y:r.y, h:18, day:'1', start:'0', t:day(r.s), n:'', ff:SERIF, fs:13, fw:600, fg:'#FFD27A', tw:8, th:2, tc:'#FFD27A', tip:tipOf(r.s, q), go:this.hClick});
+        vals.frl.push({...base, y:r.y + (nd ? 18 : 0), h:22, day:'0', start:'1', t:hm, n:String(q.n), ff:SERIF, fs:15, fw:on ? 700 : 400, fg:on || whole(r.s) ? '#EFECE6' : '#B8B3AB', tw:8, th:2, tc:'rgba(239,236,230,0.6)', tip:tipOf(r.s, q), go:this.hClick}); }
+      else vals.frl.push({...base, y:r.y, h:18, day:'0', start:'0', t, n:'', ff:'inherit', fs:11, fw:400, fg:on ? '#EFECE6' : '#7D7971', tw:5, th:1, tc:'rgba(239,236,230,0.3)', tip:hm + ' · go to ' + nm(c), go:this.railGo});
+    });
+    // a scene that starts inside a row says so over its first clip (and every scene does where there is no room for the rail)
+    vals.fh = TV ? [] : J.caps.filter(c => seen(c.row)).map(c => { const q = S4(c.s); return {s:c.s, x:c.x, y:c.y, w:Math.max(40, c.w), time:(newDay(c.s) ? day(c.s) + ' · ' : '') + this.hm(SC[c.s].clips[0].t), c:newDay(c.s) ? '#FFD27A' : '#B8B3AB', line:q.n + ' · ' + this.fmtDur(q.dur), bg:whole(c.s) ? 'rgba(255,210,122,0.07)' : 'transparent', tip:tipOf(c.s, q)}; });
+    const sn = this.scnN(); vals.fFootOn = rail && gs.length > 0 && !vals.vsOn; vals.scSay = this.plural(SC.length, 'scene'); vals.scFewer = e => { Component.letGo(e); this.cvFold(-1); }; vals.scMore = e => { Component.letGo(e); this.cvFold(1); }; vals.scFewerOp = sn > 0 ? 1 : 0.3; vals.scMoreOp = sn < gs.length ? 1 : 0.3;
   }
+  railGo = e => { const g = this.G[+e.currentTarget.getAttribute('data-rg')]; Component.letGo(e); if (!g) return; this.kbAt = Date.now(); this.wantScroll = ['@cur']; this.anchor = null; this.setState({cur:g.clips[0].id, skim:null}); };
+  // a picture behind a stack has a slot of its own (pic keeps what is on show there until the next picture is decoded)
+  gSlotOf(id) { const S = this.gSlot || (this.gSlot = {}); return S[id] || (S[id] = {}); }
   cvHints() {
     const st = this.state, g = this.cvG(), out = [], add = (k, t) => { if (t) out.push({k, t}); }; if (!g) return {lead:'', list:out};
-    const one = g.clips.length === 1, nm = g.clips[0].name.replace(/\.\w+$/, '');
-    add('← → ↑ ↓', 'move'); add('pinch − =', 'every ' + Component.tiWord(Component.TI[this.cvTi()][0])); add('⏎ 2×click', one ? 'Viewer' : 'open');
-    add('K C', one ? 'mark on / off' : 'mark ' + this.plural(g.clips.length, 'clip')); add('esc', 'unmark'); add('⌘E', 'export'); add('⌘⌫', 'not in this shoot');
+    const nm = g.clips[0].name.replace(/\.\w+$/, ''), k = g.stk;
+    add('← → ↑ ↓', 'move'); add('⏎', 'keep, next'); if (k) { add('⏎⏎', k.open ? 'fold the stack' : 'open the stack'); if (!k.open) add('hold', 'fan out'); } add('K R', 'keep · trash'); add('E 2×click', 'edit'); add('esc', 'unmark'); add('− = pinch', 'size'); add('⌘E', 'export'); add('⌘⌫', 'not in this shoot');
     // last, so a narrow footer that wraps it away keeps the hints it had
     add('space', 'preview');
-    return {lead:(one ? nm : g.title), list:out};
+    return {lead:nm + (k ? ' · ' + (k.open ? 'take ' + (k.ids.indexOf(g.clips[0].id) + 1) + ' of ' + k.ids.length : this.plural(k.ids.length, 'take')) : ''), list:out};
   }
   // ——— Temporary views: the fluid canvas on the Sort grid (the ask line and window.luminaCanvas.arrange; the rules are those of Photos,
   // docs/ask-canvas/SPEC.md). A view arranges the clips and never hides one: sections under bands ('split': what was asked
@@ -6430,10 +6387,10 @@ class Component extends DCLogic {
     this.kbAt = Date.now(); this.anchor = null; this.wantScroll = o.top ? ['@top', 0] : ['@cur'];
     this.setState(patch, () => this.tvLand(flip));
   }
-  tvLand(flip) {
+  tvLand(flip, size) {
     const M = typeof window !== 'undefined' && window.LuminaMotion, sc = this.sc; if (!flip || !flip.size || !M || !M.move || !sc) return; const vh = window.innerHeight || 900;
-    sc.querySelectorAll('[data-gi][data-first]').forEach(el => { const o = flip.get(el.getAttribute('data-first')); if (!o) return; const n = el.getBoundingClientRect(), dx = o.left - n.left, dy = o.top - n.top;
-      if (Math.abs(dx) + Math.abs(dy) < 1 || Math.abs(dy) > vh * 1.5) return; try { M.move(el, dx, dy, {spring:'settle'}); } catch (x) {} });
+    sc.querySelectorAll('[data-gi][data-first]').forEach(el => { const o = flip.get(el.getAttribute('data-first')); if (!o) return; const n = el.getBoundingClientRect(); if (!n.width) return; const sx = size ? o.width / n.width : 1, same = Math.abs(sx - 1) < 0.005, dx = o.left - n.left + (same ? 0 : (o.width - n.width) / 2), dy = o.top - n.top + (same ? 0 : (o.height - n.height) / 2);   // a scale is about the tile's middle
+      if ((Math.abs(dx) + Math.abs(dy) < 1 && same) || Math.abs(dy) > vh * 1.5) return; try { M.move(el, dx, dy, {spring:'settle', ...(same ? null : {s:[sx, o.height / n.height]})}); } catch (x) {} });
   }
   // arrange (window.luminaCanvas.arrange, and what the ask line calls): a.bands [{name, ids, quiet}] or a.ids (one band,
   // named a.label), a.how ('split' | 'rank' | 'group' | 'mark'; a.hl and a.split say mark and split as in Photos; none:
@@ -6482,12 +6439,19 @@ class Component extends DCLogic {
       if (V && V.length) {
         this.SC = V.map((x, i) => { const cl = x.ids.map(id => by[id]).filter(Boolean); return {key:'v' + i, i, clips:cl, vis:cl, why:'', gapS:null, title:x.name, name:x.name, read:x.read || '', quiet:!!x.quiet, rest:!!x.rest, bytes:cl.reduce((n, c) => n + c.bytes, 0)}; });
         this.G = this.SC.flatMap(x => x.clips).map((c, i) => ({key:'c' + c.id, i, clips:[c], vis:[c], why:'', gapS:null, title:this.hm(c.t), bytes:c.bytes}));
-      } else this.SC = T;
-      this.scOf = {}; this.SC.forEach(x => x.clips.forEach(c => { this.scOf[c.id] = x.i; }));
+      } else {
+        // scenes over the clips; takes of one view are one tile, the best on top, and an open stack's others come right after it
+        const S = this.SC = this.buildGroups(new Set((this.gapsSorted || []).slice(0, this.scnN()).map(g => g.after))), K = this.stks(), G = [], done = new Set(), sc = {}; S.forEach(x => x.clips.forEach(c => { sc[c.id] = x.i; }));
+        const put = (c, i, stk) => G.push({key:'c' + c.id, i:G.length, sc:i, clips:[c], vis:[c], stk, why:'', gapS:null, title:this.hm(c.t), bytes:c.bytes});
+        S.forEach(x => x.clips.forEach(c => { if (done.has(c.id)) return; const k = K.by[c.id]; if (!k || k.ids.some(id => sc[id] !== x.i)) return put(c, x.i, null);
+          k.ids.forEach(id => done.add(id)); const top = this.stkTop(k), stk = {...k, top, open:this.state.stk === k.key}; put(this.byId[top], x.i, stk); if (stk.open) k.ids.forEach(id => { if (id !== top) put(this.byId[id], x.i, stk); }); else G[G.length - 1].vis = [this.byId[top], ...k.ids.filter(id => id !== top).map(id => this.byId[id])]; }));
+        this.G = G;
+      }
+      this.scOf = {}; this.SC.forEach(x => x.clips.forEach(c => { this.scOf[c.id] = x.i; })); if (V) this.G.forEach(g => { g.sc = this.scOf[g.clips[0].id]; });
     }
     this.flat = []; this.gOf = {};
     this.G.forEach(g => g.vis.forEach(c => { this.gOf[c.id] = g.i; this.flat.push(c.id); }));
-    this.gOfAll = {}; this.G.forEach(g => g.clips.forEach(c => this.gOfAll[c.id] = g.i));
+    this.gOfAll = {}; this.G.forEach(g => (g.stk ? g.vis : g.clips).forEach(c => this.gOfAll[c.id] = g.i));
   }
 
   // ——— The ask line (Debug only). He types anything: "the soft ones", "cut the shaky stuff from day 2", "longest first",
@@ -7016,7 +6980,7 @@ class Component extends DCLogic {
   static stepCur(step) { return step.ids.length === 1 ? step.ids[0] : null; }
   goClip(n) {
     const st = this.state; if (!n || n === st.cur || !this.byId[n]) return;
-    if (this.cvGrid()) { this.wantScroll = ['@cur']; return this.setState({cur:n}); }
+    if (this.cvGrid()) { this._goTo = n; this.wantScroll = ['@cur']; return this.setState({cur:n}); }
     if (st.lv === 1) { this.wantScroll = ['[data-clip="' + n + '"]']; this.anchor = null; this.setState({cur:n}); }
     else if (st.lv >= 2) this.setState({cur:n, fx:0, hv:null});
   }
@@ -7041,7 +7005,7 @@ class Component extends DCLogic {
     clearTimeout(this.propT); this.propFn = fn; this.setState({prop:t + '?'});
     this.propT = setTimeout(() => { const f = this.propFn; this.propFn = null; this.setState({prop:null}); if (f) f(); }, 600);
   }
-  areaMark(ids, m) { ids = ids.filter((x, i, a) => a.indexOf(x) === i); if (!ids.length) return; this.propose(this.sentence(ids, m), () => { this.doMark(ids, m); this.setState({sel:[], box:null}); }); }
+  areaMark(ids, m) { ids = this.stkIds(ids, m).filter((x, i, a) => a.indexOf(x) === i); if (!ids.length) return; this.propose(this.sentence(ids, m), () => { this.doMark(ids, m); this.setState({sel:[], box:null}); }); }
   pushStep(step, patch) { this.setState(s => ({...patch, undo:[...s.undo, step], redo:[]})); }
   apply(step, back) {
     const st = this.state;
@@ -7240,6 +7204,11 @@ class Component extends DCLogic {
     if (this.cvGrid() && !st.sel.length) return this.cvMark(m);
     if (st.sel.length || st.lv === 0) this.areaMark(this.targets(), m); else if (st.cur) this.doMark([st.cur], Component.markToggle(st.marks[st.cur] || null, m));
   }
+  // ⏎ in the Viewer: kept, and the next clip. A clip opened from Create goes back there.
+  viewEnter(e) {
+    if (e.repeat) return; const st = this.state, id = st.cur; if (this.rlRet) return this.furl(); if (e.shiftKey) return this.takeStep(-1); if (!id) return;
+    if (st.marks[id] !== 'keep') this.doMark([id], 'keep'); if (Component.clipAt(this.flat, id, 1)) this.takeStep(1); else this.flash('kept · the last clip', 1200);
+  }
   quick(m) {
     const st = this.state;
     if (this.dockMark(m)) return;
@@ -7261,6 +7230,7 @@ class Component extends DCLogic {
     if (st.sel.length || st.box) { this.anchor = null; return this.setState({sel:[], box:null}); }
     const lm = this.lastMark, top = st.undo[st.undo.length - 1];
     if (lm && top === lm.step && Date.now() - lm.at < 8000 && (lm.step.ids.includes(st.cur) || st.lv === 0)) { this.lastMark = null; return this.undo(); }
+    if (st.stk && this.cvGrid() && this.stkToggle(st.stk)) return;
     if (st.tvs && st.tvs.length && st.step === 'skim' && st.lv < 2) return this.tvBack(false);
     if (st.lv > 0) return this.setLv(0);
     if (st.askDone && !st.askDone.step) this.setState({askDone:null});
@@ -7339,15 +7309,19 @@ class Component extends DCLogic {
     if (k === 'Enter' && !st.held && !e.shiftKey && !e.altKey && !(this.isCtl(t) && this.tabFocus) && this.olDraft()) { e.preventDefault(); return this.folGo(); }
     if (k === 'Enter' || k === ' ') {
       if (st.held) { e.preventDefault(); return this.decide(); }
-      // ⏎ goes in and comes back out, as a double-click does: the canvas opens the clip large, the Viewer goes back to
-      // the canvas (← → are the clips there). A control a click left focused (a mark button, the preview switch) does
+      // ⏎ keeps the clip and goes on to the next, on the grid and in the Viewer alike (E goes in and comes back out, as a
+      // double-click does). A control a click left focused (a mark button, the preview switch) does
       // not take the ⏎; one reached with Tab does.
       const nav = k === 'Enter' && st.lv >= 2 && !st.prop;
-      if (this.isCtl(t) && !(nav && !this.tabFocus)) { e.preventDefault(); return t.click(); }
-      if (nav) { e.preventDefault(); return this.furl(); }
+      const grid = k === 'Enter' && this.cvGrid() && (!this.tabFocus || (t && t.hasAttribute && t.hasAttribute('data-gi')));
+      if (this.isCtl(t) && !(nav && !this.tabFocus) && !grid) { e.preventDefault(); return t.click(); }
+      if (nav) { e.preventDefault(); return this.viewEnter(e); }
+      if (k === 'Enter' && this.cvGrid()) { e.preventDefault(); if (!this.d.clips.length) return; return this.gridEnter(e); }
       if (k === 'Enter' && st.lv < 3) { e.preventDefault(); this.unfurl(); }
       return;
     }
+    // E: the clip large with its sliders, and back
+    if (e.code === 'KeyE' && !e.altKey && !e.shiftKey && !(t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA'))) { e.preventDefault(); if (e.repeat || st.held || !this.d.clips.length) return; return st.lv >= 2 ? this.furl() : this.unfurl(); }
     if (this.gridIO(e)) return;
     if (this.sbKeys(e)) return;
     if (kl === 'p' && !e.altKey) { e.preventDefault(); return st.progOn ? this.progShut() : this.setState({progOn:true}); }
@@ -7393,7 +7367,7 @@ class Component extends DCLogic {
   }
   hits(b) {
     const ids = new Set(), R = (this.boxS && this.boxS.rects) || this.tileRects();
-    for (const q of R) if (q.x < b.x + b.w && q.x + q.w > b.x && q.y < b.y + b.h && q.y + q.h > b.y) { if (q.id) ids.add(q.id); else { const g = this.G[+q.gi]; if (g) g.vis.forEach(c => ids.add(c.id)); } }
+    for (const q of R) if (q.x < b.x + b.w && q.x + q.w > b.x && q.y < b.y + b.h && q.y + q.h > b.y) { if (q.id) ids.add(q.id); else { const g = this.G[+q.gi]; if (g) (g.stk ? g.clips : g.vis).forEach(c => ids.add(c.id)); } }
     return [...ids];
   }
   gridDown = e => {
@@ -7403,8 +7377,8 @@ class Component extends DCLogic {
     if (tile && !e.metaKey) return;
     if (tile && this.state.held && !e.metaKey) return;
     e.preventDefault(); const p = this.pt(e);
-    this.boxS = {x:p.x, y:p.y, meta:e.metaKey, moved:false, rects:this.tileRects()}; this.anchor = null;
-    this.setState({box:{x:p.x, y:p.y, w:0, h:0}, sel:[]});
+    this.boxS = {x:p.x, y:p.y, meta:e.metaKey, tile:!!tile, moved:false, rects:this.tileRects()}; this.anchor = null;
+    this.setState({box:{x:p.x, y:p.y, w:0, h:0}, ...(tile ? null : {sel:[]})});
   };
   mm(e) {
     if (this.playing && this.state.lv >= 2) this.barWake(e);
@@ -7425,7 +7399,7 @@ class Component extends DCLogic {
     if (this.panS) { this.panS = null; return this.setState(s => ({tick:(s.tick || 0) + 1})); }
     if (this.boxS) {
       const s = this.boxS; this.boxS = null;
-      if (!s.moved) return this.setState({box:null, sel:[]});
+      if (!s.moved) return this.setState({box:null, ...(s.tile ? null : {sel:[]})});
       this.boxEndAt = performance.now();
       if (this.mmRaf) { cancelAnimationFrame(this.mmRaf); this.mmRaf = 0; }
       if (s.meta && st.held && st.sel.length) { this.heldTapped = true; const ids = st.sel; this.setState({box:null}); return this.areaMark(ids, st.held); }
@@ -7750,13 +7724,13 @@ class Component extends DCLogic {
     if (ids.length && st.sel.length && ids.every(x => st.sel.includes(x))) ids = st.sel.slice();
     return ids.filter(x => this.byId[x]);
   }
-  dragStart = e => { const ids = this.dragIdsOf(e.currentTarget); if (!ids.length || this.state.held) { e.preventDefault(); return; } this.dragIds = ids; this.boxS = null;
+  dragStart = e => { const ids = this.dragIdsOf(e.currentTarget); this.stHoldOff(); if (!ids.length || this.state.held || this._fan) { e.preventDefault(); return; } this.dragIds = ids; this.boxS = null;
     try { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', ids.map(id => this.byId[id].name).join('\n')); } catch (x) {} this.setState({dragN:ids.length, box:null}); };
   dragEnd = () => { this.dragIds = null; if (this.state.dragN || this.state.dropOn) this.setState({dragN:0, dropOn:null}); };
   bucketOver = e => { if (!this.dragIds) return; e.preventDefault(); try { e.dataTransfer.dropEffect = 'move'; } catch (x) {} const m = e.currentTarget.getAttribute('data-bucket'); if (this.state.dropOn !== m) this.setState({dropOn:m}); };
   bucketLeave = e => { const r = e.relatedTarget; if (r && e.currentTarget.contains(r)) return; if (this.state.dropOn === e.currentTarget.getAttribute('data-bucket')) this.setState({dropOn:null}); };
   bucketDrop = e => { e.preventDefault(); const ids = this.dragIds, m = e.currentTarget.getAttribute('data-bucket'); this.dragIds = null; this.setState({dragN:0, dropOn:null}); if (!ids || !Component.MK[m]) return;
-    const to = ids.filter(id => this.state.marks[id] !== m); if (!to.length) return; this.doMark(to, m); this.flash(this.plural(to.length, 'clip') + ' → ' + this.W(m)); };
+    const to = this.stkIds(ids, m).filter(id => this.state.marks[id] !== m); if (!to.length) return; this.doMark(to, m); this.flash(this.plural(to.length, 'clip') + ' → ' + this.W(m)); };
   // A double-click on a section (not on a clip in it) opens that section on its own; again, all three come back.
   secDbl = e => { if (Component.dblSkip(e.target) || (e.target.closest && e.target.closest('[data-dock]'))) return; this.bkSet(e.currentTarget.getAttribute('data-bucket')); };
   // A category in the footer (or the dock's header) fills the dock with its clips, the focus on the first of them so
@@ -8139,7 +8113,7 @@ class Component extends DCLogic {
     // dropped clips can't be handed back (the app never learns where they are): the app doesn't reload
     if (!sample && (this.picked === false || this.addDropped) && !any) return JSON.stringify({dropped:true});
     const K = id => this.byId[id] ? this.clipKey(this.byId[id]) : null, by = o => { const out = {}; Object.keys(o || {}).forEach(id => { const k = K(id); if (k) out[k] = o[id]; }); return out; };
-    return JSON.stringify({...(sample ? {sample} : {}), name:d.shoot.name, marks:by(st.marks), dis:by(st.dis), cuts:st.cuts ? st.cuts.map(K).filter(Boolean) : null, nCut:st.nCut, userCut:!!this.userCut, cur:K(st.cur), step:st.step, lv:st.lv, gi:st.gi, zl:st.zl, ex:st.ex, n:d.clips.length, cap:d.shoot.cap || 0,
+    return JSON.stringify({...(sample ? {sample} : {}), name:d.shoot.name, marks:by(st.marks), dis:by(st.dis), cuts:st.cuts ? st.cuts.map(K).filter(Boolean) : null, nCut:st.nCut, userCut:!!this.userCut, cur:K(st.cur), step:st.step, lv:st.lv, gi:st.gi, zl:st.zl, zlu:st.zlU ? 1 : 0, ex:st.ex, n:d.clips.length, cap:d.shoot.cap || 0,
       // the exact view (ingest item 1): the Viewer's frame, the Reel's time, where the grid was scrolled
       fx:st.fx, vt:(c => c && c.dur ? Math.round(Math.max(0, Math.min(c.dur, (st.fx + 0.5) / 8 * c.dur)) * 1000) / 1000 : null)(this.byId && this.byId[st.cur]), rt:this.rlT || 0, sct:this.sc ? Math.round(this.sc.scrollTop) : 0,
       // which clips the shoot holds (a folder pruned on Open, clips added), and where added clips are when the app said (282)
@@ -8171,7 +8145,7 @@ class Component extends DCLogic {
     // in one click (LOCAL-CHANGES 291). ⌘R and the hot build keep the step they were on.
     if (typeof k.rt === 'number') this.rlT = Math.max(0, k.rt);   // the Reel's time, for now or the next ⌘3
     const back = k.offered || !this.hostStore(), ask = back && k.step === 'export', step = d.clips.length ? (ask ? 'skim' : k.step || 'skim') : 'import';
-    this.setState({marks:(o => { const r = {}; for (const id in o) if (o[id] !== 'maybe') r[id] = o[id]; return r; })(by(k.marks)), dis:by(k.dis), cuts, nCut:k.nCut || this.state.nCut, cur, step, lv:k.lv ?? this.state.lv, gi:k.gi || 0, zl:k.zl ?? this.state.zl, fx:typeof k.fx === 'number' && isFinite(k.fx) ? k.fx : this.state.fx, ex:{...this.state.ex, ...(k.ex || {})}, exAsk:ask && d.clips.length > 0}, () => { this.keepAt = 'done';
+    this.setState({marks:(o => { const r = {}; for (const id in o) if (o[id] !== 'maybe') r[id] = o[id]; return r; })(by(k.marks)), dis:by(k.dis), cuts, nCut:k.nCut || this.state.nCut, cur, step, lv:k.lv ?? this.state.lv, gi:k.gi || 0, zl:k.zl > 0 ? k.zl : this.state.zl, zlU:!!k.zlu, fx:typeof k.fx === 'number' && isFinite(k.fx) ? k.fx : this.state.fx, ex:{...this.state.ex, ...(k.ex || {})}, exAsk:ask && d.clips.length > 0}, () => { this.keepAt = 'done';
       // the same view, not just the same step: the Reel entered as setStep enters it (its shots, its time), the grid at its scroll
       if (step === 'reel') { this.rlT = Math.max(0, +k.rt || 0); this.rlEnter(); this.rlSeek(this.rlT); }
       if (k.sct > 0 && (this.state.lv || 0) < 2) { this.wantScroll = ['@top', k.sct]; this.setState({}); } if (this.addAfter) { this.addAfter = false; if (k.offered) this.setStep('skim'), setTimeout(() => this.addClips(), 0); } });
@@ -8264,7 +8238,7 @@ class Component extends DCLogic {
   dockOpen(id) { if (!id || !this.byId[id]) return; this.kbAt = Date.now(); this.setState({dk:id, cur:id, lv:2, fx:0, hv:null, sel:[], box:null, pan:[0.5, 0.5]}, () => this.dockReveal()); }
   dockLeave() { if (this.cvGrid()) this.wantScroll = ['@cur']; this.setState({dk:null}); }
   // ↓ on the grid's last row goes on into the dock; ⇧↓ goes there from any row.
-  dockLastRow() { const g = this.cvG(); return !!g && Component.laySecNav(this.fGeo || this.cvGeo(), this.fSecs || this.cvSecs(), g.i, 1) === g.i; }
+  dockLastRow() { const g = this.cvG(); return !!g && Component.juNav((this.fGeo || this.cvGeo()).J, g.i, 1) === g.i; }
   dockId(e) { return e.currentTarget.getAttribute('data-dock'); }
   // On a phone a tap on the dock's clip you are already on does what a double-click does (in, or back out), as on the grid.
   dockClick = e => { const id = this.dockId(e), st = this.state; if (st.held) { this.heldTapped = true; this.setState({dk:id, cur:id}); return this.doMark([id], Component.markToggle(st.marks[id] || null, st.held)); }
@@ -10192,7 +10166,7 @@ class Component extends DCLogic {
     this.doMark(ids, 'cut'); this.flash('cut ' + this.plural(ids.length, 'clip') + ' that looked accidental · ⌘Z puts them back');
   }
   keepBestTakes() {
-    const G = this.takesNow().groups, ids = G.map(g => g.best).filter(id => id && this.state.marks[id] !== 'keep');
+    const S = this.stks().groups, G = S.length ? S : this.takesNow().groups, ids = G.map(g => g.best).filter(id => id && this.state.marks[id] !== 'keep');
     if (!ids.length) return this.flash(G.length ? 'the best take of each group is kept already' : 'no takes: no two clips in a row show the same view');
     this.doMark(ids, 'keep'); this.flash('kept the best take of ' + this.plural(ids.length, 'group') + ' · the other takes are as they were · ⌘Z puts it back');
   }
@@ -10569,6 +10543,8 @@ class Component extends DCLogic {
         c.dur = isFinite(v.duration) ? v.duration : 0; c.w = v.videoWidth; c.h = v.videoHeight; c.short = !!(c.xdur && c.dur && c.dur < c.xdur * 0.9);
         if (!c.w || !c.dur) throw 'no video';
         const cv = document.createElement('canvas'); cv.width = 320; cv.height = 180; const ctx = cv.getContext('2d', {willReadFrequently:true}), px = [];
+        // the pictures are measured on 320 × 180; one of another shape (upright, wide) is kept in its own
+        const ar = v.videoWidth / v.videoHeight, own = Math.abs(ar - 16 / 9) > 0.05 ? document.createElement('canvas') : null; if (own) { own.width = Math.round(ar >= 16 / 9 ? 320 : 180 * Math.max(ar, 0.5) * 1.6); own.height = Math.round(own.width / ar); }
         for (const i of (idx || this.frameIdx().filter(j => !c.frames[j]))) {
           if (tok !== this.qTok) throw 'stopped';
           { const tt = Math.min(c.dur - 0.05, (i + 0.5) / 8 * c.dur); if (v.fastSeek && !this.exactSeek) v.fastSeek(tt); else v.currentTime = tt; } try { await wait('seeked', 8000 * (this.tmul || 1)); } catch (e) { if (e === 'timeout') { c.miss = (c.miss || 0) + 1; continue; } throw e; } await this.painted(v);
@@ -10577,7 +10553,7 @@ class Component extends DCLogic {
           let im = null; for (let k = 0; k < 3; k++) { ctx.drawImage(v, 0, 0, 320, 180); im = ctx.getImageData(0, 0, 320, 180); if (!Component.lookAgain(this.blank(im), c._dark ? 2 : k)) break; await new Promise(r => setTimeout(r, 120 + k * 160)); }
           if (this.blank(im)) c._dark = true;   // a clip known to hold dark frames is not looked at three times for each
           if (!this.prof(c) || c.profile.source === 'picture') (c._raw || (c._raw = {}))[i] = Component.rawSpread(im);
-          const fb = await this.frameBlob(cv); this.setFrame(c, i, fb); this.enforce(); { const pp = this.pix(this.toDisplay(im, c)); pp.sl = this.sceneSl(im, c); pp.au = this.autoOf(im, c); pp.th = Component.serThumb(im); px.push(pp); (c._px || (c._px = {}))[i] = pp; if (!c.col || i === this.coverIdx(c)) { c.col = pp.col; c.th = pp.th; } }
+          const fb = await this.frameBlob(own ? (own.getContext('2d').drawImage(v, 0, 0, own.width, own.height), own) : cv); this.setFrame(c, i, fb); this.enforce(); { const pp = this.pix(this.toDisplay(im, c)); pp.sl = this.sceneSl(im, c); pp.au = this.autoOf(im, c); pp.th = Component.serThumb(im); px.push(pp); (c._px || (c._px = {}))[i] = pp; if (!c.col || i === this.coverIdx(c)) { c.col = pp.col; c.th = pp.th; } }
           if (i !== this.coverIdx(c) && window.luminaSkimReads) window.luminaSkimReads.strip = (window.luminaSkimReads.strip || 0) + 1;
           this.bump();
         }
@@ -11866,7 +11842,7 @@ void main() {
     const done = ok => { if (g.at !== at || at.map.get(url) !== e) return; if (!ok || !g.gl || g.gl.isContextLost()) { at.map.delete(url); at.free.push(e.i); if (!ok) at.bad.add(url); return; }
       const A = {cw:at.cw, ch:at.ch}, gl = g.gl, i = e.i, sc = this.gsAtC || (this.gsAtC = document.createElement('canvas')); sc.width = A.cw; sc.height = A.ch; const x = sc.getContext('2d');
       // never enlarged here (the tile's own picture is enlarged once, by the GPU, as the browser does): a smaller frame fills the cell's corner
-      const iw = im.naturalWidth || A.cw, ih = im.naturalHeight || A.ch, k = Math.min(1, Math.max(A.cw / iw, A.ch / ih)), dw = iw * k, dh = ih * k, uw = Math.min(A.cw, Math.round(dw)), uh = Math.min(A.ch, Math.round(dh));
+      const iw = im.naturalWidth || A.cw, ih = im.naturalHeight || A.ch, k = Math.min(1, A.cw / iw, A.ch / ih), dw = iw * k, dh = ih * k, uw = Math.min(A.cw, Math.round(dw)), uh = Math.min(A.ch, Math.round(dh));
       x.clearRect(0, 0, A.cw, A.ch); x.drawImage(im, (uw - dw) / 2, (uh - dh) / 2, dw, dh);
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, g.vid); gl.texSubImage2D(gl.TEXTURE_2D, 0, (i % at.cols) * A.cw, Math.floor(i / at.cols) * A.ch, gl.RGBA, gl.UNSIGNED_BYTE, sc);
       e.uw = uw; e.uh = uh; e.ready = true; clearTimeout(g.atT); g.atT = setTimeout(redraw, 16); };
@@ -11979,7 +11955,7 @@ void main() {
   // Measured at 320 wide always (the measures don't move with the setting); kept at the size chosen.
   frameBlob(cv) {
     const w = this.mp.size || 320; if (w >= 320) return new Promise(r => cv.toBlob(r, 'image/jpeg', 0.72));
-    const o = this.smallCv || (this.smallCv = document.createElement('canvas')); o.width = w; o.height = Math.round(w * 9 / 16);
+    const o = this.smallCv || (this.smallCv = document.createElement('canvas')); o.width = w; o.height = Math.round(w * cv.height / cv.width);
     o.getContext('2d').drawImage(cv, 0, 0, o.width, o.height); return new Promise(r => o.toBlob(r, 'image/jpeg', 0.72));
   }
   // ---- Test load: made-up shoots shaped like real ones, nothing on disk.
@@ -12707,7 +12683,7 @@ void main() {
     }
     const fi = Math.round(st.fx);
     if (st.lv === 2) {
-      add('← →', (prev || next) && 'clips'); add('K C', 'mark on / off'); add('⇧← ⇧→', 'frame'); add('space', this.playing ? 'pause' : 'play'); add('J L', '5 s back · on, hold L 2×'); add('0–9', '0–90 %'); add('I O', 'in · out'); add('⌥X', 'clear range'); add('S', 'outlines'); add('G', 'compare films'); add('⇧C', 'cut clips'); add('⇧R', 'Rec.709 ' + (st.pv ? 'off' : 'on')); add('Z', st.zc > 1.01 ? 'fit' : 'zoom'); add('⏎ esc 2×click', 'back to the grid'); add('⌘⌫', 'not in this shoot');
+      add('← →', (prev || next) && 'clips'); add('K C', 'mark on / off'); add('⇧← ⇧→', 'frame'); add('space', this.playing ? 'pause' : 'play'); add('J L', '5 s back · on, hold L 2×'); add('0–9', '0–90 %'); add('I O', 'in · out'); add('⌥X', 'clear range'); add('S', 'outlines'); add('G', 'compare films'); add('⇧C', 'cut clips'); add('⇧R', 'Rec.709 ' + (st.pv ? 'off' : 'on')); add('Z', st.zc > 1.01 ? 'fit' : 'zoom'); add('⏎', 'keep, next'); add('E esc 2×click', 'back to the grid'); add('⌘⌫', 'not in this shoot');
       return {lead:'Viewer · ' + nm(st.cur), list:out};
     }
     add('↑', 'Viewer · ' + nm(st.cur)); add('←', fi > 0 && 'frame ' + fi); add('→', fi < 7 && 'frame ' + (fi + 2)); add('⇧ arrows', 'pan'); add('K C', 'mark ' + nm(st.cur)); add('space', this.playing ? 'pause' : 'play');
@@ -12718,7 +12694,7 @@ void main() {
     // Edit is a state you can see: the Viewer (one clip, its sliders and its sound) lights its own tab. It is no fifth step:
     // the tab is the control for what ⏎ and a double-click already do, and it wears that key. ⌘1–⌘4 stay where they were.
     const inEd = st.step === 'skim' && st.lv >= 2 && has, si = steps.findIndex(s => s[0] === (inEd ? 'edit' : st.step)), ms = this.memStats();
-    const stW = st.vw && st.vw < 500 ? Math.max(56, Math.floor((st.vw - 44) / 5)) : 88, stKey = {import:'⌘1', skim:'⌘2', edit:'⏎', reel:'⌘3', export:'⌘4'};
+    const stW = st.vw && st.vw < 500 ? Math.max(56, Math.floor((st.vw - 44) / 5)) : 88, stKey = {import:'⌘1', skim:'⌘2', edit:'E', reel:'⌘3', export:'⌘4'};
     const picked = has && (markN.keep || 0) + (markN.maybe || 0) > 0;
     const exBare = Component.bare && has && st.step === 'skim';
     const v = {dockExOn:picked || exBare, dockEx:() => { if (picked) this.setStep('export'); }, dockExN:picked ? this.plural(markN.keep + markN.maybe, 'clip') : '', dockExNo:picked ? 'false' : 'true',

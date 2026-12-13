@@ -114,6 +114,7 @@ node Tests/web/edit-grade.mjs               # Edit's Grade section (Debug builds
 python3 Scripts/trust_check.py               # docs/release/TRUST.md's inventory against the code (CI: design handoff)
 node Tests/web/parity.mjs                    # screens-* in prototype vs app parity mode, every snapshot diffed
 node Tests/web/stills-preview.mjs             # the Stills web preview (Scripts/build-stills-preview.sh → lumina-still.pages.dev) built and opened: draws, Edit mounts, no other host, its content policy refuses nothing; main deploys it (.github/workflows/previews.yml)
+node Tests/web/skim-sort-browser.mjs        # Video's Sort, the same as Photos' (LOCAL-CHANGES 372): full rows, the time rail, nothing over a clip at rest, stacks of takes (⏎ keep + next, ⏎⏎ open / fold, held it fans out), R on a stack, ⌘ / ⇧ click, E in and out, one ⌘Z each; the layout alone: skim-flow.test.mjs
 node Tests/web/skim-live.mjs                 # lumina-skim.pages.dev as a visitor gets it (Google Chrome): clips read, one marked, the Final Cut file built, no other host, stamp = version.txt; CI: .github/workflows/skim-live.yml every 6 h and after a deploy from previews.yml
 node Scripts/skim-screenshots.mjs <clips>    # the README's three Skim screenshots from the web preview (--out dir --scale 2: the App Store size); Tests/web/skim-visitor-brief.md is the by-hand first-visitor review
 # WebKit sandbox (WebKitGTK + JavaScriptCore, real script-message handler): contract, selftest, app flow, screens

@@ -1,5 +1,8 @@
 # Skim canvas: instant grids (branch video/skim-canvas)
 
+**Since 2026-12-13 the grid is Photos' Sort: full rows, the time rail, stacks (LOCAL-CHANGES 372). The zoom levels, scene tiles and
+one-minute runs described below are history.**
+
 Goal: the scenes/clips grid as one canvas drawn from decoded thumbnails, so moving the grouping from 1 to 500
 holds 60 fps with no grey tiles; zoom is grouping (contact sheet → moments → takes → one clip); a bottom dock of
 selected clips by scene, elastic. Plan (task list from the chat):

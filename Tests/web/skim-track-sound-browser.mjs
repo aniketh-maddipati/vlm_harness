@@ -54,7 +54,7 @@ async function toReel(first) {
   if (first) {
     await p.evaluate(() => { const b = document.querySelector('[data-lumina="sort-now"]'); if (b) b.click(); }); await p.waitForTimeout(400);
     await p.mouse.click(2, 600); await p.waitForTimeout(200);
-    for (let k = 0; k < 4 && !(await p.$('[data-lumina="viewer-top"]')); k++) { await p.keyboard.press('Enter'); await p.waitForTimeout(600); }
+    for (let k = 0; k < 4 && !(await p.$('[data-lumina="viewer-top"]')); k++) { await p.keyboard.press(await p.$('[data-lumina="fused"]') ? 'e' : 'Enter'); await p.waitForTimeout(600); }
     for (let i = 0; i < 3; i++) { await p.keyboard.press('i'); await p.waitForTimeout(250); await p.keyboard.press('ArrowRight'); await p.waitForTimeout(400); }
   }
   for (let k = 0; k < 4 && !(await has('[data-lumina="reel"]')); k++) { await p.keyboard.press('Meta+3'); await p.waitForTimeout(800); }

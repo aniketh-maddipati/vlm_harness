@@ -71,7 +71,7 @@ test('⌥C cuts the accidental ones and ⌥K keeps the best takes, one undo step
   const Page = new Function('Component', 'return class {\n' + ['takesNow', 'accidentalIds', 'accWord', 'cutAccidental', 'keepBestTakes'].map(n => extractMethod(src, n, n + '() {')).join('\n') + '\n}')(C);
   const clips = [ready('a', {dur:1.2}), ready('b'), ready('c', {facts:{state:'ready', ev:0.2, sharp:0.95, sharpF:[0.95, 1, 1]}}), ready('d', {col:[0.7, 0.2, 0.2], facts:{state:'ready', ev:0, crush:0, sharp:0.1, sharpF:[0.1, 0.1, 0.05]}})];
   const steps = [], flashes = [];
-  const p = Object.assign(new Page(), {d:{clips, gaps:[{}, {}, {}]}, gapBy:{a:1, b:2, c:2}, byId:Object.fromEntries(clips.map(c => [c.id, c])), state:{marks:{}, vw:1440}, doMark:(ids, m) => { steps.push([ids, m]); ids.forEach(id => p.state.marks[id] = m); }, flash:t => flashes.push(t), plural:(n, w) => n + ' ' + w + (n === 1 ? '' : 's')});
+  const p = Object.assign(new Page(), {d:{clips, gaps:[{}, {}, {}]}, gapBy:{a:1, b:2, c:2}, stks:() => ({groups:[]}), byId:Object.fromEntries(clips.map(c => [c.id, c])), state:{marks:{}, vw:1440}, doMark:(ids, m) => { steps.push([ids, m]); ids.forEach(id => p.state.marks[id] = m); }, flash:t => flashes.push(t), plural:(n, w) => n + ' ' + w + (n === 1 ? '' : 's')});
   assert.deepEqual(p.accidentalIds(), ['a', 'd']); assert.equal(p.accWord(), ' · 2 probably accidental · ⌥C cuts them');
   assert.deepEqual(p.takesNow().groups, [{ids:['a', 'b', 'c'], best:'c', why:'sharpest'}], 'a (under 2 s) is still a take of b: its first frame is alike; it is never the best');
   p.cutAccidental(); assert.deepEqual(steps, [[['a', 'd'], 'cut']]); assert.match(flashes.pop(), /^cut 2 clips that looked accidental · ⌘Z/);

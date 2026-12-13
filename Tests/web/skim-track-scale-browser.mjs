@@ -47,7 +47,7 @@ const readMs = await openShoot();
 say(N + ' clips read in ' + (readMs / 1000).toFixed(1) + ' s (reported)');
 await p.evaluate(() => { const b = document.querySelector('[data-lumina="sort-now"]'); if (b) b.click(); }); await p.waitForTimeout(400);
 await p.mouse.click(2, 600); await p.waitForTimeout(200);
-for (let k = 0; k < 4 && !(await p.$('[data-lumina="viewer-top"]')); k++) { await p.keyboard.press('Enter'); await p.waitForTimeout(600); }
+for (let k = 0; k < 4 && !(await p.$('[data-lumina="viewer-top"]')); k++) { await p.keyboard.press(await p.$('[data-lumina="fused"]') ? 'e' : 'Enter'); await p.waitForTimeout(600); }
 for (let i = 0; i < 12; i++) { await p.keyboard.press('i'); await p.waitForTimeout(120); await p.keyboard.press('ArrowRight'); await p.waitForTimeout(200); }
 await p.keyboard.press('Meta+3'); await p.waitForTimeout(800);
 ok(await has('[data-lumina="reel"]'), 'the Reel holds shots from ' + N + ' clips');

@@ -45,7 +45,7 @@ const box = sel => p.evaluate(s => { const e = document.querySelector(s); if (!e
 // the sliders sit where they sat (it was a 56 px row; a drag started as it left landed one slider down)
 { const at = () => p.evaluate(() => { const y = s => { const e = document.querySelector(s); return e ? Math.round(e.getBoundingClientRect().y) : null; }, bar = document.querySelector('div[data-lumina="skim-bar"][data-busy="true"]'), chip = bar && bar.firstElementChild.getBoundingClientRect();
     return {bar:bar ? [Math.round(bar.getBoundingClientRect().height), bar.innerText.replace(/\s+/g, ' ').trim()] : null, chip:chip ? [Math.round(chip.width), Math.round(chip.height)] : null, pic:y('[data-lumina="viewer-preview"]'), ev:y('[data-slider="ev"]'), head:y('[data-lumina="info-head"]')}; });
-  await p.keyboard.press('Enter'); await wait(700); const A = await at();
+  await p.keyboard.press('e'); await wait(700); const A = await at();
   ok(!!A.bar && A.bar[0] === 0 && !!A.chip && A.chip[0] > 60 && A.chip[1] === 40 && A.pic != null && A.ev != null, 'the Viewer opens with the "ready" line on, as a chip that takes no room: ' + JSON.stringify(A.bar) + ' ' + JSON.stringify(A.chip));
   for (let k = 0; k < 48 && (await at()).bar; k++) await wait(250); const B = await at();
   ok(!B.bar && A.pic === B.pic && A.ev === B.ev && A.head === B.head, 'it goes and nothing moves: picture ' + A.pic + ' → ' + B.pic + ', Exposure ' + A.ev + ' → ' + B.ev + ', the name ' + A.head + ' → ' + B.head);
@@ -53,11 +53,11 @@ const box = sel => p.evaluate(s => { const e = document.querySelector(s); if (!e
 
 // 1. the step row
 { const T0 = await tabs();
-  ok(T0.map(t => t.t).join(' ') === 'Import Sort Edit Create Export' && T0.map(t => t.k).join(' ') === '⌘1 ⌘2 ⏎ ⌘3 ⌘4', 'the step row: ' + T0.map(t => t.t + ' ' + t.k).join(' · '));
+  ok(T0.map(t => t.t).join(' ') === 'Import Sort Edit Create Export' && T0.map(t => t.k).join(' ') === '⌘1 ⌘2 E ⌘3 ⌘4', 'the step row: ' + T0.map(t => t.t + ' ' + t.k).join(' · '));
   ok(await lit() === 'Sort' && !(await viewer()), 'in the grid Sort is lit');
   await tab('Edit'); ok(await lit() === 'Edit' && await viewer(), 'a click on Edit opens the Viewer and lights Edit');
   await tab('Sort'); ok(await lit() === 'Sort' && !(await viewer()), 'a click on Sort goes back to the grid');
-  await press('Enter', 500); ok(await lit() === 'Edit' && await viewer(), '⏎ opens it too: the tab is the control for that key');
+  await press('e', 500); ok(await lit() === 'Edit' && await viewer(), 'E opens it too: the tab is the control for that key');
   await press('Meta+3', 700); ok(await lit() === 'Create', '⌘3 is still Create (the step that was called Reel)');
   await tab('Edit'); ok(await lit() === 'Edit' && await viewer(), 'from the Reel, Edit opens the Viewer');
 }
