@@ -62,8 +62,8 @@ final class ImportShelf {
         })
     }
 
-    /// An eject: the listing of anything on that disk stops and its access ends, so macOS doesn't call the disk busy.
-    private func letGo(of volume: URL) {
+    /// An eject or a pull: the listing of anything on that disk stops and its access ends, so macOS doesn't call the disk busy.
+    func letGo(of volume: URL) {
         let v = Self.place(volume)
         for (id, h) in held where Self.place(h.url).hasPrefix(v + "/") || Self.place(h.url) == v {
             tasks[id]?.cancel()

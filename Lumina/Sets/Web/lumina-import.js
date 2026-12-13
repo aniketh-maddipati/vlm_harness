@@ -89,7 +89,8 @@
   const maxScroll = () => { const n = Math.max(...['p', 'v'].map(s => Math.ceil(ord[s].length / cols(s)))); return Math.max(0, TOP + 10 + n * TH() + (n - 1) * G - VH()); };
   function layout() { if (!el || !VW()) return; metrics(); for (const s of ['p', 'v']) { const r = region(s), e = RG[s]; e.style.left = r.x + 'px'; e.style.width = r.w + 'px'; e.classList.toggle('none', !ord[s].length);
       ord[s].forEach((id, i) => { const t = T[id], L = t.L = slot(s, i); if (!t.held) { t.s.x.t = L.x; t.s.y.t = L.y; } t.s.w.t = L.w; t.s.h.t = L.h; }); }
-    scr.t = cl(scr.t, 0, maxScroll()); place(); wake(); }
+    scr.t = cl(scr.t, 0, maxScroll()); place(); for (const id in T) if (T[id].L) inner(T[id]);   // pictures are asked for now: a window behind another app draws no frames
+    wake(); }
 
   // ---------- the add button: its place follows the tiles, its shape follows the hand
   let A = null;
@@ -133,12 +134,13 @@
   let busy = 0;
   function pump() { if (!el || busy >= 4) return; let best = null, bv = 1e9; for (const id in T) { const t = T[id]; t.pics.forEach((p, i) => { if (!p.ask || p.got) return; const c = SRC.get(p.src); if (!c || !c.there) return; const off = t.L.y > scr.t + VH() ? 1000 : 0, v = off + i; if (v < bv) { bv = v; best = p; } }); }
     if (!best) return; const p = best, g = gen; p.got = 1; busy++;
-    Promise.resolve(api.pic(p.src, p.rel)).catch(() => null).then(r => { busy--; if (g !== gen) return pump(); const t = p.t; if (r && r.u) { p.a = cl(r.a || p.a, 0.5, 2.4); p.day = r.day; p.wait = 0; p.el.style.backgroundImage = `url(${r.u})`; p.el.classList.remove('wait'); p.el.classList.add('seen'); } else if ((SRC.get(p.src) || {}).there) { p.el.remove(); t.pics = t.pics.filter(x => x !== p); } else p.got = 0; t.key = ''; words(); wake(); pump(); });
+    Promise.resolve(api.pic(p.src, p.rel)).catch(() => null).then(r => { busy--; if (g !== gen) return pump(); const t = p.t; if (r && r.u) { p.a = cl(r.a || p.a, 0.5, 2.4); p.day = r.day; p.wait = 0; p.el.style.backgroundImage = `url(${r.u})`; p.el.classList.remove('wait'); p.el.classList.add('seen'); } else if (!(SRC.get(p.src) || {}).there) p.got = 0; else if (!p.again) { p.again = 1; setTimeout(() => { if (g === gen) { p.got = 0; pump(); } }, 1200); }   // a busy disk or decoder: once more
+      else if (t.pics.length > 1) { p.el.remove(); t.pics = t.pics.filter(x => x !== p); } t.key = ''; words(); wake(); pump(); });
     pump(); }
 
   // ---------- sources: the Mac's list, shown
   function show(c, now) { // one source's tiles made, kept or taken away as its counts say
-    const v = c.clips || 0, n = c.photos || 0, odd = stray(n, v), known = c.photos != null, put = (id, name, want, count, rels) => { let t = T[id]; if (!want) { if (t) gone(id); return null; } if (!t) t = mkTile(id, name, now); t.n = count; t.known = known; if (rels && rels.length) { const had = new Map(t.pics.map(p => [p.rel, p])); const L = rels.map(r => { const p = had.get(r); had.delete(r); return p || mkPic(t, c.id, r); }); had.forEach(p => p.el.remove()); t.pics = L; t.key = ''; } else if (!t.pics.length && count) { for (let i = 0; i < Math.min(8, count); i++) { const p = mkPic(t, c.id, ''); p.got = 1; } t.key = ''; } t.ghost = !rels; return t; };
+    const v = c.clips || 0, n = c.photos || 0, odd = stray(n, v), known = c.photos != null, put = (id, name, want, count, rels) => { let t = T[id]; if (!want) { if (t) gone(id); return null; } if (!t) t = mkTile(id, name, now); t.n = count; t.known = known; if (rels && rels.length) { const had = new Map(t.pics.map(p => [p.rel, p])); const L = rels.map(r => { const p = had.get(r); had.delete(r); return p || mkPic(t, c.id, r); }); t.pics.forEach(p => { if (!L.includes(p)) p.el.remove(); }); t.pics = L; t.key = ''; } else if (!t.pics.length && count) { for (let i = 0; i < Math.min(8, count); i++) { const p = mkPic(t, c.id, ''); p.got = 1; } t.key = ''; } t.ghost = !rels; return t; };
     put(c.id, c.name, n > 0 || !v, n, c.pics);
     if (odd) { gone(c.id + V); const t = T[ODD] || mkTile(ODD, 'Single clips', now); t.known = true; if (c.vids && !t.pics.some(p => p.src === c.id)) { c.vids.slice(0, v).forEach(r => mkPic(t, c.id, r)); t.key = ''; } } else put(c.id + V, c.name, v > 0, v, c.vids);
     oddCount(); }
@@ -234,5 +236,5 @@
     ro = new ResizeObserver(() => { if (el) { layout(); wake(); } }); ro.observe(el); words(); $('.li-hello').classList.remove('on'); return refresh(true); }
   function unmount() { if (!el) return; gen++; if (ro) ro.disconnect(); el.innerHTML = ''; el = null; A = null; on = false; clearTimeout(ut); clearTimeout(bt); clearTimeout(zt); }
   root.LuminaImport = { mount, unmount, refresh, go, key, undo, words, has: s => ord[s === 'video' ? 'v' : 'p'].some(i => T[i] && (T[i].n || 0) > 0), take: b => { if (!A || !!A.take === !!b) return; A.take = b ? 1 : 0; if (!b) kick(1.4); place(); },
-    here: () => !!el && el.isConnected, get on() { return !!el; }, state: () => ({ p: ord.p.map(i => ({ id: i, name: T[i].name, n: T[i].n, shown: T[i].pics.filter(p => p.show).length, got: T[i].pics.filter(p => !p.wait).length })), v: ord.v.map(i => ({ id: i, name: T[i].name, n: T[i].n, shown: T[i].pics.filter(p => p.show).length, got: T[i].pics.filter(p => !p.wait).length })), sel: [...sel], size: CELL(), add: A && { y: A.s.y.x, h: A.s.h.x, w: A.s.w.x, open: A.s.open.x, take: !!A.take }, scroll: scr.x, moving: on, frames: frames.slice() }) };
+    here: () => !!el && el.isConnected, get on() { return !!el; }, state: () => ({ pics: Object.values(T).reduce((n, t) => n + t.pics.length, 0), p: ord.p.map(i => ({ id: i, name: T[i].name, n: T[i].n, shown: T[i].pics.filter(p => p.show).length, got: T[i].pics.filter(p => !p.wait).length })), v: ord.v.map(i => ({ id: i, name: T[i].name, n: T[i].n, shown: T[i].pics.filter(p => p.show).length, got: T[i].pics.filter(p => !p.wait).length })), sel: [...sel], size: CELL(), add: A && { y: A.s.y.x, h: A.s.h.x, w: A.s.w.x, open: A.s.open.x, take: !!A.take }, scroll: scr.x, moving: on, frames: frames.slice() }) };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -507,6 +507,7 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     private func cardChanged(_ card: SetsCardWatcher.Card?, removed: SetsCardWatcher.Card?) {
         // Pulled: stop every read on it first, then tell the page what it has.
         let stopped = removed.map { ingest.markGone(volume: $0.volume) } ?? []
+        if let removed { shelf.letGo(of: removed.volume) }          // pulled without an eject: its tile keeps its place, not its access
         if let card, !ingest.revive(volume: card.volume).isEmpty { onEvent?("card back: its folders read again") }
         if card != nil { _ = shelveCard() }
         let names = (try? JSONSerialization.data(withJSONObject: stopped)).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
