@@ -50,9 +50,9 @@ final class OneImportTests: XCTestCase {
         try await until("one tile, both counts") { await self.js(tiles) as? String == "Both 3 2" }
         let unread = await js("__lumina.inspect().real") as? Int
         XCTAssertEqual(unread, 0, "nothing is read to show them")
-        try await until("small pictures from the files themselves") { await self.js("LuminaImport.state().t.every(t => t.got >= 1)") as? Bool == true }
+        try await until("small pictures from the files themselves") { await self.js("!!document.querySelector('.li-p.seen:not(.v)') && !!document.querySelector('.li-p.v.seen')") as? Bool == true }
 
-        _ = await js("document.querySelector('[data-l=\"cut\"]').click(), true")
+        _ = await js("document.querySelector('.li-part.v .li-tt').click(), true")
         try await until("Video holds both clips") { await self.clips() == 2 }
         XCTAssertEqual(SetsPage.current, .skim)
 
@@ -65,11 +65,11 @@ final class OneImportTests: XCTestCase {
         XCTAssertEqual(SetsPage.current, .pick, "and the window stays on Import")
 
         // The same clips again: Video as it was left.
-        _ = await js("document.querySelector('[data-l=\"cut\"]').click(), true")
+        _ = await js("document.querySelector('.li-part.v .li-tt').click(), true")
         try await until("Video again, as it was") { await self.clips() == 2 }
         _ = await js("luminaSwitch.go('import'), true")
         try await until("Import again") { guard SetsPage.current == .pick else { return false }; return await self.js(tiles) as? String == "Both 3 2" }
-        _ = await js("document.querySelector('[data-l=\"sort\"]').click(), true")
+        _ = await js("document.querySelector('.li-part.p .li-tt').click(), true")
         try await until("the photos, sorted") { await self.photos() == 3 }
         _ = await js("luminaSwitch.go('video'), true")
         try await until("Video a third time") { await self.clips() == 2 }
@@ -88,7 +88,7 @@ final class OneImportTests: XCTestCase {
         try await until("Photos is ready") { await self.js("!!(window.__lumina && __lumina.logic() && __lumina.logic().__luminaPlumbed && window.LuminaImport && LuminaImport.on)") as? Bool == true }
         controller.bridge.dropped([dir.appendingPathComponent("East"), dir.appendingPathComponent("West")])
         try await until("two folders, one of them with a clip") { await self.js("LuminaImport.state().t.length === 2 && LuminaImport.state().t.filter(t => t.v > 0).length === 1 && LuminaImport.state().t.every(t => t.n > 0)") as? Bool == true }
-        _ = await js("document.querySelector('[data-l=\"sort\"]').click(), true")
+        _ = await js("document.querySelector('.li-part.p .li-tt').click(), true")
         try await until("six photos, one shoot") { await self.photos() == 6 }
         let phone = await js("JSON.stringify(__lumina.logic().real.filter(p => /HEIC$/.test(p.path)).map(p => [!!p.unread, p.date, p.portrait]))") as? String
         XCTAssertEqual(phone, #"[[false,"2026:12:01 18:04:05",true]]"#, "the iPhone's HEIC is read, dated and upright")
