@@ -1804,7 +1804,7 @@ class Component extends DCLogic {
     // and the folders one level in are read now, so Export's Files is never waiting on them.
     if (this.exHostApi()) setTimeout(() => this.wsLoad(), 300);
     // WebKit (the app, Safari) sends a trackpad pinch as gesture events, Chromium as ⌃-wheel.
-    this._gs = e => { e.preventDefault(); this.gsc = 1; }; this._gc = e => { e.preventDefault(); const r = e.scale / (this.gsc || 1); this.gsc = e.scale; if (this.state.step === 'export') return; if (this.cvGrid() && this.state.step === 'skim' && !this.pinchHold) return this.cvPinch(Math.log(r), e); this.zoomBy(Math.log(r) * 1.6, e); }; this._ge = e => { e.preventDefault(); this.gsc = 1; this.pinchHold = false; if (this.pzOn) this.cvPinchEnd(); const zc = this.state.zc; if (Component.zoomSettle(zc) !== zc) this.setState({zc:1}); };
+    this._gs = e => { e.preventDefault(); this.gsc = 1; this.gsOn = true; }; this._gc = e => { e.preventDefault(); const r = e.scale / (this.gsc || 1); this.gsc = e.scale; if (this.state.step === 'export') return; if (this.cvGrid() && this.state.step === 'skim' && !this.pinchHold) return this.cvPinch(Math.log(r), e); this.zoomBy(Math.log(r) * 1.6, e); }; this._ge = e => { e.preventDefault(); this.gsc = 1; this.gsOn = false; this.pinchHold = false; if (this.pzOn) this.cvPinchEnd(); const zc = this.state.zc; if (Component.zoomSettle(zc) !== zc) this.setState({zc:1}); };
     window.addEventListener('gesturestart', this._gs, {passive:false}); window.addEventListener('gesturechange', this._gc, {passive:false}); window.addEventListener('gestureend', this._ge, {passive:false});
     this.healthTick(); this.dockMount(); this.coverStat();
     this._cmd = e => { if (this.state.cacheOpen && !(e.target && e.target.closest && e.target.closest('[data-lumina="cache"]'))) this.cacheShut(); }; window.addEventListener('mousedown', this._cmd);
@@ -6100,7 +6100,13 @@ class Component extends DCLogic {
   // the size the rows are at now: the one asked for, or the one nearest what few clips grew to
   cvZl() { const st = this.state; if (st.zlU) return st.zl; const H = (this._ju || this.cvGeo()).J.H; let b = 1; Component.JU.forEach((h, i) => { if (i && Math.abs(h - H) < Math.abs(Component.JU[b] - H)) b = i; }); return b; }
   cvTi() { return Component.TI_DEF; }
-  cvRub(pz) { return Component.rubber(pz, this.cvZl() - 1, Component.JU.length - 2); }
+  cvRub(pz) { const n = pz ? this.cvNextZl(pz > 0 ? 1 : -1) : 1; return n == null ? Component.rubber(pz, pz > 0 ? 1 : 0, 1) : pz; }
+  // the next size that lays the rows out differently (few clips stretch to the edges, so several sizes look the same); none: this is the end
+  cvNextZl(d) {
+    const g = this.cvGeo(), z = this.cvZl(), top = Component.JU.length - 1, k = [z, d, g.o.W, g.o.h, (this.G || []).length].join('|'); if (this._nz && this._nz.k === k && this._nz.J === g.J) return this._nz.n;
+    const look = J => J.R.filter(r => !r.tray).map(r => Math.round(r.h / 3)).join(' '), was = look(g.J); let n = z + d; while (n >= 1 && n <= top && look(Component.layJust({...g.o, H:Component.JU[n], auto:false})) === was) n += d;
+    if (n < 1 || n > top) n = null; this._nz = {k, J:g.J, n}; return n;
+  }
   cvG(gi) { const G = this.G || []; return G[gi != null ? gi : (this.gOfAll ? this.gOfAll[this.state.cur] : 0) ?? 0] || null; }
   cvSecs() { const tv = !!this.tvLay(), G = this.G || []; if (!this.cvClips() || !this.SC) return [{n:G.length, ar:G.map(g => this.cAr(g.clips[0]))}]; const S = this.SC.map(() => []); G.forEach(g => { if (S[g.sc]) S[g.sc].push(this.cAr(g.clips[0])); }); return S.map(ar => ({n:ar.length, ar, band:tv})); }
   // How many pauses start a scene: the longest natural ones, or as many as were asked for on the rail.
@@ -6137,7 +6143,7 @@ class Component extends DCLogic {
       T = Math.max(0, Math.min(sc.scrollHeight - sc.clientHeight, T)); sc.scrollTop = T;
     }
     if (pinch) { inner.style.transformOrigin = (at.px - r.left - inner.offsetLeft) + 'px ' + (at.py - base + sc.scrollTop) + 'px'; inner.style.transform = 'scale(' + s1 + ')'; }
-    this.setState({scTop:sc.scrollTop, scH:sc.clientHeight}, () => { if (!pinch && Component.TV_MOTION) this.tvLand(flip, true); });
+    this.setState({scTop:sc.scrollTop, scH:sc.clientHeight}, () => { if (Component.TV_MOTION) this.tvLand(flip, true); });
   }
   // The pinch makes the clips larger or smaller. The grid follows the fingers (a scale about them, pz its log); every JU_PINCH of it
   // the rows are laid out at the next size under them, and what is left carries on. Past the largest the clip opens; past the smallest
@@ -6151,15 +6157,17 @@ class Component extends DCLogic {
       try { inner.getAnimations().forEach(a => a.cancel()); } catch (x) {}
       inner.style.transformOrigin = (px - r.left - inner.offsetLeft) + 'px ' + (py - r.top - inner.offsetTop + sc.scrollTop) + 'px';
     }
-    const P = this.pzOn; this.pz += dz; clearTimeout(this.pzT); this.pzT = setTimeout(() => this.cvPinchEnd(), 180);
+    const P = this.pzOn; this.pz += dz; clearTimeout(this.pzT); this.pzT = setTimeout(() => this.cvPinchEnd(), this.gsOn ? 6000 : 180);   // fingers resting on the trackpad hold the grid where it is; ⌃ and the wheel say no end
     const z = this.cvZl(), t = Component.juPinch(z, this.pz);
-    if (t.i !== z) { this.pz = t.acc; return this.cvZoomTo(t.i, P); }
-    if (z === Component.JU.length - 1 && this.pz > Component.JU_PINCH * 1.5) { this.cvPinchEnd(true); this.pinchHold = true; return this.cvOpen(P.id); }
-    inner.style.transform = 'scale(' + Math.exp(this.cvRub(this.pz)) + ')';
+    const n = this.cvNextZl(this.pz > 0 ? 1 : -1);
+    if (n != null && t.i !== z) { this.pz = t.acc; return this.cvZoomTo(n, P); }
+    if (n == null && this.pz > Component.JU_PINCH * 1.5) { this.cvPinchEnd(true); this.pinchHold = true; return this.cvOpen(P.id); }
+    const M = window.LuminaMotion, home = n == null && this.pz < 0 && this.shared(); P.home = home ? Math.min(1, -this.pz / 0.45) : 0; if (M && M.toward) M.toward(sc, inner, home ? P.home : null, 'Import');   // past the smallest: Import, as in Photos
+    inner.style.transform = 'scale(' + Math.exp(home ? this.pz * 0.45 : this.cvRub(this.pz)) + ')';
   }
   cvPinchEnd(now) {
-    clearTimeout(this.pzT); const inner = this.fIn, P = this.pzOn, pz = this.pz || 0; this.pzOn = null; this.pz = 0; if (!inner || !P) return;
-    const s = Math.exp(this.cvRub(pz)); inner.style.transform = '';
+    clearTimeout(this.pzT); const inner = this.fIn, P = this.pzOn, pz = this.pz || 0; this.pzOn = null; this.pz = 0; const M = window.LuminaMotion; if (M && M.toward) M.toward(null, null, null); if (!inner || !P) return;
+    const s = Math.exp(P.home ? pz * 0.45 : this.cvRub(pz)); inner.style.transform = ''; inner.style.opacity = ''; if (!now && P.home >= 1 && this.goShared()) return;
     if (Component.MOTION && !now && Math.abs(s - 1) > 0.004) { try { inner.animate([{transform:'scale(' + s + ')'}, {transform:'scale(1)'}], {duration:Component.T.t3, easing:Component.T.ease}); } catch (x) {} }
   }
   // K R on a tile: the clip's mark on or off. A folded stack: K keeps the take on top, R throws the whole stack on the Trash pile.

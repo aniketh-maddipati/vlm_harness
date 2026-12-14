@@ -965,6 +965,34 @@ class Canvas {
       if(Math.abs(D.q||0)>3){ const k=ev=>{ ev.stopPropagation(); ev.preventDefault(); }; window.addEventListener('click',k,true); setTimeout(()=>window.removeEventListener('click',k,true),0); }   /* the tile under the pointer was pulled along: the click its release makes is not a click */
       this.stEnd(D,cancel); };
     window.addEventListener('mousemove',mv); window.addEventListener('mouseup',up); window.addEventListener('keydown',key,true); }
+  // ——— a pinch on the grid (owner 2026-12-14: "right now the trackpad gestures are not so smooth"). The grid is under the fingers all the way: it
+  // is scaled about them, and once the photos are nearer the next size than this one the rows are laid out at that size, the photo under the
+  // fingers staying there and the others sliding to their places. Let go: it settles on the spring. Past one per row the photo opens; past the
+  // smallest, Import is named over the dimming grid, and letting go there goes to it (spread the fingers again and nothing happened).
+  static GZ_GO = 0.62; static GZ_OPEN = 0.34; static GZ_HOME = 0.45;
+  gzW(i){ const a=this.tileAvail(), p=i>=this.tszMax()?1:this.perAt(i); return i>=this.tszMax()?this.oneRowW(a,this.stripH()):p>1?(a-(p-1)*8)/p:Math.min(a,this.tw0(i)); }
+  gzNext(d){ const mx=this.tszMax(), c=Math.min(this.state.tsz,mx), p0=this.perAt(c); let n=c+d; while(n>0&&n<mx&&this.perAt(n)===p0) n+=d; return n<0||n>mx||this.perAt(n)===p0?null:n; }
+  gzIn(){ const el=this.scrollRef.current; return el&&el.querySelector('[data-lumina="grid-in"]'); }
+  gzTile(x,y){ const el=this.scrollRef.current, n=document.elementFromPoint(x,y), t=n&&n.closest&&n.closest('[data-tile]'); if(t&&el.contains(t)) return t; let b=null, bd=1e9; el.querySelectorAll('[data-tile]').forEach(k=>{ const r=k.getBoundingClientRect(), d=Math.max(r.left-x,x-r.right,0)+3*Math.max(r.top-y,y-r.bottom,0); if(d<bd){ bd=d; b=k; } }); return b; }
+  gzPinch(dz,x,y){ const el=this.scrollRef.current, inn=this.gzIn(); if(!el||!inn||!isFinite(dz)||!dz) return; let Z=this._gz;
+    if(!Z){ const t=this.gzTile(x,y); if(!t) return; inn.getAnimations().forEach(a=>a.cancel()); Z=this._gz={id:t.dataset.tile,x,y,acc:0}; this.gzAt(Z,inn); }
+    clearTimeout(Z.tm); Z.tm=setTimeout(()=>{ if(this._gz===Z) this.gzEnd(); },this._gsOn?6000:180);   /* ⌃ and the wheel say no end; a trackpad does, and fingers resting on it hold the grid where it is */
+    Z.acc+=dz; if(Z.busy) return; this.gzStep(Z,inn); }
+  gzAt(Z,inn){ const r=inn.getBoundingClientRect(); inn.style.transformOrigin=(Z.x-r.left)+'px '+(Z.y-r.top)+'px'; }
+  gzStep(Z,inn){ const d=Z.acc>0?1:-1, n=this.gzNext(d), L=n==null?0:Math.abs(Math.log(this.gzW(n)/this.gzW(Math.min(this.state.tsz,this.tszMax())))), Mo=window.LuminaMotion;
+    if(n!=null&&L>0.01&&Math.abs(Z.acc)>L*this.constructor.GZ_GO) return this.gzTo(Z,n,d*L);
+    if(n==null&&d>0&&Z.acc>this.constructor.GZ_OPEN){ const id=Z.id; this._gzHold=Date.now(); this.gzEnd(true); const G=this.layout().cells[this.layout().at[id]]; return this.setState(G?{cur:id}:{},()=>this.openCurLarge()); }
+    const home=n==null&&d<0; Z.home=home?Math.min(1,-Z.acc/this.constructor.GZ_HOME):0; if(Mo&&Mo.toward) Mo.toward(this.scrollRef.current,inn,home?Z.home:null,'Import');
+    inn.style.transform='scale('+Math.exp(home?Z.acc*0.45:Z.acc)+')'; }
+  gzTo(Z,n,L){ const el=this.scrollRef.current, inn=this.gzIn(), Mo=window.LuminaMotion, was=new Map(), er=el.getBoundingClientRect(); inn.style.transform='scale('+Math.exp(Z.acc)+')';
+    el.querySelectorAll('[data-tile]').forEach(t=>{ const r=t.getBoundingClientRect(); if(r.bottom>er.top-200&&r.top<er.bottom+200) was.set(t.dataset.tile,r); }); const b=was.get(Z.id), fy=b?Math.max(0,Math.min(1,(Z.y-b.top)/b.height)):0.5; Z.busy=true;
+    const land=()=>{ Z.busy=false; const I=this.gzIn(); if(!I||this._gz!==Z) return; I.style.transform=''; if(Mo) I.querySelectorAll('[data-tile]').forEach(t=>Mo.stop(t)); const t=I.querySelector('[data-tile="'+CSS.escape(Z.id)+'"]');
+      if(t){ const r=t.getBoundingClientRect(); el.scrollTop=Math.max(0,el.scrollTop+r.top+fy*r.height-Z.y); this._lastTop=el.scrollTop; this.syncAx(el.scrollTop); } Z.acc-=L; this.gzAt(Z,I); const s=Math.exp(Z.acc); I.style.transform='scale('+s+')';
+      this.setState({},()=>{ if(!Mo||!Mo.move) return; const M=[]; I.querySelectorAll('[data-tile]').forEach(k=>{ const r=k.getBoundingClientRect(); if(r.bottom<er.top-200||r.top>er.bottom+200||!r.width) return; M.push([k,was.get(k.dataset.tile),r]); });
+        M.forEach(([k,o,r])=>{ if(!o) return Mo.move(k,0,0,{spring:'settle',op:0}); Mo.move(k,(o.left+o.width/2-r.left-r.width/2)/s,(o.top+o.height/2-r.top-r.height/2)/s,{spring:'settle',s:[o.width/r.width,o.height/r.height]}); }); }); };
+    this._anchorId=Z.id; this.size(n-Math.min(this.state.tsz,this.tszMax()),true,()=>{ this.visNow(); this.setState({},land); }); }
+  gzEnd(now){ const Z=this._gz, inn=this.gzIn(), Mo=window.LuminaMotion; this._gz=null; if(!Z) return; clearTimeout(Z.tm); if(Mo&&Mo.toward) Mo.toward(null,null,null); if(!inn) return; const t=inn.style.transform; inn.style.transform=''; inn.style.opacity='';
+    if(!now&&Z.home>=1) return this.setView('import'); if(!now&&t&&t!=='scale(1)'&&Mo&&!Mo.reduced()&&inn.animate) inn.animate([{transform:t},{transform:'none'}],{duration:Mo.ms({spring:'settle'}),easing:Mo.easing({spring:'settle'})}); this.visNow(); }
   // a pinch over a stack: the stretch follows the fingers (a pinch's whole scale ≈ the fan's length), a rest of 160 ms releases it
   stPinch(delta){ const s=this.state; if(s.large||s.view!=='cull'||!this.stMotion()) return false; let P=this._stP; const nw=performance.now();
     if(!P){ const pt=this._ptr, n=pt&&document.elementFromPoint(pt[0],pt[1]), t=n&&n.closest&&n.closest('[data-tile]'); if(!t) return false; const L=this.layout(), c=L.cells[L.at[t.dataset.tile]]; if(!c||!c.gid) return false;

@@ -93,8 +93,14 @@
     id = raf(step); return H; }
   function tracker() { const S = []; return { add(x, t) { t = t == null ? Date.now() : t; S.push([x, t]); while (S.length > 2 && t - S[0][1] > 100) S.shift(); },
     v(now) { if (S.length < 2) return 0; const a = S[0], b = S[S.length - 1]; if (now != null && now - b[1] > 60) return 0; const dt = (b[1] - a[1]) / 1000; return dt > 0 ? (b[0] - a[0]) / dt : 0; } }; }
+  // A pinch in past the smallest, in both Sorts: the grid shrinks and dims, and where it leads is named over it. q 0 … 1 (1: let go now and
+  // you are there); null takes it away. The name is there only while the fingers are.
+  let tw = null;
+  function toward(host, inner, q, word) { const d = root.document; if (q == null || !(q > 0.02)) { if (tw) { const n = tw.n; if (tw.inner) tw.inner.style.opacity = ''; tw = null; if (n.animate && !reduced()) { const a = n.animate([{ opacity: +n.style.opacity }, { opacity: 0 }], { duration: 120 }); a.onfinish = a.oncancel = () => n.remove(); n.style.opacity = '0'; } else n.remove(); } return; }
+    if (!tw) { const n = d.createElement('div'); n.setAttribute('data-lumina', 'toward'); n.setAttribute('role', 'status'); n.textContent = word; n.style.cssText = "position:fixed;z-index:60;pointer-events:none;transform:translate(-50%,-50%);font-family:'Iowan Old Style','Palatino',Georgia,serif;font-size:44px;letter-spacing:-0.01em;opacity:0"; d.body.appendChild(n); tw = { n }; }
+    const r = host.getBoundingClientRect(), on = q >= 1; tw.inner = inner; tw.n.style.left = r.left + r.width / 2 + 'px'; tw.n.style.top = r.top + r.height / 2 + 'px'; tw.n.style.opacity = String(Math.min(1, 0.15 + q * 0.85)); tw.n.style.color = on ? '#FFD27A' : '#EFECE6'; tw.n.dataset.on = on ? '1' : '0'; inner.style.opacity = String(1 - 0.8 * Math.min(1, q)); }
   // the springs as CSS variables, for the page's own transitions: transition: transform var(--m-settle)
   function vars() { const d = root.document && root.document.documentElement; if (!d) return; for (const k in SPRINGS) { d.style.setProperty('--m-' + k, reduced() ? '1ms linear' : SPRINGS[k].ms + 'ms ' + easing({ spring: k })); d.style.setProperty('--m-' + k + '-e', reduced() ? 'linear' : easing({ spring: k })); } }
   vars(); if (mq && mq.addEventListener) mq.addEventListener('change', vars);
-  root.LuminaMotion = { SPRINGS, at, ms, easing, css, move, enter, exit, lift, stagger, speed, stop, rubber, settle, glide, tracker, reduced, stats: () => ({ ...st, reduced: reduced() }) };
+  root.LuminaMotion = { SPRINGS, at, ms, easing, css, move, enter, exit, lift, stagger, speed, stop, rubber, settle, glide, tracker, toward, reduced, stats: () => ({ ...st, reduced: reduced() }) };
 })(typeof window !== 'undefined' ? window : globalThis);

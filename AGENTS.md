@@ -101,6 +101,8 @@ node Tests/web/signals-release.mjs          # Stills (Release): lumina.signals /
 node Tests/web/faces-pick.mjs               # Stills (Debug): the eyes pass's faces go on the shoot's list and the shoot is built again: a burst's pick leaves eyes shut for the best face (the core's ranking), rows and ids stay, an open stack waits until closed, the cursor follows to the new cover
 node Tests/web/group-stable.mjs             # Stills (Debug): groups are stable per shoot: the home fold settles once (every pair it needs measured), late pairs and faces never split or merge a group, 3 reloads give the same group ids
 node Tests/web/stills-reversible.mjs        # Stills: every move has an inverse (= / −, Space / Esc, stack open / fold, ⇧P / ⌘Z) and Esc backs out of Open and Edit
+node Tests/web/import-pinch.mjs              # a pinch on Import: the picture under the fingers grows, filled edge to edge, past the largest it opens in Sort
+node Tests/web/sort-pinch.mjs                # a pinch in Photos' Sort: under the fingers, no jumps, held at rest, past the smallest Import is named and letting go goes there; Video's half: skim-pinch-browser.mjs
 node Tests/web/one-import.mjs                # one Import for photos and video: photos open, clips go to Video, both = two doors with nothing read, the other side waits; Video's ⌘1 / ⌘O come here
 node Tests/web/import-page.mjs                # the Import page (lumina-import.js, window.lumina.shelf → ImportShelf): squares and their lines, two parts by count, pick, keys, undo, a card out and in, AirDrops flying out of the phone with undo, the cable, a picture opening itself in Sort with no blank frame; nothing read early (set-up shared in import-lib.mjs)
 node Tests/web/import-edges.mjs               # the same page going wrong: slow cards, unreadable photos, a card pulled, AirDropped names that match a folder's, double clicks, leaving half way
@@ -209,8 +211,10 @@ their own Open. In the Lumina app (`luminaSwitch.shelf`, 2026-12-12) Import is
 `lumina-import.js`, the only Import for photos and video alike (owner, 2026-12-14): one equal square per source along the top, the phone first,
 then the last added, then Add folder with its dotted edge, kept in `import/shelf.json` (`ImportShelf`: names, counts and a few pictures made in memory);
 past what fits they scroll sideways between the phone and Add. Below, Photos and Video are two parts that share the window by count: days, times, kinds of
-file and cameras over a collage filled edge to edge. A line runs from a square to the sides its files are on: only the phone's shows at rest, the others under
-the pointer. A picture opens itself: Sort comes up on that photo with the picture held until it is drawn (`luminaSkimAt` for a clip in Video's Viewer); a
+file and cameras over a collage filled edge to edge. Two lines join them, one for Photos and
+one for Video, however many squares there are: every square drops into them, and pointing at one lights its own way (the phone's stays lit). A pinch sizes the pictures
+under the fingers, and past the largest opens the one they are on. In both Sorts a pinch moves the grid with the fingers (`gzPinch`, Video's `cvPinch`); past the smallest, Import is
+named over the dimmed grid and letting go there goes to it. A picture opens itself: Sort comes up on that photo with the picture held until it is drawn (`luminaSkimAt` for a clip in Video's Viewer); a
 title opens every folder on that side; a click on a square picks it, ⏎ or a double click opens it and asks which side when it has both. A square says where its folder is
 (SD card, drive, phone, this Mac, server: `ImportFacts.storage`) and the days it was shot on (`ImportFacts.survey`: at most 160 heads, closing in where the
 day changes). In Lumina Dev the phone's square is also its cable (Tether iPhone): a new shot is copied into the open shoot, or with none open into

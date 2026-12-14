@@ -106,14 +106,17 @@ await home(); await L(() => __l().setState({ tsz: 4 })); await wait(700);
 // a grid step is a number of columns (sizes that lay out as many per row are passed over): where k steps from tsz 4 land
 const stepsFrom = async (t, d, k) => { await L(t => __l().setState({ tsz: t }), t); await wait(300); for (let i = 0; i < k; i++) { await L(d => __l().size(d), d); await wait(300); } const r = (await st()).tsz; await L(t => __l().setState({ tsz: t }), t); await wait(500); return r; };
 const in2 = await stepsFrom(4, 1, 2), in1 = await stepsFrom(4, 1, 1);
-await gest('gesturestart', 1); await gest('gesturechange', Math.exp(0.12)); await wait(60); await gest('gesturechange', Math.exp(0.24)); await gest('gestureend', Math.exp(0.24)); await wait(400);
+await gest('gesturestart', 1); // the photos grow as far as the fingers spread (sort-pinch.mjs), so two sizes take the two sizes' ratio, not a fixed nudge each
+const two = await L(([a, b]) => { const l = __l(); return Math.log(l.gzW(b) / l.gzW(a)); }, [4, in2]), half = Math.round(two / 2 * 100);
+await gest('gesturechange', Math.exp(half / 100)); await wait(60); await gest('gesturechange', Math.exp(half / 50)); await wait(60); await gest('gestureend', Math.exp(half / 50)); await wait(400);
 const zPinch = (await st()).tsz;
 ok(zPinch === in2 && in2 > in1 && in1 > 4, 'pinch (WebKit gesture events): two steps in', [zPinch, in1, in2]);
 await L(() => __l().setState({ tsz: 4 })); await wait(700);
-await wheel({ ctrlKey: true, deltaY: -12 }); await wait(60); await wheel({ ctrlKey: true, deltaY: -12 }); await wait(400);
+const spin = async d => { for (let i = 0; i < 8; i++) { await wheel({ ctrlKey: true, deltaY: d * half / 4 }); await wait(16); } await wait(500); };
+await spin(-1);
 const zWheel = (await st()).tsz;
 ok(zWheel === zPinch, 'the app: ⌃-wheel zooms the grid the same as the pinch (was ignored in the app)', [zPinch, zWheel]);
-await wheel({ ctrlKey: true, deltaY: 12 }); await wait(60); await wheel({ ctrlKey: true, deltaY: 12 }); await wait(400);
+await spin(1);
 { const per = () => L(() => __l().layout().per), back = await per(); await L(() => __l().setState({ tsz: 4 })); await wait(400); const p4 = await per();
   ok(back === p4, '⌃-wheel the other way zooms back out (to the same columns)', [back, p4]); }
 // pinching out below the home size widens the time breaks with it (rows only merge); Reset zoom takes both back
