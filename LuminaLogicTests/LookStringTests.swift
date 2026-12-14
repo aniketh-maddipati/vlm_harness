@@ -195,7 +195,7 @@ final class LookStringTests: XCTestCase {
         XCTAssertEqual(try Look.parse(s.split(separator: " ").reversed().joined(separator: " ")), l, "any order")
         XCTAssertEqual(Look.keys, ["ev", "wb", "wbref", "con", "hl", "sh", "wh", "bl", "vib", "sat", "clr", "dhz", "shp", "vig", "vigs", "tc", "crv", "crvr", "crvg", "crvb", "mixh", "mixs", "mixl",
                                    "grade.sh.h", "grade.sh.s", "grade.sh.l", "grade.mid.h", "grade.mid.s", "grade.mid.l", "grade.hi.h", "grade.hi.s", "grade.hi.l", "grade.all.h", "grade.all.s", "grade.all.l",
-                                   "grade.blend", "grade.bal", "grade.rel", "grade.lift", "grade.skin", "prof", "nr", "bw", "dust", "crop", "rot", "mask"])
+                                   "grade.blend", "grade.bal", "grade.rel", "grade.lift", "grade.skin", "prof", "nr", "bw", "dust", "fix", "crop", "rot", "mask"])
         let old = "ev:+0.70 wb:5200/+3 con:+12 hl:-40 sh:+25 wh:0 bl:-8 vib:+10 sat:0 clr:+15 shp:30 vig:-20 nr:40 bw:1 crop:0.1000,0.2000,0.5000,0.6000/-1.50"
         XCTAssertEqual(try Look.parse(old).format(), old)
     }
@@ -260,6 +260,10 @@ final class LookStringTests: XCTestCase {
         XCTAssertTrue(try Look.parse("nr:-40").format().contains("nr:-40")); XCTAssertEqual(try Look.parse(try Look.parse("nr:-40").format()).nr, -40)
         let dust = try Look.parse("nr:20 dust:1 bw:1")
         XCTAssertTrue(dust.dust); XCTAssertTrue(dust.format().contains("nr:20 bw:1 dust:1")); XCTAssertEqual(try Look.parse(dust.format()), dust)
+        // Objects removed (Edit's Retouch): the patches' ids, in order, once each; anything that could name another file is refused.
+        let fix = try Look.parse("dust:1 fix:0123456789abcdef,89abcdef,89abcdef ev:+0.50")
+        XCTAssertEqual(fix.fixes, ["0123456789abcdef", "89abcdef"]); XCTAssertTrue(fix.format().contains("dust:1 fix:0123456789abcdef,89abcdef")); XCTAssertEqual(try Look.parse(fix.format()), fix)
+        for bad in ["fix:", "fix:abc", "fix:../../etc", "fix:0123456789ABCDEF", "fix:89abcdef,"] { XCTAssertThrowsError(try Look.parse(bad), bad) }
         XCTAssertTrue(dust.isNeutral == (try Look.parse("bw:1")).isNeutral, "a develop parameter, like nr")
         XCTAssertThrowsError(try Look.parse("cDarkk:+1"), "still strict about names it does not know")
     }

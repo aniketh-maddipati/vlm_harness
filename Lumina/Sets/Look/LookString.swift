@@ -139,6 +139,12 @@ nonisolated struct Look: Equatable, Sendable {
     /// Sensor dust lifted out (`dust:1`): the spots `LookDust.Registry` holds for the photo, divided
     /// out in the RAW stage's linear light. A develop parameter like `nr`. Optional key.
     var dust: Bool = false
+    /// Objects removed from the photo (`fix:<id>[,<id>…]`), in order: each a patch this Mac keeps (`LookPatch`), laid into
+    /// the develop before any slider.
+    var fixes: [String] = []
+    static let maxFixes = 64
+    /// A removal's id: 8 to 32 of 0-9 and a-f, also its file's name.
+    static func isFix(_ s: String) -> Bool { (8...32).contains(s.utf8.count) && s.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) } }
 
     struct WhiteBalance: Equatable, Sendable {
         var kelvin: Double
@@ -305,7 +311,7 @@ nonisolated struct Look: Equatable, Sendable {
     /// The crop tool's aspect preset: what the crop box was drawn with, not something to render.
     static let pageOnly: Set<String> = ["cropRatio"]
     /// Canonical key order; also the order `format` writes.
-    static let keys = ["ev", "wb", "wbref", "con", "hl", "sh", "wh", "bl", "vib", "sat", "clr", "dhz", "shp", "vig", "vigs", "tc", "crv", "crvr", "crvg", "crvb", "mixh", "mixs", "mixl"] + Grade.keys + ["prof", "nr", "bw", "dust", "crop", "rot", "mask"]
+    static let keys = ["ev", "wb", "wbref", "con", "hl", "sh", "wh", "bl", "vib", "sat", "clr", "dhz", "shp", "vig", "vigs", "tc", "crv", "crvr", "crvg", "crvb", "mixh", "mixs", "mixl"] + Grade.keys + ["prof", "nr", "bw", "dust", "fix", "crop", "rot", "mask"]
     /// The plain numeric sliders, key → field.
     static let sliders: [String: WritableKeyPath<Look, Double>] = [
         "ev": \.ev, "con": \.contrast, "hl": \.highlights, "sh": \.shadows, "wh": \.whites, "bl": \.blacks,
@@ -436,6 +442,10 @@ nonisolated struct Look: Equatable, Sendable {
                 look.bw = raw == "1" || raw == "true"
             case "dust":
                 look.dust = raw == "1" || raw == "true"
+            case "fix":
+                let ids = raw.split(separator: ",", omittingEmptySubsequences: false).map(String.init)
+                guard ids.count <= maxFixes, ids.allSatisfy(isFix) else { throw ParseError(description: "fix wants removal ids, got '\(raw)'") }
+                look.fixes = ids.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
             case "prof":
                 guard raw == "camera" || raw == "adobe" else { throw ParseError(description: "prof wants camera or adobe, got '\(raw)'") }
                 look.camera = raw == "camera"
@@ -573,6 +583,7 @@ nonisolated struct Look: Equatable, Sendable {
         if let nr { out.append("nr:\(Int(nr.rounded()))") }
         if bw { out.append("bw:1") }
         if dust { out.append("dust:1") }
+        if !fixes.isEmpty { out.append("fix:" + fixes.joined(separator: ",")) }
         if let c = crop {
             let f = { (v: Double) in String(format: "%.4f", v) }
             out.append("crop:\(f(c.x)),\(f(c.y)),\(f(c.w)),\(f(c.h))" + (c.rotate == 0 ? "" : "/\(String(format: "%.2f", c.rotate))"))

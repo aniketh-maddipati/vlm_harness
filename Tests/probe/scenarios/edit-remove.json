@@ -1,0 +1,324 @@
+{
+ "deadline": 600,
+ "mode": "app",
+ "page": "Lumina Sets v12.dc.html",
+ "size": [
+  1440,
+  900
+ ],
+ "app": {
+  "debug": true
+ },
+ "ask": true,
+ "stopOnFailure": true,
+ "checklist": "Edit's Remove an object end to end (Debug): the real page, the Mac's outline of a click, the real helper (Tools/removal/removal_server.py on 127.0.0.1:1237, run by hand or by dev.sh) and the patch under the sliders on the canvas and in the export. LUMINA_REMOVE_DIR: a folder with copies of LUM00055.ARW and LUM00163.ARW (card-clean-200). probe.sh remove-dev. About 4 minutes, the model in use.",
+ "budgets": {
+  "probePeakMB": 4000
+ },
+ "steps": [
+  {
+   "do": "openFolder",
+   "path": "${LUMINA_REMOVE_DIR}",
+   "via": "js",
+   "timeoutMs": 60000
+  },
+  {
+   "do": "js",
+   "src": "window.__edit=()=>{const el=document.querySelector('[data-lumina=\"canvas\"]');if(!el)return null;const k=Object.keys(el).find(x=>x.startsWith('__reactFiber$'));for(let f=el[k];f;f=f.return){const sn=f.stateNode;if(sn&&sn.logic&&typeof sn.logic.nbInfo==='function')return sn.logic;}return null;}; window.__look=()=>{const E=__edit(),p=E&&E.p();return p?E.lookStr(E.look(p)):null;}; return luminaStep('edit')"
+  },
+  {
+   "do": "waitFor",
+   "js": "return __probe.logic().state.view==='edit'&&!!__edit()",
+   "timeoutMs": 10000,
+   "what": "the page shows Edit"
+  },
+  {
+   "do": "waitFor",
+   "js": "return lumina.edit.stats().then(s=>s.path==='image'||(s.bases&&s.bases.resident>0&&s.renders>0))",
+   "timeoutMs": 90000,
+   "what": "the canvas drew the photo"
+  },
+  {
+   "do": "waitFor",
+   "js": "return lumina.removal.ready().then(h=>{window.__h=h;return !!(h&&h.ready)})",
+   "timeoutMs": 20000,
+   "what": "the helper answers on 127.0.0.1:1237"
+  },
+  {
+   "do": "js",
+   "src": "return JSON.stringify(window.__h)"
+  },
+  {
+   "do": "js",
+   "src": "const E=__edit(), p=E.order().find(q=>q.file.includes('LUM00163')); E.goId(p.id); E.closeIntro(); E.setState({sec:'retouch'}); return p.id"
+  },
+  {
+   "do": "wait",
+   "ms": 500
+  },
+  {
+   "do": "waitFor",
+   "js": "const i=__edit().nbInfo(); return lumina.edit.state().path==='image'||(!i.pending&&!document.querySelector('[data-lumina=\"rendering\"]'))",
+   "timeoutMs": 60000,
+   "what": "the RAW is on the canvas"
+  },
+  {
+   "do": "wait",
+   "ms": 1200
+  },
+  {
+   "do": "editParity",
+   "name": "person-before",
+   "maxMedianDE": 0.5
+  },
+  {
+   "do": "click",
+   "sel": "[data-lumina=\"remove-go\"]",
+   "settleMs": 400
+  },
+  {
+   "do": "expect",
+   "js": "return !!__edit().state.rm",
+   "what": "Retouch waits for a click (person)"
+  },
+  {
+   "do": "drag",
+   "js": "const b=document.querySelector('[data-lumina-img]').getBoundingClientRect(); const x=b.left+b.width*0.0615, y=b.top+b.height*0.86; return [x,y,x,y]",
+   "steps": 1
+  },
+  {
+   "do": "waitFor",
+   "js": "const r=__edit().state.rm; return !!(r&&r.out&&!r.wait)",
+   "timeoutMs": 60000,
+   "what": "the Mac outlines what was clicked"
+  },
+  {
+   "do": "wait",
+   "ms": 700
+  },
+  {
+   "do": "js",
+   "src": "const r=__edit().state.rm; return JSON.stringify({loops:r.out.length,points:r.out.map(l=>l.length),drawnByTheMac:r.nat})"
+  },
+  {
+   "do": "snap",
+   "name": "person-2-outlined"
+  },
+  {
+   "do": "click",
+   "sel": "[data-lumina=\"remove-name\"]",
+   "settleMs": 100
+  },
+  {
+   "do": "type",
+   "text": "person"
+  },
+  {
+   "do": "key",
+   "settleMs": 400,
+   "k": "Enter"
+  },
+  {
+   "do": "expect",
+   "js": "return luminaRmJobs.length===1&&luminaRmJobs[0].name==='person'",
+   "what": "it started, named"
+  },
+  {
+   "do": "wait",
+   "ms": 9000
+  },
+  {
+   "do": "snap",
+   "name": "person-3-working"
+  },
+  {
+   "do": "waitFor",
+   "js": "return luminaRmJobs.length===0",
+   "timeoutMs": 300000,
+   "what": "it finished"
+  },
+  {
+   "do": "wait",
+   "ms": 2500
+  },
+  {
+   "do": "js",
+   "src": "return JSON.stringify({look:__look(),footer:__edit().state.footer,err:__edit().state.rmErr})"
+  },
+  {
+   "do": "expect",
+   "js": "return /^[0-9a-f]{16}$/.test(((__look()||'').match(/fix:(\\S+)/)||[])[1]||'')",
+   "what": "the look has the removal"
+  },
+  {
+   "do": "snap",
+   "name": "person-4-after"
+  },
+  {
+   "do": "editParity",
+   "name": "person",
+   "maxMedianDE": 0.5
+  },
+  {
+   "do": "js",
+   "src": "luminaEdit.undo(); return 1"
+  },
+  {
+   "do": "wait",
+   "ms": 1500
+  },
+  {
+   "do": "expect",
+   "js": "return !(((__look()||'').match(/fix:(\\S+)/)||[])[1]||'')",
+   "what": "one undo puts the person back"
+  },
+  {
+   "do": "snap",
+   "name": "person-5-undone"
+  },
+  {
+   "do": "js",
+   "src": "luminaEdit.redo(); return 1"
+  },
+  {
+   "do": "wait",
+   "ms": 800
+  },
+  {
+   "do": "js",
+   "src": "__edit().setVal('ev',0.6); return 1"
+  },
+  {
+   "do": "wait",
+   "ms": 1500
+  },
+  {
+   "do": "snap",
+   "name": "person-6-brighter"
+  },
+  {
+   "do": "editParity",
+   "name": "person-brighter",
+   "maxMedianDE": 0.5
+  },
+  {
+   "do": "js",
+   "src": "const E=__edit(), p=E.order().find(q=>q.file.includes('LUM00055')); E.goId(p.id); E.closeIntro(); E.setState({sec:'retouch'}); return p.id"
+  },
+  {
+   "do": "wait",
+   "ms": 500
+  },
+  {
+   "do": "waitFor",
+   "js": "const i=__edit().nbInfo(); return lumina.edit.state().path==='image'||(!i.pending&&!document.querySelector('[data-lumina=\"rendering\"]'))",
+   "timeoutMs": 60000,
+   "what": "the RAW is on the canvas"
+  },
+  {
+   "do": "wait",
+   "ms": 1200
+  },
+  {
+   "do": "editParity",
+   "name": "swan-before",
+   "maxMedianDE": 0.5
+  },
+  {
+   "do": "click",
+   "sel": "[data-lumina=\"remove-go\"]",
+   "settleMs": 400
+  },
+  {
+   "do": "expect",
+   "js": "return !!__edit().state.rm",
+   "what": "Retouch waits for a click (swan)"
+  },
+  {
+   "do": "drag",
+   "js": "const b=document.querySelector('[data-lumina-img]').getBoundingClientRect(); const x=b.left+b.width*0.4705, y=b.top+b.height*0.64; return [x,y,x,y]",
+   "steps": 1
+  },
+  {
+   "do": "waitFor",
+   "js": "const r=__edit().state.rm; return !!(r&&r.out&&!r.wait)",
+   "timeoutMs": 60000,
+   "what": "the Mac outlines what was clicked"
+  },
+  {
+   "do": "wait",
+   "ms": 700
+  },
+  {
+   "do": "js",
+   "src": "const r=__edit().state.rm; return JSON.stringify({loops:r.out.length,points:r.out.map(l=>l.length),drawnByTheMac:r.nat})"
+  },
+  {
+   "do": "snap",
+   "name": "swan-2-outlined"
+  },
+  {
+   "do": "click",
+   "sel": "[data-lumina=\"remove-name\"]",
+   "settleMs": 100
+  },
+  {
+   "do": "type",
+   "text": "black swan"
+  },
+  {
+   "do": "key",
+   "settleMs": 400,
+   "k": "Enter"
+  },
+  {
+   "do": "expect",
+   "js": "return luminaRmJobs.length===1&&luminaRmJobs[0].name==='black swan'",
+   "what": "it started, named"
+  },
+  {
+   "do": "wait",
+   "ms": 9000
+  },
+  {
+   "do": "snap",
+   "name": "swan-3-working"
+  },
+  {
+   "do": "waitFor",
+   "js": "return luminaRmJobs.length===0",
+   "timeoutMs": 300000,
+   "what": "it finished"
+  },
+  {
+   "do": "wait",
+   "ms": 2500
+  },
+  {
+   "do": "js",
+   "src": "return JSON.stringify({look:__look(),footer:__edit().state.footer,err:__edit().state.rmErr})"
+  },
+  {
+   "do": "expect",
+   "js": "return /^[0-9a-f]{16}$/.test(((__look()||'').match(/fix:(\\S+)/)||[])[1]||'')",
+   "what": "the look has the removal"
+  },
+  {
+   "do": "snap",
+   "name": "swan-4-after"
+  },
+  {
+   "do": "editParity",
+   "name": "swan",
+   "maxMedianDE": 0.5
+  },
+  {
+   "do": "dump",
+   "name": "canvas",
+   "js": "return lumina.edit.stats()"
+  },
+  {
+   "do": "invariants"
+  }
+ ]
+}

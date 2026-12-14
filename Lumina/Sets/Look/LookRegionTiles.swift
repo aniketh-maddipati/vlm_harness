@@ -18,6 +18,7 @@ nonisolated final class LookRegionTiles: @unchecked Sendable {
         let decoder: Int
         let nr: Int?
         let dust: Int
+        let fixes: [String]
         /// The develop's scale, per mille of the full size (1000: 100 %, the loupe's).
         var scale: Int = 1000
         let col: Int
@@ -128,27 +129,27 @@ nonisolated final class LookRegionTiles: @unchecked Sendable {
     /// region comes back turned (the crop is not applied here, as before).
     /// `scale` < 1 develops the RAW smaller (`scaleFactor`) and tiles that: the zoomed canvas at
     /// rest below 100 % (`LookRawPolicy.detailScale`); `margin` 0 leaves out the tiles around it.
-    func region(rel: String, url: URL, decoder: Int, nr: Double?, dust: Bool = false, roi: LookCanvasSchedule.ROI, rot: Int = 0, scale: Double = 1, margin: Int = 1, seq: Int,
+    func region(rel: String, url: URL, decoder: Int, nr: Double?, dust: Bool = false, fixes: [String] = [], roi: LookCanvasSchedule.ROI, rot: Int = 0, scale: Double = 1, margin: Int = 1, seq: Int,
                 first: @escaping (Double) -> Void, done: @escaping (Result<Region, Error>) -> Void) {
         lock.withLock { latest = max(latest, seq) }
         queue.addOperation { [self] in
-            let r = Result { try self.render(rel: rel, url: url, decoder: decoder, nr: nr, dust: dust, roi: roi, rot: rot, scale: scale, margin: margin, seq: seq, first: first) }
+            let r = Result { try self.render(rel: rel, url: url, decoder: decoder, nr: nr, dust: dust, fixes: fixes, roi: roi, rot: rot, scale: scale, margin: margin, seq: seq, first: first) }
             DispatchQueue.main.async { done(r) }
         }
     }
 
     private func stale(_ seq: Int) -> Bool { lock.withLock { latest > seq } }
 
-    private func render(rel: String, url: URL, decoder: Int, nr: Double?, dust: Bool, roi: LookCanvasSchedule.ROI, rot: Int, scale: Double, margin: Int, seq: Int, first: @escaping (Double) -> Void) throws -> Region {
+    private func render(rel: String, url: URL, decoder: Int, nr: Double?, dust: Bool, fixes: [String], roi: LookCanvasSchedule.ROI, rot: Int, scale: Double, margin: Int, seq: Int, first: @escaping (Double) -> Void) throws -> Region {
         if stale(seq) { throw Cancelled() }
         let t0 = Date()
         let dustKey = dust ? LookDust.Registry.shared.generation : 0
         let permille = scale >= 0.999 ? 1000 : max(1, Int((scale * 1000).rounded()))
-        let dkey = "\(rel)|\(decoder)|\(nr.map { Int($0.rounded()) } ?? -1)|\(dustKey)|\(permille)"
+        let dkey = "\(rel)|\(decoder)|\(nr.map { Int($0.rounded()) } ?? -1)|\(dustKey)|\(permille)|\(fixes.joined(separator: ","))"
         let dev: LookPipeline.Developed
         if let d = lock.withLock({ developed[dkey] }) { dev = d } else {
             let long = permille == 1000 ? nil : LookPipeline.nativeSize(url: url).map { Int((max($0.width, $0.height) * Double(permille) / 1000).rounded()) }
-            dev = try LookPipeline.develop(url: url, longEdge: long, rules: pipeline.rules, decoderVersion: decoder, nr: nr, dust: dust)
+            dev = LookPatch.apply(fixes, to: try LookPipeline.develop(url: url, longEdge: long, rules: pipeline.rules, decoderVersion: decoder, nr: nr, dust: dust), url: url, rules: pipeline.rules)
             lock.withLock { developed = [dkey: dev] }          // one full-size graph at a time
         }
         let size = dev.extent.size
@@ -160,7 +161,7 @@ nonisolated final class LookRegionTiles: @unchecked Sendable {
         let nrKey = nr.map { Int($0.rounded()) }
         for (col, row) in wanted {
             if stale(seq) { throw Cancelled() }
-            let key = Key(rel: rel, decoder: decoder, nr: nrKey, dust: dustKey, scale: permille, col: col, row: row)
+            let key = Key(rel: rel, decoder: decoder, nr: nrKey, dust: dustKey, fixes: fixes, scale: permille, col: col, row: row)
             if let t = lock.withLock({ cache.get(key) }) { tiles.append(t); hits += 1 }
             else {
                 let tt = Date()
