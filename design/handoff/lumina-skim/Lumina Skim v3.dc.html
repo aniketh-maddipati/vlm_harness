@@ -7630,6 +7630,7 @@ class Component extends DCLogic {
     const next = () => { if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(tick); else requestAnimationFrame(() => tick(0, null)); };
     const tick = (now, meta) => {
       if (!this.playing || v !== this.vidEl || this.state.cur !== id) return;
+      if (v.seeking) return next();   // a frame from before a jump still on its way: its time would become vidWant, and the seek would go back to it
       this.vidNow = meta && meta.mediaTime != null ? meta.mediaTime : v.currentTime; this.olPaint(); this.fgPaint(); this.sbHead(); this.sdApply();
       const ms = performance.now(); if (ms - (this.playUi || 0) > 120) { this.playUi = ms; this.vidWant = this.vidNow; this.setState({fx:Component.fxAt(this.vidNow, c.dur), hv:null}); }
       if (v.ended || v.paused) return this.vidPause(); next();

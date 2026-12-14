@@ -175,6 +175,15 @@ await p.mouse.up(); v = await settled(); ok(v.paused && near(v.t, 0.76 * 12, 0.1
 await p.mouse.move(sb2.x + sb2.w * 0.5, sb2.y - 200); P = await peek(); ok(!P.show, 'off the bar: no frame above it');
 await p.keyboard.press('Space'); await wait(300); await p.mouse.click(sb2.x + sb2.w * 0.25, sb2.y); await wait(400); v = await vid();
 ok(!v.paused && v.t > 3 && v.t < 4, 'playing, a click on the bar goes on playing from there: ' + r2(v.t));
+// every click lands: a frame from before the jump that arrives after it must not take the clip back (I111: about one click in
+// five did). Here the last frame always arrives once more, late, while the clip is still seeking
+await p.evaluate(() => { const P = HTMLVideoElement.prototype, R = P.requestVideoFrameCallback; let last = null;
+  P.requestVideoFrameCallback = function (cb) { return R.call(this, (n, m) => { last = {cb, t:m.mediaTime}; cb(n, m); }); };
+  const late = e => { if (last && e.target.seeking) last.cb(performance.now(), {mediaTime:last.t}); };
+  document.addEventListener('seeking', late, true); window.__lateOff = () => { P.requestVideoFrameCallback = R; document.removeEventListener('seeking', late, true); }; });
+const back = []; for (let k = 0; k < 16; k++) { const f = k % 2 ? 0.25 : 0.6; await p.mouse.click(sb2.x + sb2.w * f, sb2.y); await wait(230 + k * 9); const t = (await vid()).t; if (!(t > f * 12 - 0.05 && t < f * 12 + 0.9)) back.push(r2(f * 12) + ' → ' + r2(t)); }
+await p.evaluate(() => window.__lateOff());
+ok(!back.length, 'sixteen clicks on the bar while playing, each goes on from there' + (back.length ? ': not ' + back.join(', ') : ''));
 await p.mouse.move(sb2.x + sb2.w * 0.5, sb2.y); await p.mouse.down(); await p.mouse.move(sb2.x + sb2.w * 0.7, sb2.y, {steps:4}); await wait(150); const vd = await vid();
 await p.mouse.up(); await wait(400); v = await vid(); ok(vd.paused && !v.paused && v.t > 8.4 && v.t < 9.4, 'playing, a drag holds the picture and plays on from where it lets go: ' + r2(v.t));
 await p.keyboard.press('Space'); await wait(150);
