@@ -152,7 +152,7 @@ if [[ $INNER == 0 ]]; then
       (( wrc >= 100 )) && exit $(( wrc - 100 ))       # landed (or refused) in another landing's batch
       [[ $wrc == 0 ]] || refuse "another landing kept the $s slot past ${LUMINA_LAND_WAIT:-3600} s" 75
     done
-    # The slot's limit (land_lanes.py slot-limit): 20 min for one landing, 10 more per other waiter a batch may take
+    # The slot's limit (land_lanes.py slot-limit): 30 min for one landing, 10 more per other waiter a batch may take
     # (halves gate again), scaled by the 1-min load past 8 (the clock covers the suite lock's wait too), 45 min at most.
     nq=$(find "$LOOP/landq" -maxdepth 1 -name '[0-9]*.json' 2>/dev/null | wc -l | tr -d ' ')
     load1="$(sysctl -n vm.loadavg 2>/dev/null | awk '{print $2}')"
@@ -281,6 +281,7 @@ reused="$(sed -n 's/^gate: //p' "$LOG/gate_fresh.log" | head -1)"
 fix=(--fixtures) slane=""
 [[ $LANES == video ]] && { fix=(); slane=video; }
 sname="$(python3 "$LANES_PY" run-name $LANES 2>/dev/null)"; [[ $sname == web-suites-land-* ]] || sname=web-suites-land-both
+echo "$sha" >"$LOG/sha"     # a gate stopped half way (its limit, a kill) still proved what it ran: gate_fresh.py picks it up
 LUMINA_SUITES_LANE="$slane" LUMINA_WEB_SUITES_SKIP="speed ask-speed $had" LUMINA_WEB_SUITES_NAME=$sname bash Scripts/web_suites.sh ${fix[@]+"${fix[@]}"} --narrow --base "$base" -j "$jobs" >"$LOG/web_suites.log" 2>&1
 wrc=$?
 grep -q "guard exit 75" "$LOG/web_suites.log" && wrc=75
@@ -301,7 +302,7 @@ print(p, f, ",".join(fails) or "-", ",".join(ng) or "-", ",".join(new) or "-")
 PY
 )
 [[ $wrc == 75 ]] && refuse "web_suites.sh was refused (tests are off, or the slot stayed busy): $(tail -1 "$LOG/web_suites.log")" 75
-python3 Scripts/gate_fresh.py record "$sha" "$LOG/web_suites.log" 2>/dev/null   # kept even when refused: the next try runs the rest
+python3 Scripts/gate_fresh.py record "$sha" "$LOG/web_suites.log" 2>/dev/null && rm -f "$LOG/sha"   # kept even when refused: the next try runs the rest
 [[ $wrc == 124 ]] && refuse "web_suites.sh reached its limit ($LOG/web_suites.log)"
 grep -q "no suite touched" "$LOG/web_suites.log" && { npass=0; nfail=0; }
 (( npass + nfail == 0 )) && ! grep -q "no suite touched" "$LOG/web_suites.log" && refuse "web_suites.sh ran no suites (exit $wrc): $(tail -1 "$LOG/web_suites.log")"
