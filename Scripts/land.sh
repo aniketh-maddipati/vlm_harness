@@ -10,6 +10,7 @@
 #      (a "Lumina-Revert-Branch: BRANCH" commit on hot/dev) is re-applied on top, so the fix lands with it
 #   3. the fast gate, each through Scripts/test_guard.py: page_bytes.py · trust_check.py · web_suites.sh --fixtures --narrow
 #      (the suites the change selects + every design fixture, as web-suites-land-<lane>, never behind an --all run)
+#      (minus what gate_fresh.py says already passed with nothing it reads changed since, or is red on hot/dev anyway);
 #      suites gate on NEW reds only: a suite red on hot/dev's last verified tip (loop/baseline.json, kept by verify.py)
 #      does not refuse; ask-speed is known red: printed, never gating (KNOWN_RED)
 #   4. all green: git -C <hot> merge --ff-only, push hot/dev:refs/heads/hot/dev, a row in loop/landings.jsonl and
@@ -267,8 +268,11 @@ gates+=("trust ok")
 
 # 3. the suites this change selects + every design fixture (the fast gate; verify.py runs every suite after landing)
 [[ -f Scripts/web_suites.sh ]] || refuse "Scripts/web_suites.sh is missing on this branch (merge hot/dev once it has landed there)"
-free="$(memory_pressure -Q 2>/dev/null | sed -n 's/.*free percentage: \([0-9]*\)%.*/\1/p')"
-jobs=4; [[ -n $free && $free -lt 20 ]] && jobs=2
+# What passed already at an earlier commit and nothing it reads changed since is not run again, nor a suite already red on
+# hot/dev (it can refuse nothing); gate_fresh.py says which, and how many browsers the Mac has room for (2, 4 or 6).
+jobs="$(python3 Scripts/gate_fresh.py jobs 2>/dev/null)"; [[ $jobs =~ ^[246]$ ]] || jobs=4
+had="$(python3 Scripts/gate_fresh.py skip 2>"$LOG/gate_fresh.log")" || had=""
+reused="$(sed -n 's/^gate: //p' "$LOG/gate_fresh.log" | head -1)"
 # load: web_suites.sh itself drops to -j2 at a 1-min load of 20 or more (LUMINA_SUITES_LOAD_J2)
 # Per lane: a Video landing runs the suites its files select (no Stills design fixtures) under the video suite lock and
 # its own run name, so it never waits for a Stills gate's suites.
@@ -277,7 +281,7 @@ jobs=4; [[ -n $free && $free -lt 20 ]] && jobs=2
 fix=(--fixtures) slane=""
 [[ $LANES == video ]] && { fix=(); slane=video; }
 sname="$(python3 "$LANES_PY" run-name $LANES 2>/dev/null)"; [[ $sname == web-suites-land-* ]] || sname=web-suites-land-both
-LUMINA_SUITES_LANE="$slane" LUMINA_WEB_SUITES_SKIP="speed ask-speed" LUMINA_WEB_SUITES_NAME=$sname bash Scripts/web_suites.sh ${fix[@]+"${fix[@]}"} --narrow --base "$base" -j "$jobs" >"$LOG/web_suites.log" 2>&1
+LUMINA_SUITES_LANE="$slane" LUMINA_WEB_SUITES_SKIP="speed ask-speed $had" LUMINA_WEB_SUITES_NAME=$sname bash Scripts/web_suites.sh ${fix[@]+"${fix[@]}"} --narrow --base "$base" -j "$jobs" >"$LOG/web_suites.log" 2>&1
 wrc=$?
 grep -q "guard exit 75" "$LOG/web_suites.log" && wrc=75
 read -r npass nfail failed nongating newred < <(python3 - "$LOG/web_suites.log" "$KNOWN_RED" "$LOOP/baseline.json" <<'PY'
@@ -297,6 +301,7 @@ print(p, f, ",".join(fails) or "-", ",".join(ng) or "-", ",".join(new) or "-")
 PY
 )
 [[ $wrc == 75 ]] && refuse "web_suites.sh was refused (tests are off, or the slot stayed busy): $(tail -1 "$LOG/web_suites.log")" 75
+python3 Scripts/gate_fresh.py record "$sha" "$LOG/web_suites.log" 2>/dev/null   # kept even when refused: the next try runs the rest
 [[ $wrc == 124 ]] && refuse "web_suites.sh reached its limit ($LOG/web_suites.log)"
 grep -q "no suite touched" "$LOG/web_suites.log" && { npass=0; nfail=0; }
 (( npass + nfail == 0 )) && ! grep -q "no suite touched" "$LOG/web_suites.log" && refuse "web_suites.sh ran no suites (exit $wrc): $(tail -1 "$LOG/web_suites.log")"
@@ -304,6 +309,7 @@ basesha="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("
 flaky=""
 if [[ $newred != - ]]; then   # once more, alone: a suite red only under load is a flake, reported, not refused
   LUMINA_SUITES_LANE="$slane" LUMINA_WEB_SUITES_NAME=$sname bash Scripts/web_suites.sh --only "$newred" -j 2 >"$LOG/web_suites-again.log" 2>&1
+  python3 Scripts/gate_fresh.py record "$sha" "$LOG/web_suites.log" "$LOG/web_suites-again.log" 2>/dev/null
   still=""
   for n in ${newred//,/ }; do
     if grep -Eq "^PASS +$n " "$LOG/web_suites-again.log"; then flaky+="${flaky:+, }$n"; else still+="${still:+,}$n"; fi
@@ -314,7 +320,7 @@ fi
 note=""; [[ $nfail -gt 0 ]]  && note=" ($nfail red on hot/dev too, baseline ${basesha:-none})"
 [[ $nongating != - ]] && note="$note · not gating: ${nongating//,/, } (known red)"
 [[ -n $flaky ]] && note="$note · flaky, green alone: $flaky"
-gates+=("suites $npass/$nfail$note")
+gates+=("suites $npass/$nfail$note${reused:+ · $reused}")
 flags=""; (( ${#changed[@]} )) && flags="$(python3 Scripts/ci_changes.py "${changed[@]}" 2>/dev/null)"
 swift=0; grep -q '^swift=true' <<<"$flags" && swift=1
 (( swift )) && gates+=("XCTest after landing (verify.py)")

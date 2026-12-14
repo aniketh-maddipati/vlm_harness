@@ -113,12 +113,12 @@ def gate(members, logdir, tag, lanes=land_lanes.BOTH):
         video = frozenset(lanes) == {land_lanes.VIDEO}
         sname = land_lanes.run_name(lanes)   # per lane, never a pre-lanes land.sh's bare web-suites-land
 
-        def run(name, cmd, limit):
+        def run(name, cmd, limit, had=""):
             p = os.path.join(logdir, f"batch-{tag}-{name}.log")
             with open(p, "w") as f:
                 try:
                     rc = subprocess.run(cmd, cwd=tmp, stdout=f, stderr=subprocess.STDOUT, timeout=limit,
-                                        env=dict(os.environ, LUMINA_WEB_SUITES_NAME=sname, LUMINA_WEB_SUITES_SKIP="speed ask-speed",
+                                        env=dict(os.environ, LUMINA_WEB_SUITES_NAME=sname, LUMINA_WEB_SUITES_SKIP=("speed ask-speed " + had).strip(),
                                                  LUMINA_SUITES_WAIT="900", LUMINA_SUITES_LANE="video" if video else "")).returncode
                 except subprocess.TimeoutExpired:
                     rc = 124
@@ -127,17 +127,24 @@ def gate(members, logdir, tag, lanes=land_lanes.BOTH):
             rc, p = run(name, cmd, 300)
             if rc:
                 return False, f"{name} failed ({p})", steps, out, tip, base
-        free = subprocess.run(["memory_pressure", "-Q"], capture_output=True, text=True).stdout
-        m = re.search(r"free percentage: (\d+)%", free)
-        jobs = "2" if (m and int(m[1]) < 20) else "4"   # load: web_suites.sh's own -j2 at ≥ 20
+        # as land.sh's gate: what passed already and nothing it reads changed since, or is red on hot/dev anyway, stays out
+        def fresh(*a):
+            try:
+                g = subprocess.run(["python3", "Scripts/gate_fresh.py", *a], cwd=tmp, capture_output=True, text=True, timeout=300)
+                return g.stdout.strip() if g.returncode == 0 else ""
+            except subprocess.TimeoutExpired:
+                return ""
+        jobs = fresh("jobs") or "4"
+        had = fresh("skip")
         narrow = ["--narrow"] if "--narrow)" in open(os.path.join(tmp, "Scripts/web_suites.sh")).read() else []   # as land.sh's gate
-        rc, p = run("web-suites", ["bash", "Scripts/web_suites.sh", *([] if video else ["--fixtures"]), *narrow, "--base", base, "-j", jobs], 2700)
+        rc, p = run("web-suites", ["bash", "Scripts/web_suites.sh", *([] if video else ["--fixtures"]), *narrow, "--base", base, "-j", jobs], 2700, had)
         text = open(p, errors="replace").read()
         if refused_75(rc, text):
             if tests_off():
                 return False, "web_suites.sh refused: tests are off", steps, out, tip, base
             raise Busy(last_line(text, rc))
         res = {m[2]: m[1] for m in re.finditer(r"(?m)^(PASS|FAIL)\s+([A-Za-z0-9][\w.-]*)(?=\s|$)", text) if m[2] != "web_suites:"}
+        fresh("record", tip, p)
         was = set((json.load(open(os.path.join(LOOP, "baseline.json"))) if os.path.exists(os.path.join(LOOP, "baseline.json")) else {}).get("failed", []))
         new = sorted(n for n, v in res.items() if v == "FAIL" and n not in was and n not in KNOWN_RED)
         if not res and "no suite touched" not in text:
@@ -145,6 +152,7 @@ def gate(members, logdir, tag, lanes=land_lanes.BOTH):
         if new:                          # once more, alone: a suite red only under the batch's load is a flake
             rc2, p2 = run("again", ["bash", "Scripts/web_suites.sh", "--only", ",".join(new), "-j", "1"], 1800)
             text2 = open(p2, errors="replace").read()
+            fresh("record", tip, p, p2)
             if refused_75(rc2, text2) and not tests_off():
                 raise Busy(last_line(text2, rc2))
             again = {m[2]: m[1] for m in re.finditer(r"(?m)^(PASS|FAIL)\s+(\S+)", text2)}
