@@ -60,7 +60,7 @@ test('grouping: a clip whose time can’t be read stays with the clip before it'
 
 test('motion: tiles glide to their new places on the one spring; a pinch let go does not bounce', () => {
   assert.match(src, /\n  static MOTION = false;/);
-  assert.match(src, /if \(!pinch && Component\.TV_MOTION\) this\.tvLand\(flip, true\)/);
+  assert.match(src, /if \(Component\.TV_MOTION\) this\.tvLand\(flip, true\)/, 'under a pinch too: the other clips slide when the rows change size (skim-pinch-browser.mjs)');
   assert.match(src, /if \(Component\.MOTION && !now && Math\.abs\(s - 1\) > 0\.004\)/);
 });
 
