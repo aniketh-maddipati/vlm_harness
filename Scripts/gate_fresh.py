@@ -12,7 +12,7 @@ KEEP commits per suite, so branches taking turns don't wipe each other's) and fr
 A suite red on hot/dev's last verified tip (loop/baseline.json) is left out too: it can refuse nothing, and verify.py runs it
 after the landing. On any doubt (a commit git lost, a map that can't say, uncommitted files) a suite runs, and the design
 fixtures always do: seconds of node, and the map doesn't name everything they read. Tests: Tests/loop/gate_fresh_test.py."""
-import json, os, re, subprocess, sys, time
+import glob, json, os, re, subprocess, sys, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import verify  # noqa: E402
@@ -71,12 +71,28 @@ def kinds(listing):
     return {l.split()[0]: l.split()[1] for l in listing.splitlines() if len(l.split()) == 2}
 
 
+def harvest(store, land, t):
+    """The store with the passes of gates that were stopped before they could record (loop/land/<run>/sha still there and
+    its web_suites.log quiet for a minute: a running gate is left alone)."""
+    for p in sorted(glob.glob(os.path.join(land, "*", "sha"))):
+        log = os.path.join(os.path.dirname(p), "web_suites.log")
+        try:
+            at = os.path.getmtime(log)
+            if not 60 < t - at <= verify.FRESH_MAX:
+                continue
+            store = after(store, verify.parse_results(open(log, errors="replace").read())[0], open(p).read().strip(), at)
+        except OSError:
+            continue
+    return store
+
+
 def cmd_skip():
     here = os.getcwd()
+    store = harvest(verify.read(STORE) or {}, os.path.join(verify.LOOP, "land"), time.time())
     kind = kinds(subprocess.run(["bash", "Scripts/web_suites.sh", "--list"], cwd=here, capture_output=True, text=True).stdout)
     red = [n for n in ((verify.read(os.path.join(verify.LOOP, "baseline.json")) or {}).get("failed") or [])]
     dirty = subprocess.run(["git", "status", "--porcelain"], cwd=here, capture_output=True, text=True).stdout.strip()
-    had = {} if dirty else reusable(passes(verify.read(STORE) or {}, verify.read(verify.FRESH) or {}),
+    had = {} if dirty else reusable(passes(store, verify.read(verify.FRESH) or {}),
                                     lambda s: verify.reach(s, "HEAD", cwd=here), time.time())
     had = {n: s for n, s in had.items() if n not in red and kind.get(n) in ("page", "unit")}
     print(" ".join(sorted(set(red) | set(had))))

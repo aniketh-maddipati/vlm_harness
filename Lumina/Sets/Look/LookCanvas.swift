@@ -370,6 +370,8 @@ final class LookCanvasController: NSObject {
     private let maskQueue = DispatchQueue(label: "lumina.look.masks", qos: .userInitiated)
     /// `lumina.edit.showMask(id)`: the mask whose outline the canvas draws over the photo, nil for none.
     private var shownMask: String?
+    /// An outline that is not one of the photo's masks: the object picked for removal (`showOutline`).
+    private var shownOutline: (rel: String, key: Int, loops: [[LookMasks.Point]])?
     /// How it is drawn (Edit's Masks, prompt 14): `outline` a hairline and a faint tint (a layer
     /// hovered); `lift` the layer picked up, a soft glow on its edge and the rest of the photo dimmed
     /// to 70 % (the only shadow in the UI); `overlay` the mask itself while O is held, filled red.
@@ -462,7 +464,7 @@ final class LookCanvasController: NSObject {
         let key = LookBases.Key(rel: rel, decoder: decoder, look: parsed, canvas: size)
         let same = current?.rel == rel
         if !same { schedule.reset(); region = nil; supersedeRegion(); stats.region = false; asShotTold = nil; developTries = 0; developRetrying = false; cannotDevelop = nil; drawFails = 0; baseSeen = false; draftSource = nil
-                   photoMasks = nil; preparing = []; shownMask = nil; maskOverlay = nil; settled = nil; detail = nil; restAt = nil; detailTimer?.invalidate() }
+                   photoMasks = nil; preparing = []; shownMask = nil; shownOutline = nil; maskOverlay = nil; settled = nil; detail = nil; restAt = nil; detailTimer?.invalidate() }
         current = (rel, url, key, parsed, bases.entry(key), preview, decoder, regionDecoder, same ? current?.standIn : nil)
         stats.rel = rel
         bases.pin(key)
@@ -542,7 +544,7 @@ final class LookCanvasController: NSObject {
     func leave() {
         asShotTold = nil
         current = nil
-        photoMasks = nil; preparing = []; shownMask = nil; maskOverlay = nil
+        photoMasks = nil; preparing = []; shownMask = nil; shownOutline = nil; maskOverlay = nil
         standIns.pin(nil); standIns.forget()
         developRetrying = false; cannotDevelop = nil; baseSeen = false
         schedule.reset()
@@ -638,6 +640,10 @@ final class LookCanvasController: NSObject {
         guard var c = current else { return 0 }
         let parsed = (try? Look.parse(text)) ?? c.look
         let base = LookBases.Key(rel: c.rel, decoder: c.decoder, look: parsed, canvas: canvasPixels())
+        if parsed.fixes != c.look.fixes {
+            // An object went or came back: the zoomed region drawn over the base still has it the other way.
+            region = nil; stats.region = false; detail = nil; supersedeRegion()
+        }
         if base != c.key {
             c.key = base; c.entry = bases.entry(base); c.look = parsed; current = c
             bases.pin(base)
@@ -856,7 +862,7 @@ final class LookCanvasController: NSObject {
         refiningTimer = Timer.scheduledTimer(withTimeInterval: LookRawPolicy.refiningAfterMs / 1000, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { guard let self, self.regionSeq == seq else { return }; self.stats.refining = true; self.setFacts() }
         }
-        tiles.region(rel: rel, url: url, decoder: version, nr: current?.look.nr, dust: current?.look.dust ?? false, roi: roi, rot: current?.look.rot ?? 0, scale: scale, margin: margin, seq: seq, first: { [weak self] ms in
+        tiles.region(rel: rel, url: url, decoder: version, nr: current?.look.nr, dust: current?.look.dust ?? false, fixes: current?.look.fixes ?? [], roi: roi, rot: current?.look.rot ?? 0, scale: scale, margin: margin, seq: seq, first: { [weak self] ms in
             guard let self, self.regionSeq == seq else { return }
             if ms <= LookRawPolicy.refiningAfterMs { self.refiningTimer?.invalidate() }
         }, done: { [weak self] r in
@@ -959,6 +965,25 @@ final class LookCanvasController: NSObject {
         return path == .native && view != nil
     }
 
+    /// An outline the page picked itself (Retouch's removal), drawn over the photo as a mask's is; nil hides it.
+    func showOutline(_ loops: [[LookMasks.Point]]?) -> Bool {
+        maskOverlay = nil
+        if let loops, let rel = current?.rel {
+            var h = Hasher()
+            for l in loops { h.combine(l.count); for p in l { h.combine(p.x); h.combine(p.y) } }
+            shownOutline = (rel, h.finalize(), loops)
+        } else { shownOutline = nil }
+        kickRest(); kick()
+        return path == .native && view != nil
+    }
+
+    /// The outline to draw now, and what its picture is cached under.
+    private var outlineNow: (key: String, loops: [[LookMasks.Point]], style: MaskStyle)? {
+        if let o = shownOutline, o.rel == current?.rel { return ("pick\(o.key)", o.loops, .overlay) }
+        guard let id = shownMask, let pm = photoMasks, pm.rel == current?.rel, let found = pm.masks?.found.first(where: { $0.id == id }) else { return nil }
+        return ("\(pm.masks?.key ?? "")|\(id)", found.outline, maskStyle)
+    }
+
     /// The photo's masks, asked for once per photo when its look has `mask:` tokens or one is shown.
     private func ensureMasks() {
         guard let c = current, let find = findMasks, !c.look.locals.isEmpty || shownMask != nil else { return }
@@ -1014,23 +1039,23 @@ final class LookCanvasController: NSObject {
     /// one CSS pixel wide; inside, the same colour at a faint alpha, filled even-odd so a hole
     /// stays clear. Kept until the placement, the size or the mask changes.
     private func withMaskOutline(_ image: CIImage, toDrawable t: CGAffineTransform, size: CGSize) -> CIImage {
-        guard let id = shownMask, let pm = photoMasks, pm.rel == current?.rel, let found = pm.masks?.found.first(where: { $0.id == id }) else { return image }
+        guard let now = outlineNow else { return image }
         let w = Int(size.width.rounded()), h = Int(size.height.rounded())
         guard w > 1, h > 1, [t.a, t.b, t.c, t.d, t.tx, t.ty].allSatisfy(\.isFinite) else { return image }
-        let key = "\(pm.masks?.key ?? "")|\(id)|\(maskStyle.rawValue)|\(w)x\(h)|\(t.a),\(t.b),\(t.c),\(t.d),\(t.tx),\(t.ty)|\(stats.dpr)"
+        let key = "\(now.key)|\(now.style.rawValue)|\(w)x\(h)|\(t.a),\(t.b),\(t.c),\(t.d),\(t.tx),\(t.ty)|\(stats.dpr)"
         if let o = maskOverlay, o.key == key { return o.image.composited(over: image) }
         guard let space = CGColorSpace(name: CGColorSpace.sRGB),
               let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return image }
         // The bitmap's origin is the bottom left, matching the drawable (y up), as the crop guides'.
         let outline = CGMutablePath()
-        for loop in found.outline where loop.count >= 3 {
+        for loop in now.loops where loop.count >= 3 {
             outline.addLines(between: loop.map { CGPoint(x: $0.x, y: $0.y).applying(t) })
             outline.closeSubpath()
         }
         guard !outline.isEmpty else { return image }
         let px = max(1, CGFloat(stats.dpr))
         ctx.setLineJoin(.round)
-        switch maskStyle {
+        switch now.style {
         case .outline:
             ctx.addPath(outline)
             ctx.setFillColor(red: 239.0 / 255, green: 236.0 / 255, blue: 230.0 / 255, alpha: 0.14)
@@ -1554,7 +1579,7 @@ final class LookCanvasController: NSObject {
             shown = d.composited(over: shown)
             stats.detailFrames += 1
         }
-        let outlined = shownMask == nil ? shown : withMaskOutline(shown, toDrawable: composed.photo, size: CGSize(width: dw, height: dh))
+        let outlined = shownMask == nil && shownOutline == nil ? shown : withMaskOutline(shown, toDrawable: composed.photo, size: CGSize(width: dw, height: dh))
         let placed = cropDraft.guides.isEmpty ? outlined : withGuides(outlined, size: CGSize(width: dw, height: dh))
         let image = composed.image, region = composed.region
         guard let cb = queue.makeCommandBuffer() else { schedule.failed(r); rendering = false; drawAgain(); return }

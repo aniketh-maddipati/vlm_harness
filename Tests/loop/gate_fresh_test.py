@@ -47,6 +47,17 @@ class Rules(unittest.TestCase):
         self.assertEqual(G.passes({"x": [{"sha": A, "at": 5}]}, {"x": {"sha": B, "at": 9}, "y": {"sha": C, "at": 1}}),
                          {"x": [(B, 9.0), (A, 5.0)], "y": [(C, 1.0)]})
 
+    def test_a_gate_that_was_stopped_still_proved_what_it_ran(self):
+        land = os.path.join(TMP, "land")
+        for name, age in (("stopped", 300), ("running", 5)):
+            d = os.path.join(land, name); os.makedirs(d)
+            open(os.path.join(d, "sha"), "w").write((A if name == "stopped" else B) + "\n")
+            p = os.path.join(d, "web_suites.log")
+            open(p, "w").write("PASS  grid-zoom   9s  ok 3\nFAIL  inputs 3s ok 1 FAIL 1\n")
+            os.utime(p, (NOW - age, NOW - age))
+        st = G.harvest({}, land, NOW)
+        self.assertEqual({n: [x["sha"] for x in l] for n, l in st.items()}, {"grid-zoom": [A]})
+
     def test_jobs(self):
         self.assertEqual([G.jobs(3, 60), G.jobs(3, 25), G.jobs(9, 60), G.jobs(3, 10), G.jobs(3, None)], [6, 4, 4, 2, 6])
 

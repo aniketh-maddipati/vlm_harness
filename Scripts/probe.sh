@@ -33,6 +33,7 @@
 #   bash Scripts/probe.sh ask                    ask latency on the shipped ask path: 32 phrases cold and warm on LUMINA_ASK_DIR
 #   bash Scripts/probe.sh ask-dev                the same on the Debug ask path (planner, 4B check, askModel through LM Studio on 127.0.0.1:1234; the probe built with DEBUG)
 #                                                (default mehendi-copy), visible / settled ms and stages, tables beside the JSON; reports only
+#   bash Scripts/probe.sh remove-dev             Edit's Remove an object with the real helper (Debug ops; LUMINA_LONG=1, LUMINA_REMOVE_DIR; about 4 min)
 #   bash Scripts/probe.sh edit                   the Edit canvas (addendum §8): 2 s drags on exposure and shadows, look-event-to-
 #                                                presented-frame latency (p95 ≤ LUMINA_EDIT_P95, default 16 ms), dropped frames,
 #                                                rest render, bases resident, canvas vs export ΔE; native first, then with
@@ -90,7 +91,7 @@ S=Tests/probe/scenarios
 PROBE="Tools/LuminaProbe/.build/release/lumina-probe"
 # ask-dev: the probe built with DEBUG too, so it has the Debug ask ops (planner, the 4B check, askModel, the wake) on LM Studio's loopback
 PBUILD=()
-[[ $suite == ask-dev ]] && { PROBE="Tools/LuminaProbe/.build/debug-ops/release/lumina-probe"; PBUILD=(--scratch-path Tools/LuminaProbe/.build/debug-ops -Xswiftc -DDEBUG); }
+[[ $suite == ask-dev || $suite == remove-dev ]] && { PROBE="Tools/LuminaProbe/.build/debug-ops/release/lumina-probe"; PBUILD=(--scratch-path Tools/LuminaProbe/.build/debug-ops -Xswiftc -DDEBUG); }
 OUT="${LUMINA_PROBE_OUT:-$HOME/LuminaEvidence/probe/$(date +%Y%m%d-%H%M%S)$([[ $sandbox == 1 ]] && echo -sandbox)}"
 mkdir -p "$OUT"
 
@@ -103,6 +104,7 @@ case "$suite" in
   smoke|edge|ingest|edit-cold|raw9|zoom|slowdisk) limit=240 ;;
   ask)                                          limit=240 ;;
   ask-dev)                                      limit=360 ;;
+  remove-dev)                                   limit=660; long=1 ;;
   screens|app|card|scroll|edit|readspeed)       limit=420 ;;
   reference)                                    limit=600 ;;
   fuzz|fault|consistency)                       limit=1200; long=1 ;;
@@ -115,7 +117,7 @@ case "$suite" in
                l=$(scenario_limit "$n"); limit=$((limit + l)); [[ $l -gt 300 ]] && long=1
              done ;;
   sync)      echo "use: bash Scripts/sets_sync_design.sh <handoff.zip>"; exit 2 ;;
-  *)         sed -n '2,69p' "$0"; exit 2 ;;
+  *)         sed -n '2,70p' "$0"; exit 2 ;;
 esac
 [[ $sandbox == 1 ]] && limit=$((limit * 2))       # one process per scenario, then the log is read
 limit="${LUMINA_PROBE_LIMIT:-$limit}"
@@ -438,6 +440,7 @@ case "$suite" in
              LUMINA_CANVAS=image run_out "$OUT/image-path" "$S/edit-canvas.json" ;;
   ask)       askdir; run "$S/ask-latency.json"
              for f in "$OUT"/ask-latency/ask-cold.json "$OUT"/ask-latency/ask-warm.json; do [[ -f $f ]] && python3 Tools/askrun/ask_run.py --render "$f"; done ;;
+  remove-dev) : "${LUMINA_REMOVE_DIR:?a folder with copies of LUM00055.ARW and LUM00163.ARW}"; run "$S/edit-remove.json" ;;
   ask-dev)   askdir; run "$S/ask-latency-dev.json"
              for f in "$OUT"/ask-latency-dev/ask-cold.json "$OUT"/ask-latency-dev/ask-warm.json; do [[ -f $f ]] && python3 Tools/askrun/ask_run.py --render "$f"; done ;;
   edit-cold) editdir; LUMINA_KERNEL_SALT="${LUMINA_KERNEL_SALT:-p$(date +%s)}" run "$S/edit-cold.json" ;;
@@ -452,7 +455,7 @@ case "$suite" in
              LUMINA_SLOW_DIR_MS="${LUMINA_SLOW_DIR_MS:-12000}" run "$S/open-slow-disk.json" ;;
   all)       reference; run "$S/selftest.json" "$S"/fuzz-sample-*.json "$S/fuzz-app-card.json" "$S"/edge-*.json $(paths "${APP[@]}") $(paths "${FAULT[@]}")
              LUMINA_PROBE_MODE=app run "$S"/edge-*.json ;;
-  *)         sed -n '2,69p' "$0"; exit 2 ;;
+  *)         sed -n '2,70p' "$0"; exit 2 ;;
 esac
 sandbox_table
 echo "evidence: $OUT"

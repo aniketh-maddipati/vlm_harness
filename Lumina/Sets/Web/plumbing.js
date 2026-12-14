@@ -1098,6 +1098,19 @@ ${GLOSS}`;
       if (!items.length) return Promise.resolve(null);
       return native('dust', { items }).then(r => (r && typeof r === 'object' ? r : null), () => null);
     },
+    // Better removal (Debug builds only: the op exists only there, and so does this), through Tools/removal's helper on this
+    // Mac. ready(): the helper's state ({ job, how, tries, step, steps, finishing, pick }), null when it isn't running.
+    // pick(photo path, [{x, y, in}]): the outline of what is under the clicks (a mask as lumina.masks gives one), or null.
+    // show(outline | null): the Mac draws it on the canvas; false when the page has to. run({rel, look, outline, name, id}):
+    // takes it out, about a minute: { id, how, left, tries, ms } (the id goes in the look's `fix:`), { stopped } or { error }.
+    removal: {
+      ready: () => native('removal', { do: 'ready' }).then(r => (r && typeof r === 'object' ? r : null), () => null),
+      pick: (rel, points) => { const P = previewAt.get(String(rel)); return !P ? Promise.resolve(null) : native('removal', { do: 'pick', preview: P, points }).then(r => (r && typeof r === 'object' ? r : null), () => null); },
+      show: outline => native('removal', { do: 'show', outline: outline || null }).then(r => r === true, () => false),
+      run: o => { const hit = current && current.data ? photoAt(current, o.rel)[1] : null;
+        return native('removal', { do: 'run', rel: String(o.rel), model: (hit && hit.model) || null, look: String(o.look || ''), outline: o.outline, name: String(o.name || ''), job: String(o.id) }).then(r => (r && typeof r === 'object' ? r : { error: 'this photo can’t be read here' }), () => ({ error: 'the app gave no answer' })); },
+      stop: id => native('removal', { do: 'stop', job: String(id) }).then(() => true, () => false),
+    },
     // Exports a crash or kill cut short, found at launch (SetsExportJournal.recover): the page says so
     // once on Open (CHANGES-v0.04 D3). [{folder, done, planned, cleaned}], newest first.
     cutShort: Array.isArray(cfg.cutShort) ? cfg.cutShort : [],
@@ -1156,6 +1169,7 @@ ${GLOSS}`;
   if (cfg.loopback === false) { delete window.lumina.askModel; delete window.lumina.locate; delete window.lumina.see; delete window.lumina.askIndex; delete window.lumina.ages; delete window.lumina.people; /* who is who: a Debug op too */ }
   // Nor, without `signals: true`, the signals ops (SetsSignals, SetsFaces' fill; Debug and the probe's builds): no lumina.signals / query / facesFill.
   if (cfg.signals === false) { delete window.lumina.signals; delete window.lumina.query; }
+  if (!cfg.debug) delete window.lumina.removal;   // better removal: Debug builds only
   if (cfg.signals === false || cfg.debug === false) delete window.lumina.facesFill;   // the eyes pass: Debug builds only (SetsBridge has no facesFill in Release)
   // Parity mode (test only): the storage meter is measured the prototype's way (see patch), so the page
   // must not ask the Mac for its working files either; it asks on mount, before patch runs.

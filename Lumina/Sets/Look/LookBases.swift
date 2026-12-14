@@ -26,6 +26,8 @@ nonisolated final class LookBases: @unchecked Sendable {
         let nr: Int?
         /// 0 without `dust:1`, else the dust registry's generation (new spots, a new base).
         let dust: Int
+        /// The objects removed (`Look.fixes`), laid into the base.
+        let fixes: [String]
 
         init(rel: String, decoder: Int?, look: Look, canvas: CGSize) {
             self.rel = rel
@@ -37,9 +39,10 @@ nonisolated final class LookBases: @unchecked Sendable {
             height = max(1, Int(canvas.height.rounded()))
             nr = look.nr.map { Int($0.rounded()) }
             dust = look.dust ? LookDust.Registry.shared.generation : 0
+            fixes = look.fixes
         }
 
-        var description: String { "\(rel)|d\(decoder ?? 0)|\(crop)|r\(rotation)\(rot == 0 ? "" : "|q\(rot)")|\(width)x\(height)|nr\(nr ?? -1)\(dust == 0 ? "" : "|dust\(dust)")" }
+        var description: String { "\(rel)|d\(decoder ?? 0)|\(crop)|r\(rotation)\(rot == 0 ? "" : "|q\(rot)")|\(width)x\(height)|nr\(nr ?? -1)\(dust == 0 ? "" : "|dust\(dust)")\(fixes.isEmpty ? "" : "|fix" + fixes.joined(separator: ","))" }
     }
 
     /// The embedded JPEG's byte range, the stand-in when the RAW can't be developed.
@@ -194,6 +197,7 @@ nonisolated final class LookBases: @unchecked Sendable {
             let c = Self.croppedSize(dev.extent.size, look.crop, rot: look.rot)
             dev = LookPipeline.Developed(image: LookPipeline.scaled(dev.image, longEdge: Int((max(dev.extent.width, dev.extent.height) * min(canvas.width / max(1, c.width), canvas.height / max(1, c.height))).rounded(.up))), asShot: dev.asShot, anchor: dev.anchor, style: dev.style, linear: false)   // the embedded JPEG: already the camera's look
         }
+        dev = LookPatch.apply(look.fixes, to: dev, url: url, rules: pipeline.rules)
         let photoSize = Self.croppedSize(native ?? dev.extent.size, look.crop, rot: look.rot)
         // Crop, straighten and the quarter turn are baked in; the look runs with crop: false on top.
         // `photo` follows the picture through each step: where the upright photo lands in the base.

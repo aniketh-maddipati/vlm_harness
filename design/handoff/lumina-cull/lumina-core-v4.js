@@ -155,6 +155,8 @@ function gradeToken(k,v){ if(k==='grade.rel') return v===true||v===1?'grade.rel:
   if(part==='h'){ const h=((Math.round(n)%360)+360)%360; return h?k+':'+h:''; }
   if(part==='l'||part==='bal'){ const x=lim(+n.toFixed(3),-100,100); return x?k+':'+sg(x):''; }
   const x=lim(part==='s'?Math.round(n):+n.toFixed(1),0,100); return x!==(part==='blend'?50:0)?k+':'+x:''; }
+// objects removed from the photo (Edit's Retouch): the ids of the patches the Mac keeps, in order, as 'id,id'; anything else is left out
+function fixIds(v){ return [...new Set(String(v||'').split(',').filter(x=>/^[0-9a-f]{8,32}$/.test(x)))].slice(0,64); }
 function lookString(L){ if(!L) return ''; const o=[], has=k=>L[k]!=null&&L[k]!=='', sg=v=>v>0?'+'+v:String(v), num=v=>Number.isInteger(v)?sg(v):sg(+v.toFixed(3)), r4=v=>String(+(+v).toFixed(4));
   const keys=Object.keys(L).filter(k=>has(k)&&k!=='tint'&&k!=='cropRatio'&&k!=='masks'), rest=keys.filter(k=>!LOOK_ORDER.includes(k)).sort(); if(!has('wb')&&has('tint')) keys.push('wb');
   [...LOOK_ORDER.filter(k=>keys.includes(k)),...rest].forEach(k=>{ const v=L[k];
@@ -163,6 +165,7 @@ function lookString(L){ if(!L) return ''; const o=[], has=k=>L[k]!=null&&L[k]!==
     else if(k==='shp'||k==='nr') o.push(k+':'+Math.round(v));
     else if(k==='bw'){ if(v) o.push('bw:1'); }
     else if(k==='dust'){ if(v) o.push('dust:1'); }
+    else if(k==='fix'){ const t=fixIds(v).join(','); if(t) o.push('fix:'+t); }
     else if(k==='prof'){ if(v==='adobe') o.push('prof:adobe'); }
     else if(GRADE_KEY.test(k)){ const t=gradeToken(k,v); if(t) o.push(t); }
     else if(k==='crop'&&v&&typeof v==='object'){ o.push('crop:'+[v.x,v.y,v.w,v.h].map(x=>r4(x||0)).join(',')+'/'+r4(v.ang||0)); if(v.ratio!=null) o.push('cropRatio:'+encodeURIComponent(String(v.ratio))); }
@@ -174,6 +177,7 @@ function parseLook(s){ const o={}; if(!s) return o; let ratio=null; String(s).tr
     try{ if(k==='wb'){ const [K,T]=v.split('/'); if(K!=='') o.wb=+K; if(T!=null&&T!=='') o.tint=+T; }
       else if(k==='bw') o.bw=v==='1';
       else if(k==='dust') o.dust=v==='1';
+      else if(k==='fix'){ const t=fixIds(v).join(','); if(t) o.fix=t; }
       else if(k==='prof'){ if(v==='adobe') o.prof='adobe'; }
       else if(k==='grade.rel'){ if(v==='1'||v==='true') o[k]=true; }
       else if(k==='grade.skin'){ if(v==='0'||v==='false') o[k]=false; }

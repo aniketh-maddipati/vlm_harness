@@ -74,14 +74,17 @@ ok(/^This shot · Range · All shots · Inside$/.test((await tabs()).join(' · '
 const m0 = await means();
 await p.click('[data-lkto="in"]'); await p.waitForTimeout(250);
 ok(await p.$eval('[data-lkto="in"]', b => b.getAttribute('aria-checked')) === 'true', 'Inside is chosen');
+// what "as shot" is measured against: the grade canvas itself at a hair of exposure. The <video>'s own pixels are no yardstick: on one
+// clip their corner reads 90.8 in one run and 107.0 in the next, while the canvas reads the same every time (I107)
+await typeEv('0.05'); const mc = await means();
 await typeEv('1.8');
 const hs = await p.evaluate(() => document.querySelector('[data-lumina="look-say"]')?.innerText || '');
 ok(/^Exposure \+1\.80$/.test(hs), 'Exposure +1.80 inside: ' + JSON.stringify(hs));
 ok(await lookOn() === 'on', 'the grade canvas is on the picture: ' + await lookOn());
 const m1 = await means();
 ok(m1.mid > m0.mid + 25, 'the middle of the disc is brighter: ' + m0.mid.toFixed(1) + ' → ' + m1.mid.toFixed(1));
-// the corner is as shot (the canvas shows the frame's own bytes, a shade under the <video>'s decode, so: not brighter)
-ok(m1.corner <= m0.corner + 4 && m1.mid - m1.corner > m0.mid - m0.corner + 30, 'the corner is as shot: ' + m0.corner.toFixed(1) + ' → ' + m1.corner.toFixed(1));
+// the corner does not move as the inside goes up, and only the disc does
+ok(Math.abs(m1.corner - mc.corner) <= 1.5 && m1.mid - m1.corner > mc.mid - mc.corner + 25, 'the corner is as shot: ' + mc.corner.toFixed(1) + ' → ' + m1.corner.toFixed(1));
 const kept = await p.evaluate(() => { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.indexOf('lumina-skim:looks:') === 0) return localStorage.getItem(k); } return ''; });
 ok(/"@in:[^"]+":\{[^}]*"ev":1\.\d+/.test(kept) && /"@shape:[^"]+":\{"kind":"subject","box":\[0\.4,0\.3,0\.2,0\.4\]/.test(kept), 'the inside layer and its shape are kept with the looks: ' + kept.slice(0, 200));
 await p.click('[data-lkto="clip"]'); await p.waitForTimeout(250);

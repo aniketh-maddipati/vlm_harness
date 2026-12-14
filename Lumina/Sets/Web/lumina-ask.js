@@ -829,7 +829,7 @@ const EDIT={
     if(a.t==='reset'){ if(a.key){ if(reg){ const list=(L.masks||[]).map(m=>Object.assign({},m)), m=list.find(m=>m.id===reg); if(m) delete m[a.key]; const keep=list.filter(x=>Object.keys(x).length>1); if(keep.length) L.masks=keep; else delete L.masks; } else delete L[a.key]; return {L}; }
       const r=a.r||reg; if(r){ const keep=(L.masks||[]).filter(m=>m.id!==r); if(keep.length) L.masks=keep; else delete L.masks; return {L}; } return {L:{}}; }
     if(a.t==='auto') return it.auto?{L:Object.assign(L,it.auto)}:{err:'auto'};
-    if(a.t==='paste'){ if(!ctx.clip) return {err:'copy a look first: copy look, then paste on the burst'}; const N=Object.assign({},ctx.clip); if(L.crop) N.crop=L.crop; if(L.rot) N.rot=L.rot; return {L:N}; }
+    if(a.t==='paste'){ if(!ctx.clip) return {err:'copy a look first: copy look, then paste on the burst'}; const N=Object.assign({},ctx.clip); if(L.crop) N.crop=L.crop; if(L.rot) N.rot=L.rot; delete N.fix; if(L.fix) N.fix=L.fix; /* what was taken out of a photo is that photo's */ return {L:N}; }
     if(a.t==='crop'){ if(a.r==='original'){ delete L.crop; return {L}; } const r=EDIT_RAT[a.r], A=it.ar||1.5, c=L.crop||{x:0,y:0,w:1,h:1,ang:0}; if(!r) return {err:'crop takes 1:1, 4:5, 3:2, 16:9 or original'};
       let w=c.w, h=w*A/r; if(h>c.h){ h=c.h; w=h*r/A; } const f=x=>+x.toFixed(4); L.crop=Object.assign({},c,{ratio:a.r,w:f(w),h:f(h),x:f(Math.max(0,Math.min(1-w,c.x+c.w/2-w/2))),y:f(Math.max(0,Math.min(1-h,c.y+c.h/2-h/2)))}); return {L}; }
     if(a.t==='rot'){ const r=((L.rot||0)+a.d*90+360)%360; if(r) L.rot=r; else delete L.rot; return {L}; }
@@ -851,7 +851,7 @@ const EDIT={
         if(a.t==='region'){ if(Array.isArray(ctx.masks)&&L.length===1&&cur&&L[0].id===cur.id&&!ctx.masks.includes(a.r)) return no('no '+EDIT_RN[a.r]+' found in this photo',k); reg=a.r; out.push(EDIT_RN[a.r]); continue; }
         if(a.t==='noun') return no(a.key?EDIT_K[a.key][0]+' how? say up, down, or a number: '+a.w+' up, '+a.w+' to 20':'"'+a.w+'" needs more: '+(a.w==='crop'?'crop 4:5':a.w),k);
         if(a.t==='crop'&&!a.r) return no('crop takes 1:1, 4:5, 3:2, 16:9 or original',k);
-        if(a.t==='copy'){ if(!cur) return no('no photo is open',k); const c=Object.assign({},W.get(key(cur))); delete c.crop; delete c.rot; clip=copied=c; out.push('copy look'); any=true; continue; }
+        if(a.t==='copy'){ if(!cur) return no('no photo is open',k); const c=Object.assign({},W.get(key(cur))); delete c.crop; delete c.rot; delete c.fix; clip=copied=c; out.push('copy look'); any=true; continue; }
         if(a.t==='same'){ if(!done.length) return no('same as what? say a change first: sky darker, then same on the burst',k);
           const o0=out.length; for(const d of done){ const list=L.filter(it=>!d.keys.has(key(it))); if(!list.length) continue; const e=run(d.a,d.r,list); if(e) return no(e,k); list.forEach(it=>d.keys.add(key(it))); } out.length=o0; out.push('same'); continue; }
         const e=run(a,reg,L); if(e) return no(e,k); done.push({a,r:reg,keys:new Set(L.map(key))}); }
