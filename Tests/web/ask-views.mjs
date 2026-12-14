@@ -145,7 +145,7 @@ for (const kind of ['strip', 'grid']) { await L(([ids, kind]) => window.luminaCa
   await L(() => { const l = __lumina.logic(); if (l.state.ask) l.askEnd(); }); await wait(250); await L(() => window.luminaCanvas.do({ op: 'tv', close: true })); await wait(300); }
 await L(ids => window.luminaCanvas.do({ op: 'tv', kind: 'grid', ids }), RVid); await wait(400);
 for (const k of ['Meta+k', 'Slash']) { const m0 = JSON.stringify(await marks()); await key(k, 400);
-  const f = await L(() => { const el = document.activeElement; return { ask: !!__lumina.logic().state.ask, focus: !!el && el.getAttribute('aria-label') === 'ask' || (el && el.tagName === 'INPUT'), tv: !!__lumina.logic().state.tv }; });
+  const f = await L(() => { const el = document.activeElement; return { ask: !!__lumina.logic().state.ask, focus: !!el && el.getAttribute('aria-label') === 'ask' || (el && el.dataset.lumina === 'ask'), tv: !!__lumina.logic().state.tv }; });
   await type('kr'); await wait(200); const m1 = JSON.stringify(await marks());
   ok(f.ask && f.focus && f.tv && m0 === m1, k + ' over the grid opens the line with the caret; letters typed then are the line\'s, not keep / remove', f);
   await L(() => { const l = __lumina.logic(); if (l.state.ask) l.askEnd(); }); await wait(300); }

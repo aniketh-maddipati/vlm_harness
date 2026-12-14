@@ -123,7 +123,7 @@ await L(() => { if (__l().state.ask) __l().askEnd(); }); await wait(200);
 
 // 11. B4 (live pass 65c5fbf3): ⌘K right after an ask puts the caret in the line, and keys typed while the line is open never decide a photo,
 //     even when the field has lost the caret (the web view moved focus): letters and ⏎ are the line's, esc closes it
-{ let r0; const mk = () => L(() => JSON.stringify(__l().state.marks)), st = () => L(() => { const a = __l().state.ask, el = document.activeElement; return { q: a ? a.q : null, done: !!(a && a.done), focus: !!el && el.tagName === 'INPUT' }; });
+{ let r0; const mk = () => L(() => JSON.stringify(__l().state.marks)), st = () => L(() => { const a = __l().state.ask, el = document.activeElement; return { q: a ? a.q : null, done: !!(a && a.done), focus: !!el && el.dataset.lumina === 'ask' }; });
   const m0 = await mk();
   await key('Meta+k', 300); await page.keyboard.type('3 per row', { delay: 10 }); await wait(250); await key('Enter', 900);
   await key('Meta+k', 300); let a = await st(); ok(a.focus && a.q !== null, '⌘K right after an ask: the caret is in the line', a);
