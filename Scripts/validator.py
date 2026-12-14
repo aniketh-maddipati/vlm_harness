@@ -150,12 +150,14 @@ def plists(env):
     return [
         (LABEL, {"Label": LABEL, "ProgramArguments": ["/usr/bin/python3", os.path.join(bin_dir, "validator.py"), "kick"],
                  "WatchPaths": watch, "RunAtLoad": False, "AbandonProcessGroup": True, "ThrottleInterval": 5,
-                 # Standard, not Background: everything the kick starts (the validator's probe, verify) inherits it, and
-                 # Background's timer coalescing held the probe page to one frame per ~200 ms (every validator run since
-                 # d6609701 read 206–211 ms on selftest key / large view; 15–16 ms from a terminal) and slowed verify past its limit
-                 "ProcessType": "Standard", "EnvironmentVariables": env, "StandardOutPath": log_, "StandardErrorPath": log_}),
+                 # Interactive: everything the kick starts (the validator's probe, verify) inherits it, and nothing it starts
+                 # can leave it. Background held the probe page to one frame per ~200 ms (206–211 ms on selftest key / large
+                 # view; 15–16 ms from a terminal); Standard still clamps to utility QoS (proc_pid_rusage, 2026-12-14), where
+                 # the timing suites fail on time: ten red twice at a commit whose own gate had passed them
+                 "ProcessType": "Interactive", "EnvironmentVariables": env, "StandardOutPath": log_, "StandardErrorPath": log_}),
         (HEART_LABEL, {"Label": HEART_LABEL, "ProgramArguments": ["/usr/bin/python3", os.path.join(bin_dir, "validator.py"), "heartbeat"],
-                       "StartInterval": 300, "RunAtLoad": False, "ProcessType": "Background", "EnvironmentVariables": env,
+                       # Interactive too: it starts verify again after an unfinished try (a few ms of work otherwise)
+                       "StartInterval": 300, "RunAtLoad": False, "ProcessType": "Interactive", "EnvironmentVariables": env,
                        "StandardOutPath": log_, "StandardErrorPath": log_}),
         (DEV_LABEL, {"Label": DEV_LABEL, "ProgramArguments": ["/usr/bin/python3", os.path.join(bin_dir, "validator.py"), "devwatch"],
                      "RunAtLoad": True, "KeepAlive": True, "ThrottleInterval": 30, "ProcessType": "Interactive", "EnvironmentVariables": env,
