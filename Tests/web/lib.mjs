@@ -465,6 +465,8 @@ export class Bridge {
         // `ask` is the folder panel, which this stand-in answers with Cancel.
         if (msg.ask) return { aborted: true };
         const root = msg.dir ? msg.dir : this.roots[msg.root]; if (!root) return null;
+        // This stand-in writes for real: a folder a test names is one it made, in the temp folder, never a drive or the home folder of whoever runs it.
+        if (msg.dir && ![os.tmpdir(), fs.realpathSync(os.tmpdir()), '/tmp', '/private/tmp'].some(t => path.resolve(root).startsWith(t + path.sep))) throw new Error('a test may only write in the temp folder, not ' + root);
         let n = 0, bak = 0; const errors = [];
         for (const f of msg.files) {
           const dest = path.resolve(root, f.name);

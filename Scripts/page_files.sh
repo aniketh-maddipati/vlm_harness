@@ -18,4 +18,6 @@ MOTION="lumina-motion.js"
 VIEWS="lumina-views.js"
 # The Import page's tiles and bar (2026-12-12): mounted by the page where the app keeps the list (luminaSwitch.shelf).
 IMPORT="lumina-import.js"
-PAGE_FILES=("$PAGE" "$EDIT_PAGE" support.js "$CORE" lumina-v4-data.js lumina-measure.js "$MOTION" "$CANVAS" "$VIEWS" "$IMPORT" lumina-selftest.js)
+# The one Export for photos and clips (2026-12-14): mounted by the page where the app holds both sides (luminaSwitch.out).
+EXPORT="lumina-export.js"
+PAGE_FILES=("$PAGE" "$EDIT_PAGE" support.js "$CORE" lumina-v4-data.js lumina-measure.js "$MOTION" "$CANVAS" "$VIEWS" "$IMPORT" "$EXPORT" lumina-selftest.js)

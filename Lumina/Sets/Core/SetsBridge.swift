@@ -190,6 +190,12 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     /// Video's Import step (`luminaSwitch.go('import')`): the window goes to the one Import page, Photos' Open, and the
     /// shoot held there stays closed. True: its folder panel opens too (⌘O in Video).
     var onImportPage: ((Bool) -> Void)?
+    /// Video's Export step (`luminaSwitch.go('export')`): the window goes to the one Export page, on Photos' page.
+    var onExportPage: (() -> Void)?
+    /// What Video would save, held for the one Export (`sideOut`): the Final Cut file its page built and checked, the looks
+    /// beside it, small pictures of the clips, and the folder the clips were read from. In memory only, the newest one.
+    private var sideOut: SideOut?
+    private var sideOutSaved: String?
     /// The folders opened on Import hold clips (`sideClips`): where they are, whether Video was chosen, and the folder
     /// whose photos then wait on Photos, unread (nil when there are none, or they joined the open shoot).
     var onSideClips: ((_ clips: [URL], _ video: Bool, _ photos: URL?) -> Void)?
@@ -661,6 +667,67 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
 
     /// `shelf`: Import's list of folders and cards (`ImportShelf`). Lists names and makes a tile's few previews; opening is
     /// the page's own ask, as the folders of one drop (photos) or Video's (`onSideClips`).
+    /// The one Export's hold on Video (`lumina.side`, `luminaSwitch.put`). Video's page puts; Photos' page asks what there is
+    /// (never the file's text), has it saved to a place Lumina was let into, or beside the clips, and hands the saved file
+    /// to Final Cut or shows it in Finder. Saving is SkimExport's: a new file, never over one, read back, never on a card.
+    private func sideOutOp(_ body: [String: Any]) async -> Any {
+        guard SetsPage.switchable else { return NSNull() }
+        switch body["act"] as? String {
+        case "put":
+            guard SetsPage.current == .skim, let out = body["out"] as? [String: Any] else { return false }
+            let next = SideOut(out, clips: lastOpened)
+            if next?.at != sideOut?.at { sideOutSaved = nil }
+            sideOut = next
+            return true
+        case "get":
+            guard SetsPage.current == .pick, let o = sideOut else { return NSNull() }
+            return o.json(card: o.clips.map(SetsFileOps.isCard) ?? false)
+        case "save":
+            guard SetsPage.current == .pick, let o = sideOut, o.ok else { return ["ok": false, "why": "There is no Final Cut file to save."] }
+            let want = body["dir"] as? String ?? ""
+            if !want.isEmpty, !pickGranted(want) { return ["ok": false, "why": "Lumina has no access to that folder. Add it again."] }
+            guard let dir = want.isEmpty ? o.clips : URL(fileURLWithPath: want, isDirectory: true) else { return ["ok": false, "why": "The Mac did not say where the clips are. Choose a folder."] }
+            if SetsFileOps.isCard(dir) { return ["ok": false, "why": Self.skimCardRefusal] }
+            let scoped = dir.startAccessingSecurityScopedResource()
+            let (saved, missed) = await Task.detached(priority: .userInitiated) { () -> (SkimExport.Saved, Int) in
+                let saved = SkimExport.save(o.text, name: o.name, into: dir)
+                return (saved, saved.ok ? o.luts.filter { !SkimExport.save($0.text, name: $0.file, into: dir).ok }.count : 0)
+            }.value
+            if scoped { dir.stopAccessingSecurityScopedResource() }
+            guard saved.ok else { return saved.json }
+            skimSaved.insert(saved.path)
+            sideOutSaved = saved.path
+            onEvent?("side export saved \(saved.path)")
+            if let note = o.note, let kind = note["kind"] as? String, let shoot = note["shoot"] as? String {
+                let bm = try? URL(fileURLWithPath: saved.path).bookmarkData(options: [.withSecurityScope], includingResourceValuesForKeys: nil, relativeTo: nil)
+                skimLedger.record(path: saved.path, kind: kind, shoot: shoot, clips: note["clips"] as? [String: String] ?? [:], opts: note["opts"] as? [String: Bool] ?? [:], bookmark: bm)
+            }
+            var out = saved.json
+            out["fc"] = Self.finalCut() != nil
+            if missed > 0 { out["why"] = "\(missed) of \(o.luts.count) looks were not saved beside it." }
+            // Final Cut reads a clip's look only from its own Custom LUTs folder.
+            if !o.luts.isEmpty {
+                if let root = skimLutsFolder() {
+                    let items = o.luts.map { (rel: $0.rel, text: $0.text) }, open = root.startAccessingSecurityScopedResource()
+                    let bad = await Task.detached(priority: .userInitiated) { items.filter { !SkimExport.installLUT($0.text, rel: $0.rel, into: root).ok }.count }.value
+                    if open { root.stopAccessingSecurityScopedResource() }
+                    if bad > 0 { out["why"] = "\(bad) of \(items.count) looks did not go into Final Cut. See Details." }
+                } else { out["why"] = "Final Cut can’t see the looks yet. Give access in Details." }
+            }
+            return out
+        case "open":
+            guard let path = sideOutSaved, FileManager.default.fileExists(atPath: path) else { return ["ok": false, "why": "The Final Cut file is not where it was saved."] }
+            guard let app = Self.finalCut() else { return ["ok": false, "why": "Final Cut Pro is not on this Mac."] }
+            let ok = (try? await NSWorkspace.shared.open([URL(fileURLWithPath: path)], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())) != nil
+            return ["ok": ok, "why": ok ? "" : "Final Cut Pro did not open it."] as [String: Any]
+        case "reveal":
+            guard let path = sideOutSaved, FileManager.default.fileExists(atPath: path) else { return false }
+            reveal(URL(fileURLWithPath: path))
+            return true
+        default: return NSNull()
+        }
+    }
+
     private func shelfOp(_ body: [String: Any]) async -> Any {
         guard SetsPage.switchable, SetsPage.current == .pick else { return NSNull() }
         let id = body["id"] as? String ?? ""
@@ -824,6 +891,7 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             return (await hook(body["on"] as? Bool), nil)
         case "switchPage":
             if SetsPage.switchable, body["to"] as? String == "import" { onImportPage?(body["ask"] as? Bool == true); return (true, nil) }
+            if SetsPage.switchable, body["to"] as? String == "export" { onExportPage?(); return (true, nil) }
             guard SetsPage.switchable, let side = body["to"] as? String, let page = SetsPage(side: side) else { return (false, nil) }
             onSwitchPage?(page)
             return (true, nil)
@@ -834,6 +902,8 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             let photos = body["photos"] as? Bool == true && body["add"] as? Bool != true ? lastOpened : nil
             hook(clipFolders, body["video"] as? Bool == true, photos)
             return (true, nil)
+        case "sideOut":
+            return (await sideOutOp(body), nil)
         case "shelf":
             return (await shelfOp(body), nil)
         case "haptic":

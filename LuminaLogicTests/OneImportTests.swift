@@ -137,6 +137,59 @@ final class OneImportTests: XCTestCase {
         try await until("just the two") { await self.photos() == 2 }
     }
 
+    /// One Export (2026-12-14): the clips selected in Video stand on Photos' Export, nothing is written until it is asked for, and the
+    /// Final Cut file goes beside the clips or into a folder Lumina was given, nowhere else.
+    func testTheClipsSelectedInVideoAreSavedFromTheOneExport() async throws {
+        let only = dir.appendingPathComponent("Reel"), free = dir.appendingPathComponent("Elsewhere")
+        for d in [only, free] { try FileManager.default.createDirectory(at: d, withIntermediateDirectories: true) }
+        for i in 1...2 { try await Self.clip(only.appendingPathComponent("C000\(i).MP4")) }
+        try await until("Photos is ready") { await self.js("!!(window.__lumina && __lumina.logic() && __lumina.logic().__luminaPlumbed)") as? Bool == true }
+        controller.bridge.open(only)
+        try await until("the clips are open in Video") { await self.clips() == 2 }
+        let key = "(k, m) => ['keydown', 'keyup'].forEach(t => document.body.dispatchEvent(new KeyboardEvent(t, {key: k, metaKey: !!m, bubbles: true, cancelable: true})))"
+        try await until("Sort") { await self.js("!!document.querySelector('[data-gi]')") as? Bool == true }
+        _ = await js("(\(key))('ArrowRight'), true")
+        try await Task.sleep(for: .milliseconds(300))
+        _ = await js("(\(key))('k'), true")
+        try await until("one clip kept") { await self.js("(JSON.parse(luminaSkimKeep.take()).marks ? Object.values(JSON.parse(luminaSkimKeep.take()).marks).filter(m => m === 'keep').length : 0)") as? Int == 1 }
+        _ = await js("(\(key))('4', true), true")
+        try await until("the one Export, with the clip") { await self.js("!!(window.LuminaExport && LuminaExport.on && LuminaExport.state().video && LuminaExport.state().video.n === 1)") as? Bool == true }
+        XCTAssertEqual(SetsPage.current, .pick)
+        let noPhotos = await js("LuminaExport.state().photos === null") as? Bool
+        XCTAssertEqual(noPhotos, true, "no photos were opened for it")
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: only.path).filter { $0.hasSuffix(".fcpxml") }, [], "nothing is written by looking")
+
+        _ = await js("lumina.side.save('\(free.path)').then(r => { window.__refused = r.ok === false && !!r.why; }), true")
+        try await until("a folder it was not given is refused") { await self.js("window.__refused === true") as? Bool == true }
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: free.path), [])
+        try await until("Export is ready") { await self.js("!LuminaExport.state().moving && !LuminaExport.state().go.off") as? Bool == true }
+        try await Task.sleep(for: .seconds(1))
+        _ = await js("document.querySelector('.lx-go').click(), true")
+        try await until("Done") { await self.js("LuminaExport.state().go.n") as? String == "Done" }
+        let files = try FileManager.default.contentsOfDirectory(atPath: only.path).filter { $0.hasSuffix(".fcpxml") }
+        XCTAssertEqual(files.count, 1, "beside the clips, once")
+        let text = try String(contentsOf: only.appendingPathComponent(files[0]), encoding: .utf8)
+        XCTAssertTrue(text.contains(".MP4") && text.contains("<asset "), "a Final Cut file of the clip")
+
+        _ = await js("luminaSwitch.go('video'), true")
+        try await until("Video as it was") { await self.clips() == 2 }
+    }
+
+    /// What the Mac takes from Video's page as a hand-over, and what it does not.
+    func testSideOutTakesOnlyAFinalCutFile() {
+        let good: [String: Any] = ["n": 2, "at": "7", "name": "Reel.fcpxml", "text": "<fcpxml/>", "ok": true, "pics": [["u": "data:image/jpeg;base64,AAAA", "name": "C1", "a": 1.5], ["u": "https://example.com/x.jpg", "name": "C2"]]]
+        let o = SideOut(good, clips: nil)
+        XCTAssertEqual(o?.n, 2)
+        XCTAssertEqual(o?.pics.map(\.u), ["data:image/jpeg;base64,AAAA", ""], "only a picture the page made itself")
+        var up = good; up["name"] = "../../Reel.fcpxml"
+        XCTAssertEqual(SideOut(up, clips: nil)?.name, "Reel.fcpxml", "a name, never a way to another folder")
+        XCTAssertNil(o?.json(card: false)["text"], "the file's text stays on the Mac's side")
+        for (k, v) in [("n", 0), ("text", ""), ("name", "../"), ("name", "Reel.sh")] as [(String, Any)] {
+            var bad = good; bad[k] = v
+            XCTAssertNil(SideOut(bad, clips: nil), "\(k) = \(v)")
+        }
+    }
+
     func testAFolderOfClipsGoesStraightToVideo() async throws {
         let only = dir.appendingPathComponent("Clips")
         try FileManager.default.createDirectory(at: only, withIntermediateDirectories: true)

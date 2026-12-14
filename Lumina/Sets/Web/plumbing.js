@@ -397,8 +397,17 @@
     // `at` {id, name, rel}: the picture clicked. Its shoot opens with that photo (or clip) up large.
     open: (ids, side, to, at) => side === 'video' ? native('shelf', Object.assign({ act: 'open', ids, video: true }, at ? { at: at.rel } : {})) : shelfOpen && shelfOpen(ids, to, at),
   };
+  // The clips selected in Video, for the one Export (lumina-export.js): the Mac holds the Final Cut file Video's page built, and
+  // saves it where Export says. What comes back has the clips' names and small pictures, never the file's text.
+  const side = {
+    get: () => native('sideOut', { act: 'get' }),
+    save: dir => native('sideOut', { act: 'save', dir: String(dir || '') }),
+    open: () => native('sideOut', { act: 'open' }),
+    reveal: () => native('sideOut', { act: 'reveal' }),
+  };
   // Read when asked: the app's switch script may run after this one.
   window.lumina = window.lumina || {};
+  Object.defineProperty(window.lumina, 'side', { configurable: true, get: () => window.luminaSwitch && window.luminaSwitch.out ? side : undefined });
   Object.defineProperty(window.lumina, 'shelf', { configurable: true, get: () => window.luminaSwitch && window.luminaSwitch.shelf ? shelf : undefined });
   window.lumina = Object.assign(window.lumina || {}, {
     app: true, debug: !!cfg.debug, persisted: true,
@@ -1190,6 +1199,7 @@ ${GLOSS}`;
     const gaps = missing(logic);
     if (gaps.length) { native('ready', { missing: gaps }); return; }
     if (switchKept()) { switchBack = 'waiting'; if (typeof logic.landGo === 'function') logic.landGo(true); }
+    if (typeof logic.outLand === 'function') logic.outLand();
 
     // Parity mode (test only): the storage meter (header, Save) counts the Mac's working files in the app
     // and the browser's own storage in the prototype. Measure it the prototype's way so the twins compare.

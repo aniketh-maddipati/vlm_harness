@@ -8140,8 +8140,38 @@ class Component extends DCLogic {
   // there by itself. On arrival it waits for the clips Import is handing over; a message (nothing could be read) stays, with the way back.
   homeShared() { if (this._hs) return; const idle = () => this.shared() && this.state.step === 'import' && !this.hasShoot() && !this.state.impMsg && !this.state.big && this.keepAt !== 'opening' && !this._dead; if (!idle()) return;
     this._hs = setTimeout(() => { this._hs = 0; if (idle()) this.goShared(); }, Math.max(120, (this._bornAt || 0) + 6000 - performance.now())); }
-  goShared = ask => { if (!this.shared()) return false; window.luminaSwitch.go('import', ask === true); return true; };
-  sideGo(id) { if (id === 'video' || !window.luminaSwitch || this.state.sideTo) return; this.setState({sideTo: id}); clearTimeout(this._sideT); this._sideT = setTimeout(() => { try { window.luminaSwitch.go(id); } catch (x) {} setTimeout(() => { if (!this._dead) this.setState({sideTo: null}); }, 1500); }, 180); }
+  goShared = ask => { if (!this.shared()) return false; this.outPut(); window.luminaSwitch.go('import', ask === true); return true; };
+  // One Export for photos and clips (owner 2026-12-11, drawn 2026-12-14): it is on Photos' page (lumina-export.js), as Import is. What
+  // it needs of Video is the Final Cut file, built and checked here, with a small picture of each clip in it: handed to the Mac
+  // whenever the file is made ready (exWarm) and on the way out, and held there. Nothing is written until Export is pressed.
+  // This page's own sheet (the files, marks from Final Cut, the options) is its Details.
+  outLive() { try { return this.shared() && !!window.luminaSwitch.out && typeof window.luminaSwitch.put === 'function'; } catch (x) { return false; } }
+  outMine() { const d = this.d; return !!d && this.hasShoot() && !d.__sample && !d.__mock; }
+  async outPut() {
+    if (!this.outLive() || !this.outMine()) return; const d = this.d, nm = d.shoot.name, ex = this.state.ex;
+    if (ex.rootFor !== nm || ex.eventFor !== nm || !this.exPrefsIn) await new Promise(r => this.setState({ex:this.exFor(ex)}, r)); if (this.d !== d) return;
+    const st = this.state, x = this.buildX(), put = o => { try { window.luminaSwitch.put(o); } catch (e) {} }; if (!x.n) { this.outSaid = ''; put({n:0}); return; }
+    const markN = {keep:0, maybe:0, cut:0}; d.clips.forEach(c => { const m = st.marks[c.id]; if (m) markN[m]++; });
+    const n = Component.exGate(markN, d.clips.length, st.ex, this.exRngN()).n, k = st.exChk; let chk = k && k.text === x.text && k.n === n ? k : null;
+    if (!chk) try { chk = Component.checkX(x.text, n, undefined, x.kws); } catch (e) { chk = {ok:false, problems:['The file could not be checked.']}; }
+    const o = {n:x.n, at:(this.outAt && this.outAt.x === x ? this.outAt : (this.outAt = {x, t:Date.now() + '-' + x.n})).t, name:(st.ex.event || nm || 'Lumina').replace(/[\/:]/g, '-') + '.fcpxml', text:x.text, ok:!!chk.ok, why:chk.ok ? '' : String((chk.problems || [])[0] || ''), event:nm, luts:Object.values(x.luts || {}).map(e => ({file:e.file, rel:e.rel, text:e.text})), note:this.ledNote('fcpxml')};
+    const RG = (this.ranges && this.ranges()) || {}, In = d.clips.filter(c => st.ex.all || st.marks[c.id] === 'keep' || (st.ex.maybes && st.marks[c.id] === 'maybe') || (RG[c.id] || []).some(r => r[2] === 'keep')), m = Math.min(40, In.length), P = Array.from({length:m}, (_, i) => In[Math.floor(i * In.length / m)]);
+    const had = P.map(c => c._outPic && c._outPic.u); put({...o, pics:P.map((c, i) => ({u:had[i] || '', a:c.w && c.h ? c.w / c.h : 16 / 9, name:c.name}))});
+    if (had.every(Boolean)) return; const U = []; for (const c of P) U.push(await this.outPic(c)); if (this.d === d && this.outAt.x === x) put({...o, pics:P.map((c, i) => ({u:U[i], a:c.w && c.h ? c.w / c.h : 16 / 9, name:c.name}))});
+  }
+  // a clip's first picture, 480 wide, as it is on its tile
+  async outPic(c) {
+    const f = c.frames && (c.frames[this.coverIdx(c)] || Object.values(c.frames).find(Boolean)), src = typeof f === 'string' ? f : f && f.url; if (!src) return ''; if (c._outPic && c._outPic.s === src) return c._outPic.u;
+    try { const im = new Image(); im.src = src; await im.decode(); const w = Math.min(480, im.naturalWidth), cv = document.createElement('canvas'); cv.width = w; cv.height = Math.max(1, Math.round(w * im.naturalHeight / im.naturalWidth)); cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height); c._outPic = {s:src, u:cv.toDataURL('image/jpeg', 0.8)}; return c._outPic.u; } catch (x) { return ''; }
+  }
+  outGo() {
+    if (!this.outLive() || !this.outMine()) return false; if (this._outGo) return true; this._outGo = true; let gone = false;
+    const go = () => { if (gone || this._dead) return; gone = true; this.outPut().catch(() => {}).then(() => { try { sessionStorage.setItem('lumina-out-from', 'video'); const K = 'lumina-switch-view', v = JSON.parse(sessionStorage.getItem(K) || 'null'); if (v) sessionStorage.setItem(K, JSON.stringify({...v, view:'export'})); } catch (x) {} window.luminaSwitch.go('export'); setTimeout(() => { this._outGo = false; }, 1500); }); };
+    if (this.exHostApi()) { this.exPlaceRead(null, go); setTimeout(go, 800); } else go(); return true;
+  }
+  // Details, from the one Export: this page opens on its own sheet.
+  outOwn() { let on = false; try { on = sessionStorage.getItem('lumina-out-own') === '1'; sessionStorage.removeItem('lumina-out-own'); } catch (x) {} if (on && this.hasShoot()) this.setStep('export', true); }
+  sideGo(id) { if (id === 'video' || !window.luminaSwitch || this.state.sideTo) return; this.outPut(); this.setState({sideTo: id}); clearTimeout(this._sideT); this._sideT = setTimeout(() => { try { window.luminaSwitch.go(id); } catch (x) {} setTimeout(() => { if (!this._dead) this.setState({sideTo: null}); }, 1500); }, 180); }
   keepTake(any) {
     // still coming back from the last reload: the shoot as it was kept, not the half-read one
     if (this.kept) return JSON.stringify(this.kept);
@@ -8186,7 +8216,7 @@ class Component extends DCLogic {
     this.setState({marks:(o => { const r = {}; for (const id in o) if (o[id] !== 'maybe') r[id] = o[id]; return r; })(by(k.marks)), dis:by(k.dis), cuts, nCut:k.nCut || this.state.nCut, cur, step, lv:k.lv ?? this.state.lv, gi:k.gi || 0, zl:k.zl > 0 ? k.zl : this.state.zl, zlU:!!k.zlu, fx:typeof k.fx === 'number' && isFinite(k.fx) ? k.fx : this.state.fx, ex:{...this.state.ex, ...(k.ex || {})}, exAsk:ask && d.clips.length > 0}, () => { this.keepAt = 'done';
       // the same view, not just the same step: the Reel entered as setStep enters it (its shots, its time), the grid at its scroll
       if (step === 'reel') { this.rlT = Math.max(0, +k.rt || 0); this.rlEnter(); this.rlSeek(this.rlT); }
-      if (k.sct > 0 && (this.state.lv || 0) < 2) { this.wantScroll = ['@top', k.sct]; this.setState({}); } if (this.addAfter) { this.addAfter = false; if (k.offered) this.setStep('skim'), setTimeout(() => this.addClips(), 0); } });
+      if (k.sct > 0 && (this.state.lv || 0) < 2) { this.wantScroll = ['@top', k.sct]; this.setState({}); } if (this.addAfter) { this.addAfter = false; if (k.offered) this.setStep('skim'), setTimeout(() => this.addClips(), 0); } this.outOwn(); });
   }
   // Safari (LOCAL-CHANGES 266): a reload loses the files, and the browser can't open them again by itself. The marks and the
   // view are kept for this tab only (sessionStorage, gone with the tab), and Open offers them back: Resume opens the picker (the one
@@ -8462,7 +8492,7 @@ class Component extends DCLogic {
     if (!this.hasShoot() || !this.d || !this.d.clips.length) return; if (this.state.step !== 'skim') this.setStep('skim');
     setTimeout(() => { const st = this.state; if (st.step !== 'skim' || st.lv >= 2) return; const cur = this.byId && this.byId[st.cur] ? st.cur : this.d.clips[0].id; this.kbAt = Date.now(); this.setState({lv:2, cur, fx:0, hv:null, sel:[], box:null, pan:[0.5, 0.5]}); }, 0);
   };
-  setStep(s) { if (s !== 'import' && !this.hasShoot()) s = 'import'; if (this.state.exAsk && s !== 'skim') this.setState({exAsk:false}); this.rlRet = null; if (s !== 'reel' && this.state.step === 'reel') this.rlDrop(); if (s === 'reel') this.rlEnter(); const w = this.state.ws; if (s === 'import') this.coverStat(); else this.cacheShut();
+  setStep(s, own) { if (s !== 'import' && !this.hasShoot()) s = 'import'; if (s === 'export' && own !== true && this.outGo()) return; if (this.state.exAsk && s !== 'skim') this.setState({exAsk:false}); this.rlRet = null; if (s !== 'reel' && this.state.step === 'reel') this.rlDrop(); if (s === 'reel') this.rlEnter(); const w = this.state.ws; if (s === 'import') this.coverStat(); else this.cacheShut();
     // Export opens on what exWarm prepared while you were in Skim (the places, the folders, the file and its checks); each
     // is read again in the background and the screen changes only where something did. The app's verdict on the file
     // stays until the new one lands (it is kept with the text it was for).
@@ -8486,7 +8516,7 @@ class Component extends DCLogic {
     const ex = this.state.ex, nm = this.d.shoot.name, w = this.state.ws, r = {};
     if (ex.rootFor !== nm || ex.eventFor !== nm || !this.exPrefsIn) r.ex = this.exFor(ex);
     if (w && w.for !== this.wsFor()) r.ws = this.wsNew(w);
-    this.setState(r, () => { if (this.exHostApi()) { this.exPlaceRead(null, () => this.exPrep()); this.wsLoad(); } else this.exPrep(); });
+    this.setState(r, () => { if (this.exHostApi()) { this.exPlaceRead(null, () => { this.exPrep(); this.outPut(); }); this.wsLoad(); } else { this.exPrep(); this.outPut(); } });
   };
   // The file and both checks, ahead: the page's (checkSoon) and the app's (verifySoon; `force` asks again, the clip files on disk may have changed).
   exPrep(force) {

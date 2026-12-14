@@ -23,7 +23,7 @@ const clipKey = c => (c.name || '').toUpperCase() + '@' + (c.t || '').slice(0, 1
 const page = (ids, state = {}) => {
   const clips = ids.map((id, i) => ({id, name:'C000' + i + '.MP4', t:'2026-10-0' + (i + 1) + 'T10:00:00'}));
   const byId = {}; clips.forEach(c => { byId[c.id] = c; });
-  return {d:{shoot:{real:true, name:'Day 1'}, clips}, byId, clipKey, keepTake, keepApply, keepReopen, tabKeepSave, tabKeepLoad, tabKeepDrop, resumeDrop, hostStore:() => null, flash(t) { this.flashed = t; }, plural:(n, w) => n + ' ' + w + (n === 1 ? '' : 's'),
+  return {d:{shoot:{real:true, name:'Day 1'}, clips}, byId, clipKey, keepTake, keepApply, keepReopen, outOwn() {}, tabKeepSave, tabKeepLoad, tabKeepDrop, resumeDrop, hostStore:() => null, flash(t) { this.flashed = t; }, plural:(n, w) => n + ' ' + w + (n === 1 ? '' : 's'),
     state:{marks:{}, dis:{}, cuts:null, nCut:3, cur:ids[0], step:'skim', lv:0, gi:0, zl:3, ex:{event:'', kw:'maybe'}, ...state},
     setState(o, cb) { Object.assign(this.state, o); if (cb) cb(); }};
 };
@@ -176,7 +176,7 @@ test('a shoot picked up again on Export lands on Skim and offers Export; the app
   assert.equal(c.state.step, 'skim'); assert.equal(c.state.exAsk, true);
   const r = page(['F0001', 'F0002', 'F0003']); r.hostStore = () => ({}); r.kept = JSON.parse(kept); r.keepApply();   // ⌘R in the app
   assert.equal(r.state.step, 'export'); assert.ok(!r.state.exAsk);
-  assert.match(src, /setStep\(s\) \{ if \(s !== 'import' && !this\.hasShoot\(\)\) s = 'import'; if \(this\.state\.exAsk && s !== 'skim'\) this\.setState\(\{exAsk:false\}\);/);
+  assert.match(src, /setStep\(s, own\) \{ if \(s !== 'import' && !this\.hasShoot\(\)\) s = 'import'; if \(s === 'export' && own !== true && this\.outGo\(\)\) return; if \(this\.state\.exAsk && s !== 'skim'\) this\.setState\(\{exAsk:false\}\);/);
 });
 
 test('a lane’s song travels whole: sound-track’s fields come back, nothing else', () => {

@@ -9,12 +9,12 @@ Sony ARW shooters.
 the ui"). Lumina's UI is the page in `design/handoff/lumina-cull/` (`Lumina Sets v12.dc.html`, with
 `Lumina Edit v23.dc.html` mounted inside it, + `support.js` + `lumina-core-v4.js` + `lumina-v4-data.js` +
 `lumina-measure.js` + `lumina-motion.js` (the canvas's springs: `window.LuminaMotion`) + `lumina-canvas.js` (the canvas ops: `window.luminaCanvas`, the op table, drag and drop) +
-`lumina-selftest.js`; the names live in `Scripts/page_files.sh`). The app ships
+`lumina-import.js` and `lumina-export.js` (the one Import and the one Export) + `lumina-selftest.js`; the names live in `Scripts/page_files.sh`). The app ships
 those files **byte for byte** inside a native window.
 
 - Something visible is wrong or missing (layout, copy, keys, empty states)? Fix it in the page.
   Stills: edit `design/handoff/lumina-cull/`, then copy the changed files to `Lumina/Sets/Web/`
-  (`bash Scripts/sets_sync_ui.sh`, or `cp`); `python3 Scripts/page_bytes.py` must print 12 / 12.
+  (`bash Scripts/sets_sync_ui.sh`, or `cp`); `python3 Scripts/page_bytes.py` must print every copy identical (21 / 21).
   Skim: edit `design/handoff/lumina-skim/` (`dev-skim.sh --watch` copies it in). Then the checks below
   (the node fixtures, `node Tests/web/plumbing-harness.mjs`). The project agent `page-ui-editor`
   (`.claude/agents/`) does this.
@@ -109,6 +109,8 @@ node Tests/web/import-page.mjs                # the Import page (lumina-import.j
 node Tests/web/import-edges.mjs               # the same page going wrong: slow cards, unreadable photos, a card pulled, AirDropped names that match a folder's, double clicks, leaving half way
 node Tests/web/skim-at-clip-browser.mjs       # a clip clicked on Import comes up in Video's Viewer and stays up while the rest is read
 node Tests/web/import-skew.mjs                # the same page with 27 lopsided imports at five window sizes: margins, equal squares whose words fit, filled collages, no slivers or overlaps
+node Tests/web/one-export.mjs                # the one Export (lumina-export.js): keeps and selected clips on one page, one place for both, one ⏎; places by click / ← →, kinds on and off, Done, what fails, five window sizes, from Video with no photos open
+node Tests/web/skim-one-export-browser.mjs   # Video's half: the Final Cut file handed to the Mac before the window leaves, ⌘4 to the one Export, Details opens its own sheet
 node Tests/web/ingest-sources.mjs            # Lumina Ingest (Debug): cards and usual folders under Drop, the C key, other kinds of file still copied, a lost library said; a stand-in for IngestHost
 node Tests/web/ingest-shoots.mjs             # Lumina Ingest (Debug): shoots proposed from gaps, split here / merge with next and undo, a shoot named, the folder pattern, the folders listed before the copy and copied as listed
 node Tests/web/phone-airdrop.mjs            # AirDrop into Photos: Watch Downloads in the app, arrivals on the Phone tile and page, one click into Pick, more join the shoot (the Mac's half: PhoneAirdropTests, PhoneAirdropBridgeTests)
@@ -224,6 +226,11 @@ day changes). In Lumina Dev the phone's square is also its cable (Tether iPhone)
 **AirDrops sort themselves** (`AirdropSort` decides, `ImportAirdrop` watches, told apart by macOS's `sharingd` stamp): one goes to the
 only folder shot on its day, anything else stays on the phone's tile with the folders it could be; one ⌘Z takes a whole AirDrop back, files never move,
 a phone not seen before waits as a small mark. The two doors remain where the shelf is off.
+**Export is one page for both** (`luminaSwitch.out`, 2026-12-14; `lumina-export.js`, the Lumina app only): Import upside down. The keeps and
+the clips selected in Video on top, sharing the window by count, what each is saved as under its title (RAW, JPEG, sidecar; Final Cut);
+a line from each down to the one place both go to; the last square is Export (⏎), then Done with the ways on. Video's page builds and checks its
+.fcpxml and hands it to the Mac (`sideOut`, `SideOut`, in memory); nothing is written until Export, and the photos side is saved by the same
+Handoff code as before (`hoSave`). Video's own sheet is Details. The web preview, Lumina Skim and the probe keep the two old Exports.
 An iPhone's HEIC is a photo (`SetsIngest.heic`: the page gets a JPEG with its EXIF; the file is only read). Tests: `Tests/web/one-import.mjs` (the pages), `OneImportTests` (the window). The app starts on Photos; both sides share its container. The Stills
 preview builds `skim.html` beside its `index.html`, under the same content policy (`build-skim-preview.py --beside-stills`).
 

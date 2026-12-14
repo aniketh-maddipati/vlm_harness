@@ -143,6 +143,7 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
                 bridge.videoHeld = { [weak self] in self?.skimAway != nil }
                 bridge.onSwitchPage = { [weak self] in self?.switchPage(to: $0) }
                 bridge.onImportPage = { [weak self] in self?.importPage(ask: $0) }
+                bridge.onExportPage = { [weak self] in self?.exportPage() }
                 bridge.onSideClips = { [weak self] in self?.sideClips($0, video: $1, photos: $2) }
                 bridge.onFolderBeside = { [weak self] on in await self?.folderBeside(on) ?? ["no": true] }
                 #if DEBUG
@@ -392,12 +393,27 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
         leavePage(for: .pick)
     }
 
+    /// Video's Export step: the window goes to Photos' page, which opens on the one Export. The photos that were open come
+    /// back with it; photos still waiting, unread, go on waiting.
+    func exportPage() {
+        guard SetsPage.switchable, SetsPage.current == .skim, !SetsPage.isIngest else { return }
+        bridge.landOnImport = false
+        landOnExport = true
+        leavePage(for: .pick)
+    }
+    private var landOnExport = false
+
     /// Photos' page is ready: stays on Import when that was asked for, or opens the photos that waited. False: neither.
     private func takeImport() -> Bool {
         if bridge.landOnImport {
             pickArrived(reopened: false)
             if askOnImport { askOnImport = false; webView?.evaluateJavaScript("window.__lumina && __lumina.command('open')", completionHandler: nil) }
             return true
+        }
+        if landOnExport {
+            landOnExport = false
+            if pickReturn == nil, pickWaiting != nil { pickArrived(reopened: false); return true }
+            return false
         }
         guard let url = pickWaiting else { return false }
         pickWaiting = nil
