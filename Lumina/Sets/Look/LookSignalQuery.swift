@@ -32,6 +32,9 @@ nonisolated enum LookSignalQuery {
     static let subjectFrom = 0.03
     /// `focus: behind` under this `peak`.
     static let behindPeak = 0.02
+    /// A subject this sharp itself is never `behind`: no missed focus of the owner's labels reads 0.70
+    /// or more (2026-12-14). The page's `judge` in `lumina-ask.js` holds the same two numbers.
+    static let behindSharp = 0.7
     /// Highlights: under this share of white, nothing is blown.
     static let whiteFrom = 0.01
     /// Highlights: gone when this share of the frame, or this share of its white, is lost.
@@ -155,7 +158,7 @@ nonisolated enum LookSignalQuery {
     /// nil when it has none, or the frame has no crisp detail to place.
     static func focus(_ s: LookSignals.Signals) -> String? {
         guard let subject = subject(s), let peak = subject.measure.peak else { return nil }
-        return peak < behindPeak ? "behind" : "on"
+        return peak < behindPeak && (subject.measure.sharp ?? 0) < behindSharp ? "behind" : "on"
     }
 
     /// What the frame's white is worth: `none` under `whiteFrom`; otherwise by what the sensor
