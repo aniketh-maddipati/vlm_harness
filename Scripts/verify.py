@@ -118,6 +118,10 @@ WHOLE = os.path.join(Q, "whole.json")                            # the nightly w
 FRESH_MAX = 36 * 3600                                            # a pass older than this runs again (a Mac asleep all night)
 NIGHT, WHOLE_GAP = (1, 6), 20 * 3600                             # local hours the heartbeat queues the whole set; once a day
 RETRY_PROGRESS = 6                                               # an unfinished tip that keeps proving suites: this many tries
+# Waiting for another suite set is not the run's time (2026-12-14: 1,297 s of a 2,700 s limit went on it, and the run was cut
+# in its reruns). sh() leaves it out, cmd_run keeps to LUMINA_VERIFY_BUDGET by what it spent (Budget), and the guard, which
+# cannot tell, gets this much more: an hour, 10 min on verify's turn, when landings wait for it.
+WAIT_ROOM, TURN_ROOM = 3600, 600
 BUDGET_SLACK = 420                                               # the guard's limit minus this is web_suites.sh's (reruns after)
 
 
@@ -146,6 +150,29 @@ def normal_qos():
     libc.setpriority(PRIO_DARWIN_PROCESS, 0, 0)
     libc.setpriority(PRIO_DARWIN_THREAD, 0, 0)
     return was
+
+
+def low_qos(burn=0.15):
+    """The reduced QoS this process is held at ("utility", "background", "maintenance"), or "". normal_qos() cannot see or
+    undo it: a launchd job's ProcessType (all but Interactive) clamps everything it starts, with the Darwin priority at 0
+    all the while. Read from the CPU time just spent, which the kernel books by QoS (proc_pid_rusage, rusage_info_v4)."""
+    if sys.platform != "darwin":
+        return ""
+    import ctypes
+    libc = ctypes.CDLL(None)
+    bands = ("default", "maintenance", "background", "utility", "legacy", "user_initiated", "user_interactive")
+
+    def spent():
+        b = (ctypes.c_uint64 * 64)()
+        return list(b[20:27]) if libc.proc_pid_rusage(os.getpid(), 4, ctypes.byref(b)) == 0 else None
+    a, t = spent(), time.process_time()
+    while time.process_time() - t < burn:
+        pass
+    z = spent()
+    if not a or not z:
+        return ""
+    top = max(range(len(bands)), key=lambda i: z[i] - a[i])
+    return bands[top] if z[top] > a[top] and bands[top] in ("maintenance", "background", "utility") else ""
 
 
 def parse_results(text):
@@ -360,7 +387,8 @@ def guarded(name, limit, *args, hold=False):
     if name == "land-verify" and not hold:  # hold: verify's turn, landings wait (turn.json)
         env["LUMINA_VERIFY_IN_SLOT"] = "1"    # the run yields to a landing that starts waiting
     env["LUMINA_VERIFY_BUDGET"] = str(limit)   # cmd_run fits the suites inside it, so the guard never cuts their record
-    return subprocess.run(["/usr/bin/python3", guard_script(), "run", "--quiet", "--name", name, "--limit", str(limit),
+    room = 0 if name != "land-verify" else TURN_ROOM if hold else WAIT_ROOM
+    return subprocess.run(["/usr/bin/python3", guard_script(), "run", "--quiet", "--name", name, "--limit", str(limit + room),
                            "--", "/usr/bin/python3", os.path.abspath(__file__), *args], env=env, cwd=LOOP).returncode
 
 
@@ -406,7 +434,7 @@ def dispatch():
                 limit = LIMIT_LOADED if load1() > LOAD_HIGH else LIMIT
                 if turn:
                     limit = min(limit, TURN_MAX)
-                    turn_note(turn, "running", limit)
+                    turn_note(turn, "running", limit + TURN_ROOM)
                 g0 = time.time()
                 rc = guarded("land-verify", limit, "run", hold=bool(turn))
                 if turn and rc == 75:               # refused, nothing ran: still its turn
@@ -426,7 +454,7 @@ def dispatch():
                 break
             job = read(RUNNING)
             if job:
-                unfinished(job["sha"], "the Mac slept during the run: void, no suite result counts" if slept(time.time() - g0, limit)
+                unfinished(job["sha"], "the Mac slept during the run: void, no suite result counts" if slept(time.time() - g0, limit + WAIT_ROOM)
                            else f"exit {rc}" + (f" (its {limit // 60} min limit)" if rc == 124 else ""))
                 os.remove(RUNNING)
             if os.path.exists(XPENDING) and not os.path.exists(OFF):
@@ -455,9 +483,38 @@ def checkout(sha):
     return r.returncode == 0
 
 
+class OutOfTime(Exception):
+    """The run spent its budget before every red had its answer: unfinished, nobody blamed."""
+
+
+class Budget:
+    """What this run may spend, waits left out (LUMINA_VERIFY_BUDGET; none: no limit)."""
+    limit, spent = 0, 0
+
+    @classmethod
+    def left(cls, want):
+        """Seconds a step may take, at most `want`; OutOfTime when there is no room for one."""
+        if not cls.limit:
+            return want
+        n = cls.limit - cls.spent
+        if n < 60:
+            raise OutOfTime()
+        return min(want, n)
+
+
+def queued_behind(logpath):
+    """True while a web_suites.sh run only waits for another run or for the Mac's suite lock: its log ends in that line."""
+    try:
+        lines = open(logpath, errors="replace").read().splitlines()
+    except OSError:
+        return False
+    return bool(lines) and lines[-1].startswith(("waiting for the suite set", "web_suites: waiting in line"))
+
+
 def sh(cmd, limit, logpath, env=None, yield_slot=False):
-    """cmd → (rc, seconds). yield_slot: holding the land slot, stop at once when a landing starts waiting (rc YIELDED)."""
-    t0 = time.time()
+    """cmd → (rc, seconds). yield_slot: holding the land slot, stop at once when a landing starts waiting (rc YIELDED).
+    Time spent waiting for another suite set counts for neither the limit nor the seconds (a sleep inside a wait does)."""
+    t0, waited, seen = time.time(), 0.0, time.time()
     with open(logpath, "w") as f:
         p = subprocess.Popen(cmd, cwd=VER, stdout=f, stderr=subprocess.STDOUT, env=env or os.environ.copy(),
                              start_new_session=True)
@@ -466,7 +523,11 @@ def sh(cmd, limit, logpath, env=None, yield_slot=False):
             try:
                 rc = p.wait(timeout=2)
             except subprocess.TimeoutExpired:
-                over = time.time() - t0 > limit
+                t = time.time()
+                if queued_behind(logpath):
+                    waited += min(t - seen, 10)
+                seen = t
+                over = t - t0 - waited > limit
                 if over or (yield_slot and live_waiters()):
                     try:
                         os.killpg(p.pid, signal.SIGTERM)
@@ -475,7 +536,9 @@ def sh(cmd, limit, logpath, env=None, yield_slot=False):
                         try: os.killpg(p.pid, signal.SIGKILL)
                         except OSError: pass
                     rc = 124 if over else YIELDED
-    return rc, round(time.time() - t0)
+    secs = round(time.time() - t0 - waited)
+    Budget.spent += secs
+    return rc, secs
 
 
 def suites(args, logpath, limit=SUITES_LIMIT):
@@ -662,7 +725,8 @@ def bisect(suite, tips, out):
     while lo < hi:
         mid = (lo + hi) // 2
         checkout(tips[mid]["sha"])
-        rc, _, res, _ = suites(["--only", suite, "-j2"], os.path.join(out, f"bisect-{suite}-{tips[mid]['sha'][:8]}.log"))
+        rc, _, res, _ = suites(["--only", suite, "-j2"], os.path.join(out, f"bisect-{suite}-{tips[mid]['sha'][:8]}.log"),
+                               Budget.left(SUITES_LIMIT))
         if rc == YIELDED:
             raise Yielded()
         if suite not in res:
@@ -802,6 +866,14 @@ def requeue(sha, secs, where=""):
     return YIELDED
 
 
+def out_of_time(sha, note, out, new, proved, where):
+    """No time left to find who turned `new` red: unfinished, nobody blamed, the passes kept for the next try."""
+    note["verdict"] = "unfinished"
+    note["why"] = f"out of time {where}: {', '.join(new)[:300]} red, nobody blamed, {proved} new passes kept"
+    unfinished(sha, note["why"], proved)
+    return finish(sha, note, out, None)
+
+
 def cmd_run():
     if not os.path.exists(PENDING):
         return 0
@@ -811,7 +883,7 @@ def cmd_run():
     out = os.path.join(RUNS, sha[:8])
     os.makedirs(out, exist_ok=True)
     job.update(started=now(), pid=os.getpid()); write(RUNNING, job)
-    was_bg = normal_qos()
+    was_bg, band = normal_qos(), low_qos()
     base = read(BASELINE) or {}
     bsha, bfail = base.get("sha", ""), set(base.get("failed", []))
     if bsha:
@@ -827,6 +899,7 @@ def cmd_run():
     jobs = "-j2" if hot or (free is not None and free < 25) else "-j4"
     wlimit = WEB_LIMIT_LOADED if hot else WEB_LIMIT
     budget = int(os.environ.get("LUMINA_VERIFY_BUDGET") or 0)   # the guard's limit: leave room for the reruns
+    Budget.limit, Budget.spent = budget, 0
     if budget:
         wlimit = max(600, min(wlimit, budget - BUDGET_SLACK))
     whole = bool(job.get("all"))
@@ -853,7 +926,7 @@ def cmd_run():
         return requeue(sha, secs)
     res_all = {**{n: "PASS" for n in reused}, **res}
     fails = {n for n, v in res.items() if v == "FAIL" and n not in KNOWN_RED}
-    note = {"sha": sha, "short": sha[:8], "at": now(), "baseline": bsha, "load": round(load, 1), "jobs": jobs, "qos": "normal" + (" (was background)" if was_bg else ""),
+    note = {"sha": sha, "short": sha[:8], "at": now(), "baseline": bsha, "load": round(load, 1), "jobs": jobs, "qos": (band or "normal") + (" (was background)" if was_bg else ""),
             "suites": {"exit": rc, "seconds": secs, "pass": sum(1 for v in res_all.values() if v == "PASS"), "fail": sorted(fails),
                        "ran": len(res), "to_run": None if run is None else len(run), "reused": len(reused), "whole": whole,
                        "log": log_}}
@@ -869,6 +942,12 @@ def cmd_run():
                        + f", {len(res)} of {len(run) if run is not None else 'every'} suites reported, {proved} new passes kept")
         unfinished(sha, note["why"], proved)
         return finish(sha, note, out, None)
+    if band and fails - bfail:             # a red here is the Mac's doing as likely as the code's: nobody is blamed for it
+        note["verdict"] = "unfinished"
+        note["why"] = (f"macOS held the run at {band} priority, where timing suites fail by themselves: {len(fails - bfail)} new red "
+                       f"count for nothing ({', '.join(sorted(fails - bfail))[:300]}), {proved} new passes kept")
+        unfinished(sha, note["why"], proved)
+        return finish(sha, note, out, None)
     if whole:
         write(WHOLE, dict(read(WHOLE) or {}, at=time.time(), sha=sha, suites=len(res)))
     if "verified" not in base:             # a baseline verify.py never wrote (land.sh's, by hand): this run seeds it
@@ -878,16 +957,24 @@ def cmd_run():
     new = sorted(fails - bfail)
     flaky, unconfirmed, under = [], [], []
     if new:                                  # once more: only a second FAIL counts
+        try:
+            Budget.left(0)
+        except OutOfTime:
+            return out_of_time(sha, note, out, new, proved, "before the rerun")
         tout = timed_out(open(os.path.join(out, "web_suites.log"), errors="replace").read()) & set(new)
         rest = [n for n in new if n not in tout]
         again, alone, tout2, rload, asecs = {}, {}, set(), load1(), 0
         if rest:
-            arc, s1, again, _ = suites(["--only", ",".join(rest), "-j2"], os.path.join(out, "again.log"), WEB_LIMIT + 60)
+            arc, s1, again, _ = suites(["--only", ",".join(rest), "-j2"], os.path.join(out, "again.log"), Budget.left(WEB_LIMIT + 60))
             asecs += s1
             if arc == YIELDED:
                 return requeue(sha, secs + asecs, " in the rerun")
         if tout:                             # out of time: once more, alone, one at a time
-            arc, s2, alone, _ = suites(["--only", ",".join(sorted(tout)), "-j1"], os.path.join(out, "again-alone.log"), WEB_LIMIT + 60)
+            try:
+                arc, s2, alone, _ = suites(["--only", ",".join(sorted(tout)), "-j1"], os.path.join(out, "again-alone.log"),
+                                           Budget.left(WEB_LIMIT + 60))
+            except OutOfTime:
+                return out_of_time(sha, note, out, new, proved, "in the rerun")
             asecs += s2
             if arc == YIELDED:
                 return requeue(sha, secs + asecs, " in the rerun")
@@ -915,6 +1002,9 @@ def cmd_run():
         if os.path.exists(XPENDING):
             os.remove(XPENDING)              # the re-queued run writes it again
         return requeue(sha, round(time.time() - t0), " in the bisect")
+    except OutOfTime:
+        checkout(sha)
+        return out_of_time(sha, note, out, new, proved, "in the bisect")
     checkout(sha)
     reverted, kept, undone = [], [], []
     for w in dec["undo"]:                    # newest revert first
