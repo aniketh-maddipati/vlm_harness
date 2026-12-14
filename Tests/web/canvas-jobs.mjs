@@ -22,7 +22,7 @@ await L(() => { const Wl = window.lumina, m0 = Wl.match; window.__D = {}; Wl.mat
 const fresh = () => L(() => { const l = __lumina.logic(); l._amC = {}; l._amWP = {}; l._amWt = {}; });
 const delay = D => L(D => { Object.assign(window.__D, D); }, D);
 const jobs = () => L(() => window.luminaCanvas.jobs().filter(j => !j.src));
-const st = () => L(() => { const s = __lumina.logic().state; const cur = window.luminaCanvas.current(); return { view: s.askView ? Object.keys(s.askView).sort().join() : cur && cur.ids ? cur.ids.slice().sort().join() : null, marks: JSON.stringify(s.marks), undo: s.undo.length, line: s.ask ? s.ask.q : null, focus: document.activeElement && document.activeElement.tagName }; });
+const st = () => L(() => { const s = __lumina.logic().state; const cur = window.luminaCanvas.current(); return { view: s.askView ? Object.keys(s.askView).sort().join() : cur && cur.ids ? cur.ids.slice().sort().join() : null, marks: JSON.stringify(s.marks), undo: s.undo.length, line: s.ask ? s.ask.q : null, focus: document.activeElement && document.activeElement.dataset.lumina }; });
 const ask = async (q, ms = 150) => { if (!(await L(() => { const a = __lumina.logic().state.ask; return !!a && !a.min && document.activeElement === __lumina.logic().askRef.current; }))) await key('Slash', 250); await type(q); await wait(ms); await key('Enter', 250); };
 const reset = async () => { await L(() => { const l = __lumina.logic(); if (l.state.ask) l.askEnd(); if (l.state.askView) l.setState({ askView: null }); l._jb = []; l._jbOn = null; }); await L(() => { try { window.luminaCanvas.reset(); } catch (_) {} }); await fresh(); await wait(300); };
 const sorted = a => a.slice().sort().join();
@@ -31,7 +31,7 @@ const sorted = a => a.slice().sort().join();
 await reset(); await delay({ storefronts: 1500, river: 600 });
 await ask('storefronts');
 let s = await st(), J = await jobs();
-ok(J.length === 1 && J[0].state === 'running' && J[0].kind === 'find' && s.line === '' && s.focus === 'INPUT', '⏎ on a find still looking: a job, and the line is free at once (empty, the caret in it)', [J, s]);
+ok(J.length === 1 && J[0].state === 'running' && J[0].kind === 'find' && s.line === '' && s.focus === 'ask', '⏎ on a find still looking: a job, and the line is free at once (empty, the caret in it)', [J, s]);
 await ask('river');
 J = await jobs(); ok(J.length === 2 && J.every(j => j.state === 'running'), 'a second find while the first looks: two jobs side by side', J);
 await wait(2200); J = await jobs(); s = await st();
